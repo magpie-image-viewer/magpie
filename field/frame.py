@@ -29,6 +29,7 @@ GDESC = (32, 22)     # whole-frame descriptor
 TILE = 220           # contact-sheet tile size (px)
 
 _ET = None
+_SEEN = {}     # abs path -> (exiftool dict, W, H) of the frames this process analysed last (_prev_box)
 
 
 def _prvw(head):
@@ -72,6 +73,9 @@ def analyse(path, tile_dir=None):
         e = _ET.meta(name, head)
         prv = _prvw(head)
     W, H, _ = tjdec.header(jpg)
+    if len(_SEEN) >= 8:
+        _SEEN.pop(next(iter(_SEEN)))
+    _SEEN[os.path.abspath(path)] = (e, W, H)
     boxes = meta.af_boxes(e, W, H)
     fd, fd_src = meta.focus_mm(e)
     row = dict(file=name, dir=os.path.basename(os.path.dirname(os.path.abspath(path))), path=os.path.abspath(path),
@@ -180,7 +184,9 @@ def _prev_box(path, e, is_jpg):
     if not os.path.isfile(prev):
         return None
     try:
-        if is_jpg:
+        if os.path.abspath(prev) in _SEEN:        # analysed just before by this process: no second read
+            ep, W, H = _SEEN[os.path.abspath(prev)]
+        elif is_jpg:
             ep = _ET.meta_file(prev)
             with open(prev, 'rb') as f:
                 W, H, _ = tjdec.header(f.read())

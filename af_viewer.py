@@ -45,6 +45,12 @@ from urllib.parse import urlparse, parse_qs
 import re, shutil
 from pathlib import Path, PureWindowsPath
 
+# numpy's BLAS (OpenBLAS / MKL) starts one busy-waiting thread per core in every process. The only BLAS
+# call on the per-frame path, the small mask product in field/subject.py, gains nothing from them, and in
+# a process pool they oversubscribe the CPU (about 2 s of CPU per frame). One thread gives the same results.
+for _v in ('OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS'):
+    os.environ.setdefault(_v, '1')
+
 import numpy as np
 import pandas as pd
 from PIL import Image

@@ -37,35 +37,67 @@ R52_API int r52_version(void) { return R52FA_VERSION; }
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
+/* Both passes keep a block of XB outputs in registers while they run over the taps; every
+ * output is still 0.0 + k[0] * v[0] + k[1] * v[1] + ... added left to right, as numpy does. */
+#define XB 32
+
 /* horizontal pass of one row: t[x] = sum_i k[i] * p[x + i], p = row padded by r (edge values) */
 static void hpass(const double *p, int W, const double *k, int r, double *t)
 {
-    int n = 2 * r + 1;
-    for (int x = 0; x < W; x++)
-        t[x] = 0.0;
-    for (int i = 0; i < n; i++) {
-        double ki = k[i];
-        const double *q = p + i;
-        for (int x = 0; x < W; x++)
-            t[x] += ki * q[x];
+    int n = 2 * r + 1, x = 0;
+    for (; x + XB <= W; x += XB) {
+        double acc[XB];
+        for (int j = 0; j < XB; j++)
+            acc[j] = 0.0;
+        for (int i = 0; i < n; i++) {
+            double ki = k[i];
+            const double *q = p + x + i;
+            for (int j = 0; j < XB; j++)
+                acc[j] += ki * q[j];
+        }
+        memcpy(t + x, acc, sizeof acc);
+    }
+    for (; x < W; x++) {
+        double a = 0.0;
+        for (int i = 0; i < n; i++)
+            a += k[i] * p[x + i];
+        t[x] = a;
     }
 }
 
 /* vertical pass: dst row y = sum_i k[i] * t[clamp(y + i - r)] */
-static void vpass(const double *t, int H, int W, const double *k, int r, double *dst)
+static int vpass(const double *t, int H, int W, const double *k, int r, double *dst)
 {
     int n = 2 * r + 1;
+    const double **rows = (const double **)malloc(sizeof(double *) * (size_t)n);
+    if (!rows)
+        return -2;
     for (int y = 0; y < H; y++) {
         double *o = dst + (size_t)y * W;
-        for (int x = 0; x < W; x++)
-            o[x] = 0.0;
-        for (int i = 0; i < n; i++) {
-            double ki = k[i];
-            const double *q = t + (size_t)clampi(y + i - r, 0, H - 1) * W;
-            for (int x = 0; x < W; x++)
-                o[x] += ki * q[x];
+        for (int i = 0; i < n; i++)
+            rows[i] = t + (size_t)clampi(y + i - r, 0, H - 1) * W;
+        int x = 0;
+        for (; x + XB <= W; x += XB) {
+            double acc[XB];
+            for (int j = 0; j < XB; j++)
+                acc[j] = 0.0;
+            for (int i = 0; i < n; i++) {
+                double ki = k[i];
+                const double *q = rows[i] + x;
+                for (int j = 0; j < XB; j++)
+                    acc[j] += ki * q[j];
+            }
+            memcpy(o + x, acc, sizeof acc);
+        }
+        for (; x < W; x++) {
+            double a = 0.0;
+            for (int i = 0; i < n; i++)
+                a += k[i] * rows[i][x];
+            o[x] = a;
         }
     }
+    free((void *)rows);
+    return 0;
 }
 
 /* focus_abs._gblur on a float64 image; k: 2r+1 taps (the normalised kernel from Python). 0 = ok */
@@ -88,9 +120,9 @@ R52_API int r52_gblur_f64(const double *src, int H, int W, const double *k, int 
         memcpy(p + r, s, sizeof(double) * W);
         hpass(p, W, k, r, t + (size_t)y * W);
     }
-    vpass(t, H, W, k, r, dst);
+    int rc = vpass(t, H, W, k, r, dst);
     free(t); free(p);
-    return 0;
+    return rc;
 }
 
 /* the same on a float32 image (numpy promotes it to float64 in k[i] * p) */
@@ -114,9 +146,9 @@ R52_API int r52_gblur_f32(const float *src, int H, int W, const double *k, int r
             p[r + x] = (double)s[x];
         hpass(p, W, k, r, t + (size_t)y * W);
     }
-    vpass(t, H, W, k, r, dst);
+    int rc = vpass(t, H, W, k, r, dst);
     free(t); free(p);
-    return 0;
+    return rc;
 }
 
 /* sharp._run along one axis of a 2-D float32 array: running max (mx = 1) or min over a
