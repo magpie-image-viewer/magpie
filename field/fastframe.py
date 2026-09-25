@@ -86,11 +86,16 @@ def _prev_box(path, e, is_jpg):
         return None
 
 
-def analyse(path, tile_dir=None, box_measure=None):
+def analyse(path, tile_dir=None, box_measure=None, classify=None):
     """frame.analyse(path, tile_dir): the same row keys, faster (module docstring).
-    box_measure(crop, box, iso) -> dict replaces fastbox.measure (the fa_* box features) when given,
-    e.g. the C++ sharp library's measure_u8 (hybrid pipeline); fa_p / fa_band then need their own model."""
-    if not fastbox.available:
+    box_measure(crop, box, iso) -> dict replaces fastbox.measure (the fa_* box features) when given, e.g. the
+    C++ sharp library's measure_u8 (field/boxbackend.cpp_box_measure; hybrid pipeline: the crop decoded here
+    is measured, no second decode). Its crop is the decode region grown to hold the box plus
+    box_measure.margin px (clipped to the image), its box the single AF box rounded to ints in crop pixels.
+    classify(row) -> (p, band) then rates the frame after the subject features (when the detector is
+    available) instead of focus_abs.classify. With box_measure the compiled r52fb kernels are optional
+    (fastsharp falls back to sharp.measures)."""
+    if not fastbox.available and box_measure is None:
         return frame.analyse(path, tile_dir)
     name = os.path.basename(path)
     is_jpg = path.lower().endswith(('.jpg', '.jpeg'))
@@ -133,7 +138,17 @@ def analyse(path, tile_dir=None, box_measure=None):
     crop = None
     if mbox is not None:
         R, b = sharp.region(mbox, W, H)
-        crop = tjdec.decode_gray(jpg, R)
+        margin = getattr(box_measure, 'margin', None) if mode == 'single' else None
+        if margin is None:
+            crop = tjdec.decode_gray(jpg, R)
+        else:                   # box_measure's own region too (box + margin), one decode for both
+            # the origin stays even: the library rounds its region's origin down to an even pixel of the
+            # image it gets, so an even crop origin gives it the same region as in the full frame
+            ib = tuple(int(round(v)) for v in boxes[0])
+            Rd = (max(0, min(R[0], ib[0] - margin)) & ~1, max(0, min(R[1], ib[1] - margin)) & ~1,
+                  min(W, max(R[2], ib[2] + margin)), min(H, max(R[3], ib[3] + margin)))
+            crop_d = tjdec.decode_gray(jpg, Rd)
+            crop = crop_d[R[1] - Rd[1]:R[3] - Rd[1], R[0] - Rd[0]:R[2] - Rd[0]]
         lb = (b[0] - R[0], b[1] - R[1], b[2] - R[0], b[3] - R[1])
         m = fastsharp.measures(crop, lb)
         if mode == 'multi':
@@ -145,8 +160,14 @@ def analyse(path, tile_dir=None, box_measure=None):
                 iso = float(e.get('ISO'))
             except (TypeError, ValueError):
                 iso = float('nan')
-            row.update((box_measure or fastbox.measure)(crop, lb, iso))
-            if subject.available() and box_measure is None:
+            if margin is None:
+                row.update((box_measure or fastbox.measure)(crop, lb, iso))
+            else:
+                row.update(box_measure(crop_d, (ib[0] - Rd[0], ib[1] - Rd[1], ib[2] - Rd[0], ib[3] - Rd[1]), iso))
+            if subject.available() and classify is not None:
+                row.update(frame.subject_features(jpg, boxes[0], _prev_box(path, e, is_jpg), W, H))
+                row['fa_p'], row['fa_band'] = classify(row)
+            elif subject.available() and box_measure is None:
                 row.update(frame.subject_features(jpg, boxes[0], _prev_box(path, e, is_jpg), W, H))
                 row['fa_p'], row['fa_band'] = focus_abs.classify(
                     row['fa_tile75'], row['fa_tiles'], row['fa_hf'], iso, row['fa_ob'], row['fa_obn'],

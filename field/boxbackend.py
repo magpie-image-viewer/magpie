@@ -1,16 +1,20 @@
 """Selectable backend for the per-frame box features (af_viewer.py, af_field.py).
 
 The box-based sharpness measurement (AF box, edge sharpness, the focus_abs fa_* features) is the core of
-every frame row. Three implementations exist or are planned:
+every frame row. Three implementations exist:
 
   numpy   field/frame.analyse: the original Python/numpy path. Runs everywhere (it still uses the
           optional r52fa kernels of field/native.py when they are built, which are bit-exact).
   python  field/fastframe.analyse: fastmeta instead of exiftool, and the compiled r52fb kernels
           (field/native/r52fb.c) for the sharpness and fa_* passes. Needs libr52fb (R52_FASTBOX=0
           turns it off); the rows match numpy's within about 1e-8 relative.
-  cpp     the C++ sharpness library (libsharp, repository r52-sharplib) for the box features.
-          Reserved: the library is detected and reported, but its features need their own fitted
-          focus model before its rows can be rated, so for now it falls back to python.
+  cpp     the C++ sharpness library (libsharp, repository r52-sharplib) for the box features, through
+          fastframe.analyse(box_measure=cpp_box_measure, classify=cppmodel.classify_row): the crop that
+          fastframe decodes anyway (with the library's 32 px margin) goes to sharp_measure_u8, so the JPEG is
+          decoded once. Its rows keep the library's features (lib_*) plus the fa_* columns mapped from its
+          version-1 features, and their band comes from field/cppmodel.py (the library's contrast model,
+          with focus_abs's subject stage on top when the detector ran). Works without libr52fb (the
+          sharpness pass then runs in numpy).
 
 resolve(requested) picks the backend for this process ('auto' = cpp when available and enabled, else
 python when r52fb loads, else numpy) and says why. analyse(path, tile_dir, name) runs one frame and
@@ -20,20 +24,20 @@ Cache sharing. python and numpy rows carry the same keys and the same values wit
 tolerances (fa_* about 1e-15, box_lapn / ring_lapn about 1e-8 relative, the preview descriptors
 within 0.3 grey levels), so they belong to one FAMILY ('fa') and a cached row of one is accepted by the
 other: switching between them never re-analyses a folder. Rows without box_backend come from
-frame.analyse (older caches) and count as numpy. cpp rows will form their own family, so switching to
+frame.analyse (older caches) and count as numpy. cpp rows form their own family, so switching to
 or from cpp marks every row of the other family as stale; the viewer re-analyses stale rows in the
 background and af_field.py re-analyses them on its next run. R52_BOX_SHARE=0 gives every backend its
 own family (used to test the re-analysis path).
 
-Step 2 (the C++ library with its own model) only has to set CPP_MODEL and fill in cpp_box_measure (the
-mapping of the library's Features to row keys, and the band from the fitted model).
+The library is loaded once per process: probe_sharplib in the main process, worker_init in each pool
+worker (af_field._init). A worker that cannot load it falls back to python (or numpy) and records that
+backend in the row, so the row is re-analysed later rather than mislabelled.
 """
-import ctypes, ctypes.util, os, sys
+import os, sys
 
 BACKENDS = ('auto', 'cpp', 'python', 'numpy')
 FAMILY = {'numpy': 'fa', 'python': 'fa', 'cpp': 'cpp'}
 LEGACY = 'numpy'                    # backend of a cached row without box_backend (frame.analyse)
-CPP_MODEL = None                    # step 2: the fitted focus model for the library's features
 _HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -46,7 +50,7 @@ def requested(cli=None, cfg=None):
     return v
 
 
-# ---- the C++ library (reserved) ----
+# ---- the C++ library ----
 
 def _sharplib_names():
     if sys.platform == 'win32':
@@ -74,47 +78,56 @@ def sharplib_candidates():
 
 
 def probe_sharplib():
-    """-> dict(available, path, version, isa, reason): whether libsharp is present and loadable. Only the
-    main process calls this; nothing else in the library is used yet."""
+    """-> dict(available, path, version, isa, reason): whether libsharp is present and loadable (version 2);
+    loads it into this process (field/cppbox.py)"""
     out = dict(available=False, path=None, version=None, isa=None, reason='')
     if os.environ.get('R52_SHARPLIB', '').strip() == '0':
         out['reason'] = 'disabled (R52_SHARPLIB=0)'
         return out
-    tried = []
-    for p in sharplib_candidates():
-        if not os.path.isfile(p):
-            tried.append(p)
-            continue
-        try:
-            lib = ctypes.CDLL(p)
-            lib.sharp_version.restype = ctypes.c_int
-            lib.sharp_measure_u8                    # the entry point step 2 will use
-            out.update(available=True, path=p, version=int(lib.sharp_version()))
-            try:
-                lib.sharp_get_isa.restype = ctypes.c_int
-                lib.sharp_isa_name.restype = ctypes.c_char_p
-                lib.sharp_isa_name.argtypes = [ctypes.c_int]
-                out['isa'] = lib.sharp_isa_name(lib.sharp_get_isa()).decode()
-            except (AttributeError, OSError, UnicodeDecodeError):
-                pass
-            out['reason'] = f'found {p} (version {out["version"]}{", " + out["isa"] if out["isa"] else ""})'
-            return out
-        except (OSError, AttributeError) as e:
-            out['reason'] = f'{p}: {e}'
-            return out
-    out['reason'] = 'not found (' + (', '.join(tried) if tried else 'no candidate path') + '; set R52_SHARPLIB)'
+    from field import cppbox
+    lib = cppbox.load(sharplib_candidates())
+    if lib is None:
+        out['reason'] = cppbox.error
+        return out
+    out.update(available=True, path=cppbox.path, version=cppbox.VERSION, isa=cppbox.isa() or None)
+    out['reason'] = f'found {cppbox.path} (version {cppbox.VERSION}{", " + out["isa"] if out["isa"] else ""})'
     return out
 
 
 def cpp_enabled():
-    """the cpp backend can produce rated rows: needs the fitted model (step 2)"""
-    return CPP_MODEL is not None
+    """the cpp backend can produce rated rows: its focus model (field/cppmodel.py) imports"""
+    try:
+        from field import cppmodel  # noqa: F401
+    except Exception:
+        return False
+    return True
 
 
 def cpp_box_measure(crop, box, iso):
-    """step 2: fastframe.analyse's box_measure hook for the C++ library (crop: uint8 grey crop, box: the AF
-    box in crop coordinates) -> dict of row keys. Not implemented until the library's model is fitted."""
-    raise NotImplementedError('the cpp box backend has no fitted model yet')
+    """fastframe.analyse's box_measure hook for the C++ library: crop is the uint8 grey decode region, box the
+    AF box (ints, crop pixels). -> row keys: lib_* (the library's features), the fa_* columns mapped from its
+    version-1 features, and the box-only fa_p / fa_band of the contrast model (field/cppmodel.py)"""
+    from field import cppbox, cppmodel
+    rc, f = cppbox.measure_u8(crop, box, iso)
+    if rc == 0:
+        row = cppmodel.row_features(f.as_dict())
+    else:                                           # box under 32 px after clipping: nodata, like focus_abs
+        row = cppmodel.row_features({})
+        row.update(fa_tiles=0, fa_obn=0)
+        if rc != cppbox.E_SMALL:
+            row['lib_error'] = cppbox.ERRORS.get(rc, f'error {rc}')
+    row['fa_p'], row['fa_band'] = cppmodel.box_band(row)
+    return row
+
+
+cpp_box_measure.margin = 32     # fastframe decodes at least the box plus this margin: the library's own region
+
+
+def worker_init(name):
+    """pool initializer part: load the backend's library once in this worker process"""
+    if name == 'cpp':
+        from field import cppbox
+        cppbox.load()
 
 
 # ---- the compiled Python kernels ----
@@ -144,9 +157,9 @@ def resolve(req='auto'):
                                                                     f'({fb_reason}); falling back to numpy')
     elif req == 'cpp':
         if sl['available'] and cpp_enabled():
-            name, why = 'cpp', 'requested'
+            name, why = 'cpp', f"requested; {sl['reason']}"
         else:
-            what = (f"the C++ library is present ({sl['reason']}) but its box model is not fitted yet"
+            what = (f"the C++ library is present ({sl['reason']}) but field/cppmodel.py failed to import"
                     if sl['available'] else f"the C++ library is not available ({sl['reason']})")
             name, sub = py_or_numpy
             why = f'cpp requested, but {what}; falling back to {name} ({sub})'
@@ -155,7 +168,7 @@ def resolve(req='auto'):
             name, why = 'cpp', sl['reason']
         else:
             name, sub = py_or_numpy
-            note = (f"C++ library present but not enabled yet (no fitted model; {sl['reason']})" if sl['available']
+            note = (f"C++ library present but field/cppmodel.py failed to import ({sl['reason']})" if sl['available']
                     else f"C++ library {sl['reason']}")
             why = f'{sub}; {note}'
     info.update(name=name, reason=why)
@@ -172,9 +185,13 @@ def describe(info):
 def analyse(path, tile_dir=None, name='numpy'):
     """one frame row from backend `name` (as resolved in the main process); row['box_backend'] is the backend
     that produced it (python falls back to numpy inside fastframe when r52fb did not load in this process)"""
-    if name == 'cpp' and cpp_enabled():
-        from field import fastframe
-        row = fastframe.analyse(path, tile_dir, box_measure=cpp_box_measure)
+    lib = None
+    if name == 'cpp':
+        from field import cppbox
+        lib = cppbox.load() if cpp_enabled() else None
+    if lib is not None:
+        from field import cppmodel, fastframe
+        row = fastframe.analyse(path, tile_dir, box_measure=cpp_box_measure, classify=cppmodel.classify_row)
         used = 'cpp'
     elif name in ('python', 'cpp'):
         from field import fastbox, fastframe
@@ -198,6 +215,15 @@ def family(name):
     if os.environ.get('R52_BOX_SHARE', '1') == '0':
         return name
     return FAMILY.get(name, name)
+
+
+def rescore_row(r):
+    """(p, band) of a cached row from its stored features with the current model of its backend family, or
+    None for rows that focus_abs rates (the caller keeps its own vectorised focus_abs path)"""
+    if row_backend(r) == 'cpp':
+        from field import cppmodel
+        return cppmodel.classify_row(r)
+    return None
 
 
 def compatible(r, active):

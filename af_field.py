@@ -78,6 +78,7 @@ def _init(tiles, backend=None):
     _TILES = tiles
     if backend:
         _BACKEND = backend
+    boxbackend.worker_init(_BACKEND)        # cpp: load libsharp once per worker, not per frame
     # one onnxruntime thread per pool worker (the pool already fills the cores); R52_ORT_THREADS overrides
     os.environ.setdefault('R52_ORT_THREADS', '1')
 
@@ -164,7 +165,9 @@ def box_only(r):
             r[k] = float('nan')
     if 'subj_box' in r:
         r['subj_box'] = ''
-    if had and r.get('af_mode') == 'single' and r.get('fa_hf') is not None:
+    if had and r.get('af_mode') == 'single' and boxbackend.row_backend(r) == 'cpp':
+        r['fa_p'], r['fa_band'] = boxbackend.rescore_row(r)        # the contrast band (field/cppmodel.py)
+    elif had and r.get('af_mode') == 'single' and r.get('fa_hf') is not None:
         f = lambda k, d=float('nan'): d if r.get(k) is None or r.get(k) == '' else float(r[k])
         obn = f('fa_obn', 0)
         r['fa_p'], r['fa_band'] = focus_abs.classify(f('fa_tile75'), f('fa_tiles', 0), f('fa_hf'), f('iso'),
@@ -225,9 +228,9 @@ def main():
     ap.add_argument('--no-sheets', action='store_true')
     ap.add_argument('--no-plots', action='store_true')
     ap.add_argument('--box-backend', choices=boxbackend.BACKENDS,
-                    help='box features: auto (default: cpp when available and enabled, else python when the r52fb '
-                         'library loads, else numpy), python (fastframe + r52fb), numpy (frame.analyse, runs '
-                         'everywhere), cpp (reserved, falls back to python); env R52_BOX_BACKEND')
+                    help='box features: auto (default: cpp when libsharp loads, else python when the r52fb '
+                         'library loads, else numpy), cpp (the C++ sharpness library and its contrast model), '
+                         'python (fastframe + r52fb), numpy (frame.analyse, runs everywhere); env R52_BOX_BACKEND')
     ap.add_argument('--detector', choices=DETECTOR,
                     help='subject detector stage (default on when onnxruntime/ncnn and the model are there; off = '
                          'box-only bands for any subject); env R52_DETECTOR, R52_SUBJECT=0 also turns it off')
