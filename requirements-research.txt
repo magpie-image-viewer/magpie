@@ -1,0 +1,17 @@
+# Python packages for the screen-test research tools in core/
+# (af_bird.py, af_sim2.py, af_compare.py, af_depth.py, af_stall.py, af_twig.py,
+#  af_reversal.py, lens_fd.py, af_stats.py, evf_analyze.py, anchor_rate.py).
+# Minimum versions = the versions the tools were tested with (Python 3.14.7, Linux).
+# Install: python -m pip install -r requirements-research.txt
+#
+# System tools (not pip packages), see docs/INSTALL.md:
+#   exiftool   required by af_bird.py and lens_fd.py (tested: 13.55)
+#   ffmpeg     required by evf_analyze.py only
+numpy>=2.5.2
+Pillow>=12.3.0
+matplotlib>=3.11.1
+pandas>=2.3.3
+
+# Optional: about 15 % faster JPEG decoding in af_bird.py (pixel-identical to Pillow).
+# af_bird.py falls back to Pillow when it is missing.
+# simplejpeg

@@ -154,7 +154,7 @@ def main():
     ap.add_argument('--from', dest='first')
     ap.add_argument('--to', dest='last')
     a = ap.parse_args()
-    rows = [dict(r, _src=p) for p in a.csv for r in csv.DictReader(open(p))
+    rows = [dict(r, _src=p) for p in a.csv for r in csv.DictReader(open(p, encoding='utf-8'))
             if r.get('status') == 'ok' and r.get('code_fmt') == '5']
     stem = lambda r: r['file'].split('.')[0]
     rows = [r for r in rows if (not a.first or stem(r) >= a.first) and (not a.last or stem(r) <= a.last)]

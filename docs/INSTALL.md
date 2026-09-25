@@ -1,0 +1,158 @@
+# Installation
+
+This repository has two parts with separate requirements:
+
+- **Research tools** (`core/`): decoding screen-test batches and analysing them. These need Python, four pip packages and exiftool. See `docs/research/README.md`.
+- **AF viewer and field tool** (`af_viewer.py`, `af_field.py`, `field/`, `viewer/`): everything the research tools need, plus libjpeg-turbo. See `docs/viewer/README.md` and `docs/VIEWER-HANDOFF.md`.
+
+The research tools do not import the viewer or `field/`, so they can be installed and run on their own.
+
+**What was tested.** Everything was tested on Linux (Arch-based, kernel 7.2) with:
+- Python 3.14.7;
+- exiftool 13.55;
+- libjpeg-turbo 3.2.0;
+- ffmpeg n9.0.1.
+
+Older Python versions have not been tried. Steps marked *(not yet tested on Windows)* are written from the code and the tools' documentation, not from a run on Windows.
+
+## 1. Python and a virtual environment
+
+Python 3.14 is the tested version. The tools use only the standard library plus the packages in the requirements files. They do not use scipy, so don't add it.
+
+**On this machine, create virtual environments on the external SSD, not in `/home`** (which is about 89 % full). A research environment is small, but the viewer and detector environments are not.
+
+Linux:
+```
+python3 -m venv $R52_DATA/_venv_research
+source $R52_DATA/_venv_research/bin/activate
+cd <repo>
+python -m pip install -r requirements-research.txt     # research tools only
+python -m pip install -r requirements-viewer.txt       # viewer and field tool (includes the research set)
+```
+
+Windows, PowerShell *(not yet tested on Windows)*:
+```
+py -3.14 -m venv D:\venvs\r52
+D:\venvs\r52\Scripts\Activate.ps1
+cd C:\path\to\r52
+python -m pip install -r requirements-research.txt
+python -m pip install -r requirements-viewer.txt
+```
+
+**Requirements files**
+- `requirements-research.txt` sets these minimums: `numpy>=2.5.2`, `Pillow>=12.3.0`, `matplotlib>=3.11.1`, `pandas>=2.3.3`. These are the versions the tools were written and checked with.
+- A fresh environment on 2026-09-25 installed pandas 3.0.6. The analysis tools gave the same numbers under it (`docs/research/RUNBOOK-TS-AD.md` §5).
+- `simplejpeg` is optional. It makes `af_bird.py` about 15 % faster with pixel-identical output. Install it with `python -m pip install simplejpeg` if a wheel exists for your Python.
+- `requirements-viewer.txt` includes the research set. It adds no pip package of its own today. The viewer's extra needs are libjpeg-turbo (section 3) and, optionally, the bird detector (section 6).
+
+## 2. exiftool (required by both parts)
+
+`core/af_bird.py`, `core/lens_fd.py` and `field/meta.py` run `exiftool` as a subprocess and keep one `-stay_open` process per worker.
+
+- **Linux:**
+  - Install your distribution's package: `perl-image-exiftool` on Arch, `libimage-exiftool-perl` on Debian and Ubuntu.
+  - Check the install with `exiftool -ver` (tested: 13.55).
+  - The maker notes of the R5 Mark II need a recent version, so use 13.x.
+- **Windows** *(not yet tested on Windows)*:
+  - Download the Windows executable from https://exiftool.org.
+  - Unpack it. Rename `exiftool(-k).exe` to `exiftool.exe`. Keep the `exiftool_files` folder next to it.
+  - Put that folder on `PATH`. `exiftool -ver` in a new terminal must print the version.
+  - Python finds `exiftool.exe` on `PATH` under the plain name `exiftool`.
+  - `af_bird.py` passes file names to exiftool as UTF-8 on Windows (`-charset filename=utf8`), so non-ASCII folder names should work.
+
+## 3. libjpeg-turbo (viewer and field tool only)
+
+`field/tjdec.py` loads the TurboJPEG library through ctypes to decode JPEG previews at reduced size. It tries two names in order:
+1. `libturbojpeg.so.0`;
+2. whatever `ctypes.util.find_library('turbojpeg')` returns.
+
+If neither loads, `tjdec.available` is `False`. The viewer then falls back to Pillow **without a warning**: it keeps working but makes thumbnails more slowly.
+
+- **Linux:** install `libjpeg-turbo` (Arch) or `libturbojpeg0` (Debian and Ubuntu). Tested with 3.2.0, which provides `/usr/lib/libturbojpeg.so.0`.
+- **Windows** *(not yet tested on Windows)*:
+  - Install the 64-bit libjpeg-turbo build for Visual C++ from https://libjpeg-turbo.org. Its installer defaults to `C:\libjpeg-turbo64`.
+  - Add its `bin` folder, which contains `turbojpeg.dll`, to `PATH`.
+  - On Windows, `find_library('turbojpeg')` searches `PATH` for `turbojpeg.dll`. The DLL must match the Python build: 64-bit DLL for 64-bit Python.
+
+Check that the library was found (from the repository root):
+```
+python -c "from field import tjdec; print(tjdec.available)"
+```
+This printed `True` on the tested Linux machine. `False` means the library was not found, so thumbnails use the slower Pillow path.
+
+## 4. ffmpeg (only for `core/evf_analyze.py`)
+
+The EVF analysis reads video frames with `ffmpeg`, so the `ffmpeg` executable must be on `PATH`.
+- Linux: install the `ffmpeg` package (tested: n9.0.1).
+- Windows: use a static build from https://ffmpeg.org, with its `bin` folder on `PATH` *(not yet tested on Windows)*.
+
+No other tool needs ffmpeg.
+
+## 5. Running
+
+Run the scripts as files (`python3 core/af_bird.py …`, `python3 af_viewer.py …`), from the repository root or with the full path. The `core/` tools import only each other, and `af_viewer.py` and `af_field.py` add the repository root to `sys.path`, so no `PYTHONPATH` is needed.
+
+**Research tools**, for example decoding a batch and running a test:
+```
+python3 core/af_bird.py $R52_DATA/batch15 --out cr3/batch15/bird -j 16
+python3 core/af_twig.py cr3/batch15/bird_frames.csv --arms -2,2 --power
+```
+- Every tool prints its options with `-h`.
+- `docs/research/TOOLS.md` describes each tool.
+- `docs/research/RUNBOOK-TS-AD.md` gives the full workflow for new tests.
+- On Windows, use `python` instead of `python3` and backslashes or quoted paths *(not yet tested on Windows)*.
+
+**AF viewer:**
+```
+python3 af_viewer.py $R52_RAWS/park1 [MORE_ROOTS ...] --port 8052 --host 0.0.0.0 [-j N]
+```
+Then open `http://<this machine>:8052/` in a browser.
+
+**Options**
+- `-j` sets the analysis worker processes. The default is the CPU count minus 2.
+- `--ratings` sets the CSV that the user's frame ratings go to. The default is `field/_viewer/ratings_user.csv`.
+
+**LAN exposure.** `--host 0.0.0.0` is the default. With it, **every file under the given roots can be read by anyone on the local network** (the server is read-only, but not access-controlled). Use `--host 127.0.0.1` to keep the viewer on this machine. The same applies to `core/anchor_rate.py`.
+
+**Viewer on Windows.** The viewer does not run on Windows at present. `af_viewer.py` calls `os.posix_fadvise` and `os.pread`, which do not exist on Windows, without a fallback, so reading CR3 headers fails. The research tools already have this fallback (`docs/research/TOOLS.md`, "Cross-platform status"), but it is not in the viewer yet.
+
+## 6. Optional: bird detector (onnxruntime)
+
+> TODO (viewer documentation): describe the optional bird detector:
+> - the pip package (`onnxruntime`) and the tested version;
+> - where the model files live (`r52/_models/` on the SSD);
+> - how the viewer finds them;
+> - what happens when the detector is missing;
+> - Windows notes.
+>
+> This section is left for the viewer work, which owns the detector.
+
+## 7. Data locations (this machine)
+
+| What | Where | Notes |
+|---|---|---|
+| Screen-test raws | `$R52_DATA/batchN/` | Read-only. Never rename, move or write raws |
+| Decoded batch CSVs | `cr3/batchN/` in the repository | Not tracked by git |
+| Park field raws | $R52_RAWS/park1` | Read-only |
+| Viewer ratings | `field/_viewer/ratings_user.csv` | The user's own ratings, tracked |
+| Model files, SSD caches, backups | `r52/` on the SSD (`_models/`, `_sharp2_cache/`, `cache_backup/`, …) | Not in the repository |
+
+`docs/research/DATA.md` lists every batch and its contents.
+
+- Keep bulk copies and virtual environments on the SSD.
+- On Windows or another machine, the paths differ. Every tool takes its data paths as arguments, so nothing needs editing.
+
+## 8. Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `FileNotFoundError: 'exiftool'`, or `lens_fd.py` says exiftool is missing | exiftool is not on `PATH`. Install it (section 2) and open a new terminal |
+| `af_bird.py` gives rows with empty settings columns, or `status` not `ok` for most stills | Empty settings: old exiftool, or files not from the R5 Mark II. Check `exiftool -ver` and `exiftool -AFTrackingSensitivity FILE`. Bad status: markers or barcode not visible (see `docs/research/DATA.md`, `status`) |
+| `ModuleNotFoundError: No module named 'core'` or `'field'` | A module was imported from outside the repository (for example `python -c` in another folder). Run from the repository root, or run the scripts as files |
+| Viewer thumbnails are slow | `tjdec.available` is `False`: libjpeg-turbo is not found (section 3). On Windows, check that the libjpeg-turbo `bin` folder is on `PATH` and that the DLL is 64-bit |
+| Viewer fails on Windows with `AttributeError: module 'os' has no attribute 'posix_fadvise'` (or `pread`) | Known limitation (section 5). No workaround yet |
+| `af_bird.py` on Windows with more than 61 CPUs | The worker pool is capped at 61 on Windows because of a Windows limit; this is expected |
+| `evf_analyze.py` fails immediately | `ffmpeg` is not on `PATH` (section 4) |
+| Numbers differ slightly from a report | Check the seed (`--seed`, default = the report's seed) and that you used the same CSV. For example, batch 13 has both `bird_frames.csv` and `bird_edgefix_frames.csv`. `docs/research/TOOLS.md` gives the reproduction commands |
+| `pip` tries to build numpy or Pillow from source | No wheel for your Python version yet. Use Python 3.14, which is tested |
+| `/home` fills up | Virtual environments or batch copies landed in `/home`. Move them to the SSD |

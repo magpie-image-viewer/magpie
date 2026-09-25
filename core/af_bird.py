@@ -84,6 +84,23 @@ def exif_args():
 
 
 # ---- fast per-file input: CR3 header + embedded JPEG, read directly ----
+WINDOWS = sys.platform == 'win32'
+
+
+def _pread(fd, n, off):
+    """os.pread where it exists (Linux, macOS); lseek + read on Windows, which has no pread"""
+    if hasattr(os, 'pread'):
+        return os.pread(fd, n, off)
+    os.lseek(fd, off, os.SEEK_SET)
+    out = b''
+    while len(out) < n:
+        chunk = os.read(fd, n - len(out))
+        if not chunk:
+            break
+        out += chunk
+    return out
+
+
 def read_cr3(path):
     """-> (header bytes up to and including the mdat box header, full-size JPEG bytes).
     CR3 is ISO-BMFF; the first 'trak' of 'moov' holds the full-size JPEG (what
@@ -91,10 +108,11 @@ def read_cr3(path):
     from stsz. All maker notes are in 'moov' / the uuid boxes before 'mdat', so
     exiftool on the header alone gives the same tags. POSIX_FADV_RANDOM stops the
     kernel reading ahead the whole 25 MB file (only ~4 MB are needed)."""
-    fd = os.open(path, os.O_RDONLY)
+    fd = os.open(path, os.O_RDONLY | getattr(os, 'O_BINARY', 0))   # O_BINARY: Windows only
     try:
-        os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_RANDOM)
-        head = os.pread(fd, 512 * 1024, 0)
+        if hasattr(os, 'posix_fadvise'):
+            os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_RANDOM)
+        head = _pread(fd, 512 * 1024, 0)
         pos, mdat, moov = 0, None, None
         while pos + 8 <= len(head):
             size, typ = struct.unpack_from('>I4s', head, pos)
@@ -110,7 +128,7 @@ def read_cr3(path):
                 break
             pos += size
             if pos + 16 > len(head):
-                head += os.pread(fd, pos + 64 * 1024 - len(head), len(head))
+                head += _pread(fd, pos + 64 * 1024 - len(head), len(head))
         if mdat is None or moov is None:
             raise ValueError(f'{path}: no moov/mdat')
         head = head[:mdat]
@@ -135,7 +153,7 @@ def read_cr3(path):
             off = struct.unpack_from('>Q', head, co[0] + 8)[0]
         else:
             off = struct.unpack_from('>I', head, child(*stbl, b'stco')[0] + 8)[0]
-        jpg = os.pread(fd, size, off)
+        jpg = _pread(fd, size, off)
         if len(jpg) != size or jpg[:2] != b'\xff\xd8':
             raise ValueError(f'{path}: bad embedded JPEG')
         return head, jpg
@@ -165,15 +183,17 @@ class ExifTool:
     def meta_file(self, path):
         """exiftool -j on a file as it is (in-camera JPEGs)"""
         # a numbered -execute: with -q, exiftool prints '{readyN}' but no plain '{ready}'
-        self.p.stdin.write(('\n'.join(exif_args() + [path, '-execute1']) + '\n').encode())
+        # on Windows, file names reach exiftool as UTF-8 and its output lines end in CR LF
+        args = exif_args() + (['-charset', 'filename=utf8'] if WINDOWS else [])
+        self.p.stdin.write(('\n'.join(args + [path, '-execute1']) + '\n').encode('utf-8'))
         self.p.stdin.flush()
         out = b''
-        while not out.endswith(b'{ready1}\n'):
+        while not out.endswith((b'{ready1}\n', b'{ready1}\r\n')):
             line = self.p.stdout.readline()
             if not line:
                 raise RuntimeError('exiftool died')
             out += line
-        return json.loads(out[:-len(b'{ready1}\n')])[0]
+        return json.loads(out[:out.rindex(b'{ready1}')])[0]
 
     def close(self):
         if self.p.poll() is not None:
@@ -1094,17 +1114,20 @@ def main():
         sys.exit('no CR3 or JPG files')
     cache_path = a.out + '_cache.json'
     try:
-        cache = json.load(open(cache_path))
+        with open(cache_path, encoding='utf-8') as f:
+            cache = json.load(f)
     except (OSError, ValueError):
         cache = {}
     sig = lambda p: f'v4:{os.path.basename(p)}:{os.path.getsize(p)}:{int(os.path.getmtime(p))}'
     todo = [p for p in paths if sig(p) not in cache]
     if todo:
         print(f'processing {len(todo)} new files ({len(paths) - len(todo)} cached)', file=sys.stderr)
-        with ProcessPoolExecutor(a.j) as pool:
+        # Windows allows at most 61 worker processes per pool
+        with ProcessPoolExecutor(min(a.j, 61) if WINDOWS else a.j) as pool:
             for p, r in zip(todo, pool.map(analyse_path, todo, chunksize=4)):
                 cache[sig(p)] = r
-        json.dump(cache, open(cache_path, 'w'))
+        with open(cache_path, 'w', encoding='utf-8') as f:
+            json.dump(cache, f)
     rows = [json.loads(json.dumps(cache[sig(p)])) for p in paths]
     for r in rows:                     # geometry is cheap: always recompute from the cached decode
         if r.get('_d'):
@@ -1117,12 +1140,13 @@ def main():
     keys = []
     for r in rows:
         keys += [k for k in r if k not in keys and not k.startswith('_')]
-    with open(a.out + '_frames.csv', 'w', newline='') as f:
+    with open(a.out + '_frames.csv', 'w', newline='', encoding='utf-8') as f:
         w = csv.DictWriter(f, keys, extrasaction='ignore')
         w.writeheader()
         w.writerows(rows)
     s = summary(rows)
-    open(a.out + '_summary.txt', 'w').write(s + '\n')
+    with open(a.out + '_summary.txt', 'w', encoding='utf-8') as f:
+        f.write(s + '\n')
     print(s)
     plot(rows, a.out + '_timeline.png')
 

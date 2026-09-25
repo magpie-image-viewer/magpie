@@ -1,0 +1,10 @@
+# Python packages for the AF viewer (af_viewer.py) and the field tool (af_field.py).
+# The viewer imports core/af_bird.py and field/, so it needs the research packages too.
+# Minimum versions = the versions tested (Python 3.14.7, Linux).
+# Install: python -m pip install -r requirements-viewer.txt
+#
+# System tools and libraries (not pip packages), see docs/INSTALL.md:
+#   exiftool         required (tested: 13.55)
+#   libjpeg-turbo    required by field/tjdec.py through ctypes: libturbojpeg.so.0 on
+#                    Linux, turbojpeg.dll on Windows (tested: 3.2.0)
+-r requirements-research.txt
