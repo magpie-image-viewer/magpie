@@ -82,6 +82,91 @@ def _work(p):
                     path=os.path.abspath(p), error=f'{type(e).__name__}: {e}')
 
 
+def _init_box(tiles):
+    """pool initializer for a box-only pass: frame.analyse without the subject detector (fa_s_conf NaN =
+    'not run'); the detector features come later from a separate pass (subject_work)"""
+    _init(tiles)
+    os.environ['R52_SUBJECT'] = '0'
+
+
+# ---- subject detector pass (the viewer's background pass and subject_park1.py share this) ----
+
+def det_box(s):
+    """'x0,y0,x1,y1' -> [x0, y0, x1, y1] floats, or None when it is not one valid box"""
+    try:
+        b = [float(v) for v in str(s).split(',')]
+    except ValueError:
+        return None
+    return b if len(b) == 4 and b[2] > b[0] and b[3] > b[1] else None
+
+
+def det_geometry(df):
+    """detector search geometry of the single-box frames of a burst.analyse frame table: dicts with
+    path, dir, file, box, prev (the previous frame's box: same burst, next-lower index, <= 100 ms, single
+    box; else None) and frozen"""
+    df = df.sort_values(['burst', 'i'])
+    out = []
+    prev = {}
+    for r in df.itertuples():
+        key = (r.dir, r.burst)
+        p = prev.get(key)
+        prev[key] = r
+        if r.af_mode != 'single' or det_box(r.af_boxes) is None:
+            continue
+        pb = None
+        if p is not None and p.i == r.i - 1 and np.isfinite(r.dt_ms) and r.dt_ms <= 100 and p.af_mode == 'single':
+            pb = det_box(p.af_boxes)
+        out.append(dict(path=r.path, dir=r.dir, file=r.file, box=det_box(r.af_boxes), prev=pb, frozen=bool(r.frozen)))
+    return out
+
+
+def subject_work(f, tag=False):
+    """subject features of one frame from det_geometry: dict with dir, file, s_model, error ('' when fine),
+    subj_box and focus_abs.SUBJECT_KEYS ('' where missing); with tag, also 'backend' (the detector's
+    providers, e.g. 'ncnn-vulkan-fp16+shared', and model file)"""
+    from core import af_bird
+    from field import focus_abs, subject, tjdec
+    row = dict(dir=f['dir'], file=f['file'], s_model=subject.MODEL_V, error='')
+    if tag:
+        row['backend'] = ''
+    try:
+        head, jpg = af_bird.read_cr3(f['path'])
+        W, H, _ = tjdec.header(jpg)
+        d = frame.subject_features(jpg, f['box'], f['prev'], W, H, f['frozen'])
+        if tag:
+            row['backend'] = '+'.join(subject._info.get('providers') or []) + ':' + str(subject._info.get('model', ''))
+        if not d:
+            return dict(row, error='no detector')
+        return dict(row, **{k: d.get(k, '') for k in ['subj_box'] + list(focus_abs.SUBJECT_KEYS)})
+    except Exception as e:
+        return dict(row, error=type(e).__name__)
+
+
+DET_MODES = ('exact', 'fast')
+FAST_CPU_MODEL = 'yolo11m-seg_int8_mmx.onnx'    # fast mode without an ncnn GPU: the INT8 QDQ model on the CPU
+
+
+def det_open(mode):
+    """open the process's detector session for mode ('exact': fp32, the backfill's results; 'fast': ncnn fp16
+    on the GPU, or the INT8 model on onnxruntime when there is no ncnn GPU) -> subject.session() or None.
+    Call it in the main process before any worker pool, so that serve_in_thread can share an ncnn session
+    and the workers inherit the environment. Explicit R52_NCNN_FP16 / R52_SUBJECT_MODEL settings win."""
+    from field import subject
+    if mode == 'fast':
+        os.environ.setdefault('R52_NCNN_FP16', '1')
+    sess = subject.session()
+    if mode == 'fast' and sess is not None and not str(subject._info.get('providers', [''])[0]).startswith('ncnn') \
+            and not os.environ.get('R52_SUBJECT_MODEL'):
+        d = os.environ.get('R52_MODELS') or str(subject.DEFAULT_MODEL_DIR)
+        if os.path.isfile(os.path.join(d, FAST_CPU_MODEL)):
+            os.environ['R52_SUBJECT_MODEL'] = FAST_CPU_MODEL
+            subject._sess = subject._sess1 = None
+            subject._failed = False
+            subject._info.clear()
+            sess = subject.session()
+    return sess
+
+
 def main():
     warnings.filterwarnings('ignore', category=RuntimeWarning)
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])

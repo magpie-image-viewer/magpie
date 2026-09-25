@@ -32,22 +32,14 @@ REPO = os.environ.get('R52_REPO', '<repo>')
 sys.path.insert(0, REPO)
 import numpy as np                              # noqa: E402
 import pandas as pd                             # noqa: E402
-from core import af_bird                        # noqa: E402
-from field import burst, focus_abs, frame, subject, tjdec   # noqa: E402
+import af_field                                 # noqa: E402
+from field import burst, focus_abs, subject      # noqa: E402
 
 RAW = $R52_RAWS/park1'
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'park1_subject.csv')
 CACHE = '<repo>/field/park1/cache.json'      # read only
 COLS = ['dir', 'file', 'subj_box'] + list(focus_abs.SUBJECT_KEYS) + ['s_model', 'error']
-
-
-def _box(s):
-    try:
-        b = [float(v) for v in str(s).split(',')]
-    except ValueError:
-        return None
-    return b if len(b) == 4 and b[2] > b[0] and b[3] > b[1] else None
 
 
 def geometry(cache=CACHE, raw=RAW):
@@ -58,34 +50,11 @@ def geometry(cache=CACHE, raw=RAW):
         for k in ('gdesc', 'bdesc'):
             if isinstance(r.get(k), list):
                 r[k] = np.asarray(r[k], np.float32)
-    df = burst.analyse(pd.DataFrame(rows))
-    df = df.sort_values(['burst', 'i'])
-    out = []
-    prev = {}
-    for r in df.itertuples():
-        key = (r.dir, r.burst)
-        p = prev.get(key)
-        prev[key] = r
-        if r.af_mode != 'single' or _box(r.af_boxes) is None:
-            continue
-        pb = None
-        if p is not None and p.i == r.i - 1 and np.isfinite(r.dt_ms) and r.dt_ms <= 100 and p.af_mode == 'single':
-            pb = _box(p.af_boxes)
-        out.append(dict(path=r.path, dir=r.dir, file=r.file, box=_box(r.af_boxes), prev=pb, frozen=bool(r.frozen)))
-    return out
+    return af_field.det_geometry(burst.analyse(pd.DataFrame(rows)))
 
 
 def job(f):
-    row = dict(dir=f['dir'], file=f['file'], s_model=subject.MODEL_V, error='')
-    try:
-        head, jpg = af_bird.read_cr3(f['path'])
-        W, H, _ = tjdec.header(jpg)
-        d = frame.subject_features(jpg, f['box'], f['prev'], W, H, f['frozen'])
-        if not d:
-            return dict(row, error='no detector')
-        return dict(row, **{k: d.get(k, '') for k in ['subj_box'] + list(focus_abs.SUBJECT_KEYS)})
-    except Exception as e:
-        return dict(row, error=type(e).__name__)
+    return af_field.subject_work(f)
 
 
 def main():

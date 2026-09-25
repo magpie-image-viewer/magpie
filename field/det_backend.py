@@ -175,15 +175,31 @@ def serve_in_thread(sess):
     connect to it. Call it before the first process pool of the program: with the forkserver
     start method, workers get the environment the forkserver started with. Returns the
     address, or None (nothing served) when sess is not an NcnnSession or R52_DET_SHARE=0."""
-    import secrets, tempfile, threading
+    import secrets
     from multiprocessing.connection import Listener
     if not isinstance(sess, NcnnSession) or os.environ.get('R52_DET_SHARE', '1') == '0':
         return None
     if sys.platform == 'win32':     # no AF_UNIX listener in multiprocessing: each worker opens its own
         return None
     key = secrets.token_bytes(16)
-    addr = os.path.join(tempfile.mkdtemp(prefix='r52det_'), 'sock')
-    lst = Listener(addr, family='AF_UNIX', authkey=key)
+    addr = _sock_path()
+    _serve(sess, Listener(addr, family='AF_UNIX', authkey=key))
+    os.environ['R52_DET_SERVER'] = addr
+    os.environ['R52_DET_AUTHKEY'] = key.hex()
+    return addr
+
+
+def _sock_path():
+    """a fresh socket path in a private temporary folder, removed when this process exits"""
+    import atexit, shutil, tempfile
+    d = tempfile.mkdtemp(prefix='r52det_')
+    atexit.register(shutil.rmtree, d, True)
+    return os.path.join(d, 'sock')
+
+
+def _serve(sess, lst):
+    """answer the clients of Listener lst with sess, one daemon thread per connection"""
+    import threading
 
     def handle(conn):
         with conn:
@@ -209,9 +225,58 @@ def serve_in_thread(sess):
             threading.Thread(target=handle, args=(c,), daemon=True).start()
 
     threading.Thread(target=accept, daemon=True).start()
+
+
+def serve_in_process(timeout=120):
+    """like serve_in_thread, but the GPU session lives in a child process that opens it itself
+    (subject.session() with this process's environment). The ncnn Python binding holds the GIL
+    during inference, so a server thread starves the other Python threads of its process
+    (measured: a Python loop ran at 2 % of its speed with 8 requests in flight); a program that
+    keeps doing Python work while its workers run the detector, such as the viewer, serves from
+    a child instead. Sets R52_DET_SERVER / R52_DET_AUTHKEY; call it before the first process pool.
+    Returns the child's providers list, or None when nothing is served (no ncnn GPU session,
+    R52_DET_SHARE=0, Windows). The child is a daemon: it ends with this process, and it also
+    exits on its own when this process is killed."""
+    import multiprocessing as mp, secrets
+    if os.environ.get('R52_DET_SHARE', '1') == '0' or sys.platform == 'win32':
+        return None
+    key = secrets.token_bytes(16)
+    addr = _sock_path()
+    ctx = mp.get_context('spawn')   # not the forkserver: it would capture the environment too early
+    rd, wr = ctx.Pipe(duplex=False)
+    ctx.Process(target=_serve_main, args=(addr, key, wr, os.getpid()), daemon=True, name='r52-det-server').start()
+    wr.close()
+    try:
+        prov = rd.recv() if rd.poll(timeout) else None
+    except EOFError:
+        prov = None
+    if not prov:
+        return None
     os.environ['R52_DET_SERVER'] = addr
     os.environ['R52_DET_AUTHKEY'] = key.hex()
-    return addr
+    return prov
+
+
+def _serve_main(addr, key, ready, ppid):
+    """serve_in_process's child: open the session, report its providers (None: no ncnn session), serve"""
+    import threading, time
+    from multiprocessing.connection import Listener
+    for k in ('R52_DET_SERVER', 'R52_DET_AUTHKEY'):
+        os.environ.pop(k, None)     # this process is the server, not a client
+    from field import subject
+    sess = subject.session()
+    if not isinstance(sess, NcnnSession):
+        ready.send(None)
+        return
+    _serve(sess, Listener(addr, family='AF_UNIX', authkey=key))
+    ready.send(sess.get_providers())
+    ready.close()
+    while os.getppid() == ppid:     # the parent is gone (killed): stop serving
+        time.sleep(1)
+    try:
+        os.unlink(addr)
+    except OSError:
+        pass
 
 
 def open_gpu(onnx_path):

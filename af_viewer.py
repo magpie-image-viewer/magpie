@@ -37,9 +37,9 @@ overwrite; every attempt is appended to field/_viewer/culls.csv.
 The server binds to 0.0.0.0 by default, which makes the files under the roots
 readable from the whole LAN. Use --host 127.0.0.1 to keep it local.
 """
-import argparse, csv, glob, hashlib, io, json, math, os, socket, struct, sys, threading, time, traceback, warnings
+import argparse, csv, glob, hashlib, io, json, math, os, signal, socket, struct, sys, threading, time, traceback, warnings
 from collections import OrderedDict
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait as futures_wait
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 import re, shutil
@@ -67,6 +67,7 @@ CACHE_PATH = os.path.join(CACHE_DIR, 'cache.json')
 STATIC = os.path.join(HERE, 'viewer')
 DESC_KEYS = ('gdesc', 'bdesc')
 RATINGS_PATH = os.path.join(CACHE_DIR, 'ratings_user.csv')
+RATINGS_PATH_DEFAULT = RATINGS_PATH
 RATINGS = ('sharp', 'slight', 'soft', 'motion', 'nobird', 'wrongpart')
 RATE_COLS = ['t', 'path', 'dir', 'file', 'rating', 'shown', 'band', 'fa_p', 'fa_tile75', 'fa_tiles', 'fa_hf', 'fa_sn',
              'fa_ob', 'fa_obn', 'iso', 'box_kind', 'af_boxes', 'es', 'es_rel', 'verdict', 'burst', 'model']
@@ -84,7 +85,7 @@ FRAME_COLS = ['file', 'burst', 'i', 't_ms', 'dt_ms', 'time', 'af_mode', 'af_boxe
               'ContinuousDrive']
 SUBJ_COLS = ['subj_box', *focus_abs.SUBJECT_KEYS]   # subject context (field/subject.py), NaN without the detector
 RATE_COLS += SUBJ_COLS
-FRAME_COLS += SUBJ_COLS
+FRAME_COLS += SUBJ_COLS + ['s_mode']      # s_mode: detector mode of the subject features (journal rows)
 BURST_COLS = ['burst', 'first_file', 'last_file', 'start', 'n', 'dur_ms', 'fps', 'servo', 'case', 'ts', 'ad', 'area',
               'subject', 'eye', 'drive', 'shutter', 'lens', 'fl', 'fnum', 'exp_s', 'iso', 'floor', 'es_ref',
               'ref_scope', 'single', 'head_share', 'sharp', 'sharp_of_tracked', 'band_sharp', 'band_likely', 'band_wrong', 'soft', 'motion', 'bg', 'lost',
@@ -97,6 +98,23 @@ CONFIG_PATH = os.path.join(CACHE_DIR, 'config.json')
 CULLS_PATH = os.path.join(CACHE_DIR, 'culls.csv')
 CULL_COLS = ['time', 'path', 'dest', 'status']
 CULL_MARGIN = 256 * 1024 * 1024         # free space kept on the destination drive after a copy
+
+# background detector pass: results are appended to this journal (JSON lines, last line per cache key wins)
+JOURNAL_PATH = os.path.join(CACHE_DIR, 'subject.jsonl')
+SCORE_EVERY = 2.0                       # s between burst re-scorings of a folder while its frames change
+SCORE_DUTY = 4.0                        # during pass B, wait at least this many times the last scoring's duration
+SAVE_EVERY = 60.0                       # s between cache saves during a long box-only pass
+
+
+def set_state_dir(d):
+    """put the viewer's own files (cache, detector journal, config, culls, default ratings) in folder d"""
+    global CACHE_DIR, CACHE_PATH, RATINGS_PATH, CONFIG_PATH, CULLS_PATH, JOURNAL_PATH
+    CACHE_DIR = os.path.abspath(d)
+    CACHE_PATH = os.path.join(CACHE_DIR, 'cache.json')
+    RATINGS_PATH = os.path.join(CACHE_DIR, 'ratings_user.csv')
+    CONFIG_PATH = os.path.join(CACHE_DIR, 'config.json')
+    CULLS_PATH = os.path.join(CACHE_DIR, 'culls.csv')
+    JOURNAL_PATH = os.path.join(CACHE_DIR, 'subject.jsonl')
 
 
 def sig(p):
@@ -143,6 +161,83 @@ def rescore(df):
               num('fa_s_conf'), df.af_mode)]
     df['fa_p'] = [p for p, _ in pb]
     df['fa_band'] = [b for _, b in pb]
+
+
+def fnum(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return math.nan
+
+
+def det_complete(r, mode):
+    """row r already has subject features that detector mode `mode` accepts: a journal row (s_mode) of the
+    exact mode, or of any mode when mode is 'fast'; a seed row without s_mode counts as exact when it has the
+    fa4 features (the detector ran: no bird, or the boundary edge fit is there)"""
+    m = r.get('s_mode')
+    if m:
+        return m == 'exact' or mode == 'fast'
+    c = fnum(r.get('fa_s_conf'))
+    if not math.isfinite(c):
+        return False                        # detector not run
+    return c == 0 or math.isfinite(fnum(r.get('fa_s_bf25'))) or fnum(r.get('fa_s_bfn')) > 0
+
+
+def apply_det(r, e):
+    """put the subject features of journal entry e into frame row r"""
+    for k in SUBJ_COLS:
+        v = e.get(k)
+        if k == 'subj_box':
+            r[k] = v if isinstance(v, str) else ''
+        else:
+            r[k] = np.nan if v is None or v == '' else v
+    r['s_mode'] = e.get('mode')
+
+
+class Journal:
+    """detector results as append-only JSON lines (sig, mode, backend, s_model, subject features); the last line
+    per sig wins. The viewer applies it over the seed caches on start, so a result survives restarts and is
+    never shadowed by a seed row (field/park1/cache.json sorts after field/_viewer/cache.json)."""
+
+    def __init__(self, path):
+        self.path, self.lock, self.cur, self.fh = path, threading.Lock(), {}, None
+        self.bad, self.unflushed, self.t_flush = 0, 0, time.time()
+        if os.path.exists(path):
+            with open(path, 'rb') as f:
+                for line in f:
+                    try:
+                        e = json.loads(line)
+                    except ValueError:              # a partial last line after a crash
+                        self.bad += bool(line.strip())
+                        continue
+                    if isinstance(e, dict) and isinstance(e.get('sig'), str):
+                        self.cur[e['sig']] = e
+
+    def add(self, e):
+        line = (json.dumps(clean(e), allow_nan=False) + '\n').encode()
+        with self.lock:
+            if self.fh is None:
+                os.makedirs(os.path.dirname(self.path), exist_ok=True)
+                self.fh = open(self.path, 'a+b')
+                self.fh.seek(0, 2)
+                if self.fh.tell():                  # start on a fresh line after a partial one
+                    self.fh.seek(-1, 2)
+                    if self.fh.read(1) != b'\n':
+                        self.fh.write(b'\n')
+            self.fh.write(line)
+            self.cur[e['sig']] = e
+            self.unflushed += 1
+            if self.unflushed >= 50 or time.time() - self.t_flush > 5:
+                self._flush()
+
+    def flush(self):
+        with self.lock:
+            self._flush()
+
+    def _flush(self):
+        if self.fh and self.unflushed:
+            self.fh.flush()
+        self.unflushed, self.t_flush = 0, time.time()
 
 
 class Ratings:
@@ -470,9 +565,15 @@ class LRU:
 
 
 class Store:
-    """cache of frame.analyse rows + per-folder burst analysis"""
+    """cache of frame.analyse rows + per-folder burst analysis.
 
-    def __init__(self, roots, jobs):
+    A folder is analysed in two passes. Pass A (box only, about 40 ms per frame on 14 workers) streams: the
+    frames analysed so far are re-scored every SCORE_EVERY s and reach the page as deltas (rev). Pass B runs the
+    subject detector in the background (det_jobs workers, one shared ncnn GPU session when available), starting
+    at the frame the page shows (POST /api/cursor) and moving forward; each result goes to the journal and
+    upgrades that frame's band in place."""
+
+    def __init__(self, roots, jobs, det_jobs=0, det_mode='exact'):
         # lexical (abspath) roots: the cache keys use abspath, and symlinks placed inside a root are followed
         self.roots = list(dict.fromkeys(os.path.abspath(r) for r in roots))
         self.jobs = jobs
@@ -482,8 +583,13 @@ class Store:
         self.folders = {}                   # dir -> state dict
         self.pool = None
         self.save_lock = threading.Lock()
+        self.det_jobs, self.det_mode, self.det_backend = det_jobs, det_mode, ''
+        self.det_pool, self.det_event, self.det_target, self.opened = None, threading.Event(), None, []
+        self.closing = False                # set at exit: the detector loop stops submitting
         t0 = time.time()
         seeds = sorted(glob.glob(os.path.join(HERE, 'field', '*', 'cache.json')))
+        if CACHE_PATH not in seeds and os.path.isfile(CACHE_PATH):
+            seeds.insert(0, CACHE_PATH)             # --state-dir outside field/: the viewer's own rows first
         for s in seeds:
             try:
                 c = json.load(open(s))
@@ -497,6 +603,19 @@ class Store:
                         self.own[k] = r
         print(f'cache: {len(self.cache)} rows under the roots from {len(seeds)} files '
               f'({time.time() - t0:.1f} s)', file=sys.stderr)
+        self.journal = Journal(JOURNAL_PATH)
+        n = 0
+        for k, e in self.journal.cur.items():
+            r = self.cache.get(k)
+            if r is not None and 'error' not in r:
+                apply_det(r, e)
+                n += 1
+        print(f'detector journal: {len(self.journal.cur)} results, {n} under the roots'
+              f"{f', {self.journal.bad} unreadable lines skipped' if self.journal.bad else ''} ({JOURNAL_PATH})",
+              file=sys.stderr)
+        threading.Thread(target=self._score_loop, daemon=True).start()
+        if self.det_jobs:
+            threading.Thread(target=self._det_loop, daemon=True).start()
 
     # ---- paths ----
     def allowed(self, p, want_dir=False):
@@ -529,11 +648,37 @@ class Store:
                 return st
             if st and st['state'] == 'done' and st['paths'] == paths and st['sigs'] == self.sigs(paths):
                 return st                           # else: files added, removed or changed on disk, rebuild
-            st = dict(state='running', paths=paths, sigs=None, done=0, total=len(paths), t0=time.time(),
-                      frames=None, bursts=None, err=None, analysed=0)
+            st = dict(state='running', paths=paths, sigs=None, sigs_now=[], done=0, total=len(paths),
+                      t0=time.time(), frames=[], bursts=[], fmap={}, frev={}, rev=0, forder=[], orev=0, geo={}, err=None, analysed=0,
+                      dirty=False, t_score=0.0, score_lock=threading.Lock(),
+                      det=dict(state='waiting' if self.det_jobs else 'off', done=0, total=0, err=0),
+                      order=None, todo={}, ptr=0, cursor=(st or {}).get('cursor'), inflight=0)
             self.folders[d] = st
         threading.Thread(target=self._run, args=(d, st), daemon=True).start()
         return st
+
+    def open(self, d):
+        """the page opened folder d: it becomes the detector pass's target"""
+        with self.lock:
+            self.det_target = d
+            if d in self.opened:
+                self.opened.remove(d)
+            self.opened.append(d)
+        self.det_event.set()
+
+    def set_cursor(self, d, name):
+        """the page shows frame `name` of folder d: the detector pass continues from there"""
+        with self.lock:
+            st = self.folders.get(d)
+            if st is None:
+                return
+            st['cursor'] = name
+            if st['order']:
+                try:
+                    st['ptr'] = st['order'].index(name)
+                except ValueError:
+                    pass
+        self.open(d)
 
     def loaded(self, d, wait=20.0):
         """folder state for d, loading it first when this server has not (a page left open across a
@@ -553,45 +698,108 @@ class Store:
         except OSError:
             return None
 
+    def _box_pool(self):
+        with self.lock:
+            if self.pool is None:
+                self.pool = ProcessPoolExecutor(self.jobs, initializer=af_field._init_box, initargs=(None,))
+            return self.pool
+
     def _run(self, d, st):
+        """pass A: box-only analysis of the uncached files in name order; the score loop publishes the frames
+        analysed so far, then the detector pass is set up"""
         try:
             sigs = self.sigs(st['paths'])
+            if sigs is None:
+                raise OSError('a file vanished while listing the folder')
+            st['sigs_now'] = sigs
             todo = [(p, s) for p, s in zip(st['paths'], sigs) if s not in self.cache]
             st['done'] = len(st['paths']) - len(todo)
+            st['dirty'] = True
             if todo:
-                with self.lock:
-                    if self.pool is None:
-                        self.pool = ProcessPoolExecutor(self.jobs, initializer=af_field._init, initargs=(None,))
-                    pool = self.pool
+                pool, t_save = self._box_pool(), time.time()
                 for (p, s), r in zip(todo, pool.map(af_field._work, [p for p, _ in todo], chunksize=2)):
                     with self.lock:
-                        self.cache[s] = compact(r)
+                        r = compact(r)
+                        e = self.journal.cur.get(s)
+                        if e is not None and 'error' not in r:
+                            apply_det(r, e)
+                        self.cache[s] = r
                         self.own[s] = r
                     st['done'] += 1
                     st['analysed'] += 1
+                    st['dirty'] = True
+                    if time.time() - t_save > SAVE_EVERY:
+                        self.save()
+                        t_save = time.time()
                 self.save()
-            rows = [self.cache[s] for s in sigs]
-            good = [r for r in rows if 'error' not in r]
-            errs = {r['file']: r['error'] for r in rows if 'error' in r}
-            st['frames'], st['bursts'] = self.score(good, errs)
+            self._score(st)
             st['sigs'] = sigs
             st['state'] = 'done'
             st['secs'] = round(time.time() - st['t0'], 1)
-            print(f"{d}: {len(rows)} files, {st['analysed']} analysed, {len(errs)} errors, {st['secs']} s",
-                  file=sys.stderr)
+            print(f"{d}: {len(sigs)} files, {st['analysed']} analysed, {sum('error' in f for f in st['frames'])} "
+                  f"errors, {st['secs']} s", file=sys.stderr)
+            self._det_setup(st)
         except Exception as e:
             traceback.print_exc()
             st['state'], st['err'] = 'error', f'{type(e).__name__}: {e}'
 
+    def _score(self, st):
+        """burst analysis of the folder's rows so far; frames whose output changed get the new rev"""
+        t0 = time.time()
+        with st['score_lock']:
+            st['dirty'] = False
+            with self.lock:                     # copies: the detector pass updates rows meanwhile
+                rows = [dict(self.cache[s]) for s in st['sigs_now'] if s in self.cache]
+            good = [r for r in rows if 'error' not in r]
+            errs = {r['file']: r['error'] for r in rows if 'error' in r}
+            frames, bursts, geo = self.score(good, errs)
+            fmap = {f['file']: f for f in frames}
+            with self.lock:
+                rev = st['rev'] + 1
+                old = st['fmap']
+                changed = [n for n, f in fmap.items() if old.get(n) != f]
+                for n in changed:
+                    st['frev'][n] = rev
+                forder = [f['file'] for f in frames]
+                if forder != st['forder']:          # frames added or regrouped: the page needs the new order
+                    st['forder'], st['orev'] = forder, rev
+                    changed = changed or forder
+                if changed or bursts != st['bursts']:
+                    st['rev'] = rev
+                st['frames'], st['bursts'], st['fmap'], st['geo'] = frames, bursts, fmap, geo
+            st['t_score'] = time.time()
+            st['score_secs'] = st['t_score'] - t0
+
+    def _score_loop(self):
+        """re-score folders whose rows changed. Scoring is Python work under the GIL (about 2.5 s for 3,500
+        frames), so while a folder is in pass A, which the page waits on, only running folders are scored,
+        and detector updates (pass B) re-score at most every SCORE_DUTY x the last scoring's duration"""
+        while True:
+            time.sleep(0.25)
+            sts = list(self.folders.values())
+            loading = any(st['state'] == 'running' for st in sts)
+            for st in sts:
+                running = st['state'] == 'running'
+                gap = SCORE_EVERY if running else max(SCORE_EVERY, SCORE_DUTY * st.get('score_secs', 0))
+                if st['dirty'] and st['sigs_now'] and time.time() - st['t_score'] >= gap \
+                        and (running or not loading) and not st['score_lock'].locked():
+                    try:
+                        self._score(st)
+                    except Exception:
+                        traceback.print_exc()
+
     def score(self, rows, errs):
         if not rows:
-            return [dict(file=f, error=e) for f, e in errs.items()], []
+            return [dict(file=f, error=e) for f, e in errs.items()], [], {}
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
             df = pd.DataFrame(rows)
             rescore(df)
             fr = B.analyse(df)
             bu = B.summarise(fr)
+        for c in FRAME_COLS:                        # same keys before and after the first detector result, so
+            if c not in fr.columns:                 # that result does not change every frame's output dict
+                fr[c] = np.nan
         fr['n'] = fr.groupby('burst').file.transform('size')
         # best of burst = highest absolute p_sharp among the frames with a single AF box; 'wrongpart' frames
         # (crisp grass or leaf, soft bird) rank below every other frame
@@ -602,7 +810,7 @@ class Store:
         fr['n_ranked'] = fr.burst.map(fr[ok].groupby('burst').size()).fillna(0)
         best = fr[fr['rank'] == 1].set_index('burst').file
         frames = []
-        for r in fr[[c for c in FRAME_COLS if c in fr.columns] + ['n', 'rank', 'n_ranked']].to_dict('records'):
+        for r in fr[FRAME_COLS + ['n', 'rank', 'n_ranked']].to_dict('records'):
             frames.append(clean(r))
         frames += [dict(file=f, error=e) for f, e in errs.items()]
         bursts = []
@@ -610,7 +818,106 @@ class Store:
             b = clean(b)
             b['best'] = best.get(b['burst'])
             bursts.append(b)
-        return frames, bursts
+        geo = {g['file']: g for g in af_field.det_geometry(fr)} if self.det_jobs else {}
+        return frames, bursts, geo
+
+    # ---- pass B: subject detector ----
+    def _det_setup(self, st):
+        """the folder's single-box frames that still need the detector (in the current mode), in name order"""
+        if not self.det_jobs:
+            return
+        with self.lock:
+            order = [os.path.basename(p) for p in st['paths']]
+            todo, n_ok = {}, 0
+            for name, s in zip(order, st['sigs_now']):
+                g, r = st['geo'].get(name), self.cache.get(s)
+                if g is None or r is None or 'error' in r:
+                    continue
+                if det_complete(r, self.det_mode):
+                    n_ok += 1
+                else:
+                    todo[name] = (s, g)
+            st['order'], st['todo'] = order, todo
+            st['ptr'] = order.index(st['cursor']) if st['cursor'] in order else 0
+            st['det'] = dict(state='running' if todo else 'done', done=n_ok, total=n_ok + len(todo), err=0,
+                             t0=time.time(), n0=n_ok, rate=None, eta=None)
+        self.det_event.set()
+
+    def _det_next(self):
+        """-> (state, name, sig, geometry) of the next frame for the detector: the target folder first, from
+        the page's current frame forward (wrapping at the end), then other opened folders; None when idle"""
+        with self.lock:
+            for d in [self.det_target] + [x for x in reversed(self.opened) if x != self.det_target]:
+                st = self.folders.get(d)
+                if not st or st['state'] != 'done' or not st['todo']:
+                    continue
+                order, todo, n = st['order'], st['todo'], len(st['order'])
+                for k in range(n):
+                    i = (st['ptr'] + k) % n
+                    if order[i] in todo:
+                        s, g = todo.pop(order[i])
+                        st['ptr'] = (i + 1) % n
+                        st['inflight'] += 1
+                        return st, order[i], s, g
+        return None
+
+    def _det_loop(self):
+        inflight, cap = {}, 2 * self.det_jobs
+        while not self.closing:
+            try:
+                while len(inflight) < cap:
+                    job = self._det_next()
+                    if job is None:
+                        break
+                    if self.det_pool is None:
+                        self.det_pool = ProcessPoolExecutor(self.det_jobs, initializer=af_field._init, initargs=(None,))
+                    inflight[self.det_pool.submit(af_field.subject_work, job[3], True)] = job[:3]
+                if not inflight:
+                    self.journal.flush()
+                    self.det_event.wait()
+                    self.det_event.clear()
+                    continue
+                done, _ = futures_wait(list(inflight), timeout=1.0, return_when=FIRST_COMPLETED)
+                for fut in done:
+                    st, name, s = inflight.pop(fut)
+                    try:
+                        res = fut.result()
+                    except Exception as e:          # a worker died: the pool is broken, start a new one
+                        res = dict(error=type(e).__name__)
+                        self.det_pool = None
+                    self._det_merge(st, s, res)
+            except Exception:
+                if self.closing:
+                    return
+                traceback.print_exc()
+                time.sleep(1)
+
+    def _det_merge(self, st, s, res):
+        det = st['det']
+        with self.lock:
+            st['inflight'] -= 1
+            if res.get('error'):
+                det['err'] += 1
+            else:
+                e = dict(sig=s, mode=self.det_mode, backend=res.get('backend', ''), s_model=res.get('s_model'),
+                         t=time.strftime('%Y-%m-%d %H:%M:%S'), **{k: res.get(k) for k in SUBJ_COLS})
+                self.journal.add(e)
+                r = self.cache.get(s)
+                if r is not None:
+                    apply_det(r, e)
+                det['done'] += 1
+                self.det_backend = e['backend']
+                st['dirty'] = True
+            el = time.time() - det['t0']
+            n = det['done'] + det['err'] - det['n0']
+            if el > 0 and n > 0:
+                det['rate'] = n / el
+                det['eta'] = (det['total'] - det['done'] - det['err']) / det['rate']
+            if not st['todo'] and st['inflight'] == 0:
+                det['state'] = 'done'
+                self.journal.flush()
+                print(f"detector: {det['done']}/{det['total']} frames, {det['err']} errors "
+                      f"({self.det_mode}, {self.det_backend})", file=sys.stderr)
 
     def save(self):
         with self.save_lock:
@@ -677,10 +984,24 @@ class H(BaseHTTPRequestHandler):
                 if not d:
                     return self.json(dict(error='not under a root'), 403)
                 st = STORE.folder(d) if u.path == '/api/folder' else STORE.folders.get(d) or STORE.folder(d)
-                out = dict(dir=d, state=st['state'], done=st['done'], total=st['total'], err=st['err'],
-                           files=[os.path.basename(p) for p in st['paths']])
-                if u.path == '/api/folder' and st['state'] == 'done':
-                    out.update(frames=st['frames'], bursts=st['bursts'])
+                det = {k: v for k, v in st['det'].items() if k not in ('t0', 'n0')}
+                out = dict(dir=d, state=st['state'], done=st['done'], total=st['total'], err=st['err'], rev=st['rev'],
+                           det=dict(det, mode=STORE.det_mode, backend=STORE.det_backend))
+                if u.path == '/api/folder':
+                    # the frames analysed so far; with since=R only those whose output changed after rev R
+                    since = q.get('since')
+                    with STORE.lock:
+                        if since is not None and since.isdigit():
+                            frames = [st['fmap'][n] for n, r in st['frev'].items() if r > int(since) and n in st['fmap']]
+                            if st['orev'] > int(since):
+                                out['order'] = st['forder']
+                        else:
+                            since = None
+                            frames = list(st['frames'])
+                        out.update(files=[os.path.basename(p) for p in st['paths']], frames=frames,
+                                   bursts=st['bursts'], rev=st['rev'], delta=since is not None)
+                    if since is None:
+                        STORE.open(d)
                 return self.json(out)
             if u.path == '/api/ratings':
                 d = STORE.allowed(q.get('d'), want_dir=True)
@@ -747,6 +1068,8 @@ class H(BaseHTTPRequestHandler):
                 return self.json(dict(error=err), 403)
             if urlparse(self.path).path in ('/api/cull', '/api/cull/root'):
                 return self.post_cull(urlparse(self.path).path)
+            if urlparse(self.path).path == '/api/cursor':
+                return self.post_cursor()
             if urlparse(self.path).path != '/api/rate':
                 return self.send(404, 'not found', 'text/plain')
             n = int(self.headers.get('Content-Length') or 0)
@@ -763,7 +1086,7 @@ class H(BaseHTTPRequestHandler):
             if not p or (rating and rating not in RATINGS):
                 return self.json(dict(error='bad path or rating'), 400)
             st = STORE.loaded(os.path.dirname(p))
-            fr = next((f for f in (st or {}).get('frames') or [] if f.get('file') == os.path.basename(p)), None)
+            fr = ((st or {}).get('fmap') or {}).get(os.path.basename(p))
             RATES.add(p, rating, q.get('shown'), fr)
             return self.json(dict(ok=True, file=os.path.basename(p), rating=rating))
         except (BrokenPipeError, ConnectionResetError):
@@ -774,6 +1097,21 @@ class H(BaseHTTPRequestHandler):
                 self.json(dict(error=f'{type(e).__name__}: {e}'), 500)
             except Exception:
                 pass
+
+    def post_cursor(self):
+        """POST /api/cursor {d, file}: the page shows frame `file` of folder d; the detector pass continues there"""
+        n = int(self.headers.get('Content-Length') or 0)
+        if n > 4096:
+            return self.send(413, 'too large', 'text/plain')
+        try:
+            q = json.loads(self.rfile.read(n) or b'{}')
+        except ValueError:
+            return self.json(dict(error='bad JSON'), 400)
+        d = STORE.allowed(q.get('d'), want_dir=True) if isinstance(q, dict) else None
+        if not d or not isinstance(q.get('file'), str):
+            return self.json(dict(error='bad folder or file'), 400)
+        STORE.set_cursor(d, os.path.basename(q['file']))
+        return self.json(dict(ok=True))
 
     def post_cull(self, path):
         """POST /api/cull {path, dest, new}: copy one loaded frame into a cull-root subfolder;
@@ -823,15 +1161,59 @@ def main():
     ap.add_argument('roots', nargs='+', help='folders to browse (read-only)')
     ap.add_argument('--host', default='0.0.0.0', help='bind address (default %(default)s = whole LAN)')
     ap.add_argument('--port', type=int, default=8052)
-    ap.add_argument('--ratings', default=RATINGS_PATH, help='CSV the user\'s frame ratings are appended to (default %(default)s)')
+    ap.add_argument('--ratings', default=RATINGS_PATH_DEFAULT,
+                    help='CSV the user\'s frame ratings are appended to (default %(default)s)')
     ap.add_argument('--cull-root', help='existing folder the C C copies go into (a subfolder is chosen or created '
                     'inside it); saved in field/_viewer/config.json, so it is needed only once')
     ap.add_argument('-j', type=int, default=max(1, (os.cpu_count() or 2) - 2), help='analysis worker processes')
+    ap.add_argument('--det-mode', choices=af_field.DET_MODES,
+                    help="subject detector pass: 'exact' (fp32, the same results as the backfill) or 'fast' "
+                         "(ncnn fp16 on the GPU, else the INT8 model on the CPU); saved in config.json, "
+                         "default fast (env R52_DET_MODE overrides the saved value)")
+    ap.add_argument('--det-jobs', type=int, help='detector worker processes (default 8 with a shared ncnn GPU '
+                    'session, 2 with one session per worker, CPU count - 2 on onnxruntime; 0 turns the pass off)')
+    ap.add_argument('--state-dir', default=CACHE_DIR, help='folder for the viewer\'s cache, journal, config, culls '
+                    'and ratings (default %(default)s); tests use a scratch folder')
     a = ap.parse_args()
     for r in a.roots:
         if not os.path.isdir(r):
             sys.exit(f'not a folder: {r}')
-    STORE = Store(a.roots, a.j)
+    if os.path.abspath(a.state_dir) != os.path.abspath(CACHE_DIR):
+        set_state_dir(os.path.abspath(a.state_dir))
+        if a.ratings == RATINGS_PATH_DEFAULT:
+            a.ratings = RATINGS_PATH
+    cfg = load_config()
+    mode = a.det_mode or os.environ.get('R52_DET_MODE') or cfg.get('det_mode') or 'fast'
+    if mode not in af_field.DET_MODES:
+        sys.exit(f'unknown detector mode {mode!r} (one of {", ".join(af_field.DET_MODES)})')
+    if a.det_mode and cfg.get('det_mode') != a.det_mode:
+        save_config(dict(cfg, det_mode=a.det_mode))
+    det_jobs = 0
+    if a.det_jobs != 0:
+        # opened here, before the first worker pool: an ncnn session is shared with the detector workers
+        sess = af_field.det_open(mode)
+        if sess is None:
+            print('detector pass: off (R52_SUBJECT=0)' if os.environ.get('R52_SUBJECT') == '0' else
+                  'detector pass: off (no detector in this Python: start the viewer with the venv that has ncnn '
+                  'or onnxruntime, see docs/INSTALL.md)', file=sys.stderr)
+        else:
+            from field import det_backend, subject
+            prov = str(subject._info.get('providers', [''])[0])
+            # the ncnn binding holds the GIL while it runs a frame, so the shared session lives in a child
+            # process (a server thread would starve this process's HTTP and scoring threads); the probe
+            # session opened here is freed for the child's VRAM; the thread server is the fallback
+            shared = False
+            if prov.startswith('ncnn'):
+                subject._sess = subject._sess1 = sess = None
+                shared = det_backend.serve_in_process() is not None
+                if not shared:
+                    sess = subject.session()
+            if not shared and sess is not None:
+                shared = det_backend.serve_in_thread(sess) is not None
+            det_jobs = a.det_jobs or (8 if shared else 2 if prov.startswith('ncnn') else max(1, (os.cpu_count() or 2) - 2))
+            print(f"detector pass: {mode}, {prov}, {subject._info.get('model')}, {det_jobs} workers"
+                  f"{' (one shared GPU session)' if shared else ''}", file=sys.stderr)
+    STORE = Store(a.roots, a.j, det_jobs, mode)
     RATES = Ratings(os.path.abspath(a.ratings))
     CULL = Cull(None, CULLS_PATH, STORE.roots)
     try:
@@ -857,13 +1239,21 @@ def main():
     print(f'AF viewer: http://{host}:{a.port}/   (roots: {", ".join(STORE.roots)})', file=sys.stderr)
     if a.host in ('0.0.0.0', ''):
         print('note: bound to all interfaces, the files under the roots are readable from the LAN', file=sys.stderr)
+    def on_term(*_):                                # kill PID: shut the worker pools down, flush the journal
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, on_term)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        STORE.closing = True
+        STORE.det_event.set()
         if STORE.pool:
             STORE.pool.shutdown(cancel_futures=True)
+        if STORE.det_pool:
+            STORE.det_pool.shutdown(cancel_futures=True)
+        STORE.journal.flush()
 
 
 if __name__ == '__main__':

@@ -25,8 +25,9 @@ select { background: var(--panel2); border: 1px solid var(--edge); border-radius
 #toolbar .title { font-weight: 600; color: #fff; margin-right: 6px; }
 #toolbar .sep { width: 1px; height: 20px; background: var(--edge); margin: 0 4px; }
 #toolbar label { color: var(--dim); display: flex; align-items: center; gap: 4px; }
-#progress { flex: 0 0 160px; height: 8px; background: var(--panel2); border-radius: 4px; overflow: hidden; display: none; }
-#progress > div { height: 100%; width: 0; background: var(--sel); transition: width .3s; }
+.pbar { flex: 0 0 120px; height: 8px; background: var(--panel2); border-radius: 4px; overflow: hidden; display: none; }
+.pbar > div { height: 100%; width: 0; background: var(--sel); transition: width .3s; }
+#dprogress > div { background: #a3d65c; }
 #main { display: grid; grid-template-columns: 330px 5px 1fr; min-height: 0; }
 #left { display: grid; grid-template-rows: minmax(120px, 34%) 5px auto 1fr; min-height: 0; background: var(--panel); }
 #tree { overflow: auto; padding: 4px 0; }
@@ -84,6 +85,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 #hud { position: absolute; left: 10px; top: 8px; padding: 4px 8px; background: rgba(0,0,0,.6); border-radius: 3px; pointer-events: none; font-size: 12px; }
 #hud .z { color: #9cc3ff; }
+#vprog { position: absolute; left: 10px; top: 36px; padding: 2px 8px; background: rgba(0,0,0,.6); border-radius: 3px; pointer-events: none; font-size: 11px; color: var(--dim); display: none; }
 #loading { position: absolute; right: 10px; top: 8px; padding: 2px 8px; background: rgba(0,0,0,.6); border-radius: 3px; color: var(--dim); display: none; }
 #afpanel { grid-row: 1 / 3; grid-column: 2; background: var(--panel); border-left: 1px solid var(--edge); overflow: auto; padding: 8px 12px 20px; }
 /* filmstrip: continuous thumbnail streak over the filtered list, virtualised, with burst separators */
@@ -166,8 +168,10 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <button id="t-lab" class="on" title="Labels on the overlay">Labels</button>
     <button id="t-scores" title="Show / hide the focus bands (H). Hide them to rate blind.">Scores</button>
     <span class="sep"></span>
-    <div id="progress"><div></div></div>
+    <div id="progress" class="pbar" title="Pass 1: AF box, burst and box-only focus band for every frame"><div></div></div>
     <span id="ptext" class="note"></span>
+    <div id="dprogress" class="pbar" title="Pass 2: the subject detector refines the focus band of each frame with a subject box, from the frame you are looking at forward"><div></div></div>
+    <span id="dtext" class="note"></span>
     <span style="flex:1"></span>
     <button id="t-help" title="Keyboard (?)">?</button>
   </div>
@@ -185,7 +189,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 </div>
 
 <div id="viewer">
-  <div id="stage"><canvas id="vcanvas"></canvas><div id="hud"></div><div id="loading">loading full size…</div></div>
+  <div id="stage"><canvas id="vcanvas"></canvas><div id="hud"></div><div id="vprog"></div><div id="loading">loading full size…</div></div>
   <div id="afpanel"></div>
   <div id="strip"><div id="strack"></div><button id="fdbtn" title="Focus-distance trace per burst (own scale per burst)">fd</button></div>
 </div>
@@ -256,6 +260,7 @@ const bandOf = fr => (fr && fr.band) || 'nodata';
 const S = {
   dirs: [], dir: null, files: [], frames: new Map(), bursts: new Map(), list: [], view: [], sel: -1,
   ready: false, blind: false, showScores: true, filter: 'all', rates: new Map(),
+  order: [], rev: 0, state: null, det: null, tDelta: 0,   // progressive analysis: frame order, revision, pass states
   culls: new Map(),    // file -> [cull folders it was copied to]
   ov: { box: true, pts: true, lab: true }, mode: 'browse', poll: null,
 };
@@ -314,6 +319,7 @@ async function loadTree() {
 async function openDir(d, selFile) {
   clearTimeout(S.poll);
   S.dir = d; S.ready = false; S.frames = new Map(); S.bursts = new Map(); S.sel = -1;
+  S.order = []; S.rev = 0; S.state = null; S.det = null;
   S.blind = /blind/i.test(d); S.showScores = !S.blind && store.get('scores', true); S.rates = new Map(); syncFilter();
   $('#t-scores').classList.toggle('on', S.showScores);
   store.set('dir', d);
@@ -326,39 +332,102 @@ async function openDir(d, selFile) {
   S.culls = new Map(Object.entries(cu.files || {}));
   S.files = r.files;
   applyFolder(r, selFile);
-  if (r.state !== 'done') pollDir(d, selFile);
+  if (busy(r)) pollDir(d);
 }
-function pollDir(d, selFile) {
+// analysis runs in two passes on the server: pass 1 (box-only band, bursts) streams frames in name order,
+// pass 2 (subject detector) refines the bands from the current frame forward. The page polls the status and
+// fetches the frames that changed since its revision (at most every 2 s), so analysed frames are usable at once.
+const busy = st => st.state === 'running' || (st.det && (st.det.state === 'running' || st.det.state === 'waiting')) || st.rev !== S.rev;
+function pollDir(d) {
+  clearTimeout(S.poll);
   S.poll = setTimeout(async () => {
     if (S.dir !== d) return;
-    const st = await getJSON('/api/status?d=' + encodeURIComponent(d));
+    let st;
+    try { st = await getJSON('/api/status?d=' + encodeURIComponent(d)); } catch (e) { return pollDir(d); }
+    if (S.dir !== d) return;
+    S.state = st.state; S.det = st.det;
     progress(st);
-    if (st.state === 'done') {
-      const r = await getJSON('/api/folder?d=' + encodeURIComponent(d));
-      if (S.dir === d) applyFolder(r, S.view[S.sel]?.file || selFile);
-    } else if (st.state === 'running') pollDir(d, selFile);
+    const settled = st.state !== 'running' && !(st.det && st.det.state === 'running');
+    if (st.rev !== S.rev && (settled || Date.now() - S.tDelta >= 2000)) {
+      S.tDelta = Date.now();
+      try {
+        const r = await getJSON('/api/folder?d=' + encodeURIComponent(d) + '&since=' + S.rev);
+        if (S.dir === d) applyDelta(r);
+      } catch (e) { /* next poll retries */ }
+    }
+    if (S.dir === d && busy(st)) pollDir(d);
   }, 700);
 }
+function bar(el, tx, on, frac, text, title) {
+  el.style.display = on ? 'block' : 'none';
+  el.firstElementChild.style.width = (100 * Math.max(0, Math.min(1, frac))) + '%';
+  tx.textContent = text; tx.title = title || '';
+}
 function progress(st) {
-  const p = $('#progress');
-  if (st.state === 'done') { p.style.display = 'none'; $('#ptext').textContent = ''; return; }
-  p.style.display = 'block';
-  p.firstElementChild.style.width = (100 * st.done / Math.max(1, st.total)) + '%';
-  $('#ptext').textContent = st.state === 'error' ? 'analysis failed: ' + st.err : `analysing ${st.done}/${st.total}`;
+  bar($('#progress'), $('#ptext'), st.state === 'running', st.done / Math.max(1, st.total),
+      st.state === 'error' ? 'analysis failed: ' + st.err : st.state === 'running' ? `analysing ${st.done}/${st.total}` : '');
+  const d = st.det || {};
+  if (d.state === 'off') {
+    bar($('#dprogress'), $('#dtext'), false, 0, 'detector not available',
+      'The subject detector is not running: bands are box-only. Start the viewer with the Python venv that has ncnn or onnxruntime (docs/INSTALL.md).');
+    return vprog();
+  }
+  const run = d.state === 'running' && d.total > 0;
+  const eta = fin(d.eta) && d.eta > 0 ? ` · ~${d.eta < 90 ? Math.max(1, Math.round(d.eta)) + ' s' : Math.round(d.eta / 60) + ' min'}` : '';
+  bar($('#dprogress'), $('#dtext'), run, d.done / Math.max(1, d.total),
+      run ? `detector ${d.done}/${d.total}${eta}` : d.state === 'waiting' && st.state === 'running' ? 'detector after pass 1' : '',
+      `Subject detector (${d.mode || '?'} mode${d.backend ? ', ' + d.backend : ''})${d.err ? `, ${d.err} errors` : ''}`);
+  vprog();
+}
+function vprog() {
+  // the toolbar is hidden in the viewer: repeat the running passes under the HUD
+  const t = [$('#ptext').textContent, $('#dprogress').style.display === 'block' ? $('#dtext').textContent : ''].filter(Boolean).join(' · ');
+  const e = $('#vprog'); e.textContent = t; e.style.display = t ? 'block' : 'none';
+}
+function rebuildList() {
+  // analysed frames in burst order (capture time, from the server); files not analysed yet, or unreadable, go last
+  const seen = new Set();
+  S.list = [];
+  for (const f of S.order) { const fr = S.frames.get(f); if (fr) { S.list.push(fr); seen.add(f); } }
+  for (const f of S.files) if (!seen.has(f)) S.list.push({ file: f });
+  S.ready = S.frames.size > 0;
 }
 function applyFolder(r, selFile) {
+  S.state = r.state; S.det = r.det; S.rev = r.rev || 0;
   progress(r);
-  S.ready = r.state === 'done';
-  if (S.ready) {
-    for (const f of r.frames) S.frames.set(f.file, f);
-    for (const b of r.bursts) S.bursts.set(b.burst, b);
-    // frames come in burst order (sorted by capture time); files the analysis could not read go last
-    const seen = new Set(r.frames.map(f => f.file));
-    S.list = r.frames.concat(S.files.filter(f => !seen.has(f)).map(f => ({ file: f })));
-  } else {
-    S.list = S.files.map(f => ({ file: f }));
-  }
+  for (const f of r.frames) S.frames.set(f.file, f);
+  for (const b of r.bursts) S.bursts.set(b.burst, b);
+  S.order = r.frames.map(f => f.file);
+  rebuildList();
   buildView(selFile);
+}
+function applyDelta(r) {
+  // frames whose output changed since S.rev: update their cells, the burst headers and the current frame's panels
+  // in place; scroll position, selection and the filmstrip position stay
+  const changed = new Set();
+  for (const f of r.frames) { S.frames.set(f.file, f); changed.add(f.file); }
+  S.bursts = new Map(r.bursts.map(b => [b.burst, b]));
+  if (r.order) S.order = r.order;
+  S.rev = r.rev; S.state = r.state; S.det = r.det;
+  const selFile = S.view[S.sel]?.file, oldSel = S.sel;
+  const stripOff = S.mode === 'view' && S.sel >= 0 && S.sel < FS.xs.length ? FS.xs[S.sel] - FS.scroll : null;
+  rebuildList();
+  S.view = S.filter !== 'all' ? S.list.filter(passes) : S.list.slice();
+  let k = selFile ? S.view.findIndex(f => f.file === selFile) : -1;
+  patchGrid(changed);
+  if (k < 0 && S.view.length) { select(Math.min(Math.max(oldSel, 0), S.view.length - 1), false); }
+  else {
+    S.sel = k;
+    cellEl(k)?.classList.add('sel');
+    if (changed.has(selFile)) drawPreview(); else renderInfo(curFrame());
+    updateStatus();
+    if (S.mode === 'view') {
+      if (changed.has(selFile)) { afPanel(curFrame()); render(); }
+      stripLayout();
+      if (stripOff !== null && k >= 0) FS.scroll = FS.xs[k] - stripOff;
+      stripRender(true);
+    }
+  }
 }
 // filters that select by focus band or rank: disabled while the scores are hidden, so blind rating stays blind
 const SCORE_FILTERS = new Set(['best', 'top3', 'sharp', 'ok', 'unsure', 'soft', 'wrongpart', 'disagree']);
@@ -423,7 +492,7 @@ function rateBar(fr) {
     (cur ? '<button data-rate="" title="Delete">clear</button>' : '') + '</div>';
 }
 function buildView(selFile) {
-  S.view = (S.ready && S.filter !== 'all') ? S.list.filter(passes) : S.list.slice();
+  S.view = S.filter !== 'all' ? S.list.filter(passes) : S.list.slice();
   let k = selFile ? S.view.findIndex(f => f.file === selFile) : -1;
   renderGrid();
   select(k >= 0 ? k : (S.view.length ? 0 : -1), true);
@@ -434,6 +503,7 @@ function burstHeader(b, shown) {
   if (!b) return '';
   const sc = scoresOn();
   const parts = [`<b>Burst ${b.burst}</b>`, `<span>${b.n} frames${shown !== b.n ? ` (${shown} shown)` : ''}</span>`,
+    S.state === 'running' && b.burst === S.lastBurst ? '<span class="d">still analysing</span>' : '',
     `<span class="d">${fmt(b.fps, 1)} fps · ${fmt(b.dur_ms, 0)} ms</span>`,
     `<span>${b.case === 'Case Auto' ? 'Case Auto' : esc(b.servo)}</span>`, `<span class="d">${esc(b.area)}</span>`,
     `<span class="d">${esc(b.subject)}${b.eye ? ' · eye ' + esc(b.eye) : ''}</span>`,
@@ -464,26 +534,51 @@ function cellHTML(fr, k) {
   const fz = f.frozen === 1 ? '<div class="fz">frozen</div>' : f.error ? '<div class="fz">error</div>' : '';
   const cp = copiedTo(f.file) ? `<div class="cp" title="copied to ${esc(copiedTo(f.file))}">C</div>` : '';
   const bcol = sc && f.band ? VCOL[f.band] : '#4a4b50';
-  return `<div class="cell" data-k="${k}" title="${esc(f.file)}"><div class="im" style="border-bottom-color:${bcol}">` +
+  return `<div class="cell" data-k="${k}" data-f="${esc(f.file)}" title="${esc(f.file)}"><div class="im" style="border-bottom-color:${bcol}">` +
     `<img loading="lazy" decoding="async" src="${url('thumb', f.file)}" alt="">${over}${badge}${star}${fz}${ur}${cp}</div>` +
     `<div class="name">${esc(f.file)}</div></div>`;
 }
-function renderGrid() {
+function renderGrid() { patchGrid(null); $('#grid').scrollTop = 0; }
+function htmlEl(h) { const t = document.createElement('template'); t.innerHTML = h; return t.content.firstElementChild; }
+function patchGrid(changed) {
+  // (re)build the grid over S.view: burst header + cells per burst, frames not analysed yet in one group at the end.
+  // With `changed` (a Set of files), cell elements of the other files are moved, not recreated (no image reload),
+  // and the first visible cell keeps its position on screen.
   const g = $('#grid');
-  let html = '', cur = null, open = false;
+  const old = new Map();
+  let anchor = null;
+  if (changed) {
+    // anchor: the selected cell when it is on screen, else the first visible cell
+    const gr = g.getBoundingClientRect(), se = cellEl(S.sel), sr = se && se.getBoundingClientRect();
+    if (sr && sr.bottom > gr.top && sr.top < gr.bottom) anchor = [se.dataset.f, sr.top - gr.top];
+    for (const e of g.querySelectorAll('.cell')) {
+      old.set(e.dataset.f, e);
+      if (!anchor) { const r = e.getBoundingClientRect(); if (r.bottom > gr.top) anchor = [e.dataset.f, r.top - gr.top]; }
+    }
+  }
   const shownPer = new Map();
   for (const f of S.view) shownPer.set(f.burst, (shownPer.get(f.burst) || 0) + 1);
+  S.lastBurst = S.order.length ? S.frames.get(S.order[S.order.length - 1])?.burst : null;
+  const frag = document.createDocumentFragment();
+  let cur, cells = null;
   S.view.forEach((f, k) => {
-    if (S.ready && f.burst !== cur) {
-      if (open) html += '</div>';
-      cur = f.burst; html += burstHeader(S.bursts.get(f.burst), shownPer.get(f.burst)) + '<div class="cells">'; open = true;
-    } else if (!open) { html += '<div class="cells">'; open = true; }
-    html += cellHTML(f, k);
+    if (!cells || f.burst !== cur) {
+      const b = f.burst != null && f.burst !== cur ? S.bursts.get(f.burst) : null;
+      if (b) frag.append(htmlEl(burstHeader(b, shownPer.get(f.burst))));
+      cur = f.burst; cells = document.createElement('div'); cells.className = 'cells'; frag.append(cells);
+    }
+    let el = old.get(f.file);
+    if (!el || changed.has(f.file)) el = htmlEl(cellHTML(f, k));
+    else { el.dataset.k = k; el.classList.remove('sel'); }
+    cells.append(el);
   });
-  if (open) html += '</div>';
-  if (!S.view.length) html = `<p class="note">${S.list.length ? 'No frames match the filter.' : 'No CR3 or JPG files in this folder.'}</p>`;
-  g.innerHTML = html;
-  g.scrollTop = 0;
+  if (!S.view.length) frag.append(htmlEl(`<p class="note">${S.list.length ? 'No frames match the filter.' : 'No CR3 or JPG files in this folder.'}</p>`));
+  const st = g.scrollTop;
+  g.replaceChildren(frag);
+  if (!changed) return;
+  g.scrollTop = st;
+  const a = anchor && g.querySelector(`.cell[data-f="${CSS.escape(anchor[0])}"]`);
+  if (a) g.scrollTop += a.getBoundingClientRect().top - g.getBoundingClientRect().top - anchor[1];
 }
 function cellEl(k) { return $(`#grid .cell[data-k="${k}"]`); }
 function select(k, scroll) {
@@ -494,9 +589,22 @@ function select(k, scroll) {
   el?.classList.add('sel');
   if (scroll && el) el.scrollIntoView({ block: 'nearest' });
   history.replaceState(null, '', '#d=' + encodeURIComponent(S.dir) + '&f=' + encodeURIComponent(S.view[k].file));
+  postCursor();
   drawPreview();
   updateStatus();
   if (S.mode === 'view') showFrame();
+}
+// the detector pass continues from the frame the user looks at: report it (trailing, at most every 400 ms)
+let curTm = 0, curSent = '';
+function postCursor() {
+  clearTimeout(curTm);
+  curTm = setTimeout(() => {
+    const f = S.view[S.sel]?.file, d = S.det && S.det.state;
+    if (!f || !(d === 'running' || d === 'waiting') || S.dir + '/' + f === curSent) return;
+    curSent = S.dir + '/' + f;
+    fetch('/api/cursor', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ d: S.dir, file: f }) }).catch(() => {});
+  }, 400);
 }
 function cols() {
   const cells = [...document.querySelectorAll('#grid .cell')];
@@ -677,8 +785,8 @@ function gauge(fr, size = 76) {
 }
 function scoreBlock(fr, big) {
   if (!fr || fr.error) return fr?.error ? `<div class="warn">Analysis error: ${esc(fr.error)}</div>` : '';
-  if (!S.ready) return '<p class="note">Analysing the folder…</p>';
   const rb = fr.file ? rateBar(fr) : '';
+  if (!S.frames.has(fr.file)) return `<p class="note">${S.state === 'running' ? 'Not analysed yet: the analysis is running.' : 'No analysis data.'}</p>${rb}`;
   if (!scoresOn()) return `<div class="note">Focus bands hidden (H or toolbar → Scores): your ratings are recorded as blind.</div>${rb}`;
   const v = bandOf(fr);
   let lines = [`<div><span class="chip" style="background:${VCOL[v]}">${esc(VNAME[v] || v)}</span></div>`];
@@ -692,6 +800,8 @@ function scoreBlock(fr, big) {
   else if (v === 'noedge') warn = '<div class="note">No part of the box has enough crisp, coherent edges to measure: usually defocus, sometimes featureless plumage.</div>';
   else if (v === 'nodata' && fr.af_mode === 'single') warn = '<div class="note">Box too small, or the noise level could not be measured.</div>';
   else if (fr.af_mode === 'multi') warn = '<div class="note">No subject box (camera lost the subject): no focus rating.</div>';
+  if (fr.af_mode === 'single' && fr.fa_s_conf == null && S.det && (S.det.state === 'running' || S.det.state === 'waiting'))
+    warn += '<div class="note">Provisional: box-only band, the subject detector has not reached this frame yet.</div>';
   return `<div class="gauge">${gauge(fr, big ? 84 : 64)}<div class="big">${lines.join('')}</div></div>${warn}${rb}`;
 }
 function renderInfo(fr) {
@@ -783,7 +893,7 @@ function updateStatus() {
   const nb = S.bursts.size;
   $('#status').innerHTML = [`<span><b>${S.view.length}</b> / ${S.files.length} files${S.ready ? ` · ${nb} bursts` : ''}</span>`,
     fr ? `<span><b>${esc(fr.file)}</b></span>` : '',
-    fr && S.ready && scoresOn() && VSHORT[fr.band] ? `<span>focus <b style="color:${VCOL[fr.band]}">${esc(VNAME[fr.band])}</b> p ${fmt(fr.fa_p, 2)}</span>` : '',
+    fr && scoresOn() && VSHORT[fr.band] ? `<span>focus <b style="color:${VCOL[fr.band]}">${esc(VNAME[fr.band])}</b> p ${fmt(fr.fa_p, 2)}</span>` : '',
     fr && myRate(fr) ? `<span>you: <b style="color:${RATE[myRate(fr)].col}">${esc(RATE[myRate(fr)].label)}</b></span>` : '',
     S.rates.size ? `<span>${S.rates.size} rated here</span>` : '',
     fr && fr.servo ? `<span>${esc(servoText(fr))}</span>` : '',
@@ -968,7 +1078,7 @@ function stripItemHTML(k) {
     (mr ? `<i class="rd" style="background:${RATE[mr].col}" title="your rating: ${esc(RATE[mr].label)}"></i>` : '') +
     (cp ? `<i class="cp" title="copied to ${esc(cp)}">C</i>` : '') +
     `<i class="sn">${esc(((f.file || '').replace(/\.[^.]*$/, '').match(/\d+$/) || [f.file || ''])[0])}</i>`;
-  const marks = (f.frozen === 1 ? '<i class="fz"></i>' : '') + (S.ready && f.af_mode !== 'single' ? '<i class="mx">×</i>' : '');
+  const marks = (f.frozen === 1 ? '<i class="fz"></i>' : '') + (S.frames.has(f.file) && f.af_mode !== 'single' ? '<i class="mx">×</i>' : '');
   const tip = `${f.file}${sc && VSHORT[f.band] ? ` · ${VNAME[f.band]} p ${fmt(f.fa_p, 2)}` : ''}${f.frozen === 1 ? ' · frozen box' : ''}${cp ? ' · copied to ' + cp : ''}`;
   return [so, `<div class="sb">${bar}</div>${marks}`, tip];
 }
