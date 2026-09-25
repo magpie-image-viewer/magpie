@@ -1,6 +1,6 @@
 # Session handover — 2026-09-25 (evening)
 
-Checkpoint for continuing in a new chat. Git tag `checkpoint-2026-09-25` marks the state described here. Read this first, then `docs/VIEWER-HANDOFF.md` and `docs/viewer/FOCUS-MODEL.md` for the model details, `docs/INSTALL.md` §6/§6a for the detector, GPU and native-kernel setup.
+Checkpoint for continuing in a new chat. Git tag `checkpoint-2026-09-25` marks the code state; the backfill status below was updated after the tag. Read this first, then `docs/VIEWER-HANDOFF.md` and `docs/viewer/FOCUS-MODEL.md` for the model details, `docs/INSTALL.md` §6/§6a for the detector, GPU and native-kernel setup.
 
 ## Where things stand
 
@@ -14,9 +14,9 @@ Everything is merged into `main`; there are no open branches or agent worktrees.
 | Detector speed | ncnn + Vulkan on the Radeon 860M (`field/det_backend.py`, auto-selected in `_venv_gpu`), CPU onnxruntime fallback. Speed branch merged: BLAS pinned to 1 thread, 1 ORT thread per worker, optional C kernels (`field/native/r52fa.c`, built locally as `field/native/libr52fa.so`, bit-exact self-test on load, numpy fallback). Full park1 detector pass: about 30 min on the GPU at `-j 8` (GPU 98 % busy), about 38 min on CPU at `-j 16`. INT8 model is opt-in only (changes 12 bands). |
 | Viewer | Running on port 8052 (PID 3111507), roots: `rate_fa4` copy folder, park1, field0925. It rescored with fa4b on start, but shows provisional bands until the backfill below is migrated in. |
 
-## Running right now
+## park1 detector backfill: stopped, resume first
 
-**park1 detector backfill** (fa4 code, ncnn GPU), started 19:26, ETA about 19:56:
+The run (fa4 code, ncnn GPU) was stopped at the user's request at **1150 of 6879 frames**, because the SSDs were being disconnected. `park1_subject_f7.csv` was checked afterwards: 1150 complete rows, 0 errors, no truncated last line. With both SSDs mounted again, the same command resumes where it stopped (about 26 min left):
 
 ```
 cd $R52_RAWS/park1-work/focus_abs
@@ -24,7 +24,7 @@ R52_REPO=<repo> nohup $R52_DATA/_venv_gpu/bin/python \
     subject_park1.py -j 8 --out park1_subject_f7.csv > subject_park1_f7.log 2>&1 &
 ```
 
-PID 3118558. Progress: `tail $R52_RAWS/park1-work/focus_abs/subject_park1_f7.log` (the Vulkan device lines at the top are ncnn start-up noise). Rows are flushed every 50 frames and a rerun resumes. **Do not kill it mid-run**: the resume check does not detect a truncated last line. Let it finish; if it must stop, check the last line of `park1_subject_f7.csv` afterwards before resuming.
+The venv, models and cache backups live on the first SSD, so it must be mounted at the same path. Progress: `tail subject_park1_f7.log` (the Vulkan device lines at the top are ncnn start-up noise). Rows are flushed every 50 frames. The resume check does not detect a truncated last line, so after any hard stop verify that every row of the CSV has as many fields as the header before resuming.
 
 ## Next steps, in order
 
