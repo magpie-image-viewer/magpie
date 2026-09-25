@@ -1,0 +1,38 @@
+=== pre-declared ===
+primary                                              n 18/ 8 diff +0.026 CI [-0.250, +0.274] p 0.855 | runs 7/3 +0.074 exact p 0.642
+4a stage-2 rater stratum                             n 18/ 8 plain +0.026 p 0.857; weighted(n) +0.029 p 0.847 (bursts in mixed strata 26)
+   rater means over own stage-2 bursts (eligible TS+-2, window): {'S1': 0.622, 'S2': 0.552, 'S3': 0.678, 'S4': 0.394}
+   rater means over all own stage-2 bursts (all settings, window): {'S1': 0.548, 'S2': 0.482, 'S3': 0.508, 'S4': 0.394}
+4b rater-centred (own TS+-2)                         n 18/ 8 diff -0.007 CI [-0.300, +0.263] p 0.964 | runs 7/3 +0.034 exact p 0.808
+4b rater-centred (own all settings)                  n 18/ 8 diff +0.015 CI [-0.274, +0.275] p 0.918 | runs 7/3 +0.064 exact p 0.642
+5a >=3 judged                                        n 20/11 diff +0.003 CI [-0.247, +0.251] p 0.980 | runs 7/3 +0.140 exact p 0.267
+5a >=3, calibration each-rater rule                  n 20/11 diff +0.003 CI [-0.247, +0.251] p 0.980 | runs 7/3 +0.140 exact p 0.267
+5b time-block stratum                                n 18/ 8 plain +0.026 p 0.824; weighted(n) +0.091 p 0.528 (bursts in mixed strata 19)
+5b time-block stratum                                n 18/ 8 plain +0.026 p 0.824; weighted(cmh) +0.065 p 0.661 (bursts in mixed strata 4)
+5c fly-only                                          n  4/ 2 diff +0.159 CI [-0.250, +0.568] p 0.667 | runs 3/2 +0.235 exact p 0.600
+   hop-only (not declared)                           n 14/ 6 diff -0.011 CI [-0.357, +0.287] p 0.949 | runs 7/3 -0.006 exact p 0.975
+5d bare lens only                                    n 16/ 5 diff +0.164 CI [-0.077, +0.391] p 0.335 | runs 6/2 +0.206 exact p 0.250
+5d extender stratum                                  n 18/ 8 plain +0.026 p 0.848; weighted(n) +0.093 p 0.536 (bursts in mixed strata 26)
+5d clutter stratum                                   n 18/ 8 plain +0.026 p 0.860; weighted(n) +0.041 p 0.772 (bursts in mixed strata 26)
+5d scene stratum                                     n 18/ 8 plain +0.026 p 0.861; weighted(n) +0.012 p 0.934 (bursts in mixed strata 26)
+5d distance band <12/12-25/>25 (analyst)             n 18/ 8 plain +0.026 p 0.843; weighted(n) +0.127 p 0.467 (bursts in mixed strata 26)
+   near/far split at 30 m (natural gap 21-44 m)      n 18/ 8 plain +0.026 p 0.850; weighted(n) -0.009 p 0.952 (bursts in mixed strata 26)
+   near/far split at 30 m                            n 18/ 8 plain +0.026 p 0.850; weighted(cmh) +0.008 p 0.953 (bursts in mixed strata 5)
+   near only (< 30 m)                                n 14/ 4 diff -0.072 CI [-0.511, +0.319] p 0.755 | runs 5/2 +0.037 exact p 0.857
+   far only (> 30 m)                                 n  4/ 4 diff +0.134 CI [-0.172, +0.394] p 0.483 | runs 2/1 +0.155 exact p 0.333
+   near, bare lens only                              n 13/ 1 diff +0.340 CI [+0.166, +0.536] p 0.503 | runs 5/1 +0.312 exact p 0.500
+5d 6-25 m                                            n 14/ 4 diff -0.072 CI [-0.511, +0.319] p 0.755 | runs 5/2 +0.037 exact p 0.857
+5e run level (see run column)                        n 18/ 8 diff +0.026 CI [-0.250, +0.274] p 0.855 | runs 7/3 +0.074 exact p 0.642
+item 2: takeoff yes + unclear                        n 18/ 8 diff +0.026 CI [-0.250, +0.274] p 0.855 | runs 7/3 +0.074 exact p 0.642
+first-2 = first 2 eligible                           n 18/ 8 diff +0.026 CI [-0.250, +0.274] p 0.855 | runs 7/3 +0.074 exact p 0.642
+no first-2 exclusion                                 n 18/ 8 diff +0.026 CI [-0.250, +0.274] p 0.855 | runs 7/3 +0.074 exact p 0.642
+bird_judgeable == yes only                           n 16/ 8 diff -0.028 CI [-0.299, +0.221] p 0.836 | runs 7/3 -0.003 exact p 0.992
+drop second-session rater images                     n 17/ 8 diff +0.014 CI [-0.266, +0.267] p 0.923 | runs 7/3 +0.068 exact p 0.642
+drop second-session, >=3                             n 19/11 diff +0.004 CI [-0.246, +0.253] p 0.976 | runs 7/3 +0.141 exact p 0.242
+calibration share = pooled frames (>=3)              n 20/11 diff +0.003 CI [-0.247, +0.251] p 0.980 | runs 7/3 +0.140 exact p 0.267
+regression share ~ log dist + ext + clutter + arm: arm +0.010, Freedman-Lane p 0.955; log-dist coef +0.113
+regression share ~ log dist + arm: arm +0.021
+takeoff-level exact-permutation test-inversion 95% CI: ['-0.250', '+0.300']
+run-level exact-permutation test-inversion 95% CI (3 vs 7 runs): ['-0.220', '+0.380']
+run-level t(8) 95% CI: [-0.248, +0.395]
+takeoff-level t(24) 95% CI: [-0.259, +0.310]

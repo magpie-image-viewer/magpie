@@ -1,0 +1,54 @@
+== main NT+JAY: 126 phases, 19 runs
+  ground vs other, off1      : +0.082 [+0.054,+0.100] | p within run 0.199 (5 strata) | p within rp 0.206 (5 strata)
+  ground vs other, exc1      : +0.697 [+0.465,+0.876] | p within run 0.021 (5 strata) | p within rp 0.019 (5 strata)
+  ground vs other, off1_late : +0.094 [+0.053,+0.126] | p within run 0.002 (5 strata) | p within rp 0.003 (5 strata)
+  ground vs other, off1_early: +0.071 [+0.008,+0.136] | p within run 0.700 (5 strata) | p within rp 0.719 (5 strata)
+  Spot vs FZ1,   off1      : -0.072 [-0.122,-0.020] | p within run 0.131 (5 strata) | p within rs 0.154 (5 strata) | p within rg 0.040 (5 strata) | p within rp 0.123 (5 strata)
+  Spot vs FZ1,   exc1      : -0.570 [-1.001,-0.170] | p within run 0.252 (5 strata) | p within rs 0.114 (5 strata) | p within rg 0.021 (5 strata) | p within rp 0.259 (5 strata)
+  Spot vs FZ1,   off1_late : -0.074 [-0.124,-0.015] | p within run 0.819 (5 strata) | p within rs 0.725 (5 strata) | p within rg 0.449 (5 strata) | p within rp 0.826 (5 strata)
+  Spot vs FZ1,   off1_early: -0.087 [-0.168,-0.030] | p within run 0.033 (5 strata) | p within rs 0.219 (5 strata) | p within rg 0.051 (5 strata) | p within rp 0.035 (5 strata)
+== withpre: 210 phases, 19 runs
+  ground vs other, off1      : +0.079 [+0.055,+0.094] | p within run 0.002 (8 strata) | p within rp 0.174 (10 strata)
+  ground vs other, exc1      : +0.710 [+0.504,+0.870] | p within run 0.000 (8 strata) | p within rp 0.017 (10 strata)
+  ground vs other, off1_late : +0.096 [+0.060,+0.121] | p within run 0.000 (7 strata) | p within rp 0.002 (6 strata)
+  ground vs other, off1_early: +0.074 [+0.036,+0.128] | p within run 0.200 (8 strata) | p within rp 0.689 (10 strata)
+  Spot vs FZ1,   off1      : -0.061 [-0.097,-0.021] | p within run 0.026 (7 strata) | p within rs 0.170 (7 strata) | p within rg 0.024 (7 strata) | p within rp 0.133 (10 strata)
+  Spot vs FZ1,   exc1      : -0.517 [-0.863,-0.173] | p within run 0.059 (7 strata) | p within rs 0.217 (7 strata) | p within rg 0.042 (7 strata) | p within rp 0.337 (10 strata)
+  Spot vs FZ1,   off1_late : -0.075 [-0.117,-0.026] | p within run 0.217 (6 strata) | p within rs 0.331 (6 strata) | p within rg 0.099 (6 strata) | p within rp 0.351 (9 strata)
+  Spot vs FZ1,   off1_early: -0.068 [-0.127,-0.019] | p within run 0.049 (7 strata) | p within rs 0.484 (7 strata) | p within rg 0.072 (7 strata) | p within rp 0.227 (10 strata)
+
+== ground x area x species (main)
+species                    blue tit  feral pigeon (dark)  great spotted woodpecker  hooded crow  jay  rook / carrion crow  tree sparrow  white wagtail
+ground area                                                                                                                                           
+0      Flexible Zone AF 1         1                    0                        12            1    3                    0             0              0
+       Spot AF                   11                    0                         4            6    0                    0             3              0
+1      Flexible Zone AF 1         0                    4                         0           10    5                    1             0             33
+       Spot AF                    0                    0                         0            7    0                    4             2             10
+
+ground phases by run: {1.0: 15, 2.0: 19, 3.0: 6, 4.0: 10, 6.0: 9, 7.0: 1, 11.0: 2, 13.0: 4, 14.0: 1, 15.0: 2, 16.0: 4, 17.0: 2, 18.0: 1, 19.0: 1}
+runs holding both ground and other (main): [1.0, 4.0, 7.0, 11.0, 18.0]
+           n         off1       
+ground     0     1      0      1
+run                             
+1.0      2.0  15.0  0.132  0.136
+2.0      NaN  19.0    NaN  0.097
+3.0      NaN   6.0    NaN  0.084
+4.0      2.0  10.0  0.000  0.066
+5.0      5.0   NaN  0.019    NaN
+6.0      NaN   9.0    NaN  0.119
+7.0      1.0   1.0  0.000  0.000
+8.0      1.0   NaN  0.000    NaN
+9.0      1.0   NaN  0.000    NaN
+10.0     2.0   NaN  0.000    NaN
+11.0    13.0   2.0  0.013  0.129
+12.0    16.0   NaN  0.003    NaN
+13.0     NaN   4.0    NaN  0.178
+14.0     NaN   1.0    NaN  0.000
+15.0     NaN   2.0    NaN  0.068
+16.0     NaN   4.0    NaN  0.000
+17.0     NaN   2.0    NaN  0.000
+18.0     6.0   1.0  0.000  0.000
+19.0     NaN   1.0    NaN  0.000
+
+median ref distance (m): ground 12.9 other 12.7; median DOF (mm) ground 284 other 277
+wagtail phases 43 (all ground? 1.00); off1 mean 0.117; non-wagtail ground 0.064 (n 34); other scenes 0.012

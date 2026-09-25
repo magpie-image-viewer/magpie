@@ -1,0 +1,17 @@
+TO bursts 84, NT bursts 93, runs holding both 15; t0 median 8.5
+  pre1   TO 0.013 NT 0.029  diff -0.016 [-0.038,+0.013]  p within run 0.246  within run x scene 0.586
+  pre05  TO 0.050 NT 0.089  diff -0.039 [-0.081,+0.013]  p within run 0.144  within run x scene 0.539
+  presd  TO 0.210 NT 0.239  diff -0.029 [-0.126,+0.096]  p within run 0.579  within run x scene 0.835
+  post1  TO 0.282 NT 0.115  diff +0.167 [+0.082,+0.255]  p within run 0.000  within run x scene 0.000
+  post2  TO 0.159 NT 0.056  diff +0.103 [+0.033,+0.180]  p within run 0.000  within run x scene 0.001
+  scene ground: pre1 TO 0.052 (n 14) NT 0.043 (n 46); post1 TO 0.309 NT 0.190
+  scene foliage: pre1 TO 0.006 (n 63) NT 0.007 (n 32); post1 TO 0.270 NT 0.027
+
+post frames by box_on_bird: {'size': {'no': 362, 'none': 124, 'unclear': 18, 'yes': 554}, 'mean': {'no': 0.434, 'none': 0.242, 'unclear': 0.444, 'yes': 0.171}}
+post profile off1 by k: {0: 0.04, 1: 0.09, 2: 0.09, 3: 0.2, 4: 0.27, 5: 0.32, 6: 0.34, 7: 0.34, 8: 0.36, 9: 0.39, 10: 0.4, 11: 0.41, 12: 0.35, 13: 0.35, 14: 0.32}
+box on bird share by k: {0: 0.9, 1: 0.81, 2: 0.71, 3: 0.54, 4: 0.54, 5: 0.5, 6: 0.45, 7: 0.42, 8: 0.4, 9: 0.36, 10: 0.36, 11: 0.38, 12: 0.41, 13: 0.41, 14: 0.5}
+burst-level Spearman(bob share, off1 share): -0.11 (n 84)
+
+k-stratified (no - yes) off1: +0.211
+within-burst (no - yes) off1, bursts with both: +0.357 [+0.269,+0.461] (n 48 bursts, 13 runs)
+within-burst, k >= 3: +0.225 [+0.107,+0.397] (n 26)

@@ -1,0 +1,13 @@
+--- primary share
+  TS+2 run  4 ( 3 takeoffs) 0.458 vs TS-2 runs [np.int64(3), np.int64(5)] [0.438, 0.732] -> -0.126
+  TS+2 run  9 ( 1 takeoffs) 1.000 vs TS-2 runs [np.int64(7), np.int64(11)] [0.607, 0.682] -> +0.356
+  TS+2 run 18 ( 4 takeoffs) 0.782 vs TS-2 runs [np.int64(16), np.int64(19)] [0.671, 0.583] -> +0.155
+  mean of run-vs-neighbours differences +0.128 (signs [-1, 1, 1])
+  nearest-in-time TS-2 takeoff for each TS+2 takeoff: mean paired diff +0.053 over 8
+--- box share
+  TS+2 run  4 (14 takeoffs) 0.249 vs TS-2 runs [np.int64(3), np.int64(5)] [0.169, 0.443] -> -0.057
+  TS+2 run  9 ( 5 takeoffs) 0.409 vs TS-2 runs [np.int64(7), np.int64(11)] [0.733, 0.544] -> -0.230
+  TS+2 run 13 ( 1 takeoffs) 0.533 vs TS-2 runs [np.int64(11), np.int64(16)] [0.544, 0.904] -> -0.190
+  TS+2 run 18 ( 4 takeoffs) 0.983 vs TS-2 runs [np.int64(16), np.int64(19)] [0.904, 1.0] -> +0.031
+  mean of run-vs-neighbours differences -0.112 (signs [-1, -1, -1, 1])
+  nearest-in-time TS-2 takeoff for each TS+2 takeoff: mean paired diff -0.311 over 24

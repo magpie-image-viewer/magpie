@@ -1,0 +1,6 @@
+batch7 bird drawn (bird==1, incl. partly off screen): {'ok': '98.5%', 'edge': '1.5%'}
+   edge: n 35 bird_in=0 share 66% TS split {0: 25, -2: 6, 2: 4}
+batch14 bird drawn (bird==1, incl. partly off screen): {'ok': '92.1%', 'edge': '7.9%'}
+   edge: n 419 bird_in=0 share 65% TS split {0: 419}
+batch15 bird drawn (bird==1, incl. partly off screen): {'ok': '96.3%', 'edge': '3.7%'}
+   edge: n 76 bird_in=0 share 68% TS split {-2: 32, 2: 44}

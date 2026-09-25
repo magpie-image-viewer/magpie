@@ -1,0 +1,41 @@
+metric                                                -2 slow  +2 slow   -2 med   +2 med  n-2/n+2            diff [95% CI]  perm p  MDE80
+any box-off still before twig A (share of takeoffs)        0%       0%       0%       0%   38/42     +0.0 [+0.0, +0.0]   1.000    0.0
+box froze before twig A                                    0%       0%       0%       0%   38/42     +0.0 [+0.0, +0.0]   1.000    0.0
+head-box share, box on bird, before twig A                94%      90%      92%      92%   38/42     +1.9 [-5.0, +9.3]   0.640   10.2
+box lag ms, 100 ms .. twig A                             11.8     12.6     18.3     20.3   38/42     -1.4 [-5.6, +2.6]   0.533    5.9
+any soft still (|err| > DOF/2) before twig A              55%      60%      50%      68%   38/42    -11.6 [-33.7, +10.6]   0.369   31.6
+in-focus share 100 ms .. twig A                           86%      83%      72%      59%   38/42     +8.3 [-2.4, +18.9]   0.146   15.2
+signed focus - head mm, 100 ms .. twig A                 -1.4     -3.1     -6.6     -7.8   38/42     +1.5 [-0.2, +3.1]   0.094    2.4
+|focus - head| mm, 100 ms .. twig A                       5.3      6.1      8.2      9.0   38/42     -0.8 [-2.0, +0.5]   0.240    1.8
+focus lag ms, 100 ms .. twig A                            1.7     13.7     19.8     23.6   38/42     -7.9 [-14.1, -1.3]   0.020    9.2
+first soft still ms (600 = never)                       248.4    281.2    180.7    166.7   38/42     -9.5 [-50.2, +30.3]   0.656   57.5
+first box-off still ms (600 = never)                    490.4    490.2    279.8    273.6   38/42     +3.2 [-30.7, +36.3]   0.867   47.8
+box froze at any time in flight                           15%      20%      67%      55%   38/42     +3.5 [-15.1, +22.4]   0.803   26.7
+box on bird share 300-400 ms                              90%      82%      15%      19%   38/42     +1.7 [-9.6, +12.6]   0.781   15.9
+in-focus share, 0-150 ms after clearing twig A            49%      50%      13%      20%   38/42     -3.8 [-17.1, +9.8]   0.595   19.2
+|focus - head| mm, 0-150 ms after clearing twig A        19.4     22.1     66.2     58.9   38/42     +2.3 [-12.6, +16.8]   0.761   21.0
+head-box share, box on bird, 0-150 ms after twig A        55%      56%      55%      40%   29/29     +5.2 [-9.2, +19.6]   0.518   20.6
+twig B held (first eligible twig-B crossing)              56%      94%      20%      44%   21/25    -33.8 [-56.7, -9.6]   0.021   33.7
+
+Holm over the 17 secondary metrics (family-wise alpha 0.05):
+  any box-off still before twig A (share of takeoffs)  raw p 1.000  Holm p 1.000
+  box froze before twig A                              raw p 1.000  Holm p 1.000
+  head-box share, box on bird, before twig A           raw p 0.640  Holm p 1.000
+  box lag ms, 100 ms .. twig A                         raw p 0.533  Holm p 1.000
+  any soft still (|err| > DOF/2) before twig A         raw p 0.369  Holm p 1.000
+  in-focus share 100 ms .. twig A                      raw p 0.146  Holm p 1.000
+  signed focus - head mm, 100 ms .. twig A             raw p 0.094  Holm p 1.000
+  |focus - head| mm, 100 ms .. twig A                  raw p 0.240  Holm p 1.000
+  focus lag ms, 100 ms .. twig A                       raw p 0.020  Holm p 0.333
+  first soft still ms (600 = never)                    raw p 0.656  Holm p 1.000
+  first box-off still ms (600 = never)                 raw p 0.867  Holm p 1.000
+  box froze at any time in flight                      raw p 0.803  Holm p 1.000
+  box on bird share 300-400 ms                         raw p 0.781  Holm p 1.000
+  in-focus share, 0-150 ms after clearing twig A       raw p 0.595  Holm p 1.000
+  |focus - head| mm, 0-150 ms after clearing twig A    raw p 0.761  Holm p 1.000
+  head-box share, box on bird, 0-150 ms after twig A   raw p 0.518  Holm p 1.000
+  twig B held (first eligible twig-B crossing)         raw p 0.021  Holm p 0.341
+MDE80 = 2.8 x bootstrap SE (SE = CI width / 3.92): true difference detectable with 80% power at two-sided 0.05, before multiplicity
+
+units: shares in points (-2 minus +2), times in ms, errors in mm; negative signed error = focus nearer than the head (bird recedes)
+twig A start (ms, median): slow 276, medium 202

@@ -1,0 +1,78 @@
+== settings of the 620 sampled frames, read from the maker notes (frames.csv) ==
+AFTrackingSensitivity  AFAccelDecelTracking  ServoAFCharacteristics  WholeAreaTracking  SubjectToDetect  EyeDetection
+-2                     0                     Case Manual             On                 Animals          Auto             80
+                       2                     Case Manual             On                 Animals          Auto            245
+ 0                     2                     Case Manual             On                 Animals          Auto             25
+ 2                     0                     Case Manual             On                 Animals          Auto             10
+                       2                     Case Manual             On                 Animals          Auto            260
+
+AF area (first acquisition only; not a confound with WAT on): {'Flexible Zone AF 1': 365, 'Spot AF': 255}
+
+== per setting (bursts = the §1.1 sample) ==
+           bursts  runs             run list   blocks  fd_m med     fd IQR  DOF mm med  1.4x dark/light/jay/bw clear/some/dense ground/foliage/branch/open bands <8/8-16/16-40/>40
+set                                                                                                                                                                               
+TS+0 AD+2       5     3              8,10,15      2,4       9.3   8.6-44.8       147.0     0           2/3/0/0            1/2/2                    2/3/0/0                 1/2/0/2
+TS+2 AD+0       2     1                   17        4      39.9  39.5-40.2      2732.0     0           2/0/0/0            1/1/0                    2/0/0/0                 0/0/1/1
+TS+2 AD+2      52     6        2,4,6,9,13,18  1,2,3,4      13.1   9.8-20.6       368.0     7         16/32/4/0          13/31/8                   43/8/0/1              10/19/16/7
+TS-2 AD+0      16     1                   12        3      12.6  12.4-18.1       284.0     0          0/0/0/16           3/13/0                    0/8/8/0                0/11/5/0
+TS-2 AD+2      49     8  1,3,5,7,11,14,16,19  1,2,3,4      10.7   9.2-20.1       203.0     4         16/31/2/0           9/32/8                  30/13/5/1               7/26/12/4
+
+sampled pass-A images by box state (as built: head = |w-h| <= 2 %):
+box_state  body  head  none
+set                        
+TS+0 AD+2    14     7     4
+TS+2 AD+0     6     4     0
+TS+2 AD+2    72   175    13
+TS-2 AD+0    25    55     0
+TS-2 AD+2    68   165    12
+as built x exact-square rule (head = w == h):
+box_state  box_sq
+body       body      185
+head       body       13
+           head      393
+none       none       29
+
+== runs in time order ==
+           set  block  bursts  fd_m  dof_mm        ext                                                                species
+run                                                                                                                          
+1    TS-2 AD+2      1      17  14.1   294.6       bare                                 white wagtail 9, hooded crow 6, rook 1
+2    TS+2 AD+2      1      19   8.3   116.1       bare                                                       white wagtail 19
+3    TS-2 AD+2      1       6   8.2   113.2       bare                                         white wagtail 5, hooded crow 1
+4    TS+2 AD+2      1      12  17.0   355.5  1.4x,bare                                          white wagtail 10, great tit 2
+5    TS-2 AD+2      2       5  12.3   219.7  1.4x,bare  blue tit 2, blue tit (no subject box) 1, wood pigeon (backlit, sky) 1
+6    TS+2 AD+2      2       9  20.6   723.3       bare                                   hooded crow 5, feral pigeon (dark) 4
+7    TS-2 AD+2      2       2  10.5   314.1       bare                                   feral pigeon (grey) 1, hooded crow 1
+8    TS+0 AD+2      2       1   7.4    94.1       bare                                                             blue tit 1
+9    TS+2 AD+2      2       1   6.9    81.4       bare                                                             blue tit 1
+10   TS+0 AD+2      2       2   9.0   136.7       bare                                                             blue tit 2
+11   TS-2 AD+2      3      13   9.5   154.0       bare                                      blue tit 6, tree sparrow 5, jay 1
+12   TS-2 AD+0      3      16  12.6   283.5       bare                                            great spotted woodpecker 16
+13   TS+2 AD+2      3       4  20.6   725.5       bare                                                                  jay 4
+14   TS-2 AD+2      3       1  20.6   726.0       bare                                                                  jay 1
+15   TS+0 AD+2      4       2  48.4  4019.6       bare                                   rook / carrion crow 1, hooded crow 1
+16   TS-2 AD+2      4       4  49.3  4243.7       bare                                   hooded crow 2, rook / carrion crow 2
+17   TS+2 AD+0      4       2  39.9  2731.7       bare                                                  rook / carrion crow 2
+18   TS+2 AD+2      4       7  64.1  7011.3       bare                                                          hooded crow 7
+19   TS-2 AD+2      4       1  49.6  3016.8       1.4x                                                          hooded crow 1
+
+== ratings (no grouping) ==
+pass A rows by rater x rating:
+rating  cant_judge  sharp  soft
+rater                          
+Q1              22    116    37
+Q2              29    107    44
+Q3              11    109    60
+Q4              16    120    39
+pass B rows by kind x rating:
+rating   cant_judge  sharp  soft
+kind                            
+control           7     15     9
+rescue            9     12    10
+pass-A cant_judge reasons by box state:
+reason     cut_off  from_behind  hidden  not_in_crop  other_bird  which_bird
+box_state                                                                   
+body             8           11       9            7           1           3
+head             7            4       4            5           4           0
+none             8            0       3            4           0           0
+
+rater-session split: pass-A order-1 bursts (first session): {'Q1': 1, 'Q2': 1, 'Q3': 1, 'Q4': 1} ; of which calibration: {}

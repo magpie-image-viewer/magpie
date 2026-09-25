@@ -1,0 +1,113 @@
+bursts with >= 0.2 s of P steps: 203
+           bursts  runs  Ptime  rev05  rev10  zz025  zz05  travel     fd      dof
+set                                                                              
+TS+0 AD+2      24     3  13.20     10      2     21     2   87.22   8.13   112.54
+TS+2 AD+0       2     1   1.13      0      0      0     0    1.37  39.98  2731.67
+TS+2 AD+2      72     6  47.80     33      6     25     4  189.81  15.21   353.91
+TS-2 AD+0      21     1   9.07      7      3      6     0   40.77  12.64   276.61
+TS-2 AD+2      84     8  49.53     34      2     49    11  237.60  12.79   251.99
+
+per run (rate = rev0.5 per P-second; travel DOF/s):
+           set  bursts  Ptime  rev  rate  travel     fd
+run                                                    
+1    TS-2 AD+2      19   9.07    4  0.44    6.78  15.54
+2    TS+2 AD+2      15   5.63    2  0.36    4.27   8.98
+3    TS-2 AD+2       8   3.63    5  1.38    5.70   8.36
+4    TS+2 AD+2      26  17.23   22  1.28    5.26  15.31
+5    TS-2 AD+2      11   7.67   10  1.30    5.63   6.57
+6    TS+2 AD+2      10   5.43    4  0.74    5.60  19.18
+7    TS-2 AD+2       5   2.60    2  0.77    3.84   9.72
+8    TS+0 AD+2       9   3.53    4  1.13   13.02   7.41
+9    TS+2 AD+2       5   2.23    3  1.34    6.05   7.89
+10   TS+0 AD+2      11   6.23    6  0.96    5.94   8.60
+11   TS-2 AD+2      21  12.17   10  0.82    4.74   9.20
+12   TS-2 AD+0      21   9.07    7  0.77    4.50  12.64
+13   TS+2 AD+2       5   2.93    1  0.34    6.44  20.62
+14   TS-2 AD+2       4   2.57    0  0.00    1.25  65.86
+15   TS+0 AD+2       4   3.43    0  0.00    1.22  50.37
+16   TS-2 AD+2      12   8.50    3  0.35    4.10  56.42
+17   TS+2 AD+0       2   1.13    0  0.00    1.21  39.98
+18   TS+2 AD+2      11  14.33    1  0.07    0.86  64.15
+19   TS-2 AD+2       4   3.33    0  0.00    1.96  49.38
+
+### C1a  TS-2: A/D +2 (A, all runs) vs A/D 0 (B, run 12); strata = distance band
+  A: 84 bursts, 8 runs, P-time 49.5 s, median fd 12.8 m, DOF 252 mm | B: 21 bursts, 1 runs, P-time 9.1 s, median fd 12.6 m, DOF 277 mm
+  rev0.5 /s (primary)                  A   0.69  B   0.77 (counts 34 vs 7)  B-A  +0.09  CI bursts [-0.58, +0.89] MDE 1.07  perm p (band) 0.786
+  rev1.0 /s                            A   0.04  B   0.33 (counts 2 vs 3)  B-A  +0.29  CI bursts [-0.04, +0.68] MDE 0.51  perm p (band) 0.001
+  zigzag0.25 /s                        A   0.99  B   0.66 (counts 49 vs 6)  B-A  -0.33  CI bursts [-1.10, +0.67] MDE 1.27  perm p (band) 0.611
+  zigzag0.5 /s                         A   0.22  B   0.00 (counts 11 vs 0)  B-A  -0.22  CI bursts [-0.38, -0.10] MDE 0.20  perm p (band) 0.194
+  travel DOF/s                         A   4.80  B   4.50 (counts 238 vs 41)  B-A  -0.30  CI bursts [-2.35, +1.75] MDE 2.97  perm p (band) 0.850
+  share of bursts with >= 1 reversal   A   0.26  B   0.24  B-A  -0.02  CI bursts [-0.21, +0.18] MDE 0.29  perm p (band) 1.000
+
+### C1b  TS-2: A/D +2 time neighbours (runs 11, 14, 16) vs A/D 0
+  A: 37 bursts, 3 runs, P-time 23.2 s, median fd 12.6 m, DOF 271 mm | B: 21 bursts, 1 runs, P-time 9.1 s, median fd 12.6 m, DOF 277 mm
+  rev0.5 /s (primary)                  A   0.56  B   0.77 (counts 13 vs 7)  B-A  +0.21  CI bursts [-0.46, +1.03] MDE 1.08  perm p (band) 0.450
+  rev1.0 /s                            A   0.00  B   0.33 (counts 0 vs 3)  B-A  +0.33  CI bursts [+0.00, +0.73] MDE 0.51  perm p (band) 0.006
+  zigzag0.25 /s                        A   1.12  B   0.66 (counts 26 vs 6)  B-A  -0.46  CI bursts [-1.47, +0.59] MDE 1.45  perm p (band) 0.658
+  zigzag0.5 /s                         A   0.17  B   0.00 (counts 4 vs 0)  B-A  -0.17  CI bursts [-0.36, -0.04] MDE 0.24  perm p (band) 0.433
+  travel DOF/s                         A   4.12  B   4.50 (counts 96 vs 41)  B-A  +0.38  CI bursts [-1.84, +2.65] MDE 3.15  perm p (band) 0.740
+  share of bursts with >= 1 reversal   A   0.27  B   0.24  B-A  -0.03  CI bursts [-0.26, +0.20] MDE 0.33  perm p (band) 1.000
+
+### C1c  TS-2: A/D +2 run 11 only (just before) vs A/D 0
+  A: 21 bursts, 1 runs, P-time 12.2 s, median fd 9.2 m, DOF 144 mm | B: 21 bursts, 1 runs, P-time 9.1 s, median fd 12.6 m, DOF 277 mm
+  rev0.5 /s (primary)                  A   0.82  B   0.77 (counts 10 vs 7)  B-A  -0.05  CI bursts [-0.85, +0.90] MDE 1.25  perm p (band) 0.929
+  rev1.0 /s                            A   0.00  B   0.33 (counts 0 vs 3)  B-A  +0.33  CI bursts [+0.00, +0.72] MDE 0.50  perm p (band) 0.006
+  zigzag0.25 /s                        A   1.81  B   0.66 (counts 22 vs 6)  B-A  -1.15  CI bursts [-2.37, +0.09] MDE 1.75  perm p (band) 0.719
+  zigzag0.5 /s                         A   0.25  B   0.00 (counts 3 vs 0)  B-A  -0.25  CI bursts [-0.55, +0.00] MDE 0.38  perm p (band) 0.433
+  travel DOF/s                         A   4.74  B   4.50 (counts 58 vs 41)  B-A  -0.24  CI bursts [-2.21, +1.78] MDE 2.85  perm p (band) 0.991
+  share of bursts with >= 1 reversal   A   0.33  B   0.24  B-A  -0.10  CI bursts [-0.38, +0.19] MDE 0.39  perm p (band) 0.761
+
+### C1d  TS-2: A/D +2 distance-matched (8.8-18.4 m, bare lens) vs A/D 0; strata = band
+  A: 25 bursts, 4 runs, P-time 14.1 s, median fd 10.5 m, DOF 191 mm | B: 21 bursts, 1 runs, P-time 9.1 s, median fd 12.6 m, DOF 277 mm
+  rev0.5 /s (primary)                  A   0.64  B   0.77 (counts 9 vs 7)  B-A  +0.13  CI bursts [-0.63, +1.02] MDE 1.18  perm p (band) 0.814
+  rev1.0 /s                            A   0.00  B   0.33 (counts 0 vs 3)  B-A  +0.33  CI bursts [+0.00, +0.73] MDE 0.51  perm p (band) 0.002
+  zigzag0.25 /s                        A   1.28  B   0.66 (counts 18 vs 6)  B-A  -0.62  CI bursts [-1.62, +0.47] MDE 1.50  perm p (band) 0.716
+  zigzag0.5 /s                         A   0.21  B   0.00 (counts 3 vs 0)  B-A  -0.21  CI bursts [-0.48, +0.00] MDE 0.33  perm p (band) 0.483
+  travel DOF/s                         A   6.18  B   4.50 (counts 87 vs 41)  B-A  -1.68  CI bursts [-5.17, +1.14] MDE 4.47  perm p (band) 0.408
+  share of bursts with >= 1 reversal   A   0.24  B   0.24  B-A  -0.00  CI bursts [-0.26, +0.26] MDE 0.36  perm p (band) 1.000
+
+### C1e  C1d restricted to bursts with median head box <= 250 px (eye box)
+  A: 19 bursts, 4 runs, P-time 10.6 s, median fd 10.6 m, DOF 192 mm | B: 12 bursts, 1 runs, P-time 5.1 s, median fd 12.7 m, DOF 284 mm
+  rev0.5 /s (primary)                  A   0.57  B   0.39 (counts 6 vs 2)  B-A  -0.17  CI bursts [-0.81, +0.47] MDE 0.92  perm p (band) 0.684
+  rev1.0 /s                            A   0.00  B   0.20 (counts 0 vs 1)  B-A  +0.20  CI bursts [+0.00, +0.67] MDE 0.55  perm p (band) 0.125
+  zigzag0.25 /s                        A   0.85  B   0.00 (counts 9 vs 0)  B-A  -0.85  CI bursts [-1.55, -0.23] MDE 0.92  perm p (band) 0.203
+  zigzag0.5 /s                         A   0.09  B   0.00 (counts 1 vs 0)  B-A  -0.09  CI bursts [-0.34, +0.00] MDE 0.27  perm p (band) 0.822
+  travel DOF/s                         A   5.83  B   4.20 (counts 62 vs 21)  B-A  -1.62  CI bursts [-6.33, +1.81] MDE 5.72  perm p (band) 0.779
+  share of bursts with >= 1 reversal   A   0.21  B   0.17  B-A  -0.04  CI bursts [-0.32, +0.23] MDE 0.40  perm p (band) 1.000
+
+run-level: A/D 0 run 12 rate 0.77/s, travel 4.50; TS-2 A/D +2 runs (P-time >= 1 s, n=8): rates [0.0, 0.0, 0.35, 0.44, 0.77, 0.82, 1.3, 1.38], travel [1.25, 1.96, 3.84, 4.1, 4.74, 5.63, 5.7, 6.78]; rank of run 12 rate among 9: 6 (1 = lowest)
+
+### C2a  A/D +2: TS -2 (A) vs TS +2 (B); strata = time block x distance band
+  A: 84 bursts, 8 runs, P-time 49.5 s, median fd 12.8 m, DOF 252 mm | B: 72 bursts, 6 runs, P-time 47.8 s, median fd 15.2 m, DOF 354 mm
+  rev0.5 /s (primary)                  A   0.69  B   0.69 (counts 34 vs 33)  B-A  +0.00  CI bursts [-0.43, +0.44] MDE 0.62  CI runs [-0.61, +0.57]  perm p (blockxband) 0.982
+  rev1.0 /s                            A   0.04  B   0.13 (counts 2 vs 6)  B-A  +0.09  CI bursts [-0.04, +0.21] MDE 0.18  CI runs [-0.02, +0.17]  perm p (blockxband) 0.212
+  zigzag0.25 /s                        A   0.99  B   0.52 (counts 49 vs 25)  B-A  -0.47  CI bursts [-0.97, +0.02] MDE 0.71  CI runs [-1.16, +0.23]  perm p (blockxband) 0.130
+  zigzag0.5 /s                         A   0.22  B   0.08 (counts 11 vs 4)  B-A  -0.14  CI bursts [-0.32, +0.02] MDE 0.24  CI runs [-0.30, +0.01]  perm p (blockxband) 0.113
+  travel DOF/s                         A   4.80  B   3.97 (counts 238 vs 190)  B-A  -0.83  CI bursts [-2.37, +0.62] MDE 2.14  CI runs [-3.01, +1.40]  perm p (blockxband) 0.265
+  share of bursts with >= 1 reversal   A   0.26  B   0.25  B-A  -0.01  CI bursts [-0.14, +0.12] MDE 0.20  CI runs [-0.18, +0.14]  perm p (blockxband) 1.000
+
+### C2b  A/D +2: TS -2 (A) vs TS +2 (B), distance 6-25 m only; strata = block x band
+  A: 58 bursts, 6 runs, P-time 32.8 s, median fd 10.3 m, DOF 182 mm | B: 61 bursts, 5 runs, P-time 33.5 s, median fd 13.1 m, DOF 289 mm
+  rev0.5 /s (primary)                  A   0.82  B   0.96 (counts 27 vs 32)  B-A  +0.13  CI bursts [-0.44, +0.67] MDE 0.80  CI runs [-0.47, +0.50]  perm p (blockxband) 0.636
+  rev1.0 /s                            A   0.06  B   0.15 (counts 2 vs 5)  B-A  +0.09  CI bursts [-0.09, +0.26] MDE 0.25  CI runs [-0.07, +0.17]  perm p (blockxband) 0.360
+  zigzag0.25 /s                        A   1.25  B   0.75 (counts 41 vs 25)  B-A  -0.50  CI bursts [-1.15, +0.13] MDE 0.93  CI runs [-1.26, +0.20]  perm p (blockxband) 0.382
+  zigzag0.5 /s                         A   0.31  B   0.12 (counts 10 vs 4)  B-A  -0.19  CI bursts [-0.43, +0.04] MDE 0.34  CI runs [-0.43, +0.02]  perm p (blockxband) 0.179
+  travel DOF/s                         A   5.33  B   5.30 (counts 175 vs 177)  B-A  -0.03  CI bursts [-1.72, +1.53] MDE 2.31  CI runs [-1.16, +1.10]  perm p (blockxband) 0.964
+  share of bursts with >= 1 reversal   A   0.29  B   0.28  B-A  -0.01  CI bursts [-0.17, +0.15] MDE 0.23  CI runs [-0.19, +0.13]  perm p (blockxband) 1.000
+
+### C2c  A/D +2: TS -2 (A) vs TS 0 (B)
+  A: 84 bursts, 8 runs, P-time 49.5 s, median fd 12.8 m, DOF 252 mm | B: 24 bursts, 3 runs, P-time 13.2 s, median fd 8.1 m, DOF 113 mm
+  rev0.5 /s (primary)                  A   0.69  B   0.76 (counts 34 vs 10)  B-A  +0.07  CI bursts [-0.47, +0.68] MDE 0.83  CI runs [-0.62, +0.58]  perm p (band) 0.811
+  rev1.0 /s                            A   0.04  B   0.15 (counts 2 vs 2)  B-A  +0.11  CI bursts [-0.08, +0.38] MDE 0.33  CI runs [-0.10, +0.50]  perm p (band) 0.468
+  zigzag0.25 /s                        A   0.99  B   1.59 (counts 49 vs 21)  B-A  +0.60  CI bursts [-0.67, +2.17] MDE 2.04  CI runs [-1.02, +1.92]  perm p (band) 0.450
+  zigzag0.5 /s                         A   0.22  B   0.15 (counts 11 vs 2)  B-A  -0.07  CI bursts [-0.30, +0.22] MDE 0.37  CI runs [-0.33, +0.32]  perm p (band) 0.589
+  travel DOF/s                         A   4.80  B   6.61 (counts 238 vs 87)  B-A  +1.81  CI bursts [-0.44, +4.43] MDE 3.51  CI runs [-3.37, +8.02]  perm p (band) 0.164
+  share of bursts with >= 1 reversal   A   0.26  B   0.33  B-A  +0.07  CI bursts [-0.13, +0.29] MDE 0.30  CI runs [-0.24, +0.23]  perm p (band) 0.580
+exact run-level permutation TS+2 vs TS-2 (6 vs 8 runs, 3003 splits), P_rev0.5: diff +0.00, p = 0.993
+exact run-level permutation TS+2 vs TS-2 (6 vs 8 runs, 3003 splits), P_travel: diff -0.83, p = 0.681
+
+M (moving-box) stretches: 102 bursts with >= 0.1 s of M steps
+  TS+0 AD+2: 12 bursts, M-time 2.0 s, rev0.5 3 -> 1.53/s [0.00, 4.38], zigzag0.25 5 -> 2.54/s, travel 6.09 DOF/s
+  TS+2 AD+2: 38 bursts, M-time 8.3 s, rev0.5 9 -> 1.08/s [0.30, 1.86], zigzag0.25 13 -> 1.56/s, travel 4.82 DOF/s
+  TS-2 AD+0: 8 bursts, M-time 1.2 s, rev0.5 3 -> 2.57/s [0.67, 5.81], zigzag0.25 4 -> 3.43/s, travel 4.96 DOF/s
+  TS-2 AD+2: 44 bursts, M-time 9.7 s, rev0.5 12 -> 1.24/s [0.47, 2.16], zigzag0.25 16 -> 1.66/s, travel 6.00 DOF/s

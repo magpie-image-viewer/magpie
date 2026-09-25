@@ -1,0 +1,148 @@
+== perched phase: head (eye) share of single-box frames vs estimated bird size / distance / tone / clutter
+  by bird_px
+               bursts  runs  head  multi  head_px  body_px
+bin                                                       
+(0, 800]            8     5  0.12   0.00    568.0    426.0
+(800, 1200]        23     6  0.36   0.01    192.0    610.0
+(1200, 1600]       62    12  0.45   0.05    220.0    760.0
+(1600, 2000]       66    13  0.65   0.02    192.0    889.0
+(2000, 3000]       48     8  0.79   0.00    192.0   1141.5
+(3000, 20000]       7     4  0.86   0.04    192.0   2602.0
+  by fd_m
+           bursts  runs  head  multi  head_px  body_px
+bin                                                   
+(0, 8]         38     8  0.63   0.03    226.0    974.0
+(8, 12]        58    10  0.60   0.05    193.5    892.0
+(12, 16]       48     8  0.69   0.00    192.0    846.0
+(16, 25]       38     7  0.56   0.03    192.0    724.0
+(25, 40]        6     4  0.58   0.00    192.0    659.0
+(40, 200]      27     6  0.31   0.01    192.0    610.0
+  by tone     bw head 0.64 multi 0.007 flips/s 1.93 jumps/s 0.23 (n=23, runs 2); dark head 0.50 multi 0.004 flips/s 1.28 jumps/s 0.76 (n=52, runs 12); jay head 0.86 multi 0.000 flips/s 1.67 jumps/s 0.00 (n=6, runs 3); light head 0.58 multi 0.066 flips/s 2.34 jumps/s 0.79 (n=137, runs 10); none head 0.92 multi 0.500 flips/s 2.73 jumps/s 0.00 (n=2, runs 1)
+  by clutter  clear head 0.66 multi 0.001 flips/s 1.29 jumps/s 0.41 (n=40, runs 15); dense head 0.37 multi 0.068 flips/s 1.55 jumps/s 0.11 (n=40, runs 11); some head 0.62 multi 0.055 flips/s 2.33 jumps/s 0.90 (n=140, runs 19)
+  by scene    branch head 0.65 multi 0.003 flips/s 1.97 jumps/s 0.31 (n=20, runs 8); foliage head 0.44 multi 0.078 flips/s 2.32 jumps/s 0.19 (n=105, runs 11); ground head 0.72 multi 0.023 flips/s 1.84 jumps/s 1.13 (n=93, runs 14); open head 0.50 multi 0.000 flips/s 0.00 jumps/s 0.00 (n=2, runs 2)
+  by ext      1.4x head 0.50 multi 0.098 flips/s 1.78 jumps/s 0.24 (n=30, runs 3); bare head 0.59 multi 0.039 flips/s 2.05 jumps/s 0.76 (n=190, runs 18)
+  by area     Flexible Zone AF 1 head 0.72 multi 0.040 flips/s 1.66 jumps/s 0.98 (n=103, runs 13); Spot AF head 0.46 multi 0.054 flips/s 2.33 jumps/s 0.43 (n=117, runs 13)
+  by bset     no_takeoff head 0.68 multi 0.047 flips/s 1.73 jumps/s 0.70 (n=129, runs 19); takeoff head 0.43 multi 0.048 flips/s 3.12 jumps/s 0.66 (n=91, runs 15)
+
+== perched phase, multivariable OLS (coef per 1 SD for lpx, lfd, liso; 0/1 otherwise); run-cluster bootstrap CIs
+  -- p_head (n=214 bursts, 19 runs)
+        coef     lo     hi  p_boot
+const  0.862  0.567  1.089   0.000
+pre   -0.139 -0.303  0.009   0.073
+dark  -0.190 -0.606  0.167   0.296
+bwjay -0.025 -0.322  0.364   0.970
+dense -0.248 -0.506 -0.004   0.047
+some  -0.106 -0.306  0.098   0.308
+lpx    0.109 -0.047  0.246   0.163
+lfd    0.002 -0.210  0.219   0.927
+liso  -0.040 -0.117  0.048   0.323
+ext14  0.016 -0.241  0.432   0.904
+spot  -0.123 -0.289  0.088   0.231
+ts     0.014 -0.088  0.123   0.709
+  -- p_multi (n=218 bursts, 19 runs)
+        coef     lo     hi  p_boot
+const  0.035 -0.061  0.137   0.492
+pre   -0.048 -0.153  0.032   0.250
+dark   0.040 -0.114  0.279   0.559
+bwjay -0.020 -0.135  0.160   0.774
+dense  0.033 -0.050  0.131   0.412
+some   0.015 -0.032  0.074   0.504
+lpx   -0.037 -0.117  0.009   0.127
+lfd   -0.056 -0.197  0.017   0.166
+liso   0.007 -0.042  0.053   0.707
+ext14  0.047 -0.052  0.236   0.406
+spot  -0.002 -0.099  0.096   0.968
+ts    -0.004 -0.052  0.042   0.859
+  -- flip_rate (n=186 bursts, 19 runs, weighted by pair time)
+        coef     lo     hi  p_boot
+const  1.618  0.153  3.965   0.029
+pre    1.391  0.061  2.711   0.040
+dark  -1.400 -4.220  1.757   0.343
+bwjay -0.630 -3.705  1.317   0.444
+dense -0.582 -2.024  1.001   0.528
+some   0.586 -0.343  1.701   0.197
+lpx    0.067 -1.108  1.076   0.949
+lfd    0.333 -0.970  1.936   0.603
+liso  -0.061 -0.483  0.633   0.958
+ext14 -0.763 -3.337  0.562   0.219
+spot   0.663 -1.522  1.797   0.597
+ts    -0.191 -0.883  0.486   0.524
+  -- jump_rate (n=186 bursts, 19 runs, weighted by pair time)
+        coef     lo     hi  p_boot
+const  0.706 -1.151  2.078   0.434
+pre    0.233 -0.592  1.320   0.737
+dark  -0.397 -3.146  3.287   0.746
+bwjay -1.120 -2.836  0.654   0.187
+dense -0.017 -1.133  1.226   0.785
+some   0.655 -0.515  1.858   0.425
+lpx    0.638 -0.293  1.440   0.156
+lfd    0.376 -1.425  1.410   0.499
+liso  -0.020 -0.835  0.420   0.787
+ext14 -0.808 -1.799  1.725   0.422
+spot  -0.341 -1.244  0.807   0.726
+ts     0.143 -0.544  0.726   0.647
+
+== takeoffs (n=85): share of t0..t0+14 frames with the box on the bird; univariate (run bootstrap)
+  by ttype    fly 0.35 [0.26, 0.46] n=43; hop 0.68 [0.49, 0.91] n=40; unclear 0.30 n=2
+  by tone     bw 0.44 [0.37, 0.52] n=6; dark 0.92 [0.80, 0.99] n=15; light 0.42 [0.29, 0.57] n=64
+  by clutter  clear 0.75 [0.51, 0.93] n=13; dense 0.30 [0.16, 0.52] n=18; some 0.51 [0.37, 0.70] n=54
+  by scene    branch 0.54 [0.33, 0.80] n=7; foliage 0.43 [0.30, 0.58] n=65; ground 0.86 [0.68, 0.97] n=13
+  by ext      1.4x 0.38 [0.23, 1.00] n=18; bare 0.54 [0.40, 0.69] n=67
+  by area     Flexible Zone AF 1 0.60 [0.40, 0.78] n=25; Spot AF 0.47 [0.32, 0.63] n=60
+  by set      TS+0 AD+2 0.48 [0.25, 0.96] n=18; TS+2 AD+2 0.42 [0.23, 0.89] n=24; TS-2 AD+0 0.44 [0.34, 0.53] n=5; TS-2 AD+2 0.58 [0.41, 0.78] n=38
+  by est. bird size quartile: {Interval(584.962, 1290.85, closed='right'): {'mean': 0.61, 'size': 22}, Interval(1290.85, 1522.934, closed='right'): {'mean': 0.46, 'size': 21}, Interval(1522.934, 1765.216, closed='right'): {'mean': 0.46, 'size': 21}, Interval(1765.216, 4478.153, closed='right'): {'mean': 0.48, 'size': 21}}
+  by distance: {Interval(0, 8, closed='right'): {'mean': 0.38, 'size': 18}, Interval(8, 12, closed='right'): {'mean': 0.55, 'size': 26}, Interval(12, 20, closed='right'): {'mean': 0.38, 'size': 22}, Interval(20, 200, closed='right'): {'mean': 0.72, 'size': 19}}
+  tone x type: {('bw', 'fly'): {'mean': 0.44, 'size': 5}, ('bw', 'unclear'): {'mean': 0.45, 'size': 1}, ('dark', 'fly'): {'mean': 0.76, 'size': 5}, ('dark', 'hop'): {'mean': 0.99, 'size': 10}, ('light', 'fly'): {'mean': 0.27, 'size': 33}, ('light', 'hop'): {'mean': 0.58, 'size': 30}, ('light', 'unclear'): {'mean': 0.14, 'size': 1}}
+  clutter x type: {('clear', 'fly'): {'mean': 0.37, 'size': 5}, ('clear', 'hop'): {'mean': 0.99, 'size': 8}, ('dense', 'fly'): {'mean': 0.25, 'size': 9}, ('dense', 'hop'): {'mean': 0.37, 'size': 7}, ('dense', 'unclear'): {'mean': 0.3, 'size': 2}, ('some', 'fly'): {'mean': 0.38, 'size': 29}, ('some', 'hop'): {'mean': 0.67, 'size': 25}}
+
+  -- OLS share_on (n=85 takeoffs, 15 runs)
+        coef     lo     hi  p_boot
+const  0.605  0.368  0.936   0.000
+fly   -0.274 -0.497 -0.082   0.006
+dark   0.499 -0.155  0.981   0.160
+dense -0.219 -0.451 -0.025   0.033
+clear -0.014 -0.271  0.244   0.762
+lpx   -0.005 -0.159  0.152   0.845
+lfd   -0.038 -0.275  0.276   0.979
+
+  -- OLS share_on (n=85 takeoffs, 15 runs)
+        coef     lo     hi  p_boot
+const  0.696  0.461  1.102   0.001
+fly   -0.288 -0.500 -0.110   0.000
+dark   0.238 -0.596  0.619   0.570
+dense -0.269 -0.505 -0.009   0.038
+clear -0.120 -0.381  0.117   0.250
+lpx    0.059 -0.120  0.271   0.369
+lfd    0.098 -0.073  0.536   0.219
+ext14 -0.159 -0.554  0.136   0.402
+spot   0.013 -0.194  0.215   0.932
+liso  -0.040 -0.159  0.089   0.555
+ts    -0.059 -0.192  0.128   0.483
+
+  -- OLS lost (n=85 takeoffs, 15 runs)
+        coef     lo     hi  p_boot
+const  0.578  0.167  0.795   0.006
+fly    0.432  0.218  0.731   0.000
+dark  -0.550 -1.010  0.232   0.154
+dense  0.222 -0.009  0.490   0.059
+clear -0.032 -0.363  0.262   0.860
+lpx    0.058 -0.147  0.216   0.567
+lfd    0.105 -0.280  0.340   0.513
+
+  -- OLS lost (n=85 takeoffs, 15 runs)
+        coef     lo     hi  p_boot
+const  0.500 -0.012  0.854   0.057
+fly    0.445  0.204  0.775   0.000
+dark  -0.394 -0.902  0.658   0.440
+dense  0.249 -0.064  0.502   0.101
+clear  0.033 -0.287  0.356   0.773
+lpx    0.021 -0.264  0.216   0.938
+lfd    0.019 -0.519  0.258   0.977
+ext14  0.121 -0.330  0.692   0.573
+spot   0.012 -0.286  0.291   0.815
+liso   0.011 -0.137  0.121   0.903
+ts     0.027 -0.158  0.227   0.842
+
+== head<->body flips per second: after t0 with the box on the bird in both frames (rater), vs perched pre-t0
+  post, box on bird      pairs 501, flips 69 -> 4.13 /s [2.70, 5.48] (69 takeoffs)
+  pre-t0 (t0-8..t0-1)    pairs 526, flips 58 -> 3.31 /s [2.01, 4.64] (81 takeoffs)

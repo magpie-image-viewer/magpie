@@ -1,0 +1,9 @@
+settings mismatches (TS/AD vs key; +1000 per WAT not on): 0  example WAT value On
+KB fd_m vs median of 5 sampled frames: max |log ratio| 0.014
+C2 dark-light 8-40 band-weighted -0.057 p 0.584; n dark 18 light 44 runs 10 {0: (np.float64(0.6), np.int64(5), np.float64(0.704), np.int64(38)), 1: (np.float64(0.796), np.int64(13), np.float64(0.747), np.int64(6))}
+C3 rho +0.002 p 0.982 | means clear/some/dense [np.float64(0.699), np.float64(0.759), np.float64(0.611)] [26, 74, 14]
+C4 rho -0.125 p 0.184; DOF rho -0.123 p 0.190 | bands {'<8': (np.float64(0.806), 16), '8-16': (np.float64(0.714), 54), '16-40': (np.float64(0.737), 30), '>40': (np.float64(0.665), 14)}
+C5 run-level TS+2 - TS-2: -0.0466 exact p 0.5754 over 3003 splits; runs 6 vs 8; burst-level diff -0.005 n 49/44
+  C5 within block: +0.003 p 0.961
+  C5 within band: -0.014 p 0.804
+Holm adjusted {'C4': np.float64(0.736), 'C5': 1, 'C2': 1, 'C3': 1}

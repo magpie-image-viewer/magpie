@@ -1,0 +1,85 @@
+E1-main per-burst shares: 114 bursts, 18 runs (FIELD-PARK1-PERCHED.md §1.5 C2-C5)
+
+----------------------------------------------------------------------------------------------------
+C2 tone: dark vs light, 8-40 m, stratified by band (8-16, 16-40 m)
+----------------------------------------------------------------------------------------------------
+             size   mean
+band  tone              
+16-40 dark     13  0.796
+      light     6  0.747
+8-16  dark      5  0.600
+      light    38  0.704
+band-weighted dark - light = -0.057; runs CI [-0.256, +0.357]; bursts CI (within band) [-0.282, +0.166]; permutation within band p = 0.5892; rater x band strata p = 0.5752
+  plain dark - light (8-40 m) +0.031; n 18 dark / 44 light, 10 runs
+  MDE (80 %, alpha 0.05, SD 0.271): 0.212 (burst level, no design effect)
+  descriptive jay: n 6 bursts, 3 runs, mean p_b 0.700 [0.433, 0.933], median fd 20.7 m
+  descriptive bw: n 16 bursts, 1 runs, mean p_b 0.742 [0.600, 0.863], median fd 12.6 m
+  descriptive, all distances, dark / light by band: {('16-40', 'dark'): {'size': 13, 'mean': 0.796}, ('16-40', 'light'): {'size': 6, 'mean': 0.747}, ('8-16', 'dark'): {'size': 5, 'mean': 0.6}, ('8-16', 'light'): {'size': 38, 'mean': 0.704}, ('<8', 'dark'): {'size': 1, 'mean': 1.0}, ('<8', 'light'): {'size': 15, 'mean': 0.793}, ('>40', 'dark'): {'size': 14, 'mean': 0.665}}
+
+----------------------------------------------------------------------------------------------------
+C3 clutter: Spearman(clutter rank, p_b)
+----------------------------------------------------------------------------------------------------
+         size   mean  median
+clutter                     
+clear      26  0.699   0.750
+some       74  0.759   0.800
+dense      14  0.611   0.675
+Spearman rho = +0.002 bursts CI [-0.193, +0.201] runs CI [-0.300, +0.301]; permutation p = 0.9825; rater-stratified p = 0.9830
+  sensitivity, within distance band (weighted within-band rho): -0.028, p within band 0.7638
+  clutter x band counts: {'clear': {'16-40': 9, '8-16': 8, '<8': 2, '>40': 7}, 'some': {'16-40': 20, '8-16': 38, '<8': 13, '>40': 3}, 'dense': {'16-40': 1, '8-16': 8, '<8': 1, '>40': 4}}
+
+----------------------------------------------------------------------------------------------------
+C4 distance: Spearman(log lens distance, p_b)
+----------------------------------------------------------------------------------------------------
+       size   mean  median              CI  runs
+band                                            
+<8       16  0.806   0.900  [0.700, 0.906]     6
+8-16     54  0.714   0.800  [0.639, 0.785]    10
+16-40    30  0.737   0.800  [0.633, 0.831]     9
+>40      14  0.665   0.708  [0.511, 0.811]     5
+Spearman rho(log distance) = -0.125 bursts CI [-0.300, +0.061] runs CI [-0.336, +0.067]; permutation p = 0.1893; rater-stratified p = 0.1853
+Spearman rho(DOF) = -0.123, permutation p = 0.1866
+
+----------------------------------------------------------------------------------------------------
+C5 settings (exploratory): TS+2 / A/D+2 minus TS-2 / A/D+2
+----------------------------------------------------------------------------------------------------
+           size   mean  median    std
+set                                  
+TS+2 AD+2    49  0.733     0.8  0.268
+TS-2 AD+2    44  0.738     0.8  0.275
+burst-level difference -0.005; bursts CI [-0.115, +0.105]; runs (cluster) CI [-0.161, +0.112]
+run level: mean of run means TS-2 0.814 (8 runs), TS+2 0.767 (6 runs): -0.047, run bootstrap CI [-0.184, +0.101]; EXACT run permutation p = 0.5754 over 3003 splits
+  runs: run 1 TS-2 n 16 0.584; run 2 TS+2 n 18 0.728; run 3 TS-2 n 6 0.850; run 4 TS+2 n 11 0.789; run 5 TS-2 n 3 0.933; run 6 TS+2 n 8 0.650; run 7 TS-2 n 2 1.000; run 9 TS+2 n 1 1.000; run 11 TS-2 n 11 0.842; run 13 TS+2 n 4 0.700; run 14 TS-2 n 1 1.000; run 16 TS-2 n 4 0.550; run 18 TS+2 n 7 0.736; run 19 TS-2 n 1 0.750
+burst permutation within time block: stratum-weighted +0.003, p 0.9585; within distance band -0.014, p 0.8030; within list rater (plain diff) p 0.9397
+  per block TS+2 - TS-2: block 1: +0.094 (22 vs 29); block 2: -0.271 (5 vs 9); block 3: -0.156 (12 vs 4); block 4: +0.146 (5 vs 7)
+  MDE burst level 0.158 (pooled SD 0.271); ICC by run +0.049 (m0 6.3) -> design effect 1.26 -> MDE 0.177; run level (SD of run means 0.151) 0.228
+  descriptive TS-2 AD+0: 16 bursts, runs [12], mean p_b 0.742 [0.600, 0.863]
+  descriptive TS+0 AD+2: 4 bursts, runs [10, 15], mean p_b 0.554 [0.317, 0.738]
+  descriptive TS+2 AD+0: 1 bursts, runs [17], mean p_b 0.400
+
+----------------------------------------------------------------------------------------------------
+Holm across the four main tests
+----------------------------------------------------------------------------------------------------
+  C2 tone within band (perm)          est -0.057  p 0.5892  Holm 1.0000  n 18 dark / 44 light, 10 runs
+  C3 clutter Spearman (perm)          est +0.002  p 0.9825  Holm 1.0000  n 114 bursts (26/74/14 clear/some/dense)
+  C4 log distance Spearman (perm)     est -0.125  p 0.1893  Holm 0.7574  n 114 bursts
+  C5 TS run level (exact)             est -0.047  p 0.5754  Holm 1.0000  n 44 TS-2 / 49 TS+2 bursts; 8 / 6 runs
+
+====================================================================================================
+Rater variants of the four main tests
+====================================================================================================
+rater means over own non-calibration bursts: {'Q1': 0.722, 'Q2': 0.74, 'Q3': 0.675, 'Q4': 0.743}
+test    declared p  rater-strat p  centred est  centred p
+C2          0.5892         0.5752       -0.069     0.4988
+C3          0.9825         0.9830       -0.003     0.9763
+C4          0.1893         0.1853       -0.108     0.2538
+C5          0.5754         0.9397       -0.042     0.6044
+(C5 rater-stratified = burst-level permutation within list rater, plain difference; the run-level test has no rater stratum)
+
+====================================================================================================
+E2 by clutter level (E1-main images; descriptive, §1.5 C3)
+====================================================================================================
+  clear : images  120 bursts  26  sharp 0.683  soft&clutter-sharp 0.200 [0.116, 0.292]  clutter-sharp among soft 0.632 [0.438, 0.809]
+  some  : images  345 bursts  76  sharp 0.756  soft&clutter-sharp 0.169 [0.120, 0.220]  clutter-sharp among soft 0.691 [0.552, 0.818]
+  dense : images   66 bursts  17  sharp 0.576  soft&clutter-sharp 0.333 [0.167, 0.500]  clutter-sharp among soft 0.786 [0.600, 0.929]
+  per-burst soft&clutter-sharp share vs clutter rank: Spearman +0.068, permutation p 0.4756 (descriptive)

@@ -1,0 +1,24 @@
+Batch 14 stall analysis: definitions fixed before computing any stall label or the A/D split.
+(written after inventory / path check only; coarse af_bird bird_summary.txt per-setting in-focus table had been seen)
+
+Unit: takeoff. Sample: status ok, code_fmt 5, scen 14; takeoffs 45+47 merged; takeoff 11 (garbage t_ms) excluded (sensitivity: included).
+Stills: flight stills t_ms >= 0, bird_in = 1, validator 'drop' dedupe (t_ms must advance), camera-time order.
+
+PRIMARY stall (batch-13 validator, scratchpad/val13/stall.py, code copied verbatim):
+  >= 5 consecutive flight stills with af_overlap >= 0.25, not frozen, focus_state == 'ok',
+  e = sign(v) * (z_focus - z_head_interp) <= -40 mm, |v| > 50 mm/s (v = +-2-still central difference).
+  Note: since the near-end clip is now flagged 'edge', 'ok'-only is slightly stricter than batch 13 was.
+Pre-declared sensitivity variants (reported regardless of result):
+  S_floor : an 'edge' still counts as meeting e <= -40 only when the clip direction makes its recorded error a floor
+            (near-end clip while receding, far-end clip while approaching) and the recorded e <= -40.
+  S_upper : every 'edge' still with box on counts as meeting the condition if its recorded e <= -40, either direction
+            (and also 'edge' stills whose direction makes the reading uninformative count as meeting) -> upper bound.
+  S_ahead : same as primary with e >= +40 (lens ahead), and S_either = behind or ahead.
+  S_len3  : >= 3 consecutive stills;  S_60 : threshold 60 mm.
+  S_an13  : batch-13 analyst rule: mean along-travel error at 200-400 mm/s < -15 mm or fitted lag tau > 50 ms (box on).
+  S_qc    : include takeoff 11.
+Tests: rate per A/D with Wilson 95% CI; Fisher exact two-sided; risk difference (+2 minus -2) with Newcombe 95% CI and
+  bootstrap over takeoffs; exact block-label permutation (18 blocks, 9 per arm; statistic = difference in stall rate);
+  session-stratified block permutation; Mantel-Haenszel / stratified permutation with stratum = path pair (blocks 2j,2j+1
+  of a session) and stratum = pathRep; paired by pathRep (sign-flip on per-path mean difference).
+Thu 24 Sep 2026 02:56:56 EEST

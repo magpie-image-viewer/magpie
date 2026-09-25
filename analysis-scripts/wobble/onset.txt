@@ -1,0 +1,28 @@
+(a) onset still minus matched controls (mean [95% CI over takeoffs], sign p)
+   all             grid    -0.0069 [-0.0135, -0.0005] n 184 episodes / 121 takeoffs, sign p 0.004
+   all             chroma  -0.0007 [-0.0028, +0.0013] n 184 episodes / 121 takeoffs, sign p 0.269
+   all             absdef  +0.3509 [+0.1812, +0.5345] n 184 episodes / 121 takeoffs, sign p 0.046
+   F1              grid    -0.0090 [-0.0155, -0.0024] n 116 episodes / 91 takeoffs, sign p 0.020
+   F1              chroma  -0.0016 [-0.0039, +0.0009] n 116 episodes / 91 takeoffs, sign p 0.163
+   F1              absdef  +0.3204 [+0.1359, +0.5152] n 116 episodes / 91 takeoffs, sign p 0.227
+   F2              grid    -0.0032 [-0.0155, +0.0086] n 68 episodes / 58 takeoffs, sign p 0.114
+   F2              chroma  +0.0007 [-0.0026, +0.0040] n 68 episodes / 58 takeoffs, sign p 1.000
+   F2              absdef  +0.4029 [+0.0734, +0.7547] n 68 episodes / 58 takeoffs, sign p 0.114
+   EXIF-confirmed  grid    -0.0076 [-0.0206, +0.0052] n 50 episodes / 44 takeoffs, sign p 0.007
+   EXIF-confirmed  chroma  -0.0018 [-0.0055, +0.0022] n 50 episodes / 44 takeoffs, sign p 0.480
+   EXIF-confirmed  absdef  +0.5191 [+0.1610, +0.8529] n 50 episodes / 44 takeoffs, sign p 0.015
+   median grid amplitude at onset vs controls: 0.0212 0.0377
+
+(b) barcode-band black/white ratio (x1000) at the head column by strip-u tercile (vignetting cancels); IPS glow/glare would raise it
+ut        far   mid  near
+batch                    
+batch10  28.1  24.3  23.8
+batch11  24.6  24.2  23.7
+batch12  20.7  24.1  24.0
+batch13  22.0  24.8  23.8
+batch14  24.1  26.1  28.8
+   episode stills vs other sampled box-on flight stills, median black/white x1000: {False: 24.23, True: 24.35}
+
+(c) share of stills outside the depth of field (|err| > DOF/2): episode stills 0.518 (n 1218), matched controls 0.401 (n 2227); median |err| mm 16.0 vs 11.6
+   F1: soft share 0.474, median |err| 14.2 mm, n 532
+   F2: soft share 0.556, median |err| 17.2 mm, n 739

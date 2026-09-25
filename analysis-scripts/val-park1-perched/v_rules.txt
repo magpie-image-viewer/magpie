@@ -1,0 +1,5 @@
+§1.1 sample: stage-1 main no/yes 124  key 124  equal True  excluded unclear 8  no+judgeable=no 5
+bursts_ge10 cols ['B', 'start', 'ts0', 'first', 'last', 'n', 'dur_s', 'nseg', 'set', 'ext', 'area', 'fl', 'fnum', 'iso', 'exp', 'fd_m', 'dof_mm', 'single', 'head', 'head_px', 'body_px', 'head_pct', 'frz', 'lost', 'run']
+burst n matches 124/124; K=5 frame rule matches 124/124; box state matches 620/620 {}; crop side 1024 620/620
+box kind by exact square: {('head', True): 393, ('body', False): 185, ('head', False): 13}
+af_mode values Counter({'single': 6888, 'multi': 501})

@@ -1,0 +1,15 @@
+batch 14 stall magnitude (primary P runs):
+  AD -2: n 14  run 7 stills (range 5-12), dur median 229 ms (157-405), mean behind -60 mm (-52 to -90), worst -78 mm (-60 to -145), onset 1184 ms, EXIF agree median 1.00 (min 0.67)
+  AD +2: n 7  run 6 stills (range 5-15), dur median 193 ms (157-501), mean behind -65 mm (-48 to -83), worst -79 mm (-65 to -174), onset 1136 ms, EXIF agree median 1.00 (min 0.67)
+  both: n 21  run 6 stills (range 5-15), dur median 209 ms (157-501), mean behind -60 mm (-48 to -90), worst -78 mm (-60 to -174), onset 1140 ms, EXIF agree median 1.00 (min 0.67)
+
+near-end clipped flight stills per arm (batch 14): {-2: (43, 10), 2: (53, 16)} (stills, takeoffs)
+
+batch 13 darts (scen 14) vs batch 14, descriptive:
+  batch13 AD -2: darts 5  stalls P 3  S_floor 3  z_head median 885 mm  DOF 27.0 mm  vmax 414 mm/s  in-focus box-on 53%  along 200-400 -17.4 mm
+  batch13 AD +0: darts 2  stalls P 0  S_floor 0  z_head median 888 mm  DOF 26.6 mm  vmax 410 mm/s  in-focus box-on 73%  along 200-400 -10.0 mm
+  batch13 AD +2: darts 4  stalls P 0  S_floor 0  z_head median 912 mm  DOF 27.9 mm  vmax 402 mm/s  in-focus box-on 65%  along 200-400 -5.1 mm
+  batch13 -2 stall magnitude: n 3  run 10 stills (range 6-12), dur median 341 ms (225-393), mean behind -92 mm (-50 to -102), worst -125 mm (-63 to -139), onset 1256 ms, EXIF agree median 1.00 (min 0.83)
+  batch14 AD -2: darts 44  stalls P 14  S_floor 14  z_head median 887 mm  DOF 26.4 mm  vmax 554 mm/s  in-focus box-on 46%  along 200-400 -9.1 mm
+  batch14 AD +2: darts 45  stalls P 7  S_floor 9  z_head median 892 mm  DOF 26.8 mm  vmax 529 mm/s  in-focus box-on 48%  along 200-400 -6.5 mm
+  batch14 -2 stall magnitude: n 14  run 7 stills (range 5-12), dur median 229 ms (157-405), mean behind -60 mm (-52 to -90), worst -78 mm (-60 to -145), onset 1184 ms, EXIF agree median 1.00 (min 0.67)

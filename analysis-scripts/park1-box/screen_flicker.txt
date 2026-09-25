@@ -1,0 +1,15 @@
+  batch     phase  takeoffs  pooled  median  p_single  head_share  flip_per_pair
+batch10   perched         3   2.250   1.071       1.0       0.935          0.075
+batch10 flight_on        18   8.186   7.621       1.0       0.646          0.273
+batch11   perched         2   0.000   0.000       1.0       0.907          0.000
+batch11 flight_on        51   7.059   6.800       1.0       0.681          0.235
+batch12   perched         4   0.841   0.366       1.0       0.956          0.028
+batch12 flight_on        33   5.667   5.745       1.0       0.718          0.189
+batch13   perched         5   1.169   0.000       1.0       0.867          0.039
+batch13 flight_on        55   6.421   6.207       1.0       0.733          0.214
+batch14   perched        17   0.000   0.000       1.0       0.941          0.000
+batch14 flight_on        90   7.941   7.674       1.0       0.673          0.265
+batch15   perched        11   0.536   0.000       1.0       0.951          0.018
+batch15 flight_on        81   8.433   8.182       1.0       0.767          0.281
+perched range pooled flips/s 0.00-2.25; head share 0.87-0.96
+flight_on range pooled flips/s 5.67-8.43; head share 0.65-0.77

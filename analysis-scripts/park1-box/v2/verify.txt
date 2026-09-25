@@ -1,0 +1,22 @@
+bursts rated by main rater: 238 | takeoff calls: {'no': 129, 'yes': 101, 'unclear': 8}
+bursts WAT-on + jay: 271 | >= 10 frames: 240 | < 10: 31
+fate sample: 85
+rated frames in window: 1158
+per-frame on-bird share by rel: 0:0.94 1:0.85 2:0.75 3:0.58 4:0.55 5:0.50 6:0.44 7:0.41 8:0.41 9:0.37 10:0.34 11:0.35 12:0.34 13:0.36 14:0.42
+KM S(k): 0:0.941 1:0.859 2:0.718 3:0.576 4:0.506 5:0.459 6:0.412 7:0.376 8:0.353 9:0.329 10:0.291 11:0.278 12:0.265 13:0.253 14:0.253
+TS endpoint -2/2: n=35 mean 0.595
+TS endpoint 2/2: n=24 mean 0.416
+no-takeoff pooled flips/s: 1.73 (pairs 2843)
+takeoff pre-t0 pooled flips/s: 3.12 (pairs 731)
+files: 7389
+  SubjectSwitching       {'On Subject': 7389}
+  InitialAFPointInServo  {'Auto': 7389}
+  ServoAFCharacteristics {'Case Manual': 7389}
+  SubjectToDetect        {'Animals': 7389}
+  EyeDetection           {'Auto': 7389}
+  ActionPriority         {'Off': 7389}
+  AIServoFirstImage      {'Equal Priority': 7389}
+  AIServoSecondImage     {'Equal Priority': 7389}
+  ContinuousDrive        {'Continuous, High+': 7389}
+  ShutterMode            {'Electronic': 7389}
+blind key frames 6477, unmatched 0, B mismatch 0, frame != j 0

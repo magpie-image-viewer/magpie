@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sharpness Rating</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --bg: #262626; --panel: #1b1b1b; --fg: #e6e6e6; --dim: #9a9a9a; --line: #3a3a3a; --acc: #4c8dff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
+               font: 14px/1.4 system-ui, sans-serif; overflow: hidden; }
+  #bar { position: fixed; top: 0; left: 0; right: 0; min-height: 44px; display: flex; flex-wrap: wrap; align-items: center;
+         gap: 6px 18px; padding: 6px 16px; background: var(--panel); border-bottom: 1px solid var(--line); z-index: 3; }
+  #bar b { font-variant-numeric: tabular-nums; }
+  #what { color: #ffd84a; font-weight: 600; white-space: nowrap; }
+  #what b { color: #ffd84a; }
+  #prog { flex: 0 0 180px; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+  #prog i { display: block; height: 100%; background: var(--acc); width: 0; }
+  #keys { display: contents; }
+  .k { display: inline-flex; align-items: center; gap: 6px; color: var(--dim); white-space: nowrap; }
+  .k kbd { font: 12px ui-monospace, monospace; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px;
+           color: var(--fg); background: #2e2e2e; }
+  /* a crop that fits is shown at 1:1; a larger one is scaled down to fit, never scrolled */
+  #stage { position: fixed; top: 44px; left: 0; right: 0; bottom: 0; overflow: hidden; display: flex; }
+  #img { display: block; margin: auto; flex: none; image-rendering: auto; }
+  #tag { position: fixed; left: 16px; padding: 4px 10px; border-radius: 4px; font-weight: 600;
+         background: #000a; z-index: 2; }
+  #ctx { position: fixed; right: 16px; bottom: 16px; border: 1px solid var(--line); background: #000; z-index: 2;
+         display: none; }
+  #ctx img { display: block; }
+  #help, #done { position: fixed; inset: 0; background: #000c; display: none; place-items: center; z-index: 5; }
+  #help > div, #done > div { max-width: 680px; background: var(--panel); border: 1px solid var(--line);
+                              border-radius: 8px; padding: 20px 24px; }
+  #help h2, #done h2 { margin: 0 0 10px; font-size: 18px; }
+  #help li { margin: 4px 0; }
+  .show { display: grid !important; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <span id="what"></span>
+  <span><b id="pos">0</b> / <b id="tot">0</b> &middot; rated <b id="nr">0</b></span>
+  <div id="prog"><i></i></div>
+  <span id="keys"></span>
+  <span class="k"><kbd>&larr;</kbd><kbd>&rarr;</kbd>move</span>
+  <span class="k"><kbd>C</kbd>context</span>
+  <span class="k"><kbd>H</kbd>help</span>
+</div>
+<div id="stage"><img id="img" alt=""></div>
+<div id="tag"></div>
+<div id="ctx"><img id="ctximg" alt=""></div>
+<div id="help"><div>
+  <h2 id="helph"></h2>
+  <ul id="helpl"></ul>
+  <p style="color:var(--dim)">Press any key to start.</p>
+</div></div>
+<div id="done"><div><h2>All rated</h2><p>Thanks. You can still go back with <kbd>&larr;</kbd> and change answers.</p></div></div>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+let order = [], rated = {}, pos = 0, cfg = null, R = {}, KEYS = {};
+
+function store(k, v) { try { localStorage.setItem(cfg.store + '.' + k, v); } catch (e) {} }
+function load(k) { try { return localStorage.getItem(cfg.store + '.' + k); } catch (e) { return null; } }
+
+function layout() {                               // the bar can wrap to two lines on narrow windows
+  const h = $('#bar').offsetHeight;
+  $('#stage').style.top = h + 'px';
+  $('#tag').style.top = (h + 12) + 'px';
+}
+
+function fit() {
+  const im = $('#img'), st = $('#stage');
+  if (!im.naturalWidth) return;
+  const w = im.naturalWidth / devicePixelRatio, h = im.naturalHeight / devicePixelRatio;
+  const k = Math.min(1, st.clientWidth / w, st.clientHeight / h);
+  im.style.width = (w * k) + 'px';
+}
+
+function show() {
+  const id = order[pos];
+  $('#pos').textContent = pos + 1;
+  $('#tot').textContent = order.length;
+  const n = order.filter(i => rated[i]).length;
+  $('#nr').textContent = n;
+  $('#prog i').style.width = (100 * n / order.length) + '%';
+  const im = $('#img');
+  im.onload = fit;
+  im.src = '/img/' + id + '.jpg';
+  $('#ctximg').src = '/ctx/' + id + '.jpg';
+  const r = R[rated[id]];
+  const tag = $('#tag');
+  tag.textContent = r ? r.name : '';
+  tag.style.display = r ? 'block' : 'none';
+  tag.style.color = r ? r.color : '';
+  for (const d of [1, 2]) {                       // prefetch
+    const j = order[pos + d];
+    if (j) new Image().src = '/img/' + j + '.jpg';
+  }
+  store('pos', pos);
+}
+
+function nextUnrated(from) {
+  for (let k = 1; k <= order.length; k++) {
+    const i = (from + k) % order.length;
+    if (!rated[order[i]]) return i;
+  }
+  return -1;
+}
+
+async function rate(r) {
+  const id = order[pos];
+  const res = await fetch('/api/rate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                         body: JSON.stringify({ id, rating: r }) });
+  if (!res.ok) { alert('Saving failed: ' + res.status); return; }
+  rated[id] = r;
+  const nx = nextUnrated(pos);
+  if (nx < 0) { show(); $('#done').classList.add('show'); return; }
+  pos = pos + 1 < order.length && !rated[order[pos + 1]] ? pos + 1 : nx;
+  show();
+}
+
+function setup() {
+  document.title = cfg.title;
+  $('#what').innerHTML = cfg.what;
+  $('#helph').textContent = cfg.help_title;
+  $('#helpl').innerHTML = cfg.help.map(h => '<li>' + h + '</li>').join('');
+  const keys = $('#keys');
+  for (const r of cfg.ratings) {
+    R[r.id] = r;
+    KEYS[r.key] = r.id;
+    const s = document.createElement('span');
+    s.className = 'k';
+    s.innerHTML = '<kbd style="border-color:' + r.color + '">' + r.key + '</kbd>';
+    s.append(r.name);
+    keys.append(s);
+  }
+  layout();
+}
+
+document.addEventListener('keydown', e => {
+  if (!cfg || e.ctrlKey || e.metaKey || e.altKey) return;
+  if ($('#help').classList.contains('show')) { $('#help').classList.remove('show'); e.preventDefault(); return; }
+  $('#done').classList.remove('show');
+  const k = e.key.toLowerCase();
+  if (KEYS[k]) { rate(KEYS[k]); e.preventDefault(); }
+  else if (k === 'arrowleft' || k === 'backspace') { if (pos > 0) { pos--; show(); } e.preventDefault(); }
+  else if (k === 'arrowright') { if (pos < order.length - 1) { pos++; show(); } e.preventDefault(); }
+  else if (k === 'c') { const c = $('#ctx'); c.style.display = c.style.display === 'block' ? 'none' : 'block'; }
+  else if (k === 'h' || k === '?') $('#help').classList.add('show');
+});
+
+addEventListener('resize', () => { layout(); fit(); });
+matchMedia('(resolution: 1dppx)').addEventListener?.('change', fit);
+
+(async () => {
+  const s = await (await fetch('/api/state')).json();
+  order = s.order; rated = s.rated; cfg = s.config;
+  setup();
+  const saved = parseInt(load('pos'), 10);
+  const first = nextUnrated(-1);
+  pos = first < 0 ? (Number.isFinite(saved) ? Math.min(saved, order.length - 1) : 0) : first;
+  show();
+  if (!Object.keys(rated).length) $('#help').classList.add('show');
+  else if (first < 0) $('#done').classList.add('show');
+})();
+</script>
+</body>
+</html>

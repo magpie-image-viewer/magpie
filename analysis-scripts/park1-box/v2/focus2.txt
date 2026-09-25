@@ -1,0 +1,27 @@
+1. perched, paired within 72 bursts (17 runs): share > 1 DOF body 0.117 head 0.048, body - head +0.069 [+0.001, +0.157] (run bootstrap)
+   median |dev| body - head +0.622 [+0.134, +1.704] DOF
+
+2. lens vs perch distance after the first loss (frames first_off..t0+14 with the rater calling the box off the bird)
+              takeoffs  frames  median_signed  median_abs  share_nearer  share_gt1DOF
+cls                                                                                  
+background           3      16          -0.27        0.32          0.52          0.17
+near_clutter        15     107           1.39        1.94          0.30          0.63
+perch               26     229           0.08        0.63          0.41          0.33
+trail                9      66          -0.02        2.52          0.49          0.64
+   for comparison, frames with the box on the bird: 562 frames, median signed +0.02, |d| 0.32, share nearer 0.47
+
+3. recovered first losses:
+              cls ttype  first_off                   species       fd_m
+B                                                                      
+15     background   fly       10.0               hooded crow  15.676756
+55          trail   fly        3.0   brown thrush-sized bird  20.743488
+58         no_box   hop        0.0              leaf warbler  21.024653
+89   near_clutter   hop        2.0                  blue tit  14.190828
+138         perch   fly        1.0                  blue tit   7.028960
+176         trail   fly        6.0                  blue tit   8.483028
+187         perch   hop        3.0                  blue tit   8.521797
+217         perch   fly        4.0  great spotted woodpecker  12.642305
+224         perch   fly        3.0  great spotted woodpecker  18.049529
+228  near_clutter   fly        4.0  great spotted woodpecker  12.292552
+248         perch   hop       12.0               hooded crow  55.778477
+273         trail   fly        7.0               hooded crow  63.293227

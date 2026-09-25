@@ -1,0 +1,27 @@
+frozen rows found verbatim in a transcript append: 763  not found: 9  written more than once: 0
+   ('passB_', 'Q1', '6aba280a', False) 11
+   ('passB_', 'Q1', '6aba280a', True) 1
+   ('passB_', 'Q2', '6aba280a', False) 10
+   ('passB_', 'Q2', '6aba280a', True) 1
+   ('passB_', 'Q3', '6aba280a', False) 21
+   ('passB_', 'Q3', '6aba280a', True) 1
+   ('passB_', 'Q4', '6aba280a', False) 10
+   ('perche', 'Q1', '1da3a827', True) 5
+   ('perche', 'Q1', '6aba280a', False) 170
+   ('perche', 'Q2', '1da3a827', True) 5
+   ('perche', 'Q2', '6aba280a', False) 173
+   ('perche', 'Q3', '1da3a827', True) 5
+   ('perche', 'Q3', '6aba280a', False) 175
+   ('perche', 'Q4', '1da3a827', True) 5
+   ('perche', 'Q4', '6aba280a', False) 170
+rows not found verbatim (file, rater, order, image):
+[('perche', 'Q2', '7', '1'), ('perche', 'Q2', '7', '3'), ('passB_', 'Q2', '6', 'b3'), ('passB_', 'Q3', '11', 'b1'), ('passB_', 'Q3', '12', 'b5'), ('passB_', 'Q3', '16', 'b1'), ('passB_', 'Q3', '25', 'b5'), ('passB_', 'Q4', '1', 'b2'), ('passB_', 'Q4', '2', 'b1')]
+perche Q2 7 1 found as JSON-escaped fragment in ['agent-a4141f609']
+perche Q2 7 3 found as JSON-escaped fragment in ['agent-a4141f609']
+passB_ Q2 6 b3 found as JSON-escaped fragment in ['agent-a4141f609']
+passB_ Q3 11 b1 found as JSON-escaped fragment in ['agent-a12e3c2dc']
+passB_ Q3 12 b5 found as JSON-escaped fragment in ['agent-a12e3c2dc']
+passB_ Q3 16 b1 found as JSON-escaped fragment in ['agent-a12e3c2dc']
+passB_ Q3 25 b5 found as JSON-escaped fragment in ['agent-a12e3c2dc']
+passB_ Q4 1 b2 found as JSON-escaped fragment in ['agent-a6cabc3b3']
+passB_ Q4 2 b1 found as JSON-escaped fragment in ['agent-a6cabc3b3']

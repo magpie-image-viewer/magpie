@@ -1,0 +1,47 @@
+2026-09-24T17:19:31 agent-aa47d7bab6 Bash date '+%Y-%m-%d %H:%M:%S %Z'; ls <repo>/FIELD-PARK1-PERCHED.md 2>&1
+2026-09-24T17:20:57 agent-aa47d7bab6 Write full write
+2026-09-24T17:24:15 agent-aa47d7bab6 Bash cd <scratch>/1da3a827-aad9-40a8-b5df-9ea576729113/scr
+2026-09-24T17:26:30 agent-aa47d7bab6 Bash cd <scratch>/1da3a827-aad9-40a8-b5df-9ea576729113/scr
+2026-09-24T17:27:25 agent-aa47d7bab6 Bash cd <scratch>/1da3a827-aad9-40a8-b5df-9ea576729113/scr
+2026-09-24T17:28:17 agent-aa47d7bab6 Bash python3 - <<'EOF' p='FIELD-PARK1-PERCHED.md'; s=open(p).read() add = ''' ### 1.7 Amendment
+2026-09-24T17:28:29 agent-aa47d7bab6 Bash python3 - <<'EOF' p='FIELD-PARK1-PERCHED.md'; s=open(p).read() old="  - control agreement 
+2026-09-24T17:29:12 agent-aa47d7bab6 Bash python3 - <<'EOF' p='FIELD-PARK1-PERCHED.md'; s=open(p).read() add='''- **A6, list assignm
+2026-09-24T17:37:21 agent-aa47d7bab6 Bash cat >> FIELD-PARK1-PERCHED.md <<'EOF'  ## 2. Build (after §1; nothing rated)  **Commands**
+2026-09-24T17:37:48 agent-aa47d7bab6 Bash cd <scratch>/1da3a827-aad9-40a8-b5df-9ea576729113/scr
+2026-09-24T17:38:23 agent-aa47d7bab6 Bash python3 - <<'EOF' p='FIELD-PARK1-PERCHED.md'; s=open(p).read() old="- **Scripts:** `/home/
+2026-09-24T17:38:38 agent-aa47d7bab6 Bash sed -i 's/before the real build and before any rating (2026-09-24, ~20:45)/before the real
+2026-09-24T21:00:07 agent-af2b694384 Bash ls && wc -l FIELD-PARK1-PERCHED.md FIELD-PARK1-ANALYSIS.md AF-FINDINGS.md AF-THEORIES.md A
+2026-09-24T21:27:05 agent-af2b694384 Edit # Field test 1 (park, 2026-09-24): perched-bird sharpness baseline, bl
+2026-09-24T21:27:09 agent-af2b694384 Bash cp -p FIELD-PARK1-PERCHED.md <scratch>/6aba280a-920f-
+2026-09-24T21:29:20 agent-af2b694384 Bash python3 - <<'EOF' p='FIELD-PARK1-PERCHED.md'; s=open(p).read() rep=[ ("""- **Not flagged:*
+2026-09-24T21:29:45 agent-af2b694384 Bash python3 - <<'EOF' p='FIELD-PARK1-PERCHED.md'; s=open(p).read() rep=[ ("""  - Post hoc chec
+2026-09-24T21:30:13 agent-af2b694384 Bash date '+%Y-%m-%d %H:%M:%S %Z'; cd <repo> && python3 - <<'EOF' p='FIE
+2026-09-24T21:30:23 agent-af2b694384 Bash sed -i 's/^\*\*Written 2026-09-25, 00:04–00:40 EEST,\*\*/**Written 2026-09-25, 00:04–00:35
+2026-09-24T21:31:25 6aba280a-920f-4b Bash cd <repo>; python3 - <<'EOF' p='HANDOFF.md'; s=open(p).read() s=s.r
+2026-09-24T21:53:22 agent-a8f7e37c68 Bash cd $R52_RAWS/park1-work/val-perched && cat > v_prereg.py <<'EOF' """§1 (with §1.
+2026-09-24T21:53:37 agent-a8f7e37c68 Bash ls -la --time-style=full-iso $R52_RAWS/checkpoints/*/repo-docs/FIELD-PARK1-PERCH
+2026-09-24T21:53:44 agent-a8f7e37c68 Bash $R52_RAWS/checkpoints/2026-09-24-pause/repo-docs/FIELD-PARK1-PERCHED.md; pyth
+2026-09-24T21:59:43 agent-a8f7e37c68 Bash cd $R52_RAWS/park1-work/val-perched && python3 - <<'EOF' p='v_provenance.py'; s=
+§1 at first rating == §1 now: False
+    --- 
+    +++ 
+    @@ -89,0 +90,19 @@
+    +
+    +### 1.7 Amendments after a 6-burst geometry test, before the real build and before any rating (2026-09-24, about 20:25; the first real build ran at 20:28, the final one at 20:31)
+    +
+    +A test build of the first 6 bursts (B0, B5–B9, into `perched/test_out/`, not given to anyone) was inspected for geometry only: whether the target's head lies inside the crops and whether the wide she
+    +
+    +- **A1, every crop is 1024 px** (was 768–1024 by box size). In B6 the camera's head box sat on a second crow for 16 of 19 frames and, in other frames, a few hundred px off the head: bigger crops keep
+    +- **A2, pass B rescues box-off frames.** In B6 the box left the target (the ringed hooded crow) for another crow, so a crop at the box can't show the target. The §1.2 plan (count such frames, don't r
+    +  - the wide sheet's small panels show a 3 × 3 grid of crop-sized cells around each crop (crop = centre cell `C`, yellow), plus a legend;
+    +  - for `cant_judge` with reason `not_in_crop`, `other_bird` (new reason: the crop shows a different bird), `which_bird` or `cut_off`, the rater gives `target_zone`: the cell of that image's panel ho
+    +  - **pass B** (after all pass-A lists are complete; script `perched/build_b.py`, tested on fake ratings): each such image gets a new 1024-px 1:1 crop shifted by one cell (`not_in_crop`, `other_bird`
+    +  - **controls against expectation bias:** as many control crops as rescues, drawn with the public seed 20260926 from pass-A images judged sharp/soft by the same list's rater (same burst if possible,
+    +  - pass-A output columns become `rater,order,id,image,rating,blur,clutter_sharp,reason,target_zone,notes`; pass-B output `passB_ratings_Q<k>.csv` has the same columns with `target_zone` empty;
+    +  - control agreement (pass B vs pass A on the same frames) is reported. If it is below 0.7 on sharp vs soft, the rescued part of E3 is flagged as unreliable.
+    +- **A3, two bursts have no subject box in any frame** (B31 wagtail, B91 blue tit; every frame multi-point), so no "last box position" exists. The analyst located the head by eye on 1/8-scale full fra
+    +- **A4, the wide sheet's target panel is wide** (clip(24 × head box or 6 × body box, 4096, 8192) px shown at 1076 × 380): the first version (≥ 2048 px) showed the target frame at ~1/2 scale, i.e. tha
+    +- **A5, E1 is restricted to "box on the bird" images, as the question asks.** E1 (main) = pass-A images of frames with a subject box whose crop shows the target and was judged: the box is on or next 
+    +- **E3 box-off definition, updated for A2:** box-off = `none` frames (judged in pass A, or rescued in pass B) plus subject-box frames rescued in pass B (the box was on another bird or object). Compar
+    +- **A6, list assignment: run balance first.** The §1.6 rule (never Qk for Rk's bursts, then fewest bursts) put all four jay bursts of run 13 and none of run 12 in Q4's list, because R4 had handled ev
+    +

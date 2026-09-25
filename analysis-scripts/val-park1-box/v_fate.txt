@@ -1,0 +1,18 @@
+fate sample 85 runs 15 frames in window 1178 called 1158
+t0 (fate sample) median 8.0 IQR [ 6. 10.]; frames after t0 incl t0: median 15.0 IQR [14. 19.]
+per-frame on-bird share by rel:
+ rel       0      1      2      3      4     5      6      7      8      9      10     11     12     13     14
+mean    0.94   0.85   0.75   0.58   0.55   0.5   0.44   0.41   0.41   0.37   0.34   0.35   0.34   0.36   0.42
+count  84.00  81.00  83.00  79.00  82.00  82.0  82.00  83.00  80.00  76.00  77.00  74.00  74.00  69.00  52.00
+KM all  n 85: S0=0.94 S1=0.86 S2=0.72 S3=0.58 S4=0.51 S5=0.46 S6=0.41 S8=0.35 S10=0.29 S12=0.27 S14=0.25  median first loss frame 5; lost in window 63
+KM fly  n 43: S0=0.93 S1=0.84 S2=0.70 S3=0.47 S4=0.37 S5=0.33 S6=0.26 S8=0.16 S10=0.07 S12=0.05 S14=0.02  median first loss frame 3; lost in window 42
+KM hop  n 40: S0=0.95 S1=0.87 S2=0.75 S3=0.70 S4=0.65 S5=0.62 S6=0.60 S8=0.57 S10=0.55 S12=0.52 S14=0.52  median first loss frame None; lost in window 19
+never lost in window: 22 (fly 1, hop 21, unclear-type 0)
+hops never lost: 21/40 = 0.53; hops never lost with >= 10 called frames: 20/37
+censoring: called frames per takeoff median 15 IQR [13. 15.]; never-lost takeoffs: called frames median 15, min 9
+per-takeoff share: mean 0.506 [0.39 0.65] (run bootstrap), median 0.40, at 1.0: 22, <= 0.2: 27
+  fly n 43 share 0.35 [0.27 0.45]
+  hop n 40 share 0.68 [0.51 0.9 ]
+with unclear takeoffs: n 87 share 0.51 S14 0.25
+all t0>=1 regardless of pre: n 91 share 0.48 S14 0.24
+lost takeoffs 63: later on-bird frame 12; last called frame on bird 6; on bird at t0+14 6 (of 36 with a t0+14 call)

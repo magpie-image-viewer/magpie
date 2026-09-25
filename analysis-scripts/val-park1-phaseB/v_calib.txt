@@ -1,0 +1,33 @@
+calibration bursts (B, set, t0): [[59, 'TS-2 AD+2', 6.0], [78, 'TS+2 AD+2', 8.0], [88, 'TS+2 AD+2', 9.0], [149, 'TS+2 AD+2', 5.0], [171, 'TS-2 AD+2', 6.0], [180, 'TS-2 AD+2', 7.0]]
+all 31            : images 31, Fleiss kappa 0.556 CI [+0.364, +0.730], all-4 agree 0.61
+frames only       : images 25, Fleiss kappa 0.516 CI [+0.291, +0.711], all-4 agree 0.56
+window t0..t0+14  : images 13, Fleiss kappa 0.251 CI [-0.115, +0.538], all-4 agree 0.38
+REF only          : images 6, Fleiss kappa 0.273 CI [+0.111, +0.273], all-4 agree 0.83
+sharp/soft kappa (all, images all 4 judged: 29): 0.597
+sharp/soft kappa (window, images all 4 judged: 12): 0.261
+  Cohen S1-S2: 0.41  Cohen S1-S3: 0.54  Cohen S1-S4: 0.46  Cohen S2-S3: 0.45  Cohen S2-S4: 0.82  Cohen S3-S4: 0.66
+sharp calls per rater (31 images): {'S1': 21, 'S2': 16, 'S3': 18, 'S4': 14}
+rater         S1     S2          S3          S4
+B   frame                                      
+59  6      sharp  sharp       sharp       sharp
+    7      sharp  sharp        soft       sharp
+78  8       soft   soft        soft        soft
+    9       soft   soft       sharp        soft
+    11     sharp   soft        soft        soft
+88  9      sharp   soft        soft        soft
+    10     sharp   soft       sharp        soft
+    11     sharp   soft        soft        soft
+149 5       soft  sharp        soft        soft
+    6       soft  sharp  cant_judge  cant_judge
+171 6       soft   soft        soft        soft
+180 7       soft   soft        soft        soft
+    8       soft   soft        soft        soft
+rater    S1   S2    S3   S4
+B                          
+59     1.00  1.0  0.50  1.0
+78     0.33  0.0  0.33  0.0
+88     1.00  0.0  0.33  0.0
+149    0.00  1.0  0.00  0.0
+171    0.00  0.0  0.00  0.0
+180    0.00  0.0  0.00  0.0
+range per burst: {59: 0.5, 78: 0.33, 88: 1.0, 149: 1.0, 171: 0.0, 180: 0.0}

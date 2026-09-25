@@ -1,0 +1,10 @@
+batch12 R52_2120.CR3-R52_2123.CR3: strip [869.0, 893.0, 854.0, 868.0] | float(lag 2..3) [933.2, 959.8, 923.7, 938.0, 945.8] | float alternations 2, range 36.1 mm; strip range 39
+batch12 R52_2941.CR3-R52_2944.CR3: strip [898.0, 926.0, 898.0, 918.0] | float(lag 2..3) [957.8, 990.3, 975.3, 977.4, 979.5] | float alternations 1, range 32.5 mm; strip range 28
+batch12 R52_3053.CR3-R52_3056.CR3: strip [902.0, 928.0, 899.0, 926.0] | float(lag 2..3) [978.5, 987.0, 982.7, 977.4, 994.6] | float alternations 2, range 17.2 mm; strip range 29
+batch14 R52_2666.CR3-R52_2669.CR3: strip [1014.0, 1007.0, 1001.0, 982.0] | float(lag 2..3) [1060.1, 1053.9, 1037.0, 1034.6, 1035.8] | float alternations 0, range 25.6 mm; strip range 32
+batch14 R52_2828.CR3-R52_2831.CR3: strip [990.0, 1002.0, 989.0, 974.0] | float(lag 2..3) [1029.9, 1037.0, 1050.3, 1039.4, 1026.3] | float alternations 1, range 23.9 mm; strip range 28
+batch14 R52_9810.CR3-R52_9814.CR3: strip [964.0, 958.0, 944.0, 923.0, 942.0] | float(lag 2..3) [1006.9, 1006.9, 997.9, 982.7, 997.9, 990.3] | float alternations 2, range 24.1 mm; strip range 41
+batch14 R52_2202.CR3-R52_2204.CR3: strip [895.0, 912.0, 862.0] | float(lag 2..3) [935.1, 961.8, 955.7, 924.6] | float alternations 1, range 37.2 mm; strip range 50
+batch14 R52_3129.CR3-R52_3131.CR3: strip [1009.0, 1016.0, 978.0] | float(lag 2..3) [1052.7, 1053.9, 1061.4, 1033.4] | float alternations 1, range 28.0 mm; strip range 38
+batch14 R52_3307.CR3-R52_3310.CR3: strip [931.0, 943.0, 912.0, 929.0] | float(lag 2..3) [971.1, 988.1, 1004.6, 983.8, 997.9] | float alternations 2, range 33.5 mm; strip range 31
+batch11 R52_7181.CR3-R52_7186.CR3: strip [1067.0, 1088.0, 1067.0, 1085.0, 1055.0, 1055.0] | float(lag 2..3) [1117.5, 1131.3, 1121.6, 1132.7, 1125.7, 1123.0, 1118.9] | float alternations 3, range 15.2 mm; strip range 33

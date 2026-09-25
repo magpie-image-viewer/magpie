@@ -1,0 +1,35 @@
+== 1. working stage-2 ratings vs frozen copy $R52_RAWS/park1-blindkey/stage2_ratings_final/
+FROZEN_AT 2026-09-24T23:26:03+03:00
+stage2_ratings_S1.csv: working b101bd24aa6304b0 frozen b101bd24aa6304b0 SHA256SUMS b101bd24aa6304b0 bytes-equal True mtime 2026-09-24 23:18:12 -> OK
+stage2_ratings_S2.csv: working 2c1721f72e395fa9 frozen 2c1721f72e395fa9 SHA256SUMS 2c1721f72e395fa9 bytes-equal True mtime 2026-09-24 23:25:30 -> OK
+stage2_ratings_S3.csv: working f0952f4224c74f5d frozen f0952f4224c74f5d SHA256SUMS f0952f4224c74f5d bytes-equal True mtime 2026-09-24 20:37:06 -> OK
+stage2_ratings_S4.csv: working e998c3ae2e1f8c9d frozen e998c3ae2e1f8c9d SHA256SUMS e998c3ae2e1f8c9d bytes-equal True mtime 2026-09-24 20:36:54 -> OK
+
+== 2. key / manifest hashes (expected prefixes from §4, §4.1)
+$R52_RAWS/park1-work/park/stage2_key.csv: 07dc777b1a54576a expected 07dc777b -> OK
+$R52_RAWS/park1-work/park_blind/stage2/ASSIGNMENT.csv: 935c195ebae9cf41 expected 935c195e -> OK
+$R52_RAWS/park1-work/park_blind/stage2/manifest_stage2.csv: 0eed8d5c41e58ea3 expected 0eed8d5c -> OK
+$R52_RAWS/park1-work/park/blind_key.csv: 7171b49bed53c0d3 expected 7171b49b -> OK
+$R52_RAWS/park1-work/park/blind_key_frames.csv: b0ac8add718736ba expected b0ac8add -> OK
+$R52_RAWS/park1-work/park_blind/manifest.csv: 509b1ca58cf55340 expected 509b1ca5 -> OK
+backup $R52_RAWS/park1-blindkey/stage2_key.csv identical to working key: True
+backup $R52_RAWS/park1-blindkey/blind_key.csv identical to working key: True
+backup $R52_RAWS/park1-blindkey/blind_key_frames.csv identical to working key: True
+
+== 3. completeness of stage-2 ratings
+S1: rows 217 expected 217 (ASSIGNMENT n_images 217), missing 0, extra 0, duplicates 0, levels valid True, order/id match True -> OK
+S2: rows 218 expected 218 (ASSIGNMENT n_images 218), missing 0, extra 0, duplicates 0, levels valid True, order/id match True -> OK
+S3: rows 217 expected 217 (ASSIGNMENT n_images 217), missing 0, extra 0, duplicates 0, levels valid True, order/id match True -> OK
+S4: rows 163 expected 163 (ASSIGNMENT n_images 163), missing 0, extra 0, duplicates 0, levels valid True, order/id match True -> OK
+
+== 4. key consistency and file times
+stage2_key.stage2_rater == ASSIGNMENT (own bursts; calibration = "all"): True
+stage2_key (B, set) == blind_key: True; same 87 IDs in key, manifest, ASSIGNMENT: True (87 bursts)
+mtimes: stage-2 build (manifest_stage2.csv) 2026-09-24 20:01:26
+  ratings_bursts_R1.csv 2026-09-24 19:40:19  ratings_frames_R1.csv 2026-09-24 19:40:19
+  ratings_bursts_R2.csv 2026-09-24 19:49:48  ratings_frames_R2.csv 2026-09-24 19:49:48
+  ratings_bursts_R3.csv 2026-09-24 19:37:37  ratings_frames_R3.csv 2026-09-24 19:37:37
+  ratings_bursts_R4.csv 2026-09-24 19:38:45  ratings_frames_R4.csv 2026-09-24 19:38:45
+stage-1 files modified after the stage-2 build: none
+
+ALL INTEGRITY CHECKS PASSED

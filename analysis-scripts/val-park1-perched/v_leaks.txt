@@ -1,0 +1,14 @@
+files 817 {'.csv': 10, '.md': 1, '.jpg': 806}
+unexpected files []  dirs []
+distinct jpg mtimes 1
+inode vs B Spearman -0.059; size vs B +0.142
+within-burst inode vs frame Spearman mean +0.014
+within-burst image number vs frame Spearman mean +0.014
+  size head: median 386 kB n 406
+  size body: median 413 kB n 185
+  size none: median 438 kB n 29
+size vs sharp (image-level) Spearman +0.033 n 551
+pass B: kind vs b-number Spearman +0.175; vs inode -0.044; vs size -0.033; size median rescue/control 404/401 kB
+ASSIGNMENT_B order vs kind Spearman +0.020
+b1 is rescue share 0.4 n 25
+exiftool groups: {'ExifTool': 806, 'System': 5642, 'File': 7254, 'JFIF': 3224, 'Composite': 1612}

@@ -1,0 +1,23 @@
+250 stills, 250 decoded, 0 without screen code
+cells: % of stills with the AF box on the bird (>= 25% of the box on it) / % of those with a head/eye-sized box / % with the box on the second bird
+only stills with the whole bird on screen count
+held: takeoffs where the box never left the bird. First departure: -> frozen = box stopped moving where the camera lost the bird; -> trailing = box still following the flight path but too far behind to overlap it; -> other = second bird; -> off = elsewhere
+lag: median ms by which the box trails the head along the flight path
+
+== Case Manual TS 0 AD -2 | Flexible Zone AF 1 | subj Animals eye Auto WAT On | Continuous, High+ ==  (95 stills, 2 takeoffs)
+          scenario   n         before          0-100        100-200        200-300        300-500           500+
+              dart   2 100%/100%/  0% 100%/100%/  0% 100%/ 50%/  0%  67%/ 50%/  0%  86%/ 83%/  0%  38%/ 14%/  0%
+                       held 1/2;  -> trailing 1 (median 276 ms);  lag 50 ms
+  focus (screen turned -38 deg, depth of field 22 mm): % in focus / median error in DOF units (+ = focused behind the bird)
+                           100%  +0.8     100%  +0.7     100%  -0.0      67%  -0.7      29%  +0.7      10%  +5.8
+                       focus lag 16 ms (100 ms on)  no focus point on the strip in 8 stills
+  screen sharpness after/before takeoff: 0.65   focus distances seen (lower) [0.8, 0.83, 0.87, 0.92, 0.97, 1.02]
+
+== Case Manual TS 0 AD 2 | Flexible Zone AF 1 | subj Animals eye Auto WAT On | Continuous, High+ ==  (155 stills, 3 takeoffs)
+          scenario   n         before          0-100        100-200        200-300        300-500           500+
+              dart   3 100%/100%/  0% 100%/100%/  0% 100%/ 78%/  0%  90%/ 78%/  0% 100%/ 71%/  0%  75%/ 63%/  0%
+                       held 0/3;  -> trailing 3 (median 680 ms);  lag 20 ms
+  focus (screen turned -37 deg, depth of field 23 mm): % in focus / median error in DOF units (+ = focused behind the bird)
+                           100%  +0.7     100%  +0.7      78%  +0.6      40%  -1.5      24%  -1.6      23%  +0.8
+                       focus lag 21 ms (100 ms on)  no focus point on the strip in 4 stills
+  screen sharpness after/before takeoff: 0.73   focus distances seen (lower) [0.8, 0.83, 0.87, 0.92, 0.97, 1.02, 1.09]

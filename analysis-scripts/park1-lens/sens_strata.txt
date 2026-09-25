@@ -1,0 +1,33 @@
+withpre sample: 210 phases ({'perch': 126, 'pre': 84}), runs 19; median lens frames perch 18, pre 8
+
+scene x phase type (phases):
+ptype    perch  pre
+scene              
+branch      13    7
+foliage     34   63
+ground      77   14
+open         2    0
+
+area x phase type (phases):
+ptype               perch  pre
+area                          
+Flexible Zone AF 1     75   28
+Spot AF                51   56
+
+covariate outcome                        sample  n1  n0  effect     lo     hi     p                     informative
+   ground    off1               all, within run  91 119   0.079  0.053  0.094 0.004 8 strata hold both (108 phases)
+   ground    off1  all, within run x phase type  91 119   0.079  0.055  0.094 0.166 10 strata hold both (80 phases)
+   ground    off1 NT/JAY perch only, within run  77  49   0.082  0.051  0.099 0.195  5 strata hold both (53 phases)
+   ground    off1       TO pre only, within run  14  70   0.046 -0.008  0.101 0.807  5 strata hold both (27 phases)
+   ground    exc1               all, within run  91 119   0.710  0.509  0.874 0.000 8 strata hold both (108 phases)
+   ground    exc1  all, within run x phase type  91 119   0.710  0.487  0.867 0.018 10 strata hold both (80 phases)
+   ground    exc1 NT/JAY perch only, within run  77  49   0.697  0.469  0.874 0.021  5 strata hold both (53 phases)
+   ground    exc1       TO pre only, within run  14  70   0.625 -0.108  1.083 0.796  5 strata hold both (27 phases)
+     spot    off1               all, within run 107 103  -0.061 -0.095 -0.022 0.028  7 strata hold both (96 phases)
+     spot    off1  all, within run x phase type 107 103  -0.061 -0.096 -0.018 0.132 10 strata hold both (77 phases)
+     spot    off1 NT/JAY perch only, within run  51  75  -0.072 -0.121 -0.025 0.125  5 strata hold both (49 phases)
+     spot    off1       TO pre only, within run  56  28  -0.019 -0.071  0.015 0.841  5 strata hold both (28 phases)
+     spot    exc1               all, within run 107 103  -0.517 -0.851 -0.167 0.055  7 strata hold both (96 phases)
+     spot    exc1  all, within run x phase type 107 103  -0.517 -0.858 -0.182 0.330 10 strata hold both (77 phases)
+     spot    exc1 NT/JAY perch only, within run  51  75  -0.570 -0.990 -0.156 0.263  5 strata hold both (49 phases)
+     spot    exc1       TO pre only, within run  56  28  -0.259 -0.800  0.167 0.899  5 strata hold both (28 phases)

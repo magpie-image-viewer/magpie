@@ -1,0 +1,51 @@
+== box at burst start, all bursts (WAT on; >=10 and short)
+bursts 269; frame 0 single box 96.7%; head box 53.2%; never any box 5; first box j: {0.0: 260, 8.0: 1, 9.0: 1, 12.0: 1, 20.0: 1}
+bursts without a box at frame 0:
+           bset         first   n    bs0  first_box_j                area   tone                        species clutter       fd_m        set
+B                                                                                                                                            
+31   no_takeoff  R52_7127.CR3  21  multi          NaN  Flexible Zone AF 1  light                  white wagtail    some  11.014795  TS+2 AD+2
+91   no_takeoff  R52_8695.CR3  10  multi          NaN             Spot AF  light      blue tit (no subject box)    some  13.659143  TS-2 AD+2
+94      takeoff  R52_8846.CR3  22  multi          NaN  Flexible Zone AF 1   none  none visible (no subject box)    some  13.357238  TS-2 AD+2
+135     takeoff  R52_9783.CR3  43  multi         20.0  Flexible Zone AF 1  light                       blue tit    some   7.423030  TS+0 AD+2
+140     takeoff  R52_9910.CR3  21  multi          9.0             Spot AF  light                       blue tit    some   7.031168  TS+0 AD+2
+179  no_takeoff  R52_0918.CR3  22  multi          8.0             Spot AF  light                       blue tit    some   9.194097  TS-2 AD+2
+184     takeoff  R52_1047.CR3  20  multi         12.0             Spot AF  light                       blue tit   dense   8.171185  TS-2 AD+2
+194       short  R52_1257.CR3   6  multi          NaN  Flexible Zone AF 1    NaN                            NaN     NaN  35.466232  TS-2 AD+2
+231       short  R52_1905.CR3   5  multi          NaN  Flexible Zone AF 1    NaN                            NaN     NaN  22.341279  TS+2 AD+2
+
+== segment starts after an in-burst gap (re-press): single box in the first frame of the segment
+segments 75; single box at segment start 98.7%; head 52.0%
+
+== by AF area x tone (bursts); multi_start = any no-subject frame in frames 0-4; p_multi over perched frames
+                  bursts  runs   box0  multi_start  p_multi_perched  first_box_j    fd_m
+area2 tone2                                                                             
+FZ1   bw/jay          23     4  1.000        0.043            0.005        0.000  12.753
+      dark            34    10  1.000        0.000            0.000        0.000  26.865
+      light           56     7  0.964        0.054            0.055        0.364   9.726
+      other/none      25     8  0.880        0.160            0.162        0.000  13.357
+Spot  bw/jay           8     2  1.000        0.000            0.017        0.000  15.236
+      dark            27     5  1.000        0.000            0.038        0.000  53.030
+      light           87     7  0.954        0.092            0.075        0.337   9.324
+      other/none       9     5  1.000        0.000            0.000        0.000  12.390
+
+== Spot - FZ1 (burst permutation within run; within run x tone), CI from run-cluster bootstrap per group
+  box0             pooled Spot 0.969 FZ1 0.964 | within-run diff +0.019 [+0.000, +0.054] over 7 runs | perm p (run) 1.000, (run x tone) 1.000
+      dark   Spot 1.000 (n=27) FZ1 1.000 (n=34) diff +0.000 perm-within-run p 1.000
+      light  Spot 0.954 (n=87) FZ1 0.964 (n=56) diff -0.010 perm-within-run p 1.000
+  multi_start      pooled Spot 0.061 FZ1 0.058 | within-run diff +0.062 [-0.036, +0.183] over 7 runs | perm p (run) 1.000, (run x tone) 1.000
+      dark   Spot 0.000 (n=27) FZ1 0.000 (n=34) diff +0.000 perm-within-run p 1.000
+      light  Spot 0.092 (n=87) FZ1 0.054 (n=56) diff +0.038 perm-within-run p 0.302
+  p_multi_perched  pooled Spot 0.059 FZ1 0.055 | within-run diff -0.006 [-0.053, +0.050] over 7 runs | perm p (run) 0.850, (run x tone) 0.826
+      dark   Spot 0.038 (n=25) FZ1 0.000 (n=28) diff +0.038 perm-within-run p 1.000
+      light  Spot 0.075 (n=87) FZ1 0.055 (n=55) diff +0.020 perm-within-run p 0.600
+
+== frames 0-4 of the burst: multi share by area x tone (pooled frames)
+tone2  bw/jay  dark  light  other/none
+area2                                 
+FZ1     0.009   0.0  0.043       0.147
+Spot    0.000   0.0  0.071       0.000
+
+== dark vs light, perched multi share (all areas): per-burst means
+  dark    0.018 [0.000, 0.065] (n=53 bursts, 12 runs)
+  light   0.068 [0.023, 0.128] (n=142 bursts, 10 runs)
+  bw/jay  0.008 [0.000, 0.016] (n=30 bursts, 4 runs)

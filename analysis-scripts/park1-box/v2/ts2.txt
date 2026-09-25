@@ -1,0 +1,80 @@
+sample: 59 takeoffs (TS-2 35, TS+2 24)
+
+== per-run table (sample takeoffs)
+            set   n  share_on   fly        ext       area   fd_m  dense                                                    species
+run                                                                                                                               
+1.0   TS-2 AD+2   3      0.90  0.67       bare       Flex  15.68   0.00                             hooded crow 2, white wagtail 1
+3.0   TS-2 AD+2   4      0.17  0.50       bare  Flex/Spot  20.88   0.75                  leaf warbler 3, brown thrush-sized bird 1
+4.0   TS+2 AD+2  14      0.25  0.43  1.4x/bare       Spot  15.40   0.21  great tit 10, blue tit 2, white wagtail 1, leaf warbler 1
+5.0   TS-2 AD+2   7      0.44  0.57  1.4x/bare  Flex/Spot   6.84   0.14                                    blue tit 5, great tit 2
+7.0   TS-2 AD+2   3      0.73  0.33       bare       Flex   9.72   0.00                                                 blue tit 3
+9.0   TS+2 AD+2   5      0.41  0.60       bare       Spot   7.92   0.40                                 blue tit 4, leaf warbler 1
+11.0  TS-2 AD+2  12      0.54  0.33       bare       Spot   8.59   0.42                      blue tit 10, tree sparrow 1, magpie 1
+13.0  TS+2 AD+2   1      0.53  1.00       bare       Flex  11.00   0.00                                              hooded crow 1
+16.0  TS-2 AD+2   4      0.90  0.25       bare  Flex/Spot  53.72   0.00                                              hooded crow 4
+18.0  TS+2 AD+2   4      0.98  0.25       bare       Spot  63.72   0.50                                              hooded crow 4
+19.0  TS-2 AD+2   2      1.00  0.00       1.4x       Spot  48.39   0.00                                              hooded crow 2
+
+== share of t0..t0+14 frames with the box on the bird: TS+2 - TS-2 = -0.179, takeoff permutation p 0.083 (pre-declared test)
+   stratified by extender         p 0.142
+   stratified by type x extender  p 0.150
+   stratified by time block       p 0.098
+   within-extender differences: 1.4x -0.412 (n 13 vs 5); bare +0.011 (n 11 vs 30)
+
+== leave-one-run-out: TS+2 - TS-2 with each run dropped
+   drop run  1 (TS-2 AD+2, 3 takeoffs): -0.150
+   drop run  3 (TS-2 AD+2, 4 takeoffs): -0.234
+   drop run  4 (TS+2 AD+2, 14 takeoffs): +0.056
+   drop run  5 (TS-2 AD+2, 7 takeoffs): -0.217
+   drop run  7 (TS-2 AD+2, 3 takeoffs): -0.166
+   drop run  9 (TS+2 AD+2, 5 takeoffs): -0.177
+   drop run 11 (TS-2 AD+2, 12 takeoffs): -0.206
+   drop run 13 (TS+2 AD+2, 1 takeoffs): -0.184
+   drop run 16 (TS-2 AD+2, 4 takeoffs): -0.139
+   drop run 18 (TS+2 AD+2, 4 takeoffs): -0.292
+   drop run 19 (TS-2 AD+2, 2 takeoffs): -0.154
+   without run 4: n 35 vs 10, diff +0.056 [-0.209, +0.300] (takeoff bootstrap), takeoff perm p 0.687, run-level exact p 0.783 (120 splits)
+   run means: TS-2 0.67 (SD 0.30, 7 runs), TS+2 0.54 (SD 0.32, 4 runs); run-level MDE (2.8 SE) = 0.54
+
+== where the box went at first loss (eye class S3 + metadata), by TS: takeoffs
+cls        background  followed  near_clutter  no_box  perch  trail  unclear  All
+set                                                                              
+TS+2 AD+2           1         5             5       4      7      2        0   24
+TS-2 AD+2           2        13             4       1     11      3        1   35
+All                 3        18             9       5     18      5        1   59
+cls        background  followed  near_clutter  no_box  perch  trail  unclear
+set                                                                         
+TS+2 AD+2        0.04      0.21          0.21    0.17   0.29   0.08     0.00
+TS-2 AD+2        0.06      0.37          0.11    0.03   0.31   0.09     0.03
+   perch        TS-2 0.31 TS+2 0.29 diff -0.02 takeoff perm p 1.000 | run-level p 0.900 | without run 4 diff -0.21 p 0.247
+   near_clutter TS-2 0.11 TS+2 0.21 diff +0.09 takeoff perm p 0.463 | run-level p 0.309 | without run 4 diff +0.09 p 0.595
+   followed     TS-2 0.37 TS+2 0.21 diff -0.16 takeoff perm p 0.253 | run-level p 0.418 | without run 4 diff +0.03 p 1.000
+   trail        TS-2 0.09 TS+2 0.08 diff -0.00 takeoff perm p 1.000 | run-level p 0.976 | without run 4 diff +0.01 p 1.000
+   (clutter-destination = near_clutter + background at first loss)
+   clutter/background: TS-2 0.17 TS+2 0.25 diff +0.08 p 0.514
+
+== bx_ts Part C, perched dense clutter: head<->body flips per s by burst/run
+                bursts  flips  t_ss  head        ext                                species  rate
+set       run                                                                                    
+TS+2 AD+2 2.0        1    0.0  0.53  1.00       bare                          white wagtail  0.00
+          4.0        5    0.0  1.90  0.20  1.4x/bare                great tit, leaf warbler  0.00
+          9.0        3    0.0  0.87  0.33       bare                               blue tit  0.00
+          18.0       6    1.0  3.53  0.11       bare                            hooded crow  0.28
+TS-2 AD+2 1.0        5    4.0  3.13  0.53       bare             hooded crow, white wagtail  1.28
+          3.0        3    0.0  0.30  0.00       bare  brown thrush-sized bird, leaf warbler  0.00
+          5.0        3    2.0  1.17  0.81  1.4x/bare      blue tit, great tit, none visible  1.71
+          11.0       9   17.0  5.07  0.50       bare         blue tit, magpie, tree sparrow  3.36
+
+== distance-matched (6-25 m) and light-bird subsets, with and without run 4
+   6-25 m             with run 4     n 27 vs 20  diff -0.240  takeoff perm p 0.028  run-level p 0.196 (56 splits)
+   6-25 m             without run 4  n 27 vs 6  diff -0.114  takeoff perm p 0.498  run-level p 0.571 (21 splits)
+   light birds        with run 4     n 26 vs 19  diff -0.211  takeoff perm p 0.056  run-level p 0.238 (21 splits)
+   light birds        without run 4  n 26 vs 5  diff -0.093  takeoff perm p 0.618  run-level p 0.833 (6 splits)
+   clutter some/dense with run 4     n 29 vs 23  diff -0.134  takeoff perm p 0.199  run-level p 0.519 (210 splits)
+   clutter some/dense without run 4  n 29 vs 9  diff +0.088  takeoff perm p 0.553  run-level p 0.595 (84 splits)
+
+== by time block (runs 1-4 / 5-10 / 11-14 / 15-19)
+   block 1: TS-2 0.48 (n 7, runs [1, 3])  TS+2 0.25 (n 14, runs [4])
+   block 2: TS-2 0.53 (n 10, runs [5, 7])  TS+2 0.41 (n 5, runs [9])
+   block 3: TS-2 0.54 (n 12, runs [11])  TS+2 0.53 (n 1, runs [13])
+   block 4: TS-2 0.94 (n 6, runs [16, 19])  TS+2 0.98 (n 4, runs [18])

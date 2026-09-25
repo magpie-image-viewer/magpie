@@ -1,0 +1,56 @@
+         tk  sd_med  sd_q90  err_sd_med  zh_sd_med  wob  exif_rev_lag2  exif_rev_lag0  n_med
+batch                                                                                       
+batch10   9    3.76    5.34        3.35       2.19    0              1              2    6.0
+batch11  22    2.68    4.04        2.08       2.18    0              2              1    6.0
+batch12  23    2.51    3.52        1.03       2.24    0              1              0    6.0
+batch13  34    2.46    3.95        2.09       1.74    0              2              1    6.0
+batch14  59    2.74    4.86        1.10       2.48    0              4              7    6.0
+batch15  69    2.45    3.81        0.84       2.23    0              8              9    6.0
+batch7   96    2.72    6.44        1.17       2.12    2              7              6    6.0
+total sequences 312 ; zig-zags 2
+       tk        file0  n       sd  rev  exrev  nchg  ad  ts
+batch7:38 R52_1225.CR3 18 5.119806    3  False     0  -2   0
+batch7:47 R52_1482.CR3 15 5.841559    3  False     0   0   0
+
+perched EXIF bin reversals (lag -2): 25 sequences; strip range in them median 10 mm; strip-predicted distance to the nearest bin edge: median 4.8 mm vs 13.4 mm in the others
+   share of reversing sequences with the predicted fd within 5 mm of an edge: 0.56 vs others 0.2
+        tk        file0  n   sd  rng  nchg  edge_mm
+ batch7:16 R52_0616.CR3  5  3.7  9.0     2      5.3
+ batch7:19 R52_0700.CR3  5  6.5 15.0     2      6.6
+ batch7:20 R52_0723.CR3  6  1.4  4.0     2      7.5
+ batch7:22 R52_0781.CR3 16  3.7 16.0     2     10.1
+ batch7:28 R52_0952.CR3 13  5.4 18.0     2     11.9
+ batch7:46 R52_1457.CR3  7  2.2  6.0     2      4.8
+ batch7:93 R52_3126.CR3  6  2.4  7.0     2      5.7
+batch10:12 R52_4676.CR3  5  4.0  9.0     2      0.5
+batch11:11 R52_6304.CR3  6  3.8 11.0     4      1.0
+batch11:43 R52_9215.CR3  5  1.5  4.0     2      3.3
+batch12:24 R52_2225.CR3  7  3.3  9.0     2      8.8
+batch13:49 R52_6141.CR3 29  8.4 28.0     2     22.3
+ batch13:6 R52_3683.CR3  7  2.3  7.0     2     15.6
+batch14:32 R52_2417.CR3 28  5.9 28.0     4      4.9
+batch14:48 R52_8641.CR3  8 11.4 26.0     2     16.0
+batch14:75 R52_1863.CR3  6  2.2  5.0     2      0.8
+batch14:88 R52_3287.CR3  7  6.2 18.0     3      0.1
+batch15:29 R52_5668.JPG  6  1.5  4.0     2      0.0
+batch15:34 R52_5923.JPG 45  2.9 12.0    11      0.4
+batch15:36 R52_6076.JPG  7  2.2  6.0     2      2.3
+batch15:37 R52_6218.JPG  5  4.0 10.0     2      1.4
+batch15:65 R52_5339.JPG  6  4.5 13.0     3      0.9
+batch15:66 R52_5369.JPG 51  2.6 12.0     6      1.4
+batch15:70 R52_5641.JPG  6  5.4 15.0     3      1.4
+batch15:81 R52_6273.JPG  5  2.8  7.0     2      9.9
+          seq  sd_med  err_sd_med  rng_med  rng_max  exif_rev
+nb                                                           
+(4, 7]    274    2.52        1.07      7.0     25.0      0.07
+(7, 14]    15    4.16        3.81     16.0     26.0      0.13
+(14, 60]   23    3.86        2.75     18.0     31.0      0.22
+        tk        file0  n  sd  err_sd  rng  nchg  exrev
+batch12:30 R52_2809.CR3 59 7.0     2.7 31.0     1  False
+batch13:49 R52_6141.CR3 29 8.4     3.2 28.0     2   True
+batch14:32 R52_2417.CR3 28 5.9     3.8 28.0     4   True
+batch7:106 R52_3474.CR3 18 8.5     8.0 27.0     0  False
+batch7:101 R52_3336.CR3 20 7.0     7.2 26.0     0  False
+ batch7:47 R52_1482.CR3 15 5.8     4.5 22.0     0  False
+ batch7:14 R52_2687.CR3 16 4.7     3.4 22.0     0  False
+ batch7:85 R52_2093.CR3 24 4.4     3.7 21.0     0  False

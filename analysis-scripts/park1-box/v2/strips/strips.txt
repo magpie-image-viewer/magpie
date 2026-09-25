@@ -1,0 +1,6 @@
+A  B212  101EOSR5/R52_1522 .. R52_1533  (12 frames)  TS-2 AD+0  great spotted woodpecker  some  Flexible Zone AF 1  12.8 m  eligible 21  -> strip_A_B212.jpg
+B  B224  101EOSR5/R52_1744 .. R52_1755  (12 frames)  TS-2 AD+0  great spotted woodpecker  clear  Spot AF  18.0 m  eligible 14  -> strip_B_B224.jpg
+C  B213  101EOSR5/R52_1539 .. R52_1550  (12 frames)  TS-2 AD+0  great spotted woodpecker  some  Flexible Zone AF 1  12.7 m  eligible 17  -> strip_C_B213.jpg
+D  B277  101EOSR5/R52_3331 .. R52_3342  (12 frames)  TS+2 AD+2  hooded crow  some  Spot AF  63.5 m  eligible 21  -> strip_D_B277.jpg
+E  B144  100EOSR5/R52_9998 .. R52_0010  (12 frames)  TS+0 AD+2  blue tit  dense  Spot AF  7.4 m  eligible 14  -> strip_E_B144.jpg
+F  B190  101EOSR5/R52_1170 .. R52_1182  (13 frames)  TS-2 AD+2  jay  nan  Flexible Zone AF 1  24.9 m  eligible 1  -> strip_F_B190.jpg

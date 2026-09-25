@@ -1,0 +1,65 @@
+perched_passA_final: FROZEN_AT 2026-09-24T23:50:29+03:00
+ok    perched_ratings_Q1.csv: working sha256 591a2faf814d… == SHA256SUMS and byte-identical to the frozen copy
+ok    perched_ratings_Q2.csv: working sha256 904866f057b3… == SHA256SUMS and byte-identical to the frozen copy
+ok    perched_ratings_Q3.csv: working sha256 412de03a622b… == SHA256SUMS and byte-identical to the frozen copy
+ok    perched_ratings_Q4.csv: working sha256 5d015356b258… == SHA256SUMS and byte-identical to the frozen copy
+perched_passB_final: FROZEN_AT 2026-09-24T23:59:42+03:00
+ok    passB_ratings_Q1.csv: working sha256 5587360ef9cd… == SHA256SUMS and byte-identical to the frozen copy
+ok    passB_ratings_Q2.csv: working sha256 89a57a0815c6… == SHA256SUMS and byte-identical to the frozen copy
+ok    passB_ratings_Q3.csv: working sha256 8853668c77a9… == SHA256SUMS and byte-identical to the frozen copy
+ok    passB_ratings_Q4.csv: working sha256 fc6e303f2919… == SHA256SUMS and byte-identical to the frozen copy
+ok    ASSIGNMENT_B.csv: working sha256 4353b19db774… == SHA256SUMS and byte-identical to the frozen copy
+ok    stage2_ratings_S1.csv: working == stage2_ratings_final (sha256 b101bd24aa63…)
+ok    stage2_ratings_S2.csv: working == stage2_ratings_final (sha256 2c1721f72e39…)
+ok    stage2_ratings_S3.csv: working == stage2_ratings_final (sha256 f0952f4224c7…)
+ok    stage2_ratings_S4.csv: working == stage2_ratings_final (sha256 e998c3ae2e1f…)
+ok    park/stage2_key.csv == park1-blindkey/stage2_key.csv
+ok    park/blind_key.csv == park1-blindkey/blind_key.csv
+ok    park/blind_key_frames.csv == park1-blindkey/blind_key_frames.csv
+ok    ASSIGNMENT.csv sha256 == §2.2 (4f70448119e4…)
+ok    RATING-INSTRUCTIONS.md sha256 == §2.2 (1ceedce9662f…)
+ok    key_bursts.csv sha256 == §2.2 (b2e6cc99c30a…)
+ok    key_images.csv sha256 == §2.2 (a7508f76c44b…)
+ok    key_bursts.csv: backup in park1-blindkey/perched identical
+ok    key_images.csv: backup in park1-blindkey/perched identical
+ok    key_passB.csv: backup in park1-blindkey/perched identical
+ok    check_blind.txt: backup in park1-blindkey/perched identical
+key_passB.csv sha256 7e81f51030375e08f0a600e6b1596b3065865b45bc870d51fe6d445ab2772223
+ok    Q1 pass A: header
+ok    Q1 pass A: rater column
+ok    Q1 pass A: 175 rows == 5 x 35 listed bursts, (order, id, image) = list, no duplicates, none missing
+ok    Q1 pass A: every row has valid levels and conditional fields
+ok    Q2 pass A: header
+ok    Q2 pass A: rater column
+ok    Q2 pass A: 180 rows == 5 x 36 listed bursts, (order, id, image) = list, no duplicates, none missing
+ok    Q2 pass A: every row has valid levels and conditional fields
+ok    Q3 pass A: header
+ok    Q3 pass A: rater column
+ok    Q3 pass A: 180 rows == 5 x 36 listed bursts, (order, id, image) = list, no duplicates, none missing
+ok    Q3 pass A: every row has valid levels and conditional fields
+ok    Q4 pass A: header
+ok    Q4 pass A: rater column
+ok    Q4 pass A: 175 rows == 5 x 35 listed bursts, (order, id, image) = list, no duplicates, none missing
+ok    Q4 pass A: every row has valid levels and conditional fields
+ok    pass A covers exactly the 124 key IDs
+ok    Q1 pass B: 12 rows == 12 assigned, (order, id, image) = ASSIGNMENT_B
+ok    Q1 pass B: every row has valid levels and conditional fields
+ok    Q2 pass B: 12 rows == 12 assigned, (order, id, image) = ASSIGNMENT_B
+ok    Q2 pass B: every row has valid levels and conditional fields
+ok    Q3 pass B: 26 rows == 26 assigned, (order, id, image) = ASSIGNMENT_B
+ok    Q3 pass B: every row has valid levels and conditional fields
+ok    Q4 pass B: 12 rows == 12 assigned, (order, id, image) = ASSIGNMENT_B
+ok    Q4 pass B: every row has valid levels and conditional fields
+ok    ASSIGNMENT_B (rater, id, image) == key_passB for all 62 images; kinds {'rescue': 31, 'control': 31}
+ok    passB/ holds exactly the 62 keyed images
+ok    rescues re-derived from frozen pass A (31) == key_passB rescues (31)
+ok    every control (31) is a pass-A image judged sharp/soft
+ok    no control is also a rescue
+ok    pass-B rater != pass-A list rater for every non-calibration pass-B image
+ok    time order: last pass-A write 23:49:52 <= pass-A freeze 23:50:29 < pass-B key 23:50:38 <= pass-B writes; last pass-B write 23:59:21 <= pass-B freeze 23:59:42
+ok    all 620 sampled frames: exiftool TS/A-D in frames.csv == key set
+ok    no sampled frame has whole-area tracking off
+ok    all 62 pass-B frames: exiftool setting == key set
+
+pass-A rows per rater: {'Q1': 175, 'Q2': 180, 'Q3': 180, 'Q4': 175}  pass-B rows: {'Q1': 12, 'Q2': 12, 'Q3': 26, 'Q4': 12}
+ALL INTEGRITY CHECKS PASSED

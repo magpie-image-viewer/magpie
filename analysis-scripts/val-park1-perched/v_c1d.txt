@@ -1,0 +1,4 @@
+stage-2 bursts with frames 86 ; pre-t0 bursts 80 images 151 rater rows 187
+judged images 137 bursts 75 runs 14 rows Counter({'sharp': 115, 'soft': 56, 'cant_judge': 16})
+af_on_bird_pre Counter({'yes': 80}) takeoff Counter({'yes': 78, 'unclear': 2})
+runs both [1, 3, 4, 5, 7, 8, 9, 10, 11, 12, 15, 16, 18, 19] n 14; stage2 0.664 (137, 75) perched 0.721 (377, 87) diff -0.057 p 0.322

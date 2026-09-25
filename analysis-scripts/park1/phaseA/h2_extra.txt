@@ -1,0 +1,41 @@
+  x = fr[ok | (fr.elig & ok.shift(-1).fillna(False).astype(bool))]
+P reversals >= 0.5 DOF: amplitude (min of the two swings)
+            n  bursts  amp_dof_med  amp_mm_med  amp_mm_max
+set                                                       
+TS+2 AD+2  13       9         0.82      266.24      681.07
+TS-2 AD+0   5       3         0.73      135.78      337.77
+TS-2 AD+2  10       6         0.69       95.93      245.98
+all: n=28, median 0.73 DOF = 173 mm, IQR 112-275 mm
+
+lens range inside P stretches (>= 4 frames), per burst max, DOF units:
+           count   25%   50%   75%    max
+set                                      
+TS+0 AD+2    3.0  0.09  0.12  0.45   0.78
+TS+2 AD+0    1.0  0.25  0.25  0.25   0.25
+TS+2 AD+2   41.0  0.37  0.59  0.99   5.40
+TS-2 AD+0   14.0  0.20  0.36  0.74   2.12
+TS-2 AD+2   43.0  0.24  0.41  0.73  13.60
+
+bursts with a P-stretch lens range >= 2 DOF (pull through focus with a still head box):
+           sum  size  mean
+set                       
+TS+0 AD+2    0     3  0.00
+TS+2 AD+0    0     1  0.00
+TS+2 AD+2    3    41  0.07
+TS-2 AD+0    1    14  0.07
+TS-2 AD+2    2    43  0.05
+  TS+2 AD+2 - TS-2 AD+2: +0.03 [-0.07, +0.12]
+  TS-2 AD+0 - TS-2 AD+2: +0.02 [-0.09, +0.19]
+
+largest P-stretch ranges:
+  B  maxrange   maxmm       set  run  fd_m  pull2
+ 17     13.60 4714.19 TS-2 AD+2    1 13.62   True
+126      5.40 2611.92 TS+2 AD+2    6 14.23   True
+ 27      3.38  962.57 TS+2 AD+2    2 12.92   True
+ 69      2.69 1125.05 TS+2 AD+2    4 17.85   True
+  0      2.44  735.25 TS-2 AD+2    1 14.15   True
+204      2.12  343.96 TS-2 AD+0   12  9.39   True
+124      1.97  840.84 TS+2 AD+2    6 13.02  False
+ 25      1.96  367.02 TS-2 AD+2    1 10.54  False
+ 70      1.60  601.60 TS+2 AD+2    4 17.60  False
+ 50      1.48  164.15 TS-2 AD+2    3  8.01  False

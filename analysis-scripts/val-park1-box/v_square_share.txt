@@ -1,0 +1,13 @@
+single boxes 6025: exact squares 2829 (median 192 px), near-square <= 2 % but not exact 207 (median 738 px, min 390)
+(-1e-09, 0.0]    2829
+(0.0, 0.005]       45
+(0.005, 0.01]      31
+(0.01, 0.02]      131
+(0.02, 0.03]       94
+(0.03, 0.05]      183
+(0.05, 0.1]       463
+(0.1, 1.0]       2249
+no takeoff         bursts 127  square share (burst mean) exact 0.66 | 2 % rule 0.68
+pre-t0 (fate)      bursts  85  square share (burst mean) exact 0.40 | 2 % rule 0.43
+t0..t0+14 (fate)   bursts  85  square share (burst mean) exact 0.20 | 2 % rule 0.27
+after t0+14        bursts  33  square share (burst mean) exact 0.20 | 2 % rule 0.32

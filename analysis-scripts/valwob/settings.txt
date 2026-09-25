@@ -1,0 +1,14 @@
+batch13 ad +2 - -2 (17/26): rate -2 0.27 +2 0.33 diff +0.06 [-0.15, +0.28]  MDE~0.30
+batch13 ad +2 - -2 (17/26): any  -2 0.58 +2 0.53 diff -0.05 [-0.36, +0.27]  MDE~0.45
+batch14 ad +2 - -2 (45/44): rate -2 0.36 +2 0.34 diff -0.02 [-0.25, +0.19]  MDE~0.31
+batch14 ad +2 - -2 (45/44): any  -2 0.39 +2 0.36 diff -0.03 [-0.21, +0.17]  MDE~0.27
+batch15 ts +2 - -2 (32/30): rate -2 0.06 +2 0.22 diff +0.17 [-0.06, +0.44]  MDE~0.35
+batch15 ts +2 - -2 (32/30): any  -2 0.03 +2 0.12 diff +0.09 [-0.04, +0.22]  MDE~0.18
+
+old-page episodes, EXIF class at lag -2:   batch kind      ex-2    pr  amp
+ batch7   F1      FLAT False 16.0
+batch15   F1   PARTIAL False 23.0
+batch15   F1      FLAT False 15.0
+batch15   F1 CONFIRMED  True 26.0
+batch15   F1   PARTIAL False 16.0
+batch15   F1   PARTIAL  True 13.0

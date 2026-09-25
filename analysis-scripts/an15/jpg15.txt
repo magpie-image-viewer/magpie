@@ -1,0 +1,25 @@
+metric                                                                     batch7 CR3            batch14 CR3         batch15 M JPEG
+files                                                                            2947                   5653                   2484
+decoded ok                                                              2947 (100.0%)           5614 (99.3%)          2484 (100.0%)
+image width px                                                                   8192                   8192                   6000
+strip state, bird drawn: ok / edge / flat / none               98.5% / 1.5% / 0.0% / 0.0% 92.1% / 7.9% / 0.0% / 0.0% 96.3% / 3.7% / 0.0% / 0.0%
+strip ok, perched stills                                                       100.0%                 100.0%                 100.0%
+strip ok, flight stills                                                         99.1%                  96.6%                  98.2%
+strip peak/median, perched: median [p10]                                12.41 [10.56]            9.96 [9.25]            8.99 [8.49]
+strip peak/median, flight: median [p10]                                  10.14 [4.30]            7.11 [6.00]            7.92 [5.69]
+strip peak width (bins of 64 above half height), perched                           14                      8                      7
+perched z_focus SD within takeoff, mm: median [n takeoffs]                  2.7 [105]               2.7 [76]               2.5 [78]
+   same in DOF units                                                            0.092                  0.135                  0.118
+perched z_head SD within takeoff, mm (geometry noise)                            2.12                   2.34                   2.22
+screen_turn SD within takeoff, deg                                               0.15                   0.24                   0.20
+median z_head / DOF mm                                                     959 / 31.3             886 / 26.4             807 / 21.9
+bird body height px (perched) / per 1000 px image width                    372 / 45.4             439 / 53.6             322 / 53.7
+af_box_rel perched (box / body height), single box on bird                       0.52                   0.44                   0.44
+AF box width, perched, px / per 1000 px                                    192 / 23.4             192 / 23.4             140 / 23.3
+sharp_screen median (scale-dependent)                                           0.111                  0.052                  0.070
+focus - box mm, 150-300 ms, box on bird (F3: 0..-9)                              -8.0                   -1.0                   -2.0
+strip focus - lens bracket middle mm (F19: about -67)                             -70                    -51                    -53
+stills multi-box (no subject)                                                   10.9%                   4.6%                   9.1%
+|t_ms - camera time| median / p95 ms                                       4.0 / 16.0             5.0 / 18.0             4.0 / 16.0
+
+raw file sizes on the SSD (os.path.getsize): see jpg15_sizes.txt

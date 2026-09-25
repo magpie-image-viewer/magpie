@@ -1,0 +1,17 @@
+arm  False  True  All
+r1                   
+R1      14    10   24
+R2      13     9   22
+R3      10     5   15
+All     37    24   61
+           n    loc  enter
+r1 arm                    
+R1 False  14  0.505  0.429
+   True   10  0.496  0.400
+R2 False  13  0.493  0.538
+   True    9  0.245  0.222
+R3 False  10  0.458  0.500
+   True    5  0.333  0.400
+locatable share, stage-1-rater-stratified perm: diff -0.120 p 0.207
+primary sample stage-1 rater x arm: {False: {'R1': 6, 'R2': 7, 'R3': 5}, True: {'R1': 4, 'R2': 2, 'R3': 2}}
+primary, stage-1-rater-stratified perm: diff +0.026 p 0.845

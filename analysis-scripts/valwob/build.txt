@@ -1,0 +1,10 @@
+25739 stills, 440 takeoffs
+         stills  takeoffs  perched  z_head   dof
+batch                                           
+batch10    1689        18      107  1043.0  36.6
+batch11    4781        51      225   964.0  31.2
+batch12    3124        33      250   894.0  26.8
+batch13    5100        55      330   908.0  28.0
+batch14    5614        92      510   886.0  26.4
+batch15    2484        84      570   807.0  21.9
+batch7     2947       107      802   959.0  31.3

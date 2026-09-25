@@ -1,0 +1,7 @@
+  batch  pairs  flips_exact_per_s  flips_2pct_per_s  near_square_nonexact  single
+batch10   1191               8.11              8.19                    28    1636
+batch11   3370               6.97              7.06                    94    4627
+batch12   2308               5.68              5.67                    35    3042
+batch13   3579               6.40              6.42                    68    4804
+batch14   3454               7.96              7.94                   129    5355
+batch15    915               9.02              8.33                   111    2259

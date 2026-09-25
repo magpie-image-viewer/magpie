@@ -1,0 +1,90 @@
+sample: takeoff = yes, t0 >= 1, af_on_bird_pre = yes: 85 takeoffs, 15 runs
+rated frames t0..t0+14 with a yes/no/none call: 1158 (per takeoff median 15)
+
+== per-frame box_on_bird (main rater) by rel frame, pooled over takeoffs; af_field mechanism of the not-on-bird frames
+       frames    on  unclear  multi  head  frozen  off_moved  off_multi  off_stayed
+rel                                                                                
+-2.0       81  0.99        0   0.00  0.46    0.07        0.0        0.0         1.0
+-1.0       85  1.00        0   0.00  0.44    0.06        NaN        NaN         NaN
+ 0.0       84  0.94        1   0.02  0.35    0.05        3.0        2.0         0.0
+ 1.0       81  0.85        4   0.04  0.28    0.04        3.0        3.0         6.0
+ 2.0       83  0.75        2   0.02  0.33    0.08        8.0        2.0        11.0
+ 3.0       79  0.58        4   0.04  0.33    0.12       14.0        3.0        16.0
+ 4.0       82  0.55        1   0.04  0.28    0.17       18.0        3.0        16.0
+ 5.0       82  0.50        1   0.05  0.29    0.16       21.0        4.0        16.0
+ 6.0       82  0.44        1   0.08  0.20    0.12       23.0        7.0        16.0
+ 7.0       83  0.41        0   0.12  0.18    0.12       23.0       10.0        16.0
+ 8.0       80  0.41        1   0.12  0.17    0.10       23.0       10.0        14.0
+ 9.0       76  0.37        3   0.11  0.20    0.15       26.0        9.0        13.0
+ 10.0      77  0.34        1   0.13  0.19    0.17       30.0       10.0        11.0
+ 11.0      74  0.35        1   0.16  0.20    0.13       28.0       12.0         8.0
+ 12.0      74  0.34        0   0.18  0.19    0.14       27.0       13.0         9.0
+ 13.0      69  0.36        0   0.19  0.13    0.16       22.0       13.0         9.0
+ 14.0      52  0.42        0   0.19  0.13    0.08       15.0       10.0         5.0
+
+== Kaplan-Meier: box still on the bird (never lost since t0), by frame after t0 (33 ms per frame)
+ rel  at_risk  lost     S
+   0       85     5 0.941
+   1       80     7 0.859
+   2       73    12 0.718
+   3       61    12 0.576
+   4       49     6 0.506
+   5       43     4 0.459
+   6       39     4 0.412
+   7       35     3 0.376
+   8       32     2 0.353
+   9       29     2 0.329
+  10       26     3 0.291
+  11       23     1 0.278
+  12       22     1 0.265
+  13       21     1 0.253
+  14       16     0 0.253
+median first loss: frame 5 after t0 (~166 ms)
+
+== fate at first loss
+fate
+moved       35
+perch       23
+followed    22
+multi        5
+share: moved 41%, perch 27%, followed 26%, multi 6%
+first loss frame (rel) median 3.0 IQR 2.0-6.0; at rel 0: 5, <= 2: 24 of 63 lost
+perch fate with box pixel-identical to t0-1: 2 of 23
+recovered after first loss (a later rated frame on the bird): 12 of 63 (19%); on the bird at the last rated frame: 6
+   recovered | fate perch  2 / 23
+   recovered | fate moved  9 / 35
+   recovered | fate multi  1 / 5
+box class at the first-loss frame: {'body': 40, 'head': 18, 'multi': 5}
+
+== per-takeoff share of rated frames t0..t0+14 with the box on the bird
+all: mean 51% [38, 67] ; median 0.40
+  by ttype: fly 0.35 (n=43); hop 0.68 (n=40); unclear 0.30 (n=2)
+  by tone: bw 0.44 (n=6); dark 0.92 (n=15); light 0.42 (n=64)
+  by clutter: clear 0.75 (n=13); dense 0.30 (n=18); some 0.51 (n=54)
+  by scene: branch 0.54 (n=7); foliage 0.43 (n=65); ground 0.86 (n=13)
+  by set: TS+0 AD+2 0.48 (n=18); TS+2 AD+2 0.42 (n=24); TS-2 AD+0 0.44 (n=5); TS-2 AD+2 0.58 (n=38)
+  by area: Flexible Zone AF 1 0.60 (n=25); Spot AF 0.47 (n=60)
+  by ext: 1.4x 0.38 (n=18); bare 0.54 (n=67)
+
+== box starts to move with the bird: first frame with the box > 0.5 box sizes from its t0-1 position
+takeoffs where the box moved within t0..t0+14: 69 of 85; rel of first move: {0.0: 29, 1.0: 4, 2.0: 15, 3.0: 8, 4.0: 3, 5.0: 2, 8.0: 1, 9.0: 1, 10.0: 2, 11.0: 3, 14.0: 1}
+among takeoffs still on the bird at t0+2 (n=61): first move at rel {0.0: 20, 1.0: 4, 2.0: 13, 3.0: 8, 4.0: 1, 5.0: 2, 8.0: 1, 9.0: 1, 10.0: 1, 11.0: 2}
+
+== af_field frozen vs rater not-on-bird (single-box frames t0..t0+14): TP 110 FP 27 FN 340  precision 0.80 recall 0.24
+box within 0.5 sizes of the perch position (stayed) and rater on-bird share: 0.53 (n=354); moved: 0.59 (n=693)
+  head box frames: on bird 0.63 (n=272)
+  body box frames: on bird 0.55 (n=775)
+
+== rater "none" vs metadata multi/none:
+bs           body  head  multi
+box_on_bird                   
+no            349   102      0
+none            0     0    111
+unclear        14     6      0
+yes           518   244      0
+
+== sensitivities
+  fly only           n= 43 share_on 0.35  fate {'moved': 28, 'perch': 12, 'multi': 2, 'followed': 1}  S(5)=0.33 S(10)=0.07 S(14)=0.02 recovered 8/42
+  hop only           n= 40 share_on 0.68  fate {'followed': 21, 'perch': 9, 'moved': 7, 'multi': 3}  S(5)=0.62 S(10)=0.55 S(14)=0.52 recovered 4/19
+  + unclear with t0  n= 87 share_on 0.51  fate {'moved': 36, 'perch': 23, 'followed': 23, 'multi': 5}  S(5)=0.47 S(10)=0.29 S(14)=0.25 recovered 13/64
+  all t0>=1 any pre  n= 91 share_on 0.48  fate {'moved': 37, 'perch': 23, 'followed': 22, 'multi': 9}  S(5)=0.43 S(10)=0.27 S(14)=0.24 recovered 13/69

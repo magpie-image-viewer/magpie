@@ -1,0 +1,143 @@
+====================================================================================================
+E1: perched head-sharp share
+====================================================================================================
+
+--- E1 main (A5): pass-A images with a subject box, judged ---
+bursts with >= 2 judged: 114 of 122 (runs 18); judged images 531; judged per burst median 5.0
+  mean p_b = 0.727  bursts CI [0.676, 0.775]  runs CI [0.672, 0.781]  (SD 0.271, median 0.800)
+  pooled image share = 0.717  bursts CI [0.667, 0.767]  runs CI [0.658, 0.774]
+  bursts with 0 sharp: 3 (0.026 [0.000, 0.061]);  all sharp: 43 (0.377 [0.289, 0.465])
+  bursts dropped by the >= 2 judged rule: 8 ; judged count of those: [0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0]
+  judged per burst distribution: {2.0: 6, 3.0: 5, 4.0: 16, 5.0: 87}
+
+--- E1 main, calibration rule 'each' (only raters with >= 2 judged) ---
+bursts with >= 2 judged: 114 of 122 (runs 18); judged images 531; judged per burst median 5.0
+  mean p_b = 0.727  bursts CI [0.676, 0.775]  runs CI [0.672, 0.781]  (SD 0.271, median 0.800)
+  pooled image share = 0.717  bursts CI [0.667, 0.767]  runs CI [0.658, 0.774]
+  bursts with 0 sharp: 3 (0.026 [0.000, 0.061]);  all sharp: 43 (0.377 [0.289, 0.465])
+
+--- E1 sensitivity: all judged images (pass A all box states + pass-B rescues) ---
+bursts with >= 2 judged: 120 of 124 (runs 19); judged images 573; judged per burst median 5.0
+  mean p_b = 0.695  bursts CI [0.643, 0.743]  runs CI [0.651, 0.737]  (SD 0.283, median 0.775)
+  pooled image share = 0.691  bursts CI [0.638, 0.741]  runs CI [0.643, 0.735]
+  bursts with 0 sharp: 6 (0.050 [0.017, 0.092]);  all sharp: 38 (0.317 [0.233, 0.400])
+
+--- E1 descriptive: all pass-A images (no pass-B rescues) ---
+bursts with >= 2 judged: 119 of 124 (runs 19); judged images 551; judged per burst median 5.0
+  mean p_b = 0.705  bursts CI [0.651, 0.756]  runs CI [0.659, 0.751]  (SD 0.288, median 0.800)
+  pooled image share = 0.696  bursts CI [0.642, 0.748]  runs CI [0.645, 0.746]
+  bursts with 0 sharp: 6 (0.050 [0.017, 0.092]);  all sharp: 42 (0.353 [0.269, 0.437])
+
+cant_judge share among pass-A E1 rows (rater x image), by reason:
+{'cut_off': 15, 'from_behind': 15, 'hidden': 13, 'not_in_crop': 12, 'other_bird': 5, 'which_bird': 3} of 675 rows; cant_judge 63 (0.093)
+
+E1 by list rater (non-calibration bursts only, descriptive):
+        size   mean  median
+lrater                     
+Q1        26  0.722   0.800
+Q2        26  0.740   0.800
+Q3        28  0.675   0.600
+Q4        28  0.743   0.775
+pooled share by rater (non-calibration images): {'Q1': 0.724, 'Q2': 0.733, 'Q3': 0.659, 'Q4': 0.734}
+
+====================================================================================================
+E2: clutter-sharp share (soft with clutter_sharp = yes)
+====================================================================================================
+
+--- E1-main images: 531 judged images ---
+  soft & clutter-sharp among judged: 0.196  bursts CI [0.153, 0.241]  runs CI [0.141, 0.257]
+  clutter-sharp among soft (soft-weighted): 0.694  bursts CI [0.597, 0.785]  runs CI [0.568, 0.808]  (soft-image equivalents 150.2)
+  per-burst sensitivity: mean share soft&clutter-sharp over bursts 0.192 [0.149, 0.237] runs [0.137, 0.249] (n 114)
+  per-burst among soft (bursts with >= 1 soft): 0.660 [0.562, 0.755] (n 73)
+
+--- all images (pass A + rescues): 573 judged images ---
+  soft & clutter-sharp among judged: 0.213  bursts CI [0.169, 0.259]  runs CI [0.164, 0.268]
+  clutter-sharp among soft (soft-weighted): 0.690  bursts CI [0.594, 0.778]  runs CI [0.582, 0.792]  (soft-image equivalents 177.2)
+  per-burst sensitivity: mean share soft&clutter-sharp over bursts 0.211 [0.169, 0.257] runs [0.163, 0.265] (n 120)
+  per-burst among soft (bursts with >= 1 soft): 0.666 [0.574, 0.753] (n 83)
+
+blur type among E1 soft rows (rater x image): {'defocus': 152, 'unclear': 7, 'motion': 4} ; clutter_sharp: {'yes': 111, 'no': 52}
+
+====================================================================================================
+E3: box off the bird
+====================================================================================================
+box-off components (judged images / all images):
+  pass-A none frames: judged 20 of 29 images, bursts 7, pooled sharp 0.150
+  pass-B rescues of none frames: judged 3 of 6 images, bursts 2, pooled sharp 0.667
+  pass-B rescues of subject-box frames: judged 19 of 25 images, bursts 13, pooled sharp 0.526
+
+pooled: box-off 0.357 (42 images, 20 bursts) vs box-on (E1 main) 0.717 (531 images, 119 bursts): diff -0.360  cluster bootstrap over bursts [-0.532, -0.142]
+  pass-A none frames - box-on: -0.567 [-0.720, -0.226] (n 20)
+  pass-B rescues of none frames - box-on: -0.050 [-0.250, +0.317] (n 3)
+  pass-B rescues of subject-box frames - box-on: -0.191 [-0.458, +0.021] (n 19)
+within-burst paired (bursts with both, image-mean shares): n 17, mean diff -0.363 [-0.554, -0.162], sign-flip p 0.005; diffs: [-1.0, -1.0, -0.75, -0.67, -0.67, -0.5, -0.5, -0.5, -0.5, -0.5, -0.33, 0.0, 0.0, 0.0, 0.0, 0.25, 0.5]
+
+head vs body box (as built, |w-h| <= 2 %): head 0.770 (n 385) vs body 0.577 (n 146): body - head -0.193 [-0.312, -0.075] (descriptive)
+  within burst body - head: n 46, -0.212 [-0.336, -0.090]
+
+head vs body box (head = exactly square): head 0.770 (n 376) vs body 0.589 (n 155): body - head -0.181 [-0.297, -0.065] (descriptive)
+  within burst body - head: n 50, -0.214 [-0.332, -0.095]
+  images that move from head to body under the exact rule: 9 judged, sharp 0.778
+
+subject-box images (pass A) marked not_in_crop / which_bird / other_bird (calibration: >= 2 raters): 20 of 591 (0.034); by box as built: {'body': {'sum': 11, 'size': 185}, 'head': {'sum': 9, 'size': 406}}; exact-square rule: {'body': {'sum': 11, 'size': 198}, 'head': {'sum': 9, 'size': 393}}
+  plus cut_off: 12 (0.020); rater-row counts: {'cut_off': 15, 'not_in_crop': 12, 'other_bird': 5, 'which_bird': 3}
+
+--- pass B: rescues and controls ---
+rescues by pass-A reason x box state:
+box_state    body  head  none
+reasonA                      
+cut_off         8     4     2
+not_in_crop     7     5     4
+other_bird      1     0     0
+rescue outcome (pass-B rating): {'sharp': 12, 'soft': 10, 'cant_judge': 9} ; cant_judge reasons: {'hidden': 4, 'from_behind': 2, 'cut_off': 2, 'not_in_crop': 1}
+rescue sharp share among judged, by pass-A reason: {'cut_off': {'mean': 0.4, 'size': 10}, 'not_in_crop': {'mean': 0.667, 'size': 12}}
+
+controls: 31; pass-B rating: {'sharp': 15, 'soft': 9, 'cant_judge': 7}; calibration-burst controls 3
+  judged in both passes: 24; agreement on sharp vs soft (calibration controls: mean over pass-A raters) = 0.875 [0.750, 1.000]; Cohen kappa (pass-A majority) 0.727
+  cross-tab pass A (majority) x pass B:
+ratingB  sharp  soft
+majA                
+sharp       14     2
+soft         1     7
+  THRESHOLD 0.7 (§1.7 A2): agreement >= 0.7 -> rescued part of E3 not flagged
+  sharp share on the judged controls: pass A 0.667, pass B 0.625 (shift -0.042)
+
+====================================================================================================
+Calibration agreement (6 bursts x 5 images, all four Q raters, pass A)
+====================================================================================================
+images 30; Fleiss kappa sharp/soft/cant_judge = 0.761 [0.493, 0.930] (bootstrap over images); all four agree 0.833; mean pairwise agreement 0.906
+sharp vs soft among images all four judged: n 27, Fleiss kappa 0.604 [0.190, 0.867], all four agree 0.815
+pairwise Cohen kappa (3 categories | sharp vs soft where both judged):
+  Q1-Q2: +0.602 | +0.372 (n 27)
+  Q1-Q3: +0.728 | +0.521 (n 27)
+  Q1-Q4: +0.895 | +0.780 (n 27)
+  Q2-Q3: +0.856 | +0.787 (n 27)
+  Q2-Q4: +0.692 | +0.526 (n 27)
+  Q3-Q4: +0.828 | +0.710 (n 27)
+per-rater counts on the 30 images:
+rating  cant_judge  sharp  soft
+rater                          
+Q1               3     25     2
+Q2               3     20     7
+Q3               3     22     5
+Q4               3     24     3
+
+per-burst share by rater (E1-main rows; rows sorted by range, no IDs):
+rater   Q1   Q2   Q3   Q4  range    sd
+0      1.0  1.0  1.0  1.0    0.0  0.00
+1      1.0  1.0  1.0  1.0    0.0  0.00
+2      1.0  1.0  1.0  1.0    0.0  0.00
+3      0.8  0.8  0.8  0.8    0.0  0.00
+4      0.8  0.8  0.8  0.8    0.0  0.00
+5      1.0  0.0  0.4  0.8    1.0  0.44
+  median range 0.00, max 1.00, mean SD 0.07
+
+per-burst share by rater (all pass-A rows; rows sorted by range, no IDs):
+rater   Q1   Q2   Q3   Q4  range    sd
+0      1.0  1.0  1.0  1.0    0.0  0.00
+1      1.0  1.0  1.0  1.0    0.0  0.00
+2      1.0  1.0  1.0  1.0    0.0  0.00
+3      0.8  0.8  0.8  0.8    0.0  0.00
+4      0.8  0.8  0.8  0.8    0.0  0.00
+5      1.0  0.0  0.4  0.8    1.0  0.44
+  median range 0.00, max 1.00, mean SD 0.07

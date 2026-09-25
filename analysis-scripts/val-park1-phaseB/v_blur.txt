@@ -1,0 +1,5 @@
+rating  cant_judge  sharp  soft_defocus  soft_motion  soft_unclear
+arm                                                               
+False           22    130            19            4            32
+True            10     60             4            0            15
+defocus-soft share of judged frames: A 0.116 B 0.084 diff -0.032 p 0.761

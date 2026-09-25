@@ -1,0 +1,57 @@
+box share by run x extender (box sample):
+                     n    box      fd
+run set       ext                    
+1   TS-2 AD+2 bare   3  0.905  15.677
+3   TS-2 AD+2 bare   4  0.169  20.884
+4   TS+2 AD+2 1.4x  13  0.268  15.399
+              bare   1  0.000  21.246
+5   TS-2 AD+2 1.4x   3  0.467  14.191
+              bare   4  0.425   6.686
+7   TS-2 AD+2 bare   3  0.733   9.725
+9   TS+2 AD+2 bare   5  0.409   7.924
+11  TS-2 AD+2 bare  12  0.544   8.593
+13  TS+2 AD+2 bare   1  0.533  11.000
+16  TS-2 AD+2 bare   4  0.904  53.721
+18  TS+2 AD+2 bare   4  0.983  63.717
+19  TS-2 AD+2 1.4x   2  1.000  48.388
+
+t0 = 0 (airborne at frame 0) takeoffs by run:
+run  set      
+1    TS-2 AD+2    1
+6    TS+2 AD+2    1
+14   TS-2 AD+2    3
+16   TS-2 AD+2    4
+19   TS-2 AD+2    1
+takeoff yes by run (TS+-2):
+run  set      
+1    TS-2 AD+2     6
+3    TS-2 AD+2     4
+4    TS+2 AD+2    14
+5    TS-2 AD+2     9
+6    TS+2 AD+2     1
+7    TS-2 AD+2     4
+9    TS+2 AD+2     5
+11   TS-2 AD+2    13
+13   TS+2 AD+2     1
+14   TS-2 AD+2     3
+16   TS-2 AD+2     8
+18   TS+2 AD+2     4
+19   TS-2 AD+2     3
+
+POST HOC unconditional: sharp frames / window frames (61 takeoffs): A 0.260 B 0.200 diff -0.060 CI [-0.217, +0.104] p 0.473; run level -0.040 exact p 0.761
+   bare lens only: n 32/11 diff +0.075 p 0.547
+   without run 4: diff +0.110 p 0.369
+POST HOC share sharp, all takeoffs with >= 1 judged: n 29/17 diff -0.051 p 0.677
+
+bounds for the crop-cap defect (run 4):
+   B82 kept, B84=0, B85=0: n 18/10 diff -0.112 p 0.428
+   B82 kept, B84=0, B85=1: n 18/10 diff -0.012 p 0.930
+   B82 kept, B84=1, B85=0: n 18/10 diff -0.012 p 0.929
+   B82 kept, B84=1, B85=1: n 18/10 diff +0.088 p 0.488
+   B82 drop, B84=0, B85=0: n 18/9 diff -0.051 p 0.723
+   B82 drop, B84=0, B85=1: n 18/9 diff +0.060 p 0.646
+   B82 drop, B84=1, B85=0: n 18/9 diff +0.060 p 0.646
+   B82 drop, B84=1, B85=1: n 18/9 diff +0.172 p 0.153
+
+corr(locatable share, box share) over 59 takeoffs: 0.748
+box share of takeoffs that enter the primary vs not: {False: 0.296, True: 0.809}

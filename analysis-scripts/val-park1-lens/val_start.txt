@@ -1,0 +1,57 @@
+$R52_RAWS/park1-work/val-lens/val_start.py:113: FutureWarning: DataFrameGroupBy.apply operated on the grouping columns. This behavior is deprecated, and in a future version of pandas the grouping columns will be excluded from the operation. Either pass `include_groups=False` to exclude the groupings or explicitly select the grouping columns after groupby to silence this warning.
+  q = pd.DataFrame({'first': g.apply(lambda x: float(abs(x.o.iloc[0]) >= 1)), 'last': g.apply(lambda x: float(abs(x.o.iloc[-1]) >= 1)),
+NT: n 123  |o0|>=1 0.163 [0.081,0.237]  |o0|>=0.5 0.285  |o0|>=2 0.049  tag(img-2)>=1 0.146 | END mirror (n 123) |o_end|>=1 0.122 [0.056,0.188] >=0.5 0.244
+TO pre: n 66  |o0|>=1 0.076 [0.016,0.164]  |o0|>=0.5 0.152  |o0|>=2 0.061  tag(img-2)>=1 0.061 | END mirror (n 66) |o_end|>=1 0.030 [0.000,0.082] >=0.5 0.167
+NT+JAY: n 125  |o0|>=1 0.168 [0.084,0.243]  |o0|>=0.5 0.296  |o0|>=2 0.048  tag(img-2)>=1 0.160 | END mirror (n 125) |o_end|>=1 0.120 [0.054,0.188] >=0.5 0.248
+
+NT starts >= 1 DOF off: 20; converge 17 median conv j 6.0 max 16.0; never: [17, 23, 126]; box0 {'head': 17, 'body': 2, 'lost': 1}; near 7 far 13
+   off-start bursts by run: {1.0: 5, 2.0: 5, 6.0: 3, 3.0: 2, 13.0: 2, 4.0: 1, 5.0: 1, 11.0: 1}  scene: {'ground': 18, 'branch': 1, 'foliage': 1}  area: {'Flexible Zone AF 1': 18, 'Spot AF': 2}
+
+NT paired start - end share >= 1 DOF: +0.041 [-0.024,+0.108] (n 123)
+NT paired start - end share >= 0.5 DOF: +0.041 [-0.019,+0.116]
+
+NT profile (late ref):
+j           0        1        2        3        4        5        6        7        8        9        10       11       12       13       14       15       16      17      18      19      20      21
+n      123.000  122.000  121.000  120.000  120.000  122.000  123.000  122.000  119.000  119.000  119.000  117.000  114.000  112.000  112.000  108.000  106.000  74.000  55.000  37.000  29.000  27.000
+off1     0.163    0.156    0.099    0.092    0.100    0.098    0.098    0.049    0.034    0.042    0.008    0.043    0.053    0.062    0.071    0.056    0.047   0.041   0.036   0.027   0.000   0.037
+off05    0.285    0.254    0.273    0.242    0.192    0.172    0.154    0.164    0.134    0.134    0.101    0.120    0.114    0.098    0.125    0.167    0.123   0.095   0.091   0.081   0.034   0.074
+
+frame 0 minus 6-12 (>=1 DOF): +0.117 [+0.061,+0.168]
+
+phase-median ref: |o|>=1 at first lens frame 0.113, at last lens frame 0.089, middle frames 0.040
+                  |o|>=0.5 first 0.226, last 0.202
+  reverse profile (0 = last lens frame): {0: 0.089, 1: 0.081, 2: 0.073, 3: 0.056, 4: 0.073, 5: 0.041, 6: 0.033, 7: 0.05, 8: 0.017, 9: 0.034, 10: 0.017, 11: 0.034}
+  forward profile (phase-median ref): {0: 0.113, 1: 0.113, 2: 0.065, 3: 0.065, 4: 0.073, 5: 0.057, 6: 0.057, 7: 0.017, 8: 0.034, 9: 0.05, 10: 0.042, 11: 0.06}
+
+start off by area (all perch+pre phases): {'mean': {'Flexible Zone AF 1': 0.227, 'Spot AF': 0.043}, 'size': {'Flexible Zone AF 1': 97, 'Spot AF': 94}}
+  runs with both: 6; phases 79
+  Spot - FZ1 share off -0.139 p 0.073; median |o0| -0.151 p 0.009
+  within run x scene: Spot - FZ1 share off -0.139 p 0.145
+                                  n  off
+run  area               scene           
+5.0  Flexible Zone AF 1 foliage   4  1.0
+     Spot AF            branch    1  0.0
+                        foliage   5  1.0
+6.0  Flexible Zone AF 1 ground    4  3.0
+     Spot AF            ground    5  0.0
+8.0  Flexible Zone AF 1 foliage   3  0.0
+     Spot AF            foliage   4  0.0
+11.0 Flexible Zone AF 1 branch    2  0.0
+     Spot AF            foliage  19  0.0
+                        ground    2  1.0
+12.0 Flexible Zone AF 1 branch    7  0.0
+                        foliage   7  0.0
+     Spot AF            branch    3  0.0
+                        foliage   3  1.0
+16.0 Flexible Zone AF 1 ground    5  2.0
+     Spot AF            ground    3  0.0
+
+== symmetric (phase-median ref), paired per burst, NT
+  first - last lens frame, share >= 1 DOF: +0.024 [-0.031,+0.087] n 124
+
+== start vs end mirror by AF area (NT+JAY+pre)
+                     off0   offE
+area                            
+Flexible Zone AF 1  0.227  0.134
+Spot AF             0.043  0.043
+  END mirror Spot - FZ1 within runs holding both: -0.014 p 1.000

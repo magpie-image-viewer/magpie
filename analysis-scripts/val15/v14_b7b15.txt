@@ -1,0 +1,12 @@
+b7 twig TS-2/0  slow: n  7  box lag 100ms..twig A median 19 ms  first crossing held 6/7
+b7 twig TS-2/0  medium: n  6  box lag 100ms..twig A median 18 ms  first crossing held 1/6
+b7 twig TS+2    slow: n  3  box lag 100ms..twig A median 16 ms  first crossing held 0/3
+b7 twig TS+2    medium: n  3  box lag 100ms..twig A median 22 ms  first crossing held 0/3
+b15 TS-2        slow: n 20  box lag 100ms..twig A median 12 ms  first crossing held 18/20
+b15 TS-2        medium: n 18  box lag 100ms..twig A median 16 ms  first crossing held 9/18
+b15 TS+2        slow: n 20  box lag 100ms..twig A median 10 ms  first crossing held 17/20
+b15 TS+2        medium: n 22  box lag 100ms..twig A median 17 ms  first crossing held 9/22
+
+batch 7 twig series, slow and medium flights in time order (TS, held):
+  slow: 05:25[-2]H 06:02[-2]H 06:41[-2]H 07:52[+0]H 08:29[+0]H 09:08[+0]H 09:45[+0]L 09:57[+2]L 10:35[+2]L 11:14[+2]L
+  medium: 05:30[-2]H 06:10[-2]L 06:48[-2]L 07:57[+0]L 08:37[+0]L 09:15[+0]L 10:03[+2]L 10:42[+2]L 11:21[+2]L

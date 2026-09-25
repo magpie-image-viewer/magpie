@@ -1,0 +1,144 @@
+<scratch>/lens/lens_inv.py:12: RuntimeWarning: All-NaN slice encountered
+  pb = f.groupby(['grp', 'B']).agg(frames=('file', 'size'), run=('run', 'first'), fd_m=('fd2', lambda v: np.nanmedian(v) / 1000),
+== sets (bursts; medians [IQR] over bursts; head/body/lost = mean over bursts of the frame share)
+    set  bursts  runs  frames     fr_per_burst           dist_m                       dof_mm            fl             f  ext14                       iso              mev head body lost
+     NT     124    19    3043     20 [19-23.2] 12.6 [9.48-20.2]                275 [156-699] 500 [500-500] 7.1 [7.1-7.1]     11  3.2e+03 [2e+03-5.35e+03]   11.3 [10.5-12] 0.66 0.29 0.05
+    JAY       2     1      51 25.5 [19.2-31.8] 28.6 [26.7-30.5] 1.42e+03 [1.24e+03-1.61e+03] 500 [500-500] 7.1 [7.1-7.1]      0 3.6e+03 [3.4e+03-3.8e+03] 11.2 [11.2-11.2] 0.47 0.45 0.08
+ TO-pre      91    15     868        8 [6-9.5] 10.1 [8.16-16.8]                180 [113-357] 500 [500-500] 7.1 [7.1-7.1]     19   6.4e+03 [3.2e+03-8e+03] 10.8 [10.2-11.6] 0.42 0.54 0.05
+TO-post      91    15    2001     15 [14-19.5] 10.2 [8.13-16.4]                182 [113-360] 500 [500-500] 7.1 [7.1-7.1]     19   5.7e+03 [3.2e+03-8e+03] 10.8 [10.2-11.4] 0.22 0.64 0.14
+  TOair      10     5     282   28 [25.2-29.8] 57.6 [54.1-72.2]    5.41e+03 [4e+03-8.98e+03] 500 [500-500] 7.1 [7.1-7.1]      1    1.62e+03 [312-2.5e+03] 12.6 [11.8-14.8] 0.27 0.73 0.00
+    UNC       8     6     187   21 [17.8-28.5] 14.3 [12.7-18.1]                352 [257-605] 500 [500-500] 7.1 [7.1-7.1]      1  3e+03 [1.6e+03-6.25e+03] 11.4 [9.72-12.4] 0.42 0.37 0.21
+   NTnj       5     5      96       20 [18-21] 9.32 [8.81-10.4]                148 [132-184] 500 [500-500] 7.1 [7.1-7.1]      0  8e+03 [2.5e+03-1.28e+04]  10.4 [8.5-12.1] 0.44 0.54 0.02
+  SHORT      31    11     182          6 [5-7] 12.8 [9.01-33.3]           278 [146-2.22e+03] 500 [500-500] 7.1 [7.1-7.1]      3    1.6e+03 [400-3.25e+03] 11.4 [9.65-11.9] 0.50 0.42 0.08
+
+== tone x set (bursts)
+grp    NT  JAY  TO-pre  TO-post  TOair  UNC  NTnj  SHORT
+tone                                                    
+-       0    0       0        0      0    0     0     31
+bw     16    0       6        6      1    1     1      0
+dark   36    0      16       16      8    1     0      0
+jay     6    2       0        0      0    0     0      0
+light  66    0      68       68      1    5     3      0
+none    0    0       1        1      0    1     1      0
+
+== scene x set (bursts)
+grp      NT  JAY  TO-pre  TO-post  TOair  UNC  NTnj  SHORT
+scene                                                     
+-         0    0       0        0      0    0     0     31
+branch   13    0       7        7      0    1     0      0
+foliage  32    2      70       70      0    3     3      0
+ground   77    0      14       14      1    4     2      0
+open      2    0       0        0      8    0     0      0
+other     0    0       0        0      1    0     0      0
+
+== clutter x set (bursts)
+grp      NT  JAY  TO-pre  TO-post  TOair  UNC  NTnj  SHORT
+clutter                                                   
+-         0    0       0        0      0    0     0     31
+clear    27    0      13       13      9    0     0      0
+dense    18    0      19       19      0    3     3      0
+some     79    2      59       59      1    5     2      0
+
+== set x set (bursts)
+grp        NT  JAY  TO-pre  TO-post  TOair  UNC  NTnj  SHORT
+set                                                         
+TS+0 AD+2   5    0      21       21      0    0     1      0
+TS+2 AD+0   2    0       0        0      0    0     0      0
+TS+2 AD+2  52    0      24       24      1    4     1      4
+TS-2 AD+0  16    0       5        5      0    2     1      9
+TS-2 AD+2  49    2      41       41      9    2     2     18
+
+== area x set (bursts)
+grp                 NT  JAY  TO-pre  TO-post  TOair  UNC  NTnj  SHORT
+area                                                                 
+Flexible Zone AF 1  73    2      30       30      8    4     0     23
+Spot AF             51    0      61       61      2    4     5      8
+
+== species (bursts) by set
+grp                                NT  JAY  TO-pre  TO-post  TOair  UNC  NTnj  SHORT
+species                                                                             
+-                                   0    0       0        0      0    0     0     31
+blue tit                           12    0      44       44      0    1     1      0
+blue tit (no subject box)           1    0       0        0      0    0     0      0
+brown thrush-sized bird             0    0       1        1      0    0     0      0
+corvid (flight, sky)                0    0       0        0      2    0     0      0
+crow (backlit, sky)                 1    0       0        0      0    0     0      0
+crow (flight, sky)                  0    0       0        0      1    0     0      0
+feral pigeon (dark)                 4    0       0        0      0    0     0      0
+feral pigeon (grey)                 1    0       0        0      1    0     0      0
+great spotted woodpecker           16    0       5        5      0    1     1      0
+great tit                           3    0      13       13      0    1     0      0
+hooded crow                        24    0      16       16      4    1     0      0
+hooded crow (blurred, foreground)   0    0       0        0      1    0     0      0
+jay                                 6    2       0        0      0    0     0      0
+leaf warbler                        0    0       5        5      0    0     0      0
+magpie                              0    0       1        1      0    0     0      0
+magpie (flight, sky)                0    0       0        0      1    0     0      0
+none visible                        0    0       0        0      0    1     1      0
+none visible (no subject box)       0    0       1        1      0    0     0      0
+robin                               1    0       1        1      0    0     0      0
+rook                                1    0       0        0      0    0     0      0
+rook / carrion crow                 5    0       0        0      0    0     0      0
+tree sparrow                        5    0       2        2      0    0     1      0
+white wagtail                      43    0       2        2      0    3     1      0
+wood pigeon (backlit, sky)          1    0       0        0      0    0     0      0
+
+== run x set (bursts)
+grp  NT  JAY  TO-pre  TO-post  TOair  UNC  NTnj  SHORT
+run                                                   
+1    17    0       5        5      1    0     0      4
+2    19    0       0        0      0    1     0      1
+3     6    0       4        4      0    1     0      1
+4    12    0      14       14      0    2     1      0
+5     5    0       9        9      0    0     1      6
+6     9    0       0        0      1    0     0      0
+7     2    0       4        4      0    0     0      0
+8     1    0      11       11      0    0     0      0
+9     1    0       5        5      0    0     0      1
+10    2    0       8        8      0    0     1      0
+11   13    2      13       13      0    1     1      3
+12   16    0       5        5      0    2     1      9
+13    4    0       1        1      0    0     0      1
+14    1    0       0        0      3    0     0      1
+15    2    0       2        2      0    0     0      0
+16    4    0       4        4      4    0     0      0
+17    2    0       0        0      0    0     0      0
+18    7    0       4        4      0    1     0      1
+19    1    0       2        2      1    0     0      3
+
+== TO bursts: t0 median 8 [IQR 6-10], t0 < 3: 7, t0 >= 6: 73; type {'fly': 47, 'hop': 42, 'unclear': 2}; af_on_bird_pre {'yes': 85, 'no': 5, 'unclear': 1}; bird_judgeable {'yes': 82, 'no': 9}
+   post frames per burst median 15; pre frames with fd2 per burst: 8 [6-9.5]
+
+== SHORT bursts (< 10 frames): 31 bursts, 182 frames, n {1: 1, 2: 1, 3: 1, 4: 4, 5: 5, 6: 5, 7: 8, 8: 5, 9: 1}, setting {'TS-2 AD+2': 18, 'TS-2 AD+0': 9, 'TS+2 AD+2': 4}
+  B                        start     dir0        first         last  n       set  run species tone
+ 10 2026:09:24 13:59:18.28+02:00 100EOSR5 R52_6701.CR3 R52_6707.CR3  7 TS-2 AD+2  1.0     NaN  NaN
+ 12 2026:09:24 14:00:01.55+02:00 100EOSR5 R52_6719.CR3 R52_6720.CR3  2 TS-2 AD+2  1.0     NaN  NaN
+ 13 2026:09:24 14:00:02.94+02:00 100EOSR5 R52_6721.CR3 R52_6727.CR3  7 TS-2 AD+2  1.0     NaN  NaN
+ 14 2026:09:24 14:00:04.62+02:00 100EOSR5 R52_6728.CR3 R52_6735.CR3  8 TS-2 AD+2  1.0     NaN  NaN
+ 40 2026:09:24 14:05:57.94+02:00 100EOSR5 R52_7307.CR3 R52_7314.CR3  8 TS+2 AD+2  2.0     NaN  NaN
+ 53 2026:09:24 14:07:43.13+02:00 100EOSR5 R52_7568.CR3 R52_7573.CR3  6 TS-2 AD+2  3.0     NaN  NaN
+ 98 2026:09:24 14:23:10.18+02:00 100EOSR5 R52_8991.CR3 R52_8997.CR3  7 TS-2 AD+2  5.0     NaN  NaN
+103 2026:09:24 14:27:32.67+02:00 100EOSR5 R52_9130.CR3 R52_9133.CR3  4 TS-2 AD+2  5.0     NaN  NaN
+104 2026:09:24 14:27:37.16+02:00 100EOSR5 R52_9134.CR3 R52_9136.CR3  3 TS-2 AD+2  5.0     NaN  NaN
+105 2026:09:24 14:27:41.66+02:00 100EOSR5 R52_9137.CR3 R52_9142.CR3  6 TS-2 AD+2  5.0     NaN  NaN
+111 2026:09:24 14:37:08.91+02:00 100EOSR5 R52_9256.CR3 R52_9262.CR3  7 TS-2 AD+2  5.0     NaN  NaN
+112 2026:09:24 14:37:10.49+02:00 100EOSR5 R52_9263.CR3 R52_9268.CR3  6 TS-2 AD+2  5.0     NaN  NaN
+151 2026:09:24 15:01:12.03+02:00 101EOSR5 R52_0129.CR3 R52_0137.CR3  9 TS+2 AD+2  9.0     NaN  NaN
+192 2026:09:24 15:14:08.54+02:00 101EOSR5 R52_1221.CR3 R52_1226.CR3  6 TS-2 AD+2 11.0     NaN  NaN
+194 2026:09:24 15:14:26.99+02:00 101EOSR5 R52_1257.CR3 R52_1262.CR3  6 TS-2 AD+2 11.0     NaN  NaN
+195 2026:09:24 15:15:05.10+02:00 101EOSR5 R52_1263.CR3 R52_1266.CR3  4 TS-2 AD+2 11.0     NaN  NaN
+197 2026:09:24 15:19:35.38+02:00 101EOSR5 R52_1277.CR3 R52_1280.CR3  4 TS-2 AD+0 12.0     NaN  NaN
+198 2026:09:24 15:19:36.75+02:00 101EOSR5 R52_1281.CR3 R52_1287.CR3  7 TS-2 AD+0 12.0     NaN  NaN
+199 2026:09:24 15:19:38.91+02:00 101EOSR5 R52_1288.CR3 R52_1294.CR3  7 TS-2 AD+0 12.0     NaN  NaN
+201 2026:09:24 15:20:42.94+02:00 101EOSR5 R52_1310.CR3 R52_1317.CR3  8 TS-2 AD+0 12.0     NaN  NaN
+202 2026:09:24 15:20:44.77+02:00 101EOSR5 R52_1318.CR3 R52_1324.CR3  7 TS-2 AD+0 12.0     NaN  NaN
+203 2026:09:24 15:20:46.01+02:00 101EOSR5 R52_1325.CR3 R52_1329.CR3  5 TS-2 AD+0 12.0     NaN  NaN
+214 2026:09:24 15:21:45.44+02:00 101EOSR5 R52_1561.CR3 R52_1568.CR3  8 TS-2 AD+0 12.0     NaN  NaN
+215 2026:09:24 15:21:48.57+02:00 101EOSR5 R52_1569.CR3 R52_1572.CR3  4 TS-2 AD+0 12.0     NaN  NaN
+226 2026:09:24 15:25:36.80+02:00 101EOSR5 R52_1779.CR3 R52_1783.CR3  5 TS-2 AD+0 12.0     NaN  NaN
+231 2026:09:24 15:35:13.28+02:00 101EOSR5 R52_1905.CR3 R52_1909.CR3  5 TS+2 AD+2 13.0     NaN  NaN
+244 2026:09:24 15:39:40.45+02:00 101EOSR5 R52_2205.CR3 R52_2212.CR3  8 TS-2 AD+2 14.0     NaN  NaN
+274 2026:09:24 15:56:25.90+02:00 101EOSR5 R52_3281.CR3 R52_3281.CR3  1 TS+2 AD+2 18.0     NaN  NaN
+278 2026:09:24 15:57:10.91+02:00 101EOSR5 R52_3425.CR3 R52_3429.CR3  5 TS-2 AD+2 19.0     NaN  NaN
+286 2026:09:24 15:58:43.71+02:00 101EOSR5 R52_3585.CR3 R52_3591.CR3  7 TS-2 AD+2 19.0     NaN  NaN
+287 2026:09:24 15:58:46.32+02:00 101EOSR5 R52_3592.CR3 R52_3596.CR3  5 TS-2 AD+2 19.0     NaN  NaN

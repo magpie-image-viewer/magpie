@@ -1,0 +1,4 @@
+TS-2 AD+0 perched: bursts 22 runs 1 | single 0.989 multi 0.007 head(of single) 0.67 flips/s 1.93 jumps/s 0.23 | species {'great spotted woodpecker': 22}
+TS-2 AD+2 perched: bursts 92 runs 8 | single 0.946 multi 0.054 head(of single) 0.58 flips/s 2.06 jumps/s 0.66 | species {'blue tit': 28, 'hooded crow': 20, 'white wagtail': 15, 'tree sparrow': 7}
+TS-2 AD+0 takeoffs: n 5 runs 1 share_on 0.44 fates {'moved': 5}
+TS-2 AD+2 takeoffs: n 38 runs 7 share_on 0.58 fates {'perch': 14, 'followed': 13, 'moved': 10, 'multi': 1}

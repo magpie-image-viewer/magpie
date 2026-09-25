@@ -1,0 +1,8 @@
+bursts with a head-only sh.py run and >=2 judged Q3 calls: 18 images 101 sharp-soft pairs 65
+  concordance P(sharp image has higher grad mean than soft image, same burst) = 0.91
+  concordance P(sharp image has higher p99 than soft image, same burst) = 0.89
+  concordance P(sharp image has higher ratio than soft image, same burst) = 0.85
+  sets where the highest-ratio image is called sharp: 19 of 20
+Q3 pass-A bursts with any sh.py run: 22 of 36 ; E1 judged Q3 rows in those bursts 102 of 159
+A3 bursts measured with sh.py: 1
+E1 without Q3 rows of measured bursts: 97 bursts, mean 0.740

@@ -1,0 +1,160 @@
+bursts 210 ({'NT': 124, 'TO': 84, 'JAY': 2}), runs 19; lens time 119.9 s
+
+== outcome off1 (mean over bursts 0.042); effect = level 1 - level 0 (binary) or Spearman rho; CI = run bootstrap; p = within-run (or run-level) permutation; Holm over the covariates of this outcome
+              covariate  n1    n0  effect     lo     hi   mde     p                         informative  p_holm
+ clutter dense vs clear  35  40.0  -0.009 -0.090  0.112 0.148 0.444        7 runs hold both (37 bursts)   1.000
+  clutter some vs clear 135  40.0  -0.032 -0.071  0.018 0.065 0.206      15 runs hold both (153 bursts)   1.000
+  scene ground vs other  91 119.0   0.079  0.056  0.094 0.026 0.004       8 runs hold both (108 bursts)   0.044
+  head box share >= 0.5 126  84.0   0.033 -0.006  0.074 0.056 0.529      17 runs hold both (200 bursts)   1.000
+     dark vs light bird  52 128.0  -0.006 -0.061  0.052 0.078 0.531        5 runs hold both (73 bursts)   1.000
+          1.4x extender  28 182.0  -0.026 -0.061 -0.001 0.042 0.602        2 runs hold both (38 bursts)   1.000
+         focal < 500 mm  19 191.0   0.019 -0.058  0.120 0.140 0.761        8 runs hold both (92 bursts)   1.000
+            Spot vs FZ1 107 103.0  -0.061 -0.097 -0.021 0.056 0.035        7 runs hold both (96 bursts)   0.355
+   TS +2 vs -2 (A/D +2)  75  89.0   0.009 -0.045  0.075 0.085 0.777 runs 6 vs 8 (run permutation, 3003)   1.000
+    A/D 0 vs +2 (TS -2)  21  89.0  -0.038 -0.076 -0.007 0.055   NaN            run-level: n/a (one run)     NaN
+log distance (Spearman) 210   NaN  -0.038 -0.230  0.176 0.286 0.455              within-run permutation   1.000
+  log box px (Spearman) 205   NaN  -0.245 -0.356 -0.087 0.189 0.043              within-run permutation   0.391
+     log ISO (Spearman) 210   NaN  -0.253 -0.392 -0.088 0.213 0.000              within-run permutation   0.006
+  MeasuredEV (Spearman) 210   NaN   0.268  0.104  0.411 0.224 0.000              within-run permutation   0.006
+
+== outcome exc1 (mean over bursts 0.402); effect = level 1 - level 0 (binary) or Spearman rho; CI = run bootstrap; p = within-run (or run-level) permutation; Holm over the covariates of this outcome
+              covariate  n1    n0  effect     lo     hi   mde     p                         informative  p_holm
+ clutter dense vs clear  35  40.0  -0.201 -0.824  0.671 1.151 0.465        7 runs hold both (37 bursts)   1.000
+  clutter some vs clear 135  40.0  -0.297 -0.636  0.163 0.562 0.139      15 runs hold both (153 bursts)   1.000
+  scene ground vs other  91 119.0   0.710  0.496  0.865 0.261 0.000       8 runs hold both (108 bursts)   0.006
+  head box share >= 0.5 126  84.0   0.345  0.007  0.688 0.489 0.296      17 runs hold both (200 bursts)   1.000
+     dark vs light bird  52 128.0   0.016 -0.389  0.441 0.615 0.691        5 runs hold both (73 bursts)   1.000
+          1.4x extender  28 182.0  -0.265 -0.527 -0.047 0.340 0.486        2 runs hold both (38 bursts)   1.000
+         focal < 500 mm  19 191.0   0.234 -0.513  1.271 1.335 0.488        8 runs hold both (92 bursts)   1.000
+            Spot vs FZ1 107 103.0  -0.517 -0.863 -0.191 0.486 0.051        7 runs hold both (96 bursts)   0.510
+   TS +2 vs -2 (A/D +2)  75  89.0  -0.032 -0.467  0.468 0.669 0.891 runs 6 vs 8 (run permutation, 3003)   1.000
+    A/D 0 vs +2 (TS -2)  21  89.0  -0.347 -0.647 -0.082 0.437   NaN            run-level: n/a (one run)     NaN
+log distance (Spearman) 210   NaN  -0.053 -0.232  0.165 0.287 0.291              within-run permutation   1.000
+  log box px (Spearman) 205   NaN  -0.243 -0.346 -0.080 0.190 0.051              within-run permutation   0.510
+     log ISO (Spearman) 210   NaN  -0.261 -0.383 -0.099 0.205 0.000              within-run permutation   0.006
+  MeasuredEV (Spearman) 210   NaN   0.270  0.087  0.411 0.234 0.000              within-run permutation   0.006
+
+== outcome held1 (mean over bursts 0.174); effect = level 1 - level 0 (binary) or Spearman rho; CI = run bootstrap; p = within-run (or run-level) permutation; Holm over the covariates of this outcome
+              covariate  n1    n0  effect     lo     hi   mde     p                         informative  p_holm
+ clutter dense vs clear  35  40.0   0.010 -0.442  0.699 0.846 0.486        7 runs hold both (37 bursts)   1.000
+  clutter some vs clear 135  40.0  -0.223 -0.438  0.041 0.353 0.296      15 runs hold both (153 bursts)   1.000
+  scene ground vs other  91 119.0   0.356  0.185  0.511 0.236 0.032       8 runs hold both (108 bursts)   0.320
+  head box share >= 0.5 126  84.0   0.274  0.109  0.459 0.252 0.007      17 runs hold both (200 bursts)   0.082
+     dark vs light bird  52 128.0   0.127 -0.102  0.354 0.335 0.921        5 runs hold both (73 bursts)   1.000
+          1.4x extender  28 182.0  -0.173 -0.310 -0.054 0.186 0.540        2 runs hold both (38 bursts)   1.000
+         focal < 500 mm  19 191.0   0.286 -0.221  0.881 0.852 0.222        8 runs hold both (92 bursts)   1.000
+            Spot vs FZ1 107 103.0  -0.300 -0.485 -0.134 0.258 0.052        7 runs hold both (96 bursts)   0.468
+   TS +2 vs -2 (A/D +2)  75  89.0  -0.029 -0.313  0.277 0.433 0.872 runs 6 vs 8 (run permutation, 3003)   1.000
+    A/D 0 vs +2 (TS -2)  21  89.0  -0.143 -0.388  0.053 0.326   NaN            run-level: n/a (one run)     NaN
+log distance (Spearman) 210   NaN  -0.020 -0.150  0.118 0.199 0.880              within-run permutation   1.000
+  log box px (Spearman) 205   NaN  -0.169 -0.291 -0.011 0.205 0.121              within-run permutation   0.972
+     log ISO (Spearman) 210   NaN  -0.235 -0.342 -0.095 0.177 0.002              within-run permutation   0.024
+  MeasuredEV (Spearman) 210   NaN   0.247  0.111  0.366 0.177 0.000              within-run permutation   0.006
+
+== outcome rev05r (mean over bursts 0.806); effect = level 1 - level 0 (binary) or Spearman rho; CI = run bootstrap; p = within-run (or run-level) permutation; Holm over the covariates of this outcome
+              covariate  n1    n0  effect     lo     hi   mde     p                         informative  p_holm
+ clutter dense vs clear  35  40.0   0.087 -0.444  0.806 0.876 0.255        7 runs hold both (37 bursts)   1.000
+  clutter some vs clear 135  40.0   0.064 -0.369  0.674 0.739 0.651      15 runs hold both (153 bursts)   1.000
+  scene ground vs other  91 119.0   0.303 -0.009  0.595 0.421 0.275       8 runs hold both (108 bursts)   1.000
+  head box share >= 0.5 126  84.0   0.332 -0.074  0.815 0.631 0.290      17 runs hold both (200 bursts)   1.000
+     dark vs light bird  52 128.0  -0.220 -0.713  0.277 0.740 0.878        5 runs hold both (73 bursts)   1.000
+          1.4x extender  28 182.0   0.140 -0.856  0.425 0.992 0.664        2 runs hold both (38 bursts)   1.000
+         focal < 500 mm  19 191.0   0.754 -0.346  1.669 1.392 0.056        8 runs hold both (92 bursts)   0.560
+            Spot vs FZ1 107 103.0  -0.505 -1.019 -0.056 0.687 0.006        7 runs hold both (96 bursts)   0.078
+   TS +2 vs -2 (A/D +2)  75  89.0   0.081 -0.454  0.512 0.671 0.718 runs 6 vs 8 (run permutation, 3003)   1.000
+    A/D 0 vs +2 (TS -2)  21  89.0   0.052 -0.191  0.311 0.363   NaN            run-level: n/a (one run)     NaN
+log distance (Spearman) 210   NaN  -0.109 -0.295  0.046 0.248 0.056              within-run permutation   0.560
+  log box px (Spearman) 205   NaN  -0.116 -0.235  0.023 0.186 0.097              within-run permutation   0.776
+     log ISO (Spearman) 210   NaN  -0.139 -0.298  0.008 0.214 0.042              within-run permutation   0.467
+  MeasuredEV (Spearman) 210   NaN   0.166  0.006  0.321 0.216 0.006              within-run permutation   0.078
+
+== outcome travel (mean over bursts 4.157); effect = level 1 - level 0 (binary) or Spearman rho; CI = run bootstrap; p = within-run (or run-level) permutation; Holm over the covariates of this outcome
+              covariate  n1    n0  effect     lo     hi   mde     p                         informative  p_holm
+ clutter dense vs clear  35  40.0   0.347 -1.932  3.400 3.873 0.394        7 runs hold both (37 bursts)   1.000
+  clutter some vs clear 135  40.0  -0.402 -2.026  1.534 2.560 0.511      15 runs hold both (153 bursts)   1.000
+  scene ground vs other  91 119.0   1.499  0.611  2.300 1.231 0.102       8 runs hold both (108 bursts)   1.000
+  head box share >= 0.5 126  84.0   1.007 -0.361  2.753 2.289 0.287      17 runs hold both (200 bursts)   1.000
+     dark vs light bird  52 128.0  -1.534 -3.484  0.630 3.002 0.295        5 runs hold both (73 bursts)   1.000
+          1.4x extender  28 182.0   0.145 -2.733  1.293 2.969 0.613        2 runs hold both (38 bursts)   1.000
+         focal < 500 mm  19 191.0   1.527 -1.844  5.278 5.431 0.208        8 runs hold both (92 bursts)   1.000
+            Spot vs FZ1 107 103.0  -1.471 -3.050 -0.209 2.114 0.029        7 runs hold both (96 bursts)   0.348
+   TS +2 vs -2 (A/D +2)  75  89.0  -0.140 -2.137  1.570 2.653 0.894 runs 6 vs 8 (run permutation, 3003)   1.000
+    A/D 0 vs +2 (TS -2)  21  89.0  -1.518 -2.334 -0.347 1.384   NaN            run-level: n/a (one run)     NaN
+log distance (Spearman) 210   NaN  -0.376 -0.594 -0.177 0.301 0.000              within-run permutation   0.006
+  log box px (Spearman) 205   NaN  -0.106 -0.265  0.078 0.253 0.061              within-run permutation   0.671
+     log ISO (Spearman) 210   NaN   0.008 -0.219  0.251 0.330 0.991              within-run permutation   1.000
+  MeasuredEV (Spearman) 210   NaN   0.033 -0.222  0.266 0.349 0.899              within-run permutation   1.000
+
+== outcome sd (mean over bursts 0.335); effect = level 1 - level 0 (binary) or Spearman rho; CI = run bootstrap; p = within-run (or run-level) permutation; Holm over the covariates of this outcome
+              covariate  n1    n0  effect     lo     hi   mde     p                         informative  p_holm
+ clutter dense vs clear  35  40.0   0.035 -0.318  0.565 0.664 0.460        7 runs hold both (37 bursts)   1.000
+  clutter some vs clear 135  40.0  -0.111 -0.267  0.065 0.239 0.243      15 runs hold both (153 bursts)   1.000
+  scene ground vs other  91 119.0   0.317  0.210  0.390 0.128 0.006       8 runs hold both (108 bursts)   0.071
+  head box share >= 0.5 126  84.0   0.180  0.030  0.346 0.233 0.219      17 runs hold both (200 bursts)   1.000
+     dark vs light bird  52 128.0  -0.075 -0.329  0.167 0.358 0.476        5 runs hold both (73 bursts)   1.000
+          1.4x extender  28 182.0  -0.101 -0.278  0.014 0.215 0.773        2 runs hold both (38 bursts)   1.000
+         focal < 500 mm  19 191.0   0.105 -0.219  0.552 0.579 0.704        8 runs hold both (92 bursts)   1.000
+            Spot vs FZ1 107 103.0  -0.248 -0.437 -0.069 0.274 0.020        7 runs hold both (96 bursts)   0.184
+   TS +2 vs -2 (A/D +2)  75  89.0  -0.030 -0.263  0.223 0.362 0.867 runs 6 vs 8 (run permutation, 3003)   1.000
+    A/D 0 vs +2 (TS -2)  21  89.0  -0.176 -0.369 -0.011 0.275   NaN            run-level: n/a (one run)     NaN
+log distance (Spearman) 210   NaN  -0.187 -0.436  0.072 0.376 0.001              within-run permutation   0.019
+  log box px (Spearman) 205   NaN  -0.265 -0.366 -0.119 0.170 0.001              within-run permutation   0.019
+     log ISO (Spearman) 210   NaN  -0.151 -0.347  0.096 0.321 0.026              within-run permutation   0.212
+  MeasuredEV (Spearman) 210   NaN   0.156 -0.102  0.341 0.320 0.010              within-run permutation   0.105
+
+== multivariable quasi-binomial logistic of off-frames (|o| >= 1 DOF): 210 bursts, 178 off frames of 3598; odds ratio [run-bootstrap 95 % CI, 1000 resamples]
+  dense   OR 3.04 [0.00, 6.21]
+  ground  OR 8.43 [1.87, 49.10]
+  logd    OR 0.72 [0.38, 1.04]
+  headb   OR 0.64 [0.21, 3.33]
+  logiso  OR 0.71 [0.52, 1.47]
+  spot    OR 0.39 [0.04, 0.75]
+
+-- by clutter
+         bursts  runs   off1  off05  exc1  held    time  rev05     sd   dof_mm  exc1_rate  rev05_rate
+clutter                                                                                              
+clear        40    15  0.065  0.130  14.0   7.0  21.133   16.0  0.175  845.246      0.662       0.757
+dense        35    10  0.055  0.127   8.0   6.0  18.600   12.0  0.165  193.252      0.430       0.645
+some        135    19  0.033  0.096  31.0  10.0  80.200   83.0  0.161  218.643      0.387       1.035
+
+-- by scene
+         bursts  runs   off1  off05  exc1  held    time  rev05     sd    dof_mm  exc1_rate  rev05_rate
+scene                                                                                                 
+branch       20     8  0.016  0.083   2.0   1.0   9.367   10.0  0.181   346.275      0.214       1.068
+foliage      97    11  0.007  0.046   5.0   1.0  49.467   33.0  0.135   161.143      0.101       0.667
+ground       91    14  0.087  0.181  46.0  21.0  59.933   68.0  0.287   386.689      0.768       1.135
+open          2     2  0.000  0.000   0.0   0.0   1.167    0.0  0.086  3548.613      0.000       0.000
+
+-- by band
+                bursts  runs   off1  off05  exc1  held    time  rev05     sd    dof_mm  exc1_rate  rev05_rate
+band                                                                                                         
+(0.0, 8.0]          36     8  0.026  0.118   7.0   2.0  16.800   18.0  0.163    89.916      0.417       1.071
+(8.0, 12.0]         56    10  0.048  0.111  18.0   9.0  30.267   24.0  0.186   150.152      0.595       0.793
+(12.0, 16.0]        46     8  0.068  0.140  17.0   8.0  29.433   41.0  0.214   272.453      0.578       1.393
+(16.0, 25.0]        40     8  0.032  0.086   7.0   2.0  26.900   24.0  0.133   692.167      0.260       0.892
+(25.0, 40.0]         6     4  0.020  0.140   1.0   0.0   3.600    1.0  0.292  2053.440      0.278       0.278
+(40.0, 1000.0]      26     5  0.028  0.056   3.0   2.0  12.933    3.0  0.093  6234.335      0.232       0.232
+
+-- by tone
+       bursts  runs   off1  off05  exc1  held    time  rev05     sd    dof_mm  exc1_rate  rev05_rate
+tone                                                                                                
+bw         21     1  0.010  0.069   2.0   1.0  11.967   12.0  0.151   277.447      0.167       1.003
+dark       52    12  0.039  0.088  11.0   7.0  28.167   18.0  0.146  2724.485      0.391       0.639
+jay         8     3  0.104  0.213   4.0   0.0   5.967    6.0  0.416   728.234      0.670       1.006
+light     128    10  0.046  0.116  36.0  15.0  73.700   75.0  0.182   154.578      0.488       1.018
+none        1     1  0.000  0.000   0.0   0.0   0.133    0.0  0.099   218.643      0.000       0.000
+
+-- by area
+                    bursts  runs   off1  off05  exc1  held    time  rev05     sd   dof_mm  exc1_rate  rev05_rate
+area                                                                                                            
+Flexible Zone AF 1     103    13  0.073  0.154  40.0  19.0  56.833   64.0  0.219  271.221      0.704       1.126
+Spot AF                107    13  0.013  0.063  13.0   4.0  63.100   47.0  0.148  257.024      0.206       0.745
+
+-- by set
+           bursts  runs   off1  off05  exc1  held    time  rev05     sd    dof_mm  exc1_rate  rev05_rate
+set                                                                                                     
+TS+0 AD+2      23     3  0.006  0.055   1.0   1.0   9.767    5.0  0.161   109.808      0.102       0.512
+TS+2 AD+0       2     1  0.000  0.125   0.0   0.0   1.400    0.0  0.214  2724.485      0.000       0.000
+TS+2 AD+2      75     6  0.057  0.113  25.0  10.0  48.100   49.0  0.165   290.379      0.520       1.019
+TS-2 AD+0      21     1  0.010  0.069   2.0   1.0  11.967   12.0  0.151   277.447      0.167       1.003
+TS-2 AD+2      89     8  0.048  0.126  25.0  11.0  48.700   45.0  0.189   193.252      0.513       0.924

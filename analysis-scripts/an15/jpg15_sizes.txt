@@ -1,0 +1,4 @@
+batch7 2947 files; median MB 19.84, mean 19.82, total GB 58.4
+batch13 5100 files; median MB 26.06, mean 26.07, total GB 132.9
+batch14 5653 files; median MB 25.07, mean 25.08, total GB 141.8
+batch15 2484 files; median MB 6.91, mean 6.84, total GB 17.0

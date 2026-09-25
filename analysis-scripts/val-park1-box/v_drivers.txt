@@ -1,0 +1,18 @@
+n 83 (fly 43 hop 40), runs 15; runs with both types: 11
+fly - hop pooled -0.334; within-run (runs with both, size-weighted) -0.281, within-run perm p 0.00015
+  fly    -0.29 [-0.46, -0.15] boot p 0.0000
+  dense  -0.11 [-0.36, +0.13] boot p 0.3125
+  some   +0.14 [-0.05, +0.31] boot p 0.1405
+  dark   +0.31 [-0.04, +0.59] boot p 0.0860
+  ldist  +0.05 [-0.09, +0.19] boot p 0.4850
+  ext    -0.13 [-0.27, +0.12] boot p 0.4675
+  spt    -0.03 [-0.20, +0.10] boot p 0.5000
+  liso   -0.03 [-0.12, +0.06] boot p 0.4955
+  ts     -0.07 [-0.17, +0.08] boot p 0.2975
+bootstrap reps kept 4000
+TS within blue tit    : TS-2 0.60 (n 18, runs [np.int64(5), np.int64(7), np.int64(11)]) vs TS+2 0.37 (n 6, runs [np.int64(4), np.int64(9)])
+TS within hooded crow : TS-2 0.92 (n 8, runs [np.int64(1), np.int64(16), np.int64(19)]) vs TS+2 0.89 (n 5, runs [np.int64(13), np.int64(18)])
+TS within great tit   : TS-2 0.21 (n 2, runs [np.int64(5)]) vs TS+2 0.24 (n 10, runs [np.int64(4)])
+clutter coding ref some (dense, clear dummies): dense -0.25 [-0.42, -0.07] p 0.010
+   clear vs some -0.14 [-0.31, +0.04]
+clutter coding dense vs rest: dense -0.22 [-0.41, -0.02] p 0.032

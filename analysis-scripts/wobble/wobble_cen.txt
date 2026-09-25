@@ -1,0 +1,39 @@
+estimator: cen; takeoffs 440; episodes 150
+
+== Perched (t_ms<0), takeoffs with >=5 strip-ok perched stills
+         tk  sd_med  sd_q90  maxstep_med  maxstep_max  wob  rev1 exif_rev pred_rev  exif_chg
+batch                                                                                       
+batch10   9     4.0     6.6          7.8         16.0    0     0        1        3         4
+batch11  22     3.0     4.2          6.7         12.3    0     0        2        2         2
+batch12  23     3.2     4.1          6.1         16.5    0     0        1        4         2
+batch13  34     2.1     3.6          4.5         10.0    0     0        2        0         2
+batch14  59     2.8     4.2          6.1         16.8    1     0        4       15         7
+batch15  69     2.8     4.0          5.6         16.9    1     1        9        2        15
+batch7   96     3.6     5.7          7.8         25.2    0     6        7       15         7
+
+== Flight episodes by batch and kind: n, takeoffs, EXIF class, box switch, after head reversal
+               n  tk  CONFIRMED  FLAT  PARTIAL  pred_rev  box_sw  after_rev    amp_med
+batch   kind                                                                          
+batch10 F1     8   7          4     0        4         4       7          4  24.485674
+        F2     3   3          0     2        1         0       3          2  36.150300
+batch11 F1    24  18          9     7        8         9      22         17  42.655063
+        F2    25  22          8    12        5         7      18          5  28.481478
+batch12 F1    13  11          5     3        5         5       7          5  25.383480
+        F2    10   8          4     2        4         3       7          2  43.998472
+batch13 F1    17  14          7     5        5        11      11          6  27.819491
+        F2     9   8          3     5        1         4       7          0  26.150624
+batch14 F1    21  19          7     2       12         7      15          9  35.246973
+        F2    17  16          7     8        2        12      17          7  50.783129
+batch15 F1     1   1          1     0        0         0       1          0  30.548312
+batch7  F1     2   2          0     2        0         0       0          0  14.512169
+
+== Per batch takeoff counts
+          tk  F1_tk  F2_tk  lensrev  unexp  headrev  box_sw  garbage  x1   o1     o2   o3 o5_tk    n_on
+batch                                                                                                  
+batch10   18      7      3     28.0    9.0     25.0   352.0        0   0  0.0   51.0  0.0     3  1299.0
+batch11   51     18     22    139.0   64.0     90.0   837.0        0   0  0.0   76.0  1.0     3  3539.0
+batch12   33     11      8     78.0   28.0     49.0   470.0        0   0  0.0   38.0  0.0     1  2406.0
+batch13   55     14      8    105.0   36.0     77.0   812.0        1   2  0.0   63.0  0.0     0  3826.0
+batch14   92     19     16    146.0   40.0    155.0   997.0        2   3  1.0  127.0  0.0    17  3723.0
+batch15   84      1      0      2.0    2.0      0.0   282.0        0   0  0.0   16.0  0.0     1  1063.0
+batch7   107      2      0      1.0    1.0      0.0   158.0        0   0  1.0    8.0  0.0     0   912.0

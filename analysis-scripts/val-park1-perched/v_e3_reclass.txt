@@ -1,0 +1,19 @@
+<string>:24: RuntimeWarning: Mean of empty slice
+/usr/lib/python3.14/site-packages/numpy/_core/_methods.py:134: RuntimeWarning: invalid value encountered in divide
+  ret = um.true_divide(
+<string>:26: RuntimeWarning: Mean of empty slice
+/usr/lib/python3.14/site-packages/numpy/_core/_methods.py:142: RuntimeWarning: invalid value encountered in scalar divide
+  ret = ret.dtype.type(ret / rcount)
+<string>:28: RuntimeWarning: Mean of empty slice
+rescued on: judged 11 sharp 7 bursts 5 raters {'Q3': 6, 'Q4': 5}
+rescued off: judged 6 sharp 3 bursts 6 raters {'Q1': 2, 'Q2': 2, 'Q3': 1, 'Q4': 1}
+rescued amb: judged 2 sharp 0 bursts 2 raters {'Q2': 1, 'Q3': 1}
+rescued none: judged 3 sharp 2 bursts 2 raters {'Q3': 3}
+pass-A none, non-A3: judged 10 sharp 3 raters {'Q1': 2, 'Q2': 5, 'Q4': 3}
+V1 box truly off (no-box non-A3 + off rescues), on = E1: off 0.421 (n 19, bursts 12) on 0.717 (n 531, 119) diff -0.296 [-0.510,-0.033] | within -0.273 [-0.523,-0.023] n 11 signflip p 0.1013
+V2 same, box-on-body rescues moved to box on: off 0.421 (n 19, bursts 12) on 0.715 (n 542, 119) diff -0.294 [-0.509,-0.032] | within -0.273 [-0.523,-0.023] n 11 signflip p 0.1013
+V3 V2 + ambiguous as off: off 0.381 (n 21, bursts 13) on 0.715 (n 542, 119) diff -0.334 [-0.527,-0.092] | within -0.347 [-0.604,-0.083] n 12 signflip p 0.0478
+A3 only (never any subject box): off 0.000 (n 10, bursts 2) on 0.717 (n 531, 119) diff -0.717 [-0.766,-0.667] | within +nan [+nan,+nan] n 0 signflip p 0.0000
+box-on-body rescues vs E1 (crop/pose effect, not box-off): off 0.636 (n 11, bursts 5) on 0.717 (n 531, 119) diff -0.081 [-0.423,+0.156] | within -0.400 [-0.567,-0.200] n 5 signflip p 0.1255
+no subject box (none), non-A3: off 0.385 (n 13, bursts 6) on 0.717 (n 531, 119) diff -0.332 [-0.569,-0.045] | within -0.208 [-0.417,+0.042] n 6 signflip p 0.2465
+V1 without any Q3 row: off 0.400 (n 15, bursts 10) on 0.737 (n 399, 91) diff -0.337 [-0.587,+0.008] | within -0.375 [-0.656,-0.094] n 8 signflip p 0.0610

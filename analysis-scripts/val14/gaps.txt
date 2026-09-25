@@ -1,0 +1,13 @@
+P_len       -2 14/44 +2 7/45 Fisher p 0.085
+drop_brk_P  -2 14/44 +2 7/45 Fisher p 0.085
+cam_P       -2 14/44 +2 7/45 Fisher p 0.085
+cam_brk_P   -2 14/44 +2 7/45 Fisher p 0.085
+floor_len   -2 14/44 +2 9/45 Fisher p 0.233
+drop_brk_F  -2 14/44 +2 8/45 Fisher p 0.146
+cam_F       -2 14/44 +2 8/45 Fisher p 0.146
+cam_brk_F   -2 14/44 +2 8/45 Fisher p 0.146
+         drop_brk_P  drop_brk_F  cam_P  cam_F  ...  ad  P_len  floor_len  gblk
+takeoff                                        ...                            
+92                3           3      3      3  ...   2    3.0        5.0    16
+
+[1 rows x 10 columns]

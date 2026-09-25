@@ -1,0 +1,39 @@
+== diff vs analyst phases.csv: 346 phases matched of 346
+  n_fd: max |diff| 1, phases differing (>1e-9) 2
+  sd: max |diff| 0.00978, phases differing (>1e-9) 2
+  off1: max |diff| 0, phases differing (>1e-9) 0
+  off05: max |diff| 0, phases differing (>1e-9) 0
+  n_exc1: max |diff| 0, phases differing (>1e-9) 0
+  dof_mm: max |diff| 0, phases differing (>1e-9) 0
+
+== per set (mean over phases for shares, median for SD; 95% CI run bootstrap; [..]2L = two-level run+burst bootstrap)
+NT       phases 124 runs 19 lens-s   90.8 | SDmed 0.207 [0.140,0.292] 2L[0.134,0.308] | off1 0.062 [0.029,0.091] 2L[0.024,0.105] | off05 0.143 [0.091,0.191] 2L[0.081,0.206] | off1_pooled 0.059 [0.029,0.092] 2L[0.025,0.101] | anyexc1 0.266 [0.161,0.348] 2L[0.144,0.374] 
+JAY      phases   2 runs  1 lens-s    1.5 | SDmed 0.560 | off1 0.059 | off05 0.298 | off1_pooled 0.089 | anyexc1 0.500 
+TO-pre   phases  84 runs 15 lens-s   27.7 | SDmed 0.147 [0.122,0.163] 2L[0.113,0.176] | off1 0.013 [0.002,0.033] 2L[0.000,0.036] | off05 0.050 [0.025,0.083] 2L[0.018,0.094] | off1_pooled 0.014 [0.002,0.036] 2L[0.000,0.040] | anyexc1 0.060 [0.011,0.132] 2L[0.000,0.148] 
+TO-post  phases  89 runs 15 lens-s   56.3 | SDmed 0.459 [0.334,0.775] 2L[0.307,0.881] | off1 0.306 [0.213,0.400] 2L[0.197,0.427] | off05 0.486 [0.387,0.580] 2L[0.372,0.591] | off1_pooled 0.214 [0.118,0.338] 2L[0.113,0.357] | anyexc1 0.573 [0.461,0.686] 2L[0.418,0.714] 
+
+== NT concentration: 162.0 of 2724 lens frames >= 1 DOF (0.0595); bursts with any 33 of 124; top5 0.377 top10 0.611 top11 0.648
+   >= 0.5: 391.0 (0.1435) in 61 bursts
+   top 11:   B  run             species  scene               area  n_off1  n_fd
+ 17  1.0       white wagtail ground Flexible Zone AF 1    16.0    17
+ 60  4.0       white wagtail ground            Spot AF    15.0    88
+ 34  2.0       white wagtail ground Flexible Zone AF 1    11.0    20
+233 13.0                 jay ground Flexible Zone AF 1    10.0    19
+126  6.0 feral pigeon (dark) ground Flexible Zone AF 1     9.0    18
+ 25  1.0       white wagtail ground Flexible Zone AF 1     9.0    32
+ 23  1.0       white wagtail ground Flexible Zone AF 1     8.0    18
+ 31  2.0       white wagtail ground Flexible Zone AF 1     7.0    19
+ 69  4.0       white wagtail ground            Spot AF     7.0    22
+234 13.0                 jay ground Flexible Zone AF 1     7.0    38
+125  6.0 feral pigeon (dark) ground Flexible Zone AF 1     6.0    17
+   per-run share of NT off1 frames: {1.0: 0.272, 2.0: 0.204, 4.0: 0.167, 6.0: 0.117, 13.0: 0.105, 3.0: 0.056}
+
+== NT exc1 episodes 47 in 33 bursts; dur median 2.0 p90 7.0; |peak| median 1.55; near share 0.36; at start 0.30
+
+== NT by scene: bursts / off1 frames / lens frames
+         bursts  runs   off1    fr  mean_off1
+scene                                        
+branch       13     4    6.0   219   0.024291
+foliage      32     8    4.0   807   0.004579
+ground       77    14  152.0  1663   0.093740
+open          2     2    0.0    35   0.000000

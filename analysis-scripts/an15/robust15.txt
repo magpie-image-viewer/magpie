@@ -1,0 +1,56 @@
+=== R1: all eligible crossings (twig A + twig B), flights 5-84 ===
+  crossings: 159 (126 eligible); per takeoff: {2: 79, 1: 1}
+  ineligible crossings: box off before 33, no clear still after 0
+  twig A slow    -2 18/20 ( 90%)  +2 17/20 ( 85%)  t_start median 276 ms
+  twig A medium  -2  9/18 ( 50%)  +2  9/22 ( 41%)  t_start median 202 ms
+  twig B slow    -2  9/16 ( 56%)  +2 15/16 ( 94%)  t_start median 460 ms
+  twig B medium  -2  1/5  ( 20%)  +2  4/9  ( 44%)  t_start median 314 ms
+  all: -2 37/59 (63%), +2 45/67 (67%)
+  crossing-level RD (-2 minus +2, type-stratified): -7.4 pts, cluster bootstrap 95% CI [-20.8, +6.8], takeoff-label permutation within type p = 0.322
+  twig B only (second crossing), first-eligible-B per takeoff -2  10/21  +2  19/25   MH RD -33.8 [-57.4, -10.1]  exact p = 0.020
+  "any eligible crossing held" per takeoff                   -2  28/38  +2  27/42   MH RD  +7.5 [-11.0, +26.1]  exact p = 0.599
+  "all eligible crossings held" per takeoff                  -2  17/38  +2  20/42   MH RD  -5.0 [-25.4, +15.3]  exact p = 0.805
+
+=== R2: af_compare definition (on = af_overlap >= 0.25 only) ===
+  first eligible crossing, flights 5-84, loose on            -2  27/38  +2  26/42   MH RD  +7.0 [-11.5, +25.5]  exact p = 0.599
+  first eligible crossing, all 84 flights, loose on          -2  29/40  +2  27/44   MH RD  +9.1 [ -8.8, +27.0]  exact p = 0.438
+  primary takeoffs where strict and loose outcome differ: 0 of 80
+  state of the box at the first clear still, not held:
+              n  multi  frozen  overlap0  overlap_lt25
+TS   type                                             
+-2.0 medium   9      0       6         7             2
+     slow     2      0       1         2             0
+ 2.0 medium  13      0       4         9             4
+     slow     3      0       1         1             2
+
+=== R3: clusters = runs of consecutive same-TS flights as shot (flights 5-84) ===
+  runs: 39; sizes {2: 34, 3: 2, 1: 2, 4: 1}
+  run-label permutation (runs keep their flights; TS labels shuffled over runs): MH RD +7.0 pts, p = 0.451
+  18 adjacent A/B run pairs: mean within-pair, within-type difference +8.3 pts, sign-flip p = 0.619; pairs favouring -2 / +2 / tie: 6 / 3 / 9
+  pair-bootstrap 95% CI of the mean pair difference [-13.9, +27.8]
+
+=== R4: time ===
+  exact test stratified by type x session third              -2  27/38  +2  26/42   MH RD  +6.9 [-11.1, +25.0]  exact p = 0.598
+  exact test stratified by type x half                       -2  27/38  +2  26/42   MH RD  +7.3 [-11.3, +25.9]  exact p = 0.601
+  half 45-84 only (type-stratified)                          -2  12/18  +2  14/22   MH RD  +3.0 [-22.3, +28.4]  exact p = 1.000
+  half 5-44 only (type-stratified)                           -2  15/20  +2  12/20   MH RD +11.6 [-15.5, +38.7]  exact p = 0.484
+  third 5-30: -2 slow 7/7 medium 2/6;  +2 slow 6/6 medium 2/7
+  third 31-57: -2 slow 6/7 medium 3/6;  +2 slow 5/7 medium 3/7
+  third 58-84: -2 slow 5/6 medium 4/6;  +2 slow 6/7 medium 4/8
+  slow    TS -2: held trend -1.8 pts per 10 flights [-8.1, +2.3]
+  slow    TS +2: held trend -0.0 pts per 10 flights [-4.9, +5.3]
+  medium  TS -2: held trend +3.2 pts per 10 flights [-8.0, +13.4]
+  medium  TS +2: held trend -1.2 pts per 10 flights [-9.3, +8.3]
+  medium, both TS: held flights 5-44 50% (n 20), 45-84 40% (n 20)
+
+=== R5: camera distance (median z_head per takeoff, all stills) ===
+  slow    TS -2: z_head median 823 [IQR 813-828], range 804-862
+  slow    TS +2: z_head median 826 [IQR 818-835], range 800-843
+  medium  TS -2: z_head median 800 [IQR 793-807], range 782-819
+  medium  TS +2: z_head median 803 [IQR 794-811], range 784-842
+  z_head vs flight: slope +33 mm over flights 5-84; first 10 flights median 798, last 10 829
+  exact test stratified by type x z_head tercile (within type) -2  27/38  +2  26/42   MH RD  +7.5 [-11.6, +26.6]  exact p = 0.601
+  slow   : z_head held 825 vs not held 825 mm
+  medium : z_head held 804 vs not held 801 mm
+  z_head-matched pairs within type (caliper 10 mm): 34 pairs (slow 16, medium 18), median |dz| 1 mm; held -2 23/34, +2 21/34; discordant -2 only 6, +2 only 4, exact McNemar p = 0.754
+  common z_head support only                                 -2  25/36  +2  26/42   MH RD  +5.3 [-13.5, +24.1]  exact p = 0.605

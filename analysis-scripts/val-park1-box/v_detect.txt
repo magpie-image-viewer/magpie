@@ -1,0 +1,12 @@
+bursts (gap > 1 s): 294; WAT-off-only 25; mixed 0
+WAT-on bursts 269: >=10 frames 238, short 31
+subject box in first saved frame: 260/269
+no-takeoff bursts 129, frames 3139: subject box 0.952 [0.90670474 0.98651541]
+pre-t0 (fate sample) bursts 85 frames 830: subject box 0.992 [0.96469697 1.        ]
+t0..t0+14 (fate sample) bursts 85 frames 1178: subject box 0.911 [0.84242222 0.96863374]
+flicker no-takeoff: 1.76/s [1.14289133 2.42834646] (165 flips / 93.9 s)
+flicker pre-t0 (fate): 2.70/s [1.77556873 3.84445759] (64 / 23.7 s)
+flicker in flight, box on bird both frames: 2.95/s (56 flips / 19.0 s, 570 pairs, 79 takeoffs)
+  same, pairs fully after t0 (rel >= 1): 2.82/s
+square share of single boxes: NT 0.66, pre 0.40, post 0.19 (frame-pooled)
+dt in t0..t0+14 (ms): median 30; share <= 45 ms 0.987; > 70 ms (segment gaps) 5 frames in 5 takeoffs

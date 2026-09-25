@@ -1,0 +1,21 @@
+           set  bursts                                                                                                                              species                       tones         Bs
+run                                                                                                                                                                                               
+1    TS-2 AD+2      23                                                               white wagtail 10; hooded crow 9; robin 2; crow (flight, sky) 1; rook 1            light:12/dark:11     B0-B26
+2    TS+2 AD+2      20                                                                                                                     white wagtail 20                    light:20    B27-B47
+3    TS-2 AD+2      11                                                            white wagtail 6; leaf warbler 3; hooded crow 1; brown thrush-sized bird 1             light:10/dark:1    B48-B59
+4    TS+2 AD+2      29                                                                           white wagtail 13; great tit 13; blue tit 2; leaf warbler 1                    light:29    B60-B88
+5    TS-2 AD+2      15  blue tit 7; great tit 4; blue tit (no subject box) 1; none visible (no subject box) 1; wood pigeon (backlit, sky) 1; none visible 1      light:12/none:2/dark:1   B89-B117
+6    TS+2 AD+2      10                                                                          hooded crow 5; feral pigeon (dark) 4; feral pigeon (grey) 1              dark:9/light:1  B118-B127
+7    TS-2 AD+2       6                                                                                     blue tit 4; feral pigeon (grey) 1; hooded crow 1              light:5/dark:1  B128-B133
+8    TS+0 AD+2      12                                                                                                                          blue tit 12                    light:12  B134-B145
+9    TS+2 AD+2       6                                                                                                           blue tit 5; leaf warbler 1                     light:6  B146-B152
+10   TS+0 AD+2      11                                                                                                          blue tit 10; tree sparrow 1                    light:11  B153-B163
+11   TS-2 AD+2      30                                                                  blue tit 18; tree sparrow 7; jay 3; magpie 1; crow (backlit, sky) 1  light:25/jay:3/bw:1/dark:1  B164-B196
+12   TS-2 AD+0      24                                                                                          great spotted woodpecker 23; none visible 1                bw:23/none:1  B200-B229
+13   TS+2 AD+2       5                                                                                                                 jay 4; hooded crow 1                jay:4/dark:1  B230-B235
+14   TS-2 AD+2       4                                                                                corvid (flight, sky) 2; jay 1; magpie (flight, sky) 1           dark:2/jay:1/bw:1  B236-B245
+15   TS+0 AD+2       4                                                                                                 hooded crow 3; rook / carrion crow 1                      dark:4  B247-B250
+16   TS-2 AD+2      12                                                            hooded crow 9; rook / carrion crow 2; hooded crow (blurred, foreground) 1                     dark:12  B251-B262
+17   TS+2 AD+0       2                                                                                                                rook / carrion crow 2                      dark:2  B263-B264
+18   TS+2 AD+2      12                                                                                                                       hooded crow 12                     dark:12  B265-B277
+19   TS-2 AD+2       4                                                                                                                        hooded crow 4                      dark:4  B288-B293

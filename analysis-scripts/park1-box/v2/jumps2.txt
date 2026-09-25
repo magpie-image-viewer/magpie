@@ -1,0 +1,22 @@
+single-box 30-fps pairs in t0-1..t0+14: 1138, of which jumps 55 (4.8%) in 27 takeoffs
+
+== jumps: rater box_on_bird before (rows) -> after (cols)
+bob       off  on  unrated  All
+bob_prev                       
+off         4   6        0   10
+on          2  42        1   45
+All         6  48        1   55
+
+== non-jump pairs, same table (for comparison)
+bob       off   on  unrated   All
+bob_prev                         
+off       379    5        2   386
+on         48  616       14   678
+unrated    14    2        3    19
+All       441  623       19  1083
+
+P(off after | on before): jump pairs 0.04 (n=45), non-jump pairs 0.07 (n=678)
+P(on after | off before): jump pairs 0.60 (n=10), non-jump pairs 0.01 (n=386)
+
+first-loss frames with a single box: 58; reached by a jump from the previous frame: 2; head<->body flip at that frame: 5
+box size ratio (first-loss / previous frame): median 1.00, IQR 0.98-1.00

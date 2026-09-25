@@ -1,0 +1,20 @@
+== (1) skipped frames (gap 0.045-0.075 s) among kept frames: 102  by j: {1: 65, 3: 1, 4: 3, 5: 3, 6: 4, 7: 1, 8: 1, 9: 2, 10: 4, 11: 2, 12: 2, 15: 3, 17: 1, 18: 2, 23: 1, 24: 1, 25: 3, 45: 1, 56: 1, 112: 1}
+   NT lens frames whose lag-2 tag spans a skip: 26 of 2724
+   gap distribution inside bursts (s): {0.03: 4166, 0.04: 2098, 0.05: 15, 0.06: 74, 0.07: 13, 0.08: 4, 0.09: 2, 0.12: 8, 0.13: 1, 0.14: 11, 0.15: 4, 0.16: 2}
+
+== (2) NT metrics by lag
+  lag 0: off1 0.065  off05 0.150  SDmed 0.220  start>=1 0.097 (n 124)
+  lag 1: off1 0.063  off05 0.147  SDmed 0.224  start>=1 0.145 (n 124)
+  lag 2: off1 0.062  off05 0.143  SDmed 0.207  start>=1 0.154 (n 124)
+  lag 3: off1 0.055  off05 0.144  SDmed 0.203  start>=1 0.182 (n 123)
+  lag 2, skip-spanning frames dropped: off1 0.062  off05 0.144  SDmed 0.209  start>=1 0.162 (n 123)
+  own fd2 vs af_field fd_img: identical in 1.000 of 6022 frames
+
+== (3) EXIF focal / f-number by lens (kept frames)
+        fl             fnum             
+       min median  max  min median   max
+ext14                                   
+False  200  500.0  500  5.0    7.1   9.0
+True   631  700.0  700  9.0   10.0  10.0
+  exact/approx DOF at NT refs: median 1.000, max 1.005, share > 1.1: 0.000; bursts with s/H > 0.3: 0
+  off1 of NT bursts with exact/approx > 1.1: []

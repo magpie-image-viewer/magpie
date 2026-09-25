@@ -1,0 +1,2 @@
+P: exact stratified (block-pair strata, matched only) X=13 two-sided p=0.0039 one-sided 0.0034; MH RD 0.294
+floor: exact stratified (block-pair strata, matched only) X=13 two-sided p=0.0277 one-sided 0.0221; MH RD 0.235

@@ -1,0 +1,26 @@
+== full-frame check of the >= 3 DOF perched excursions with nothing sharp in the crop
+  E   B                  file  lens_m  peak                                                                                                                       full_frame  sweep
+E16  17 100EOSR5/R52_6837.CR3    9.98 -11.5                                          FG: the grass band in the lower half of the frame (~10 m) is sharp, bird at 13.6 m soft      0
+E35  50 100EOSR5/R52_7527.CR3    7.38  -5.8                                                                          FG: grass in front of / below the bird sharp, bird soft      0
+E45 126 100EOSR5/R52_9589.CR3   11.79  -3.8 FG: the path and leaves in front of the pigeon and the grass verge (lower left) sharp; at REF 14.33 m the path behind is sharper      0
+E32  34 100EOSR5/R52_7207.CR3    9.34  -3.1                                FG: grass in the lower half sharp; the wagtail had walked (higher in frame = farther) and is soft      0
+
+S0 census (12 perched exc1 episodes >= 3 DOF) after the full-frame check: verdict {'AWAY': 11, 'UNJ': 1} ; sharp object at the peak {'BG': 6, 'FG': 6} ; search sweeps 0
+
+== perched phases 210: |o|max >= 3: 11, >= 5: 2, >= 10: 1
+   lens frames < 3 m: 0; > 150 m: 0; min / ref ratio min 0.72, max / ref max 1.19
+    cls   omax  ref_m     fdmin     fdmax   n
+B                                            
+0    NT  -3.94  14.15  12806.43  14469.38  19
+17   NT -11.51  13.62   9979.19  15231.61  17
+23   NT  -3.80   9.97   9327.05  10163.65  18
+27   NT   3.38  12.92  12919.89  13882.46  15
+34   NT  -3.05   9.85   9342.64  10066.04  20
+50   NT  -5.81   8.01   7377.35   8133.56  17
+69   NT   3.45  17.85  17527.87  19191.90  22
+124  NT   3.90  13.02  12699.75  14697.64  18
+125  NT   4.47  13.11  13065.85  15563.81  17
+126  NT  -3.77  14.23  11789.12  15385.33  18
+233  NT   3.88  19.11  17399.86  21533.59  19
+
+all sets: lens frames < 3 m 0, > 150 m 27; overall min 3.34 m, max 188.4 m

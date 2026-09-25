@@ -1,0 +1,8 @@
+per-takeoff SD of box share: all 0.366; fly 0.256; hop 0.393
+residual SD within run x type: 0.266
+SD 0.27, effect 0.15 -> 51 takeoffs per arm (80 % power, two-sided 0.05)
+SD 0.27, effect 0.20 -> 29 takeoffs per arm (80 % power, two-sided 0.05)
+SD 0.30, effect 0.15 -> 63 takeoffs per arm (80 % power, two-sided 0.05)
+SD 0.30, effect 0.20 -> 35 takeoffs per arm (80 % power, two-sided 0.05)
+SD 0.35, effect 0.15 -> 85 takeoffs per arm (80 % power, two-sided 0.05)
+SD 0.35, effect 0.20 -> 48 takeoffs per arm (80 % power, two-sided 0.05)

@@ -1,0 +1,30 @@
+# Media and raw data: never tracked (raws are read in place, bulk data lives on the SSD)
+*.mp4
+*.CR3
+*.cr3
+cr3/
+field/park1/
+field/gdrive0924/
+field/validation/
+
+# Viewer state: the cache is rebuilt from the raws; the user's ratings ARE tracked
+field/_viewer/*
+!field/_viewer/ratings_user.csv
+
+# Analysis outputs: images, tables, pickles. Blind-rating keys are CSVs and must never
+# enter the repo, so every CSV/TSV/JSON under analysis-scripts/ stays ignored.
+analysis-scripts/**/*.jpg
+analysis-scripts/**/*.png
+analysis-scripts/**/*.pkl
+analysis-scripts/**/*.npy
+analysis-scripts/**/*.csv
+analysis-scripts/**/*.tsv
+analysis-scripts/**/*.json
+analysis-scripts/**/*.mp4
+
+# Python and tooling
+__pycache__/
+*.pyc
+.venv/
+*.log
+.claude/settings.local.json

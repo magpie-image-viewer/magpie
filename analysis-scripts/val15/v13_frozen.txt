@@ -1,0 +1,3 @@
+batch15: frozen stills 158, same box as previous still 158; frozen runs whose first still is unflagged: 36
+batch7: frozen stills 252, same box as previous still 252; frozen runs whose first still is unflagged: 73
+batch 15 held outcomes at the start of a frozen run: 0

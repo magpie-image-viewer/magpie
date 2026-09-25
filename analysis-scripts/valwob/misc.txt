@@ -1,0 +1,16 @@
+(i) EXIF vs strip by lag: gain over box-on flight steps >= 10 mm
+   batch7   lag -3: gain 0.32 (n 196) | lag -2: gain 0.63 (n 196) | lag -1: gain 0.28 (n 196) | lag +0: gain 0.26 (n 196)
+   batch10  lag -3: gain 0.34 (n 483) | lag -2: gain 0.69 (n 483) | lag -1: gain 0.29 (n 483) | lag +0: gain 0.19 (n 483)
+   batch11  lag -3: gain 0.24 (n 1386) | lag -2: gain 0.69 (n 1387) | lag -1: gain 0.19 (n 1388) | lag +0: gain 0.18 (n 1389)
+   batch12  lag -3: gain 0.25 (n 840) | lag -2: gain 0.74 (n 840) | lag -1: gain 0.24 (n 840) | lag +0: gain 0.22 (n 840)
+   batch13  lag -3: gain 0.24 (n 1150) | lag -2: gain 0.78 (n 1150) | lag -1: gain 0.22 (n 1150) | lag +0: gain 0.27 (n 1150)
+   batch14  lag -3: gain 0.41 (n 1891) | lag -2: gain 0.79 (n 1891) | lag -1: gain 0.41 (n 1891) | lag +0: gain 0.37 (n 1891)
+   batch15  lag -3: gain 0.52 (n 394) | lag -2: gain 0.63 (n 394) | lag -1: gain 0.37 (n 394) | lag +0: gain 0.41 (n 394)
+
+(iii) outside DOF: episode stills 0.522 (n 899) vs same-stratum non-episode usable flight stills 0.351; median |err| 16.4 vs 9.7 mm
+   F1 episodes with max step >= DOF/2 at the head: 0.93
+   thr 8: takeoffs with any F1/F2 153/247 = 0.62; with F1 0.51
+   thr 10: takeoffs with any F1/F2 130/247 = 0.53; with F1 0.38
+   thr 12: takeoffs with any F1/F2 109/247 = 0.44; with F1 0.28
+   thr 15: takeoffs with any F1/F2 94/247 = 0.38; with F1 0.17
+   thr 20: takeoffs with any F1/F2 77/247 = 0.31; with F1 0.07

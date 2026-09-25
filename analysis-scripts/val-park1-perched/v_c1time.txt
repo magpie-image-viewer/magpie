@@ -1,0 +1,15 @@
+$R52_RAWS/park1-work/val-perched/v_c1time.py:17: RuntimeWarning: invalid value encountered in divide
+  ix = rng.integers(0, len(s), (5000, len(s))); bs = s[ix].sum(1) / n[ix].sum(1)
+$R52_RAWS/park1-work/val-perched/v_c1time.py:18: RuntimeWarning: invalid value encountered in scalar divide
+  return s.sum() / n.sum(), np.percentile(bs, [2.5, 97.5]), n.sum(), len(s)
+stage-2 bursts with frames 86 ; pre-t0 bursts 80 images 151 rater rows 187
+judged images 137 bursts 75 runs 14 rows Counter({'sharp': 115, 'soft': 56, 'cant_judge': 16})
+af_on_bird_pre Counter({'yes': 80}) takeoff Counter({'yes': 78, 'unclear': 2})
+   t0-8..t0-3: nan [nan,nan] images 0.0 bursts 0
+         t0-2: 0.757 [0.654,0.853] images 68 bursts 68
+         t0-1: 0.572 [0.457,0.688] images 69 bursts 69
+     t0..t0+4: 0.599 [0.485,0.698] images 167 bursts 61
+   t0+5..t0+9: 0.698 [0.576,0.800] images 129 bursts 34
+ t0+10..t0+14: 0.705 [0.532,0.856] images 105 bursts 27
+    t0..t0+14: 0.658 [0.567,0.738] images 401 bursts 66
+perched E1 pooled 0.717

@@ -1,0 +1,10 @@
+fl1    -2  2247.5  +2  1664.7  diff  -582.8 [-1235.0, +85.3]  median -2 1564 +2 1036
+fl2    -2  2914.9  +2  2788.4  diff  -126.6 [-739.5, +486.8]  median -2 4000 +2 4000
+fl3    -2  2933.6  +2  2859.7  diff   -73.9 [-681.1, +519.6]  median -2 4000 +2 4000
+never  -2     0.5  +2     0.3  diff    -0.2 [-0.4, +0.0]  median -2 0 +2 0
+how the box first left: {-2: Counter({'never': 20, 'unfrozen': 17, 'frozen': 7}), 2: Counter({'unfrozen': 25, 'never': 13, 'frozen': 7})}
+flight length (ms) median: {-2: np.float64(1658.0), 2: np.float64(1664.0)}
+paired fl1    n 34 diff  -673.6  sign-flip p 0.051
+paired fl2    n 34 diff  -156.6  sign-flip p 0.703
+paired fl3    n 34 diff   -71.2  sign-flip p 0.866
+paired never  n 34 diff    -0.2  sign-flip p 0.183

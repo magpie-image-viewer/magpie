@@ -1,0 +1,16 @@
+== events (perched phases): {'ctrl': 1750, 'h2b': 80, 'b2h': 79, 'jump': 53, 's2l': 13, 'l2s': 7}
+         n  bursts  maxabs_med  maxabs_p90    ge1   ge05  net_med  settle_med  no_settle
+typ                                                                                     
+b2h     79      62       0.350       1.080  0.114  0.316    0.195         0.0      0.215
+ctrl  1750     182       0.280       1.069  0.112  0.274    0.159         0.0      0.190
+h2b     80      56       0.408       1.287  0.112  0.388    0.209         0.0      0.250
+jump    53      22       0.628       2.251  0.377  0.604    0.299         0.0      0.472
+l2s      7       7       0.341       2.144  0.143  0.429    0.341         0.0      0.429
+s2l     13      12       0.350       2.144  0.308  0.385    0.333         0.0      0.308
+
+== event - control, per burst (mean maxabs in DOF; bursts with both); run-bootstrap 95 % CI
+  h2b: 48 bursts; maxabs event 0.57 vs control 0.57: -0.01 [-0.14, +0.10]; share >= 1 DOF 0.11 vs 0.15: -0.05 [-0.14, +0.03]
+  b2h: 56 bursts; maxabs event 0.53 vs control 0.49: +0.05 [-0.06, +0.20]; share >= 1 DOF 0.12 vs 0.13: -0.00 [-0.06, +0.06]
+  s2l: 8 bursts; maxabs event 0.65 vs control 0.71: -0.06 [-0.25, +0.17]; share >= 1 DOF 0.19 vs 0.26: -0.08 [-0.22, +0.02]
+  l2s: 6 bursts; maxabs event 0.97 vs control 0.75: +0.22 [-0.80, +0.97]; share >= 1 DOF 0.17 vs 0.19: -0.02 [-0.40, +0.21]
+  jump: 20 bursts; maxabs event 0.90 vs control 0.74: +0.16 [-0.00, +0.58]; share >= 1 DOF 0.40 vs 0.26: +0.13 [+0.00, +0.34]

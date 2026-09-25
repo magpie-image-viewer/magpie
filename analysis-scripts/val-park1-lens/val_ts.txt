@@ -1,0 +1,57 @@
+== main NT+JAY: TS-2 51 phases in 8 runs, TS+2 52 in 6 runs
+   rate TS-2 0.587/s TS+2 0.599/s
+   pooled                 diff +0.012  exact run-perm p 0.961 (3003 splits)
+   clutter-strat          diff +0.018  exact run-perm p 0.952 (3003 splits)
+   scene(ground)-strat    diff -0.232  exact run-perm p 0.287 (3003 splits)
+   run-mean               diff +0.167  exact run-perm p 0.518 (3003 splits)
+   share off1             diff +0.017  exact run-perm p 0.650 (3003 splits)
+   pooled diff CI [-0.402,+0.474], MDE (2.8 SE) 0.635/s
+   ground share of lens time: TS-2 0.50  TS+2 0.84
+   scene ground: TS-2 0.953/s (7 runs, 17.8 s)  TS+2 0.716/s (5 runs, 34.9 s)
+   scene other : TS-2 0.223/s (4 runs, 18.0 s)  TS+2 0.000/s (3 runs, 6.8 s)
+== nojay: TS-2 49 phases in 8 runs, TS+2 52 in 6 runs
+   rate TS-2 0.583/s TS+2 0.599/s
+   pooled                 diff +0.016  exact run-perm p 0.950 (3003 splits)
+   clutter-strat          diff +0.018  exact run-perm p 0.952 (3003 splits)
+   scene(ground)-strat    diff -0.220  exact run-perm p 0.306 (3003 splits)
+   run-mean               diff +0.171  exact run-perm p 0.509 (3003 splits)
+   share off1             diff +0.017  exact run-perm p 0.655 (3003 splits)
+   pooled diff CI [-0.402,+0.487], MDE (2.8 SE) 0.650/s
+   ground share of lens time: TS-2 0.52  TS+2 0.84
+   scene ground: TS-2 0.953/s (7 runs, 17.8 s)  TS+2 0.716/s (5 runs, 34.9 s)
+   scene other : TS-2 0.182/s (4 runs, 16.5 s)  TS+2 0.000/s (3 runs, 6.8 s)
+
+== per run (main)
+      ts  phases  lens_s   exc  ground      dof  ref_m  rate
+run                                                         
+1.0   -2      17    9.83  11.0    0.88   315.99  13.62  1.12
+2.0    2      19   11.17   9.0    1.00   116.14   8.26  0.81
+3.0   -2       6    3.57   4.0    1.00   113.53   8.16  1.12
+4.0    2      12   15.13   7.0    0.83   355.73  17.04  0.46
+5.0   -2       5    6.40   1.0    0.00   219.69  12.29  0.16
+6.0    2       9    6.77   6.0    1.00   723.29  20.60  0.89
+7.0   -2       2    1.20   0.0    0.50   313.62  10.54  0.00
+9.0    2       1    0.50   0.0    0.00    81.42   6.91  0.00
+11.0  -2      15   11.50   5.0    0.13   155.15   9.54  0.43
+13.0   2       4    3.10   3.0    1.00   725.08  20.63  0.97
+14.0  -2       1    0.57   0.0    1.00   725.98  20.64  0.00
+16.0  -2       4    2.17   0.0    1.00  4198.75  49.08  0.00
+18.0   2       7    5.07   0.0    0.14  7011.30  64.15  0.00
+19.0  -2       1    0.57   0.0    1.00  3016.84  49.64  0.00
+
+== ground, 8-16 m: TS-2 1.771/s (3 runs) TS+2 0.931/s (3 runs)
+   diff -0.840 exact p 0.400 (20)
+
+== mean-of-bursts exc1 rate, stratified by scene (ground / other), weights = bursts in stratum
+   strat clutter  exc1: diff +0.050 [-0.468,+0.558] exact p 0.854  MDE 0.725
+   strat clutter  off1: diff +0.017 [-0.054,+0.085] exact p 0.685  MDE 0.103
+   strat ground   exc1: diff -0.120 [-0.372,+0.448] exact p 0.552  MDE 0.562
+   strat ground   off1: diff -0.003 [-0.037,+0.067] exact p 0.929  MDE 0.076
+   strat scene    exc1: diff -0.097 [-0.370,+0.459] exact p 0.617  MDE 0.575
+   strat scene    off1: diff +0.003 [-0.029,+0.071] exact p 0.921  MDE 0.074
+lab      -2   2
+scene          
+branch    5   0
+foliage  13   8
+ground   30  43
+open      1   1

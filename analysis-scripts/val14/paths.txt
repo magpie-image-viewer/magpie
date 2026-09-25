@@ -1,0 +1,1 @@
+depth-trajectory RMS (mm) within path median 5.7, between 60.6; nearest neighbour same path 67/75

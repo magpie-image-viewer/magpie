@@ -1,0 +1,73 @@
+<scratch>/lens/lens_phases.py:159: FutureWarning: The default of observed=False is deprecated and will be changed to True in a future version of pandas. Pass observed=False to retain current behavior or observed=True to adopt the future default and silence this warning.
+  print(p.groupby(pd.cut(p.k, [-1, 2, 5, 8, 11, 14])).agg(frames=('B', 'size'), box_on=('box_on_bird', lambda v: np.mean(v == 'yes')),
+bursts: TO 84 (15 runs), NT pseudo 125 (19 runs); runs with both 15
+scene mix: {'NT': {'branch': 12, 'foliage': 34, 'ground': 77, 'open': 2}, 'TO': {'branch': 7, 'foliage': 63, 'ground': 14, 'open': 0}}
+
+== TO - NT(pseudo-t0): mean TO, mean NT, diff [run-bootstrap CI], p within run, p within run x scene
+  pre_sd         TO 0.210  NT 0.247  -0.037 [-0.121, +0.067]  p_run 0.677 (15 runs)  p_run_scene 0.963 (17 strata)
+  pre_rng        TO 0.603  NT 0.681  -0.078 [-0.294, +0.184]  p_run 0.744 (15 runs)  p_run_scene 0.908 (17 strata)
+  pre_off05      TO 0.050  NT 0.090  -0.040 [-0.079, +0.010]  p_run 0.136 (15 runs)  p_run_scene 0.451 (17 strata)
+  pre_off1       TO 0.013  NT 0.035  -0.022 [-0.043, +0.006]  p_run 0.189 (15 runs)  p_run_scene 0.386 (17 strata)
+  pre_med_step   TO 0.110  NT 0.122  -0.013 [-0.044, +0.020]  p_run 0.380 (15 runs)  p_run_scene 0.567 (17 strata)
+  pre_travel     TO 3.703  NT 3.932  -0.229 [-1.422, +0.937]  p_run 0.901 (15 runs)  p_run_scene 0.762 (17 strata)
+  pre_rev05      TO 0.571  NT 0.631  -0.060 [-0.474, +0.382]  p_run 0.805 (15 runs)  p_run_scene 0.977 (17 strata)
+  late_step      TO 0.150  NT 0.165  -0.015 [-0.061, +0.025]  p_run 0.635 (15 runs)  p_run_scene 0.764 (17 strata)
+  early_step     TO 0.137  NT 0.143  -0.006 [-0.058, +0.052]  p_run 0.986 (15 runs)  p_run_scene 0.650 (16 strata)
+  post_off1      TO 0.289  NT 0.135  +0.154 [+0.065, +0.241]  p_run 0.000 (15 runs)  p_run_scene 0.000 (17 strata)
+  post_off2      TO 0.163  NT 0.058  +0.105 [+0.038, +0.180]  p_run 0.000 (15 runs)  p_run_scene 0.001 (17 strata)
+  post_absmax    TO 2.425  NT 0.897  +1.528 [+0.918, +2.299]  p_run 0.000 (15 runs)  p_run_scene 0.000 (17 strata)
+  post_med_step  TO 0.207  NT 0.136  +0.070 [+0.008, +0.129]  p_run 0.030 (15 runs)  p_run_scene 0.039 (17 strata)
+  post_travel    TO 8.749  NT 4.412  +4.337 [+1.937, +6.857]  p_run 0.000 (15 runs)  p_run_scene 0.000 (17 strata)
+  post_rev05     TO 1.435  NT 0.590  +0.845 [+0.321, +1.325]  p_run 0.002 (15 runs)  p_run_scene 0.002 (17 strata)
+
+  late - early mean |step| (DOF), TO: +0.024 [-0.036, +0.062] (n 75)
+
+  late - early mean |step| (DOF), NT: +0.023 [+0.007, +0.036] (n 124)
+  difference-in-differences TO - NT: +0.001 [-0.059, +0.042], p within run 0.972
+
+-- scene ground: TO 14, NT 77
+  pre_sd     TO 0.349 NT 0.289  +0.060 [-0.220, +0.285]
+  pre_off05  TO 0.114 NT 0.110  +0.004 [-0.130, +0.099]
+  pre_off1   TO 0.052 NT 0.041  +0.011 [-0.055, +0.073]
+  pre_rev05  TO 0.935 NT 0.621  +0.314 [-0.974, +1.163]
+  post_off1  TO 0.309 NT 0.186  +0.123 [-0.105, +0.286]
+
+-- scene foliage: TO 63, NT 34
+  pre_sd     TO 0.180 NT 0.163  +0.016 [-0.052, +0.095]
+  pre_off05  TO 0.038 NT 0.049  -0.011 [-0.055, +0.039]
+  pre_off1   TO 0.006 NT 0.018  -0.012 [-0.028, +0.005]
+  pre_rev05  TO 0.501 NT 0.440  +0.061 [-0.449, +0.673]
+  post_off1  TO 0.279 NT 0.040  +0.239 [+0.149, +0.308]
+
+== post-takeoff profile: median |o| from the pre ref at t0 + k (DOF)
+     post_o0  post_o2  post_o4  post_o6  post_o8  post_o10  post_o12  post_o14
+grp                                                                           
+NT      0.19     0.19      0.2     0.23     0.22      0.24      0.24      0.25
+TO      0.14     0.26      0.5     0.55     0.56      0.76      0.69      0.31
+             post_o0  post_o2  post_o4  post_o6  post_o8  post_o10  post_o12  post_o14
+grp                                                                                   
+NT share>=1     0.09     0.12     0.14     0.14     0.14      0.14      0.13      0.10
+TO share>=1     0.04     0.08     0.26     0.32     0.33      0.35      0.21      0.11
+
+== post-takeoff frames t0..t0+14 (TO, main rater box_on_bird) x lens position vs the pre-takeoff reference
+lens_off     lens >= 1 DOF off perch  lens at perch (< 1 DOF)   All
+box_on_bird                                                        
+no                               157                      205   362
+none                              30                       94   124
+unclear                            8                       10    18
+yes                               95                      459   554
+All                              290                      768  1058
+lens_off     lens >= 1 DOF off perch  lens at perch (< 1 DOF)
+box_on_bird                                                  
+no                              0.43                     0.57
+none                            0.24                     0.76
+unclear                         0.44                     0.56
+yes                             0.17                     0.83
+by k (share of frames with the box on the bird, share with lens >= 1 DOF off):
+          frames  box_on  lens_off  med_abs_o
+k                                            
+(-1, 2]      243    0.81      0.07       0.19
+(2, 5]       244    0.52      0.26       0.47
+(5, 8]       237    0.42      0.35       0.56
+(8, 11]      218    0.36      0.40       0.68
+(11, 14]     116    0.43      0.34       0.46

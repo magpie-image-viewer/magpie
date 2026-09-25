@@ -1,0 +1,85 @@
+/usr/lib/python3.14/site-packages/numpy/lib/_nanfunctions_impl.py:1213: RuntimeWarning: Mean of empty slice
+  return np.nanmean(a, axis, out=out, keepdims=keepdims)
+/usr/lib/python3.14/site-packages/numpy/lib/_nanfunctions_impl.py:1213: RuntimeWarning: Mean of empty slice
+  return np.nanmean(a, axis, out=out, keepdims=keepdims)
+/usr/lib/python3.14/site-packages/numpy/lib/_nanfunctions_impl.py:1213: RuntimeWarning: Mean of empty slice
+  return np.nanmean(a, axis, out=out, keepdims=keepdims)
+/usr/lib/python3.14/site-packages/numpy/lib/_nanfunctions_impl.py:1213: RuntimeWarning: Mean of empty slice
+  return np.nanmean(a, axis, out=out, keepdims=keepdims)
+/usr/lib/python3.14/site-packages/numpy/lib/_nanfunctions_impl.py:1213: RuntimeWarning: Mean of empty slice
+  return np.nanmean(a, axis, out=out, keepdims=keepdims)
+/usr/lib/python3.14/site-packages/numpy/lib/_nanfunctions_impl.py:1213: RuntimeWarning: Mean of empty slice
+  return np.nanmean(a, axis, out=out, keepdims=keepdims)
+== lens metrics per set (95 % CI: bootstrap over runs; o = offset from the phase median, post: from the pre median)
+set                                           NT   JAY             TO-pre             TO-post               TOair                 UNC               NTnj              SHORT
+phases                                       124     2                 84                  89                  10                   8                  5                 24
+runs                                          19     1                 15                  15                   5                   6                  5                 10
+lens time (s)                              90.73  1.50              27.70               59.53                8.47                5.63               2.87               3.60
+SD (DOF), median               0.21 [0.14, 0.29]  0.56  0.15 [0.12, 0.16]   0.46 [0.33, 0.84]   0.39 [0.15, 1.77]   0.28 [0.11, 0.53]  0.21 [0.20, 0.42]  0.10 [0.08, 0.12]
+range (DOF), median            0.73 [0.51, 0.97]  2.16  0.43 [0.33, 0.51]   1.55 [1.15, 2.72]   1.26 [0.44, 5.94]   0.79 [0.37, 2.39]  0.76 [0.53, 1.52]  0.23 [0.18, 0.28]
+drift |slope| (DOF/s), median  0.32 [0.25, 0.50]  0.50  0.78 [0.51, 1.03]   1.74 [0.79, 3.87]   0.58 [0.40, 3.57]   0.84 [0.32, 1.17]  0.32 [0.26, 0.48]  0.91 [0.21, 1.45]
+median step (DOF), median      0.08 [0.05, 0.10]  0.23  0.09 [0.05, 0.11]   0.15 [0.12, 0.23]   0.05 [0.00, 0.36]   0.11 [0.04, 0.22]  0.20 [0.12, 0.33]  0.06 [0.03, 0.11]
+travel (DOF/s), pooled         4.39 [3.35, 5.20]  6.54  3.83 [3.12, 4.57]  7.71 [4.71, 11.72]  6.86 [1.01, 13.54]  9.28 [2.61, 15.76]  5.70 [4.51, 7.30]  3.50 [1.90, 7.59]
+reversals >= 0.5 DOF /s        0.98 [0.67, 1.24]  2.67  0.65 [0.29, 1.11]   1.28 [0.69, 1.99]   1.18 [0.00, 2.48]   1.78 [0.47, 3.03]  1.05 [0.00, 2.36]  0.00 [0.00, 0.00]
+reversals >= 1 DOF /s          0.31 [0.16, 0.43]  0.67  0.14 [0.04, 0.28]   0.34 [0.17, 0.56]   0.94 [0.00, 1.98]   1.24 [0.00, 2.45]  0.35 [0.00, 0.89]  0.00 [0.00, 0.00]
+share frames |o| >= 0.5        0.14 [0.09, 0.19]  0.30  0.05 [0.02, 0.08]   0.49 [0.39, 0.58]   0.27 [0.12, 0.42]   0.19 [0.06, 0.31]  0.06 [0.00, 0.14]  0.04 [0.00, 0.18]
+share frames |o| >= 1          0.06 [0.03, 0.09]  0.06  0.01 [0.00, 0.03]   0.31 [0.21, 0.40]   0.16 [0.01, 0.34]   0.06 [0.00, 0.15]  0.01 [0.00, 0.03]  0.04 [0.00, 0.18]
+share frames |o| >= 2          0.03 [0.01, 0.05]  0.00  0.01 [0.00, 0.03]   0.18 [0.12, 0.27]   0.10 [0.00, 0.25]   0.04 [0.00, 0.12]  0.00 [0.00, 0.00]  0.01 [0.00, 0.04]
+bursts with >= 1 exc1          0.27 [0.16, 0.35]  0.50  0.06 [0.01, 0.14]   0.57 [0.46, 0.68]   0.40 [0.14, 0.60]   0.25 [0.00, 0.57]  0.20 [0.00, 0.60]  0.04 [0.00, 0.17]
+exc1 episodes /s               0.52 [0.30, 0.72]  0.67  0.18 [0.04, 0.42]   1.06 [0.61, 1.56]   0.94 [0.16, 1.85]   0.89 [0.00, 1.74]  0.35 [0.00, 0.89]  0.56 [0.00, 2.25]
+exc05 episodes /s              1.33 [0.98, 1.66]  3.33  0.97 [0.52, 1.54]   1.97 [1.22, 2.69]   1.54 [0.57, 2.81]   2.49 [1.32, 3.40]  0.70 [0.00, 1.36]  0.56 [0.00, 2.28]
+fast1 episodes /s              0.40 [0.26, 0.54]  0.67  0.18 [0.03, 0.41]   0.97 [0.48, 1.64]   0.83 [0.00, 1.85]   1.24 [0.00, 2.48]  0.00 [0.00, 0.00]  0.00 [0.00, 0.00]
+head-box frame share           0.66 [0.53, 0.76]  0.47  0.41 [0.31, 0.50]   0.22 [0.18, 0.28]   0.27 [0.09, 0.39]   0.42 [0.21, 0.66]  0.44 [0.10, 0.78]  0.51 [0.40, 0.63]
+lost frame share               0.05 [0.02, 0.08]  0.08  0.05 [0.01, 0.10]   0.15 [0.10, 0.19]   0.00 [0.00, 0.00]   0.21 [0.05, 0.40]  0.02 [0.00, 0.07]  0.10 [0.00, 0.31]
+
+== exc1 episodes per set: duration (frames), return, box held, direction, at phase start
+
+-- exc1
+    set  episodes  bursts  dur_med  dur_p90  peak_med  peak_p90  peak_mm_med  ret  partial  censored  held  near  at_start  es_ratio_med  ring_ratio_med  bg_rel_med
+     NT        47      33      2.0      7.0      1.55      3.91       408.68 0.32     0.38      0.30  0.45  0.36      0.30          0.81            0.88        0.94
+    JAY         1       1      4.0      4.0      1.87      1.87      3351.03 0.00     1.00      0.00  0.00  0.00      1.00          0.83            1.09        1.28
+ TO-pre         5       5      2.0      3.6      2.18      2.57      1027.44 0.20     0.20      0.60  0.40  1.00      0.60          0.89            0.89        0.89
+TO-post        63      51      5.0     10.8      2.28      7.36       421.52 0.06     0.35      0.59  0.33  0.46      0.06          0.96            0.93        1.03
+  TOair         8       4      3.0      7.9      2.83      7.80      5175.78 0.38     0.50      0.12  0.38  0.62      0.12          0.80            0.88        0.99
+    UNC         5       2      2.0      7.0      1.41      9.50       474.57 0.20     0.60      0.20  0.20  0.20      0.00          0.73            0.93        0.96
+   NTnj         1       1      1.0      1.0      1.09      1.09       160.59 0.00     1.00      0.00  0.00  0.00      0.00          0.84            1.09        1.29
+  SHORT         2       1      2.0      2.0      2.23      2.48       307.20 0.00     0.50      0.50  0.00  0.50      0.50           NaN             NaN         NaN
+
+-- exc05
+    set  episodes  bursts  dur_med  dur_p90  peak_med  peak_p90  peak_mm_med  ret  partial  censored  held  near  at_start  es_ratio_med  ring_ratio_med  bg_rel_med
+     NT       121      61      2.0      7.0      0.82      2.75       213.25 0.36     0.40      0.24  0.48  0.42      0.23          0.91            0.95        0.99
+    JAY         5       2      1.0      5.6      0.80      1.48       841.03 0.40     0.60      0.00  0.60  0.60      0.40          0.83            1.09        1.10
+ TO-pre        27      17      1.0      3.0      0.78      2.18       157.61 0.26     0.41      0.33  0.63  0.52      0.22          0.98            0.91        0.96
+TO-post       117      70      4.0     12.0      1.01      6.12       238.10 0.12     0.35      0.53  0.42  0.44      0.09          1.00            0.95        1.01
+  TOair        13       7      3.0     10.2      1.09      5.68      4488.77 0.15     0.46      0.38  0.31  0.62      0.31          0.83            0.89        1.04
+    UNC        14       5      2.0      7.1      0.86      3.87       251.52 0.07     0.71      0.21  0.36  0.50      0.07          0.98            0.93        0.94
+   NTnj         2       2      3.0      4.6      0.83      1.03       118.15 0.00     1.00      0.00  0.50  0.50      0.00          0.88            1.03        1.17
+  SHORT         2       1      2.0      2.0      2.23      2.48       307.20 0.00     0.50      0.50  0.00  0.50      0.50           NaN             NaN         NaN
+
+-- fast1
+    set  episodes  bursts  dur_med  dur_p90  peak_med  peak_p90  peak_mm_med  ret  partial  censored  held  near  at_start  es_ratio_med  ring_ratio_med  bg_rel_med
+     NT        36      24      2.0      4.0      1.41      3.09       449.89 0.42     0.39      0.19  0.58  0.50      0.17          0.74            0.83        0.93
+    JAY         1       1      3.0      3.0      1.11      1.11      1983.56 1.00     0.00      0.00  0.00  0.00      0.00          0.88            0.91        1.01
+ TO-pre         5       5      2.0      3.2      2.12      2.46      1027.44 0.20     0.40      0.40  0.60  1.00      0.40          0.88            0.85        0.96
+TO-post        58      34      2.0      4.3      1.52      4.98       244.84 0.29     0.48      0.22  0.41  0.43      0.22          0.98            1.00        1.00
+  TOair         7       3      2.0      4.4      2.39      5.63      9575.75 0.43     0.43      0.14  0.57  0.29      0.14          0.86            0.92        0.95
+    UNC         7       2      2.0      4.0      1.68      4.12       608.95 0.43     0.29      0.29  0.00  0.57      0.00          0.73            0.84        0.88
+
+== NT: frames with |o| >= 1: 162 of 2722 lens frames (0.060); bursts with any: 33 of 124; top 5 bursts hold 0.38, top 10 0.61
+   |o| >= 0.5: 391 frames (0.144); bursts with any 61
+  B  run       set             species  scene clutter  fd_m  dof_mm  n_fd  off1  off05   rng  n_exc1  n_rev05
+ 17  1.0 TS-2 AD+2       white wagtail ground   dense 13.62  315.99    17  0.94   0.94 16.62     2.0      1.0
+ 60  4.0 TS+2 AD+2       white wagtail ground    some 12.37  260.82    88  0.17   0.34  3.51     3.0      7.0
+ 34  2.0 TS+2 AD+2       white wagtail ground    some  9.85  165.24    20  0.55   0.75  4.38     2.0      2.0
+233 13.0 TS+2 AD+2                 jay ground   clear 19.11  622.61    19  0.53   0.63  6.64     2.0      1.0
+126  6.0 TS+2 AD+2 feral pigeon (dark) ground   clear 14.23  648.45    18  0.50   0.72  5.55     2.0      3.0
+ 25  1.0 TS-2 AD+2       white wagtail ground   dense 10.54  189.32    32  0.28   0.53  2.36     2.0      0.0
+ 23  1.0 TS-2 AD+2       white wagtail ground    some  9.97  169.39    18  0.44   0.78  4.94     2.0      0.0
+ 31  2.0 TS+2 AD+2       white wagtail ground    some 11.04  207.83    19  0.37   0.47  2.35     1.0      2.0
+ 69  4.0 TS+2 AD+2       white wagtail ground    some 17.85  390.02    22  0.32   0.59  4.27     1.0      1.0
+234 13.0 TS+2 AD+2                 jay ground    some 20.62  724.18    38  0.18   0.18  3.03     1.0      1.0
+125  6.0 TS+2 AD+2 feral pigeon (dark) ground   clear 13.11  549.84    17  0.35   0.35  4.54     1.0      1.0
+ 50  3.0 TS-2 AD+2       white wagtail ground    some  8.01  109.42    17  0.35   0.71  6.91     2.0      2.0
+ 44  2.0 TS+2 AD+2       white wagtail ground    some  6.62   74.75    19  0.26   0.58  2.39     1.0      3.0
+  0  1.0 TS-2 AD+2               robin branch    some 14.15  341.27    19  0.26   0.63  4.87     1.0      5.0
+ 27  2.0 TS+2 AD+2       white wagtail ground   dense 12.92  284.44    15  0.33   0.40  3.38     1.0      0.0

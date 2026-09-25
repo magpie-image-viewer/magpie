@@ -1,0 +1,5 @@
+47 NT exc1 episodes; held 0.45 ; at_start 0.3
+              mean  sum  size
+at_start                     
+False     0.636364   21    33
+True      0.000000    0    14

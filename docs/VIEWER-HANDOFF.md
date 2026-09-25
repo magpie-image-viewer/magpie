@@ -1,0 +1,233 @@
+# Handoff: browser CR3 viewer with Canon AF overlay (2026-09-25)
+
+Read this first in a new chat about the viewer. The research handoff is `HANDOFF.md`, and it points here.
+
+## What was asked
+
+The user asked for a local CR3 file explorer that runs in the browser:
+
+- a server that serves a static page on the local IP; the user opens it in a browser and scrolls through the files;
+- an overlay with the AF point or points and the relevant AF information;
+- an autofocus rating in percent (how focused the shot is);
+- the most-focused images in each burst;
+- punch-in zoom with a mouse click;
+- a UI similar to FastStone Image Viewer, but with better integration of the Canon AF system.
+
+## Update (2026-09-25, later): absolute focus bands and rating feedback
+
+This supersedes the %, verdict colours, defocus hint and 1/2 zoom keys described further down.
+
+- **Rating shown:** the band of `field/focus_abs.py` (sharp p ≥ 0.8, likely ≥ 0.5, unsure ≥ 0.2, soft; "no edge" when no tile of the box has enough crisp coherent edges; "nodata"; "lost" for multi-point frames). It is absolute (no burst reference), fitted on the user's own blind ratings of park1 frames, and replaces the burst-relative %. In the sharp band the user rated 89 % of frames sharp. The old es_rel and verdict are still computed and shown in the AF panel as "Old:".
+- **Cache:** `af_field.CACHE_V` is `f4`; frame rows carry `fa_tile75`, `fa_tiles`, `fa_hf`, `fa_sn`, `fa_p`, `fa_band`. The park1 cache was migrated from f3 by `park1-work/focus_abs/migrate_cache.py` (features from `park1_focus_abs.csv`; the f3 file is backed up on the SSD under `r52/cache_backup/`). On every folder load the server rescores p and band from the stored features with the current coefficients, so a refit needs only a restart.
+- **Best of burst (★):** the highest p_sharp among the single-box frames. Burst header and panel show "sharp N · likely M of K tracked".
+- **Feedback:** keys 1–5 in both views (sharp / slightly soft / soft / motion blur / no bird), Delete clears; also buttons under the gauge. POST `/api/rate` appends to `field/_viewer/ratings_user.csv` (`--ratings` to change) with a snapshot of the features, the band, the model version (`focus_abs.MODEL_V`) and `shown` (whether the bands were visible). `H` or the Scores button hides the bands in any folder so the user can rate blind; blind folders start hidden. Cards show the user's rating as a coloured tag, the strip as a dot. Filters: rated, tracked but not rated, disagree with band.
+- **Zoom keys changed:** 200 % moved from `2` to `x`; `1` (100 %) is gone, `z` and `f` still give 100 %. `0` is fit.
+- **Refit:** `python3 analysis-scripts/focus_abs/refit.py` tests the current coefficients on the viewer ratings (unseen data), lists disagreements, refits on anchor + viewer ratings and prints the coefficient line for `focus_abs.py`.
+
+## Update (2026-09-25, evening): "wrong part sharp" band (missed focus target)
+
+- **Why:** R52_6469 was rated sharp (p 0.87) only because one crisp grass blade crossed a very soft head in a 1-tile head box. tile75 is decided by the crispest edges, so sharp vegetation in front of or behind a soft bird fools it. Box-level bird detection cannot fix this case (the blade lies inside the bird's outline), and a thin-line test alone flags too many sharp birds (feather texture is line-like).
+- **Detection:** `focus_abs.outline_blur()` estimates the blur sigma of the box's major step edges (bird outline, markings) from the ratio of Gaussian-derivative gradient peaks at scales 2 and 4. Only edges with amplitude ≥ max(50, 8 × noise sigma) grey levels count, so correlated high-ISO noise cannot fake sharpness. Points whose fine/coarse ratio exceeds what any step edge can give (> 2.1: thin lines, fine texture) are left out, which removes the grass blade. A sharp or likely frame with a weighted median outline blur ≥ 3.0 px from ≥ 50 edge points becomes band `wrongpart`.
+- **Validation:** burst 6464–6484: 6469 reads 3.97 px (like the soft 6470 at 4.7), 6473–6479 read 1.4–1.5 px. On the 189 rated frames with p ≥ 0.5 the rule fired on 5 (7548, 7592, 7024, 2432 soft; 7289 motion blur) and on no frame the user rated sharp. It misses 7588 (grass, soft bird, outline 2.x px). Research scripts: `park1-work/cover/outline.py` (features), `coverage.py`, `strong.py`, `look2.py` (overlays).
+- **Model:** `MODEL_V` is `fa2`; the logistic coefficients are unchanged (adding outline blur as a predictor raised out-of-fold AUC only 0.808 → 0.822). New features `fa_ob`, `fa_obn`; `classify()` takes them as optional arguments.
+- **Cache:** `CACHE_V` is `f5`. The park1 cache was migrated from f4 by `park1-work/focus_abs/migrate_cache_f5.py` with `park1_ob.csv` from `ob_park1.py`; the f4 file is backed up on the SSD under `r52/cache_backup/`.
+- **Viewer:** pink band "wrong part sharp" with a note under the gauge; panel row "Outline blur σ"; filter "Band: wrong part sharp"; burst header counts "wrong part N"; wrongpart frames rank below all others for ★. Rating key **6 = wrong part sharp** (tag W), counted as not sharp by `refit.py`, which also prints the flagged frames' ratings and the bands of frames rated wrong part, for tuning `OB_SOFT`.
+
+## State: working, tested, running
+
+- Server: `af_viewer.py` (454 lines). UI: `viewer/index.html` (921 lines, a single file with inline CSS and JS, no external libraries).
+- It was last running as PID 2742751 on `http://<host>:8052/`, root $R52_RAWS/park1` only. It does not survive a reboot.
+- Start it with:
+
+  ```
+  cd <repo>
+  python3 af_viewer.py $R52_RAWS/park1 [MORE_ROOTS ...] --port 8052 --host 0.0.0.0 [-j N]
+  ```
+
+  `-j` defaults to cpu_count − 2 analysis workers. The server prints the URL and a LAN note to stderr.
+- `--host 0.0.0.0` makes every file under the roots readable from the whole LAN. `--host 127.0.0.1` keeps it local. The user has been told this.
+
+## Architecture
+
+### Server (`af_viewer.py`)
+
+It reuses the existing analysis code by import. It must not edit `af_bird.py`, `af_compare.py`, `af_sim2.py`, `af_field.py` or `field/*.py`.
+
+- **Per-frame analysis:** `af_field._init(None)` and `af_field._work(path)` run in a shared `ProcessPoolExecutor` (`pool.map`, chunksize 2). This call goes through `field/frame.analyse`. It needs processes, not threads, because `frame.analyse` uses a global ExifTool and is not thread-safe. `_work` returns `{file, dir, path, error}` on failure.
+- **Burst scoring:** `field.burst.analyse(pd.DataFrame(rows))`, then `field.burst.summarise(frames)`. It takes about 1.2 s for 3,528 rows (162 bursts).
+  - Bursts split on a time gap > 0.3 s, a change of folder, or a change of settings.
+- **Cache:**
+  - Key: `f'{af_field.CACHE_V}:{abspath}:{size}:{int(mtime)}'`; `CACHE_V` is `'f3'`, the same format as `af_field.py`.
+  - Seeds: every `field/*/cache.json` is read, and only keys under the roots are kept. 7,389 park1 rows load in 1.1 s.
+  - New rows are written atomically to `field/_viewer/cache.json` (tmp file, then `os.replace`). The seed caches are never written.
+  - Each call to `folder()` lists the files again and compares signatures, so it picks up new, removed and changed files.
+  - Error rows are cached until the file's size or mtime changes.
+- **Images:**
+  - All images come from the CR3 header; no raw decode.
+  - `/api/thumb`: the PRVW JPEG decoded with `tjdec` at scale 4, about 405×270, quality 80, about 32 KB. Held in an LRU of 6,000.
+  - `/api/prvw`: the embedded PRVW JPEG, 1620×1080, about 512 KB. LRU of 300.
+  - `/api/full`: the full embedded JPEG (8192×5464, about 8.6 MB), read with `af_bird.read_cr3`.
+  - JPG files are served only when no CR3 of the same name exists.
+  - ETag: a stable sha1 of the signature and the path. The server answers 304, and sends `Cache-Control: private, max-age=86400`.
+- **Access control (`Store.allowed`):**
+  - It rejects empty paths, NUL bytes and relative paths.
+  - `os.path.abspath` collapses `..`; the result must sit under a root, checked as a prefix with `root + os.sep`; the extension must be in `EXT`.
+  - The roots are kept as abspath, not realpath, so symlinks that the user places inside a root are followed. `tree()` does not follow symlinked folders.
+- **HTTP API** (ThreadingHTTPServer, HTTP/1.1):
+
+  | Endpoint | Returns |
+  |---|---|
+  | `/` | `viewer/index.html` |
+  | `/api/tree` | roots and folders: path, rel, depth, n files |
+  | `/api/folder?d=DIR` | state, done, total, err, files; frames and bursts once state is `done`; starts the analysis if needed |
+  | `/api/status?d=DIR` | state, done, total, err (the UI polls it every 0.7 s) |
+  | `/api/thumb?p=`, `/api/prvw?p=`, `/api/full?p=` | JPEG bytes |
+
+- **Frame fields sent to the UI:**
+  - the columns in `FRAME_COLS`: AF box, points, settings tags, focus distance, sharpness, verdict, exposure;
+  - `n`, `rank` and `n_ranked`;
+  - `pct` = min(100, round(100 × es_rel));
+  - `defocus`: a rough |focus error| hint in DOF/2 units from the `ES_CAL` table.
+- **Burst fields:** the columns in `BURST_COLS`, plus `best`, the file of the rank-1 frame.
+
+### Focus rating and verdict (from `field/burst.py`, unchanged)
+
+- `es`: edge sharpness in the AF box (`box_es{floor}`). The floor is the first of 60, 40 or 25 with ≥ 70 % finite values.
+- `es_ref`: the 75th percentile of `es` over the burst's single-box frames when the burst has ≥ 5 of them (`ref_scope` = `burst`). Otherwise it falls back to the optics, style or folder group, each needing ≥ 8 frames; with none of them `ref_scope` is empty.
+- `es_rel = es / es_ref`. The **rating is relative to the burst.** It ranks frames within a burst well (AUC 0.97 on the screen batches). It does not compare unrelated single frames (`AF-FIELD-TOOLS.md`). The UI flags a frame whose reference is not its own burst.
+- `rank`: the frame's rank by `es` among the single-box frames of its burst (`method='first'`). Stars are shown only when `n_ranked` ≥ 2.
+- Verdict order: `lost` (no single box) → `nodata` (no es_rel) → `sharp` (es_rel ≥ 0.75) → `motion` (mb_ex ≥ MB_EX) → `bg` → `soft`. `ring_rel` and `bg_rel` exist only when the burst has ≥ 3 sharp frames.
+- Defocus hint (es_rel median per |error| bin, in DOF/2 units):
+
+  | es_rel | 0.95 | 0.91 | 0.84 | 0.74 | 0.61 | 0.46 |
+  |---|---|---|---|---|---|---|
+  | \|error\| | ≤ 0.5 | 0.5–1 | 1–1.5 | 1.5–2 | 2–3 | 3–5 |
+
+- Box geometry is in 8192 px sensor coordinates:
+  - `af_boxes` (single mode): `"x0,y0,x1,y1"`;
+  - `focus_pts` (multi mode): `";"`-joined boxes;
+  - the ring is the box grown by 0.5 × its larger side;
+  - multi mode has no ring.
+
+### UI (`viewer/index.html`)
+
+**Look**
+- FastStone-like dark grey with a blue selection.
+- Colours:
+  - verdicts: sharp `#3fb950`, soft `#e5534b`, motion `#e0a030`, bg `#b07cf7`, lost `#8d8f96`, nodata `#6b6d73`;
+  - rating %: ≥ 75 green, 60–75 yellow, < 60 red.
+
+**Browser mode**
+- **Toolbar:**
+  - a filter: all, best of each burst, top 3, sharp, soft/motion/bg, lost, frozen;
+  - a thumbnail size slider (110–360 px);
+  - toggles for the AF box, the points, the labels, and the scores in blind folders;
+  - a progress bar while a folder is analysed;
+  - a help button (`?`).
+- **Left pane:** the folder tree with counts; a preview canvas with the AF overlay (clicking it opens the viewer); a short info block with the gauge.
+- **Right pane:** the thumbnail grid, grouped by burst.
+  - The burst header shows the id, n, fps, length, servo/case, area, subject and eye, start time, sharp % of tracked frames, lost/frozen counts, the reference scope and the ★ best file. Clicking the header selects the best frame.
+  - Each card has a lazy thumbnail, a bottom border in the verdict colour and a % badge. It shows ★ for rank 1 and ☆ for ranks 2–3, the box and points as percentage-positioned divs, and a "frozen" or "error" tag.
+- **Status bar:** the file counts, the file, the focus % and verdict, the servo text, the folder.
+
+**Viewer mode** (Enter, a double-click, or a click on the preview)
+- The canvas stage, the AF panel on the right (`I` toggles it), and the burst strip at the bottom.
+- **Image loading:**
+  - The PRVW (1620 px) is shown first.
+  - The full JPEG is decoded only when zoomed in, or when the fit view needs more than 1620 px. Otherwise it is only prefetched.
+  - The next and previous previews are prefetched.
+  - The blob LRU is keyed by endpoint: 120 previews and 6 full images. Only the current bitmap is kept; replaced bitmaps are closed.
+- **Overlay:**
+  - The single box has Canon-style corner brackets when it is large and a plain frame when it is small, in the verdict colour.
+  - A label shows HEAD/EYE or BODY with the % and ★/☆. The box is dashed and the label says FROZEN when the box is frozen.
+  - Multi-mode in-focus points are drawn as squares.
+  - The ring is designed but not drawn.
+- **Zoom:**
+  - `view.z` is device px per sensor px; `cx`, `cy` are the display point at the canvas centre.
+  - A click punches in to 100 % at the cursor and keeps that point fixed; a second click returns to fit.
+  - A drag of more than 5 px pans instead of toggling zoom.
+  - The wheel zooms around the cursor, up to 8×.
+  - While zoomed, moving to another frame keeps the zoom and re-centres on the new AF box (follow is on by default; `L` toggles it).
+- **Orientation:** mapped manually for 90/180/270. Every test file was Horizontal, so rotation is untested.
+- **AF panel:**
+  - a gauge with the %, a verdict chip, "rank k of n in burst" and the defocus hint;
+  - caveats: the reference is not this burst; no reference (raw es shown); multi mode; `ref_low`;
+  - Autofocus: focus mode, servo, Case Auto, TS, A/D, area, subject, eye, WAT, switching, 1st/2nd image priority, initial point, action priority;
+  - AF box: mode, kind (smoothed), size, frozen/jump/run, speed;
+  - Focus distance: fd_img, tag and bracket, DOF, speed, reversal;
+  - Sharpness: es/ref/floor, es_rel and scope, bg_rel, mb_ex, smear;
+  - Exposure and lens;
+  - Burst stats.
+- **Burst strip:**
+  - es_rel bars in the verdict colours (the whole burst, not only the filtered frames);
+  - a dashed 0.75 line;
+  - a blue focus-distance line on its own scale;
+  - frozen marks, × for no box, stars;
+  - clicking a bar jumps to that frame and clears the filter if the frame is hidden.
+
+**Keys**
+
+| Context | Keys |
+|---|---|
+| Browser | arrows move the selection; Enter opens the viewer; PgUp/PgDn go to the start of this burst (then the previous one) or to the next burst; Home/End; `b`/`B` next/previous best frame; `a` AF box; `p` points; `?` help |
+| Viewer | → ↓ Space: next frame; ← ↑ Backspace: previous frame; PgUp/PgDn, `b`; `f`: 100 % on the AF box; `z`: toggle zoom; `1`: 100 %; `2`: 200 %; `0`: fit; `l`: follow the AF box; `i`: panel; `a`/`p`; Esc or Enter: back |
+
+**Persistence:** the URL hash (`#d=…&f=…`) and localStorage keys `afv.*` for the folder, the overlay toggles, the thumbnail size and the panel state. Every access is wrapped in try/catch.
+
+**Blind safety:** when the folder path matches `/blind/i`, the %, verdict colours, stars, bars and best file are hidden, and the box is drawn neutral white. A banner shows and a "Scores" toggle appears.
+
+## Tests done (2026-09-25, by a subagent)
+
+- `/api/folder` on 100EOSR5: 3,528 frames and 162 bursts, done in 1.3–1.6 s from the seed cache; a warm request takes 0.074 s. 101EOSR5: 3,861 frames and 177 bursts in 2.45 s.
+- The JSON has no NaN, and every field the UI reads is present.
+- Image sizes are as listed above; the full image took 17 ms. All three endpoints answer 304, including through a symlink.
+- Access control returned 403 in all 9 escape cases: `/etc/passwd`, `park1/../park1-work`, a deep `../`, an empty path, a relative path, `uncached/../server.log`, park_blind as a thumbnail path and as a folder, and `park1/..`.
+- An uncached folder of 15 symlinked CR3s (in the scratchpad) reached `done` in 2.08 s. `field/_viewer/cache.json` got 15 rows, and 0 values differ from the seeded analysis.
+- `node --check` passes. Headless Chrome over CDP at DPR 1 (1600×1000) and DPR 2 (1280×800), plus a 900×650 layout:
+  - keys, click zoom (the point stays fixed), pan, wheel, follow, the strip, help, Esc, and the header-click jump to the best frame all work;
+  - a multi-point frame showed its 41 points;
+  - blind hiding works;
+  - 0 console errors.
+- The test harness and screenshots are in the session scratchpad under `<scratch>/6aba280a…/scratchpad/`, which a reboot wipes.
+
+### Bugs fixed during the test
+
+- `index.html`:
+  - PgUp logic in `jumpBurst`;
+  - the blob LRU keyed by a string prefix, which mixed the preview and full limits;
+  - the full 45 MP image decoded on every frame even at fit;
+  - a favicon 404;
+  - the help text.
+- `af_viewer.py`:
+  - realpath roots blocked symlinks;
+  - `allowed()` hardening;
+  - a finished folder never noticed file changes;
+  - the ETag used Python `hash()`, which is randomised per process;
+  - 304 headers.
+
+## Open items and next steps
+
+1. **Decision pending from the user:** blind folders still show the AF settings (TS, A/D, case, AF area) in the burst headers, info panel, status bar and strip. A rater comparing settings could be unblinded. Proposed: hide the settings as well when the path matches `/blind/i`, behind the same "Scores" toggle.
+2. Untested:
+   - access from another LAN device;
+   - portrait frames (the rotation code);
+   - Case Auto bursts;
+   - how an error row looks in the UI;
+   - long-run memory (500 MB RSS after 5.5 min).
+3. Ideas not built: drawing the ring around the box; a tree that follows symlinked folders; a way to retry cached error rows.
+4. Known limit inherited from `af_field`: `box_kind` counts |w − h| ≤ 2 % as a head box. The Canon head box is exactly square, so near-square body boxes show as HEAD/EYE (see FIELD-PARK1-BOX-VALIDATION.md). Fixing it belongs in `field/`, which needs the user's approval.
+
+## Standing constraints (binding)
+
+- Never rename, move or write raw files; only read them.
+- Never point a rater, or the viewer during tests, at a folder that holds a key. The rater folders are $R52_RAWS/park1-work/park_blind`, `park_blind/stage2` and `park_blind2`; the keys are in `park/` and `perched/`. The viewer must not write into the rater folders, and its verdicts would bias blind rating.
+- Never copy keys or blind-ID→burst maps into the repo.
+- Never copy CR3s into /home (88 % full); bulk raws go to the external SSD. Symlinks in the scratchpad are fine for tests.
+- scipy is not installed; add no dependency that needs it.
+- Scope: electronic shutter only. The bird's pose and the AF area (WAT on) are not confounds.
+- Caveman mode: see `~/.claude/CLAUDE.md` (thinking ultra, replies lite, all agents ultra). Docs, code comments and memory stay in normal prose.
+
+## Research work still pending (from HANDOFF.md, only when the user asks)
+
+- Record the perched validation verdicts (`FIELD-PARK1-PERCHED-VALIDATION.md`) in `HANDOFF.md`.
+- Consolidate `AF-FINDINGS.md` from the validated park reports (lens, box, phase B, perched) via af-analyst. Renumber the duplicated F28/F30.

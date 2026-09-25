@@ -1,0 +1,29 @@
+          tk  o1  o1_an   o2  o2_tk  o3  o4  o4_tk   o5  o5_tk  o7
+batch                                                             
+batch10   18   0      0   51     15   0  15     11   23      4   0
+batch11   51   0      0   76     26   1  12     10   16      4   0
+batch12   33   0      0   38     15   0   9      9    6      1   0
+batch13   55   0      0   63     27   0  76     28    0      0   1
+batch14   92   2      2  128     45   0  51     14  118     29   2
+batch15   84   0      0   16     16   0   2      2    6      2   0
+batch7   107   0      0    8      8   0   0      0    0      0   0
+total {'tk': 440, 'o1': 2, 'o1_an': 2, 'o2': 380, 'o2_tk': 152, 'o3': 1, 'o4': 165, 'o4_tk': 74, 'o5': 169, 'o5_tk': 40, 'o7': 3}
+O7 takeoffs:         tk  nfly  nonadv  jumps  fmt_bad
+batch13:55    69       8      1        0
+batch14:11     7      24      7        0
+batch14:46     1       0      0        1
+O1 stills (lag -2 everywhere):   batch         file  ex  pb    zf
+batch14 R52_0305.CR3 2.0 4.0 728.0
+batch14 R52_2069.CR3 3.0 5.0 778.0
+X1 takeoffs (own): ['batch13:14', 'batch13:55', 'batch14:11', 'batch14:46', 'batch14:5']
+
+per setting (takeoffs with any):
+   batch13 o2: -2 15/26  +2 8/18  Fisher p 0.54
+   batch13 o4: -2 12/26  +2 11/18  Fisher p 0.37
+   batch13 o5: -2 0/26  +2 0/18  Fisher p 1.00
+   batch14 o2: -2 20/47  +2 25/45  Fisher p 0.30
+   batch14 o4: -2 7/47  +2 7/45  Fisher p 1.00
+   batch14 o5: -2 17/47  +2 12/45  Fisher p 0.37
+   batch15 o2: -2 7/40  +2 9/44  Fisher p 0.79
+   batch15 o4: -2 0/40  +2 2/44  Fisher p 0.50
+   batch15 o5: -2 0/40  +2 2/44  Fisher p 0.50

@@ -1,0 +1,27 @@
+Sensitivities (E1 = pass-A subject-box images; tests on E1 per-burst shares; p = declared tests)
+                       bursts  runs  E1 mean p_b           E1 CI  E1 pooled  E1-all mean  E3 off-on             E3 CI  C2 est   C2 p  C3 rho   C3 p  C4 rho   C4 p  C5 run   C5 p  C5 burst  Holm min
+variant                                                                                                                                                                                              
+declared                  114    18        0.727  [0.676, 0.775]      0.717        0.695     -0.360  [-0.532, -0.142]  -0.057  0.589   0.002  0.983  -0.125  0.189  -0.047  0.575    -0.005     0.757
+cal 'each'                114    18        0.727  [0.676, 0.775]      0.717        0.695     -0.360  [-0.532, -0.142]  -0.057  0.589   0.002  0.983  -0.125  0.189  -0.047  0.575    -0.005     0.757
+S-sess (drop order 1)     110    18        0.725  [0.674, 0.775]      0.715        0.695     -0.358  [-0.535, -0.140]  -0.055  0.593   0.002  0.981  -0.126  0.180  -0.061  0.474    -0.025     0.722
+S-noQ3 (pass A)            86    17        0.745  [0.687, 0.798]      0.737        0.720     -0.268  [-0.450, -0.076]  -0.044  0.701   0.078  0.471  -0.121  0.271  -0.055  0.526    -0.026     1.000
+S-noQ3-all (A + B)         86    17        0.745  [0.687, 0.798]      0.737        0.726     -0.261  [-0.517, +0.020]  -0.044  0.701   0.078  0.471  -0.121  0.271  -0.055  0.526    -0.026     1.000
+S-amb (drop 4 bursts)     112    18        0.725  [0.674, 0.775]      0.718        0.693     -0.376  [-0.545, -0.168]  -0.057  0.589   0.013  0.897  -0.144  0.130  -0.054  0.520    -0.010     0.518
+S-fb1 (strict)            110    18        0.734  [0.683, 0.782]      0.724        0.702     -0.358  [-0.535, -0.132]  -0.071  0.468   0.031  0.747  -0.140  0.145  -0.042  0.609     0.007     0.580
+S-fb2 (broad)             108    18        0.734  [0.683, 0.785]      0.727        0.711     -0.315  [-0.522, -0.062]  -0.061  0.564   0.022  0.822  -0.156  0.105  -0.043  0.609    -0.008     0.419
+
+Judged pass-A E1 rows flagged as seen from behind, by rater (share of that rater's judged E1 rows):
+       judged  fb1  fb2  sharp_fb1  sharp_fb2  sharp_rest  fb1 share  fb2 share
+rater                                                                          
+Q1        151   17   25      0.529      0.600       0.794      0.113      0.166
+Q2        146    1   15      1.000      0.733       0.733      0.007      0.103
+Q3        159    8   26      0.625      0.615       0.699      0.050      0.164
+Q4        156    8   14      0.750      0.714       0.761      0.051      0.090
+all raters: FB1 34 rows sharp 0.618; FB2 80 rows sharp 0.650; unflagged sharp 0.746
+pass-A cant_judge/from_behind rows by rater (E1 rows): {'Q1': 5, 'Q2': 9, 'Q4': 1}
+  declared: E1 by list rater (non-cal) {'Q1': 0.722, 'Q2': 0.74, 'Q3': 0.675, 'Q4': 0.743}
+  S-fb1 (strict): E1 by list rater (non-cal) {'Q1': 0.751, 'Q2': 0.738, 'Q3': 0.68, 'Q4': 0.74}
+  S-fb2 (broad): E1 by list rater (non-cal) {'Q1': 0.751, 'Q2': 0.747, 'Q3': 0.666, 'Q4': 0.749}
+
+S-amb: the 4 flagged bursts: 2 enter E1 main (>= 2 judged), 6 judged E1 images; pass-B rescues among them: 1
+S-sess: order-1 bursts 4 (calibration among them: 0); their E1 judged images 17

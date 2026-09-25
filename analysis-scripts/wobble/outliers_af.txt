@@ -1,0 +1,85 @@
+estimator af
+
+== Still-level decode status per batch (all files)
+batch7: files 2947, status {'ok': 2947}, ok without takeoff 0, code_fmt {4: 2947}, focus_state (bird on screen) {'ok': 2251, 'edge': 35}
+batch10: files 1692, status {'ok': 1689, 'no code': 3}, ok without takeoff 0, code_fmt {5.0: 1689}, focus_state (bird on screen) {'ok': 1504, 'edge': 136, 'flat': 1}
+batch11: files 4781, status {'ok': 4781}, ok without takeoff 0, code_fmt {5: 4781}, focus_state (bird on screen) {'ok': 4221, 'edge': 365, 'flat': 1}
+batch12: files 3124, status {'ok': 3124}, ok without takeoff 0, code_fmt {5: 3124}, focus_state (bird on screen) {'ok': 2891, 'edge': 162}
+batch13: files 5100, status {'ok': 5100}, ok without takeoff 0, code_fmt {5: 5100}, focus_state (bird on screen) {'ok': 4661, 'edge': 357}
+batch14: files 5653, status {'ok': 5614, 'no code': 39}, ok without takeoff 0, code_fmt {5.0: 5613, 4.0: 1}, focus_state (bird on screen) {'ok': 4899, 'edge': 419}
+batch15: files 2484, status {'ok': 2484}, ok without takeoff 0, code_fmt {4: 2484}, focus_state (bird on screen) {'ok': 1954, 'edge': 76}
+
+== Takeoffs with at least one flagged still, per batch (counts; n = takeoffs)
+           n  o1_any  o2_any  o3_any  o4_any  o5_run  fr_any  garbage  x1  p_wob  f1_any  f2_any  wob_any  wob_conf  wob_art  o1_st  o2_st  o4_st  o5_st  n_on
+batch                                                                                                                                                         
+batch10   18       0      15       0      11       4       5        0   0      0      11       4       13         4        0      0     51     15     23  1299
+batch11   51       0      26       1      10       4      17        0   0      0      24      23       38        15        0      0     76     12     16  3539
+batch12   33       0      15       0       9       1       7        0   0      0      17      11       18        11        3      0     38      9      6  2406
+batch13   55       0      27       0      28       0      16        1   2      0      20      11       28         8        0      0     63     76      0  3826
+batch14   92       2      44       0      14      29      30        2   3      0      23      17       33        13        6      2    127     51    118  3723
+batch15   84       0      16       0       2       2      31        0   0      0       5       0        5         1        0      0     16      2      6  1063
+batch7   107       1       8       0       0       0      66        0   0      2       1       0        1         0        0      1      8      0      0   912
+
+== Rates per batch x setting (share of takeoffs, Wilson 95% CI)
+batch10  TS+0 AD-2   o2_any 15/18 [61,94]; o4_any 11/18 [39,80]; o5_run 4/18 [9,45]; wob_any 13/18 [49,88]; wob_conf 4/18 [9,45]; wob_art 0/18 [0,18]; garbage 0/18 [0,18]; x1 0/18 [0,18]
+batch11  TS+0 AD+0   o2_any 20/42 [33,62]; o4_any 6/42 [7,28]; o5_run 3/42 [2,19]; wob_any 30/42 [56,83]; wob_conf 12/42 [17,44]; wob_art 0/42 [0,8]; garbage 0/42 [0,8]; x1 0/42 [0,8]
+batch11  TS+0 AD+2   o2_any 6/9 [35,88]; o4_any 4/9 [19,73]; o5_run 1/9 [2,44]; wob_any 8/9 [56,98]; wob_conf 3/9 [12,65]; wob_art 0/9 [0,30]; garbage 0/9 [0,30]; x1 0/9 [0,30]
+batch12  TS+0 AD+2   o2_any 15/33 [30,62]; o4_any 9/33 [15,44]; o5_run 1/33 [1,15]; wob_any 18/33 [38,70]; wob_conf 11/33 [20,50]; wob_art 3/33 [3,24]; garbage 0/33 [0,10]; x1 0/33 [0,10]
+batch13  TS+0 AD+0   o2_any 4/11 [15,65]; o4_any 5/11 [21,72]; o5_run 0/11 [0,26]; wob_any 4/11 [15,65]; wob_conf 1/11 [2,38]; wob_art 0/11 [0,26]; garbage 0/11 [0,26]; x1 0/11 [0,26]
+batch13  TS+0 AD+2   o2_any 8/18 [25,66]; o4_any 11/18 [39,80]; o5_run 0/18 [0,18]; wob_any 9/18 [29,71]; wob_conf 4/18 [9,45]; wob_art 0/18 [0,18]; garbage 1/18 [1,26]; x1 1/18 [1,26]
+batch13  TS+0 AD-2   o2_any 15/26 [39,74]; o4_any 12/26 [29,65]; o5_run 0/26 [0,13]; wob_any 15/26 [39,74]; wob_conf 3/26 [4,29]; wob_art 0/26 [0,13]; garbage 0/26 [0,13]; x1 1/26 [1,19]
+batch14  TS+0 AD+2   o2_any 25/45 [41,69]; o4_any 7/45 [8,29]; o5_run 12/45 [16,41]; wob_any 16/45 [23,50]; wob_conf 7/45 [8,29]; wob_art 4/45 [4,21]; garbage 0/45 [0,8]; x1 0/45 [0,8]
+batch14  TS+0 AD-2   o2_any 19/47 [28,55]; o4_any 7/47 [7,28]; o5_run 17/47 [24,50]; wob_any 17/47 [24,50]; wob_conf 6/47 [6,25]; wob_art 2/47 [1,14]; garbage 2/47 [1,14]; x1 3/47 [2,17]
+batch15  TS+2 AD+0   o2_any 9/44 [11,35]; o4_any 2/44 [1,15]; o5_run 2/44 [1,15]; wob_any 4/44 [4,21]; wob_conf 1/44 [0,12]; wob_art 0/44 [0,8]; garbage 0/44 [0,8]; x1 0/44 [0,8]
+batch15  TS-2 AD+0   o2_any 7/40 [9,32]; o4_any 0/40 [-0,9]; o5_run 0/40 [-0,9]; wob_any 1/40 [0,13]; wob_conf 0/40 [-0,9]; wob_art 0/40 [-0,9]; garbage 0/40 [-0,9]; x1 0/40 [-0,9]
+batch7   TS+0 AD+0   o2_any 2/43 [1,15]; o4_any 0/43 [0,8]; o5_run 0/43 [0,8]; wob_any 0/43 [0,8]; wob_conf 0/43 [0,8]; wob_art 0/43 [0,8]; garbage 0/43 [0,8]; x1 0/43 [0,8]
+batch7   TS+0 AD+2   o2_any 1/11 [2,38]; o4_any 0/11 [0,26]; o5_run 0/11 [0,26]; wob_any 0/11 [0,26]; wob_conf 0/11 [0,26]; wob_art 0/11 [0,26]; garbage 0/11 [0,26]; x1 0/11 [0,26]
+batch7   TS+0 AD-2   o2_any 1/24 [1,20]; o4_any 0/24 [0,14]; o5_run 0/24 [0,14]; wob_any 0/24 [0,14]; wob_conf 0/24 [0,14]; wob_art 0/24 [0,14]; garbage 0/24 [0,14]; x1 0/24 [0,14]
+batch7   TS+2 AD+0   o2_any 1/15 [1,30]; o4_any 0/15 [-0,20]; o5_run 0/15 [-0,20]; wob_any 1/15 [1,30]; wob_conf 0/15 [-0,20]; wob_art 0/15 [-0,20]; garbage 0/15 [-0,20]; x1 0/15 [-0,20]
+batch7   TS-2 AD+0   o2_any 3/14 [8,48]; o4_any 0/14 [0,22]; o5_run 0/14 [0,22]; wob_any 0/14 [0,22]; wob_conf 0/14 [0,22]; wob_art 0/14 [0,22]; garbage 0/14 [0,22]; x1 0/14 [0,22]
+
+== Worst takeoffs by class (file0 = first file of the takeoff)
+O4 timing: (batch14, R52_0149.CR3) 24; (batch13, R52_6038.CR3) 9; (batch13, R52_8206.CR3) 8; (batch13, R52_5607.CR3) 7; (batch13, R52_7811.CR3) 6; (batch13, R52_4884.CR3) 4
+O4 jumps: (batch14, R52_0149.CR3) 7; (batch13, R52_5291.CR3) 1; (batch13, R52_7002.CR3) 1; (batch13, R52_8206.CR3) 1
+O2 clipped stills: (batch14, R52_8559.CR3) 14.0; (batch13, R52_4495.CR3) 13.0; (batch10, R52_4768.CR3) 13.0; (batch11, R52_6633.CR3) 10.0; (batch10, R52_3891.CR3) 9.0; (batch14, R52_8910.CR3) 9.0
+O5 lens far from box stills: (batch14, R52_0043.CR3) 10.0; (batch14, R52_2683.CR3) 9.0; (batch10, R52_5123.CR3) 8.0; (batch10, R52_3971.CR3) 7.0; (batch14, R52_8559.CR3) 7.0; (batch14, R52_2808.CR3) 6.0
+O1 strip/EXIF: (batch14, R52_0263.CR3) 1.0; (batch7, R52_2339.CR3) 1.0; (batch14, R52_2039.CR3) 1.0
+
+Garbage takeoffs (O7):
+        tk   batch        file0   setting  f_n  f_nonadv  f_jumps  fmt_bad
+batch13:55 batch13 R52_8206.CR3 TS+0 AD+2   69         8        1        0
+batch14:11 batch14 R52_0149.CR3 TS+0 AD-2    7        24        7        0
+batch14:46 batch14 R52_3918.CR3 TS+0 AD-2    1         0        0        1
+
+X1 exclusions (O7 or >= 20% of box-on stills O1/O2):
+        tk   batch        file0   setting  n_on  o1   o2  garbage
+batch13:14 batch13 R52_4495.CR3 TS+0 AD-2  50.0 0.0 13.0    False
+batch13:55 batch13 R52_8206.CR3 TS+0 AD+2  49.0 0.0  0.0     True
+batch14:11 batch14 R52_0149.CR3 TS+0 AD-2   NaN NaN  NaN     True
+batch14:46 batch14 R52_3918.CR3 TS+0 AD-2   NaN NaN  NaN     True
+ batch14:5 batch14 R52_8559.CR3 TS+0 AD-2  66.0 0.0 14.0    False
+
+O5 episodes (box on, lens >= 40 mm from the box for >= 3 stills, not after a head reversal): stills 169 takeoffs 40
+batch
+batch10     4
+batch11     4
+batch12     1
+batch14    29
+batch15     2
+              batch          file   n  med_zf_minus_zb
+tk                                                    
+batch14:66  batch14  R52_0058.CR3  10             57.0
+batch14:36  batch14  R52_2714.CR3   9            -43.0
+batch10:17  batch10  R52_5167.CR3   8            -54.5
+batch10:5   batch10  R52_4026.CR3   7            -54.0
+batch14:5   batch14  R52_8580.CR3   7            -41.0
+batch12:31  batch12  R52_2958.CR3   6             44.5
+batch11:45  batch11  R52_9458.CR3   6            -58.0
+batch14:38  batch14  R52_2825.CR3   6             63.5
+batch14:14  batch14  R52_0352.CR3   6             52.0
+batch10:4   batch10  R52_3906.CR3   5             45.0
+batch14:10  batch14  R52_9232.CR3   5             76.0
+batch14:53  batch14  R52_9310.CR3   5             45.0
+batch14:71  batch14  R52_0695.CR3   4             67.0
+batch14:20  batch14  R52_1078.CR3   4             45.5
+batch14:27  batch14  R52_1553.CR3   4             52.5

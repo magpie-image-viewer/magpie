@@ -1,0 +1,2 @@
+head box (exact square): judged images 376, soft 0.230, soft & clutter-sharp 0.166 [0.126,0.209], among soft 0.72
+body box: judged images 155, soft 0.411, soft & clutter-sharp 0.269 [0.173,0.375], among soft 0.65

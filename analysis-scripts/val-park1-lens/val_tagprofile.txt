@@ -1,0 +1,61 @@
+bursts 118  with skip between frames 0 and 1: 8
+
+raw-tag share >= 1 DOF from the late (j>=6) raw median, by j:
+j          0      1      2      3      4      5      6    7    8      9      10
+skip01                                                                         
+False   0.145  0.164  0.164  0.164  0.109  0.109  0.109  0.1  0.1  0.055  0.036
+True    0.000  0.000  0.000  0.000  0.000  0.000  0.000  0.0  0.0  0.000  0.000
+
+median |o| raw tag by j:
+j         0     1     2     3     4     5     6     7     8     9     10
+skip01                                                                  
+False   0.19  0.18  0.16  0.15  0.16  0.15  0.08  0.11  0.11  0.10  0.10
+True    0.18  0.18  0.18  0.18  0.16  0.11  0.08  0.11  0.02  0.07  0.04
+
+frame interval (s) by j, all kept frames:
+j      
+0  0.03      NaN
+   0.04      NaN
+   0.06      NaN
+   0.62      NaN
+   0.56      NaN
+   0.07      NaN
+1  0.03    139.0
+   0.04     66.0
+   0.06     51.0
+   0.62      NaN
+   0.56      NaN
+   0.07      NaN
+2  0.03    182.0
+   0.04     85.0
+   0.06      NaN
+   0.62      1.0
+   0.56      NaN
+   0.07      NaN
+3  0.03    172.0
+   0.04     92.0
+   0.06      NaN
+   0.62      NaN
+   0.56      1.0
+   0.07      NaN
+4  0.03    173.0
+   0.04     84.0
+   0.06      2.0
+   0.62      NaN
+   0.56      NaN
+   0.07      NaN
+5  0.03    164.0
+   0.04     88.0
+   0.06      NaN
+   0.62      NaN
+   0.56      NaN
+   0.07      1.0
+6  0.03    163.0
+   0.04     86.0
+   0.06      3.0
+   0.62      NaN
+   0.56      NaN
+   0.07      NaN
+
+bursts with j=1 skip by set: {'sum': {'JAY': 1, 'NT': 13, 'NTnj': 2, 'SHORT': 30, 'TO': 13, 'TOair': 4, 'UNC': 2}, 'size': {'JAY': 2, 'NT': 124, 'NTnj': 5, 'SHORT': 31, 'TO': 91, 'TOair': 10, 'UNC': 8}}
+median gap to previous burst (s): skip 7.569999933242798  no skip 7.559999942779541

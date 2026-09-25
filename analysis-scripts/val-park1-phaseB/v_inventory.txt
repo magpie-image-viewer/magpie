@@ -1,0 +1,34 @@
+frames 7389 bursts (1-s gap) 294 WAT-off frames 730
+bursts partly WAT-off: 0  mixed-setting bursts: 0
+candidates (>=10 fr, WAT on): 238 frames 6477
+           bursts  runs
+sett                   
+TS+0 AD+2      27     3
+TS+2 AD+0       2     1
+TS+2 AD+2      82     6
+TS-2 AD+0      24     1
+TS-2 AD+2     103     8
+key vs my candidates: {'both': 238, 'left_only': 0, 'right_only': 0}
+set mismatch 0  run mismatch 0  n mismatch 0  ext mismatch 0  mixed-ext bursts 0
+fd_m (key) vs my median fd: max |diff| m 0.0
+key frames 6477  B mismatch 0  frame-index mismatch 0  set mismatch 0
+ run      sett  bursts        fd      ext  B0  B1
+   1 TS-2 AD+2      23 14.357909 0.000000   0  26
+   2 TS+2 AD+2      20  8.619039 0.000000  27  47
+   3 TS-2 AD+2      11 12.959826 0.000000  48  59
+   4 TS+2 AD+2      29 15.399453 0.724138  60  88
+   5 TS-2 AD+2      15  6.842672 0.466667  89 117
+   6 TS+2 AD+2      10 18.762851 0.000000 118 127
+   7 TS-2 AD+2       6  9.702822 0.000000 128 133
+   8 TS+0 AD+2      12  7.415242 0.000000 134 145
+   9 TS+2 AD+2       6  7.653239 0.000000 146 152
+  10 TS+0 AD+2      11  8.604816 0.000000 153 163
+  11 TS-2 AD+2      28  9.150298 0.000000 164 196
+  12 TS-2 AD+0      24 12.659027 0.000000 200 229
+  13 TS+2 AD+2       5 20.615285 0.000000 230 235
+  14 TS-2 AD+2       4 65.856893 0.000000 236 245
+  15 TS+0 AD+2       4 50.401051 0.000000 247 250
+  16 TS-2 AD+2      12 56.680900 0.000000 251 262
+  17 TS+2 AD+0       2 39.888132 0.000000 263 264
+  18 TS+2 AD+2      12 64.145250 0.000000 265 277
+  19 TS-2 AD+2       4 49.380350 1.000000 288 293

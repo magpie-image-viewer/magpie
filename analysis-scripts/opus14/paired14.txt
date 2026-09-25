@@ -1,0 +1,44 @@
+matched pairs 34 in block pairs {(0, 0): 5, (0, 1): 5, (1, 0): 4, (1, 2): 5, (1, 3): 5, (1, 4): 5, (1, 5): 5}
+P        -2 13/34  +2 3/34  both 1  only -2 12  only +2 2  McNemar exact p = 0.013   RD -29.4 pts, boot pairs [-47.1, -8.8], cluster(block pair) [-52.9, -5.7]
+S_floor  -2 13/34  +2 5/34  both 1  only -2 12  only +2 4  McNemar exact p = 0.077   RD -23.5 pts, boot pairs [-44.1, +0.0], cluster(block pair) [-48.6, +0.0]
+S_len3   -2 18/34  +2 13/34  both 6  only -2 12  only +2 7  McNemar exact p = 0.359   RD -14.7 pts, boot pairs [-41.2, +11.8], cluster(block pair) [-44.1, +11.4]
+S_60     -2 4/34  +2 0/34  both 0  only -2 4  only +2 0  McNemar exact p = 0.125   RD -11.8 pts, boot pairs [-23.5, -2.9], cluster(block pair) [-29.4, +0.0]
+S_an13   -2 11/34  +2 5/34  both 4  only -2 7  only +2 1  McNemar exact p = 0.070   RD -17.6 pts, boot pairs [-32.4, -2.9], cluster(block pair) [-37.5, +0.0]
+
+metric             n    diff          boot pairs            cluster  signflip_p   (+2 - -2, matched pairs)
+on_share          34    -2.3  [   -9.6,   +5.3] [   -8.4,   +3.6]  0.568
+first_loss        34  -673.6  [-1319.2,  -18.3] [-1132.4, -288.9]  0.048
+boxlag            34    -1.3  [   -4.3,   +1.7] [   -3.8,   +1.0]  0.418
+ifx               34    +5.1  [   -0.3,  +10.5] [   +0.3,  +10.1]  0.080
+absx              34    -3.2  [   -5.7,   -0.8] [   -6.8,   -0.1]  0.015
+al_allx           34    +4.2  [   +1.3,   +7.0] [   +1.0,   +7.5]  0.008
+al2x              34    +5.1  [   +1.9,   +8.2] [   +2.0,   +7.9]  0.003
+al4               33    +5.4  [   -1.0,  +11.6] [   +0.1,  +11.0]  0.100
+al_acc            34    +3.0  [   -1.1,   +7.1] [   -1.5,   +7.4]  0.163
+al_dec            34    +6.1  [   +2.9,   +9.3] [   +2.1,   +9.5]  0.001
+p90               34   -11.1  [  -18.2,   -4.9] [  -22.6,   -2.0]  0.002
+frac_behind40     34    -4.9  [   -8.4,   -1.5] [  -10.4,   -0.0]  0.011
+tau_x             34   -11.8  [  -23.5,   -1.1] [  -17.8,   -5.7]  0.049
+tau_fb            34    -9.0  [  -20.4,   +0.9] [  -15.1,   -3.9]  0.113
+tau_bh            34    -0.8  [   -5.3,   +3.8] [   -5.6,   +4.0]  0.761
+f_minus_b         34    +3.1  [   -0.7,   +6.7] [   -1.7,   +7.9]  0.122
+P_len             34    -1.6  [   -2.9,   -0.2] [   -3.6,   +0.1]  0.038
+
+all 30 paths (per-path mean of +2 minus mean of -2, sessions mixed for paths 0-14):
+  on_share            -0.6  sign-flip p = 0.852
+  first_loss        -508.4  sign-flip p = 0.151
+  boxlag              -1.4  sign-flip p = 0.359
+  ifx                 +4.7  sign-flip p = 0.087
+  absx                -2.3  sign-flip p = 0.077
+  al_allx             +4.1  sign-flip p = 0.010
+  al2x                +5.0  sign-flip p = 0.004
+  al4                 +4.1  sign-flip p = 0.204
+  al_acc              +2.4  sign-flip p = 0.244
+  al_dec              +6.5  sign-flip p = 0.000
+  p90                 -8.5  sign-flip p = 0.021
+  frac_behind40       -3.3  sign-flip p = 0.097
+  tau_x              -11.8  sign-flip p = 0.028
+  tau_fb             -10.6  sign-flip p = 0.049
+  tau_bh              +0.6  sign-flip p = 0.822
+  f_minus_b           +2.3  sign-flip p = 0.235
+  P_len               -1.1  sign-flip p = 0.160

@@ -1,0 +1,112 @@
+(a) bursts TS-2 51 (8 runs), TS+2 52 (6 runs)
+set      TS+2 AD+2  TS-2 AD+2
+clutter                      
+clear           13          9
+dense            8          8
+some            31         34
+
+  outcome     TS-2 mean  TS+2 mean   diff (unstratified) [CI] p_run  | clutter-stratified diff [CI] p_run  MDE
+  exc1          0.619      0.677   +0.058 [-0.399, +0.565] 0.823  | +0.056 [-0.473, +0.564] 0.836  0.729  (3003 splits)
+  held1         0.248      0.273   +0.025 [-0.267, +0.368] 0.884  | +0.021 [-0.316, +0.320] 0.908  0.460  (3003 splits)
+  off1          0.065      0.082   +0.017 [-0.044, +0.081] 0.650  | +0.017 [-0.057, +0.085] 0.684  0.102  (3003 splits)
+  n_exc1        0.412      0.481   +0.069 [-0.195, +0.386] 0.633  | +0.073 [-0.226, +0.390] 0.618  0.427  (3003 splits)
+
+  per clutter stratum (bursts TS-2 / TS+2; mean exc1 /s; held1 /s; off1)
+                   bursts  runs   exc1  held1   off1
+clutter set                                         
+clear   TS+2 AD+2      13     5  1.125  0.513  0.130
+        TS-2 AD+2       9     6  0.167  0.000  0.011
+dense   TS+2 AD+2       8     4  0.250  0.250  0.042
+        TS-2 AD+2       8     3  1.144  0.703  0.184
+some    TS+2 AD+2      31     5  0.599  0.178  0.073
+        TS-2 AD+2      34     6  0.615  0.206  0.051
+  episodes: dur_fr TS-2 3.14 (n 21) vs TS+2 3.84 (n 25): +0.70, run permutation p 0.314
+  episodes: ret1 TS-2 0.33 (n 21) vs TS+2 0.32 (n 25): -0.01, run permutation p 0.943
+  held episodes: dur TS-2 2.11 (n 9) vs TS+2 2.30 (n 10)
+  per-run exc1 rate (pooled) and held1:
+ run       set  bursts  n_exc1  n_held  time  ground  exc1_rate  held_rate
+ 1.0 TS-2 AD+2      17    11.0     6.0  9.83    0.88       1.12       0.61
+ 2.0 TS+2 AD+2      19     9.0     3.0 11.17    1.00       0.81       0.27
+ 3.0 TS-2 AD+2       6     4.0     2.0  3.53    1.00       1.13       0.57
+ 4.0 TS+2 AD+2      12     7.0     3.0 15.13    0.83       0.46       0.20
+ 5.0 TS-2 AD+2       5     1.0     0.0  6.40    0.00       0.16       0.00
+ 6.0 TS+2 AD+2       9     6.0     4.0  6.77    1.00       0.89       0.59
+ 7.0 TS-2 AD+2       2     0.0     0.0  1.20    0.50       0.00       0.00
+ 9.0 TS+2 AD+2       1     0.0     0.0  0.50    0.00       0.00       0.00
+11.0 TS-2 AD+2      15     5.0     1.0 11.50    0.13       0.43       0.09
+13.0 TS+2 AD+2       4     3.0     0.0  3.10    1.00       0.97       0.00
+14.0 TS-2 AD+2       1     0.0     0.0  0.57    1.00       0.00       0.00
+16.0 TS-2 AD+2       4     0.0     0.0  2.17    1.00       0.00       0.00
+18.0 TS+2 AD+2       7     0.0     0.0  5.03    0.14       0.00       0.00
+19.0 TS-2 AD+2       1     0.0     0.0  0.57    1.00       0.00       0.00
+
+(b) direction of perched excursions (tool sign of the peak; near = lens in front of the bird)
+
+-- exc1: 53 episodes in 39 bursts / 11 runs; near share 0.42 [0.26, 0.59]
+                    episodes  bursts  runs  near  peak_med
+area                                                      
+Flexible Zone AF 1        40      29    10  0.48      1.69
+Spot AF                   13      10     4  0.23      1.67
+        episodes  bursts  runs  near  peak_med
+watoff                                        
+False         52      38    11  0.42      1.63
+True           1       1     1  0.00      1.87
+         episodes  bursts  runs  near  peak_med
+clutter                                        
+clear          14      10     7  0.36      2.17
+dense           8       5     2  0.50      1.39
+some           31      24     8  0.42      1.55
+         episodes  bursts  runs  near  peak_med
+scene                                          
+branch          2       2     2  0.50      2.59
+foliage         5       5     3  0.60      1.87
+ground         46      32     9  0.39      1.63
+       episodes  bursts  runs  near  peak_med
+held                                         
+False        30      24    10   0.5      2.18
+True         23      18     9   0.3      1.22
+           episodes  bursts  runs  near  peak_med
+set                                              
+TS+0 AD+2         1       1     1  1.00      2.16
+TS+2 AD+2        25      18     4  0.32      1.80
+TS-2 AD+0         2       2     1  0.50      1.83
+TS-2 AD+2        25      18     5  0.48      1.33
+  Spot - FZ1 near share (burst means), within 3 runs holding both (8 bursts): +0.17, p 0.877
+
+-- exc05: 153 episodes in 80 bursts / 16 runs; near share 0.44 [0.37, 0.53]
+                    episodes  bursts  runs  near  peak_med
+area                                                      
+Flexible Zone AF 1        94      50    11  0.47      0.89
+Spot AF                   59      30    11  0.41      0.77
+        episodes  bursts  runs  near  peak_med
+watoff                                        
+False        148      78    16  0.44      0.81
+True           5       2     1  0.60      0.80
+         episodes  bursts  runs  near  peak_med
+clutter                                        
+clear          29      16    10  0.41      0.91
+dense          20      11     6  0.55      0.90
+some          104      53    11  0.43      0.77
+         episodes  bursts  runs  near  peak_med
+scene                                          
+branch         10       5     4  0.60      0.83
+foliage        40      21     7  0.45      0.74
+ground        103      54    11  0.43      0.89
+       episodes  bursts  runs  near  peak_med
+held                                         
+False        75      52    13  0.48      0.93
+True         78      50    13  0.41      0.72
+           episodes  bursts  runs  near  peak_med
+set                                              
+TS+0 AD+2         8       5     3  0.50      0.84
+TS+2 AD+0         1       1     1  1.00      0.67
+TS+2 AD+2        62      32     5  0.39      0.88
+TS-2 AD+0        13       6     1  0.54      0.71
+TS-2 AD+2        69      36     6  0.46      0.76
+  Spot - FZ1 near share (burst means), within 6 runs holding both (31 bursts): -0.05, p 0.676
+
+-- burst-start offsets >= 1 DOF (lens_start.py): 24; near 10, far 14; by area:
+                     n  near  far
+area                             
+Flexible Zone AF 1  20     7   13
+Spot AF              4     3    1

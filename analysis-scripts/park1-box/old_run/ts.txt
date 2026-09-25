@@ -1,0 +1,87 @@
+first two takeoffs of the session in time order: [1, 2] (alternative reading: first two with t0 >= 1: [np.int64(1), np.int64(3)] )
+
+== Part A: pre-declared secondary endpoint, share of frames t0..t0+14 with the box on the bird
+runs per arm: {'TS+2 AD+2': array([ 4.,  9., 13., 18.]), 'TS-2 AD+2': array([ 1.,  3.,  5.,  7., 11., 16., 19.])}
+primary sample             n 35 vs 24 (runs 7 vs 4): TS-2 0.60  TS+2 0.42  diff(+2 - -2) -0.18 [-0.37, +0.01] (takeoffs), [-0.48, +0.34] (runs); perm p 0.082; MDE 0.28
+      stratified by block: p 0.100
+      stratified by clutter: p 0.106
+      run-level exact permutation (burst-weighted means): diff -0.18, p 0.421 over 330 splits
+      run-level exact permutation (run means, each run weighs 1): diff -0.13, p 0.527
+>= 3 rated frames          n 35 vs 24 (runs 7 vs 4): TS-2 0.60  TS+2 0.42  diff(+2 - -2) -0.18 [-0.37, +0.03] (takeoffs), [-0.48, +0.33] (runs); perm p 0.082; MDE 0.28
+      run-level exact permutation (burst-weighted means): diff -0.18, p 0.421 over 330 splits
+      run-level exact permutation (run means, each run weighs 1): diff -0.13, p 0.527
+fly only                   n 14 vs 11 (runs 6 vs 4): TS-2 0.41  TS+2 0.31  diff(+2 - -2) -0.09 [-0.31, +0.14] (takeoffs), [-0.37, +0.38] (runs); perm p 0.445; MDE 0.32
+      stratified by block: p 0.372
+      run-level exact permutation (burst-weighted means): diff -0.09, p 0.562 over 210 splits
+      run-level exact permutation (run means, each run weighs 1): diff +0.04, p 0.810
+hop only                   n 19 vs 13 (runs 7 vs 3): TS-2 0.76  TS+2 0.50  diff(+2 - -2) -0.26 [-0.55, +0.03] (takeoffs), [-0.62, +0.30] (runs); perm p 0.079; MDE 0.40
+      stratified by block: p 0.208
+      run-level exact permutation (burst-weighted means): diff -0.26, p 0.458 over 120 splits
+      run-level exact permutation (run means, each run weighs 1): diff -0.11, p 0.658
+distance 6-25 m            n 27 vs 20 (runs 5 vs 3): TS-2 0.54  TS+2 0.30  diff(+2 - -2) -0.24 [-0.43, -0.05] (takeoffs), [-0.48, +0.09] (runs); perm p 0.026; MDE 0.27
+      stratified by block: p 0.059
+      run-level exact permutation (burst-weighted means): diff -0.24, p 0.196 over 56 splits
+      run-level exact permutation (run means, each run weighs 1): diff -0.18, p 0.339
+bare lens only             n 30 vs 11 (runs 6 vs 4): TS-2 0.58  TS+2 0.59  diff(+2 - -2) +0.01 [-0.26, +0.27] (takeoffs), [-0.46, +0.40] (runs); perm p 0.937; MDE 0.38
+      stratified by block: p 0.944
+      run-level exact permutation (burst-weighted means): diff +0.01, p 0.943 over 210 splits
+      run-level exact permutation (run means, each run weighs 1): diff -0.13, p 0.571
+clutter some/dense         n 29 vs 23 (runs 6 vs 4): TS-2 0.52  TS+2 0.39  diff(+2 - -2) -0.13 [-0.33, +0.08] (takeoffs), [-0.41, +0.39] (runs); perm p 0.203; MDE 0.29
+      stratified by block: p 0.118
+      stratified by clutter: p 0.190
+      run-level exact permutation (burst-weighted means): diff -0.13, p 0.519 over 210 splits
+      run-level exact permutation (run means, each run weighs 1): diff -0.07, p 0.738
+light birds only           n 26 vs 19 (runs 5 vs 2): TS-2 0.50  TS+2 0.29  diff(+2 - -2) -0.21 [-0.40, -0.02] (takeoffs), [-0.46, +0.11] (runs); perm p 0.058; MDE 0.28
+      stratified by block: p 0.215
+      run-level exact permutation (burst-weighted means): diff -0.21, p 0.238 over 21 splits
+      run-level exact permutation (run means, each run weighs 1): diff -0.25, p 0.381
+first-2 = B1 + B3          n 34 vs 24 (runs 7 vs 4): TS-2 0.58  TS+2 0.42  diff(+2 - -2) -0.17 [-0.35, +0.03] (takeoffs), [-0.46, +0.35] (runs); perm p 0.104; MDE 0.28
+      run-level exact permutation (burst-weighted means): diff -0.17, p 0.470 over 330 splits
+      run-level exact permutation (run means, each run weighs 1): diff -0.12, p 0.539
+
+   covariates per arm (takeoffs): 
+            n   fly  dense  clear  light     fd  ext14  spot  bird_px
+set                                                                  
+TS+2 AD+2  24  0.46   0.29   0.04   0.79  15.31   0.54  0.96  1448.13
+TS-2 AD+2  35  0.40   0.26   0.17   0.74  10.16   0.14  0.60  1522.35
+
+   type-reweighted (mean of fly and hop arms within each TS):
+     TS-2 AD+2  fly 0.41 (n=14)  hop 0.76 (n=19)  -> balanced 0.59
+     TS+2 AD+2  fly 0.31 (n=11)  hop 0.50 (n=13)  -> balanced 0.41
+
+== Part B (exploratory): fate at first loss and KM by TS (same sample)
+fate       followed  moved  multi  perch  All
+set                                          
+TS+2 AD+2         5     10      4      5   24
+TS-2 AD+2        13      9      1     12   35
+All              18     19      5     17   59
+  TS-2 AD+2  S(2)=0.77 S(5)=0.49 S(10)=0.40 S(14)=0.37 ; lost: perch share 0.55 of lost
+  TS+2 AD+2  S(2)=0.58 S(5)=0.50 S(10)=0.25 S(14)=0.20 ; lost: perch share 0.26 of lost
+  share of lost takeoffs with fate perch: TS-2 0.55 TS+2 0.26 diff -0.28 perm p 0.112 (run-level p 0.200)
+  share of lost takeoffs with fate moved: TS-2 0.41 TS+2 0.53 diff +0.12 perm p 0.536 (run-level p 0.643)
+
+== Part C (exploratory): perched frames, TS -2 vs +2 at A/D +2 (burst-phases: no-takeoff all + takeoff pre)
+  -- all: bursts 92 vs 77, runs 8 vs 6
+     jumps/s           TS-2 0.658 TS+2 0.895 diff +0.238 [-0.934, +1.526] run-perm p 0.703 (3003) | burst perm within clutter x tone p 0.465
+     flips/s           TS-2 2.058 TS+2 1.686 diff -0.372 [-1.686, +0.845] run-perm p 0.557 (3003) | burst perm within clutter x tone p 0.317
+     no-subject share  TS-2 0.054 TS+2 0.032 diff -0.022 [-0.092, +0.043] run-perm p 0.464 (3003) | burst perm within clutter x tone p 0.393
+     head share        TS-2 0.579 TS+2 0.614 diff +0.035 [-0.249, +0.305] run-perm p 0.805 (3003) | burst perm within clutter x tone p 0.561
+     frozen share      TS-2 0.068 TS+2 0.057 diff -0.010 [-0.065, +0.049] run-perm p 0.823 (3003) | burst perm within clutter x tone p 0.619
+  -- clutter some/dense: bursts 76 vs 63, runs 8 vs 6
+     jumps/s           TS-2 0.700 TS+2 1.025 diff +0.325 [-1.063, +1.963] run-perm p 0.698 (3003) | burst perm within clutter x tone p 0.407
+     flips/s           TS-2 2.175 TS+2 1.919 diff -0.256 [-1.732, +1.088] run-perm p 0.715 (3003) | burst perm within clutter x tone p 0.569
+     no-subject share  TS-2 0.066 TS+2 0.039 diff -0.026 [-0.127, +0.053] run-perm p 0.461 (3003) | burst perm within clutter x tone p 0.452
+     head share        TS-2 0.559 TS+2 0.612 diff +0.053 [-0.288, +0.368] run-perm p 0.746 (3003) | burst perm within clutter x tone p 0.439
+     frozen share      TS-2 0.076 TS+2 0.058 diff -0.018 [-0.083, +0.051] run-perm p 0.718 (3003) | burst perm within clutter x tone p 0.480
+  -- clutter dense: bursts 20 vs 15, runs 4 vs 4
+     jumps/s           TS-2 0.207 TS+2 0.000 diff -0.207 [-0.527, +0.000] run-perm p 0.114 (70) | burst perm within clutter x tone p 0.415
+     flips/s           TS-2 2.379 TS+2 0.146 diff -2.233 [-3.384, -0.692] run-perm p 0.029 (70) | burst perm within clutter x tone p 0.001
+     no-subject share  TS-2 0.035 TS+2 0.073 diff +0.038 [-0.094, +0.206] run-perm p 0.514 (70) | burst perm within clutter x tone p 0.596
+     head share        TS-2 0.479 TS+2 0.243 diff -0.235 [-0.527, +0.202] run-perm p 0.229 (70) | burst perm within clutter x tone p 0.129
+     frozen share      TS-2 0.111 TS+2 0.096 diff -0.015 [-0.164, +0.191] run-perm p 0.771 (70) | burst perm within clutter x tone p 0.854
+  -- clutter clear: bursts 16 vs 14, runs 6 vs 5
+     jumps/s           TS-2 0.421 TS+2 0.400 diff -0.021 [-1.190, +0.794] run-perm p 0.955 (462) | burst perm within clutter x tone p 0.972
+     flips/s           TS-2 1.402 TS+2 0.800 diff -0.602 [-1.903, +0.954] run-perm p 0.394 (462) | burst perm within clutter x tone p 0.184
+     no-subject share  TS-2 0.000 TS+2 0.000 diff +0.000 [+0.000, +0.000] run-perm p 1.000 (462) | burst perm within clutter x tone p 1.000
+     head share        TS-2 0.669 TS+2 0.623 diff -0.046 [-0.544, +0.290] run-perm p 0.820 (462) | burst perm within clutter x tone p 0.749
+     frozen share      TS-2 0.027 TS+2 0.055 diff +0.027 [-0.029, +0.079] run-perm p 0.333 (462) | burst perm within clutter x tone p 0.263

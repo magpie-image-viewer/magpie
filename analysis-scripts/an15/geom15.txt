@@ -1,0 +1,16 @@
+
+===== batch7: perched z_head / turn per takeoff, time order =====
+  TS -2: perched z_head median 915 (range 786-932), turn median -31.3 (range -31.8 to -29.6), 14 takeoffs, 19:05:25-19:07:06
+  TS +0: perched z_head median 903 (range 895-907), turn median -31.6 (range -32.1 to -31.1), 16 takeoffs, 19:07:52-19:09:46
+  TS +2: perched z_head median 958 (range 870-961), turn median -30.2 (range -31.4 to -28.5), 15 takeoffs, 19:09:57-19:11:44
+  jumps > 15 mm between consecutive takeoffs: before tk 2 (TS -2, 19:05:30): +120 mm, turn -31.8; before tk 66 (TS +0, 19:07:52): -31 mm, turn -31.5; before tk 93 (TS +2, 19:09:57): -18 mm, turn -30.7; before tk 94 (TS +2, 19:10:03): -18 mm, turn -29.6; before tk 99 (TS +2, 19:10:42): +82 mm, turn -30.2
+  takeoffs without perched stills: 0
+  linear drift of perched z_head: +46 mm over 45 takeoffs; first 5 median 904, last 5 960
+  per takeoff: 1:786/-29.6 2:905/-31.8 3:904/-31.3 4:904/-31.6 5:911/-31.1 6:912/-31.2 7:913/-31.6 8:917/-31.5 9:917/-31.5 10:920/-31.2 11:924/-31.4 12:928/-31.2 13:932/-30.2 14:932/-30.2 66:901/-31.5 67:895/-31.9 68:900/-32.0 69:902/-32.0 70:903/-32.0 71:901/-32.0 72:902/-31.9 73:904/-31.8 74:904/-32.1 75:903/-31.5 76:904/-31.2 77:902/-31.4 78:904/-31.2 79:904/-31.4 80:904/-31.1 81:907/-31.2 93:890/-30.7 94:872/-29.6 95:870/-29.8 96:872/-29.0 97:875/-28.5 98:875/-28.6 99:958/-30.2 100:960/-29.9 101:959/-30.0 102:960/-30.2 103:960/-30.5 104:961/-30.6 105:960/-30.8 106:960/-30.7 107:950/-31.4
+
+===== batch15: perched z_head / turn per takeoff, time order =====
+  TS -2: perched z_head median 790 (range 762-802), turn median -36.5 (range -37.2 to -35.6), 40 takeoffs, 03:49:41-04:00:15
+  TS +2: perched z_head median 789 (range 772-808), turn median -36.6 (range -37.2 to -35.4), 44 takeoffs, 03:49:53-04:00:29
+  jumps > 15 mm between consecutive takeoffs: before tk 6 (TS -2, 03:51:06): -19 mm, turn -35.9
+  takeoffs without perched stills: 1
+  linear drift of perched z_head: +35 mm over 84 takeoffs; first 5 median 772, last 5 800

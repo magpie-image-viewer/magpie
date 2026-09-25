@@ -1,0 +1,8 @@
+rescues re-derived 31 key 31 same set True same zones True
+cant_judge rows with rescue reasons not rescued (reason, zone): Counter({('other_bird', 'out'): 4, ('which_bird', 'out'): 3})
+rescue shift as declared 31  differs (clamped at image edge?) 0
+controls 31 valid source 31 ; bursts with rescues 19 with controls 24 ; controls in a rescue burst 25
+control offsets |max| (sides): 0.29
+pass-B rater rule ok (non-cal): True  cal pass-B raters Counter({'Q2': 6})
+rescues by pass-A list rater Counter({'Q2': 13, 'Q4': 6, 'Q3': 6, 'Q1': 3, 'Q1,Q2,Q3,Q4': 3})
+pass-A cant_judge by rater Counter({'Q2': 29, 'Q1': 22, 'Q4': 16, 'Q3': 11})  zone given Counter({'Q2': 16, 'Q3': 9, 'Q4': 9, 'Q1': 6})

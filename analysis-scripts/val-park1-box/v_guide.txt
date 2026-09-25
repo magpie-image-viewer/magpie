@@ -1,0 +1,31 @@
+WAT-on bursts 269, mapped to B 238
+                               bursts  no_box_frame0
+area               tone                             
+Flexible Zone AF 1 bw              17              0
+                   dark            34              0
+                   jay              6              0
+                   light           56              2
+                   none             2              1
+                   unlabelled      23              2
+Spot AF            bw               8              0
+                   dark            27              0
+                   light           87              4
+                   none             1              0
+                   unlabelled       8              0
+
+jay B190:         file WholeAreaTracking         AFAreaMode af_mode  n_af            af_boxes box_kind  frozen        fd_mm          fd2
+R52_1170.CR3               Off Flexible Zone AF 1  single     1 3836,2238,4468,2742     body       0 27074.292969 25638.378906
+R52_1171.CR3               Off Flexible Zone AF 1  single     1 3828,2258,4460,2762     body       0 27074.292969 24580.345703
+R52_1172.CR3               Off Flexible Zone AF 1  single     1 3814,2286,4446,2790     body       0 25638.378906 24258.566406
+R52_1173.CR3               Off Flexible Zone AF 1  single     1 3808,2308,4440,2812     body       0 24580.345703 24454.201172
+R52_1174.CR3               Off Flexible Zone AF 1  single     1 3800,2336,4432,2840     body       0 24258.566406 24966.714844
+R52_1175.CR3               Off Flexible Zone AF 1  single     1 3800,2344,4432,2848     body       0 24454.201172 24014.060547
+R52_1176.CR3               Off Flexible Zone AF 1  single     1 3800,2344,4432,2848     body       0 24966.714844 24873.625000
+R52_1177.CR3               Off Flexible Zone AF 1  single     1 3800,2344,4432,2848     body       1 24014.060547 24855.089844
+R52_1178.CR3               Off Flexible Zone AF 1  single     1 3800,2344,4432,2848     body       1 24873.625000 24818.103516
+R52_1179.CR3               Off Flexible Zone AF 1  single     1 3800,2344,4432,2848     body       1 24855.089844 25155.000000
+R52_1180.CR3               Off Flexible Zone AF 1  single     1 3800,2344,4432,2848     body       1 24818.103516 25307.685547
+R52_1181.CR3               Off Flexible Zone AF 1   multi    35                 NaN     lost       0 25155.000000          NaN
+R52_1182.CR3               Off Flexible Zone AF 1   multi    35                 NaN     lost       0 25307.685547          NaN
+
+SubjectSwitching values: {'On Subject': np.int64(7389)}

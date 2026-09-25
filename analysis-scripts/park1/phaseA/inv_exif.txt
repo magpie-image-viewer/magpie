@@ -1,0 +1,94 @@
+7389 frames, 294 bursts at gap 1.0s; 2026-09-24 13:51:27.150000 .. 2026-09-24 16:00:00.390000
+
+frames by setting x lens x area x WAT
+set        ext   area                wat
+TS+0 AD+2  bare  Flexible Zone AF 1  Off      22
+                                     On      309
+                 Spot AF             On      423
+TS+2 AD+0  bare  Spot AF             On       46
+TS+2 AD+2  1.4x  Spot AF             On      652
+           bare  Flexible Zone AF 1  On      680
+                 Spot AF             On     1147
+TS-2 AD+0  bare  Flexible Zone AF 1  On      394
+                 Spot AF             On      186
+TS-2 AD+2  1.4x  Flexible Zone AF 1  Off     232
+                                     On      193
+                 Spot AF             Off     110
+                                     On      237
+           bare  Flexible Zone AF 1  Off     144
+                                     On     1333
+                 Spot AF             Off     222
+                                     On     1059
+
+bursts with mixed settings/lens/area/WAT inside: 0
+Empty DataFrame
+Columns: [n, start, first, last, nset, next, narea, nwat]
+Index: []
+
+bursts with any WAT Off frame: 25 (730 frames); partly off: 0
+
+burst length distribution (all bursts)
+n
+(0, 1]           1
+(1, 2]           1
+(2, 5]          11
+(5, 9]          21
+(9, 14]         17
+(14, 16]         4
+(16, 18]        10
+(18, 22]       121
+(22, 25]        30
+(25, 30]        23
+(30, 40]        21
+(40, 60]        20
+(60, 100]        8
+(100, 1000]      6
+
+exact lengths 10..40: {10: 4, 11: 3, 12: 2, 13: 5, 14: 3, 15: 3, 16: 1, 17: 4, 18: 6, 19: 36, 20: 29, 21: 33, 22: 23, 23: 13, 24: 8, 25: 9, 26: 6, 27: 3, 28: 8, 29: 1, 30: 5, 31: 1, 32: 1, 33: 1, 34: 1, 35: 2, 36: 3, 37: 3, 38: 2, 39: 5, 40: 2}
+
+bursts by setting (all / >=10 frames / >=10 and WAT on)
+           all  ge10  ge10_WATon
+set                             
+TS+0 AD+2   28    28          27
+TS+2 AD+0    2     2           2
+TS+2 AD+2   86    82          82
+TS-2 AD+0   33    24          24
+TS-2 AD+2  145   124         103
+
+>=10 frames, WAT on: set x ext x area
+set        ext   area              
+TS+0 AD+2  bare  Flexible Zone AF 1    10
+                 Spot AF               17
+TS+2 AD+0  bare  Spot AF                2
+TS+2 AD+2  1.4x  Spot AF               21
+           bare  Flexible Zone AF 1    30
+                 Spot AF               31
+TS-2 AD+0  bare  Flexible Zone AF 1    17
+                 Spot AF                7
+TS-2 AD+2  1.4x  Flexible Zone AF 1     4
+                 Spot AF                7
+           bare  Flexible Zone AF 1    54
+                 Spot AF               38
+
+run structure (bursts >= 10 frames, WAT on; run = consecutive same TS/AD): 19 runs
+           set  nb  frames                      t0                      t1        ext                        area     fl    fn
+run                                                                                                                           
+1    TS-2 AD+2  23     543 2026-09-24 13:51:27.150 2026-09-24 14:02:45.800       bare          Flexible Zone AF 1  500.0   7.1
+2    TS+2 AD+2  20     417 2026-09-24 14:03:14.100 2026-09-24 14:06:43.280       bare          Flexible Zone AF 1  500.0   7.1
+3    TS-2 AD+2  11     237 2026-09-24 14:07:03.900 2026-09-24 14:12:52.340       bare  Flexible Zone AF 1/Spot AF  500.0   7.1
+4    TS+2 AD+2  29     943 2026-09-24 14:13:30.160 2026-09-24 14:20:51.360  1.4x/bare                     Spot AF  700.0  10.0
+5    TS-2 AD+2  15     418 2026-09-24 14:21:02.860 2026-09-24 14:43:15.600  1.4x/bare  Flexible Zone AF 1/Spot AF  500.0   7.1
+6    TS+2 AD+2  10     242 2026-09-24 14:47:39.860 2026-09-24 14:54:45.940       bare  Flexible Zone AF 1/Spot AF  500.0   7.1
+7    TS-2 AD+2   6     132 2026-09-24 14:55:09.170 2026-09-24 14:58:10.430       bare          Flexible Zone AF 1  500.0   7.1
+8    TS+0 AD+2  12     271 2026-09-24 14:58:19.540 2026-09-24 15:00:04.480       bare  Flexible Zone AF 1/Spot AF  500.0   7.1
+9    TS+2 AD+2   6     138 2026-09-24 15:00:13.090 2026-09-24 15:01:38.020       bare                     Spot AF  500.0   7.1
+10   TS+0 AD+2  11     297 2026-09-24 15:02:28.750 2026-09-24 15:05:50.010       bare                     Spot AF  500.0   7.1
+11   TS-2 AD+2  28     729 2026-09-24 15:06:05.270 2026-09-24 15:15:10.150       bare  Flexible Zone AF 1/Spot AF  500.0   7.1
+12   TS-2 AD+0  24     525 2026-09-24 15:20:39.260 2026-09-24 15:26:36.470       bare  Flexible Zone AF 1/Spot AF  500.0   7.1
+13   TS+2 AD+2   5     146 2026-09-24 15:31:12.780 2026-09-24 15:35:34.020       bare          Flexible Zone AF 1  500.0   7.1
+14   TS-2 AD+2   4     117 2026-09-24 15:35:46.530 2026-09-24 15:39:50.180       bare          Flexible Zone AF 1  500.0   7.1
+15   TS+0 AD+2   4     164 2026-09-24 15:46:37.490 2026-09-24 15:47:24.440       bare          Flexible Zone AF 1  500.0   7.1
+16   TS-2 AD+2  12     380 2026-09-24 15:47:34.580 2026-09-24 15:52:32.670       bare  Flexible Zone AF 1/Spot AF  500.0   7.1
+17   TS+2 AD+0   2      46 2026-09-24 15:52:48.110 2026-09-24 15:52:54.790       bare                     Spot AF  500.0   7.1
+18   TS+2 AD+2  12     570 2026-09-24 15:54:39.140 2026-09-24 15:56:45.150       bare                     Spot AF  500.0   7.1
+19   TS-2 AD+2   4     162 2026-09-24 15:59:15.740 2026-09-24 16:00:00.390       1.4x                     Spot AF  700.0  10.0

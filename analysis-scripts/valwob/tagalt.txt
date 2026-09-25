@@ -1,0 +1,11 @@
+alternating float-tag steps (both >= 3 mm) per window of ~6 tag values:
+                    windows  mean_alt  any_alt  two_plus
+kind                                                    
+F1 episode              123     1.545    0.829     0.634
+flight, no episode     2595     0.424    0.297     0.108
+perched (6 stills)       95     0.400    0.253     0.105
+   F1 episode: share with >= 2 tag alternations 0.634 [0.560, 0.715]
+   flight, no episode: share with >= 2 tag alternations 0.108 [0.096, 0.122]
+
+F1 episodes: median |step| float tag 11.1 mm vs strip 18.0 mm; per-episode ratio median 0.57 (IQR 0.34-0.84)
+all box-on flight strip steps of 10-30 mm: float |step| (lag 2) / strip |step| median 0.62

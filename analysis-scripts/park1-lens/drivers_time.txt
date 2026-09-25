@@ -1,0 +1,1 @@
+python3 lens_drivers.py > drivers.txt 2>&1  18.24s user 0.02s system 99% cpu 18.287 total

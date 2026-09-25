@@ -1,0 +1,31 @@
+== (1) box events (perched phases: perch + pre)
+         n  bursts    med    big
+ev                              
+b2h     79      62  0.350  0.114
+ctrl  1738     181  0.280  0.112
+h2b     80      56  0.408  0.112
+jump    53      22  0.628  0.377
+  h2b: bursts 48 event-control max|move| -0.007 [-0.140,+0.098] DOF; share>=1 -0.045 [-0.141,+0.025]
+  b2h: bursts 56 event-control max|move| +0.049 [-0.059,+0.196] DOF; share>=1 -0.001 [-0.056,+0.060]
+  jump: bursts 20 event-control max|move| +0.158 [-0.007,+0.597] DOF; share>=1 +0.132 [-0.003,+0.316]
+
+== (2) lens speed
+  all: steps 5688; max step 12.9 local DOF (1426 mm at 8.1 m, B176); max 0.466 D/s (B176, 1426 mm at 8.1 m); p99 0.119 D/s
+  perched NT/JAY/pre: steps 3437; max step 3.4 local DOF (734 mm at 11.3 m, B17); max 0.354 D/s (B125, 2207 mm at 15.6 m); p99 0.080 D/s
+  post: steps 1683; max step 12.9 local DOF (1426 mm at 8.1 m, B176); max 0.466 D/s (B176, 1426 mm at 8.1 m); p99 0.152 D/s
+  steps >= 4 local DOF: 9  by phase: {'post': 7, 'unc': 2}
+
+== (3) lens range (perched phases perch + pre)
+  fd2 / phase median: min 0.723 max 1.187; lens min 3.53 m max 83.8 m; phases 210; phases reaching |o| >= 3: 11
+
+== (4) direction of perched exc1 episodes
+  n 53 (39 bursts, 11 runs): near share 0.42 [0.25,0.59]; FZ1 0.47 (n 40) Spot 0.23
+  burst-averaged near share 0.45 [0.26,0.64] (each burst weighted equally)
+
+== (5) drivers on off1 (NT + JAY)
+  dark vs light: -0.049 [-0.124,+0.031] p within run 0.207 (5 runs)
+  clutter dense vs clear: +0.027 [-0.101,+0.182]
+  MeasuredEV Spearman with off1: +0.30 [+0.03,+0.50]; within ground +0.21, within other +0.13; median EV ground 11.75 other 10.25
+
+== (6) scaling of |peak| mm with distance (perched exc1, fl 500, N 7.1)
+  n 42, slope 2.25 (2 = constant in DOF units)

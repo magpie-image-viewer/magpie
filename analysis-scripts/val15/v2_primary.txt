@@ -1,0 +1,11 @@
+flights 5-84: 80  eligible: 80
+first eligible crossing index (0 = first occluded run): Counter({0: 80})
+number of occluded runs per takeoff: Counter({2: 79, 1: 1})
+PRIMARY (first eligible crossing)              TS-2 27/38  TS+2 26/42  MH RD  +7.0 [-11.5, +25.5]  exact p 0.599  (slow 18/20 vs 17/20  med 9/18 vs 9/22)
+  exact: S=27 E=25.60 p2=0.5986 mid-p=0.4753 P(S>=obs)=0.3174
+  slow newcombe +5.0 [-17.3, +27.2]  fisher p 1.000
+  medium newcombe +9.1 [-20.1, +36.5]  fisher p 0.750
+  implementation check: fisher 6/16 vs 0/16 p = 0.0177
+all 84 flights                                 TS-2 29/40  TS+2 27/44  MH RD  +9.1 [ -8.8, +27.0]  exact p 0.438  (slow 19/21 vs 18/21  med 10/19 vs 9/23)
+
+analyst prim15.csv columns: ['flight', 'takeoff', 'TS', 'scen', 'type', 'run', 'tmin', 'zh', 'ncross', 'elig', 'why', 'cross_k', 't_start', 't_clear', 'n_occ', 'max_occl', 'held', 'file_pre', 'file_clear', 'warm']

@@ -1,0 +1,4 @@
+AD -2: n 44  mean time 11.7 min, median 12.0; session 1 10, session 2 34
+AD +2: n 45  mean time 10.8 min, median 9.6; session 1 20, session 2 25
+session 1: actual ABABBB  ABBA prompt ABBAAB  (A = A/D -2)
+session 2: actual ABAAABBAABBA  ABBA prompt ABBAABBAABBA  (A = A/D -2)

@@ -1,0 +1,31 @@
+B  7 head not_in_crop zone R   rule head        box 724x724 sq=True ov_box_in_rescue 0.00 rc_centre_in_box False dist 1024px=1.4 sides -> passB Q1 cant_judge cut_off
+B 34 head not_in_crop zone L   rule head        box 298x298 sq=True ov_box_in_rescue 0.00 rc_centre_in_box False dist 1024px=3.4 sides -> passB Q4 sharp 
+B 44 head not_in_crop zone L   rule head        box 312x312 sq=True ov_box_in_rescue 0.00 rc_centre_in_box False dist 1024px=3.3 sides -> passB Q3 cant_judge hidden
+B 44 none not_in_crop zone T   rule last_box    -> passB Q3 soft 
+B 44 none not_in_crop zone T   rule last_box    -> passB Q3 sharp 
+B 45 head not_in_crop zone R   rule head        box 198x198 sq=True ov_box_in_rescue 0.00 rc_centre_in_box False dist 1024px=5.2 sides -> passB Q2 sharp 
+B 50 head cut_off     zone R   rule head        box 512x512 sq=True ov_box_in_rescue 0.50 rc_centre_in_box False dist 512px=1.0 sides -> passB Q1 soft 
+B 54 body not_in_crop zone T   rule body_centre box 788x1294 sq=False ov_box_in_rescue 0.10 rc_centre_in_box False dist 1024px=0.8 sides -> passB Q4 sharp 
+B 54 body not_in_crop zone T   rule body_centre box 774x1300 sq=False ov_box_in_rescue 0.11 rc_centre_in_box False dist 1024px=0.8 sides -> passB Q4 sharp 
+B 54 body not_in_crop zone T   rule body_centre box 768x1300 sq=False ov_box_in_rescue 0.11 rc_centre_in_box False dist 1024px=0.8 sides -> passB Q4 sharp 
+B 63 head cut_off     zone L   rule head        box 192x192 sq=True ov_box_in_rescue 0.50 rc_centre_in_box False dist 512px=2.7 sides -> passB Q3 soft 
+B 77 body cut_off     zone T   rule body_centre box 874x1094 sq=False ov_box_in_rescue 0.50 rc_centre_in_box True dist 512px=0.5 sides -> passB Q4 sharp 
+B 77 body not_in_crop zone T   rule body_centre box 1500x2070 sq=False ov_box_in_rescue 0.17 rc_centre_in_box True dist 1024px=0.5 sides -> passB Q4 soft 
+B 97 body other_bird  zone L   rule body_pred   box 3740x3840 sq=False ov_box_in_rescue 0.07 rc_centre_in_box True dist 1477px=0.4 sides -> passB Q1 cant_judge cut_off
+B116 body not_in_crop zone R   rule body_pred   box 1180x888 sq=False ov_box_in_rescue 0.00 rc_centre_in_box False dist 1249px=1.1 sides -> passB Q1 cant_judge not_in_crop
+B148 body cut_off     zone L   rule body_centre box 746x966 sq=False ov_box_in_rescue 0.50 rc_centre_in_box False dist 512px=0.5 sides -> passB Q3 sharp 
+B148 body cut_off     zone L   rule body_centre box 710x938 sq=False ov_box_in_rescue 0.50 rc_centre_in_box False dist 512px=0.5 sides -> passB Q3 sharp 
+B148 body cut_off     zone L   rule body_centre box 688x916 sq=False ov_box_in_rescue 0.50 rc_centre_in_box False dist 512px=0.6 sides -> passB Q3 soft 
+B164 body cut_off     zone R   rule body_whole  box 412x312 sq=False ov_box_in_rescue 0.50 rc_centre_in_box False dist 512px=1.2 sides -> passB Q3 soft 
+B164 none not_in_crop zone R   rule last_box    -> passB Q3 cant_judge from_behind
+B164 none not_in_crop zone R   rule last_box    -> passB Q3 sharp 
+B168 body cut_off     zone L   rule body_pred   box 668x952 sq=False ov_box_in_rescue 0.71 rc_centre_in_box True dist 360px=0.4 sides -> passB Q1 cant_judge from_behind
+B170 body cut_off     zone L   rule body_whole  box 732x810 sq=False ov_box_in_rescue 0.50 rc_centre_in_box False dist 512px=0.6 sides -> passB Q3 soft 
+B170 body cut_off     zone BL  rule body_pred   box 966x1052 sq=False ov_box_in_rescue 0.32 rc_centre_in_box False dist 633px=0.6 sides -> passB Q3 sharp 
+B173 head cut_off     zone L   rule head        box 724x732 sq=False ov_box_in_rescue 0.50 rc_centre_in_box False dist 512px=0.7 sides -> passB Q3 soft 
+B178 head cut_off     zone B   rule head        box 298x298 sq=True ov_box_in_rescue 0.50 rc_centre_in_box False dist 512px=1.7 sides -> passB Q2 cant_judge hidden
+B178 none cut_off     zone B   rule last_box    -> passB Q2 cant_judge hidden
+B178 none cut_off     zone B   rule last_box    -> passB Q2 cant_judge hidden
+B222 body not_in_crop zone T   rule body_whole  box 668x824 sq=False ov_box_in_rescue 0.00 rc_centre_in_box False dist 1024px=1.2 sides -> passB Q2 soft 
+B263 body not_in_crop zone R   rule body_whole  box 554x418 sq=False ov_box_in_rescue 0.00 rc_centre_in_box False dist 1024px=1.8 sides -> passB Q2 sharp 
+B289 head not_in_crop zone L   rule head        box 192x192 sq=True ov_box_in_rescue 0.00 rc_centre_in_box False dist 1024px=5.3 sides -> passB Q1 soft 

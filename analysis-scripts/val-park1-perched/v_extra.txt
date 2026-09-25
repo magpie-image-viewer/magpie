@@ -1,0 +1,16 @@
+body - head, as built (2%): A 0.770 (385) B 0.577 (146) pooled B-A -0.193 within -0.212 [-0.335,-0.089] n 46
+body - head, exact square: A 0.770 (376) B 0.589 (155) pooled B-A -0.181 within -0.214 [-0.332,-0.097] n 50
+  crop head: sharp 0.770 n 385
+  crop body_whole: sharp 0.492 n 92
+  crop body_pred: sharp 0.667 n 42
+  crop body_centre: sharp 0.917 n 12
+  Q1: raw 0.722, expected from its distance mix 0.723, residual -0.001 (n 26) bands {'<8': 4, '8-16': 12, '16-40': 8, '>40': 2}
+  Q2: raw 0.740, expected from its distance mix 0.724, residual +0.015 (n 26) bands {'8-16': 12, '<8': 6, '>40': 4, '16-40': 4}
+  Q3: raw 0.675, expected from its distance mix 0.720, residual -0.045 (n 28) bands {'8-16': 13, '<8': 4, '16-40': 8, '>40': 3}
+  Q4: raw 0.743, expected from its distance mix 0.712, residual +0.032 (n 28) bands {'8-16': 14, '16-40': 8, '>40': 4, '<8': 2}
+  rater effect on E1 p_b (var of rater means), within-run permutation p 0.810
+dense - other p_b -0.133 (n 14), permutation p 0.087; dense bands {'8-16': 8, '>40': 4, '<8': 1, '16-40': 1} runs 7
+order-1 bursts 4 calibration among them 0 E1 judged images 17
+phase-B primary cols ['B', 'set', 'run', 'block', 'rater', 'cal', 'n_judged', 'share', 'takeoff_type', 'scene', 'clutter', 'fd_m', 'ext', 'n_img', 'bird_judgeable', 'dof_mm', 'fl', 'fnum', 'iso']
+TS-2 AD+2: phase-B primary n 18 mean share 0.662, median fd 9.9 m, bands {'8-16': 11, '16-40': 2, '<8': 1, '>40': 4}; perched reweighted to this mix: all settings 0.711, same arm 0.702 (arm n per band [6, 23, 11, 4])
+TS+2 AD+2: phase-B primary n 8 mean share 0.688, median fd 40.2 m, bands {'8-16': 2, '16-40': 1, '<8': 1, '>40': 4}; perched reweighted to this mix: all settings 0.704, same arm 0.733 (arm n per band [10, 18, 14, 7])

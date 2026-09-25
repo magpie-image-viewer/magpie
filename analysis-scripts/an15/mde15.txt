@@ -1,0 +1,12 @@
+RD +0 pts: power 0.033
+RD +26 pts: power 0.747
+RD +27 pts: power 0.780
+RD +28 pts: power 0.796
+RD +29 pts: power 0.811
+RD -26 pts: power 0.765
+RD -27 pts: power 0.768
+RD -28 pts: power 0.795
+RD -29 pts: power 0.831
+effect only in medium, RD +30 pts there: power 0.303
+effect only in medium, RD +40 pts there: power 0.502
+effect only in medium, RD +50 pts there: power 0.723

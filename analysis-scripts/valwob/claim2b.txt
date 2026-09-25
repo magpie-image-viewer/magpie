@@ -1,0 +1,16 @@
+(d) bird-sim2 episodes: EXIF class at lag -2 (true) and misaligned lags, among strip-predicted reversals
+   F1: predicted reversal 45; CONFIRMED share by lag: -2: 0.60, -1: 0.62, +0: 0.56, +3: 0.07, -7: 0.11
+       at lag -2: {'CONFIRMED': 27, 'PARTIAL': 14, 'FLAT': 4}; not predicted: {'PARTIAL': 36, 'FLAT': 33, 'CONFIRMED': 9}
+   F2: predicted reversal 24; CONFIRMED share by lag: -2: 0.75, -1: 0.71, +0: 0.21, +3: 0.21, -7: 0.17
+       at lag -2: {'CONFIRMED': 18, 'PARTIAL': 3, 'FLAT': 3}; not predicted: {'FLAT': 35, 'PARTIAL': 15, 'CONFIRMED': 5}
+   calibration: non-episode 4-still windows with a strip-predicted bin reversal: 422 (143 takeoffs); CONFIRMED at lag -2 0.44, at lag -7 0.07
+
+(c2) share of steps with an EXIF bin change (lag -2): F1 steps vs ordinary steps of the same size (reweighted)
+   F1 steps 384, moved 0.310; ordinary 3893, moved 0.279; ratio F1/ordinary (size- and batch-matched) 1.12 [0.92, 1.36] -> strip-artefact share <= 0.08
+   EXIF moves opposite to the strip step: F1 0 of 119; ordinary 1 of 1085
+
+(e) bird-sim2 F2 episodes overlapping an F1 episode (+-2 stills): 15 of 79
+   distinct wobble events (merged): 177, per box-on s 0.36 (vs 0.41 counting F1+F2 separately)
+
+(a2) F1 per 4-still window: flight 123/13176 = 0.0093; perched 0/720; expected perched at the flight rate 6.7 (Poisson P(0) = 0.0012)
+   perched stills per takeoff by batch (median, p90, max): {'batch10': {'median': 5.0, '<lambda_0>': 7.0, 'max': 36}, 'batch11': {'median': 4.0, '<lambda_0>': 6.0, 'max': 7}, 'batch12': {'median': 5.5, '<lambda_0>': 7.0, 'max': 59}, 'batch13': {'median': 5.0, '<lambda_0>': 7.0, 'max': 29}, 'batch14': {'median': 5.0, '<lambda_0>': 7.0, 'max': 35}, 'batch15': {'median': 6.0, '<lambda_0>': 7.0, 'max': 51}, 'batch7': {'median': 6.0, '<lambda_0>': 15.0, 'max': 27}}

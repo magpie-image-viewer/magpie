@@ -1,0 +1,94 @@
+batch 7 flights (own segmentation): 107
+own flights spanning >1 af_bird id: 0
+
+session timeline (runs of identical setting & twig state):
+  18:56:10.28-18:59:05.17  TS +0 AD -2 twigs 0  n=24  af_bird tk  15- 38  types {1: 5, 2: 5, 3: 5, 4: 5, 5: 4}  perched z  906- 961  turn -28.8..-23.7  bird px/1000 44.1
+  18:59:18.58-19:02:34.89  TS +0 AD +0 twigs 0  n=27  af_bird tk  39- 65  types {1: 6, 2: 6, 3: 5, 4: 5, 5: 5}  perched z  926- 968  turn -28.7..-26.6  bird px/1000 44.0
+  19:02:47.30-19:04:03.64  TS +0 AD +2 twigs 0  n=11  af_bird tk  82- 92  types {1: 3, 2: 2, 3: 2, 4: 2, 5: 2}  perched z  918- 932  turn -26.8..-26.2  bird px/1000 45.4
+  19:05:25.22-19:07:05.34  TS -2 AD +0 twigs 1  n=14  af_bird tk   1- 14  types {1: 3, 2: 3, 3: 3, 4: 3, 5: 2}  perched z  786- 932  turn -31.7..-29.4  bird px/1000 46.1
+  19:07:52.25-19:09:45.21  TS +0 AD +0 twigs 1  n=16  af_bird tk  66- 81  types {1: 4, 2: 3, 3: 3, 4: 3, 5: 3}  perched z  895- 907  turn -32.1..-31.1  bird px/1000 46.4
+  19:09:57.92-19:11:43.93  TS +2 AD +0 twigs 1  n=15  af_bird tk  93-107  types {1: 3, 2: 3, 3: 3, 4: 3, 5: 3}  perched z  870- 961  turn -31.3..-28.4  bird px/1000 43.9
+
+TS twig series (A/D 0, twigs on): Counter({0: 16, 2: 15, -2: 14})
+
+all eligible crossings, af_compare rule (overlap only):
+  TS -2: 6/16
+  TS +0: 4/18
+  TS +2: 0/16
+
+first eligible crossing per takeoff (primary rule), by type:
+  TS -2: types1-5 3/3 1/3 0/3 1/2 0/2  all 5/13
+  TS +0: types1-5 3/4 0/3 0/2 0/3 0/3  all 3/15
+  TS +2: types1-5 0/3 0/3 0/3 0/3 0/3  all 0/15
+batch 7 slow+medium TS-2 vs +2 (first crossing) TS-2  4/ 6  TS+2  0/ 6  MH RD +66.7 [+28.9, +104.4]  exact p 0.050  (slow 3/3 vs 0/3  med 1/3 vs 0/3)
+
+TS twig takeoffs in time order (n, time, TS, type, perched z, turn, held, frozen at clear, overlap):
+   63 19:05:25.22 TS -2 type 1  zper  786  turn -29.4  held 1  frz 0  ov 0.9
+   64 19:05:30.94 TS -2 type 2  zper  905  turn -31.7  held 1  frz 0  ov 0.48
+   65 19:05:37.25 TS -2 type 3  zper  904  turn -31.3  held 0  frz 1  ov 0.0
+   66 19:05:45.29 TS -2 type 4  zper  904  turn -31.6  held 0  frz 0  ov 0.0
+   67 19:05:54.28 TS -2 type 5  zper  911  turn -31.1  held 0  frz 0  ov 0.11
+   68 19:06:02.81 TS -2 type 1  zper  912  turn -31.4  held 1  frz 0  ov 0.54
+   69 19:06:10.10 TS -2 type 2  zper  913  turn -31.6  held 0  frz 0  ov 0.1
+   70 19:06:17.52 TS -2 type 3  zper  917  turn -31.4  held 0  frz 0  ov 0.0
+   71 19:06:24.74 TS -2 type 4  zper  917  turn -31.5  held 1  frz 0  ov 0.42
+   72 19:06:34.09 TS -2 type 5  zper  920  turn -31.4  held 0  frz 0  ov 0.1
+   73 19:06:41.60 TS -2 type 1  zper  924  turn -31.6  held 1  frz 0  ov 0.36
+   74 19:06:48.93 TS -2 type 2  zper  928  turn -31.4  held 0  frz 0  ov 0.2
+   75 19:06:57.91 TS -2 type 3  zper  932  turn -30.2  held 0  frz 0  ov 0.0
+   77 19:07:52.25 TS +0 type 1  zper  901  turn -31.8  held 1  frz 0  ov 1.0
+   78 19:07:57.97 TS +0 type 2  zper  895  turn -31.8  held 0  frz 1  ov 0.0
+   79 19:08:04.28 TS +0 type 3  zper  900  turn -31.9  held 0  frz 0  ov 0.0
+   80 19:08:12.89 TS +0 type 4  zper  902  turn -32.1  held 0  frz 0  ov 0.02
+   81 19:08:21.29 TS +0 type 5  zper  903  turn -32.0  held 0  frz 0  ov 0.03
+   82 19:08:29.76 TS +0 type 1  zper  901  turn -31.9  held 1  frz 0  ov 1.0
+   83 19:08:37.16 TS +0 type 2  zper  902  turn -31.9  held 0  frz 1  ov 0.0
+   84 19:08:44.57 TS +0 type 3  zper  904  turn -31.9  held 0  frz 1  ov 0.0
+   85 19:08:51.68 TS +0 type 4  zper  904  turn -32.1  held 0  frz 0  ov 0.0
+   86 19:09:01.14 TS +0 type 5  zper  903  turn -31.5  held 0  frz 1  ov 0.0
+   87 19:09:08.59 TS +0 type 1  zper  904  turn -31.3  held 1  frz 0  ov 0.69
+   88 19:09:15.94 TS +0 type 2  zper  902  turn -31.3  held 0  frz 1  ov 0.0
+   90 19:09:32.50 TS +0 type 4  zper  904  turn -31.4  held 0  frz 1  ov 0.0
+   91 19:09:38.26 TS +0 type 5  zper  904  turn -31.1  held 0  frz 0  ov 0.0
+   92 19:09:45.21 TS +0 type 1  zper  907  turn -31.3  held 0  frz 1  ov 0.16
+   93 19:09:57.92 TS +2 type 1  zper  890  turn -30.7  held 0  frz 0  ov 0.17
+   94 19:10:03.74 TS +2 type 2  zper  872  turn -29.7  held 0  frz 0  ov 0.0
+   95 19:10:09.98 TS +2 type 3  zper  870  turn -29.8  held 0  frz 0  ov 0.0
+   96 19:10:18.32 TS +2 type 4  zper  872  turn -28.9  held 0  frz 0  ov 0.24
+   97 19:10:27.00 TS +2 type 5  zper  875  turn -28.4  held 0  frz 0  ov 0.0
+   98 19:10:35.48 TS +2 type 1  zper  875  turn -28.5  held 0  frz 1  ov 0.0
+   99 19:10:42.85 TS +2 type 2  zper  958  turn -30.2  held 0  frz 1  ov 0.0
+  100 19:10:50.22 TS +2 type 3  zper  960  turn -29.9  held 0  frz 0  ov 0.0
+  101 19:10:57.03 TS +2 type 4  zper  959  turn -30.0  held 0  frz 0  ov 0.0
+  102 19:11:06.84 TS +2 type 5  zper  960  turn -30.2  held 0  frz 0  ov 0.0
+  103 19:11:14.33 TS +2 type 1  zper  960  turn -30.5  held 0  frz 1  ov 0.0
+  104 19:11:21.61 TS +2 type 2  zper  961  turn -30.6  held 0  frz 0  ov 0.02
+  105 19:11:30.64 TS +2 type 3  zper  960  turn -30.8  held 0  frz 0  ov 0.0
+  106 19:11:38.01 TS +2 type 4  zper  960  turn -30.8  held 0  frz 0  ov 0.0
+  107 19:11:43.93 TS +2 type 5  zper  950  turn -31.3  held 0  frz 0  ov 0.0
+
+within-block time trend (first vs second half of each TS block, all types):
+  TS -2: first half 3/6, second half 2/7
+  TS +0: first half 2/7, second half 1/8
+  TS +2: first half 0/7, second half 0/8
+
+TS +2 by geometry (perched z < 920 vs >= 920):
+  near: n 6 held 0  types Counter({1: 2, 2: 1, 3: 1, 4: 1, 5: 1})  zper [889, 872, 870, 871, 875, 875]
+  far: n 9 held 0  types Counter({2: 2, 3: 2, 4: 2, 5: 2, 1: 1})  zper [957, 960, 959, 960, 960, 961, 960, 960, 950]
+
+perched-z jumps > 20 mm between consecutive flights (whole session):
+  flights 4->5 (18:56:30.72->18:56:39.41, af_bird tk 18->19, TS +0->+0): +36 mm  turn -24.6 -> -23.8
+  flights 24->25 (18:59:05.17->18:59:18.58, af_bird tk 38->39, TS +0->+0): -32 mm  turn -28.8 -> -26.7
+  flights 33->34 (19:00:17.83->19:00:27.48, af_bird tk 47->48, TS +0->+0): +27 mm  turn -27.2 -> -28.3
+  flights 45->46 (19:01:48.64->19:01:57.46, af_bird tk 59->60, TS +0->+0): -32 mm  turn -28.3 -> -27.0
+  flights 62->63 (19:04:03.64->19:05:25.22, af_bird tk 92->1, TS +0->-2): -140 mm  turn -26.8 -> -29.4
+  flights 63->64 (19:05:25.22->19:05:30.94, af_bird tk 1->2, TS -2->-2): +120 mm  turn -29.4 -> -31.7
+  flights 76->77 (19:07:05.34->19:07:52.25, af_bird tk 14->66, TS -2->+0): -31 mm  turn -30.2 -> -31.8
+  flights 98->99 (19:10:35.48->19:10:42.85, af_bird tk 98->99, TS +2->+2): +82 mm  turn -28.5 -> -30.2
+
+no-twig baseline: box on bird (primary rule) at the first still >= typical clear time; batch 7 clean vs twig runs
+  clean TS0 AD0  slow 5/6  medium 3/6
+  clean all      slow 13/14  medium 8/13
+  twig TS-2      slow 3/3  medium 1/3
+  twig TS0       slow 3/4  medium 0/3
+  twig TS+2      slow 1/3  medium 0/3

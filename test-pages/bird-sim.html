@@ -1,0 +1,552 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Bird Takeoff Sim</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: none; }
+  canvas { display: block; }
+  #hud { position: fixed; left: 6px; top: calc(5vh + 6px); color: #bbb;
+         font: 13px monospace; white-space: pre; background: #000b; padding: 3px 8px; }
+  #hud .warn { color: #f66; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"></div>
+<script>
+// Bird-on-perch takeoff simulator for testing Servo AF / animal eye detection
+// with pre-capture. The camera shoots the screen; analysis works from the CR3s
+// (af_bird.py).
+//
+// Depth: turn the monitor 30-45 deg away from the camera and shoot it close with
+// a fast lens. The birds sit on the left and take off almost horizontally, so a
+// takeoff crosses the screen and really changes distance (towards or away from
+// the camera, depending on which way the monitor is turned). The random-dot
+// focus strip along the top shows where the lens was focused in each still.
+//
+// Takeoffs cycle through five scenarios (a series), then repeat:
+//   1 slow     2 medium     3 fast
+//   4 looks away (eye hidden) ~0.6 s before a medium takeoff, stays away
+//   5 fast takeoff, turns its head away (eye hidden) 40 ms after launch
+// Each: perched (random wait) -> crouch 80 ms -> launch with acceleration,
+// flapping and growth -> off screen -> rest -> lands again.
+//
+// Difficulty (toggles):
+//   - a second bird on the same branch, fixed just left of the main bird and
+//     facing it (or, with b2move=1, hopping and turning at random); it stays at
+//     the perch distance when the main bird leaves
+//   - two hanging foreground twigs with leaves across the flight path, so the
+//     bird passes behind them right after takeoff
+//   - a busy leafy background (bg=leaves)
+//
+// Every frame carries machine-readable ground truth for the stills:
+//  - magenta squares in the 4 corners (screen -> image homography, and with the
+//    lens focal length and screen width, the distance of every screen point)
+//  - focus strip: random black/white dots, top edge between the markers
+//    (y 0.01-0.04 H), static; its sharpest part is where the lens focused
+//  - three barcode rows at the bottom, 32 cells each (sync 1100 marks this
+//    depth layout; the older flat layout used 1110):
+//      row A: sync 1100 | rep 5 | scenario 3 | t 12 (Gray) | ~rep 5 | ~scenario 3
+//      row B: sync 1100 | x 10 (Gray) | y 10 (Gray) | size 7 (Gray) | eye 1
+//      row C: sync 1100 | x2 9 (Gray) | y2 9 (Gray) | occl 3 (Gray) | vis2 1 | face2 1 | size2 5 (Gray)
+//    rep = takeoff counter mod 32; scenario = 1..5
+//    t = round(ms since takeoff / 4) + 2048 (negative while perched)
+//    x, y = main bird body centre as fraction of canvas * 1023
+//    size = main bird body height as fraction of canvas height * 254, max 127 (0 = no bird)
+//    eye = 1 if the main bird's eye is visible
+//    x2, y2 = second bird body centre * 511; vis2 = second bird shown;
+//    face2 = 1 if it faces right; size2 = its body height * 80 (max 31)
+//    occl = share of the main bird hidden by the foreground twigs, 0..7 = 0..100%
+//    The e-shutter often catches the panel mid-refresh, leaving the cells that
+//    change grey. Gray code changes one bit per step, so a grey cell only means
+//    'this refresh or the next'. rep/scenario don't change during a takeoff and
+//    are checked by their inverted copy.
+//
+// URL params (lengths in screen heights, times in s):
+//   seq=12345  scenarios to cycle, in order     speed=1  scales all takeoff speeds
+//   size=0.10  bird body height                 dir=10   takeoff direction, deg above +x
+//   flip=1     mirror the scene: birds on the right, takeoff to the left (switches
+//              a turned monitor between approaching and receding without moving it).
+//              Barcode and focus strip stay unmirrored; positions are encoded as
+//              shown, and sync 1001 (instead of 1100) marks a mirrored page
+//   wings=1    open, flapping wings in flight; wings=0 keeps the perched shape
+//              (tests whether detection drops the drawn flying pose)
+//   grow=0     on-screen growth in flight (1 = old 'approaching' growth; the
+//              turned monitor now gives the real size change)
+//   wmin=2 wmax=6  random perch time            rest=3   time off screen before landing
+//   bg=leaves|bokeh|plain   bird2=1   b2move=0   twigs=0   seed=1
+//   perched=URL fly=URL   optional cutout PNGs replacing the drawn bird
+//   freeze=T&sc=N  hold scenario N at T s after takeoff (for checking the drawing)
+// keys: f / double-click = fullscreen, h = hide/show readout, space = take off now,
+//       n = skip to next scenario, p = pause (freezes everything),
+//       + / - = bird size up / down 10% (also [ and ]), . / , = speed up / down 15%,
+//       d = second bird on/off, m = second bird hops/turns vs fixed, o = foreground twigs on/off,
+//       w = flying pose: open wings vs perched shape, x = mirror the scene (takeoff to the left),
+//       b = cycle background,
+//       r = reset to the start of the sequence (takeoff #0, first scenario, counters)
+
+const P = new URLSearchParams(location.search);
+const num = (k, d) => { const v = parseFloat(P.get(k)); return isFinite(v) ? v : d; };
+const C = {
+  size: num('size', 0.10), dir: num('dir', 10), speed: num('speed', 1), grow: num('grow', 0),
+  wmin: num('wmin', 2), wmax: num('wmax', 6), rest: num('rest', 3), seed: num('seed', 1),
+  bg: P.get('bg') || 'leaves', bird2: num('bird2', 1) ? 1 : 0, twigs: num('twigs', 0) ? 1 : 0,
+  b2move: num('b2move', 0) ? 1 : 0, wings: num('wings', 1) ? 1 : 0, flip: num('flip', 0) ? 1 : 0,
+  seq: (P.get('seq') || '12345').split('').map(Number).filter(n => n >= 1 && n <= 5),
+};
+if (!C.seq.length) C.seq = [1, 2, 3, 4, 5];
+const BGS = ['leaves', 'bokeh', 'plain'];
+const CROUCH = 0.08;
+// v0 in H/s, acc in H/s^2, grow per s, flap Hz; look: when the head turns away
+const SCEN = {
+  1: { name: 'slow',                v0: 0.4, acc: 8,  grow: 0.8, flap: 12, look: null },
+  2: { name: 'medium',              v0: 0.8, acc: 20, grow: 1.5, flap: 18, look: null },
+  3: { name: 'fast',                v0: 1.5, acc: 45, grow: 3.0, flap: 25, look: null },
+  4: { name: 'looks away + medium', v0: 0.8, acc: 20, grow: 1.5, flap: 18, look: -0.6 },
+  5: { name: 'fast + turns away',   v0: 1.5, acc: 45, grow: 3.0, flap: 25, look: CROUCH + 0.04 },
+};
+const TURN = 0.1;                    // head turn duration, s
+
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d', { alpha: false });
+const hud = document.getElementById('hud');
+const bgc = document.createElement('canvas');
+const bctx = bgc.getContext('2d');
+const rlc = document.createElement('canvas');           // focus strip, drawn over everything
+const fgc = document.createElement('canvas');           // foreground twigs, drawn over the birds
+const fctx = fgc.getContext('2d', { willReadFrequently: true });
+let fgAlpha = null;                                     // twig coverage for the occlusion code
+
+function rng(s) { return () => ((s = Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x6d2b79f5 | 0) >>> 0) / 4294967296; }
+let rnd = rng(C.seed * 7919 + 1);
+
+function loadImg(u) { if (!u) return null; const i = new Image(); i.src = u; return i; }
+const imgPerched = loadImg(P.get('perched'));
+const imgFly = loadImg(P.get('fly')) || imgPerched;
+
+let W, H, M, band, rowH, gap, perch;
+
+function layout() {
+  const d = devicePixelRatio;
+  cv.width = bgc.width = fgc.width = Math.round(innerWidth * d);
+  cv.height = bgc.height = fgc.height = Math.round(innerHeight * d);
+  cv.style.width = innerWidth + 'px';
+  cv.style.height = innerHeight + 'px';
+  W = cv.width; H = cv.height;
+  M = Math.round(0.05 * H);                 // corner marker size
+  rowH = Math.round(0.035 * H);
+  gap = Math.round(0.005 * H);
+  band = 3 * rowH + 4 * gap;                // barcode band at the bottom (0.125 H)
+  perch = { x: 0.2 * W, y: 0.62 * H };      // where the main bird's feet sit
+  drawRuler();
+  drawScene();
+  drawTwigs();
+}
+
+// branch centre line; equals perch.y at perch.x
+const yAt = x => perch.y + 0.03 * H * (Math.sin((x / W) * 2.2 + 0.4) - Math.sin((perch.x / W) * 2.2 + 0.4));
+const BR = { x0: -0.02, x1: 0.42, th0: 0.03, th1: 0.014 };
+const thAt = x => (BR.th0 + (BR.th1 - BR.th0) * (x / W - BR.x0) / (BR.x1 - BR.x0)) * H;
+
+function leaf(c, x, y, len, ang, fill) {
+  c.save(); c.translate(x, y); c.rotate(ang);
+  c.beginPath(); c.moveTo(0, 0);
+  c.quadraticCurveTo(0.5 * len, -0.28 * len, len, 0);
+  c.quadraticCurveTo(0.5 * len, 0.28 * len, 0, 0);
+  c.fillStyle = fill; c.fill();
+  c.strokeStyle = 'rgba(0,0,0,0.25)'; c.lineWidth = Math.max(1, 0.03 * len);
+  c.beginPath(); c.moveTo(0, 0); c.lineTo(0.9 * len, 0); c.stroke();
+  c.restore();
+}
+
+// Focus strip: random black/white dots of ~0.0025 H (a few screen pixels), so
+// defocus of about the camera's depth of field already washes them out.
+const RULER = { y0: 0.01, y1: 0.04 };
+function drawRuler() {
+  const x0 = Math.round(1.5 * M), x1 = W - x0, y0 = Math.round(RULER.y0 * H), y1 = Math.round(RULER.y1 * H);
+  rlc.width = x1 - x0; rlc.height = y1 - y0;
+  const c = rlc.getContext('2d'), q = Math.max(2, Math.round(0.0025 * H)), r = rng(977);
+  c.fillStyle = '#000'; c.fillRect(0, 0, rlc.width, rlc.height);
+  c.fillStyle = '#fff';
+  for (let y = 0; y < rlc.height; y += q) for (let x = 0; x < rlc.width; x += q) if (r() < 0.5) c.fillRect(x, y, q, q);
+}
+
+// Static background + branch, rendered once per resize.
+function drawScene() {
+  const r = rng(C.seed);
+  const sh = H - band;
+  bctx.filter = 'none';
+  const g = bctx.createLinearGradient(0, 0, 0, sh);
+  g.addColorStop(0, '#6f8a7a'); g.addColorStop(1, '#3f5a44');
+  bctx.fillStyle = g;
+  bctx.fillRect(0, 0, W, sh);
+  if (C.bg === 'bokeh' || C.bg === 'leaves') {
+    for (let i = 0; i < 70; i++) {
+      const x = r() * W, y = r() * sh, rad = (0.03 + 0.09 * r()) * H;
+      const rg = bctx.createRadialGradient(x, y, 0, x, y, rad);
+      const c = r() < 0.5 ? '190,210,160' : '60,90,55';
+      rg.addColorStop(0, `rgba(${c},0.35)`); rg.addColorStop(1, `rgba(${c},0)`);
+      bctx.fillStyle = rg;
+      bctx.fillRect(x - rad, y - rad, 2 * rad, 2 * rad);
+    }
+  }
+  if (C.bg === 'leaves') {
+    // distinct mid-ground foliage: thin branches and leaf clusters with edges
+    bctx.filter = 'blur(1px)';
+    const greens = ['#2f4a2c', '#3e5f36', '#557a45', '#6f9458', '#86a86a', '#243b24', '#9bb67c'];
+    for (let i = 0; i < 9; i++) {
+      bctx.strokeStyle = r() < 0.5 ? '#3b2d20' : '#4d3a28'; bctx.lineWidth = (0.004 + 0.006 * r()) * H;
+      bctx.beginPath();
+      const x0 = r() * W, y0 = r() * sh, a = r() * Math.PI, L = (0.2 + 0.4 * r()) * H;
+      bctx.moveTo(x0, y0); bctx.quadraticCurveTo(x0 + 0.5 * L * Math.cos(a) + 0.05 * H, y0 + 0.5 * L * Math.sin(a), x0 + L * Math.cos(a), y0 + L * Math.sin(a));
+      bctx.stroke();
+    }
+    for (let i = 0; i < 55; i++) {
+      const cx = r() * W, cy = r() * sh, n = 5 + Math.floor(10 * r()), sz = (0.025 + 0.035 * r()) * H;
+      for (let j = 0; j < n; j++)
+        leaf(bctx, cx + (r() - 0.5) * 2 * sz, cy + (r() - 0.5) * 2 * sz, sz * (0.6 + 0.6 * r()), r() * 2 * Math.PI,
+             greens[Math.floor(r() * greens.length)]);
+    }
+    bctx.filter = 'none';
+  }
+  // branch: tapered, slightly curved, bark noise
+  const x0 = BR.x0 * W, x1 = BR.x1 * W;
+  bctx.beginPath();
+  for (let x = x0; x <= x1; x += 4) bctx.lineTo(x, yAt(x) - 0.2 * thAt(x));
+  for (let x = x1; x >= x0; x -= 4) bctx.lineTo(x, yAt(x) + 0.8 * thAt(x));
+  bctx.closePath();
+  const bg2 = bctx.createLinearGradient(0, perch.y - 0.03 * H, 0, perch.y + 0.03 * H);
+  bg2.addColorStop(0, '#7a5a3c'); bg2.addColorStop(1, '#3b2918');
+  bctx.fillStyle = bg2;
+  bctx.fill();
+  bctx.save(); bctx.clip();
+  for (let i = 0; i < 900; i++) {
+    const x = x0 + r() * (x1 - x0), y = yAt(x) + (r() - 0.3) * thAt(x);
+    bctx.fillStyle = r() < 0.5 ? 'rgba(20,12,5,0.5)' : 'rgba(170,140,100,0.35)';
+    bctx.fillRect(x, y, 3 + 10 * r(), 1 + 2 * r());
+  }
+  bctx.restore();
+}
+
+// Foreground twigs hanging across the flight path, clear of the perched
+// bird. Slightly blurred like out-of-focus foreground.
+function drawTwigs() {
+  fctx.clearRect(0, 0, W, H);
+  const r = rng(C.seed * 31 + 7);
+  const a = C.dir * Math.PI / 180, s0 = C.size * H;
+  const path = d => ({ x: perch.x + d * Math.cos(a), y: perch.y - 0.5 * s0 - d * Math.sin(a) });
+  fctx.filter = `blur(${Math.max(2, Math.round(0.004 * H))}px)`;
+  const twig = (pts, w) => {
+    fctx.strokeStyle = '#1e140c'; fctx.lineWidth = w; fctx.lineCap = 'round';
+    fctx.beginPath(); fctx.moveTo(pts[0].x, pts[0].y);
+    fctx.quadraticCurveTo(pts[1].x, pts[1].y, pts[2].x, pts[2].y); fctx.stroke();
+    for (let i = 0; i < 18; i++) {         // leaves along the twig
+      const u = 0.15 + 0.85 * r(), v = 1 - u;
+      const x = v * v * pts[0].x + 2 * u * v * pts[1].x + u * u * pts[2].x;
+      const y = v * v * pts[0].y + 2 * u * v * pts[1].y + u * u * pts[2].y;
+      leaf(fctx, x, y, (0.05 + 0.04 * r()) * H, (r() - 0.5) * 2.5 + (r() < 0.5 ? 0 : Math.PI),
+           ['#132612', '#1b3318', '#243f1f'][Math.floor(3 * r())]);
+    }
+  };
+  const p1 = path(0.3 * H), p2 = path(0.75 * H);
+  // A: hangs from the top, crosses the path just after takeoff
+  twig([{ x: p1.x + 0.05 * W, y: -0.02 * H }, { x: p1.x + 0.02 * W, y: p1.y - 0.15 * H }, { x: p1.x - 0.01 * W, y: p1.y + 0.1 * H }], 0.016 * H);
+  // B: hangs from the top further along
+  twig([{ x: p2.x - 0.04 * W, y: -0.02 * H }, { x: p2.x - 0.01 * W, y: p2.y - 0.15 * H }, { x: p2.x + 0.02 * W, y: p2.y + 0.08 * H }], 0.012 * H);
+  fctx.filter = 'none';
+  fgAlpha = fctx.getImageData(0, 0, W, H).data;
+}
+
+// share of the main bird covered by twigs (grid samples over body and head)
+function occlusion(x, y, s) {
+  if (!C.twigs || !fgAlpha) return 0;
+  let hit = 0, n = 0;
+  const pts = [];
+  for (let i = 0; i < 7; i++) for (let j = 0; j < 4; j++)
+    pts.push([x + (-0.55 + 1.1 * i / 6) * s, y + (-0.35 + 0.7 * j / 3) * s]);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++)
+    pts.push([x + (0.35 + 0.15 * i) * s, y + (-0.55 + 0.13 * j) * s]);
+  for (const [px, py] of pts) {
+    const xi = Math.round(px), yi = Math.round(py);
+    if (xi < 0 || yi < 0 || xi >= W || yi >= H) continue;
+    n++;
+    if (fgAlpha[(yi * W + xi) * 4 + 3] > 100) hit++;
+  }
+  return n ? hit / n : 0;
+}
+
+// ---- bird (faces +x; x,y = body centre; s = body height in px) ----
+function ellipse(c, x, y, rx, ry, rot, fill) { c.beginPath(); c.ellipse(x, y, Math.max(0, rx), Math.max(0, ry), rot, 0, 2 * Math.PI); c.fillStyle = fill; c.fill(); }
+
+function wing(c, s, ang, fill) {
+  // shoulder at origin, wing sweeps back (-x) ~1.35 s, ang = elevation (rad, + is up)
+  c.save(); c.rotate(ang);
+  c.beginPath();
+  c.moveTo(0, 0);
+  c.bezierCurveTo(-0.25 * s, -0.25 * s, -0.9 * s, -0.25 * s, -1.35 * s, -0.05 * s);
+  c.bezierCurveTo(-1.0 * s, 0.1 * s, -0.5 * s, 0.25 * s, 0, 0.15 * s);
+  c.closePath(); c.fillStyle = fill; c.fill();
+  c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 0.015 * s;
+  for (let k = 1; k <= 4; k++) { c.beginPath(); c.moveTo(-0.3 * s * k, 0.05 * s); c.lineTo(-0.3 * s * k - 0.12 * s, -0.12 * s); c.stroke(); }
+  c.restore();
+}
+
+// yaw: 0 = profile facing +x (eye visible), 1 = head turned directly away
+// fx: horizontal scale, +1 faces right, -1 faces left (in between = turning)
+function drawBird(x, y, s, flying, tt, head, yaw, flap, fx = 1) {
+  const c = ctx;
+  if (imgPerched && imgPerched.complete && imgPerched.naturalWidth) {
+    const im = flying ? imgFly : imgPerched;
+    const k = 2.2 * s / im.naturalHeight, sq = flying ? 1 + 0.25 * Math.sin(2 * Math.PI * flap * tt) : 1;
+    const w = im.naturalWidth * k, h = im.naturalHeight * k * sq;
+    c.save(); c.translate(x, y); c.scale(fx, 1); c.drawImage(im, -w / 2, -h / 2, w, h); c.restore();
+    return;
+  }
+  const phase = Math.sin(2 * Math.PI * flap * tt);
+  c.save(); c.translate(x, y); c.scale(fx, 1);
+  const tilt = flying ? -0.15 : -0.35;
+  // far wing
+  if (flying) { c.save(); c.translate(0.12 * s, -0.25 * s); wing(c, 0.9 * s, 1.0 * phase + 0.45, '#3d2c1e'); c.restore(); }
+  // tail
+  c.save(); c.rotate(tilt);
+  c.beginPath(); c.moveTo(-0.5 * s, -0.08 * s);
+  const spread = flying ? 0.25 * s : 0.1 * s;
+  c.lineTo(-1.15 * s, (flying ? 0.05 : 0.25) * s - spread); c.lineTo(-1.15 * s, (flying ? 0.05 : 0.25) * s + spread);
+  c.lineTo(-0.5 * s, 0.12 * s); c.closePath(); c.fillStyle = '#4b3625'; c.fill();
+  c.restore();
+  // legs
+  if (!flying) {
+    c.strokeStyle = '#2a2018'; c.lineWidth = 0.035 * s;
+    c.beginPath(); c.moveTo(0.05 * s, 0.3 * s); c.lineTo(0.02 * s, 0.52 * s); c.moveTo(0.18 * s, 0.28 * s); c.lineTo(0.2 * s, 0.52 * s); c.stroke();
+  }
+  // body + breast
+  const bg = c.createLinearGradient(0, -0.45 * s, 0, 0.45 * s);
+  bg.addColorStop(0, '#7b5a3f'); bg.addColorStop(1, '#5a412d');
+  ellipse(c, 0, 0, 0.62 * s, 0.42 * s, tilt, bg);
+  ellipse(c, 0.22 * s, 0.08 * s, 0.36 * s, 0.3 * s, tilt, '#c9a27a');
+  // folded wing
+  if (!flying) ellipse(c, -0.12 * s, -0.05 * s, 0.45 * s, 0.22 * s, tilt + 0.15, '#4e3826');
+  // head: as it yaws away the beak foreshortens and the eye slides round
+  // the front edge of the head and disappears (clipped by the head outline)
+  const hx = 0.5 * s, hy = (-0.42 + 0.03 * head) * s, hr = 0.28 * s;
+  const cy = Math.cos(yaw * Math.PI / 2);
+  ellipse(c, hx, hy, hr, hr * 0.95, 0, '#6e5038');
+  c.save();
+  c.beginPath(); c.ellipse(hx, hy, hr, hr * 0.95, 0, 0, 2 * Math.PI); c.clip();
+  ellipse(c, hx + (0.05 + 0.2 * yaw) * s, hy + 0.12 * s, hr * 0.7 * cy, hr * 0.5, 0, '#d8b48c');
+  const ex = hx + (0.1 + 0.2 * yaw) * s, ey = hy - 0.04 * s;
+  ellipse(c, ex, ey, 0.085 * s * cy, 0.085 * s, 0, '#e8dcc8');
+  ellipse(c, ex, ey, 0.065 * s * cy, 0.065 * s, 0, '#0b0806');
+  ellipse(c, ex + 0.02 * s * cy, ey - 0.022 * s, 0.018 * s * cy, 0.018 * s, 0, '#ffffff');
+  if (yaw > 0.3) ellipse(c, hx - 0.25 * s * (1 - yaw), hy, hr * yaw, hr, 0, 'rgba(60,42,28,0.8)');  // back of head
+  c.restore();
+  // beak
+  if (cy > 0.15) {
+    c.beginPath(); c.moveTo(hx + 0.22 * s, hy - 0.06 * s); c.lineTo(hx + (0.22 + 0.23 * cy) * s, hy + 0.01 * s + 0.02 * head * s); c.lineTo(hx + 0.22 * s, hy + 0.06 * s);
+    c.closePath(); c.fillStyle = '#2b2520'; c.fill();
+  }
+  // near wing
+  if (flying) { c.save(); c.translate(0.05 * s, -0.15 * s); wing(c, s, 0.9 * phase + 0.2, '#5c432e'); c.restore(); }
+  c.restore();
+}
+
+// ---- second bird: by default fixed at the right end of its range (just left
+// of the main bird), facing it; with b2move=1 (key m) it hops along the branch
+// and turns at random ----
+const B2 = { xmin: 0.05, xmax: 0.09, hop: 0.22, turn: 0.15 };
+let b2;
+function resetBird2() {
+  b2 = { r: rng(C.seed * 131 + 3), x: B2.xmax, face: 1, fromX: B2.xmax, toX: B2.xmax, hopT0: -1e9,
+         fromFace: 1, turnT0: -1e9, next: 0 };
+}
+function updateBird2(now) {
+  if (!C.b2move) {
+    b2.x = b2.fromX = b2.toX = B2.xmax; b2.face = 1; b2.hopT0 = b2.turnT0 = -1e9; b2.next = now;
+  } else if (now >= b2.next) {
+    const r = b2.r;
+    if (r() < 0.55) {
+      b2.fromX = b2.x;
+      b2.toX = Math.min(B2.xmax, Math.max(B2.xmin, b2.x + (r() < 0.5 ? -1 : 1) * (0.02 + 0.03 * r())));
+      b2.hopT0 = now;
+    } else {
+      b2.fromFace = b2.face; b2.face = -b2.face; b2.turnT0 = now;
+    }
+    b2.next = now + 1000 * (0.6 + 1.2 * r());
+  }
+  const th = (now - b2.hopT0) / 1000 / B2.hop, tt = (now - b2.turnT0) / 1000 / B2.turn;
+  const hopping = th >= 0 && th < 1;
+  b2.x = hopping ? b2.fromX + (b2.toX - b2.fromX) * th : (th >= 1 ? b2.toX : b2.x);
+  const fx = tt >= 0 && tt < 1 ? b2.fromFace * Math.cos(Math.PI * tt) : b2.face;   // passes through 0 = side-on turn
+  const s = C.size * H, xp = b2.x * W;
+  const y = yAt(xp) - 0.2 * thAt(xp) - 0.5 * s - (hopping ? 0.05 * H * Math.sin(Math.PI * th) : 0);
+  return { x: xp, y, s, flying: hopping, fx: Math.abs(fx) < 0.05 ? 0.05 * Math.sign(fx || 1) : fx, hopT: hopping ? th * B2.hop : 0 };
+}
+
+// ---- ground-truth overlay ----
+function bits(v, n) { const a = []; for (let i = n - 1; i >= 0; i--) a.push((v >> i) & 1); return a; }
+const gray = v => v ^ (v >> 1);
+
+function drawCode(A, B, Cr) {
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, H - band, W, band);
+  ctx.fillStyle = '#f0f';
+  ctx.fillRect(0, 0, M, M); ctx.fillRect(W - M, 0, M, M);
+  ctx.fillRect(0, H - M, M, M); ctx.fillRect(W - M, H - M, M, M);
+  ctx.drawImage(rlc, Math.round(1.5 * M), Math.round(RULER.y0 * H));
+  const sync = C.flip ? [1, 0, 0, 1] : [1, 1, 0, 0];
+  const rowA = sync.concat(bits(A.rep, 5), bits(A.sc, 3), bits(gray(A.tq), 12), bits(~A.rep & 31, 5), bits(~A.sc & 7, 3));
+  const rowB = sync.concat(bits(gray(B.xq), 10), bits(gray(B.yq), 10), bits(gray(B.sq), 7), [B.eye]);
+  const rowC = sync.concat(bits(gray(Cr.x2), 9), bits(gray(Cr.y2), 9), bits(gray(Cr.occ), 3), [Cr.vis2, Cr.face2], bits(gray(Cr.s2), 5));
+  const x0 = 1.5 * M, cw = (W - 3 * M) / 32;
+  ctx.fillStyle = '#fff';
+  [rowA, rowB, rowC].forEach((row, j) => {
+    const y = H - band + gap + j * (rowH + gap);
+    row.forEach((b, i) => { if (b) ctx.fillRect(Math.round(x0 + i * cw), y, Math.round(cw), rowH); });
+  });
+}
+
+// ---- frame timing (rAF-visible drops only; compositor skips are invisible) ----
+let last = 0, period = 0, drops = 0, flightDrops = 0, lastFlightDrops = 0, frames = 0;
+const dts = [];
+let worstRecent = 0, worstAt = 0;
+function timing(now) {
+  if (!last) { last = now; return; }
+  const dt = now - last; last = now; frames++;
+  dts.push(dt); if (dts.length > 240) dts.shift();
+  if (dts.length >= 30) period = [...dts].sort((a, b) => a - b)[dts.length >> 1];
+  const step = period ? Math.round(dt / period) : 1;
+  if (step > 1) { drops += step - 1; if (state === 'fly') flightDrops += step - 1; }
+  if (dt > worstRecent || now - worstAt > 2000) { worstRecent = dt; worstAt = now; }
+}
+
+// ---- cycle ----
+let rep = 0, seqIdx = 0, state = 'perch', tTake = 0, tRest = 0, paused = false, showHud = true;
+let sc = C.seq[0], lastHud = 0, lastOcc = 0;
+function schedule(now) { tTake = now + 1000 * (C.wmin + (C.wmax - C.wmin) * rnd()); }
+function nextScenario() { seqIdx = (seqIdx + 1) % C.seq.length; sc = C.seq[seqIdx]; }
+if (P.has('sc')) sc = Math.min(5, Math.max(1, num('sc', 1)));
+
+function yawAt(t, look) {
+  if (look === null) return 0;
+  return Math.min(1, Math.max(0, (t - look) / TURN));
+}
+
+// Simulation clock: stops while paused, so the whole scene (countdown, flight,
+// rest, second bird, barcode) freezes and resumes exactly where it was.
+let simT = 0, lastReal = 0;
+
+function resetAll() {
+  rep = 0; seqIdx = 0; sc = C.seq[0]; state = 'perch';
+  rnd = rng(C.seed * 7919 + 1);                 // same perch times as a fresh load
+  resetBird2();
+  drops = 0; flightDrops = 0; lastFlightDrops = 0;
+  schedule(simT);
+}
+
+function frame(real) {
+  timing(real);
+  if (lastReal && !paused) simT += real - lastReal;
+  lastReal = real;
+  const now = simT;
+  if (!tTake) schedule(now);
+  if (P.has('freeze')) { tTake = now - 1000 * num('freeze', 0); state = 'fly'; }
+  let t = (now - tTake) / 1000;             // s since takeoff start (crouch)
+  const S = SCEN[sc], k = C.speed;
+  const s0 = C.size * H;
+  let x = perch.x, y = perch.y - 0.5 * s0, s = s0, flying = false, visible = true;
+  let head = Math.sin(now / 700 * 2 * Math.PI) > 0.6 ? 1 : 0;   // occasional head bob
+  const yaw = yawAt(t, S.look);
+  if (yaw > 0) head = 0;
+
+  if (state === 'perch' && t >= 0) { state = 'fly'; flightDrops = 0; }
+  if (state === 'fly') {
+    if (t < CROUCH) { y += 0.06 * s0 * Math.sin(Math.PI * t / CROUCH); head = 0; }
+    else {
+      const tf = t - CROUCH, a = C.dir * Math.PI / 180;
+      const d = (S.v0 * k * tf + 0.5 * S.acc * k * k * tf * tf) * H;
+      x += d * Math.cos(a); y -= d * Math.sin(a);
+      s = s0 * (1 + C.grow * S.grow * k * tf); flying = true; head = 0;
+      if (x - 1.2 * s > W || y + s < 0 || x + s < 0) { state = 'rest'; tRest = now; lastFlightDrops = flightDrops; }
+    }
+  }
+  if (state === 'rest') {
+    visible = false;
+    if (now - tRest > 1000 * C.rest) {
+      rep++; nextScenario(); state = 'perch'; schedule(now);
+      t = (now - tTake) / 1000; visible = true;
+    }
+  }
+
+  ctx.save();
+  if (C.flip) ctx.setTransform(-1, 0, 0, 1, W, 0);   // mirror the scene only
+  ctx.drawImage(bgc, 0, 0);
+  const d2 = updateBird2(now);
+  if (C.bird2) drawBird(d2.x, d2.y, d2.s, d2.flying, d2.hopT, 0, 0, 16, d2.fx);
+  const yawNow = yawAt(t, SCEN[sc].look);
+  const eye = visible && yawNow < 0.7 ? 1 : 0;
+  if (visible) drawBird(x, y, s, flying && C.wings, Math.max(0, t), head, yawNow, S.flap * Math.sqrt(k));
+  if (C.twigs) ctx.drawImage(fgc, 0, 0);
+  ctx.restore();
+  const occ = visible ? occlusion(x, y, s) : 0;
+  lastOcc = occ;
+
+  const tq = Math.max(0, Math.min(4095, Math.round(t * 250) + 2048));
+  const cl = (v, m) => Math.max(0, Math.min(m, Math.round(v * m)));
+  drawCode(
+    { rep: rep & 31, sc, tq },
+    { xq: visible ? cl((C.flip ? W - x : x) / W, 1023) : 0, yq: visible ? cl(y / H, 1023) : 0,
+      sq: visible ? Math.max(1, Math.min(127, Math.round(s / H * 254))) : 0, eye },
+    { x2: cl((C.flip ? W - d2.x : d2.x) / W, 511), y2: cl(d2.y / H, 511), occ: Math.round(occ * 7), vis2: C.bird2,
+      face2: (C.flip ? -d2.fx : d2.fx) > 0 ? 1 : 0, s2: Math.max(1, Math.min(31, Math.round(d2.s / H * 80))) });
+
+  if (showHud && real - lastHud > 100) { lastHud = real; updHud(t); }
+  requestAnimationFrame(frame);
+}
+
+function updHud(t) {
+  const hz = period ? (1000 / period).toFixed(1) : '--';
+  const nextName = SCEN[sc].name;
+  const when = state === 'perch' ? `takeoff in ${Math.max(0, -t).toFixed(1)} s` : state === 'fly' ? `flying ${t.toFixed(2)} s` : 'resting';
+  const dw = drops ? `<span class="warn">drops ${drops}</span>` : 'drops 0';
+  const fw = lastFlightDrops ? `<span class="warn">${lastFlightDrops}</span>` : '0';
+  const jw = worstRecent > 1.5 * period ? `<span class="warn">${worstRecent.toFixed(1)}</span>` : worstRecent.toFixed(1);
+  hud.innerHTML =
+    `#${rep}  S${sc} ${nextName}  ${when}${paused ? '  PAUSED' : ''}\n` +
+    `seq ${C.seq.join('')}  speed ${C.speed.toFixed(2)}  size ${C.size.toFixed(3)}  bird2 ${C.bird2 ? (C.b2move ? 'moving' : 'fixed') : 'off'}  twigs ${C.twigs ? 'on' : 'off'}  wings ${C.wings ? 'open' : 'folded'}  ${C.flip ? 'mirrored' : 'normal'}  bg ${C.bg}\n` +
+    `${hz} Hz  ${dw}  last flight ${fw}  worst frame ${jw} ms  ${document.fullscreenElement ? 'fullscreen' : 'windowed'}\n` +
+    `f fullscreen  h hide  space takeoff  n next  p pause  r restart\n+/- size  ,/. speed  d bird2  m bird2 moves  o twigs  w wings  x mirror  b background`;
+}
+
+function toggleFs() { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
+
+addEventListener('resize', layout);
+addEventListener('dblclick', toggleFs);
+addEventListener('keydown', e => {
+  const now = simT;
+  if (e.key === ' ' && state === 'perch') tTake = now + 1000 * Math.max(0, -(SCEN[sc].look || 0));  // leave room for a pre-takeoff head turn
+  else if (e.key === 'f') toggleFs();
+  else if (e.key === '+' || e.key === '=' || e.key === ']') { C.size = Math.min(0.3, C.size * 1.1); drawTwigs(); }
+  else if (e.key === '-' || e.key === '[') { C.size = Math.max(0.02, C.size / 1.1); drawTwigs(); }
+  else if (e.key === '.' || e.key === '>') C.speed = Math.min(5, C.speed * 1.15);
+  else if (e.key === ',' || e.key === '<') C.speed = Math.max(0.2, C.speed / 1.15);
+  else if (e.key === 'd') C.bird2 = 1 - C.bird2;
+  else if (e.key === 'm') C.b2move = 1 - C.b2move;
+  else if (e.key === 'o') C.twigs = 1 - C.twigs;
+  else if (e.key === 'w') C.wings = 1 - C.wings;
+  else if (e.key === 'x') C.flip = 1 - C.flip;
+  else if (e.key === 'b') { C.bg = BGS[(BGS.indexOf(C.bg) + 1) % BGS.length]; drawScene(); }
+  else if (e.key === 'n' && state === 'perch') { nextScenario(); }
+  else if (e.key === 'p') paused = !paused;
+  else if (e.key === 'r') resetAll();
+  else if (e.key === 'h') { showHud = !showHud; hud.style.display = showHud ? 'block' : 'none'; }
+  else return;
+  e.preventDefault();
+});
+
+resetBird2();
+layout();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

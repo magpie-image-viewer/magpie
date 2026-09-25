@@ -1,0 +1,22 @@
+E1 main: bursts 114 runs 18 mean p_b 0.7270 CI bursts [0.678,0.775] runs [0.672,0.783]
+E1 pooled: images 531 share 0.7170 [0.666,0.767] runs [0.658,0.773]
+bursts 0 sharp 3 all sharp 43 SD 0.271
+bursts without subject-box image 2  <2 judged 8
+judged per (non-cal) burst {4: 16, 5: 82, 3: 5, 2: 5}
+E1 cant_judge rows 63 of 675 {'not_in_crop': 12, 'hidden': 13, 'which_bird': 3, 'from_behind': 15, 'cut_off': 15, 'other_bird': 5}
+E1 each-rule 114 0.727
+  Q1: 0.722 (26)
+  Q2: 0.740 (26)
+  Q3: 0.675 (28)
+  Q4: 0.743 (28)
+E1 all (A + rescues): 120 bursts mean 0.6950 [0.644,0.744]; pooled 0.6907 n 573
+E1 all pass-A no rescues: 119 0.7050
+E2 soft&cs among judged: 0.1963 [0.153,0.242] runs [0.141,0.259]
+E2 among soft (ratio of image-mean sums): 0.6938  soft images (fractional) 150.2, images with any soft 153
+E2 among soft (per soft image, mean over soft-calling raters): 0.6993 n 153
+   boot bursts [0.600,0.788]
+blur (E1 soft rows) Counter({'defocus': 152, 'unclear': 7, 'motion': 4}) cs Counter({'yes': 111, 'no': 52})
+  Q1 cs|soft 0.76 n 34
+  Q2 cs|soft 0.72 n 32
+  Q3 cs|soft 0.76 n 45
+  Q4 cs|soft 0.54 n 35

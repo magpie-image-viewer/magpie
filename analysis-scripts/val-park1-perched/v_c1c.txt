@@ -1,0 +1,7 @@
+stage-2 bursts with frames 86 ; pre-t0 bursts 80 images 151 rater rows 187
+judged images 137 bursts 75 runs 14 rows Counter({'sharp': 115, 'soft': 56, 'cant_judge': 16})
+af_on_bird_pre Counter({'yes': 80}) takeoff Counter({'yes': 78, 'unclear': 2})
+pre-t0 judged images with geometry 137 of 137 ; > 1.15 MP 33 ; side >= 1400 9
+C1 crops <= 1.15 MP: stage2 0.731 (104 img, 59 bursts) perched 0.717 (531, 119) diff +0.014 [-0.093,+0.114]
+C1 side < 1400: stage2 0.680 (128 img, 72 bursts) perched 0.717 (531, 119) diff -0.037 [-0.142,+0.064]
+C1 crops > 1.15 MP only: stage2 0.455 (33 img, 20 bursts) perched 0.717 (531, 119) diff -0.262 [-0.460,-0.067]

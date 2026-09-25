@@ -1,0 +1,211 @@
+stills measured 5991 by sample reason: {'ctl': 2227, 'rnd_fly': 1453, 'rnd_perch': 855, 'ep_af_F2': 686, 'ep_af_F1': 532, 'ep_cen_F1': 107, 'out': 76, 'ep_cen_F2': 55}
+
+== A. Wobble-episode stills vs matched controls (same batch, box on, similar focus distance, strip position, image position)
+   paired difference = episode mean - mean of its controls, per episode; mean [95% CI, bootstrap over takeoffs]; sign-test p
+-- F1: 116 episodes, 91 takeoffs
+   afbox_chroma_hf    diff -0.0019 [-0.0036, -0.0001]  (control median 0.0332)  sign p 0.012
+   grid_box           diff -0.0078 [-0.0124, -0.0031]  (control median 0.0267)  sign p 0.000
+   afbox_beat_x       diff -0.0017 [-0.0027, -0.0006]  (control median 0.0151)  sign p 0.000
+   afbox_contrast     diff -0.0027 [-0.0191, +0.0147]  (control median 0.6026)  sign p 0.643
+   afbox_p2           diff +0.5035 [-1.4783, +2.4577]  (control median 43.0059)  sign p 0.926
+   grid_eye           diff -0.0071 [-0.0106, -0.0039]  (control median 0.0225)  sign p 0.020
+   eye_chroma_hf      diff -0.0005 [-0.0028, +0.0020]  (control median 0.0530)  sign p 0.926
+   bgup_chroma_hf     diff -0.0010 [-0.0044, +0.0025]  (control median 0.0148)  sign p 0.137
+   grid_bg            diff -0.0079 [-0.0132, -0.0031]  (control median 0.0227)  sign p 0.000
+   band_h_p5          diff +0.0499 [-0.0240, +0.1201]  (control median 5.9400)  sign p 0.015
+   strip_h_p5         diff +6.1765 [+3.1094, +9.8277]  (control median 12.8807)  sign p 0.307
+   strip_h_contrast   diff -0.0289 [-0.0469, -0.0137]  (control median 0.9215)  sign p 0.163
+   abs_def_box        diff +0.3624 [+0.2062, +0.5398]  (control median nan)  sign p 0.000
+-- F2: 68 episodes, 58 takeoffs
+   afbox_chroma_hf    diff +0.0021 [-0.0000, +0.0043]  (control median 0.0332)  sign p 0.545
+   grid_box           diff -0.0137 [-0.0214, -0.0074]  (control median 0.0267)  sign p 0.000
+   afbox_beat_x       diff +0.0007 [-0.0010, +0.0023]  (control median 0.0151)  sign p 0.716
+   afbox_contrast     diff +0.0407 [+0.0114, +0.0690]  (control median 0.6026)  sign p 0.038
+   afbox_p2           diff -3.9095 [-7.5198, -0.1393]  (control median 43.0059)  sign p 0.182
+   grid_eye           diff -0.0101 [-0.0142, -0.0064]  (control median 0.0225)  sign p 0.000
+   eye_chroma_hf      diff +0.0010 [-0.0009, +0.0029]  (control median 0.0530)  sign p 0.904
+   bgup_chroma_hf     diff +0.0000 [-0.0035, +0.0039]  (control median 0.0148)  sign p 0.603
+   grid_bg            diff -0.0086 [-0.0149, -0.0026]  (control median 0.0227)  sign p 0.000
+   band_h_p5          diff +0.0880 [-0.0335, +0.2089]  (control median 5.9400)  sign p 0.142
+   strip_h_p5         diff +6.3708 [+2.1797, +11.1166]  (control median 12.8807)  sign p 0.038
+   strip_h_contrast   diff -0.0276 [-0.0495, -0.0087]  (control median 0.9215)  sign p 0.068
+   abs_def_box        diff +0.5541 [+0.3862, +0.7345]  (control median nan)  sign p 0.000
+-- F1+F2: 184 episodes, 121 takeoffs
+   afbox_chroma_hf    diff -0.0004 [-0.0021, +0.0011]  (control median 0.0332)  sign p 0.121
+   grid_box           diff -0.0100 [-0.0142, -0.0059]  (control median 0.0267)  sign p 0.000
+   afbox_beat_x       diff -0.0008 [-0.0018, +0.0002]  (control median 0.0151)  sign p 0.001
+   afbox_contrast     diff +0.0133 [-0.0054, +0.0312]  (control median 0.6026)  sign p 0.417
+   afbox_p2           diff -1.1274 [-3.2935, +1.0248]  (control median 43.0059)  sign p 0.338
+   grid_eye           diff -0.0082 [-0.0110, -0.0056]  (control median 0.0225)  sign p 0.000
+   eye_chroma_hf      diff +0.0001 [-0.0017, +0.0018]  (control median 0.0530)  sign p 1.000
+   bgup_chroma_hf     diff -0.0006 [-0.0032, +0.0022]  (control median 0.0148)  sign p 0.115
+   grid_bg            diff -0.0081 [-0.0125, -0.0038]  (control median 0.0227)  sign p 0.000
+   band_h_p5          diff +0.0640 [-0.0026, +0.1308]  (control median 5.9400)  sign p 0.004
+   strip_h_p5         diff +6.2483 [+3.3469, +9.3776]  (control median 12.8807)  sign p 0.032
+   strip_h_contrast   diff -0.0284 [-0.0434, -0.0148]  (control median 0.9215)  sign p 0.022
+   abs_def_box        diff +0.4332 [+0.3056, +0.5713]  (control median nan)  sign p 0.000
+-- EXIF-confirmed: 50 episodes, 44 takeoffs
+   afbox_chroma_hf    diff -0.0025 [-0.0048, -0.0002]  (control median 0.0332)  sign p 0.065
+   grid_box           diff -0.0142 [-0.0199, -0.0088]  (control median 0.0267)  sign p 0.000
+   afbox_beat_x       diff -0.0024 [-0.0037, -0.0010]  (control median 0.0151)  sign p 0.000
+   afbox_contrast     diff -0.0054 [-0.0287, +0.0197]  (control median 0.6026)  sign p 0.672
+   afbox_p2           diff +0.3494 [-2.4656, +2.9359]  (control median 43.0059)  sign p 0.888
+   grid_eye           diff -0.0107 [-0.0150, -0.0064]  (control median 0.0225)  sign p 0.001
+   eye_chroma_hf      diff -0.0001 [-0.0029, +0.0027]  (control median 0.0530)  sign p 1.000
+   bgup_chroma_hf     diff -0.0047 [-0.0106, +0.0004]  (control median 0.0148)  sign p 0.032
+   grid_bg            diff -0.0127 [-0.0200, -0.0065]  (control median 0.0227)  sign p 0.000
+   band_h_p5          diff +0.0190 [-0.1057, +0.1474]  (control median 5.9400)  sign p 0.480
+   strip_h_p5         diff +4.1592 [-1.4136, +9.6461]  (control median 12.8807)  sign p 0.322
+   strip_h_contrast   diff -0.0182 [-0.0457, +0.0083]  (control median 0.9215)  sign p 0.480
+   abs_def_box        diff +0.6298 [+0.4500, +0.8145]  (control median nan)  sign p 0.000
+-- strip artefact: 9 episodes, 9 takeoffs
+   afbox_chroma_hf    diff -0.0001 [-0.0026, +0.0032]  (control median 0.0332)  sign p 0.508
+   grid_box           diff -0.0108 [-0.0198, -0.0025]  (control median 0.0267)  sign p 0.180
+   afbox_beat_x       diff -0.0016 [-0.0029, -0.0003]  (control median 0.0151)  sign p 0.180
+   afbox_contrast     diff +0.0162 [-0.0057, +0.0414]  (control median 0.6026)  sign p 1.000
+   afbox_p2           diff +0.0401 [-3.5357, +3.5474]  (control median 43.0059)  sign p 1.000
+   grid_eye           diff -0.0103 [-0.0175, -0.0018]  (control median 0.0225)  sign p 0.039
+   eye_chroma_hf      diff -0.0039 [-0.0080, -0.0002]  (control median 0.0530)  sign p 0.180
+   bgup_chroma_hf     diff -0.0002 [-0.0045, +0.0049]  (control median 0.0148)  sign p 0.508
+   grid_bg            diff -0.0039 [-0.0076, +0.0022]  (control median 0.0227)  sign p 0.039
+   band_h_p5          diff +0.0445 [-0.1561, +0.1940]  (control median 5.9400)  sign p 0.508
+   strip_h_p5         diff +8.0285 [+2.0802, +14.3342]  (control median 12.8807)  sign p 0.508
+   strip_h_contrast   diff -0.0376 [-0.0669, -0.0108]  (control median 0.9215)  sign p 0.508
+   abs_def_box        diff +0.7349 [+0.4700, +0.9977]  (control median nan)  sign p 0.004
+
+== A2. Moire index in the AF box ~ wobble-episode membership + |defocus at box| + batch (OLS on stills in episodes and controls)
+   afbox_chroma_hf  ep coef +0.0025 [+0.0011, +0.0040]; |defocus| coef -0.0044 [-0.0048, -0.0041] per DOF/2; mean 0.0355; n 5135 stills
+   grid_box         ep coef -0.0057 [-0.0097, -0.0024]; |defocus| coef -0.0106 [-0.0117, -0.0096] per DOF/2; mean 0.0441; n 5135 stills
+   afbox_beat_x     ep coef +0.0014 [+0.0004, +0.0023]; |defocus| coef -0.0037 [-0.0040, -0.0035] per DOF/2; mean 0.0180; n 5135 stills
+
+== B. Background row (v = 0.30, u = 0.1..0.9): pixel-grid amplitude and chroma HF vs defocus of the patch
+   median grid amplitude (x1000) by |defocus| (DOF/2 units) and batch:
+dbin      <0.5  0.5-1   1-2  2-4  4-8   >8
+batch                                     
+batch10   15.3   28.2   6.8  2.3  2.0  2.2
+batch11   22.3   30.1  12.1  3.2  2.4  2.7
+batch12   23.9   22.4  13.0  4.8  2.9  2.9
+batch13   23.0   32.5  29.4  4.8  2.5  2.7
+batch14   17.7   19.5  18.4  5.4  3.5  3.4
+batch15   29.9   33.1  38.9  6.2  4.1  6.5
+batch7   222.0  186.6  36.5  4.6  3.2  3.2
+   median chroma HF (x1000) by |defocus| and batch:
+dbin     <0.5  0.5-1   1-2   2-4   4-8    >8
+batch                                       
+batch10  17.4   16.4   9.6   6.0   5.1   7.1
+batch11  15.8   12.3   7.8   5.7   5.1   8.0
+batch12  15.0   17.1  13.0   9.4   5.0   4.8
+batch13  14.1   15.7   9.9   5.7   4.6   4.6
+batch14  18.5   18.3   9.7  10.2   5.7   5.7
+batch15  28.0   15.4  10.8   7.5   9.2  15.9
+batch7   11.1   10.2  10.3   9.0  12.6  13.9
+   in-focus patches only (|defocus| < 1): grid (x1000) and chroma (x1000) by expected grid pitch in image px (< 2 = aliased):
+                  grid  chroma    n
+batch   pbin                       
+batch10 <1.6       3.8     8.4   15
+        1.6-2.0   10.8    20.0  207
+        2.0-2.4   51.1    17.4  140
+        2.4-2.8   92.7     6.4   79
+batch11 1.6-2.0    6.7    18.9  313
+        2.0-2.4   25.2    17.3  524
+        2.4-2.8  117.8     5.2  303
+        >2.8     147.6     6.7   66
+batch12 1.6-2.0    8.4    32.1  186
+        2.0-2.4   15.3    17.6  298
+        2.4-2.8   63.5     7.9  261
+        >2.8     183.8     7.7   95
+batch13 1.6-2.0   18.3    10.6   19
+        2.0-2.4   19.2    19.7  645
+        2.4-2.8   53.6     6.5  125
+        >2.8     148.9     5.3  209
+batch14 1.6-2.0    9.4    20.7  402
+        2.0-2.4   22.1    17.8  221
+        2.4-2.8   94.5     5.9  142
+        >2.8     137.7     8.5   78
+batch15 <1.6      10.7    33.4   52
+        1.6-2.0   49.6    13.7   86
+        2.0-2.4  102.9    12.1   23
+batch7  1.6-2.0    7.6    29.7   17
+        2.0-2.4   91.6    22.5   39
+        2.4-2.8  215.8    10.5  555
+        >2.8     240.9    11.1   60
+   within fixed patch position: grid in focus (|def|<1) / grid defocused (|def|>4), median ratio per batch x position:
+batch
+batch10    21.96
+batch11    23.13
+batch12    18.22
+batch13    22.01
+batch14    15.37
+batch15     5.23
+batch7     33.61
+
+== C. Per-takeoff moire/glare exposure (random box-on flight stills) vs wobble, within batch (Spearman rho; permutation p within batch)
+   afbox_chroma_hf  vs f1_rate : rho -0.041  p 0.588  n 247
+   afbox_chroma_hf  vs f2_rate : rho -0.008  p 0.915  n 247
+   afbox_chroma_hf  vs hf      : rho -0.088  p 0.266  n 246
+   afbox_chroma_hf  vs exrev   : rho -0.105  p 0.163  n 247
+   afbox_chroma_hf  vs sw_rate : rho -0.059  p 0.435  n 247
+   grid_box         vs f1_rate : rho -0.071  p 0.342  n 247
+   grid_box         vs f2_rate : rho -0.036  p 0.630  n 247
+   grid_box         vs hf      : rho -0.075  p 0.346  n 246
+   grid_box         vs exrev   : rho -0.135  p 0.076  n 247
+   grid_box         vs sw_rate : rho -0.079  p 0.312  n 247
+   afbox_beat_x     vs f1_rate : rho -0.037  p 0.629  n 247
+   afbox_beat_x     vs f2_rate : rho +0.037  p 0.634  n 247
+   afbox_beat_x     vs hf      : rho -0.149  p 0.055  n 246
+   afbox_beat_x     vs exrev   : rho -0.179  p 0.019  n 247
+   afbox_beat_x     vs sw_rate : rho -0.176  p 0.019  n 247
+   band_h_p5        vs f1_rate : rho +0.153  p 0.040  n 247
+   band_h_p5        vs f2_rate : rho +0.030  p 0.684  n 247
+   band_h_p5        vs hf      : rho +0.041  p 0.596  n 246
+   band_h_p5        vs exrev   : rho +0.081  p 0.303  n 247
+   band_h_p5        vs sw_rate : rho +0.058  p 0.445  n 247
+   afbox_contrast   vs f1_rate : rho +0.051  p 0.501  n 247
+   afbox_contrast   vs f2_rate : rho +0.025  p 0.740  n 247
+   afbox_contrast   vs hf      : rho +0.007  p 0.923  n 246
+   afbox_contrast   vs exrev   : rho -0.007  p 0.934  n 247
+   afbox_contrast   vs sw_rate : rho +0.054  p 0.487  n 247
+   afbox_pitch_x    vs f1_rate : rho +0.089  p 0.231  n 247
+   afbox_pitch_x    vs f2_rate : rho +0.065  p 0.407  n 247
+   afbox_pitch_x    vs hf      : rho +0.030  p 0.686  n 246
+   afbox_pitch_x    vs exrev   : rho +0.003  p 0.970  n 247
+   afbox_pitch_x    vs sw_rate : rho +0.100  p 0.189  n 247
+
+== D. Barcode-band black level (8-bit) across the screen, median per batch (u = 0.1 left .. 0.9 right); higher = more glow/glare
+         u0.1  u0.2  u0.3  u0.4  u0.5  u0.6  u0.7  u0.8  u0.9
+batch                                                        
+batch10   3.1   4.7   6.0   5.9   6.2   5.9   5.9   5.2   4.2
+batch11   3.0   4.0   5.7   5.9   5.9   5.9   5.9   5.2   4.2
+batch12   3.0   3.7   5.0   5.7   5.9   5.9   5.9   5.2   4.2
+batch13   3.0   4.2   5.9   5.9   6.2   6.2   5.9   4.9   3.2
+batch14   2.2   4.0   5.9   5.9   6.9   6.9   7.2   6.9   5.2
+batch15   2.2   4.0   6.2   9.2   6.9   6.9   7.2   6.9   5.9
+batch7    1.0   1.0   3.0   4.0   3.0   2.2   2.0   2.0   2.0
+   within-batch spread of the black level at the head column (band_h_p5): IQR per batch
+         0.1  0.5  0.9
+batch                 
+batch10  3.7  5.9  6.9
+batch11  4.2  5.9  6.7
+batch12  3.0  5.7  5.9
+batch13  3.2  5.2  6.2
+batch14  4.0  6.2  7.2
+batch15  6.2  7.2  7.9
+batch7   2.0  2.0  3.0
+
+   wobble episode rate by the bird's screen position (focus_u tercile of episode stills vs all box-on flight stills):
+   batch10: episodes per 1000 box-on stills in u terciles (far-left .. near-right): 14.3 21.6 14.1 (episodes 21)
+   batch11: episodes per 1000 box-on stills in u terciles (far-left .. near-right): 23.3 19.9 7.8 (episodes 59)
+   batch12: episodes per 1000 box-on stills in u terciles (far-left .. near-right): 24.0 24.2 3.8 (episodes 41)
+   batch13: episodes per 1000 box-on stills in u terciles (far-left .. near-right): 17.3 8.6 2.4 (episodes 36)
+   batch14: episodes per 1000 box-on stills in u terciles (far-left .. near-right): 15.7 14.8 6.6 (episodes 45)
+
+== E. batch15 (in-camera JPEG M, 6000 px) vs CR3 batches: AF-box grid / chroma, expected pitch, strip noise
+         afbox_pitch_x  grid_box  afbox_chroma_hf  afbox_contrast
+batch                                                            
+batch10          2.022     0.018            0.037           0.616
+batch11          2.213     0.028            0.036           0.621
+batch12          2.338     0.029            0.035           0.630
+batch13          2.424     0.042            0.036           0.652
+batch14          2.207     0.018            0.030           0.619
+batch15          2.064     0.059            0.043           0.793
+batch7           2.611     0.109            0.042           0.832

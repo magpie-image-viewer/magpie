@@ -1,0 +1,14 @@
+perched candidate bursts: 124 frames 3043
+{'on': 2830, 'none': 120, 'off': 93}
+bursts with >=1 off: 21  with >=1 none: 17
+d quantiles (on-track distance, head sizes): {0.5: 0.11, 0.9: 0.84, 0.95: 1.46, 0.98: 2.42, 0.99: 3.23}
+pre-t0 frames with box_on_bird call: 182
+box_on_bird  no  none  unclear  yes
+st                                 
+none          0     8        0    0
+off           0     0        0    1
+on            4     0        1  168
+1.0 off by rule: 14  of which rater no: 0  rater no total: 4
+1.5 off by rule: 5  of which rater no: 0  rater no total: 4
+2.0 off by rule: 1  of which rater no: 0  rater no total: 4
+3.0 off by rule: 0  of which rater no: 0  rater no total: 4

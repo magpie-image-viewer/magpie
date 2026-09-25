@@ -1,0 +1,1008 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>R5 II AF Viewer</title>
+<style>
+:root {
+  --bg: #202124; --panel: #2b2c30; --panel2: #313237; --edge: #3c3d42; --text: #d7d8dc; --dim: #8d8f96;
+  --sel: #2f6fd6; --sel2: #264f8f; --hover: #393a40;
+  --sharp: #3fb950; --soft: #e5534b; --motion: #e0a030; --bg-v: #b07cf7; --lost: #8d8f96; --nodata: #6b6d73;
+  --mid: #e3c341; --tool: #292a2e;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font: 12px/1.35 "Segoe UI", Tahoma, "DejaVu Sans", sans-serif; overflow: hidden; }
+button, select, input { font: inherit; color: var(--text); }
+button { background: var(--panel2); border: 1px solid var(--edge); border-radius: 3px; padding: 3px 8px; cursor: pointer; }
+button:hover { background: var(--hover); }
+button.on { background: var(--sel2); border-color: var(--sel); }
+select { background: var(--panel2); border: 1px solid var(--edge); border-radius: 3px; padding: 2px 4px; }
+#app { display: grid; grid-template-rows: 34px 1fr 22px; height: 100%; }
+#toolbar { display: flex; align-items: center; gap: 6px; padding: 0 8px; background: var(--tool); border-bottom: 1px solid var(--edge); white-space: nowrap; overflow: hidden; }
+#toolbar .title { font-weight: 600; color: #fff; margin-right: 6px; }
+#toolbar .sep { width: 1px; height: 20px; background: var(--edge); margin: 0 4px; }
+#toolbar label { color: var(--dim); display: flex; align-items: center; gap: 4px; }
+#progress { flex: 0 0 160px; height: 8px; background: var(--panel2); border-radius: 4px; overflow: hidden; display: none; }
+#progress > div { height: 100%; width: 0; background: var(--sel); transition: width .3s; }
+#main { display: grid; grid-template-columns: 330px 5px 1fr; min-height: 0; }
+#left { display: grid; grid-template-rows: minmax(120px, 34%) 5px auto 1fr; min-height: 0; background: var(--panel); }
+#tree { overflow: auto; padding: 4px 0; }
+.dir { padding: 2px 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dir:hover { background: var(--hover); }
+.dir.cur { background: var(--sel); color: #fff; }
+.dir .n { color: var(--dim); margin-left: 4px; }
+.dir.cur .n { color: #dfe8ff; }
+.split { background: var(--edge); }
+#preview { position: relative; background: #111; aspect-ratio: 3 / 2; cursor: zoom-in; }
+#preview canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#pinfo { overflow: auto; padding: 6px 10px; }
+#grid { overflow: auto; padding: 6px 8px 40px; outline: none; }
+.bh { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; margin: 10px 0 4px; padding: 4px 8px;
+  background: var(--panel); border-left: 3px solid var(--sel); border-radius: 2px; cursor: pointer; }
+.bh b { color: #fff; }
+.bh .d { color: var(--dim); }
+.bh .best { color: var(--mid); }
+.cells { display: flex; flex-wrap: wrap; gap: 6px; }
+.cell { position: relative; width: var(--tw); padding: 3px; border-radius: 3px; background: var(--panel); cursor: pointer; border: 1px solid transparent; }
+.cell:hover { background: var(--hover); }
+.cell.sel { background: var(--sel); border-color: #8fb6ff; }
+.cell .im { position: relative; width: 100%; aspect-ratio: 3 / 2; background: #151515; overflow: hidden; border-bottom: 3px solid var(--nodata); }
+.cell img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.cell .box { position: absolute; border: 1.5px solid #fff; pointer-events: none; }
+.cell .pt { position: absolute; border: 1px solid #fff; pointer-events: none; opacity: .85; }
+.cell .badge { position: absolute; right: 3px; top: 3px; padding: 0 4px; border-radius: 2px; font-weight: 700; font-size: 11px; background: rgba(0,0,0,.72); }
+.cell .star { position: absolute; left: 3px; top: 1px; font-size: 14px; color: var(--mid); text-shadow: 0 0 3px #000; }
+.cell .ur { position: absolute; right: 3px; bottom: 2px; font-size: 10px; font-weight: 700; padding: 0 4px; border-radius: 2px; color: #111; }
+.cell .fz { position: absolute; left: 3px; bottom: 2px; font-size: 10px; background: rgba(0,0,0,.7); padding: 0 3px; border-radius: 2px; color: #9cc3ff; }
+.cell .name { font-size: 11px; color: var(--dim); text-align: center; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cell.sel .name { color: #fff; }
+#status { display: flex; gap: 14px; align-items: center; padding: 0 8px; background: var(--tool); border-top: 1px solid var(--edge); color: var(--dim); white-space: nowrap; overflow: hidden; }
+#status b { color: var(--text); font-weight: 600; }
+.chip { display: inline-block; padding: 0 6px; border-radius: 9px; font-weight: 600; font-size: 11px; color: #111; }
+.v-sharp { background: var(--sharp); } .v-soft { background: var(--soft); } .v-motion { background: var(--motion); }
+.v-bg { background: var(--bg-v); } .v-lost { background: var(--lost); } .v-nodata { background: var(--nodata); color: #eee; }
+.rate { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 2px; }
+.rate button { padding: 1px 6px; font-size: 11px; }
+.rate button.on { color: #111; font-weight: 700; border-color: #fff; }
+table.kv { border-collapse: collapse; width: 100%; }
+table.kv td { padding: 1px 0; vertical-align: top; }
+table.kv td:first-child { color: var(--dim); width: 44%; padding-right: 6px; }
+h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #9cc3ff; border-bottom: 1px solid var(--edge); padding-bottom: 2px; }
+.warn { color: #111; background: var(--mid); padding: 4px 8px; border-radius: 3px; margin: 6px 0; font-weight: 600; }
+.note { color: var(--dim); font-size: 11px; margin: 4px 0; }
+/* viewer */
+#viewer { position: fixed; inset: 0; background: #0c0c0d; display: none; grid-template-columns: 1fr 320px; grid-template-rows: 1fr 96px; z-index: 10; }
+#viewer.open { display: grid; }
+#viewer.noinfo { grid-template-columns: 1fr 0; }
+#viewer.noinfo #afpanel { display: none; }
+#stage { position: relative; overflow: hidden; cursor: zoom-in; min-width: 0; }
+#stage.zoomed { cursor: grab; }
+#stage.drag { cursor: grabbing; }
+#stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#hud { position: absolute; left: 10px; top: 8px; padding: 4px 8px; background: rgba(0,0,0,.6); border-radius: 3px; pointer-events: none; font-size: 12px; }
+#hud .z { color: #9cc3ff; }
+#loading { position: absolute; right: 10px; top: 8px; padding: 2px 8px; background: rgba(0,0,0,.6); border-radius: 3px; color: var(--dim); display: none; }
+#afpanel { grid-row: 1 / 3; grid-column: 2; background: var(--panel); border-left: 1px solid var(--edge); overflow: auto; padding: 8px 12px 20px; }
+#strip { grid-column: 1; position: relative; background: #151517; border-top: 1px solid var(--edge); }
+#strip canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.gauge { display: flex; align-items: center; gap: 12px; margin: 4px 0 6px; }
+.gauge svg { flex: 0 0 auto; }
+.gauge .big { font-size: 13px; }
+.gauge .big div { margin: 2px 0; }
+#help { position: fixed; inset: 0; display: none; place-items: center; background: rgba(0,0,0,.55); z-index: 20; }
+#help.open { display: grid; }
+#help > div { background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; padding: 14px 20px; max-width: 560px; }
+#help td:first-child { color: #9cc3ff; padding-right: 16px; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="toolbar">
+    <span class="title">R5 II AF Viewer</span>
+    <span class="sep"></span>
+    <label>Show <select id="filter">
+      <option value="all">All frames</option>
+      <option value="best">Best of each burst ★</option>
+      <option value="top3">Top 3 of each burst</option>
+      <option value="sharp">Band: sharp</option>
+      <option value="ok">Band: sharp or likely</option>
+      <option value="unsure">Band: unsure</option>
+      <option value="soft">Band: soft / no edge</option>
+      <option value="wrongpart">Band: wrong part sharp</option>
+      <option value="lost">Lost (no box)</option>
+      <option value="frozen">Frozen box</option>
+      <option value="rated">My ratings: rated</option>
+      <option value="unrated">My ratings: tracked, not rated</option>
+      <option value="disagree">My ratings: disagree with band</option>
+    </select></label>
+    <label>Size <input id="tsize" type="range" min="110" max="360" value="170"></label>
+    <span class="sep"></span>
+    <button id="t-box" class="on" title="AF box overlay (A)">AF box</button>
+    <button id="t-pts" class="on" title="In-focus points (P)">Points</button>
+    <button id="t-lab" class="on" title="Labels on the overlay">Labels</button>
+    <button id="t-scores" title="Show / hide the focus bands (H). Hide them to rate blind.">Scores</button>
+    <span class="sep"></span>
+    <div id="progress"><div></div></div>
+    <span id="ptext" class="note"></span>
+    <span style="flex:1"></span>
+    <button id="t-help" title="Keyboard (?)">?</button>
+  </div>
+  <div id="main">
+    <div id="left">
+      <div id="tree"></div>
+      <div class="split"></div>
+      <div id="preview"><canvas id="pcanvas"></canvas></div>
+      <div id="pinfo"></div>
+    </div>
+    <div class="split"></div>
+    <div id="grid" tabindex="0"></div>
+  </div>
+  <div id="status"></div>
+</div>
+
+<div id="viewer">
+  <div id="stage"><canvas id="vcanvas"></canvas><div id="hud"></div><div id="loading">loading full size…</div></div>
+  <div id="afpanel"></div>
+  <div id="strip"><canvas id="scanvas"></canvas></div>
+</div>
+
+<div id="help"><div>
+  <h4>Browser</h4>
+  <table>
+    <tr><td>← → ↑ ↓</td><td>move selection</td></tr>
+    <tr><td>Enter / double-click</td><td>open viewer</td></tr>
+    <tr><td>PgUp / PgDn</td><td>start of this (then the previous) / next burst</td></tr>
+    <tr><td>Home / End</td><td>first / last frame</td></tr>
+    <tr><td>A / P</td><td>AF box, in-focus points</td></tr>
+    <tr><td>1 2 3 4 5</td><td>your rating: sharp / slightly soft / soft / motion blur / no bird (both views)</td></tr>
+    <tr><td>Delete</td><td>clear your rating</td></tr>
+    <tr><td>H</td><td>hide / show the focus bands (rate blind)</td></tr>
+    <tr><td>B / Shift+B</td><td>next / previous best-of-burst frame</td></tr>
+    <tr><td>click burst header</td><td>jump to its best frame</td></tr>
+  </table>
+  <h4>Viewer</h4>
+  <table>
+    <tr><td>← → ↑ ↓ / Space / Backspace</td><td>previous / next frame</td></tr>
+    <tr><td>PgUp / PgDn, B</td><td>burst, best frame</td></tr>
+    <tr><td>click</td><td>punch in to 100 % at the click point; click again to fit</td></tr>
+    <tr><td>wheel, drag</td><td>zoom around the cursor, pan</td></tr>
+    <tr><td>F</td><td>100 % on the AF box</td></tr>
+    <tr><td>Z / X / 0</td><td>toggle 100 % zoom, 200 %, fit</td></tr>
+    <tr><td>L</td><td>while zoomed: follow the AF box from frame to frame (on) or keep the view</td></tr>
+    <tr><td>A / P</td><td>AF box, in-focus points</td></tr>
+    <tr><td>I</td><td>AF panel</td></tr>
+    <tr><td>Esc</td><td>back to the browser</td></tr>
+  </table>
+  <p class="note">Focus band = absolute rating of the bird in the AF box (any part counts), fitted on your own blind ratings:
+  sharp (p ≥ 0.8, ~89 % of these you rated sharp), likely (≥ 0.5), unsure (≥ 0.2), soft; "no edge" = nothing in the box has crisp edges;
+  "wrong part" = missed focus target: something in the box is crisp (grass, leaf) but the bird's outline is soft.
+  No burst reference, so single frames compare. Motion blur is not separated.
+  Your ratings (1–6; 6 = wrong part sharp) go to the server's ratings file and are used to refit the model; with the bands hidden (H) they are recorded as blind.</p>
+</div></div>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const VCOL = { sharp: '#3fb950', likely: '#a3d65c', unsure: '#e3c341', soft: '#e5534b', noedge: '#d9822b', wrongpart: '#ff6fb5', lost: '#8d8f96', nodata: '#6b6d73' };
+const VNAME = { sharp: 'sharp', likely: 'likely sharp', unsure: 'unsure', soft: 'soft', noedge: 'no crisp edge', wrongpart: 'wrong part sharp', lost: 'lost (no box)', nodata: 'no data' };
+const VSHORT = { sharp: 'sharp', likely: 'likely', unsure: 'unsure', soft: 'soft', noedge: 'no edge', wrongpart: 'wrong part' };
+// the user's own ratings (keys 1-6), the anchor rating pages' labels plus 'wrong part sharp'
+const RATES = [['sharp', 'sharp', '#3fb950', 'S'], ['slight', 'slightly soft', '#e3c341', 's'], ['soft', 'soft', '#e5534b', 'X'],
+  ['motion', 'motion blur', '#b07cf0', 'M'], ['nobird', 'no bird', '#8d8f96', '?'],
+  ['wrongpart', 'wrong part sharp', '#ff6fb5', 'W']];
+const RATE = Object.fromEntries(RATES.map(([k, l, c, t]) => [k, { label: l, col: c, tag: t }]));
+const bandOf = fr => (fr && fr.band) || 'nodata';
+const S = {
+  dirs: [], dir: null, files: [], frames: new Map(), bursts: new Map(), list: [], view: [], sel: -1,
+  ready: false, blind: false, showScores: true, filter: 'all', rates: new Map(),
+  ov: { box: true, pts: true, lab: true }, mode: 'browse', poll: null,
+};
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('afv.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('afv.' + k, JSON.stringify(v)); } catch (e) {} },
+};
+
+// ---------- helpers ----------
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fin = v => typeof v === 'number' && isFinite(v);
+const fmt = (v, d = 0, u = '') => fin(v) ? v.toFixed(d) + u : '–';
+const url = (kind, f) => `/api/${kind}?p=${encodeURIComponent(S.dir + '/' + f)}`;
+const scoresOn = () => S.showScores;
+function shutter(s) { return !fin(s) ? '–' : s >= 0.3 ? s.toFixed(1) + ' s' : '1/' + Math.round(1 / s) + ' s'; }
+function parseBoxes(s) { return (s || '').split(';').filter(Boolean).map(b => b.split(',').map(Number)); }
+function boxesOf(fr) {
+  if (!fr) return { box: null, pts: [] };
+  return { box: fr.af_mode === 'single' ? parseBoxes(fr.af_boxes)[0] || null : null, pts: parseBoxes(fr.focus_pts) };
+}
+function servoText(fr) {
+  if (!fr) return '–';
+  if (fr.ServoAFCharacteristics === 'Case Auto') return 'Case Auto ' + (fr.CaseAutoSetting ?? '');
+  const sgn = v => fin(v) ? (v > 0 ? '+' + v : '' + v) : '?';
+  return `${fr.ServoAFCharacteristics ?? ''} · TS ${sgn(fr.AFTrackingSensitivity)} · A/D ${sgn(fr.AFAccelDecelTracking)}`;
+}
+function kindLabel(fr) {
+  if (!fr || fr.af_mode !== 'single') return fr && fr.af_mode === 'multi' ? 'POINTS' : 'NO AF';
+  return fr.box_kind === 'head' ? 'HEAD/EYE' : fr.box_kind === 'body' ? 'BODY' : (fr.box_kind || 'BOX').toUpperCase();
+}
+function rot(fr) {
+  const o = (fr && fr.Orientation) || '';
+  return /90 CW/.test(o) ? 90 : /270 CW/.test(o) ? 270 : /180/.test(o) ? 180 : 0;
+}
+function starOf(fr) {
+  if (!fr || !scoresOn() || !(fr.n_ranked >= 2) || !fin(fr.rank)) return '';
+  return fr.rank === 1 ? '★' : fr.rank <= 3 ? '☆' : '';
+}
+async function getJSON(u) { const r = await fetch(u); if (!r.ok) throw new Error(await r.text()); return r.json(); }
+
+// ---------- tree ----------
+async function loadTree() {
+  const t = await getJSON('/api/tree');
+  S.dirs = t.dirs;
+  const el = $('#tree');
+  el.innerHTML = t.dirs.map((d, k) => `<div class="dir" data-k="${k}" style="padding-left:${8 + 14 * d.depth}px" title="${esc(d.path)}">` +
+    `${d.n ? '📁' : '🗀'} ${esc(d.rel.split('/').pop())}<span class="n">${d.n || ''}</span></div>`).join('');
+  el.onclick = e => { const d = e.target.closest('.dir'); if (d) openDir(S.dirs[+d.dataset.k].path); };
+  const h = new URLSearchParams(location.hash.slice(1));
+  const want = h.get('d') || store.get('dir', null);
+  const first = t.dirs.find(d => d.path === want) || t.dirs.find(d => d.n > 0);
+  if (first) openDir(first.path, h.get('f'));
+}
+
+// ---------- folder ----------
+async function openDir(d, selFile) {
+  clearTimeout(S.poll);
+  S.dir = d; S.ready = false; S.frames = new Map(); S.bursts = new Map(); S.sel = -1;
+  S.blind = /blind/i.test(d); S.showScores = !S.blind && store.get('scores', true); S.rates = new Map();
+  $('#t-scores').classList.toggle('on', S.showScores);
+  store.set('dir', d);
+  document.querySelectorAll('.dir').forEach(e => e.classList.toggle('cur', S.dirs[+e.dataset.k].path === d));
+  const [r, rt] = await Promise.all([getJSON('/api/folder?d=' + encodeURIComponent(d)),
+    getJSON('/api/ratings?d=' + encodeURIComponent(d)).catch(() => ({}))]);
+  if (S.dir !== d) return;
+  S.rates = new Map(Object.entries(rt));
+  S.files = r.files;
+  applyFolder(r, selFile);
+  if (r.state !== 'done') pollDir(d, selFile);
+}
+function pollDir(d, selFile) {
+  S.poll = setTimeout(async () => {
+    if (S.dir !== d) return;
+    const st = await getJSON('/api/status?d=' + encodeURIComponent(d));
+    progress(st);
+    if (st.state === 'done') {
+      const r = await getJSON('/api/folder?d=' + encodeURIComponent(d));
+      if (S.dir === d) applyFolder(r, S.view[S.sel]?.file || selFile);
+    } else if (st.state === 'running') pollDir(d, selFile);
+  }, 700);
+}
+function progress(st) {
+  const p = $('#progress');
+  if (st.state === 'done') { p.style.display = 'none'; $('#ptext').textContent = ''; return; }
+  p.style.display = 'block';
+  p.firstElementChild.style.width = (100 * st.done / Math.max(1, st.total)) + '%';
+  $('#ptext').textContent = st.state === 'error' ? 'analysis failed: ' + st.err : `analysing ${st.done}/${st.total}`;
+}
+function applyFolder(r, selFile) {
+  progress(r);
+  S.ready = r.state === 'done';
+  if (S.ready) {
+    for (const f of r.frames) S.frames.set(f.file, f);
+    for (const b of r.bursts) S.bursts.set(b.burst, b);
+    // frames come in burst order (sorted by capture time); files the analysis could not read go last
+    const seen = new Set(r.frames.map(f => f.file));
+    S.list = r.frames.concat(S.files.filter(f => !seen.has(f)).map(f => ({ file: f })));
+  } else {
+    S.list = S.files.map(f => ({ file: f }));
+  }
+  buildView(selFile);
+}
+function passes(fr) {
+  switch (S.filter) {
+    case 'best': return fr.rank === 1 && fr.n_ranked >= 2;
+    case 'top3': return fin(fr.rank) && fr.rank <= 3 && fr.n_ranked >= 2;
+    case 'sharp': return fr.band === 'sharp';
+    case 'ok': return fr.band === 'sharp' || fr.band === 'likely';
+    case 'unsure': return fr.band === 'unsure';
+    case 'soft': return fr.band === 'soft' || fr.band === 'noedge';
+    case 'wrongpart': return fr.band === 'wrongpart';
+    case 'lost': return fr.band === 'lost';
+    case 'frozen': return fr.frozen === 1;
+    case 'rated': return S.rates.has(fr.file);
+    case 'unrated': return fr.af_mode === 'single' && !S.rates.has(fr.file);
+    case 'disagree': return disagree(fr);
+  }
+  return true;
+}
+function myRate(fr) { const r = fr && S.rates.get(fr.file); return r ? r.rating : null; }
+function disagree(fr) {
+  const r = myRate(fr), b = fr.band;
+  if (!r || r === 'nobird') return false;
+  if (r === 'sharp') return ['unsure', 'soft', 'noedge', 'wrongpart'].includes(b);
+  return b === 'sharp' || (r !== 'slight' && b === 'likely') || (r === 'wrongpart' && b !== 'wrongpart' && b !== 'soft' && b !== 'noedge');
+}
+async function rate(rating) {
+  const fr = curFrame();
+  if (!fr || !fr.file) return;
+  const prev = S.rates.get(fr.file);
+  if (rating) S.rates.set(fr.file, { rating, shown: scoresOn() ? '1' : '0' }); else S.rates.delete(fr.file);
+  refreshCell();
+  try {
+    const r = await fetch('/api/rate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p: S.dir + '/' + fr.file, rating: rating || '', shown: scoresOn() }) });
+    if (!r.ok) throw new Error(await r.text());
+  } catch (e) {
+    if (prev) S.rates.set(fr.file, prev); else S.rates.delete(fr.file);
+    refreshCell();
+    alert('rating not saved: ' + e.message);
+  }
+}
+function refreshCell() {
+  const el = cellEl(S.sel);
+  if (el) { const t = document.createElement('div'); t.innerHTML = cellHTML(S.view[S.sel], S.sel); el.replaceWith(t.firstChild); cellEl(S.sel)?.classList.add('sel'); }
+  const fr = curFrame();
+  renderInfo(fr);
+  updateStatus();
+  if (S.mode === 'view') { afPanel(fr); drawStrip(); }
+}
+function rateBar(fr) {
+  const cur = myRate(fr);
+  return '<div class="rate">' + RATES.map(([k, l, c], i) =>
+    `<button data-rate="${k}" class="${cur === k ? 'on' : ''}" style="${cur === k ? `background:${c}` : ''}" title="key ${i + 1}">${i + 1} ${esc(l)}</button>`).join('') +
+    (cur ? '<button data-rate="" title="Delete">clear</button>' : '') + '</div>';
+}
+function buildView(selFile) {
+  S.view = (S.ready && S.filter !== 'all') ? S.list.filter(passes) : S.list.slice();
+  let k = selFile ? S.view.findIndex(f => f.file === selFile) : -1;
+  renderGrid();
+  select(k >= 0 ? k : (S.view.length ? 0 : -1), true);
+}
+
+// ---------- grid ----------
+function burstHeader(b, shown) {
+  if (!b) return '';
+  const sc = scoresOn();
+  const parts = [`<b>Burst ${b.burst}</b>`, `<span>${b.n} frames${shown !== b.n ? ` (${shown} shown)` : ''}</span>`,
+    `<span class="d">${fmt(b.fps, 1)} fps · ${fmt(b.dur_ms, 0)} ms</span>`,
+    `<span>${b.case === 'Case Auto' ? 'Case Auto' : esc(b.servo)}</span>`, `<span class="d">${esc(b.area)}</span>`,
+    `<span class="d">${esc(b.subject)}${b.eye ? ' · eye ' + esc(b.eye) : ''}</span>`,
+    `<span class="d">${esc((b.start || '').slice(11, 22))}</span>`];
+  const nt = b.n - (b.lost || 0);
+  if (sc && nt > 0) parts.push(`<span>sharp ${b.band_sharp ?? 0} · likely ${b.band_likely ?? 0}${b.band_wrong ? ` · wrong part ${b.band_wrong}` : ''} of ${nt} tracked</span>`);
+  if (b.lost) parts.push(`<span class="d">lost ${b.lost}</span>`);
+  if (b.frozen) parts.push(`<span class="d">frozen ${b.frozen}</span>`);
+  if (sc && b.best) parts.push(`<span class="best">★ ${esc(b.best)}</span>`);
+  return `<div class="bh" data-b="${b.burst}">${parts.join('')}</div>`;
+}
+function cellHTML(fr, k) {
+  const sc = scoresOn();
+  const f = S.frames.get(fr.file) || fr;
+  let over = '';
+  const W = f.img_w || 8192, H = f.img_h || 5464, r = rot(f);
+  const place = (b, cls, col) => {
+    const q = rotBox(b, W, H, r), dw = r % 180 ? H : W, dh = r % 180 ? W : H;
+    return `<div class="${cls}" style="left:${100 * q[0] / dw}%;top:${100 * q[1] / dh}%;width:${100 * (q[2] - q[0]) / dw}%;height:${100 * (q[3] - q[1]) / dh}%;border-color:${col}"></div>`;
+  };
+  const { box, pts } = boxesOf(f);
+  const col = sc && f.band ? VCOL[f.band] : '#ffffff';
+  if (S.ov.box && box) over += place(box, 'box', col);
+  if (S.ov.pts) for (const p of pts) over += place(p, 'pt', '#ffffff');
+  const badge = sc && VSHORT[f.band] ? `<div class="badge" style="color:${VCOL[f.band]}" title="p_sharp ${fmt(f.fa_p, 2)}">${VSHORT[f.band]}</div>` : '';
+  const mr = myRate(f), ur = mr ? `<div class="ur" style="background:${RATE[mr].col}" title="your rating: ${RATE[mr].label}">${RATE[mr].tag}</div>` : '';
+  const star = starOf(f) ? `<div class="star">${starOf(f)}</div>` : '';
+  const fz = f.frozen === 1 ? '<div class="fz">frozen</div>' : f.error ? '<div class="fz">error</div>' : '';
+  const bcol = sc && f.band ? VCOL[f.band] : '#4a4b50';
+  return `<div class="cell" data-k="${k}" title="${esc(f.file)}"><div class="im" style="border-bottom-color:${bcol}">` +
+    `<img loading="lazy" decoding="async" src="${url('thumb', f.file)}" alt="">${over}${badge}${star}${fz}${ur}</div>` +
+    `<div class="name">${esc(f.file)}</div></div>`;
+}
+function renderGrid() {
+  const g = $('#grid');
+  let html = '', cur = null, open = false;
+  const shownPer = new Map();
+  for (const f of S.view) shownPer.set(f.burst, (shownPer.get(f.burst) || 0) + 1);
+  S.view.forEach((f, k) => {
+    if (S.ready && f.burst !== cur) {
+      if (open) html += '</div>';
+      cur = f.burst; html += burstHeader(S.bursts.get(f.burst), shownPer.get(f.burst)) + '<div class="cells">'; open = true;
+    } else if (!open) { html += '<div class="cells">'; open = true; }
+    html += cellHTML(f, k);
+  });
+  if (open) html += '</div>';
+  if (!S.view.length) html = `<p class="note">${S.list.length ? 'No frames match the filter.' : 'No CR3 or JPG files in this folder.'}</p>`;
+  g.innerHTML = html;
+  g.scrollTop = 0;
+}
+function cellEl(k) { return $(`#grid .cell[data-k="${k}"]`); }
+function select(k, scroll) {
+  if (k < 0 || k >= S.view.length) { S.sel = -1; drawPreview(); updateStatus(); return; }
+  cellEl(S.sel)?.classList.remove('sel');
+  S.sel = k;
+  const el = cellEl(k);
+  el?.classList.add('sel');
+  if (scroll && el) el.scrollIntoView({ block: 'nearest' });
+  history.replaceState(null, '', '#d=' + encodeURIComponent(S.dir) + '&f=' + encodeURIComponent(S.view[k].file));
+  drawPreview();
+  updateStatus();
+  if (S.mode === 'view') showFrame();
+}
+function cols() {
+  const cells = [...document.querySelectorAll('#grid .cell')];
+  const c = cellEl(S.sel);
+  if (!c) return 1;
+  return Math.max(1, cells.filter(e => e.parentElement === c.parentElement && e.offsetTop === c.offsetTop).length);
+}
+function moveVert(dir) {
+  const c = cellEl(S.sel); if (!c) return;
+  const x = c.getBoundingClientRect().left + c.offsetWidth / 2;
+  const cells = [...document.querySelectorAll('#grid .cell')];
+  const y0 = c.getBoundingClientRect().top;
+  const rows = cells.filter(e => { const t = e.getBoundingClientRect().top; return dir > 0 ? t > y0 + 2 : t < y0 - 2; });
+  if (!rows.length) return;
+  const yt = dir > 0 ? Math.min(...rows.map(e => e.getBoundingClientRect().top)) : Math.max(...rows.map(e => e.getBoundingClientRect().top));
+  const row = rows.filter(e => Math.abs(e.getBoundingClientRect().top - yt) < 2);
+  row.sort((a, b) => Math.abs(a.getBoundingClientRect().left + a.offsetWidth / 2 - x) - Math.abs(b.getBoundingClientRect().left + b.offsetWidth / 2 - x));
+  select(+row[0].dataset.k, true);
+}
+function jumpBurst(dir) {
+  if (S.sel < 0) return;
+  const b = S.view[S.sel].burst;
+  let k = S.sel;
+  if (dir > 0) { while (k < S.view.length && S.view[k].burst === b) k++; }
+  else {
+    while (k > 0 && S.view[k - 1].burst === b) k--;
+    // mid-burst: go to the start of this burst; already at its start: go to the start of the previous burst
+    if (k === S.sel && k > 0) { const pb = S.view[k - 1].burst; k--; while (k > 0 && S.view[k - 1].burst === pb) k--; }
+  }
+  if (k >= 0 && k < S.view.length) select(k, true);
+}
+function jumpBest(dir) {
+  for (let k = S.sel + dir; k >= 0 && k < S.view.length; k += dir) {
+    const f = S.view[k];
+    if (f.rank === 1 && f.n_ranked >= 2) return select(k, true);
+  }
+}
+
+// ---------- drawing (shared by preview and viewer) ----------
+function rotPt(x, y, W, H, r) {
+  return r === 90 ? [H - y, x] : r === 180 ? [W - x, H - y] : r === 270 ? [y, W - x] : [x, y];
+}
+function rotBox(b, W, H, r) {
+  const p = rotPt(b[0], b[1], W, H, r), q = rotPt(b[2], b[3], W, H, r);
+  return [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])];
+}
+// view: {z: device px per sensor px, cx, cy: display-space point at the canvas centre}
+function drawFrame(cv, bmp, fr, view, opts = {}) {
+  const ctx = cv.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const cw = Math.round(cv.clientWidth * dpr), ch = Math.round(cv.clientHeight * dpr);
+  if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = opts.bg || '#0c0c0d';
+  ctx.fillRect(0, 0, cw, ch);
+  if (!fr && !bmp) return;
+  const W = fr?.img_w || (bmp ? bmp.width : 1), H = fr?.img_h || (bmp ? bmp.height : 1), r = rot(fr);
+  const tx = x => (x - view.cx) * view.z + cw / 2, ty = y => (y - view.cy) * view.z + ch / 2;
+  if (bmp) {
+    ctx.save();
+    ctx.translate(tx(0), ty(0));
+    ctx.scale(view.z, view.z);
+    if (r === 90) { ctx.translate(H, 0); ctx.rotate(Math.PI / 2); }
+    else if (r === 180) { ctx.translate(W, H); ctx.rotate(Math.PI); }
+    else if (r === 270) { ctx.translate(0, W); ctx.rotate(-Math.PI / 2); }
+    ctx.imageSmoothingEnabled = view.z * W / bmp.width < 1.5;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bmp, 0, 0, bmp.width, bmp.height, 0, 0, W, H);
+    ctx.restore();
+  }
+  if (!fr) return;
+  const sc = scoresOn();
+  const { box, pts } = boxesOf(fr);
+  const lw = Math.max(1.5, 2 * dpr);
+  ctx.lineWidth = lw;
+  if (S.ov.pts && pts.length) {
+    ctx.strokeStyle = 'rgba(255,255,255,.9)';
+    ctx.lineWidth = Math.max(1, dpr);
+    for (const p of pts) {
+      const q = rotBox(p, W, H, r);
+      ctx.strokeRect(tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z);
+    }
+  }
+  if (S.ov.box && box) {
+    const q = rotBox(box, W, H, r);
+    const col = sc && fr.band ? VCOL[fr.band] : '#ffffff';
+    const x0 = tx(q[0]), y0 = ty(q[1]), w = (q[2] - q[0]) * view.z, h = (q[3] - q[1]) * view.z;
+    ctx.lineWidth = lw;
+    ctx.strokeStyle = 'rgba(0,0,0,.6)';
+    ctx.strokeRect(x0 - lw, y0 - lw, w + 2 * lw, h + 2 * lw);
+    ctx.strokeStyle = col;
+    ctx.setLineDash(fr.frozen === 1 ? [6 * dpr, 4 * dpr] : []);
+    // Canon-style corner brackets on big boxes, a plain frame on small ones
+    if (w > 60 * dpr && h > 60 * dpr) {
+      const c = Math.min(w, h) * 0.22;
+      ctx.beginPath();
+      for (const [ax, ay, sx, sy] of [[x0, y0, 1, 1], [x0 + w, y0, -1, 1], [x0, y0 + h, 1, -1], [x0 + w, y0 + h, -1, -1]]) {
+        ctx.moveTo(ax + sx * c, ay); ctx.lineTo(ax, ay); ctx.lineTo(ax, ay + sy * c);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 0.35; ctx.strokeRect(x0, y0, w, h); ctx.globalAlpha = 1;
+    } else ctx.strokeRect(x0, y0, w, h);
+    ctx.setLineDash([]);
+    if (S.ov.lab && opts.labels !== false) {
+      let t = kindLabel(fr);
+      if (sc && VSHORT[fr.band]) t += `  ${VSHORT[fr.band]}`;
+      if (fr.frozen === 1) t += '  FROZEN';
+      if (sc && starOf(fr)) t = starOf(fr) + ' ' + t;
+      ctx.font = `600 ${12 * dpr}px Segoe UI, Tahoma, sans-serif`;
+      const tw = ctx.measureText(t).width + 8 * dpr, th = 17 * dpr;
+      let lx = Math.min(Math.max(0, x0), cw - tw), ly = y0 - th - 3 * dpr;
+      if (ly < 0) ly = y0 + h + 3 * dpr;
+      ctx.fillStyle = 'rgba(0,0,0,.72)'; ctx.fillRect(lx, ly, tw, th);
+      ctx.fillStyle = col; ctx.fillText(t, lx + 4 * dpr, ly + 13 * dpr);
+    }
+  }
+}
+function fitView(cv, fr, bmp) {
+  const dpr = window.devicePixelRatio || 1;
+  const W = fr?.img_w || bmp?.width || 1, H = fr?.img_h || bmp?.height || 1, r = rot(fr);
+  const dw = r % 180 ? H : W, dh = r % 180 ? W : H;
+  const z = Math.min(cv.clientWidth * dpr / dw, cv.clientHeight * dpr / dh);
+  return { z, cx: dw / 2, cy: dh / 2, fit: true };
+}
+
+// ---------- image loading ----------
+const blobCache = new Map();   // url -> Promise<Blob>, small LRU
+function fetchBlob(u, max, signal) {
+  if (blobCache.has(u)) { const p = blobCache.get(u); blobCache.delete(u); blobCache.set(u, p); return p; }
+  const p = fetch(u, { signal }).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); });
+  p.catch(() => blobCache.delete(u));
+  blobCache.set(u, p);
+  // one LRU bucket per endpoint (/api/prvw vs /api/full: a full image is ~8 MB, so few are kept)
+  const lim = max || 400, ep = u.split('?')[0];
+  let n = 0;
+  for (const k of blobCache.keys()) if (k.split('?')[0] === ep) n++;
+  for (const k of blobCache.keys()) { if (n <= lim) break; if (k.split('?')[0] === ep && k !== u) { blobCache.delete(k); n--; } }
+  return p;
+}
+const decode = b => createImageBitmap(b, { imageOrientation: 'none' });
+
+let prevTok = 0, prevBmp = null;
+async function drawPreview() {
+  const cv = $('#pcanvas');
+  const fr0 = S.view[S.sel];
+  const fr = fr0 ? (S.frames.get(fr0.file) || fr0) : null;
+  renderInfo(fr);
+  if (!fr) { drawFrame(cv, null, null, { z: 1, cx: 0, cy: 0 }, { bg: '#111' }); return; }
+  const tok = ++prevTok;
+  try {
+    const bmp = await decode(await fetchBlob(url('prvw', fr.file), 120));
+    if (tok !== prevTok) { bmp.close(); return; }
+    prevBmp?.close(); prevBmp = bmp;
+    drawFrame(cv, bmp, fr, fitView(cv, fr, bmp), { bg: '#111', labels: true });
+  } catch (e) { if (tok === prevTok) drawFrame(cv, null, fr, fitView(cv, fr, null), { bg: '#111' }); }
+}
+
+// ---------- info ----------
+function kv(rows) {
+  return '<table class="kv">' + rows.filter(r => r && r[1] !== undefined && r[1] !== null && r[1] !== '').map(([k, v]) =>
+    `<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join('') + '</table>';
+}
+function gauge(fr, size = 76) {
+  const p = fin(fr.fa_p) ? Math.round(100 * fr.fa_p) : null, col = VCOL[bandOf(fr)], r = size / 2 - 6, c = 2 * Math.PI * r, f = fin(p) ? p / 100 : 0;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">` +
+    `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="#3c3d42" stroke-width="7"/>` +
+    `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${col}" stroke-width="7" stroke-linecap="round"` +
+    ` stroke-dasharray="${c * f} ${c}" transform="rotate(-90 ${size / 2} ${size / 2})"/>` +
+    `<text x="50%" y="54%" text-anchor="middle" dominant-baseline="middle" fill="#fff" font-size="${size / 4.2}" font-weight="700">${fin(p) ? (p / 100).toFixed(2) : 'n/a'}</text></svg>`;
+}
+function scoreBlock(fr, big) {
+  if (!fr || fr.error) return fr?.error ? `<div class="warn">Analysis error: ${esc(fr.error)}</div>` : '';
+  if (!S.ready) return '<p class="note">Analysing the folder…</p>';
+  const rb = fr.file ? rateBar(fr) : '';
+  if (!scoresOn()) return `<div class="note">Focus bands hidden (H or toolbar → Scores): your ratings are recorded as blind.</div>${rb}`;
+  const v = bandOf(fr);
+  let lines = [`<div><span class="chip" style="background:${VCOL[v]}">${esc(VNAME[v] || v)}</span></div>`];
+  if (fin(fr.fa_p)) lines.push(`<div>p<sub>sharp</sub> <b>${fmt(fr.fa_p, 2)}</b></div>`);
+  if (fin(fr.rank) && fr.n_ranked >= 2) lines.push(`<div>${starOf(fr) || '#'} rank <b>${fr.rank}</b> of ${fr.n_ranked} in burst</div>`);
+  let warn = '';
+  if (v === 'wrongpart') warn = `<div class="note">Missed focus target: something in the box is crisp (often a grass blade or leaf), but the bird's outline is soft (blur σ ${fmt(fr.fa_ob, 1, ' px')}).</div>`;
+  else if (v === 'noedge') warn = '<div class="note">No part of the box has enough crisp, coherent edges to measure: usually defocus, sometimes featureless plumage.</div>';
+  else if (v === 'nodata' && fr.af_mode === 'single') warn = '<div class="note">Box too small, or the noise level could not be measured.</div>';
+  else if (fr.af_mode === 'multi') warn = '<div class="note">No subject box (camera lost the subject): no focus rating.</div>';
+  return `<div class="gauge">${gauge(fr, big ? 84 : 64)}<div class="big">${lines.join('')}</div></div>${warn}${rb}`;
+}
+function renderInfo(fr) {
+  const el = $('#pinfo');
+  if (!fr) { el.innerHTML = ''; return; }
+  const b = S.bursts.get(fr.burst);
+  el.innerHTML = `<div style="color:#fff;font-weight:600">${esc(fr.file)}</div>` + scoreBlock(fr, false) + kv([
+    ['AF', servoText(fr)],
+    ['Area / subject', `${esc(fr.AFAreaMode ?? '–')} · ${esc(fr.SubjectToDetect ?? '')}`],
+    ['Box', `${kindLabel(fr)}${fin(fr.box_size_img) ? ' · ' + fmt(100 * fr.box_size_img, 1) + ' % wide' : ''}${fr.frozen === 1 ? ' · <b>frozen</b>' : ''}${fr.jump === 1 ? ' · jump' : ''}`],
+    ['Focus distance', fin(fr.fd_img) ? fmt(fr.fd_img / 1000, 2, ' m') + ` · DOF ${fmt(fr.dof_mm, 0, ' mm')}` : undefined],
+    ['Exposure', `${shutter(fr.exp_s)} · f/${fmt(fr.fnum, 1)} · ISO ${fr.iso ?? '–'} · ${fmt(fr.fl, 0, ' mm')}`],
+    ['Burst', b ? `${b.burst}: frame ${fr.i + 1}/${b.n} · ${fmt(fr.t_ms, 0, ' ms')}` : undefined],
+    ['Time', esc((fr.time || '').slice(0, 22))],
+  ]);
+}
+function afPanel(fr) {
+  const el = $('#afpanel');
+  if (!fr) { el.innerHTML = ''; return; }
+  const b = S.bursts.get(fr.burst), sc = scoresOn();
+  const sgn = v => fin(v) ? (v > 0 ? '+' + v : '' + v) : esc(v ?? '–');
+  el.innerHTML = `<div style="color:#fff;font-weight:600;font-size:13px">${esc(fr.file)}</div>` +
+    `<div class="note">${esc(S.dir)}</div>` + scoreBlock(fr, true) +
+    '<h4>Autofocus</h4>' + kv([
+      ['Focus mode', esc(fr.FocusMode)],
+      ['Servo', esc(fr.ServoAFCharacteristics)],
+      fr.ServoAFCharacteristics === 'Case Auto' ? ['Case Auto', esc(fr.CaseAutoSetting)] : null,
+      ['Tracking sensitivity', sgn(fr.AFTrackingSensitivity)],
+      ['Accel/decel tracking', sgn(fr.AFAccelDecelTracking)],
+      ['AF area', esc(fr.AFAreaMode)],
+      ['Subject to detect', esc(fr.SubjectToDetect)],
+      ['Eye detection', esc(fr.EyeDetection)],
+      ['Whole-area tracking', esc(fr.WholeAreaTracking)],
+      ['Subject switching', esc(fr.SubjectSwitching)],
+      ['Servo 1st / 2nd image', `${esc(fr.AIServoFirstImage ?? '–')} / ${esc(fr.AIServoSecondImage ?? '–')}`],
+      ['Initial AF point', esc(fr.InitialAFPointInServo)],
+      ['Action priority', esc(fr.ActionPriority)],
+    ]) +
+    '<h4>AF box</h4>' + kv([
+      ['Mode', fr.af_mode === 'single' ? 'subject box' : fr.af_mode === 'multi' ? `${fr.af_in_focus} in-focus points` : 'none'],
+      ['Kind', `${kindLabel(fr)}${fr.box_kind_s && fr.box_kind_s !== fr.box_kind ? ` (smoothed: ${esc(fr.box_kind_s)})` : ''}`],
+      ['Size', fin(fr.box_size_img) ? fmt(100 * fr.box_size_img, 1, ' % of width') + (fin(fr.box_size) ? ` · ${fmt(fr.box_size, 0)} px` : '') : undefined],
+      ['Frozen / jump', `${fr.frozen === 1 ? '<b>frozen</b>' : 'no'} / ${fr.jump === 1 ? '<b>jump</b>' : 'no'}${fin(fr.box_run) && fr.box_run > 1 ? ` · same for ${fr.box_run} frames` : ''}`],
+      ['Box speed', fin(fr.box_speed) ? fmt(fr.box_speed, 0, ' px/s') : undefined],
+    ]) +
+    '<h4>Focus distance</h4>' + kv([
+      ['At exposure (lag-corrected)', fin(fr.fd_img) ? fmt(fr.fd_img / 1000, 3, ' m') : '–'],
+      ['Tag / bracket', `${fin(fr.fd_mm) ? fmt(fr.fd_mm / 1000, 3, ' m') : '–'} · ${fmt(fr.fd_lo, 2)}–${fmt(fr.fd_hi, 2)} m (${esc(fr.fd_src)})`],
+      ['Depth of field', fmt(fr.dof_mm, 0, ' mm')],
+      ['Focus speed', fin(fr.fd_vel) ? fmt(fr.fd_vel / 1000, 2, ' m/s') : undefined],
+      ['Direction reversal', fr.fd_rev === 1 ? '<b>yes</b>' : 'no'],
+    ]) +
+    (sc ? '<h4>Sharpness</h4>' + kv([
+      ['Band / p_sharp', `${esc(VNAME[bandOf(fr)])} · ${fmt(fr.fa_p, 3)}`],
+      ['Tile edge steepness', `${fmt(fr.fa_tile75, 3)} (${fr.fa_tiles ?? 0} tiles)`],
+      ['Detail over grain', `${fmt(fr.fa_hf, 2)} (noise σ ${fmt(fr.fa_sn, 2)})`],
+      ['Outline blur σ', fin(fr.fa_ob) ? `${fmt(fr.fa_ob, 2, ' px')} (${fr.fa_obn ?? 0} edge points; wrong part ≥ 3 px)` : `– (${fr.fa_obn ?? 0} edge points)`],
+      ['Old: es / reference', `${fmt(fr.es, 3)} / ${fmt(fr.es_ref, 3)} (floor ${fmt(fr.floor, 0)})`],
+      ['Old: es_rel', fmt(fr.es_rel, 3) + (fr.ref_scope ? ` · ref ${esc(fr.ref_scope)}` : ' · no reference') + ` · ${esc(fr.verdict)}`],
+      ['Ring vs box (bg_rel)', fmt(fr.bg_rel, 2)],
+      ['Motion blur excess', fmt(fr.mb_ex, 3)],
+      ['Smear estimate', fin(fr.smear_px) ? fmt(fr.smear_px, 1, ' px') : undefined],
+    ]) : '') +
+    '<h4>Exposure & lens</h4>' + kv([
+      ['Shutter', `${shutter(fr.exp_s)} · ${esc(fr.ShutterMode)}`],
+      ['Aperture / ISO', `f/${fmt(fr.fnum, 1)} · ISO ${fr.iso ?? '–'}`],
+      ['Lens', `${esc(fr.LensModel)} @ ${fmt(fr.fl, 0, ' mm')}`],
+      ['IS', esc(fr.ImageStabilization)],
+      ['Drive', esc(fr.ContinuousDrive)],
+      ['Picture style', `${esc(fr.PictureStyle)} · sharpness ${esc(fr.Sharpness)}`],
+      ['Level (roll / pitch)', `${fmt(fr.roll, 1)}° / ${fmt(fr.pitch, 1)}°`],
+      ['Body', esc(fr.Model)],
+    ]) +
+    (b ? '<h4>Burst</h4>' + kv([
+      ['Burst', `${b.burst}: frame ${fr.i + 1} of ${b.n} · ${fmt(fr.t_ms, 0, ' ms')}`],
+      ['Length', `${fmt(b.dur_ms, 0, ' ms')} · ${fmt(b.fps, 1)} fps`],
+      sc ? ['Sharp / likely (band)', `${b.band_sharp ?? 0} / ${b.band_likely ?? 0} of ${b.n - (b.lost || 0)} tracked`] : null,
+      ['Head/eye box share', fin(b.head_share) ? fmt(100 * b.head_share, 0, ' %') : '–'],
+      ['Lost / frozen / jumps', `${b.lost} / ${b.frozen} / ${b.jumps}`],
+      ['First lost', fin(b.first_lost_ms) ? fmt(b.first_lost_ms, 0, ' ms') : '–'],
+      ['Head↔body flips', fin(b.kind_flips_per_s) ? fmt(b.kind_flips_per_s, 1, ' /s') : '–'],
+      ['Focus distance', `${fmt(b.fd_start_m, 2)} → ${fmt(b.fd_end_m, 2)} m · ${b.fd_rev} reversals`],
+      sc && b.best ? ['Best frame', '★ ' + esc(b.best)] : null,
+    ]) : '');
+}
+function updateStatus() {
+  const fr0 = S.view[S.sel], fr = fr0 ? (S.frames.get(fr0.file) || fr0) : null;
+  const nb = S.bursts.size;
+  $('#status').innerHTML = [`<span><b>${S.view.length}</b> / ${S.files.length} files${S.ready ? ` · ${nb} bursts` : ''}</span>`,
+    fr ? `<span><b>${esc(fr.file)}</b></span>` : '',
+    fr && S.ready && scoresOn() && VSHORT[fr.band] ? `<span>focus <b style="color:${VCOL[fr.band]}">${esc(VNAME[fr.band])}</b> p ${fmt(fr.fa_p, 2)}</span>` : '',
+    fr && myRate(fr) ? `<span>you: <b style="color:${RATE[myRate(fr)].col}">${esc(RATE[myRate(fr)].label)}</b></span>` : '',
+    S.rates.size ? `<span>${S.rates.size} rated here</span>` : '',
+    fr && fr.servo ? `<span>${esc(servoText(fr))}</span>` : '',
+    `<span style="flex:1"></span><span>${esc(S.dir || '')}</span>`].join('');
+}
+
+// ---------- viewer ----------
+const V = { view: null, bmp: null, bmpKey: null, full: false, tok: 0, follow: true, fullCtl: null, drag: null };
+function openViewer() {
+  if (S.sel < 0) return;
+  S.mode = 'view';
+  $('#viewer').classList.add('open');
+  $('#viewer').classList.toggle('noinfo', !store.get('info', true));
+  V.view = null;
+  showFrame();
+}
+function closeViewer() {
+  S.mode = 'browse';
+  $('#viewer').classList.remove('open');
+  V.fullCtl?.abort();
+  V.bmp?.close(); V.bmp = null; V.bmpKey = null;
+  cellEl(S.sel)?.scrollIntoView({ block: 'nearest' });
+  $('#grid').focus();
+}
+function curFrame() { const f = S.view[S.sel]; return f ? (S.frames.get(f.file) || f) : null; }
+function afCenter(fr) {
+  const { box, pts } = boxesOf(fr);
+  const W = fr.img_w || 8192, H = fr.img_h || 5464, r = rot(fr);
+  let b = box;
+  if (!b && pts.length) b = [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[2])), Math.max(...pts.map(p => p[3]))];
+  if (!b) return null;
+  const q = rotBox(b, W, H, r);
+  return [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2];
+}
+async function showFrame() {
+  const fr = curFrame(); if (!fr) return;
+  const cv = $('#vcanvas');
+  const tok = ++V.tok;
+  afPanel(fr);
+  drawStrip();
+  // keep the zoom between frames; when zoomed and following, re-centre on the new frame's AF box
+  if (V.view && !V.view.fit && V.follow) { const c = afCenter(fr); if (c) { V.view.cx = c[0]; V.view.cy = c[1]; } }
+  const key = fr.file;
+  V.fullCtl?.abort();
+  V.full = false;
+  try {
+    const pb = await fetchBlob(url('prvw', key), 120);
+    if (tok !== V.tok) return;
+    const bmp = await decode(pb);
+    if (tok !== V.tok) { bmp.close(); return; }
+    V.bmp?.close(); V.bmp = bmp; V.bmpKey = key;
+    if (!V.view || V.view.fit) V.view = fitView(cv, fr, bmp);
+    render();
+  } catch (e) { if (tok === V.tok) { V.view = V.view || fitView(cv, fr, null); render(); } return; }
+  prefetch(S.sel + 1); prefetch(S.sel - 1);
+  // full-size JPEG after a short dwell (arrow-key scrolling stays on the 1620 px preview). At fit the
+  // preview is usually sharp enough: then only fetch the full blob (no 45 MP decode) so a punch-in is quick.
+  setTimeout(() => {
+    if (tok !== V.tok) return;
+    if (V.view && (!V.view.fit || V.view.z * (fr.img_w || 8192) > V.bmp.width * 1.05)) loadFull(fr, tok);
+    else fetchBlob(url('full', fr.file), 6).catch(() => {});
+  }, V.view && !V.view.fit ? 0 : 180);
+}
+async function loadFull(fr, tok) {
+  const ctl = new AbortController(); V.fullCtl = ctl;
+  $('#loading').style.display = 'block';
+  try {
+    const blob = await fetchBlob(url('full', fr.file), 6, ctl.signal);
+    if (tok !== V.tok) return;
+    const bmp = await decode(blob);
+    if (tok !== V.tok) { bmp.close(); return; }
+    V.bmp?.close(); V.bmp = bmp; V.full = true;
+    render();
+    const nx = S.view[S.sel + 1];
+    if (nx) fetchBlob(url('full', nx.file), 6).catch(() => {});
+  } catch (e) { /* aborted or failed: keep the preview */ }
+  finally { if (tok === V.tok) $('#loading').style.display = 'none'; }
+}
+function prefetch(k) { const f = S.view[k]; if (f) fetchBlob(url('prvw', f.file), 120).catch(() => {}); }
+function render() {
+  const fr = curFrame(); if (!fr || !V.view) return;
+  drawFrame($('#vcanvas'), V.bmp, fr, V.view);
+  const W = fr.img_w || V.bmp?.width || 1;
+  const dpr = window.devicePixelRatio || 1;
+  const pc = Math.round(100 * V.view.z);
+  $('#hud').innerHTML = `<b>${esc(fr.file)}</b>  <span class="z">${V.view.fit ? 'fit' : ''} ${pc}%</span>` +
+    `${V.view.z > (V.bmp ? V.bmp.width / W : 1) * 1.05 && !V.full ? ' · preview res' : ''}` +
+    `${S.sel >= 0 ? `  ·  ${S.sel + 1}/${S.view.length}` : ''}${!V.view.fit && V.follow ? '  ·  follow AF' : ''}`;
+  $('#stage').classList.toggle('zoomed', !V.view.fit);
+}
+function zoomAt(z, sx, sy) {
+  // keep the display point under (sx, sy) in device px fixed
+  const cv = $('#vcanvas'), v = V.view;
+  const px = (sx - cv.width / 2) / v.z + v.cx, py = (sy - cv.height / 2) / v.z + v.cy;
+  const fr = curFrame();
+  const fit = fitView(cv, fr, V.bmp);
+  if (z <= fit.z * 1.001) { V.view = fit; render(); return; }
+  V.view = { z, cx: px - (sx - cv.width / 2) / z, cy: py - (sy - cv.height / 2) / z, fit: false };
+  render();
+  if (!V.full && V.bmp && z > V.bmp.width / (fr.img_w || V.bmp.width)) loadFull(fr, V.tok);
+}
+function zoomCenter(z, c) {
+  const cv = $('#vcanvas');
+  V.view = { z, cx: c[0], cy: c[1], fit: false };
+  render();
+  if (!V.full) loadFull(curFrame(), V.tok);
+}
+function canvasPt(e) { const r = e.target.getBoundingClientRect(), d = window.devicePixelRatio || 1; return [(e.clientX - r.left) * d, (e.clientY - r.top) * d]; }
+function setupStage() {
+  const st = $('#stage'), cv = $('#vcanvas');
+  cv.addEventListener('mousedown', e => {
+    if (e.button !== 0) return;
+    const [x, y] = canvasPt(e);
+    V.drag = { x, y, cx: V.view?.cx, cy: V.view?.cy, moved: false };
+    st.classList.add('drag');
+  });
+  window.addEventListener('mousemove', e => {
+    if (!V.drag || !V.view) return;
+    const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+    const x = (e.clientX - r.left) * d, y = (e.clientY - r.top) * d;
+    if (Math.abs(x - V.drag.x) + Math.abs(y - V.drag.y) > 5 * d) V.drag.moved = true;
+    if (V.drag.moved && !V.view.fit) { V.view.cx = V.drag.cx - (x - V.drag.x) / V.view.z; V.view.cy = V.drag.cy - (y - V.drag.y) / V.view.z; render(); }
+  });
+  window.addEventListener('mouseup', e => {
+    if (!V.drag) return;
+    const d = V.drag; V.drag = null; st.classList.remove('drag');
+    if (d.moved || !V.view || S.mode !== 'view') return;
+    if (V.view.fit) { const [x, y] = canvasPt({ target: cv, clientX: e.clientX, clientY: e.clientY }); zoomAt(1, x, y); }
+    else { V.view = fitView(cv, curFrame(), V.bmp); render(); }
+  });
+  cv.addEventListener('wheel', e => {
+    e.preventDefault();
+    if (!V.view) return;
+    const [x, y] = canvasPt(e);
+    zoomAt(Math.min(8, V.view.z * Math.pow(1.0015, -e.deltaY)), x, y);
+  }, { passive: false });
+  $('#scanvas').addEventListener('click', e => {
+    const hit = stripHit(e); if (hit != null) select(hit, true);
+  });
+}
+
+// ---------- burst strip ----------
+let stripGeo = null;
+function drawStrip() {
+  const cv = $('#scanvas'), ctx = cv.getContext('2d'), dpr = window.devicePixelRatio || 1;
+  const cw = Math.round(cv.clientWidth * dpr), ch = Math.round(cv.clientHeight * dpr);
+  if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+  ctx.fillStyle = '#151517'; ctx.fillRect(0, 0, cw, ch);
+  const fr = curFrame();
+  if (!fr || !S.ready || fr.burst == null) { stripGeo = null; return; }
+  // the whole burst from S.list (not only the filtered frames)
+  const all = S.list.filter(f => f.burst === fr.burst);
+  const sc = scoresOn();
+  const pad = 10 * dpr, top = 16 * dpr, bot = ch - 14 * dpr, h = bot - top;
+  const n = all.length, bw = Math.min(28 * dpr, (cw - 2 * pad) / Math.max(1, n));
+  const x0 = pad;
+  const yOf = v => bot - h * Math.max(0, Math.min(v, 1));
+  ctx.font = `${10 * dpr}px Segoe UI, sans-serif`;
+  ctx.fillStyle = '#8d8f96';
+  const b = S.bursts.get(fr.burst);
+  ctx.fillText(`Burst ${fr.burst} · ${n} frames${b ? ` · ${fmt(b.fps, 1)} fps · ${esc(b.case === 'Case Auto' ? 'Case Auto' : b.servo)}` : ''}${sc ? '  —  bars: p_sharp (lines 0.8 sharp, 0.5 likely), dots: your rating, blue: focus distance' : '  —  scores hidden, dots: your rating'}`, pad, 11 * dpr);
+  if (sc) {
+    ctx.lineWidth = dpr; ctx.setLineDash([4 * dpr, 3 * dpr]);
+    for (const [t, c] of [[0.8, 'rgba(63,185,80,.6)'], [0.5, 'rgba(227,195,65,.5)']]) {
+      ctx.strokeStyle = c; ctx.beginPath(); ctx.moveTo(x0, yOf(t)); ctx.lineTo(x0 + n * bw, yOf(t)); ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }
+  all.forEach((f, k) => {
+    const x = x0 + k * bw;
+    const v = bandOf(f);
+    if (f.file === fr.file) { ctx.fillStyle = 'rgba(47,111,214,.45)'; ctx.fillRect(x, top - 3 * dpr, bw, h + 6 * dpr); }
+    if (sc && fin(f.fa_p)) {
+      ctx.fillStyle = VCOL[v];
+      const y = yOf(f.fa_p);
+      ctx.fillRect(x + bw * 0.15, y, bw * 0.7, bot - y);
+    } else if (sc && v === 'noedge') {
+      ctx.fillStyle = VCOL.noedge;
+      ctx.fillRect(x + bw * 0.15, bot - 6 * dpr, bw * 0.7, 6 * dpr);
+    } else {
+      ctx.fillStyle = f.af_mode === 'single' ? '#55575d' : '#3a3b40';
+      ctx.fillRect(x + bw * 0.15, bot - 4 * dpr, bw * 0.7, 4 * dpr);
+    }
+    if (f.frozen === 1) { ctx.fillStyle = '#9cc3ff'; ctx.fillRect(x + bw * 0.3, bot + 3 * dpr, bw * 0.4, 3 * dpr); }
+    if (f.af_mode !== 'single') { ctx.fillStyle = '#8d8f96'; ctx.fillText('×', x + bw / 2 - 3 * dpr, bot + 11 * dpr); }
+    const mr = myRate(f);
+    if (mr) { ctx.fillStyle = RATE[mr].col; ctx.beginPath(); ctx.arc(x + bw / 2, top - 1 * dpr, Math.min(4 * dpr, bw * 0.3), 0, 2 * Math.PI); ctx.fill(); }
+    const s = starOf(f);
+    if (s && bw > 8 * dpr) { ctx.fillStyle = '#e3c341'; ctx.fillText(s, x + bw / 2 - 5 * dpr, top + 8 * dpr); }
+  });
+  // focus-distance line on its own scale
+  const fd = all.map(f => f.fd_img).filter(fin);
+  if (fd.length > 1) {
+    const lo = Math.min(...fd), hi = Math.max(...fd), span = Math.max(hi - lo, 1);
+    ctx.strokeStyle = '#5aa2ff'; ctx.lineWidth = 1.5 * dpr; ctx.beginPath();
+    let started = false;
+    all.forEach((f, k) => {
+      if (!fin(f.fd_img)) return;
+      const x = x0 + (k + 0.5) * bw, y = top + h * (1 - (f.fd_img - lo) / span) * 0.9 + h * 0.05;
+      started ? ctx.lineTo(x, y) : ctx.moveTo(x, y); started = true;
+    });
+    ctx.stroke();
+    ctx.fillStyle = '#5aa2ff';
+    ctx.fillText(`${(hi / 1000).toFixed(2)} m`, x0 + n * bw + 4 * dpr, top + 8 * dpr);
+    ctx.fillText(`${(lo / 1000).toFixed(2)} m`, x0 + n * bw + 4 * dpr, bot);
+  }
+  stripGeo = { x0, bw, n, all, dpr };
+}
+function stripHit(e) {
+  if (!stripGeo) return null;
+  const r = e.target.getBoundingClientRect();
+  const k = Math.floor(((e.clientX - r.left) * stripGeo.dpr - stripGeo.x0) / stripGeo.bw);
+  if (k < 0 || k >= stripGeo.n) return null;
+  const file = stripGeo.all[k].file;
+  let j = S.view.findIndex(f => f.file === file);
+  if (j < 0) { S.filter = 'all'; $('#filter').value = 'all'; buildView(file); return null; }
+  return j;
+}
+
+// ---------- events ----------
+function toggleOv(k, btn) { S.ov[k] = !S.ov[k]; $(btn).classList.toggle('on', S.ov[k]); store.set('ov', S.ov); refresh(); }
+function toggleScores() {
+  S.showScores = !S.showScores; $('#t-scores').classList.toggle('on', S.showScores);
+  if (!S.blind) store.set('scores', S.showScores);
+  refresh();
+}
+function refresh() {
+  const k = S.sel; renderGrid(); select(k, true);
+  if (S.mode === 'view') { render(); afPanel(curFrame()); drawStrip(); }
+}
+function setupUI() {
+  Object.assign(S.ov, store.get('ov', {}));
+  for (const [k, id] of [['box', '#t-box'], ['pts', '#t-pts'], ['lab', '#t-lab']]) {
+    $(id).classList.toggle('on', S.ov[k]); $(id).onclick = () => toggleOv(k, id);
+  }
+  $('#t-scores').onclick = toggleScores;
+  document.addEventListener('click', e => { const b = e.target.closest('.rate button'); if (b) { rate(b.dataset.rate); $('#grid').focus(); } });
+  $('#t-help').onclick = () => $('#help').classList.toggle('open');
+  $('#help').onclick = () => $('#help').classList.remove('open');
+  const ts = store.get('tsize', 170);
+  $('#tsize').value = ts; document.documentElement.style.setProperty('--tw', ts + 'px');
+  $('#tsize').oninput = e => { document.documentElement.style.setProperty('--tw', e.target.value + 'px'); store.set('tsize', +e.target.value); };
+  $('#filter').onchange = e => { S.filter = e.target.value; buildView(S.view[S.sel]?.file); $('#grid').focus(); };
+  const grid = $('#grid');
+  grid.addEventListener('click', e => {
+    const c = e.target.closest('.cell');
+    if (c) return select(+c.dataset.k, false);
+    const h = e.target.closest('.bh');
+    if (h) {
+      const b = S.bursts.get(+h.dataset.b);
+      let k = b && b.best ? S.view.findIndex(f => f.file === b.best) : -1;
+      if (k < 0) k = S.view.findIndex(f => f.burst === +h.dataset.b);
+      if (k >= 0) select(k, true);
+    }
+  });
+  grid.addEventListener('dblclick', e => { if (e.target.closest('.cell')) openViewer(); });
+  $('#preview').addEventListener('click', openViewer);
+  window.addEventListener('resize', () => { drawPreview(); if (S.mode === 'view') { if (V.view?.fit) V.view = fitView($('#vcanvas'), curFrame(), V.bmp); render(); drawStrip(); } });
+  window.addEventListener('keydown', onKey);
+  setupStage();
+}
+function onKey(e) {
+  if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key;
+  if (k === '?') { $('#help').classList.toggle('open'); return e.preventDefault(); }
+  if ($('#help').classList.contains('open') && k === 'Escape') { $('#help').classList.remove('open'); return; }
+  const common = {
+    PageDown: () => jumpBurst(1), PageUp: () => jumpBurst(-1),
+    b: () => jumpBest(1), B: () => jumpBest(-1),
+    a: () => toggleOv('box', '#t-box'), p: () => toggleOv('pts', '#t-pts'), h: toggleScores,
+    '1': () => rate('sharp'), '2': () => rate('slight'), '3': () => rate('soft'), '4': () => rate('motion'), '5': () => rate('nobird'),
+    '6': () => rate('wrongpart'),
+    Delete: () => rate(''),
+    Home: () => select(0, true), End: () => select(S.view.length - 1, true),
+  };
+  let fn;
+  if (S.mode === 'browse') {
+    fn = {
+      ArrowRight: () => select(Math.min(S.view.length - 1, S.sel + 1), true), ArrowLeft: () => select(Math.max(0, S.sel - 1), true),
+      ArrowDown: () => moveVert(1), ArrowUp: () => moveVert(-1), Enter: openViewer,
+    }[k] || common[k];
+  } else {
+    const cv = $('#vcanvas');
+    const next = () => select(Math.min(S.view.length - 1, S.sel + 1), true), prev = () => select(Math.max(0, S.sel - 1), true);
+    fn = {
+      ArrowRight: next, ' ': next, ArrowDown: next, ArrowLeft: prev, Backspace: prev, ArrowUp: prev,
+      Escape: closeViewer, Enter: closeViewer,
+      i: () => { const on = $('#viewer').classList.toggle('noinfo'); store.set('info', !on); setTimeout(() => { if (V.view?.fit) V.view = fitView(cv, curFrame(), V.bmp); render(); drawStrip(); }); },
+      f: () => { const c = afCenter(curFrame()); if (c) zoomCenter(1, c); },
+      z: () => { if (V.view?.fit) { const c = afCenter(curFrame()); c ? zoomCenter(1, c) : zoomAt(1, cv.width / 2, cv.height / 2); } else { V.view = fitView(cv, curFrame(), V.bmp); render(); } },
+      x: () => zoomAt(2, cv.width / 2, cv.height / 2),
+      '0': () => { V.view = fitView(cv, curFrame(), V.bmp); render(); },
+      l: () => { V.follow = !V.follow; render(); },
+    }[k] || common[k];
+  }
+  if (fn) { e.preventDefault(); fn(); }
+}
+
+setupUI();
+loadTree().catch(e => { $('#grid').innerHTML = `<p class="warn">${esc(e.message)}</p>`; });
+</script>
+</body>
+</html>

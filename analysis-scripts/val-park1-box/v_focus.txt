@@ -1,0 +1,33 @@
+on         frames  562 (takeoffs 79): median |dev| 0.31 DOF, > 1 DOF 0.132 [0.06 0.2 ]
+off_single frames  386 (takeoffs 56): median |dev| 0.77 DOF, > 1 DOF 0.420 [0.28 0.62]
+no_box     frames   88 (takeoffs 15): median |dev| 0.20 DOF, > 1 DOF 0.273 [0.09 0.56]
+
+time-matched: share > 1 DOF by rel bin and state
+            mean            count     
+state off_single    on off_single   on
+rb                                    
+0-2         0.21  0.01         29  204
+3-5         0.33  0.19        100  128
+6-9         0.47  0.24        141  127
+10-14       0.49  0.17        116  103
+
+within takeoff (rel 3-14, takeoffs with both states, n 26): on 0.33 vs off 0.57, diff +0.23
+reference DOF in fate sample: median 181 mm IQR [116. 411.]
+frames lost to lag-2 (last 2 of a segment/burst): 110 of 1178 in window
+
+lens after first loss by class (analyst):
+              frames  takeoffs  med_abs   gt1  med_signed  behind
+at_loss                                                          
+background        16         3     0.33  0.06       -0.27    0.44
+near_clutter      95        15     1.77  0.63        1.26    0.78
+perch            193        26     0.56  0.33        0.22    0.59
+trail             62         9     1.34  0.55        0.12    0.56
+unclear            2         1     1.78  0.50       -1.78    0.00
+
+lens after first loss by class (validator (29)):
+              frames  takeoffs  med_abs   gt1  med_signed  behind
+first_loss                                                       
+background        11         2     0.34  0.09       -0.27    0.36
+near_clutter      30         4     0.68  0.30        0.55    0.70
+perch             90        11     0.45  0.38       -0.06    0.44
+trail             52         9     2.14  0.63        1.16    0.60

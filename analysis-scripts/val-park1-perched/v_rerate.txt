@@ -1,0 +1,30 @@
+my_ratings sha256 d98da27beb19f81feb5889f88640a9a6c547a9d500fecd5b3f0de26964720a2c frozen: True
+all 38: n 38 | 3-cat agreement 0.711, kappa 0.55 | both judged 29: agreement 0.724, kappa 0.45 | sharp share among judged: mine 0.55 theirs 0.48
+   table (mine, theirs): {('sharp', 'sharp'): 11, ('cant_judge', 'cant_judge'): 6, ('soft', 'soft'): 10, ('sharp', 'soft'): 5, ('soft', 'sharp'): 3, ('cant_judge', 'soft'): 2, ('cant_judge', 'sharp'): 1}
+pass A (32): n 32 | 3-cat agreement 0.750, kappa 0.60 | both judged 26: agreement 0.731, kappa 0.47 | sharp share among judged: mine 0.58 theirs 0.46
+   table (mine, theirs): {('sharp', 'sharp'): 10, ('cant_judge', 'cant_judge'): 5, ('soft', 'soft'): 9, ('sharp', 'soft'): 5, ('soft', 'sharp'): 2, ('cant_judge', 'sharp'): 1}
+pass A subject box (22): n 22 | 3-cat agreement 0.682, kappa 0.44 | both judged 19: agreement 0.684, kappa 0.33 | sharp share among judged: mine 0.68 theirs 0.58
+   table (mine, theirs): {('sharp', 'sharp'): 9, ('cant_judge', 'cant_judge'): 2, ('soft', 'soft'): 4, ('sharp', 'soft'): 4, ('soft', 'sharp'): 2, ('cant_judge', 'sharp'): 1}
+pass A none (10): n 10 | 3-cat agreement 0.900, kappa 0.83 | both judged 7: agreement 0.857, kappa 0.59 | sharp share among judged: mine 0.29 theirs 0.14
+   table (mine, theirs): {('cant_judge', 'cant_judge'): 3, ('sharp', 'sharp'): 1, ('soft', 'soft'): 5, ('sharp', 'soft'): 1}
+pass-B rescues (6): n 6 | 3-cat agreement 0.500, kappa 0.28 | both judged 3: agreement 0.667, kappa 0.40 | sharp share among judged: mine 0.33 theirs 0.67
+   table (mine, theirs): {('soft', 'soft'): 1, ('soft', 'sharp'): 1, ('cant_judge', 'soft'): 2, ('cant_judge', 'cant_judge'): 1, ('sharp', 'sharp'): 1}
+A3 items in sample: 5 [('soft', 'soft'), ('soft', 'soft'), ('soft', 'soft'), ('soft', 'soft'), ('soft', 'soft')]
+cal items: 1
+disagreements (stratum, box, mine, theirs, raters):
+   r06 S body sharp soft Q3 ['soft']
+   r07 S head sharp soft Q1 ['soft']
+   r09 P body soft sharp Q4 ['sharp']
+   r10 S head soft sharp Q3 ['sharp']
+   r11 P body cant_judge soft Q2 ['soft']
+   r12 S body cant_judge sharp Q3 ['sharp']
+   r18 S body sharp soft Q3 ['soft']
+   r21 N none sharp soft Q2 ['soft']
+   r29 S head sharp soft Q2 ['soft']
+   r36 P body cant_judge soft Q3 ['soft']
+   r38 S head soft sharp Q2 ['sharp']
+clutter_sharp on both-soft: Counter({('yes', 'yes'): 7, ('no', 'no'): 2, ('yes', 'no'): 1})
+  vs Q1: n 5, both judged 3, agree 0.67
+  vs Q2: n 9, both judged 5, agree 0.40
+  vs Q3: n 15, both judged 13, agree 0.77
+  vs Q4: n 8, both judged 8, agree 0.88

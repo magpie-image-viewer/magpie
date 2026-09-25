@@ -1,0 +1,13 @@
+ERRATIC FLIGHT (per takeoff means, 95% bootstrap)
+series                               n            types      box on bird    first loss ms  frozen  at ms box lag
+Case Manual TS 0 AD -2 mirrored     46              d46    88% [82%-93%] 2260 [1806-2734]     33%   1104      26
+Case Manual TS 0 AD 2 mirrored      45              d45    88% [84%-93%] 1608 [1185-2050]     33%   1036      23
+
+focus                                 in focus, all      box on bird depth lag  rev  0-150 150-300 300-500 back ms  hover
+Case Manual TS 0 AD -2 mirrored       40% [35%-46%]    46% [41%-52%]     -0.71   63    28%     19%     20%     600     0%
+Case Manual TS 0 AD 2 mirrored        44% [40%-48%]    48% [44%-52%]     -0.45   66    40%     21%     28%     600      -
+
+in focus (box on bird) by flight type
+                                        dart
+Case Manual TS 0 AD -2 mirrored          46%
+Case Manual TS 0 AD 2 mirrored           48%

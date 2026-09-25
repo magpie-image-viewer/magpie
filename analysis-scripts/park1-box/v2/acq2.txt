@@ -1,0 +1,24 @@
+== 1. subject box at frame 0, bursts (WAT on, >= 10 frames and short)
+  FZ1  bw/jay     bursts  23 runs  4  no box at frame 0: 0  (95% upper bound 12%)  median distance 13 m
+  FZ1  dark       bursts  34 runs 10  no box at frame 0: 0  (95% upper bound 8%)  median distance 27 m
+  FZ1  light      bursts  56 runs  7  no box at frame 0: 2  (95% upper bound 11%)  median distance 10 m
+  FZ1  unlabelled bursts  25 runs  8  no box at frame 0: 3  (95% upper bound 28%)  median distance 13 m
+  Spot bw/jay     bursts   8 runs  2  no box at frame 0: 0  (95% upper bound 31%)  median distance 15 m
+  Spot dark       bursts  27 runs  5  no box at frame 0: 0  (95% upper bound 11%)  median distance 53 m
+  Spot light      bursts  87 runs  7  no box at frame 0: 4  (95% upper bound 10%)  median distance 9 m
+  Spot unlabelled bursts   9 runs  5  no box at frame 0: 0  (95% upper bound 28%)  median distance 12 m
+  Spot all        bursts 131  no box at frame 0: 4  (upper bound 7%)
+  FZ1  all        bursts 138  no box at frame 0: 5  (upper bound 7%)
+
+== 2. no-subject stretches inside segments
+stretches 63 in 57 bursts; returning to a subject box within the segment 17; starting at segment start 10
+              stretches  bursts  runs  median_frames  mean_frames  max_frames
+area2 tone2                                                                  
+FZ1   bw/jay          3       3     1            1.0         1.33           2
+      dark            1       1     1            2.0         2.00           2
+      light           1       1     1            1.0         1.00           1
+Spot  bw/jay          1       1     1            1.0         1.00           1
+      light          11      10     4            3.0         6.27          16
+  length distribution (frames) of stretches that end in a box: {1: 7, 2: 4, 3: 1, 8: 1, 9: 1, 12: 1, 14: 1, 16: 1}
+  by phase: {'all': {'size': 9, 'median': 1.0, 'mean': 3.56}, 'late': {'size': 2, 'median': 1.5, 'mean': 1.5}, 'post': {'size': 4, 'median': 2.5, 'mean': 5.25}, 'pre': {'size': 2, 'median': 10.5, 'mean': 10.5}}
+  runs holding stretches in both areas: 1; within-run mean length Spot - FZ1: -0.3

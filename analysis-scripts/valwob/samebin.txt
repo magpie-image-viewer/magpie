@@ -1,0 +1,7 @@
+batch7   lag -3: same bin 0.883, >=2 bins off 0.0000 | lag -2: same bin 0.911, >=2 bins off 0.0000 | lag -1: same bin 0.887, >=2 bins off 0.0004 | lag +0: same bin 0.849, >=2 bins off 0.0018
+batch10  lag -3: same bin 0.831, >=2 bins off 0.0000 | lag -2: same bin 0.894, >=2 bins off 0.0000 | lag -1: same bin 0.844, >=2 bins off 0.0007 | lag +0: same bin 0.775, >=2 bins off 0.0040
+batch11  lag -3: same bin 0.838, >=2 bins off 0.0010 | lag -2: same bin 0.902, >=2 bins off 0.0000 | lag -1: same bin 0.826, >=2 bins off 0.0014 | lag +0: same bin 0.750, >=2 bins off 0.0036
+batch12  lag -3: same bin 0.811, >=2 bins off 0.0003 | lag -2: same bin 0.888, >=2 bins off 0.0000 | lag -1: same bin 0.821, >=2 bins off 0.0010 | lag +0: same bin 0.744, >=2 bins off 0.0059
+batch13  lag -3: same bin 0.853, >=2 bins off 0.0004 | lag -2: same bin 0.904, >=2 bins off 0.0000 | lag -1: same bin 0.847, >=2 bins off 0.0009 | lag +0: same bin 0.784, >=2 bins off 0.0024
+batch14  lag -3: same bin 0.744, >=2 bins off 0.0055 | lag -2: same bin 0.879, >=2 bins off 0.0010 | lag -1: same bin 0.763, >=2 bins off 0.0055 | lag +0: same bin 0.639, >=2 bins off 0.0210
+batch15  lag -3: same bin 0.781, >=2 bins off 0.0010 | lag -2: same bin 0.858, >=2 bins off 0.0000 | lag -1: same bin 0.805, >=2 bins off 0.0000 | lag +0: same bin 0.769, >=2 bins off 0.0026

@@ -1,0 +1,5 @@
+batch 15 slow   (primary data)                   TS -2 18/20 vs TS +2 17/20: RD +5 pts, Newcombe 95% CI [-17, +27]
+batch 15 medium (primary data)                   TS -2 9/18 vs TS +2 9/22: RD +9 pts, Newcombe 95% CI [-20, +37]
+batch 7 slow                                     TS -2 3/3 vs TS +2 0/3: RD +100 pts, Newcombe 95% CI [+21, +100]
+batch 7 medium                                   TS -2 1/3 vs TS +2 0/3: RD +33 pts, Newcombe 95% CI [-29, +79]
+batch 7 all types (af_compare, all crossings)    TS -2 6/16 vs TS +2 0/16: RD +38 pts, Newcombe 95% CI [+10, +61]

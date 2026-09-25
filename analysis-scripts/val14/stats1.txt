@@ -1,0 +1,39 @@
+n per arm 44 45
+P (np.int64(14), np.int64(44), np.int64(7), np.int64(45), 0.08464857464625916)
+floor (np.int64(14), np.int64(44), np.int64(9), np.int64(45), 0.23302154232500563)
+anyedge (np.int64(14), np.int64(44), np.int64(9), np.int64(45), 0.23302154232500563)
+skip (np.int64(14), np.int64(44), np.int64(7), np.int64(45), 0.08464857464625916)
+
+run-length threshold (P rule):
+2 (np.int64(24), np.int64(44), np.int64(27), np.int64(45)) 0.671
+3 (np.int64(20), np.int64(44), np.int64(20), np.int64(45)) 1
+4 (np.int64(15), np.int64(44), np.int64(10), np.int64(45)) 0.245
+5 (np.int64(14), np.int64(44), np.int64(7), np.int64(45)) 0.085
+6 (np.int64(11), np.int64(44), np.int64(4), np.int64(45)) 0.051
+7 (np.int64(8), np.int64(44), np.int64(2), np.int64(45)) 0.05
+8 (np.int64(6), np.int64(44), np.int64(1), np.int64(45)) 0.058
+9 (np.int64(4), np.int64(44), np.int64(1), np.int64(45)) 0.203
+10 (np.int64(4), np.int64(44), np.int64(1), np.int64(45)) 0.203
+
+run-length threshold (floor rule):
+3 (np.int64(21), np.int64(44), np.int64(24), np.int64(45)) 0.674
+4 (np.int64(15), np.int64(44), np.int64(14), np.int64(45)) 0.823
+5 (np.int64(14), np.int64(44), np.int64(9), np.int64(45)) 0.233
+6 (np.int64(12), np.int64(44), np.int64(6), np.int64(45)) 0.12
+7 (np.int64(8), np.int64(44), np.int64(2), np.int64(45)) 0.05
+8 (np.int64(8), np.int64(44), np.int64(2), np.int64(45)) 0.05
+ad     -2   2
+P_len        
+0      12  15
+1       8   3
+2       4   7
+3       5  10
+4       1   3
+5       3   3
+6       3   2
+7       2   1
+8       2   0
+10      2   0
+11      1   0
+12      1   0
+15      0   1

@@ -1,0 +1,9 @@
+twig B, first eligible per takeoff, flights 5-84 (strata = type unless noted); cells [-2 held/n vs +2 held/n]
+  held at first clear still                        [9/16 vs 15/16]  [1/5 vs 4/9]  RD -33.8 [-57.4, -10.1]  exact p 0.020
+  on at first or second clear still                [15/16 vs 16/16]  [3/5 vs 4/9]  RD +0.0 [-18.1, +18.1]  exact p 1.000
+  back on bird at any later still                  [15/16 vs 16/16]  [3/5 vs 4/9]  RD +0.0 [-18.1, +18.1]  exact p 1.000
+  held, flights 45-84                              [5/8 vs 8/9]  [1/3 vs 1/4]  RD -16.4 [-51.4, +18.7]  exact p 0.647
+  held, flights 5-44                               [4/8 vs 7/7]  [0/2 vs 3/5]  RD -52.8 [-80.8, -24.7]  exact p 0.018
+  held, strata = type x head/body box before twig B [6/8 vs 5/6]  [3/8 vs 10/10]  [0/3 vs 1/5]  [1/2 vs 3/4]  RD -34.0 [-57.6, -10.5]  exact p 0.015
+  head box on the still before twig B: TS -2 slow 50%, TS -2 medium 40%, TS +2 slow 62%, TS +2 medium 44%
+  held | head box before: 71% (n 24), | body box before: 55% (n 22)

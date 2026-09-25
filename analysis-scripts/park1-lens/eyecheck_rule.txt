@@ -1,0 +1,19 @@
+written 2026-09-24 20:25:07
+SAMPLE RULE (fixed 2026-09-24 before any crop was looked at; written to lens/eyecheck_rule.txt by this script):
+  population = lens/episodes.csv (lens_metrics.py) with kind 'exc1' (|o| >= 1 DOF from the phase median) or 'exc05'.
+  S0 census : every exc1 episode in a perched phase (NT, JAY perch, TO pre) with |peak| >= 3 DOF (search-sweep check).
+  S1 random : 20 exc1 episodes in perched phases with |peak| < 3 DOF (or all, if fewer).
+  S2 random : 12 exc05 episodes in perched phases whose peak is < 1 DOF (the 0.5-1 DOF moves).
+  S3 random : 8 exc1 episodes in TO post phases.
+  Random draws: numpy default_rng(24092026) permutation of each pool (episodes sorted by (B, j0)), S1 then S2 then S3,
+  taking the first k with a REF frame. No other selection. The display order of all selected episodes is shuffled.
+Frames per episode: PEAK = the episode's peak frame; REF = the lens frame of the same phase (for S3: of the pre phase)
+  with |o| < 0.25 nearest in time before the onset, else nearest after the episode; episodes with no REF are dropped
+  and replaced by the next random draw of the same stratum.
+Display: per episode a row [A 1:1 400 px][B 1:1 400 px][A 1/3 context][B 1/3 context], each crop centred on that frame's
+  AF box centre (if a frame has no subject box: the other frame's box centre); the box is drawn on the context crops
+  only. A/B order random per episode (same generator); no lens distance, offset, es or file name printed; label = 'E<k>'.
+  Key (E<k> -> episode, which of A/B is PEAK) in lens/eyecheck_key.csv, not opened before labelling.
+Labels (lens_eyecheck_labels.py), per E<k>: sharper = A / B / same / cant (bird's head, at 1:1), other = what is sharp
+  at another distance in the frame where the bird is blurrier: FG (in front) / BG (behind) / none / cant; move = the bird
+  visibly changed position / posture between A and B (y / n).

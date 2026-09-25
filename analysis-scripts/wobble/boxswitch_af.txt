@@ -1,0 +1,29 @@
+estimator af. Steps between consecutive box-on flight stills; dz* are relative to the head motion over the step (mm).
+share of steps that are head<->body switches, per batch:
+         size  sum   mean
+batch                    
+batch10  1262  348  0.276
+batch11  3420  827  0.242
+batch12  2338  464  0.198
+batch13  3705  797  0.215
+batch14  3507  974  0.278
+batch15   907  275  0.303
+batch7    760  158  0.208
+batch10: switch |dzb| median 11.0 mm (non-switch 2.0); switches with |dzb|>=10: 217; lens step same sign 0.58; corr(dzb, dzf) 0.27, over 2 stills 0.29; |dzf| at switch 8.0 vs non-switch 6.0; slope dzf/dzb 0.33
+batch11: switch |dzb| median 11.0 mm (non-switch 2.0); switches with |dzb|>=10: 479; lens step same sign 0.55; corr(dzb, dzf) 0.21, over 2 stills 0.29; |dzf| at switch 8.0 vs non-switch 6.0; slope dzf/dzb 0.47
+batch12: switch |dzb| median 10.0 mm (non-switch 2.0); switches with |dzb|>=10: 256; lens step same sign 0.57; corr(dzb, dzf) 0.24, over 2 stills 0.32; |dzf| at switch 7.0 vs non-switch 5.0; slope dzf/dzb 0.43
+batch13: switch |dzb| median 9.0 mm (non-switch 2.0); switches with |dzb|>=10: 375; lens step same sign 0.64; corr(dzb, dzf) 0.37, over 2 stills 0.43; |dzf| at switch 6.0 vs non-switch 5.0; slope dzf/dzb 0.51
+batch14: switch |dzb| median 12.0 mm (non-switch 3.0); switches with |dzb|>=10: 653; lens step same sign 0.57; corr(dzb, dzf) 0.20, over 2 stills 0.31; |dzf| at switch 9.0 vs non-switch 7.0; slope dzf/dzb 0.44
+batch15: switch |dzb| median 12.0 mm (non-switch 2.0); switches with |dzb|>=10: 170; lens step same sign 0.61; corr(dzb, dzf) 0.25, over 2 stills 0.28; |dzf| at switch 7.0 vs non-switch 4.0; slope dzf/dzb 0.26
+batch7: switch |dzb| median 10.0 mm (non-switch 2.0); switches with |dzb|>=10: 85; lens step same sign 0.72; corr(dzb, dzf) 0.41, over 2 stills 0.25; |dzf| at switch 8.0 vs non-switch 4.0; slope dzf/dzb 0.29
+
+switch rate per takeoff (switches per box-on second), per batch:
+         count   50%  mean    max
+batch                            
+batch10   18.0  8.20  8.72  18.18
+batch11   51.0  7.22  7.24  12.77
+batch12   33.0  5.94  5.92  11.76
+batch13   55.0  6.80  6.50  12.67
+batch14   90.0  8.10  7.99  17.59
+batch15   84.0  8.09  8.25  18.75
+batch7   107.0  4.29  4.69  18.00

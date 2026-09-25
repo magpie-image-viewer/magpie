@@ -1,0 +1,2 @@
+(start - end) share >= 1 DOF, Spot - FZ1 within runs holding both: -0.125, p 0.117 (6 runs, 79 phases)
+all perch+pre phases: FZ1 start-end +0.093 (n 97), Spot +0.000 (n 94)

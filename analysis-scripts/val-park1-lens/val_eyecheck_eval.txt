@@ -1,0 +1,46 @@
+== verdict crosstab (rows analyst, cols validator), E3..E52
+v_v     AWAY  REFOFF  SAME  UNJ  All
+v_an                                
+AWAY      27       0     3    3   33
+REFOFF     0       4     0    0    4
+SAME       0       1     4    0    5
+UNJ        1       0     1    6    8
+All       28       5     8    9   50
+raw agreement 0.82, Cohen kappa 0.69 (n 50)
+both judgeable: n 39, agreement 0.90
+by stratum, AWAY count analyst / validator:
+          n  away_an  away_v  unj_v  same_v  refoff_v
+stratum                                              
+S0       12       11      11      0       1         0
+S1       20       14      13      2       3         2
+S2       12        4       3      1       4         4
+S3        8        4       1      7       0         0
+
+== disagreements
+  E stratum   B      peak v_an    v_v                                                                   note_an                                                                      note_v
+ E2      S1  25  1.601843 SAME REFOFF                                                   head turned; both sharp B slightly crisper crown; both near-sharp (contaminated: saw analyst label)
+ E5      S3 176 -6.892746 AWAY    UNJ                                   A: no bird in the crop, everything soft                                              bird absent from A; A all blur
+ E6      S3 141 -4.235811 AWAY    UNJ                         B: bird gone, box on a twig / bud, which is sharp                                            bird absent from B (box on twig)
+E17      S1 166  1.033011  UNJ   SAME B: box on a dead leaf (sharp), bird moved right; head in neither 1:1 crop                       A back sharp; B box on leaf, bird at edge still sharp
+E18      S2 228  0.547528 SAME REFOFF                                                woodpecker, near-identical                                                          B slightly crisper
+E32      S0  34 -3.054456  UNJ   AWAY                   A: head soft, all soft; B: box on the tail (bird moved)                     A whole bird soft; B tail and ground sharp, bird walked
+E33      S3 176  6.394179 AWAY    UNJ                                                      A: no bird, all soft                                                bird absent from A; all blur
+E39      S0 233  3.884749 AWAY   SAME                                 slight; both soft; A grass behind sharper                                  jay soft in both; post in front sharp in B
+E41      S2 126  0.875656 AWAY   SAME                                           slight; B gravel behind crisper                                    both heads soft; B gravel behind crisper
+E44      S1 164 -1.332904 AWAY   SAME                         body only (no head in either 1:1); A foliage soft                           sparrow sharp in both contexts; A 1:1 plants only
+
+== perched exc1 population estimate, labels v_an
+  AWAY   0.75 [0.59, 0.90]  burst-cluster boot incl. S0 [0.59, 0.90]
+  SAME   0.08 [0.00, 0.19]  burst-cluster boot incl. S0 [0.00, 0.19]
+  REFOFF 0.04 [0.00, 0.12]  burst-cluster boot incl. S0 [0.00, 0.13]
+  UNJ    0.13 [0.02, 0.25]  burst-cluster boot incl. S0 [0.02, 0.26]
+
+== perched exc1 population estimate, labels v_v
+  AWAY   0.71 [0.56, 0.87]  burst-cluster boot incl. S0 [0.52, 0.89]
+  SAME   0.13 [0.02, 0.25]  burst-cluster boot incl. S0 [0.02, 0.26]
+  REFOFF 0.08 [0.00, 0.19]  burst-cluster boot incl. S0 [0.00, 0.20]
+  UNJ    0.08 [0.00, 0.19]  burst-cluster boot incl. S0 [0.00, 0.18]
+
+== direction check with validator labels: 11 of 13 agree
+S0+S1 AWAY/REFOFF, what is sharp (validator): {'cant': 8, 'none': 6, 'BG': 6, 'FG': 6}
+per-burst clustering of S0+S1: {17: 2, 50: 2, 60: 2, 126: 2, 164: 2, 4: 1, 23: 1, 27: 1}

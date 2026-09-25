@@ -1,0 +1,2 @@
+NT exc1 episodes with any frozen-box frame: 8 of 47 ; of the held ones: 3 of 21
+frozen share of NT lens frames: 0.056

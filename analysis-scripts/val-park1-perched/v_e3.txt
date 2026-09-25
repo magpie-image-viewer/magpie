@@ -1,0 +1,42 @@
+E3 declared: off 0.357 (n 42, bursts 20) on 0.717 (n 531, 119) diff -0.360 [-0.536,-0.144] | within -0.363 [-0.554,-0.167] n 17 signflip p 0.0042
+   within-burst diffs: [np.float64(-1.0), np.float64(-1.0), np.float64(-0.75), np.float64(-0.67), np.float64(-0.67), np.float64(-0.5), np.float64(-0.5), np.float64(-0.5), np.float64(-0.5), np.float64(-0.5), np.float64(-0.33), np.float64(0.0), np.float64(0.0), np.float64(0.0), np.float64(0.0), np.float64(0.25), np.float64(0.5)]
+none pass A only: off 0.150 (n 20, bursts 7) on 0.717 (n 531, 119) diff -0.567 [-0.719,-0.231] | within -0.350 [-0.700,+0.050] n 5 signflip p 0.2500
+rescued none: off 0.667 (n 3, bursts 2) on 0.717 (n 531, 119) diff -0.050 [-0.250,+0.316] | within +0.000 [+0.000,+0.000] n 2 signflip p 1.0000
+rescued subject-box: off 0.526 (n 19, bursts 13) on 0.717 (n 531, 119) diff -0.191 [-0.453,+0.022] | within -0.479 [-0.722,-0.215] n 12 signflip p 0.0117
+no A3 bursts: off 0.469 (n 32, bursts 18) on 0.717 (n 531, 119) diff -0.248 [-0.433,-0.057] | within -0.363 [-0.554,-0.167] n 17 signflip p 0.0047
+rescues w/o cut_off: off 0.344 (n 32, bursts 15) on 0.717 (n 531, 119) diff -0.373 [-0.576,-0.082] | within -0.292 [-0.562,-0.021] n 12 signflip p 0.0860
+drop Q3 all rows (A+B): off 0.476 (n 21, bursts 13) on 0.737 (n 399, 91) diff -0.261 [-0.518,+0.019] | within -0.444 [-0.722,-0.167] n 9 signflip p 0.0307
+drop Q3 pass A only: off 0.469 (n 32, bursts 18) on 0.737 (n 399, 91) diff -0.268 [-0.457,-0.078] | within -0.440 [-0.625,-0.244] n 14 signflip p 0.0019
+box-off rater rows Counter({'Q3': 21, 'Q4': 9, 'Q2': 8, 'Q1': 4}) passA Counter({'Q3': 10, 'Q2': 5, 'Q4': 3, 'Q1': 2}) passB Counter({'Q3': 11, 'Q4': 6, 'Q2': 3, 'Q1': 2})
+  Q1: box-off sharp 0.25 (n 4), box-on sharp 0.762 (n 151)
+  Q2: box-off sharp 0.25 (n 8), box-on sharp 0.733 (n 146)
+  Q3: box-off sharp 0.24 (n 21), box-on sharp 0.686 (n 159)
+  Q4: box-off sharp 0.78 (n 9), box-on sharp 0.756 (n 156)
+A3 bursts judged images ['soft', 'soft', 'soft', 'soft', 'soft', 'soft', 'soft', 'soft', 'soft', 'soft']
+A3 raters Counter({'Q3': 10})
+pass-A none judged by crop_rule Counter({('last_box', 'cant_judge'): 15, ('manual', 'soft'): 10, ('last_box', 'soft'): 6, ('last_box', 'sharp'): 2, ('next_box', 'soft'): 1, ('next_box', 'sharp'): 1})
+controls judged both: 24, agreement 0.8750 [0.708,1.000], kappa vs pass-A majority 0.727, ties 0
+  table Counter({('sharp', 'sharp'): 14, ('soft', 'soft'): 7, ('sharp', 'soft'): 2, ('soft', 'sharp'): 1})
+  control pass-B ratings Counter({'sharp': 15, 'soft': 9, 'cant_judge': 7}) reasons Counter({'cut_off': 4, 'not_in_crop': 3})
+  pass-B Q1: controls sharp 0.80 (5), rescues sharp 0.00 (2)
+  pass-B Q2: controls sharp 0.80 (5), rescues sharp 0.67 (3)
+  pass-B Q3: controls sharp 0.56 (9), rescues sharp 0.45 (11)
+  pass-B Q4: controls sharp 0.40 (5), rescues sharp 0.83 (6)
+calibration images 30 fleiss 3-cat 0.7608
+  all four agree 0.833
+  mean pairwise agreement 0.906
+  sharp vs soft, images all four judged 27 0.6044 all agree 0.815
+  boot CI 3-cat [0.486,0.932] 2-cat [0.176,0.862]
+  Q1-Q2: 0.60 | 0.37 (n2 27)
+  Q1-Q3: 0.73 | 0.52 (n2 27)
+  Q1-Q4: 0.89 | 0.78 (n2 27)
+  Q2-Q3: 0.86 | 0.79 (n2 27)
+  Q2-Q4: 0.69 | 0.53 (n2 27)
+  Q3-Q4: 0.83 | 0.71 (n2 27)
+  sharp calls {'Q1': 25, 'Q2': 20, 'Q3': 22, 'Q4': 24} cj {'Q1': 3, 'Q2': 3, 'Q3': 3, 'Q4': 3}
+  cal burst B 9 [np.float64(0.8), np.float64(0.8), np.float64(0.8), np.float64(0.8)] hooded crow
+  cal burst B 36 [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)] white wagtail
+  cal burst B 119 [np.float64(0.8), np.float64(0.8), np.float64(0.8), np.float64(0.8)] hooded crow
+  cal burst B 178 [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)] blue tit
+  cal burst B 209 [np.float64(1.0), np.float64(1.0), np.float64(1.0), np.float64(1.0)] great spotted woodpecker
+  cal burst B 247 [np.float64(1.0), np.float64(0.0), np.float64(0.4), np.float64(0.8)] rook / carrion crow

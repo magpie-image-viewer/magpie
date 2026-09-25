@@ -1,0 +1,36 @@
+P: session-stratified MH RD -21.7 pts [-37.7, -5.1], MH OR(+2 vs -2) 0.24
+S_floor: session-stratified MH RD -16.2 pts [-34.5, +1.4], MH OR(+2 vs -2) 0.40
+
+leave-one-block-out (P):
+  drop block  0 (AD -2): -2 10/39  +2 7/45  RD -10.1  Fisher p 0.286
+  drop block  1 (AD +2): -2 14/44  +2 7/40  RD -14.3  Fisher p 0.207
+  drop block  2 (AD -2): -2 13/39  +2 7/45  RD -17.8  Fisher p 0.074
+  drop block  3 (AD +2): -2 14/44  +2 5/40  RD -19.3  Fisher p 0.040
+  drop block  4 (AD +2): -2 14/44  +2 5/40  RD -19.3  Fisher p 0.040
+  drop block  5 (AD +2): -2 14/44  +2 5/40  RD -19.3  Fisher p 0.040
+  drop block  6 (AD -2): -2 13/40  +2 7/45  RD -16.9  Fisher p 0.078
+  drop block  7 (AD +2): -2 14/44  +2 7/40  RD -14.3  Fisher p 0.207
+  drop block  8 (AD -2): -2 14/39  +2 7/45  RD -20.3  Fisher p 0.044
+  drop block  9 (AD -2): -2 13/39  +2 7/45  RD -17.8  Fisher p 0.074
+  drop block 10 (AD -2): -2 14/39  +2 7/45  RD -20.3  Fisher p 0.044
+  drop block 11 (AD +2): -2 14/44  +2 7/40  RD -14.3  Fisher p 0.207
+  drop block 12 (AD +2): -2 14/44  +2 6/40  RD -16.8  Fisher p 0.080
+  drop block 13 (AD -2): -2 11/39  +2 7/45  RD -12.6  Fisher p 0.189
+  drop block 14 (AD -2): -2 11/39  +2 7/45  RD -12.6  Fisher p 0.189
+  drop block 15 (AD +2): -2 14/44  +2 7/40  RD -14.3  Fisher p 0.207
+  drop block 16 (AD +2): -2 14/44  +2 7/40  RD -14.3  Fisher p 0.207
+  drop block 17 (AD -2): -2 13/39  +2 7/45  RD -17.8  Fisher p 0.074
+drop first block of each session: -2 9/35  +2 7/45  RD -10.2  Fisher p 0.276
+drop block 0 only:                -2 10/39  +2 7/45  RD -10.1  Fisher p 0.286
+
+stall rate by z_head tercile (both arms):
+      0-  877 mm: all 0.20 (n 30)  -2 5/16  +2 1/14
+    877-  905 mm: all 0.25 (n 28)  -2 5/14  +2 2/14
+    905- 9999 mm: all 0.26 (n 31)  -2 4/14  +2 4/17
+stall rate by time quarter:
+   0.0- 5.6 min: -2 5/10  +2 4/14  mean z_head -2 897 +2 901
+   5.6-11.2 min: -2 1/9  +2 2/11  mean z_head -2 865 +2 872
+  11.2-16.8 min: -2 3/12  +2 1/10  mean z_head -2 892 +2 885
+  16.8-22.4 min: -2 5/13  +2 0/10  mean z_head -2 895 +2 897
+logit AD + session + z_head: AD(+2) log-OR -1.38 [-2.92, -0.33]  OR 0.25; other coefs [-1.53 -0.33]
+logit AD + time + z_head: AD(+2) log-OR -1.02 [-2.29, -0.04]  OR 0.36; other coefs [-0.64  0.06]

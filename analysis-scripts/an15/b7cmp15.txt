@@ -1,0 +1,129 @@
+=== check: batch 7 all eligible crossings, af_compare definition (overlap only) ===
+  TS -2: kept 6/16
+  TS +0: kept 4/18
+  TS +2: kept 0/16
+
+=== first eligible crossing per takeoff, strict definition ===
+  b15 TS -2: all 27/38   slow 18/20 (of 20);  medium 9/18 (of 18)
+  b15 TS +2: all 26/42   slow 17/20 (of 20);  medium 9/22 (of 22)
+  b7  TS -2: all 5/13   slow 3/3 (of 3);  medium 1/3 (of 3);  fast 0/3 (of 3);  looks-away 1/2 (of 3);  fast+turn 0/2 (of 2)
+  b7  TS +0: all 3/15   slow 3/4 (of 4);  medium 0/3 (of 3);  fast 0/2 (of 3);  looks-away 0/3 (of 3);  fast+turn 0/3 (of 3)
+  b7  TS +2: all 0/15   slow 0/3 (of 3);  medium 0/3 (of 3);  fast 0/3 (of 3);  looks-away 0/3 (of 3);  fast+turn 0/3 (of 3)
+
+=== first eligible crossing, slow + medium only: medians (shares as means) per set x TS x type ===
+set                b15                                  b7                                             
+scen                 1                 2                 1                          2                  
+TS                -2.0      2.0     -2.0      2.0     -2.0      0.0      2.0     -2.0      0.0      2.0
+t_start        276.000  276.000  198.000  208.000  268.000  274.000  268.000  196.000  212.000  208.000
+t_clear        362.000  360.000  264.000  264.000  360.000  352.000  360.000  256.000  276.000  248.000
+n_occ            3.000    3.000    2.000    2.000    3.000    2.500    3.000    2.000    2.000    1.000
+max_occl         0.430    0.290    0.290    0.290    0.290    0.360    0.430    0.290    0.430    0.290
+mean_occl        0.287    0.290    0.290    0.290    0.240    0.288    0.287    0.290    0.285    0.290
+during_on        0.950    0.925    0.917    0.856    0.778    1.000    0.556    1.000    0.500    0.667
+pre_lag         19.000   24.000   22.000   22.000   22.000   25.000   22.000   20.000   46.000   42.000
+pre_rel          0.450    0.465    0.450    0.450    0.520    0.555    0.510    0.530    1.840    0.550
+pre_head         0.850    0.750    0.722    0.864    1.000    0.750    1.000    1.000    0.333    0.667
+pre_ov           1.000    1.000    1.000    1.000    1.000    1.000    1.000    1.000    0.790    1.000
+lag_before      12.000   10.000   16.000   17.000   20.000   17.500   16.000   20.000   16.000   22.000
+head_before      1.000    0.938    1.000    1.000    1.000    0.938    1.000    0.833    0.833    1.000
+head_after       0.600    0.600    0.500    0.375    0.400    0.500    0.000    0.500      NaN    0.500
+on_after         0.900    1.000    0.200    0.200    0.800    0.900    0.000    0.200    0.000    0.200
+held             0.900    0.850    0.500    0.409    1.000    0.750    0.000    0.333    0.000    0.000
+lost_for_good    0.100    0.150    0.389    0.455    0.000    0.250    0.667    0.333    1.000    0.333
+back2            0.900    0.850    0.611    0.455    1.000    0.750    0.333    0.333    0.000    0.667
+clr_frozen       0.050    0.050    0.333    0.182    0.000    0.250    0.667    0.000    1.000    0.333
+frozen_after     0.100    0.150    0.556    0.500    0.000    0.250    0.667    0.667    1.000    0.333
+zh             822.750  825.500  800.500  803.250  944.000  929.000  917.000  920.000  911.500  968.000
+dof             22.750   22.900   21.550   21.700   29.900   29.025   28.200   28.400   27.900   31.500
+turn           -36.600  -36.800  -36.525  -36.600  -31.400  -31.550  -30.500  -31.600  -31.800  -30.200
+asp              2.009    2.003    2.002    2.002    2.003    2.011    2.006    2.001    2.010    1.998
+speed            1.010    1.020    1.020    1.010    1.020    1.015    1.020    1.000    1.030    1.020
+bs               0.098    0.098    0.098    0.098    0.098    0.098    0.098    0.098    0.098    0.098
+bird_px_rel     54.208   53.625   53.667   53.833   46.387   46.753   47.363   46.387   46.753   43.884
+per_n            6.000    5.000    6.000    6.000    6.000    5.500    6.000    6.000    5.000    6.000
+per_head         1.000    1.000    1.000    1.000    1.000    1.000    1.000    1.000    1.000    1.000
+per_multi        0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+per_jit          0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000    0.000
+n               20.000   20.000   18.000   22.000    3.000    4.000    3.000    3.000    3.000    3.000
+
+=== all types, first eligible crossing (batch 7 incl. fast / looks-away): per set x TS ===
+set                b15                b7                  
+TS                -2.0      2.0     -2.0      0.0      2.0
+t_start        260.000  212.000  196.000  208.000  196.000
+t_clear        342.000  290.000  252.000  272.000  248.000
+n_occ            2.000    2.000    2.000    2.000    1.000
+max_occl         0.290    0.290    0.290    0.290    0.290
+mean_occl        0.290    0.290    0.290    0.290    0.290
+during_on        0.934    0.889    0.603    0.600    0.511
+pre_lag         22.000   22.000   22.000   28.000   23.000
+pre_rel          0.450    0.460    0.520    0.550    0.540
+pre_head         0.789    0.810    0.846    0.600    0.867
+pre_ov           1.000    1.000    1.000    1.000    1.000
+lag_before      14.000   14.000   20.000   20.000   18.000
+head_before      1.000    1.000    1.000    1.000    1.000
+head_after       0.600    0.500    0.450    0.500    0.000
+on_after         0.600    0.600    0.000    0.000    0.000
+held             0.711    0.619    0.385    0.200    0.000
+lost_for_good    0.237    0.310    0.538    0.800    0.800
+back2            0.763    0.643    0.385    0.200    0.200
+clr_frozen       0.184    0.119    0.077    0.467    0.200
+frozen_after     0.316    0.333    0.615    0.800    0.600
+zh             810.250  813.500  920.000  911.500  961.000
+dof             22.050   22.250   28.400   27.900   31.000
+turn           -36.525  -36.700  -31.400  -31.800  -30.200
+asp              2.006    2.002    2.003    2.008    1.998
+speed            1.010    1.010    1.000    1.030    1.020
+bs               0.098    0.098    0.098    0.098    0.098
+bird_px_rel     53.750   53.708   46.387   46.753   44.067
+per_n            6.000    5.500    6.000    6.000    6.000
+per_head         1.000    1.000    1.000    1.000    1.000
+per_multi        0.000    0.000    0.000    0.000    0.000
+per_jit          0.000    0.000    0.000    0.000    0.000
+n               38.000   42.000   13.000   15.000   15.000
+
+=== batch 7 TS series takeoff by takeoff (time order) ===
+  tk   1 TS -2 slow       z   814 turn  -29.4 bs 0.098 cross 264-360 occ 0.29 n 3 pre lag 16.0 rel 0.45 held 1 lost4good 0 clr_frozen 0 head b/a 1.00/0.4  perched head 1.00 multi 0.00 jit 0.014
+  tk   2 TS -2 medium     z   914 turn  -31.7 bs 0.098 cross 196-264 occ 0.29 n 2 pre lag 20.0 rel 0.51 held 1 lost4good 0 clr_frozen 0 head b/a 0.80/0.0  perched head 1.00 multi 0.00 jit 0.000
+  tk   3 TS -2 fast       z   908 turn  -31.3 bs 0.098 cross 148-216 occ 0.29 n 2 pre lag 18.0 rel 0.51 held 0 lost4good 1 clr_frozen 1 head b/a 1.00/nan  perched head 1.00 multi 0.00 jit 0.000
+  tk   4 TS -2 looks-away z   905 turn  -31.6 bs 0.098 cross 212-276 occ 0.29 n 2 pre lag 78.0 rel 1.64 held 0 lost4good 1 clr_frozen 0 head b/a 0.17/nan  perched head 1.00 multi 0.00 jit 0.000
+  tk   5 TS -2 fast+turn  z   914 turn  -31.1 bs 0.098 cross 176-212 occ 0.29 n 1 pre lag 16.0 rel 0.52 held 0 lost4good 1 clr_frozen 0 head b/a 1.00/nan  perched head 1.00 multi 0.00 jit 0.000
+  tk   6 TS -2 slow       z   944 turn  -31.4 bs 0.098 cross 268-360 occ 0.29 n 3 pre lag 24.0 rel 0.52 held 1 lost4good 0 clr_frozen 0 head b/a 1.00/0.5  perched head 1.00 multi 0.00 jit 0.000
+  tk   7 TS -2 medium     z   920 turn  -31.6 bs 0.098 cross 212-252 occ 0.43 n 1 pre lag 24.0 rel 0.56 held 0 lost4good 1 clr_frozen 0 head b/a 0.83/nan  perched head 1.00 multi 0.00 jit 0.000
+  tk   8 TS -2 fast       z   919 turn  -31.4 bs 0.098 cross 156-184 occ 0.43 n 1 pre lag 20.0 rel 0.52 held 0 lost4good 1 clr_frozen 0 head b/a 1.00/nan  perched head 1.00 multi 0.00 jit 0.000
+  tk   9 TS -2 looks-away z   922 turn  -31.5 bs 0.098 cross 208-248 occ 0.43 n 1 pre lag 76.0 rel 1.81 held 1 lost4good 0 clr_frozen 0 head b/a 0.67/0.75  perched head 1.00 multi 0.00 jit 0.000
+  tk  10 TS -2 fast+turn  z   921 turn  -31.4 bs 0.098 cross 144-184 occ 0.43 n 1 pre lag 26.0 rel 0.52 held 0 lost4good 1 clr_frozen 0 head b/a 1.00/nan  perched head 1.00 multi 0.00 jit 0.000
+  tk  11 TS -2 slow       z   948 turn  -31.6 bs 0.098 cross 272-380 occ 0.29 n 3 pre lag 22.0 rel 0.53 held 1 lost4good 0 clr_frozen 0 head b/a 0.88/0.0  perched head 1.00 multi 0.00 jit 0.000
+  tk  12 TS -2 medium     z   942 turn  -31.4 bs 0.098 cross 192-256 occ 0.29 n 2 pre lag 20.0 rel 0.53 held 0 lost4good 0 clr_frozen 0 head b/a 1.00/1.0  perched head 1.00 multi 0.00 jit 0.000
+  tk  13 TS -2 fast       z   933 turn  -30.2 bs 0.098 cross 160-180 occ 0.43 n 1 pre lag 22.0 rel 0.53 held 0 lost4good 1 clr_frozen 0 head b/a 1.00/nan  perched head 1.00 multi 0.00 jit 0.016
+  tk  14 TS -2 looks-away z   933 turn  -30.2 bs 0.098 no eligible crossing  perched head 0.94 multi 0.00 jit 0.000
+  tk  66 TS +0 slow       z   928 turn  -31.8 bs 0.098 cross 276-344 occ 0.29 n 2 pre lag 94.0 rel 1.93 held 1 lost4good 0 clr_frozen 0 head b/a 0.62/0.6  perched head 1.00 multi 0.00 jit 0.029
+  tk  67 TS +0 medium     z   908 turn  -31.8 bs 0.098 cross 212-276 occ 0.29 n 2 pre lag 46.0 rel 1.91 held 0 lost4good 1 clr_frozen 1 head b/a 0.83/nan  perched head 1.00 multi 0.00 jit 0.000
+  tk  68 TS +0 fast       z   905 turn  -31.9 bs 0.098 cross 168-188 occ 0.29 n 1 pre lag 6.0 rel 0.51 held 0 lost4good 1 clr_frozen 0 head b/a 1.00/nan  perched head 1.00 multi 0.00 jit 0.000
+  tk  69 TS +0 looks-away z   912 turn  -32.1 bs 0.098 cross 208-248 occ 0.29 n 1 pre lag 30.0 rel 0.52 held 0 lost4good 1 clr_frozen 0 head b/a 1.00/nan  perched head 1.00 multi 0.00 jit 0.000
+  tk  70 TS +0 fast+turn  z   906 turn  -32.0 bs 0.098 cross 164-176 occ 0.43 n 1 pre lag 20.0 rel 0.52 held 0 lost4good 1 clr_frozen 0 head b/a 1.00/nan  perched head 1.00 multi 0.00 jit 0.000
+  tk  71 TS +0 slow       z   927 turn  -31.9 bs 0.098 cross 268-360 occ 0.43 n 3 pre lag 16.0 rel 0.55 held 1 lost4good 0 clr_frozen 0 head b/a 1.00/0.5  perched head 1.00 multi 0.00 jit 0.000
+  tk  72 TS +0 medium     z   912 turn  -31.9 bs 0.098 cross 212-276 occ 0.43 n 2 pre lag 74.0 rel 1.84 held 0 lost4good 1 clr_frozen 1 head b/a 0.83/nan  perched head 1.00 multi 0.00 jit 0.000
+  tk  73 TS +0 fast       z   908 turn  -31.9 bs 0.098 cross 168-212 occ 0.29 n 1 pre lag 54.0 rel 1.96 held 0 lost4good 1 clr_frozen 1 head b/a 0.80/nan  perched head 1.00 multi 0.00 jit 0.000
+  tk  74 TS +0 looks-away z   906 turn  -32.1 bs 0.098 cross 180-260 occ 0.29 n 2 pre lag 18.0 rel 0.51 held 0 lost4good 1 clr_frozen 0 head b/a 1.00/nan  perched head 1.00 multi 0.00 jit 0.000
+  tk  75 TS +0 fast+turn  z   906 turn  -31.5 bs 0.098 cross 168-212 occ 0.29 n 1 pre lag 54.0 rel 2.05 held 0 lost4good 1 clr_frozen 1 head b/a 0.80/nan  perched head 1.00 multi 0.00 jit 0.000
+  tk  76 TS +0 slow       z   930 turn  -31.3 bs 0.098 cross 272-364 occ 0.29 n 3 pre lag 26.0 rel 0.54 held 1 lost4good 0 clr_frozen 0 head b/a 0.88/0.25  perched head 1.00 multi 0.00 jit 0.000
+  tk  77 TS +0 medium     z   922 turn  -31.3 bs 0.098 cross 204-272 occ 0.43 n 2 pre lag 28.0 rel 0.52 held 0 lost4good 1 clr_frozen 1 head b/a 1.00/nan  perched head 1.00 multi 0.00 jit 0.000
+  tk  78 TS +0 fast       z   909 turn  -31.3 bs 0.098 no eligible crossing  perched head 1.00 multi 0.00 jit 0.000
+  tk  79 TS +0 looks-away z   906 turn  -31.4 bs 0.098 cross 212-280 occ 0.43 n 2 pre lag 16.0 rel 0.52 held 0 lost4good 1 clr_frozen 1 head b/a 1.00/nan  perched head 0.31 multi 0.00 jit 0.000
+  tk  80 TS +0 fast+turn  z   913 turn  -31.1 bs 0.098 cross 180-208 occ 0.14 n 1 pre lag 58.0 rel 1.93 held 0 lost4good 1 clr_frozen 0 head b/a 0.80/nan  perched head 1.00 multi 0.00 jit 0.000
+  tk  81 TS +0 slow       z   941 turn  -31.3 bs 0.098 cross 292-340 occ 0.43 n 2 pre lag 24.0 rel 0.56 held 0 lost4good 1 clr_frozen 1 head b/a 1.00/nan  perched head 1.00 multi 0.00 jit 0.000
+  tk  93 TS +2 slow       z   917 turn  -30.7 bs 0.098 cross 264-356 occ 0.43 n 3 pre lag 22.0 rel 0.51 held 0 lost4good 0 clr_frozen 0 head b/a 0.86/0.0  perched head 1.00 multi 0.00 jit 0.000
+  tk  94 TS +2 medium     z   902 turn  -29.7 bs 0.098 cross 208-248 occ 0.29 n 1 pre lag 22.0 rel 0.50 held 0 lost4good 0 clr_frozen 0 head b/a 1.00/1.0  perched head 1.00 multi 0.00 jit 0.028
+  tk  95 TS +2 fast       z   871 turn  -29.8 bs 0.098 cross 168-204 occ 0.29 n 1 pre lag 12.0 rel 0.50 held 0 lost4good 1 clr_frozen 0 head b/a 1.00/nan  perched head 1.00 multi 0.00 jit 0.000
+  tk  96 TS +2 looks-away z   873 turn  -28.9 bs 0.098 cross 196-260 occ 0.29 n 2 pre lag 30.0 rel 0.50 held 0 lost4good 1 clr_frozen 0 head b/a 1.00/nan  perched head 0.43 multi 0.00 jit 0.000
+  tk  97 TS +2 fast+turn  z   879 turn  -28.4 bs 0.098 cross 168-188 occ 0.29 n 1 pre lag 8.0 rel 0.49 held 0 lost4good 1 clr_frozen 0 head b/a 1.00/nan  perched head 1.00 multi 0.00 jit 0.000
+  tk  98 TS +2 slow       z   903 turn  -28.5 bs 0.098 cross 268-360 occ 0.43 n 3 pre lag 22.0 rel 0.50 held 0 lost4good 1 clr_frozen 1 head b/a 1.00/nan  perched head 1.00 multi 0.00 jit 0.000
+  tk  99 TS +2 medium     z   968 turn  -30.2 bs 0.098 cross 196-264 occ 0.29 n 2 pre lag 42.0 rel 0.55 held 0 lost4good 1 clr_frozen 1 head b/a 1.00/nan  perched head 1.00 multi 0.00 jit 0.000
+  tk 100 TS +2 fast       z   963 turn  -29.9 bs 0.098 cross 144-184 occ 0.43 n 1 pre lag nan rel 0.54 held 0 lost4good 1 clr_frozen 0 head b/a 1.00/nan  perched head 1.00 multi 0.00 jit 0.000
+  tk 101 TS +2 looks-away z   961 turn  -30.0 bs 0.098 cross 212-276 occ 0.29 n 2 pre lag 26.0 rel 0.55 held 0 lost4good 1 clr_frozen 0 head b/a 1.00/nan  perched head 0.85 multi 0.00 jit 0.000
+  tk 102 TS +2 fast+turn  z   963 turn  -30.2 bs 0.098 cross 172-196 occ 0.29 n 1 pre lag 8.0 rel 0.54 held 0 lost4good 1 clr_frozen 0 head b/a 1.00/nan  perched head 1.00 multi 0.00 jit 0.000
+  tk 103 TS +2 slow       z   986 turn  -30.5 bs 0.098 cross 300-364 occ 0.43 n 2 pre lag 86.0 rel 0.55 held 0 lost4good 1 clr_frozen 1 head b/a 1.00/nan  perched head 1.00 multi 0.00 jit 0.000
+  tk 104 TS +2 medium     z   979 turn  -30.6 bs 0.098 cross 212-244 occ 0.29 n 1 pre lag 46.0 rel 1.30 held 0 lost4good 0 clr_frozen 0 head b/a 0.80/0.0  perched head 1.00 multi 0.00 jit 0.000
+  tk 105 TS +2 fast       z   964 turn  -30.8 bs 0.098 cross 172-184 occ 0.43 n 1 pre lag 24.0 rel 0.54 held 0 lost4good 1 clr_frozen 0 head b/a 1.00/nan  perched head 0.83 multi 0.00 jit 0.000
+  tk 106 TS +2 looks-away z   962 turn  -30.8 bs 0.098 cross 212-252 occ 0.43 n 1 pre lag 76.0 rel 1.84 held 0 lost4good 1 clr_frozen 0 head b/a 0.83/nan  perched head 0.89 multi 0.00 jit 0.000
+  tk 107 TS +2 fast+turn  z   954 turn  -31.3 bs 0.098 cross 148-208 occ 0.29 n 2 pre lag 16.0 rel 0.53 held 0 lost4good 1 clr_frozen 0 head b/a 1.00/nan  perched head 1.00 multi 0.00 jit 0.019

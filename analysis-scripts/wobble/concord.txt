@@ -1,0 +1,63 @@
+== estimator af: episodes 208
+exif           CONFIRMED  FLAT  PARTIAL  All
+kind pred_rev                               
+F1   False            11    35       34   80
+     True             26     4       19   49
+F2   False             4    33       13   50
+     True             19     5        5   29
+All                   60    77       71  208
+exif             CONFIRMED  FLAT  PARTIAL
+kind box_switch                          
+F1   False               8    16       16
+     True               29    23       37
+F2   False               5    13        3
+     True               18    25       15
+exif            CONFIRMED  FLAT  PARTIAL
+kind after_rev                          
+F1   False             25    34       30
+     True              12     5       23
+F2   False             16    32       16
+     True               7     6        2
+demonstrable strip artefacts (FLAT although a reversal is predicted): 9 episodes, 9 takeoffs, 55 stills
+  batch kind        file0        file1  amp
+batch12   F1 R52_2120.CR3 R52_2123.CR3 39.0
+batch12   F1 R52_2941.CR3 R52_2944.CR3 28.0
+batch12   F1 R52_3053.CR3 R52_3056.CR3 29.0
+batch14   F2 R52_2666.CR3 R52_2669.CR3 86.0
+batch14   F2 R52_2828.CR3 R52_2831.CR3 41.0
+batch14   F2 R52_9810.CR3 R52_9814.CR3 82.0
+batch14   F2 R52_2202.CR3 R52_2204.CR3 55.0
+batch14   F2 R52_3129.CR3 R52_3131.CR3 43.0
+batch14   F1 R52_3307.CR3 R52_3310.CR3 31.0
+== estimator cen: episodes 150
+exif           CONFIRMED  FLAT  PARTIAL  All
+kind pred_rev                               
+F1   False             9    15       26   50
+     True             24     4        8   36
+F2   False             2    23       13   38
+     True             20     6        0   26
+All                   55    48       47  150
+exif             CONFIRMED  FLAT  PARTIAL
+kind box_switch                          
+F1   False               9     7        7
+     True               24    12       27
+F2   False               4     6        2
+     True               18    23       11
+exif            CONFIRMED  FLAT  PARTIAL
+kind after_rev                          
+F1   False             22    11       12
+     True              11     8       22
+F2   False             15    23       10
+     True               7     6        3
+demonstrable strip artefacts (FLAT although a reversal is predicted): 10 episodes, 9 takeoffs, 65 stills
+  batch kind        file0        file1       amp
+batch12   F1 R52_3053.CR3 R52_3056.CR3 18.039270
+batch13   F1 R52_7109.CR3 R52_7112.CR3 28.274978
+batch13   F2 R52_7114.CR3 R52_7117.CR3 21.924216
+batch13   F1 R52_3421.CR3 R52_3424.CR3 16.177594
+batch14   F2 R52_1268.CR3 R52_1274.CR3 44.554774
+batch14   F2 R52_2666.CR3 R52_2669.CR3 95.848920
+batch14   F2 R52_9810.CR3 R52_9814.CR3 75.424289
+batch14   F2 R52_2202.CR3 R52_2204.CR3 56.740430
+batch14   F2 R52_3129.CR3 R52_3131.CR3 42.708754
+batch14   F1 R52_3307.CR3 R52_3310.CR3 38.368835

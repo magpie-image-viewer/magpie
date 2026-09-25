@@ -1,0 +1,4 @@
+flight, box on bird both frames (rel 1-14)   exact  rule: pairs 497, flips 47, 2.84 /s, takeoffs 69
+flight, box on bird both frames (rel 1-14)   2 %    rule: pairs 497, flips 68, 4.10 /s, takeoffs 69
+pre-t0 (t0-8..t0-1)                          exact  rule: pairs 517, flips 50, 2.90 /s, takeoffs 79
+pre-t0 (t0-8..t0-1)                          2 %    rule: pairs 517, flips 56, 3.25 /s, takeoffs 79

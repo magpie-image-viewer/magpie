@@ -1,0 +1,6 @@
+takeoff-weighted run-level exact: diff -0.179 p 0.421 (330)
+no crows                   TS-2 0.50 (n 27, runs [np.int64(1), np.int64(3), np.int64(5), np.int64(7), np.int64(11)]) TS+2 0.29 (n 19, runs [np.int64(4), np.int64(9)]) diff -0.21
+no crows, without run 4    TS-2 0.50 (n 27, runs [np.int64(1), np.int64(3), np.int64(5), np.int64(7), np.int64(11)]) TS+2 0.41 (n 5, runs [np.int64(9)]) diff -0.09
+crows only                 TS-2 0.92 (n 8, runs [np.int64(1), np.int64(16), np.int64(19)]) TS+2 0.89 (n 5, runs [np.int64(13), np.int64(18)]) diff -0.02
+stratified by main rater: diff -0.179 p 0.085
+stratified by takeoff type: diff -0.197 p 0.044

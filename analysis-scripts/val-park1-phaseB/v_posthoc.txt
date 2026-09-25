@@ -1,0 +1,37 @@
+crop widths: min 768 max 1401  h - w: {20: 703, 21: 14, 19: 5}
+images with width >= 1400: 130  by kind {'frame': 130}
+ordinary rater-images 710; not_in_crop+cut_off 33 (0.046); by rater {'S1': 0.043, 'S2': 0.058, 'S3': 0.016, 'S4': 0.077}
+miss rate capped vs not: {'sum': {False: 9, True: 24}, 'size': {False: 580, True: 130}, 'mean': {False: 0.015517241379310345, True: 0.18461538461538463}}
+miss rate by extender: {'1.4x': 0.122, 'bare': 0.025}
+flagged bursts (>=3, or >=30 % with >=2):
+      n  k        set  run   ext    capped
+B                                        
+82  11  4  TS+2 AD+2    4  1.4x  0.818182
+84  13  7  TS+2 AD+2    4  1.4x  0.846154
+85  12  8  TS+2 AD+2    4  1.4x  0.916667
+REF ratings: {'sharp': 70, 'cant_judge': 27, 'soft': 8}  REF cant_judge reasons: {'not_in_crop': 11, 'cut_off': 8, 'hidden': 5, 'from_behind': 2, 'other': 1}
+bursts with a REF rated not_in_crop/cut_off: 19
+REF notes suggesting a miss: 5
+primary                                  n 18/8 diff +0.026 CI [-0.244, +0.279] p 0.854 | run +0.074 exact p 0.642
+drop REF not_in_crop/cut_off bursts      n 17/6 diff -0.096 CI [-0.405, +0.183] p 0.513 | run -0.173 exact p 0.389
+drop flagged misplaced-crop bursts       n 18/7 diff +0.124 CI [-0.085, +0.329] p 0.356 | run +0.150 exact p 0.208
+drop both                                n 17/5 diff +0.025 CI [-0.202, +0.243] p 0.858 | run -0.048 exact p 0.778
+share of ordinary images > 1.15 MP: 0.369
+within (burst, rater): large - small -0.028 over 34 strata, perm p 0.592
+mean MP of window images, primary sample, by set: {'TS+2 AD+2': 0.962, 'TS-2 AD+2': 1.137}
+ B       set  run  n_loc  nj  share s2rater
+82 TS+2 AD+2    4      9 5.0    0.0      S1
+84 TS+2 AD+2    4     11 4.0    1.0      S2
+85 TS+2 AD+2    4     10 2.0    0.0      S4
+ frame     rating    blur      reason    w
+     2      sharp     NaN         NaN 1024
+     3      sharp     NaN         NaN 1024
+    10       soft unclear         NaN 1401
+    11 cant_judge     NaN not_in_crop 1401
+    12 cant_judge     NaN not_in_crop 1401
+    13 cant_judge     NaN not_in_crop 1401
+    14 cant_judge     NaN not_in_crop 1400
+    15       soft unclear         NaN 1400
+    16       soft defocus         NaN 1400
+    17       soft defocus         NaN 1400
+    18       soft defocus         NaN 1400

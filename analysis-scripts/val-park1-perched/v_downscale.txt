@@ -1,0 +1,1 @@
+downscale notices: {('long side > 2000', '> 1.15 MP'): 35, ('long side > 2000', '<= 1.15 MP'): 34}

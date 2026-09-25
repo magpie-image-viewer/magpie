@@ -1,0 +1,9 @@
+pre_flag     flights all   : -2 minus +2 = -7.95 (perm p 0.021); medians by (TS, type) {(-2.0, 1): -1.0, (-2.0, 2): 16.0, (2.0, 1): 11.0, (2.0, 2): 25.5}; n 80
+pre_flag     flights 45-84 : -2 minus +2 = -3.84 (perm p 0.377); medians by (TS, type) {(-2.0, 1): -2.0, (-2.0, 2): 16.0, (2.0, 1): 3.0, (2.0, 2): 22.0}; n 40
+pre_flag     flights 5-44  : -2 minus +2 = -12.96 (perm p 0.011); medians by (TS, type) {(-2.0, 1): 0.0, (-2.0, 2): 20.0, (2.0, 1): 20.0, (2.0, 2): 32.0}; n 40
+pre_err      flights all   : -2 minus +2 = +1.46 (perm p 0.093); medians by (TS, type) {(-2.0, 1): -1.6, (-2.0, 2): -6.2, (2.0, 1): -2.5, (2.0, 2): -8.8}; n 80
+pre_err      flights 45-84 : -2 minus +2 = +1.20 (perm p 0.336); medians by (TS, type) {(-2.0, 1): -0.8, (-2.0, 2): -3.5, (2.0, 1): -1.9, (2.0, 2): -5.2}; n 40
+pre_err      flights 5-44  : -2 minus +2 = +1.88 (perm p 0.087); medians by (TS, type) {(-2.0, 1): -2.4, (-2.0, 2): -7.5, (2.0, 1): -3.2, (2.0, 2): -9.2}; n 40
+pre_infocus  flights all   : -2 minus +2 = +0.08 (perm p 0.145); medians by (TS, type) {(-2.0, 1): 0.9, (-2.0, 2): 0.8, (2.0, 1): 0.8, (2.0, 2): 0.5}; n 80
+pre_infocus  flights 45-84 : -2 minus +2 = +0.07 (perm p 0.376); medians by (TS, type) {(-2.0, 1): 1.0, (-2.0, 2): 1.0, (2.0, 1): 0.8, (2.0, 2): 1.0}; n 40
+pre_infocus  flights 5-44  : -2 minus +2 = +0.10 (perm p 0.190); medians by (TS, type) {(-2.0, 1): 0.8, (-2.0, 2): 0.5, (2.0, 1): 1.0, (2.0, 2): 0.5}; n 40

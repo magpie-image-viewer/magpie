@@ -1,0 +1,106 @@
+== verdict by stratum (S0 census |peak| >= 3 DOF perched; S1 random perched exc1 < 3 DOF; S2 random perched 0.5-1 DOF; S3 random post-takeoff exc1)
+verdict  AWAY  REFOFF  SAME  UNJ  All
+stratum                              
+S0         11       0     0    1   12
+S1         14       1     2    3   20
+S2          4       3     4    1   12
+S3          4       0     0    4    8
+All        33       4     6    9   52
+
+== what was sharp in the blurrier frame, by verdict
+other    BG  FG  cant  none  All
+verdict                         
+AWAY     11   7     8     7   33
+REFOFF    1   0     0     3    4
+SAME      0   1     0     5    6
+UNJ       0   1     7     1    9
+All      12   9    15    16   52
+
+== direction check (tool sign of the peak vs FG / BG by eye): {1.0: 17, 0.0: 2} -> agreement 0.89 (n 19)
+
+== tool evidence by verdict (median es_ratio = box es at peak / at ref frames; ring_ratio; bg_rel; held share)
+          n  es_ratio  ring_ratio  bg_rel  held  peak_abs  bird_moved
+verdict                                                              
+AWAY     33      0.81        0.93    0.96  0.42      2.16        0.27
+REFOFF    4      0.97        1.15    1.01  0.50      0.76        0.25
+SAME      6      1.02        0.95    0.93  0.83      0.66        0.50
+UNJ       9      0.82        0.78    0.86  0.22      2.57        0.78
+
+ tool rule es_ratio < 0.9 as "lens left the bird" vs eye AWAY: TP 18 FN 12 FP 2 TN 8
+
+== perched exc1 population: 53 episodes, 12 with |peak| >= 3 DOF (census S0 = 12), rest 41 (sample S1 = 20)
+  AWAY   0.75 [0.59, 0.90]
+  SAME   0.08 [0.00, 0.19]
+  REFOFF 0.04 [0.00, 0.12]
+  UNJ    0.13 [0.02, 0.29]
+  of the judgeable AWAY / REFOFF perched exc1 episodes (S0 + S1, unweighted, n 26): object sharp FG 6, BG 9, none 5, cant 6
+
+== S0 census (|peak| >= 3 DOF, perched): search-sweep check = AWAY with nothing sharp anywhere in the 1200 px context
+  E   B cls phase             species   peak  peak_mm  dof_mm verdict other move                                                                          note
+ E3  17  NT perch       white wagtail   5.11  1614.06  315.99    AWAY    BG    n B: bird and near grass soft, grass at the top of the context (behind) sharper
+ E8   0  NT perch               robin  -3.94 -1345.48  341.27    AWAY    FG    n                                          A: robin soft, leaf in front sharper
+E16  17  NT perch       white wagtail -11.51 -3638.36  315.99    AWAY  none    n                                 B: everything within the 1200 px context soft
+E22 124  NT perch feral pigeon (dark)   3.90  1682.48  431.94    AWAY    BG    n                                             A: gravel behind crisp, head soft
+E30  69  NT perch       white wagtail   3.45  1344.93  390.02    AWAY    BG    n                    B: bird very soft; grass at the top of the context sharper
+E32  34  NT perch       white wagtail  -3.05  -504.71  165.24     UNJ  none    y                       A: head soft, all soft; B: box on the tail (bird moved)
+E35  50  NT perch       white wagtail  -5.81  -635.82  109.42    AWAY  none    n                                 A: everything within the 1200 px context soft
+E38 125  NT perch feral pigeon (dark)   4.47  2457.12  549.84    AWAY    BG    n                                        B: gravel behind crisp, head very soft
+E39 233  NT perch                 jay   3.88  2418.67  622.61    AWAY    BG    n                                     slight; both soft; A grass behind sharper
+E40  23  NT perch       white wagtail  -3.80  -643.35  169.39    AWAY    FG    n                             B: bird very soft; a grass blade in front sharper
+E45 126  NT perch feral pigeon (dark)  -3.77 -2444.48  648.45    AWAY  none    n                              slight; A everything soft; B gravel behind sharp
+E49  27  NT perch       white wagtail   3.38   962.57  284.44    AWAY    BG    y                                  A: grass behind sharp, bird soft; bird moved
+
+== all episodes
+  E stratum   B cls phase  kind                    species clutter               area       set   peak      ret  held  es_ratio verdict other  dir  dir_ok move                                                                          note
+ E1      S2 164  NT perch exc05               tree sparrow    some            Spot AF TS-2 AD+2   0.69  partial False      0.65     UNJ  cant  far     NaN    n                                        no bird in either crop, no subject box
+ E2      S1  25  NT perch  exc1              white wagtail   dense Flexible Zone AF 1 TS-2 AD+2   1.60 censored  True      1.11    SAME  none  far     NaN    y                                                       head turned; both sharp
+ E3      S0  17  NT perch  exc1              white wagtail   dense Flexible Zone AF 1 TS-2 AD+2   5.11   return False      1.27    AWAY    BG  far     1.0    n B: bird and near grass soft, grass at the top of the context (behind) sharper
+ E4      S3 261  TO  post  exc1                hooded crow   clear            Spot AF TS-2 AD+2   2.57 censored False      0.52     UNJ  cant  far     NaN    y                       crow flapping / taking off; head not in either 1:1 crop
+ E5      S3 176  TO  post  exc1                   blue tit    some            Spot AF TS-2 AD+2  -6.89  partial False       NaN    AWAY  none near     NaN    y                                       A: no bird in the crop, everything soft
+ E6      S3 141  TO  post  exc1                   blue tit    some            Spot AF TS+0 AD+2  -4.24 censored  True      1.50    AWAY  cant near     NaN    y                             B: bird gone, box on a twig / bud, which is sharp
+ E7      S2 144  NT perch exc05                   blue tit   dense            Spot AF TS+0 AD+2   0.51  partial False      1.01    SAME  none  far     NaN    y                                                    posture change; both sharp
+ E8      S0   0  NT perch  exc1                      robin    some Flexible Zone AF 1 TS-2 AD+2  -3.94  partial False      1.29    AWAY    FG near     1.0    n                                          A: robin soft, leaf in front sharper
+ E9      S3 149  TO  post  exc1                   blue tit   dense            Spot AF TS+2 AD+2   1.62   return  True      1.43    AWAY  none  far     NaN    y                        A: bird moved behind a leaf, box on the leaf, all soft
+E10      S1 249  NT perch  exc1                hooded crow   clear Flexible Zone AF 1 TS+0 AD+2  -2.16 censored  True      0.39    AWAY    FG near     1.0    y                      B: crow soft, lower (nearer) grass sharper; A wings open
+E11      S1   4  TO   pre  exc1                hooded crow   dense Flexible Zone AF 1 TS-2 AD+2  -1.08 censored  True      1.02    SAME    FG near     NaN    n                    box on foreground grass in both; crows behind soft in both
+E12      S2 261  TO   pre exc05                hooded crow   clear            Spot AF TS-2 AD+2  -0.80  partial False      1.26  REFOFF  none near     NaN    y                                                           crow turned; B soft
+E13      S2 124  NT perch exc05        feral pigeon (dark)   clear Flexible Zone AF 1 TS+2 AD+2  -0.73  partial  True      0.63  REFOFF    BG near     1.0    n                                           A: head soft, gravel behind sharper
+E14      S2  63  NT perch exc05              white wagtail    some            Spot AF TS+2 AD+2   0.67  partial  True      1.02    SAME  none  far     NaN    y                                                       both sharp, head turned
+E15      S1 173  NT perch  exc1                   blue tit    some            Spot AF TS-2 AD+2   1.52   return  True      0.53    AWAY  cant  far     NaN    y       B: tit moved below the twig, soft; leaves at the top of B context crisp
+E16      S0  17  NT perch  exc1              white wagtail   dense Flexible Zone AF 1 TS-2 AD+2 -11.51 censored False       NaN    AWAY  none near     NaN    n                                 B: everything within the 1200 px context soft
+E17      S1 166  NT perch  exc1               tree sparrow   clear            Spot AF TS-2 AD+2   1.03 censored False      0.93     UNJ  cant  far     NaN    y     B: box on a dead leaf (sharp), bird moved right; head in neither 1:1 crop
+E18      S2 228  TO   pre exc05   great spotted woodpecker    some            Spot AF TS-2 AD+0   0.55  partial  True      1.01    SAME  none  far     NaN    n                                                    woodpecker, near-identical
+E19      S1  62  NT perch  exc1              white wagtail    some            Spot AF TS+2 AD+2   1.05  partial  True      0.81    AWAY  cant  far     NaN    n                                                                  A: head soft
+E20      S2  41  NT perch exc05              white wagtail    some Flexible Zone AF 1 TS+2 AD+2  -0.50  partial  True      1.20  REFOFF  none near     NaN    n                                                                  A: head soft
+E21      S1  51  NT perch  exc1              white wagtail    some Flexible Zone AF 1 TS-2 AD+2   1.19  partial False      0.76    AWAY  cant  far     NaN    n                                             A: head soft behind a grass blade
+E22      S0 124  NT perch  exc1        feral pigeon (dark)   clear Flexible Zone AF 1 TS+2 AD+2   3.90   return False      0.65    AWAY    BG  far     1.0    n                                             A: gravel behind crisp, head soft
+E23      S1 251  TO   pre  exc1                hooded crow   clear Flexible Zone AF 1 TS-2 AD+2  -2.67 censored  True      0.89     UNJ  cant near     NaN    y                                      box switched to a flapping crow in front
+E24      S1  60  NT perch  exc1              white wagtail    some            Spot AF TS+2 AD+2   2.58   return False      0.95    AWAY    BG  far     1.0    n                                        A: grass behind (top) crisp, bird soft
+E25      S1 234  NT perch  exc1                        jay    some Flexible Zone AF 1 TS+2 AD+2  -2.55 censored False      0.39    AWAY    FG near     1.0    n                                             A: jay soft, grass in front sharp
+E26      S1 164  NT perch  exc1               tree sparrow    some            Spot AF TS-2 AD+2   2.05   return False      0.87     UNJ  cant  far     NaN    n                                    no bird, no subject box (same scene as E1)
+E27      S3 145  TO  post  exc1                   blue tit    some            Spot AF TS+0 AD+2   6.38 censored False      1.14     UNJ  cant  far     NaN    y                                                tit taking off; A box on stems
+E28      S3   4  TO  post  exc1                hooded crow   dense Flexible Zone AF 1 TS-2 AD+2   5.79 censored False       NaN     UNJ    FG  far     NaN    y             A: foreground grass sharp, crow behind soft; B: all soft, no bird
+E29      S2 149  TO   pre exc05                   blue tit   dense            Spot AF TS+2 AD+2  -0.81  partial  True      0.49    AWAY  cant near     NaN    n                                                                        slight
+E30      S0  69  NT perch  exc1              white wagtail    some            Spot AF TS+2 AD+2   3.45   return False      0.56    AWAY    BG  far     1.0    n                    B: bird very soft; grass at the top of the context sharper
+E31      S1  22  NT perch  exc1              white wagtail    some Flexible Zone AF 1 TS-2 AD+2   1.12  partial  True      0.69    AWAY  cant  far     NaN    n                                                                  B: head soft
+E32      S0  34  NT perch  exc1              white wagtail    some Flexible Zone AF 1 TS+2 AD+2  -3.05 censored False      0.61     UNJ  none near     NaN    y                       A: head soft, all soft; B: box on the tail (bird moved)
+E33      S3 176  TO  post  exc1                   blue tit    some            Spot AF TS-2 AD+2   6.39 censored False      0.77    AWAY  none  far     NaN    y                                                          A: no bird, all soft
+E34      S2 126  NT perch exc05        feral pigeon (dark)   clear Flexible Zone AF 1 TS+2 AD+2   0.91  partial  True      1.67    AWAY    BG  far     1.0    n                                              slight; gravel behind crisp in A
+E35      S0  50  NT perch  exc1              white wagtail    some Flexible Zone AF 1 TS-2 AD+2  -5.81 censored False       NaN    AWAY  none near     NaN    n                                 A: everything within the 1200 px context soft
+E36      S1 191 JAY perch  exc1                        jay    some Flexible Zone AF 1 TS-2 AD+2   1.87  partial False      0.83    AWAY    FG  far     0.0    n                                              A: twigs / leaves in front sharp
+E37      S1  49  NT perch  exc1              white wagtail    some Flexible Zone AF 1 TS-2 AD+2   1.10   return  True      0.46    AWAY  cant  far     NaN    y                                                           A: head turned away
+E38      S0 125  NT perch  exc1        feral pigeon (dark)   clear Flexible Zone AF 1 TS+2 AD+2   4.47   return False      0.90    AWAY    BG  far     1.0    n                                        B: gravel behind crisp, head very soft
+E39      S0 233  NT perch  exc1                        jay   clear Flexible Zone AF 1 TS+2 AD+2   3.88   return False      1.01    AWAY    BG  far     1.0    n                                     slight; both soft; A grass behind sharper
+E40      S0  23  NT perch  exc1              white wagtail    some Flexible Zone AF 1 TS-2 AD+2  -3.80 censored False      0.45    AWAY    FG near     1.0    n                             B: bird very soft; a grass blade in front sharper
+E41      S2 126  NT perch exc05        feral pigeon (dark)   clear Flexible Zone AF 1 TS+2 AD+2   0.88   return  True      1.67    AWAY    BG  far     1.0    n                                               slight; B gravel behind crisper
+E42      S1 126  NT perch  exc1        feral pigeon (dark)   clear Flexible Zone AF 1 TS+2 AD+2   1.78 censored  True      1.14    AWAY    BG  far     1.0    n                                                 slight; B gravel behind crisp
+E43      S3  89  TO  post  exc1                   blue tit    some            Spot AF TS-2 AD+2   1.08   return  True      0.77     UNJ  cant  far     NaN    y                                                                tit taking off
+E44      S1 164  NT perch  exc1               tree sparrow    some            Spot AF TS-2 AD+2  -1.33   return False      0.60    AWAY  none near     NaN    n                             body only (no head in either 1:1); A foliage soft
+E45      S0 126  NT perch  exc1        feral pigeon (dark)   clear Flexible Zone AF 1 TS+2 AD+2  -3.77   return  True      0.48    AWAY  none near     NaN    n                              slight; A everything soft; B gravel behind sharp
+E46      S2  44  NT perch exc05              white wagtail    some Flexible Zone AF 1 TS+2 AD+2   0.85   return False      0.35    AWAY    FG  far     0.0    n                                         B: a big grass blade in front sharper
+E47      S1  50  NT perch  exc1              white wagtail    some Flexible Zone AF 1 TS-2 AD+2   1.10  partial  True      0.81    AWAY  cant  far     NaN    n                                                                B: head softer
+E48      S1  44  NT perch  exc1              white wagtail    some Flexible Zone AF 1 TS+2 AD+2  -1.55  partial False      0.91    AWAY    FG near     1.0    n                            A: box on foreground grass, grass sharp, bird soft
+E49      S0  27  NT perch  exc1              white wagtail   dense Flexible Zone AF 1 TS+2 AD+2   3.38 censored  True      1.15    AWAY    BG  far     1.0    y                                  A: grass behind sharp, bird soft; bird moved
+E50      S1  97  NT perch  exc1 wood pigeon (backlit, sky)    some Flexible Zone AF 1 TS-2 AD+2  -1.29   return False      0.73  REFOFF  none near     NaN    n                                                    backlit pigeon; A eye soft
+E51      S2  51  NT perch exc05              white wagtail    some Flexible Zone AF 1 TS-2 AD+2   0.65   return  True      1.45    SAME  none  far     NaN    n                                                                    both sharp
+E52      S1  60  NT perch  exc1              white wagtail    some            Spot AF TS+2 AD+2   1.67  partial False      1.00    AWAY    BG  far     1.0    y                                     A: head moving down, grass behind sharper

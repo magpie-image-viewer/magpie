@@ -1,0 +1,25 @@
+frames re-rated 113, with a main-rater call 113
+yes vs no/none: agreement 109/111 = 0.982, kappa 0.96
+4-level (yes/no/none/unclear) exact: 109/113
+box_on_bird  no  none  unclear  yes
+bob                                
+no           41     0        2    0
+none          0    18        0    0
+yes           2     0        0   50
+disagreements:
+ frame bob                                           note box_on_bird   B
+    11 yes                                            NaN          no  67
+    10 yes fr10 borderline: claws just inside the box top          no  75
+     3  no        borderline: wing tip at the bottom edge     unclear  81
+    23  no                                            NaN     unclear 217
+      val  rater   n  diff
+B                         
+3    1.00   1.00  15  0.00
+67   0.07   0.00  15  0.07
+75   0.13   0.07  15  0.07
+78   0.40   0.40  15  0.00
+81   0.11   0.12   9 -0.01
+188  1.00   1.00  15  0.00
+217  0.50   0.54  14 -0.04
+228  0.33   0.33  15  0.00
+mean |share diff| 0.023, max 0.067

@@ -1,0 +1,2 @@
+# Keep the viewer ratings byte-exact (Python csv writes CRLF rows; appends must match)
+field/_viewer/ratings_user.csv -text

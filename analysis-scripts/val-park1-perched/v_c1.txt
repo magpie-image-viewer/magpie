@@ -1,0 +1,19 @@
+stage-2 bursts with frames 86 ; pre-t0 bursts 80 images 151 rater rows 187
+judged images 137 bursts 75 runs 14 rows Counter({'sharp': 115, 'soft': 56, 'cant_judge': 16})
+af_on_bird_pre Counter({'yes': 80}) takeoff Counter({'yes': 78, 'unclear': 2})
+C1 main: stage2 0.664 (137 img, 75 bursts) perched 0.717 (531, 119) diff -0.053 [-0.156,+0.048]
+pre-t0 images that are a REF frame: 49 of 151  at t0-1: 30
+C1 REF copies dropped: stage2 0.591 (93 img, 66 bursts) perched 0.717 (531, 119) diff -0.126 [-0.239,-0.008]
+C1 REF copies only: stage2 0.818 (44 img, 44 bursts) perched 0.717 (531, 119) diff +0.101 [-0.030,+0.219]
+C1 t0-1 only: stage2 0.572 (69 img, 69 bursts) perched 0.717 (531, 119) diff -0.145 [-0.271,-0.018]
+C1 t0-1 only, REF dropped: stage2 0.440 (42 img, 42 bursts) perched 0.717 (531, 119) diff -0.277 [-0.431,-0.118]
+C1 t0-2 only: stage2 0.757 (68 img, 68 bursts) perched 0.717 (531, 119) diff +0.040 [-0.074,+0.152]
+C1 t0-2 only, REF dropped: stage2 0.716 (51 img, 51 bursts) perched 0.717 (531, 119) diff -0.001 [-0.138,+0.125]
+ t0-1: images 77, REF copies 30, sharp share REF copies 0.778, non-REF 0.440
+ t0-2: images 74, REF copies 19, sharp share REF copies 0.882, non-REF 0.716
+t0-1 minus t0-2 within burst: -0.194 [-0.323,-0.065] n 62 p 0.0069
+  REF dropped: -0.259 n 27 p 0.0646
+  bursts with both, where exactly one of the two is a REF copy: 35 of 62  of which REF is t0-1: 21
+  bursts with REF status equal on both frames: -0.259 n 27 p 0.0678
+  bursts where neither is a REF copy: -0.259 n 27 p 0.0641
+distance median: pre-t0 bursts 9.7 m, perched 12.6 m

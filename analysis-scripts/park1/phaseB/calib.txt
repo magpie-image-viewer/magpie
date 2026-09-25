@@ -1,0 +1,111 @@
+calibration bursts:
+           set  t0  images
+B                         
+59   TS-2 AD+2   6       5
+78   TS+2 AD+2   8       6
+88   TS+2 AD+2   9       6
+149  TS+2 AD+2   5       5
+171  TS-2 AD+2   6       4
+180  TS-2 AD+2   7       5
+all images (REF + frames): 31 images x 4 raters; Fleiss kappa 3-level 0.56; all-agree 0.61; images all judged 29: kappa sharp/soft 0.60, all-agree 0.66
+frames only (no REF): 25 images x 4 raters; Fleiss kappa 3-level 0.52; all-agree 0.56; images all judged 23: kappa sharp/soft 0.57, all-agree 0.61
+frames t0..t0+14 (primary window): 13 images x 4 raters; Fleiss kappa 3-level 0.25; all-agree 0.38; images all judged 12: kappa sharp/soft 0.26, all-agree 0.42
+sensitivity S1/S3/S4 only, all images: 31 images x 3 raters; Fleiss kappa 3-level 0.55; all-agree 0.65; images all judged 29: kappa sharp/soft 0.57, all-agree 0.69
+sensitivity S1/S3/S4 only, window: 13 images x 3 raters; Fleiss kappa 3-level 0.24; all-agree 0.46; images all judged 12: kappa sharp/soft 0.21, all-agree 0.50
+
+category counts per rater (all 31 calibration images):
+rating  cant_judge  sharp  soft
+rater                          
+S1               0     21    10
+S2               0     16    15
+S3               2     18    11
+S4               2     14    15
+
+pairwise raw agreement / Cohen kappa (all images, 3-level):
+  S1-S2: agreement 0.71, kappa 0.41
+  S1-S3: agreement 0.77, kappa 0.54
+  S1-S4: agreement 0.71, kappa 0.46
+  S2-S3: agreement 0.71, kappa 0.45
+  S2-S4: agreement 0.90, kappa 0.82
+  S3-S4: agreement 0.81, kappa 0.66
+
+image-level ratings (calibration):
+ frame  kind    S1    S2         S3         S4   B
+     3   ref sharp sharp      sharp      sharp 171
+     4 frame sharp sharp      sharp      sharp 171
+     5 frame  soft  soft cant_judge cant_judge 171
+     6 frame  soft  soft       soft       soft 171
+     5 frame sharp sharp      sharp      sharp 180
+     5   ref sharp sharp      sharp      sharp 180
+     6 frame  soft  soft       soft       soft 180
+     7 frame  soft  soft       soft       soft 180
+     8 frame  soft  soft       soft       soft 180
+     6   ref sharp  soft      sharp       soft  88
+     7 frame sharp  soft      sharp       soft  88
+     8 frame sharp  soft      sharp       soft  88
+     9 frame sharp  soft       soft       soft  88
+    10 frame sharp  soft      sharp       soft  88
+    11 frame sharp  soft       soft       soft  88
+     4 frame sharp sharp      sharp      sharp  59
+     5 frame sharp sharp      sharp      sharp  59
+     5   ref sharp sharp      sharp      sharp  59
+     6 frame sharp sharp      sharp      sharp  59
+     7 frame sharp sharp       soft      sharp  59
+     3   ref sharp sharp      sharp      sharp  78
+     6 frame sharp sharp      sharp      sharp  78
+     7 frame  soft  soft       soft       soft  78
+     8 frame  soft  soft       soft       soft  78
+     9 frame  soft  soft      sharp       soft  78
+    11 frame sharp  soft       soft       soft  78
+     3 frame sharp sharp      sharp      sharp 149
+     4 frame sharp sharp      sharp      sharp 149
+     4   ref sharp sharp      sharp      sharp 149
+     5 frame  soft sharp       soft       soft 149
+     6 frame  soft sharp cant_judge cant_judge 149
+
+per-burst share sharp / (sharp + soft), by rater: window t0..t0+14 and all non-REF frames
+-- window (share; judged counts below)
+rater    S1   S2    S3   S4  range    sd
+B                                       
+59     1.00  1.0  0.50  1.0   0.50  0.25
+78     0.33  0.0  0.33  0.0   0.33  0.19
+88     1.00  0.0  0.33  0.0   1.00  0.47
+149    0.00  1.0  0.00  0.0   1.00  0.50
+171    0.00  0.0  0.00  0.0   0.00  0.00
+180    0.00  0.0  0.00  0.0   0.00  0.00
+rater  S1  S2  S3  S4
+B                    
+59      2   2   2   2
+78      3   3   3   3
+88      3   3   3   3
+149     2   2   1   1
+171     1   1   1   1
+180     2   2   2   2
+   median range 0.42, max range 1.00, mean SD 0.24
+-- all frames (share; judged counts below)
+rater    S1    S2    S3    S4  range    sd
+B                                         
+59     1.00  1.00  0.75  1.00   0.25  0.12
+78     0.40  0.20  0.40  0.20   0.20  0.12
+88     1.00  0.00  0.60  0.00   1.00  0.49
+149    0.50  1.00  0.67  0.67   0.50  0.21
+171    0.33  0.33  0.50  0.50   0.17  0.10
+180    0.25  0.25  0.25  0.25   0.00  0.00
+rater  S1  S2  S3  S4
+B                    
+59      4   4   4   4
+78      5   5   5   5
+88      5   5   5   5
+149     4   4   3   3
+171     3   3   2   2
+180     4   4   4   4
+   median range 0.23, max range 1.00, mean SD 0.17
+
+own (non-calibration) bursts: sharp share over judged window frames, by rater and arm (TS+-2 only)
+           mean                size          
+set   TS+2 AD+2 TS-2 AD+2 TS+2 AD+2 TS-2 AD+2
+rater                                        
+S1        0.750     0.679        20        53
+S2        0.778     0.655        18        55
+S3        0.750     0.630        32        46
+S4        0.600     0.684        20        57

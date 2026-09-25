@@ -1,0 +1,8 @@
+batch15 ts: rate       -2 9.35 (n 20)  +2 11.00 (n 20)  diff +1.65 [-0.6   3.71]
+batch15 ts: head_share -2 0.65 (n 20)  +2 0.68 (n 20)  diff +0.02 [-0.03  0.08]
+batch13 ad: rate       -2 6.66 (n 26)  +2 6.94 (n 17)  diff +0.28 [-1.33  1.92]
+batch13 ad: head_share -2 0.72 (n 26)  +2 0.76 (n 17)  diff +0.04 [-0.04  0.11]
+batch14 ad: rate       -2 8.29 (n 44)  +2 7.89 (n 45)  diff -0.41 [-1.64  0.85]
+batch14 ad: head_share -2 0.66 (n 44)  +2 0.68 (n 45)  diff +0.02 [-0.04  0.08]
+batch7 ad: rate       -2 7.48 (n 6)  +2 9.38 (n 3)  diff +1.91 [-7.01  9.55]
+batch7 ad: head_share -2 0.79 (n 6)  +2 0.76 (n 3)  diff -0.03 [-0.25  0.17]

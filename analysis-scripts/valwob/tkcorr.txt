@@ -1,0 +1,2 @@
+per-takeoff in-focus share (box on) vs episodes per box-on s, within-batch Spearman: [-0.58 -0.    0.1   0.02 -0.1 ] n {'batch10': 18, 'batch11': 48, 'batch12': 32, 'batch13': 53, 'batch14': 89}
+same, in-focus share computed without the episode stills (+-1): [-0.53  0.09  0.28  0.13  0.16]

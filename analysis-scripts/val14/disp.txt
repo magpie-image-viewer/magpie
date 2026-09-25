@@ -1,0 +1,4 @@
+P cells by ['ad'] block dispersion chi2 26.2 (18 blocks) perm p 0.034
+P cells by ['ad', 'sess'] block dispersion chi2 20.2 (18 blocks) perm p 0.104
+floor cells by ['ad'] block dispersion chi2 24.7 (18 blocks) perm p 0.068
+floor cells by ['ad', 'sess'] block dispersion chi2 22.1 (18 blocks) perm p 0.082

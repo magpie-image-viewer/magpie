@@ -1,0 +1,117 @@
+### batch13 per block (time order): means per takeoff
+blk  AD  f    ntk    if_on    if15  abserr dlag_mm dlag_v2 dlag_v3   tau_h   tau_b  tau_bh     g_h     rv1      on   zhead     dof   stops s0  settle7
+  0  -2  1.6    4     0.78    0.76   10.06    0.88    1.95  -12.89    8.00  -27.75   31.00    1.03  -11.64    0.84  883.38   29.98     2  -7.7   209
+  1  -2  1.4   11     0.75    0.77   13.12   -1.64   -7.14   -9.60   24.45   -3.36   34.00    1.02  -22.82    0.94  901.86   27.33     6  11.5   234
+  2  +2  1.4    8     0.75    0.78   10.45   -0.88    0.72   -5.94   22.13   -7.87   30.75    1.01  -20.19    0.94  921.50   28.54     5   8.6   246
+  3  -2  1.4    5     0.72    0.76   12.50   -2.80   -3.46   -6.91   22.60   -1.80   29.20    1.00  -20.80    0.99  912.50   27.98     4  10.1   323
+  4  +2  1.4    6     0.75    0.82    8.96   -0.50   -0.47   -7.26    8.80  -25.60   34.40    1.06  -11.62    0.77  910.17   27.84     4   7.8   326
+  5  -2  1.4    6     0.75    0.76   10.58   -3.42   -3.41   -8.31   26.60   -4.60   33.00    1.01  -11.90    0.84  924.33   28.72     3   2.4   416
+  6  +0  1.4   10     0.77    0.79    9.98   -0.70   -1.45   -4.55   13.78   -7.11   28.44    1.01  -12.99    0.89  908.40   27.76     5   4.0   299
+  7  +2  1.4    3     0.81    0.80   10.25   -1.00   -3.56   -1.67   19.00   -4.00   23.67    1.04  -20.00    0.94  915.83   28.18     2   7.2   403
+  8  +0  1.4    1     0.77    0.79    9.15    3.00    2.41   -6.67  -13.00  -52.00   27.00    1.01   -5.86    1.00  918.00   28.30     0   nan   nan
+  9  +2  1.4    1     0.63    0.73   10.95   -3.00   -3.83   -2.47   26.00  -11.00   38.00    1.04  -12.00    0.71  915.00   28.20     0   nan   nan
+
+### adjacent -2/+2 block pairs, type-stratified diff (+2 minus -2), per key metric
+  if15       +0.01   +0.02   +0.06   +0.06   +0.03   sign +: 5/5
+  abserr     -2.67   -2.04   -3.54   -1.62   -0.33   sign +: 0/5
+  dlag_v2    +7.87   +4.18   +2.99   +2.94   -0.15   sign +: 4/5
+  dlag_v3    +3.66   +0.97   -0.35   +1.06   +6.65   sign +: 4/5
+  tau_h      -2.33   -0.48  -13.80  -17.80   -7.60   sign +: 0/5
+  tau_b      -4.51   -6.08  -23.80  -21.00   +0.60   sign +: 1/5
+  rv1        +2.63   +0.60   +9.17   +0.27   -8.10   sign +: 4/5
+
+### batch13 OLS with type fixed effects + z_head covariate (coef of A/D +2 and 0 vs -2), bootstrap 2000
+  if15     n=55  +2:   +0.03 [-0.02,+0.09]   0:   +0.03 [-0.05,+0.10]   per 10 mm z_head: +0.00
+  abserr   n=55  +2:   -2.74 [-5.62,-0.12]   0:   -2.35 [-5.64,+0.54]   per 10 mm z_head: +0.27
+  dlag_mm  n=55  +2:   +1.75 [-0.06,+3.74]   0:   +2.01 [-0.18,+4.32]   per 10 mm z_head: -0.13
+  dlag_v2  n=54  +2:   +5.09 [+0.83,+9.79]   0:   +4.16 [-0.05,+8.88]   per 10 mm z_head: -0.22
+  dlag_v3  n=48  +2:   +3.45 [-1.90,+8.89]   0:   +4.05 [-1.44,+10.27]   per 10 mm z_head: -0.10
+  tau_h    n=52  +2:   -8.79 [-20.49,+3.42]   0:  -12.19 [-24.86,+1.01]   per 10 mm z_head: +1.32
+  tau_b    n=52  +2:  -11.13 [-21.53,-2.35]   0:   -7.07 [-20.00,+4.55]   per 10 mm z_head: +1.26
+  g_h      n=52  +2:   +0.02 [-0.02,+0.07]   0:   +0.01 [-0.04,+0.06]   per 10 mm z_head: -0.02
+  rv1      n=47  +2:   +5.00 [-0.92,+10.91]   0:   +5.79 [-0.92,+11.87]   per 10 mm z_head: -0.52
+  on       n=55  +2:   -0.05 [-0.18,+0.07]   0:   -0.03 [-0.16,+0.14]   per 10 mm z_head: +0.00
+  first    n=55  +2: -268.01 [-1121.85,+651.09]   0: +282.97 [-633.12,+1307.75]   per 10 mm z_head: +123.71
+
+### batch13 stops, mean per takeoff (cluster = takeoff), type-stratified
+  A/D -2: takeoffs 9 events 15  pre 1.1  s0 7.7  peak 14.5  s1 0.8  settle7 270.9  settle_fab 333.8  vin 315.1
+  A/D +0: takeoffs 4 events 5  pre 0.5  s0 2.2  peak 14.9  s1 2.4  settle7 342.5  settle_fab 406.0  vin 407.3
+  A/D +2: takeoffs 8 events 11  pre 5.6  s0 7.6  peak 13.6  s1 1.4  settle7 297.4  settle_fab 390.5  vin 269.2
+  +2 - -2 pre       : +4.5 [-1.2,+10.7] p=0.167 (n 9/7)
+  +2 - -2 s0        : +0.1 [-5.6,+5.5] p=0.979 (n 9/7)
+  +2 - -2 peak      : -0.5 [-9.1,+7.7] p=0.921 (n 9/7)
+  +2 - -2 s1        : +1.0 [-5.7,+6.8] p=0.726 (n 9/7)
+  +2 - -2 settle7   : +4.6 [-115.7,+107.2] p=0.943 (n 9/7)
+  +2 - -2 settle_fab: +33.1 [-158.8,+226.2] p=0.755 (n 9/7)
+
+### stop overshoot s0 vs approach depth speed, per batch x A/D (event level)
+  batch10 A/D -2: n=11 vin med  289  s0 mean  +4.5  peak  14.5  settle_fab  315  settle7  298  slope +1.17 mm/100mm/s  zhead 1030
+  batch11 A/D +0: n=26 vin med  314  s0 mean  +4.6  peak  16.2  settle_fab  473  settle7  331  slope -0.55 mm/100mm/s  zhead 972
+  batch11 A/D +2: n= 4 vin med  276  s0 mean +15.8  peak  24.5  settle_fab  513  settle7  289  slope -0.28 mm/100mm/s  zhead 936
+  batch12 A/D +2: n=21 vin med  410  s0 mean  +8.6  peak  18.2  settle_fab  514  settle7  349  slope -0.45 mm/100mm/s  zhead 900
+  batch13 A/D -2: n=14 vin med  267  s0 mean  +7.8  peak  14.3  settle_fab  351  settle7  296  slope +1.83 mm/100mm/s  zhead 908
+  batch13 A/D +0: n= 5 vin med  352  s0 mean  +4.0  peak  16.6  settle_fab  423  settle7  299  slope -1.48 mm/100mm/s  zhead 929
+  batch13 A/D +2: n=10 vin med  250  s0 mean  +8.1  peak  14.4  settle_fab  392  settle7  302  slope -0.49 mm/100mm/s  zhead 930
+
+### pooled stops: s0 / settle_fab ~ A/D dummies + vin + batch FE (only batches with both arms identify A/D)
+  batch11+13, batch FE (within-session contrasts only) s0         n= 59  +2 vs -2:   +1.3 [-4.8,+7.5]  0 vs -2:   -5.9 [-15.8,+2.6]  per 100 mm/s: -0.5
+  batch11+13, batch FE (within-session contrasts only) peak       n= 59  +2 vs -2:   +1.7 [-7.5,+10.6]  0 vs -2:   -0.9 [-13.1,+9.7]  per 100 mm/s: -0.5
+  batch11+13, batch FE (within-session contrasts only) s1         n= 58  +2 vs -2:   +0.6 [-5.7,+7.3]  0 vs -2:   +1.4 [-8.7,+8.1]  per 100 mm/s: -0.2
+  batch11+13, batch FE (within-session contrasts only) settle_fab n= 58  +2 vs -2:  +55.2 [-122.1,+257.3]  0 vs -2:  +43.7 [-171.4,+255.2]  per 100 mm/s: +5.5
+  batch10-13, batch FE                                 s0         n= 91  +2 vs -2:   +1.4 [-4.4,+7.5]  0 vs -2:   -5.9 [-15.8,+2.2]  per 100 mm/s: -0.4
+  batch10-13, batch FE                                 peak       n= 91  +2 vs -2:   +1.8 [-8.0,+10.0]  0 vs -2:   -0.9 [-13.2,+9.7]  per 100 mm/s: -0.4
+  batch10-13, batch FE                                 s1         n= 90  +2 vs -2:   +0.7 [-4.9,+6.8]  0 vs -2:   +1.2 [-8.7,+7.8]  per 100 mm/s: +0.0
+  batch10-13, batch FE                                 settle_fab n= 90  +2 vs -2:  +54.8 [-134.2,+252.4]  0 vs -2:  +44.7 [-162.2,+250.1]  per 100 mm/s: +4.2
+  batch10-13, NO batch FE (cross-session, confounded)  s0         n= 91  +2 vs -2:   +3.1 [-2.0,+8.8]  0 vs -2:   -1.5 [-7.6,+4.8]  per 100 mm/s: -0.5
+  batch10-13, NO batch FE (cross-session, confounded)  peak       n= 91  +2 vs -2:   +3.6 [-2.7,+10.0]  0 vs -2:   +2.2 [-4.9,+9.5]  per 100 mm/s: -0.4
+  batch10-13, NO batch FE (cross-session, confounded)  s1         n= 90  +2 vs -2:   +4.0 [-1.0,+9.1]  0 vs -2:   -0.8 [-7.2,+5.5]  per 100 mm/s: -0.0
+  batch10-13, NO batch FE (cross-session, confounded)  settle_fab n= 90  +2 vs -2: +142.1 [+34.6,+261.2]  0 vs -2: +125.5 [+12.4,+244.9]  per 100 mm/s: +5.6
+
+### per batch x A/D, per-takeoff means
+batch    AD  ntk    tau_h   tau_b  tau_bh     g_h dlag_mm dlag_v2 dlag_v3    if15  abserr     rv1   zhead     dof  vz_p90
+batch10  -2   18    17.28  -15.56   34.72    1.05   -4.39   -4.73  -10.83    0.64   15.19  -22.12 1043.97   36.65  517.53
+batch11  +0   42    20.74  -17.26   33.82    1.04   -4.09   -4.29  -10.41    0.65   14.36  -21.38  967.43   31.50  447.58
+batch11  +2    9    17.00  -18.67   33.67    1.04   -2.39   -2.84   -8.63    0.62   15.84  -18.95  948.50   30.27  481.49
+batch12  +2   33    25.50   -2.62   29.41    1.03   -3.61   -3.17   -8.31    0.70   12.44  -18.01  895.33   26.95  444.26
+batch13  -2   26    21.88   -7.20   32.36    1.02   -1.88   -4.17   -9.48    0.77   11.94  -18.72  906.25   28.18  387.21
+batch13  +0   11    11.10  -11.60   28.30    1.01   -0.36   -1.10   -4.78    0.79    9.90  -12.28  909.27   27.81  432.14
+batch13  +2   18    17.88  -12.59   31.00    1.03   -0.89   -0.65   -5.33    0.79    9.95  -16.22  916.42   28.23  413.86
+
+### pooled contrasts stratified by batch x type (A/D pairs only identified where a batch has both)
+  tau_h     +2--2: -5.35 [-15.69,+5.80]  +2-+0: -1.54 [-14.57,+9.92]  +0--2: -7.84 [-20.33,+1.98]
+  tau_b     +2--2: -6.10 [-16.18,+4.14]  +2-+0: -2.54 [-16.58,+9.99]  +0--2: -2.11 [-15.69,+8.56]
+  g_h       +2--2: +0.01 [-0.03,+0.06]  +2-+0: +0.00 [-0.03,+0.04]  +0--2: -0.01 [-0.04,+0.04]
+  dlag_mm   +2--2: +0.96 [-0.76,+2.73]  +2-+0: +1.31 [-0.75,+3.03]  +0--2: +1.49 [-0.77,+3.76]
+  dlag_v2   +2--2: +3.74 [-0.02,+8.46]  +2-+0: +1.25 [-0.96,+3.80]  +0--2: +3.02 [-0.91,+7.64]
+  dlag_v3   +2--2: +3.45 [-0.63,+8.03]  +2-+0: +2.26 [-4.11,+6.25]  +0--2: +3.81 [-0.64,+9.40]
+  if15      +2--2: +0.02 [-0.02,+0.08]  +2-+0: -0.01 [-0.05,+0.03]  +0--2: +0.02 [-0.04,+0.09]
+  abserr    +2--2: -1.94 [-4.46,+0.13]  +2-+0: +0.55 [-1.02,+2.03]  +0--2: -1.94 [-5.74,+0.93]
+  rv1       +2--2: +2.71 [-2.48,+8.97]  +2-+0: +1.31 [-4.00,+7.51]  +0--2: +2.68 [-2.76,+8.85]
+
+### cross-session pooled (batch10-13), type-stratified only; distance/DOF differ between batches: LABEL AS CONFOUNDED
+  +2 - -2 tau_h   : +1.49 [-6.43,+10.13] p=0.747 n 43/58
+  +2 - -2 tau_b   : +2.40 [-5.45,+10.27] p=0.547 n 43/58
+  +2 - -2 g_h     : +0.00 [-0.02,+0.03] p=0.872 n 43/58
+  +2 - -2 dlag_mm : +0.42 [-1.15,+2.04] p=0.612 n 44/60
+  +2 - -2 dlag_v2 : +2.17 [-0.64,+4.82] p=0.089 n 44/58
+  +2 - -2 dlag_v3 : +2.88 [-0.90,+6.83] p=0.139 n 40/53
+  +2 - -2 if15    : +0.00 [-0.04,+0.05] p=0.910 n 44/60
+  +2 - -2 abserr  : -1.19 [-3.08,+0.56] p=0.161 n 44/60
+
+### MDE batch13 -2 vs +2 (80% power, alpha .05, unstratified SD)
+  if_on      sd   0.135  n 26/18  MDE 0.113
+  if15       sd   0.133  n 26/18  MDE 0.112
+  abserr     sd   5.764  n 26/18  MDE 4.398
+  dlag_mm    sd   3.901  n 26/18  MDE 3.134
+  dlag_v2    sd   8.129  n 26/17  MDE 6.039
+  dlag_v3    sd   8.412  n 23/16  MDE 6.885
+  tau_h      sd  19.176  n 25/17  MDE 15.906
+  tau_b      sd  17.905  n 25/17  MDE 15.561
+  g_h        sd   0.082  n 25/17  MDE 0.069
+  rv1        sd  13.381  n 24/13  MDE 11.880
+  rv_settle  sd 137.314  n 24/13  MDE 123.132
+  on         sd   0.215  n 26/18  MDE 0.188
+  first      sd 1523.900  n 26/18  MDE 1334.373
+  stop s0         sd    7.6  n 14/10  MDE 8.0
+  stop settle7    sd  159.9  n 14/10  MDE 186.0
+  stop settle_fab sd  242.1  n 14/10  MDE 289.0

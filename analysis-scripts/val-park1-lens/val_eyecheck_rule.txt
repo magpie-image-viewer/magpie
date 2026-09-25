@@ -1,0 +1,9 @@
+written 2026-09-24 23:44:12
+VALIDATOR'S RE-RATING RULE (fixed before viewing any eye-check sheet or crop):
+ Sample: ALL 52 pairs E1..E52 on the analyst's sheets lens/eyecheck/sheet_1..13.jpg (the complete eye-check sample;
+ the rule is a census of the analyst's sample, so no selection by me).
+ Contamination: I saw the analyst's labels and key rows for E1 and E2 only (a 'head -3' of eyecheck_labels.csv and
+ eyecheck_key.csv) before this rule was written. E1/E2 are rated but excluded from agreement statistics.
+ Blinding: I do not open eyecheck_key.csv / eyecheck_labels.csv / eyecheck_eval.* again until all 52 labels are written to
+ val_eyecheck_labels.csv. Per pair: sharper = A / B / same / cant (bird's head at 1:1), other = FG / BG / none / cant.
+ Then agreement with the analyst (Cohen kappa on sharper), and the population share AWAY recomputed with my labels.

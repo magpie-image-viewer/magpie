@@ -1,0 +1,2 @@
+batch7 centre median lum 78.5  frame mean 34.3  p99 201.5  (n=8)
+batch15 centre median lum 112.0  frame mean 56.4  p99 234.5  (n=8)

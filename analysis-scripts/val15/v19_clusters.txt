@@ -1,0 +1,8 @@
+slow in flight order (H/L, A=TS-2 B=TS+2):
+  BH AH BH AH AH BH AH AH BH AH BH AH BH AH BH AL BL AH BL AH BH AH BH AH BH AH BH AH BL AH BH AL BH AH BH BH AH BH AH BH
+  runs 9 (random-order mean 9.8, P(runs <= obs) 0.437); lag-1 agreement 0.79 (random mean 0.78, P(>= obs) 0.433)
+  moving 7-flight held share: min 0.57 max 1.00
+medium in flight order (H/L, A=TS-2 B=TS+2):
+  BH AL BL AH BL AL BH BL AL BL AL BL AH BH BH AH BL AH BH AH BL AL BL AL BL AL BH AH BH AH BH AL BH AH BL BL AH BL AL BL
+  runs 16 (random-order mean 20.8, P(runs <= obs) 0.084); lag-1 agreement 0.62 (random mean 0.49, P(>= obs) 0.082)
+  moving 7-flight held share: min 0.14 max 0.86

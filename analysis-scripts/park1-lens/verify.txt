@@ -1,0 +1,29 @@
+1. TO pre phases with >= 3 lens frames: 84; dur_s median 0.267 s, mean 0.330 s; lens frames median 8
+2. starts >= 1 DOF off: all 24 -> box0 {'head': 18, 'body': 5, 'lost': 1}; NT only 19 -> box0 {'head': 16, 'body': 2, 'lost': 1}
+   all NT phases with a start estimate (123): box0 {'head': 84, 'body': 36, 'lost': 3}
+3. bursts with > 1 focal length: [181, 228, 243, 253]
+4. aperture by focal length (perched + pre frames):
+                  min  median   max  size
+flb         ext                          
+(0, 300]    bare  5.0     5.0   5.0    58
+(300, 400]  bare  5.6     5.6   6.3   206
+(400, 499]  bare  6.3     6.3   7.1   118
+(499, 500]  bare  7.1     7.1   8.0  2997
+(500, 1000] 1.4x  9.0    10.0  10.0   583
+5. LensDriveWhenAFImpossible over 7389 files: {'Continue Focus Search': 7389}
+6. S0 episodes (|peak| >= 3 DOF, perched): what is sharp at the peak
+  E   B       peak verdict   sharp_at_peak                                                                          note
+ E3  17   5.108026    AWAY              BG B: bird and near grass soft, grass at the top of the context (behind) sharper
+ E8   0  -3.942556    AWAY              FG                                          A: robin soft, leaf in front sharper
+E16  17 -11.514312    AWAY FG (full frame)                                 B: everything within the 1200 px context soft
+E22 124   3.895148    AWAY              BG                                             A: gravel behind crisp, head soft
+E30  69   3.448378    AWAY              BG                    B: bird very soft; grass at the top of the context sharper
+E32  34  -3.054456     UNJ FG (full frame)                       A: head soft, all soft; B: box on the tail (bird moved)
+E35  50  -5.811089    AWAY FG (full frame)                                 A: everything within the 1200 px context soft
+E38 125   4.468790    AWAY              BG                                        B: gravel behind crisp, head very soft
+E39 233   3.884749    AWAY              BG                                     slight; both soft; A grass behind sharper
+E40  23  -3.797976    AWAY              FG                             B: bird very soft; a grass blade in front sharper
+E45 126  -3.769707    AWAY FG (full frame)                              slight; A everything soft; B gravel behind sharp
+E49  27   3.384120    AWAY              BG                                  A: grass behind sharp, bird soft; bird moved
+7. NT frames >= 1 DOF off: 162; top 11 bursts: {17: 16, 60: 15, 34: 11, 233: 10, 126: 9, 25: 9, 23: 8, 31: 7, 69: 7, 234: 7, 125: 6}; top 10 share 0.61, top 11 share 0.65
+8. per-run exc1 rate by TS arm: TS+2 AD+2: 0.00-0.97 /s (6 runs); TS-2 AD+2: 0.00-1.13 /s (8 runs)

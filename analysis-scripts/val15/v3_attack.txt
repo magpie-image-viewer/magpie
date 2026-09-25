@@ -1,0 +1,81 @@
+=== 1. crossing geometry: where along the path are the occluded runs? ===
+  runs/takeoff=1 run#0: n= 1  start 2.15-2.15 body-h from t0 pos, end 4.99-4.99; t_start 208-208 ms; stills 3-3
+  runs/takeoff=2 run#0: n=79  start 1.40-2.53 body-h from t0 pos, end 2.18-3.23; t_start 176-300 ms; stills 1-3
+  runs/takeoff=2 run#1: n=79  start 4.79-6.49 body-h from t0 pos, end 4.90-6.55; t_start 296-468 ms; stills 1-2
+  takeoff with 1 run: flight 24 TS 2 scen 2 occl seq [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.43, 0.14, 0.29, 0.0, 0.0, 0.0, 0.0] last t 420.0
+  run split by <=1 clear still: flight 8 [236.0, 276.0, 304.0]
+  run split by <=1 clear still: flight 20 [236.0, 276.0, 304.0]
+  run split by <=1 clear still: flight 22 [232.0, 276.0, 300.0]
+  run split by <=1 clear still: flight 26 [236.0, 264.0, 300.0]
+  run split by <=1 clear still: flight 42 [236.0, 264.0, 296.0]
+  run split by <=1 clear still: flight 54 [240.0, 280.0, 332.0]
+  run split by <=1 clear still: flight 56 [232.0, 268.0, 296.0]
+  run split by <=1 clear still: flight 58 [232.0, 272.0, 296.0]
+  run split by <=1 clear still: flight 62 [236.0, 276.0, 304.0]
+  run split by <=1 clear still: flight 64 [232.0, 268.0, 296.0]
+  runs separated by <= 1 clear still: 10
+  occl values seen: [(0.0, 2187), (0.14, 78), (0.29, 188), (0.43, 31)]
+
+=== 2. launch before twig A: box on bird in every flight still before the first occluded still ===
+  takeoffs with any off/frozen/multi still before twig A: 0 of 80
+
+=== 3. outcome definitions (validator) ===
+primary                                        TS-2 27/38  TS+2 26/42  MH RD  +7.0 [-11.5, +25.5]  exact p 0.599  (slow 18/20 vs 17/20  med 9/18 vs 9/22)
+capture-time order instead of t_ms order       TS-2 27/38  TS+2 26/42  MH RD  +7.0 [-11.5, +25.5]  exact p 0.599  (slow 18/20 vs 17/20  med 9/18 vs 9/22)
+overlap only (af_compare)                      TS-2 27/38  TS+2 26/42  MH RD  +7.0 [-11.5, +25.5]  exact p 0.599  (slow 18/20 vs 17/20  med 9/18 vs 9/22)
+held = on at 1st AND 2nd clear still           TS-2 20/38  TS+2 23/42  MH RD  -5.3 [-22.2, +11.7]  exact p 0.581  (slow 17/20 vs 17/20  med 3/18 vs 6/22)
+held = on at 1st OR 2nd clear still            TS-2 29/38  TS+2 27/42  MH RD +10.3 [ -8.2, +28.8]  exact p 0.305  (slow 18/20 vs 17/20  med 11/18 vs 10/22)
+held = on at >=2 of first 3 clear stills       TS-2 23/38  TS+2 24/42  MH RD  +0.5 [-17.0, +18.1]  exact p 1.000  (slow 18/20 vs 17/20  med 5/18 vs 7/22)
+thr 0.15                                       TS-2 28/38  TS+2 28/42  MH RD  +5.3 [-13.3, +23.8]  exact p 0.609  (slow 18/20 vs 17/20  med 10/18 vs 11/22)
+thr 0.35                                       TS-2 25/38  TS+2 22/42  MH RD +10.6 [ -7.0, +28.1]  exact p 0.275  (slow 18/20 vs 17/20  med 7/18 vs 5/22)
+occlusion = occl >= 0.29 (2/7)                 TS-2 26/38  TS+2 24/42  MH RD  +9.8 [-10.3, +29.9]  exact p 0.468  (slow 16/20 vs 15/20  med 10/18 vs 9/22)
+  primary                                        outcomes changed vs primary: 0 []
+  capture-time order instead of t_ms order       outcomes changed vs primary: 0 []
+  overlap only (af_compare)                      outcomes changed vs primary: 0 []
+  held = on at 1st AND 2nd clear still           outcomes changed vs primary: 10 [6, 27, 30, 40, 44, 58, 60, 62, 72, 78]
+  held = on at 1st OR 2nd clear still            outcomes changed vs primary: 3 [14, 68, 82]
+  held = on at >=2 of first 3 clear stills       outcomes changed vs primary: 8 [30, 44, 58, 60, 62, 68, 72, 78]
+  thr 0.15                                       outcomes changed vs primary: 3 [8, 46, 74]
+  thr 0.35                                       outcomes changed vs primary: 6 [36, 42, 58, 60, 62, 66]
+  occlusion = occl >= 0.29 (2/7)                 outcomes changed vs primary: 7 [15, 22, 37, 43, 63, 65, 75]
+
+=== 4. how close to the 0.25 threshold are the first-clear-still overlaps? ===
+  overlap [0.00,0.00): n=19  TS-2 9  TS+2 10  frozen 11
+  overlap [0.00,0.10): n= 4  TS-2 1  TS+2 3  frozen 1
+  overlap [0.10,0.25): n= 4  TS-2 1  TS+2 3  frozen 0
+  overlap [0.25,0.40): n= 7  TS-2 2  TS+2 5  frozen 0
+  overlap [0.40,0.70): n= 6  TS-2 5  TS+2 1  frozen 0
+  overlap [0.70,1.01): n=40  TS-2 20  TS+2 20  frozen 0
+  within 0.10-0.40 (could flip with a small threshold change): 11 [(0.18, -2, 2), (0.39, 2, 2), (0.34, -2, 2), (0.3, 2, 2), (0.15, 2, 2), (0.3, 2, 2), (0.29, -2, 2), (0.25, 2, 2), (0.25, 2, 2), (0.18, 2, 2), (0.14, 2, 2)]
+
+=== 5. what is the box doing at the first clear still (not held) and later ===
+  TS -2 slow: not held 2  {'trailing': 1, 'frozen': 1}  back on bird later: 0 (ms [])
+  TS -2 medium: not held 9  {'trailing': 2, 'frozen': 6, 'off': 1}  back on bird later: 2 (ms [28.0, 28.0])
+  TS +2 slow: not held 3  {'trailing': 2, 'frozen': 1}  back on bird later: 0 (ms [])
+  TS +2 medium: not held 13  {'trailing': 8, 'frozen': 4, 'off': 1}  back on bird later: 3 (ms [28.0, 92.0, 108.0])
+
+=== 6. second bird: box on bird2 at any flight still after twig A ===
+  TS -2: 0 takeoffs
+  TS +2: 0 takeoffs
+
+=== 7. clustering by run (TS labels permuted over runs, type strata kept per takeoff) ===
+  runs: 39  obs RD +7.0  permutation p (two-sided |RD|) 0.453
+  19 adjacent run pairs: mean diff +7.9 pts, favour -2 6, +2 3, tie 10, sign-flip p 0.615
+
+=== 8. distance at the twig per TS x type (z_head at first occluded still), mm ===
+  slow TS -2: n 20  z_head at twig median 827 [821-836]  DOF 22.9
+  slow TS +2: n 20  z_head at twig median 834 [823-841]  DOF 23.4
+  medium TS -2: n 18  z_head at twig median 834 [818-840]  DOF 23.4
+  medium TS +2: n 22  z_head at twig median 832 [822-845]  DOF 23.3
+  slow held=True: n 35 z median 828
+  slow held=False: n 5 z median 832
+  medium held=True: n 18 z median 834
+  medium held=False: n 22 z median 832
+
+=== 9. time trend of held within type (both TS) ===
+  slow flights 5-30 TS -2: 7/7;  slow flights 5-30 TS +2: 6/6;
+  slow flights 31-57 TS -2: 6/7;  slow flights 31-57 TS +2: 5/7;
+  slow flights 58-84 TS -2: 5/6;  slow flights 58-84 TS +2: 6/7;
+  medium flights 5-30 TS -2: 2/6;  medium flights 5-30 TS +2: 2/7;
+  medium flights 31-57 TS -2: 3/6;  medium flights 31-57 TS +2: 3/7;
+  medium flights 58-84 TS -2: 4/6;  medium flights 58-84 TS +2: 4/8;

@@ -1,0 +1,36 @@
+== (a) t0-2 / t0-1 rated frames by source x rating
+rating  cant_judge  sharp  soft
+source                         
+1to1             7     38    15
+wide            93     24     1
+1to1 by main rater:
+rating  cant_judge  sharp  soft
+rater                          
+1.0              0     15     1
+2.0              1      9     5
+3.0              6      2     4
+4.0              0     12     5
+median |o| (pre-median ref) by rating: {'cant_judge': 0.07, 'sharp': 0.08, 'soft': 0.16}
+bursts with a judged 1to1 pre frame: 36; any soft 13; all soft 6
+reasons: {('sharp', nan): 38, ('soft', nan): 11, ('soft', 'motion'): 4}
+
+== (b) calibration agreement, orders 1-8
+  scene: all four agree in 6 of 8
+  ground: all four agree in 8 of 8
+  clutter: all four agree in 4 of 8
+  takeoff: all four agree in 8 of 8
+  bird_judgeable: all four agree in 8 of 8
+
+== (c) sets by main rater
+cls    NT  NTnj  TO  TOair  UNC
+rater                          
+1.0    31     2  24      4    1
+2.0    33     0  23      4    2
+3.0    37     1  18      2    3
+4.0    23     2  26      0    2
+scene  branch  foliage  ground  open
+rater                               
+1.0         1        7      23     0
+2.0         2        4      26     1
+3.0         2       10      24     1
+4.0         8       11       4     0

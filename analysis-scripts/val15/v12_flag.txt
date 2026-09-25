@@ -1,0 +1,6 @@
+all pre stills                       focus lag diff -7.9 ms [-14.4, -1.5] p 0.020
+head-box stills only (box_rel<0.8)   focus lag diff -7.4 ms [-14.2, -0.6] p 0.043
+body-box stills only                 focus lag diff -11.9 ms [-25.7, +2.0] p 0.157
+flights 5-44 focus lag diff -13.0 ms [-21.7, -4.5] p 0.010
+flights 45-84 focus lag diff -3.8 ms [-11.3, +4.2] p 0.371
+head-box share 100 ms..twig A: diff -1.4 pts [-9.8, +7.1] p 0.770

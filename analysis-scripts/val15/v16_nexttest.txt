@@ -1,0 +1,8 @@
+rates 0.90 vs 0.60: n/arm 30: 0.71  n/arm 40: 0.85  n/arm 50: 0.93  n/arm 60: 0.96  n/arm 80: 0.99
+rates 0.90 vs 0.70: n/arm 30: 0.39  n/arm 40: 0.53  n/arm 50: 0.64  n/arm 60: 0.72  n/arm 80: 0.86
+rates 0.10 vs 0.40: n/arm 30: 0.70  n/arm 40: 0.86  n/arm 50: 0.93  n/arm 60: 0.97  n/arm 80: 0.99
+rates 0.10 vs 0.30: n/arm 30: 0.38  n/arm 40: 0.53  n/arm 50: 0.64  n/arm 60: 0.74  n/arm 80: 0.86
+rates 0.05 vs 0.25: n/arm 30: 0.45  n/arm 40: 0.64  n/arm 50: 0.75  n/arm 60: 0.84  n/arm 80: 0.95
+same-plane rerun: CI half-width now ~18 pts at 80 takeoffs; for +-10 pts need ~259 takeoffs
+batch 15 flights matching the literal ABAB-by-2 schedule from -2: 24 of 84
+batch 15 mean time per flight 7.7 s; stills per flight 29.6; MB per flight ~204

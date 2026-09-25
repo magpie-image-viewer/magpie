@@ -1,0 +1,44 @@
+== stall rates (rule P)
+   batch13 bird_frames.cs V0    : A/D -2 4/26  +2 0/18  Fisher p 0.133  stall takeoffs -2: ['batch13:14', 'batch13:17', 'batch13:20', 'batch13:9']
+   batch13 bird_frames.cs X1    : A/D -2 3/25  +2 0/17  Fisher p 0.260
+   batch13 bird_frames.cs X2    : A/D -2 2/25  +2 0/17  Fisher p 0.506
+   batch13 bird_frames.cs X2wide: A/D -2 2/25  +2 0/17  Fisher p 0.506
+   batch13 bird_edgefix_f V0    : A/D -2 2/26  +2 0/18  Fisher p 0.505  stall takeoffs -2: ['batch13:17', 'batch13:9']
+   batch13 bird_edgefix_f X1    : A/D -2 2/25  +2 0/17  Fisher p 0.506
+   batch13 bird_edgefix_f X2    : A/D -2 1/25  +2 0/17  Fisher p 1.000
+   batch13 bird_edgefix_f X2wide: A/D -2 1/25  +2 0/17  Fisher p 1.000
+   batch14 bird_frames.cs V0    : A/D -2 14/44  +2 7/45  Fisher p 0.085  stall takeoffs -2: ['batch14:1', 'batch14:10', 'batch14:12', 'batch14:2', 'batch14:22', 'batch14:31', 'batch14:32', 'batch14:35', 'batch14:36', 'batch14:37', 'batch14:38', 'batch14:4', 'batch14:42', 'batch14:5']
+   batch14 bird_frames.cs X1    : A/D -2 13/43  +2 7/45  Fisher p 0.129
+   batch14 bird_frames.cs X2    : A/D -2 11/43  +2 7/45  Fisher p 0.296
+   batch14 bird_frames.cs X2wide: A/D -2 11/43  +2 7/45  Fisher p 0.296
+
+== EXIF check of stall stills: share of run stills whose EXIF bin centre is closer to the strip-predicted fd than to the head-predicted fd
+   batch13: 4 stall runs; median agreement lag 0 1.00 (min 0.83), with the 2-still lag 1.00 (min 1.00); first two stills of a run: lag 0 0.75, lag-aligned 1.00
+        tk  ad  n        file0  agree0  tie0  agree_first2_0  agree-2  tie-2  agree_first2_-2
+batch13:14  -2 10 R52_4532.CR3    1.00   0.0             1.0      1.0    0.0              1.0
+batch13:17  -2  6 R52_5498.CR3    1.00   0.0             1.0      1.0    0.0              1.0
+batch13:20  -2  6 R52_5764.CR3    1.00   0.0             1.0      1.0    0.0              1.0
+ batch13:9  -2 12 R52_4021.CR3    0.83   0.0             0.0      1.0    0.0              1.0
+   batch14: 21 stall runs; median agreement lag 0 1.00 (min 0.67), with the 2-still lag 1.00 (min 0.50); first two stills of a run: lag 0 0.81, lag-aligned 1.00
+        tk  ad  n        file0  agree0  tie0  agree_first2_0  agree-2  tie-2  agree_first2_-2
+ batch14:1  -2 12 R52_8326.CR3    0.92   0.0             0.5     1.00    0.0              1.0
+batch14:10  -2  7 R52_9268.CR3    1.00   0.0             1.0     1.00    0.0              1.0
+batch14:12  -2  6 R52_0234.CR3    1.00   0.0             1.0     1.00    0.0              1.0
+ batch14:2  -2 10 R52_8382.CR3    1.00   0.0             1.0     1.00    0.0              1.0
+batch14:22  -2  5 R52_1274.CR3    0.80   0.0             0.5     1.00    0.0              1.0
+batch14:31  -2  7 R52_2393.CR3    1.00   0.0             1.0     1.00    0.0              1.0
+batch14:32  -2  6 R52_2478.CR3    1.00   0.0             1.0     1.00    0.0              1.0
+batch14:35  -2  5 R52_2658.CR3    0.80   0.0             0.5     1.00    0.0              1.0
+batch14:36  -2  8 R52_2712.CR3    1.00   0.0             1.0     0.88    0.0              1.0
+batch14:37  -2 10 R52_2781.CR3    1.00   0.0             1.0     0.90    0.0              1.0
+batch14:38  -2  8 R52_2851.CR3    0.88   0.0             0.5     1.00    0.0              1.0
+ batch14:4  -2 11 R52_8533.CR3    1.00   0.0             1.0     1.00    0.0              1.0
+batch14:42  -2  6 R52_3742.CR3    0.67   0.0             0.5     0.50    0.0              1.0
+ batch14:5  -2  5 R52_8623.CR3    0.80   0.0             0.5     1.00    0.0              1.0
+batch14:53   2  5 R52_9338.CR3    1.00   0.0             1.0     1.00    0.0              1.0
+batch14:56   2  6 R52_9493.CR3    1.00   0.0             1.0     1.00    0.0              1.0
+batch14:58   2  5 R52_9630.CR3    1.00   0.0             1.0     0.80    0.0              1.0
+batch14:60   2  7 R52_9743.CR3    1.00   0.0             1.0     1.00    0.0              1.0
+batch14:63   2  6 R52_9903.CR3    0.67   0.0             0.0     1.00    0.0              1.0
+batch14:65   2  5 R52_0015.CR3    1.00   0.0             1.0     1.00    0.0              1.0
+batch14:78   2 15 R52_2080.CR3    1.00   0.0             1.0     1.00    0.0              1.0

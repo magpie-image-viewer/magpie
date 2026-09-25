@@ -1,0 +1,242 @@
+==============================================================================================================
+PRIMARY (§4.1 items 1-3): share sharp over stage-2 frames t0..t0+14, >= 5 judged, TS+2 minus TS-2
+==============================================================================================================
+sample flow per arm (stage-1 main-rater calls):
+      set  candidates  takeoff_yes  unclear  yes_with_t0  t0_is_0  af_pre_yes  af_pre_no_or_unclear  first2  runs
+TS-2 AD+2         103           50        2           50        9          38                     3       1     8
+TS+2 AD+2          82           25        4           25        1          24                     0       0     6
+first 2 takeoffs of the session (dropped):
+ B       set  run takeoff  t0 af_on_bird_pre
+ 1 TS-2 AD+2    1     yes 8.0            yes
+ 2 TS-2 AD+2    1     yes 0.0             na
+
+sample before the judged-frame rule (TS+-2, takeoff yes, af_pre yes, first 2 dropped): TS-2 37, TS+2 24
+with >= 5 judged frames: TS-2 18, TS+2 8 (calibration bursts among them: 0)
+
+TS-2: n 18, mean 0.662, median 0.714, SD 0.315
+TS+2: n 8, mean 0.688, median 0.838, SD 0.346
+DIFF (TS+2 - TS-2) +0.026, bootstrap 95% CI [-0.249, +0.278], two-sided permutation p 0.857 (50000 permutations, MC SE 0.0016)
+MDE (alpha 0.05 two-sided, power 0.80): normal approx 0.386 (pooled SD 0.324); from permutation null 0.374
+primary run-level: runs TS-2 7 / TS+2 3; mean of run means TS-2 0.673 TS+2 0.747 diff +0.074 (bootstrap over runs [-0.208, +0.341]); exact run permutation p 0.642 (120 splits)
+primary burst-level diff with cluster bootstrap (runs within arm) [-0.198, +0.324]; ICC(run) -0.27 (clipped 0.00), mean bursts/run 2.6, design effect 1.00
+ run        y  arm  n  block
+   1 1.000000    0  1      1
+   3 0.437500    0  2      1
+   4 0.458333    1  3      1
+   5 0.732143    0  2      2
+   7 0.607143    0  2      2
+   9 1.000000    1  1      2
+  11 0.681818    0  7      3
+  16 0.670707    0  3      4
+  18 0.782468    1  4      4
+  19 0.583333    0  1      4
+MDE with the run design effect 1.00: 0.386
+run-level MDE (7 vs 3 runs, SD of run means 0.202): normal 0.391; t(8 df) multipliers 2.306 + 0.889: 0.446
+
+per time block (runs 1-4 / 5-10 / 11-14 / 15-19):
+  block 1: TS-2 n 3 mean 0.625 | TS+2 n 3 mean 0.458 | diff -0.167
+  block 2: TS-2 n 4 mean 0.670 | TS+2 n 1 mean 1.000 | diff +0.330
+  block 3: TS-2 n 7 mean 0.682 | TS+2 n 0 mean nan | diff +nan
+  block 4: TS-2 n 4 mean 0.649 | TS+2 n 4 mean 0.782 | diff +0.134
+
+per-burst table (B order):
+  B       set  run  block rater  cal  n_judged  share takeoff_type   scene clutter   fd_m  ext
+ 21 TS-2 AD+2    1      1    S1    0        15  1.000          hop  ground    some 10.164 bare
+ 55 TS-2 AD+2    3      1    S2    0         5  0.000          fly  ground   dense 20.743 bare
+ 58 TS-2 AD+2    3      1    S2    0         8  0.875          hop foliage   dense 21.025 bare
+ 73 TS+2 AD+2    4      1    S2    0         6  0.500          fly  ground    some 15.688 1.4x
+ 80 TS+2 AD+2    4      1    S2    0         8  0.875          hop foliage    some 17.027 1.4x
+ 82 TS+2 AD+2    4      1    S1    0         5  0.000          hop foliage    some 15.399 1.4x
+ 89 TS-2 AD+2    5      2    S1    0         8  0.750          hop foliage    some 14.191 1.4x
+106 TS-2 AD+2    5      2    S4    0        14  0.714          hop foliage    some  6.807 bare
+130 TS-2 AD+2    7      2    S4    0         7  0.714          hop foliage    some  9.725 bare
+131 TS-2 AD+2    7      2    S3    0         8  0.500          hop  branch   clear  9.727 bare
+146 TS+2 AD+2    9      2    S3    0        10  1.000          hop  branch    some  7.924 bare
+167 TS-2 AD+2   11      3    S3    0        12  0.500          hop foliage    some  8.592 bare
+169 TS-2 AD+2   11      3    S2    0        11  0.455          fly foliage    some  8.499 bare
+172 TS-2 AD+2   11      3    S4    0        14  1.000          hop foliage    some 12.595 bare
+176 TS-2 AD+2   11      3    S1    0         6  1.000          fly foliage    some  8.483 bare
+185 TS-2 AD+2   11      3    S1    0         5  0.000          hop foliage   dense  8.088 bare
+187 TS-2 AD+2   11      3    S2    0        11  0.818          hop foliage    some  8.522 bare
+188 TS-2 AD+2   11      3    S2    0        15  1.000          hop foliage    some  8.595 bare
+251 TS-2 AD+2   16      4    S1    0        15  0.467          hop  ground   clear 44.653 bare
+252 TS-2 AD+2   16      4    S3    0         8  1.000          hop  ground   clear 45.444 bare
+257 TS-2 AD+2   16      4    S4    0        11  0.545          fly  ground   clear 61.999 bare
+266 TS+2 AD+2   18      4    S4    0        14  0.857          hop  ground   clear 76.154 bare
+270 TS+2 AD+2   18      4    S1    0        14  1.000          hop foliage   dense 63.899 bare
+273 TS+2 AD+2   18      4    S3    0        11  0.818          fly foliage   dense 63.293 bare
+277 TS+2 AD+2   18      4    S3    0        11  0.455          hop foliage    some 63.534 bare
+290 TS-2 AD+2   19      4    S3    0        12  0.583          hop  ground   clear 47.651 1.4x
+
+==============================================================================================================
+PRE-DECLARED SENSITIVITIES (§4.1 items 4-5, plus the declared "unclear takeoff" variant of item 2)
+==============================================================================================================
+primary (repeat)                                           n 18/8  TS-2 0.662  TS+2 0.688  diff +0.026 [-0.249, +0.278]  perm p 0.857 
+4a rater-stratified permutation (strata S1..S4, all)       n 18/8  TS-2 0.662  TS+2 0.688  diff +0.026 [-0.249, +0.278]  perm p 0.858 
+   rater mean share over all their stage-2 bursts (t0..t0+14, >=1 judged): {'S1': 0.48, 'S2': 0.439, 'S3': 0.423, 'S4': 0.32}  n bursts {'S1': 22, 'S2': 21, 'S3': 22, 'S4': 19}
+4b rater-centred outcome (rater mean over all stage-2 bursts) n 18/8  TS-2 0.242  TS+2 0.260  diff +0.018 [-0.274, +0.281]  perm p 0.902 
+4b' rater-centred (rater mean within the analysis sample)  n 18/8  TS-2 -0.009  TS+2 0.020  diff +0.029 [-0.234, +0.275]  perm p 0.834 
+5a >= 3 judged frames                                      n 20/11  TS-2 0.634  TS+2 0.637  diff +0.003 [-0.250, +0.246]  perm p 0.980 
+5a' >= 3 judged, calibration: raters with >= 3 only        n 20/11  TS-2 0.634  TS+2 0.637  diff +0.003 [-0.250, +0.246]  perm p 0.980 
+5b time-block stratum (blocks 1-4), plain diff             n 18/8  TS-2 0.662  TS+2 0.688  diff +0.026 [-0.249, +0.278]  perm p 0.826 
+5b' time-block stratum, stratum-weighted diff              n 18/8  TS-2 0.662  TS+2 0.688  stratum-weighted diff +0.091 (strata with both arms hold 19 bursts)  perm p 0.531 
+5c fly-only                                                n 4/2  TS-2 0.500  TS+2 0.659  diff +0.159 [-0.250, +0.568]  perm p 0.669 
+5c' hop-only (not declared; context)                       n 14/6  TS-2 0.709  TS+2 0.698  diff -0.011 [-0.356, +0.285]  perm p 0.947 
+5d distance band (<12, 12-25, >25 m) stratum-weighted      n 18/8  TS-2 0.662  TS+2 0.688  stratum-weighted diff +0.127 (strata with both arms hold 26 bursts)  perm p 0.463 
+5d extender: bare lens only                                n 16/5  TS-2 0.662  TS+2 0.826  diff +0.164 [-0.080, +0.393]  perm p 0.330 
+5d extender stratum-weighted                               n 18/8  TS-2 0.662  TS+2 0.688  stratum-weighted diff +0.093 (strata with both arms hold 26 bursts)  perm p 0.535 
+5d clutter (clear/some/dense) stratum-weighted             n 18/8  TS-2 0.662  TS+2 0.688  stratum-weighted diff +0.041 (strata with both arms hold 26 bursts)  perm p 0.769 
+5d scene (rater: ground/foliage/branch/...) stratum-weighted (§4) n 18/8  TS-2 0.662  TS+2 0.688  stratum-weighted diff +0.012 (strata with both arms hold 26 bursts)  perm p 0.934 
+5d distance x extender x clutter cells, stratum-weighted   n 18/8  TS-2 0.662  TS+2 0.688  stratum-weighted diff +0.094 (strata with both arms hold 17 bursts)  perm p 0.605 
+5d distance matched: 6-25 m only                           n 14/4  TS-2 0.666  TS+2 0.594  diff -0.072 [-0.509, +0.319]  perm p 0.751 
+5d regression share ~ arm + log(fd) + ext + clutter        arm coef +0.010, Freedman-Lane perm p 0.953 (n 26, 6 params)
+--- run-level cluster analysis (5e) is printed above under PRIMARY
+item 2: takeoff yes + unclear                              n 18/8  TS-2 0.662  TS+2 0.688  diff +0.026 [-0.249, +0.278]  perm p 0.857 
+first-2 rule = first 2 eligible takeoffs (not declared)    n 18/8  TS-2 0.662  TS+2 0.688  diff +0.026 [-0.249, +0.278]  perm p 0.857 
+no first-2 exclusion (not declared)                        n 18/8  TS-2 0.662  TS+2 0.688  diff +0.026 [-0.249, +0.278]  perm p 0.857 
+bird_judgeable = yes only (not declared)                   n 16/8  TS-2 0.716  TS+2 0.688  diff -0.028 [-0.303, +0.220]  perm p 0.837 
+
+--- rater-session sensitivity (S1 order 29, S2 orders 24-28 rated by a second agent session)
+rater  order   B       set  calibration
+   S1     29 141 TS+0 AD+2            0
+   S2     24 169 TS-2 AD+2            0
+   S2     25 180 TS-2 AD+2            1
+   S2     26 248 TS+0 AD+2            0
+   S2     27 171 TS-2 AD+2            1
+   S2     28  88 TS+2 AD+2            1
+   of these in the primary sample: [169]
+drop second-session bursts (cal. bursts: remaining raters) n 17/8  TS-2 0.675  TS+2 0.688  diff +0.014 [-0.266, +0.268]  perm p 0.922 
+drop second-session bursts, >= 3 judged                    n 19/11  TS-2 0.643  TS+2 0.647  diff +0.004 [-0.247, +0.249]  perm p 0.977 
+--- run level for >= 3 judged
+>= 3 judged run-level: runs TS-2 7 / TS+2 3; mean of run means TS-2 0.614 TS+2 0.754 diff +0.140 (bootstrap over runs [-0.118, +0.382]); exact run permutation p 0.267 (120 splits)
+>= 3 judged burst-level diff with cluster bootstrap (runs within arm) [-0.155, +0.353]; ICC(run) -0.24 (clipped 0.00), mean bursts/run 3.1, design effect 1.00
+ run        y  arm  n  block
+   1 0.500000    0  2      1
+   3 0.437500    0  2      1
+   4 0.479167    1  6      1
+   5 0.732143    0  2      2
+   7 0.607143    0  2      2
+   9 1.000000    1  1      2
+  11 0.681818    0  7      3
+  16 0.670707    0  3      4
+  18 0.782468    1  4      4
+  19 0.666667    0  2      4
+--- run level for fly-only
+fly-only run-level: runs TS-2 3 / TS+2 2; mean of run means TS-2 0.424 TS+2 0.659 diff +0.235 (bootstrap over runs [-0.167, +0.659]); exact run permutation p 0.600 (10 splits)
+fly-only burst-level diff with cluster bootstrap (runs within arm) [-0.191, +0.659]; ICC(run) -0.29 (clipped 0.00), mean bursts/run 1.2, design effect 1.00
+ run        y  arm  n  block
+   3 0.000000    0  1      1
+   4 0.500000    1  1      1
+  11 0.727273    0  2      3
+  16 0.545455    0  1      4
+  18 0.818182    1  1      4
+
+==============================================================================================================
+SECONDARY (§4.1 item 6): share of frames t0..t0+14 with box_on_bird = yes (stage-1 main rater), >= 5 calls
+==============================================================================================================
+sample before the >= 5 calls rule: TS-2 37, TS+2 24; bursts with < 5 calls: 2
+TS-2: n 35 mean 0.595; TS+2: n 24 mean 0.416; diff -0.179 [-0.372, +0.018], perm p 0.081; MDE normal 0.283, perm 0.288
+box run-level: runs TS-2 7 / TS+2 4; mean of run means TS-2 0.671 TS+2 0.543 diff -0.128 (bootstrap over runs [-0.444, +0.219]); exact run permutation p 0.527 (330 splits)
+box burst-level diff with cluster bootstrap (runs within arm) [-0.450, +0.318]; ICC(run) +0.39 (clipped 0.39), mean bursts/run 5.4, design effect 2.71
+ run        y  arm  n  block
+   1 0.904762    0  3      1
+   3 0.169048    0  4      1
+   4 0.248672    1 14      1
+   5 0.442657    0  7      2
+   7 0.733333    0  3      2
+   9 0.408571    1  5      2
+  11 0.543755    0 12      3
+  13 0.533333    1  1      3
+  16 0.903846    0  4      4
+  18 0.983333    1  4      4
+  19 1.000000    0  2      4
+box MDE with design effect 2.71: 0.466; run-level MDE normal 0.536 (SD of run means 0.305)
+  box block 1: TS-2 n 7 mean 0.484 | TS+2 n 14 mean 0.249
+  box block 2: TS-2 n 10 mean 0.530 | TS+2 n 5 mean 0.409
+  box block 3: TS-2 n 12 mean 0.544 | TS+2 n 1 mean 0.533
+  box block 4: TS-2 n 6 mean 0.936 | TS+2 n 4 mean 0.983
+  box 1.4x: TS-2 n 5 mean 0.680 | TS+2 n 13 mean 0.268 | runs [np.int64(4), np.int64(5), np.int64(19)]
+  box bare: TS-2 n 30 mean 0.581 | TS+2 n 11 mean 0.592 | runs [np.int64(1), np.int64(3), np.int64(4), np.int64(5), np.int64(7), np.int64(9), np.int64(11), np.int64(13), np.int64(16), np.int64(18)]
+box: time-block stratum, stratum-weighted                  n 35/24  TS-2 0.595  TS+2 0.416  stratum-weighted diff -0.109 (strata with both arms hold 59 bursts)  perm p 0.374 
+box: stage-1 rater stratum (R1-R4), stratum-weighted       n 35/24  TS-2 0.595  TS+2 0.416  stratum-weighted diff -0.190 (strata with both arms hold 59 bursts)  perm p 0.065 
+box: fly-only                                              n 14/11  TS-2 0.409  TS+2 0.315  diff -0.094 [-0.320, +0.135]  perm p 0.441 
+box: distance band stratum-weighted                        n 35/24  TS-2 0.595  TS+2 0.416  stratum-weighted diff -0.132 (strata with both arms hold 59 bursts)  perm p 0.161 
+box: bare lens only                                        n 30/11  TS-2 0.581  TS+2 0.592  diff +0.011 [-0.259, +0.279]  perm p 0.938 
+box: clutter stratum-weighted                              n 35/24  TS-2 0.595  TS+2 0.416  stratum-weighted diff -0.111 (strata with both arms hold 59 bursts)  perm p 0.223 
+box: restricted to the 26 primary bursts                   n 18/8  TS-2 0.801  TS+2 0.828  diff +0.027 [-0.267, +0.267]  perm p 0.847 
+
+==============================================================================================================
+LOCATABLE FRAMES (coordinator decision §4.1): per setting and per burst, sample before the judged-frame rule
+==============================================================================================================
+           bursts  win_frames  locatable  judged  med_win  med_loc  ge5_loc  ge5_judged  loc_share
+set                                                                                               
+TS+2 AD+2      24         346        126    97.5     15.0      2.5       10           8      0.364
+TS-2 AD+2      37         498        255   209.0     15.0      5.0       21          18      0.512
+per-burst locatable share of window frames                 n 37/24  TS-2 0.488  TS+2 0.368  diff -0.120 [-0.302, +0.064]  perm p 0.205 
+per-burst judged share of window frames                    n 37/24  TS-2 0.391  TS+2 0.288  diff -0.103 [-0.276, +0.076]  perm p 0.270 
+per-burst indicator: enters primary (>= 5 judged)          n 37/24  TS-2 0.486  TS+2 0.333  diff -0.153 [-0.399, +0.095]  perm p 0.293 
+locatable share, run level: diff -0.179, exact run permutation p 0.258 (330 splits)
+
+per burst:
+  B       set  run   n  t0  n_win  n_loc  n_judged  n_call  box
+  3 TS-2 AD+2    1  28   9     15      5       4.0      15 1.00
+ 15 TS-2 AD+2    1  68  22     15      2       2.0      14 0.71
+ 21 TS-2 AD+2    1  22   7     15     15      15.0      15 1.00
+ 55 TS-2 AD+2    3  19   3     15      5       5.0      15 0.27
+ 57 TS-2 AD+2    3  22   8     14      2       2.0      14 0.14
+ 58 TS-2 AD+2    3  26   1     15     14       8.0      15 0.07
+ 59 TS-2 AD+2    3  24   6     15      2       2.0      15 0.20
+ 67 TS+2 AD+2    4  27   9     15      2       1.0      15 0.00
+ 73 TS+2 AD+2    4  27   8     15      6       6.0      13 0.69
+ 74 TS+2 AD+2    4  21   6     15      1       1.0      15 0.13
+ 75 TS+2 AD+2    4  24   9     15      0       0.0      15 0.07
+ 76 TS+2 AD+2    4  28   8     15      0       0.0      15 0.00
+ 78 TS+2 AD+2    4  44   8     15      3       3.0      15 0.40
+ 80 TS+2 AD+2    4  23   4     15     13       8.0      15 1.00
+ 81 TS+2 AD+2    4  11   2      9      2       2.0       8 0.12
+ 82 TS+2 AD+2    4  20   4     15      9       5.0      15 0.00
+ 83 TS+2 AD+2    4  28   9     15      0       0.0      14 0.36
+ 84 TS+2 AD+2    4  48   9     15     11       4.0      15 0.13
+ 85 TS+2 AD+2    4  22   4     15     10       2.0      13 0.23
+ 87 TS+2 AD+2    4  23   9     14      0       0.0      14 0.14
+ 88 TS+2 AD+2    4  30   9     15      3       3.0      15 0.20
+ 89 TS-2 AD+2    5  34   8     15     12       8.0      15 0.87
+ 90 TS-2 AD+2    5  19   1     15      2       1.0      15 0.20
+ 92 TS-2 AD+2    5  22   6     15      3       2.0      15 0.33
+106 TS-2 AD+2    5  21   7     14     14      14.0      14 1.00
+107 TS-2 AD+2    5  22   9     13      3       2.0      13 0.31
+114 TS-2 AD+2    5  20   9     11      3       0.0      10 0.30
+115 TS-2 AD+2    5  21  18      3      1       0.0       2 0.50
+117 TS-2 AD+2    5  15   4     11      1       0.0      11 0.09
+130 TS-2 AD+2    7  21  12      9      8       7.0       9 1.00
+131 TS-2 AD+2    7  25  10     15      9       8.0      15 1.00
+133 TS-2 AD+2    7  24   8     15      2       2.0      15 0.20
+146 TS+2 AD+2    9  14   4     10     10      10.0      10 1.00
+147 TS+2 AD+2    9  21   7     14      1       0.0      14 0.07
+149 TS+2 AD+2    9  20   5     15      2       1.5      14 0.43
+150 TS+2 AD+2    9  20   6     14      0       0.0      14 0.14
+152 TS+2 AD+2    9  46  28     15      2       1.0      15 0.40
+167 TS-2 AD+2   11  23   9     14     12      12.0      14 1.00
+169 TS-2 AD+2   11  30   9     15     11      11.0      15 0.87
+171 TS-2 AD+2   11  22   6     15      1       1.0      15 0.07
+172 TS-2 AD+2   11  23   9     14     14      14.0      14 1.00
+175 TS-2 AD+2   11  70  56     14      1       0.0      13 0.08
+176 TS-2 AD+2   11  35   9     15      6       6.0      15 0.60
+180 TS-2 AD+2   11  21   7     14      2       2.0      13 0.08
+184 TS-2 AD+2   11  20  17      3      0       0.0       2 0.50
+185 TS-2 AD+2   11  20   5     15      8       5.0      15 0.27
+186 TS-2 AD+2   11  26  18      8      0       0.0       8 0.25
+187 TS-2 AD+2   11  23   8     15     11      11.0      15 0.87
+188 TS-2 AD+2   11  22   7     15     15      15.0      15 1.00
+189 TS-2 AD+2   11  12   1     11      4       0.0      11 0.45
+230 TS+2 AD+2   13  41  14     15      0       0.0      15 0.53
+251 TS-2 AD+2   16  25  10     15     15      15.0      15 1.00
+252 TS-2 AD+2   16  39   9     15     15       8.0      15 1.00
+257 TS-2 AD+2   16  25  10     15     11      11.0      13 0.62
+261 TS-2 AD+2   16 106   9     15      5       0.0      15 1.00
+266 TS+2 AD+2   18 109   8     15     15      14.0      15 1.00
+270 TS+2 AD+2   18 124   8     15     14      14.0      15 1.00
+273 TS+2 AD+2   18  39   5     15     11      11.0      15 0.93
+277 TS+2 AD+2   18 105  13     15     11      11.0      15 1.00
+288 TS-2 AD+2   19  63   9     15      9       4.0      15 1.00
+290 TS-2 AD+2   19  62  12     15     12      12.0      15 1.00

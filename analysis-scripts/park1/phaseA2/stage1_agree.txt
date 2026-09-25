@@ -1,0 +1,50 @@
+== burst calls (orders 1-8)
+rater         R1    R2    R3    R4
+order id                          
+2     WULK   6.0   6.0   6.0   6.0
+5     WKDH  12.0  11.0  11.0  11.0
+7     TETV  18.0  18.0  18.0  18.0
+rater        R1   R2   R3   R4
+order id                      
+1     KUER   na   na   na   na
+2     WULK  yes  yes  yes  yes
+3     XVTF   na   na   na   na
+4     VFQM   na   na   na   na
+5     WKDH  yes  yes  yes  yes
+6     PHDR   na   na   na   na
+7     TETV  yes  yes  yes  yes
+8     KQUC   na   na   na   na
+
+== box_on_bird, frames t0..t0+14: 27 frames rated by >= 1 rater, 25 by all 4
+  R1-R2: agreement 0.96
+  R1-R3: agreement 1.00
+  R1-R4: agreement 1.00
+  R2-R3: agreement 0.96
+  R2-R4: agreement 0.96
+  R3-R4: agreement 1.00
+  Fleiss kappa 0.96 (share yes 0.47); frames where all 4 agree 0.96
+
+== per-burst share of frames t0..t0+14 with the box on the bird (endpoint), by rater
+rater    R1    R2    R3    R4
+id                           
+TETV   0.50  0.33  0.33  0.33
+WKDH   1.00  0.90  1.00  1.00
+WULK   0.14  0.14  0.14  0.14
+  max between-rater range per burst: median 0.10, max 0.17
+
+== stage-1 rating by rater on the calibration frames (t0..t0+14)
+rating  cant_judge  sharp  soft
+rater                          
+R1              25      0     1
+R2              21      6     0
+R3              26      0     1
+R4              26      0     1
+
+== R1 repeat (orders 1-5): takeoff / t0 / af_pre
+  id takeoff_orig takeoff_rep  t0_orig  t0_rep af_on_bird_pre_orig af_on_bird_pre_rep
+KUER           no          no      NaN     NaN                  na                 na
+WULK          yes         yes      6.0     6.0                 yes                yes
+XVTF           no          no      NaN     NaN                  na                 na
+VFQM           no          no      NaN     NaN                  na                 na
+WKDH          yes         yes     12.0    12.0                 yes                yes
+  frames in both: 27; rating agreement 1.00; box_on_bird agreement 1.00

@@ -1,0 +1,13 @@
+ground NT bursts 77: off1 mean 0.094 SD 0.173; exc1/s mean 0.82 SD 1.26; lens s/burst median 0.60
+frames j >= 8: off1 mean 0.095 SD 0.208 (median 10 frames)
+ICC(run) within ground: -0.12
+        mean    std  size
+long                     
+False  0.093  0.179    70
+True   0.102  0.110     7
+  20-frame bursts: SD 0.173, mean 0.094, 50% reduction -> ~215 bursts per arm
+  20-frame bursts: SD 0.173, mean 0.094, 33% reduction -> ~492 bursts per arm
+  j>=8 only: SD 0.208, mean 0.095, 50% reduction -> ~301 bursts per arm
+  j>=8 only: SD 0.208, mean 0.095, 33% reduction -> ~691 bursts per arm
+  bursts >= 30 lens frames (SD from 7 bursts): SD 0.110, mean 0.094, 50% reduction -> ~86 bursts per arm
+  bursts >= 30 lens frames (SD from 7 bursts): SD 0.110, mean 0.094, 33% reduction -> ~198 bursts per arm

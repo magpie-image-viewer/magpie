@@ -1,0 +1,4 @@
+b7: n 49; ISO  49 800;; AutoISO 100 
+   MeasuredEV mean 7.54
+b15: n 49; ISO  49 1600;; AutoISO 100 
+   MeasuredEV mean 7.34

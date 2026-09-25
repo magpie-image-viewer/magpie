@@ -1,0 +1,123 @@
+
+=== all 84 flights (the user's quick check): 84 takeoffs, 84 with an eligible crossing ===
+  type      TS -2 held   TS +2 held   RD (-2 minus +2)
+  slow      19/21   90%   18/21   86%   +0.048   Fisher p = 1.000
+  medium    10/19   53%    9/23   39%   +0.135   Fisher p = 0.535
+  pooled    29/40   72%   27/44   61%   crude +0.111
+  exact conditional test stratified by type: S = 29 held at TS -2 (E0 = 27.10), two-sided p = 0.438 (mid-p 0.339); one-sided P(S >= obs) = 0.233, P(S <= obs) = 0.894
+  common odds ratio (TS -2 vs +2), conditional MLE 1.66, exact 95% CI [0.53, 5.38]
+  MH risk difference -2 minus +2: +9.1 pts, 95% CI (Sato) [-8.8, +27.0]; stratified bootstrap (20k, takeoffs within type x TS) [-8.9, +27.2]
+
+=== PRIMARY: flights 5-84 (first 4 flights = pre-declared warm-up, excluded): 80 takeoffs, 80 with an eligible crossing ===
+  type      TS -2 held   TS +2 held   RD (-2 minus +2)
+  slow      18/20   90%   17/20   85%   +0.050   Fisher p = 1.000
+  medium     9/18   50%    9/22   41%   +0.091   Fisher p = 0.750
+  pooled    27/38   71%   26/42   62%   crude +0.091
+  exact conditional test stratified by type: S = 27 held at TS -2 (E0 = 25.60), two-sided p = 0.599 (mid-p 0.475); one-sided P(S >= obs) = 0.317, P(S <= obs) = 0.842
+  common odds ratio (TS -2 vs +2), conditional MLE 1.47, exact 95% CI [0.46, 4.82]
+  MH risk difference -2 minus +2: +7.0 pts, 95% CI (Sato) [-11.5, +25.5]; stratified bootstrap (20k, takeoffs within type x TS) [-11.6, +25.1]
+
+=== power of the primary test at this n (per type n(-2)/n(+2) = [(20, 20), (18, 22)], null held rates per type [0.88, 0.45]) ===
+  true RD (-2 minus +2, same in both types, rates centred on the pooled rate)  ->  power at two-sided alpha 0.05
+  RD  -40 pts: power 0.97
+  RD  -30 pts: power 0.85
+  RD  -25 pts: power 0.74
+  RD  -20 pts: power 0.52
+  RD  -15 pts: power 0.31
+  RD  -10 pts: power 0.14
+  RD  +10 pts: power 0.14
+  RD  +15 pts: power 0.30
+  RD  +20 pts: power 0.51
+  RD  +25 pts: power 0.74
+  RD  +30 pts: power 0.83
+  RD  +40 pts: power 0.97
+  (MDE at 80% power = smallest |RD| in the grid with power >= 0.80, read in each direction above)
+  power at the observed RD (+7.0 pts): 0.09  (post-hoc; only a restatement of p)
+  power for the batch 7 effect size (+38 pts): 0.95
+
+=== per-takeoff listing (primary crossing) ===
+flt  tk  TS   type run z_head #cr elig  k t_start t_clear n_occ maxocc held file_pre / file_clear
+  1   1  -2   slow   1    807   2    T  0     276     368     3   0.29    1 R52_3963.JPG / R52_3967.JPG   warm-up
+  2   2  -2 medium   1    795   2    T  0     208     276     2   0.43    1 R52_3992.JPG / R52_3995.JPG   warm-up
+  3  41  +2   slow   2    812   2    T  0     284     348     2   0.43    1 R52_4023.JPG / R52_4026.JPG   warm-up
+  4  42  +2 medium   2    775   2    T  0     208     276     2   0.43    0 R52_4091.JPG / R52_4094.JPG   warm-up
+  5  43  +2   slow   2    802   2    T  0     296     336     2   0.43    1 R52_4121.JPG / R52_4124.JPG
+  6  44  +2 medium   2    784   2    T  0     188     256     2   0.29    1 R52_4148.JPG / R52_4151.JPG
+  7   3  -2   slow   3    810   2    T  0     264     356     3   0.43    1 R52_4175.JPG / R52_4179.JPG
+  8   4  -2 medium   3    797   2    T  0     212     276     2   0.43    0 R52_4204.JPG / R52_4207.JPG
+  9  45  +2   slow   4    800   2    T  0     260     360     3   0.43    1 R52_4233.JPG / R52_4237.JPG
+ 10  46  +2 medium   4    794   2    T  0     184     264     2   0.29    0 R52_4260.JPG / R52_4263.JPG
+ 11   5  -2   slow   5    806   2    T  0     300     364     2   0.43    1 R52_4288.JPG / R52_4291.JPG
+ 12   6  -2 medium   5    782   2    T  0     212     244     1   0.29    1 R52_4315.JPG / R52_4317.JPG
+ 13   7  -2   slow   5    820   2    T  0     264     360     3   0.29    1 R52_4341.JPG / R52_4345.JPG
+ 14  47  +2 medium   6    784   2    T  0     180     264     2   0.29    0 R52_4370.JPG / R52_4373.JPG
+ 15  48  +2   slow   6    821   2    T  0     272     364     3   0.29    1 R52_4395.JPG / R52_4399.JPG
+ 16   8  -2 medium   7    792   2    T  0     180     264     2   0.29    0 R52_4422.JPG / R52_4425.JPG
+ 17   9  -2   slow   7    806   2    T  0     296     340     2   0.43    1 R52_4452.JPG / R52_4455.JPG
+ 18  49  +2 medium   8    808   2    T  0     212     252     1   0.29    1 R52_4477.JPG / R52_4479.JPG
+ 19  10  -2   slow   9    815   2    T  0     268     360     3   0.43    1 R52_4507.JPG / R52_4511.JPG
+ 20  50  +2 medium  10    786   2    T  0     212     276     2   0.29    0 R52_4534.JPG / R52_4537.JPG
+ 21  51  +2   slow  10    813   2    T  0     280     348     2   0.43    1 R52_4562.JPG / R52_4565.JPG
+ 22  11  -2 medium  11    791   2    T  0     208     276     2   0.29    0 R52_4589.JPG / R52_4592.JPG
+ 23  12  -2   slow  11    828   2    T  0     276     372     3   0.29    1 R52_4617.JPG / R52_4621.JPG
+ 24  52  +2 medium  12    801   1    T  0     208     300     3   0.43    0 R52_4644.JPG / R52_4647.JPG
+ 25  53  +2   slow  12    812   2    T  0     272     380     3   0.29    1 R52_4671.JPG / R52_4675.JPG
+ 26  13  -2 medium  13    787   2    T  0     196     264     2   0.29    0 R52_4700.JPG / R52_4703.JPG
+ 27  14  -2   slow  13    805   2    T  0     276     372     3   0.29    1 R52_4731.JPG / R52_4735.JPG
+ 28  54  +2 medium  14    805   2    T  0     180     268     2   0.29    0 R52_4757.JPG / R52_4760.JPG
+ 29  55  +2   slow  14    824   2    T  0     272     364     3   0.29    1 R52_4787.JPG / R52_4791.JPG
+ 30  15  -2 medium  15    790   2    T  0     180     260     2   0.29    1 R52_4817.JPG / R52_4820.JPG
+ 31  16  -2   slow  15    814   2    T  0     276     368     3   0.29    1 R52_4845.JPG / R52_4849.JPG
+ 32  56  +2 medium  16    790   2    T  0     180     264     2   0.29    1 R52_4873.JPG / R52_4876.JPG
+ 33  57  +2   slow  16    821   2    T  0     272     380     3   0.29    1 R52_4901.JPG / R52_4905.JPG
+ 34  58  +2 medium  16    796   2    T  0     212     252     1   0.29    1 R52_4929.JPG / R52_4931.JPG
+ 35  17  -2   slow  17    804   2    T  0     276     368     3   0.43    0 R52_4958.JPG / R52_4962.JPG
+ 36  18  -2 medium  17    796   2    T  0     176     264     2   0.29    1 R52_4986.JPG / R52_4989.JPG
+ 37  59  +2   slow  18    819   2    T  0     276     372     3   0.29    0 R52_5015.JPG / R52_5019.JPG
+ 38  60  +2 medium  18    793   2    T  0     212     240     1   0.29    0 R52_5044.JPG / R52_5046.JPG
+ 39  19  -2   slow  19    817   2    T  0     276     344     2   0.29    1 R52_5072.JPG / R52_5075.JPG
+ 40  20  -2 medium  19    797   2    T  0     188     256     2   0.29    1 R52_5100.JPG / R52_5103.JPG
+ 41  61  +2   slow  20    825   2    T  0     280     344     2   0.43    0 R52_5130.JPG / R52_5133.JPG
+ 42  62  +2 medium  20    805   2    T  0     200     264     2   0.43    1 R52_5156.JPG / R52_5159.JPG
+ 43  21  -2   slow  21    862   2    T  0     272     368     3   0.29    1 R52_5179.JPG / R52_5183.JPG
+ 44  22  -2 medium  21    811   2    T  0     208     248     1   0.29    1 R52_5209.JPG / R52_5211.JPG
+ 45  63  +2   slow  22    814   2    T  0     260     360     3   0.29    1 R52_5239.JPG / R52_5243.JPG
+ 46  64  +2 medium  22    802   2    T  0     208     248     1   0.29    0 R52_5267.JPG / R52_5269.JPG
+ 47  23  -2   slow  23    820   2    T  0     264     356     3   0.43    1 R52_5295.JPG / R52_5299.JPG
+ 48  24  -2 medium  23    804   2    T  0     204     276     2   0.29    0 R52_5322.JPG / R52_5325.JPG
+ 49  65  +2   slow  24    832   2    T  0     276     340     2   0.29    1 R52_5352.JPG / R52_5355.JPG
+ 50  66  +2 medium  24    798   2    T  0     180     260     2   0.29    0 R52_5424.JPG / R52_5427.JPG
+ 51  25  -2   slow  25    836   2    T  0     260     352     3   0.43    1 R52_5449.JPG / R52_5453.JPG
+ 52  26  -2 medium  25    807   2    T  0     180     260     2   0.29    0 R52_5478.JPG / R52_5481.JPG
+ 53  67  +2   slow  26    841   2    T  0     296     344     2   0.29    1 R52_5506.JPG / R52_5509.JPG
+ 54  68  +2 medium  26    809   2    T  0     212     280     2   0.43    0 R52_5535.JPG / R52_5538.JPG
+ 55  27  -2   slow  27    825   2    T  0     300     380     3   0.29    1 R52_5565.JPG / R52_5569.JPG
+ 56  28  -2 medium  27    806   2    T  0     200     268     2   0.43    0 R52_5593.JPG / R52_5596.JPG
+ 57  69  +2   slow  28    826   2    T  0     276     368     3   0.29    1 R52_5622.JPG / R52_5626.JPG
+ 58  70  +2 medium  28    810   2    T  0     212     272     2   0.43    1 R52_5652.JPG / R52_5655.JPG
+ 59  29  -2   slow  29    828   2    T  0     260     360     3   0.43    1 R52_5680.JPG / R52_5684.JPG
+ 60  30  -2 medium  29    806   2    T  0     180     264     2   0.29    1 R52_5708.JPG / R52_5711.JPG
+ 61  71  +2   slow  30    832   2    T  0     292     340     2   0.43    0 R52_5737.JPG / R52_5740.JPG
+ 62  72  +2 medium  30    801   2    T  0     212     276     2   0.29    1 R52_5766.JPG / R52_5769.JPG
+ 63  31  -2   slow  31    832   2    T  0     276     368     3   0.29    1 R52_5794.JPG / R52_5798.JPG
+ 64  32  -2 medium  31    817   2    T  0     204     268     2   0.43    1 R52_5820.JPG / R52_5823.JPG
+ 65  73  +2   slow  32    838   2    T  0     264     360     3   0.29    1 R52_5847.JPG / R52_5851.JPG
+ 66  74  +2 medium  32    816   2    T  0     184     264     2   0.29    1 R52_5876.JPG / R52_5879.JPG
+ 67  33  -2   slow  33    829   2    T  0     300     364     2   0.43    0 R52_5906.JPG / R52_5909.JPG
+ 68  34  -2 medium  33    798   2    T  0     212     244     1   0.29    0 R52_5973.JPG / R52_5975.JPG
+ 69  75  +2   slow  34    843   2    T  0     292     340     2   0.43    1 R52_6000.JPG / R52_6003.JPG
+ 70  76  +2 medium  34    818   2    T  0     208     244     1   0.29    1 R52_6028.JPG / R52_6030.JPG
+ 71  35  -2   slow  35    828   2    T  0     264     360     3   0.43    1 R52_6057.JPG / R52_6061.JPG
+ 72  36  -2 medium  35    803   2    T  0     208     248     1   0.29    1 R52_6088.JPG / R52_6090.JPG
+ 73  77  +2   slow  36    840   2    T  0     296     344     2   0.29    1 R52_6117.JPG / R52_6120.JPG
+ 74  78  +2 medium  36    812   2    T  0     208     248     1   0.29    0 R52_6146.JPG / R52_6148.JPG
+ 75  79  +2   slow  36    832   2    T  0     268     360     3   0.29    1 R52_6174.JPG / R52_6178.JPG
+ 76  80  +2 medium  36    821   2    T  0     208     248     1   0.29    0 R52_6202.JPG / R52_6204.JPG
+ 77  37  -2   slow  37    833   2    T  0     276     368     3   0.43    1 R52_6230.JPG / R52_6234.JPG
+ 78  38  -2 medium  37    817   2    T  0     188     256     2   0.29    1 R52_6256.JPG / R52_6259.JPG
+ 79  81  +2   slow  38    842   2    T  0     268     364     3   0.43    1 R52_6285.JPG / R52_6289.JPG
+ 80  82  +2 medium  38    842   2    T  0     188     256     2   0.29    0 R52_6308.JPG / R52_6311.JPG
+ 81  39  -2   slow  39    825   2    T  0     260     360     3   0.29    1 R52_6340.JPG / R52_6344.JPG
+ 82  40  -2 medium  39    819   2    T  0     180     268     2   0.43    0 R52_6366.JPG / R52_6369.JPG
+ 83  83  +2   slow  40    834   2    T  0     276     368     3   0.43    1 R52_6394.JPG / R52_6398.JPG
+ 84  84  +2 medium  40    824   2    T  0     180     268     2   0.43    0 R52_6419.JPG / R52_6422.JPG

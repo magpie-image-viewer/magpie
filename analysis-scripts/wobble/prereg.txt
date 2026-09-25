@@ -1,0 +1,49 @@
+Pre-registration: wobble and outlier definitions (written 2026-09-24 before any image metric, any setting contrast
+or any exclusion sensitivity was computed). Seen before writing: inventory.txt, perched step quantiles per batch,
+flight zig-zag counts per batch (no split by setting), strip-estimator comparison (compare_est.txt), flat.txt,
+EXIF-vs-strip lag (EXIF lags the strip by ~2 stills in CR3 batches 10-14, ~1 in batch7, 0 in batch15).
+
+Data: status ok, takeoff assigned, camera order (SubSecDateTimeOriginal, file). Strip reading z_focus_mm only
+when focus_state == 'ok' (primary = af_bird argmax; sensitivity = centroid estimator z_cen from refocus.py).
+Flight = t_ms >= 0 and bird_in == 1, non-advancing t_ms stills dropped (validator 'drop' rule).
+Box on = af_overlap >= 0.25, not frozen, single box.
+EXIF bin = FocusDistanceLower/Upper pair; the EXIF sequence is shifted by the batch lag before comparing with
+the strip (batch7 -1, batch10-14 -2, batch15 0 stills).
+
+WOBBLE
+P  perched (t_ms < 0), takeoffs with >= 5 strip-ok perched stills:
+   SD, max |step|, reversals = consecutive steps of opposite sign both >= 10 mm (2x the +-5 mm strip floor).
+   P-wobble = >= 2 reversals (back-forth-back). P-EXIF reversal = EXIF bin a -> b -> a inside the perched stills.
+F1 fast zig-zag (flight, box on, consecutive usable stills): >= 3 consecutive z_focus steps of alternating sign,
+   each >= 10 mm (>= 2 reversals within ~100 ms).
+F2 slow hunting (flight, box on): z_focus smoothed by a 3-still running median; a lens reversal = local extremum
+   with >= 12 mm prominence on both sides within +-6 stills. It is EXPLAINED by the head if the 3-median z_head has
+   an extremum with >= 8 mm prominence within +-5 stills (depth reversal of the bird), and BOX-DRIVEN if the
+   3-median z_box has an extremum with >= 12 mm prominence within +-3 stills. Hunting episode = >= 2 unexplained,
+   not box-driven lens reversals within 500 ms.
+Box switch = af_box_rel crosses 0.8 (head <-> body box) between consecutive box-on stills; reported separately.
+Post-reversal overshoot/lag (rev.py events, prominence 40 mm) is reported separately, not as wobble.
+EXIF corroboration of an F1/F2 episode: over the episode stills +-1, the lag-shifted EXIF bin sequence reverses
+   (changes and changes back) = CONFIRMED; changes monotonically = PARTIAL; constant = FLAT. The same test on the
+   bin sequence predicted from the strip (per-batch linear fit fd ~ z_focus) gives the expected outcome if the strip
+   were right; concordance = P(EXIF confirmed | predicted reversal).
+Strip-artefact signature: the episode vanishes with the centroid estimator, and/or readings sit on the strip's
+   fixed preferred bins (flat.txt) with a plateau profile (p_width >= 9 bins).
+
+OUTLIERS (per still; counted per batch and per setting; takeoff = unit for rates)
+O1 strip/EXIF disagreement: |EXIF bin - strip-predicted bin| >= 2 bins (lag-shifted).
+O2 clipped: focus_state == 'edge' while the bird is on screen (box on, flight).
+O3 no reading: focus_state 'flat' or missing while the bird is on screen and the box is on.
+O4 timing glitch: non-advancing t_ms in camera order; jump > 120 ms between stills < 50 ms apart on the camera clock.
+O5 box on but focus far off without a reversal: >= 3 consecutive box-on flight stills with |z_focus - z_box| >= 40 mm,
+   not within 0-400 ms after a head depth reversal (rev.py event).
+O6 frozen-box episodes (af_frozen), counted, not excluded (known camera behaviour, F2 of AF-FINDINGS).
+O7 garbage takeoff: >= 10 % non-advancing t_ms or >= 3 jumps > 120 ms, or < 8 usable flight stills, or a code format
+   different from the batch's page inside the takeoff.
+
+EXCLUSION RULES for the sensitivity check (fixed now):
+X1 takeoff-level: drop O7 takeoffs and takeoffs with >= 20 % of box-on flight stills in O1 or O2.
+X2 still-level (on top of X1): drop O1 stills and the stills of F1/F2 episodes that are not EXIF-confirmed.
+Re-run: batch13 A/D -2 vs +2 in focus (box on) and mean |err| (val13 met.py definitions), batch14 stall rate
+(val13 stall rule as in opus14 stall14.py), batch15 first eligible twig crossing held (af_compare crossing rule,
+thr 0), TS -2 vs +2.

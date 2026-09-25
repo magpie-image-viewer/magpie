@@ -1,0 +1,46 @@
+== detection / box metrics per set and phase (95% CI, run-cluster bootstrap)
+                bursts  runs  frames         single         multi head_of_single     flips_per_s        jumps_per_s       losses_per_s      same_box        frozen  t_pair_s
+group                                                                                                                                                                       
+no_takeoff:all     129    19    3139   95% [91, 99]    5% [1, 10]   68% [55, 80]  1.7 [1.2, 2.3]  0.70 [0.22, 1.29]  0.15 [0.04, 0.26]  24% [19, 29]     6% [4, 9]      94.8
+takeoff:pre         91    15     868  95% [89, 100]    5% [0, 11]   43% [31, 54]  3.1 [2.1, 4.2]  0.66 [0.10, 1.58]  0.03 [0.00, 0.17]  18% [10, 24]    6% [2, 11]      24.4
+takeoff:post       101    17    1412   88% [81, 95]   12% [6, 19]   27% [18, 36]  3.0 [2.1, 3.9]  1.43 [0.78, 2.24]  0.45 [0.21, 0.70]  23% [14, 30]   15% [8, 21]      40.4
+takeoff:late        53    17     871   77% [61, 90]  22% [10, 37]   31% [18, 44]  3.3 [1.5, 5.1]  0.50 [0.00, 1.34]  0.38 [0.09, 1.02]   18% [6, 32]   12% [2, 25]      26.0
+unclear:all          6     5     156   72% [43, 95]   28% [6, 57]   52% [21, 90]  2.2 [0.7, 3.8]  1.38 [0.00, 3.29]  0.58 [0.15, 1.29]  34% [13, 68]   14% [1, 36]       3.6
+short:all           31    11     182  92% [75, 100]    8% [0, 25]   53% [35, 79]  1.5 [0.2, 2.8]  1.31 [0.00, 4.47]  0.16 [0.00, 0.78]  43% [27, 58]    7% [1, 14]       4.6
+jay_watoff:all       2     1      51  92% [85, 100]    8% [0, 15]    47% [0, 95]  0.7 [0.0, 0.8]  1.96 [0.00, 2.50]  0.59 [0.00, 2.31]  46% [42, 50]  29% [21, 36]       1.5
+
+== takeoff bursts with af_on_bird_pre = yes
+                          bursts  runs  frames         single        multi head_of_single     flips_per_s        jumps_per_s       losses_per_s      same_box       frozen  t_pair_s
+group                                                                                                                                                                               
+takeoff(pre_on=yes):pre       85    15     830  99% [97, 100]    1% [0, 3]   43% [32, 54]  3.1 [2.1, 4.2]  0.67 [0.11, 1.73]  0.00 [0.00, 0.00]  18% [11, 25]   7% [2, 11]      24.0
+takeoff(pre_on=yes):post      85    15    1178   91% [84, 97]   9% [3, 16]   27% [16, 37]  3.1 [2.2, 4.1]  1.53 [0.84, 2.44]  0.48 [0.22, 0.76]  23% [15, 29]  15% [9, 22]      35.3
+takeoff(pre_on=yes):late      39    15     704   76% [60, 90]  22% [9, 39]   32% [16, 49]  3.3 [1.1, 5.8]  0.47 [0.00, 1.62]  0.38 [0.09, 1.16]   21% [5, 36]  15% [2, 30]      21.1
+
+== within takeoff burst: post - pre (paired over bursts with both phases; run-cluster bootstrap of the mean difference)
+  p_single  pre 0.952 post 0.866  diff -0.086 [-0.159, -0.027]  (n=91 bursts, 15 runs)
+  p_multi   pre 0.048 post 0.134  diff 0.086 [0.025, 0.160]  (n=91 bursts, 15 runs)
+  p_head    pre 0.437 post 0.262  diff -0.175 [-0.286, -0.064]  (n=87 bursts, 15 runs)
+  p_frozen  pre 0.064 post 0.161  diff 0.097 [0.041, 0.154]  (n=87 bursts, 15 runs)
+  flips/s pooled: pre 3.13 post 3.23 diff 0.10 [-1.20, 1.37] (n=83)
+  jumps/s pooled: pre 0.66 post 1.61 diff 0.96 [0.03, 1.84] (n=83)
+
+== no-takeoff vs takeoff-pre, within runs holding both (difference pre - NT, averaged over runs; bootstrap runs)
+  runs with both: [1.0, 3.0, 4.0, 5.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 15.0, 16.0, 18.0, 19.0]
+  p_single  +0.046 [-0.016, +0.140] over 15 runs
+  p_multi   -0.045 [-0.139, +0.019] over 15 runs
+  p_head    -0.216 [-0.364, -0.047] over 15 runs
+  flip      +1.316 [+0.162, +2.474] over 15 runs
+  jump      +0.214 [-0.253, +0.760] over 15 runs
+  p_frozen  -0.006 [-0.029, +0.017] over 15 runs
+
+== by tone (no-takeoff all / takeoff pre): single, head-of-single, flips/s, jumps/s
+  no_takeoff all   bw     n= 17 runs= 1 single 0.99 multi 0.010 head 0.68 flips/s 1.51 jumps/s 0.27 frozen 0.081
+  no_takeoff all   dark   n= 36 runs=11 single 0.99 multi 0.005 head 0.59 flips/s 1.09 jumps/s 0.59 frozen 0.075
+  no_takeoff all   jay    n=  6 runs= 3 single 1.00 multi 0.000 head 0.86 flips/s 1.67 jumps/s 0.00 frozen 0.067
+  no_takeoff all   light  n= 69 runs=10 single 0.92 multi 0.082 head 0.71 flips/s 2.06 jumps/s 0.90 frozen 0.046
+  takeoff    pre   bw     n=  6 runs= 2 single 1.00 multi 0.000 head 0.54 flips/s 4.62 jumps/s 0.00 frozen 0.042
+  takeoff    pre   dark   n= 16 runs= 6 single 1.00 multi 0.000 head 0.32 flips/s 2.19 jumps/s 1.59 frozen 0.015
+  takeoff    pre   light  n= 68 runs= 9 single 0.95 multi 0.050 head 0.45 flips/s 3.24 jumps/s 0.45 frozen 0.077
+  takeoff    post  bw     n=  7 runs= 3 single 0.93 multi 0.068 head 0.46 flips/s 0.70 jumps/s 1.40 frozen 0.239
+  takeoff    post  dark   n= 24 runs= 7 single 0.98 multi 0.019 head 0.22 flips/s 3.10 jumps/s 1.06 frozen 0.077
+  takeoff    post  light  n= 69 runs=10 single 0.85 multi 0.149 head 0.27 flips/s 3.24 jumps/s 1.60 frozen 0.160

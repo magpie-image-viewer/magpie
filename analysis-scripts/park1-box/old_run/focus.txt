@@ -1,0 +1,42 @@
+== 1. perched frames: lens vs the burst's head-box distance, by box state (125 bursts)
+            frames  bursts         med_absdev      gt_05DOF       gt_1DOF  front_gt1  back_gt1
+state                                                                                         
+body           559      72  0.17 [0.14, 0.22]  19% [12, 28]    7% [3, 13]      0.048     0.021
+head<=350     1830     125  0.12 [0.10, 0.15]  15% [10, 20]     6% [4, 9]      0.025     0.038
+multi           22       6  0.17 [0.08, 0.78]   23% [6, 67]    9% [0, 38]      0.045     0.045
+none             4       3  1.05 [0.05, 1.89]  50% [0, 100]  50% [0, 100]      0.500     0.000
+square>350     125      33  0.13 [0.09, 0.21]   14% [2, 28]     2% [0, 8]      0.016     0.008
+  paired within 72 bursts with both: share |dev| > 1 DOF body - head = +0.069 [+0.022, +0.127]
+
+== 2. frame-to-frame lens step |dfd2| (DOF) by box transition, perched pairs
+                     steps  bursts  median                  mean     gt_05DOF
+transition                                                                   
+box -> no subject       14      13   0.131  0.235 [0.086, 0.444]  14% [0, 36]
+flip head<->body       206      94   0.122  0.183 [0.140, 0.235]    4% [1, 8]
+jump                    74      34   0.123  0.193 [0.133, 0.270]  11% [2, 22]
+no subject             118      15   0.105  0.191 [0.111, 0.292]   9% [1, 19]
+no subject -> box       10       9   0.105  0.349 [0.072, 0.761]  20% [0, 46]
+same class, no jump   2964     211   0.073  0.151 [0.130, 0.179]    5% [4, 7]
+
+== 3. takeoffs: lens relative to the perch distance (median fd2 at t0-3..t0-1), DOF units
+  box on bird (rater yes)              frames  562 takeoffs  79 | median |lens - perch| 0.32 DOF; share > 1 DOF 13% [7, 20]
+  box off bird, single box (rater no)  frames  386 takeoffs  56 | median |lens - perch| 0.75 DOF; share > 1 DOF 42% [30, 55]
+  no subject box                       frames   88 takeoffs  15 | median |lens - perch| 0.20 DOF; share > 1 DOF 27% [9, 51]
+  after first loss, eye class perch        : frames 193 takeoffs 26 | median |lens - perch| 0.56 DOF; > 1 DOF 32%
+  after first loss, eye class near_clutter : frames  95 takeoffs 15 | median |lens - perch| 1.77 DOF; > 1 DOF 62%
+  after first loss, eye class trail        : frames  62 takeoffs  9 | median |lens - perch| 1.29 DOF; > 1 DOF 55%
+  by rel frame (all takeoffs): median |lens - perch| (DOF)
+   0:0.12  1:0.19  2:0.28  3:0.40  4:0.50  5:0.57  6:0.52  7:0.55  8:0.54  9:0.59  10:0.67  11:0.65  12:0.56  13:0.67  14:0.46
+   on-bird 0:0.12  1:0.19  2:0.29  3:0.36  4:0.39  5:0.57  6:0.46  7:0.54  8:0.47  9:0.38  10:0.39  11:0.47  12:0.38  13:0.32  14:0.25
+   off-bird0:0.39  1:0.44  2:0.27  3:0.54  4:0.69  5:0.53  6:0.59  7:0.87  8:0.86  9:1.37  10:1.32  11:1.09  12:1.02  13:1.13  14:0.91
+
+== 4. S1 eye-labelled perched frames: lens vs head-box distance
+             n  with_lens  med_dev  med_absdev   gt1
+label                                               
+body         3          1    -3.39        3.39  0.33
+eye         21         14    -0.07        0.07  0.00
+head        10          8     0.28        0.40  0.10
+off_object   5          2     0.02        0.02  0.00
+part_body   10          3     0.00        0.00  0.00
+two_birds    1          1    -5.60        5.60  1.00
+whole       30         14    -0.04        0.18  0.07

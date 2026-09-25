@@ -1,0 +1,46 @@
+cls    BIRD  MOVE  OBJ  U  All
+tone                          
+bw        1     1    0  0    2
+dark      0     5    3  0    8
+jay       1     0    2  0    3
+light     1    12    9  1   23
+All       3    18   14  1   36
+
+perched-bird excursions (MOVE excluded): 18; OBJ 14, BIRD 3, U 1; OBJ in front 8, behind 7
+  B                           species  tone  range_dof  cls                                                           where    near_file     far_file
+205          great spotted woodpecker    bw        6.6 MOVE                                        bird gone, box on branch R52_1371.CR3 R52_1354.CR3
+204          great spotted woodpecker    bw        2.1 BIRD                          overshoot behind, sky/far trees behind R52_1348.CR3 R52_1336.CR3
+256                       hooded crow  dark       15.9  OBJ                background bushes/car at >100 m (large body box) R52_2581.CR3 R52_2564.CR3
+230                       hooded crow  dark        8.4 MOVE                             crow took off; box on willow leaves R52_1872.CR3 R52_1880.CR3
+126               feral pigeon (dark)  dark        4.6  OBJ    background gravel behind; front overshoot with nothing sharp R52_9589.CR3 R52_9581.CR3
+ 15                       hooded crow  dark        3.4 MOVE                                      crow flapping / taking off R52_6801.CR3 R52_6782.CR3
+257                       hooded crow  dark        2.6 MOVE                                                   crow took off R52_2586.CR3 R52_2597.CR3
+  3                       hooded crow  dark        2.4  OBJ                                                foreground grass R52_6548.CR3 R52_6569.CR3
+261                       hooded crow  dark        2.3 MOVE                                  camera panned to another scene R52_2682.CR3 R52_2783.CR3
+259 hooded crow (blurred, foreground)  dark        2.3 MOVE                                                  crow in flight R52_2648.CR3 R52_2635.CR3
+233                               jay   jay        6.6  OBJ            foreground bench/grass (near) and grass behind (far) R52_1942.CR3 R52_1930.CR3
+234                               jay   jay        3.0  OBJ                                                foreground grass R52_1955.CR3 R52_1967.CR3
+191                               jay   jay        2.1 BIRD overshoot behind (WAT off); background leaves not clearly sharp R52_1190.CR3 R52_1186.CR3
+ 17                     white wagtail light       16.1  OBJ              background grass; near extreme after the bird left R52_6837.CR3 R52_6825.CR3
+137                          blue tit light        8.3  OBJ                                                foreground twigs R52_9866.CR3 R52_9858.CR3
+152                          blue tit light        6.3 MOVE                                  tit left; box on leaves behind R52_0153.CR3 R52_0173.CR3
+ 74                         great tit light        6.3 MOVE                                 bird not visible; box on leaves R52_8241.CR3 R52_8248.CR3
+145                          blue tit light        6.1 MOVE                                          tit left; box on trunk R52_0016.CR3 R52_0031.CR3
+133                          blue tit light        5.7 MOVE                                                    tit took off R52_9751.CR3 R52_9759.CR3
+134                          blue tit light        4.9 MOVE                                     tit took off; box on leaves R52_9767.CR3 R52_9778.CR3
+163                          blue tit light        4.7 MOVE                                       tit left; box on branches R52_0443.CR3 R52_0478.CR3
+135                          blue tit light        4.6 MOVE                                                    tit took off R52_9818.CR3 R52_9809.CR3
+  0                             robin light        4.5  OBJ                                            foreground leaf/twig R52_6465.CR3 R52_6474.CR3
+141                          blue tit light        4.5 MOVE                                    tit took off; box on foliage R52_9944.CR3 R52_9938.CR3
+ 69                     white wagtail light        4.0  OBJ                                                background grass R52_8028.CR3 R52_8020.CR3
+123               feral pigeon (grey) light        3.8 MOVE                                                   pigeon flying R52_9522.CR3 R52_9526.CR3
+138                          blue tit light        3.5 MOVE                                           tit left; box on leaf R52_9872.CR3 R52_9881.CR3
+ 27                     white wagtail light        3.4  OBJ                                                background grass R52_7031.CR3 R52_7045.CR3
+ 60                     white wagtail light        3.3  OBJ                                                background grass R52_7779.CR3 R52_7760.CR3
+114                          blue tit light        3.2    U                                   bird behind a foreground leaf R52_9289.CR3 R52_9305.CR3
+ 23                     white wagtail light        2.9 BIRD                                  front overshoot, nothing sharp R52_6956.CR3 R52_6951.CR3
+183                          blue tit light        2.4  OBJ                                               foreground leaves R52_1044.CR3 R52_1043.CR3
+ 25                     white wagtail light        2.3  OBJ                                                foreground grass R52_6995.CR3 R52_6990.CR3
+142                          blue tit light        2.2 MOVE                                          tit left; box on twigs R52_9975.CR3 R52_9955.CR3
+171                          blue tit light        2.2 MOVE                                        bird not visible; leaves R52_0675.CR3 R52_0672.CR3
+ 22                     white wagtail light        2.1  OBJ                                                background grass R52_6921.CR3 R52_6930.CR3

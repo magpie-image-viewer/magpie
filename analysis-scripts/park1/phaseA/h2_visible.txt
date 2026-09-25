@@ -1,0 +1,22 @@
+  st['dfd_n'] = g.dfd.shift(-1); st['des_n'] = g.des.shift(-1); st['sp_n'] = g.sp.shift(-1).fillna(False).astype(bool)
+V1: 16 stretches (>= 6 frames, lens range >= 1 DOF), 186 frames, 14 bursts
+mean R^2 of es_rel ~ quadratic(lens distance at lag L): {0: np.float64(0.391), 1: np.float64(0.323), 2: np.float64(0.572), 3: np.float64(0.475), 4: np.float64(0.354), 5: np.float64(0.462)}
+shuffle null (lag 2): mean 0.217, 95th pct 0.292, 99.9th 0.365; p(lag 2) = 0.0000
+best lag per stretch: {0: 1, 1: 1, 2: 5, 3: 4, 4: 1, 5: 3}
+  R^2(lag 2) - R^2(lag 0) = +0.195 [+0.076, +0.325]
+  R^2(lag 2) - R^2(lag 1) = +0.245 [+0.103, +0.383]
+  R^2(lag 2) - R^2(lag 3) = +0.098 [-0.040, +0.229]
+  R^2(lag 3) - R^2(lag 0) = +0.097 [-0.020, +0.220]
+V2 lens zigzag >= 0.25 DOF: n=34, es reverses 0.68, median |d es_rel| 0.102
+V2 lens steady (< 0.1 DOF both steps): n=464, es reverses 0.54, median |d es_rel| 0.026
+V2 all other P triplets: n=1133, es reverses 0.56, median |d es_rel| 0.037
+   zigzag es-reversal share CI [0.53, 0.82]
+V3 |d es_rel| by |d fd2|/DOF (P steps):
+                  n    med    q75
+bin                              
+(-0.001, 0.05]  648  0.026  0.055
+(0.05, 0.1]     239  0.043  0.082
+(0.1, 0.25]     451  0.057  0.118
+(0.25, 0.5]     159  0.108  0.230
+(0.5, 1.0]       62  0.126  0.246
+(1.0, 100.0]     23  0.149  0.298

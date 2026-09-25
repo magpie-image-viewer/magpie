@@ -1,0 +1,27 @@
+== batch7: 2947 stills, img_w [('8192', 2947)] ==
+  strip state (bird drawn & in frame): ok 99.5%  edge 0.5%
+  strip ok perched 100.0%  flight 99.1%
+  strip peak/median perched median 12.4 [p10 10.6]; flight 10.1 [p10 4.3]
+  perched SD within takeoff: z_focus 2.5 mm, z_head 2.0 mm
+  perched box: width per 1000 px 23.4; box/body 0.52; overlap median 1.00; box-eye dist 0.11 body-h
+  focus - box 150-300 ms: median -4.0 mm (n 464)   multi-box stills 10.9%
+  edge readings: n 12, median t_ms 622
+== batch14: 5614 stills, img_w [('8192', 5614)] ==
+  strip state (bird drawn & in frame): ok 97.0%  edge 3.0%
+  strip ok perched 100.0%  flight 96.6%
+  strip peak/median perched median 10.0 [p10 9.3]; flight 7.1 [p10 6.0]
+  perched SD within takeoff: z_focus 2.5 mm, z_head 2.1 mm
+  perched box: width per 1000 px 23.4; box/body 0.44; overlap median 1.00; box-eye dist 0.09 body-h
+  focus - box 150-300 ms: median 0.0 mm (n 400)   multi-box stills 4.6%
+  edge readings: n 146, median t_ms 1324
+== batch15: 2484 stills, img_w [('6000', 2484)] ==
+  strip state (bird drawn & in frame): ok 98.8%  edge 1.2%
+  strip ok perched 100.0%  flight 98.2%
+  strip peak/median perched median 9.0 [p10 8.5]; flight 7.9 [p10 5.7]
+  perched SD within takeoff: z_focus 2.2 mm, z_head 2.0 mm
+  perched box: width per 1000 px 23.3; box/body 0.44; overlap median 1.00; box-eye dist 0.09 body-h
+  focus - box 150-300 ms: median -1.0 mm (n 368)   multi-box stills 9.1%
+  edge readings: n 24, median t_ms 618
+batch14: 5653 files, median 25.1 MB, total 141.8 GB
+batch15: 2484 files, median 6.9 MB, total 17.0 GB
+batch7: 2947 files, median 19.8 MB, total 58.4 GB

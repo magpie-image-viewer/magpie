@@ -1,0 +1,19 @@
+ratings rows 815 {'S1': 217, 'S2': 218, 'S3': 217, 'S4': 163}
+rating levels {'sharp': 460, 'soft': 227, 'cant_judge': 128}  kind {'frame': 710, 'ref': 105}
+blur {nan: 588, 'unclear': 124, 'defocus': 83, 'motion': 20}
+reason {nan: 687, 'hidden': 63, 'not_in_crop': 27, 'cut_off': 25, 'from_behind': 11, 'other': 2}
+expected vs rated: {'both': 815, 'left_only': 0, 'right_only': 0}  dup rated 0
+REF per id {1: 87}
+stage2_key B / set agree with blind_key: 87 87 of 87
+stage2_key stage1_rater == main rater: 87 of 87
+stage-2 scope: takeoff {'yes': 85, 'unclear': 2}  af_pre {'yes': 87}  t0 min 1.0
+bursts with t0 & af_pre yes: 87  in stage2 key: 87
+S_k rated a burst R_k handled: 6 (calibration bursts included)
+   non-calibration only: 0
+manifest frames outside main-rater t0-2..t0+14: 0
+REF frame offset from t0: {-8.0: 7, -7.0: 7, -6.0: 2, -5.0: 6, -4.0: 5, -3.0: 9, -2.0: 20, -1.0: 31}
+manifest frames vs any-rater locatable (within the 87): {'both': 635, 'right_only': 1, 'left_only': 0}
+manifest frames vs MAIN-rater locatable: {'both': 634, 'left_only': 1, 'right_only': 0}
+  any-rater-locatable frames missing from manifest (B, frame, raters, main-rater t0): [(130, 9, 'R2ovl;R3ovl;R4ovl', 12)]
+main-rater window rows by source for 87: {'wide': 878, 'seq': 326, '1to1': 159}
+rated REF rows at wrong frame: 0

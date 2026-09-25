@@ -1,0 +1,28 @@
+(a) F1 detector run on perched sequences (t_ms<0, box on, strip ok, camera order)
+            tk    use_s  f1  big  nstep  big_share  f1_per_s
+batch                                                       
+bird-sim2  240  47.3333   0   37   1180     0.0314    0.0000
+old page   190  45.7333   2   56   1182     0.0474    0.0437
+   flight bird-sim2: steps between consecutive usable stills 13993, share >= 10 mm 0.411
+   share of perched stills strip-ok & box on: 0.999 ; perched stills per takeoff median 5.0 (= ms 165.0 )
+
+(b) F1/F2 episode counts (bird-sim2) vs step threshold
+   thr  8 mm: F1  180, F2  79
+   thr 10 mm: F1  123, F2  79
+   thr 12 mm: F1   78, F2  79
+   thr 15 mm: F1   48, F2  79
+   thr 20 mm: F1   18, F2  79
+
+(c) EXIF step gain for F1 steps vs lag (EXIF of still k-L <-> strip still k); period-2 zig-zag => sign flips at odd offsets
+   F1 steps                   n=384 gains by lag -5:+0.14 -4:+0.16 -3:-0.27 -2:+0.81 -1:-0.32 +0:+0.16 +1:+0.05
+   ordinary continuing steps  n=3807 gains by lag -5:+0.35 -4:+0.40 -3:+0.53 -2:+0.74 -1:+0.40 +0:+0.35 +1:+0.31
+   F1 steps at lag -2, by |step|:
+      10-15  mm: steps  123 tk  60 gain +0.85 [+0.46, +1.31]; EXIF moved in 0.18 of steps, same sign 1.00
+      15-20  mm: steps  102 tk  63 gain +0.76 [+0.48, +1.08]; EXIF moved in 0.22 of steps, same sign 1.00
+      20-30  mm: steps   96 tk  59 gain +0.97 [+0.69, +1.26]; EXIF moved in 0.40 of steps, same sign 1.00
+      30-500 mm: steps   63 tk  40 gain +0.76 [+0.63, +0.87]; EXIF moved in 0.59 of steps, same sign 1.00
+   ordinary steps at lag -2, by |step|:
+      10-15  mm: steps 1288 gain +0.84 [+0.74, +0.95]; EXIF moved in 0.20, same sign 1.00
+      15-20  mm: steps 1097 gain +0.77 [+0.70, +0.84]; EXIF moved in 0.24, same sign 1.00
+      20-30  mm: steps  968 gain +0.73 [+0.66, +0.81]; EXIF moved in 0.32, same sign 1.00
+      30-500 mm: steps  453 gain +0.73 [+0.66, +0.80]; EXIF moved in 0.51, same sign 1.00

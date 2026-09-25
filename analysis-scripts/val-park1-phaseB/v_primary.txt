@@ -1,0 +1,68 @@
+=== SAMPLE FLOW (per arm: TS-2 = A, TS+2 = B) ===
+TS-2 AD+2: candidates 103 (runs 8); takeoff yes 50 (unclear 2; unclear with t0 1)
+   yes & t0==0: 9; yes & t0>0: 41; af_pre among yes: {'yes': 38, 'na': 9, 'no': 3}
+   t0==0 rows af_pre: {'na': 9}; in_air_at_start among yes: {0: 41, 1: 9}
+TS+2 AD+2: candidates 82 (runs 6); takeoff yes 25 (unclear 4; unclear with t0 0)
+   yes & t0==0: 1; yes & t0>0: 24; af_pre among yes: {'yes': 24, 'na': 1}
+   t0==0 rows af_pre: {'na': 1}; in_air_at_start among yes: {0: 24, 1: 1}
+first takeoffs of the session (B, set, takeoff, t0, af_pre): [[1, 'TS-2 AD+2', 'yes', 8.0, 'yes'], [2, 'TS-2 AD+2', 'yes', 0.0, 'na'], [3, 'TS-2 AD+2', 'yes', 9.0, 'yes'], [4, 'TS-2 AD+2', 'yes', 8.0, 'no']]
+eligible after first-2 (TS+2 = True): {False: 37, True: 24}
+   eligible without first-2 rule: {False: 38, True: 24}  dropped by first-2: [1]
+arm TS+2=False: takeoffs 37, window frames 498, locatable 255 (0.512), judged 209.0, >=5 locatable 21, >=5 judged 18, runs in primary 7, median loc/takeoff 5.0
+arm TS+2=True: takeoffs 24, window frames 346, locatable 126 (0.364), judged 97.5, >=5 locatable 10, >=5 judged 8, runs in primary 3, median loc/takeoff 2.5
+calibration bursts among eligible: [[59, 'TS-2 AD+2', 2.0, 0.875, 2], [78, 'TS+2 AD+2', 3.0, 0.16666666666666666, 3], [88, 'TS+2 AD+2', 3.0, 0.3333333333333333, 3], [149, 'TS+2 AD+2', 1.5, 0.25, 2], [171, 'TS-2 AD+2', 1.0, 0.0, 1], [180, 'TS-2 AD+2', 2.0, 0.0, 2]]
+calibration: frames judged by >=1 rater (union): {171: 1, 180: 2, 88: 3, 59: 2, 78: 3, 149: 2}  by all raters:  {171: 1, 180: 2, 88: 3, 59: 2, 78: 3, 149: 1}
+
+=== PER-TAKEOFF (keyed by B) ===
+  B       set  run  block s2rater     nj     ns  share takeoff_type   scene clutter bird_judgeable   fd_m  fd_win  dof_win  ext  win_n  n_loc
+ 21 TS-2 AD+2    1      1      S1 15.000 15.000  1.000          hop  ground    some            yes 10.164  10.179    0.177 bare     15     15
+ 55 TS-2 AD+2    3      1      S2  5.000  0.000  0.000          fly  ground   dense             no 20.743  20.795    0.737 bare     15      5
+ 58 TS-2 AD+2    3      1      S2  8.000  7.000  0.875          hop foliage   dense            yes 21.025  20.926    0.746 bare     15     14
+ 73 TS+2 AD+2    4      1      S2  6.000  3.000  0.500          fly  ground    some            yes 15.688  15.761    0.304 1.4x     15      6
+ 80 TS+2 AD+2    4      1      S2  8.000  7.000  0.875          hop foliage    some            yes 17.027  17.036    0.355 1.4x     15     13
+ 82 TS+2 AD+2    4      1      S1  5.000  0.000  0.000          hop foliage    some            yes 15.399  15.407    0.291 1.4x     15      9
+ 89 TS-2 AD+2    5      2      S1  8.000  6.000  0.750          hop foliage    some            yes 14.191  14.212    0.247 1.4x     15     12
+106 TS-2 AD+2    5      2      S4 14.000 10.000  0.714          hop foliage    some            yes  6.807   6.823    0.079 bare     14     14
+130 TS-2 AD+2    7      2      S4  7.000  5.000  0.714          hop foliage    some            yes  9.725   9.747    0.162 bare      9      8
+131 TS-2 AD+2    7      2      S3  8.000  4.000  0.500          hop  branch   clear            yes  9.727   9.761    0.162 bare     15      9
+146 TS+2 AD+2    9      2      S3 10.000 10.000  1.000          hop  branch    some            yes  7.924   7.846    0.105 bare     10     10
+167 TS-2 AD+2   11      3      S3 12.000  6.000  0.500          hop foliage    some            yes  8.592   8.549    0.125 bare     14     12
+169 TS-2 AD+2   11      3      S2 11.000  5.000  0.455          fly foliage    some            yes  8.499   8.386    0.120 bare     15     11
+172 TS-2 AD+2   11      3      S4 14.000 14.000  1.000          hop foliage    some            yes 12.595  12.590    0.270 bare     14     14
+176 TS-2 AD+2   11      3      S1  6.000  6.000  1.000          fly foliage    some            yes  8.483   8.449    0.122 bare     15      6
+185 TS-2 AD+2   11      3      S1  5.000  0.000  0.000          hop foliage   dense            yes  8.088   8.085    0.111 bare     15      8
+187 TS-2 AD+2   11      3      S2 11.000  9.000  0.818          hop foliage    some            yes  8.522   8.554    0.125 bare     15     11
+188 TS-2 AD+2   11      3      S2 15.000 15.000  1.000          hop foliage    some            yes  8.595   8.614    0.126 bare     15     15
+251 TS-2 AD+2   16      4      S1 15.000  7.000  0.467          hop  ground   clear             no 44.653  43.263    3.189 bare     15     15
+252 TS-2 AD+2   16      4      S3  8.000  8.000  1.000          hop  ground   clear            yes 45.444  45.881    3.587 bare     15     15
+257 TS-2 AD+2   16      4      S4 11.000  6.000  0.545          fly  ground   clear            yes 61.999  62.347    6.624 bare     15     11
+266 TS+2 AD+2   18      4      S4 14.000 12.000  0.857          hop  ground   clear            yes 76.154  76.154    9.882 bare     15     15
+270 TS+2 AD+2   18      4      S1 14.000 14.000  1.000          hop foliage   dense            yes 63.899  64.517    7.093 bare     15     14
+273 TS+2 AD+2   18      4      S3 11.000  9.000  0.818          fly foliage   dense            yes 63.293  63.293    6.826 bare     15     11
+277 TS+2 AD+2   18      4      S3 11.000  5.000  0.455          hop foliage    some            yes 63.534  63.777    6.931 bare     15     11
+290 TS-2 AD+2   19      4      S3 12.000  7.000  0.583          hop  ground   clear            yes 47.651  47.925    2.812 1.4x     15     12
+
+=== PRIMARY ===
+TS+2=False: n 18, runs 7 [np.int64(1), np.int64(3), np.int64(5), np.int64(7), np.int64(11), np.int64(16), np.int64(19)], mean 0.662, median 0.714, SD 0.315
+TS+2=True: n 8, runs 3 [np.int64(4), np.int64(9), np.int64(18)], mean 0.688, median 0.838, SD 0.346
+diff TS+2 - TS-2 = +0.0258; bootstrap 95% CI [-0.253, +0.277]; MC perm p 0.8544 (200k); exact p 0.8542 over 1562275 splits
+cluster bootstrap (runs within arm) CI [-0.198, +0.318]
+run level: 3 vs 7 runs; diff +0.0737, bootstrap-over-runs CI [-0.211, +0.337], exact p 0.6417 over 120
+ run        y   arm  n
+   1 1.000000 False  1
+   3 0.437500 False  2
+   4 0.458333  True  3
+   5 0.732143 False  2
+   7 0.607143 False  2
+   9 1.000000  True  1
+  11 0.681818 False  7
+  16 0.670707 False  3
+  18 0.782468  True  4
+  19 0.583333 False  1
+
+MDE normal (pooled SD 0.324): 0.386; t(24) version: 0.402
+MDE from exact null: 97.5th pct |d| 0.261 + 0.84*SD(null) 0.114 = 0.374
+run level MDE normal (pooled SD of run means 0.202, 3 vs 7): 0.391; t(8): 0.446
+run level: smallest attainable two-sided exact p = 0.0083
+simulated power of the permutation test (shift, clipped to [0,1]): [(np.float64(0.2), 0.245), (np.float64(0.24000000000000002), 0.349), (np.float64(0.28), 0.431), (np.float64(0.32000000000000006), 0.574), (np.float64(0.36000000000000004), 0.675), (np.float64(0.4), 0.755), (np.float64(0.44000000000000006), 0.822)]
+90% bootstrap CI [-0.205, +0.240] -> equivalence margin needed to claim equivalence at 5 %: +/-0.240

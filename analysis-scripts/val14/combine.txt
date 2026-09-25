@@ -1,0 +1,8 @@
+b14 P alone                      exact batch-stratified one-sided p 0.0592  (takeoff-level, ignores block clustering)
+b13 all + b14 P                  exact batch-stratified one-sided p 0.0150  (takeoff-level, ignores block clustering)
+b13 darts + b14 P                exact batch-stratified one-sided p 0.0180  (takeoff-level, ignores block clustering)
+b13 strict + b14 P               exact batch-stratified one-sided p 0.0306  (takeoff-level, ignores block clustering)
+b13 all + b14 floor(gap-honest)  exact batch-stratified one-sided p 0.0280  (takeoff-level, ignores block clustering)
+b14 only                 P(RD>0) 0.963  RD median 0.156 95% [-0.016,0.326]
+b13 darts(a0=1)+b14      P(RD>0) 0.985  RD median 0.179 95% [0.017,0.338]
+b13 all(a0=0.5)+b14      P(RD>0) 0.975  RD median 0.147 95% [0.000,0.292]

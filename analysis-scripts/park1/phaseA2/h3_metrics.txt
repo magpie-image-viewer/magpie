@@ -1,0 +1,124 @@
+<scratch>/park/an/h3_metrics.py:91: RuntimeWarning: Mean of empty slice
+  row['sep'] = abs(m2.mean() - m1.mean()) / dof
+/usr/lib/python3.14/site-packages/numpy/_core/_methods.py:142: RuntimeWarning: invalid value encountered in scalar divide
+  ret = ret.dtype.type(ret / rcount)
+<scratch>/park/an/h3_metrics.py:92: RuntimeWarning: Degrees of freedom <= 0 for slice
+  row['ashD'] = np.sqrt(2) * abs(m2.mean() - m1.mean()) / np.sqrt(m1.var() + m2.var()) if (m1.var() + m2.var()) > 0 else np.inf
+/usr/lib/python3.14/site-packages/numpy/_core/_methods.py:178: RuntimeWarning: invalid value encountered in divide
+  arrmean = um.true_divide(arrmean, div, out=arrmean,
+/usr/lib/python3.14/site-packages/numpy/_core/_methods.py:211: RuntimeWarning: invalid value encountered in scalar divide
+  ret = ret.dtype.type(ret / rcount)
+variant: head/eye box; WAT-off jay bursts B190/B191 included; bursts with >= 0.2 s P-time: 106 (of 240); LensDriveWhenAFImpossible values in all 7389 files: {'Continue Focus Search': 7389}; ExposureCompensation {'0': 7389}; mode {'Manual': 7098, 'Program AE': 291}
+
+== per tone (bursts entering): covariates median [IQR]
+       bursts  runs     P_time              fd_m                   dof_mm        head_px          box_mean           box_std              box_rel        MeasuredEV                        ISO               exp_ms
+tone                                                                                                                                                                                                               
+bw         15     2   5.633333  12.6 [12.3-12.7]            277 [263-333]  192 [192-368]    104 [86.8-133]  61.5 [54.8-65.2]     1.1 [0.884-1.54]  10.2 [9.75-10.8]    6.4e+03 [4.1e+03-9e+03]  0.625 [0.625-0.625]
+dark       28     9  11.966667  24.4 [18.7-49.3]  1.02e+03 [676-3.27e+03]  192 [192-244]  77.9 [52.8-91.7]  48.6 [40.6-52.5]  0.652 [0.513-0.881]  11.8 [10.7-12.6]  2.5e+03 [1.6e+03-3.4e+03]    0.625 [0.625-0.8]
+jay         6     3   3.400000  20.7 [20.6-29.5]       728 [726-1.53e+03]  192 [192-192]    104 [92.4-114]  49.2 [41.2-52.4]     1.18 [1.11-1.18]    10.9 [10.9-11]        4e+03 [4e+03-4e+03]  0.625 [0.625-0.625]
+light      57     9  25.933333  10.6 [8.45-13.4]            191 [123-283]  192 [192-213]     119 [113-128]  36.2 [30.8-42.3]     1.19 [1.09-1.31]  11.5 [10.6-12.2]    2.5e+03 [2e+03-6.4e+03]  0.625 [0.625-0.625]
+
+== per tone: hunting (pooled rates per P-second; shares per burst)
+ tone  bursts  rev05  rev10  zz025  travel  pull2  toggle  anyrev  range_med  amp05_med  rho_bg_med  n_rho
+   bw      15  0.888  0.355  0.710   3.598  0.067   0.000   0.200      0.360      0.731      -0.402      3
+ dark      28  0.501  0.084  0.334   3.308  0.036   0.080   0.107      0.352      0.911       0.162      5
+  jay       6  0.294  0.294  0.000   3.007  0.167   0.000   0.167      0.594      1.177      -0.252      1
+light      57  0.656  0.077  0.771   5.264  0.070   0.036   0.211      0.593      0.736      -0.014     19
+
+== dark - light
+  rev05   -0.154 [-0.912, +0.671] (run bootstrap)  MDE 1.12  p within-run 0.733 (3 runs hold both)  p within-distance-band 0.807
+  rev10   +0.006 [-0.120, +0.136] (run bootstrap)  MDE 0.20  p within-run 0.575 (3 runs hold both)  p within-distance-band 0.854
+  zz025   -0.437 [-1.493, +0.439] (run bootstrap)  MDE 1.37  p within-run 0.630 (3 runs hold both)  p within-distance-band 0.825
+  travel  -1.956 [-5.254, +0.788] (run bootstrap)  MDE 4.43  p within-run 0.109 (3 runs hold both)  p within-distance-band 0.630
+  pull2   -0.034 [-0.121, +0.058] (run bootstrap)  MDE 0.13  p within-run 0.486 (3 runs hold both)  p within-distance-band 0.645
+  toggle  +0.044 [-0.066, +0.176] (run bootstrap)  MDE 0.19  p within-run 0.735 (3 runs hold both)  p within-distance-band 0.501
+  anyrev  -0.103 [-0.300, +0.111] (run bootstrap)  MDE 0.30  p within-run 0.907 (3 runs hold both)  p within-distance-band 0.584
+
+== jay - light
+  rev05   -0.361 [-1.016, +0.492] (run bootstrap)  MDE 1.10  p within-run 0.704 (1 runs hold both)  p within-distance-band 0.146
+  rev10   +0.217 [-0.125, +0.947] (run bootstrap)  MDE 0.90  p within-run 0.160 (1 runs hold both)  p within-distance-band 0.504
+  zz025   -0.771 [-1.676, -0.298] (run bootstrap)  MDE 1.01  p within-run 0.192 (1 runs hold both)  p within-distance-band 0.314
+  travel  -2.257 [-5.237, +0.630] (run bootstrap)  MDE 4.15  p within-run 0.803 (1 runs hold both)  p within-distance-band 0.008
+  pull2   +0.096 [-0.125, +0.449] (run bootstrap)  MDE 0.47  p within-run 0.219 (1 runs hold both)  p within-distance-band 1.000
+  toggle  -0.036 [-0.075, +0.000] (run bootstrap)  MDE 0.06  p within-run 1.000 (1 runs hold both)  p within-distance-band 1.000
+  anyrev  -0.044 [-0.333, +0.344] (run bootstrap)  MDE 0.51  p within-run 1.000 (1 runs hold both)  p within-distance-band 1.000
+
+== bw - light
+  rev05   +0.232 [-0.895, +0.689] (run bootstrap)  MDE 1.29  p within-run 1.000 (0 runs hold both)  p within-distance-band 0.550
+  rev10   +0.278 [-0.116, +0.370] (run bootstrap)  MDE 0.46  p within-run 1.000 (0 runs hold both)  p within-distance-band 0.015
+  zz025   -0.061 [-1.386, +0.400] (run bootstrap)  MDE 1.37  p within-run 1.000 (0 runs hold both)  p within-distance-band 0.952
+  travel  -1.666 [-5.716, -0.310] (run bootstrap)  MDE 4.33  p within-run 1.000 (0 runs hold both)  p within-distance-band 0.353
+  pull2   -0.004 [-0.115, +0.062] (run bootstrap)  MDE 0.12  p within-run 1.000 (0 runs hold both)  p within-distance-band 1.000
+  toggle  -0.036 [-0.077, +0.000] (run bootstrap)  MDE 0.06  p within-run 1.000 (0 runs hold both)  p within-distance-band 0.918
+  anyrev  -0.011 [-0.303, +0.137] (run bootstrap)  MDE 0.33  p within-run 1.000 (0 runs hold both)  p within-distance-band 1.000
+
+== 6-25 m only: dark 15 bursts, light 56
+  dark - light rev05   +0.244 [-0.876, +3.077]  p within-run 0.413  p band 0.498
+  dark - light travel  -0.319 [-4.325, +3.811]  p within-run 0.813  p band 0.895
+  dark - light pull2   -0.005 [-0.118, +0.106]  p within-run 1.000  p band 1.000
+  dark - light toggle  +0.106 [-0.067, +0.261]  p within-run 0.688  p band 0.053
+
+== Poisson regression of P_rev0.5 counts (offset log P-time), dark vs light; rate ratio exp(b) [run-bootstrap 95 % CI]
+  +none     n=85 events=23  dark: 0.76 [0.00, 3.50]
+  +logd     n=85 events=23  dark: 1.59 [0.00, 21.70]  logd: 0.36 [0.03, 3.10]
+  +eye      n=85 events=23  dark: 0.78 [0.00, 3.30]  eye: 1.15 [0.37, 170575.20]
+  +logiso   n=85 events=23  dark: 0.51 [0.00, 2.13]  logiso: 0.51 [0.22, 2.16]
+  +mev      n=85 events=23  dark: 0.63 [0.00, 2.64]  mev: 1.60 [0.57, 3.62]
+  +spot     n=85 events=23  dark: 0.77 [0.00, 6.40]  spot: 0.70 [0.00, 2.23]
+  +box_std  n=85 events=23  dark: 0.86 [0.00, 3.54]  box_std: 0.97 [0.92, 1.03]
+  +tsp      n=85 events=23  dark: 0.79 [0.00, 5.31]  tsp: 1.32 [0.00, 6.91]
+
+== dark / jay bursts entering, detail
+  B                    species  watoff  run       set   fd_m   dof_mm  head_px  P_time  P_rev0.5  P_travel  range_dof  sep  ashD  switches  toggle  rho_bg  box_mean  box_std  box_rel   mev     iso  exp_ms
+  2         crow (flight, sky)       0    1 TS-2 AD+2 129.28 28928.46    192.0    0.43         0      0.23       0.05 0.15  4.32       1.0     0.0     NaN     94.96    50.04     0.85 14.12   500.0    0.62
+  6                hooded crow       0    1 TS-2 AD+2  22.97   899.23    198.0    0.23         0      0.60        NaN 0.17  3.28       3.0     0.0     NaN     43.88    33.29     0.37  9.75 10000.0    0.62
+  7                hooded crow       0    1 TS-2 AD+2  20.13   690.49    690.0    0.27         0      0.33       0.21 0.07  1.57       2.0     0.0     NaN     78.55    62.12     0.75 10.50  6400.0    0.62
+  8                hooded crow       0    1 TS-2 AD+2  20.09   688.83    654.0    0.47         0      1.18       0.37 0.18  3.36       5.0     0.0     NaN     58.52    53.26     0.59 10.62  5000.0    0.62
+  9                hooded crow       0    1 TS-2 AD+2  19.82   669.33    320.0    0.23         0      1.13       0.60 0.37  3.51       2.0     0.0     NaN     77.70    38.52     0.63 10.38  6400.0    0.62
+ 15                hooded crow       0    1 TS-2 AD+2  15.54   678.85    284.0    0.27         0      1.20       0.35  NaN   NaN       NaN     NaN     NaN     90.65    35.11     0.88 11.62  1600.0    0.62
+ 16                hooded crow       0    1 TS-2 AD+2  23.79   964.52    220.0    0.47         0      0.16       0.12 0.11  8.45       1.0     0.0     NaN     83.16    45.58     0.87 11.75  2500.0    0.62
+ 97 wood pigeon (backlit, sky)       0    5 TS-2 AD+2  12.29   226.79    192.0    0.33         2      3.59       0.74 1.32  6.65       1.0     0.0   -0.06     39.55    14.74     0.54 11.00  1600.0    3.12
+119                hooded crow       0    6 TS+2 AD+2  24.42  1016.02    192.0    0.57         0      1.28       0.35 0.14  2.89       7.0     0.0     NaN     13.11    12.25     0.12 10.50  5000.0    0.80
+121                hooded crow       0    6 TS+2 AD+2  24.42  1017.51    582.0    1.03         0      2.56       0.96 0.67  5.34       1.0     0.0    0.49     55.48    43.16     0.51 10.62  4000.0    0.80
+122                hooded crow       0    6 TS+2 AD+2  20.60   723.29    192.0    0.37         0      0.44       0.25 0.10  2.68       2.0     0.0     NaN     57.65    57.15     0.63 10.75  4000.0    0.80
+124        feral pigeon (dark)       0    6 TS+2 AD+2  13.02   430.60    192.0    0.43         2      5.21       1.97 1.38  6.27       2.0     1.0    0.16     57.83    40.30     0.53 13.25   500.0    0.80
+125        feral pigeon (dark)       0    6 TS+2 AD+2  13.11   549.84    192.0    0.40         0      1.43       0.53 0.32  2.50       3.0     0.0     NaN     59.81    59.46     0.52 13.38   400.0    0.80
+126        feral pigeon (dark)       0    6 TS+2 AD+2  14.23   660.41    192.0    0.43         2     10.34       5.40 3.35  5.72       2.0     1.0    0.09     52.83    54.21     0.49 13.62   320.0    0.80
+127        feral pigeon (dark)       0    6 TS+2 AD+2  13.07   546.84    226.0    0.53         0      2.11       0.72 0.48  4.16       1.0     0.0     NaN     86.80    55.25     0.82 13.62   320.0    0.80
+129                hooded crow       0    7 TS-2 AD+2   6.20   203.47    192.0    0.57         0      1.27       0.51 0.34  4.48       2.0     0.0     NaN     29.00    20.52     0.25 10.00  3200.0    0.80
+191                        jay       1   11 TS-2 AD+2  32.40  1793.99    192.0    0.60         1      3.95       2.17 1.36  4.92       1.0     0.0   -0.25     96.22    54.09     1.17 11.12  4000.0    0.62
+193                        jay       0   11 TS-2 AD+2  32.59  1825.82    192.0    0.40         0      1.40       0.78 0.52  4.59       1.0     0.0     NaN     91.11    46.04     1.09 11.00   640.0    4.00
+232                        jay       0   13 TS+2 AD+2  20.70   729.58    192.0    0.57         0      1.01       0.39 0.18  2.82       3.0     0.0     NaN    130.48    32.93     1.28 10.88  4000.0    0.62
+234                        jay       0   13 TS+2 AD+2  20.62   724.18    192.0    0.83         0      1.76       0.84 0.30  4.05       1.0     0.0     NaN    115.47    52.31     1.18 10.88  4000.0    0.62
+235                        jay       0   13 TS+2 AD+2  20.64   726.88    192.0    0.47         0      1.06       0.40 0.22  3.85       1.0     0.0     NaN    111.55    52.45     1.18 10.88  4000.0    0.62
+236                        jay       0   14 TS-2 AD+2  20.64   725.98    192.0    0.53         0      1.05       0.41 0.18  3.10       2.0     0.0     NaN     90.68    39.55     0.90 10.88  4000.0    0.62
+249                hooded crow       0   15 TS+0 AD+2  52.04  4614.12    240.0    0.27         0      0.16       0.12  NaN   NaN       NaN     NaN     NaN    104.80    49.20     1.07 12.00  2000.0    0.62
+250                hooded crow       0   15 TS+0 AD+2  48.69  4028.63    192.0    0.27         0      0.40       0.05  NaN   NaN       NaN     NaN     NaN     87.46    49.23     0.89 12.12  2000.0    0.62
+253                hooded crow       0   16 TS-2 AD+2  62.23  6787.60    192.0    0.33         0      0.47       0.14 0.18  4.04       1.0     0.0     NaN    118.80    49.19     1.18 11.75  2500.0    0.62
+258                hooded crow       0   16 TS-2 AD+2  56.53  5539.79    192.0    0.27         0      0.04       0.04 0.04   inf       1.0     0.0     NaN     49.83    42.41     0.49 12.62  1250.0    0.62
+260        rook / carrion crow       0   16 TS-2 AD+2  41.62  2947.52    192.0    0.60         0      0.92       0.49 0.29  4.34       1.0     0.0     NaN    102.06    51.32     1.04 11.88  2000.0    0.62
+262        rook / carrion crow       0   16 TS-2 AD+2  38.30  2516.33    206.0    0.47         0      1.35       0.60 0.63  3.97       1.0     0.0    0.31     52.46    52.19     0.51 11.75  2500.0    0.62
+264        rook / carrion crow       0   17 TS+2 AD+0  40.83  2857.75    192.0    0.40         0      0.60       0.25 0.27  3.57       1.0     0.0     NaN     97.26    49.88     0.98 12.12  2000.0    0.62
+269                hooded crow       0   18 TS+2 AD+2  64.89  7175.94    192.0    0.40         0      0.37       0.16 0.10  3.94       2.0     0.0     NaN     96.56    48.09     0.98 11.88  2000.0    0.62
+270                hooded crow       0   18 TS+2 AD+2  63.90  6957.68    390.0    0.70         0      0.12       0.09 0.04   inf       1.0     0.0     NaN    107.97    55.80     1.11 11.75  2500.0    0.62
+288                hooded crow       0   19 TS-2 AD+2  49.12  2954.96    192.0    0.53         0      0.73       0.24 0.24  3.35       1.0     0.0     NaN     81.66    44.59     0.71 12.62  2500.0    0.62
+289                hooded crow       0   19 TS-2 AD+2  49.64  3016.84    192.0    0.47         0      0.99       0.72 0.41  3.69       1.0     0.0     NaN     52.55    40.66     0.48 12.62  2500.0    0.62
+290                hooded crow       0   19 TS-2 AD+2  47.62  2772.39    256.0    0.23         0      0.39       0.05 0.28  4.31       1.0     0.0     NaN     78.12    44.53     0.67 12.50  3200.0    0.62
+
+== top 15 bursts by range_dof (all tones)
+  B                  species  watoff  run       set  fd_m  dof_mm  head_px  P_time  P_rev0.5  P_travel  range_dof  sep  ashD  switches  toggle  rho_bg  box_mean  box_std  box_rel   mev     iso  exp_ms
+ 17            white wagtail       0    1 TS-2 AD+2 13.62  294.56    192.0    0.43         0     18.48      13.60 8.35  3.83       1.0     0.0   -0.05    147.75    28.82     1.72 11.56  2500.0    0.62
+126      feral pigeon (dark)       0    6 TS+2 AD+2 14.23  660.41    192.0    0.43         2     10.34       5.40 3.35  5.72       2.0     1.0    0.09     52.83    54.21     0.49 13.62   320.0    0.80
+ 27            white wagtail       0    2 TS+2 AD+2 12.92  289.10    192.0    0.47         0      3.11       3.38 2.43  4.61       1.0     0.0   -0.69    110.47    20.58     1.03 11.12  4000.0    0.62
+ 69            white wagtail       0    4 TS+2 AD+2 17.85  385.26    192.0    0.20         0      2.73       2.69 1.57  3.48       1.0     0.0    0.32    112.59    26.85     1.15 12.62  2500.0    0.62
+  0                    robin       0    1 TS-2 AD+2 14.15  345.05    206.0    0.40         2      5.55       2.44 3.02  6.17       1.0     0.0    0.15     72.31    30.40     0.71  9.75 12800.0    0.50
+191                      jay       1   11 TS-2 AD+2 32.40 1793.99    192.0    0.60         1      3.95       2.17 1.36  4.92       1.0     0.0   -0.25     96.22    54.09     1.17 11.12  4000.0    0.62
+204 great spotted woodpecker       0   12 TS-2 AD+0  9.39  162.66    546.0    0.50         3      5.63       2.12 0.90  2.97       5.0     0.0   -0.75    126.81    91.85     2.07 12.38  1250.0    0.62
+124      feral pigeon (dark)       0    6 TS+2 AD+2 13.02  430.60    192.0    0.43         2      5.21       1.97 1.38  6.27       2.0     1.0    0.16     57.83    40.30     0.53 13.25   500.0    0.80
+ 25            white wagtail       0    1 TS-2 AD+2 10.54  191.67    192.0    0.83         0      3.92       1.96 1.43  4.99       2.0     1.0   -0.84    120.02    32.31     1.19 11.50  2500.0    0.62
+ 70            white wagtail       0    4 TS+2 AD+2 17.60  379.38    192.0    0.73         0      2.98       1.60 1.04  5.83       1.0     0.0    0.27    135.26    37.76     1.31 12.50  3200.0    0.62
+ 50            white wagtail       0    3 TS-2 AD+2  8.01  108.69    532.0    0.43         2      5.92       1.48 0.87  4.82       3.0     0.0   -0.26    118.85    41.24     1.10 12.25  1600.0    0.62
+150             leaf warbler       0    9 TS+2 AD+2  8.89  224.92    568.0    0.30         0      2.23       1.39  NaN   NaN       NaN     NaN     NaN     70.34    30.53     0.66  9.75  6400.0    0.62
+ 42            white wagtail       0    2 TS+2 AD+2  6.83   79.48    192.0    0.37         1      3.57       1.37 0.41  3.03       1.0     0.0     NaN    120.98    43.08     1.08 11.75  2500.0    0.62
+207 great spotted woodpecker       0   12 TS-2 AD+0 12.34  284.24    192.0    0.33         1      2.37       1.37 0.79  4.68       2.0     0.0   -0.40     93.38    54.01     0.93  9.75  8000.0    0.62
+ 49            white wagtail       0    3 TS-2 AD+2  8.31  117.64    192.0    0.57         1      4.57       1.30 0.52  2.46       5.0     0.0   -0.70    116.82    40.06     1.11 12.25  1600.0    0.62

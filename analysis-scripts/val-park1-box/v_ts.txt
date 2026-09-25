@@ -1,0 +1,61 @@
+session first 2 takeoffs (time order): [1, 2] [{'B': 1, 't0': 8.0, 'af_on_bird_pre': 'yes', 'TS': -2, 'AD': 2, 'run': 1}, {'B': 2, 't0': 0.0, 'af_on_bird_pre': 'na', 'TS': -2, 'AD': 2, 'run': 1}, {'B': 3, 't0': 9.0, 'af_on_bird_pre': 'yes', 'TS': -2, 'AD': 2, 'run': 1}]
+eligible before first-2 / >=5 rules: 62; after: 59 (TS-2 35, TS+2 24); dropped by >=5: [115, 184]
+runs: TS-2 [np.int64(1), np.int64(3), np.int64(5), np.int64(7), np.int64(11), np.int64(16), np.int64(19)], TS+2 [np.int64(4), np.int64(9), np.int64(13), np.int64(18)]
+
+PRE-DECLARED: TS-2 0.595 (n 35) vs TS+2 0.416 (n 24); +2 - (-2) = -0.179 [-0.38  0.02]; perm p 0.087
+run-level exact (mean of run means): diff -0.128, p 0.527 over 330 assignments
+     share  TS   n
+run               
+1     0.90  -2   3
+3     0.17  -2   4
+4     0.25   2  14
+5     0.44  -2   7
+7     0.73  -2   3
+9     0.41   2   5
+11    0.54  -2  12
+13    0.53   2   1
+16    0.90  -2   4
+18    0.98   2   4
+19    1.00  -2   2
+stratified by time block: p 0.099; by extender: p 0.143
+fly                  n 14/11  0.41 vs 0.31  diff -0.09 [-0.32  0.13] p 0.446 | run-level +0.04 p 0.81 (210)
+hop                  n 19/13  0.76 vs 0.50  diff -0.26 [-0.54  0.02] p 0.081 | run-level -0.11 p 0.66 (120)
+bare                 n 30/11  0.58 vs 0.59  diff +0.01 [-0.25  0.27] p 0.937 | run-level -0.13 p 0.57 (210)
+1.4x                 n  5/13  0.68 vs 0.27  diff -0.41 [-0.72 -0.03] p 0.020 | run-level -0.47 p 0.67 (3)
+without run 4        n 35/10  0.60 vs 0.65  diff +0.06 [-0.2   0.31] p 0.678 | run-level -0.03 p 0.90 (120)
+6-25 m               n 27/20  0.54 vs 0.30  diff -0.24 [-0.43 -0.06] p 0.027 | run-level -0.18 p 0.34 (56)
+clutter some/dense   n 29/23  0.52 vs 0.39  diff -0.13 [-0.33  0.06] p 0.212 | run-level -0.07 p 0.74 (210)
+Spot                 n 21/23  0.54 vs 0.41  diff -0.12 [-0.34  0.1 ] p 0.295 | run-level -0.06 p 0.80 (56)
+FZ1                  n 14/1
+
+leave-one-run-out:
+  drop run  1 (TS -2, n  3): diff -0.150
+  drop run  3 (TS -2, n  4): diff -0.234
+  drop run  4 (TS +2, n 14): diff +0.056
+  drop run  5 (TS -2, n  7): diff -0.217
+  drop run  7 (TS -2, n  3): diff -0.166
+  drop run  9 (TS +2, n  5): diff -0.177
+  drop run 11 (TS -2, n 12): diff -0.206
+  drop run 13 (TS +2, n  1): diff -0.184
+  drop run 16 (TS -2, n  4): diff -0.139
+  drop run 18 (TS +2, n  4): diff -0.292
+  drop run 19 (TS -2, n  2): diff -0.154
+
+arms:       n  ext14  spot   dist   fly  clear  dark
+TS                                           
+-2  35   0.14  0.60  10.16  0.40   0.17  0.23
+ 2  24   0.54  0.96  15.31  0.46   0.04  0.21
+
+species by arm:
+ TS                       -2   2
+species                        
+blue tit                 18   6
+brown thrush-sized bird   1   0
+great tit                 2  10
+hooded crow               8   5
+leaf warbler              3   2
+magpie                    1   0
+tree sparrow              1   0
+white wagtail             1   1
+
+alt exclusion (first two eligible dropped: [1, 3]): diff -0.167 p 0.104

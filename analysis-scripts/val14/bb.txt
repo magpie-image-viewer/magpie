@@ -1,0 +1,12 @@
+P: BB MLE p-2 0.315 p+2 0.155 rho 0.140; null p 0.235 rho 0.165; LR 2.08 p 0.149
+  rho=0: LR 3.31 p 0.069
+  rho=0.05: LR 2.72 p 0.099
+  rho=0.1: LR 2.35 p 0.125
+  rho=0.2: LR 1.90 p 0.168
+  Bayes (flat, rho~U[0,.5]) P(p-2>p+2)=0.903  RD median 0.151  95% CrI [-0.070, 0.372]
+floor: BB MLE p-2 0.315 p+2 0.200 rho 0.115; null p 0.260 rho 0.130; LR 1.01 p 0.314
+  rho=0: LR 1.63 p 0.202
+  rho=0.05: LR 1.28 p 0.258
+  rho=0.1: LR 1.08 p 0.299
+  rho=0.2: LR 0.84 p 0.358
+  Bayes (flat, rho~U[0,.5]) P(p-2>p+2)=0.813  RD median 0.111  95% CrI [-0.121, 0.332]

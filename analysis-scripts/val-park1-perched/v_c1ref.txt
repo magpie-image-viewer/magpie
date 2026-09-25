@@ -1,0 +1,8 @@
+stage-2 bursts with frames 86 ; pre-t0 bursts 80 images 151 rater rows 187
+judged images 137 bursts 75 runs 14 rows Counter({'sharp': 115, 'soft': 56, 'cant_judge': 16})
+af_on_bird_pre Counter({'yes': 80}) takeoff Counter({'yes': 78, 'unclear': 2})
+REF-copy frames by stage-1 main-rater call on that frame: {('sharp', '1to1'): 30, ('cant_judge', 'wide'): 17, ('sharp', 'wide'): 2}
+   ('sharp', '1to1'): stage-2 sharp share 0.93 n 30
+   ('cant_judge', 'wide'): stage-2 sharp share 0.50 n 12
+   ('sharp', 'wide'): stage-2 sharp share 1.00 n 2
+non-REF pre-t0 frames by stage-1 call: {('cant_judge', 'wide'): 48, ('sharp', 'wide'): 23, ('sharp', '1to1'): 8, ('soft', '1to1'): 15, ('cant_judge', '1to1'): 7, ('soft', 'wide'): 1}

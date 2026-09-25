@@ -1,0 +1,15 @@
+estimator cen; steps |dStrip| >= 10 mm between box-on flight stills; EXIF lag-aligned per batch
+group                               steps   tk   gain  95% CI (takeoff bootstrap)   | reference: batch fit slope fd~zf is 0.69-0.91
+all                                  5849  402   0.80  [0.77, 0.82]
+continuing (no reversal next/prev)   5159  399   0.79  [0.76, 0.82]
+alternating, outside F1 episodes      422  140   0.84  [0.72, 0.93]
+inside F1 zig-zag episodes            268   72   0.81  [0.68, 0.99]
+
+by batch (all / continuing / alternating / in-episode):
+batch10 [np.float64(0.92), np.float64(0.82), np.float64(1.02), np.float64(2.17)] [457, 407, 26, 24]
+batch11 [np.float64(0.78), np.float64(0.81), np.float64(0.77), np.float64(0.69)] [1263, 1067, 122, 74]
+batch12 [np.float64(0.85), np.float64(0.82), np.float64(0.93), np.float64(0.87)] [768, 660, 66, 42]
+batch13 [np.float64(0.83), np.float64(0.77), np.float64(1.14), np.float64(0.93)] [956, 833, 70, 53]
+batch14 [np.float64(0.84), np.float64(0.85), np.float64(0.81), np.float64(0.79)] [1809, 1629, 116, 64]
+batch15 [np.float64(0.4), np.float64(0.46), np.float64(-0.42), nan] [379, 366, 10, 3]
+batch7 [np.float64(0.37), np.float64(0.39), np.float64(0.0), np.float64(0.0)] [217, 197, 12, 8]

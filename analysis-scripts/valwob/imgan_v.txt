@@ -1,0 +1,37 @@
+errors 0
+n with metrics 1979 of 1979
+
+(4a) sensitivity: grid SNR (log10 peak/ring) and amplitude by |defocus at the box| (DOF/2 units), all sampled stills
+                n  snr_med  amp_med  chroma_med
+db                                             
+[0.0, 0.5)    724   3.1867   0.0131      0.0472
+[0.5, 1.0)    483   2.8002   0.0054      0.0475
+[1.0, 2.0)    430   2.5250   0.0035      0.0437
+[2.0, 4.0)    273   1.4065   0.0007      0.0410
+[4.0, 100.0)   69   0.8114   0.0003      0.0411
+   perched sanity: {'grid': 3.135, 'box_amp1': 0.015, 'absdef': 0.296}
+   aliased (pitch1 < 2 px) share by u tercile: {'t1': 0.51, 't2': 0.03, 't3': 0.0}
+
+(4b) share in focus (|def_box| <= 1): pre3 0.53 (n 197), pre2 0.55 (n 200), pre1 0.45 (n 200), onset 0.40 (n 202), ctl 0.68 (n 1100)
+   median |def_box|: pre3 0.91, pre2 0.89, pre1 1.19, onset 1.25, ctl 0.65
+
+(4c) conditioned test: stills IN FOCUS at the box (|def| <= 1). Case = pre-onset stills (a-3..a-1) or onset; control = far from episodes.
+     difference in grid SNR / amplitude / chroma, stratified by batch x box-u tercile x |def| (0-0.5, 0.5-1); bootstrap over takeoffs
+   pre a-3..a-1  grid      : cases 304 (93 tk) vs controls 749: diff +0.0522 [-0.0605, +0.1687] (control median 3.1704)
+   pre a-3..a-1  box_amp1  : cases 304 (93 tk) vs controls 749: diff +0.0011 [-0.0008, +0.0031] (control median 0.0117)
+   pre a-3..a-1  box_chroma: cases 304 (93 tk) vs controls 749: diff -0.0027 [-0.0056, +0.0006] (control median 0.0468)
+   pre1 only     grid      : cases  90 (61 tk) vs controls 749: diff +0.0967 [-0.0746, +0.2585] (control median 3.1704)
+   pre1 only     box_amp1  : cases  90 (61 tk) vs controls 749: diff +0.0010 [-0.0016, +0.0039] (control median 0.0117)
+   pre1 only     box_chroma: cases  90 (61 tk) vs controls 749: diff -0.0028 [-0.0063, +0.0013] (control median 0.0468)
+   onset         grid      : cases  81 (64 tk) vs controls 749: diff -0.0516 [-0.2492, +0.1240] (control median 3.1704)
+   onset         box_amp1  : cases  81 (64 tk) vs controls 749: diff -0.0016 [-0.0041, +0.0008] (control median 0.0117)
+   onset         box_chroma: cases  81 (64 tk) vs controls 749: diff +0.0010 [-0.0030, +0.0050] (control median 0.0468)
+
+(4d) in-focus stills: share that are pre-onset, by grid tercile (within batch x u tercile): {'low': 0.274, 'mid': 0.289, 'high': 0.303}  n {'low': 350, 'mid': 346, 'high': 357}
+   in-focus stills, share pre-onset: aliased (pitch1<2) 0.240 (n 225), resolved 0.302 (n 828)
+
+(4e) unconditional (all |def|), stratified by batch x u tercile only: 
+   pre a-3..a-1  grid   : diff -0.165 [-0.295, -0.041]
+   pre a-3..a-1  absdef : diff +0.398 [+0.236, +0.581]
+   onset         grid   : diff -0.258 [-0.400, -0.103]
+   onset         absdef : diff +0.758 [+0.542, +0.976]

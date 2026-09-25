@@ -1,0 +1,45 @@
+== KM, box never off the bird since t0 (frames after t0; 33 ms each)
+  all  n=85  S(1) 0.86 S(2) 0.72 S(3) 0.58 S(5) 0.46 S(10) 0.29 S(14) 0.25  median frame 5 (~166 ms)
+  fly  n=43  S(1) 0.84 S(2) 0.70 S(3) 0.47 S(5) 0.33 S(10) 0.07 S(14) 0.02  median frame 3 (~100 ms)
+  hop  n=40  S(1) 0.87 S(2) 0.75 S(3) 0.70 S(5) 0.62 S(10) 0.55 S(14) 0.52  median frame nan (~- ms)
+
+== class at first loss (n=85; S3 eye label where a single box was off the bird)
+  all  perch 28, followed 22, near_clutter 17, trail 9, no_box 5, background 3, unclear 1
+  fly  perch 14, near_clutter 14, trail 8, background 3, no_box 2, followed 1, unclear 1
+  hop  followed 21, perch 13, no_box 3, near_clutter 2, trail 1
+  share perch        0.33 [0.18, 0.45] (run bootstrap)
+  share near_clutter 0.20 [0.09, 0.32] (run bootstrap)
+  share trail        0.11 [0.03, 0.21] (run bootstrap)
+  share followed     0.26 [0.13, 0.44] (run bootstrap)
+
+== first-loss frame (rel) by class: median [IQR], n
+              count   25%   50%   75%
+cls                                  
+background      3.0   8.0  10.0  10.0
+near_clutter   17.0   2.0   4.0   8.0
+no_box          5.0   0.0   1.0   6.0
+perch          28.0   2.0   2.5   3.2
+trail           9.0   3.0   5.0   7.0
+unclear         1.0  13.0  13.0  13.0
+
+== recovery: a later rated frame on the bird (blind rater), and eye class 3 frames after the first loss
+               n  recovered  on_at_end
+cls                                   
+background     3        1.0          1
+near_clutter  17        2.0          1
+no_box         5        1.0          1
+perch         28        5.0          2
+trail          9        3.0          1
+unclear        1        0.0          0
+  eye class +3 frames: {'near_clutter': 24, 'perch': 16, 'background': 5, 'nobox': 5, 'unclear': 3, 'on_bird': 2, 'trail': 1}
+
+== box after the first loss (single-box frames to t0+14): share pixel-identical to the previous frame, af_field frozen
+              takeoffs  frames  same  frozen
+cls                                         
+background           3      18  0.67    0.64
+near_clutter        17     128  0.48    0.38
+perch               28     246  0.30    0.20
+trail                9      82  0.44    0.31
+
+== per-takeoff share on the bird (t0..t0+14): distribution
+  quantiles {0.1: 0.08, 0.25: 0.2, 0.5: 0.4, 0.75: 1.0, 0.9: 1.0} | share = 1: 22 | share <= 0.2: 27

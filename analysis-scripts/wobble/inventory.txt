@@ -1,0 +1,36 @@
+Series inventory (status ok stills). Settings = exiftool values stored by af_bird.py (cross-checked in exifcheck.txt)
+batch    series       case         f/   img_w mir hold   tk stills perch   fly  zhead   dof   turn     first-last     types
+batch7   TS+0 AD-2    Case Manual  1.4/1.6  8192   1    0   24    673   179   494    960  35.0  -28.2  18:56:10-18:59:06 {'slow': 5, 'med': 5, 'fast': 5, 'lkaway': 5, 'fast+turn': 4}
+batch7   TS+0 AD+0    Case Manual  1.4   8192   1    0   43   1162   295   867    964  31.2  -28.3  18:59:18-19:09:46 {'slow': 10, 'med': 9, 'fast': 8, 'lkaway': 8, 'fast+turn': 8}
+batch7   TS+0 AD+2    Case Manual  1.4   8192   1    0   11    328   102   226    930  29.1  -26.5  19:02:47-19:04:04 {'slow': 3, 'med': 2, 'fast': 2, 'lkaway': 2, 'fast+turn': 2}
+batch7   TS-2 AD+0    Case Manual  1.4   8192   1    0   14    378   109   269    930  29.0  -31.4  19:05:25-19:07:06 {'slow': 3, 'med': 3, 'fast': 3, 'lkaway': 3, 'fast+turn': 2}
+batch7   TS+2 AD+0    Case Manual  1.4   8192   1    0   15    406   117   289    961  31.0  -30.2  19:09:57-19:11:44 {'slow': 3, 'med': 3, 'fast': 3, 'lkaway': 3, 'fast+turn': 3}
+batch10  TS+0 AD-2    Case Manual  1.4   8192   1    0   18   1689   107  1582   1043  36.6  -34.6  21:55:16-21:57:54 {'wander': 4, 'zigzag': 4, 'stopgo': 4, 'dart': 3, 'hover': 3}
+batch11  TS+0 AD+0    Case Manual  1.4   8192   1    0   42   3924   183  3741    967  31.4  -33.9  22:40:44-22:50:45 {'wander': 9, 'zigzag': 9, 'stopgo': 8, 'dart': 8, 'hover': 8}
+batch11  TS+0 AD+2    Case Manual  1.4   8192   1    0    9    857    42   815    954  30.6  -32.9  22:51:03-22:53:02 {'wander': 2, 'zigzag': 2, 'stopgo': 2, 'dart': 2, 'hover': 1}
+batch12  TS+0 AD+2    Case Manual  1.4   8192   1    0   33   3124   250  2874    894  26.8  -32.4  22:54:39-23:03:23 {'hover': 7, 'wander': 7, 'zigzag': 7, 'stopgo': 6, 'dart': 6}
+batch13  TS+0 AD-2    Case Manual  1.4/1.6  8192   1    0   26   2426   125  2301    907  28.1  -27.7  00:51:03-01:00:49 {'wander': 7, 'zigzag': 5, 'stopgo': 5, 'dart': 5, 'hover': 4}
+batch13  TS+0 AD+2    Case Manual  1.4   8192   1    0   18   1668   156  1512    910  27.8  -27.3  00:54:59-01:04:40 {'zigzag': 4, 'stopgo': 4, 'dart': 4, 'hover': 4, 'wander': 2}
+batch13  TS+0 AD+0    Case Manual  1.4   8192   1    0   11   1006    49   957    910  27.8  -27.3  01:01:15-01:04:25 {'wander': 3, 'stopgo': 2, 'dart': 2, 'hover': 2, 'zigzag': 2}
+batch14  TS+0 AD-2    Case Manual  1.4   8192   1    0   47   2850   270  2580    885  26.3  -37.5  02:12:43-02:34:58 {'dart': 46, 'lkaway': 1}
+batch14  TS+0 AD+2    Case Manual  1.4   8192   1    0   45   2764   240  2524    888  26.5  -37.6  02:13:56-02:33:42 {'dart': 45}
+batch15  TS-2 AD+0    Case Manual  1.4   6000   1    0   40   1172   255   917    808  21.9  -36.6  03:49:41-04:00:15 {'slow': 21, 'med': 19}
+batch15  TS+2 AD+0    Case Manual  1.4   6000   1    0   44   1312   315   997    806  21.9  -36.7  03:49:53-04:00:29 {'med': 23, 'slow': 21}
+
+Time order of takeoffs per batch (runs of the same series, capture order): series x n_takeoffs
+batch7: 6 runs: +0/-2x24 | +0/+0x27 | +0/+2x11 | -2/+0x14 | +0/+0x16 | +2/+0x15
+batch10: 1 runs: +0/-2x18
+batch11: 2 runs: +0/+0x42 | +0/+2x9
+batch12: 1 runs: +0/+2x33
+batch13: 9 runs: +0/-2x15 | +0/+2x8 | +0/-2x5 | +0/+2x6 | +0/-2x6 | +0/+0x10 | +0/+2x3 | +0/+0x1 | +0/+2x1
+batch14: 11 runs: +0/-2x5 | +0/+2x5 | +0/-2x5 | +0/+2x15 | +0/-2x5 | +0/+2x5 | +0/-2x15 | +0/+2x10 | +0/-2x10 | +0/+2x10 | +0/-2x7
+batch15: 40 runs: -2/+0x2 | +2/+0x4 | -2/+0x2 | +2/+0x2 | -2/+0x3 | +2/+0x2 | -2/+0x2 | +2/+0x1 | -2/+0x1 | +2/+0x2 | -2/+0x2 | +2/+0x2 | -2/+0x2 | +2/+0x2 | -2/+0x2 | +2/+0x3 | -2/+0x2 | +2/+0x2 | -2/+0x2 | +2/+0x2 | -2/+0x2 | +2/+0x2 | -2/+0x2 | +2/+0x2 | -2/+0x2 | +2/+0x2 | -2/+0x2 | +2/+0x2 | -2/+0x2 | +2/+0x2 | -2/+0x2 | +2/+0x2 | -2/+0x2 | +2/+0x2 | -2/+0x2 | +2/+0x4 | -2/+0x2 | +2/+0x2 | -2/+0x2 | +2/+0x2
+
+Per-batch f-number blocks and distance drift (takeoff median z_head by time quartile)
+batch7 960 960 925 920
+batch10 1035 1053 1030 1084
+batch11 940 995 979 953
+batch12 873 908 893 910
+batch13 896 918 902 920
+batch14 904 872 876 902
+batch15 802 805 814 825

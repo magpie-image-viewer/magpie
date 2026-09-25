@@ -1,0 +1,16 @@
+perched bursts 212; bursts whose square share changes by > 0.1 between rules: 12
+
+L-B3 within species: r(log(fl/distance), square share) exact rule | 2 % rule
+  blue tit                   n  53  r -0.00 | +0.02
+  great spotted woodpecker   n  22  r +0.21 | +0.22
+  great tit                  n  16  r +0.25 | +0.24
+  hooded crow                n  39  r +0.53 | +0.55
+  tree sparrow               n   8  r +0.24 | +0.24
+  white wagtail              n  45  r +0.33 | +0.36
+  positive: exact 5/6, 2 % rule 6/6
+
+L-B4 pre-t0 minus no-takeoff square share, within runs: exact -0.196 (15 runs) | 2 % rule -0.210
+L-B4 flicker pre-t0 minus no-takeoff within runs (exact rule): +1.17 /s (15 runs)
+L-B4 flicker pre-t0 minus no-takeoff within runs (2 % rule): +1.27 /s (15 runs)
+L-B5 (exact rule): bursts with both 89: body 0.095 vs square 0.042, diff +0.052 [0.006 0.114]
+L-B5 (2 % rule): bursts with both 86: body 0.098 vs square 0.041, diff +0.057 [0.009 0.117]

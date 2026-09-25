@@ -1,0 +1,16 @@
+stage-2 bursts with frames 86 ; pre-t0 bursts 80 images 151 rater rows 187
+judged images 137 bursts 75 runs 14 rows Counter({'sharp': 115, 'soft': 56, 'cant_judge': 16})
+af_on_bird_pre Counter({'yes': 80}) takeoff Counter({'yes': 78, 'unclear': 2})
+geometry cols ['B', 'frame', 'kind', 'x0', 'y0', 'x1', 'y1', 'tx', 'ty', 'zones', 'one', 'jw', 'jh', 'mp', 'target_in_ref', 'dist']
+t0-2: rows 92 ratings {'sharp': 68, 'cant_judge': 6, 'soft': 18} blur(soft) {'defocus': 7, 'motion': 2, 'unclear': 9} reasons {'cut_off': 1, 'hidden': 5}
+    crop MP median 0.61, share > 1.15 MP 0.25, n 92
+    S1: sharp 0.92 n 25
+    S2: sharp 0.76 n 21
+    S3: sharp 0.81 n 21
+    S4: sharp 0.63 n 19
+t0-1: rows 95 ratings {'soft': 38, 'sharp': 47, 'cant_judge': 10} blur(soft) {'unclear': 17, 'defocus': 16, 'motion': 5} reasons {'hidden': 6, 'other': 1, 'cut_off': 2, 'not_in_crop': 1}
+    crop MP median 0.61, share > 1.15 MP 0.23, n 95
+    S1: sharp 0.58 n 24
+    S2: sharp 0.48 n 23
+    S3: sharp 0.77 n 22
+    S4: sharp 0.31 n 16

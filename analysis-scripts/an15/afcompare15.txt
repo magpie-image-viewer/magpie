@@ -1,0 +1,41 @@
+### python3 af_compare.py cr3/batch15/bird_frames.csv
+series                         n    first loss ms [95%] lag 100-200 lag 200-300     bird2  in frame  frozen  at ms  speed
+Case Manual TS -2 AD 0        40      388 [ 367- 409]             12          35    0   0%    0     40%    342   1.01
+Case Manual TS 2 AD 0         44      378 [ 352- 404]             13          39    0   0%    0     41%    300   1.01
+
+focus (turned monitor)         n    first soft ms [95%] in focus 0-300 focus lag
+Case Manual TS 2 AD 0         44      222 [ 190- 257]               69%        30
+Case Manual TS -2 AD 0        40      213 [ 195- 231]               72%        24
+
+twigs                        takeoffs crossings box on bird at twig on bird right after if lost, back ms
+Case Manual TS -2 AD 0             40        63                 89%                 63%              600
+Case Manual TS 2 AD 0              44        70                 83%                 66%              600
+
+### python3 af_compare.py cr3/batch15/bird_frames.csv --from R52_4107   (flights 5-84)
+series                         n    first loss ms [95%] lag 100-200 lag 200-300     bird2  in frame  frozen  at ms  speed
+Case Manual TS -2 AD 0        38      385 [ 363- 407]             12          36    0   0%    0     42%    342   1.01
+Case Manual TS 2 AD 0         42      382 [ 356- 409]             14          39    0   0%    0     40%    300   1.01
+
+focus (turned monitor)         n    first soft ms [95%] in focus 0-300 focus lag
+Case Manual TS 2 AD 0         42      224 [ 189- 262]               69%        29
+Case Manual TS -2 AD 0        38      215 [ 195- 232]               72%        23
+
+twigs                        takeoffs crossings box on bird at twig on bird right after if lost, back ms
+Case Manual TS -2 AD 0             38        59                 89%                 63%              600
+Case Manual TS 2 AD 0              42        67                 84%                 67%              600
+
+### python3 af_compare.py cr3/batch7/bird_frames.csv --from R52_2339
+series                         n    first loss ms [95%] lag 100-200 lag 200-300     bird2  in frame  frozen  at ms  speed
+Case Manual TS 0 AD 0         16      261 [ 232- 288]             26          62    0   0%    0     88%    274   1.02
+Case Manual TS -2 AD 0        14      259 [ 225- 304]             31          48    0   0%    0     71%    284   1.00
+Case Manual TS 2 AD 0         15      229 [ 206- 247]             31          58    0   0%    0     73%    256   1.02
+
+focus (turned monitor)         n    first soft ms [95%] in focus 0-300 focus lag
+Case Manual TS 2 AD 0         15      185 [ 169- 197]               55%        66
+Case Manual TS -2 AD 0        14      179 [ 132- 228]               56%        56
+Case Manual TS 0 AD 0         16      179 [ 162- 191]               56%        62
+
+twigs                        takeoffs crossings box on bird at twig on bird right after if lost, back ms
+Case Manual TS -2 AD 0             13        16                 64%                 38%              600
+Case Manual TS 0 AD 0              15        18                 73%                 22%              600
+Case Manual TS 2 AD 0              15        16                 56%                  0%              600

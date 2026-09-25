@@ -1,0 +1,8 @@
+              n  with_gap  dur_med  dur_max
+arm   prim                                 
+False False  19         1     0.44     0.47
+      True   18         1     0.47     0.61
+True  False  16         0     0.47     0.47
+      True    8         1     0.47     0.56
+primary bursts with a gap in the window: [[251, False, 1, 0.6099999999996726, 15], [273, True, 1, 0.5600000000004002, 15]]
+primary without windows that contain a capture gap: n 17/7 diff -0.004 p 0.981

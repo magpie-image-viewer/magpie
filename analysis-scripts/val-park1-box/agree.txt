@@ -1,0 +1,96 @@
+
+== S3 first-loss class: n 29
+exact agreement 18/29 = 0.62 [0.44, 0.77]; kappa 0.45 [0.21, 0.68]
+lenient (analyst = my label or my alt) 24/29 = 0.83
+collapsed ['clutter', 'perch', 'trail']: 18/29 = 0.62; kappa 0.43 [0.17, 0.67]
+confusion (rows = validator, cols = analyst):
+analyst       background  near_clutter  perch  trail  unclear
+validator                                                    
+background             1             0      0      0        1
+near_clutter           0             3      1      0        0
+perch                  0             1     10      2        0
+trail                  0             4      2      4        0
+marginals validator: {'perch': np.int64(13), 'trail': np.int64(10), 'near_clutter': np.int64(4), 'background': np.int64(2)}  analyst: {'perch': np.int64(13), 'near_clutter': np.int64(8), 'trail': np.int64(6), 'unclear': np.int64(1), 'background': np.int64(1)}
+  sure: 10/11 agree
+  borderline: 8/18 agree
+
+== S3 +3 frame class (panels with a +3 frame): n 27
+exact agreement 22/27 = 0.81 [0.63, 0.92]; kappa 0.75 [0.52, 0.94]
+collapsed ['clutter', 'perch', 'trail']: 22/27 = 0.81; kappa 0.73 [0.48, 0.93]
+confusion (rows = validator, cols = analyst):
+analyst       background  near_clutter  nobox  on_bird  perch  trail  unclear
+validator                                                                    
+background             1             0      0        0      0      0        1
+near_clutter           0             9      0        0      2      0        0
+nobox                  0             0      3        0      0      0        0
+on_bird                0             0      0        2      0      0        0
+perch                  0             1      0        0      6      0        0
+trail                  0             1      0        0      0      1        0
+marginals validator: {'near_clutter': np.int64(11), 'perch': np.int64(7), 'nobox': np.int64(3), 'trail': np.int64(2), 'background': np.int64(2), 'on_bird': np.int64(2)}  analyst: {'near_clutter': np.int64(11), 'perch': np.int64(8), 'nobox': np.int64(3), 'on_bird': np.int64(2), 'trail': np.int64(1), 'unclear': np.int64(1), 'background': np.int64(1)}
+  sure: 10/11 agree
+  borderline: 12/16 agree
+
+== S1 square-box position: n 16
+exact 12/16 = 0.75 [0.51, 0.90]; kappa 0.68 [0.42, 0.91]
+lenient 12/16
+eye-or-head vs not: 16/16 agree; validator eye-or-head 10/16, analyst 10/16; kappa 1.00
+analyst     eye  head  off_object  part_body
+validator                                   
+body          0     0           0          3
+eye           5     1           0          0
+head          0     4           0          0
+off_object    0     0           3          0
+
+S3 disagreements:
+ CJQV  me trail (alt perch, borderline) | analyst perch
+     me: box moved ~0.7 box up-left onto pine stem where body was; bird 0.3 box away up-left
+     an: woodpecker flies up-left; box on the pine stem it clung to; +3 orange points
+ CUWW  me trail (alt perch, borderline) | analyst near_clutter
+     me: box moved 0.6 box down-right with the bird; tail touches box corner
+     an: blue tit flies down-right; box moves onto leaves toward it - not touching
+ DVUZ  me trail (alt near_clutter, sure) | analyst near_clutter
+     me: magpie in willow; box moved up with bird; tail touches top edge
+     an: magpie rises in willow; box on foliage below it - not touching
+ GBFC  me trail (alt near_clutter, borderline) | analyst perch
+     me: small throat box -> larger box on dark bg + hanging leaf toward flight dir; bird ~0.3 box outside
+     an: blue tit leaves; box grows at the spot; +3 on leaves above it
+ JCAM  me perch (alt near_clutter, borderline) | analyst trail
+     me: box moved 0.6 box right onto leaves where the right wing was; bird went up-left; +3 same place
+     an: great tit hops with open wings; box on leaves with a wing at its edge; +3 on leaves
+ LBVE  me background (alt near_clutter, borderline) | analyst unclear
+     me: large body box -> tiny square box ~1.5 t0-1 box sizes up on a dark out-of-focus gap by a stem; bird nowhere in a 4000 px crop (extra view); looks like a jump
+     an: small box at the top of the view on foliage far from the perch; bird not visible
+ MLGN  me perch (alt trail, borderline) | analyst trail
+     me: body box barely moved (0.1 box); tit dropped down-right with tail at the right edge; +3 box moved down-right onto twigs/leaves with the bird gone
+     an: blue tit drops right; box shifted toward it - touching its tail; +3 on twigs
+ PDFQ  me near_clutter (alt perch, borderline) | analyst perch
+     me: box grew and moved 0.5 box up-right onto brown chestnut leaves next to the perch; bird gone
+     an: great tit leaves from behind a leaf; box grows over the leaves at the spot
+ XXGX  me trail (alt near_clutter, borderline) | analyst near_clutter
+     me: head box moved ~2 box left and grew onto needles/dark bg between the diving woodpecker's wing tip and tail (0.25-0.3 box gaps); +3 on a pine branch with the bird gone
+     an: woodpecker drops left; box on pine needles between the spot and the bird
+ YXNT  me trail (alt perch, borderline) | analyst near_clutter
+     me: box moved 0.5 box left (partly flight dir) onto leaves by the head spot; tit 0.2 box below; +3 box on leaves down-right with the bird gone
+     an: blue tit flies down-left; box moves onto twigs/leaves - not touching the bird
+ ZAZA  me perch (alt near_clutter, borderline) | analyst near_clutter
+     me: t0-1 box is a tiny square on the tit's FOOT; first loss = large box on the perch twig + leaves containing the t0-1 spot; bird gone; no +3 panel
+     an: t0-1 box on the tit's foot; after takeoff a large box on the leaves above the twig
+
+S1 disagreements:
+ AGTM me body (alt feet_perch) | analyst part_body | an: blue tit belly edge plus a leaf and red stem; head outside above
+ DEJH me eye (alt nan) | analyst head | an: woodpecker face behind pine needles; eye not clear
+ NLHB me body (alt head) | analyst part_body | an: great tit breast mostly covered by a chestnut leaf inside the box
+ TYLY me body (alt nan) | analyst part_body | an: hooded crow back/wings/tail; head outside the box
+
+S3 class shares, analyst all 58: {'perch': np.int64(28), 'near_clutter': np.int64(17), 'trail': np.int64(9), 'background': np.int64(3), 'unclear': np.int64(1)}
+S3 class shares, analyst on my 29: {'perch': np.int64(13), 'near_clutter': np.int64(8), 'trail': np.int64(6), 'unclear': np.int64(1), 'background': np.int64(1)}  mine on 29: {'perch': np.int64(13), 'trail': np.int64(10), 'near_clutter': np.int64(4), 'background': np.int64(2)}
+
+== S1 with part_body == body (vocabulary, not a disagreement)
+exact 15/16 = 0.94 [0.72, 0.99]; kappa 0.91 [0.71, 1.00]
+
+== S3 perch / moved-off (clutter+trail+background) / other: 22/29 = 0.76 [0.58, 0.88]; kappa 0.53 [0.21, 0.79]
+analyst    moved  other  perch
+validator                     
+moved         12      1      3
+perch          3      0     10
+among 12 panels both call moved-off: trail vs clutter agreement 8/12

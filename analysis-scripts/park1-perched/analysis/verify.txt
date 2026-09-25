@@ -1,0 +1,10 @@
+E1 main bursts 114
+ok   E1 main mean p_b (vs bursts_e1.csv): independent 0.727047  analysis 0.727047
+ok   E1 main n bursts: independent 114.000000  analysis 114.000000
+     E1 pooled image share: independent 0.7170
+     E3 pooled: box-off 0.3571 (42 images) - box-on 0.7170 = -0.3599
+     calibration Fleiss kappa (3 cat, 30 images): 0.7608
+     control agreement sharp vs soft: 0.8750 over 24 controls
+     C4 Spearman rho(log distance, p_b): -0.1247
+     C5 run level: 6 TS+2 vs 8 TS-2 runs, diff -0.0466, exact p 0.5754 over 3003 splits
+VERIFY: all compared values equal

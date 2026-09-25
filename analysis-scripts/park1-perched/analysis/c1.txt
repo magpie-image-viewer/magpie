@@ -1,0 +1,55 @@
+stage-2 bursts 86; with a pre-t0 image 80; pre-t0 images 151 (187 rater rows); ratings {'sharp': 115, 'soft': 56, 'cant_judge': 16}
+  takeoff yes / unclear bursts: {'yes': 78, 'unclear': 2}; af_on_bird_pre: {'yes': 80}
+  pre-t0 images that are the REF frame: 49; crops > 1.15 MP: 39; capped (side >= 1400): 10
+
+=== C1 main (declared) ===
+pre-t0 - perched subject-box: pre-t0 0.664 (137 images, 75 bursts, 14 runs) vs perched 0.717 (531 images, 119 bursts): diff -0.053 [-0.155, +0.050]
+  burst-label permutation (not declared, descriptive): p 0.2587
+  per-burst means (descriptive): pre-t0 0.660 (n 75) vs perched 0.722 (n 119)
+
+=== declared sensitivities ===
+all perched images (pass A + rescues): pre-t0 0.664 (137 images, 75 bursts, 14 runs) vs perched 0.691 (573 images, 122 bursts): diff -0.026 [-0.130, +0.079]
+runs holding both kinds (14 runs: [1, 3, 4, 5, 7, 8, 9, 10, 11, 12, 15, 16, 18, 19]): pre-t0 0.664 (137 images, 75 bursts, 14 runs) vs perched 0.721 (377 images, 87 bursts): diff -0.057 [-0.163, +0.051]
+  burst labels permuted within run: pooled diff -0.057, p 0.3308
+  run-weighted mean of within-run differences (weights = images): -0.106; per run: run 1 -0.28 (4 vs 17 bursts); run 3 +0.15 (3 vs 6 bursts); run 4 -0.24 (12 vs 12 bursts); run 5 -0.42 (6 vs 3 bursts); run 7 -0.40 (3 vs 2 bursts); run 8 -0.27 (7 vs 1 bursts); run 9 -0.20 (5 vs 1 bursts); run 10 +0.29 (8 vs 2 bursts); run 11 -0.12 (12 vs 13 bursts); run 12 +0.01 (6 vs 16 bursts); run 15 +0.41 (2 vs 2 bursts); run 16 +0.45 (2 vs 4 bursts); run 18 -0.21 (3 vs 7 bursts); run 19 -0.25 (2 vs 1 bursts)
+
+=== post hoc (not declared) ===
+pre-t0 images that are the REF frame, by position: {-2.0: {'sum': 19, 'size': 74}, -1.0: {'sum': 30, 'size': 77}}
+drop pre-t0 frames that are the REF frame: pre-t0 0.591 (93 images, 66 bursts, 14 runs) vs perched 0.717 (531 images, 119 bursts): diff -0.126 [-0.243, -0.009]
+crops <= 1.15 MP only: pre-t0 0.731 (104 images, 59 bursts, 14 runs) vs perched 0.717 (531 images, 119 bursts): diff +0.014 [-0.093, +0.116]
+uncapped crops only (side < 1400): pre-t0 0.680 (128 images, 72 bursts, 14 runs) vs perched 0.717 (531 images, 119 bursts): diff -0.037 [-0.137, +0.062]
+TS -2 / TS +2 at A/D +2 only: pre-t0 0.615 (96 images, 52 bursts, 10 runs) vs perched 0.717 (531 images, 119 bursts): diff -0.102 [-0.220, +0.011]
+takeoff = yes only: pre-t0 0.684 (133 images, 73 bursts, 14 runs) vs perched 0.717 (531 images, 119 bursts): diff -0.033 [-0.137, +0.071]
+stage-2 second-session ratings dropped: pre-t0 0.651 (131 images, 72 bursts, 14 runs) vs perched 0.717 (531 images, 119 bursts): diff -0.066 [-0.173, +0.038]
+bursts whose REF missed the head dropped (§8.8 a1+a2): pre-t0 0.689 (103 images, 56 bursts, 13 runs) vs perched 0.717 (531 images, 119 bursts): diff -0.028 [-0.142, +0.081]
+only t0-1: pre-t0 0.572 (69 images, 69 bursts, 14 runs) vs perched 0.717 (531 images, 119 bursts): diff -0.145 [-0.272, -0.019]
+only t0-2: pre-t0 0.757 (68 images, 68 bursts, 14 runs) vs perched 0.717 (531 images, 119 bursts): diff +0.040 [-0.075, +0.150]
+only t0-1, REF frames dropped: pre-t0 0.440 (42 images, 42 bursts, 14 runs) vs perched 0.717 (531 images, 119 bursts): diff -0.277 [-0.429, -0.119]
+only t0-2, REF frames dropped: pre-t0 0.716 (51 images, 51 bursts, 14 runs) vs perched 0.717 (531 images, 119 bursts): diff -0.001 [-0.136, +0.124]
+TS +-2 at A/D +2 on both sides: pre-t0 0.615 (96 images, 52 bursts, 10 runs) vs perched 0.723 (430 images, 97 bursts): diff -0.109 [-0.230, +0.009]
+within TS-2 AD+2: pre-t0 0.632 (57 images, 32 bursts, 7 runs) vs perched 0.723 (206 images, 47 bursts): diff -0.092 [-0.248, +0.065]
+within TS+2 AD+2: pre-t0 0.590 (39 images, 20 bursts, 3 runs) vs perched 0.723 (224 images, 50 bursts): diff -0.133 [-0.318, +0.049]
+
+lens distance, median [IQR]: pre-t0 bursts 9.8 [8.2-15.6] m; perched E1 bursts 12.6 [9.4-20.1] m
+  band <8: pre-t0 0.621 (29 img, 17 bursts) perched 0.808 (73 img, 17 bursts)
+  band 8-16: pre-t0 0.667 (78 img, 42 bursts) perched 0.710 (259 img, 56 bursts)
+  band 16-40: pre-t0 0.692 (13 img, 7 bursts) perched 0.713 (136 img, 32 bursts)
+  band >40: pre-t0 0.706 (17 img, 9 bursts) perched 0.647 (63 img, 14 bursts)
+  band-weighted pre-t0 - perched (post hoc): -0.048
+
+=== post hoc: stage-2 sharp share by frame position (all 86 stage-2 bursts with frames; same S raters) ===
+  t0-2..t0-1    : pooled sharp 0.664 [0.574, 0.752] (137 images, 75 bursts)
+  t0..t0+4      : pooled sharp 0.599 [0.484, 0.699] (167 images, 61 bursts)
+  t0+5..t0+9    : pooled sharp 0.698 [0.579, 0.801] (129 images, 34 bursts)
+  t0+10..t0+14  : pooled sharp 0.705 [0.532, 0.854] (105 images, 27 bursts)
+  window t0..t0+14 pooled: 0.658 (401 images, 66 bursts); minus pre-t0: -0.006 [-0.119, +0.101] (bursts resampled jointly)
+  window pooled, TS-2 AD+2: 0.656 (216 images, 31 bursts)
+  window pooled, TS+2 AD+2: 0.686 (98 images, 17 bursts)
+  window t0..t0+14 (all stage-2 bursts) vs perched subject-box: window 0.658 (401 images, 66 bursts, 14 runs) vs perched 0.717 (531 images, 119 bursts): diff -0.059 [-0.162, +0.035]
+  window vs perched, within TS-2 AD+2: window 0.656 (216 images, 31 bursts, 7 runs) vs perched 0.723 (206 images, 47 bursts): diff -0.067 [-0.212, +0.070]
+  window vs perched, within TS+2 AD+2: window 0.686 (98 images, 17 bursts, 3 runs) vs perched 0.723 (224 images, 50 bursts): diff -0.037 [-0.250, +0.122]
+  (phase-B primary, FIELD-PARK1-ANALYSIS §8.3: mean of per-takeoff shares with >= 5 judged frames, 0.662 TS-2 / 0.688 TS+2)
+
+=== post hoc: t0-1 minus t0-2 within burst (stage 2, same raters) ===
+  all pre-t0 images: bursts with both 62, t0-1 0.573 vs t0-2 0.766: -0.194 [-0.323, -0.065], sign-flip p 0.0065
+  REF frames dropped: bursts with both 27, t0-1 0.389 vs t0-2 0.648: -0.259 [-0.481, -0.037], sign-flip p 0.0671

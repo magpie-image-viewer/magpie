@@ -1,0 +1,12 @@
+bursts 500 mm f/7.1 bare, >= 5 lens frames: 135 (18 runs), distance 6.4-79.8 m
+  log step_mm on log distance: slope 1.50 [1.17, 1.72]  (2 = constant in DOF units; tag quantisation grows with distance too)
+  log sd_mm on log distance: slope 1.85 [1.45, 2.15]  (2 = constant in DOF units; tag quantisation grows with distance too)
+  exc1: 41 episodes, log |peak| mm on log distance: slope 2.28 [2.15, 2.64]
+  exc05: 109 episodes, log |peak| mm on log distance: slope 2.10 [1.98, 2.42]
+                bursts  step_mm   sd_mm   dof_mm  med_step_dof  sd_dof
+band                                                                  
+(0.0, 8.0]          31    11.07   15.20    87.10          0.13    0.20
+(8.0, 12.0]         45    17.39   27.66   144.16          0.12    0.20
+(12.0, 16.0]        20    23.33   72.83   270.76          0.08    0.26
+(16.0, 25.0]        23    50.90   96.59   725.98          0.07    0.13
+(25.0, 1000.0]      16   217.44  753.19  4755.20          0.05    0.16

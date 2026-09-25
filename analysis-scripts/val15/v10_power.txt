@@ -1,0 +1,19 @@
+(1) analyst scenario (centred on pooled rate, clipped):
+   RD +0.00: power 0.038  (rates -2 [0.88 0.45], +2 [0.88 0.45])
+   RD +0.20: power 0.516  (rates -2 [0.98 0.56], +2 [0.78 0.36])
+   RD +0.28: power 0.799  (rates -2 [1.  0.6], +2 [0.74 0.32])
+   RD +0.38: power 0.951  (rates -2 [1.   0.66], +2 [0.68 0.28])
+(2) TS -2 at observed rates, TS +2 lower by delta in both types:
+   RD +0.20: power 0.460
+   RD +0.25: power 0.661
+   RD +0.30: power 0.829
+   RD +0.38: power 0.967
+(3) batch-7-shaped: TS +2 slow drops to X, medium unchanged (0.45 both):
+   slow TS+2 0.3 vs TS-2 0.90: power 0.765
+   slow TS+2 0.5 vs TS-2 0.90: power 0.406
+   slow TS+2 0.6 vs TS-2 0.90: power 0.248
+   slow TS+2 0.7 vs TS-2 0.90: power 0.120
+(4) medium-only effect, slow 0.875 both:
+   medium RD +0.20: power 0.144
+   medium RD +0.30: power 0.304
+   medium RD +0.40: power 0.507
