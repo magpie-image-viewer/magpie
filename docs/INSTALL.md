@@ -138,7 +138,37 @@ $R52_DATA/_venv_det/bin/python -m pip install -r requirements-viewer.txt onnxrun
 | `onnxruntime-openvino` | Intel CPU, GPU, NPU | Linux, Windows |
 | ROCm / MIGraphX builds | AMD on Linux (fragile on integrated GPUs) | Linux |
 
-Only the CPU provider was tested. A provider that fails to initialise falls back to CPU. The detector does not need a GPU; one helps only for large backfills.
+Of these only the CPU provider was tested. A provider that fails to initialise falls back to CPU. The detector does not need a GPU; one helps only for large backfills.
+
+**GPU backend: ncnn + Vulkan** (`field/det_backend.py`). This is the tested GPU path. It runs the same YOLO11m-seg weights through [ncnn](https://github.com/Tencent/ncnn) on any Vulkan GPU, AMD integrated GPUs included, with no ROCm or CUDA install. It needs three things:
+1. The `ncnn` pip package in the detector environment. Keep `onnxruntime` installed too: it is the fallback.
+2. A working Vulkan driver. On Linux that is Mesa RADV for AMD (packages `vulkan-radeon` and `vulkan-icd-loader` on Arch), or the vendor driver for other GPUs.
+3. The ncnn model files next to the ONNX model: `yolo11m-seg.ncnn.param` and `yolo11m-seg.ncnn.bin` in `r52/_models/`.
+
+```
+python3 -m venv $R52_DATA/_venv_gpu
+$R52_DATA/_venv_gpu/bin/python -m pip install -r requirements-viewer.txt onnxruntime ncnn
+```
+
+To make the ncnn model files, run `field/det_export_ncnn.py` with a Python that has `ultralytics` and `torch` (CPU is enough). It writes `<stem>.ncnn.param` and `<stem>.ncnn.bin` and never overwrites existing files:
+```
+python field/det_export_ncnn.py /path/to/yolo11m-seg.pt --out $R52_DATA/_models
+```
+Do not use a plain `yolo export format=ncnn` model. It fixes the input at 640 × 640, but the detector feeds regions whose short side varies. The script exports with a dynamic input size and cuts the anchor decode out of the graph; `det_backend.py` redoes that decode in numpy.
+
+Backend selection, per process:
+- `R52_DET_BACKEND=auto` (the default) uses ncnn when the package, a Vulkan GPU and the `.ncnn` files are all present. Otherwise it uses onnxruntime with the providers above.
+- `R52_DET_BACKEND=ncnn` does the same, but prints on stderr why it fell back to onnxruntime.
+- `R52_DET_BACKEND=ort` uses onnxruntime only.
+- The detector runs in fp32 by default. `R52_NCNN_FP16=1` (fp16 on the GPU) is faster in places, but it changed the final band of 5 of the 218 rated park1 frames, so do not use it for data that gets compared with ratings.
+- `subject._info['providers']` reports the backend in use: `['ncnn-vulkan']` or the onnxruntime providers. `subject_park1.py` prints it at start.
+- Worker processes share one GPU session. `subject_park1.py` opens the ncnn session in the main process and serves it to its workers over a private local socket (`det_backend.serve_in_thread`). The workers send the prepared image and decode the result themselves; their providers read `['ncnn-vulkan', 'shared']`. Each ncnn session holds about 450 MiB of GPU memory, so sharing one roughly halves the GPU memory at 4 workers, at the same speed. `R52_DET_SHARE=0` gives every worker its own session instead. Other scripts with a process pool can do the same by calling `det_backend.serve_in_thread(subject.session())` before they create the pool.
+
+*Tested* on 2026-09-25: AMD Radeon 860M iGPU (Krackan, RDNA 3.5), Linux 7.2, Mesa 26.2.2 RADV, Python 3.14.7, ncnn 1.0.20260526, pnnx 20260526, ultralytics 8.4.162. On the 218 rated park1 frames, ncnn fp32 found the same birds as CPU onnxruntime 1.30 fp32. Boxes, masks, `fa_s_bb` and the final bands were identical. With 4 workers, `subject_park1.py`'s per-frame work ran at about 2.4 frames/s on ncnn and 1.0–1.6 frames/s on CPU onnxruntime (2 threads per worker), on a machine shared with other CPU-heavy jobs. The shared session and one session per worker were equally fast (2.41–2.42 against 2.43–2.46 frames/s). The shared session added about 1.1 GiB of GPU memory (VRAM plus GTT), against about 2.0 GiB for four sessions. With 4 workers a full park1 backfill (6879 frames) takes about 48 minutes on ncnn. Windows (Vulkan) and other GPUs (NVIDIA, Intel) are *not yet tested*; `ncnn` has Windows wheels, and the same steps should apply.
+
+Other GPU options measured on this machine and not used:
+- `onnxruntime-webgpu` (WebGPU provider, Vulkan on Linux, D3D12 on Windows) works with the unchanged ONNX model. Every compute node runs on the GPU, but it took about 200 ms per 640 × 640 inference against about 165 ms for ncnn. `subject.py` picks the WebGPU provider automatically when that package replaces `onnxruntime` and ncnn is not in use.
+- ROCm / MIGraphX (`onnxruntime-migraphx`) needs the ROCm system libraries (`/opt/rocm`, HIP runtime). They cannot be installed from pip, so it was not tried.
 
 **Models.** The model files live in `r52/_models/` on the SSD. They are not in the repository.
 - The default is `yolo11m-seg.onnx`, the segmentation model. `yolo11m_dyn640.onnx` and `yolo11m.onnx` (detection only, no mask) are the fallbacks, used in that order.
@@ -152,6 +182,11 @@ Only the CPU provider was tested. A provider that fails to initialise falls back
 | `R52_SUBJECT_MODEL` | model file name(s), comma-separated, first found wins |
 | `R52_ORT_PROVIDERS` | providers in order of preference, e.g. `DmlExecutionProvider,CPUExecutionProvider` |
 | `R52_ORT_THREADS` | threads per onnxruntime session; use 1–2 when many worker processes each hold a session |
+| `R52_DET_BACKEND` | `auto` (default), `ncnn` or `ort`, see *GPU backend* above |
+| `R52_NCNN_MODEL` | path of the `.ncnn.param` file (default: the ONNX model's name with `.ncnn.param`); the `.bin` must be next to it |
+| `R52_NCNN_FP16` | `1`: fp16 on the GPU (default `0`, fp32) |
+| `R52_NCNN_GPU` | Vulkan device index when there are several GPUs |
+| `R52_DET_SHARE=0` | every worker opens its own ncnn GPU session instead of sharing the main process's |
 | `R52_SUBJECT=0` | disables the detector |
 
 Windows, PowerShell *(not yet tested on Windows)*:

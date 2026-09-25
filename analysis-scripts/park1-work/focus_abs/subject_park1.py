@@ -15,7 +15,9 @@ frames (run with nohup and tail the log). --files: a text file of CR3 paths (or
 dir/file names) to limit the run, e.g. for a timing test.
 
 Environment: R52_REPO (default <repo>), R52_MODELS,
-R52_SUBJECT_MODEL, R52_ORT_PROVIDERS, R52_ORT_THREADS (see field/subject.py).
+R52_SUBJECT_MODEL, R52_ORT_PROVIDERS, R52_ORT_THREADS (see field/subject.py);
+R52_DET_BACKEND, R52_DET_SHARE for the ncnn GPU backend (see field/det_backend.py and
+docs/INSTALL.md section 6). With ncnn the workers share the main process's GPU session.
 """
 import argparse, csv, glob, json, os, sys, time
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -90,6 +92,11 @@ def main():
     a = ap.parse_args()
     if not subject.available():
         sys.exit('no detector: onnxruntime or the model is missing (see field/subject.py)')
+    try:                                        # ncnn GPU session: the workers share this one
+        from field import det_backend
+        det_backend.serve_in_thread(subject.session())
+    except ImportError:                         # R52_REPO checkout without det_backend
+        pass
     print(f'detector {subject._info}', flush=True)
     t0 = time.time()
     frames = geometry(a.cache)
