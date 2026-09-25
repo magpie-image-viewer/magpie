@@ -70,6 +70,9 @@ FRAME_COLS = ['file', 'burst', 'i', 't_ms', 'dt_ms', 'time', 'af_mode', 'af_boxe
               'HighISONoiseReduction', 'ServoAFCharacteristics', 'CaseAutoSetting', 'AFTrackingSensitivity',
               'AFAccelDecelTracking', 'AFAreaMode', 'SubjectToDetect', 'EyeDetection', 'WholeAreaTracking',
               'ContinuousDrive']
+SUBJ_COLS = ['subj_box', *focus_abs.SUBJECT_KEYS]   # subject context (field/subject.py), NaN without the detector
+RATE_COLS += SUBJ_COLS
+FRAME_COLS += SUBJ_COLS
 BURST_COLS = ['burst', 'first_file', 'last_file', 'start', 'n', 'dur_ms', 'fps', 'servo', 'case', 'ts', 'ad', 'area',
               'subject', 'eye', 'drive', 'shutter', 'lens', 'fl', 'fnum', 'exp_s', 'iso', 'floor', 'es_ref',
               'ref_scope', 'single', 'head_share', 'sharp', 'sharp_of_tracked', 'band_sharp', 'band_likely', 'band_wrong', 'soft', 'motion', 'bg', 'lost',
@@ -108,15 +111,16 @@ def clean(d):
 
 def rescore(df):
     """p_sharp and band from the stored focus_abs features with the current coefficients"""
-    for c in ('fa_tile75', 'fa_tiles', 'fa_hf', 'fa_ob', 'fa_obn'):
+    for c in ('fa_tile75', 'fa_tiles', 'fa_hf', 'fa_ob', 'fa_obn', 'fa_s_bb', 'fa_s_bbn', 'fa_s_cov'):
         if c not in df:
             df[c] = np.nan
     iso = pd.to_numeric(df.get('iso'), errors='coerce')
     num = lambda c: pd.to_numeric(df[c], errors='coerce')
-    pb = [focus_abs.classify(t, n, h, i, ob, 0 if np.isnan(obn) else obn)
+    pb = [focus_abs.classify(t, n, h, i, ob, 0 if np.isnan(obn) else obn, sbb, sbn, scov)
           if m == 'single' and np.isfinite(h if h is not None else np.nan) else (np.nan, 'nodata')
-          for t, n, h, i, ob, obn, m in zip(num('fa_tile75'), num('fa_tiles'), num('fa_hf'), iso, num('fa_ob'),
-                                            num('fa_obn'), df.af_mode)]
+          for t, n, h, i, ob, obn, sbb, sbn, scov, m in zip(
+              num('fa_tile75'), num('fa_tiles'), num('fa_hf'), iso, num('fa_ob'), num('fa_obn'),
+              num('fa_s_bb'), num('fa_s_bbn'), num('fa_s_cov'), df.af_mode)]
     df['fa_p'] = [p for p, _ in pb]
     df['fa_band'] = [b for _, b in pb]
 

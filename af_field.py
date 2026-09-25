@@ -39,7 +39,8 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from field import burst as B, frame, report   # noqa: E402
 
-CACHE_V = 'f5'     # f4: frame rows carry the focus_abs features (fa_*); f5: + outline blur fa_ob, fa_obn
+CACHE_V = 'f6'     # f4: frame rows carry the focus_abs features (fa_*); f5: + outline blur fa_ob, fa_obn;
+                   # f6: + subject context (subj_box, fa_s_*, fa_z_*; NaN without the detector)
 DROP = ('gdesc', 'bdesc', 'focus_pts', 'path', 'box_es_dirs')
 
 

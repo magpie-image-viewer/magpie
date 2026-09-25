@@ -1,0 +1,307 @@
+"""Find the bird near a lagging AF box (optional YOLO11 detector through onnxruntime).
+
+Screen tests show the R5 II AF box trails a moving bird by 20-55 ms in clean flight
+and by 60-150 ms after twigs (AF-THEORIES.md, AF-FINDINGS.md), so the box interior can
+hold perch, grass or background while the bird itself sits beside it, ahead along the
+box's motion. focus_abs.py rates only the box interior. find_subject() looks for the
+bird (COCO class 14) in a search region around the box, biased along the box motion,
+so focus_abs can also rate the subject itself.
+
+Search region: the box grown by SEARCH_GROW x its size on every side, shifted along
+the box motion (current minus previous box centre) by up to one box size. When there
+is no usable previous box or it did not move (frozen or held box) the region is wider
+(FROZEN_GROW) and unbiased. The region is decoded in colour at a DCT scale, resized to
+DET_LONG px on its long side and fed to the detector.
+
+With a segmentation model (YOLO11-seg, the default) the picked bird is detected a
+second time on a tight crop and its instance mask is returned, so focus_abs can
+score only bird pixels: a rectangle around a bird in grass holds as much grass as
+bird (R52_7040-7049: the grass behind a soft wagtail is what is sharp).
+
+Everything here is optional. Without onnxruntime or without the model file,
+find_subject() returns None and the callers behave exactly as before. The viewer
+never needs onnxruntime: under the system Python the import fails once, available()
+returns False, and stored subject features (backfilled with the detector venv) are
+only rescored.
+
+Environment:
+  R52_MODELS          model folder (default DEFAULT_MODEL_DIR)
+  R52_SUBJECT_MODEL   model file name(s), comma-separated, first found wins
+                      (default: yolo11m-seg.onnx, then the detection-only
+                      yolo11m_dyn640.onnx and yolo11m.onnx)
+  R52_ORT_PROVIDERS   comma-separated onnxruntime providers in order of preference;
+                      default: the available ones among CUDA, ROCm, MIGraphX, DirectML,
+                      OpenVINO, then CPU. A provider that fails to initialise falls
+                      back to CPU.
+  R52_ORT_THREADS     intra-op threads per session (default: onnxruntime's choice);
+                      set it to 1-2 when many worker processes each hold a session.
+  R52_SUBJECT=0       disables the detector.
+"""
+import os
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+from . import tjdec
+
+DEFAULT_MODEL_DIR = Path('$R52_DATA/_models')
+DEFAULT_MODELS = ('yolo11m-seg.onnx', 'yolo11m_dyn640.onnx', 'yolo11m.onnx')
+PREFERRED_PROVIDERS = ('CUDAExecutionProvider', 'ROCMExecutionProvider', 'MIGraphXExecutionProvider',
+                       'DmlExecutionProvider', 'OpenVINOExecutionProvider', 'CPUExecutionProvider')
+BIRD = 14                  # COCO class id
+DET_LONG = 640             # detector input, long side (px)
+SEARCH_GROW = 1.5          # search region: box + SEARCH_GROW x box size on every side ...
+SHIFT_MAX = 1.0            # ... shifted along the box motion by up to SHIFT_MAX box sizes
+FROZEN_GROW = 2.5          # no motion (frozen / held box, no previous box): wider, unbiased
+CONF_MIN = 0.20            # lowest detector confidence kept
+NMS_IOU = 0.5
+REFINE_GROW = 0.15         # segmentation: second pass on the picked bird grown by this share per side
+MODEL_V = 's1'             # bump when the search or the detector changes
+
+_sess = None               # lazily created onnxruntime session (one per process)
+_failed = False            # onnxruntime or model missing: do not retry in this process
+_info = {}
+
+
+def _model_path():
+    d = Path(os.environ.get('R52_MODELS') or DEFAULT_MODEL_DIR)
+    names = [n.strip() for n in (os.environ.get('R52_SUBJECT_MODEL') or ','.join(DEFAULT_MODELS)).split(',') if n.strip()]
+    for n in names:
+        p = Path(n) if Path(n).is_absolute() else d / n
+        if p.is_file():
+            return p
+    return None
+
+
+def _providers(ort):
+    avail = list(ort.get_available_providers())
+    env = os.environ.get('R52_ORT_PROVIDERS')
+    if env:
+        want = [p.strip() for p in env.split(',') if p.strip()]
+        return [p for p in want if p in avail] or ['CPUExecutionProvider']
+    return [p for p in PREFERRED_PROVIDERS if p in avail] or ['CPUExecutionProvider']
+
+
+def session():
+    """the process's onnxruntime session, or None when onnxruntime / the model is missing"""
+    global _sess, _failed
+    if _sess is not None or _failed:
+        return _sess
+    if os.environ.get('R52_SUBJECT', '1') == '0':
+        _failed = True
+        return None
+    try:
+        import onnxruntime as ort
+    except ImportError:
+        _failed = True
+        return None
+    mp = _model_path()
+    if mp is None:
+        _failed = True
+        return None
+    so = ort.SessionOptions()
+    th = os.environ.get('R52_ORT_THREADS')
+    if th and th.isdigit() and int(th) > 0:
+        so.intra_op_num_threads = int(th)
+        so.inter_op_num_threads = 1
+    so.log_severity_level = 3
+    provs = _providers(ort)
+    for plist in (provs, ['CPUExecutionProvider']):
+        try:
+            _sess = ort.InferenceSession(str(mp), sess_options=so, providers=plist)
+            break
+        except Exception:                      # provider failed to initialise: try CPU only
+            _sess = None
+    if _sess is None:
+        _failed = True
+        return None
+    shp = _sess.get_inputs()[0].shape
+    fixed = all(isinstance(v, int) for v in shp[2:])
+    _info.update(model=mp.name, providers=_sess.get_providers(), fixed=(int(shp[2]), int(shp[3])) if fixed else None)
+    return _sess
+
+
+def available():
+    return session() is not None
+
+
+def _motion(box, prev_box, frozen=False):
+    """(dx, dy, moving): box-centre motion since the previous frame, clipped to SHIFT_MAX box sizes"""
+    if prev_box is None or frozen:
+        return 0.0, 0.0, False
+    x0, y0, x1, y1 = (float(v) for v in box)
+    px0, py0, px1, py1 = (float(v) for v in prev_box)
+    if px1 - px0 <= 0 or py1 - py0 <= 0:
+        return 0.0, 0.0, False
+    dx, dy = (x0 + x1 - px0 - px1) / 2, (y0 + y1 - py0 - py1) / 2
+    d, s = float(np.hypot(dx, dy)), max(x1 - x0, y1 - y0)
+    if d <= 0.5:
+        return 0.0, 0.0, False
+    if d > SHIFT_MAX * s:
+        dx, dy = dx * SHIFT_MAX * s / d, dy * SHIFT_MAX * s / d
+    return dx, dy, True
+
+
+def search_region(box, prev_box, W, H, frozen=False):
+    """(x0, y0, x1, y1) full-res px to search for the subject, clipped to the image"""
+    x0, y0, x1, y1 = (float(v) for v in box)
+    w, h = x1 - x0, y1 - y0
+    dx, dy, moving = _motion(box, prev_box, frozen)
+    g = SEARCH_GROW if moving else FROZEN_GROW
+    R = (x0 - g * w + dx, y0 - g * h + dy, x1 + g * w + dx, y1 + g * h + dy)
+    return (int(max(0, R[0])), int(max(0, R[1])), int(min(W, np.ceil(R[2]))), int(min(H, np.ceil(R[3]))))
+
+
+def _nms(b, s, thr):
+    o = np.argsort(-s)
+    keep = []
+    while o.size:
+        i = o[0]
+        keep.append(i)
+        xx0 = np.maximum(b[i, 0], b[o[1:], 0]); yy0 = np.maximum(b[i, 1], b[o[1:], 1])
+        xx1 = np.minimum(b[i, 2], b[o[1:], 2]); yy1 = np.minimum(b[i, 3], b[o[1:], 3])
+        inter = np.clip(xx1 - xx0, 0, None) * np.clip(yy1 - yy0, 0, None)
+        a = (b[:, 2] - b[:, 0]) * (b[:, 3] - b[:, 1])
+        o = o[1:][inter / (a[i] + a[o[1:]] - inter + 1e-9) < thr]
+    return keep
+
+
+def _letterbox(rgb):
+    """resize to the detector input (long side DET_LONG, or the fixed input size) and pad;
+    -> (NCHW float32 tensor, scale k from rgb px to input px, valid input size (nw, nh))"""
+    h0, w0 = rgb.shape[:2]
+    fixed = _info.get('fixed')
+    long_ = min(DET_LONG, max(fixed)) if fixed else DET_LONG
+    k = long_ / max(h0, w0)
+    nw, nh = max(1, round(w0 * k)), max(1, round(h0 * k))
+    im = np.asarray(Image.fromarray(rgb).resize((nw, nh), Image.BILINEAR))
+    ch, cw = fixed if fixed else (-(-nh // 32) * 32, -(-nw // 32) * 32)
+    canvas = np.full((ch, cw, 3), 114, np.uint8)
+    canvas[:nh, :nw] = im
+    return np.ascontiguousarray(canvas.transpose(2, 0, 1)[None], np.float32) / 255.0, k, (nw, nh)
+
+
+def detect(rgb):
+    """birds in an RGB uint8 image (any size) -> list of dicts: box (x0, y0, x1, y1) in rgb px,
+    conf, mask (bool array covering box at detector-input resolution; None for a
+    detection-only model)"""
+    sess = session()
+    if sess is None:
+        return []
+    h0, w0 = rgb.shape[:2]
+    x, k, (nw, nh) = _letterbox(rgb)
+    outs = sess.run(None, {sess.get_inputs()[0].name: x})
+    out = outs[0][0]                    # (4 + 80 [+ 32 mask coefficients], N): cx, cy, w, h, class scores
+    proto = outs[1][0] if len(outs) > 1 and out.shape[0] >= 84 + 32 else None
+    sc = out[4 + BIRD]
+    m = sc >= CONF_MIN
+    if not m.any():
+        return []
+    cx, cy, bw, bh = out[0, m], out[1, m], out[2, m], out[3, m]
+    bi = np.c_[cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2]          # input px
+    s = sc[m]
+    coef = out[84:84 + 32, m].T if proto is not None else None
+    res = []
+    for i in _nms(bi, s, NMS_IOU):
+        b = bi[i]
+        d = dict(box=(float(max(0, b[0] / k)), float(max(0, b[1] / k)), float(min(w0, b[2] / k)), float(min(h0, b[3] / k))),
+                 conf=float(s[i]), mask=None)
+        if proto is not None:
+            d['mask'] = _mask(proto, coef[i], b, x.shape[2:], (nw, nh))
+        res.append(d)
+    return res
+
+
+def _mask(proto, coef, b, inp, valid):
+    """instance mask of one detection: sigmoid(coef . proto) upsampled to the input size,
+    cropped to its box (input px), thresholded at 0.5 -> bool array (None if empty)"""
+    c, ph, pw = proto.shape
+    m = 1 / (1 + np.exp(-(coef @ proto.reshape(c, -1)))).reshape(ph, pw).astype(np.float32)
+    m = np.asarray(Image.fromarray(m, 'F').resize((inp[1], inp[0]), Image.BILINEAR))
+    x0, y0 = int(max(0, np.floor(b[0]))), int(max(0, np.floor(b[1])))
+    x1, y1 = int(min(valid[0], np.ceil(b[2]))), int(min(valid[1], np.ceil(b[3])))
+    if x1 - x0 < 2 or y1 - y0 < 2:
+        return None
+    return m[y0:y1, x0:x1] > 0.5
+
+
+def pick(dets, box, prev_box, R, frozen=False):
+    """the detection most likely to be the tracked subject: confident and close to the box
+    shifted along its motion (distance in units of the search-region diagonal), with a
+    bonus when it overlaps the box"""
+    if not dets:
+        return None
+    x0, y0, x1, y1 = box
+    dx, dy, _ = _motion(box, prev_box, frozen)
+    cx, cy = (x0 + x1) / 2 + dx, (y0 + y1) / 2 + dy
+    diag = float(np.hypot(R[2] - R[0], R[3] - R[1])) or 1.0
+    best, bs = None, -1e9
+    for d in dets:
+        b = d['box']
+        ix = max(0.0, min(x1, b[2]) - max(x0, b[0])) * max(0.0, min(y1, b[3]) - max(y0, b[1]))
+        dist = float(np.hypot((b[0] + b[2]) / 2 - cx, (b[1] + b[3]) / 2 - cy)) / diag
+        score = d['conf'] - dist + (0.2 if ix > 0 else 0.0)
+        if score > bs:
+            best, bs = d, score
+    return best
+
+
+def _run_region(jpg, R):
+    """detect in full-res region R: decoded at the largest DCT scale that keeps >= DET_LONG px;
+    boxes returned in full-res px (masks stay at their own resolution, covering the box)"""
+    long_ = max(R[2] - R[0], R[3] - R[1])
+    sc = 1
+    for s in (8, 4, 2):
+        if long_ / s >= DET_LONG:
+            sc = s
+            break
+    Rs = (R[0] // sc, R[1] // sc, -(-R[2] // sc), -(-R[3] // sc))
+    rgb = tjdec.decode(jpg, Rs, scale=sc, gray=False)
+    if rgb.size == 0:
+        return []
+    ox, oy = Rs[0] * sc, Rs[1] * sc
+    for d in (dets := detect(rgb)):
+        b = d['box']
+        d['box'] = (ox + b[0] * sc, oy + b[1] * sc, ox + b[2] * sc, oy + b[3] * sc)
+    return dets
+
+
+def _iou(a, b):
+    ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0])) * max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    u = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - ix
+    return ix / u if u > 0 else 0.0
+
+
+def find_subject(jpg, box, prev_box, W, H, frozen=False, return_all=False):
+    """subject (bird) near the AF box -> dict(box=(x0, y0, x1, y1) full-res px, conf, mask) or None
+
+    mask: bool array covering box (any resolution; resize it to the box) with the bird's
+    pixels, or None for a detection-only model. With a segmentation model the picked bird
+    is detected again on a tight crop (REFINE_GROW around it) for a finer mask.
+    jpg: the full-size embedded JPEG bytes; box / prev_box: this and the previous frame's
+    AF box in full-res px (prev_box None when unknown or not the same burst); W, H: image
+    size. frozen: the box is known to be frozen (wider, unbiased search).
+    return_all: also return the search region and all first-pass detections (diagnostics)."""
+    if session() is None or box is None:
+        return None
+    R = search_region(box, prev_box, W, H, frozen)
+    if R[2] - R[0] < 32 or R[3] - R[1] < 32:
+        return None
+    dets = _run_region(jpg, R)
+    best = pick(dets, box, prev_box, R, frozen)
+    if best is not None and best['mask'] is not None:
+        b = best['box']
+        g = REFINE_GROW * max(b[2] - b[0], b[3] - b[1])
+        R2 = (int(max(0, b[0] - g)), int(max(0, b[1] - g)), int(min(W, b[2] + g)), int(min(H, b[3] + g)))
+        d2 = [d for d in _run_region(jpg, R2) if d['mask'] is not None]
+        if d2:
+            r = max(d2, key=lambda d: _iou(d['box'], b))
+            if _iou(r['box'], b) >= 0.5:
+                best = dict(r, conf=max(r['conf'], best['conf']))
+    res = None
+    if best is not None:
+        res = dict(box=tuple(int(round(v)) for v in best['box']), conf=float(best['conf']), mask=best['mask'])
+    if return_all:
+        return res, R, dets
+    return res
