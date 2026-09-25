@@ -1,0 +1,387 @@
+# AF viewer user guide
+
+This guide covers everyday use of `af_viewer.py`. Every behaviour described here was checked against the code at commit `05f1564`. Function names in `af_viewer.py` and `viewer/index.html` are given so that the code can be found quickly.
+
+## Contents
+
+- [Starting the viewer](#starting-the-viewer)
+- [Browse mode and viewer mode](#browse-mode-and-viewer-mode)
+- [The AF overlay](#the-af-overlay)
+- [The AF panel](#the-af-panel)
+- [Focus bands](#focus-bands)
+- [Best of burst and burst headers](#best-of-burst-and-burst-headers)
+- [Filters](#filters)
+- [Hidden scores (blind rating)](#hidden-scores-blind-rating)
+- [The filmstrip](#the-filmstrip)
+- [Rating frames](#rating-frames)
+- [Culling (C C copy)](#culling-c-c-copy)
+- [LAN access](#lan-access)
+
+## Starting the viewer
+
+```sh
+python3 af_viewer.py ROOT [ROOT ...] [--host HOST] [--port PORT] [--ratings CSV] [--cull-root DIR] [-j N]
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `ROOT ...` | required | One or more folders to browse. They are read-only: the viewer never writes, renames or deletes anything under them. Every subfolder is shown in the tree, except folders whose names start with a dot. Symbolic links to folders are not followed when the tree is built. The server exits with `not a folder: ...` if a root is not a folder. |
+| `--host` | `0.0.0.0` | Bind address. The default listens on every interface, so the whole LAN can read the files under the roots. Use `127.0.0.1` to keep it local. See [LAN access](#lan-access). |
+| `--port` | `8052` | TCP port. |
+| `--ratings` | `field/_viewer/ratings_user.csv` | CSV file that your ratings (keys 1 to 6) are appended to. Point it at a scratch file when you test. |
+| `--cull-root` | none | An existing folder that C C copies go into. It is saved in `field/_viewer/config.json`, so you need it only once; a later `--cull-root` replaces the saved one. It must be an absolute path to an existing folder (a relative path is made absolute first), and it must not lie inside a browsed root. The server exits with an error if it fails these checks. |
+| `-j` | CPU count minus 2 (at least 1) | Number of worker processes that analyse frames. |
+
+At startup the server prints to stderr:
+
+- how many cached rows it found under the roots;
+- how many frames are rated in the ratings file;
+- the cull root, or `not set (use --cull-root PATH)`, or the saved root followed by `(NOT FOUND: copies are refused until it exists)`;
+- the URL to open. With the default host this uses the machine's LAN address.
+
+The viewer serves files whose names end in `.cr3`, `.jpg` or `.jpeg` (case does not matter). A JPG with the same base name as a CR3 in the same folder is hidden, so a RAW+JPEG pair shows once (`frame_files`).
+
+### First load of a folder
+
+When you open a folder for the first time, the server analyses every frame. The grid appears at once with plain thumbnails, and the toolbar shows `analysing N/M` with a progress bar. When the analysis finishes, the grid is rebuilt with burst headers, bands and stars. The results are cached (`field/_viewer/cache.json`), so later loads are quick. A frame is analysed again only when its size or modification time changes, or after a cache-version bump (see [ARCHITECTURE.md](ARCHITECTURE.md#cache)).
+
+## Browse mode and viewer mode
+
+### Browse mode
+
+![Browse mode](img/browse-grid.png)
+
+The window has four parts:
+
+- **Toolbar.** The *Show* filter, the thumbnail *Size* slider (110 to 360 px, default 170), the overlay toggles *AF box*, *Points* and *Labels*, the *Scores* toggle, the analysis progress, and a *?* button for the key help.
+- **Left column.** The folder tree (each folder shows its frame count), a preview of the selected frame with its AF overlay, and a short summary (`renderInfo`): the focus gauge, your rating buttons, AF mode, area and subject, box kind and size, focus distance and depth of field, exposure, burst position and capture time. Click the preview to open the viewer.
+- **Grid.** Thumbnails grouped under burst headers. Each thumbnail shows the AF box (in the band colour when scores are shown), the in-focus points, the band as a small badge, ★ or ☆, a `frozen` or `error` tag, your rating as a coloured letter, and a `C` badge if the frame was copied by culling. The bottom edge of each thumbnail is coloured by band.
+- **Status bar.** Frames shown out of total and the number of bursts, the file name, the band and `p` (when scores are shown), `you:` and your rating, the number of frames rated in this folder, the Servo settings, and the folder path.
+
+Arrow keys move the selection. Up and down move to the thumbnail visually above or below (`moveVert`). Enter or a double-click opens the viewer. The last folder, the overlay toggles, the thumbnail size and a few other preferences are kept in the browser's local storage. The URL fragment `#d=FOLDER&f=FILE` follows the selection, so a reload or a bookmark returns to the same frame.
+
+### Viewer mode
+
+![Viewer mode with the AF panel and the filmstrip](img/viewer-mode.png)
+
+The viewer fills the window with the frame, the AF panel on the right (toggle with I) and the filmstrip at the bottom. The top-left line (HUD) shows the file, the zoom (`fit` or a percentage), `preview res` while you look at the preview at a zoom it cannot resolve, the position in the list, `follow AF` when zoomed with follow on, and `copied → FOLDER` if the frame was culled.
+
+Images load in two steps (`showFrame`):
+
+1. The preview JPEG embedded in the CR3 (about 1620 px wide) appears first.
+2. After 180 ms on the same frame (at once when zoomed in), the full-size embedded JPEG is fetched. It is decoded only when you are zoomed in or the fit view needs more pixels than the preview has; otherwise it is only fetched, so that a later punch-in is quick.
+
+The previews of the next and previous frames are prefetched. Holding an arrow key therefore flips through previews without waiting for full-size images.
+
+### Zoom and pan
+
+| Action | Result |
+|---|---|
+| Click at fit | Zoom to 100 % at the click point. |
+| Click when zoomed | Back to fit. |
+| Drag | Pan (a drag of more than 5 px is not a click). |
+| Mouse wheel | Zoom around the cursor, up to 8x (800 %). |
+| F | 100 % centred on the AF box. |
+| Z | At fit: 100 % on the AF box (or the image centre if there is none). When zoomed: back to fit. |
+| X | 200 % at the image centre. |
+| 0 | Fit. |
+| L | Follow AF on or off. When on (the default) and zoomed in, moving to the next frame re-centres the view on that frame's AF box, so you can step through a burst at 100 % and watch the subject. When off, the view stays where it is. |
+
+The zoom level is kept from frame to frame.
+
+![100 % view of R52_6469: the AF box on a soft robin head with a crisp grass blade in it](img/r52_6469-100pct.png)
+
+## The AF overlay
+
+The overlay is drawn from the AF data in the maker notes (`field/meta.py`, `af_boxes`). The frame's `af_mode` decides what is drawn:
+
+| `af_mode` | What the camera recorded | What is drawn | Label |
+|---|---|---|---|
+| `single` | One AF area: the subject box of the tracking system. | The box. | `HEAD/EYE` for a square box (width and height within 2 %), else `BODY`. |
+| `multi` | Several AF areas: no subject was tracked. | The in-focus points as thin white rectangles. | none (the panel says `POINTS`) |
+| `none` | No AF areas. | Nothing. | none (`NO AF`) |
+
+Box drawing (`drawFrame`):
+
+- With scores shown, the box is drawn in the band colour. With scores hidden, it is white.
+- A box larger than 60 px on screen gets Canon-style corner brackets plus a faint outline. A smaller box gets a plain rectangle.
+- A frozen box (see below) is drawn dashed.
+- The label above the box gives the kind, the band (when scores are shown), `FROZEN` when frozen, and the star.
+
+Toolbar toggles: *AF box* (key A) shows or hides the box, *Points* (key P) the in-focus points, and *Labels* the text label in the viewer.
+
+## The AF panel
+
+The panel on the right in viewer mode (`afPanel`) starts with the file name, the folder, and the score block. The score block has:
+
+- a gauge with `p_sharp` in the band colour;
+- the band name;
+- `rank k of n in burst`;
+- a note for the *wrong part*, *no edge*, *no data* and *points* cases;
+- the rating buttons.
+
+With scores hidden, the score block only says that the bands are hidden and shows the rating buttons. Rows with no value are left out.
+
+### Autofocus
+
+The camera settings, read from the maker notes with exiftool:
+
+| Row | Meaning |
+|---|---|
+| Focus mode | One-shot or Servo. |
+| Servo | Servo AF characteristics: Case Auto or a Case. |
+| Case Auto | The Case Auto setting (shown only in Case Auto). |
+| Tracking sensitivity | Servo tracking sensitivity (shown with a sign). |
+| Accel/decel tracking | Servo acceleration/deceleration tracking (shown with a sign). |
+| AF area | AF area mode. |
+| Subject to detect | Subject detection setting. |
+| Eye detection | Eye detection setting. |
+| Whole-area tracking | On or off. |
+| Subject switching | Subject switching setting. |
+| Servo 1st / 2nd image | Servo first-image and second-image priority. |
+| Initial AF point | Initial Servo AF point. |
+| Action priority | Action priority setting. |
+
+### AF box
+
+| Row | Unit | Meaning |
+|---|---|---|
+| Mode | | `subject box` (single), `N in-focus points` (multi) or `none`. |
+| Kind | | `HEAD/EYE` or `BODY`. If the smoothed kind (majority over 5 frames, `KIND_WIN`) differs, it is shown as `(smoothed: ...)`. Canon's head and eye boxes are square, which is how head is detected. |
+| Size | % of image width · px | Box width as a share of the image width, and the box size in pixels. |
+| Frozen / jump | | *Frozen*: the box coordinates stayed identical for at least 3 frames while more than 2.5 % of the frame outside the box changed (`FREEZE_RUN = 2`, `FREEZE_OUT = 0.025`, measured on a 32 × 22 grey grid with a change threshold of 6 grey levels). It means the camera probably left the box where it last had the subject. A whole-frame change from panning also passes the test. *Jump*: the box centre moved more than the mean size of the two boxes since a frame at most 0.1 s earlier. `same for N frames` counts identical boxes in a row. |
+| Box speed | px/s | Speed of the box centre in image pixels per second, from the previous tracked frame at most 100 ms earlier. |
+
+In the park1 field data, *frozen* was a specific but insensitive flag: when set it usually meant a lost subject, but most losses were not flagged (see `docs/FIELD-PARK1-BOX.md`).
+
+### Focus distance
+
+| Row | Unit | Meaning |
+|---|---|---|
+| At exposure (lag-corrected) | m | The lens focus distance at the moment of exposure. The camera's focus-distance tag lags the image by about 2.5 frames (`FD_LAG`), so the value is interpolated from later frames of the burst. |
+| Tag / bracket | m | The raw tag value (`fd_mm`), the lens distance bracket (lower to upper, in m), and the source: the float value from tag 0x4058 if it is plausible, else the bracket midpoint. |
+| Depth of field | mm | Total depth of field at the lag-corrected distance, from 2·N·c·s²/f² with a circle of confusion `c` of 0.03 mm. |
+| Focus speed | m/s | Rate of change of the focus distance. |
+| Direction reversal | | `yes` at a turning point of the focus distance with swings of at least half the depth of field on both sides (`REV_DOF = 0.5`). Swings under a quarter of the depth of field are treated as noise (`REV_NOISE = 0.25`). This flags hunting. |
+
+### Sharpness
+
+This section appears only when scores are shown. The first four rows are the absolute focus model; see [FOCUS-MODEL.md](FOCUS-MODEL.md) for the details.
+
+| Row | Unit | Meaning |
+|---|---|---|
+| Band / p_sharp | 0 to 1 | The band and the model probability that the bird in the box is sharp. |
+| Tile edge steepness | ratio, 0 to about 1 | `fa_tile75`: the 75th percentile, over 160 px tiles of the box, of the steepness of coherent edges (gradient divided by the local grey-level range). In brackets: the number of tiles with enough edges. |
+| Detail over grain | natural log | `fa_hf`: log of the fine-detail power in the box over the power that sensor noise alone would give. In brackets: the noise sigma in grey levels. |
+| Outline blur σ | px | `fa_ob`: median blur sigma of the major step edges in the box (bird outline, markings), and the number of edge points used. A frame with at least 50 points and σ ≥ 3 px is marked *wrong part*. |
+| Old: es / reference | ratio | The older, burst-relative edge steepness `es`, the burst reference it is divided by, and the contrast floor used (25, 40 or 60 grey levels). |
+| Old: es_rel | ratio | `es / reference`, the scope of the reference (burst, or a fallback group: optics, style, folder), and the old verdict. Kept for comparison. |
+| Ring vs box (bg_rel) | ratio | Edge steepness of a ring around the box over that of the box (`bg_ratio`), divided by its median over the burst's sharp frames. High values suggest that focus went to the surroundings. |
+| Motion blur excess | ratio | Direction imbalance of edge widths in the box, minus the burst median of the sharp frames. A motion-blur indicator. |
+| Smear estimate | px | Predicted motion smear: box speed times exposure time. |
+
+The "Old" rows, ring, motion and smear rows come from `field/sharp.py` and `field/burst.py`. They are not part of the band.
+
+### Exposure & lens
+
+| Row | Meaning |
+|---|---|
+| Shutter | Exposure time and shutter mode. |
+| Aperture / ISO | f-number and ISO. |
+| Lens | Lens model at the focal length in mm. |
+| IS | Image stabilisation mode. |
+| Drive | Continuous drive mode. |
+| Picture style | Picture style and its sharpness setting (the embedded JPEG is processed with it). |
+| Level (roll / pitch) | Camera level in degrees. |
+| Body | Camera model. |
+
+### Burst
+
+| Row | Unit | Meaning |
+|---|---|---|
+| Burst | ms | Burst number, frame i of n, and the time since the first frame. |
+| Length | ms · fps | Burst duration and frame rate. |
+| Sharp / likely (band) | frames | Frames in the *sharp* and *likely* bands, out of the tracked (single-box) frames. Shown only with scores. |
+| Head/eye box share | % | Share of tracked frames with a square head or eye box. |
+| Lost / frozen / jumps | frames | Frames without a subject box, frozen frames, box jumps. |
+| First lost | ms | Time of the first frame without a subject box. |
+| Head↔body flips | per s | Rate of changes between head and body box. Some flicker is normal in flight. |
+| Focus distance | m | Lag-corrected focus distance at the start and end of the burst, and the number of direction reversals. |
+| Best frame | | The ★ frame of the burst. Shown only with scores. |
+
+## Focus bands
+
+The band is the main verdict for each frame. It is computed in `field/focus_abs.py` (`classify`) and `field/burst.py` (`analyse`). `p_sharp` is the model probability that the bird in the AF box is sharp; any part of the bird counts.
+
+| Band | Colour | Rule | Meaning |
+|---|---|---|---|
+| sharp | green `#3fb950` | `p_sharp ≥ 0.80` | Out of fold, you rated 89 % of the frames in this band sharp (85 to 96 % in every ISO band). |
+| likely | light green `#a3d65c` | `0.50 ≤ p_sharp < 0.80` | 68 % rated sharp. |
+| unsure | yellow `#e3c341` | `0.20 ≤ p_sharp < 0.50` | 40 % rated sharp. |
+| soft | red `#e5534b` | `p_sharp < 0.20` | 4 % rated sharp. |
+| no edge (`noedge`) | orange `#d9822b` | No 160 px tile of the box has enough crisp, coherent edges, while the noise could be measured. | Nothing in the box is sharp enough to measure: usually defocus, sometimes featureless plumage. |
+| wrong part sharp (`wrongpart`) | pink `#ff6fb5` | A *sharp* or *likely* frame whose outline blur σ is ≥ 3.0 px from at least 50 edge points. | Missed focus target: something in the box is crisp (often a grass blade or leaf) but the bird's outline is soft. |
+| lost | grey `#8d8f96` | No single subject box (`af_mode` is `multi` or `none`). | The camera had no subject. No focus rating. |
+| no data (`nodata`) | dark grey `#6b6d73` | A subject box, but the features could not be computed. | The box is too small (under 32 px, or under 128 px in either direction for the detail feature), or the noise could not be estimated. |
+
+The band purity figures come from 250 frames rated in the two anchor rounds (your own blind ratings). They are stored as a comment next to `BANDS` in `field/focus_abs.py`. Motion blur is not separated from defocus: a motion-blurred bird usually lands in *unsure* or *soft*.
+
+## Best of burst and burst headers
+
+Frames are grouped into bursts (`field/burst.py`). A new burst starts after a gap of more than 0.3 s between frames, in a new folder, or when the drive or Servo settings change.
+
+Within each burst, frames with a single subject box and a finite `p_sharp` are ranked by `p_sharp`. Frames in the *wrong part* band are ranked below all other frames (`Store.score`). Ties are broken by order.
+
+- ★ marks rank 1, the best frame of the burst.
+- ☆ marks ranks 2 and 3.
+- Stars appear only when scores are shown and the burst has at least two ranked frames (`starOf`).
+
+The **burst header** above each group in the grid (`burstHeader`) shows:
+
+- the burst number and its frame count (`(k shown)` when a filter hides some frames);
+- frame rate and duration;
+- the Servo case (or Case Auto), the AF area, the subject to detect and eye detection;
+- the start time;
+- with scores shown, `sharp N · likely M · wrong part W of K tracked`;
+- the number of lost and frozen frames;
+- with scores shown, `★ FILE`, the best frame.
+
+Click a burst header to jump to its best frame (or its first frame when it has none). B and Shift+B jump to the next and previous best frame. PageDown and PageUp jump between bursts.
+
+## Filters
+
+The *Show* list in the toolbar filters the grid and the filmstrip (`passes`). Filters apply only after the folder analysis has finished.
+
+| Filter | Shows |
+|---|---|
+| All frames | Everything. |
+| Best of each burst ★ | Rank 1 in bursts with at least two ranked frames. |
+| Top 3 of each burst | Ranks 1 to 3 in such bursts. |
+| Band: sharp | *sharp*. |
+| Band: sharp or likely | *sharp* and *likely*. |
+| Band: unsure | *unsure*. |
+| Band: soft / no edge | *soft* and *no edge*. |
+| Band: wrong part sharp | *wrong part*. |
+| Lost (no box) | *lost*. |
+| Frozen box | Frames with a frozen box. |
+| My ratings: rated | Frames you have rated. |
+| My ratings: tracked, not rated | Single-box frames you have not rated. Useful for rating a folder systematically. |
+| My ratings: disagree with band | Frames where your rating and the band disagree (`disagree`), see below. |
+
+A frame counts as a disagreement when:
+
+- you rated it *sharp* and its band is *unsure*, *soft*, *no edge* or *wrong part*; or
+- you rated it anything other than *sharp* or *no bird*, and its band is *sharp*; or
+- you rated it *soft*, *motion* or *wrong part*, and its band is *likely*; or
+- you rated it *wrong part*, and its band is not *wrong part*, *soft* or *no edge*.
+
+*No bird* ratings never count as disagreements.
+
+## Hidden scores (blind rating)
+
+Press H or click *Scores* in the toolbar to hide the focus model's output (`toggleScores`). While scores are hidden:
+
+- boxes and thumbnail edges are drawn without band colours;
+- badges, stars, `p_sharp`, the gauge and the *Sharpness* section of the panel are hidden;
+- the burst header and panel leave out the band counts and the best frame;
+- the filmstrip bars become plain grey stubs;
+- every rating you give is stored with `shown = 0`.
+
+![Score block with scores hidden](img/scores-hidden-panel.png)
+
+A folder whose path contains `blind` (any case) always opens with scores hidden, and the Scores choice is not remembered for it. In other folders the choice is kept in the browser.
+
+Ratings given with scores hidden cannot be biased by the band, so they are the most useful for checking the model. `refit.py` reports them separately.
+
+Hidden mode does not hide everything. The filters still select by band and rank, and B, Shift+B and a click on a burst header still jump to the best frame. If you want truly blind ratings, leave the filter on *All frames* (or *tracked, not rated*) and do not use those jumps.
+
+## The filmstrip
+
+The filmstrip (`stripRender`) runs along the bottom of viewer mode. It shows every frame of the current filter in order. Frames are 120 px wide with 3 px between them, and 18 px extra space between bursts. Only the part near the visible window is built, so folders with thousands of frames scroll smoothly.
+
+Each frame shows:
+
+- the thumbnail and the frame number (the digits at the end of the file name);
+- a bar whose height is `p_sharp` (at least 6 %), in the band colour, with dashed guide lines at 0.8 (green) and 0.5 (yellow). A *no edge* frame gets a 30 % orange stub. Frames without a score, and all frames while scores are hidden, get a 20 % grey stub (lighter grey for single-box frames);
+- ★ or ☆, a dot in your rating colour, and `C` if copied;
+- a tick for a frozen box and `×` for a frame without a subject box.
+
+Each burst has a label (`Burst N · k/n fr · duration · fps`), a separator line and a bracket. The label stays visible at the left edge while its burst is partly scrolled out.
+
+- Click a frame to go to it.
+- Scroll with the mouse wheel.
+- Click a burst label to go to the burst's best frame (when scores are shown) or to its first frame.
+- The *fd* button at the right draws the lag-corrected focus distance of each burst as a blue line, each burst on its own scale. Hover over the line for the range in metres. The setting is remembered.
+
+The strip keeps the current frame centred.
+
+## Rating frames
+
+Your ratings are the only human ground truth for the focus model. The ratings of the blind raters in the research documents come from Claude agents; they are agent ratings, and the focus model was not fitted on them.
+
+| Key | Rating | Tag | Use when |
+|---|---|---|---|
+| 1 | sharp | `S` | The bird is in focus. |
+| 2 | slight | `s` | Slightly soft. |
+| 3 | soft | `X` | Clearly out of focus. |
+| 4 | motion | `M` | Motion blur. |
+| 5 | nobird | `?` | No bird in the box, or cannot tell. |
+| 6 | wrongpart | `W` | Wrong part sharp: something in the box (grass, a twig) is crisp but the bird is not. |
+| Delete | clear | | Removes your rating. |
+
+The rating buttons in the preview summary and the AF panel do the same thing. Ratings work in both modes.
+
+What happens (`rate`, `POST /api/rate`, `Ratings.add`):
+
+1. The rating is shown at once on the thumbnail, in the filmstrip and in the status bar.
+2. The server appends one row to the ratings CSV. The row holds the time, the path, your rating, whether scores were shown, the model version, and a snapshot of the frame's features and band (see [ARCHITECTURE.md](ARCHITECTURE.md#ratings-csv)).
+3. If the server rejects the rating, it is rolled back in the page and an alert says `rating not saved: ...`.
+
+The file is append-only. The last row for a path wins, and a clear is a row with an empty rating. Nothing is lost when you change your mind.
+
+### Why rating matters
+
+`analysis-scripts/focus_abs/refit.py` reads this file:
+
+- It tests the current model on your viewer ratings, which the model has not seen. It prints the AUC, the rating mix per band, split by scores shown or hidden and by ISO, and the worst disagreements.
+- It refits the model on the anchor ratings plus your viewer ratings, and prints a new coefficient line.
+
+Frames in the *disagree* filter and frames rated 6 (wrong part) are the most valuable, because they show where the model fails. Hidden-score ratings are the least biased. See [FOCUS-MODEL.md](FOCUS-MODEL.md#fitting-and-refitting).
+
+## Culling (C C copy)
+
+Culling copies keepers to another drive without touching the raws. It works in both modes.
+
+![The copy dialog](img/cull-dialog.png)
+
+1. Press C. The *Copy FILE to folder* dialog opens (`cullOpen`). It lists the subfolders of the cull root, the most recently used first, with the last used one selected and marked *last used*, and each folder's file count. The free space on the cull root's drive is shown at the top.
+2. Press C or Enter to copy the frame into the selected folder. Use ↑ and ↓ (or Home and End) to choose another folder, or double-click one.
+3. To create a new folder, press Tab or N, type a name, and press Enter. Enter in an empty name field copies to the selected folder.
+4. Esc cancels. A click outside the dialog closes it.
+
+While the dialog is open it takes every key, so you cannot rate or move by accident. A message at the bottom of the screen confirms `Copied FILE → FOLDER` or `FILE was already copied to FOLDER`, or shows the error. Copied frames get a `C` badge in the grid and the filmstrip and `copied → FOLDER` in the viewer HUD.
+
+Rules enforced by the server (`Cull`):
+
+- **Copy only.** The source is never moved, renamed or deleted.
+- **No overwrite.** If a file with the same name is already in the folder and has the same size and a modification time within 2 s, the result is *already copied*. If it differs, the copy is refused (HTTP 409). The target is opened with exclusive create, so a file that appears during the copy is not overwritten either. A partial copy is removed if the copy fails.
+- **Space check.** The copy is refused (HTTP 507) when the free space is less than the file size plus 256 MB.
+- **Folder names.** A new folder name must be a single plain name: at most 100 characters, no `/ \ : * ? " < > |`, no control characters, no leading dot, no trailing dot or space, and not a reserved Windows name (`CON`, `NUL`, `COM1` and so on). Only one level is created; the cull root itself must exist.
+- **Only loaded frames.** Only a frame of a folder the viewer has loaded can be copied.
+- **Log.** Every attempt, including refusals, is appended to `field/_viewer/culls.csv`.
+
+### Setting the cull root
+
+Start the server once with `--cull-root DIR`, an existing folder on a drive with space. If no cull root is set, the dialog asks for one: type the absolute path of an existing folder and press Enter. That works only while no root is set; to change it later, restart with `--cull-root`. The cull root must not lie inside a browsed root, because raws are read-only.
+
+If the saved cull root is on a drive that is not mounted, the dialog says `Cull root not found (drive not mounted?)` and copies are refused until it is back.
+
+## LAN access
+
+With the default `--host 0.0.0.0`, the server listens on every network interface. Anyone on the local network who can reach the port can then:
+
+- browse the folder tree and download every CR3 and JPG under the roots;
+- add ratings;
+- copy frames into the cull root.
+
+There is no login. The server prints a warning at startup when bound to all interfaces. Use `--host 127.0.0.1` unless you want to view from another device, such as a laptop or tablet on the home network. The server never writes under the roots in either case. See [ARCHITECTURE.md](ARCHITECTURE.md#security-model).

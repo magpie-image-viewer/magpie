@@ -1,0 +1,267 @@
+# Focus model
+
+The viewer's focus rating is an absolute, noise-robust estimate of whether the bird in the AF box is sharp. It is implemented in `field/focus_abs.py` and called from `field/frame.py` (`analyse`) for every frame with a single subject box. This page describes the model as of commit `05f1564` (`MODEL_V = 'fa2'`, `CACHE_V = 'f5'`).
+
+## Contents
+
+- [Why an absolute model](#why-an-absolute-model)
+- [Where the pixels come from](#where-the-pixels-come-from)
+- [Features](#features)
+- [p_sharp and bands](#p_sharp-and-bands)
+- [Wrong part sharp: the outline-blur rule](#wrong-part-sharp-the-outline-blur-rule)
+- [Noise handling](#noise-handling)
+- [Fitting and refitting](#fitting-and-refitting)
+- [Versions and rollout](#versions-and-rollout)
+- [Subject detection (AF-box lag / wrong part sharp)](#subject-detection-af-box-lag--wrong-part-sharp)
+- [Known limitations](#known-limitations)
+
+## Why an absolute model
+
+The first field tool scored each frame relative to its burst: `es_rel` is the edge steepness in the box divided by the 75th percentile of the burst (`field/burst.py`). That fails in two ways:
+
+- A burst in which nothing is sharp still has frames at "100 %".
+- The plain box edge steepness `es` loses power above ISO 3200, because grain adds steep edges of its own.
+
+`focus_abs` uses two features that stay informative at high ISO and needs no burst reference. `es_rel` and its verdict are still computed and shown in the AF panel as "Old" rows, for comparison.
+
+## Where the pixels come from
+
+`field/frame.py` (`analyse`) takes the AF box from the maker notes, scaled to the embedded full-size JPEG (`meta.af_boxes`). It then decodes only the needed part of that JPEG as grey (luma) with libjpeg-turbo (`tjdec.decode_gray` with a crop region). The region comes from `field/sharp.py` (`region`):
+
+- the box, cut to its central 1200 px (`MAX_BOX`) in each direction if it is larger;
+- plus a margin of half the box's larger side, at most 400 px (`RING = 0.5`, `RING_PX = 400`), plus 2 px;
+- clipped to the image.
+
+The margin serves the older ring measure. `focus_abs.measure` then works on the box inside that region, pulled in by 2 px from the region edges. If the box is under 16 px in either direction, `frame.analyse` measures nothing. If it is under 32 px, `measure` returns *no data*.
+
+The embedded JPEG is the camera's processed image, so the picture style's sharpening is part of what is measured. The model was fitted on the same kind of image.
+
+## Features
+
+`measure` computes six values per frame and stores them in the frame row:
+
+| Column | Function | Meaning |
+|---|---|---|
+| `fa_tile75` | `tile75` | Coherent-edge steepness, 75th percentile over tiles. |
+| `fa_tiles` | `tile75` | Number of tiles with enough edges. |
+| `fa_sn` | `noise_sigma` | Noise sigma in grey levels. |
+| `fa_hf` | `hf_snr` | Fine detail over grain (natural log). |
+| `fa_ob` | `outline_blur` | Blur sigma of the major edges, px. |
+| `fa_obn` | `outline_blur` | Edge points behind `fa_ob`. |
+
+### tile75: coherent-edge steepness
+
+`tile75(y, box)`:
+
+1. Compute the gradient magnitude and the structure tensor (smoothed with a Gaussian of sigma 1.5).
+2. Keep pixels whose gradient direction agrees with their neighbourhood: coherence at least 0.7 (`COH`). Sensor noise has no coherent direction, so this removes grain.
+3. Keep pixels whose local grey-level range (max minus min over about 21 × 21 px, `sharp.local_range`) is at least 40 (`FLOOR`).
+4. Split the box into 160 px tiles (`TILE`). A tile needs at least 400 candidate pixels. Within it, take the strongest 10 % of gradients. The tile needs at least 40 such edge pixels (`MIN_EDGE_PX`).
+5. The tile value is the median of gradient divided by local range at those pixels. A sharp step edge gives a high ratio; a blurred one gives a low ratio.
+6. `fa_tile75` is the 75th percentile of the tile values. `fa_tiles` is the number of tiles that qualified.
+
+The 75th percentile answers "is some part of the bird crisp" without letting one lucky twig decide. It is also why a crisp grass blade can make a soft bird look sharp (see the wrong-part rule below).
+
+### hf_snr: detail over grain
+
+`hf_snr(yb, sn)` works on the box only:
+
+1. Split the box into 128 px tiles and apply a Hann window to each.
+2. Take the mean spectral power in the band 0.16 to 0.30 cycles per pixel (`HF_BAND`), averaged over the tiles.
+3. Divide by the power that white noise of sigma `sn` would give through the same window.
+4. `fa_hf` is the natural log of that ratio.
+
+It measures fine detail that stands above the grain. The box must be at least 128 px in both directions and the noise must be measurable, otherwise `fa_hf` is NaN and the frame gets *no data*.
+
+### ISO term
+
+Grain lowers `hf_snr` even on sharp frames. Without a correction, sharp frames at high ISO sank into the middle bands. The model therefore adds `log2(ISO / 1600)`. The docstring of `focus_abs.py` notes that this term only recalibrates: the ranking within one ISO is unchanged.
+
+## p_sharp and bands
+
+```
+p_sharp = 1 / (1 + exp(-(B0 + B_TILE * tile75 + B_HF * hf_snr + B_ISO * log2(ISO / 1600))))
+```
+
+Coefficients (`field/focus_abs.py`, raw feature scale):
+
+| Constant | Value |
+|---|---|
+| `B0` | -6.2068 |
+| `B_TILE` | 19.9578 |
+| `B_HF` | 0.6478 |
+| `B_ISO` | 0.2835 |
+
+`p_sharp` is NaN if `tile75` or `hf_snr` is not finite or the ISO is missing.
+
+Bands (`BANDS`, `band`, `classify`):
+
+| Band | Rule | Share you rated sharp (out of fold) |
+|---|---|---|
+| `sharp` | `p ≥ 0.80` | 89 % (85 to 96 % in every ISO band) |
+| `likely` | `0.50 ≤ p < 0.80` | 68 % |
+| `unsure` | `0.20 ≤ p < 0.50` | 40 % |
+| `soft` | `p < 0.20` | 4 % |
+| `noedge` | `fa_tiles == 0` and `fa_hf` finite | |
+| `wrongpart` | a `sharp` or `likely` frame with `fa_obn ≥ 50` and `fa_ob ≥ 3.0` | |
+| `nodata` | `p` is NaN for any other reason | |
+
+The purity figures come from 250 frames of the two anchor rounds; see [Fitting and refitting](#fitting-and-refitting). `classify` checks `noedge` first, then the band, then the wrong-part rule.
+
+`field/burst.py` (`analyse`) then sets the frame's `band`. It is `lost` for frames without a single subject box, the `focus_abs` band otherwise, and `nodata` where the band is missing (for example, rows from an older cache without the features).
+
+Reported discrimination (docstring of `focus_abs.py`), as out-of-fold AUC for sharp against slightly soft, soft or motion:
+
+| Data | This model | Plain `es` |
+|---|---|---|
+| Both rounds, all ISO | 0.81 | 0.74 |
+| Both rounds, above ISO 3200 | 0.82 | 0.72 |
+| Round 2 alone, above ISO 3200 | 0.91 | 0.80 |
+
+## Wrong part sharp: the outline-blur rule
+
+`tile75` is decided by the crispest edges in the box. A sharp grass blade or leaf in front of or behind a soft bird can therefore push a frame into *sharp* or *likely*. R52_6469 is the reference case: one crisp blade across a very soft robin head.
+
+![R52_6469 at 100 %: a crisp grass blade across a soft head](img/r52_6469-100pct.png)
+
+`outline_blur(y, box, sn)` estimates the blur of the box's major step edges, such as the bird's outline and markings:
+
+1. Smooth the region with Gaussians of sigma 2 (fine, `OB_SF`) and 4 (coarse, `OB_SC`) and take the gradient magnitude of each.
+2. Take coarse-gradient maxima along the gradient direction (non-maximum suppression) inside the box, where the coarse structure-tensor coherence is at least 0.5. At least 50 points are needed (`OB_MIN_N`).
+3. For each point, take the fine-gradient peak within ±3 px along the edge normal, and remove the expected white-noise contribution in quadrature.
+4. For a step edge blurred by sigma `sb`, the peak gradient at scale `s` is `A / sqrt(2π(sb² + s²))`. The fine/coarse peak ratio `r` therefore gives `sb² = (SC² − r²·SF²) / (r² − 1)`, and the edge amplitude `A`.
+5. Keep points with amplitude at least `max(50, 8·sn)` grey levels (`OB_AMIN = 50`), so correlated high-ISO noise cannot fake a sharp edge. Drop points with a ratio above 2.1 (`OB_RSTEP`): thin lines and fine texture give ratios that no step edge can give.
+6. At least 20 points must remain. `fa_ob` is their median `sb`, weighted by the coarse gradient. `fa_obn` is the number of points kept.
+
+`classify` turns a *sharp* or *likely* frame into *wrongpart* when `fa_obn ≥ 50` and `fa_ob ≥ 3.0` px (`OB_SOFT`). The rule never lowers `p_sharp`. It changes only the band. In the best-of-burst ranking, a *wrongpart* frame ranks below every other frame (`Store.score`).
+
+Validation (docstring of `focus_abs.py`): of the 189 rated frames with `p ≥ 0.5`, the rule fired on 5, all rated not sharp (4 soft, 1 motion). It also catches R52_6469 (`fa_ob` 3.97 px from 60 points), while the sharp frames R52_6473 to 6479 read about 1.4 px.
+
+## Noise handling
+
+`noise_sigma(y)` estimates the sensor noise from the whole decoded region:
+
+1. Subtract a Gaussian blur of sigma 1 (a high-pass residual).
+2. Split the image into 16 px blocks and measure each block's local range and residual standard deviation.
+3. Take the median residual standard deviation over the flattest quarter of blocks (lowest local range).
+4. Divide by 0.62, because the sigma-1 residual keeps about 62 % of white-noise sigma.
+
+It returns NaN if the region is smaller than 32 px in either direction. The estimate is used in three places:
+
+- `hf_snr` compares detail power to the noise power expected at that sigma;
+- `outline_blur` removes the noise bias from the fine gradient and raises the amplitude floor to `8·sn`;
+- `tile75` does not use it directly, but its coherence and range thresholds remove most grain.
+
+## Fitting and refitting
+
+### Ground truth
+
+The model was fitted on the user's own blind ratings of park1 frames, in two anchor rounds $R52_RAWS/park1-work/anchor/`):
+
+- Round 1 asked about the head.
+- Round 2 asked "is the bird inside the AF box in focus, any part counts".
+
+`analysis-scripts/park1-work/anchor/fit_focus_abs.py` recomputes the features with `focus_abs.measure`, so the fit matches the code that runs in the viewer. It fits the three-feature logistic on 250 rated frames, with sharp against slightly soft, soft or motion ("no bird" and "can't tell" are left out). It writes `focus_abs_rated.csv` with the features and the out-of-fold `p`.
+
+The user's ratings are the only human ground truth. The research documents also report ratings from blind raters (stages R, S, Q and T in `docs/FIELD-SHARPNESS-GT.md` and related files). Those raters are Claude agents: their ratings are agent ratings, not human ones, and they were not used to fit this model.
+
+The band thresholds and the outline-blur constants were chosen by hand from the out-of-fold results. The fit estimates only the four coefficients.
+
+### Viewer ratings
+
+Keys 1 to 6 in the viewer append rows to `field/_viewer/ratings_user.csv` (see [USER-GUIDE.md](USER-GUIDE.md#rating-frames)). Each row records `model` (the `MODEL_V` at rating time), `shown` (whether the scores were visible) and a snapshot of the features, so the file can be analysed without the raws.
+
+### refit.py
+
+```sh
+python3 analysis-scripts/focus_abs/refit.py [--ratings field/_viewer/ratings_user.csv]
+```
+
+It reads the anchor file and the viewer ratings. The last row per path wins, and an empty rating counts as cleared.
+
+- **Part 1** tests the current coefficients on the viewer ratings, which the model has not seen. It prints:
+  - the crosstab of band against your rating;
+  - the AUC overall, for blind (`shown = 0`) and shown ratings, and by ISO;
+  - the *wrongpart* band against your ratings, and the frames you rated *wrong part*;
+  - the worst disagreements.
+- **Part 2** refits the same three-feature logistic on the anchor ratings plus the viewer ratings. A viewer rating replaces an anchor rating of the same file. Negatives are *slight*, *soft*, *motion* and *wrongpart*; *no bird* is left out. The fit is a ridge-penalised logistic regression by Newton steps (penalty `1e-2`). The script prints:
+  - out-of-fold AUC from 10-fold cross-validation repeated 20 times;
+  - the share rated sharp per out-of-fold band;
+  - a line `B0, B_TILE, B_HF, B_ISO = ...`.
+
+`refit.py` does not edit `focus_abs.py`. Its docstring warns that viewer ratings are not a random sample: frames picked because the band looked wrong improve the fit where it fails, but skew the band purity figures.
+
+## Versions and rollout
+
+Two version strings control what is recomputed:
+
+| Constant | File | Bump when | Effect |
+|---|---|---|---|
+| `MODEL_V` | `field/focus_abs.py` | The coefficients or bands change, including the band thresholds and the wrong-part constants. | Stored with each new viewer rating, so ratings can be split by the model that was shown. Nothing is recomputed. |
+| `CACHE_V` | `af_field.py` | A feature changes, or a new column must be computed from pixels. | Every cache key changes, so every frame is analysed again. |
+
+Rows are rescored on load. `Store.score` calls `rescore`, which recomputes `fa_p` and the band from the stored `fa_tile75`, `fa_tiles`, `fa_hf`, `fa_ob`, `fa_obn` and `iso` with the current constants, each time a folder's analysis is built. A change of coefficients, thresholds or `OB_SOFT`/`OB_MIN_N` therefore needs only a server restart, not a re-analysis. A change inside `tile75`, `hf_snr`, `noise_sigma` or `outline_blur` needs a `CACHE_V` bump.
+
+To roll out a refit:
+
+1. Run `refit.py` and check Part 2.
+2. Paste the printed coefficient line into `field/focus_abs.py`.
+3. Bump `MODEL_V` (for example `fa2` to `fa3`).
+4. Update the purity comment next to `BANDS` and the docstring figures if they changed.
+5. Restart the viewer. Every folder is rescored on its first load.
+
+See [DEVELOPMENT.md](DEVELOPMENT.md#cache_v-and-model_v) for the full rules.
+
+## Subject detection (AF-box lag / wrong part sharp)
+
+> TODO: the main session fills this section after the subject-detection branch merges.
+
+## Known limitations
+
+- **Motion blur is not separated from defocus.** A motion-blurred bird usually lands in *unsure* or *soft*. The *motion* rating exists so that such frames can be studied.
+- **The box is the camera's box.** The model rates whatever is inside the AF box. If the box lags the bird or sits beside it, the model rates the background inside the box. That is the *wrong part* case below.
+- **The outline rule needs visible outline edges.** It fires only when at least 50 major-edge points survive and their median blur is at least 3 px. When crisp grass supplies most of the major edges in the box, the median is the grass's blur, not the bird's.
+- **No data for small boxes.** A box under 128 px in either direction gives no `hf_snr` and therefore *no data*.
+- **Featureless plumage** can give *no edge* on a sharp bird.
+- **Fitted on one session.** The ground truth is park1 frames from one camera and one lens. Other lenses, picture styles and light may shift the calibration; the viewer ratings and `refit.py` are the way to check.
+
+### Example: R52_6469 (caught)
+
+R52_6469 (park1 `100EOSR5`, ISO 12800) is a robin whose head is very soft, with one crisp grass blade across the AF box.
+
+| Value | |
+|---|---|
+| `fa_tile75` | 0.329 |
+| `fa_hf` | 1.068 |
+| `p_sharp` | 0.870 (would be *sharp*) |
+| `fa_ob` | 3.97 px from 60 points |
+| Band | *wrongpart* |
+| Rank in burst | 13 of 13 |
+
+The outline rule catches it because the soft head outline supplies most of the major edges, so their median blur is high.
+
+### Example: R52_7040 to R52_7049 (not caught)
+
+R52_7040 to R52_7049 (park1 `100EOSR5`, ISO 4000) show a white wagtail walking in tall grass. The head box sits on grass blades in front of and around a soft head. You rated eight of these frames *wrong part sharp* (7040, 7041, 7042, 7043, 7045, 7046, 7047 and 7049). The model does not catch any of them:
+
+| Frame | Burst | Band | `p_sharp` | `fa_ob` (px) | `fa_obn` | Rank |
+|---|---|---|---|---|---|---|
+| 7040 | 32 | unsure | 0.375 | 1.35 | 232 | 15 of 17 |
+| 7041 | 32 | sharp | 0.889 | 0.65 | 187 | 1 of 17 ★ |
+| 7042 | 32 | unsure | 0.457 | 1.33 | 236 | 10 of 17 |
+| 7043 | 32 | soft | 0.172 | 2.56 | 217 | 17 of 17 |
+| 7044 | 32 | unsure | 0.427 | 1.06 | 177 | 13 of 17 |
+| 7045 | 32 | likely | 0.513 | 1.53 | 142 | 8 of 17 |
+| 7046 | 32 | likely | 0.558 | n/a | 4 | 5 of 17 |
+| 7047 | 32 | sharp | 0.822 | n/a | 1 | 2 of 17 |
+| 7048 | 33 | likely | 0.762 | 0.95 | 657 | 7 of 20 |
+| 7049 | 33 | sharp | 0.932 | 0.85 | 466 | 1 of 20 ★ |
+
+![R52_7041 at 100 %: crisp grass in the head box, soft wagtail head](img/r52_7041-100pct.png)
+
+Why the rule misses them:
+
+- In most frames the grass blades are the major step edges in the box, and they are sharp. The median outline blur is therefore 0.65 to 1.5 px, far below 3 px.
+- In R52_7046 and R52_7047, too few edge points survive (4 and 1), so the rule cannot run at all.
+
+The consequence is serious for culling: R52_7041 and R52_7049 are the ★ best frames of their bursts, although you rated both *wrong part sharp*. Before subject detection, the viewer had no way to tell that the sharp detail in the box was not the bird. These frames are the motivating cases for the subject-detection work described in the section above.

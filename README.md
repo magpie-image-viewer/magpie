@@ -18,7 +18,7 @@ Tools for measuring Canon EOS R5 Mark II Servo AF behaviour: on-screen bird-simu
 | `field/` | Field-analysis package: `frame.py`, `burst.py`, `focus_abs.py`, `sharp.py`, `meta.py`, `tjdec.py`, `report.py`. |
 | `viewer/` | Viewer page (`index.html`) and the anchor-rating page (`anchor.html`). |
 | `test-pages/` | Pages the camera shoots on the monitor: `bird-sim2.html`, `bird-sim.html`, `evf-clock.html`, `af-target.html`. |
-| `docs/` | Findings, validations and handoffs. Start with `docs/HANDOFF.md` (research) and `docs/VIEWER-HANDOFF.md` (viewer). |
+| `docs/` | Findings, validations and handoffs. Start with `docs/HANDOFF.md` (research) and [docs/viewer/README.md](docs/viewer/README.md) (viewer). |
 | `analysis-scripts/` | One-off research scripts, kept as a record. Outputs (images, CSVs, pickles) are not tracked; text results are. `analysis-scripts/park1-work/` holds copies of the scripts from `$R52_RAWS/park1-work/`, which stays the working copy next to its data. |
 | `.claude/` | Project agents and the CR3-analysis skill. |
 
@@ -35,7 +35,7 @@ python3 analysis-scripts/focus_abs/refit.py
 
 `--host 0.0.0.0` makes every file under the viewer roots readable from the LAN; use `127.0.0.1` to keep it local.
 
-`--cull-root DIR` (once; it is saved in `field/_viewer/config.json`) sets the existing folder the viewer's C C copies go into, on a drive with space; see `docs/VIEWER-HANDOFF.md`.
+`--cull-root DIR` (once; it is saved in `field/_viewer/config.json`) sets the existing folder the viewer's C C copies go into, on a drive with space; see [docs/viewer/USER-GUIDE.md](docs/viewer/USER-GUIDE.md#culling-c-c-copy).
 
 ## Data (not tracked)
 

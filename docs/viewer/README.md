@@ -1,0 +1,49 @@
+# AF viewer
+
+`af_viewer.py` is a browser-based CR3 viewer in the style of FastStone Image Viewer, built for Canon EOS R5 Mark II bird photography. It shows each frame with the camera's own autofocus data drawn over it and rates focus in the AF box. You start it on the command line and open the printed URL in any browser.
+
+![Browse mode: folder tree, preview, burst headers and the thumbnail grid](img/browse-grid.png)
+
+What it does:
+
+- **Browse and view.** A folder tree and a thumbnail grid (browse mode) and a full-window viewer with zoom up to 8x (viewer mode). Thumbnails and previews come from the preview JPEG embedded in the CR3, so browsing a folder of 45 MP raws is fast. Raw files are only read, never written.
+- **Canon AF overlay.** The AF box the camera used (subject box, head/eye box, or the in-focus points when it had no subject), decoded from the maker notes. A panel lists the AF settings, the box behaviour (frozen, jumps, size, speed), the focus distance at exposure, the exposure, and the burst.
+- **Absolute focus rating.** Each frame with a subject box gets `p_sharp`, the probability that the bird in the box is sharp, and a band: *sharp*, *likely*, *unsure*, *soft*, *no edge*, *wrong part sharp*, *lost* or *no data*. The model (`field/focus_abs.py`) was fitted on the user's own blind ratings. It needs no burst reference, so a single frame can be judged.
+- **Best of each burst.** Frames are grouped into bursts. The frame with the highest `p_sharp` in each burst gets a ★ (ranks 2 and 3 get a ☆), and the burst header links to it.
+- **Feedback ratings.** Keys 1 to 6 record your own verdict for a frame. The ratings go to a CSV file that `analysis-scripts/focus_abs/refit.py` uses to check and refit the model.
+- **Filmstrip.** In viewer mode, a strip along the bottom shows every frame with a bar for its `p_sharp`, grouped by burst, with an optional focus-distance trace.
+- **C C culling.** Press C to pick a folder, and C again to copy the frame there. It only copies: never a move, never an overwrite.
+
+## Reading order
+
+1. [USER-GUIDE.md](USER-GUIDE.md): how to start the viewer and use it, what every panel row means, the bands, rating and culling.
+2. [KEYS.md](KEYS.md): the complete keyboard and mouse reference.
+3. [FOCUS-MODEL.md](FOCUS-MODEL.md): how `p_sharp` and the bands are computed, how the model was fitted and refitted, and its known limits.
+4. [ARCHITECTURE.md](ARCHITECTURE.md): server and page structure, the per-frame pipeline, the cache, the files the viewer writes, the HTTP API, security and cross-platform notes.
+5. [DEVELOPMENT.md](DEVELOPMENT.md): version bumps, adding a column, and how to test without touching real data.
+
+Installation (Python packages, exiftool, libjpeg-turbo) is in [../INSTALL.md](../INSTALL.md). The history of how the viewer was built, with superseded designs, is in [../VIEWER-HANDOFF.md](../VIEWER-HANDOFF.md). Where that history and these pages disagree, these pages follow the code.
+
+## Quick start
+
+```sh
+python3 af_viewer.py $R52_RAWS/park1 --host 127.0.0.1
+```
+
+Then open `http://127.0.0.1:8052/`. See [USER-GUIDE.md](USER-GUIDE.md#starting-the-viewer) for every option.
+
+## Related files
+
+| Path | Role |
+|---|---|
+| `af_viewer.py` | Server: HTTP API, analysis store, ratings, culling. |
+| `viewer/index.html` | The whole page: HTML, CSS and JavaScript in one file. |
+| `af_field.py` | Field-shoot CLI. The viewer uses its worker function `_work` and its `CACHE_V`. |
+| `field/frame.py` | Per-frame analysis: metadata, AF boxes, sharpness measures in the box. |
+| `field/burst.py` | Burst grouping, box behaviour, focus distance, per-frame band. |
+| `field/focus_abs.py` | The absolute focus model (`p_sharp`, bands, wrong-part rule). |
+| `field/sharp.py`, `field/meta.py`, `field/tjdec.py` | Edge steepness, exiftool metadata, libjpeg-turbo decoding. |
+| `analysis-scripts/focus_abs/refit.py` | Checks and refits the model on the viewer ratings. |
+| `field/_viewer/` | Files the viewer writes: cache, ratings, cull log, config. |
+
+`viewer/anchor.html` is a separate page for the anchor rating rounds. It is served by `core/anchor_rate.py`, not by `af_viewer.py`.
