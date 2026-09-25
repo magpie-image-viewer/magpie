@@ -515,6 +515,18 @@ class Store:
         threading.Thread(target=self._run, args=(d, st), daemon=True).start()
         return st
 
+    def loaded(self, d, wait=20.0):
+        """folder state for d, loading it first when this server has not (a page left open across a
+        server restart posts ratings and culls for folders the new process never loaded); from the
+        cache that takes a second or two, so wait up to `wait` s for it"""
+        st = self.folders.get(d)
+        if st is None or st['state'] != 'done':
+            st = self.folder(d)
+            t_end = time.time() + wait
+            while st['state'] == 'running' and time.time() < t_end:
+                time.sleep(0.1)
+        return st
+
     def sigs(self, paths):
         try:
             return [sig(p) for p in paths]
@@ -711,7 +723,7 @@ class H(BaseHTTPRequestHandler):
             rating = q.get('rating') or ''
             if not p or (rating and rating not in RATINGS):
                 return self.json(dict(error='bad path or rating'), 400)
-            st = STORE.folders.get(os.path.dirname(p))
+            st = STORE.loaded(os.path.dirname(p))
             fr = next((f for f in (st or {}).get('frames') or [] if f.get('file') == os.path.basename(p)), None)
             RATES.add(p, rating, q.get('shown'), fr)
             return self.json(dict(ok=True, file=os.path.basename(p), rating=rating))
@@ -741,7 +753,8 @@ class H(BaseHTTPRequestHandler):
                 return self.json(dict(CULL.set_root(q.get('root')), ok=True))
             src = q.get('path')
             ap = os.path.abspath(src) if isinstance(src, str) and src and '\0' not in src and os.path.isabs(src) else None
-            st = STORE.folders.get(os.path.dirname(ap)) if ap else None
+            d = STORE.allowed(os.path.dirname(ap), want_dir=True) if ap else None
+            st = STORE.loaded(d) if d else None
             # only a frame of a folder the viewer has loaded, matched exactly against its file list
             if not st or ap not in st['paths']:
                 return self.json(dict(error='path is not a frame of a loaded folder'), 403)
