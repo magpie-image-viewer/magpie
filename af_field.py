@@ -3,12 +3,17 @@
 
 usage: python3 af_field.py DIR_OR_FILE... --out field/<set> [-j N] [--jpg] [--gap 0.3]
                           [--fd-lag-cr3 K] [--fd-lag-jpg K] [--no-sheets] [--no-plots]
+                          [--box-backend auto|cpp|python|numpy] [--detector on|off]
 
 Input: CR3 raws (the full-size JPEG embedded in each is analysed) or in-camera
 JPEGs; folders are searched recursively for CR3s (or JPGs with --jpg / when a
 folder has no CR3). Raw files are only read.
 Per-file results are cached in OUT/cache.json (key: path, size, mtime), so a
 re-run only processes new files; burst grouping and verdicts are recomputed.
+The box features come from the backend chosen with --box-backend (field/boxbackend.py; each row
+records it in box_backend); cached rows of an incompatible backend are processed again.
+The subject detector is optional (--detector off, or R52_SUBJECT=0): without it the focus
+bands are box-only and work for any subject.
 
 Per frame (OUT/frames.csv): capture time, burst id, ms since the burst's first
 frame; Servo settings (case / TS / A-D / Case Auto), AF area, subject, eye,
@@ -42,7 +47,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from field import burst as B, frame, report   # noqa: E402
+from field import boxbackend, burst as B, frame, report   # noqa: E402
 
 CACHE_V = 'f7'     # f4: frame rows carry the focus_abs features (fa_*); f5: + outline blur fa_ob, fa_obn;
                    # f6: + subject context (subj_box, fa_s_*, fa_z_*; NaN without the detector);
@@ -65,27 +70,30 @@ def find(inputs, jpg=False):
 
 
 _TILES = None
+_BACKEND = 'numpy'      # box backend of this worker process (resolved once in the main process)
 
 
-def _init(tiles):
-    global _TILES
+def _init(tiles, backend=None):
+    global _TILES, _BACKEND
     _TILES = tiles
+    if backend:
+        _BACKEND = backend
     # one onnxruntime thread per pool worker (the pool already fills the cores); R52_ORT_THREADS overrides
     os.environ.setdefault('R52_ORT_THREADS', '1')
 
 
 def _work(p):
     try:
-        return frame.analyse(p, _TILES)
+        return boxbackend.analyse(p, _TILES, _BACKEND)
     except Exception as e:  # keep going; the row records the error
         return dict(file=os.path.basename(p), dir=os.path.basename(os.path.dirname(os.path.abspath(p))),
                     path=os.path.abspath(p), error=f'{type(e).__name__}: {e}')
 
 
-def _init_box(tiles):
-    """pool initializer for a box-only pass: frame.analyse without the subject detector (fa_s_conf NaN =
-    'not run'); the detector features come later from a separate pass (subject_work)"""
-    _init(tiles)
+def _init_box(tiles, backend=None):
+    """pool initializer for a box-only pass: the box backend's analyse without the subject detector
+    (fa_s_conf NaN = 'not run'); the detector features come later from a separate pass (subject_work)"""
+    _init(tiles, backend)
     os.environ['R52_SUBJECT'] = '0'
 
 
@@ -142,6 +150,42 @@ def subject_work(f, tag=False):
         return dict(row, error=type(e).__name__)
 
 
+DETECTOR = ('on', 'off')
+
+
+def box_only(r):
+    """copy of frame row r without subject features, its focus band recomputed from the box features alone
+    (--detector off on rows that were analysed with the detector)"""
+    from field import focus_abs
+    r = dict(r)
+    had = any(k in r for k in focus_abs.SUBJECT_KEYS)
+    for k in focus_abs.SUBJECT_KEYS:
+        if k in r:
+            r[k] = float('nan')
+    if 'subj_box' in r:
+        r['subj_box'] = ''
+    if had and r.get('af_mode') == 'single' and r.get('fa_hf') is not None:
+        f = lambda k, d=float('nan'): d if r.get(k) is None or r.get(k) == '' else float(r[k])
+        obn = f('fa_obn', 0)
+        r['fa_p'], r['fa_band'] = focus_abs.classify(f('fa_tile75'), f('fa_tiles', 0), f('fa_hf'), f('iso'),
+                                                     f('fa_ob'), 0 if obn != obn else obn)
+    return r
+
+
+def detector_setting(cli=None):
+    """-> (on, reason): the subject detector stage is wanted. --detector wins, else R52_DETECTOR (on/off),
+    else on; R52_SUBJECT=0 (the older switch) also turns it off. 'on' only means the stage is tried: without
+    onnxruntime / ncnn or the model it stays off on its own."""
+    v = (cli or os.environ.get('R52_DETECTOR') or '').strip().lower()
+    if v and v not in DETECTOR + ('1', '0'):
+        raise ValueError(f'unknown detector setting {v!r} (on or off)')
+    if v in ('off', '0'):
+        return False, '--detector off' if cli else 'R52_DETECTOR=off'
+    if os.environ.get('R52_SUBJECT') == '0':
+        return False, 'R52_SUBJECT=0'
+    return True, '--detector on' if cli else 'default' if not v else 'R52_DETECTOR=on'
+
+
 DET_MODES = ('exact', 'fast')
 FAST_CPU_MODEL = 'yolo11m-seg_int8_mmx.onnx'    # fast mode without an ncnn GPU: the INT8 QDQ model on the CPU
 
@@ -180,7 +224,23 @@ def main():
     ap.add_argument('--fd-lag-jpg', type=float, default=B.FD_LAG['jpg'], help='same for in-camera JPGs (default %(default)s)')
     ap.add_argument('--no-sheets', action='store_true')
     ap.add_argument('--no-plots', action='store_true')
+    ap.add_argument('--box-backend', choices=boxbackend.BACKENDS,
+                    help='box features: auto (default: cpp when available and enabled, else python when the r52fb '
+                         'library loads, else numpy), python (fastframe + r52fb), numpy (frame.analyse, runs '
+                         'everywhere), cpp (reserved, falls back to python); env R52_BOX_BACKEND')
+    ap.add_argument('--detector', choices=DETECTOR,
+                    help='subject detector stage (default on when onnxruntime/ncnn and the model are there; off = '
+                         'box-only bands for any subject); env R52_DETECTOR, R52_SUBJECT=0 also turns it off')
     a = ap.parse_args()
+    try:
+        box = boxbackend.resolve(boxbackend.requested(a.box_backend))
+        det_on, det_why = detector_setting(a.detector)
+    except ValueError as e:
+        sys.exit(str(e))
+    print(boxbackend.describe(box), file=sys.stderr)
+    if not det_on:
+        os.environ['R52_SUBJECT'] = '0'             # the worker processes inherit it
+    print(f"subject detector: {'on, when available' if det_on else 'off'} ({det_why})", file=sys.stderr)
     B.FD_LAG.update(cr3=a.fd_lag_cr3, jpg=a.fd_lag_jpg)
     paths = find(a.inputs, a.jpg)
     if not paths:
@@ -195,10 +255,13 @@ def main():
         cache = {}
     sig = lambda p: f'{CACHE_V}:{os.path.abspath(p)}:{os.path.getsize(p)}:{int(os.path.getmtime(p))}'
     todo = [p for p in paths if sig(p) not in cache]
+    stale = [p for p in paths if sig(p) in cache and not boxbackend.compatible(cache[sig(p)], box['name'])]
+    todo += stale
     t0 = time.time()
     if todo:
-        print(f'processing {len(todo)} new files ({len(paths) - len(todo)} cached) with -j {a.j}', file=sys.stderr)
-        with ProcessPoolExecutor(a.j, initializer=_init, initargs=(tiles,)) as pool:
+        print(f'processing {len(todo) - len(stale)} new files and {len(stale)} rows of another box backend again '
+              f'({len(paths) - len(todo)} cached) with -j {a.j}', file=sys.stderr)
+        with ProcessPoolExecutor(a.j, initializer=_init, initargs=(tiles, box['name'])) as pool:
             for k, (p, r) in enumerate(zip(todo, pool.map(_work, todo, chunksize=4))):
                 cache[sig(p)] = r
                 if (k + 1) % 500 == 0:
@@ -209,6 +272,8 @@ def main():
         print(f'decoded {len(todo)} files in {time.time() - t0:.1f} s ({len(todo) / (time.time() - t0):.1f} files/s)',
               file=sys.stderr)
     rows = [cache[sig(p)] for p in paths]
+    if not det_on:                                  # cached rows may carry detector results: box-only bands
+        rows = [box_only(r) if 'error' not in r else r for r in rows]
     bad = [r for r in rows if 'error' in r]
     for r in bad[:10]:
         print(f"error: {r['dir']}/{r['file']}: {r['error']}", file=sys.stderr)
