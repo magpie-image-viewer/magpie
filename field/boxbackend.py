@@ -17,7 +17,7 @@ python when r52fb loads, else numpy) and says why. analyse(path, tile_dir, name)
 records the backend that actually produced the row in row['box_backend'].
 
 Cache sharing. python and numpy rows carry the same keys and the same values within the fastframe
-tolerances (fa_* within 6e-15, box_lapn / ring_lapn within 2.3e-8 relative, the preview descriptors
+tolerances (fa_* about 1e-15, box_lapn / ring_lapn about 1e-8 relative, the preview descriptors
 within 0.3 grey levels), so they belong to one FAMILY ('fa') and a cached row of one is accepted by the
 other: switching between them never re-analyses a folder. Rows without box_backend come from
 frame.analyse (older caches) and count as numpy. cpp rows will form their own family, so switching to

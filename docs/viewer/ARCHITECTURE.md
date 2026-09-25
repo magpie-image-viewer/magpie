@@ -7,6 +7,7 @@ This page describes how `af_viewer.py` and `viewer/index.html` work, as of commi
 - [Overview](#overview)
 - [Request flow](#request-flow)
 - [Per-frame pipeline](#per-frame-pipeline)
+- [Box backend](#box-backend)
 - [Detector pass](#detector-pass)
 - [Bursts and box behaviour](#bursts-and-box-behaviour)
 - [Cache](#cache)
@@ -25,8 +26,10 @@ browser (viewer/index.html, one file: HTML + CSS + JS)
    v
 af_viewer.py  ThreadingHTTPServer, handler H (HTTP/1.1)
    |-- Store     folder tree, analysis state per folder, frame cache, scoring
-   |     |-- pass 1: ProcessPoolExecutor (-j workers, af_field._init_box): af_field._work -> field/frame.analyse
-   |     |           without the detector; each worker runs its own exiftool -stay_open (field/meta.py)
+   |     |-- pass 1: ProcessPoolExecutor (-j workers, af_field._init_box): af_field._work -> field/boxbackend.analyse
+   |     |           (fastframe.analyse or frame.analyse) without the detector; exiftool -stay_open per worker
+   |     |           where the backend needs it (field/meta.py)
+   |     |-- pass 1b: same pool, after pass 1: cached rows of another box-backend family are analysed again
    |     |-- score loop thread: re-scores folders whose rows changed, stamps changed frames with a revision
    |     |-- pass 2: detector loop thread + ProcessPoolExecutor (--det-jobs workers): af_field.subject_work
    |     |           '-- one shared ncnn GPU session in a child process (det_backend.serve_in_process)
@@ -37,8 +40,8 @@ af_viewer.py  ThreadingHTTPServer, handler H (HTTP/1.1)
 ```
 
 - **Server.** The Python standard-library `ThreadingHTTPServer` with the request handler `H`. Each request runs in its own thread (`daemon_threads = True`). The access log is switched off (`log_message`). `HEAD` is answered like `GET` without the body.
-- **Analysis.** Frame analysis runs in process pools, not in threads. exiftool runs as one persistent process per worker, which is not thread-safe, and the numeric work holds the GIL. The pools use the `forkserver` start method on Linux (spawn on Windows and macOS). The pass 1 pool is created on the first folder that needs analysis, with `af_field._init_box(None)`: no contact-sheet tiles, and `R52_SUBJECT=0`, so the detector does not run there. The pass 2 pool is created on the first detector job, with `af_field._init(None)`.
-- **Dependencies.** The server imports `af_field`, `field.frame`, `field.burst` (as `B`), `field.focus_abs`, `field.tjdec` and `core.af_bird`.
+- **Analysis.** Frame analysis runs in process pools, not in threads. exiftool runs as one persistent process per worker, which is not thread-safe, and the numeric work holds the GIL. The pools use the `forkserver` start method on Linux (spawn on Windows and macOS). The pass 1 pool is created on the first folder that needs analysis, with `af_field._init_box(None, backend)`: no contact-sheet tiles, the resolved box backend, and `R52_SUBJECT=0`, so the detector does not run there. The pass 2 pool is created on the first detector job, with `af_field._init(None)`.
+- **Dependencies.** The server imports `af_field`, `field.boxbackend`, `field.frame`, `field.burst` (as `B`), `field.focus_abs`, `field.tjdec` and `core.af_bird`.
 
 ## Request flow
 
@@ -64,9 +67,9 @@ Images:
 
 ## Per-frame pipeline
 
-`af_field._work(path)` calls `field/frame.analyse(path, None)`. It returns an error row (`file`, `dir`, `path`, `error`) instead of raising.
+`af_field._work(path)` calls `field/boxbackend.analyse(path, None, backend)`, which runs `field/fastframe.analyse` (backend `python`) or `field/frame.analyse` (backend `numpy`) and adds `box_backend` to the row; see [Box backend](#box-backend). It returns an error row (`file`, `dir`, `path`, `error`) instead of raising.
 
-`frame.analyse` for a CR3:
+`frame.analyse` for a CR3 (`fastframe.analyse` takes the same steps, with the differences listed in [Box backend](#box-backend)):
 
 1. **Read.** `af_bird.read_cr3` reads the ISO-BMFF header up to `mdat` and the full-size embedded JPEG (the first `trak`, found from `co64`/`stco` and `stsz`). It reads only what it needs, with `POSIX_FADV_RANDOM` where available. JPG files are read whole, and exiftool reads them directly.
 2. **Metadata.** `meta.ExifTool.meta` runs exiftool on the header bytes. They hold all maker notes, so the full file is not needed. It collects the exposure, lens, level, time, the AF and drive settings, and the Canon AF area tags.
@@ -86,12 +89,38 @@ The page's thumbnails and previews do not come from this pipeline. They are made
 - `thumb_bytes` decodes the preview at 1/4 scale with libjpeg-turbo (about 405 px) and re-encodes it at JPEG quality 80. If libjpeg-turbo fails, Pillow makes a 405 px thumbnail instead.
 - `full_bytes` returns the full-size embedded JPEG unchanged.
 
+## Box backend
+
+`field/boxbackend.py` chooses the implementation of the per-frame box features for `af_viewer.py` and `af_field.py`.
+
+| Backend | Implementation | Differences from `frame.analyse` |
+|---|---|---|
+| `numpy` | `field/frame.analyse` (with the optional, bit-exact `r52fa` kernels of `field/native.py`) | none: the reference |
+| `python` | `field/fastframe.analyse`: `field/fastmeta.py` reads the CR3 maker notes directly (exiftool only for JPG files or when fastmeta is unsure), `field/fastsharp.py` and `field/fastbox.py` run the per-pixel passes in `libr52fb` (`field/native/r52fb.c`), and the preview descriptors come from the luma plane | `box_lapn` / `ring_lapn` about 1e-8 relative (float64 sums), `fa_sn` / `fa_hf` about 1e-15; `gdesc` / `bdesc` within 0.3 grey levels (luma plane decoded directly); with contact-sheet tiles the preview part uses `frame.py`'s path |
+| `cpp` | reserved for `libsharp` (repository `r52-sharplib`) through `fastframe.analyse(box_measure=...)` | its own features; needs its own fitted model |
+
+**Selection** (`boxbackend.requested`, `boxbackend.resolve`, in the main process at start). The request comes from `--box-backend`, else `R52_BOX_BACKEND`, else `box_backend` in `config.json` (viewer only), else `auto`.
+
+- `auto`: `cpp` when `libsharp` loads and `boxbackend.cpp_enabled()` (a fitted `CPP_MODEL`; not yet), else `python` when `field/fastbox.py` loaded `libr52fb`, else `numpy`.
+- `python` without `libr52fb`: `numpy`. `cpp` without the library or the model: `python`, else `numpy`.
+- `probe_sharplib` looks for `libsharp.so` / `libsharp.dylib` / `sharp.dll` in `R52_SHARPLIB` (a file or a folder; `0` turns the probe off), else in `../r52-sharplib/build` and `build/Release` next to the repository. It loads the library with ctypes and reads `sharp_version` and the ISA path in use, nothing else.
+- The result (`name`, `requested`, `reason`, and the probe results) is printed at start (`box backend: ...`), passed to the pool initializers, and reported in `/api/status`.
+
+Each worker runs `boxbackend.analyse(path, tiles, name)`. The row's `box_backend` is the backend that actually produced it: a worker whose `libr52fb` failed to load falls back to `frame.analyse` inside `fastframe.analyse` and records `numpy`.
+
+**Cache sharing.** `boxbackend.compatible(row, active)` decides whether a cached row stands for the active backend. Backends are grouped into families (`FAMILY`): `python` and `numpy` form one (`fa`), because their rows agree within the tolerances above (checked for this change on 48 park1 frames box-only and 12 with the detector: largest differences `bdesc` 0.3, `gdesc` 0.1, `fa_*` 6e-16; `frames.csv` from `af_field.py` agrees within 1e-6 relative in every column), so a folder never has to be analysed again when switching between them. Rows without `box_backend` (all rows from before this change) count as `numpy`. `cpp` will be its own family. `R52_BOX_SHARE=0` makes every backend its own family, which is how the re-analysis path was tested. No `CACHE_V` bump was needed: the key format and the row contents are unchanged apart from the new column, and a bump would have discarded the park1 seed cache and the detector journal (both keyed by `sig`).
+
+**Re-analysis after a switch** (`Store._stale`, `Store._refresh`, "pass 1b"). At the end of pass 1, `_run` collects the folder's cached rows that the active backend does not accept and sets `st['box'] = {state: 'running', done, total}` before the folder state becomes `done`, so the page keeps polling. After `_det_setup`, the same `_run` thread sends those files to the pass 1 pool in name order. Until its new row arrives, a frame keeps its old row. The new row takes over the old row's subject features when it has none (they come from the image, not from the box features) and then any detector journal entry, so pass 2 is not repeated. Each row makes the folder dirty, and the score loop publishes it as a delta. Files in flight are tracked in `Store.refreshing`, so a folder rebuild does not queue them twice. Error rows are not re-analysed. `af_field.py` does the same at its next run: stale rows are added to its work list.
+
+**Step 2** (the C++ library with its own model) only has to set `boxbackend.CPP_MODEL`, fill in `boxbackend.cpp_box_measure(crop, box, iso)` (the mapping of the library's features to row keys), and give `rescore` a way to rate `cpp` rows (it now applies the `focus_abs` model to every row).
+
 ## Detector pass
 
 Pass 2 runs the bird detector (`field/subject.py`, YOLO11m-seg) on the frames of a folder that have a single subject box and no acceptable detector result yet. It uses the same per-frame work as the backfill script `subject_park1.py` (`af_field.subject_work`), with the previous box and the `frozen` flag taken from pass 1's burst geometry (`af_field.det_geometry`). The inline detector path of `frame.analyse` passes `frozen=False`, which searches a different region, so the viewer does not use it.
 
 **Setup at start** (`main`):
 
+0. `af_field.detector_setting` reads `--detector`, else `R52_DETECTOR`; `R52_SUBJECT=0` also means off. With the detector off, `R52_SUBJECT=0` is set for every pool, pass 2 does not run, `det.reason` is `disabled`, and `Store.score` blanks the subject features of every row it scores (journal and seed results included), so every band is box-only. `--det-jobs 0` only stops pass 2 (`det.reason` `nojobs`): stored results are still applied. Without a detector in the Python, `det.reason` is `unavailable`.
 1. The detector mode is taken from `--det-mode`, else `R52_DET_MODE`, else `det_mode` in `config.json`, else `fast`.
 2. `af_field.det_open(mode)` opens a probe session in the main process: fp16 ncnn for `fast` (`R52_NCNN_FP16=1`), or the INT8 model `yolo11m-seg_int8_mmx.onnx` on onnxruntime when there is no ncnn GPU. It returns None when there is no detector; pass 2 is then off.
 3. For an ncnn session, the probe session is freed and `det_backend.serve_in_process()` starts a child process that opens the session itself and serves it over a private `AF_UNIX` socket. It sets `R52_DET_SERVER` and `R52_DET_AUTHKEY` in the environment before any pool starts, so the detector workers connect to it (`RemoteSession`) instead of opening their own sessions. The ncnn Python binding holds the GIL while it runs a frame. A server thread in the viewer process (`serve_in_thread`, still used by `subject_park1.py`) starved the HTTP and scoring threads: with 8 requests in flight, a Python loop ran at 2 % of its normal speed, and scoring a second folder took 31 s instead of 2.5 s. If the child cannot start, the viewer falls back to the thread server. On Windows and with `R52_DET_SHARE=0`, every worker opens its own session.
@@ -99,7 +128,7 @@ Pass 2 runs the bird detector (`field/subject.py`, YOLO11m-seg) on the frames of
 
 **Scheduling** (`Store._det_loop`, one thread). It keeps 2 × `--det-jobs` tasks in flight. `Store._det_next` picks the next frame from the target folder (the folder opened last), starting at the page's current frame (`POST /api/cursor`, sent by `postCursor` at most every 400 ms while pass 2 runs) and going forward, wrapping at the end. When the target folder has nothing left, it serves the other opened folders, most recent first.
 
-**Merging** (`Store._det_merge`). Each result becomes a journal entry `{sig, mode, backend, s_model, t, subject features}`. It is appended to the journal and applied to the cached row (`apply_det`), and the folder is marked dirty. `rescore` then recomputes `fa_p` and the band from the new features at the next scoring. While pass 2 runs, a folder is re-scored at most every 4 × its last scoring time (`SCORE_DUTY`), and not at all while another folder is in pass 1, because scoring is Python work that holds the GIL.
+**Merging** (`Store._det_merge`). Each result becomes a journal entry `{sig, mode, backend, s_model, box_backend, t, subject features}` (`box_backend` is the backend of the row at that time, for reference; subject features do not depend on it). It is appended to the journal and applied to the cached row (`apply_det`), and the folder is marked dirty. `rescore` then recomputes `fa_p` and the band from the new features at the next scoring. While pass 2 runs, a folder is re-scored at most every 4 × its last scoring time (`SCORE_DUTY`), and not at all while another folder is in pass 1, because scoring is Python work that holds the GIL.
 
 **Which results count** (`det_complete`). A journal row counts in `exact` mode only when it was made in `exact` mode; in `fast` mode any journal row counts. A seed row without a mode counts as exact when it has the fa4 subject features (`fa_s_conf` is 0, or the boundary-edge values are there).
 
@@ -129,7 +158,7 @@ After `summarise`, `Store.score` ranks the frames:
 
 ## Cache
 
-**Key.** Every frame row is stored under `CACHE_V:ABSPATH:SIZE:MTIME` (`sig` in `af_viewer.py`, the same format as `af_field.py`). `CACHE_V` is `'f5'`, and `MTIME` is the modification time as a whole number of seconds. A changed file, a moved folder or a `CACHE_V` bump gives a new key, and the frame is analysed again.
+**Key.** Every frame row is stored under `CACHE_V:ABSPATH:SIZE:MTIME` (`sig` in `af_viewer.py`, the same format as `af_field.py`). `CACHE_V` is `'f7'`, and `MTIME` is the modification time as a whole number of seconds. A changed file, a moved folder or a `CACHE_V` bump gives a new key, and the frame is analysed again.
 
 **Seeds.** At startup, `Store.__init__` reads every `field/*/cache.json`: the field tool's per-run caches and the viewer's own file (with `--state-dir`, the state folder's `cache.json` is read too). Then the detector journal is applied over them. It keeps only the rows whose key starts with the current `CACHE_V` and one of the roots. These files are read-only for the viewer, except its own.
 
@@ -144,6 +173,7 @@ After `summarise`, `Store.score` ranks the frames:
 | File modified (size or whole-second mtime) | That frame is analysed again. |
 | Files added or removed in a folder | The folder's analysis is rebuilt on the next `/api/folder` request. Only new files are analysed. |
 | `CACHE_V` bumped | All frames are analysed again on first load. The old rows stay in the files but are ignored. |
+| Box backend switched to another family (`--box-backend`, see [Box backend](#box-backend)) | The rows of the other family stay visible and are analysed again in the background after pass 1 (pass 1b). Switching between `python` and `numpy` re-analyses nothing. |
 | `focus_abs` coefficients, bands or `OB_SOFT`/`OB_MIN_N` changed | No re-analysis. `rescore` recomputes `fa_p` and the band from the stored features at each folder build, which after a restart means the first load. |
 
 `rescore` recomputes the score only for rows with `af_mode == 'single'` and a finite `fa_hf`. Other rows get `fa_p = NaN` and `fa_band = 'nodata'`.
@@ -196,7 +226,7 @@ At startup, the `copied` and `already` rows are read back to rebuild the `C` bad
 
 ### config.json
 
-A JSON object with up to two keys: `cull_root`, the resolved absolute path of the cull root, and `det_mode`, saved when `--det-mode` is given. It is written by `Cull.set_root` (from `--cull-root` or `POST /api/cull/root`) with the same temporary-file-and-rename method.
+A JSON object with up to three keys: `cull_root`, the resolved absolute path of the cull root; `det_mode`, saved when `--det-mode` is given; and `box_backend`, saved when `--box-backend` is given. `--detector` is not saved. It is written by `Cull.set_root` (from `--cull-root` or `POST /api/cull/root`) with the same temporary-file-and-rename method.
 
 ## HTTP API
 
@@ -206,8 +236,8 @@ All paths in query strings and bodies are absolute file-system paths. A path is 
 |---|---|---|---|
 | `GET /` or `/index.html` | | `viewer/index.html`, `no-cache` | |
 | `GET /api/tree` | | `{roots, dirs: [{path, rel, depth, n}]}`: every folder under the roots (no dot folders, links not followed) with its frame count | |
-| `GET /api/folder` | `d` = folder; `since` = a revision (optional) | `{dir, state, done, total, err, rev, det, files, frames, bursts, delta}`. Without `since`: all frames analysed so far, and the folder becomes the detector target. With `since=R`: only the frames whose output changed after revision `R` (`delta: true`), plus `order` (the analysed frames' order) when it changed. `bursts` is always the full list. Starts the analysis if needed. | 403 not under a root |
-| `GET /api/status` | `d` | `{dir, state, done, total, err, rev, det}`. `det` is `{state, done, total, err, rate, eta, mode, backend}`, with `state` one of `off`, `waiting`, `running`, `done`. Starts the analysis if the folder was never opened. | 403 |
+| `GET /api/folder` | `d` = folder; `since` = a revision (optional) | `{dir, state, done, total, err, rev, det, box, files, frames, bursts, delta}`. Without `since`: all frames analysed so far, and the folder becomes the detector target. With `since=R`: only the frames whose output changed after revision `R` (`delta: true`), plus `order` (the analysed frames' order) when it changed. `bursts` is always the full list. Starts the analysis if needed. | 403 not under a root |
+| `GET /api/status` | `d` | `{dir, state, done, total, err, rev, det, box}`. `det` is `{state, done, total, err, rate, eta, mode, backend, reason}`, with `state` one of `off`, `waiting`, `running`, `done`, and `reason` (when off) one of `disabled`, `nojobs`, `unavailable`. `box` is `{state, done, total, backend, requested, reason}`: the active box backend, why it was chosen, and the background re-analysis after a backend switch (`state` `waiting` during pass 1, then `running` or `done`). Starts the analysis if the folder was never opened. | 403 |
 | `GET /api/ratings` | `d` | `{file: {rating, t, shown}}` for the folder's current non-empty ratings | 403 |
 | `GET /api/cull/folders` | | `{root, exists, free, folders: [{name, n, used, mtime}], last}` | the `CullError` code (for example 403) with `error` in the body |
 | `GET /api/culls` | `d` (optional) | `{root, exists, free, files}`: `files` maps each file name in `d` to its copy folders (all paths when `d` is omitted) | 403 |
@@ -296,4 +326,5 @@ The viewer is developed on Linux. It has not been tested on Windows. The code ha
   - Path comparisons use `os.path.normcase`.
   - Destinations with a drive letter are refused.
   - The page joins folder and file with `/`, which `os.path.abspath` normalises on Windows.
+- **Compiled libraries.** Every compiled part is optional and found per platform (`.so`, `.dylib`, `.dll`, also under `build/Release/` for MSVC): without `libr52fb` the box backend falls back to `numpy`, without `libr52fa` the numpy code runs, and a missing `libsharp` is only reported. None of these paths uses a POSIX-only call. `fastframe.tune_malloc` (glibc `mallopt`) is Linux-only, opt-in and not on the default path.
 - **Process pool.** `ProcessPoolExecutor` uses spawn on Windows and macOS. `af_viewer.py` has the needed `if __name__ == '__main__'` guard.
