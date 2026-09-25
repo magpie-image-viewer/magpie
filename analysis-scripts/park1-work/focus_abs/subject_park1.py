@@ -6,7 +6,7 @@ migrate_cache_f7.py, which wants a run with fa4's fa_s_bf25, e.g. --out park1_su
 Run it with a Python that has onnxruntime (the detector is optional everywhere else):
 
     R52_ORT_THREADS=2 $R52_DATA/_venv_det/bin/python \
-        subject_park1.py [-j 8] [--files LIST] [--out CSV] [--limit N] [--cache CACHE_JSON]
+        subject_park1.py [-j 8] [--files LIST] [--out CSV] [--limit N] [--cache CACHE_JSON] [--raw ROOT]
 
 The AF box, the previous frame's box (same burst, <= 100 ms) and the frozen flag come
 from the park1 frame cache (field/park1/cache.json) through field.burst.analyse, the
@@ -50,10 +50,10 @@ def _box(s):
     return b if len(b) == 4 and b[2] > b[0] and b[3] > b[1] else None
 
 
-def geometry(cache=CACHE):
-    """single-box park1 frames with box, previous box and frozen flag (burst.analyse on the cache)"""
+def geometry(cache=CACHE, raw=RAW):
+    """single-box frames under raw (default park1) with box, previous box and frozen flag (burst.analyse on the cache)"""
     c = json.load(open(cache))
-    rows = [r for k, r in c.items() if 'error' not in r and k.split(':', 1)[1].startswith(RAW + '/')]
+    rows = [r for k, r in c.items() if 'error' not in r and k.split(':', 1)[1].startswith(raw.rstrip('/') + '/')]
     for r in rows:
         for k in ('gdesc', 'bdesc'):
             if isinstance(r.get(k), list):
@@ -95,6 +95,8 @@ def main():
     ap.add_argument('--out', default=OUT)
     ap.add_argument('--limit', type=int)
     ap.add_argument('--cache', default=CACHE, help='frame cache with the box geometry (read only)')
+    ap.add_argument('--raw', default=RAW, help='root folder of the frames to run (default park1); another shoot '
+                    'needs its own --cache and --out, and migrate_cache_f7.py the same --raw')
     a = ap.parse_args()
     if not subject.available():
         sys.exit('no detector: onnxruntime or the model is missing (see field/subject.py)')
@@ -105,7 +107,7 @@ def main():
         pass
     print(f'detector {subject._info}', flush=True)
     t0 = time.time()
-    frames = geometry(a.cache)
+    frames = geometry(a.cache, a.raw)
     print(f'{len(frames)} single-box frames from the cache in {time.time() - t0:.0f} s', flush=True)
     if a.files:
         want = {'/'.join(l.strip().split('/')[-2:]) for l in open(a.files) if l.strip()}

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Move the frame caches from CACHE_V f6 (or f5) to f7 without re-decoding the CR3s.
 
+f7 rows (from an earlier run without --csv) are updated in place from the CSV.
+
 f7 rows are f6 rows plus the fa4 bird boundary edge fit (fa_s_bf25, fa_s_bfn;
 focus_abs.boundary_fit). It needs the bird's mask, which the cache does not keep, so
 the values come from a subject_park1.py run with the fa4 code (--csv, e.g.
@@ -45,7 +47,7 @@ def num(v, default=NAN):
     return v if np.isfinite(v) else default
 
 
-def load_csv(path):
+def load_csv(path, raw=RAW):
     """subject rows keyed by full path (a 'path' column, else RAW/dir/file: subject_park1.py is park1 only)"""
     if not path:
         return pd.DataFrame()
@@ -55,7 +57,7 @@ def load_csv(path):
     if 'error' in s:
         s = s[s.error.isna() | (s.error == '')]
     if 'path' not in s:
-        s['path'] = RAW + '/' + s.dir + '/' + s.file
+        s['path'] = raw.rstrip('/') + '/' + s.dir + '/' + s.file
     return s.drop_duplicates('path', keep='last').set_index('path')
 
 
@@ -76,7 +78,7 @@ def migrate(cache, sub, backup_dir, tag):
     out, n_new, n_keep, before, after = {}, 0, 0, {}, {}
     for k, r in c.items():
         v, rest = k.split(':', 1)
-        if v not in ('f5', 'f6'):
+        if v not in ('f5', 'f6', 'f7'):       # f7: rows migrated earlier without --csv get the CSV's features now
             out[k] = r
             continue
         path = rest.rsplit(':', 2)[0]
@@ -116,9 +118,10 @@ def main():
     ap.add_argument('caches', nargs='*', default=CACHES)
     ap.add_argument('--csv', help='subject_park1.py output made with the fa4 code (has fa_s_bf25)')
     ap.add_argument('--backup-dir', default=BACKUP_DIR)
+    ap.add_argument('--raw', default=RAW, help='root the CSV rows (dir/file) are under, as in subject_park1.py --raw')
     a = ap.parse_args()
     assert af_field.CACHE_V == 'f7', f'{REPO} has CACHE_V {af_field.CACHE_V}; set R52_REPO to a checkout with f7'
-    sub = load_csv(a.csv)
+    sub = load_csv(a.csv, a.raw)
     print(f'{len(sub)} subject rows from {a.csv}' if a.csv else 'no --csv: fa_s_bf25 stays NaN (fallback model)')
     for cache in a.caches:
         if not os.path.exists(cache):
