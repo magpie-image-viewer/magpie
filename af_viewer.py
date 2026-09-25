@@ -25,12 +25,15 @@ fa_tiles, fa_hf, fa_ob, fa_obn, iso) on every folder load, so a refit of the
 coefficients only needs a restart. The old burst-relative es_rel is still computed and shown in
 the AF panel for comparison.
 
-Feedback: the user rates frames in the viewer (keys 1-6: sharp / slightly soft /
-soft / motion blur / no bird / wrong part sharp). POST /api/rate appends one row per rating to
---ratings (default field/_viewer/ratings_user.csv, last row per file wins, an
-empty rating clears) with a snapshot of the frame's features and band and
-whether the scores were visible when rating; GET /api/ratings?d=DIR returns the
-folder's current ratings. analysis-scripts/focus_abs/refit.py reads that file.
+Feedback: the user rates frames in the viewer on rating scale v2 (field/blurscale.py): keys 1-4 grade
+the defocus blur at 100 % (Sharp <= 1.5 px, Slight 1.5-3, Soft 3-6, Very soft > 6 px blur disc), keys
+5-7 are the categories motion / wrong part in focus / no subject. POST /api/rate appends one row per
+rating to --ratings (default field/_viewer/ratings_user.csv, last row per file wins, an empty rating
+clears) with a snapshot of the frame's features and band, whether the scores were visible when rating,
+and what the blur-scale panel showed (limits, reference, focus miss per grade; scale = v2, older rows are
+v1); GET /api/ratings?d=DIR returns the folder's current ratings. GET /api/scale serves the panel (the
+reference swatches and the focus miss of each grade for the current frame).
+analysis-scripts/focus_abs/refit.py reads the ratings file.
 
 Culling (FastStone-style): key C opens a folder dialog, a second C copies the current frame into the chosen
 subfolder of the cull root (--cull-root, saved in field/_viewer/config.json). Only copies: never a move, never an
@@ -43,7 +46,7 @@ import argparse, csv, glob, hashlib, io, json, math, os, signal, socket, struct,
 from collections import OrderedDict
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait as futures_wait
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse, parse_qs, quote
 import re, shutil
 from pathlib import Path, PureWindowsPath
 
@@ -62,6 +65,7 @@ sys.path.insert(0, HERE)
 from core import af_bird                                   # noqa: E402
 import af_field                                  # noqa: E402
 from field import boxbackend, burst as B, focus_abs, frame, tjdec       # noqa: E402
+from field import blurscale                                 # noqa: E402
 
 EXT = ('.cr3', '.jpg', '.jpeg')
 CACHE_DIR = os.path.join(HERE, 'field', '_viewer')
@@ -70,7 +74,7 @@ STATIC = os.path.join(HERE, 'viewer')
 DESC_KEYS = ('gdesc', 'bdesc')
 RATINGS_PATH = os.path.join(CACHE_DIR, 'ratings_user.csv')
 RATINGS_PATH_DEFAULT = RATINGS_PATH
-RATINGS = ('sharp', 'slight', 'soft', 'motion', 'nobird', 'wrongpart')
+RATINGS = blurscale.LABELS    # scale v2; v1 (rows without scale) had sharp, slight, soft, motion, nobird, wrongpart
 RATE_COLS = ['t', 'path', 'dir', 'file', 'rating', 'shown', 'band', 'fa_p', 'fa_tile75', 'fa_tiles', 'fa_hf', 'fa_sn',
              'fa_ob', 'fa_obn', 'iso', 'box_kind', 'af_boxes', 'es', 'es_rel', 'verdict', 'burst', 'model']
 
@@ -107,6 +111,13 @@ JOURNAL_PATH = os.path.join(CACHE_DIR, 'subject.jsonl')
 SCORE_EVERY = 2.0                       # s between burst re-scorings of a folder while its frames change
 SCORE_DUTY = 4.0                        # during pass B, wait at least this many times the last scoring's duration
 SAVE_EVERY = 60.0                       # s between cache saves during a long box-only pass
+
+# rating scale v2: what the blur-scale panel showed with each rating (field/blurscale.py snapshot), appended
+# after the older columns so an existing ratings file only gets a longer header line
+SCALE_COLS = ['scale', 'bs_limits', 'bs_sharp_eff', 'bs_airy_px', 'bs_pitch_um', 'bs_pitch_src', 'bs_fl', 'bs_fnum',
+              'bs_fd_m', 'bs_fd_src', 'bs_ref', 'miss_sharp_front_mm', 'miss_sharp_back_mm', 'miss_slight_front_mm',
+              'miss_slight_back_mm', 'miss_soft_front_mm', 'miss_soft_back_mm']
+RATE_COLS += ['box_backend'] + SCALE_COLS
 
 
 def set_state_dir(d):
@@ -244,7 +255,11 @@ class Journal:
 
 
 class Ratings:
-    """the user's per-frame ratings from the viewer: append-only CSV, last row per path wins"""
+    """the user's per-frame ratings from the viewer: append-only CSV, last row per path wins.
+
+    Existing rows are never rewritten or reordered. When RATE_COLS has columns the file lacks, only the header
+    line is replaced (the missing columns are appended at its end, through a temporary file); the older rows
+    keep their bytes and simply have fewer fields, which csv.DictReader and pandas read as empty."""
 
     def __init__(self, path):
         self.path, self.lock, self.cur, self.cols = path, threading.Lock(), {}, RATE_COLS
@@ -254,33 +269,48 @@ class Ratings:
                 rows = list(rd)
             for r in rows:
                 self.cur[r['path']] = r
-            if rd.fieldnames != RATE_COLS:          # columns added since the file was started: rewrite with the new header
-                # columns no longer in RATE_COLS are kept at the end (never drop rated data), and the rewrite goes
-                # through a temporary file so a crash cannot leave a half-written ratings file
-                extra = [c for c in rd.fieldnames or [] if c not in RATE_COLS]
-                self.cols = RATE_COLS + extra
-                tmp = path + '.tmp'
-                with open(tmp, 'w', newline='') as f:
-                    w = csv.DictWriter(f, fieldnames=self.cols, restval='')
-                    w.writeheader()
-                    w.writerows(rows)
-                os.replace(tmp, path)
+            have = list(rd.fieldnames or [])
+            missing = [c for c in RATE_COLS if c not in have]
+            self.cols = have + missing
+            if have and missing:
+                self._extend_header(have + missing)
         print(f'ratings: {sum(1 for r in self.cur.values() if r["rating"])} frames rated in {path}', file=sys.stderr)
+
+    def _extend_header(self, cols):
+        with open(self.path, 'rb') as f:
+            data = f.read()
+        i = data.find(b'\n')
+        first, rest = (data, b'') if i < 0 else (data[:i + 1], data[i + 1:])
+        eol = '\r\n' if first.endswith(b'\r\n') else '\n'
+        buf = io.StringIO()
+        csv.writer(buf, lineterminator=eol).writerow(cols)
+        tmp = self.path + '.tmp'
+        with open(tmp, 'wb') as f:
+            f.write(buf.getvalue().encode())
+            f.write(rest)
+        os.replace(tmp, self.path)
 
     def folder(self, d):
         with self.lock:
-            return {os.path.basename(p): dict(rating=r['rating'], t=r['t'], shown=r['shown'])
+            return {os.path.basename(p): dict(rating=r['rating'], t=r['t'], shown=r['shown'], scale=r.get('scale') or 'v1')
                     for p, r in self.cur.items() if os.path.dirname(p) == d and r['rating']}
 
-    def add(self, path, rating, shown, fr):
+    def add(self, path, rating, shown, fr, extra=None):
         fr = fr or {}
         row = dict(t=time.strftime('%Y-%m-%d %H:%M:%S'), path=path, dir=os.path.basename(os.path.dirname(path)),
                    file=os.path.basename(path), rating=rating, shown=int(bool(shown)), model=focus_abs.MODEL_V,
                    **{k: '' if fr.get(k) is None else fr.get(k) for k in RATE_COLS
-                      if k not in ('t', 'path', 'dir', 'file', 'rating', 'shown', 'model')})
+                      if k not in ('t', 'path', 'dir', 'file', 'rating', 'shown', 'model') and k not in SCALE_COLS})
+        row.update({k: v for k, v in (extra or {}).items() if k in SCALE_COLS})
+        row['scale'] = blurscale.SCALE_V
         with self.lock:
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
-            new = not os.path.exists(self.path)
+            new = not os.path.exists(self.path) or os.path.getsize(self.path) == 0
+            with open(self.path, 'a+b') as fb:          # a file whose last line lacks its newline gets one first
+                if not new:
+                    fb.seek(-1, 2)
+                    if fb.read(1) != b'\n':
+                        fb.write(b'\r\n')
             with open(self.path, 'a', newline='') as f:
                 w = csv.DictWriter(f, fieldnames=self.cols, restval='')
                 if new:
@@ -288,6 +318,161 @@ class Ratings:
                 w.writerow(row)
             self.cur[path] = {k: str(v) for k, v in row.items()}
         return row
+
+
+class BlurScale:
+    """the blur-scale panel of rating scale v2: which reference the swatches use for a frame, the swatches
+    themselves (cached per reference, size and blur), the pixel pitch per file and the focus miss of each
+    grade. Settings live in config.json: blur_source ('auto' or 'pattern'), blur_pattern (a
+    blurscale.PATTERNS key), blur_ref ({folder: frame path}, the user's reference override) and optionally
+    blur_limits (overrides blurscale.LIMITS_PX)."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.refs = LRU(24)             # (ref key, size) -> padded linear crop or pattern
+        self.pngs = LRU(400)            # (ref key, size, blur) -> PNG bytes
+        self.pitches = {}               # path -> (pitch um, source)
+
+    def settings(self):
+        c = load_config()
+        pat = c.get('blur_pattern') if c.get('blur_pattern') in blurscale.PATTERN_NAMES else 'star'
+        ov = c.get('blur_ref') if isinstance(c.get('blur_ref'), dict) else {}
+        return dict(limits=blurscale.limits(c), source='pattern' if c.get('blur_source') == 'pattern' else 'auto',
+                    pattern=pat, override=ov)
+
+    def save(self, **kw):
+        with self.lock:
+            c = load_config()
+            c.update(kw)
+            save_config(c)
+
+    def pitch(self, path, fr):
+        if path in self.pitches:
+            return self.pitches[path]
+        w = fr.get('img_w') or 0
+        head = None
+        try:
+            if path.lower().endswith('.cr3'):
+                head = read_head(path)
+            else:
+                ex = Image.open(path).getexif().get_ifd(0x8769)
+                if ex.get(0xa20e):
+                    mm = {2: 25.4, 3: 10.0, 4: 1.0}.get(ex.get(0xa210, 2))
+                    exw = ex.get(0xa002) or w
+                    if mm and w:
+                        v = (1000 * mm / float(ex[0xa20e]) * exw / w, 'EXIF focal-plane resolution')
+                        self.pitches[path] = v
+                        return v
+        except Exception:
+            head = None
+        v = blurscale.pitch_from_head(head, w or 8192, fr.get('Model'))
+        self.pitches[path] = v
+        return v
+
+    def choose(self, d, st, name, blind, cfg):
+        """-> the reference for frame `name` of folder d: dict(kind='crop', path, file, why) or dict(kind='pattern',
+        pattern, why). Order: patterns chosen in the settings; the user's override for the folder; else the
+        folder's frame rated Sharp or in band sharp, preferring a Sharp rating, a similar focal length (within
+        about 20 %), the same burst, then the highest p_sharp. In blind mode (scores hidden) the frame being
+        rated is never its own reference."""
+        pat = dict(kind='pattern', pattern=cfg['pattern'])
+        if cfg['source'] == 'pattern':
+            return dict(pat, why='pattern chosen in the settings')
+        fmap = st.get('fmap') or {}
+        usable = lambda f: f and f.get('af_mode') == 'single' and f.get('af_boxes') and not f.get('error')
+        ov = cfg['override'].get(d)
+        if isinstance(ov, str) and os.path.dirname(ov) == d and usable(fmap.get(os.path.basename(ov))) \
+                and not (blind and os.path.basename(ov) == name):
+            return dict(kind='crop', path=ov, file=os.path.basename(ov), why='your choice for this folder')
+        cur = fmap.get(name) or {}
+        with RATES.lock:
+            rated = {os.path.basename(p) for p, r in RATES.cur.items() if os.path.dirname(p) == d and r.get('rating') == 'sharp'}
+        fl0 = fnum(cur.get('fl'))
+        best, bkey = None, None
+        for f in st.get('frames') or []:
+            fn = f.get('file')
+            rs = fn in rated
+            if not usable(f) or not (rs or f.get('band') == 'sharp') or (blind and fn == name):
+                continue
+            fl = fnum(f.get('fl'))
+            sim = bool(math.isfinite(fl0) and math.isfinite(fl) and fl > 0 and abs(math.log(fl / fl0)) < 0.2)
+            p = fnum(f.get('fa_p'))
+            key = (rs, sim, f.get('burst') == cur.get('burst'), p if math.isfinite(p) else 0)
+            if bkey is None or key > bkey:
+                best, bkey = f, key
+        if best is None:
+            return dict(pat, why='no frame in this folder is rated Sharp or in band sharp yet')
+        why = ('rated Sharp by you' if bkey[0] else 'in band sharp' if blind else f"sharpest in band sharp (p {bkey[3]:.2f})") + \
+              (', same burst' if bkey[2] else '') + (', similar focal length' if bkey[1] else '')
+        return dict(kind='crop', path=os.path.join(d, best['file']), file=best['file'], why=why)
+
+    def ref_key(self, ref):
+        return 'pattern:' + ref['pattern'] if ref['kind'] == 'pattern' else ref['path']
+
+    def info(self, path, blind, size):
+        """the panel's JSON for frame path"""
+        d, name = os.path.dirname(path), os.path.basename(path)
+        st = STORE.loaded(d)
+        fr = (st.get('fmap') or {}).get(name) or {}
+        cfg = self.settings()
+        lim = cfg['limits']
+        pitch, psrc = self.pitch(path, fr)
+        op = blurscale.optics(fr, lim, pitch)
+        ref = self.choose(d, st, name, blind, cfg)
+        key = self.ref_key(ref)
+        tag = hashlib.sha1(f"{key}:{sig(ref['path']) if ref['kind'] == 'crop' else ''}".encode()).hexdigest()[:12]
+        reps = blurscale.rep_sizes(lim)
+        num = lambda v: None if v is None or (isinstance(v, float) and math.isnan(v)) else ('inf' if v == math.inf else round(float(v), 3))
+        grades = [dict(key=k, name=n, lo=lo, hi=None if hi == math.inf else hi, rep=round(r, 3),
+                       swatch=f"/api/scale/swatch?ref={quote(key)}&s={size}&d={r:.3f}&k={tag}")
+                  for (k, n), (lo, hi), r in zip(blurscale.GRADES, blurscale.grade_ranges(lim), reps)]
+        if ref['kind'] == 'pattern':
+            ref['name'] = blurscale.PATTERN_NAMES[ref['pattern']]
+        return dict(scale=blurscale.SCALE_V, limits=list(lim), grades=grades, size=size,
+                    categories=[dict(key=k, name=n) for k, n in blurscale.CATEGORIES],
+                    pitch_um=round(pitch, 4), pitch_src=psrc,
+                    optics=dict(fl=num(op['fl']), fnum=num(op['fnum']), fd_m=num(op['fd_mm'] / 1000), fd_src=op['fd_src'],
+                                airy_px=num(op['airy_px']), diffraction=op['diffraction'], sharp_eff=num(op['eff_px'][0]),
+                                miss=[[num(a), num(b)] for a, b in op['miss']] if op['miss'] else None, reason=op['reason']),
+                    ref=ref, source=cfg['source'], pattern=cfg['pattern'],
+                    patterns=[list(p) for p in blurscale.PATTERNS],
+                    override=os.path.basename(cfg['override'][d]) if isinstance(cfg['override'].get(d), str) else None)
+
+    def record(self, path, fr, blind):
+        """ratings CSV columns (SCALE_COLS) of what the panel shows for frame path"""
+        d, name = os.path.dirname(path), os.path.basename(path)
+        st = STORE.folders.get(d) or {}
+        fr = fr or {}
+        cfg = self.settings()
+        pitch, psrc = self.pitch(path, fr)
+        op = blurscale.optics(fr, cfg['limits'], pitch)
+        ref = self.choose(d, st, name, blind, cfg)
+        rs = 'pattern:' + ref['pattern'] if ref['kind'] == 'pattern' else 'crop:' + ref['file']
+        return blurscale.snapshot(cfg['limits'], pitch, psrc, op, rs)
+
+    def swatch(self, key, size, dia):
+        def make_ref():
+            if key.startswith('pattern:'):
+                return blurscale.pattern(key[8:], size)
+            d, name = os.path.dirname(key), os.path.basename(key)
+            fr = (STORE.loaded(d).get('fmap') or {}).get(name) or {}
+            boxes = parse_box(fr.get('af_boxes'))
+            if not boxes:
+                raise LookupError(f'{name} has no AF box')
+            dec = (lambda j, r: tjdec.decode(j, r, 1, gray=False)) if tjdec.available else None
+            return blurscale.crop_reference(full_bytes(key), boxes, size, fr.get('Orientation'), dec)
+        tag = key if key.startswith('pattern:') else sig(key)
+        lin = self.refs.get((tag, size), make_ref)
+        return self.pngs.get((tag, size, round(dia, 3)), lambda: blurscale.swatch_png(lin, dia, size))
+
+
+def parse_box(s):
+    """first box of an af_boxes string 'x0,y0,x1,y1;...' as floats, or None"""
+    try:
+        v = [float(x) for x in str(s).split(';')[0].split(',')]
+        return v if len(v) == 4 else None
+    except ValueError:
+        return None
 
 
 def load_config():
@@ -1015,6 +1200,7 @@ def frame_files(d, names):
 STORE = None
 RATES = None
 CULL = None
+SCALE = BlurScale()
 THUMBS = LRU(6000)
 PRVWS = LRU(300)
 
@@ -1080,6 +1266,8 @@ class H(BaseHTTPRequestHandler):
                     if since is None:
                         STORE.open(d)
                 return self.json(out)
+            if u.path.startswith('/api/scale'):
+                return self.get_scale(u.path, q)
             if u.path == '/api/ratings':
                 d = STORE.allowed(q.get('d'), want_dir=True)
                 if not d:
@@ -1147,6 +1335,8 @@ class H(BaseHTTPRequestHandler):
                 return self.post_cull(urlparse(self.path).path)
             if urlparse(self.path).path == '/api/cursor':
                 return self.post_cursor()
+            if urlparse(self.path).path.startswith('/api/scale/'):
+                return self.post_scale(urlparse(self.path).path)
             if urlparse(self.path).path != '/api/rate':
                 return self.send(404, 'not found', 'text/plain')
             n = int(self.headers.get('Content-Length') or 0)
@@ -1164,7 +1354,7 @@ class H(BaseHTTPRequestHandler):
                 return self.json(dict(error='bad path or rating'), 400)
             st = STORE.loaded(os.path.dirname(p))
             fr = ((st or {}).get('fmap') or {}).get(os.path.basename(p))
-            RATES.add(p, rating, q.get('shown'), fr)
+            RATES.add(p, rating, q.get('shown'), fr, SCALE.record(p, fr, not q.get('shown')))
             return self.json(dict(ok=True, file=os.path.basename(p), rating=rating))
         except (BrokenPipeError, ConnectionResetError):
             pass
@@ -1174,6 +1364,77 @@ class H(BaseHTTPRequestHandler):
                 self.json(dict(error=f'{type(e).__name__}: {e}'), 500)
             except Exception:
                 pass
+
+    def get_scale(self, path, q):
+        """GET /api/scale?p=FILE&s=SIZE&blind=0|1: the blur-scale panel for a frame;
+        GET /api/scale/swatch?ref=REF&s=SIZE&d=DIAMETER: one swatch PNG (REF = a frame path or pattern:NAME)"""
+        try:
+            size = int(q.get('s') or 96)
+        except ValueError:
+            size = 0
+        if not 32 <= size <= 256:
+            return self.json(dict(error='bad size'), 400)
+        if path == '/api/scale':
+            p = STORE.allowed(q.get('p'))
+            if not p:
+                return self.json(dict(error='not under a root'), 403)
+            return self.json(SCALE.info(p, q.get('blind') == '1', size))
+        if path != '/api/scale/swatch':
+            return self.send(404, 'not found', 'text/plain')
+        ref = q.get('ref') or ''
+        if ref.startswith('pattern:'):
+            if ref[8:] not in blurscale.PATTERN_NAMES:
+                return self.send(400, 'unknown pattern', 'text/plain')
+        elif not STORE.allowed(ref):
+            return self.send(403, 'not under a root', 'text/plain')
+        try:
+            dia = float(q.get('d'))
+        except (TypeError, ValueError):
+            dia = -1.0
+        if not 0 <= dia <= 2 * blurscale.PAD - 4:
+            return self.send(400, 'bad blur diameter', 'text/plain')
+        try:
+            body = SCALE.swatch(ref if ref.startswith('pattern:') else STORE.allowed(ref), size, dia)
+        except LookupError as e:
+            return self.send(404, str(e), 'text/plain')
+        return self.send(200, body, 'image/png', 'private, max-age=3600')
+
+    def post_scale(self, path):
+        """POST /api/scale/ref {d, p}: use frame p as the folder's blur reference ('' or null: back to automatic);
+        POST /api/scale/config {source: auto|pattern, pattern}: reference source and pattern (config.json)"""
+        n = int(self.headers.get('Content-Length') or 0)
+        if n > 4096:
+            return self.send(413, 'too large', 'text/plain')
+        try:
+            q = json.loads(self.rfile.read(n) or b'{}')
+        except ValueError:
+            return self.json(dict(error='bad JSON'), 400)
+        if not isinstance(q, dict):
+            return self.json(dict(error='bad JSON'), 400)
+        if path == '/api/scale/ref':
+            d = STORE.allowed(q.get('d'), want_dir=True)
+            p = STORE.allowed(q.get('p')) if q.get('p') else None
+            if not d or (q.get('p') and (not p or os.path.dirname(p) != d)):
+                return self.json(dict(error='bad folder or frame'), 400)
+            ov = dict(SCALE.settings()['override'])
+            if p:
+                ov[d] = p
+            else:
+                ov.pop(d, None)
+            SCALE.save(blur_ref=ov)
+            return self.json(dict(ok=True, ref=os.path.basename(p) if p else None))
+        if path == '/api/scale/config':
+            src, pat = q.get('source'), q.get('pattern')
+            if src not in (None, 'auto', 'pattern') or (pat is not None and pat not in blurscale.PATTERN_NAMES):
+                return self.json(dict(error='bad source or pattern'), 400)
+            kw = {}
+            if src:
+                kw['blur_source'] = src
+            if pat:
+                kw['blur_pattern'] = pat
+            SCALE.save(**kw)
+            return self.json(dict(ok=True, **{k: v for k, v in SCALE.settings().items() if k in ('source', 'pattern')}))
+        return self.send(404, 'not found', 'text/plain')
 
     def post_cursor(self):
         """POST /api/cursor {d, file}: the page shows frame `file` of folder d; the detector pass continues there"""
