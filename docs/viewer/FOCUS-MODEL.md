@@ -214,7 +214,56 @@ See [DEVELOPMENT.md](DEVELOPMENT.md#cache_v-and-model_v) for the full rules.
 
 ## Subject detection (AF-box lag / wrong part sharp)
 
-> TODO: the main session fills this section after the subject-detection branch merges.
+The AF box often lags a moving bird. The screen tests measured 20–55 ms in clean flight and 60–150 ms after twigs or late in a flight. When it lags, the box interior holds perch, grass or background, and the box-only model rates that instead of the bird. `field/subject.py` looks for the bird itself near the box, and `focus_abs.measure_subject` rates it. This is `MODEL_V` `fa3` with `CACHE_V` `f6`.
+
+**Detector.** YOLO11m-seg, an instance-segmentation model, run through onnxruntime on COCO class 14 (bird). Everything about it is optional; see [INSTALL.md §6](../INSTALL.md#6-optional-bird-detector-onnxruntime).
+
+**Search region.**
+- The AF box is grown by 1.5 × its size on every side (`SEARCH_GROW`).
+- The region is shifted along the box motion (current minus previous box centre) by up to one box size (`SHIFT_MAX`), because a lagging box trails the bird.
+- A frozen or held box, or a frame without a usable previous box, gets a wider (2.5 ×, `FROZEN_GROW`), unbiased region.
+- The region is decoded in colour at a DCT scale and resized to 640 px on its long side (`DET_LONG`).
+- Detections below confidence 0.20 are dropped. Of the birds found, the one picked is confident, closest to the box centre shifted along its motion, and preferably overlapping the box (`pick`).
+- The picked bird is detected a second time on a tight crop (grown by 15 % per side). This pass returns its instance mask.
+
+**Features** (stored per frame, all `fa_s_*` unless noted):
+
+| Feature | Meaning |
+|---|---|
+| `subj_box` | the bird's box in full-resolution pixels (drawn dashed in the viewer) |
+| `fa_s_conf` | detector confidence; 0 = detector ran, no bird; empty = detector did not run |
+| `fa_s_iou`, `fa_s_off` | overlap of bird box and AF box; centre offset in AF-box sizes |
+| `fa_s_cov` | share of the AF box that lies on the bird mask |
+| `fa_s_mask` | 1 when a mask was used, 0 when the whole bird box counted |
+| `fa_s_tile75`, `fa_s_tiles`, `fa_s_hf` | the box-model features measured inside the eroded bird mask |
+| `fa_s_ob`, `fa_s_obn`, `fa_s_ob25`, `fa_s_obz` | outline blur of step edges inside the bird (median, count, q25, best cell) |
+| `fa_s_bb`, `fa_s_bbn` | **boundary blur**: blur of the bird's outline against the background, in px, and its point count |
+| `fa_z_tile75`, `fa_z_tiles`, `fa_z_hf` | best zone: the steepest 2 × 2 tile cluster on the bird |
+
+**Rule** (`classify`, used only when `fa_s_bbn` ≥ 50 boundary points):
+- A *sharp* or *likely* box band becomes **wrongpart** when the bird's boundary blur `fa_s_bb` ≥ 1.7 px (`S_SOFT`): the box is crisp, the bird beside it is soft. The exception is a box that lies at least 90 % on the bird (`fa_s_cov` ≥ 0.9, `S_COV`), because then the crisp box content *is* the bird.
+- Any other band except *nodata* is promoted to **likely** when `fa_s_bb` ≤ 1.5 px (`S_SHARP`): the same bird is crisp a short distance from the box, so the frame passes.
+- Without the detector, without a bird or without enough boundary points, the band is the box-only band.
+
+`fa_s_bb` was chosen over the interior blur, its q25, the best outline cell, a masked tile/hf logistic and the best zone, on leave-one-burst-out accuracy.
+
+**Validation** on the user's 218 viewer ratings (`analysis-scripts/focus_abs/refit.py` part 3):
+
+| | box only (fa2) | with subject (fa3) |
+|---|---|---|
+| accuracy (sharp vs not) | 0.682 | 0.760 (leave-one-burst-out 0.724) |
+| AUC | 0.743 | 0.782 |
+| wrong-part frames caught (of 23) | 5 | 15 |
+| user-sharp frames flagged not sharp (of 73) | 15 | 16 |
+
+- Of the 4 missed-sharp frames, only R52_6490 is fixed. R52_6682 is now *likely*.
+- The promotion also passes 5 frames the user rated motion blur and 5 rated slightly soft.
+- **Burst R52_7040–7053 remains hard** (4 of 11 agree). The soft ISO 4000 wagtail in 7042, 7043, 7045 and 7047 is not detected at all. In 7046 the mask lands on grass. In 7049–7053 the mask is good but the boundary reads sharp.
+- The crows in R52_6572–6579 are not detected.
+
+**Speed.** The detector adds about 0.46–0.6 s per frame on CPU at `-j 8` with `R52_ORT_THREADS=2`, about 55–60 min for the 6879 park1 frames. That is too slow; the detector is being profiled and optimised.
+
+**Backfill.** Folders analysed before `f6` have no subject features. `analysis-scripts/park1-work/focus_abs/subject_park1.py` backfills them with the detector venv (resumable, writes `park1_subject.csv`), and `migrate_cache_f6.py` merges the result into the viewer cache after backing it up. Run both before starting the viewer on code with `CACHE_V` `f6`, or the viewer analyses every frame again.
 
 ## Known limitations
 

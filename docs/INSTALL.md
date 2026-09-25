@@ -118,14 +118,53 @@ Then open `http://<this machine>:8052/` in a browser.
 
 ## 6. Optional: bird detector (onnxruntime)
 
-> TODO (viewer documentation): describe the optional bird detector:
-> - the pip package (`onnxruntime`) and the tested version;
-> - where the model files live (`r52/_models/` on the SSD);
-> - how the viewer finds them;
-> - what happens when the detector is missing;
-> - Windows notes.
->
-> This section is left for the viewer work, which owns the detector.
+`field/subject.py` finds the bird near a lagging AF box with a YOLO11 model through onnxruntime ([FOCUS-MODEL.md](viewer/FOCUS-MODEL.md#subject-detection-af-box-lag--wrong-part-sharp)). It is optional:
+- Without onnxruntime or without a model file, `find_subject` returns None and every frame gets the box-only band.
+- The viewer itself never needs onnxruntime. It rescores the subject features stored in its cache. Frames it analyses itself get subject features only when its Python has onnxruntime.
+
+**Install** onnxruntime in its own virtual environment on the SSD (tested: onnxruntime 1.30.0, CPU provider, Python 3.14):
+```
+python3 -m venv $R52_DATA/_venv_det
+$R52_DATA/_venv_det/bin/python -m pip install -r requirements-viewer.txt onnxruntime
+```
+
+**Hardware acceleration** is picked up automatically when the matching package replaces `onnxruntime` in the environment. Install only one of them:
+
+| Package | Hardware | OS |
+|---|---|---|
+| `onnxruntime` | CPU (baseline) | Linux, Windows |
+| `onnxruntime-gpu` | NVIDIA (CUDA) | Linux, Windows |
+| `onnxruntime-directml` | any DirectX 12 GPU: AMD, Intel, NVIDIA | Windows |
+| `onnxruntime-openvino` | Intel CPU, GPU, NPU | Linux, Windows |
+| ROCm / MIGraphX builds | AMD on Linux (fragile on integrated GPUs) | Linux |
+
+Only the CPU provider was tested. A provider that fails to initialise falls back to CPU. The detector does not need a GPU; one helps only for large backfills.
+
+**Models.** The model files live in `r52/_models/` on the SSD. They are not in the repository.
+- The default is `yolo11m-seg.onnx`, the segmentation model. `yolo11m_dyn640.onnx` and `yolo11m.onnx` (detection only, no mask) are the fallbacks, used in that order.
+- To export a model on another machine: `pip install ultralytics`, then `yolo export model=yolo11m-seg.pt format=onnx imgsz=640 dynamic=True`. Put the `.onnx` file in the models folder.
+
+**Environment variables**
+
+| Variable | Effect |
+|---|---|
+| `R52_MODELS` | model folder (default: `r52/_models` on this machine's SSD; set it on any other machine) |
+| `R52_SUBJECT_MODEL` | model file name(s), comma-separated, first found wins |
+| `R52_ORT_PROVIDERS` | providers in order of preference, e.g. `DmlExecutionProvider,CPUExecutionProvider` |
+| `R52_ORT_THREADS` | threads per onnxruntime session; use 1–2 when many worker processes each hold a session |
+| `R52_SUBJECT=0` | disables the detector |
+
+Windows, PowerShell *(not yet tested on Windows)*:
+```
+py -3.14 -m venv D:\venvs\r52det
+D:\venvs\r52det\Scripts\python -m pip install -r requirements-viewer.txt onnxruntime-directml
+$env:R52_MODELS = "D:\r52\_models"
+```
+
+Check that the detector loads (from the repository root):
+```
+$R52_DATA/_venv_det/bin/python -c "from field import subject; print(subject.available())"
+```
 
 ## 7. Data locations (this machine)
 
