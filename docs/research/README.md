@@ -2,7 +2,7 @@
 
 These documents cover the Canon EOS R5 Mark II Servo AF research: the screen tests with the bird-simulation pages, the park field session and the EVF measurements. They summarise the reports in `docs/` as of 2026-09-25 and explain how to continue the work. The CR3 viewer is documented separately (`../viewer/README.md`, `../VIEWER-HANDOFF.md`). Installation is in [`../INSTALL.md`](../INSTALL.md).
 
-**About the raters.** The blind raters in the field work (stage 1 R1–R4, stage 2 S1–S4, perched Q1–Q4, re-rate T1–T3) were all Claude agents, not people. Their ratings are agent ratings and are never human ground truth. The only human ratings are the user's own (the anchor set in `../SHARPNESS-V2.md` and the viewer's `ratings_user.csv`). Some older reports, for example the title of `../FIELD-SHARPNESS-GT.md`, say "human ratings" for agent ratings. That wording is wrong.
+**About the raters.** The blind raters in the field work (stage 1 R1–R4, stage 2 S1–S4, perched Q1–Q4, re-rate T1–T3) were all Claude agents, not people. Their ratings are agent ratings and are never human ground truth. The only human ratings are the user's own (the anchor set in `../SHARPNESS-V2.md` and the viewer's `ratings_user.csv`). Some older reports said "human ratings" for agent ratings; `../FIELD-SHARPNESS-GT.md` has been corrected, and any other such wording is wrong.
 
 ## Reading order
 

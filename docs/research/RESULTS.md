@@ -10,7 +10,7 @@ Status words:
 - **lead**: exploratory and unconfirmed.
 - **null**: no effect found, with the stated power.
 
-Rater provenance: every blind rater in the park work (R1–R4, S1–S4, Q1–Q4, T1–T3, V) is a Claude agent. Their ratings are **agent ratings**, not human ground truth. `../FIELD-SHARPNESS-GT.md` calls them "human"; that wording is wrong. The only human ratings are the user's own anchor set in `../SHARPNESS-V2.md`.
+Rater provenance: every blind rater in the park work (R1–R4, S1–S4, Q1–Q4, T1–T3, V) is a Claude agent. Their ratings are **agent ratings**, not human ground truth. `../FIELD-SHARPNESS-GT.md` once called them "human"; it now carries a correction. The only human ratings are the user's own anchor set in `../SHARPNESS-V2.md`.
 
 ## 1. How the camera fails (screen tests)
 

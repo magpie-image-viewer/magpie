@@ -1,8 +1,10 @@
-# Field sharpness ground truth: the old af_field measure against blind human ratings, and a stage-2 REF audit
+# Field sharpness ground truth: the old af_field measure against blind agent ratings, and a stage-2 REF audit
+
+> Correction (2026-09-25): every blind rater in this report (stage 1, stage 2, perched) is a Claude agent. Earlier versions called their ratings "human"; they are agent ratings, not human ground truth. The only human ratings are the user's own (the anchor set in `SHARPNESS-V2.md` and the viewer ratings in `field/_viewer/ratings_user.csv`).
 
 Date: 2026-09-25. Data: park1 (Canon R5 II, electronic shutter, WAT on; HighISONoiseReduction Off, Fine Detail, Sharpness 4).
 
-This report checks the old `af_field` edge-steepness sharpness measure (`es`, `es_rel` and the frame verdict) against the blind human head-sharpness ratings of park1. It also audits how the stage-2 REF images were chosen, and prepares a blind re-rating set for them, which has not been launched.
+This report checks the old `af_field` edge-steepness sharpness measure (`es`, `es_rel` and the frame verdict) against the blind agent head-sharpness ratings (the raters were Claude agents, not people) of park1. It also audits how the stage-2 REF images were chosen, and prepares a blind re-rating set for them, which has not been launched.
 
 The user approved on 2026-09-25 that the analyst opens the park1 blind keys. The keys were read in place only. No key and no blind-ID-to-burst map was copied into the repo or into any rater folder. Nothing was written into `park_blind/`, `park_blind/stage2/` or `park_blind2/`.
 
@@ -21,7 +23,7 @@ Every keyed intermediate lives in $R52_RAWS/park1-work/sharp_audit/`. It is keye
 3. **The verdict `sharp` is almost always given.**
    - Sensitivity is 0.936 [0.913, 0.957] and specificity 0.300 [0.232, 0.370] (balanced accuracy 0.618).
    - At ISO > 3200 specificity is 0.15: about 85 % of the heads that raters call soft still get the verdict `sharp`.
-4. **Rater ceiling.** A single human rater, scored against the other raters' majority, reaches a balanced accuracy of 0.77 (stage 2) to 0.80 (perched).
+4. **Rater ceiling.** A single agent rater, scored against the other raters' majority, reaches a balanced accuracy of 0.77 (stage 2) to 0.80 (perched).
    - `es` at ISO ≤ 3200 is at or above that level.
    - At ISO > 3200 it is well below it.
 5. **Stage-2 REF audit.**
@@ -205,7 +207,7 @@ Median `es` and `es_rel` by label (main set, `descriptives.txt` §1):
 | stage 2 (S1–S4 calibration bursts) | 6 | 122 | 0.754 | 0.515 | 0.769 (sensitivity 0.784, specificity 0.755) |
 | perched (Q1, Q2, Q4) | 3 | 89 | 0.865 | 0.528 | 0.802 (sensitivity 0.903, specificity 0.700) |
 
-- **Balanced accuracy of a binary call equals its AUC,** so a single human rater scores about 0.77–0.80 on this scale.
+- **Balanced accuracy of a binary call equals its AUC,** so a single agent rater scores about 0.77–0.80 on this scale.
 - **Low ISO:** `es` (0.83–0.84 overall, 0.89–0.91 perched) is at or above that level.
 - **High ISO:** `es` (0.65–0.67) is clearly below it.
 - **Main-set labels are mostly single-rater,** so the observed AUCs are attenuated by label noise. A perfect measure would not score 1.0 here.
@@ -257,7 +259,7 @@ These candidates are another analyst's work in progress. The snapshot is `cands.
 | ratio_s1.5_g3.w | 0.672 [0.614, 0.729] | 0.782 | 0.752 | 0.636 | 0.538 [0.464, 0.615] | 0.491 |
 | ratio_s2.0_g3.w | 0.656 [0.598, 0.713] | 0.767 | 0.720 | 0.644 | 0.518 [0.444, 0.594] | 0.495 |
 
-- On human labels, none of these candidates is better than `es` at high ISO. The ratio candidates are at chance at ≥ 6400.
+- On the agent raters' labels, none of these candidates is better than `es` at high ISO. The ratio candidates are at chance at ≥ 6400.
 - No paired test between candidates was run. The CIs overlap, so this is a lead only.
 - It should be re-run on the final `field/sharp2.py`.
 
@@ -300,8 +302,8 @@ REF rule (`park/an/stage2.py` lines 120–129):
 | stage-1 sharp 1to1 | ≥ 6400 | 16 | 6400 | 0.193 | 0.925 | 0.94 |
 
 - Each es_rel REF is by construction the top `es` frame of its window (median 8 candidates).
-- The human-chosen REFs have lower `es` and `es_rel` than the es_rel-chosen ones in every band.
-- **So picking the highest `es` did not pick what humans called sharp.** This fits section 3: within-burst AUC is 0.62–0.65 at high ISO, and 29 of the 57 es_rel REFs are at ISO ≥ 6400.
+- The rater-chosen REFs have lower `es` and `es_rel` than the es_rel-chosen ones in every band.
+- **So picking the highest `es` did not pick what the agent raters called sharp.** This fits section 3: within-burst AUC is 0.62–0.65 at high ISO, and 29 of the 57 es_rel REFs are at ISO ≥ 6400.
 
 ### 8.3 Did the REF hold the head, and was it judged sharp
 
@@ -442,7 +444,7 @@ sha256 values:
 
 ### 10.3 For any measure-based substitute (af_field, v2)
 
-- An automatic sharp/soft label is usable as a human proxy only at ISO ≤ 3200 and on perched frames, where the AUC is 0.83–0.91.
+- An automatic sharp/soft label is usable as a proxy for the raters only at ISO ≤ 3200 and on perched frames, where the AUC is 0.83–0.91.
 - On flight frames and at ISO > 3200 it is not a substitute for rating.
 
 ## 11. Reproduction
