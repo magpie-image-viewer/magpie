@@ -41,20 +41,28 @@ edge points) becomes 'wrongpart'. On the 189 rated frames with p >= 0.5 this fir
 on 5, all rated not sharp (4 soft, 1 motion); it also catches R52_6469, while
 R52_6473-6479 read ~1.4 px (park1-work/cover/outline.py).
 
-Subject context (fa3). The R5 II AF box lags a flying bird by 20-55 ms in clean
+Subject context (fa3, fa4). The R5 II AF box lags a flying bird by 20-55 ms in clean
 flight and 60-150 ms after twigs, so the box often sits on grass or background
 just behind the bird while the bird itself is sharp, or on sharp grass beside a
 soft bird. When the optional detector (field/subject.py: YOLO11-seg through
 onnxruntime) finds the bird near the box, measure_subject() rates the bird's own
 pixels: tiles and hf_snr inside the eroded mask, outline blur of the interior's
 step edges (fa_s_ob) and of the bird's boundary against the background (fa_s_bb:
-band points whose edge normal follows the mask normal). classify() then applies
+band points whose edge normal follows the mask normal). fa3's classify() applied
 the user's rule "same subject, a zone some distance away in focus: pass":
 fa_s_bb <= S_SHARP promotes the frame to 'likely' whatever the box shows, and a
 sharp/likely box whose bird has fa_s_bb >= S_SOFT becomes 'wrongpart' unless the
 box lies almost entirely on the bird (fa_s_cov >= S_COV: then the crisp box part
 IS the bird). fa_s_bb beat the interior blur, its q25, the best outline cell,
 the masked tile/hf logistic and the best zone on leave-one-burst-out accuracy.
+fa4 (docs/viewer/FOCUS-MODEL.md, "Bird model (fa4)") replaces those thresholds with
+one logistic, p_bird(), on the box p_sharp, the interior blur fa_s_ob25 and
+boundary_fit(): erf step fits across the mask contour, normals from the smoothed
+mask, clean-step gates (amplitude, r2), q25 of sigma (fa_s_bf25). p_bird decides the
+band when the bird has >= OB_MIN_N boundary points; a crisp box with p_bird < 0.5 is
+'wrongpart'; when the detector ran and found no bird, a passing box is capped at
+'unsure'. Leave-one-burst-out on 217 user ratings: accuracy 0.839, AUC 0.900 (fa3
+0.742 / 0.782, box only 0.682 / 0.743).
 Without the detector, a bird or a mask the band is the box-only band above.
 """
 import numpy as np
@@ -79,8 +87,23 @@ BB_COS = 0.8                            # boundary points: |cos| between edge no
 # subject rule (fitted on 175 rated frames, leave-one-burst-out; analysis-scripts/focus_abs/refit.py):
 # bird boundary blur >= S_SOFT px demotes a sharp/likely box to 'wrongpart' unless >= S_COV of the
 # box lies on the bird; <= S_SHARP px promotes any other band except 'nodata' to 'likely'
-S_SOFT, S_SHARP, S_COV = 1.7, 1.5, 0.9
-MODEL_V = 'fa3'      # bump when the coefficients or bands change (stored with the user's viewer ratings)
+S_SOFT, S_SHARP, S_COV = 1.7, 1.5, 0.9   # fa3 rule; kept for refit.py's comparison, classify no longer uses it
+# fa4 boundary edge fit (boundary_fit): erf step templates, blur sigma grid (px) x centre offsets (px)
+# along the mask normal, profile half length BF_L px, mask contour sampled every BF_Q px (at most
+# BF_MAXN points); a point counts when its step is >= max(BF_AMIN, BF_ASN * noise sigma) grey levels
+# and the erf explains >= BF_R2 of the profile's variance (clean step: bird against flat background)
+BF_SIG = (0.5, 0.7, 0.9, 1.1, 1.3, 1.5, 1.75, 2.0, 2.3, 2.6, 3.0, 3.5, 4.0, 5.0, 6.5)
+BF_CEN = tuple(np.arange(-4, 4.01, 0.5))
+BF_L, BF_Q, BF_MAXN, BF_AMIN, BF_ASN, BF_R2, BF_MIN_N = 10, 2, 3000, 25.0, 5.0, 0.9, 20
+# fa4 bird model (fitted on 199 rated frames with a bird, leave-one-burst-out;
+# analysis-scripts/focus_abs/refit.py part 3): p_bird = logistic(C0 + C_BOX * logit(box p_sharp)
+# + C_OB * fa_s_ob25 + C_BF * fa_s_bf25); without a boundary fit (fa_s_bf25 NaN) the fallback uses
+# fa_s_bb: logistic(A0 + A_BOX * logit + A_OB * fa_s_ob25 + A_BB * fa_s_bb). The box logit is clipped
+# to +-6; a missing box p or interior blur takes the training median (LP_FILL, OB25_FILL).
+C0, C_BOX, C_OB, C_BF = 5.0486, 0.5265, -2.1711, -1.9193
+A0, A_BOX, A_OB, A_BB = 5.4402, 0.5558, -2.2380, -1.6918
+LP_FILL, OB25_FILL = 0.2723, 1.4922
+MODEL_V = 'fa4'      # bump when the coefficients or bands change (stored with the user's viewer ratings)
 
 
 def _gblur(a, s):
@@ -255,11 +278,31 @@ def _num(v, default=float('nan')):
     return v if np.isfinite(v) else default
 
 
-def classify(t75, tiles, hf, iso, ob=float('nan'), obn=0, s_bb=float('nan'), s_bbn=0, s_cov=float('nan')):
-    """(p_sharp, band) from the stored features: lets cached rows be rescored after a refit
+def p_bird(p_box, s_ob25, s_bf25, s_bb):
+    """fa4 probability that the bird is sharp from the box p_sharp and the bird's interior
+    (fa_s_ob25) and boundary (fa_s_bf25, else fa_s_bb) blur; NaN without either boundary measure"""
+    lp = LP_FILL if not np.isfinite(p_box) else float(np.clip(np.log(max(p_box, 1e-9) / max(1 - p_box, 1e-9)), -6, 6))
+    ob = s_ob25 if np.isfinite(s_ob25) else OB25_FILL
+    if np.isfinite(s_bf25):
+        z = C0 + C_BOX * lp + C_OB * ob + C_BF * s_bf25
+    elif np.isfinite(s_bb):
+        z = A0 + A_BOX * lp + A_OB * ob + A_BB * s_bb
+    else:
+        return float('nan')
+    return float(1 / (1 + np.exp(-z)))
 
-    s_bb, s_bbn, s_cov: optional subject-context features (fa_s_bb, fa_s_bbn, fa_s_cov of
-    measure_subject); NaN / 0 (no detector, no bird, no mask) leaves the box-only band."""
+
+def classify(t75, tiles, hf, iso, ob=float('nan'), obn=0, s_bb=float('nan'), s_bbn=0, s_cov=float('nan'),
+             s_ob25=float('nan'), s_bf25=float('nan'), s_conf=float('nan')):
+    """(p, band) from the stored features: lets cached rows be rescored after a refit
+
+    Box only (no detector: s_* NaN / 0) this is the fa2 box band. With the bird's boundary
+    measured (fa_s_bbn >= OB_MIN_N) p is p_bird() and decides alone: >= 0.8 sharp, >= 0.5
+    likely; below 0.5 a sharp/likely box becomes 'wrongpart' (crisp box, soft bird), any other
+    box takes band(p_bird). The detector ran and found no bird near the box (s_conf 0): a
+    sharp/likely box is capped at 'unsure' (on the rated frames every such pass was a hidden
+    or missed bird). A bird without enough boundary points keeps the box band.
+    s_cov is no longer used (fa3 rule); the argument stays for old callers."""
     p = p_sharp(t75, hf, iso)
     if tiles == 0 and np.isfinite(hf):
         b = 'noedge'
@@ -267,12 +310,15 @@ def classify(t75, tiles, hf, iso, ob=float('nan'), obn=0, s_bb=float('nan'), s_b
         b = band(p)
         if b in ('sharp', 'likely') and obn >= OB_MIN_N and ob >= OB_SOFT:
             b = 'wrongpart'
-    s_bb, s_bbn, s_cov = _num(s_bb), _num(s_bbn, 0), _num(s_cov)
-    if s_bbn >= OB_MIN_N and np.isfinite(s_bb):
-        if b in ('sharp', 'likely') and s_bb >= S_SOFT and not s_cov >= S_COV:
-            b = 'wrongpart'         # the box is crisp, the bird beside it is soft
-        elif b not in ('sharp', 'likely', 'nodata') and s_bb <= S_SHARP:
-            b = 'likely'            # the bird near the box is crisp: same subject, pass
+    s_bb, s_bbn, s_conf = _num(s_bb), _num(s_bbn, 0), _num(s_conf)
+    if s_bbn >= OB_MIN_N:
+        pb = p_bird(p, _num(s_ob25), _num(s_bf25), s_bb)
+        if np.isfinite(pb):
+            if pb >= 0.5:
+                return pb, band(pb)
+            return pb, 'wrongpart' if b in ('sharp', 'likely') else band(pb)
+    if s_conf == 0 and b in ('sharp', 'likely'):
+        b = 'unsure'
     return p, b
 
 
@@ -324,7 +370,8 @@ def _iou(a, b):
 
 
 SUBJECT_KEYS = ('fa_s_conf', 'fa_s_iou', 'fa_s_off', 'fa_s_cov', 'fa_s_mask', 'fa_s_tile75', 'fa_s_tiles', 'fa_s_hf',
-                'fa_s_ob', 'fa_s_obn', 'fa_s_ob25', 'fa_s_obz', 'fa_s_bb', 'fa_s_bbn', 'fa_z_tile75', 'fa_z_tiles', 'fa_z_hf')
+                'fa_s_ob', 'fa_s_obn', 'fa_s_ob25', 'fa_s_obz', 'fa_s_bb', 'fa_s_bbn', 'fa_z_tile75', 'fa_z_tiles', 'fa_z_hf',
+                'fa_s_bf25', 'fa_s_bfn')
 
 
 def subject_empty(ran=True):
@@ -332,7 +379,7 @@ def subject_empty(ran=True):
     NaN when it did not run"""
     d = {k: float('nan') for k in SUBJECT_KEYS}
     d.update(subj_box='', fa_s_conf=0.0 if ran else float('nan'), fa_s_tiles=0, fa_s_obn=0, fa_s_bbn=0, fa_z_tiles=0,
-             fa_s_mask=0)
+             fa_s_mask=0, fa_s_bfn=0)
     return d
 
 
@@ -362,6 +409,76 @@ def subject_mask(sub, shape, origin):
     if ya < yb and xa < xb:
         out[ya:yb, xa:xb] = mm[ya - b0:yb - b0, xa - a0:xb - a0]
     return out
+
+
+_BF_T = None
+
+
+def _bf_templates():
+    """centred erf step templates over the BF_SIG x BF_CEN grid: (T, sum T^2, sigma per template)"""
+    global _BF_T
+    if _BF_T is None:
+        from math import erf, sqrt
+        x = np.arange(-BF_L, BF_L + 1, dtype=float)
+        T = np.array([[erf((v - c) / (s * sqrt(2))) for v in x] for s in BF_SIG for c in BF_CEN])
+        T -= T.mean(1, keepdims=True)
+        _BF_T = (T, (T ** 2).sum(1), np.repeat(np.asarray(BF_SIG, float), len(BF_CEN)))
+    return _BF_T
+
+
+def _bilinear(y, py, px):
+    H, W = y.shape
+    px = np.clip(px, 0, W - 1.001); py = np.clip(py, 0, H - 1.001)
+    x0 = px.astype(int); y0 = py.astype(int)
+    fx, fy = px - x0, py - y0
+    return (y[y0, x0] * (1 - fx) * (1 - fy) + y[y0, x0 + 1] * fx * (1 - fy) + y[y0 + 1, x0] * (1 - fx) * fy
+            + y[y0 + 1, x0 + 1] * fx * fy)
+
+
+def edge_fit(y, py, px, ny, nx):
+    """least-squares erf step fit of the grey profile along the unit normal (ny, nx) at each
+    point (float px): (blur sigma px, step amplitude, r2 = share of the profile variance explained)"""
+    T, Tv, ts = _bf_templates()
+    t = np.arange(-BF_L, BF_L + 1, dtype=np.float32)
+    P = _bilinear(y, py[:, None] + ny[:, None] * t, px[:, None] + nx[:, None] * t)
+    P = P - P.mean(1, keepdims=True)
+    Pv = (P ** 2).sum(1)
+    C = P @ T.T.astype(P.dtype)
+    r2 = C ** 2 / (Tv[None] * Pv[:, None] + 1e-9)
+    k = np.argmax(r2, 1)
+    i = np.arange(len(k))
+    return ts[k], np.abs(2 * C[i, k] / Tv[k]), r2[i, k]
+
+
+def boundary_fit(y, M, sn):
+    """blur of the bird's outline against the background by erf fits across the mask contour:
+    (amplitude-weighted 25th percentile of sigma px, points that passed the gates); NaN with fewer
+    than BF_MIN_N points. The normal comes from the smoothed mask, not the image, so grass and
+    texture next to the bird do not steer it; profiles that are not a clean step (textured or
+    low-contrast background, grass across the edge) fail the r2 gate. The 25th percentile: the
+    sharpest quarter of the outline, as the user's rule "some part of the bird in focus"."""
+    if M is None or not np.isfinite(sn):
+        return float('nan'), 0
+    q = BF_Q
+    Mq = M[::q, ::q]
+    gx, gy = _grads(_gblur(Mq.astype(np.float32), 1.5))
+    yy, xx = np.nonzero(Mq & ~_morph(Mq, 3, np.minimum))
+    if len(yy) > BF_MAXN:
+        s = np.linspace(0, len(yy) - 1, BF_MAXN).astype(int)
+        yy, xx = yy[s], xx[s]
+    mx, my = gx[yy, xx], gy[yy, xx]
+    mn = np.hypot(mx, my) + 1e-9
+    nx, ny = mx / mn, my / mn
+    py, px = yy * q + 0.5, xx * q + 0.5
+    H, W = y.shape
+    k = (py > BF_L + 2) & (py < H - BF_L - 2) & (px > BF_L + 2) & (px < W - BF_L - 2)
+    if k.sum() < 30:
+        return float('nan'), 0
+    s, A, r2 = edge_fit(y, py[k], px[k], ny[k], nx[k])
+    ok = (A >= max(BF_AMIN, BF_ASN * sn)) & (r2 >= BF_R2)
+    if ok.sum() < BF_MIN_N:
+        return float('nan'), int(ok.sum())
+    return _wq(s[ok], A[ok], 0.25), int(ok.sum())
 
 
 def measure_subject(y, origin, sub, afbox):
@@ -429,5 +546,7 @@ def measure_subject(y, origin, sub, afbox):
             cos = np.abs(P['nx'] * mx + P['ny'] * my) / (mn + 1e-9)
             pb = band[P['ey'], P['ex']] & (mn > 1e-3) & (cos >= BB_COS)
             out['fa_s_bb'], out['fa_s_bbn'] = outline_stat(P, pb)
+    if band is not None:
+        out['fa_s_bf25'], out['fa_s_bfn'] = boundary_fit(y, M, sn)
     _, out['fa_z_tile75'], out['fa_z_tiles'], out['fa_z_hf'] = best_zone(y, b, tv, sn, inner)
     return out

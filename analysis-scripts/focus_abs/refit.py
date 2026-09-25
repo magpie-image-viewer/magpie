@@ -20,14 +20,19 @@ purity, and prints the coefficient line for focus_abs.py. It does not edit
 focus_abs.py: paste the line, bump MODEL_V, restart the viewer (it rescores the
 cached features on load).
 
-Part 3 checks the subject-context rule (fa3: focus_abs.classify with the bird's
-boundary blur fa_s_bb, field/subject.py) on the viewer ratings: coverage, the new
-bands against the ratings, AUC before/after, the user's reference frames (the 23
-first wrong-part frames, the 4 missed-sharp frames, R52_6682, burst 32), false flags
-among the frames rated sharp, and a leave-one-burst-out sweep of S_SOFT / S_SHARP /
-S_COV. The subject features come from --subject (park1_subject.csv of
-subject_park1.py); rated frames missing there are computed from the raws when this
-runs under a Python with the detector (onnxruntime + model), e.g.
+Part 3 checks the bird model (fa4: focus_abs.classify with p_bird from the box
+p_sharp, the bird's interior blur fa_s_ob25 and the erf edge fit across its outline
+fa_s_bf25, field/subject.py) on the viewer ratings next to the always-not-sharp
+base rate, the box-only band and the old fa3 threshold rule: accuracy, AUC, passes
+per rating class, false flags among the frames rated sharp, the user's reference
+frames (the 23 first wrong-part frames, the 4 missed-sharp frames, R52_6682, burst
+32; park1 only), all in-sample and leave-one-burst-out (every threshold and weight
+fitted without the held-out burst; bursts from the frame cache, keyed by full path).
+It prints the refitted coefficient lines for focus_abs.py. Frames are always keyed
+by full path: other shoots reuse park1's file names. The subject features come
+from --subject (park1_subject.csv of subject_park1.py, with fa_s_bf25 from fa4 on);
+rated frames missing there are computed from the raws when this runs under a
+Python with the detector (onnxruntime + model), e.g.
 
     $R52_DATA/_venv_det/bin/python \
         analysis-scripts/focus_abs/refit.py --subject-save rated_subject.csv
@@ -109,14 +114,18 @@ def load_viewer(path, cache=None):
 
 SUBJECT_CSV = $R52_RAWS/park1-work/focus_abs/park1_subject.csv'
 PASS = ('sharp', 'likely')
-# the user's reference frames (100EOSR5): first wrong-part set, missed sharp, burst 32 (all rated wrong part)
+# the user's reference frames (park1/100EOSR5; other shoots reuse these file names): first wrong-part set,
+# missed sharp, burst 32 (all rated wrong part)
 REF = dict(wrong23=[6496, 6497] + list(range(6544, 6552)) + list(range(6572, 6580)) + [6580, 6581, 6583, 6584, 6585],
            missed_sharp=[6490, 6559, 6582, 6605], r6682=[6682], burst32=list(range(7040, 7054)))
+REF_DIR = RAW + '/100EOSR5'
 BAND_RANK = dict(sharp=5, likely=4, unsure=3, soft=2, noedge=1, wrongpart=0, nodata=-1)
+S3 = (1.7, 1.5, 0.9)          # fa3 subject rule (S_SOFT, S_SHARP, S_COV), for the comparison
+LAM = 1.0                     # ridge penalty of the fa4 combiner (standardised features)
 
 
 def compute_subject(paths):
-    """subject features of rated frames straight from the raws (needs the detector); dir/file rows"""
+    """subject features of rated frames straight from the raws (needs the detector); rows keyed by path"""
     from core import af_bird
     from field import frame, meta, subject, tjdec
     if not subject.available():
@@ -133,7 +142,7 @@ def compute_subject(paths):
             if len(boxes) != 1:
                 continue
             d = frame.subject_features(jpg, boxes[0], frame._prev_box(path, e, False), W, H)
-            rows.append(dict(dir=os.path.basename(os.path.dirname(path)), file=os.path.basename(path), **d))
+            rows.append(dict(path=path, dir=os.path.basename(os.path.dirname(path)), file=os.path.basename(path), **d))
         except Exception as ex:
             print(f'  {path}: {type(ex).__name__}: {ex}')
         if i % 25 == 0:
@@ -141,27 +150,115 @@ def compute_subject(paths):
     return pd.DataFrame(rows)
 
 
-def subject_bands(v, s_soft, s_sharp, s_cov):
-    """bands of the viewer rows with the subject rule at the given thresholds"""
-    keep = focus_abs.S_SOFT, focus_abs.S_SHARP, focus_abs.S_COV
-    focus_abs.S_SOFT, focus_abs.S_SHARP, focus_abs.S_COV = s_soft, s_sharp, s_cov
-    try:
-        return pd.Series([focus_abs.classify(t, 0 if not np.isfinite(n) else int(n), h, i, ob,
-                                             0 if not np.isfinite(obn) else int(obn), sbb, sbn, sc)[1]
-                          for t, n, h, i, ob, obn, sbb, sbn, sc in zip(v.fa_tile75, v.fa_tiles, v.fa_hf, v.iso, v.fa_ob,
-                                                                       v.fa_obn, v.fa_s_bb, v.fa_s_bbn, v.fa_s_cov)],
-                         index=v.index)
-    finally:
-        focus_abs.S_SOFT, focus_abs.S_SHARP, focus_abs.S_COV = keep
+def burst_keys(v, cache):
+    """leave-one-burst-out groups keyed by full path: the burst of field.burst.group on the frame cache
+    (the viewer's bursts; the ratings CSV lacks it for rows without a snapshot), else the CSV's burst,
+    else the file itself; prefixed with the frame's folder so shoots that reuse names never merge"""
+    import json
+    from field import burst as B
+    got = {}
+    if cache and os.path.exists(cache):
+        rows = []
+        for k, r in json.load(open(cache)).items():
+            if 'error' not in r and r.get('time'):
+                rows.append(dict(path=k.split(':', 1)[1].rsplit(':', 2)[0], dir=r.get('dir'), file=r.get('file'),
+                                 time=r.get('time'), setting=r.get('setting')))
+        if rows:
+            g = B.group(pd.DataFrame(rows))
+            got = dict(zip(g.path, g.burst))
+    out = []
+    for p, b in zip(v.path, v.get('burst', pd.Series(np.nan, index=v.index))):
+        k = got.get(p, b)
+        out.append(os.path.dirname(p) + '/' + (str(int(k)) if pd.notna(k) and str(k) != '' else os.path.basename(p)))
+    return pd.Series(out, index=v.index)
 
 
-def part3(v, subject_csv, save):
+def fa3_bands(v, s_soft, s_sharp, s_cov):
+    """bands of the fa3 subject rule on top of the box-only band (band_now)"""
+    out = []
+    for b, sbb, sbn, sc in zip(v.band_now, v.fa_s_bb, v.fa_s_bbn, v.fa_s_cov):
+        if np.isfinite(sbn) and sbn >= focus_abs.OB_MIN_N and np.isfinite(sbb):
+            if b in PASS and sbb >= s_soft and not sc >= s_cov:
+                b = 'wrongpart'
+            elif b not in PASS + ('nodata',) and sbb <= s_sharp:
+                b = 'likely'
+        out.append(b)
+    return pd.Series(out, index=v.index)
+
+
+def fa4_bands(v):
+    """(p, band) of the current focus_abs.classify with the subject features"""
+    i0 = lambda x: 0 if not np.isfinite(x) else int(x)
+    pb = [focus_abs.classify(t, i0(n), h, i, ob, i0(obn), sbb, sbn, sc, so, sf, cf)
+          for t, n, h, i, ob, obn, sbb, sbn, sc, so, sf, cf in zip(
+              v.fa_tile75, v.fa_tiles, v.fa_hf, v.iso, v.fa_ob, v.fa_obn, v.fa_s_bb, v.fa_s_bbn, v.fa_s_cov,
+              v.fa_s_ob25, v.fa_s_bf25, v.fa_s_conf)]
+    return pd.Series([p for p, _ in pb], index=v.index), pd.Series([b for _, b in pb], index=v.index)
+
+
+def logit_box(p):
+    p = np.asarray(p, float)
+    return np.clip(np.log(np.clip(p, 1e-9, 1) / np.clip(1 - p, 1e-9, 1)), -6, 6)
+
+
+def fit_raw(X, y, lam=LAM, med=None):
+    """ridge logistic on standardised columns, NaN filled with the column median: (b0, b raw scale, medians)"""
+    med = np.nanmedian(X, 0) if med is None else med
+    X = np.where(np.isnan(X), med, X)
+    mu, sd = X.mean(0), X.std(0) + 1e-9
+    w = fit((X - mu) / sd, y, lam)
+    b = w[1:] / sd
+    return w[0] - (b * mu).sum(), b, med
+
+
+def fa4_lobo(r, y, groups):
+    """leave-one-burst-out p_bird: in each fold the boundary-fit model (box logit, fa_s_ob25, fa_s_bf25)
+    is fitted on the training frames with a boundary fit, the fallback (fa_s_bb in place of fa_s_bf25)
+    on all training frames with a boundary measure, missing box logit / interior blur filled with the
+    training medians, as classify() does"""
+    lp = logit_box(r.p_now)
+    has = (r.fa_s_bbn >= focus_abs.OB_MIN_N).values
+    bf = np.isfinite(r.fa_s_bf25.values)
+    XB = np.c_[lp, r.fa_s_ob25, r.fa_s_bf25]
+    XA = np.c_[lp, r.fa_s_ob25, r.fa_s_bb]
+    P = np.full(len(r), np.nan)
+    for g in np.unique(groups):
+        tr, te = (groups != g) & has, (groups == g) & has
+        if not te.any():
+            continue
+        med = np.nanmedian(XA[tr][:, :2], 0)
+        a0, a, _ = fit_raw(XA[tr], y[tr], med=np.r_[med, np.nanmedian(XA[tr][:, 2])])
+        c0, c, _ = fit_raw(XB[tr & bf], y[tr & bf], med=np.r_[med, 0])
+        for i in np.nonzero(te)[0]:
+            x = np.where(np.isnan(XB[i, :2]), med, XB[i, :2])
+            z = c0 + c[:2] @ x + c[2] * XB[i, 2] if bf[i] else a0 + a[:2] @ x + a[2] * XA[i, 2]
+            P[i] = 1 / (1 + np.exp(-z))
+    return P
+
+
+def summary(name, r, y, passed, score):
+    """one line per model: accuracy, AUC, pass counts per rating class, flags"""
+    d = dict(model=name, acc=round(float((passed == y).mean()), 3),
+             auc=round(auc(score[y], score[~y]), 3))
+    for c in ('sharp', 'slight', 'soft', 'motion', 'wrongpart'):
+        m = (r.rating == c).values
+        d[f'{c} pass'] = f'{int(passed[m].sum())}/{int(m.sum())}'
+    d['sharp flagged'] = int((~passed[y]).sum())
+    return d
+
+
+def part3(v, subject_csv, save, cache):
     v = v.copy()
     s = pd.read_csv(subject_csv) if os.path.exists(subject_csv) else pd.DataFrame(columns=['dir', 'file'])
     if 'error' in s:
         s = s[s.error.isna() | (s.error == '')]
-    have = set(zip(s.dir, s.file))
-    miss = [p for p, d, f in zip(v.path, v.dir, v.file) if (d, f) not in have]
+    if 'path' not in s:            # subject_park1.py rows: park1 only, dir/file under RAW
+        s['path'] = RAW + '/' + s.dir.astype(str) + '/' + s.file.astype(str)
+    if 'fa_s_bf25' not in s:       # made before fa4: the boundary edge fit must be recomputed
+        print(f'{subject_csv} has no fa_s_bf25 (pre-fa4): recomputing the rated frames')
+        s = s.iloc[0:0]
+    have = set(s.path)
+    miss = [p for p in v.path if p not in have]
     if miss:
         print(f'{len(miss)} rated frames without subject features in {subject_csv}: computing from the raws')
         c = compute_subject(miss)
@@ -172,69 +269,78 @@ def part3(v, subject_csv, save):
                 print(f'  saved {len(s)} rows to {save}')
         else:
             print('  no detector in this Python (onnxruntime / model missing): those frames keep the box-only band')
-    s = s.drop_duplicates(['dir', 'file'], keep='last')
+    s = s.drop_duplicates('path', keep='last')
     keys = ['subj_box'] + list(focus_abs.SUBJECT_KEYS)
-    v = v.drop(columns=[k for k in keys if k in v]).merge(s[['dir', 'file'] + [k for k in keys if k in s]],
-                                                          on=['dir', 'file'], how='left')
+    v = v.drop(columns=[k for k in keys if k in v]).merge(s[['path'] + [k for k in keys if k in s]], on='path', how='left')
     for k in focus_abs.SUBJECT_KEYS:
         v[k] = pd.to_numeric(v[k], errors='coerce') if k in v else np.nan
-    v['band_s'] = subject_bands(v, focus_abs.S_SOFT, focus_abs.S_SHARP, focus_abs.S_COV)
+    v['band_3'] = fa3_bands(v, *S3)
+    v['p_4'], v['band_4'] = fa4_bands(v)
     v['n'] = pd.to_numeric(v.file.str.extract(r'_(\d+)')[0], errors='coerce')
-    found = v.fa_s_conf > 0
-    print(f'\n=== Part 3: subject context (S_SOFT {focus_abs.S_SOFT}, S_SHARP {focus_abs.S_SHARP}, '
-          f'S_COV {focus_abs.S_COV}) on {len(v)} viewer ratings ===')
+    v['bkey'] = burst_keys(v, cache)
+    print(f'\n=== Part 3: subject context, fa3 rule vs {focus_abs.MODEL_V} bird model on {len(v)} viewer ratings '
+          f'({v.bkey.nunique()} bursts) ===')
     print('bird found near the box, share per rating:', v.groupby('rating').apply(
         lambda x: f'{(x.fa_s_conf > 0).mean():.2f} of {len(x)}', include_groups=False).to_dict())
     order = ['sharp', 'likely', 'wrongpart', 'unsure', 'soft', 'noedge', 'nodata']
-    print('new bands vs your ratings:')
-    print(pd.crosstab(pd.Categorical(v.band_s, order), v.rating, dropna=False, rownames=['band'], colnames=['your rating']).to_string())
-    r = v[v.rating.isin(('sharp',) + NEG)]
+    print(f'{focus_abs.MODEL_V} bands vs your ratings (coefficients fitted on these frames: in-sample):')
+    print(pd.crosstab(pd.Categorical(v.band_4, order), v.rating, dropna=False, rownames=['band'], colnames=['your rating']).to_string())
+    r = v[v.rating.isin(('sharp',) + NEG)].reset_index(drop=True)
     y = (r.rating == 'sharp').values
-    rank = lambda b: b.map(BAND_RANK) + r.p_now.fillna(0) * 0.5
-    print(f'AUC sharp vs not (band order, p breaks ties): before {auc(rank(r.band_now)[y], rank(r.band_now)[~y]):.3f}'
-          f'  after {auc(rank(r.band_s)[y], rank(r.band_s)[~y]):.3f}')
-    f = r[r.fa_s_conf > 0]
-    yf = (f.rating == 'sharp').values
-    print(f'AUC on frames with a bird found (n {len(f)}): box p_sharp {auc(f.p_now[yf], f.p_now[~yf]):.3f}, '
-          f'bird boundary blur (lower = sharper) {auc(-f.fa_s_bb[yf], -f.fa_s_bb[~yf]):.3f}, '
-          f'bird interior blur {auc(-f.fa_s_ob[yf], -f.fa_s_ob[~yf]):.3f}')
-    acc = lambda b: float((b.isin(PASS).values == y).mean())
-    print(f'accuracy (sharp/likely = rated sharp): before {acc(r.band_now):.3f}  after {acc(r.band_s):.3f}')
-    for name, col in (('before', 'band_now'), ('after', 'band_s')):
-        sh = r[r.rating == 'sharp']
-        print(f'false flags {name}: rated sharp but not sharp/likely {int((~sh[col].isin(PASS)).sum())} of {len(sh)}'
-              f' (of them wrongpart {int((sh[col] == "wrongpart").sum())})')
-    for name, ns in REF.items():
-        x = v[(v.dir == '100EOSR5') & v.n.isin(ns)]
-        if not len(x):
-            continue
-        want_pass = x.rating == 'sharp'
-        ok0 = (x.band_now.isin(PASS) == want_pass).sum()
-        ok1 = (x.band_s.isin(PASS) == want_pass).sum()
-        print(f'\n{name}: {len(x)} rated; band agrees with your rating before {ok0}, after {ok1}')
-        print(x[['file', 'rating', 'band_now', 'band_s', 'p_now', 'fa_ob', 'fa_s_conf', 'fa_s_cov', 'fa_s_bb', 'fa_s_bbn',
-                 'fa_s_ob']].round(2).to_string(index=False))
-    ch = r[r.band_now != r.band_s]
-    print(f'\nall band changes ({len(ch)}):')
-    print(pd.crosstab(ch.band_now + ' > ' + ch.band_s, ch.rating).to_string())
-    # leave-one-burst-out sweep of the three thresholds
-    r = r.copy()
-    r['bkey'] = r.dir.astype(str) + '/' + r.burst.astype(str)
+    g = r.bkey.values
+    rank = lambda b, p: (b.map(BAND_RANK) + p.fillna(0) * 0.5).values
+    has = (r.fa_s_bbn >= focus_abs.OB_MIN_N).values
+    nodet = (r.fa_s_conf == 0).values
+    boxpass = r.band_now.isin(PASS).values
+    # fa3 thresholds, leave-one-burst-out
     grid = [(a, b, c) for a in np.round(np.arange(1.4, 2.61, 0.1), 2) for b in (0.0, 1.3, 1.4, 1.5, 1.6)
             for c in (0.7, 0.8, 0.9, 1.01) if b < a]
-    B = {g: subject_bands(r, *g) for g in grid}
-    yy = pd.Series(y, index=r.index)
-    score = lambda g, m: float((B[g][m].isin(PASS) == yy[m]).mean())
-    pred, picks = pd.Series(index=r.index, dtype=object), []
-    for bk in r.bkey.unique():
-        tr = r.bkey != bk
-        g = max(grid, key=lambda g: (score(g, tr), g[0], -g[1]))
-        picks.append(g)
-        pred[~tr] = B[g][~tr]
-    print(f'\nleave-one-burst-out ({r.bkey.nunique()} bursts): accuracy {float((pred.isin(PASS) == yy).mean()):.3f} '
-          f'(box-only {acc(r.band_now):.3f}); rated sharp but flagged {int(((r.rating == "sharp") & ~pred.isin(PASS)).sum())}')
-    print('thresholds picked (S_SOFT, S_SHARP, S_COV):', pd.Series([str(p) for p in picks]).value_counts().head(4).to_dict())
-    print(f'in-sample best: {max(grid, key=lambda g: score(g, r.index == r.index))}')
+    Bg = {t: fa3_bands(r, *t).isin(PASS).values for t in grid}
+    p3 = np.zeros(len(r), bool)
+    for bk in np.unique(g):
+        tr = g != bk
+        t = max(grid, key=lambda t: (float((Bg[t][tr] == y[tr]).mean()), t[0], -t[1]))
+        p3[~tr] = Bg[t][~tr]
+    # fa4 combiner, leave-one-burst-out
+    P = fa4_lobo(r, y, g)
+    p4 = np.where(has & np.isfinite(P), P >= 0.5, boxpass & ~nodet)
+    s4 = np.where(has & np.isfinite(P), 4 + P, rank(r.band_now, r.p_now) - np.where(nodet & boxpass, 2, 0))
+    rows = [summary('always not sharp', r, y, np.zeros(len(r), bool), np.zeros(len(r))),
+            summary('box only (fa2)', r, y, boxpass, rank(r.band_now, r.p_now)),
+            summary('fa3 rule, in-sample', r, y, r.band_3.isin(PASS).values, rank(r.band_3, r.p_now)),
+            summary('fa3 rule, LOBO thresholds', r, y, p3, rank(r.band_3, r.p_now)),
+            summary(f'{focus_abs.MODEL_V}, in-sample', r, y, r.band_4.isin(PASS).values, rank(r.band_4, r.p_4)),
+            summary(f'{focus_abs.MODEL_V}, LOBO', r, y, p4, s4)]
+    print(f'\nsharp vs not (slight/soft/motion/wrongpart); pass = sharp/likely; AUC over band order, p breaks ties:')
+    print(pd.DataFrame(rows).set_index('model').to_string())
+    r['pass_4cv'] = p4
+    r['p_4cv'] = P
+    for name, ns in REF.items():
+        x = r[r.path.str.startswith(REF_DIR + '/') & r.n.isin(ns)]
+        if not len(x):
+            continue
+        want = (x.rating == 'sharp').values
+        print(f'\n{name}: {len(x)} rated; agrees with your rating: box {int((x.band_now.isin(PASS).values == want).sum())}, '
+              f'fa3 {int((x.band_3.isin(PASS).values == want).sum())}, {focus_abs.MODEL_V} in-sample '
+              f'{int((x.band_4.isin(PASS).values == want).sum())}, LOBO {int((x.pass_4cv.values == want).sum())}')
+        print(x[['file', 'rating', 'band_now', 'band_3', 'band_4', 'p_4', 'p_4cv', 'fa_s_conf', 'fa_s_ob25', 'fa_s_bf25',
+                 'fa_s_bb']].round(2).to_string(index=False))
+    bad = r[r.pass_4cv != y]
+    print(f'\n{focus_abs.MODEL_V} LOBO disagreements ({len(bad)}):')
+    print(bad[['path', 'rating', 'band_now', 'band_3', 'band_4', 'p_4cv', 'fa_s_conf', 'fa_s_ob25', 'fa_s_bf25', 'fa_s_bb']]
+          .sort_values('path').round(2).to_string(index=False))
+    # full-data coefficients for focus_abs.py
+    lp = logit_box(r.p_now)
+    bf = np.isfinite(r.fa_s_bf25.values)
+    XA = np.c_[lp, r.fa_s_ob25, r.fa_s_bb]
+    med = np.nanmedian(XA[has][:, :2], 0)
+    a0, a, _ = fit_raw(XA[has], y[has], med=np.r_[med, np.nanmedian(XA[has][:, 2])])
+    c0, c, _ = fit_raw(np.c_[lp, r.fa_s_ob25, r.fa_s_bf25][has & bf], y[has & bf], med=np.r_[med, 0])
+    print(f'\nrefit on {int(has.sum())} frames with a bird boundary ({int((has & bf).sum())} with the edge fit); '
+          f'paste into field/focus_abs.py and bump MODEL_V:')
+    print(f'C0, C_BOX, C_OB, C_BF = {c0:.4f}, {c[0]:.4f}, {c[1]:.4f}, {c[2]:.4f}')
+    print(f'A0, A_BOX, A_OB, A_BB = {a0:.4f}, {a[0]:.4f}, {a[1]:.4f}, {a[2]:.4f}')
+    print(f'LP_FILL, OB25_FILL = {med[0]:.4f}, {med[1]:.4f}')
 
 
 def features(d):
@@ -318,7 +424,7 @@ def main():
     print(f'\nrefit coefficients (raw feature scale), paste into field/focus_abs.py and bump MODEL_V:')
     print(f'B0, B_TILE, B_HF, B_ISO = {b0:.4f}, {b[0]:.4f}, {b[1]:.4f}, {b[2]:.4f}')
     if len(v):
-        part3(v, a.subject, a.subject_save)
+        part3(v, a.subject, a.subject_save, a.cache)
 
 
 if __name__ == '__main__':

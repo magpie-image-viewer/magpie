@@ -83,6 +83,17 @@ This supersedes the "Burst strip" description further down.
 - **Viewer:** dashed cyan subject box on the image (only with scores shown), one "Subject" row in the AF panel's Sharpness block (confidence, boundary and interior blur, share of the box on the bird); the wrongpart note quotes the bird's boundary blur when the subject rule fired. `RATE_COLS` and `FRAME_COLS` gain `subj_box` and the subject features. The ratings CSV header is rewritten with the new columns on the next viewer start (rows are kept).
 - **Refit:** `refit.py` part 3 reads `--subject` (default `park1-work/focus_abs/park1_subject.csv`), computes missing rated frames from the raws when run with the detector venv (`--subject-save` keeps them), fills rated frames whose ratings row lacks the feature snapshot from `--cache`, and sweeps `S_SOFT` / `S_SHARP` / `S_COV` leave-one-burst-out.
 
+## Update (2026-09-25, late night): bird model fa4 (branch `focus-acc`)
+
+This update is on the `focus-acc` branch and is not merged. The full description is in [viewer/FOCUS-MODEL.md, "Bird model (fa4)"](viewer/FOCUS-MODEL.md#bird-model-fa4).
+
+- **What changed.** `classify` replaces the fa3 thresholds with one ridge logistic, `p_bird`, on three inputs: the box p_sharp, the interior blur `fa_s_ob25`, and a new erf edge fit across the mask contour, `fa_s_bf25` (`focus_abs.boundary_fit`, about 12 ms CPU per frame).
+- **Bands.** When the detector ran and found no bird, a passing box is capped at *unsure*. Without the detector the bands are unchanged.
+- **Versions.** `MODEL_V` `fa4`, `CACHE_V` `f7`.
+- **Validation.** Measured on 217 user ratings, leave-one-burst-out: accuracy 0.839 and AUC 0.900. For comparison, fa3 with LOBO thresholds scores 0.742 / 0.782 and box only 0.682 / 0.743. Rated-motion frames passed: 0 of 19 (fa3: 8). Frames rated sharp that are flagged: 14 of 73 (fa3: 16). The model form was chosen with these ratings, so treat these figures as optimistic until blind ratings confirm them.
+- **Migration.** `migrate_cache_f7.py` moves f5/f6 rows to f7. It is instant without `--csv`: those rows get no edge fit, and classify then falls back to `fa_s_bb`. With `--csv park1_subject_f7.csv` from a `subject_park1.py` run with the fa4 code, the rows get the full model. Stop the viewer first.
+- **Refit.** `refit.py` part 3 now evaluates fa4 leave-one-burst-out next to fa3 and prints the coefficient lines. It keys every frame by full path, because other shoots reuse park1 file names.
+
 ## State: working, tested, running
 
 - Server: `af_viewer.py` (454 lines). UI: `viewer/index.html` (921 lines, a single file with inline CSS and JS, no external libraries).

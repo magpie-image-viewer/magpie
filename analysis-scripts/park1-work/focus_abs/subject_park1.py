@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Subject-context features (field/subject.py + focus_abs.measure_subject) for every
-single-box park1 frame, for the f5 -> f6 viewer cache migration (migrate_cache_f6.py).
+single-box park1 frame, for the viewer cache migrations (f5 -> f6: migrate_cache_f6.py; f6 -> f7:
+migrate_cache_f7.py, which wants a run with fa4's fa_s_bf25, e.g. --out park1_subject_f7.csv).
 
 Run it with a Python that has onnxruntime (the detector is optional everywhere else):
 
@@ -100,7 +101,10 @@ def main():
     done = set()
     if os.path.exists(a.out):
         with open(a.out, newline='') as fh:
-            done = {(r['dir'], r['file']) for r in csv.DictReader(fh) if not r.get('error')}
+            rd = csv.DictReader(fh)
+            if rd.fieldnames != COLS:     # e.g. a pre-fa4 CSV without fa_s_bf25: appending would misalign columns
+                sys.exit(f'{a.out} has other columns than this version writes; use a new --out')
+            done = {(r['dir'], r['file']) for r in rd if not r.get('error')}
     todo = [f for f in frames if (f['dir'], f['file']) not in done][:a.limit]
     print(f'{len(frames)} frames, {len(done)} done, {len(todo)} to go, -j {a.j}', flush=True)
     new = not os.path.exists(a.out)

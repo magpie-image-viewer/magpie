@@ -1,6 +1,6 @@
 # Focus model
 
-The viewer's focus rating is an absolute, noise-robust estimate of whether the bird in the AF box is sharp. It is implemented in `field/focus_abs.py` and called from `field/frame.py` (`analyse`) for every frame with a single subject box. This page describes the model as of commit `05f1564` (`MODEL_V = 'fa2'`, `CACHE_V = 'f5'`).
+The viewer's focus rating is an absolute, noise-robust estimate of whether the bird in the AF box is sharp. It is implemented in `field/focus_abs.py` and called from `field/frame.py` (`analyse`) for every frame with a single subject box. The box model below is as of commit `05f1564` (`MODEL_V = 'fa2'`, `CACHE_V = 'f5'`). With the optional bird detector, the band is decided by the bird model `fa4` (`CACHE_V = 'f7'`); see [Bird model (fa4)](#bird-model-fa4).
 
 ## Contents
 
@@ -13,6 +13,7 @@ The viewer's focus rating is an absolute, noise-robust estimate of whether the b
 - [Fitting and refitting](#fitting-and-refitting)
 - [Versions and rollout](#versions-and-rollout)
 - [Subject detection (AF-box lag / wrong part sharp)](#subject-detection-af-box-lag--wrong-part-sharp)
+- [Bird model (fa4)](#bird-model-fa4)
 - [Known limitations](#known-limitations)
 
 ## Why an absolute model
@@ -200,7 +201,7 @@ Two version strings control what is recomputed:
 | `MODEL_V` | `field/focus_abs.py` | The coefficients or bands change, including the band thresholds and the wrong-part constants. | Stored with each new viewer rating, so ratings can be split by the model that was shown. Nothing is recomputed. |
 | `CACHE_V` | `af_field.py` | A feature changes, or a new column must be computed from pixels. | Every cache key changes, so every frame is analysed again. |
 
-Rows are rescored on load. `Store.score` calls `rescore`, which recomputes `fa_p` and the band from the stored `fa_tile75`, `fa_tiles`, `fa_hf`, `fa_ob`, `fa_obn` and `iso` with the current constants, each time a folder's analysis is built. A change of coefficients, thresholds or `OB_SOFT`/`OB_MIN_N` therefore needs only a server restart, not a re-analysis. A change inside `tile75`, `hf_snr`, `noise_sigma` or `outline_blur` needs a `CACHE_V` bump.
+Rows are rescored on load. `Store.score` calls `rescore`, which recomputes `fa_p` and the band from the stored `fa_tile75`, `fa_tiles`, `fa_hf`, `fa_ob`, `fa_obn` and `iso`, plus the subject features `fa_s_bb`, `fa_s_bbn`, `fa_s_cov`, `fa_s_ob25`, `fa_s_bf25` and `fa_s_conf`, with the current constants, each time a folder's analysis is built. A change of coefficients, thresholds or `OB_SOFT`/`OB_MIN_N` therefore needs only a server restart, not a re-analysis. A change inside `tile75`, `hf_snr`, `noise_sigma` or `outline_blur` needs a `CACHE_V` bump.
 
 To roll out a refit:
 
@@ -238,16 +239,17 @@ The AF box often lags a moving bird. The screen tests measured 20–55 ms in cle
 | `fa_s_tile75`, `fa_s_tiles`, `fa_s_hf` | the box-model features measured inside the eroded bird mask |
 | `fa_s_ob`, `fa_s_obn`, `fa_s_ob25`, `fa_s_obz` | outline blur of step edges inside the bird (median, count, q25, best cell) |
 | `fa_s_bb`, `fa_s_bbn` | **boundary blur**: blur of the bird's outline against the background, in px, and its point count |
+| `fa_s_bf25`, `fa_s_bfn` | **boundary edge fit** (fa4, `CACHE_V` `f7`): 25th percentile of the erf-fit blur across the mask contour, in px, and the points that passed the fit gates |
 | `fa_z_tile75`, `fa_z_tiles`, `fa_z_hf` | best zone: the steepest 2 × 2 tile cluster on the bird |
 
-**Rule** (`classify`, used only when `fa_s_bbn` ≥ 50 boundary points):
+**Rule of fa3** (superseded by the [bird model (fa4)](#bird-model-fa4); `classify` used it only when `fa_s_bbn` ≥ 50 boundary points):
 - A *sharp* or *likely* box band becomes **wrongpart** when the bird's boundary blur `fa_s_bb` ≥ 1.7 px (`S_SOFT`): the box is crisp, the bird beside it is soft. The exception is a box that lies at least 90 % on the bird (`fa_s_cov` ≥ 0.9, `S_COV`), because then the crisp box content *is* the bird.
 - Any other band except *nodata* is promoted to **likely** when `fa_s_bb` ≤ 1.5 px (`S_SHARP`): the same bird is crisp a short distance from the box, so the frame passes.
 - Without the detector, without a bird or without enough boundary points, the band is the box-only band.
 
 `fa_s_bb` was chosen over the interior blur, its q25, the best outline cell, a masked tile/hf logistic and the best zone, on leave-one-burst-out accuracy.
 
-**Validation** on the user's 218 viewer ratings (`analysis-scripts/focus_abs/refit.py` part 3):
+**Validation of fa3** on the user's 218 viewer ratings (`analysis-scripts/focus_abs/refit.py` part 3 at the time; fa4 below):
 
 | | box only (fa2) | with subject (fa3) |
 |---|---|---|
@@ -263,11 +265,74 @@ The AF box often lags a moving bird. The screen tests measured 20–55 ms in cle
 
 **Speed.** The detector adds about 0.46–0.6 s per frame on CPU at `-j 8` with `R52_ORT_THREADS=2`, about 55–60 min for the 6879 park1 frames. That is too slow; the detector is being profiled and optimised.
 
-**Backfill.** Folders analysed before `f6` have no subject features. `analysis-scripts/park1-work/focus_abs/subject_park1.py` backfills them with the detector venv (resumable, writes `park1_subject.csv`), and `migrate_cache_f6.py` merges the result into the viewer cache after backing it up. Run both before starting the viewer on code with `CACHE_V` `f6`, or the viewer analyses every frame again.
+**Backfill.** Folders analysed before `f6` have no subject features (for `f7` see [Bird model (fa4)](#bird-model-fa4)). `analysis-scripts/park1-work/focus_abs/subject_park1.py` backfills them with the detector venv (resumable, writes `park1_subject.csv`), and `migrate_cache_f6.py` merges the result into the viewer cache after backing it up. Run both before starting the viewer on code with `CACHE_V` `f6`, or the viewer analyses every frame again.
+
+## Bird model (fa4)
+
+`MODEL_V` `fa4` with `CACHE_V` `f7` replaces the fa3 threshold rule with one small logistic model on the bird's own pixels. Without the detector nothing changes: the band is the box-only band, bit for bit.
+
+**New feature: boundary edge fit** (`focus_abs.boundary_fit`, stored as `fa_s_bf25`, `fa_s_bfn`).
+- Points are taken every 2 px along the contour of the bird mask (at most 3000).
+- The normal at each point comes from the smoothed mask, not from the image. Grass and texture beside the bird therefore cannot steer it.
+- The grey profile along the normal (±10 px, bilinear) is fitted by least squares against a bank of erf step templates: blur sigma 0.5–6.5 px, centre offset ±4 px in 0.5 px steps.
+- A point counts when its step is at least max(25, 5 × noise sigma) grey levels and the erf explains at least 90 % of the profile variance. Profiles against textured or low-contrast background, or with grass across the edge, fail that gate.
+- The feature is the amplitude-weighted 25th percentile of sigma over the passing points (at least 20 points): the sharpest quarter of the outline, following the rule "some part of the bird is in focus".
+- Cost: 12 ms CPU per frame on average (max 32 ms), measured on 40 park1 subject crops of about 1 Mpx. The detector's cost is unchanged.
+
+**Model** (`focus_abs.p_bird`, used when `fa_s_bbn` ≥ 50):
+
+    p_bird = logistic(C0 + C_BOX * logit(box p_sharp) + C_OB * fa_s_ob25 + C_BF * fa_s_bf25)
+
+- The box logit is clipped to ±6. A missing box p or interior blur takes the training median (`LP_FILL`, `OB25_FILL`).
+- `fa_s_ob25` is the 25th percentile of the interior step-edge blur (fa3 already stored it). It separates motion blur and slight defocus.
+- `fa_s_bf25` separates a soft bird from a sharp one when the box is crisp. Against the frames rated *wrong part*, its AUC is 0.911; for `fa_s_bb` it is 0.869.
+- A frame without an edge fit (`fa_s_bf25` NaN, for example a cache migrated without the backfill) uses the fallback with `fa_s_bb` in place of `fa_s_bf25` (`A0`, `A_BOX`, `A_OB`, `A_BB`).
+- The coefficients are a ridge logistic (penalty 1 on standardised features) on the 199 rated frames that have a bird boundary. `refit.py` part 3 prints them.
+
+**Bands.**
+- With a bird boundary, `p_bird` alone decides: ≥ 0.8 *sharp*, ≥ 0.5 *likely*.
+- Below 0.5, a *sharp*/*likely* box becomes *wrongpart*: the box reads crisp, but the bird does not. Any other box takes `band(p_bird)`, which is *unsure* or *soft*.
+- The viewer shows `p_bird` as p in that case.
+- **No-bird cap.** When the detector ran and found no bird near the box (`fa_s_conf` = 0), a *sharp*/*likely* box is capped at *unsure*. On the rated frames every such pass was a hidden or missed bird: all 73 frames rated sharp have a detection, and 16 frames rated wrong part have none.
+- A bird with fewer than 50 boundary points keeps the box band.
+
+**Validation** on the user's 217 viewer ratings (218 minus one "no bird"; `refit.py` part 3). All of them were rated with the bands shown, so some anchoring on the band is possible. Leave-one-burst-out (LOBO) fits every weight and threshold without the held-out burst; there are 22 bursts, taken from the frame cache and keyed by full path.
+
+| model | accuracy | AUC | sharp pass (of 73) | slight pass (of 45) | soft pass (of 19) | motion pass (of 19) | wrongpart pass (of 61) | sharp flagged |
+|---|---|---|---|---|---|---|---|---|
+| always not sharp | 0.664 | 0.500 | 0 | 0 | 0 | 0 | 0 | 73 |
+| box only (fa2) | 0.682 | 0.743 | 58 | 15 | 2 | 3 | 34 | 15 |
+| fa3 rule, in-sample | 0.760 | 0.782 | 57 | 11 | 0 | 8 | 17 | 16 |
+| fa3 rule, LOBO thresholds | 0.742 | 0.782 | 47 | 10 | 0 | 3 | 17 | 26 |
+| fa4, in-sample | 0.857 | 0.870 | 60 | 9 | 0 | 0 | 9 | 13 |
+| **fa4, LOBO** | **0.839** | **0.900** | 59 | 11 | 0 | 0 | 10 | 14 |
+
+AUC is over band order, with p breaking ties. The fa3 LOBO figure was 0.724 in the fa3 notes. That run grouped the 42 rating rows without a burst number into one burst; bursts now come from the cache.
+
+- **Paired test against fa3 (in-sample).** fa4 LOBO is right on 26 frames that fa3 gets wrong, and wrong on 9 that fa3 gets right. The burst-bootstrap 95 % interval of the accuracy gain is +0.013 to +0.166.
+- **The edge fit's own contribution.** Against the same model with `fa_s_bb`, accuracy is 0.839 vs 0.820 (8 frames better, 4 worse). The interval is −0.014 to +0.054, so this part is not proven.
+- **Reference frames.** Of the first 23 wrong-part frames, the box agrees with the user on 5, fa3 on 15 and fa4 LOBO on 19. On burst R52_7040–7053 the counts are 3, 4 and 6 of 11. Of the missed-sharp frames R52_6490, 6559, 6582 and 6605, fa4 gets only 6490 right. R52_6605 lands just under the line (p_bird 0.49 LOBO).
+- **Selection optimism.** The three-feature form was chosen after looking at single-feature AUCs and a LOBO search over 170 feature combinations (the best reached 0.848). Repeating that selection inside each fold (nested) gives only 0.756. The fixed model's 0.839 is therefore optimistic by an unknown amount. Blind ratings (H hides the bands) are the honest test.
+
+**Where fa4 still fails** (35 LOBO disagreements):
+- **Rated sharp, not passed (14).** Six are dark flying crows at ISO 8000 (R52_6552, 6553, 6557, 6559, 6560, 6582): black wings give few clean steps. Four are wagtails in grass (7008, 7017, 7038, 7039): grass hides the outline. The others are 6605, 6773, 7304 and 7363. An ISO term does not help (LOBO 0.834).
+- **Rated slightly soft, passed (11).** Slight defocus of about 1 px sits inside the sharp range of every measure here.
+- **Rated wrong part, passed (10).**
+  - Two are detector faults: R52_6572 is a bark false positive at confidence 0.24, and 7046 has a mask on grass with too few boundary points.
+  - Eight have a good mask whose outline reads sharp (6496, 6550, 6551, 7026, 7049, 7051–7053). Possibly the user's "wrong part" is about the head, while the body outline is crisp; this has not been checked.
+
+**Other shoots.** field0925 (sky birds) has no ratings. It can show detector coverage and noise behaviour, but it is not ground truth.
+
+**Backfill to `f7`.** `fa_s_bf25` needs the bird mask, and the cache does not keep it.
+1. Run `subject_park1.py` with the fa4 code into a new CSV (`--out park1_subject_f7.csv`; it refuses to append to a CSV with other columns).
+2. Run `analysis-scripts/park1-work/focus_abs/migrate_cache_f7.py --csv park1_subject_f7.csv`. It moves f5 or f6 rows to f7, takes the subject features from the CSV by full path and recomputes the band. It backs the cache up to the SSD first.
+
+Without `--csv`, the migration is instant. f6 rows then keep their features with `fa_s_bf25` NaN and use the `fa_s_bb` fallback, and f5 rows stay box-only. On a copy of the park1 cache, every one of the 6670 detector-not-run single-box rows kept its band and p exactly, and `af_viewer.rescore` reproduced every stored single-box band.
+
 
 ## Known limitations
 
-- **Motion blur is not separated from defocus.** A motion-blurred bird usually lands in *unsure* or *soft*. The *motion* rating exists so that such frames can be studied.
+- **Motion blur is not separated from defocus** by name. Without the detector a motion-blurred bird usually lands in *unsure* or *soft*. With it, the bird model's interior blur keeps motion-blurred birds out of the passing bands (0 of 19 rated motion frames pass, leave-one-burst-out), but the band says *soft* or *wrongpart*, not motion.
 - **The box is the camera's box.** The model rates whatever is inside the AF box. If the box lags the bird or sits beside it, the model rates the background inside the box. That is the *wrong part* case below.
 - **The outline rule needs visible outline edges.** It fires only when at least 50 major-edge points survive and their median blur is at least 3 px. When crisp grass supplies most of the major edges in the box, the median is the grass's blur, not the bird's.
 - **No data for small boxes.** A box under 128 px in either direction gives no `hf_snr` and therefore *no data*.
