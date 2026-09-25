@@ -296,7 +296,7 @@ The AF box often lags a moving bird. The screen tests measured 20–55 ms in cle
 - With a bird boundary, `p_bird` alone decides: ≥ 0.8 *sharp*, ≥ 0.5 *likely*.
 - Below 0.5, a *sharp*/*likely* box becomes *wrongpart*: the box reads crisp, but the bird does not. Any other box takes `band(p_bird)`, which is *unsure* or *soft*.
 - The viewer shows `p_bird` as p in that case.
-- **No-bird cap.** When the detector ran and found no bird near the box (`fa_s_conf` = 0), a *sharp*/*likely* box is capped at *unsure*. On the rated frames every such pass was a hidden or missed bird: all 73 frames rated sharp have a detection, and 16 frames rated wrong part have none.
+- **No-bird cap.** When the detector ran and found no bird near the box (`fa_s_conf` = 0), a *sharp*/*likely* box is capped at *unsure*. On the first 217 ratings every such pass was a hidden or missed bird: all 73 frames rated sharp had a detection, and 16 frames rated wrong part had none. The 31-frame check (below) weakened this: of 6 capped frames, 3 the user rated "no bird" and 3 sharp (R52_0732 in park1, R52_4757 and 6742 in field0925), so *unsure* is the honest band there, not a fail.
 - A bird with fewer than 50 boundary points keeps the box band.
 
 **Validation** on the user's 217 viewer ratings (218 minus one "no bird"; `refit.py` part 3). All of them were rated with the bands shown, so some anchoring on the band is possible. Leave-one-burst-out (LOBO) fits every weight and threshold without the held-out burst; there are 22 bursts, taken from the frame cache and keyed by full path.
@@ -325,6 +325,22 @@ The two tests below were run on the median-fill draft (LOBO 0.839). The submodel
 - **Rated wrong part, passed (10).**
   - Two are detector faults: R52_6572 is a bark false positive at confidence 0.24, and 7046 has a mask on grass with too few boundary points.
   - Eight have a good mask whose outline reads sharp (6496, 6550, 6551, 7026, 7049, 7051–7053). Possibly the user's "wrong part" is about the head, while the body outline is crisp; this has not been checked.
+
+**fa4b refit and the 31-frame check (2026-09-25).** The user rated 31 frames picked where fa4 was least certain (p_bird near 0.5, fa3 and fa4 disagreeing, or the no-bird cap), 17 from field0925 and 14 from park1, from a copy folder (`r52/rate_fa4` on the second SSD; `rate_fa4_map.csv` maps the copies back to the originals). The bands were shown while rating (shown = 1), so these are not blind. Result: 18 sharp, 7 slightly soft, 6 no bird.
+
+- On the 25 with a bird, the fa4 coefficients as merged (fitted without these frames) were right on 13 (0.52), box only on 20 (0.80) and fa3 on 17 (0.68). The frames were chosen for fa4's uncertainty, so about 0.5 is expected by construction, but the direction matters: the uncertain frames were mostly sharp (18 of 25), so fa4 is too pessimistic near its threshold. Where fa3 and fa4 disagreed (11 frames), fa3 was right on 6 and fa4 on 5.
+- fa4 called 7 of these frames *wrongpart*; 5 of them the user rated sharp (R52_3942, 6907, 7082 in field0925; 0929, 1279 in park1), all with p_bird 0.45–0.50.
+- Refit on all 249 viewer ratings (242 with a sharpness rating, 53 bursts, park1 and field0925; subject features computed with the ncnn GPU backend) gives the `P_COEF` now in `focus_abs.py`, `MODEL_V` `fa4b`. The change from fa4 is small (every weight within 0.3).
+
+| model (249 ratings) | accuracy | AUC | sharp pass (of 91) | slight pass (of 52) | soft pass (of 19) | motion pass (of 19) | wrongpart pass (of 61) | sharp flagged |
+|---|---|---|---|---|---|---|---|---|
+| always not sharp | 0.624 | 0.500 | 0 | 0 | 0 | 0 | 0 | 91 |
+| box only (fa2) | 0.694 | 0.757 | 76 | 20 | 2 | 3 | 34 | 15 |
+| fa3 rule, LOBO thresholds | 0.752 | 0.784 | 62 | 11 | 0 | 3 | 17 | 29 |
+| fa4b, in-sample | 0.831 | 0.872 | 76 | 17 | 0 | 0 | 9 | 15 |
+| **fa4b, LOBO** | **0.818** | **0.872** | 75 | 18 | 0 | 0 | 10 | 16 |
+
+LOBO on the 25 hard frames rises to 16 of 25 (0.64) once they are in the fit. The overall LOBO figure fell from 0.843 to 0.818 with the new frames, which is closer to the nested estimate (0.756) than the first figure was. Inputs and output: `focus_acc/ratings_mapped.csv`, `focus_acc/rated_subject.csv` on the first SSD.
 
 **Other shoots.** field0925 (3714 frames, mostly birds against the sky, ISO 250–12800) has no ratings. It shows detector coverage and noise behaviour, but it is **not ground truth**. The file names R52_6464–7595 also exist in park1 as different shots, so every script keys frames by full path. On a sample of 387 frames (at most a few per burst):
 - The detector found a bird on 363 (0.94). The rate barely moves with ISO: 0.92 at ≤ 1600, 0.93 at 2000–4000 and 0.95 at 5000–12800.

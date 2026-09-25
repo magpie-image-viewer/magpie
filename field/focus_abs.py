@@ -95,23 +95,23 @@ S_SOFT, S_SHARP, S_COV = 1.7, 1.5, 0.9   # fa3 rule; kept for refit.py's compari
 BF_SIG = (0.5, 0.7, 0.9, 1.1, 1.3, 1.5, 1.75, 2.0, 2.3, 2.6, 3.0, 3.5, 4.0, 5.0, 6.5)
 BF_CEN = tuple(np.arange(-4, 4.01, 0.5))
 BF_L, BF_Q, BF_MAXN, BF_AMIN, BF_ASN, BF_R2, BF_MIN_N = 10, 2, 3000, 25.0, 5.0, 0.9, 20
-# fa4 bird model (fitted on 199 rated frames with a bird, leave-one-burst-out;
+# fa4 bird model (fa4b: refitted on 221 rated frames with a bird boundary, park1 + field0925;
 # analysis-scripts/focus_abs/refit.py part 3): p_bird = logistic(b0 + b_box * logit(box p_sharp)
 # + b_ob * fa_s_ob25 + b_edge * edge blur), the edge blur being the boundary edge fit fa_s_bf25, else
 # (no edge fit) fa_s_bb. The box logit is clipped to +-6. A frame without a box p or without interior
 # blur (fa_s_ob25 NaN: a dark or backlit bird with no interior detail) uses the submodel fitted
 # without that input, not a filled-in value. Keys: (edge, has box p, has interior blur).
 P_COEF = {
-    ('bf', 1, 1): (4.9707, 0.5338, -2.1618, -1.8978),
-    ('bf', 1, 0): (2.4195, 0.7062, 0.0000, -2.2343),
-    ('bf', 0, 1): (6.0286, 0.0000, -2.5681, -2.0312),
-    ('bf', 0, 0): (3.3056, 0.0000, 0.0000, -2.6220),
-    ('bb', 1, 1): (5.3577, 0.5621, -2.2259, -1.6742),
-    ('bb', 1, 0): (2.8079, 0.7103, 0.0000, -2.0002),
-    ('bb', 0, 1): (6.2852, 0.0000, -2.6142, -1.7117),
-    ('bb', 0, 0): (3.7453, 0.0000, 0.0000, -2.3388),
+    ('bf', 1, 1): (4.8952, 0.6329, -1.9259, -2.0253),
+    ('bf', 1, 0): (2.5558, 0.7576, 0.0000, -2.2656),
+    ('bf', 0, 1): (5.9488, 0.0000, -2.3007, -2.1542),
+    ('bf', 0, 0): (3.4262, 0.0000, 0.0000, -2.6334),
+    ('bb', 1, 1): (5.0648, 0.6741, -1.9446, -1.6959),
+    ('bb', 1, 0): (2.8088, 0.7790, 0.0000, -1.9595),
+    ('bb', 0, 1): (5.9594, 0.0000, -2.3026, -1.7060),
+    ('bb', 0, 0): (3.7004, 0.0000, 0.0000, -2.2572),
 }
-MODEL_V = 'fa4'      # bump when the coefficients or bands change (stored with the user's viewer ratings)
+MODEL_V = 'fa4b'      # bump when the coefficients or bands change (stored with the user's viewer ratings)
 
 
 def _gblur(a, s):
