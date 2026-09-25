@@ -29,6 +29,8 @@ python3 analysis-scripts/focus_abs/refit.py
 
 `--host 0.0.0.0` makes every file under the viewer roots readable from the LAN; use `127.0.0.1` to keep it local.
 
+`--cull-root DIR` (once; it is saved in `field/_viewer/config.json`) sets the existing folder the viewer's C C copies go into, on a drive with space; see `docs/VIEWER-HANDOFF.md`.
+
 ## Data (not tracked)
 
 - Raws are only ever read, never renamed, moved or written.

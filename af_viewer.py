@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Browser CR3 viewer with the Canon AF overlay (FastStone-style).
 
-    python3 af_viewer.py ROOT [ROOT ...] [--port 8052] [--host 0.0.0.0] [-j N]
+    python3 af_viewer.py ROOT [ROOT ...] [--port 8052] [--host 0.0.0.0] [-j N] [--cull-root DIR]
 
 Serves a static page plus a small JSON API on the given host/port and prints
 the URL to open. Only CR3 / JPG files under the given roots are served; raw
@@ -30,6 +30,10 @@ empty rating clears) with a snapshot of the frame's features and band and
 whether the scores were visible when rating; GET /api/ratings?d=DIR returns the
 folder's current ratings. analysis-scripts/focus_abs/refit.py reads that file.
 
+Culling (FastStone-style): key C opens a folder dialog, a second C copies the current frame into the chosen
+subfolder of the cull root (--cull-root, saved in field/_viewer/config.json). Only copies: never a move, never an
+overwrite; every attempt is appended to field/_viewer/culls.csv.
+
 The server binds to 0.0.0.0 by default, which makes the files under the roots
 readable from the whole LAN. Use --host 127.0.0.1 to keep it local.
 """
@@ -38,6 +42,8 @@ from collections import OrderedDict
 from concurrent.futures import ProcessPoolExecutor
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
+import re, shutil
+from pathlib import Path, PureWindowsPath
 
 import numpy as np
 import pandas as pd
@@ -76,6 +82,12 @@ BURST_COLS = ['burst', 'first_file', 'last_file', 'start', 'n', 'dur_ms', 'fps',
               'first_lost_ms', 'first_drop_ms', 'frozen', 'first_frozen_ms', 'jumps', 'kind_flips',
               'kind_flips_per_s', 'fd_start_m', 'fd_end_m', 'fd_slope_mm_s', 'fd_rev', 'dof_mm', 'smear_med_px',
               'mb_med', 'ref_vs_folder', 'ref_low']
+
+# culling (FastStone-style "C C" copy): copies of loaded frames into subfolders of the cull root
+CONFIG_PATH = os.path.join(CACHE_DIR, 'config.json')
+CULLS_PATH = os.path.join(CACHE_DIR, 'culls.csv')
+CULL_COLS = ['time', 'path', 'dest', 'status']
+CULL_MARGIN = 256 * 1024 * 1024         # free space kept on the destination drive after a copy
 
 
 def sig(p):
@@ -160,6 +172,200 @@ class Ratings:
                 w.writerow(row)
             self.cur[path] = {k: str(v) for k, v in row.items()}
         return row
+
+
+def load_config():
+    try:
+        with open(CONFIG_PATH) as f:
+            c = json.load(f)
+        return c if isinstance(c, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_config(c):
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    tmp = CONFIG_PATH + '.tmp'
+    with open(tmp, 'w') as f:
+        json.dump(c, f, indent=1)
+    os.replace(tmp, CONFIG_PATH)
+
+
+WIN_RESERVED = {'CON', 'PRN', 'AUX', 'NUL', *(f'COM{i}' for i in range(1, 10)), *(f'LPT{i}' for i in range(1, 10))}
+
+
+def safe_name(name):
+    """-> the name if it is one folder-name component that is safe on Linux and Windows, else None"""
+    if not isinstance(name, str):
+        return None
+    name = name.strip()
+    if not name or len(name) > 100 or name in ('.', '..') or name.startswith('.') or name.endswith(('.', ' ')):
+        return None
+    if re.search(r'[\x00-\x1f<>:"/\\|?*]', name) or name.split('.')[0].upper() in WIN_RESERVED:
+        return None
+    return name
+
+
+class CullError(Exception):
+    def __init__(self, code, msg):
+        super().__init__(msg)
+        self.code = code
+
+
+def inside(p, root):
+    """p lies inside root or is root (both already resolved)"""
+    p, root = os.path.normcase(str(p)), os.path.normcase(str(root))
+    return p == root or p.startswith(root.rstrip(os.sep) + os.sep)
+
+
+class Cull:
+    """FastStone-style culling: copies (never moves) loaded frames into subfolders of the cull root.
+
+    The cull root must exist (it is never created, so an unmounted drive cannot silently turn into a folder on
+    the system disk); only single-component subfolders are created inside it. Files are never overwritten and
+    the source files are only read. Every copy attempt is appended to culls.csv (time, path, dest, status)."""
+
+    def __init__(self, root, csv_path, src_roots):
+        self.root = Path(root) if root else None
+        self.csv_path, self.lock = csv_path, threading.Lock()
+        self.src_roots = [os.path.realpath(r) for r in src_roots]
+        self.by_path = {}                   # source path -> {dest folder: time} (copied or already there)
+        self.used = {}                      # dest folder -> time of the last copy into it
+        if os.path.exists(csv_path):
+            with open(csv_path, newline='') as f:
+                for r in csv.DictReader(f):
+                    if r.get('status') in ('copied', 'already'):
+                        self.by_path.setdefault(r['path'], {})[r['dest']] = r['time']
+                        self.used[r['dest']] = r['time']
+
+    def check_root(self, p):
+        """-> resolved Path of a usable cull root, else CullError"""
+        if not p or '\0' in str(p) or not Path(p).is_absolute():
+            raise CullError(400, 'the cull root must be an absolute path')
+        rp = Path(os.path.realpath(p))
+        if not rp.is_dir():
+            raise CullError(404, f'cull root not found: {p} (drive not mounted?)')
+        if any(inside(rp, r) for r in self.src_roots):
+            raise CullError(403, 'the cull root must not lie inside a folder the viewer browses (raws are read-only)')
+        return rp
+
+    def info(self):
+        out = dict(root=str(self.root) if self.root else None, exists=False, free=None)
+        if self.root and self.root.is_dir():
+            out.update(exists=True, free=shutil.disk_usage(self.root).free)
+        return out
+
+    def set_root(self, p):
+        with self.lock:
+            if self.root:
+                raise CullError(409, 'a cull root is already set; restart the server with --cull-root to change it')
+            self.root = self.check_root(p)
+            c = load_config()
+            c['cull_root'] = str(self.root)
+            save_config(c)
+        return self.info()
+
+    def folders(self):
+        if not self.root:
+            raise CullError(503, 'no cull root set')
+        root = self.check_root(self.root)
+        subs = []
+        for e in os.scandir(root):
+            if e.name.startswith('.') or not e.is_dir():
+                continue
+            rp = os.path.realpath(e.path)
+            if not inside(rp, root) or rp == str(root):
+                continue
+            n = sum(1 for x in os.scandir(e.path) if x.is_file())
+            subs.append(dict(name=e.name, n=n, used=self.used.get(rp, ''), mtime=e.stat().st_mtime))
+        # most recently used by the viewer first (culls.csv), then the others by modification time
+        subs.sort(key=lambda s: (s['used'], s['mtime']), reverse=True)
+        last = next((s['name'] for s in subs if s['used']), None)
+        return dict(self.info(), folders=subs, last=last)
+
+    def dest_dir(self, dest, new):
+        root = self.check_root(self.root) if self.root else None
+        if root is None:
+            raise CullError(503, 'no cull root set')
+        if not isinstance(dest, str) or not dest or '\0' in dest or Path(dest).is_absolute() \
+                or PureWindowsPath(dest).is_absolute() or PureWindowsPath(dest).drive:
+            raise CullError(400, 'dest must be a folder name inside the cull root')
+        if new:
+            if safe_name(dest) != dest:
+                raise CullError(400, 'new folder name must be one plain name (no / \\ : * ? " < > |, no leading dot)')
+        elif dest in ('.', '..') or '/' in dest or '\\' in dest:
+            raise CullError(400, 'dest must be a folder name inside the cull root')
+        d = root / dest
+        rp = Path(os.path.realpath(d))
+        if not inside(rp, root) or rp == root:
+            raise CullError(403, 'dest resolves outside the cull root')
+        if any(inside(rp, r) for r in self.src_roots):
+            raise CullError(403, 'dest lies inside a folder the viewer browses (raws are read-only)')
+        if not rp.is_dir():
+            if not new:
+                raise CullError(404, f'no folder {dest} in the cull root')
+            d.mkdir()                       # one level only; the root itself must already exist
+            rp = Path(os.path.realpath(d))
+        return rp
+
+    def copy(self, src, dest, new):
+        with self.lock:
+            dd = self.dest_dir(dest, new)
+            s = os.stat(src)
+            target = dd / os.path.basename(src)
+            status = None
+            if os.path.lexists(target):
+                try:
+                    t = os.stat(target)
+                except OSError:
+                    t = None
+                if t and t.st_size == s.st_size and abs(t.st_mtime - s.st_mtime) <= 2:
+                    status = 'already'
+                else:
+                    self.log(src, dd, 'error: a different file of that name exists')
+                    raise CullError(409, f'a different file named {target.name} is already in {dd.name}')
+            if status is None:
+                free = shutil.disk_usage(dd).free
+                if free < s.st_size + CULL_MARGIN:
+                    self.log(src, dd, 'error: not enough free space')
+                    raise CullError(507, f'not enough free space in {dd} ({free / 2**30:.1f} GB free)')
+                # shutil.copy2 semantics (data, then mtime and mode), but the target is opened with O_EXCL so a
+                # file that appears in the meantime is never overwritten; a partial copy of our own is removed
+                try:
+                    with open(src, 'rb') as fi, open(target, 'xb') as fo:
+                        shutil.copyfileobj(fi, fo, 4 * 1024 * 1024)
+                    shutil.copystat(src, target)
+                except FileExistsError:
+                    raise CullError(409, f'{target.name} appeared in {dd.name} during the copy')
+                except BaseException:
+                    try:
+                        os.unlink(target)
+                    except OSError:
+                        pass
+                    raise
+                status = 'copied'
+            self.log(src, dd, status)
+            self.by_path.setdefault(src, {})[str(dd)] = time.strftime('%Y-%m-%d %H:%M:%S')
+            self.used[str(dd)] = self.by_path[src][str(dd)]
+            return dict(status=status, file=os.path.basename(src), dest=dd.name, dest_path=str(dd), size=s.st_size)
+
+    def log(self, src, dd, status):
+        os.makedirs(os.path.dirname(self.csv_path), exist_ok=True)
+        new = not os.path.exists(self.csv_path)
+        with open(self.csv_path, 'a', newline='') as f:
+            w = csv.writer(f)
+            if new:
+                w.writerow(CULL_COLS)
+            w.writerow([time.strftime('%Y-%m-%d %H:%M:%S'), src, str(dd), status])
+
+    def culls(self, d=None):
+        """-> {file name: [dest folder names]} for folder d (or {path: [...]} for all)"""
+        with self.lock:
+            out = {}
+            for p, dests in self.by_path.items():
+                if d is None or os.path.dirname(p) == d:
+                    out[os.path.basename(p) if d else p] = sorted(os.path.basename(x) for x in dests)
+            return out
 
 
 def read_head(path):
@@ -393,6 +599,7 @@ def frame_files(d, names):
 
 STORE = None
 RATES = None
+CULL = None
 THUMBS = LRU(6000)
 PRVWS = LRU(300)
 
@@ -447,6 +654,19 @@ class H(BaseHTTPRequestHandler):
                 if not d:
                     return self.json(dict(error='not under a root'), 403)
                 return self.json(RATES.folder(d))
+            if u.path == '/api/cull/folders':
+                ci = CULL.info()
+                if not ci['exists']:                # not configured or not mounted: a state for the dialog to show
+                    return self.json(dict(ci, folders=[], last=None))
+                try:
+                    return self.json(CULL.folders())
+                except CullError as e:
+                    return self.json(dict(ci, error=str(e), folders=[], last=None), e.code)
+            if u.path == '/api/culls':
+                d = STORE.allowed(q.get('d'), want_dir=True) if q.get('d') else None
+                if q.get('d') and not d:
+                    return self.json(dict(error='not under a root'), 403)
+                return self.json(dict(CULL.info(), files=CULL.culls(d)))
             if u.path in ('/api/thumb', '/api/prvw', '/api/full'):
                 p = STORE.allowed(q.get('p'))
                 if not p:
@@ -478,6 +698,8 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         try:
+            if urlparse(self.path).path in ('/api/cull', '/api/cull/root'):
+                return self.post_cull(urlparse(self.path).path)
             if urlparse(self.path).path != '/api/rate':
                 return self.send(404, 'not found', 'text/plain')
             n = int(self.headers.get('Content-Length') or 0)
@@ -501,6 +723,34 @@ class H(BaseHTTPRequestHandler):
             except Exception:
                 pass
 
+    def post_cull(self, path):
+        """POST /api/cull {path, dest, new}: copy one loaded frame into a cull-root subfolder;
+        POST /api/cull/root {root}: set the cull root once, when none is configured"""
+        n = int(self.headers.get('Content-Length') or 0)
+        if n > 8192:
+            return self.send(413, 'too large', 'text/plain')
+        try:
+            q = json.loads(self.rfile.read(n) or b'{}')
+        except ValueError:
+            return self.json(dict(error='bad JSON'), 400)
+        if not isinstance(q, dict):
+            return self.json(dict(error='bad JSON'), 400)
+        try:
+            if path == '/api/cull/root':
+                return self.json(dict(CULL.set_root(q.get('root')), ok=True))
+            src = q.get('path')
+            ap = os.path.abspath(src) if isinstance(src, str) and src and '\0' not in src and os.path.isabs(src) else None
+            st = STORE.folders.get(os.path.dirname(ap)) if ap else None
+            # only a frame of a folder the viewer has loaded, matched exactly against its file list
+            if not st or ap not in st['paths']:
+                return self.json(dict(error='path is not a frame of a loaded folder'), 403)
+            return self.json(dict(CULL.copy(ap, q.get('dest'), bool(q.get('new'))), ok=True))
+        except CullError as e:
+            return self.json(dict(error=str(e)), e.code)
+        except OSError as e:
+            traceback.print_exc()
+            return self.json(dict(error=f'{type(e).__name__}: {e}'), 500)
+
 
 def lan_ip():
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -514,13 +764,15 @@ def lan_ip():
 
 
 def main():
-    global STORE, RATES
+    global STORE, RATES, CULL
     warnings.filterwarnings('ignore', category=RuntimeWarning)
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('roots', nargs='+', help='folders to browse (read-only)')
     ap.add_argument('--host', default='0.0.0.0', help='bind address (default %(default)s = whole LAN)')
     ap.add_argument('--port', type=int, default=8052)
     ap.add_argument('--ratings', default=RATINGS_PATH, help='CSV the user\'s frame ratings are appended to (default %(default)s)')
+    ap.add_argument('--cull-root', help='existing folder the C C copies go into (a subfolder is chosen or created '
+                    'inside it); saved in field/_viewer/config.json, so it is needed only once')
     ap.add_argument('-j', type=int, default=max(1, (os.cpu_count() or 2) - 2), help='analysis worker processes')
     a = ap.parse_args()
     for r in a.roots:
@@ -528,6 +780,18 @@ def main():
             sys.exit(f'not a folder: {r}')
     STORE = Store(a.roots, a.j)
     RATES = Ratings(os.path.abspath(a.ratings))
+    CULL = Cull(None, CULLS_PATH, STORE.roots)
+    try:
+        if a.cull_root:
+            CULL.set_root(os.path.abspath(a.cull_root))
+        elif load_config().get('cull_root'):
+            CULL.root = Path(load_config()['cull_root'])
+    except CullError as e:
+        sys.exit(f'--cull-root: {e}')
+    ci = CULL.info()
+    print(f"cull root: {ci['root'] or 'not set (use --cull-root PATH)'}"
+          f"{'  (NOT FOUND: copies are refused until it exists)' if ci['root'] and not ci['exists'] else ''}",
+          file=sys.stderr)
     srv = ThreadingHTTPServer((a.host, a.port), H)
     srv.daemon_threads = True
     host = lan_ip() if a.host in ('0.0.0.0', '') else a.host
