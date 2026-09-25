@@ -1,6 +1,6 @@
 # Focus model
 
-The viewer's focus rating is an absolute, noise-robust estimate of whether the bird in the AF box is sharp. It is implemented in `field/focus_abs.py` and called from `field/frame.py` (`analyse`) for every frame with a single subject box. The box model below is as of commit `05f1564` (`MODEL_V = 'fa2'`, `CACHE_V = 'f5'`). With the optional bird detector, the band is decided by the bird model `fa4` (`CACHE_V = 'f7'`); see [Bird model (fa4)](#bird-model-fa4).
+The viewer's focus rating is an absolute, noise-robust estimate of whether the bird in the AF box is sharp. It is implemented in `field/focus_abs.py` and called from `field/frame.py` (`analyse`) for every frame with a single subject box. The box model below is as of commit `05f1564` (`MODEL_V = 'fa2'`, `CACHE_V = 'f5'`). With the optional bird detector, the band is decided by the bird model `fa4` (`CACHE_V = 'f7'`); see [Bird model (fa4)](#bird-model-fa4). Rows of the `cpp` box backend (the C++ sharpness library) have their own features and model, in `field/cppmodel.py`; see [cpp box backend](#cpp-box-backend).
 
 ## Contents
 
@@ -14,6 +14,7 @@ The viewer's focus rating is an absolute, noise-robust estimate of whether the b
 - [Versions and rollout](#versions-and-rollout)
 - [Subject detection (AF-box lag / wrong part sharp)](#subject-detection-af-box-lag--wrong-part-sharp)
 - [Bird model (fa4)](#bird-model-fa4)
+- [cpp box backend](#cpp-box-backend)
 - [Known limitations](#known-limitations)
 
 ## Why an absolute model
@@ -389,6 +390,48 @@ LOBO on the 25 hard frames rises to 16 of 25 (0.64) once they are in the fit. Th
 
 Without `--csv`, the migration is instant. f6 rows then keep their features with `fa_s_bf25` NaN and use the `fa_s_bb` fallback, and f5 rows stay box-only. On a copy of the park1 cache, every one of the 6670 detector-not-run single-box rows kept its band and p exactly, and `af_viewer.rescore` reproduced every stored single-box band.
 
+
+## cpp box backend
+
+The `cpp` box backend (`field/boxbackend.py`, [ARCHITECTURE.md](ARCHITECTURE.md#box-backend)) measures the AF box with the C++ sharpness library `libsharp` (repository `r52-sharplib`, library version 2). Its rows keep the library's features under the prefix `lib_` and are rated by `field/cppmodel.py`, not by `focus_abs.p_sharp`.
+
+**Box only: the library's contrast model.** `cppmodel.classify` is the library's default model (`SHARP_MODEL_CONTRAST`, `model_default` in `src/sharp.cpp`), repeated in float32 in the library's order of operations:
+
+    p = logistic(-1.06678 + 103.02996 * es_c50 - 105.25757 * es_n50 - 0.77780 * ob_q25)
+
+with `-0.92021` in place of the outline term when `ob_q25` was not measured, and no ISO term.
+
+- `es_c50` is the noise-corrected steepness of the edges that are coherent at the fine scale (fine detail), `es_n50` the same for edges coherent at the coarse scale (outlines). Their weights are almost exactly opposite, so p reads how much steeper the fine detail is than the outlines. Both are noise-corrected, which is why no ISO term is needed. `ob_q25` is the 25th percentile of the outline blur σ.
+- Bands, as in the library: p ≥ 0.8 *sharp*, ≥ 0.5 *likely*, ≥ 0.2 *unsure*, else *soft*. *noedge* when no tile qualified for `es_c` (`tiles_c` 0) while the noise-corrected energy `hf_n` is known. *wrongpart* when a *sharp* or *likely* box has at least 22 outline points with a median outline blur (`ob_med`) of at least 3 px. *nodata* without `es_c50` or `es_n50` (for example a box under 32 px).
+- On the 837 frames of the evaluation manifest, the band from `cppmodel.classify` equals the library's own band on every frame, and p is bit-identical on 835 of the 836 measured frames and within 2 float32 ulp on the last (Python's `exp` and the C library's `expf` round differently); `analysis-scripts/viewer/cpp_equiv.py`.
+
+**With the detector.** `cppmodel.classify_row` applies the subject stage of `focus_abs.classify` on top of the contrast band:
+
+- When the subject has at least 50 boundary points (`fa_s_bbn`), `focus_abs.p_bird` decides, with the shipped `P_COEF`, fed with the fa2 box p computed from the `fa_*` columns that the cpp row maps from the library's version-1 features (`fa_tile75 = es_q75`, `fa_hf = 1.5 hf_snr + 0.75`, and so on; `cppmodel.legacy_fa`). p_bird ≥ 0.5 gives its band. p_bird < 0.5 turns a passing contrast band into *wrongpart*, and otherwise gives p_bird's band.
+- Without a subject near the box (`fa_s_conf` 0), a passing contrast band is capped at *unsure*.
+- Otherwise the contrast band stands.
+
+**Why this combination.** Evaluated out of fold on the 249 frames the user rated (91 sharp; 53 bursts), leave one burst out, pass = *sharp* or *likely* against the rating *sharp*, 95 % intervals from 2000 burst-cluster bootstrap draws; the ratings of Claude agent raters were not used. `analysis-scripts/focus_abs/cpp_model.py` computes the table from the manifest (`r52-sharplib` `tools/make_manifest.py`), the library's features and the detector CSV. The all-fail classifier scores 0.635.
+
+| Stage | Model | Accuracy [95 % CI] | AUC | Balanced acc. | Pass rate |
+|---|---|---|---|---|---|
+| box only | fa2 (python/numpy rows, shipped coefficients) | 0.687 [0.575, 0.772] | 0.766 | 0.716 | 0.550 |
+| box only | fa2, refit per fold | 0.695 [0.613, 0.771] | 0.745 | 0.634 | 0.237 |
+| box only | fa2 structure on the library's version-1 features (fixed coefficients) | 0.731 [0.635, 0.813] | 0.777 | 0.748 | 0.498 |
+| box only | **contrast model, refit per fold** | **0.747 [0.688, 0.801]** | 0.792 | 0.698 | 0.265 |
+| box only | contrast model, shipped coefficients (in sample) | 0.763 [0.695, 0.821] | 0.825 | 0.715 | 0.265 |
+| detector | fa4b (python/numpy rows, shipped, in sample) | 0.819 [0.755, 0.872] | 0.862 | 0.816 | 0.402 |
+| detector | fa4, p_bird refit per fold | 0.811 [0.742, 0.867] | 0.844 | 0.802 | 0.386 |
+| detector | fa4, p_bird fed with the contrast p, refit per fold | 0.787 [0.714, 0.846] | 0.859 | 0.774 | 0.378 |
+| detector | **fa4 on the library's version-1 features, contrast band as box band, refit per fold** | **0.811 [0.744, 0.863]** | 0.879 | 0.798 | 0.369 |
+| detector | the same with the shipped `P_COEF` (in sample) | 0.831 [0.771, 0.877] | 0.900 | 0.823 | 0.382 |
+
+- Box only, the contrast model refit per fold beats the fa2 refit by +0.052 [-0.007, +0.102] (paired, same folds). The shipped coefficients were fitted on the same 249 frames, after about 14 specifications were tried on them (library README), so only the refit-per-fold row is an honest estimate, and its gain over fa2 is not proven.
+- The contrast model is conservative: it passes 26.5 % of the rated frames against a sharp share of 36.5 %, and its balanced accuracy (0.698) is below that of the fa2 structure on the library features (0.748). Frames it misses usually land in *unsure*.
+- With the detector, feeding p_bird the contrast p costs 0.024 [-0.062, +0.014] against fa4; feeding it the fa2 p of the mapped `fa_*` columns and keeping the contrast band as the box band matches fa4 (+0.000 [-0.024, +0.023]). That is what `classify_row` does. `P_COEF` is reused as shipped, not refitted on the library features.
+- Without the 7 *no subject* ratings (as `refit.py` part 3 leaves them out), the out-of-fold accuracies are 0.748 (contrast, box only) and 0.806 (chosen detector combination, and fa4).
+
+**Refitting.** `analysis-scripts/focus_abs/cpp_model.py` also prints the contrast model refit on all rated frames (it reproduces `cppmodel.DEFAULT` to five digits) and p_bird refits on the library features. To change the model, edit `cppmodel.CPP_MODEL` (and bump `cppmodel.MODEL_V`); cached cpp rows are rescored from their stored `lib_*` features on the next start, like a `focus_abs` refit.
 
 ## Known limitations
 

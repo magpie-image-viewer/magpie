@@ -41,7 +41,7 @@ The viewer works for any subject. The box-based sharpness measurement is the cor
 | `--det-mode` | `fast` | Detector pass: `fast` runs ncnn in fp16 on the GPU (without an ncnn GPU, the INT8 model on the CPU); `exact` runs fp32, which gives the same results as the backfill script `subject_park1.py`. The choice is saved in `config.json`. The environment variable `R52_DET_MODE` overrides the saved value; `--det-mode` overrides both. See [Detector mode](#detector-mode). |
 | `--det-jobs` | 8 with a shared ncnn GPU session, 2 with one session per worker, CPU count minus 2 on onnxruntime | Number of detector worker processes (pass 2). `0` stops the detector pass; detector results already in the journal or a seed cache are still used. |
 | `--detector` | `on` | `off` turns the subject detector stage off: no pass 2, and stored detector results are ignored, so every band is box-only. Use it for subjects other than birds. The environment variable `R52_DETECTOR=off` does the same, and so does the older `R52_SUBJECT=0`. Not saved in `config.json`. `on` only means the detector is tried: without ncnn or onnxruntime and the model it stays off. |
-| `--box-backend` | `auto` | Which implementation computes the box features in pass 1: `python`, `numpy` or `cpp` (reserved). `auto` picks the fastest one that works. The choice is saved in `config.json`. The environment variable `R52_BOX_BACKEND` overrides the saved value; `--box-backend` overrides both. See [Box backend](#box-backend). |
+| `--box-backend` | `auto` | Which implementation computes the box features in pass 1: `cpp`, `python` or `numpy`. `auto` picks the fastest one that works. The choice is saved in `config.json`. The environment variable `R52_BOX_BACKEND` overrides the saved value; `--box-backend` overrides both. See [Box backend](#box-backend). |
 | `--state-dir` | `field/_viewer` | Folder for the viewer's own files: cache, detector journal, config, cull log and (unless `--ratings` is given) ratings. Point it at a scratch folder for tests. |
 
 At startup the server prints to stderr:
@@ -90,13 +90,21 @@ The box features of pass 1 (AF box, edge sharpness, the `fa_*` focus features) h
 
 | Backend | What it runs | Needs | Pass 1, 400 frames, `-j 8` |
 |---|---|---|---|
-| `python` | `field/fastframe.py`: CR3 maker notes read directly instead of through exiftool, and the per-pixel passes in the compiled `r52fb` library | `libr52fb` built ([INSTALL.md section 6a](../INSTALL.md#6a-optional-compiled-focus-kernels-fieldnative)) | 8–11 s |
-| `numpy` | the original `field/frame.py` path | nothing beyond the Python packages and exiftool: runs everywhere | 19–20 s |
-| `cpp` | reserved for the C++ sharpness library (`libsharp`) | the library, and a focus model fitted on its features | falls back to `python` for now |
+| `cpp` | the C++ sharpness library (`libsharp`) measures the AF box, and its own focus model rates it; the rest as `python` | `libsharp` built ([INSTALL.md section 6b](../INSTALL.md#6b-optional-c-sharpness-library-libsharp)); `r52fb` is optional | 5–7 s |
+| `python` | `field/fastframe.py`: CR3 maker notes read directly instead of through exiftool, and the per-pixel passes in the compiled `r52fb` library | `libr52fb` built ([INSTALL.md section 6a](../INSTALL.md#6a-optional-compiled-focus-kernels-fieldnative)) | 8–15 s |
+| `numpy` | the original `field/frame.py` path | nothing beyond the Python packages and exiftool: runs everywhere | 14–20 s |
 
-`auto` (the default) takes `cpp` when the library is present and enabled (it is never enabled yet, because its model is not fitted), else `python` when `r52fb` loads, else `numpy`. An explicit `python` without `r52fb` falls back to `numpy`, and `cpp` falls back to `python` (or `numpy`); the startup line and the toolbar tooltip say why. The viewer looks for the C++ library in the environment variable `R52_SHARPLIB` (the file, or the folder that holds it; `0` turns the probe off), else in `../r52-sharplib/build` next to the repository.
+`auto` (the default) takes `cpp` when the library loads, else `python` when `r52fb` loads, else `numpy`. An explicit `python` without `r52fb` falls back to `numpy`, and `cpp` without the library falls back to `python` (or `numpy`); the startup line and the toolbar tooltip say why, for example `C++ library not found (...; set R52_SHARPLIB)`. The viewer looks for the C++ library in the environment variable `R52_SHARPLIB` (the file, or the folder that holds it; `0` turns it off), else in `../r52-sharplib/build` (and `build/Release` on Windows, where the file is `sharp.dll`) next to the repository. A machine without the library works as before.
 
-Each frame row records the backend that produced it; the AF panel shows it as *Box features*. `python` and `numpy` rows are the same within about 1e-8 relative (the preview descriptors within 0.3 grey levels), so they share the cache: switching between them never re-analyses a folder. Rows from older caches count as `numpy`. A later `cpp` backend will have its own features and model, so switching to or from it re-analyses the folder in the background as described above.
+**Bands of `cpp` frames.** The library has its own measurement and its own focus model (details and accuracy in [FOCUS-MODEL.md](FOCUS-MODEL.md#cpp-box-backend)). Box only, it compares how much steeper the fine detail in the box is than its outlines. It is stricter than the `python` / `numpy` model: fewer frames reach *likely* or *sharp*, and more end in *unsure*. With the detector, the subject stage works as for the other backends. Out of fold on your ratings it scores 0.747 box only (the `python` / `numpy` box model: 0.695 when refitted the same way) and 0.811 with the detector (the same as the `python` / `numpy` model).
+
+Each frame row records the backend that produced it; the AF panel shows it as *Box features*. For `cpp` frames, the *Sharpness* section of the AF panel shows the library's features instead of the `fa_*` ones:
+
+- *Fine-detail contrast*: fine-detail steepness minus outline steepness, both values, and how many tiles qualified.
+- *Outline blur σ*: the median and 25th percentile of the outline blur and the number of outline points (*wrong part* needs at least 3 px with at least 22 points).
+- *Noise σ*: the noise level the library measured.
+
+`python` and `numpy` rows are the same within about 1e-8 relative (the preview descriptors within 0.3 grey levels), so they share the cache: switching between them never re-analyses a folder. Rows from older caches count as `numpy`. `cpp` rows have their own features and model, so switching to or from `cpp` re-analyses the folder in the background as described above; the old bands stay visible until the new rows arrive.
 
 ## Browse mode and viewer mode
 

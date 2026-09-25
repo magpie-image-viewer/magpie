@@ -8,9 +8,9 @@ Serves a static page plus a small JSON API on the given host/port and prints
 the URL to open. Only CR3 / JPG files under the given roots are served; raw
 files are only read, never written or renamed.
 
-Per folder, every file goes through the box backend (field/boxbackend.py:
-fastframe.analyse with the compiled r52fb kernels, or the original frame.analyse;
-AF boxes, in-focus points, focus distance, settings, edge sharpness in the box)
+Per folder, every file goes through the box backend (field/boxbackend.py: the C++ sharpness library
+libsharp through fastframe.analyse, fastframe.analyse with the compiled r52fb kernels, or the original
+frame.analyse; AF boxes, in-focus points, focus distance, settings, edge sharpness in the box)
 in a process pool, then field/burst.analyse groups the frames into bursts and scores them
 (es_rel, verdict, frozen box, head/body, focus-distance lag). Results are
 cached: all field/*/cache.json files are read as seeds (same key format as
@@ -21,8 +21,8 @@ soft / noedge, and wrongpart = missed focus target: sharp detail in the box but
 the subject's outline is soft): an absolute, noise-robust score of the tracked
 subject in the AF box, fitted on the user's own blind ratings of park1 frames, with no
 burst reference. Cached rows are rescored from their stored features (fa_tile75,
-fa_tiles, fa_hf, fa_ob, fa_obn, iso) on every folder load, so a refit of the
-coefficients only needs a restart. The old burst-relative es_rel is still computed and shown in
+fa_tiles, fa_hf, fa_ob, fa_obn, iso; for rows of the cpp backend the library's lib_* features and
+field/cppmodel.py) on every folder load, so a refit of the coefficients only needs a restart. The old burst-relative es_rel is still computed and shown in
 the AF panel for comparison.
 
 Feedback: the user rates frames in the viewer on rating scale v2 (field/blurscale.py): keys 1-4 grade
@@ -66,7 +66,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from core import af_bird                                   # noqa: E402
 import af_field                                  # noqa: E402
-from field import boxbackend, burst as B, focus_abs, frame, tjdec       # noqa: E402
+from field import boxbackend, burst as B, cppmodel, focus_abs, frame, tjdec       # noqa: E402
 from field import blurscale                                 # noqa: E402
 
 EXT = ('.cr3', '.jpg', '.jpeg')
@@ -95,6 +95,10 @@ SUBJ_COLS = ['subj_box', *focus_abs.SUBJECT_KEYS]   # subject context (field/sub
 RATE_COLS += SUBJ_COLS
 FRAME_COLS += SUBJ_COLS + ['s_mode', 'box_backend']   # s_mode: detector mode of the subject features (journal rows);
                                                       # box_backend: field/boxbackend.py backend of the box features
+# the library features the AF panel shows for cpp rows (field/cppmodel.py; NaN on rows of other backends)
+LIB_COLS = [cppmodel.PREFIX + k for k in ('es_c50', 'es_n50', 'tiles_c', 'tiles_total', 'ob_med', 'ob_q25', 'ob_n',
+                                          'noise_ref')]
+FRAME_COLS += LIB_COLS
 BURST_COLS = ['burst', 'first_file', 'last_file', 'start', 'n', 'dur_ms', 'fps', 'servo', 'case', 'ts', 'ad', 'area',
               'subject', 'eye', 'drive', 'shutter', 'lens', 'fl', 'fnum', 'exp_s', 'iso', 'floor', 'es_ref',
               'ref_scope', 'single', 'head_share', 'sharp', 'sharp_of_tracked', 'band_sharp', 'band_likely', 'band_wrong', 'soft', 'motion', 'bg', 'lost',
@@ -165,7 +169,8 @@ def clean(d):
 
 
 def rescore(df):
-    """p_sharp and band from the stored focus_abs features with the current coefficients"""
+    """p_sharp and band from the stored features with the current coefficients: focus_abs for python / numpy
+    rows, field/cppmodel.py for cpp rows (box_backend)"""
     for c in ('fa_tile75', 'fa_tiles', 'fa_hf', 'fa_ob', 'fa_obn', 'fa_s_bb', 'fa_s_bbn', 'fa_s_cov', 'fa_s_ob25',
               'fa_s_bf25', 'fa_s_conf'):
         if c not in df:
@@ -178,6 +183,12 @@ def rescore(df):
               num('fa_tile75'), num('fa_tiles'), num('fa_hf'), iso, num('fa_ob'), num('fa_obn'),
               num('fa_s_bb'), num('fa_s_bbn'), num('fa_s_cov'), num('fa_s_ob25'), num('fa_s_bf25'),
               num('fa_s_conf'), df.af_mode)]
+    if 'box_backend' in df:                     # cpp rows: their own model (field/cppmodel.py) on the lib_* features
+        cpp = ((df['box_backend'] == 'cpp') & (df.af_mode == 'single')).to_numpy()
+        if cpp.any():
+            cols = [c for c in df.columns if c.startswith(cppmodel.PREFIX) or c.startswith('fa_') or c == 'iso']
+            for i, r in zip(np.nonzero(cpp)[0], df.loc[cpp, cols].to_dict('records')):
+                pb[i] = boxbackend.rescore_row(dict(r, box_backend='cpp'))
     df['fa_p'] = [p for p, _ in pb]
     df['fa_band'] = [b for _, b in pb]
 
@@ -1572,9 +1583,9 @@ def main():
                          "(ncnn fp16 on the GPU, else the INT8 model on the CPU); saved in config.json, "
                          "default fast (env R52_DET_MODE overrides the saved value)")
     ap.add_argument('--box-backend', choices=boxbackend.BACKENDS,
-                    help='box features: auto (cpp when available and enabled, else python when the compiled r52fb '
-                         'library loads, else numpy), python (fastframe + r52fb), numpy (frame.analyse, runs '
-                         'everywhere), cpp (reserved: detected, falls back to python for now); saved in config.json, '
+                    help='box features: auto (cpp when libsharp loads, else python when the compiled r52fb '
+                         'library loads, else numpy), cpp (the C++ sharpness library and its contrast model), '
+                         'python (fastframe + r52fb), numpy (frame.analyse, runs everywhere); saved in config.json, '
                          'default auto (env R52_BOX_BACKEND overrides the saved value)')
     ap.add_argument('--detector', choices=af_field.DETECTOR,
                     help='subject detector pass: on (default, when ncnn or onnxruntime and the model are there) or off '

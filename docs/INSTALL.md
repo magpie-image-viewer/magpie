@@ -115,7 +115,7 @@ Then open `http://<this machine>:8052/` in a browser. Start it with the detector
 - `--det-mode fast|exact` picks the detector pass: `fast` (the default: ncnn fp16 on the GPU, else the INT8 model on the CPU) or `exact` (fp32, the backfill's results). It is saved in `field/_viewer/config.json`.
 - `--det-jobs N` sets the detector worker processes; `0` stops the detector pass (stored results are still used).
 - `--detector on|off` turns the subject detector stage on (the default, when it is installed) or off (box-only bands for any subject; stored detector results are ignored). `R52_DETECTOR=off` and `R52_SUBJECT=0` do the same.
-- `--box-backend auto|python|numpy|cpp` picks the implementation of the box features: `python` needs the compiled `r52fb` library (section 6a), `numpy` runs everywhere, `cpp` is reserved for the C++ library and falls back to `python` for now. `auto`, the default, takes the fastest one that loads. It is saved in `field/_viewer/config.json`; `R52_BOX_BACKEND` overrides the saved value. `af_field.py` takes the same `--box-backend` and `--detector` options.
+- `--box-backend auto|cpp|python|numpy` picks the implementation of the box features: `cpp` needs the C++ sharpness library `libsharp` (section 6b), `python` needs the compiled `r52fb` library (section 6a), `numpy` runs everywhere. `auto`, the default, takes the fastest one that loads (`cpp`, then `python`, then `numpy`) and prints why. It is saved in `field/_viewer/config.json`; `R52_BOX_BACKEND` overrides the saved value. `af_field.py` takes the same `--box-backend` and `--detector` options.
 - `--state-dir DIR` moves the viewer's own files (cache, journal, config, cull log, ratings) to `DIR`. Use a scratch folder for tests.
 
 **LAN exposure.** `--host 0.0.0.0` is the default. With it, **every file under the given roots can be read by anyone on the local network** (the server is read-only, but not access-controlled). Use `--host 127.0.0.1` to keep the viewer on this machine. The same applies to `core/anchor_rate.py`.
@@ -277,7 +277,43 @@ python -c "from field import boxbackend as b; print(b.describe(b.resolve('auto')
 ```
 It prints the backend `auto` picks and why, for example `box backend: python (requested auto): r52fb loaded from .../libr52fb.so; C++ library not found (...)`.
 
-**The C++ library (reserved).** The `cpp` backend will use `libsharp` from the `r52-sharplib` repository. For now the viewer only checks that the library is present and loadable, in `R52_SHARPLIB` (the file, or the folder holding it; `0` turns the check off) or else in `../r52-sharplib/build` next to this repository, and reports it at startup.
+## 6b. Optional: C++ sharpness library (`libsharp`)
+
+The `cpp` box backend measures the AF box with `libsharp` from the `r52-sharplib` repository (library version 2) and rates it with its own focus model (`field/cppmodel.py`; see [viewer/FOCUS-MODEL.md](viewer/FOCUS-MODEL.md#cpp-box-backend)). It is the fastest backend. It is optional: without the library, `auto` picks `python` or `numpy` and says why at startup.
+
+**Build** (the library's README has the details). Check the repository out next to this one, so that `../r52-sharplib` exists, and build it in Release mode. It needs CMake 3.16+, a C++17 compiler and libjpeg-turbo 3 (for its own JPEG and CR3 front ends; the viewer only calls `sharp_measure_u8` on pixels it decoded itself, so a build with `-DSHARP_WITH_TURBOJPEG=OFF` also works).
+
+Linux:
+```
+cd ../r52-sharplib
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+./build/sharp_test
+```
+
+Windows (Visual Studio 2019 16.10+ or 2022; not tested on Windows yet):
+```
+cd ..\r52-sharplib
+cmake -S . -B build -DTURBOJPEG_ROOT=C:\libjpeg-turbo64
+cmake --build build --config Release
+```
+
+On Windows, copy `turbojpeg.dll` next to `build\Release\sharp.dll` (Python does not search `PATH` for the dependencies of a DLL it loads), or build with `-DSHARP_WITH_TURBOJPEG=OFF`, which the viewer does not need.
+
+The library picks its SIMD path (AVX-512, AVX2 or scalar) at run time, so one build runs on any x86-64 CPU. Build it for the same bitness as the Python (64-bit).
+
+**Where it is found** (`field/boxbackend.py`, `sharplib_candidates`), first match wins:
+
+1. `R52_SHARPLIB`: the library file, or the folder that holds it. `R52_SHARPLIB=0` turns the `cpp` backend off.
+2. `../r52-sharplib/build/` and `../r52-sharplib/build/Release/` next to this repository.
+
+The file name is `libsharp.so` on Linux, `sharp.dll` (or `libsharp.dll`) on Windows and `libsharp.dylib` on macOS. A library whose `sharp_version()` is not 2 is refused with a message.
+
+**Check** (from the repository root):
+```
+python -c "from field import boxbackend as b; print(b.describe(b.resolve('auto')))"
+```
+With the library it prints, for example, `box backend: cpp (requested auto): found .../r52-sharplib/build/libsharp.so (version 2, avx512)`. `analysis-scripts/viewer/cpp_equiv.py` compares the viewer's cpp rows with the library's own measurement on the evaluation manifest.
 
 ## 7. Data locations (this machine)
 
