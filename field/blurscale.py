@@ -57,17 +57,26 @@ PATTERN_NAMES = dict(PATTERNS)
 #   motion     the size of the motion blur, on the same disc scale;
 #   wrongpart  the sharpness of the part that IS in focus (optionally marked with a focus point);
 #   nosubject  the sharpness of whatever is in focus (optionally marked with a focus point).
-# The ratings CSV keeps the single `rating` column for older readers: the grade when there is one, else the first
-# tag in TAGS order. Rows written before combined ratings only have `rating`; row_rating() derives grade and tags
+# The ratings CSV keeps the single `rating` column for older readers. It holds the rating's answer to the focus
+# question, so a reader that knows only `rating` never counts a tagged frame as in focus: the first tag present in
+# the order nosubject, wrongpart, motion, else the grade. Rows written before combined ratings only have `rating`; row_rating() derives grade and tags
 # from it, so both kinds read the same.
 GRADE_KEYS = tuple(k for k, _ in GRADES)
 TAGS = tuple(k for k, _ in CATEGORIES)
 RATING_COLS = ('grade', 'tags', 'focus_x', 'focus_y')    # ratings CSV columns of combined ratings (af_viewer)
 
 
+LABEL_TAG_ORDER = ('nosubject', 'wrongpart', 'motion')   # which tag answers the focus question first
+
+
 def rating_label(grade, tags):
-    """the ratings CSV `rating` value of a combined rating: the grade, else the first tag, else '' (cleared)"""
-    return grade or (tags[0] if tags else '')
+    """the ratings CSV `rating` value of a combined rating: the first tag in LABEL_TAG_ORDER, else the grade, else ''
+    (cleared). A tag wins over the grade so that readers of `rating` alone see 'sharp' only for grade Sharp with no
+    tag, the same rule as focus_pass()"""
+    for t in LABEL_TAG_ORDER:
+        if t in tags:
+            return t
+    return grade or ''
 
 
 def norm_tags(tags):

@@ -232,7 +232,7 @@ Append-only, one row per key press (or rating button, or in-focus point), header
 | `path` | Absolute path of the frame. |
 | `dir` | Name of the frame's folder. |
 | `file` | File name. |
-| `rating` | The label. Scale v2: the grade (`sharp`, `slight`, `soft`, `verysoft`) when there is one, else the first tag (`motion`, `wrongpart`, `nosubject`, in that order; `blurscale.rating_label`). Scale v1 (older rows): `sharp`, `slight`, `soft`, `motion`, `nobird`, `wrongpart`. Empty for a cleared rating. The full rating is in `grade`, `tags`, `focus_x` and `focus_y`. |
+| `rating` | The label. Scale v2: the answer to the focus question, so a reader of this column alone never counts a tagged frame as in focus: the first tag present in the order `nosubject`, `wrongpart`, `motion`, else the grade (`sharp`, `slight`, `soft`, `verysoft`; `blurscale.rating_label`). Scale v1 (older rows): `sharp`, `slight`, `soft`, `motion`, `nobird`, `wrongpart`. Empty for a cleared rating. The full rating is in `grade`, `tags`, `focus_x` and `focus_y`. |
 | `shown` | `1` if the scores were visible when rating, `0` if hidden (blind). |
 | `band` | The frame's band at rating time. |
 | `fa_p` | `p_sharp` at rating time. |
