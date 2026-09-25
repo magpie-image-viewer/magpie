@@ -52,11 +52,11 @@ A frame column travels through up to five places. Take them in order:
 4. **Show it.** Add a row in `afPanel` (and, if useful, `renderInfo`) in `viewer/index.html`. Use `fmt` and `esc`. Rows whose value is `undefined`, `null` or empty are dropped by `kv`. Put model outputs inside the `sc ? ... : ''` part so they stay hidden in blind mode.
 5. **Snapshot it with ratings, if it matters for refits.** Add the column to `RATE_COLS`. `Ratings.add` copies every `RATE_COLS` entry from the frame row, except `t`, `path`, `dir`, `file`, `rating`, `shown` and `model`.
 
-**The ratings header rewrite.** On the next start, `Ratings.__init__` sees that the file's header differs from `RATE_COLS` and rewrites the whole file with the new header. Existing rows get an empty value in the new column. Be careful:
+**The ratings header extension.** `Ratings` never rewrites or reorders existing rows. When `RATE_COLS` has columns the file lacks, the first new rating appends them to the end of the header line and replaces only that line (`Ratings._extend_header`, temporary file and `os.replace`, the file's own line ending kept: CRLF for the tracked file). Starting the viewer does not touch the file. Older rows keep their bytes and simply have fewer fields; `csv.DictReader` and pandas read the missing fields as empty. Be careful:
 
-- Removing or renaming a column in `RATE_COLS` drops that column's data from the file for good, because the rewrite uses `extrasaction='ignore'`.
-- The rewrite writes the file in place, not through a temporary file.
-- `ratings_user.csv` is the user's ground truth and is tracked in git. Commit it before a change to `RATE_COLS`, and check `git diff` after the first start.
+- Add new columns at the end of `RATE_COLS` (or of a list appended to it, like `SCALE_COLS`). A column that exists in the file keeps its place, so the order of `RATE_COLS` does not matter for old files, but new columns always go to the end of the header.
+- Do not remove or rename a column: the file keeps it, and new rows write it empty.
+- `ratings_user.csv` is the user's ground truth and is tracked in git. Commit it before a change to `RATE_COLS`, and after the first new rating check that `git diff` shows the header line and the new rows only.
 
 ## Testing
 
@@ -114,6 +114,27 @@ Checks done on 2026-09-26 (branch `box-backend`, scratch state, 48 park1 frames 
 - First-pass time at `-j 8` for 400 frames: `python` 8 to 11 s, `numpy` 18.5 to 20 s (machine load 3 to 10).
 
 **Reusing the analysis.** A fresh worktree has no cache, so every folder would be analysed from scratch. The server reads every `field/*/cache.json` as a read-only seed. To reuse the main checkout's field-tool cache, create an ignored folder in the worktree whose `cache.json` is a symbolic link to it, for example `field/park1/cache.json` pointing at `<repo>/field/park1/cache.json`. The server never writes seed files; its own rows go to the worktree's `field/_viewer/cache.json`. Remove the link when you are done.
+
+### Blur scale checks
+
+`field/blurscale.py` needs no server for the numbers:
+
+```sh
+python3 -c "from field import blurscale as b; o = b.optics(dict(fl=500, fnum=7.1, fd_img=14081), b.LIMITS_PX, 4.3997); print(o['airy_px'], o['miss'])"
+# 2.166 [(51.6, 51.9), (71.3, 72.1), (141.9, 144.8)] (mm, rounded): Sharp at the diffraction limit
+```
+
+On a test server (a folder of symbolic links, scratch `--state-dir` and `--ratings`):
+
+```sh
+curl -s "$B/api/scale?p=$D/R52_6470.CR3&s=96&blind=0" | python3 -m json.tool | head -40
+curl -s -o star.png "$B/api/scale/swatch?ref=pattern:star&s=96&d=4.5&k=x"
+curl -s -X POST -d "{\"d\":\"$D\",\"p\":\"$D/R52_6492.CR3\"}" "$B/api/scale/ref"     # override
+curl -s -X POST -d "{\"d\":\"$D\",\"p\":\"\"}" "$B/api/scale/ref"                      # back to automatic
+curl -s -X POST -d '{"source":"pattern","pattern":"lines"}' "$B/api/scale/config"
+```
+
+Check in the page (headless Chrome, 1920x1080 and 1366x768): R shows the panel; every swatch's `naturalWidth` equals its rendered width × `devicePixelRatio` (1:1); `document.documentElement` and `#bscale` have no overflow; the swatches step visibly from Sharp to Very soft; the reference list and Shift+R change `BS.data.ref`; a key 1–7 appends a row with `scale = v2` and the `bs_*` and `miss_*` columns to the scratch ratings file; with H the automatic reference's `file` is null. The panel settings go to the scratch `config.json` (`blur_source`, `blur_pattern`, `blur_ref`); delete it afterwards.
 
 ### API checks with curl
 

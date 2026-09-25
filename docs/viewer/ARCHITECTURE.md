@@ -11,6 +11,7 @@ This page describes how `af_viewer.py` and `viewer/index.html` work, as of commi
 - [Detector pass](#detector-pass)
 - [Bursts and box behaviour](#bursts-and-box-behaviour)
 - [Cache](#cache)
+- [Rating scale v2 and the blur scale](#rating-scale-v2-and-the-blur-scale)
 - [Files the viewer writes](#files-the-viewer-writes)
 - [HTTP API](#http-api)
 - [Page structure](#page-structure)
@@ -22,7 +23,7 @@ This page describes how `af_viewer.py` and `viewer/index.html` work, as of commi
 
 ```
 browser (viewer/index.html, one file: HTML + CSS + JS)
-   |  GET /, /api/*  (JSON and JPEG)      POST /api/rate, /api/cull, /api/cull/root, /api/cursor
+   |  GET /, /api/*  (JSON, JPEG, PNG)    POST /api/rate, /api/cull, /api/cull/root, /api/cursor, /api/scale/*
    v
 af_viewer.py  ThreadingHTTPServer, handler H (HTTP/1.1)
    |-- Store     folder tree, analysis state per folder, frame cache, scoring
@@ -35,13 +36,14 @@ af_viewer.py  ThreadingHTTPServer, handler H (HTTP/1.1)
    |     |           '-- one shared ncnn GPU session in a child process (det_backend.serve_in_process)
    |     '-- Journal  append-only detector results (subject.jsonl)
    |-- Ratings   append-only ratings CSV (--ratings)
+   |-- BlurScale reference choice, swatch PNGs (LRU), pixel pitch, focus miss (field/blurscale.py)
    |-- Cull      cull root, copies, culls.csv, config.json
    '-- LRU       THUMBS (6000 thumbnails), PRVWS (300 previews)
 ```
 
 - **Server.** The Python standard-library `ThreadingHTTPServer` with the request handler `H`. Each request runs in its own thread (`daemon_threads = True`). The access log is switched off (`log_message`). `HEAD` is answered like `GET` without the body.
 - **Analysis.** Frame analysis runs in process pools, not in threads. exiftool runs as one persistent process per worker, which is not thread-safe, and the numeric work holds the GIL. The pools use the `forkserver` start method on Linux (spawn on Windows and macOS). The pass 1 pool is created on the first folder that needs analysis, with `af_field._init_box(None, backend)`: no contact-sheet tiles, the resolved box backend, and `R52_SUBJECT=0`, so the detector does not run there. The pass 2 pool is created on the first detector job, with `af_field._init(None)`.
-- **Dependencies.** The server imports `af_field`, `field.boxbackend`, `field.frame`, `field.burst` (as `B`), `field.focus_abs`, `field.tjdec` and `core.af_bird`.
+- **Dependencies.** The server imports `af_field`, `field.blurscale`, `field.boxbackend`, `field.frame`, `field.burst` (as `B`), `field.focus_abs`, `field.tjdec` and `core.af_bird`.
 
 ## Request flow
 
@@ -178,6 +180,33 @@ After `summarise`, `Store.score` ranks the frames:
 
 `rescore` recomputes the score only for rows with `af_mode == 'single'` and a finite `fa_hf`. Other rows get `fa_p = NaN` and `fa_band = 'nodata'`.
 
+## Rating scale v2 and the blur scale
+
+`field/blurscale.py` defines scale v2 and computes everything the blur-scale panel shows; `BlurScale` in `af_viewer.py` applies it to frames. The module needs numpy and Pillow only (no scipy), like the rest of the server.
+
+**Grades.** `GRADES` (Sharp, Slight, Soft, Very soft) are bounded by `LIMITS_PX = (1.5, 3.0, 6.0)`: the diameter in px at 100 % of the defocus disc added to a sharp reference. `CATEGORIES` are Motion, Wrong part in focus and No subject. `limits(cfg)` returns `blur_limits` from `config.json` when it is three increasing positive numbers up to 28 px (the swatch margin), else `LIMITS_PX`. `rep_sizes` gives each grade's swatch disc: the middle of its range, and the lower limit for the open-ended Very soft.
+
+**Diffraction.** `airy_px(N, pitch)` is 2.44 × 0.55 µm × N / pitch. The pitch comes from the frame (`BlurScale.pitch`): for a CR3 from the CMT2 EXIF block (`FocalPlaneXResolution` and its unit, scaled from the EXIF image width to the JPEG width) via `fastmeta._tiff`, for a JPG from Pillow's EXIF, else the sensor width of the model (`SENSOR_MM`, 36 mm by default) divided by the image width. On the R5 Mark II this gives 4.40 µm, so the Airy disc exceeds the 1.5 px Sharp limit above about f/4.9. Then `optics` marks the frame `diffraction` and uses the Airy diameter as the effective Sharp limit (`eff_px`), and the page labels Sharp *at the diffraction limit*.
+
+**Focus miss.** `focus_miss(f, N, s, c)` solves the thin-lens blur circle c = f²|δ| / (N (s − f)(s + δ)) for the miss δ in front and behind: with K = c N (s − f), front = K s / (f² + K) and back = K s / (f² − K), infinite when f² ≤ K (beyond the hyperfocal distance). `optics` does this for each (effective) limit, with c = limit × pitch, focal length `fl`, f-number `fnum` and the lag-corrected focus distance `fd_img`, else the focus-distance tag `fd_mm`. Without a focal length, f-number or focus distance it returns the reason instead.
+
+**Swatches.** `BlurScale.swatch(ref, size, d)` renders one PNG. The reference is:
+
+- a crop (`crop_reference`): the frame's embedded JPEG, decoded around the AF box (at most ±640 px) with `tjdec` or Pillow; inside it, `pick_window` takes the `size` × `size` window with the most gradient energy (integral image) whose centre lies in the AF box, and the crop is rotated to the display orientation. A margin of `PAD` = 16 px is kept around the window for the blur;
+- or a pattern (`pattern`): `star` (Siemens star, 36 black and white spoke pairs), `text` (small printed words, Pillow's default font), `lines` (quadrants with 1-px checker and 2-, 4- and 6-px line periods) or `texture` (seeded multi-scale noise with hard-edged patches and fine strands, like fur or foliage), drawn at the swatch size.
+
+`blur(lin, d)` convolves in linear light (sRGB decoded, `srgb_to_lin`) with an anti-aliased disc (`disc_kernel`: pixel coverage from 8 × 8 supersampling) by FFT (`numpy.fft.rfft2`). The disc diameter is reduced to √(d² − 4/3) first, so the kernel's variance matches that of an ideal disc of diameter d plus the pixel aperture the reference already has; below about 1.15 px no blur is applied, so the Sharp swatch is the reference itself. References are kept in an LRU of 24 and PNGs in an LRU of 400 (per reference, size and diameter).
+
+**Reference choice** (`BlurScale.choose`): the pattern when `blur_source` is `pattern`; else the folder's `blur_ref` when it is a usable frame (single AF box, no error); else the best frame rated `sharp` in the ratings file or in band `sharp`, ranked by (rated Sharp, focal length within 20 %, same burst, `fa_p`); else the pattern, with the reason. With `blind`, the frame being rated is skipped, and `info` hides an automatic reference's name.
+
+**Deviations from the first design, and why.**
+
+- The reference is taken as zero defocus and the grade disc is added to it; its own blur (lens, diffraction, JPEG, about 1.4 px σ on park1's sharp frames) is not subtracted in quadrature, because that would cancel the Sharp and most of the Slight grade. The panel says the reference already carries that blur.
+- The effective Sharp limit is the Airy diameter when that is larger; the other limits are unchanged unless the Airy disc also exceeds them.
+- The disc kernel is variance-matched (see above), because a plain pixel-coverage disc adds the pixel's own 1/12 px² and made small grades look softer than their size.
+- The swatch window is picked by detail (gradient energy) inside the AF box, not centred on it, so the swatches show edges rather than a flat patch.
+- Very soft's swatch uses its lower limit (6 px), since the grade has no upper end.
+
 ## Files the viewer writes
 
 All under `field/_viewer/` in the repository (or the `--state-dir` folder), except the ratings file when `--ratings` points elsewhere. Nothing is ever written under the browsed roots.
@@ -188,7 +217,7 @@ All under `field/_viewer/` in the repository (or the `--state-dir` folder), exce
 | `subject.jsonl` | `Journal.add` | no |
 | `ratings_user.csv` (or `--ratings`) | `Ratings.add` | yes (the user's ratings) |
 | `culls.csv` | `Cull.log` | no |
-| `config.json` | `save_config` | no |
+| `config.json` | `save_config` (from `Cull.set_root`, `BlurScale.save` and `main`) | no |
 
 ### Ratings CSV
 
@@ -200,7 +229,7 @@ Append-only, one row per key press, header `RATE_COLS`:
 | `path` | Absolute path of the frame. |
 | `dir` | Name of the frame's folder. |
 | `file` | File name. |
-| `rating` | `sharp`, `slight`, `soft`, `motion`, `nobird`, `wrongpart`, or empty for a cleared rating. |
+| `rating` | Scale v2: `sharp`, `slight`, `soft`, `verysoft`, `motion`, `wrongpart`, `nosubject`. Scale v1 (older rows): `sharp`, `slight`, `soft`, `motion`, `nobird`, `wrongpart`. Empty for a cleared rating. |
 | `shown` | `1` if the scores were visible when rating, `0` if hidden (blind). |
 | `band` | The frame's band at rating time. |
 | `fa_p` | `p_sharp` at rating time. |
@@ -211,8 +240,19 @@ Append-only, one row per key press, header `RATE_COLS`:
 | `es`, `es_rel`, `verdict` | The older burst-relative measures. |
 | `burst` | Burst number within the folder. |
 | `model` | `focus_abs.MODEL_V` at rating time. |
+| `fa_s_*`, `subj_box`, `s_model` | The subject features (`SUBJ_COLS`), when the detector reached the frame. |
+| `box_backend` | The box backend of the frame's row (`field/boxbackend.py`); empty for cache rows from before the backend switch. |
+| `scale` | `v2` for every row written since rating scale v2; empty in older rows, which are v1. |
+| `bs_limits` | The grade limits in px at 100 %, `1.5;3;6` by default (Sharp/Slight, Slight/Soft, Soft/Very soft). |
+| `bs_airy_px`, `bs_sharp_eff` | The Airy disc diameter in px at the frame's f-number, and the effective Sharp limit (the larger of the two). |
+| `bs_pitch_um`, `bs_pitch_src` | The pixel pitch in µm and where it came from (`EXIF focal-plane resolution`, else the sensor width of the model or an assumed 36 mm, divided by the image width). |
+| `bs_fl`, `bs_fnum`, `bs_fd_m`, `bs_fd_src` | Focal length (mm), f-number, focus distance (m) and its source (`lag-corrected`, or `focus-distance tag (not lag-corrected)`); `bs_fd_src` holds the reason when no focus miss could be computed. |
+| `bs_ref` | The swatch reference: `crop:FILE` (a frame of the same folder) or `pattern:NAME`. |
+| `miss_sharp_front_mm`, `miss_sharp_back_mm`, `miss_slight_front_mm`, `miss_slight_back_mm`, `miss_soft_front_mm`, `miss_soft_back_mm` | The focus miss in front of and behind the subject, in mm, at the upper limit of Sharp, Slight and Soft (Very soft starts where Soft ends); `inf` beyond the hyperfocal distance, empty without a focus distance. |
 
-The feature columns come from the frames analysed so far; they are empty only when the rated frame itself was not analysed yet. When the file is loaded, the last row per path is the current rating (`Ratings.__init__`). If the file's header differs from `RATE_COLS`, for example after a column was added, the file is rewritten once with the new header. Old rows get empty values in the new columns.
+The feature columns come from the frames analysed so far; they are empty only when the rated frame itself was not analysed yet. The `bs_*` and `miss_*` columns record what the blur-scale panel shows for the frame (`BlurScale.record`), whether or not the panel is open. When the file is loaded, the last row per path is the current rating (`Ratings.__init__`).
+
+Existing rows are never rewritten or reordered. When `RATE_COLS` has columns the file lacks, the columns are appended to the end of the header line, and only the header line is replaced (`Ratings._extend_header`, through a temporary file and `os.replace`, keeping the file's line ending, CRLF for the tracked file). This happens with the first new rating, not at start-up, so starting the viewer leaves the file alone. The older rows keep their bytes and have fewer fields than the header; `csv.DictReader` and pandas read the missing fields as empty.
 
 ### culls.csv
 
@@ -226,7 +266,17 @@ At startup, the `copied` and `already` rows are read back to rebuild the `C` bad
 
 ### config.json
 
-A JSON object with up to three keys: `cull_root`, the resolved absolute path of the cull root; `det_mode`, saved when `--det-mode` is given; and `box_backend`, saved when `--box-backend` is given. `--detector` is not saved. It is written by `Cull.set_root` (from `--cull-root` or `POST /api/cull/root`) with the same temporary-file-and-rename method.
+A JSON object with these keys, all optional:
+
+- `cull_root`: the resolved absolute path of the cull root, written by `Cull.set_root` (from `--cull-root` or `POST /api/cull/root`);
+- `det_mode`: saved when `--det-mode` is given;
+- `box_backend`: saved when `--box-backend` is given (`--detector` is not saved);
+- `blur_source`: `auto` (a sharp frame of the folder) or `pattern`, from the blur-scale panel (`POST /api/scale/config`);
+- `blur_pattern`: `star`, `text`, `lines` or `texture`, the pattern used when `blur_source` is `pattern` and as the fallback when a folder has no sharp frame (default `star`);
+- `blur_ref`: `{folder path: frame path}`, the reference frame you chose per folder (`POST /api/scale/ref`);
+- `blur_limits`: three increasing numbers in px, at most 28, overriding the grade limits `blurscale.LIMITS_PX` (`[1.5, 3, 6]`). Not set by the page; edit the file and restart the viewer. The page's help note keeps the default numbers.
+
+It is written with the same temporary-file-and-rename method (`save_config`).
 
 ## HTTP API
 
@@ -238,7 +288,11 @@ All paths in query strings and bodies are absolute file-system paths. A path is 
 | `GET /api/tree` | | `{roots, dirs: [{path, rel, depth, n}]}`: every folder under the roots (no dot folders, links not followed) with its frame count | |
 | `GET /api/folder` | `d` = folder; `since` = a revision (optional) | `{dir, state, done, total, err, rev, det, box, files, frames, bursts, delta}`. Without `since`: all frames analysed so far, and the folder becomes the detector target. With `since=R`: only the frames whose output changed after revision `R` (`delta: true`), plus `order` (the analysed frames' order) when it changed. `bursts` is always the full list. Starts the analysis if needed. | 403 not under a root |
 | `GET /api/status` | `d` | `{dir, state, done, total, err, rev, det, box}`. `det` is `{state, done, total, err, rate, eta, mode, backend, reason}`, with `state` one of `off`, `waiting`, `running`, `done`, and `reason` (when off) one of `disabled`, `nojobs`, `unavailable`. `box` is `{state, done, total, backend, requested, reason}`: the active box backend, why it was chosen, and the background re-analysis after a backend switch (`state` `waiting` during pass 1, then `running` or `done`). Starts the analysis if the folder was never opened. | 403 |
-| `GET /api/ratings` | `d` | `{file: {rating, t, shown}}` for the folder's current non-empty ratings | 403 |
+| `GET /api/ratings` | `d` | `{file: {rating, t, shown, scale}}` for the folder's current non-empty ratings; `scale` is `v1` for rows without one | 403 |
+| `GET /api/scale` | `p` = file; `s` = swatch size in px (32–256); `blind` = `1` while the scores are hidden | The blur-scale panel: `{scale, limits, grades: [{key, name, lo, hi, rep, swatch}], size, categories, pitch_um, pitch_src, optics: {fl, fnum, fd_m, fd_src, airy_px, diffraction, sharp_eff, miss, reason}, ref: {kind, file, path, why, pattern, name}, source, pattern, patterns, override}`. `miss` is `[[front, back] × 3]` in mm (`'inf'` beyond the hyperfocal distance) or null with `reason`. With `blind=1` an automatic reference frame is not named (`file` and `path` null) and the frame itself is never its own reference. | 400 bad size; 403 |
+| `GET /api/scale/swatch` | `ref` = frame path or `pattern:NAME`; `s` = size (32–256); `d` = disc diameter in px (0–28); `k` = cache tag | PNG swatch, `Cache-Control: private, max-age=3600` (the URL from `/api/scale` carries a tag of the reference file's signature) | 400 bad size, diameter or pattern; 403 not under a root; 404 the frame has no AF box |
+| `POST /api/scale/ref` | JSON `{d, p}`, at most 4096 bytes | `{ok, ref}`. Frame `p` becomes the blur reference of folder `d`; `p` empty or null goes back to the automatic choice. | 413; 400 bad JSON, folder or frame |
+| `POST /api/scale/config` | JSON `{source, pattern}`, at most 4096 bytes | `{ok}`. `source` is `auto` or `pattern`, `pattern` one of `star`, `text`, `lines`, `texture` | 413; 400 bad JSON, source or pattern |
 | `GET /api/cull/folders` | | `{root, exists, free, folders: [{name, n, used, mtime}], last}` | the `CullError` code (for example 403) with `error` in the body |
 | `GET /api/culls` | `d` (optional) | `{root, exists, free, files}`: `files` maps each file name in `d` to its copy folders (all paths when `d` is omitted) | 403 |
 | `GET /api/thumb` | `p` = file | JPEG thumbnail, about 405 px | 403 as plain text |
@@ -263,6 +317,7 @@ The image endpoints set `ETag` to the first 16 hex digits of `sha1(signature + e
 | `V` | Viewer: current view (zoom and centre), decoded bitmap, request token `tok`, follow flag, full-size state. |
 | `FS` | Filmstrip layout and virtualisation. |
 | `CU` | Copy dialog. |
+| `BS` | Blur-scale panel: on/off, the last `/api/scale` response, its request key and token. |
 
 Main functions:
 
@@ -272,11 +327,12 @@ Main functions:
 - `openViewer`, `showFrame`, `loadFull`, `render`, `drawFrame`, `zoomAt` and `zoomCenter` handle viewer mode.
 - `afPanel`, `scoreBlock` and `renderInfo` build the info panels.
 - `stripLayout`, `stripRender` and `drawStrip` build the filmstrip.
-- `rate` records ratings.
+- `rate` records ratings; `rateOf` gives the label, colour and tag of a rating, with `(v1)` for older rows.
+- `bsUpdate`, `bsRender`, `bsDof`, `bsPlace`, `bsUseThis`, `bsAuto`, `bsSource` and `setupBlurScale` run the blur-scale panel.
 - `cullOpen`, `cullKey`, `cullCopy` and `cullSetRoot` run the copy dialog.
 - `onKey` handles the keyboard.
 
-Images are fetched as blobs through `fetchBlob`, with an in-page LRU per kind (120 previews, 6 full images), and decoded with `createImageBitmap`. `showFrame` increments `V.tok`, so a late response for a frame you have already left is dropped. Preferences are kept in `localStorage` under the `afv.` prefix: `dir`, `scores`, `ov`, `tsize`, `info`, `fdtrace`. Every access is wrapped in `try`.
+Images are fetched as blobs through `fetchBlob`, with an in-page LRU per kind (120 previews, 6 full images), and decoded with `createImageBitmap`. `showFrame` increments `V.tok`, so a late response for a frame you have already left is dropped. Preferences are kept in `localStorage` under the `afv.` prefix: `dir`, `scores`, `ov`, `tsize`, `info`, `fdtrace`, `bscale`. Every access is wrapped in `try`.
 
 ## Security model
 

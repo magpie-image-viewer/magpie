@@ -14,6 +14,7 @@ This guide covers everyday use of `af_viewer.py`. Every behaviour described here
 - [Hidden scores (blind rating)](#hidden-scores-blind-rating)
 - [The filmstrip](#the-filmstrip)
 - [Rating frames](#rating-frames)
+- [The blur-scale panel](#the-blur-scale-panel)
 - [Culling (C C copy)](#culling-c-c-copy)
 - [LAN access](#lan-access)
 
@@ -34,7 +35,7 @@ The viewer works for any subject. The box-based sharpness measurement is the cor
 | `ROOT ...` | required | One or more folders to browse. They are read-only: the viewer never writes, renames or deletes anything under them. Every subfolder is shown in the tree, except folders whose names start with a dot. Symbolic links to folders are not followed when the tree is built. The server exits with `not a folder: ...` if a root is not a folder. |
 | `--host` | `0.0.0.0` | Bind address. The default listens on every interface, so the whole LAN can read the files under the roots. Use `127.0.0.1` to keep it local. See [LAN access](#lan-access). |
 | `--port` | `8052` | TCP port. |
-| `--ratings` | `field/_viewer/ratings_user.csv` | CSV file that your ratings (keys 1 to 6) are appended to. Point it at a scratch file when you test. |
+| `--ratings` | `field/_viewer/ratings_user.csv` | CSV file that your ratings (keys 1 to 7) are appended to. Point it at a scratch file when you test. |
 | `--cull-root` | none | An existing folder that C C copies go into. It is saved in `field/_viewer/config.json`, so you need it only once; a later `--cull-root` replaces the saved one. It must be an absolute path to an existing folder (a relative path is made absolute first), and it must not lie inside a browsed root. The server exits with an error if it fails these checks. |
 | `-j` | CPU count minus 2 (at least 1) | Number of worker processes for the box-only analysis (pass 1). |
 | `--det-mode` | `fast` | Detector pass: `fast` runs ncnn in fp16 on the GPU (without an ncnn GPU, the INT8 model on the CPU); `exact` runs fp32, which gives the same results as the backfill script `subject_park1.py`. The choice is saved in `config.json`. The environment variable `R52_DET_MODE` overrides the saved value; `--det-mode` overrides both. See [Detector mode](#detector-mode). |
@@ -324,11 +325,11 @@ The *Show* list in the toolbar filters the grid and the filmstrip (`passes`). Fi
 A frame counts as a disagreement when:
 
 - you rated it *sharp* and its band is *unsure*, *soft*, *no edge* or *wrong part*; or
-- you rated it anything other than *sharp* or *no bird*, and its band is *sharp*; or
-- you rated it *soft*, *motion* or *wrong part*, and its band is *likely*; or
+- you rated it anything other than *sharp* or *no subject*, and its band is *sharp*; or
+- you rated it *soft*, *very soft*, *motion* or *wrong part*, and its band is *likely*; or
 - you rated it *wrong part*, and its band is not *wrong part*, *soft* or *no edge*.
 
-*No bird* ratings never count as disagreements.
+*No subject* ratings (and the older v1 *no bird* ratings) never count as disagreements.
 
 ## Hidden scores (blind rating)
 
@@ -372,22 +373,29 @@ The strip keeps the current frame centred.
 
 Your ratings are the only human ground truth for the focus model. The ratings of the blind raters in the research documents come from Claude agents; they are agent ratings, and the focus model was not fitted on them.
 
+Rating scale v2 grades the blur you see at 100 % by its size: the diameter of the blur disc, in pixels of the frame. Four grades describe the blur; three categories cover frames that no blur grade fits. The wording is subject-neutral: *subject* is whatever you photographed.
+
 | Key | Rating | Tag | Use when |
 |---|---|---|---|
-| 1 | sharp | `S` | The bird is in focus. |
-| 2 | slight | `s` | Slightly soft. |
-| 3 | soft | `X` | Clearly out of focus. |
-| 4 | motion | `M` | Motion blur. |
-| 5 | nobird | `?` | No bird in the box, or cannot tell. |
-| 6 | wrongpart | `W` | Wrong part sharp: something in the box (grass, a twig) is crisp but the bird is not. |
+| 1 | Sharp (`sharp`) | `S` | Blur at most 1.5 px: the subject is as crisp as the lens and the f-number allow. |
+| 2 | Slight (`slight`) | `s` | Blur 1.5–3 px: a little soft at 100 %, fine at smaller sizes. |
+| 3 | Soft (`soft`) | `X` | Blur 3–6 px: clearly soft at 100 %. |
+| 4 | Very soft (`verysoft`) | `V` | Blur more than 6 px. |
+| 5 | Motion (`motion`) | `M` | Motion blur (streaks in one direction), whatever its size. |
+| 6 | Wrong part in focus (`wrongpart`) | `W` | Something in the box (grass, a twig) is crisp, but the subject is not. |
+| 7 | No subject (`nosubject`) | `?` | No subject in the box, or you cannot tell. |
 | Delete | clear | | Removes your rating. |
+
+The limits are the defaults in `field/blurscale.py` (`LIMITS_PX`); `blur_limits` in `config.json` overrides them (see [ARCHITECTURE.md](ARCHITECTURE.md#configjson)). Press R for the [blur-scale panel](#the-blur-scale-panel), which shows what each grade looks like on this shoot and what focus miss it means.
+
+Ratings given before scale v2 keep their v1 labels (sharp, slightly soft, soft, motion blur, no bird, wrong part sharp). The page shows them with `(v1)`, for example *you: soft (v1)*, and v1 *no bird* as *no subject*. A key 1–7 rates such a frame again on scale v2.
 
 The rating buttons in the preview summary and the AF panel do the same thing. Ratings work in both modes.
 
 What happens (`rate`, `POST /api/rate`, `Ratings.add`):
 
 1. The rating is shown at once on the thumbnail, in the filmstrip and in the status bar.
-2. The server appends one row to the ratings CSV. The row holds the time, the path, your rating, whether scores were shown, the model version, and a snapshot of the frame's features and band (see [ARCHITECTURE.md](ARCHITECTURE.md#ratings-csv)).
+2. The server appends one row to the ratings CSV. The row holds the time, the path, your rating, whether scores were shown, the model version, a snapshot of the frame's features and band, `scale = v2`, and the numbers the blur-scale panel showed for the frame: the grade limits, the diffraction floor, the pixel pitch, focal length, f-number and focus distance, the reference, and the focus miss in front and behind at each grade limit (see [ARCHITECTURE.md](ARCHITECTURE.md#ratings-csv)). These are recorded whether or not the panel is open.
 3. If the server rejects the rating, it is rolled back in the page and an alert says `rating not saved: ...`.
 
 The file is append-only. The last row for a path wins, and a clear is a row with an empty rating. Nothing is lost when you change your mind.
@@ -400,6 +408,25 @@ The file is append-only. The last row for a path wins, and a clear is a row with
 - It refits the model on the anchor ratings plus your viewer ratings, and prints a new coefficient line.
 
 Frames in the *disagree* filter and frames rated 6 (wrong part) are the most valuable, because they show where the model fails. Hidden-score ratings are the least biased. See [FOCUS-MODEL.md](FOCUS-MODEL.md#fitting-and-refitting).
+
+## The blur-scale panel
+
+Press R (or Shift+R) to show the panel, R again or *×* to hide it. The setting is remembered. The panel sits next to the left column in browse mode and left of the AF panel in viewer mode. It always fits the window, without scroll bars.
+
+![The blur-scale panel in viewer mode](img/blur-scale.png)
+
+**Swatches.** One swatch per grade, at 100 %: one pixel of the swatch is one pixel of your screen, like the viewer at 100 %. Each swatch is the reference blurred by a disc of the grade's middle size (Sharp 0.75 px, which leaves the reference as it is; Slight 2.25 px; Soft 4.5 px) or, for Very soft, of its lower limit (6 px). Under each swatch are the key, the grade and its range in px. Compare the frame at 100 % (F or Z) with the swatches.
+
+**Reference.** By default the reference is the AF-box area of a sharp frame of the same folder: a frame you rated Sharp first, then frames in band *sharp*, preferring a similar focal length (within about 20 %), the same burst and the highest `p`. The panel names the frame and why it was chosen. The reference already carries the blur of the lens, diffraction and the camera's JPEG, so each swatch shows that blur plus the grade's defocus.
+
+- *Use frame* (Shift+R) makes the current frame the reference for this folder. The choice is stored per folder in `config.json`; the raws are never written. *Auto* goes back to the automatic choice.
+- The list in the panel header switches to a pattern: *Siemens star*, *Small print*, *Line pairs / fine checker* (1-, 2-, 4- and 6-px periods) or *Natural texture*. The choice is stored in `config.json`. Choose *Sharp frame here* to go back to frames.
+- When the folder has no frame rated Sharp or in band *sharp* yet, the panel uses the chosen pattern (Siemens star by default) and says so.
+- While you rate blind (H), the panel does not name an automatic reference frame, because that would reveal its band, and the frame you are rating is never its own reference.
+
+**Focus miss.** From the frame's focal length, f-number and focus distance (the lag-corrected distance when the frame has one, else the camera's focus-distance tag), the panel shows how far the focus missed the subject for each grade, in front and behind. For example, at 500 mm f/7.1 and 14.08 m: Sharp up to 5.2 cm, Slight 5.2–7.1 cm in front and 5.2–7.2 cm behind, Soft 7–14 cm, Very soft more than 14 cm. The bar under the table draws the same bands around the focus point: nearer to the left, farther to the right. Near the hyperfocal distance a band behind can reach infinity; the table then says *to infinity*, and the bar draws its two sides to different scales and says so. Without a focus distance (manual focus, a lens without distance data) or focal length, the panel shows the px ranges only and gives the reason.
+
+**Diffraction.** The panel gives the Airy disc diameter at the frame's f-number in px, from the pixel pitch (EXIF focal-plane resolution, or the sensor width divided by the image width; 4.40 µm on the R5 Mark II). When the Airy disc is larger than the Sharp limit (above about f/4.9 on the R5 Mark II), *Sharp* means *at the diffraction limit*: its range and focus miss use the Airy diameter (for example ≤ 2.2 px at f/7.1), marked with `*`.
 
 ## Culling (C C copy)
 

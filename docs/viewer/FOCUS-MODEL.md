@@ -170,7 +170,9 @@ The band thresholds and the outline-blur constants were chosen by hand from the 
 
 ### Viewer ratings
 
-Keys 1 to 6 in the viewer append rows to `field/_viewer/ratings_user.csv` (see [USER-GUIDE.md](USER-GUIDE.md#rating-frames)). Each row records `model` (the `MODEL_V` at rating time), `shown` (whether the scores were visible) and a snapshot of the features, so the file can be analysed without the raws.
+Keys 1 to 7 in the viewer append rows to `field/_viewer/ratings_user.csv` (see [USER-GUIDE.md](USER-GUIDE.md#rating-frames)). Each row records `model` (the `MODEL_V` at rating time), `shown` (whether the scores were visible) and a snapshot of the features, so the file can be analysed without the raws.
+
+The file holds two rating scales. Rows without a `scale` value are v1 (sharp, slightly soft, soft, motion, no bird, wrong part sharp). Rows with `scale = v2` grade the blur size at 100 % (Sharp ≤ 1.5 px, Slight 1.5–3 px, Soft 3–6 px, Very soft > 6 px) or name a category (Motion, Wrong part in focus, No subject), and record the grade limits and focus-miss numbers the blur-scale panel showed. `refit.py` reads both: only *sharp* is a pass in either scale, v1 *nobird* counts as *nosubject*, and the crosstabs label v1 grades `soft(v1)` and so on, so v1 soft and v2 soft stay apart.
 
 ### refit.py
 

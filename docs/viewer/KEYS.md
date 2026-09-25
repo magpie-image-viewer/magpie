@@ -6,7 +6,7 @@ General rules:
 
 - Keys are case-sensitive: they match the character the key produces (`KeyboardEvent.key`). `b` and `B` do different things. With Caps Lock on, most letter keys stop working, and `b` acts as Shift+B.
 - Keys with Ctrl, Alt or Meta held are ignored, so browser shortcuts keep working.
-- Keys are ignored while the *Show* filter list or a text field has the focus.
+- Keys are ignored while the *Show* filter list, the blur-scale reference list or a text field has the focus. The reference list gives the focus back after a choice.
 - While the copy dialog is open, it takes every key (see [Copy dialog](#copy-dialog)).
 
 ## Both modes
@@ -23,13 +23,16 @@ General rules:
 | `a` | AF box overlay on or off. |
 | `p` | In-focus points overlay on or off. |
 | `h` | Show or hide the focus scores (blind rating). |
-| `1` | Rate *sharp*. |
-| `2` | Rate *slightly soft*. |
-| `3` | Rate *soft*. |
-| `4` | Rate *motion blur*. |
-| `5` | Rate *no bird*. |
-| `6` | Rate *wrong part sharp*. |
+| `1` | Rate *Sharp*: blur at most 1.5 px at 100 % (scale v2; see [USER-GUIDE.md](USER-GUIDE.md#rating-frames)). |
+| `2` | Rate *Slight*: blur 1.5–3 px. |
+| `3` | Rate *Soft*: blur 3–6 px. |
+| `4` | Rate *Very soft*: blur more than 6 px. |
+| `5` | Rate *Motion* (not a blur grade). |
+| `6` | Rate *Wrong part in focus* (not a blur grade). |
+| `7` | Rate *No subject* (not a blur grade). |
 | Delete | Clear your rating. |
+| `r` | Blur-scale panel on or off (remembered). |
+| `R` (Shift+R) | Use the current frame as the blur reference of this folder, and show the panel. |
 | `c` or `C` | Open the copy dialog for the current frame. |
 
 ## Browse mode
@@ -44,7 +47,8 @@ General rules:
 | Click the preview (left column) | Open the viewer. |
 | Click a burst header | Jump to the burst's best frame, or its first frame when it has none. |
 | Click a folder in the tree | Open the folder. |
-| Rating buttons (preview summary) | Same as keys 1 to 6; *clear* is the same as Delete. |
+| Rating buttons (preview summary) | Same as keys 1 to 7; *clear* is the same as Delete. |
+| Blur-scale panel | Reference list: a sharp frame of the folder or one of four patterns. *Use frame* is the same as Shift+R, *Auto* drops your reference, *×* is the same as `r`. |
 
 ## Viewer mode
 
@@ -67,7 +71,7 @@ General rules:
 | Mouse wheel on the filmstrip | Scroll the filmstrip. |
 | Click a filmstrip burst label | Go to the burst's best frame (only when scores are shown), else its first frame. |
 | *fd* button (filmstrip, right) | Focus-distance trace per burst on or off (remembered). |
-| Rating buttons (AF panel) | Same as keys 1 to 6; *clear* is the same as Delete. |
+| Rating buttons (AF panel) | Same as keys 1 to 7; *clear* is the same as Delete. |
 
 ## Copy dialog
 
@@ -104,6 +108,5 @@ Typing in the name field works normally, including the letter `c`. Keys are igno
 
 The help table in `viewer/index.html` (`#help`) omits some bindings:
 
-- It lists the ratings as `1 2 3 4 5`. Key `6` (*wrong part sharp*) is mentioned only in the note under the table.
-- The viewer table does not list Enter (back to browse mode), `h`, `1` to `6`, Delete, Home/End or Shift+B, although they all work in viewer mode.
-- It writes letters in upper case (`A / P`, `F`, `Z / X / 0`, `L`, `I`, `H`, `C`), but the bindings are for lower case. Only `c`/`C` and `n`/`N` in the copy dialog accept both.
+- The viewer table does not list Enter (back to browse mode), `h`, Home/End or Shift+B, although they all work in viewer mode.
+- It writes letters in upper case (`A / P`, `F`, `Z / X / 0`, `L`, `I`, `H`, `C`, `R / Shift+R`), but the bindings are for lower case. Only `c`/`C` and `n`/`N` in the copy dialog accept both.
