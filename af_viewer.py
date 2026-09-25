@@ -2,22 +2,24 @@
 """Browser CR3 viewer with the Canon AF overlay (FastStone-style).
 
     python3 af_viewer.py ROOT [ROOT ...] [--port 8052] [--host 0.0.0.0] [-j N] [--cull-root DIR]
+                         [--box-backend auto|cpp|python|numpy] [--detector on|off] [--det-mode fast|exact]
 
 Serves a static page plus a small JSON API on the given host/port and prints
 the URL to open. Only CR3 / JPG files under the given roots are served; raw
 files are only read, never written or renamed.
 
-Per folder, every file goes through field/frame.analyse (AF boxes, in-focus
-points, focus distance, settings, edge sharpness in the box) in a process
-pool, then field/burst.analyse groups the frames into bursts and scores them
+Per folder, every file goes through the box backend (field/boxbackend.py:
+fastframe.analyse with the compiled r52fb kernels, or the original frame.analyse;
+AF boxes, in-focus points, focus distance, settings, edge sharpness in the box)
+in a process pool, then field/burst.analyse groups the frames into bursts and scores them
 (es_rel, verdict, frozen box, head/body, focus-distance lag). Results are
 cached: all field/*/cache.json files are read as seeds (same key format as
 af_field.py, read-only), new rows go to field/_viewer/cache.json.
 
 The focus rating is the band of field/focus_abs.py (sharp / likely / unsure /
 soft / noedge, and wrongpart = missed focus target: sharp detail in the box but
-the bird's outline is soft): an absolute, noise-robust score of the tracked bird
-in the AF box, fitted on the user's own blind ratings of park1 frames, with no
+the subject's outline is soft): an absolute, noise-robust score of the tracked
+subject in the AF box, fitted on the user's own blind ratings of park1 frames, with no
 burst reference. Cached rows are rescored from their stored features (fa_tile75,
 fa_tiles, fa_hf, fa_ob, fa_obn, iso) on every folder load, so a refit of the
 coefficients only needs a restart. The old burst-relative es_rel is still computed and shown in
@@ -59,7 +61,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from core import af_bird                                   # noqa: E402
 import af_field                                  # noqa: E402
-from field import burst as B, focus_abs, frame, tjdec       # noqa: E402
+from field import boxbackend, burst as B, focus_abs, frame, tjdec       # noqa: E402
 
 EXT = ('.cr3', '.jpg', '.jpeg')
 CACHE_DIR = os.path.join(HERE, 'field', '_viewer')
@@ -85,7 +87,8 @@ FRAME_COLS = ['file', 'burst', 'i', 't_ms', 'dt_ms', 'time', 'af_mode', 'af_boxe
               'ContinuousDrive']
 SUBJ_COLS = ['subj_box', *focus_abs.SUBJECT_KEYS]   # subject context (field/subject.py), NaN without the detector
 RATE_COLS += SUBJ_COLS
-FRAME_COLS += SUBJ_COLS + ['s_mode']      # s_mode: detector mode of the subject features (journal rows)
+FRAME_COLS += SUBJ_COLS + ['s_mode', 'box_backend']   # s_mode: detector mode of the subject features (journal rows);
+                                                      # box_backend: field/boxbackend.py backend of the box features
 BURST_COLS = ['burst', 'first_file', 'last_file', 'start', 'n', 'dur_ms', 'fps', 'servo', 'case', 'ts', 'ad', 'area',
               'subject', 'eye', 'drive', 'shutter', 'lens', 'fl', 'fnum', 'exp_s', 'iso', 'floor', 'es_ref',
               'ref_scope', 'single', 'head_share', 'sharp', 'sharp_of_tracked', 'band_sharp', 'band_likely', 'band_wrong', 'soft', 'motion', 'bg', 'lost',
@@ -573,7 +576,7 @@ class Store:
     at the frame the page shows (POST /api/cursor) and moving forward; each result goes to the journal and
     upgrades that frame's band in place."""
 
-    def __init__(self, roots, jobs, det_jobs=0, det_mode='exact'):
+    def __init__(self, roots, jobs, det_jobs=0, det_mode='exact', box=None, det_off=''):
         # lexical (abspath) roots: the cache keys use abspath, and symlinks placed inside a root are followed
         self.roots = list(dict.fromkeys(os.path.abspath(r) for r in roots))
         self.jobs = jobs
@@ -584,6 +587,11 @@ class Store:
         self.pool = None
         self.save_lock = threading.Lock()
         self.det_jobs, self.det_mode, self.det_backend = det_jobs, det_mode, ''
+        self.det_off = det_off                  # why the detector pass is off ('' when it runs): 'disabled' (--detector
+                                                # off: box-only bands, stored subject features ignored), 'nojobs'
+                                                # (--det-jobs 0: stored results still used), 'unavailable'
+        self.box = box or boxbackend.resolve('numpy')     # the box backend (boxbackend.resolve's dict)
+        self.refreshing = set()                 # sigs being re-analysed with the active box backend
         self.det_pool, self.det_event, self.det_target, self.opened = None, threading.Event(), None, []
         self.closing = False                # set at exit: the detector loop stops submitting
         t0 = time.time()
@@ -652,6 +660,7 @@ class Store:
                       t0=time.time(), frames=[], bursts=[], fmap={}, frev={}, rev=0, forder=[], orev=0, geo={}, err=None, analysed=0,
                       dirty=False, t_score=0.0, score_lock=threading.Lock(),
                       det=dict(state='waiting' if self.det_jobs else 'off', done=0, total=0, err=0),
+                      box=dict(state='waiting', done=0, total=0),
                       order=None, todo={}, ptr=0, cursor=(st or {}).get('cursor'), inflight=0)
             self.folders[d] = st
         threading.Thread(target=self._run, args=(d, st), daemon=True).start()
@@ -701,7 +710,8 @@ class Store:
     def _box_pool(self):
         with self.lock:
             if self.pool is None:
-                self.pool = ProcessPoolExecutor(self.jobs, initializer=af_field._init_box, initargs=(None,))
+                self.pool = ProcessPoolExecutor(self.jobs, initializer=af_field._init_box,
+                                                initargs=(None, self.box['name']))
             return self.pool
 
     def _run(self, d, st):
@@ -733,6 +743,8 @@ class Store:
                         t_save = time.time()
                 self.save()
             self._score(st)
+            stale = self._stale(st)
+            st['box'] = dict(state='running' if stale else 'done', done=0, total=len(stale))
             st['sigs'] = sigs
             st['state'] = 'done'
             st['secs'] = round(time.time() - st['t0'], 1)
@@ -742,6 +754,63 @@ class Store:
         except Exception as e:
             traceback.print_exc()
             st['state'], st['err'] = 'error', f'{type(e).__name__}: {e}'
+            return
+        self._refresh(d, st, stale)
+
+    # ---- box backend switch: re-analyse cached rows of another backend family in the background ----
+    def _stale(self, st):
+        """(path, sig) of the folder's cached rows that the active box backend does not accept
+        (boxbackend.compatible), in name order, leaving out rows already being re-analysed"""
+        name = self.box['name']
+        with self.lock:
+            return [(p, s) for p, s in zip(st['paths'], st['sigs_now'])
+                    if s in self.cache and s not in self.refreshing and not boxbackend.compatible(self.cache[s], name)]
+
+    def _refresh(self, d, st, todo):
+        """pass A2: re-analyse the stale rows with the active box backend. Until its new row arrives, a frame
+        keeps its old row (shown as before); the new row keeps the subject features of the old one (they come
+        from the image, not from the box features) and any detector journal result."""
+        if not todo:
+            return
+        box = st['box']
+        with self.lock:
+            self.refreshing.update(s for _, s in todo)
+        t0, t_save = time.time(), time.time()
+        print(f"{d}: re-analysing {len(todo)} cached frames with the {self.box['name']} box backend", file=sys.stderr)
+        try:
+            pool = self._box_pool()
+            for (p, s), r in zip(todo, pool.map(af_field._work, [p for p, _ in todo], chunksize=2)):
+                if self.closing:
+                    break
+                with self.lock:
+                    old = self.cache.get(s)
+                    self.refreshing.discard(s)
+                    if 'error' not in r:
+                        r = compact(r)
+                        if old is not None and not math.isfinite(fnum(r.get('fa_s_conf'))):
+                            for k in SUBJ_COLS + ['s_mode']:
+                                if k in old:
+                                    r[k] = old[k]
+                        e = self.journal.cur.get(s)
+                        if e is not None:
+                            apply_det(r, e)
+                        self.cache[s] = r
+                        self.own[s] = r
+                box['done'] += 1
+                st['dirty'] = True
+                if time.time() - t_save > SAVE_EVERY:
+                    self.save()
+                    t_save = time.time()
+            self.save()
+            print(f"{d}: {box['done']} frames re-analysed with the {self.box['name']} box backend in "
+                  f"{time.time() - t0:.1f} s", file=sys.stderr)
+        except Exception:
+            traceback.print_exc()
+        finally:
+            with self.lock:
+                self.refreshing.difference_update(s for _, s in todo)
+            box['state'] = 'done'
+            st['dirty'] = True
 
     def _score(self, st):
         """burst analysis of the folder's rows so far; frames whose output changed get the new rev"""
@@ -791,6 +860,11 @@ class Store:
     def score(self, rows, errs):
         if not rows:
             return [dict(file=f, error=e) for f, e in errs.items()], [], {}
+        if self.det_off == 'disabled':          # --detector off: box-only bands, for any subject (rows are copies)
+            for r in rows:
+                for k in SUBJ_COLS:
+                    r[k] = '' if k == 'subj_box' else np.nan
+                r['s_mode'] = None
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
             df = pd.DataFrame(rows)
@@ -899,10 +973,11 @@ class Store:
             if res.get('error'):
                 det['err'] += 1
             else:
+                r = self.cache.get(s)
                 e = dict(sig=s, mode=self.det_mode, backend=res.get('backend', ''), s_model=res.get('s_model'),
+                         box_backend=boxbackend.row_backend(r) if r is not None else None,
                          t=time.strftime('%Y-%m-%d %H:%M:%S'), **{k: res.get(k) for k in SUBJ_COLS})
                 self.journal.add(e)
-                r = self.cache.get(s)
                 if r is not None:
                     apply_det(r, e)
                 det['done'] += 1
@@ -985,8 +1060,10 @@ class H(BaseHTTPRequestHandler):
                     return self.json(dict(error='not under a root'), 403)
                 st = STORE.folder(d) if u.path == '/api/folder' else STORE.folders.get(d) or STORE.folder(d)
                 det = {k: v for k, v in st['det'].items() if k not in ('t0', 'n0')}
+                bx = STORE.box
                 out = dict(dir=d, state=st['state'], done=st['done'], total=st['total'], err=st['err'], rev=st['rev'],
-                           det=dict(det, mode=STORE.det_mode, backend=STORE.det_backend))
+                           det=dict(det, mode=STORE.det_mode, backend=STORE.det_backend, reason=STORE.det_off),
+                           box=dict(st['box'], backend=bx['name'], requested=bx['requested'], reason=bx['reason']))
                 if u.path == '/api/folder':
                     # the frames analysed so far; with since=R only those whose output changed after rev R
                     since = q.get('since')
@@ -1170,6 +1247,14 @@ def main():
                     help="subject detector pass: 'exact' (fp32, the same results as the backfill) or 'fast' "
                          "(ncnn fp16 on the GPU, else the INT8 model on the CPU); saved in config.json, "
                          "default fast (env R52_DET_MODE overrides the saved value)")
+    ap.add_argument('--box-backend', choices=boxbackend.BACKENDS,
+                    help='box features: auto (cpp when available and enabled, else python when the compiled r52fb '
+                         'library loads, else numpy), python (fastframe + r52fb), numpy (frame.analyse, runs '
+                         'everywhere), cpp (reserved: detected, falls back to python for now); saved in config.json, '
+                         'default auto (env R52_BOX_BACKEND overrides the saved value)')
+    ap.add_argument('--detector', choices=af_field.DETECTOR,
+                    help='subject detector pass: on (default, when ncnn or onnxruntime and the model are there) or off '
+                         '(box-only focus bands, for any subject); env R52_DETECTOR, R52_SUBJECT=0 also turns it off')
     ap.add_argument('--det-jobs', type=int, help='detector worker processes (default 8 with a shared ncnn GPU '
                     'session, 2 with one session per worker, CPU count - 2 on onnxruntime; 0 turns the pass off)')
     ap.add_argument('--state-dir', default=CACHE_DIR, help='folder for the viewer\'s cache, journal, config, culls '
@@ -1187,14 +1272,30 @@ def main():
     if mode not in af_field.DET_MODES:
         sys.exit(f'unknown detector mode {mode!r} (one of {", ".join(af_field.DET_MODES)})')
     if a.det_mode and cfg.get('det_mode') != a.det_mode:
-        save_config(dict(cfg, det_mode=a.det_mode))
-    det_jobs = 0
-    if a.det_jobs != 0:
+        cfg = dict(cfg, det_mode=a.det_mode)
+        save_config(cfg)
+    try:
+        box = boxbackend.resolve(boxbackend.requested(a.box_backend, cfg.get('box_backend')))
+        det_on, det_why = af_field.detector_setting(a.detector)
+    except ValueError as e:
+        sys.exit(str(e))
+    if a.box_backend and cfg.get('box_backend') != a.box_backend:
+        save_config(dict(cfg, box_backend=a.box_backend))
+    print(boxbackend.describe(box), file=sys.stderr)
+    det_jobs, det_off = 0, ''
+    if not det_on:
+        os.environ['R52_SUBJECT'] = '0'
+        det_off = 'disabled'
+        print(f'detector pass: off ({det_why}): box-only focus bands, for any subject', file=sys.stderr)
+    elif a.det_jobs == 0:
+        det_off = 'nojobs'
+        print('detector pass: off (--det-jobs 0): stored detector results are still used', file=sys.stderr)
+    else:
         # opened here, before the first worker pool: an ncnn session is shared with the detector workers
         sess = af_field.det_open(mode)
         if sess is None:
-            print('detector pass: off (R52_SUBJECT=0)' if os.environ.get('R52_SUBJECT') == '0' else
-                  'detector pass: off (no detector in this Python: start the viewer with the venv that has ncnn '
+            det_off = 'unavailable'
+            print('detector pass: off (no detector in this Python: start the viewer with the venv that has ncnn '
                   'or onnxruntime, see docs/INSTALL.md)', file=sys.stderr)
         else:
             from field import det_backend, subject
@@ -1213,7 +1314,7 @@ def main():
             det_jobs = a.det_jobs or (8 if shared else 2 if prov.startswith('ncnn') else max(1, (os.cpu_count() or 2) - 2))
             print(f"detector pass: {mode}, {prov}, {subject._info.get('model')}, {det_jobs} workers"
                   f"{' (one shared GPU session)' if shared else ''}", file=sys.stderr)
-    STORE = Store(a.roots, a.j, det_jobs, mode)
+    STORE = Store(a.roots, a.j, det_jobs, mode, box, det_off)
     RATES = Ratings(os.path.abspath(a.ratings))
     CULL = Cull(None, CULLS_PATH, STORE.roots)
     try:

@@ -172,6 +172,8 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <span id="ptext" class="note"></span>
     <div id="dprogress" class="pbar" title="Pass 2: the subject detector refines the focus band of each frame with a subject box, from the frame you are looking at forward"><div></div></div>
     <span id="dtext" class="note"></span>
+    <div id="bprogress" class="pbar" title="The box backend changed: cached frames of the other backend are analysed again in the background"><div></div></div>
+    <span id="btext" class="note"></span>
     <span style="flex:1"></span>
     <button id="t-help" title="Keyboard (?)">?</button>
   </div>
@@ -337,7 +339,9 @@ async function openDir(d, selFile) {
 // analysis runs in two passes on the server: pass 1 (box-only band, bursts) streams frames in name order,
 // pass 2 (subject detector) refines the bands from the current frame forward. The page polls the status and
 // fetches the frames that changed since its revision (at most every 2 s), so analysed frames are usable at once.
-const busy = st => st.state === 'running' || (st.det && (st.det.state === 'running' || st.det.state === 'waiting')) || st.rev !== S.rev;
+// a change of the box backend adds a background re-analysis of the cached frames of the other backend (st.box)
+const reboxing = st => !!(st.box && st.box.state === 'running');
+const busy = st => st.state === 'running' || (st.det && (st.det.state === 'running' || st.det.state === 'waiting')) || reboxing(st) || st.rev !== S.rev;
 function pollDir(d) {
   clearTimeout(S.poll);
   S.poll = setTimeout(async () => {
@@ -347,7 +351,7 @@ function pollDir(d) {
     if (S.dir !== d) return;
     S.state = st.state; S.det = st.det;
     progress(st);
-    const settled = st.state !== 'running' && !(st.det && st.det.state === 'running');
+    const settled = st.state !== 'running' && !(st.det && st.det.state === 'running') && !reboxing(st);
     if (st.rev !== S.rev && (settled || Date.now() - S.tDelta >= 2000)) {
       S.tDelta = Date.now();
       try {
@@ -366,10 +370,22 @@ function bar(el, tx, on, frac, text, title) {
 function progress(st) {
   bar($('#progress'), $('#ptext'), st.state === 'running', st.done / Math.max(1, st.total),
       st.state === 'error' ? 'analysis failed: ' + st.err : st.state === 'running' ? `analysing ${st.done}/${st.total}` : '');
+  const b = st.box || {};
+  const brun = reboxing(st) && b.total > 0;
+  bar($('#bprogress'), $('#btext'), brun, b.done / Math.max(1, b.total),
+      brun ? `re-analysing ${b.done}/${b.total} (${b.backend})` : b.backend ? `box: ${b.backend}` : '',
+      b.backend ? `Box features: ${b.backend} backend (requested: ${b.requested || '?'}). ${b.reason || ''}` : '');
   const d = st.det || {};
   if (d.state === 'off') {
-    bar($('#dprogress'), $('#dtext'), false, 0, 'detector not available',
-      'The subject detector is not running: bands are box-only. Start the viewer with the Python venv that has ncnn or onnxruntime (docs/INSTALL.md).');
+    if (d.reason === 'disabled')
+      bar($('#dprogress'), $('#dtext'), false, 0, 'detector off',
+        'The subject detector is turned off (--detector off, R52_DETECTOR=off or R52_SUBJECT=0): focus bands are box-only and work for any subject.');
+    else if (d.reason === 'nojobs')
+      bar($('#dprogress'), $('#dtext'), false, 0, 'detector pass off',
+        'The detector pass is off (--det-jobs 0): frames the detector already reached keep its results, the others are box-only.');
+    else
+      bar($('#dprogress'), $('#dtext'), false, 0, 'detector not available',
+        'The subject detector is not running: bands are box-only. Start the viewer with the Python venv that has ncnn or onnxruntime (docs/INSTALL.md).');
     return vprog();
   }
   const run = d.state === 'running' && d.total > 0;
@@ -381,7 +397,8 @@ function progress(st) {
 }
 function vprog() {
   // the toolbar is hidden in the viewer: repeat the running passes under the HUD
-  const t = [$('#ptext').textContent, $('#dprogress').style.display === 'block' ? $('#dtext').textContent : ''].filter(Boolean).join(' · ');
+  const t = [$('#ptext').textContent, $('#dprogress').style.display === 'block' ? $('#dtext').textContent : '',
+    $('#bprogress').style.display === 'block' ? $('#btext').textContent : ''].filter(Boolean).join(' · ');
   const e = $('#vprog'); e.textContent = t; e.style.display = t ? 'block' : 'none';
 }
 function rebuildList() {
@@ -689,7 +706,7 @@ function drawFrame(cv, bmp, fr, view, opts = {}) {
       ctx.strokeRect(tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z);
     }
   }
-  const sb = sc && S.ov.box ? parseBoxes(fr.subj_box)[0] : null;   // bird found near the box (field/subject.py)
+  const sb = sc && S.ov.box ? parseBoxes(fr.subj_box)[0] : null;   // subject found near the box (field/subject.py)
   if (sb) {
     const q = rotBox(sb, W, H, r);
     ctx.lineWidth = Math.max(1, dpr); ctx.strokeStyle = 'rgba(0,229,255,.85)'; ctx.setLineDash([5 * dpr, 4 * dpr]);
@@ -794,9 +811,9 @@ function scoreBlock(fr, big) {
   if (fin(fr.rank) && fr.n_ranked >= 2) lines.push(`<div>${starOf(fr) || '#'} rank <b>${fr.rank}</b> of ${fr.n_ranked} in burst</div>`);
   let warn = '';
   if (v === 'wrongpart') warn = fin(fr.fa_s_bbn) && fr.fa_s_bbn >= 50
-    ? `<div class="note">Missed focus target: the box reads crisp, but the bird near it does not (p<sub>bird</sub> ${fmt(fr.fa_p, 2)}; outline σ ${fmt(fin(fr.fa_s_bf25) ? fr.fa_s_bf25 : fr.fa_s_bb, 1, ' px')}, interior σ ${fmt(fr.fa_s_ob25, 1, ' px')}).</div>`
+    ? `<div class="note">Missed focus target: the box reads crisp, but the subject near it does not (p<sub>subject</sub> ${fmt(fr.fa_p, 2)}; outline σ ${fmt(fin(fr.fa_s_bf25) ? fr.fa_s_bf25 : fr.fa_s_bb, 1, ' px')}, interior σ ${fmt(fr.fa_s_ob25, 1, ' px')}).</div>`
     : `<div class="note">Missed focus target: something in the box is crisp (often a grass blade or leaf), but the major edges are soft (blur σ ${fmt(fr.fa_ob, 1, ' px')}).</div>`;
-  else if (v === 'unsure' && fr.fa_s_conf === 0 && fr.fa_p >= 0.5) warn = '<div class="note">The box reads crisp, but the detector found no bird near it (hidden, out of frame or missed): capped at unsure.</div>';
+  else if (v === 'unsure' && fr.fa_s_conf === 0 && fr.fa_p >= 0.5) warn = '<div class="note">The box reads crisp, but the detector found no subject near it (hidden, out of frame or missed): capped at unsure.</div>';
   else if (v === 'noedge') warn = '<div class="note">No part of the box has enough crisp, coherent edges to measure: usually defocus, sometimes featureless plumage.</div>';
   else if (v === 'nodata' && fr.af_mode === 'single') warn = '<div class="note">Box too small, or the noise level could not be measured.</div>';
   else if (fr.af_mode === 'multi') warn = '<div class="note">No subject box (camera lost the subject): no focus rating.</div>';
@@ -859,7 +876,8 @@ function afPanel(fr) {
       ['Tile edge steepness', `${fmt(fr.fa_tile75, 3)} (${fr.fa_tiles ?? 0} tiles)`],
       ['Detail over grain', `${fmt(fr.fa_hf, 2)} (noise σ ${fmt(fr.fa_sn, 2)})`],
       ['Outline blur σ', fin(fr.fa_ob) ? `${fmt(fr.fa_ob, 2, ' px')} (${fr.fa_obn ?? 0} edge points; wrong part ≥ 3 px)` : `– (${fr.fa_obn ?? 0} edge points)`],
-      ['Subject', fr.subj_box ? `bird ${fmt(fr.fa_s_conf, 2)} (dashed) · outline edge fit σ<sub>25</sub> ${fmt(fr.fa_s_bf25, 2, ' px')} (${fr.fa_s_bfn ?? 0} pts) · boundary σ ${fmt(fr.fa_s_bb, 2, ' px')} · interior σ<sub>25</sub> ${fmt(fr.fa_s_ob25, 2, ' px')} · ${fmt(fin(fr.fa_s_cov) ? 100 * fr.fa_s_cov : NaN, 0, " %")} of box on bird${fin(fr.fa_s_bbn) && fr.fa_s_bbn >= 50 ? ' · p shown is p<sub>bird</sub>' : ''}` : fr.fa_s_conf === 0 ? 'no bird found near the box' : 'detector not run'],
+      ['Subject', fr.subj_box ? `found ${fmt(fr.fa_s_conf, 2)} (dashed) · outline edge fit σ<sub>25</sub> ${fmt(fr.fa_s_bf25, 2, ' px')} (${fr.fa_s_bfn ?? 0} pts) · boundary σ ${fmt(fr.fa_s_bb, 2, ' px')} · interior σ<sub>25</sub> ${fmt(fr.fa_s_ob25, 2, ' px')} · ${fmt(fin(fr.fa_s_cov) ? 100 * fr.fa_s_cov : NaN, 0, " %")} of box on subject${fin(fr.fa_s_bbn) && fr.fa_s_bbn >= 50 ? ' · p shown is p<sub>subject</sub>' : ''}` : fr.fa_s_conf === 0 ? 'no subject found near the box' : 'detector not run'],
+      ['Box features', fr.box_backend ? esc(fr.box_backend) : 'numpy (older cache row)'],
       ['Old: es / reference', `${fmt(fr.es, 3)} / ${fmt(fr.es_ref, 3)} (floor ${fmt(fr.floor, 0)})`],
       ['Old: es_rel', fmt(fr.es_rel, 3) + (fr.ref_scope ? ` · ref ${esc(fr.ref_scope)}` : ' · no reference') + ` · ${esc(fr.verdict)}`],
       ['Ring vs box (bg_rel)', fmt(fr.bg_rel, 2)],
