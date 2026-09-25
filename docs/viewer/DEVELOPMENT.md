@@ -26,7 +26,7 @@ Notes for changing `af_viewer.py`, `viewer/index.html` and the `field/` modules 
 | New or changed per-frame measurement in `field/frame.py`, `field/sharp.py`, `field/meta.py` or the `focus_abs` feature functions (`tile75`, `hf_snr`, `noise_sigma`, `outline_blur`, `measure`) | `CACHE_V` in `af_field.py` | Cached rows hold the old values or lack the column. The new key forces every frame to be analysed again. |
 | Change in how AF boxes are decoded or scaled | `CACHE_V` | `af_boxes` is stored in the row. |
 | Change in `field/fastframe.py`, `field/fastmeta.py`, `field/fastsharp.py`, `field/fastbox.py` or `field/native/r52fb.c` (the `python` box backend) that keeps its rows within the tolerances of `numpy` | none | The two backends share cache rows (`field/boxbackend.py`). Check the tolerances on test frames first (see [Box backend checks](#box-backend-checks)). |
-| A change that makes one box backend's rows differ from another's beyond those tolerances | move the backend to its own family in `boxbackend.FAMILY` | Rows of the other family are analysed again in the background (pass 1b), and only for the folders the user opens; no `CACHE_V` bump, so the other backends' rows stay valid. A new backend with its own features (step 2: `cpp`) gets its own family from the start. |
+| A change that makes one box backend's rows differ from another's beyond those tolerances | move the backend to its own family in `boxbackend.FAMILY` | Rows of the other family are analysed again in the background (pass 1b), and only for the folders the user opens; no `CACHE_V` bump, so the other backends' rows stay valid. A backend with its own features, like `cpp`, gets its own family from the start. |
 | `focus_abs` coefficients (`B0`, `B_TILE`, `B_HF`, `B_ISO`), `BANDS` thresholds, `OB_SOFT`, `OB_MIN_N`, or the logic of `classify` | `MODEL_V` in `field/focus_abs.py` | `rescore` recomputes `fa_p` and the band from the stored features on every folder build, so no re-analysis is needed. `MODEL_V` is stored with each new rating, so `refit.py` and later analyses can tell which model the user saw. |
 | Change in `field/burst.py` (bursts, box behaviour, focus distance, old verdict) | none | `B.analyse` runs on every folder build. Restart the server. |
 | Change in `Store.score` (ranking, best frame) | none | Runs on every folder build. |
@@ -101,7 +101,9 @@ Stop it with `kill PID` (SIGTERM): the server shuts its pools down, flushes the 
 `--box-backend` (or `R52_BOX_BACKEND`) selects the implementation of the box features, and the server logs which one it uses and why (`box backend: ...`). Useful switches for tests:
 
 - `R52_FASTBOX=0` hides `libr52fb`, so `auto` and `python` fall back to `numpy`. The same happens when `field/native/build` is empty.
-- `R52_SHARPLIB=0` turns the C++ library probe off; `R52_SHARPLIB=DIR` points it at another build.
+- `R52_SHARPLIB=0` turns the C++ library off (`auto` then picks `python`); `R52_SHARPLIB=DIR` or `=FILE` points it at another build, and a path that does not exist shows the not-found fallback.
+- Switching between `cpp` and `python` / `numpy` re-analyses the folder in pass 1b without any switch, because `cpp` is its own family.
+- `analysis-scripts/viewer/cpp_equiv.py` checks the cpp rows against the library's own measurement on the evaluation manifest; run it after a change to `fastframe`'s decode region, `field/cppbox.py` or `field/cppmodel.py`, and after rebuilding the library.
 - `R52_BOX_SHARE=0` gives every backend its own cache family. Switching between `numpy` and `python` then re-analyses the folder in the background, which exercises pass 1b (`box.state` `running` in `/api/folder`, "re-analysing N/M" in the toolbar) without a second real backend.
 - `--detector off` (or `R52_DETECTOR=off`, or `R52_SUBJECT=0`) must give box-only bands even for frames with journal or seed detector results; `--det-jobs 0` must keep them.
 
@@ -109,7 +111,8 @@ Checks done on 2026-09-26 (branch `box-backend`, scratch state, 48 park1 frames 
 
 - `python` against `numpy` on the same frames: largest differences `bdesc` 0.3, `gdesc` 0.1, `fa_hf` 5.6e-16, `fa_p` 4.5e-16; no band change. With the detector (12 frames) likewise. `af_field.py` `frames.csv` from both backends agrees within 1e-6 relative in every column.
 - `numpy` then `python` on the same state: no re-analysis. With `R52_BOX_SHARE=0`: all 48 rows re-analysed in the background and marked `python`, bands unchanged, journal results kept.
-- `R52_FASTBOX=0` with `auto`: `numpy`. `--box-backend cpp`: falls back to `python` with the reason in the log and in the toolbar tooltip.
+- `R52_FASTBOX=0` with `auto`: `numpy`. `--box-backend cpp` without the library: falls back to `python` with the reason in the log and in the toolbar tooltip.
+- (Branch `cpp-backend`, 24 park1 frames, port 8095.) `cpp`, `python`, `auto`, `numpy`, `cpp` in turn on one state: each switch across families re-analysed all 24 rows in pass 1b and the published rows came from the new backend; `R52_SHARPLIB=0`, a missing library and `R52_FASTBOX=0` fell back with the reason in the log. Headless Chrome (CDP port 9336): the AF panel shows the library features for a cpp row and the `fa_*` features for a python row.
 - SIGTERM during pass 1b: clean stop, no leftover processes. The rows re-analysed since the last save (every 60 s) are analysed again on the next start.
 - First-pass time at `-j 8` for 400 frames: `python` 8 to 11 s, `numpy` 18.5 to 20 s (machine load 3 to 10).
 
