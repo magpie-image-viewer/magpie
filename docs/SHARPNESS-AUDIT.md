@@ -141,7 +141,7 @@ median ISO is 3,200–6,400, and 27–58 % of bursts are at ≥ 6,400.
 ## 5. Conclusion-by-conclusion table
 
 Classes: **A** = af_field es / verdict family; **B** = af_bird Laplacian strip or screen sharpness; **C** = lens
-focus-distance tag (0x4058) or screen / box geometry only; **D** = blind human ratings. "Within" means a comparison
+focus-distance tag (0x4058) or screen / box geometry only; **D** = blind agent ratings (Claude agents, not people). "Within" means a comparison
 inside a burst or stretch, which is partly robust because noise and rendering are shared. "Absolute" means a level
 compared across bursts, series or settings.
 
