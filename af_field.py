@@ -70,6 +70,8 @@ _TILES = None
 def _init(tiles):
     global _TILES
     _TILES = tiles
+    # one onnxruntime thread per pool worker (the pool already fills the cores); R52_ORT_THREADS overrides
+    os.environ.setdefault('R52_ORT_THREADS', '1')
 
 
 def _work(p):
