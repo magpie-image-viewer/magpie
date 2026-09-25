@@ -1403,7 +1403,7 @@ async function bsSource(v) {
   } catch (e) { toast('not saved: ' + e.message, true); }
 }
 // a length in mm with a unit that suits its size; pairs share the unit of their upper end
-function bsUnit(mm) { return !fin(mm) ? ['m', 1000, 1] : mm < 10 ? ['mm', 1, 1] : mm < 1000 ? ['cm', 10, mm < 100 ? 1 : 0] : ['m', 1000, mm < 10000 ? 2 : 1]; }
+function bsUnit(mm) { return !fin(mm) ? ['m', 1000, 1] : mm < 10 ? ['mm', 1, 1] : mm < 1000 ? ['cm', 10, 1] : ['m', 1000, mm < 10000 ? 2 : 1]; }
 function bsLen(mm, u = bsUnit(mm)) { return mm === 'inf' ? '∞' : fin(mm) ? (mm / u[1]).toFixed(u[2]) : '–'; }
 function bsSpan(lo, hi, last) {
   // last: the open-ended Very soft grade; a lower grade whose upper end is infinite reaches beyond the hyperfocal distance
@@ -1475,6 +1475,8 @@ function bsRender() {
     (d.override ? `<button data-bs="auto" title="Your reference: ${esc(d.override)}. Back to the automatic choice.">Auto</button>` : '') +
     `<button class="x" data-bs="close" title="Hide (R)">×</button></div>` +
     `<div class="sws">${sw}</div>${miss}${dl}<div class="bn">${src}</div>`;
+  const t = el.querySelector('.ms');                  // long focus-miss rows widen the panel instead of being cut
+  if (t && t.offsetWidth > w) el.style.width = (t.offsetWidth + 18) + 'px';
 }
 function setupBlurScale() {
   const el = $('#bscale');

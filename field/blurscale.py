@@ -56,7 +56,7 @@ def limits(cfg=None):
     v = (cfg or {}).get('blur_limits')
     try:
         a, b, c = (float(x) for x in v)
-        if 0 < a < b < c <= 40:
+        if 0 < a < b < c <= 2 * PAD - 4:           # the swatch margin limits the largest disc
             return (a, b, c)
     except (TypeError, ValueError):
         pass
