@@ -6,12 +6,17 @@
 Inputs:
   * the anchor rounds 1 and 2 (park1-work/anchor/focus_abs_rated.csv, written by
     fit_focus_abs.py): blind ratings, the data the current coefficients came from;
-  * the ratings the user gives in the viewer (keys 1-6, 6 = wrong part sharp; af_viewer.py appends them
-    with a snapshot of the frame's focus_abs features). Last row per file wins, an
-    empty rating is a cleared one.
+  * the ratings the user gives in the viewer (af_viewer.py appends them with a snapshot of the frame's
+    focus_abs features). Last row per file wins, an empty rating is a cleared one. Two scales:
+    v1 (rows without a `scale` value, keys 1-6: sharp / slight = slightly soft / soft / motion /
+    nobird / wrongpart) and v2 (scale = v2, keys 1-7: sharp / slight / soft / verysoft graded by
+    blur size at 100 %, then motion / wrongpart / nosubject). v1 'nobird' is read as 'nosubject'.
+    Only 'sharp' is a pass in both scales; slight, soft, verysoft, motion and wrongpart are not
+    sharp; nosubject is left out. The crosstabs show v1 grades as 'soft(v1)' etc., so v1 soft and
+    v2 soft stay apart.
 
 Part 1 tests the CURRENT coefficients on the viewer ratings, which the model has
-not seen: AUC (sharp vs slightly soft / soft / motion), rating mix per band, split
+not seen: AUC (sharp vs slight / soft / very soft / motion / wrong part), rating mix per band, split
 by whether the bands were visible while rating (shown = 1 may be anchored on the
 band) and by ISO, and the frames where band and rating disagree most.
 Part 2 refits the same three-feature logistic on anchor + viewer ratings (a viewer
@@ -50,7 +55,8 @@ from field import focus_abs  # noqa: E402
 
 ANCHOR = $R52_RAWS/park1-work/anchor/focus_abs_rated.csv'
 RAW = $R52_RAWS/park1'
-NEG = ('slight', 'soft', 'motion', 'wrongpart')      # wrongpart: crisp grass/leaf, soft bird = not sharp
+NEG = ('slight', 'soft', 'verysoft', 'motion', 'wrongpart')   # wrongpart: crisp grass/leaf, soft subject = not sharp
+GRADES_V = ('sharp', 'slight', 'soft', 'verysoft')   # the blur grades whose meaning changed from v1 to v2
 
 
 def fit(X, y, lam=1e-2, it=100):
@@ -99,9 +105,13 @@ def fill_from_cache(v, cache):
 
 
 def load_viewer(path, cache=None):
-    v = pd.read_csv(path, dtype={'rating': str}).fillna({'rating': ''})
+    v = pd.read_csv(path, dtype={'rating': str, 'scale': str}).fillna({'rating': ''})
     v = v.groupby('path').tail(1)
     v = v[v.rating != ''].copy()
+    # rating scale: rows written before v2 have no scale value (v1); v1 'nobird' = v2 'nosubject'
+    v['scale'] = v['scale'].fillna('v1').replace('', 'v1') if 'scale' in v else 'v1'
+    v['rating'] = v.rating.replace('nobird', 'nosubject')
+    v['rating_lab'] = [f'{r}(v1)' if sc == 'v1' and r in GRADES_V else r for r, sc in zip(v.rating, v.scale)]
     for c in ('fa_tile75', 'fa_tiles', 'fa_hf', 'fa_ob', 'fa_obn', 'iso', 'shown'):
         v[c] = pd.to_numeric(v[c], errors='coerce') if c in v else np.nan
     v = fill_from_cache(v, cache)
@@ -266,8 +276,10 @@ def summary(name, r, y, passed, score):
     """one line per model: accuracy, AUC, pass counts per rating class, flags"""
     d = dict(model=name, acc=round(float((passed == y).mean()), 3),
              auc=round(auc(score[y], score[~y]), 3))
-    for c in ('sharp', 'slight', 'soft', 'motion', 'wrongpart'):
+    for c in ('sharp', 'slight', 'soft', 'verysoft', 'motion', 'wrongpart'):
         m = (r.rating == c).values
+        if not m.any() and c == 'verysoft':
+            continue
         d[f'{c} pass'] = f'{int(passed[m].sum())}/{int(m.sum())}'
     d['sharp flagged'] = int((~passed[y]).sum())
     return d
@@ -306,11 +318,11 @@ def part3(v, subject_csv, save, cache):
     v['bkey'] = burst_keys(v, cache)
     print(f'\n=== Part 3: subject context, fa3 rule vs {focus_abs.MODEL_V} bird model on {len(v)} viewer ratings '
           f'({v.bkey.nunique()} bursts) ===')
-    print('bird found near the box, share per rating:', v.groupby('rating').apply(
+    print('bird found near the box, share per rating:', v.groupby('rating_lab').apply(
         lambda x: f'{(x.fa_s_conf > 0).mean():.2f} of {len(x)}', include_groups=False).to_dict())
     order = ['sharp', 'likely', 'wrongpart', 'unsure', 'soft', 'noedge', 'nodata']
     print(f'{focus_abs.MODEL_V} bands vs your ratings (coefficients fitted on these frames: in-sample):')
-    print(pd.crosstab(pd.Categorical(v.band_4, order), v.rating, dropna=False, rownames=['band'], colnames=['your rating']).to_string())
+    print(pd.crosstab(pd.Categorical(v.band_4, order), v.rating_lab, dropna=False, rownames=['band'], colnames=['your rating']).to_string())
     r = v[v.rating.isin(('sharp',) + NEG)].reset_index(drop=True)
     y = (r.rating == 'sharp').values
     g = r.bkey.values
@@ -337,7 +349,7 @@ def part3(v, subject_csv, save, cache):
             summary('fa3 rule, LOBO thresholds', r, y, p3, rank(r.band_3, r.p_now)),
             summary(f'{focus_abs.MODEL_V}, in-sample', r, y, r.band_4.isin(PASS).values, rank(r.band_4, r.p_4)),
             summary(f'{focus_abs.MODEL_V}, LOBO', r, y, p4, s4)]
-    print(f'\nsharp vs not (slight/soft/motion/wrongpart); pass = sharp/likely; AUC over band order, p breaks ties:')
+    print(f'\nsharp vs not (slight/soft/verysoft/motion/wrongpart); pass = sharp/likely; AUC over band order, p breaks ties:')
     print(pd.DataFrame(rows).set_index('model').to_string())
     r['pass_4cv'] = p4
     r['p_4cv'] = P
@@ -385,7 +397,8 @@ def main():
     if len(v):
         print(f'\n=== Part 1: current model on {len(v)} viewer ratings '
               f'({int((v.shown == 0).sum())} blind, {int((v.shown == 1).sum())} with bands shown) ===')
-        print(pd.crosstab(pd.Categorical(v.band_now, order), v.rating, dropna=False, rownames=['band'], colnames=['your rating']).to_string())
+        print(f'ratings per scale: {v.scale.value_counts().to_dict()}')
+        print(pd.crosstab(pd.Categorical(v.band_now, order), v.rating_lab, dropna=False, rownames=['band'], colnames=['your rating']).to_string())
         r = v[v.rating.isin(('sharp',) + NEG)]
         for name, m in (('all', r.index == r.index), ('blind', r.shown == 0), ('shown', r.shown == 1),
                         ('ISO <= 3200', r.iso <= 3200), ('ISO > 3200', r.iso > 3200)):
