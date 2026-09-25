@@ -54,12 +54,12 @@ The protocol from batch 15 on (`../AF-TESTS.md`):
 
 ## 3. Copy and decode
 
-1. Copy the card to the SSD as a new batch folder, `$R52_DATA/batchN/`. Verify the copy by checksum (for example `sha256sum` on the card and the copy).
+1. Copy the card to the second SSD as a new batch folder, `$R52_BATCHES/batchN/` (batches up to 15 are on the first SSD, `$R52_DATA/`). Verify the copy by checksum (for example `sha256sum` on the card and the copy).
 2. Never write into the raw folder.
 3. Decode (run from the repository root):
 
 ```
-python3 core/af_bird.py $R52_DATA/batchN --out cr3/batchN/bird -j 16
+python3 core/af_bird.py $R52_BATCHES/batchN --out cr3/batchN/bird -j 16
 ```
 
 This writes `cr3/batchN/bird_frames.csv`, `bird_summary.txt`, `bird_timeline.png` and `bird_cache.json`. Read `bird_summary.txt` first. Check that the series (settings) are the ones you shot, that the takeoff counts per series are plausible, and that the screen turn and depth of field look right.
@@ -85,7 +85,7 @@ Use `--merge FROM:TO` when one flight was split into two takeoff ids by a stray 
 **A/D lag after near-side reversals:**
 ```
 python3 core/af_reversal.py CSV                                        # strip metric
-python3 core/lens_fd.py $R52_DATA/batchN --out cr3/batchN/lens.csv
+python3 core/lens_fd.py $R52_BATCHES/batchN --out cr3/batchN/lens.csv
 python3 core/af_reversal.py CSV --metric lens --lens cr3/batchN/lens.csv
 ```
 Batches decoded with the current `af_bird.py` have the strip near-end fix. There, add `--accept-edge` to also use strip readings at the strip's end, as the edge-fixed re-analysis did.
