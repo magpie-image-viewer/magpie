@@ -1418,7 +1418,7 @@ class H(BaseHTTPRequestHandler):
             row = RATES.add(p, *rt, q.get('shown'), fr, SCALE.record(p, fr, not q.get('shown')))
             return self.json(dict(ok=True, file=os.path.basename(p), rating=row['rating'], grade=row['grade'],
                                   tags=[t for t in row['tags'].split(';') if t],
-                                  focus=[row['focus_x'], row['focus_y']] if row['focus_x'] != '' else None))
+                                  focus=[int(row['focus_x']), int(row['focus_y'])] if row['focus_x'] != '' else None))
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception as e:
