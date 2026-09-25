@@ -25,13 +25,16 @@ returns False, and stored subject features (backfilled with the detector venv) a
 only rescored.
 
 Environment:
+  R52_DET_BACKEND     auto (default): ncnn on a Vulkan GPU when ncnn and the model's
+                      .ncnn.param/.bin are there, else onnxruntime; ort: onnxruntime
+                      only (field/det_backend.py)
   R52_MODELS          model folder (default DEFAULT_MODEL_DIR)
   R52_SUBJECT_MODEL   model file name(s), comma-separated, first found wins
                       (default: yolo11m-seg.onnx, then the detection-only
                       yolo11m_dyn640.onnx and yolo11m.onnx)
   R52_ORT_PROVIDERS   comma-separated onnxruntime providers in order of preference;
                       default: the available ones among CUDA, ROCm, MIGraphX, DirectML,
-                      OpenVINO, then CPU. A provider that fails to initialise falls
+                      OpenVINO, WebGPU, then CPU. A provider that fails to initialise falls
                       back to CPU.
   R52_ORT_THREADS     intra-op threads per session (default: onnxruntime's choice);
                       set it to 1-2 when many worker processes each hold a session.
@@ -43,12 +46,13 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import tjdec
+from . import det_backend, tjdec
 
 DEFAULT_MODEL_DIR = Path('$R52_DATA/_models')
 DEFAULT_MODELS = ('yolo11m-seg.onnx', 'yolo11m_dyn640.onnx', 'yolo11m.onnx')
 PREFERRED_PROVIDERS = ('CUDAExecutionProvider', 'ROCMExecutionProvider', 'MIGraphXExecutionProvider',
-                       'DmlExecutionProvider', 'OpenVINOExecutionProvider', 'CPUExecutionProvider')
+                       'DmlExecutionProvider', 'OpenVINOExecutionProvider', 'WebGpuExecutionProvider',
+                       'CPUExecutionProvider')
 BIRD = 14                  # COCO class id
 DET_LONG = 640             # detector input, long side (px)
 SEARCH_GROW = 1.5          # search region: box + SEARCH_GROW x box size on every side ...
@@ -91,13 +95,17 @@ def session():
     if os.environ.get('R52_SUBJECT', '1') == '0':
         _failed = True
         return None
+    mp = _model_path()
+    if mp is None:
+        _failed = True
+        return None
+    _sess = det_backend.open_gpu(mp)           # ncnn on a Vulkan GPU (R52_DET_BACKEND), else None
+    if _sess is not None:
+        _info.update(model=mp.name, providers=_sess.get_providers(), fixed=None)
+        return _sess
     try:
         import onnxruntime as ort
     except ImportError:
-        _failed = True
-        return None
-    mp = _model_path()
-    if mp is None:
         _failed = True
         return None
     so = ort.SessionOptions()
