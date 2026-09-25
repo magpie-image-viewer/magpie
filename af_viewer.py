@@ -27,7 +27,9 @@ the AF panel for comparison.
 
 Feedback: the user rates frames in the viewer on rating scale v2 (field/blurscale.py): keys 1-4 grade
 the defocus blur at 100 % (Sharp <= 1.5 px, Slight 1.5-3, Soft 3-6, Very soft > 6 px blur disc), keys
-5-7 are the categories motion / wrong part in focus / no subject. POST /api/rate appends one row per
+5-7 toggle the situation tags motion / wrong part in focus / no subject, which combine with the grade
+(the grade then describes the motion blur, the part that is in focus, or whatever is in focus; an optional
+focus point marks that part in image pixels). POST /api/rate appends one row per
 rating to --ratings (default field/_viewer/ratings_user.csv, last row per file wins, an empty rating
 clears) with a snapshot of the frame's features and band, whether the scores were visible when rating,
 and what the blur-scale panel showed (limits, reference, focus miss per grade; scale = v2, older rows are
@@ -74,7 +76,7 @@ STATIC = os.path.join(HERE, 'viewer')
 DESC_KEYS = ('gdesc', 'bdesc')
 RATINGS_PATH = os.path.join(CACHE_DIR, 'ratings_user.csv')
 RATINGS_PATH_DEFAULT = RATINGS_PATH
-RATINGS = blurscale.LABELS    # scale v2; v1 (rows without scale) had sharp, slight, soft, motion, nobird, wrongpart
+RATINGS = blurscale.LABELS    # scale v2 `rating` values; v1 (rows without scale) had sharp, slight, soft, motion, nobird, wrongpart
 RATE_COLS = ['t', 'path', 'dir', 'file', 'rating', 'shown', 'band', 'fa_p', 'fa_tile75', 'fa_tiles', 'fa_hf', 'fa_sn',
              'fa_ob', 'fa_obn', 'iso', 'box_kind', 'af_boxes', 'es', 'es_rel', 'verdict', 'burst', 'model']
 
@@ -118,6 +120,9 @@ SCALE_COLS = ['scale', 'bs_limits', 'bs_sharp_eff', 'bs_airy_px', 'bs_pitch_um',
               'bs_fd_m', 'bs_fd_src', 'bs_ref', 'miss_sharp_front_mm', 'miss_sharp_back_mm', 'miss_slight_front_mm',
               'miss_slight_back_mm', 'miss_soft_front_mm', 'miss_soft_back_mm']
 RATE_COLS += ['box_backend'] + SCALE_COLS
+# combined ratings (blurscale.RATING_COLS): grade, tags (semicolon-joined, blurscale.TAGS order) and the optional
+# focus point in image pixels; appended last, so a file from before only gets a longer header line again
+RATE_COLS += list(blurscale.RATING_COLS)
 
 
 def set_state_dir(d):
@@ -290,17 +295,33 @@ class Ratings:
             f.write(rest)
         os.replace(tmp, self.path)
 
+    @staticmethod
+    def public(r):
+        """the page's view of a row: the label, and for scale v2 the grade, tags and focus point (rows from before
+        combined ratings get them from the label, blurscale.row_rating)"""
+        g, tags, fp = blurscale.row_rating(r)
+        return dict(rating=r['rating'], grade=g, tags=list(tags), focus=list(fp) if fp else None, t=r['t'],
+                    shown=r['shown'], scale=r.get('scale') or 'v1')
+
     def folder(self, d):
         with self.lock:
-            return {os.path.basename(p): dict(rating=r['rating'], t=r['t'], shown=r['shown'], scale=r.get('scale') or 'v1')
-                    for p, r in self.cur.items() if os.path.dirname(p) == d and r['rating']}
+            return {os.path.basename(p): self.public(r) for p, r in self.cur.items()
+                    if os.path.dirname(p) == d and r['rating']}
 
-    def add(self, path, rating, shown, fr, extra=None):
+    def add(self, path, grade, tags, focus, shown, fr, extra=None):
+        """append one combined rating: grade ('' or a blurscale.GRADE_KEYS key), tags (blurscale.TAGS order),
+        focus ((x, y) image pixels or None). No grade and no tag is a clear: every rating column empty"""
         fr = fr or {}
+        tags = tuple(tags or ())
+        rating = blurscale.rating_label(grade, tags)
+        own = ('t', 'path', 'dir', 'file', 'rating', 'shown', 'model') + blurscale.RATING_COLS
         row = dict(t=time.strftime('%Y-%m-%d %H:%M:%S'), path=path, dir=os.path.basename(os.path.dirname(path)),
                    file=os.path.basename(path), rating=rating, shown=int(bool(shown)), model=focus_abs.MODEL_V,
+                   grade=grade if rating else '', tags=';'.join(tags) if rating else '',
+                   focus_x=int(round(focus[0])) if rating and focus else '',
+                   focus_y=int(round(focus[1])) if rating and focus else '',
                    **{k: '' if fr.get(k) is None else fr.get(k) for k in RATE_COLS
-                      if k not in ('t', 'path', 'dir', 'file', 'rating', 'shown', 'model') and k not in SCALE_COLS})
+                      if k not in own and k not in SCALE_COLS})
         row.update({k: v for k, v in (extra or {}).items() if k in SCALE_COLS})
         row['scale'] = blurscale.SCALE_V
         with self.lock:
@@ -321,6 +342,36 @@ class Ratings:
                 w.writerow(row)
             self.cur[path] = {k: str(v) for k, v in row.items()}
         return row
+
+
+def parse_rating(q, fr=None):
+    """POST /api/rate body -> (grade, tags, focus) for Ratings.add, or an error string.
+    Combined form: {grade: ''|sharp|slight|soft|verysoft, tags: [motion, wrongpart, nosubject], focus: [x, y]|null}
+    (focus in image pixels, inside the frame when its size is known). Single form of older pages: {rating: KEY},
+    a grade or a tag. No grade and no tag clears the rating (the focus point is dropped with it)."""
+    if not any(k in q for k in ('grade', 'tags', 'focus')):
+        r = q.get('rating') or ''
+        if not isinstance(r, str) or (r and r not in RATINGS):
+            return 'unknown rating'
+        return (r, (), None) if r in blurscale.GRADE_KEYS else ('', (r,) if r else (), None)
+    grade = q.get('grade') or ''
+    if not isinstance(grade, str) or (grade and grade not in blurscale.GRADE_KEYS):
+        return 'unknown grade'
+    tags = blurscale.norm_tags(q.get('tags') or [])
+    if tags is None:
+        return 'unknown tag'
+    fp = q.get('focus')
+    if fp is not None:
+        if not isinstance(fp, (list, tuple)) or len(fp) != 2 or \
+                not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in fp):
+            return 'bad focus point'
+        fr = fr or {}
+        w, h = fnum(fr.get('img_w')), fnum(fr.get('img_h'))
+        w, h = (w if math.isfinite(w) and w > 0 else 1e5), (h if math.isfinite(h) and h > 0 else 1e5)
+        if not (0 <= fp[0] <= w and 0 <= fp[1] <= h):
+            return 'focus point outside the frame'
+        fp = (float(fp[0]), float(fp[1]))
+    return grade, tags, fp
 
 
 class BlurScale:
@@ -389,7 +440,10 @@ class BlurScale:
             return dict(kind='crop', path=ov, file=os.path.basename(ov), why='your choice for this folder')
         cur = fmap.get(name) or {}
         with RATES.lock:
-            rated = {os.path.basename(p) for p, r in RATES.cur.items() if os.path.dirname(p) == d and r.get('rating') == 'sharp'}
+            # rated Sharp with no situation tag (a Sharp wrong-part rating describes a part outside the AF box);
+            # v1 rows have no tags, their 'sharp' counts as before
+            rated = {os.path.basename(p) for p, r in RATES.cur.items() if os.path.dirname(p) == d and r.get('rating') == 'sharp'
+                     and ((r.get('scale') or 'v1') == 'v1' or blurscale.focus_pass(r))}
         fl0 = fnum(cur.get('fl'))
         best, bkey = None, None
         for f in st.get('frames') or []:
@@ -1354,13 +1408,17 @@ class H(BaseHTTPRequestHandler):
             if not isinstance(q, dict):
                 return self.json(dict(error='bad JSON'), 400)
             p = STORE.allowed(q.get('p'))
-            rating = q.get('rating') or ''
-            if not p or (rating and rating not in RATINGS):
+            if not p:
                 return self.json(dict(error='bad path or rating'), 400)
             st = STORE.loaded(os.path.dirname(p))
             fr = ((st or {}).get('fmap') or {}).get(os.path.basename(p))
-            RATES.add(p, rating, q.get('shown'), fr, SCALE.record(p, fr, not q.get('shown')))
-            return self.json(dict(ok=True, file=os.path.basename(p), rating=rating))
+            rt = parse_rating(q, fr)
+            if isinstance(rt, str):
+                return self.json(dict(error='bad path or rating: ' + rt), 400)
+            row = RATES.add(p, *rt, q.get('shown'), fr, SCALE.record(p, fr, not q.get('shown')))
+            return self.json(dict(ok=True, file=os.path.basename(p), rating=row['rating'], grade=row['grade'],
+                                  tags=[t for t in row['tags'].split(';') if t],
+                                  focus=[row['focus_x'], row['focus_y']] if row['focus_x'] != '' else None))
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception as e:

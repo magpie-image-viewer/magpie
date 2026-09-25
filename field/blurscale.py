@@ -50,6 +50,57 @@ PATTERNS = (('star', 'Siemens star'), ('text', 'Small print'), ('lines', 'Line p
             ('texture', 'Natural texture'))
 PATTERN_NAMES = dict(PATTERNS)
 
+# ---- combined ratings ----
+# A scale v2 rating is one optional blur grade plus any set of situation tags (the CATEGORIES). What the grade
+# measures depends on the tags:
+#   no tag     the sharpness of the intended subject (the AF box);
+#   motion     the size of the motion blur, on the same disc scale;
+#   wrongpart  the sharpness of the part that IS in focus (optionally marked with a focus point);
+#   nosubject  the sharpness of whatever is in focus (optionally marked with a focus point).
+# The ratings CSV keeps the single `rating` column for older readers: the grade when there is one, else the first
+# tag in TAGS order. Rows written before combined ratings only have `rating`; row_rating() derives grade and tags
+# from it, so both kinds read the same.
+GRADE_KEYS = tuple(k for k, _ in GRADES)
+TAGS = tuple(k for k, _ in CATEGORIES)
+RATING_COLS = ('grade', 'tags', 'focus_x', 'focus_y')    # ratings CSV columns of combined ratings (af_viewer)
+
+
+def rating_label(grade, tags):
+    """the ratings CSV `rating` value of a combined rating: the grade, else the first tag, else '' (cleared)"""
+    return grade or (tags[0] if tags else '')
+
+
+def norm_tags(tags):
+    """tags as a tuple in TAGS order without duplicates, or None when one is unknown. Accepts a list or a
+    semicolon-joined string"""
+    if isinstance(tags, str):
+        tags = [t for t in tags.split(';') if t]
+    if not isinstance(tags, (list, tuple, set)) or not all(isinstance(t, str) for t in tags):
+        return None
+    if not set(tags) <= set(TAGS):
+        return None
+    return tuple(t for t in TAGS if t in tags)
+
+
+def row_rating(row):
+    """(grade, tags, focus) of a ratings CSV row (a dict of strings); focus is (x, y) in image pixels or None.
+    Scale v1 rows (no scale value) give ('', (), None): v1 grades do not mean v2 grades, so the caller keeps
+    their `rating` label"""
+    if (row.get('scale') or 'v1') == 'v1':
+        return '', (), None
+    grade, tags = row.get('grade') or '', norm_tags(row.get('tags') or '') or ()
+    if not grade and not tags:                  # written before combined ratings: only the single label
+        r = row.get('rating') or ''
+        grade, tags = (r, ()) if r in GRADE_KEYS else ('', (r,)) if r in TAGS else ('', ())
+    fx, fy = _f(row.get('focus_x')), _f(row.get('focus_y'))
+    return grade, tags, (fx, fy) if math.isfinite(fx) and math.isfinite(fy) else None
+
+
+def focus_pass(row):
+    """True when a scale v2 row says the intended subject is sharp: grade sharp and no situation tag"""
+    g, t, _ = row_rating(row)
+    return g == 'sharp' and not t
+
 
 def limits(cfg=None):
     """the grade limits (a, b, c) in px: config.json "blur_limits" when it is valid, else LIMITS_PX"""
