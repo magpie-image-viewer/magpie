@@ -179,6 +179,8 @@ def serve_in_thread(sess):
     from multiprocessing.connection import Listener
     if not isinstance(sess, NcnnSession) or os.environ.get('R52_DET_SHARE', '1') == '0':
         return None
+    if sys.platform == 'win32':     # no AF_UNIX listener in multiprocessing: each worker opens its own
+        return None
     key = secrets.token_bytes(16)
     addr = os.path.join(tempfile.mkdtemp(prefix='r52det_'), 'sock')
     lst = Listener(addr, family='AF_UNIX', authkey=key)
