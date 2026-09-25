@@ -9,11 +9,21 @@ Inputs:
   * the ratings the user gives in the viewer (af_viewer.py appends them with a snapshot of the frame's
     focus_abs features). Last row per file wins, an empty rating is a cleared one. Two scales:
     v1 (rows without a `scale` value, keys 1-6: sharp / slight = slightly soft / soft / motion /
-    nobird / wrongpart) and v2 (scale = v2, keys 1-7: sharp / slight / soft / verysoft graded by
-    blur size at 100 %, then motion / wrongpart / nosubject). v1 'nobird' is read as 'nosubject'.
-    Only 'sharp' is a pass in both scales; slight, soft, verysoft, motion and wrongpart are not
-    sharp; nosubject is left out. The crosstabs show v1 grades as 'soft(v1)' etc., so v1 soft and
-    v2 soft stay apart.
+    nobird / wrongpart) and v2 (scale = v2): an optional grade by blur size at 100 % (sharp / slight
+    / soft / verysoft, keys 1-4) combined with any set of the situation tags motion / wrongpart /
+    nosubject (keys 5-7), in the columns grade and tags; v2 rows written before combined ratings
+    only have the single `rating` label, which field/blurscale.row_rating turns into a grade or a
+    tag. v1 'nobird' is read as 'nosubject'.
+    The focus question (is the intended subject in the AF box sharp?) takes the rating's class: a
+    tag decides it (nosubject, then wrongpart, then motion), else the grade. Only 'sharp' with no
+    tag is a pass in both scales; slight, soft, verysoft, motion and wrongpart are not sharp;
+    nosubject is left out, as before. The crosstabs show v1 grades as 'soft(v1)' etc., so v1 soft
+    and v2 soft stay apart.
+
+Sharp-detail samples: every current rating with a grade, whatever its tags, as a table for the C++
+sharpness library (a wrong-part frame is still a graded sample of the part that is in focus). The
+summary is printed after part 1; --samples FILE writes the table (columns in SAMPLE_COLS, see
+docs/viewer/FOCUS-MODEL.md#sharp-detail-samples).
 
 Part 1 tests the CURRENT coefficients on the viewer ratings, which the model has
 not seen: AUC (sharp vs slight / soft / very soft / motion / wrong part), rating mix per band, split
@@ -51,7 +61,7 @@ import numpy as np, pandas as pd
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, REPO)
-from field import focus_abs  # noqa: E402
+from field import blurscale, focus_abs  # noqa: E402
 
 ANCHOR = $R52_RAWS/park1-work/anchor/focus_abs_rated.csv'
 RAW = $R52_RAWS/park1'
@@ -104,13 +114,37 @@ def fill_from_cache(v, cache):
     return v
 
 
+def focus_class(label, scale, grade, tags):
+    """the rating's answer to the focus question: v1 its label ('nobird' = 'nosubject'); v2 a tag when there is one
+    (nosubject, then wrongpart, then motion), else the grade"""
+    if scale == 'v1':
+        return 'nosubject' if label == 'nobird' else label
+    for t in ('nosubject', 'wrongpart', 'motion'):
+        if t in tags:
+            return t
+    return grade or label
+
+
 def load_viewer(path, cache=None):
-    v = pd.read_csv(path, dtype={'rating': str, 'scale': str}).fillna({'rating': ''})
+    txt = {c: str for c in ('rating', 'scale', 'grade', 'tags', 'bs_limits', 'bs_ref', 'af_boxes')}
+    v = pd.read_csv(path, dtype=txt)
+    for c in txt:
+        v[c] = v[c].fillna('') if c in v else ''
     v = v.groupby('path').tail(1)
     v = v[v.rating != ''].copy()
-    # rating scale: rows written before v2 have no scale value (v1); v1 'nobird' = v2 'nosubject'
-    v['scale'] = v['scale'].fillna('v1').replace('', 'v1') if 'scale' in v else 'v1'
-    v['rating'] = v.rating.replace('nobird', 'nosubject')
+    # rating scale: rows written before v2 have no scale value (v1); v2 rows carry grade + tags (combined ratings)
+    # or, before those, only the single label (blurscale.row_rating derives grade and tags from it)
+    v['scale'] = v['scale'].replace('', 'v1')
+    gtf = [blurscale.row_rating(dict(rating=r, scale=sc, grade=g, tags=t, focus_x=fx, focus_y=fy))
+           for r, sc, g, t, fx, fy in zip(v.rating, v.scale, v.grade, v.tags,
+                                          v.get('focus_x', pd.Series('', index=v.index)),
+                                          v.get('focus_y', pd.Series('', index=v.index)))]
+    v['label'] = v.rating
+    v['grade'] = [g if sc == 'v2' else (r if r in GRADES_V else '') for (g, _, _), r, sc in zip(gtf, v.rating, v.scale)]
+    v['tags'] = [';'.join(t) for _, t, _ in gtf]
+    v['focus_x'] = [f[0] if f else np.nan for _, _, f in gtf]
+    v['focus_y'] = [f[1] if f else np.nan for _, _, f in gtf]
+    v['rating'] = [focus_class(r, sc, g, t) for r, sc, (g, t, _) in zip(v.rating, v.scale, gtf)]
     v['rating_lab'] = [f'{r}(v1)' if sc == 'v1' and r in GRADES_V else r for r, sc in zip(v.rating, v.scale)]
     for c in ('fa_tile75', 'fa_tiles', 'fa_hf', 'fa_ob', 'fa_obn', 'iso', 'shown'):
         v[c] = pd.to_numeric(v[c], errors='coerce') if c in v else np.nan
@@ -122,7 +156,42 @@ def load_viewer(path, cache=None):
     return v
 
 
-SUBJECT_CSV = $R52_RAWS/park1-work/focus_abs/park1_subject.csv'
+# sharp-detail samples (--samples): one row per current rating with a grade, for the C++ sharpness library
+SAMPLE_COLS = ['path', 'dir', 'file', 'scale', 'grade', 'tags', 'region', 'focus_x', 'focus_y', 'af_boxes', 'box_kind',
+               'iso', 'shown', 'band', 'fa_p', 'bs_limits', 'bs_sharp_eff', 'bs_airy_px', 'bs_pitch_um', 'bs_fl', 'bs_fnum',
+               't']
+
+
+def detail_samples(v):
+    """every rating with a grade, with where the graded detail is: region 'point' (the user's focus point, image
+    pixels like af_boxes), 'afbox' (no wrongpart / nosubject tag: the grade describes the subject in the AF box; with
+    the motion tag it is the size of the motion blur there) or 'unmarked' (wrongpart / nosubject without a point: the
+    graded part is somewhere in the frame)"""
+    d = v[v.grade != ''].copy()
+    tagset = d.tags.str.split(';')
+    away = tagset.apply(lambda t: 'wrongpart' in t or 'nosubject' in t)
+    d['region'] = np.where(d.focus_x.notna(), 'point', np.where(away, 'unmarked', 'afbox'))
+    for c in SAMPLE_COLS:
+        if c not in d:
+            d[c] = np.nan
+    return d[SAMPLE_COLS].reset_index(drop=True)
+
+
+def print_samples(sm, out=None):
+    print(f'\n=== Sharp-detail samples: {len(sm)} ratings with a grade (any tag) ===')
+    if len(sm):
+        print(pd.crosstab([sm.scale, sm.grade], sm.region).to_string())
+        print('tags:', sm.tags.replace('', '(no tag)').value_counts().to_dict())
+    if out:
+        sm.to_csv(out, index=False)
+        print(f'written to {out}')
+
+
+SUBJECT_DIR = $R52_RAWS/park1-work/focus_abs'
+# subject features of park1 (subject_park1.py): the f7 backfill has the fa4 edge fit fa_s_bf25; the older
+# park1_subject.csv predates fa4, so part 3 cannot use it (it would recompute every frame, which needs the detector)
+SUBJECT_CSV = next((p for p in (f'{SUBJECT_DIR}/park1_subject_f7.csv', f'{SUBJECT_DIR}/park1_subject.csv')
+                    if os.path.exists(p)), f'{SUBJECT_DIR}/park1_subject.csv')
 PASS = ('sharp', 'likely')
 # the user's reference frames (park1/100EOSR5; other shoots reuse these file names): first wrong-part set,
 # missed sharp, burst 32 (all rated wrong part)
@@ -132,6 +201,7 @@ REF_DIR = RAW + '/100EOSR5'
 BAND_RANK = dict(sharp=5, likely=4, unsure=3, soft=2, noedge=1, wrongpart=0, nodata=-1)
 S3 = (1.7, 1.5, 0.9)          # fa3 subject rule (S_SOFT, S_SHARP, S_COV), for the comparison
 LAM = 1.0                     # ridge penalty of the fa4 combiner (standardised features)
+MIN_FIT = 8                   # fewest training frames (with both classes) for one P_COEF submodel
 
 
 def compute_subject(paths):
@@ -232,6 +302,9 @@ def fit_sets(lp, ob, bf, bb, y, tr):
                 cols = [x for x, k in ((lp, hb), (ob, ho)) if k] + [e]
                 X = np.c_[tuple(cols)]
                 m = tr & np.isfinite(X).all(1)
+                if m.sum() < MIN_FIT or y[m].all() or not y[m].any():
+                    out[(edge, hb, ho)] = None        # too few frames, or one class only: no fit (was a singular matrix)
+                    continue
                 b0, w, _ = fit_raw(X[m], y[m])
                 w = list(w)
                 out[(edge, hb, ho)] = (b0, w.pop(0) if hb else 0.0, w.pop(0) if ho else 0.0, w.pop(0))
@@ -246,6 +319,8 @@ def p_sets(P, lp, ob, bf, bb):
         if not np.isfinite(e):
             continue
         hb, ho = int(np.isfinite(lp[i])), int(np.isfinite(ob[i]))
+        if P[(edge, hb, ho)] is None:
+            continue
         b0, wb, wo, we = P[(edge, hb, ho)]
         z = b0 + (wb * lp[i] if hb else 0) + (wo * ob[i] if ho else 0) + we * e
         out[i] = 1 / (1 + np.exp(-z))
@@ -295,6 +370,17 @@ def part3(v, subject_csv, save, cache):
     if 'fa_s_bf25' not in s:       # made before fa4: the boundary edge fit must be recomputed
         print(f'{subject_csv} has no fa_s_bf25 (pre-fa4): recomputing the rated frames')
         s = s.iloc[0:0]
+    keys = ['subj_box'] + list(focus_abs.SUBJECT_KEYS)
+    # frames missing from the subject CSV keep the snapshot the viewer stored with the rating (rows rated with the
+    # detector on carry the fa4 features)
+    snap = v[['path'] + [k for k in keys if k in v]]
+    if 'fa_s_conf' in snap:            # detector ran; fa4 edge fit present, or no bird boundary to fit it on
+        num = lambda c: pd.to_numeric(snap[c], errors='coerce') if c in snap else pd.Series(np.nan, index=snap.index)
+        ok = num('fa_s_conf').notna() & (num('fa_s_bf25').notna() | ~(num('fa_s_bbn') >= focus_abs.OB_MIN_N))
+        snap = snap[ok & ~snap.path.isin(set(s.path))]
+        if len(snap):
+            print(f'{len(snap)} rated frames take the subject features stored with their rating')
+            s = pd.concat([s, snap], ignore_index=True)
     have = set(s.path)
     miss = [p for p in v.path if p not in have]
     if miss:
@@ -308,7 +394,6 @@ def part3(v, subject_csv, save, cache):
         else:
             print('  no detector in this Python (onnxruntime / model missing): those frames keep the box-only band')
     s = s.drop_duplicates('path', keep='last')
-    keys = ['subj_box'] + list(focus_abs.SUBJECT_KEYS)
     v = v.drop(columns=[k for k in keys if k in v]).merge(s[['path'] + [k for k in keys if k in s]], on='path', how='left')
     for k in focus_abs.SUBJECT_KEYS:
         v[k] = pd.to_numeric(v[k], errors='coerce') if k in v else np.nan
@@ -368,6 +453,10 @@ def part3(v, subject_csv, save, cache):
     print(bad[['path', 'rating', 'band_now', 'band_3', 'band_4', 'p_4cv', 'fa_s_conf', 'fa_s_ob25', 'fa_s_bf25', 'fa_s_bb']]
           .sort_values('path').round(2).to_string(index=False))
     # full-data coefficients for focus_abs.py
+    if not has.any():
+        print(f'\nno rated frame has subject features with a bird boundary: no P_COEF refit. Point --subject at a '
+              f'subject CSV with fa_s_bf25 (subject_park1.py with fa4), or run under the detector Python.')
+        return
     lp, ob, bf, bb = fa4_arrays(r)
     C = fit_sets(lp, ob, bf, bb, y, has)
     print(f'\nrefit on {int(has.sum())} frames with a bird boundary ({int((has & np.isfinite(bf)).sum())} with the edge fit, '
@@ -375,7 +464,7 @@ def part3(v, subject_csv, save, cache):
           f'paste into field/focus_abs.py and bump MODEL_V:')
     print('P_COEF = {')
     for k, c in C.items():
-        print(f"    {k!r}: ({', '.join(f'{x:.4f}' for x in c)}),")
+        print(f"    {k!r}: ({', '.join(f'{x:.4f}' for x in c)}),"if c else f'    # {k!r}: too few frames to fit, keep the current entry')
     print('}')
 
 
@@ -390,6 +479,7 @@ def main():
                     help='frame cache for rated frames whose ratings row has no feature snapshot')
     ap.add_argument('--subject', default=SUBJECT_CSV, help='subject features (subject_park1.py output)')
     ap.add_argument('--subject-save', help='write the subject features incl. the ones computed here to this CSV')
+    ap.add_argument('--samples', help='write the sharp-detail samples (every rating with a grade) to this CSV')
     a = ap.parse_args()
     v = load_viewer(a.ratings, a.cache) if os.path.exists(a.ratings) else pd.DataFrame()
     print(f'model {focus_abs.MODEL_V}: B0, B_TILE, B_HF, B_ISO = {focus_abs.B0}, {focus_abs.B_TILE}, {focus_abs.B_HF}, {focus_abs.B_ISO}')
@@ -419,6 +509,11 @@ def main():
             print('\ndisagreements (band vs your rating):')
             print(bad[['dir', 'file', 'iso', 'box_kind', 'rating', 'band_now', 'p_now', 'fa_tile75', 'fa_tiles', 'fa_hf', 'fa_ob', 'shown']]
                   .sort_values('p_now').round(3).to_string(index=False))
+        v2 = v[v.scale == 'v2']
+        if len(v2):
+            print('\nscale v2 ratings, grade by tags (combined ratings):')
+            print(pd.crosstab(v2.grade.replace('', '(no grade)'), v2.tags.replace('', '(no tag)')).to_string())
+        print_samples(detail_samples(v), a.samples)
     else:
         print(f'\nno viewer ratings yet in {a.ratings}')
 
