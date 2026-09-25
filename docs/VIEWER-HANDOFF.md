@@ -1,3 +1,5 @@
+> The maintained viewer documentation is [docs/viewer/](viewer/README.md). This handoff is a build history; where it disagrees with the code, docs/viewer/ is current.
+
 # Handoff: browser CR3 viewer with Canon AF overlay (2026-09-25)
 
 Read this first in a new chat about the viewer. The research handoff is `HANDOFF.md`, and it points here.

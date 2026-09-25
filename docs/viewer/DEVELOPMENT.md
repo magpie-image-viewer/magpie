@@ -1,0 +1,158 @@
+# AF viewer development
+
+Notes for changing `af_viewer.py`, `viewer/index.html` and the `field/` modules they use. Read [ARCHITECTURE.md](ARCHITECTURE.md) first.
+
+## Contents
+
+- [Ground rules](#ground-rules)
+- [CACHE_V and MODEL_V](#cache_v-and-model_v)
+- [Adding a frame column](#adding-a-frame-column)
+- [Testing](#testing)
+- [Headless Chrome](#headless-chrome)
+
+## Ground rules
+
+- **Never write raws.** No code may write, rename, touch or delete anything under the browsed roots. Test scripts must not either: no `touch` to force a re-analysis, no copies of CR3 files into `/home` (it is nearly full). If a test needs a changed file, use a copy on scratch storage outside the repository and outside `/home`.
+- **Never point tests at folders that hold blind-rating keys.** The rater folders under $R52_RAWS/park1-work/` (`park_blind`, `park_blind/stage2`, `park_blind2`) have their answer keys in `park/` and `perched/`. Do not use `park1-work` or any of its subfolders as a viewer root, do not open those key files in a test, and never copy keys into the repository. Use $R52_RAWS/park1` (the raws) as the test root.
+- **Do not touch the live viewer.** The user's viewer runs on port 8052 and writes `field/_viewer/` in the main checkout. Test on another port, with a scratch ratings file, preferably from a git worktree (which has its own `field/_viewer/`).
+- **Never set a real cull root in a test.** `--cull-root` and `POST /api/cull/root` save the root in `config.json`. Use an empty scratch folder on tmpfs, and delete `config.json` and `culls.csv` afterwards.
+- **Stop test processes by PID.** Record the PID when you start a test server or browser and kill that PID. Do not use `pkill -f` with a pattern, which can match other processes, including the live viewer.
+- **User ratings are the ground truth.** The only human ratings are the user's own: the anchor rounds and `field/_viewer/ratings_user.csv`. The blind raters in the research documents are Claude agents; call their ratings agent ratings.
+
+## CACHE_V and MODEL_V
+
+| Change | Bump | Why |
+|---|---|---|
+| New or changed per-frame measurement in `field/frame.py`, `field/sharp.py`, `field/meta.py` or the `focus_abs` feature functions (`tile75`, `hf_snr`, `noise_sigma`, `outline_blur`, `measure`) | `CACHE_V` in `af_field.py` | Cached rows hold the old values or lack the column. The new key forces every frame to be analysed again. |
+| Change in how AF boxes are decoded or scaled | `CACHE_V` | `af_boxes` is stored in the row. |
+| `focus_abs` coefficients (`B0`, `B_TILE`, `B_HF`, `B_ISO`), `BANDS` thresholds, `OB_SOFT`, `OB_MIN_N`, or the logic of `classify` | `MODEL_V` in `field/focus_abs.py` | `rescore` recomputes `fa_p` and the band from the stored features on every folder build, so no re-analysis is needed. `MODEL_V` is stored with each new rating, so `refit.py` and later analyses can tell which model the user saw. |
+| Change in `field/burst.py` (bursts, box behaviour, focus distance, old verdict) | none | `B.analyse` runs on every folder build. Restart the server. |
+| Change in `Store.score` (ranking, best frame) | none | Runs on every folder build. |
+| Change in `viewer/index.html` only | none | Served with `no-cache`; reload the page. |
+
+Notes:
+
+- A `CACHE_V` bump also invalidates the field tool's caches (`field/*/cache.json`), because they share the key format. The old rows stay in the files and are ignored. The first load of each folder after the bump takes as long as a first-time analysis.
+- Record each bump in the comment next to the constant: `CACHE_V = 'f5'     # f4: ...; f5: + outline blur fa_ob, fa_obn`.
+- After a `MODEL_V` bump, also update the band-purity comment next to `BANDS` and the AUC figures in the docstring of `focus_abs.py` if they changed, and update [FOCUS-MODEL.md](FOCUS-MODEL.md).
+- The server holds each folder's analysis in memory until its files change. Every change above except the page needs a server restart to take effect.
+
+## Adding a frame column
+
+A frame column travels through up to five places. Take them in order:
+
+1. **Compute it.**
+   - A pixel or metadata measure goes in `field/frame.py` (`analyse`) or a helper it calls, and needs a `CACHE_V` bump.
+   - A value derived from other columns in the burst context goes in `field/burst.py` (`analyse`) and needs no bump.
+   - A value derived from the stored `focus_abs` features that must follow refits goes in `rescore` in `af_viewer.py`.
+2. **Rescore, if it depends on model constants.** `rescore` fills in missing feature columns with NaN (its first loop), so old cache rows do not break it. Add the new stored feature to that loop if `classify` needs it, and pass it to `classify`. Remember that a row from an older cache will have NaN there.
+3. **Send it to the page.** Add the column name to `FRAME_COLS` in `af_viewer.py`. `Store.score` sends only the listed columns that exist. For a burst-level value, add it to `BURST_COLS` and compute it in `B.summarise`.
+4. **Show it.** Add a row in `afPanel` (and, if useful, `renderInfo`) in `viewer/index.html`. Use `fmt` and `esc`. Rows whose value is `undefined`, `null` or empty are dropped by `kv`. Put model outputs inside the `sc ? ... : ''` part so they stay hidden in blind mode.
+5. **Snapshot it with ratings, if it matters for refits.** Add the column to `RATE_COLS`. `Ratings.add` copies every `RATE_COLS` entry from the frame row, except `t`, `path`, `dir`, `file`, `rating`, `shown` and `model`.
+
+**The ratings header rewrite.** On the next start, `Ratings.__init__` sees that the file's header differs from `RATE_COLS` and rewrites the whole file with the new header. Existing rows get an empty value in the new column. Be careful:
+
+- Removing or renaming a column in `RATE_COLS` drops that column's data from the file for good, because the rewrite uses `extrasaction='ignore'`.
+- The rewrite writes the file in place, not through a temporary file.
+- `ratings_user.csv` is the user's ground truth and is tracked in git. Commit it before a change to `RATE_COLS`, and check `git diff` after the first start.
+
+## Testing
+
+### A test server
+
+Run from a git worktree, so that the test server writes its own `field/_viewer/` and not the live one:
+
+```sh
+cp field/_viewer/ratings_user.csv /tmp/scratch/ratings_test.csv       # or start from an empty file
+python3 af_viewer.py $R52_RAWS/park1 \
+    --host 127.0.0.1 --port 8073 --ratings /tmp/scratch/ratings_test.csv -j 4 \
+    2> /tmp/scratch/server.log &
+echo $!                                                                 # note the PID, kill it by PID later
+```
+
+- `--host 127.0.0.1` keeps the test server off the LAN.
+- `--port` must not be 8052.
+- `--ratings` must point at a scratch copy, never the real file.
+- Do not pass `--cull-root` with a real folder.
+
+**Reusing the analysis.** A fresh worktree has no cache, so every folder would be analysed from scratch. The server reads every `field/*/cache.json` as a read-only seed. To reuse the main checkout's field-tool cache, create an ignored folder in the worktree whose `cache.json` is a symbolic link to it, for example `field/park1/cache.json` pointing at `<repo>/field/park1/cache.json`. The server never writes seed files; its own rows go to the worktree's `field/_viewer/cache.json`. Remove the link when you are done.
+
+### API checks with curl
+
+```sh
+B=http://127.0.0.1:8073
+$R52_RAWS/park1/100EOSR5
+curl -s "$B/api/tree" | head -c 300
+curl -s "$B/api/folder?d=$D" | python3 -c 'import json,sys; r=json.load(sys.stdin); print(r["state"], r["done"], r["total"])'
+curl -s -o /dev/null -w '%{http_code} %{size_download}\n' "$B/api/thumb?p=$D/R52_6469.CR3"
+curl -s -o /dev/null -w '%{http_code}\n' "$B/api/folder?d=/etc"                      # expect 403
+curl -s -X POST -d '{"p":"/etc/passwd","rating":"sharp"}' "$B/api/rate"               # expect 400
+```
+
+Once `state` is `done`, the frames can be checked directly, for example the band, `fa_p`, `fa_ob`, `fa_obn` and `rank` of R52_6469.
+
+### Culling checks
+
+Use an empty scratch folder on tmpfs (not under `/home`) as the cull root, and set it through the API on the test server only:
+
+```sh
+mkdir -p /tmp/scratch/cullroot
+curl -s -X POST -d '{"root":"/tmp/scratch/cullroot"}' "$B/api/cull/root"
+curl -s -X POST -d "{\"path\":\"$D/R52_6476.CR3\",\"dest\":\"keepers\",\"new\":true}" "$B/api/cull"   # copied
+curl -s -X POST -d "{\"path\":\"$D/R52_6476.CR3\",\"dest\":\"keepers\"}" "$B/api/cull"               # already
+curl -s -X POST -d "{\"path\":\"$D/R52_6476.CR3\",\"dest\":\"../x\"}" "$B/api/cull"                  # 400
+```
+
+The folder must have been loaded through `/api/folder` first, otherwise the copy returns 403. Afterwards:
+
+1. Kill the server by PID.
+2. Delete the scratch cull root.
+3. Delete the worktree's `field/_viewer/config.json` and `field/_viewer/culls.csv`.
+
+## Headless Chrome
+
+The page can be driven and screenshotted with headless Chrome and the DevTools protocol. Use a profile directory and a debugging port of your own:
+
+```sh
+google-chrome-stable --headless=new --no-first-run --no-default-browser-check --disable-gpu \
+    --user-data-dir=/tmp/scratch/chrome --remote-debugging-port=9377 --window-size=1366,768 about:blank &
+echo $!                                                    # the browser PID, kill it by PID later
+```
+
+A minimal driver for Node 22 or later, which has a global `WebSocket`:
+
+```js
+// shot.mjs: node shot.mjs URL OUT.png
+import fs from 'fs';
+const [url, out] = process.argv.slice(2);
+const tabs = await (await fetch('http://127.0.0.1:9377/json')).json();
+const ws = new WebSocket(tabs.find(t => t.type === 'page').webSocketDebuggerUrl);
+await new Promise(r => (ws.onopen = r));
+let id = 0; const pend = {};
+ws.onmessage = m => { const d = JSON.parse(m.data); if (pend[d.id]) { pend[d.id](d.result); delete pend[d.id]; } };
+const cmd = (method, params = {}) => new Promise(r => { pend[++id] = r; ws.send(JSON.stringify({ id, method, params })); });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const KC = { Enter: 13, Escape: 27, PageDown: 34, PageUp: 33, ArrowRight: 39, ArrowLeft: 37, ArrowUp: 38, ArrowDown: 40 };
+const key = async k => { for (const type of ['keyDown', 'keyUp'])
+  await cmd('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: KC[k] || k.toUpperCase().charCodeAt(0),
+                                        text: type === 'keyDown' && k.length === 1 ? k : undefined }); };
+await cmd('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
+await cmd('Page.navigate', { url: 'about:blank' }); await sleep(300);     // a hash-only change would not reload
+await cmd('Page.navigate', { url }); await sleep(6000);                  // wait for the folder to load
+await key('Enter'); await sleep(2500);                                   // open the viewer
+const r = await cmd('Runtime.evaluate', { expression: 'JSON.stringify({file: S.view[S.sel].file, band: S.view[S.sel].band})', returnByValue: true });
+console.log(r.result.value);
+fs.writeFileSync(out, Buffer.from((await cmd('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+ws.close();
+```
+
+Run it as, for example, `node shot.mjs 'http://127.0.0.1:8073/#d=%2Fdata%2Fr52-raws%2Fpark1%2F100EOSR5&f=R52_6469.CR3' viewer.png`.
+
+Tips:
+
+- The URL fragment `#d=FOLDER&f=FILE` selects a folder and frame directly.
+- `Runtime.evaluate` can read the page state (`S`, `V`, `FS`, `CU`) to check what a key did.
+- To catch page errors, enable `Runtime` and listen for `Runtime.exceptionThrown`.
+- `onKey` matches `e.key`, so send the key name exactly as the browser reports it (`Enter`, `Escape`, `ArrowRight`, `PageDown`, `b`, `B`).
+- Screenshots for the docs go in `docs/viewer/img/`. Keep them small (quantised PNG) and the folder under about 2 MB.
+- When done, kill the browser by the PID you noted and delete the profile directory.
