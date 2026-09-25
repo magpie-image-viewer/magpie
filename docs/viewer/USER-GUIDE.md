@@ -22,12 +22,12 @@ This guide covers everyday use of `af_viewer.py`. Every behaviour described here
 ```sh
 PY=$R52_DATA/_venv_gpu/bin/python
 $PY af_viewer.py ROOT [ROOT ...] [--host HOST] [--port PORT] [--ratings CSV] [--cull-root DIR] [-j N] \
-    [--det-mode exact|fast] [--det-jobs N] [--state-dir DIR]
+    [--det-mode exact|fast] [--det-jobs N] [--detector on|off] [--box-backend auto|cpp|python|numpy] [--state-dir DIR]
 ```
 
 On Linux, `./viewer.sh start [ROOT ...] [-- OPTIONS]` runs it in the background with the right Python, a log (`field/_viewer/viewer.log`) and a PID file; `./viewer.sh stop` stops it cleanly. The script's header lists its commands and environment variables (`R52_PY`, `R52_PORT`, `R52_HOST`, `R52_STATE`).
 
-Start it with a Python that has the bird detector (`_venv_gpu` on this machine, with ncnn and onnxruntime; see [INSTALL.md section 6](../INSTALL.md#6-optional-bird-detector-onnxruntime)). With the system `python3` the viewer still works, but only the box-only analysis runs: frames get no subject features, so there is no *wrong part sharp* band and no subject-context correction unless a seed cache already has them.
+The viewer works for any subject. The box-based sharpness measurement is the core; the subject detector is an optional second stage whose current model (YOLO11, COCO class *bird*) looks for birds only. For birds, start it with a Python that has the detector (`_venv_gpu` on this machine, with ncnn and onnxruntime; see [INSTALL.md section 6](../INSTALL.md#6-optional-bird-detector-onnxruntime)). For other subjects, start it with `--detector off`: the bands are then box-only, and a frame is never capped because the detector found no bird. With the system `python3` the viewer still works, but only the box-only analysis runs: frames get no subject features, so there is no subject-based *wrong part sharp* band and no subject-context correction unless a seed cache already has them.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -38,11 +38,14 @@ Start it with a Python that has the bird detector (`_venv_gpu` on this machine, 
 | `--cull-root` | none | An existing folder that C C copies go into. It is saved in `field/_viewer/config.json`, so you need it only once; a later `--cull-root` replaces the saved one. It must be an absolute path to an existing folder (a relative path is made absolute first), and it must not lie inside a browsed root. The server exits with an error if it fails these checks. |
 | `-j` | CPU count minus 2 (at least 1) | Number of worker processes for the box-only analysis (pass 1). |
 | `--det-mode` | `fast` | Detector pass: `fast` runs ncnn in fp16 on the GPU (without an ncnn GPU, the INT8 model on the CPU); `exact` runs fp32, which gives the same results as the backfill script `subject_park1.py`. The choice is saved in `config.json`. The environment variable `R52_DET_MODE` overrides the saved value; `--det-mode` overrides both. See [Detector mode](#detector-mode). |
-| `--det-jobs` | 8 with a shared ncnn GPU session, 2 with one session per worker, CPU count minus 2 on onnxruntime | Number of detector worker processes (pass 2). `0` turns the detector pass off. |
+| `--det-jobs` | 8 with a shared ncnn GPU session, 2 with one session per worker, CPU count minus 2 on onnxruntime | Number of detector worker processes (pass 2). `0` stops the detector pass; detector results already in the journal or a seed cache are still used. |
+| `--detector` | `on` | `off` turns the subject detector stage off: no pass 2, and stored detector results are ignored, so every band is box-only. Use it for subjects other than birds. The environment variable `R52_DETECTOR=off` does the same, and so does the older `R52_SUBJECT=0`. Not saved in `config.json`. `on` only means the detector is tried: without ncnn or onnxruntime and the model it stays off. |
+| `--box-backend` | `auto` | Which implementation computes the box features in pass 1: `python`, `numpy` or `cpp` (reserved). `auto` picks the fastest one that works. The choice is saved in `config.json`. The environment variable `R52_BOX_BACKEND` overrides the saved value; `--box-backend` overrides both. See [Box backend](#box-backend). |
 | `--state-dir` | `field/_viewer` | Folder for the viewer's own files: cache, detector journal, config, cull log and (unless `--ratings` is given) ratings. Point it at a scratch folder for tests. |
 
 At startup the server prints to stderr:
 
+- the box backend in use, the one requested, and why it was chosen (for example `box backend: python (requested auto): r52fb loaded from ...`);
 - the detector pass: its mode, backend, model and number of workers, or `off` with the reason;
 - how many cached rows it found under the roots;
 - how many detector results the journal holds (and how many lines it skipped, if a crash left a partial line);
@@ -56,10 +59,12 @@ The viewer serves files whose names end in `.cr3`, `.jpg` or `.jpeg` (case does 
 
 A folder is analysed in two passes. You can browse and view frames while both run.
 
-1. **Pass 1, box-only analysis.** Frames are analysed in file-name order without the bird detector: AF overlay, box behaviour, bursts and the box-only band. The first results show after about 3 s. Every 2 s the frames analysed so far are grouped into bursts and scored, and the grid, panels and filmstrip update in place. Your selection and scroll position stay where they are. The toolbar shows `analysing N/M` with a blue bar. A frame that is not analysed yet can still be viewed; its panel says *Not analysed yet*. Pass 1 takes about 2 minutes for a 3,500-frame folder.
-2. **Pass 2, bird detector.** When pass 1 of the folder is done, the detector runs on every frame with a single subject box that has no detector result yet. It starts at the frame you are looking at and runs forward, wrapping at the end of the folder. When you move to another frame, it continues from there. The toolbar shows `detector N/M · ~T min` (seconds when less than 90 s are left) with a green bar; while pass 1 still runs it says `detector after pass 1`. When a frame's result arrives, its band can change, for example to *wrong part sharp*. While the pass is still running, a frame whose band is box-only shows the note *Provisional: box-only band*. At about 6–8 frames/s in `fast` mode, a 3,500-frame folder takes 8–10 minutes.
+1. **Pass 1, box-only analysis.** Frames are analysed in file-name order, with the [box backend](#box-backend) and without the subject detector: AF overlay, box behaviour, bursts and the box-only band. The first results show after about 3 s. Every 2 s the frames analysed so far are grouped into bursts and scored, and the grid, panels and filmstrip update in place. Your selection and scroll position stay where they are. The toolbar shows `analysing N/M` with a blue bar. A frame that is not analysed yet can still be viewed; its panel says *Not analysed yet*. Pass 1 takes about 2 minutes for a 3,500-frame folder.
+2. **Pass 2, subject detector.** When pass 1 of the folder is done, the detector runs on every frame with a single subject box that has no detector result yet. It starts at the frame you are looking at and runs forward, wrapping at the end of the folder. When you move to another frame, it continues from there. The toolbar shows `detector N/M · ~T min` (seconds when less than 90 s are left) with a green bar; while pass 1 still runs it says `detector after pass 1`. When a frame's result arrives, its band can change, for example to *wrong part sharp*. While the pass is still running, a frame whose band is box-only shows the note *Provisional: box-only band*. At about 6–8 frames/s in `fast` mode, a 3,500-frame folder takes 8–10 minutes.
 
-Pass 2 serves the folder opened last first, then the other open folders. The bars disappear when both passes are done. Without a detector (system Python, `R52_SUBJECT=0` or `--det-jobs 0`) the green bar is replaced by the text `detector not available`.
+Pass 2 serves the folder opened last first, then the other open folders. The bars disappear when both passes are done. Without a detector the green bar is replaced by a text: `detector off` after `--detector off` (or `R52_DETECTOR=off`, `R52_SUBJECT=0`), `detector pass off` after `--det-jobs 0`, and `detector not available` when this Python has no detector.
+
+The toolbar also shows the box backend, for example `box: python`; hover over it for the requested backend and the reason. After a switch to a backend whose rows the cache cannot share (see [Box backend](#box-backend)), the cached frames of the folder are analysed again in the background once pass 1 is done: the toolbar shows `re-analysing N/M (backend)` with a bar, each frame keeps its old values until its new row arrives, and detector results are kept.
 
 Both passes are cached, so a later load is quick:
 
@@ -77,6 +82,20 @@ Both passes are cached, so a later load is quick:
 Every detector result records the mode and backend that made it. Switching to `exact` later re-runs every frame whose result came from `fast`, in the background and from the current frame forward. Switching back to `fast` keeps the exact results. Rows from a seed cache (such as `field/park1/cache.json`) that already carry subject features count as exact.
 
 Use `exact` for frames whose bands you compare with ratings or with the research scripts.
+
+### Box backend
+
+The box features of pass 1 (AF box, edge sharpness, the `fa_*` focus features) have more than one implementation (`field/boxbackend.py`):
+
+| Backend | What it runs | Needs | Pass 1, 400 frames, `-j 8` |
+|---|---|---|---|
+| `python` | `field/fastframe.py`: CR3 maker notes read directly instead of through exiftool, and the per-pixel passes in the compiled `r52fb` library | `libr52fb` built ([INSTALL.md section 6a](../INSTALL.md#6a-optional-compiled-focus-kernels-fieldnative)) | 8–11 s |
+| `numpy` | the original `field/frame.py` path | nothing beyond the Python packages and exiftool: runs everywhere | 19–20 s |
+| `cpp` | reserved for the C++ sharpness library (`libsharp`) | the library, and a focus model fitted on its features | falls back to `python` for now |
+
+`auto` (the default) takes `cpp` when the library is present and enabled (it is never enabled yet, because its model is not fitted), else `python` when `r52fb` loads, else `numpy`. An explicit `python` without `r52fb` falls back to `numpy`, and `cpp` falls back to `python` (or `numpy`); the startup line and the toolbar tooltip say why. The viewer looks for the C++ library in the environment variable `R52_SHARPLIB` (the file, or the folder that holds it; `0` turns the probe off), else in `../r52-sharplib/build` next to the repository.
+
+Each frame row records the backend that produced it; the AF panel shows it as *Box features*. `python` and `numpy` rows are the same within about 1e-8 relative (the preview descriptors within 0.3 grey levels), so they share the cache: switching between them never re-analyses a folder. Rows from older caches count as `numpy`. A later `cpp` backend will have its own features and model, so switching to or from it re-analyses the folder in the background as described above.
 
 ## Browse mode and viewer mode
 
@@ -206,6 +225,7 @@ This section appears only when scores are shown. The first four rows are the abs
 | Band / p_sharp | 0 to 1 | The band and the model probability that the bird in the box is sharp. |
 | Tile edge steepness | ratio, 0 to about 1 | `fa_tile75`: the 75th percentile, over 160 px tiles of the box, of the steepness of coherent edges (gradient divided by the local grey-level range). In brackets: the number of tiles with enough edges. |
 | Detail over grain | natural log | `fa_hf`: log of the fine-detail power in the box over the power that sensor noise alone would give. In brackets: the noise sigma in grey levels. |
+| Box features | name | The box backend that computed this frame's features (`python`, `numpy`; `numpy (older cache row)` for rows from before the backend was recorded). |
 | Outline blur σ | px | `fa_ob`: median blur sigma of the major step edges in the box (bird outline, markings), and the number of edge points used. A frame with at least 50 points and σ ≥ 3 px is marked *wrong part*. |
 | Old: es / reference | ratio | The older, burst-relative edge steepness `es`, the burst reference it is divided by, and the contrast floor used (25, 40 or 60 grey levels). |
 | Old: es_rel | ratio | `es / reference`, the scope of the reference (burst, or a fallback group: optics, style, folder), and the old verdict. Kept for comparison. |

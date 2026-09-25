@@ -9,8 +9,9 @@
 #   ./viewer.sh log                                    follow the log
 #
 # Options after "--" go to af_viewer.py, for example: ./viewer.sh start -- --det-mode exact -j 8
+#   or: ./viewer.sh restart -- --box-backend numpy --detector off   (box features in numpy, box-only bands)
 #
-# Environment:
+# Environment (af_viewer.py's own variables, such as R52_BOX_BACKEND, R52_DETECTOR and R52_DET_MODE, pass through):
 #   R52_PY      Python to run the viewer with. Default: the first that exists of
 #               $SSD/_venv_gpu (ncnn GPU detector), $SSD/_venv_det (CPU detector), python3 (no detector pass).
 #   R52_SSD     the SSD folder with the venvs (default below).
@@ -131,5 +132,5 @@ case "${1:-}" in
     status)  status ;;
     fg)      shift; parse_args "$@"; cmd_line; cd "$REPO"; exec "${CMD[@]}" ;;
     log)     exec tail -n 50 -f "$LOG" ;;
-    *)       sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+    *)       sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

@@ -107,13 +107,15 @@ python3 core/af_twig.py cr3/batch15/bird_frames.csv --arms -2,2 --power
 $R52_DATA/_venv_gpu/bin/python af_viewer.py \
     $R52_RAWS/park1 [MORE_ROOTS ...] --port 8052 --host 0.0.0.0 [-j N]
 ```
-Then open `http://<this machine>:8052/` in a browser. Start it with the detector environment (`_venv_gpu`, section 6) to get the background detector pass. The system `python3` also works, but then only the box-only analysis runs.
+Then open `http://<this machine>:8052/` in a browser. Start it with the detector environment (`_venv_gpu`, section 6) to get the background detector pass. The system `python3` also works, but then only the box-only analysis runs. The detector's current model looks for birds only; for other subjects pass `--detector off`.
 
 **Options**
 - `-j` sets the analysis worker processes. The default is the CPU count minus 2.
 - `--ratings` sets the CSV that the user's frame ratings go to. The default is `field/_viewer/ratings_user.csv`.
 - `--det-mode fast|exact` picks the detector pass: `fast` (the default: ncnn fp16 on the GPU, else the INT8 model on the CPU) or `exact` (fp32, the backfill's results). It is saved in `field/_viewer/config.json`.
-- `--det-jobs N` sets the detector worker processes; `0` turns the detector pass off.
+- `--det-jobs N` sets the detector worker processes; `0` stops the detector pass (stored results are still used).
+- `--detector on|off` turns the subject detector stage on (the default, when it is installed) or off (box-only bands for any subject; stored detector results are ignored). `R52_DETECTOR=off` and `R52_SUBJECT=0` do the same.
+- `--box-backend auto|python|numpy|cpp` picks the implementation of the box features: `python` needs the compiled `r52fb` library (section 6a), `numpy` runs everywhere, `cpp` is reserved for the C++ library and falls back to `python` for now. `auto`, the default, takes the fastest one that loads. It is saved in `field/_viewer/config.json`; `R52_BOX_BACKEND` overrides the saved value. `af_field.py` takes the same `--box-backend` and `--detector` options.
 - `--state-dir DIR` moves the viewer's own files (cache, journal, config, cull log, ratings) to `DIR`. Use a scratch folder for tests.
 
 **LAN exposure.** `--host 0.0.0.0` is the default. With it, **every file under the given roots can be read by anyone on the local network** (the server is read-only, but not access-controlled). Use `--host 127.0.0.1` to keep the viewer on this machine. The same applies to `core/anchor_rate.py`.
@@ -193,6 +195,7 @@ Other GPU options measured on this machine and not used:
 | `R52_DET_SHARE=0` | every worker opens its own ncnn GPU session instead of sharing one |
 | `R52_DET_MODE` | the viewer's detector mode, `fast` or `exact`, when `--det-mode` is not given (overrides the saved one) |
 | `R52_SUBJECT=0` | disables the detector |
+| `R52_DETECTOR` | `on` or `off`: the detector stage of `af_viewer.py` and `af_field.py` when `--detector` is not given |
 
 Windows, PowerShell *(not yet tested on Windows)*:
 ```
@@ -251,6 +254,30 @@ python -c "from field import native; print(native.check(), native.reason)"
 - `False self-test failed ...`: the build does not match numpy (for example, it uses fused multiply-add). The numpy path is used.
 
 The built files are not tracked by git (`.gitignore`). Rebuild after changing `r52fa.c`.
+
+### r52fb: the `python` box backend
+
+`field/native/r52fb.c` holds the per-pixel passes of `field/fastbox.py` and `field/fastsharp.py`, which `field/fastframe.py` uses for the `python` box backend (`--box-backend`, see [USER-GUIDE.md](viewer/USER-GUIDE.md#box-backend)). Without it, the `numpy` backend (`field/frame.py`) runs, which gives the same rows (within about 1e-8 relative) at roughly half the speed.
+
+The CMake build above builds both libraries. By hand, on Linux / macOS:
+```
+cc -O3 -march=native -shared -fPIC -ffp-contract=off -o field/native/libr52fb.so field/native/r52fb.c -lm
+```
+On Windows (MSVC, *not yet tested on Windows*):
+```
+cl /O2 /fp:precise /LD field\native\r52fb.c /Fe:field\native\r52fb.dll
+```
+The same rules apply as for `r52fa`: keep `-ffp-contract=off` (or `/fp:precise`), and match the Python's bitness.
+
+`field/fastbox.py` looks for `libr52fb.so`, `libr52fb.dylib` or `r52fb.dll` in `field/native/`, `field/native/build/` and `field/native/build/Release/`. `R52_FASTBOX=/path/to/lib` loads that file, and `R52_FASTBOX=0` turns it off (the `auto` backend then falls back to `numpy`).
+
+**Check** (from the repository root):
+```
+python -c "from field import boxbackend as b; print(b.describe(b.resolve('auto')))"
+```
+It prints the backend `auto` picks and why, for example `box backend: python (requested auto): r52fb loaded from .../libr52fb.so; C++ library not found (...)`.
+
+**The C++ library (reserved).** The `cpp` backend will use `libsharp` from the `r52-sharplib` repository. For now the viewer only checks that the library is present and loadable, in `R52_SHARPLIB` (the file, or the folder holding it; `0` turns the check off) or else in `../r52-sharplib/build` next to this repository, and reports it at startup.
 
 ## 7. Data locations (this machine)
 
