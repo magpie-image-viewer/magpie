@@ -1,12 +1,13 @@
 # AF viewer architecture
 
-This page describes how `af_viewer.py` and `viewer/index.html` work, as of commit `05f1564`. It is meant for anyone who changes the code. Function and class names are given for each part.
+This page describes how `af_viewer.py` and `viewer/index.html` work, as of commit `05f1564`, with the progressive two-pass analysis (box-only pass plus background detector pass) added on 2026-09-25. It is meant for anyone who changes the code. Function and class names are given for each part.
 
 ## Contents
 
 - [Overview](#overview)
 - [Request flow](#request-flow)
 - [Per-frame pipeline](#per-frame-pipeline)
+- [Detector pass](#detector-pass)
 - [Bursts and box behaviour](#bursts-and-box-behaviour)
 - [Cache](#cache)
 - [Files the viewer writes](#files-the-viewer-writes)
@@ -20,31 +21,37 @@ This page describes how `af_viewer.py` and `viewer/index.html` work, as of commi
 
 ```
 browser (viewer/index.html, one file: HTML + CSS + JS)
-   |  GET /, /api/*  (JSON and JPEG)      POST /api/rate, /api/cull, /api/cull/root
+   |  GET /, /api/*  (JSON and JPEG)      POST /api/rate, /api/cull, /api/cull/root, /api/cursor
    v
 af_viewer.py  ThreadingHTTPServer, handler H (HTTP/1.1)
    |-- Store     folder tree, analysis state per folder, frame cache, scoring
-   |     '-- ProcessPoolExecutor (-j workers): af_field._work -> field/frame.analyse
-   |           each worker runs its own exiftool -stay_open (field/meta.py)
+   |     |-- pass 1: ProcessPoolExecutor (-j workers, af_field._init_box): af_field._work -> field/frame.analyse
+   |     |           without the detector; each worker runs its own exiftool -stay_open (field/meta.py)
+   |     |-- score loop thread: re-scores folders whose rows changed, stamps changed frames with a revision
+   |     |-- pass 2: detector loop thread + ProcessPoolExecutor (--det-jobs workers): af_field.subject_work
+   |     |           '-- one shared ncnn GPU session in a child process (det_backend.serve_in_process)
+   |     '-- Journal  append-only detector results (subject.jsonl)
    |-- Ratings   append-only ratings CSV (--ratings)
    |-- Cull      cull root, copies, culls.csv, config.json
    '-- LRU       THUMBS (6000 thumbnails), PRVWS (300 previews)
 ```
 
 - **Server.** The Python standard-library `ThreadingHTTPServer` with the request handler `H`. Each request runs in its own thread (`daemon_threads = True`). The access log is switched off (`log_message`). `HEAD` is answered like `GET` without the body.
-- **Analysis.** Frame analysis runs in a process pool, not in threads. exiftool runs as one persistent process per worker, which is not thread-safe, and the numeric work holds the GIL. The pool is created on the first folder that needs analysis, with `af_field._init(None)`, so no contact-sheet tiles are written.
+- **Analysis.** Frame analysis runs in process pools, not in threads. exiftool runs as one persistent process per worker, which is not thread-safe, and the numeric work holds the GIL. The pools use the `forkserver` start method on Linux (spawn on Windows and macOS). The pass 1 pool is created on the first folder that needs analysis, with `af_field._init_box(None)`: no contact-sheet tiles, and `R52_SUBJECT=0`, so the detector does not run there. The pass 2 pool is created on the first detector job, with `af_field._init(None)`.
 - **Dependencies.** The server imports `af_field`, `field.frame`, `field.burst` (as `B`), `field.focus_abs`, `field.tjdec` and `core.af_bird`.
 
 ## Request flow
 
 Opening a folder (`openDir` in the page):
 
-1. The page requests `/api/folder?d=DIR`, `/api/ratings?d=DIR` and `/api/culls?d=DIR` in parallel.
-2. `Store.folder(d)` lists the frames (`frame_files`) and computes each file's signature. If the folder was already analysed and no file was added, removed or changed, the stored result is returned. Otherwise a new state with `state = 'running'` is created, and `Store._run` starts in a background thread.
-3. While the state is `running`, `/api/folder` returns only the file names and the progress (`done`, `total`). The page shows plain thumbnails and polls `/api/status?d=DIR` every 700 ms (`pollDir`).
-4. `Store._run` looks up each file's signature in the cache. Files that are missing go to the pool with `pool.map(af_field._work, ..., chunksize=2)`. Each result is stored in the in-memory cache as it arrives, and the viewer cache file is saved at the end.
-5. `Store.score` builds a pandas DataFrame of the rows, calls `rescore` (current `focus_abs` constants), `B.analyse` (bursts, box behaviour, focus distance, bands) and `B.summarise` (one row per burst). It then ranks frames within bursts and picks the best frame.
-6. When the state becomes `done`, the page requests `/api/folder` again and receives `frames` (the `FRAME_COLS` plus `n`, `rank`, `n_ranked`) and `bursts` (the `BURST_COLS` plus `best`). Frames that failed analysis come last, as rows with `file` and `error`.
+1. The page requests `/api/folder?d=DIR`, `/api/ratings?d=DIR` and `/api/culls?d=DIR` in parallel. A full `/api/folder` request (without `since`) also makes the folder the detector pass's target (`Store.open`).
+2. `Store.folder(d)` lists the frames (`frame_files`). If the folder was already analysed and no file was added, removed or changed, the stored state is returned. Otherwise a new state with `state = 'running'` is created, and `Store._run` starts in a background thread.
+3. **Pass 1** (`Store._run`). It computes each file's signature and looks it up in the cache. Missing files go to the box-only pool with `pool.map(af_field._work, ..., chunksize=2)`, in file-name order, so the results arrive as a prefix of the folder in capture order and burst numbers stay stable. Each row goes into the in-memory cache as it arrives (with any journalled detector result applied), and the folder is marked dirty. The viewer cache file is saved every 60 s (`SAVE_EVERY`) and at the end.
+4. **Scoring** (`Store._score`, called by the score loop every 2 s (`SCORE_EVERY`) while a folder is dirty, and once at the end of pass 1). `Store.score` builds a pandas DataFrame of the rows so far, calls `rescore` (current `focus_abs` constants), `B.analyse` (bursts, box behaviour, focus distance, bands) and `B.summarise` (one row per burst). It then ranks frames within bursts and picks the best frame. Every frame whose output dict changed is stamped with the new revision `rev` (in `frev`). When the frame order changes, `orev` is set as well.
+5. **Page updates.** The page polls `/api/status?d=DIR` every 700 ms (`pollDir`). When `rev` has changed, it requests `/api/folder?d=DIR&since=REV` (at once when the state has settled, else at most every 2 s) and applies the delta (`applyDelta`): changed frames, the full burst list, and the frame order when it changed. `patchGrid` rebuilds the grid but reuses the elements of unchanged cells and keeps the selected cell (or the first visible one) at the same screen position. The filmstrip keeps its offset. The panels are redrawn only when the current frame changed.
+6. When pass 1 ends, the state becomes `done` and `Store._det_setup` queues the folder's frames for **pass 2** (see [Detector pass](#detector-pass)). Detector results make the folder dirty again, so steps 4 and 5 repeat until pass 2 is done.
+
+Frames that failed analysis come last in `frames`, as rows with `file` and `error`.
 
 The analysis of a folder is kept in memory for the life of the server. It is rebuilt only when the folder's files change. A restart therefore rescores every folder on its first load.
 
@@ -79,6 +86,25 @@ The page's thumbnails and previews do not come from this pipeline. They are made
 - `thumb_bytes` decodes the preview at 1/4 scale with libjpeg-turbo (about 405 px) and re-encodes it at JPEG quality 80. If libjpeg-turbo fails, Pillow makes a 405 px thumbnail instead.
 - `full_bytes` returns the full-size embedded JPEG unchanged.
 
+## Detector pass
+
+Pass 2 runs the bird detector (`field/subject.py`, YOLO11m-seg) on the frames of a folder that have a single subject box and no acceptable detector result yet. It uses the same per-frame work as the backfill script `subject_park1.py` (`af_field.subject_work`), with the previous box and the `frozen` flag taken from pass 1's burst geometry (`af_field.det_geometry`). The inline detector path of `frame.analyse` passes `frozen=False`, which searches a different region, so the viewer does not use it.
+
+**Setup at start** (`main`):
+
+1. The detector mode is taken from `--det-mode`, else `R52_DET_MODE`, else `det_mode` in `config.json`, else `fast`.
+2. `af_field.det_open(mode)` opens a probe session in the main process: fp16 ncnn for `fast` (`R52_NCNN_FP16=1`), or the INT8 model `yolo11m-seg_int8_mmx.onnx` on onnxruntime when there is no ncnn GPU. It returns None when there is no detector; pass 2 is then off.
+3. For an ncnn session, the probe session is freed and `det_backend.serve_in_process()` starts a child process that opens the session itself and serves it over a private `AF_UNIX` socket. It sets `R52_DET_SERVER` and `R52_DET_AUTHKEY` in the environment before any pool starts, so the detector workers connect to it (`RemoteSession`) instead of opening their own sessions. The ncnn Python binding holds the GIL while it runs a frame. A server thread in the viewer process (`serve_in_thread`, still used by `subject_park1.py`) starved the HTTP and scoring threads: with 8 requests in flight, a Python loop ran at 2 % of its normal speed, and scoring a second folder took 31 s instead of 2.5 s. If the child cannot start, the viewer falls back to the thread server. On Windows and with `R52_DET_SHARE=0`, every worker opens its own session.
+4. The child exits with the viewer (it is a daemon process) and also on its own when the viewer is killed (it checks its parent every second). The socket folder is removed when the viewer exits.
+
+**Scheduling** (`Store._det_loop`, one thread). It keeps 2 × `--det-jobs` tasks in flight. `Store._det_next` picks the next frame from the target folder (the folder opened last), starting at the page's current frame (`POST /api/cursor`, sent by `postCursor` at most every 400 ms while pass 2 runs) and going forward, wrapping at the end. When the target folder has nothing left, it serves the other opened folders, most recent first.
+
+**Merging** (`Store._det_merge`). Each result becomes a journal entry `{sig, mode, backend, s_model, t, subject features}`. It is appended to the journal and applied to the cached row (`apply_det`), and the folder is marked dirty. `rescore` then recomputes `fa_p` and the band from the new features at the next scoring. While pass 2 runs, a folder is re-scored at most every 4 × its last scoring time (`SCORE_DUTY`), and not at all while another folder is in pass 1, because scoring is Python work that holds the GIL.
+
+**Which results count** (`det_complete`). A journal row counts in `exact` mode only when it was made in `exact` mode; in `fast` mode any journal row counts. A seed row without a mode counts as exact when it has the fa4 subject features (`fa_s_conf` is 0, or the boundary-edge values are there).
+
+**Journal** (`Journal`, `subject.jsonl` in the state folder). One JSON line per result. The last line per signature wins. It is loaded after all seed caches and applied over them, so a result is never shadowed by a seed row (seeds load in sorted order, and `field/park1/cache.json` sorts after `field/_viewer/cache.json`). A partial last line after a crash is skipped and counted. New lines start on a fresh line. The file is flushed every 50 results or 5 s, when the pass goes idle, and at shutdown. SIGTERM is handled like Ctrl-C, so the pools are shut down and the journal is flushed.
+
 ## Bursts and box behaviour
 
 `field/burst.py` (`analyse`) works on the DataFrame of one folder:
@@ -105,9 +131,9 @@ After `summarise`, `Store.score` ranks the frames:
 
 **Key.** Every frame row is stored under `CACHE_V:ABSPATH:SIZE:MTIME` (`sig` in `af_viewer.py`, the same format as `af_field.py`). `CACHE_V` is `'f5'`, and `MTIME` is the modification time as a whole number of seconds. A changed file, a moved folder or a `CACHE_V` bump gives a new key, and the frame is analysed again.
 
-**Seeds.** At startup, `Store.__init__` reads every `field/*/cache.json`: the field tool's per-run caches and the viewer's own file. It keeps only the rows whose key starts with the current `CACHE_V` and one of the roots. These files are read-only for the viewer, except its own.
+**Seeds.** At startup, `Store.__init__` reads every `field/*/cache.json`: the field tool's per-run caches and the viewer's own file (with `--state-dir`, the state folder's `cache.json` is read too). Then the detector journal is applied over them. It keeps only the rows whose key starts with the current `CACHE_V` and one of the roots. These files are read-only for the viewer, except its own.
 
-**Own rows.** Rows computed by the viewer, and the rows it read from its own file, are written to `field/_viewer/cache.json` (`Store.save`). The write goes to a `.tmp` file, which is then renamed over the old one, so a crash cannot leave a half-written cache. The save happens after each analysis run.
+**Own rows.** Rows computed by the viewer, and the rows it read from its own file, are written to `field/_viewer/cache.json` (`Store.save`). The write goes to a `.tmp` file, which is then renamed over the old one, so a crash cannot leave a half-written cache. The save happens every 60 s during pass 1 and at its end. Detector results are not written to `cache.json`; they live in the journal.
 
 **Memory.** Descriptor lists (`gdesc`, `bdesc`) are held as float32 arrays (`compact`) and rounded to one decimal when saved (`jsonable`).
 
@@ -124,11 +150,12 @@ After `summarise`, `Store.score` ranks the frames:
 
 ## Files the viewer writes
 
-All under `field/_viewer/` in the repository, except the ratings file when `--ratings` points elsewhere. Nothing is ever written under the browsed roots.
+All under `field/_viewer/` in the repository (or the `--state-dir` folder), except the ratings file when `--ratings` points elsewhere. Nothing is ever written under the browsed roots.
 
 | File | Written by | Tracked in git |
 |---|---|---|
 | `cache.json` | `Store.save` | no |
+| `subject.jsonl` | `Journal.add` | no |
 | `ratings_user.csv` (or `--ratings`) | `Ratings.add` | yes (the user's ratings) |
 | `culls.csv` | `Cull.log` | no |
 | `config.json` | `save_config` | no |
@@ -155,7 +182,7 @@ Append-only, one row per key press, header `RATE_COLS`:
 | `burst` | Burst number within the folder. |
 | `model` | `focus_abs.MODEL_V` at rating time. |
 
-The feature columns are empty if the folder's analysis had not finished when the rating was given. When the file is loaded, the last row per path is the current rating (`Ratings.__init__`). If the file's header differs from `RATE_COLS`, for example after a column was added, the file is rewritten once with the new header. Old rows get empty values in the new columns.
+The feature columns come from the frames analysed so far; they are empty only when the rated frame itself was not analysed yet. When the file is loaded, the last row per path is the current rating (`Ratings.__init__`). If the file's header differs from `RATE_COLS`, for example after a column was added, the file is rewritten once with the new header. Old rows get empty values in the new columns.
 
 ### culls.csv
 
@@ -169,7 +196,7 @@ At startup, the `copied` and `already` rows are read back to rebuild the `C` bad
 
 ### config.json
 
-A JSON object. Today it holds one key, `cull_root`, the resolved absolute path of the cull root. It is written by `Cull.set_root` (from `--cull-root` or `POST /api/cull/root`) with the same temporary-file-and-rename method.
+A JSON object with up to two keys: `cull_root`, the resolved absolute path of the cull root, and `det_mode`, saved when `--det-mode` is given. It is written by `Cull.set_root` (from `--cull-root` or `POST /api/cull/root`) with the same temporary-file-and-rename method.
 
 ## HTTP API
 
@@ -179,8 +206,8 @@ All paths in query strings and bodies are absolute file-system paths. A path is 
 |---|---|---|---|
 | `GET /` or `/index.html` | | `viewer/index.html`, `no-cache` | |
 | `GET /api/tree` | | `{roots, dirs: [{path, rel, depth, n}]}`: every folder under the roots (no dot folders, links not followed) with its frame count | |
-| `GET /api/folder` | `d` = folder | `{dir, state, done, total, err, files}`, plus `frames` and `bursts` when `state` is `done`. Starts the analysis if needed. | 403 not under a root |
-| `GET /api/status` | `d` | Same as `/api/folder` without `frames`/`bursts`. Starts the analysis if the folder was never opened. | 403 |
+| `GET /api/folder` | `d` = folder; `since` = a revision (optional) | `{dir, state, done, total, err, rev, det, files, frames, bursts, delta}`. Without `since`: all frames analysed so far, and the folder becomes the detector target. With `since=R`: only the frames whose output changed after revision `R` (`delta: true`), plus `order` (the analysed frames' order) when it changed. `bursts` is always the full list. Starts the analysis if needed. | 403 not under a root |
+| `GET /api/status` | `d` | `{dir, state, done, total, err, rev, det}`. `det` is `{state, done, total, err, rate, eta, mode, backend}`, with `state` one of `off`, `waiting`, `running`, `done`. Starts the analysis if the folder was never opened. | 403 |
 | `GET /api/ratings` | `d` | `{file: {rating, t, shown}}` for the folder's current non-empty ratings | 403 |
 | `GET /api/cull/folders` | | `{root, exists, free, folders: [{name, n, used, mtime}], last}` | the `CullError` code (for example 403) with `error` in the body |
 | `GET /api/culls` | `d` (optional) | `{root, exists, free, files}`: `files` maps each file name in `d` to its copy folders (all paths when `d` is omitted) | 403 |
@@ -189,6 +216,7 @@ All paths in query strings and bodies are absolute file-system paths. A path is 
 | `GET /api/full` | `p` | Full-size embedded JPEG | 403 |
 | `POST /api/rate` | JSON `{p, rating, shown}`, at most 4096 bytes | `{ok, file, rating}` | 413 too large; 400 bad path or rating; 500 for a body that is not a JSON object |
 | `POST /api/cull` | JSON `{path, dest, new}`, at most 8192 bytes | `{status: copied or already, file, dest, dest_path, size, ok}` | 413; 400 bad JSON or folder name; 403 not a frame of a loaded folder, or the folder resolves outside the cull root or inside a root; 404 folder missing; 409 a different file exists; 503 no cull root; 507 not enough space; 500 other I/O errors |
+| `POST /api/cursor` | JSON `{d, file}`, at most 4096 bytes | `{ok}`. The detector pass continues from frame `file` of folder `d`, which becomes the target. | 413; 400 bad JSON, folder or file |
 | `POST /api/cull/root` | JSON `{root}` | `{root, exists, free, ok}` | 400 not absolute; 404 not found; 403 inside a browsed root; 409 already set |
 
 Anything else returns 404. An unexpected exception returns 500 with the exception type and message.
@@ -208,8 +236,9 @@ The image endpoints set `ETag` to the first 16 hex digits of `sha1(signature + e
 
 Main functions:
 
-- `loadTree`, `openDir`, `pollDir`, `applyFolder` and `buildView` load a folder and build the filtered list.
-- `renderGrid`, `burstHeader`, `cellHTML` and `select` handle browse mode.
+- `loadTree`, `openDir`, `pollDir`, `applyFolder`, `applyDelta`, `rebuildList` and `buildView` load a folder, apply updates and build the filtered list.
+- `progress`, `bar` and `vprog` draw the pass 1 and pass 2 bars (toolbar, and under the HUD in viewer mode).
+- `renderGrid`, `patchGrid`, `burstHeader`, `cellHTML` and `select` handle browse mode. `postCursor` reports the current frame to the detector pass.
 - `openViewer`, `showFrame`, `loadFull`, `render`, `drawFrame`, `zoomAt` and `zoomCenter` handle viewer mode.
 - `afPanel`, `scoreBlock` and `renderInfo` build the info panels.
 - `stripLayout`, `stripRender` and `drawStrip` build the filmstrip.
@@ -240,7 +269,8 @@ What it does not protect against:
 - **Header-only reads.** Metadata and previews come from the CR3 header: `af_bird.read_cr3` starts with the first 512 KB, and `read_head` reads the first 768 KB. The whole raw file (about 25 MB) is never read. The full-size JPEG is read only for analysis and `/api/full`. `POSIX_FADV_RANDOM` stops the kernel from reading ahead.
 - **Region decoding.** `tjdec.decode_gray` decodes only the box region, as luma only, with libjpeg-turbo's cropping. That is much cheaper than a full 45 MP decode.
 - **Thumbnails from PRVW.** The PRVW preview is already a JPEG in the header. A thumbnail is a 1/4-scale DCT decode of it, which is almost free.
-- **Parallel analysis.** Analysis runs in `-j` processes with `chunksize=2`. Cached folders need no analysis, only scoring. For scale: the folder `park1/100EOSR5` has 3528 frames in 162 bursts.
+- **Parallel analysis.** Pass 1 runs in `-j` processes with `chunksize=2`, at about 37 ms per frame (wall, `-j 14`), so a 3,500-frame folder takes about 2 minutes and the first frames show after about 3 s. Cached folders need no analysis, only scoring (about 2.5 s for 3,500 frames). For scale: the folder `park1/100EOSR5` has 3528 frames in 162 bursts.
+- **Detector pass.** On the Radeon 860M iGPU with 8 workers and one shared session: about 7.8 frames/s in `fast` mode and about 4 frames/s in `exact` mode. With pass 2 running on one park1 folder, opening the other (3,528 frames, from the cache) takes about 4.5 s.
 - **Browser side.**
   - The grid uses `loading="lazy"` images.
   - The filmstrip builds only the items near the visible window.

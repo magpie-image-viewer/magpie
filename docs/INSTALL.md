@@ -104,13 +104,17 @@ python3 core/af_twig.py cr3/batch15/bird_frames.csv --arms -2,2 --power
 
 **AF viewer:**
 ```
-python3 af_viewer.py $R52_RAWS/park1 [MORE_ROOTS ...] --port 8052 --host 0.0.0.0 [-j N]
+$R52_DATA/_venv_gpu/bin/python af_viewer.py \
+    $R52_RAWS/park1 [MORE_ROOTS ...] --port 8052 --host 0.0.0.0 [-j N]
 ```
-Then open `http://<this machine>:8052/` in a browser.
+Then open `http://<this machine>:8052/` in a browser. Start it with the detector environment (`_venv_gpu`, section 6) to get the background detector pass. The system `python3` also works, but then only the box-only analysis runs.
 
 **Options**
 - `-j` sets the analysis worker processes. The default is the CPU count minus 2.
 - `--ratings` sets the CSV that the user's frame ratings go to. The default is `field/_viewer/ratings_user.csv`.
+- `--det-mode fast|exact` picks the detector pass: `fast` (the default: ncnn fp16 on the GPU, else the INT8 model on the CPU) or `exact` (fp32, the backfill's results). It is saved in `field/_viewer/config.json`.
+- `--det-jobs N` sets the detector worker processes; `0` turns the detector pass off.
+- `--state-dir DIR` moves the viewer's own files (cache, journal, config, cull log, ratings) to `DIR`. Use a scratch folder for tests.
 
 **LAN exposure.** `--host 0.0.0.0` is the default. With it, **every file under the given roots can be read by anyone on the local network** (the server is read-only, but not access-controlled). Use `--host 127.0.0.1` to keep the viewer on this machine. The same applies to `core/anchor_rate.py`.
 
@@ -120,7 +124,7 @@ Then open `http://<this machine>:8052/` in a browser.
 
 `field/subject.py` finds the bird near a lagging AF box with a YOLO11 model through onnxruntime ([FOCUS-MODEL.md](viewer/FOCUS-MODEL.md#subject-detection-af-box-lag--wrong-part-sharp)). It is optional:
 - Without onnxruntime or without a model file, `find_subject` returns None and every frame gets the box-only band.
-- The viewer itself never needs onnxruntime. It rescores the subject features stored in its cache. Frames it analyses itself get subject features only when its Python has onnxruntime.
+- The viewer runs the detector as a background pass when its Python has ncnn or onnxruntime and a model file (see [docs/viewer/USER-GUIDE.md](viewer/USER-GUIDE.md#first-load-of-a-folder)). Without them it still rescores the subject features stored in its caches, and frames it analyses itself get the box-only band.
 
 **Install** onnxruntime in its own virtual environment on the SSD (tested: onnxruntime 1.30.0, CPU provider, Python 3.14):
 ```
@@ -160,9 +164,9 @@ Backend selection, per process:
 - `R52_DET_BACKEND=auto` (the default) uses ncnn when the package, a Vulkan GPU and the `.ncnn` files are all present. Otherwise it uses onnxruntime with the providers above.
 - `R52_DET_BACKEND=ncnn` does the same, but prints on stderr why it fell back to onnxruntime.
 - `R52_DET_BACKEND=ort` uses onnxruntime only.
-- The detector runs in fp32 by default. `R52_NCNN_FP16=1` (fp16 on the GPU) is faster in places, but it changed the final band of 5 of the 218 rated park1 frames, so do not use it for data that gets compared with ratings.
+- The detector runs in fp32 by default. `R52_NCNN_FP16=1` (fp16 on the GPU) is about 1.7 times faster, but it changed the final band of 5 of the 218 rated park1 frames, so do not use it for data that gets compared with ratings. The viewer's default `fast` mode uses it; `--det-mode exact` does not.
 - `subject._info['providers']` reports the backend in use: `['ncnn-vulkan']` or the onnxruntime providers. `subject_park1.py` prints it at start.
-- Worker processes share one GPU session. `subject_park1.py` opens the ncnn session in the main process and serves it to its workers over a private local socket (`det_backend.serve_in_thread`). The workers send the prepared image and decode the result themselves; their providers read `['ncnn-vulkan', 'shared']`. Each ncnn session holds about 450 MiB of GPU memory, so sharing one roughly halves the GPU memory at 4 workers, at the same speed. `R52_DET_SHARE=0` gives every worker its own session instead. Other scripts with a process pool can do the same by calling `det_backend.serve_in_thread(subject.session())` before they create the pool.
+- Worker processes share one GPU session. `subject_park1.py` opens the ncnn session in the main process and serves it to its workers over a private local socket (`det_backend.serve_in_thread`). The workers send the prepared image and decode the result themselves; their providers read `['ncnn-vulkan', 'shared']`. Each ncnn session holds about 450 MiB of GPU memory, so sharing one roughly halves the GPU memory at 4 workers, at the same speed. `R52_DET_SHARE=0` gives every worker its own session instead. Other scripts with a process pool can do the same by calling `det_backend.serve_in_thread(subject.session())` before they create the pool. The ncnn binding holds the GIL during inference, so a script that does other Python work while its workers run the detector should call `det_backend.serve_in_process()` instead: it hosts the session in a child process. The viewer does this.
 
 *Tested* on 2026-09-25: AMD Radeon 860M iGPU (Krackan, RDNA 3.5), Linux 7.2, Mesa 26.2.2 RADV, Python 3.14.7, ncnn 1.0.20260526, pnnx 20260526, ultralytics 8.4.162. On the 218 rated park1 frames, ncnn fp32 found the same birds as CPU onnxruntime 1.30 fp32. Boxes, masks, `fa_s_bb` and the final bands were identical. With 4 workers, `subject_park1.py`'s per-frame work ran at about 2.4 frames/s on ncnn and 1.0–1.6 frames/s on CPU onnxruntime (2 threads per worker), on a machine shared with other CPU-heavy jobs. The shared session and one session per worker were equally fast (2.41–2.42 against 2.43–2.46 frames/s). The shared session added about 1.1 GiB of GPU memory (VRAM plus GTT), against about 2.0 GiB for four sessions. With 4 workers a full park1 backfill (6879 frames) takes about 48 minutes on ncnn. Windows (Vulkan) and other GPUs (NVIDIA, Intel) are *not yet tested*; `ncnn` has Windows wheels, and the same steps should apply.
 
@@ -186,7 +190,8 @@ Other GPU options measured on this machine and not used:
 | `R52_NCNN_MODEL` | path of the `.ncnn.param` file (default: the ONNX model's name with `.ncnn.param`); the `.bin` must be next to it |
 | `R52_NCNN_FP16` | `1`: fp16 on the GPU (default `0`, fp32) |
 | `R52_NCNN_GPU` | Vulkan device index when there are several GPUs |
-| `R52_DET_SHARE=0` | every worker opens its own ncnn GPU session instead of sharing the main process's |
+| `R52_DET_SHARE=0` | every worker opens its own ncnn GPU session instead of sharing one |
+| `R52_DET_MODE` | the viewer's detector mode, `fast` or `exact`, when `--det-mode` is not given (overrides the saved one) |
 | `R52_SUBJECT=0` | disables the detector |
 
 Windows, PowerShell *(not yet tested on Windows)*:

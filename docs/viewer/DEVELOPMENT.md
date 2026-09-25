@@ -75,6 +75,25 @@ echo $!                                                                 # note t
 - `--ratings` must point at a scratch copy, never the real file.
 - Do not pass `--cull-root` with a real folder.
 
+**Scratch state instead of a worktree.** `--state-dir DIR` moves every file the viewer writes (cache, detector journal, config, cull log, and the ratings unless `--ratings` is given) into `DIR`. The seed caches `field/*/cache.json` are still read, read-only. With it, a test server can run from the main checkout:
+
+```sh
+PY=$R52_DATA/_venv_gpu/bin/python
+$PY af_viewer.py $R52_DATA/testsel \
+    --host 127.0.0.1 --port 8062 --state-dir /tmp/scratch/vstate --det-mode exact 2> /tmp/scratch/server.log &
+```
+
+Stop it with `kill PID` (SIGTERM): the server shuts its pools down, flushes the detector journal, and the detector server child exits with it.
+
+**Test selection.** `analysis-scripts/viewer/make_testsel.py` builds `r52/testsel` on the first SSD: symbolic links to 914 frames from park1 and field0925 (every frame the user rated, with 3 frames of context on each side, plus a few whole short bursts per stratum), and a manifest `testsel_map.csv`. Use it instead of full folders for viewer and detector tests. `analysis-scripts/viewer/compare_det_modes.py` compares detector runs on it: band changes against a reference run and accuracy on the rated frames.
+
+**Detector pass checks** done on 2026-09-25 (testsel, scratch state):
+
+- `exact` journal rows equal `subject_park1.py` fp32 output on all 836 single-box frames (0 value differences).
+- Killed with SIGTERM during pass 2 and restarted: no leftover processes, the pass resumed from the journal, no duplicate rows. A truncated last line is skipped and counted.
+- Cursor priority: after `POST /api/cursor`, the next journal rows come from that frame forward.
+- `fast` then `exact`: every fast row is re-run; `fast` again accepts all rows.
+
 **Reusing the analysis.** A fresh worktree has no cache, so every folder would be analysed from scratch. The server reads every `field/*/cache.json` as a read-only seed. To reuse the main checkout's field-tool cache, create an ignored folder in the worktree whose `cache.json` is a symbolic link to it, for example `field/park1/cache.json` pointing at `<repo>/field/park1/cache.json`. The server never writes seed files; its own rows go to the worktree's `field/_viewer/cache.json`. Remove the link when you are done.
 
 ### API checks with curl

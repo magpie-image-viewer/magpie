@@ -20,8 +20,14 @@ This guide covers everyday use of `af_viewer.py`. Every behaviour described here
 ## Starting the viewer
 
 ```sh
-python3 af_viewer.py ROOT [ROOT ...] [--host HOST] [--port PORT] [--ratings CSV] [--cull-root DIR] [-j N]
+PY=$R52_DATA/_venv_gpu/bin/python
+$PY af_viewer.py ROOT [ROOT ...] [--host HOST] [--port PORT] [--ratings CSV] [--cull-root DIR] [-j N] \
+    [--det-mode exact|fast] [--det-jobs N] [--state-dir DIR]
 ```
+
+On Linux, `./viewer.sh start [ROOT ...] [-- OPTIONS]` runs it in the background with the right Python, a log (`field/_viewer/viewer.log`) and a PID file; `./viewer.sh stop` stops it cleanly. The script's header lists its commands and environment variables (`R52_PY`, `R52_PORT`, `R52_HOST`, `R52_STATE`).
+
+Start it with a Python that has the bird detector (`_venv_gpu` on this machine, with ncnn and onnxruntime; see [INSTALL.md section 6](../INSTALL.md#6-optional-bird-detector-onnxruntime)). With the system `python3` the viewer still works, but only the box-only analysis runs: frames get no subject features, so there is no *wrong part sharp* band and no subject-context correction unless a seed cache already has them.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -30,11 +36,16 @@ python3 af_viewer.py ROOT [ROOT ...] [--host HOST] [--port PORT] [--ratings CSV]
 | `--port` | `8052` | TCP port. |
 | `--ratings` | `field/_viewer/ratings_user.csv` | CSV file that your ratings (keys 1 to 6) are appended to. Point it at a scratch file when you test. |
 | `--cull-root` | none | An existing folder that C C copies go into. It is saved in `field/_viewer/config.json`, so you need it only once; a later `--cull-root` replaces the saved one. It must be an absolute path to an existing folder (a relative path is made absolute first), and it must not lie inside a browsed root. The server exits with an error if it fails these checks. |
-| `-j` | CPU count minus 2 (at least 1) | Number of worker processes that analyse frames. |
+| `-j` | CPU count minus 2 (at least 1) | Number of worker processes for the box-only analysis (pass 1). |
+| `--det-mode` | `fast` | Detector pass: `fast` runs ncnn in fp16 on the GPU (without an ncnn GPU, the INT8 model on the CPU); `exact` runs fp32, which gives the same results as the backfill script `subject_park1.py`. The choice is saved in `config.json`. The environment variable `R52_DET_MODE` overrides the saved value; `--det-mode` overrides both. See [Detector mode](#detector-mode). |
+| `--det-jobs` | 8 with a shared ncnn GPU session, 2 with one session per worker, CPU count minus 2 on onnxruntime | Number of detector worker processes (pass 2). `0` turns the detector pass off. |
+| `--state-dir` | `field/_viewer` | Folder for the viewer's own files: cache, detector journal, config, cull log and (unless `--ratings` is given) ratings. Point it at a scratch folder for tests. |
 
 At startup the server prints to stderr:
 
+- the detector pass: its mode, backend, model and number of workers, or `off` with the reason;
 - how many cached rows it found under the roots;
+- how many detector results the journal holds (and how many lines it skipped, if a crash left a partial line);
 - how many frames are rated in the ratings file;
 - the cull root, or `not set (use --cull-root PATH)`, or the saved root followed by `(NOT FOUND: copies are refused until it exists)`;
 - the URL to open. With the default host this uses the machine's LAN address.
@@ -43,7 +54,29 @@ The viewer serves files whose names end in `.cr3`, `.jpg` or `.jpeg` (case does 
 
 ### First load of a folder
 
-When you open a folder for the first time, the server analyses every frame. The grid appears at once with plain thumbnails, and the toolbar shows `analysing N/M` with a progress bar. When the analysis finishes, the grid is rebuilt with burst headers, bands and stars. The results are cached (`field/_viewer/cache.json`), so later loads are quick. A frame is analysed again only when its size or modification time changes, or after a cache-version bump (see [ARCHITECTURE.md](ARCHITECTURE.md#cache)).
+A folder is analysed in two passes. You can browse and view frames while both run.
+
+1. **Pass 1, box-only analysis.** Frames are analysed in file-name order without the bird detector: AF overlay, box behaviour, bursts and the box-only band. The first results show after about 3 s. Every 2 s the frames analysed so far are grouped into bursts and scored, and the grid, panels and filmstrip update in place. Your selection and scroll position stay where they are. The toolbar shows `analysing N/M` with a blue bar. A frame that is not analysed yet can still be viewed; its panel says *Not analysed yet*. Pass 1 takes about 2 minutes for a 3,500-frame folder.
+2. **Pass 2, bird detector.** When pass 1 of the folder is done, the detector runs on every frame with a single subject box that has no detector result yet. It starts at the frame you are looking at and runs forward, wrapping at the end of the folder. When you move to another frame, it continues from there. The toolbar shows `detector N/M · ~T min` (seconds when less than 90 s are left) with a green bar; while pass 1 still runs it says `detector after pass 1`. When a frame's result arrives, its band can change, for example to *wrong part sharp*. While the pass is still running, a frame whose band is box-only shows the note *Provisional: box-only band*. At about 6–8 frames/s in `fast` mode, a 3,500-frame folder takes 8–10 minutes.
+
+Pass 2 serves the folder opened last first, then the other open folders. The bars disappear when both passes are done. Without a detector (system Python, `R52_SUBJECT=0` or `--det-jobs 0`) the green bar is replaced by the text `detector not available`.
+
+Both passes are cached, so a later load is quick:
+
+- Pass 1 rows go to `cache.json` every 60 s and at the end of the pass.
+- Every detector result is appended to `subject.jsonl` in the state folder. A result is never computed twice: after a restart, pass 2 continues with the frames that have no result yet.
+- A frame is analysed again only when its size or modification time changes, or after a cache-version bump (see [ARCHITECTURE.md](ARCHITECTURE.md#cache)).
+
+### Detector mode
+
+| Mode | Engine | Speed (this machine) | Bands |
+|---|---|---|---|
+| `fast` (default) | ncnn fp16 on the GPU; without an ncnn GPU, the INT8 model `yolo11m-seg_int8_mmx.onnx` on the CPU | about 7.8 frames/s | On the 836 single-box frames of the test selection: 28 bands differ from fp32 (1 detection flip); accuracy on the 249 frames you rated 0.827 (fp32: 0.819). |
+| `exact` | ncnn fp32 on the GPU, or fp32 onnxruntime on the CPU | about 4 frames/s | Identical to `subject_park1.py`, value for value. |
+
+Every detector result records the mode and backend that made it. Switching to `exact` later re-runs every frame whose result came from `fast`, in the background and from the current frame forward. Switching back to `fast` keeps the exact results. Rows from a seed cache (such as `field/park1/cache.json`) that already carry subject features count as exact.
+
+Use `exact` for frames whose bands you compare with ratings or with the research scripts.
 
 ## Browse mode and viewer mode
 

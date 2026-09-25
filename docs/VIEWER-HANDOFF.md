@@ -139,6 +139,35 @@ This update is on the `subject-perf` branch, rebased onto main 96fb2f2 (fa4 plus
   ```
   This takes about 38 min on an otherwise idle-ish machine. Then run `migrate_cache_f7.py --csv park1_subject_f7.csv`.
 
+## Update (2026-09-25, night): progressive analysis, background detector pass
+
+The user did not want to wait about 30 minutes for a folder with the detector. A folder is now usable at once: a fast box-only pass streams results, and a background pass runs the detector and upgrades bands in place. The maintained description is in [viewer/USER-GUIDE.md](viewer/USER-GUIDE.md#first-load-of-a-folder) and [viewer/ARCHITECTURE.md](viewer/ARCHITECTURE.md#detector-pass).
+
+- **Pass 1 (box-only).** `frame.analyse` without the detector (`af_field._init_box`, `R52_SUBJECT=0`) in file order. The frames so far are scored every 2 s and reach the page as deltas (`/api/folder?since=REV`). First frames after about 3 s; about 37 ms per frame wall at `-j 14`, so about 2 minutes for a 3,500-frame folder. The cache is saved every 60 s.
+- **Pass 2 (detector).** The backfill's per-frame work (`af_field.subject_work`, moved out of `subject_park1.py`), with the previous box and `frozen` from pass 1's burst geometry. It starts at the page's current frame (`POST /api/cursor`) and runs forward, wrapping. Results are appended to `field/_viewer/subject.jsonl`, which is applied after the seed caches, so a restart resumes and a seed row never shadows a result.
+- **Modes** (user's choice: configurable, default the best value for money): `--det-mode fast|exact`, saved in `config.json`, env `R52_DET_MODE`. Chosen from measurements on the test selection (836 single-box frames, 249 rated by the user):
+
+  | Mode | s/frame | Band changes vs fp32 | Pass/fail flips | Detection flips | Accuracy on rated |
+  |---|---|---|---|---|---|
+  | ncnn fp32 `-j 8` (`exact`) | 0.24 | 0 | 0 | 0 | 0.819 |
+  | ncnn fp16 `-j 8` (`fast`) | 0.14 | 28 | 17 | 1 | 0.827 |
+  | CPU INT8 `-j 16` (`yolo11m-seg_int8_mmx.onnx`) | 0.13 | 56 | 33 | 13 | 0.819 |
+  | fp16 GPU `-j 8` + INT8 CPU `-j 8` together | about 0.11 combined | | | | |
+
+  GPU plus CPU together gained only 20–25 %, not worth two engines. `fast` = ncnn fp16; without an ncnn GPU it falls back to INT8 on the CPU. In the viewer, `fast` runs at about 7.8 frames/s and `exact` at about 4 frames/s (8 workers, one shared session).
+- **GIL finding.** The ncnn Python binding holds the GIL during inference. With the shared session served from a thread in the viewer (`serve_in_thread`), a pure-Python loop ran at 2 % of its speed with 8 requests in flight, and scoring a second folder took 31 s instead of 2.5 s. The viewer now hosts the session in a child process (`det_backend.serve_in_process`) and throttles re-scoring during pass 2. Opening the second park1 folder (3,528 cached frames) during pass 2 now takes 4.5 s (10.4 s with the child process alone, 29.5 s before). `subject_park1.py` still uses the thread server; it does no Python work in the main process while the pool runs.
+- **NPU: not usable on Linux today.** The Ryzen AI 7 PRO 350 NPU (XDNA2) has the in-tree `amdxdna` driver and `/dev/accel/accel0`, but no userspace here: XRT and its plugin ship only as Ubuntu 24.04 packages, and the VitisAI onnxruntime build needs Python 3.12 and an AMD account. AMD's 1.8 notes say model compilation is Windows-only, and a Linux report shows all operators falling back to the CPU. The NPU runs only BF16/INT8, so it could only ever serve `fast`. A later option is an opt-in `VitisAIExecutionProvider` for Windows users. The pass 2 scheduler serves one queue, so another engine can be added without a redesign.
+- **Other changes.** `--det-jobs` (0 = off), `--state-dir` (scratch state for tests), SIGTERM handled like Ctrl-C (pools shut down, journal flushed), the rating feature snapshot comes from the frames analysed so far. The page gained per-frame readiness, `applyDelta` / `patchGrid` (no scroll jumps, selection kept), two bars (toolbar, and under the HUD in viewer mode) and the *Provisional: box-only band* note.
+- **Test selection.** `analysis-scripts/viewer/make_testsel.py` builds `r52/testsel` (914 frame links: every rated frame with context, plus cover bursts). `compare_det_modes.py` produced the table above.
+- **Verified** on testsel with scratch state: `exact` rows equal `subject_park1.py` on all 836 frames; resume after SIGTERM with no duplicates and no leftover processes; truncated journal line skipped; cursor priority; mode switch; fallback to `off` under system Python and with `R52_SUBJECT=0`; headless Chrome: first frames at 3.2 s, selection kept, selected cell never moved, 180 bands changed live, no console errors, no page scroll bars at 1920×1080 or 1366×768.
+- **Start command** (for pass 2 the viewer needs the detector environment):
+  ```
+  cd <repo>
+  $R52_DATA/_venv_gpu/bin/python af_viewer.py \
+      $R52_RAWS/park1 --port 8052 --host 0.0.0.0
+  ```
+- **Seeds.** The park1 seed has no rows with fa4 subject features, so pass 2 runs on all single-box park1 frames (about 3,250 in 100EOSR5 and 3,600 in 101EOSR5). The stopped backfill's CSV (about 1,150 rows) is not imported; importing it into the journal is a possible later step.
+
 ## State: working, tested, running
 
 - Server: `af_viewer.py` (454 lines). UI: `viewer/index.html` (921 lines, a single file with inline CSS and JS, no external libraries).
