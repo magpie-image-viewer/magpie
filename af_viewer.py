@@ -258,11 +258,12 @@ class Ratings:
     """the user's per-frame ratings from the viewer: append-only CSV, last row per path wins.
 
     Existing rows are never rewritten or reordered. When RATE_COLS has columns the file lacks, only the header
-    line is replaced (the missing columns are appended at its end, through a temporary file); the older rows
-    keep their bytes and simply have fewer fields, which csv.DictReader and pandas read as empty."""
+    line is replaced (the missing columns are appended at its end, through a temporary file), and only with the
+    first new rating, so starting the viewer leaves the file alone; the older rows keep their bytes and simply
+    have fewer fields, which csv.DictReader and pandas read as empty."""
 
     def __init__(self, path):
-        self.path, self.lock, self.cur, self.cols = path, threading.Lock(), {}, RATE_COLS
+        self.path, self.lock, self.cur, self.cols, self.extend = path, threading.Lock(), {}, RATE_COLS, False
         if os.path.exists(path):
             with open(path, newline='') as f:
                 rd = csv.DictReader(f)
@@ -272,8 +273,7 @@ class Ratings:
             have = list(rd.fieldnames or [])
             missing = [c for c in RATE_COLS if c not in have]
             self.cols = have + missing
-            if have and missing:
-                self._extend_header(have + missing)
+            self.extend = bool(have and missing)
         print(f'ratings: {sum(1 for r in self.cur.values() if r["rating"])} frames rated in {path}', file=sys.stderr)
 
     def _extend_header(self, cols):
@@ -306,6 +306,9 @@ class Ratings:
         with self.lock:
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
             new = not os.path.exists(self.path) or os.path.getsize(self.path) == 0
+            if self.extend and not new:
+                self._extend_header(self.cols)
+            self.extend = False
             with open(self.path, 'a+b') as fb:          # a file whose last line lacks its newline gets one first
                 if not new:
                     fb.seek(-1, 2)
@@ -428,6 +431,8 @@ class BlurScale:
                   for (k, n), (lo, hi), r in zip(blurscale.GRADES, blurscale.grade_ranges(lim), reps)]
         if ref['kind'] == 'pattern':
             ref['name'] = blurscale.PATTERN_NAMES[ref['pattern']]
+        elif blind and not ref['why'].startswith(('your', 'rated')):
+            ref = dict(ref, file=None, path=None)   # rating blind: do not name a frame by its band
         return dict(scale=blurscale.SCALE_V, limits=list(lim), grades=grades, size=size,
                     categories=[dict(key=k, name=n) for k, n in blurscale.CATEGORIES],
                     pitch_um=round(pitch, 4), pitch_src=psrc,

@@ -139,6 +139,29 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #help.open { display: grid; }
 #help > div { background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; padding: 14px 20px; max-width: 560px; }
 #help td:first-child { color: #9cc3ff; padding-right: 16px; white-space: nowrap; }
+/* blur scale: reference swatches of the v2 grades at 100 % (1 image px = 1 screen px) and the focus miss per grade */
+#bscale { position: fixed; z-index: 15; left: 340px; bottom: 30px; display: none; background: rgba(33,34,37,.96); border: 1px solid var(--edge);
+  border-radius: 5px; padding: 6px 8px 5px; box-shadow: 0 2px 10px rgba(0,0,0,.5); overflow: hidden; max-width: calc(100vw - 350px); max-height: calc(100vh - 70px); }
+#bscale.on { display: block; }
+#bscale.view { left: auto; right: 328px; bottom: 140px; max-width: calc(100vw - 340px); max-height: calc(100vh - 150px); }
+#bscale.view.wide { right: 8px; max-width: calc(100vw - 20px); }
+#bscale .bsh { display: flex; align-items: center; gap: 5px; margin-bottom: 5px; white-space: nowrap; }
+#bscale .bsh b { color: #9cc3ff; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; margin-right: 2px; }
+#bscale .bsh select, #bscale .bsh button { font-size: 11px; padding: 1px 5px; }
+#bscale .bsh select { max-width: 150px; min-width: 0; }
+#bscale .bsh .x { margin-left: auto; padding: 0 6px; }
+#bscale .sws { display: flex; gap: 6px; }
+#bscale .g { text-align: center; font-size: 11px; line-height: 1.25; }
+#bscale .g img { display: block; image-rendering: pixelated; background: #111; border-bottom: 3px solid var(--c); }
+#bscale .g .gn { color: #fff; white-space: nowrap; }
+#bscale .g .gn i { font-style: normal; color: var(--dim); margin-right: 3px; }
+#bscale .g .gr { color: var(--dim); white-space: nowrap; }
+#bscale .ms { margin-top: 5px; font-size: 11px; border-collapse: collapse; }
+#bscale .ms td { padding: 0 8px 0 0; white-space: nowrap; }
+#bscale .ms td:first-child { color: var(--c); font-weight: 600; }
+#bscale .bn { color: var(--dim); font-size: 11px; margin-top: 3px; line-height: 1.3; }
+#bscale .bn b { color: var(--text); font-weight: 600; }
+#bscale .bn.dl { color: var(--mid); }
 </style>
 </head>
 <body>
@@ -205,6 +228,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
   <div class="note">C or Enter: copy · ↑ ↓: choose folder · Tab: new folder field · Esc: cancel</div>
 </div></div>
 <div id="toast"></div>
+<div id="bscale"></div>
 
 <div id="help"><div>
   <h4>Browser</h4>
@@ -214,7 +238,9 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>PgUp / PgDn</td><td>start of this (then the previous) / next burst</td></tr>
     <tr><td>Home / End</td><td>first / last frame</td></tr>
     <tr><td>A / P</td><td>AF box, in-focus points</td></tr>
-    <tr><td>1 2 3 4 5 6</td><td>your rating: sharp / slightly soft / soft / motion blur / no bird / wrong part sharp (both views)</td></tr>
+    <tr><td>1 2 3 4</td><td>your rating by blur size at 100 %: Sharp / Slight / Soft / Very soft (both views)</td></tr>
+    <tr><td>5 6 7</td><td>your rating, not a blur grade: Motion / Wrong part in focus / No subject</td></tr>
+    <tr><td>R / Shift+R</td><td>blur-scale panel on / off; use this frame as the folder's blur reference</td></tr>
     <tr><td>Delete</td><td>clear your rating</td></tr>
     <tr><td>H</td><td>hide / show the focus bands (rate blind; band and best-of-burst filters are disabled while hidden)</td></tr>
     <tr><td>B / Shift+B</td><td>next / previous best-of-burst frame</td></tr>
@@ -227,7 +253,8 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>PgUp / PgDn</td><td>start of this (then the previous) / next burst</td></tr>
     <tr><td>B / Shift+B</td><td>next / previous best-of-burst frame</td></tr>
     <tr><td>Home / End</td><td>first / last frame</td></tr>
-    <tr><td>1 2 3 4 5 6, Delete</td><td>rate the frame, clear the rating</td></tr>
+    <tr><td>1–7, Delete</td><td>rate the frame, clear the rating</td></tr>
+    <tr><td>R / Shift+R</td><td>blur-scale panel; use this frame as the blur reference</td></tr>
     <tr><td>H</td><td>hide / show the focus bands</td></tr>
     <tr><td>click</td><td>punch in to 100 % at the click point; click again to fit</td></tr>
     <tr><td>wheel, drag</td><td>zoom around the cursor, pan</td></tr>
@@ -240,11 +267,14 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>C, then C / Enter</td><td>copy the frame into a folder of the cull root (copy only, never a move)</td></tr>
     <tr><td>Esc / Enter</td><td>back to the browser</td></tr>
   </table>
-  <p class="note">Focus band = absolute rating of the bird in the AF box (any part counts), fitted on your own blind ratings:
+  <p class="note">Focus band = absolute rating of the subject in the AF box (any part counts), fitted on your own blind ratings:
   sharp (p ≥ 0.8, ~89 % of these you rated sharp), likely (≥ 0.5), unsure (≥ 0.2), soft; "no edge" = nothing in the box has crisp edges;
-  "wrong part" = missed focus target: something in the box is crisp (grass, leaf) but the bird's outline is soft.
+  "wrong part" = missed focus target: something in the box is crisp (grass, leaf) but the subject's outline is soft.
   No burst reference, so single frames compare. Motion blur is not separated.
-  Your ratings (1–6; 6 = wrong part sharp) go to the server's ratings file and are used to refit the model; with the bands hidden (H) they are recorded as blind.</p>
+  The optional subject detector (pass 2) refines the band. Its current model looks for birds only, so for other subjects start the viewer with --detector off (box-only bands).</p>
+  <p class="note">Your ratings (scale v2) grade the size of the blur at 100 %: Sharp ≤ 1.5 px, Slight 1.5–3 px, Soft 3–6 px, Very soft &gt; 6 px
+  (blur disc diameter, default limits; the blur-scale panel, R, shows each grade on a sharp frame of the shoot and the focus miss it means).
+  They go to the server's ratings file with the numbers the panel showed and are used to refit the model; with the bands hidden (H) they are recorded as blind.</p>
 </div></div>
 
 <script>
@@ -253,11 +283,15 @@ const $ = s => document.querySelector(s);
 const VCOL = { sharp: '#3fb950', likely: '#a3d65c', unsure: '#e3c341', soft: '#e5534b', noedge: '#d9822b', wrongpart: '#ff6fb5', lost: '#8d8f96', nodata: '#6b6d73' };
 const VNAME = { sharp: 'sharp', likely: 'likely sharp', unsure: 'unsure', soft: 'soft', noedge: 'no crisp edge', wrongpart: 'wrong part sharp', lost: 'lost (no box)', nodata: 'no data' };
 const VSHORT = { sharp: 'sharp', likely: 'likely', unsure: 'unsure', soft: 'soft', noedge: 'no edge', wrongpart: 'wrong part' };
-// the user's own ratings (keys 1-6), the anchor rating pages' labels plus 'wrong part sharp'
-const RATES = [['sharp', 'sharp', '#3fb950', 'S'], ['slight', 'slightly soft', '#e3c341', 's'], ['soft', 'soft', '#e5534b', 'X'],
-  ['motion', 'motion blur', '#b07cf0', 'M'], ['nobird', 'no bird', '#8d8f96', '?'],
-  ['wrongpart', 'wrong part sharp', '#ff6fb5', 'W']];
+// the user's own ratings, scale v2 (field/blurscale.py): keys 1-4 grade the blur size at 100 % (the blur-scale
+// panel, R, shows what each grade looks like), keys 5-7 are categories. Rows written before v2 have scale v1
+// (sharp / slightly soft / soft / motion / no bird / wrong part sharp) and are shown with "(v1)".
+const RATES = [['sharp', 'Sharp', '#3fb950', 'S'], ['slight', 'Slight', '#e3c341', 's'], ['soft', 'Soft', '#e5534b', 'X'],
+  ['verysoft', 'Very soft', '#9c2f2a', 'V'], ['motion', 'Motion', '#b07cf0', 'M'], ['wrongpart', 'Wrong part in focus', '#ff6fb5', 'W'],
+  ['nosubject', 'No subject', '#8d8f96', '?']];
 const RATE = Object.fromEntries(RATES.map(([k, l, c, t]) => [k, { label: l, col: c, tag: t }]));
+const RATE_V1 = { sharp: 'sharp (v1)', slight: 'slightly soft (v1)', soft: 'soft (v1)', motion: 'motion blur (v1)', nobird: 'no subject (v1: no bird)',
+  wrongpart: 'wrong part sharp (v1)' };
 const bandOf = fr => (fr && fr.band) || 'nodata';
 const S = {
   dirs: [], dir: null, files: [], frames: new Map(), bursts: new Map(), list: [], view: [], sel: -1,
@@ -472,9 +506,16 @@ function passes(fr) {
   return true;
 }
 function myRate(fr) { const r = fr && S.rates.get(fr.file); return r ? r.rating : null; }
+// label, colour and tag of the frame's rating; v1 rows keep their own wording, 'nobird' (v1) = 'nosubject' (v2)
+function rateOf(fr) {
+  const r = fr && S.rates.get(fr.file);
+  if (!r) return null;
+  const b = RATE[r.rating === 'nobird' ? 'nosubject' : r.rating] || { label: r.rating, col: '#8d8f96', tag: '·' };
+  return r.scale === 'v2' ? b : { ...b, label: RATE_V1[r.rating] || r.rating + ' (v1)' };
+}
 function disagree(fr) {
   const r = myRate(fr), b = fr.band;
-  if (!r || r === 'nobird') return false;
+  if (!r || r === 'nobird' || r === 'nosubject') return false;
   if (r === 'sharp') return ['unsure', 'soft', 'noedge', 'wrongpart'].includes(b);
   return b === 'sharp' || (r !== 'slight' && b === 'likely') || (r === 'wrongpart' && b !== 'wrongpart' && b !== 'soft' && b !== 'noedge');
 }
@@ -482,12 +523,13 @@ async function rate(rating) {
   const fr = curFrame();
   if (!fr || !fr.file) return;
   const prev = S.rates.get(fr.file);
-  if (rating) S.rates.set(fr.file, { rating, shown: scoresOn() ? '1' : '0' }); else S.rates.delete(fr.file);
+  if (rating) S.rates.set(fr.file, { rating, shown: scoresOn() ? '1' : '0', scale: 'v2' }); else S.rates.delete(fr.file);
   refreshCell();
   try {
     const r = await fetch('/api/rate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ p: S.dir + '/' + fr.file, rating: rating || '', shown: scoresOn() }) });
     if (!r.ok) throw new Error(await r.text());
+    bsUpdate(true);                     // a Sharp rating can change the automatic blur reference
   } catch (e) {
     if (prev) S.rates.set(fr.file, prev); else S.rates.delete(fr.file);
     refreshCell();
@@ -503,10 +545,11 @@ function refreshCell() {
   if (S.mode === 'view') { afPanel(fr); drawStrip(); }
 }
 function rateBar(fr) {
-  const cur = myRate(fr);
+  const r = fr && S.rates.get(fr.file), cur = r && r.scale === 'v2' ? r.rating : null, ro = rateOf(fr);
   return '<div class="rate">' + RATES.map(([k, l, c], i) =>
     `<button data-rate="${k}" class="${cur === k ? 'on' : ''}" style="${cur === k ? `background:${c}` : ''}" title="key ${i + 1}">${i + 1} ${esc(l)}</button>`).join('') +
-    (cur ? '<button data-rate="" title="Delete">clear</button>' : '') + '</div>';
+    (r ? '<button data-rate="" title="Delete">clear</button>' : '') + '</div>' +
+    (r && !cur ? `<div class="note">Earlier rating: ${esc(ro.label)}. A key 1–7 rates it again on scale v2.</div>` : '');
 }
 function buildView(selFile) {
   S.view = S.filter !== 'all' ? S.list.filter(passes) : S.list.slice();
@@ -546,7 +589,7 @@ function cellHTML(fr, k) {
   if (S.ov.box && box) over += place(box, 'box', col);
   if (S.ov.pts) for (const p of pts) over += place(p, 'pt', '#ffffff');
   const badge = sc && VSHORT[f.band] ? `<div class="badge" style="color:${VCOL[f.band]}" title="p_sharp ${fmt(f.fa_p, 2)}">${VSHORT[f.band]}</div>` : '';
-  const mr = myRate(f), ur = mr ? `<div class="ur" style="background:${RATE[mr].col}" title="your rating: ${RATE[mr].label}">${RATE[mr].tag}</div>` : '';
+  const mr = myRate(f), ro = rateOf(f), ur = mr ? `<div class="ur" style="background:${ro.col}" title="your rating: ${esc(ro.label)}">${ro.tag}</div>` : '';
   const star = starOf(f) ? `<div class="star">${starOf(f)}</div>` : '';
   const fz = f.frozen === 1 ? '<div class="fz">frozen</div>' : f.error ? '<div class="fz">error</div>' : '';
   const cp = copiedTo(f.file) ? `<div class="cp" title="copied to ${esc(copiedTo(f.file))}">C</div>` : '';
@@ -822,6 +865,7 @@ function scoreBlock(fr, big) {
   return `<div class="gauge">${gauge(fr, big ? 84 : 64)}<div class="big">${lines.join('')}</div></div>${warn}${rb}`;
 }
 function renderInfo(fr) {
+  bsUpdate();
   const el = $('#pinfo');
   if (!fr) { el.innerHTML = ''; return; }
   const b = S.bursts.get(fr.burst);
@@ -912,7 +956,7 @@ function updateStatus() {
   $('#status').innerHTML = [`<span><b>${S.view.length}</b> / ${S.files.length} files${S.ready ? ` · ${nb} bursts` : ''}</span>`,
     fr ? `<span><b>${esc(fr.file)}</b></span>` : '',
     fr && scoresOn() && VSHORT[fr.band] ? `<span>focus <b style="color:${VCOL[fr.band]}">${esc(VNAME[fr.band])}</b> p ${fmt(fr.fa_p, 2)}</span>` : '',
-    fr && myRate(fr) ? `<span>you: <b style="color:${RATE[myRate(fr)].col}">${esc(RATE[myRate(fr)].label)}</b></span>` : '',
+    fr && myRate(fr) ? `<span>you: <b style="color:${rateOf(fr).col}">${esc(rateOf(fr).label)}</b></span>` : '',
     S.rates.size ? `<span>${S.rates.size} rated here</span>` : '',
     fr && fr.servo ? `<span>${esc(servoText(fr))}</span>` : '',
     `<span style="flex:1"></span><span>${esc(S.dir || '')}</span>`].join('');
@@ -927,6 +971,7 @@ function openViewer() {
   $('#viewer').classList.toggle('noinfo', !store.get('info', true));
   V.view = null;
   showFrame();
+  bsUpdate();
 }
 function closeViewer() {
   S.mode = 'browse';
@@ -936,6 +981,7 @@ function closeViewer() {
   V.bmp?.close(); V.bmp = null; V.bmpKey = null;
   cellEl(S.sel)?.scrollIntoView({ block: 'nearest' });
   $('#grid').focus();
+  bsUpdate();
 }
 function curFrame() { const f = S.view[S.sel]; return f ? (S.frames.get(f.file) || f) : null; }
 function afCenter(fr) {
@@ -1093,7 +1139,7 @@ function stripItemHTML(k) {
   else bar = `<i class="bar" style="height:20%;background:${f.af_mode === 'single' ? '#55575d' : '#3a3b40'}"></i>`;
   const mr = myRate(f), st = starOf(f), cp = copiedTo(f.file);
   const so = (st ? `<i class="st">${st}</i>` : '') +
-    (mr ? `<i class="rd" style="background:${RATE[mr].col}" title="your rating: ${esc(RATE[mr].label)}"></i>` : '') +
+    (mr ? `<i class="rd" style="background:${rateOf(f).col}" title="your rating: ${esc(rateOf(f).label)}"></i>` : '') +
     (cp ? `<i class="cp" title="copied to ${esc(cp)}">C</i>` : '') +
     `<i class="sn">${esc(((f.file || '').replace(/\.[^.]*$/, '').match(/\d+$/) || [f.file || ''])[0])}</i>`;
   const marks = (f.frozen === 1 ? '<i class="fz"></i>' : '') + (S.frames.has(f.file) && f.af_mode !== 'single' ? '<i class="mx">×</i>' : '');
@@ -1297,6 +1343,156 @@ function setupCull() {
   list.addEventListener('dblclick', e => { const c = e.target.closest('.cf'); if (c && !CU.busy) { CU.sel = +c.dataset.i; cullCopy(null, false); } });
 }
 
+// ---------- blur scale ----------
+// Panel #bscale (key R): the v2 grades (field/blurscale.py) shown on a reference, a sharp AF-box crop of the same
+// folder (automatic, or the frame chosen with Shift+R) or a procedural pattern, blurred on the server by a disc of
+// each grade's size. Swatches are shown at 100 %: one PNG pixel per screen pixel (CSS size = PNG size / dpr). The
+// panel also gives the focus miss each grade means for this frame's focal length, f-number and focus distance.
+const BS = { on: store.get('bscale', false), key: '', data: null, t: 0, tok: 0 };
+function bsSize() {
+  const dpr = window.devicePixelRatio || 1;
+  return Math.max(56, Math.min(192, Math.round(Math.min(innerWidth * 0.06, innerHeight * 0.115) * dpr / 8) * 8));
+}
+function bsPath() { const fr = curFrame(); return fr && fr.file && S.dir ? S.dir + '/' + fr.file : null; }
+function bsPlace() {
+  const el = $('#bscale');
+  el.classList.toggle('on', BS.on && !!BS.data);
+  el.classList.toggle('view', S.mode === 'view');
+  el.classList.toggle('wide', S.mode === 'view' && $('#viewer').classList.contains('noinfo'));
+}
+function bsUpdate(force) {
+  bsPlace();
+  if (!BS.on) return;
+  const p = bsPath(), s = bsSize(), blind = scoresOn() ? 0 : 1;
+  if (!p) { BS.data = null; BS.key = ''; return bsPlace(); }
+  const key = [p, s, blind].join('|');
+  if (key === BS.key && !force) return;
+  BS.key = key;
+  clearTimeout(BS.t);
+  const tok = ++BS.tok;
+  BS.t = setTimeout(async () => {
+    try {
+      const d = await getJSON(`/api/scale?p=${encodeURIComponent(p)}&s=${s}&blind=${blind}`);
+      if (tok === BS.tok) { BS.data = d; bsRender(); }
+    } catch (e) { if (tok === BS.tok) { BS.data = { error: e.message }; bsRender(); } }
+  }, force ? 0 : 150);
+}
+function bsToggle() { BS.on = !BS.on; store.set('bscale', BS.on); BS.key = ''; if (!BS.on) bsPlace(); else bsUpdate(true); }
+async function bsPost(url, body) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+}
+async function bsUseThis() {
+  const fr = curFrame(), p = bsPath();
+  if (!p) return;
+  if (fr.af_mode !== 'single' || !fr.af_boxes) return toast('No single AF box on this frame: it cannot be the blur reference', true);
+  try {
+    if (BS.data && BS.data.source === 'pattern') await bsPost('/api/scale/config', { source: 'auto' });
+    await bsPost('/api/scale/ref', { d: S.dir, p });
+    toast('Blur reference for this folder: ' + fr.file + (scoresOn() ? '' : ' (not used for itself while rating blind)'));
+    if (!BS.on) bsToggle(); else bsUpdate(true);
+  } catch (e) { toast('blur reference not saved: ' + e.message, true); }
+}
+async function bsAuto() {
+  try { await bsPost('/api/scale/ref', { d: S.dir, p: '' }); bsUpdate(true); } catch (e) { toast('not saved: ' + e.message, true); }
+}
+async function bsSource(v) {
+  try {
+    await bsPost('/api/scale/config', v === 'auto' ? { source: 'auto' } : { source: 'pattern', pattern: v.slice(8) });
+    bsUpdate(true);
+  } catch (e) { toast('not saved: ' + e.message, true); }
+}
+// a length in mm with a unit that suits its size; pairs share the unit of their upper end
+function bsUnit(mm) { return !fin(mm) ? ['m', 1000, 1] : mm < 10 ? ['mm', 1, 1] : mm < 1000 ? ['cm', 10, mm < 100 ? 1 : 0] : ['m', 1000, mm < 10000 ? 2 : 1]; }
+function bsLen(mm, u = bsUnit(mm)) { return mm === 'inf' ? '∞' : fin(mm) ? (mm / u[1]).toFixed(u[2]) : '–'; }
+function bsSpan(lo, hi, last) {
+  // last: the open-ended Very soft grade; a lower grade whose upper end is infinite reaches beyond the hyperfocal distance
+  if (lo === 'inf') return 'none';
+  if (hi === 'inf') return (lo ? `more than ${bsLen(lo)} ${bsUnit(lo)[0]}` : 'any distance') + (last ? '' : ', to infinity');
+  const u = bsUnit(hi);
+  return lo ? `${bsLen(lo, u)}–${bsLen(hi, u)} ${u[0]}` : `up to ${bsLen(hi, u)} ${u[0]}`;
+}
+function bsDof(o, w) {
+  // front (nearer) to the left of the focus point, behind (farther) to the right. Both sides share one mm scale
+  // unless they differ by more than 1.5x (short lenses, near the hyperfocal distance): then each side has its own.
+  const m = o.miss, fr = m.map(x => x[0]), bk = m.map(x => x[1]);
+  const top = v => Math.max(...v.filter(fin), 1e-9);
+  let sf = top(fr), sb = top(bk);
+  const own = !bk.every(fin) || Math.max(sf, sb) / Math.min(sf, sb) > 1.5;
+  if (!own) sf = sb = Math.max(sf, sb);
+  const cx = w / 2, pos = (mm, sp) => mm === 'inf' ? cx : Math.min(cx, cx * mm / (1.6 * sp));
+  const cols = RATES.slice(0, 4).map(r => r[2]);
+  let g = `<rect x="0" y="2" width="${w}" height="10" fill="${cols[3]}"/>`;
+  for (let i = 2; i >= 0; i--) {
+    const a = pos(fr[i], sf), b = pos(bk[i], sb);
+    g += `<rect x="${cx - a}" y="2" width="${a + b}" height="10" fill="${cols[i]}"/>`;
+  }
+  g += `<line x1="${cx}" y1="0" x2="${cx}" y2="14" stroke="#fff" stroke-width="1.5"/>`;
+  const lab = (x, t, anc) => `<text x="${x}" y="25" fill="#8d8f96" font-size="10" text-anchor="${anc}">${t}</text>`;
+  const len = mm => `${bsLen(mm)} ${bsUnit(mm)[0]}`;
+  g += lab(cx, `focus ${fmt(o.fd_m, 2)} m`, 'middle');
+  g += lab(Math.max(cx - pos(fr[2], sf), 40), `${len(fr[2])} nearer`, 'middle');
+  const lb = [...bk].reverse().find(fin);
+  if (bk[2] !== 'inf') g += lab(Math.min(cx + pos(bk[2], sb), w - 40), `${len(bk[2])} farther`, 'middle');
+  else g += (lb ? lab(Math.min(cx + pos(lb, sb), w - 90), `${len(lb)}`, 'middle') : '') + lab(w - 2, '∞', 'end');
+  return `<svg width="${w}" height="28" viewBox="0 0 ${w} 28" style="display:block;margin-top:4px">${g}</svg>` +
+    (own ? '<div class="bn">Front and back of the bar are drawn to different scales.</div>' : '');
+}
+function bsRender() {
+  const el = $('#bscale'), d = BS.data;
+  bsPlace();
+  if (!d) return;
+  if (d.error) { el.innerHTML = `<div class="bsh"><b>Blur scale</b><button class="x" data-bs="close" title="R">×</button></div><div class="bn">${esc(d.error)}</div>`; return; }
+  const dpr = window.devicePixelRatio || 1, cs = d.size / dpr, o = d.optics, ref = d.ref;
+  const sel = d.source === 'pattern' ? 'pattern:' + d.pattern : 'auto';
+  const opts = [['auto', 'Sharp frame here'], ...d.patterns.map(([k, n]) => ['pattern:' + k, 'Pattern: ' + n])]
+    .map(([v, n]) => `<option value="${v}"${v === sel ? ' selected' : ''}>${esc(n)}</option>`).join('');
+  const pxr = (g, i) => i === 0 ? (o.diffraction ? `≤ ${fmt(o.sharp_eff, 1)} px*` : `≤ ${g.hi} px`) : g.hi == null ? `> ${g.lo} px` : `${i === 1 && o.diffraction ? fmt(o.sharp_eff, 1) : g.lo}–${g.hi} px`;
+  const sw = d.grades.map((g, i) => `<div class="g" style="--c:${RATE[g.key].col}"><img src="${g.swatch}" width="${d.size}" height="${d.size}"` +
+    ` style="width:${cs}px;height:${cs}px" alt="${esc(g.name)}" title="${esc(g.name)}: blurred by a ${g.rep} px disc">` +
+    `<div class="gn"><i>${i + 1}</i>${esc(g.name)}</div><div class="gr">${pxr(g, i)}</div></div>`).join('');
+  const w = Math.max(4 * cs + 18, 360);
+  let miss;
+  if (o.miss) {
+    const m = o.miss, rows = d.grades.map((g, i) => {
+      const cell = (lo, hi, side) => { const t = bsSpan(lo, hi, i === 3); return t.endsWith(', to infinity') ? `${t.slice(0, -13)} ${side}, to infinity` : `${t} ${side}`; };
+      const lo = i ? m[i - 1] : [0, 0], hi = i < 3 ? m[i] : ['inf', 'inf'];
+      return `<tr style="--c:${RATE[g.key].col}"><td>${esc(g.name)}</td><td>${cell(lo[0], hi[0], 'in front')}</td><td>${cell(lo[1], hi[1], 'behind')}</td></tr>`;
+    }).join('');
+    miss = `<div class="bn">Focus missed by, at <b>${fmt(o.fl, 0)} mm f/${fmt(o.fnum, 1)}, ${fmt(o.fd_m, 2)} m</b> (${esc(o.fd_src)}):</div>` +
+      `<table class="ms">${rows}</table>` + bsDof(o, w);
+  } else miss = `<div class="bn">Focus miss not shown: ${esc(o.reason)}. The grades are blur sizes in px at 100 %.</div>`;
+  const pit = `pixel pitch ${fmt(d.pitch_um, 2)} µm, ${esc(d.pitch_src)}`;
+  const dl = o.diffraction
+    ? `<div class="bn dl">* Diffraction: the Airy disc at f/${fmt(o.fnum, 1)} is ${fmt(o.airy_px, 1)} px (${pit}), above the ${d.limits[0]} px Sharp limit. Sharp here means at the diffraction limit.</div>`
+    : fin(o.airy_px) ? `<div class="bn">Diffraction: Airy disc ${fmt(o.airy_px, 1)} px at f/${fmt(o.fnum, 1)} (${pit}), below the Sharp limit.</div>` : '';
+  const src = ref.kind === 'crop'
+    ? `Reference: <b>${ref.file ? esc(ref.file) : 'a sharp frame of this folder'}</b> (${esc(ref.why)}), the AF-box area at 100 %. It already carries the lens, diffraction and JPEG blur; each swatch adds a disc of the grade's middle size (Very soft: its lower limit).`
+    : `Reference: pattern <b>${esc(ref.name)}</b> (${esc(ref.why)}), blurred by a disc of each grade's middle size (Very soft: its lower limit).`;
+  el.style.width = (w + 18) + 'px';
+  el.innerHTML = `<div class="bsh"><b>Blur scale</b><select data-bs="src" title="Reference: a sharp frame of this folder, or a pattern">${opts}</select>` +
+    `<button data-bs="use" title="Use this frame as the blur reference for this folder (Shift+R)">Use frame</button>` +
+    (d.override ? `<button data-bs="auto" title="Your reference: ${esc(d.override)}. Back to the automatic choice.">Auto</button>` : '') +
+    `<button class="x" data-bs="close" title="Hide (R)">×</button></div>` +
+    `<div class="sws">${sw}</div>${miss}${dl}<div class="bn">${src}</div>`;
+}
+function setupBlurScale() {
+  const el = $('#bscale');
+  el.addEventListener('click', e => {
+    const b = e.target.closest('button[data-bs]');
+    if (!b) return;
+    ({ use: bsUseThis, auto: bsAuto, close: bsToggle })[b.dataset.bs]();
+    b.blur();
+    if (S.mode === 'browse') $('#grid').focus();
+  });
+  el.addEventListener('change', e => {
+    if (e.target.dataset.bs !== 'src') return;
+    bsSource(e.target.value);
+    e.target.blur();                    // onKey ignores keys typed into a SELECT
+    if (S.mode === 'browse') $('#grid').focus();
+  });
+}
+
 // ---------- events ----------
 function toggleOv(k, btn) { S.ov[k] = !S.ov[k]; $(btn).classList.toggle('on', S.ov[k]); store.set('ov', S.ov); refresh(); }
 function toggleScores() {
@@ -1336,10 +1532,11 @@ function setupUI() {
   });
   grid.addEventListener('dblclick', e => { if (e.target.closest('.cell')) openViewer(); });
   $('#preview').addEventListener('click', openViewer);
-  window.addEventListener('resize', () => { drawPreview(); if (S.mode === 'view') { if (V.view?.fit) V.view = fitView($('#vcanvas'), curFrame(), V.bmp); render(); drawStrip(); } });
+  window.addEventListener('resize', () => { drawPreview(); bsUpdate(); if (S.mode === 'view') { if (V.view?.fit) V.view = fitView($('#vcanvas'), curFrame(), V.bmp); render(); drawStrip(); } });
   window.addEventListener('keydown', onKey);
   setupStage();
   setupCull();
+  setupBlurScale();
 }
 function onKey(e) {
   if (CU.open) return cullKey(e);       // the copy dialog takes every key, also those typed into its text field
@@ -1353,8 +1550,9 @@ function onKey(e) {
     PageDown: () => jumpBurst(1), PageUp: () => jumpBurst(-1),
     b: () => jumpBest(1), B: () => jumpBest(-1),
     a: () => toggleOv('box', '#t-box'), p: () => toggleOv('pts', '#t-pts'), h: toggleScores,
-    '1': () => rate('sharp'), '2': () => rate('slight'), '3': () => rate('soft'), '4': () => rate('motion'), '5': () => rate('nobird'),
-    '6': () => rate('wrongpart'),
+    '1': () => rate('sharp'), '2': () => rate('slight'), '3': () => rate('soft'), '4': () => rate('verysoft'),
+    '5': () => rate('motion'), '6': () => rate('wrongpart'), '7': () => rate('nosubject'),
+    r: bsToggle, R: bsUseThis,
     Delete: () => rate(''),
     c: cullOpen, C: cullOpen,
     Home: () => select(0, true), End: () => select(S.view.length - 1, true),
@@ -1371,7 +1569,7 @@ function onKey(e) {
     fn = {
       ArrowRight: next, ' ': next, ArrowDown: next, ArrowLeft: prev, Backspace: prev, ArrowUp: prev,
       Escape: closeViewer, Enter: closeViewer,
-      i: () => { const on = $('#viewer').classList.toggle('noinfo'); store.set('info', !on); setTimeout(() => { if (V.view?.fit) V.view = fitView(cv, curFrame(), V.bmp); render(); drawStrip(); }); },
+      i: () => { const on = $('#viewer').classList.toggle('noinfo'); store.set('info', !on); bsPlace(); setTimeout(() => { if (V.view?.fit) V.view = fitView(cv, curFrame(), V.bmp); render(); drawStrip(); }); },
       f: () => { const c = afCenter(curFrame()); if (c) zoomCenter(1, c); },
       z: () => { if (V.view?.fit) { const c = afCenter(curFrame()); c ? zoomCenter(1, c) : zoomAt(1, cv.width / 2, cv.height / 2); } else { V.view = fitView(cv, curFrame(), V.bmp); render(); } },
       x: () => zoomAt(2, cv.width / 2, cv.height / 2),
