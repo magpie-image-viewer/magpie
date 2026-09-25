@@ -2,13 +2,19 @@
 
 Tools for measuring Canon EOS R5 Mark II Servo AF behaviour: on-screen bird-simulation tests, field shoots, and a browser CR3 viewer with a Canon AF overlay, focus rating and culling.
 
+## Documentation
+
+- [docs/INSTALL.md](docs/INSTALL.md): installation on Linux and Windows (Python, requirements files, exiftool, libjpeg-turbo), running, troubleshooting.
+- [docs/research/README.md](docs/research/README.md): the AF research: overview, method, results, data, tools and the runbook for new TS and A/D tests.
+- [docs/viewer/README.md](docs/viewer/README.md): the AF viewer.
+
 ## Layout
 
 | Path | What it holds |
 |---|---|
 | `af_viewer.py` | Browser CR3 viewer server (entry point). UI in `viewer/`. |
 | `af_field.py` | Field-shoot analysis CLI (entry point); also used by the viewer for per-frame analysis. |
-| `core/` | Screen-test library and CLIs: `af_bird.py` (CR3 decoding and screen ground truth), `af_compare.py`, `af_sim2.py`, `evf_analyze.py`, `anchor_rate.py`. |
+| `core/` | Screen-test library and CLIs: `af_bird.py` (CR3 decoding and screen ground truth), `af_compare.py`, `af_sim2.py`, the settings tests `af_depth.py`, `af_stall.py`, `af_twig.py`, `af_reversal.py`, `lens_fd.py` and `af_stats.py`, plus `evf_analyze.py` and `anchor_rate.py`. Standalone: no imports from `field/` or the viewer. |
 | `field/` | Field-analysis package: `frame.py`, `burst.py`, `focus_abs.py`, `sharp.py`, `meta.py`, `tjdec.py`, `report.py`. |
 | `viewer/` | Viewer page (`index.html`) and the anchor-rating page (`anchor.html`). |
 | `test-pages/` | Pages the camera shoots on the monitor: `bird-sim2.html`, `bird-sim.html`, `evf-clock.html`, `af-target.html`. |

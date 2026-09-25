@@ -112,7 +112,7 @@ def main():
     ap.add_argument('--twig-occl', type=float, default=0.0,
                     help='share of the bird hidden that counts as behind a twig (0 = any; 0.4 for the old flat layout, whose twigs cover the path)')
     a = ap.parse_args()
-    rows = [dict(r, _src=p) for p in a.csv for r in csv.DictReader(open(p)) if r.get('status') == 'ok']
+    rows = [dict(r, _src=p) for p in a.csv for r in csv.DictReader(open(p, encoding='utf-8')) if r.get('status') == 'ok']
     stem = lambda r: r['file'].split('.')[0]
     rows = [r for r in rows if (not a.first or stem(r) >= a.first) and (not a.last or stem(r) <= a.last)]
     if a.scene3:
