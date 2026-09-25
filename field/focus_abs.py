@@ -61,8 +61,8 @@ boundary_fit(): erf step fits across the mask contour, normals from the smoothed
 mask, clean-step gates (amplitude, r2), q25 of sigma (fa_s_bf25). p_bird decides the
 band when the bird has >= OB_MIN_N boundary points; a crisp box with p_bird < 0.5 is
 'wrongpart'; when the detector ran and found no bird, a passing box is capped at
-'unsure'. Leave-one-burst-out on 217 user ratings: accuracy 0.839, AUC 0.900 (fa3
-0.742 / 0.782, box only 0.682 / 0.743).
+'unsure'. A missing box p or interior blur selects a submodel without it. Leave-one-burst-out
+on 217 user ratings: accuracy 0.843, AUC 0.900 (fa3 0.742 / 0.782, box only 0.682 / 0.743).
 Without the detector, a bird or a mask the band is the box-only band above.
 """
 import numpy as np
@@ -96,13 +96,21 @@ BF_SIG = (0.5, 0.7, 0.9, 1.1, 1.3, 1.5, 1.75, 2.0, 2.3, 2.6, 3.0, 3.5, 4.0, 5.0,
 BF_CEN = tuple(np.arange(-4, 4.01, 0.5))
 BF_L, BF_Q, BF_MAXN, BF_AMIN, BF_ASN, BF_R2, BF_MIN_N = 10, 2, 3000, 25.0, 5.0, 0.9, 20
 # fa4 bird model (fitted on 199 rated frames with a bird, leave-one-burst-out;
-# analysis-scripts/focus_abs/refit.py part 3): p_bird = logistic(C0 + C_BOX * logit(box p_sharp)
-# + C_OB * fa_s_ob25 + C_BF * fa_s_bf25); without a boundary fit (fa_s_bf25 NaN) the fallback uses
-# fa_s_bb: logistic(A0 + A_BOX * logit + A_OB * fa_s_ob25 + A_BB * fa_s_bb). The box logit is clipped
-# to +-6; a missing box p or interior blur takes the training median (LP_FILL, OB25_FILL).
-C0, C_BOX, C_OB, C_BF = 5.0486, 0.5265, -2.1711, -1.9193
-A0, A_BOX, A_OB, A_BB = 5.4402, 0.5558, -2.2380, -1.6918
-LP_FILL, OB25_FILL = 0.2723, 1.4922
+# analysis-scripts/focus_abs/refit.py part 3): p_bird = logistic(b0 + b_box * logit(box p_sharp)
+# + b_ob * fa_s_ob25 + b_edge * edge blur), the edge blur being the boundary edge fit fa_s_bf25, else
+# (no edge fit) fa_s_bb. The box logit is clipped to +-6. A frame without a box p or without interior
+# blur (fa_s_ob25 NaN: a dark or backlit bird with no interior detail) uses the submodel fitted
+# without that input, not a filled-in value. Keys: (edge, has box p, has interior blur).
+P_COEF = {
+    ('bf', 1, 1): (4.9707, 0.5338, -2.1618, -1.8978),
+    ('bf', 1, 0): (2.4195, 0.7062, 0.0000, -2.2343),
+    ('bf', 0, 1): (6.0286, 0.0000, -2.5681, -2.0312),
+    ('bf', 0, 0): (3.3056, 0.0000, 0.0000, -2.6220),
+    ('bb', 1, 1): (5.3577, 0.5621, -2.2259, -1.6742),
+    ('bb', 1, 0): (2.8079, 0.7103, 0.0000, -2.0002),
+    ('bb', 0, 1): (6.2852, 0.0000, -2.6142, -1.7117),
+    ('bb', 0, 0): (3.7453, 0.0000, 0.0000, -2.3388),
+}
 MODEL_V = 'fa4'      # bump when the coefficients or bands change (stored with the user's viewer ratings)
 
 
@@ -280,15 +288,18 @@ def _num(v, default=float('nan')):
 
 def p_bird(p_box, s_ob25, s_bf25, s_bb):
     """fa4 probability that the bird is sharp from the box p_sharp and the bird's interior
-    (fa_s_ob25) and boundary (fa_s_bf25, else fa_s_bb) blur; NaN without either boundary measure"""
-    lp = LP_FILL if not np.isfinite(p_box) else float(np.clip(np.log(max(p_box, 1e-9) / max(1 - p_box, 1e-9)), -6, 6))
-    ob = s_ob25 if np.isfinite(s_ob25) else OB25_FILL
-    if np.isfinite(s_bf25):
-        z = C0 + C_BOX * lp + C_OB * ob + C_BF * s_bf25
-    elif np.isfinite(s_bb):
-        z = A0 + A_BOX * lp + A_OB * ob + A_BB * s_bb
-    else:
+    (fa_s_ob25) and boundary (fa_s_bf25, else fa_s_bb) blur; NaN without either boundary measure.
+    A missing box p or interior blur selects the P_COEF submodel without it"""
+    edge, e = ('bf', s_bf25) if np.isfinite(s_bf25) else ('bb', s_bb)
+    if not np.isfinite(e):
         return float('nan')
+    hb, ho = int(np.isfinite(p_box)), int(np.isfinite(s_ob25))
+    b0, w_box, w_ob, w_edge = P_COEF[(edge, hb, ho)]
+    z = b0 + w_edge * e
+    if hb:
+        z += w_box * float(np.clip(np.log(max(p_box, 1e-9) / max(1 - p_box, 1e-9)), -6, 6))
+    if ho:
+        z += w_ob * s_ob25
     return float(1 / (1 + np.exp(-z)))
 
 

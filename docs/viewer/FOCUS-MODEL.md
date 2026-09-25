@@ -281,13 +281,16 @@ The AF box often lags a moving bird. The screen tests measured 20–55 ms in cle
 
 **Model** (`focus_abs.p_bird`, used when `fa_s_bbn` ≥ 50):
 
-    p_bird = logistic(C0 + C_BOX * logit(box p_sharp) + C_OB * fa_s_ob25 + C_BF * fa_s_bf25)
+    p_bird = logistic(b0 + b_box * logit(box p_sharp) + b_ob * fa_s_ob25 + b_edge * fa_s_bf25)
 
-- The box logit is clipped to ±6. A missing box p or interior blur takes the training median (`LP_FILL`, `OB25_FILL`).
+- The box logit is clipped to ±6.
+- **Missing inputs.** A frame without a box p (no box tiles, for example a bird against clear sky) or without interior blur (`fa_s_ob25` NaN: a dark or backlit bird with no interior detail) uses a submodel fitted without that input, not a filled-in value. The coefficient sets live in `focus_abs.P_COEF`, keyed by (edge measure, has box p, has interior blur). Each submodel is fitted on the rated frames that have all of its inputs.
+  - A median fill, used in the first fa4 draft, pulled sky silhouettes below 0.5. On the 387 sampled field0925 frames, 163 of the 363 with a bird have no interior blur, compared with none of the rated park1 frames.
+  - On the rated frames the submodels change one LOBO call: R52_6605 moves from p 0.49 to 0.55.
 - `fa_s_ob25` is the 25th percentile of the interior step-edge blur (fa3 already stored it). It separates motion blur and slight defocus.
 - `fa_s_bf25` separates a soft bird from a sharp one when the box is crisp. Against the frames rated *wrong part*, its AUC is 0.911; for `fa_s_bb` it is 0.869.
-- A frame without an edge fit (`fa_s_bf25` NaN, for example a cache migrated without the backfill) uses the fallback with `fa_s_bb` in place of `fa_s_bf25` (`A0`, `A_BOX`, `A_OB`, `A_BB`).
-- The coefficients are a ridge logistic (penalty 1 on standardised features) on the 199 rated frames that have a bird boundary. `refit.py` part 3 prints them.
+- A frame without an edge fit (`fa_s_bf25` NaN, for example a cache migrated without the backfill) uses the fallback sets with `fa_s_bb` in place of `fa_s_bf25` (`P_COEF` keys starting with `'bb'`).
+- The coefficients are a ridge logistic (penalty 1 on standardised features) on the 199 rated frames that have a bird boundary. `refit.py` part 3 prints `P_COEF`, ready to paste.
 
 **Bands.**
 - With a bird boundary, `p_bird` alone decides: ≥ 0.8 *sharp*, ≥ 0.5 *likely*.
@@ -305,23 +308,37 @@ The AF box often lags a moving bird. The screen tests measured 20–55 ms in cle
 | fa3 rule, in-sample | 0.760 | 0.782 | 57 | 11 | 0 | 8 | 17 | 16 |
 | fa3 rule, LOBO thresholds | 0.742 | 0.782 | 47 | 10 | 0 | 3 | 17 | 26 |
 | fa4, in-sample | 0.857 | 0.870 | 60 | 9 | 0 | 0 | 9 | 13 |
-| **fa4, LOBO** | **0.839** | **0.900** | 59 | 11 | 0 | 0 | 10 | 14 |
+| **fa4, LOBO** | **0.843** | **0.900** | 60 | 11 | 0 | 0 | 10 | 13 |
 
 AUC is over band order, with p breaking ties. The fa3 LOBO figure was 0.724 in the fa3 notes. That run grouped the 42 rating rows without a burst number into one burst; bursts now come from the cache.
 
+The two tests below were run on the median-fill draft (LOBO 0.839). The submodels change one frame, R52_6605, which fa4 now gets right.
+
 - **Paired test against fa3 (in-sample).** fa4 LOBO is right on 26 frames that fa3 gets wrong, and wrong on 9 that fa3 gets right. The burst-bootstrap 95 % interval of the accuracy gain is +0.013 to +0.166.
 - **The edge fit's own contribution.** Against the same model with `fa_s_bb`, accuracy is 0.839 vs 0.820 (8 frames better, 4 worse). The interval is −0.014 to +0.054, so this part is not proven.
-- **Reference frames.** Of the first 23 wrong-part frames, the box agrees with the user on 5, fa3 on 15 and fa4 LOBO on 19. On burst R52_7040–7053 the counts are 3, 4 and 6 of 11. Of the missed-sharp frames R52_6490, 6559, 6582 and 6605, fa4 gets only 6490 right. R52_6605 lands just under the line (p_bird 0.49 LOBO).
-- **Selection optimism.** The three-feature form was chosen after looking at single-feature AUCs and a LOBO search over 170 feature combinations (the best reached 0.848). Repeating that selection inside each fold (nested) gives only 0.756. The fixed model's 0.839 is therefore optimistic by an unknown amount. Blind ratings (H hides the bands) are the honest test.
+- **Reference frames.** Of the first 23 wrong-part frames, the box agrees with the user on 5, fa3 on 15 and fa4 LOBO on 19. On burst R52_7040–7053 the counts are 3, 4 and 6 of 11. Of the missed-sharp frames R52_6490, 6559, 6582 and 6605, fa4 LOBO gets 6490 and 6605 right. R52_6605 lands only just over the line (p_bird 0.55).
+- **Selection optimism.** The three-feature form was chosen after looking at single-feature AUCs and a LOBO search over 170 feature combinations (the best reached 0.848). Repeating that selection inside each fold (nested) gives only 0.756. The fixed model's 0.843 is therefore optimistic by an unknown amount. Blind ratings (H hides the bands) are the honest test.
 
-**Where fa4 still fails** (35 LOBO disagreements):
-- **Rated sharp, not passed (14).** Six are dark flying crows at ISO 8000 (R52_6552, 6553, 6557, 6559, 6560, 6582): black wings give few clean steps. Four are wagtails in grass (7008, 7017, 7038, 7039): grass hides the outline. The others are 6605, 6773, 7304 and 7363. An ISO term does not help (LOBO 0.834).
+**Where fa4 still fails** (34 LOBO disagreements):
+- **Rated sharp, not passed (13).** Six are dark flying crows at ISO 8000 (R52_6552, 6553, 6557, 6559, 6560, 6582): black wings give few clean steps. Four are wagtails in grass (7008, 7017, 7038, 7039): grass hides the outline. The others are 6773, 7304 and 7363. An ISO term does not help (LOBO 0.834).
 - **Rated slightly soft, passed (11).** Slight defocus of about 1 px sits inside the sharp range of every measure here.
 - **Rated wrong part, passed (10).**
   - Two are detector faults: R52_6572 is a bark false positive at confidence 0.24, and 7046 has a mask on grass with too few boundary points.
   - Eight have a good mask whose outline reads sharp (6496, 6550, 6551, 7026, 7049, 7051–7053). Possibly the user's "wrong part" is about the head, while the body outline is crisp; this has not been checked.
 
-**Other shoots.** field0925 (sky birds) has no ratings. It can show detector coverage and noise behaviour, but it is not ground truth.
+**Other shoots.** field0925 (3714 frames, mostly birds against the sky, ISO 250–12800) has no ratings. It shows detector coverage and noise behaviour, but it is **not ground truth**. The file names R52_6464–7595 also exist in park1 as different shots, so every script keys frames by full path. On a sample of 387 frames (at most a few per burst):
+- The detector found a bird on 363 (0.94). The rate barely moves with ISO: 0.92 at ≤ 1600, 0.93 at 2000–4000 and 0.95 at 5000–12800.
+- Every found bird had ≥ 50 boundary points and an edge fit.
+- Ten frames with a passing box but no detection are capped at *unsure*. Three of them are ISO 800 frames with box p 0.96–0.97 (R52_4611, 4753, 4757). These may be detector misses, which the cap turns into false flags.
+- Pass rates (not accuracy) on frames with a bird:
+
+  | background | box | fa3 | fa4 |
+  |---|---|---|---|
+  | sky | 0.66 | 0.71 | 0.66 |
+  | textured | 0.76 | 0.83 | 0.79 |
+
+  With the median fill, fa4 passed 0.57 of the sky frames.
+- At ISO 5000–12800 the pass rates are box 0.74, fa3 0.58 and fa4 0.52. At that ISO the median noise sigma is 5.3 and the median `fa_s_bf25` is 1.3 px (1.1 px below ISO 5000). Whether that drop is real softness or noise widening the edge fit needs ratings.
 
 **Backfill to `f7`.** `fa_s_bf25` needs the bird mask, and the cache does not keep it.
 1. Run `subject_park1.py` with the fa4 code into a new CSV (`--out park1_subject_f7.csv`; it refuses to append to a CSV with other columns).

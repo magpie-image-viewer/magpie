@@ -28,7 +28,7 @@ per rating class, false flags among the frames rated sharp, the user's reference
 frames (the 23 first wrong-part frames, the 4 missed-sharp frames, R52_6682, burst
 32; park1 only), all in-sample and leave-one-burst-out (every threshold and weight
 fitted without the held-out burst; bursts from the frame cache, keyed by full path).
-It prints the refitted coefficient lines for focus_abs.py. Frames are always keyed
+It prints the refitted P_COEF table for focus_abs.py. Frames are always keyed
 by full path: other shoots reuse park1's file names. The subject features come
 from --subject (park1_subject.csv of subject_park1.py, with fa_s_bf25 from fa4 on);
 rated frames missing there are computed from the raws when this runs under a
@@ -211,28 +211,54 @@ def fit_raw(X, y, lam=LAM, med=None):
     return w[0] - (b * mu).sum(), b, med
 
 
+def fit_sets(lp, ob, bf, bb, y, tr):
+    """p_bird coefficient sets as focus_abs.P_COEF: {(edge, has box p, has interior blur): (b0, b_box, b_ob, b_edge)}.
+    edge 'bf' is the boundary edge fit fa_s_bf25, 'bb' the fallback fa_s_bb. Each submodel drops the inputs it
+    lacks and is fitted on the training frames (tr) that have all of its inputs (complete cases, no fill)"""
+    out = {}
+    for edge, e in (('bf', bf), ('bb', bb)):
+        for hb in (1, 0):
+            for ho in (1, 0):
+                cols = [x for x, k in ((lp, hb), (ob, ho)) if k] + [e]
+                X = np.c_[tuple(cols)]
+                m = tr & np.isfinite(X).all(1)
+                b0, w, _ = fit_raw(X[m], y[m])
+                w = list(w)
+                out[(edge, hb, ho)] = (b0, w.pop(0) if hb else 0.0, w.pop(0) if ho else 0.0, w.pop(0))
+    return out
+
+
+def p_sets(P, lp, ob, bf, bb):
+    """p_bird from fit_sets coefficients, as focus_abs.p_bird"""
+    out = np.full(len(lp), np.nan)
+    for i in range(len(lp)):
+        edge, e = ('bf', bf[i]) if np.isfinite(bf[i]) else ('bb', bb[i])
+        if not np.isfinite(e):
+            continue
+        hb, ho = int(np.isfinite(lp[i])), int(np.isfinite(ob[i]))
+        b0, wb, wo, we = P[(edge, hb, ho)]
+        z = b0 + (wb * lp[i] if hb else 0) + (wo * ob[i] if ho else 0) + we * e
+        out[i] = 1 / (1 + np.exp(-z))
+    return out
+
+
+def fa4_arrays(r):
+    p = r.p_now.values.astype(float)
+    return (np.where(np.isfinite(p), logit_box(p), np.nan), r.fa_s_ob25.values.astype(float),
+            r.fa_s_bf25.values.astype(float), r.fa_s_bb.values.astype(float))
+
+
 def fa4_lobo(r, y, groups):
-    """leave-one-burst-out p_bird: in each fold the boundary-fit model (box logit, fa_s_ob25, fa_s_bf25)
-    is fitted on the training frames with a boundary fit, the fallback (fa_s_bb in place of fa_s_bf25)
-    on all training frames with a boundary measure, missing box logit / interior blur filled with the
-    training medians, as classify() does"""
-    lp = logit_box(r.p_now)
+    """leave-one-burst-out p_bird: in each fold the coefficient sets of fit_sets (boundary edge fit, else
+    fa_s_bb; submodels without the box p or the interior blur for frames that lack them) are fitted on the
+    training frames with a bird boundary and applied to the held-out burst"""
+    lp, ob, bf, bb = fa4_arrays(r)
     has = (r.fa_s_bbn >= focus_abs.OB_MIN_N).values
-    bf = np.isfinite(r.fa_s_bf25.values)
-    XB = np.c_[lp, r.fa_s_ob25, r.fa_s_bf25]
-    XA = np.c_[lp, r.fa_s_ob25, r.fa_s_bb]
     P = np.full(len(r), np.nan)
     for g in np.unique(groups):
         tr, te = (groups != g) & has, (groups == g) & has
-        if not te.any():
-            continue
-        med = np.nanmedian(XA[tr][:, :2], 0)
-        a0, a, _ = fit_raw(XA[tr], y[tr], med=np.r_[med, np.nanmedian(XA[tr][:, 2])])
-        c0, c, _ = fit_raw(XB[tr & bf], y[tr & bf], med=np.r_[med, 0])
-        for i in np.nonzero(te)[0]:
-            x = np.where(np.isnan(XB[i, :2]), med, XB[i, :2])
-            z = c0 + c[:2] @ x + c[2] * XB[i, 2] if bf[i] else a0 + a[:2] @ x + a[2] * XA[i, 2]
-            P[i] = 1 / (1 + np.exp(-z))
+        if te.any():
+            P[te] = p_sets(fit_sets(lp, ob, bf, bb, y, tr), lp[te], ob[te], bf[te], bb[te])
     return P
 
 
@@ -330,17 +356,15 @@ def part3(v, subject_csv, save, cache):
     print(bad[['path', 'rating', 'band_now', 'band_3', 'band_4', 'p_4cv', 'fa_s_conf', 'fa_s_ob25', 'fa_s_bf25', 'fa_s_bb']]
           .sort_values('path').round(2).to_string(index=False))
     # full-data coefficients for focus_abs.py
-    lp = logit_box(r.p_now)
-    bf = np.isfinite(r.fa_s_bf25.values)
-    XA = np.c_[lp, r.fa_s_ob25, r.fa_s_bb]
-    med = np.nanmedian(XA[has][:, :2], 0)
-    a0, a, _ = fit_raw(XA[has], y[has], med=np.r_[med, np.nanmedian(XA[has][:, 2])])
-    c0, c, _ = fit_raw(np.c_[lp, r.fa_s_ob25, r.fa_s_bf25][has & bf], y[has & bf], med=np.r_[med, 0])
-    print(f'\nrefit on {int(has.sum())} frames with a bird boundary ({int((has & bf).sum())} with the edge fit); '
+    lp, ob, bf, bb = fa4_arrays(r)
+    C = fit_sets(lp, ob, bf, bb, y, has)
+    print(f'\nrefit on {int(has.sum())} frames with a bird boundary ({int((has & np.isfinite(bf)).sum())} with the edge fit, '
+          f'{int((has & np.isfinite(lp)).sum())} with a box p, {int((has & np.isfinite(ob)).sum())} with interior blur); '
           f'paste into field/focus_abs.py and bump MODEL_V:')
-    print(f'C0, C_BOX, C_OB, C_BF = {c0:.4f}, {c[0]:.4f}, {c[1]:.4f}, {c[2]:.4f}')
-    print(f'A0, A_BOX, A_OB, A_BB = {a0:.4f}, {a[0]:.4f}, {a[1]:.4f}, {a[2]:.4f}')
-    print(f'LP_FILL, OB25_FILL = {med[0]:.4f}, {med[1]:.4f}')
+    print('P_COEF = {')
+    for k, c in C.items():
+        print(f"    {k!r}: ({', '.join(f'{x:.4f}' for x in c)}),")
+    print('}')
 
 
 def features(d):

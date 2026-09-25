@@ -90,9 +90,11 @@ This update is on the `focus-acc` branch and is not merged. The full description
 - **What changed.** `classify` replaces the fa3 thresholds with one ridge logistic, `p_bird`, on three inputs: the box p_sharp, the interior blur `fa_s_ob25`, and a new erf edge fit across the mask contour, `fa_s_bf25` (`focus_abs.boundary_fit`, about 12 ms CPU per frame).
 - **Bands.** When the detector ran and found no bird, a passing box is capped at *unsure*. Without the detector the bands are unchanged.
 - **Versions.** `MODEL_V` `fa4`, `CACHE_V` `f7`.
-- **Validation.** Measured on 217 user ratings, leave-one-burst-out: accuracy 0.839 and AUC 0.900. For comparison, fa3 with LOBO thresholds scores 0.742 / 0.782 and box only 0.682 / 0.743. Rated-motion frames passed: 0 of 19 (fa3: 8). Frames rated sharp that are flagged: 14 of 73 (fa3: 16). The model form was chosen with these ratings, so treat these figures as optimistic until blind ratings confirm them.
+- **Missing inputs.** A frame without a box p or without interior blur uses a submodel fitted without that input (`focus_abs.P_COEF`), not a filled-in median. Birds backlit against the sky often have no interior detail, and a median fill pulled them below 0.5.
+- **Validation.** Measured on 217 user ratings, leave-one-burst-out: accuracy 0.843 and AUC 0.900. For comparison, fa3 with LOBO thresholds scores 0.742 / 0.782 and box only 0.682 / 0.743. Rated-motion frames passed: 0 of 19 (fa3: 8). Frames rated sharp that are flagged: 13 of 73 (fa3: 16). The model form was chosen with these ratings, so treat these figures as optimistic until blind ratings confirm them.
+- **field0925.** This shoot has no ratings, so it is not ground truth. On a 387-frame sample the detector found a bird on 0.94 of the frames. Three frames at ISO 800 with box p 0.96–0.97 have no detection and are capped at *unsure*; these may be detector misses. A 31-frame blind-rating list over park1 and field0925 is in `focus_acc/blind_list.csv` on the SSD (paths only: `blind_paths.txt`).
 - **Migration.** `migrate_cache_f7.py` moves f5/f6 rows to f7. It is instant without `--csv`: those rows get no edge fit, and classify then falls back to `fa_s_bb`. With `--csv park1_subject_f7.csv` from a `subject_park1.py` run with the fa4 code, the rows get the full model. Stop the viewer first.
-- **Refit.** `refit.py` part 3 now evaluates fa4 leave-one-burst-out next to fa3 and prints the coefficient lines. It keys every frame by full path, because other shoots reuse park1 file names.
+- **Refit.** `refit.py` part 3 now evaluates fa4 leave-one-burst-out next to fa3 and prints `P_COEF`. It keys every frame by full path, because other shoots reuse park1 file names.
 
 ## State: working, tested, running
 
