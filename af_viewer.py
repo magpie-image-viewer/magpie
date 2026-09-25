@@ -370,10 +370,11 @@ class Cull:
 
 def read_head(path):
     """CR3 header bytes up to mdat (the part af_bird.read_cr3 returns as head), without the full JPEG"""
-    fd = os.open(path, os.O_RDONLY)
+    fd = os.open(path, os.O_RDONLY | getattr(os, 'O_BINARY', 0))   # O_BINARY: Windows only
     try:
-        os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_RANDOM)
-        head = os.pread(fd, 768 * 1024, 0)
+        if hasattr(os, 'posix_fadvise'):                          # not on Windows
+            os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_RANDOM)
+        head = af_bird._pread(fd, 768 * 1024, 0)                  # lseek + read where os.pread is missing
         pos = 0
         while pos + 16 <= len(head):
             size, typ = struct.unpack_from('>I4s', head, pos)
@@ -385,7 +386,7 @@ def read_head(path):
                 break
             pos += size
             if pos + 16 > len(head):
-                head += os.pread(fd, pos + 64 * 1024 - len(head), len(head))
+                head += af_bird._pread(fd, pos + 64 * 1024 - len(head), len(head))
         return head
     finally:
         os.close(fd)

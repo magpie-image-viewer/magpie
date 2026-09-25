@@ -114,7 +114,7 @@ Then open `http://<this machine>:8052/` in a browser.
 
 **LAN exposure.** `--host 0.0.0.0` is the default. With it, **every file under the given roots can be read by anyone on the local network** (the server is read-only, but not access-controlled). Use `--host 127.0.0.1` to keep the viewer on this machine. The same applies to `core/anchor_rate.py`.
 
-**Viewer on Windows.** The viewer does not run on Windows at present. `af_viewer.py` calls `os.posix_fadvise` and `os.pread`, which do not exist on Windows, without a fallback, so reading CR3 headers fails. The research tools already have this fallback (`docs/research/TOOLS.md`, "Cross-platform status"), but it is not in the viewer yet.
+**Viewer on Windows** *(not yet tested on Windows)*. `af_viewer.py` reads CR3 headers with the same fallback as the research tools: `os.posix_fadvise` is skipped where it does not exist, and `os.pread` is replaced by seek + read (`core/af_bird._pread`; tested on Linux with `os.pread` removed). If `turbojpeg.dll` is not on `PATH`, `field/tjdec.py` falls back to Pillow for decoding without a warning; that works, but thumbnails and sharpness crops decode more slowly.
 
 ## 6. Optional: bird detector (onnxruntime)
 
@@ -150,7 +150,6 @@ Then open `http://<this machine>:8052/` in a browser.
 | `af_bird.py` gives rows with empty settings columns, or `status` not `ok` for most stills | Empty settings: old exiftool, or files not from the R5 Mark II. Check `exiftool -ver` and `exiftool -AFTrackingSensitivity FILE`. Bad status: markers or barcode not visible (see `docs/research/DATA.md`, `status`) |
 | `ModuleNotFoundError: No module named 'core'` or `'field'` | A module was imported from outside the repository (for example `python -c` in another folder). Run from the repository root, or run the scripts as files |
 | Viewer thumbnails are slow | `tjdec.available` is `False`: libjpeg-turbo is not found (section 3). On Windows, check that the libjpeg-turbo `bin` folder is on `PATH` and that the DLL is 64-bit |
-| Viewer fails on Windows with `AttributeError: module 'os' has no attribute 'posix_fadvise'` (or `pread`) | Known limitation (section 5). No workaround yet |
 | `af_bird.py` on Windows with more than 61 CPUs | The worker pool is capped at 61 on Windows because of a Windows limit; this is expected |
 | `evf_analyze.py` fails immediately | `ffmpeg` is not on `PATH` (section 4) |
 | Numbers differ slightly from a report | Check the seed (`--seed`, default = the report's seed) and that you used the same CSV. For example, batch 13 has both `bird_frames.csv` and `bird_edgefix_frames.csv`. `docs/research/TOOLS.md` gives the reproduction commands |
