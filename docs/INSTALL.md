@@ -66,7 +66,7 @@ python -m pip install -r requirements-viewer.txt
 1. `libturbojpeg.so.0`;
 2. whatever `ctypes.util.find_library('turbojpeg')` returns.
 
-If neither loads, `tjdec.available` is `False`. The viewer then falls back to Pillow **without a warning**: it keeps working but makes thumbnails more slowly.
+If neither loads, `tjdec.available` is `False`. Thumbnails then fall back to Pillow, but the per-frame analysis (`field/frame.py`: AF overlay, focus bands, bursts) has no fallback yet: every frame becomes an error row. **Treat libjpeg-turbo as required for the viewer and `af_field.py`.**
 
 - **Linux:** install `libjpeg-turbo` (Arch) or `libturbojpeg0` (Debian and Ubuntu). Tested with 3.2.0, which provides `/usr/lib/libturbojpeg.so.0`.
 - **Windows** *(not yet tested on Windows)*:
@@ -78,7 +78,7 @@ Check that the library was found (from the repository root):
 ```
 python -c "from field import tjdec; print(tjdec.available)"
 ```
-This printed `True` on the tested Linux machine. `False` means the library was not found, so thumbnails use the slower Pillow path.
+This printed `True` on the tested Linux machine. `False` means the library was not found: install it before running the viewer.
 
 ## 4. ffmpeg (only for `core/evf_analyze.py`)
 
@@ -114,7 +114,7 @@ Then open `http://<this machine>:8052/` in a browser.
 
 **LAN exposure.** `--host 0.0.0.0` is the default. With it, **every file under the given roots can be read by anyone on the local network** (the server is read-only, but not access-controlled). Use `--host 127.0.0.1` to keep the viewer on this machine. The same applies to `core/anchor_rate.py`.
 
-**Viewer on Windows** *(not yet tested on Windows)*. `af_viewer.py` reads CR3 headers with the same fallback as the research tools: `os.posix_fadvise` is skipped where it does not exist, and `os.pread` is replaced by seek + read (`core/af_bird._pread`; tested on Linux with `os.pread` removed). If `turbojpeg.dll` is not on `PATH`, `field/tjdec.py` falls back to Pillow for decoding without a warning; that works, but thumbnails and sharpness crops decode more slowly.
+**Viewer on Windows** *(not yet tested on Windows)*. `af_viewer.py` reads CR3 headers with the same fallback as the research tools: `os.posix_fadvise` is skipped where it does not exist, and `os.pread` is replaced by seek + read (`core/af_bird._pread`; tested on Linux with `os.pread` removed). `turbojpeg.dll` must be on `PATH` (section 3): without it only thumbnails work, and every frame's analysis fails.
 
 ## 6. Optional: bird detector (onnxruntime)
 
@@ -149,7 +149,7 @@ Then open `http://<this machine>:8052/` in a browser.
 | `FileNotFoundError: 'exiftool'`, or `lens_fd.py` says exiftool is missing | exiftool is not on `PATH`. Install it (section 2) and open a new terminal |
 | `af_bird.py` gives rows with empty settings columns, or `status` not `ok` for most stills | Empty settings: old exiftool, or files not from the R5 Mark II. Check `exiftool -ver` and `exiftool -AFTrackingSensitivity FILE`. Bad status: markers or barcode not visible (see `docs/research/DATA.md`, `status`) |
 | `ModuleNotFoundError: No module named 'core'` or `'field'` | A module was imported from outside the repository (for example `python -c` in another folder). Run from the repository root, or run the scripts as files |
-| Viewer thumbnails are slow | `tjdec.available` is `False`: libjpeg-turbo is not found (section 3). On Windows, check that the libjpeg-turbo `bin` folder is on `PATH` and that the DLL is 64-bit |
+| Every frame shows an error, no bands or AF overlay | `tjdec.available` is `False`: libjpeg-turbo is not found (section 3). On Windows, check that the libjpeg-turbo `bin` folder is on `PATH` and that the DLL is 64-bit |
 | `af_bird.py` on Windows with more than 61 CPUs | The worker pool is capped at 61 on Windows because of a Windows limit; this is expected |
 | `evf_analyze.py` fails immediately | `ffmpeg` is not on `PATH` (section 4) |
 | Numbers differ slightly from a report | Check the seed (`--seed`, default = the report's seed) and that you used the same CSV. For example, batch 13 has both `bird_frames.csv` and `bird_edgefix_frames.csv`. `docs/research/TOOLS.md` gives the reproduction commands |

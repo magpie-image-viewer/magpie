@@ -208,17 +208,21 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>PgUp / PgDn</td><td>start of this (then the previous) / next burst</td></tr>
     <tr><td>Home / End</td><td>first / last frame</td></tr>
     <tr><td>A / P</td><td>AF box, in-focus points</td></tr>
-    <tr><td>1 2 3 4 5</td><td>your rating: sharp / slightly soft / soft / motion blur / no bird (both views)</td></tr>
+    <tr><td>1 2 3 4 5 6</td><td>your rating: sharp / slightly soft / soft / motion blur / no bird / wrong part sharp (both views)</td></tr>
     <tr><td>Delete</td><td>clear your rating</td></tr>
-    <tr><td>H</td><td>hide / show the focus bands (rate blind)</td></tr>
+    <tr><td>H</td><td>hide / show the focus bands (rate blind; band and best-of-burst filters are disabled while hidden)</td></tr>
     <tr><td>B / Shift+B</td><td>next / previous best-of-burst frame</td></tr>
-    <tr><td>click burst header</td><td>jump to its best frame</td></tr>
+    <tr><td>click burst header</td><td>jump to its best frame (its first frame while the scores are hidden)</td></tr>
     <tr><td>C, then C / Enter</td><td>copy the frame into a folder of the cull root (both views; ↑ ↓ choose, Tab new folder, Esc cancel)</td></tr>
   </table>
   <h4>Viewer</h4>
   <table>
     <tr><td>← → ↑ ↓ / Space / Backspace</td><td>previous / next frame</td></tr>
-    <tr><td>PgUp / PgDn, B</td><td>burst, best frame</td></tr>
+    <tr><td>PgUp / PgDn</td><td>start of this (then the previous) / next burst</td></tr>
+    <tr><td>B / Shift+B</td><td>next / previous best-of-burst frame</td></tr>
+    <tr><td>Home / End</td><td>first / last frame</td></tr>
+    <tr><td>1 2 3 4 5 6, Delete</td><td>rate the frame, clear the rating</td></tr>
+    <tr><td>H</td><td>hide / show the focus bands</td></tr>
     <tr><td>click</td><td>punch in to 100 % at the click point; click again to fit</td></tr>
     <tr><td>wheel, drag</td><td>zoom around the cursor, pan</td></tr>
     <tr><td>F</td><td>100 % on the AF box</td></tr>
@@ -228,7 +232,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>I</td><td>AF panel</td></tr>
     <tr><td>filmstrip</td><td>click: go to the frame; wheel: scroll; click a burst label: its best frame</td></tr>
     <tr><td>C, then C / Enter</td><td>copy the frame into a folder of the cull root (copy only, never a move)</td></tr>
-    <tr><td>Esc</td><td>back to the browser</td></tr>
+    <tr><td>Esc / Enter</td><td>back to the browser</td></tr>
   </table>
   <p class="note">Focus band = absolute rating of the bird in the AF box (any part counts), fitted on your own blind ratings:
   sharp (p ≥ 0.8, ~89 % of these you rated sharp), likely (≥ 0.5), unsure (≥ 0.2), soft; "no edge" = nothing in the box has crisp edges;
@@ -310,7 +314,7 @@ async function loadTree() {
 async function openDir(d, selFile) {
   clearTimeout(S.poll);
   S.dir = d; S.ready = false; S.frames = new Map(); S.bursts = new Map(); S.sel = -1;
-  S.blind = /blind/i.test(d); S.showScores = !S.blind && store.get('scores', true); S.rates = new Map();
+  S.blind = /blind/i.test(d); S.showScores = !S.blind && store.get('scores', true); S.rates = new Map(); syncFilter();
   $('#t-scores').classList.toggle('on', S.showScores);
   store.set('dir', d);
   document.querySelectorAll('.dir').forEach(e => e.classList.toggle('cur', S.dirs[+e.dataset.k].path === d));
@@ -355,6 +359,14 @@ function applyFolder(r, selFile) {
     S.list = S.files.map(f => ({ file: f }));
   }
   buildView(selFile);
+}
+// filters that select by focus band or rank: disabled while the scores are hidden, so blind rating stays blind
+const SCORE_FILTERS = new Set(['best', 'top3', 'sharp', 'ok', 'unsure', 'soft', 'wrongpart', 'disagree']);
+function syncFilter() {
+  const sel = $('#filter');
+  for (const o of sel.options) o.disabled = !scoresOn() && SCORE_FILTERS.has(o.value);
+  if (!scoresOn() && SCORE_FILTERS.has(S.filter)) { S.filter = 'all'; sel.value = 'all'; return true; }
+  return false;
 }
 function passes(fr) {
   switch (S.filter) {
@@ -517,6 +529,7 @@ function jumpBurst(dir) {
   if (k >= 0 && k < S.view.length) select(k, true);
 }
 function jumpBest(dir) {
+  if (!scoresOn()) return toast('Best of burst is hidden with the scores (H)');
   for (let k = S.sel + dir; k >= 0 && k < S.view.length; k += dir) {
     const f = S.view[k];
     if (f.rank === 1 && f.n_ranked >= 2) return select(k, true);
@@ -787,6 +800,7 @@ function openViewer() {
 function closeViewer() {
   S.mode = 'browse';
   $('#viewer').classList.remove('open');
+  V.tok++;                              // cancels showFrame's pending decode and dwell timer
   V.fullCtl?.abort();
   V.bmp?.close(); V.bmp = null; V.bmpKey = null;
   cellEl(S.sel)?.scrollIntoView({ block: 'nearest' });
@@ -826,7 +840,7 @@ async function showFrame() {
   // full-size JPEG after a short dwell (arrow-key scrolling stays on the 1620 px preview). At fit the
   // preview is usually sharp enough: then only fetch the full blob (no 45 MP decode) so a punch-in is quick.
   setTimeout(() => {
-    if (tok !== V.tok) return;
+    if (tok !== V.tok || !V.bmp) return;
     if (V.view && (!V.view.fit || V.view.z * (fr.img_w || 8192) > V.bmp.width * 1.05)) loadFull(fr, tok);
     else fetchBlob(url('full', fr.file), 6).catch(() => {});
   }, V.view && !V.view.fit ? 0 : 180);
@@ -1157,6 +1171,7 @@ function toggleOv(k, btn) { S.ov[k] = !S.ov[k]; $(btn).classList.toggle('on', S.
 function toggleScores() {
   S.showScores = !S.showScores; $('#t-scores').classList.toggle('on', S.showScores);
   if (!S.blind) store.set('scores', S.showScores);
+  if (syncFilter()) return buildView(S.view[S.sel]?.file);
   refresh();
 }
 function refresh() {
@@ -1183,7 +1198,7 @@ function setupUI() {
     const h = e.target.closest('.bh');
     if (h) {
       const b = S.bursts.get(+h.dataset.b);
-      let k = b && b.best ? S.view.findIndex(f => f.file === b.best) : -1;
+      let k = b && b.best && scoresOn() ? S.view.findIndex(f => f.file === b.best) : -1;
       if (k < 0) k = S.view.findIndex(f => f.burst === +h.dataset.b);
       if (k >= 0) select(k, true);
     }
@@ -1199,7 +1214,8 @@ function onKey(e) {
   if (CU.open) return cullKey(e);       // the copy dialog takes every key, also those typed into its text field
   if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  const k = e.key;
+  // letter keys by Shift only, so Caps Lock does not turn b into Shift+B or disable f, z, x, …
+  const k = /^[a-z]$/i.test(e.key) ? (e.shiftKey ? e.key.toUpperCase() : e.key.toLowerCase()) : e.key;
   if (k === '?') { $('#help').classList.toggle('open'); return e.preventDefault(); }
   if ($('#help').classList.contains('open') && k === 'Escape') { $('#help').classList.remove('open'); return; }
   const common = {

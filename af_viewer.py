@@ -141,7 +141,7 @@ class Ratings:
     """the user's per-frame ratings from the viewer: append-only CSV, last row per path wins"""
 
     def __init__(self, path):
-        self.path, self.lock, self.cur = path, threading.Lock(), {}
+        self.path, self.lock, self.cur, self.cols = path, threading.Lock(), {}, RATE_COLS
         if os.path.exists(path):
             with open(path, newline='') as f:
                 rd = csv.DictReader(f)
@@ -149,10 +149,16 @@ class Ratings:
             for r in rows:
                 self.cur[r['path']] = r
             if rd.fieldnames != RATE_COLS:          # columns added since the file was started: rewrite with the new header
-                with open(path, 'w', newline='') as f:
-                    w = csv.DictWriter(f, fieldnames=RATE_COLS, extrasaction='ignore', restval='')
+                # columns no longer in RATE_COLS are kept at the end (never drop rated data), and the rewrite goes
+                # through a temporary file so a crash cannot leave a half-written ratings file
+                extra = [c for c in rd.fieldnames or [] if c not in RATE_COLS]
+                self.cols = RATE_COLS + extra
+                tmp = path + '.tmp'
+                with open(tmp, 'w', newline='') as f:
+                    w = csv.DictWriter(f, fieldnames=self.cols, restval='')
                     w.writeheader()
                     w.writerows(rows)
+                os.replace(tmp, path)
         print(f'ratings: {sum(1 for r in self.cur.values() if r["rating"])} frames rated in {path}', file=sys.stderr)
 
     def folder(self, d):
@@ -170,7 +176,7 @@ class Ratings:
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
             new = not os.path.exists(self.path)
             with open(self.path, 'a', newline='') as f:
-                w = csv.DictWriter(f, fieldnames=RATE_COLS)
+                w = csv.DictWriter(f, fieldnames=self.cols, restval='')
                 if new:
                     w.writeheader()
                 w.writerow(row)
@@ -291,6 +297,8 @@ class Cull:
         root = self.check_root(self.root) if self.root else None
         if root is None:
             raise CullError(503, 'no cull root set')
+        if new and isinstance(dest, str) and dest and safe_name(dest) != dest:
+            raise CullError(400, 'new folder name must be one plain name (no / \\ : * ? " < > |, no leading dot)')
         if not isinstance(dest, str) or not dest or '\0' in dest or Path(dest).is_absolute() \
                 or PureWindowsPath(dest).is_absolute() or PureWindowsPath(dest).drive:
             raise CullError(400, 'dest must be a folder name inside the cull root')
@@ -713,8 +721,22 @@ class H(BaseHTTPRequestHandler):
                 pass
 
 
+    def cross_site(self):
+        """-> an error message when a POST did not come from this viewer's own page: a JSON Content-Type is
+        required (a cross-site page cannot send one without a CORS preflight, which this server never answers),
+        and an Origin header, when the browser sends one, must name this server"""
+        if (self.headers.get('Content-Type') or '').split(';')[0].strip().lower() != 'application/json':
+            return 'Content-Type must be application/json'
+        origin = self.headers.get('Origin')
+        if origin and urlparse(origin).netloc.lower() != (self.headers.get('Host') or '').lower():
+            return 'cross-origin request refused'
+        return None
+
     def do_POST(self):
         try:
+            err = self.cross_site()
+            if err:
+                return self.json(dict(error=err), 403)
             if urlparse(self.path).path in ('/api/cull', '/api/cull/root'):
                 return self.post_cull(urlparse(self.path).path)
             if urlparse(self.path).path != '/api/rate':
@@ -722,7 +744,12 @@ class H(BaseHTTPRequestHandler):
             n = int(self.headers.get('Content-Length') or 0)
             if n > 4096:
                 return self.send(413, 'too large', 'text/plain')
-            q = json.loads(self.rfile.read(n) or b'{}')
+            try:
+                q = json.loads(self.rfile.read(n) or b'{}')
+            except ValueError:
+                return self.json(dict(error='bad JSON'), 400)
+            if not isinstance(q, dict):
+                return self.json(dict(error='bad JSON'), 400)
             p = STORE.allowed(q.get('p'))
             rating = q.get('rating') or ''
             if not p or (rating and rating not in RATINGS):
@@ -803,7 +830,13 @@ def main():
         if a.cull_root:
             CULL.set_root(os.path.abspath(a.cull_root))
         elif load_config().get('cull_root'):
-            CULL.root = Path(load_config()['cull_root'])
+            saved = load_config()['cull_root']
+            try:
+                CULL.root = CULL.check_root(saved)
+            except CullError as e:
+                if e.code != 404:                   # a drive that is not mounted yet is fine; anything else is not
+                    sys.exit(f'cull root saved in {CONFIG_PATH}: {e}')
+                CULL.root = Path(saved)
     except CullError as e:
         sys.exit(f'--cull-root: {e}')
     ci = CULL.info()
