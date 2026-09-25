@@ -69,11 +69,15 @@ def main():
     ap.add_argument('--n', type=int, default=0)
     ap.add_argument('--rep', type=int, default=3)
     ap.add_argument('--out', default='')
+    ap.add_argument('--mallopt', action='store_true', help='keep freed memory in the heap (fastframe.tune_malloc)')
     a = ap.parse_args()
     import warnings; warnings.filterwarnings('ignore')
     d = pd.read_csv(a.manifest)
     if a.n:
         d = d.iloc[np.linspace(0, len(d) - 1, a.n).astype(int)]
+    if a.mallopt:
+        from field import fastframe
+        print('tune_malloc:', fastframe.tune_malloc(), file=sys.stderr)
     native.check()
     print('native:', native.available, native.reason, file=sys.stderr)
     et = meta.ExifTool()
