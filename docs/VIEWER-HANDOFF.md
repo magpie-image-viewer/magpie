@@ -96,6 +96,49 @@ This update is on the `focus-acc` branch and is not merged. The full description
 - **Migration.** `migrate_cache_f7.py` moves f5/f6 rows to f7. It is instant without `--csv`: those rows get no edge fit, and classify then falls back to `fa_s_bb`. With `--csv park1_subject_f7.csv` from a `subject_park1.py` run with the fa4 code, the rows get the full model. Stop the viewer first.
 - **Refit.** `refit.py` part 3 now evaluates fa4 leave-one-burst-out next to fa3 and prints `P_COEF`. It keys every frame by full path, because other shoots reuse park1 file names.
 
+## Update (2026-09-25, night): detector and feature speed-up (branch `subject-perf`)
+
+This update is on the `subject-perf` branch, rebased onto main 96fb2f2 (fa4 plus the ncnn backend). It is not merged.
+
+- **Where the time went.** On the CPU the YOLO11m-seg FP32 network is the floor: about 0.83 s per 640 px run on one thread, about 1.9 runs per frame. On top of that, numpy's OpenBLAS started one busy-waiting thread per core in every worker process. The `coef @ proto` mask matmul alone burned about 2 s of CPU per frame and oversubscribed the pool. The feature code (`measure_subject`, outline and tile values, the Gaussian blurs) took 0.5–0.8 s per frame.
+- **What changed.** None of these changes alters any output.
+  - `af_viewer.py`, `af_field.py` and `subject_park1.py` set `OPENBLAS_NUM_THREADS` / `MKL_NUM_THREADS` to 1 unless already set. The results are bit-identical.
+  - `af_field._init` defaults `R52_ORT_THREADS` to 1 per pool worker. The pool gives the parallelism.
+  - `focus_abs` computes outline and tile gradients only inside the box and at the NMS points, not over the whole frame.
+  - `frame._prev_box` reuses the previous frame's analysis from a small cache.
+  - The optional compiled kernels in `field/native` cover the Gaussian blur, local range and morphology (build: [INSTALL.md 6a](INSTALL.md#6a-optional-compiled-focus-kernels-fieldnative)). Their results are bit-identical to the numpy fallback: no FMA, and the same summation order. The fallback is used when the library is not built, or with `R52_NATIVE=0`.
+  - These are CPU-side changes in the workers (decode, masks, features), so they apply on the ncnn GPU path too. That path was not timed here.
+- **Speed.** Measured with `subject_park1.py` on 500 random park1 frames, CPU onnxruntime, with the machine shared with other agents (load 15–33).
+
+  | Code | Setting | s/frame (wall) | 6879 frames |
+  |---|---|---|---|
+  | Before this work (6c08b9f) | `-j 8`, 2 ORT threads | 0.53 | 61 min |
+  | main 96fb2f2 | `-j 8`, 2 ORT threads | 0.60 | 69 min |
+  | This branch | `-j 16`, 1 ORT thread | 0.33 | 38 min |
+  | This branch | `-j 8`, 2 ORT threads | 0.33 | 38 min |
+  | This branch, INT8 (opt-in) | `-j 16`, 1 ORT thread | 0.13 | 15 min |
+
+  hyperfine on 12 frames (1 thread, before/after, back to back):
+  - the band stage takes 35.4 ± 7.4 s before and 21.7 ± 3.4 s after (user CPU 73.2 s before, 20.3 s after);
+  - `frame.analyse` without the detector takes 7.0 s/frame before and 2.9 s/frame after.
+- **Accuracy guard** (218 rated frames, `refit.fa4_bands`, reference main at 1 thread):
+  - **FP32 (the default):** byte-identical to main. 0 band changes, accuracy 0.857.
+  - **INT8 `yolo11m-seg_int8_mmx.onnx`:** 2 detections lost and 3 gained; 12 band changes, accuracy 0.853; `fa_s_bb` median change 0.016 px, max 0.69 px.
+  - INT8 stays opt-in (`R52_SUBJECT_MODEL=yolo11m-seg_int8_mmx.onnx`). The < 10 min target is not reachable with exact FP32 on this CPU.
+- **Other opt-in variables:**
+  - `R52_SUBJECT_MODEL1`: a separate model for the refine pass;
+  - `R52_DET_LONG` / `R52_REFINE_LONG`: input long side, default 640. Changing it changes results.
+  - The new model files in `_models` are `yolo11s-seg.onnx/.pt` and `yolo11m-seg_int8_{mm,mma,pct,mmx}.onnx`. The existing files are unchanged.
+  - The INT8 recipe is in the SSD `r52/subject_perf/quantize.py` and `capture_calib.py`: static QDQ (per-channel s8 weights, u8 activations), MinMax, calibrated on detector inputs of random park1 frames outside the benchmark sets; `/model.0/`, the `/model.10/m/m.0/attn/` block and the final head / proto convs stay FP32 (`quantize.py yolo11m-seg.onnx OUT.onnx --excl-prefix /model.0/ /model.10/m/m.0/attn/`).
+- **Backfill command (fa4, CPU).** Stop the viewer first. The BLAS pin is automatic.
+  ```
+  cd $R52_RAWS/park1-work/focus_abs
+  R52_REPO=<checkout> R52_DET_BACKEND=ort R52_ORT_THREADS=1 nohup \
+      $R52_DATA/_venv_det/bin/python \
+      subject_park1.py -j 16 --out park1_subject_f7.csv > subject_park1.log 2>&1 &
+  ```
+  This takes about 38 min on an otherwise idle-ish machine. Then run `migrate_cache_f7.py --csv park1_subject_f7.csv`.
+
 ## State: working, tested, running
 
 - Server: `af_viewer.py` (454 lines). UI: `viewer/index.html` (921 lines, a single file with inline CSS and JS, no external libraries).

@@ -201,6 +201,52 @@ Check that the detector loads (from the repository root):
 $R52_DATA/_venv_det/bin/python -c "from field import subject; print(subject.available())"
 ```
 
+## 6a. Optional: compiled focus kernels (`field/native`)
+
+`field/native/r52fa.c` holds C versions of the three slowest numpy steps of the focus measurement: the Gaussian blur of `focus_abs._gblur`, `sharp.local_range`, and the uint8 running min/max of `focus_abs._morph`. `field/native.py` loads the library through ctypes. It is optional:
+- Without the library, the pure-numpy code runs, with the same results.
+- With it, `focus_abs.measure` and `measure_subject` run about 3 to 5 times faster.
+
+Each kernel repeats numpy's operations in numpy's order, so the results are bit-identical. On the first use in each process, `field/native.py` runs a self-test that compares every kernel with the numpy code on random arrays. On any mismatch it uses numpy and records the reason. A build with fused multiply-add fails this test, for example.
+
+**Linux / macOS** (gcc or clang; from the repository root):
+```
+cc -O3 -march=native -shared -fPIC -ffp-contract=off -o field/native/libr52fa.so field/native/r52fa.c
+```
+- Name the file `libr52fa.dylib` on macOS.
+- Never drop `-ffp-contract=off`: with it off, `a * b + c` is not fused, which keeps the results identical to numpy.
+- `-march=native` is optional. Leave it out when the library is used on other CPUs.
+
+**Windows (MSVC)**, from a "x64 Native Tools Command Prompt" in the repository root *(not yet tested on Windows)*:
+```
+cl /O2 /fp:precise /LD field\native\r52fa.c /Fe:field\native\r52fa.dll
+```
+`/fp:precise` does not contract a multiply and an add into one fused operation. The DLL must match the Python build: use a 64-bit DLL for 64-bit Python.
+
+**CMake** (any platform):
+```
+cmake -S field/native -B field/native/build -DCMAKE_BUILD_TYPE=Release
+cmake --build field/native/build --config Release
+```
+- Add `-DR52FA_NATIVE=OFF` for a portable build without `-march=native` (gcc and clang only).
+- The build output lands in `field/native/build/`, or in `build/Release/` with Visual Studio. `field/native.py` looks in both.
+
+**Where it is found.**
+- `field/native.py` looks for `libr52fa.so`, `libr52fa.dylib` or `r52fa.dll` in `field/native/`, `field/native/build/` and `field/native/build/Release/`.
+- The `R52_NATIVE` environment variable overrides this:
+  - `R52_NATIVE=/path/to/lib` loads that file;
+  - `R52_NATIVE=0` turns the library off.
+
+**Check** (from the repository root):
+```
+python -c "from field import native; print(native.check(), native.reason)"
+```
+- `True` and the library path: the library loaded and passed the self-test.
+- `False not built`: no library was found.
+- `False self-test failed ...`: the build does not match numpy (for example, it uses fused multiply-add). The numpy path is used.
+
+The built files are not tracked by git (`.gitignore`). Rebuild after changing `r52fa.c`.
+
 ## 7. Data locations (this machine)
 
 | What | Where | Notes |

@@ -25,6 +25,7 @@ on each side (capped at 400 px), minus the box. Boxes larger than 1200 px are
 measured on their central 1200 x 1200 px.
 """
 import numpy as np
+from . import native
 
 FLOORS = (25, 40, 60)
 K_RANGE = 21            # local-range window, full-res px
@@ -60,7 +61,15 @@ def _run(a, k, axis, fn):
 
 def local_range(y, k=K_RANGE):
     """max - min over ~k x k, computed on the 2x2-binned image (4x cheaper) and
-    expanded back to full size"""
+    expanded back to full size (compiled kernel when field/native is built, same result)"""
+    if native.check():
+        r = native.local_range(y, k)
+        if r is not None:
+            return r
+    return _local_range_np(y, k)
+
+
+def _local_range_np(y, k=K_RANGE):
     b = _bin2(y)
     kb = max(3, k // 2 | 1)
     r = _run(_run(b, kb, 0, np.maximum), kb, 1, np.maximum) - _run(_run(b, kb, 0, np.minimum), kb, 1, np.minimum)

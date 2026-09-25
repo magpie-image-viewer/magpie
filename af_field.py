@@ -33,6 +33,11 @@ See AF-FIELD-TOOLS.md for validation on the screen raws and the limits.
 """
 import argparse, glob, json, os, sys, time, warnings
 from concurrent.futures import ProcessPoolExecutor
+# numpy's BLAS (OpenBLAS / MKL) starts one busy-waiting thread per core in every process. The only BLAS
+# call on the per-frame path, the small mask product in field/subject.py, gains nothing from them, and in
+# a process pool they oversubscribe the CPU (about 2 s of CPU per frame). One thread gives the same results.
+for _v in ('OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS'):
+    os.environ.setdefault(_v, '1')
 import numpy as np
 import pandas as pd
 
@@ -65,6 +70,8 @@ _TILES = None
 def _init(tiles):
     global _TILES
     _TILES = tiles
+    # one onnxruntime thread per pool worker (the pool already fills the cores); R52_ORT_THREADS overrides
+    os.environ.setdefault('R52_ORT_THREADS', '1')
 
 
 def _work(p):

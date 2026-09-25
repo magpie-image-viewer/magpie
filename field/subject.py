@@ -54,7 +54,8 @@ PREFERRED_PROVIDERS = ('CUDAExecutionProvider', 'ROCMExecutionProvider', 'MIGrap
                        'DmlExecutionProvider', 'OpenVINOExecutionProvider', 'WebGpuExecutionProvider',
                        'CPUExecutionProvider')
 BIRD = 14                  # COCO class id
-DET_LONG = 640             # detector input, long side (px)
+DET_LONG = int(os.environ.get('R52_DET_LONG') or 640)        # pass-1 detector input, long side (px)
+REFINE_LONG = int(os.environ.get('R52_REFINE_LONG') or 640)  # pass-2 (refine) input, long side (px)
 SEARCH_GROW = 1.5          # search region: box + SEARCH_GROW x box size on every side ...
 SHIFT_MAX = 1.0            # ... shifted along the box motion by up to SHIFT_MAX box sizes
 FROZEN_GROW = 2.5          # no motion (frozen / held box, no previous box): wider, unbiased
@@ -63,14 +64,15 @@ NMS_IOU = 0.5
 REFINE_GROW = 0.15         # segmentation: second pass on the picked bird grown by this share per side
 MODEL_V = 's1'             # bump when the search or the detector changes
 
-_sess = None               # lazily created onnxruntime session (one per process)
+_sess = None               # lazily created onnxruntime session of the main model (one per process)
+_sess1 = None              # pass-1 session when R52_SUBJECT_MODEL1 names another model, else _sess
 _failed = False            # onnxruntime or model missing: do not retry in this process
 _info = {}
 
 
-def _model_path():
+def _model_path(env='R52_SUBJECT_MODEL', default=DEFAULT_MODELS):
     d = Path(os.environ.get('R52_MODELS') or DEFAULT_MODEL_DIR)
-    names = [n.strip() for n in (os.environ.get('R52_SUBJECT_MODEL') or ','.join(DEFAULT_MODELS)).split(',') if n.strip()]
+    names = [n.strip() for n in (os.environ.get(env) or ','.join(default)).split(',') if n.strip()]
     for n in names:
         p = Path(n) if Path(n).is_absolute() else d / n
         if p.is_file():
@@ -87,9 +89,31 @@ def _providers(ort):
     return [p for p in PREFERRED_PROVIDERS if p in avail] or ['CPUExecutionProvider']
 
 
+def _open(ort, mp):
+    so = ort.SessionOptions()
+    th = os.environ.get('R52_ORT_THREADS')
+    if th and th.isdigit() and int(th) > 0:
+        so.intra_op_num_threads = int(th)
+        so.inter_op_num_threads = 1
+        # many worker processes each with a few threads: idle threads must not spin on the cores
+        so.add_session_config_entry('session.intra_op.allow_spinning', '0')
+    so.log_severity_level = 3
+    for plist in (_providers(ort), ['CPUExecutionProvider']):
+        try:
+            return ort.InferenceSession(str(mp), sess_options=so, providers=plist)
+        except Exception:                      # provider failed to initialise: try CPU only
+            pass
+    return None
+
+
+def _fixed(sess):
+    shp = sess.get_inputs()[0].shape
+    return (int(shp[2]), int(shp[3])) if all(isinstance(v, int) for v in shp[2:]) else None
+
+
 def session():
     """the process's onnxruntime session, or None when onnxruntime / the model is missing"""
-    global _sess, _failed
+    global _sess, _sess1, _failed
     if _sess is not None or _failed:
         return _sess
     if os.environ.get('R52_SUBJECT', '1') == '0':
@@ -101,6 +125,7 @@ def session():
         return None
     _sess = det_backend.open_gpu(mp)           # ncnn on a Vulkan GPU (R52_DET_BACKEND), else None
     if _sess is not None:
+        _sess1 = _sess
         _info.update(model=mp.name, providers=_sess.get_providers(), fixed=None)
         return _sess
     try:
@@ -108,25 +133,18 @@ def session():
     except ImportError:
         _failed = True
         return None
-    so = ort.SessionOptions()
-    th = os.environ.get('R52_ORT_THREADS')
-    if th and th.isdigit() and int(th) > 0:
-        so.intra_op_num_threads = int(th)
-        so.inter_op_num_threads = 1
-    so.log_severity_level = 3
-    provs = _providers(ort)
-    for plist in (provs, ['CPUExecutionProvider']):
-        try:
-            _sess = ort.InferenceSession(str(mp), sess_options=so, providers=plist)
-            break
-        except Exception:                      # provider failed to initialise: try CPU only
-            _sess = None
+    _sess = _open(ort, mp)
     if _sess is None:
         _failed = True
         return None
-    shp = _sess.get_inputs()[0].shape
-    fixed = all(isinstance(v, int) for v in shp[2:])
-    _info.update(model=mp.name, providers=_sess.get_providers(), fixed=(int(shp[2]), int(shp[3])) if fixed else None)
+    _sess1, mp1 = _sess, mp
+    if os.environ.get('R52_SUBJECT_MODEL1'):
+        p1 = _model_path('R52_SUBJECT_MODEL1', ())
+        s1 = _open(ort, p1) if p1 is not None and p1 != mp else None
+        if s1 is not None:
+            _sess1, mp1 = s1, p1
+    _info.update(model=mp.name, model1=mp1.name, providers=_sess.get_providers(), fixed=_fixed(_sess),
+                 fixed1=_fixed(_sess1), det_long=DET_LONG, refine_long=REFINE_LONG)
     return _sess
 
 
@@ -175,12 +193,12 @@ def _nms(b, s, thr):
     return keep
 
 
-def _letterbox(rgb):
-    """resize to the detector input (long side DET_LONG, or the fixed input size) and pad;
+def _letterbox(rgb, long_=None, fixed=None):
+    """resize to the detector input (long side long_, default DET_LONG, or the fixed input size) and pad;
     -> (NCHW float32 tensor, scale k from rgb px to input px, valid input size (nw, nh))"""
     h0, w0 = rgb.shape[:2]
-    fixed = _info.get('fixed')
-    long_ = min(DET_LONG, max(fixed)) if fixed else DET_LONG
+    long_ = long_ or DET_LONG
+    long_ = min(long_, max(fixed)) if fixed else long_
     k = long_ / max(h0, w0)
     nw, nh = max(1, round(w0 * k)), max(1, round(h0 * k))
     im = np.asarray(Image.fromarray(rgb).resize((nw, nh), Image.BILINEAR))
@@ -190,16 +208,22 @@ def _letterbox(rgb):
     return np.ascontiguousarray(canvas.transpose(2, 0, 1)[None], np.float32) / 255.0, k, (nw, nh)
 
 
-def detect(rgb):
+def _infer(sess, x):
+    """the model call: NCHW float32 input -> list of output arrays (output0 [, output1 protos])"""
+    return sess.run(None, {sess.get_inputs()[0].name: x})
+
+
+def detect(rgb, long_=None, first=False):
     """birds in an RGB uint8 image (any size) -> list of dicts: box (x0, y0, x1, y1) in rgb px,
     conf, mask (bool array covering box at detector-input resolution; None for a
-    detection-only model)"""
-    sess = session()
-    if sess is None:
+    detection-only model). long_: detector input long side (default DET_LONG);
+    first: use the pass-1 session (R52_SUBJECT_MODEL1, when set)"""
+    if session() is None:
         return []
+    sess = _sess1 if first else _sess
     h0, w0 = rgb.shape[:2]
-    x, k, (nw, nh) = _letterbox(rgb)
-    outs = sess.run(None, {sess.get_inputs()[0].name: x})
+    x, k, (nw, nh) = _letterbox(rgb, long_, _fixed(sess))
+    outs = _infer(sess, x)
     out = outs[0][0]                    # (4 + 80 [+ 32 mask coefficients], N): cx, cy, w, h, class scores
     proto = outs[1][0] if len(outs) > 1 and out.shape[0] >= 84 + 32 else None
     sc = out[4 + BIRD]
@@ -255,13 +279,15 @@ def pick(dets, box, prev_box, R, frozen=False):
     return best
 
 
-def _run_region(jpg, R):
-    """detect in full-res region R: decoded at the largest DCT scale that keeps >= DET_LONG px;
-    boxes returned in full-res px (masks stay at their own resolution, covering the box)"""
+def _run_region(jpg, R, det_long=None, first=False):
+    """detect in full-res region R: decoded at the largest DCT scale that keeps >= det_long px
+    (default DET_LONG); boxes returned in full-res px (masks stay at their own resolution,
+    covering the box). first: pass 1 (R52_SUBJECT_MODEL1 when set)"""
+    det_long = det_long or DET_LONG
     long_ = max(R[2] - R[0], R[3] - R[1])
     sc = 1
     for s in (8, 4, 2):
-        if long_ / s >= DET_LONG:
+        if long_ / s >= det_long:
             sc = s
             break
     Rs = (R[0] // sc, R[1] // sc, -(-R[2] // sc), -(-R[3] // sc))
@@ -269,7 +295,7 @@ def _run_region(jpg, R):
     if rgb.size == 0:
         return []
     ox, oy = Rs[0] * sc, Rs[1] * sc
-    for d in (dets := detect(rgb)):
+    for d in (dets := detect(rgb, det_long, first)):
         b = d['box']
         d['box'] = (ox + b[0] * sc, oy + b[1] * sc, ox + b[2] * sc, oy + b[3] * sc)
     return dets
@@ -296,13 +322,13 @@ def find_subject(jpg, box, prev_box, W, H, frozen=False, return_all=False):
     R = search_region(box, prev_box, W, H, frozen)
     if R[2] - R[0] < 32 or R[3] - R[1] < 32:
         return None
-    dets = _run_region(jpg, R)
+    dets = _run_region(jpg, R, DET_LONG, True)
     best = pick(dets, box, prev_box, R, frozen)
     if best is not None and best['mask'] is not None:
         b = best['box']
         g = REFINE_GROW * max(b[2] - b[0], b[3] - b[1])
         R2 = (int(max(0, b[0] - g)), int(max(0, b[1] - g)), int(min(W, b[2] + g)), int(min(H, b[3] + g)))
-        d2 = [d for d in _run_region(jpg, R2) if d['mask'] is not None]
+        d2 = [d for d in _run_region(jpg, R2, REFINE_LONG) if d['mask'] is not None]
         if d2:
             r = max(d2, key=lambda d: _iou(d['box'], b))
             if _iou(r['box'], b) >= 0.5:

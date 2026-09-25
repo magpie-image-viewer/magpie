@@ -66,7 +66,7 @@ on 217 user ratings: accuracy 0.843, AUC 0.900 (fa3 0.742 / 0.782, box only 0.68
 Without the detector, a bird or a mask the band is the box-only band above.
 """
 import numpy as np
-from . import sharp
+from . import native, sharp
 
 TILE, COH, FLOOR, MIN_EDGE_PX = 160, 0.7, 40, 40
 HF_BAND = (0.16, 0.30)
@@ -114,10 +114,26 @@ P_COEF = {
 MODEL_V = 'fa4b'      # bump when the coefficients or bands change (stored with the user's viewer ratings)
 
 
-def _gblur(a, s):
+def _gkernel(s):
     r = max(1, int(np.ceil(3 * s)))
     k = np.exp(-0.5 * (np.arange(-r, r + 1) / s) ** 2)
     k /= k.sum()
+    return k, r
+
+
+def _gblur(a, s):
+    """separable Gaussian, edge padding; float64 result (compiled kernel when field/native is
+    built: same result bit for bit)"""
+    if native.check():
+        k, r = _gkernel(s)
+        out = native.gblur(np.asarray(a), k, r)
+        if out is not None:
+            return out
+    return _gblur_np(a, s)
+
+
+def _gblur_np(a, s):
+    k, r = _gkernel(s)
     p = np.pad(a, r, mode='edge')
     t = sum(k[i] * p[:, i:i + a.shape[1]] for i in range(2 * r + 1))
     return sum(k[i] * t[i:i + a.shape[0]] for i in range(2 * r + 1))
@@ -167,28 +183,59 @@ def hf_snr(yb, sn, mb=None):
     return float(np.log((P / n) / (sn ** 2 * (np.hanning(t) ** 2).sum() ** 2)))
 
 
+WIN_MARGIN = 32     # tile_values / outline_points look this far (px) beyond the box at most (even)
+
+
+def _window(y, box, sel=None):
+    """(y cut to box + WIN_MARGIN, box in the cut, sel cut, (ox, oy)): the cut gives the same
+    tile_values / outline_points results inside the box as the full y. Every value they read
+    depends on pixels at most ~24 px away (Gaussian radii, gradients, local-range window), the
+    cut keeps 32 px, where the cut meets y's own border nothing changes, and the origin is even
+    so the 2x2 binning of sharp.local_range is the same."""
+    x0, y0, x1, y1 = box
+    H, W = y.shape
+    ox, oy = max(0, x0 - WIN_MARGIN) & ~1, max(0, y0 - WIN_MARGIN) & ~1
+    ex, ey = min(W, x1 + WIN_MARGIN), min(H, y1 + WIN_MARGIN)
+    if ox == 0 and oy == 0 and ex == W and ey == H:
+        return y, box, sel, (0, 0)
+    return (y[oy:ey, ox:ex], (x0 - ox, y0 - oy, x1 - ox, y1 - oy), None if sel is None else sel[oy:ey, ox:ex],
+            (ox, oy))
+
+
 def tile_values(y, box, sel=None):
     """per-tile coherent-edge steepness in the box: list of (tile x0, tile y0, value) in y's pixels;
     sel: optional bool array (y's shape), only those pixels count (e.g. the bird's mask)"""
+    yw, bw, sw, (ox, oy) = _window(y, box, sel)
+    return [(tx + ox, ty + oy, v) for tx, ty, v in _tile_values(yw, bw, sw)]
+
+
+def _tile_values(y, box, sel=None):
     x0, y0, x1, y1 = box
     gx, gy = _grads(y)
-    m = np.hypot(gx, gy)
     jxx, jyy, jxy = _gblur(gx * gx, 1.5), _gblur(gy * gy, 1.5), _gblur(gx * gy, 1.5)
-    keep = np.sqrt((jxx - jyy) ** 2 + 4 * jxy ** 2) / (jxx + jyy + 1e-6) >= COH
+    # m and keep only over the box (the tiles never leave it); element-wise, so the same values
+    if y0 >= 0 and x0 >= 0:
+        r0, c0, B = y0, x0, (slice(y0, y1), slice(x0, x1))
+    else:
+        r0, c0, B = 0, 0, (slice(None), slice(None))
+    m = np.hypot(gx[B], gy[B])
+    a, b, c = jxx[B], jyy[B], jxy[B]
+    keep = np.sqrt((a - b) ** 2 + 4 * c ** 2) / (a + b + 1e-6) >= COH
     r = sharp.local_range(y)
     vals = []
     for ty in range(y0, max(y0 + 1, y1 - TILE // 2), TILE):
         for tx in range(x0, max(x0 + 1, x1 - TILE // 2), TILE):
             sl = (slice(ty, min(ty + TILE, y1)), slice(tx, min(tx + TILE, x1)))
-            sel_ = keep[sl] & (r[sl] >= FLOOR)
+            sb = (slice(ty - r0, min(ty + TILE, y1) - r0), slice(tx - c0, min(tx + TILE, x1) - c0))
+            sel_ = keep[sb] & (r[sl] >= FLOOR)
             if sel is not None:
                 sel_ &= sel[sl]
-            v = m[sl][sel_]
+            v = m[sb][sel_]
             if v.size < 400:
                 continue
-            s = sel_ & (m[sl] >= np.quantile(v, 0.9))
+            s = sel_ & (m[sb] >= np.quantile(v, 0.9))
             if s.sum() >= MIN_EDGE_PX:
-                vals.append((tx, ty, float(np.median(m[sl][s] / r[sl][s]))))
+                vals.append((tx, ty, float(np.median(m[sb][s] / r[sl][s]))))
     return vals
 
 
@@ -199,6 +246,16 @@ def tile75(y, box, tv=None):
 
 
 def outline_points(y, box, sn):
+    """outline_points on y cut to the box + WIN_MARGIN (same result, less work); see _outline_points"""
+    yw, bw, _, (ox, oy) = _window(y, box)
+    P = _outline_points(yw, bw, sn)
+    if P is not None and (ox or oy):
+        P['ey'] = P['ey'] + oy
+        P['ex'] = P['ex'] + ox
+    return P
+
+
+def _outline_points(y, box, sn):
     """per-point blur sigma of the box's major step edges (the estimator of outline_blur):
     dict of arrays ey, ex (points in y px), nx, ny (unit gradient), sb (blur sigma px),
     w (coarse gradient, the weight), k (point passes the amplitude floor and the
@@ -206,28 +263,40 @@ def outline_points(y, box, sn):
     x0, y0, x1, y1 = box
     if not np.isfinite(sn):
         return None
-    fx, fy = _grads(_gblur(y, OB_SF)); cx, cy = _grads(_gblur(y, OB_SC))
-    gf, gc = np.hypot(fx, fy), np.hypot(cx, cy)
-    jxx, jyy, jxy = _gblur(cx * cx, 3), _gblur(cy * cy, 3), _gblur(cx * cy, 3)
-    coh = np.sqrt((jxx - jyy) ** 2 + 4 * jxy ** 2) / (jxx + jyy + 1e-9)
-    ang = (np.round(np.arctan2(cy, cx) / (np.pi / 4)) % 4).astype(int)
     H, W = y.shape
-    p = np.pad(gc, 1, mode='edge')
+    rows, cols = np.arange(H)[y0:y1], np.arange(W)[x0:x1]        # the box as slicing y clips it
+    if rows.size == 0 or cols.size == 0:
+        return None
+    fx, fy = _grads(_gblur(y, OB_SF)); cx, cy = _grads(_gblur(y, OB_SC))
+    jxx, jyy, jxy = _gblur(cx * cx, 3), _gblur(cy * cy, 3), _gblur(cx * cy, 3)
+    # The rest is element-wise, so each value is computed only where it is used: the coarse
+    # gradient over the box + 1 px (NMS neighbours, edge-replicated at y's border), the angle over
+    # the box, the coherence at the NMS maxima, the fine gradient at the points and along their normals.
+    r0, r1, c0, c1 = int(rows[0]), int(rows[-1]) + 1, int(cols[0]), int(cols[-1]) + 1
+    e0, e1, f0, f1 = max(r0 - 1, 0), min(r1 + 1, H), max(c0 - 1, 0), min(c1 + 1, W)
+    p = np.hypot(cx[e0:e1, f0:f1], cy[e0:e1, f0:f1])
+    if (e0, e1, f0, f1) != (r0 - 1, r1 + 1, c0 - 1, c1 + 1):      # the box touches y's border
+        p = np.pad(p, ((1 - r0 + e0, 1 - e1 + r1), (1 - c0 + f0, 1 - f1 + c1)), mode='edge')
+    bh, bw = r1 - r0, c1 - c0
+    gc = p[1:1 + bh, 1:1 + bw]
+    ang = (np.round(np.arctan2(cy[r0:r1, c0:c1], cx[r0:r1, c0:c1]) / (np.pi / 4)) % 4).astype(int)
     nms = np.zeros_like(gc, bool)
     for a, (dy, dx) in enumerate(((0, 1), (1, 1), (1, 0), (1, -1))):
-        nms |= (ang == a) & (gc >= p[1 + dy:1 + dy + H, 1 + dx:1 + dx + W]) & (gc >= p[1 - dy:1 - dy + H, 1 - dx:1 - dx + W])
-    e = np.zeros_like(nms); e[y0:y1, x0:x1] = True
-    e &= nms & (coh >= 0.5)
-    ey, ex = np.nonzero(e)
+        nms |= (ang == a) & (gc >= p[1 + dy:1 + dy + bh, 1 + dx:1 + dx + bw]) & (gc >= p[1 - dy:1 - dy + bh, 1 - dx:1 - dx + bw])
+    iy, ix = np.nonzero(nms)                   # row-major, as np.nonzero over the whole array
+    ey, ex = iy + r0, ix + c0
+    a, b, c = jxx[ey, ex], jyy[ey, ex], jxy[ey, ex]
+    keep = np.sqrt((a - b) ** 2 + 4 * c ** 2) / (a + b + 1e-9) >= 0.5
+    iy, ix, ey, ex = iy[keep], ix[keep], ey[keep], ex[keep]
     if ey.size < OB_MIN_N:
         return None
-    nx, ny = cx[e] / (gc[e] + 1e-9), cy[e] / (gc[e] + 1e-9)
-    gfm = gf[e]
+    w = gc[iy, ix]
+    nx, ny = cx[ey, ex] / (w + 1e-9), cy[ey, ex] / (w + 1e-9)
+    gfm = np.hypot(fx[ey, ex], fy[ey, ex])
     for t in (-3, -2, -1, 1, 2, 3):
-        gfm = np.maximum(gfm, gf[np.clip(np.round(ey + t * ny).astype(int), 0, H - 1),
-                                 np.clip(np.round(ex + t * nx).astype(int), 0, W - 1)])
+        py, px = np.clip(np.round(ey + t * ny).astype(int), 0, H - 1), np.clip(np.round(ex + t * nx).astype(int), 0, W - 1)
+        gfm = np.maximum(gfm, np.hypot(fx[py, px], fy[py, px]))
     gfc = np.sqrt(np.maximum(gfm ** 2 - 2 * sn ** 2 / (4 * np.pi * OB_SF ** 4), 0))
-    w = gc[e]
     r = np.clip(gfc / (w + 1e-9), 1.0005, None)
     sb = np.sqrt(np.clip((OB_SC ** 2 - r ** 2 * OB_SF ** 2) / (r ** 2 - 1), 0.25, 100))
     k = (w * np.sqrt(2 * np.pi * (sb ** 2 + OB_SC ** 2)) >= max(OB_AMIN, 8 * sn)) & (r <= OB_RSTEP)
@@ -399,6 +468,13 @@ def _morph(m, k, op):
     if k < 2:
         return m
     a = m.astype(np.uint8)
+    if native.check():
+        mx = op is np.maximum
+        t = native.run_u8(a, k, 0, mx)
+        if t is not None:
+            t = native.run_u8(t, k, 1, mx)
+            if t is not None:
+                return t.astype(bool)
     return sharp._run(sharp._run(a, k, 0, op), k, 1, op).astype(bool)
 
 
