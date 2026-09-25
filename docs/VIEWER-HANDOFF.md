@@ -33,6 +33,33 @@ This supersedes the %, verdict colours, defocus hint and 1/2 zoom keys described
 - **Cache:** `CACHE_V` is `f5`. The park1 cache was migrated from f4 by `park1-work/focus_abs/migrate_cache_f5.py` with `park1_ob.csv` from `ob_park1.py`; the f4 file is backed up on the SSD under `r52/cache_backup/`.
 - **Viewer:** pink band "wrong part sharp" with a note under the gauge; panel row "Outline blur σ"; filter "Band: wrong part sharp"; burst header counts "wrong part N"; wrongpart frames rank below all others for ★. Rating key **6 = wrong part sharp** (tag W), counted as not sharp by `refit.py`, which also prints the flagged frames' ratings and the bands of frames rated wrong part, for tuning `OB_SOFT`.
 
+## Update (2026-09-25, night): continuous filmstrip and C C culling
+
+This supersedes the "Burst strip" description further down.
+
+**Filmstrip (viewer, bottom row, 132 px).**
+- A continuous thumbnail streak over the filtered list the arrow keys walk (`S.view`), across bursts, instead of score bars for the current burst only. It spans the image column, and the full width when the AF panel is off (`I`).
+- Each item: the `/api/thumb` JPEG (browser-cached) at 120×80, the file number, and under it a bar in the band colour with height p_sharp (dashed lines at 0.8 and 0.5). Frames with no score get grey stubs, "no edge" an orange stub; with the scores hidden (`H`) every bar is a grey stub and no ★ shows. Also: ★ best of burst, a rating dot in the user's rating colour, a blue tick for a frozen box, × for no subject box, a teal C for a frame already copied to a cull folder. The current frame has a blue outline.
+- Burst separators, with the same burst test as the grid: a vertical rule in the gap before each burst, a label ("Burst N · n fr · length · fps", "k/n fr" when a filter hides frames) and a bracket over the burst's frames that ends at its last frame, then an 18 px gap. The label sticks to the left edge while its burst is partly scrolled out. Clicking a label jumps to the burst's best frame.
+- Virtualised: only the items of the visible window plus one window on each side exist (about 40 at 1920 px). On the 3,861-frame park1/101EOSR5 folder a strip refresh takes 1–8 ms and a wheel step 0.4–5 ms; the page holds about 33k DOM nodes, nearly all of them the browse grid.
+- The current frame stays centred on every frame change; the wheel scrolls the strip horizontally until the next frame change; a click selects that frame. The strip has no scroll bar and never makes the page scroll (checked at 1920×1080 and 1366×768).
+- Focus-distance trace: kept as an option, off by default. The `fd` button in the strip's top-right corner draws fd_img per burst, on the burst's own scale, as a thin blue line over the bar zone. It is stored in localStorage `afv.fdtrace`.
+
+**Culling (FastStone-style C C, copy only).**
+- `c` in either view opens a dialog listing the subfolders of the cull root, the ones the viewer copied into most recently first (from `culls.csv`, the rest by modification time), with the last used one highlighted. A second `c` or Enter copies the current frame there. ↑ ↓ choose, Tab (or `n`) moves to the "new folder" field, where Enter creates the typed folder and copies into it. Esc cancels. While the dialog is open it takes every key; typing reaches only its text field. A toast shows the result; copied frames get a C badge on the grid cell and the strip item, and the HUD says "copied → folder".
+- The dialog opens on every first C; there is no automatic default folder name.
+- **Cull root:** `--cull-root PATH` (an existing folder), saved in `field/_viewer/config.json` next to `cache.json`, so later runs need no flag. The root is never created by the viewer, so an unmounted drive cannot turn into a folder on the system disk: copies are refused with "cull root not found (drive not mounted?)". With no cull root configured, the first C explains how to set it and lets the user type one (it must exist); that works only while none is configured. A cull root inside a browsed root is refused, and so is a destination folder that resolves into one. This machine's intended value is `$R52_DATA/cull` (on the SSD; `/home` is 89 % full). It is not a code default.
+- **Server:** `GET /api/cull/folders` (root, free bytes, subfolders with file counts, last used); `POST /api/cull {path, dest, new}`; `POST /api/cull/root {root}` (only when none is set); `GET /api/culls?d=DIR` (file → folders it was copied to, for the badges). Rules of `POST /api/cull`:
+  - `path` must match a frame of a folder the viewer has loaded, exactly (after `abspath`), so no other file can be copied;
+  - `dest` is one folder name: no separators, not `.` or `..`, not absolute (POSIX or Windows); its realpath must lie inside the cull root's realpath, so a symlink inside the root that points out of it is refused;
+  - `new=true` creates the folder only if the name is one safe component (no `/ \ : * ? " < > |`, no control characters, no leading dot, no trailing dot or space, no Windows device name); only one level is created;
+  - the copy is `shutil.copy2`-equivalent (data, then `copystat`) but the target is opened with `O_EXCL`, so nothing is ever overwritten: the same file (same size, mtime within 2 s) already there answers "already copied"; a different file of the same name answers 409; a partial copy of our own is removed on failure;
+  - free space must exceed the file size plus 256 MB, else 507;
+  - never a move; source files are only opened for reading;
+  - every copy attempt that passes the path and folder checks (copied, already there, or refused for a name conflict or free space) is appended to `field/_viewer/culls.csv` (time, path, dest folder, status). `config.json` and `culls.csv` are ignored by git like the cache.
+- **Security:** with `--host 0.0.0.0` the copy endpoint is reachable from the whole LAN, without authentication, like the rest of the viewer. It can only copy frames of loaded folders into the cull root (never overwrite, never delete, never move). A LAN client can create subfolders there and fill the drive with copies up to the free-space margin. The cull root can be set over the LAN only while none is configured, so start the server with `--cull-root` once. Use `--host 127.0.0.1` to keep it local.
+- **Tests (by a subagent, test servers on ports 8072/8073, scratch ratings, SSD test folders since deleted):** UI flow with no root configured (message, root typed in and set, new folder "keepers c1" created, copy, second C "already copied", C C on the next frame into the last-used folder, Esc cancels and swallows keys); curl: copy OK, second copy "already", path not in the loaded list (another park1 file, `/etc/passwd`, `..` traversal, relative) 403, dest `../`, `..`, `../x`, `/tmp`, `C:\x`, `a/b`, `.x`, empty, `.` 400, symlink to `/tmp` inside the root 403, different file of the same name 409 (existing file untouched), setting the root again 409; unit checks: root inside a browsed root 403, missing root 404 and not created, not enough space 507 with no partial file; the copies were byte-identical (sha1) with the source mtime. No console errors; no page scroll bars at 1920×1080 or 1366×768.
+
 ## State: working, tested, running
 
 - Server: `af_viewer.py` (454 lines). UI: `viewer/index.html` (921 lines, a single file with inline CSS and JS, no external libraries).
@@ -169,8 +196,8 @@ It reuses the existing analysis code by import. It must not edit `af_bird.py`, `
 
 | Context | Keys |
 |---|---|
-| Browser | arrows move the selection; Enter opens the viewer; PgUp/PgDn go to the start of this burst (then the previous one) or to the next burst; Home/End; `b`/`B` next/previous best frame; `a` AF box; `p` points; `?` help |
-| Viewer | → ↓ Space: next frame; ← ↑ Backspace: previous frame; PgUp/PgDn, `b`; `f`: 100 % on the AF box; `z`: toggle zoom; `1`: 100 %; `2`: 200 %; `0`: fit; `l`: follow the AF box; `i`: panel; `a`/`p`; Esc or Enter: back |
+| Browser | arrows move the selection; Enter opens the viewer; PgUp/PgDn go to the start of this burst (then the previous one) or to the next burst; Home/End; `b`/`B` next/previous best frame; `a` AF box; `p` points; `c` `c` copy to a cull folder; `?` help |
+| Viewer | → ↓ Space: next frame; ← ↑ Backspace: previous frame; PgUp/PgDn, `b`; `f`: 100 % on the AF box; `z`: toggle 100 % zoom; `x`: 200 %; `0`: fit; `l`: follow the AF box; `i`: panel; `a`/`p`; `c` `c`: copy to a cull folder; Esc or Enter: back |
 
 **Persistence:** the URL hash (`#d=…&f=…`) and localStorage keys `afv.*` for the folder, the overlay toggles, the thumbnail size and the panel state. Every access is wrapped in try/catch.
 

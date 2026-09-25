@@ -74,7 +74,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 .warn { color: #111; background: var(--mid); padding: 4px 8px; border-radius: 3px; margin: 6px 0; font-weight: 600; }
 .note { color: var(--dim); font-size: 11px; margin: 4px 0; }
 /* viewer */
-#viewer { position: fixed; inset: 0; background: #0c0c0d; display: none; grid-template-columns: 1fr 320px; grid-template-rows: 1fr 96px; z-index: 10; }
+#viewer { position: fixed; inset: 0; background: #0c0c0d; display: none; grid-template-columns: 1fr 320px; grid-template-rows: 1fr 132px; z-index: 10; overflow: hidden; }
 #viewer.open { display: grid; }
 #viewer.noinfo { grid-template-columns: 1fr 0; }
 #viewer.noinfo #afpanel { display: none; }
@@ -86,8 +86,49 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #hud .z { color: #9cc3ff; }
 #loading { position: absolute; right: 10px; top: 8px; padding: 2px 8px; background: rgba(0,0,0,.6); border-radius: 3px; color: var(--dim); display: none; }
 #afpanel { grid-row: 1 / 3; grid-column: 2; background: var(--panel); border-left: 1px solid var(--edge); overflow: auto; padding: 8px 12px 20px; }
-#strip { grid-column: 1; position: relative; background: #151517; border-top: 1px solid var(--edge); }
-#strip canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+/* filmstrip: continuous thumbnail streak over the filtered list, virtualised, with burst separators */
+#strip { grid-column: 1; position: relative; background: #151517; border-top: 1px solid var(--edge); overflow: hidden; min-width: 0; user-select: none; }
+#viewer.noinfo #strip { grid-column: 1 / 3; }
+#strack { position: absolute; left: 0; top: 0; height: 100%; width: 0; will-change: transform; }
+.si { position: absolute; top: 16px; width: 120px; height: 114px; cursor: pointer; }
+.si img { display: block; width: 120px; height: 80px; object-fit: cover; background: #222; border-radius: 2px; }
+.si.cur img { outline: 3px solid var(--sel); outline-offset: -1px; }
+.si.cur .sb { background-color: rgba(47,111,214,.35); }
+.si .so { position: absolute; left: 0; top: 0; width: 120px; height: 80px; pointer-events: none; }
+.si .st { position: absolute; left: 3px; top: 0; font-size: 14px; color: var(--mid); text-shadow: 0 0 3px #000; }
+.si .rd { position: absolute; right: 4px; top: 4px; width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(0,0,0,.7); }
+.si .cp, .cell .cp { position: absolute; right: 3px; bottom: 3px; font-size: 10px; font-weight: 700; padding: 0 4px; border-radius: 2px; background: #1f8f8a; color: #fff; }
+.cell .cp { bottom: auto; top: 21px; }
+.si .sn { position: absolute; left: 3px; bottom: 2px; font-size: 10px; color: #ddd; text-shadow: 0 0 2px #000, 0 0 2px #000; }
+.si .sb { position: absolute; left: 0; top: 82px; width: 120px; height: 20px; background: #1d1e21; }
+.sc .si .sb::before, .sc .si .sb::after { content: ''; position: absolute; left: 0; right: 0; border-top: 1px dashed rgba(63,185,80,.55); bottom: 80%; }
+.sc .si .sb::after { border-top-color: rgba(227,195,65,.45); bottom: 50%; }
+.si .bar { position: absolute; left: 0; right: 0; bottom: 0; }
+.si .fz { position: absolute; left: 35%; width: 30%; top: 106px; height: 3px; background: #9cc3ff; }
+.si .mx { position: absolute; left: 0; right: 0; top: 102px; line-height: 12px; text-align: center; font-size: 11px; color: var(--dim); }
+.sbsep { position: absolute; top: 2px; bottom: 2px; width: 2px; background: #6f9fe8; border-radius: 1px; }
+.slab { position: absolute; top: 1px; height: 14px; line-height: 14px; font-size: 11px; color: #cfd9ea; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; padding-right: 4px; background: #151517; }
+.slab b { color: #fff; }
+.sbr { position: absolute; top: 7px; height: 7px; border: 1px solid #4d6a96; border-bottom: 0; }
+.sfd { position: absolute; z-index: 1; top: 98px; height: 20px; pointer-events: none; overflow: visible; }
+#fdbtn { position: absolute; right: 4px; top: 1px; padding: 0 5px; font-size: 10px; line-height: 13px; z-index: 2; opacity: .8; }
+/* culling dialog and toast */
+#cull { position: fixed; inset: 0; display: none; place-items: center; background: rgba(0,0,0,.5); z-index: 30; }
+#cull.open { display: grid; }
+#cull > div { background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; padding: 12px 16px; width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 32px); display: flex; flex-direction: column; gap: 6px; }
+#cull-list { overflow: auto; max-height: 50vh; border: 1px solid var(--edge); border-radius: 3px; min-height: 24px; }
+#cull-list .cf { padding: 3px 8px; cursor: pointer; display: flex; gap: 8px; }
+#cull-list .cf.sel { background: var(--sel); color: #fff; }
+#cull-list .cf .d { color: var(--dim); margin-left: auto; }
+#cull-list .cf.sel .d { color: #dfe8ff; }
+#cull-new { background: var(--bg); border: 1px solid var(--edge); border-radius: 3px; padding: 4px 6px; }
+#cull-new:focus { border-color: var(--sel); outline: none; }
+#cull-msg { min-height: 16px; }
+#cull-msg.bad { color: var(--soft); }
+#toast { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); padding: 6px 14px; border-radius: 4px; background: #1f6f5a; color: #fff; font-weight: 600; z-index: 40; display: none; max-width: calc(100vw - 32px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#toast.bad { background: #a83a34; }
+#toast.show { display: block; }
+#hud .cpd { color: #5fd3c9; }
 .gauge { display: flex; align-items: center; gap: 12px; margin: 4px 0 6px; }
 .gauge svg { flex: 0 0 auto; }
 .gauge .big { font-size: 13px; }
@@ -146,8 +187,18 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 <div id="viewer">
   <div id="stage"><canvas id="vcanvas"></canvas><div id="hud"></div><div id="loading">loading full size…</div></div>
   <div id="afpanel"></div>
-  <div id="strip"><canvas id="scanvas"></canvas></div>
+  <div id="strip"><div id="strack"></div><button id="fdbtn" title="Focus-distance trace per burst (own scale per burst)">fd</button></div>
 </div>
+
+<div id="cull"><div>
+  <h4 id="cull-title" style="margin-top:0">Copy to folder</h4>
+  <div id="cull-root" class="note"></div>
+  <div id="cull-list"></div>
+  <input id="cull-new" type="text" autocomplete="off" spellcheck="false" placeholder="new folder name (Tab)">
+  <div id="cull-msg" class="note"></div>
+  <div class="note">C or Enter: copy · ↑ ↓: choose folder · Tab: new folder field · Esc: cancel</div>
+</div></div>
+<div id="toast"></div>
 
 <div id="help"><div>
   <h4>Browser</h4>
@@ -162,6 +213,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>H</td><td>hide / show the focus bands (rate blind)</td></tr>
     <tr><td>B / Shift+B</td><td>next / previous best-of-burst frame</td></tr>
     <tr><td>click burst header</td><td>jump to its best frame</td></tr>
+    <tr><td>C, then C / Enter</td><td>copy the frame into a folder of the cull root (both views; ↑ ↓ choose, Tab new folder, Esc cancel)</td></tr>
   </table>
   <h4>Viewer</h4>
   <table>
@@ -174,6 +226,8 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>L</td><td>while zoomed: follow the AF box from frame to frame (on) or keep the view</td></tr>
     <tr><td>A / P</td><td>AF box, in-focus points</td></tr>
     <tr><td>I</td><td>AF panel</td></tr>
+    <tr><td>filmstrip</td><td>click: go to the frame; wheel: scroll; click a burst label: its best frame</td></tr>
+    <tr><td>C, then C / Enter</td><td>copy the frame into a folder of the cull root (copy only, never a move)</td></tr>
     <tr><td>Esc</td><td>back to the browser</td></tr>
   </table>
   <p class="note">Focus band = absolute rating of the bird in the AF box (any part counts), fitted on your own blind ratings:
@@ -198,6 +252,7 @@ const bandOf = fr => (fr && fr.band) || 'nodata';
 const S = {
   dirs: [], dir: null, files: [], frames: new Map(), bursts: new Map(), list: [], view: [], sel: -1,
   ready: false, blind: false, showScores: true, filter: 'all', rates: new Map(),
+  culls: new Map(),    // file -> [cull folders it was copied to]
   ov: { box: true, pts: true, lab: true }, mode: 'browse', poll: null,
 };
 const store = {
@@ -259,10 +314,12 @@ async function openDir(d, selFile) {
   $('#t-scores').classList.toggle('on', S.showScores);
   store.set('dir', d);
   document.querySelectorAll('.dir').forEach(e => e.classList.toggle('cur', S.dirs[+e.dataset.k].path === d));
-  const [r, rt] = await Promise.all([getJSON('/api/folder?d=' + encodeURIComponent(d)),
-    getJSON('/api/ratings?d=' + encodeURIComponent(d)).catch(() => ({}))]);
+  const [r, rt, cu] = await Promise.all([getJSON('/api/folder?d=' + encodeURIComponent(d)),
+    getJSON('/api/ratings?d=' + encodeURIComponent(d)).catch(() => ({})),
+    getJSON('/api/culls?d=' + encodeURIComponent(d)).catch(() => ({}))]);
   if (S.dir !== d) return;
   S.rates = new Map(Object.entries(rt));
+  S.culls = new Map(Object.entries(cu.files || {}));
   S.files = r.files;
   applyFolder(r, selFile);
   if (r.state !== 'done') pollDir(d, selFile);
@@ -393,9 +450,10 @@ function cellHTML(fr, k) {
   const mr = myRate(f), ur = mr ? `<div class="ur" style="background:${RATE[mr].col}" title="your rating: ${RATE[mr].label}">${RATE[mr].tag}</div>` : '';
   const star = starOf(f) ? `<div class="star">${starOf(f)}</div>` : '';
   const fz = f.frozen === 1 ? '<div class="fz">frozen</div>' : f.error ? '<div class="fz">error</div>' : '';
+  const cp = copiedTo(f.file) ? `<div class="cp" title="copied to ${esc(copiedTo(f.file))}">C</div>` : '';
   const bcol = sc && f.band ? VCOL[f.band] : '#4a4b50';
   return `<div class="cell" data-k="${k}" title="${esc(f.file)}"><div class="im" style="border-bottom-color:${bcol}">` +
-    `<img loading="lazy" decoding="async" src="${url('thumb', f.file)}" alt="">${over}${badge}${star}${fz}${ur}</div>` +
+    `<img loading="lazy" decoding="async" src="${url('thumb', f.file)}" alt="">${over}${badge}${star}${fz}${ur}${cp}</div>` +
     `<div class="name">${esc(f.file)}</div></div>`;
 }
 function renderGrid() {
@@ -789,7 +847,8 @@ function render() {
   const pc = Math.round(100 * V.view.z);
   $('#hud').innerHTML = `<b>${esc(fr.file)}</b>  <span class="z">${V.view.fit ? 'fit' : ''} ${pc}%</span>` +
     `${V.view.z > (V.bmp ? V.bmp.width / W : 1) * 1.05 && !V.full ? ' · preview res' : ''}` +
-    `${S.sel >= 0 ? `  ·  ${S.sel + 1}/${S.view.length}` : ''}${!V.view.fit && V.follow ? '  ·  follow AF' : ''}`;
+    `${S.sel >= 0 ? `  ·  ${S.sel + 1}/${S.view.length}` : ''}${!V.view.fit && V.follow ? '  ·  follow AF' : ''}` +
+    `${copiedTo(fr.file) ? `  ·  <span class="cpd">copied → ${esc(copiedTo(fr.file))}</span>` : ''}`;
   $('#stage').classList.toggle('zoomed', !V.view.fit);
 }
 function zoomAt(z, sx, sy) {
@@ -838,87 +897,251 @@ function setupStage() {
     const [x, y] = canvasPt(e);
     zoomAt(Math.min(8, V.view.z * Math.pow(1.0015, -e.deltaY)), x, y);
   }, { passive: false });
-  $('#scanvas').addEventListener('click', e => {
-    const hit = stripHit(e); if (hit != null) select(hit, true);
-  });
+  setupStrip();
 }
 
-// ---------- burst strip ----------
-let stripGeo = null;
-function drawStrip() {
-  const cv = $('#scanvas'), ctx = cv.getContext('2d'), dpr = window.devicePixelRatio || 1;
-  const cw = Math.round(cv.clientWidth * dpr), ch = Math.round(cv.clientHeight * dpr);
-  if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
-  ctx.fillStyle = '#151517'; ctx.fillRect(0, 0, cw, ch);
-  const fr = curFrame();
-  if (!fr || !S.ready || fr.burst == null) { stripGeo = null; return; }
-  // the whole burst from S.list (not only the filtered frames)
-  const all = S.list.filter(f => f.burst === fr.burst);
-  const sc = scoresOn();
-  const pad = 10 * dpr, top = 16 * dpr, bot = ch - 14 * dpr, h = bot - top;
-  const n = all.length, bw = Math.min(28 * dpr, (cw - 2 * pad) / Math.max(1, n));
-  const x0 = pad;
-  const yOf = v => bot - h * Math.max(0, Math.min(v, 1));
-  ctx.font = `${10 * dpr}px Segoe UI, sans-serif`;
-  ctx.fillStyle = '#8d8f96';
-  const b = S.bursts.get(fr.burst);
-  ctx.fillText(`Burst ${fr.burst} · ${n} frames${b ? ` · ${fmt(b.fps, 1)} fps · ${esc(b.case === 'Case Auto' ? 'Case Auto' : b.servo)}` : ''}${sc ? '  —  bars: p_sharp (lines 0.8 sharp, 0.5 likely), dots: your rating, blue: focus distance' : '  —  scores hidden, dots: your rating'}`, pad, 11 * dpr);
-  if (sc) {
-    ctx.lineWidth = dpr; ctx.setLineDash([4 * dpr, 3 * dpr]);
-    for (const [t, c] of [[0.8, 'rgba(63,185,80,.6)'], [0.5, 'rgba(227,195,65,.5)']]) {
-      ctx.strokeStyle = c; ctx.beginPath(); ctx.moveTo(x0, yOf(t)); ctx.lineTo(x0 + n * bw, yOf(t)); ctx.stroke();
+// ---------- filmstrip ----------
+// A continuous thumbnail streak over S.view (the filtered list the arrow keys walk), across bursts. Each burst
+// starts with a vertical rule, a label (burst, frames, length) and a bracket over its frames that ends at its last
+// frame, followed by a gap. Virtualised: only the items in the visible window plus one window on each side exist.
+// Under each thumbnail: p_sharp bar in the band colour (dashed lines at 0.8 / 0.5), grey stubs when there is no
+// score or the scores are hidden; ★ best, rating dot, frozen tick, × for no subject box, C = copied (culling).
+const FS = { IW: 120, GAP: 3, BGAP: 18, view: null, ready: null, xs: new Float64Array(0), segs: [], total: 0,
+  scroll: 0, items: new Map(), raf: 0, fd: store.get('fdtrace', false) };
+function copiedTo(file) { const l = S.culls && S.culls.get(file); return l && l.length ? l.join(', ') : ''; }
+function stripLayout() {
+  if (FS.view === S.view && FS.ready === S.ready) return;
+  FS.view = S.view; FS.ready = S.ready;
+  for (const e of FS.items.values()) e.remove();
+  FS.items.clear();
+  const n = S.view.length, xs = new Float64Array(n), segs = [];
+  let x = 0, cur;
+  for (let k = 0; k < n; k++) {
+    const b = S.view[k].burst;
+    // same burst test as renderGrid; frames the analysis could not read (no burst) form one group at the end
+    if (S.ready && (k === 0 || b !== cur)) {
+      const last = segs[segs.length - 1];
+      if (last) { last.k1 = k - 1; last.x1 = x - FS.GAP; }
+      x += FS.BGAP;
+      segs.push({ b, k0: k, x0: x });
+      cur = b;
     }
-    ctx.setLineDash([]);
+    xs[k] = x; x += FS.IW + FS.GAP;
   }
-  all.forEach((f, k) => {
-    const x = x0 + k * bw;
-    const v = bandOf(f);
-    if (f.file === fr.file) { ctx.fillStyle = 'rgba(47,111,214,.45)'; ctx.fillRect(x, top - 3 * dpr, bw, h + 6 * dpr); }
-    if (sc && fin(f.fa_p)) {
-      ctx.fillStyle = VCOL[v];
-      const y = yOf(f.fa_p);
-      ctx.fillRect(x + bw * 0.15, y, bw * 0.7, bot - y);
-    } else if (sc && v === 'noedge') {
-      ctx.fillStyle = VCOL.noedge;
-      ctx.fillRect(x + bw * 0.15, bot - 6 * dpr, bw * 0.7, 6 * dpr);
-    } else {
-      ctx.fillStyle = f.af_mode === 'single' ? '#55575d' : '#3a3b40';
-      ctx.fillRect(x + bw * 0.15, bot - 4 * dpr, bw * 0.7, 4 * dpr);
-    }
-    if (f.frozen === 1) { ctx.fillStyle = '#9cc3ff'; ctx.fillRect(x + bw * 0.3, bot + 3 * dpr, bw * 0.4, 3 * dpr); }
-    if (f.af_mode !== 'single') { ctx.fillStyle = '#8d8f96'; ctx.fillText('×', x + bw / 2 - 3 * dpr, bot + 11 * dpr); }
-    const mr = myRate(f);
-    if (mr) { ctx.fillStyle = RATE[mr].col; ctx.beginPath(); ctx.arc(x + bw / 2, top - 1 * dpr, Math.min(4 * dpr, bw * 0.3), 0, 2 * Math.PI); ctx.fill(); }
-    const s = starOf(f);
-    if (s && bw > 8 * dpr) { ctx.fillStyle = '#e3c341'; ctx.fillText(s, x + bw / 2 - 5 * dpr, top + 8 * dpr); }
-  });
-  // focus-distance line on its own scale
-  const fd = all.map(f => f.fd_img).filter(fin);
-  if (fd.length > 1) {
-    const lo = Math.min(...fd), hi = Math.max(...fd), span = Math.max(hi - lo, 1);
-    ctx.strokeStyle = '#5aa2ff'; ctx.lineWidth = 1.5 * dpr; ctx.beginPath();
-    let started = false;
-    all.forEach((f, k) => {
-      if (!fin(f.fd_img)) return;
-      const x = x0 + (k + 0.5) * bw, y = top + h * (1 - (f.fd_img - lo) / span) * 0.9 + h * 0.05;
-      started ? ctx.lineTo(x, y) : ctx.moveTo(x, y); started = true;
-    });
-    ctx.stroke();
-    ctx.fillStyle = '#5aa2ff';
-    ctx.fillText(`${(hi / 1000).toFixed(2)} m`, x0 + n * bw + 4 * dpr, top + 8 * dpr);
-    ctx.fillText(`${(lo / 1000).toFixed(2)} m`, x0 + n * bw + 4 * dpr, bot);
-  }
-  stripGeo = { x0, bw, n, all, dpr };
+  const last = segs[segs.length - 1];
+  if (last) { last.k1 = n - 1; last.x1 = x - FS.GAP; }
+  FS.xs = xs; FS.segs = segs; FS.total = x;
 }
-function stripHit(e) {
-  if (!stripGeo) return null;
-  const r = e.target.getBoundingClientRect();
-  const k = Math.floor(((e.clientX - r.left) * stripGeo.dpr - stripGeo.x0) / stripGeo.bw);
-  if (k < 0 || k >= stripGeo.n) return null;
-  const file = stripGeo.all[k].file;
-  let j = S.view.findIndex(f => f.file === file);
-  if (j < 0) { S.filter = 'all'; $('#filter').value = 'all'; buildView(file); return null; }
+function stripItemHTML(k) {
+  const f0 = S.view[k], f = S.frames.get(f0.file) || f0, sc = scoresOn(), v = bandOf(f);
+  let bar;
+  if (sc && fin(f.fa_p)) bar = `<i class="bar" style="height:${Math.max(6, 100 * Math.min(1, f.fa_p)).toFixed(0)}%;background:${VCOL[v]}"></i>`;
+  else if (sc && v === 'noedge') bar = `<i class="bar" style="height:30%;background:${VCOL.noedge}"></i>`;
+  else bar = `<i class="bar" style="height:20%;background:${f.af_mode === 'single' ? '#55575d' : '#3a3b40'}"></i>`;
+  const mr = myRate(f), st = starOf(f), cp = copiedTo(f.file);
+  const so = (st ? `<i class="st">${st}</i>` : '') +
+    (mr ? `<i class="rd" style="background:${RATE[mr].col}" title="your rating: ${esc(RATE[mr].label)}"></i>` : '') +
+    (cp ? `<i class="cp" title="copied to ${esc(cp)}">C</i>` : '') +
+    `<i class="sn">${esc(((f.file || '').replace(/\.[^.]*$/, '').match(/\d+$/) || [f.file || ''])[0])}</i>`;
+  const marks = (f.frozen === 1 ? '<i class="fz"></i>' : '') + (S.ready && f.af_mode !== 'single' ? '<i class="mx">×</i>' : '');
+  const tip = `${f.file}${sc && VSHORT[f.band] ? ` · ${VNAME[f.band]} p ${fmt(f.fa_p, 2)}` : ''}${f.frozen === 1 ? ' · frozen box' : ''}${cp ? ' · copied to ' + cp : ''}`;
+  return [so, `<div class="sb">${bar}</div>${marks}`, tip];
+}
+function fillStripItem(e, k) {
+  const [so, rest, tip] = stripItemHTML(k);
+  e.querySelector('.so').innerHTML = so;
+  e.querySelector('.rest').innerHTML = rest;
+  e.title = tip;
+}
+function makeStripItem(k) {
+  const e = document.createElement('div');
+  e.className = 'si'; e.dataset.k = k; e.style.left = FS.xs[k] + 'px';
+  e.innerHTML = `<img decoding="async" alt="" src="${url('thumb', S.view[k].file)}"><div class="so"></div><div class="rest"></div>`;
+  return e;
+}
+function burstLabel(s) {
+  const b = s.b != null ? S.bursts.get(s.b) : null, shown = s.k1 - s.k0 + 1;
+  if (!b) return s.b == null ? `<b>not analysed</b> · ${shown}` : `<b>Burst ${s.b}</b> · ${shown}`;
+  return `<b>Burst ${b.burst}</b> · ${shown !== b.n ? `${shown}/` : ''}${b.n} fr${fin(b.dur_ms) && b.n > 1 ? ` · ${(b.dur_ms / 1000).toFixed(2)} s` : ''}` +
+    (fin(b.fps) && b.n > 1 ? ` · ${fmt(b.fps, 0)} fps` : '');
+}
+function fdTrace(s) {
+  // focus distance at exposure over the burst, on the burst's own scale, drawn over the bar zone
+  const pts = [];
+  for (let k = s.k0; k <= s.k1; k++) { const f = S.view[k]; if (fin(f.fd_img)) pts.push([FS.xs[k] - s.x0 + FS.IW / 2, f.fd_img]); }
+  if (pts.length < 2) return '';
+  const lo = Math.min(...pts.map(p => p[1])), hi = Math.max(...pts.map(p => p[1])), span = Math.max(hi - lo, 1);
+  const w = s.x1 - s.x0, poly = pts.map(([x, v]) => `${x.toFixed(1)},${(18 - 16 * (v - lo) / span).toFixed(1)}`).join(' ');
+  return `<svg class="sfd" style="left:${s.x0}px;width:${w}px" width="${w}" height="20"><title>focus distance ${(lo / 1000).toFixed(2)}–${(hi / 1000).toFixed(2)} m</title>` +
+    `<polyline points="${poly}" fill="none" stroke="#5aa2ff" stroke-width="1.5"/></svg>`;
+}
+function stripRender(refresh) {
+  cancelAnimationFrame(FS.raf); FS.raf = 0;
+  stripLayout();
+  const el = $('#strip'), tr = $('#strack'), W = el.clientWidth, n = S.view.length;
+  el.classList.toggle('sc', scoresOn());
+  tr.style.transform = `translateX(${-FS.scroll}px)`;
+  const lo = FS.scroll - W, hi = FS.scroll + 2 * W;
+  let a = 0, b = n;
+  while (a < b) { const m = (a + b) >> 1; if (FS.xs[m] + FS.IW < lo) a = m + 1; else b = m; }
+  let k1 = a;
+  while (k1 < n && FS.xs[k1] <= hi) k1++;
+  for (const [k, e] of FS.items) if (k < a || k >= k1) { e.remove(); FS.items.delete(k); }
+  for (let k = a; k < k1; k++) {
+    let e = FS.items.get(k);
+    if (!e) { e = makeStripItem(k); tr.appendChild(e); FS.items.set(k, e); fillStripItem(e, k); }
+    else if (refresh) fillStripItem(e, k);
+    e.classList.toggle('cur', k === S.sel);
+  }
+  // burst decorations for the bursts that overlap the window; the label sticks to the left edge while its burst
+  // is partly scrolled out
+  let deco = '';
+  for (const s of FS.segs) {
+    if (s.x1 < lo || s.x0 > hi) continue;
+    const lx = Math.max(s.x0, Math.min(FS.scroll + 4, s.x1 - 150));
+    deco += `<div class="sbsep" style="left:${s.x0 - FS.BGAP / 2 - 1}px"></div>` +
+      `<div class="sbr" style="left:${s.x0}px;width:${s.x1 - s.x0}px"></div>` +
+      `<div class="slab" data-b="${s.b ?? ''}" style="left:${lx}px;max-width:${Math.max(40, s.x1 - lx)}px">${burstLabel(s)}</div>` +
+      (FS.fd ? fdTrace(s) : '');
+  }
+  let dl = $('#sdeco');
+  if (!dl) { dl = document.createElement('div'); dl.id = 'sdeco'; tr.prepend(dl); }
+  dl.innerHTML = deco;
+}
+function drawStrip() {
+  // centre the current frame, refresh every rendered item (ratings, scores, copies may have changed)
+  if (S.mode !== 'view') return;
+  stripLayout();
+  const W = $('#strip').clientWidth;
+  if (S.sel >= 0 && S.sel < FS.xs.length) FS.scroll = FS.xs[S.sel] + FS.IW / 2 - W / 2;
+  stripRender(true);
+}
+function setupStrip() {
+  const el = $('#strip');
+  el.addEventListener('wheel', e => {
+    e.preventDefault();
+    const W = el.clientWidth, d = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? W : 1);
+    FS.scroll = Math.max(-W / 2, Math.min(FS.total - W / 2, FS.scroll + d));
+    if (!FS.raf) FS.raf = requestAnimationFrame(() => stripRender(false));
+  }, { passive: false });
+  el.addEventListener('click', e => {
+    const it = e.target.closest('.si');
+    if (it) return select(+it.dataset.k, true);
+    const lab = e.target.closest('.slab');
+    if (lab && lab.dataset.b !== '') {
+      const b = S.bursts.get(+lab.dataset.b);
+      let k = b && b.best && scoresOn() ? S.view.findIndex(f => f.file === b.best) : -1;
+      if (k < 0) k = S.view.findIndex(f => f.burst === +lab.dataset.b);
+      if (k >= 0) select(k, true);
+    }
+  });
+  const fb = $('#fdbtn');
+  fb.classList.toggle('on', FS.fd);
+  fb.onclick = e => { e.stopPropagation(); FS.fd = !FS.fd; fb.classList.toggle('on', FS.fd); store.set('fdtrace', FS.fd); stripRender(false); };
+}
+
+// ---------- culling (FastStone-style C C: copy only) ----------
+// The first C opens this dialog with the cull root's folders (most recently used first, the last used one
+// highlighted); a second C or Enter copies the current frame there, or into a new folder typed in the field.
+const CU = { open: false, busy: false, info: null, folders: [], sel: 0, file: null, dir: null };
+function toast(msg, bad) {
+  const t = $('#toast');
+  t.textContent = msg; t.classList.toggle('bad', !!bad); t.classList.add('show');
+  clearTimeout(toast.tm); toast.tm = setTimeout(() => t.classList.remove('show'), bad ? 5000 : 2600);
+}
+function cullMsg(m, bad) { const e = $('#cull-msg'); e.textContent = m || ''; e.classList.toggle('bad', !!bad); }
+async function cullOpen() {
+  const fr = curFrame();
+  if (!fr || !fr.file || CU.open) return;
+  Object.assign(CU, { open: true, busy: false, info: null, folders: [], sel: 0, file: fr.file, dir: S.dir });
+  $('#cull').classList.add('open');
+  $('#cull-title').textContent = `Copy ${fr.file} to folder`;
+  $('#cull-new').value = ''; $('#cull-list').innerHTML = ''; $('#cull-root').textContent = '';
+  cullMsg('loading folders…');
+  let r;
+  try { const resp = await fetch('/api/cull/folders'); r = await resp.json(); } catch (e) { r = { error: e.message, folders: [] }; }
+  if (!CU.open) return;
+  CU.info = r; CU.folders = r.folders || [];
+  CU.sel = Math.max(0, CU.folders.findIndex(f => f.name === r.last));
+  cullDraw();
+  if (!r.root || (r.exists && !CU.folders.length)) $('#cull-new').focus(); else $('#cull-new').blur();
+}
+function cullDraw() {
+  const r = CU.info || {}, inp = $('#cull-new');
+  if (!r.root) {
+    $('#cull-root').innerHTML = 'No cull root is set. Restart the server with <b>--cull-root PATH</b> (an existing folder on a drive with space; it is saved for later runs), or enter an existing folder here and press Enter.';
+    inp.placeholder = 'cull root: absolute path of an existing folder';
+    $('#cull-list').style.display = 'none';
+    cullMsg(r.error && !/no cull root/.test(r.error) ? r.error : '', !!r.error && !/no cull root/.test(r.error));
+    return;
+  }
+  inp.placeholder = 'new folder name (Tab)';
+  $('#cull-list').style.display = '';
+  $('#cull-root').innerHTML = `Cull root <b>${esc(r.root)}</b>${fin(r.free) ? ` · ${(r.free / 2 ** 30).toFixed(0)} GB free` : ''}`;
+  if (!r.exists) { cullMsg(`Cull root not found (drive not mounted?): ${r.root}`, true); $('#cull-list').innerHTML = ''; return; }
+  $('#cull-list').innerHTML = CU.folders.map((f, i) => `<div class="cf${i === CU.sel ? ' sel' : ''}" data-i="${i}">` +
+    `<span>${esc(f.name)}</span>${f.name === r.last ? '<span class="d">last used</span>' : ''}<span class="d">${f.n} file${f.n === 1 ? '' : 's'}</span></div>`).join('') ||
+    '<div class="note" style="padding:3px 8px">No folders yet: type a name for a new one.</div>';
+  $('#cull-list .cf.sel')?.scrollIntoView({ block: 'nearest' });
+  if (!CU.busy) cullMsg(r.error || '', !!r.error);
+}
+function cullClose() { CU.open = false; $('#cull').classList.remove('open'); $('#cull-new').blur(); }
+async function cullPost(u, body) {
+  const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
+  if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
   return j;
+}
+async function cullCopy(name, isNew) {
+  const dest = isNew ? name : CU.folders[CU.sel]?.name;
+  if (!dest) { cullMsg('No folder chosen: type a name for a new folder.', true); $('#cull-new').focus(); return; }
+  CU.busy = true; cullMsg(`copying ${CU.file} → ${dest}…`);
+  try {
+    const j = await cullPost('/api/cull', { path: CU.dir + '/' + CU.file, dest, new: !!isNew });
+    if (S.dir === CU.dir) { const l = S.culls.get(CU.file) || []; if (!l.includes(j.dest)) l.push(j.dest); S.culls.set(CU.file, l); }
+    cullClose();
+    toast(j.status === 'already' ? `${j.file} was already copied to ${j.dest}` : `Copied ${j.file} → ${j.dest}`);
+    if (S.dir === CU.dir && curFrame()?.file === CU.file) { refreshCell(); if (S.mode === 'view') render(); }
+  } catch (e) {
+    cullMsg('Not copied: ' + e.message, true); toast('Not copied: ' + e.message, true);
+  } finally { CU.busy = false; }
+}
+async function cullSetRoot(p) {
+  if (!p) { cullMsg('Enter the absolute path of an existing folder.', true); return; }
+  CU.busy = true;
+  try { await cullPost('/api/cull/root', { root: p }); CU.open = false; CU.busy = false; cullOpen(); }
+  catch (e) { cullMsg(e.message, true); CU.busy = false; }
+}
+function cullKey(e) {
+  // every key goes to the dialog while it is open; typing reaches the text field only while it has the focus
+  const k = e.key, inp = $('#cull-new'), inInput = document.activeElement === inp;
+  if (k === 'Escape') { e.preventDefault(); return cullClose(); }
+  if (CU.busy) return e.preventDefault();
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const n = CU.folders.length;
+  if ((k === 'ArrowDown' || k === 'ArrowUp') && n) {
+    e.preventDefault(); if (inInput) inp.blur();
+    CU.sel = (CU.sel + (k === 'ArrowDown' ? 1 : -1) + n) % n; return cullDraw();
+  }
+  if (k === 'Tab') { e.preventDefault(); return inInput && CU.info?.root ? inp.blur() : inp.focus(); }
+  if (inInput) {
+    if (k !== 'Enter') return;          // normal typing, including c
+    e.preventDefault();
+    const t = inp.value.trim();
+    if (!CU.info?.root) return cullSetRoot(t);
+    return t ? cullCopy(t, true) : cullCopy(null, false);
+  }
+  e.preventDefault();
+  if (k === 'Enter' || k === 'c' || k === 'C') return CU.info ? (CU.info.root ? cullCopy(null, false) : inp.focus()) : undefined;
+  if (k === 'n' || k === 'N') return inp.focus();
+  if (k === 'Home' && n) { CU.sel = 0; return cullDraw(); }
+  if (k === 'End' && n) { CU.sel = n - 1; return cullDraw(); }
+}
+function setupCull() {
+  $('#cull').addEventListener('mousedown', e => { if (e.target.id === 'cull') cullClose(); });
+  const list = $('#cull-list');
+  list.addEventListener('click', e => { const c = e.target.closest('.cf'); if (c) { CU.sel = +c.dataset.i; $('#cull-new').blur(); cullDraw(); } });
+  list.addEventListener('dblclick', e => { const c = e.target.closest('.cf'); if (c && !CU.busy) { CU.sel = +c.dataset.i; cullCopy(null, false); } });
 }
 
 // ---------- events ----------
@@ -962,8 +1185,10 @@ function setupUI() {
   window.addEventListener('resize', () => { drawPreview(); if (S.mode === 'view') { if (V.view?.fit) V.view = fitView($('#vcanvas'), curFrame(), V.bmp); render(); drawStrip(); } });
   window.addEventListener('keydown', onKey);
   setupStage();
+  setupCull();
 }
 function onKey(e) {
+  if (CU.open) return cullKey(e);       // the copy dialog takes every key, also those typed into its text field
   if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key;
@@ -976,6 +1201,7 @@ function onKey(e) {
     '1': () => rate('sharp'), '2': () => rate('slight'), '3': () => rate('soft'), '4': () => rate('motion'), '5': () => rate('nobird'),
     '6': () => rate('wrongpart'),
     Delete: () => rate(''),
+    c: cullOpen, C: cullOpen,
     Home: () => select(0, true), End: () => select(S.view.length - 1, true),
   };
   let fn;
