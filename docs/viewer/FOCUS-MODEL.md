@@ -172,27 +172,52 @@ The band thresholds and the outline-blur constants were chosen by hand from the 
 
 Keys 1 to 7 in the viewer append rows to `field/_viewer/ratings_user.csv` (see [USER-GUIDE.md](USER-GUIDE.md#rating-frames)). Each row records `model` (the `MODEL_V` at rating time), `shown` (whether the scores were visible) and a snapshot of the features, so the file can be analysed without the raws.
 
-The file holds two rating scales. Rows without a `scale` value are v1 (sharp, slightly soft, soft, motion, no bird, wrong part sharp). Rows with `scale = v2` grade the blur size at 100 % (Sharp ≤ 1.5 px, Slight 1.5–3 px, Soft 3–6 px, Very soft > 6 px) or name a category (Motion, Wrong part in focus, No subject), and record the grade limits and focus-miss numbers the blur-scale panel showed. `refit.py` reads both: only *sharp* is a pass in either scale, v1 *nobird* counts as *nosubject*, and the crosstabs label v1 grades `soft(v1)` and so on, so v1 soft and v2 soft stay apart.
+The file holds two rating scales. Rows without a `scale` value are v1 (sharp, slightly soft, soft, motion, no bird, wrong part sharp). Rows with `scale = v2` hold one optional grade of the blur size at 100 % (Sharp ≤ 1.5 px, Slight 1.5–3 px, Soft 3–6 px, Very soft > 6 px) plus any set of situation tags (Motion, Wrong part in focus, No subject), in the columns `grade` and `tags`, an optional in-focus point (`focus_x`, `focus_y`), and the grade limits and focus-miss numbers the blur-scale panel showed. v2 rows written before combined ratings have only the single `rating` label, a grade or one tag. With a tag the grade describes something else than the subject in the AF box: the size of the motion blur (Motion), the part that is in focus (Wrong part in focus), or whatever is in focus (No subject); see [USER-GUIDE.md](USER-GUIDE.md#rating-frames).
+
+`refit.py` reads all of them (`focus_class`). The focus question, "is the intended subject in the AF box sharp?", takes the rating's class: a tag decides it (*nosubject*, then *wrongpart*, then *motion*), else the grade. So the only pass is grade *sharp* with no tag (`blurscale.focus_pass`), in either scale; *Sharp + Wrong part in focus* is a *wrongpart* fail, and *Slight + Motion* a *motion* fail. v1 *nobird* counts as *nosubject*, and *nosubject* is left out of the focus question as before. The crosstabs label v1 grades `soft(v1)` and so on, so v1 soft and v2 soft stay apart.
 
 ### refit.py
 
 ```sh
-python3 analysis-scripts/focus_abs/refit.py [--ratings field/_viewer/ratings_user.csv]
+python3 analysis-scripts/focus_abs/refit.py [--ratings field/_viewer/ratings_user.csv] [--samples samples.csv]
 ```
 
 It reads the anchor file and the viewer ratings. The last row per path wins, and an empty rating counts as cleared.
 
 - **Part 1** tests the current coefficients on the viewer ratings, which the model has not seen. It prints:
-  - the crosstab of band against your rating;
+  - the crosstab of band against your rating (its focus class), and for v2 rows the crosstab of grade against tags;
   - the AUC overall, for blind (`shown = 0`) and shown ratings, and by ISO;
   - the *wrongpart* band against your ratings, and the frames you rated *wrong part*;
-  - the worst disagreements.
-- **Part 2** refits the same three-feature logistic on the anchor ratings plus the viewer ratings. A viewer rating replaces an anchor rating of the same file. Negatives are *slight*, *soft*, *motion* and *wrongpart*; *no bird* is left out. The fit is a ridge-penalised logistic regression by Newton steps (penalty `1e-2`). The script prints:
+  - the worst disagreements;
+  - the [sharp-detail samples](#sharp-detail-samples) summary.
+- **Part 2** refits the same three-feature logistic on the anchor ratings plus the viewer ratings. A viewer rating replaces an anchor rating of the same file. Negatives are the classes *slight*, *soft*, *verysoft*, *motion* and *wrongpart*; *nosubject* (v1 *no bird*) is left out. The fit is a ridge-penalised logistic regression by Newton steps (penalty `1e-2`). The script prints:
   - out-of-fold AUC from 10-fold cross-validation repeated 20 times;
   - the share rated sharp per out-of-fold band;
   - a line `B0, B_TILE, B_HF, B_ISO = ...`.
 
+- **Part 3** checks the bird model (fa4) and prints the refitted `P_COEF` table; see [Bird model (fa4)](#bird-model-fa4). It needs the subject features of the rated frames: from `--subject` (default `park1_subject_f7.csv` in $R52_RAWS/park1-work/focus_abs/` when it exists, else `park1_subject.csv`), else from the subject snapshot the viewer stored with the rating (used only when it has a detector result and the fa4 edge fit `fa_s_bf25`, or too few outline points for the fit to apply), else computed from the raws when the script runs under a Python with the detector. A `P_COEF` submodel with fewer than 8 frames (`MIN_FIT`) or only one class is not fitted; its line prints as a comment, `# key: too few frames to fit, keep the current entry`. With no usable frame at all, part 3 prints why and stops.
+
+  Until 2026-09-26, part 3 crashed with `numpy.linalg.LinAlgError: Singular matrix` under the system Python. The default subject CSV was `park1_subject.csv`, which predates fa4 and has no `fa_s_bf25`, so every frame was dropped. Without the detector, no rated frame had subject features either, and the Newton step of the ridge logistic then ran on zero rows: the intercept has no penalty, so its diagonal of the Hessian was 0. The f7 default, the rating snapshots and the `MIN_FIT` guard fix it; with the f7 CSV the output is unchanged.
+
 `refit.py` does not edit `focus_abs.py`. Its docstring warns that viewer ratings are not a random sample: frames picked because the band looked wrong improve the fit where it fails, but skew the band purity figures.
+
+### Sharp-detail samples
+
+A grade on a frame tagged *Wrong part in focus* or *No subject* still says how sharp something in the frame is. The part of the sharpness library that estimates sharpness from noise and fine detail can learn from that, whatever the crisp area shows. `refit.py` therefore collects every current rating with a grade, whatever its tags, as a table of sharp-detail samples (`detail_samples`). It prints a crosstab of scale and grade against region, and the tag counts, after part 1. `--samples FILE` writes the table as CSV. Scale v1 rows with a grade (sharp, slightly soft, soft) are included with `scale = v1`; they have no tags and no point.
+
+| Column | Content |
+|---|---|
+| `path`, `dir`, `file` | The frame (full path, folder name, file name). |
+| `scale` | `v1` or `v2`. |
+| `grade` | `sharp`, `slight`, `soft` or `verysoft` (v1 has no `verysoft`). |
+| `tags` | The situation tags, `;`-joined in the order `motion;wrongpart;nosubject`; empty for none. |
+| `region` | Where the graded detail is: `point` when the user marked the in-focus point; `afbox` when there is no *wrongpart* or *nosubject* tag (the subject in the AF box; with *motion* the grade is the size of the motion blur there); `unmarked` for *wrongpart* or *nosubject* without a point (the graded part is somewhere in the frame). |
+| `focus_x`, `focus_y` | The in-focus point in full-resolution image pixels, the same pixels as `af_boxes`; empty when not marked. |
+| `af_boxes` | The AF box, `x0,y0,x1,y1`. |
+| `box_kind` | `head`, `body` or `lost`. |
+| `iso`, `shown`, `band`, `fa_p` | ISO, whether the scores were visible while rating, the band and `p_sharp` at rating time. |
+| `bs_limits`, `bs_sharp_eff`, `bs_airy_px`, `bs_pitch_um`, `bs_fl`, `bs_fnum` | The blur-scale numbers recorded with the rating: grade limits in px, the effective Sharp limit, the Airy disc diameter, the pixel pitch, focal length and f-number (empty for v1 rows). |
+| `t` | Time of the rating. |
 
 ## Versions and rollout
 

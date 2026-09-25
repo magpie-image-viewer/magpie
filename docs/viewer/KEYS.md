@@ -5,11 +5,13 @@ This reference is taken from `onKey` and `cullKey` in `viewer/index.html`, and f
 General rules:
 
 - Keys are case-sensitive: they match the character the key produces (`KeyboardEvent.key`). `b` and `B` do different things. With Caps Lock on, most letter keys stop working, and `b` acts as Shift+B.
-- Keys with Ctrl, Alt or Meta held are ignored, so browser shortcuts keep working.
+- Keys with Ctrl, Alt or Meta held are ignored, so browser shortcuts keep working. (Shift+click and Alt+click on the image are mouse gestures, not keys; see [Viewer mode](#viewer-mode).)
 - Keys are ignored while the *Show* filter list, the blur-scale reference list or a text field has the focus. The reference list gives the focus back after a choice.
 - While the copy dialog is open, it takes every key (see [Copy dialog](#copy-dialog)).
 
 ## Both modes
+
+A rating is one optional grade (keys 1 to 4) plus any set of situation tags (keys 5 to 7). A grade key sets the grade or replaces the one you gave, and keeps the tags; pressing it again changes nothing. A tag key switches its tag on or off and keeps the grade and the other tags. The first key on a frame with no rating, or with a scale v1 rating, starts a new scale v2 rating. See [USER-GUIDE.md](USER-GUIDE.md#rating-frames) for what the grade means with each tag.
 
 | Key | Action |
 |---|---|
@@ -23,14 +25,14 @@ General rules:
 | `a` | AF box overlay on or off. |
 | `p` | In-focus points overlay on or off. |
 | `h` | Show or hide the focus scores (blind rating). |
-| `1` | Rate *Sharp*: blur at most 1.5 px at 100 % (scale v2; see [USER-GUIDE.md](USER-GUIDE.md#rating-frames)). |
-| `2` | Rate *Slight*: blur 1.5–3 px. |
-| `3` | Rate *Soft*: blur 3–6 px. |
-| `4` | Rate *Very soft*: blur more than 6 px. |
-| `5` | Rate *Motion* (not a blur grade). |
-| `6` | Rate *Wrong part in focus* (not a blur grade). |
-| `7` | Rate *No subject* (not a blur grade). |
-| Delete | Clear your rating. |
+| `1` | Grade *Sharp*: blur at most 1.5 px at 100 % (scale v2; see [USER-GUIDE.md](USER-GUIDE.md#rating-frames)). |
+| `2` | Grade *Slight*: blur 1.5–3 px. |
+| `3` | Grade *Soft*: blur 3–6 px. |
+| `4` | Grade *Very soft*: blur more than 6 px. |
+| `5` | Tag *Motion* on or off. |
+| `6` | Tag *Wrong part in focus* on or off. |
+| `7` | Tag *No subject* on or off. |
+| Delete | Clear your rating: grade, tags and in-focus point. |
 | `r` | Blur-scale panel on or off (remembered). |
 | `R` (Shift+R) | Use the current frame as the blur reference of this folder, and show the panel. |
 | `c` or `C` | Open the copy dialog for the current frame. |
@@ -47,7 +49,7 @@ General rules:
 | Click the preview (left column) | Open the viewer. |
 | Click a burst header | Jump to the burst's best frame, or its first frame when it has none. |
 | Click a folder in the tree | Open the folder. |
-| Rating buttons (preview summary) | Same as keys 1 to 7; *clear* is the same as Delete. |
+| Rating buttons (preview summary) | Same as keys 1 to 7, except that a click on the grade you gave removes the grade (the tags stay). *clear* is the same as Delete. |
 | Blur-scale panel | Reference list: a sharp frame of the folder or one of four patterns. *Use frame* is the same as Shift+R, *Auto* drops your reference, *×* is the same as `r`. |
 
 ## Viewer mode
@@ -71,7 +73,9 @@ General rules:
 | Mouse wheel on the filmstrip | Scroll the filmstrip. |
 | Click a filmstrip burst label | Go to the burst's best frame (only when scores are shown), else its first frame. |
 | *fd* button (filmstrip, right) | Focus-distance trace per burst on or off (remembered). |
-| Rating buttons (AF panel) | Same as keys 1 to 7; *clear* is the same as Delete. |
+| Shift+click on the image | Mark the part of the frame that is in focus (for *Wrong part in focus* or *No subject*), in full-resolution image pixels. Works at fit and when zoomed, does not zoom or pan, and replaces an earlier mark. On an unrated frame it only shows a hint: rate first. A Shift+click within 14 px of the mark removes it. |
+| Alt+click on the image | Same as Shift+click. Many Linux window managers take Alt+click (window move) before the page sees it; use Shift+click there. |
+| Rating buttons (AF panel) | Same as keys 1 to 7, except that a click on the grade you gave removes the grade (the tags stay). *clear* is the same as Delete. |
 
 ## Copy dialog
 

@@ -108,7 +108,7 @@ The window has four parts:
 
 - **Toolbar.** The *Show* filter, the thumbnail *Size* slider (110 to 360 px, default 170), the overlay toggles *AF box*, *Points* and *Labels*, the *Scores* toggle, the analysis progress, and a *?* button for the key help.
 - **Left column.** The folder tree (each folder shows its frame count), a preview of the selected frame with its AF overlay, and a short summary (`renderInfo`): the focus gauge, your rating buttons, AF mode, area and subject, box kind and size, focus distance and depth of field, exposure, burst position and capture time. Click the preview to open the viewer.
-- **Grid.** Thumbnails grouped under burst headers. Each thumbnail shows the AF box (in the band colour when scores are shown), the in-focus points, the band as a small badge, ★ or ☆, a `frozen` or `error` tag, your rating as a coloured letter, and a `C` badge if the frame was copied by culling. The bottom edge of each thumbnail is coloured by band.
+- **Grid.** Thumbnails grouped under burst headers. Each thumbnail shows the AF box (in the band colour when scores are shown), the in-focus points, the band as a small badge, ★ or ☆, a `frozen` or `error` tag, your rating as a coloured letter (the grade, followed by small tag letters when you set tags, for example `X` `M?` for Soft + Motion + No subject; see [Rating frames](#rating-frames)), and a `C` badge if the frame was copied by culling. The bottom edge of each thumbnail is coloured by band.
 - **Status bar.** Frames shown out of total and the number of bursts, the file name, the band and `p` (when scores are shown), `you:` and your rating, the number of frames rated in this folder, the Servo settings, and the folder path.
 
 Arrow keys move the selection. Up and down move to the thumbnail visually above or below (`moveVert`). Enter or a double-click opens the viewer. The last folder, the overlay toggles, the thumbnail size and a few other preferences are kept in the browser's local storage. The URL fragment `#d=FOLDER&f=FILE` follows the selection, so a reload or a bookmark returns to the same frame.
@@ -134,6 +134,7 @@ The previews of the next and previous frames are prefetched. Holding an arrow ke
 | Click when zoomed | Back to fit. |
 | Drag | Pan (a drag of more than 5 px is not a click). |
 | Mouse wheel | Zoom around the cursor, up to 8x (800 %). |
+| Shift+click (or Alt+click) | Mark the in-focus point of your rating; no zoom, no pan. See [Rating frames](#rating-frames). |
 | F | 100 % centred on the AF box. |
 | Z | At fit: 100 % on the AF box (or the image centre if there is none). When zoomed: back to fit. |
 | X | 200 % at the image centre. |
@@ -321,15 +322,17 @@ The *Show* list in the toolbar filters the grid and the filmstrip (`passes`). Fi
 | My ratings: rated | Frames you have rated. |
 | My ratings: tracked, not rated | Single-box frames you have not rated. Useful for rating a folder systematically. |
 | My ratings: disagree with band | Frames where your rating and the band disagree (`disagree`), see below. |
+| My ratings: with a situation tag | Frames whose scale v2 rating has at least one tag (Motion, Wrong part in focus, No subject). |
+| My ratings: wrong part / no subject, no point | Frames tagged *Wrong part in focus* or *No subject* whose in-focus point is not marked yet. Useful for adding the points in one pass. |
 
-A frame counts as a disagreement when:
+The disagreement test uses the question your rating answers for the focus model (its *focus class*): a tag decides it, *No subject* first, then *Wrong part in focus*, then *Motion*; without a tag, the grade decides it. For example, *Sharp + Wrong part in focus* counts as *wrong part*, and *Slight + Motion* counts as *motion*. A frame counts as a disagreement when:
 
 - you rated it *sharp* and its band is *unsure*, *soft*, *no edge* or *wrong part*; or
 - you rated it anything other than *sharp* or *no subject*, and its band is *sharp*; or
 - you rated it *soft*, *very soft*, *motion* or *wrong part*, and its band is *likely*; or
 - you rated it *wrong part*, and its band is not *wrong part*, *soft* or *no edge*.
 
-*No subject* ratings (and the older v1 *no bird* ratings) never count as disagreements.
+Ratings tagged *No subject* (and the older v1 *no bird* ratings) never count as disagreements.
 
 ## Hidden scores (blind rating)
 
@@ -357,7 +360,7 @@ Each frame shows:
 
 - the thumbnail and the frame number (the digits at the end of the file name);
 - a bar whose height is `p_sharp` (at least 6 %), in the band colour, with dashed guide lines at 0.8 (green) and 0.5 (yellow). A *no edge* frame gets a 30 % orange stub. Frames without a score, and all frames while scores are hidden, get a 20 % grey stub (lighter grey for single-box frames);
-- ★ or ☆, a dot in your rating colour, and `C` if copied;
+- ★ or ☆, a dot in your rating colour (the grade's colour, or the first tag's when there is no grade), the tag letters next to the dot when the rating has both a grade and tags, and `C` if copied;
 - a tick for a frozen box and `×` for a frame without a subject box.
 
 Each burst has a label (`Burst N · k/n fr · duration · fps`), a separator line and a bracket. The label stays visible at the left edge while its burst is partly scrolled out.
@@ -373,32 +376,47 @@ The strip keeps the current frame centred.
 
 Your ratings are the only human ground truth for the focus model. The ratings of the blind raters in the research documents come from Claude agents; they are agent ratings, and the focus model was not fitted on them.
 
-Rating scale v2 grades the blur you see at 100 % by its size: the diameter of the blur disc, in pixels of the frame. Four grades describe the blur; three categories cover frames that no blur grade fits. The wording is subject-neutral: *subject* is whatever you photographed.
+Rating scale v2 grades the blur you see at 100 % by its size: the diameter of the blur disc, in pixels of the frame. A rating is **one optional grade plus any set of situation tags**. The four grades describe the blur; the three tags describe the situation, and they combine with a grade and with each other. The wording is subject-neutral: *subject* is whatever you photographed.
 
-| Key | Rating | Tag | Use when |
+| Key | Rating | Letter | Use when |
 |---|---|---|---|
-| 1 | Sharp (`sharp`) | `S` | Blur at most 1.5 px: the subject is as crisp as the lens and the f-number allow. |
-| 2 | Slight (`slight`) | `s` | Blur 1.5–3 px: a little soft at 100 %, fine at smaller sizes. |
-| 3 | Soft (`soft`) | `X` | Blur 3–6 px: clearly soft at 100 %. |
-| 4 | Very soft (`verysoft`) | `V` | Blur more than 6 px. |
-| 5 | Motion (`motion`) | `M` | Motion blur (streaks in one direction), whatever its size. |
-| 6 | Wrong part in focus (`wrongpart`) | `W` | Something in the box (grass, a twig) is crisp, but the subject is not. |
-| 7 | No subject (`nosubject`) | `?` | No subject in the box, or you cannot tell. |
-| Delete | clear | | Removes your rating. |
+| 1 | Sharp (`sharp`), grade | `S` | Blur at most 1.5 px: as crisp as the lens and the f-number allow. |
+| 2 | Slight (`slight`), grade | `s` | Blur 1.5–3 px: a little soft at 100 %, fine at smaller sizes. |
+| 3 | Soft (`soft`), grade | `X` | Blur 3–6 px: clearly soft at 100 %. |
+| 4 | Very soft (`verysoft`), grade | `V` | Blur more than 6 px. |
+| 5 | Motion (`motion`), tag | `M` | Motion blur (streaks in one direction). |
+| 6 | Wrong part in focus (`wrongpart`), tag | `W` | Something other than the subject (grass, a twig, the background) is crisp, but the subject is not. |
+| 7 | No subject (`nosubject`), tag | `?` | No subject in the box, or you cannot tell. |
+| Delete | clear | | Removes the grade, the tags and the in-focus point. |
+
+Keys 1–4 set the grade, or replace the one you gave, and keep the tags. Keys 5–7 switch a tag on or off and keep the grade. A click on the grade button you gave removes the grade and keeps the tags. A rating with tags only (no grade) is valid. Several tags can be on at once, for example *Motion + No subject*.
+
+The grade always describes the sharpest thing the tags point you at:
+
+| Tags | The grade measures |
+|---|---|
+| none | the sharpness of the intended subject, in the AF box |
+| Motion | the size of the motion blur, on the same disc scale |
+| Wrong part in focus | the sharpness of the part that *is* in focus |
+| No subject | the sharpness of whatever is in focus |
+
+With several tags, the first of *No subject*, *Wrong part in focus*, *Motion* sets the meaning. The note under the rating buttons and their tooltips repeat it. A grade on a *Wrong part in focus* or *No subject* frame is still useful: the part of the library that estimates sharpness from noise and fine detail learns from any crisp area, whatever it shows.
+
+**In-focus point.** On a frame tagged *Wrong part in focus* or *No subject*, Shift+click (or Alt+click) the part that is in focus in the viewer. The page stores the point in full-resolution image pixels of the CR3 (the coordinate system of the AF boxes, `img_w` × `img_h`), draws it as a pink ring with a cross, and the note under the rating buttons shows its coordinates. The click works at fit and when zoomed, and does not zoom or pan. Shift+click near the mark (within 14 px) removes it; a Shift+click elsewhere moves it. Rate the frame first: on an unrated frame the click only shows a hint. The point is optional, and any rating may carry one. Many Linux window managers take Alt+click for moving windows, so Shift+click is the reliable gesture there.
 
 The limits are the defaults in `field/blurscale.py` (`LIMITS_PX`); `blur_limits` in `config.json` overrides them (see [ARCHITECTURE.md](ARCHITECTURE.md#configjson)). Press R for the [blur-scale panel](#the-blur-scale-panel), which shows what each grade looks like on this shoot and what focus miss it means.
 
-Ratings given before scale v2 keep their v1 labels (sharp, slightly soft, soft, motion blur, no bird, wrong part sharp). The page shows them with `(v1)`, for example *you: soft (v1)*, and v1 *no bird* as *no subject*. A key 1–7 rates such a frame again on scale v2.
+Ratings given before scale v2 keep their v1 labels (sharp, slightly soft, soft, motion blur, no bird, wrong part sharp). The page shows them with `(v1)`, for example *you: soft (v1)*, and v1 *no bird* as *no subject*. A key 1–7 rates such a frame again on scale v2, starting from an empty rating.
 
 The rating buttons in the preview summary and the AF panel do the same thing. Ratings work in both modes.
 
-What happens (`rate`, `POST /api/rate`, `Ratings.add`):
+What happens (`saveRating`, `POST /api/rate`, `Ratings.add`):
 
 1. The rating is shown at once on the thumbnail, in the filmstrip and in the status bar.
-2. The server appends one row to the ratings CSV. The row holds the time, the path, your rating, whether scores were shown, the model version, a snapshot of the frame's features and band, `scale = v2`, and the numbers the blur-scale panel showed for the frame: the grade limits, the diffraction floor, the pixel pitch, focal length, f-number and focus distance, the reference, and the focus miss in front and behind at each grade limit (see [ARCHITECTURE.md](ARCHITECTURE.md#ratings-csv)). These are recorded whether or not the panel is open.
+2. The server appends one row to the ratings CSV. The row holds the time, the path, your rating (a single label: the grade, or the first tag when there is no grade; the grade, the tags and the in-focus point are in their own columns), whether scores were shown, the model version, a snapshot of the frame's features and band, `scale = v2`, and the numbers the blur-scale panel showed for the frame: the grade limits, the diffraction floor, the pixel pitch, focal length, f-number and focus distance, the reference, and the focus miss in front and behind at each grade limit (see [ARCHITECTURE.md](ARCHITECTURE.md#ratings-csv)). These are recorded whether or not the panel is open.
 3. If the server rejects the rating, it is rolled back in the page and an alert says `rating not saved: ...`.
 
-The file is append-only. The last row for a path wins, and a clear is a row with an empty rating. Nothing is lost when you change your mind.
+The file is append-only. The last row for a path wins, and a clear is a row with an empty rating, grade, tags and point. Nothing is lost when you change your mind.
 
 ### Why rating matters
 
@@ -407,7 +425,9 @@ The file is append-only. The last row for a path wins, and a clear is a row with
 - It tests the current model on your viewer ratings, which the model has not seen. It prints the AUC, the rating mix per band, split by scores shown or hidden and by ISO, and the worst disagreements.
 - It refits the model on the anchor ratings plus your viewer ratings, and prints a new coefficient line.
 
-Frames in the *disagree* filter and frames rated 6 (wrong part) are the most valuable, because they show where the model fails. Hidden-score ratings are the least biased. See [FOCUS-MODEL.md](FOCUS-MODEL.md#fitting-and-refitting).
+`refit.py` also writes a table of sharp-detail samples: every rating with a grade, with the region the grade refers to (the AF box, or the marked in-focus point). See [FOCUS-MODEL.md](FOCUS-MODEL.md#sharp-detail-samples).
+
+Frames in the *disagree* filter and frames tagged 6 (wrong part) are the most valuable, because they show where the model fails. Hidden-score ratings are the least biased. See [FOCUS-MODEL.md](FOCUS-MODEL.md#fitting-and-refitting).
 
 ## The blur-scale panel
 

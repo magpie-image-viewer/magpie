@@ -184,7 +184,7 @@ After `summarise`, `Store.score` ranks the frames:
 
 `field/blurscale.py` defines scale v2 and computes everything the blur-scale panel shows; `BlurScale` in `af_viewer.py` applies it to frames. The module needs numpy and Pillow only (no scipy), like the rest of the server.
 
-**Grades.** `GRADES` (Sharp, Slight, Soft, Very soft) are bounded by `LIMITS_PX = (1.5, 3.0, 6.0)`: the diameter in px at 100 % of the defocus disc added to a sharp reference. `CATEGORIES` are Motion, Wrong part in focus and No subject. `limits(cfg)` returns `blur_limits` from `config.json` when it is three increasing positive numbers up to 28 px (the swatch margin), else `LIMITS_PX`. `rep_sizes` gives each grade's swatch disc: the middle of its range, and the lower limit for the open-ended Very soft.
+**Grades.** `GRADES` (Sharp, Slight, Soft, Very soft) are bounded by `LIMITS_PX = (1.5, 3.0, 6.0)`: the diameter in px at 100 % of the defocus disc added to a sharp reference. `CATEGORIES` are Motion, Wrong part in focus and No subject; since combined ratings they are situation tags (`TAGS`), which combine with a grade and with each other. `rating_label`, `norm_tags`, `row_rating` and `focus_pass` read and write combined ratings (see [Ratings CSV](#ratings-csv)). `limits(cfg)` returns `blur_limits` from `config.json` when it is three increasing positive numbers up to 28 px (the swatch margin), else `LIMITS_PX`. `rep_sizes` gives each grade's swatch disc: the middle of its range, and the lower limit for the open-ended Very soft.
 
 **Diffraction.** `airy_px(N, pitch)` is 2.44 × 0.55 µm × N / pitch. The pitch comes from the frame (`BlurScale.pitch`): for a CR3 from the CMT2 EXIF block (`FocalPlaneXResolution` and its unit, scaled from the EXIF image width to the JPEG width) via `fastmeta._tiff`, for a JPG from Pillow's EXIF, else the sensor width of the model (`SENSOR_MM`, 36 mm by default) divided by the image width. On the R5 Mark II this gives 4.40 µm, so the Airy disc exceeds the 1.5 px Sharp limit above about f/4.9. Then `optics` marks the frame `diffraction` and uses the Airy diameter as the effective Sharp limit (`eff_px`), and the page labels Sharp *at the diffraction limit*.
 
@@ -197,7 +197,7 @@ After `summarise`, `Store.score` ranks the frames:
 
 `blur(lin, d)` convolves in linear light (sRGB decoded, `srgb_to_lin`) with an anti-aliased disc (`disc_kernel`: pixel coverage from 8 × 8 supersampling) by FFT (`numpy.fft.rfft2`). The disc diameter is reduced to √(d² − 4/3) first, so the kernel's variance matches that of an ideal disc of diameter d plus the pixel aperture the reference already has; below about 1.15 px no blur is applied, so the Sharp swatch is the reference itself. References are kept in an LRU of 24 and PNGs in an LRU of 400 (per reference, size and diameter).
 
-**Reference choice** (`BlurScale.choose`): the pattern when `blur_source` is `pattern`; else the folder's `blur_ref` when it is a usable frame (single AF box, no error); else the best frame rated `sharp` in the ratings file or in band `sharp`, ranked by (rated Sharp, focal length within 20 %, same burst, `fa_p`); else the pattern, with the reason. With `blind`, the frame being rated is skipped, and `info` hides an automatic reference's name.
+**Reference choice** (`BlurScale.choose`): the pattern when `blur_source` is `pattern`; else the folder's `blur_ref` when it is a usable frame (single AF box, no error); else the best frame rated Sharp in the ratings file (a v1 `sharp` row, or a v2 row with grade `sharp` and no tag, `blurscale.focus_pass`) or in band `sharp`, ranked by (rated Sharp, focal length within 20 %, same burst, `fa_p`); else the pattern, with the reason. With `blind`, the frame being rated is skipped, and `info` hides an automatic reference's name.
 
 **Deviations from the first design, and why.**
 
@@ -221,7 +221,7 @@ All under `field/_viewer/` in the repository (or the `--state-dir` folder), exce
 
 ### Ratings CSV
 
-Append-only, one row per key press, header `RATE_COLS`:
+Append-only, one row per key press (or rating button, or in-focus point), header `RATE_COLS`:
 
 | Column | Content |
 |---|---|
@@ -229,7 +229,7 @@ Append-only, one row per key press, header `RATE_COLS`:
 | `path` | Absolute path of the frame. |
 | `dir` | Name of the frame's folder. |
 | `file` | File name. |
-| `rating` | Scale v2: `sharp`, `slight`, `soft`, `verysoft`, `motion`, `wrongpart`, `nosubject`. Scale v1 (older rows): `sharp`, `slight`, `soft`, `motion`, `nobird`, `wrongpart`. Empty for a cleared rating. |
+| `rating` | The label. Scale v2: the grade (`sharp`, `slight`, `soft`, `verysoft`) when there is one, else the first tag (`motion`, `wrongpart`, `nosubject`, in that order; `blurscale.rating_label`). Scale v1 (older rows): `sharp`, `slight`, `soft`, `motion`, `nobird`, `wrongpart`. Empty for a cleared rating. The full rating is in `grade`, `tags`, `focus_x` and `focus_y`. |
 | `shown` | `1` if the scores were visible when rating, `0` if hidden (blind). |
 | `band` | The frame's band at rating time. |
 | `fa_p` | `p_sharp` at rating time. |
@@ -249,8 +249,20 @@ Append-only, one row per key press, header `RATE_COLS`:
 | `bs_fl`, `bs_fnum`, `bs_fd_m`, `bs_fd_src` | Focal length (mm), f-number, focus distance (m) and its source (`lag-corrected`, or `focus-distance tag (not lag-corrected)`); `bs_fd_src` holds the reason when no focus miss could be computed. |
 | `bs_ref` | The swatch reference: `crop:FILE` (a frame of the same folder) or `pattern:NAME`. |
 | `miss_sharp_front_mm`, `miss_sharp_back_mm`, `miss_slight_front_mm`, `miss_slight_back_mm`, `miss_soft_front_mm`, `miss_soft_back_mm` | The focus miss in front of and behind the subject, in mm, at the upper limit of Sharp, Slight and Soft (Very soft starts where Soft ends); `inf` beyond the hyperfocal distance, empty without a focus distance. |
+| `grade` | Scale v2 rows written since combined ratings: the grade, `sharp`, `slight`, `soft` or `verysoft`, or empty for a rating with tags only. Empty in older rows. |
+| `tags` | The situation tags, joined by `;` in the fixed order `motion;wrongpart;nosubject` (`blurscale.TAGS`), for example `motion;nosubject`; empty for none. |
+| `focus_x`, `focus_y` | The in-focus point the user marked (Shift+click or Alt+click in the viewer), in full-resolution image pixels (`img_w` × `img_h`, the coordinate system of `af_boxes`), rounded to integers; empty when not marked. |
 
 The feature columns come from the frames analysed so far; they are empty only when the rated frame itself was not analysed yet. The `bs_*` and `miss_*` columns record what the blur-scale panel shows for the frame (`BlurScale.record`), whether or not the panel is open. When the file is loaded, the last row per path is the current rating (`Ratings.__init__`).
+
+**Reading the rating of a row** (`blurscale.row_rating`, used by the server, `refit.py` and the tests):
+
+- a row with `scale` empty is v1: the label in `rating` is all there is;
+- a v2 row without a `grade` column value but with a non-empty `rating` was written before combined ratings: a grade label is the grade, and a tag label is that single tag;
+- a v2 row written since combined ratings has `grade`, `tags` and optionally `focus_x`/`focus_y`; a row with tags only is valid;
+- a cleared rating has `rating`, `grade`, `tags`, `focus_x` and `focus_y` all empty (a clear drops the point too).
+
+One row per rating action, and the last row per path wins, so re-rating replaces. The model's focus pass is `blurscale.focus_pass`: grade `sharp` and no tag.
 
 Existing rows are never rewritten or reordered. When `RATE_COLS` has columns the file lacks, the columns are appended to the end of the header line, and only the header line is replaced (`Ratings._extend_header`, through a temporary file and `os.replace`, keeping the file's line ending, CRLF for the tracked file). This happens with the first new rating, not at start-up, so starting the viewer leaves the file alone. The older rows keep their bytes and have fewer fields than the header; `csv.DictReader` and pandas read the missing fields as empty.
 
@@ -288,7 +300,7 @@ All paths in query strings and bodies are absolute file-system paths. A path is 
 | `GET /api/tree` | | `{roots, dirs: [{path, rel, depth, n}]}`: every folder under the roots (no dot folders, links not followed) with its frame count | |
 | `GET /api/folder` | `d` = folder; `since` = a revision (optional) | `{dir, state, done, total, err, rev, det, box, files, frames, bursts, delta}`. Without `since`: all frames analysed so far, and the folder becomes the detector target. With `since=R`: only the frames whose output changed after revision `R` (`delta: true`), plus `order` (the analysed frames' order) when it changed. `bursts` is always the full list. Starts the analysis if needed. | 403 not under a root |
 | `GET /api/status` | `d` | `{dir, state, done, total, err, rev, det, box}`. `det` is `{state, done, total, err, rate, eta, mode, backend, reason}`, with `state` one of `off`, `waiting`, `running`, `done`, and `reason` (when off) one of `disabled`, `nojobs`, `unavailable`. `box` is `{state, done, total, backend, requested, reason}`: the active box backend, why it was chosen, and the background re-analysis after a backend switch (`state` `waiting` during pass 1, then `running` or `done`). Starts the analysis if the folder was never opened. | 403 |
-| `GET /api/ratings` | `d` | `{file: {rating, t, shown, scale}}` for the folder's current non-empty ratings; `scale` is `v1` for rows without one | 403 |
+| `GET /api/ratings` | `d` | `{file: {rating, grade, tags, focus, t, shown, scale}}` for the folder's current non-empty ratings (`Ratings.public`): `tags` is a list, `focus` is `[x, y]` in image pixels or `null`, `scale` is `v1` for rows without one; older v2 rows get `grade`/`tags` derived from `rating`, v1 rows get an empty grade and no tags | 403 |
 | `GET /api/scale` | `p` = file; `s` = swatch size in px (32–256); `blind` = `1` while the scores are hidden | The blur-scale panel: `{scale, limits, grades: [{key, name, lo, hi, rep, swatch}], size, categories, pitch_um, pitch_src, optics: {fl, fnum, fd_m, fd_src, airy_px, diffraction, sharp_eff, miss, reason}, ref: {kind, file, path, why, pattern, name}, source, pattern, patterns, override}`. `miss` is `[[front, back] × 3]` in mm (`'inf'` beyond the hyperfocal distance) or null with `reason`. With `blind=1` an automatic reference frame is not named (`file` and `path` null) and the frame itself is never its own reference. | 400 bad size; 403 |
 | `GET /api/scale/swatch` | `ref` = frame path or `pattern:NAME`; `s` = size (32–256); `d` = disc diameter in px (0–28); `k` = cache tag | PNG swatch, `Cache-Control: private, max-age=3600` (the URL from `/api/scale` carries a tag of the reference file's signature) | 400 bad size, diameter or pattern; 403 not under a root; 404 the frame has no AF box |
 | `POST /api/scale/ref` | JSON `{d, p}`, at most 4096 bytes | `{ok, ref}`. Frame `p` becomes the blur reference of folder `d`; `p` empty or null goes back to the automatic choice. | 413; 400 bad JSON, folder or frame |
@@ -298,7 +310,7 @@ All paths in query strings and bodies are absolute file-system paths. A path is 
 | `GET /api/thumb` | `p` = file | JPEG thumbnail, about 405 px | 403 as plain text |
 | `GET /api/prvw` | `p` | JPEG preview, about 1620 px | 403 |
 | `GET /api/full` | `p` | Full-size embedded JPEG | 403 |
-| `POST /api/rate` | JSON `{p, rating, shown}`, at most 4096 bytes | `{ok, file, rating}` | 413 too large; 400 bad path or rating; 500 for a body that is not a JSON object |
+| `POST /api/rate` | JSON `{p, grade, tags, focus, shown}` (`parse_rating`): `grade` empty or one grade key, `tags` a list of tag keys (any order, duplicates dropped), `focus` `[x, y]` inside the frame or `null`; no grade and no tag clears the rating. The single form `{p, rating, shown}` of older pages is still accepted (a grade or a tag). At most 4096 bytes | `{ok, file, rating, grade, tags, focus}` | 413 too large; 400 bad JSON, bad path, unknown grade or tag, bad focus point or a point outside the frame |
 | `POST /api/cull` | JSON `{path, dest, new}`, at most 8192 bytes | `{status: copied or already, file, dest, dest_path, size, ok}` | 413; 400 bad JSON or folder name; 403 not a frame of a loaded folder, or the folder resolves outside the cull root or inside a root; 404 folder missing; 409 a different file exists; 503 no cull root; 507 not enough space; 500 other I/O errors |
 | `POST /api/cursor` | JSON `{d, file}`, at most 4096 bytes | `{ok}`. The detector pass continues from frame `file` of folder `d`, which becomes the target. | 413; 400 bad JSON, folder or file |
 | `POST /api/cull/root` | JSON `{root}` | `{root, exists, free, ok}` | 400 not absolute; 404 not found; 403 inside a browsed root; 409 already set |
@@ -327,7 +339,7 @@ Main functions:
 - `openViewer`, `showFrame`, `loadFull`, `render`, `drawFrame`, `zoomAt` and `zoomCenter` handle viewer mode.
 - `afPanel`, `scoreBlock` and `renderInfo` build the info panels.
 - `stripLayout`, `stripRender` and `drawStrip` build the filmstrip.
-- `rate` records ratings; `rateOf` gives the label, colour and tag of a rating, with `(v1)` for older rows.
+- `rateGrade`, `rateTag`, `rateClear` and `rateFocus` change the current frame's rating (`rateState`: grade, tags, focus point) and `saveRating` posts it, one request at a time (`rateQ`), rolling back on failure; `rateOf` gives the label, colour, tag letters and badge HTML of a rating, with `(v1)` for older rows; `focusClass` is the question a rating answers (a tag, else the grade), used by `disagree`; `imagePt` maps a canvas point to image pixels for the in-focus point, and `drawFrame` draws the point.
 - `bsUpdate`, `bsRender`, `bsDof`, `bsPlace`, `bsUseThis`, `bsAuto`, `bsSource` and `setupBlurScale` run the blur-scale panel.
 - `cullOpen`, `cullKey`, `cullCopy` and `cullSetRoot` run the copy dialog.
 - `onKey` handles the keyboard.
