@@ -122,7 +122,8 @@ def analyse(path, tile_dir=None):
                 row.update(subject_features(jpg, boxes[0], _prev_box(path, e, is_jpg), W, H))
                 row['fa_p'], row['fa_band'] = focus_abs.classify(
                     row['fa_tile75'], row['fa_tiles'], row['fa_hf'], iso, row['fa_ob'], row['fa_obn'],
-                    row.get('fa_s_bb'), row.get('fa_s_bbn', 0), row.get('fa_s_cov'))
+                    row.get('fa_s_bb'), row.get('fa_s_bbn', 0), row.get('fa_s_cov'), row.get('fa_s_ob25'),
+                    row.get('fa_s_bf25'), row.get('fa_s_conf'))
             else:
                 row.update(focus_abs.subject_empty(ran=False))
     # preview: descriptors + context thumbnail
