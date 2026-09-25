@@ -9,6 +9,9 @@ For each CR3 / JPG:
   3. only the region around the box is decompressed, grey only, at full
      resolution (TurboJPEG cropping, field/tjdec.py) and measured (sharp.py);
      a single box also gets the absolute focus rating (focus_abs.py: fa_*);
+     when the optional bird detector is available (subject.py: onnxruntime and a
+     YOLO11 model), the bird near the box is found (the box lags a moving bird)
+     and rated too (fa_s_*, fa_z_*, subj_box);
   4. a 1620 px preview (CR3: the PRVW JPEG in the header; JPG: DCT-scaled
      decode) gives the context thumbnail for the contact sheet and small grey
      descriptors of the box area and of the whole frame, used later to tell a
@@ -19,7 +22,7 @@ import io, os, re
 import numpy as np
 from PIL import Image, ImageDraw
 from core import af_bird
-from field import focus_abs, meta, sharp, tjdec
+from field import burst as _burst, focus_abs, meta, sharp, subject, tjdec
 
 DESC = 12            # box descriptor: DESC x DESC grey samples of the box area
 GDESC = (32, 22)     # whole-frame descriptor
@@ -115,6 +118,13 @@ def analyse(path, tile_dir=None):
             except (TypeError, ValueError):
                 iso = float('nan')
             row.update(focus_abs.measure(crop, (b[0] - R[0], b[1] - R[1], b[2] - R[0], b[3] - R[1]), iso))
+            if subject.available():
+                row.update(subject_features(jpg, boxes[0], _prev_box(path, e, is_jpg), W, H))
+                row['fa_p'], row['fa_band'] = focus_abs.classify(
+                    row['fa_tile75'], row['fa_tiles'], row['fa_hf'], iso, row['fa_ob'], row['fa_obn'],
+                    row.get('fa_s_bb'), row.get('fa_s_bbn', 0), row.get('fa_s_cov'))
+            else:
+                row.update(focus_abs.subject_empty(ran=False))
     # preview: descriptors + context thumbnail
     if prv is not None:
         pg = tjdec.decode(prv, gray=False)
@@ -130,6 +140,61 @@ def analyse(path, tile_dir=None):
     if tile_dir:
         row['tile'] = _tiles(tile_dir, row, pg, crop, mbox, (sx, sy), use if mode == 'multi' else boxes, W, H, jpg)
     return row
+
+
+SUBJ_MARGIN, SUBJ_MAX = 32, 1600   # subject crop: its box + margin (px), at most SUBJ_MAX px per side (centred)
+
+
+def subject_features(jpg, box, prev_box, W, H, frozen=False):
+    """subject-context features (focus_abs.measure_subject) of the bird that subject.find_subject
+    finds near the AF box; {} when the detector is not available (rows stay as before), the
+    empty set (fa_s_conf 0) when it found no bird"""
+    if not subject.available():
+        return {}
+    try:
+        sub = subject.find_subject(jpg, box, prev_box, W, H, frozen)
+    except Exception:
+        return {}
+    if sub is None:
+        return focus_abs.subject_empty(True)
+    x0, y0, x1, y1 = sub['box']
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    x0, x1 = max(x0 - SUBJ_MARGIN, cx - SUBJ_MAX / 2), min(x1 + SUBJ_MARGIN, cx + SUBJ_MAX / 2)
+    y0, y1 = max(y0 - SUBJ_MARGIN, cy - SUBJ_MAX / 2), min(y1 + SUBJ_MARGIN, cy + SUBJ_MAX / 2)
+    R = (int(max(0, x0)), int(max(0, y0)), int(min(W, np.ceil(x1))), int(min(H, np.ceil(y1))))
+    y = tjdec.decode_gray(jpg, R)
+    return focus_abs.measure_subject(y, (R[0], R[1]), sub, box)
+
+
+def _prev_box(path, e, is_jpg):
+    """the AF box of the previous frame of the same burst (file number - 1 in the same folder,
+    <= 100 ms earlier, single box), for the motion bias of the subject search; None otherwise"""
+    m = re.match(r'^(.*?)(\d+)(\.[^.]+)$', os.path.basename(path))
+    if not m:
+        return None
+    n = int(m.group(2))
+    if n <= 0:
+        return None
+    prev = os.path.join(os.path.dirname(path), f'{m.group(1)}{n - 1:0{len(m.group(2))}d}{m.group(3)}')
+    if not os.path.isfile(prev):
+        return None
+    try:
+        if is_jpg:
+            ep = _ET.meta_file(prev)
+            with open(prev, 'rb') as f:
+                W, H, _ = tjdec.header(f.read())
+        else:
+            head, jpg = af_bird.read_cr3(prev)
+            ep = _ET.meta(os.path.basename(prev), head)
+            W, H, _ = tjdec.header(jpg)
+
+        t0, t1 = _burst._ts(ep.get('SubSecDateTimeOriginal')), _burst._ts(e.get('SubSecDateTimeOriginal'))
+        if not (np.isfinite(t0) and np.isfinite(t1)) or not 0 < t1 - t0 <= 0.1:
+            return None
+        pb = meta.af_boxes(ep, W, H)
+        return pb[0] if len(pb) == 1 else None
+    except Exception:
+        return None
 
 
 def _detail_window(crop, box, n, step=16):
