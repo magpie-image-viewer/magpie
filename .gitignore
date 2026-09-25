@@ -28,3 +28,6 @@ __pycache__/
 .venv/
 *.log
 .claude/settings.local.json
+
+# Agent worktrees
+.claude/worktrees/
