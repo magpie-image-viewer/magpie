@@ -32,3 +32,12 @@ __pycache__/
 
 # Agent worktrees
 .claude/worktrees/
+
+# Compiled kernels (field/native/r52fa.c): built locally, never tracked
+field/native/build/
+field/native/*.so
+field/native/*.dll
+field/native/*.dylib
+field/native/*.lib
+field/native/*.exp
+field/native/*.obj

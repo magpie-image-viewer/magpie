@@ -66,7 +66,7 @@ on 217 user ratings: accuracy 0.843, AUC 0.900 (fa3 0.742 / 0.782, box only 0.68
 Without the detector, a bird or a mask the band is the box-only band above.
 """
 import numpy as np
-from . import sharp
+from . import native, sharp
 
 TILE, COH, FLOOR, MIN_EDGE_PX = 160, 0.7, 40, 40
 HF_BAND = (0.16, 0.30)
@@ -114,10 +114,26 @@ P_COEF = {
 MODEL_V = 'fa4'      # bump when the coefficients or bands change (stored with the user's viewer ratings)
 
 
-def _gblur(a, s):
+def _gkernel(s):
     r = max(1, int(np.ceil(3 * s)))
     k = np.exp(-0.5 * (np.arange(-r, r + 1) / s) ** 2)
     k /= k.sum()
+    return k, r
+
+
+def _gblur(a, s):
+    """separable Gaussian, edge padding; float64 result (compiled kernel when field/native is
+    built: same result bit for bit)"""
+    if native.check():
+        k, r = _gkernel(s)
+        out = native.gblur(np.asarray(a), k, r)
+        if out is not None:
+            return out
+    return _gblur_np(a, s)
+
+
+def _gblur_np(a, s):
+    k, r = _gkernel(s)
     p = np.pad(a, r, mode='edge')
     t = sum(k[i] * p[:, i:i + a.shape[1]] for i in range(2 * r + 1))
     return sum(k[i] * t[i:i + a.shape[0]] for i in range(2 * r + 1))
@@ -167,9 +183,33 @@ def hf_snr(yb, sn, mb=None):
     return float(np.log((P / n) / (sn ** 2 * (np.hanning(t) ** 2).sum() ** 2)))
 
 
+WIN_MARGIN = 32     # tile_values / outline_points look this far (px) beyond the box at most (even)
+
+
+def _window(y, box, sel=None):
+    """(y cut to box + WIN_MARGIN, box in the cut, sel cut, (ox, oy)): the cut gives the same
+    tile_values / outline_points results inside the box as the full y. Every value they read
+    depends on pixels at most ~24 px away (Gaussian radii, gradients, local-range window), the
+    cut keeps 32 px, where the cut meets y's own border nothing changes, and the origin is even
+    so the 2x2 binning of sharp.local_range is the same."""
+    x0, y0, x1, y1 = box
+    H, W = y.shape
+    ox, oy = max(0, x0 - WIN_MARGIN) & ~1, max(0, y0 - WIN_MARGIN) & ~1
+    ex, ey = min(W, x1 + WIN_MARGIN), min(H, y1 + WIN_MARGIN)
+    if ox == 0 and oy == 0 and ex == W and ey == H:
+        return y, box, sel, (0, 0)
+    return (y[oy:ey, ox:ex], (x0 - ox, y0 - oy, x1 - ox, y1 - oy), None if sel is None else sel[oy:ey, ox:ex],
+            (ox, oy))
+
+
 def tile_values(y, box, sel=None):
     """per-tile coherent-edge steepness in the box: list of (tile x0, tile y0, value) in y's pixels;
     sel: optional bool array (y's shape), only those pixels count (e.g. the bird's mask)"""
+    yw, bw, sw, (ox, oy) = _window(y, box, sel)
+    return [(tx + ox, ty + oy, v) for tx, ty, v in _tile_values(yw, bw, sw)]
+
+
+def _tile_values(y, box, sel=None):
     x0, y0, x1, y1 = box
     gx, gy = _grads(y)
     m = np.hypot(gx, gy)
@@ -199,6 +239,16 @@ def tile75(y, box, tv=None):
 
 
 def outline_points(y, box, sn):
+    """outline_points on y cut to the box + WIN_MARGIN (same result, less work); see _outline_points"""
+    yw, bw, _, (ox, oy) = _window(y, box)
+    P = _outline_points(yw, bw, sn)
+    if P is not None and (ox or oy):
+        P['ey'] = P['ey'] + oy
+        P['ex'] = P['ex'] + ox
+    return P
+
+
+def _outline_points(y, box, sn):
     """per-point blur sigma of the box's major step edges (the estimator of outline_blur):
     dict of arrays ey, ex (points in y px), nx, ny (unit gradient), sb (blur sigma px),
     w (coarse gradient, the weight), k (point passes the amplitude floor and the
@@ -399,6 +449,13 @@ def _morph(m, k, op):
     if k < 2:
         return m
     a = m.astype(np.uint8)
+    if native.check():
+        mx = op is np.maximum
+        t = native.run_u8(a, k, 0, mx)
+        if t is not None:
+            t = native.run_u8(t, k, 1, mx)
+            if t is not None:
+                return t.astype(bool)
     return sharp._run(sharp._run(a, k, 0, op), k, 1, op).astype(bool)
 
 
