@@ -21,8 +21,7 @@ measurable difference, because glibc's dynamic mmap threshold already adapts.
 import ctypes, ctypes.util, os, re, sys
 import numpy as np
 from PIL import Image
-from core import af_bird
-from field import burst as _burst, fastbox, fastmeta, fastsharp, focus_abs, frame, meta, sharp, subject, tjdec
+from field import burst as _burst, cr3, fastbox, fastmeta, fastsharp, focus_abs, frame, meta, sharp, subject, tjdec
 
 _TUNED = None
 
@@ -55,7 +54,7 @@ def _meta(path, name, is_jpg):
         if frame._ET is None:
             frame._ET = meta.ExifTool()
         return frame._ET.meta_file(path), None, jpg
-    head, jpg = af_bird.read_cr3(path)
+    head, jpg = cr3.read_cr3(path)
     e, _ = fastmeta.get(frame._ET, name, head)
     return e, head, jpg
 

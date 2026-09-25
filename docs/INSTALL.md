@@ -120,7 +120,7 @@ Then open `http://<this machine>:8052/` in a browser. Start it with the detector
 
 **LAN exposure.** `--host 0.0.0.0` is the default. With it, **every file under the given roots can be read by anyone on the local network** (the server is read-only, but not access-controlled). Use `--host 127.0.0.1` to keep the viewer on this machine. The same applies to `core/anchor_rate.py`.
 
-**Viewer on Windows** *(not yet tested on Windows)*. `af_viewer.py` reads CR3 headers with the same fallback as the research tools: `os.posix_fadvise` is skipped where it does not exist, and `os.pread` is replaced by seek + read (`core/af_bird._pread`; tested on Linux with `os.pread` removed). `turbojpeg.dll` must be on `PATH` (section 3): without it only thumbnails work, and every frame's analysis fails.
+**Viewer on Windows** *(not yet tested on Windows)*. `af_viewer.py` reads CR3 headers with the same fallback as the research tools: `os.posix_fadvise` is skipped where it does not exist, and `os.pread` is replaced by seek + read (`field/cr3._pread`, a copy of `core/af_bird._pread`; tested on Linux with `os.pread` removed). `turbojpeg.dll` must be on `PATH` (section 3): without it only thumbnails work, and every frame's analysis fails.
 
 ## 6. Optional: bird detector (onnxruntime)
 

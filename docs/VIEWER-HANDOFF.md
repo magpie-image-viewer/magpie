@@ -237,7 +237,10 @@ Step 2 of 3 towards the C++ sharpness library (`r52-sharplib`, main `907d3f1`, l
 
 ### Server (`af_viewer.py`)
 
-It reuses the existing analysis code by import. It must not edit `af_bird.py`, `af_compare.py`, `af_sim2.py`, `af_field.py` or `field/*.py`.
+It reuses the field analysis code by import. Two constraints hold:
+
+- The viewer runtime does not import from `core/` or `analysis-scripts/`. The research toolchain in `core/` stays standalone and keeps its own copies (for example `core/af_bird.py` keeps its own `read_cr3`; the viewer's is in `field/cr3.py`). `analysis-scripts/cr3compat/check_imports.py` checks the import closure of `af_viewer.py` and `af_field.py`.
+- Changes to the numpy reference path (`field/frame.py`, `field/focus_abs.py`, `field/burst.py`, `field/sharp.py`) must keep its results identical, or be deliberate model changes that are documented as such.
 
 - **Per-frame analysis:** `af_field._init(None)` and `af_field._work(path)` run in a shared `ProcessPoolExecutor` (`pool.map`, chunksize 2). This call goes through `field/frame.analyse`. It needs processes, not threads, because `frame.analyse` uses a global ExifTool and is not thread-safe. `_work` returns `{file, dir, path, error}` on failure.
 - **Burst scoring:** `field.burst.analyse(pd.DataFrame(rows))`, then `field.burst.summarise(frames)`. It takes about 1.2 s for 3,528 rows (162 bursts).
@@ -252,7 +255,7 @@ It reuses the existing analysis code by import. It must not edit `af_bird.py`, `
   - All images come from the CR3 header; no raw decode.
   - `/api/thumb`: the PRVW JPEG decoded with `tjdec` at scale 4, about 405×270, quality 80, about 32 KB. Held in an LRU of 6,000.
   - `/api/prvw`: the embedded PRVW JPEG, 1620×1080, about 512 KB. LRU of 300.
-  - `/api/full`: the full embedded JPEG (8192×5464, about 8.6 MB), read with `af_bird.read_cr3`.
+  - `/api/full`: the full embedded JPEG (8192×5464, about 8.6 MB), read with `field/cr3.read_cr3`.
   - JPG files are served only when no CR3 of the same name exists.
   - ETag: a stable sha1 of the signature and the path. The server answers 304, and sends `Cache-Control: private, max-age=86400`.
 - **Access control (`Store.allowed`):**

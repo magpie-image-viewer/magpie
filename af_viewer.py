@@ -64,9 +64,8 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from core import af_bird                                   # noqa: E402
 import af_field                                  # noqa: E402
-from field import boxbackend, burst as B, cppmodel, focus_abs, frame, tjdec       # noqa: E402
+from field import boxbackend, burst as B, cppmodel, cr3, focus_abs, frame, tjdec  # noqa: E402
 from field import blurscale                                 # noqa: E402
 
 EXT = ('.cr3', '.jpg', '.jpeg')
@@ -741,28 +740,7 @@ class Cull:
             return out
 
 
-def read_head(path):
-    """CR3 header bytes up to mdat (the part af_bird.read_cr3 returns as head), without the full JPEG"""
-    fd = os.open(path, os.O_RDONLY | getattr(os, 'O_BINARY', 0))   # O_BINARY: Windows only
-    try:
-        if hasattr(os, 'posix_fadvise'):                          # not on Windows
-            os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_RANDOM)
-        head = af_bird._pread(fd, 768 * 1024, 0)                  # lseek + read where os.pread is missing
-        pos = 0
-        while pos + 16 <= len(head):
-            size, typ = struct.unpack_from('>I4s', head, pos)
-            if size == 1:
-                size = struct.unpack_from('>Q', head, pos + 8)[0]
-            if typ == b'mdat':
-                return head[:pos]
-            if size < 8:
-                break
-            pos += size
-            if pos + 16 > len(head):
-                head += af_bird._pread(fd, pos + 64 * 1024 - len(head), len(head))
-        return head
-    finally:
-        os.close(fd)
+read_head = cr3.read_head        # CR3 header bytes up to mdat, without the full JPEG
 
 
 def preview_bytes(path):
@@ -771,7 +749,7 @@ def preview_bytes(path):
         p = frame._prvw(read_head(path))
         if p is not None:
             return p
-        _, jpg = af_bird.read_cr3(path)
+        _, jpg = cr3.read_cr3(path)
         return shrink(jpg, 1620)
     return shrink(open(path, 'rb').read(), 1620)
 
@@ -801,7 +779,7 @@ def thumb_bytes(path):
 
 def full_bytes(path):
     if path.lower().endswith('.cr3'):
-        return af_bird.read_cr3(path)[1]
+        return cr3.read_cr3(path)[1]
     return open(path, 'rb').read()
 
 

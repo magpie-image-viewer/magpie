@@ -1,7 +1,7 @@
 """Per-file analysis for af_field.py (runs in the worker processes).
 
 For each CR3 / JPG:
-  1. header + full-size embedded JPEG by offset (af_bird.read_cr3), maker notes
+  1. header + full-size embedded JPEG by offset (cr3.read_cr3), maker notes
      from the header through one persistent exiftool per worker (meta.py);
   2. the AF box(es) scaled to the 8192 px image. Single box = subject tracked.
      Multi-box frames list all 1053 points (no subject); the points the camera
@@ -21,8 +21,7 @@ Nothing screen-specific (markers, barcode, focus strip) is read.
 import io, os, re
 import numpy as np
 from PIL import Image, ImageDraw
-from core import af_bird
-from field import burst as _burst, focus_abs, meta, sharp, subject, tjdec
+from field import burst as _burst, cr3, focus_abs, meta, sharp, subject, tjdec
 
 DESC = 12            # box descriptor: DESC x DESC grey samples of the box area
 GDESC = (32, 22)     # whole-frame descriptor
@@ -69,7 +68,7 @@ def analyse(path, tile_dir=None):
         e = _ET.meta_file(path)
         prv = None
     else:
-        head, jpg = af_bird.read_cr3(path)
+        head, jpg = cr3.read_cr3(path)
         e = _ET.meta(name, head)
         prv = _prvw(head)
     W, H, _ = tjdec.header(jpg)
@@ -191,7 +190,7 @@ def _prev_box(path, e, is_jpg):
             with open(prev, 'rb') as f:
                 W, H, _ = tjdec.header(f.read())
         else:
-            head, jpg = af_bird.read_cr3(prev)
+            head, jpg = cr3.read_cr3(prev)
             ep = _ET.meta(os.path.basename(prev), head)
             W, H, _ = tjdec.header(jpg)
 

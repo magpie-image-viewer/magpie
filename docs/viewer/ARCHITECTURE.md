@@ -43,7 +43,7 @@ af_viewer.py  ThreadingHTTPServer, handler H (HTTP/1.1)
 
 - **Server.** The Python standard-library `ThreadingHTTPServer` with the request handler `H`. Each request runs in its own thread (`daemon_threads = True`). The access log is switched off (`log_message`). `HEAD` is answered like `GET` without the body.
 - **Analysis.** Frame analysis runs in process pools, not in threads. exiftool runs as one persistent process per worker, which is not thread-safe, and the numeric work holds the GIL. The pools use the `forkserver` start method on Linux (spawn on Windows and macOS). The pass 1 pool is created on the first folder that needs analysis, with `af_field._init_box(None, backend)`: no contact-sheet tiles, the resolved box backend, and `R52_SUBJECT=0`, so the detector does not run there. The pass 2 pool is created on the first detector job, with `af_field._init(None)`.
-- **Dependencies.** The server imports `af_field`, `field.blurscale`, `field.boxbackend`, `field.frame`, `field.burst` (as `B`), `field.focus_abs`, `field.tjdec` and `core.af_bird`.
+- **Dependencies.** The server imports `af_field`, `field.blurscale`, `field.boxbackend`, `field.frame`, `field.burst` (as `B`), `field.focus_abs`, `field.cr3` and `field.tjdec`. Nothing in the viewer's import closure comes from `core/` or `analysis-scripts/` (`analysis-scripts/cr3compat/check_imports.py` checks this); `field/cr3.py` holds the viewer's CR3 reader (`read_cr3`, `read_head`, `_pread`), copied from `core/af_bird.py`, which keeps its own copy.
 
 ## Request flow
 
@@ -73,7 +73,7 @@ Images:
 
 `frame.analyse` for a CR3 (`fastframe.analyse` takes the same steps, with the differences listed in [Box backend](#box-backend)):
 
-1. **Read.** `af_bird.read_cr3` reads the ISO-BMFF header up to `mdat` and the full-size embedded JPEG (the first `trak`, found from `co64`/`stco` and `stsz`). It reads only what it needs, with `POSIX_FADV_RANDOM` where available. JPG files are read whole, and exiftool reads them directly.
+1. **Read.** `field/cr3.read_cr3` reads the ISO-BMFF header up to `mdat` and the full-size embedded JPEG (the first `trak`, found from `co64`/`stco` and `stsz`). It reads only what it needs, with `POSIX_FADV_RANDOM` where available. JPG files are read whole, and exiftool reads them directly.
 2. **Metadata.** `meta.ExifTool.meta` runs exiftool on the header bytes. They hold all maker notes, so the full file is not needed. It collects the exposure, lens, level, time, the AF and drive settings, and the Canon AF area tags.
 3. **Image size.** `tjdec.header` reads the JPEG dimensions.
 4. **AF boxes.** `meta.af_boxes` converts the AF areas (centre-relative, +y up, in AF image coordinates) into pixel boxes in the JPEG.
@@ -367,7 +367,7 @@ What it does not protect against:
 
 ## Performance notes
 
-- **Header-only reads.** Metadata and previews come from the CR3 header: `af_bird.read_cr3` starts with the first 512 KB, and `read_head` reads the first 768 KB. The whole raw file (about 25 MB) is never read. The full-size JPEG is read only for analysis and `/api/full`. `POSIX_FADV_RANDOM` stops the kernel from reading ahead.
+- **Header-only reads.** Metadata and previews come from the CR3 header: `cr3.read_cr3` starts with the first 512 KB, and `read_head` reads the first 768 KB. The whole raw file (about 25 MB) is never read. The full-size JPEG is read only for analysis and `/api/full`. `POSIX_FADV_RANDOM` stops the kernel from reading ahead.
 - **Region decoding.** `tjdec.decode_gray` decodes only the box region, as luma only, with libjpeg-turbo's cropping. That is much cheaper than a full 45 MP decode.
 - **Thumbnails from PRVW.** The PRVW preview is already a JPEG in the header. A thumbnail is a 1/4-scale DCT decode of it, which is almost free.
 - **Box backends.** Pass 1 of a 400-frame park1 folder at `-j 8` (box only, fresh state, two rounds): `cpp` 5.0 / 6.9 s, `python` 7.6 / 14.8 s, `numpy` 14.1 / 20.2 s (the second round ran on a busier machine). Single-threaded (`af_field.py -j 1` pinned to one core): `cpp` 58 ms per frame, `python` 95 ms, `numpy` 145 ms. In the `cpp` path the region decode by libjpeg-turbo takes about 36 ms of the 58, the library's measurement about 10 ms and `fastsharp.measures` about 14 ms.
@@ -386,9 +386,9 @@ What it does not protect against:
 The viewer is developed on Linux. It has not been tested on Windows. The code handles these differences:
 
 - **CR3 reads on Windows** (commit `05f1564`):
-  - `read_head` and `af_bird.read_cr3` open files with `O_BINARY` where it exists;
+  - `cr3.read_head` and `cr3.read_cr3` open files with `O_BINARY` where it exists;
   - they skip `os.posix_fadvise` where it does not exist;
-  - `af_bird._pread` replaces `os.pread`, which Windows lacks, with `lseek` plus `read`.
+  - `cr3._pread` replaces `os.pread`, which Windows lacks, with `lseek` plus `read`.
 - **exiftool temp dir.** `field/meta.py` puts its temporary directory in `/dev/shm` when that exists, else in the system temp directory. `exiftool` must be on `PATH`.
 - **libjpeg-turbo.** `field/tjdec.py` loads `libturbojpeg.so.0`, then whatever `ctypes.util.find_library('turbojpeg')` finds (on Windows, a `turbojpeg.dll` on `PATH`), and requires the TurboJPEG 3 API (`tj3Init`). If neither loads, `tjdec.available` is `False`.
   - The thumbnail endpoint then falls back to Pillow (`thumb_bytes`).
