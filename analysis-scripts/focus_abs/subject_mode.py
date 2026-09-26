@@ -234,16 +234,16 @@ def subject_band(p):
 
 
 def subject_classify(c, n, ob, has, tiles, coef):
-    """(p, band) arrays of the Subject mode: nosubject without a subject, noedge without a measured tile,
-    nodata when es_c / es_n are missing, else the logistic's band"""
+    """(p, band) arrays of the Subject mode: nosubject without a subject, noedge without a measured tile or
+    without the sharpest zone (es_c / es_n missing), nodata without a fitted model, else the logistic's band"""
     P = np.full(len(c), np.nan)
     B = np.empty(len(c), object)
     for i in range(len(c)):
         if not has[i]:
             B[i] = 'nosubject'
-        elif not tiles[i] > 0:
-            B[i] = 'noedge'
-        elif not (np.isfinite(c[i]) and np.isfinite(n[i])) or not np.isfinite(coef['b0']):
+        elif not tiles[i] > 0 or not (np.isfinite(c[i]) and np.isfinite(n[i])):
+            B[i] = 'noedge'                 # no qualifying tile, or too few for the sharpest zone
+        elif not np.isfinite(coef['b0']):
             B[i] = 'nodata'
         else:
             z = coef['b0'] + coef['b_c'] * c[i] + coef['b_n'] * n[i] + (

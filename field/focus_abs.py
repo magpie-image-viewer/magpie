@@ -355,15 +355,16 @@ def _num(v, default=float('nan')):
     return v if np.isfinite(v) else default
 
 
-def p_bird(p_box, s_ob25, s_bf25, s_bb):
+def p_bird(p_box, s_ob25, s_bf25, s_bb, coef=None):
     """fa4 probability that the bird is sharp from the box p_sharp and the bird's interior
     (fa_s_ob25) and boundary (fa_s_bf25, else fa_s_bb) blur; NaN without either boundary measure.
-    A missing box p or interior blur selects the P_COEF submodel without it"""
+    A missing box p or interior blur selects the P_COEF submodel without it. coef: another
+    coefficient set of the same form (field/cppmodel.P_COEF_SRC: the Camera / Hybrid masks)"""
     edge, e = ('bf', s_bf25) if np.isfinite(s_bf25) else ('bb', s_bb)
     if not np.isfinite(e):
         return float('nan')
     hb, ho = int(np.isfinite(p_box)), int(np.isfinite(s_ob25))
-    b0, w_box, w_ob, w_edge = P_COEF[(edge, hb, ho)]
+    b0, w_box, w_ob, w_edge = (coef or P_COEF)[(edge, hb, ho)]
     z = b0 + w_edge * e
     if hb:
         z += w_box * float(np.clip(np.log(max(p_box, 1e-9) / max(1 - p_box, 1e-9)), -6, 6))
@@ -373,8 +374,9 @@ def p_bird(p_box, s_ob25, s_bf25, s_bb):
 
 
 def classify(t75, tiles, hf, iso, ob=float('nan'), obn=0, s_bb=float('nan'), s_bbn=0, s_cov=float('nan'),
-             s_ob25=float('nan'), s_bf25=float('nan'), s_conf=float('nan')):
-    """(p, band) from the stored features: lets cached rows be rescored after a refit
+             s_ob25=float('nan'), s_bf25=float('nan'), s_conf=float('nan'), coef=None):
+    """(p, band) from the stored features: lets cached rows be rescored after a refit. coef: p_bird's
+    coefficients (None: P_COEF, the YOLO masks; field/cppmodel.P_COEF_SRC for the other subject sources)
 
     Box only (no detector: s_* NaN / 0) this is the fa2 box band. With the bird's boundary
     measured (fa_s_bbn >= OB_MIN_N) p is p_bird() and decides alone: >= 0.8 sharp, >= 0.5
@@ -392,7 +394,7 @@ def classify(t75, tiles, hf, iso, ob=float('nan'), obn=0, s_bb=float('nan'), s_b
             b = 'wrongpart'
     s_bb, s_bbn, s_conf = _num(s_bb), _num(s_bbn, 0), _num(s_conf)
     if s_bbn >= OB_MIN_N:
-        pb = p_bird(p, _num(s_ob25), _num(s_bf25), s_bb)
+        pb = p_bird(p, _num(s_ob25), _num(s_bf25), s_bb, coef)
         if np.isfinite(pb):
             if pb >= 0.5:
                 return pb, band(pb)
