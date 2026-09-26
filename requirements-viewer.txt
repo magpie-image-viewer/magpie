@@ -4,7 +4,8 @@
 # Install: python -m pip install -r requirements-viewer.txt
 #
 # System tools and libraries (not pip packages), see docs/INSTALL.md:
-#   exiftool         required (tested: 13.55)
+#   exiftool         recommended (tested: 13.55); the viewer reads the maker notes itself
+#                    and runs in a partial mode without it
 #   libjpeg-turbo    required by field/tjdec.py through ctypes: libturbojpeg.so.0 on
 #                    Linux, turbojpeg.dll on Windows (tested: 3.2.0)
 -r requirements-research.txt

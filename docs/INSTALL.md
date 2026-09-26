@@ -43,7 +43,7 @@ python -m pip install -r requirements-viewer.txt
 - `requirements-research.txt` sets these minimums: `numpy>=2.5.2`, `Pillow>=12.3.0`, `matplotlib>=3.11.1`, `pandas>=2.3.3`. These are the versions the tools were written and checked with.
 - A fresh environment on 2026-09-25 installed pandas 3.0.6. The analysis tools gave the same numbers under it (`docs/research/RUNBOOK-TS-AD.md` §5).
 - `simplejpeg` is optional. It makes `af_bird.py` about 15 % faster with pixel-identical output. Install it with `python -m pip install simplejpeg` if a wheel exists for your Python.
-- `requirements-viewer.txt` includes the research set. It adds no pip package of its own today. The viewer's extra needs are libjpeg-turbo (section 3) and, optionally, the bird detector (section 6).
+- `requirements-viewer.txt` includes the research set. It adds no pip package of its own today. The viewer's extra needs are libjpeg-turbo (section 3) and, optionally, the subject detector (section 6).
 
 ## 2. exiftool (required by the research tools, recommended for the viewer)
 
@@ -124,9 +124,9 @@ Then open `http://<this machine>:8052/` in a browser. Start it with the detector
 
 **Viewer on Windows** *(not yet tested on Windows)*. `af_viewer.py` reads CR3 headers with the same fallback as the research tools: `os.posix_fadvise` is skipped where it does not exist, and `os.pread` is replaced by seek + read (`field/cr3._pread`, a copy of `core/af_bird._pread`; tested on Linux with `os.pread` removed). `turbojpeg.dll` must be on `PATH` (section 3): without it only thumbnails work, and every frame's analysis fails.
 
-## 6. Optional: bird detector (onnxruntime)
+## 6. Optional: subject detector (onnxruntime)
 
-`field/subject.py` finds the bird near a lagging AF box with a YOLO11 model through onnxruntime ([FOCUS-MODEL.md](viewer/FOCUS-MODEL.md#subject-detection-af-box-lag--wrong-part-sharp)). It is optional:
+`field/subject.py` finds the subject (a person, animal or vehicle; see `R52_SUBJECT_CLASSES`) near a lagging AF box with a YOLO11 model through onnxruntime ([FOCUS-MODEL.md](viewer/FOCUS-MODEL.md#subject-detection-af-box-lag--wrong-part-sharp)). It is optional:
 - Without onnxruntime or without a model file, `find_subject` returns None and every frame gets the box-only band.
 - The viewer runs the detector as a background pass when its Python has ncnn or onnxruntime and a model file (see [docs/viewer/USER-GUIDE.md](viewer/USER-GUIDE.md#first-load-of-a-folder)). Without them it still rescores the subject features stored in its caches, and frames it analyses itself get the box-only band.
 
@@ -151,7 +151,7 @@ Of these only the CPU provider was tested. A provider that fails to initialise f
 **GPU backend: ncnn + Vulkan** (`field/det_backend.py`). This is the tested GPU path. It runs the same YOLO11m-seg weights through [ncnn](https://github.com/Tencent/ncnn) on any Vulkan GPU, AMD integrated GPUs included, with no ROCm or CUDA install. It needs three things:
 1. The `ncnn` pip package in the detector environment. Keep `onnxruntime` installed too: it is the fallback.
 2. A working Vulkan driver. On Linux that is Mesa RADV for AMD (packages `vulkan-radeon` and `vulkan-icd-loader` on Arch), or the vendor driver for other GPUs.
-3. The ncnn model files next to the ONNX model: `yolo11m-seg.ncnn.param` and `yolo11m-seg.ncnn.bin` in `r52/_models/`.
+3. The ncnn model files next to the ONNX model: `yolo11m-seg.ncnn.param` and `yolo11m-seg.ncnn.bin` in the models folder (`R52_MODELS`).
 
 ```
 python3 -m venv $R52_DATA/_venv_gpu
@@ -178,7 +178,7 @@ Other GPU options measured on this machine and not used:
 - `onnxruntime-webgpu` (WebGPU provider, Vulkan on Linux, D3D12 on Windows) works with the unchanged ONNX model. Every compute node runs on the GPU, but it took about 200 ms per 640 × 640 inference against about 165 ms for ncnn. `subject.py` picks the WebGPU provider automatically when that package replaces `onnxruntime` and ncnn is not in use.
 - ROCm / MIGraphX (`onnxruntime-migraphx`) needs the ROCm system libraries (`/opt/rocm`, HIP runtime). They cannot be installed from pip, so it was not tried.
 
-**Models.** The model files live in `r52/_models/` on the SSD. They are not in the repository.
+**Models.** The model files live in the models folder: `R52_MODELS`, by default `$R52_DATA/_models` when `R52_DATA` is set, else `<repo>/models`. They are not in the repository (`.gitignore` excludes them).
 - The default is `yolo11m-seg.onnx`, the segmentation model. `yolo11m_dyn640.onnx` and `yolo11m.onnx` (detection only, no mask) are the fallbacks, used in that order.
 - To export a model on another machine: `pip install ultralytics`, then `yolo export model=yolo11m-seg.pt format=onnx imgsz=640 dynamic=True`. Put the `.onnx` file in the models folder.
 
@@ -186,7 +186,7 @@ Other GPU options measured on this machine and not used:
 
 | Variable | Effect |
 |---|---|
-| `R52_MODELS` | model folder (default: `r52/_models` on this machine's SSD; set it on any other machine) |
+| `R52_MODELS` | model folder (default: `$R52_DATA/_models` when `R52_DATA` is set, else `<repo>/models`) |
 | `R52_SUBJECT_MODEL` | model file name(s), comma-separated, first found wins |
 | `R52_ORT_PROVIDERS` | providers in order of preference, e.g. `DmlExecutionProvider,CPUExecutionProvider` |
 | `R52_ORT_THREADS` | threads per onnxruntime session; use 1–2 when many worker processes each hold a session |
