@@ -9,6 +9,7 @@ This guide covers everyday use of `af_viewer.py`. Every behaviour described here
 - [The AF overlay](#the-af-overlay)
 - [The AF panel](#the-af-panel)
 - [Focus bands](#focus-bands)
+- [Rating mode and subject source](#rating-mode-and-subject-source)
 - [Best of burst and burst headers](#best-of-burst-and-burst-headers)
 - [Filters](#filters)
 - [Hidden scores (blind rating)](#hidden-scores-blind-rating)
@@ -29,7 +30,7 @@ $PY af_viewer.py ROOT [ROOT ...] [--host HOST] [--port PORT] [--ratings CSV] [--
 
 On Linux, `./viewer.sh start [ROOT ...] [-- OPTIONS]` runs it in the background with the right Python, a log (`field/_viewer/viewer.log`) and a PID file; `./viewer.sh stop` stops it cleanly. The script's header lists its commands and environment variables (`R52_PY`, `R52_PORT`, `R52_HOST`, `R52_STATE`).
 
-The viewer works for any subject. The box-based sharpness measurement is the core; the subject detector is an optional second stage whose current model (YOLO11, COCO class *bird*) looks for birds only. For birds, start it with a Python that has the detector (`_venv_gpu` on this machine, with ncnn and onnxruntime; see [INSTALL.md section 6](../INSTALL.md#6-optional-bird-detector-onnxruntime)). For other subjects, start it with `--detector off`: the bands are then box-only, and a frame is never capped because the detector found no bird. With the system `python3` the viewer still works, but only the box-only analysis runs: frames get no subject features, so there is no subject-based *wrong part sharp* band and no subject-context correction unless a seed cache already has them.
+The viewer works for any subject. The box-based sharpness measurement is the core; the subject detector is an optional second stage whose current model (YOLO11, COCO class *bird*) looks for birds only. For birds, start it with a Python that has the detector (`_venv_gpu` on this machine, with ncnn and onnxruntime; see [INSTALL.md section 6](../INSTALL.md#6-optional-bird-detector-onnxruntime)). For other subjects, start it with `--detector off`: the bands are then box-only, and a frame is never capped because the detector found no bird. With the system `python3` the viewer still works, but only the box-only analysis runs: frames get no subject features, so there is no subject-based *wrong part sharp* band and no subject-context correction unless a seed cache already has them. The *Camera* subject source needs no detector: it runs on the CPU in the C++ library (`libsharp` version 3 with the Subject-mode calls, see [Box backend](#box-backend)), so the Subject rating mode and Camera's AF-box band work with the system `python3` and with `--detector off` too. Camera is then the default source; see [Rating mode and subject source](#rating-mode-and-subject-source).
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -62,16 +63,16 @@ The viewer serves files whose names end in `.cr3`, `.jpg` or `.jpeg` (case does 
 A folder is analysed in two passes. You can browse and view frames while both run.
 
 1. **Pass 1, box-only analysis.** Frames are analysed in file-name order, with the [box backend](#box-backend) and without the subject detector: AF overlay, box behaviour, bursts and the box-only band. The first results show after about 3 s. Every 2 s the frames analysed so far are grouped into bursts and scored, and the grid, panels and filmstrip update in place. Your selection and scroll position stay where they are. The toolbar shows `analysing N/M` with a blue bar. A frame that is not analysed yet can still be viewed; its panel says *Not analysed yet*. Pass 1 takes about 2 minutes for a 3,500-frame folder.
-2. **Pass 2, subject detector.** When pass 1 of the folder is done, the detector runs on every frame with a single subject box that has no detector result yet. It starts at the frame you are looking at and runs forward, wrapping at the end of the folder. When you move to another frame, it continues from there. The toolbar shows `detector N/M · ~T min` (seconds when less than 90 s are left) with a green bar; while pass 1 still runs it says `detector after pass 1`. When a frame's result arrives, its band can change, for example to *wrong part sharp*. While the pass is still running, a frame whose band is box-only shows the note *Provisional: box-only band*. At about 6–8 frames/s in `fast` mode, a 3,500-frame folder takes 8–10 minutes.
+2. **Pass 2, subject sources.** When pass 1 of the folder is done, the viewer computes the [subject sources](#rating-mode-and-subject-source) of every frame with a single subject box that has no result yet: first *Camera* on the CPU for the whole folder, then *YOLO* and *Hybrid* together with the detector. Each phase starts at the frame you are looking at and runs forward, wrapping at the end of the folder. When you move to another frame, it continues from there. The toolbar shows the phase, the count and the time left, for example `Camera 120/3500 · ~4 min` or `YOLO + Hybrid 800/3500 · ~7 min` (seconds when less than 90 s are left), with a green bar; hover over it for the state of each source. While pass 1 still runs it says `subjects after pass 1`. When a frame's result arrives, its bands can change, for example to *wrong part sharp*. While the pass is still running, a frame whose band is box-only shows the note *Provisional: box-only band*. At about 6–8 frames/s in `fast` mode, the detector phase of a 3,500-frame folder takes 8–10 minutes; the Camera phase takes about 5 minutes on 28 CPU workers (12 frames/s).
 
-Pass 2 serves the folder opened last first, then the other open folders. The bars disappear when both passes are done. Without a detector the green bar is replaced by a text: `detector off` after `--detector off` (or `R52_DETECTOR=off`, `R52_SUBJECT=0`), `detector pass off` after `--det-jobs 0`, and `detector not available` when this Python has no detector.
+Pass 2 serves the folder opened last first, then the other open folders; a folder's detector phase waits until its Camera phase is through. The bars disappear when both passes are done. Without a detector, Camera still runs and the bar is labelled `Camera`; once it is done (or when Camera cannot run either) the green bar is replaced by a text: `detector off` after `--detector off` (or `R52_DETECTOR=off`, `R52_SUBJECT=0`), `detector pass off` after `--det-jobs 0`, and `detector not available` when this Python has no detector.
 
 The toolbar also shows the box backend, for example `box: python`; hover over it for the requested backend and the reason. After a switch to a backend whose rows the cache cannot share (see [Box backend](#box-backend)), the cached frames of the folder are analysed again in the background once pass 1 is done: the toolbar shows `re-analysing N/M (backend)` with a bar, each frame keeps its old values until its new row arrives, and detector results are kept.
 
 Both passes are cached, so a later load is quick:
 
 - Pass 1 rows go to `cache.json` every 60 s and at the end of the pass.
-- Every detector result is appended to `subject.jsonl` in the state folder. A result is never computed twice: after a restart, pass 2 continues with the frames that have no result yet.
+- Every detector result is appended to `subject.jsonl` in the state folder, with the results of each subject source (their features, masks and versions). A result is never computed twice: after a restart, pass 2 continues with the frames that have no result yet. A later run adds a missing source without redoing the others, for example YOLO and Hybrid on a machine with the detector after a Camera-only run.
 - A frame is analysed again only when its size or modification time changes, or after a cache-version bump (see [ARCHITECTURE.md](ARCHITECTURE.md#cache)).
 
 ### Detector mode
@@ -170,6 +171,8 @@ Box drawing (`drawFrame`):
 - A box larger than 60 px on screen gets Canon-style corner brackets plus a faint outline. A smaller box gets a plain rectangle.
 - A frozen box (see below) is drawn dashed.
 - The label above the box gives the kind, the band (when scores are shown), `FROZEN` when frozen, and the star.
+- With scores shown, the outline of the active subject source's mask is drawn around the subject: orange for Camera, cyan for YOLO, bright green for Hybrid. Without a mask outline, the source's subject box is drawn dashed.
+- In the Subject rating mode, the sharpest zone that the band rates is drawn as a rectangle in the band colour, labelled `ZONE <band>`. The AF box is then drawn white, and its label leaves out the band.
 
 Toolbar toggles: *AF box* (key A) shows or hides the box, *Points* (key P) the in-focus points, and *Labels* the text label in the viewer.
 
@@ -180,10 +183,16 @@ The panel on the right in viewer mode (`afPanel`) starts with the file name, the
 - a gauge with `p_sharp` in the band colour;
 - the band name;
 - `rank k of n in burst`;
-- a note for the *wrong part*, *no edge*, *no data* and *points* cases;
+- the rating mode and source in use, for example *Subject · Hybrid*;
+- a note for the *wrong part*, *no edge*, *no data*, *no subject found* and *points* cases, and a note when the subject sources disagree;
+- on a single-box frame, the line *AF box: X · Subject: Y*, with the AF box's offset from the subject centre in box sizes, marked *box lagged* from 0.65 box sizes;
 - the rating buttons.
 
 With scores hidden, the score block only says that the bands are hidden and shows the rating buttons. Rows with no value are left out.
+
+### Subject sources
+
+This table appears only when scores are shown. It has one row per source (Camera, YOLO, Hybrid): the AF-box band and the Subject band as coloured chips, and whether the source found a subject (with its confidence). The row of the active source is bold. A source that did not run on the frame shows *no data*. A note says when Hybrid fell back to the YOLO mask on the frame (the finder separated nothing).
 
 ### Autofocus
 
@@ -233,7 +242,7 @@ This section appears only when scores are shown. The first four rows are the abs
 
 | Row | Unit | Meaning |
 |---|---|---|
-| Band / p_sharp | 0 to 1 | The band and the model probability that the bird in the box is sharp. |
+| Band / p_sharp | 0 to 1 | The band in the active rating mode and source, and the model probability that the subject is sharp. |
 | Tile edge steepness | ratio, 0 to about 1 | `fa_tile75`: the 75th percentile, over 160 px tiles of the box, of the steepness of coherent edges (gradient divided by the local grey-level range). In brackets: the number of tiles with enough edges. |
 | Detail over grain | natural log | `fa_hf`: log of the fine-detail power in the box over the power that sensor noise alone would give. In brackets: the noise sigma in grey levels. |
 | Box features | name | The box backend that computed this frame's features (`python`, `numpy`; `numpy (older cache row)` for rows from before the backend was recorded). |
@@ -290,6 +299,50 @@ The band is the main verdict for each frame. It is computed in `field/focus_abs.
 
 The band purity figures come from 250 frames rated in the two anchor rounds (your own blind ratings). They are stored as a comment next to `BANDS` in `field/focus_abs.py`. Motion blur is not separated from defocus: a motion-blurred bird usually lands in *unsure* or *soft*.
 
+## Rating mode and subject source
+
+The bands above answer one question: is the subject sharp inside the camera's AF box? When the AF box lags behind a subject that is still inside the depth of field, the box holds background, and a frame you would call sharp fails. The **Subject** rating mode answers a second question: is the sharpest zone of the subject sharp, wherever the AF box is? Both modes can use each of three **subject sources**, so every frame has six bands. The viewer computes all six once and switches between them at once, without re-analysing or reloading.
+
+Two button groups in the toolbar choose the band in use, and the choice is remembered in the browser:
+
+| Group | Buttons | Key | Meaning |
+|---|---|---|---|
+| Rating | *AF box*, *Subject* | M | *AF box*: the subject inside the AF box (the rating described above). *Subject*: the sharpest zone of the subject. |
+| Source | *Camera*, *YOLO*, *Hybrid* | S (cycles) | Where the subject comes from. |
+
+The subject sources:
+
+| Source | Outline colour | What finds the subject | Needs |
+|---|---|---|---|
+| Camera | orange | The C++ library's subject finder, started from the camera's AF box. | Only the C++ library: any CPU, no GPU, no detector. |
+| YOLO | cyan | The detector's subject mask (the existing detector stage). | The detector. |
+| Hybrid | bright green | The detector decides whether there is a subject and where; the library's finder, started from the core of the detector's mask, removes what is in front of the subject (grass, twigs). When the finder separates nothing, Hybrid uses the detector's mask as it is. | The detector and the C++ library. |
+
+By default the viewer uses *AF box* with *YOLO*, the band described in [Focus bands](#focus-bands). A source that cannot run in this viewer is greyed out and crossed through, and its tooltip gives the reason, for example *no detector in this Python*. Without the detector, *Camera* is the default. A greyed source that already has stored results for the folder (from an earlier run with the detector) stays selectable. A source that is still computing is marked with `…`; frames it has not reached yet show *no data* in that source.
+
+In the Subject mode, the library measures the edge steepness in 160 px tiles that lie at least half inside the subject's mask (grown by 8 px so the outline counts) and picks the sharpest 3 × 3-tile zone (about 480 px). The band rates that zone. The bands are *sharp*, *likely*, *unsure* and *soft* as in the AF-box mode, plus:
+
+| Band | Colour | Meaning |
+|---|---|---|
+| no subject found (`nosubject`) | lavender `#a58fd6` | The source ran and found no subject. It filters like *unsure*. |
+| no edge (`noedge`) | orange `#d9822b` | No tile of the subject qualified, or the zone has no measurable edges. |
+| no data (`nodata`) | dark grey `#6b6d73` | The source did not run on this frame (not reached yet, or not available). |
+
+When you switch, the thumbnails, the stars and the best frame of each burst, the burst headers, the filters, the AF panel and the library view follow the band in use. The status bar and the heads-up display name it, for example *Subject · Camera*.
+
+**How well each band agrees with your ratings.** On the 249 frames you rated (pass = *sharp* or *likely* against your *sharp*, cross-validated by burst except the shipped row):
+
+| Band | Agreement |
+|---|---|
+| AF box, YOLO (shipped) | 83 % |
+| AF box, Hybrid | 81 % |
+| AF box, Camera | 78 % |
+| Subject, Hybrid | 78 % |
+| Subject, Camera | 76 % |
+| Subject, YOLO | 74 % |
+
+The Subject mode does not replace the AF-box mode. Use it on frames whose AF box lagged: of the 8 frames you rated sharp where the box sat off the subject, at least one source's Subject band recovers 5. The AF panel line *AF box: X · Subject: Y (box lagged)* points at such frames. Hybrid catches the most frames you tagged *Wrong part in focus* in both modes. A known exception: on R52_6465 (an in-focus leaf in front of a soft subject) Hybrid's AF-box band says *sharp*. Details, intervals and speed: [FOCUS-MODEL.md](FOCUS-MODEL.md#subject-mode-and-subject-sources).
+
 ## Best of burst and burst headers
 
 Frames are grouped into bursts (`field/burst.py`). A new burst starts after a gap of more than 0.3 s between frames, in a new folder, or when the drive or Servo settings change.
@@ -314,7 +367,7 @@ Click a burst header to jump to its best frame (or its first frame when it has n
 
 ## Filters
 
-The *Show* list in the toolbar filters the grid and the filmstrip (`passes`). Filters apply only after the folder analysis has finished.
+The *Show* list in the toolbar filters the grid and the filmstrip (`passes`). Filters apply only after the folder analysis has finished. The band filters, the best-of-burst filters and *disagree with band* use the bands of the rating mode and source in use.
 
 | Filter | Shows |
 |---|---|
@@ -326,6 +379,7 @@ The *Show* list in the toolbar filters the grid and the filmstrip (`passes`). Fi
 | Band: unsure | *unsure*. |
 | Band: soft / no edge | *soft* and *no edge*. |
 | Band: wrong part sharp | *wrong part*. |
+| Band: no subject found (Subject) | *no subject found*: in the Subject rating mode, the source found no subject. |
 | Lost (no box) | *lost*. |
 | Frozen box | Frames with a frozen box. |
 | My ratings: rated | Frames you have rated. |
@@ -422,7 +476,7 @@ The rating buttons in the preview summary and the AF panel do the same thing. Ra
 What happens (`saveRating`, `POST /api/rate`, `Ratings.add`):
 
 1. The rating is shown at once on the thumbnail, in the filmstrip and in the status bar.
-2. The server appends one row to the ratings CSV. The row holds the time, the path, your rating (a single label for older readers: the situation tag when there is one, in the order no subject, wrong part, motion, else the grade, so `sharp` there always means in focus; the grade, the tags and the in-focus point are in their own columns), whether scores were shown, the model version, a snapshot of the frame's features and band, `scale = v2`, and the numbers the blur-scale panel showed for the frame: the grade limits, the diffraction floor, the pixel pitch, focal length, f-number and focus distance, the reference, and the focus miss in front and behind at each grade limit (see [ARCHITECTURE.md](ARCHITECTURE.md#ratings-csv)). These are recorded whether or not the panel is open.
+2. The server appends one row to the ratings CSV. The row holds the time, the path, your rating (a single label for older readers: the situation tag when there is one, in the order no subject, wrong part, motion, else the grade, so `sharp` there always means in focus; the grade, the tags and the in-focus point are in their own columns), whether scores were shown, the rating mode and subject source in use (`mode` is `box` or `sub`, `source` is `camera`, `yolo` or `hybrid`), all six bands with their probabilities (`band_box.yolo`, `p_sub.camera` and so on), the model version, a snapshot of the frame's features and band, `scale = v2`, and the numbers the blur-scale panel showed for the frame: the grade limits, the diffraction floor, the pixel pitch, focal length, f-number and focus distance, the reference, and the focus miss in front and behind at each grade limit (see [ARCHITECTURE.md](ARCHITECTURE.md#ratings-csv)). These are recorded whether or not the panel is open.
 3. If the server rejects the rating, it is rolled back in the page and an alert says `rating not saved: ...`.
 
 The file is append-only. The last row for a path wins, and a clear is a row with an empty rating, grade, tags and point. Nothing is lost when you change your mind.
@@ -497,6 +551,8 @@ Move the mouse over the crop to read the image position, the tile under the curs
 - *Legend* for the layers that are on.
 
 [FOCUS-MODEL.md](FOCUS-MODEL.md#reading-the-library-view) explains how to read the view.
+
+**Subject mode.** In the Subject rating mode, the view analyses the subject of the active source instead of the AF box (`GET /api/libview?…&mode=subject&src=…`). The header says *Library view · Subject Camera* (or YOLO, Hybrid); the tiles are those of the subject's mask, and the explanation column names the zone that the band rates. Press M to go back to the AF-box view.
 
 **On image.** *On image* draws the same layers on the main image, so they follow zoom, pan and rotation exactly. Press F for 100 % on the AF box, or zoom with the wheel. *Details* shows or hides the explanation column, which then floats at the right of the image.
 

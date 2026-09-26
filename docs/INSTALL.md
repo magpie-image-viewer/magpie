@@ -317,6 +317,11 @@ python -c "from field import boxbackend as b; print(b.describe(b.resolve('auto')
 ```
 With the library it prints, for example, `box backend: cpp (requested auto): found .../r52-sharplib/build/libsharp.so (version 3, avx512)`. `analysis-scripts/viewer/cpp_equiv.py` compares the viewer's cpp rows with the library's own measurement on the evaluation manifest.
 
+**Subject sources.** The viewer's *Camera* subject source and the Subject rating mode's features need a library build that also exports the Subject-mode calls (`sharp_subject_rgb_seeded`, `sharp_measure_mask_u8`; `r52-sharplib` branch `subject-mode`, still library version 3). They run on the CPU and need neither a GPU nor onnxruntime. With an older build, the `cpp` backend works as before and the page greys out Camera and Hybrid with the reason. Check:
+```
+python -c "from field import subject_cpu as s; print(s.available(), s.library_status())"
+```
+
 ## 7. Data locations (this machine)
 
 | What | Where | Notes |

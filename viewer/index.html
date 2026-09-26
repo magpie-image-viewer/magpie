@@ -611,16 +611,17 @@ function progress(st) {
       brun ? `re-analysing ${b.done}/${b.total} (${b.backend})` : b.backend ? `box: ${b.backend}` : '',
       b.backend ? `Box features: ${b.backend} backend (requested: ${b.requested || '?'}). ${b.reason || ''}` : '');
   const d = st.det || {};
-  if (d.state === 'off') {
+  // detector off: the text once Camera (which runs without it) is through, or when no source runs at all
+  if (d.state === 'off' || (d.reason && d.state === 'done')) {
     if (d.reason === 'disabled')
       bar($('#dprogress'), $('#dtext'), false, 0, 'detector off',
-        'The subject detector is turned off (--detector off, R52_DETECTOR=off or R52_SUBJECT=0): focus bands are box-only and work for any subject.');
+        'The subject detector is turned off (--detector off, R52_DETECTOR=off or R52_SUBJECT=0): YOLO and Hybrid do not run, and the YOLO AF-box band is box-only. The Camera source runs on the CPU without the detector (S switches to it).');
     else if (d.reason === 'nojobs')
       bar($('#dprogress'), $('#dtext'), false, 0, 'detector pass off',
-        'The detector pass is off (--det-jobs 0): frames the detector already reached keep its results, the others are box-only.');
+        'The detector pass is off (--det-jobs 0): frames the detector already reached keep their YOLO and Hybrid results, the others are box-only. The Camera source runs on the CPU without the detector.');
     else
       bar($('#dprogress'), $('#dtext'), false, 0, 'detector not available',
-        'The subject detector is not running: bands are box-only. Start the viewer with the Python venv that has ncnn or onnxruntime (docs/INSTALL.md).');
+        'The subject detector is not running: YOLO and Hybrid are not available, and the YOLO AF-box band is box-only. The Camera source runs on the CPU without the detector. For YOLO and Hybrid, start the viewer with the Python venv that has ncnn or onnxruntime (docs/INSTALL.md).');
     return vprog();
   }
   const run = d.state === 'running' && d.total > 0;
@@ -1203,6 +1204,12 @@ function scoreBlock(fr, big) {
   let lines = [`<div><span class="chip" style="background:${VCOL[v]}">${esc(VNAME[v] || v)}</span> <span class="note" title="Rating mode and subject source (M, S)">${esc(modeName())}</span></div>`];
   if (fin(fr.fa_p)) lines.push(`<div>p<sub>sharp</sub> <b>${fmt(fr.fa_p, 2)}</b></div>`);
   if (fin(fr.rank) && fr.n_ranked >= 2) lines.push(`<div>${starOf(fr) || '#'} rank <b>${fr.rank}</b> of ${fr.n_ranked} in burst</div>`);
+  if (big && fr.bands && fr.af_mode === 'single') {   // both modes' bands of the active source, and the box offset
+    const bb = fr.bands['box.' + S.src], sb = fr.bands['sub.' + S.src];
+    const off = { camera: fr.cs_off, yolo: fr.fa_s_off, hybrid: fr.hs_off }[S.src];
+    const nm = v => v ? `<b style="color:${VCOL[v[1]] || '#fff'}">${esc(VSHORT[v[1]] || VNAME[v[1]] || v[1])}</b>` : '–';
+    lines.push(`<div>AF box: ${nm(bb)} · Subject: ${nm(sb)}${fin(off) ? ` <span class="note">(box ${off >= 0.65 ? 'lagged: ' : ''}${fmt(off, 1)} box sizes off the subject centre)</span>` : ''}</div>`);
+  }
   let warn = '';
   if (sub) {
     if (v === 'nosubject') warn = `<div class="note">${esc(SRC_NAME[S.src])} found no subject near the AF box: no Subject rating.</div>`;

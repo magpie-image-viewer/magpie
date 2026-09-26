@@ -1358,8 +1358,10 @@ class Store:
             st['ptr'] = st['ptr_cam'] = order.index(st['cursor']) if st['cursor'] in order else 0
             now = time.time()
             for x in SOURCES:
-                if x in self.src_why:
-                    st['src'][x] = dict(state='off', done=done[x], total=n_geo, err=0, reason=self.src_why[x])
+                if x in self.src_why:           # --detector off blanks stored YOLO / Hybrid results (score), so
+                    ign = self.det_off == 'disabled' and x != 'camera'      # the page must grey them out
+                    st['src'][x] = dict(state='off', done=0 if ign else done[x], total=n_geo, err=0,
+                                        reason=self.src_why[x])
                 else:
                     left = len(todo_cam) if x == 'camera' else sum(x in t[2] for t in todo.values())
                     st['src'][x] = dict(state='running' if left else 'done', done=done[x], total=done[x] + left, err=0,
