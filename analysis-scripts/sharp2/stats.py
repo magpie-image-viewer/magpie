@@ -1,4 +1,4 @@
-"""Summary statistics of the per-edge-point widths returned by field/sharp2.focus(return_points=True).
+"""Summary statistics of the per-edge-point widths returned by analysis-scripts/fieldlib/sharp2.focus(return_points=True).
 
   med       median width (= focus()['w'])
   p10, p25  10th / 25th percentile width

@@ -4,7 +4,7 @@ gdrive keepers. Boxes = af_field.py's measured box (mbox) from field/<set>/frame
 
 usage: python3 analysis-scripts/sharp2/field_check.py --set park1|gdrive --cands REGEX --out FILE.csv
                                                       [--from R52_6464 --to R52_6484] [-j N]
-Candidates by name from evalset.grid('all') plus 'sharp2' (field/sharp2.py focus()).
+Candidates by name from evalset.grid('all') plus 'sharp2' (analysis-scripts/fieldlib/sharp2.py focus()).
 """
 import argparse, glob, os, re, sys
 from concurrent.futures import ProcessPoolExecutor
@@ -14,6 +14,7 @@ import pandas as pd
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = '<repo>'
 sys.path.insert(0, HERE); sys.path.insert(0, REPO)
+sys.path.insert(0, '<repo>/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
 from core import af_bird                                    # noqa: E402
 from field import sharp, tjdec                    # noqa: E402
 import evalset                                    # noqa: E402
@@ -28,7 +29,7 @@ def cand_list(rx):
     g = [c for nm in ('all', 'r3') for c in evalset.grid(nm) if re.search(rx, c[0])]
     g = list({c[0]: c for c in g}.values())
     if re.search(rx, 'sharp2'):
-        from field import sharp2 as S2
+        import sharp2 as S2
         g.append(('sharp2', S2.focus, {}))
     return g
 

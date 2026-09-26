@@ -32,7 +32,7 @@ Every keyed intermediate lives in $R52_RAWS/park1-work/sharp_audit/`. It is keye
    - The share of REFs not verified sharp differs by arm: TS +2 13/24 (0.54), TS −2 14/45 (0.31); Fisher p 0.075. This is a lead.
    - Bursts with an unverified REF have fewer ordinary frames rated sharp: 0.386 against 0.666, diff −0.280 [−0.433, −0.121], stratified permutation p < 0.001. This is selection by burst quality, not a demonstrated anchoring effect.
 6. **Re-rating set built, not launched.** `park_blind3/` holds 57 fallback REFs and 20 sharp controls: 1:1 crops of 1024 px (1.069 MP), re-centred on the best head estimate, with a context image and instructions. All blinding checks pass.
-7. **Snapshot of the in-progress v2 candidates (a lead only).** None of the candidates in `analysis-scripts/sharp2/cands.py` at 04:16 beats `es` on these labels at any ISO band. `field/sharp2.py` did not exist when this report was written; the harness is ready for it (section 7).
+7. **Snapshot of the in-progress v2 candidates (a lead only).** None of the candidates in `analysis-scripts/sharp2/cands.py` at 04:16 beats `es` on these labels at any ISO band. `analysis-scripts/fieldlib/sharp2.py` did not exist when this report was written; the harness is ready for it (section 7).
 
 ## 2. Data and join
 
@@ -233,11 +233,11 @@ It prints five tables:
 `analysis-scripts/sharp2/field_ratings_score.py` decodes each rated frame that has a measured box. It uses `af_bird.read_cr3` on $R52_RAWS/park1/<dir>/<file>`, then the `field/sharp.py region(mbox)` grey crop through `field/tjdec.py`, the same path as `field_check.py`. On that crop it runs:
 - `old` (`sharp.measures`);
 - any `evalset.grid` candidate matched by `--cands`;
-- `field/sharp2.py focus()`, if that file exists.
+- `analysis-scripts/fieldlib/sharp2.py focus()`, if that file exists.
 
 Sanity check: `old.box_es60` reproduces `frames.csv box_es60`. The median absolute difference is 0, the correlation 0.999, and 15 of 1,102 frames differ by more than 0.005 (max 0.047).
 
-When `field/sharp2.py` appears, run:
+When `analysis-scripts/fieldlib/sharp2.py` appears, run:
 
 ```
 cd <repo> && export PYTHONDONTWRITEBYTECODE=1
@@ -261,7 +261,7 @@ These candidates are another analyst's work in progress. The snapshot is `cands.
 
 - On the agent raters' labels, none of these candidates is better than `es` at high ISO. The ratio candidates are at chance at ≥ 6400.
 - No paired test between candidates was run. The CIs overlap, so this is a lead only.
-- It should be re-run on the final `field/sharp2.py`.
+- It should be re-run on the final `analysis-scripts/fieldlib/sharp2.py`.
 
 ## 8. Stage-2 REF audit
 

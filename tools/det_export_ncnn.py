@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Export a YOLO11(-seg) .pt model to the ncnn files field/det_backend.py loads.
 
-    python det_export_ncnn.py yolo11m-seg.pt [--out DIR]
+    python tools/det_export_ncnn.py yolo11m-seg.pt [--out DIR]
 
 Run it with a Python that has ultralytics and torch (CPU is enough); ultralytics
 installs its pinned pnnx and ncnn packages on first use. It writes

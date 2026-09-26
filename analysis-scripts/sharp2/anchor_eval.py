@@ -2,7 +2,7 @@
 """Held-out field test against the user's own park1 ratings (round 2: 'is the bird inside the whole AF box
 sharp, any part counting'), $R52_RAWS/park1-work/anchor/anchor2_joined.csv (dir, file, iso, band,
 kind, moving, sel, rating, es). Only dir/file/iso/band/kind/moving/sel/rating/es are read from it; every
-new score is recomputed here with the current field/sharp2.py on the af_field AF box (field/park1/frames.csv
+new score is recomputed here with the current analysis-scripts/fieldlib/sharp2.py on the af_field AF box (field/park1/frames.csv
 mbox, sharp.region crop), as af_field would see it.
 
 usage: python3 analysis-scripts/sharp2/anchor_eval.py [--boot 2000] [--out-csv FILE] [--scores-cache FILE]
@@ -18,9 +18,11 @@ import pandas as pd
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = '<repo>'
 sys.path.insert(0, HERE); sys.path.insert(0, REPO)
+sys.path.insert(0, '<repo>/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
 from core import af_bird
 import stats                              # noqa: E402
-from field import sharp, tjdec, sharp2 as S2       # noqa: E402
+from field import sharp, tjdec                  # noqa: E402
+import sharp2 as S2                             # noqa: E402
 
 A2 = $R52_RAWS/park1-work/anchor/anchor2_joined.csv'
 RAW = $R52_RAWS/park1'

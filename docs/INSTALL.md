@@ -158,9 +158,9 @@ python3 -m venv $R52_DATA/_venv_gpu
 $R52_DATA/_venv_gpu/bin/python -m pip install -r requirements-viewer.txt onnxruntime ncnn
 ```
 
-To make the ncnn model files, run `field/det_export_ncnn.py` with a Python that has `ultralytics` and `torch` (CPU is enough). It writes `<stem>.ncnn.param` and `<stem>.ncnn.bin` and never overwrites existing files:
+To make the ncnn model files, run `tools/det_export_ncnn.py` with a Python that has `ultralytics` and `torch` (CPU is enough). It writes `<stem>.ncnn.param` and `<stem>.ncnn.bin` and never overwrites existing files:
 ```
-python field/det_export_ncnn.py /path/to/yolo11m-seg.pt --out $R52_DATA/_models
+python tools/det_export_ncnn.py /path/to/yolo11m-seg.pt --out $R52_DATA/_models
 ```
 Do not use a plain `yolo export format=ncnn` model. It fixes the input at 640 × 640, but the detector feeds regions whose short side varies. The script exports with a dynamic input size and cuts the anchor decode out of the graph; `det_backend.py` redoes that decode in numpy.
 

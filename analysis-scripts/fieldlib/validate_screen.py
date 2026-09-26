@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate af_field.py (run blind) against the screen ground truth of af_bird.py.
 
-usage: python3 field/validate_screen.py VALDIR batch14 batch13 ...
+usage: python3 analysis-scripts/fieldlib/validate_screen.py VALDIR batch14 batch13 ...
   VALDIR/<batch>/frames.csv   af_field.py output for the batch (run without any screen decoding)
   cr3/<batch>/bird_edgefix_frames.csv (if present) or bird_frames.csv: ground truth
 
@@ -14,10 +14,9 @@ which are correlated within a takeoff; the per-takeoff numbers are the honest on
 import os, sys
 import numpy as np
 import pandas as pd
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, REPO)
 import field.burst as B
-
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def spearman(a, b):

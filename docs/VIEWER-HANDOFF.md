@@ -239,7 +239,7 @@ Step 2 of 3 towards the C++ sharpness library (`r52-sharplib`, main `907d3f1`, l
 
 It reuses the field analysis code by import. Two constraints hold:
 
-- The viewer runtime does not import from `core/` or `analysis-scripts/`. The research toolchain in `core/` stays standalone and keeps its own copies (for example `core/af_bird.py` keeps its own `read_cr3`; the viewer's is in `field/cr3.py`). `analysis-scripts/cr3compat/check_imports.py` checks the import closure of `af_viewer.py` and `af_field.py`.
+- The viewer runtime does not import from `core/` or `analysis-scripts/`. The research toolchain in `core/` stays standalone and keeps its own copies (for example `core/af_bird.py` keeps its own `read_cr3`; the viewer's is in `field/cr3.py`). `tools/check_imports.py` checks the import closure of `af_viewer.py` and `af_field.py`.
 - Changes to the numpy reference path (`field/frame.py`, `field/focus_abs.py`, `field/burst.py`, `field/sharp.py`) must keep its results identical, or be deliberate model changes that are documented as such.
 
 - **Per-frame analysis:** `af_field._init(None)` and `af_field._work(path)` run in a shared `ProcessPoolExecutor` (`pool.map`, chunksize 2). This call goes through `field/frame.analyse`. It needs processes, not threads, because `frame.analyse` uses a global ExifTool and is not thread-safe. `_work` returns `{file, dir, path, error}` on failure.

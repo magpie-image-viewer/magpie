@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Screen metrics of the summary statistics (stats.py) of field/sharp2.focus per-point widths (evalpts.py output).
+"""Screen metrics of the summary statistics (stats.py) of analysis-scripts/fieldlib/sharp2.focus per-point widths (evalpts.py output).
 
 usage: python3 analysis-scripts/sharp2/pts_metrics.py PTS.pkl [--split dev|test] [--group cr3|jpg15] [--boot 300]
                                                       [--calib] [--csv OUT.csv] [--old EVAL.pkl]

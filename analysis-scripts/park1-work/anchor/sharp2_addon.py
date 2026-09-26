@@ -6,9 +6,11 @@ import os, sys
 import numpy as np, pandas as pd
 from concurrent.futures import ProcessPoolExecutor
 sys.path.insert(0, '<repo>')
+sys.path.insert(0, '<repo>/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from core import af_bird
-from field import tjdec, sharp, sharp2
+from field import tjdec, sharp
+import sharp2
 from hiso_combo import fit
 from anchor2_eval import auc
 

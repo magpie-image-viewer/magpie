@@ -55,9 +55,9 @@ Code:
 | `field/sharp.py` | Focus measures. |
 | `field/burst.py` | Grouping, box behaviour, normalisation, verdicts. |
 | `field/report.py` | Summary text, plots, contact sheets. |
-| `field/validate_screen.py` | The screen validation below. |
+| `analysis-scripts/fieldlib/validate_screen.py` | The screen validation below. |
 
-It imports `read_cr3` from af_bird.py; af_bird.py, af_compare.py and af_sim2.py are unchanged.
+It reads CR3s with `field/cr3.py` (a copy of `read_cr3` from af_bird.py); `core/` is unchanged.
 
 ## Metadata: what the files carry beyond af_bird.py
 
@@ -307,7 +307,7 @@ Common to all folders:
 
 ## Files
 
-- **Tool:** `af_field.py`, `field/{meta,tjdec,frame,sharp,burst,report,validate_screen}.py`.
+- **Tool:** `af_field.py`, `field/{meta,tjdec,frame,sharp,burst,report}.py`, `analysis-scripts/fieldlib/validate_screen.py`.
 - **Field outputs:** `field/gdrive0924/` (frames.csv, bursts.csv, summary.txt, overview.png, timelines/, sheets/, tiles/, cache.json).
 - **Validation:** `field/validation/screen_validation.txt`, `blind_1.jpg`, `blind_2.jpg`, `bg_sheet.jpg`.
 - **Development and benchmark scripts:** `analysis-scripts/field/`. Some hard-code this session's scratchpad paths. The blind runs of the screen batches are in the scratchpad `val/` folder and can be regenerated with `run_val2.sh`, about 7 min.

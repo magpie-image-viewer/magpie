@@ -5,7 +5,7 @@ usage: python3 analysis-scripts/sharp2/build_set.py [-j N]
 
 Stills: af_field.py blind validation output (frames.csv per batch: single/multi box, AF box,
 box kind, ISO) joined with af_bird.py ground truth (bird_edgefix_frames.csv or bird_frames.csv)
-through field/validate_screen.load. Kept: GT status ok, focus strip ok, single AF box,
+through analysis-scripts/fieldlib/validate_screen.load. Kept: GT status ok, focus strip ok, single AF box,
 box on the bird (af_overlap >= 0.25). Ground truth = error at the box centre,
 err_box_dof = (z_focus - z_box) / (DOF/2), as in validate_screen.py.
 
@@ -25,9 +25,10 @@ import pandas as pd
 
 REPO = '<repo>'
 sys.path.insert(0, REPO)
+sys.path.insert(0, REPO + '/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
 from core import af_bird                                   # noqa: E402
 from field import sharp, tjdec                   # noqa: E402
-import field.validate_screen as vs               # noqa: E402
+import validate_screen as vs                     # noqa: E402
 
 SSD = '$R52_DATA'
 CACHE = os.path.join(SSD, '_sharp2_cache')

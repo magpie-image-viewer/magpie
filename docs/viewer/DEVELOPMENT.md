@@ -17,6 +17,7 @@ Notes for changing `af_viewer.py`, `viewer/index.html` and the `field/` modules 
 - **Do not touch the live viewer.** The user's viewer runs on port 8052 and writes `field/_viewer/` in the main checkout. Test on another port, with a scratch ratings file, preferably from a git worktree (which has its own `field/_viewer/`).
 - **Never set a real cull root in a test.** `--cull-root` and `POST /api/cull/root` save the root in `config.json`. Use an empty scratch folder on tmpfs, and delete `config.json` and `culls.csv` afterwards.
 - **Stop test processes by PID.** Record the PID when you start a test server or browser and kill that PID. Do not use `pkill -f` with a pattern, which can match other processes, including the live viewer.
+- **Keep runtime and research apart.** The viewer's runtime is `af_viewer.py`, `af_field.py`, `field/` and `viewer/`. Research, testing and reproducer code goes in `analysis-scripts/` (shared research modules in `analysis-scripts/fieldlib/`), setup scripts in `tools/`. Runtime code never imports from `core/`, `analysis-scripts/` or `tools/`; `python3 tools/check_imports.py` checks it (see the README's layout section).
 - **User ratings are the ground truth.** The only human ratings are the user's own: the anchor rounds and `field/_viewer/ratings_user.csv`. The blind raters in the research documents are Claude agents; call their ratings agent ratings.
 
 ## CACHE_V and MODEL_V

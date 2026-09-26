@@ -7,6 +7,7 @@ import sys
 import numpy as np
 import pandas as pd
 sys.path.insert(0, '<repo>/analysis-scripts/sharp2')
+sys.path.insert(0, '<repo>/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
 sys.path.insert(0, "<repo>")
 from anchor_eval import A2, auc   # noqa: E402
 
@@ -31,7 +32,7 @@ with pd.option_context('display.width', 200):
 # by optics (post-hoc): es cut and AUC per lens
 F = pd.read_csv('<repo>/field/park1/frames.csv', usecols=['dir', 'file', 'LensModel'], low_memory=False)
 e = d.merge(F, on=['dir', 'file'])
-from field import sharp2 as S2   # noqa: E402
+import sharp2 as S2   # noqa: E402
 for k, g in e.groupby('LensModel'):
     y = (g.rating == 'sharp').astype(int).values
     p = g.es.values >= S2.ES_CUT

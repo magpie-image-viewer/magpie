@@ -1,8 +1,9 @@
 import sys, json, os
 sys.path.insert(0, '<repo>')
+sys.path.insert(0, '<repo>/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
 import numpy as np, pandas as pd
 from field import burst as B
-from field.validate_screen import load
+from validate_screen import load
 V = $R52_RAWS/park1-work/field/val'
 res = []
 for b in sys.argv[1:]:

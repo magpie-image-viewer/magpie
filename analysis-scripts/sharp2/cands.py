@@ -1,5 +1,5 @@
 """Candidate focus measures for the sharpness v2 study (analysis only; the chosen one is
-re-implemented in field/sharp2.py).
+re-implemented in analysis-scripts/fieldlib/sharp2.py).
 
 All take y = grey crop (float32), box = (x0, y0, x1, y1) in crop pixels, and return a dict.
 Widths are 10-90 % edge widths in full-resolution pixels (w = 2.563 b for a Gaussian-blurred

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Score the user's round-2 ratings (bird inside the AF box) against the old es and
-the new field/sharp2.py edge width w, both measured on the AF box of each frame.
+the new analysis-scripts/fieldlib/sharp2.py edge width w, both measured on the AF box of each frame.
 
 Writes anchor2_joined.csv next to this script and prints repeat agreement, the
 rating mix, and AUCs: sharp vs slight+soft (the focus question), and sharp vs

@@ -120,8 +120,8 @@ median ISO is 3,200–6,400, and 27–58 % of bursts are at ≥ 6,400.
 
 ## 4. Did the screen validation of `es` cover noisy frames? No.
 
-- `field/validate_screen.py` joins af_field's blind output with af_bird's strip ground truth,
-  `err_box_dof = (z_focus − z_box) / (DOF/2)` (`field/validate_screen.py:69`). It has no ISO or noise stratum (grep finds
+- `analysis-scripts/fieldlib/validate_screen.py` joins af_field's blind output with af_bird's strip ground truth,
+  `err_box_dof = (z_focus − z_box) / (DOF/2)` (`analysis-scripts/fieldlib/validate_screen.py:69`). It has no ISO or noise stratum (grep finds
   no `iso`). Its 31,286 stills are exactly batches 4–7 and 10–15, and 1,692 + 4,781 + 3,124 + 5,100 + 5,653 + 2,484 +
   3,589 + 1,332 + 584 + 2,947 = 31,286. **The ISO range covered is 800–2,000**, a one-stop contrast that the per-batch
   AUCs don't separate from the page and layout changes.

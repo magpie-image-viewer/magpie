@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Dump the per-edge-point widths of field/sharp2.focus for the cached screen crops at each noise level,
+"""Dump the per-edge-point widths of analysis-scripts/fieldlib/sharp2.focus for the cached screen crops at each noise level,
 so that any summary statistic (median, low percentiles, strongest edges, width at a fixed edge length)
 can be evaluated offline.
 
@@ -20,8 +20,9 @@ import pandas as pd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, '<repo>')
+sys.path.insert(0, '<repo>/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
 import evalset as E                               # noqa: E402
-from field import sharp2 as S2                    # noqa: E402
+import sharp2 as S2                    # noqa: E402
 
 KW = {}
 CLUT_S = 4.0

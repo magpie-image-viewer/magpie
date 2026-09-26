@@ -7,7 +7,8 @@ import sys
 import numpy as np
 import pandas as pd
 sys.path.insert(0, '<repo>')
-from field import sharp2 as S2   # noqa: E402
+sys.path.insert(0, '<repo>/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
+import sharp2 as S2   # noqa: E402
 
 for nm in ('park1', 'gdrive0924'):
     f = pd.read_csv(f'<repo>/field/{nm}/frames.csv', low_memory=False)

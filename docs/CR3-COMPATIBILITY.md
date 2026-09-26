@@ -127,7 +127,7 @@ Nothing in the file is a JPEG. Here is what each part of the code does with such
 ## Checks
 
 - `analysis-scripts/cr3compat/check_samples.py [SAMPLES_DIR]` runs the sample checks: reader, fastmeta against exiftool (strict and partial), the viewer's pool worker and the preview. It prints the per-body table. Without samples it exits 0 with a message.
-- `analysis-scripts/cr3compat/check_imports.py` checks that the viewer's import closure contains nothing from `core/` or `analysis-scripts/`.
+- `tools/check_imports.py` checks that the viewer's import closure contains nothing from `core/` or `analysis-scripts/`.
 - The R5 Mark II test set (914 frames) was also checked:
   - `analysis-scripts/pyopt/check_fastmeta.py` with ExifTool 13.59: 914 identical, 0 fallbacks.
   - `read_cr3` output and the numpy, python and cpp box backends: identical rows before and after these changes.

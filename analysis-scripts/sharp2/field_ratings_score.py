@@ -7,7 +7,7 @@ of $R52_RAWS/park1/<dir>/<file> with af_bird.read_cr3, take field/sharp.py regio
 field/tjdec.py (the same path as field_check.py and af_field.py), and run the candidates on (crop, box in crop pixels).
 
 Candidates (--cands REGEX over the names): 'old' (sharp.measures box_es25/40/60: a sanity check, box_es60 must reproduce
-frames.csv), every entry of evalset.grid(--grid), and 'sharp2' = field/sharp2.py focus() when that file exists.
+frames.csv), every entry of evalset.grid(--grid), and 'sharp2' = analysis-scripts/fieldlib/sharp2.py focus() when that file exists.
 Output: one row per frame (dir, file) with one column per candidate x returned numeric value, named
 '<cand>.<key>' (e.g. old.box_es60, sharp2.w). Width-type values (w, w25, w10, wamp: lower = sharper) need --flip in
 field_ratings_eval.py.
@@ -24,6 +24,7 @@ import pandas as pd
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = '<repo>'
 sys.path.insert(0, HERE); sys.path.insert(0, REPO)
+sys.path.insert(0, '<repo>/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
 from core import af_bird                          # noqa: E402
 from field import sharp, tjdec          # noqa: E402
 
@@ -42,7 +43,7 @@ def cand_list(rx, grid):
     except Exception as e:          # the candidate module is another analyst's work in progress
         print('evalset.grid unavailable:', repr(e), file=sys.stderr)
     if os.path.exists(os.path.join(REPO, 'field', 'sharp2.py')) and re.search(rx, 'sharp2'):
-        from field import sharp2 as S2
+        import sharp2 as S2
         g.append(('sharp2', S2.focus, {}))
     return g
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Screen check of the proposed verdict rule (field/sharp2.rate): es (sharp.py box_es60) >= ES_CUT is
+"""Screen check of the proposed verdict rule (analysis-scripts/fieldlib/sharp2.rate): es (sharp.py box_es60) >= ES_CUT is
 sharp; where es is NaN (box has too little local contrast for sharp.py's floor of 60 grey levels) the
 sharp2 width w_at25 <= W_CUT decides. Compared with es alone (NaN = not sharp). In focus = |err| <= 1 DOF/2,
 out = |err| > 2. Balanced accuracy per stress level, paired difference with a takeoff cluster bootstrap.
@@ -11,8 +11,9 @@ import numpy as np
 import pandas as pd
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, '<repo>')
+sys.path.insert(0, '<repo>/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
 import stats                                  # noqa: E402
-from field import sharp2 as S2                # noqa: E402
+import sharp2 as S2                # noqa: E402
 
 C = '$R52_DATA/_sharp2_cache'
 FILES = {'dev': (('pts_all_v1.pkl', 'pts_dev_clut.pkl'), ('ev_dev3.pkl', 'ev_dev_clut_old.pkl')),

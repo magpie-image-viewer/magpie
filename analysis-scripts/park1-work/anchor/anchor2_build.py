@@ -9,7 +9,7 @@ Items (park1 single-box frames, at most one per burst per stratum, none of the
 round-1 frames):
   - 112 stratified: ISO band (4) x box kind (head square / body rectangle) x box
     motion (box speed below / above the median), 7 per cell;
-  - 28 where the old es and the new field/sharp2.py width disagree most (ranks),
+  - 28 where the old es and the new analysis-scripts/fieldlib/sharp2.py width disagree most (ranks),
     from a stratified pool of 480 frames;
   - 10 repeats under new IDs.
 Key -> park1-blindkey/anchor2/anchor2_key.csv; images -> park1-work/anchor2_items/.
@@ -21,8 +21,10 @@ from concurrent.futures import ProcessPoolExecutor
 
 REPO = '<repo>'
 sys.path.insert(0, REPO)
+sys.path.insert(0, '<repo>/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
 from core import af_bird
-from field import tjdec, sharp, sharp2
+from field import tjdec, sharp
+import sharp2
 
 RAW = $R52_RAWS/park1'
 VIEW = '<scratch>'

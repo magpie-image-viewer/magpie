@@ -16,7 +16,7 @@ Selection (R52_DET_BACKEND):
 ncnn model: the ONNX model's stem plus .ncnn.param / .ncnn.bin in the same folder
 (yolo11m-seg.onnx -> yolo11m-seg.ncnn.param, yolo11m-seg.ncnn.bin), or R52_NCNN_MODEL
 (path to the .param file; the .bin next to it). The .param is a pnnx dynamic-shape
-export with the anchor decode removed (field/det_export_ncnn.py): it exposes the raw
+export with the anchor decode removed (tools/det_export_ncnn.py): it exposes the raw
 head blobs (dist, cls0-2, coef0-2, proto) and decode_raw() rebuilds exactly the ONNX
 model's output0 (cx, cy, w, h, 80 class scores, 32 mask coefficients per anchor) and
 output1 (protos).

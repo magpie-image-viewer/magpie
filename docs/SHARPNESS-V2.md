@@ -1,6 +1,6 @@
 # Sharpness v2: an absolute, noise-robust focus measure for the AF box
 
-Date: 2026-09-25. Code: `field/sharp2.py` (new). Analysis scripts: `analysis-scripts/sharp2/`.
+Date: 2026-09-25. Code: `analysis-scripts/fieldlib/sharp2.py` (new). Analysis scripts: `analysis-scripts/sharp2/`.
 Caches and all raw outputs: `$R52_DATA/_sharp2_cache/` (called `$C` below).
 `field/sharp.py`, `af_field.py` and the other listed files are unchanged.
 
@@ -27,14 +27,14 @@ Caches and all raw outputs: `$R52_DATA/_sharp2_cache/` (called `$C` below).
   The sharp2 width cut does not transfer: balanced accuracy 0.61 [0.52, 0.70].
 - **Proposal:** keep `es` (box_es60) as the primary field sharpness score, with the absolute cut 0.187.
   Use sharp2 only where `es` is NaN (a low-contrast box, 1.5–5 % of field frames) and label those
-  frames "thin-evidence". `field/sharp2.py rate()` implements this.
+  frames "thin-evidence". `analysis-scripts/fieldlib/sharp2.py rate()` implements this.
 
 ## 1. Data
 
 **Screen ground-truth set.** Script: `analysis-scripts/sharp2/build_set.py`. Output: `$C/set.pkl`, with crops in `$C/crops/`.
 
 Frame selection:
-- af_field blind-validation frames of batches 4, 5, 6, 7 and 10–15, joined to the GT with `field.validate_screen.load`;
+- af_field blind-validation frames of batches 4, 5, 6, 7 and 10–15, joined to the GT with `validate_screen.load` (analysis-scripts/fieldlib);
 - single AF box, status and focus_state ok, AF overlap ≥ 0.25.
 
 Error measure and labels:
@@ -248,7 +248,7 @@ The gdrive frames are keepers, yet only 38 % of the +2× frames and 43 % of the 
 0.187. The screen cut is probably too strict for slower or longer optics. This is a lead: there are no
 ratings on gdrive.
 
-## 5. Rating proposal (`field/sharp2.py rate(o, es)`)
+## 5. Rating proposal (`analysis-scripts/fieldlib/sharp2.py rate(o, es)`)
 
 | verdict | condition | status |
 |---|---|---|
