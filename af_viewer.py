@@ -103,6 +103,24 @@ NOBOX_COLS = dict(mbox='', **{k: np.nan for k in ('box_es25', 'box_es40', 'box_e
 LIB_COLS = [cppmodel.PREFIX + k for k in ('es_c50', 'es_n50', 'tiles_c', 'tiles_total', 'ob_med', 'ob_q25', 'ob_n',
                                           'noise_ref', 'tx_ok', 'p_tex')]
 FRAME_COLS += LIB_COLS
+# subject sources (docs/superpowers/specs/2026-09-26-subject-mode-design.md): every source's AF-box-mode subject
+# features and Subject-mode features (journal and cache rows), the columns the page reads per source (subject
+# box, confidence, box offset, sharpest zone, qualifying tiles), and the six bands (cppmodel.BAND_KEYS)
+SOURCES = focus_abs.SOURCES
+SRC_COLS = {s: list(focus_abs.src_cols(s).values()) + list(focus_abs.sm_cols(s).values())
+            + (['hs_fallback', 'hs_fconf'] if s == 'hybrid' else []) for s in SOURCES}
+SRC_V = frame.source_versions()
+SRC_NAME = {'camera': 'Camera', 'yolo': 'YOLO', 'hybrid': 'Hybrid'}
+PAGE_SRC_COLS = []
+for _s in SOURCES:
+    _c, _m = focus_abs.src_cols(_s), focus_abs.sm_cols(_s)
+    PAGE_SRC_COLS += [_c['subj_box'], _c['fa_s_conf'], _c['fa_s_off'], _c['fa_s_iou'], _m['sm_zone'], _m['sm_tiles_q']]
+PAGE_SRC_COLS = [c for c in dict.fromkeys(PAGE_SRC_COLS) if c not in FRAME_COLS]
+FRAME_COLS += PAGE_SRC_COLS
+BAND_KEYS = cppmodel.BAND_KEYS
+# ratings snapshot: the active mode and source, the six bands, and the other sources' features (appended last)
+RATE_SRC_COLS = [c for s in ('camera', 'hybrid') for c in SRC_COLS[s]] + list(focus_abs.sm_cols('yolo').values())
+RATE_COLS_SUBJECT = ['mode', 'source'] + [f'{x}_{k}' for k in BAND_KEYS for x in ('band', 'p')] + RATE_SRC_COLS
 BURST_COLS = ['burst', 'first_file', 'last_file', 'start', 'n', 'dur_ms', 'fps', 'servo', 'case', 'ts', 'ad', 'area',
               'subject', 'eye', 'drive', 'shutter', 'lens', 'fl', 'fnum', 'exp_s', 'iso', 'floor', 'es_ref',
               'ref_scope', 'single', 'head_share', 'sharp', 'sharp_of_tracked', 'band_sharp', 'band_likely', 'band_wrong', 'soft', 'motion', 'bg', 'lost',
@@ -131,6 +149,8 @@ RATE_COLS += ['box_backend'] + SCALE_COLS
 # combined ratings (blurscale.RATING_COLS): grade, tags (semicolon-joined, blurscale.TAGS order) and the optional
 # focus point in image pixels; appended last, so a file from before only gets a longer header line again
 RATE_COLS += list(blurscale.RATING_COLS)
+# Subject mode: appended after those, so an existing file again only gets a longer header line
+RATE_COLS += [c for c in RATE_COLS_SUBJECT if c not in RATE_COLS]
 
 
 def set_state_dir(d):
@@ -195,6 +215,42 @@ def rescore(df):
                 pb[i] = boxbackend.rescore_row(dict(r, box_backend='cpp'))
     df['fa_p'] = [p for p, _ in pb]
     df['fa_band'] = [b for _, b in pb]
+    source_bands(df, pb)
+
+
+def source_bands(df, pb_yolo):
+    """the six bands (cppmodel.BAND_KEYS) as columns p_<key> / b_<key>: the AF-box mode per source (YOLO: the
+    band rescore just computed; Camera / Hybrid: the same rule with their own subject columns and p_bird
+    coefficients, cppmodel.P_COEF_SRC), and the Subject mode per source (cppmodel.classify_subject). A source
+    the row does not carry gets the box-only band in the AF-box mode and nodata in the Subject mode; frames
+    without a single AF box get nodata in both."""
+    n = len(df)
+    single = (df.af_mode == 'single').to_numpy()
+    cpp = ((df['box_backend'] == 'cpp').to_numpy() if 'box_backend' in df else np.zeros(n, bool)) & single
+    need = [c for c in df.columns if c.startswith(cppmodel.PREFIX) or c.startswith('fa_') or c in ('iso', 'af_mode')
+            or any(c in SRC_COLS[s] for s in SOURCES)]
+    recs = df[need].to_dict('records')
+    out = {k: ([math.nan] * n, ['nodata'] * n) for k in BAND_KEYS}
+    out['box.yolo'] = ([p for p, _ in pb_yolo], [b for _, b in pb_yolo])
+    for i, r in enumerate(recs):
+        if not single[i]:
+            continue
+        for src in SOURCES:
+            if src != 'yolo':
+                if cpp[i]:
+                    pb = cppmodel.classify_row(r, src)
+                else:
+                    v = cppmodel.src_row(r, src)
+                    num = lambda k, d=math.nan: fnum(v.get(k)) if math.isfinite(fnum(v.get(k))) else d
+                    pb = focus_abs.classify(num('fa_tile75'), num('fa_tiles'), num('fa_hf'), num('iso'), num('fa_ob'),
+                                            num('fa_obn', 0), num('fa_s_bb'), num('fa_s_bbn', 0), num('fa_s_cov'),
+                                            num('fa_s_ob25'), num('fa_s_bf25'), num('fa_s_conf'),
+                                            coef=cppmodel.P_COEF_SRC.get(src))
+                out['box.' + src][0][i], out['box.' + src][1][i] = pb
+            out['sub.' + src][0][i], out['sub.' + src][1][i] = cppmodel.classify_subject(r, src)
+    for k, (P, Bd) in out.items():
+        df['p_' + k] = P
+        df['b_' + k] = Bd
 
 
 def fnum(v):
@@ -204,33 +260,66 @@ def fnum(v):
         return math.nan
 
 
-def det_complete(r, mode):
-    """row r already has subject features that detector mode `mode` accepts: a journal row (s_mode) of the
-    exact mode, or of any mode when mode is 'fast'; a seed row without s_mode counts as exact when it has the
-    fa4 features (the detector ran: no bird, or the boundary edge fit is there)"""
+def entry_sources(e):
+    """subject sources a journal entry or cache row carries: its sources list; a row from before the subject
+    sources (YOLO features only, no list) carries YOLO when the detector ran on it"""
+    v = e.get('sources')
+    if isinstance(v, list):
+        return [x for x in SOURCES if x in v]
+    return ['yolo'] if math.isfinite(fnum(e.get('fa_s_conf'))) else []
+
+
+def merge_entry(old, e):
+    """journal entry e over the earlier entry old of the same sig: later values win per key; the sources
+    list, src_v and masks merge, so a Camera-only result and a later YOLO + Hybrid result add up"""
+    if not old:
+        return dict(e)
+    so, se = entry_sources(old), entry_sources(e)
+    out = dict(old)
+    for k, v in e.items():
+        if k in ('src_v', 'masks', 'ms') and isinstance(v, dict):
+            out[k] = {**(old.get(k) if isinstance(old.get(k), dict) else {}), **v}
+        elif k != 'sources':
+            out[k] = v
+    out['sources'] = [x for x in SOURCES if x in so or x in se]
+    return out
+
+
+def det_complete(r, mode, src='yolo'):
+    """row r already has the features of subject source src in their current version (SRC_V: the finder,
+    the detector model and the Subject-mode features), and for YOLO and Hybrid from a detector run that mode
+    `mode` accepts (s_mode 'exact', or any when mode is 'fast'). Rows from before the subject sources have
+    no src_v: their YOLO features lack the Subject mode, so every source counts as missing."""
+    if (r.get('src_v') or {}).get(src) != SRC_V[src]:
+        return False
+    if src == 'camera':
+        return True
     m = r.get('s_mode')
-    if m:
-        return m == 'exact' or mode == 'fast'
-    c = fnum(r.get('fa_s_conf'))
-    if not math.isfinite(c):
-        return False                        # detector not run
-    return c == 0 or math.isfinite(fnum(r.get('fa_s_bf25'))) or fnum(r.get('fa_s_bfn')) > 0
+    return m == 'exact' or (mode == 'fast' and bool(m))
 
 
 def apply_det(r, e):
-    """put the subject features of journal entry e into frame row r"""
-    for k in SUBJ_COLS:
+    """put the subject features of journal entry e into frame row r: every source e carries (an entry from
+    before the subject sources: the YOLO columns), with the masks, src_v and the detector mode"""
+    srcs = entry_sources(e)
+    cols = [c for x in srcs for c in SRC_COLS[x]] if isinstance(e.get('sources'), list) else SUBJ_COLS
+    for k in cols:
         v = e.get(k)
-        if k == 'subj_box':
+        if k in ('subj_box', 'cs_box', 'hs_box') or k.endswith('sm_zone'):
             r[k] = v if isinstance(v, str) else ''
         else:
             r[k] = np.nan if v is None or v == '' else v
-    r['s_mode'] = e.get('mode')
+    if 'mode' in e:
+        r['s_mode'] = e.get('mode')
+    if isinstance(e.get('sources'), list):
+        r['sources'] = [x for x in SOURCES if x in srcs or x in (r.get('sources') or [])]
+        r['src_v'] = {**(r.get('src_v') or {}), **(e.get('src_v') or {})}
+        r['masks'] = {**(r.get('masks') or {}), **(e.get('masks') or {})}
 
 
 class Journal:
-    """detector results as append-only JSON lines (sig, mode, backend, s_model, subject features); the last line
-    per sig wins. The viewer applies it over the seed caches on start, so a result survives restarts and is
+    """detector results as append-only JSON lines (sig, mode, backend, s_model, subject features); the lines of
+    a sig merge in order (merge_entry: later values win, the sources add up). The viewer applies it over the seed caches on start, so a result survives restarts and is
     never shadowed by a seed row (field/park1/cache.json sorts after field/_viewer/cache.json)."""
 
     def __init__(self, path):
@@ -245,7 +334,7 @@ class Journal:
                         self.bad += bool(line.strip())
                         continue
                     if isinstance(e, dict) and isinstance(e.get('sig'), str):
-                        self.cur[e['sig']] = e
+                        self.cur[e['sig']] = merge_entry(self.cur.get(e['sig']), e)
 
     def add(self, e):
         line = (json.dumps(clean(e), allow_nan=False) + '\n').encode()
@@ -259,7 +348,7 @@ class Journal:
                     if self.fh.read(1) != b'\n':
                         self.fh.write(b'\n')
             self.fh.write(line)
-            self.cur[e['sig']] = e
+            self.cur[e['sig']] = merge_entry(self.cur.get(e['sig']), e)
             self.unflushed += 1
             if self.unflushed >= 50 or time.time() - self.t_flush > 5:
                 self._flush()
@@ -387,6 +476,25 @@ def parse_rating(q, fr=None):
             return 'focus point outside the frame'
         fp = (float(fp[0]), float(fp[1]))
     return grade, tags, fp
+
+
+def rate_snapshot(fr, row, q):
+    """the frame dict a rating snapshot records: the page's frame (fr), the other sources' features from the
+    cache row, the six bands (band_<key>, p_<key>) and the page's active mode and source"""
+    if fr is None:
+        return None
+    out = dict(fr)
+    for k in RATE_SRC_COLS:
+        if k not in out and row is not None:
+            v = row.get(k)
+            out[k] = v if isinstance(v, str) or v is None else jsonable(v)
+    for k, v in (fr.get('bands') or {}).items():
+        if k in BAND_KEYS and isinstance(v, list) and len(v) >= 2:
+            out['p_' + k], out['band_' + k] = v[0], v[1]
+    m, src = q.get('mode'), q.get('source')
+    out['mode'] = m if m in ('box', 'sub') else ''
+    out['source'] = src if src in SOURCES else ''
+    return out
 
 
 class BlurScale:
@@ -842,6 +950,20 @@ class Store:
         self.refreshing = set()                 # sigs being re-analysed with the active box backend
         self.det_pool, self.det_event, self.det_target, self.opened = None, threading.Event(), None, []
         self.closing = False                # set at exit: the detector loop stops submitting
+        # subject sources: Camera runs on the CPU (box worker pool) whenever libsharp has the Subject-mode calls;
+        # YOLO and Hybrid run in the detector pool; src_why: why a source cannot run in this viewer
+        from field import subject_cpu
+        self.cam_ok = subject_cpu.available()
+        det_why = {'disabled': 'detector turned off (--detector off)', 'nojobs': 'detector pass off (--det-jobs 0)',
+                   'unavailable': 'no detector in this Python (start the viewer with the detector venv)'}.get(det_off, '')
+        self.src_why = {}
+        if not self.cam_ok:
+            self.src_why['camera'] = 'libsharp without the Subject-mode calls: ' + (subject_cpu.library_status() or 'not found')
+        if det_off or not det_jobs:
+            self.src_why['yolo'] = det_why or 'detector pass off'
+        if 'yolo' in self.src_why or 'camera' in self.src_why:
+            self.src_why['hybrid'] = self.src_why.get('yolo') or self.src_why['camera']
+        self.cam_pool_jobs = 2 * jobs
         t0 = time.time()
         seeds = sorted(glob.glob(os.path.join(HERE, 'field', '*', 'cache.json')))
         if CACHE_PATH not in seeds and os.path.isfile(CACHE_PATH):
@@ -870,7 +992,7 @@ class Store:
               f"{f', {self.journal.bad} unreadable lines skipped' if self.journal.bad else ''} ({JOURNAL_PATH})",
               file=sys.stderr)
         threading.Thread(target=self._score_loop, daemon=True).start()
-        if self.det_jobs:
+        if self.det_jobs or self.cam_ok:
             threading.Thread(target=self._det_loop, daemon=True).start()
 
     # ---- paths ----
@@ -907,9 +1029,11 @@ class Store:
             st = dict(state='running', paths=paths, sigs=None, sigs_now=[], done=0, total=len(paths),
                       t0=time.time(), frames=[], bursts=[], fmap={}, frev={}, rev=0, forder=[], orev=0, geo={}, err=None, analysed=0,
                       dirty=False, t_score=0.0, score_lock=threading.Lock(),
-                      det=dict(state='waiting' if self.det_jobs else 'off', done=0, total=0, err=0),
+                      det=dict(state='waiting' if self.det_jobs or self.cam_ok else 'off', done=0, total=0, err=0),
+                      src={x: dict(state='off' if x in self.src_why else 'waiting', done=0, total=0, err=0)
+                           for x in SOURCES}, todo_cam={},
                       box=dict(state='waiting', done=0, total=0),
-                      order=None, todo={}, ptr=0, cursor=(st or {}).get('cursor'), inflight=0)
+                      order=None, todo={}, ptr=0, ptr_cam=0, cursor=(st or {}).get('cursor'), inflight=0)
             self.folders[d] = st
         threading.Thread(target=self._run, args=(d, st), daemon=True).start()
         return st
@@ -932,7 +1056,7 @@ class Store:
             st['cursor'] = name
             if st['order']:
                 try:
-                    st['ptr'] = st['order'].index(name)
+                    st['ptr'] = st['ptr_cam'] = st['order'].index(name)
                 except ValueError:
                     pass
         self.open(d)
@@ -1039,7 +1163,8 @@ class Store:
                     if 'error' not in r:
                         r = compact(r)
                         if old is not None and not math.isfinite(fnum(r.get('fa_s_conf'))):
-                            for k in SUBJ_COLS + ['s_mode']:
+                            for k in dict.fromkeys(SUBJ_COLS + [c for x in SOURCES for c in SRC_COLS[x]]
+                                                   + ['s_mode', 'sources', 'src_v', 'masks']):
                                 if k in old:
                                     r[k] = old[k]
                         e = self.journal.cur.get(s)
@@ -1111,10 +1236,11 @@ class Store:
     def score(self, rows, errs):
         if not rows:
             return self.merge_errors([], errs), [], {}
-        if self.det_off == 'disabled':          # --detector off: box-only bands, for any subject (rows are copies)
+        if self.det_off == 'disabled':          # --detector off: no YOLO / Hybrid (rows are copies), so the YOLO
+            blank = list(dict.fromkeys(SUBJ_COLS + SRC_COLS['yolo'] + SRC_COLS['hybrid']))   # AF-box band is box only
             for r in rows:
-                for k in SUBJ_COLS:
-                    r[k] = '' if k == 'subj_box' else np.nan
+                for k in blank:
+                    r[k] = '' if k in ('subj_box', 'hs_box') or k.endswith('sm_zone') else np.nan
                 r['s_mode'] = None
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
@@ -1139,16 +1265,41 @@ class Store:
         fr.loc[ok, 'rank'] = key[ok].groupby(fr.burst[ok]).rank(ascending=False, method='first')
         fr['n_ranked'] = fr.burst.map(fr[ok].groupby('burst').size()).fillna(0)
         best = fr[fr['rank'] == 1].set_index('burst').file
+        # the six bands (source_bands): each ranked within its burst as above; frames without a single AF box are
+        # lost in every band, as in B.verdicts; the page projects the active key into band / fa_p / rank
+        lost = (fr.af_mode != 'single').to_numpy()
+        kb, kbest, kcnt = {}, {}, {}
+        for k in BAND_KEYS:
+            pk = pd.to_numeric(fr['p_' + k], errors='coerce')
+            bk = pd.Series(np.where(lost, 'lost', fr['b_' + k].fillna('nodata').astype(str)), index=fr.index)
+            okk = (~lost) & pk.notna().to_numpy()
+            rk = pd.Series(np.nan, index=fr.index)
+            rk[okk] = (pk - (bk == 'wrongpart'))[okk].groupby(fr.burst[okk]).rank(ascending=False, method='first')
+            nk = fr.burst.map(fr[okk].groupby('burst').size()).fillna(0)
+            kb[k] = (pk.to_numpy(), bk.to_numpy(), rk.to_numpy(), nk.to_numpy())
+            kbest[k] = fr[rk == 1].set_index('burst').file
+            kcnt[k] = pd.DataFrame(dict(burst=fr.burst, b=bk)).groupby('burst').b.value_counts().unstack(fill_value=0)
         frames = []
-        for r in fr[FRAME_COLS + ['n', 'rank', 'n_ranked']].to_dict('records'):
-            frames.append(clean(r))
+        for i, r in enumerate(fr[FRAME_COLS + ['n', 'rank', 'n_ranked', 'sources']].to_dict('records')
+                              if 'sources' in fr else fr[FRAME_COLS + ['n', 'rank', 'n_ranked']].to_dict('records')):
+            r = clean(r)
+            if not isinstance(r.get('sources'), list):
+                r['sources'] = []
+            r['bands'] = {k: [jsonable(v[0][i]), v[1][i], jsonable(v[2][i]), int(v[3][i])] for k, v in kb.items()}
+            frames.append(r)
         frames = self.merge_errors(frames, errs)
         bursts = []
         for b in bu[[c for c in BURST_COLS if c in bu.columns]].to_dict('records'):
             b = clean(b)
             b['best'] = best.get(b['burst'])
+            bb = {}
+            for k in BAND_KEYS:
+                c = kcnt[k].loc[b['burst']] if b['burst'] in kcnt[k].index else {}
+                bb[k] = dict(best=kbest[k].get(b['burst']), sharp=int(c.get('sharp', 0)), likely=int(c.get('likely', 0)),
+                             wrong=int(c.get('wrongpart', 0)))
+            b['bands'] = bb
             bursts.append(b)
-        geo = {g['file']: g for g in af_field.det_geometry(fr)} if self.det_jobs else {}
+        geo = {g['file']: g for g in af_field.det_geometry(fr)} if self.det_jobs or self.cam_ok else {}
         return frames, bursts, geo
 
     @staticmethod
@@ -1178,57 +1329,102 @@ class Store:
             out.append(f)
         return out + at[len(frames)] + tail
 
-    # ---- pass B: subject detector ----
+    # ---- pass B: subject sources ----
     def _det_setup(self, st):
-        """the folder's single-box frames that still need the detector (in the current mode), in name order"""
-        if not self.det_jobs:
+        """the folder's single-box frames that still need a subject source (in its current version and, for YOLO
+        and Hybrid, the detector mode), in name order: todo_cam for Camera (CPU pool), todo for YOLO + Hybrid
+        (detector pool); per source counters for the page"""
+        if not (self.det_jobs or self.cam_ok):
             return
+        det_srcs = [x for x in ('yolo', 'hybrid') if x not in self.src_why]
         with self.lock:
             order = [os.path.basename(p) for p in st['paths']]
-            todo, n_ok = {}, 0
+            todo, todo_cam = {}, {}
+            done = dict.fromkeys(SOURCES, 0)
+            n_geo = 0
             for name, s in zip(order, st['sigs_now']):
                 g, r = st['geo'].get(name), self.cache.get(s)
                 if g is None or r is None or 'error' in r:
                     continue
-                if det_complete(r, self.det_mode):
-                    n_ok += 1
+                n_geo += 1
+                for x in SOURCES:
+                    done[x] += det_complete(r, self.det_mode, x)
+                if self.cam_ok and not det_complete(r, self.det_mode, 'camera'):
+                    todo_cam[name] = (s, g, ('camera',))
+                need = tuple(x for x in det_srcs if not det_complete(r, self.det_mode, x))
+                if need:
+                    todo[name] = (s, g, need)
+            st['order'], st['todo'], st['todo_cam'] = order, todo, todo_cam
+            st['ptr'] = st['ptr_cam'] = order.index(st['cursor']) if st['cursor'] in order else 0
+            now = time.time()
+            for x in SOURCES:
+                if x in self.src_why:
+                    st['src'][x] = dict(state='off', done=done[x], total=n_geo, err=0, reason=self.src_why[x])
                 else:
-                    todo[name] = (s, g)
-            st['order'], st['todo'] = order, todo
-            st['ptr'] = order.index(st['cursor']) if st['cursor'] in order else 0
-            st['det'] = dict(state='running' if todo else 'done', done=n_ok, total=n_ok + len(todo), err=0,
-                             t0=time.time(), n0=n_ok, rate=None, eta=None)
+                    left = len(todo_cam) if x == 'camera' else sum(x in t[2] for t in todo.values())
+                    st['src'][x] = dict(state='running' if left else 'done', done=done[x], total=done[x] + left, err=0,
+                                        t0=now, n0=done[x], rate=None, eta=None)
+            st['det'] = self._det_view(st)
         self.det_event.set()
 
-    def _det_next(self):
-        """-> (state, name, sig, geometry) of the next frame for the detector: the target folder first, from
-        the page's current frame forward (wrapping at the end), then other opened folders; None when idle"""
+    @staticmethod
+    def _det_view(st):
+        """the second progress bar: the running phase (Camera first, then YOLO + Hybrid), else a summary"""
+        src = st['src']
+        run = [x for x in SOURCES if src[x]['state'] == 'running']
+        phase = ['camera'] if 'camera' in run else [x for x in ('yolo', 'hybrid') if x in run]
+        on = [x for x in SOURCES if src[x]['state'] != 'off']
+        pick = phase or on
+        if not pick:
+            return dict(state='off', done=0, total=0, err=0, label='')
+        x = pick[0]
+        d = src[x]
+        return dict(state='running' if phase else 'done', done=d['done'], total=d['total'],
+                    err=sum(src[y]['err'] for y in pick), rate=d.get('rate'), eta=d.get('eta'),
+                    label=' + '.join(SRC_NAME[y] for y in pick))
+
+    def _det_next(self, kind):
+        """-> (state, name, sig, geometry, sources) of the next frame for the Camera pass (kind 'cam') or the
+        detector pass ('det'): the target folder first, from the page's current frame forward (wrapping at the
+        end), then other opened folders; a folder's detector frames wait until its Camera pass is through.
+        None when idle."""
         with self.lock:
             for d in [self.det_target] + [x for x in reversed(self.opened) if x != self.det_target]:
                 st = self.folders.get(d)
-                if not st or st['state'] != 'done' or not st['todo']:
+                if not st or st['state'] != 'done' or st['order'] is None:
                     continue
-                order, todo, n = st['order'], st['todo'], len(st['order'])
+                todo = st['todo_cam'] if kind == 'cam' else st['todo']
+                if not todo or (kind == 'det' and st['todo_cam']):
+                    continue
+                order, n = st['order'], len(st['order'])
+                key = 'ptr_cam' if kind == 'cam' else 'ptr'
                 for k in range(n):
-                    i = (st['ptr'] + k) % n
+                    i = (st[key] + k) % n
                     if order[i] in todo:
-                        s, g = todo.pop(order[i])
-                        st['ptr'] = (i + 1) % n
+                        s, g, srcs = todo.pop(order[i])
+                        st[key] = (i + 1) % n
                         st['inflight'] += 1
-                        return st, order[i], s, g
+                        return st, order[i], s, g, srcs
         return None
 
     def _det_loop(self):
-        inflight, cap = {}, 2 * self.det_jobs
+        inflight = {}
+        caps = dict(cam=self.cam_pool_jobs if self.cam_ok else 0, det=2 * self.det_jobs)
         while not self.closing:
             try:
-                while len(inflight) < cap:
-                    job = self._det_next()
-                    if job is None:
-                        break
-                    if self.det_pool is None:
-                        self.det_pool = ProcessPoolExecutor(self.det_jobs, initializer=af_field._init, initargs=(None,))
-                    inflight[self.det_pool.submit(af_field.subject_work, job[3], True)] = job[:3]
+                for kind in ('cam', 'det'):
+                    while sum(v[5] == kind for v in inflight.values()) < caps[kind]:
+                        job = self._det_next(kind)
+                        if job is None:
+                            break
+                        if kind == 'cam':
+                            fut = self._box_pool().submit(af_field.subject_work, job[3], False, job[4])
+                        else:
+                            if self.det_pool is None:
+                                self.det_pool = ProcessPoolExecutor(self.det_jobs, initializer=af_field._init,
+                                                                    initargs=(None,))
+                            fut = self.det_pool.submit(af_field.subject_work, job[3], True, job[4])
+                        inflight[fut] = job + (kind,)
                 if not inflight:
                     self.journal.flush()
                     self.det_event.wait()
@@ -1236,46 +1432,65 @@ class Store:
                     continue
                 done, _ = futures_wait(list(inflight), timeout=1.0, return_when=FIRST_COMPLETED)
                 for fut in done:
-                    st, name, s = inflight.pop(fut)
+                    st, name, s, g, srcs, kind = inflight.pop(fut)
                     try:
                         res = fut.result()
                     except Exception as e:          # a worker died: the pool is broken, start a new one
                         res = dict(error=type(e).__name__)
-                        self.det_pool = None
-                    self._det_merge(st, s, res)
+                        if kind == 'det':
+                            self.det_pool = None
+                        else:
+                            with self.lock:
+                                self.pool = None
+                    self._det_merge(st, s, res, srcs)
             except Exception:
                 if self.closing:
                     return
                 traceback.print_exc()
                 time.sleep(1)
 
-    def _det_merge(self, st, s, res):
-        det = st['det']
+    def _det_merge(self, st, s, res, srcs):
         with self.lock:
             st['inflight'] -= 1
-            if res.get('error'):
-                det['err'] += 1
-            else:
+            got = [x for x in (res.get('sources') or []) if x in srcs]
+            for x in srcs:
+                if x not in got:
+                    st['src'][x]['err'] += 1
+            if got and not res.get('error'):
                 r = self.cache.get(s)
-                e = dict(sig=s, mode=self.det_mode, backend=res.get('backend', ''), s_model=res.get('s_model'),
-                         box_backend=boxbackend.row_backend(r) if r is not None else None,
-                         t=time.strftime('%Y-%m-%d %H:%M:%S'), **{k: res.get(k) for k in SUBJ_COLS})
+                e = dict(sig=s, box_backend=boxbackend.row_backend(r) if r is not None else None,
+                         t=time.strftime('%Y-%m-%d %H:%M:%S'), sources=got,
+                         src_v={x: res['src_v'][x] for x in got}, masks={x: res['masks'].get(x, '') for x in got},
+                         ms={x: res['ms'].get(x) for x in got})
+                for x in got:
+                    e.update({k: res.get(k) for k in SRC_COLS[x]})
+                if 'yolo' in got or 'hybrid' in got:
+                    e.update(mode=self.det_mode, backend=res.get('backend', ''), s_model=res.get('s_model'))
+                    self.det_backend = e['backend']
                 self.journal.add(e)
                 if r is not None:
-                    apply_det(r, e)
-                det['done'] += 1
-                self.det_backend = e['backend']
+                    apply_det(r, self.journal.cur[s])
+                for x in got:
+                    st['src'][x]['done'] += 1
                 st['dirty'] = True
-            el = time.time() - det['t0']
-            n = det['done'] + det['err'] - det['n0']
-            if el > 0 and n > 0:
-                det['rate'] = n / el
-                det['eta'] = (det['total'] - det['done'] - det['err']) / det['rate']
-            if not st['todo'] and st['inflight'] == 0:
-                det['state'] = 'done'
-                self.journal.flush()
-                print(f"detector: {det['done']}/{det['total']} frames, {det['err']} errors "
-                      f"({self.det_mode}, {self.det_backend})", file=sys.stderr)
+            now = time.time()
+            for x in srcs:
+                d = st['src'][x]
+                el, n = now - d.get('t0', now), d['done'] + d['err'] - d.get('n0', 0)
+                if el > 0 and n > 0:
+                    d['rate'] = n / el
+                    d['eta'] = max(0.0, (d['total'] - d['done'] - d['err']) / d['rate'])
+            left = {'camera': len(st['todo_cam'])}
+            for x in ('yolo', 'hybrid'):
+                left[x] = sum(x in t[2] for t in st['todo'].values())
+            for x in srcs:
+                d = st['src'][x]
+                if d['state'] == 'running' and not left[x] and d['done'] + d['err'] >= d['total']:
+                    d['state'] = 'done'
+                    self.journal.flush()
+                    print(f"subject source {x}: {d['done']}/{d['total']} frames, {d['err']} errors"
+                          f"{f' ({self.det_mode}, {self.det_backend})' if x != 'camera' else ''}", file=sys.stderr)
+            st['det'] = self._det_view(st)
 
     def save(self):
         with self.save_lock:
@@ -1346,8 +1561,13 @@ class H(BaseHTTPRequestHandler):
                 st = STORE.folder(d) if u.path == '/api/folder' else STORE.folders.get(d) or STORE.folder(d)
                 det = {k: v for k, v in st['det'].items() if k not in ('t0', 'n0')}
                 bx = STORE.box
+                src = {x: {k: v for k, v in st['src'][x].items() if k not in ('t0', 'n0')} for x in SOURCES}
+                for x in SOURCES:
+                    if STORE.src_why.get(x):
+                        src[x]['reason'] = STORE.src_why[x]
                 out = dict(dir=d, state=st['state'], done=st['done'], total=st['total'], err=st['err'], rev=st['rev'],
                            det=dict(det, mode=STORE.det_mode, backend=STORE.det_backend, reason=STORE.det_off),
+                           sources=src,
                            box=dict(st['box'], backend=bx['name'], requested=bx['requested'], reason=bx['reason']))
                 if u.path == '/api/folder':
                     # the frames analysed so far; with since=R only those whose output changed after rev R
@@ -1369,6 +1589,8 @@ class H(BaseHTTPRequestHandler):
                 return self.get_scale(u.path, q)
             if u.path in ('/api/libview', '/api/libview/img'):
                 return self.get_libview(u.path, q)
+            if u.path == '/api/subject':
+                return self.get_subject(q)
             if u.path == '/api/ratings':
                 d = STORE.allowed(q.get('d'), want_dir=True)
                 if not d:
@@ -1457,7 +1679,8 @@ class H(BaseHTTPRequestHandler):
             rt = parse_rating(q, fr)
             if isinstance(rt, str):
                 return self.json(dict(error='bad path or rating: ' + rt), 400)
-            row = RATES.add(p, *rt, q.get('shown'), fr, SCALE.record(p, fr, not q.get('shown')))
+            row = RATES.add(p, *rt, q.get('shown'), rate_snapshot(fr, STORE.cache.get(sig(p)), q),
+                            SCALE.record(p, fr, not q.get('shown')))
             return self.json(dict(ok=True, file=os.path.basename(p), rating=row['rating'], grade=row['grade'],
                                   tags=[t for t in row['tags'].split(';') if t],
                                   focus=[int(row['focus_x']), int(row['focus_y'])] if row['focus_x'] != '' else None))
@@ -1470,13 +1693,41 @@ class H(BaseHTTPRequestHandler):
             except Exception:
                 pass
 
+    def get_subject(self, q):
+        """GET /api/subject?p=FILE: every computed subject source of the frame: its mask outline (segments
+        [x0, y0, x1, y1] in image pixels along the packed mask's cell edges), subject box, confidence, box offset
+        and the Subject mode's sharpest zone (x0, y0, x1, y1 in image pixels)"""
+        from field import subject_cpu
+        p = STORE.allowed(q.get('p'))
+        if not p:
+            return self.json(dict(error='not under a root'), 403)
+        r = STORE.cache.get(sig(p))
+        if r is None or 'error' in r:
+            return self.json(dict(file=os.path.basename(p), sources={}))
+        out, masks = {}, r.get('masks') or {}
+        for x in SOURCES:
+            c, m = focus_abs.src_cols(x), focus_abs.sm_cols(x)
+            conf = fnum(r.get(c['fa_s_conf']))
+            if not math.isfinite(conf):
+                continue
+            z = parse_box(r.get(m['sm_zone']) or '')
+            out[x] = dict(conf=conf, box=parse_box(r.get(c['subj_box']) or ''), off=jsonable(fnum(r.get(c['fa_s_off']))),
+                          zone=z, outline=subject_cpu.mask_outline(masks.get(x, '')),
+                          fallback=int(fnum(r.get('hs_fallback')) == 1) if x == 'hybrid' else 0,
+                          current=det_complete(r, STORE.det_mode, x))
+        return self.json(dict(file=os.path.basename(p), sources=out))
+
     def get_libview(self, path, q):
-        """GET /api/libview?p=FILE&blind=0|1: what the C++ sharpness library sees in the frame's AF box (JSON; the
-        layers by URL); GET /api/libview/img?p=FILE&l=LAYER&k=KEY: one layer as PNG (field/libview.py)"""
+        """GET /api/libview?p=FILE&blind=0|1[&mode=subject&src=SOURCE]: what the C++ sharpness library sees in
+        the frame's AF box, or in Subject mode on source SOURCE's subject mask (JSON; the layers by URL);
+        GET /api/libview/img?p=FILE&l=LAYER&k=KEY[&mode=subject&src=SOURCE]: one layer as PNG (field/libview.py)"""
         t0 = time.perf_counter()
         p = STORE.allowed(q.get('p'))
         if not p:
             return self.json(dict(error='not under a root'), 403)
+        src = q.get('src') if q.get('mode') == 'subject' else None
+        if src is not None and src not in SOURCES:
+            return self.json(dict(error='unknown source'), 400)
         s = sig(p)
         key = libview.key_of(s)
         if path == '/api/libview/img':
@@ -1494,7 +1745,11 @@ class H(BaseHTTPRequestHandler):
             msg = 'not analysed yet' if row is None else 'the analysis could not read this frame'
             return self.json(dict(unavailable=msg, backend=backend, retry=row is None))
         try:
-            res, cached = LIBVIEW.get(s, lambda: libview.analyse(row, full_bytes(p)))
+            if src is None:
+                res, cached = LIBVIEW.get(s, lambda: libview.analyse(row, full_bytes(p)))
+            else:               # one cache entry per frame, mode and source (the mask differs per source)
+                res, cached = LIBVIEW.get(f'{s}|subject|{src}|{libview.key_of((row.get("masks") or {}).get(src, ""))}',
+                                          lambda: libview.analyse_subject(row, full_bytes(p), src))
         except libview.Unavailable as e:
             if path == '/api/libview/img':
                 return self.send(404, str(e), 'text/plain')
@@ -1504,7 +1759,8 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, libview.render_layer(res, q['l']), 'image/png', 'private, max-age=3600')
         out = libview.info(res, q.get('blind') == '1')
         out.update(file=os.path.basename(p), key=key, backend=backend, cached=cached,
-                   urls={n: f'/api/libview/img?p={quote(p)}&l={n}&k={key}' for n in libview.LAYERS})
+                   urls={n: f'/api/libview/img?p={quote(p)}&l={n}&k={key}' + (f'&mode=subject&src={src}' if src else '')
+                         for n in libview.LAYERS}, mode='subject' if src else 'box')
         out['ms'] = dict(out['ms'], server=round(1e3 * (time.perf_counter() - t0), 1))
         return self.json(out)
 
