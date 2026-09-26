@@ -1,54 +1,210 @@
-# R5 II AF research tools
+# r52: focus rating and AF research for Canon R5 Mark II raws
 
-Tools for measuring Canon EOS R5 Mark II Servo AF behaviour: on-screen bird-simulation tests, field shoots, and a browser CR3 viewer with a Canon AF overlay, focus rating and culling.
+r52 rates the focus and sharpness of Canon EOS R5 Mark II CR3 bursts, for any subject. It has three parts:
 
-## Documentation
+- **A browser viewer** (`af_viewer.py`). It shows every CR3 with the camera's AF boxes drawn on it, a focus band for each frame, bursts, your ratings and culling.
+- **A field tool** (`af_field.py`). It analyses folders of bursts on the command line and writes per-frame and per-burst tables and plots.
+- **AF research tools** (`core/`, `analysis-scripts/`). They measure Servo AF behaviour on on-screen test targets and on field shoots.
 
-- [docs/INSTALL.md](docs/INSTALL.md): installation on Linux and Windows (Python, requirements files, exiftool, libjpeg-turbo), running, troubleshooting.
-- [docs/research/README.md](docs/research/README.md): the AF research: overview, method, results, data, tools and the runbook for new TS and A/D tests.
-- [docs/viewer/README.md](docs/viewer/README.md): the AF viewer.
+Raw files are only ever read. Nothing in this repository writes, renames or moves a CR3.
 
-## Layout
+![Viewer mode: a frame with the AF box, the focus band and the AF panel](docs/viewer/img/viewer-mode.png)
+
+## Features
+
+- **AF overlay.** The camera's AF area, AF points and subject boxes, read from the maker notes, drawn on the embedded full-size JPEG.
+- **Focus bands.** Each frame gets a band (*sharp*, *likely*, *unsure*, *soft*, *no edge*, *wrong part sharp*, *lost*, *no data*) from a no-reference, noise-robust focus measurement. It needs no reference image and works for any subject. See [docs/viewer/FOCUS-MODEL.md](docs/viewer/FOCUS-MODEL.md).
+- **Two rating modes and three subject sources.** The *AF box* mode rates the subject inside the camera's AF box. The *Subject* mode rates the whole subject, wherever the box is. In Subject mode the subject comes from *Camera* (a CPU subject finder started from the camera's AF data), *YOLO* (an optional detector) or *Hybrid* (both). Key M switches the mode and key S cycles the source.
+- **Bursts.** Frames are grouped into bursts, and the best frame of each burst is marked with a star.
+- **Your own ratings.** Rate frames with keys 1 to 7 on a blur-size scale. The ratings go to a local CSV file (see [Ratings stay local](#ratings-stay-local)).
+- **Blind rating.** Hide the scores while you rate, so the model does not influence you.
+- **Blur-scale panel** (key R). It shows what each grade looks like and which focus miss it means.
+- **Library view.** It shows what the sharpness library measured: tiles, masks and the subject outline.
+- **EXIF readout** (key E).
+- **Culling.** C C copies the current frame into a cull folder of your choice.
+- **Fast analysis.** Analysis runs in worker processes, with optional compiled C kernels and an optional C++ sharpness library ([r52-sharplib](#relation-to-r52-sharplib)).
+
+| Browse grid | Library view |
+|---|---|
+| ![Browse grid with focus bands on the thumbnails](docs/viewer/img/browse-grid.png) | ![Library view with the measured tiles](docs/viewer/img/library-view.png) |
+| **Blur-scale panel** | **EXIF readout** |
+| ![Blur-scale panel with the grade swatches](docs/viewer/img/blur-scale.png) | ![EXIF readout of a frame](docs/viewer/img/viewer-exif-readout.png) |
+
+## Requirements
+
+| What | Needed for | Notes |
+|---|---|---|
+| Python 3.14 | everything | Tested with 3.14.7. Older versions are not tested. |
+| numpy, Pillow, pandas, matplotlib | everything | `requirements-research.txt`; `requirements-viewer.txt` includes it. |
+| libjpeg-turbo 3 (TurboJPEG) | viewer, `af_field.py` | Loaded through ctypes: `libturbojpeg.so.0` on Linux, `turbojpeg.dll` on `PATH` on Windows. Without it the per-frame analysis fails. |
+| exiftool 13.x | research tools; recommended for the viewer | The viewer reads the maker notes itself and falls back to a partial mode without exiftool. |
+| ffmpeg | optional | Previews of HDR PQ (HEVC) CR3 files in the viewer; required by `core/evf_analyze.py`. |
+| onnxruntime or ncnn, YOLO11 model files | optional | The YOLO and Hybrid subject sources. See [docs/getting-started/DETECTOR.md](docs/getting-started/DETECTOR.md). |
+| C compiler, CMake | optional | The compiled kernels in `field/native/`. |
+| r52-sharplib (`libsharp`) | optional | The fastest box backend, and the Camera and Hybrid subject sources. |
+
+No GPU is needed. scipy and scikit-learn are not used.
+
+## Install
+
+Short version for Linux. First install exiftool and libjpeg-turbo from your distribution (Arch: `perl-image-exiftool libjpeg-turbo`; Debian and Ubuntu: `libimage-exiftool-perl libturbojpeg0`). Then:
+
+```sh
+git clone <this repository> r52
+cd r52
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements-viewer.txt
+python -c "from field import tjdec; print(tjdec.available)"    # must print True
+```
+
+- Linux, with the optional parts: [docs/getting-started/INSTALL.md](docs/getting-started/INSTALL.md).
+- Windows: [docs/getting-started/WINDOWS.md](docs/getting-started/WINDOWS.md).
+- Environment variables and data folders: [docs/getting-started/CONFIGURATION.md](docs/getting-started/CONFIGURATION.md).
+- The optional subject detector: [docs/getting-started/DETECTOR.md](docs/getting-started/DETECTOR.md).
+- Full reference, troubleshooting and the research toolchain: [docs/INSTALL.md](docs/INSTALL.md).
+
+## Quick start
+
+Browse a folder of CR3 files, on this machine only:
+
+```sh
+python af_viewer.py /path/to/cr3s --host 127.0.0.1 --detector off
+```
+
+Open the URL it prints (`http://127.0.0.1:8052/` with the default port). `--detector off` skips the optional detector; the bands are then box-only and work for any subject. Leave it out once the detector is installed.
+
+On Linux and macOS, `viewer.sh` runs the viewer in the background, with a log and a PID file:
+
+```sh
+export R52_RAWS=/path/to/cr3s          # or pass the folders: ./viewer.sh start /path/a /path/b
+R52_HOST=127.0.0.1 ./viewer.sh start
+./viewer.sh status
+./viewer.sh log
+./viewer.sh stop
+```
+
+Options after `--` go to `af_viewer.py`, for example `./viewer.sh start -- --detector off`.
+
+Analyse a folder of bursts on the command line:
+
+```sh
+python af_field.py /path/to/cr3s --out "$R52_DATA/field/shoot1"
+```
+
+It writes `frames.csv`, `bursts.csv`, `summary.txt` and plots under the `--out` prefix, and caches per-file results in `cache.json` there. Keep bulk output outside the repository.
+
+> **LAN access.** `af_viewer.py` binds to `0.0.0.0` by default. Then anyone on the local network can read every file under the folders you pass. The server is read-only but has no access control. Use `--host 127.0.0.1` unless you want LAN access. See [USER-GUIDE: LAN access](docs/viewer/USER-GUIDE.md#lan-access).
+
+### Viewer options
+
+| Option | Default | Meaning |
+|---|---|---|
+| `ROOT ...` | required | Folders to browse (read only). |
+| `--host` | `0.0.0.0` | Bind address. `127.0.0.1` keeps it local. |
+| `--port` | `8052` | TCP port. |
+| `--ratings` | `field/_viewer/ratings_user.csv` | CSV file your ratings are appended to. |
+| `--cull-root` | none | Existing folder for C C copies. Saved in `field/_viewer/config.json`. |
+| `-j` | CPU count minus 2 | Analysis worker processes. |
+| `--det-mode` | `fast` | Detector pass: `fast` or `exact`. Saved. |
+| `--det-jobs` | depends on the backend | Detector worker processes. `0` stops the detector pass. |
+| `--detector` | `on` | `off`: no detector, box-only bands. |
+| `--box-backend` | `auto` | `auto`, `cpp`, `python` or `numpy`. Saved. |
+| `--state-dir` | `field/_viewer` | Folder for the cache, journal, config and cull log. |
+
+`af_field.py` takes the same `--box-backend` and `--detector` options. Every script prints its options with `-h`.
+
+## Configuration
+
+Nothing is tied to one machine. Data folders come from environment variables, which `field/paths.py` resolves.
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `R52_RAWS` | root folder of your CR3 raws (read only) | none |
+| `R52_DATA` | bulk working data: caches, model files, virtual environments | none |
+| `R52_BATCHES` | folder of new CR3 batches (read only) | none |
+| `R52_MODELS` | detector model folder | `$R52_DATA/_models`, else `<repo>/models` |
+| `R52_SHARPLIB` | r52-sharplib checkout, library file or build folder; `0` turns it off | `../r52-sharplib` next to this repository |
+| `R52_SCRATCH` | scratch folder for temporary output | the system temp folder |
+| `R52_REPO` | repository root | found from `field/paths.py` |
+| `R52_ROOTS` | `viewer.sh`: folders to browse, separated by `:` | `$R52_RAWS` |
+| `R52_PY` | `viewer.sh`: Python to run | a venv under `$R52_DATA`, `<repo>/.venv`, `python3` |
+| `R52_HOST`, `R52_PORT`, `R52_STATE` | `viewer.sh`: bind address, port, state folder | `0.0.0.0`, `8052`, `field/_viewer` |
+| `R52_BOX_BACKEND` | box backend when `--box-backend` is not given | the saved setting, else `auto` |
+| `R52_DETECTOR` | `on` or `off` when `--detector` is not given | `on` |
+| `R52_EXIFTOOL`, `R52_FFMPEG` | exiftool or ffmpeg to run (`R52_FFMPEG=0` turns HEVC decoding off) | found on `PATH` |
+
+The full list, including the detector and kernel variables, is in [docs/getting-started/CONFIGURATION.md](docs/getting-started/CONFIGURATION.md).
+
+## Rating modes and ratings
+
+- **Rating modes** (key M): *AF box* rates the subject inside the camera's AF box. *Subject* rates the whole subject. See [USER-GUIDE: Rating mode and subject source](docs/viewer/USER-GUIDE.md#rating-mode-and-subject-source) and [FOCUS-MODEL: Subject mode](docs/viewer/FOCUS-MODEL.md#subject-mode-and-subject-sources).
+- **Subject sources** (key S): *Camera* needs only the C++ library (any CPU). *YOLO* needs the detector. *Hybrid* needs both. A source that cannot run is greyed out, with the reason.
+- **Rating scale v2:** keys 1 to 4 set a grade by the blur size at 100 %: Sharp (at most 1.5 px), Slight (1.5 to 3 px), Soft (3 to 6 px), Very soft (more than 6 px). Keys 5 to 7 toggle the tags Motion, Wrong part in focus and No subject. Delete clears the rating. See [USER-GUIDE: Rating frames](docs/viewer/USER-GUIDE.md#rating-frames).
+- **Hidden scores** for blind rating: [USER-GUIDE: Hidden scores](docs/viewer/USER-GUIDE.md#hidden-scores-blind-rating).
+- **Culling** (C C): [USER-GUIDE: Culling](docs/viewer/USER-GUIDE.md#culling-c-c-copy).
+- **All keys:** [docs/viewer/KEYS.md](docs/viewer/KEYS.md).
+
+### Ratings stay local
+
+Your ratings go to `field/_viewer/ratings_user.csv`, or to the file given with `--ratings`. The viewer creates the file when you rate your first frame. The file is append-only: the last row for a frame wins. The whole `field/_viewer/` folder (ratings, cache, journal, config, cull log) is ignored by git, so your ratings do not enter the repository. Do not commit them: they hold your local file paths.
+
+Your own ratings are the only human ground truth in this project. The "blind raters" in the research documents are Claude agents; their ratings are agent ratings, not human ratings.
+
+## Repository layout
 
 | Path | What it holds |
 |---|---|
-| `af_viewer.py` | Browser CR3 viewer server (entry point). UI in `viewer/`. |
-| `af_field.py` | Field-shoot analysis CLI (entry point); also used by the viewer for per-frame analysis. |
-| `core/` | Screen-test library and CLIs: `af_bird.py` (CR3 decoding and screen ground truth), `af_compare.py`, `af_sim2.py`, the settings tests `af_depth.py`, `af_stall.py`, `af_twig.py`, `af_reversal.py`, `lens_fd.py` and `af_stats.py`, plus `evf_analyze.py` and `anchor_rate.py`. Standalone: no imports from `field/` or the viewer. |
-| `field/` | Viewer and af_field runtime package: CR3 reading (`cr3.py`, `cr3compat.py`, `fastmeta.py`, `meta.py`), JPEG decode (`tjdec.py`), per-frame analysis (`frame.py`, `fastframe.py`, `sharp.py`, `fastsharp.py`, `focus_abs.py`, `fastbox.py`), box backends (`boxbackend.py`, `cppbox.py`, `cppmodel.py`, `native/`), subject detector (`subject.py`, `det_backend.py`), bursts (`burst.py`), rating scale (`blurscale.py`), `report.py`. Only code the viewer or af_field runs lives here. |
-| `tools/` | Setup and maintenance tools, not imported at runtime: `det_export_ncnn.py` (makes the ncnn detector model files), `check_imports.py` (the separation check below). |
+| `af_viewer.py` | Browser viewer server (entry point). The page is in `viewer/`. |
+| `af_field.py` | Field-shoot analysis CLI (entry point). The viewer also uses it for per-frame analysis. |
+| `field/` | Runtime package of the viewer and `af_field.py`: CR3 reading, JPEG decoding, per-frame analysis, box backends, the subject detector, bursts, the rating scale, reports, and `paths.py`. |
+| `field/native/` | Optional C kernels (`r52fa.c`, `r52fb.c`) and their CMake build. |
 | `viewer/` | Viewer page (`index.html`) and the anchor-rating page (`anchor.html`). |
-| `test-pages/` | Pages the camera shoots on the monitor: `bird-sim2.html`, `bird-sim.html`, `evf-clock.html`, `af-target.html`. |
-| `docs/` | Findings, validations and handoffs. Start with `docs/HANDOFF.md` (research) and [docs/viewer/README.md](docs/viewer/README.md) (viewer). |
-| `analysis-scripts/` | Research, testing and reproducer scripts, kept as a record. `analysis-scripts/fieldlib/` holds the research modules other scripts import (`sharp2.py`, the edge-width measure; `validate_screen.py`, the screen validation of af_field). Outputs (images, CSVs, pickles) are not tracked; text results are. `analysis-scripts/park1-work/` holds copies of the scripts from `$R52_RAWS/park1-work/`, which stays the working copy next to its data. |
-| `.claude/` | Project agents and the CR3-analysis skill. |
+| `viewer.sh` | Starts, stops and checks the viewer in the background (Linux, macOS). |
+| `tools/` | Setup and check scripts, not imported at runtime: `check_imports.py`, `det_export_ncnn.py`. |
+| `core/` | Standalone screen-test research toolchain: `af_bird.py` (CR3 decoding and screen ground truth), `af_sim2.py`, `af_compare.py`, the settings tests and `evf_analyze.py`. It imports nothing from `field/` or the viewer. |
+| `test-pages/` | Pages the camera shoots on a monitor for the screen tests. |
+| `analysis-scripts/` | Research, testing and reproducer scripts, kept as a record. `analysis-scripts/fieldlib/` holds modules the other scripts import. |
+| `docs/` | Documentation: install, viewer, research findings and validations. |
+| `.claude/` | Claude Code agents and a skill for this repository. |
 
-Library modules are imported as `from core import af_bird` and `from field import ...` with the repo root on `sys.path`. Research scripts add `analysis-scripts/fieldlib` to `sys.path` as well and import `sharp2` or `validate_screen` from there.
+Run the scripts as files from the repository root (`python af_viewer.py ...`, `python core/af_bird.py ...`); no `PYTHONPATH` is needed.
 
-### Runtime and research separation
+The runtime (`af_viewer.py`, `af_field.py`, `field/`, `viewer/`) must not import `core/`, `analysis-scripts/` or `tools/`. `python tools/check_imports.py` checks this.
 
-- **Runtime:** `af_viewer.py`, `af_field.py`, `field/` and `viewer/`. This is everything the viewer and the field CLI load, and all of it ships with the viewer install (`requirements-viewer.txt`).
-- **Research, testing and reproducers:** `core/` (the standalone screen-test toolchain), `analysis-scripts/` (including `fieldlib/`), `test-pages/`. These may import from `field/`, never the other way round.
-- **Tools:** `tools/` holds setup and check scripts. The runtime does not import them.
-- `python3 tools/check_imports.py` follows every import of `af_viewer.py` and `af_field.py` and fails when one resolves to `core/`, `analysis-scripts/` or `tools/`. Run it after adding an import to runtime code, or before moving a module into `field/`.
+## Documentation
 
-## Running
+- [docs/viewer/README.md](docs/viewer/README.md): the viewer documentation index.
+- [docs/viewer/USER-GUIDE.md](docs/viewer/USER-GUIDE.md): how to use the viewer.
+- [docs/viewer/KEYS.md](docs/viewer/KEYS.md): keyboard reference.
+- [docs/viewer/FOCUS-MODEL.md](docs/viewer/FOCUS-MODEL.md): how the focus bands are computed, and how well they agree with ratings.
+- [docs/viewer/ARCHITECTURE.md](docs/viewer/ARCHITECTURE.md) and [docs/viewer/DEVELOPMENT.md](docs/viewer/DEVELOPMENT.md): internals and development.
+- [docs/CR3-COMPATIBILITY.md](docs/CR3-COMPATIBILITY.md): CR3 files from other Canon bodies.
+- [docs/research/README.md](docs/research/README.md): the AF research (method, results, data, tools, runbook).
+- [docs/HANDOFF.md](docs/HANDOFF.md): research handoff notes.
 
-```
-python3 af_viewer.py $R52_RAWS/park1 --port 8052 --host 0.0.0.0
-python3 af_field.py DIR --out PREFIX
-python3 core/af_bird.py DIR --out cr3/<batch>/bird
-python3 analysis-scripts/focus_abs/refit.py
-```
+## Using it with Claude Code
 
-`--host 0.0.0.0` makes every file under the viewer roots readable from the LAN; use `127.0.0.1` to keep it local.
+[CLAUDE.md](CLAUDE.md) gives coding agents the layout, the commands and the rules of this repository. `.claude/agents/` holds two agents for the AF research: `af-analyst` analyses a batch of screen-test CR3s, and `af-validator` reviews an analysis adversarially. `.claude/skills/r5ii-cr3-analysis/` is a skill with the CR3 analysis workflow. They are optional; nothing else needs them.
 
-`--cull-root DIR` (once; it is saved in `field/_viewer/config.json`) sets the existing folder the viewer's C C copies go into, on a drive with space; see [docs/viewer/USER-GUIDE.md](docs/viewer/USER-GUIDE.md#culling-c-c-copy).
+## Relation to r52-sharplib
 
-## Data (not tracked)
+r52-sharplib is the companion C++17 library, with a C ABI and a Python ctypes binding. It provides the sharpness features of the `cpp` box backend and the CPU subject finder behind the Camera and Hybrid subject sources. Clone it next to this repository, so that `../r52-sharplib` exists, and build it in Release mode. Or point `R52_SHARPLIB` at the library file or its build folder. Without it, the viewer picks the `python` or `numpy` backend and greys out Camera and Hybrid. See [docs/getting-started/INSTALL.md](docs/getting-started/INSTALL.md#optional-c-sharpness-library-r52-sharplib).
 
-- Raws are only ever read, never renamed, moved or written.
-- `cr3/`, `T*.mp4`, `field/park1/`, `field/gdrive0924/`, `field/validation/` stay in place and are ignored by git.
-- Bulk data and backups live on the external SSD under `r52/`, because `/home` is nearly full.
-- `field/_viewer/ratings_user.csv` (the user's own frame ratings from the viewer) is tracked; the viewer cache is not.
-- Blind-rating keys are CSVs and must never be copied into the repo.
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+r52 is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See [LICENSE](LICENSE).
+
+Copyright (C) 2026 Yaraslau Furman
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+The optional export tool `tools/det_export_ncnn.py` imports Ultralytics (AGPL-3.0). The YOLO11 model weights are under AGPL-3.0 or an Ultralytics enterprise license. Neither is part of this repository. See [NOTICE](NOTICE) for the dependency licenses.
+
+## Credits
+
+r52 builds on the work of others: ExifTool by Phil Harvey (maker-note tag tables), libjpeg-turbo, NumPy, Pillow, pandas, Matplotlib, ONNX Runtime, ncnn, Ultralytics YOLO11, the COCO dataset class list, and Laurent Clévy's CR3 format documentation. The full list, with licenses, is in [CREDITS.md](CREDITS.md).
