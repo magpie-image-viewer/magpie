@@ -21,17 +21,22 @@ import atexit, json, multiprocessing.util, os, shutil, struct, subprocess, tempf
 NUM_TAGS = ['ValidAFPoints', 'NumAFPoints', 'AFImageWidth', 'AFImageHeight', 'AFAreaWidths', 'AFAreaHeights',
             'AFAreaXPositions', 'AFAreaYPositions', 'FocusDistanceLower', 'FocusDistanceUpper',
             'Canon_0x4058', 'ExposureTime', 'ISO', 'FocalLength', 'FNumber', 'RollAngle', 'PitchAngle',
-            'SequenceNumber', 'RawBurstImageNum', 'MeasuredEV']
+            'SequenceNumber', 'RawBurstImageNum', 'MeasuredEV', 'ExposureCompensation']
 SETTING_TAGS = ['ServoAFCharacteristics', 'CaseAutoSetting', 'AFTrackingSensitivity', 'AFAccelDecelTracking',
                 'AFAreaMode', 'SubjectToDetect', 'EyeDetection', 'WholeAreaTracking', 'ContinuousDrive']
 TEXT_TAGS = ['SubSecDateTimeOriginal', 'LensModel', 'Model', 'FocusMode', 'ShutterMode', 'SubjectSwitching',
              'AIServoFirstImage', 'AIServoSecondImage', 'ActionPriority', 'InitialAFPointInServo',
              'ImageStabilization', 'Orientation', 'AFPointsInFocus', 'PictureStyle', 'Sharpness', 'HighISONoiseReduction',
-             'RFLensType'] + SETTING_TAGS
+             'RFLensType', 'CanonExposureMode', 'MeteringMode', 'WhiteBalance', 'Quality'] + SETTING_TAGS
+# tags that exist in more than one group: read from this group only (the JSON key stays the bare tag name),
+# so that exiftool and fastmeta report the same source (Canon maker notes; Exif IFD for the compensation)
+TAG_GROUP = {'ExposureCompensation': 'ExifIFD:', 'MeteringMode': 'Canon:', 'WhiteBalance': 'Canon:',
+             'CanonExposureMode': 'Canon:', 'Quality': 'Canon:'}
 
 
 def exif_args():
-    return ['-j', '-q', '-u'] + ['-' + t + '#' for t in NUM_TAGS] + ['-' + t for t in TEXT_TAGS]
+    g = lambda t: '-' + TAG_GROUP.get(t, '') + t
+    return ['-j', '-q', '-u'] + [g(t) + '#' for t in NUM_TAGS] + [g(t) for t in TEXT_TAGS]
 
 
 def exiftool_cmd():

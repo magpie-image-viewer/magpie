@@ -90,7 +90,7 @@ FRAME_COLS = ['file', 'burst', 'i', 't_ms', 'dt_ms', 'time', 'af_mode', 'af_boxe
               'InitialAFPointInServo', 'ImageStabilization', 'Orientation', 'PictureStyle', 'Sharpness',
               'HighISONoiseReduction', 'ServoAFCharacteristics', 'CaseAutoSetting', 'AFTrackingSensitivity',
               'AFAccelDecelTracking', 'AFAreaMode', 'SubjectToDetect', 'EyeDetection', 'WholeAreaTracking',
-              'ContinuousDrive']
+              'ContinuousDrive', 'expcomp', 'CanonExposureMode', 'MeteringMode', 'WhiteBalance', 'Quality']
 SUBJ_COLS = ['subj_box', *focus_abs.SUBJECT_KEYS]   # subject context (field/subject.py), NaN without the detector
 RATE_COLS += SUBJ_COLS
 FRAME_COLS += SUBJ_COLS + ['s_mode', 'box_backend', 'af_note']   # s_mode: detector mode of the subject features (journal rows);
