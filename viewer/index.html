@@ -222,9 +222,10 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #libview .lvs .ro { color: #cfd9ea; min-height: 28px; }
 #libview .lvh button.on { background: #2f6fd6; border-color: #6f9fe8; color: #fff; }
 #libview .lvs .gmean { border-top: 1px solid var(--edge); color: #fff; }
-#libview .lvs td.gc { cursor: pointer; padding: 0 4px; }
-#libview .lvs td.gc:hover { background: #26282c; }
-#libview .lvs td.gc.cur { color: #fff; font-weight: 600; outline: 1px solid var(--sel); outline-offset: -1px; }
+#libview .lvs .gc { cursor: pointer; }
+#libview .lvs td.gc { padding: 0 4px; }
+#libview .lvs .gc:hover { background: #26282c; }
+#libview .lvs .gc.cur { color: #fff; font-weight: 600; outline: 1px solid var(--sel); outline-offset: -1px; }
 #libview .lvs .chip { margin-right: 4px; }
 #libview .lvs.wide { flex-basis: 560px; width: 560px; column-count: 2; column-gap: 16px; column-rule: 1px solid var(--edge); }
 #libview .lvs.tight { font-size: 10px; line-height: 1.22; }
@@ -1725,13 +1726,13 @@ function setupBlurScale() {
 // 'panel' covers the whole image area; 'img' draws the layers on the main image.
 const LV = {
   on: false, mode: store.get('lvmode', store.get('lvimg', false) ? 'img' : 'side'), w: store.get('lvw', 0.55),
-  side: store.get('lvside', true), gate: store.get('lvgate', 'c'), off: 0, help: false,
+  side: store.get('lvside', true), gate: store.get('lvgate', 'c'), off: -1, help: false,
   lay: Object.assign({ grain: false, blocks: false, tiles: true, edges: true, points: true }, store.get('lvlay', {})),
   key: '', path: '', data: null, bmp: {}, want: {}, tok: 0, t: 0, geo: null, built: false,
 };
 const LV_LAYERS = [['grain', 'Noise map', 'Expected grain σ at each grey level (the noise model the library scales)'],
   ['blocks', 'Noise blocks', 'The flattest 16 px blocks, whose median high-pass σ is the measured noise'],
-  ['tiles', 'Tiles', 'Steepness tiles at the chosen grid offset, coloured by their top-10 % edge steepness'],
+  ['tiles', 'Tiles', 'Tile steepness (top-10 % edges): all 16 grids averaged per pixel, or the tiles of one grid chosen in the Edge steepness matrix'],
   ['edges', 'Edges', 'Candidate edge pixels (blue) and the ones selected into their tile\'s top 10 % (bright)'],
   ['points', 'Points', 'Outline-blur points, coloured by blur σ; grey points fail the amplitude or step test']];
 const LV_HEAT = [[0, [44, 62, 158]], [0.25, [31, 155, 209]], [0.5, [63, 185, 80]], [0.75, [227, 195, 65]], [1, [229, 83, 75]]];
@@ -1761,6 +1762,7 @@ function lvUpdate(force) {
     catch (e) { d = { error: e.message }; }
     if (tok !== LV.tok) return;
     lvDrop();
+    if (p !== LV.path) LV.off = -1;
     LV.data = d; LV.path = p;
     if (d.steep) LV.off = Math.min(LV.off, Math.max(0, (d.steep.n_grid || d.steep.n_off) - 1));
     if (d.retry) LV.t = setTimeout(() => { if (tok === LV.tok) lvUpdate(true); }, 1500);
@@ -1809,7 +1811,6 @@ function lvSet(what) {
   if (k === 'lay') { LV.lay[v] = !LV.lay[v]; store.set('lvlay', LV.lay); }
   else if (k === 'gate') { LV.gate = v; store.set('lvgate', v); }
   else if (k === 'off') LV.off = +v;
-  else if (k === 'gx' || k === 'gy') LV.off = lvGrid(LV.data, k === 'gx' ? +v : null, k === 'gy' ? +v : null);
   else if (k === 'mode') { LV.mode = v; store.set('lvmode', v); }
   else if (k === 'side') { LV.side = !LV.side; store.set('lvside', LV.side); }
   else if (k === 'help') LV.help = !LV.help;
@@ -1835,16 +1836,12 @@ function lvRender() {
     LV.built = true;
   }
   const d = LV.data, on = (c, t) => `${c ? ' class="on"' : ''} title="${esc(t)}"`;
-  const gr = lvGrids(d), cg = gr[LV.off] || [0, 0];
   $('#libview .lvh').innerHTML = '<b>Library view</b>' +
     LV_LAYERS.map(([k, n, t]) => `<button data-lv="lay:${k}"${on(LV.lay[k], t)}>${n}</button>`).join('') +
     '<span class="gsep"></span>' +
     `<button data-lv="gate:c"${on(LV.gate === 'c', 'Tiles and edges of the fine-detail steepness es_c (the gate that keeps small, coherent detail)')}>Fine</button>` +
     `<button data-lv="gate:n"${on(LV.gate === 'n', 'Tiles and edges of the outline steepness es_n (the coarse gate that keeps major outlines)')}>Outline</button>` +
-    (gr.length > 1 && LV.mode === 'img' && !LV.side ? ['x', 'y'].map((a, ai) => `<span class="gsep"></span><span class="dim">${a}</span>` +
-      [...new Set(gr.map(g => g[ai]))].sort((p, q) => p - q).map(v =>
-        `<button data-lv="g${a}:${v}"${on(cg[ai] === v, `Show the tile grid shifted ${v} px ${ai ? 'down' : 'right'} (the library averages the medians of all ${gr.length} grids)`)}>+${v}</button>`).join('')).join('') : '') +
-    '<span class="gsep"></span>' +
+'<span class="gsep"></span>' +
     `<button data-lv="mode:side"${on(LV.mode === 'side', 'The main image on the left, the library view on the right (drag the divider to resize)')}>Side by side</button>` +
     `<button data-lv="mode:panel"${on(LV.mode === 'panel', 'The library view over the whole image area')}>Full</button>` +
     `<button data-lv="mode:img"${on(LV.mode === 'img', 'Draw the layers on the main image (zoom and pan as usual)')}>On image</button>` +
@@ -1870,7 +1867,7 @@ const LV_HELP = () => `
 <p><span class="k">On image</span> the layers on the main image, so they follow zoom (wheel; F = 100 % on the AF box) and pan. <span class="k">Details</span> shows or hides the explanation column there.</p>
 <p><span class="k">?</span> this help. <span class="k">×</span> or V closes the view.</p></div>
 <div class="sec"><h4>Layers</h4>
-<p><span class="k">Tiles</span> the box is split into 160 px squares. The colour and number are the tile's steepness: how abruptly brightness changes across its strongest 10 % of edge pixels. Blue is low (soft), red is high (sharp), scale ${LV_LO}–${LV_HI}. A dashed tile with ✕ had too few edge pixels and is ignored.</p>
+<p><span class="k">Tiles</span> the box is split into 160 px squares. A tile's steepness is how abruptly brightness changes across its strongest 10 % of edge pixels. Blue is low (soft), red is high (sharp), scale ${LV_LO}–${LV_HI}. By default the layer shows all 16 grids at once: each spot is coloured by the mean of the tiles covering it, fainter where fewer grids had enough edge pixels there, and uncoloured where none did. With one grid chosen (see Tile grids) you see its tiles with their numbers; a dashed tile with ✕ had too few edge pixels and is ignored.</p>
 <p><span class="k">Edges</span> edge pixels: dim blue <span class="sw" style="background:rgb(90,110,200)"></span> are candidates, bright ones (<span class="sw" style="background:#00e5ff"></span> Fine, <span class="sw" style="background:#ffa028"></span> Outline) made their tile's top 10 % and set its value.</p>
 <p><span class="k">Points</span> spots on strong outlines where the width of the blur is measured. Green <span class="sw" style="background:#3fb950"></span> is crisp (σ 0.5 px), through yellow and red, to pink <span class="sw" style="background:#ff6fb5"></span> (4 px, blurred). Grey points were rejected: too weak, or not a clean step.</p>
 <p><span class="k">Noise blocks</span> the flattest 16 px blocks. Their variation is taken as the grain level.</p>
@@ -1879,10 +1876,10 @@ const LV_HELP = () => `
 <p>Which measurement the tiles and edges show. <span class="k">Fine</span> (es_c50) keeps small detail that runs in a consistent direction: feathers, fur, fabric. <span class="k">Outline</span> (es_n50) keeps the large contours.</p>
 <p>Blur flattens fine detail before it flattens outlines, so the score mostly reads fine minus outline: fine detail nearly as steep as the outlines means sharp.</p></div>
 <div class="sec"><h4>Tile grids</h4>
-<p>The library lays the tiles 16 times, shifted +0, +40, +80 or +120 px right (x) and down (y), and averages the 16 results, so no single tile placement, and no corner of the box, decides the score. The Tiles layer shows one grid: click its cell under <i>Edge steepness</i> (the <span class="k">x</span> / <span class="k">y</span> buttons in the header do the same when that column is hidden).</p></div>
+<p>The library lays the tiles 16 times, shifted +0, +40, +80 or +120 px right (x) and down (y), and averages the 16 results, so no single tile placement, and no corner of the box, decides the score. The Tiles layer shows all grids averaged, the same thing the library averages; a click on a cell under <i>Edge steepness</i> shows that one grid, and a click on the <i>Mean</i> line goes back to all grids. Each new frame starts at all grids.</p></div>
 <div class="sec"><h4>Explanation column</h4>
 <p><b>Why this score</b>: each number times its weight, the sum z, and p = 1 / (1 + e<sup>−z</sup>), the chance the frame is sharp, with the band limits. <b>Pass line</b>: the fine steepness that would bring p to 0.5 with the rest unchanged. <b>Wrong part</b>: wide outline blur on many points marks the frame as focused on the wrong part.</p>
-<p><b>Edge steepness</b>: each grid's median tile (fine or outline, as the switch), and the means of both over all grids (the two steepness numbers). <b>Noise</b>: the measured grain σ and the grain reference the model scales. <b>Outline blur</b>: how many points passed and their blur σ.</p>
+<p><b>Edge steepness</b>: each grid's median tile (fine or outline, as the switch), and the means of both over all grids (the two steepness numbers the score uses). <b>Noise</b>: the measured grain σ and the grain reference the model scales. <b>Outline blur</b>: how many points passed and their blur σ.</p>
 <p>Hover the picture to read the position, the tile and the noise block under the cursor.</p></div>`;
 function lvHelp() {
   const h = $('#libview .lvhelp');
@@ -1908,11 +1905,20 @@ function lvGrids(d) {
   if (!st) return [];
   return st.grids || Array.from({ length: st.n_off }, (_, i) => [st.offsets[i], st.offsets[i], st.es_c50_off[i], st.es_n50_off[i], st.tiles_c_off[i], st.tiles_n_off[i]]);
 }
-// index of the grid at x / y (null keeps the current grid's shift on that axis)
-function lvGrid(d, x, y) {
-  const gr = lvGrids(d), c = gr[LV.off] || [0, 0];
-  const i = gr.findIndex(g => g[0] === (x ?? c[0]) && g[1] === (y ?? c[1]));
-  return i < 0 ? LV.off : i;
+// the all-grid heat map: the box cut along every tile edge; per cell the mean value (vi: 7 fine, 8 outline)
+// of the qualifying tiles covering it over all grids, q of them, n grids with a tile there [x0, y0, x1, y1, mean, q, n]
+function lvHeatCells(d, vi) {
+  const st = d.steep, key = 'heat' + vi;
+  if (st[key]) return st[key];
+  const xs = [...new Set(st.tiles.flatMap(t => [t[1], t[3]]))].sort((a, b) => a - b);
+  const ys = [...new Set(st.tiles.flatMap(t => [t[2], t[4]]))].sort((a, b) => a - b), out = [];
+  for (let j = 0; j + 1 < ys.length; j++) for (let i = 0; i + 1 < xs.length; i++) {
+    const cx = (xs[i] + xs[i + 1]) / 2, cy = (ys[j] + ys[j + 1]) / 2;
+    let s = 0, q = 0, n = 0;
+    for (const t of st.tiles) if (cx >= t[1] && cx < t[3] && cy >= t[2] && cy < t[4]) { n++; if (t[vi] != null) { s += t[vi]; q++; } }
+    if (n) out.push([xs[i], ys[j], xs[i + 1], ys[j + 1], q ? s / q : null, q, n]);
+  }
+  return (st[key] = out);
 }
 function lvSide(d) {
   // without a view the message is on the panel canvas; on image (no canvas) the column says it
@@ -1953,14 +1959,14 @@ function lvSide(d) {
   }).join('') + '</tr>').join('');
   h += `<h4>Edge steepness · ${gn ? 'outline' : 'fine'}</h4>` +
     `<table class="gm"><tr class="dim"><td></td>${xs.map(x => `<td class="r">x +${x}</td>`).join('')}</tr>${gRows}</table>` +
-    `<div class="gmean">Mean: fine <b>${lvF(f.es_c50)}</b> · outline <b>${lvF(f.es_n50)}</b> · ${f.tiles_c} / ${f.tiles_n} tiles</div>` +
-    `<div class="dim">Median tile of each grid (${st.tile} px tiles); click one to show it. Contrast fine − outline ${lvF(fin(f.es_c50) && fin(f.es_n50) ? f.es_c50 - f.es_n50 : NaN)}. Selected pixels: ${st.selected_c} fine, ${st.selected_n} outline.</div>`;
+    `<div class="gmean gc${LV.off < 0 ? ' cur' : ''}" data-lvoff="-1" title="Show all grids: each pixel coloured by the mean of the tiles covering it over the ${gr.length} grids (what the library averages)">Mean: fine <b>${lvF(f.es_c50)}</b> · outline <b>${lvF(f.es_n50)}</b> · ${f.tiles_c} / ${f.tiles_n} tiles</div>` +
+    `<div class="dim">Median tile of each grid (${st.tile} px tiles); click one to show its tiles, or the mean to show all grids. Contrast fine − outline ${lvF(fin(f.es_c50) && fin(f.es_n50) ? f.es_c50 - f.es_n50 : NaN)}. Selected pixels: ${st.selected_c} fine, ${st.selected_n} outline.</div>`;
   h += '<h4>Noise</h4>' +
     `<div>σ <b>${lvF(nz.noise_sigma, 2)}</b> (median of the ${nz.n_used} flattest blocks / 0.62) · grain reference ${lvF(nz.noise_ref, 2)}</div>`;
   h += '<h4>Outline blur</h4>' +
     `<div>${ob.n_pass} of ${ob.n_points} points pass (amplitude ≥ ${lvF(ob.amin, 1)}, step ratio ≤ ${lvF(ob.rstep, 2)}) · σ<sub>25</sub> <b>${lvF(f.ob_q25, 2)}</b> px, median ${lvF(f.ob_med, 2)} px (${f.ob_n} points)</div>`;
   const lg = [];
-  if (LV.lay.tiles) lg.push(`Tiles <span class="ramp" style="background:linear-gradient(90deg,${LV_HEAT.map(([t]) => lvHeat(LV_LO + t * (LV_HI - LV_LO))).join(',')})"></span>${LV_LO}–${LV_HI}; dashed ✕ gated (too few candidates)`);
+  if (LV.lay.tiles) lg.push(`Tiles <span class="ramp" style="background:linear-gradient(90deg,${LV_HEAT.map(([t]) => lvHeat(LV_LO + t * (LV_HI - LV_LO))).join(',')})"></span>${LV_LO}–${LV_HI}; ${LV.off < 0 ? 'all grids: mean per pixel, fainter where fewer grids had a qualifying tile; uncoloured: gated everywhere' : 'dashed ✕ gated (too few candidates)'}`);
   if (LV.lay.edges) lg.push(`Edges <span class="lg" style="background:rgb(90,110,200)"></span>candidate<span class="lg" style="background:${LV.gate === 'n' ? '#ffa028' : '#00e5ff'}"></span>selected (brighter at more grids)`);
   if (LV.lay.points) lg.push('Points σ ' + ob.sigma_stops.map((v, i) => `<span class="lg" style="background:${ob.sigma_colours[i]}"></span>${v}`).join('') + ' px<span class="lg" style="background:#969696"></span>fails');
   if (LV.lay.grain) lg.push('Noise map: grain σ 0.4× (blue) to 1.6× (yellow) of the reference');
@@ -2050,7 +2056,13 @@ function lvLayers(ctx, z) {
     ctx.stroke();
   }
   const vi = LV.gate === 'n' ? 8 : 7;
-  const tiles = L.tiles ? d.steep.tiles.filter(t => t[0] === LV.off) : [];
+  if (L.tiles && LV.off < 0) {         // all grids: the per-pixel mean, opacity by the share of grids that qualified
+    for (const [x0, y0, x1, y1, v, q, n] of lvHeatCells(d, vi)) {
+      if (v == null) continue;
+      ctx.fillStyle = lvHeat(v, 0.1 + 0.3 * q / n); ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    }
+  }
+  const tiles = L.tiles && LV.off >= 0 ? d.steep.tiles.filter(t => t[0] === LV.off) : [];
   for (const t of tiles) {
     const [x0, y0, x1, y1] = [t[1], t[2], t[3], t[4]], v = t[vi];
     if (v == null) {                    // gated: a light dashed outline and cross over a dark one (visible on any grey)
@@ -2100,6 +2112,9 @@ function lvHover(e) {
   if (cx < 0 || cy < 0 || cx >= g.w || cy >= g.h) { ro.innerHTML = '<span class="dim">Hover the crop for tile and block values.</span>'; return; }
   const ix = Math.floor(cx), iy = Math.floor(cy);
   let t = `x ${d.region.x0 + ix}, y ${d.region.y0 + iy} (image px)`;
+  const hc = LV.off < 0 && lvHeatCells(d, 7).find(q => ix >= q[0] && ix < q[2] && iy >= q[1] && iy < q[3]);
+  const ho = hc && lvHeatCells(d, 8).find(q => ix >= q[0] && ix < q[2] && iy >= q[1] && iy < q[3]);
+  if (hc) t += `<br>All grids: fine ${hc[4] == null ? 'gated' : hc[4].toFixed(3)} (${hc[5]} of ${hc[6]} grids) · outline ${ho?.[4] == null ? 'gated' : ho[4].toFixed(3)} (${ho ? ho[5] : 0} of ${ho ? ho[6] : 0})`;
   const tl = d.steep.tiles.find(q => q[0] === LV.off && ix >= q[1] && ix < q[3] && iy >= q[2] && iy < q[4]);
   if (tl) t += `<br>Tile: fine ${tl[7] == null ? 'gated' : tl[7].toFixed(3)} (${tl[5]} candidates) · outline ${tl[8] == null ? 'gated' : tl[8].toFixed(3)} (${tl[6]})`;
   const n = d.noise.block, bk = d.noise.used.find(q => q[0] === Math.floor(ix / n) && q[1] === Math.floor(iy / n));
