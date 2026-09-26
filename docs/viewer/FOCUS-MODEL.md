@@ -634,7 +634,12 @@ Camera passes 6 of the 7 frames where it finds a subject, YOLO 5 of 8, Hybrid 7 
 
 ### Speed
 
-Measured on the user's machine (Zen 5), `libsharp` version 3 on its AVX-512 path:
+Measured on the user's machine (Zen 5, Ryzen AI 7 PRO 350, 16 threads), `libsharp` version 3 on its AVX-512 path. Final configuration (2026-09-26: `m3` with rejection, Hybrid `h2`, detector `s2` in fast mode, ncnn fp16 on the GPU), small samples:
+
+- One process, 50 frames of the subject test set, median / p90 per frame: Camera 170.8 / 392.5 ms alone (172.4 / 380.2 ms in the run of all three); YOLO 529.9 / 1442.3 ms; Hybrid 200.5 / 864.8 ms on top of YOLO (it reuses the Camera finder's result); the call for all three sources 895.9 / 2750.5 ms of wall time. The Subject-mode features with rejection (exclusion mask and library call, grey decode excluded) take Camera 13.3 / 30.6 ms, YOLO 28.2 / 100.1 ms, Hybrid 20.9 / 63.7 ms per subject.
+- Viewer at `-j 14` on a scratch folder of 96 park1 frames (fresh state, detector pool 8 workers sharing one GPU session): box analysis 93.6 frames/s, Camera 14.3 frames/s (70 ms of wall time per frame), YOLO + Hybrid 4.5 frames/s (223 ms per frame); all passes done 29.2 s after the folder opened (3.3 frames/s overall).
+
+Earlier measurements (before `m3`, `h2` and `s2`):
 
 - One process, 12 frames, median / p90 per frame: Camera 117.6 / 172.7 ms; YOLO 399.4 / 494.6 ms (fp16 GPU detector plus `measure_subject` in Python); Hybrid 136.6 / 166.0 ms on top of YOLO.
 - Viewer at `-j 14` (Camera pool 28 workers, detector pool 8 workers sharing one GPU session), 48 frames: Camera 12.4 frames/s (about 81 ms of wall time per frame), YOLO + Hybrid 3.2 frames/s (about 312 ms per frame). Per frame under that contention: Camera 1057 ms, YOLO 1380 ms, Hybrid 650 ms (medians).
