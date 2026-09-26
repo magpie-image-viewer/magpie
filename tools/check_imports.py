@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Check that the viewer runtime does not import the research toolchain.
 
 usage: python3 tools/check_imports.py

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Outputs of af_field.py: summary text, timeline plots, contact sheets."""
 import os
 import numpy as np

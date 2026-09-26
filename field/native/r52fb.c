@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /* r52fb: compiled whole-feature kernels for field/fastbox.py (optional, like r52fa.c).
  *
  * focus_abs.measure spends most of its time in numpy temporaries: full-window float64 blurs,

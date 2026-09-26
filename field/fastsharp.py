@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Faster sharp.measures: the same box_* / ring_* values with the per-pixel pass compiled.
 
 sharp.measures(y, box) loops over 64-row stripes in numpy (local range, gradients, masks,

@@ -1,0 +1,94 @@
+# Configuration
+
+r52 has no configuration file you need to write. Folders, optional libraries and detector settings come from environment variables and command-line options. Nothing in the code is tied to one machine: every folder has either a default relative to the repository or no default at all, in which case the tool that needs it says which variable to set.
+
+The viewer also keeps a few of its own settings (the cull root, the detector mode, the box backend) in `field/_viewer/config.json`. That file is written by the viewer and is not tracked by git.
+
+## Setting a variable
+
+Linux and macOS (bash, zsh), for the session or in your shell profile:
+
+```sh
+export R52_DATA=/path/to/r52-data
+```
+
+Windows PowerShell, for the session:
+
+```powershell
+$env:R52_DATA = "D:\r52-data"
+```
+
+Windows, permanently for your user: `setx R52_DATA D:\r52-data` (takes effect in new terminals).
+
+## Folders (`field/paths.py`)
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `R52_REPO` | The repository root. | The folder above `field/`, found from the code itself. |
+| `R52_RAWS` | Root folder of your CR3 raws. The tools only read it. | None. `viewer.sh` needs it (or `R52_ROOTS`). |
+| `R52_DATA` | Bulk working data: model files, large caches, virtual environments. Keep it outside the repository, on a data drive. | None. |
+| `R52_BATCHES` | Folder of new CR3 batches, for the research tools. Read only. | None. |
+| `R52_SHARPLIB` | The r52-sharplib checkout, its build folder or the library file. `0` turns the library off. | `<repo>/../r52-sharplib` |
+| `R52_SCRATCH` | Scratch folder for temporary output. | The system temp folder. |
+| `R52_MODELS` | Folder with the detector model files. | `$R52_DATA/_models` when `R52_DATA` is set, else `<repo>/models`. |
+
+## Viewer launcher (`viewer.sh`, Linux and macOS)
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `R52_PY` | Python interpreter to run the viewer with. | The first that exists of `$R52_DATA/_venv_gpu/bin/python`, `$R52_DATA/_venv_det/bin/python`, `<repo>/.venv/bin/python`, `python3`. |
+| `R52_ROOTS` | Folders to browse, separated by `:`. | `$R52_RAWS` |
+| `R52_HOST` | Address to listen on. | `0.0.0.0` (all interfaces; see the LAN warning in the README) |
+| `R52_PORT` | Port. | `8052` |
+| `R52_STATE` | Folder for the viewer's state: caches, ratings, settings, log. | `field/_viewer` |
+| `R52_SSD` | Older name of `R52_DATA`, still accepted by `viewer.sh`. | |
+
+Options after `--` go to `af_viewer.py` unchanged, for example `./viewer.sh start -- --det-mode exact -j 8`.
+
+## External programs
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `R52_EXIFTOOL` | The exiftool command or its full path. | `exiftool` |
+| `R52_FFMPEG` | Full path of ffmpeg. `0` turns it off. | `ffmpeg` on `PATH` |
+
+libjpeg-turbo is found through the normal library search: `libturbojpeg.so.0` on Linux, `turbojpeg.dll` on `PATH` on Windows.
+
+## Compiled code and box backend
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `R52_BOX_BACKEND` | Box backend: `auto`, `cpp`, `python` or `numpy`. Order of precedence: the `--box-backend` option, this variable, the viewer's saved setting, then `auto`. | `auto` (the fastest one available) |
+| `R52_BOX_SHARE` | `0` gives every worker process its own box backend instead of a shared one. | `1` |
+| `R52_NATIVE` | Path of the `r52fa` kernel library, or `0` to use numpy. | Looked up in `field/native/`, `field/native/build/`, `field/native/build/Release/` |
+| `R52_FASTBOX` | Path of the `r52fb` kernel library, or `0`. | Same folders as `R52_NATIVE` |
+| `R52_SHARPLIB` | See the folder table above. The library must report `sharp_version()` 3. | |
+
+## Subject detector
+
+See [DETECTOR.md](DETECTOR.md) for the setup.
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `R52_DETECTOR` | `on` or `off`, the same as the `--detector` option. | `on` |
+| `R52_SUBJECT` | `0` turns the detector off. | |
+| `R52_DET_MODE` | `fast` or `exact`. Overrides the viewer's saved setting. | `fast` |
+| `R52_DET_BACKEND` | `auto`, `ncnn` or `ort` (onnxruntime). | `auto`: ncnn on a Vulkan GPU when the ncnn package, a GPU and the ncnn model files are there, else onnxruntime |
+| `R52_DET_SHARE` | `0` gives every worker its own detector session instead of one shared session. | `1` |
+| `R52_SUBJECT_MODEL` | ONNX model file names or paths, comma-separated; the first that exists is used. | `yolo11m-seg.onnx`, `yolo11m_dyn640.onnx`, `yolo11m.onnx` in `R52_MODELS` |
+| `R52_SUBJECT_MODEL1` | A different model for the first (whole-frame) pass. | the same model |
+| `R52_SUBJECT_CLASSES` | COCO class ids or names to look for, comma-separated. `bird` gives a bird-only detector. | people, vehicles and animals (COCO ids 0 to 8 and 14 to 23) |
+| `R52_DET_LONG` | Long side of the first-pass input, in pixels. | `640` |
+| `R52_REFINE_LONG` | Long side of the refine-pass input, in pixels. | `640` |
+| `R52_ORT_PROVIDERS` | onnxruntime execution providers, comma-separated, in order of preference. | CUDA, ROCm, MIGraphX, DirectML, OpenVINO, WebGPU, then CPU, whichever are installed |
+| `R52_ORT_THREADS` | Threads per onnxruntime session. | onnxruntime's default |
+| `R52_NCNN_MODEL` | Path of the `.ncnn.param` file; the `.bin` file must be next to it. | the ONNX model's name with `.ncnn.param` / `.ncnn.bin`, in the same folder |
+| `R52_NCNN_GPU` | Vulkan device index for ncnn. | ncnn's default device |
+| `R52_NCNN_THREADS` | CPU threads per ncnn session. | `1` |
+| `R52_NCNN_FP16` | `1` runs ncnn in fp16. Fast mode sets it to `1` unless you set it. | `0` |
+
+`R52_DET_SERVER` and `R52_DET_AUTHKEY` are set by the program itself for its worker processes. Do not set them.
+
+## Command-line options
+
+The main options of `af_viewer.py` are in the [README](../../README.md#viewer-options) and in `python af_viewer.py -h`. For `af_field.py`, run `python af_field.py -h`.

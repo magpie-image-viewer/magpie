@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Find the subject near a lagging AF box (optional YOLO11 detector through onnxruntime).
 
 Screen tests show the R5 II AF box trails a moving bird by 20-55 ms in clean flight
@@ -31,7 +32,7 @@ Environment:
   R52_DET_BACKEND     auto (default): ncnn on a Vulkan GPU when ncnn and the model's
                       .ncnn.param/.bin are there, else onnxruntime; ort: onnxruntime
                       only (field/det_backend.py)
-  R52_MODELS          model folder (default DEFAULT_MODEL_DIR)
+  R52_MODELS          model folder (default DEFAULT_MODEL_DIR: $R52_DATA/_models, else <repo>/models)
   R52_SUBJECT_MODEL   model file name(s), comma-separated, first found wins
                       (default: yolo11m-seg.onnx, then the detection-only
                       yolo11m_dyn640.onnx and yolo11m.onnx)
@@ -51,9 +52,10 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import det_backend, tjdec
+from . import det_backend, paths, tjdec
 
-DEFAULT_MODEL_DIR = Path('$R52_DATA/_models')
+# $R52_DATA/_models when R52_DATA is set, else <repo>/models (field/paths.py); R52_MODELS overrides it
+DEFAULT_MODEL_DIR = paths.models()
 DEFAULT_MODELS = ('yolo11m-seg.onnx', 'yolo11m_dyn640.onnx', 'yolo11m.onnx')
 PREFERRED_PROVIDERS = ('CUDAExecutionProvider', 'ROCMExecutionProvider', 'MIGraphXExecutionProvider',
                        'DmlExecutionProvider', 'OpenVINOExecutionProvider', 'WebGpuExecutionProvider',

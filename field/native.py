@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Optional compiled kernels (field/native/r52fa.c) for focus_abs.py and sharp.py, via ctypes.
 
 The library is looked up as field/native/libr52fa.so (Linux), libr52fa.dylib (macOS) or

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Faster per-frame analysis: frame.analyse with the same row, less time per frame.
 
 analyse(path, tile_dir=None) runs the steps of field/frame.py and returns a row with the same

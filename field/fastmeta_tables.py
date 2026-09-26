@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """PrintConv lookup tables for field/fastmeta.py, generated from ExifTool 13.59 Image::ExifTool::Canon
 (analysis-scripts/pyopt/fastmeta_tables.pl; 13.59 adds RFLensType 329; Quality, MeteringMode, CanonExposureMode and WhiteBalance for the
 viewer's EXIF readout). A raw value missing here makes fastmeta fall

@@ -1,4 +1,4 @@
-# Media and raw data: never tracked (raws are read in place, bulk data lives on the SSD)
+# Media and raw data: never tracked (raws are read in place, bulk data lives outside the repository)
 *.mp4
 *.CR3
 *.cr3
@@ -8,12 +8,21 @@ field/gdrive0924/
 field/field0925/
 field/validation/
 
-# Viewer state: the cache is rebuilt from the raws. The ratings file (ratings_user.csv)
-# is personal and stays local to each user.
+# Viewer state: the cache, journal, config, cull log and the user's own ratings
+# (field/_viewer/ratings_user.csv) are local to each user and never tracked
 field/_viewer/
 
-# Raw EXIF dumps contain camera and lens serial numbers
+# Detector model files (downloaded or exported locally; field/paths.py models())
+models/
+*.onnx
+*.ncnn.param
+*.ncnn.bin
+*.pt
+
+# Raw EXIF dumps of camera files: they carry camera and lens serial numbers
 analysis-scripts/validation/e30*.txt
+*.exif.txt
+*.exif.json
 
 # Analysis outputs: images, tables, pickles. Blind-rating keys are CSVs and must never
 # enter the repo, so every CSV/TSV/JSON under analysis-scripts/ stays ignored.
@@ -30,6 +39,8 @@ analysis-scripts/**/*.mp4
 __pycache__/
 *.pyc
 .venv/
+venv/
+.env
 *.log
 .claude/settings.local.json
 

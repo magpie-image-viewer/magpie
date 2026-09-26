@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Faster focus_abs box features: the same fa_* values from compiled whole-feature kernels.
 
 focus_abs.measure(y, box, iso) spends most of its time on numpy temporaries (full-window float64

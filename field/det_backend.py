@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """GPU inference backends for the bird detector (field/subject.py).
 
 subject.py runs YOLO11(-seg) through an onnxruntime InferenceSession. This module adds

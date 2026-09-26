@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Per-file analysis for af_field.py (runs in the worker processes).
 
 For each CR3 / JPG:
