@@ -41,7 +41,7 @@ Column meanings:
 | Body | Files | Image | Metadata | AF box | Focus distance | Library |
 |---|---|---|---|---|---|---|
 | EOS R5 Mark II | 3 | JPEG (APS-C crops), HDR PQ (1) | fast | single | bracket (these samples carry no 0x4058 distance; the user's R5 II files do) | identical; HDR: SHARP_E_HEVC |
-| EOS R8 | 3 | HDR PQ (all 3) | fast | multi | bracket | SHARP_E_HEVC |
+| EOS R8 | 3 + 1 | HDR PQ (the 3 downloaded samples); JPEG (the user's own CRAW file, ISO 6400, RF50mm F1.8 STM) | fast, identical | multi; single | bracket; 0x4058 (user's file: 869 mm, inside the 0.84–0.91 m bracket) | SHARP_E_HEVC; analysed |
 | EOS R | 3 | JPEG | fast | single | bracket | identical |
 | EOS RP | 3 | JPEG | fast | single | bracket | identical |
 | EOS R3 | 1 | JPEG | fast | single | bracket-inf | identical |
@@ -77,7 +77,7 @@ This table lists the tags the viewer reads, the bodies where they differ from th
 | Tag | What r52 assumed | What other bodies do | Outcome |
 |---|---|---|---|
 | AFInfo2 (0x26): AFAreaMode, ValidAFPoints, AFImageWidth/Height, AF area geometry, AFPointsInFocus | one box in Servo with subject detection | Present on every body. Many bodies give AF-point grids (multi). R6 sample: `Off (Manual Focus)`. PowerShots record no AF area. SX70 HS uses AFAreaMode 18, which ExifTool does not name. | Boxes are placed in AFImageWidth x AFImageHeight pixels, which equals the full image size on every body, crop modes included. Frames without a box get an AF note. |
-| 0x4058 (lens focus distance, word 1 float32) | always present | Only the R6 Mark III, R7 and R50 V samples carry a non-zero distance. The R10, R50, R6 Mark II, R8 and V1 samples write 0, and the other bodies have no tag. | Falls back to the FileInfo bracket. An open bracket (upper = 655.35 m = infinity) gives NaN (`bracket-inf`), not a midpoint of ~330 m. |
+| 0x4058 (lens focus distance, word 1 float32) | always present | Only the R6 Mark III, R7 and R50 V samples, and the user's own R8 file, carry a non-zero distance. The R10, R50, R6 Mark II and V1 samples and the downloaded R8 samples write 0, and the other bodies have no tag. | Falls back to the FileInfo bracket. An open bracket (upper = 655.35 m = infinity) gives NaN (`bracket-inf`), not a midpoint of ~330 m. |
 | FocusDistanceLower/Upper (FileInfo) | fallback only | Missing on the R6 Mark II and Rebel SL3 samples | `fd_mm` NaN, `fd_src` `none` |
 | AFConfig (0x4028): ServoAFCharacteristics, CaseAutoSetting | present | Only on the R5 Mark II, R6 Mark III, R50 V and PowerShot V1 samples | The settings label shows `?` for missing parts |
 | AFConfig: AFTrackingSensitivity, SubjectToDetect, EyeDetection, WholeAreaTracking, AIServo priorities | present | Missing on the DSLRs except the 1D X Mark III, on the M-series, the RP, the R100 and the PowerShots except the V1. The EOS R has no SubjectToDetect or EyeDetection | Missing keys are empty |
@@ -142,4 +142,4 @@ Nothing in the file is a JPEG. Here is what each part of the code does with such
   - It can loop forever on a box of size 0.
   - `core/lens_fd.focus_mm` still takes the midpoint of an open bracket.
   - Porting the checks from `field/cr3.py` and `field/meta.py` would fix these.
-- Only two bodies with HDR PQ files were available (R5 Mark II and R8). JPEG-mode files from the R8 were not available.
+- Only two bodies with HDR PQ files were available (R5 Mark II and R8). One JPEG-mode (CRAW) R8 file, from the user (2026-09-26, `IMG_1498.CR3`, checked in place in `~/Downloads` through a scratch symlink), passes every check: full-size JPEG, fastmeta identical to exiftool, single AF box on the subject's eye, 0x4058 focus distance, library analysis.
