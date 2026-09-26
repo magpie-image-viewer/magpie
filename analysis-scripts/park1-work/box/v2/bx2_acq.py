@@ -7,8 +7,11 @@ usage: python3 bx2_acq.py > acq2.txt     (reads box/frames_box2.pkl, box/bursts_
 2. Every no-subject stretch (multi/none frames) inside a gap-free segment: length in frames, whether a subject box
    returns within the segment; by area and tone; unit = stretch, with the burst count.
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import numpy as np, pandas as pd
-BOX = $R52_RAWS/park1-work/box/'
+BOX = f'{R52P.RAWS}/park1-work/box/'
 f = pd.read_pickle(BOX + 'frames_box2.pkl')
 f = f[~f.jay_watoff].sort_values(['B', 'j'])
 b = pd.read_csv(BOX + 'bursts_box.csv', index_col=0)

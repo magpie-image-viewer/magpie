@@ -6,21 +6,24 @@ usage: python3 analysis-scripts/sharp2/field_check.py --set park1|gdrive --cands
                                                       [--from R52_6464 --to R52_6484] [-j N]
 Candidates by name from evalset.grid('all') plus 'sharp2' (analysis-scripts/fieldlib/sharp2.py focus()).
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import argparse, glob, os, re, sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import pandas as pd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = '<repo>'
+REPO = R52P.REPO
 sys.path.insert(0, HERE); sys.path.insert(0, REPO)
-sys.path.insert(0, '<repo>/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
+sys.path.insert(0, f'{R52P.REPO}/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
 from core import af_bird                                    # noqa: E402
 from field import sharp, tjdec                    # noqa: E402
 import evalset                                    # noqa: E402
 
-SSD = '$R52_DATA'
-SETS = {'park1': ('field/park1/frames.csv', $R52_RAWS/park1'),
+SSD = R52P.DATA
+SETS = {'park1': ('field/park1/frames.csv', f'{R52P.RAWS}/park1'),
         'gdrive': ('field/gdrive0924/frames.csv', f'{SSD}/field_gdrive0924')}
 _G = None
 

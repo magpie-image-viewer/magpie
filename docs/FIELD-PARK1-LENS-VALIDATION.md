@@ -3,7 +3,7 @@
 **Status:** complete, 2026-09-25. Independent re-derivation plus a second eye rating. Nothing in the analyst's folder,
 `park_blind/`, `park_blind2/`, `af_*.py` or `field/*.py` was written or changed.
 
-**Scripts and outputs:** $R52_RAWS/park1-work/val-lens/` (repo copy `analysis-scripts/val-park1-lens/`).
+**Scripts and outputs:** `$R52_RAWS/park1-work/val-lens/` (repo copy `analysis-scripts/val-park1-lens/`).
 Every number below comes from one of the `val_*.txt` outputs named in brackets. Run the scripts from that folder as
 `python3 val_<name>.py > val_<name>.txt`, after `val_metrics.py`, which writes the shared tables.
 
@@ -369,7 +369,7 @@ Primary: the start offset against the end mirror. It tests the only surviving ar
 
 **Report:** `<repo>/FIELD-PARK1-LENS-VALIDATION.md`.
 
-**Scripts:** $R52_RAWS/park1-work/val-lens/`, rsynced to
+**Scripts:** `$R52_RAWS/park1-work/val-lens/`, rsynced to
 `<repo>/analysis-scripts/val-park1-lens/`. The split eye-check views in `eyeview/` are copies of
 the analyst's sheets and are not in the repo copy.
 

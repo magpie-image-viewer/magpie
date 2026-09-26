@@ -1,8 +1,11 @@
 """Primary + sensitivity stall-rate tests, batch 14. usage: python3 primary14.py"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import pickle, itertools, math, collections, numpy as np, sys
-sys.path.insert(0, '<scratch>/val13')
+sys.path.insert(0, f'{R52P.SCRATCH}/val13')
 from fisher import fisher_exact
-SP = '<scratch>/opus14'
+SP = f'{R52P.SCRATCH}/opus14'
 O = pickle.load(open(f'{SP}/stall_batch14.pkl', 'rb'))
 rng = np.random.default_rng(14)
 

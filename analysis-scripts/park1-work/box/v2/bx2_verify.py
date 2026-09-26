@@ -1,3 +1,6 @@
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import warnings; warnings.filterwarnings('ignore')
 """Independent re-computation of key box numbers (FIELD-PARK1-BOX.md, validator pass 2026-09-24).
 
@@ -7,10 +10,10 @@ the blind key directly, maps ratings by (dir, file) through blind_key_frames.csv
 set sizes, the fate-sample per-frame box_on_bird curve, KM first loss, the TS endpoint means and the flicker rates.
 """
 import sys, numpy as np, pandas as pd
-sys.path.insert(0, '<repo>/analysis-scripts/park1')
+sys.path.insert(0, f'{R52P.REPO}/analysis-scripts/park1')
 from load import load
 
-SP = $R52_RAWS/park1-work/'
+SP = f'{R52P.RAWS}/park1-work/'
 f = load(drop_watoff=True, keep=(190, 191))
 kf = pd.read_csv(SP + 'park/blind_key_frames.csv')
 kb = pd.read_csv(SP + 'park/blind_key.csv')[['order', 'id', 'B']]
@@ -61,7 +64,7 @@ print('no-takeoff pooled flips/s: %.2f (pairs %d)' % (30 * fl[nt].sum() / ok[nt]
 pre = f.B.isin(rb[rb.takeoff == 'yes'].B) & (f.j < f.t0)
 print('takeoff pre-t0 pooled flips/s: %.2f (pairs %d)' % (30 * fl[pre].sum() / ok[pre].sum(), ok[pre].sum()))
 # constant AF settings across all 7,389 files (guide check c)
-fa = pd.read_csv('<repo>/field/park1/frames.csv', low_memory=False)
+fa = pd.read_csv(f'{R52P.REPO}/field/park1/frames.csv', low_memory=False)
 print('files:', len(fa))
 for c in ['SubjectSwitching', 'InitialAFPointInServo', 'ServoAFCharacteristics', 'SubjectToDetect', 'EyeDetection',
           'ActionPriority', 'AIServoFirstImage', 'AIServoSecondImage', 'ContinuousDrive', 'ShutterMode']:

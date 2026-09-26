@@ -1,4 +1,7 @@
-p = '<repo>/AF-WOBBLE-VALIDATION.md'; s = open(p).read()
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
+p = f'{R52P.REPO}/AF-WOBBLE-VALIDATION.md'; s = open(p).read()
 R = []
 R.append(("""- **Pipeline code I did use:** from the repo's `af_bird.py`, only `read_cr3` (to read the embedded JPEG) and `apply`
   (the homography).""",

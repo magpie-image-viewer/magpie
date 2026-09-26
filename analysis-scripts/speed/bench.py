@@ -1,7 +1,10 @@
 """Alternating, repeated cold-cache benchmark. Each run: evict sample from page cache, fresh --out, time."""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import subprocess, sys, time, os, shutil, re, json
 S = os.path.dirname(os.path.abspath(__file__))
-D = '$R52_DATA/'
+D = f'{R52P.DATA}/'
 batch, first, last, reps = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
 cfgs = json.loads(sys.argv[5])       # [[label, python, module, j], ...]
 lo, hi = int(first[4:]), int(last[4:])

@@ -2,7 +2,7 @@
 
 **Status:** written 2026-09-24 by a second af-analyst from the first analyst's scripts and outputs. Every script was re-run (the outputs are byte-identical), checked, and extended where the brief had gaps (`v2/` scripts). Nothing in the blind rating folders was written. The lens/focus side is in `FIELD-PARK1-LENS.md` and isn't repeated here.
 
-**Paths.** Working folder $R52_RAWS/park1-work/box/` (called `box/` below); repo copy `analysis-scripts/park1-box/` (same files, including the three 3–7 MB pickles; `old_run/` without pickles). Scripts `bx_*.py` run from `box/` (`python3 bx_x.py > x.txt`). The new scripts `bx2_*.py` run from `box/v2/` (`python3 bx2_x.py > x2.txt`). `box/rerun_all.sh` rebuilds everything except the eye sheets. **Don't re-run `bx_eye_sheets.py`:** it mints new random panel IDs and would orphan the labels.
+**Paths.** Working folder `$R52_RAWS/park1-work/box/` (called `box/` below); repo copy `analysis-scripts/park1-box/` (same files, including the three 3–7 MB pickles; `old_run/` without pickles). Scripts `bx_*.py` run from `box/` (`python3 bx_x.py > x.txt`). The new scripts `bx2_*.py` run from `box/v2/` (`python3 bx2_x.py > x2.txt`). `box/rerun_all.sh` rebuilds everything except the eye sheets. **Don't re-run `bx_eye_sheets.py`:** it mints new random panel IDs and would orphan the labels.
 
 ## 0. Summary
 
@@ -656,7 +656,7 @@ Three of the random draws fell in the woodpecker run (run 12, A/D 0). These are 
 
 ## 13. Files and commands
 
-Working folder $R52_RAWS/park1-work/box/`; repo copy `<repo>/analysis-scripts/park1-box/` (same files; 46 MB).
+Working folder `$R52_RAWS/park1-work/box/`; repo copy `<repo>/analysis-scripts/park1-box/` (same files; 46 MB).
 
 | Script (run from `box/` or `box/v2/`) | Output | Section |
 |---|---|---|
@@ -681,4 +681,4 @@ Working folder $R52_RAWS/park1-work/box/`; repo copy `<repo>/analysis-scripts/pa
 - `analysis-scripts/park1/load.py`, `phaseA/bursts_ge10.csv`, `phaseA2/species.csv`;
 - `park1-work/park/blind_key*.csv`;
 - `park1-work/park_blind/ratings_{bursts,frames}_R{1..4}.csv`;
-- raws in $R52_RAWS/park1/`.
+- raws in `$R52_RAWS/park1/`.

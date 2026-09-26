@@ -5,9 +5,12 @@ analysis-scripts/park1/phaseA/bursts_ge10.csv, phaseA2/species.csv.
 Main rater by blind order: R1 1-62, R2 63-124, R3 125-185, R4 186-238 (FIELD-PARK1-ANALYSIS 4.1).
 Outputs (in memory): bursts (238 rows), rframes (rated frames joined to metadata), meta (all frames with burst B, j).
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import numpy as np, pandas as pd
-REPO = '<repo>/'
-PW = $R52_RAWS/park1-work/'
+REPO = f'{R52P.REPO}/'
+PW = f'{R52P.RAWS}/park1-work/'
 RANGES = {1: (1, 62), 2: (63, 124), 3: (125, 185), 4: (186, 238)}
 
 

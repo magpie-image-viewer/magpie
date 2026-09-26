@@ -8,10 +8,13 @@ WAT-off bursts dropped, except the jay bursts 101EOSR5/R52_1170-1220 (flag jay=T
 Burst labels: main stage-1 rater (R1 orders 1-62, R2 63-124, R3 125-185, R4 186-238) via park/blind_key.csv.
 Run: from analysis-scripts/park1/phaseA/bursts_ge10.csv, matched by first file (not by B index).
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import numpy as np, pandas as pd
 
-REPO = '<repo>/'
-W = $R52_RAWS/park1-work/'
+REPO = f'{R52P.REPO}/'
+W = f'{R52P.RAWS}/park1-work/'
 V = W + 'val-lens/'
 C = 0.03
 MAIN = {1: (1, 62), 2: (63, 124), 3: (125, 185), 4: (186, 238)}

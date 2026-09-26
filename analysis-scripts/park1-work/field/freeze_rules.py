@@ -1,10 +1,13 @@
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import sys, json, os
-sys.path.insert(0, '<repo>')
-sys.path.insert(0, '<repo>/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
+sys.path.insert(0, R52P.REPO)
+sys.path.insert(0, f'{R52P.REPO}/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
 import numpy as np, pandas as pd
 from field import burst as B
 from validate_screen import load
-V = $R52_RAWS/park1-work/field/val'
+V = f'{R52P.RAWS}/park1-work/field/val'
 res = []
 for b in sys.argv[1:]:
     cache = json.load(open(f'{V}/{b}/cache.json'))
@@ -55,4 +58,4 @@ for fr_ in (0.01, 0.02, 0.04):
         ev(f'run>=1 & {fr_} < out_frac < {fmax}', (s.run >= 1) & (s.out_frac > fr_) & (s.out_frac < fmax))
 ev('run>=2 & out_max > 20', (s.run >= 2) & (s.out_max > 20))
 ev('run>=2 & (box_mad>8 | out_frac>0.02)', (s.run >= 2) & ((s.box_mad > 8) | (s.out_frac > 0.02)))
-$R52_RAWS/park1-work/field/freeze_feats.pkl')
+s.to_pickle(f'{R52P.RAWS}/park1-work/field/freeze_feats.pkl')

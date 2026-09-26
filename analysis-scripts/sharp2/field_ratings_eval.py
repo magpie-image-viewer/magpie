@@ -32,11 +32,14 @@ usage:
       (scores CSV: column `file` (R52_xxxx.CR3) and optionally `dir`, plus one column per score)
   --out-csv PATH writes every table row (score, table, stratum, n, auc, lo, hi, ...) to a CSV.
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import argparse, sys
 import numpy as np
 import pandas as pd
 
-FRAMES = $R52_RAWS/park1-work/sharp_audit/frames_rated.csv'
+FRAMES = f'{R52P.RAWS}/park1-work/sharp_audit/frames_rated.csv'
 BANDS = ['<=1600', '1601-3200', '3201-6399', '>=6400']
 
 

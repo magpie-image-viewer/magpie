@@ -5,10 +5,13 @@
 3. which stage-2 orders each rater session appended (first vs second session), and whether any rater tool call
    touched a path outside stage2/;
 4. the phase-B analyst ran integrity.py before writing primary.py."""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import glob, json, re, subprocess
-P = '$R52_TRANSCRIPTS/'
-REPO = '<repo>/FIELD-PARK1-ANALYSIS.md'
-CK = $R52_RAWS/checkpoints/2026-09-24-pause/repo-docs/FIELD-PARK1-ANALYSIS.md'
+P = f'{R52P.TRANSCRIPTS}/'
+REPO = f'{R52P.REPO}/FIELD-PARK1-ANALYSIS.md'
+CK = f'{R52P.RAWS}/checkpoints/2026-09-24-pause/repo-docs/FIELD-PARK1-ANALYSIS.md'
 
 
 def section(txt, a='### 4.1 Stage 1 done', b='## 6. Files'):

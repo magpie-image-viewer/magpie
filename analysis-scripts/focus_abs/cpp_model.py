@@ -39,6 +39,9 @@ Reported: accuracy [95 % cluster-bootstrap CI over bursts], AUC of the final p, 
 ISO >= 6400 accuracy, and the paired accuracy difference against a reference model with its CI.
 numpy and pandas only (no scipy, no sklearn).
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import argparse, os, sys
 import numpy as np
 import pandas as pd
@@ -48,7 +51,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, REPO)
 from field import cppmodel, focus_abs  # noqa: E402
 
-SSD = '$R52_DATA'
+SSD = R52P.DATA
 W = f'{SSD}/sharplib_work'
 PASS = ('sharp', 'likely')
 LAM_BOX = 1e-2            # the library's fit (tools/hiso/fit_model.py): ridge on standardised features

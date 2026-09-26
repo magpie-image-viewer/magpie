@@ -19,10 +19,13 @@ Definitions (FIELD-PARK1-PERCHED.md §1.5 as amended in §1.7):
                   second session under the same code (coordinator, 2026-09-25).
 Statistics: unit = burst; bootstrap 10,000 resamples (percentile), bursts or runs as declared; permutations 20,000.
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import itertools, os, re, sys
 import numpy as np, pandas as pd
 
-W = $R52_RAWS/park1-work/'
+W = f'{R52P.RAWS}/park1-work/'
 P2 = W + 'park_blind2/'
 PER = W + 'perched/'
 OUT = PER + 'analysis/'

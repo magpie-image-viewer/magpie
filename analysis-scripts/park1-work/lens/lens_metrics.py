@@ -29,9 +29,12 @@ Burst-start convergence (perch and pre phases starting at j = 0): ref_late = med
   -2 / -1, before the first saved image); conv_j = first j with |o| < 0.5 at j, j+1, j+2; start_off = |o0| >= 1.
 Outputs: lens/phases.csv (one row per phase), lens/episodes.csv, lens/frames_lens.pkl (per frame o, step, flags).
 Usage: python3 lens_metrics.py"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import sys
 import numpy as np, pandas as pd
-sys.path.insert(0, '<repo>/analysis-scripts/park1')
+sys.path.insert(0, f'{R52P.REPO}/analysis-scripts/park1')
 from h2_metrics import turning_points  # noqa: E402  (af_field / H2 reversal rule)
 from lens_load import frames, OUT  # noqa: E402
 

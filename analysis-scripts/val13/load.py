@@ -1,5 +1,8 @@
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import csv, numpy as np, collections
-R='<repo>/cr3'
+R=f'{R52P.REPO}/cr3'
 def f(v):
     try: return float(v)
     except: return np.nan

@@ -13,14 +13,17 @@ Gaussian of sigma CLUT_S px (soft mask, sigma 2 px), then noise of ISO level - 2
 in-focus label (focus error at the box centre) stays valid: part of the box is still sharp, which is the
 field question 'is any part of the bird in the AF box sharp'.
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import argparse, json, os, pickle, sys, time
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import pandas as pd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE); sys.path.insert(0, '<repo>')
-sys.path.insert(0, '<repo>/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
+sys.path.insert(0, HERE); sys.path.insert(0, R52P.REPO)
+sys.path.insert(0, f'{R52P.REPO}/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
 import evalset as E                               # noqa: E402
 import sharp2 as S2                    # noqa: E402
 

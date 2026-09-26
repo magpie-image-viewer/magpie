@@ -1,8 +1,11 @@
 """Primary stall rate restricted to matched distances; z_head gap inside matched pairs. usage: python3 distmatch14.py"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import pickle, numpy as np, sys, collections
-sys.path.insert(0, '<scratch>/val13')
+sys.path.insert(0, f'{R52P.SCRATCH}/val13')
 from fisher import fisher_exact
-D = pickle.load(open('<scratch>/opus14/sec14.pkl', 'rb'))
+D = pickle.load(open(f'{R52P.SCRATCH}/opus14/sec14.pkl', 'rb'))
 for lo, hi in ((850, 940), (865, 925)):
     L = [o for o in D if lo <= o['zh'] <= hi]
     k1 = sum(o['P'] for o in L if o['ad'] == -2); n1 = sum(o['ad'] == -2 for o in L); k2 = sum(o['P'] for o in L if o['ad'] == 2); n2 = sum(o['ad'] == 2 for o in L)

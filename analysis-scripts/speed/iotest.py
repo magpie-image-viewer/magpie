@@ -1,5 +1,8 @@
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import os, time, struct
-D = '$R52_DATA/batch13/'
+D = f'{R52P.DATA}/batch13/'
 fs = [D + 'R52_%d.CR3' % i for i in range(5100, 5140)]
 def rd(): return [int(l.split()[5]) * 512 for l in open('/proc/diskstats') if l.split()[2] == 'sde'][0]
 def evict():

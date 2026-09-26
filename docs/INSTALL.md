@@ -330,7 +330,7 @@ python -c "from field import subject_cpu as s; print(s.available(), s.library_st
 | New raws from 2026-09-25 on (batches, field cards) | `$R52_BATCHES/` (second SSD) | Read-only, one folder per batch or card |
 | Field shoot 2026-09-25 | `$R52_DATA/field0925/100EOSR5/` | Read-only |
 | Decoded batch CSVs | `cr3/batchN/` in the repository | Not tracked by git |
-| Park field raws | $R52_RAWS/park1` | Read-only |
+| Park field raws | `$R52_RAWS/park1` | Read-only |
 | Viewer ratings | `field/_viewer/ratings_user.csv` | The user's own ratings, tracked |
 | Model files, SSD caches, backups | `r52/` on the first SSD (`_models/`, `_sharp2_cache/`, `cache_backup/`, …) | Not in the repository |
 

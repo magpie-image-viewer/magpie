@@ -1,7 +1,10 @@
 """Q3 (resume session): every invocation of the gradient-sharpness script sh.py, with its output and the time;
 which orders it covered (by the ratings appended next). Prints IDs masked."""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import json, re
-F = '$R52_TRANSCRIPTS/6aba280a-920f-4b74-8f0a-07244155d8a0/subagents/agent-a12e3c2dcdd6ef7cb.jsonl'
+F = f'{R52P.TRANSCRIPTS}/6aba280a-920f-4b74-8f0a-07244155d8a0/subagents/agent-a12e3c2dcdd6ef7cb.jsonl'
 uses, results = [], {}
 for line in open(F):
     d = json.loads(line); m = d.get('message', {})

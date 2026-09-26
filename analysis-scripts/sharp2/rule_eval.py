@@ -6,16 +6,19 @@ out = |err| > 2. Balanced accuracy per stress level, paired difference with a ta
 
 usage: python3 analysis-scripts/sharp2/rule_eval.py --split dev|test [--group cr3|jpg15] [--boot 500]
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import argparse, os, pickle, sys
 import numpy as np
 import pandas as pd
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE); sys.path.insert(0, '<repo>')
-sys.path.insert(0, '<repo>/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
+sys.path.insert(0, HERE); sys.path.insert(0, R52P.REPO)
+sys.path.insert(0, f'{R52P.REPO}/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
 import stats                                  # noqa: E402
 import sharp2 as S2                # noqa: E402
 
-C = '$R52_DATA/_sharp2_cache'
+C = f'{R52P.DATA}/_sharp2_cache'
 FILES = {'dev': (('pts_all_v1.pkl', 'pts_dev_clut.pkl'), ('ev_dev3.pkl', 'ev_dev_clut_old.pkl')),
          'test': (('pts_all_v1.pkl', 'pts_test_clut.pkl'), ('ev_test_old.pkl',))}
 

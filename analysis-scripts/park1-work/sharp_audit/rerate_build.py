@@ -25,6 +25,9 @@ $R52_RAWS/park1-blindkey/ref_rerate_key.csv.
 Usage: python3 rerate_build.py [-j 8]        (refuses to run if the key or a non-empty park_blind3/ exists)
        python3 rerate_build.py --rebuild     (deletes the unrated park_blind3/ material and the key first; new IDs)
        python3 rerate_build.py --test DIR    (build into DIR with throw-away IDs, no key)"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import argparse, os, secrets, sys
 from concurrent.futures import ProcessPoolExecutor
 os.environ.setdefault('PYTHONDONTWRITEBYTECODE', '1')
@@ -32,8 +35,8 @@ sys.dont_write_bytecode = True
 import numpy as np, pandas as pd
 from PIL import Image, ImageDraw, ImageFont
 
-W_ = $R52_RAWS/park1-work/'
-REPO = '<repo>/'
+W_ = f'{R52P.RAWS}/park1-work/'
+REPO = f'{R52P.REPO}/'
 sys.path.insert(0, W_ + 'park/phaseB')
 sys.path.insert(0, W_ + 'park/an')
 sys.path.insert(0, REPO)
@@ -46,7 +49,7 @@ from load import load       # noqa: E402
 
 AUD = W_ + 'sharp_audit/'
 OUT = W_ + 'park_blind3/'
-BK = $R52_RAWS/park1-blindkey/'
+BK = f'{R52P.RAWS}/park1-blindkey/'
 KEY = BK + 'ref_rerate_key.csv'
 SIDE, LAB, CTX = 1024, 20, 1024
 PUBLIC_SEED = 20260925

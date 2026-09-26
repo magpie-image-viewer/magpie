@@ -20,6 +20,9 @@ All-frame sheet: for bursts of <= 25 frames also every frame's central 200 x 200
   through the head (j8, j15).
 Outputs: lens/examples/ex_B<B>_timeline.png, ex_B<B>_crops.jpg, ex_B<B>_all.jpg, examples.txt (key-frame table).
 Usage: python3 lens_examples.py [-j 6] > examples/examples.txt"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import os, sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np, pandas as pd
@@ -30,7 +33,7 @@ import matplotlib.ticker
 from matplotlib.patches import Patch
 from matplotlib.lines import Line2D
 from PIL import Image, ImageDraw, ImageFont
-sys.path.insert(0, '<repo>')
+sys.path.insert(0, R52P.REPO)
 from core import af_bird                     # noqa: E402
 from field import tjdec            # noqa: E402
 from lens_load import OUT, RAW     # noqa: E402

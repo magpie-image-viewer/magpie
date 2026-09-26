@@ -12,9 +12,12 @@ sens.py (sensitivity table).
                  rater's mean over their own non-calibration bursts.
 Sign conventions: C2 dark - light; C5 TS+2 - TS-2 (as FIELD-PARK1-ANALYSIS §8).
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import sys
 import numpy as np, pandas as pd
-sys.path.insert(0, $R52_RAWS/park1-work/perched/analysis')
+sys.path.insert(0, f'{R52P.RAWS}/park1-work/perched/analysis')
 import common as C
 
 

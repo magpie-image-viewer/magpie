@@ -2,13 +2,16 @@
 with the same rectangle in raw frames f-1, f, f+1 of the keyed burst (full-size JPEG from the CR3 via exiftool).
 The source frame must be f. Uses the analyst's crops_geometry.csv only for the rectangle position.
 Keyed intermediates stay in keyed/; the printed output is keyed by B."""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import io, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np, pandas as pd
 from PIL import Image
 from vcommon import *
 
-RAW = $R52_RAWS/park1/'
+RAW = f'{R52P.RAWS}/park1/'
 geo = pd.read_csv(W + 'park/phaseB/crops_geometry.csv')
 kf = pd.read_csv(KEY + 'blind_key_frames.csv', dtype={'id': str})
 man = pd.read_csv(S2D + 'manifest_stage2.csv', dtype={'id': str})

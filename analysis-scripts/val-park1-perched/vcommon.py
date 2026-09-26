@@ -1,10 +1,13 @@
 """Validator's own loader + statistics for the perched baseline (independent of perched/analysis/common.py).
 Reads only the frozen rating copies, the keys and field/park1/frames.csv. No blind ID is printed by any v_* script."""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import csv, numpy as np
 from collections import defaultdict, Counter
-W = $R52_RAWS/park1-work'
-FA = $R52_RAWS/park1-blindkey/perched_passA_final'
-FB = $R52_RAWS/park1-blindkey/perched_passB_final'
+W = f'{R52P.RAWS}/park1-work'
+FA = f'{R52P.RAWS}/park1-blindkey/perched_passA_final'
+FB = f'{R52P.RAWS}/park1-blindkey/perched_passB_final'
 RATERS = ['Q1', 'Q2', 'Q3', 'Q4']
 
 def rd(p): return list(csv.DictReader(open(p)))

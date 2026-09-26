@@ -6,16 +6,19 @@ Writes anchor2_joined.csv next to this script and prints repeat agreement, the
 rating mix, and AUCs: sharp vs slight+soft (the focus question), and sharp vs
 everything blurred (slight+soft+motion). "nobird" is left out of both.
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import os, sys
 import numpy as np, pandas as pd
 from concurrent.futures import ProcessPoolExecutor
 
-sys.path.insert(0, '<repo>')
+sys.path.insert(0, R52P.REPO)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import anchor2_build as b
 
-KEY = $R52_RAWS/park1-blindkey/anchor2/anchor2_key.csv'
-RAT = $R52_RAWS/park1-blindkey/anchor2/ratings_user.csv'
+KEY = f'{R52P.RAWS}/park1-blindkey/anchor2/anchor2_key.csv'
+RAT = f'{R52P.RAWS}/park1-blindkey/anchor2/ratings_user.csv'
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'anchor2_joined.csv')
 
 

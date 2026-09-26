@@ -91,7 +91,7 @@ Limits of the noise model:
 The clutter levels are defined in `evalpts.py stressed()`. They were added after anchor2 showed that
 field boxes contain defocused background.
 
-**Field ground truth (held out).** File: $R52_RAWS/park1-work/anchor/anchor2_joined.csv`.
+**Field ground truth (held out).** File: `$R52_RAWS/park1-work/anchor/anchor2_joined.csv`.
 - The user's own ratings, answering: "is the bird inside the whole AF box sharp, any part counts".
 - Scored as sharp (75) against slight + soft (37); motion and nobird are excluded.
 - All scores were recomputed on the af_field AF box (`field/park1/frames.csv` mbox, `sharp.region` crop).

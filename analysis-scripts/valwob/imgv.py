@@ -7,8 +7,11 @@ Metric at the AF box centre (128 px patch of the full-size JPEG): monitor pixel-
 aliased reciprocal-lattice vectors predicted by the homography (2560 monitor px across the canvas), as log10(peak / median
 power of the same-radius ring) = grid_snr; also grid amplitude over mean luminance; chroma high-pass RMS over mean luminance.
 python3 imgv.py sample   -> img_sample.csv ;  python3 imgv.py run -j 4 -> img_metrics.pkl"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import sys, io, json
-sys.path.insert(0, '.'); sys.path.insert(0, '<repo>')
+sys.path.insert(0, '.'); sys.path.insert(0, R52P.REPO)
 from vlib import *
 MON = 2560
 P = 128

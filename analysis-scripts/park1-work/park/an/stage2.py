@@ -18,12 +18,15 @@ S_k for a burst that stage-1 rater R_k handled (main range). Rating order within
 Outputs: park_blind/stage2/<ID>/*.jpg, stage2/ASSIGNMENT.csv (rater, order, id, calibration, n_images),
 stage2/manifest_stage2.csv (id, frame, file, kind); analyst-side park/stage2_key.csv (id, B, setting, primary rater).
 Usage: python3 stage2.py [-j 14]   (refuses to overwrite an existing stage2/ folder)"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import argparse, os, sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np, pandas as pd
 from PIL import Image, ImageDraw, ImageFont
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, '<repo>')
+sys.path.insert(0, R52P.REPO)
 from core import af_bird                     # noqa: E402
 from field import tjdec            # noqa: E402
 import blind as BL                 # noqa: E402

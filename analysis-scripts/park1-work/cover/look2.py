@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Grid of AF-box crops with coverage.py's sharp pixels: red = not on a thin line,
 cyan = thin-line pixels; yellow = box. Usage: LOOK=x.png look2.py KEY... (keys from coverage_feat.csv)"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import os, sys
 import numpy as np, pandas as pd
 from PIL import Image, ImageDraw
-sys.path.insert(0, '<repo>')
+sys.path.insert(0, R52P.REPO)
 from core import af_bird
 from field import tjdec, sharp, focus_abs as F
 from coverage import line_partner
-RAW = $R52_RAWS/park1'
+RAW = f'{R52P.RAWS}/park1'
 HERE = os.path.dirname(os.path.abspath(__file__))
 PW = 560
 

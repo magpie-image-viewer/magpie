@@ -1,10 +1,13 @@
 """Read Canon_0x4058 (word 1 = float32 focus distance, mm; as field/meta.py reads it) and FocusDistanceLower/Upper for
 every raw of batches 7, 10-15. CR3: exiftool on the header bytes only (af_bird.read_cr3), one persistent exiftool per
 worker; JPG: exiftool -fast on the file. Read-only on the SSD. python3 tag4058.py [-j 4] -> tag4058_<batch>.json"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import sys, os, json, subprocess, tempfile, glob
-sys.path.insert(0, '<repo>')
+sys.path.insert(0, R52P.REPO)
 from concurrent.futures import ProcessPoolExecutor
-SSD = '$R52_DATA/'
+SSD = f'{R52P.DATA}/'
 ARGS = ['-j', '-q', '-u', '-fast', '-Canon_0x4058#', '-FocusDistanceLower#', '-FocusDistanceUpper#', '-SubSecDateTimeOriginal']
 _et = None
 

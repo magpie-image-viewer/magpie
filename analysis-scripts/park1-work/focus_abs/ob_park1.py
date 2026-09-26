@@ -2,15 +2,18 @@
 """Add focus_abs.outline_blur (fa_ob, fa_obn) to every single-box park1 frame, for the
 f4 -> f5 viewer cache migration (migrate_cache_f5.py). Same region and box as
 rate_park1.py. Appends to park1_ob.csv as frames finish, so a restart resumes."""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import os, sys, json, time, csv
 import numpy as np
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
-sys.path.insert(0, '<repo>')
+sys.path.insert(0, R52P.REPO)
 from core import af_bird
 from field import tjdec, sharp, focus_abs
 
-RAW = $R52_RAWS/park1'
+RAW = f'{R52P.RAWS}/park1'
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'park1_ob.csv')
 

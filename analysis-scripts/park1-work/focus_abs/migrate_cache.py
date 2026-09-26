@@ -4,17 +4,20 @@ re-decoding 7,389 CR3s: f4 rows are f3 rows plus the focus_abs features, which
 rate_park1.py already computed with the same field/focus_abs.measure on the same
 AF-box crop (park1_focus_abs.csv). p and band are recomputed from the features with
 the current coefficients. A copy of the f3 file goes to the SSD first."""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import json, os, shutil, sys
 import numpy as np, pandas as pd
 
-sys.path.insert(0, '<repo>')
+sys.path.insert(0, R52P.REPO)
 import af_field
 from field import focus_abs
 
-CACHE = '<repo>/field/park1/cache.json'
-BACKUP = '$R52_DATA/cache_backup/park1_cache_f3.json'
+CACHE = f'{R52P.REPO}/field/park1/cache.json'
+BACKUP = f'{R52P.DATA}/cache_backup/park1_cache_f3.json'
 CSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'park1_focus_abs.csv')
-RAW = $R52_RAWS/park1'
+RAW = f'{R52P.RAWS}/park1'
 
 assert af_field.CACHE_V == 'f4'
 if not os.path.exists(BACKUP):

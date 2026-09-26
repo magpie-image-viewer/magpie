@@ -11,11 +11,14 @@
 Outputs: posthoc.txt (stdout), crops_geometry.csv (B, frame, kind, rect, MP; no blind IDs),
          ../phaseB_keyed/posthoc_flags_keyed.csv (flags with IDs; stays outside the repo).
 Usage: python3 posthoc.py > posthoc.txt"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import os, re, sys
 import numpy as np, pandas as pd
 from PIL import Image
-sys.path.insert(0, $R52_RAWS/park1-work/park/an')
-sys.path.insert(0, '<repo>')
+sys.path.insert(0, f'{R52P.RAWS}/park1-work/park/an')
+sys.path.insert(0, R52P.REPO)
 import stage2 as ST               # noqa: E402  (only its read_ratings / geometry helpers; main() is never called)
 import blind as BL                # noqa: E402
 from core import af_bird                    # noqa: E402

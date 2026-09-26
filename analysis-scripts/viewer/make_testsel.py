@@ -22,6 +22,9 @@ become separate bursts; tests compare runs on the selection with each other, not
 runs. The manifest (testsel_map.csv) maps each link to its original path, with the source burst,
 the reason and the user's rating.
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import argparse, csv, json, os, random, sys, warnings
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -29,7 +32,7 @@ sys.path.insert(0, REPO)
 import pandas as pd                             # noqa: E402
 from field import burst as B                    # noqa: E402
 
-SSD = '$R52_DATA'
+SSD = R52P.DATA
 SOURCES = [('park1', os.path.join(REPO, 'field', 'park1', 'cache.json')),
            ('field0925', os.path.join(REPO, 'field', 'field0925', 'cache.json'))]
 RATINGS = os.path.join(SSD, 'focus_acc', 'ratings_mapped.csv')

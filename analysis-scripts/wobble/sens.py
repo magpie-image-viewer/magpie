@@ -8,8 +8,11 @@ Variants: V0 = inputs as used by the original analyses (batch13 bird_frames.csv 
 X1 = drop X1 takeoffs, X2 = X1 + drop O1 stills and stills of af-estimator F1/F2 episodes that are not EXIF-CONFIRMED,
 X2all = X1 + drop all F1/F2 episode stills (af and cen), X3 = X1 + drop takeoffs with any O4 timing glitch.
 python3 sens.py > sens.txt"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import sys, csv, collections
-sys.path.insert(0, '<repo>/analysis-scripts/val13')
+sys.path.insert(0, f'{R52P.REPO}/analysis-scripts/val13')
 import numpy as np, pandas as pd
 import met, stats
 from lib import W, R, fisher_p, wilson

@@ -1,7 +1,10 @@
 """C1 re-derived: stage-2 pre-t0 (t0-2, t0-1 'frame' images) vs perched E1 subject-box images; plus REF-copy
 split, t0-1 vs t0-2, distance. Own loader for stage 1/2 (frozen stage-2 copies)."""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 from vcommon import *
-S2F = $R52_RAWS/park1-blindkey/stage2_ratings_final'
+S2F = f'{R52P.RAWS}/park1-blindkey/stage2_ratings_final'
 RANGES = {'R1': (1, 62), 'R2': (63, 124), 'R3': (125, 185), 'R4': (186, 238)}
 bk = {(int(r['order']), r['id']): r for r in rd(f'{W}/park/blind_key.csv')}
 s1 = {}

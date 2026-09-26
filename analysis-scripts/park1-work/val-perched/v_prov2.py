@@ -1,8 +1,11 @@
 """Detail: per rater agent, (a) any tool call that reads another rater's CSV or anything outside park_blind2 other
 than its own tmp; (b) calls computing numeric sharpness (np/ImageFilter/FIND_EDGES/var/std/gradient); prints the
 call head (IDs masked)."""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import glob, json, re, os
-P = '$R52_TRANSCRIPTS/'
+P = f'{R52P.TRANSCRIPTS}/'
 exec(open('v_provenance.py').read().split('rows = []')[0])
 for mf in sorted(glob.glob(P + '*/subagents/*.meta.json')):
     desc = json.load(open(mf)).get('description', '')

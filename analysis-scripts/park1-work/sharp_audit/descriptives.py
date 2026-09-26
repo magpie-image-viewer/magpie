@@ -9,12 +9,15 @@
     relative to the burst's 75th percentile).
  5. Writes frames_rated_perched.csv / frames_rated_stage2.csv (subsets for field_ratings_eval.py --frames).
 Usage: python3 descriptives.py > descriptives.txt"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import os, sys
 from itertools import combinations
 from math import comb
 import numpy as np, pandas as pd
 
-A = $R52_RAWS/park1-work/sharp_audit/'
+A = f'{R52P.RAWS}/park1-work/sharp_audit/'
 
 
 def fisher(a, b, c, d):

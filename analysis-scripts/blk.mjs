@@ -7,7 +7,7 @@ const cmd = (method, params = {}) => new Promise(r => { pend[++id] = r; ws.send(
 const ev = async e => (await cmd('Runtime.evaluate', { expression: e, returnByValue: true })).result.value;
 const key = async k => { for (const type of ['keyDown', 'keyUp']) await cmd('Input.dispatchKeyEvent', { type, key: k, text: type === 'keyDown' ? k : undefined }); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-await cmd('Page.navigate', { url: 'file://<repo>/bird-sim2.html?test=dart&wmin=0.2&wmax=0.3&rest=0.2&speed=4' });
+await cmd('Page.navigate', { url: new URL('../bird-sim2.html?test=dart&wmin=0.2&wmax=0.3&rest=0.2&speed=4', import.meta.url).href });
 await sleep(1000);
 const shot = async f => { const r = await cmd('Page.captureScreenshot'); (await import('fs')).writeFileSync(f, Buffer.from(r.data, 'base64')); };
 console.log(await ev(`JSON.stringify({seq: C.seq, block: C.block, ab: C.ab, rep, state, waiting})`));

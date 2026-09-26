@@ -3,8 +3,11 @@
 box_on_bird coding: yes = 1; no / none (no red box) = 0; unclear dropped. Pairwise % agreement and Fleiss' kappa on
 frames rated by all four. Also the per-burst share of frames with the box on the bird (the endpoint) per rater.
 Reads only rating files (no key). Usage: python3 stage1_agree.py"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import itertools, numpy as np, pandas as pd
-BL = $R52_RAWS/park1-work/park_blind/'
+BL = f'{R52P.RAWS}/park1-work/park_blind/'
 B, F = [], []
 b = pd.read_csv(BL + 'ratings_bursts_R1.csv'); b['rater'] = 'R1'; B.append(b[b.order <= 8])
 f = pd.read_csv(BL + 'ratings_frames_R1.csv'); f['rater'] = 'R1'; F.append(f[f.id.isin(b[b.order <= 8].id)])

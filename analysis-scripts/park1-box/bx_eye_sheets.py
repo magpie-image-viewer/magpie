@@ -3,15 +3,18 @@
 usage: python3 bx_eye_sheets.py [-j 12]   -> box/eye/S{1..4}_NN.jpg, box/eye/key_S{1..4}.csv
 Raws are only read (af_bird.read_cr3 -> embedded full-size JPEG). Panels carry random IDs only.
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import sys, json, os, secrets, argparse
 from multiprocessing import Pool
 import numpy as np, pandas as pd
 from PIL import Image, ImageDraw, ImageFont
-sys.path.insert(0, '<repo>')
+sys.path.insert(0, R52P.REPO)
 from core import af_bird  # noqa: E402
 from bx_load import OUT
 
-RAW = $R52_RAWS/park1/'
+RAW = f'{R52P.RAWS}/park1/'
 EYE = OUT + 'eye/'
 rng = np.random.default_rng(20260925)
 FONT = ImageFont.load_default()
@@ -230,7 +233,7 @@ def main():
     rows3 = [rows3[i] for i in rng.permutation(len(rows3))]
     keys['S3'] = rows3
     # S4: multi frames
-    cache = json.load(open('<repo>/field/park1/cache.json'))
+    cache = json.load(open(f'{R52P.REPO}/field/park1/cache.json'))
     fp = {(v['dir'], v['file']): v.get('focus_pts') for v in cache.values()}
     del cache
     m = fs[fs.bs == 'multi'].copy()

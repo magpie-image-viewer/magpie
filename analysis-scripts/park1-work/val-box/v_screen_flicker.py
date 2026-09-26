@@ -1,6 +1,9 @@
 """Validator: screen head<->body flicker (batches 10-15, af_bird ground truth) with the exact-square rule vs the 2 % rule."""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import numpy as np, pandas as pd
-R = '<repo>/cr3/'
+R = f'{R52P.REPO}/cr3/'
 rows = []
 for bt in ['batch10', 'batch11', 'batch12', 'batch13', 'batch14', 'batch15']:
     f = pd.read_csv(R + bt + '/bird_frames.csv', low_memory=False)

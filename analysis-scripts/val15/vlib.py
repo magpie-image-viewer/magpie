@@ -1,9 +1,12 @@
 """Validator's own loader / helpers for batch 15 (independent of analysis-scripts/an15)."""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import csv, collections, math, itertools
 from datetime import datetime
 import numpy as np
 
-R = '<repo>/cr3'
+R = f'{R52P.REPO}/cr3'
 NUMS = ['t_ms', 'occl', 'af_overlap', 'af_overlap2', 'af_on_bird', 'af_box_rel', 'af_lag_ms', 'focus_lag_ms',
         'z_head_mm', 'z_box_mm', 'z_focus_mm', 'focus_err_mm', 'dof_mm', 'focus_err_dof', 'screen_turn',
         'bird_px', 'rep', 'scen', 'takeoff', 'bird_in', 'bird', 'af_frozen', 'speed', 'fd_lo', 'fd_hi', 'af_eye_dist']

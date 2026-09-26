@@ -235,7 +235,7 @@ python3 build_b.py --ratings test_passB/fake --out test_passB/out --key-out test
 
 **Written 2026-09-25, 00:04–00:35 EEST,** after both rating passes were complete and frozen (pass A at 2026-09-24 23:50:29, pass B at 23:59:42). §1, with the §1.7 amendments, is binding and unchanged. Anything §1 did not fix is labelled *not declared* (a choice I had to make, listed in §9) or *post hoc* (an extra check).
 
-**Scripts and outputs.** They are in $R52_RAWS/park1-work/perched/analysis/` and copied to `analysis-scripts/park1-perched/analysis/`. They hard-code the `park1-work` paths and only read `park_blind2/`, `park_blind/`, the keys and `field/park1/frames.csv`. Commands, run in that folder in this order:
+**Scripts and outputs.** They are in `$R52_RAWS/park1-work/perched/analysis/` and copied to `analysis-scripts/park1-perched/analysis/`. They hard-code the `park1-work` paths and only read `park_blind2/`, `park_blind/`, the keys and `field/park1/frames.csv`. Commands, run in that folder in this order:
 
 ```
 python3 integrity.py > integrity.txt             # before any outcome is joined to the key (first run kept as integrity_run1.txt)
@@ -251,7 +251,7 @@ python3 verify.py > verify.txt                   # independent re-derivation (pl
 
 - `common.py` holds the loader and the statistics; `ctests.py` holds the C2–C5 tests.
 - Outputs in the repo copy are keyed by burst `B` only. They hold no blind ID, no rater code and no calibration marker per burst.
-- Outputs with blind IDs (`rules.txt`, `rules_flags.csv`, `*_keyed.csv`) stay in $R52_RAWS/park1-work/perched/analysis_keyed/` and are **not** in the repo.
+- Outputs with blind IDs (`rules.txt`, `rules_flags.csv`, `*_keyed.csv`) stay in `$R52_RAWS/park1-work/perched/analysis_keyed/` and are **not** in the repo.
 - **Conventions:**
   - shares are 0–1 and differences are in points of share;
   - C1 = stage 2 minus perched; C2 = dark minus light; C5 = TS +2 minus TS −2 (at A/D +2); E3 = box off minus box on;
@@ -296,7 +296,7 @@ python3 verify.py > verify.txt                   # independent re-derivation (pl
 | 1. Working pass-B files and `ASSIGNMENT_B.csv` vs `perched_passB_final/` (FROZEN_AT 23:59:42) | equal: Q1 `5587360e…`, Q2 `89a57a08…`, Q3 `8853668c…`, Q4 `fc6e303f…`, ASSIGNMENT_B `4353b19d…` |
 | 2. Stage-2 ratings used by C1 vs `stage2_ratings_final/`; `park/stage2_key.csv`, `blind_key.csv`, `blind_key_frames.csv` vs `park1-blindkey/` | equal (S1 `b101bd24…`, S2 `2c1721f7…`, S3 `f0952f42…`, S4 `e998c3ae…`, as in FIELD-PARK1-ANALYSIS §8.1) |
 | 3. `ASSIGNMENT.csv`, `RATING-INSTRUCTIONS.md`, `key_bursts.csv`, `key_images.csv` | sha256 as recorded in §2.2 |
-| 3. Key location | The key moved from the session tmpfs named in §2.2 / §5 to $R52_RAWS/park1-work/perched/`. Its hashes still equal §2.2, and the backups in `park1-blindkey/perched/` (`key_bursts`, `key_images`, `key_passB`, `check_blind.txt`) are byte-identical. `key_passB.csv` sha256 is `7e81f510…` |
+| 3. Key location | The key moved from the session tmpfs named in §2.2 / §5 to `$R52_RAWS/park1-work/perched/`. Its hashes still equal §2.2, and the backups in `park1-blindkey/perched/` (`key_bursts`, `key_images`, `key_passB`, `check_blind.txt`) are byte-identical. `key_passB.csv` sha256 is `7e81f510…` |
 | 4. Completeness | Pass A has Q1 175, Q2 180, Q3 180 and Q4 175 rows, which is 5 × the listed bursts. (order, ID, image) equals the list, with no duplicate and none missing. Every level and conditional field is valid (blur and clutter_sharp for soft, reason for cant_judge, target_zone exactly where asked). The 124 key IDs are all covered |
 | 4. Pass B | 12 / 12 / 26 / 12 rows, equal to `ASSIGNMENT_B`. ASSIGNMENT_B equals `key_passB` (31 rescues, 31 controls), and `passB/` holds exactly the 62 keyed images. The pass-B rater differs from the list rater for every non-calibration image |
 | 4. Pass-B rescues | Re-derived from the frozen pass-A files with `build_b.py`'s rule: 31, equal to the key. Every control is a pass-A image judged sharp or soft, and none is also a rescue |
@@ -726,9 +726,9 @@ All of these match `endpoints.txt` and `compare.txt`.
 
 ## 10. Files (results)
 
-- **Scripts:** $R52_RAWS/park1-work/perched/analysis/{common,ctests,integrity,rules,inventory,endpoints,compare,sens,c1,posthoc,verify}.py`, copied to `<repo>/analysis-scripts/park1-perched/analysis/`.
+- **Scripts:** `$R52_RAWS/park1-work/perched/analysis/{common,ctests,integrity,rules,inventory,endpoints,compare,sens,c1,posthoc,verify}.py`, copied to `<repo>/analysis-scripts/park1-perched/analysis/`.
 - **Outputs, keyed by B, no blind IDs** (same folders): `integrity.txt`, `integrity_run1.txt`, `inventory.txt`, `endpoints.txt`, `compare.txt`, `sens.txt`, `c1.txt`, `posthoc.txt`, `verify.txt`, `bursts_e1.csv`, `bursts_e1_all.csv`.
-- **ID-level outputs, outside the repo:** $R52_RAWS/park1-work/perched/analysis_keyed/`
+- **ID-level outputs, outside the repo:** `$R52_RAWS/park1-work/perched/analysis_keyed/`
   - `rules.txt`, `rules_run1.txt`, `rules_flags.csv`, `rules_ids.json` (the per-ID classification that `rules.py` and `common.py` read);
   - `bursts_e1_keyed.csv`, `bursts_e1_all_keyed.csv` (ID, B, rater, calibration);
   - `controls_keyed.csv`, `calib_spread_*_keyed.csv`.
@@ -737,5 +737,5 @@ All of these match `endpoints.txt` and `compare.txt`.
   - `perched/key_{bursts,images,passB}.csv`;
   - `park_blind/stage2/*`, `park/{blind_key,stage2_key}.csv`, `park/phaseB/{common.py,crops_geometry.csv}`, `park/phaseB_keyed/posthoc_flags_keyed.csv`;
   - `field/park1/frames.csv`;
-  - the frozen copies in $R52_RAWS/park1-blindkey/`.
+  - the frozen copies in `$R52_RAWS/park1-blindkey/`.
 - **Not touched:** af_*.py, field/*.py, §1–§5 of this report, `park_blind/`, `park_blind2/`, `stage2/`.

@@ -1,3 +1,6 @@
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import sys, os
 import numpy as np, pandas as pd
 def auc(pos, neg):
@@ -10,8 +13,8 @@ def load(metric_csv, batches):
     m = pd.read_csv(metric_csv)
     gts = []
     for b in batches:
-        fn = f'<repo>/cr3/{b}/bird_edgefix_frames.csv'
-        if not os.path.exists(fn): fn = f'<repo>/cr3/{b}/bird_frames.csv'
+        fn = f'{R52P.REPO}/cr3/{b}/bird_edgefix_frames.csv'
+        if not os.path.exists(fn): fn = f'{R52P.REPO}/cr3/{b}/bird_frames.csv'
         g = pd.read_csv(fn, low_memory=False); g['batch'] = b; gts.append(g)
     g = pd.concat(gts)
     d = m.merge(g, on=['batch', 'file'], how='inner')

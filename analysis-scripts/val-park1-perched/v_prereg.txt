@@ -1,18 +1,18 @@
 2026-09-24T17:19:31 agent-aa47d7bab6 Bash date '+%Y-%m-%d %H:%M:%S %Z'; ls <repo>/FIELD-PARK1-PERCHED.md 2>&1
 2026-09-24T17:20:57 agent-aa47d7bab6 Write full write
-2026-09-24T17:24:15 agent-aa47d7bab6 Bash cd <scratch>/1da3a827-aad9-40a8-b5df-9ea576729113/scr
-2026-09-24T17:26:30 agent-aa47d7bab6 Bash cd <scratch>/1da3a827-aad9-40a8-b5df-9ea576729113/scr
-2026-09-24T17:27:25 agent-aa47d7bab6 Bash cd <scratch>/1da3a827-aad9-40a8-b5df-9ea576729113/scr
+2026-09-24T17:24:15 agent-aa47d7bab6 Bash cd <scratch>
+2026-09-24T17:26:30 agent-aa47d7bab6 Bash cd <scratch>
+2026-09-24T17:27:25 agent-aa47d7bab6 Bash cd <scratch>
 2026-09-24T17:28:17 agent-aa47d7bab6 Bash python3 - <<'EOF' p='FIELD-PARK1-PERCHED.md'; s=open(p).read() add = ''' ### 1.7 Amendment
 2026-09-24T17:28:29 agent-aa47d7bab6 Bash python3 - <<'EOF' p='FIELD-PARK1-PERCHED.md'; s=open(p).read() old="  - control agreement 
 2026-09-24T17:29:12 agent-aa47d7bab6 Bash python3 - <<'EOF' p='FIELD-PARK1-PERCHED.md'; s=open(p).read() add='''- **A6, list assignm
 2026-09-24T17:37:21 agent-aa47d7bab6 Bash cat >> FIELD-PARK1-PERCHED.md <<'EOF'  ## 2. Build (after §1; nothing rated)  **Commands**
-2026-09-24T17:37:48 agent-aa47d7bab6 Bash cd <scratch>/1da3a827-aad9-40a8-b5df-9ea576729113/scr
+2026-09-24T17:37:48 agent-aa47d7bab6 Bash cd <scratch>
 2026-09-24T17:38:23 agent-aa47d7bab6 Bash python3 - <<'EOF' p='FIELD-PARK1-PERCHED.md'; s=open(p).read() old="- **Scripts:** `/home/
 2026-09-24T17:38:38 agent-aa47d7bab6 Bash sed -i 's/before the real build and before any rating (2026-09-24, ~20:45)/before the real
 2026-09-24T21:00:07 agent-af2b694384 Bash ls && wc -l FIELD-PARK1-PERCHED.md FIELD-PARK1-ANALYSIS.md AF-FINDINGS.md AF-THEORIES.md A
 2026-09-24T21:27:05 agent-af2b694384 Edit # Field test 1 (park, 2026-09-24): perched-bird sharpness baseline, bl
-2026-09-24T21:27:09 agent-af2b694384 Bash cp -p FIELD-PARK1-PERCHED.md <scratch>/6aba280a-920f-
+2026-09-24T21:27:09 agent-af2b694384 Bash cp -p FIELD-PARK1-PERCHED.md <scratch>/
 2026-09-24T21:29:20 agent-af2b694384 Bash python3 - <<'EOF' p='FIELD-PARK1-PERCHED.md'; s=open(p).read() rep=[ ("""- **Not flagged:*
 2026-09-24T21:29:45 agent-af2b694384 Bash python3 - <<'EOF' p='FIELD-PARK1-PERCHED.md'; s=open(p).read() rep=[ ("""  - Post hoc chec
 2026-09-24T21:30:13 agent-af2b694384 Bash date '+%Y-%m-%d %H:%M:%S %Z'; cd <repo> && python3 - <<'EOF' p='FIE
@@ -20,7 +20,7 @@
 2026-09-24T21:31:25 6aba280a-920f-4b Bash cd <repo>; python3 - <<'EOF' p='HANDOFF.md'; s=open(p).read() s=s.r
 2026-09-24T21:53:22 agent-a8f7e37c68 Bash cd $R52_RAWS/park1-work/val-perched && cat > v_prereg.py <<'EOF' """§1 (with §1.
 2026-09-24T21:53:37 agent-a8f7e37c68 Bash ls -la --time-style=full-iso $R52_RAWS/checkpoints/*/repo-docs/FIELD-PARK1-PERCH
-2026-09-24T21:53:44 agent-a8f7e37c68 Bash $R52_RAWS/checkpoints/2026-09-24-pause/repo-docs/FIELD-PARK1-PERCHED.md; pyth
+2026-09-24T21:53:44 agent-a8f7e37c68 Bash CK=$R52_RAWS/checkpoints/2026-09-24-pause/repo-docs/FIELD-PARK1-PERCHED.md; pyth
 2026-09-24T21:59:43 agent-a8f7e37c68 Bash cd $R52_RAWS/park1-work/val-perched && python3 - <<'EOF' p='v_provenance.py'; s=
 §1 at first rating == §1 now: False
     --- 

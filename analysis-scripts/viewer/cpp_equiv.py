@@ -21,6 +21,9 @@ may round differently), and that the stored fa_band (box only) equals it too.
 Exit status 0 when every frame agrees. Writes the viewer rows (lib_* columns) to --out for
 analysis-scripts/focus_abs/cpp_model.py --box.
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import argparse, math, os, sys
 from multiprocessing import Pool
 
@@ -63,7 +66,7 @@ def _one(a):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    W = '$R52_DATA/sharplib_work'
+    W = f'{R52P.DATA}/sharplib_work'
     ap.add_argument('--manifest', default=f'{W}/frames.csv')
     ap.add_argument('--cli', default=f'{W}/step2/cli_907d3f1.csv')
     ap.add_argument('--out', default=f'{W}/step2/cpp_rows.csv')

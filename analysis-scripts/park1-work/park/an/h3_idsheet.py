@@ -2,15 +2,18 @@
 the first frame with a single AF box (region = max(3 x box, 900) px square around the box, resized to 256 px; box
 drawn), labelled 'B<id> r<run>'. 36 bursts per sheet in time order. Output park/h3/id_<k>.jpg.
 Usage: python3 h3_idsheet.py [--only B,B,... --size PX --tag name]  (--only: crops of those bursts, frames 0,5,10,15)"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import argparse, os, sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np, pandas as pd
 from PIL import Image, ImageDraw, ImageFont
-sys.path.insert(0, '<repo>')
+sys.path.insert(0, R52P.REPO)
 from core import af_bird                     # noqa: E402
 from field import tjdec            # noqa: E402
 from load import load, P           # noqa: E402
-RAW = $R52_RAWS/park1/'
+RAW = f'{R52P.RAWS}/park1/'
 W, H = 8192, 5464
 FONT = ImageFont.truetype('/usr/share/fonts/TTF/DejaVuSans-Bold.ttf', 12)
 

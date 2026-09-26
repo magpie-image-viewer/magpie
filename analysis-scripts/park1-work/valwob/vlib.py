@@ -1,7 +1,10 @@
 """Validator's own loader (independent of analysis-scripts/wobble)."""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import numpy as np, pandas as pd
-R = '<repo>/'
-SSD = '$R52_DATA/'
+R = f'{R52P.REPO}/'
+SSD = f'{R52P.DATA}/'
 BATCHES = ['batch7', 'batch10', 'batch11', 'batch12', 'batch13', 'batch14', 'batch15']
 CSV = {b: 'bird_edgefix_frames.csv' for b in ['batch7', 'batch10', 'batch11', 'batch12', 'batch13']}
 CSV.update(batch14='bird_frames.csv', batch15='bird_frames.csv')

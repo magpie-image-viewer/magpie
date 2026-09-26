@@ -1,8 +1,11 @@
 """§1 (with §1.7) of FIELD-PARK1-PERCHED.md: every Write/Edit on the report in all transcripts, in time order; the §1
 text at the first rating (17:39:53 UTC) reconstructed and compared with the current §1."""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import json, re, glob
 exec(open('v_provenance.py').read().split('rows = []')[0])
-REP = '<repo>/FIELD-PARK1-PERCHED.md'
+REP = f'{R52P.REPO}/FIELD-PARK1-PERCHED.md'
 ev = []
 for fn in glob.glob(P + '*/subagents/*.jsonl') + glob.glob(P + '*.jsonl'):
     for ts, name, inp in calls(fn):

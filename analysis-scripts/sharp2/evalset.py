@@ -11,6 +11,9 @@ Level 0 = the crop as shot (ISO 800-2000 on the screen). The same field is used 
 candidate, so candidates are compared on identical pixels.
 Output: long table, one row per (id, level, cand) with every value the candidate returns.
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import argparse, os, sys, time
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
@@ -19,7 +22,7 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cands as C                                # noqa: E402
 
-CACHE = '$R52_DATA/_sharp2_cache'
+CACHE = f'{R52P.DATA}/_sharp2_cache'
 T = 256
 _POOL = {}
 

@@ -1,7 +1,10 @@
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import pandas as pd, numpy as np, sys
 from rev_edgefix import load as load_ef
 from rev import load as load_orig, events
-V='<repo>/analysis-scripts/field/val/'
+V=f'{R52P.REPO}/analysis-scripts/field/val/'
 rng=np.random.default_rng(3)
 def withlens(b):
     df=load_ef(b) if b in ('batch10','batch11','batch12','batch13') else load_orig(b)

@@ -4,9 +4,12 @@ Segments `seg` = runs inside a burst with dt <= 70 ms (buffer/press gaps break t
 fd2 = fd_mm two frames later in the same segment (integer lag 2, AF-WOBBLE-VALIDATION §8).
 WAT-off bursts are flagged (watoff) and dropped by default (user instruction 2026-09-24); `keep` re-admits listed bursts
 (only H3 uses it: the WAT-off jay bursts B190, B191, re-admitted by the user)."""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import numpy as np, pandas as pd
-R = '<repo>/field/park1/'
-P = $R52_RAWS/park1-work/park/'
+R = f'{R52P.REPO}/field/park1/'
+P = f'{R52P.RAWS}/park1-work/park/'
 COC = 0.03
 
 

@@ -1,8 +1,11 @@
 """Provenance of the perched raters from the session transcripts (read-only). Prints counts, times, order numbers;
 no blind IDs. For each rater agent: tool calls, time span (UTC), orders appended to perched_ratings_Qk.csv, pass-B rows
 appended, paths touched outside park_blind2/, image reads, and any programmatic pixel analysis (gradient/laplacian/PIL)."""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import glob, json, re, os
-P = '$R52_TRANSCRIPTS/'
+P = f'{R52P.TRANSCRIPTS}/'
 
 def calls(fn):
     for line in open(fn):

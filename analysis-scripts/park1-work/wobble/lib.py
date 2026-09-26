@@ -1,7 +1,10 @@
 """Shared loaders for the wobble / outlier analysis (numpy + pandas only)."""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import json, os, numpy as np, pandas as pd
-R = '<repo>/'
-SSD = '$R52_DATA/'
+R = f'{R52P.REPO}/'
+SSD = f'{R52P.DATA}/'
 W = os.path.dirname(os.path.abspath(__file__))
 BATCHES = ['batch7', 'batch10', 'batch11', 'batch12', 'batch13', 'batch14', 'batch15']
 FN = {b: 'bird_edgefix' for b in ['batch7', 'batch10', 'batch11', 'batch12', 'batch13']}

@@ -1,10 +1,13 @@
 """Bursts < 10 frames (never rated): timing relative to the neighbouring bursts, box state, lens metrics (lens_metrics.py
 one-phase 'short'), and a thumbnail sheet (middle frame, 1200 px around the box or the frame centre, at 1/3) for a
 by-eye description of the content (analyst, unblinded). Usage: python3 lens_short.py > short.txt  -> lens/short_sheet.jpg"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import os, sys
 import numpy as np, pandas as pd
 from PIL import Image, ImageDraw, ImageFont
-sys.path.insert(0, '<repo>')
+sys.path.insert(0, R52P.REPO)
 from core import af_bird                     # noqa: E402
 from field import tjdec            # noqa: E402
 from lens_load import OUT, RAW     # noqa: E402

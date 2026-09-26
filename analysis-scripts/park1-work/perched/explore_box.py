@@ -2,13 +2,16 @@
 local track in the candidate bursts, and does a continuity rule agree with the stage-1 raters' box_on_bird calls on
 perched (pre-t0) frames of takeoff bursts? Used to fix the box-state rule of the perched material before building.
 Usage: python3 explore_box.py"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import sys
 import numpy as np, pandas as pd
-sys.path.insert(0, '<repo>/analysis-scripts/park1')
+sys.path.insert(0, f'{R52P.REPO}/analysis-scripts/park1')
 import blind as BL
 from load import load, P
 
-SP = $R52_RAWS/park1-work/'
+SP = f'{R52P.RAWS}/park1-work/'
 
 
 def state(g, W=8, thr=2.0):

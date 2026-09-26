@@ -18,13 +18,16 @@ Keys are read in place via join.py outputs (ratings_long.csv carries B/dir/file,
 Output (this folder only, keyed by B / dir / file, no blind IDs): ref_audit.csv, stdout -> ref_audit.txt.
 Usage: python3 ref_audit.py > ref_audit.txt
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import os, sys
 os.environ.setdefault('PYTHONDONTWRITEBYTECODE', '1')
 sys.dont_write_bytecode = True
 import numpy as np, pandas as pd
 
-W = $R52_RAWS/park1-work/'
-REPO = '<repo>/'
+W = f'{R52P.RAWS}/park1-work/'
+REPO = f'{R52P.REPO}/'
 OUT = W + 'sharp_audit/'
 sys.path.insert(0, W + 'park/phaseB')
 sys.path.insert(0, W + 'park/an')

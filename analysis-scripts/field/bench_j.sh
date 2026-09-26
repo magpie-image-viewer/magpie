@@ -1,7 +1,10 @@
 #!/bin/bash
-cd <repo>
-SSD=$R52_DATA
-OUT=<scratch>/field/benchj
+R52_REPO="${R52_REPO:-$(cd "$(dirname "$0")/../.." && pwd)}"
+: "${R52_DATA:?set R52_DATA (see analysis-scripts/_r52paths.py)}"
+R52_SCRATCH="${R52_SCRATCH:-${TMPDIR:-/tmp}}"
+cd "${R52_REPO}"
+SSD=${R52_DATA}
+OUT=${R52_SCRATCH}/field/benchj
 mkdir -p $OUT
 run() { # label, j, files...
   local lab=$1 j=$2; shift 2

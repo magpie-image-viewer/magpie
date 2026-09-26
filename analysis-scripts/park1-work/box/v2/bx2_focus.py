@@ -7,10 +7,13 @@ usage: python3 bx2_focus.py > focus2.txt
    DOF units (+ = behind the perch, - = in front), median and share nearer, per takeoff then pooled.
 3. Recovered first losses (blind rater): takeoff type and class.
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import sys, numpy as np, pandas as pd
-sys.path.insert(0, $R52_RAWS/park1-work/box')
+sys.path.insert(0, f'{R52P.RAWS}/park1-work/box')
 from bx_stats import boot, mean_of
-BOX = $R52_RAWS/park1-work/box/'
+BOX = f'{R52P.RAWS}/park1-work/box/'
 f = pd.read_pickle(BOX + 'frames_box2.pkl')
 f['st'] = np.where(f.bs == 'head', np.where(f.box_size <= 350, 'head', 'sq>350'), f.bs)
 per = f[((f.bset == 'no_takeoff') | ((f.bset == 'takeoff') & (f.phase == 'pre'))) & ~f.jay_watoff].copy()

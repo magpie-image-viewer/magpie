@@ -1,9 +1,12 @@
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import sys, time, os, io, subprocess, cProfile, pstats, resource
-sys.path.insert(0, '<repo>')
+sys.path.insert(0, R52P.REPO)
 import numpy as np
 from PIL import Image
 from core import af_bird as A
-D = '$R52_DATA/batch13/'
+D = f'{R52P.DATA}/batch13/'
 fs = [D + 'R52_%d.CR3' % i for i in range(int(sys.argv[1]), int(sys.argv[2]))]
 def cpu():
     a = resource.getrusage(resource.RUSAGE_SELF); b = resource.getrusage(resource.RUSAGE_CHILDREN)

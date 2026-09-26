@@ -17,11 +17,14 @@ Outputs: park_blind2/passB/<ID>_b<m>.jpg, park_blind2/passB/ASSIGNMENT_B.csv (ra
 key perched/key_passB.csv.
 Usage: python3 build_b.py [-j 12]
        python3 build_b.py --ratings DIR --out DIR --key-out FILE   (test on fake ratings; nothing written to park_blind2)"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import argparse, os, secrets, sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np, pandas as pd
 from PIL import Image, ImageDraw
-sys.path.insert(0, $R52_RAWS/park1-work/perched')
+sys.path.insert(0, f'{R52P.RAWS}/park1-work/perched')
 import build as Bd                   # noqa: E402
 from field import tjdec              # noqa: E402
 from core import af_bird                       # noqa: E402

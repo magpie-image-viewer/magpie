@@ -5,8 +5,11 @@ Then: episode-start rate by u tercile within strata of box-switch and reversal p
 rate ratio far/near), and by pitch bin at matched u across batches. Takeoff-clustered bootstrap for the far/near ratio.
 Also: perched stills (bird static, in focus on the screen plane) - moire amplitude vs lens steadiness.
 python3 position.py > position.txt"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import sys
-sys.path.insert(0, '<repo>')
+sys.path.insert(0, R52P.REPO)
 from lib import *
 S = pd.read_pickle(f'{W}/stills.pkl')
 E = pd.read_pickle(f'{W}/wob_af_ep.pkl')

@@ -1,7 +1,10 @@
 """Harness image-downscale notices in all subagent transcripts: are images with long side <= 2000 px (e.g. stage-2
 crops up to 1420 px, > 1.15 MP) ever reported as downscaled?"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import glob, re
-P = '$R52_TRANSCRIPTS/'
+P = f'{R52P.TRANSCRIPTS}/'
 from collections import Counter
 c = Counter()
 for fn in glob.glob(P + '*/subagents/*.jsonl'):
