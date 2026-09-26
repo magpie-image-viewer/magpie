@@ -14,7 +14,9 @@
 --journal J (Task 12): every journal row (the viewer's subject.jsonl of a scratch-state viewer) equals an
   offline frame.subject_sources run of the same frame, for every source the row carries.
 
-    ... subject_equiv.py --journal STATE/subject.jsonl --cache STATE/cache.json [--n 40]
+    R52_NCNN_FP16=1 ... subject_equiv.py --journal STATE/subject.jsonl [--cache STATE/cache.json] [--n 12]
+        [--save rows.json]          (the viewer's default fast mode is ncnn fp16)
+    python3 subject_equiv.py --journal STATE/subject.jsonl --rows rows.json    (no detector: saved offline rows)
 
 Exit status 1 when a check fails.
 """
@@ -36,7 +38,9 @@ def check(ok, what):
 
 
 def same(a, b):
-    if isinstance(a, float) and isinstance(b, float) and math.isnan(a) and math.isnan(b):
+    """equal, NaN equal to NaN; the journal stores NaN as JSON null"""
+    nan = lambda v: v is None or (isinstance(v, float) and math.isnan(v))
+    if nan(a) and nan(b):
         return True
     return a == b
 
@@ -117,9 +121,71 @@ def offline(n):
           f'without the detector (R52_SUBJECT=0) only Camera runs ({None if lists is None else lists[:3]})')
 
 
+def journal(jpath, cpath, n, save=None, rows_path=None):
+    """every source of up to n journal rows equals an offline af_field.subject_work run of the same frame (the
+    geometry rebuilt from the viewer's cache rows as the viewer does: burst.analyse, af_field.det_geometry).
+    Run it with the viewer's detector mode (fast: R52_NCNN_FP16=1). save: also write the offline rows as JSON;
+    rows_path: compare with offline rows saved earlier (no detector needed)"""
+    import pandas as pd
+    import af_field
+    from field import burst as B, focus_abs
+    cache = json.load(open(cpath))
+    jr = {}
+    for line in open(jpath):
+        e = json.loads(line)
+        cur = jr.setdefault(e['sig'], {})
+        for k, v in e.items():            # later values win; sources and the per-source dicts merge
+            if k == 'sources':
+                cur[k] = sorted(set(cur.get(k, [])) | set(v))
+            elif k in ('src_v', 'masks', 'ms') and isinstance(v, dict):
+                cur[k] = {**cur.get(k, {}), **v}
+            else:
+                cur[k] = v
+    rows = [r for s, r in cache.items() if s in jr and 'error' not in r]
+    df = pd.DataFrame(rows)
+    for c, v in af_field.NOBOX_COLS.items():
+        if c not in df.columns:
+            df[c] = v
+    geo = {g['path']: g for g in af_field.det_geometry(B.analyse(df, B.GAP))}
+    by_path = {r['path']: s for s, r in cache.items()}
+    paths = sorted(p for p in geo if by_path.get(p) in jr)
+    paths = paths[::max(1, len(paths) // n)][:n]
+    saved = json.load(open(rows_path)) if rows_path else None
+    if saved is not None:
+        paths = [p for p in sorted(saved) if by_path.get(p) in jr]
+    bad, n_cmp, out = [], dict.fromkeys(focus_abs.SOURCES, 0), {}
+    SRC_COLS = {x: list(focus_abs.src_cols(x).values()) + [focus_abs.sm_cols(x)[k] for k in focus_abs.sm_cols(x)
+                                                            if not k.endswith('ms')] for x in focus_abs.SOURCES}
+    SRC_COLS['hybrid'] += ['hs_fallback', 'hs_fconf']
+    for p in paths:
+        e = jr[by_path[p]]
+        w = saved[p] if saved is not None else af_field.subject_work(geo[p], sources=e['sources'])
+        out[p] = {k: v for k, v in w.items() if k != '_ctx'}
+        for x in e['sources']:
+            if x not in (w.get('sources') or []):
+                bad.append((os.path.basename(p), x, 'did not run offline'))
+                continue
+            n_cmp[x] += 1
+            d = [k for k in SRC_COLS[x] if k in e and not same(e[k], w.get(k))]
+            if e['masks'].get(x) != w['masks'].get(x):
+                d.append('mask')
+            if e['src_v'].get(x) != w['src_v'].get(x):
+                d.append('src_v')
+            if d:
+                bad.append((os.path.basename(p), x, d[:6]))
+    if save:
+        json.dump(out, open(save, 'w'), default=str)
+    print(f'     {len(paths)} frames; compared per source: {n_cmp}')
+    check(not bad and sum(n_cmp.values()) > 0, f'journal rows equal an offline run for every source {bad[:4]}')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--offline', action='store_true')
+    ap.add_argument('--journal', help='the viewer\'s subject.jsonl (scratch state dir)')
+    ap.add_argument('--cache', help='the viewer\'s cache.json (with --journal)')
+    ap.add_argument('--save', help='with --journal: write the offline rows as JSON')
+    ap.add_argument('--rows', help='with --journal: compare with offline rows written earlier by --save')
     ap.add_argument('--sources-only', action='store_true', help=argparse.SUPPRESS)
     ap.add_argument('--n', type=int, default=20)
     a = ap.parse_args()
@@ -127,8 +193,10 @@ def main():
         return sources_only(a.n)
     if a.offline:
         offline(a.n)
+    elif a.journal:
+        journal(a.journal, a.cache or os.path.join(os.path.dirname(a.journal), 'cache.json'), a.n, a.save, a.rows)
     else:
-        ap.error('nothing to do (--offline)')
+        ap.error('nothing to do (--offline or --journal)')
     print('FAILED: ' + '; '.join(fails) if fails else 'all passed')
     sys.exit(1 if fails else 0)
 

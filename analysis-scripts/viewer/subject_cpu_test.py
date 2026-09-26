@@ -74,6 +74,22 @@ def test_pack():
     check(ok_idem, 'pack(unpack(s)) == s')
     check(worst == 0, 'unpacked mask equals the brute-force cell majority')
     check(subject_cpu.unpack_mask('') is None, 'unpack("") is None')
+    # mask_outline: the segments trace exactly the unpacked mask's boundary (total length = pixel perimeter),
+    # every segment axis-parallel; a rectangle gives its 4 sides
+    ok_len = True
+    for k in range(40):
+        h, w = int(rng.integers(3, 900)), int(rng.integers(3, 900))
+        s = subject_cpu.pack_mask(blob(rng, h, w), 100, 200)
+        if not s:
+            continue
+        u = np.pad(subject_cpu.unpack_mask(s)[4], 1)
+        per = int((u[1:, :] != u[:-1, :]).sum() + (u[:, 1:] != u[:, :-1]).sum())
+        seg = subject_cpu.mask_outline(s)
+        ok_len &= all(a == c or b == d for a, b, c, d in seg) and sum(abs(c - a) + abs(d - b) for a, b, c, d in seg) == per
+    r = subject_cpu.mask_outline(subject_cpu.pack_mask(np.ones((50, 80), bool), 10, 20))
+    check(ok_len and sorted(r) == sorted([[10, 20, 90, 20], [10, 70, 90, 70], [10, 20, 10, 70], [90, 20, 90, 70]])
+          and subject_cpu.mask_outline('') == [], 'mask_outline traces the unpacked mask (length = perimeter)')
+    check(subject_cpu.SM_V == 'm2', "SM_V is 'm2' (zone 3 x 3 tiles)")
 
 
 def load_rgb(i):
@@ -163,6 +179,10 @@ def main():
         sys.exit('libsharp Subject mode not available: ' + subject_cpu.library_status())
     print('library', cppbox.path, cppbox.isa())
     test_pack()
+    if not os.path.exists(f'{SET}/meta.jsonl'):
+        print(f'SKIP checks 2-4: the test set is not available ({SET})')
+        print('FAILED: ' + '; '.join(fails) if fails else 'all passed (checks 2-4 skipped)')
+        sys.exit(1 if fails else 0)
     meta = [json.loads(l) for l in open(f'{SET}/meta.jsonl')]
     meta = meta[::max(1, len(meta) // a.n)][:a.n]
     test_sources(meta)
