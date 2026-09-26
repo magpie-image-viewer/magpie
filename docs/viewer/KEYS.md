@@ -35,6 +35,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | Delete | Clear your rating: grade, tags and in-focus point. |
 | `r` | Blur-scale panel on or off (remembered). |
 | `R` (Shift+R) | Use the current frame as the blur reference of this folder, and show the panel. |
+| `v` | Library view on or off: what the C++ sharpness library analysed in the AF box and why it scored as it did (see [USER-GUIDE.md](USER-GUIDE.md#the-library-view)). In browse mode it opens the viewer with the view on. Not remembered across reloads. |
 | `c` or `C` | Open the copy dialog for the current frame. |
 
 ## Browse mode
@@ -76,6 +77,8 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | Shift+click on the image | Mark the part of the frame that is in focus (for *Wrong part in focus* or *No subject*), in full-resolution image pixels. Works at fit and when zoomed, does not zoom or pan, and replaces an earlier mark. On an unrated frame it only shows a hint: rate first. A Shift+click within 14 px of the mark removes it. |
 | Alt+click on the image | Same as Shift+click. Many Linux window managers take Alt+click (window move) before the page sees it; use Shift+click there. |
 | Rating buttons (AF panel) | Same as keys 1 to 7, except that a click on the grade you gave removes the grade (the tags stay). *clear* is the same as Delete. |
+| *What the library sees* (AF panel) | Same as `v`. |
+| Library view header | *Noise map*, *Noise blocks*, *Tiles*, *Edges*, *Points*: layers on or off. *Fine* / *Outline*: which steepness measure the tiles and edges show. *+0* … *+120*: the tile grid (a click on a row of the *Edge steepness* table does the same). *On image*: draw the layers on the main image (zoom and pan as usual). *Details* (on image only): the explanation column on or off. *×*: same as `v`. All but the grid are remembered. |
 
 ## Copy dialog
 
@@ -113,4 +116,4 @@ Typing in the name field works normally, including the letter `c`. Keys are igno
 The help table in `viewer/index.html` (`#help`) omits some bindings:
 
 - The viewer table does not list Enter (back to browse mode), `h`, Home/End or Shift+B, although they all work in viewer mode.
-- It writes letters in upper case (`A / P`, `F`, `Z / X / 0`, `L`, `I`, `H`, `C`, `R / Shift+R`), but the bindings are for lower case. Only `c`/`C` and `n`/`N` in the copy dialog accept both.
+- It writes letters in upper case (`A / P`, `F`, `Z / X / 0`, `L`, `I`, `H`, `C`, `R / Shift+R`, `V`), but the bindings are for lower case. Only `c`/`C` and `n`/`N` in the copy dialog accept both.

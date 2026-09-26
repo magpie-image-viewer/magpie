@@ -8,6 +8,7 @@ This page describes how `af_viewer.py` and `viewer/index.html` work, as of commi
 - [Request flow](#request-flow)
 - [Per-frame pipeline](#per-frame-pipeline)
 - [Box backend](#box-backend)
+- [Library view](#library-view)
 - [Detector pass](#detector-pass)
 - [Bursts and box behaviour](#bursts-and-box-behaviour)
 - [Cache](#cache)
@@ -38,12 +39,13 @@ af_viewer.py  ThreadingHTTPServer, handler H (HTTP/1.1)
    |-- Ratings   append-only ratings CSV (--ratings)
    |-- BlurScale reference choice, swatch PNGs (LRU), pixel pitch, focus miss (field/blurscale.py)
    |-- Cull      cull root, copies, culls.csv, config.json
+   |-- LIBVIEW   library-view results of the last 6 frames (field/libview.py, the library's debug call)
    '-- LRU       THUMBS (6000 thumbnails), PRVWS (300 previews)
 ```
 
 - **Server.** The Python standard-library `ThreadingHTTPServer` with the request handler `H`. Each request runs in its own thread (`daemon_threads = True`). The access log is switched off (`log_message`). `HEAD` is answered like `GET` without the body.
 - **Analysis.** Frame analysis runs in process pools, not in threads. exiftool runs as one persistent process per worker, which is not thread-safe, and the numeric work holds the GIL. The pools use the `forkserver` start method on Linux (spawn on Windows and macOS). The pass 1 pool is created on the first folder that needs analysis, with `af_field._init_box(None, backend)`: no contact-sheet tiles, the resolved box backend, and `R52_SUBJECT=0`, so the detector does not run there. The pass 2 pool is created on the first detector job, with `af_field._init(None)`.
-- **Dependencies.** The server imports `af_field`, `field.blurscale`, `field.boxbackend`, `field.frame`, `field.burst` (as `B`), `field.focus_abs`, `field.cr3`, `field.cr3compat` and `field.tjdec`. Nothing in the viewer's import closure comes from `core/` or `analysis-scripts/` (`tools/check_imports.py` checks this); `field/cr3.py` holds the viewer's CR3 reader (`read_cr3`, `read_head`, `_pread`), copied from `core/af_bird.py`, which keeps its own copy.
+- **Dependencies.** The server imports `af_field`, `field.blurscale`, `field.libview`, `field.boxbackend`, `field.frame`, `field.burst` (as `B`), `field.focus_abs`, `field.cr3`, `field.cr3compat` and `field.tjdec`. Nothing in the viewer's import closure comes from `core/` or `analysis-scripts/` (`tools/check_imports.py` checks this); `field/cr3.py` holds the viewer's CR3 reader (`read_cr3`, `read_head`, `_pread`), copied from `core/af_bird.py`, which keeps its own copy.
 
 ## Request flow
 
@@ -118,6 +120,27 @@ Each worker runs `boxbackend.analyse(path, tiles, name)`. The row's `box_backend
 
 **Re-analysis after a switch** (`Store._stale`, `Store._refresh`, "pass 1b"). At the end of pass 1, `_run` collects the folder's cached rows that the active backend does not accept and sets `st['box'] = {state: 'running', done, total}` before the folder state becomes `done`, so the page keeps polling. After `_det_setup`, the same `_run` thread sends those files to the pass 1 pool in name order. Until its new row arrives, a frame keeps its old row. The new row takes over the old row's subject features when it has none (they come from the image, not from the box features) and then any detector journal entry, so pass 2 is not repeated. Each row makes the folder dirty, and the score loop publishes it as a delta. Files in flight are tracked in `Store.refreshing`, so a folder rebuild does not queue them twice. Error rows are not re-analysed. `af_field.py` does the same at its next run: stale rows are added to its work list.
 
+
+## Library view
+
+`GET /api/libview?p=FILE` shows what the C++ sharpness library analysed in a frame's AF box ([USER-GUIDE.md](USER-GUIDE.md#the-library-view), [FOCUS-MODEL.md](FOCUS-MODEL.md#reading-the-library-view)). It needs `libsharp` with the debug API (`sharp_debug_version() >= 1`, `field/cppbox.has_debug`); the library's normal API and `SHARP_VERSION` 2 are unchanged, so an older library still serves the `cpp` backend and only this view reports that it needs a rebuild. It works for any box backend's rows: it needs the cached row (for the AF box, `af_mode` single) and the full-size JPEG.
+
+**Measurement** (`libview.analyse`). The library measures the box plus 32 px, capped to 1200 px of box, clipped, origin rounded down to even (`libview.region`, the library's own rule). `analyse` decodes exactly that region of the embedded JPEG (`tjdec`, luma), gives the library the AF box in the region's pixels and calls `sharp_measure_debug_u8` through `cppbox.measure_debug_u8`. The luma decode of a region does not depend on the decoded area and the origin is even, so the library sees the pixels it saw for the stored row: the features equal the row's `lib_*` values bit for bit, and `p` and the band equal the library's (64 of 64 single-box park1 frames; `analysis-scripts/viewer/libview_equiv.py` also compares with `sharplib.measure_cr3`, the library's own CR3 reader). The response's `stored` block reports the comparison with the row (`compared`, `differ`).
+
+**Response.** JSON with the region in image pixels (`region`: `x0`, `y0`, `w`, `h`), the measured box in region pixels (`box`), the noise (`noise`: sigma, reference, block size, the used blocks as `[bx, by, sigma, grey]`), the steepness (`steep`: tile and cell size, grid offsets, the per-offset medians and tile counts, every tile as `[offset, x0, y0, x1, y1, cand_c, cand_n, es_c, es_n]` in region pixels, `null` for a tile that does not count), the outline-blur summary (`ob`), the features, `score` (the model's terms, `z`, `p`, band, thresholds, the `es_c50` of the pass line, the wrong-part rule), timings (`ms`: decode, measure, server) and the URLs of the five PNG layers. With `blind=1` (scores hidden) `score` is left out and `stored` keeps only the backend and the comparison.
+
+| Layer (`/api/libview/img?p=FILE&l=LAYER&k=KEY`) | Content |
+|---|---|
+| `crop` | the region's grey levels as analysed (8-bit grey PNG) |
+| `grain` | expected grain sigma at each grey level, half resolution, colour-mapped, transparent where not measured |
+| `edges_c`, `edges_n` | candidate and selected edge pixels of `es_c` / `es_n` (palette PNG, transparent elsewhere) |
+| `points` | outline-blur points, coloured by sigma, grey when they fail (palette PNG) |
+
+`KEY` is a hash of the file signature, so a layer URL of a changed file returns 404 and the page reloads the view. Layers are `Cache-Control: private, max-age=3600`.
+
+**Cache.** `LIBVIEW` (`libview.Cache`) keeps the results of the last 6 frames. Concurrent requests for one frame wait for a single computation. Timing on the park1 frames (Zen 5, file in the OS cache, idle machine): first request median 35.8 ms (decode 27.2 ms, debug measure 3.1 ms), repeated request 2.9 ms, the five layers together 16.7 ms.
+
+**Without the view.** When the frame is not analysed yet, the response is `{unavailable, backend, retry: true}` and the page asks again after 1.5 s. When the library or its debug API is missing, or the frame has no subject box, it is `{unavailable, backend, library}`, where `library` is false when the library is the reason; the page then says *Needs the C++ library: ...* and names the backend of the frame's box features.
 
 ## Detector pass
 
@@ -310,6 +333,8 @@ All paths in query strings and bodies are absolute file-system paths. A path is 
 | `POST /api/scale/config` | JSON `{source, pattern}`, at most 4096 bytes | `{ok}`. `source` is `auto` or `pattern`, `pattern` one of `star`, `text`, `lines`, `texture` | 413; 400 bad JSON, source or pattern |
 | `GET /api/cull/folders` | | `{root, exists, free, folders: [{name, n, used, mtime}], last}` | the `CullError` code (for example 403) with `error` in the body |
 | `GET /api/culls` | `d` (optional) | `{root, exists, free, files}`: `files` maps each file name in `d` to its copy folders (all paths when `d` is omitted) | 403 |
+| `GET /api/libview` | `p` = file; `blind` = `1` while the scores are hidden | What the C++ library measured in the frame's AF box (see [Library view](#library-view)): `{file, key, backend, cached, isa, library, img, af_box, region, box, noise, steep, ob, features, score, stored, ms, layers, urls}`; `{unavailable, backend, retry}` or `{unavailable, backend, library}` when there is no view | 403 not under a root |
+| `GET /api/libview/img` | `p`; `l` = layer (`crop`, `grain`, `edges_c`, `edges_n`, `points`); `k` = key from `/api/libview` | PNG layer, `Cache-Control: private, max-age=3600` | 400 unknown layer; 403; 404 the file changed (key) or no view |
 | `GET /api/thumb` | `p` = file | JPEG thumbnail, about 405 px | 403 as plain text |
 | `GET /api/prvw` | `p` | JPEG preview, about 1620 px | 403 |
 | `GET /api/full` | `p` | Full-size embedded JPEG | 403 |
@@ -333,6 +358,7 @@ The image endpoints set `ETag` to the first 16 hex digits of `sha1(signature + e
 | `FS` | Filmstrip layout and virtualisation. |
 | `CU` | Copy dialog. |
 | `BS` | Blur-scale panel: on/off, the last `/api/scale` response, its request key and token. |
+| `LV` | Library view: on/off (not remembered), on-image and details flags, layer toggles, gate (`c` fine / `n` outline), grid offset, the last `/api/libview` response, its decoded layers, request key and token, and the panel geometry (`geo`). |
 
 Main functions:
 
@@ -345,9 +371,10 @@ Main functions:
 - `rateGrade`, `rateTag`, `rateClear` and `rateFocus` change the current frame's rating (`rateState`: grade, tags, focus point) and `saveRating` posts it, one request at a time (`rateQ`), rolling back on failure; `rateOf` gives the label, colour, tag letters and badge HTML of a rating, with `(v1)` for older rows; `focusClass` is the question a rating answers (a tag, else the grade), used by `disagree`; `imagePt` maps a canvas point to image pixels for the in-focus point, and `drawFrame` draws the point.
 - `bsUpdate`, `bsRender`, `bsDof`, `bsPlace`, `bsUseThis`, `bsAuto`, `bsSource` and `setupBlurScale` run the blur-scale panel.
 - `cullOpen`, `cullKey`, `cullCopy` and `cullSetRoot` run the copy dialog.
+- `lvToggle`, `lvUpdate` (debounced: it asks 120 ms after the last frame change, so fast navigation sends one request), `lvFetchLayers`, `lvRender`, `lvSide`, `lvFitSide`, `lvDraw`, `lvLayers`, `lvDrawOn` and `lvHover` run the library view. `lvLayers` draws in region pixels; `lvDraw` puts it under the panel's transform (100 % or scaled down to fit, rotated like the frame), and `lvDrawOn` under `drawFrame`'s image transform (`opts.lib`), so the layers stay registered through zoom, pan and rotation. `lvFitSide` turns the explanation column into two columns, then a smaller font, when it is taller than the window.
 - `onKey` handles the keyboard.
 
-Images are fetched as blobs through `fetchBlob`, with an in-page LRU per kind (120 previews, 6 full images), and decoded with `createImageBitmap`. `showFrame` increments `V.tok`, so a late response for a frame you have already left is dropped. Preferences are kept in `localStorage` under the `afv.` prefix: `dir`, `scores`, `ov`, `tsize`, `info`, `fdtrace`, `bscale`. Every access is wrapped in `try`.
+Images are fetched as blobs through `fetchBlob`, with an in-page LRU per kind (120 previews, 6 full images), and decoded with `createImageBitmap`. `showFrame` increments `V.tok`, so a late response for a frame you have already left is dropped. Preferences are kept in `localStorage` under the `afv.` prefix: `dir`, `scores`, `ov`, `tsize`, `info`, `fdtrace`, `bscale`, and for the library view `lvimg`, `lvside`, `lvgate`, `lvlay`. Every access is wrapped in `try`.
 
 ## Security model
 

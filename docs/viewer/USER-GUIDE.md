@@ -15,6 +15,7 @@ This guide covers everyday use of `af_viewer.py`. Every behaviour described here
 - [The filmstrip](#the-filmstrip)
 - [Rating frames](#rating-frames)
 - [The blur-scale panel](#the-blur-scale-panel)
+- [The library view](#the-library-view)
 - [Culling (C C copy)](#culling-c-c-copy)
 - [LAN access](#lan-access)
 
@@ -358,7 +359,7 @@ A folder whose path contains `blind` (any case) always opens with scores hidden,
 
 Ratings given with scores hidden cannot be biased by the band, so they are the most useful for checking the model. `refit.py` reports them separately.
 
-Hidden mode does not hide everything. The filters still select by band and rank, and B, Shift+B and a click on a burst header still jump to the best frame. If you want truly blind ratings, leave the filter on *All frames* (or *tracked, not rated*) and do not use those jumps.
+Hidden mode does not hide everything. The [library view](#the-library-view) still shows the measurements (but not the score). The filters still select by band and rank, and B, Shift+B and a click on a burst header still jump to the best frame. If you want truly blind ratings, leave the filter on *All frames* (or *tracked, not rated*) and do not use those jumps.
 
 ## The filmstrip
 
@@ -455,6 +456,45 @@ Press R (or Shift+R) to show the panel, R again or *×* to hide it. The setting 
 **Focus miss.** From the frame's focal length, f-number and focus distance (the lag-corrected distance when the frame has one, else the camera's focus-distance tag), the panel shows how far the focus missed the subject for each grade, in front and behind. For example, at 500 mm f/7.1 and 14.08 m: Sharp up to 5.2 cm, Slight 5.2–7.1 cm in front and 5.2–7.2 cm behind, Soft 7–14 cm, Very soft more than 14 cm. The bar under the table draws the same bands around the focus point: nearer to the left, farther to the right. Near the hyperfocal distance a band behind can reach infinity; the table then says *to infinity*, and the bar draws its two sides to different scales and says so. Without a focus distance (manual focus, a lens without distance data) or focal length, the panel shows the px ranges only and gives the reason.
 
 **Diffraction.** The panel gives the Airy disc diameter at the frame's f-number in px, from the pixel pitch (EXIF focal-plane resolution, or the sensor width divided by the image width; 4.40 µm on the R5 Mark II). When the Airy disc is larger than the Sharp limit (above about f/4.9 on the R5 Mark II), *Sharp* means *at the diffraction limit*: its range and focus miss use the Airy diameter (for example ≤ 2.2 px at f/7.1), marked with `*`.
+
+## The library view
+
+Press V, or click *What the library sees* under the rating buttons of the AF panel, to see what the C++ sharpness library analysed in the current frame and which pixels decide its score (`lvToggle`). In browse mode, V opens the viewer with the view on. Press V again or click *×* to close it. The view stays on while you move between frames and while you go back to browse mode, until you close it or reload the page.
+
+![The library view: the analysed crop with steepness tiles, selected edge pixels and outline points, and the explanation column](img/library-view.png)
+
+The view needs the C++ library with its debug API (`R52_SHARPLIB`, see [Box backend](#box-backend)). The server reruns the library's measurement on the frame's AF box and returns the pixels it used (`GET /api/libview`). The features are the same as the ones stored for the frame. The first request of a frame takes about 35–60 ms; the server keeps the results of the last six frames.
+
+**The crop.** The library analyses the AF box plus a 32 px margin (at most 1200 px of box, clipped to the image). The view shows this region at 100 % (one image pixel per screen pixel) when it fits the window, otherwise it scales the region down to fit. It never scrolls. A portrait frame is shown upright, as in the viewer. The dashed white rectangle is the box that the library measured.
+
+**Layers.** The buttons in the header turn the layers on and off. The choice is remembered in the browser.
+
+| Button | What it draws |
+|---|---|
+| *Noise map* | The grain sigma that the noise model expects at each grey level, from blue (0.4 × the reference) to yellow (1.6 ×). |
+| *Noise blocks* | The flattest quarter of the 16 px blocks. The median high-pass sigma of these blocks is the measured noise sigma. |
+| *Tiles* | The 160 px steepness tiles of one grid, coloured and labelled by their top-10 % edge steepness (colour scale 0.05 to 0.40). A dashed tile with a cross had too few edge pixels and does not count. |
+| *Edges* | Candidate edge pixels (dim blue) and the pixels selected into their tile's top 10 % (bright; brighter when a pixel is selected at more grids). |
+| *Points* | The outline-blur points, coloured by their blur sigma (green 0.5 px to pink 4 px). Grey points failed the amplitude or step-edge test. |
+
+*Fine* and *Outline* choose which of the two steepness measures the tiles and edges show: *Fine* is `es_c50` (fine, coherent detail), *Outline* is `es_n50` (major outlines). The *+0*, *+40*, *+80* and *+120* buttons choose the tile grid. The library measures four grids, shifted by 0, 40, 80 and 120 px, and averages their medians. A click on a row of the *Edge steepness* table also chooses that grid.
+
+Move the mouse over the crop to read the image position, the tile under the cursor (steepness and candidate count for both measures) and the noise block under the cursor.
+
+**The explanation column.** From the top:
+
+- *Why this score*: each term of the model (feature value times coefficient), their sum `z`, `p = 1 / (1 + e^−z)`, the band and its thresholds, the *pass line* (the `es_c50` at which `p` would reach 0.5 with the other terms unchanged) and the *wrong part* rule. It then says whether the features are the same as the stored ones.
+- *Edge steepness*: the median tile value of each grid for both measures, the number of tiles that count, and the mean over the grids (the features `es_c50` and `es_n50`).
+- *Noise* and *Outline blur*: the measured noise sigma and the grain reference; the number of outline points that pass and the sigma quantiles.
+- *Legend* for the layers that are on.
+
+[FOCUS-MODEL.md](FOCUS-MODEL.md#reading-the-library-view) explains how to read the view.
+
+**On image.** *On image* draws the same layers on the main image, so they follow zoom, pan and rotation exactly. Press F for 100 % on the AF box, or zoom with the wheel. *Details* shows or hides the explanation column, which then floats at the right of the image.
+
+**Hidden scores.** While scores are hidden (H), the *Why this score* block is replaced by a note, and the server leaves `p`, the band and the terms out of its answer. The layers and the other sections still show what the library measured: steep, well-covered tiles still suggest a sharp frame. Close the view while you rate blind if that matters.
+
+**When there is no view.** The view explains why it has nothing to show: the frame is not analysed yet (the view appears when the analysis reaches it), the frame has no subject box (for example in-focus points only), or the C++ library or its debug API is missing. The last message names the backend that computed the frame's box features instead.
 
 ## Culling (C C copy)
 

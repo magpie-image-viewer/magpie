@@ -433,6 +433,19 @@ with `-0.92021` in place of the outline term when `ob_q25` was not measured, and
 
 **Refitting.** `analysis-scripts/focus_abs/cpp_model.py` also prints the contrast model refit on all rated frames (it reproduces `cppmodel.DEFAULT` to five digits) and p_bird refits on the library features. To change the model, edit `cppmodel.CPP_MODEL` (and bump `cppmodel.MODEL_V`); cached cpp rows are rescored from their stored `lib_*` features on the next start, like a `focus_abs` refit.
 
+### Reading the library view
+
+The viewer's library view (V; [USER-GUIDE.md](USER-GUIDE.md#the-library-view)) shows, for the current frame, the pixels behind the contrast model's features. The server reruns the library's measurement with its debug call (`sharp_measure_debug_u8`) on the same pixels as the stored row, so the view's features equal the stored `lib_*` values (64 of 64 single-box park1 frames, `analysis-scripts/viewer/libview_equiv.py`). How to read it:
+
+- **Start with the terms.** *Why this score* lists each term. The `es_c50` and `es_n50` terms are large and nearly cancel, so the score depends on the difference: each 0.01 that `es_c50` gains over `es_n50` adds about 1 to `z`. The outline term is small (−0.78 per px of `ob_q25`). The *pass line* is the `es_c50` at which `p` would reach 0.5 with the other terms unchanged, so the distance to it shows how close the frame is to *likely*.
+- **Fine against Outline.** Switch between *Fine* and *Outline* and compare the tile labels. Defocus lowers the steepness of fine detail more than that of major outlines. A sharp frame has fine-detail tiles steeper than its outline tiles; in a soft frame the two are close, or the outlines are steeper.
+- **Which tiles count.** A tile counts only with at least 400 gated edge pixels and at least 40 in its top 10 %; dashed tiles with a cross do not count. Flat areas therefore do not lower the score. Each grid's value is the median of its counting tiles, and the four grids are averaged, so a few steep tiles cannot pass a frame: more than half of the counting tiles must be steep. The *tiles* column of *Edge steepness* shows how many tiles count at each grid.
+- **Where the steepness comes from.** The bright pixels of the *Edges* layer are the top 10 % of each tile, the pixels that the tile value is computed from. When they sit on the subject's fine detail, the score measures the subject. When they sit on an out-of-focus background inside the box, those tiles pull the median down; when they sit on a sharp outline against a plain area, the *Outline* measure goes up too. Both cases explain scores that disagree with the subject's sharpness.
+- **Outline points.** The *Points* layer colours each outline point by its blur σ. `ob_q25` and `ob_med` are weighted quantiles over the coloured (passing) points. Many orange to pink points on the major outlines while the fine detail is steep elsewhere is the pattern the wrong-part rule catches (at least 22 passing points with a median of at least 3 px).
+- **Noise.** Both steepness features are noise-corrected with the measured noise σ, the median over the flattest quarter of 16 px blocks (*Noise blocks*). The *Noise* section compares it with the grain reference of the noise model. When a box has few flat areas, the blocks can land on fine texture and the measured σ comes out above the reference; check where the blocks are before trusting a low score from a textured, flat-free box.
+
+With scores hidden (H) the view leaves out the decision (terms, `p`, band), but the layers and the other sections still show the measurements.
+
 ## Known limitations
 
 - **Motion blur is not separated from defocus** by name. Without the detector a motion-blurred bird usually lands in *unsure* or *soft*. With it, the bird model's interior blur keeps motion-blurred birds out of the passing bands (0 of 19 rated motion frames pass, leave-one-burst-out), but the band says *soft* or *wrongpart*, not motion.
