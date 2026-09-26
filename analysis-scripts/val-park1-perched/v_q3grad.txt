@@ -3,7 +3,7 @@ cat > $R52_RAWS/park1-work/park_blind2/_Q3tmp/sh.py <<'EOF'
 import sys
 import numpy as np
 from PIL import Image, ImageFilter
-$R52_RAWS/park1-work/park_blind2/'
+base='$R52_RAWS/park1-work/park_blind2/'
 bid=sys.argv[1]; size=int(sys.argv[2])
 for it in sys.argv[3:]:
     n,xy=it.split(':'); x,y=map(int,xy.split(','))

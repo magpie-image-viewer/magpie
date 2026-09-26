@@ -2,7 +2,7 @@
 
 **Status.** Written 2026-09-25 by an independent validator. It checks `FIELD-PARK1-ANALYSIS.md` §8 (the unblinded TS primary) against the binding pre-declaration in §4.1, the rules in §4 and §5, and the plan `FIELD-TEST-1.md`. Every number here comes from the validator's own code, which reads the raw rating files and keys directly. The analyst's scripts were used only to diff the results. Nothing in the analyst's files, `af_*.py`, `field/*.py`, `park_blind/` or `park_blind2/` was edited or written.
 
-**Scripts.** The working folder is $R52_RAWS/park1-work/val-phaseB/`, copied to `analysis-scripts/val-park1-phaseB/` without the `keyed/` subfolder. That subfolder holds only temporary JPEGs. No output contains a blind ID; every output is keyed by burst `B`. To reproduce everything, run `cd $R52_RAWS/park1-work/val-phaseB && ./run_all.sh`, which takes about 65 s. It decodes 84 raws and reads the session transcripts for provenance.
+**Scripts.** The working folder is `$R52_RAWS/park1-work/val-phaseB/`, copied to `analysis-scripts/val-park1-phaseB/` without the `keyed/` subfolder. That subfolder holds only temporary JPEGs. No output contains a blind ID; every output is keyed by burst `B`. To reproduce everything, run `cd $R52_RAWS/park1-work/val-phaseB && ./run_all.sh`, which takes about 65 s. It decodes 84 raws and reads the session transcripts for provenance.
 
 ## 0. Verdict in brief
 
@@ -35,7 +35,7 @@
 
 ## 1. What was re-derived, and how
 
-All paths are under $R52_RAWS/park1-work/val-phaseB/`.
+All paths are under `$R52_RAWS/park1-work/val-phaseB/`.
 
 | Script → output | What it does |
 |---|---|
@@ -354,7 +354,7 @@ At this session's yields (0.40 takeoffs per burst, 81 % eligible, 43 % with ≥ 
 ## 12. Files
 
 - **This review:** `<repo>/FIELD-PARK1-PHASEB-VALIDATION.md`.
-- **Validator scripts and outputs:** $R52_RAWS/park1-work/val-phaseB/`, with the repo copy in `<repo>/analysis-scripts/val-park1-phaseB/` (no `keyed/`, no blind IDs).
+- **Validator scripts and outputs:** `$R52_RAWS/park1-work/val-phaseB/`, with the repo copy in `<repo>/analysis-scripts/val-park1-phaseB/` (no `keyed/`, no blind IDs).
   - Entry point: `run_all.sh`.
   - `s41_2009.md` is the 20:09 copy of §4.1–§5 used in the provenance check.
 - **Inputs, all read-only:**
@@ -363,5 +363,5 @@ At this session's yields (0.40 takeoffs per burst, 81 % eligible, 43 % with ≥ 
   - `park/{blind_key,blind_key_frames,stage2_key}.csv`;
   - `field/park1/frames.csv`;
   - `park/phaseB/crops_geometry.csv` (rect positions only);
-  - raws in $R52_RAWS/park1/` (84 frames);
-  - the session transcripts in `$R52_TRANSCRIPTS/`.
+  - raws in `$R52_RAWS/park1/` (84 frames);
+  - the agent session transcripts (`$R52_TRANSCRIPTS`).

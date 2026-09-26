@@ -4,15 +4,15 @@
 
 ## ▶ Resume session 2026-09-24 ~23:20 (supersedes paths below)
 
-- **Live working dir is now $R52_RAWS/park1-work/`** (persistent copy of the old /tmp scratchpad; identical at copy time). All `.py` paths in it were remapped from `<scratch>/1da3a827…/scratchpad` to it. The checkpoint $R52_RAWS/checkpoints/2026-09-24-pause/` stays frozen.
+- **Live working dir is now `$R52_RAWS/park1-work/`** (persistent copy of the old /tmp scratchpad; identical at copy time). All `.py` paths in it were remapped from `<scratch>` to it. The checkpoint `$R52_RAWS/checkpoints/2026-09-24-pause/` stays frozen.
 - Relaunched (new agent instances under the same rater codes, appending to the same files): stage-2 S1 (order 29), S2 (orders 24–28); perched Q1–Q4 (from order 2). Record the instance split in the analysis: S1 order 29, S2 orders 24–28 and Q* orders 2+ come from a second session of that rater code.
 - Relaunched af-analysts: lens report finish (FIELD-PARK1-LENS.md pending items), box report write-up (FIELD-PARK1-BOX.md).
-- Stage 2 COMPLETE (S1 217, S2 218, S3 217, S4 163 rows); frozen pre-unblind copy + SHA256SUMS in $R52_RAWS/park1-blindkey/stage2_ratings_final/`. Phase B analyst launched (writes FIELD-PARK1-ANALYSIS.md §8, scripts in park1-work/park/phaseB/).
+- Stage 2 COMPLETE (S1 217, S2 218, S3 217, S4 163 rows); frozen pre-unblind copy + SHA256SUMS in `$R52_RAWS/park1-blindkey/stage2_ratings_final/`. Phase B analyst launched (writes FIELD-PARK1-ANALYSIS.md §8, scripts in park1-work/park/phaseB/).
 - Lens report COMPLETE (FIELD-PARK1-LENS.md, rebuild byte-identical, 16 corrections in §14.1); af-validator launched → FIELD-PARK1-LENS-VALIDATION.md.
 - Box report COMPLETE (FIELD-PARK1-BOX.md; old outputs reproduced byte-identical, metadata 'moved' fate replaced by eye class; TS box diff −0.18 carried by run 4 → not established); af-validator launched → FIELD-PARK1-BOX-VALIDATION.md (incl. blind 2nd rating of loss classes).
-- Perched pass A COMPLETE (Q1 175, Q2 180, Q3 180, Q4 175 rows); frozen copy + SHA256SUMS in $R52_RAWS/park1-blindkey/perched_passA_final/`. `build_b.py -j 8` ran (log perched/build_b.log): 31 rescues (not_in_crop 16, cut_off 14, other_bird 1) + 31 controls = 62 images in park_blind2/passB/, key perched/key_passB.csv. Pass-B rating sent to the same Q1–Q4 agents (resumed). Q3 said it used a gradient-sharpness measure as a cross-check in pass A (ratings visual) — note for the perched analyst.
+- Perched pass A COMPLETE (Q1 175, Q2 180, Q3 180, Q4 175 rows); frozen copy + SHA256SUMS in `$R52_RAWS/park1-blindkey/perched_passA_final/`. `build_b.py -j 8` ran (log perched/build_b.log): 31 rescues (not_in_crop 16, cut_off 14, other_bird 1) + 31 controls = 62 images in park_blind2/passB/, key perched/key_passB.csv. Pass-B rating sent to the same Q1–Q4 agents (resumed). Q3 said it used a gradient-sharpness measure as a cross-check in pass A (ratings visual) — note for the perched analyst.
 - Phase B COMPLETE (FIELD-PARK1-ANALYSIS.md §8): primary TS+2 − TS−2 = +0.026 [−0.25, +0.28], p 0.86, 18 vs 8 takeoffs / 7 vs 3 runs, MDE 0.39 → underpowered null. Secondary box_on_bird −0.18, p 0.08 = run 4 (1.4×); bare lens +0.01. Stage-2 defects found: REF centring, 1,400 px crop cap (run 4). af-validator launched → FIELD-PARK1-PHASEB-VALIDATION.md.
-- Perched pass B COMPLETE (Q1 12, Q2 12, Q3 26, Q4 12 = 62 rows); frozen + SHA256SUMS in $R52_RAWS/park1-blindkey/perched_passB_final/`. Perched analyst launched (FIELD-PARK1-PERCHED §6+, scripts park1-work/perched/analysis/). Flags passed on: rater-session split (order 1 vs 2+), Q3 gradient cross-check, target-ambiguous bursts UXJHE/VNNRU/LLRWR/ENKQC.
+- Perched pass B COMPLETE (Q1 12, Q2 12, Q3 26, Q4 12 = 62 rows); frozen + SHA256SUMS in `$R52_RAWS/park1-blindkey/perched_passB_final/`. Perched analyst launched (FIELD-PARK1-PERCHED §6+, scripts park1-work/perched/analysis/). Flags passed on: rater-session split (order 1 vs 2+), Q3 gradient cross-check, target-ambiguous bursts UXJHE/VNNRU/LLRWR/ENKQC.
 - Lens VALIDATED (FIELD-PARK1-LENS-VALIDATION.md): core findings confirmed (2nd blind eye-check κ 0.69); weakened: cost floor, burst-start reading (edge artefact of median ref, FZ1-only), 'more off frames' Spot/FZ1 refuted past start; 8 wording/number fixes listed there, not yet applied to the lens report. Note: AF-FINDINGS has F28 duplicated; phase B and lens validator both propose 'F30' → renumber at consolidation.
 - Phase B VALIDATED (FIELD-PARK1-PHASEB-VALIDATION.md): primary reproduced exactly; provenance proven (§4.1 = pre-rating transcript copy). Changes: TS+2 arm has only 1 bare-lens takeoff < 25 m; rating noise attenuates (true-scale MDE ≈ 0.5–0.8); box endpoint → 'not established either way' (extender mechanism unsupported; 6–25 m split −0.24 omitted in §8); exclusion bounds asymmetric (TS−2 adv > ~25 excluded, TS+2 adv up to ~30–40 not). Corrected AF-FINDINGS F30/F25/F13/Limits/Rec 1 text is in FIELD-PARK1-PHASEB-VALIDATION.md §10 → paste at consolidation.
 - Box VALIDATED (FIELD-PARK1-BOX-VALIDATION.md): KM fate, detection, type driver, lens-follows-box confirmed; blind re-rating S3 κ .45 exact / .53 perch-vs-moved (clutter vs trail split rater-dependent), S1 κ .91, box_on_bird κ .96. REFUTED: flight flicker 4.1/s (artefact). **Tool bug: af_field `box_kind` counts |w−h| ≤ 2 % as head; Canon head box is exactly square → 207 near-square body boxes miscounted, flight flips inflated ~45 %** → affects F29 (add limit), lens §4 head↔body events, box flicker numbers; perched analyst told. Proposed F31 (box fails at takeoff, descriptive) in the validation.
@@ -23,9 +23,9 @@ Read this first in a new chat, then `AF-FINDINGS.md` (F23–F29 are the latest),
 
 ## ⏸ Current state: park field test 1, paused mid-analysis
 
-**Checkpoint:** $R52_RAWS/checkpoints/2026-09-24-pause/scratchpad/` is a full copy of the session scratchpad: blind folders, keys, rater outputs, agent scripts. The original lived in `<scratch>/1da3a827…/scratchpad/`, which a reboot wipes.
+**Checkpoint:** `$R52_RAWS/checkpoints/2026-09-24-pause/scratchpad/` is a full copy of the session scratchpad: blind folders, keys, rater outputs, agent scripts. The original lived in `<scratch>/`, which a reboot wipes.
 - Reports and the old handoff refer to the /tmp paths. Map them to the checkpoint path.
-- Keys are also backed up in $R52_RAWS/park1-blindkey/`: `blind_key*.csv` and `stage2_key.csv`, plus `perched/` for the perched material.
+- Keys are also backed up in `$R52_RAWS/park1-blindkey/`: `blind_key*.csv` and `stage2_key.csv`, plus `perched/` for the perched material.
 - **Never point a rater at a folder that holds a key.** Rater folders are `park_blind/` (stage 1), `park_blind/stage2/` and `park_blind2/`. The keys are in `park/` and `perched/`.
 
 **Data:** `$R52_RAWS/park1/{100EOSR5,101EOSR5}/`, 7,389 CR3 (240 GB) from one park session on 2026-09-24, 13:51–16:00, RF100-500 ± 1.4×. It's on /home because the SSD was full; checksum-verified against the card.
@@ -135,4 +135,4 @@ Read this first in a new chat, then `AF-FINDINGS.md` (F23–F29 are the latest),
 
 - `AF-FINDINGS.md`, `AF-THEORIES.md` and `AF-TESTS.md` were updated with batches 13–15, the wobble study and field tools. The user hasn't reviewed the updates yet.
 - The `test=rev` preset isn't built.
-- The old scratchpad paths in earlier reports (`<scratch> may be gone; copies are in `analysis-scripts/`.
+- The old scratchpad paths in earlier reports (`<scratch>/...`) may be gone; copies are in `analysis-scripts/`.

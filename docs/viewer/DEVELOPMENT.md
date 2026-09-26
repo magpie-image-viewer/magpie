@@ -13,7 +13,7 @@ Notes for changing `af_viewer.py`, `viewer/index.html` and the `field/` modules 
 ## Ground rules
 
 - **Never write raws.** No code may write, rename, touch or delete anything under the browsed roots. Test scripts must not either: no `touch` to force a re-analysis, no copies of CR3 files into `/home` (it is nearly full). If a test needs a changed file, use a copy on scratch storage outside the repository and outside `/home`.
-- **Never point tests at folders that hold blind-rating keys.** The rater folders under $R52_RAWS/park1-work/` (`park_blind`, `park_blind/stage2`, `park_blind2`) have their answer keys in `park/` and `perched/`. Do not use `park1-work` or any of its subfolders as a viewer root, do not open those key files in a test, and never copy keys into the repository. Use $R52_RAWS/park1` (the raws) as the test root.
+- **Never point tests at folders that hold blind-rating keys.** The rater folders under `$R52_RAWS/park1-work/` (`park_blind`, `park_blind/stage2`, `park_blind2`) have their answer keys in `park/` and `perched/`. Do not use `park1-work` or any of its subfolders as a viewer root, do not open those key files in a test, and never copy keys into the repository. Use `$R52_RAWS/park1` (the raws) as the test root.
 - **Do not touch the live viewer.** The user's viewer runs on port 8052 and writes `field/_viewer/` in the main checkout. Test on another port, with a scratch ratings file, preferably from a git worktree (which has its own `field/_viewer/`).
 - **Never set a real cull root in a test.** `--cull-root` and `POST /api/cull/root` save the root in `config.json`. Use an empty scratch folder on tmpfs, and delete `config.json` and `culls.csv` afterwards.
 - **Stop test processes by PID.** Record the PID when you start a test server or browser and kill that PID. Do not use `pkill -f` with a pattern, which can match other processes, including the live viewer.
@@ -144,7 +144,7 @@ Check in the page (headless Chrome, 1920x1080 and 1366x768): R shows the panel; 
 
 ```sh
 B=http://127.0.0.1:8073
-$R52_RAWS/park1/100EOSR5
+D=$R52_RAWS/park1/100EOSR5
 curl -s "$B/api/tree" | head -c 300
 curl -s "$B/api/folder?d=$D" | python3 -c 'import json,sys; r=json.load(sys.stdin); print(r["state"], r["done"], r["total"])'
 curl -s -o /dev/null -w '%{http_code} %{size_download}\n' "$B/api/thumb?p=$D/R52_6469.CR3"

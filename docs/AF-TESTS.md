@@ -78,7 +78,7 @@ The barcode is Gray-coded, so a frame caught mid-refresh still decodes. Its sync
 ## The analysis: `af_bird.py`
 
 ```
-python3 af_bird.py <media>/EOS_DIGITAL1/DCIM/100EOSR5 --from R52_2000 --out bird
+python3 af_bird.py <card>/DCIM/100EOSR5 --from R52_2000 --out bird
 ```
 
 **Experiment freely.** A series is any set of shots with the same settings as recorded in the file:

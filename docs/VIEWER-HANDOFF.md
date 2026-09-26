@@ -268,7 +268,7 @@ Design: `docs/superpowers/specs/2026-09-26-subject-mode-design.md`; plan: `docs/
 ## State: working, tested, running
 
 - Server: `af_viewer.py` (454 lines). UI: `viewer/index.html` (921 lines, a single file with inline CSS and JS, no external libraries).
-- It was last running as PID 2742751 on `http://<host>:8052/`, root $R52_RAWS/park1` only. It does not survive a reboot.
+- It was last running as PID 2742751 on `http://<host>:8052/`, root `$R52_RAWS/park1` only. It does not survive a reboot.
 - Start it with:
 
   ```
@@ -423,7 +423,7 @@ It reuses the field analysis code by import. Two constraints hold:
   - a multi-point frame showed its 41 points;
   - blind hiding works;
   - 0 console errors.
-- The test harness and screenshots are in the session scratchpad under `<scratch>/6aba280a…/scratchpad/`, which a reboot wipes.
+- The test harness and screenshots are in the session scratchpad under `<scratch>/`, which a reboot wipes.
 
 ### Bugs fixed during the test
 
@@ -455,12 +455,12 @@ It reuses the field analysis code by import. Two constraints hold:
 ## Standing constraints (binding)
 
 - Never rename, move or write raw files; only read them.
-- Never point a rater, or the viewer during tests, at a folder that holds a key. The rater folders are $R52_RAWS/park1-work/park_blind`, `park_blind/stage2` and `park_blind2`; the keys are in `park/` and `perched/`. The viewer must not write into the rater folders, and its verdicts would bias blind rating.
+- Never point a rater, or the viewer during tests, at a folder that holds a key. The rater folders are `$R52_RAWS/park1-work/park_blind`, `park_blind/stage2` and `park_blind2`; the keys are in `park/` and `perched/`. The viewer must not write into the rater folders, and its verdicts would bias blind rating.
 - Never copy keys or blind-ID→burst maps into the repo.
 - Never copy CR3s into /home (88 % full); bulk raws go to the external SSD. Symlinks in the scratchpad are fine for tests.
 - scipy is not installed; add no dependency that needs it.
 - Scope: electronic shutter only. The bird's pose and the AF area (WAT on) are not confounds.
-- Caveman mode: see `~/.claude/CLAUDE.md` (thinking ultra, replies lite, all agents ultra). Docs, code comments and memory stay in normal prose.
+- Docs and code comments stay in normal prose.
 
 ## Research work still pending (from HANDOFF.md, only when the user asks)
 
