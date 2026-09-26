@@ -184,7 +184,7 @@ def source_versions():
     from field import subject_cpu
     return {'camera': f'{subject_cpu.CAMERA_V}.{subject_cpu.SM_V}',
             'yolo': f'{subject.MODEL_V}.{subject_cpu.SM_V}',
-            'hybrid': f'{subject_cpu.HYBRID_V}.{subject.MODEL_V}.{subject_cpu.SM_V}'}
+            'hybrid': f'{subject_cpu.HYBRID_V}.{subject_cpu.CAMERA_V}.{subject.MODEL_V}.{subject_cpu.SM_V}'}
 
 
 def available_sources():
@@ -214,7 +214,8 @@ def subject_sources(jpg, box, prev_box, W, H, frozen=False, sources=focus_abs.SO
     none)}, sources (computed, in focus_abs.SOURCES order), src_v {source: version}, ms {source: ms spent},
     hs_fallback (1 when the Hybrid finder separated nothing and the YOLO mask was used), hs_fconf (the
     finder's confidence). YOLO's AF-box features equal subject_features (same crop, same mask).
-    One RGB decode of the search region (Camera, Hybrid) and one grey decode (union of every crop).
+    One RGB decode of the search region (Camera, Hybrid) and one grey decode (union of every crop). Hybrid
+    runs the Camera finder too (its mask checks the Hybrid mask for thin occluders, subject_cpu.hybrid).
     context: also '_ctx' = dict(gray, origin, subs {source: find_subject-style dict or None}, crops) for
     evaluation scripts."""
     import time
@@ -236,11 +237,14 @@ def subject_sources(jpg, box, prev_box, W, H, frozen=False, sources=focus_abs.SO
         R, sc, Rs = subject_cpu.region_grid(box, prev_box, W, H, frozen)
         rgb = tjdec.decode(jpg, Rs, scale=sc, gray=False) if R[2] - R[0] >= 32 and R[3] - R[1] >= 32 else None
         td = time.perf_counter() - t0
-        if 'camera' in todo:
+        c, tc = None, 0.0
+        if 'camera' in todo or 'hybrid' in todo:     # Hybrid checks its mask against the Camera mask
             t0 = time.perf_counter()
             c = subject_cpu.camera(rgb, R, sc, box) if rgb is not None and rgb.size else None
+            tc = time.perf_counter() - t0
+        if 'camera' in todo:
             subs['camera'] = None if c is None else c['sub']
-            t['camera'] = time.perf_counter() - t0 + td
+            t['camera'] = tc + td
         if 'hybrid' in todo:
             t0 = time.perf_counter()
             y = subs.get('yolo')
@@ -248,14 +252,15 @@ def subject_sources(jpg, box, prev_box, W, H, frozen=False, sources=focus_abs.SO
             if y is not None and rgb is not None and rgb.size:
                 ym = subject_cpu.yolo_region_mask(y, R, sc, rgb.shape)
                 if ym.any():
-                    hy = subject_cpu.hybrid(rgb, R, sc, y['box'], ym, y['conf'])
+                    cm = c['mask'] if c is not None and c['conf'] > 0 else None
+                    hy = subject_cpu.hybrid(rgb, R, sc, y['box'], ym, y['conf'], cm)
             if hy is not None and hy['sub'] is not None:
                 subs['hybrid'] = hy['sub']
                 out['hs_fallback'], out['hs_fconf'] = int(hy['fallback']), hy['fconf']
             else:
                 subs['hybrid'] = y          # no region mask to refine: the YOLO subject as it is
                 out['hs_fallback'], out['hs_fconf'] = (1 if y is not None else 0), 0.0
-            t['hybrid'] = time.perf_counter() - t0 + (td if 'camera' not in todo else 0.0)
+            t['hybrid'] = time.perf_counter() - t0 + (td + tc if 'camera' not in todo else 0.0)
     # masks at full res, packed, and the crops of both feature sets
     crops, fulls = {}, {}
     for s in todo:

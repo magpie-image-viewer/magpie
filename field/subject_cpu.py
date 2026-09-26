@@ -25,7 +25,7 @@ MASK_CELL_MIN = 2       # ... each at least this many full-res px
 SM_MARGIN = 40          # grey crop for the mask features: the mask's box + this (band 8 + margin 32) ...
 SM_MAX = 2048           # ... its long side capped at this around the mask's centroid (the library's cap)
 CAMERA_V = 'c1'         # bump when the Camera source's search or finder use changes
-HYBRID_V = 'h1'         # bump when the Hybrid source's combination changes
+HYBRID_V = 'h2'         # bump when the Hybrid source's combination changes (h2: thin parts outside the Camera mask removed)
 SM_V = 'm2'             # bump when the Subject-mode features (packing, crop, library zone / coverage) change
 SM_KEYS = ('sm_es_c50_best', 'sm_es_n50_best', 'sm_ob_q25_best', 'sm_es_c50_all', 'sm_es_n50_all',
            'sm_ob_q25_all', 'sm_tiles_q', 'sm_tiles_total', 'sm_zone', 'sm_ms')
@@ -59,15 +59,18 @@ def _load():
     if lib is None:
         _state = cppbox.error or 'libsharp not found'
         return None
-    if not all(hasattr(lib, n) for n in ('sharp_subject_rgb', 'sharp_subject_rgb_seeded', 'sharp_measure_mask_u8',
-                                         'sharp_measure_mask_debug_u8')):
-        _state = f'{cppbox.path} has no Subject-mode calls (sharp_measure_mask_u8); rebuild r52-sharplib'
+    if not all(hasattr(lib, n) for n in ('sharp_subject_rgb', 'sharp_subject_rgb_seeded', 'sharp_subject_rgb_hybrid',
+                                         'sharp_measure_mask_u8', 'sharp_measure_mask_debug_u8')):
+        _state = (f'{cppbox.path} has no Subject-mode calls (sharp_measure_mask_u8, sharp_subject_rgb_hybrid); '
+                  'rebuild r52-sharplib')
         return None
     P, vp, st = ctypes.POINTER, ctypes.c_void_p, ctypes.c_ssize_t
     lib.sharp_subject_rgb.restype = _i
     lib.sharp_subject_rgb.argtypes = [vp, _i, _i, st, _i * 4, P(Subject), vp]
     lib.sharp_subject_rgb_seeded.restype = _i
     lib.sharp_subject_rgb_seeded.argtypes = [vp, _i, _i, st, _i * 4, vp, P(Subject), vp]
+    lib.sharp_subject_rgb_hybrid.restype = _i
+    lib.sharp_subject_rgb_hybrid.argtypes = [vp, _i, _i, st, _i * 4, vp, vp, P(Subject), vp, P(_i)]
     lib.sharp_measure_mask_u8.restype = _i
     lib.sharp_measure_mask_u8.argtypes = [vp, _i, _i, st, vp, _f, P(SubjectFeatures)]
     lib.sharp_measure_mask_debug_u8.restype = _i
@@ -145,7 +148,9 @@ def yolo_region_mask(sub, R, sc, shape):
 
 # ---- subject sources --------------------------------------------------------------------------------------
 
-def _finder(rgb, rbox, seed):
+def _finder(rgb, rbox, seed, cam=None):
+    """(rc, sharp_subject, region-grid bool mask, how): the library's finder, plain (seed None), seeded, or hybrid
+    (seed and cam, the Camera mask on the same grid; how 1 when the library used the Camera mask, else 0)"""
     lib = _load()
     if lib is None:
         raise RuntimeError(f'libsharp Subject mode not available: {_state}')
@@ -155,20 +160,28 @@ def _finder(rgb, rbox, seed):
     h, w = a.shape[:2]
     out, mask = Subject(), np.zeros((h, w), np.uint8)
     b = (_i * 4)(*rbox)
+    how = _i(0)
     if seed is None:
         rc = lib.sharp_subject_rgb(a.ctypes.data, w, h, a.strides[0], b, ctypes.byref(out), mask.ctypes.data)
-    else:
+    elif cam is None:
         s = np.ascontiguousarray(seed, np.uint8)
         rc = lib.sharp_subject_rgb_seeded(a.ctypes.data, w, h, a.strides[0], b, s.ctypes.data, ctypes.byref(out),
                                           mask.ctypes.data)
-    return rc, out, mask > 0
+    else:
+        s = np.ascontiguousarray(seed, np.uint8)
+        c = np.ascontiguousarray(cam, np.uint8)
+        if s.shape != (h, w) or c.shape != (h, w):
+            raise ValueError('seed and camera masks must match the image grid')
+        rc = lib.sharp_subject_rgb_hybrid(a.ctypes.data, w, h, a.strides[0], b, s.ctypes.data, c.ctypes.data,
+                                          ctypes.byref(out), mask.ctypes.data, ctypes.byref(how))
+    return rc, out, mask > 0, int(how.value)
 
 
 def camera(rgb, R, sc, box):
     """the Camera source: the CPU finder seeded from the AF box. rgb: the region decode (region_grid), box:
     the AF box in full-res px -> dict(conf, box (full-res), mask (region-grid bool), sub (find_subject-style
     dict for focus_abs.measure_subject), ms); conf 0 (box, mask, sub None) when no subject separates."""
-    rc, s, m = _finder(rgb, _to_region(box, R, sc), None)
+    rc, s, m, _ = _finder(rgb, _to_region(box, R, sc), None)
     conf = float(s.conf) if rc == 0 else 0.0
     sub = _sub_from_region(m, conf, R, sc) if conf > 0 else None
     if sub is None:
@@ -176,22 +189,32 @@ def camera(rgb, R, sc, box):
     return dict(conf=conf, box=sub['box'], mask=m, sub=sub, ms=float(s.ms), rc=rc)
 
 
-def hybrid(rgb, R, sc, ybox, ymask_region, yconf=1.0):
+def hybrid(rgb, R, sc, ybox, ymask_region, yconf=1.0, cmask_region=None):
     """the Hybrid source: the finder seeded with the YOLO mask on the region grid (yolo_region_mask), ybox the
-    YOLO box in full-res px, yconf its confidence -> dict(conf (YOLO's: YOLO decides whether there is a
-    subject), fconf (the finder's), box (full-res), mask (region-grid bool), sub, ms, fallback). fallback True:
-    the finder separated nothing, the YOLO mask is used as it is."""
+    YOLO box in full-res px, yconf its confidence, cmask_region the Camera source's mask on the same grid
+    (camera()['mask']; None when the Camera finder found no subject, conf 0) -> dict(conf (YOLO's: YOLO decides
+    whether there is a subject), fconf (the finder's), box (full-res), mask (region-grid bool), sub, ms,
+    fallback, how). With a Camera mask that agrees with the seed (half of it inside the YOLO mask, covering 30 %
+    of the seed core's weight), the library removes the thin parts of the Hybrid mask that lie outside the
+    Camera mask, so a thin occluder the Camera finder separated (a grass blade across the bird) leaves the
+    Hybrid mask while thick parts the Camera finder missed stay (how 1; sharp_subject_rgb_hybrid in
+    include/sharp.h). No Camera mask, or one that disagrees: the seeded finder's mask as in h1 (how 0).
+    fallback True: the finder separated nothing, the YOLO mask is used as it is (how 0)."""
     seed = ymask_region.astype(np.uint8) * 255
-    rc, s, m = _finder(rgb, _to_region(ybox, R, sc), seed)
+    cam = None
+    if cmask_region is not None and np.any(cmask_region):
+        cam = np.asarray(cmask_region).astype(np.uint8) * 255
+    rc, s, m, how = _finder(rgb, _to_region(ybox, R, sc), seed, cam)
     fconf = float(s.conf) if rc == 0 else 0.0
     fallback = not (fconf > 0 and m.any())
     if fallback:
-        m = ymask_region.astype(bool)
+        m, how = ymask_region.astype(bool), 0
     sub = _sub_from_region(m, yconf, R, sc)
     if sub is None:
-        return dict(conf=0.0, fconf=fconf, box=None, mask=None, sub=None, ms=float(s.ms), fallback=fallback, rc=rc)
+        return dict(conf=0.0, fconf=fconf, box=None, mask=None, sub=None, ms=float(s.ms), fallback=fallback, rc=rc,
+                    how=how)
     return dict(conf=float(yconf), fconf=fconf, box=sub['box'], mask=m, sub=sub, ms=float(s.ms), fallback=fallback,
-                rc=rc)
+                rc=rc, how=how)
 
 
 # ---- packed masks -----------------------------------------------------------------------------------------

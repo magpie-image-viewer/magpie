@@ -5,6 +5,8 @@
   - frame.subject_sources' YOLO columns (fa_s_*, fa_z_*, subj_box) equal frame.subject_features bit for bit;
   - Camera and Hybrid are deterministic (two runs equal) and their Subject-mode features equal a fresh
     subject_cpu.mask_features run on the unpacked journal mask (what the library view does);
+  - Hybrid (h2) equals subject_cpu.hybrid called with the Camera source's mask, and a Hybrid-only run gives the
+    same Hybrid columns and mask as the run of all three (Hybrid runs the Camera finder itself);
   - the sources list: all three with the detector; Camera only without it (a child process with
     R52_SUBJECT=0); af_field.subject_work(f, sources=...) returns the same row.
 
@@ -73,6 +75,9 @@ def offline(n):
     fs = frames(n)
     yk = ['subj_box'] + list(focus_abs.SUBJECT_KEYS)
     bad_y, bad_det, bad_sm, bad_src, bad_work, n_fb = [], [], [], [], [], 0
+    bad_hc, bad_ho, n_how = [], [], 0
+    hcols = list(focus_abs.src_cols('hybrid').values()) + [v for k, v in focus_abs.sm_cols('hybrid').items()
+                                                           if not k.endswith('ms')] + ['hs_fallback', 'hs_fconf']
     for f in fs:
         head, jpg = cr3.read_cr3(f['path'])
         W, H, _ = tjdec.header(jpg)
@@ -99,6 +104,25 @@ def offline(n):
             d = [k for k in subject_cpu.SM_KEYS if k != 'sm_ms' and not same(sm[k], a[cols[k]])]
             if d:
                 bad_sm.append((f['file'], s, d))
+        # Hybrid composition: the Camera mask handed to subject_cpu.hybrid, as subject_sources does
+        R, sc, Rs = subject_cpu.region_grid(f['box'], f['prev'], W, H, f['frozen'])
+        rgb = tjdec.decode(jpg, Rs, scale=sc, gray=False)
+        y = a['_ctx']['subs'].get('yolo')
+        if y is not None:
+            c = subject_cpu.camera(rgb, R, sc, f['box'])
+            ym = subject_cpu.yolo_region_mask(y, R, sc, rgb.shape)
+            hy = subject_cpu.hybrid(rgb, R, sc, y['box'], ym, y['conf'], c['mask'] if c['conf'] > 0 else None) \
+                if ym.any() else None
+            n_how += hy['how'] if hy else 0
+            sub = hy['sub'] if hy and hy['sub'] is not None else y
+            fm = subject_cpu.full_mask(sub)
+            if (subject_cpu.pack_mask(fm[4], fm[0], fm[1]) if fm is not None else '') != a['masks']['hybrid']:
+                bad_hc.append(f['file'])
+        ho = frame.subject_sources(jpg, f['box'], f['prev'], W, H, f['frozen'], sources=('hybrid',))
+        d = diff_keys(a, ho, hcols) + (['mask'] if ho['masks'].get('hybrid') != a['masks']['hybrid'] else []) \
+            + (['src_v'] if ho['src_v'].get('hybrid') != a['src_v']['hybrid'] else [])
+        if ho['sources'] != ['hybrid'] or d:
+            bad_ho.append((f['file'], ho['sources'], d[:4]))
         w = af_field.subject_work(f, sources=focus_abs.SOURCES)
         dk = [k for k in keys if k in a and not same(a[k], w.get(k))]
         if w.get('error') or dk:
@@ -109,6 +133,8 @@ def offline(n):
     check(not bad_det, f'two runs give the same features (deterministic) {bad_det[:3]}')
     check(not bad_sm, f'Subject-mode features reproduce from the packed mask and an own crop decode {bad_sm[:3]}')
     check(not bad_work, f'af_field.subject_work(f, sources) returns the same row {bad_work[:3]}')
+    check(not bad_hc, f'Hybrid mask equals subject_cpu.hybrid with the Camera mask (used on {n_how}) {bad_hc[:3]}')
+    check(not bad_ho, f'a Hybrid-only run equals the Hybrid columns of the full run {bad_ho[:3]}')
     env = dict(os.environ, R52_SUBJECT='0')
     p = subprocess.run([sys.executable, __file__, '--sources-only', '--n', str(n)], env=env, capture_output=True,
                        text=True, timeout=1800)
