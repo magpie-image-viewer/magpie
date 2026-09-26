@@ -1,11 +1,14 @@
-"""Find the bird near a lagging AF box (optional YOLO11 detector through onnxruntime).
+"""Find the subject near a lagging AF box (optional YOLO11 detector through onnxruntime).
 
 Screen tests show the R5 II AF box trails a moving bird by 20-55 ms in clean flight
 and by 60-150 ms after twigs (AF-THEORIES.md, AF-FINDINGS.md), so the box interior can
 hold perch, grass or background while the bird itself sits beside it, ahead along the
 box's motion. focus_abs.py rates only the box interior. find_subject() looks for the
-bird (COCO class 14) in a search region around the box, biased along the box motion,
-so focus_abs can also rate the subject itself.
+subject in a search region around the box, biased along the box motion, so focus_abs
+can also rate the subject itself. A subject is any detection of one of the COCO
+classes in SUBJECT_CLASSES (by default the camera's subject types: people, animals and
+vehicles); a detection's score is its best score over those classes. Until version s2
+only birds (class 14) counted.
 
 Search region: the box grown by SEARCH_GROW x its size on every side, shifted along
 the box motion (current minus previous box centre) by up to one box size. When there
@@ -38,6 +41,8 @@ Environment:
                       back to CPU.
   R52_ORT_THREADS     intra-op threads per session (default: onnxruntime's choice);
                       set it to 1-2 when many worker processes each hold a session.
+  R52_SUBJECT_CLASSES COCO class ids or names the detector looks for, comma-separated
+                      (default: SUBJECT_CLASSES; 'bird' gives the bird-only detector of s1)
   R52_SUBJECT=0       disables the detector.
 """
 import os
@@ -54,6 +59,32 @@ PREFERRED_PROVIDERS = ('CUDAExecutionProvider', 'ROCMExecutionProvider', 'MIGrap
                        'DmlExecutionProvider', 'OpenVINOExecutionProvider', 'WebGpuExecutionProvider',
                        'CPUExecutionProvider')
 BIRD = 14                  # COCO class id
+COCO = ('person', 'bicycle', 'car', 'motorcycle', 'airplane', 'bus', 'train', 'truck', 'boat', 'traffic light',
+        'fire hydrant', 'stop sign', 'parking meter', 'bench', 'bird', 'cat', 'dog', 'horse', 'sheep', 'cow',
+        'elephant', 'bear', 'zebra', 'giraffe', 'backpack', 'umbrella', 'handbag', 'tie', 'suitcase', 'frisbee',
+        'skis', 'snowboard', 'sports ball', 'kite', 'baseball bat', 'baseball glove', 'skateboard', 'surfboard',
+        'tennis racket', 'bottle', 'wine glass', 'cup', 'fork', 'knife', 'spoon', 'bowl', 'banana', 'apple',
+        'sandwich', 'orange', 'broccoli', 'carrot', 'hot dog', 'pizza', 'donut', 'cake', 'chair', 'couch',
+        'potted plant', 'bed', 'dining table', 'toilet', 'tv', 'laptop', 'mouse', 'remote', 'keyboard',
+        'cell phone', 'microwave', 'oven', 'toaster', 'sink', 'refrigerator', 'book', 'clock', 'vase', 'scissors',
+        'teddy bear', 'hair drier', 'toothbrush')
+# the camera's subject types: people (0), vehicles (1-8: bicycle to boat) and animals (14-23: bird to giraffe)
+SUBJECT_CLASSES = (0,) + tuple(range(1, 9)) + tuple(range(14, 24))
+
+
+def _classes(env='R52_SUBJECT_CLASSES'):
+    """the COCO class ids the detector looks for, from the environment (ids or names) or SUBJECT_CLASSES"""
+    v = os.environ.get(env, '').strip()
+    if not v:
+        return SUBJECT_CLASSES
+    out = []
+    for t in (t.strip() for t in v.split(',')):
+        if t:
+            out.append(int(t) if t.isdigit() else COCO.index(t))
+    return tuple(sorted(set(out)))
+
+
+CLASSES = _classes()
 DET_LONG = int(os.environ.get('R52_DET_LONG') or 640)        # pass-1 detector input, long side (px)
 REFINE_LONG = int(os.environ.get('R52_REFINE_LONG') or 640)  # pass-2 (refine) input, long side (px)
 SEARCH_GROW = 1.5          # search region: box + SEARCH_GROW x box size on every side ...
@@ -62,7 +93,7 @@ FROZEN_GROW = 2.5          # no motion (frozen / held box, no previous box): wid
 CONF_MIN = 0.20            # lowest detector confidence kept
 NMS_IOU = 0.5
 REFINE_GROW = 0.15         # segmentation: second pass on the picked bird grown by this share per side
-MODEL_V = 's1'             # bump when the search or the detector changes
+MODEL_V = 's2' if CLASSES != (BIRD,) else 's1'   # bump when the search or the detector changes
 
 _sess = None               # lazily created onnxruntime session of the main model (one per process)
 _sess1 = None              # pass-1 session when R52_SUBJECT_MODEL1 names another model, else _sess
@@ -214,8 +245,8 @@ def _infer(sess, x):
 
 
 def detect(rgb, long_=None, first=False):
-    """birds in an RGB uint8 image (any size) -> list of dicts: box (x0, y0, x1, y1) in rgb px,
-    conf, mask (bool array covering box at detector-input resolution; None for a
+    """subjects (CLASSES) in an RGB uint8 image (any size) -> list of dicts: box (x0, y0, x1, y1) in rgb px,
+    conf (best score over CLASSES), cls (its COCO class id), mask (bool array covering box at detector-input resolution; None for a
     detection-only model). long_: detector input long side (default DET_LONG);
     first: use the pass-1 session (R52_SUBJECT_MODEL1, when set)"""
     if session() is None:
@@ -226,19 +257,20 @@ def detect(rgb, long_=None, first=False):
     outs = _infer(sess, x)
     out = outs[0][0]                    # (4 + 80 [+ 32 mask coefficients], N): cx, cy, w, h, class scores
     proto = outs[1][0] if len(outs) > 1 and out.shape[0] >= 84 + 32 else None
-    sc = out[4 + BIRD]
+    cs = out[[4 + c for c in CLASSES]]
+    sc, ci = cs.max(0), cs.argmax(0)
     m = sc >= CONF_MIN
     if not m.any():
         return []
     cx, cy, bw, bh = out[0, m], out[1, m], out[2, m], out[3, m]
     bi = np.c_[cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2]          # input px
-    s = sc[m]
+    s, cls = sc[m], np.asarray(CLASSES)[ci[m]]
     coef = out[84:84 + 32, m].T if proto is not None else None
     res = []
     for i in _nms(bi, s, NMS_IOU):
         b = bi[i]
         d = dict(box=(float(max(0, b[0] / k)), float(max(0, b[1] / k)), float(min(w0, b[2] / k)), float(min(h0, b[3] / k))),
-                 conf=float(s[i]), mask=None)
+                 conf=float(s[i]), cls=int(cls[i]), mask=None)
         if proto is not None:
             d['mask'] = _mask(proto, coef[i], b, x.shape[2:], (nw, nh))
         res.append(d)
@@ -308,7 +340,7 @@ def _iou(a, b):
 
 
 def find_subject(jpg, box, prev_box, W, H, frozen=False, return_all=False):
-    """subject (bird) near the AF box -> dict(box=(x0, y0, x1, y1) full-res px, conf, mask) or None
+    """subject near the AF box -> dict(box=(x0, y0, x1, y1) full-res px, conf, cls, mask) or None
 
     mask: bool array covering box (any resolution; resize it to the box) with the bird's
     pixels, or None for a detection-only model. With a segmentation model the picked bird
@@ -335,7 +367,8 @@ def find_subject(jpg, box, prev_box, W, H, frozen=False, return_all=False):
                 best = dict(r, conf=max(r['conf'], best['conf']))
     res = None
     if best is not None:
-        res = dict(box=tuple(int(round(v)) for v in best['box']), conf=float(best['conf']), mask=best['mask'])
+        res = dict(box=tuple(int(round(v)) for v in best['box']), conf=float(best['conf']), cls=best.get('cls'),
+                   mask=best['mask'])
     if return_all:
         return res, R, dets
     return res
