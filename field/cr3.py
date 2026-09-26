@@ -10,6 +10,13 @@ stored image), the XMP and PRVW uuid boxes, mdat.
 import os, struct
 
 
+class Unsupported(ValueError):
+    """a CR3 whose layout this reader does not handle (message: why, for the page)"""
+
+
+HEVC_MSG = 'HDR PQ CR3: the embedded images are HEVC, there is no full-size JPEG'
+
+
 def _pread(fd, n, off):
     """os.pread where it exists (Linux, macOS); lseek + read on Windows, which has no pread"""
     if hasattr(os, 'pread'):
@@ -30,7 +37,10 @@ def read_cr3(path):
     exiftool calls JpgFromRaw) as a single sample: offset from co64/stco, size
     from stsz. All maker notes are in 'moov' / the uuid boxes before 'mdat', so
     exiftool on the header alone gives the same tags. POSIX_FADV_RANDOM stops the
-    kernel reading ahead the whole 25 MB file (only ~4 MB are needed)."""
+    kernel reading ahead the whole 25 MB file (only ~4 MB are needed).
+    Raises Unsupported (a ValueError) for an HDR PQ CR3, whose first track is HEVC,
+    and for a header without the boxes the JPEG is found from; ValueError when the
+    JPEG itself is missing or damaged."""
     fd = os.open(path, os.O_RDONLY | getattr(os, 'O_BINARY', 0))   # O_BINARY: Windows only
     try:
         if hasattr(os, 'posix_fadvise'):
@@ -62,20 +72,36 @@ def read_cr3(path):
                 hl = 8
                 if size == 1:
                     size, hl = struct.unpack_from('>Q', head, a + 8)[0], 16
+                if size < hl:                   # size 0 (to the end) or corrupt: stop, never loop
+                    return
                 yield typ, a + hl, a + size
                 a += size
 
         def child(a, b, name):
             return next(((x, y) for t, x, y in kids(a, b) if t == name), None)
-        trak = child(*moov, b'trak')
-        stbl = child(*child(*child(*trak, b'mdia'), b'minf'), b'stbl')
-        sz = child(*stbl, b'stsz')
-        size = struct.unpack_from('>I', head, sz[0] + 4)[0] or struct.unpack_from('>I', head, sz[0] + 12)[0]
-        co = child(*stbl, b'co64')
-        if co:
-            off = struct.unpack_from('>Q', head, co[0] + 8)[0]
-        else:
-            off = struct.unpack_from('>I', head, child(*stbl, b'stco')[0] + 8)[0]
+
+        def need(span, *names):
+            for n in names:
+                span = child(*span, n) if span else None
+            if span is None:
+                raise Unsupported(f'{path}: no {"/".join(n.decode() for n in names)} box in the first track')
+            return span
+        try:
+            trak = need(moov, b'trak')
+            stbl = need(trak, b'mdia', b'minf', b'stbl')
+            stsd = need(stbl, b'stsd')
+            ent = head[stsd[0]:stsd[1]]
+            if b'HEVC' in ent or b'hvcC' in ent:
+                raise Unsupported(f'{path}: {HEVC_MSG}')
+            sz = need(stbl, b'stsz')
+            size = struct.unpack_from('>I', head, sz[0] + 4)[0] or struct.unpack_from('>I', head, sz[0] + 12)[0]
+            co = child(*stbl, b'co64')
+            if co:
+                off = struct.unpack_from('>Q', head, co[0] + 8)[0]
+            else:
+                off = struct.unpack_from('>I', head, need(stbl, b'stco')[0] + 8)[0]
+        except struct.error as e:
+            raise Unsupported(f'{path}: truncated track header ({e})') from None
         jpg = _pread(fd, size, off)
         if len(jpg) != size or jpg[:2] != b'\xff\xd8':
             raise ValueError(f'{path}: bad embedded JPEG')
@@ -85,7 +111,7 @@ def read_cr3(path):
 
 
 def read_head(path):
-    """CR3 header bytes up to mdat (the part af_bird.read_cr3 returns as head), without the full JPEG"""
+    """CR3 header bytes up to mdat (the part read_cr3 returns as head), without the full JPEG"""
     fd = os.open(path, os.O_RDONLY | getattr(os, 'O_BINARY', 0))   # O_BINARY: Windows only
     try:
         if hasattr(os, 'posix_fadvise'):                          # not on Windows

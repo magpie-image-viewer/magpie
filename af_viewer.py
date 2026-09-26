@@ -65,7 +65,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import af_field                                  # noqa: E402
-from field import boxbackend, burst as B, cppmodel, cr3, focus_abs, frame, tjdec  # noqa: E402
+from field import boxbackend, burst as B, cppmodel, cr3, cr3compat, focus_abs, frame, tjdec  # noqa: E402
 from field import blurscale                                 # noqa: E402
 
 EXT = ('.cr3', '.jpg', '.jpeg')
@@ -92,8 +92,12 @@ FRAME_COLS = ['file', 'burst', 'i', 't_ms', 'dt_ms', 'time', 'af_mode', 'af_boxe
               'ContinuousDrive']
 SUBJ_COLS = ['subj_box', *focus_abs.SUBJECT_KEYS]   # subject context (field/subject.py), NaN without the detector
 RATE_COLS += SUBJ_COLS
-FRAME_COLS += SUBJ_COLS + ['s_mode', 'box_backend']   # s_mode: detector mode of the subject features (journal rows);
+FRAME_COLS += SUBJ_COLS + ['s_mode', 'box_backend', 'af_note']   # s_mode: detector mode of the subject features (journal rows);
                                                       # box_backend: field/boxbackend.py backend of the box features
+# box feature columns that burst.analyse / rescore read and a frame without an AF box does not have: added (empty)
+# only when no frame of the folder has them
+NOBOX_COLS = dict(mbox='', **{k: np.nan for k in ('box_es25', 'box_es40', 'box_es60', 'ring_es25', 'ring_es40',
+                                                   'ring_es60', 'box_mb', 'box_lapn', 'ring_lapn')})
 # the library features the AF panel shows for cpp rows (field/cppmodel.py; NaN on rows of other backends)
 LIB_COLS = [cppmodel.PREFIX + k for k in ('es_c50', 'es_n50', 'tiles_c', 'tiles_total', 'ob_med', 'ob_q25', 'ob_n',
                                           'noise_ref')]
@@ -525,6 +529,8 @@ class BlurScale:
                 return blurscale.pattern(key[8:], size)
             d, name = os.path.dirname(key), os.path.basename(key)
             fr = (STORE.loaded(d).get('fmap') or {}).get(name) or {}
+            if fr.get('error'):
+                raise LookupError(f'{name} was not analysed: it cannot be the blur reference')
             boxes = parse_box(fr.get('af_boxes'))
             if not boxes:
                 raise LookupError(f'{name} has no AF box')
@@ -744,12 +750,17 @@ read_head = cr3.read_head        # CR3 header bytes up to mdat, without the full
 
 
 def preview_bytes(path):
-    """-> ~1620x1080 JPEG (CR3 PRVW box, or a reduced in-camera JPEG)"""
+    """-> ~1620x1080 JPEG (CR3 PRVW box, or a reduced in-camera JPEG). A CR3 without a JPEG preview (HDR PQ:
+    HEVC images) gets its HEVC preview decoded by ffmpeg when available, else a placeholder that says why"""
     if path.lower().endswith('.cr3'):
-        p = frame._prvw(read_head(path))
+        head = read_head(path)
+        p = frame._prvw(head)
         if p is not None:
             return p
-        _, jpg = cr3.read_cr3(path)
+        try:
+            _, jpg = cr3.read_cr3(path)
+        except ValueError:
+            return cr3compat.image_or_placeholder(path, head)[0]
         return shrink(jpg, 1620)
     return shrink(open(path, 'rb').read(), 1620)
 
@@ -779,7 +790,10 @@ def thumb_bytes(path):
 
 def full_bytes(path):
     if path.lower().endswith('.cr3'):
-        return cr3.read_cr3(path)[1]
+        try:
+            return cr3.read_cr3(path)[1]
+        except ValueError:                  # no full-size JPEG (HDR PQ): the preview, as /api/prvw serves it
+            return preview_bytes(path)
     return open(path, 'rb').read()
 
 
@@ -955,12 +969,15 @@ class Store:
             if sigs is None:
                 raise OSError('a file vanished while listing the folder')
             st['sigs_now'] = sigs
-            todo = [(p, s) for p, s in zip(st['paths'], sigs) if s not in self.cache]
+            # uncached files, and cached CR3 error rows from before cr3compat (no 'note'): those are re-read once
+            todo = [(p, s) for p, s in zip(st['paths'], sigs)
+                    if s not in self.cache or ('error' in self.cache[s] and 'note' not in self.cache[s]
+                                               and p.lower().endswith('.cr3'))]
             st['done'] = len(st['paths']) - len(todo)
             st['dirty'] = True
             if todo:
                 pool, t_save = self._box_pool(), time.time()
-                for (p, s), r in zip(todo, pool.map(af_field._work, [p for p, _ in todo], chunksize=2)):
+                for (p, s), r in zip(todo, pool.map(cr3compat.work, [p for p, _ in todo], chunksize=2)):
                     with self.lock:
                         r = compact(r)
                         e = self.journal.cur.get(s)
@@ -1012,7 +1029,7 @@ class Store:
         print(f"{d}: re-analysing {len(todo)} cached frames with the {self.box['name']} box backend", file=sys.stderr)
         try:
             pool = self._box_pool()
-            for (p, s), r in zip(todo, pool.map(af_field._work, [p for p, _ in todo], chunksize=2)):
+            for (p, s), r in zip(todo, pool.map(cr3compat.work, [p for p, _ in todo], chunksize=2)):
                 if self.closing:
                     break
                 with self.lock:
@@ -1053,7 +1070,7 @@ class Store:
             with self.lock:                     # copies: the detector pass updates rows meanwhile
                 rows = [dict(self.cache[s]) for s in st['sigs_now'] if s in self.cache]
             good = [r for r in rows if 'error' not in r]
-            errs = {r['file']: r['error'] for r in rows if 'error' in r}
+            errs = {r['file']: r for r in rows if 'error' in r}
             frames, bursts, geo = self.score(good, errs)
             fmap = {f['file']: f for f in frames}
             with self.lock:
@@ -1092,7 +1109,7 @@ class Store:
 
     def score(self, rows, errs):
         if not rows:
-            return [dict(file=f, error=e) for f, e in errs.items()], [], {}
+            return self.merge_errors([], errs), [], {}
         if self.det_off == 'disabled':          # --detector off: box-only bands, for any subject (rows are copies)
             for r in rows:
                 for k in SUBJ_COLS:
@@ -1101,12 +1118,17 @@ class Store:
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
             df = pd.DataFrame(rows)
+            for c, v in NOBOX_COLS.items():     # a folder where no frame has an AF box (manual focus, bodies
+                if c not in df.columns:         # that record no AF area) lacks the box feature columns
+                    df[c] = v
             rescore(df)
             fr = B.analyse(df)
             bu = B.summarise(fr)
         for c in FRAME_COLS:                        # same keys before and after the first detector result, so
             if c not in fr.columns:                 # that result does not change every frame's output dict
                 fr[c] = np.nan
+        fr['af_note'] = [cr3compat.af_note(r) for r in fr[['af_mode', 'focus_pts', 'AFAreaMode', 'FocusMode',
+                                                              'Model']].to_dict('records')]
         fr['n'] = fr.groupby('burst').file.transform('size')
         # best of burst = highest absolute p_sharp among the frames with a single AF box; 'wrongpart' frames
         # (crisp grass or leaf, soft bird) rank below every other frame
@@ -1119,7 +1141,7 @@ class Store:
         frames = []
         for r in fr[FRAME_COLS + ['n', 'rank', 'n_ranked']].to_dict('records'):
             frames.append(clean(r))
-        frames += [dict(file=f, error=e) for f, e in errs.items()]
+        frames = self.merge_errors(frames, errs)
         bursts = []
         for b in bu[[c for c in BURST_COLS if c in bu.columns]].to_dict('records'):
             b = clean(b)
@@ -1127,6 +1149,33 @@ class Store:
             bursts.append(b)
         geo = {g['file']: g for g in af_field.det_geometry(fr)} if self.det_jobs else {}
         return frames, bursts, geo
+
+    @staticmethod
+    def merge_errors(frames, errs):
+        """frames plus the page dicts of the error rows (cr3compat.error_frame: file, error, note and the metadata
+        that could be read), each error frame placed before the first scored frame taken after it, so a CR3 that
+        cannot be analysed (HDR PQ, an unknown layout) shows in time order; error frames without a time go last"""
+        import bisect
+        ts = lambda f: B._ts(f.get('time'))
+        # scored frames by time, with the smallest list index among the frames at or after each time
+        fin = sorted((t, i) for i, t in enumerate(ts(f) for f in frames) if math.isfinite(t))
+        keys = [t for t, _ in fin]
+        first = [len(frames)] * (len(fin) + 1)
+        for j in range(len(fin) - 1, -1, -1):
+            first[j] = min(fin[j][1], first[j + 1])
+        at, tail = [[] for _ in range(len(frames) + 1)], []
+        for r in sorted(errs.values(), key=lambda r: (str(r.get('time') or ''), r['file'])):
+            e = cr3compat.error_frame(r)
+            t = ts(e)
+            if math.isfinite(t):
+                at[first[bisect.bisect_right(keys, t)]].append(e)
+            else:
+                tail.append(e)
+        out = []
+        for i, f in enumerate(frames):
+            out += at[i]
+            out.append(f)
+        return out + at[len(frames)] + tail
 
     # ---- pass B: subject detector ----
     def _det_setup(self, st):
