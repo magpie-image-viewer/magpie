@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """CPU subject sources and Subject-mode features from the C++ library (libsharp, repository r52-sharplib).
 
 Three things the viewer's Subject mode needs from the library, through the same library handle as the box

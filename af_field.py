@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """AF behaviour in real-life Canon R5 II bursts (no screen, no ground truth).
 
 usage: python3 af_field.py DIR_OR_FILE... --out field/<set> [-j N] [--jpg] [--gap 0.3]

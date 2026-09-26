@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Rating scale v2: blur-size grades, reference swatches and the focus miss each grade means.
 
 The user's feedback ratings grade a frame by the size of its defocus blur at 100 % view, as the

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Burst grouping, AF-box behaviour, focus normalisation and per-frame verdicts.
 
 Bursts: frames sorted by capture time (SubSecDateTimeOriginal, 10 ms steps);

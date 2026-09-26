@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """ctypes binding to the C++ sharpness library (libsharp, repository r52-sharplib) for the cpp box backend.
 
 Only what the backend needs: load the library once per process, and measure a box of a grey crop that

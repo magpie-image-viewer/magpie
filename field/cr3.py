@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """CR3 container reader of the viewer runtime (af_viewer.py, af_field.py, field/).
 
 The viewer and field tools do not import the research toolchain in core/. This module holds their CR3

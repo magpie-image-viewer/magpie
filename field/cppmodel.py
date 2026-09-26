@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Focus model for the rows of the cpp box backend (libsharp features; field/boxbackend.py).
 
 The C++ sharpness library (repository r52-sharplib) measures the AF box with its own features. Rows

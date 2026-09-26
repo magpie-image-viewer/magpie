@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /* r52fa: compiled kernels for field/focus_abs.py and field/sharp.py (optional).
  *
  * Every function reproduces the numpy code it replaces operation for operation, so the

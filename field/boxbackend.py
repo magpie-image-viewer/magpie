@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Selectable backend for the per-frame box features (af_viewer.py, af_field.py).
 
 The box-based sharpness measurement (AF box, edge sharpness, the focus_abs fa_* features) is the core of

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """CR3 files from any Canon body: container probe, clear reasons and graceful degradation for the viewer.
 
 The analysis (field/frame.py, field/fastframe.py) needs the full-size JPEG that the first track of a CR3

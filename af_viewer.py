@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Browser CR3 viewer with the Canon AF overlay (FastStone-style).
 
     python3 af_viewer.py ROOT [ROOT ...] [--port 8052] [--host 0.0.0.0] [-j N] [--cull-root DIR]

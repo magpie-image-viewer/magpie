@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Direct CR3 maker-note reader: the tags of field/meta.py without exiftool.
 
 meta.ExifTool.meta() writes the CR3 header to a temporary file and asks a persistent exiftool

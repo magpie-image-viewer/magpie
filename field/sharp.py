@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """No-reference focus measures on the grey (luma) crop around the AF box.
 
 Main measure: edge steepness `es`.

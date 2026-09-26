@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Per-file metadata for af_field.py: one persistent exiftool per worker.
 
 Reads the maker notes from the CR3 header bytes (cr3.read_cr3) or from an

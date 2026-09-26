@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Find the subject near a lagging AF box (optional YOLO11 detector through onnxruntime).
 
 Screen tests show the R5 II AF box trails a moving bird by 20-55 ms in clean flight

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Optional compiled kernels for field/focus_abs.py and field/sharp.py (see r52fa.c, docs/INSTALL.md),
 # and r52fb for field/fastbox.py / fastsharp.py / fastframe.py (see r52fb.c).
 #   cmake -S field/native -B field/native/build -DCMAKE_BUILD_TYPE=Release

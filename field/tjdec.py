@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Minimal ctypes binding to the system libjpeg-turbo 3 TurboJPEG API (no pip package).
 
 decode_gray(jpg, region=None, scale=1) -> uint8 array of the luma (Y) plane only.

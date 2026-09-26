@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Absolute, noise-robust focus rating of the bird in the AF box (no burst reference).
 
 Built on the user's own blind ratings of park1 frames (anchor rounds 1 and 2,

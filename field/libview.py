@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """What the C++ sharpness library sees in a frame (the viewer's library view, GET /api/libview).
 
 For the frame's AF box this runs the library's debug call (sharp_measure_debug_u8, field/cppbox.py) on the same
