@@ -8,9 +8,12 @@ field/gdrive0924/
 field/field0925/
 field/validation/
 
-# Viewer state: the cache is rebuilt from the raws; the user's ratings ARE tracked
-field/_viewer/*
-!field/_viewer/ratings_user.csv
+# Viewer state: the cache is rebuilt from the raws. The ratings file (ratings_user.csv)
+# is personal and stays local to each user.
+field/_viewer/
+
+# Raw EXIF dumps contain camera and lens serial numbers
+analysis-scripts/validation/e30*.txt
 
 # Analysis outputs: images, tables, pickles. Blind-rating keys are CSVs and must never
 # enter the repo, so every CSV/TSV/JSON under analysis-scripts/ stays ignored.
