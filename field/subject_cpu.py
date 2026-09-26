@@ -26,7 +26,7 @@ SM_MARGIN = 40          # grey crop for the mask features: the mask's box + this
 SM_MAX = 2048           # ... its long side capped at this around the mask's centroid (the library's cap)
 CAMERA_V = 'c1'         # bump when the Camera source's search or finder use changes
 HYBRID_V = 'h1'         # bump when the Hybrid source's combination changes
-SM_V = 'm1'             # bump when the Subject-mode features (packing, crop, library zone / coverage) change
+SM_V = 'm2'             # bump when the Subject-mode features (packing, crop, library zone / coverage) change
 SM_KEYS = ('sm_es_c50_best', 'sm_es_n50_best', 'sm_ob_q25_best', 'sm_es_c50_all', 'sm_es_n50_all',
            'sm_ob_q25_all', 'sm_tiles_q', 'sm_tiles_total', 'sm_zone', 'sm_ms')
 
@@ -244,6 +244,31 @@ def unpack_mask(s):
     w, h = x1 - x0, y1 - y0
     ix, iy = (np.arange(w) * gw) // w, (np.arange(h) * gh) // h
     return x0, y0, x1, y1, g[iy][:, ix]
+
+
+def mask_outline(s):
+    """outline of pack_mask's string as axis-parallel segments [x0, y0, x1, y1] in full-res pixels, along the
+    cell edges between set and unset cells (runs merged); [] for ''. The viewer draws it over the image."""
+    if not s:
+        return []
+    p = s.split(',', 6)
+    x0, y0, x1, y1, gw, gh = (int(v) for v in p[:6])
+    g = np.unpackbits(np.frombuffer(zlib.decompress(base64.b64decode(p[6])), np.uint8))[:gw * gh]
+    g = np.pad(g.reshape(gh, gw).astype(bool), 1)
+    xs = np.append(x0 + _cells(x1 - x0, gw), x1)          # pixel edge of each cell column (gw + 1 values)
+    ys = np.append(y0 + _cells(y1 - y0, gh), y1)
+    out = []
+
+    def runs(v):
+        d = np.diff(np.r_[0, v.astype(np.int8), 0])
+        return zip(np.nonzero(d == 1)[0], np.nonzero(d == -1)[0])
+    for j in range(gh + 1):                                 # horizontal edges above cell row j
+        for a, b in runs(g[j, 1:-1] != g[j + 1, 1:-1]):
+            out.append([int(xs[a]), int(ys[j]), int(xs[b]), int(ys[j])])
+    for i in range(gw + 1):                                 # vertical edges left of cell column i
+        for a, b in runs(g[1:-1, i] != g[1:-1, i + 1]):
+            out.append([int(xs[i]), int(ys[a]), int(xs[i]), int(ys[b])])
+    return out
 
 
 def sm_region(mask_full, W, H):
