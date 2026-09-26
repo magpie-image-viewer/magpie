@@ -942,12 +942,26 @@ function imagePt(fr, view, cv, sx, sy) {
   const p = r === 90 ? [dy, H - dx] : r === 180 ? [W - dx, H - dy] : r === 270 ? [W - dy, dx] : [dx, dy];
   return p[0] >= 0 && p[1] >= 0 && p[0] <= W && p[1] <= H ? [Math.round(p[0]), Math.round(p[1])] : null;
 }
+function viewDims(fr, bmp) {
+  // display-space size the view's coordinates refer to: the frame's image size once analysed, before that the
+  // decoded bitmap's (usually the 1620 px preview)
+  const W = fr?.img_w || bmp?.width || 1, H = fr?.img_h || bmp?.height || 1, r = rot(fr);
+  return r % 180 ? [H, W] : [W, H];
+}
 function fitView(cv, fr, bmp) {
   const dpr = window.devicePixelRatio || 1;
-  const W = fr?.img_w || bmp?.width || 1, H = fr?.img_h || bmp?.height || 1, r = rot(fr);
-  const dw = r % 180 ? H : W, dh = r % 180 ? W : H;
+  const [dw, dh] = viewDims(fr, bmp);
   const z = Math.min(cv.clientWidth * dpr / dw, cv.clientHeight * dpr / dh);
-  return { z, cx: dw / 2, cy: dh / 2, fit: true };
+  return { z, cx: dw / 2, cy: dh / 2, fit: true, dw };
+}
+function syncView(fr) {
+  // the frame's analysis can arrive after the view was set up on the preview's size: refit a fitted view, rescale a
+  // zoomed one, so the picture does not jump to a magnified top-left corner
+  const v = V.view, dw = viewDims(fr, V.bmp)[0];
+  if (!v || v.dw === dw) return;
+  if (v.fit || !v.dw) { V.view = fitView($('#vcanvas'), fr, V.bmp); return; }
+  const f = dw / v.dw;
+  V.view = { ...v, z: v.z / f, cx: v.cx * f, cy: v.cy * f, dw };
 }
 
 // ---------- image loading ----------
@@ -1207,6 +1221,7 @@ async function loadFull(fr, tok) {
 function prefetch(k) { const f = S.view[k]; if (f) fetchBlob(url('prvw', f.file), 120).catch(() => {}); }
 function render() {
   const fr = curFrame(); if (!fr || !V.view) return;
+  syncView(fr);
   drawFrame($('#vcanvas'), V.bmp, fr, V.view, { lib: lvOnImage(fr) ? lvDrawOn : null });
   const W = fr.img_w || V.bmp?.width || 1;
   const dpr = window.devicePixelRatio || 1;
@@ -1224,13 +1239,13 @@ function zoomAt(z, sx, sy) {
   const fr = curFrame();
   const fit = fitView(cv, fr, V.bmp);
   if (z <= fit.z * 1.001) { V.view = fit; render(); return; }
-  V.view = { z, cx: px - (sx - cv.width / 2) / z, cy: py - (sy - cv.height / 2) / z, fit: false };
+  V.view = { z, cx: px - (sx - cv.width / 2) / z, cy: py - (sy - cv.height / 2) / z, fit: false, dw: fit.dw };
   render();
   if (!V.full && V.bmp && z > V.bmp.width / (fr.img_w || V.bmp.width)) loadFull(fr, V.tok);
 }
 function zoomCenter(z, c) {
   const cv = $('#vcanvas');
-  V.view = { z, cx: c[0], cy: c[1], fit: false };
+  V.view = { z, cx: c[0], cy: c[1], fit: false, dw: viewDims(curFrame(), V.bmp)[0] };
   render();
   if (!V.full) loadFull(curFrame(), V.tok);
 }
