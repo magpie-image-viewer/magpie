@@ -101,7 +101,7 @@ NOBOX_COLS = dict(mbox='', **{k: np.nan for k in ('box_es25', 'box_es40', 'box_e
                                                    'ring_es60', 'box_mb', 'box_lapn', 'ring_lapn')})
 # the library features the AF panel shows for cpp rows (field/cppmodel.py; NaN on rows of other backends)
 LIB_COLS = [cppmodel.PREFIX + k for k in ('es_c50', 'es_n50', 'tiles_c', 'tiles_total', 'ob_med', 'ob_q25', 'ob_n',
-                                          'noise_ref')]
+                                          'noise_ref', 'tx_ok', 'p_tex')]
 FRAME_COLS += LIB_COLS
 BURST_COLS = ['burst', 'first_file', 'last_file', 'start', 'n', 'dur_ms', 'fps', 'servo', 'case', 'ts', 'ad', 'area',
               'subject', 'eye', 'drive', 'shutter', 'lens', 'fl', 'fnum', 'exp_s', 'iso', 'floor', 'es_ref',

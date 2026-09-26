@@ -221,8 +221,10 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #libview .lvs .ramp { display: inline-block; width: 90px; height: 8px; border-radius: 2px; vertical-align: 0; margin: 0 4px; }
 #libview .lvs .ro { color: #cfd9ea; min-height: 28px; }
 #libview .lvh button.on { background: #2f6fd6; border-color: #6f9fe8; color: #fff; }
-#libview .lvs tr.off { cursor: pointer; }
-#libview .lvs tr.off.cur td { color: #fff; font-weight: 600; }
+#libview .lvs .gmean { border-top: 1px solid var(--edge); color: #fff; }
+#libview .lvs td.gc { cursor: pointer; padding: 0 4px; }
+#libview .lvs td.gc:hover { background: #26282c; }
+#libview .lvs td.gc.cur { color: #fff; font-weight: 600; outline: 1px solid var(--sel); outline-offset: -1px; }
 #libview .lvs .chip { margin-right: 4px; }
 #libview .lvs.wide { flex-basis: 560px; width: 560px; column-count: 2; column-gap: 16px; column-rule: 1px solid var(--edge); }
 #libview .lvs.tight { font-size: 10px; line-height: 1.22; }
@@ -1112,6 +1114,7 @@ function afPanel(fr) {
         ['Fine-detail contrast', `${fmt(fin(fr.lib_es_c50) && fin(fr.lib_es_n50) ? fr.lib_es_c50 - fr.lib_es_n50 : NaN, 3)} (fine detail ${fmt(fr.lib_es_c50, 3)} vs outlines ${fmt(fr.lib_es_n50, 3)}; ${fr.lib_tiles_c ?? 0} of ${fr.lib_tiles_total ?? 0} tiles)`],
         ['Outline blur σ', fin(fr.lib_ob_med) ? `${fmt(fr.lib_ob_med, 2, ' px')} · σ<sub>25</sub> ${fmt(fr.lib_ob_q25, 2, ' px')} (${fr.lib_ob_n ?? 0} edge points; wrong part ≥ 3 px with ≥ 22 points)` : `– (${fr.lib_ob_n ?? 0} edge points)`],
         ['Noise σ', fmt(fr.lib_noise_ref, 2)],
+        ['Texture', fr.lib_tiles_c === 0 && fr.lib_tx_ok === 1 ? `p<sub>tex</sub> ${fmt(fr.lib_p_tex, 3)} (no edge tile; the score comes from texture above the grain)` : undefined],
       ] : [
         ['Tile edge steepness', `${fmt(fr.fa_tile75, 3)} (${fr.fa_tiles ?? 0} tiles)`],
         ['Detail over grain', `${fmt(fr.fa_hf, 2)} (noise σ ${fmt(fr.fa_sn, 2)})`],
@@ -1759,7 +1762,7 @@ function lvUpdate(force) {
     if (tok !== LV.tok) return;
     lvDrop();
     LV.data = d; LV.path = p;
-    if (d.steep) LV.off = Math.min(LV.off, Math.max(0, d.steep.n_off - 1));
+    if (d.steep) LV.off = Math.min(LV.off, Math.max(0, (d.steep.n_grid || d.steep.n_off) - 1));
     if (d.retry) LV.t = setTimeout(() => { if (tok === LV.tok) lvUpdate(true); }, 1500);
     lvRender();
     await lvFetchLayers(tok);
@@ -1806,6 +1809,7 @@ function lvSet(what) {
   if (k === 'lay') { LV.lay[v] = !LV.lay[v]; store.set('lvlay', LV.lay); }
   else if (k === 'gate') { LV.gate = v; store.set('lvgate', v); }
   else if (k === 'off') LV.off = +v;
+  else if (k === 'gx' || k === 'gy') LV.off = lvGrid(LV.data, k === 'gx' ? +v : null, k === 'gy' ? +v : null);
   else if (k === 'mode') { LV.mode = v; store.set('lvmode', v); }
   else if (k === 'side') { LV.side = !LV.side; store.set('lvside', LV.side); }
   else if (k === 'help') LV.help = !LV.help;
@@ -1831,14 +1835,15 @@ function lvRender() {
     LV.built = true;
   }
   const d = LV.data, on = (c, t) => `${c ? ' class="on"' : ''} title="${esc(t)}"`;
-  const nOff = d?.steep?.n_off || 1;
+  const gr = lvGrids(d), cg = gr[LV.off] || [0, 0];
   $('#libview .lvh').innerHTML = '<b>Library view</b>' +
     LV_LAYERS.map(([k, n, t]) => `<button data-lv="lay:${k}"${on(LV.lay[k], t)}>${n}</button>`).join('') +
     '<span class="gsep"></span>' +
     `<button data-lv="gate:c"${on(LV.gate === 'c', 'Tiles and edges of the fine-detail steepness es_c (the gate that keeps small, coherent detail)')}>Fine</button>` +
     `<button data-lv="gate:n"${on(LV.gate === 'n', 'Tiles and edges of the outline steepness es_n (the coarse gate that keeps major outlines)')}>Outline</button>` +
-    (nOff > 1 ? '<span class="gsep"></span>' + Array.from({ length: nOff }, (_, i) =>
-      `<button data-lv="off:${i}"${on(LV.off === i, `Tile grid shifted by ${d.steep.offsets[i]} px (the library averages the medians of all ${nOff} grids)`)}>+${d.steep.offsets[i]}</button>`).join('') : '') +
+    (gr.length > 1 && LV.mode === 'img' && !LV.side ? ['x', 'y'].map((a, ai) => `<span class="gsep"></span><span class="dim">${a}</span>` +
+      [...new Set(gr.map(g => g[ai]))].sort((p, q) => p - q).map(v =>
+        `<button data-lv="g${a}:${v}"${on(cg[ai] === v, `Show the tile grid shifted ${v} px ${ai ? 'down' : 'right'} (the library averages the medians of all ${gr.length} grids)`)}>+${v}</button>`).join('')).join('') : '') +
     '<span class="gsep"></span>' +
     `<button data-lv="mode:side"${on(LV.mode === 'side', 'The main image on the left, the library view on the right (drag the divider to resize)')}>Side by side</button>` +
     `<button data-lv="mode:panel"${on(LV.mode === 'panel', 'The library view over the whole image area')}>Full</button>` +
@@ -1873,11 +1878,11 @@ const LV_HELP = () => `
 <div class="sec"><h4>Fine and Outline</h4>
 <p>Which measurement the tiles and edges show. <span class="k">Fine</span> (es_c50) keeps small detail that runs in a consistent direction: feathers, fur, fabric. <span class="k">Outline</span> (es_n50) keeps the large contours.</p>
 <p>Blur flattens fine detail before it flattens outlines, so the score mostly reads fine minus outline: fine detail nearly as steep as the outlines means sharp.</p></div>
-<div class="sec"><h4>+0, +40, +80, +120</h4>
-<p>The tile grid shifted by that many pixels. The library averages all four grids, so one tile placement does not decide the score. A click on a row of <i>Edge steepness</i> also picks a grid.</p></div>
+<div class="sec"><h4>Tile grids</h4>
+<p>The library lays the tiles 16 times, shifted +0, +40, +80 or +120 px right (x) and down (y), and averages the 16 results, so no single tile placement, and no corner of the box, decides the score. The Tiles layer shows one grid: click its cell under <i>Edge steepness</i> (the <span class="k">x</span> / <span class="k">y</span> buttons in the header do the same when that column is hidden).</p></div>
 <div class="sec"><h4>Explanation column</h4>
 <p><b>Why this score</b>: each number times its weight, the sum z, and p = 1 / (1 + e<sup>−z</sup>), the chance the frame is sharp, with the band limits. <b>Pass line</b>: the fine steepness that would bring p to 0.5 with the rest unchanged. <b>Wrong part</b>: wide outline blur on many points marks the frame as focused on the wrong part.</p>
-<p><b>Edge steepness</b>: each grid's median tile, and their mean (the two steepness numbers). <b>Noise</b>: the measured grain σ and the grain reference the model scales. <b>Outline blur</b>: how many points passed and their blur σ.</p>
+<p><b>Edge steepness</b>: each grid's median tile (fine or outline, as the switch), and the means of both over all grids (the two steepness numbers). <b>Noise</b>: the measured grain σ and the grain reference the model scales. <b>Outline blur</b>: how many points passed and their blur σ.</p>
 <p>Hover the picture to read the position, the tile and the noise block under the cursor.</p></div>`;
 function lvHelp() {
   const h = $('#libview .lvhelp');
@@ -1897,6 +1902,18 @@ function lvWhy(d) {
   return `No library view for this frame: ${d.unavailable}. ${src}`;
 }
 function lvF(v, n = 3) { return fin(v) ? (+v).toFixed(n) : '–'; }
+// the tile grids [x, y, es_c50, es_n50, tiles_c, tiles_n] (grid index = the tiles' first field)
+function lvGrids(d) {
+  const st = d?.steep;
+  if (!st) return [];
+  return st.grids || Array.from({ length: st.n_off }, (_, i) => [st.offsets[i], st.offsets[i], st.es_c50_off[i], st.es_n50_off[i], st.tiles_c_off[i], st.tiles_n_off[i]]);
+}
+// index of the grid at x / y (null keeps the current grid's shift on that axis)
+function lvGrid(d, x, y) {
+  const gr = lvGrids(d), c = gr[LV.off] || [0, 0];
+  const i = gr.findIndex(g => g[0] === (x ?? c[0]) && g[1] === (y ?? c[1]));
+  return i < 0 ? LV.off : i;
+}
 function lvSide(d) {
   // without a view the message is on the panel canvas; on image (no canvas) the column says it
   if (!d || d.error || d.unavailable || !d.region) return LV.mode === 'img' && d && (d.error || d.unavailable) ? `<div class="dim">${esc(d.error || lvWhy(d))}</div>` : '';
@@ -1914,6 +1931,7 @@ function lvSide(d) {
       `<table>${rows}<tr class="sum"><td>z</td><td></td><td></td><td class="r">${lvF(sc.z, 2)}</td></tr></table>` +
       `<div><span class="chip" style="background:${col}">${esc(VNAME[band] || band)}</span>p = 1 / (1 + e<sup>−z</sup>) = <b>${lvF(sc.p, 3)}</b></div>` +
       `<div class="dim">sharp p ≥ ${lvF(sc.thresholds.sharp, 1)} (z ≥ ${lvF(zt.sharp, 2)}) · likely ≥ ${lvF(sc.thresholds.likely, 1)} (z ≥ ${lvF(zt.likely, 2)}) · unsure ≥ ${lvF(sc.thresholds.unsure, 1)}</div>`;
+    if (sc.tex_fallback) h += `<div>No edge tile qualified, but the box holds texture above the grain: p is the texture score p<sub>tex</sub> = <b>${lvF(sc.p_tex, 3)}</b> (texture ratio ${lvF(sc.tx, 3)}), not the terms above.</div>`;
     if (fin(sc.pass_es_c50)) h += `<div>Pass line (p ≥ ${lvF(sc.thresholds.likely, 1)}): es_c50 ≥ <b>${lvF(sc.pass_es_c50, 3)}</b> with the other terms as they are (now ${lvF(f.es_c50, 3)}).</div>`;
     const w = sc.wrongpart_rule;
     if (w) {
@@ -1927,12 +1945,16 @@ function lvSide(d) {
   if (sc && s.band) sl += `Stored band: ${esc(VNAME[s.band] || s.band)}${s.detector_changed ? ` (box only: ${esc(VNAME[s.box_band] || s.box_band)}; the subject detector changed it)` : ''}. `;
   if (s.backend && s.backend !== 'cpp') sl += `This folder's box features come from the ${esc(s.backend)} backend; this is what the library measures.`;
   if (sl) h += `<div class="dim">${sl}</div>`;
-  const offRows = Array.from({ length: st.n_off }, (_, i) =>
-    `<tr class="off${i === LV.off ? ' cur' : ''}" data-lvoff="${i}"><td>+${st.offsets[i]} px</td><td class="r">${lvF(st.es_c50_off[i])}</td><td class="r">${lvF(st.es_n50_off[i])}</td><td class="r dim">${st.tiles_c_off[i]} / ${st.tiles_n_off[i]}</td></tr>`).join('');
-  h += '<h4>Edge steepness</h4>' +
-    `<table><tr class="dim"><td>grid</td><td class="r">fine</td><td class="r">outline</td><td class="r">tiles</td></tr>${offRows}` +
-    `<tr class="sum"><td>mean</td><td class="r">${lvF(f.es_c50)}</td><td class="r">${lvF(f.es_n50)}</td><td class="r">${f.tiles_c} / ${f.tiles_n}</td></tr></table>` +
-    `<div class="dim">Median of the tiles' top-10 % steepness per grid, averaged; ${st.tile} px tiles. Contrast fine − outline ${lvF(fin(f.es_c50) && fin(f.es_n50) ? f.es_c50 - f.es_n50 : NaN)}. Selected pixels: ${st.selected_c} fine, ${st.selected_n} outline.</div>`;
+  const gr = lvGrids(d), xs = [...new Set(gr.map(g => g[0]))].sort((p, q) => p - q), ys = [...new Set(gr.map(g => g[1]))].sort((p, q) => p - q);
+  const gn = LV.gate === 'n';
+  const gRows = ys.map(y => `<tr><td class="dim">y +${y}</td>` + xs.map(x => {
+    const i = gr.findIndex(g => g[0] === x && g[1] === y), g = gr[i];
+    return g ? `<td class="r gc${i === LV.off ? ' cur' : ''}" data-lvoff="${i}" title="Grid shifted x +${x}, y +${y} px: fine ${lvF(g[2])}, outline ${lvF(g[3])}, ${g[4]} / ${g[5]} tiles">${lvF(g[gn ? 3 : 2])}</td>` : '<td></td>';
+  }).join('') + '</tr>').join('');
+  h += `<h4>Edge steepness · ${gn ? 'outline' : 'fine'}</h4>` +
+    `<table class="gm"><tr class="dim"><td></td>${xs.map(x => `<td class="r">x +${x}</td>`).join('')}</tr>${gRows}</table>` +
+    `<div class="gmean">Mean: fine <b>${lvF(f.es_c50)}</b> · outline <b>${lvF(f.es_n50)}</b> · ${f.tiles_c} / ${f.tiles_n} tiles</div>` +
+    `<div class="dim">Median tile of each grid (${st.tile} px tiles); click one to show it. Contrast fine − outline ${lvF(fin(f.es_c50) && fin(f.es_n50) ? f.es_c50 - f.es_n50 : NaN)}. Selected pixels: ${st.selected_c} fine, ${st.selected_n} outline.</div>`;
   h += '<h4>Noise</h4>' +
     `<div>σ <b>${lvF(nz.noise_sigma, 2)}</b> (median of the ${nz.n_used} flattest blocks / 0.62) · grain reference ${lvF(nz.noise_ref, 2)}</div>`;
   h += '<h4>Outline blur</h4>' +
@@ -1973,6 +1995,8 @@ function lvFitSide() {
   if ($('#libview').clientWidth < 900) { s.classList.add('tight'); if (!over()) return; s.classList.remove('tight'); }
   s.classList.add('wide');
   if (over()) s.classList.add('tight');
+  // two columns must leave the picture room; otherwise one tight column, its tail cut off
+  if ($('#libview .lvc').clientWidth < 240 && LV.mode !== 'img') { s.classList.remove('wide'); s.classList.add('tight'); }
 }
 // Side by side: the stage's --lvw sets the view's width and the main canvas's right edge. lvLayout returns true
 // when the split turned on or off, so the caller refits the main image (lvRelaid).
@@ -2084,7 +2108,7 @@ function lvHover(e) {
 }
 function setupLibView() {
   document.addEventListener('click', e => {
-    const b = e.target.closest('button[data-lv]'), r = e.target.closest('tr[data-lvoff]');
+    const b = e.target.closest('button[data-lv]'), r = e.target.closest('[data-lvoff]');
     if (!b && !r) return;
     if (b && b.dataset.lv === 'toggle') lvToggle(); else lvSet(b ? b.dataset.lv : 'off:' + r.dataset.lvoff);
     b?.blur();

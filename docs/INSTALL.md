@@ -281,7 +281,7 @@ It prints the backend `auto` picks and why, for example `box backend: python (re
 
 ## 6b. Optional: C++ sharpness library (`libsharp`)
 
-The `cpp` box backend measures the AF box with `libsharp` from the `r52-sharplib` repository (library version 2) and rates it with its own focus model (`field/cppmodel.py`; see [viewer/FOCUS-MODEL.md](viewer/FOCUS-MODEL.md#cpp-box-backend)). It is the fastest backend. It is optional: without the library, `auto` picks `python` or `numpy` and says why at startup.
+The `cpp` box backend measures the AF box with `libsharp` from the `r52-sharplib` repository (library version 3) and rates it with its own focus model (`field/cppmodel.py`; see [viewer/FOCUS-MODEL.md](viewer/FOCUS-MODEL.md#cpp-box-backend)). It is the fastest backend. It is optional: without the library, `auto` picks `python` or `numpy` and says why at startup.
 
 **Build** (the library's README has the details). Check the repository out next to this one, so that `../r52-sharplib` exists, and build it in Release mode. It needs CMake 3.16+, a C++17 compiler and libjpeg-turbo 3 (for its own JPEG and CR3 front ends; the viewer only calls `sharp_measure_u8` on pixels it decoded itself, so a build with `-DSHARP_WITH_TURBOJPEG=OFF` also works).
 
@@ -309,13 +309,13 @@ The library picks its SIMD path (AVX-512, AVX2 or scalar) at run time, so one bu
 1. `R52_SHARPLIB`: the library file, or the folder that holds it. `R52_SHARPLIB=0` turns the `cpp` backend off.
 2. `../r52-sharplib/build/` and `../r52-sharplib/build/Release/` next to this repository.
 
-The file name is `libsharp.so` on Linux, `sharp.dll` (or `libsharp.dll`) on Windows and `libsharp.dylib` on macOS. A library whose `sharp_version()` is not 2 is refused with a message.
+The file name is `libsharp.so` on Linux, `sharp.dll` (or `libsharp.dll`) on Windows and `libsharp.dylib` on macOS. A library whose `sharp_version()` is not 3 is refused with a message. After the library changes, cached cpp rows from the older library are re-analysed when their folder opens (`cppmodel.MODEL_V`, stored as `lib_model`).
 
 **Check** (from the repository root):
 ```
 python -c "from field import boxbackend as b; print(b.describe(b.resolve('auto')))"
 ```
-With the library it prints, for example, `box backend: cpp (requested auto): found .../r52-sharplib/build/libsharp.so (version 2, avx512)`. `analysis-scripts/viewer/cpp_equiv.py` compares the viewer's cpp rows with the library's own measurement on the evaluation manifest.
+With the library it prints, for example, `box backend: cpp (requested auto): found .../r52-sharplib/build/libsharp.so (version 3, avx512)`. `analysis-scripts/viewer/cpp_equiv.py` compares the viewer's cpp rows with the library's own measurement on the evaluation manifest.
 
 ## 7. Data locations (this machine)
 

@@ -227,7 +227,13 @@ def rescore_row(r):
 
 
 def compatible(r, active):
-    """a cached row r can stand for backend `active` (same family; error rows always count as current)"""
+    """a cached row r can stand for backend `active` (same family; error rows always count as current). A cpp
+    row must also come from the current library model (lib_model == cppmodel.MODEL_V)."""
     if not isinstance(r, dict) or 'error' in r:
         return True
-    return family(row_backend(r)) == family(active)
+    if family(row_backend(r)) != family(active):
+        return False
+    if row_backend(r) == 'cpp':
+        from field import cppmodel
+        return r.get('lib_model') == cppmodel.MODEL_V
+    return True

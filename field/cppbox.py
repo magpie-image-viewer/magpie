@@ -4,14 +4,14 @@ Only what the backend needs: load the library once per process, and measure a bo
 the caller already decoded (sharp_measure_u8). The library's own ctypes wrapper (r52-sharplib/python/
 sharplib.py) is not imported, so a machine with only the binary (libsharp.so / sharp.dll) works.
 
-The Features layout below is the library's version 2 (include/sharp.h); load() refuses any other
-version. The debug API ("what the library sees", sharp_measure_debug_u8, debug version 1) is optional:
+The Features layout below is the library's version 3 (include/sharp.h); load() refuses any other
+version. The debug API ("what the library sees", sharp_measure_debug_u8, debug version 3) is optional:
 libraries built before it have no sharp_debug_version symbol, and has_debug() is then False. Search order: boxbackend.sharplib_candidates() (R52_SHARPLIB, else ../r52-sharplib/build and
 build/Release next to this repository).
 """
 import ctypes, math, os
 
-VERSION = 2
+VERSION = 3
 BANDS = ('nodata', 'soft', 'unsure', 'likely', 'sharp', 'noedge', 'wrongpart')
 ERRORS = {-1: 'bad argument', -2: 'out of memory', -3: 'box too small', -4: 'jpeg decode failed',
           -5: 'file read failed', -6: 'not a CR3 with an embedded JPEG'}
@@ -27,6 +27,7 @@ _FIELDS = [
     ('p_sharp', _f), ('band', _i), ('ms', _f),
     ('noise_ref', _f), ('es_n50', _f), ('es_n75', _f), ('tiles_n', _i), ('hf_n', _f), ('hp_n', _f),
     ('es_c50', _f), ('es_c75', _f), ('tiles_c', _i),
+    ('tx', _f), ('tx_ok', _i), ('tx_s', _f), ('p_tex', _f),
 ]
 
 
@@ -45,7 +46,8 @@ class Model(ctypes.Structure):
                 ('b_es2', _f)]
 
 
-DEBUG_VERSION = 1
+DEBUG_VERSION = 3
+MAX_GRIDS = 16
 
 
 class DebugTile(ctypes.Structure):
@@ -61,19 +63,23 @@ _P = ctypes.POINTER
 
 
 class Debug(ctypes.Structure):
-    """sharp_debug of the library (include/sharp.h, debug version 1); the buffers belong to the library"""
+    """sharp_debug of the library (include/sharp.h, debug version 3); the buffers belong to the library"""
     _fields_ = [
         ('version', _i), ('isa', _i), ('x0', _i), ('y0', _i), ('w', _i), ('h', _i), ('box', _i * 4), ('crop', _P(_f)),
-        ('noise_ref', _f), ('noise_sigma', _f), ('grain_energy', _f * 5), ('block', _i), ('blocks_x', _i),
+        ('noise_ref', _f), ('noise_sigma', _f), ('grain_energy', _f * 5), ('grain_measured', _f * 5),
+        ('grain_limit', _f * 5), ('block', _i), ('blocks_x', _i),
         ('blocks_y', _i), ('block_sigma', _P(_f)), ('block_range', _P(_f)), ('block_grey', _P(_f)),
         ('block_used', _P(ctypes.c_uint8)), ('block_range_thr', _f), ('grain_w', _i), ('grain_h', _i),
         ('grain_sigma', _P(_f)), ('tile', _i), ('cell', _i), ('n_off', _i), ('offsets', _i * 8),
         ('es_c50_off', _f * 8), ('es_n50_off', _f * 8), ('tiles_c_off', _i * 8), ('tiles_n_off', _i * 8),
         ('n_tiles', _i), ('tiles', _P(DebugTile)), ('edge_c', _P(ctypes.c_uint8)), ('edge_n', _P(ctypes.c_uint8)),
         ('n_points', _i), ('points', _P(DebugPoint)), ('ob_amin', _f), ('ob_rstep', _f),
+        ('tex_energy', _f * 3), ('tex_grain', _f * 3), ('tex_fallback', _i),
         ('model', Model), ('iso', _f), ('z', _f), ('t_b0', _f), ('t_es', _f), ('t_es2', _f), ('t_hf', _f),
         ('t_hp', _f), ('t_ob', _f), ('t_iso', _f), ('ob_imputed', _i), ('es', _f), ('es2', _f), ('hf', _f),
         ('hp', _f), ('features', Features),
+        ('n_grid', _i), ('grid_x', _i * MAX_GRIDS), ('grid_y', _i * MAX_GRIDS), ('grid_es_c50', _f * MAX_GRIDS),
+        ('grid_es_n50', _f * MAX_GRIDS), ('grid_tiles_c', _i * MAX_GRIDS), ('grid_tiles_n', _i * MAX_GRIDS),
     ]
 
 
@@ -209,7 +215,12 @@ def measure_debug_u8(img, box, iso):
             'es2', 'hf', 'hp')}
         n = d.n_off
         out['box'] = tuple(d.box)
-        out['grain_energy'] = list(d.grain_energy)
+        for k in ('grain_energy', 'grain_measured', 'grain_limit', 'tex_energy', 'tex_grain'):
+            out[k] = list(getattr(d, k))
+        out['tex_fallback'] = d.tex_fallback
+        out['n_grid'] = g = max(0, min(d.n_grid, MAX_GRIDS))
+        for k in ('grid_x', 'grid_y', 'grid_es_c50', 'grid_es_n50', 'grid_tiles_c', 'grid_tiles_n'):
+            out[k] = list(getattr(d, k))[:g]
         for k in ('offsets', 'es_c50_off', 'es_n50_off', 'tiles_c_off', 'tiles_n_off'):
             out[k] = list(getattr(d, k)[:n])
         out['model'] = {k: getattr(d.model, k) for k, _ in Model._fields_}

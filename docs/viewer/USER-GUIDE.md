@@ -485,7 +485,7 @@ The view needs the C++ library with its debug API (`R52_SHARPLIB`, see [Box back
 | *Edges* | Candidate edge pixels (dim blue) and the pixels selected into their tile's top 10 % (bright; brighter when a pixel is selected at more grids). |
 | *Points* | The outline-blur points, coloured by their blur sigma (green 0.5 px to pink 4 px). Grey points failed the amplitude or step-edge test. |
 
-*Fine* and *Outline* choose which of the two steepness measures the tiles and edges show: *Fine* is `es_c50` (fine, coherent detail), *Outline* is `es_n50` (major outlines). The *+0*, *+40*, *+80* and *+120* buttons choose the tile grid. The library measures four grids, shifted by 0, 40, 80 and 120 px, and averages their medians. A click on a row of the *Edge steepness* table also chooses that grid.
+*Fine* and *Outline* choose which of the two steepness measures the tiles and edges show: *Fine* is `es_c50` (fine, coherent detail), *Outline* is `es_n50` (major outlines). The library lays its 160 px tiles 16 times, shifted by 0, 40, 80 or 120 px right and down (every pair), and averages the 16 medians, so no single placement and no corner of the box decides the score. The *Edge steepness* table in the explanation column shows each grid's median as a 4 × 4 matrix (columns x, rows y; the fine or outline value, as the switch); a click on a cell shows that grid's tiles. When the explanation column is hidden (*On image* without *Details*), *x* and *y* buttons in the header choose the grid instead.
 
 Move the mouse over the crop to read the image position, the tile under the cursor (steepness and candidate count for both measures) and the noise block under the cursor.
 

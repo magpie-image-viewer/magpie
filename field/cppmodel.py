@@ -11,7 +11,9 @@ and their focus band comes from this module, not from focus_abs.p_sharp:
              coherent at the coarse scale (outlines); the fit weighs them almost exactly oppositely, so p
              reads how much steeper the fine detail is than the outlines. Bands as the library:
              p >= 0.8 sharp, >= 0.5 likely, >= 0.2 unsure, else soft; noedge when no tile qualified for
-             es_c (tiles_c 0) while the noise-corrected energy is known; wrongpart when a sharp/likely box
+             es_c (tiles_c 0) while the noise-corrected energy is known, except that such a box with
+             texture above the grain (tx_ok) takes p = p_tex and its band (the library's texture fallback,
+             off with SHARP_TEX=0 as in the library); wrongpart when a sharp/likely box
              has >= 22 outline points with a median outline blur >= 3 px; nodata without es_c50.
              classify() reproduces sharp_classify in float32, so the band equals the library's own band
              (checked on the 837 frames of the evaluation manifest, analysis-scripts/viewer/cpp_equiv.py).
@@ -23,28 +25,34 @@ and their focus band comes from this module, not from focus_abs.p_sharp:
              on the python features (0.811 both) where feeding p_bird the contrast p scores 0.787;
              analysis-scripts/focus_abs/cpp_model.py and docs/viewer/FOCUS-MODEL.md ("cpp box backend").
 
+Every cpp row stores MODEL_V as lib_model. A cached cpp row with another lib_model (for example one
+measured by the library's version 2, before the grain cap, the texture fallback and the 16 tile grids)
+is stale: boxbackend.compatible() rejects it and the viewer re-analyses it with the current library.
+
 The cpp rows also carry the fa_* box columns, filled from the library's version-1 features with the
 mapping of the library's README (legacy_fa): fa_tile75 = es_q75, fa_tiles = tiles, fa_hf = 1.5 hf_snr
 + 0.75, fa_sn = noise_sigma, fa_ob = ob_med, fa_obn = round(ob_n / 0.45). They are the inputs of the
 detector stage's legacy box p and of the ratings snapshot; the box-only band does not use them.
 """
-import math
+import math, os
 import numpy as np
 
 PREFIX = 'lib_'
-MODEL_V = 'lib2c'       # the library's version-2 contrast model (bump when DEFAULT or the rules change)
+MODEL_V = 'lib3g16'     # the library's version-3 contrast model on 16 tile grids (bump when the library's
+                        # features, DEFAULT or the rules change: cached rows with another value are re-analysed)
 
-# src/sharp.cpp model_default() (library version 2, 907d3f1)
-DEFAULT = dict(b0=-1.06678, b_es=103.02996, b_es2=-105.25757, b_ob=-0.77780, ob_missing=-0.92021,
+# src/sharp.cpp model_default() (library version 3, 16 tile grids, 14682c5)
+DEFAULT = dict(b0=-0.76648, b_es=122.11794, b_es2=-127.61960, b_ob=-0.81939, ob_missing=-0.96942,
                t_sharp=0.80, t_likely=0.50, t_unsure=0.20, ob_soft=3.0, ob_min_n=22)
 CPP_MODEL = dict(DEFAULT)
 
 # library feature columns kept in a cpp row (with PREFIX); KEYS are the ones classify() reads
 LIB_COLS = ('noise_sigma', 'es_q50', 'es_q75', 'tiles', 'tiles_total', 'hf_snr', 'hp_snr', 'ob_med', 'ob_q25',
             'ob_q75', 'ob_n', 'noise_ref', 'es_n50', 'es_n75', 'tiles_n', 'hf_n', 'hp_n', 'es_c50', 'es_c75',
-            'tiles_c', 'ms')
-KEYS = ('es_c50', 'es_n50', 'ob_q25', 'ob_med', 'ob_n', 'tiles_c', 'hf_n')
-LIB_INT = ('tiles', 'tiles_total', 'ob_n', 'tiles_n', 'tiles_c')
+            'tiles_c', 'ms', 'tx', 'tx_ok', 'tx_s', 'p_tex')
+KEYS = ('es_c50', 'es_n50', 'ob_q25', 'ob_med', 'ob_n', 'tiles_c', 'hf_n', 'tx_ok', 'p_tex')
+LIB_INT = ('tiles', 'tiles_total', 'ob_n', 'tiles_n', 'tiles_c', 'tx_ok')
+TEX_FALLBACK = os.environ.get('SHARP_TEX', '1')[:1] != '0'     # the library's SHARP_TEX switch
 
 PASS = ('sharp', 'likely')
 
@@ -57,6 +65,12 @@ def _f(v):
     return v
 
 
+def _band(p, m):
+    f32 = np.float32
+    return 'sharp' if p >= f32(m['t_sharp']) else 'likely' if p >= f32(m['t_likely']) else \
+        'unsure' if p >= f32(m['t_unsure']) else 'soft'
+
+
 def classify(r, coef=None, prefix=''):
     """(p, band) of the contrast model from the library features in mapping r (keys prefix + KEYS);
     float32 arithmetic in the order of src/sharp.cpp classify(), so p and band equal the library's"""
@@ -66,6 +80,9 @@ def classify(r, coef=None, prefix=''):
     es, es2, ob_q25, ob_med, hf = f32(g('es_c50')), f32(g('es_n50')), f32(g('ob_q25')), f32(g('ob_med')), f32(g('hf_n'))
     tiles, ob_n = g('tiles_c'), g('ob_n')
     if tiles == 0 and np.isfinite(hf):
+        pt = f32(g('p_tex'))
+        if TEX_FALLBACK and g('tx_ok') == 1 and np.isfinite(pt):      # texture fallback
+            return float(pt), _band(pt, m)
         return math.nan, 'noedge'
     if not np.isfinite(es) or (m['b_es2'] != 0 and not np.isfinite(es2)):
         return math.nan, 'nodata'
@@ -79,8 +96,7 @@ def classify(r, coef=None, prefix=''):
         # 2 ulp off it); p then equals the library's on Linux, and within float32 rounding elsewhere
         e = f32(math.exp(-float(z))) if -float(z) < 88.7 else f32(np.inf)
         p = f32(1) / (f32(1) + e)
-    b = 'sharp' if p >= f32(m['t_sharp']) else 'likely' if p >= f32(m['t_likely']) else \
-        'unsure' if p >= f32(m['t_unsure']) else 'soft'
+    b = _band(p, m)
     if b in ('sharp', 'likely') and ob_n >= m['ob_min_n'] and np.isfinite(ob_med) and ob_med >= f32(m['ob_soft']):
         b = 'wrongpart'
     return float(p), b
@@ -112,6 +128,7 @@ def row_features(feat):
             v = _f(v)
             out[PREFIX + k] = v if math.isfinite(v) else math.nan
     out.update(legacy_fa(feat))
+    out['lib_model'] = MODEL_V
     return out
 
 

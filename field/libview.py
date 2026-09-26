@@ -136,7 +136,8 @@ def _score(d, feat):
     lg = lambda t: math.log(t / (1 - t))
     thr = dict(sharp=_f(m['t_sharp']), likely=_f(m['t_likely']), unsure=_f(m['t_unsure']))
     zthr = {k: lg(v) for k, v in thr.items() if v is not None and 0 < v < 1}
-    out = dict(kind=m['kind'], band=band, p=p, z=z, terms=terms, thresholds=thr, z_thresholds=zthr,
+    out = dict(kind=m['kind'], band=band, p=p, z=z, terms=terms, tex_fallback=bool(d['tex_fallback']),
+               tx=_f(feat.get('tx')), p_tex=_f(feat.get('p_tex')), thresholds=thr, z_thresholds=zthr,
                wrongpart_rule=dict(ob_min_n=m['ob_min_n'], ob_soft=_f(m['ob_soft']), ob_n=feat.get('ob_n'),
                                    ob_med=_f(feat.get('ob_med'))))
     # the pass line (p >= t_likely) in fine-detail steepness, the other terms fixed
@@ -200,10 +201,10 @@ def render_layer(res, name):
             png = _palette_png(idx, pal)
         elif name in ('edges_c', 'edges_n'):
             e = d['edge_' + name[-1]]
-            idx = np.minimum(e, 1 + max(1, d['n_off'])).astype(np.uint8)
+            ng = max(1, d['n_grid'])
+            idx = np.minimum(e, 1 + ng).astype(np.uint8)
             col = (0, 229, 255) if name == 'edges_c' else (255, 160, 40)
-            pal = [(0, 0, 0, 0), (90, 110, 200, 110)] + [col + (int(170 + 85 * k / max(1, d['n_off'])),)
-                                                         for k in range(1, max(1, d['n_off']) + 1)]
+            pal = [(0, 0, 0, 0), (90, 110, 200, 110)] + [col + (int(170 + 85 * k / ng),) for k in range(1, ng + 1)]
             png = _palette_png(idx, pal)
         elif name == 'points':
             h, w = d['crop'].shape
@@ -278,7 +279,9 @@ def info(res, blind=False):
                    grain_w=d['grain_w'], grain_h=d['grain_h']),
         steep=dict(tile=d['tile'], cell=d['cell'], n_off=d['n_off'], offsets=d['offsets'],
                    es_c50_off=d['es_c50_off'], es_n50_off=d['es_n50_off'], tiles_c_off=d['tiles_c_off'],
-                   tiles_n_off=d['tiles_n_off'], tiles=tiles,
+                   tiles_n_off=d['tiles_n_off'], tiles=tiles, n_grid=d['n_grid'],
+                   grids=[[d['grid_x'][g], d['grid_y'][g], d['grid_es_c50'][g], d['grid_es_n50'][g],
+                           d['grid_tiles_c'][g], d['grid_tiles_n'][g]] for g in range(d['n_grid'])],
                    selected_c=int(np.maximum(d['edge_c'].astype(np.int32) - 1, 0).sum()),
                    selected_n=int(np.maximum(d['edge_n'].astype(np.int32) - 1, 0).sum()),
                    cand_c=int((d['edge_c'] > 0).sum()), cand_n=int((d['edge_n'] > 0).sum())),
