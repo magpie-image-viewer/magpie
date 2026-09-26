@@ -19,7 +19,8 @@ The tools work for any subject, not only birds.
 | `field/` | Runtime package. `field/paths.py` resolves every folder from environment variables. |
 | `field/native/` | Optional C kernels `r52fa.c` and `r52fb.c` with a CMake build. |
 | `viewer/` | The viewer page (`index.html`) and the anchor-rating page (`anchor.html`). No vendored JavaScript or CSS. |
-| `viewer.sh` | Background launcher for Linux and macOS. |
+| `launch.py` | Setup and launcher: picks or creates the venv, builds `field/native` and r52-sharplib, checks the detector, starts `af_viewer.py` in its best mode. Standard library only. |
+| `viewer.sh` | Background manager for Linux and macOS (start/stop/status/log, PID file, log); `start` and `fg` run `launch.py`. |
 | `tools/` | `check_imports.py`, `det_export_ncnn.py`. Never imported at runtime. |
 | `core/` | Research toolchain. Standalone: it imports nothing from `field/` or the viewer, and the runtime imports nothing from it. |
 | `analysis-scripts/` | Research scripts. Shared modules in `analysis-scripts/fieldlib/`. |

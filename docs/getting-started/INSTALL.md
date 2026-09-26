@@ -30,7 +30,7 @@ python -m pip install -r requirements-viewer.txt
 - `requirements-research.txt` holds the packages: numpy, Pillow, matplotlib and pandas. `requirements-viewer.txt` includes it.
 - `simplejpeg` is optional. It makes `core/af_bird.py` about 15 % faster: `python -m pip install simplejpeg`.
 - Do not install scipy or scikit-learn. The code does not use them.
-- A viewer environment with the detector is large. You can put it under `$R52_DATA` instead of `.venv`; `viewer.sh` looks for `$R52_DATA/_venv_gpu` and `$R52_DATA/_venv_det` first.
+- A viewer environment with the detector is large. You can put it under `$R52_DATA` instead of `.venv`; `launch.py` (and `viewer.sh`, which runs it) looks for `$R52_DATA/_venv_gpu`, `$R52_DATA/_venv_det` and `$R52_DATA/_venv_viewer` first.
 
 Check that libjpeg-turbo loads:
 
@@ -43,6 +43,14 @@ It must print `True`.
 ## 3. First run
 
 ```sh
+python3 launch.py /path/to/cr3s
+```
+
+`launch.py` does the setup of this page for you: it finds or creates the virtual environment, installs the packages, builds the compiled parts in `field/native` and, when it finds it, r52-sharplib, checks the subject detector, prints which backends the viewer will use, and starts the viewer on `127.0.0.1`. `--check-only` stops after the checks, `--no-detector` skips the detector, `--lan` serves the local network. [INSTALL.md section 0](../INSTALL.md#0-quick-start-launchpy) lists every option.
+
+Without the launcher, in the environment from section 2:
+
+```sh
 python af_viewer.py /path/to/cr3s --host 127.0.0.1 --detector off
 ```
 
@@ -52,7 +60,7 @@ To run it in the background with a log (Linux and macOS):
 
 ```sh
 export R52_RAWS=/path/to/cr3s
-R52_HOST=127.0.0.1 ./viewer.sh start -- --detector off
+./viewer.sh start -- --detector off
 ./viewer.sh status
 ./viewer.sh stop
 ```

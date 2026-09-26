@@ -246,7 +246,7 @@ See [DEVELOPMENT.md](DEVELOPMENT.md#cache_v-and-model_v) for the full rules.
 
 The AF box often lags a moving bird. The screen tests measured 20–55 ms in clean flight and 60–150 ms after twigs or late in a flight. When it lags, the box interior holds perch, grass or background, and the box-only model rates that instead of the bird. `field/subject.py` looks for the bird itself near the box, and `focus_abs.measure_subject` rates it. This is `MODEL_V` `fa3` with `CACHE_V` `f6`.
 
-**Detector.** YOLO11m-seg, an instance-segmentation model, run through onnxruntime on COCO class 14 (bird). Everything about it is optional; see [INSTALL.md §6](../INSTALL.md#6-optional-bird-detector-onnxruntime).
+**Detector.** YOLO11m-seg, an instance-segmentation model, run through onnxruntime on COCO class 14 (bird). Everything about it is optional; see [INSTALL.md §6](../INSTALL.md#6-optional-subject-detector-onnxruntime).
 
 **Search region.**
 - The AF box is grown by 1.5 × its size on every side (`SEARCH_GROW`).

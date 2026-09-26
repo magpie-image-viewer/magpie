@@ -28,6 +28,8 @@ The detector is never required. Nothing in r52 depends on one GPU vendor.
 
 The model weights are not part of this repository. They come from Ultralytics and are licensed under AGPL-3.0 (or an Ultralytics enterprise license); see [NOTICE](../../NOTICE).
 
+`python3 launch.py --export-models` does the steps of this section and the next one for you: it creates an export environment (`$R52_DATA/_venv_yolo_export`, or one in the temporary folder when `R52_DATA` is not set; about 1 to 2 GB, delete it afterwards), installs CPU torch and ultralytics into it and writes the ONNX and ncnn models into your models folder. It skips a model that already exists. The manual steps follow.
+
 Export the model with a dynamic input size. Do this in a separate, throw-away environment, because ultralytics pulls in torch. `<scratch>` is any folder outside the repository:
 
 ```sh

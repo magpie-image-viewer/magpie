@@ -25,25 +25,28 @@ Windows, permanently for your user: `setx R52_DATA D:\r52-data` (takes effect in
 | Variable | Meaning | Default |
 |---|---|---|
 | `R52_REPO` | The repository root. | The folder above `field/`, found from the code itself. |
-| `R52_RAWS` | Root folder of your CR3 raws. The tools only read it. | None. `viewer.sh` needs it (or `R52_ROOTS`). |
+| `R52_RAWS` | Root folder of your CR3 raws. The tools only read it. | None. `launch.py` and `viewer.sh` use it when no folder is given (or `R52_ROOTS`). |
 | `R52_DATA` | Bulk working data: model files, large caches, virtual environments. Keep it outside the repository, on a data drive. | None. |
 | `R52_BATCHES` | Folder of new CR3 batches, for the research tools. Read only. | None. |
 | `R52_SHARPLIB` | The r52-sharplib checkout, its build folder or the library file. `0` turns the library off. | `<repo>/../r52-sharplib` |
 | `R52_SCRATCH` | Scratch folder for temporary output. | The system temp folder. |
 | `R52_MODELS` | Folder with the detector model files. | `$R52_DATA/_models` when `R52_DATA` is set, else `<repo>/models`. |
 
-## Viewer launcher (`viewer.sh`, Linux and macOS)
+## Viewer launcher (`launch.py`, and `viewer.sh` on Linux and macOS)
+
+`viewer.sh start` and `viewer.sh fg` run `launch.py`, so both read the same variables.
 
 | Variable | Meaning | Default |
 |---|---|---|
-| `R52_PY` | Python interpreter to run the viewer with. | The first that exists of `$R52_DATA/_venv_gpu/bin/python`, `$R52_DATA/_venv_det/bin/python`, `<repo>/.venv/bin/python`, `python3`. |
-| `R52_ROOTS` | Folders to browse, separated by `:`. | `$R52_RAWS` |
-| `R52_HOST` | Address to listen on. | `0.0.0.0` (all interfaces; see the LAN warning in the README) |
+| `R52_PY` | Python interpreter to run the viewer with. | The first virtual environment that exists of `$R52_DATA/_venv_gpu`, `$R52_DATA/_venv_det`, `$R52_DATA/_venv_viewer`, `<repo>/.venv`; without one, `launch.py` creates `$R52_DATA/_venv_viewer` (or `<repo>/.venv` when `R52_DATA` is not set). |
+| `R52_ROOTS` | Folders to browse, separated by `:` (`;` on Windows). | `$R52_RAWS` |
+| `R52_HOST` | Address to listen on. | `127.0.0.1` (this computer only). `0.0.0.0` or `--lan` serves the whole network; see the LAN warning in the README. |
 | `R52_PORT` | Port. | `8052` |
-| `R52_STATE` | Folder for the viewer's state: caches, ratings, settings, log. | `field/_viewer` |
-| `R52_SSD` | Older name of `R52_DATA`, still accepted by `viewer.sh`. | |
+| `R52_STATE` | Folder for the viewer's state: caches, ratings, settings, and the `viewer.sh` PID file and log. | `field/_viewer` |
+| `R52_SSD` | Older name of `R52_DATA`, still accepted by `launch.py`. | |
+| `LAUNCH_PY` | `viewer.sh` only: the Python that runs `launch.py` itself. | `python3` |
 
-Options after `--` go to `af_viewer.py` unchanged, for example `./viewer.sh start -- --det-mode exact -j 8`.
+Options after `--` go to `af_viewer.py` unchanged, for example `./viewer.sh start -- --det-mode exact -j 8` or `python3 launch.py /path/to/cr3s -- --det-mode exact -j 8`.
 
 ## External programs
 

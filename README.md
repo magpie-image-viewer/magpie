@@ -66,25 +66,27 @@ python -c "from field import tjdec; print(tjdec.available)"    # must print True
 
 ## Quick start
 
-Browse a folder of CR3 files, on this machine only:
+Set up everything and browse a folder of CR3 files, on this computer only:
 
 ```sh
-python af_viewer.py /path/to/cr3s --host 127.0.0.1 --detector off
+python3 launch.py /path/to/cr3s
 ```
 
-Open the URL it prints (`http://127.0.0.1:8052/` with the default port). `--detector off` skips the optional detector; the bands are then box-only and work for any subject. Leave it out once the detector is installed.
+`launch.py` creates a virtual environment and installs the packages when none exists, builds the compiled parts, checks the subject detector, prints which backends the viewer will use, and starts the viewer in its best mode. Open the URL it prints (`http://127.0.0.1:8052/` with the default port). Run the same command next time: finished steps are skipped. `python3 launch.py --check-only` runs the setup without starting the viewer, `--lan` serves the whole local network, and `--no-detector` skips the optional detector (the bands are then box-only). On Windows use `py -3.14 launch.py D:\path\to\cr3s`.
 
-On Linux and macOS, `viewer.sh` runs the viewer in the background, with a log and a PID file:
+On Linux and macOS, `viewer.sh` runs the same setup and keeps the viewer in the background, with a log and a PID file:
 
 ```sh
 export R52_RAWS=/path/to/cr3s          # or pass the folders: ./viewer.sh start /path/a /path/b
-R52_HOST=127.0.0.1 ./viewer.sh start
+./viewer.sh start
 ./viewer.sh status
 ./viewer.sh log
 ./viewer.sh stop
 ```
 
 Options after `--` go to `af_viewer.py`, for example `./viewer.sh start -- --detector off`.
+
+Without the launcher, with the packages already installed: `python af_viewer.py /path/to/cr3s --host 127.0.0.1 --detector off`.
 
 Analyse a folder of bursts on the command line:
 
@@ -94,7 +96,7 @@ python af_field.py /path/to/cr3s --out "$R52_DATA/field/shoot1"
 
 It writes `frames.csv`, `bursts.csv`, `summary.txt` and plots under the `--out` prefix, and caches per-file results in `cache.json` there. Keep bulk output outside the repository.
 
-> **LAN access.** `af_viewer.py` binds to `0.0.0.0` by default. Then anyone on the local network can read every file under the folders you pass. The server is read-only but has no access control. Use `--host 127.0.0.1` unless you want LAN access. See [USER-GUIDE: LAN access](docs/viewer/USER-GUIDE.md#lan-access).
+> **LAN access.** `af_viewer.py` binds to `0.0.0.0` by default (`launch.py` and `viewer.sh` default to `127.0.0.1`). Then anyone on the local network can read every file under the folders you pass. The server is read-only but has no access control. Use `--host 127.0.0.1` unless you want LAN access. See [USER-GUIDE: LAN access](docs/viewer/USER-GUIDE.md#lan-access).
 
 ### Viewer options
 
@@ -127,9 +129,9 @@ Nothing is tied to one machine. Data folders come from environment variables, wh
 | `R52_SHARPLIB` | r52-sharplib checkout, library file or build folder; `0` turns it off | `../r52-sharplib` next to this repository |
 | `R52_SCRATCH` | scratch folder for temporary output | the system temp folder |
 | `R52_REPO` | repository root | found from `field/paths.py` |
-| `R52_ROOTS` | `viewer.sh`: folders to browse, separated by `:` | `$R52_RAWS` |
-| `R52_PY` | `viewer.sh`: Python to run | a venv under `$R52_DATA`, `<repo>/.venv`, `python3` |
-| `R52_HOST`, `R52_PORT`, `R52_STATE` | `viewer.sh`: bind address, port, state folder | `0.0.0.0`, `8052`, `field/_viewer` |
+| `R52_ROOTS` | `launch.py`, `viewer.sh`: folders to browse, separated by `:` (`;` on Windows) | `$R52_RAWS` |
+| `R52_PY` | `launch.py`, `viewer.sh`: Python to run | a venv under `$R52_DATA`, else `<repo>/.venv` (created when missing) |
+| `R52_HOST`, `R52_PORT`, `R52_STATE` | `launch.py`, `viewer.sh`: bind address, port, state folder | `127.0.0.1`, `8052`, `field/_viewer` |
 | `R52_BOX_BACKEND` | box backend when `--box-backend` is not given | the saved setting, else `auto` |
 | `R52_DETECTOR` | `on` or `off` when `--detector` is not given | `on` |
 | `R52_EXIFTOOL`, `R52_FFMPEG` | exiftool or ffmpeg to run (`R52_FFMPEG=0` turns HEVC decoding off) | found on `PATH` |
@@ -160,7 +162,8 @@ Your own ratings are the only human ground truth in this project. The "blind rat
 | `field/` | Runtime package of the viewer and `af_field.py`: CR3 reading, JPEG decoding, per-frame analysis, box backends, the subject detector, bursts, the rating scale, reports, and `paths.py`. |
 | `field/native/` | Optional C kernels (`r52fa.c`, `r52fb.c`) and their CMake build. |
 | `viewer/` | Viewer page (`index.html`) and the anchor-rating page (`anchor.html`). |
-| `viewer.sh` | Starts, stops and checks the viewer in the background (Linux, macOS). |
+| `launch.py` | Sets up the backends and starts the viewer in its best mode (Linux, macOS, Windows). |
+| `viewer.sh` | Starts, stops and checks the viewer in the background through `launch.py` (Linux, macOS). |
 | `tools/` | Setup and check scripts, not imported at runtime: `check_imports.py`, `det_export_ncnn.py`. |
 | `core/` | Standalone screen-test research toolchain: `af_bird.py` (CR3 decoding and screen ground truth), `af_sim2.py`, `af_compare.py`, the settings tests and `evf_analyze.py`. It imports nothing from `field/` or the viewer. |
 | `test-pages/` | Pages the camera shoots on a monitor for the screen tests. |

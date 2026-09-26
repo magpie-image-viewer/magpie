@@ -28,13 +28,12 @@ Installation (Python packages, exiftool, libjpeg-turbo) is in [../INSTALL.md](..
 ## Quick start
 
 ```sh
-$R52_DATA/_venv_gpu/bin/python af_viewer.py \
-    $R52_RAWS/park1 --host 127.0.0.1
+python3 launch.py /path/to/cr3s
 ```
 
-Or use the launch script, which picks `_venv_gpu` when it exists and runs the viewer in the background: `./viewer.sh start` (default roots), `./viewer.sh stop`, `./viewer.sh status`, `./viewer.sh log`; options for `af_viewer.py` go after `--`, for example `./viewer.sh start -- --det-mode exact`.
+`launch.py` picks or creates the Python environment, builds the compiled backends, checks the subject detector and starts the viewer in its best mode. `./viewer.sh start` does the same and keeps the viewer in the background (`./viewer.sh stop`, `./viewer.sh status`, `./viewer.sh log`); options for `af_viewer.py` go after `--`, for example `./viewer.sh start -- --det-mode exact`.
 
-Then open `http://127.0.0.1:8052/`. `_venv_gpu` has the subject detector (ncnn on the GPU). With the system `python3` the viewer runs without the detector pass. See [USER-GUIDE.md](USER-GUIDE.md#starting-the-viewer) for every option.
+Then open `http://127.0.0.1:8052/`. Without a Python that has the detector (onnxruntime, optionally ncnn), the viewer runs without the detector pass. See [USER-GUIDE.md](USER-GUIDE.md#starting-the-viewer) for every option.
 
 ## Related files
 

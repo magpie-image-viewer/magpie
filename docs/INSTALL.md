@@ -7,7 +7,7 @@ This repository has two parts with separate requirements:
 
 The research tools do not import the viewer or `field/`, so they can be installed and run on their own.
 
-**What was tested.** Everything was tested on Linux (Arch-based, kernel 7.2) with:
+**Tested versions.** Everything was tested on Linux with:
 - Python 3.14.7;
 - exiftool 13.55;
 - libjpeg-turbo 3.2.0;
@@ -15,11 +15,49 @@ The research tools do not import the viewer or `field/`, so they can be installe
 
 Older Python versions have not been tried. Steps marked *(not yet tested on Windows)* are written from the code and the tools' documentation, not from a run on Windows.
 
+## 0. Quick start: `launch.py`
+
+`launch.py` sets up the viewer and starts it in its best mode. It runs on Linux, macOS and Windows and needs only a Python 3.9 or newer to start; the virtual environment it creates needs Python 3.11 or newer (3.14 is tested).
+
+Linux and macOS:
+```
+python3 launch.py /path/to/cr3s
+```
+Windows, PowerShell *(not yet tested on Windows)*:
+```
+py -3.14 launch.py D:\path\to\cr3s
+```
+Then open `http://127.0.0.1:8052/` in a browser. Ctrl-C stops the viewer.
+
+Each run goes through these steps. A step that is already done costs next to nothing, so run the same command every time:
+1. **Python environment.** It uses `R52_PY` when set, else the first existing virtual environment of `$R52_DATA/_venv_gpu`, `$R52_DATA/_venv_det`, `$R52_DATA/_venv_viewer` and `<repo>/.venv`. With none of them it creates `$R52_DATA/_venv_viewer` (when `R52_DATA` is set) or `<repo>/.venv`, and installs `requirements-viewer.txt`, onnxruntime and ncnn into it. It never installs into a Python outside a virtual environment.
+2. **System tools.** It checks libjpeg-turbo (required, section 3), exiftool (recommended, section 2), cmake and a C/C++ compiler, and prints the install command for your system when one is missing.
+3. **Compiled kernels.** It builds `field/native` (`libr52fa`, `libr52fb`; section 6a) with cmake.
+4. **C++ sharpness library.** It builds `r52-sharplib` (section 6b) from `R52_SHARPLIB` or the sibling checkout `../r52-sharplib`. `--get-sharplib` clones that checkout first when it is missing.
+5. **Subject detector.** It looks for the model files (section 6) and opens a session the way the viewer does. `--export-models` exports missing models first, in a throw-away environment.
+6. It prints which backend the viewer will use for each part, and what to do to get a faster one.
+7. It starts `af_viewer.py` with `--box-backend auto --det-mode fast`.
+
+**Options**
+- `--check-only` runs the setup and prints the summary without starting the viewer.
+- `--no-install` and `--no-build` skip the package install and the builds.
+- `--portable` builds `field/native` without `-march=native`, for a copy that runs on other CPUs.
+- `--no-detector` skips the detector: no install, and the viewer starts with `--detector off`.
+- `--venv DIR` uses or creates that virtual environment.
+- `--host`, `--port` and `--state-dir` are passed to the viewer. `--lan` serves the whole local network (`--host 0.0.0.0`); the default is `127.0.0.1`, this computer only.
+- Options after `--` go to `af_viewer.py` and win over the launcher's choices, for example `python3 launch.py /path/to/cr3s -- --det-mode exact -j 8`.
+
+Without folders on the command line it opens `R52_ROOTS` (separated by `:` on Linux and macOS, `;` on Windows), else `R52_RAWS`.
+
+**Background use (Linux and macOS).** `./viewer.sh start [ROOT ...]` runs the same setup through `launch.py` and keeps the viewer running in the background, with a log and a PID file. `./viewer.sh stop`, `restart`, `status` and `log` manage it; `./viewer.sh fg` runs it in the foreground. `./viewer.sh -h` lists its variables.
+
+The sections below describe each part by hand, for when the launcher cannot do it or you want to know what it does.
+
 ## 1. Python and a virtual environment
 
 Python 3.14 is the tested version. The tools use only the standard library plus the packages in the requirements files. They do not use scipy, so don't add it.
 
-**On this machine, create virtual environments on the external SSD, not in `/home`** (which is about 89 % full). A research environment is small, but the viewer and detector environments are not.
+A research environment is small, but the viewer and detector environments take several hundred MB to a few GB. Create them on a drive with space to spare, for example under `$R52_DATA` (section 7).
 
 Linux:
 ```
@@ -41,7 +79,7 @@ python -m pip install -r requirements-viewer.txt
 
 **Requirements files**
 - `requirements-research.txt` sets these minimums: `numpy>=2.5.2`, `Pillow>=12.3.0`, `matplotlib>=3.11.1`, `pandas>=2.3.3`. These are the versions the tools were written and checked with.
-- A fresh environment on 2026-09-25 installed pandas 3.0.6. The analysis tools gave the same numbers under it (`docs/research/RUNBOOK-TS-AD.md` §5).
+- pandas 3 works too: the analysis tools gave the same numbers under pandas 3.0.6 (`docs/research/RUNBOOK-TS-AD.md` §5).
 - `simplejpeg` is optional. It makes `af_bird.py` about 15 % faster with pixel-identical output. Install it with `python -m pip install simplejpeg` if a wheel exists for your Python.
 - `requirements-viewer.txt` includes the research set. It adds no pip package of its own today. The viewer's extra needs are libjpeg-turbo (section 3) and, optionally, the subject detector (section 6).
 
@@ -80,7 +118,7 @@ Check that the library was found (from the repository root):
 ```
 python -c "from field import tjdec; print(tjdec.available)"
 ```
-This printed `True` on the tested Linux machine. `False` means the library was not found: install it before running the viewer.
+It prints `True` when the library is found. `False` means the library was not found: install it before running the viewer.
 
 ## 4. ffmpeg (for `core/evf_analyze.py`; optional for the viewer)
 
@@ -104,12 +142,11 @@ python3 core/af_twig.py cr3/batch15/bird_frames.csv --arms -2,2 --power
 - `docs/research/RUNBOOK-TS-AD.md` gives the full workflow for new tests.
 - On Windows, use `python` instead of `python3` and backslashes or quoted paths *(not yet tested on Windows)*.
 
-**AF viewer:**
+**AF viewer.** `launch.py` (section 0) picks the Python and the options for you. To start the viewer by hand:
 ```
-$R52_DATA/_venv_gpu/bin/python af_viewer.py \
-    $R52_RAWS/park1 [MORE_ROOTS ...] --port 8052 --host 0.0.0.0 [-j N]
+/path/to/venv/bin/python af_viewer.py /path/to/cr3s [MORE_ROOTS ...] [--port 8052] [--host 127.0.0.1] [-j N]
 ```
-Then open `http://<this machine>:8052/` in a browser. Start it with the detector environment (`_venv_gpu`, section 6) to get the background detector pass. The system `python3` also works, but then only the box-only analysis runs. The detector's current model looks for birds only; for other subjects pass `--detector off`.
+Then open `http://<host>:8052/` in a browser. Start it with the detector environment (section 6) to get the background detector pass. A Python without the detector packages also works, but then only the box-only analysis runs. The detector finds people, animals and vehicles (`R52_SUBJECT_CLASSES`); `--detector off` turns it off.
 
 **Options**
 - `-j` sets the analysis worker processes. The default is the CPU count minus 2.
@@ -120,7 +157,7 @@ Then open `http://<this machine>:8052/` in a browser. Start it with the detector
 - `--box-backend auto|cpp|python|numpy` picks the implementation of the box features: `cpp` needs the C++ sharpness library `libsharp` (section 6b), `python` needs the compiled `r52fb` library (section 6a), `numpy` runs everywhere. `auto`, the default, takes the fastest one that loads (`cpp`, then `python`, then `numpy`) and prints why. It is saved in `field/_viewer/config.json`; `R52_BOX_BACKEND` overrides the saved value. `af_field.py` takes the same `--box-backend` and `--detector` options.
 - `--state-dir DIR` moves the viewer's own files (cache, journal, config, cull log, ratings) to `DIR`. Use a scratch folder for tests.
 
-**LAN exposure.** `--host 0.0.0.0` is the default. With it, **every file under the given roots can be read by anyone on the local network** (the server is read-only, but not access-controlled). Use `--host 127.0.0.1` to keep the viewer on this machine. The same applies to `core/anchor_rate.py`.
+**LAN exposure.** `af_viewer.py` binds to `0.0.0.0` by default. With it, **every file under the given roots can be read by anyone on the local network** (the server is read-only, but not access-controlled). Use `--host 127.0.0.1` to keep the viewer on this computer. `launch.py` and `viewer.sh` default to `127.0.0.1`; pass `--lan` or set `R52_HOST=0.0.0.0` to serve the network. The same applies to `core/anchor_rate.py`, which also defaults to `0.0.0.0`.
 
 **Viewer on Windows** *(not yet tested on Windows)*. `af_viewer.py` reads CR3 headers with the same fallback as the research tools: `os.posix_fadvise` is skipped where it does not exist, and `os.pread` is replaced by seek + read (`field/cr3._pread`, a copy of `core/af_bird._pread`; tested on Linux with `os.pread` removed). `turbojpeg.dll` must be on `PATH` (section 3): without it only thumbnails work, and every frame's analysis fails.
 
@@ -130,7 +167,7 @@ Then open `http://<this machine>:8052/` in a browser. Start it with the detector
 - Without onnxruntime or without a model file, `find_subject` returns None and every frame gets the box-only band.
 - The viewer runs the detector as a background pass when its Python has ncnn or onnxruntime and a model file (see [docs/viewer/USER-GUIDE.md](viewer/USER-GUIDE.md#first-load-of-a-folder)). Without them it still rescores the subject features stored in its caches, and frames it analyses itself get the box-only band.
 
-**Install** onnxruntime in its own virtual environment on the SSD (tested: onnxruntime 1.30.0, CPU provider, Python 3.14):
+**Install** onnxruntime in a virtual environment (tested: onnxruntime 1.30.0, CPU provider, Python 3.14). `launch.py` does this for you. By hand:
 ```
 python3 -m venv $R52_DATA/_venv_det
 $R52_DATA/_venv_det/bin/python -m pip install -r requirements-viewer.txt onnxruntime
@@ -168,19 +205,20 @@ Backend selection, per process:
 - `R52_DET_BACKEND=auto` (the default) uses ncnn when the package, a Vulkan GPU and the `.ncnn` files are all present. Otherwise it uses onnxruntime with the providers above.
 - `R52_DET_BACKEND=ncnn` does the same, but prints on stderr why it fell back to onnxruntime.
 - `R52_DET_BACKEND=ort` uses onnxruntime only.
-- The detector runs in fp32 by default. `R52_NCNN_FP16=1` (fp16 on the GPU) is about 1.7 times faster, but it changed the final band of 5 of the 218 rated park1 frames, so do not use it for data that gets compared with ratings. The viewer's default `fast` mode uses it; `--det-mode exact` does not.
-- `subject._info['providers']` reports the backend in use: `['ncnn-vulkan']` or the onnxruntime providers. `subject_park1.py` prints it at start.
-- Worker processes share one GPU session. `subject_park1.py` opens the ncnn session in the main process and serves it to its workers over a private local socket (`det_backend.serve_in_thread`). The workers send the prepared image and decode the result themselves; their providers read `['ncnn-vulkan', 'shared']`. Each ncnn session holds about 450 MiB of GPU memory, so sharing one roughly halves the GPU memory at 4 workers, at the same speed. `R52_DET_SHARE=0` gives every worker its own session instead. Other scripts with a process pool can do the same by calling `det_backend.serve_in_thread(subject.session())` before they create the pool. The ncnn binding holds the GIL during inference, so a script that does other Python work while its workers run the detector should call `det_backend.serve_in_process()` instead: it hosts the session in a child process. The viewer does this.
+- The detector runs in fp32 by default. `R52_NCNN_FP16=1` (fp16 on the GPU) is about 1.7 times faster, but it changed the final band of about 2 % of the frames in a rated test set, so do not use it for data that gets compared with ratings. The viewer's default `fast` mode uses it; `--det-mode exact` does not.
+- `subject._info['providers']` reports the backend in use: `['ncnn-vulkan']` or the onnxruntime providers.
+- Worker processes share one GPU session. A script with a process pool opens the ncnn session in the main process and serves it to its workers over a private local socket (`det_backend.serve_in_thread`). The workers send the prepared image and decode the result themselves; their providers read `['ncnn-vulkan', 'shared']`. Each ncnn session holds about 450 MiB of GPU memory, so sharing one roughly halves the GPU memory at 4 workers, at the same speed. `R52_DET_SHARE=0` gives every worker its own session instead. Other scripts with a process pool can do the same by calling `det_backend.serve_in_thread(subject.session())` before they create the pool. The ncnn binding holds the GIL during inference, so a script that does other Python work while its workers run the detector should call `det_backend.serve_in_process()` instead: it hosts the session in a child process. The viewer does this.
 
-*Tested* on 2026-09-25: AMD Radeon 860M iGPU (Krackan, RDNA 3.5), Linux 7.2, Mesa 26.2.2 RADV, Python 3.14.7, ncnn 1.0.20260526, pnnx 20260526, ultralytics 8.4.162. On the 218 rated park1 frames, ncnn fp32 found the same birds as CPU onnxruntime 1.30 fp32. Boxes, masks, `fa_s_bb` and the final bands were identical. With 4 workers, `subject_park1.py`'s per-frame work ran at about 2.4 frames/s on ncnn and 1.0–1.6 frames/s on CPU onnxruntime (2 threads per worker), on a machine shared with other CPU-heavy jobs. The shared session and one session per worker were equally fast (2.41–2.42 against 2.43–2.46 frames/s). The shared session added about 1.1 GiB of GPU memory (VRAM plus GTT), against about 2.0 GiB for four sessions. With 4 workers a full park1 backfill (6879 frames) takes about 48 minutes on ncnn. Windows (Vulkan) and other GPUs (NVIDIA, Intel) are *not yet tested*; `ncnn` has Windows wheels, and the same steps should apply.
+*Tested* with an AMD RDNA 3.5 integrated GPU on Linux (Mesa RADV), Python 3.14.7, ncnn 1.0.20260526, pnnx 20260526 and ultralytics 8.4.162. On a rated test set of 218 frames, ncnn fp32 found the same subjects as CPU onnxruntime 1.30 fp32; boxes, masks, `fa_s_bb` and the final bands were identical. With 4 workers the per-frame detector work ran at about 2.4 frames/s on ncnn and 1.0–1.6 frames/s on CPU onnxruntime (2 threads per worker). The shared session and one session per worker were equally fast. The shared session used about 1.1 GiB of GPU memory, against about 2.0 GiB for four sessions. Windows (Vulkan) and other GPUs (NVIDIA, Intel) are *not yet tested*; `ncnn` has Windows wheels, and the same steps should apply.
 
-Other GPU options measured on this machine and not used:
+Other GPU options measured and not used:
 - `onnxruntime-webgpu` (WebGPU provider, Vulkan on Linux, D3D12 on Windows) works with the unchanged ONNX model. Every compute node runs on the GPU, but it took about 200 ms per 640 × 640 inference against about 165 ms for ncnn. `subject.py` picks the WebGPU provider automatically when that package replaces `onnxruntime` and ncnn is not in use.
 - ROCm / MIGraphX (`onnxruntime-migraphx`) needs the ROCm system libraries (`/opt/rocm`, HIP runtime). They cannot be installed from pip, so it was not tried.
 
 **Models.** The model files live in the models folder: `R52_MODELS`, by default `$R52_DATA/_models` when `R52_DATA` is set, else `<repo>/models`. They are not in the repository (`.gitignore` excludes them).
 - The default is `yolo11m-seg.onnx`, the segmentation model. `yolo11m_dyn640.onnx` and `yolo11m.onnx` (detection only, no mask) are the fallbacks, used in that order.
-- To export a model on another machine: `pip install ultralytics`, then `yolo export model=yolo11m-seg.pt format=onnx imgsz=640 dynamic=True`. Put the `.onnx` file in the models folder.
+- `python3 launch.py --export-models` exports the missing ONNX and ncnn models into the models folder, in a throw-away environment.
+- To export a model by hand: `pip install ultralytics`, then `yolo export model=yolo11m-seg.pt format=onnx imgsz=640 dynamic=True`. Put the `.onnx` file in the models folder.
 
 **Environment variables**
 
@@ -233,7 +271,7 @@ cl /O2 /fp:precise /LD field\native\r52fa.c /Fe:field\native\r52fa.dll
 ```
 `/fp:precise` does not contract a multiply and an add into one fused operation. The DLL must match the Python build: use a 64-bit DLL for 64-bit Python.
 
-**CMake** (any platform):
+**CMake** (any platform; `launch.py` runs these two commands for you):
 ```
 cmake -S field/native -B field/native/build -DCMAKE_BUILD_TYPE=Release
 cmake --build field/native/build --config Release
@@ -283,7 +321,7 @@ It prints the backend `auto` picks and why, for example `box backend: python (re
 
 The `cpp` box backend measures the AF box with `libsharp` from the `r52-sharplib` repository (library version 3) and rates it with its own focus model (`field/cppmodel.py`; see [viewer/FOCUS-MODEL.md](viewer/FOCUS-MODEL.md#cpp-box-backend)). It is the fastest backend. It is optional: without the library, `auto` picks `python` or `numpy` and says why at startup.
 
-**Build** (the library's README has the details). Check the repository out next to this one, so that `../r52-sharplib` exists, and build it in Release mode. It needs CMake 3.16+, a C++17 compiler and libjpeg-turbo 3 (for its own JPEG and CR3 front ends; the viewer only calls `sharp_measure_u8` on pixels it decoded itself, so a build with `-DSHARP_WITH_TURBOJPEG=OFF` also works).
+**Build** (the library's README has the details). `launch.py` builds it when the checkout is there, and `launch.py --get-sharplib` clones it first. By hand: check the repository out next to this one, so that `../r52-sharplib` exists, and build it in Release mode. It needs CMake 3.16+, a C++17 compiler and libjpeg-turbo 3 (for its own JPEG and CR3 front ends; the viewer only calls `sharp_measure_u8` on pixels it decoded itself, so a build with `-DSHARP_WITH_TURBOJPEG=OFF` also works).
 
 Linux:
 ```
@@ -317,27 +355,40 @@ python -c "from field import boxbackend as b; print(b.describe(b.resolve('auto')
 ```
 With the library it prints, for example, `box backend: cpp (requested auto): found .../r52-sharplib/build/libsharp.so (version 3, avx512)`. `analysis-scripts/viewer/cpp_equiv.py` compares the viewer's cpp rows with the library's own measurement on the evaluation manifest.
 
-**Subject sources.** The viewer's *Camera* subject source and the Subject rating mode's features need a library build that also exports the Subject-mode calls (`sharp_subject_rgb_seeded`, `sharp_measure_mask_u8`; `r52-sharplib` branch `subject-mode`, still library version 3). They run on the CPU and need neither a GPU nor onnxruntime. With an older build, the `cpp` backend works as before and the page greys out Camera and Hybrid with the reason. Check:
+**Subject sources.** The viewer's *Camera* subject source and the Subject rating mode's features need a library build that also exports the Subject-mode calls (`sharp_subject_rgb_seeded`, `sharp_measure_mask_u8`; current `r52-sharplib` builds do, still library version 3). They run on the CPU and need neither a GPU nor onnxruntime. With an older build, the `cpp` backend works as before and the page greys out Camera and Hybrid with the reason. Check:
 ```
 python -c "from field import subject_cpu as s; print(s.available(), s.library_status())"
 ```
 
-## 7. Data locations (this machine)
+## 7. Data locations and `R52_*` variables
+
+No tool has a data path built in. Every tool takes its folders as arguments, and the defaults come from these environment variables:
+
+| Variable | What it points to |
+|---|---|
+| `R52_DATA` | a folder with room for bulk data: virtual environments (`_venv_*`), models (`_models`), caches |
+| `R52_RAWS` | the folder of CR3 files the viewer opens when no folder is given |
+| `R52_ROOTS` | several viewer folders, separated by `:` (`;` on Windows); wins over `R52_RAWS` |
+| `R52_MODELS` | the detector model folder (default `$R52_DATA/_models`, else `<repo>/models`) |
+| `R52_STATE` | the viewer's state folder (default `field/_viewer`) |
+| `R52_PY` | the Python that `launch.py` and `viewer.sh` use |
+| `R52_HOST`, `R52_PORT` | the bind address and port of `launch.py` and `viewer.sh` (default `127.0.0.1`, `8052`) |
+| `R52_SHARPLIB` | the `r52-sharplib` library file or folder (section 6b) |
+
+`docs/getting-started/CONFIGURATION.md` lists the rest.
+
+What the tools write:
 
 | What | Where | Notes |
 |---|---|---|
-| Screen-test raws, batches 3–15 | `$R52_DATA/batchN/` (first SSD) | Read-only. Never rename, move or write raws |
-| New raws from 2026-09-25 on (batches, field cards) | `$R52_BATCHES/` (second SSD) | Read-only, one folder per batch or card |
-| Field shoot 2026-09-25 | `$R52_DATA/field0925/100EOSR5/` | Read-only |
 | Decoded batch CSVs | `cr3/batchN/` in the repository | Not tracked by git |
-| Park field raws | `$R52_RAWS/park1` | Read-only |
-| Viewer ratings | `field/_viewer/ratings_user.csv` | The user's own ratings, tracked |
-| Model files, SSD caches, backups | `r52/` on the first SSD (`_models/`, `_sharp2_cache/`, `cache_backup/`, …) | Not in the repository |
+| Viewer state: cache, ratings, config, cull log | `field/_viewer/` or `R52_STATE` | Not tracked by git. `ratings_user.csv` holds your own ratings: back it up |
+| Compiled libraries | `field/native/build/`, `../r52-sharplib/build/` | Not tracked by git |
+| Virtual environments, models | `$R52_DATA` or the repository (`.venv`, `models/`) | Not tracked by git |
 
-`docs/research/DATA.md` lists every batch and its contents.
+The tools only read raw files. They never rename, move or write them.
 
-- Keep bulk copies and virtual environments on the SSD.
-- On Windows or another machine, the paths differ. Every tool takes its data paths as arguments, so nothing needs editing.
+`docs/research/DATA.md` lists the screen-test batches and their contents.
 
 ## 8. Troubleshooting
 
@@ -351,4 +402,5 @@ python -c "from field import subject_cpu as s; print(s.available(), s.library_st
 | `evf_analyze.py` fails immediately | `ffmpeg` is not on `PATH` (section 4) |
 | Numbers differ slightly from a report | Check the seed (`--seed`, default = the report's seed) and that you used the same CSV. For example, batch 13 has both `bird_frames.csv` and `bird_edgefix_frames.csv`. `docs/research/TOOLS.md` gives the reproduction commands |
 | `pip` tries to build numpy or Pillow from source | No wheel for your Python version yet. Use Python 3.14, which is tested |
-| `/home` fills up | Virtual environments or batch copies landed in `/home`. Move them to the SSD |
+| The disk fills up | Virtual environments, models and caches are large. Set `R52_DATA` to a folder on a bigger drive (section 7) and delete the old copies |
+| `launch.py` says a part is missing | It prints the command that installs or builds it. `python3 launch.py --check-only` repeats the check without starting the viewer |
