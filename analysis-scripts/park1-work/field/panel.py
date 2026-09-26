@@ -1,10 +1,13 @@
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import sys, os
-sys.path.insert(0, '<repo>'); sys.path.insert(0, '<repo>/field')
+sys.path.insert(0, R52P.REPO); sys.path.insert(0, f'{R52P.REPO}/field')
 import numpy as np, pandas as pd
 from PIL import Image, ImageDraw
 from core.af_bird import read_cr3
 import tjdec
-SSD = '$R52_DATA'
+SSD = R52P.DATA
 d = pd.read_pickle(sys.argv[1]); col = sys.argv[2]; out = sys.argv[3]
 a = d.err_box_dof.abs()
 bad_in = d[a <= 0.7].nsmallest(8, col)

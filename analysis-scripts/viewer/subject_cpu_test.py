@@ -14,6 +14,9 @@
    sharp_measure_u8 (the band adds 8 px, so small differences are expected); zone inside the crop.
 Exit status 1 when a check fails. Reads the raws of the set (read only).
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import argparse, json, os, sys
 
 import numpy as np
@@ -22,7 +25,7 @@ from PIL import Image
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 from field import cppbox, cr3, subject_cpu, tjdec   # noqa: E402
 
-SSD = '$R52_DATA'
+SSD = R52P.DATA
 SET = f'{SSD}/subject_cpu/set'
 fails = []
 

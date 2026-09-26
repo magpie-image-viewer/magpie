@@ -4,8 +4,11 @@ usage: python3 bx2_ad.py > ad2.txt   (reads box/phase_metrics.csv, box/fate_take
 Perched phases = no-takeoff bursts + pre-t0 of takeoff bursts. Also the same metrics for woodpecker bursts only
 (A/D 0) vs the other bw bursts at A/D +2, to show species = A/D here.
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import numpy as np, pandas as pd
-BOX = $R52_RAWS/park1-work/box/'
+BOX = f'{R52P.RAWS}/park1-work/box/'
 ph = pd.read_csv(BOX + 'phase_metrics.csv')
 P = ph[(((ph.bset == 'no_takeoff') & (ph.phase == 'all')) | ((ph.bset == 'takeoff') & (ph.phase == 'pre'))) & ~ph.jay_watoff.astype(bool)]
 for s in ['TS-2 AD+0', 'TS-2 AD+2']:

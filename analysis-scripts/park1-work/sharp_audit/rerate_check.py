@@ -4,19 +4,22 @@ text in the folder, JPEG metadata (exiftool: only File/JFIF/Composite groups), s
 constant mtimes, key integrity, pixel match of every rated image against a fresh 1:1 crop of the keyed raw (Pearson r),
 sha256 of key and assignment.
 Usage: python3 rerate_check.py > rerate_check.txt"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import hashlib, json, os, re, subprocess, sys
 os.environ.setdefault('PYTHONDONTWRITEBYTECODE', '1')
 sys.dont_write_bytecode = True
 import numpy as np, pandas as pd
 from PIL import Image
-sys.path.insert(0, '<repo>')
-sys.path.insert(0, $R52_RAWS/park1-work/park/an')
+sys.path.insert(0, R52P.REPO)
+sys.path.insert(0, f'{R52P.RAWS}/park1-work/park/an')
 from core import af_bird              # noqa: E402
 from field import tjdec     # noqa: E402
 import blind as BL          # noqa: E402
 
-OUT = $R52_RAWS/park1-work/park_blind3/'
-KEY = $R52_RAWS/park1-blindkey/ref_rerate_key.csv'
+OUT = f'{R52P.RAWS}/park1-work/park_blind3/'
+KEY = f'{R52P.RAWS}/park1-blindkey/ref_rerate_key.csv'
 
 
 def sha(p):
@@ -42,7 +45,7 @@ def main():
     print(f'ASSIGNMENT: every rater has all {len(k)} items once: {full}; orders pairwise different: {distinct}; '
           f'Spearman r of positions between raters: {pos.corr(method="spearman").where(~np.eye(len(ords), dtype=bool)).stack().round(3).tolist()}')
     ok &= full and distinct
-    old = '<scratch>/old_rerate_ids.csv'
+    old = f'{R52P.SCRATCH}/old_rerate_ids.csv'
     if os.path.exists(old):
         reused = set(pd.read_csv(old, dtype=str).id) & set(k.id)
         print('IDs reused from the first (discarded) build:', len(reused))

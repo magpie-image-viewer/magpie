@@ -1,4 +1,7 @@
-import sys;sys.path.insert(0,'<scratch>/validation')
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
+import sys;sys.path.insert(0,f'{R52P.SCRATCH}/validation')
 from lib import *
 def on(r): return len(r['boxes'])==1 and (r['af_overlap'] or 0)>=0.25
 def my_freeze(v):

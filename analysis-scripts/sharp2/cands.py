@@ -19,10 +19,13 @@ step of sigma b).
                                    with closed-form (c, a); b deconvolved by sp; fits with
                                    R^2 < r2min or amplitude < gate * noise are rejected.
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import math, os, sys
 import numpy as np
 
-REPO = '<repo>'
+REPO = R52P.REPO
 sys.path.insert(0, REPO)
 from field import sharp as S      # noqa: E402
 

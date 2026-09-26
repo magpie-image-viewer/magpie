@@ -1,5 +1,8 @@
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import sys, io, os
-sys.path.insert(0, '<repo>')
+sys.path.insert(0, R52P.REPO)
 from core.af_bird import read_cr3
 from PIL import Image, ImageDraw
 import json, subprocess

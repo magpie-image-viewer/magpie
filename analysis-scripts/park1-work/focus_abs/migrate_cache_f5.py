@@ -4,17 +4,20 @@ re-decoding the CR3s: f5 rows are f4 rows plus focus_abs.outline_blur (fa_ob,
 fa_obn), which ob_park1.py computed with the same function on the same AF-box crop
 (park1_ob.csv). p and band are recomputed with the current classify. A copy of the
 f4 file goes to the SSD first."""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import json, os, shutil, sys
 import numpy as np, pandas as pd
 
-sys.path.insert(0, '<repo>')
+sys.path.insert(0, R52P.REPO)
 import af_field
 from field import focus_abs
 
-CACHE = '<repo>/field/park1/cache.json'
-BACKUP = '$R52_DATA/cache_backup/park1_cache_f4.json'
+CACHE = f'{R52P.REPO}/field/park1/cache.json'
+BACKUP = f'{R52P.DATA}/cache_backup/park1_cache_f4.json'
 CSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'park1_ob.csv')
-RAW = $R52_RAWS/park1'
+RAW = f'{R52P.RAWS}/park1'
 
 assert af_field.CACHE_V == 'f5'
 if not os.path.exists(BACKUP):

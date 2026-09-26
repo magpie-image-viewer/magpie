@@ -1,5 +1,8 @@
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import sys, io, time, glob, os
-sys.path.insert(0, '<repo>'); sys.path.insert(0, '<repo>/field')
+sys.path.insert(0, R52P.REPO); sys.path.insert(0, f'{R52P.REPO}/field')
 from core.af_bird import read_cr3
 import tjdec, numpy as np
 from PIL import Image
@@ -7,7 +10,7 @@ try:
     import simplejpeg
 except ImportError:
     simplejpeg = None
-files = sorted(glob.glob('$R52_DATA/batch13/*.CR3'))[1000:1020]
+files = sorted(glob.glob(f'{R52P.DATA}/batch13/*.CR3'))[1000:1020]
 data = [read_cr3(f) for f in files]
 def prvw(head):
     i = head.find(b'PRVW'); j = head.find(b'\xff\xd8', i)

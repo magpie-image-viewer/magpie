@@ -1,6 +1,9 @@
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import json, struct, sys, os
 import numpy as np, pandas as pd
-d = json.load(open('b14_meta.json')); gt = pd.read_csv('<repo>/cr3/batch14/bird_frames.csv').set_index('file')
+d = json.load(open('b14_meta.json')); gt = pd.read_csv(f'{R52P.REPO}/cr3/batch14/bird_frames.csv').set_index('file')
 f32 = lambda v: struct.unpack('<f', struct.pack('<I', int(v)))[0]
 rows = []
 for e in d:

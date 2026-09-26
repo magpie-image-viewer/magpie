@@ -6,10 +6,13 @@ clutter = some region of the frame (typically the foreground ground at the botto
 Shown per episode: PEAK and REF full frames at 1/5 (1638 px wide) one above the other, with the AF box, plus 1:1 crops
 (400 px) of the bottom-centre and top-centre of both frames. Labelled with file names (not blind: this is a follow-up
 on episodes already classified AWAY). Usage: python3 lens_sweepcheck.py -> lens/sweep_<B>.jpg, sweep.txt"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import os, sys
 import numpy as np, pandas as pd
 from PIL import Image, ImageDraw, ImageFont
-sys.path.insert(0, '<repo>')
+sys.path.insert(0, R52P.REPO)
 from core import af_bird                     # noqa: E402
 from field import tjdec            # noqa: E402
 from lens_load import OUT, RAW     # noqa: E402

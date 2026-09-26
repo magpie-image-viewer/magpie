@@ -1,7 +1,10 @@
 """Diff validator's per-takeoff primary outcomes vs analyst's prim15.csv (numeric compare)."""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import csv
 mine={r['flight']:r for r in csv.DictReader(open('prim_val15.csv'))}
-an={r['flight']:r for r in csv.DictReader(open('<repo>/analysis-scripts/an15/prim15.csv'))}
+an={r['flight']:r for r in csv.DictReader(open(f'{R52P.REPO}/analysis-scripts/an15/prim15.csv'))}
 diff=0
 for k in mine:
     a,m=an[k],mine[k]

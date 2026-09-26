@@ -7,13 +7,16 @@ Output (blind, same rules as blind.py): park_blind/stage2/<ID>_s2_<k>.jpg, 9 cro
 labelled 'fr NN'; park_blind/stage2/manifest_stage2.csv (id, sheet, frames).
 The key (park/blind_key_frames.csv) is read here and never written into park_blind.
 Usage: python3 blind_stage2.py [--ratings park_blind/ratings_frames.csv] [--out park_blind/stage2]"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import argparse, os, sys
 import numpy as np, pandas as pd
 from PIL import Image, ImageDraw
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import blind as BL                  # centres(), clampbox(), constants, FONT
 from load import load, P
-sys.path.insert(0, '<repo>')
+sys.path.insert(0, R52P.REPO)
 from core import af_bird                      # noqa: E402
 from field import tjdec             # noqa: E402
 

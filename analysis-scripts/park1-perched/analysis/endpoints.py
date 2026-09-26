@@ -5,9 +5,12 @@ Writes bursts_e1.csv / bursts_e1_all.csv (per burst, keyed by B only: no blind I
 n_judged rounded) here and
 analysis_keyed/bursts_e1_keyed.csv (with ID, rater, calibration) outside the repo.
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import sys
 import numpy as np, pandas as pd
-sys.path.insert(0, $R52_RAWS/park1-work/perched/analysis')
+sys.path.insert(0, f'{R52P.RAWS}/park1-work/perched/analysis')
 import common as C
 
 pd.set_option('display.width', 250); pd.set_option('display.max_columns', 40)

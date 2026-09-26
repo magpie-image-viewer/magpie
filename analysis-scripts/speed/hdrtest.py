@@ -1,6 +1,9 @@
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import sys, os, struct, json, subprocess, time
-sys.path.insert(0, '<repo>'); from core import af_bird as A
-D = '$R52_DATA/batch13/'
+sys.path.insert(0, R52P.REPO); from core import af_bird as A
+D = f'{R52P.DATA}/batch13/'
 fs = [D + 'R52_%d.CR3' % i for i in range(5100, 5140)]
 T = ['-' + t + '#' for t in A.NUM_TAGS] + ['-' + t for t in A.TEXT_TAGS]
 def mdat_off(fd):

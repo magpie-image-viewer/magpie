@@ -12,10 +12,13 @@ Definitions follow the pre-declaration in FIELD-PARK1-ANALYSIS.md §4.1 items 1-
 Statistics: unit = takeoff (burst); permutation of setting labels over bursts (optionally within strata); bootstrap
 over bursts (percentile) for CIs; run-level versions aggregate bursts to runs first.
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import itertools, os
 import numpy as np, pandas as pd
 
-W = $R52_RAWS/park1-work/'
+W = f'{R52P.RAWS}/park1-work/'
 PB = W + 'park_blind/'
 S2 = PB + 'stage2/'
 KEY = W + 'park/'

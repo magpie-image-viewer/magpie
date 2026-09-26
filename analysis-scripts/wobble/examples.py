@@ -1,7 +1,10 @@
 """Example figures (PNG) for AF-WOBBLE-OUTLIERS.md. Reads JPEGs from the SSD (read-only).
 python3 examples.py OUTDIR"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import sys, io, json
-sys.path.insert(0, '<repo>')
+sys.path.insert(0, R52P.REPO)
 from core import af_bird
 from lib import *
 from PIL import Image, ImageDraw

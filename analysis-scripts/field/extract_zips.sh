@@ -1,6 +1,7 @@
 #!/bin/bash
 # extract the Google Drive zips onto the SSD, never overwriting, checking free space first
-SSD=$R52_DATA
+: "${R52_DATA:?set R52_DATA (see analysis-scripts/_r52paths.py)}"
+SSD=${R52_DATA}
 DEST=$SSD/field_gdrive0924
 mkdir -p $DEST
 for Z in ~/Downloads/drive-download-20260924T011140Z-1-0*.zip; do

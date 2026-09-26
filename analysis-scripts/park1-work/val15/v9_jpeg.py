@@ -1,10 +1,13 @@
 """JPEG (M, 6000x4000) sanity vs CR3 batches: strip state, strip peak/median, perched repeatability, box alignment
 and scaling, file sizes. Cross-session levels only (no same-still RAW vs JPEG pair exists)."""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import json, os, collections, glob
 import numpy as np
 from vlib import *
 
-SSD = '$R52_DATA'
+SSD = R52P.DATA
 
 
 def peak_ratio(prof):

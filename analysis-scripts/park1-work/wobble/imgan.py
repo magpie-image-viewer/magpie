@@ -6,8 +6,11 @@ C  per-takeoff moire exposure (random box-on flight stills) vs wobble within bat
 D  screen position: IPS glow (barcode-band black level vs u), wobble vs screen position
 E  batch15 in-camera JPEG M vs CR3 embedded JPEG: grid/chroma levels, strip noise
 python3 imgan.py > imgan.txt"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import sys
-sys.path.insert(0, '<repo>')
+sys.path.insert(0, R52P.REPO)
 from core import af_bird
 from lib import *
 from imgmet import load_info

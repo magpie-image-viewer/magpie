@@ -1,16 +1,19 @@
 """Extra view for an ambiguous S3 panel: wide crop (4000 px) around the first-loss box, from the raw. usage: val_extra.py PID"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import sys, io
 import pandas as pd
 from PIL import Image, ImageDraw
-sys.path.insert(0, '<repo>')
+sys.path.insert(0, R52P.REPO)
 from core import af_bird
-k = $R52_RAWS/park1-work/box/eye/key_S3.csv', usecols=['pid', 'dir0', 'file0', 'boxes0', 'dir', 'file', 'af_boxes'])
+k = pd.read_csv(f'{R52P.RAWS}/park1-work/box/eye/key_S3.csv', usecols=['pid', 'dir0', 'file0', 'boxes0', 'dir', 'file', 'af_boxes'])
 r = k[k.pid == sys.argv[1]].iloc[0]
 def box(s):
     return [float(x) for x in s.split(';')[0].split(',')]
 ims = []
 for d, f, b in [(r.dir0, r.file0, r.boxes0), (r.dir, r.file, r.af_boxes)]:
-    im = $R52_RAWS/park1/%s/%s' % (d, f))[1])).convert('RGB')
+    im = Image.open(io.BytesIO(af_bird.read_cr3(f'{R52P.RAWS}/park1/%s/%s' % (d, f))[1])).convert('RGB')
     bb = box(b); cx, cy = (bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2
     S = int(sys.argv[2]) if len(sys.argv) > 2 else 4000
     x0 = int(min(max(0, cx - S / 2), im.width - S)); y0 = int(min(max(0, cy - S / 2), im.height - min(S, im.height)))
@@ -19,4 +22,4 @@ for d, f, b in [(r.dir0, r.file0, r.boxes0), (r.dir, r.file, r.af_boxes)]:
     dr.rectangle([bb[0] - x0, bb[1] - y0, bb[2] - x0, bb[3] - y0], outline=(255, 0, 0), width=8)
     ims.append(c.resize((900, int(900 * c.height / c.width))))
 out = Image.new('RGB', (1810, ims[0].height), (30, 30, 30)); out.paste(ims[0], (0, 0)); out.paste(ims[1], (910, 0))
-$R52_RAWS/park1-work/val-box/panels/extra_%s.jpg' % sys.argv[1], quality=90)
+out.save(f'{R52P.RAWS}/park1-work/val-box/panels/extra_%s.jpg' % sys.argv[1], quality=90)

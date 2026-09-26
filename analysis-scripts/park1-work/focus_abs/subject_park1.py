@@ -20,6 +20,9 @@ R52_SUBJECT_MODEL, R52_ORT_PROVIDERS, R52_ORT_THREADS (see field/subject.py);
 R52_DET_BACKEND, R52_DET_SHARE for the ncnn GPU backend (see field/det_backend.py and
 docs/INSTALL.md section 6). With ncnn the workers share the main process's GPU session.
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import argparse, csv, glob, json, os, sys, time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 # numpy's BLAS (OpenBLAS / MKL) starts one busy-waiting thread per core in every process. The only BLAS
@@ -28,17 +31,17 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 for _v in ('OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS'):
     os.environ.setdefault(_v, '1')
 
-REPO = os.environ.get('R52_REPO', '<repo>')
+REPO = os.environ.get('R52_REPO', R52P.REPO)
 sys.path.insert(0, REPO)
 import numpy as np                              # noqa: E402
 import pandas as pd                             # noqa: E402
 import af_field                                 # noqa: E402
 from field import burst, focus_abs, subject      # noqa: E402
 
-RAW = $R52_RAWS/park1'
+RAW = f'{R52P.RAWS}/park1'
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'park1_subject.csv')
-CACHE = '<repo>/field/park1/cache.json'      # read only
+CACHE = f'{R52P.REPO}/field/park1/cache.json'      # read only
 COLS = ['dir', 'file', 'subj_box'] + list(focus_abs.SUBJECT_KEYS) + ['s_model', 'error']
 
 

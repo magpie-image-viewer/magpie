@@ -19,15 +19,18 @@ Set label per burst (`cls`):
 Lens trace: fd2 = tag 0x4058 two stills later inside a gap-free segment (load.py; integer lag 2), DOF = dof2
 (2 N c s^2 / f^2 at s = fd2, c = 0.03 mm). Box state per frame: kind = head / body / lost (multi-point frame, or the
 degenerate 0,0,0,0 box)."""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import sys
 import numpy as np, pandas as pd
-sys.path.insert(0, '<repo>/analysis-scripts/park1')
+sys.path.insert(0, f'{R52P.REPO}/analysis-scripts/park1')
 from load import load  # noqa: E402
 
-REPO = '<repo>/'
-SP = $R52_RAWS/park1-work/'
+REPO = f'{R52P.REPO}/'
+SP = f'{R52P.RAWS}/park1-work/'
 OUT = SP + 'lens/'
-RAW = $R52_RAWS/park1/'
+RAW = f'{R52P.RAWS}/park1/'
 MAIN = {1: (1, 62), 2: (63, 124), 3: (125, 185), 4: (186, 238)}
 JAY = (190, 191)
 

@@ -10,22 +10,25 @@ Label: sharp = 1 vs slight + soft = 0 (motion, nobird excluded). AUC with a clus
 (field/park1/frames.csv burst id), paired difference to es with its CI; overall, the 112 stratified rows,
 and by ISO band. Widths are flipped (lower = sharper).
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import argparse, os, sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import pandas as pd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = '<repo>'
+REPO = R52P.REPO
 sys.path.insert(0, HERE); sys.path.insert(0, REPO)
-sys.path.insert(0, '<repo>/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
+sys.path.insert(0, f'{R52P.REPO}/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
 from core import af_bird
 import stats                              # noqa: E402
 from field import sharp, tjdec                  # noqa: E402
 import sharp2 as S2                             # noqa: E402
 
-A2 = $R52_RAWS/park1-work/anchor/anchor2_joined.csv'
-RAW = $R52_RAWS/park1'
+A2 = f'{R52P.RAWS}/park1-work/anchor/anchor2_joined.csv'
+RAW = f'{R52P.RAWS}/park1'
 WIDTHS = ('med', 'p10', 'p25', 'strong0.1', 'strong0.25', 'at0.25', 'at0.5', 'at1.0')
 
 

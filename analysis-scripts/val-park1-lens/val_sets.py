@@ -1,12 +1,15 @@
 """Claim 1: per-set lens SD, share >= 1 / >= 0.5 DOF, concentration; diff vs the analyst's phases.csv.
 Usage: python3 val_sets.py > val_sets.txt"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import numpy as np, pandas as pd
 from val_load import V
 from val_stats import boot_runs
 
 ph = pd.read_csv(V + 'val_phases.csv'); ph = ph[ph.n_fd >= 3].copy()
 ep = pd.read_csv(V + 'val_episodes.csv')
-an = $R52_RAWS/park1-work/lens/phases.csv')
+an = pd.read_csv(f'{R52P.RAWS}/park1-work/lens/phases.csv')
 
 # diff vs analyst
 m = ph.merge(an[['B', 'phase', 'n_fd', 'sd', 'off1', 'off05', 'n_exc1', 'dof_mm']], on=['B', 'phase'], suffixes=('', '_an'))

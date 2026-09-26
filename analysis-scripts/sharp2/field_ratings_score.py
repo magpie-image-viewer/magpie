@@ -16,20 +16,23 @@ usage: python3 analysis-scripts/sharp2/field_ratings_score.py --out SCORES.csv [
                                                                [--set main|all] [-j N] [--limit N]
 then:  python3 analysis-scripts/sharp2/field_ratings_eval.py --scores SCORES.csv --cols old.box_es60,sharp2.w --flip sharp2.w
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import argparse, os, re, sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import pandas as pd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = '<repo>'
+REPO = R52P.REPO
 sys.path.insert(0, HERE); sys.path.insert(0, REPO)
-sys.path.insert(0, '<repo>/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
+sys.path.insert(0, f'{R52P.REPO}/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
 from core import af_bird                          # noqa: E402
 from field import sharp, tjdec          # noqa: E402
 
-FR = $R52_RAWS/park1-work/sharp_audit/frames_rated.csv'
-RAW = $R52_RAWS/park1'
+FR = f'{R52P.RAWS}/park1-work/sharp_audit/frames_rated.csv'
+RAW = f'{R52P.RAWS}/park1'
 _G = None
 
 

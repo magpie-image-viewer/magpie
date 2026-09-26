@@ -14,23 +14,26 @@ round-1 frames):
   - 10 repeats under new IDs.
 Key -> park1-blindkey/anchor2/anchor2_key.csv; images -> park1-work/anchor2_items/.
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import os, sys, json, random, string
 import numpy as np, pandas as pd
 from PIL import Image, ImageDraw
 from concurrent.futures import ProcessPoolExecutor
 
-REPO = '<repo>'
+REPO = R52P.REPO
 sys.path.insert(0, REPO)
-sys.path.insert(0, '<repo>/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
+sys.path.insert(0, f'{R52P.REPO}/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
 from core import af_bird
 from field import tjdec, sharp
 import sharp2
 
-RAW = $R52_RAWS/park1'
-VIEW = '<scratch>'
-KEY1 = $R52_RAWS/park1-blindkey/anchor/anchor_key.csv'
-OUT_ITEMS = $R52_RAWS/park1-work/anchor2_items'
-OUT_KEY = $R52_RAWS/park1-blindkey/anchor2'
+RAW = f'{R52P.RAWS}/park1'
+VIEW = R52P.SCRATCH
+KEY1 = f'{R52P.RAWS}/park1-blindkey/anchor/anchor_key.csv'
+OUT_ITEMS = f'{R52P.RAWS}/park1-work/anchor2_items'
+OUT_KEY = f'{R52P.RAWS}/park1-blindkey/anchor2'
 MARGIN, MIN_SIDE = 0.25, 768
 CTX_W = 540
 SEED = int.from_bytes(os.urandom(8), 'little')

@@ -18,21 +18,24 @@ Cache (external SSD, never in a raw folder): CACHE/crops/<id>.npy = uint8 grey o
 decode region (field/sharp.region: box + ring margin), CACHE/set.pkl = metadata with the box in
 crop pixels (cbox).
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import argparse, hashlib, os, sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import pandas as pd
 
-REPO = '<repo>'
+REPO = R52P.REPO
 sys.path.insert(0, REPO)
 sys.path.insert(0, REPO + '/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
 from core import af_bird                                   # noqa: E402
 from field import sharp, tjdec                   # noqa: E402
 import validate_screen as vs                     # noqa: E402
 
-SSD = '$R52_DATA'
+SSD = R52P.DATA
 CACHE = os.path.join(SSD, '_sharp2_cache')
-VALDIR = '<scratch>/field/val'
+VALDIR = f'{R52P.SCRATCH}/field/val'
 BATCHES = ['batch4', 'batch5', 'batch6', 'batch7', 'batch10', 'batch11', 'batch12', 'batch13', 'batch14', 'batch15']
 BINS = [0, 0.5, 1, 1.5, 2, 3, 5, 1e9]
 CAP = [3, 3, 3, 4, 6, 8, 8]

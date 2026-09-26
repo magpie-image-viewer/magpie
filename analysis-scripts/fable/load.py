@@ -1,8 +1,11 @@
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import csv, numpy as np, collections
 def load(batches):
     rows=[]
     for b in batches:
-        for r in csv.DictReader(open(f'<repo>/cr3/{b}/bird_frames.csv')):
+        for r in csv.DictReader(open(f'{R52P.REPO}/cr3/{b}/bird_frames.csv')):
             if r.get('status')!='ok': continue
             r['_b']=b; rows.append(r)
     return rows

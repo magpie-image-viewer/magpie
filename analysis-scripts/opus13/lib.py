@@ -1,7 +1,10 @@
 """Shared loaders / per-takeoff metrics for batch13 A/D analysis (bird-sim2, code_fmt 5)."""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import csv, collections, numpy as np, warnings
 warnings.filterwarnings('ignore')
-R52 = '<repo>/cr3'
+R52 = f'{R52P.REPO}/cr3'
 TYPES = {11: 'wander', 12: 'zigzag', 13: 'stop-go', 14: 'dart', 15: 'hover', 16: 'straight'}
 
 

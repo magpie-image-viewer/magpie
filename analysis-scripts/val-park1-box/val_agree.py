@@ -1,7 +1,10 @@
 """Agreement of the validator's blind S1/S3 labels with the analyst's (rule: PLAN.md). Run from val-box/."""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import os, sys
 import numpy as np, pandas as pd
-EYE = $R52_RAWS/park1-work/box/eye/'
+EYE = f'{R52P.RAWS}/park1-work/box/eye/'
 for f in ['labels_S3_val.csv', 'labels_S1_val.csv', 'labels_val.sha256']:
     if not os.path.exists(f):
         sys.exit('my labels missing: ' + f)

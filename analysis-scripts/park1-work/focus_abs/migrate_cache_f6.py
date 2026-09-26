@@ -16,18 +16,21 @@ viewer's own rows). Stop the viewer first; it rewrites field/_viewer/cache.json.
 Runs under the system Python (no onnxruntime needed). R52_REPO: the checkout whose
 field/ code to use (default <repo>; it must have CACHE_V f6).
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import argparse, json, os, shutil, sys
 import numpy as np, pandas as pd
 
-REPO = os.environ.get('R52_REPO', '<repo>')
+REPO = os.environ.get('R52_REPO', R52P.REPO)
 sys.path.insert(0, REPO)
 import af_field                                  # noqa: E402
 from field import focus_abs                      # noqa: E402
 
 CACHES = [os.path.join(REPO, 'field', 'park1', 'cache.json'), os.path.join(REPO, 'field', '_viewer', 'cache.json')]
-BACKUP_DIR = '$R52_DATA/cache_backup'
+BACKUP_DIR = f'{R52P.DATA}/cache_backup'
 CSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'park1_subject.csv')
-RAW = $R52_RAWS/park1'
+RAW = f'{R52P.RAWS}/park1'
 NAN = float('nan')
 
 

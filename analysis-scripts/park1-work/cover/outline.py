@@ -6,15 +6,18 @@ correlated high-ISO noise fakes sharpness, are dropped by A >= max(A_MIN, 8 sn).
 Thin lines (grass blades) give fine/coarse ratios no step edge can reach and are
 dropped by r <= R_STEP; their weight share is reported as ob<A>_line.
 Output: ob_<A>_{n,med,q25,sharp,soft} per A_MIN in (30, 50, 80); outline_feat.csv."""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import os, sys
 import numpy as np, pandas as pd
 from concurrent.futures import ProcessPoolExecutor
-sys.path.insert(0, '<repo>')
+sys.path.insert(0, R52P.REPO)
 from core import af_bird
 from field import tjdec, sharp, focus_abs as F
 from cover_feat import dgrad, SF, SC
 
-RAW = $R52_RAWS/park1'
+RAW = f'{R52P.RAWS}/park1'
 HERE = os.path.dirname(os.path.abspath(__file__))
 AMINS = (30, 50, 80)
 # fine/coarse ratio of an ideal step with sb -> 0 is sqrt(SC^2 + .25^2)/sqrt(SF^2 + .25^2) ~ 2.0; larger ratios come

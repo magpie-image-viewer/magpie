@@ -16,11 +16,14 @@ For every CR3 it checks, read-only:
 Prints one line per file and a table per body (image, metadata, AF box, focus distance). Exit status 1
 when a check fails.
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import argparse, glob, io, math, os, sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 sys.path.insert(0, ROOT)
-DEFAULT = '$R52_BATCHES/cr3_samples'
+DEFAULT = f'{R52P.BATCHES}/cr3_samples'
 
 
 def same(a, b):

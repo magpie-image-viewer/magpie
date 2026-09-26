@@ -1,10 +1,13 @@
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import sys, os, time
-sys.path.insert(0, '<repo>'); sys.path.insert(0, '<repo>/field')
+sys.path.insert(0, R52P.REPO); sys.path.insert(0, f'{R52P.REPO}/field')
 import numpy as np, pandas as pd
 from concurrent.futures import ProcessPoolExecutor
 from core.af_bird import read_cr3
 import tjdec, sharp
-SSD = '$R52_DATA'
+SSD = R52P.DATA
 
 def one(args):
     batch, f, boxes = args
@@ -33,8 +36,8 @@ if __name__ == '__main__':
     out = sys.argv[1]; batches = sys.argv[2:]
     todo = []
     for b in batches:
-        fn = f'<repo>/cr3/{b}/bird_edgefix_frames.csv'
-        if not os.path.exists(fn): fn = f'<repo>/cr3/{b}/bird_frames.csv'
+        fn = f'{R52P.REPO}/cr3/{b}/bird_edgefix_frames.csv'
+        if not os.path.exists(fn): fn = f'{R52P.REPO}/cr3/{b}/bird_frames.csv'
         d = pd.read_csv(fn, low_memory=False)
         d = d[d.af_boxes.notna()]
         todo += [(b, f, bx) for f, bx in zip(d.file, d.af_boxes)]

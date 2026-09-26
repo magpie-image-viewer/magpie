@@ -17,6 +17,9 @@ from the rung's ISO equivalent); per rung the pass agreement with the clean rung
 change. Per feature: median shift against the clean crop and the spread of the shift, both in units
 of the feature's between-frame standard deviation on the clean rung.
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import argparse, os, sys
 import numpy as np, pandas as pd
 
@@ -24,7 +27,7 @@ SL = os.environ.get('SHARPLIB_TOOLS', os.path.expanduser('~/personal-repos/r52-s
 sys.path.insert(0, SL)
 import evaluate as ev                                    # noqa: E402
 
-W = '$R52_DATA/sharplib_work'
+W = f'{R52P.DATA}/sharplib_work'
 BINS = ((0, 1600), (1600, 6400), (6400, 12800), (12800, 1e9))
 FEATS = ['fa_tile75', 'fa_hf', 'fa_ob', 't75_nc', 't75_nm', 't75_nmr', 'hf_sub', 'hf_meas', 'ob_nlf', 'fa_sn']
 SPECS = [

@@ -39,6 +39,9 @@ Spec: docs/superpowers/specs/2026-09-26-subject-mode-design.md (Evaluation). num
             masks first (smgrid with the library's defaults, zone 3 / cover 0.5) and pass that CSV as --sm; the
             SUBJECT_COEF snippet it prints goes into field/cppmodel.py.
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import argparse, json, math, os, sys, time
 
 for _v in ('OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'OMP_NUM_THREADS'):
@@ -52,7 +55,7 @@ import numpy as np                                      # noqa: E402
 import pandas as pd                                     # noqa: E402
 from field import cppmodel, focus_abs                   # noqa: E402
 
-SSD = '$R52_DATA'
+SSD = R52P.DATA
 SET = f'{SSD}/subject_cpu/set'
 EXTRA = f'{SSD}/subject_cpu/extra'
 OUTD = f'{SSD}/subject_mode'

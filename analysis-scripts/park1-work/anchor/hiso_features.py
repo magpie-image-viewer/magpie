@@ -18,17 +18,20 @@ hf_snr (high-band power over the flat noise power), ring es / box es.
 
 Output: hiso_features.csv next to this script.
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import os, sys, json
 import numpy as np, pandas as pd
 from concurrent.futures import ProcessPoolExecutor
 
-sys.path.insert(0, '<repo>')
+sys.path.insert(0, R52P.REPO)
 from core import af_bird
 from field import tjdec, sharp
 
-RAW = $R52_RAWS/park1'
+RAW = f'{R52P.RAWS}/park1'
 HERE = os.path.dirname(os.path.abspath(__file__))
-VIEW = '<scratch>'
+VIEW = R52P.SCRATCH
 R1 = os.path.join(HERE, 'anchor_joined.csv')
 R2 = os.path.join(HERE, 'anchor2_joined.csv')
 OUT = os.path.join(HERE, 'hiso_features.csv')

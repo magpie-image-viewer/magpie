@@ -6,9 +6,12 @@ images by non-instrument raters, frames t0-2 .. t0+14 as shown. Groups from ref_
 Also split: es_rel REF vs stage-1 REF. Difference of burst means; 95 % bootstrap CI over bursts; permutation p with
 labels shuffled within arm (TS-2 / TS+0 / TS+2) and within ISO half (< 6400 / >= 6400), 20000 draws.
 Usage: python3 ref_anchor.py > ref_anchor.txt"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import numpy as np, pandas as pd
 
-A = $R52_RAWS/park1-work/sharp_audit/'
+A = f'{R52P.RAWS}/park1-work/sharp_audit/'
 
 
 def run(d, col, lab):

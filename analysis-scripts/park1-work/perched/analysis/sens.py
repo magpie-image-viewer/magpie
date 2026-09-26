@@ -8,9 +8,12 @@ Variants (rules fixed in rules.py before any outcome by group; rater notes from 
   S-fb1/S-fb2  judged heads seen from behind (strict / broad note patterns) become cant_judge
 Usage: python3 sens.py > sens.txt
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import sys
 import numpy as np, pandas as pd
-sys.path.insert(0, $R52_RAWS/park1-work/perched/analysis')
+sys.path.insert(0, f'{R52P.RAWS}/park1-work/perched/analysis')
 import common as C
 import ctests as T
 

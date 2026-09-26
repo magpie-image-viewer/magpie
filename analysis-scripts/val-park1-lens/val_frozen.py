@@ -1,8 +1,11 @@
 """Frozen-box frames (af_field `frozen`) inside NT exc1 episodes: a frozen box counts as 'held' under the analyst's rule.
 Usage: python3 val_frozen.py > val_frozen.txt"""
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import pandas as pd, numpy as np
-f = $R52_RAWS/park1-work/val-lens/val_frames.pkl')
-e = $R52_RAWS/park1-work/lens/episodes.csv'); e = e[(e.kind == 'exc1') & (e.cls == 'NT')]
+f = pd.read_pickle(f'{R52P.RAWS}/park1-work/val-lens/val_frames.pkl')
+e = pd.read_csv(f'{R52P.RAWS}/park1-work/lens/episodes.csv'); e = e[(e.kind == 'exc1') & (e.cls == 'NT')]
 fz = []
 for _, r in e.iterrows():
     x = f[(f.B == r.B) & f.j.between(r.j0, r.j1)]

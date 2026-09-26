@@ -1,4 +1,7 @@
-import sys;sys.path.insert(0,'.');sys.path.insert(0,'<repo>')
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
+import sys;sys.path.insert(0,'.');sys.path.insert(0,R52P.REPO)
 from core import af_bird as A
 from tk import *
 def binw(Hm,aspect):

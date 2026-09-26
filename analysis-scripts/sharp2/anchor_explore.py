@@ -3,12 +3,15 @@
 soft only, and the fit rejection rate. Not used for any choice.
 usage: python3 analysis-scripts/sharp2/anchor_explore.py SCORES.csv
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import sys
 import numpy as np
 import pandas as pd
-sys.path.insert(0, '<repo>/analysis-scripts/sharp2')
-sys.path.insert(0, '<repo>/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
-sys.path.insert(0, "<repo>")
+sys.path.insert(0, f'{R52P.REPO}/analysis-scripts/sharp2')
+sys.path.insert(0, f'{R52P.REPO}/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
+sys.path.insert(0, R52P.REPO)
 from anchor_eval import A2, auc   # noqa: E402
 
 A = pd.read_csv(A2, usecols=['dir', 'file', 'band', 'kind', 'moving', 'sel', 'rating', 'es', 'rej'])
@@ -30,7 +33,7 @@ with pd.option_context('display.width', 200):
     print('\nSpearman es vs at0.25:', round(d['es'].rank().corr(d['at0.25'].rank()), 3))
 
 # by optics (post-hoc): es cut and AUC per lens
-F = pd.read_csv('<repo>/field/park1/frames.csv', usecols=['dir', 'file', 'LensModel'], low_memory=False)
+F = pd.read_csv(f'{R52P.REPO}/field/park1/frames.csv', usecols=['dir', 'file', 'LensModel'], low_memory=False)
 e = d.merge(F, on=['dir', 'file'])
 import sharp2 as S2   # noqa: E402
 for k, g in e.groupby('LensModel'):

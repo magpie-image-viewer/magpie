@@ -34,14 +34,17 @@ tie if = 0.5 (ties are dropped from binary tests). Main set: src in {S2f, PA, PB
 All set: src != S2r, any instr, any head_at_box.
 Usage: python3 join.py > join.txt
 """
+import os as _os, sys as _sys
+_sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import _r52paths as R52P  # path roots from R52_* environment variables
 import os, sys
 os.environ.setdefault('PYTHONDONTWRITEBYTECODE', '1')
 sys.dont_write_bytecode = True
 import numpy as np, pandas as pd
 
-W = $R52_RAWS/park1-work/'
-BK = $R52_RAWS/park1-blindkey/'
-REPO = '<repo>/'
+W = f'{R52P.RAWS}/park1-work/'
+BK = f'{R52P.RAWS}/park1-blindkey/'
+REPO = f'{R52P.REPO}/'
 OUT = W + 'sharp_audit/'
 sys.path.insert(0, W + 'park/phaseB')
 sys.path.insert(0, W + 'park/an')

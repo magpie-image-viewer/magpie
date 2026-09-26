@@ -2,7 +2,8 @@
 # Validator re-derivation of FIELD-PARK1-BOX.md (order matters). Blind labels (labels_*_val.csv, bob_val.csv) are inputs, not regenerated.
 # keyed/ holds outputs that pair blind IDs with settings; it is not copied to the repo.
 set -e
-cd $R52_RAWS/park1-work/val-box
+: "${R52_RAWS:?set R52_RAWS (see analysis-scripts/_r52paths.py)}"
+cd "${R52_RAWS}/park1-work/val-box"
 mkdir -p keyed
 python3 v_fate.py > v_fate.txt
 python3 v_ts.py > v_ts.txt
