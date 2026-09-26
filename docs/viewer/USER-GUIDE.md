@@ -461,11 +461,17 @@ Press R (or Shift+R) to show the panel, R again or *×* to hide it. The setting 
 
 Press V, or click *What the library sees* under the rating buttons of the AF panel, to see what the C++ sharpness library analysed in the current frame and which pixels decide its score (`lvToggle`). In browse mode, V opens the viewer with the view on. Press V again or click *×* to close it. The view stays on while you move between frames and while you go back to browse mode, until you close it or reload the page.
 
+**Layout.** Three buttons at the right of the header choose where the view goes. The choice is remembered in the browser.
+
+- *Side by side* (the default): the main image keeps the left part of the image area and the library view takes the right part, so you can compare the frame and what the library saw. Drag the divider between them to change the split; the width is remembered. The main image refits when the split changes, and zoom and pan work as usual.
+- *Full*: the view covers the whole image area.
+- *On image*: the layers are drawn on the main image (see below).
+
 ![The library view: the analysed crop with steepness tiles, selected edge pixels and outline points, and the explanation column](img/library-view.png)
 
 The view needs the C++ library with its debug API (`R52_SHARPLIB`, see [Box backend](#box-backend)). The server reruns the library's measurement on the frame's AF box and returns the pixels it used (`GET /api/libview`). The features are the same as the ones stored for the frame. The first request of a frame takes about 35–60 ms; the server keeps the results of the last six frames.
 
-**The crop.** The library analyses the AF box plus a 32 px margin (at most 1200 px of box, clipped to the image). The view shows this region at 100 % (one image pixel per screen pixel) when it fits the window, otherwise it scales the region down to fit. It never scrolls. A portrait frame is shown upright, as in the viewer. The dashed white rectangle is the box that the library measured.
+**The crop.** The library analyses the AF box plus a 32 px margin (at most 1200 px of box, clipped to the image). The view shows this region at 100 % (one image pixel per screen pixel) when it fits its part of the window, otherwise it scales the region down to fit. It never scrolls. A portrait frame is shown upright, as in the viewer. The dashed white rectangle is the box that the library measured.
 
 **Layers.** The buttons in the header turn the layers on and off. The choice is remembered in the browser.
 

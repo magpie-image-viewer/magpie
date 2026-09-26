@@ -174,6 +174,14 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #libview { position: absolute; inset: 0; z-index: 5; display: none; background: #0c0c0d; grid-template-rows: auto 1fr; min-width: 0; min-height: 0; }
 #libview.on { display: grid; }
 #libview.onimg { background: transparent; pointer-events: none; grid-template-rows: auto; }
+/* side by side: the main image keeps the left part of the stage, the library view the right part (--lvw) */
+#stage.lvsplit #vcanvas { width: calc(100% - var(--lvw, 55%)); }   /* a canvas ignores right with width auto */
+#stage.lvsplit #loading { right: calc(var(--lvw, 55%) + 10px); }
+#libview.split { left: auto; width: var(--lvw, 55%); border-left: 1px solid var(--edge); }
+#libview.split .lvh { flex-wrap: wrap; white-space: normal; row-gap: 3px; }
+#libview .lvdiv { display: none; }
+#libview.split .lvdiv { display: block; position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 6; }
+#libview.split .lvdiv:hover, #libview.split .lvdiv.drag { background: rgba(111,159,232,.35); }
 #libview .lvh { display: flex; align-items: center; gap: 4px; padding: 4px 8px; background: rgba(33,34,37,.96); border-bottom: 1px solid var(--edge); white-space: nowrap; overflow: hidden; pointer-events: auto; }
 #libview.onimg .lvh { position: absolute; top: 36px; right: 8px; border: 1px solid var(--edge); border-radius: 4px; max-width: calc(100% - 16px); }
 #libview .lvh b { color: #9cc3ff; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; margin-right: 4px; }
@@ -206,7 +214,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #libview .lvs tr.off.cur td { color: #fff; font-weight: 600; }
 #libview .lvs .chip { margin-right: 4px; }
 #libview .lvs.wide { flex-basis: 560px; width: 560px; column-count: 2; column-gap: 16px; column-rule: 1px solid var(--edge); }
-#libview .lvs.wide.tight { font-size: 10px; line-height: 1.22; }
+#libview .lvs.tight { font-size: 10px; line-height: 1.22; }
 #libview .lvs.wide .sec { break-inside: avoid; }
 #afpanel .lvbtn { margin: 4px 0 2px; font-size: 11px; padding: 1px 8px; }
 </style>
@@ -1699,8 +1707,11 @@ function setupBlurScale() {
 // pixel per screen pixel) when it fits, otherwise scaled down to fit; the layers (noise map, noise blocks, steepness
 // tiles, selected edge pixels, outline points) are drawn over it, or over the main image ("On image"). The side
 // column explains the score (model terms, p, band, pass line); scores hidden (H) leaves the decision out.
+// LV.mode: 'side' (default) puts the view beside the main image, LV.w of the stage wide (the divider resizes it);
+// 'panel' covers the whole image area; 'img' draws the layers on the main image.
 const LV = {
-  on: false, img: store.get('lvimg', false), side: store.get('lvside', true), gate: store.get('lvgate', 'c'), off: 0,
+  on: false, mode: store.get('lvmode', store.get('lvimg', false) ? 'img' : 'side'), w: store.get('lvw', 0.55),
+  side: store.get('lvside', true), gate: store.get('lvgate', 'c'), off: 0,
   lay: Object.assign({ grain: false, blocks: false, tiles: true, edges: true, points: true }, store.get('lvlay', {})),
   key: '', path: '', data: null, bmp: {}, want: {}, tok: 0, t: 0, geo: null, built: false,
 };
@@ -1718,7 +1729,7 @@ function lvHeat(v, a = 1) {
   return `rgba(${c0.map((c, k) => Math.round(c + u * (c1[k] - c))).join(',')},${a})`;
 }
 function lvShown() { return LV.on && S.mode === 'view'; }
-function lvOnImage(fr) { return lvShown() && LV.img && LV.data?.region && LV.path === bsPath() && !!fr; }
+function lvOnImage(fr) { return lvShown() && LV.mode === 'img' && LV.data?.region && LV.path === bsPath() && !!fr; }
 function lvDrop() { for (const b of Object.values(LV.bmp)) b?.close?.(); LV.bmp = {}; LV.want = {}; }
 function lvUpdate(force) {
   if (!lvShown()) { clearTimeout(LV.t); LV.tok++; return lvRender(); }
@@ -1745,7 +1756,7 @@ function lvUpdate(force) {
 }
 function lvNeeded() {
   const L = LV.lay, n = [];
-  if (!LV.img) n.push('crop');
+  if (LV.mode !== 'img') n.push('crop');
   if (L.grain) n.push('grain');
   if (L.edges) n.push(LV.gate === 'n' ? 'edges_n' : 'edges_c');
   if (L.points) n.push('points');
@@ -1768,13 +1779,14 @@ async function lvFetchLayers(tok) {
   }));
   if (tok !== LV.tok) return;
   lvDraw();
-  if (LV.img) render();
+  if (LV.mode === 'img') render();
 }
 function lvToggle() {
   if (S.mode !== 'view') { LV.on = true; if (S.sel < 0) select(0, true); openViewer(); }
   else LV.on = !LV.on;
   LV.key = '';
   lvUpdate(true);
+  lvRender();
   render();
 }
 function lvSet(what) {
@@ -1783,7 +1795,7 @@ function lvSet(what) {
   if (k === 'lay') { LV.lay[v] = !LV.lay[v]; store.set('lvlay', LV.lay); }
   else if (k === 'gate') { LV.gate = v; store.set('lvgate', v); }
   else if (k === 'off') LV.off = +v;
-  else if (k === 'img') { LV.img = !LV.img; store.set('lvimg', LV.img); }
+  else if (k === 'mode') { LV.mode = v; store.set('lvmode', v); }
   else if (k === 'side') { LV.side = !LV.side; store.set('lvside', LV.side); }
   lvRender();
   render();
@@ -1796,11 +1808,13 @@ function lvMsg(t, bad) {
 function lvRender() {
   const el = $('#libview'), show = lvShown();
   el.classList.toggle('on', show);
-  el.classList.toggle('onimg', show && LV.img);
+  el.classList.toggle('onimg', show && LV.mode === 'img');
+  el.classList.toggle('split', show && LV.mode === 'side');
   el.classList.toggle('noside', !LV.side && !!LV.data?.region);   // a 'no view' message stays visible
+  if (lvLayout() && S.mode === 'view') lvRelaid();
   if (!show) return;
   if (!LV.built) {
-    el.innerHTML = '<div class="lvh"></div><div class="lvb"><div class="lvc"><canvas></canvas><div class="lvmsg"></div></div><div class="lvs"></div></div>';
+    el.innerHTML = '<div class="lvdiv" title="Drag to resize"></div><div class="lvh"></div><div class="lvb"><div class="lvc"><canvas></canvas><div class="lvmsg"></div></div><div class="lvs"></div></div>';
     LV.built = true;
   }
   const d = LV.data, on = (c, t) => `${c ? ' class="on"' : ''} title="${esc(t)}"`;
@@ -1813,8 +1827,10 @@ function lvRender() {
     (nOff > 1 ? '<span class="gsep"></span>' + Array.from({ length: nOff }, (_, i) =>
       `<button data-lv="off:${i}"${on(LV.off === i, `Tile grid shifted by ${d.steep.offsets[i]} px (the library averages the medians of all ${nOff} grids)`)}>+${d.steep.offsets[i]}</button>`).join('') : '') +
     '<span class="gsep"></span>' +
-    `<button data-lv="img"${on(LV.img, 'Draw the layers on the main image (zoom and pan as usual)')}>On image</button>` +
-    (LV.img ? `<button data-lv="side"${on(LV.side, 'Show the explanation column')}>Details</button>` : '') +
+    `<button data-lv="mode:side"${on(LV.mode === 'side', 'The main image on the left, the library view on the right (drag the divider to resize)')}>Side by side</button>` +
+    `<button data-lv="mode:panel"${on(LV.mode === 'panel', 'The library view over the whole image area')}>Full</button>` +
+    `<button data-lv="mode:img"${on(LV.mode === 'img', 'Draw the layers on the main image (zoom and pan as usual)')}>On image</button>` +
+    (LV.mode === 'img' ? `<button data-lv="side"${on(LV.side, 'Show the explanation column')}>Details</button>` : '') +
     '<button class="x" data-lv="close" title="Close (V)">×</button>';
   $('#libview .lvs').innerHTML = lvSide(d);
   if (!d) lvMsg('loading…');
@@ -1833,7 +1849,7 @@ function lvWhy(d) {
 function lvF(v, n = 3) { return fin(v) ? (+v).toFixed(n) : '–'; }
 function lvSide(d) {
   // without a view the message is on the panel canvas; on image (no canvas) the column says it
-  if (!d || d.error || d.unavailable || !d.region) return LV.img && d && (d.error || d.unavailable) ? `<div class="dim">${esc(d.error || lvWhy(d))}</div>` : '';
+  if (!d || d.error || d.unavailable || !d.region) return LV.mode === 'img' && d && (d.error || d.unavailable) ? `<div class="dim">${esc(d.error || lvWhy(d))}</div>` : '';
   const f = d.features, st = d.steep, nz = d.noise, ob = d.ob, g = d.region;
   let h = `<div class="dim">${esc(d.file)} · ${g.w} × ${g.h} px analysed · ${esc(d.isa)} · ${lvF(d.ms?.server, 0)} ms</div>`;
   const sc = d.score;
@@ -1879,7 +1895,7 @@ function lvSide(d) {
   if (LV.lay.blocks) lg.push('Noise blocks: outlined blocks give the noise σ');
   if (lg.length) h += '<h4>Legend</h4>' + lg.map(t => `<div>${t}</div>`).join('');
   h = h.split('<h4>').map((t, i) => i ? '<div class="sec"><h4>' + t + '</div>' : t).join('');
-  if (!LV.img) h += '<div class="ro"></div>';
+  if (LV.mode !== 'img') h += '<div class="ro"></div>';
   return h;
 }
 function lvGeo(cv, d, r) {
@@ -1896,20 +1912,36 @@ function lvApply(ctx, g) {               // crop pixels -> panel canvas pixels, 
   else if (g.r === 270) { ctx.translate(0, g.w); ctx.rotate(-Math.PI / 2); }
 }
 // The explanation column never scrolls: when it is taller than the window it becomes two columns (the crop
-// gets less width), then a smaller font.
+// gets less width), then a smaller font. In a narrow view (side by side) the smaller font comes first, so the
+// two columns do not take the crop's whole width.
 function lvFitSide() {
   const s = $('#libview .lvs');
   if (!s || !lvShown() || getComputedStyle(s).display === 'none') return;
   const over = () => s.scrollHeight > s.clientHeight + 1 || s.scrollWidth > s.clientWidth + 1;
   s.classList.remove('wide', 'tight');
   if (!over()) return;
+  if ($('#libview').clientWidth < 900) { s.classList.add('tight'); if (!over()) return; s.classList.remove('tight'); }
   s.classList.add('wide');
   if (over()) s.classList.add('tight');
+}
+// Side by side: the stage's --lvw sets the view's width and the main canvas's right edge. lvLayout returns true
+// when the split turned on or off, so the caller refits the main image (lvRelaid).
+function lvLayout() {
+  const st = $('#stage'), split = lvShown() && LV.mode === 'side';
+  st.style.setProperty('--lvw', `clamp(360px, ${(100 * LV.w).toFixed(1)}%, calc(100% - 240px))`);
+  if (st.classList.contains('lvsplit') === split) return false;
+  st.classList.toggle('lvsplit', split);
+  return true;
+}
+function lvRelaid() {
+  if (V.view?.fit) V.view = fitView($('#vcanvas'), curFrame(), V.bmp);
+  render();
+  lvDraw();
 }
 function lvDraw() {
   lvFitSide();
   const cv = $('#libview .lvc canvas');
-  if (!cv || !lvShown() || LV.img) return;
+  if (!cv || !lvShown() || LV.mode === 'img') return;
   const dpr = window.devicePixelRatio || 1;
   const cw = Math.round(cv.clientWidth * dpr), ch = Math.round(cv.clientHeight * dpr);
   if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
@@ -2008,6 +2040,24 @@ function setupLibView() {
     if (S.mode === 'browse') $('#grid').focus();
   });
   $('#libview').addEventListener('mousemove', e => { if (e.target.tagName === 'CANVAS') lvHover(e); });
+  $('#libview').addEventListener('mousedown', e => {      // the side-by-side divider
+    const dv = e.target.closest('.lvdiv');
+    if (!dv || e.button !== 0) return;
+    e.preventDefault();
+    const r = $('#stage').getBoundingClientRect();
+    let raf = 0;
+    dv.classList.add('drag');
+    const move = ev => {
+      LV.w = Math.min(0.85, Math.max(0.15, (r.right - ev.clientX) / r.width));
+      lvLayout();
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; lvRelaid(); });
+    };
+    const up = () => {
+      window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up);
+      dv.classList.remove('drag'); store.set('lvw', LV.w);
+    };
+    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+  });
 }
 
 // ---------- events ----------
