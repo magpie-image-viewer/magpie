@@ -14,21 +14,23 @@ description: Use when processing Canon R5 Mark II CR3 stills of the bird-sim / b
   Servo case / Case Auto. They are read from each CR3 by exiftool; never infer them from file names.
 
 ## Where things are
-- Raw CR3s: `$R52_DATA/<batch>/` (external SSD; never copy raws into /home).
+- Raw CR3s: `$R52_DATA/<batch>/` for older batches and `$R52_BATCHES/<batch>/` for new ones (environment variables
+  naming the data folders; see docs/getting-started/CONFIGURATION.md). Raws are read only: never copy, move or write them,
+  and never put bulk data into the repository.
 - Analysis outputs: `cr3/<batch>/bird_frames.csv`, `bird_summary.txt`, `bird_timeline.png`, `bird_cache.json`, `run.log`.
 - File names repeat across batches (the camera counter wraps at 9999); always key stills by (batch, file).
 
 ## Pipeline
-1. `python3 core/af_bird.py <ssd>/<batch> --out cr3/<batch>/bird [-j N] > cr3/<batch>/run.log 2>&1`
+1. `python3 core/af_bird.py $R52_DATA/<batch> --out cr3/<batch>/bird [-j N] > cr3/<batch>/run.log 2>&1`
    - Per CR3: the ISO-BMFF header is parsed in Python; one persistent `exiftool -stay_open` per worker reads the
      maker notes (AF boxes, focus distance, settings) from the header bytes, and the full-size embedded JPEG is
      read straight from its offset. Screen: corner markers → homography, barcode → takeoff rep / ms since
      takeoff / bird position / flags, random-dot focus strip → where the lens focused.
    - Cached per file in `bird_cache.json`; re-runs only decode new files. ~5000 files take about 4 min at -j16
      (see docs/AF-SPEEDUP.md; the pre-speed-up version is byte-identical in output but about 7× slower).
-2. `python3 af_sim2.py cr3/<batch>/bird_frames.csv [--from R52_x --to R52_y]` — bird-sim2 (code_fmt 5)
+2. `python3 core/af_sim2.py cr3/<batch>/bird_frames.csv [--from R52_x --to R52_y]` — bird-sim2 (code_fmt 5)
    per-takeoff tables: box on bird, first loss, freeze, box lag, in focus, depth lag, reversals, hover, hold mode.
-3. `python3 af_compare.py ...` — older bird-sim straight takeoffs, twig crossings (`--twig-occl`).
+3. `python3 core/af_compare.py ...` — older bird-sim straight takeoffs, twig crossings (`--twig-occl`).
 4. Read the scripts' docstrings before relying on a column.
 
 ## Key columns of bird_frames.csv
