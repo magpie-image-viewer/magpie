@@ -259,7 +259,7 @@ static void test_mask_deterministic_isa() {
     YOLO mask when the finder rejects everything)
   - `yolo_region_mask(sub, R, sc, shape) -> bool array` (YOLO box mask rasterised to the region grid)
   - `pack_mask(mask_full_bbox_bool, x0, y0) -> str` / `unpack_mask(s) -> (x0, y0, x1, y1, bool array full-res)`
-    (≤ 128 cells on the long side, cells >= 2 px; `"x0,y0,x1,y1,gw,gh,<base64 packbits>"`)
+    (≤ 256 cells on the long side, cells >= 2 px; `"x0,y0,x1,y1,gw,gh,<base64 of zlib(packbits)>"`; changed from 128 cells uncompressed during Task 5: 24 px cells lost thin parts of large masks)
   - `mask_features(gray, R0, mask_full, iso, debug=False) -> dict(sm_es_c50_best, ..., sm_zone 'x0,y0,x1,y1', sm_ms)`
 - [ ] Test script `analysis-scripts/viewer/subject_cpu_test.py`: pack/unpack round trip, camera on a set
   crop equals `tools/subject/run.py` masks (main_m2), mask_features on a box mask ~ cpp box features.
