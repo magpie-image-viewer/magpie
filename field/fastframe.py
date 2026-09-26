@@ -110,6 +110,7 @@ def analyse(path, tile_dir=None, box_measure=None, classify=None):
                time=e.get('SubSecDateTimeOriginal'), img_w=W, img_h=H, n_af=int(e.get('ValidAFPoints') or 0),
                fd_mm=fd, fd_src=fd_src, fd_lo=e.get('FocusDistanceLower'), fd_hi=e.get('FocusDistanceUpper'),
                fl=e.get('FocalLength'), fnum=e.get('FNumber'), exp_s=e.get('ExposureTime'), iso=e.get('ISO'),
+               expcomp=e.get('ExposureCompensation'),
                roll=e.get('RollAngle'), pitch=e.get('PitchAngle'), ev=e.get('MeasuredEV'),
                seq=e.get('SequenceNumber'), rawburst=e.get('RawBurstImageNum'),
                setting=meta.settings_key(e), servo=meta.servo_label(e))

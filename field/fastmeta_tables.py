@@ -1,5 +1,6 @@
 """PrintConv lookup tables for field/fastmeta.py, generated from ExifTool 13.59 Image::ExifTool::Canon
-(analysis-scripts/pyopt/fastmeta_tables.pl; 13.59 adds RFLensType 329). A raw value missing here makes fastmeta fall
+(analysis-scripts/pyopt/fastmeta_tables.pl; 13.59 adds RFLensType 329; Quality, MeteringMode, CanonExposureMode and WhiteBalance for the
+viewer's EXIF readout). A raw value missing here makes fastmeta fall
 back to exiftool."""
 
 T = {
@@ -24,4 +25,8 @@ T = {
     'Orientation': {1: "Horizontal (normal)", 2: "Mirror horizontal", 3: "Rotate 180", 4: "Mirror vertical", 5: "Mirror horizontal and rotate 270 CW", 6: "Rotate 90 CW", 7: "Mirror horizontal and rotate 90 CW", 8: "Rotate 270 CW"},
     'HighISONoiseReduction': {0: "Standard", 1: "Low", 2: "Strong", 3: "Off"},
     'PictureStyle': {0: "None", 1: "Standard", 2: "Portrait", 3: "High Saturation", 4: "Adobe RGB", 5: "Low Saturation", 6: "CM Set 1", 7: "CM Set 2", 33: "User Def. 1", 34: "User Def. 2", 35: "User Def. 3", 65: "PC 1", 66: "PC 2", 67: "PC 3", 129: "Standard", 130: "Portrait", 131: "Landscape", 132: "Neutral", 133: "Faithful", 134: "Monochrome", 135: "Auto", 136: "Fine Detail", 255: "n/a", 65535: "n/a"},
+    'Quality': {-1: "n/a", 1: "Economy", 2: "Normal", 3: "Fine", 4: "RAW", 5: "Superfine", 7: "CRAW", 130: "Light (RAW)", 131: "Standard (RAW)"},
+    'MeteringMode': {0: "Default", 1: "Spot", 2: "Average", 3: "Evaluative", 4: "Partial", 5: "Center-weighted average"},
+    'CanonExposureMode': {0: "Easy", 1: "Program AE", 2: "Shutter speed priority AE", 3: "Aperture-priority AE", 4: "Manual", 5: "Depth-of-field AE", 6: "M-Dep", 7: "Bulb", 8: "Flexible-priority AE"},
+    'WhiteBalance': {0: "Auto", 1: "Daylight", 2: "Cloudy", 3: "Tungsten", 4: "Fluorescent", 5: "Flash", 6: "Custom", 7: "Black & White", 8: "Shade", 9: "Manual Temperature (Kelvin)", 10: "PC Set1", 11: "PC Set2", 12: "PC Set3", 14: "Daylight Fluorescent", 15: "Custom 1", 16: "Custom 2", 17: "Underwater", 18: "Custom 3", 19: "Custom 4", 20: "PC Set4", 21: "PC Set5", 23: "Auto (ambience priority)"},
 }

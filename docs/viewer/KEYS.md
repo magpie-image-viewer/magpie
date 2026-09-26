@@ -24,6 +24,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | Home / End | First / last frame. |
 | `a` | AF box overlay on or off. |
 | `p` | In-focus points overlay on or off. |
+| `e` | EXIF readout in the top-left corner of the image (viewer) and of the preview (browse mode). Cycles off → basic (file, capture time, frame in burst) → shooting (+ focal length, shutter, aperture, ISO, exposure compensation, lens, body) → settings (+ exposure mode, metering, white balance, drive, shutter type, IS, quality, AF mode, area, subject, Servo case, picture style, noise reduction) → off. Remembered. See [USER-GUIDE.md](USER-GUIDE.md#the-exif-readout). |
 | `h` | Show or hide the focus scores (blind rating). |
 | `m` | Rating mode: switch between *AF box* and *Subject* (remembered; see [USER-GUIDE.md](USER-GUIDE.md#rating-mode-and-subject-source)). |
 | `s` | Subject source: the next one of *Camera*, *YOLO*, *Hybrid* that is available (remembered). Greyed sources are skipped. |
@@ -120,4 +121,4 @@ Typing in the name field works normally, including the letter `c`. Keys are igno
 The help table in `viewer/index.html` (`#help`) omits some bindings:
 
 - The viewer table does not list Enter (back to browse mode), `h`, Home/End or Shift+B, although they all work in viewer mode.
-- It writes letters in upper case (`A / P`, `F`, `Z / X / 0`, `L`, `I`, `H`, `C`, `R / Shift+R`, `V`, `M / S`), but the bindings are for lower case. Only `c`/`C` and `n`/`N` in the copy dialog accept both.
+- It writes letters in upper case (`A / P`, `E`, `F`, `Z / X / 0`, `L`, `I`, `H`, `C`, `R / Shift+R`, `V`, `M / S`), but the bindings are for lower case. Only `c`/`C` and `n`/`N` in the copy dialog accept both.

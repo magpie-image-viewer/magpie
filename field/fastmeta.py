@@ -153,6 +153,8 @@ def meta(head, strict=True):
         out['FNumber'] = _num(_rational(exif[0x829d], bo2))
     if 0x8827 in exif:
         out['ISO'] = struct.unpack_from(bo2 + 'H', exif[0x8827][2])[0]
+    if 0x9204 in exif:                              # ExifIFD ExposureCompensation (signed rational, EV)
+        out['ExposureCompensation'] = _num(_rational(exif[0x9204], bo2, signed=True))
     if 0x9003 in exif:
         dto = _ascii(exif[0x9003])
         sub = _ascii(exif[0x9291]) if 0x9291 in exif else ''
@@ -169,10 +171,16 @@ def meta(head, strict=True):
     # one; a Priority 0 tag is only stored when the tag is still absent)
     cs = _arr(mn[0x0001], bo, 'h') if _valid(mn, 0x0001, bo) else None
     if cs is not None:
+        if len(cs) > 3:
+            out['Quality'] = look('Quality', cs[3])
         if len(cs) > 5:
             out['ContinuousDrive'] = look('ContinuousDrive', cs[5])
         if len(cs) > 7:
             out['FocusMode'] = look('FocusMode', cs[7])
+        if len(cs) > 17:
+            out['MeteringMode'] = look('MeteringMode', cs[17])
+        if len(cs) > 20:
+            out['CanonExposureMode'] = look('CanonExposureMode', cs[20])
         if len(cs) > 15 and cs[15] != 0x7fff:
             out['Sharpness'] = _sharpness(cs[15])
         if len(cs) > 34 and cs[34] != -1:           # RawConv: -1 = not reported
@@ -186,6 +194,8 @@ def meta(head, strict=True):
     if si is not None:
         if len(si) > 3:
             out['MeasuredEV'] = _num(si[3] / 32 + 5)
+        if len(si) > 7:
+            out['WhiteBalance'] = look('WhiteBalance', si[7])
         if len(si) > 9:
             out['SequenceNumber'] = si[9]
         siu = _arr(mn[0x0004], bo, 'H')

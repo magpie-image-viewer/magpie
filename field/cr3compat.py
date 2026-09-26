@@ -107,7 +107,8 @@ META_KEYS = ('Model', 'LensModel', 'FocusMode', 'ShutterMode', 'AFAreaMode', 'Su
              'WholeAreaTracking', 'ServoAFCharacteristics', 'CaseAutoSetting', 'AFTrackingSensitivity',
              'AFAccelDecelTracking', 'SubjectSwitching', 'AIServoFirstImage', 'AIServoSecondImage',
              'ActionPriority', 'InitialAFPointInServo', 'ImageStabilization', 'Orientation', 'PictureStyle',
-             'Sharpness', 'HighISONoiseReduction', 'ContinuousDrive')
+             'Sharpness', 'HighISONoiseReduction', 'ContinuousDrive', 'CanonExposureMode', 'MeteringMode',
+             'WhiteBalance', 'Quality')
 
 
 def meta_row(path, err):
@@ -142,7 +143,8 @@ def meta_row(path, err):
             row[k] = e[k]
     fd, fd_src = meta.focus_mm(e)
     row.update(time=e.get('SubSecDateTimeOriginal'), fl=e.get('FocalLength'), fnum=e.get('FNumber'),
-               exp_s=e.get('ExposureTime'), iso=e.get('ISO'), roll=e.get('RollAngle'), pitch=e.get('PitchAngle'),
+               exp_s=e.get('ExposureTime'), iso=e.get('ISO'), expcomp=e.get('ExposureCompensation'),
+               roll=e.get('RollAngle'), pitch=e.get('PitchAngle'),
                n_af=int(e.get('ValidAFPoints') or 0), fd_mm=None if math.isnan(fd) else fd, fd_src=fd_src,
                fd_lo=e.get('FocusDistanceLower'), fd_hi=e.get('FocusDistanceUpper'),
                setting=meta.settings_key(e), servo=meta.servo_label(e))
@@ -341,7 +343,7 @@ def work(p):
 
 
 FRAME_KEYS = ('note', 'hdr', 'meta_src', 'time', 'af_mode', 'af_boxes', 'focus_pts', 'af_in_focus', 'n_af', 'img_w',
-              'img_h', 'fl', 'fnum', 'exp_s', 'iso', 'roll', 'pitch', 'fd_mm', 'fd_src', 'fd_lo', 'fd_hi', 'setting',
+              'img_h', 'fl', 'fnum', 'exp_s', 'iso', 'expcomp', 'roll', 'pitch', 'fd_mm', 'fd_src', 'fd_lo', 'fd_hi', 'setting',
               'servo') + META_KEYS
 
 
