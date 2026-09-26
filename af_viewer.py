@@ -1486,6 +1486,10 @@ class H(BaseHTTPRequestHandler):
                 return self.send(404, 'the file changed; reload the view', 'text/plain')
         row = STORE.cache.get(s)
         backend = (row or {}).get('box_backend') or ('numpy' if row else STORE.box['name'])
+        if path == '/api/libview' and q.get('blind') == '1':
+            # the layers and features hint at the band, so the view stays closed while scores are hidden
+            return self.json(dict(unavailable='hidden while scores are hidden (blind rating)', blind=True,
+                                  backend=backend))
         if row is None or 'error' in row:
             msg = 'not analysed yet' if row is None else 'the analysis could not read this frame'
             return self.json(dict(unavailable=msg, backend=backend, retry=row is None))

@@ -359,7 +359,7 @@ A folder whose path contains `blind` (any case) always opens with scores hidden,
 
 Ratings given with scores hidden cannot be biased by the band, so they are the most useful for checking the model. `refit.py` reports them separately.
 
-Hidden mode does not hide everything. The [library view](#the-library-view) still shows the measurements (but not the score). The filters still select by band and rank, and B, Shift+B and a click on a burst header still jump to the best frame. If you want truly blind ratings, leave the filter on *All frames* (or *tracked, not rated*) and do not use those jumps.
+Hidden mode does not hide everything. The [library view](#the-library-view) stays closed while scores are hidden, but the filters still select by band and rank, and B, Shift+B and a click on a burst header still jump to the best frame. If you want truly blind ratings, leave the filter on *All frames* (or *tracked, not rated*) and do not use those jumps.
 
 ## The filmstrip
 
@@ -492,7 +492,7 @@ Move the mouse over the crop to read the image position, the tile under the curs
 
 **On image.** *On image* draws the same layers on the main image, so they follow zoom, pan and rotation exactly. Press F for 100 % on the AF box, or zoom with the wheel. *Details* shows or hides the explanation column, which then floats at the right of the image.
 
-**Hidden scores.** While scores are hidden (H), the *Why this score* block is replaced by a note, and the server leaves `p`, the band and the terms out of its answer. The layers and the other sections still show what the library measured: steep, well-covered tiles still suggest a sharp frame. Close the view while you rate blind if that matters.
+**Hidden scores.** While scores are hidden (H), the view shows only a note and the server returns no measurements: the layers would hint at the band (steep, well-covered tiles suggest a sharp frame). Show scores (H) to open it.
 
 **When there is no view.** The view explains why it has nothing to show: the frame is not analysed yet (the view appears when the analysis reaches it), the frame has no subject box (for example in-focus points only), or the C++ library or its debug API is missing. The last message names the backend that computed the frame's box features instead.
 

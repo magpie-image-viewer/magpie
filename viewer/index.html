@@ -1804,12 +1804,13 @@ function lvRender() {
   $('#libview .lvs').innerHTML = lvSide(d);
   if (!d) lvMsg('loading…');
   else if (d.error) lvMsg(d.error, true);
-  else if (d.unavailable) lvMsg(lvWhy(d), !d.retry);
+  else if (d.unavailable) lvMsg(lvWhy(d), !d.retry && !d.blind);
   else if (LV.path === bsPath()) lvMsg('');
   lvDraw();
 }
 function lvWhy(d) {
   if (d.retry) return 'Not analysed yet: the view appears when the analysis reaches this frame.';
+  if (d.blind) return 'Hidden while scores are hidden (blind rating): the layers would hint at the band. Show scores to open it.';
   const src = `Box features here: ${d.backend || 'numpy'} backend.`;
   if (d.library === false) return `Needs the C++ library: ${d.unavailable}. ${src}`;
   return `No library view for this frame: ${d.unavailable}. ${src}`;
