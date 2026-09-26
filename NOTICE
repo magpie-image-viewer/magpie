@@ -1,0 +1,101 @@
+r52
+Copyright (C) 2026 Yaraslau Furman
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version. The full text is in the file LICENSE.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+The whole repository, including core/, analysis-scripts/, test-pages/ and the
+documentation, is covered by this license unless a file says otherwise.
+
+
+Third-party components
+======================
+
+This repository contains no third-party source code, and it vendors no
+JavaScript or CSS. The programs use the components below at run time. None of
+them is included in this repository; you install them yourself.
+
+Python packages (imported)
+--------------------------
+
+  NumPy           BSD-3-Clause
+  Pillow          MIT-CMU (HPND)
+  pandas          BSD-3-Clause
+  Matplotlib      Matplotlib License (PSF-based, BSD-compatible)
+  simplejpeg      MIT (optional)
+  ONNX Runtime    MIT (optional; onnxruntime and its GPU variants)
+  ncnn            BSD-3-Clause (optional)
+
+All of these are compatible with GPL-3.0-or-later.
+
+Native libraries (loaded with ctypes)
+-------------------------------------
+
+  libjpeg-turbo   IJG License, BSD-3-Clause and zlib License
+  r52-sharplib    GPL-3.0-or-later, by the same author (optional; separate
+                  repository)
+  field/native    r52fa and r52fb, part of this repository (GPL-3.0-or-later)
+
+External programs (run as separate processes)
+---------------------------------------------
+
+  ExifTool        by Phil Harvey; the same terms as Perl itself (Artistic
+                  License 1.0 or GPL-1.0-or-later)
+  FFmpeg          LGPL-2.1-or-later, or GPL-2.0-or-later depending on the build
+                  (optional)
+
+Data derived from ExifTool
+--------------------------
+
+field/fastmeta_tables.py holds value-to-text lookup tables (PrintConv) that
+were generated from the Image::ExifTool::Canon module of ExifTool 13.59 by
+analysis-scripts/pyopt/fastmeta_tables.pl. ExifTool is free software; you can
+redistribute it and/or modify it under the same terms as Perl itself, which
+includes the GNU General Public License, version 1 or any later version. The
+tables are used here under that GPL option, and are distributed as part of
+this program under GPL-3.0-or-later. ExifTool is Copyright 2003-2026 Phil
+Harvey.
+
+COCO class names
+----------------
+
+field/subject.py lists the 80 class names of the COCO dataset, which the YOLO
+models are trained on. The COCO annotations are licensed under the Creative
+Commons Attribution 4.0 License (CC BY 4.0), by the COCO Consortium.
+
+
+Ultralytics and the YOLO11 model weights
+========================================
+
+The optional subject detector runs a YOLO11 segmentation model. The model
+weights are NOT part of this repository. Ultralytics publishes them under the
+GNU Affero General Public License, version 3 (AGPL-3.0), or under an
+Ultralytics enterprise license. When you download, export or use the weights,
+you do so under the terms Ultralytics offers.
+
+tools/det_export_ncnn.py imports the ultralytics package (AGPL-3.0) and PyTorch
+(BSD-3-Clause) to convert the weights to ncnn files. It is an optional setup
+script; the viewer and af_field.py never import ultralytics. Section 13 of
+GPL-3.0 and section 13 of AGPL-3.0 allow a GPL-3.0 work to be combined with an
+AGPL-3.0 work. When tools/det_export_ncnn.py runs together with ultralytics, the
+combination is subject to the terms of AGPL-3.0 as well.
+
+The inference code in field/subject.py and field/det_backend.py (letterboxing,
+box decoding, non-maximum suppression, mask assembly) is original code written
+for this project. It reads the output of an exported model; it does not
+contain Ultralytics code.
+
+
+Trademarks
+==========
+
+Canon and EOS are trademarks of Canon Inc. This project is not affiliated with
+or endorsed by Canon. Other names are trademarks of their respective owners.
