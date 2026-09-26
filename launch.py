@@ -20,7 +20,10 @@ Each run goes through these steps. Every step can be repeated at no cost: done w
      checkout ../r52-sharplib. With --get-sharplib it clones that checkout first when missing.
   5. Subject detector. It checks for the model files in the models folder (R52_MODELS, else
      $R52_DATA/_models, else <repo>/models) and opens a session the way the viewer does.
-     With --export-models it exports the models first, in a throw-away environment.
+     When no model is there, it offers to get one (asked on a terminal; --get-models says yes).
+     Getting the models downloads the YOLO11 weights and exports the ONNX and ncnn files. The
+     export tools (ultralytics and CPU torch, about 1-2 GB) go into their own environment,
+     $R52_DATA/_venv_yolo_export or <repo>/.venv-yolo-export, so the viewer's environment stays small.
   6. It prints a summary of the backends the viewer will use.
   7. It starts af_viewer.py in the foreground with --box-backend auto and --det-mode fast.
      Ctrl-C stops it.
@@ -323,12 +326,32 @@ def have_model(d):
     return any((d / m).exists() for m in DET_MODELS)
 
 
+def export_venv():
+    data = data_dir()
+    return data / '_venv_yolo_export' if data else REPO / '.venv-yolo-export'
+
+
+def want_models(args, d):
+    """-> True when the launcher should get the detector models into d"""
+    if have_model(d) and (d / 'yolo11m-seg.ncnn.param').exists():
+        return False
+    if args.get_models:
+        return True
+    if have_model(d) or args.no_install or not sys.stdin.isatty():
+        return False
+    note(f'no subject detector model in {d}; without one the viewer has no YOLO or Hybrid subject source')
+    try:
+        ans = input('   Get the YOLO11 models now (downloads the export tools, about 1-2 GB)? [y/N] ')
+    except EOFError:
+        return False
+    return ans.strip().lower() in ('y', 'yes')
+
+
 def export_models(d):
-    """export the ONNX and ncnn models into d with ultralytics in a throw-away environment; -> list of problems"""
-    base = data_dir() or Path(os.environ.get('R52_SCRATCH') or os.environ.get('TMPDIR') or
-                              os.environ.get('TEMP') or '/tmp')
-    venv = base / '_venv_yolo_export'
-    note(f'the export environment is {venv} (ultralytics and torch, about 1-2 GB; delete it after the export)')
+    """download the YOLO11 weights and export the ONNX and ncnn models into d; -> list of problems.
+    ultralytics and torch go into export_venv(), kept for later exports, not into the viewer's environment."""
+    venv = export_venv()
+    note(f'export tools (ultralytics, CPU torch; about 1-2 GB) go into {venv}')
     note('the YOLO11 weights are AGPL-3.0 (or an Ultralytics enterprise license); see NOTICE')
     py = venv_python(venv)
     if not py.exists() and run([sys.executable, '-m', 'venv', venv]) != 0:
@@ -340,6 +363,8 @@ def export_models(d):
             return ['pip could not install ultralytics']
     d.mkdir(parents=True, exist_ok=True)
     problems = []
+    if not (d / EXPORT_PT).exists():     # ultralytics downloads the weights into the working folder
+        run([py, '-c', f'from ultralytics import YOLO; YOLO({EXPORT_PT!r})'], cwd=d)
     if not (d / 'yolo11m-seg.onnx').exists():
         yolo = Path(py).with_name('yolo.exe' if WINDOWS else 'yolo')
         if run([yolo, 'export', f'model={EXPORT_PT}', 'format=onnx', 'imgsz=640', 'dynamic=True'], cwd=d) != 0:
@@ -449,7 +474,7 @@ def summary(res, tools, args, mdir):
     else:
         why = det.get('reason') or det.get('error') or ''
         if not why and not have_model(mdir):
-            why = f'no model in {mdir}; run the launcher with --export-models (docs/getting-started/DETECTOR.md)'
+            why = f'no model in {mdir}; run the launcher with --get-models (docs/getting-started/DETECTOR.md)'
         elif not why:
             why = 'onnxruntime or the model failed to load'
         say(f'   [NO ] subject detector: {why}. The viewer runs without it (AF box and Camera modes).')
@@ -497,8 +522,9 @@ def main():
     ap.add_argument('--portable', action='store_true',
                     help='build field/native without -march=native, for a copy that runs on other CPUs')
     ap.add_argument('--get-sharplib', action='store_true', help=f'clone {SHARPLIB_URL} when the checkout is missing')
-    ap.add_argument('--export-models', action='store_true',
-                    help='export the YOLO11 detector models into the models folder when they are missing')
+    ap.add_argument('--get-models', '--export-models', dest='get_models', action='store_true',
+                    help='download and export the YOLO11 detector models into the models folder when they are '
+                         'missing, without asking')
     ap.add_argument('--no-detector', action='store_true', help='skip the detector: no install, start with --detector off')
     ap.add_argument('--venv', help='virtual environment to use or create (default: see the description)')
     ap.add_argument('--host', default=os.environ.get('R52_HOST', '127.0.0.1'),
@@ -543,10 +569,10 @@ def main():
         note('skipped (--no-detector)')
     else:
         note(f'models folder: {mdir}')
-        if args.export_models and not (have_model(mdir) and (mdir / 'yolo11m-seg.ncnn.param').exists()):
+        if want_models(args, mdir):
             problems += export_models(mdir)
         elif not have_model(mdir):
-            note('no model found; --export-models exports it (see docs/getting-started/DETECTOR.md)')
+            note('no model found; --get-models downloads and exports it (see docs/getting-started/DETECTOR.md)')
 
     step('6. Summary')
     res = probe(py, 'off' if args.no_detector else 'on')

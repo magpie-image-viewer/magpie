@@ -1,87 +1,120 @@
 # Subject detector (optional)
 
-The viewer can find the subject of each frame (people, vehicles and animals) with a YOLO11 segmentation model. The *YOLO* and *Hybrid* subject sources use it; see [USER-GUIDE: Rating mode and subject source](../viewer/USER-GUIDE.md#rating-mode-and-subject-source). Without it, the viewer still works: the *AF box* mode and the *Camera* subject source (which uses r52-sharplib) need no detector.
+The detector finds the subject of each frame (people, vehicles and animals) with a YOLO11 segmentation model. The *YOLO* and *Hybrid* subject sources need it; see [USER-GUIDE: Rating mode and subject source](../viewer/USER-GUIDE.md#rating-mode-and-subject-source).
 
-Turn it off at any time with `--detector off` or `R52_DETECTOR=off`.
+The viewer works without it. The *AF box* mode and the *Camera* subject source (from r52-sharplib) need no detector. To turn the detector off, use `--detector off` or `R52_DETECTOR=off`.
+
+## Quick path: the launcher
+
+```sh
+python3 launch.py --get-models
+```
+
+The launcher does all the steps on this page:
+- It installs onnxruntime and ncnn into the viewer's environment.
+- It downloads the YOLO11 weights (`yolo11m-seg.pt`) and exports the ONNX and ncnn models into your models folder. It skips a file that already exists.
+
+The export needs ultralytics and torch (CPU build, about 1–2 GB). The viewer does not need them, so the launcher installs them into a separate environment: `$R52_DATA/_venv_yolo_export`, or `<repo>/.venv-yolo-export` when `R52_DATA` is not set. The launcher keeps that environment for later exports. You can delete it when you have the models.
+
+Without `--get-models`, the launcher asks on a terminal whether to get the models when it finds none.
+
+The weights come from Ultralytics and are not part of this repository. Their license is AGPL-3.0 (or an Ultralytics enterprise license); see [NOTICE](../../NOTICE).
+
+The sections below do the same by hand.
 
 ## 1. Install a runtime
 
-Into the same Python environment as the viewer:
+Install onnxruntime into the viewer's environment:
 
 ```sh
 python -m pip install -r requirements-viewer.txt onnxruntime
 ```
 
-That runs the model on the CPU. For a GPU, pick one of these instead of plain `onnxruntime`. Install only one onnxruntime package in an environment: they replace each other.
+This runs the model on the CPU. For a GPU, use one of the packages below. Install only one onnxruntime package per environment, because they replace each other.
 
-| Package | Hardware | Notes |
+| Package | Hardware | Status |
 |---|---|---|
 | `onnxruntime` | CPU, any platform | Tested. |
-| `ncnn` (in addition to `onnxruntime`) | any GPU with a Vulkan driver (Mesa RADV, the AMD, Intel or NVIDIA driver) | Tested on Linux. Needs the ncnn model files (step 3). |
+| `ncnn` (in addition to `onnxruntime`) | Any GPU with a Vulkan driver (Mesa RADV, or the AMD, Intel or NVIDIA driver) | Tested on Linux. Needs the ncnn model (step 3). |
 | `onnxruntime-gpu` | NVIDIA (CUDA) | Not tested. |
 | `onnxruntime-directml` | Windows, any DirectX 12 GPU | Not tested. |
 | `onnxruntime-openvino` | Intel CPUs and GPUs | Not tested. |
 
-The detector is never required. Nothing in r52 depends on one GPU vendor.
+No part of r52 depends on one GPU vendor.
 
 ## 2. Get the ONNX model
 
-The model weights are not part of this repository. They come from Ultralytics and are licensed under AGPL-3.0 (or an Ultralytics enterprise license); see [NOTICE](../../NOTICE).
-
-`python3 launch.py --export-models` does the steps of this section and the next one for you: it creates an export environment (`$R52_DATA/_venv_yolo_export`, or one in the temporary folder when `R52_DATA` is not set; about 1 to 2 GB, delete it afterwards), installs CPU torch and ultralytics into it and writes the ONNX and ncnn models into your models folder. It skips a model that already exists. The manual steps follow.
-
-Export the model with a dynamic input size. Do this in a separate, throw-away environment, because ultralytics pulls in torch. `<scratch>` is any folder outside the repository:
+Make an environment for the export tools. Keep it apart from the viewer's environment, because ultralytics pulls in torch. `.venv-yolo-export` in the repository works; git ignores it:
 
 ```sh
-python -m venv <scratch>/yolo-export
-<scratch>/yolo-export/bin/python -m pip install ultralytics
-<scratch>/yolo-export/bin/yolo export model=yolo11m-seg.pt format=onnx imgsz=640 dynamic=True
+python -m venv .venv-yolo-export
+.venv-yolo-export/bin/python -m pip install ultralytics
 ```
 
-`yolo` downloads `yolo11m-seg.pt` on first use. Put the resulting `yolo11m-seg.onnx` into your models folder: `$R52_MODELS`, which defaults to `$R52_DATA/_models`, or `<repo>/models` when `R52_DATA` is not set. `models/` is ignored by git.
+On Windows, the programs are in `.venv-yolo-export\Scripts\`, not in `.venv-yolo-export/bin/`.
 
-The detector looks for `yolo11m-seg.onnx`, then `yolo11m_dyn640.onnx`, then `yolo11m.onnx`. Set `R52_SUBJECT_MODEL` to use another file name or a full path.
-
-## 3. Optional: ncnn model for the Vulkan GPU path
+Go to your models folder and export the model with a dynamic input size:
 
 ```sh
-<scratch>/yolo-export/bin/python tools/det_export_ncnn.py /path/to/yolo11m-seg.pt --out "$R52_MODELS"
+cd "$R52_MODELS"
+<repo>/.venv-yolo-export/bin/yolo export model=yolo11m-seg.pt format=onnx imgsz=640 dynamic=True
 ```
 
-It writes `yolo11m-seg.ncnn.param` and `yolo11m-seg.ncnn.bin` next to the ONNX model and never overwrites files. CPU torch is enough. Do not use a plain `yolo export format=ncnn`: that export fixes the input at 640 x 640, and the detector feeds it regions of other shapes.
+`yolo` downloads `yolo11m-seg.pt` into the current folder on first use and writes `yolo11m-seg.onnx` next to it.
 
-With the `ncnn` package installed and the files in place, the detector uses ncnn automatically (`R52_DET_BACKEND=auto`). Set `R52_DET_BACKEND=ncnn` to see on stderr why it falls back to onnxruntime, or `R52_DET_BACKEND=ort` to skip ncnn.
+The models folder is `R52_MODELS`. The default is `$R52_DATA/_models`, or `<repo>/models` when `R52_DATA` is not set. Git ignores `models/`.
+
+The detector uses the first file it finds: `yolo11m-seg.onnx`, `yolo11m_dyn640.onnx`, `yolo11m.onnx`. To use another file, set `R52_SUBJECT_MODEL` to its name or full path.
+
+## 3. Optional: ncnn model for the Vulkan GPU
+
+Run this in the models folder:
+
+```sh
+<repo>/.venv-yolo-export/bin/python <repo>/tools/det_export_ncnn.py yolo11m-seg.pt --out .
+```
+
+It writes `yolo11m-seg.ncnn.param` and `yolo11m-seg.ncnn.bin` and never overwrites files. CPU torch is enough.
+
+Do not use a plain `yolo export format=ncnn`. That export fixes the input at 640 × 640, but the detector feeds it regions of other shapes.
+
+When the `ncnn` package and the files are in place, the detector uses ncnn (`R52_DET_BACKEND=auto`, the default). `R52_DET_BACKEND=ncnn` does the same, and prints on stderr why it falls back to onnxruntime. `R52_DET_BACKEND=ort` skips ncnn.
 
 ## 4. Check
+
+From the repository folder:
 
 ```sh
 python -c "from field import subject; print(subject.available())"
 ```
 
-The viewer's start-up log names the backend and model it uses.
+`True` means the detector works. The viewer's start-up log names the backend and the model it uses.
 
 ## Detector modes
 
 | Mode | Engine | Notes |
 |---|---|---|
 | `fast` (default) | ncnn in fp16 on the GPU. Without an ncnn GPU: onnxruntime, with the INT8 model `yolo11m-seg_int8_mmx.onnx` when it is in the models folder. | A few focus bands differ from `exact`. |
-| `exact` | ncnn in fp32 on the GPU, or fp32 onnxruntime on the CPU. | Use it for data you compare with ratings. |
+| `exact` | ncnn in fp32 on the GPU, or onnxruntime in fp32 on the CPU. | Use it for data you compare with ratings. |
 
-Choose the mode with `--det-mode fast|exact` or `R52_DET_MODE`. The viewer saves the choice. Explicit `R52_NCNN_FP16` and `R52_SUBJECT_MODEL` settings win over the mode. This repository contains no script that makes the INT8 model; without it, `fast` mode on the CPU uses the fp32 model.
+Choose the mode with `--det-mode fast|exact` or `R52_DET_MODE`. The viewer saves the choice. `R52_NCNN_FP16` and `R52_SUBJECT_MODEL`, when set, win over the mode.
 
-`--det-jobs N` sets how many detector workers run (default 8 with a shared ncnn GPU session, 2 with ncnn, else the CPU count minus 2). `--det-jobs 0` stops new detector work but keeps stored results.
+This repository has no script that makes the INT8 model. Without it, `fast` mode on the CPU uses the fp32 model.
+
+`--det-jobs N` sets the number of detector workers. The default is 8 with a shared ncnn GPU session, 2 with ncnn, else the CPU count minus 2. `--det-jobs 0` stops new detector work; the viewer still uses stored results.
 
 ## Which subjects
 
-By default the detector looks for the COCO classes person, the vehicles (bicycle to boat) and the animals (bird to giraffe). Set `R52_SUBJECT_CLASSES` to a comma-separated list of COCO class ids or names to narrow it, for example `R52_SUBJECT_CLASSES=bird`.
+By default the detector looks for these COCO classes: person, the vehicles (bicycle to boat) and the animals (bird to giraffe). To narrow the list, set `R52_SUBJECT_CLASSES` to COCO class ids or names, separated by commas. Example: `R52_SUBJECT_CLASSES=bird`.
 
-All detector variables are listed in [CONFIGURATION.md](CONFIGURATION.md#subject-detector).
+[CONFIGURATION.md](CONFIGURATION.md#subject-detector) lists all detector variables.
 
-## Windows example
+## Windows
+
+The launcher works the same way on Windows:
 
 ```powershell
-py -3.14 -m venv D:\venvs\r52det
-D:\venvs\r52det\Scripts\python -m pip install -r requirements-viewer.txt onnxruntime-directml
-$env:R52_MODELS = "D:\r52\_models"
-D:\venvs\r52det\Scripts\python af_viewer.py D:\photos\cr3 --host 127.0.0.1
+py -3.14 launch.py --get-models D:\photos\cr3
 ```
+
+For a DirectX 12 GPU, install `onnxruntime-directml` into the viewer's environment before you run the launcher. The launcher installs plain `onnxruntime` only when no onnxruntime package is there.

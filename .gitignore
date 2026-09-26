@@ -39,6 +39,7 @@ analysis-scripts/**/*.mp4
 __pycache__/
 *.pyc
 .venv/
+.venv-yolo-export/
 venv/
 .env
 *.log

@@ -34,7 +34,7 @@ Each run goes through these steps. A step that is already done costs next to not
 2. **System tools.** It checks libjpeg-turbo (required, section 3), exiftool (recommended, section 2), cmake and a C/C++ compiler, and prints the install command for your system when one is missing.
 3. **Compiled kernels.** It builds `field/native` (`libr52fa`, `libr52fb`; section 6a) with cmake.
 4. **C++ sharpness library.** It builds `r52-sharplib` (section 6b) from `R52_SHARPLIB` or the sibling checkout `../r52-sharplib`. `--get-sharplib` clones that checkout first when it is missing.
-5. **Subject detector.** It looks for the model files (section 6) and opens a session the way the viewer does. `--export-models` exports missing models first, in a throw-away environment.
+5. **Subject detector.** It looks for the model files (section 6) and opens a session the way the viewer does. When no model is found, it asks whether to get one; `--get-models` gets it without asking. Getting the models downloads the YOLO11 weights and exports the ONNX and ncnn files. The export tools (ultralytics and CPU torch, about 1–2 GB) go into their own environment, `$R52_DATA/_venv_yolo_export` or `<repo>/.venv-yolo-export`, so the viewer's environment stays small. The launcher keeps that environment for later exports.
 6. It prints which backend the viewer will use for each part, and what to do to get a faster one.
 7. It starts `af_viewer.py` with `--box-backend auto --det-mode fast`.
 
@@ -42,6 +42,8 @@ Each run goes through these steps. A step that is already done costs next to not
 - `--check-only` runs the setup and prints the summary without starting the viewer.
 - `--no-install` and `--no-build` skip the package install and the builds.
 - `--portable` builds `field/native` without `-march=native`, for a copy that runs on other CPUs.
+- `--get-sharplib` clones `r52-sharplib` when the checkout is missing.
+- `--get-models` gets the detector models without asking (step 5). `--export-models` is an older name for it.
 - `--no-detector` skips the detector: no install, and the viewer starts with `--detector off`.
 - `--venv DIR` uses or creates that virtual environment.
 - `--host`, `--port` and `--state-dir` are passed to the viewer. `--lan` serves the whole local network (`--host 0.0.0.0`); the default is `127.0.0.1`, this computer only.
@@ -217,7 +219,7 @@ Other GPU options measured and not used:
 
 **Models.** The model files live in the models folder: `R52_MODELS`, by default `$R52_DATA/_models` when `R52_DATA` is set, else `<repo>/models`. They are not in the repository (`.gitignore` excludes them).
 - The default is `yolo11m-seg.onnx`, the segmentation model. `yolo11m_dyn640.onnx` and `yolo11m.onnx` (detection only, no mask) are the fallbacks, used in that order.
-- `python3 launch.py --export-models` exports the missing ONNX and ncnn models into the models folder, in a throw-away environment.
+- `python3 launch.py --get-models` downloads the weights and exports the missing ONNX and ncnn models into the models folder (section 0, step 5).
 - To export a model by hand: `pip install ultralytics`, then `yolo export model=yolo11m-seg.pt format=onnx imgsz=640 dynamic=True`. Put the `.onnx` file in the models folder.
 
 **Environment variables**
