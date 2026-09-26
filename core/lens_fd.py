@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Lens-reported focus distance per still (Canon maker-note tag 0x4058), for
 the lens-trace metrics of af_reversal.py.
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Compare Servo AF settings on bird-sim2.html stills (af_bird.py output), per takeoff, with bootstrap CIs.
 
 usage: python3 core/af_sim2.py DIR/bird_frames.csv [MORE.csv ...] [--from R52_0001] [--to R52_9999]

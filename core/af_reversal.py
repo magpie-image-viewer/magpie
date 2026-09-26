@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Focus lag after the bird turns in depth (near-side turns), compared between
 settings, from af_bird.py's *_frames.csv (bird-sim2, code_fmt 5).
 

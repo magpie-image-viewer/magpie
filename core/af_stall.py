@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Depth-stall labels per takeoff and the stall-rate test between two settings
 (the batch 14 "dart stall" test), from af_bird.py's *_frames.csv (bird-sim2,
 code_fmt 5).

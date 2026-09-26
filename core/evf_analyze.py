@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Analyse a phone slow-motion clip of the EVF looking at evf-clock.html.
 
 Per phone frame: position of the lit run's leading edge (in laptop refreshes,

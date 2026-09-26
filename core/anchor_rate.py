@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Blind rating page for the user's own anchor ratings of bird sharpness.
 
 usage: python3 core/anchor_rate.py ITEMS_DIR RATINGS_CSV [--port 8053] [--host 0.0.0.0]

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Per-takeoff depth-tracking metrics and a settings comparison for the
 bird-sim2 erratic flights (code_fmt 5), from af_bird.py's *_frames.csv.
 

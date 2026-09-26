@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Statistics helpers shared by the settings-comparison tools (af_depth, af_stall,
 af_twig, af_reversal).
 

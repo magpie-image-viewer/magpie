@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Compare Servo AF settings from af_bird.py output, per takeoff, with bootstrap CIs.
 
 usage: python3 core/af_compare.py PREFIX_frames.csv [MORE_frames.csv ...] [--from R52_4860] [--to R52_6525] [--scene3] [--depth] [--twig-occl 0.4]

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Twig-crossing test between two settings: does the AF box stay on the bird
 through a foreground twig? From af_bird.py's *_frames.csv (bird-sim.html or
 bird-sim2.html with twigs=1).

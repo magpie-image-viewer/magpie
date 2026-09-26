@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Analyse R5 II stills of bird-sim.html: AF box vs. ground-truth bird per frame.
 
 usage: python3 core/af_bird.py DIR_OR_FILE... [--out PREFIX] [--from R52_1400] [--to R52_1500] [--jpg]
