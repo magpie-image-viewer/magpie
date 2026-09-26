@@ -750,6 +750,29 @@ class Cull:
 read_head = cr3.read_head        # CR3 header bytes up to mdat, without the full JPEG
 
 
+# the EXIF readout fields of a frame (viewer/index.html, key E) that older cache rows (before f7 + expcomp) lack:
+# GET /api/exif?p=FILE reads them from the CR3 header (field/fastmeta, under a millisecond) or through exiftool
+# for a JPEG; the page asks once per frame and only when the frame's row does not carry them
+EXIF_KEYS = {'expcomp': 'ExposureCompensation', 'CanonExposureMode': 'CanonExposureMode', 'MeteringMode': 'MeteringMode',
+             'WhiteBalance': 'WhiteBalance', 'Quality': 'Quality', 'time': 'SubSecDateTimeOriginal',
+             'fl': 'FocalLength', 'fnum': 'FNumber', 'exp_s': 'ExposureTime', 'iso': 'ISO', 'LensModel': 'LensModel',
+             'Model': 'Model', 'ShutterMode': 'ShutterMode', 'ContinuousDrive': 'ContinuousDrive',
+             'ImageStabilization': 'ImageStabilization', 'PictureStyle': 'PictureStyle',
+             'HighISONoiseReduction': 'HighISONoiseReduction'}
+
+
+def exif_fields(path):
+    """the EXIF_KEYS of one frame as the frame rows name them (missing tags left out)"""
+    from field import fastmeta, meta
+    if path.lower().endswith(('.jpg', '.jpeg')):
+        if frame._ET is None:
+            frame._ET = meta.ExifTool()             # OSError without exiftool: the handler answers 500
+        e = frame._ET.meta_file(path)
+    else:
+        e, _ = fastmeta.get(None, os.path.basename(path), cr3.read_head(path))
+    return {k: e[t] for k, t in EXIF_KEYS.items() if e.get(t) is not None}
+
+
 def preview_bytes(path):
     """-> ~1620x1080 JPEG (CR3 PRVW box, or a reduced in-camera JPEG). A CR3 without a JPEG preview (HDR PQ:
     HEVC images) gets its HEVC preview decoded by ffmpeg when available, else a placeholder that says why"""
@@ -1301,6 +1324,7 @@ CULL = None
 SCALE = BlurScale()
 THUMBS = LRU(6000)
 PRVWS = LRU(300)
+EXIFS = LRU(2000)                   # EXIF readout fields of frames whose cache rows predate them (GET /api/exif)
 LIBVIEW = libview.Cache()           # library-view results of the last few frames (GET /api/libview)
 
 
@@ -1387,6 +1411,11 @@ class H(BaseHTTPRequestHandler):
                 if q.get('d') and not d:
                     return self.json(dict(error='not under a root'), 403)
                 return self.json(dict(CULL.info(), files=CULL.culls(d)))
+            if u.path == '/api/exif':
+                p = STORE.allowed(q.get('p'))
+                if not p:
+                    return self.json(dict(error='not under a root'), 403)
+                return self.json(EXIFS.get(sig(p), lambda: exif_fields(p)))
             if u.path in ('/api/thumb', '/api/prvw', '/api/full'):
                 p = STORE.allowed(q.get('p'))
                 if not p:

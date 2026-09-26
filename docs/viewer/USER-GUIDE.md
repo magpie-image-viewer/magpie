@@ -7,6 +7,7 @@ This guide covers everyday use of `af_viewer.py`. Every behaviour described here
 - [Starting the viewer](#starting-the-viewer)
 - [Browse mode and viewer mode](#browse-mode-and-viewer-mode)
 - [The AF overlay](#the-af-overlay)
+- [The EXIF readout](#the-exif-readout)
 - [The AF panel](#the-af-panel)
 - [Focus bands](#focus-bands)
 - [Best of burst and burst headers](#best-of-burst-and-burst-headers)
@@ -126,7 +127,7 @@ Arrow keys move the selection. Up and down move to the thumbnail visually above 
 
 ![Viewer mode with the AF panel and the filmstrip](img/viewer-mode.png)
 
-The viewer fills the window with the frame, the AF panel on the right (toggle with I) and the filmstrip at the bottom. The top-left line (HUD) shows the file, the zoom (`fit` or a percentage), `preview res` while you look at the preview at a zoom it cannot resolve, the position in the list, `follow AF` when zoomed with follow on, and `copied → FOLDER` if the frame was culled.
+The viewer fills the window with the frame, the AF panel on the right (toggle with I) and the filmstrip at the bottom. The top-left line (HUD) shows the file, the zoom (`fit` or a percentage), `preview res` while you look at the preview at a zoom it cannot resolve, the position in the list, `follow AF` when zoomed with follow on, and `copied → FOLDER` if the frame was culled. Under it, E shows the [EXIF readout](#the-exif-readout).
 
 Images load in two steps (`showFrame`):
 
@@ -172,6 +173,22 @@ Box drawing (`drawFrame`):
 - The label above the box gives the kind, the band (when scores are shown), `FROZEN` when frozen, and the star.
 
 Toolbar toggles: *AF box* (key A) shows or hides the box, *Points* (key P) the in-focus points, and *Labels* the text label in the viewer.
+
+## The EXIF readout
+
+E cycles a small readout in the top-left corner of the image, in the viewer and over the preview in browse mode. It has three levels, and E goes off → basic → shooting → settings → off. The level is remembered across reloads (`afv.exif` in the browser's local storage).
+
+| Level | Lines |
+|---|---|
+| basic | The file name. The capture time to hundredths of a second (`SubSecDateTimeOriginal`), the burst number and the frame's position in it (`frame 3 / 7`). A frame the analysis could not read shows `not analysed` instead of the burst. |
+| shooting | Focal length, shutter speed (`1/1600 s`), aperture, ISO, and the exposure compensation when it is not 0. The lens (`LensModel`) and the body (`Model`). |
+| settings | Exposure mode (`CanonExposureMode`), exposure compensation, metering mode and white balance. Drive mode, shutter type (`ShutterMode`: Electronic, Electronic First Curtain or Mechanical), image stabilization and the raw quality (`CRAW` or `RAW`). The AF mode, AF area, subject to detect, the Servo case (`Case Auto` or `TS`/`AD` values) and whole-area tracking. Picture style, its sharpness and the high-ISO noise reduction. |
+
+Every value comes from the CR3 maker notes that the analysis reads anyway (`field/fastmeta.py`, the frame rows of `/api/folder`), so the readout follows the arrow keys without any request per frame. Frames analysed before the camera-settings tags were added to the cache lack the settings line in their rows; the page then asks `GET /api/exif?p=FILE` once for the frame (under a millisecond on the server) and shows `reading settings…` until the answer arrives. A tag the camera did not write is left out of its line.
+
+The readout is semi-transparent, sits under the HUD, and long lines are cut with an ellipsis rather than wrapped, so it stays small; on the browse preview the settings level is cut short, open the viewer to read it in full.
+
+![Viewer mode with the EXIF readout at the settings level](img/viewer-exif-readout.png)
 
 ## The AF panel
 
