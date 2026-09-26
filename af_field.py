@@ -54,6 +54,11 @@ CACHE_V = 'f7'     # f4: frame rows carry the focus_abs features (fa_*); f5: + o
                    # f7: + bird boundary edge fit fa_s_bf25, fa_s_bfn (fa4)
 DROP = ('gdesc', 'bdesc', 'focus_pts', 'path', 'box_es_dirs')
 
+# box feature columns that burst.analyse reads and a frame without an AF box does not have: added (empty) only
+# when no frame of the folder has them (af_viewer.py applies the same set)
+NOBOX_COLS = dict(mbox='', **{k: float('nan') for k in ('box_es25', 'box_es40', 'box_es60', 'ring_es25', 'ring_es40',
+                                                        'ring_es60', 'box_mb', 'box_lapn', 'ring_lapn')})
+
 
 def find(inputs, jpg=False):
     out = []
@@ -282,6 +287,9 @@ def main():
     df = pd.DataFrame([r for r in rows if 'error' not in r])
     if not len(df):
         sys.exit('nothing decoded')
+    for c, v in NOBOX_COLS.items():                 # a folder where no frame has an AF box (manual focus, bodies
+        if c not in df.columns:                     # that record no AF area) lacks the box feature columns
+            df[c] = v
     fr = B.analyse(df, a.gap)
     bu = B.summarise(fr)
     cols = [c for c in fr.columns if c not in DROP]
