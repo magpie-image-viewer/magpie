@@ -67,6 +67,7 @@ sys.path.insert(0, HERE)
 import af_field                                  # noqa: E402
 from field import boxbackend, burst as B, cppmodel, cr3, cr3compat, focus_abs, frame, tjdec  # noqa: E402
 from field import blurscale                                 # noqa: E402
+from field import libview                                   # noqa: E402
 
 EXT = ('.cr3', '.jpg', '.jpeg')
 CACHE_DIR = os.path.join(HERE, 'field', '_viewer')
@@ -1300,6 +1301,7 @@ CULL = None
 SCALE = BlurScale()
 THUMBS = LRU(6000)
 PRVWS = LRU(300)
+LIBVIEW = libview.Cache()           # library-view results of the last few frames (GET /api/libview)
 
 
 class H(BaseHTTPRequestHandler):
@@ -1365,6 +1367,8 @@ class H(BaseHTTPRequestHandler):
                 return self.json(out)
             if u.path.startswith('/api/scale'):
                 return self.get_scale(u.path, q)
+            if u.path in ('/api/libview', '/api/libview/img'):
+                return self.get_libview(u.path, q)
             if u.path == '/api/ratings':
                 d = STORE.allowed(q.get('d'), want_dir=True)
                 if not d:
@@ -1465,6 +1469,40 @@ class H(BaseHTTPRequestHandler):
                 self.json(dict(error=f'{type(e).__name__}: {e}'), 500)
             except Exception:
                 pass
+
+    def get_libview(self, path, q):
+        """GET /api/libview?p=FILE&blind=0|1: what the C++ sharpness library sees in the frame's AF box (JSON; the
+        layers by URL); GET /api/libview/img?p=FILE&l=LAYER&k=KEY: one layer as PNG (field/libview.py)"""
+        t0 = time.perf_counter()
+        p = STORE.allowed(q.get('p'))
+        if not p:
+            return self.json(dict(error='not under a root'), 403)
+        s = sig(p)
+        key = libview.key_of(s)
+        if path == '/api/libview/img':
+            if q.get('l') not in libview.LAYERS:
+                return self.send(400, 'unknown layer', 'text/plain')
+            if q.get('k') != key:
+                return self.send(404, 'the file changed; reload the view', 'text/plain')
+        row = STORE.cache.get(s)
+        backend = (row or {}).get('box_backend') or ('numpy' if row else STORE.box['name'])
+        if row is None or 'error' in row:
+            msg = 'not analysed yet' if row is None else 'the analysis could not read this frame'
+            return self.json(dict(unavailable=msg, backend=backend, retry=row is None))
+        try:
+            res, cached = LIBVIEW.get(s, lambda: libview.analyse(row, full_bytes(p)))
+        except libview.Unavailable as e:
+            if path == '/api/libview/img':
+                return self.send(404, str(e), 'text/plain')
+            return self.json(dict(unavailable=str(e), backend=backend,
+                                  library=libview.library_status()[0]))
+        if path == '/api/libview/img':
+            return self.send(200, libview.render_layer(res, q['l']), 'image/png', 'private, max-age=3600')
+        out = libview.info(res, q.get('blind') == '1')
+        out.update(file=os.path.basename(p), key=key, backend=backend, cached=cached,
+                   urls={n: f'/api/libview/img?p={quote(p)}&l={n}&k={key}' for n in libview.LAYERS})
+        out['ms'] = dict(out['ms'], server=round(1e3 * (time.perf_counter() - t0), 1))
+        return self.json(out)
 
     def get_scale(self, path, q):
         """GET /api/scale?p=FILE&s=SIZE&blind=0|1: the blur-scale panel for a frame;
