@@ -160,7 +160,8 @@ SUBJECT_BANDS = ('sharp', 'likely', 'unsure', 'soft', 'noedge', 'nosubject', 'no
 
 # the AF-box mode's p_bird coefficients per source (focus_abs.P_COEF form); YOLO keeps focus_abs.P_COEF
 P_COEF_SRC = {
-    # analysis-scripts/focus_abs/subject_mode.py eval, full data (249 rated frames, 2026-09-26)
+    # analysis-scripts/focus_abs/subject_mode.py eval, full data (249 rated frames, 2026-09-26). Camera: the
+    # refit on the c1 masks of the benchmark run gave the same coefficients to 4 decimals.
     'camera': {
         ('bf', 1, 1): (2.5564, 0.6423, -1.4410, -0.7428),
         ('bf', 1, 0): (0.6059, 0.7355, 0.0000, -0.9522),
@@ -171,15 +172,15 @@ P_COEF_SRC = {
         ('bb', 0, 1): (3.9132, 0.0000, -1.6541, -0.9508),
         ('bb', 0, 0): (1.6960, 0.0000, 0.0000, -1.1422),
     },
-    'hybrid': {
-        ('bf', 1, 1): (3.9497, 0.6800, -2.0389, -1.0678),
-        ('bf', 1, 0): (1.2513, 0.7455, 0.0000, -1.4249),
-        ('bf', 0, 1): (5.1214, 0.0000, -2.2469, -1.4485),
-        ('bf', 0, 0): (2.1800, 0.0000, 0.0000, -1.8803),
-        ('bb', 1, 1): (4.0938, 0.7139, -1.9607, -0.9932),
-        ('bb', 1, 0): (1.6028, 0.7969, 0.0000, -1.3314),
-        ('bb', 0, 1): (5.1121, 0.0000, -2.2075, -1.1694),
-        ('bb', 0, 0): (2.3090, 0.0000, 0.0000, -1.5540),
+    'hybrid': {         # Hybrid h2 masks (subject model s2), refitted 2026-09-26
+        ('bf', 1, 1): (3.2841, 0.6211, -1.7517, -0.9486),
+        ('bf', 1, 0): (1.0738, 0.7106, 0.0000, -1.3399),
+        ('bf', 0, 1): (4.4860, 0.0000, -1.9687, -1.3546),
+        ('bf', 0, 0): (2.0165, 0.0000, 0.0000, -1.8068),
+        ('bb', 1, 1): (3.5746, 0.6467, -1.6916, -0.9635),
+        ('bb', 1, 0): (1.4367, 0.7578, 0.0000, -1.2662),
+        ('bb', 0, 1): (4.6605, 0.0000, -1.9545, -1.1735),
+        ('bb', 0, 0): (2.1684, 0.0000, 0.0000, -1.5009),
     },
 }
 # the Subject mode's logistic per source: p = logistic(b0 + b_c * es_c50 + b_n * es_n50 + b_ob * ob_q25) on the
@@ -188,19 +189,18 @@ P_COEF_SRC = {
 # sharpest 3 x 3-tile zone (the earlier model, SM_V m2); 'raw': all tiles without rejection.
 SUBJECT_VARIANT = 'all'
 SUBJECT_COEF = {
-    # PROVISIONAL (2026-09-26): fitted on UNRATED frames only, against the pseudo-label "the source's AF-box
-    # band passes" on frames whose AF box sits on that source's subject (110 Camera, 48 YOLO, 47 Hybrid
-    # frames), on the m3 features with the library's default occluder rejection. The user's ratings were not
-    # used. Refit on the rated frames with analysis-scripts/focus_abs/subject_mode.py (smgrid --zone 3
-    # --cover 0.5, then eval --sm), which prints the snippet for this dict. The coefficients of the earlier
-    # sharpest-zone model (variant 'best', 249 rated frames) were camera b0=-2.37613 b_c=81.52989
-    # b_n=-73.96744 b_ob=-1.45822 b_miss=-7.24403; yolo 0.16333 73.75315 -73.39026 -2.15871 -11.51697;
-    # hybrid 0.01195 77.63511 -74.97726 -2.39751 -12.26141.
-    'camera': dict(b0=-14.32995, b_c=45.22606, b_n=31.47497, b_ob=-1.64494, b_miss=-1.76628),
-    'yolo': dict(b0=-1.99394, b_c=112.00266, b_n=-64.50199, b_ob=-8.43491, b_miss=-9.65299),
-    'hybrid': dict(b0=-7.38973, b_c=38.61780, b_n=2.50459, b_ob=-1.16701, b_miss=-1.37481),
+    # analysis-scripts/focus_abs/subject_mode.py eval --sm (smgrid --zone 3 --cover 0.5), full data: the 249
+    # frames the user rated, m3 features (all qualifying tiles after occluder rejection), Hybrid h2, subject
+    # model s2 (2026-09-26). The provisional coefficients fitted on unrated frames before were camera
+    # b0=-14.32995 b_c=45.22606 b_n=31.47497 b_ob=-1.64494 b_miss=-1.76628; yolo -1.99394 112.00266 -64.50199
+    # -8.43491 -9.65299; hybrid -7.38973 38.61780 2.50459 -1.16701 -1.37481. The earlier sharpest-zone model
+    # (variant 'best', m2, 249 rated frames): camera -2.37613 81.52989 -73.96744 -1.45822 -7.24403; yolo
+    # 0.16333 73.75315 -73.39026 -2.15871 -11.51697; hybrid 0.01195 77.63511 -74.97726 -2.39751 -12.26141.
+    'camera': dict(b0=-2.81931, b_c=91.26613, b_n=-78.99746, b_ob=-1.53790, b_miss=-7.06995),
+    'yolo': dict(b0=4.44655, b_c=112.80678, b_n=-125.61094, b_ob=-3.63865, b_miss=-4.57016),
+    'hybrid': dict(b0=-1.02434, b_c=81.66554, b_n=-69.96105, b_ob=-2.67187, b_miss=-12.43557),
 }
-SUBJECT_COEF_PROVISIONAL = True     # False once refitted on the rated frames
+SUBJECT_COEF_PROVISIONAL = False    # True while the coefficients are not fitted on the rated frames
 
 # column prefixes per source (focus_abs.SRC_PREFIX): subject features, zone features, subject box, Subject mode
 _PREFIX = {'yolo': ('fa_s_', 'fa_z_', 'subj_box', 'fa_sm_'), 'camera': ('cs_', 'cs_z_', 'cs_box', 'cs_sm_'),

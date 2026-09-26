@@ -3,14 +3,17 @@
 
 --offline (Task 6): on N frames of the subject test set (tools/subject/prep.py meta.jsonl)
   - frame.subject_sources' YOLO columns (fa_s_*, fa_z_*, subj_box) equal frame.subject_features bit for bit;
-  - Camera and Hybrid are deterministic (two runs equal) and their Subject-mode features equal a fresh
-    subject_cpu.mask_features run on the unpacked journal mask (what the library view does);
+  - the runs are deterministic (two runs equal) and every source's Subject-mode features equal a fresh
+    subject_cpu.mask_features run on the unpacked journal mask with subject_cpu.source_exclusion against the
+    journal's Camera mask (what the library view does);
+  - a YOLO-only run gives the same YOLO columns, with its own Camera finder run and with the Camera mask passed
+    in (cam_mask, as the viewer's detector worker gets it);
   - Hybrid (h2) equals subject_cpu.hybrid called with the Camera source's mask, and a Hybrid-only run gives the
     same Hybrid columns and mask as the run of all three (Hybrid runs the Camera finder itself);
   - the sources list: all three with the detector; Camera only without it (a child process with
     R52_SUBJECT=0); af_field.subject_work(f, sources=...) returns the same row.
 
-    R52_SUBJECT_CLASSES=bird R52_SHARPLIB=<r52-sharplib build> <detector venv>/bin/python \
+    R52_SHARPLIB=<r52-sharplib build> <detector venv>/bin/python \
         analysis-scripts/viewer/subject_equiv.py --offline [--n 20]
 
 --journal J (Task 12): every journal row (the viewer's subject.jsonl of a scratch-state viewer) equals an
@@ -75,7 +78,9 @@ def offline(n):
     fs = frames(n)
     yk = ['subj_box'] + list(focus_abs.SUBJECT_KEYS)
     bad_y, bad_det, bad_sm, bad_src, bad_work, n_fb = [], [], [], [], [], 0
-    bad_hc, bad_ho, n_how = [], [], 0
+    bad_hc, bad_ho, bad_yo, n_how = [], [], [], 0
+    ycols = list(focus_abs.src_cols('yolo').values()) + [v for k, v in focus_abs.sm_cols('yolo').items()
+                                                         if not k.endswith('ms')]
     hcols = list(focus_abs.src_cols('hybrid').values()) + [v for k, v in focus_abs.sm_cols('hybrid').items()
                                                            if not k.endswith('ms')] + ['hs_fallback', 'hs_fconf']
     for f in fs:
@@ -99,7 +104,8 @@ def offline(n):
                 continue
             c = subject_cpu.sm_region(u, W, H)
             y = tjdec.decode_gray(jpg, c)           # own decode of the crop: the union decode's slice must equal it
-            sm = subject_cpu.mask_features(y, c[:2], u, float('nan'))
+            xm = subject_cpu.source_exclusion(s, u, a['masks'].get('camera'))     # as the library view does
+            sm = subject_cpu.mask_features(y, c[:2], u, float('nan'), exclude=xm)
             cols = focus_abs.sm_cols(s)
             d = [k for k in subject_cpu.SM_KEYS if k != 'sm_ms' and not same(sm[k], a[cols[k]])]
             if d:
@@ -123,6 +129,14 @@ def offline(n):
             + (['src_v'] if ho['src_v'].get('hybrid') != a['src_v']['hybrid'] else [])
         if ho['sources'] != ['hybrid'] or d:
             bad_ho.append((f['file'], ho['sources'], d[:4]))
+        # YOLO only: the Camera finder runs for the exclusion reference; with the journal's Camera mask (cam_mask,
+        # as the viewer's detector worker gets it) it does not run, and the columns must be the same
+        for cm in (None, a['masks'].get('camera', '')):
+            yo = frame.subject_sources(jpg, f['box'], f['prev'], W, H, f['frozen'], sources=('yolo',), cam_mask=cm)
+            d = diff_keys(a, yo, ycols) + (['mask'] if yo['masks'].get('yolo') != a['masks']['yolo'] else []) \
+                + (['src_v'] if yo['src_v'].get('yolo') != a['src_v']['yolo'] else [])
+            if yo['sources'] != ['yolo'] or d:
+                bad_yo.append((f['file'], 'cam_mask' if cm is not None else 'own', d[:4]))
         w = af_field.subject_work(f, sources=focus_abs.SOURCES)
         dk = [k for k in keys if k in a and not same(a[k], w.get(k))]
         if w.get('error') or dk:
@@ -135,6 +149,8 @@ def offline(n):
     check(not bad_work, f'af_field.subject_work(f, sources) returns the same row {bad_work[:3]}')
     check(not bad_hc, f'Hybrid mask equals subject_cpu.hybrid with the Camera mask (used on {n_how}) {bad_hc[:3]}')
     check(not bad_ho, f'a Hybrid-only run equals the Hybrid columns of the full run {bad_ho[:3]}')
+    check(not bad_yo, f'a YOLO-only run (own Camera finder, or the Camera mask passed in) equals the YOLO columns of '
+          f'the full run {bad_yo[:3]}')
     env = dict(os.environ, R52_SUBJECT='0')
     p = subprocess.run([sys.executable, __file__, '--sources-only', '--n', str(n)], env=env, capture_output=True,
                        text=True, timeout=1800)

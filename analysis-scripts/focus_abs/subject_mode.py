@@ -509,6 +509,32 @@ def cmd_eval(a):
     views = {s: rated_view(r, s) for s in SRCS}
     for s in SRCS:
         res[f'{s} AF box LOBO'] = afbox_oof(views[s])
+
+    def shipped_on(v):
+        """the shipped YOLO AF-box rule (focus_abs.P_COEF, no refit) on view v's subject columns, in sample"""
+        rr = []
+        for i, x in enumerate(v.to_dict('records')):
+            row = {cppmodel.PREFIX + k: x.get(k) for k in cppmodel.KEYS}
+            row.update({k: vv[i] for k, vv in leg.items()}, iso=x['iso'], **{k: x[k] for k in focus_abs.SUBJECT_KEYS})
+            rr.append(row)
+        q = [cppmodel.classify_row(x) for x in rr]
+        return np.array([p for p, _ in q], float), np.array([b for _, b in q], object)
+    ship_run = f'yolo AF box shipped coef [{a.tag}]'
+    res[ship_run] = shipped_on(views['yolo'])
+    s1_rows = []
+    if a.s1:
+        # the YOLO AF-box columns of a second features run (the bird-only detector, subject model s1)
+        s1 = _load_features(a.s1)
+        yc = [c for c in focus_abs.src_cols('yolo').values() if c in s1]
+        r1 = r[['path']].merge(s1[['path'] + yc].rename(columns={c: 's1_' + c for c in yc}), on='path', how='left',
+                               indicator=True)
+        v1 = r.copy()
+        for k, col in focus_abs.src_cols('yolo').items():
+            v1[k] = r1['s1_' + col].to_numpy() if k == 'subj_box' else pd.to_numeric(r1['s1_' + col], errors='coerce').to_numpy()
+        say(f'second YOLO run {a.s1}: rated frames without it {int((r1["_merge"] != "both").sum())}')
+        s1_rows = [f'yolo AF box LOBO [{a.s1_tag}]', f'yolo AF box shipped coef [{a.s1_tag}]']
+        res[s1_rows[0]] = afbox_oof(v1)
+        res[s1_rows[1]] = shipped_on(v1)
     coefs_full = {}
     for s in SRCS:
         for variant in (MODEL_VARIANT, 'raw', 'best', 'bbox'):
@@ -541,8 +567,20 @@ def cmd_eval(a):
         f'wrongpart caught = wrongpart-rated frames failed, pass rate; paired accuracy differences [CI] against the '
         f'shipped YOLO AF-box row (in sample) and its LOBO twin (ref).')
     say('\n== AF-box mode (fa4 + legacy p, contrast band; P_COEF refitted per fold on each source\'s masks)')
-    for k in [ship, ref] + [f'{s} AF box LOBO' for s in SRCS]:
+    for k in [ship, ref] + [f'{s} AF box LOBO' for s in SRCS] + [ship_run] + s1_rows:
         say(metrics(k))
+
+    def paired(na, nb):
+        pa, pb = (np.isin(res[x][1], PASS).astype(int) for x in (na, nb))
+        dd = float((pa == y).mean() - (pb == y).mean())
+        dci = CM.boot(lambda i: (pa[i] == y[i]).mean() - (pb[i] == y[i]).mean(), g, a.boot)
+        nd = int((pa != pb).sum())
+        return f'  {na} vs {nb}: {dd:+.3f} [{dci[0]:+.3f}, {dci[1]:+.3f}], {nd} frames change band pass/fail'
+    if s1_rows:
+        say(f'\n== YOLO subject model {a.tag} against {a.s1_tag} (paired, same frames)')
+        say(paired('yolo AF box LOBO', s1_rows[0]))
+        say(paired(ship_run, s1_rows[1]))
+        say(paired(ship_run, ship))
     say('\n== Subject mode: all qualifying tiles after occluder rejection (the model), [raw] all tiles before it, '
         '[best] the sharpest zone, [bbox] baseline (sharp_measure_u8 on the mask\'s bounding box); logistic '
         'refitted per fold')
@@ -559,8 +597,9 @@ def cmd_eval(a):
         parts = [f'rating {r.rating[k]}', f'shipped {res[ship][1][k]}']
         for s in SRCS:
             ab, sb = res[f'{s} AF box LOBO'][1][k], res[f'{s} Subject'][1][k]
+            ap_, sp_ = res[f'{s} AF box LOBO'][0][k], res[f'{s} Subject'][0][k]
             rec = ' recovered' if y[k] == 1 and sb in PASS and ab not in PASS else ''
-            parts.append(f'{s} box {ab} / subject {sb}{rec}')
+            parts.append(f'{s} box {ab} {ap_:.3f} / subject {sb} {sp_:.3f}{rec}')
         say(f'  {lid}: ' + '; '.join(parts))
     say('\n== full-data coefficients (all rated frames)')
     pc_full = {}
@@ -592,12 +631,15 @@ def cmd_eval(a):
             P0 = focus_abs.P_COEF
             focus_abs.P_COEF = pc_full[s]
             try:
-                _, ab = cppmodel.classify_row(afbox_rows(v, 'yolo')[0])
+                abp, ab = cppmodel.classify_row(afbox_rows(v, 'yolo')[0])
             finally:
                 focus_abs.P_COEF = P0
             cc, nn, ob, has, tiles = sub_arrays(e1, s, MODEL_VARIANT)
             P, B = subject_classify(cc, nn, ob, has, tiles, coefs_full[s])
-            parts.append(f'{s} box {ab} / subject {B[0]} (p {P[0]:.3f})')
+            parts.append(f'{s} box {ab} (p {abp:.3f}) / subject {B[0]} (p {P[0]:.3f})')
+            if s == 'yolo':
+                pp, sb = cppmodel.classify_row(afbox_rows(v, 'yolo')[0])
+                parts.append(f'yolo box with the shipped coef {sb} (p {pp:.3f})')
         say(f'  {ex.id[i]}: ' + '; '.join(parts))
     if a.report:
         open(a.report, 'w').write('\n'.join(out) + '\n')
@@ -632,6 +674,9 @@ def main():
     p.add_argument('--boot', type=int, default=2000)
     p.add_argument('--report', default=f'{OUTD}/eval_report.txt')
     p.add_argument('--snippet', default=f'{OUTD}/coef_snippet.py')
+    p.add_argument('--tag', default='this run', help='name of the features run in the report (e.g. s2)')
+    p.add_argument('--s1', help='a second features CSV whose YOLO AF-box columns are compared (e.g. the bird-only s1 run)')
+    p.add_argument('--s1-tag', default='s1')
     p.add_argument('--dry', action='store_true', help='random labels instead of the ratings (tests the code paths '
                    'without looking at the ratings); writes nothing unless --report / --snippet are given')
     a = ap.parse_args()

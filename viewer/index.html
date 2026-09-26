@@ -369,11 +369,11 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
   sharp (p ≥ 0.8, ~89 % of these you rated sharp), likely (≥ 0.5), unsure (≥ 0.2), soft; "no edge" = nothing in the box has crisp edges;
   "wrong part" = missed focus target: something in the box is crisp (grass, leaf) but the subject's outline is soft.
   No burst reference, so single frames compare. Motion blur is not separated.
-  Pass 2 finds the subject with three sources: Camera (a CPU finder grown from the AF box, any subject), YOLO (the detector's mask; its model knows birds only) and Hybrid (the YOLO mask cleaned by the finder).</p>
+  Pass 2 finds the subject with three sources: Camera (a CPU finder grown from the AF box, any subject), YOLO (the detector's mask; the camera's subject types: people, animals, vehicles) and Hybrid (the YOLO mask cleaned by the finder).</p>
   <p class="note">Rating mode (M): <b>AF box</b> rates the subject inside the camera's box (AF box + YOLO is the shipped rating: 83 % agree with your blind ratings on the 249 rated park1 frames);
   <b>Subject</b> rates all of the subject wherever the box is, so a frame whose box lagged behind can still pass; tiles where something else (a twig, a leaf, a blade) crosses the subject are left out and hatched red
-  (the earlier sharpest-zone model: Hybrid 78 %, Camera 76 %, YOLO 74 % agreement on the same frames, at least one source recovering 5 of the 8 lagged-box frames you rated sharp; the all-tiles model has not been scored on your ratings yet). Source (S): Camera, YOLO, Hybrid;
-  AF-box agreement 78 % Camera, 81 % Hybrid (cross-validated). Bands in Subject mode: sharp / likely / unsure / soft, "no edge" (no measurable tile, or every tile rejected), "no subject" (the source found none).</p>
+  (Hybrid 81 %, Camera 79 %, YOLO 76 % agreement on the same frames, cross-validated; at least one source recovers 5 of the 8 lagged-box frames you rated sharp). Source (S): Camera, YOLO, Hybrid;
+  AF-box agreement 78 % Camera, 80 % Hybrid (cross-validated). Bands in Subject mode: sharp / likely / unsure / soft, "no edge" (no measurable tile, or every tile rejected), "no subject" (the source found none).</p>
   <p class="note">Your ratings (scale v2) grade the size of the blur at 100 %: Sharp ≤ 1.5 px, Slight 1.5–3 px, Soft 3–6 px, Very soft &gt; 6 px
   (blur disc diameter, default limits; the blur-scale panel, R, shows each grade on a sharp frame of the shoot and the focus miss it means).
   Tags 5–7 combine with a grade, which then means: no tag, the subject in the AF box; Motion, the size of the motion blur;
@@ -396,7 +396,7 @@ const SRC_NAME = { camera: 'Camera', yolo: 'YOLO', hybrid: 'Hybrid' };
 const SRC_COL = { camera: '#ff9f1a', yolo: '#00e5ff', hybrid: '#7cfc00' };
 const SRC_DESC = {
   camera: 'Camera: the subject the CPU finder grows from the camera\'s AF box (no detector needed; any subject)',
-  yolo: 'YOLO: the subject detector\'s mask (the shipped source; its model knows birds only)',
+  yolo: 'YOLO: the subject detector\'s mask (the shipped source; people, animals and vehicles, the subject types of the camera)',
   hybrid: 'Hybrid: the detector\'s mask cleaned by the CPU finder seeded from its core',
 };
 // the user's own ratings, scale v2 (field/blurscale.py): one optional grade of the blur size at 100 % (keys 1-4;

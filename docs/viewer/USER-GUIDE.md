@@ -30,7 +30,7 @@ $PY af_viewer.py ROOT [ROOT ...] [--host HOST] [--port PORT] [--ratings CSV] [--
 
 On Linux, `./viewer.sh start [ROOT ...] [-- OPTIONS]` runs it in the background with the right Python, a log (`field/_viewer/viewer.log`) and a PID file; `./viewer.sh stop` stops it cleanly. The script's header lists its commands and environment variables (`R52_PY`, `R52_PORT`, `R52_HOST`, `R52_STATE`).
 
-The viewer works for any subject. The box-based sharpness measurement is the core; the subject detector is an optional second stage whose current model (YOLO11, COCO class *bird*) looks for birds only. For birds, start it with a Python that has the detector (`_venv_gpu` on this machine, with ncnn and onnxruntime; see [INSTALL.md section 6](../INSTALL.md#6-optional-bird-detector-onnxruntime)). For other subjects, start it with `--detector off`: the bands are then box-only, and a frame is never capped because the detector found no bird. With the system `python3` the viewer still works, but only the box-only analysis runs: frames get no subject features, so there is no subject-based *wrong part sharp* band and no subject-context correction unless a seed cache already has them. The *Camera* subject source needs no detector: it runs on the CPU in the C++ library (`libsharp` version 3 with the Subject-mode calls, see [Box backend](#box-backend)), so the Subject rating mode and Camera's AF-box band work with the system `python3` and with `--detector off` too. Camera is then the default source; see [Rating mode and subject source](#rating-mode-and-subject-source).
+The viewer works for any subject. The box-based sharpness measurement is the core; the subject detector is an optional second stage whose current model (YOLO11, model version `s2`) looks for the camera's subject types: people, animals (COCO classes 14–23) and vehicles (1–8); `R52_SUBJECT_CLASSES` overrides the list. For these subjects, start it with a Python that has the detector (`_venv_gpu` on this machine, with ncnn and onnxruntime; see [INSTALL.md section 6](../INSTALL.md#6-optional-bird-detector-onnxruntime)). For other subjects, start it with `--detector off`: the bands are then box-only, and a frame is never capped because the detector found no bird. With the system `python3` the viewer still works, but only the box-only analysis runs: frames get no subject features, so there is no subject-based *wrong part sharp* band and no subject-context correction unless a seed cache already has them. The *Camera* subject source needs no detector: it runs on the CPU in the C++ library (`libsharp` version 3 with the Subject-mode calls, see [Box backend](#box-backend)), so the Subject rating mode and Camera's AF-box band work with the system `python3` and with `--detector off` too. Camera is then the default source; see [Rating mode and subject source](#rating-mode-and-subject-source).
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -330,18 +330,18 @@ In the Subject mode, the library measures the edge steepness in 160 px tiles tha
 
 When you switch, the thumbnails, the stars and the best frame of each burst, the burst headers, the filters, the AF panel and the library view follow the band in use. The status bar and the heads-up display name it, for example *Subject · Camera*.
 
-**How well each band agrees with your ratings.** On the 249 frames you rated (pass = *sharp* or *likely* against your *sharp*, cross-validated by burst except the shipped row). The Subject rows are for the earlier Subject model (the sharpest 3 × 3-tile zone, without rejection); the current all-tiles model has not been scored on your ratings yet, and its coefficients are provisional (fitted on unrated frames against the AF-box band):
+**How well each band agrees with your ratings.** On the 249 frames you rated (pass = *sharp* or *likely* against your *sharp*, cross-validated by burst except the shipped row; the Subject rows are the current model, all tiles after rejection). These frames have been scored many times during development, so the figures are somewhat optimistic:
 
 | Band | Agreement |
 |---|---|
-| AF box, YOLO (shipped) | 83 % |
-| AF box, Hybrid | 81 % |
+| AF box, YOLO (shipped) | 83 % (82 % with the detector finding all subject types) |
+| AF box, Hybrid | 80 % |
 | AF box, Camera | 78 % |
-| Subject, Hybrid | 78 % |
-| Subject, Camera | 76 % |
-| Subject, YOLO | 74 % |
+| Subject, Hybrid | 81 % |
+| Subject, Camera | 79 % |
+| Subject, YOLO | 76 % |
 
-The Subject mode does not replace the AF-box mode. Use it on frames whose AF box lagged: of the 8 frames you rated sharp where the box sat off the subject, at least one source's Subject band recovers 5. The AF panel line *AF box: X · Subject: Y (box lagged)* points at such frames. Hybrid catches the most frames you tagged *Wrong part in focus* in both modes. A known exception: on R52_6465 (an in-focus leaf in front of a soft subject) Hybrid's AF-box band said *sharp* in the evaluation; the Subject bands of all three sources say *soft* there. Details, intervals and speed: [FOCUS-MODEL.md](FOCUS-MODEL.md#subject-mode-and-subject-sources).
+The Subject mode does not replace the AF-box mode. Use it on frames whose AF box lagged: of the 8 frames you rated sharp where the box sat off the subject, at least one source's Subject band recovers 5 (Camera 4, Hybrid 3, YOLO 2). The AF panel line *AF box: X · Subject: Y (box lagged)* points at such frames. Hybrid's Subject band catches the most frames you tagged *Wrong part in focus* (92 %). A known exception: on R52_6465 (an in-focus leaf in front of a soft subject) YOLO's AF-box band says *likely*, because the detector's mask includes the leaf; the Camera and Hybrid AF-box bands say *wrong part*, and the Subject bands of all three sources say *soft*. Details, intervals and speed: [FOCUS-MODEL.md](FOCUS-MODEL.md#subject-mode-and-subject-sources).
 
 ## Best of burst and burst headers
 
