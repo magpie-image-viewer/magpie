@@ -170,6 +170,45 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #bscale .bn { color: var(--dim); font-size: 11px; margin-top: 3px; line-height: 1.3; }
 #bscale .bn b { color: var(--text); font-weight: 600; }
 #bscale .bn.dl { color: var(--mid); }
+/* library view: what the C++ sharpness library analysed in the AF box and which pixels decide its score */
+#libview { position: absolute; inset: 0; z-index: 5; display: none; background: #0c0c0d; grid-template-rows: auto 1fr; min-width: 0; min-height: 0; }
+#libview.on { display: grid; }
+#libview.onimg { background: transparent; pointer-events: none; grid-template-rows: auto; }
+#libview .lvh { display: flex; align-items: center; gap: 4px; padding: 4px 8px; background: rgba(33,34,37,.96); border-bottom: 1px solid var(--edge); white-space: nowrap; overflow: hidden; pointer-events: auto; }
+#libview.onimg .lvh { position: absolute; top: 36px; right: 8px; border: 1px solid var(--edge); border-radius: 4px; max-width: calc(100% - 16px); }
+#libview .lvh b { color: #9cc3ff; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; margin-right: 4px; }
+#libview .lvh button { font-size: 11px; padding: 1px 6px; }
+#libview .lvh .gsep { width: 1px; height: 16px; background: var(--edge); margin: 0 3px; }
+#libview .lvh .x { margin-left: auto; padding: 0 6px; }
+#libview .lvb { display: flex; min-height: 0; min-width: 0; }
+#libview.onimg .lvb { position: absolute; top: 70px; right: 8px; bottom: 8px; display: block; pointer-events: none; }
+#libview.onimg.noside .lvs { display: none; }
+#libview .lvc { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; overflow: hidden; }
+#libview.onimg .lvc { display: none; }
+#libview .lvc canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#libview .lvmsg { position: absolute; left: 12px; top: 10px; right: 12px; color: var(--dim); pointer-events: none; }
+#libview .lvmsg.bad { color: #111; background: var(--mid); padding: 4px 8px; border-radius: 3px; font-weight: 600; right: auto; max-width: calc(100% - 24px); }
+#libview .lvs { flex: 0 0 290px; width: 290px; overflow: hidden; padding: 6px 10px; border-left: 1px solid var(--edge); background: var(--panel); font-size: 11px; line-height: 1.3; }
+#libview.onimg .lvs { pointer-events: auto; border: 1px solid var(--edge); border-radius: 4px; background: rgba(43,44,48,.92); max-height: 100%; }
+#libview .lvs h4 { margin: 6px 0 2px; }
+#libview .lvs > h4:first-child { margin-top: 0; }
+#libview .lvs table { border-collapse: collapse; width: 100%; }
+#libview .lvs td { padding: 0 4px 0 0; white-space: nowrap; vertical-align: top; }
+#libview .lvs td.r { text-align: right; font-variant-numeric: tabular-nums; }
+#libview .lvs tr.sum td { border-top: 1px solid var(--edge); color: #fff; font-weight: 600; }
+#libview .lvs .dim { color: var(--dim); }
+#libview .lvs .lg { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 3px 0 6px; vertical-align: -1px; }
+#libview .lvs .lg:first-child { margin-left: 0; }
+#libview .lvs .ramp { display: inline-block; width: 90px; height: 8px; border-radius: 2px; vertical-align: 0; margin: 0 4px; }
+#libview .lvs .ro { color: #cfd9ea; min-height: 28px; }
+#libview .lvh button.on { background: #2f6fd6; border-color: #6f9fe8; color: #fff; }
+#libview .lvs tr.off { cursor: pointer; }
+#libview .lvs tr.off.cur td { color: #fff; font-weight: 600; }
+#libview .lvs .chip { margin-right: 4px; }
+#libview .lvs.wide { flex-basis: 560px; width: 560px; column-count: 2; column-gap: 16px; column-rule: 1px solid var(--edge); }
+#libview .lvs.wide.tight { font-size: 10px; line-height: 1.22; }
+#libview .lvs.wide .sec { break-inside: avoid; }
+#afpanel .lvbtn { margin: 4px 0 2px; font-size: 11px; padding: 1px 8px; }
 </style>
 </head>
 <body>
@@ -224,7 +263,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 </div>
 
 <div id="viewer">
-  <div id="stage"><canvas id="vcanvas"></canvas><div id="hud"></div><div id="vprog"></div><div id="loading">loading full size…</div></div>
+  <div id="stage"><canvas id="vcanvas"></canvas><div id="hud"></div><div id="vprog"></div><div id="loading">loading full size…</div><div id="libview"></div></div>
   <div id="afpanel"></div>
   <div id="strip"><div id="strack"></div><button id="fdbtn" title="Focus-distance trace per burst (own scale per burst)">fd</button></div>
 </div>
@@ -252,6 +291,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>1 2 3 4</td><td>your grade by blur size at 100 %: Sharp / Slight / Soft / Very soft; replaces the grade, keeps the tags (both views)</td></tr>
     <tr><td>5 6 7</td><td>toggle a situation tag: Motion / Wrong part in focus / No subject; tags combine with each other and with the grade</td></tr>
     <tr><td>R / Shift+R</td><td>blur-scale panel on / off; use this frame as the folder's blur reference</td></tr>
+    <tr><td>V</td><td>open the viewer with the library view (what the sharpness library measured in the AF box)</td></tr>
     <tr><td>Delete</td><td>clear your rating (grade, tags and in-focus point)</td></tr>
     <tr><td>H</td><td>hide / show the focus bands (rate blind; band and best-of-burst filters are disabled while hidden)</td></tr>
     <tr><td>B / Shift+B</td><td>next / previous best-of-burst frame</td></tr>
@@ -268,6 +308,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>1–4 / 5–7, Delete</td><td>set the grade / toggle a tag, clear the rating</td></tr>
     <tr><td>Shift+click (or Alt+click)</td><td>mark the part that is in focus (for Wrong part / No subject); on the mark: remove it</td></tr>
     <tr><td>R / Shift+R</td><td>blur-scale panel; use this frame as the blur reference</td></tr>
+    <tr><td>V</td><td>library view: the crop the library analysed, its layers and why it scored as it did</td></tr>
     <tr><td>H</td><td>hide / show the focus bands</td></tr>
     <tr><td>click</td><td>punch in to 100 % at the click point; click again to fit</td></tr>
     <tr><td>wheel, drag</td><td>zoom around the cursor, pan</td></tr>
@@ -825,6 +866,7 @@ function drawFrame(cv, bmp, fr, view, opts = {}) {
     ctx.imageSmoothingEnabled = view.z * W / bmp.width < 1.5;
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(bmp, 0, 0, bmp.width, bmp.height, 0, 0, W, H);
+    if (opts.lib) opts.lib(ctx, view.z);   // library view layers, in image pixels
     ctx.restore();
   }
   if (!fr) return;
@@ -1000,6 +1042,7 @@ function afPanel(fr) {
   const sgn = v => fin(v) ? (v > 0 ? '+' + v : '' + v) : esc(v ?? '–');
   el.innerHTML = `<div style="color:#fff;font-weight:600;font-size:13px">${esc(fr.file)}</div>` +
     `<div class="note">${esc(S.dir)}</div>` + scoreBlock(fr, true) +
+    `<button class="lvbtn${LV.on ? ' on' : ''}" data-lv="toggle" title="What the C++ sharpness library analysed in the AF box and which pixels decide its score (V)">What the library sees</button>` +
     '<h4>Autofocus</h4>' + kv([
       ['Focus mode', esc(fr.FocusMode)],
       ['Servo', esc(fr.ServoAFCharacteristics)],
@@ -1093,6 +1136,7 @@ function openViewer() {
   V.view = null;
   showFrame();
   bsUpdate();
+  lvUpdate(true);
 }
 function closeViewer() {
   S.mode = 'browse';
@@ -1103,6 +1147,7 @@ function closeViewer() {
   cellEl(S.sel)?.scrollIntoView({ block: 'nearest' });
   $('#grid').focus();
   bsUpdate();
+  lvUpdate();
 }
 function curFrame() { const f = S.view[S.sel]; return f ? (S.frames.get(f.file) || f) : null; }
 function afCenter(fr) {
@@ -1120,6 +1165,7 @@ async function showFrame() {
   const tok = ++V.tok;
   afPanel(fr);
   drawStrip();
+  lvUpdate();
   // keep the zoom between frames; when zoomed and following, re-centre on the new frame's AF box
   if (V.view && !V.view.fit && V.follow) { const c = afCenter(fr); if (c) { V.view.cx = c[0]; V.view.cy = c[1]; } }
   const key = fr.file;
@@ -1161,7 +1207,7 @@ async function loadFull(fr, tok) {
 function prefetch(k) { const f = S.view[k]; if (f) fetchBlob(url('prvw', f.file), 120).catch(() => {}); }
 function render() {
   const fr = curFrame(); if (!fr || !V.view) return;
-  drawFrame($('#vcanvas'), V.bmp, fr, V.view);
+  drawFrame($('#vcanvas'), V.bmp, fr, V.view, { lib: lvOnImage(fr) ? lvDrawOn : null });
   const W = fr.img_w || V.bmp?.width || 1;
   const dpr = window.devicePixelRatio || 1;
   const pc = Math.round(100 * V.view.z);
@@ -1632,6 +1678,322 @@ function setupBlurScale() {
   });
 }
 
+// ---------- library view ----------
+// Panel #libview (key V, or the button in the AF panel): what the C++ sharpness library analysed in the frame's AF
+// box (GET /api/libview, field/libview.py) and which pixels decide its score. The crop is shown at 100 % (one image
+// pixel per screen pixel) when it fits, otherwise scaled down to fit; the layers (noise map, noise blocks, steepness
+// tiles, selected edge pixels, outline points) are drawn over it, or over the main image ("On image"). The side
+// column explains the score (model terms, p, band, pass line); scores hidden (H) leaves the decision out.
+const LV = {
+  on: false, img: store.get('lvimg', false), side: store.get('lvside', true), gate: store.get('lvgate', 'c'), off: 0,
+  lay: Object.assign({ grain: false, blocks: false, tiles: true, edges: true, points: true }, store.get('lvlay', {})),
+  key: '', path: '', data: null, bmp: {}, want: {}, tok: 0, t: 0, geo: null, built: false,
+};
+const LV_LAYERS = [['grain', 'Noise map', 'Expected grain σ at each grey level (the noise model the library scales)'],
+  ['blocks', 'Noise blocks', 'The flattest 16 px blocks, whose median high-pass σ is the measured noise'],
+  ['tiles', 'Tiles', 'Steepness tiles at the chosen grid offset, coloured by their top-10 % edge steepness'],
+  ['edges', 'Edges', 'Candidate edge pixels (blue) and the ones selected into their tile\'s top 10 % (bright)'],
+  ['points', 'Points', 'Outline-blur points, coloured by blur σ; grey points fail the amplitude or step test']];
+const LV_HEAT = [[0, [44, 62, 158]], [0.25, [31, 155, 209]], [0.5, [63, 185, 80]], [0.75, [227, 195, 65]], [1, [229, 83, 75]]];
+const LV_LO = 0.05, LV_HI = 0.40;       // tile steepness colour scale (park1 tiles: 5th / 95th percentile about 0.09 / 0.34)
+function lvHeat(v, a = 1) {
+  const t = Math.max(0, Math.min(1, (v - LV_LO) / (LV_HI - LV_LO)));
+  let i = 0; while (i < LV_HEAT.length - 2 && t > LV_HEAT[i + 1][0]) i++;
+  const [t0, c0] = LV_HEAT[i], [t1, c1] = LV_HEAT[i + 1], u = (t - t0) / (t1 - t0);
+  return `rgba(${c0.map((c, k) => Math.round(c + u * (c1[k] - c))).join(',')},${a})`;
+}
+function lvShown() { return LV.on && S.mode === 'view'; }
+function lvOnImage(fr) { return lvShown() && LV.img && LV.data?.region && LV.path === bsPath() && !!fr; }
+function lvDrop() { for (const b of Object.values(LV.bmp)) b?.close?.(); LV.bmp = {}; LV.want = {}; }
+function lvUpdate(force) {
+  if (!lvShown()) { clearTimeout(LV.t); LV.tok++; return lvRender(); }
+  const p = bsPath(), blind = scoresOn() ? 0 : 1;
+  if (!p) return;
+  const key = p + '|' + blind;
+  if (key === LV.key && !force) return;
+  LV.key = key;
+  clearTimeout(LV.t);
+  const tok = ++LV.tok;
+  lvMsg(LV.path && LV.path !== p ? 'loading…' : '');
+  LV.t = setTimeout(async () => {
+    let d;
+    try { d = await getJSON(`/api/libview?p=${encodeURIComponent(p)}&blind=${blind}`); }
+    catch (e) { d = { error: e.message }; }
+    if (tok !== LV.tok) return;
+    lvDrop();
+    LV.data = d; LV.path = p;
+    if (d.steep) LV.off = Math.min(LV.off, Math.max(0, d.steep.n_off - 1));
+    if (d.retry) LV.t = setTimeout(() => { if (tok === LV.tok) lvUpdate(true); }, 1500);
+    lvRender();
+    await lvFetchLayers(tok);
+  }, force ? 0 : 120);
+}
+function lvNeeded() {
+  const L = LV.lay, n = [];
+  if (!LV.img) n.push('crop');
+  if (L.grain) n.push('grain');
+  if (L.edges) n.push(LV.gate === 'n' ? 'edges_n' : 'edges_c');
+  if (L.points) n.push('points');
+  return n;
+}
+async function lvFetchLayers(tok) {
+  const d = LV.data;
+  if (!d || !d.urls) return;
+  const todo = lvNeeded().filter(k => !LV.bmp[k] && !LV.want[k] && d.urls[k]);
+  if (!todo.length) return;
+  for (const k of todo) LV.want[k] = true;
+  await Promise.all(todo.map(async k => {
+    try {
+      const r = await fetch(d.urls[k]);
+      if (!r.ok) throw new Error(await r.text());
+      const b = await decode(await r.blob());
+      if (tok !== LV.tok) return b.close();
+      LV.bmp[k] = b;
+    } catch (e) { if (tok === LV.tok) delete LV.want[k]; }
+  }));
+  if (tok !== LV.tok) return;
+  lvDraw();
+  if (LV.img) render();
+}
+function lvToggle() {
+  if (S.mode !== 'view') { LV.on = true; if (S.sel < 0) select(0, true); openViewer(); }
+  else LV.on = !LV.on;
+  LV.key = '';
+  lvUpdate(true);
+  render();
+}
+function lvSet(what) {
+  const [k, v] = what.split(':');
+  if (k === 'close') return lvToggle();
+  if (k === 'lay') { LV.lay[v] = !LV.lay[v]; store.set('lvlay', LV.lay); }
+  else if (k === 'gate') { LV.gate = v; store.set('lvgate', v); }
+  else if (k === 'off') LV.off = +v;
+  else if (k === 'img') { LV.img = !LV.img; store.set('lvimg', LV.img); }
+  else if (k === 'side') { LV.side = !LV.side; store.set('lvside', LV.side); }
+  lvRender();
+  render();
+  lvFetchLayers(LV.tok);
+}
+function lvMsg(t, bad) {
+  const m = $('#libview .lvmsg');
+  if (m) { m.textContent = t || ''; m.classList.toggle('bad', !!bad); m.style.display = t ? '' : 'none'; }
+}
+function lvRender() {
+  const el = $('#libview'), show = lvShown();
+  el.classList.toggle('on', show);
+  el.classList.toggle('onimg', show && LV.img);
+  el.classList.toggle('noside', !LV.side && !!LV.data?.region);   // a 'no view' message stays visible
+  if (!show) return;
+  if (!LV.built) {
+    el.innerHTML = '<div class="lvh"></div><div class="lvb"><div class="lvc"><canvas></canvas><div class="lvmsg"></div></div><div class="lvs"></div></div>';
+    LV.built = true;
+  }
+  const d = LV.data, on = (c, t) => `${c ? ' class="on"' : ''} title="${esc(t)}"`;
+  const nOff = d?.steep?.n_off || 1;
+  $('#libview .lvh').innerHTML = '<b>Library view</b>' +
+    LV_LAYERS.map(([k, n, t]) => `<button data-lv="lay:${k}"${on(LV.lay[k], t)}>${n}</button>`).join('') +
+    '<span class="gsep"></span>' +
+    `<button data-lv="gate:c"${on(LV.gate === 'c', 'Tiles and edges of the fine-detail steepness es_c (the gate that keeps small, coherent detail)')}>Fine</button>` +
+    `<button data-lv="gate:n"${on(LV.gate === 'n', 'Tiles and edges of the outline steepness es_n (the coarse gate that keeps major outlines)')}>Outline</button>` +
+    (nOff > 1 ? '<span class="gsep"></span>' + Array.from({ length: nOff }, (_, i) =>
+      `<button data-lv="off:${i}"${on(LV.off === i, `Tile grid shifted by ${d.steep.offsets[i]} px (the library averages the medians of all ${nOff} grids)`)}>+${d.steep.offsets[i]}</button>`).join('') : '') +
+    '<span class="gsep"></span>' +
+    `<button data-lv="img"${on(LV.img, 'Draw the layers on the main image (zoom and pan as usual)')}>On image</button>` +
+    (LV.img ? `<button data-lv="side"${on(LV.side, 'Show the explanation column')}>Details</button>` : '') +
+    '<button class="x" data-lv="close" title="Close (V)">×</button>';
+  $('#libview .lvs').innerHTML = lvSide(d);
+  if (!d) lvMsg('loading…');
+  else if (d.error) lvMsg(d.error, true);
+  else if (d.unavailable) lvMsg(lvWhy(d), !d.retry);
+  else if (LV.path === bsPath()) lvMsg('');
+  lvDraw();
+}
+function lvWhy(d) {
+  if (d.retry) return 'Not analysed yet: the view appears when the analysis reaches this frame.';
+  const src = `Box features here: ${d.backend || 'numpy'} backend.`;
+  if (d.library === false) return `Needs the C++ library: ${d.unavailable}. ${src}`;
+  return `No library view for this frame: ${d.unavailable}. ${src}`;
+}
+function lvF(v, n = 3) { return fin(v) ? (+v).toFixed(n) : '–'; }
+function lvSide(d) {
+  // without a view the message is on the panel canvas; on image (no canvas) the column says it
+  if (!d || d.error || d.unavailable || !d.region) return LV.img && d && (d.error || d.unavailable) ? `<div class="dim">${esc(d.error || lvWhy(d))}</div>` : '';
+  const f = d.features, st = d.steep, nz = d.noise, ob = d.ob, g = d.region;
+  let h = `<div class="dim">${esc(d.file)} · ${g.w} × ${g.h} px analysed · ${esc(d.isa)} · ${lvF(d.ms?.server, 0)} ms</div>`;
+  const sc = d.score;
+  if (sc) {
+    const rows = sc.terms.map(t => t.name === 'intercept'
+      ? `<tr><td>intercept</td><td></td><td></td><td class="r">${lvF(t.term, 2)}</td></tr>`
+      : `<tr title="${esc(t.label)}"><td>${esc(t.name)}</td><td class="r">${t.imputed ? 'missing' : lvF(t.value, t.name === 'ob_q25' ? 2 : 3)}</td>` +
+        `<td class="r dim">× ${lvF(t.coef, 2)}</td><td class="r">${lvF(t.term, 2)}</td></tr>`).join('');
+    const zt = sc.z_thresholds || {};
+    const band = sc.band, col = VCOL[band] || '#888';
+    h += '<h4>Why this score</h4>' +
+      `<table>${rows}<tr class="sum"><td>z</td><td></td><td></td><td class="r">${lvF(sc.z, 2)}</td></tr></table>` +
+      `<div><span class="chip" style="background:${col}">${esc(VNAME[band] || band)}</span>p = 1 / (1 + e<sup>−z</sup>) = <b>${lvF(sc.p, 3)}</b></div>` +
+      `<div class="dim">sharp p ≥ ${lvF(sc.thresholds.sharp, 1)} (z ≥ ${lvF(zt.sharp, 2)}) · likely ≥ ${lvF(sc.thresholds.likely, 1)} (z ≥ ${lvF(zt.likely, 2)}) · unsure ≥ ${lvF(sc.thresholds.unsure, 1)}</div>`;
+    if (fin(sc.pass_es_c50)) h += `<div>Pass line (p ≥ ${lvF(sc.thresholds.likely, 1)}): es_c50 ≥ <b>${lvF(sc.pass_es_c50, 3)}</b> with the other terms as they are (now ${lvF(f.es_c50, 3)}).</div>`;
+    const w = sc.wrongpart_rule;
+    if (w) {
+      const hit = fin(w.ob_med) && w.ob_n >= w.ob_min_n && w.ob_med >= w.ob_soft;
+      h += `<div class="dim">Wrong part: outline σ median ≥ ${lvF(w.ob_soft, 1)} px from ≥ ${w.ob_min_n} points; here ${lvF(w.ob_med, 2)} px from ${w.ob_n ?? 0}: ${hit ? '<b>applies</b>' : 'not met'}.</div>`;
+    }
+  } else h += '<h4>Why this score</h4><div class="dim">Scores hidden (H): the model\'s decision is not shown. The layers still show what the library measured.</div>';
+  const s = d.stored || {};
+  let sl = '';
+  if (s.compared) sl += s.differ?.length ? `<b>Differs from the stored row</b> in ${esc(s.differ.join(', '))}. ` : `Same as the stored row (${s.compared} library features). `;
+  if (sc && s.band) sl += `Stored band: ${esc(VNAME[s.band] || s.band)}${s.detector_changed ? ` (box only: ${esc(VNAME[s.box_band] || s.box_band)}; the subject detector changed it)` : ''}. `;
+  if (s.backend && s.backend !== 'cpp') sl += `This folder's box features come from the ${esc(s.backend)} backend; this is what the library measures.`;
+  if (sl) h += `<div class="dim">${sl}</div>`;
+  const offRows = Array.from({ length: st.n_off }, (_, i) =>
+    `<tr class="off${i === LV.off ? ' cur' : ''}" data-lvoff="${i}"><td>+${st.offsets[i]} px</td><td class="r">${lvF(st.es_c50_off[i])}</td><td class="r">${lvF(st.es_n50_off[i])}</td><td class="r dim">${st.tiles_c_off[i]} / ${st.tiles_n_off[i]}</td></tr>`).join('');
+  h += '<h4>Edge steepness</h4>' +
+    `<table><tr class="dim"><td>grid</td><td class="r">fine</td><td class="r">outline</td><td class="r">tiles</td></tr>${offRows}` +
+    `<tr class="sum"><td>mean</td><td class="r">${lvF(f.es_c50)}</td><td class="r">${lvF(f.es_n50)}</td><td class="r">${f.tiles_c} / ${f.tiles_n}</td></tr></table>` +
+    `<div class="dim">Median of the tiles' top-10 % steepness per grid, averaged; ${st.tile} px tiles. Contrast fine − outline ${lvF(fin(f.es_c50) && fin(f.es_n50) ? f.es_c50 - f.es_n50 : NaN)}. Selected pixels: ${st.selected_c} fine, ${st.selected_n} outline.</div>`;
+  h += '<h4>Noise</h4>' +
+    `<div>σ <b>${lvF(nz.noise_sigma, 2)}</b> (median of the ${nz.n_used} flattest blocks / 0.62) · grain reference ${lvF(nz.noise_ref, 2)}</div>`;
+  h += '<h4>Outline blur</h4>' +
+    `<div>${ob.n_pass} of ${ob.n_points} points pass (amplitude ≥ ${lvF(ob.amin, 1)}, step ratio ≤ ${lvF(ob.rstep, 2)}) · σ<sub>25</sub> <b>${lvF(f.ob_q25, 2)}</b> px, median ${lvF(f.ob_med, 2)} px (${f.ob_n} points)</div>`;
+  const lg = [];
+  if (LV.lay.tiles) lg.push(`Tiles <span class="ramp" style="background:linear-gradient(90deg,${LV_HEAT.map(([t]) => lvHeat(LV_LO + t * (LV_HI - LV_LO))).join(',')})"></span>${LV_LO}–${LV_HI}; dashed ✕ gated (too few candidates)`);
+  if (LV.lay.edges) lg.push(`Edges <span class="lg" style="background:rgb(90,110,200)"></span>candidate<span class="lg" style="background:${LV.gate === 'n' ? '#ffa028' : '#00e5ff'}"></span>selected (brighter at more grids)`);
+  if (LV.lay.points) lg.push('Points σ ' + ob.sigma_stops.map((v, i) => `<span class="lg" style="background:${ob.sigma_colours[i]}"></span>${v}`).join('') + ' px<span class="lg" style="background:#969696"></span>fails');
+  if (LV.lay.grain) lg.push('Noise map: grain σ 0.4× (blue) to 1.6× (yellow) of the reference');
+  if (LV.lay.blocks) lg.push('Noise blocks: outlined blocks give the noise σ');
+  if (lg.length) h += '<h4>Legend</h4>' + lg.map(t => `<div>${t}</div>`).join('');
+  h = h.split('<h4>').map((t, i) => i ? '<div class="sec"><h4>' + t + '</div>' : t).join('');
+  if (!LV.img) h += '<div class="ro"></div>';
+  return h;
+}
+function lvGeo(cv, d, r) {
+  const dpr = window.devicePixelRatio || 1, w = d.region.w, h = d.region.h;
+  const dw = r % 180 ? h : w, dh = r % 180 ? w : h, pad = 6 * dpr;
+  const z = Math.min(1, (cv.width - 2 * pad) / dw, (cv.height - 2 * pad) / dh);
+  return { z, ox: Math.round((cv.width - dw * z) / 2), oy: Math.round((cv.height - dh * z) / 2), w, h, r };
+}
+function lvApply(ctx, g) {               // crop pixels -> panel canvas pixels, the display rotation as in drawFrame
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.translate(g.ox, g.oy); ctx.scale(g.z, g.z);
+  if (g.r === 90) { ctx.translate(g.h, 0); ctx.rotate(Math.PI / 2); }
+  else if (g.r === 180) { ctx.translate(g.w, g.h); ctx.rotate(Math.PI); }
+  else if (g.r === 270) { ctx.translate(0, g.w); ctx.rotate(-Math.PI / 2); }
+}
+// The explanation column never scrolls: when it is taller than the window it becomes two columns (the crop
+// gets less width), then a smaller font.
+function lvFitSide() {
+  const s = $('#libview .lvs');
+  if (!s || !lvShown() || getComputedStyle(s).display === 'none') return;
+  const over = () => s.scrollHeight > s.clientHeight + 1 || s.scrollWidth > s.clientWidth + 1;
+  s.classList.remove('wide', 'tight');
+  if (!over()) return;
+  s.classList.add('wide');
+  if (over()) s.classList.add('tight');
+}
+function lvDraw() {
+  lvFitSide();
+  const cv = $('#libview .lvc canvas');
+  if (!cv || !lvShown() || LV.img) return;
+  const dpr = window.devicePixelRatio || 1;
+  const cw = Math.round(cv.clientWidth * dpr), ch = Math.round(cv.clientHeight * dpr);
+  if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#0c0c0d'; ctx.fillRect(0, 0, cw, ch);
+  const d = LV.data;
+  LV.geo = null;
+  if (!d || !d.region || LV.path !== bsPath() || !LV.bmp.crop) return;
+  const g = lvGeo(cv, d, rot(curFrame()));
+  LV.geo = g;
+  lvApply(ctx, g);
+  ctx.imageSmoothingEnabled = g.z < 1; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(LV.bmp.crop, 0, 0);
+  lvLayers(ctx, g.z);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+// the layers in crop pixels; ctx maps crop pixels to canvas pixels, z canvas pixels per crop pixel
+function lvLayers(ctx, z) {
+  const d = LV.data, b = LV.bmp, L = LV.lay, dpr = window.devicePixelRatio || 1, px = 1 / z;
+  ctx.imageSmoothingEnabled = false;
+  if (L.grain && b.grain) ctx.drawImage(b.grain, 0, 0, b.grain.width * 2, b.grain.height * 2);
+  const ek = LV.gate === 'n' ? 'edges_n' : 'edges_c';
+  if (L.edges && b[ek]) ctx.drawImage(b[ek], 0, 0);
+  if (L.points && b.points) ctx.drawImage(b.points, 0, 0);
+  if (L.blocks) {
+    const n = d.noise.block;
+    ctx.lineWidth = px; ctx.strokeStyle = 'rgba(140,210,255,.85)';
+    ctx.beginPath();
+    for (const [bx, by] of d.noise.used) ctx.rect(bx * n + px / 2, by * n + px / 2, n - px, n - px);
+    ctx.stroke();
+  }
+  const vi = LV.gate === 'n' ? 8 : 7;
+  const tiles = L.tiles ? d.steep.tiles.filter(t => t[0] === LV.off) : [];
+  for (const t of tiles) {
+    const [x0, y0, x1, y1] = [t[1], t[2], t[3], t[4]], v = t[vi];
+    if (v == null) {                    // gated: a light dashed outline and cross over a dark one (visible on any grey)
+      const path = () => { ctx.beginPath(); ctx.rect(x0 + px, y0 + px, x1 - x0 - 2 * px, y1 - y0 - 2 * px); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.moveTo(x1, y0); ctx.lineTo(x0, y1); };
+      path(); ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 2.5 * px; ctx.stroke();
+      ctx.setLineDash([5 * px, 4 * px]); ctx.strokeStyle = 'rgba(235,235,235,.9)'; ctx.lineWidth = 1.2 * px; ctx.stroke();
+      ctx.setLineDash([]);
+    } else {
+      ctx.fillStyle = lvHeat(v, 0.22); ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+      ctx.strokeStyle = lvHeat(v, 0.95); ctx.lineWidth = 1.5 * px;
+      ctx.strokeRect(x0 + px, y0 + px, x1 - x0 - 2 * px, y1 - y0 - 2 * px);
+    }
+  }
+  const bx = d.box;                     // the measured box
+  ctx.setLineDash([5 * px, 4 * px]); ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 1.5 * px;
+  ctx.strokeRect(bx[0], bx[1], bx[2] - bx[0], bx[3] - bx[1]);
+  ctx.setLineDash([]);
+  if (tiles.length && (tiles[0][3] - tiles[0][1]) * z >= 44 * dpr) {   // tile values, in screen orientation
+    const m = ctx.getTransform();
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.font = `600 ${11 * dpr}px Segoe UI, Tahoma, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const t of tiles) {
+      if (t[vi] == null) continue;
+      const q = m.transformPoint(new DOMPoint((t[1] + t[3]) / 2, (t[2] + t[4]) / 2));
+      const s = t[vi].toFixed(2), w = ctx.measureText(s).width + 6 * dpr;
+      ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(q.x - w / 2, q.y - 8 * dpr, w, 16 * dpr);
+      ctx.fillStyle = '#fff'; ctx.fillText(s, q.x, q.y + 0.5 * dpr);
+    }
+    ctx.restore();
+  }
+}
+// drawFrame hook for "On image": the same layers in the main view, image pixels shifted to the analysed region
+function lvDrawOn(ctx, z) {
+  const g = LV.data.region;
+  ctx.save();
+  ctx.translate(g.x0, g.y0);
+  lvLayers(ctx, z);
+  ctx.restore();
+}
+function lvHover(e) {
+  const ro = $('#libview .ro'), g = LV.geo, d = LV.data;
+  if (!ro) return;
+  if (!g || !d?.region) { ro.innerHTML = ''; return; }
+  const [x, y] = canvasPt(e), u = (x - g.ox) / g.z, v = (y - g.oy) / g.z;
+  const [cx, cy] = g.r === 90 ? [v, g.h - u] : g.r === 180 ? [g.w - u, g.h - v] : g.r === 270 ? [g.w - v, u] : [u, v];
+  if (cx < 0 || cy < 0 || cx >= g.w || cy >= g.h) { ro.innerHTML = '<span class="dim">Hover the crop for tile and block values.</span>'; return; }
+  const ix = Math.floor(cx), iy = Math.floor(cy);
+  let t = `x ${d.region.x0 + ix}, y ${d.region.y0 + iy} (image px)`;
+  const tl = d.steep.tiles.find(q => q[0] === LV.off && ix >= q[1] && ix < q[3] && iy >= q[2] && iy < q[4]);
+  if (tl) t += `<br>Tile: fine ${tl[7] == null ? 'gated' : tl[7].toFixed(3)} (${tl[5]} candidates) · outline ${tl[8] == null ? 'gated' : tl[8].toFixed(3)} (${tl[6]})`;
+  const n = d.noise.block, bk = d.noise.used.find(q => q[0] === Math.floor(ix / n) && q[1] === Math.floor(iy / n));
+  t += bk ? `<br>Noise block: high-pass σ ${bk[2].toFixed(2)} at grey ${bk[3].toFixed(0)} (used)` : '<br><span class="dim">Noise block not among the flattest quarter</span>';
+  ro.innerHTML = t;
+}
+function setupLibView() {
+  document.addEventListener('click', e => {
+    const b = e.target.closest('button[data-lv]'), r = e.target.closest('tr[data-lvoff]');
+    if (!b && !r) return;
+    if (b && b.dataset.lv === 'toggle') lvToggle(); else lvSet(b ? b.dataset.lv : 'off:' + r.dataset.lvoff);
+    b?.blur();
+    if (S.mode === 'browse') $('#grid').focus();
+  });
+  $('#libview').addEventListener('mousemove', e => { if (e.target.tagName === 'CANVAS') lvHover(e); });
+}
+
 // ---------- events ----------
 function toggleOv(k, btn) { S.ov[k] = !S.ov[k]; $(btn).classList.toggle('on', S.ov[k]); store.set('ov', S.ov); refresh(); }
 function toggleScores() {
@@ -1642,7 +2004,7 @@ function toggleScores() {
 }
 function refresh() {
   const k = S.sel; renderGrid(); select(k, true);
-  if (S.mode === 'view') { render(); afPanel(curFrame()); drawStrip(); }
+  if (S.mode === 'view') { render(); afPanel(curFrame()); drawStrip(); lvUpdate(); lvRender(); }
 }
 function setupUI() {
   Object.assign(S.ov, store.get('ov', {}));
@@ -1679,11 +2041,12 @@ function setupUI() {
   });
   grid.addEventListener('dblclick', e => { if (e.target.closest('.cell')) openViewer(); });
   $('#preview').addEventListener('click', openViewer);
-  window.addEventListener('resize', () => { drawPreview(); bsUpdate(); if (S.mode === 'view') { if (V.view?.fit) V.view = fitView($('#vcanvas'), curFrame(), V.bmp); render(); drawStrip(); } });
+  window.addEventListener('resize', () => { drawPreview(); bsUpdate(); if (S.mode === 'view') { if (V.view?.fit) V.view = fitView($('#vcanvas'), curFrame(), V.bmp); render(); drawStrip(); lvDraw(); } });
   window.addEventListener('keydown', onKey);
   setupStage();
   setupCull();
   setupBlurScale();
+  setupLibView();
 }
 function onKey(e) {
   if (CU.open) return cullKey(e);       // the copy dialog takes every key, also those typed into its text field
@@ -1699,7 +2062,7 @@ function onKey(e) {
     a: () => toggleOv('box', '#t-box'), p: () => toggleOv('pts', '#t-pts'), h: toggleScores,
     '1': () => rateGrade('sharp'), '2': () => rateGrade('slight'), '3': () => rateGrade('soft'), '4': () => rateGrade('verysoft'),
     '5': () => rateTag('motion'), '6': () => rateTag('wrongpart'), '7': () => rateTag('nosubject'),
-    r: bsToggle, R: bsUseThis,
+    r: bsToggle, R: bsUseThis, v: lvToggle,
     Delete: rateClear,
     c: cullOpen, C: cullOpen,
     Home: () => select(0, true), End: () => select(S.view.length - 1, true),
@@ -1716,7 +2079,7 @@ function onKey(e) {
     fn = {
       ArrowRight: next, ' ': next, ArrowDown: next, ArrowLeft: prev, Backspace: prev, ArrowUp: prev,
       Escape: closeViewer, Enter: closeViewer,
-      i: () => { const on = $('#viewer').classList.toggle('noinfo'); store.set('info', !on); bsPlace(); setTimeout(() => { if (V.view?.fit) V.view = fitView(cv, curFrame(), V.bmp); render(); drawStrip(); }); },
+      i: () => { const on = $('#viewer').classList.toggle('noinfo'); store.set('info', !on); bsPlace(); setTimeout(() => { if (V.view?.fit) V.view = fitView(cv, curFrame(), V.bmp); render(); drawStrip(); lvDraw(); }); },
       f: () => { const c = afCenter(curFrame()); if (c) zoomCenter(1, c); },
       z: () => { if (V.view?.fit) { const c = afCenter(curFrame()); c ? zoomCenter(1, c) : zoomAt(1, cv.width / 2, cv.height / 2); } else { V.view = fitView(cv, curFrame(), V.bmp); render(); } },
       x: () => zoomAt(2, cv.width / 2, cv.height / 2),
