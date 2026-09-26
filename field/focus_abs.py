@@ -454,6 +454,31 @@ SUBJECT_KEYS = ('fa_s_conf', 'fa_s_iou', 'fa_s_off', 'fa_s_cov', 'fa_s_mask', 'f
                 'fa_s_bf25', 'fa_s_bfn')
 
 
+# Subject sources (docs/superpowers/specs/2026-09-26-subject-mode-design.md): YOLO keeps the fa_s_ / fa_z_ /
+# subj_box columns; Camera (the library's CPU finder seeded from the AF box) and Hybrid (the YOLO mask cleaned
+# by the finder) carry the same features under their own prefix, and every source has Subject-mode features
+# (field/subject_cpu.SM_KEYS) under <prefix>sm_.
+SOURCES = ('camera', 'yolo', 'hybrid')
+SRC_PREFIX = {'yolo': ('fa_s_', 'fa_z_', 'subj_box', 'fa_sm_'), 'camera': ('cs_', 'cs_z_', 'cs_box', 'cs_sm_'),
+              'hybrid': ('hs_', 'hs_z_', 'hs_box', 'hs_sm_')}
+
+
+def src_cols(src):
+    """{SUBJECT_KEYS name or 'subj_box': that source's column} (identity for YOLO)"""
+    s, z, b, _ = SRC_PREFIX[src]
+    out = {'subj_box': b}
+    for k in SUBJECT_KEYS:
+        out[k] = s + k[5:] if k.startswith('fa_s_') else z + k[5:]
+    return out
+
+
+def sm_cols(src):
+    """{field/subject_cpu.SM_KEYS name ('sm_...'): that source's Subject-mode column}"""
+    from field import subject_cpu
+    p = SRC_PREFIX[src][3]
+    return {k: p + k[3:] for k in subject_cpu.SM_KEYS}
+
+
 def subject_empty(ran=True):
     """features of a frame without a subject: fa_s_conf 0 when the detector ran and found no bird,
     NaN when it did not run"""

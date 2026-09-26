@@ -170,6 +170,144 @@ def subject_features(jpg, box, prev_box, W, H, frozen=False):
     return focus_abs.measure_subject(y, (R[0], R[1]), sub, box)
 
 
+def _subj_crop(sbox, W, H):
+    """grey crop of subject_features for a subject box: box + SUBJ_MARGIN, at most SUBJ_MAX a side, centred"""
+    x0, y0, x1, y1 = sbox
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    x0, x1 = max(x0 - SUBJ_MARGIN, cx - SUBJ_MAX / 2), min(x1 + SUBJ_MARGIN, cx + SUBJ_MAX / 2)
+    y0, y1 = max(y0 - SUBJ_MARGIN, cy - SUBJ_MAX / 2), min(y1 + SUBJ_MARGIN, cy + SUBJ_MAX / 2)
+    return (int(max(0, x0)), int(max(0, y0)), int(min(W, np.ceil(x1))), int(min(H, np.ceil(y1))))
+
+
+def source_versions():
+    """{source: version string} of the subject sources' current code (journal rows older than this re-run)"""
+    from field import subject_cpu
+    return {'camera': f'{subject_cpu.CAMERA_V}.{subject_cpu.SM_V}',
+            'yolo': f'{subject.MODEL_V}.{subject_cpu.SM_V}',
+            'hybrid': f'{subject_cpu.HYBRID_V}.{subject.MODEL_V}.{subject_cpu.SM_V}'}
+
+
+def available_sources():
+    """(sources that can run in this process, {source: reason it cannot}): Camera needs libsharp with the
+    Subject-mode calls, YOLO the detector, Hybrid both"""
+    from field import subject_cpu
+    lib, det = subject_cpu.available(), subject.available()
+    why = {}
+    if not lib:
+        why['camera'] = subject_cpu.library_status() or 'libsharp not available'
+    if not det:
+        why['yolo'] = 'no detector (onnxruntime / ncnn or the model missing)'
+    if not (lib and det):
+        why['hybrid'] = why.get('yolo') or why.get('camera')
+    return tuple(s for s in focus_abs.SOURCES if s not in why), why
+
+
+def subject_sources(jpg, box, prev_box, W, H, frozen=False, sources=focus_abs.SOURCES, iso=float('nan'),
+                    context=False):
+    """features of every requested and available subject source of one frame -> dict
+
+    Per computed source (field/focus_abs.SRC_PREFIX): the AF-box mode's subject features
+    (focus_abs.measure_subject on that source's mask: fa_s_* / cs_* / hs_*, box column subj_box / cs_box /
+    hs_box) and the Subject-mode features (field/subject_cpu.mask_features on the packed mask, so the
+    library view reproduces them: fa_sm_* / cs_sm_* / hs_sm_*). A source without a subject gets
+    focus_abs.subject_empty (conf 0) and NaN Subject-mode features. Also: masks {source: packed mask ('' for
+    none)}, sources (computed, in focus_abs.SOURCES order), src_v {source: version}, ms {source: ms spent},
+    hs_fallback (1 when the Hybrid finder separated nothing and the YOLO mask was used), hs_fconf (the
+    finder's confidence). YOLO's AF-box features equal subject_features (same crop, same mask).
+    One RGB decode of the search region (Camera, Hybrid) and one grey decode (union of every crop).
+    context: also '_ctx' = dict(gray, origin, subs {source: find_subject-style dict or None}, crops) for
+    evaluation scripts."""
+    import time
+    from field import subject_cpu
+    avail, _ = available_sources()
+    todo = [s for s in focus_abs.SOURCES if s in sources and s in avail]
+    out = dict(masks={}, sources=[], src_v={}, ms={})
+    subs, t = {}, {}
+    vers = source_versions()
+    if 'yolo' in todo or 'hybrid' in todo:
+        t0 = time.perf_counter()
+        try:
+            subs['yolo'] = subject.find_subject(jpg, box, prev_box, W, H, frozen)
+        except Exception:
+            todo = [s for s in todo if s == 'camera']
+        t['yolo'] = time.perf_counter() - t0
+    if 'camera' in todo or 'hybrid' in todo:
+        t0 = time.perf_counter()
+        R, sc, Rs = subject_cpu.region_grid(box, prev_box, W, H, frozen)
+        rgb = tjdec.decode(jpg, Rs, scale=sc, gray=False) if R[2] - R[0] >= 32 and R[3] - R[1] >= 32 else None
+        td = time.perf_counter() - t0
+        if 'camera' in todo:
+            t0 = time.perf_counter()
+            c = subject_cpu.camera(rgb, R, sc, box) if rgb is not None and rgb.size else None
+            subs['camera'] = None if c is None else c['sub']
+            t['camera'] = time.perf_counter() - t0 + td
+        if 'hybrid' in todo:
+            t0 = time.perf_counter()
+            y = subs.get('yolo')
+            hy = None
+            if y is not None and rgb is not None and rgb.size:
+                ym = subject_cpu.yolo_region_mask(y, R, sc, rgb.shape)
+                if ym.any():
+                    hy = subject_cpu.hybrid(rgb, R, sc, y['box'], ym, y['conf'])
+            if hy is not None and hy['sub'] is not None:
+                subs['hybrid'] = hy['sub']
+                out['hs_fallback'], out['hs_fconf'] = int(hy['fallback']), hy['fconf']
+            else:
+                subs['hybrid'] = y          # no region mask to refine: the YOLO subject as it is
+                out['hs_fallback'], out['hs_fconf'] = (1 if y is not None else 0), 0.0
+            t['hybrid'] = time.perf_counter() - t0 + (td if 'camera' not in todo else 0.0)
+    # masks at full res, packed, and the crops of both feature sets
+    crops, fulls = {}, {}
+    for s in todo:
+        sub = subs.get(s)
+        if sub is None:
+            out['masks'][s] = ''
+            continue
+        fm = subject_cpu.full_mask(sub)
+        out['masks'][s] = subject_cpu.pack_mask(fm[4], fm[0], fm[1]) if fm is not None else ''
+        fulls[s] = subject_cpu.unpack_mask(out['masks'][s])
+        crops[s] = [_subj_crop(sub['box'], W, H)]
+        if fulls[s] is not None:
+            crops[s].append(subject_cpu.sm_region(fulls[s], W, H))
+    allc = [c for v in crops.values() for c in v if c[2] > c[0] and c[3] > c[1]]
+    gray = origin = None
+    tg = 0.0
+
+    def cut(c):
+        if gray is None or c[2] <= c[0] or c[3] <= c[1]:
+            return np.zeros((0, 0), np.uint8)
+        return gray[c[1] - origin[1]:c[3] - origin[1], c[0] - origin[0]:c[2] - origin[0]]
+    if allc:
+        t0 = time.perf_counter()
+        U = (min(c[0] for c in allc), min(c[1] for c in allc), max(c[2] for c in allc), max(c[3] for c in allc))
+        gray, origin = tjdec.decode_gray(jpg, U), U[:2]
+        tg = (time.perf_counter() - t0) / max(1, len(crops))
+    for s in todo:
+        t0 = time.perf_counter()
+        cols, smc = focus_abs.src_cols(s), focus_abs.sm_cols(s)
+        sub = subs.get(s)
+        if sub is None:
+            d, sm = focus_abs.subject_empty(True), subject_cpu._empty_sm()
+        else:
+            c = crops[s][0]
+            d = focus_abs.measure_subject(cut(c), c[:2], sub, box)
+            sm = subject_cpu._empty_sm()
+            if fulls[s] is not None:
+                c = crops[s][1]
+                if c[2] > c[0] and c[3] > c[1]:
+                    sm = subject_cpu.mask_features(cut(c), c[:2], fulls[s], iso)
+        for k, col in cols.items():
+            out[col] = d.get(k, '' if k == 'subj_box' else float('nan'))
+        for k, col in smc.items():
+            out[col] = sm[k]
+        out['sources'].append(s)
+        out['src_v'][s] = vers[s]
+        out['ms'][s] = round((t.get(s, 0.0) + time.perf_counter() - t0 + (tg if sub is not None else 0.0)) * 1e3, 2)
+    if context:
+        out['_ctx'] = dict(gray=gray, origin=origin, subs=subs, crops=crops, fulls=fulls)
+    return out
+
+
 def _prev_box(path, e, is_jpg):
     """the AF box of the previous frame of the same burst (file number - 1 in the same folder,
     <= 100 ms earlier, single box), for the motion bias of the subject search; None otherwise"""

@@ -26,6 +26,7 @@ SM_MARGIN = 40          # grey crop for the mask features: the mask's box + this
 SM_MAX = 2048           # ... its long side capped at this around the mask's centroid (the library's cap)
 CAMERA_V = 'c1'         # bump when the Camera source's search or finder use changes
 HYBRID_V = 'h1'         # bump when the Hybrid source's combination changes
+SM_V = 'm1'             # bump when the Subject-mode features (packing, crop, library zone / coverage) change
 SM_KEYS = ('sm_es_c50_best', 'sm_es_n50_best', 'sm_ob_q25_best', 'sm_es_c50_all', 'sm_es_n50_all',
            'sm_ob_q25_all', 'sm_tiles_q', 'sm_tiles_total', 'sm_zone', 'sm_ms')
 
