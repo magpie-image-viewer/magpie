@@ -1,0 +1,145 @@
+# CR3 compatibility across Canon bodies
+
+The viewer (`af_viewer.py`) and the field tool (`af_field.py`) were written for the EOS R5 Mark II. This page describes how they handle CR3 files from other Canon bodies: what works, what degrades, and why. The checks ran on 2026-09-26 against ExifTool 13.59.
+
+## Summary
+
+- Every CR3 shows in the viewer. No body makes the viewer crash or hide a file.
+- The sharpness analysis needs the full-size JPEG that the CR3's first track holds. Every body writes one, except in **HDR PQ** mode.
+  - An HDR PQ CR3 stores its full image, its preview and its thumbnail as HEVC, so it holds no JPEG at all.
+  - The viewer still shows such a frame with an `HDR` badge. The preview is decoded from HEVC when ffmpeg is installed, else a placeholder image is shown. The frame also shows its metadata and AF points, and a note: "Analysis not available for <body>: HDR PQ CR3 ...".
+  - Such a frame is not scored and cannot be the blur reference.
+- A frame without a usable AF box gets a note instead of a score: "AF data not available for <body>: manual focus", "... the camera recorded no AF area for this frame" or "... AF area mode not recognised".
+- The metadata reader (`field/fastmeta.py`) reads every body tested.
+  - On 63 of the 71 sample files it gives exactly the same values as exiftool.
+  - On the other 8 files (all from the 4 PowerShots) it meets a value it does not model and hands over to exiftool.
+  - When exiftool is not installed, it keeps going in a partial mode that prints unknown values the way exiftool does (`Unknown (3)`). On the samples, partial mode gave no value that differs from exiftool.
+- The C++ library (`libsharp`) returns an error code for every layout it cannot measure, and never crashes. It returns `SHARP_E_HEVC` (-7) for HDR PQ files and `SHARP_E_FORMAT` (-6) for damaged or unknown layouts. On all 66 JPEG-bearing samples, its output is bit-identical to the Python path.
+
+## Samples
+
+The samples are 71 files:
+
+- 70 CC0 files from raw.pixls.us;
+- one stub from the ExifTool test set, a CR3 header without image data.
+
+They come from 29 bodies, as RAW and C-RAW, full frame and crop, landscape and portrait. They are stored read-only on the second SSD under `r52/cr3_samples/<body>/`. `SOURCES.csv` records the URL, licence, SHA-256 and size of each file. The R5 Mark II results were also checked on the 914-frame R5 II test set (see "Checks" below).
+
+## Per body
+
+Column meanings:
+
+- **Image**: whether the file holds a full-size JPEG (JPEG) or is an HDR PQ file (no JPEG).
+- **Metadata**: `fast` means fastmeta matches exiftool exactly. `exiftool` means fastmeta hands over to exiftool, for the reason given.
+- **AF box**: the AF areas that the maker notes give. `single` is one box (the one the analysis measures). `multi` is AF points, where the in-focus ones are shown.
+- **Focus distance**: the source of `fd_mm`, where `0x4058` is the per-frame lens distance.
+  - `bracket` is the midpoint of FocusDistanceLower and FocusDistanceUpper.
+  - `bracket-inf` means the upper bound was infinity, so `fd_mm` is NaN.
+  - `none` means the body recorded no bracket.
+- **Library**: the result of `sharp_measure_cr3`.
+
+| Body | Files | Image | Metadata | AF box | Focus distance | Library |
+|---|---|---|---|---|---|---|
+| EOS R5 Mark II | 3 | JPEG (APS-C crops), HDR PQ (1) | fast | single | bracket (these samples carry no 0x4058 distance; the user's R5 II files do) | identical; HDR: SHARP_E_HEVC |
+| EOS R8 | 3 | HDR PQ (all 3) | fast | multi | bracket | SHARP_E_HEVC |
+| EOS R | 3 | JPEG | fast | single | bracket | identical |
+| EOS RP | 3 | JPEG | fast | single | bracket | identical |
+| EOS R3 | 1 | JPEG | fast | single | bracket-inf | identical |
+| EOS R5 | 4 | JPEG | fast | single | bracket | identical |
+| EOS R6 | 4 | JPEG | fast | none (manual focus) | bracket | identical |
+| EOS R6 Mark II | 4 | JPEG | fast | multi | none | identical |
+| EOS R6 Mark III | 4 | JPEG | fast | single | 0x4058 | identical |
+| EOS R7 | 4 | JPEG | fast | single, multi | 0x4058 | identical |
+| EOS R10 | 2 | JPEG (portrait frame included) | fast | single | bracket, bracket-inf | identical |
+| EOS R50 | 2 | JPEG | fast | multi | bracket-inf | identical |
+| EOS R50 V | 1 | JPEG | fast | multi | 0x4058 | identical |
+| EOS R100 | 2 | JPEG | fast | multi | bracket | identical |
+| EOS M50 / Kiss M | 3 + 1 | JPEG | fast | single, multi | bracket | identical |
+| EOS M50 Mark II | 1 | JPEG | fast | multi | bracket | identical |
+| EOS M6 Mark II | 3 | JPEG | fast | multi | bracket | identical |
+| EOS M200 | 2 | JPEG | fast | multi | bracket-inf | identical |
+| EOS 250D / 200D II / Rebel SL3 | 4 + 1 + 1 | JPEG | fast | multi | bracket (SL3: none) | identical |
+| EOS 850D | 2 | JPEG | fast | multi | bracket, bracket-inf | identical |
+| EOS 90D | 2 | JPEG | fast | multi | bracket-inf | identical |
+| EOS-1D X Mark III | 2 | JPEG | fast | multi (one frame without an in-focus point) | bracket | identical |
+| PowerShot G5 X Mark II | 3 | JPEG | exiftool (ShutterMode 3) | none (no AF area recorded) | bracket, bracket-inf | identical |
+| PowerShot G7 X Mark III | 2 | JPEG | exiftool (ShutterMode 3) | none (no AF area recorded) | bracket | identical |
+| PowerShot SX70 HS | 2 | JPEG | exiftool (AFAreaMode 18) | none (AF area mode not recognised) | bracket, bracket-inf | identical |
+| PowerShot V1 | 1 | JPEG | exiftool (ShutterMode 3) | none (no AF area recorded) | bracket | identical |
+| ExifTool test stub (M50) | 1 | no image data | fast | single | bracket | SHARP_E_FORMAT |
+
+Every AF box and point set was drawn over its image and checked by eye. This covered single boxes, AF-point grids, crop-mode files (R5, RP, R6 Mark II, R6 Mark III, R5 Mark II APS-C) and the portrait R10 frame. All of them sit where the scene shows the camera focused.
+
+## Maker-note tags
+
+This table lists the tags the viewer reads, the bodies where they differ from the R5 Mark II, and how the viewer handles the difference.
+
+| Tag | What r52 assumed | What other bodies do | Outcome |
+|---|---|---|---|
+| AFInfo2 (0x26): AFAreaMode, ValidAFPoints, AFImageWidth/Height, AF area geometry, AFPointsInFocus | one box in Servo with subject detection | Present on every body. Many bodies give AF-point grids (multi). R6 sample: `Off (Manual Focus)`. PowerShots record no AF area. SX70 HS uses AFAreaMode 18, which ExifTool does not name. | Boxes are placed in AFImageWidth x AFImageHeight pixels, which equals the full image size on every body, crop modes included. Frames without a box get an AF note. |
+| 0x4058 (lens focus distance, word 1 float32) | always present | Only the R6 Mark III, R7 and R50 V samples carry a non-zero distance. The R10, R50, R6 Mark II, R8 and V1 samples write 0, and the other bodies have no tag. | Falls back to the FileInfo bracket. An open bracket (upper = 655.35 m = infinity) gives NaN (`bracket-inf`), not a midpoint of ~330 m. |
+| FocusDistanceLower/Upper (FileInfo) | fallback only | Missing on the R6 Mark II and Rebel SL3 samples | `fd_mm` NaN, `fd_src` `none` |
+| AFConfig (0x4028): ServoAFCharacteristics, CaseAutoSetting | present | Only on the R5 Mark II, R6 Mark III, R50 V and PowerShot V1 samples | The settings label shows `?` for missing parts |
+| AFConfig: AFTrackingSensitivity, SubjectToDetect, EyeDetection, WholeAreaTracking, AIServo priorities | present | Missing on the DSLRs except the 1D X Mark III, on the M-series, the RP, the R100 and the PowerShots except the V1. The EOS R has no SubjectToDetect or EyeDetection | Missing keys are empty |
+| AFConfig[19] InitialAFPointInServo | present | ExifTool shows it only for models matching `EOS-1D X` or `EOS R` | fastmeta applies the same model condition |
+| LevelInfo RollAngle / PitchAngle | present | Only on the R5 Mark II, R6 Mark III and R50 V samples | NaN, shown as empty |
+| Exif FocalPlaneXResolution (pixel pitch for the blur-scale optics) | present | Present on every sample except the PowerShot SX70 HS. The G5 X Mark II value gives 1.6 um where the sensor implies about 2.4 um | SX70 HS falls back to a 36 mm sensor width (6.9 um instead of about 1.2 um), so its diffraction floor in the blur-scale panel is wrong; display only, not fixed |
+| CameraSettings ShutterMode | 0 to 2 | Every PowerShot writes 3, which ExifTool prints as `Unknown (3)` | fastmeta hands over to exiftool; in partial mode the value is `Unknown (3)` |
+| CameraSettings ImageStabilization | a named value | -1 means undefined | Treated as absent, as ExifTool does |
+| Sharpness | CameraSettings[15] | ExifTool's precedence is CameraSettings[15] (0x7fff undefined), then Processing[2], then LogInfo[6] (0x7fffffff undefined) | fastmeta follows the same order |
+| Binary directories (CameraSettings, ShotInfo, AFInfo2, AFConfig, ...) | always valid | ExifTool skips a directory whose first int16u is not its byte size (Canon::Validate) | fastmeta applies the same check |
+| RFLensType | 13.55 table | ExifTool 13.59 adds 329 "Canon RF 20-50mm F4 L IS USM PZ" | Table regenerated from 13.59 |
+
+## HDR PQ files
+
+With HDR PQ on, the camera writes a different set of images:
+
+- The first track's sample entry (`CRAW`) carries an `hvcC` box instead of a `JPEG` box.
+- The `PRVW` preview, 1620x1080, is HEVC. Its coded size is 1664x1088 (CISZ 1664x1080). The data is 10-bit 4:2:2 with BT.2020 primaries and the PQ transfer function (`colr` nclx 9/16/9, full range).
+- The `THMB` thumbnail is also HEVC.
+
+Nothing in the file is a JPEG. Here is what each part of the code does with such a file:
+
+- `field/cr3.read_cr3` raises `cr3.Unsupported` (a ValueError) with the reason. It checks the sample entry first, so it never reads HEVC bytes as a JPEG.
+- The viewer's preview comes from `field/cr3compat.hevc_image`:
+  - It converts the PRVW data to an Annex-B stream and decodes it with ffmpeg.
+  - It tone-maps the result from PQ to sRGB: PQ EOTF, BT.2020 to BT.709, 100-nit reference white, extended Reinhard up to 4x, sRGB encoding.
+  - It is for display only. The colours are close, not exact.
+  - ffmpeg is optional. Without it the viewer shows a grey placeholder with the reason.
+- The metadata, AF area, focus distance and exposure of an HDR PQ frame are read as usual, because they sit in the maker notes, not in the images.
+
+## What each part does with an unknown layout
+
+| Situation | `field/cr3.py` | viewer | libsharp |
+|---|---|---|---|
+| HDR PQ (HEVC) | `Unsupported` (HEVC message) | frame shown, `HDR` badge, preview decoded or placeholder, metadata and AF shown, not scored | `SHARP_E_HEVC` |
+| missing trak/stbl/stsz/stco box | `Unsupported` (which box) | frame shown with the reason | `SHARP_E_FORMAT` |
+| truncated track header | `Unsupported` | same | `SHARP_E_FORMAT` |
+| box of size 0 or corrupt size | box walk ends, no loop | same | walk ends; past 64 MB before `mdat`: `SHARP_E_FORMAT` |
+| sample is not a JPEG | `ValueError('bad embedded JPEG')` | "the full-size JPEG embedded in the CR3 is missing or damaged" | `SHARP_E_FORMAT` |
+| maker-note value fastmeta does not model | falls back to exiftool; partial mode without exiftool | as usual | n/a |
+
+## Settings
+
+- `R52_EXIFTOOL`: the path of the exiftool to run, for example a newer one than the system's. On Windows a Perl script is run through `perl`.
+- `R52_FFMPEG`: the path of ffmpeg for HDR PQ previews. When unset, the viewer looks for `ffmpeg` on `PATH`. `R52_FFMPEG=0` turns the decode off.
+
+## Checks
+
+- `analysis-scripts/cr3compat/check_samples.py [SAMPLES_DIR]` runs the sample checks: reader, fastmeta against exiftool (strict and partial), the viewer's pool worker and the preview. It prints the per-body table. Without samples it exits 0 with a message.
+- `analysis-scripts/cr3compat/check_imports.py` checks that the viewer's import closure contains nothing from `core/` or `analysis-scripts/`.
+- The R5 Mark II test set (914 frames) was also checked:
+  - `analysis-scripts/pyopt/check_fastmeta.py` with ExifTool 13.59: 914 identical, 0 fallbacks.
+  - `read_cr3` output and the numpy, python and cpp box backends: identical rows before and after these changes.
+- The library's `sharp_test` builds synthetic CR3 containers for the error codes.
+
+## Not covered
+
+- `af_field.py` (the command-line field tool) writes the plain error row for a CR3 it cannot analyse. Only the viewer adds the note and metadata.
+- The CLI's `burst.analyse` call also fails on a folder where no frame has an AF box. The viewer adds the missing columns itself.
+- The research tools in `core/` were not changed. Their own copy of the reader, `core/af_bird.read_cr3`, still has three gaps:
+  - It reads an HDR PQ file's HEVC sample and then fails on "bad embedded JPEG".
+  - It can loop forever on a box of size 0.
+  - `core/lens_fd.focus_mm` still takes the midpoint of an open bracket.
+  - Porting the checks from `field/cr3.py` and `field/meta.py` would fix these.
+- Only two bodies with HDR PQ files were available (R5 Mark II and R8). JPEG-mode files from the R8 were not available.

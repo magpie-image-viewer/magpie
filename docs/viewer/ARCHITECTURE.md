@@ -43,7 +43,7 @@ af_viewer.py  ThreadingHTTPServer, handler H (HTTP/1.1)
 
 - **Server.** The Python standard-library `ThreadingHTTPServer` with the request handler `H`. Each request runs in its own thread (`daemon_threads = True`). The access log is switched off (`log_message`). `HEAD` is answered like `GET` without the body.
 - **Analysis.** Frame analysis runs in process pools, not in threads. exiftool runs as one persistent process per worker, which is not thread-safe, and the numeric work holds the GIL. The pools use the `forkserver` start method on Linux (spawn on Windows and macOS). The pass 1 pool is created on the first folder that needs analysis, with `af_field._init_box(None, backend)`: no contact-sheet tiles, the resolved box backend, and `R52_SUBJECT=0`, so the detector does not run there. The pass 2 pool is created on the first detector job, with `af_field._init(None)`.
-- **Dependencies.** The server imports `af_field`, `field.blurscale`, `field.boxbackend`, `field.frame`, `field.burst` (as `B`), `field.focus_abs`, `field.cr3` and `field.tjdec`. Nothing in the viewer's import closure comes from `core/` or `analysis-scripts/` (`analysis-scripts/cr3compat/check_imports.py` checks this); `field/cr3.py` holds the viewer's CR3 reader (`read_cr3`, `read_head`, `_pread`), copied from `core/af_bird.py`, which keeps its own copy.
+- **Dependencies.** The server imports `af_field`, `field.blurscale`, `field.boxbackend`, `field.frame`, `field.burst` (as `B`), `field.focus_abs`, `field.cr3`, `field.cr3compat` and `field.tjdec`. Nothing in the viewer's import closure comes from `core/` or `analysis-scripts/` (`analysis-scripts/cr3compat/check_imports.py` checks this); `field/cr3.py` holds the viewer's CR3 reader (`read_cr3`, `read_head`, `_pread`), copied from `core/af_bird.py`, which keeps its own copy.
 
 ## Request flow
 
@@ -73,7 +73,7 @@ Images:
 
 `frame.analyse` for a CR3 (`fastframe.analyse` takes the same steps, with the differences listed in [Box backend](#box-backend)):
 
-1. **Read.** `field/cr3.read_cr3` reads the ISO-BMFF header up to `mdat` and the full-size embedded JPEG (the first `trak`, found from `co64`/`stco` and `stsz`). It reads only what it needs, with `POSIX_FADV_RANDOM` where available. JPG files are read whole, and exiftool reads them directly.
+1. **Read.** `field/cr3.read_cr3` reads the ISO-BMFF header up to `mdat` and the full-size embedded JPEG (the first `trak`, found from `co64`/`stco` and `stsz`). It reads only what it needs, with `POSIX_FADV_RANDOM` where available. JPG files are read whole, and exiftool reads them directly. A CR3 it cannot analyse (an HDR PQ file, whose images are HEVC, or an unknown layout) raises `cr3.Unsupported` with the reason; the pool worker `field/cr3compat.work` turns that into an error row with a note and the frame's metadata and AF areas, which the page shows unscored in time order (see [../CR3-COMPATIBILITY.md](../CR3-COMPATIBILITY.md)).
 2. **Metadata.** `meta.ExifTool.meta` runs exiftool on the header bytes. They hold all maker notes, so the full file is not needed. It collects the exposure, lens, level, time, the AF and drive settings, and the Canon AF area tags.
 3. **Image size.** `tjdec.header` reads the JPEG dimensions.
 4. **AF boxes.** `meta.af_boxes` converts the AF areas (centre-relative, +y up, in AF image coordinates) into pixel boxes in the JPEG.
