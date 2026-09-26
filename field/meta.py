@@ -1,6 +1,6 @@
 """Per-file metadata for af_field.py: one persistent exiftool per worker.
 
-Reads the maker notes from the CR3 header bytes (af_bird.read_cr3) or from an
+Reads the maker notes from the CR3 header bytes (cr3.read_cr3) or from an
 in-camera JPEG. Besides what af_bird.py reads:
   - fd_mm: the lens-reported focus distance as a float, from the undocumented
     Canon tag 0x4058 (word 1 = float32). It updates every frame, in ~1 mm
@@ -8,6 +8,9 @@ in-camera JPEG. Besides what af_bird.py reads:
     RF 50 mm it tracks the screen's dot-strip focus with slope 1.05 and an
     offset of about -70 mm (as FocusDistance*, F19). It is NaN when the tag is
     absent; fd_src says which source was used (0x4058 / bracket midpoint).
+    Bodies without the tag (or with word 1 = 0) use the bracket midpoint; an
+    open bracket (FocusDistanceUpper 655.35 m = infinity) gives NaN, fd_src
+    'bracket-inf'.
   - AFPointsInFocus, RollAngle / PitchAngle (camera level), ImageStabilization,
     ShutterMode, FocusMode, SubjectSwitching, AI Servo 1st/2nd image priority,
     SequenceNumber / RawBurstImageNum (0 on all R5 II files seen so far).
@@ -31,12 +34,22 @@ def exif_args():
     return ['-j', '-q', '-u'] + ['-' + t + '#' for t in NUM_TAGS] + ['-' + t for t in TEXT_TAGS]
 
 
+def exiftool_cmd():
+    """the exiftool command: R52_EXIFTOOL (path of the exiftool script or executable) when set, else
+    'exiftool' from PATH. A Perl script is run through perl on Windows, where it cannot run by itself."""
+    exe = os.environ.get('R52_EXIFTOOL', '').strip() or 'exiftool'
+    if os.name == 'nt' and os.path.isfile(exe) and not exe.lower().endswith('.exe'):
+        return ['perl', exe]
+    return [exe]
+
+
 class ExifTool:
-    """One persistent exiftool (-stay_open) per worker process (as in af_bird.py)."""
+    """One persistent exiftool (-stay_open) per worker process (as in af_bird.py).
+    Raises OSError (FileNotFoundError) when exiftool cannot be started."""
     def __init__(self):
-        self.dir = tempfile.mkdtemp(prefix='af_field_', dir='/dev/shm' if os.path.isdir('/dev/shm') else None)
-        self.p = subprocess.Popen(['exiftool', '-stay_open', 'True', '-@', '-'], stdin=subprocess.PIPE,
+        self.p = subprocess.Popen(exiftool_cmd() + ['-stay_open', 'True', '-@', '-'], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self.dir = tempfile.mkdtemp(prefix='af_field_', dir='/dev/shm' if os.path.isdir('/dev/shm') else None)
         atexit.register(self.close)
         multiprocessing.util.Finalize(self, self.close, exitpriority=10)
 
@@ -74,9 +87,13 @@ def f32(word):
     return struct.unpack('<f', struct.pack('<I', int(word) & 0xffffffff))[0]
 
 
+FD_INF = 655.345       # FocusDistanceUpper at or above this (655.35 = 0xffff / 100) means infinity
+
+
 def focus_mm(e):
     """-> (fd_mm, source). 0x4058 word 1 as float32 when it is a plausible
-    distance, else the midpoint of FocusDistanceLower/Upper (m)."""
+    distance, else the midpoint of FocusDistanceLower/Upper (m); NaN with
+    source 'bracket-inf' when the upper bound is infinity (no midpoint)."""
     v = e.get('Canon_0x4058')
     if isinstance(v, str):
         w = v.split()
@@ -90,6 +107,8 @@ def focus_mm(e):
     lo, hi = e.get('FocusDistanceLower'), e.get('FocusDistanceUpper')
     try:
         lo, hi = float(lo), float(hi)
+        if 0 < lo and hi >= FD_INF:
+            return float('nan'), 'bracket-inf'
         if 0 < lo < 1000 and 0 < hi < 1000:
             return 500 * (lo + hi), 'bracket'
     except (TypeError, ValueError):

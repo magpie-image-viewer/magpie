@@ -133,13 +133,12 @@ def subject_work(f, tag=False):
     """subject features of one frame from det_geometry: dict with dir, file, s_model, error ('' when fine),
     subj_box and focus_abs.SUBJECT_KEYS ('' where missing); with tag, also 'backend' (the detector's
     providers, e.g. 'ncnn-vulkan-fp16+shared', and model file)"""
-    from core import af_bird
-    from field import focus_abs, subject, tjdec
+    from field import cr3, focus_abs, subject, tjdec
     row = dict(dir=f['dir'], file=f['file'], s_model=subject.MODEL_V, error='')
     if tag:
         row['backend'] = ''
     try:
-        head, jpg = af_bird.read_cr3(f['path'])
+        head, jpg = cr3.read_cr3(f['path'])
         W, H, _ = tjdec.header(jpg)
         d = frame.subject_features(jpg, f['box'], f['prev'], W, H, f['frozen'])
         if tag:

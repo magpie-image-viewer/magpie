@@ -45,7 +45,7 @@ python -m pip install -r requirements-viewer.txt
 - `simplejpeg` is optional. It makes `af_bird.py` about 15 % faster with pixel-identical output. Install it with `python -m pip install simplejpeg` if a wheel exists for your Python.
 - `requirements-viewer.txt` includes the research set. It adds no pip package of its own today. The viewer's extra needs are libjpeg-turbo (section 3) and, optionally, the bird detector (section 6).
 
-## 2. exiftool (required by both parts)
+## 2. exiftool (required by the research tools, recommended for the viewer)
 
 `core/af_bird.py`, `core/lens_fd.py` and `field/meta.py` run `exiftool` as a subprocess and keep one `-stay_open` process per worker.
 
@@ -59,6 +59,8 @@ python -m pip install -r requirements-viewer.txt
   - Put that folder on `PATH`. `exiftool -ver` in a new terminal must print the version.
   - Python finds `exiftool.exe` on `PATH` under the plain name `exiftool`.
   - `af_bird.py` passes file names to exiftool as UTF-8 on Windows (`-charset filename=utf8`), so non-ASCII folder names should work.
+- **Another exiftool:** the viewer and field tool (`field/meta.py`) run the exiftool named in `R52_EXIFTOOL` when it is set, for example a newer version than the system's. On Windows a Perl script given there is run through `perl`.
+- **Without exiftool:** the viewer still reads every CR3. `field/fastmeta.py` reads the maker notes itself and needs exiftool only for values it does not model (PowerShot shutter modes, for example). When exiftool is missing, it reads those files in a partial mode. See [CR3-COMPATIBILITY.md](CR3-COMPATIBILITY.md).
 
 ## 3. libjpeg-turbo (viewer and field tool only)
 
@@ -80,13 +82,13 @@ python -c "from field import tjdec; print(tjdec.available)"
 ```
 This printed `True` on the tested Linux machine. `False` means the library was not found: install it before running the viewer.
 
-## 4. ffmpeg (only for `core/evf_analyze.py`)
+## 4. ffmpeg (for `core/evf_analyze.py`; optional for the viewer)
 
 The EVF analysis reads video frames with `ffmpeg`, so the `ffmpeg` executable must be on `PATH`.
 - Linux: install the `ffmpeg` package (tested: n9.0.1).
 - Windows: use a static build from https://ffmpeg.org, with its `bin` folder on `PATH` *(not yet tested on Windows)*.
 
-No other tool needs ffmpeg.
+The viewer uses ffmpeg only for previews of HDR PQ CR3 files, whose embedded images are HEVC instead of JPEG. Without ffmpeg those frames show a placeholder with the reason, and everything else works. `R52_FFMPEG` can name the executable, and `R52_FFMPEG=0` turns the decode off. See [CR3-COMPATIBILITY.md](CR3-COMPATIBILITY.md) for which bodies and modes this concerns.
 
 ## 5. Running
 
@@ -120,7 +122,7 @@ Then open `http://<this machine>:8052/` in a browser. Start it with the detector
 
 **LAN exposure.** `--host 0.0.0.0` is the default. With it, **every file under the given roots can be read by anyone on the local network** (the server is read-only, but not access-controlled). Use `--host 127.0.0.1` to keep the viewer on this machine. The same applies to `core/anchor_rate.py`.
 
-**Viewer on Windows** *(not yet tested on Windows)*. `af_viewer.py` reads CR3 headers with the same fallback as the research tools: `os.posix_fadvise` is skipped where it does not exist, and `os.pread` is replaced by seek + read (`core/af_bird._pread`; tested on Linux with `os.pread` removed). `turbojpeg.dll` must be on `PATH` (section 3): without it only thumbnails work, and every frame's analysis fails.
+**Viewer on Windows** *(not yet tested on Windows)*. `af_viewer.py` reads CR3 headers with the same fallback as the research tools: `os.posix_fadvise` is skipped where it does not exist, and `os.pread` is replaced by seek + read (`field/cr3._pread`, a copy of `core/af_bird._pread`; tested on Linux with `os.pread` removed). `turbojpeg.dll` must be on `PATH` (section 3): without it only thumbnails work, and every frame's analysis fails.
 
 ## 6. Optional: bird detector (onnxruntime)
 

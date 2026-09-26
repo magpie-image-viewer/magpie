@@ -682,7 +682,7 @@ function cellHTML(fr, k) {
   const badge = sc && VSHORT[f.band] ? `<div class="badge" style="color:${VCOL[f.band]}" title="p_sharp ${fmt(f.fa_p, 2)}">${VSHORT[f.band]}</div>` : '';
   const mr = myRate(f), ro = rateOf(f), ur = mr ? `<div class="ur" style="background:${ro.col}" title="your rating: ${esc(ro.label)}">${ro.html}</div>` : '';
   const star = starOf(f) ? `<div class="star">${starOf(f)}</div>` : '';
-  const fz = f.frozen === 1 ? '<div class="fz">frozen</div>' : f.error ? '<div class="fz">error</div>' : '';
+  const fz = f.frozen === 1 ? '<div class="fz">frozen</div>' : f.error ? `<div class="fz" title="${esc(f.note || f.error)}">${f.hdr ? 'HDR' : f.note ? 'n/a' : 'error'}</div>` : '';
   const cp = copiedTo(f.file) ? `<div class="cp" title="copied to ${esc(copiedTo(f.file))}">C</div>` : '';
   const bcol = sc && f.band ? VCOL[f.band] : '#4a4b50';
   return `<div class="cell" data-k="${k}" data-f="${esc(f.file)}" title="${esc(f.file)}"><div class="im" style="border-bottom-color:${bcol}">` +
@@ -954,7 +954,10 @@ function gauge(fr, size = 76) {
     `<text x="50%" y="54%" text-anchor="middle" dominant-baseline="middle" fill="#fff" font-size="${size / 4.2}" font-weight="700">${fin(p) ? (p / 100).toFixed(2) : 'n/a'}</text></svg>`;
 }
 function scoreBlock(fr, big) {
-  if (!fr || fr.error) return fr?.error ? `<div class="warn">Analysis error: ${esc(fr.error)}</div>` : '';
+  // a frame the analysis could not read: the reason (cr3compat.meta_row) as a note, the raw error only without one
+  if (!fr || fr.error) return !fr?.error ? '' : fr.note
+    ? `<div class="note" title="${esc(fr.error)}">${esc(fr.note)}</div>${fr.af_note ? `<div class="note">${esc(fr.af_note)}</div>` : ''}`
+    : `<div class="warn">Analysis error: ${esc(fr.error)}</div>`;
   const rb = fr.file ? rateBar(fr) : '';
   if (!S.frames.has(fr.file)) return `<p class="note">${S.state === 'running' ? 'Not analysed yet: the analysis is running.' : 'No analysis data.'}</p>${rb}`;
   if (!scoresOn()) return `<div class="note">Focus bands hidden (H or toolbar → Scores): your ratings are recorded as blind.</div>${rb}`;
@@ -970,6 +973,7 @@ function scoreBlock(fr, big) {
   else if (v === 'noedge') warn = '<div class="note">No part of the box has enough crisp, coherent edges to measure: usually defocus, sometimes featureless plumage.</div>';
   else if (v === 'nodata' && fr.af_mode === 'single') warn = '<div class="note">Box too small, or the noise level could not be measured.</div>';
   else if (fr.af_mode === 'multi') warn = '<div class="note">No subject box (camera lost the subject): no focus rating.</div>';
+  else if (fr.af_mode === 'none') warn = `<div class="note">${esc(fr.af_note || 'No AF data: no focus rating.')}</div>`;
   if (fr.af_mode === 'single' && fr.fa_s_conf == null && S.det && (S.det.state === 'running' || S.det.state === 'waiting'))
     warn += '<div class="note">Provisional: box-only band, the subject detector has not reached this frame yet.</div>';
   return `<div class="gauge">${gauge(fr, big ? 84 : 64)}<div class="big">${lines.join('')}</div></div>${warn}${rb}`;
@@ -1012,7 +1016,8 @@ function afPanel(fr) {
       ['Action priority', esc(fr.ActionPriority)],
     ]) +
     '<h4>AF box</h4>' + kv([
-      ['Mode', fr.af_mode === 'single' ? 'subject box' : fr.af_mode === 'multi' ? `${fr.af_in_focus} in-focus points` : 'none'],
+      ['Mode', fr.af_mode === 'single' ? 'subject box' : fr.af_mode === 'multi' ? `${fr.af_in_focus} in-focus points` : fr.af_mode === 'none' ? 'none' : undefined],
+      fr.af_note ? ['Note', esc(fr.af_note)] : null,
       ['Kind', `${kindLabel(fr)}${fr.box_kind_s && fr.box_kind_s !== fr.box_kind ? ` (smoothed: ${esc(fr.box_kind_s)})` : ''}`],
       ['Size', fin(fr.box_size_img) ? fmt(100 * fr.box_size_img, 1, ' % of width') + (fin(fr.box_size) ? ` · ${fmt(fr.box_size, 0)} px` : '') : undefined],
       ['Frozen / jump', `${fr.frozen === 1 ? '<b>frozen</b>' : 'no'} / ${fr.jump === 1 ? '<b>jump</b>' : 'no'}${fin(fr.box_run) && fr.box_run > 1 ? ` · same for ${fr.box_run} frames` : ''}`],
@@ -1516,6 +1521,7 @@ async function bsPost(url, body) {
 async function bsUseThis() {
   const fr = curFrame(), p = bsPath();
   if (!p) return;
+  if (fr.error) return toast('This frame was not analysed: it cannot be the blur reference', true);
   if (fr.af_mode !== 'single' || !fr.af_boxes) return toast('No single AF box on this frame: it cannot be the blur reference', true);
   try {
     if (BS.data && BS.data.source === 'pattern') await bsPost('/api/scale/config', { source: 'auto' });

@@ -23,7 +23,7 @@ What it does:
 4. [ARCHITECTURE.md](ARCHITECTURE.md): server and page structure, the per-frame pipeline, the cache, the files the viewer writes, the HTTP API, security and cross-platform notes.
 5. [DEVELOPMENT.md](DEVELOPMENT.md): version bumps, adding a column, and how to test without touching real data.
 
-Installation (Python packages, exiftool, libjpeg-turbo) is in [../INSTALL.md](../INSTALL.md). The history of how the viewer was built, with superseded designs, is in [../VIEWER-HANDOFF.md](../VIEWER-HANDOFF.md). Where that history and these pages disagree, these pages follow the code.
+Installation (Python packages, exiftool, libjpeg-turbo) is in [../INSTALL.md](../INSTALL.md). How the viewer handles CR3 files from Canon bodies other than the R5 Mark II (HDR PQ files, bodies without AF data) is in [../CR3-COMPATIBILITY.md](../CR3-COMPATIBILITY.md). The history of how the viewer was built, with superseded designs, is in [../VIEWER-HANDOFF.md](../VIEWER-HANDOFF.md). Where that history and these pages disagree, these pages follow the code.
 
 ## Quick start
 
