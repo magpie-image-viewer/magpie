@@ -258,6 +258,78 @@ def analyse(row, jpg):
                 ms=dict(decode=1e3 * (t1 - t0), measure=1e3 * (t2 - t1)), row=row)
 
 
+def analyse_subject(row, jpg, src):
+    """the library view of a frame in the Subject mode: the mask debug call (sharp_measure_mask_debug_u8) on the
+    subject mask of source src (the packed journal mask, unpacked) over the same crop the Subject-mode features
+    were measured on (field/subject_cpu.sm_region), so the tiles and the heat map are the subject's, not the AF
+    box's. -> result dict as analyse(), with 'subject' (source, zone, outline, the Subject-mode features)"""
+    from field import focus_abs, subject_cpu
+    ok, why = library_status()
+    if not ok:
+        raise Unavailable(why)
+    if not subject_cpu.available():
+        raise Unavailable('libsharp has no Subject-mode calls: ' + (subject_cpu.library_status() or 'not found'))
+    pm = (row.get('masks') or {}).get(src)
+    if not pm:
+        c = row.get(focus_abs.src_cols(src)['fa_s_conf'])
+        raise Unavailable('this source found no subject in the frame' if c is not None and c == c and float(c) == 0
+                          else 'this source has not run on the frame yet')
+    t0 = time.perf_counter()
+    W, H, _ = tjdec.header(jpg)
+    u = subject_cpu.unpack_mask(pm)
+    R = subject_cpu.sm_region(u, W, H)
+    crop = tjdec.decode_gray(jpg, R)
+    t1 = time.perf_counter()
+    xm = subject_cpu.source_exclusion(src, u, (row.get('masks') or {}).get('camera'))
+    sm, d = subject_cpu.mask_features(crop, R[:2], u, row.get('iso'), debug=True, exclude=xm)
+    t2 = time.perf_counter()
+    if d is None:
+        raise Unavailable('the subject is too small for the library (no qualifying tile)')
+    feat = dict(es_c50=sm['sm_es_c50_all'], es_n50=sm['sm_es_n50_all'], ob_q25=sm['sm_ob_q25_all'], ob_med=None,
+                ob_n=int((d['points'][:, 6] > 0).sum()) if len(d['points']) else 0, tiles_c=sm['sm_tiles_q'],
+                tiles_n=sm['sm_tiles_total'], es_c50_best=sm['sm_es_c50_best'], es_n50_best=sm['sm_es_n50_best'],
+                ob_q25_best=sm['sm_ob_q25_best'], zone=sm['sm_zone'], tiles_rej=sm['sm_tiles_rej'],
+                tiles_meas=sm['sm_tiles_meas'], es_c50_raw=sm['sm_es_c50_raw'], es_n50_raw=sm['sm_es_n50_raw'],
+                ob_q25_raw=sm['sm_ob_q25_raw'], box=(u[0], u[1], u[2], u[3]))
+    return dict(dbg=d, feat=feat, af_box=(u[0], u[1], u[2], u[3]), R=R, img=(W, H), lock=threading.Lock(), png={},
+                ms=dict(decode=1e3 * (t1 - t0), measure=1e3 * (t2 - t1)), row=row,
+                subject=dict(source=src, zone=[int(v) for v in sm['sm_zone'].split(',')] if sm['sm_zone'] else None,
+                             outline=subject_cpu.mask_outline(pm), tiles_rej=sm['sm_tiles_rej'],
+                             tiles_meas=sm['sm_tiles_meas'], excluded=xm is not None))
+
+
+def _score_subject(res):
+    """the Subject mode's decision with its terms (field/cppmodel.classify_subject) for the "why this score"
+    block"""
+    src, f = res['subject']['source'], res['feat']
+    k = cppmodel.SUBJECT_COEF.get(src)
+    if not k:
+        return None
+    v = '' if cppmodel.SUBJECT_VARIANT == 'all' else '_' + cppmodel.SUBJECT_VARIANT    # feat: es_c50 = *_all
+    row = {cppmodel._PREFIX[src][3] + n + '_' + cppmodel.SUBJECT_VARIANT: f[n + v] for n in ('es_c50', 'es_n50', 'ob_q25')}
+    row.update({cppmodel._PREFIX[src][0] + 'conf': 1.0, cppmodel._PREFIX[src][2]: 'x',
+                cppmodel._PREFIX[src][3] + 'tiles_q': f['tiles_c']})
+    p, band = cppmodel.classify_subject(row, src)
+    c, n, ob = (_f(f[x + v]) for x in ('es_c50', 'es_n50', 'ob_q25'))
+    of = 'of the sharpest zone' if cppmodel.SUBJECT_VARIANT == 'best' else 'of the subject\'s kept tiles'
+    terms = [dict(name='intercept', term=_f(k['b0'])),
+             dict(name='es_c50', label=f'fine-detail steepness {of}', value=c, coef=_f(k['b_c']),
+                  term=_f(k['b_c'] * c) if c is not None else None),
+             dict(name='es_n50', label=f'outline steepness {of}', value=n, coef=_f(k['b_n']),
+                  term=_f(k['b_n'] * n) if n is not None else None),
+             dict(name='ob_q25', label=f'outline blur sigma {of}, 25th percentile (px)', value=ob,
+                  coef=_f(k['b_ob']), term=_f(k['b_ob'] * ob) if ob is not None else _f(k['b_miss']),
+                  imputed=ob is None)]
+    z = sum(t['term'] for t in terms if t['term'] is not None) if c is not None and n is not None else None
+    lg = lambda t: math.log(t / (1 - t))
+    thr = dict(sharp=cppmodel.T_SHARP, likely=cppmodel.T_LIKELY, unsure=cppmodel.T_UNSURE)
+    out = dict(kind='subject', band=band, p=_f(p), z=_f(z), terms=terms, tex_fallback=False, thresholds=thr,
+               z_thresholds={x: lg(v) for x, v in thr.items()}, provisional=bool(cppmodel.SUBJECT_COEF_PROVISIONAL))
+    if z is not None and k['b_c']:
+        out['pass_es_c50'] = _f((lg(cppmodel.T_LIKELY) - (z - k['b_c'] * c)) / k['b_c'])
+    return out
+
+
 def info(res, blind=False):
     """JSON body of a result (without the image layers); blind drops the decision and the stored band"""
     d, feat, R = res['dbg'], res['feat'], res['R']
@@ -268,6 +340,10 @@ def info(res, blind=False):
     tiles = [[t['offset'], t['x0'], t['y0'], t['x1'], t['y1'], t['cand_c'], t['cand_n'],
               _f(round(t['es_c'], 5)) if t['es_c'] == t['es_c'] else None,
               _f(round(t['es_n'], 5)) if t['es_n'] == t['es_n'] else None] for t in d['tiles']]
+    if 'mask_tiles' in d:           # Subject mode: 10th field 1 = rejected (something else crosses the subject)
+        rj = {tuple(m['box']) for m in d['mask_tiles'] if m['rejected']}
+        for t in tiles:
+            t.append(int((t[1] + x0, t[2] + y0, t[3] + x0, t[4] + y0) in rj))
     pts = d['points']
     npass = int((pts[:, 6] > 0).sum()) if len(pts) else 0
     out = dict(
@@ -288,6 +364,27 @@ def info(res, blind=False):
         ob=dict(n_points=len(pts), n_pass=npass, amin=d['ob_amin'], rstep=d['ob_rstep'],
                 sigma_stops=[s for s, _ in SIGMA_STOPS], sigma_colours=['#%02x%02x%02x' % c for _, c in SIGMA_STOPS]),
         features=feat, ms=res['ms'], layers=list(LAYERS))
+    if 'mask_tiles' in d:
+        # Subject mode: each grid's medians over its kept tiles (the rejected ones left out, as the features)
+        for g, row in enumerate(out['steep']['grids']):
+            kc = [m['es_c'] for m in d['mask_tiles'] if m['grid'] == g and not m['rejected'] and m['es_c'] == m['es_c']]
+            kn = [m['es_n'] for m in d['mask_tiles'] if m['grid'] == g and not m['rejected'] and m['es_n'] == m['es_n']]
+            row[2] = float(np.median(kc)) if kc else None
+            row[3] = float(np.median(kn)) if kn else None
+            row[4], row[5] = len(kc), len(kn)
+    if res.get('subject'):
+        sj = res['subject']
+        out['subject'] = dict(sj, zone=list(sj['zone']) if sj['zone'] else None)
+        src = sj['source']
+        _, sb = cppmodel.classify_subject(res['row'], src)
+        st = dict(backend='cpp', band=sb)
+        if blind:
+            out['blind'] = True
+            out['stored'] = dict(backend='cpp')
+        else:
+            out['score'] = _score_subject(res)
+            out['stored'] = st
+        return clean(out)
     st = _stored(res['row'], feat)
     if blind:
         out['blind'] = True

@@ -117,7 +117,7 @@ def det_box(s):
 def det_geometry(df):
     """detector search geometry of the single-box frames of a burst.analyse frame table: dicts with
     path, dir, file, box, prev (the previous frame's box: same burst, next-lower index, <= 100 ms, single
-    box; else None) and frozen"""
+    box; else None), frozen and iso (NaN when unknown)"""
     df = df.sort_values(['burst', 'i'])
     out = []
     prev = {}
@@ -130,14 +130,22 @@ def det_geometry(df):
         pb = None
         if p is not None and p.i == r.i - 1 and np.isfinite(r.dt_ms) and r.dt_ms <= 100 and p.af_mode == 'single':
             pb = det_box(p.af_boxes)
-        out.append(dict(path=r.path, dir=r.dir, file=r.file, box=det_box(r.af_boxes), prev=pb, frozen=bool(r.frozen)))
+        try:
+            iso = float(getattr(r, 'iso', float('nan')))
+        except (TypeError, ValueError):
+            iso = float('nan')
+        out.append(dict(path=r.path, dir=r.dir, file=r.file, box=det_box(r.af_boxes), prev=pb, frozen=bool(r.frozen),
+                        iso=iso))
     return out
 
 
-def subject_work(f, tag=False):
+def subject_work(f, tag=False, sources=None):
     """subject features of one frame from det_geometry: dict with dir, file, s_model, error ('' when fine),
     subj_box and focus_abs.SUBJECT_KEYS ('' where missing); with tag, also 'backend' (the detector's
-    providers, e.g. 'ncnn-vulkan-fp16+shared', and model file)"""
+    providers, e.g. 'ncnn-vulkan-fp16+shared', and model file).
+    sources (a subset of focus_abs.SOURCES): every requested source that can run here, through
+    frame.subject_sources (per-source AF-box and Subject-mode features, packed masks, sources, src_v, ms);
+    error 'no subject source' when none can run. None: the YOLO features only, as before."""
     from field import cr3, focus_abs, subject, tjdec
     row = dict(dir=f['dir'], file=f['file'], s_model=subject.MODEL_V, error='')
     if tag:
@@ -145,6 +153,14 @@ def subject_work(f, tag=False):
     try:
         head, jpg = cr3.read_cr3(f['path'])
         W, H, _ = tjdec.header(jpg)
+        if sources is not None:
+            d = frame.subject_sources(jpg, f['box'], f['prev'], W, H, f['frozen'], sources, f.get('iso', float('nan')),
+                                      cam_mask=f.get('cam_mask'))
+            if tag and 'yolo' in d['sources']:
+                row['backend'] = '+'.join(subject._info.get('providers') or []) + ':' + str(subject._info.get('model', ''))
+            if not d['sources']:
+                return dict(row, error='no subject source', **d)
+            return dict(row, **d)
         d = frame.subject_features(jpg, f['box'], f['prev'], W, H, f['frozen'])
         if tag:
             row['backend'] = '+'.join(subject._info.get('providers') or []) + ':' + str(subject._info.get('model', ''))

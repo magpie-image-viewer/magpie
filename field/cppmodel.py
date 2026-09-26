@@ -147,17 +147,93 @@ def _num(r, k, default=math.nan):
     return v if math.isfinite(v) else default
 
 
-def classify_row(r):
-    """(p, band) of a cpp row: the contrast band (box only), with the subject stage of focus_abs.classify on
-    top when the row has detector features (fa_s_*). Rows without subject features, or with them blanked
+# ---------------------------------------------------------------- subject sources and the Subject mode
+# docs/superpowers/specs/2026-09-26-subject-mode-design.md. Every frame gets six bands: the AF-box mode
+# (classify_row) and the Subject mode (classify_subject) for each subject source. The coefficients below come
+# from analysis-scripts/focus_abs/subject_mode.py eval (full data, the user's rated frames); the evaluation
+# report is quoted in docs/viewer/FOCUS-MODEL.md ("Subject mode").
+SOURCES = ('camera', 'yolo', 'hybrid')          # focus_abs.SOURCES (kept here so importing this module stays light)
+MODES = ('box', 'sub')
+BAND_KEYS = tuple(f'{m}.{s}' for m in MODES for s in SOURCES)
+T_SHARP, T_LIKELY, T_UNSURE = 0.80, 0.50, 0.20
+SUBJECT_BANDS = ('sharp', 'likely', 'unsure', 'soft', 'noedge', 'nosubject', 'nodata')
+
+# the AF-box mode's p_bird coefficients per source (focus_abs.P_COEF form); YOLO keeps focus_abs.P_COEF
+P_COEF_SRC = {
+    # analysis-scripts/focus_abs/subject_mode.py eval, full data (249 rated frames, 2026-09-26). Camera: the
+    # refit on the c1 masks of the benchmark run gave the same coefficients to 4 decimals.
+    'camera': {
+        ('bf', 1, 1): (2.5564, 0.6423, -1.4410, -0.7428),
+        ('bf', 1, 0): (0.6059, 0.7355, 0.0000, -0.9522),
+        ('bf', 0, 1): (3.6654, 0.0000, -1.6530, -1.0411),
+        ('bf', 0, 0): (1.5254, 0.0000, 0.0000, -1.3437),
+        ('bb', 1, 1): (2.9074, 0.6567, -1.4164, -0.7934),
+        ('bb', 1, 0): (0.9079, 0.7646, 0.0000, -0.9152),
+        ('bb', 0, 1): (3.9132, 0.0000, -1.6541, -0.9508),
+        ('bb', 0, 0): (1.6960, 0.0000, 0.0000, -1.1422),
+    },
+    'hybrid': {         # Hybrid h2 masks (subject model s2), refitted 2026-09-26
+        ('bf', 1, 1): (3.2841, 0.6211, -1.7517, -0.9486),
+        ('bf', 1, 0): (1.0738, 0.7106, 0.0000, -1.3399),
+        ('bf', 0, 1): (4.4860, 0.0000, -1.9687, -1.3546),
+        ('bf', 0, 0): (2.0165, 0.0000, 0.0000, -1.8068),
+        ('bb', 1, 1): (3.5746, 0.6467, -1.6916, -0.9635),
+        ('bb', 1, 0): (1.4367, 0.7578, 0.0000, -1.2662),
+        ('bb', 0, 1): (4.6605, 0.0000, -1.9545, -1.1735),
+        ('bb', 0, 0): (2.1684, 0.0000, 0.0000, -1.5009),
+    },
+}
+# the Subject mode's logistic per source: p = logistic(b0 + b_c * es_c50 + b_n * es_n50 + b_ob * ob_q25) on the
+# features of <prefix>sm_*_<SUBJECT_VARIANT>, b_miss in place of the ob term without outline blur.
+# SUBJECT_VARIANT 'all': every qualifying tile of the subject after occluder rejection (SM_V m3); 'best': the
+# sharpest 3 x 3-tile zone (the earlier model, SM_V m2); 'raw': all tiles without rejection.
+SUBJECT_VARIANT = 'all'
+SUBJECT_COEF = {
+    # analysis-scripts/focus_abs/subject_mode.py eval --sm (smgrid --zone 3 --cover 0.5), full data: the 249
+    # frames the user rated, m3 features (all qualifying tiles after occluder rejection), Hybrid h2, subject
+    # model s2 (2026-09-26). The provisional coefficients fitted on unrated frames before were camera
+    # b0=-14.32995 b_c=45.22606 b_n=31.47497 b_ob=-1.64494 b_miss=-1.76628; yolo -1.99394 112.00266 -64.50199
+    # -8.43491 -9.65299; hybrid -7.38973 38.61780 2.50459 -1.16701 -1.37481. The earlier sharpest-zone model
+    # (variant 'best', m2, 249 rated frames): camera -2.37613 81.52989 -73.96744 -1.45822 -7.24403; yolo
+    # 0.16333 73.75315 -73.39026 -2.15871 -11.51697; hybrid 0.01195 77.63511 -74.97726 -2.39751 -12.26141.
+    'camera': dict(b0=-2.81931, b_c=91.26613, b_n=-78.99746, b_ob=-1.53790, b_miss=-7.06995),
+    'yolo': dict(b0=4.44655, b_c=112.80678, b_n=-125.61094, b_ob=-3.63865, b_miss=-4.57016),
+    'hybrid': dict(b0=-1.02434, b_c=81.66554, b_n=-69.96105, b_ob=-2.67187, b_miss=-12.43557),
+}
+SUBJECT_COEF_PROVISIONAL = False    # True while the coefficients are not fitted on the rated frames
+
+# column prefixes per source (focus_abs.SRC_PREFIX): subject features, zone features, subject box, Subject mode
+_PREFIX = {'yolo': ('fa_s_', 'fa_z_', 'subj_box', 'fa_sm_'), 'camera': ('cs_', 'cs_z_', 'cs_box', 'cs_sm_'),
+           'hybrid': ('hs_', 'hs_z_', 'hs_box', 'hs_sm_')}
+
+
+def src_row(r, src):
+    """row r with source src's subject columns (focus_abs.src_cols) under the YOLO names (fa_s_*, fa_z_*,
+    subj_box); YOLO: r itself"""
+    if src == 'yolo':
+        return r
+    from field import focus_abs
+    out = dict(r)
+    for k, col in focus_abs.src_cols(src).items():
+        out[k] = r.get(col, '' if k == 'subj_box' else math.nan)
+    return out
+
+
+def classify_row(r, src='yolo'):
+    """(p, band) of a cpp row in the AF-box mode: the contrast band (box only), with the subject stage of
+    focus_abs.classify on top when the row has detector features of source src (YOLO: fa_s_*; Camera: cs_*;
+    Hybrid: hs_*) and that source's p_bird coefficients. Rows without subject features, or with them blanked
     (--detector off), get the box-only contrast band. Import of focus_abs is deferred (it pulls numpy
     kernels in)."""
     from field import focus_abs
     p, b = box_band(r)
+    if src != 'yolo':
+        r = src_row(r, src)
     s_bbn, s_conf = _num(r, 'fa_s_bbn', 0), _num(r, 'fa_s_conf')
     if s_bbn >= focus_abs.OB_MIN_N:
         p_leg = focus_abs.p_sharp(_num(r, 'fa_tile75'), _num(r, 'fa_hf'), _num(r, 'iso'))
-        pb = focus_abs.p_bird(p_leg, _num(r, 'fa_s_ob25'), _num(r, 'fa_s_bf25'), _num(r, 'fa_s_bb'))
+        pb = focus_abs.p_bird(p_leg, _num(r, 'fa_s_ob25'), _num(r, 'fa_s_bf25'), _num(r, 'fa_s_bb'),
+                              coef=P_COEF_SRC.get(src))
         if math.isfinite(pb):
             if pb >= 0.5:
                 return pb, focus_abs.band(pb)
@@ -165,3 +241,42 @@ def classify_row(r):
     if s_conf == 0 and b in PASS:
         b = 'unsure'
     return p, b
+
+
+def subject_band(p):
+    return 'sharp' if p >= T_SHARP else 'likely' if p >= T_LIKELY else 'unsure' if p >= T_UNSURE else 'soft'
+
+
+def classify_subject(r, src, coef=None):
+    """(p, band) of the Subject mode for source src: every qualifying tile of the subject, wherever the AF box
+    is, without the tiles something else crosses (occluder rejection). nodata when the source was not computed
+    (subject confidence missing); nosubject when it found no subject (confidence 0 or no mask); noedge when no
+    tile of the subject qualified or every one was rejected; else the logistic's band"""
+    s, _, bcol, m = _PREFIX[src]
+    conf = _num(r, s + 'conf')
+    if not math.isfinite(conf):
+        return math.nan, 'nodata'
+    if conf <= 0 or not r.get(bcol):
+        return math.nan, 'nosubject'
+    if not _num(r, m + 'tiles_q', 0) > 0:
+        return math.nan, 'noedge'
+    v = '_' + SUBJECT_VARIANT
+    c, n, ob = _num(r, m + 'es_c50' + v), _num(r, m + 'es_n50' + v), _num(r, m + 'ob_q25' + v)
+    if not (math.isfinite(c) and math.isfinite(n)):
+        return math.nan, 'noedge'       # every tile rejected (or too few for the sharpest zone)
+    k = coef or SUBJECT_COEF.get(src)
+    if k is None:
+        return math.nan, 'nodata'
+    z = k['b0'] + k['b_c'] * c + k['b_n'] * n + (k['b_ob'] * ob if math.isfinite(ob) else k['b_miss'])
+    p = 1 / (1 + math.exp(-max(-60.0, min(60.0, z))))
+    return p, subject_band(p)
+
+
+def bands(r):
+    """{BAND_KEYS key: (p, band)} of row r: both modes for every source; a source the row does not carry gets
+    nodata (the AF-box mode then falls back to the box-only contrast band, as a row without the detector)"""
+    out = {}
+    for src in SOURCES:
+        out['box.' + src] = classify_row(r, src)
+        out['sub.' + src] = classify_subject(r, src)
+    return out

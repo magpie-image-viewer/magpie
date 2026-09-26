@@ -355,15 +355,16 @@ def _num(v, default=float('nan')):
     return v if np.isfinite(v) else default
 
 
-def p_bird(p_box, s_ob25, s_bf25, s_bb):
+def p_bird(p_box, s_ob25, s_bf25, s_bb, coef=None):
     """fa4 probability that the bird is sharp from the box p_sharp and the bird's interior
     (fa_s_ob25) and boundary (fa_s_bf25, else fa_s_bb) blur; NaN without either boundary measure.
-    A missing box p or interior blur selects the P_COEF submodel without it"""
+    A missing box p or interior blur selects the P_COEF submodel without it. coef: another
+    coefficient set of the same form (field/cppmodel.P_COEF_SRC: the Camera / Hybrid masks)"""
     edge, e = ('bf', s_bf25) if np.isfinite(s_bf25) else ('bb', s_bb)
     if not np.isfinite(e):
         return float('nan')
     hb, ho = int(np.isfinite(p_box)), int(np.isfinite(s_ob25))
-    b0, w_box, w_ob, w_edge = P_COEF[(edge, hb, ho)]
+    b0, w_box, w_ob, w_edge = (coef or P_COEF)[(edge, hb, ho)]
     z = b0 + w_edge * e
     if hb:
         z += w_box * float(np.clip(np.log(max(p_box, 1e-9) / max(1 - p_box, 1e-9)), -6, 6))
@@ -373,8 +374,9 @@ def p_bird(p_box, s_ob25, s_bf25, s_bb):
 
 
 def classify(t75, tiles, hf, iso, ob=float('nan'), obn=0, s_bb=float('nan'), s_bbn=0, s_cov=float('nan'),
-             s_ob25=float('nan'), s_bf25=float('nan'), s_conf=float('nan')):
-    """(p, band) from the stored features: lets cached rows be rescored after a refit
+             s_ob25=float('nan'), s_bf25=float('nan'), s_conf=float('nan'), coef=None):
+    """(p, band) from the stored features: lets cached rows be rescored after a refit. coef: p_bird's
+    coefficients (None: P_COEF, the YOLO masks; field/cppmodel.P_COEF_SRC for the other subject sources)
 
     Box only (no detector: s_* NaN / 0) this is the fa2 box band. With the bird's boundary
     measured (fa_s_bbn >= OB_MIN_N) p is p_bird() and decides alone: >= 0.8 sharp, >= 0.5
@@ -392,7 +394,7 @@ def classify(t75, tiles, hf, iso, ob=float('nan'), obn=0, s_bb=float('nan'), s_b
             b = 'wrongpart'
     s_bb, s_bbn, s_conf = _num(s_bb), _num(s_bbn, 0), _num(s_conf)
     if s_bbn >= OB_MIN_N:
-        pb = p_bird(p, _num(s_ob25), _num(s_bf25), s_bb)
+        pb = p_bird(p, _num(s_ob25), _num(s_bf25), s_bb, coef)
         if np.isfinite(pb):
             if pb >= 0.5:
                 return pb, band(pb)
@@ -452,6 +454,31 @@ def _iou(a, b):
 SUBJECT_KEYS = ('fa_s_conf', 'fa_s_iou', 'fa_s_off', 'fa_s_cov', 'fa_s_mask', 'fa_s_tile75', 'fa_s_tiles', 'fa_s_hf',
                 'fa_s_ob', 'fa_s_obn', 'fa_s_ob25', 'fa_s_obz', 'fa_s_bb', 'fa_s_bbn', 'fa_z_tile75', 'fa_z_tiles', 'fa_z_hf',
                 'fa_s_bf25', 'fa_s_bfn')
+
+
+# Subject sources (docs/superpowers/specs/2026-09-26-subject-mode-design.md): YOLO keeps the fa_s_ / fa_z_ /
+# subj_box columns; Camera (the library's CPU finder seeded from the AF box) and Hybrid (the YOLO mask cleaned
+# by the finder) carry the same features under their own prefix, and every source has Subject-mode features
+# (field/subject_cpu.SM_KEYS) under <prefix>sm_.
+SOURCES = ('camera', 'yolo', 'hybrid')
+SRC_PREFIX = {'yolo': ('fa_s_', 'fa_z_', 'subj_box', 'fa_sm_'), 'camera': ('cs_', 'cs_z_', 'cs_box', 'cs_sm_'),
+              'hybrid': ('hs_', 'hs_z_', 'hs_box', 'hs_sm_')}
+
+
+def src_cols(src):
+    """{SUBJECT_KEYS name or 'subj_box': that source's column} (identity for YOLO)"""
+    s, z, b, _ = SRC_PREFIX[src]
+    out = {'subj_box': b}
+    for k in SUBJECT_KEYS:
+        out[k] = s + k[5:] if k.startswith('fa_s_') else z + k[5:]
+    return out
+
+
+def sm_cols(src):
+    """{field/subject_cpu.SM_KEYS name ('sm_...'): that source's Subject-mode column}"""
+    from field import subject_cpu
+    p = SRC_PREFIX[src][3]
+    return {k: p + k[3:] for k in subject_cpu.SM_KEYS}
 
 
 def subject_empty(ran=True):

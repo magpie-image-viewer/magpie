@@ -25,6 +25,8 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | `a` | AF box overlay on or off. |
 | `p` | In-focus points overlay on or off. |
 | `h` | Show or hide the focus scores (blind rating). |
+| `m` | Rating mode: switch between *AF box* and *Subject* (remembered; see [USER-GUIDE.md](USER-GUIDE.md#rating-mode-and-subject-source)). |
+| `s` | Subject source: the next one of *Camera*, *YOLO*, *Hybrid* that is available (remembered). Greyed sources are skipped. |
 | `1` | Grade *Sharp*: blur at most 1.5 px at 100 % (scale v2; see [USER-GUIDE.md](USER-GUIDE.md#rating-frames)). |
 | `2` | Grade *Slight*: blur 1.5–3 px. |
 | `3` | Grade *Soft*: blur 3–6 px. |
@@ -105,7 +107,9 @@ Typing in the name field works normally, including the letter `c`. Keys are igno
 |---|---|
 | *Show* | Filter the grid and filmstrip. See [USER-GUIDE.md](USER-GUIDE.md#filters). |
 | *Size* | Thumbnail width, 110 to 360 px. |
-| *AF box* | Same as `a`. |
+| *Rating*: *AF box* / *Subject* | Rating mode. Same as `m`. |
+| *Source*: *Camera* / *YOLO* / *Hybrid* | Subject source. `s` cycles through them. A greyed, crossed-through button cannot run in this viewer (the tooltip says why); `…` marks a source that is still computing. Below 1600 px window width the group labels *Rating* and *Source* are hidden. |
+| *AF box* (overlay) | Same as `a`. |
 | *Points* | Same as `p`. |
 | *Labels* | Box labels in the viewer on or off. No key. |
 | *Scores* | Same as `h`. |
@@ -116,4 +120,4 @@ Typing in the name field works normally, including the letter `c`. Keys are igno
 The help table in `viewer/index.html` (`#help`) omits some bindings:
 
 - The viewer table does not list Enter (back to browse mode), `h`, Home/End or Shift+B, although they all work in viewer mode.
-- It writes letters in upper case (`A / P`, `F`, `Z / X / 0`, `L`, `I`, `H`, `C`, `R / Shift+R`, `V`), but the bindings are for lower case. Only `c`/`C` and `n`/`N` in the copy dialog accept both.
+- It writes letters in upper case (`A / P`, `F`, `Z / X / 0`, `L`, `I`, `H`, `C`, `R / Shift+R`, `V`, `M / S`), but the bindings are for lower case. Only `c`/`C` and `n`/`N` in the copy dialog accept both.

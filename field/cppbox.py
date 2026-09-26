@@ -187,7 +187,6 @@ def measure_debug_u8(img, box, iso):
     != 0, else a dict with numpy copies of the library's buffers (freed before this returns): crop, block_sigma,
     block_range, block_grey, block_used, grain_sigma, edge_c, edge_n, points (n x 7: x, y, sigma, weight, ratio,
     amp, pass), tiles (list of dicts), and the scalar fields of sharp_debug (include/sharp.h)."""
-    import numpy as np
     lib = _lib or load()
     if lib is None:
         raise RuntimeError(f'libsharp not available: {error}')
@@ -208,38 +207,46 @@ def measure_debug_u8(img, box, iso):
     try:
         if rc != 0:
             return rc, f, None
-        out = {k: getattr(d, k) for k in (
-            'version', 'isa', 'x0', 'y0', 'w', 'h', 'noise_ref', 'noise_sigma', 'block', 'blocks_x', 'blocks_y',
-            'block_range_thr', 'grain_w', 'grain_h', 'tile', 'cell', 'n_off', 'n_tiles', 'n_points', 'ob_amin',
-            'ob_rstep', 'iso', 'z', 't_b0', 't_es', 't_es2', 't_hf', 't_hp', 't_ob', 't_iso', 'ob_imputed', 'es',
-            'es2', 'hf', 'hp')}
-        n = d.n_off
-        out['box'] = tuple(d.box)
-        for k in ('grain_energy', 'grain_measured', 'grain_limit', 'tex_energy', 'tex_grain'):
-            out[k] = list(getattr(d, k))
-        out['tex_fallback'] = d.tex_fallback
-        out['n_grid'] = g = max(0, min(d.n_grid, MAX_GRIDS))
-        for k in ('grid_x', 'grid_y', 'grid_es_c50', 'grid_es_n50', 'grid_tiles_c', 'grid_tiles_n'):
-            out[k] = list(getattr(d, k))[:g]
-        for k in ('offsets', 'es_c50_off', 'es_n50_off', 'tiles_c_off', 'tiles_n_off'):
-            out[k] = list(getattr(d, k)[:n])
-        out['model'] = {k: getattr(d.model, k) for k, _ in Model._fields_}
-        out['crop'] = _arr(d.crop, (d.h, d.w), np.float32)
-        bs = (d.blocks_y, d.blocks_x)
-        for k in ('block_sigma', 'block_range', 'block_grey'):
-            out[k] = _arr(getattr(d, k), bs, np.float32)
-        out['block_used'] = _arr(d.block_used, bs, np.uint8)
-        out['grain_sigma'] = _arr(d.grain_sigma, (d.grain_h, d.grain_w), np.float32)
-        out['edge_c'] = _arr(d.edge_c, (d.h, d.w), np.uint8)
-        out['edge_n'] = _arr(d.edge_n, (d.h, d.w), np.uint8)
-        out['tiles'] = [{k: getattr(d.tiles[i], k) for k, _ in DebugTile._fields_} for i in range(d.n_tiles)]
-        pts = np.zeros((d.n_points, 7), np.float32)
-        if d.n_points:
-            raw = np.ctypeslib.as_array(ctypes.cast(d.points, ctypes.POINTER(ctypes.c_float)), shape=(d.n_points * 7,))
-            pts[:, :6] = raw.reshape(d.n_points, 7)[:, :6]
-            ints = np.ctypeslib.as_array(ctypes.cast(d.points, ctypes.POINTER(ctypes.c_int32)), shape=(d.n_points * 7,))
-            pts[:, 6] = ints.reshape(d.n_points, 7)[:, 6]
-        out['points'] = pts
-        return rc, f, out
+        return rc, f, debug_dict(d)
     finally:
         lib.sharp_debug_free(ctypes.byref(d))
+
+
+def debug_dict(d):
+    """numpy / Python copies of a filled sharp_debug (Debug) of the library: crop, block_sigma, block_range,
+    block_grey, block_used, grain_sigma, edge_c, edge_n, points (n x 7: x, y, sigma, weight, ratio, amp, pass),
+    tiles (list of dicts), and the scalar fields of sharp_debug (include/sharp.h). The caller frees d."""
+    import numpy as np
+    out = {k: getattr(d, k) for k in (
+        'version', 'isa', 'x0', 'y0', 'w', 'h', 'noise_ref', 'noise_sigma', 'block', 'blocks_x', 'blocks_y',
+        'block_range_thr', 'grain_w', 'grain_h', 'tile', 'cell', 'n_off', 'n_tiles', 'n_points', 'ob_amin',
+        'ob_rstep', 'iso', 'z', 't_b0', 't_es', 't_es2', 't_hf', 't_hp', 't_ob', 't_iso', 'ob_imputed', 'es',
+        'es2', 'hf', 'hp')}
+    n = d.n_off
+    out['box'] = tuple(d.box)
+    for k in ('grain_energy', 'grain_measured', 'grain_limit', 'tex_energy', 'tex_grain'):
+        out[k] = list(getattr(d, k))
+    out['tex_fallback'] = d.tex_fallback
+    out['n_grid'] = g = max(0, min(d.n_grid, MAX_GRIDS))
+    for k in ('grid_x', 'grid_y', 'grid_es_c50', 'grid_es_n50', 'grid_tiles_c', 'grid_tiles_n'):
+        out[k] = list(getattr(d, k))[:g]
+    for k in ('offsets', 'es_c50_off', 'es_n50_off', 'tiles_c_off', 'tiles_n_off'):
+        out[k] = list(getattr(d, k)[:n])
+    out['model'] = {k: getattr(d.model, k) for k, _ in Model._fields_}
+    out['crop'] = _arr(d.crop, (d.h, d.w), np.float32)
+    bs = (d.blocks_y, d.blocks_x)
+    for k in ('block_sigma', 'block_range', 'block_grey'):
+        out[k] = _arr(getattr(d, k), bs, np.float32)
+    out['block_used'] = _arr(d.block_used, bs, np.uint8)
+    out['grain_sigma'] = _arr(d.grain_sigma, (d.grain_h, d.grain_w), np.float32)
+    out['edge_c'] = _arr(d.edge_c, (d.h, d.w), np.uint8)
+    out['edge_n'] = _arr(d.edge_n, (d.h, d.w), np.uint8)
+    out['tiles'] = [{k: getattr(d.tiles[i], k) for k, _ in DebugTile._fields_} for i in range(d.n_tiles)]
+    pts = np.zeros((d.n_points, 7), np.float32)
+    if d.n_points:
+        raw = np.ctypeslib.as_array(ctypes.cast(d.points, ctypes.POINTER(ctypes.c_float)), shape=(d.n_points * 7,))
+        pts[:, :6] = raw.reshape(d.n_points, 7)[:, :6]
+        ints = np.ctypeslib.as_array(ctypes.cast(d.points, ctypes.POINTER(ctypes.c_int32)), shape=(d.n_points * 7,))
+        pts[:, 6] = ints.reshape(d.n_points, 7)[:, 6]
+    out['points'] = pts
+    return out
