@@ -467,6 +467,8 @@ Press V, or click *What the library sees* under the rating buttons of the AF pan
 - *Full*: the view covers the whole image area.
 - *On image*: the layers are drawn on the main image (see below).
 
+The *?* button opens a help card over the view: what each button and layer does, what the colours and numbers mean, and how to read the explanation column. Press *?* again to close it.
+
 ![The library view: the analysed crop with steepness tiles, selected edge pixels and outline points, and the explanation column](img/library-view.png)
 
 The view needs the C++ library with its debug API (`R52_SHARPLIB`, see [Box backend](#box-backend)). The server reruns the library's measurement on the frame's AF box and returns the pixels it used (`GET /api/libview`). The features are the same as the ones stored for the frame. The first request of a frame takes about 35–60 ms; the server keeps the results of the last six frames.

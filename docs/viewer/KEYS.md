@@ -78,7 +78,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | Alt+click on the image | Same as Shift+click. Many Linux window managers take Alt+click (window move) before the page sees it; use Shift+click there. |
 | Rating buttons (AF panel) | Same as keys 1 to 7, except that a click on the grade you gave removes the grade (the tags stay). *clear* is the same as Delete. |
 | *What the library sees* (AF panel) | Same as `v`. |
-| Library view header | *Noise map*, *Noise blocks*, *Tiles*, *Edges*, *Points*: layers on or off. *Fine* / *Outline*: which steepness measure the tiles and edges show. *+0* … *+120*: the tile grid (a click on a row of the *Edge steepness* table does the same). *Side by side* (default): the main image on the left, the view on the right; drag the divider to resize. *Full*: the view over the whole image area. *On image*: draw the layers on the main image (zoom and pan as usual). *Details* (on image only): the explanation column on or off. *×*: same as `v`. All but the grid are remembered. |
+| Library view header | *Noise map*, *Noise blocks*, *Tiles*, *Edges*, *Points*: layers on or off. *Fine* / *Outline*: which steepness measure the tiles and edges show. *+0* … *+120*: the tile grid (a click on a row of the *Edge steepness* table does the same). *Side by side* (default): the main image on the left, the view on the right; drag the divider to resize. *Full*: the view over the whole image area. *On image*: draw the layers on the main image (zoom and pan as usual). *Details* (on image only): the explanation column on or off. *?*: a help card that explains the buttons, layers, colours and numbers. *×*: same as `v`. All but the grid are remembered. |
 
 ## Copy dialog
 

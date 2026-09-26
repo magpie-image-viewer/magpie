@@ -180,6 +180,17 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #libview.split { left: auto; width: var(--lvw, 55%); border-left: 1px solid var(--edge); }
 #libview.split .lvh { flex-wrap: wrap; white-space: normal; row-gap: 3px; }
 #libview .lvdiv { display: none; }
+/* help card (the ? button): what each button, layer and number means; it covers the view below the header, never scrolls */
+#libview .lvhelp { display: none; position: absolute; left: 0; right: 0; bottom: 0; z-index: 7; background: #18191c; pointer-events: auto;
+  padding: 8px 14px; overflow: hidden; column-width: 300px; column-gap: 22px; column-rule: 1px solid var(--edge); font-size: 12px; line-height: 1.35; }
+#libview.help .lvhelp { display: block; }
+#libview.onimg .lvhelp { left: auto; right: 8px; bottom: 8px; width: min(980px, calc(100% - 16px)); border: 1px solid var(--edge); border-radius: 4px; }
+#libview .lvhelp .sec { break-inside: avoid; margin-bottom: 7px; }
+#libview .lvhelp h4 { margin: 0 0 2px; }
+#libview .lvhelp p { margin: 0 0 3px; }
+#libview .lvhelp b { color: #fff; font-weight: 600; }
+#libview .lvhelp .k { color: #9cc3ff; font-weight: 600; }
+#libview .lvhelp .sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 2px; vertical-align: -1px; }
 #libview.split .lvdiv { display: block; position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 6; }
 #libview.split .lvdiv:hover, #libview.split .lvdiv.drag { background: rgba(111,159,232,.35); }
 #libview .lvh { display: flex; align-items: center; gap: 4px; padding: 4px 8px; background: rgba(33,34,37,.96); border-bottom: 1px solid var(--edge); white-space: nowrap; overflow: hidden; pointer-events: auto; }
@@ -1711,7 +1722,7 @@ function setupBlurScale() {
 // 'panel' covers the whole image area; 'img' draws the layers on the main image.
 const LV = {
   on: false, mode: store.get('lvmode', store.get('lvimg', false) ? 'img' : 'side'), w: store.get('lvw', 0.55),
-  side: store.get('lvside', true), gate: store.get('lvgate', 'c'), off: 0,
+  side: store.get('lvside', true), gate: store.get('lvgate', 'c'), off: 0, help: false,
   lay: Object.assign({ grain: false, blocks: false, tiles: true, edges: true, points: true }, store.get('lvlay', {})),
   key: '', path: '', data: null, bmp: {}, want: {}, tok: 0, t: 0, geo: null, built: false,
 };
@@ -1797,6 +1808,7 @@ function lvSet(what) {
   else if (k === 'off') LV.off = +v;
   else if (k === 'mode') { LV.mode = v; store.set('lvmode', v); }
   else if (k === 'side') { LV.side = !LV.side; store.set('lvside', LV.side); }
+  else if (k === 'help') LV.help = !LV.help;
   lvRender();
   render();
   lvFetchLayers(LV.tok);
@@ -1811,10 +1823,11 @@ function lvRender() {
   el.classList.toggle('onimg', show && LV.mode === 'img');
   el.classList.toggle('split', show && LV.mode === 'side');
   el.classList.toggle('noside', !LV.side && !!LV.data?.region);   // a 'no view' message stays visible
+  el.classList.toggle('help', show && LV.help);
   if (lvLayout() && S.mode === 'view') lvRelaid();
   if (!show) return;
   if (!LV.built) {
-    el.innerHTML = '<div class="lvdiv" title="Drag to resize"></div><div class="lvh"></div><div class="lvb"><div class="lvc"><canvas></canvas><div class="lvmsg"></div></div><div class="lvs"></div></div>';
+    el.innerHTML = '<div class="lvdiv" title="Drag to resize"></div><div class="lvhelp"></div><div class="lvh"></div><div class="lvb"><div class="lvc"><canvas></canvas><div class="lvmsg"></div></div><div class="lvs"></div></div>';
     LV.built = true;
   }
   const d = LV.data, on = (c, t) => `${c ? ' class="on"' : ''} title="${esc(t)}"`;
@@ -1831,13 +1844,50 @@ function lvRender() {
     `<button data-lv="mode:panel"${on(LV.mode === 'panel', 'The library view over the whole image area')}>Full</button>` +
     `<button data-lv="mode:img"${on(LV.mode === 'img', 'Draw the layers on the main image (zoom and pan as usual)')}>On image</button>` +
     (LV.mode === 'img' ? `<button data-lv="side"${on(LV.side, 'Show the explanation column')}>Details</button>` : '') +
-    '<button class="x" data-lv="close" title="Close (V)">×</button>';
+    `<button class="x" data-lv="help"${on(LV.help, 'What each button, layer and number means')}>?</button>` +
+    '<button data-lv="close" title="Close (V)" style="padding:0 6px">×</button>';
   $('#libview .lvs').innerHTML = lvSide(d);
+  lvHelp();
   if (!d) lvMsg('loading…');
   else if (d.error) lvMsg(d.error, true);
   else if (d.unavailable) lvMsg(lvWhy(d), !d.retry && !d.blind);
   else if (LV.path === bsPath()) lvMsg('');
   lvDraw();
+}
+// The help card: plain descriptions of the view, filled once and fitted (smaller font, never a scroll bar).
+const LV_HELP = () => `
+<div class="sec"><h4>What you see</h4>
+<p>The C++ sharpness library measures only the AF box (<b>dashed white</b>) and a 32 px margin around it. The picture is that region at 100 % (scaled down when it does not fit), upright like the frame.</p>
+<p>The score comes from three numbers: how steep the <b>fine detail</b> is (es_c50), how steep the <b>outlines</b> are (es_n50), and how wide the blur of the outlines is (ob_q25). Grain is measured and subtracted first, so high ISO does not look sharper.</p></div>
+<div class="sec"><h4>Layout</h4>
+<p><span class="k">Side by side</span> the image on the left, this view on the right. Drag the divider to resize.</p>
+<p><span class="k">Full</span> this view over the whole image area.</p>
+<p><span class="k">On image</span> the layers on the main image, so they follow zoom (wheel; F = 100 % on the AF box) and pan. <span class="k">Details</span> shows or hides the explanation column there.</p>
+<p><span class="k">?</span> this help. <span class="k">×</span> or V closes the view.</p></div>
+<div class="sec"><h4>Layers</h4>
+<p><span class="k">Tiles</span> the box is split into 160 px squares. The colour and number are the tile's steepness: how abruptly brightness changes across its strongest 10 % of edge pixels. Blue is low (soft), red is high (sharp), scale ${LV_LO}–${LV_HI}. A dashed tile with ✕ had too few edge pixels and is ignored.</p>
+<p><span class="k">Edges</span> edge pixels: dim blue <span class="sw" style="background:rgb(90,110,200)"></span> are candidates, bright ones (<span class="sw" style="background:#00e5ff"></span> Fine, <span class="sw" style="background:#ffa028"></span> Outline) made their tile's top 10 % and set its value.</p>
+<p><span class="k">Points</span> spots on strong outlines where the width of the blur is measured. Green <span class="sw" style="background:#3fb950"></span> is crisp (σ 0.5 px), through yellow and red, to pink <span class="sw" style="background:#ff6fb5"></span> (4 px, blurred). Grey points were rejected: too weak, or not a clean step.</p>
+<p><span class="k">Noise blocks</span> the flattest 16 px blocks. Their variation is taken as the grain level.</p>
+<p><span class="k">Noise map</span> the grain the noise model expects at each brightness, from blue (0.4 × the grain reference shown under Noise) to yellow (1.6 ×).</p></div>
+<div class="sec"><h4>Fine and Outline</h4>
+<p>Which measurement the tiles and edges show. <span class="k">Fine</span> (es_c50) keeps small detail that runs in a consistent direction: feathers, fur, fabric. <span class="k">Outline</span> (es_n50) keeps the large contours.</p>
+<p>Blur flattens fine detail before it flattens outlines, so the score mostly reads fine minus outline: fine detail nearly as steep as the outlines means sharp.</p></div>
+<div class="sec"><h4>+0, +40, +80, +120</h4>
+<p>The tile grid shifted by that many pixels. The library averages all four grids, so one tile placement does not decide the score. A click on a row of <i>Edge steepness</i> also picks a grid.</p></div>
+<div class="sec"><h4>Explanation column</h4>
+<p><b>Why this score</b>: each number times its weight, the sum z, and p = 1 / (1 + e<sup>−z</sup>), the chance the frame is sharp, with the band limits. <b>Pass line</b>: the fine steepness that would bring p to 0.5 with the rest unchanged. <b>Wrong part</b>: wide outline blur on many points marks the frame as focused on the wrong part.</p>
+<p><b>Edge steepness</b>: each grid's median tile, and their mean (the two steepness numbers). <b>Noise</b>: the measured grain σ and the grain reference the model scales. <b>Outline blur</b>: how many points passed and their blur σ.</p>
+<p>Hover the picture to read the position, the tile and the noise block under the cursor.</p></div>`;
+function lvHelp() {
+  const h = $('#libview .lvhelp');
+  if (!h || !LV.help || !lvShown()) return;
+  if (!h.dataset.done) { h.innerHTML = LV_HELP(); h.dataset.done = '1'; }
+  h.style.top = (LV.mode === 'img' ? 36 + $('#libview .lvh').offsetHeight + 6 : $('#libview .lvh').offsetHeight) + 'px';
+  for (const fs of [12, 11, 10, 9]) {
+    h.style.fontSize = fs + 'px';
+    if (h.scrollHeight <= h.clientHeight + 1 && h.scrollWidth <= h.clientWidth + 1) break;
+  }
 }
 function lvWhy(d) {
   if (d.retry) return 'Not analysed yet: the view appears when the analysis reaches this frame.';
@@ -1940,6 +1990,7 @@ function lvRelaid() {
 }
 function lvDraw() {
   lvFitSide();
+  lvHelp();
   const cv = $('#libview .lvc canvas');
   if (!cv || !lvShown() || LV.mode === 'img') return;
   const dpr = window.devicePixelRatio || 1;
