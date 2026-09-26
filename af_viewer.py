@@ -114,7 +114,8 @@ SRC_NAME = {'camera': 'Camera', 'yolo': 'YOLO', 'hybrid': 'Hybrid'}
 PAGE_SRC_COLS = []
 for _s in SOURCES:
     _c, _m = focus_abs.src_cols(_s), focus_abs.sm_cols(_s)
-    PAGE_SRC_COLS += [_c['subj_box'], _c['fa_s_conf'], _c['fa_s_off'], _c['fa_s_iou'], _m['sm_zone'], _m['sm_tiles_q']]
+    PAGE_SRC_COLS += [_c['subj_box'], _c['fa_s_conf'], _c['fa_s_off'], _c['fa_s_iou'], _m['sm_zone'], _m['sm_tiles_q'],
+                      _m['sm_rej'], _m['sm_tiles_rej'], _m['sm_tiles_meas']]
 PAGE_SRC_COLS = [c for c in dict.fromkeys(PAGE_SRC_COLS) if c not in FRAME_COLS]
 FRAME_COLS += PAGE_SRC_COLS
 BAND_KEYS = cppmodel.BAND_KEYS
@@ -305,7 +306,7 @@ def apply_det(r, e):
     cols = [c for x in srcs for c in SRC_COLS[x]] if isinstance(e.get('sources'), list) else SUBJ_COLS
     for k in cols:
         v = e.get(k)
-        if k in ('subj_box', 'cs_box', 'hs_box') or k.endswith('sm_zone'):
+        if k in ('subj_box', 'cs_box', 'hs_box') or k.endswith(('sm_zone', 'sm_rej')):
             r[k] = v if isinstance(v, str) else ''
         else:
             r[k] = np.nan if v is None or v == '' else v
@@ -1240,7 +1241,7 @@ class Store:
             blank = list(dict.fromkeys(SUBJ_COLS + SRC_COLS['yolo'] + SRC_COLS['hybrid']))   # AF-box band is box only
             for r in rows:
                 for k in blank:
-                    r[k] = '' if k in ('subj_box', 'hs_box') or k.endswith('sm_zone') else np.nan
+                    r[k] = '' if k in ('subj_box', 'hs_box') or k.endswith(('sm_zone', 'sm_rej')) else np.nan
                 r['s_mode'] = None
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
@@ -1409,6 +1410,16 @@ class Store:
                         return st, order[i], s, g, srcs
         return None
 
+    def _with_cam_mask(self, s, g):
+        """the detector job's geometry with the frame's current Camera mask (the YOLO / Hybrid occluder-exclusion
+        reference, field/subject_cpu.source_exclusion), so the detector worker need not run the Camera finder
+        again; without a current Camera result the worker runs it itself"""
+        with self.lock:
+            r = self.cache.get(s)
+            if r is None or 'error' in r or not det_complete(r, self.det_mode, 'camera'):
+                return g
+            return dict(g, cam_mask=(r.get('masks') or {}).get('camera', ''))
+
     def _det_loop(self):
         inflight = {}
         caps = dict(cam=self.cam_pool_jobs if self.cam_ok else 0, det=2 * self.det_jobs)
@@ -1425,7 +1436,8 @@ class Store:
                             if self.det_pool is None:
                                 self.det_pool = ProcessPoolExecutor(self.det_jobs, initializer=af_field._init,
                                                                     initargs=(None,))
-                            fut = self.det_pool.submit(af_field.subject_work, job[3], True, job[4])
+                            fut = self.det_pool.submit(af_field.subject_work, self._with_cam_mask(job[2], job[3]),
+                                                       True, job[4])
                         inflight[fut] = job + (kind,)
                 if not inflight:
                     self.journal.flush()
@@ -1698,7 +1710,9 @@ class H(BaseHTTPRequestHandler):
     def get_subject(self, q):
         """GET /api/subject?p=FILE: every computed subject source of the frame: its mask outline (segments
         [x0, y0, x1, y1] in image pixels along the packed mask's cell edges), subject box, confidence, box offset
-        and the Subject mode's sharpest zone (x0, y0, x1, y1 in image pixels)"""
+        the Subject mode's sharpest zone (x0, y0, x1, y1 in image pixels) and the tiles it rejected because
+        something else crosses the subject (rej: rectangles [x0, y0, x1, y1] in image pixels; nrej / nmeas: the
+        rejected and measured tile counts over the 16 grids)"""
         from field import subject_cpu
         p = STORE.allowed(q.get('p'))
         if not p:
@@ -1715,6 +1729,8 @@ class H(BaseHTTPRequestHandler):
             z = parse_box(r.get(m['sm_zone']) or '')
             out[x] = dict(conf=conf, box=parse_box(r.get(c['subj_box']) or ''), off=jsonable(fnum(r.get(c['fa_s_off']))),
                           zone=z, outline=subject_cpu.mask_outline(masks.get(x, '')),
+                          rej=[b for b in (parse_box(v) for v in str(r.get(m['sm_rej']) or '').split(';')) if b],
+                          nrej=jsonable(fnum(r.get(m['sm_tiles_rej']))), nmeas=jsonable(fnum(r.get(m['sm_tiles_meas']))),
                           fallback=int(fnum(r.get('hs_fallback')) == 1) if x == 'hybrid' else 0,
                           current=det_complete(r, STORE.det_mode, x))
         return self.json(dict(file=os.path.basename(p), sources=out))

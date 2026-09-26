@@ -9,7 +9,8 @@ docs/superpowers/plans/2026-09-26-subject-mode.md).
 2. classify_row(r, src) for Camera / Hybrid equals the shipped rule fed with that source's columns and
    P_COEF_SRC[src] (focus_abs.p_bird with coef); without the source's columns it is the box-only band.
 3. classify_subject: nodata when the source was not computed, nosubject with confidence 0 or no subject box,
-   noedge without a qualifying tile or without the sharpest zone, else the logistic with SUBJECT_COEF (recomputed here in float64).
+   noedge without a qualifying tile or with every tile rejected, else the logistic with SUBJECT_COEF on the all-tiles
+   features after occluder rejection (recomputed here in float64).
 4. bands(r) returns the six BAND_KEYS; SOURCES equals focus_abs.SOURCES; src_row maps focus_abs.src_cols.
 Exit status 1 when a check fails.
 """
@@ -90,6 +91,8 @@ def main():
     check(not bad_s, f'Camera / Hybrid AF-box band = shipped rule on their columns with P_COEF_SRC {bad_s[:3]}')
     print(f'     Camera / Hybrid AF-box band differs from the YOLO band on {n_diff} source-frames')
     bad_sub, counts = [], {}
+    sv = '_' + cppmodel.SUBJECT_VARIANT         # the Subject model's features: all tiles after rejection
+    check(cppmodel.SUBJECT_VARIANT == 'all', "the Subject model rates all tiles (SUBJECT_VARIANT 'all')")
     for src in focus_abs.SOURCES:
         p = focus_abs.SRC_PREFIX[src]
         k = cppmodel.SUBJECT_COEF.get(src)
@@ -104,12 +107,12 @@ def main():
                 want = 'nosubject'
             elif not (r.get(p[3] + 'tiles_q') or 0) > 0 or not all(
                     r.get(p[3] + x) == r.get(p[3] + x) and r.get(p[3] + x) is not None
-                    for x in ('es_c50_best', 'es_n50_best')):
+                    for x in ('es_c50' + sv, 'es_n50' + sv)):
                 want = 'noedge'
             elif k is None:
                 want = 'nodata'
             else:
-                c, n, ob = (float(r[p[3] + x]) for x in ('es_c50_best', 'es_n50_best', 'ob_q25_best'))
+                c, n, ob = (float(r[p[3] + x]) for x in ('es_c50' + sv, 'es_n50' + sv, 'ob_q25' + sv))
                 z = k['b0'] + k['b_c'] * c + k['b_n'] * n + (k['b_ob'] * ob if ob == ob else k['b_miss'])
                 pp = 1 / (1 + math.exp(-z))
                 want = 'sharp' if pp >= 0.8 else 'likely' if pp >= 0.5 else 'unsure' if pp >= 0.2 else 'soft'

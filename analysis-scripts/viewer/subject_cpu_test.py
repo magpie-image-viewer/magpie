@@ -91,7 +91,7 @@ def test_pack():
     r = subject_cpu.mask_outline(subject_cpu.pack_mask(np.ones((50, 80), bool), 10, 20))
     check(ok_len and sorted(r) == sorted([[10, 20, 90, 20], [10, 70, 90, 70], [10, 20, 10, 70], [90, 20, 90, 70]])
           and subject_cpu.mask_outline('') == [], 'mask_outline traces the unpacked mask (length = perimeter)')
-    check(subject_cpu.SM_V == 'm2', "SM_V is 'm2' (zone 3 x 3 tiles)")
+    check(subject_cpu.SM_V == 'm3', "SM_V is 'm3' (all tiles after occluder rejection)")
     check(subject_cpu.HYBRID_V == 'h2', "HYBRID_V is 'h2' (Hybrid checked against the Camera mask)")
 
 
@@ -155,6 +155,7 @@ def test_sources(meta):
 
 def test_features(meta):
     rel_c, rel_n, zone_ok, n = [], [], True, 0
+    rej_ok, n_rej = True, 0
     for m in meta:
         head, jpg = cr3.read_cr3(m['path'])
         b = [int(round(v)) for v in m['box']]
@@ -166,9 +167,17 @@ def test_features(meta):
         M = np.ones((b[3] - b[1], b[2] - b[0]), bool)
         d = subject_cpu.mask_features(g, Rg[:2], (b[0], b[1], b[2], b[3], M), 0.0)
         n += 1
-        rel_c.append(abs(d['sm_es_c50_all'] - f.es_c50) / max(f.es_c50, 1e-3))
-        if np.isfinite(f.es_n50) and np.isfinite(d['sm_es_n50_all']):
-            rel_n.append(abs(d['sm_es_n50_all'] - f.es_n50) / max(f.es_n50, 1e-3))
+        # before occluder rejection the all-tiles features are the box features' counterpart
+        rel_c.append(abs(d['sm_es_c50_raw'] - f.es_c50) / max(f.es_c50, 1e-3))
+        if np.isfinite(f.es_n50) and np.isfinite(d['sm_es_n50_raw']):
+            rel_n.append(abs(d['sm_es_n50_raw'] - f.es_n50) / max(f.es_n50, 1e-3))
+        d0 = subject_cpu.mask_features(g, Rg[:2], (b[0], b[1], b[2], b[3], M), 0.0, reject=False)
+        same = lambda a, b: a == b or (a != a and b != b)
+        rej_ok &= all(same(d0['sm_' + k + '_all'], d['sm_' + k + '_raw']) and same(d0['sm_' + k + '_raw'], d0['sm_' + k + '_all'])
+                      for k in ('es_c50', 'es_n50', 'ob_q25'))
+        rej_ok &= d0['sm_tiles_rej'] == 0 and d0['sm_rej'] == '' and 0 <= d['sm_tiles_rej'] <= d['sm_tiles_meas']
+        rej_ok &= (d['sm_tiles_rej'] == 0) == (d['sm_rej'] == '') or d['sm_tiles_rej'] > 0
+        n_rej += d['sm_tiles_rej'] > 0
         if d['sm_zone']:
             z = [int(v) for v in d['sm_zone'].split(',')]
             zone_ok &= Rg[0] <= z[0] < z[2] <= Rg[2] and Rg[1] <= z[1] < z[3] <= Rg[3]
@@ -180,9 +189,40 @@ def test_features(meta):
           f'{np.percentile(rel_c, 90):.3f}; es_n50 median {mn:.3f}')
     check(n > 0 and mc < 0.05, 'mask_features on the AF box close to sharp_measure_u8 (median |rel diff| < 0.05)')
     check(zone_ok, 'zone inside the crop, debug call equals the plain call, debug has tiles')
+    check(rej_ok, f'reject=False equals the raw features, no rejection then; rejected <= measured '
+          f'({n_rej} of {n} AF-box masks had rejected tiles)')
     e = subject_cpu.mask_features(np.zeros((100, 100), np.uint8), (0, 0), None, 0.0)
     check(e['sm_tiles_q'] == 0 and e['sm_zone'] == '' and e['sm_es_c50_best'] != e['sm_es_c50_best'],
           'empty mask gives NaN features')
+
+
+def test_reject_helpers():
+    # rejected_cells: two grids of 160 px tiles offset by 80 px; the tile at (0, 0) of grid 0 and the one at
+    # (80, 80) of grid 1 rejected: the cell (80..160, 80..160) is covered by 2 qualifying tiles, both rejected
+    tiles = [((x, y, x + 160, y + 160), True, (x, y) == (0, 0)) for x in (0, 160) for y in (0, 160)]
+    tiles += [((x, y, x + 160, y + 160), True, (x, y) == (80, 80)) for x in (80,) for y in (80,)]
+    cells = subject_cpu.rejected_cells(tiles)
+    inside = lambda px, py: any(c[0] <= px < c[2] and c[1] <= py < c[3] for c in cells)
+    check(inside(100, 100) and inside(20, 20) and not inside(250, 250) and not inside(20, 250),
+          f'rejected_cells marks cells where >= half the covering tiles were rejected ({cells})')
+    check(subject_cpu.rejected_cells([t[:2] + (False,) for t in tiles]) == [], 'rejected_cells: none rejected, no cells')
+    # source_exclusion: YOLO mask = a square, Camera mask = its left half: the right half next to it is excluded
+    # (within EXCLUDE_NEAR px), the far part not; the Camera source gets none
+    M = np.ones((100, 200), bool)
+    pc = subject_cpu.pack_mask(np.ones((100, 100), bool), 1000, 500)
+    u = (1000, 500, 1200, 600, M)
+    cu = subject_cpu.unpack_mask(pc)
+    x = subject_cpu.source_exclusion('yolo', u, pc)
+    check(subject_cpu.source_exclusion('camera', u, pc) is None and subject_cpu.source_exclusion('yolo', u, '') is None,
+          'source_exclusion: none for the Camera source or without a Camera mask')
+    if x is not None:
+        E = x[4]
+        cx1 = cu[0] + int(np.nonzero(cu[4].any(0))[0].max()) + 1 - 1000     # Camera mask's right edge in u's px
+        check(E[:, :cx1 - 2].sum() == 0 and E[:, cx1 + 2:cx1 + subject_cpu.EXCLUDE_NEAR - 2].all()
+              and not E[:, cx1 + subject_cpu.EXCLUDE_NEAR + 2:].any(),
+              'source_exclusion: the YOLO pixels outside the Camera mask within EXCLUDE_NEAR px, nothing else')
+    else:
+        check(False, 'source_exclusion returned None for a mask that sticks out of the Camera mask')
 
 
 def main():
@@ -193,6 +233,7 @@ def main():
         sys.exit('libsharp Subject mode not available: ' + subject_cpu.library_status())
     print('library', cppbox.path, cppbox.isa())
     test_pack()
+    test_reject_helpers()
     if not os.path.exists(f'{SET}/meta.jsonl'):
         print(f'SKIP checks 2-4: the test set is not available ({SET})')
         print('FAILED: ' + '; '.join(fails) if fails else 'all passed (checks 2-4 skipped)')

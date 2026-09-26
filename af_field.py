@@ -154,7 +154,8 @@ def subject_work(f, tag=False, sources=None):
         head, jpg = cr3.read_cr3(f['path'])
         W, H, _ = tjdec.header(jpg)
         if sources is not None:
-            d = frame.subject_sources(jpg, f['box'], f['prev'], W, H, f['frozen'], sources, f.get('iso', float('nan')))
+            d = frame.subject_sources(jpg, f['box'], f['prev'], W, H, f['frozen'], sources, f.get('iso', float('nan')),
+                                      cam_mask=f.get('cam_mask'))
             if tag and 'yolo' in d['sources']:
                 row['backend'] = '+'.join(subject._info.get('providers') or []) + ':' + str(subject._info.get('model', ''))
             if not d['sources']:
