@@ -457,11 +457,11 @@ Design: `docs/superpowers/specs/2026-09-26-subject-mode-design.md`. The AF-box b
 |---|---|---|---|
 | Camera | the library's CPU subject finder (`sharp_subject_rgb_seeded` with a NULL seed) seeded from the camera's AF box, on the colour search region of `field/subject.search_region` | `libsharp` only; any CPU, no GPU, no onnxruntime | `cs_*`, `cs_box`, `cs_sm_*` |
 | YOLO | the YOLO11m-seg mask, as before (`field/subject.py`) | the detector | `fa_s_*`, `fa_z_*`, `subj_box`, `fa_sm_*` |
-| Hybrid | the finder seeded with the YOLO mask's core: YOLO decides whether there is a subject and where, the finder removes occluders from the YOLO mask; the YOLO mask as it is when the finder separates nothing (`hs_fallback` 1) | the detector and `libsharp` | `hs_*`, `hs_box`, `hs_sm_*`, `hs_fallback`, `hs_fconf` |
+| Hybrid | the finder seeded with the YOLO mask's core: YOLO decides whether there is a subject and where, the finder removes occluders from the YOLO mask; the Camera mask then removes thin parts it cut off (`HYBRID_V` `h2`, below); the YOLO mask as it is when the finder separates nothing (`hs_fallback` 1) | the detector and `libsharp` | `hs_*`, `hs_box`, `hs_sm_*`, `hs_fallback`, `hs_fconf` |
 
 `field/subject_cpu.py` wraps the library calls through the same library handle as the `cpp` box backend (`.so` or `.dll`). `af_field.subject_work` computes every available source per frame with one grey decode of the subject region, shared by all sources, and one colour decode shared by Camera and Hybrid. Each source gets the AF-box mode's subject features (`focus_abs.SUBJECT_KEYS` on its mask, under its prefix) and the Subject-mode features. Its mask travels in the journal as a packed string (`subject_cpu.pack_mask`), so the library view and `GET /api/subject` can use exactly the mask the features came from.
 
-Journal rows carry a `sources` list, a per-source version (`src_v`: `CAMERA_V` `c1`, `HYBRID_V` `h1`, the detector's `MODEL_V`, and `SM_V` `m2` for the Subject-mode features), the packed masks and the time per source. A later run adds a missing source (for example YOLO on a machine with the detector after a Camera-only run) without redoing the others; `det_complete` checks each source's version and, for YOLO and Hybrid, the detector mode.
+Journal rows carry a `sources` list, a per-source version (`src_v`: `CAMERA_V` `c1`; for Hybrid `HYBRID_V` `h2` followed by `CAMERA_V`, since the Camera mask enters it; the detector's `MODEL_V`; and `SM_V` `m2` for the Subject-mode features), the packed masks and the time per source. A later run adds a missing source (for example YOLO on a machine with the detector after a Camera-only run) without redoing the others; `det_complete` checks each source's version and, for YOLO and Hybrid, the detector mode.
 
 ### Subject-mode features
 
@@ -553,9 +553,12 @@ The all-tiles variant agrees more with this pseudo-label, but the label is itsel
 |---|---|---|
 | Camera | wrongpart, p 0.003 | unsure, p 0.356 |
 | YOLO | likely, p 0.725 | likely, p 0.648 |
-| Hybrid | **sharp, p 0.861** | likely, p 0.730 |
+| Hybrid (`h1`) | **sharp, p 0.861** | likely, p 0.730 |
+| Hybrid (`h2`) | wrongpart, p 0.000 | likely, p 0.573 |
 
-Hybrid's AF-box band violates the requirement. The Hybrid mask keeps a strip of the in-focus leaf along the subject: YOLO's mask covers it and the finder, seeded from YOLO's core, does not reject it, so the refitted `p_bird` sees crisp detail on the subject. The Subject bands do not rate it sharp. A possible fix, not applied: intersect the Hybrid seed with the Camera mask grown from the AF box. In the viewer (fast detector mode, ncnn fp16) the Subject p is 0.677 for YOLO and 0.592 for Hybrid.
+With `h1`, Hybrid's AF-box band violated the requirement. The Hybrid mask kept a strip of the in-focus leaf along the subject: YOLO's mask covers it and the finder, seeded from YOLO's core, does not reject it, so the refitted `p_bird` saw crisp detail on the subject. In the viewer (fast detector mode, ncnn fp16) the `h1` Subject p was 0.677 for YOLO and 0.592 for Hybrid.
+
+**Hybrid `h2`** (`sharp_subject_rgb_hybrid`, fix of R52_6465): `subject_sources` hands the Camera mask to the Hybrid finder. The library uses it only when it agrees with the YOLO seed (at least half of the Camera mask in the seed, covering at least 30 % of the seed core's weight); then it removes the parts of the Hybrid mask outside the Camera mask that are thin (largest inner distance at most 0.15 of the mask's). Thick parts stay, because the Camera finder under-segments multi-coloured subjects; a literal intersection of the seed with the Camera mask was measured and rejected (7 of 53 unrated frames with a clean YOLO mask and an under-segmented Camera mask lost more than 10 % of the mask, and on R52_6465 the mask spread onto the leaves). On R52_6465 the leaf strip leaves the mask (Hybrid mask 209691 to 195654 px). The Hybrid Subject-mode features now nearly equal Camera's (es_c50_best 0.200 against 0.201, same zone); the remaining "likely" comes from Hybrid's own Subject coefficients. On the 840 frames of the test set the Camera mask is used on 502; on the 520 unrated frames with a Hybrid mask the IoU with the `h1` mask has median 1.000, 51 frames under 0.99 and none under 0.9. On the rated frames (masks only, labels not read) 21 of 227 change by more than 1 % IoU, none by more than 10 %. The rated tables above are `h1` figures; they were not re-run for `h2`.
 
 ### Speed
 

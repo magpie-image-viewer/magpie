@@ -7,7 +7,9 @@
    packing an unpacked mask gives the same string), and the empty mask.
 2. region_grid equals tools/subject/prep.py's region and scale on the test set (meta.jsonl R, sc).
 3. camera() on the set's region crops equals tools/subject/run.py's masks (subject_cpu/main_m2) bit for bit,
-   and hybrid() equals the seeded run (subject_mode/hybrid_set_v1, rerun with the library of this branch) where that run's finder found a subject.
+   hybrid() without a Camera mask equals the seeded run (subject_mode/hybrid_set_v1, rerun with the library of
+   this branch) where that run's finder found a subject; hybrid() with the Camera mask (HYBRID_V h2) only removes
+   pixels from that mask, and equals it bit for bit when the library did not use the Camera mask (how 0).
 4. mask_features() with a mask equal to the AF box: es_c50_all / es_n50_all close to the box features of
    sharp_measure_u8 (the band adds 8 px, so small differences are expected); zone inside the crop.
 Exit status 1 when a check fails. Reads the raws of the set (read only).
@@ -90,6 +92,7 @@ def test_pack():
     check(ok_len and sorted(r) == sorted([[10, 20, 90, 20], [10, 70, 90, 70], [10, 20, 10, 70], [90, 20, 90, 70]])
           and subject_cpu.mask_outline('') == [], 'mask_outline traces the unpacked mask (length = perimeter)')
     check(subject_cpu.SM_V == 'm2', "SM_V is 'm2' (zone 3 x 3 tiles)")
+    check(subject_cpu.HYBRID_V == 'h2', "HYBRID_V is 'h2' (Hybrid checked against the Camera mask)")
 
 
 def load_rgb(i):
@@ -98,6 +101,7 @@ def load_rgb(i):
 
 def test_sources(meta):
     bad_r = bad_c = bad_h = n_c = n_h = 0
+    bad_h2 = n_how = n_chg = 0
     sizes, iou = [], []
     for m in meta:
         head, jpg = cr3.read_cr3(m['path'])
@@ -128,15 +132,25 @@ def test_sources(meta):
             hy = subject_cpu.hybrid(rgb, R, sc, m['yolo']['box'], ym, m['yolo']['conf'])
             want = np.asarray(Image.open(f"{SSD}/subject_mode/hybrid_set_v1/{m['id']}.png").convert('L')) > 127
             n_h += 1
-            if hy['fallback'] or not np.array_equal(hy['mask'], want):
+            if hy['fallback'] or hy['how'] != 0 or not np.array_equal(hy['mask'], want):
                 bad_h += 1
+            h2 = subject_cpu.hybrid(rgb, R, sc, m['yolo']['box'], ym, m['yolo']['conf'], got)
+            n_how += h2['how']
+            if h2['fallback'] or h2['fconf'] != hy['fconf'] or (h2['mask'] & ~want).any() \
+                    or (h2['how'] == 0 and not np.array_equal(h2['mask'], want)) or (got is None and h2['how']):
+                bad_h2 += 1
+            n_chg += not np.array_equal(h2['mask'], want)
     if sizes:
         print(f'     packed Camera masks: {np.median(sizes):.0f} chars median, max {max(sizes)}; IoU with the '
               f'full-res mask median {np.median(iou):.4f}, min {min(iou):.4f}')
         check(min(iou) > 0.95, 'packed real masks keep IoU > 0.95')
     check(bad_r == 0, f'region_grid and the region decode equal prep.py ({len(meta)} frames, {bad_r} differ)')
     check(bad_c == 0, f'camera() equals run.py masks ({n_c} frames, {bad_c} differ)')
-    check(n_h > 0 and bad_h == 0, f'hybrid() equals run.py --seed yolo masks ({n_h} frames, {bad_h} differ)')
+    check(n_h > 0 and bad_h == 0, f'hybrid() without a Camera mask equals run.py --seed yolo masks ({n_h} frames, '
+                                  f'{bad_h} differ)')
+    check(n_how > 0 and bad_h2 == 0, f'hybrid() with the Camera mask: Camera mask used on {n_how} of {n_h}, mask '
+                                     f'changed on {n_chg}; only removes pixels, how 0 equals the seeded mask '
+                                     f'({bad_h2} violate)')
 
 
 def test_features(meta):
