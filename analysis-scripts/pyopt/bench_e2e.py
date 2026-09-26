@@ -18,14 +18,15 @@ pool: a ProcessPoolExecutor like the viewer's (chunksize, start method), wall ti
 after the workers are warm; prints ms per frame (wall / frames) and frames per second.
 cppbatch: sharplib.measure_cr3_batch with the library's own thread pool (boxes from the manifest).
 The C++ library is found through SHARPLIB_PY (directory of sharplib.py), default
-~/personal-repos/r52-sharplib/python.
+$R52_SHARPLIB/python, else <repo>/../r52-sharplib/python.
 """
 import argparse, csv, multiprocessing as mp, os, sys, time
 os.environ['R52_SUBJECT'] = '0'
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 sys.path.insert(0, ROOT)
-sys.path.insert(0, os.environ.get('SHARPLIB_PY', os.path.expanduser('~/personal-repos/r52-sharplib/python')))
+sys.path.insert(0, os.environ.get('SHARPLIB_PY') or os.path.join(
+    os.environ.get('R52_SHARPLIB') or os.path.join(os.path.dirname(ROOT), 'r52-sharplib'), 'python'))
 import numpy as np                                        # noqa: E402
 
 _SL = None

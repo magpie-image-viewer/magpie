@@ -23,7 +23,7 @@ import _r52paths as R52P  # path roots from R52_* environment variables
 import argparse, os, sys
 import numpy as np, pandas as pd
 
-SL = os.environ.get('SHARPLIB_TOOLS', os.path.expanduser('~/personal-repos/r52-sharplib/tools'))
+SL = os.environ.get('SHARPLIB_TOOLS') or os.path.join(R52P.SHARPLIB, 'tools')
 sys.path.insert(0, SL)
 import evaluate as ev                                    # noqa: E402
 
