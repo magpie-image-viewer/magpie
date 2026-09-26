@@ -2,21 +2,30 @@
 
 meta.ExifTool.meta() writes the CR3 header to a temporary file and asks a persistent exiftool
 for about 45 tags; that costs 55-100 ms per frame, more than all of the focus measurement.
-This module parses the same header bytes (af_bird.read_cr3) with struct: the CMT1 (IFD0),
+This module parses the same header bytes (cr3.read_cr3) with struct: the CMT1 (IFD0),
 CMT2 (Exif IFD) and CMT3 (Canon maker notes) TIFF blocks of the CR3's Canon uuid box, and the
 Canon binary sub-directories that hold the tags (CameraSettings 0x0001, ShotInfo 0x0004,
 AFInfo2 0x0026 / AFInfo3 0x003c, FileInfo 0x0093, Processing 0x00a0, LightingOpt 0x4018,
-AFConfig 0x4028, RawBurstInfo 0x403f, LevelInfo 0x4059, the raw tag 0x4058, LensModel 0x0095).
+LogInfo 0x4026, AFConfig 0x4028, RawBurstInfo 0x403f, LevelInfo 0x4059, the raw tag 0x4058,
+LensModel 0x0095).
 
 meta(head) returns a dict with the same keys and values as meta.ExifTool.meta() (exiftool -j
 with meta.exif_args(): numeric tags as ValueConv numbers, the others as exiftool's PrintConv
-text, numbers where exiftool's JSON writes numbers). The conversions and lookup tables follow
-ExifTool 13.55 (field/fastmeta_tables.py). Where this reader is unsure (a raw value that is not
-in a lookup table, a missing or malformed block) it raises Unsupported, and the caller falls
+text, numbers where exiftool's JSON writes numbers). The conversions, conditions, directory
+validation (Canon::Validate: the first word of a binary directory is its size, else exiftool
+skips the directory) and tag priorities follow ExifTool 13.59 (field/fastmeta_tables.py).
+Where this reader is unsure (a raw value that is not in a lookup table, a missing or malformed
+block, a tag source this reader does not model) it raises Unsupported, and the caller falls
 back to exiftool: get(et, name, head) does that. Checked against exiftool on every frame of
-the r52 test set (analysis-scripts/pyopt/check_fastmeta.py).
+the r52 test set (analysis-scripts/pyopt/check_fastmeta.py) and on CR3 samples of 30 Canon
+bodies from 2018 to 2025 (analysis-scripts/cr3compat/check_samples.py, docs/CR3-COMPATIBILITY.md).
+
+meta(head, strict=False) is the partial reader for a machine without exiftool: a raw value
+missing from a table becomes exiftool's own "Unknown (N)" text, and a frame without AF
+information returns the other tags (no ValidAFPoints, so the frame has no AF box). get() uses
+it, with source 'fast-partial', only when exiftool cannot be started.
 """
-import struct
+import re, struct
 from .fastmeta_tables import T
 
 
@@ -25,6 +34,11 @@ class Unsupported(Exception):
 
 
 _TSIZE = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 13: 4}
+_HEX = {'PictureStyle', 'AFTrackingSensitivity', 'AFAccelDecelTracking'}     # exiftool PrintHex tags
+_XMP_UUID = bytes.fromhex('be7acfcb97a942e89c71999491e3afac')
+# XMP namespaces whose tags share names with the tags read here (Orientation, FNumber, LensModel,
+# Sharpness ...): exiftool would merge them, this reader does not
+_XMP_NS = re.compile(rb'xmlns:(tiff|exif|exifEX|aux)=')
 
 
 def _ifd(buf, off, bo):
@@ -50,6 +64,8 @@ def _tiff(head, name):
     if i < 4:
         raise Unsupported(f'no {name!r} box')
     size = struct.unpack_from('>I', head, i - 4)[0]
+    if size < 16 or i - 4 + size > len(head):
+        raise Unsupported(f'{name!r} box size {size} out of range')
     buf = head[i + 4:i - 4 + size]
     bo = {b'II': '<', b'MM': '>'}.get(bytes(buf[:2]))
     if bo is None:
@@ -85,17 +101,51 @@ def _look(name, v):
     return t[v]
 
 
-def meta(head):
-    """the meta.exif_args() tags of a CR3 header (bytes up to mdat) as exiftool reports them"""
+def _look_partial(name, v):
+    """exiftool's PrintConv for a raw value missing from the table: "Unknown (N)" (hex for PrintHex tags)"""
+    t = T[name]
+    if v in t:
+        return t[v]
+    return f'Unknown (0x{v & 0xffffffffffffffff:x})' if name in _HEX else f'Unknown ({v})'
+
+
+def _valid(mn, tag, bo):
+    """Canon::Validate: the first int16u of a binary sub-directory is its size in bytes; exiftool skips the
+    whole directory when it is not"""
+    if tag not in mn:
+        return False
+    raw = mn[tag][2]
+    return len(raw) >= 2 and struct.unpack_from(bo + 'H', raw, 0)[0] == len(raw)
+
+
+def _sharpness(v):
+    """CameraSettings Sharpness PrintConv ('$val > 0 ? "+$val" : $val'), as exiftool's JSON writes it"""
+    return f'+{v}' if v > 0 else v
+
+
+def meta(head, strict=True):
+    """the meta.exif_args() tags of a CR3 header (bytes up to mdat) as exiftool reports them.
+    strict=False: the partial reader (module docstring), for use without exiftool only"""
     head = memoryview(head).tobytes() if not isinstance(head, bytes) else head
+    look = _look if strict else _look_partial
     _, bo0, ifd0 = _tiff(head, b'CMT1')
     _, bo2, exif = _tiff(head, b'CMT2')
     mbuf, bo, mn = _tiff(head, b'CMT3')
+    if strict:
+        # tag sources exiftool would merge into these tags and this reader does not model
+        if 0xa40a in exif:
+            raise Unsupported('Exif Sharpness tag present')
+        if 0x0012 in mn:
+            raise Unsupported('old AFInfo 0x0012 present')
+        x = head.find(_XMP_UUID)
+        if x >= 0 and _XMP_NS.search(head, x, x + 65536):
+            raise Unsupported('XMP with tiff/exif/aux tags')
     out = {}
     if 0x110 in ifd0:
         out['Model'] = _ascii(ifd0[0x110])
+    model = out.get('Model', '')
     if 0x112 in ifd0:
-        out['Orientation'] = _look('Orientation', struct.unpack_from(bo0 + 'H', ifd0[0x112][2])[0])
+        out['Orientation'] = look('Orientation', struct.unpack_from(bo0 + 'H', ifd0[0x112][2])[0])
     # Exif IFD
     if 0x829a in exif:
         out['ExposureTime'] = _num(_rational(exif[0x829a], bo2))
@@ -107,28 +157,32 @@ def meta(head):
         dto = _ascii(exif[0x9003])
         sub = _ascii(exif[0x9291]) if 0x9291 in exif else ''
         off = _ascii(exif[0x9011]) if 0x9011 in exif else ''
-        if not dto:
+        if dto:
+            out['SubSecDateTimeOriginal'] = dto + ('.' + sub if sub else '') + off
+        elif strict:
             raise Unsupported('empty DateTimeOriginal')
-        out['SubSecDateTimeOriginal'] = dto + ('.' + sub if sub else '') + off
     if 0xa434 in exif:
         out['LensModel'] = _ascii(exif[0xa434])
     if 0x920a in exif:
         out['FocalLength'] = _num(_rational(exif[0x920a], bo2))
-    # Canon maker notes: binary sub-directories
-    cs = _arr(mn[0x0001], bo, 'h') if 0x0001 in mn else None
+    # Canon maker notes: binary sub-directories, in tag order (a later priority-1 tag overrides an earlier
+    # one; a Priority 0 tag is only stored when the tag is still absent)
+    cs = _arr(mn[0x0001], bo, 'h') if _valid(mn, 0x0001, bo) else None
     if cs is not None:
         if len(cs) > 5:
-            out['ContinuousDrive'] = _look('ContinuousDrive', cs[5])
+            out['ContinuousDrive'] = look('ContinuousDrive', cs[5])
         if len(cs) > 7:
-            out['FocusMode'] = _look('FocusMode', cs[7])
-        if len(cs) > 34:
-            out['ImageStabilization'] = _look('ImageStabilization', cs[34])
-    if 0x0002 in mn:                               # CanonFocalLength: FocalLength = [1] / FocalUnits
+            out['FocusMode'] = look('FocusMode', cs[7])
+        if len(cs) > 15 and cs[15] != 0x7fff:
+            out['Sharpness'] = _sharpness(cs[15])
+        if len(cs) > 34 and cs[34] != -1:           # RawConv: -1 = not reported
+            out['ImageStabilization'] = look('ImageStabilization', cs[34])
+    if 0x0002 in mn and 'FocalLength' not in out:  # CanonFocalLength [1] / FocalUnits: Priority 0, zero = undef
         fl = _arr(mn[0x0002], bo, 'H')
-        if len(fl) > 1:
+        if len(fl) > 1 and fl[1]:
             fu = cs[25] if cs is not None and len(cs) > 25 and cs[25] else 1
             out['FocalLength'] = _num(fl[1] / fu)
-    si = _arr(mn[0x0004], bo, 'h') if 0x0004 in mn else None
+    si = _arr(mn[0x0004], bo, 'h') if _valid(mn, 0x0004, bo) else None
     if si is not None:
         if len(si) > 3:
             out['MeasuredEV'] = _num(si[3] / 32 + 5)
@@ -144,12 +198,16 @@ def meta(head):
         raw = mn[tag][2]
         if tag == 0x0026 and raw[:4] == b'\0\0\0\0':
             continue
+        if not _valid(mn, tag, bo):
+            continue
         a = struct.unpack_from(bo + 'H' * 8, raw, 0)
         n = a[2]
         need = 16 + 8 * n + 2 * ((n + 15) // 16)
         if len(raw) < need:
-            raise Unsupported('short AFInfo')
-        out['AFAreaMode'] = _look('AFAreaMode', a[1])
+            if strict:
+                raise Unsupported('short AFInfo')
+            continue
+        out['AFAreaMode'] = look('AFAreaMode', a[1])
         out['NumAFPoints'], out['ValidAFPoints'] = a[2], a[3]
         out['AFImageWidth'], out['AFImageHeight'] = a[6], a[7]
         p = 16
@@ -161,46 +219,53 @@ def meta(head):
         out['AFPointsInFocus'] = ','.join(lst) if lst else '(none)'
         if len(lst) == 1:
             out['AFPointsInFocus'] = int(lst[0])
-    if 0x0093 in mn:                               # FileInfo
+    if _valid(mn, 0x0093, bo):                     # FileInfo (FocusDistance here overrides ShotInfo's)
         fi = _arr(mn[0x0093], bo, 'h')
         fiu = _arr(mn[0x0093], bo, 'H')
         if len(fiu) > 21 and fiu[20]:
             out['FocusDistanceUpper'] = _num(fiu[20] / 100)
             out['FocusDistanceLower'] = _num(fiu[21] / 100)
         if len(fi) > 23:
-            out['ShutterMode'] = _look('ShutterMode', fi[23])
+            out['ShutterMode'] = look('ShutterMode', fi[23])
         if len(fiu) > 61:
-            out['RFLensType'] = _look('RFLensType', fiu[61])
+            out['RFLensType'] = look('RFLensType', fiu[61])
     if 0x0095 in mn:
         out['LensModel'] = _ascii(mn[0x0095])
-    if 0x00a0 in mn:                               # ProcessingInfo
+    if _valid(mn, 0x00a0, bo):                     # ProcessingInfo
         pr = _arr(mn[0x00a0], bo, 'h')
-        if len(pr) > 2:
-            out['Sharpness'] = pr[2]
+        if len(pr) > 2 and 'Sharpness' not in out and not re.search(r'\b(20D|350D|REBEL XT|Kiss Digital N)\b', model):
+            out['Sharpness'] = pr[2]                # Priority 0
         if len(pr) > 10:
-            out['PictureStyle'] = _look('PictureStyle', pr[10])
-    if 0x4018 in mn:
+            out['PictureStyle'] = look('PictureStyle', pr[10])
+    if _valid(mn, 0x4018, bo):
         lo = _arr(mn[0x4018], bo, 'i')
         if len(lo) > 5:
-            out['HighISONoiseReduction'] = _look('HighISONoiseReduction', lo[5])
-    if 0x4028 in mn:                               # AFConfig
+            out['HighISONoiseReduction'] = look('HighISONoiseReduction', lo[5])
+    if _valid(mn, 0x4026, bo):                     # LogInfo: a PRIORITY 0 table
+        lg = _arr(mn[0x4026], bo, 'i')
+        if len(lg) > 6 and lg[6] != 0x7fffffff and 'Sharpness' not in out:
+            out['Sharpness'] = lg[6]
+    if _valid(mn, 0x4028, bo):                     # AFConfig
         ac = _arr(mn[0x4028], bo, 'i')
         for i, k in ((2, 'AFTrackingSensitivity'), (3, 'AFAccelDecelTracking')):
             if len(ac) > i:
                 out[k] = T[k].get(ac[i], ac[i])     # OTHER => the number itself
+        cond = bool(re.search(r'EOS-1D X|EOS R', model))
         for i, k in ((5, 'AIServoFirstImage'), (6, 'AIServoSecondImage'), (19, 'InitialAFPointInServo'),
                      (20, 'SubjectToDetect'), (21, 'SubjectSwitching'), (24, 'EyeDetection'),
                      (26, 'WholeAreaTracking'), (27, 'ServoAFCharacteristics'), (28, 'CaseAutoSetting'),
                      (29, 'ActionPriority')):
+            if i == 19 and not cond:
+                continue
             if len(ac) > i:
-                out[k] = _look(k, ac[i])
-    if 0x403f in mn:
+                out[k] = look(k, ac[i])
+    if _valid(mn, 0x403f, bo):
         rb = _arr(mn[0x403f], bo, 'I')
         if len(rb) > 1:
             out['RawBurstImageNum'] = rb[1]
     if 0x4058 in mn:
         out['Canon_0x4058'] = ' '.join(map(str, _arr(mn[0x4058], bo, 'I')))
-    if 0x4059 in mn:                               # LevelInfo
+    if _valid(mn, 0x4059, bo):                     # LevelInfo
         lv = _arr(mn[0x4059], bo, 'i')
         if len(lv) > 5:
             r, p = lv[4], lv[5]
@@ -210,24 +275,44 @@ def meta(head):
             out['PitchAngle'] = _num(p / 10)
         if len(lv) > 7:
             out['FocalLength'] = _num(lv[7] / 10)
-    if 'ValidAFPoints' not in out:
+    if 'ValidAFPoints' not in out and strict:
         raise Unsupported('no AF info')
     return out
 
 
 _ET = None
+_ET_ERROR = None                # why exiftool could not be started in this process (None: not tried or running)
+ERRORS = (Unsupported, struct.error, KeyError, IndexError, ValueError)
+
+
+def exiftool_error():
+    """the reason exiftool is unavailable in this process, or None"""
+    return _ET_ERROR
 
 
 def get(et, name, head):
     """meta(head), or exiftool where meta() is unsure (et: a meta.ExifTool; when None, one per process
-    is started on first need and reused); -> (dict, source) with source 'fast' or 'exiftool'"""
-    global _ET
+    is started on first need and reused); -> (dict, source) with source 'fast' or 'exiftool'.
+    When exiftool cannot be started (not installed), the partial reader: source 'fast-partial'."""
+    global _ET, _ET_ERROR
     try:
         return meta(head), 'fast'
-    except (Unsupported, struct.error, KeyError, IndexError, ValueError):
-        if et is None:
-            if _ET is None:
-                from . import meta as _m
+    except ERRORS:
+        pass
+    if et is None and _ET_ERROR is None:
+        if _ET is None:
+            from . import meta as _m
+            try:
                 _ET = _m.ExifTool()
-            et = _ET
-        return et.meta(name, head), 'exiftool'
+            except OSError as x:
+                _ET_ERROR = f'exiftool could not be started ({x})'
+        et = _ET
+    if et is not None:
+        try:
+            return et.meta(name, head), 'exiftool'
+        except (OSError, RuntimeError) as x:        # exiftool died or its pipe broke
+            if et is _ET:
+                _ET, _ET_ERROR = None, f'exiftool failed ({x})'
+            else:
+                raise
+    return meta(head, strict=False), 'fast-partial'
