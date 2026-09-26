@@ -280,19 +280,22 @@ def analyse_subject(row, jpg, src):
     R = subject_cpu.sm_region(u, W, H)
     crop = tjdec.decode_gray(jpg, R)
     t1 = time.perf_counter()
-    sm, d = subject_cpu.mask_features(crop, R[:2], u, row.get('iso'), debug=True)
+    xm = subject_cpu.source_exclusion(src, u, (row.get('masks') or {}).get('camera'))
+    sm, d = subject_cpu.mask_features(crop, R[:2], u, row.get('iso'), debug=True, exclude=xm)
     t2 = time.perf_counter()
     if d is None:
         raise Unavailable('the subject is too small for the library (no qualifying tile)')
     feat = dict(es_c50=sm['sm_es_c50_all'], es_n50=sm['sm_es_n50_all'], ob_q25=sm['sm_ob_q25_all'], ob_med=None,
                 ob_n=int((d['points'][:, 6] > 0).sum()) if len(d['points']) else 0, tiles_c=sm['sm_tiles_q'],
                 tiles_n=sm['sm_tiles_total'], es_c50_best=sm['sm_es_c50_best'], es_n50_best=sm['sm_es_n50_best'],
-                ob_q25_best=sm['sm_ob_q25_best'], zone=sm['sm_zone'],
-                box=(u[0], u[1], u[2], u[3]))
+                ob_q25_best=sm['sm_ob_q25_best'], zone=sm['sm_zone'], tiles_rej=sm['sm_tiles_rej'],
+                tiles_meas=sm['sm_tiles_meas'], es_c50_raw=sm['sm_es_c50_raw'], es_n50_raw=sm['sm_es_n50_raw'],
+                ob_q25_raw=sm['sm_ob_q25_raw'], box=(u[0], u[1], u[2], u[3]))
     return dict(dbg=d, feat=feat, af_box=(u[0], u[1], u[2], u[3]), R=R, img=(W, H), lock=threading.Lock(), png={},
                 ms=dict(decode=1e3 * (t1 - t0), measure=1e3 * (t2 - t1)), row=row,
                 subject=dict(source=src, zone=[int(v) for v in sm['sm_zone'].split(',')] if sm['sm_zone'] else None,
-                             outline=subject_cpu.mask_outline(pm)))
+                             outline=subject_cpu.mask_outline(pm), tiles_rej=sm['sm_tiles_rej'],
+                             tiles_meas=sm['sm_tiles_meas'], excluded=xm is not None))
 
 
 def _score_subject(res):
@@ -302,24 +305,26 @@ def _score_subject(res):
     k = cppmodel.SUBJECT_COEF.get(src)
     if not k:
         return None
-    row = {cppmodel._PREFIX[src][3] + n + '_best': f[n + '_best'] for n in ('es_c50', 'es_n50', 'ob_q25')}
+    v = '' if cppmodel.SUBJECT_VARIANT == 'all' else '_' + cppmodel.SUBJECT_VARIANT    # feat: es_c50 = *_all
+    row = {cppmodel._PREFIX[src][3] + n + '_' + cppmodel.SUBJECT_VARIANT: f[n + v] for n in ('es_c50', 'es_n50', 'ob_q25')}
     row.update({cppmodel._PREFIX[src][0] + 'conf': 1.0, cppmodel._PREFIX[src][2]: 'x',
                 cppmodel._PREFIX[src][3] + 'tiles_q': f['tiles_c']})
     p, band = cppmodel.classify_subject(row, src)
-    c, n, ob = (_f(f[x + '_best']) for x in ('es_c50', 'es_n50', 'ob_q25'))
+    c, n, ob = (_f(f[x + v]) for x in ('es_c50', 'es_n50', 'ob_q25'))
+    of = 'of the sharpest zone' if cppmodel.SUBJECT_VARIANT == 'best' else 'of the subject\'s kept tiles'
     terms = [dict(name='intercept', term=_f(k['b0'])),
-             dict(name='es_c50', label='fine-detail steepness of the sharpest zone', value=c, coef=_f(k['b_c']),
+             dict(name='es_c50', label=f'fine-detail steepness {of}', value=c, coef=_f(k['b_c']),
                   term=_f(k['b_c'] * c) if c is not None else None),
-             dict(name='es_n50', label='outline steepness of the sharpest zone', value=n, coef=_f(k['b_n']),
+             dict(name='es_n50', label=f'outline steepness {of}', value=n, coef=_f(k['b_n']),
                   term=_f(k['b_n'] * n) if n is not None else None),
-             dict(name='ob_q25', label='outline blur sigma of the sharpest zone, 25th percentile (px)', value=ob,
+             dict(name='ob_q25', label=f'outline blur sigma {of}, 25th percentile (px)', value=ob,
                   coef=_f(k['b_ob']), term=_f(k['b_ob'] * ob) if ob is not None else _f(k['b_miss']),
                   imputed=ob is None)]
     z = sum(t['term'] for t in terms if t['term'] is not None) if c is not None and n is not None else None
     lg = lambda t: math.log(t / (1 - t))
     thr = dict(sharp=cppmodel.T_SHARP, likely=cppmodel.T_LIKELY, unsure=cppmodel.T_UNSURE)
     out = dict(kind='subject', band=band, p=_f(p), z=_f(z), terms=terms, tex_fallback=False, thresholds=thr,
-               z_thresholds={x: lg(v) for x, v in thr.items()})
+               z_thresholds={x: lg(v) for x, v in thr.items()}, provisional=bool(cppmodel.SUBJECT_COEF_PROVISIONAL))
     if z is not None and k['b_c']:
         out['pass_es_c50'] = _f((lg(cppmodel.T_LIKELY) - (z - k['b_c'] * c)) / k['b_c'])
     return out
@@ -335,6 +340,10 @@ def info(res, blind=False):
     tiles = [[t['offset'], t['x0'], t['y0'], t['x1'], t['y1'], t['cand_c'], t['cand_n'],
               _f(round(t['es_c'], 5)) if t['es_c'] == t['es_c'] else None,
               _f(round(t['es_n'], 5)) if t['es_n'] == t['es_n'] else None] for t in d['tiles']]
+    if 'mask_tiles' in d:           # Subject mode: 10th field 1 = rejected (something else crosses the subject)
+        rj = {tuple(m['box']) for m in d['mask_tiles'] if m['rejected']}
+        for t in tiles:
+            t.append(int((t[1] + x0, t[2] + y0, t[3] + x0, t[4] + y0) in rj))
     pts = d['points']
     npass = int((pts[:, 6] > 0).sum()) if len(pts) else 0
     out = dict(
@@ -355,6 +364,14 @@ def info(res, blind=False):
         ob=dict(n_points=len(pts), n_pass=npass, amin=d['ob_amin'], rstep=d['ob_rstep'],
                 sigma_stops=[s for s, _ in SIGMA_STOPS], sigma_colours=['#%02x%02x%02x' % c for _, c in SIGMA_STOPS]),
         features=feat, ms=res['ms'], layers=list(LAYERS))
+    if 'mask_tiles' in d:
+        # Subject mode: each grid's medians over its kept tiles (the rejected ones left out, as the features)
+        for g, row in enumerate(out['steep']['grids']):
+            kc = [m['es_c'] for m in d['mask_tiles'] if m['grid'] == g and not m['rejected'] and m['es_c'] == m['es_c']]
+            kn = [m['es_n'] for m in d['mask_tiles'] if m['grid'] == g and not m['rejected'] and m['es_n'] == m['es_n']]
+            row[2] = float(np.median(kc)) if kc else None
+            row[3] = float(np.median(kn)) if kn else None
+            row[4], row[5] = len(kc), len(kn)
     if res.get('subject'):
         sj = res['subject']
         out['subject'] = dict(sj, zone=list(sj['zone']) if sj['zone'] else None)

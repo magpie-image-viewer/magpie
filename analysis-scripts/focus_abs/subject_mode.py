@@ -25,14 +25,19 @@ Spec: docs/superpowers/specs/2026-09-26-subject-mode-design.md (Evaluation). num
 
   eval      the rated evaluation (249 frames, the user's own ratings; run once for the final configuration):
             per source the AF-box mode (fa4 + legacy p, contrast band, P_COEF refitted per fold, as
-            cpp_model.py) and the Subject mode (logistic on es_c50 / es_n50 / ob_q25 of the sharpest zone,
-            refitted per fold), the all-tiles variant and the bbox baseline; accuracy [95 % cluster bootstrap
+            cpp_model.py) and the Subject mode (logistic on es_c50 / es_n50 / ob_q25 of all qualifying tiles
+            after occluder rejection, refitted per fold), the variants before rejection [raw] and of the
+            sharpest zone [best], and the bbox baseline; accuracy [95 % cluster bootstrap
             CI over bursts], AUC, sharp kept, wrongpart caught, paired differences against the shipped YOLO
             AF-box row; the 8 lagged-box frames one by one; the extra frames (R52_6465) with full-data
             coefficients; the full-data coefficients as a Python snippet.
 
       python3 analysis-scripts/focus_abs/subject_mode.py eval --csv $S/features.csv \\
           --box $SSD/subject_cpu/box_v3.csv --report $S/eval_report.txt
+
+            After a change of the Subject-mode features (field/subject_cpu.SM_V), recompute them from the packed
+            masks first (smgrid with the library's defaults, zone 3 / cover 0.5) and pass that CSV as --sm; the
+            SUBJECT_COEF snippet it prints goes into field/cppmodel.py.
 """
 import argparse, json, math, os, sys, time
 
@@ -60,6 +65,7 @@ BX = {'yolo': 'fa_bx_', 'camera': 'cs_bx_', 'hybrid': 'hs_bx_'}      # bbox base
 BX_KEYS = ('es_c50', 'es_n50', 'ob_q25', 'ob_med', 'ob_n', 'tiles_c', 'p_sharp')
 PASS = ('sharp', 'likely')
 T_SHARP, T_LIKELY, T_UNSURE = 0.8, 0.5, 0.2
+MODEL_VARIANT = 'all'                                   # the shipped Subject model (cppmodel.classify_subject)
 LAM = 1e-2                                              # ridge of the library's fits (cpp_model.LAM_BOX)
 
 
@@ -176,7 +182,8 @@ def _sm_work(r):
         if u is None:
             continue
         c = subject_cpu.sm_region(u, W, H)
-        sm = subject_cpu.mask_features(tjdec.decode_gray(jpg, c), c[:2], u, r['iso'])
+        xm = subject_cpu.source_exclusion(s, u, masks.get('camera'))
+        sm = subject_cpu.mask_features(tjdec.decode_gray(jpg, c), c[:2], u, r['iso'], exclude=xm)
         for k, v in sm.items():
             out[sm_col(s, k)] = v
     return out
@@ -254,16 +261,20 @@ def subject_classify(c, n, ob, has, tiles, coef):
 
 
 def sub_arrays(d, src, variant):
-    """(es_c, es_n, ob, has subject, tiles) of source src; variant 'best' (the sharpest zone), 'all' (all
-    qualifying tiles) or 'bbox' (the baseline: sharp_measure_u8 on the mask's bounding box)"""
+    """(es_c, es_n, ob, has subject, tiles) of source src; variant 'all' (all qualifying tiles after occluder
+    rejection: the model), 'raw' (all qualifying tiles before it), 'best' (the sharpest zone, after rejection)
+    or 'bbox' (the baseline: sharp_measure_u8 on the mask's bounding box)"""
     num = lambda k: pd.to_numeric(d[k], errors='coerce').to_numpy(float) if k in d else np.full(len(d), np.nan)
     has = (num(s_col(src, 'fa_s_conf')) > 0) & d[focus_abs.SRC_PREFIX[src][2]].fillna('').astype(str).ne('').to_numpy()
     if variant == 'bbox':
         p = BX[src]
         return num(p + 'es_c50'), num(p + 'es_n50'), num(p + 'ob_q25'), has, num(p + 'tiles_c')
     v = '_' + variant
+    # raw: any qualifying tile before rejection counts (sm_tiles_meas, over the 16 grids; older CSVs: sm_tiles_q)
+    tq = num(sm_col(src, 'sm_tiles_meas')) if variant == 'raw' and sm_col(src, 'sm_tiles_meas') in d else \
+        num(sm_col(src, 'sm_tiles_q'))
     return (num(sm_col(src, 'sm_es_c50' + v)), num(sm_col(src, 'sm_es_n50' + v)), num(sm_col(src, 'sm_ob_q25' + v)),
-            has, num(sm_col(src, 'sm_tiles_q')))
+            has, tq)
 
 
 def auc(p, y):
@@ -500,11 +511,11 @@ def cmd_eval(a):
         res[f'{s} AF box LOBO'] = afbox_oof(views[s])
     coefs_full = {}
     for s in SRCS:
-        for variant in ('best', 'all', 'bbox'):
+        for variant in (MODEL_VARIANT, 'raw', 'best', 'bbox'):
             cc, nn, ob, has, tiles = sub_arrays(views[s], s, variant)
-            res[f'{s} Subject' + ('' if variant == 'best' else f' [{variant}]')] = lobo(
+            res[f'{s} Subject' + ('' if variant == MODEL_VARIANT else f' [{variant}]')] = lobo(
                 g, lambda tr, te: subject_classify(cc, nn, ob, has, tiles, subject_coef(cc, nn, ob, y, tr)))
-            if variant == 'best':
+            if variant == MODEL_VARIANT:
                 coefs_full[s] = subject_coef(cc, nn, ob, y, np.ones(n, bool))
 
     def metrics(name):
@@ -532,10 +543,11 @@ def cmd_eval(a):
     say('\n== AF-box mode (fa4 + legacy p, contrast band; P_COEF refitted per fold on each source\'s masks)')
     for k in [ship, ref] + [f'{s} AF box LOBO' for s in SRCS]:
         say(metrics(k))
-    say('\n== Subject mode: sharpest zone (the model), all qualifying tiles, bbox baseline (sharp_measure_u8 on '
-        'the mask\'s bounding box); logistic refitted per fold')
+    say('\n== Subject mode: all qualifying tiles after occluder rejection (the model), [raw] all tiles before it, '
+        '[best] the sharpest zone, [bbox] baseline (sharp_measure_u8 on the mask\'s bounding box); logistic '
+        'refitted per fold')
     for s in SRCS:
-        for k in (f'{s} Subject', f'{s} Subject [all]', f'{s} Subject [bbox]'):
+        for k in (f'{s} Subject', f'{s} Subject [raw]', f'{s} Subject [best]', f'{s} Subject [bbox]'):
             say(metrics(k))
     say('\n== the 8 lagged-box frames (out-of-fold bands; "recovered" = sharp-rated, AF box fails, Subject passes)')
     idx = {i: k for k, i in enumerate(r['id'])}
@@ -583,7 +595,7 @@ def cmd_eval(a):
                 _, ab = cppmodel.classify_row(afbox_rows(v, 'yolo')[0])
             finally:
                 focus_abs.P_COEF = P0
-            cc, nn, ob, has, tiles = sub_arrays(e1, s, 'best')
+            cc, nn, ob, has, tiles = sub_arrays(e1, s, MODEL_VARIANT)
             P, B = subject_classify(cc, nn, ob, has, tiles, coefs_full[s])
             parts.append(f'{s} box {ab} / subject {B[0]} (p {P[0]:.3f})')
         say(f'  {ex.id[i]}: ' + '; '.join(parts))

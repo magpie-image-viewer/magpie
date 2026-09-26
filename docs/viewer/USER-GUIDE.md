@@ -172,7 +172,7 @@ Box drawing (`drawFrame`):
 - A frozen box (see below) is drawn dashed.
 - The label above the box gives the kind, the band (when scores are shown), `FROZEN` when frozen, and the star.
 - With scores shown, the outline of the active subject source's mask is drawn around the subject: orange for Camera, cyan for YOLO, bright green for Hybrid. Without a mask outline, the source's subject box is drawn dashed.
-- In the Subject rating mode, the sharpest zone that the band rates is drawn as a rectangle in the band colour, labelled `ZONE <band>`. The AF box is then drawn white, and its label leaves out the band.
+- In the Subject rating mode, the tiles the band leaves out because something else crosses the subject (a leaf, a twig, a grass blade) are hatched in red, and the subject is labelled `SUBJECT <band>  N TILES REJECTED` under its box. The AF box is then drawn white, and its label leaves out the band.
 
 Toolbar toggles: *AF box* (key A) shows or hides the box, *Points* (key P) the in-focus points, and *Labels* the text label in the viewer.
 
@@ -301,13 +301,13 @@ The band purity figures come from 250 frames rated in the two anchor rounds (you
 
 ## Rating mode and subject source
 
-The bands above answer one question: is the subject sharp inside the camera's AF box? When the AF box lags behind a subject that is still inside the depth of field, the box holds background, and a frame you would call sharp fails. The **Subject** rating mode answers a second question: is the sharpest zone of the subject sharp, wherever the AF box is? Both modes can use each of three **subject sources**, so every frame has six bands. The viewer computes all six once and switches between them at once, without re-analysing or reloading.
+The bands above answer one question: is the subject sharp inside the camera's AF box? When the AF box lags behind a subject that is still inside the depth of field, the box holds background, and a frame you would call sharp fails. The **Subject** rating mode answers a second question: is the subject sharp, wherever the AF box is? Both modes can use each of three **subject sources**, so every frame has six bands. The viewer computes all six once and switches between them at once, without re-analysing or reloading.
 
 Two button groups in the toolbar choose the band in use, and the choice is remembered in the browser:
 
 | Group | Buttons | Key | Meaning |
 |---|---|---|---|
-| Rating | *AF box*, *Subject* | M | *AF box*: the subject inside the AF box (the rating described above). *Subject*: the sharpest zone of the subject. |
+| Rating | *AF box*, *Subject* | M | *AF box*: the subject inside the AF box (the rating described above). *Subject*: all of the subject, without the parts something else crosses. |
 | Source | *Camera*, *YOLO*, *Hybrid* | S (cycles) | Where the subject comes from. |
 
 The subject sources:
@@ -320,17 +320,17 @@ The subject sources:
 
 By default the viewer uses *AF box* with *YOLO*, the band described in [Focus bands](#focus-bands). A source that cannot run in this viewer is greyed out and crossed through, and its tooltip gives the reason, for example *no detector in this Python*. Without the detector, *Camera* is the default. A greyed source that already has stored results for the folder (from an earlier run with the detector) stays selectable. A source that is still computing is marked with `…`; frames it has not reached yet show *no data* in that source.
 
-In the Subject mode, the library measures the edge steepness in 160 px tiles that lie at least half inside the subject's mask (grown by 8 px so the outline counts) and picks the sharpest 3 × 3-tile zone (about 480 px). The band rates that zone. The bands are *sharp*, *likely*, *unsure* and *soft* as in the AF-box mode, plus:
+In the Subject mode, the library measures the edge steepness in 160 px tiles that lie at least half inside the subject's mask (grown by 8 px so the outline counts). The band rates all of these tiles, except the ones where a foreign object in focus crosses the subject: the library looks for sharp edges just outside the mask, follows them along their line into the subject, and drops the tiles whose strongest edges are mostly that object's. For YOLO and Hybrid, the parts of their mask that the Camera finder cut away next to the subject count as foreign too. The dropped tiles are hatched in red on the image and in the library view. Details: [FOCUS-MODEL.md](FOCUS-MODEL.md#occluder-rejection). The bands are *sharp*, *likely*, *unsure* and *soft* as in the AF-box mode, plus:
 
 | Band | Colour | Meaning |
 |---|---|---|
 | no subject found (`nosubject`) | lavender `#a58fd6` | The source ran and found no subject. It filters like *unsure*. |
-| no edge (`noedge`) | orange `#d9822b` | No tile of the subject qualified, or the zone has no measurable edges. |
+| no edge (`noedge`) | orange `#d9822b` | No tile of the subject qualified, or every tile was dropped because something crosses the subject everywhere (a fence in front of a small subject, for example). |
 | no data (`nodata`) | dark grey `#6b6d73` | The source did not run on this frame (not reached yet, or not available). |
 
 When you switch, the thumbnails, the stars and the best frame of each burst, the burst headers, the filters, the AF panel and the library view follow the band in use. The status bar and the heads-up display name it, for example *Subject · Camera*.
 
-**How well each band agrees with your ratings.** On the 249 frames you rated (pass = *sharp* or *likely* against your *sharp*, cross-validated by burst except the shipped row):
+**How well each band agrees with your ratings.** On the 249 frames you rated (pass = *sharp* or *likely* against your *sharp*, cross-validated by burst except the shipped row). The Subject rows are for the earlier Subject model (the sharpest 3 × 3-tile zone, without rejection); the current all-tiles model has not been scored on your ratings yet, and its coefficients are provisional (fitted on unrated frames against the AF-box band):
 
 | Band | Agreement |
 |---|---|
@@ -341,7 +341,7 @@ When you switch, the thumbnails, the stars and the best frame of each burst, the
 | Subject, Camera | 76 % |
 | Subject, YOLO | 74 % |
 
-The Subject mode does not replace the AF-box mode. Use it on frames whose AF box lagged: of the 8 frames you rated sharp where the box sat off the subject, at least one source's Subject band recovers 5. The AF panel line *AF box: X · Subject: Y (box lagged)* points at such frames. Hybrid catches the most frames you tagged *Wrong part in focus* in both modes. A known exception: on R52_6465 (an in-focus leaf in front of a soft subject) Hybrid's AF-box band says *sharp*. Details, intervals and speed: [FOCUS-MODEL.md](FOCUS-MODEL.md#subject-mode-and-subject-sources).
+The Subject mode does not replace the AF-box mode. Use it on frames whose AF box lagged: of the 8 frames you rated sharp where the box sat off the subject, at least one source's Subject band recovers 5. The AF panel line *AF box: X · Subject: Y (box lagged)* points at such frames. Hybrid catches the most frames you tagged *Wrong part in focus* in both modes. A known exception: on R52_6465 (an in-focus leaf in front of a soft subject) Hybrid's AF-box band said *sharp* in the evaluation; the Subject bands of all three sources say *soft* there. Details, intervals and speed: [FOCUS-MODEL.md](FOCUS-MODEL.md#subject-mode-and-subject-sources).
 
 ## Best of burst and burst headers
 
@@ -552,7 +552,7 @@ Move the mouse over the crop to read the image position, the tile under the curs
 
 [FOCUS-MODEL.md](FOCUS-MODEL.md#reading-the-library-view) explains how to read the view.
 
-**Subject mode.** In the Subject rating mode, the view analyses the subject of the active source instead of the AF box (`GET /api/libview?…&mode=subject&src=…`). The header says *Library view · Subject Camera* (or YOLO, Hybrid); the tiles are those of the subject's mask, and the explanation column names the zone that the band rates. Press M to go back to the AF-box view.
+**Subject mode.** In the Subject rating mode, the view analyses the subject of the active source instead of the AF box (`GET /api/libview?…&mode=subject&src=…`). The header says *Library view · Subject Camera* (or YOLO, Hybrid); the tiles are those of the subject's mask, the rejected ones are hatched in red (in the all-grids view a spot is hatched when at least half of the tiles covering it were rejected), and the explanation column says how many of the tiles were rejected. The *Edge steepness* medians there are over the kept tiles. Press M to go back to the AF-box view.
 
 **On image.** *On image* draws the same layers on the main image, so they follow zoom, pan and rotation exactly. Press F for 100 % on the AF box, or zoom with the wheel. *Details* shows or hides the explanation column, which then floats at the right of the image.
 

@@ -183,14 +183,24 @@ P_COEF_SRC = {
     },
 }
 # the Subject mode's logistic per source: p = logistic(b0 + b_c * es_c50 + b_n * es_n50 + b_ob * ob_q25) on the
-# sharpest zone's features (<prefix>sm_*_best), b_miss in place of the ob term without outline blur
+# features of <prefix>sm_*_<SUBJECT_VARIANT>, b_miss in place of the ob term without outline blur.
+# SUBJECT_VARIANT 'all': every qualifying tile of the subject after occluder rejection (SM_V m3); 'best': the
+# sharpest 3 x 3-tile zone (the earlier model, SM_V m2); 'raw': all tiles without rejection.
+SUBJECT_VARIANT = 'all'
 SUBJECT_COEF = {
-    # analysis-scripts/focus_abs/subject_mode.py eval, full data (249 rated frames, 2026-09-26); es_c50 and
-    # es_n50 are nearly collinear, so their weights are large with opposite signs
-    'camera': dict(b0=-2.37613, b_c=81.52989, b_n=-73.96744, b_ob=-1.45822, b_miss=-7.24403),
-    'yolo': dict(b0=0.16333, b_c=73.75315, b_n=-73.39026, b_ob=-2.15871, b_miss=-11.51697),
-    'hybrid': dict(b0=0.01195, b_c=77.63511, b_n=-74.97726, b_ob=-2.39751, b_miss=-12.26141),
+    # PROVISIONAL (2026-09-26): fitted on UNRATED frames only, against the pseudo-label "the source's AF-box
+    # band passes" on frames whose AF box sits on that source's subject (110 Camera, 48 YOLO, 47 Hybrid
+    # frames), on the m3 features with the library's default occluder rejection. The user's ratings were not
+    # used. Refit on the rated frames with analysis-scripts/focus_abs/subject_mode.py (smgrid --zone 3
+    # --cover 0.5, then eval --sm), which prints the snippet for this dict. The coefficients of the earlier
+    # sharpest-zone model (variant 'best', 249 rated frames) were camera b0=-2.37613 b_c=81.52989
+    # b_n=-73.96744 b_ob=-1.45822 b_miss=-7.24403; yolo 0.16333 73.75315 -73.39026 -2.15871 -11.51697;
+    # hybrid 0.01195 77.63511 -74.97726 -2.39751 -12.26141.
+    'camera': dict(b0=-14.32995, b_c=45.22606, b_n=31.47497, b_ob=-1.64494, b_miss=-1.76628),
+    'yolo': dict(b0=-1.99394, b_c=112.00266, b_n=-64.50199, b_ob=-8.43491, b_miss=-9.65299),
+    'hybrid': dict(b0=-7.38973, b_c=38.61780, b_n=2.50459, b_ob=-1.16701, b_miss=-1.37481),
 }
+SUBJECT_COEF_PROVISIONAL = True     # False once refitted on the rated frames
 
 # column prefixes per source (focus_abs.SRC_PREFIX): subject features, zone features, subject box, Subject mode
 _PREFIX = {'yolo': ('fa_s_', 'fa_z_', 'subj_box', 'fa_sm_'), 'camera': ('cs_', 'cs_z_', 'cs_box', 'cs_sm_'),
@@ -238,10 +248,10 @@ def subject_band(p):
 
 
 def classify_subject(r, src, coef=None):
-    """(p, band) of the Subject mode for source src: the sharpest zone of the subject, wherever the AF box is.
-    nodata when the source was not computed (subject confidence missing); nosubject when it found no subject
-    (confidence 0 or no mask); noedge when no tile of the subject qualified or too few for the sharpest zone;
-    else the logistic's band"""
+    """(p, band) of the Subject mode for source src: every qualifying tile of the subject, wherever the AF box
+    is, without the tiles something else crosses (occluder rejection). nodata when the source was not computed
+    (subject confidence missing); nosubject when it found no subject (confidence 0 or no mask); noedge when no
+    tile of the subject qualified or every one was rejected; else the logistic's band"""
     s, _, bcol, m = _PREFIX[src]
     conf = _num(r, s + 'conf')
     if not math.isfinite(conf):
@@ -250,9 +260,10 @@ def classify_subject(r, src, coef=None):
         return math.nan, 'nosubject'
     if not _num(r, m + 'tiles_q', 0) > 0:
         return math.nan, 'noedge'
-    c, n, ob = _num(r, m + 'es_c50_best'), _num(r, m + 'es_n50_best'), _num(r, m + 'ob_q25_best')
+    v = '_' + SUBJECT_VARIANT
+    c, n, ob = _num(r, m + 'es_c50' + v), _num(r, m + 'es_n50' + v), _num(r, m + 'ob_q25' + v)
     if not (math.isfinite(c) and math.isfinite(n)):
-        return math.nan, 'noedge'       # too few qualifying tiles for a zone
+        return math.nan, 'noedge'       # every tile rejected (or too few for the sharpest zone)
     k = coef or SUBJECT_COEF.get(src)
     if k is None:
         return math.nan, 'nodata'

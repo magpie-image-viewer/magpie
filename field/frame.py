@@ -182,9 +182,11 @@ def _subj_crop(sbox, W, H):
 def source_versions():
     """{source: version string} of the subject sources' current code (journal rows older than this re-run)"""
     from field import subject_cpu
+    # YOLO and Hybrid carry the Camera finder's version too: its mask is their occluder-exclusion reference
+    cv = f'.{subject_cpu.CAMERA_V}' if subject_cpu.EXCLUDE else ''
     return {'camera': f'{subject_cpu.CAMERA_V}.{subject_cpu.SM_V}',
-            'yolo': f'{subject.MODEL_V}.{subject_cpu.SM_V}',
-            'hybrid': f'{subject_cpu.HYBRID_V}.{subject.MODEL_V}.{subject_cpu.SM_V}'}
+            'yolo': f'{subject.MODEL_V}{cv}.{subject_cpu.SM_V}',
+            'hybrid': f'{subject_cpu.HYBRID_V}.{subject.MODEL_V}{cv}.{subject_cpu.SM_V}'}
 
 
 def available_sources():
@@ -203,7 +205,7 @@ def available_sources():
 
 
 def subject_sources(jpg, box, prev_box, W, H, frozen=False, sources=focus_abs.SOURCES, iso=float('nan'),
-                    context=False):
+                    context=False, cam_mask=None):
     """features of every requested and available subject source of one frame -> dict
 
     Per computed source (field/focus_abs.SRC_PREFIX): the AF-box mode's subject features
@@ -215,6 +217,9 @@ def subject_sources(jpg, box, prev_box, W, H, frozen=False, sources=focus_abs.SO
     hs_fallback (1 when the Hybrid finder separated nothing and the YOLO mask was used), hs_fconf (the
     finder's confidence). YOLO's AF-box features equal subject_features (same crop, same mask).
     One RGB decode of the search region (Camera, Hybrid) and one grey decode (union of every crop).
+    The YOLO / Hybrid Subject-mode features exclude the parts of their masks next to the Camera mask that the
+    Camera finder rejects (subject_cpu.source_exclusion): the Camera finder runs for that even when Camera is
+    not requested, unless cam_mask (the frame's current packed Camera mask; '' = it found none) is given.
     context: also '_ctx' = dict(gray, origin, subs {source: find_subject-style dict or None}, crops) for
     evaluation scripts."""
     import time
@@ -231,12 +236,16 @@ def subject_sources(jpg, box, prev_box, W, H, frozen=False, sources=focus_abs.SO
         except Exception:
             todo = [s for s in todo if s == 'camera']
         t['yolo'] = time.perf_counter() - t0
-    if 'camera' in todo or 'hybrid' in todo:
+    # the Camera mask is also the reference of the YOLO / Hybrid occluder exclusion (subject_cpu.source_exclusion),
+    # so the Camera finder runs whenever YOLO or Hybrid does (its features are only stored when requested)
+    need_cam = 'camera' in todo or (subject_cpu.EXCLUDE and cam_mask is None and 'camera' in avail
+                                    and ('yolo' in todo or 'hybrid' in todo))
+    if need_cam or 'hybrid' in todo:
         t0 = time.perf_counter()
         R, sc, Rs = subject_cpu.region_grid(box, prev_box, W, H, frozen)
         rgb = tjdec.decode(jpg, Rs, scale=sc, gray=False) if R[2] - R[0] >= 32 and R[3] - R[1] >= 32 else None
         td = time.perf_counter() - t0
-        if 'camera' in todo:
+        if need_cam:
             t0 = time.perf_counter()
             c = subject_cpu.camera(rgb, R, sc, box) if rgb is not None and rgb.size else None
             subs['camera'] = None if c is None else c['sub']
@@ -255,16 +264,23 @@ def subject_sources(jpg, box, prev_box, W, H, frozen=False, sources=focus_abs.SO
             else:
                 subs['hybrid'] = y          # no region mask to refine: the YOLO subject as it is
                 out['hs_fallback'], out['hs_fconf'] = (1 if y is not None else 0), 0.0
-            t['hybrid'] = time.perf_counter() - t0 + (td if 'camera' not in todo else 0.0)
+            t['hybrid'] = time.perf_counter() - t0 + (td if not need_cam else 0.0)
     # masks at full res, packed, and the crops of both feature sets
-    crops, fulls = {}, {}
-    for s in todo:
+    crops, fulls, packed = {}, {}, {}
+    for s in [x for x in focus_abs.SOURCES if x in todo or (x == 'camera' and need_cam)]:
         sub = subs.get(s)
         if sub is None:
-            out['masks'][s] = ''
+            packed[s] = ''
             continue
         fm = subject_cpu.full_mask(sub)
-        out['masks'][s] = subject_cpu.pack_mask(fm[4], fm[0], fm[1]) if fm is not None else ''
+        packed[s] = subject_cpu.pack_mask(fm[4], fm[0], fm[1]) if fm is not None else ''
+    if 'camera' not in todo and cam_mask is not None:
+        packed['camera'] = cam_mask
+    for s in todo:
+        sub = subs.get(s)
+        out['masks'][s] = packed.get(s, '')
+        if sub is None:
+            continue
         fulls[s] = subject_cpu.unpack_mask(out['masks'][s])
         crops[s] = [_subj_crop(sub['box'], W, H)]
         if fulls[s] is not None:
@@ -295,7 +311,8 @@ def subject_sources(jpg, box, prev_box, W, H, frozen=False, sources=focus_abs.SO
             if fulls[s] is not None:
                 c = crops[s][1]
                 if c[2] > c[0] and c[3] > c[1]:
-                    sm = subject_cpu.mask_features(cut(c), c[:2], fulls[s], iso)
+                    xm = subject_cpu.source_exclusion(s, fulls[s], packed.get('camera'))
+                    sm = subject_cpu.mask_features(cut(c), c[:2], fulls[s], iso, exclude=xm)
         for k, col in cols.items():
             out[col] = d.get(k, '' if k == 'subj_box' else float('nan'))
         for k, col in smc.items():
