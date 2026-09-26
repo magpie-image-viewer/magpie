@@ -2,7 +2,7 @@
 
 r52 has no configuration file you need to write. Folders, optional libraries and detector settings come from environment variables and command-line options. Nothing in the code is tied to one machine: every folder has either a default relative to the repository or no default at all, in which case the tool that needs it says which variable to set.
 
-The viewer also keeps a few of its own settings (the cull root, the detector mode, the box backend) in `field/_viewer/config.json`. That file is written by the viewer and is not tracked by git.
+The viewer also keeps a few of its own settings (the cull root, the detector mode, the box backend, the recently opened folders) in `field/_viewer/config.json`. That file is written by the viewer and is not tracked by git.
 
 ## Setting a variable
 
@@ -25,7 +25,7 @@ Windows, permanently for your user: `setx R52_DATA D:\r52-data` (takes effect in
 | Variable | Meaning | Default |
 |---|---|---|
 | `R52_REPO` | The repository root. | The folder above `field/`, found from the code itself. |
-| `R52_RAWS` | Root folder of your CR3 raws. The tools only read it. | None. `launch.py` and `viewer.sh` use it when no folder is given (or `R52_ROOTS`). |
+| `R52_RAWS` | Root folder of your CR3 raws. The tools only read it. | None. `launch.py` and `viewer.sh` use it when no folder is given (or `R52_ROOTS`). Without either, the viewer opens your home folder. |
 | `R52_DATA` | Bulk working data: model files, large caches, virtual environments. Keep it outside the repository, on a data drive. | None. |
 | `R52_BATCHES` | Folder of new CR3 batches, for the research tools. Read only. | None. |
 | `R52_SHARPLIB` | The r52-sharplib checkout, its build folder or the library file. `0` turns the library off. | `<repo>/../r52-sharplib` |
@@ -39,7 +39,7 @@ Windows, permanently for your user: `setx R52_DATA D:\r52-data` (takes effect in
 | Variable | Meaning | Default |
 |---|---|---|
 | `R52_PY` | Python interpreter to run the viewer with. | The first virtual environment that exists of `$R52_DATA/_venv_gpu`, `$R52_DATA/_venv_det`, `$R52_DATA/_venv_viewer`, `<repo>/.venv`; without one, `launch.py` creates `$R52_DATA/_venv_viewer` (or `<repo>/.venv` when `R52_DATA` is not set). |
-| `R52_ROOTS` | Folders to browse, separated by `:` (`;` on Windows). | `$R52_RAWS` |
+| `R52_ROOTS` | Folders to browse, separated by `:` (`;` on Windows). | `$R52_RAWS`, else the home folder |
 | `R52_HOST` | Address to listen on. | `127.0.0.1` (this computer only). `0.0.0.0` or `--lan` serves the whole network; see the LAN warning in the README. |
 | `R52_PORT` | Port. | `8052` |
 | `R52_STATE` | Folder for the viewer's state: caches, ratings, settings, and the `viewer.sh` PID file and log. | `field/_viewer` |

@@ -24,7 +24,7 @@ This page describes how `af_viewer.py` and `viewer/index.html` work, as of commi
 
 ```
 browser (viewer/index.html, one file: HTML + CSS + JS)
-   |  GET /, /api/*  (JSON, JPEG, PNG)    POST /api/rate, /api/cull, /api/cull/root, /api/cursor, /api/scale/*
+   |  GET /, /api/*  (JSON, JPEG, PNG)    POST /api/rate, /api/cull, /api/cull/root, /api/cursor, /api/scale/*, /api/root/*
    v
 af_viewer.py  ThreadingHTTPServer, handler H (HTTP/1.1)
    |-- Store     folder tree, analysis state per folder, frame cache, scoring
@@ -317,6 +317,7 @@ A JSON object with these keys, all optional:
 - `blur_source`: `auto` (a sharp frame of the folder) or `pattern`, from the blur-scale panel (`POST /api/scale/config`);
 - `blur_pattern`: `star`, `text`, `lines` or `texture`, the pattern used when `blur_source` is `pattern` and as the fallback when a folder has no sharp frame (default `star`);
 - `blur_ref`: `{folder path: frame path}`, the reference frame you chose per folder (`POST /api/scale/ref`);
+- `roots_recent`: the last 4 folders opened with *Open folder…* (`POST /api/root/pick` or `/api/root/add`), newest first. When the viewer starts without a `ROOT`, it browses these folders plus the home folder; a folder that is gone or that holds the cull root is skipped;
 - `blur_limits`: three increasing numbers in px, at most 28, overriding the grade limits `blurscale.LIMITS_PX` (`[1.5, 3, 6]`). Not set by the page; edit the file and restart the viewer. The page's help note keeps the default numbers.
 
 It is written with the same temporary-file-and-rename method (`save_config`).
@@ -328,7 +329,7 @@ All paths in query strings and bodies are absolute file-system paths. A path is 
 | Method and path | Parameters | Response | Errors |
 |---|---|---|---|
 | `GET /` or `/index.html` | | `viewer/index.html`, `no-cache` | |
-| `GET /api/tree` | | `{roots, dirs: [{path, rel, depth, n}]}`: every folder under the roots (no dot folders, links not followed) with its frame count | |
+| `GET /api/tree` | `d` = one folder to expand (optional); `open` = a folder to reveal (optional) | `{roots, home, top, dirs: [{path, name, depth, n, sub, more}], pick}`. `Store.tree` scans the folders under the roots (or under `d`) breadth-first, with no dot folders and no links followed, until 3000 folders or 0.8 s have gone by (`TREE_DIRS`, `TREE_SECONDS`) or 20000 rows are listed (`TREE_ROWS`). `n` is the folder's frame count, `sub` the frame count of its scanned subtree. A folder left unscanned has `n` null and `more` true; the page asks for it with `d` when you expand it. `open` and its parents are always scanned. `home` is the implicit home root (null when roots were given), `pick` is true for a loopback client, which may open folders. | 403 `d` not under a root |
 | `GET /api/folder` | `d` = folder; `since` = a revision (optional) | `{dir, state, done, total, err, rev, det, box, files, frames, bursts, delta}`. Without `since`: all frames analysed so far, and the folder becomes the detector target. With `since=R`: only the frames whose output changed after revision `R` (`delta: true`), plus `order` (the analysed frames' order) when it changed. `bursts` is always the full list. Starts the analysis if needed. | 403 not under a root |
 | `GET /api/status` | `d` | `{dir, state, done, total, err, rev, det, sources, box}`. `sources` maps `camera`, `yolo`, `hybrid` to `{state, done, total, err, rate, eta}`, plus `reason` when the source cannot run in this viewer (`state` `off`); under `--detector off` YOLO and Hybrid report `done` 0. `det.label` names the running phase of the second bar. `det` is `{state, done, total, err, rate, eta, mode, backend, reason}`, with `state` one of `off`, `waiting`, `running`, `done`, and `reason` (when off) one of `disabled`, `nojobs`, `unavailable`. `box` is `{state, done, total, backend, requested, reason}`: the active box backend, why it was chosen, and the background re-analysis after a backend switch (`state` `waiting` during pass 1, then `running` or `done`). Starts the analysis if the folder was never opened. | 403 |
 | `GET /api/ratings` | `d` | `{file: {rating, grade, tags, focus, t, shown, scale}}` for the folder's current non-empty ratings (`Ratings.public`): `tags` is a list, `focus` is `[x, y]` in image pixels or `null`, `scale` is `v1` for rows without one; older v2 rows get `grade`/`tags` derived from `rating`, v1 rows get an empty grade and no tags | 403 |
@@ -348,6 +349,8 @@ All paths in query strings and bodies are absolute file-system paths. A path is 
 | `POST /api/cull` | JSON `{path, dest, new}`, at most 8192 bytes | `{status: copied or already, file, dest, dest_path, size, ok}` | 413; 400 bad JSON or folder name; 403 not a frame of a loaded folder, or the folder resolves outside the cull root or inside a root; 404 folder missing; 409 a different file exists; 503 no cull root; 507 not enough space; 500 other I/O errors |
 | `POST /api/cursor` | JSON `{d, file}`, at most 4096 bytes | `{ok}`. The detector pass continues from frame `file` of folder `d`, which becomes the target. | 413; 400 bad JSON, folder or file |
 | `POST /api/cull/root` | JSON `{root}` | `{root, exists, free, ok}` | 400 not absolute; 404 not found; 403 inside a browsed root; 409 already set |
+| `POST /api/root/pick` | JSON `{start}` (a folder under a root to start the dialog in, optional), at most 8192 bytes | Shows a folder dialog on the server's desktop (`pick_folder`: `osascript` on macOS, a PowerShell `FolderBrowserDialog` on Windows, `zenity` then `kdialog` on Linux, else tkinter) and adds the chosen folder as a root: `{ok, root, roots}`; `{ok: false, cancelled: true}` when the dialog is cancelled. The folder is saved in `roots_recent`. | 403 not a loopback client; 409 a dialog is already open, or the cull root lies inside the folder; 501 no dialog program works; 413; 400 bad JSON |
+| `POST /api/root/add` | JSON `{root}` (an absolute path, `~` expanded), at most 8192 bytes | Adds the folder as a root, like `/api/root/pick` without the dialog; the page uses it after a 501. `{ok, root, roots}` | 403 not a loopback client; 400 not absolute; 404 not a folder; 409 the cull root lies inside the folder; 413 |
 
 Anything else returns 404. An unexpected exception returns 500 with the exception type and message.
 
@@ -369,6 +372,7 @@ The image endpoints set `ETag` to the first 16 hex digits of `sha1(signature + e
 Main functions:
 
 - `loadTree`, `openDir`, `pollDir`, `applyFolder`, `applyDelta`, `rebuildList` and `buildView` load a folder, apply updates and build the filtered list.
+- `loadTree`, `toggleDir` and `expandDir` fetch the folder tree and load deeper folders on demand; `pickFolder` calls `POST /api/root/pick` (through `postJSON`) and, on 501, asks for a typed path and sends it to `/api/root/add`.
 - `progress`, `bar` and `vprog` draw the pass 1 and pass 2 bars (toolbar, and under the HUD in viewer mode).
 - `renderGrid`, `patchGrid`, `burstHeader`, `cellHTML` and `select` handle browse mode. `postCursor` reports the current frame to the detector pass.
 - `openViewer`, `showFrame`, `loadFull`, `render`, `drawFrame`, `zoomAt` and `zoomCenter` handle viewer mode.
@@ -390,13 +394,15 @@ The viewer is a single-user tool for a trusted machine or home network. Its guar
 - **Path confinement.** Every path from the client goes through `Store.allowed`: absolute, no NUL byte, normalised, under a root, a frame extension, an existing file (or folder for `d`). Culling additionally requires the path to be in the file list of a folder the viewer has loaded.
 - **Copies cannot overwrite.** The target is opened with `open(target, 'xb')` (exclusive create), and existing names are checked first. Destination names are one path component, checked by `safe_name` for new folders. `realpath` must stay inside the cull root.
 - **The cull root is never created.** An unmounted drive therefore cannot turn into a folder on the system disk. Only one level of subfolder is created, inside an existing root.
-- **Request size limits.** 4096 bytes for ratings, 8192 for cull requests.
+- **Request size limits.** 4096 bytes for ratings, 8192 for cull and root requests.
+- **Cross-site requests.** `H.cross_site` refuses a POST whose `Content-Type` is not `application/json`, and one whose `Origin` header (when the browser sends one) does not name this server. A page on another site cannot send a JSON request without a CORS preflight, which the server never answers, so it cannot add ratings, trigger copies or add roots.
+- **New roots only from this computer.** `POST /api/root/pick` and `/api/root/add` answer only a loopback client (`H.local`), because a root makes every CR3 and JPG under it readable. A folder that holds the cull root is refused. Without a `ROOT`, the viewer browses the home folder and binds to `127.0.0.1` unless `--host` says otherwise.
 - **Output encoding.** JSON is written with `allow_nan=False`. The page passes file names, folder names, metadata strings and error messages through `esc` before it inserts them into HTML.
 
 What it does not protect against:
 
-- **No authentication or TLS.** With the default `--host 0.0.0.0`, anyone who can reach the port can read every frame under the roots, add ratings, and copy frames into the cull root. When no cull root is set, they can also set one to any existing folder outside the roots. The server prints a warning at startup.
-- **No origin checks.** The POST endpoints parse the body as JSON whatever its `Content-Type`, and they do not check `Origin` or `Host`. A web page open in the same browser could therefore send cross-site requests to add ratings, trigger copies, or set an unset cull root. It could not read the responses. Use `--host 127.0.0.1` when this matters.
+- **No authentication or TLS.** On `--host 0.0.0.0` (the default when roots are given), anyone who can reach the port can read every frame under the roots, add ratings, and copy frames into the cull root. When no cull root is set, they can also set one to any existing folder outside the roots. The server prints a warning at startup.
+- **The implicit home root and culling.** The home folder, browsed when no `ROOT` is given, does not count as a root for the cull checks: a cull root inside the home folder is allowed, so copies can land in a folder the viewer also shows. Folders passed as `ROOT` or opened with *Open folder…* do count.
 
 ## Performance notes
 

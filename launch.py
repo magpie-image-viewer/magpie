@@ -29,7 +29,9 @@ Each run goes through these steps. Every step can be repeated at no cost: done w
      Ctrl-C stops it.
 
 Roots: the folders given on the command line, else R52_ROOTS (separated by os.pathsep:
-':' on Linux and macOS, ';' on Windows), else R52_RAWS.
+':' on Linux and macOS, ';' on Windows), else R52_RAWS. With none of them, the viewer browses your home
+folder and the folders you opened recently; its "Open folder..." button picks another one with the file
+manager.
 
 On Linux and macOS, ./viewer.sh start runs the same setup and then keeps the viewer running in the
 background, with a log and a PID file (./viewer.sh stop, status, log).
@@ -515,7 +517,7 @@ def main():
         argv, passthrough = argv[:i], argv[i + 1:]
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0],
                                  epilog='Options after "--" are passed to af_viewer.py.')
-    ap.add_argument('roots', nargs='*', help='folders with CR3/JPG files (default: R52_ROOTS, else R52_RAWS)')
+    ap.add_argument('roots', nargs='*', help='folders with CR3/JPG files (default: R52_ROOTS, else R52_RAWS, else the home folder)')
     ap.add_argument('--check-only', action='store_true', help='set up and print the summary, do not start the viewer')
     ap.add_argument('--no-install', action='store_true', help='do not create a virtual environment or install packages')
     ap.add_argument('--no-build', action='store_true', help='do not build the compiled parts')
@@ -589,7 +591,7 @@ def main():
     step('7. Start the viewer')
     roots = roots_from(args)
     if not roots:
-        raise SystemExit('no folder to browse: give one (python3 launch.py /path/to/cr3s) or set R52_ROOTS or R52_RAWS')
+        note('no folder given: the viewer browses your home folder; use "Open folder..." in the page for another one')
     if not port_free(host, args.port):
         raise SystemExit(f'port {args.port} on {host} is in use: another viewer may be running. Pick another with '
                          f'--port, or stop the other one.')

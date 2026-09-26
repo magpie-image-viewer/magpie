@@ -25,7 +25,7 @@ This guide covers everyday use of `af_viewer.py`. Every behaviour described here
 
 ```sh
 PY=$R52_DATA/_venv_gpu/bin/python
-$PY af_viewer.py ROOT [ROOT ...] [--host HOST] [--port PORT] [--ratings CSV] [--cull-root DIR] [-j N] \
+$PY af_viewer.py [ROOT ...] [--host HOST] [--port PORT] [--ratings CSV] [--cull-root DIR] [-j N] \
     [--det-mode exact|fast] [--det-jobs N] [--detector on|off] [--box-backend auto|cpp|python|numpy] [--state-dir DIR]
 ```
 
@@ -35,8 +35,8 @@ The viewer works for any subject. The box-based sharpness measurement is the cor
 
 | Option | Default | Meaning |
 |---|---|---|
-| `ROOT ...` | required | One or more folders to browse. They are read-only: the viewer never writes, renames or deletes anything under them. Every subfolder is shown in the tree, except folders whose names start with a dot. Symbolic links to folders are not followed when the tree is built. The server exits with `not a folder: ...` if a root is not a folder. |
-| `--host` | `0.0.0.0` | Bind address. The default listens on every interface, so the whole LAN can read the files under the roots. Use `127.0.0.1` to keep it local. See [LAN access](#lan-access). |
+| `ROOT ...` | home folder | Folders to browse. Without any, the viewer browses your home folder plus the last 4 folders opened with *Open folder…* (saved as `roots_recent` in `field/_viewer/config.json`), and listens on `127.0.0.1` unless `--host` is given. The folders are read-only: the viewer never writes, renames or deletes anything under them. Every subfolder is shown in the tree, except folders whose names start with a dot. Symbolic links to folders are not followed when the tree is built. The server exits with `not a folder: ...` if a root is not a folder. |
+| `--host` | `0.0.0.0` with `ROOT`, else `127.0.0.1` | Bind address. `0.0.0.0` listens on every interface, so the whole LAN can read the files under the roots. Use `127.0.0.1` to keep it local. See [LAN access](#lan-access). |
 | `--port` | `8052` | TCP port. |
 | `--ratings` | `field/_viewer/ratings_user.csv` | CSV file that your ratings (keys 1 to 7) are appended to. Point it at a scratch file when you test. |
 | `--cull-root` | none | An existing folder that C C copies go into. It is saved in `field/_viewer/config.json`, so you need it only once; a later `--cull-root` replaces the saved one. It must be an absolute path to an existing folder (a relative path is made absolute first), and it must not lie inside a browsed root. The server exits with an error if it fails these checks. |
@@ -118,11 +118,13 @@ Each frame row records the backend that produced it; the AF panel shows it as *B
 The window has four parts:
 
 - **Toolbar.** The *Show* filter, the thumbnail *Size* slider (110 to 360 px, default 170), the overlay toggles *AF box*, *Points* and *Labels*, the *Scores* toggle, the analysis progress, and a *?* button for the key help.
-- **Left column.** The folder tree (each folder shows its frame count), a preview of the selected frame with its AF overlay, and a short summary (`renderInfo`): the focus gauge, your rating buttons, AF mode, area and subject, box kind and size, focus distance and depth of field, exposure, burst position and capture time. Click the preview to open the viewer.
+- **Left column.** The *Open folder…* button, the folder tree (each folder shows its frame count; click the arrow to expand or collapse a folder), a preview of the selected frame with its AF overlay, and a short summary (`renderInfo`): the focus gauge, your rating buttons, AF mode, area and subject, box kind and size, focus distance and depth of field, exposure, burst position and capture time. Click the preview to open the viewer.
 - **Grid.** Thumbnails grouped under burst headers. Each thumbnail shows the AF box (in the band colour when scores are shown), the in-focus points, the band as a small badge, ★ or ☆, a `frozen` or `error` tag, your rating as a coloured letter (the grade, followed by small tag letters when you set tags, for example `X` `M?` for Soft + Motion + No subject; see [Rating frames](#rating-frames)), and a `C` badge if the frame was copied by culling. The bottom edge of each thumbnail is coloured by band.
 - **Status bar.** Frames shown out of total and the number of bursts, the file name, the band and `p` (when scores are shown), `you:` and your rating, the number of frames rated in this folder, the Servo settings, and the folder path.
 
 Arrow keys move the selection. Up and down move to the thumbnail visually above or below (`moveVert`). Enter or a double-click opens the viewer. The last folder, the overlay toggles, the thumbnail size and a few other preferences are kept in the browser's local storage. The URL fragment `#d=FOLDER&f=FILE` follows the selection, so a reload or a bookmark returns to the same frame.
+
+*Open folder…* opens your desktop's folder dialog: `zenity` or `kdialog` on Linux, the system picker on macOS and Windows, else a plain tkinter dialog. The folder you pick is added to the tree and remembered for the next start (the last 4 are kept). When no dialog program works, the page asks you to type the folder's full path instead. The button is shown only in a browser on the computer that runs the viewer; the server refuses new folders from other devices. A folder that contains the cull root is refused. Large folder trees are listed a few levels deep at first; deeper folders load when you expand them.
 
 ### Viewer mode
 
@@ -607,10 +609,12 @@ If the saved cull root is on a drive that is not mounted, the dialog says `Cull 
 
 ## LAN access
 
-With the default `--host 0.0.0.0`, the server listens on every network interface. Anyone on the local network who can reach the port can then:
+With `--host 0.0.0.0` (the default when you pass `ROOT` folders), the server listens on every network interface. Without `ROOT` the default is `127.0.0.1`, because the viewer then browses your home folder. Anyone on the local network who can reach the port can then:
 
 - browse the folder tree and download every CR3 and JPG under the roots;
 - add ratings;
 - copy frames into the cull root.
+
+They cannot add folders with *Open folder…*; only a browser on the viewer's own computer can.
 
 There is no login. The server prints a warning at startup when bound to all interfaces. Use `--host 127.0.0.1` unless you want to view from another device, such as a laptop or tablet on the home network. The server never writes under the roots in either case. See [ARCHITECTURE.md](ARCHITECTURE.md#security-model).

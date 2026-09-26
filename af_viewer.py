@@ -2,12 +2,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Browser CR3 viewer with the Canon AF overlay (FastStone-style).
 
-    python3 af_viewer.py ROOT [ROOT ...] [--port 8052] [--host 0.0.0.0] [-j N] [--cull-root DIR]
+    python3 af_viewer.py [ROOT ...] [--port 8052] [--host 0.0.0.0] [-j N] [--cull-root DIR]
                          [--box-backend auto|cpp|python|numpy] [--detector on|off] [--det-mode fast|exact]
 
 Serves a static page plus a small JSON API on the given host/port and prints
 the URL to open. Only CR3 / JPG files under the given roots are served; raw
-files are only read, never written or renamed.
+files are only read, never written or renamed. With no ROOT the viewer browses the home folder (plus
+the folders picked recently, saved in config.json); the page's "Open folder…" button asks the server for a
+folder dialog (zenity / kdialog, the macOS or Windows folder picker, else tkinter) and adds the chosen
+folder as a root. Picking works only for a browser on the same computer (loopback). The folder tree is
+scanned breadth-first under a budget, so a large home folder answers quickly; deeper folders load when
+they are expanded (GET /api/tree?d=DIR).
 
 Per folder, every file goes through the box backend (field/boxbackend.py: the C++ sharpness library
 libsharp through fastframe.analyse, fastframe.analyse with the compiled r52fb kernels, or the original
@@ -42,15 +47,16 @@ Culling (FastStone-style): key C opens a folder dialog, a second C copies the cu
 subfolder of the cull root (--cull-root, saved in field/_viewer/config.json). Only copies: never a move, never an
 overwrite; every attempt is appended to field/_viewer/culls.csv.
 
-The server binds to 0.0.0.0 by default, which makes the files under the roots
-readable from the whole LAN. Use --host 127.0.0.1 to keep it local.
+With ROOT given, the server binds to 0.0.0.0 by default, which makes the files under the roots
+readable from the whole LAN; use --host 127.0.0.1 to keep it local. Without ROOT (the home folder) it binds
+to 127.0.0.1 unless --host says otherwise.
 """
 import argparse, csv, glob, hashlib, io, json, math, os, signal, socket, struct, sys, threading, time, traceback, warnings
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait as futures_wait
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
-import re, shutil
+import re, shutil, subprocess
 from pathlib import Path, PureWindowsPath
 
 # numpy's BLAS (OpenBLAS / MKL) starts one busy-waiting thread per core in every process. The only BLAS
@@ -520,10 +526,7 @@ class BlurScale:
                     pattern=pat, override=ov)
 
     def save(self, **kw):
-        with self.lock:
-            c = load_config()
-            c.update(kw)
-            save_config(c)
+        update_config(**kw)
 
     def pitch(self, path, fr):
         if path in self.pitches:
@@ -678,6 +681,80 @@ def save_config(c):
     os.replace(tmp, CONFIG_PATH)
 
 
+CONFIG_LOCK = threading.Lock()
+
+
+def update_config(**kw):
+    """read config.json, set the given keys, write it back (one writer at a time)"""
+    with CONFIG_LOCK:
+        c = load_config()
+        c.update(kw)
+        save_config(c)
+
+
+RECENT_ROOTS = 4                    # folders picked with "Open folder…" that are reopened at the next start
+PICK_LOCK = threading.Lock()        # one folder dialog at a time
+PICK_TITLE = 'Open folder (r52 viewer)'
+
+
+def _pick_run(cmd, env=None):
+    """-> (exit code, stdout as a path string) of one dialog program; None when it cannot run"""
+    try:
+        p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                           timeout=1800, env=env)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    out = p.stdout.decode('utf-8', 'replace') if os.name == 'nt' else os.fsdecode(p.stdout)
+    return p.returncode, out.strip('\r\n')
+
+
+def pick_folder(start):
+    """show the desktop's folder dialog on this computer, starting in start;
+    -> the chosen folder, '' when the dialog was cancelled, None when no dialog program works"""
+    start = start if start and os.path.isdir(start) else os.path.expanduser('~')
+    tries = []
+    if sys.platform == 'darwin':
+        tries.append(['osascript', '-e', 'on run argv', '-e',
+                      f'POSIX path of (choose folder with prompt "{PICK_TITLE}" default location (POSIX file (item 1 of argv)))',
+                      '-e', 'end run', start])
+    elif os.name == 'nt':
+        ps = ('[Console]::OutputEncoding = [Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; '
+              '$o = New-Object System.Windows.Forms.Form -Property @{TopMost = $true}; '
+              '$d = New-Object System.Windows.Forms.FolderBrowserDialog; '
+              f"$d.Description = '{PICK_TITLE}'; $d.SelectedPath = $env:R52_PICK_START; "
+              "if ($d.ShowDialog($o) -eq 'OK') { $d.SelectedPath } else { exit 1 }")
+        tries.append((['powershell', '-NoProfile', '-STA', '-Command', ps], dict(os.environ, R52_PICK_START=start)))
+    elif os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY'):
+        tries.append(['zenity', '--file-selection', '--directory', f'--title={PICK_TITLE}',
+                      '--filename=' + os.path.join(start, '')])
+        tries.append(['kdialog', '--getexistingdirectory', start, '--title', PICK_TITLE])
+    else:
+        return None                             # no desktop session: Tk cannot open a window either
+    # the fallback on every platform: Tk's folder dialog (Python's tkinter) in a child process
+    tries.append([sys.executable, '-c',
+                  'import sys, tkinter, tkinter.filedialog as fd\n'
+                  'r = tkinter.Tk(); r.withdraw(); r.attributes("-topmost", True)\n'
+                  'print(fd.askdirectory(initialdir=sys.argv[1], title=sys.argv[2], mustexist=True) or "")\n'
+                  'sys.exit(3)', start, PICK_TITLE])
+    for t in tries:
+        cmd, env = t if isinstance(t, tuple) else (t, None)
+        if not shutil.which(cmd[0]) and not os.path.isabs(cmd[0]):
+            continue
+        r = _pick_run(cmd, env)
+        if r is None:
+            continue
+        code, out = r
+        if cmd[0] == sys.executable:            # the Tk child exits 3 after printing; anything else failed
+            if code == 3:
+                return out
+            continue
+        if code == 0 and out:
+            return out
+        if code == 1:                           # zenity, kdialog, osascript and the PowerShell dialog: cancelled
+            return ''
+    return None
+
+
 WIN_RESERVED = {'CON', 'PRN', 'AUX', 'NUL', *(f'COM{i}' for i in range(1, 10)), *(f'LPT{i}' for i in range(1, 10))}
 
 
@@ -747,9 +824,7 @@ class Cull:
             if self.root:
                 raise CullError(409, 'a cull root is already set; restart the server with --cull-root to change it')
             self.root = self.check_root(p)
-            c = load_config()
-            c['cull_root'] = str(self.root)
-            save_config(c)
+            update_config(cull_root=str(self.root))
         return self.info()
 
     def folders(self):
@@ -960,6 +1035,7 @@ class Store:
     def __init__(self, roots, jobs, det_jobs=0, det_mode='exact', box=None, det_off=''):
         # lexical (abspath) roots: the cache keys use abspath, and symlinks placed inside a root are followed
         self.roots = list(dict.fromkeys(os.path.abspath(r) for r in roots))
+        self.home = None                            # the implicit home folder root (no ROOT given), else None
         self.jobs = jobs
         self.lock = threading.RLock()
         self.cache = {}
@@ -990,9 +1066,27 @@ class Store:
             self.src_why['hybrid'] = self.src_why.get('yolo') or self.src_why['camera']
         self.cam_pool_jobs = 2 * jobs
         t0 = time.time()
+        cache, own, nseeds = self._seed_rows(self.roots)
+        self.cache.update(cache)
+        self.own.update(own)
+        print(f'cache: {len(self.cache)} rows under the roots from {nseeds} files '
+              f'({time.time() - t0:.1f} s)', file=sys.stderr)
+        self.journal = Journal(JOURNAL_PATH)
+        n = self._apply_journal(self.cache)
+        print(f'detector journal: {len(self.journal.cur)} results, {n} under the roots'
+              f"{f', {self.journal.bad} unreadable lines skipped' if self.journal.bad else ''} ({JOURNAL_PATH})",
+              file=sys.stderr)
+        threading.Thread(target=self._score_loop, daemon=True).start()
+        if self.det_jobs or self.cam_ok:
+            threading.Thread(target=self._det_loop, daemon=True).start()
+
+    def _seed_rows(self, roots):
+        """-> (compacted rows, the viewer's own full rows, number of seed files) of the cached rows under roots"""
         seeds = sorted(glob.glob(os.path.join(HERE, 'field', '*', 'cache.json')))
         if CACHE_PATH not in seeds and os.path.isfile(CACHE_PATH):
             seeds.insert(0, CACHE_PATH)             # --state-dir outside field/: the viewer's own rows first
+        pre = tuple(f'{af_field.CACHE_V}:{root}' for root in roots)
+        cache, own = {}, {}
         for s in seeds:
             try:
                 c = json.load(open(s))
@@ -1000,25 +1094,42 @@ class Store:
                 print(f'skip seed {s}: {e}', file=sys.stderr)
                 continue
             for k, r in c.items():
-                if any(k.startswith(f'{af_field.CACHE_V}:{root}') for root in self.roots):
-                    self.cache[k] = compact(r)
+                if k.startswith(pre):
+                    cache[k] = compact(r)
                     if s == CACHE_PATH:
-                        self.own[k] = r
-        print(f'cache: {len(self.cache)} rows under the roots from {len(seeds)} files '
-              f'({time.time() - t0:.1f} s)', file=sys.stderr)
-        self.journal = Journal(JOURNAL_PATH)
+                        own[k] = r
+        return cache, own, len(seeds)
+
+    def _apply_journal(self, rows):
+        """apply the journal's detector results to rows (a dict key -> row); -> number applied"""
+        with self.journal.lock:                 # the detector thread adds entries
+            cur = list(self.journal.cur.items())
         n = 0
-        for k, e in self.journal.cur.items():
-            r = self.cache.get(k)
+        for k, e in cur:
+            r = rows.get(k)
             if r is not None and 'error' not in r:
                 apply_det(r, e)
                 n += 1
-        print(f'detector journal: {len(self.journal.cur)} results, {n} under the roots'
-              f"{f', {self.journal.bad} unreadable lines skipped' if self.journal.bad else ''} ({JOURNAL_PATH})",
-              file=sys.stderr)
-        threading.Thread(target=self._score_loop, daemon=True).start()
-        if self.det_jobs or self.cam_ok:
-            threading.Thread(target=self._det_loop, daemon=True).start()
+        return n
+
+    def add_root(self, path):
+        """browse one more folder (put first); loads its cached rows and detector results; -> its abspath"""
+        ap = os.path.abspath(path)
+        if ap in self.roots:
+            return ap
+        with self.lock:
+            known = set(self.cache)
+        cache, own, _ = self._seed_rows([ap])
+        cache = {k: r for k, r in cache.items() if k not in known}    # rows of a folder inside an old root
+        self._apply_journal(cache)
+        with self.lock:
+            for k, r in cache.items():
+                self.cache.setdefault(k, r)
+            for k, r in own.items():
+                self.own.setdefault(k, r)
+            self.roots = [ap] + [r for r in self.roots if r != ap]
+        print(f'root added: {ap} ({len(cache)} cached rows)', file=sys.stderr)
+        return ap
 
     # ---- paths ----
     def allowed(self, p, want_dir=False):
@@ -1032,14 +1143,69 @@ class Store:
             return ap if os.path.isdir(ap) else None
         return ap if ap.lower().endswith(EXT) and os.path.isfile(ap) else None
 
-    def tree(self):
-        out = []
-        for root in self.roots:
-            for d, subs, files in os.walk(root, followlinks=False):
-                subs[:] = sorted(s for s in subs if not s.startswith('.'))
-                n = len(frame_files(d, files))
-                out.append(dict(path=d, rel=os.path.relpath(d, os.path.dirname(root)),
-                                depth=os.path.relpath(d, root).count(os.sep) + (d != root), n=n))
+    @staticmethod
+    def _scan(d):
+        """-> (sorted subfolder paths, frame count) of one folder; dot entries and symlinked folders are
+        skipped (as os.walk without followlinks); ([], 0) when the folder cannot be read"""
+        subs, files = [], []
+        try:
+            with os.scandir(d) as it:
+                for e in it:
+                    if e.name.startswith('.'):
+                        continue
+                    try:
+                        (subs if e.is_dir(follow_symlinks=False) else files).append(e.name)
+                    except OSError:
+                        pass
+        except OSError:
+            return [], 0
+        return [os.path.join(d, x) for x in sorted(subs, key=lambda x: (x.lower(), x))], len(frame_files(d, files))
+
+    def tree(self, top=None, want=None):
+        """-> folder rows in display order (depth first), each dict(path, name, depth, n, sub, more), under
+        the roots or under one folder top. Folders are scanned breadth-first until TREE_DIRS folders or
+        TREE_SECONDS have gone by (a home folder can hold a huge tree); the folders left over are listed with
+        n None and more True, and so is a scanned folder whose subfolders did not fit in TREE_ROWS: the page
+        loads them when the folder is expanded. The folder want and its parents are always scanned. depth
+        counts from the top the row was reached from; sub is the number of frames in the scanned subtree."""
+        tops = [top] if top else list(self.roots)
+        force = set()
+        if want:
+            p = want
+            while p not in force and any(inside(p, t) for t in tops):
+                force.add(p)
+                p = os.path.dirname(p)
+        t_end = time.monotonic() + TREE_SECONDS
+        out, scanned = [], 0
+        for t in tops:
+            rows, order = {}, []
+            q = deque([t])
+            while q:
+                d = q.popleft()
+                order.append(d)
+                if d != t and d not in force and (scanned >= TREE_DIRS or time.monotonic() > t_end):
+                    rows[d] = dict(n=None, more=True)
+                    continue
+                subs, n = self._scan(d)
+                scanned += 1
+                more = False
+                if len(order) + len(q) + len(subs) > TREE_ROWS and d not in force:
+                    subs, more = [x for x in subs if x in force], True
+                rows[d] = dict(n=n, more=more)
+                q.extend(subs)
+            for d in reversed(order):                   # frames in the scanned subtree, bottom up
+                r = rows[d]
+                r['sub'] = r.get('sub', 0) + (r['n'] or 0)
+                if d != t:
+                    par = rows.get(os.path.dirname(d))
+                    if par is not None:
+                        par['sub'] = par.get('sub', 0) + r['sub']
+            def key(d):
+                rel = os.path.relpath(d, t)
+                return () if rel == '.' else tuple((x.lower(), x) for x in rel.split(os.sep))
+            for d in sorted(order, key=key):
+                k = key(d)
+                out.append(dict(rows[d], path=d, name=d if not k else os.path.basename(d), depth=len(k)))
         return out
 
     # ---- analysis ----
@@ -1552,6 +1718,9 @@ STORE = None
 RATES = None
 CULL = None
 SCALE = BlurScale()
+TREE_DIRS = 3000                    # folder tree: folders scanned per request,
+TREE_SECONDS = 0.8                  # time spent scanning per request,
+TREE_ROWS = 20000                   # rows listed per request; the rest loads when a folder is expanded
 THUMBS = LRU(6000)
 PRVWS = LRU(300)
 EXIFS = LRU(2000)                   # EXIF readout fields of frames whose cache rows predate them (GET /api/exif)
@@ -1592,7 +1761,15 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, open(os.path.join(STATIC, 'index.html'), 'rb').read(),
                                  'text/html; charset=utf-8', 'no-cache')
             if u.path == '/api/tree':
-                return self.json(dict(roots=STORE.roots, dirs=STORE.tree()))
+                top = want = None
+                if q.get('d'):
+                    top = STORE.allowed(q['d'], want_dir=True)
+                    if not top:
+                        return self.json(dict(error='not under a root'), 403)
+                if q.get('open'):
+                    want = STORE.allowed(q['open'], want_dir=True)
+                return self.json(dict(roots=STORE.roots, home=STORE.home, top=top, dirs=STORE.tree(top, want),
+                                      pick=self.local()))
             if u.path in ('/api/folder', '/api/status'):
                 d = STORE.allowed(q.get('d'), want_dir=True)
                 if not d:
@@ -1700,6 +1877,8 @@ class H(BaseHTTPRequestHandler):
                 return self.json(dict(error=err), 403)
             if urlparse(self.path).path in ('/api/cull', '/api/cull/root'):
                 return self.post_cull(urlparse(self.path).path)
+            if urlparse(self.path).path in ('/api/root/pick', '/api/root/add'):
+                return self.post_root(urlparse(self.path).path)
             if urlparse(self.path).path == '/api/cursor':
                 return self.post_cursor()
             if urlparse(self.path).path.startswith('/api/scale/'):
@@ -1898,6 +2077,63 @@ class H(BaseHTTPRequestHandler):
         STORE.set_cursor(d, os.path.basename(q['file']))
         return self.json(dict(ok=True))
 
+    def local(self):
+        """the request comes from this computer (a loopback address)"""
+        a = self.client_address[0]
+        return a == '::1' or a.startswith('127.') or a.startswith('::ffff:127.')
+
+    def post_root(self, path):
+        """POST /api/root/pick {}: show the folder dialog on this computer and browse the chosen folder;
+        POST /api/root/add {root}: browse a folder typed by hand (when no dialog program works).
+        Only for a browser on this computer: a root makes every CR3/JPG under it readable."""
+        if not self.local():
+            return self.json(dict(error='folders can be opened only from a browser on the viewer\'s computer'), 403)
+        n = int(self.headers.get('Content-Length') or 0)
+        if n > 8192:
+            return self.send(413, 'too large', 'text/plain')
+        try:
+            q = json.loads(self.rfile.read(n) or b'{}')
+        except ValueError:
+            return self.json(dict(error='bad JSON'), 400)
+        if not isinstance(q, dict):
+            return self.json(dict(error='bad JSON'), 400)
+        if path == '/api/root/pick':
+            if not PICK_LOCK.acquire(blocking=False):
+                return self.json(dict(error='a folder dialog is already open'), 409)
+            try:
+                start = q.get('start') if isinstance(q.get('start'), str) else None
+                p = pick_folder(STORE.allowed(start, want_dir=True) or STORE.roots[0])
+            finally:
+                PICK_LOCK.release()
+            if p is None:
+                return self.json(dict(error='no folder dialog on this computer (install zenity or kdialog, '
+                                            'or Python\'s tkinter); type the path instead'), 501)
+            if not p:
+                return self.json(dict(ok=False, cancelled=True))
+        else:
+            p = q.get('root')
+        if not isinstance(p, str) or not p or '\0' in p:
+            return self.json(dict(error='no folder given'), 400)
+        p = os.path.expanduser(p.strip())
+        if not os.path.isabs(p):
+            return self.json(dict(error='the folder must be an absolute path'), 400)
+        if not os.path.isdir(p):
+            return self.json(dict(error=f'not a folder: {p}'), 404)
+        rp = os.path.realpath(p)
+        with CULL.lock:
+            if CULL.root and inside(os.path.realpath(CULL.root), rp):
+                return self.json(dict(error=f'the cull root {CULL.root} lies inside {p}; the viewer does not '
+                                            'browse a folder that it copies into'), 409)
+            if rp not in CULL.src_roots:
+                CULL.src_roots.append(rp)       # the cull root may not move inside it later (raws are read-only)
+        ap = STORE.add_root(p)
+        with CONFIG_LOCK:
+            c = load_config()
+            old = c.get('roots_recent') if isinstance(c.get('roots_recent'), list) else []
+            c['roots_recent'] = [ap] + [r for r in old if r != ap][:RECENT_ROOTS - 1]
+            save_config(c)
+        return self.json(dict(ok=True, root=ap, roots=STORE.roots))
+
     def post_cull(self, path):
         """POST /api/cull {path, dest, new}: copy one loaded frame into a cull-root subfolder;
         POST /api/cull/root {root}: set the cull root once, when none is configured"""
@@ -1943,8 +2179,10 @@ def main():
     global STORE, RATES, CULL
     warnings.filterwarnings('ignore', category=RuntimeWarning)
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('roots', nargs='+', help='folders to browse (read-only)')
-    ap.add_argument('--host', default='0.0.0.0', help='bind address (default %(default)s = whole LAN)')
+    ap.add_argument('roots', nargs='*', help='folders to browse (read-only); default: the home folder and the '
+                    f'last {RECENT_ROOTS} folders opened with "Open folder…"')
+    ap.add_argument('--host', help='bind address (default 0.0.0.0 = whole LAN when ROOT is given, '
+                    '127.0.0.1 when the viewer browses the home folder)')
     ap.add_argument('--port', type=int, default=8052)
     ap.add_argument('--ratings', default=RATINGS_PATH_DEFAULT,
                     help='CSV the user\'s frame ratings are appended to (default %(default)s)')
@@ -1976,6 +2214,21 @@ def main():
         if a.ratings == RATINGS_PATH_DEFAULT:
             a.ratings = RATINGS_PATH
     cfg = load_config()
+    roots, home = list(a.roots), None
+    if not roots:
+        # the home folder, plus the folders picked recently; a picked folder that holds the cull root is
+        # dropped (it may not be browsed), and so is one that is gone (an unmounted drive)
+        home = os.path.expanduser('~')
+        cr = a.cull_root or cfg.get('cull_root')
+        cr = os.path.realpath(cr) if isinstance(cr, str) and cr else None
+        rec = cfg.get('roots_recent') if isinstance(cfg.get('roots_recent'), list) else []
+        roots = [r for r in rec[:RECENT_ROOTS] if isinstance(r, str) and os.path.isabs(r) and os.path.isdir(r)
+                 and not (cr and inside(cr, os.path.realpath(r)))]
+        roots = list(dict.fromkeys(os.path.abspath(r) for r in roots + [home]))
+        if a.host is None:
+            a.host = '127.0.0.1'                # the whole home folder is not served to the LAN by default
+    if a.host is None:
+        a.host = '0.0.0.0'
     mode = a.det_mode or os.environ.get('R52_DET_MODE') or cfg.get('det_mode') or 'fast'
     if mode not in af_field.DET_MODES:
         sys.exit(f'unknown detector mode {mode!r} (one of {", ".join(af_field.DET_MODES)})')
@@ -2022,9 +2275,12 @@ def main():
             det_jobs = a.det_jobs or (8 if shared else 2 if prov.startswith('ncnn') else max(1, (os.cpu_count() or 2) - 2))
             print(f"detector pass: {mode}, {prov}, {subject._info.get('model')}, {det_jobs} workers"
                   f"{' (one shared GPU session)' if shared else ''}", file=sys.stderr)
-    STORE = Store(a.roots, a.j, det_jobs, mode, box, det_off)
+    STORE = Store(roots, a.j, det_jobs, mode, box, det_off)
+    STORE.home = home and os.path.abspath(home)
     RATES = Ratings(os.path.abspath(a.ratings))
-    CULL = Cull(None, CULLS_PATH, STORE.roots)
+    # the implicit home folder does not count as a browsed folder for the cull root (which usually lies in it);
+    # given and picked folders do
+    CULL = Cull(None, CULLS_PATH, [r for r in STORE.roots if r != home])
     try:
         if a.cull_root:
             CULL.set_root(os.path.abspath(a.cull_root))
@@ -2045,7 +2301,8 @@ def main():
     srv = ThreadingHTTPServer((a.host, a.port), H)
     srv.daemon_threads = True
     host = lan_ip() if a.host in ('0.0.0.0', '') else a.host
-    print(f'AF viewer: http://{host}:{a.port}/   (roots: {", ".join(STORE.roots)})', file=sys.stderr)
+    print(f'AF viewer: http://{host}:{a.port}/   (roots: {", ".join(STORE.roots)}'
+          f'{"; home folder by default, add folders with Open folder…" if home else ""})', file=sys.stderr)
     if a.host in ('0.0.0.0', ''):
         print('note: bound to all interfaces, the files under the roots are readable from the LAN', file=sys.stderr)
     def on_term(*_):                                # kill PID: shut the worker pools down, flush the journal

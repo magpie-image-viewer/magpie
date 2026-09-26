@@ -46,8 +46,15 @@ select { background: var(--panel2); border: 1px solid var(--edge); border-radius
 #dprogress > div { background: #a3d65c; }
 #main { display: grid; grid-template-columns: 330px 5px 1fr; min-height: 0; }
 #left { display: grid; grid-template-rows: minmax(120px, 34%) 5px auto 1fr; min-height: 0; background: var(--panel); }
-#tree { overflow: auto; padding: 4px 0; }
+#treewrap { display: flex; flex-direction: column; min-height: 0; }
+#treebar { display: none; gap: 6px; align-items: center; padding: 4px 6px; border-bottom: 1px solid var(--edge); }
+#treebar.on { display: flex; }
+#tree { flex: 1; min-height: 0; overflow: auto; padding: 4px 0; }
 .dir { padding: 2px 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dir .tw { display: inline-block; width: 14px; text-align: center; color: var(--dim); }
+.dir .tw:hover { color: #fff; }
+.dir .s { color: var(--dim); margin-left: 4px; opacity: .7; }
+.treehint { padding: 12px 16px; color: var(--dim); }
 .dir:hover { background: var(--hover); }
 .dir.cur { background: var(--sel); color: #fff; }
 .dir .n { color: var(--dim); margin-left: 4px; }
@@ -302,7 +309,10 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
   </div>
   <div id="main">
     <div id="left">
-      <div id="tree"></div>
+      <div id="treewrap">
+        <div id="treebar"><button id="t-open" title="Choose a folder with the file manager and browse it">Open folder…</button></div>
+        <div id="tree"></div>
+      </div>
       <div class="split"></div>
       <div id="preview"><canvas id="pcanvas"></canvas><div id="pexif" class="exif"></div></div>
       <div id="pinfo"></div>
@@ -611,17 +621,105 @@ function cycleSrc() {
 }
 
 // ---------- tree ----------
-async function loadTree() {
-  const t = await getJSON('/api/tree');
-  S.dirs = t.dirs;
-  const el = $('#tree');
-  el.innerHTML = t.dirs.map((d, k) => `<div class="dir" data-k="${k}" style="padding-left:${8 + 14 * d.depth}px" title="${esc(d.path)}">` +
-    `${d.n ? '📁' : '🗀'} ${esc(d.rel.split('/').pop())}<span class="n">${d.n || ''}</span></div>`).join('');
-  el.onclick = e => { const d = e.target.closest('.dir'); if (d) openDir(S.dirs[+d.dataset.k].path); };
+// the server scans the tree breadth-first under a time budget (the default root is the whole home folder):
+// rows with n == null were not scanned and rows with more == true list only part of their subfolders; they
+// load on expand (GET /api/tree?d=). S.dirs is the flat row list in display order, depth counted from a root.
+const under = (p, top) => p === top || (p.startsWith(top) && (/[\\/]$/.test(top) || /[\\/]/.test(p[top.length])));
+function treeOpen() { return new Set(store.get('treeOpen', [])); }
+function setTreeOpen(o) { store.set('treeOpen', [...o].slice(-300)); }
+function hasKids(k) { const d = S.dirs[k], nx = S.dirs[k + 1]; return d.n == null || d.more || (nx && nx.depth > d.depth); }
+function renderTree() {
+  const o = treeOpen(), out = [];
+  let hide = Infinity;
+  S.dirs.forEach((d, k) => {
+    if (d.depth > hide) return;
+    hide = Infinity;
+    const kids = hasKids(k), open = kids && (d.depth === 0 && !o.has('-' + d.path) || o.has(d.path));
+    if (kids && !open) hide = d.depth;
+    const deeper = (d.sub || 0) - (d.n || 0);
+    out.push(`<div class="dir${d.path === S.dir ? ' cur' : ''}" data-k="${k}" style="padding-left:${2 + 14 * d.depth}px" ` +
+      `title="${esc(d.path)}${d.n == null ? ' (not scanned yet)' : `: ${d.n} frames here, ${d.sub} with subfolders`}">` +
+      `<span class="tw">${kids ? (open ? '▾' : '▸') : ''}</span>${d.n ? '📁' : '🗀'} ${esc(d.name)}` +
+      `<span class="n">${d.n || ''}</span>${deeper > 0 && !open ? `<span class="s">+${deeper}</span>` : ''}</div>`);
+  });
+  $('#tree').innerHTML = out.join('') || '<div class="treehint">No folders.</div>';
+}
+async function toggleDir(k) {
+  const d = S.dirs[k], o = treeOpen();
+  const open = d.depth === 0 ? !o.has('-' + d.path) : o.has(d.path);
+  if (d.depth === 0) open ? o.add('-' + d.path) : o.delete('-' + d.path);
+  else open ? o.delete(d.path) : o.add(d.path);
+  setTreeOpen(o);
+  if (!open && (d.n == null || d.more)) await expandDir(d);
+  renderTree();
+}
+async function expandDir(d) {
+  // replace the rows below d with its own scan (the server scans d first, then its subtree under the budget)
+  let t;
+  try { t = await getJSON('/api/tree?d=' + encodeURIComponent(d.path)); } catch (e) { return toast(e.message, true); }
+  const k = S.dirs.indexOf(d);
+  if (k < 0 || !t.dirs.length) return;
+  let end = k + 1;
+  while (end < S.dirs.length && S.dirs[end].depth > d.depth) end++;
+  const [top, ...rest] = t.dirs;
+  Object.assign(d, { n: top.n, sub: top.sub, more: top.more });
+  S.dirs.splice(k + 1, end - k - 1, ...rest.map(r => ({ ...r, depth: r.depth + d.depth })));
+}
+async function loadTree(want) {
   const h = new URLSearchParams(location.hash.slice(1));
-  const want = h.get('d') || store.get('dir', null);
-  const first = t.dirs.find(d => d.path === want) || t.dirs.find(d => d.n > 0);
-  if (first) openDir(first.path, h.get('f'));
+  const sel = want ? null : h.get('f');
+  want = want || h.get('d') || store.get('dir', null);
+  const t = await getJSON('/api/tree' + (want ? '?open=' + encodeURIComponent(want) : ''));
+  S.dirs = t.dirs;
+  $('#treebar').classList.toggle('on', !!t.pick);
+  const o = treeOpen();                       // show the wanted folder: expand its parents
+  if (want) for (const d of S.dirs) {
+    if (d.depth === 0 && under(want, d.path)) o.delete('-' + d.path);
+    else if (d.path !== want && under(want, d.path)) o.add(d.path);
+  }
+  setTreeOpen(o);
+  const el = $('#tree');
+  el.onclick = e => {
+    const r = e.target.closest('.dir');
+    if (!r) return;
+    if (e.target.classList.contains('tw') && e.target.textContent) toggleDir(+r.dataset.k);
+    else openDir(S.dirs[+r.dataset.k].path);
+  };
+  el.ondblclick = e => { const r = e.target.closest('.dir'); if (r && hasKids(+r.dataset.k)) toggleDir(+r.dataset.k); };
+  // start in the wanted folder; else in the first folder with frames, but not somewhere deep in the home folder
+  const first = S.dirs.find(d => d.path === want) || S.dirs.find(d => d.n > 0 && !(t.home && under(d.path, t.home)));
+  renderTree();
+  if (first) openDir(first.path, sel);
+  else if (!S.dir) $('#grid').innerHTML = `<p class="treehint">Choose a folder on the left${t.pick ? ', or use <b>Open folder…</b> to browse another one' : ''}.</p>`;
+}
+async function postJSON(u, body) {
+  const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  let j = {};
+  try { j = await r.json(); } catch (e) { /* not JSON */ }
+  return [r.status, j];
+}
+async function pickFolder() {
+  // the server shows the folder dialog (it runs on this computer); without one, type the path
+  const b = $('#t-open');
+  b.disabled = true;
+  try {
+    let [code, j] = await postJSON('/api/root/pick', { start: S.dir || '' });
+    if (code === 501) {
+      const p = prompt(`${j.error || 'No folder dialog on this computer'}.\n\nFolder to open (full path):`, S.dir || '');
+      if (!p) return;
+      [code, j] = await postJSON('/api/root/add', { root: p });
+    }
+    if (j.cancelled) return;
+    if (code !== 200 || !j.ok) return toast(j.error || `Open folder failed (HTTP ${code})`, true);
+    const o = treeOpen();
+    o.delete('-' + j.root);
+    setTreeOpen(o);
+    await loadTree(j.root);
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    b.disabled = false;
+  }
 }
 
 // ---------- folder ----------
@@ -632,7 +730,7 @@ async function openDir(d, selFile) {
   S.blind = /blind/i.test(d); S.showScores = !S.blind && store.get('scores', true); S.rates = new Map(); syncFilter();
   $('#t-scores').classList.toggle('on', S.showScores);
   store.set('dir', d);
-  document.querySelectorAll('.dir').forEach(e => e.classList.toggle('cur', S.dirs[+e.dataset.k].path === d));
+  document.querySelectorAll('.dir').forEach(e => e.classList.toggle('cur', S.dirs[+e.dataset.k]?.path === d));
   const [r, rt, cu] = await Promise.all([getJSON('/api/folder?d=' + encodeURIComponent(d)),
     getJSON('/api/ratings?d=' + encodeURIComponent(d)).catch(() => ({})),
     getJSON('/api/culls?d=' + encodeURIComponent(d)).catch(() => ({}))]);
@@ -2497,6 +2595,7 @@ function setupUI() {
     $(id).classList.toggle('on', S.ov[k]); $(id).onclick = () => toggleOv(k, id);
   }
   $('#t-scores').onclick = toggleScores;
+  $('#t-open').onclick = e => { e.currentTarget.blur(); pickFolder(); };
   $('#t-mbox').onclick = e => { setRating('box'); e.currentTarget.blur(); };
   $('#t-msub').onclick = e => { setRating('sub'); e.currentTarget.blur(); };
   for (const x of SRCS) $('#t-src-' + x).onclick = e => { setRating(null, x); e.currentTarget.blur(); };
