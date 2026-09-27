@@ -293,6 +293,17 @@ Details: [FOCUS-MODEL, AF+Subject mode](viewer/FOCUS-MODEL.md#afsubject-mode), [
 - **Numbers.** In sample on 219 rated frames: AF+Subject 0.831 / 0.863 / 0.868 (Camera / YOLO / Hybrid) against the AF-box mode 0.795 / 0.849 / 0.854. `ON_COV` / `ON_OFF` are provisional.
 - **Tested.** `analysis-scripts/viewer/cppmodel_src_test.py` (`check_combine`, 20 synthetic cases). Scratch viewer on `field0925`, `--detector off` (Camera only): agree 2269, nosub 377, onsub 365, none 238, lag 116, offsub 27, nobox 11 frames.
 
+## Update (2026-09-27): subject parts (eye, head, upper body, body), merged from branch `parts`
+
+Details: [FOCUS-MODEL, Subject parts](viewer/FOCUS-MODEL.md#subject-parts-eye-head-upper-body-body), [ARCHITECTURE, Subject parts](viewer/ARCHITECTURE.md#subject-parts-eye-head-upper-body-body).
+
+- **Stage.** `field/parts.py` (`PARTS_V = 'p1'`) finds the parts of the YOLO subject in Canon's priority order with a pose model on the CPU (onnxruntime): YOLO11s-pose for people (AGPL-3.0), RTMPose-m AP-10K for animals (weights not cleared for commercial use). Each part is measured with the library's Subject mode on the subject mask inside the part box. It runs as the pseudo-source `parts` after YOLO in the detector pool and stores `pt_*` columns in the journal. It runs only when both model files resolve (`R52_MODELS`, or `R52_PARTS_*_MODEL` absolute paths); `R52_PARTS=0` turns it off. `tools/parts_models.py` downloads the models; `analysis-scripts/viewer/parts_backfill.py` adds parts to an existing journal.
+- **Band.** `cppmodel.combine` uses `parts.part_verdict` as the `part.<level>` case (on-subject disagreements only); without a verdict it falls back to the AF-box band (`onsub`). The coefficients are provisional (`PARTS_COEF_PROVISIONAL = True`). On the 42–44 on-subject rated frames the part verdict does not beat the fallback yet (Camera 0.68 against 0.61, YOLO 0.74 against 0.76, Hybrid 0.77 against 0.74; the eye level ties, the upper level loses), so a fit on part-level ratings is the next step.
+- **Page.** *Parts* line in the big AF panel; *Subject parts* overlay (Settings, on by default, only with scores shown), with the deciding part thicker and labelled.
+- **Cost.** field0925, 3,395 frames with a subject box, 16 workers of 1 thread: 39.4 s, 11.6 ms of wall time per frame (pose 132 ms, part measurement 37 ms per frame in a worker).
+- **Tested.** `cppmodel_src_test.py` passes. Scratch viewer on field0925 with the subagent's parts journal: part.eye 203 / 206 / 162, part.upper 69 / 83 / 49, part.body 80 / 70 / 65 frames (Camera / YOLO / Hybrid); onsub down to 7–13. `subject_cpu_test.py` fails its two Hybrid checks (3 of 36 masks differ from the stored `run.py --seed yolo` masks) on main before the merge too; not caused by this change, not investigated.
+- **Not validated.** People and mammals (field0925 is birds only); bird flight poses and back views.
+
 ## State: working, tested, running
 
 - Server: `af_viewer.py` (454 lines). UI: `viewer/index.html` (921 lines, a single file with inline CSS and JS, no external libraries).

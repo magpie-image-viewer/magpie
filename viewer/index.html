@@ -485,7 +485,7 @@ const S = {
   culls: new Map(),    // file -> [cull folders it was copied to]
   // overlay parts (settings, O): AF box, in-focus points, labels, subject outline, rejected tiles, your in-focus
   // mark, the viewer's frame line; afs: the AF box line, dashed or solid, and its opacity
-  ov: { box: true, pts: true, lab: true, outline: true, hatch: true, mark: true, hud: true }, mode: 'browse', poll: null,
+  ov: { box: true, pts: true, lab: true, outline: true, parts: true, hatch: true, mark: true, hud: true }, mode: 'browse', poll: null,
   afs: { dash: true, alpha: 0.6 },
   // rating mode: 'box' (AF box), 'sub' (Subject) or 'mix' (AF+Subject, a prototype: the subject near the AF box)
   rmode: ['sub', 'mix'].includes(store0('rmode', 'box')) ? store0('rmode', 'box') : 'box',
@@ -598,7 +598,8 @@ const modeKey = () => ({ box: 'box.', sub: 'sub.', mix: 'mix.' })[S.rmode] + S.s
 const bandKey = f => modeKey();
 const mixFull = f => (f && f.bands && f.bands['mix.' + S.src] || [])[4] || '';
 const mixCase = f => mixFull(f).split('.')[0];
-const PART_NAME = { eye: 'eye', head: 'head', upper: 'upper body', body: 'body' };
+const PART_NAME = { eye: 'eye', eye2: 'eye', head: 'head', upper: 'upper body', body: 'body' };
+const partBand = p => p >= 0.8 ? 'sharp' : p >= 0.5 ? 'likely' : p >= 0.2 ? 'unsure' : 'soft';
 const MIX_CASE = {
   agree: 'the AF box and the subject agree',
   lag: 'the AF box is soft but off the subject, and the subject is sharp (the box lagged)',
@@ -1320,6 +1321,29 @@ function drawFrame(cv, bmp, fr, view, opts = {}) {
     ctx.strokeRect(tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z);
     ctx.setLineDash([]);
   }
+  // the subject's parts (field/parts.py; the body is the subject itself): eye, second eye, head, upper body,
+  // coloured by each part's p; the part that decided the AF+Subject band is thicker and labelled
+  if (sc && S.ov.parts) {
+    const mf = S.rmode === 'mix' ? mixFull(fr) : '', dec = mf.startsWith('part.') ? mf.slice(5) : '';
+    for (const [L, pk] of [['upper', 'pt_upper_p'], ['head', 'pt_head_p'], ['eye2', 'pt_eye2_p'], ['eye', 'pt_eye_p']]) {
+      const b = parseBoxes(fr['pt_' + L + '_box'])[0];
+      if (!b || b.length < 4 || !fin(fr[pk])) continue;
+      const q = rotBox(b, W, H, r), x0 = tx(q[0]), y0 = ty(q[1]), w = (q[2] - q[0]) * view.z, h = (q[3] - q[1]) * view.z;
+      const col = VCOL[partBand(fr[pk])], d = L === dec;
+      ctx.lineWidth = d ? lw : Math.max(1, dpr); ctx.strokeStyle = col; ctx.globalAlpha = d ? 1 : 0.8;
+      ctx.setLineDash(L === 'eye2' ? [3 * dpr, 3 * dpr] : []);
+      ctx.strokeRect(x0, y0, w, h);
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+      if (d && S.ov.lab && opts.labels !== false) {
+        const t = `${PART_NAME[L].toUpperCase()}  ${fmt(fr[pk], 2)}`;
+        ctx.font = `600 ${10 * dpr}px Segoe UI, Tahoma, sans-serif`;
+        const tw = ctx.measureText(t).width + 6 * dpr, th = 14 * dpr, lx = Math.min(Math.max(0, x0), cw - tw);
+        const ly = y0 - th - 2 * dpr < 0 ? y0 + h + 2 * dpr : y0 - th - 2 * dpr;
+        ctx.fillStyle = 'rgba(0,0,0,.72)'; ctx.fillRect(lx, ly, tw, th);
+        ctx.fillStyle = col; ctx.fillText(t, lx + 3 * dpr, ly + 11 * dpr);
+      }
+    }
+  }
   const sub = S.rmode === 'sub';
   // Subject mode rates every tile of the subject; the tiles it rejected because something else (a twig, a leaf,
   // a blade) crosses the subject there are hatched, and the band is written under the subject
@@ -1505,7 +1529,7 @@ function scoreBlock(fr, big) {
 function partLine(fr) {
   const got = ['eye', 'head', 'upper', 'body'].filter(L => fin(fr['pt_' + L + '_p']));
   if (!got.length) return '';
-  const c = p => VCOL[p >= 0.8 ? 'sharp' : p >= 0.5 ? 'likely' : p >= 0.2 ? 'unsure' : 'soft'];
+  const c = p => VCOL[partBand(p)];
   return `<div title="Sharpness of the subject's parts (eye, head, upper body, body), measured on each part's region">Parts: ${got.map(L => `${PART_NAME[L]} <b style="color:${c(fr['pt_' + L + '_p'])}">${fmt(fr['pt_' + L + '_p'], 2)}</b>`).join(' · ')}</div>`;
 }
 // the nine bands of a frame ([p, band, rank, n] per mode.source); 'sharp or likely' against the rest per mode
@@ -2776,6 +2800,7 @@ const SET_OV = [
   ['pts', 'In-focus points', 'P', 'The AF points the camera reported in focus'],
   ['lab', 'Labels', '', 'The text next to the AF box and the subject: box kind, band, FROZEN, rank'],
   ['outline', 'Subject outline', '', 'The subject of the active source: its mask outline (Camera orange, YOLO cyan, Hybrid green), else its box'],
+  ['parts', 'Subject parts', '', 'The eye, head and upper body found on the YOLO subject, coloured by how sharp each is; the part that decided the AF+Subject band is drawn thicker'],
   ['hatch', 'Rejected tiles', '', 'Subject mode: the tiles left out because something else crosses the subject there, hatched red'],
   ['mark', 'Your in-focus mark', '', 'The pink ring set with Shift+click (or Alt+click) in the viewer'],
   ['hud', 'Frame line', '', 'Viewer, top left: file name, zoom, frame number, rating mode'],

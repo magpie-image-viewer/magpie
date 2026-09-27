@@ -205,6 +205,7 @@ Press O or click *Settings* in the toolbar to open the settings page (`setRender
 | | *In-focus points* (P) | The AF points the camera reported in focus. |
 | | *Labels* | The text next to the AF box and under the subject: box kind, band, `FROZEN`, the star, `SUBJECT <band>`. |
 | | *Subject outline* | The mask outline (or the dashed box) of the active subject source. |
+| | *Subject parts* | With scores shown: the eye (a dashed box for the second eye), head and upper-body boxes found on the YOLO subject, coloured by how sharp each part is. In the AF+Subject mode the part that decided the band is drawn thicker and labelled with its name and p. Needs the subject-parts stage (see [The AF+Subject mode](#the-afsubject-mode-prototype)). |
 | | *Rejected tiles* | The red hatching of the tiles the Subject band leaves out. |
 | | *Your in-focus mark* | The pink ring set with Shift+click (see [Rating frames](#rating-frames)). |
 | | *Frame line* | The viewer's top-left line (HUD). |
@@ -397,9 +398,11 @@ The AF+Subject mode asks one question: is the subject sharp where it matters? It
 | No subject, or the subject has no crisp edge | The AF-box band. |
 | Nothing measurable in the AF box | The Subject band. |
 
-The AF panel names the case that decided the band (and the part, when a part decided), and the source table in the big panel has an *AF+Subj* column. The filter *AF box and subject disagree* shows the frames where the table had to settle a disagreement (the lag, part, on-subject and off-subject cases): rate those first when you check the mode.
+The AF panel names the case that decided the band (and the part, when a part decided), a *Parts* line lists the p of each part that was measured, the *Subject parts* overlay ([Settings](#settings)) draws the part boxes, and the source table in the big panel has an *AF+Subj* column. The filter *AF box and subject disagree* shows the frames where the table had to settle a disagreement (the lag, part, on-subject and off-subject cases): rate those first when you check the mode.
 
 This is a prototype. The 25 % and half-box thresholds are not fitted yet. On the 219 frames you rated in park1 and field0925, the combined band was right about sharp or not on 83 % (Camera), 86 % (YOLO) and 87 % (Hybrid) of the frames, against 80 %, 85 % and 85 % for the AF-box mode. These numbers are measured on the frames the coefficients were fitted on, so they are optimistic.
+
+**The parts.** A pose model finds the parts on the YOLO subject: YOLO11s-pose for people, RTMPose-m (trained on AP-10K) for animals and birds. There is no bird keypoint model under a permissive licence; on birds, the AP-10K eye lands on the head in most side and front views, but it fails on flight poses and views from behind, and then a lower level (upper body or body) decides. The person and mammal paths have not been checked against rated frames yet. The stage runs in the detector pool after YOLO, at about 12 ms of wall time per frame on 16 workers, and only when the two model files are present (`tools/parts_models.py` downloads them; see [CONFIGURATION.md](../getting-started/CONFIGURATION.md)). The YOLO11s-pose weights are AGPL-3.0 like the detector, and the AP-10K weights are not cleared for commercial use. With the provisional coefficients the part verdict does not beat the AF-box fallback yet on the on-subject frames; your ratings of which part is sharp are what it needs next.
 
 The [library view](#the-library-view) shows the measurement that decided: the subject for the lag and no-box cases, the AF box for the no-subject cases, and otherwise the part of the subject's mask within 160 px of the AF box.
 
