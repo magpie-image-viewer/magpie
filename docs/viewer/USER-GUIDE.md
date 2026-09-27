@@ -119,7 +119,7 @@ The window has four parts:
 
 - **Toolbar.** The *Show* filter, the *Scores* toggle, the *Rating* and *Source* groups, the analysis progress, a *Settings* button (key O, see [Settings](#settings)) and a *?* button for the key help.
 - **Left column.** The *Open folder…* button, the folder tree (each folder shows its frame count; click the arrow to expand or collapse a folder), a preview of the selected frame with its AF overlay, and a short summary (`renderInfo`): the focus gauge, your rating buttons, AF mode, area and subject, box kind and size, focus distance and depth of field, exposure, burst position and capture time. Click the preview to open the viewer.
-- **Grid.** Thumbnails grouped under burst headers. Each thumbnail shows the AF box (in the band colour when scores are shown), the in-focus points, the band as a small badge, ★ or ☆, a `frozen` or `error` tag, your rating as a coloured letter (the grade, followed by small tag letters when you set tags, for example `X` `M?` for Soft + Motion + No subject; see [Rating frames](#rating-frames)), and a `C` badge if the frame was copied by culling. The bottom edge of each thumbnail is coloured by band.
+- **Grid.** Thumbnails grouped under burst headers. Each thumbnail shows the AF box (in the band colour when scores are shown), the in-focus points, the band as a small badge, ★ or ☆, a `frozen` or `error` tag, your rating as coloured letter chips, one per part, each in its own colour (the grade first, then one chip per tag, for example `X` `M` `?` for Soft + Motion + No subject; a rating with tags and no grade shows only the tag chips; see [Rating frames](#rating-frames)), and a `C` badge if the frame was copied by culling. The bottom edge of each thumbnail is coloured by band.
 - **Status bar.** Frames shown out of total and the number of bursts, the file name, the band and `p` (when scores are shown), `you:` and your rating, the number of frames rated in this folder, the Servo settings, and the folder path.
 
 Arrow keys move the selection. Up and down move to the thumbnail visually above or below (`moveVert`). Enter or a double-click opens the viewer. The last folder, the settings and a few other preferences are kept in the browser's local storage. The URL fragment `#d=FOLDER&f=FILE` follows the selection, so a reload or a bookmark returns to the same frame.
@@ -487,7 +487,7 @@ Each frame shows:
 
 - the thumbnail and the frame number (the digits at the end of the file name);
 - a bar whose height is `p_sharp` (at least 6 %), in the band colour, with dashed guide lines at 0.8 (green) and 0.5 (yellow). A *no edge* frame gets a 30 % orange stub. Frames without a score, and all frames while scores are hidden, get a 20 % grey stub (lighter grey for single-box frames);
-- ★ or ☆, a dot in your rating colour (the grade's colour, or the first tag's when there is no grade), the tag letters next to the dot when the rating has both a grade and tags, and `C` if copied;
+- ★ or ☆, your rating as the same coloured letter chips as in the grid (the grade, then each tag, each in its own colour; tags alone when there is no grade), and `C` if copied;
 - a tick for a frozen box and `×` for a frame without a subject box.
 
 Each burst has a label (`Burst N · k/n fr · duration · fps`), a separator line and a bracket. The label stays visible at the left edge while its burst is partly scrolled out.

@@ -81,7 +81,7 @@ select { background: var(--panel2); border: 1px solid var(--edge); border-radius
 .cell .pt { position: absolute; border: 1px solid #fff; pointer-events: none; opacity: .85; }
 .cell .badge { position: absolute; right: 3px; top: 3px; padding: 0 4px; border-radius: 2px; font-weight: 700; font-size: 11px; background: rgba(0,0,0,.72); }
 .cell .star { position: absolute; left: 3px; top: 1px; font-size: 14px; color: var(--mid); text-shadow: 0 0 3px #000; }
-.cell .ur { position: absolute; right: 3px; bottom: 2px; font-size: 10px; font-weight: 700; padding: 0 4px; border-radius: 2px; color: #111; }
+.cell .ur { position: absolute; right: 3px; bottom: 2px; font-size: 10px; }
 .cell .fz { position: absolute; left: 3px; bottom: 2px; font-size: 10px; background: rgba(0,0,0,.7); padding: 0 3px; border-radius: 2px; color: #9cc3ff; }
 .cell .name { font-size: 11px; color: var(--dim); text-align: center; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cell.sel .name { color: #fff; }
@@ -96,7 +96,8 @@ select { background: var(--panel2); border: 1px solid var(--edge); border-radius
 .rate button.tag { border-style: dashed; }
 .rate button.tag.on { border-style: solid; }
 .rate .rsep { width: 1px; align-self: stretch; background: var(--edge); margin: 0 1px; }
-.cell .ur .tg { margin-left: 2px; padding: 0 2px; border-radius: 2px; background: rgba(0,0,0,.6); color: #fff; font-size: 9px; }
+.rc { display: inline-flex; gap: 2px; vertical-align: middle; }
+.rc b { padding: 0 4px; border-radius: 2px; font-weight: 700; line-height: 13px; box-shadow: 0 0 0 1px rgba(0,0,0,.6); }
 table.kv { border-collapse: collapse; width: 100%; }
 table.kv td { padding: 1px 0; vertical-align: top; }
 table.kv td:first-child { color: var(--dim); width: 44%; padding-right: 6px; }
@@ -139,8 +140,8 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 .si.cur .sb { background-color: rgba(47,111,214,.35); }
 .si .so { position: absolute; left: 0; top: 0; width: 120px; height: 80px; pointer-events: none; }
 .si .st { position: absolute; left: 3px; top: 0; font-size: 14px; color: var(--mid); text-shadow: 0 0 3px #000; }
-.si .rd { position: absolute; right: 4px; top: 4px; width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(0,0,0,.7); }
-.si .rt { position: absolute; right: 15px; top: 2px; padding: 0 2px; border-radius: 2px; background: rgba(0,0,0,.7); color: #fff; font-size: 9px; font-weight: 700; line-height: 12px; }
+.si .rc { position: absolute; right: 3px; top: 3px; font-size: 9px; font-style: normal; }
+.si .rc b { padding: 0 3px; line-height: 12px; }
 .si .cp, .cell .cp { position: absolute; right: 3px; bottom: 3px; font-size: 10px; font-weight: 700; padding: 0 4px; border-radius: 2px; background: #1f8f8a; color: #fff; }
 .cell .cp { bottom: auto; top: 21px; }
 .si .sn { position: absolute; left: 3px; bottom: 2px; font-size: 10px; color: #ddd; text-shadow: 0 0 2px #000, 0 0 2px #000; }
@@ -972,21 +973,24 @@ function focusClass(r) {
   return t.includes('nosubject') ? 'nosubject' : t.includes('wrongpart') ? 'wrongpart' : t.includes('motion') ? 'motion' : r.grade || r.rating;
 }
 const gradeMeans = tags => GRADE_MEANS[['nosubject', 'wrongpart', 'motion'].find(t => tags.includes(t)) || ''];
-// label, colour, tag text and badge HTML of the frame's rating; v1 rows keep their own wording
+// text colour that reads on a chip of colour c (#rrggbb): dark on light colours, white on dark ones
+const chipInk = c => { const n = parseInt(c.slice(1), 16); return 0.299 * (n >> 16) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255) > 110 ? '#111' : '#fff'; };
+// one chip per part of a rating (the grade, then each tag), each its letter on its own colour
+const rateChips = parts => parts.map(b => `<b style="background:${b.col};color:${chipInk(b.col)}">${esc(b.tag)}</b>`).join('');
+// label, colour and badge HTML (chips) of the frame's rating; v1 rows keep their own wording
 function rateOf(fr) {
   const r = fr && S.rates.get(fr.file);
   if (!r) return null;
   if (r.scale !== 'v2') {
     const b = RATE[r.rating === 'nobird' ? 'nosubject' : r.rating] || { label: r.rating, col: '#8d8f96', tag: '·' };
-    return { ...b, label: RATE_V1[r.rating] || r.rating + ' (v1)', html: esc(b.tag), tags: '' };
+    return { col: b.col, label: RATE_V1[r.rating] || r.rating + ' (v1)', html: rateChips([b]) };
   }
   const g = r.grade || '', tags = (r.tags || []).filter(t => RATE[t]);
-  const b = RATE[g] || RATE[tags[0]] || { label: r.rating, col: '#8d8f96', tag: '·' };
-  const tt = tags.map(t => RATE[t].tag).join('');
+  const parts = [...(RATE[g] ? [RATE[g]] : []), ...tags.map(t => RATE[t])];
+  if (!parts.length) parts.push({ label: r.rating, col: '#8d8f96', tag: '·' });
   const label = [g ? RATE[g].label : '', ...tags.map(t => RATE[t].label.toLowerCase())].filter(Boolean).join(' + ') +
     (r.focus ? ' (in-focus point marked)' : '');
-  return { label, col: b.col, tag: (g ? RATE[g].tag : '') + tt, tags: g ? tt : '',
-    html: g ? esc(RATE[g].tag) + (tt ? `<span class="tg">${esc(tt)}</span>` : '') : esc(tt) };
+  return { label, col: parts[0].col, html: rateChips(parts) };
 }
 function disagree(fr) {
   const r = focusClass(S.rates.get(fr.file)), b = fr.band;
@@ -1105,7 +1109,7 @@ function cellHTML(fr, k) {
   if (S.ov.box && box) over += place(box, 'box', col);
   if (S.ov.pts) for (const p of pts) over += place(p, 'pt', '#ffffff');
   const badge = sc && VSHORT[f.band] ? `<div class="badge" style="color:${VCOL[f.band]}" title="p_sharp ${fmt(f.fa_p, 2)}">${VSHORT[f.band]}</div>` : '';
-  const mr = myRate(f), ro = rateOf(f), ur = mr ? `<div class="ur" style="background:${ro.col}" title="your rating: ${esc(ro.label)}">${ro.html}</div>` : '';
+  const mr = myRate(f), ro = rateOf(f), ur = mr ? `<div class="ur rc" title="your rating: ${esc(ro.label)}">${ro.html}</div>` : '';
   const star = starOf(f) ? `<div class="star">${starOf(f)}</div>` : '';
   const fz = f.frozen === 1 ? '<div class="fz">frozen</div>' : f.error ? `<div class="fz" title="${esc(f.note || f.error)}">${f.hdr ? 'HDR' : f.note ? 'n/a' : 'error'}</div>` : '';
   const cp = copiedTo(f.file) ? `<div class="cp" title="copied to ${esc(copiedTo(f.file))}">C</div>` : '';
@@ -1662,7 +1666,7 @@ function updateStatus() {
     fr ? `<span><b>${esc(fr.file)}</b></span>` : '',
     fr && scoresOn() && VSHORT[fr.band] ? `<span>focus <b style="color:${VCOL[fr.band]}">${esc(VNAME[fr.band])}</b> p ${fmt(fr.fa_p, 2)}</span>` : '',
     `<span title="Rating mode and subject source (M, S)">${esc(modeName())}</span>`,
-    fr && myRate(fr) ? `<span>you: <b style="color:${rateOf(fr).col}">${esc(rateOf(fr).label)}</b></span>` : '',
+    fr && myRate(fr) ? `<span>you: <span class="rc">${rateOf(fr).html}</span> <b style="color:${rateOf(fr).col}">${esc(rateOf(fr).label)}</b></span>` : '',
     S.rates.size ? `<span>${S.rates.size} rated here</span>` : '',
     fr && fr.servo ? `<span>${esc(servoText(fr))}</span>` : '',
     `<span style="flex:1"></span><span>${esc(S.dir || '')}</span>`].join('');
@@ -1871,8 +1875,7 @@ function stripItemHTML(k) {
   else bar = `<i class="bar" style="height:20%;background:${f.af_mode === 'single' ? '#55575d' : '#3a3b40'}"></i>`;
   const mr = myRate(f), st = starOf(f), cp = copiedTo(f.file);
   const so = (st ? `<i class="st">${st}</i>` : '') +
-    (mr ? `<i class="rd" style="background:${rateOf(f).col}" title="your rating: ${esc(rateOf(f).label)}"></i>` +
-      (rateOf(f).tags ? `<i class="rt" title="your tags: ${esc(rateOf(f).label)}">${esc(rateOf(f).tags)}</i>` : '') : '') +
+    (mr ? `<i class="rc" title="your rating: ${esc(rateOf(f).label)}">${rateOf(f).html}</i>` : '') +
     (cp ? `<i class="cp" title="copied to ${esc(cp)}">C</i>` : '') +
     `<i class="sn">${esc(((f.file || '').replace(/\.[^.]*$/, '').match(/\d+$/) || [f.file || ''])[0])}</i>`;
   const marks = (f.frozen === 1 ? '<i class="fz"></i>' : '') + (S.frames.has(f.file) && f.af_mode !== 'single' ? '<i class="mx">×</i>' : '');
