@@ -685,7 +685,7 @@ The `agree` case covers 156 to 161 frames and is right on 0.89 to 0.90 of them. 
 
 ## Subject parts (eye, head, upper body, body)
 
-`field/parts.py`. With subject detection on, the camera focuses on the eye when it finds one, else on the head, else on the upper body, else on the whole subject. The parts stage finds those parts on the YOLO subject of a frame (YOLO is the only source that knows the subject's class) and measures each one, so a verdict can say whether the part the camera aims for is sharp. It adds columns and a verdict function; the verdict feeds only the AF+Subject band, as the `part.<level>` case of [AF+Subject mode](#afsubject-mode). The AF-box and Subject bands do not change. How the viewer schedules it: [ARCHITECTURE.md](ARCHITECTURE.md#subject-parts-eye-head-upper-body-body).
+`field/parts.py`. With subject detection on, the camera focuses on the eye when it finds one, else on the head, else on the upper body, else on the whole subject. The parts stage finds those parts on the YOLO subject of a frame (YOLO is the only source that knows the subject's class) and measures each one, so a verdict can say whether the part the camera aims for is sharp. It is experimental and off by default in the viewer (settings page, *Experimental*). It adds columns and a verdict function; the verdict feeds only the AF+Subject band, as the `part.<level>` case of [AF+Subject mode](#afsubject-mode). The AF-box and Subject bands do not change. How the viewer schedules it: [ARCHITECTURE.md](ARCHITECTURE.md#subject-parts-eye-head-upper-body-body).
 
 ### Models and licences
 

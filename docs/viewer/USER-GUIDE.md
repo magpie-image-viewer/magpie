@@ -205,7 +205,7 @@ Press O or click *Settings* in the toolbar to open the settings page (`setRender
 | | *In-focus points* (P) | The AF points the camera reported in focus. |
 | | *Labels* | The text next to the AF box and under the subject: box kind, band, `FROZEN`, the star, `SUBJECT <band>`. |
 | | *Subject outline* | The mask outline (or the dashed box) of the active subject source. |
-| | *Subject parts* | With scores shown: the eye (a dashed box for the second eye), head and upper-body boxes found on the YOLO subject, coloured by how sharp each part is. In the AF+Subject mode the part that decided the band is drawn thicker and labelled with its name and p. Needs the subject-parts stage (see [The AF+Subject mode](#the-afsubject-mode-prototype)). |
+| | *Subject parts* | With scores shown: the eye (a dashed box for the second eye), head and upper-body boxes found on the YOLO subject, coloured by how sharp each part is. In the AF+Subject mode the part that decided the band is drawn thicker and labelled with its name and p. Needs *Subject parts* switched on under Experimental (see [The AF+Subject mode](#the-afsubject-mode-prototype)). |
 | | *Rejected tiles* | The red hatching of the tiles the Subject band leaves out. |
 | | *Your in-focus mark* | The pink ring set with Shift+click (see [Rating frames](#rating-frames)). |
 | | *Frame line* | The viewer's top-left line (HUD). |
@@ -217,6 +217,7 @@ Press O or click *Settings* in the toolbar to open the settings page (`setRender
 | | *Follow the AF box when zoomed* (L) | See [Zoom and pan](#zoom-and-pan). |
 | Rating | *Focus bands* (H), *Rating mode* (M), *Subject source* (S) | Same as the toolbar controls. |
 | Browser | *Thumbnail size* | Thumbnail width, 110 to 360 px, default 170. |
+| Experimental | *Subject parts (eye, head, upper body)* | Off by default. On: the detector pass finds and measures the subject's parts, and the part decides the AF+Subject band where the AF box and the subject disagree (see [The AF+Subject mode](#the-afsubject-mode-prototype)). Unlike the other entries this is a viewer setting, not a browser one: it is saved in `field/_viewer/config.json` (`parts_experimental`) and holds for every browser and after a restart. Switching it re-scores the open folders; switching it on also runs the parts on the frames that lack them. Greyed out, with the reason in the tooltip, when the stage cannot run in this viewer (no YOLO detector, no onnxruntime, no pose model, or `R52_PARTS=0`). |
 
 ## The AF panel
 
@@ -393,7 +394,7 @@ The AF+Subject mode asks one question: is the subject sharp where it matters? It
 |---|---|
 | The AF box and the subject agree | Both pass: *sharp* when both say *sharp*, else *likely*. Both fail: *soft* when either says *soft*, else *unsure*. |
 | The AF box is soft, the subject is sharp, and the box is off the subject | The subject's band: the AF box lagged. |
-| The AF box and the subject disagree, and the box is on the subject | The band of the subject's most important part that could be measured, in Canon's order: eye, then head, then upper body, then body. Without part measurements, the AF-box band (with the subject stage). |
+| The AF box and the subject disagree, and the box is on the subject | With *Subject parts* on (experimental, [Settings](#settings)): the band of the subject's most important part that could be measured, in Canon's order: eye, then head, then upper body, then body. With the parts off (the default) or without part measurements: the AF-box band. |
 | The AF box is sharp, the subject is soft, and the box is off the subject | *Wrong part*. |
 | No subject, or the subject has no crisp edge | The AF-box band. |
 | Nothing measurable in the AF box | The Subject band. |
@@ -402,7 +403,7 @@ The AF panel names the case that decided the band (and the part, when a part dec
 
 This is a prototype. The 25 % and half-box thresholds are not fitted yet. On the 219 frames you rated in park1 and field0925, the combined band was right about sharp or not on 83 % (Camera), 86 % (YOLO) and 87 % (Hybrid) of the frames, against 80 %, 85 % and 85 % for the AF-box mode. These numbers are measured on the frames the coefficients were fitted on, so they are optimistic.
 
-**The parts.** A pose model finds the parts on the YOLO subject: YOLO11s-pose for people, RTMPose-m (trained on AP-10K) for animals and birds. There is no bird keypoint model under a permissive licence; on birds, the AP-10K eye lands on the head in most side and front views, but it fails on flight poses and views from behind, and then a lower level (upper body or body) decides. The person and mammal paths have not been checked against rated frames yet. The stage runs in the detector pool after YOLO, at about 12 ms of wall time per frame on 16 workers, and only when the two model files are present (`python3 launch.py --get-models` gets them together with the detector models, or `tools/parts_models.py` on its own; see [DETECTOR.md](../getting-started/DETECTOR.md) and [CONFIGURATION.md](../getting-started/CONFIGURATION.md)). The YOLO11s-pose weights are AGPL-3.0 like the detector. The AP-10K annotations are for non-commercial use, which fits r52 as a non-commercial project; see [NOTICE](../../NOTICE). With the provisional coefficients the part verdict does not beat the AF-box fallback yet on the on-subject frames; your ratings of which part is sharp are what it needs next.
+**The parts.** The parts stage is experimental and off by default; switch it on under *Experimental* in [Settings](#settings). A pose model finds the parts on the YOLO subject: YOLO11s-pose for people, RTMPose-m (trained on AP-10K) for animals and birds. There is no bird keypoint model under a permissive licence; on birds, the AP-10K eye lands on the head in most side and front views, but it fails on flight poses and views from behind, and then a lower level (upper body or body) decides. The person and mammal paths have not been checked against rated frames yet. The stage runs in the detector pool after YOLO, at about 12 ms of wall time per frame on 16 workers, and only when the two model files are present (`python3 launch.py --get-models` gets them together with the detector models, or `tools/parts_models.py` on its own; see [DETECTOR.md](../getting-started/DETECTOR.md) and [CONFIGURATION.md](../getting-started/CONFIGURATION.md)). The YOLO11s-pose weights are AGPL-3.0 like the detector. The AP-10K annotations are for non-commercial use, which fits r52 as a non-commercial project; see [NOTICE](../../NOTICE). With the provisional coefficients the part verdict does not beat the AF-box fallback yet on the on-subject frames; your ratings of which part is sharp are what it needs next.
 
 The [library view](#the-library-view) shows the measurement that decided: the subject for the lag and no-box cases, the AF box for the no-subject cases, and otherwise the part of the subject's mask within 160 px of the AF box.
 

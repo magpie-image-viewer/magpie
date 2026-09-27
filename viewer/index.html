@@ -204,6 +204,8 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #settings .srow > span:first-child { flex: 1; min-width: 0; }
 #settings .srow .k { color: #9cc3ff; margin-left: 4px; font-size: 11px; }
 #settings .sw { min-width: 46px; }
+#settings .sw:disabled { opacity: .45; cursor: default; }
+#settings .xp { color: #e3c341; font-size: 11px; margin-left: 4px; }
 #settings .seg { display: flex; }
 #settings .seg button { border-radius: 0; margin-left: -1px; padding: 3px 7px; }
 #settings .seg button:first-child { border-radius: 3px 0 0 3px; }
@@ -488,6 +490,8 @@ const S = {
   // mark, the viewer's frame line; afs: the AF box line, dashed or solid, and its opacity
   ov: { box: true, pts: true, lab: true, outline: true, parts: true, hatch: true, mark: true, hud: true }, mode: 'browse', poll: null,
   afs: { dash: true, alpha: 0.6 },
+  // the experimental subject-parts stage (server, POST /api/parts): switched on, can run here, why not
+  parts: { on: false, can: false, why: '' }, holdPoll: 0,
   // rating mode: 'box' (AF box), 'sub' (Subject) or 'mix' (AF+Subject, a prototype: the subject near the AF box)
   rmode: ['sub', 'mix'].includes(store0('rmode', 'box')) ? store0('rmode', 'box') : 'box',
   srcPref: SRCS.includes(store0('src', 'yolo')) ? store0('src', 'yolo') : 'yolo', src: 'yolo', srcs: {},
@@ -605,7 +609,7 @@ const MIX_CASE = {
   agree: 'the AF box and the subject agree',
   lag: 'the AF box is soft but off the subject, and the subject is sharp (the box lagged)',
   part: 'the AF box and the subject disagree with the box on the subject: the highest-priority part decides',
-  onsub: 'the AF box and the subject disagree with the box on the subject, and no part (eye, head, upper body) was measured: the AF-box band',
+  onsub: 'the AF box and the subject disagree with the box on the subject, and no part (eye, head, upper body) was measured, or subject parts are off: the AF-box band',
   offsub: 'the AF box is crisp but off the subject, and the subject is soft',
   nosub: 'no subject, or the subject has no crisp edge to measure: the AF-box band',
   nobox: 'the AF box has nothing to measure: the Subject band',
@@ -816,7 +820,8 @@ async function openDir(d, selFile) {
 // fetches the frames that changed since its revision (at most every 2 s), so analysed frames are usable at once.
 // a change of the box backend adds a background re-analysis of the cached frames of the other backend (st.box)
 const reboxing = st => !!(st.box && st.box.state === 'running');
-const busy = st => st.state === 'running' || (st.det && (st.det.state === 'running' || st.det.state === 'waiting')) || reboxing(st) || st.rev !== S.rev;
+// holdPoll: after the subject-parts switch the server re-scores the folder; keep polling until the new rev arrives
+const busy = st => st.state === 'running' || (st.det && (st.det.state === 'running' || st.det.state === 'waiting')) || reboxing(st) || st.rev !== S.rev || Date.now() < S.holdPoll;
 function pollDir(d) {
   clearTimeout(S.poll);
   S.poll = setTimeout(async () => {
@@ -826,6 +831,7 @@ function pollDir(d) {
     if (S.dir !== d) return;
     S.state = st.state; S.det = st.det;
     if (setSources(st.sources)) setRating();
+    setParts(st.parts);
     progress(st);
     const settled = st.state !== 'running' && !(st.det && st.det.state === 'running') && !reboxing(st);
     if (st.rev !== S.rev && (settled || Date.now() - S.tDelta >= 2000)) {
@@ -891,6 +897,7 @@ function rebuildList() {
 function applyFolder(r, selFile) {
   S.state = r.state; S.det = r.det; S.rev = r.rev || 0;
   setSources(r.sources);
+  setParts(r.parts);
   progress(r);
   for (const f of r.frames) S.frames.set(f.file, f);
   for (const b of r.bursts) S.bursts.set(b.burst, b);
@@ -2803,7 +2810,7 @@ const SET_OV = [
   ['pts', 'In-focus points', 'P', 'The AF points the camera reported in focus'],
   ['lab', 'Labels', '', 'The text next to the AF box and the subject: box kind, band, FROZEN, rank'],
   ['outline', 'Subject outline', '', 'The subject of the active source: its mask outline (Camera orange, YOLO cyan, Hybrid green), else its box'],
-  ['parts', 'Subject parts', '', 'The eye, head and upper body found on the YOLO subject, coloured by how sharp each is; the part that decided the AF+Subject band is drawn thicker'],
+  ['parts', 'Subject parts', '', 'The eye, head and upper body found on the YOLO subject, coloured by how sharp each is; the part that decided the AF+Subject band is drawn thicker. Only with Subject parts switched on under Experimental'],
   ['hatch', 'Rejected tiles', '', 'Subject mode: the tiles left out because something else crosses the subject there, hatched red'],
   ['mark', 'Your in-focus mark', '', 'The pink ring set with Shift+click (or Alt+click) in the viewer'],
   ['hud', 'Frame line', '', 'Viewer, top left: file name, zoom, frame number, rating mode'],
@@ -2833,6 +2840,11 @@ function setRender() {
   b += '<h4>Browser</h4>';
   const ts = store.get('tsize', 170);
   b += row('Thumbnail size', '', `<input id="tsize" type="range" min="110" max="360" value="${ts}"><span class="val">${ts}</span>`, '');
+  b += '<h4>Experimental</h4>';
+  const pt = S.parts.can ? 'Find the eye, head and upper body on the YOLO subject (pose models) and let the highest-priority part decide the AF+Subject band where the AF box and the subject disagree. Runs in the detector pass; saved in the viewer's config, so it holds for every browser and restart'
+    : 'Cannot run in this viewer: ' + (S.parts.why || 'unknown');
+  b += row('Subject parts (eye, head, upper body)<span class="xp">experimental</span>', '',
+    `<button class="sw${S.parts.on ? ' on' : ''}" data-parts="${S.parts.on ? 0 : 1}" title="${esc(pt)}"${S.parts.can ? '' : ' disabled'}>${S.parts.on ? 'On' : 'Off'}</button>`, pt);
   el.querySelector('.sc1').innerHTML = a;
   el.querySelector('.sc2').innerHTML = b;
 }
@@ -2857,6 +2869,7 @@ function setupSettings() {
     if (d.set === 'scores') { toggleScores(); return setRender(); }
     if (d.rmode) { if (d.rmode !== S.rmode) setRating(d.rmode); return setRender(); }
     if (d.src) { if (d.src !== S.src) setRating(null, d.src); return setRender(); }
+    if (d.parts) return switchParts(d.parts === '1');
   });
   // a slider keeps the focus after a drag and would swallow the keys (O, Esc) otherwise
   el.addEventListener('change', e => e.target.blur());
@@ -2871,6 +2884,20 @@ function setupSettings() {
       t.nextElementSibling.textContent = t.value;
     }
   });
+}
+// the server's subject-parts state (/api/folder, /api/status)
+function setParts(p) {
+  if (!p || (p.on === S.parts.on && p.can === S.parts.can && p.why === S.parts.why)) return;
+  S.parts = { on: !!p.on, can: !!p.can, why: p.why || '' };
+  setRender();
+}
+async function switchParts(on) {
+  const [code, j] = await postJSON('/api/parts', { on });
+  if (code !== 200 || !j.ok) return toast(j.error || `Subject parts: HTTP ${code}`, true);
+  setParts(j);
+  toast(on ? 'Subject parts on (experimental): the detector pass measures them, then the bands update'
+    : 'Subject parts off: the bands update without them');
+  if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
 }
 function toggleScores() {
   S.showScores = !S.showScores; $('#t-scores').classList.toggle('on', S.showScores);

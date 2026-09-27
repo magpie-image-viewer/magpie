@@ -1131,8 +1131,12 @@ class Store:
             self.src_why['yolo'] = det_why or 'detector pass off'
         if 'yolo' in self.src_why or 'camera' in self.src_why:
             self.src_why['hybrid'] = self.src_why.get('yolo') or self.src_why['camera']
-        # subject parts: in the detector pool with YOLO (or after it, from the stored YOLO result)
-        self.parts_ok = 'yolo' not in self.src_why and parts.can_run()
+        # subject parts: in the detector pool with YOLO (or after it, from the stored YOLO result). Experimental,
+        # so off until switched on in the settings page (config.json parts_experimental, POST /api/parts)
+        self.parts_can = 'yolo' not in self.src_why and parts.can_run()
+        self.parts_why = ('' if self.parts_can else 'needs the YOLO detector: ' + self.src_why['yolo']
+                          if 'yolo' in self.src_why else parts.why_not())
+        self.parts_on = bool(load_config().get('parts_experimental', False))
         self.cam_pool_jobs = 2 * jobs
         t0 = time.time()
         cache, own, nseeds = self._seed_rows(self.roots)
@@ -1509,9 +1513,28 @@ class Store:
                     except Exception:
                         traceback.print_exc()
 
+    @property
+    def parts_ok(self):
+        """the parts stage runs and its results count: it can run here and the user switched it on"""
+        return self.parts_can and self.parts_on
+
+    def set_parts(self, on):
+        """switch the experimental parts stage on or off (kept in config.json): every analysed folder gets its
+        detector to-do list rebuilt and is re-scored, so the parts verdicts appear in or leave the bands"""
+        self.parts_on = bool(on)
+        update_config(parts_experimental=self.parts_on)
+        for st in list(self.folders.values()):
+            if st['sigs_now'] and st['state'] != 'running':
+                self._det_setup(st)
+            st['dirty'] = True
+
     def score(self, rows, errs):
         if not rows:
             return self.merge_errors([], errs), [], {}
+        if not self.parts_ok:                   # parts off: stored part results are ignored (rows are copies),
+            for r in rows:                      # so the AF+Subject band uses the AF box and the subject only
+                for k in PT_COLS:
+                    r[k] = '' if k in parts.TEXT_COLS else np.nan
         if self.det_off == 'disabled':          # --detector off: no YOLO / Hybrid (rows are copies), so the YOLO
             blank = list(dict.fromkeys(SUBJ_COLS + SRC_COLS['yolo'] + SRC_COLS['hybrid']))   # AF-box band is box only
             for r in rows:
@@ -1655,6 +1678,8 @@ class Store:
                 left = sum('parts' in t[2] for t in todo.values())
                 st['src']['parts'] = dict(state='running' if left else 'done', done=done_parts, total=done_parts + left,
                                           err=0, t0=now, n0=done_parts, rate=None, eta=None)
+            else:                               # kept (state off) for detector jobs still in flight
+                st['src']['parts'] = dict(state='off', done=0, total=0, err=0)
             st['det'] = self._det_view(st)
         self.det_event.set()
 
@@ -1898,7 +1923,7 @@ class H(BaseHTTPRequestHandler):
                         src[x]['reason'] = STORE.src_why[x]
                 out = dict(dir=d, state=st['state'], done=st['done'], total=st['total'], err=st['err'], rev=st['rev'],
                            det=dict(det, mode=STORE.det_mode, backend=STORE.det_backend, reason=STORE.det_off),
-                           sources=src,
+                           sources=src, parts=dict(on=STORE.parts_on, can=STORE.parts_can, why=STORE.parts_why),
                            box=dict(st['box'], backend=bx['name'], requested=bx['requested'], reason=bx['reason']))
                 if u.path == '/api/folder':
                     # the frames analysed so far; with since=R only those whose output changed after rev R
@@ -1990,6 +2015,8 @@ class H(BaseHTTPRequestHandler):
                 return self.post_root(urlparse(self.path).path)
             if urlparse(self.path).path == '/api/cursor':
                 return self.post_cursor()
+            if urlparse(self.path).path == '/api/parts':
+                return self.post_parts()
             if urlparse(self.path).path.startswith('/api/scale/'):
                 return self.post_scale(urlparse(self.path).path)
             if urlparse(self.path).path != '/api/rate':
@@ -2217,6 +2244,22 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='bad folder or file'), 400)
         STORE.set_cursor(d, os.path.basename(q['file']))
         return self.json(dict(ok=True))
+
+    def post_parts(self):
+        """POST /api/parts {on}: switch the experimental subject-parts stage on or off"""
+        n = int(self.headers.get('Content-Length') or 0)
+        if n > 4096:
+            return self.send(413, 'too large', 'text/plain')
+        try:
+            q = json.loads(self.rfile.read(n) or b'{}')
+        except ValueError:
+            return self.json(dict(error='bad JSON'), 400)
+        if not isinstance(q, dict) or not isinstance(q.get('on'), bool):
+            return self.json(dict(error='on must be true or false'), 400)
+        if q['on'] and not STORE.parts_can:
+            return self.json(dict(error='subject parts cannot run in this viewer: ' + STORE.parts_why), 409)
+        STORE.set_parts(q['on'])
+        return self.json(dict(ok=True, on=STORE.parts_on, can=STORE.parts_can, why=STORE.parts_why))
 
     def local(self):
         """the request comes from this computer (a loopback address)"""

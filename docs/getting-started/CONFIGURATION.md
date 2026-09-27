@@ -2,7 +2,7 @@
 
 r52 has no configuration file you need to write. Folders, optional libraries and detector settings come from environment variables and command-line options. Nothing in the code is tied to one machine: every folder has either a default relative to the repository or no default at all, in which case the tool that needs it says which variable to set.
 
-The viewer also keeps a few of its own settings (the list of copy folders, the detector mode, the box backend, the recently opened folders) in `field/_viewer/config.json`. That file is written by the viewer and is not tracked by git.
+The viewer also keeps a few of its own settings (the list of copy folders, the detector mode, the box backend, the recently opened folders, the experimental subject-parts switch `parts_experimental`, set in the settings page) in `field/_viewer/config.json`. That file is written by the viewer and is not tracked by git.
 
 ## Setting a variable
 
@@ -85,7 +85,7 @@ See [DETECTOR.md](DETECTOR.md) for the setup.
 | `R52_REFINE_LONG` | Long side of the refine-pass input, in pixels. | `640` |
 | `R52_ORT_PROVIDERS` | onnxruntime execution providers, comma-separated, in order of preference. | CUDA, ROCm, MIGraphX, DirectML, OpenVINO, WebGPU, then CPU, whichever are installed |
 | `R52_ORT_THREADS` | Threads per onnxruntime session. | onnxruntime's default |
-| `R52_PARTS` | `0` turns off the subject-parts stage (eye, head, upper body; `field/parts.py`), and `launch.py` then does not fetch the pose models. | `1` |
+| `R52_PARTS` | `0` turns off the subject-parts stage (eye, head, upper body; `field/parts.py`), and `launch.py` then does not fetch the pose models. The stage is experimental and also needs *Subject parts* switched on in the viewer's settings page (off by default). | `1` |
 | `R52_PARTS_PERSON_MODEL` | Person pose model: a file name in `R52_MODELS`, or an absolute path. | `yolo11s-pose.onnx` |
 | `R52_PARTS_ANIMAL_MODEL` | Animal pose model: a file name in `R52_MODELS`, or an absolute path. | `rtmpose-m_ap10k.onnx` |
 | `R52_PARTS_PROVIDERS` | onnxruntime providers for the pose models, comma-separated; CPU is always added last. | CPU only |

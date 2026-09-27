@@ -149,6 +149,18 @@ def can_run():
         (_model('person') is not None or _model('animal') is not None)
 
 
+def why_not():
+    """why can_run() is False, for the page; '' when it is True"""
+    import importlib.util
+    if os.environ.get('R52_PARTS', '1') == '0':
+        return 'turned off (R52_PARTS=0)'
+    if importlib.util.find_spec('onnxruntime') is None:
+        return 'no onnxruntime in this Python'
+    if _model('person') is None and _model('animal') is None:
+        return 'no pose model (python3 launch.py --get-models)'
+    return ''
+
+
 def status():
     return dict(_state)
 
