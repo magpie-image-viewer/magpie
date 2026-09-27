@@ -29,6 +29,7 @@ Windows, permanently for your user: `setx R52_DATA D:\r52-data` (takes effect in
 | `R52_DATA` | Bulk working data: model files, large caches, virtual environments. Keep it outside the repository, on a data drive. | None. |
 | `R52_BATCHES` | Folder of new CR3 batches, for the research tools. Read only. | None. |
 | `R52_SHARPLIB` | The r52-sharplib checkout, its build folder or the library file. `0` turns the library off. | `<repo>/../r52-sharplib` |
+| `R52_CRXFAST` | The fast CR3 decoder of the r52-crxfast checkout: the library file, a folder holding it, or the checkout (its `build` and `build/Release` folders are searched). `0` turns it off and the library view's *RAW* switch uses rawpy. | `<repo>/../r52-crxfast/build` |
 | `R52_SCRATCH` | Scratch folder for temporary output. | The system temp folder. |
 | `R52_MODELS` | Folder with the detector model files. | `$R52_DATA/_models` when `R52_DATA` is set, else `<repo>/models`. |
 
@@ -66,6 +67,7 @@ libjpeg-turbo is found through the normal library search: `libturbojpeg.so.0` on
 | `R52_NATIVE` | Path of the `r52fa` kernel library, or `0` to use numpy. | Looked up in `field/native/`, `field/native/build/`, `field/native/build/Release/` |
 | `R52_FASTBOX` | Path of the `r52fb` kernel library, or `0`. | Same folders as `R52_NATIVE` |
 | `R52_SHARPLIB` | See the folder table above. The library must report `sharp_version()` 3. | |
+| `R52_CRXFAST` | See the folder table above. The library must report `crxfast_abi_version()` 1. | |
 
 ## Subject detector
 

@@ -84,7 +84,7 @@ python -m pip install -r requirements-viewer.txt
 - pandas 3 works too: the analysis tools gave the same numbers under pandas 3.0.6 (`docs/research/RUNBOOK-TS-AD.md` §5).
 - `simplejpeg` is optional. It makes `af_bird.py` about 15 % faster with pixel-identical output. Install it with `python -m pip install simplejpeg` if a wheel exists for your Python.
 - `requirements-viewer.txt` includes the research set. It adds no required pip package of its own. The viewer's extra needs are libjpeg-turbo (section 3) and, optionally, the subject detector (section 6).
-- `rawpy` is optional (tested: rawpy 0.27.1 with LibRaw 0.22.1). The library view's *RAW* switch needs it to decode the CR3 sensor data (`field/rawcrop.py`); without it the switch says so and the *JPEG* view works as before. Install it with `python -m pip install rawpy`.
+- `rawpy` is optional (tested: rawpy 0.27.1 with LibRaw 0.22.1). The library view's *RAW* switch decodes the CR3 sensor data (`field/rawcrop.py`) with the r52-crxfast library when it is built (section 6c) and with rawpy otherwise, or for a file crxfast cannot read; without either, the switch says so and the *JPEG* view works as before. Install it with `python -m pip install rawpy`.
 
 ## 2. exiftool (required by the research tools, recommended for the viewer)
 
@@ -363,6 +363,42 @@ With the library it prints, for example, `box backend: cpp (requested auto): fou
 python -c "from field import subject_cpu as s; print(s.available(), s.library_status())"
 ```
 
+## 6c. Optional: fast CR3 decoder (`libcrxfast`)
+
+The library view's *RAW* switch (`field/rawcrop.py`) decodes the sensor window of the analysed region with `libcrxfast` from the `r52-crxfast` repository (LGPL-2.1-only). It decodes only the rows down to the bottom of the window, on up to 8 threads, and gives the same pixels as LibRaw. Without it, `rawcrop` uses rawpy, which unpacks the whole frame. On a Zen 5, the first RAW request of a frame (`/api/libview?...&dec=raw`, AF-box view) took a median 89 ms with crxfast against 348 ms with rawpy (20 park1 frames).
+
+**Build.** Check the repository out next to this one, so that `../r52-crxfast` exists. It needs CMake 3.16+ and a C++17 compiler; the first configure downloads LibRaw 0.22.1 (SHA-256 checked) and links it in statically, or `-DLIBRAW_DIR=...` compiles a local LibRaw tree.
+
+Linux:
+```
+cd ../r52-crxfast
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+```
+
+Windows (Visual Studio; not tested on Windows yet):
+```
+cd ..\r52-crxfast
+cmake -B build
+cmake --build build --config Release
+```
+
+The default build uses `-march=native` on GCC and Clang; `-DCRXFAST_MARCH=generic` builds a library for any x86-64 CPU. On Windows, file paths go through the ANSI code page, so a CR3 whose path has characters outside it cannot be opened by crxfast and is handed to rawpy (not tested).
+
+**Where it is found** (`field/paths.py`, `crxfast_candidates`), first match wins:
+
+1. `R52_CRXFAST`: the library file, or a folder (searched itself and in `build/` and `build/Release/`). `R52_CRXFAST=0` turns it off.
+2. `../r52-crxfast/build/` and `../r52-crxfast/build/Release/` next to this repository.
+
+The file name is `libcrxfast.so` on Linux, `crxfast.dll` (or `libcrxfast.dll`) on Windows and `libcrxfast.dylib` on macOS. A library whose `crxfast_abi_version()` is not 1 is refused with a message, and rawpy is used.
+
+**Differences from rawpy.** The pixels, white balance, colour matrix, crop and white level are the same. The black level can differ: crxfast gives the camera's per-channel black level, LibRaw the mean of the optical-black strip. On 765 R5 II frames they agree on 701 and differ by 1 DN in one or two channels on 64; on those frames the RAW grey crop differs by at most 1 grey level on at most 0.5 % of its pixels and the library's `p_sharp` by at most 0.010, with the same band on all 765 frames. Multi-tile CRX files (not written by the R5 II) are read with rawpy.
+
+**Check** (from the repository root):
+```
+python -c "from field import rawcrop; print(rawcrop.available())"
+```
+
 ## 7. Data locations and `R52_*` variables
 
 No tool has a data path built in. Every tool takes its folders as arguments, and the defaults come from these environment variables:
@@ -377,6 +413,7 @@ No tool has a data path built in. Every tool takes its folders as arguments, and
 | `R52_PY` | the Python that `launch.py` and `viewer.sh` use |
 | `R52_HOST`, `R52_PORT` | the bind address and port of `launch.py` and `viewer.sh` (default `127.0.0.1`, `8052`) |
 | `R52_SHARPLIB` | the `r52-sharplib` library file or folder (section 6b) |
+| `R52_CRXFAST` | the `r52-crxfast` library file or folder (section 6c) |
 
 `docs/getting-started/CONFIGURATION.md` lists the rest.
 
@@ -386,7 +423,7 @@ What the tools write:
 |---|---|---|
 | Decoded batch CSVs | `cr3/batchN/` in the repository | Not tracked by git |
 | Viewer state: cache, ratings, config, cull log | `field/_viewer/` or `R52_STATE` | Not tracked by git. `ratings_user.csv` holds your own ratings: back it up |
-| Compiled libraries | `field/native/build/`, `../r52-sharplib/build/` | Not tracked by git |
+| Compiled libraries | `field/native/build/`, `../r52-sharplib/build/`, `../r52-crxfast/build/` | Not tracked by git |
 | Virtual environments, models | `$R52_DATA` or the repository (`.venv`, `models/`) | Not tracked by git |
 
 The tools only read raw files. They never rename, move or write them.
