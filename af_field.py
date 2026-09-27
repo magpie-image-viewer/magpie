@@ -154,7 +154,9 @@ def subject_work(f, tag=False, sources=None):
     providers, e.g. 'ncnn-vulkan-fp16+shared', and model file).
     sources (a subset of focus_abs.SOURCES): every requested source that can run here, through
     frame.subject_sources (per-source AF-box and Subject-mode features, packed masks, sources, src_v, ms);
-    error 'no subject source' when none can run. None: the YOLO features only, as before."""
+    error 'no subject source' when none can run. None: the YOLO features only, as before.
+    'parts' in sources: also the subject parts (field/parts.py pt_* columns, src_v['parts']); a parts-only
+    job passes the frame's stored YOLO result as f['yolo_prior'] (frame.subject_sources)."""
     from field import cr3, focus_abs, subject, tjdec
     row = dict(dir=f['dir'], file=f['file'], s_model=subject.MODEL_V, error='')
     if tag:
@@ -164,10 +166,10 @@ def subject_work(f, tag=False, sources=None):
         W, H, _ = tjdec.header(jpg)
         if sources is not None:
             d = frame.subject_sources(jpg, f['box'], f['prev'], W, H, f['frozen'], sources, f.get('iso', float('nan')),
-                                      cam_mask=f.get('cam_mask'))
+                                      cam_mask=f.get('cam_mask'), yolo_prior=f.get('yolo_prior'))
             if tag and 'yolo' in d['sources']:
                 row['backend'] = '+'.join(subject._info.get('providers') or []) + ':' + str(subject._info.get('model', ''))
-            if not d['sources']:
+            if not d['sources'] and not d['src_v']:
                 return dict(row, error='no subject source', **d)
             return dict(row, **d)
         d = frame.subject_features(jpg, f['box'], f['prev'], W, H, f['frozen'])

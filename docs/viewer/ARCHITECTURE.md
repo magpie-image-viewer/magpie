@@ -10,6 +10,7 @@ This page describes how `af_viewer.py` and `viewer/index.html` work, as of commi
 - [Box backend](#box-backend)
 - [Library view](#library-view)
 - [Detector pass](#detector-pass)
+- [Subject parts (eye, head, upper body, body)](#subject-parts-eye-head-upper-body-body)
 - [Bursts and box behaviour](#bursts-and-box-behaviour)
 - [Cache](#cache)
 - [Rating scale v2 and the blur scale](#rating-scale-v2-and-the-blur-scale)
@@ -163,6 +164,18 @@ Pass 2 runs the bird detector (`field/subject.py`, YOLO11m-seg) on the frames of
 **Which results count** (`det_complete`). A journal row counts in `exact` mode only when it was made in `exact` mode; in `fast` mode any journal row counts. `det_complete(r, mode, source)` also checks the source's version in `src_v` (Camera does not depend on the detector mode); rows from before the subject sources count as missing for every source. A seed row without a mode counts as exact when it has the fa4 subject features (`fa_s_conf` is 0, or the boundary-edge values are there).
 
 **Journal** (`Journal`, `subject.jsonl` in the state folder). One JSON line per result. The last line per signature wins. It is loaded after all seed caches and applied over them, so a result is never shadowed by a seed row (seeds load in sorted order, and `field/park1/cache.json` sorts after `field/_viewer/cache.json`). A partial last line after a crash is skipped and counted. New lines start on a fresh line. The file is flushed every 50 results or 5 s, when the pass goes idle, and at shutdown. SIGTERM is handled like Ctrl-C, so the pools are shut down and the journal is flushed.
+
+## Subject parts (eye, head, upper body, body)
+
+Branch `parts`. `field/parts.py` finds the parts of the YOLO subject in Canon's priority order (eye, then head, then upper body, then body) with a pose model and measures each part with the Subject mode of the sharpness library. The models, the part geometry and the verdict are in [FOCUS-MODEL.md](FOCUS-MODEL.md#subject-parts-eye-head-upper-body-body); this section covers how the viewer runs the stage.
+
+**A pseudo-source.** `parts` is requested like a subject source but is not one: it never appears in a journal entry's `sources` list or in `SOURCES`, and it has no band key. Its version is `src_v['parts']` = `frame.parts_version()` (`PARTS_V.MODEL_V.CAMERA_V.SM_V`, now `p1.s2.c1.m3`), and its time is `ms['parts']`. `det_complete(r, mode, 'parts')` compares that version (`PARTS_VER`); a version bump makes every frame's parts count as missing.
+
+**When it runs.** `Store.parts_ok` is true when YOLO can run in this viewer (`'yolo' not in src_why`) and `parts.can_run()` holds (onnxruntime importable, a pose model file found, `R52_PARTS` not `0`); the main process opens no pose session. `_det_setup` then adds `parts` to each frame's needed work in the detector phase (`st['src']['parts']`, counted in `done_parts`), so a frame that needs YOLO gets YOLO, Hybrid and the parts in one worker call: `frame.subject_sources` runs `frame._parts` after the sources, on the YOLO subject of that call (box, packed mask, COCO class). A frame whose YOLO result is current but whose parts are missing (a journal from before the parts stage, or a `PARTS_V` bump) is queued with `parts` alone: `_with_cam_mask(s, g, srcs)` then passes the stored YOLO result as `yolo_prior` (box, packed YOLO mask, class from `pt_coco`, the YOLO Subject-mode features `fa_sm_*` for the body level), and the worker skips the detector. Journal entries from before the stage hold no class; for those the worker runs the detector once more on the subject box (`parts.subject_class`, through the shared GPU session). `pt_coco` −1 (no class found) is kept, so that frame is not detected again. The pose models run on the CPU in the detector workers (`R52_ORT_THREADS`, 1 per worker); `R52_PARTS_PROVIDERS` can pick another onnxruntime provider.
+
+**Merging and the API.** `_det_merge` writes the `pt_*` columns (`parts.COLS`) and `pt_coco` into the journal entry, with `src_v['parts']` and `ms['parts']`; `apply_det` copies them to the cached row when the entry carries `src_v['parts']` (box columns as strings, `''` when empty; numbers as NaN when null), and the refresh path keeps them. They are part of `FRAME_COLS` (`PT_COLS`), so every frame of `GET /api/folder` carries them; `Store.score` fills them with NaN on rows without parts. The page does not show them yet. `parts.part_verdict(row)` gives `(level, p, band)`; the combined band on `main` (`cppmodel.combine`) reads it through its part hook.
+
+**Batch.** `analysis-scripts/viewer/parts_backfill.py --state-dir <dir>` computes the parts of every frame of a state folder's journal whose YOLO result is current and whose parts are missing, without a viewer (stop the viewer first), and appends one journal entry per frame; `--dry-run` only reports. It is also the stage's benchmark (wall time, time split, counts per class and level). `tools/parts_models.py --out <model folder>` fetches the two models.
 
 ## Bursts and box behaviour
 
