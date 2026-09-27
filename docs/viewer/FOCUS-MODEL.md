@@ -759,6 +759,7 @@ Zen 5 (Ryzen AI 7 PRO 350, 16 threads), onnxruntime CPU.
 - **No data for small boxes.** A box under 128 px in either direction gives no `hf_snr` and therefore *no data*.
 - **Featureless plumage** can give *no edge* on a sharp bird.
 - **Fitted on one session.** The ground truth is park1 frames from one camera and one lens. Other lenses, picture styles and light may shift the calibration; the viewer ratings and `refit.py` are the way to check.
+- **The measurement stops at the AF box.** The library decodes the box plus a 32 px margin, but the margin is only filter support: the blurs and the noise blocks use the whole region, while the tiles, the edge steepness, `hf_snr`, the outline points and the texture are measured inside the box. A subject that reaches past the box is rated on the part inside it. Whether a wider ring helps is an open question, paused for now. The planned test: rerun the library on the rated frames with the measured area grown by 0, 32, 64 and 128 px, refit, and compare leave-one-burst-out AUC with a paired burst bootstrap. A wider ring also takes in more background, which could lower the score where the box sits tight on the subject.
 
 ### Example: R52_6469 (caught)
 
