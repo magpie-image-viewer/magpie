@@ -14,6 +14,13 @@ pixels the cpp box backend measured, and turns what the library returns into JSO
 The noise blocks and the steepness tiles go into the JSON (the page draws them), with the per-offset medians,
 the model terms and the stored row's values for comparison.
 
+Headline. The view's headline score is the merged model's P(sharp) (field/merged.py, merged_view): the five
+JPEG features of the stored row and the burst focus score with the two RAW features of the AF box
+(raw_features, one crxfast/rawpy window decode plus field/rawfeat_cpp.py), with the ISO interaction. It does not
+depend on the JPEG/RAW decode switch. Below ISO 1600, with the ISO unknown, or without the RAW features (not a
+CR3, no RAW decoder, a box too small) it is the JPEG-only model J5, and the reply says why. The library p of the
+current decode stays as a secondary value.
+
 Region. fastframe.analyse (the cpp backend) decodes a region with an even origin that holds the AF box plus
 32 px, and gives the library the box in that region's pixels; the library then analyses the box plus 32 px
 (capped to 1200 px, origin rounded down to even), clipped. This module decodes exactly that library region:
@@ -27,10 +34,11 @@ from collections import OrderedDict
 import numpy as np
 from PIL import Image
 
-from field import cppbox, cppmodel, rawcrop, tjdec
+from field import cppbox, cppmodel, merged, rawcrop, rawfeat_cpp, tjdec
 
 MARGIN = 32                     # the library's margin around the box (boxbackend.cpp_box_measure.margin)
 CACHE_N = 6                     # results kept (a few frames around the current one)
+RAW_THREADS = 0                 # rawfeat_cpp threads of the on-demand RAW features (0: up to 4, large boxes only)
 AFSUB_PAD = 160
 CENTRE_SIDE = 1024          # side (px) of the centre square the view falls back to when nothing else can be shown                 # AF+Subject mode: the subject mask kept within this many px of the AF box (one tile)
 LAYERS = ('crop', 'grain', 'edges_c', 'edges_n', 'points')
@@ -307,6 +315,70 @@ def analyse(row, jpg, centre=False, raw=None):
     return dict(dbg=d, feat=feat, af_box=box, R=R, img=(W, H), lock=threading.Lock(), png={},
                 ms=dict(decode=1e3 * (t1 - t0), measure=1e3 * (t2 - t1)), row=row,
                 points=not centre and row.get('af_mode') == 'multi', centre=centre, dec='raw' if raw else 'jpeg')
+
+
+def raw_features(path, row):
+    """the merged model's two RAW features of the frame's AF box (field/rawfeat_cpp.py on the Bayer mosaic that
+    field/rawcrop.py decodes): dict(lum_r2post, lum_z2_log10, backend, decoder, window, ms); raise Unavailable
+    (why) when the frame has no single AF box, is not a CR3 or no RAW decoder loads. One decode covers the
+    analysis window and the optical-black strip (the same rows; the decoder decodes whole rows anyway)."""
+    box = af_box(row)
+    if not str(path).lower().endswith('.cr3'):
+        raise Unavailable('the file is not a CR3')
+    ok, why = rawcrop.available()
+    if not ok:
+        raise Unavailable(why)
+    t0 = time.perf_counter()
+    try:
+        inf = rawcrop.info(path)
+        W, H = inf['sensor']
+        (sx0, sy0, sx1, sy1), (oy0, oy1) = rawfeat_cpp.box_window(box, inf['crop'][0], inf['crop'][1], W, H)
+        o0, o1 = rawfeat_cpp.OB_COLS
+        if sx1 - sx0 < 2 or sy1 - sy0 < 2:
+            raise Unavailable('the AF box lies outside the sensor crop')
+        X0, X1 = min(sx0, o0), max(sx1, o1)
+        m = rawcrop.sensor(path, X0, oy0, X1, oy1)
+    except rawcrop.Unavailable as e:
+        raise Unavailable(str(e))
+    t1 = time.perf_counter()
+    win = m[sy0 - oy0:sy1 - oy0, sx0 - X0:sx1 - X0]
+    ob = m[:, o0 - X0:o1 - X0]
+    obv = rawfeat_cpp.ob_variances(ob, inf['ph'], (o0, oy0))
+    f = rawfeat_cpp.lum_features(win, inf['ph'], inf['black'], obv, row.get('iso'), origin=(sx0, sy0),
+                                 threads=RAW_THREADS)
+    t2 = time.perf_counter()
+    return dict(lum_r2post=_f(f['lum_r2post']), lum_z2_log10=_f(f['lum_z2_log10']), backend=rawfeat_cpp.backend(),
+                decoder=inf['backend'], window=[sx0, sy0, sx1, sy1],
+                ms=dict(decode=1e3 * (t1 - t0), features=1e3 * (t2 - t1)))
+
+
+def merged_view(fr, row, rawf, why_raw=None):
+    """the library view's headline score: the merged model's P(sharp) of the frame's AF box (field/merged.py),
+    the same whichever decode the view measures. fr: the frame's scored row (es, the burst focus score of
+    field/burst.py focus_scores; iso; af_mode); row: its stored row (fa_tile75, fa_hf, fa_ob, and fa_p: the
+    library's box-only p of a cpp row, cppmodel.box_band, so the detector's subject stage does not move it; the
+    scored fa_p for other backends); rawf: raw_features() or None, with why_raw saying why not.
+    -> dict(model 'main' / 'J5', p, logit, bias, terms, iso, why (J5 only), raw (the RAW features and their
+    timings, or None), version); None when the frame has no single AF box or no library p"""
+    if not fr or fr.get('af_mode') != 'single':
+        return None
+    feats = {k: row.get(k, fr.get(k)) for k in merged.JPEG}
+    feats['es'] = fr.get('es')
+    feats['fa_p'] = cppmodel.box_band(row)[0] if cppmodel.has_features(row) else fr.get('fa_p')
+    if _f(feats['fa_p']) is None:
+        return None
+    if rawf:
+        feats.update({k: rawf.get(k) for k in merged.RAW})
+    iso = _f(fr.get('iso'))
+    out = merged.explain(feats, iso)
+    out.update(iso=iso, version=merged.MODEL_V, raw=rawf or None)
+    if out['model'] == 'J5':
+        out['why'] = ('the ISO is unknown' if iso is None else
+                      f'ISO {iso:.0f} is below {merged.ISO_MIN_RAW}, where the labelled set holds no soft frames'
+                      if iso < merged.ISO_MIN_RAW else
+                      f'no RAW features: {why_raw}' if not rawf and why_raw else
+                      'the AF box is too small for the RAW features' if rawf else 'no RAW features')
+    return out
 
 
 def clip_mask(u, box, pad=AFSUB_PAD):

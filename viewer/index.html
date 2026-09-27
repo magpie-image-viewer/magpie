@@ -253,6 +253,10 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #libview.help .lvhelp { display: block; }
 #libview.onimg .lvhelp { left: auto; right: 8px; bottom: 8px; width: min(980px, calc(100% - 16px)); border: 1px solid var(--edge); border-radius: 4px; }
 #libview .lvfb { margin: 0 6px; padding: 0 5px; border-radius: 3px; background: #9e6a03; color: #fff; font-size: 11px; }
+#libview .lvpm { margin: 0 6px 0 2px; padding: 0 6px; border-radius: 3px; background: #2f6fd6; color: #fff; font-size: 11px; font-variant-numeric: tabular-nums; }
+#libview .lvpm.j5 { background: #5a5f69; }
+#libview .lvs .lvp { font-size: 13px; color: #fff; margin: 1px 0 2px; }
+#libview .lvs .lvp b { font-size: 15px; }
 #libview .lvhelp .sec { break-inside: avoid; margin-bottom: 7px; }
 #libview .lvhelp h4 { margin: 0 0 2px; }
 #libview .lvhelp p { margin: 0 0 3px; }
@@ -2536,7 +2540,10 @@ function lvRender() {
     LV.built = true;
   }
   const d = LV.data, on = (c, t) => `${c ? ' class="on"' : ''} title="${esc(t)}"`;
-  $('#libview .lvh').innerHTML = `<b>Library view · ${esc(lvModeName(d))}${LV.dec === 'raw' ? ' · RAW' : ''}</b>${d?.fallback ? `<span class="lvfb" title="${esc(d.fallback.why)}">fallback</span>` : ''}` +
+  const mg = d?.merged;
+  $('#libview .lvh').innerHTML = `<b>Library view · ${esc(lvModeName(d))}${LV.dec === 'raw' ? ' · RAW' : ''}</b>` +
+    (mg ? `<span class="lvpm${mg.model === 'J5' ? ' j5' : ''}" title="${esc(lvMergedTitle(mg))}">P(sharp) ${lvF(mg.p, 2)}${mg.model === 'J5' ? ' · JPEG only' : ''}</span>` : '') +
+    `${d?.fallback ? `<span class="lvfb" title="${esc(d.fallback.why)}">fallback</span>` : ''}` +
     LV_LAYERS.map(([k, n, t]) => `<button data-lv="lay:${k}"${on(LV.lay[k], t)}>${n}</button>`).join('') +
     '<span class="gsep"></span>' +
     `<button data-lv="gate:c"${on(LV.gate === 'c', 'Tiles and edges of the fine-detail steepness es_c (the gate that keeps small, coherent detail)')}>Fine</button>` +
@@ -2568,7 +2575,7 @@ const LV_HELP = () => `
 <p><span class="k">Side by side</span> the image on the left, this view on the right. Drag the divider to resize.</p>
 <p><span class="k">Full</span> this view over the whole image area.</p>
 <p><span class="k">On image</span> the layers on the main image, so they follow zoom (wheel; F = 100 % on the AF box, or on the subject in Subject mode) and pan. <span class="k">Details</span> shows or hides the explanation column there.</p>
-<p><span class="k">JPEG</span> / <span class="k">RAW</span> which pixels the library measures: the camera\u2019s embedded JPEG (what the stored scores use), or the RAW sensor data of a CR3, demosaiced and put on the JPEG\u2019s grey levels. RAW has no JPEG compression and no in-camera noise reduction, so it shows more grain; the score model was fitted on JPEG, so its p is only indicative on RAW.</p>
+<p><span class="k">JPEG</span> / <span class="k">RAW</span> which pixels the library measures: the camera\u2019s embedded JPEG (what the stored scores use), or the RAW sensor data of a CR3, demosaiced and put on the JPEG\u2019s grey levels. RAW has no JPEG compression and no in-camera noise reduction, so it shows more grain; the library model was fitted on JPEG, so its p is only indicative on RAW. The switch does not change the merged P(sharp).</p>
 <p><span class="k">?</span> this help. <span class="k">×</span> or V closes the view.</p></div>
 <div class="sec"><h4>Layers</h4>
 <p><span class="k">Tiles</span> the box is split into 160 px squares. A tile's steepness is how abruptly brightness changes across its strongest 10 % of edge pixels. Blue is low (soft), red is high (sharp), scale ${LV_LO}–${LV_HI}. By default the layer shows all 16 grids at once: each spot is coloured by the mean of the tiles covering it, fainter where fewer grids had enough edge pixels there, and uncoloured where none did. With one grid chosen (see Tile grids) you see its tiles with their numbers; a dashed tile with ✕ had too few edge pixels and is ignored.</p>
@@ -2582,7 +2589,8 @@ const LV_HELP = () => `
 <div class="sec"><h4>Tile grids</h4>
 <p>The library lays the tiles 16 times, shifted +0, +40, +80 or +120 px right (x) and down (y), and averages the 16 results, so no single tile placement, and no corner of the box, decides the score. The Tiles layer shows all grids averaged, the same thing the library averages; a click on a cell under <i>Edge steepness</i> shows that one grid, and a click on the <i>Mean</i> line goes back to all grids. Each new frame starts at all grids.</p></div>
 <div class="sec"><h4>Explanation column</h4>
-<p><b>Why this score</b>: each number times its weight, the sum z, and p = 1 / (1 + e<sup>−z</sup>), the chance the frame is sharp, with the band limits. <b>Pass line</b>: the fine steepness that would bring p to 0.5 with the rest unchanged. <b>Wrong part</b>: wide outline blur on many points marks the frame as focused on the wrong part.</p>
+<p><b>Sharpness · merged model</b> (the headline, also in the title bar): the chance the frame is sharp from the merged model, which combines five JPEG numbers of the AF box (the library p of the stored row, the burst focus score, tile steepness, band-pass detail, outline blur) with two RAW numbers (fine detail that the colour planes share, measured against the sensor noise), with weights that change with the ISO. It was fitted on 854 rated frames and ranks sharp above soft frames much better than the library p alone (AUC 0.91 against 0.79, leave one burst out). Below ISO 1600, or when the frame has no readable CR3 RAW, it uses the five JPEG numbers only (<b>JPEG only</b>, grey in the title bar) and says why. The value is the same in the JPEG and RAW views.</p>
+<p><b>Library score</b> (secondary): the library's own model on the decode shown: each number times its weight, the sum z, and p = 1 / (1 + e<sup>−z</sup>), the chance the frame is sharp, with the band limits. <b>Pass line</b>: the fine steepness that would bring p to 0.5 with the rest unchanged. <b>Wrong part</b>: wide outline blur on many points marks the frame as focused on the wrong part.</p>
 <p><b>Edge steepness</b>: each grid's median tile (fine or outline, as the switch), and the means of both over all grids (the two steepness numbers the score uses). <b>Noise</b>: the measured grain σ and the grain reference the model scales. <b>Outline blur</b>: how many points passed and their blur σ.</p>
 <p>Hover the picture to read the position, the tile and the noise block under the cursor.</p></div>`;
 function lvHelp() {
@@ -2646,12 +2654,13 @@ function lvSide(d) {
   if (!d || d.error || d.unavailable || !d.region) return LV.mode === 'img' && d && (d.error || d.unavailable) ? `<div class="dim">${esc(d.error || lvWhy(d))}</div>` : '';
   const f = d.features, st = d.steep, nz = d.noise, ob = d.ob, g = d.region;
   let h = `<div class="dim">${esc(d.file)} · ${g.w} × ${g.h} px analysed · ${esc(d.isa)} · ${lvF(d.ms?.server, 0)} ms</div>`;
-  if (d.dec === 'raw') h += '<div><b>RAW decode</b>: measured on the RAW sensor data, not the JPEG. The score model was fitted on JPEG features, so p and the band are only indicative.</div>';
+  if (d.dec === 'raw') h += '<div><b>RAW decode</b>: the layers and the library score are measured on the RAW sensor data, not the JPEG. The library model was fitted on JPEG features, so its p and band are only indicative here; the merged P(sharp) above does not change with the decode.</div>';
   if (d.fallback) h += `<div class="warn">Fallback: ${esc(d.fallback.why)}, so this is the ${esc(lvModeName(d))} view, not ${esc(LV_MODE[d.asked])}.</div>`;
   if (d.centre) h += '<div>Frame centre: this frame has neither a usable AF box nor a subject, so the library measured a square at the image centre. It says whether the frame has sharp detail there, nothing about focus on a subject (the frame\'s band does not come from it).</div>';
   if (d.points) h += '<div>AF points: this frame has no single AF box, so the library measured the bounding box of its in-focus points (the frame\'s band does not come from it).</div>';
   else if (d.subject) h += `<div>Subject mode · <b style="color:${SRC_COL[d.subject.source] || '#fff'}">${esc(SRC_NAME[d.subject.source] || d.subject.source)}</b>: the tiles are those of the subject mask, not the AF box; the score uses all of them except the hatched ones, rejected because something else crosses the subject there (${d.subject.tiles_rej || 0} of ${d.subject.tiles_meas || 0} tiles over the 16 grids${d.subject.excluded ? '; the parts of the mask the Camera finder cut away next to the subject count as foreign' : ''}). M: back to AF-box mode.</div>`;
-  const sc = d.score;
+  h += lvMerged(d);
+  const sc = d.score, lsh = `<h4>Library score · ${d.dec === 'raw' ? 'RAW' : 'JPEG'} decode (secondary)</h4>`;
   if (sc) {
     const rows = sc.terms.map(t => t.name === 'intercept'
       ? `<tr><td>intercept</td><td></td><td></td><td class="r">${lvF(t.term, 2)}</td></tr>`
@@ -2659,9 +2668,9 @@ function lvSide(d) {
         `<td class="r dim">× ${lvF(t.coef, 2)}</td><td class="r">${lvF(t.term, 2)}</td></tr>`).join('');
     const zt = sc.z_thresholds || {};
     const band = sc.band, col = VCOL[band] || '#888';
-    h += '<h4>Why this score</h4>' +
+    h += lsh +
       `<table>${rows}<tr class="sum"><td>z</td><td></td><td></td><td class="r">${lvF(sc.z, 2)}</td></tr></table>` +
-      `<div><span class="chip" style="background:${col}">${esc(VNAME[band] || band)}</span>p = 1 / (1 + e<sup>−z</sup>) = <b>${lvF(sc.p, 3)}</b></div>` +
+      `<div><span class="chip" style="background:${col}">${esc(VNAME[band] || band)}</span>library p = 1 / (1 + e<sup>−z</sup>) = <b>${lvF(sc.p, 3)}</b></div>` +
       `<div class="dim">sharp p ≥ ${lvF(sc.thresholds.sharp, 1)} (z ≥ ${lvF(zt.sharp, 2)}) · likely ≥ ${lvF(sc.thresholds.likely, 1)} (z ≥ ${lvF(zt.likely, 2)}) · unsure ≥ ${lvF(sc.thresholds.unsure, 1)}</div>`;
     if (sc.provisional) h += `<div class="dim">Provisional coefficients: fitted on unrated frames against the AF-box band, not on your ratings yet.</div>`;
     if (sc.tex_fallback) h += `<div>No edge tile qualified, but the box holds texture above the grain: p is the texture score p<sub>tex</sub> = <b>${lvF(sc.p_tex, 3)}</b> (texture ratio ${lvF(sc.tx, 3)}), not the terms above.</div>`;
@@ -2671,7 +2680,7 @@ function lvSide(d) {
       const hit = fin(w.ob_med) && w.ob_n >= w.ob_min_n && w.ob_med >= w.ob_soft;
       h += `<div class="dim">Wrong part: outline σ median ≥ ${lvF(w.ob_soft, 1)} px from ≥ ${w.ob_min_n} points; here ${lvF(w.ob_med, 2)} px from ${w.ob_n ?? 0}: ${hit ? '<b>applies</b>' : 'not met'}.</div>`;
     }
-  } else h += '<h4>Why this score</h4><div class="dim">Scores hidden (H): the model\'s decision is not shown. The layers still show what the library measured.</div>';
+  } else h += lsh + '<div class="dim">Scores hidden (H): the model\'s decision is not shown. The layers still show what the library measured.</div>';
   const s = d.stored || {};
   let sl = '';
   if (s.compared && d.dec !== 'raw') sl += s.differ?.length ? `<b>Differs from the stored row</b> in ${esc(s.differ.join(', '))}. ` : `Same as the stored row (${s.compared} library features). `;
@@ -2701,6 +2710,25 @@ function lvSide(d) {
   if (lg.length) h += '<h4>Legend</h4>' + lg.map(t => `<div>${t}</div>`).join('');
   h = h.split('<h4>').map((t, i) => i ? '<div class="sec"><h4>' + t + '</div>' : t).join('');
   if (LV.mode !== 'img') h += '<div class="ro"></div>';
+  return h;
+}
+// the headline score: the merged model's P(sharp) of the frame's AF box (JPEG features of the stored row, the
+// burst focus score and the two RAW features, field/merged.py), the same in the JPEG and RAW views
+const LV_MF = { fa_p: 'library p (JPEG, stored row)', es: 'burst focus score (edge steepness at the burst floor)',
+  fa_tile75: 'tile steepness, 75th percentile', fa_hf: 'band-pass detail over grain', fa_ob: 'outline blur σ (px)',
+  lum_r2post: 'RAW fine detail: cross-plane correlation 0.15–0.25 cy/px', lum_z2_log10: 'RAW fine detail over read and shot noise (log10)' };
+function lvMergedTitle(m) {
+  return `Merged model P(sharp) of the AF box: ${m.model === 'main' ? 'JPEG + RAW features (J5+N2 × ISO)' : 'JPEG-only model J5, ' + m.why}. The same in the JPEG and RAW views.`;
+}
+function lvMerged(d) {
+  const m = d.merged;
+  if (!m) return d.merged_why ? `<h4>Sharpness · merged model</h4><div class="dim">No merged score: ${esc(d.merged_why)}. The library score below is the only one.</div>` : '';
+  const rows = m.terms.map(t => `<tr title="${esc(LV_MF[t.name] || t.name)}"><td>${esc(t.name)}</td><td class="r">${t.value == null ? 'missing' : lvF(t.value, 3)}</td><td class="r">${lvF(t.term, 2)}</td></tr>`).join('');
+  let h = `<h4>Sharpness · merged model</h4><div class="lvp" title="${esc(lvMergedTitle(m))}">P(sharp) <b>${lvF(m.p, 3)}</b> <span class="dim">${m.model === 'main' ? 'JPEG + RAW' : 'JPEG only'} · AF box · ISO ${lvF(m.iso, 0)}</span></div>`;
+  if (m.model === 'J5') h += `<div class="warn">JPEG-only model (J5): ${esc(m.why)}.</div>`;
+  h += `<table><tr><td>intercept${m.model === 'main' ? ' + ISO' : ''}</td><td></td><td class="r">${lvF(m.bias, 2)}</td></tr>${rows}` +
+    `<tr class="sum"><td>z</td><td></td><td class="r">${lvF(m.logit, 2)}</td></tr></table>` +
+    `<div class="dim">Same value in the JPEG and RAW views. JPEG terms from the stored row${m.raw ? `; RAW features ${lvF(m.raw.ms.decode + m.raw.ms.features, 0)} ms (${esc(m.raw.decoder)} + ${esc(m.raw.backend)})${m.model === 'J5' ? ', not used by J5' : ''}` : ''}. Missing values count as the median.</div>`;
   return h;
 }
 function lvGeo(cv, d, r) {

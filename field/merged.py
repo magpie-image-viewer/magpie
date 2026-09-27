@@ -104,3 +104,19 @@ def score(features, iso):
     lum_r2post, lum_z2_log10 (field/rawfeat.py); iso = the frame's ISO speed"""
     s = logit(features, iso)
     return 1.0 / (1.0 + math.exp(-s)) if s > -700 else 0.0
+
+
+def explain(features, iso):
+    """score() with its terms, for a display: dict(model ('main' or 'J5'), p, logit, bias (the intercept, with
+    the ISO term of the main model), terms [dict(name, value (None: missing, the median used), term)])"""
+    m = which(features, iso)
+    if m == 'J5':
+        bias, terms = J5['bias'], J5['terms']
+    else:
+        L = math.log2(float(iso) / 1600.0)
+        bias = MAIN['bias'] + MAIN['w_log2iso'] * L
+        terms = [(k, w + wl * L, med, mu, sd) for k, w, wl, med, mu, sd in MAIN['terms']]
+    out = [dict(name=k, value=_num(features.get(k)), term=w * _z(features.get(k), med, mu, sd))
+           for k, w, med, mu, sd in terms]
+    s = bias + sum(t['term'] for t in out)
+    return dict(model=m, p=1.0 / (1.0 + math.exp(-s)) if s > -700 else 0.0, logit=s, bias=bias, terms=out)
