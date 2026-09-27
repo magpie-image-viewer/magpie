@@ -4,8 +4,8 @@
 
     python tools/det_export_ncnn.py yolo11m-seg.pt [--out DIR]
 
-Run it with a Python that has ultralytics and torch (CPU is enough); ultralytics
-installs its pinned pnnx and ncnn packages on first use. It writes
+Run it with a Python that has ultralytics and torch (CPU is enough). The script
+installs pnnx 20260526 and ncnn through ultralytics when they are missing. It writes
 DIR/<stem>.ncnn.param and DIR/<stem>.ncnn.bin (DIR defaults to the .pt's folder) and
 never overwrites existing files.
 
@@ -29,6 +29,7 @@ Layer names below (cat_22 ...) are those pnnx 20260526 emits for YOLO11 heads; t
 script checks the graph and stops if they do not match.
 """
 import argparse
+import importlib
 import shutil
 import tempfile
 from pathlib import Path
@@ -36,13 +37,28 @@ from pathlib import Path
 DROP_TYPES = ('pnnx.', 'torch.', 'aten::', 'prim::', 'Tensor.type_as')
 WEIGHTED = {'Convolution', 'ConvolutionDepthWise', 'Deconvolution', 'DeconvolutionDepthWise', 'InnerProduct',
             'MemoryData', 'BatchNorm', 'Scale', 'Embed', 'LayerNorm', 'GroupNorm', 'MultiHeadAttention', 'Gemm'}
+PNNX = 'pnnx==20260526'                   # the layer names below are checked against this version's output
+
+
+def need_pnnx():
+    """import pnnx, installing it (and ncnn) first through ultralytics when missing"""
+    try:
+        import pnnx
+    except ImportError:
+        # ultralytics installs pnnx only inside its own ncnn export, but export_dynamic must patch
+        # pnnx.export before that export starts
+        from ultralytics.utils.checks import check_requirements
+        check_requirements(['ncnn', PNNX])
+        importlib.invalidate_caches()
+        import pnnx
+    return pnnx
 
 
 def export_dynamic(pt, work):
     """pnnx ncnn export of pt with a dynamic input size -> (param path, bin path) in work"""
     import torch
-    import pnnx
     from ultralytics import YOLO
+    pnnx = need_pnnx()
     orig = pnnx.export
 
     def export2(model, inputs=None, **kw):
