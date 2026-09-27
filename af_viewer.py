@@ -411,9 +411,9 @@ class Ratings:
             with open(path, newline='') as f:
                 rd = csv.DictReader(f)
                 rows = list(rd)
+                have = list(rd.fieldnames or [])     # read while open: an empty file has no header line to cache
             for r in rows:
                 self.cur[r['path']] = r
-            have = list(rd.fieldnames or [])
             missing = [c for c in RATE_COLS if c not in have]
             self.cols = have + missing
             self.extend = bool(have and missing)
