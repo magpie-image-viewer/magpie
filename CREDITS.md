@@ -23,12 +23,15 @@ r52 builds on the work of many people. This file lists the software, data and pu
 | Project | Used for | License |
 |---|---|---|
 | [Ultralytics](https://github.com/ultralytics/ultralytics) | Exporting the YOLO11 segmentation model to ONNX and ncnn (`tools/det_export_ncnn.py`, see [docs/getting-started/DETECTOR.md](docs/getting-started/DETECTOR.md)). | AGPL-3.0, or an Ultralytics enterprise license |
-| [PyTorch](https://pytorch.org/) | Required by the export. | BSD-3-Clause |
+| [Ultralytics](https://github.com/ultralytics/ultralytics) | Exporting the YOLO11s-pose model to ONNX for the subject-parts stage (`tools/parts_models.py`). | AGPL-3.0, or an Ultralytics enterprise license |
+| [PyTorch](https://pytorch.org/) | Required by the exports. | BSD-3-Clause |
 | [PNNX](https://github.com/pnnx/pnnx) (part of ncnn) | Converting the model to ncnn files during the export. | BSD-3-Clause |
 
 ## Models and data
 
 - **Ultralytics YOLO11** segmentation models. The weights are not included; you download them from Ultralytics under AGPL-3.0 or an Ultralytics enterprise license.
+- **Ultralytics YOLO11s-pose** (people, COCO keypoints), for the subject-parts stage. The weights are not included; you download them from Ultralytics under AGPL-3.0 or an Ultralytics enterprise license.
+- **RTMPose-m trained on AP-10K** (animal keypoints), for the subject-parts stage, from OpenMMLab's [MMPose](https://github.com/open-mmlab/mmpose) (Apache-2.0). T. Jiang et al., "RTMPose: Real-Time Multi-Person Pose Estimation based on MMPose", arXiv:2303.07399, 2023. H. Yu et al., "AP-10K: A Benchmark for Animal Pose Estimation in the Wild", NeurIPS 2021 Datasets and Benchmarks. The AP-10K annotations are listed as CC BY 4.0 by their authors and as non-commercial in the MMPose documentation; the weights are not included.
 - **COCO dataset** class names (`field/subject.py`). T.-Y. Lin et al., "Microsoft COCO: Common Objects in Context", ECCV 2014. The annotations are licensed under CC BY 4.0 by the COCO Consortium.
 
 ## Documentation and methods
