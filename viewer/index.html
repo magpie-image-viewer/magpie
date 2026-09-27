@@ -316,7 +316,6 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
       <option value="soft">Band: soft / no edge</option>
       <option value="wrongpart">Band: wrong part sharp</option>
       <option value="nosubject">Band: no subject found (Subject)</option>
-      <option value="boxsub">AF box and subject disagree</option>
       <option value="lost">Lost (no box)</option>
       <option value="frozen">Frozen box</option>
       <option value="rated">My ratings: rated</option>
@@ -328,7 +327,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <span class="sep"></span>
     <button id="t-scores" title="Show / hide the focus bands (H). Hide them to rate blind.">Scores</button>
     <span class="sep"></span>
-    <span class="seg"><span class="lbl">Rating</span><button id="t-mbox" title="AF-box mode (M): is the subject sharp inside the camera's AF box? (the shipped rating)">AF box</button><button id="t-msub" title="Subject mode (M): all of the subject, wherever the AF box is, without the tiles something else crosses (catches frames the AF box lags behind)">Subject</button><button id="t-mmix" title="AF+Subject mode (M, prototype): the subject where the AF box is, not the background inside the box nor the far parts of the subject. The library view (V) measures it; the grid uses the AF-box band, or the Subject band on frames without an AF box">AF+Subj</button></span>
+    <span class="seg"><span class="lbl">Rating</span><button id="t-mbox" title="AF-box mode (M): is the subject sharp inside the camera's AF box? (the shipped rating)">AF box</button><button id="t-msub" title="Subject mode (M): all of the subject, wherever the AF box is, without the tiles something else crosses (catches frames the AF box lags behind)">Subject</button></span>
     <span class="seg"><span class="lbl">Source</span><button id="t-src-camera">Camera</button><button id="t-src-yolo">YOLO</button><button id="t-src-hybrid">Hybrid</button></span>
     <span class="sep"></span>
     <div id="progress" class="pbar" title="Pass 1: AF box, burst and box-only focus band for every frame"><div></div></div>
@@ -395,7 +394,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>V</td><td>open the viewer with the library view (what the sharpness library measured in the AF box)</td></tr>
     <tr><td>Delete</td><td>clear your rating (grade, tags and in-focus point)</td></tr>
     <tr><td>H</td><td>hide / show the focus bands (rate blind; band and best-of-burst filters are disabled while hidden)</td></tr>
-    <tr><td>M / S</td><td>rating mode AF box / Subject / AF+Subject; cycle the subject source Camera → YOLO → Hybrid (greyed: not available here)</td></tr>
+    <tr><td>M / S</td><td>rating mode AF box / Subject (zoom and follow go to the AF box / the subject); cycle the subject source Camera → YOLO → Hybrid (greyed: not available here)</td></tr>
     <tr><td>B / Shift+B</td><td>next / previous best-of-burst frame</td></tr>
     <tr><td>click burst header</td><td>jump to its best frame (its first frame while the scores are hidden)</td></tr>
     <tr><td>C C</td><td>copy the frame into the last used folder (both views; the second C within half a second)</td></tr>
@@ -418,7 +417,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>wheel, drag</td><td>zoom around the cursor, pan</td></tr>
     <tr><td>F</td><td>100 % on the AF box</td></tr>
     <tr><td>Z / X / 0</td><td>toggle 100 % zoom, 200 %, fit</td></tr>
-    <tr><td>L</td><td>while zoomed: follow the AF box from frame to frame (on) or keep the view</td></tr>
+    <tr><td>L</td><td>while zoomed: follow the AF box (Subject mode: the subject) from frame to frame (on) or keep the view</td></tr>
     <tr><td>A / P</td><td>AF box, in-focus points (O: settings, for the rest of the overlay)</td></tr>
     <tr><td>E</td><td>EXIF readout in the top-left corner: off / file, time, burst / + shooting info / + camera settings</td></tr>
     <tr><td>I</td><td>AF panel (O: settings, also for the filmstrip and the frame line)</td></tr>
@@ -450,7 +449,7 @@ const VCOL = { sharp: '#3fb950', likely: '#a3d65c', unsure: '#e3c341', soft: '#e
 const VNAME = { sharp: 'sharp', likely: 'likely sharp', unsure: 'unsure', soft: 'soft', noedge: 'no crisp edge', wrongpart: 'wrong part sharp', nosubject: 'no subject found', lost: 'lost (no box)', nodata: 'no data' };
 const VSHORT = { sharp: 'sharp', likely: 'likely', unsure: 'unsure', soft: 'soft', noedge: 'no edge', wrongpart: 'wrong part', nosubject: 'no subject' };
 // rating modes and subject sources (docs/superpowers/specs/2026-09-26-subject-mode-design.md): the server sends
-// every frame's nine bands, bands[mode.source] = [p, band, rank, n_ranked] (AF+Subject adds the deciding case), and every burst's counts per key; the
+// every frame's nine bands, bands[mode.source] = [p, band, rank, n_ranked] (the page uses the box and sub keys), and every burst's counts per key; the
 // page projects the chosen key into the frame's band / fa_p / rank / n_ranked (the originals, AF box + YOLO,
 // stay in _o), so filters, badges, best-of-burst and the panels follow the switch without a reload
 const SRCS = ['camera', 'yolo', 'hybrid'];
@@ -492,8 +491,8 @@ const S = {
   afs: { dash: true, alpha: 0.6 },
   // the experimental subject-parts stage (server, POST /api/parts): switched on, can run here, why not
   parts: { on: false, can: false, why: '' }, holdPoll: 0,
-  // rating mode: 'box' (AF box), 'sub' (Subject) or 'mix' (AF+Subject, a prototype: the subject near the AF box)
-  rmode: ['sub', 'mix'].includes(store0('rmode', 'box')) ? store0('rmode', 'box') : 'box',
+  // rating mode: 'box' (AF box) or 'sub' (Subject); a stored 'mix' (the retired AF+Subject mode) reads as 'box'
+  rmode: store0('rmode', 'box') === 'sub' ? 'sub' : 'box',
   srcPref: SRCS.includes(store0('src', 'yolo')) ? store0('src', 'yolo') : 'yolo', src: 'yolo', srcs: {},
 };
 function store0(k, d) { try { const v = localStorage.getItem('afv.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
@@ -596,27 +595,14 @@ function starOf(fr) {
 async function getJSON(u) { const r = await fetch(u); if (!r.ok) throw new Error(await r.text()); return r.json(); }
 
 // ---------- rating mode and subject source ----------
-// AF+Subject (prototype): the server's combined band (field/cppmodel.py combine): the AF box alone, the whole
-// subject and where the box sits on it, with the subject's parts (eye, head, upper body, body) deciding where box
-// and subject disagree on the subject; bands['mix.<source>'][4] is the case that decided (MIX_CASE)
-const modeKey = () => ({ box: 'box.', sub: 'sub.', mix: 'mix.' })[S.rmode] + S.src;
+// the server also sends the combined AF+Subject bands (mix.<source>, field/cppmodel.py combine); the page no
+// longer offers that mode, so they stay unused here
+const modeKey = () => ({ box: 'box.', sub: 'sub.' })[S.rmode] + S.src;
 const bandKey = f => modeKey();
-const mixFull = f => (f && f.bands && f.bands['mix.' + S.src] || [])[4] || '';
-const mixCase = f => mixFull(f).split('.')[0];
 const PART_NAME = { eye: 'eye', eye2: 'eye', head: 'head', upper: 'upper body', body: 'body' };
 const partBand = p => p >= 0.8 ? 'sharp' : p >= 0.5 ? 'likely' : p >= 0.2 ? 'unsure' : 'soft';
-const MIX_CASE = {
-  agree: 'the AF box and the subject agree',
-  lag: 'the AF box is soft but off the subject, and the subject is sharp (the box lagged)',
-  part: 'the AF box and the subject disagree with the box on the subject: the highest-priority part decides',
-  onsub: 'the AF box and the subject disagree with the box on the subject, and no part (eye, head, upper body) was measured, or subject parts are off: the AF-box band',
-  offsub: 'the AF box is crisp but off the subject, and the subject is soft',
-  nosub: 'no subject, or the subject has no crisp edge to measure: the AF-box band',
-  nobox: 'the AF box has nothing to measure: the Subject band',
-  none: 'neither the AF box nor the subject can be measured',
-};
 const shippedKey = f => bandKey(f) === 'box.yolo';
-const MODE_NAME = { box: 'AF box', sub: 'Subject', mix: 'AF+Subject' };
+const MODE_NAME = { box: 'AF box', sub: 'Subject' };
 const modeName = () => MODE_NAME[S.rmode] + ' · ' + SRC_NAME[S.src];
 // a source is greyed out when it does not run in this viewer and has no stored results for the folder; one that
 // does not run but has stored results (a detector journal from another session) stays selectable
@@ -649,7 +635,7 @@ function srcTip(x) {
   return t + ' (S cycles the sources)';
 }
 function modeUI() {
-  for (const m of ['box', 'sub', 'mix']) $('#t-m' + m).classList.toggle('on', S.rmode === m);
+  for (const m of ['box', 'sub']) $('#t-m' + m).classList.toggle('on', S.rmode === m);
   for (const x of SRCS) {
     const b = $('#t-src-' + x), s = (S.srcs && S.srcs[x]) || {};
     b.classList.toggle('on', S.src === x);
@@ -676,7 +662,7 @@ function setRating(m, src) {
   modeUI();
   projectAll();
   buildView(S.view[S.sel]?.file);
-  if (S.mode === 'view') { afPanel(curFrame()); render(); drawStrip(); lvUpdate(); }
+  if (S.mode === 'view') { followTarget(curFrame()); afPanel(curFrame()); render(); drawStrip(); lvUpdate(); }
   toast(`Rating: ${modeName()}`);
 }
 function cycleSrc() {
@@ -937,7 +923,7 @@ function applyDelta(r) {
   }
 }
 // filters that select by focus band or rank: disabled while the scores are hidden, so blind rating stays blind
-const SCORE_FILTERS = new Set(['best', 'top3', 'sharp', 'ok', 'unsure', 'soft', 'wrongpart', 'nosubject', 'disagree', 'boxsub']);
+const SCORE_FILTERS = new Set(['best', 'top3', 'sharp', 'ok', 'unsure', 'soft', 'wrongpart', 'nosubject', 'disagree']);
 function syncFilter() {
   const sel = $('#filter');
   for (const o of sel.options) o.disabled = !scoresOn() && SCORE_FILTERS.has(o.value);
@@ -955,7 +941,6 @@ function passes(fr) {
     case 'wrongpart': return fr.band === 'wrongpart';
     case 'nosubject': return fr.band === 'nosubject';
     case 'lost': return fr.band === 'lost';
-    case 'boxsub': return ['lag', 'part', 'onsub', 'offsub'].includes(mixCase(fr));
     case 'frozen': return fr.frozen === 1;
     case 'rated': return S.rates.has(fr.file);
     case 'unrated': return fr.af_mode === 'single' && !S.rates.has(fr.file);
@@ -1255,7 +1240,10 @@ function subjFetch(fr) {
   getJSON('/api/subject?p=' + encodeURIComponent(k)).then(d => {
     SJ.set(k, d);
     while (SJ.size > 300) SJ.delete(SJ.keys().next().value);
-    if (curFrame()?.file === file) { if (S.mode === 'view') { render(); afPanel(curFrame()); } else drawPreview(); }
+    if (curFrame()?.file === file) {
+      if (S.mode === 'view') { if (V.pend === file && V.view && !V.view.fit) centreOn(curFrame()); render(); afPanel(curFrame()); }
+      else drawPreview();
+    }
   }).catch(() => SJ.delete(k));
 }
 // view: {z: device px per sensor px, cx, cy: display-space point at the canvas centre}
@@ -1333,9 +1321,10 @@ function drawFrame(cv, bmp, fr, view, opts = {}) {
     ctx.setLineDash([]);
   }
   // the subject's parts (field/parts.py; the body is the subject itself): eye, second eye, head, upper body,
-  // coloured by each part's p; the part that decided the AF+Subject band is thicker and labelled
+  // coloured by each part's p; the highest-priority part measured (eye, head, upper body: the camera's order) is
+  // thicker and labelled
   if (sc && S.ov.parts) {
-    const mf = S.rmode === 'mix' ? mixFull(fr) : '', dec = mf.startsWith('part.') ? mf.slice(5) : '';
+    const dec = ['eye', 'head', 'upper'].find(L => parseBoxes(fr['pt_' + L + '_box'])[0]?.length >= 4 && fin(fr['pt_' + L + '_p'])) || '';
     for (const [L, pk] of [['upper', 'pt_upper_p'], ['head', 'pt_head_p'], ['eye2', 'pt_eye2_p'], ['eye', 'pt_eye_p']]) {
       const b = parseBoxes(fr['pt_' + L + '_box'])[0];
       if (!b || b.length < 4 || !fin(fr[pk])) continue;
@@ -1531,7 +1520,6 @@ function scoreBlock(fr, big) {
   else if (fr.af_mode === 'none') warn = `<div class="note">${esc(fr.af_note || 'No AF data: no focus rating.')}</div>`;
   if (!sub && fr.af_mode === 'single' && !has && !srcOff(S.src) && S.det && (S.det.state === 'running' || S.det.state === 'waiting'))
     warn += `<div class="note">Provisional: box-only band, ${esc(SRC_NAME[S.src])} has not reached this frame yet.</div>`;
-  if (S.rmode === 'mix' && mixCase(fr)) warn += `<div class="note">AF+Subject (prototype): ${esc(MIX_CASE[mixCase(fr)] || mixCase(fr))}${mixCase(fr) === 'part' ? ` (${esc(PART_NAME[mixFull(fr).split('.')[1]] || mixFull(fr).split('.')[1])})` : ''}.</div>`;
   const dis = srcDisagree(fr);
   if (dis) warn += `<div class="note">The sources disagree here (${esc(dis)}).</div>`;
   return `<div class="gauge">${gauge(fr, big ? 84 : 64)}<div class="big">${lines.join('')}</div></div>${warn}${rb}`;
@@ -1564,9 +1552,9 @@ function srcTable(fr) {
     const cur = x === S.src, got = (fr.sources || []).includes(x);
     const st = srcOff(x) ? 'off' : got ? (fin(conf[x]) ? (conf[x] > 0 ? fmt(conf[x], 2) : 'none') : '–') : 'not yet';
     return `<tr class="${cur ? 'cur' : ''}" title="${esc(srcTip(x))}"><td><span class="dot" style="background:${SRC_COL[x]}"></span>${SRC_NAME[x]}</td>` +
-      `${cell('box.' + x)}${cell('sub.' + x)}${cell('mix.' + x)}<td class="note">${st}</td></tr>`;
+      `${cell('box.' + x)}${cell('sub.' + x)}<td class="note">${st}</td></tr>`;
   }).join('');
-  return '<h4>Subject sources</h4><table class="kv srct"><tr class="note"><td></td><td>AF box</td><td>Subject</td><td>AF+Subj</td><td>found</td></tr>' + rows + '</table>' +
+  return '<h4>Subject sources</h4><table class="kv srct"><tr class="note"><td></td><td>AF box</td><td>Subject</td><td>found</td></tr>' + rows + '</table>' +
     `<div class="note">In use: ${esc(modeName())} (M switches the mode, S the source). Outline: the active source's subject; in Subject mode the red hatching marks tiles left out because something else crosses the subject there.${SJ.get(S.dir + '/' + fr.file)?.sources?.hybrid?.fallback ? ' Hybrid fell back to the YOLO mask on this frame.' : ''}</div>`;
 }
 function renderInfo(fr) {
@@ -1680,7 +1668,7 @@ function updateStatus() {
 }
 
 // ---------- viewer ----------
-const V = { view: null, bmp: null, bmpKey: null, full: false, tok: 0, follow: store.get('follow', true), fullCtl: null, drag: null };
+const V = { view: null, bmp: null, bmpKey: null, full: false, tok: 0, follow: store.get('follow', true), pend: null, fullCtl: null, drag: null };
 function openViewer() {
   if (S.sel < 0) return;
   S.mode = 'view';
@@ -1713,6 +1701,33 @@ function afCenter(fr) {
   const q = rotBox(b, W, H, r);
   return [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2];
 }
+// the subject box of the active source, in sensor pixels: the fetched subject, else the detector's box (YOLO)
+function subjBox(fr) {
+  const b = subjOf(fr)?.box || (S.src === 'yolo' ? parseBoxes(fr.subj_box)[0] : null);
+  return b && b.length >= 4 && b[2] > b[0] && b[3] > b[1] ? b : null;
+}
+// what zoom (F, Z) and follow (L) centre on: the subject in Subject mode, the AF box in AF-box mode; a frame
+// without a subject falls back to its AF box
+function zoomTarget(fr) {
+  if (!fr) return null;
+  const b = S.rmode === 'sub' ? subjBox(fr) : null;
+  if (!b) return afCenter(fr);
+  const q = rotBox(b, fr.img_w || 8192, fr.img_h || 5464, rot(fr));
+  return [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2];
+}
+// Subject mode, the subject of this frame still loading (GET /api/subject): subjFetch re-centres when it arrives
+function subjPending(fr) {
+  return S.rmode === 'sub' && !!fr && !subjBox(fr) && fr.af_mode === 'single' && (fr.sources || []).length > 0 && !SJ.get(S.dir + '/' + fr.file);
+}
+// centre the current zoom on the frame's target; V.pend remembers a frame whose subject is still loading
+function centreOn(fr) {
+  V.pend = subjPending(fr) ? fr.file : null;
+  const c = zoomTarget(fr);
+  if (c && V.view) { V.view.cx = c[0]; V.view.cy = c[1]; }
+  return c;
+}
+// when zoomed and following, re-centre on the frame's target (a new frame, a rating-mode switch)
+function followTarget(fr) { if (fr && V.view && !V.view.fit && V.follow) centreOn(fr); }
 async function showFrame() {
   const fr = curFrame(); if (!fr) return;
   const cv = $('#vcanvas');
@@ -1722,8 +1737,9 @@ async function showFrame() {
   exifUpdate();
   drawStrip();
   lvUpdate();
-  // keep the zoom between frames; when zoomed and following, re-centre on the new frame's AF box
-  if (V.view && !V.view.fit && V.follow) { const c = afCenter(fr); if (c) { V.view.cx = c[0]; V.view.cy = c[1]; } }
+  // keep the zoom between frames; when zoomed and following, re-centre on the new frame's AF box or subject
+  V.pend = null;
+  followTarget(fr);
   const key = fr.file;
   V.fullCtl?.abort();
   V.full = false;
@@ -1774,7 +1790,7 @@ function render() {
   const pc = Math.round(100 * V.view.z);
   $('#hud').innerHTML = `<b>${esc(fr.file)}</b>  <span class="z">${V.view.fit ? 'fit' : ''} ${pc}%</span>` +
     `${V.view.z > (V.bmp ? V.bmp.width / W : 1) * 1.05 && !V.full ? ' · preview res' : ''}` +
-    `${S.sel >= 0 ? `  ·  ${S.sel + 1}/${S.view.length}` : ''}${!V.view.fit && V.follow ? '  ·  follow AF' : ''}` +
+    `${S.sel >= 0 ? `  ·  ${S.sel + 1}/${S.view.length}` : ''}${!V.view.fit && V.follow ? (S.rmode === 'sub' ? '  ·  follow subject' : '  ·  follow AF') : ''}` +
     `  ·  <span style="color:${SRC_COL[S.src]}">${esc(modeName())}</span>` +
     `${copiedTo(fr.file) ? `  ·  <span class="cpd">copied → ${esc(copiedTo(fr.file))}</span>` : ''}`;
   $('#stage').classList.toggle('zoomed', !V.view.fit);
@@ -1782,6 +1798,7 @@ function render() {
 function zoomAt(z, sx, sy) {
   // keep the display point under (sx, sy) in device px fixed
   const cv = $('#vcanvas'), v = V.view;
+  V.pend = null;
   const px = (sx - cv.width / 2) / v.z + v.cx, py = (sy - cv.height / 2) / v.z + v.cy;
   const fr = curFrame();
   const fit = fitView(cv, fr, V.bmp);
@@ -1824,7 +1841,7 @@ function setupStage() {
     const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
     const x = (e.clientX - r.left) * d, y = (e.clientY - r.top) * d;
     if (Math.abs(x - V.drag.x) + Math.abs(y - V.drag.y) > 5 * d) V.drag.moved = true;
-    if (V.drag.moved && !V.view.fit) { V.view.cx = V.drag.cx - (x - V.drag.x) / V.view.z; V.view.cy = V.drag.cy - (y - V.drag.y) / V.view.z; render(); }
+    if (V.drag.moved && !V.view.fit) { V.pend = null; V.view.cx = V.drag.cx - (x - V.drag.x) / V.view.z; V.view.cy = V.drag.cy - (y - V.drag.y) / V.view.z; render(); }
   });
   window.addEventListener('mouseup', e => {
     if (!V.drag) return;
@@ -2329,7 +2346,7 @@ function lvUpdate(force) {
   const p = bsPath(), blind = scoresOn() ? 0 : 1;
   if (!p) return;
   // the page asks for its mode; the server falls back to the next mode with something to show (fallback in the reply)
-  const ms = `&mode=${S.rmode === 'mix' ? lvMixMode(curFrame()) : { box: 'box', sub: 'subject' }[S.rmode]}&src=${S.src}`;
+  const ms = `&mode=${{ box: 'box', sub: 'subject' }[S.rmode]}&src=${S.src}`;
   const key = p + '|' + blind + ms;
   if (key === LV.key && !force) return;
   LV.key = key;
@@ -2351,13 +2368,7 @@ function lvUpdate(force) {
     await lvFetchLayers(tok);
   }, force ? 0 : 120);
 }
-const LV_MODE = { box: 'AF box', subject: 'Subject', afsub: 'AF+Subject', centre: 'Frame centre' };
-// AF+Subject: the library view shows what decided the band (the subject after a lag, the box without a subject,
-// else the subject near the AF box)
-function lvMixMode(f) {
-  const c = mixCase(f);
-  return c === 'lag' || c === 'nobox' ? 'subject' : c === 'nosub' || c === 'none' ? 'box' : 'afsub';
-}
+const LV_MODE = { box: 'AF box', subject: 'Subject', centre: 'Frame centre' };
 function lvModeName(d) {
   if (!d || !d.mode) return MODE_NAME[S.rmode];
   return (d.mode === 'box' && d.points ? 'AF points' : LV_MODE[d.mode]) + (d.src ? ' ' + SRC_NAME[d.src] : '');
@@ -2463,7 +2474,7 @@ const LV_HELP = () => `
 <div class="sec"><h4>Layout</h4>
 <p><span class="k">Side by side</span> the image on the left, this view on the right. Drag the divider to resize.</p>
 <p><span class="k">Full</span> this view over the whole image area.</p>
-<p><span class="k">On image</span> the layers on the main image, so they follow zoom (wheel; F = 100 % on the AF box) and pan. <span class="k">Details</span> shows or hides the explanation column there.</p>
+<p><span class="k">On image</span> the layers on the main image, so they follow zoom (wheel; F = 100 % on the AF box, or on the subject in Subject mode) and pan. <span class="k">Details</span> shows or hides the explanation column there.</p>
 <p><span class="k">?</span> this help. <span class="k">×</span> or V closes the view.</p></div>
 <div class="sec"><h4>Layers</h4>
 <p><span class="k">Tiles</span> the box is split into 160 px squares. A tile's steepness is how abruptly brightness changes across its strongest 10 % of edge pixels. Blue is low (soft), red is high (sharp), scale ${LV_LO}–${LV_HI}. By default the layer shows all 16 grids at once: each spot is coloured by the mean of the tiles covering it, fainter where fewer grids had enough edge pixels there, and uncoloured where none did. With one grid chosen (see Tile grids) you see its tiles with their numbers; a dashed tile with ✕ had too few edge pixels and is ignored.</p>
@@ -2544,7 +2555,6 @@ function lvSide(d) {
   if (d.fallback) h += `<div class="warn">Fallback: ${esc(d.fallback.why)}, so this is the ${esc(lvModeName(d))} view, not ${esc(LV_MODE[d.asked])}.</div>`;
   if (d.centre) h += '<div>Frame centre: this frame has neither a usable AF box nor a subject, so the library measured a square at the image centre. It says whether the frame has sharp detail there, nothing about focus on a subject (the frame\'s band does not come from it).</div>';
   if (d.points) h += '<div>AF points: this frame has no single AF box, so the library measured the bounding box of its in-focus points (the frame\'s band does not come from it).</div>';
-  if (d.subject?.afsub) h += `<div>AF+Subject mode (prototype) · <b style="color:${SRC_COL[d.subject.source] || '#fff'}">${esc(SRC_NAME[d.subject.source] || d.subject.source)}</b>: only the subject within 160 px of the AF box (yellow), so neither the background inside the box nor the far parts of the subject count. Scored with the Subject-mode coefficients.</div>`;
   else if (d.subject) h += `<div>Subject mode · <b style="color:${SRC_COL[d.subject.source] || '#fff'}">${esc(SRC_NAME[d.subject.source] || d.subject.source)}</b>: the tiles are those of the subject mask, not the AF box; the score uses all of them except the hatched ones, rejected because something else crosses the subject there (${d.subject.tiles_rej || 0} of ${d.subject.tiles_meas || 0} tiles over the 16 grids${d.subject.excluded ? '; the parts of the mask the Camera finder cut away next to the subject count as foreign' : ''}). M: back to AF-box mode.</div>`;
   const sc = d.score;
   if (sc) {
@@ -2703,11 +2713,6 @@ function lvLayers(ctx, z) {
       : lvRejCells(d).map(([x0, y0, x1, y1]) => [x0, y0, x1 - x0, y1 - y0]);
     hatchRects(ctx, dpr * px, rj);
   }
-  if (d.subject?.afsub) {               // AF+Subject: the camera's AF box, in crop pixels
-    const a = d.subject.afsub, ox = d.region.x0, oy = d.region.y0;
-    ctx.strokeStyle = 'rgba(255,214,10,.95)'; ctx.lineWidth = 2 * px;
-    ctx.strokeRect(a[0] - ox, a[1] - oy, a[2] - a[0], a[3] - a[1]);
-  }
   const bx = d.box;                     // the measured box
   ctx.setLineDash([5 * px, 4 * px]); ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 1.5 * px;
   ctx.strokeRect(bx[0], bx[1], bx[2] - bx[0], bx[3] - bx[1]);
@@ -2810,7 +2815,7 @@ const SET_OV = [
   ['pts', 'In-focus points', 'P', 'The AF points the camera reported in focus'],
   ['lab', 'Labels', '', 'The text next to the AF box and the subject: box kind, band, FROZEN, rank'],
   ['outline', 'Subject outline', '', 'The subject of the active source: its mask outline (Camera orange, YOLO cyan, Hybrid green), else its box'],
-  ['parts', 'Subject parts', '', 'The eye, head and upper body found on the YOLO subject, coloured by how sharp each is; the part that decided the AF+Subject band is drawn thicker. Only with Subject parts switched on under Experimental'],
+  ['parts', 'Subject parts', '', 'The eye, head and upper body found on the YOLO subject, coloured by how sharp each is; the highest-priority one (eye, head, upper body) is drawn thicker and labelled. Only with Subject parts switched on under Experimental'],
   ['hatch', 'Rejected tiles', '', 'Subject mode: the tiles left out because something else crosses the subject there, hatched red'],
   ['mark', 'Your in-focus mark', '', 'The pink ring set with Shift+click (or Alt+click) in the viewer'],
   ['hud', 'Frame line', '', 'Viewer, top left: file name, zoom, frame number, rating mode'],
@@ -2832,16 +2837,16 @@ function setRender() {
   let b = '<h4>Viewer layout</h4>';
   b += row('AF panel', 'I', sw('data-lay="info"', store.get('info', true), 'The panel on the right with the scores and the rating buttons'), '');
   b += row('Filmstrip', '', sw('data-lay="strip"', store.get('strip', true), 'The thumbnail strip under the image'), '');
-  b += row('Follow the AF box when zoomed', 'L', sw('data-lay="follow"', V.follow, 'While zoomed, re-centre on each new frame\'s AF box (on) or keep the view (off)'), '');
+  b += row('Follow the AF box or subject when zoomed', 'L', sw('data-lay="follow"', V.follow, 'While zoomed, re-centre on each new frame\'s AF box, or on its subject in Subject mode (on), or keep the view (off)'), '');
   b += '<h4>Rating</h4>';
   b += row('Focus bands', 'H', sw('data-set="scores"', S.showScores, 'Hide them to rate blind'), '');
-  b += row('Rating mode', 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button><button data-rmode="mix"${on(S.rmode === 'mix')}>AF+Subject</button></span>`, '');
+  b += row('Rating mode', 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, '');
   b += row('Subject source', 'S', `<span class="seg">${SRCS.map(x => `<button data-src="${x}"${S.src === x ? ' class="on"' : srcOff(x) ? ' class="na"' : ''} title="${esc(srcTip(x))}">${SRC_NAME[x]}</button>`).join('')}</span>`, '');
   b += '<h4>Browser</h4>';
   const ts = store.get('tsize', 170);
   b += row('Thumbnail size', '', `<input id="tsize" type="range" min="110" max="360" value="${ts}"><span class="val">${ts}</span>`, '');
   b += '<h4>Experimental</h4>';
-  const pt = S.parts.can ? 'Find the eye, head and upper body on the YOLO subject (pose models) and let the highest-priority part decide the AF+Subject band where the AF box and the subject disagree. Runs in the detector pass; saved in the viewer config, so it holds for every browser and restart'
+  const pt = S.parts.can ? 'Find the eye, head and upper body on the YOLO subject (pose models) and show how sharp each is (overlay and AF panel); the focus bands do not use them. Runs in the detector pass; saved in the viewer config, so it holds for every browser and restart'
     : 'Cannot run in this viewer: ' + (S.parts.why || 'unknown');
   b += row('Subject parts (eye, head, upper body)<span class="xp">experimental</span>', '',
     `<button class="sw${S.parts.on ? ' on' : ''}" data-parts="${S.parts.on ? 0 : 1}" title="${esc(pt)}"${S.parts.can ? '' : ' disabled'}>${S.parts.on ? 'On' : 'Off'}</button>`, pt);
@@ -2895,8 +2900,8 @@ async function switchParts(on) {
   const [code, j] = await postJSON('/api/parts', { on });
   if (code !== 200 || !j.ok) return toast(j.error || `Subject parts: HTTP ${code}`, true);
   setParts(j);
-  toast(on ? 'Subject parts on (experimental): the detector pass measures them, then the bands update'
-    : 'Subject parts off: the bands update without them');
+  toast(on ? 'Subject parts on (experimental): the detector pass measures them'
+    : 'Subject parts off');
   if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
 }
 function toggleScores() {
@@ -2921,7 +2926,6 @@ function setupUI() {
   $('#t-open').onclick = e => { e.currentTarget.blur(); pickFolder(); };
   $('#t-mbox').onclick = e => { setRating('box'); e.currentTarget.blur(); };
   $('#t-msub').onclick = e => { setRating('sub'); e.currentTarget.blur(); };
-  $('#t-mmix').onclick = e => { setRating('mix'); e.currentTarget.blur(); };
   for (const x of SRCS) $('#t-src-' + x).onclick = e => { setRating(null, x); e.currentTarget.blur(); };
   pickSrc(); modeUI();
   document.addEventListener('click', e => {
@@ -2976,7 +2980,7 @@ function onKey(e) {
     '1': () => rateGrade('sharp'), '2': () => rateGrade('slight'), '3': () => rateGrade('soft'), '4': () => rateGrade('verysoft'),
     '5': () => rateTag('motion'), '6': () => rateTag('wrongpart'), '7': () => rateTag('nosubject'),
     r: bsToggle, R: bsUseThis, v: lvToggle, e: exifCycle,
-    m: () => setRating({ box: 'sub', sub: 'mix', mix: 'box' }[S.rmode]), s: cycleSrc,
+    m: () => setRating(S.rmode === 'sub' ? 'box' : 'sub'), s: cycleSrc,
     Delete: rateClear,
     c: () => cullKeyC(e), C: () => cullKeyC(e),
     Home: () => select(0, true), End: () => select(S.view.length - 1, true),
@@ -2994,8 +2998,8 @@ function onKey(e) {
       ArrowRight: next, ' ': next, ArrowDown: next, ArrowLeft: prev, Backspace: prev, ArrowUp: prev,
       Escape: closeViewer, Enter: closeViewer,
       i: toggleInfo,
-      f: () => { const c = afCenter(curFrame()); if (c) zoomCenter(1, c); },
-      z: () => { if (V.view?.fit) { const c = afCenter(curFrame()); c ? zoomCenter(1, c) : zoomAt(1, cv.width / 2, cv.height / 2); } else { V.view = fitView(cv, curFrame(), V.bmp); render(); } },
+      f: () => { const fr = curFrame(), c = zoomTarget(fr); if (c) { zoomCenter(1, c); V.pend = subjPending(fr) ? fr.file : null; } },
+      z: () => { if (V.view?.fit) { const fr = curFrame(), c = zoomTarget(fr); if (c) { zoomCenter(1, c); V.pend = subjPending(fr) ? fr.file : null; } else zoomAt(1, cv.width / 2, cv.height / 2); } else { V.view = fitView(cv, curFrame(), V.bmp); render(); } },
       x: () => zoomAt(2, cv.width / 2, cv.height / 2),
       '0': () => { V.view = fitView(cv, curFrame(), V.bmp); render(); },
       l: toggleFollow,

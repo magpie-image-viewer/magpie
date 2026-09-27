@@ -27,7 +27,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | `p` | In-focus points overlay on or off. |
 | `e` | EXIF readout in the top-left corner of the image (viewer) and of the preview (browse mode). Cycles off → basic (file, capture time, frame in burst) → shooting (+ focal length, shutter, aperture, ISO, exposure compensation, lens, body) → settings (+ exposure mode, metering, white balance, drive, shutter type, IS, quality, AF mode, area, subject, Servo case, picture style, noise reduction) → off. Remembered. See [USER-GUIDE.md](USER-GUIDE.md#the-exif-readout). |
 | `h` | Show or hide the focus scores (blind rating). |
-| `m` | Rating mode: cycle *AF box*, *Subject*, *AF+Subject* (remembered; see [USER-GUIDE.md](USER-GUIDE.md#rating-mode-and-subject-source)). |
+| `m` | Rating mode: switch between *AF box* and *Subject* (remembered; zoom and follow go to the AF box or the subject with it; see [USER-GUIDE.md](USER-GUIDE.md#rating-mode-and-subject-source)). |
 | `s` | Subject source: the next one of *Camera*, *YOLO*, *Hybrid* that is available (remembered). Greyed sources are skipped. |
 | `1` | Grade *Sharp*: blur at most 1.5 px at 100 % (scale v2; see [USER-GUIDE.md](USER-GUIDE.md#rating-frames)). |
 | `2` | Grade *Slight*: blur 1.5–3 px. |
@@ -39,7 +39,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | Delete | Clear your rating: grade, tags and in-focus point. |
 | `r` | Blur-scale panel on or off (remembered). |
 | `R` (Shift+R) | Use the current frame as the blur reference of its burst, and show the panel. Other bursts keep their own reference. |
-| `v` | Library view on or off: what the C++ sharpness library analysed (the AF box, the subject or the subject near the AF box, by rating mode) and why it scored as it did (see [USER-GUIDE.md](USER-GUIDE.md#the-library-view)). In browse mode it opens the viewer with the view on. Not remembered across reloads. |
+| `v` | Library view on or off: what the C++ sharpness library analysed (the AF box or the subject, by rating mode) and why it scored as it did (see [USER-GUIDE.md](USER-GUIDE.md#the-library-view)). In browse mode it opens the viewer with the view on. Not remembered across reloads. |
 | `c` or `C` | Twice within half a second: copy the current frame into the last used folder, without the dialog (if nothing was copied yet, the dialog opens). Once: open the copy dialog (after half a second). |
 
 ## Browse mode
@@ -65,11 +65,11 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | ← / Backspace / ↑ | Previous frame. |
 | Esc or Enter | Back to browse mode. |
 | `i` | AF panel on or off (remembered). |
-| `f` | 100 % centred on the AF box (or on the in-focus points). |
-| `z` | At fit: 100 % on the AF box, or at the image centre if there is none. When zoomed: back to fit. |
+| `f` | 100 % centred on the AF box (or on the in-focus points); in the Subject mode on the subject box of the active source, or on the AF box when the frame has no subject. |
+| `z` | At fit: 100 % on the same target as `f`, or at the image centre if there is none. When zoomed: back to fit. |
 | `x` | 200 % at the image centre. |
 | `0` | Fit. |
-| `l` | Follow AF on or off: when zoomed, re-centre on each frame's AF box as you move. On by default, remembered. |
+| `l` | Follow on or off: when zoomed, re-centre on each frame's AF box (Subject mode: its subject) as you move, and on a rating-mode or source switch. On by default, remembered. |
 | Click at fit | 100 % at the click point. |
 | Click when zoomed | Fit. |
 | Drag | Pan. A movement of more than 5 px is a drag, not a click. |
@@ -110,10 +110,10 @@ Typing in the name field works normally, including the letter `c`. Keys are igno
 | Control | Action |
 |---|---|
 | *Show* | Filter the grid and filmstrip. See [USER-GUIDE.md](USER-GUIDE.md#filters). |
-| *Rating*: *AF box* / *Subject* / *AF+Subj* | Rating mode. Same as `m`. *AF+Subj* (one band from the AF box and the subject) is a prototype; see [USER-GUIDE.md](USER-GUIDE.md#the-afsubject-mode-prototype). |
+| *Rating*: *AF box* / *Subject* | Rating mode. Same as `m`. |
 | *Source*: *Camera* / *YOLO* / *Hybrid* | Subject source. `s` cycles through them. A greyed, crossed-through button cannot run in this viewer (the tooltip says why); `…` marks a source that is still computing. Below 1600 px window width the group labels *Rating* and *Source* are hidden. |
 | *Scores* | Same as `h`. |
-| *Settings* | Same as `o`: the overlay parts (AF box, points, labels, subject outline, subject parts, rejected tiles, in-focus mark, frame line), the AF box line style and opacity, the EXIF readout, the AF panel, the filmstrip, follow AF, the rating controls, the thumbnail size and the experimental subject-parts switch. See [USER-GUIDE.md](USER-GUIDE.md#settings). |
+| *Settings* | Same as `o`: the overlay parts (AF box, points, labels, subject outline, subject parts, rejected tiles, in-focus mark, frame line), the AF box line style and opacity, the EXIF readout, the AF panel, the filmstrip, follow (AF box or subject), the rating controls, the thumbnail size and the experimental subject-parts switch. See [USER-GUIDE.md](USER-GUIDE.md#settings). |
 | *?* | Same as `?`. Click the help table to close it. |
 
 ## Differences from the built-in help

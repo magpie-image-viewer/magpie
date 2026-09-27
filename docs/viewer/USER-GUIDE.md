@@ -130,7 +130,7 @@ Arrow keys move the selection. Up and down move to the thumbnail visually above 
 
 ![Viewer mode with the AF panel and the filmstrip](img/viewer-mode.png)
 
-The viewer fills the window with the frame, the AF panel on the right (toggle with I) and the filmstrip at the bottom (either can be hidden in [Settings](#settings)). The top-left line (HUD) shows the file, the zoom (`fit` or a percentage), `preview res` while you look at the preview at a zoom it cannot resolve, the position in the list, `follow AF` when zoomed with follow on, and `copied → FOLDER` if the frame was culled. Under it, E shows the [EXIF readout](#the-exif-readout).
+The viewer fills the window with the frame, the AF panel on the right (toggle with I) and the filmstrip at the bottom (either can be hidden in [Settings](#settings)). The top-left line (HUD) shows the file, the zoom (`fit` or a percentage), `preview res` while you look at the preview at a zoom it cannot resolve, the position in the list, `follow AF` (or `follow subject` in the Subject mode) when zoomed with follow on, and `copied → FOLDER` if the frame was culled. Under it, E shows the [EXIF readout](#the-exif-readout).
 
 Images load in two steps (`showFrame`):
 
@@ -148,11 +148,11 @@ The previews of the next and previous frames are prefetched. Holding an arrow ke
 | Drag | Pan (a drag of more than 5 px is not a click). |
 | Mouse wheel | Zoom around the cursor, up to 8x (800 %). |
 | Shift+click (or Alt+click) | Mark the in-focus point of your rating; no zoom, no pan. See [Rating frames](#rating-frames). |
-| F | 100 % centred on the AF box. |
-| Z | At fit: 100 % on the AF box (or the image centre if there is none). When zoomed: back to fit. |
+| F | 100 % centred on the AF box; in the Subject mode on the subject box of the active source (the AF box when the frame has no subject). |
+| Z | At fit: 100 % on the same target as F (or the image centre if there is none). When zoomed: back to fit. |
 | X | 200 % at the image centre. |
 | 0 | Fit. |
-| L | Follow AF on or off. When on (the default) and zoomed in, moving to the next frame re-centres the view on that frame's AF box, so you can step through a burst at 100 % and watch the subject. When off, the view stays where it is. |
+| L | Follow on or off. When on (the default) and zoomed in, moving to the next frame re-centres the view on that frame's AF box, or in the Subject mode on its subject, so you can step through a burst at 100 % and watch the subject. Switching the rating mode or the source re-centres too. When the subject of a frame is still loading, the view starts on the AF box and moves to the subject when it arrives, unless you panned or zoomed meanwhile. When off, the view stays where it is. |
 
 The zoom level is kept from frame to frame.
 
@@ -205,7 +205,7 @@ Press O or click *Settings* in the toolbar to open the settings page (`setRender
 | | *In-focus points* (P) | The AF points the camera reported in focus. |
 | | *Labels* | The text next to the AF box and under the subject: box kind, band, `FROZEN`, the star, `SUBJECT <band>`. |
 | | *Subject outline* | The mask outline (or the dashed box) of the active subject source. |
-| | *Subject parts* | With scores shown: the eye (a dashed box for the second eye), head and upper-body boxes found on the YOLO subject, coloured by how sharp each part is. In the AF+Subject mode the part that decided the band is drawn thicker and labelled with its name and p. Needs *Subject parts* switched on under Experimental (see [The AF+Subject mode](#the-afsubject-mode-prototype)). |
+| | *Subject parts* | With scores shown: the eye (a dashed box for the second eye), head and upper-body boxes found on the YOLO subject, coloured by how sharp each part is. The highest-priority part measured (eye, then head, then upper body) is drawn thicker and labelled with its name and p. Needs *Subject parts* switched on under Experimental. |
 | | *Rejected tiles* | The red hatching of the tiles the Subject band leaves out. |
 | | *Your in-focus mark* | The pink ring set with Shift+click (see [Rating frames](#rating-frames)). |
 | | *Frame line* | The viewer's top-left line (HUD). |
@@ -217,7 +217,7 @@ Press O or click *Settings* in the toolbar to open the settings page (`setRender
 | | *Follow the AF box when zoomed* (L) | See [Zoom and pan](#zoom-and-pan). |
 | Rating | *Focus bands* (H), *Rating mode* (M), *Subject source* (S) | Same as the toolbar controls. |
 | Browser | *Thumbnail size* | Thumbnail width, 110 to 360 px, default 170. |
-| Experimental | *Subject parts (eye, head, upper body)* | Off by default. On: the detector pass finds and measures the subject's parts, and the part decides the AF+Subject band where the AF box and the subject disagree (see [The AF+Subject mode](#the-afsubject-mode-prototype)). Unlike the other entries this is a viewer setting, not a browser one: it is saved in `field/_viewer/config.json` (`parts_experimental`) and holds for every browser and after a restart. Switching it re-scores the open folders; switching it on also runs the parts on the frames that lack them. Greyed out, with the reason in the tooltip, when the stage cannot run in this viewer (no YOLO detector, no onnxruntime, no pose model, or `R52_PARTS=0`). |
+| Experimental | *Subject parts (eye, head, upper body)* | Off by default. On: the detector pass finds and measures the subject's parts, shown in the *Subject parts* overlay and the AF panel's *Parts* line. The focus bands of the page do not use them (they fed the AF+Subject mode, which is gone from the page). Unlike the other entries this is a viewer setting, not a browser one: it is saved in `field/_viewer/config.json` (`parts_experimental`) and holds for every browser and after a restart. Switching it re-scores the open folders; switching it on also runs the parts on the frames that lack them. Greyed out, with the reason in the tooltip, when the stage cannot run in this viewer (no YOLO detector, no onnxruntime, no pose model, or `R52_PARTS=0`). |
 
 ## The AF panel
 
@@ -350,7 +350,7 @@ Two button groups in the toolbar choose the band in use, and the choice is remem
 
 | Group | Buttons | Key | Meaning |
 |---|---|---|---|
-| Rating | *AF box*, *Subject*, *AF+Subj* | M (cycles) | *AF box*: the subject inside the AF box (the rating described above). *Subject*: all of the subject, without the parts something else crosses. *AF+Subj*: a prototype, see [The AF+Subject mode (prototype)](#the-afsubject-mode-prototype). |
+| Rating | *AF box*, *Subject* | M (switches) | *AF box*: the subject inside the AF box (the rating described above). *Subject*: all of the subject, without the parts something else crosses. The mode also sets what zoom (F, Z) and follow (L) centre on: the AF box, or the subject. |
 | Source | *Camera*, *YOLO*, *Hybrid* | S (cycles) | Where the subject comes from. |
 
 The subject sources:
@@ -386,26 +386,9 @@ When you switch, the thumbnails, the stars and the best frame of each burst, the
 
 The Subject mode does not replace the AF-box mode. Use it on frames whose AF box lagged: of the 8 frames you rated sharp where the box sat off the subject, at least one source's Subject band recovers 5 (Camera 4, Hybrid 3, YOLO 2). The AF panel line *AF box: X · Subject: Y (box lagged)* points at such frames. Hybrid's Subject band catches the most frames you tagged *Wrong part in focus* (92 %). A known exception: on R52_6465 (an in-focus leaf in front of a soft subject) YOLO's AF-box band says *likely*, because the detector's mask includes the leaf; the Camera and Hybrid AF-box bands say *wrong part*, and the Subject bands of all three sources say *soft*. Details, intervals and speed: [FOCUS-MODEL.md](FOCUS-MODEL.md#subject-mode-and-subject-sources).
 
-### The AF+Subject mode (prototype)
+### Subject parts (experimental)
 
-The AF+Subject mode asks one question: is the subject sharp where it matters? It combines two measurements that the other modes already make: the AF box alone (the library's contrast model on the box, without the subject stage), and the whole subject (the Subject band of the active source). It also looks at where the AF box sits on the subject: on it when at least 25 % of the box lies on the subject's mask, or, without a mask, when the centres are at most half a box size apart. One rule table then picks the band:
-
-| Case | Band |
-|---|---|
-| The AF box and the subject agree | Both pass: *sharp* when both say *sharp*, else *likely*. Both fail: *soft* when either says *soft*, else *unsure*. |
-| The AF box is soft, the subject is sharp, and the box is off the subject | The subject's band: the AF box lagged. |
-| The AF box and the subject disagree, and the box is on the subject | With *Subject parts* on (experimental, [Settings](#settings)): the band of the subject's most important part that could be measured, in Canon's order: eye, then head, then upper body, then body. With the parts off (the default) or without part measurements: the AF-box band. |
-| The AF box is sharp, the subject is soft, and the box is off the subject | *Wrong part*. |
-| No subject, or the subject has no crisp edge | The AF-box band. |
-| Nothing measurable in the AF box | The Subject band. |
-
-The AF panel names the case that decided the band (and the part, when a part decided), a *Parts* line lists the p of each part that was measured, the *Subject parts* overlay ([Settings](#settings)) draws the part boxes, and the source table in the big panel has an *AF+Subj* column. The filter *AF box and subject disagree* shows the frames where the table had to settle a disagreement (the lag, part, on-subject and off-subject cases): rate those first when you check the mode.
-
-This is a prototype. The 25 % and half-box thresholds are not fitted yet. On the 219 frames you rated in park1 and field0925, the combined band was right about sharp or not on 83 % (Camera), 86 % (YOLO) and 87 % (Hybrid) of the frames, against 80 %, 85 % and 85 % for the AF-box mode. These numbers are measured on the frames the coefficients were fitted on, so they are optimistic.
-
-**The parts.** The parts stage is experimental and off by default; switch it on under *Experimental* in [Settings](#settings). A pose model finds the parts on the YOLO subject: YOLO11s-pose for people, RTMPose-m (trained on AP-10K) for animals and birds. There is no bird keypoint model under a permissive licence; on birds, the AP-10K eye lands on the head in most side and front views, but it fails on flight poses and views from behind, and then a lower level (upper body or body) decides. The person and mammal paths have not been checked against rated frames yet. The stage runs in the detector pool after YOLO, at about 12 ms of wall time per frame on 16 workers, and only when the two model files are present (`python3 launch.py --get-models` gets them together with the detector models, or `tools/parts_models.py` on its own; see [DETECTOR.md](../getting-started/DETECTOR.md) and [CONFIGURATION.md](../getting-started/CONFIGURATION.md)). The YOLO11s-pose weights are AGPL-3.0 like the detector. The AP-10K annotations are for non-commercial use, which fits r52 as a non-commercial project; see [NOTICE](../../NOTICE). With the provisional coefficients the part verdict does not beat the AF-box fallback yet on the on-subject frames; your ratings of which part is sharp are what it needs next.
-
-The [library view](#the-library-view) shows the measurement that decided: the subject for the lag and no-box cases, the AF box for the no-subject cases, and otherwise the part of the subject's mask within 160 px of the AF box.
+The parts stage is experimental and off by default; switch it on under *Experimental* in [Settings](#settings). A pose model finds the parts on the YOLO subject: YOLO11s-pose for people, RTMPose-m (trained on AP-10K) for animals and birds. There is no bird keypoint model under a permissive licence; on birds, the AP-10K eye lands on the head in most side and front views, but it fails on flight poses and views from behind, and then only a lower level (upper body or body) is found. The person and mammal paths have not been checked against rated frames yet. The stage runs in the detector pool after YOLO, at about 12 ms of wall time per frame on 16 workers, and only when the two model files are present (`python3 launch.py --get-models` gets them together with the detector models, or `tools/parts_models.py` on its own; see [DETECTOR.md](../getting-started/DETECTOR.md) and [CONFIGURATION.md](../getting-started/CONFIGURATION.md)). The YOLO11s-pose weights are AGPL-3.0 like the detector. The AP-10K annotations are for non-commercial use, which fits r52 as a non-commercial project; see [NOTICE](../../NOTICE). The parts are shown only (the *Subject parts* overlay and the AF panel's *Parts* line); no focus band on the page uses them.
 
 ## Best of burst and burst headers
 
@@ -444,7 +427,6 @@ The *Show* list in the toolbar filters the grid and the filmstrip (`passes`). Fi
 | Band: soft / no edge | *soft* and *no edge*. |
 | Band: wrong part sharp | *wrong part*. |
 | Band: no subject found (Subject) | *no subject found*: in the Subject rating mode, the source found no subject. |
-| AF box and subject disagree | In the AF+Subject rating mode: frames where the AF box and the subject disagreed and the rule table decided (see [The AF+Subject mode](#the-afsubject-mode-prototype)). |
 | Lost (no box) | *lost*. |
 | Frozen box | Frames with a frozen box. |
 | My ratings: rated | Frames you have rated. |
@@ -617,9 +599,7 @@ Move the mouse over the crop to read the image position, the tile under the curs
 
 [FOCUS-MODEL.md](FOCUS-MODEL.md#reading-the-library-view) explains how to read the view.
 
-**Subject mode.** In the Subject rating mode, the view analyses the subject of the active source instead of the AF box (`GET /api/libview?…&mode=subject&src=…`). The header says *Library view · Subject Camera* (or YOLO, Hybrid); the tiles are those of the subject's mask, the rejected ones are hatched in red (in the all-grids view a spot is hatched when at least half of the tiles covering it were rejected), and the explanation column says how many of the tiles were rejected. The *Edge steepness* medians there are over the kept tiles. Press M to go on to the AF+Subject view.
-
-**AF+Subject mode.** In the AF+Subject rating mode the view follows the case that decided the frame's band: the subject (`mode=subject`) when the AF box lagged or had nothing to measure, the AF box (`mode=box`) when there is no measurable subject, and otherwise the part of the subject's mask within 160 px of the AF box (`mode=afsub`), with the AF box drawn in yellow over the clipped mask. The afsub score uses the Subject-mode coefficients; it is an illustration, not the stored band.
+**Subject mode.** In the Subject rating mode, the view analyses the subject of the active source instead of the AF box (`GET /api/libview?…&mode=subject&src=…`). The header says *Library view · Subject Camera* (or YOLO, Hybrid); the tiles are those of the subject's mask, the rejected ones are hatched in red (in the all-grids view a spot is hatched when at least half of the tiles covering it were rejected), and the explanation column says how many of the tiles were rejected. The *Edge steepness* medians there are over the kept tiles. Press M to go back to the AF-box view.
 
 **Fallback.** The view is never left empty when another view can be shown. When the asked view has nothing to show, the server tries the next one and the page says so: a message at the bottom of the screen when the fallback starts or ends (once per change, not on every frame of a run of such frames), an orange *fallback* badge in the header with the reason as its tooltip, and a note in the explanation column. The order is:
 
@@ -627,7 +607,6 @@ Move the mouse over the crop to read the image position, the tile under the curs
 |---|---|
 | AF box | Subject of the active source, then the frame centre |
 | Subject | AF box, then the frame centre |
-| AF+Subject | Subject, then AF box, then the frame centre (when the source found no subject: AF box first) |
 
 Some frames have an AF box of 0 x 0 px: Canon writes one when it had no AF area on that frame, for example for a frame or two while tracking drops and picks up the subject again. The library view treats such a box as missing and falls back, with the reason *the camera recorded no AF area on this frame*. Frames with in-focus points only and no single AF box are shown as *AF points*: the library measures the bounding box of the in-focus points. The frame's band does not come from that measurement. The last fallback, *Frame centre*, measures a 1024 px square at the image centre; it shows only whether the frame has sharp detail there, not whether the subject is in focus. The view is still empty when the frame is not analysed yet, while scores are hidden, and when the library or its debug API is missing.
 

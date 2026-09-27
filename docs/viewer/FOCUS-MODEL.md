@@ -651,6 +651,8 @@ Earlier measurements (before `m3`, `h2` and `s2`):
 
 ## AF+Subject mode
 
+The viewer page no longer offers this mode (removed on 2026-09-27: it did not work well in use). The server still computes the bands, so the rating file keeps its nine band columns and older rows stay readable; the page and the library view use only the AF-box and Subject bands.
+
 The AF+Subject mode (`cppmodel.combine`, bands `mix.<source>`) gives one band per source from measurements the other two modes already have. There is no new image measurement for it:
 
 - the AF box alone: `cppmodel.box_band(r)`, the contrast model on the `lib_*` features, without the subject stage of `classify_row`;

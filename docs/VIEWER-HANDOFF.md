@@ -277,7 +277,7 @@ This replaces the single cull root of the 2026-09-25 culling update. Details: [U
 
 ## Update (2026-09-27): AF+Subject prototype, library-view fallback, per-burst blur reference
 
-Details: [USER-GUIDE, The AF+Subject mode](viewer/USER-GUIDE.md#the-afsubject-mode-prototype), [The library view](viewer/USER-GUIDE.md#the-library-view), [The blur-scale panel](viewer/USER-GUIDE.md#the-blur-scale-panel).
+Details: [FOCUS-MODEL, AF+Subject mode](viewer/FOCUS-MODEL.md#afsubject-mode) (the USER-GUIDE section was removed with the mode), [The library view](viewer/USER-GUIDE.md#the-library-view), [The blur-scale panel](viewer/USER-GUIDE.md#the-blur-scale-panel).
 
 - **AF+Subject rating mode (prototype).** A third rating mode (`S.rmode = 'mix'`, toolbar *AF+Subj*, M cycles three modes). The library view measures the source's mask clipped to the AF box ± 160 px (`libview.analyse_subject(..., afsub=True)`, `AFSUB_PAD`); the occluder exclusion still runs on the full mask, and the score uses the Subject coefficients. There is no analysis-pass feature or stored band for it: the grid, stars and filters use the AF-box band on single-box frames and the Subject band elsewhere (`bandKey(f)` in the page). Ratings record `mode = mix`.
 - **Library-view fallback.** `GET /api/libview` walks a chain per asked mode and returns `asked`, `mode` and `fallback {to, why}`; the frame centre (1024 px square, `libview.CENTRE_SIDE`, `mode=centre`) is the last step, so the view is empty only when the frame is not analysed, scores are hidden or the library is missing. Multi-point frames are measured on their in-focus points' bounding box (`libview.points_box`, reply `points: true`). The page shows a toast once per change (`LV.fb`), an orange badge and a note.
@@ -286,7 +286,7 @@ Details: [USER-GUIDE, The AF+Subject mode](viewer/USER-GUIDE.md#the-afsubject-mo
 
 ## Update (2026-09-27): AF+Subject combined band
 
-Details: [FOCUS-MODEL, AF+Subject mode](viewer/FOCUS-MODEL.md#afsubject-mode), [USER-GUIDE, The AF+Subject mode](viewer/USER-GUIDE.md#the-afsubject-mode-prototype).
+Details: [FOCUS-MODEL, AF+Subject mode](viewer/FOCUS-MODEL.md#afsubject-mode) (the USER-GUIDE section was removed with the mode).
 
 - **Stored band.** The AF+Subject mode now has its own band per source (`mix.camera`, `mix.yolo`, `mix.hybrid`; `cppmodel.BAND_KEYS` has nine keys). `cppmodel.combine(r, box, sub, src, full)` applies the rule table agreed with the user: agree, lag, part (Canon's order eye, head, upper body, body, through `field/parts.part_verdict` when that module exists), onsub, offsub, nosub, nobox, none. `af_viewer.source_bands` stores the case as `c_mix.<source>`; `Store.score` appends it as `bands['mix.<source>'][4]`. Ratings gain `band_mix.*` / `p_mix.*` (the header of an existing file is extended, rows untouched).
 - **Page.** `bandKey` is now simply the mode and source. The AF panel names the deciding case (and part). The big panel's source table has an *AF+Subj* column, and there is a *Parts* line when `pt_*` columns exist. A new filter, *AF box and subject disagree* (`boxsub`), selects the lag, part, onsub and offsub cases. The library view picks subject, box or afsub by case (`lvMixMode`).
@@ -304,6 +304,13 @@ Details: [FOCUS-MODEL, Subject parts](viewer/FOCUS-MODEL.md#subject-parts-eye-he
 - **Cost.** field0925, 3,395 frames with a subject box, 16 workers of 1 thread: 39.4 s, 11.6 ms of wall time per frame (pose 132 ms, part measurement 37 ms per frame in a worker).
 - **Tested.** `cppmodel_src_test.py` passes. Scratch viewer on field0925 with the subagent's parts journal: part.eye 203 / 206 / 162, part.upper 69 / 83 / 49, part.body 80 / 70 / 65 frames (Camera / YOLO / Hybrid); onsub down to 7–13. `subject_cpu_test.py` fails its two Hybrid checks (3 of 36 masks differ from the stored `run.py --seed yolo` masks) on main before the merge too; not caused by this change, not investigated.
 - **Not validated.** People and mammals (field0925 is birds only); bird flight poses and back views.
+
+## Update (2026-09-27): zoom follows the rating mode; AF+Subject removed from the page
+
+- **Zoom and follow.** In the Subject mode, F, Z (at fit) and follow (L) centre on the subject box of the active source (`zoomTarget`: `/api/subject` box, else the YOLO `subj_box`), and on the AF box when the frame has no subject. The AF-box mode keeps the AF box. Switching the rating mode or the source re-centres a zoomed, following view. When the subject is still loading, the view starts on the AF box and `subjFetch` moves it when the data arrives (`V.pend`), unless the user panned or zoomed. The HUD says `follow subject` in the Subject mode.
+- **AF+Subject removed from the page.** The user found it did not work well. Gone: the toolbar button, the third step of M (now a switch between the two modes), the Settings button, the *AF box and subject disagree* filter, the AF panel's case note, the *AF+Subj* column of the source table and the `mode=afsub` library-view request. A stored `rmode = 'mix'` reads as the AF-box mode. The *Subject parts* overlay now labels the highest-priority part measured instead of the deciding part.
+- **Kept on the server.** `cppmodel.combine`, the `mix.<source>` bands and `mode=afsub` in `/api/libview` stay, so `ratings_user.csv` keeps its nine band columns and older rows stay valid.
+- **Tested.** Inline script parses (`node --check`); headless Chrome on a scratch server (6 park1 frames, Camera source): no page exceptions, the view centres on the AF box in the AF-box mode and on the subject box in the Subject mode, M re-centres, follow tracks from frame to frame, the Settings page and the library view work.
 
 ## State: working, tested, running
 
