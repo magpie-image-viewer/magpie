@@ -24,7 +24,7 @@ This page describes how `af_viewer.py` and `viewer/index.html` work, as of commi
 
 ```
 browser (viewer/index.html, one file: HTML + CSS + JS)
-   |  GET /, /api/*  (JSON, JPEG, PNG)    POST /api/rate, /api/cull, /api/cull/root, /api/cursor, /api/scale/*, /api/root/*
+   |  GET /, /api/*  (JSON, JPEG, PNG)    POST /api/rate, /api/cull, /api/cull/pick, /api/cull/forget, /api/cursor, /api/scale/*, /api/root/*
    v
 af_viewer.py  ThreadingHTTPServer, handler H (HTTP/1.1)
    |-- Store     folder tree, analysis state per folder, frame cache, scoring
@@ -38,7 +38,7 @@ af_viewer.py  ThreadingHTTPServer, handler H (HTTP/1.1)
    |     '-- Journal  append-only detector results (subject.jsonl)
    |-- Ratings   append-only ratings CSV (--ratings)
    |-- BlurScale reference choice, swatch PNGs (LRU), pixel pitch, focus miss (field/blurscale.py)
-   |-- Cull      cull root, copies, culls.csv, config.json
+   |-- Cull      copy-folder list, copies, culls.csv, config.json
    |-- LIBVIEW   library-view results of the last 6 frames (field/libview.py, the library's debug call)
    '-- LRU       THUMBS (6000 thumbnails), PRVWS (300 previews)
 ```
@@ -245,7 +245,7 @@ All under `field/_viewer/` in the repository (or the `--state-dir` folder), exce
 | `subject.jsonl` | `Journal.add` | no |
 | `ratings_user.csv` (or `--ratings`) | `Ratings.add` | yes (the user's ratings) |
 | `culls.csv` | `Cull.log` | no |
-| `config.json` | `save_config` (from `Cull.set_root`, `BlurScale.save` and `main`) | no |
+| `config.json` | `save_config` (through `update_config` from `Cull.remember`, `Cull.forget` and `BlurScale.save`, and from `main`) | no |
 
 ### Ratings CSV
 
@@ -311,13 +311,13 @@ At startup, the `copied` and `already` rows are read back to rebuild the `C` bad
 
 A JSON object with these keys, all optional:
 
-- `cull_root`: the resolved absolute path of the cull root, written by `Cull.set_root` (from `--cull-root` or `POST /api/cull/root`);
+- `cull_recent`: the copy folders of the C dialog, most recently used first, at most 20 (`CULL_RECENT`), written by `Cull.remember` after each copy and by `Cull.forget`. Once saved, it is used as it is, so a folder removed from it stays removed. Until then, `Cull` builds the list from the destinations in `culls.csv` and the subfolders of `cull_root`, the single cull root that older versions saved; `cull_root` is not read once `cull_recent` exists;
 - `det_mode`: saved when `--det-mode` is given;
 - `box_backend`: saved when `--box-backend` is given (`--detector` is not saved);
 - `blur_source`: `auto` (a sharp frame of the folder) or `pattern`, from the blur-scale panel (`POST /api/scale/config`);
 - `blur_pattern`: `star`, `text`, `lines` or `texture`, the pattern used when `blur_source` is `pattern` and as the fallback when a folder has no sharp frame (default `star`);
 - `blur_ref`: `{folder path: frame path}`, the reference frame you chose per folder (`POST /api/scale/ref`);
-- `roots_recent`: the last 4 folders opened with *Open folder…* (`POST /api/root/pick` or `/api/root/add`), newest first. When the viewer starts without a `ROOT`, it browses these folders; a folder that is gone or that holds the cull root is skipped, and with none left the page asks for a folder;
+- `roots_recent`: the last 4 folders opened with *Open folder…* (`POST /api/root/pick` or `/api/root/add`), newest first. When the viewer starts without a `ROOT`, it browses these folders; a folder that is gone is skipped, and with none left the page asks for a folder;
 - `blur_limits`: three increasing numbers in px, at most 28, overriding the grade limits `blurscale.LIMITS_PX` (`[1.5, 3, 6]`). Not set by the page; edit the file and restart the viewer. The page's help note keeps the default numbers.
 
 It is written with the same temporary-file-and-rename method (`save_config`).
@@ -337,8 +337,8 @@ All paths in query strings and bodies are absolute file-system paths. A path is 
 | `GET /api/scale/swatch` | `ref` = frame path or `pattern:NAME`; `s` = size (32–256); `d` = disc diameter in px (0–28); `k` = cache tag | PNG swatch, `Cache-Control: private, max-age=3600` (the URL from `/api/scale` carries a tag of the reference file's signature) | 400 bad size, diameter or pattern; 403 not under a root; 404 the frame has no AF box |
 | `POST /api/scale/ref` | JSON `{d, p}`, at most 4096 bytes | `{ok, ref}`. Frame `p` becomes the blur reference of folder `d`; `p` empty or null goes back to the automatic choice. | 413; 400 bad JSON, folder or frame |
 | `POST /api/scale/config` | JSON `{source, pattern}`, at most 4096 bytes | `{ok}`. `source` is `auto` or `pattern`, `pattern` one of `star`, `text`, `lines`, `texture` | 413; 400 bad JSON, source or pattern |
-| `GET /api/cull/folders` | | `{root, exists, free, folders: [{name, n, used, mtime}], last}` | the `CullError` code (for example 403) with `error` in the body |
-| `GET /api/culls` | `d` (optional) | `{root, exists, free, files}`: `files` maps each file name in `d` to its copy folders (all paths when `d` is omitted) | 403 |
+| `GET /api/cull/folders` | | `{folders: [{path, name, parent, exists, n, free, used, blocked}], last, local}`: the list in order, with each folder's file count, free space, last copy time and, when it resolves inside a root, the reason it is refused; `last` is the last used folder or null; `local` says whether the client may choose new folders | |
+| `GET /api/culls` | `d` (optional) | `{files}`: `files` maps each file name in `d` to its copy folders (all paths when `d` is omitted) | 403 |
 | `GET /api/subject` | `p` = file | `{file, sources: {SOURCE: {conf, box, off, zone, outline, fallback, current}}}` for every source computed on the frame: confidence, subject box, AF-box offset, the Subject mode's zone (image pixels), the packed mask's outline as segments `[x0, y0, x1, y1]`, Hybrid's fallback flag, and whether the result is current | 403 |
 | `GET /api/libview` | `p` = file; `blind` = `1` while the scores are hidden; `mode=subject&src=SOURCE` for the Subject mode on that source's mask | What the C++ library measured in the frame's AF box (see [Library view](#library-view)): `{file, key, backend, cached, isa, library, img, af_box, region, box, noise, steep, ob, features, score, stored, ms, layers, urls}`; `{unavailable, backend, retry}` or `{unavailable, backend, library}` when there is no view; `{unavailable, blind, backend}` with `blind=1` | 403 not under a root |
 | `GET /api/libview/img` | `p`; `l` = layer (`crop`, `grain`, `edges_c`, `edges_n`, `points`); `k` = key from `/api/libview` | PNG layer, `Cache-Control: private, max-age=3600` | 400 unknown layer; 403; 404 the file changed (key) or no view |
@@ -346,11 +346,12 @@ All paths in query strings and bodies are absolute file-system paths. A path is 
 | `GET /api/prvw` | `p` | JPEG preview, about 1620 px | 403 |
 | `GET /api/full` | `p` | Full-size embedded JPEG | 403 |
 | `POST /api/rate` | JSON `{p, grade, tags, focus, shown, mode, source}` (`parse_rating`; `mode` `box` or `sub` and `source` are the page's rating mode and subject source, recorded in the CSV): `grade` empty or one grade key, `tags` a list of tag keys (any order, duplicates dropped), `focus` `[x, y]` inside the frame or `null`; no grade and no tag clears the rating. The single form `{p, rating, shown}` of older pages is still accepted (a grade or a tag). At most 4096 bytes | `{ok, file, rating, grade, tags, focus}` | 413 too large; 400 bad JSON, bad path, unknown grade or tag, bad focus point or a point outside the frame |
-| `POST /api/cull` | JSON `{path, dest, new}`, at most 8192 bytes | `{status: copied or already, file, dest, dest_path, size, ok}` | 413; 400 bad JSON or folder name; 403 not a frame of a loaded folder, or the folder resolves outside the cull root or inside a root; 404 folder missing; 409 a different file exists; 503 no cull root; 507 not enough space; 500 other I/O errors |
+| `POST /api/cull` | JSON `{path, dest, new, near}` or `{path, last: true}`, at most 8192 bytes. Without `new`, `dest` must be a folder of the list. With `new`, `dest` is an absolute path (`~` expanded) or one plain name for a folder next to `near` (a folder of the list); a missing folder is created, one level only. `last` copies into the last used folder (C C). | `{status: copied or already, file, dest, dest_path, size, ok}`; the folder moves to the top of the list | 413; 400 bad JSON, folder name, or a plain name without `near`; 403 not a frame of a loaded folder, `new` from a client that is not loopback, or the folder resolves inside a root; 404 folder or parent missing, or `dest` not in the list; 409 a different file exists; 412 `last` with nothing copied yet; 507 not enough space; 500 other I/O errors |
 | `POST /api/cursor` | JSON `{d, file}`, at most 4096 bytes | `{ok}`. The detector pass continues from frame `file` of folder `d`, which becomes the target. | 413; 400 bad JSON, folder or file |
-| `POST /api/cull/root` | JSON `{root}` | `{root, exists, free, ok}` | 400 not absolute; 404 not found; 403 inside a browsed root; 409 already set |
-| `POST /api/root/pick` | JSON `{start}` (a folder under a root to start the dialog in, optional), at most 8192 bytes | Shows a folder dialog on the server's desktop (`pick_folder`: `osascript` on macOS, a PowerShell `FolderBrowserDialog` on Windows, `zenity` then `kdialog` on Linux, else tkinter) and adds the chosen folder as a root: `{ok, root, roots, open}`, where `open` is the shallowest folder at or under the chosen one that holds frames (`Store.first_frames`, under the tree budget), else the chosen folder; `{ok: false, cancelled: true}` when the dialog is cancelled. The folder is saved in `roots_recent`. | 403 not a loopback client; 409 a dialog is already open, or the cull root lies inside the folder; 501 no dialog program works; 413; 400 bad JSON |
-| `POST /api/root/add` | JSON `{root}` (an absolute path, `~` expanded), at most 8192 bytes | Adds the folder as a root, like `/api/root/pick` without the dialog; the page uses it after a 501. `{ok, root, roots, open}` | 403 not a loopback client; 400 not absolute; 404 not a folder; 409 the cull root lies inside the folder; 413 |
+| `POST /api/cull/pick` | JSON `{start}` (optional absolute folder to start in), at most 8192 bytes | Shows the folder dialog (`pick_folder`) on the server's desktop, starting in `start` or next to the last used folder: `{ok, cancelled, path}`. Nothing is copied; the page then posts `/api/cull` with `new`. | 403 not a loopback client; 409 a dialog is already open; 501 no dialog program works |
+| `POST /api/cull/forget` | JSON `{dest}` | Removes the folder from the list; the folder is not touched. `{ok, …}` | 404 not in the list |
+| `POST /api/root/pick` | JSON `{start}` (a folder under a root to start the dialog in, optional), at most 8192 bytes | Shows a folder dialog on the server's desktop (`pick_folder`: `osascript` on macOS, a PowerShell `FolderBrowserDialog` on Windows, `zenity` then `kdialog` on Linux, else tkinter) and adds the chosen folder as a root: `{ok, root, roots, open}`, where `open` is the shallowest folder at or under the chosen one that holds frames (`Store.first_frames`, under the tree budget), else the chosen folder; `{ok: false, cancelled: true}` when the dialog is cancelled. The folder is saved in `roots_recent`. | 403 not a loopback client; 409 a dialog is already open; 501 no dialog program works; 413; 400 bad JSON |
+| `POST /api/root/add` | JSON `{root}` (an absolute path, `~` expanded), at most 8192 bytes | Adds the folder as a root, like `/api/root/pick` without the dialog; the page uses it after a 501. `{ok, root, roots, open}` | 403 not a loopback client; 400 not absolute; 404 not a folder; 413 |
 
 Anything else returns 404. An unexpected exception returns 500 with the exception type and message.
 
@@ -380,7 +381,7 @@ Main functions:
 - `stripLayout`, `stripRender` and `drawStrip` build the filmstrip.
 - `rateGrade`, `rateTag`, `rateClear` and `rateFocus` change the current frame's rating (`rateState`: grade, tags, focus point) and `saveRating` posts it, one request at a time (`rateQ`), rolling back on failure; `rateOf` gives the label, colour, tag letters and badge HTML of a rating, with `(v1)` for older rows; `focusClass` is the question a rating answers (a tag, else the grade), used by `disagree`; `imagePt` maps a canvas point to image pixels for the in-focus point, and `drawFrame` draws the point.
 - `bsUpdate`, `bsRender`, `bsDof`, `bsPlace`, `bsUseThis`, `bsAuto`, `bsSource` and `setupBlurScale` run the blur-scale panel.
-- `cullOpen`, `cullKey`, `cullCopy` and `cullSetRoot` run the copy dialog.
+- `cullKeyC` tells C C from C: the first C takes the frame and starts a 500 ms timer (`CULL_DOUBLE_MS`); a second C before it fires calls `cullQuick` (`/api/cull` with `last`, the dialog on a 412), otherwise the timer calls `cullOpen`. `cullOpen`, `cullDraw`, `cullKey`, `cullCopy`, `cullBrowse` and `cullForget` run the copy dialog; `cullDone` updates the badges and shows the message.
 - `lvToggle`, `lvUpdate` (debounced: it asks 120 ms after the last frame change, so fast navigation sends one request), `lvFetchLayers`, `lvRender`, `lvSide`, `lvFitSide`, `lvDraw`, `lvLayers`, `lvDrawOn` and `lvHover` run the library view. `lvLayers` draws in region pixels; `lvDraw` puts it under the panel's transform (100 % or scaled down to fit, rotated like the frame), and `lvDrawOn` under `drawFrame`'s image transform (`opts.lib`), so the layers stay registered through zoom, pan and rotation. `lvHelp` fills the help card (`LV_HELP`, the *?* button, `LV.help`, not remembered) once and fits it like the column: a smaller font, never a scroll bar. `lvFitSide` turns the explanation column into two columns, then a smaller font, when it is taller than the window (in a view narrower than 900 px the smaller font comes first). Side by side, `lvLayout` sets the stage's `--lvw` (the view's width, `clamp(360px, w, 100% − 240px)`) and its `lvsplit` class, which narrows `#vcanvas` to the rest; `lvRelaid` refits the main image when the split turns on or off or the divider moves.
 - `onKey` handles the keyboard.
 
@@ -390,18 +391,19 @@ Images are fetched as blobs through `fetchBlob`, with an in-page LRU per kind (1
 
 The viewer is a single-user tool for a trusted machine or home network. Its guarantees:
 
-- **Raws are read-only.** No code path writes, renames or deletes under a root. Files are opened read-only. The cull root and every cull destination are refused if they resolve inside a root. The comparison uses `realpath` on both sides, so symbolic links cannot get around it.
+- **Raws are read-only.** No code path writes, renames or deletes under a root. Files are opened read-only. Every copy destination, and the parent of a new one, is refused if it resolves inside a root. The comparison uses `realpath` on both sides, so symbolic links cannot get around it.
 - **Path confinement.** Every path from the client goes through `Store.allowed`: absolute, no NUL byte, normalised, under a root, a frame extension, an existing file (or folder for `d`). Culling additionally requires the path to be in the file list of a folder the viewer has loaded.
-- **Copies cannot overwrite.** The target is opened with `open(target, 'xb')` (exclusive create), and existing names are checked first. Destination names are one path component, checked by `safe_name` for new folders. `realpath` must stay inside the cull root.
-- **The cull root is never created.** An unmounted drive therefore cannot turn into a folder on the system disk. Only one level of subfolder is created, inside an existing root.
+- **Copies cannot overwrite.** The target is opened with `open(target, 'xb')` (exclusive create), and existing names are checked first. The last component of a new folder is checked by `safe_name`.
+- **Only one folder level is created.** A new copy folder's parent must exist, so an unmounted drive cannot turn into a folder tree on the system disk. A folder of the list that is missing is not recreated.
 - **Request size limits.** 4096 bytes for ratings, 8192 for cull and root requests.
-- **Cross-site requests.** `H.cross_site` refuses a POST whose `Content-Type` is not `application/json`, and one whose `Origin` header (when the browser sends one) does not name this server. A page on another site cannot send a JSON request without a CORS preflight, which the server never answers, so it cannot add ratings, trigger copies or add roots.
-- **New roots only from this computer.** `POST /api/root/pick` and `/api/root/add` answer only a loopback client (`H.local`), because a root makes every CR3 and JPG under it readable. A folder that holds the cull root is refused. `Store.add_root` merges nested roots: a folder inside a root adds nothing, and roots inside a new folder are replaced by it. Without a `ROOT`, the viewer binds to `127.0.0.1` unless `--host` says otherwise.
+- **Cross-site requests.** `H.cross_site` refuses a POST whose `Content-Type` is not `application/json`, and one whose `Origin` header (when the browser sends one) does not name this server. A page on another site cannot send a JSON request without a CORS preflight, which the server never answers, so it cannot add ratings, trigger copies, add roots or add copy folders.
+- **New roots only from this computer.** `POST /api/root/pick` and `/api/root/add` answer only a loopback client (`H.local`), because a root makes every CR3 and JPG under it readable. `Store.add_root` merges nested roots: a folder inside a root adds nothing, and roots inside a new folder are replaced by it. Without a `ROOT`, the viewer binds to `127.0.0.1` unless `--host` says otherwise.
+- **New copy folders only from this computer.** `POST /api/cull/pick` and `POST /api/cull` with `new` answer only a loopback client, because a new folder can be anywhere on the disks. Other clients can copy only into folders already in the list.
 - **Output encoding.** JSON is written with `allow_nan=False`. The page passes file names, folder names, metadata strings and error messages through `esc` before it inserts them into HTML.
 
 What it does not protect against:
 
-- **No authentication or TLS.** On `--host 0.0.0.0` (the default when roots are given), anyone who can reach the port can read every frame under the roots, add ratings, and copy frames into the cull root. When no cull root is set, they can also set one to any existing folder outside the roots. The server prints a warning at startup.
+- **No authentication or TLS.** On `--host 0.0.0.0` (the default when roots are given), anyone who can reach the port can read every frame under the roots, add ratings, and copy frames into the folders already in the copy list. The server prints a warning at startup.
 
 ## Performance notes
 
@@ -434,7 +436,6 @@ The viewer is developed on Linux. It has not been tested on Windows. The code ha
 - **Names and paths.**
   - Cull folder names are checked against Windows rules (reserved names, forbidden characters, trailing dot or space) on every platform.
   - Path comparisons use `os.path.normcase`.
-  - Destinations with a drive letter are refused.
   - The page joins folder and file with `/`, which `os.path.abspath` normalises on Windows.
 - **Compiled libraries.** Every compiled part is optional and found per platform (`.so`, `.dylib`, `.dll`, also under `build/Release/` for MSVC): without `libsharp` the box backend falls back to `python`, without `libr52fb` to `numpy`, and without `libr52fa` the numpy code runs. On Windows, `libsharp` is `sharp.dll` (or `libsharp.dll`) in `R52_SHARPLIB` or in `..\r52-sharplib\build\Release`. None of these paths uses a POSIX-only call. `fastframe.tune_malloc` (glibc `mallopt`) is Linux-only, opt-in and not on the default path.
 - **Process pool.** `ProcessPoolExecutor` uses spawn on Windows and macOS. `af_viewer.py` has the needed `if __name__ == '__main__'` guard.

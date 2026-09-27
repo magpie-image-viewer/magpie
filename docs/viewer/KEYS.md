@@ -40,7 +40,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | `r` | Blur-scale panel on or off (remembered). |
 | `R` (Shift+R) | Use the current frame as the blur reference of this folder, and show the panel. |
 | `v` | Library view on or off: what the C++ sharpness library analysed in the AF box and why it scored as it did (see [USER-GUIDE.md](USER-GUIDE.md#the-library-view)). In browse mode it opens the viewer with the view on. Not remembered across reloads. |
-| `c` or `C` | Open the copy dialog for the current frame. |
+| `c` or `C` | Twice within half a second: copy the current frame into the last used folder, without the dialog (if nothing was copied yet, the dialog opens). Once: open the copy dialog (after half a second). |
 
 ## Browse mode
 
@@ -90,12 +90,14 @@ While the dialog is open, every key goes to it (`cullKey`).
 
 | Key or mouse | Action |
 |---|---|
-| `c`, `C` or Enter | Copy into the selected folder. With no cull root set, move to the path field instead. |
-| ↑ / ↓ | Select the previous / next folder (wraps around). Leaves the name field. |
+| `c`, `C` or Enter | Copy into the selected folder. With an empty list, go to the new-folder field. |
+| ↑ / ↓ | Select the previous / next folder (wraps around). Leaves the new-folder field. |
 | Home / End | First / last folder. |
-| Tab | Go to the new-folder name field; in the field (with a cull root set), leave it. |
-| `n` or `N` | Go to the new-folder name field. |
-| Enter in the name field | Create the folder and copy into it. With an empty field, copy into the selected folder. With no cull root set, the field takes the cull root path, and Enter sets it. |
+| Tab | Go to the new-folder field; in the field, leave it. |
+| `n` or `N` | Go to the new-folder field. |
+| Enter in the new-folder field | Create the folder and copy into it. The field takes a full path, or a plain name for a folder next to the selected one. With an empty field, copy into the selected folder. |
+| `b` or `B`, or click *Browse…* | Choose or create a folder in the desktop's folder dialog, then copy into it. |
+| Delete | Remove the selected folder from the list (the folder itself is not touched). |
 | Esc | Cancel. |
 | Click a folder | Select it. |
 | Double-click a folder | Copy into it. |
@@ -119,4 +121,4 @@ Typing in the name field works normally, including the letter `c`. Keys are igno
 The help table in `viewer/index.html` (`#help`) omits some bindings:
 
 - The viewer table does not list Enter (back to browse mode), `h`, Home/End or Shift+B, although they all work in viewer mode.
-- It writes letters in upper case (`O`, `A / P`, `E`, `F`, `Z / X / 0`, `L`, `I`, `H`, `C`, `R / Shift+R`, `V`, `M / S`), but the bindings are for lower case. Only `c`/`C` and `n`/`N` in the copy dialog accept both.
+- It writes letters in upper case (`O`, `A / P`, `E`, `F`, `Z / X / 0`, `L`, `I`, `H`, `C`, `R / Shift+R`, `V`, `M / S`), but the bindings are for lower case. Only `c`/`C`, `n`/`N` and `b`/`B` in the copy dialog accept both.

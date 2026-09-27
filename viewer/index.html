@@ -159,13 +159,19 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 /* culling dialog and toast */
 #cull { position: fixed; inset: 0; display: none; place-items: center; background: rgba(0,0,0,.5); z-index: 30; }
 #cull.open { display: grid; }
-#cull > div { background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; padding: 12px 16px; width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 32px); display: flex; flex-direction: column; gap: 6px; }
+#cull > div { background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; padding: 12px 16px; width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 32px); display: flex; flex-direction: column; gap: 6px; }
 #cull-list { overflow: auto; max-height: 50vh; border: 1px solid var(--edge); border-radius: 3px; min-height: 24px; }
-#cull-list .cf { padding: 3px 8px; cursor: pointer; display: flex; gap: 8px; }
+#cull-list .cf { padding: 3px 8px; cursor: pointer; display: flex; gap: 8px; white-space: nowrap; }
+#cull-list .cf .nm { font-weight: 600; }
+#cull-list .cf .pp { color: var(--dim); overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+#cull-list .cf.gone .nm, #cull-list .cf.gone .pp { text-decoration: line-through; opacity: .6; }
+#cull-list .cf.sel .pp { color: #dfe8ff; }
 #cull-list .cf.sel { background: var(--sel); color: #fff; }
-#cull-list .cf .d { color: var(--dim); margin-left: auto; }
+#cull-list .cf .d { color: var(--dim); }
 #cull-list .cf.sel .d { color: #dfe8ff; }
-#cull-new { background: var(--bg); border: 1px solid var(--edge); border-radius: 3px; padding: 4px 6px; }
+#cull-row { display: flex; gap: 6px; }
+#cull-new { background: var(--bg); border: 1px solid var(--edge); border-radius: 3px; padding: 4px 6px; flex: 1; min-width: 0; }
+#cull-new:disabled { opacity: .5; }
 #cull-new:focus { border-color: var(--sel); outline: none; }
 #cull-msg { min-height: 16px; }
 #cull-msg.bad { color: var(--soft); }
@@ -354,11 +360,11 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 
 <div id="cull"><div>
   <h4 id="cull-title" style="margin-top:0">Copy to folder</h4>
-  <div id="cull-root" class="note"></div>
   <div id="cull-list"></div>
-  <input id="cull-new" type="text" autocomplete="off" spellcheck="false" placeholder="new folder name (Tab)">
+  <div id="cull-row"><input id="cull-new" type="text" autocomplete="off" spellcheck="false"><button id="cull-browse" title="Choose or create a folder in the desktop's folder dialog (B)">Browse…</button></div>
   <div id="cull-msg" class="note"></div>
-  <div class="note">C or Enter: copy · ↑ ↓: choose folder · Tab: new folder field · Esc: cancel</div>
+  <div class="note">C or Enter: copy · ↑ ↓: choose folder · Tab: new folder field · B: browse · Delete: remove from the list · Esc: cancel<br>
+  C C (twice within half a second) copies into the last used folder without this dialog.</div>
 </div></div>
 <div id="toast"></div>
 <div id="settings"><div>
@@ -387,7 +393,8 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>M / S</td><td>rating mode AF box / Subject; cycle the subject source Camera → YOLO → Hybrid (greyed: not available here)</td></tr>
     <tr><td>B / Shift+B</td><td>next / previous best-of-burst frame</td></tr>
     <tr><td>click burst header</td><td>jump to its best frame (its first frame while the scores are hidden)</td></tr>
-    <tr><td>C, then C / Enter</td><td>copy the frame into a folder of the cull root (both views; ↑ ↓ choose, Tab new folder, Esc cancel)</td></tr>
+    <tr><td>C C</td><td>copy the frame into the last used folder (both views; the second C within half a second)</td></tr>
+    <tr><td>C, then C / Enter</td><td>copy dialog: the recent folders or a new one anywhere (↑ ↓ choose, Tab new folder, B browse, Esc cancel)</td></tr>
   </table>
   </div><div>
   <h4>Viewer</h4>
@@ -411,7 +418,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>E</td><td>EXIF readout in the top-left corner: off / file, time, burst / + shooting info / + camera settings</td></tr>
     <tr><td>I</td><td>AF panel (O: settings, also for the filmstrip and the frame line)</td></tr>
     <tr><td>filmstrip</td><td>click: go to the frame; wheel: scroll; click a burst label: its best frame</td></tr>
-    <tr><td>C, then C / Enter</td><td>copy the frame into a folder of the cull root (copy only, never a move)</td></tr>
+    <tr><td>C C / C</td><td>copy the frame into the last used folder / choose a folder (copy only, never a move)</td></tr>
     <tr><td>Esc / Enter</td><td>back to the browser</td></tr>
   </table>
   </div></div>
@@ -1910,76 +1917,127 @@ function setupStrip() {
 }
 
 // ---------- culling (FastStone-style C C: copy only) ----------
-// The first C opens this dialog with the cull root's folders (most recently used first, the last used one
-// highlighted); a second C or Enter copies the current frame there, or into a new folder typed in the field.
-const CU = { open: false, busy: false, info: null, folders: [], sel: 0, file: null, dir: null };
+// C starts a half-second wait: a second C within it copies the frame straight into the last used folder; when the
+// wait runs out, this dialog opens with the folders copied into most recently (the last used one selected), where
+// C or Enter copies into the selected folder, or into a new folder typed in the field (a full path anywhere, or a
+// name to put next to the selected folder) or chosen with Browse… (B).
+const CULL_DOUBLE_MS = 500;
+const CU = { open: false, busy: false, info: null, folders: [], sel: 0, file: null, dir: null, tm: 0, quick: false };
 function toast(msg, bad) {
   const t = $('#toast');
   t.textContent = msg; t.classList.toggle('bad', !!bad); t.classList.add('show');
   clearTimeout(toast.tm); toast.tm = setTimeout(() => t.classList.remove('show'), bad ? 5000 : 2600);
 }
 function cullMsg(m, bad) { const e = $('#cull-msg'); e.textContent = m || ''; e.classList.toggle('bad', !!bad); }
-async function cullOpen() {
+function cullKeyC(e) {
+  // the frame is taken at the first C, so the dialog or the quick copy is about the frame the key was pressed on
+  if (e.repeat || CU.open) return;
+  if (CU.tm) { clearTimeout(CU.tm); CU.tm = 0; return cullQuick(); }
   const fr = curFrame();
-  if (!fr || !fr.file || CU.open) return;
-  Object.assign(CU, { open: true, busy: false, info: null, folders: [], sel: 0, file: fr.file, dir: S.dir });
+  if (!fr || !fr.file) return;
+  CU.file = fr.file; CU.dir = S.dir;
+  CU.tm = setTimeout(() => { CU.tm = 0; cullOpen(); }, CULL_DOUBLE_MS);
+}
+async function cullQuick() {
+  if (CU.quick) return;
+  const file = CU.file, dir = CU.dir;
+  CU.quick = true;
+  try {
+    cullDone(await cullPost('/api/cull', { path: dir + '/' + file, last: true }), file, dir);
+  } catch (e) {
+    if (e.status === 412) cullOpen();   // nothing copied yet: there is no last folder, so ask
+    else toast('Not copied: ' + e.message, true);
+  } finally { CU.quick = false; }
+}
+function cullDone(j, file, dir) {
+  if (S.dir === dir) { const l = S.culls.get(file) || []; if (!l.includes(j.dest)) l.push(j.dest); S.culls.set(file, l); }
+  toast(j.status === 'already' ? `${j.file} was already in ${j.dest_path}` : `Copied ${j.file} → ${j.dest_path}`);
+  if (S.dir === dir && curFrame()?.file === file) { refreshCell(); if (S.mode === 'view') render(); }
+}
+async function cullOpen() {
+  if (CU.open || !CU.file) return;
+  Object.assign(CU, { open: true, busy: false, info: null, folders: [], sel: 0 });
   $('#cull').classList.add('open');
-  $('#cull-title').textContent = `Copy ${fr.file} to folder`;
-  $('#cull-new').value = ''; $('#cull-list').innerHTML = ''; $('#cull-root').textContent = '';
+  $('#cull-title').textContent = `Copy ${CU.file} to folder`;
+  $('#cull-new').value = ''; $('#cull-list').innerHTML = '';
   cullMsg('loading folders…');
   let r;
-  try { const resp = await fetch('/api/cull/folders'); r = await resp.json(); } catch (e) { r = { error: e.message, folders: [] }; }
+  try { r = await getJSON('/api/cull/folders'); } catch (e) { r = { error: e.message, folders: [] }; }
   if (!CU.open) return;
   CU.info = r; CU.folders = r.folders || [];
-  CU.sel = Math.max(0, CU.folders.findIndex(f => f.name === r.last));
+  CU.sel = Math.max(0, CU.folders.findIndex(f => f.path === r.last));
   cullDraw();
-  if (!r.root || (r.exists && !CU.folders.length)) $('#cull-new').focus(); else $('#cull-new').blur();
+  if (!CU.folders.length && r.local) $('#cull-new').focus(); else $('#cull-new').blur();
 }
 function cullDraw() {
-  const r = CU.info || {}, inp = $('#cull-new');
-  if (!r.root) {
-    $('#cull-root').innerHTML = 'No cull root is set. Restart the server with <b>--cull-root PATH</b> (an existing folder on a drive with space; it is saved for later runs), or enter an existing folder here and press Enter.';
-    inp.placeholder = 'cull root: absolute path of an existing folder';
-    $('#cull-list').style.display = 'none';
-    cullMsg(r.error && !/no cull root/.test(r.error) ? r.error : '', !!r.error && !/no cull root/.test(r.error));
-    return;
-  }
-  inp.placeholder = 'new folder name (Tab)';
-  $('#cull-list').style.display = '';
-  $('#cull-root').innerHTML = `Cull root <b>${esc(r.root)}</b>${fin(r.free) ? ` · ${(r.free / 2 ** 30).toFixed(0)} GB free` : ''}`;
-  if (!r.exists) { cullMsg(`Cull root not found (drive not mounted?): ${r.root}`, true); $('#cull-list').innerHTML = ''; return; }
-  $('#cull-list').innerHTML = CU.folders.map((f, i) => `<div class="cf${i === CU.sel ? ' sel' : ''}" data-i="${i}">` +
-    `<span>${esc(f.name)}</span>${f.name === r.last ? '<span class="d">last used</span>' : ''}<span class="d">${f.n} file${f.n === 1 ? '' : 's'}</span></div>`).join('') ||
-    '<div class="note" style="padding:3px 8px">No folders yet: type a name for a new one.</div>';
+  const r = CU.info || {}, inp = $('#cull-new'), local = !!r.local;
+  inp.disabled = !local; $('#cull-browse').disabled = !local;
+  inp.placeholder = !local ? 'new folders can be chosen only on the viewer\'s computer'
+    : CU.folders.length ? 'new folder: a full path, or a name to put next to the selected folder (Tab)' : 'new folder: a full path (Tab)';
+  const gb = b => fin(b) ? `${(b / 2 ** 30).toFixed(0)} GB free` : '';
+  $('#cull-list').innerHTML = CU.folders.map((f, i) => {
+    const why = !f.exists ? 'not found' : f.blocked ? 'inside a browsed folder' : '';
+    return `<div class="cf${i === CU.sel ? ' sel' : ''}${why ? ' gone' : ''}" data-i="${i}" title="${esc(f.path)}">` +
+      `<span class="nm">${esc(f.name)}</span><span class="pp">${esc(f.parent)}</span>` +
+      (f.path === r.last ? '<span class="d">last used</span>' : '') +
+      `<span class="d">${why || `${f.n} file${f.n === 1 ? '' : 's'}`}</span></div>`;
+  }).join('') || `<div class="note" style="padding:3px 8px">No copy folders yet: ${local ? 'type a full path below or press B to browse.' : 'add one on the viewer\'s computer.'}</div>`;
   $('#cull-list .cf.sel')?.scrollIntoView({ block: 'nearest' });
-  if (!CU.busy) cullMsg(r.error || '', !!r.error);
+  if (CU.busy) return;
+  const f = CU.folders[CU.sel];
+  if (r.error) return cullMsg(r.error, true);
+  if (f && !f.exists) return cullMsg(`Folder not found (drive not mounted?): ${f.path}`, true);
+  if (f && f.blocked) return cullMsg(`${f.path}: ${f.blocked}`, true);
+  cullMsg(f ? `${f.path}${gb(f.free) ? ' · ' + gb(f.free) : ''}` : '');
 }
 function cullClose() { CU.open = false; $('#cull').classList.remove('open'); $('#cull-new').blur(); }
 async function cullPost(u, body) {
   const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
-  if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+  if (!r.ok) throw Object.assign(new Error(j.error || 'HTTP ' + r.status), { status: r.status });
   return j;
 }
-async function cullCopy(name, isNew) {
-  const dest = isNew ? name : CU.folders[CU.sel]?.name;
-  if (!dest) { cullMsg('No folder chosen: type a name for a new folder.', true); $('#cull-new').focus(); return; }
-  CU.busy = true; cullMsg(`copying ${CU.file} → ${dest}…`);
+async function cullCopy(dest, isNew) {
+  const f = CU.folders[CU.sel];
+  if (!isNew) {
+    if (!f) { cullMsg('No folder chosen: type a full path for a new folder.', true); if (CU.info?.local) $('#cull-new').focus(); return; }
+    if (!f.exists || f.blocked) return cullDraw();
+    dest = f.path;
+  }
+  const file = CU.file, dir = CU.dir;
+  CU.busy = true; cullMsg(`copying ${file} → ${dest}…`);
   try {
-    const j = await cullPost('/api/cull', { path: CU.dir + '/' + CU.file, dest, new: !!isNew });
-    if (S.dir === CU.dir) { const l = S.culls.get(CU.file) || []; if (!l.includes(j.dest)) l.push(j.dest); S.culls.set(CU.file, l); }
-    cullClose();
-    toast(j.status === 'already' ? `${j.file} was already copied to ${j.dest}` : `Copied ${j.file} → ${j.dest}`);
-    if (S.dir === CU.dir && curFrame()?.file === CU.file) { refreshCell(); if (S.mode === 'view') render(); }
+    const j = await cullPost('/api/cull', { path: dir + '/' + file, dest, new: !!isNew, near: f?.path });
+    cullClose(); cullDone(j, file, dir);
   } catch (e) {
     cullMsg('Not copied: ' + e.message, true); toast('Not copied: ' + e.message, true);
   } finally { CU.busy = false; }
 }
-async function cullSetRoot(p) {
-  if (!p) { cullMsg('Enter the absolute path of an existing folder.', true); return; }
-  CU.busy = true;
-  try { await cullPost('/api/cull/root', { root: p }); CU.open = false; CU.busy = false; cullOpen(); }
-  catch (e) { cullMsg(e.message, true); CU.busy = false; }
+async function cullBrowse() {
+  if (!CU.info?.local) return;
+  const f = CU.folders[CU.sel];
+  CU.busy = true; cullMsg('choose a folder in the dialog on the desktop…');
+  try {
+    const j = await cullPost('/api/cull/pick', { start: f ? f.parent : undefined });
+    CU.busy = false;
+    if (!CU.open) return;
+    if (j.cancelled) return cullDraw();
+    return cullCopy(j.path, true);
+  } catch (e) {
+    CU.busy = false;
+    if (!CU.open) return;
+    cullMsg(e.message, true); if (e.status === 501) $('#cull-new').focus();
+  }
+}
+async function cullForget() {
+  const f = CU.folders[CU.sel];
+  if (!f) return;
+  try {
+    const r = await cullPost('/api/cull/forget', { dest: f.path });
+    CU.info = Object.assign(CU.info || {}, r); CU.folders = r.folders || [];
+    CU.sel = Math.min(CU.sel, Math.max(0, CU.folders.length - 1));
+    cullDraw(); cullMsg(`Removed from the list (the folder itself is untouched): ${f.path}`);
+  } catch (e) { cullMsg(e.message, true); }
 }
 function cullKey(e) {
   // every key goes to the dialog while it is open; typing reaches the text field only while it has the focus
@@ -1992,22 +2050,25 @@ function cullKey(e) {
     e.preventDefault(); if (inInput) inp.blur();
     CU.sel = (CU.sel + (k === 'ArrowDown' ? 1 : -1) + n) % n; return cullDraw();
   }
-  if (k === 'Tab') { e.preventDefault(); return inInput && CU.info?.root ? inp.blur() : inp.focus(); }
+  if (k === 'Tab') { e.preventDefault(); return inInput ? inp.blur() : CU.info?.local && inp.focus(); }
   if (inInput) {
     if (k !== 'Enter') return;          // normal typing, including c
     e.preventDefault();
     const t = inp.value.trim();
-    if (!CU.info?.root) return cullSetRoot(t);
     return t ? cullCopy(t, true) : cullCopy(null, false);
   }
   e.preventDefault();
-  if (k === 'Enter' || k === 'c' || k === 'C') return CU.info ? (CU.info.root ? cullCopy(null, false) : inp.focus()) : undefined;
-  if (k === 'n' || k === 'N') return inp.focus();
+  if (e.repeat) return;
+  if (k === 'Enter' || k === 'c' || k === 'C') return CU.info ? cullCopy(null, false) : undefined;
+  if ((k === 'n' || k === 'N') && CU.info?.local) return inp.focus();
+  if (k === 'b' || k === 'B') return cullBrowse();
+  if (k === 'Delete') return cullForget();
   if (k === 'Home' && n) { CU.sel = 0; return cullDraw(); }
   if (k === 'End' && n) { CU.sel = n - 1; return cullDraw(); }
 }
 function setupCull() {
   $('#cull').addEventListener('mousedown', e => { if (e.target.id === 'cull') cullClose(); });
+  $('#cull-browse').addEventListener('click', () => { if (!CU.busy) cullBrowse(); });
   const list = $('#cull-list');
   list.addEventListener('click', e => { const c = e.target.closest('.cf'); if (c) { CU.sel = +c.dataset.i; $('#cull-new').blur(); cullDraw(); } });
   list.addEventListener('dblclick', e => { const c = e.target.closest('.cf'); if (c && !CU.busy) { CU.sel = +c.dataset.i; cullCopy(null, false); } });
@@ -2799,7 +2860,7 @@ function onKey(e) {
     r: bsToggle, R: bsUseThis, v: lvToggle, e: exifCycle,
     m: () => setRating(S.rmode === 'sub' ? 'box' : 'sub'), s: cycleSrc,
     Delete: rateClear,
-    c: cullOpen, C: cullOpen,
+    c: () => cullKeyC(e), C: () => cullKeyC(e),
     Home: () => select(0, true), End: () => select(S.view.length - 1, true),
   };
   let fn;

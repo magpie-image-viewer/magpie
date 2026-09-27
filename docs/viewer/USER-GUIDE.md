@@ -19,14 +19,14 @@ This guide covers everyday use of `af_viewer.py`. Every behaviour described here
 - [Rating frames](#rating-frames)
 - [The blur-scale panel](#the-blur-scale-panel)
 - [The library view](#the-library-view)
-- [Culling (C C copy)](#culling-c-c-copy)
+- [Culling (C and C C)](#culling-c-and-c-c)
 - [LAN access](#lan-access)
 
 ## Starting the viewer
 
 ```sh
 PY=$R52_DATA/_venv_gpu/bin/python
-$PY af_viewer.py [ROOT ...] [--host HOST] [--port PORT] [--ratings CSV] [--cull-root DIR] [-j N] \
+$PY af_viewer.py [ROOT ...] [--host HOST] [--port PORT] [--ratings CSV] [-j N] \
     [--det-mode exact|fast] [--det-jobs N] [--detector on|off] [--box-backend auto|cpp|python|numpy] [--state-dir DIR]
 ```
 
@@ -40,7 +40,6 @@ The viewer works for any subject. The box-based sharpness measurement is the cor
 | `--host` | `0.0.0.0` with `ROOT`, else `127.0.0.1` | Bind address. `0.0.0.0` listens on every interface, so the whole LAN can read the files under the roots. Use `127.0.0.1` to keep it local. See [LAN access](#lan-access). |
 | `--port` | `8052` | TCP port. |
 | `--ratings` | `field/_viewer/ratings_user.csv` | CSV file that your ratings (keys 1 to 7) are appended to. Point it at a scratch file when you test. |
-| `--cull-root` | none | An existing folder that C C copies go into. It is saved in `field/_viewer/config.json`, so you need it only once; a later `--cull-root` replaces the saved one. It must be an absolute path to an existing folder (a relative path is made absolute first), and it must not lie inside a browsed root. The server exits with an error if it fails these checks. |
 | `-j` | CPU count minus 2 (at least 1) | Number of worker processes for the box-only analysis (pass 1). |
 | `--det-mode` | `fast` | Detector pass: `fast` runs ncnn in fp16 on the GPU (without an ncnn GPU, the INT8 model on the CPU); `exact` runs fp32, which gives the same results as the backfill script `subject_park1.py`. The choice is saved in `config.json`. The environment variable `R52_DET_MODE` overrides the saved value; `--det-mode` overrides both. See [Detector mode](#detector-mode). |
 | `--det-jobs` | 8 with a shared ncnn GPU session, 2 with one session per worker, CPU count minus 2 on onnxruntime | Number of detector worker processes (pass 2). `0` stops the detector pass; detector results already in the journal or a seed cache are still used. |
@@ -55,7 +54,7 @@ At startup the server prints to stderr:
 - how many cached rows it found under the roots;
 - how many detector results the journal holds (and how many lines it skipped, if a crash left a partial line);
 - how many frames are rated in the ratings file;
-- the cull root, or `not set (use --cull-root PATH)`, or the saved root followed by `(NOT FOUND: copies are refused until it exists)`;
+- the copy folders: how many are in the list and the last used one (`copy folders (C): 3 in the list, last used: …`), with `(NOT FOUND: drive not mounted?)` when that folder is missing;
 - the URL to open. With the default host this uses the machine's LAN address.
 
 The viewer serves files whose names end in `.cr3`, `.jpg` or `.jpeg` (case does not matter). A JPG with the same base name as a CR3 in the same folder is hidden, so a RAW+JPEG pair shows once (`frame_files`).
@@ -125,7 +124,7 @@ The window has four parts:
 
 Arrow keys move the selection. Up and down move to the thumbnail visually above or below (`moveVert`). Enter or a double-click opens the viewer. The last folder, the settings and a few other preferences are kept in the browser's local storage. The URL fragment `#d=FOLDER&f=FILE` follows the selection, so a reload or a bookmark returns to the same frame.
 
-*Open folder…* opens your desktop's folder dialog: `zenity` or `kdialog` on Linux, the system picker on macOS and Windows, else a plain tkinter dialog. The folder you pick is added to the tree and remembered for the next start (the last 4 are kept). A folder inside a folder already shown adds nothing new; a folder that contains shown folders replaces them. After you pick a folder, the viewer opens the first folder at or under it that holds frames. When no dialog program works, the page asks you to type the folder's full path instead. The button is shown only in a browser on the computer that runs the viewer; the server refuses new folders from other devices. A folder that contains the cull root is refused. Large folder trees are listed a few levels deep at first; deeper folders load when you expand them.
+*Open folder…* opens your desktop's folder dialog: `zenity` or `kdialog` on Linux, the system picker on macOS and Windows, else a plain tkinter dialog. The folder you pick is added to the tree and remembered for the next start (the last 4 are kept). A folder inside a folder already shown adds nothing new; a folder that contains shown folders replaces them. After you pick a folder, the viewer opens the first folder at or under it that holds frames. When no dialog program works, the page asks you to type the folder's full path instead. The button is shown only in a browser on the computer that runs the viewer; the server refuses new folders from other devices. Large folder trees are listed a few levels deep at first; deeper folders load when you expand them.
 
 ### Viewer mode
 
@@ -602,33 +601,38 @@ Move the mouse over the crop to read the image position, the tile under the curs
 
 **When there is no view.** The view explains why it has nothing to show: the frame is not analysed yet (the view appears when the analysis reaches it), the frame has no subject box (for example in-focus points only), or the C++ library or its debug API is missing. The last message names the backend that computed the frame's box features instead.
 
-## Culling (C C copy)
+## Culling (C and C C)
 
-Culling copies keepers to another drive without touching the raws. It works in both modes.
+Culling copies keepers to another folder without touching the raws. It works like FastStone's *Copy to* and in both modes.
 
 ![The copy dialog](img/cull-dialog.png)
 
-1. Press C. The *Copy FILE to folder* dialog opens (`cullOpen`). It lists the subfolders of the cull root, the most recently used first, with the last used one selected and marked *last used*, and each folder's file count. The free space on the cull root's drive is shown at the top.
-2. Press C or Enter to copy the frame into the selected folder. Use ↑ and ↓ (or Home and End) to choose another folder, or double-click one.
-3. To create a new folder, press Tab or N, type a name, and press Enter. Enter in an empty name field copies to the selected folder.
-4. Esc cancels. A click outside the dialog closes it.
+- **C C** (the second C within half a second) copies the current frame straight into the last used folder. No dialog opens. If nothing has been copied yet, the dialog opens instead.
+- **C** once opens the *Copy FILE to folder* dialog after half a second (`cullOpen`). It lists the folders you copied into, the most recently used first, with the last used one selected and marked *last used*. Each row shows the folder name, its parent folder and how many files it holds. The line under the list shows the selected folder's full path and the free space on its drive.
+  1. Press C or Enter to copy into the selected folder. Use ↑ and ↓ (or Home and End) to choose another folder, or double-click one.
+  2. To copy into a new folder, press Tab or N and type either a full path (for example `/media/disk/keepers` or `D:\keepers`; `~` means your home folder) or a plain name, which puts the new folder next to the selected one. Press Enter to create the folder and copy. Enter in an empty field copies into the selected folder.
+  3. Press B (or click *Browse…*) to choose or create a folder in your desktop's folder dialog; the frame is copied there when you confirm it.
+  4. Delete removes the selected folder from the list. The folder and its files stay where they are.
+  5. Esc cancels. A click outside the dialog closes it.
 
-While the dialog is open it takes every key, so you cannot rate or move by accident. A message at the bottom of the screen confirms `Copied FILE → FOLDER` or `FILE was already copied to FOLDER`, or shows the error. Copied frames get a `C` badge in the grid and the filmstrip and `copied → FOLDER` in the viewer HUD.
+The frame that is copied is the one shown when you pressed the first C, even if the selection moved while the dialog was loading. While the dialog is open it takes every key, so you cannot rate or move by accident. A message at the bottom of the screen confirms `Copied FILE → FOLDER` or `FILE was already in FOLDER`, or shows the error. Copied frames get a `C` badge in the grid and the filmstrip and `copied → FOLDER` in the viewer HUD.
+
+### The copy list
+
+The list keeps the last 20 folders you copied into, saved as `cull_recent` in `field/_viewer/config.json`, and survives restarts. A folder joins the list, at the top, when you copy into it. A folder on a drive that is not mounted stays in the list, struck through and marked *not found*; copies into it are refused until the drive is back. Older viewers used a single cull root set with `--cull-root`: on the first start of this version, the subfolders of that saved root seed the list, and the option is gone.
+
+New folders (typed or with *Browse…*) can be chosen only in a browser on the computer that runs the viewer, because they can be anywhere on its disks. A phone or another computer on the LAN can still copy into the folders already in the list, and use C C.
 
 Rules enforced by the server (`Cull`):
 
 - **Copy only.** The source is never moved, renamed or deleted.
 - **No overwrite.** If a file with the same name is already in the folder and has the same size and a modification time within 2 s, the result is *already copied*. If it differs, the copy is refused (HTTP 409). The target is opened with exclusive create, so a file that appears during the copy is not overwritten either. A partial copy is removed if the copy fails.
 - **Space check.** The copy is refused (HTTP 507) when the free space is less than the file size plus 256 MB.
-- **Folder names.** A new folder name must be a single plain name: at most 100 characters, no `/ \ : * ? " < > |`, no control characters, no leading dot, no trailing dot or space, and not a reserved Windows name (`CON`, `NUL`, `COM1` and so on). Only one level is created; the cull root itself must exist.
+- **Never into the raws.** A folder inside a browsed folder, or a browsed folder itself, is refused (HTTP 403), also through a symbolic link.
+- **Only the last folder is created.** For a new folder, its parent must exist; only the last part of the path is created. A drive that is not mounted therefore cannot turn into a folder tree on the system disk.
+- **Folder names.** The name of a new folder must be a plain name: at most 100 characters, no `/ \ : * ? " < > |`, no control characters, no leading dot, no trailing dot or space, and not a reserved Windows name (`CON`, `NUL`, `COM1` and so on).
 - **Only loaded frames.** Only a frame of a folder the viewer has loaded can be copied.
 - **Log.** Every attempt, including refusals, is appended to `field/_viewer/culls.csv`.
-
-### Setting the cull root
-
-Start the server once with `--cull-root DIR`, an existing folder on a drive with space. If no cull root is set, the dialog asks for one: type the absolute path of an existing folder and press Enter. That works only while no root is set; to change it later, restart with `--cull-root`. The cull root must not lie inside a browsed root, because raws are read-only.
-
-If the saved cull root is on a drive that is not mounted, the dialog says `Cull root not found (drive not mounted?)` and copies are refused until it is back.
 
 ## LAN access
 
@@ -636,7 +640,7 @@ With `--host 0.0.0.0` (the default when you pass `ROOT` folders), the server lis
 
 - browse the folder tree and download every CR3 and JPG under the roots;
 - add ratings;
-- copy frames into the cull root.
+- copy frames into the folders already in the copy list (not into new folders).
 
 They cannot add folders with *Open folder…*; only a browser on the viewer's own computer can.
 

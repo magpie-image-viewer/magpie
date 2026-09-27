@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Browser CR3 viewer with the Canon AF overlay (FastStone-style).
 
-    python3 af_viewer.py [ROOT ...] [--port 8052] [--host 0.0.0.0] [-j N] [--cull-root DIR]
+    python3 af_viewer.py [ROOT ...] [--port 8052] [--host 0.0.0.0] [-j N]
                          [--box-backend auto|cpp|python|numpy] [--detector on|off] [--det-mode fast|exact]
 
 Serves a static page plus a small JSON API on the given host/port and prints
@@ -44,9 +44,10 @@ v1); GET /api/ratings?d=DIR returns the folder's current ratings. GET /api/scale
 reference swatches and the focus miss of each grade for the current frame).
 analysis-scripts/focus_abs/refit.py reads the ratings file.
 
-Culling (FastStone-style): key C opens a folder dialog, a second C copies the current frame into the chosen
-subfolder of the cull root (--cull-root, saved in field/_viewer/config.json). Only copies: never a move, never an
-overwrite; every attempt is appended to field/_viewer/culls.csv.
+Culling (FastStone-style): key C opens a dialog with the folders copied into most recently (saved in
+field/_viewer/config.json), where C or Enter copies the current frame into the chosen one or into a new folder
+anywhere outside the browsed roots; C C within half a second copies into the last used folder without the
+dialog. Only copies: never a move, never an overwrite; every attempt is appended to field/_viewer/culls.csv.
 
 With ROOT given, the server binds to 0.0.0.0 by default, which makes the files under the roots
 readable from the whole LAN; use --host 127.0.0.1 to keep it local. Without ROOT (folders are picked in the
@@ -58,7 +59,7 @@ from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait as fut
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
 import re, shutil, subprocess
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 
 # numpy's BLAS (OpenBLAS / MKL) starts one busy-waiting thread per core in every process. The only BLAS
 # call on the per-frame path, the small mask product in field/subject.py, gains nothing from them, and in
@@ -137,11 +138,12 @@ BURST_COLS = ['burst', 'first_file', 'last_file', 'start', 'n', 'dur_ms', 'fps',
               'kind_flips_per_s', 'fd_start_m', 'fd_end_m', 'fd_slope_mm_s', 'fd_rev', 'dof_mm', 'smear_med_px',
               'mb_med', 'ref_vs_folder', 'ref_low']
 
-# culling (FastStone-style "C C" copy): copies of loaded frames into subfolders of the cull root
+# culling (FastStone-style "C C" copy): copies of loaded frames into folders picked in the C dialog
 CONFIG_PATH = os.path.join(CACHE_DIR, 'config.json')
 CULLS_PATH = os.path.join(CACHE_DIR, 'culls.csv')
 CULL_COLS = ['time', 'path', 'dest', 'status']
 CULL_MARGIN = 256 * 1024 * 1024         # free space kept on the destination drive after a copy
+CULL_RECENT = 20                        # copy folders kept in the C dialog's list (config.json cull_recent)
 
 # background detector pass: results are appended to this journal (JSON lines, last line per cache key wins)
 JOURNAL_PATH = os.path.join(CACHE_DIR, 'subject.jsonl')
@@ -784,14 +786,15 @@ def inside(p, root):
 
 
 class Cull:
-    """FastStone-style culling: copies (never moves) loaded frames into subfolders of the cull root.
+    """FastStone-style culling: copies (never moves) loaded frames into folders the user picks.
 
-    The cull root must exist (it is never created, so an unmounted drive cannot silently turn into a folder on
-    the system disk); only single-component subfolders are created inside it. Files are never overwritten and
-    the source files are only read. Every copy attempt is appended to culls.csv (time, path, dest, status)."""
+    The C dialog lists the folders copied into most recently (config.json `cull_recent`, newest first). A new
+    folder can be anywhere outside the browsed roots, but only its last component is ever created, inside a
+    parent folder that already exists, so an unmounted drive cannot silently turn into a folder on the system
+    disk. Files are never overwritten and the source files are only read. Every copy attempt is appended to
+    culls.csv (time, path, dest, status)."""
 
-    def __init__(self, root, csv_path, src_roots):
-        self.root = Path(root) if root else None
+    def __init__(self, csv_path, src_roots, recent=None, legacy_root=None):
         self.csv_path, self.lock = csv_path, threading.Lock()
         self.src_roots = [os.path.realpath(r) for r in src_roots]
         self.by_path = {}                   # source path -> {dest folder: time} (copied or already there)
@@ -802,80 +805,105 @@ class Cull:
                     if r.get('status') in ('copied', 'already'):
                         self.by_path.setdefault(r['path'], {})[r['dest']] = r['time']
                         self.used[r['dest']] = r['time']
+        # the list: the saved one as it is (a folder removed from it stays removed), or, before a list was
+        # ever saved, the folders from culls.csv by last use, then the subfolders of the old single cull root
+        seen, out = set(), []
+        for p in recent if recent is not None else sorted(self.used, key=self.used.get, reverse=True):
+            if isinstance(p, str) and os.path.isabs(p) and p not in seen:
+                seen.add(p), out.append(p)
+        if recent is None and isinstance(legacy_root, str) and os.path.isdir(legacy_root):
+            subs = [e for e in os.scandir(legacy_root) if not e.name.startswith('.') and e.is_dir()]
+            for e in sorted(subs, key=lambda e: e.stat().st_mtime, reverse=True):
+                rp = os.path.realpath(e.path)
+                if rp not in seen:
+                    seen.add(rp), out.append(rp)
+        self.recent = out[:CULL_RECENT]
 
-    def check_root(self, p):
-        """-> resolved Path of a usable cull root, else CullError"""
-        if not p or '\0' in str(p) or not Path(p).is_absolute():
-            raise CullError(400, 'the cull root must be an absolute path')
-        rp = Path(os.path.realpath(p))
-        if not rp.is_dir():
-            raise CullError(404, f'cull root not found: {p} (drive not mounted?)')
+    def blocked(self, rp):
+        """-> why folder rp (resolved) cannot take copies, or ''"""
         if any(inside(rp, r) for r in self.src_roots):
-            raise CullError(403, 'the cull root must not lie inside a folder the viewer browses (raws are read-only)')
-        return rp
+            return 'inside a folder the viewer browses (raws are read-only)'
+        return ''
 
-    def info(self):
-        out = dict(root=str(self.root) if self.root else None, exists=False, free=None)
-        if self.root and self.root.is_dir():
-            out.update(exists=True, free=shutil.disk_usage(self.root).free)
-        return out
-
-    def set_root(self, p):
-        with self.lock:
-            if self.root:
-                raise CullError(409, 'a cull root is already set; restart the server with --cull-root to change it')
-            self.root = self.check_root(p)
-            update_config(cull_root=str(self.root))
-        return self.info()
+    def last(self):
+        """the folder of the latest copy that is still in the list, or None (every copy moves its folder first)"""
+        return next((p for p in self.recent if p in self.used), None)
 
     def folders(self):
-        if not self.root:
-            raise CullError(503, 'no cull root set')
-        root = self.check_root(self.root)
-        subs = []
-        for e in os.scandir(root):
-            if e.name.startswith('.') or not e.is_dir():
-                continue
-            rp = os.path.realpath(e.path)
-            if not inside(rp, root) or rp == str(root):
-                continue
-            n = sum(1 for x in os.scandir(e.path) if x.is_file())
-            subs.append(dict(name=e.name, n=n, used=self.used.get(rp, ''), mtime=e.stat().st_mtime))
-        # most recently used by the viewer first (culls.csv), then the others by modification time
-        subs.sort(key=lambda s: (s['used'], s['mtime']), reverse=True)
-        last = next((s['name'] for s in subs if s['used']), None)
-        return dict(self.info(), folders=subs, last=last)
+        out = []
+        for p in self.recent:
+            f = dict(path=p, name=os.path.basename(p.rstrip('/\\')) or p, parent=os.path.dirname(p.rstrip('/\\')),
+                     exists=os.path.isdir(p), n=0, free=None, used=self.used.get(p, ''), blocked='')
+            if f['exists']:
+                try:
+                    f['n'] = sum(1 for x in os.scandir(p) if x.is_file())
+                    f['free'] = shutil.disk_usage(p).free
+                except OSError:
+                    pass
+                f['blocked'] = self.blocked(os.path.realpath(p))
+            out.append(f)
+        return dict(folders=out, last=self.last())
 
-    def dest_dir(self, dest, new):
-        root = self.check_root(self.root) if self.root else None
-        if root is None:
-            raise CullError(503, 'no cull root set')
-        if new and isinstance(dest, str) and dest and safe_name(dest) != dest:
-            raise CullError(400, 'new folder name must be one plain name (no / \\ : * ? " < > |, no leading dot)')
-        if not isinstance(dest, str) or not dest or '\0' in dest or Path(dest).is_absolute() \
-                or PureWindowsPath(dest).is_absolute() or PureWindowsPath(dest).drive:
-            raise CullError(400, 'dest must be a folder name inside the cull root')
-        if new:
-            if safe_name(dest) != dest:
-                raise CullError(400, 'new folder name must be one plain name (no / \\ : * ? " < > |, no leading dot)')
-        elif dest in ('.', '..') or '/' in dest or '\\' in dest:
-            raise CullError(400, 'dest must be a folder name inside the cull root')
-        d = root / dest
-        rp = Path(os.path.realpath(d))
-        if not inside(rp, root) or rp == root:
-            raise CullError(403, 'dest resolves outside the cull root')
-        if any(inside(rp, r) for r in self.src_roots):
-            raise CullError(403, 'dest lies inside a folder the viewer browses (raws are read-only)')
-        if not rp.is_dir():
+    def dest_dir(self, dest, new=False, near=None):
+        """-> resolved Path of the folder to copy into, else CullError. Without new, dest must be a folder of
+        the list. With new, dest is an absolute path (anywhere) or one plain name, which goes next to folder
+        near of the list; the folder is created when missing, one level only, inside an existing parent."""
+        if not isinstance(dest, str) or not dest.strip() or '\0' in dest:
+            raise CullError(400, 'no folder given')
+        if not new:
+            if dest not in self.recent:
+                raise CullError(404, 'that folder is not in the copy list')
+            p = dest
+        else:
+            s = os.path.expanduser(dest.strip())
+            if os.path.isabs(s):
+                p = os.path.normpath(s)
+            elif safe_name(s) == s and near in self.recent:
+                p = os.path.join(os.path.dirname(near.rstrip('/\\')), s)
+            elif safe_name(s) == s:
+                raise CullError(400, 'type a full path: there is no folder in the list to put a new one next to')
+            else:
+                raise CullError(400, 'type a full path, or one plain folder name (no / \\ : * ? " < > |, '
+                                     'no leading dot) to put it next to the selected folder')
+        if not os.path.isdir(p):
             if not new:
-                raise CullError(404, f'no folder {dest} in the cull root')
-            d.mkdir()                       # one level only; the root itself must already exist
-            rp = Path(os.path.realpath(d))
+                raise CullError(404, f'folder not found: {p} (drive not mounted?)')
+            parent, name = os.path.split(p)
+            if safe_name(name) != name:
+                raise CullError(400, f'bad folder name {name!r} (no / \\ : * ? " < > |, no leading dot)')
+            if not os.path.isdir(parent):
+                raise CullError(404, f'parent folder not found: {parent} (drive not mounted?); only the last '
+                                     'folder of the path is created')
+            why = self.blocked(os.path.realpath(parent))
+            if why:
+                raise CullError(403, f'{p}: {why}')
+            os.mkdir(os.path.join(os.path.realpath(parent), name))
+        rp = Path(os.path.realpath(p))
+        why = self.blocked(str(rp))
+        if why:
+            raise CullError(403, f'{p}: {why}')
         return rp
 
-    def copy(self, src, dest, new):
+    def remember(self, p):
+        """put folder p first in the list and save the list (lock held)"""
+        self.recent = [p] + [x for x in self.recent if x != p][:CULL_RECENT - 1]
+        update_config(cull_recent=self.recent)
+
+    def forget(self, dest):
         with self.lock:
-            dd = self.dest_dir(dest, new)
+            if dest not in self.recent:
+                raise CullError(404, 'that folder is not in the copy list')
+            self.recent = [x for x in self.recent if x != dest]
+            update_config(cull_recent=self.recent)
+        return self.folders()
+
+    def copy(self, src, dest, new=False, near=None, last=False):
+        with self.lock:
+            if last:
+                dest = self.last()
+                if not dest:
+                    raise CullError(412, 'no folder has been copied into yet')
+            dd = self.dest_dir(dest, new, near)
             s = os.stat(src)
             target = dd / os.path.basename(src)
             status = None
@@ -912,6 +940,7 @@ class Cull:
             self.log(src, dd, status)
             self.by_path.setdefault(src, {})[str(dd)] = time.strftime('%Y-%m-%d %H:%M:%S')
             self.used[str(dd)] = self.by_path[src][str(dd)]
+            self.remember(str(dd))
             return dict(status=status, file=os.path.basename(src), dest=dd.name, dest_path=str(dd), size=s.st_size)
 
     def log(self, src, dd, status):
@@ -1831,18 +1860,12 @@ class H(BaseHTTPRequestHandler):
                     return self.json(dict(error='not under a root'), 403)
                 return self.json(RATES.folder(d))
             if u.path == '/api/cull/folders':
-                ci = CULL.info()
-                if not ci['exists']:                # not configured or not mounted: a state for the dialog to show
-                    return self.json(dict(ci, folders=[], last=None))
-                try:
-                    return self.json(CULL.folders())
-                except CullError as e:
-                    return self.json(dict(ci, error=str(e), folders=[], last=None), e.code)
+                return self.json(dict(CULL.folders(), local=self.local()))
             if u.path == '/api/culls':
                 d = STORE.allowed(q.get('d'), want_dir=True) if q.get('d') else None
                 if q.get('d') and not d:
                     return self.json(dict(error='not under a root'), 403)
-                return self.json(dict(CULL.info(), files=CULL.culls(d)))
+                return self.json(dict(files=CULL.culls(d)))
             if u.path == '/api/exif':
                 p = STORE.allowed(q.get('p'))
                 if not p:
@@ -1893,7 +1916,7 @@ class H(BaseHTTPRequestHandler):
             err = self.cross_site()
             if err:
                 return self.json(dict(error=err), 403)
-            if urlparse(self.path).path in ('/api/cull', '/api/cull/root'):
+            if urlparse(self.path).path in ('/api/cull', '/api/cull/pick', '/api/cull/forget'):
                 return self.post_cull(urlparse(self.path).path)
             if urlparse(self.path).path in ('/api/root/pick', '/api/root/add'):
                 return self.post_root(urlparse(self.path).path)
@@ -2139,11 +2162,8 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error=f'not a folder: {p}'), 404)
         rp = os.path.realpath(p)
         with CULL.lock:
-            if CULL.root and inside(os.path.realpath(CULL.root), rp):
-                return self.json(dict(error=f'the cull root {CULL.root} lies inside {p}; the viewer does not '
-                                            'browse a folder that it copies into'), 409)
             if rp not in CULL.src_roots:
-                CULL.src_roots.append(rp)       # the cull root may not move inside it later (raws are read-only)
+                CULL.src_roots.append(rp)       # copy folders inside it are refused from now on (raws are read-only)
         ap = STORE.add_root(p)
         with CONFIG_LOCK:
             c = load_config()
@@ -2153,8 +2173,10 @@ class H(BaseHTTPRequestHandler):
         return self.json(dict(ok=True, root=ap, roots=STORE.roots, open=STORE.first_frames(ap) or ap))
 
     def post_cull(self, path):
-        """POST /api/cull {path, dest, new}: copy one loaded frame into a cull-root subfolder;
-        POST /api/cull/root {root}: set the cull root once, when none is configured"""
+        """POST /api/cull {path, dest, new, near} or {path, last: true}: copy one loaded frame into a folder of the
+        list, a new folder (only from this computer) or the last used folder;
+        POST /api/cull/pick {start}: show the folder dialog on this computer, -> {path} (nothing is copied yet);
+        POST /api/cull/forget {dest}: drop a folder from the list (the folder itself is left alone)"""
         n = int(self.headers.get('Content-Length') or 0)
         if n > 8192:
             return self.send(413, 'too large', 'text/plain')
@@ -2165,8 +2187,25 @@ class H(BaseHTTPRequestHandler):
         if not isinstance(q, dict):
             return self.json(dict(error='bad JSON'), 400)
         try:
-            if path == '/api/cull/root':
-                return self.json(dict(CULL.set_root(q.get('root')), ok=True))
+            if path == '/api/cull/forget':
+                return self.json(dict(CULL.forget(q.get('dest')), ok=True))
+            if path == '/api/cull/pick' or q.get('new'):
+                # a folder outside the list can be anywhere on this computer: only its own browser may name one
+                if not self.local():
+                    return self.json(dict(error='new copy folders can be chosen only from a browser on the '
+                                                'viewer\'s computer'), 403)
+            if path == '/api/cull/pick':
+                if not PICK_LOCK.acquire(blocking=False):
+                    return self.json(dict(error='a folder dialog is already open'), 409)
+                try:
+                    start = q.get('start') if isinstance(q.get('start'), str) and os.path.isabs(q['start']) else None
+                    p = pick_folder(start or os.path.dirname(CULL.last() or '') or None)
+                finally:
+                    PICK_LOCK.release()
+                if p is None:
+                    return self.json(dict(error='no folder dialog on this computer (install zenity or kdialog, '
+                                                'or Python\'s tkinter); type the path instead'), 501)
+                return self.json(dict(ok=bool(p), cancelled=not p, path=p or None))
             src = q.get('path')
             ap = os.path.abspath(src) if isinstance(src, str) and src and '\0' not in src and os.path.isabs(src) else None
             d = STORE.allowed(os.path.dirname(ap), want_dir=True) if ap else None
@@ -2174,7 +2213,8 @@ class H(BaseHTTPRequestHandler):
             # only a frame of a folder the viewer has loaded, matched exactly against its file list
             if not st or ap not in st['paths']:
                 return self.json(dict(error='path is not a frame of a loaded folder'), 403)
-            return self.json(dict(CULL.copy(ap, q.get('dest'), bool(q.get('new'))), ok=True))
+            near = q.get('near') if isinstance(q.get('near'), str) else None
+            return self.json(dict(CULL.copy(ap, q.get('dest'), bool(q.get('new')), near, bool(q.get('last'))), ok=True))
         except CullError as e:
             return self.json(dict(error=str(e)), e.code)
         except OSError as e:
@@ -2204,8 +2244,6 @@ def main():
     ap.add_argument('--port', type=int, default=8052)
     ap.add_argument('--ratings', default=RATINGS_PATH_DEFAULT,
                     help='CSV the user\'s frame ratings are appended to (default %(default)s)')
-    ap.add_argument('--cull-root', help='existing folder the C C copies go into (a subfolder is chosen or created '
-                    'inside it); saved in field/_viewer/config.json, so it is needed only once')
     ap.add_argument('-j', type=int, default=max(1, (os.cpu_count() or 2) - 2), help='analysis worker processes')
     ap.add_argument('--det-mode', choices=af_field.DET_MODES,
                     help="subject detector pass: 'exact' (fp32, the same results as the backfill) or 'fast' "
@@ -2234,13 +2272,10 @@ def main():
     cfg = load_config()
     roots = list(a.roots)
     if not roots:
-        # the folders picked recently; one that holds the cull root is dropped (it may not be browsed), and so
-        # is one that is gone (an unmounted drive); with none left, the page asks for a folder
-        cr = a.cull_root or cfg.get('cull_root')
-        cr = os.path.realpath(cr) if isinstance(cr, str) and cr else None
+        # the folders picked recently; one that is gone (an unmounted drive) is dropped; with none left, the
+        # page asks for a folder
         rec = cfg.get('roots_recent') if isinstance(cfg.get('roots_recent'), list) else []
-        roots = [r for r in rec[:RECENT_ROOTS] if isinstance(r, str) and os.path.isabs(r) and os.path.isdir(r)
-                 and not (cr and inside(cr, os.path.realpath(r)))]
+        roots = [r for r in rec[:RECENT_ROOTS] if isinstance(r, str) and os.path.isabs(r) and os.path.isdir(r)]
         if a.host is None:
             a.host = '127.0.0.1'                # folders picked in the page are not served to the LAN by default
     roots = list(dict.fromkeys(os.path.abspath(r) for r in roots))
@@ -2295,24 +2330,12 @@ def main():
                   f"{' (one shared GPU session)' if shared else ''}", file=sys.stderr)
     STORE = Store(roots, a.j, det_jobs, mode, box, det_off)
     RATES = Ratings(os.path.abspath(a.ratings))
-    CULL = Cull(None, CULLS_PATH, STORE.roots)
-    try:
-        if a.cull_root:
-            CULL.set_root(os.path.abspath(a.cull_root))
-        elif load_config().get('cull_root'):
-            saved = load_config()['cull_root']
-            try:
-                CULL.root = CULL.check_root(saved)
-            except CullError as e:
-                if e.code != 404:                   # a drive that is not mounted yet is fine; anything else is not
-                    sys.exit(f'cull root saved in {CONFIG_PATH}: {e}')
-                CULL.root = Path(saved)
-    except CullError as e:
-        sys.exit(f'--cull-root: {e}')
-    ci = CULL.info()
-    print(f"cull root: {ci['root'] or 'not set (use --cull-root PATH)'}"
-          f"{'  (NOT FOUND: copies are refused until it exists)' if ci['root'] and not ci['exists'] else ''}",
-          file=sys.stderr)
+    cfg = load_config()
+    CULL = Cull(CULLS_PATH, STORE.roots, cfg.get('cull_recent') if isinstance(cfg.get('cull_recent'), list) else None,
+                cfg.get('cull_root'))
+    last = CULL.last()
+    print(f"copy folders (C): {len(CULL.recent)} in the list, last used: {last or 'none yet'}"
+          f"{'  (NOT FOUND: drive not mounted?)' if last and not os.path.isdir(last) else ''}", file=sys.stderr)
     srv = ThreadingHTTPServer((a.host, a.port), H)
     srv.daemon_threads = True
     host = lan_ip() if a.host in ('0.0.0.0', '') else a.host

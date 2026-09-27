@@ -265,6 +265,16 @@ Design: `docs/superpowers/specs/2026-09-26-subject-mode-design.md`; plan: `docs/
 - **Speed.** `fastmeta.meta` on the 914 test-set headers: 231–262 µs per frame before and 235–260 µs after (within run-to-run noise). A fresh analysis of `field0925_100EOSR5` (217 frames) took 2.9 s with the detector off.
 - **Tested** (headless Chrome over CDP at 1920 × 1080 and 1366 × 768, `exif_readout/ui_test.mjs` on the scratch SSD): off by default, appears at the top-left under the HUD, the four levels cycle with `e` in both modes, the level survives a reload, the text follows ArrowRight and PageDown, stays top-left at 100 % zoom, the help card lists `E` twice, no page scroll bars, no console errors. The lazy `/api/exif` path was checked by deleting the five keys from a row. `/api/exif` on a path outside the roots answers 403.
 
+## Update (2026-09-27): FastStone-style copy list, C C without the dialog
+
+This replaces the single cull root of the 2026-09-25 culling update. Details: [USER-GUIDE, Culling](viewer/USER-GUIDE.md#culling-c-and-c-c).
+
+- **Keys.** C C (the second C within 500 ms, `CULL_DOUBLE_MS`) copies the frame into the last used folder without opening the dialog (`POST /api/cull {path, last: true}`; a 412 when nothing was copied yet opens the dialog). A single C opens the dialog after 500 ms. The frame is taken at the first C.
+- **Copy list.** The dialog lists the last 20 folders copied into (`cull_recent` in `config.json`), anywhere on the disks, most recently used first. New folders: a full path or a plain name next to the selected folder (Tab), or the desktop folder dialog (B, `POST /api/cull/pick`). Delete removes a folder from the list (`POST /api/cull/forget`). Only the last path component is created; the parent must exist.
+- **Removed.** `--cull-root` and `POST /api/cull/root`. On the first start without `cull_recent`, the list is seeded from `culls.csv` and the subfolders of the old saved `cull_root`.
+- **Safety kept.** Copy only, no overwrite, 256 MB space margin, destinations inside browsed roots refused (realpath). New folders and Browse are accepted only from a loopback client; LAN clients can copy into listed folders only.
+- **Not tested live.** The native Browse dialog (it would have opened on the user's desktop); the endpoint shares `pick_folder` with *Open folder…*.
+
 ## State: working, tested, running
 
 - Server: `af_viewer.py` (454 lines). UI: `viewer/index.html` (921 lines, a single file with inline CSS and JS, no external libraries).

@@ -15,7 +15,7 @@ Notes for changing `af_viewer.py`, `viewer/index.html` and the `field/` modules 
 - **Never write raws.** No code may write, rename, touch or delete anything under the browsed roots. Test scripts must not either: no `touch` to force a re-analysis, no copies of CR3 files into `/home` (it is nearly full). If a test needs a changed file, use a copy on scratch storage outside the repository and outside `/home`.
 - **Never point tests at folders that hold blind-rating keys.** The rater folders under `$R52_RAWS/park1-work/` (`park_blind`, `park_blind/stage2`, `park_blind2`) have their answer keys in `park/` and `perched/`. Do not use `park1-work` or any of its subfolders as a viewer root, do not open those key files in a test, and never copy keys into the repository. Use `$R52_RAWS/park1` (the raws) as the test root.
 - **Do not touch the live viewer.** The user's viewer runs on port 8052 and writes `field/_viewer/` in the main checkout. Test on another port, with a scratch ratings file, preferably from a git worktree (which has its own `field/_viewer/`).
-- **Never set a real cull root in a test.** `--cull-root` and `POST /api/cull/root` save the root in `config.json`. Use an empty scratch folder on tmpfs, and delete `config.json` and `culls.csv` afterwards.
+- **Never copy into real folders in a test.** Every copy puts its folder into `cull_recent` in `config.json`. Run tests with `--state-dir` and use empty scratch folders on tmpfs as copy folders.
 - **Stop test processes by PID.** Record the PID when you start a test server or browser and kill that PID. Do not use `pkill -f` with a pattern, which can match other processes, including the live viewer.
 - **Keep runtime and research apart.** The viewer's runtime is `af_viewer.py`, `af_field.py`, `field/` and `viewer/`. Research, testing and reproducer code goes in `analysis-scripts/` (shared research modules in `analysis-scripts/fieldlib/`), setup scripts in `tools/`. Runtime code never imports from `core/`, `analysis-scripts/` or `tools/`; `python3 tools/check_imports.py` checks it (see the README's layout section).
 - **User ratings are the ground truth.** The only human ratings are the user's own: the anchor rounds and `field/_viewer/ratings_user.csv`. The blind raters in the research documents are Claude agents; call their ratings agent ratings.
@@ -76,7 +76,6 @@ echo $!                                                                 # note t
 - `--host 127.0.0.1` keeps the test server off the LAN.
 - `--port` must not be 8052.
 - `--ratings` must point at a scratch copy, never the real file.
-- Do not pass `--cull-root` with a real folder.
 
 **Scratch state instead of a worktree.** `--state-dir DIR` moves every file the viewer writes (cache, detector journal, config, cull log, and the ratings unless `--ratings` is given) into `DIR`. The seed caches `field/*/cache.json` are still read, read-only. With it, a test server can run from the main checkout:
 
@@ -156,21 +155,24 @@ Once `state` is `done`, the frames can be checked directly, for example the band
 
 ### Culling checks
 
-Use an empty scratch folder on tmpfs (not under `/home`) as the cull root, and set it through the API on the test server only:
+Use empty scratch folders on tmpfs (not under `/home`) as copy folders, a server started with `--state-dir`, and `--host 127.0.0.1` (new folders are accepted only from a loopback client). POSTs need the JSON content type:
 
 ```sh
-mkdir -p /tmp/scratch/cullroot
-curl -s -X POST -d '{"root":"/tmp/scratch/cullroot"}' "$B/api/cull/root"
-curl -s -X POST -d "{\"path\":\"$D/R52_6476.CR3\",\"dest\":\"keepers\",\"new\":true}" "$B/api/cull"   # copied
-curl -s -X POST -d "{\"path\":\"$D/R52_6476.CR3\",\"dest\":\"keepers\"}" "$B/api/cull"               # already
-curl -s -X POST -d "{\"path\":\"$D/R52_6476.CR3\",\"dest\":\"../x\"}" "$B/api/cull"                  # 400
+J='Content-Type: application/json'
+mkdir -p /tmp/scratch/cull
+curl -s -H "$J" -d "{\"path\":\"$D/R52_6476.CR3\",\"last\":true}" "$B/api/cull"                                   # 412: nothing copied yet
+curl -s -H "$J" -d "{\"path\":\"$D/R52_6476.CR3\",\"dest\":\"/tmp/scratch/cull/keepers\",\"new\":true}" "$B/api/cull"  # copied
+curl -s -H "$J" -d "{\"path\":\"$D/R52_6476.CR3\",\"last\":true}" "$B/api/cull"                                   # already
+curl -s -H "$J" -d "{\"path\":\"$D/R52_6477.CR3\",\"dest\":\"picks\",\"new\":true,\"near\":\"/tmp/scratch/cull/keepers\"}" "$B/api/cull"  # copied, next to keepers
+curl -s -H "$J" -d "{\"path\":\"$D/R52_6476.CR3\",\"dest\":\"$D/x\",\"new\":true}" "$B/api/cull"              # 403: inside a root
+curl -s -H "$J" -d "{\"path\":\"$D/R52_6476.CR3\",\"dest\":\"../x\",\"new\":true}" "$B/api/cull"              # 400
+curl -s "$B/api/cull/folders"
 ```
 
 The folder must have been loaded through `/api/folder` first, otherwise the copy returns 403. Afterwards:
 
 1. Kill the server by PID.
-2. Delete the scratch cull root.
-3. Delete the worktree's `field/_viewer/config.json` and `field/_viewer/culls.csv`.
+2. Delete the scratch copy folders and the scratch state dir.
 
 ## Headless Chrome
 

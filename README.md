@@ -21,7 +21,7 @@ Raw files are only ever read. Nothing in this repository writes, renames or move
 - **Blur-scale panel** (key R). It shows what each grade looks like and which focus miss it means.
 - **Library view.** It shows what the sharpness library measured: tiles, masks and the subject outline.
 - **EXIF readout** (key E).
-- **Culling.** C C copies the current frame into a cull folder of your choice.
+- **Culling** (FastStone-style). C opens a list of the folders you copied into last, where you can also create a new folder anywhere; C C within half a second copies the frame straight into the last used folder.
 - **Fast analysis.** Analysis runs in worker processes, with optional compiled C kernels and an optional C++ sharpness library ([r52-sharplib](#relation-to-r52-sharplib)).
 
 | Browse grid | Library view |
@@ -106,7 +106,6 @@ It writes `frames.csv`, `bursts.csv`, `summary.txt` and plots under the `--out` 
 | `--host` | `0.0.0.0` with `ROOT`, else `127.0.0.1` | Bind address. `127.0.0.1` keeps it local. |
 | `--port` | `8052` | TCP port. |
 | `--ratings` | `field/_viewer/ratings_user.csv` | CSV file your ratings are appended to. |
-| `--cull-root` | none | Existing folder for C C copies. Saved in `field/_viewer/config.json`. |
 | `-j` | CPU count minus 2 | Analysis worker processes. |
 | `--det-mode` | `fast` | Detector pass: `fast` or `exact`. Saved. |
 | `--det-jobs` | depends on the backend | Detector worker processes. `0` stops the detector pass. |
@@ -144,7 +143,7 @@ The full list, including the detector and kernel variables, is in [docs/getting-
 - **Subject sources** (key S): *Camera* needs only the C++ library (any CPU). *YOLO* needs the detector. *Hybrid* needs both. A source that cannot run is greyed out, with the reason.
 - **Rating scale v2:** keys 1 to 4 set a grade by the blur size at 100 %: Sharp (at most 1.5 px), Slight (1.5 to 3 px), Soft (3 to 6 px), Very soft (more than 6 px). Keys 5 to 7 toggle the tags Motion, Wrong part in focus and No subject. Delete clears the rating. See [USER-GUIDE: Rating frames](docs/viewer/USER-GUIDE.md#rating-frames).
 - **Hidden scores** for blind rating: [USER-GUIDE: Hidden scores](docs/viewer/USER-GUIDE.md#hidden-scores-blind-rating).
-- **Culling** (C C): [USER-GUIDE: Culling](docs/viewer/USER-GUIDE.md#culling-c-c-copy).
+- **Culling** (C, C C): [USER-GUIDE: Culling](docs/viewer/USER-GUIDE.md#culling-c-and-c-c).
 - **All keys:** [docs/viewer/KEYS.md](docs/viewer/KEYS.md).
 
 ### Ratings stay local
