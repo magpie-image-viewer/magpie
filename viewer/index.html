@@ -2321,6 +2321,7 @@ function setupBlurScale() {
 const LV = {
   on: false, mode: store.get('lvmode', store.get('lvimg', false) ? 'img' : 'side'), w: store.get('lvw', 0.55),
   side: store.get('lvside', true), gate: store.get('lvgate', 'c'), off: -1, help: false,
+  dec: store.get('lvdec', 'jpeg') === 'raw' ? 'raw' : 'jpeg',   // the pixels the library measures: the embedded JPEG or the RAW
   lay: Object.assign({ grain: false, blocks: false, tiles: true, edges: true, points: true }, store.get('lvlay', {})),
   key: '', path: '', data: null, bmp: {}, want: {}, tok: 0, t: 0, geo: null, built: false,
   fb: '',               // the last fallback shown (asked>to), so the message comes once per change
@@ -2346,7 +2347,7 @@ function lvUpdate(force) {
   const p = bsPath(), blind = scoresOn() ? 0 : 1;
   if (!p) return;
   // the page asks for its mode; the server falls back to the next mode with something to show (fallback in the reply)
-  const ms = `&mode=${{ box: 'box', sub: 'subject' }[S.rmode]}&src=${S.src}`;
+  const ms = `&mode=${{ box: 'box', sub: 'subject' }[S.rmode]}&src=${S.src}${LV.dec === 'raw' ? '&dec=raw' : ''}`;
   const key = p + '|' + blind + ms;
   if (key === LV.key && !force) return;
   LV.key = key;
@@ -2422,6 +2423,7 @@ function lvSet(what) {
   else if (k === 'gate') { LV.gate = v; store.set('lvgate', v); }
   else if (k === 'off') LV.off = +v;
   else if (k === 'mode') { LV.mode = v; store.set('lvmode', v); }
+  else if (k === 'dec') { LV.dec = v; store.set('lvdec', v); return lvUpdate(true); }
   else if (k === 'side') { LV.side = !LV.side; store.set('lvside', LV.side); }
   else if (k === 'help') LV.help = !LV.help;
   lvRender();
@@ -2446,12 +2448,15 @@ function lvRender() {
     LV.built = true;
   }
   const d = LV.data, on = (c, t) => `${c ? ' class="on"' : ''} title="${esc(t)}"`;
-  $('#libview .lvh').innerHTML = `<b>Library view · ${esc(lvModeName(d))}</b>${d?.fallback ? `<span class="lvfb" title="${esc(d.fallback.why)}">fallback</span>` : ''}` +
+  $('#libview .lvh').innerHTML = `<b>Library view · ${esc(lvModeName(d))}${LV.dec === 'raw' ? ' · RAW' : ''}</b>${d?.fallback ? `<span class="lvfb" title="${esc(d.fallback.why)}">fallback</span>` : ''}` +
     LV_LAYERS.map(([k, n, t]) => `<button data-lv="lay:${k}"${on(LV.lay[k], t)}>${n}</button>`).join('') +
     '<span class="gsep"></span>' +
     `<button data-lv="gate:c"${on(LV.gate === 'c', 'Tiles and edges of the fine-detail steepness es_c (the gate that keeps small, coherent detail)')}>Fine</button>` +
     `<button data-lv="gate:n"${on(LV.gate === 'n', 'Tiles and edges of the outline steepness es_n (the coarse gate that keeps major outlines)')}>Outline</button>` +
 '<span class="gsep"></span>' +
+    `<button data-lv="dec:jpeg"${on(LV.dec === 'jpeg', 'Measure the camera\u2019s embedded JPEG (what the stored scores use)')}>JPEG</button>` +
+    `<button data-lv="dec:raw"${on(LV.dec === 'raw', 'Measure the RAW sensor data instead: no JPEG compression or in-camera noise reduction, more grain (CR3 only)')}>RAW</button>` +
+    '<span class="gsep"></span>' +
     `<button data-lv="mode:side"${on(LV.mode === 'side', 'The main image on the left, the library view on the right (drag the divider to resize)')}>Side by side</button>` +
     `<button data-lv="mode:panel"${on(LV.mode === 'panel', 'The library view over the whole image area')}>Full</button>` +
     `<button data-lv="mode:img"${on(LV.mode === 'img', 'Draw the layers on the main image (zoom and pan as usual)')}>On image</button>` +
@@ -2475,6 +2480,7 @@ const LV_HELP = () => `
 <p><span class="k">Side by side</span> the image on the left, this view on the right. Drag the divider to resize.</p>
 <p><span class="k">Full</span> this view over the whole image area.</p>
 <p><span class="k">On image</span> the layers on the main image, so they follow zoom (wheel; F = 100 % on the AF box, or on the subject in Subject mode) and pan. <span class="k">Details</span> shows or hides the explanation column there.</p>
+<p><span class="k">JPEG</span> / <span class="k">RAW</span> which pixels the library measures: the camera\u2019s embedded JPEG (what the stored scores use), or the RAW sensor data of a CR3, demosaiced and put on the JPEG\u2019s grey levels. RAW has no JPEG compression and no in-camera noise reduction, so it shows more grain; the score model was fitted on JPEG, so its p is only indicative on RAW.</p>
 <p><span class="k">?</span> this help. <span class="k">×</span> or V closes the view.</p></div>
 <div class="sec"><h4>Layers</h4>
 <p><span class="k">Tiles</span> the box is split into 160 px squares. A tile's steepness is how abruptly brightness changes across its strongest 10 % of edge pixels. Blue is low (soft), red is high (sharp), scale ${LV_LO}–${LV_HI}. By default the layer shows all 16 grids at once: each spot is coloured by the mean of the tiles covering it, fainter where fewer grids had enough edge pixels there, and uncoloured where none did. With one grid chosen (see Tile grids) you see its tiles with their numbers; a dashed tile with ✕ had too few edge pixels and is ignored.</p>
@@ -2552,6 +2558,7 @@ function lvSide(d) {
   if (!d || d.error || d.unavailable || !d.region) return LV.mode === 'img' && d && (d.error || d.unavailable) ? `<div class="dim">${esc(d.error || lvWhy(d))}</div>` : '';
   const f = d.features, st = d.steep, nz = d.noise, ob = d.ob, g = d.region;
   let h = `<div class="dim">${esc(d.file)} · ${g.w} × ${g.h} px analysed · ${esc(d.isa)} · ${lvF(d.ms?.server, 0)} ms</div>`;
+  if (d.dec === 'raw') h += '<div><b>RAW decode</b>: measured on the RAW sensor data, not the JPEG. The score model was fitted on JPEG features, so p and the band are only indicative.</div>';
   if (d.fallback) h += `<div class="warn">Fallback: ${esc(d.fallback.why)}, so this is the ${esc(lvModeName(d))} view, not ${esc(LV_MODE[d.asked])}.</div>`;
   if (d.centre) h += '<div>Frame centre: this frame has neither a usable AF box nor a subject, so the library measured a square at the image centre. It says whether the frame has sharp detail there, nothing about focus on a subject (the frame\'s band does not come from it).</div>';
   if (d.points) h += '<div>AF points: this frame has no single AF box, so the library measured the bounding box of its in-focus points (the frame\'s band does not come from it).</div>';
@@ -2579,7 +2586,7 @@ function lvSide(d) {
   } else h += '<h4>Why this score</h4><div class="dim">Scores hidden (H): the model\'s decision is not shown. The layers still show what the library measured.</div>';
   const s = d.stored || {};
   let sl = '';
-  if (s.compared) sl += s.differ?.length ? `<b>Differs from the stored row</b> in ${esc(s.differ.join(', '))}. ` : `Same as the stored row (${s.compared} library features). `;
+  if (s.compared && d.dec !== 'raw') sl += s.differ?.length ? `<b>Differs from the stored row</b> in ${esc(s.differ.join(', '))}. ` : `Same as the stored row (${s.compared} library features). `;
   if (sc && s.band) sl += `Stored band: ${esc(VNAME[s.band] || s.band)}${s.detector_changed ? ` (box only: ${esc(VNAME[s.box_band] || s.box_band)}; the subject detector changed it)` : ''}. `;
   if (s.backend && s.backend !== 'cpp') sl += `This folder's box features come from the ${esc(s.backend)} backend; this is what the library measures.`;
   if (sl) h += `<div class="dim">${sl}</div>`;

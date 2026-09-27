@@ -27,7 +27,7 @@ from collections import OrderedDict
 import numpy as np
 from PIL import Image
 
-from field import cppbox, cppmodel, tjdec
+from field import cppbox, cppmodel, rawcrop, tjdec
 
 MARGIN = 32                     # the library's margin around the box (boxbackend.cpp_box_measure.margin)
 CACHE_N = 6                     # results kept (a few frames around the current one)
@@ -261,11 +261,24 @@ def centre_box(W, H):
     return (W // 2 - a, H // 2 - a, W // 2 + a, H // 2 + a)
 
 
-def analyse(row, jpg, centre=False):
+def _grey(jpg, R, raw):
+    """the grey crop the library analyses over region R: the embedded JPEG's luma, or with raw (the CR3 path) the
+    RAW's luma on the JPEG's grey scale (field/rawcrop.py)"""
+    crop = tjdec.decode_gray(jpg, R)
+    if raw:
+        try:
+            crop = rawcrop.grey(raw, R, crop)
+        except rawcrop.Unavailable as e:
+            raise Unavailable(f'RAW decode: {e}')
+    return crop
+
+
+def analyse(row, jpg, centre=False, raw=None):
     """the library view of a frame: row is the viewer's stored row (img_w, img_h, af_mode, af_boxes, iso, and
     the lib_* features of a cpp row), jpg the embedded full-size JPEG. A multi-point frame is measured on the
     bounding box of its in-focus points ('points' in the result). centre: measure the square at the image centre
-    instead (the last fallback; 'centre' in the result). -> result dict (see info())"""
+    instead (the last fallback; 'centre' in the result). raw: the CR3 path, to measure the RAW's grey crop instead
+    of the JPEG's ('dec' in the result). -> result dict (see info())"""
     ok, why = library_status()
     if not ok:
         raise Unavailable(why)
@@ -279,7 +292,7 @@ def analyse(row, jpg, centre=False):
     R = region(box, W, H)
     if R[2] - R[0] < 2 or R[3] - R[1] < 2:
         raise Unavailable('the AF box lies outside the image')
-    crop = tjdec.decode_gray(jpg, R)
+    crop = _grey(jpg, R, raw)
     t1 = time.perf_counter()
     lb = (box[0] - R[0], box[1] - R[1], box[2] - R[0], box[3] - R[1])
     rc, f, d = cppbox.measure_debug_u8(crop, lb, row.get('iso'))
@@ -293,7 +306,7 @@ def analyse(row, jpg, centre=False):
     feat['box'] = (fb[0] + R[0], fb[1] + R[1], fb[2] + R[0], fb[3] + R[1])
     return dict(dbg=d, feat=feat, af_box=box, R=R, img=(W, H), lock=threading.Lock(), png={},
                 ms=dict(decode=1e3 * (t1 - t0), measure=1e3 * (t2 - t1)), row=row,
-                points=not centre and row.get('af_mode') == 'multi', centre=centre)
+                points=not centre and row.get('af_mode') == 'multi', centre=centre, dec='raw' if raw else 'jpeg')
 
 
 def clip_mask(u, box, pad=AFSUB_PAD):
@@ -308,12 +321,12 @@ def clip_mask(u, box, pad=AFSUB_PAD):
     return (X0, Y0, X1, Y1, S) if S.any() else None
 
 
-def analyse_subject(row, jpg, src, afsub=False):
+def analyse_subject(row, jpg, src, afsub=False, raw=None):
     """the library view of a frame in the Subject mode: the mask debug call (sharp_measure_mask_debug_u8) on the
     subject mask of source src (the packed journal mask, unpacked) over the same crop the Subject-mode features
     were measured on (field/subject_cpu.sm_region), so the tiles and the heat map are the subject's, not the AF
     box's. afsub (the AF+Subject mode, a prototype): only the part of the mask within AFSUB_PAD px of the AF box,
-    so the score reads the subject where the camera aimed and not the background inside the box.
+    so the score reads the subject where the camera aimed and not the background inside the box. raw: as analyse().
     -> result dict as analyse(), with 'subject' (source, zone, outline, the Subject-mode features)"""
     from field import focus_abs, subject_cpu
     ok, why = library_status()
@@ -336,7 +349,7 @@ def analyse_subject(row, jpg, src, afsub=False):
         if u is None:
             raise Unavailable('the subject does not reach the AF box')
     R = subject_cpu.sm_region(u, W, H)
-    crop = tjdec.decode_gray(jpg, R)
+    crop = _grey(jpg, R, raw)
     t1 = time.perf_counter()
     xm = subject_cpu.source_exclusion(src, u0, (row.get('masks') or {}).get('camera'))
     sm, d = subject_cpu.mask_features(crop, R[:2], u, row.get('iso'), debug=True, exclude=xm)
@@ -352,7 +365,7 @@ def analyse_subject(row, jpg, src, afsub=False):
                 tiles_meas=sm['sm_tiles_meas'], es_c50_raw=sm['sm_es_c50_raw'], es_n50_raw=sm['sm_es_n50_raw'],
                 ob_q25_raw=sm['sm_ob_q25_raw'], box=(u[0], u[1], u[2], u[3]))
     return dict(dbg=d, feat=feat, af_box=(u[0], u[1], u[2], u[3]), R=R, img=(W, H), lock=threading.Lock(), png={},
-                ms=dict(decode=1e3 * (t1 - t0), measure=1e3 * (t2 - t1)), row=row,
+                ms=dict(decode=1e3 * (t1 - t0), measure=1e3 * (t2 - t1)), row=row, dec='raw' if raw else 'jpeg',
                 subject=dict(source=src, zone=[int(v) for v in sm['sm_zone'].split(',')] if sm['sm_zone'] else None,
                              outline=subject_cpu.mask_outline(pm), tiles_rej=sm['sm_tiles_rej'],
                              tiles_meas=sm['sm_tiles_meas'], excluded=xm is not None,
@@ -424,7 +437,7 @@ def info(res, blind=False):
                    cand_c=int((d['edge_c'] > 0).sum()), cand_n=int((d['edge_n'] > 0).sum())),
         ob=dict(n_points=len(pts), n_pass=npass, amin=d['ob_amin'], rstep=d['ob_rstep'],
                 sigma_stops=[s for s, _ in SIGMA_STOPS], sigma_colours=['#%02x%02x%02x' % c for _, c in SIGMA_STOPS]),
-        features=feat, ms=res['ms'], layers=list(LAYERS))
+        features=feat, ms=res['ms'], layers=list(LAYERS), dec=res.get('dec', 'jpeg'))
     if 'mask_tiles' in d:
         # Subject mode: each grid's medians over its kept tiles (the rejected ones left out, as the features)
         for g, row in enumerate(out['steep']['grids']):

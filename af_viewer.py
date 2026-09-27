@@ -76,7 +76,7 @@ sys.path.insert(0, HERE)
 import af_field                                  # noqa: E402
 from field import boxbackend, burst as B, cppmodel, cr3, cr3compat, focus_abs, frame, tjdec  # noqa: E402
 from field import blurscale                                 # noqa: E402
-from field import libview                                   # noqa: E402
+from field import libview, rawcrop                          # noqa: E402
 from field import parts                                     # noqa: E402
 from field.subject_cpu import SM_KEYS                       # noqa: E402
 
@@ -2088,8 +2088,10 @@ class H(BaseHTTPRequestHandler):
         says so: mode (the one shown), asked, fallback {to, why}. Subject: then the AF box. AF box: then the
         subject. AF+Subject: the AF box when the source found no subject, else the subject. Last, for every mode:
         the square at the image centre (mode centre), so the view is never empty while the library can run.
-        GET /api/libview/img?p=FILE&l=LAYER&k=KEY[&mode=subject|afsub&src=SOURCE]: one layer as PNG of exactly
-        that mode (the reply's URLs name the mode shown) (field/libview.py)"""
+        dec=raw (either path): measure the RAW's grey crop instead of the embedded JPEG's (field/rawcrop.py);
+        when the RAW cannot be decoded (not a CR3, no rawpy) the reply says so instead of falling back to the JPEG.
+        GET /api/libview/img?p=FILE&l=LAYER&k=KEY[&mode=subject|afsub&src=SOURCE][&dec=raw]: one layer as PNG of
+        exactly that mode (the reply's URLs name the mode shown) (field/libview.py)"""
         t0 = time.perf_counter()
         p = STORE.allowed(q.get('p'))
         if not p:
@@ -2114,11 +2116,20 @@ class H(BaseHTTPRequestHandler):
         if row is None or 'error' in row:
             msg = 'not analysed yet' if row is None else 'the analysis could not read this frame'
             return self.json(dict(unavailable=msg, backend=backend, retry=row is None))
+        raw = p if q.get('dec') == 'raw' else None
+        if raw:
+            ok, why = rawcrop.available()
+            why = ('RAW decode: this file is not a CR3' if not p.lower().endswith('.cr3')
+                   else None if ok else 'RAW decode: ' + why)
+            if why:
+                if path == '/api/libview/img':
+                    return self.send(404, why, 'text/plain')
+                return self.json(dict(unavailable=why, backend=backend, dec='raw'))
         mk = libview.key_of((row.get('masks') or {}).get(src, '')) if src else ''
-        make = {'box': lambda: libview.analyse(row, full_bytes(p)),     # one cache entry per frame, mode and mask
-                'subject': lambda: libview.analyse_subject(row, full_bytes(p), src),
-                'afsub': lambda: libview.analyse_subject(row, full_bytes(p), src, afsub=True),
-                'centre': lambda: libview.analyse(row, full_bytes(p), centre=True)}
+        make = {'box': lambda: libview.analyse(row, full_bytes(p), raw=raw),   # one cache entry per frame, mode,
+                'subject': lambda: libview.analyse_subject(row, full_bytes(p), src, raw=raw),   # mask and decode
+                'afsub': lambda: libview.analyse_subject(row, full_bytes(p), src, afsub=True, raw=raw),
+                'centre': lambda: libview.analyse(row, full_bytes(p), centre=True, raw=raw)}
         if path == '/api/libview/img' or asked == 'centre':
             chain = [asked]                 # the layers of the mode the JSON reply named, never a fallback
         elif asked == 'box':
@@ -2132,8 +2143,8 @@ class H(BaseHTTPRequestHandler):
         res = first = None
         for m in chain:
             try:
-                res, cached = LIBVIEW.get(s if m == 'box' else f'{s}|centre' if m == 'centre' else f'{s}|{m}|{src}|{mk}',
-                                          make[m])
+                ck = s if m == 'box' else f'{s}|centre' if m == 'centre' else f'{s}|{m}|{src}|{mk}'
+                res, cached = LIBVIEW.get(ck + ('|raw' if raw else ''), make[m])
                 break
             except libview.Unavailable as e:
                 first = first or e
@@ -2146,6 +2157,7 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, libview.render_layer(res, q['l']), 'image/png', 'private, max-age=3600')
         out = libview.info(res, q.get('blind') == '1')
         ms = '' if m == 'box' else '&mode=centre' if m == 'centre' else f'&mode={m}&src={src}'
+        ms += '&dec=raw' if raw else ''
         out.update(file=os.path.basename(p), key=key, backend=backend, cached=cached, asked=asked,
                    urls={n: f'/api/libview/img?p={quote(p)}&l={n}&k={key}{ms}' for n in libview.LAYERS}, mode=m,
                    src=src if m in ('subject', 'afsub') else None)

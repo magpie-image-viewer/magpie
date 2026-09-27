@@ -83,7 +83,8 @@ python -m pip install -r requirements-viewer.txt
 - `requirements-research.txt` sets these minimums: `numpy>=2.5.2`, `Pillow>=12.3.0`, `matplotlib>=3.11.1`, `pandas>=2.3.3`. These are the versions the tools were written and checked with.
 - pandas 3 works too: the analysis tools gave the same numbers under pandas 3.0.6 (`docs/research/RUNBOOK-TS-AD.md` §5).
 - `simplejpeg` is optional. It makes `af_bird.py` about 15 % faster with pixel-identical output. Install it with `python -m pip install simplejpeg` if a wheel exists for your Python.
-- `requirements-viewer.txt` includes the research set. It adds no pip package of its own today. The viewer's extra needs are libjpeg-turbo (section 3) and, optionally, the subject detector (section 6).
+- `requirements-viewer.txt` includes the research set. It adds no required pip package of its own. The viewer's extra needs are libjpeg-turbo (section 3) and, optionally, the subject detector (section 6).
+- `rawpy` is optional (tested: rawpy 0.27.1 with LibRaw 0.22.1). The library view's *RAW* switch needs it to decode the CR3 sensor data (`field/rawcrop.py`); without it the switch says so and the *JPEG* view works as before. Install it with `python -m pip install rawpy`.
 
 ## 2. exiftool (required by the research tools, recommended for the viewer)
 

@@ -312,6 +312,14 @@ Details: [FOCUS-MODEL, Subject parts](viewer/FOCUS-MODEL.md#subject-parts-eye-he
 - **Kept on the server.** `cppmodel.combine`, the `mix.<source>` bands and `mode=afsub` in `/api/libview` stay, so `ratings_user.csv` keeps its nine band columns and older rows stay valid.
 - **Tested.** Inline script parses (`node --check`); headless Chrome on a scratch server (6 park1 frames, Camera source): no page exceptions, the view centres on the AF box in the AF-box mode and on the subject box in the Subject mode, M re-centres, follow tracks from frame to frame, the Settings page and the library view work.
 
+## Update (2026-09-28): library view on the RAW decode
+
+- **Switch.** *JPEG* / *RAW* buttons in the library view's header (`LV.dec`, remembered as `afv.lvdec`). *RAW* asks `/api/libview?...&dec=raw`: the library measures grey levels made from the CR3 sensor data instead of the embedded JPEG. The header says *· RAW*, the explanation column notes that `p` and the band are indicative only (the model was fitted on JPEG features) and the stored-row comparison is hidden.
+- **Decode.** `field/rawcrop.py`: rawpy (optional) unpacks the frame, one frame cached; region mosaic at the JPEG-to-sensor offset (`crop_left_margin`, `crop_top_margin`), black level, white balance, Malvar-He-Cutler demosaic, camera-to-sRGB matrix from `rgb_xyz_matrix`, linear luma, tone curve fitted per region on 4 x 4 block means against the JPEG grey. `libview._grey` swaps it in; `af_viewer.py` adds `dec` to the cache key and layer URLs and answers `unavailable` without rawpy or for a non-CR3 file.
+- **Cost.** AF-box view 181 ms against 28 ms (JPEG); Subject view 162 ms against 100 ms. A faster windowed CRX decoder is being built and will become a second backend in `rawcrop._frame`.
+- **Tested.** Scratch viewer on four park1 CR3s: box and Subject (YOLO) views for both decodes, all layer PNGs 200, no server errors; headless Chrome toggle test (header, note, stored choice, switch back) with no page exceptions. RAW vs JPEG crop correlation 0.985; the RAW crop has about 3 times the high-pass noise at ISO 8000.
+- **Known bug, not fixed.** An empty `ratings.csv` given with `--ratings` crashes the server at start (`ValueError: I/O operation on closed file` in `Ratings.__init__`); deleting the empty file works around it.
+
 ## State: working, tested, running
 
 - Server: `af_viewer.py` (454 lines). UI: `viewer/index.html` (921 lines, a single file with inline CSS and JS, no external libraries).

@@ -601,6 +601,13 @@ Move the mouse over the crop to read the image position, the tile under the curs
 
 **Subject mode.** In the Subject rating mode, the view analyses the subject of the active source instead of the AF box (`GET /api/libview?…&mode=subject&src=…`). The header says *Library view · Subject Camera* (or YOLO, Hybrid); the tiles are those of the subject's mask, the rejected ones are hatched in red (in the all-grids view a spot is hatched when at least half of the tiles covering it were rejected), and the explanation column says how many of the tiles were rejected. The *Edge steepness* medians there are over the kept tiles. Press M to go back to the AF-box view.
 
+**JPEG or RAW.** Two buttons in the header choose which pixels the library measures; the choice is remembered in the browser.
+
+- *JPEG* (the default): the grey levels of the camera's embedded JPEG, the same pixels that the frame's score comes from.
+- *RAW*: the grey levels made from the CR3's sensor data (`field/rawcrop.py`), without the JPEG's compression artefacts and without the camera's own smoothing. The server demosaics the region, converts it to luma and maps it onto the JPEG's grey scale with a tone curve fitted on the same region, so the library's grey-level gates and noise model read it on the scale they expect. The detail and the grain come from the sensor, so at high ISO the crop looks grainier than the JPEG (about 3 times the high-pass noise at ISO 8000). The header says *· RAW* and the explanation column carries a note: the score model was fitted on JPEG features, so `p` and the band on RAW are only indicative, and the comparison with the stored row is not shown.
+
+The RAW decode needs the `rawpy` package ([INSTALL.md](../INSTALL.md#1-python-and-a-virtual-environment)) and a CR3 file; otherwise the view says why it cannot decode. It is slower than the JPEG decode: about 180 ms for the first request of a frame against about 30 ms. The box and Subject views of one frame share one decode.
+
 **Fallback.** The view is never left empty when another view can be shown. When the asked view has nothing to show, the server tries the next one and the page says so: a message at the bottom of the screen when the fallback starts or ends (once per change, not on every frame of a run of such frames), an orange *fallback* badge in the header with the reason as its tooltip, and a note in the explanation column. The order is:
 
 | Asked | Then |
