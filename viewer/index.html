@@ -76,7 +76,8 @@ select { background: var(--panel2); border: 1px solid var(--edge); border-radius
 .cell.sel { background: var(--sel); border-color: #8fb6ff; }
 .cell .im { position: relative; width: 100%; aspect-ratio: 3 / 2; background: #151515; overflow: hidden; border-bottom: 3px solid var(--nodata); }
 .cell img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-.cell .box { position: absolute; border: 1.5px solid #fff; pointer-events: none; }
+.cell .box { position: absolute; border: 1.5px solid #fff; pointer-events: none; opacity: var(--afa, .6); }
+.afdash .cell .box { border-style: dashed; }
 .cell .pt { position: absolute; border: 1px solid #fff; pointer-events: none; opacity: .85; }
 .cell .badge { position: absolute; right: 3px; top: 3px; padding: 0 4px; border-radius: 2px; font-weight: 700; font-size: 11px; background: rgba(0,0,0,.72); }
 .cell .star { position: absolute; left: 3px; top: 1px; font-size: 14px; color: var(--mid); text-shadow: 0 0 3px #000; }
@@ -107,6 +108,9 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #viewer.open { display: grid; }
 #viewer.noinfo { grid-template-columns: 1fr 0; }
 #viewer.noinfo #afpanel { display: none; }
+#viewer.nostrip { grid-template-rows: 1fr 0; }
+#viewer.nostrip #strip { display: none; }
+#viewer.nohud #hud { display: none; }
 #stage { position: relative; overflow: hidden; cursor: zoom-in; min-width: 0; }
 #stage.zoomed { cursor: grab; }
 #stage.drag { cursor: grabbing; }
@@ -180,6 +184,27 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #help .hcols > div { flex: 1 1 0; min-width: 0; }
 @media (max-height: 820px) { #help { font-size: 11px; } #help h4 { margin-top: 4px; } #help .note { margin: 3px 0; } }
 #help td:first-child { color: #9cc3ff; padding-right: 16px; white-space: nowrap; }
+/* settings (key O): every display option in one place, applied at once and kept in the browser */
+#settings { position: fixed; inset: 0; display: none; place-items: center; background: rgba(0,0,0,.55); z-index: 25; }
+#settings.open { display: grid; }
+#settings > div { background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; padding: 12px 20px 14px; width: min(760px, calc(100vw - 24px)); max-height: calc(100vh - 16px); overflow: auto; }
+#settings .shead { display: flex; align-items: center; gap: 8px; }
+#settings .shead h3 { margin: 0; flex: 1; font-size: 14px; color: #fff; }
+#settings .scols { display: flex; gap: 28px; align-items: flex-start; }
+#settings .scols > div { flex: 1 1 0; min-width: 0; }
+#settings h4 { margin: 12px 0 6px; color: var(--dim); font-weight: 600; }
+#settings .srow { display: flex; align-items: center; gap: 8px; margin: 4px 0; min-height: 24px; }
+#settings .srow > span:first-child { flex: 1; min-width: 0; }
+#settings .srow .k { color: #9cc3ff; margin-left: 4px; font-size: 11px; }
+#settings .sw { min-width: 46px; }
+#settings .seg { display: flex; }
+#settings .seg button { border-radius: 0; margin-left: -1px; padding: 3px 7px; }
+#settings .seg button:first-child { border-radius: 3px 0 0 3px; }
+#settings .seg button:last-child { border-radius: 0 3px 3px 0; }
+#settings .seg button.na { opacity: .38; cursor: not-allowed; text-decoration: line-through; }
+#settings input[type=range] { width: 130px; }
+#settings .val { width: 38px; text-align: right; color: var(--dim); }
+@media (max-width: 700px) { #settings .scols { flex-direction: column; gap: 0; } }
 /* blur scale: reference swatches of the v2 grades at 100 % (1 image px = 1 screen px) and the focus miss per grade */
 #bscale { position: fixed; z-index: 15; left: 340px; bottom: 30px; display: none; background: rgba(33,34,37,.96); border: 1px solid var(--edge);
   border-radius: 5px; padding: 6px 8px 5px; box-shadow: 0 2px 10px rgba(0,0,0,.5); overflow: hidden; max-width: calc(100vw - 350px); max-height: calc(100vh - 70px); }
@@ -289,11 +314,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
       <option value="tagged">My ratings: with a situation tag</option>
       <option value="nopoint">My ratings: wrong part / no subject, no point</option>
     </select></label>
-    <label>Size <input id="tsize" type="range" min="110" max="360" value="170"></label>
     <span class="sep"></span>
-    <button id="t-box" class="on" title="AF box overlay (A)">AF box</button>
-    <button id="t-pts" class="on" title="In-focus points (P)">Points</button>
-    <button id="t-lab" class="on" title="Labels on the overlay">Labels</button>
     <button id="t-scores" title="Show / hide the focus bands (H). Hide them to rate blind.">Scores</button>
     <span class="sep"></span>
     <span class="seg"><span class="lbl">Rating</span><button id="t-mbox" title="AF-box mode (M): is the subject sharp inside the camera's AF box? (the shipped rating)">AF box</button><button id="t-msub" title="Subject mode (M): all of the subject, wherever the AF box is, without the tiles something else crosses (catches frames the AF box lags behind)">Subject</button></span>
@@ -306,6 +327,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <div id="bprogress" class="pbar" title="The box backend changed: cached frames of the other backend are analysed again in the background"><div></div></div>
     <span id="btext" class="note"></span>
     <span style="flex:1"></span>
+    <button id="t-set" title="Settings (O): what the image shows, the AF box style, the viewer layout, the rating">Settings</button>
     <button id="t-help" title="Keyboard (?)">?</button>
   </div>
   <div id="main">
@@ -339,6 +361,10 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
   <div class="note">C or Enter: copy · ↑ ↓: choose folder · Tab: new folder field · Esc: cancel</div>
 </div></div>
 <div id="toast"></div>
+<div id="settings"><div>
+  <div class="shead"><h3>Settings</h3><span class="note">kept in this browser · O or Esc closes</span><button data-set="close">Close</button></div>
+  <div class="scols"><div class="sc1"></div><div class="sc2"></div></div>
+</div></div>
 <div id="bscale"></div>
 
 <div id="help"><div>
@@ -349,6 +375,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>Enter / double-click</td><td>open viewer</td></tr>
     <tr><td>PgUp / PgDn</td><td>start of this (then the previous) / next burst</td></tr>
     <tr><td>Home / End</td><td>first / last frame</td></tr>
+    <tr><td>O</td><td>settings: what the image shows (AF box and its style, points, labels, subject outline, …), viewer layout, rating, thumbnail size</td></tr>
     <tr><td>A / P</td><td>AF box, in-focus points</td></tr>
     <tr><td>E</td><td>EXIF readout over the preview: off / file, time, burst / + shooting info / + camera settings (both views)</td></tr>
     <tr><td>1 2 3 4</td><td>your grade by blur size at 100 %: Sharp / Slight / Soft / Very soft; replaces the grade, keeps the tags (both views)</td></tr>
@@ -380,9 +407,9 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>F</td><td>100 % on the AF box</td></tr>
     <tr><td>Z / X / 0</td><td>toggle 100 % zoom, 200 %, fit</td></tr>
     <tr><td>L</td><td>while zoomed: follow the AF box from frame to frame (on) or keep the view</td></tr>
-    <tr><td>A / P</td><td>AF box, in-focus points</td></tr>
+    <tr><td>A / P</td><td>AF box, in-focus points (O: settings, for the rest of the overlay)</td></tr>
     <tr><td>E</td><td>EXIF readout in the top-left corner: off / file, time, burst / + shooting info / + camera settings</td></tr>
-    <tr><td>I</td><td>AF panel</td></tr>
+    <tr><td>I</td><td>AF panel (O: settings, also for the filmstrip and the frame line)</td></tr>
     <tr><td>filmstrip</td><td>click: go to the frame; wheel: scroll; click a burst label: its best frame</td></tr>
     <tr><td>C, then C / Enter</td><td>copy the frame into a folder of the cull root (copy only, never a move)</td></tr>
     <tr><td>Esc / Enter</td><td>back to the browser</td></tr>
@@ -447,7 +474,10 @@ const S = {
   ready: false, blind: false, showScores: true, filter: 'all', rates: new Map(),
   order: [], rev: 0, state: null, det: null, tDelta: 0,   // progressive analysis: frame order, revision, pass states
   culls: new Map(),    // file -> [cull folders it was copied to]
-  ov: { box: true, pts: true, lab: true }, mode: 'browse', poll: null,
+  // overlay parts (settings, O): AF box, in-focus points, labels, subject outline, rejected tiles, your in-focus
+  // mark, the viewer's frame line; afs: the AF box line, dashed or solid, and its opacity
+  ov: { box: true, pts: true, lab: true, outline: true, hatch: true, mark: true, hud: true }, mode: 'browse', poll: null,
+  afs: { dash: true, alpha: 0.6 },
   rmode: store0('rmode', 'box') === 'sub' ? 'sub' : 'box',       // rating mode: 'box' (AF box) or 'sub' (Subject)
   srcPref: SRCS.includes(store0('src', 'yolo')) ? store0('src', 'yolo') : 'yolo', src: 'yolo', srcs: {},
 };
@@ -1245,9 +1275,9 @@ function drawFrame(cv, bmp, fr, view, opts = {}) {
   }
   // the subject of the active source: its mask outline (Camera orange, YOLO cyan, Hybrid green), else its subject
   // box dashed; in Subject mode also the rejected tiles, hatched, and the band under the subject
-  const so = sc && S.ov.box ? subjOf(fr) : null, scol = SRC_COL[S.src];
-  const sb = so ? so.box : sc && S.ov.box && S.src === 'yolo' ? parseBoxes(fr.subj_box)[0] : null;
-  if (so && so.outline && so.outline.length) {
+  const so = sc ? subjOf(fr) : null, scol = SRC_COL[S.src];
+  const sb = !S.ov.outline ? null : so ? so.box : sc && S.src === 'yolo' ? parseBoxes(fr.subj_box)[0] : null;
+  if (S.ov.outline && so && so.outline && so.outline.length) {
     ctx.lineWidth = Math.max(1, 1.5 * dpr); ctx.strokeStyle = scol; ctx.globalAlpha = 0.9;
     ctx.beginPath();
     for (const g of so.outline) {
@@ -1265,7 +1295,7 @@ function drawFrame(cv, bmp, fr, view, opts = {}) {
   // Subject mode rates every tile of the subject; the tiles it rejected because something else (a twig, a leaf,
   // a blade) crosses the subject there are hatched, and the band is written under the subject
   if (so && sub) {
-    if (so.rej && so.rej.length) hatchRects(ctx, dpr, so.rej.map(b => rotBox(b, W, H, r)).map(q => [tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z]));
+    if (S.ov.hatch && so.rej && so.rej.length) hatchRects(ctx, dpr, so.rej.map(b => rotBox(b, W, H, r)).map(q => [tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z]));
     if (S.ov.lab && opts.labels !== false && so.box) {
       const q = rotBox(so.box, W, H, r), x0 = tx(q[0]), y0 = ty(q[1]), h = (q[3] - q[1]) * view.z;
       const t = `SUBJECT${VSHORT[fr.band] ? '  ' + VSHORT[fr.band] : ''}${so.nrej > 0 ? `  ${so.nrej} TILES REJECTED` : ''}`;
@@ -1279,21 +1309,23 @@ function drawFrame(cv, bmp, fr, view, opts = {}) {
     const q = rotBox(box, W, H, r);
     const col = sc && fr.band && !sub ? VCOL[fr.band] : '#ffffff';
     const x0 = tx(q[0]), y0 = ty(q[1]), w = (q[2] - q[0]) * view.z, h = (q[3] - q[1]) * view.z;
-    ctx.lineWidth = lw;
-    ctx.strokeStyle = 'rgba(0,0,0,.6)';
-    ctx.strokeRect(x0 - lw, y0 - lw, w + 2 * lw, h + 2 * lw);
-    ctx.strokeStyle = col;
-    ctx.setLineDash(fr.frozen === 1 ? [6 * dpr, 4 * dpr] : []);
-    // Canon-style corner brackets on big boxes, a plain frame on small ones
-    if (w > 60 * dpr && h > 60 * dpr) {
+    // settings (O): a dashed frame (default) or Canon-style corner brackets on big boxes and a plain frame on small
+    // ones, at the chosen opacity so the subject under the box stays visible; a frozen box is dotted. A dark line
+    // under the coloured one keeps it visible on light backgrounds.
+    const brackets = !S.afs.dash && w > 60 * dpr && h > 60 * dpr, a = S.afs.alpha;
+    ctx.beginPath();
+    if (brackets) {
       const c = Math.min(w, h) * 0.22;
-      ctx.beginPath();
       for (const [ax, ay, sx, sy] of [[x0, y0, 1, 1], [x0 + w, y0, -1, 1], [x0, y0 + h, 1, -1], [x0 + w, y0 + h, -1, -1]]) {
         ctx.moveTo(ax + sx * c, ay); ctx.lineTo(ax, ay); ctx.lineTo(ax, ay + sy * c);
       }
-      ctx.stroke();
-      ctx.globalAlpha = 0.35; ctx.strokeRect(x0, y0, w, h); ctx.globalAlpha = 1;
-    } else ctx.strokeRect(x0, y0, w, h);
+    } else ctx.rect(x0, y0, w, h);
+    ctx.setLineDash(fr.frozen === 1 ? [1.5 * dpr, 3.5 * dpr] : S.afs.dash ? [8 * dpr, 5 * dpr] : []);
+    ctx.globalAlpha = a;
+    ctx.lineWidth = lw + 2 * dpr; ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.stroke();
+    ctx.lineWidth = lw; ctx.strokeStyle = col; ctx.stroke();
+    if (brackets) { ctx.globalAlpha = 0.35 * a; ctx.strokeRect(x0, y0, w, h); }
+    ctx.globalAlpha = 1;
     ctx.setLineDash([]);
     if (S.ov.lab && opts.labels !== false) {
       let t = kindLabel(fr);
@@ -1310,7 +1342,7 @@ function drawFrame(cv, bmp, fr, view, opts = {}) {
   }
   // your in-focus point (Shift+click / Alt+click in the viewer): a ring with a cross, in image pixels like the AF box
   const fp = S.rates.get(fr.file)?.focus;
-  if (fp && fin(fp[0]) && fin(fp[1])) {
+  if (S.ov.mark && fp && fin(fp[0]) && fin(fp[1])) {
     const [dx, dy] = rotPt(fp[0], fp[1], W, H, r), x = tx(dx), y = ty(dy), rr = 9 * dpr;
     for (const [c, w] of [['rgba(0,0,0,.75)', 4 * dpr], ['#ff6fb5', 2 * dpr]]) {
       ctx.strokeStyle = c; ctx.lineWidth = w;
@@ -1574,12 +1606,13 @@ function updateStatus() {
 }
 
 // ---------- viewer ----------
-const V = { view: null, bmp: null, bmpKey: null, full: false, tok: 0, follow: true, fullCtl: null, drag: null };
+const V = { view: null, bmp: null, bmpKey: null, full: false, tok: 0, follow: store.get('follow', true), fullCtl: null, drag: null };
 function openViewer() {
   if (S.sel < 0) return;
   S.mode = 'view';
   $('#viewer').classList.add('open');
   $('#viewer').classList.toggle('noinfo', !store.get('info', true));
+  $('#viewer').classList.toggle('nostrip', !store.get('strip', true));
   V.view = null;
   showFrame();
   bsUpdate();
@@ -1628,7 +1661,7 @@ async function showFrame() {
     V.bmp?.close(); V.bmp = bmp; V.bmpKey = key;
     if (!V.view || V.view.fit) V.view = fitView(cv, fr, bmp);
     render();
-  } catch (e) { if (tok === V.tok) { V.view = V.view || fitView(cv, fr, null); render(); } return; }
+  } catch (e) { if (tok === V.tok) { V.bmp?.close(); V.bmp = null; V.bmpKey = null; V.view = V.view || fitView(cv, fr, null); render(); } return; }
   prefetch(S.sel + 1); prefetch(S.sel - 1);
   // full-size JPEG after a short dwell (arrow-key scrolling stays on the 1620 px preview). At fit the
   // preview is usually sharp enough: then only fetch the full blob (no 45 MP decode) so a punch-in is quick.
@@ -1656,6 +1689,10 @@ async function loadFull(fr, tok) {
 function prefetch(k) { const f = S.view[k]; if (f) fetchBlob(url('prvw', f.file), 120).catch(() => {}); }
 function render() {
   const fr = curFrame(); if (!fr || !V.view) return;
+  // after a frame switch V.bmp still holds the previous frame until the new preview is decoded; a render in that gap
+  // (the new frame's subject data arriving, a background update) would draw the old picture at the new frame's view,
+  // re-centred on its AF box when zoomed: a visible jolt before the new picture lands. Keep the canvas as it is.
+  if (V.bmp && V.bmpKey !== fr.file) return;
   syncView(fr);
   drawFrame($('#vcanvas'), V.bmp, fr, V.view, { lib: lvOnImage(fr) ? lvDrawOn : null });
   const W = fr.img_w || V.bmp?.width || 1;
@@ -2591,7 +2628,99 @@ function setupLibView() {
 }
 
 // ---------- events ----------
-function toggleOv(k, btn) { S.ov[k] = !S.ov[k]; $(btn).classList.toggle('on', S.ov[k]); store.set('ov', S.ov); refresh(); }
+function toggleOv(k) { S.ov[k] = !S.ov[k]; store.set('ov', S.ov); afsApply(); refresh(); setRender(); }
+// the AF box style on the thumbnails (the canvases read S.afs when they draw) and the viewer's frame line
+function afsApply() {
+  const r = document.documentElement;
+  r.classList.toggle('afdash', S.afs.dash);
+  r.style.setProperty('--afa', S.afs.alpha);
+  $('#viewer').classList.toggle('nohud', !S.ov.hud);
+}
+// viewer layout switches (settings, I): the AF panel and the filmstrip, kept in the browser
+function relayoutViewer() {
+  bsPlace();
+  if (S.mode === 'view') setTimeout(() => { if (V.view?.fit) V.view = fitView($('#vcanvas'), curFrame(), V.bmp); render(); drawStrip(); lvDraw(); });
+}
+function toggleInfo() { const on = !store.get('info', true); store.set('info', on); $('#viewer').classList.toggle('noinfo', !on); relayoutViewer(); setRender(); }
+function toggleStrip() { const on = !store.get('strip', true); store.set('strip', on); $('#viewer').classList.toggle('nostrip', !on); relayoutViewer(); setRender(); }
+function toggleFollow() { V.follow = !V.follow; store.set('follow', V.follow); render(); setRender(); }
+
+// ---------- settings (key O) ----------
+// every display option in one place; each control applies at once and is kept in localStorage. The rows are rebuilt
+// from the state on every change, so keys (A, P, H, M, S, E, I, L) and the toolbar stay in step with the page.
+const SET_OV = [
+  ['box', 'AF box', 'A', 'The camera\'s AF box, coloured by the focus band'],
+  ['pts', 'In-focus points', 'P', 'The AF points the camera reported in focus'],
+  ['lab', 'Labels', '', 'The text next to the AF box and the subject: box kind, band, FROZEN, rank'],
+  ['outline', 'Subject outline', '', 'The subject of the active source: its mask outline (Camera orange, YOLO cyan, Hybrid green), else its box'],
+  ['hatch', 'Rejected tiles', '', 'Subject mode: the tiles left out because something else crosses the subject there, hatched red'],
+  ['mark', 'Your in-focus mark', '', 'The pink ring set with Shift+click (or Alt+click) in the viewer'],
+  ['hud', 'Frame line', '', 'Viewer, top left: file name, zoom, frame number, rating mode'],
+];
+function setRender() {
+  const el = $('#settings');
+  if (!el.classList.contains('open')) return;
+  const on = b => b ? ' class="on"' : '';
+  const sw = (attr, b, tip) => `<button class="sw${b ? ' on' : ''}" ${attr} title="${esc(tip)}">${b ? 'On' : 'Off'}</button>`;
+  const row = (label, key, ctl, tip) => `<div class="srow" title="${esc(tip || '')}"><span>${label}${key ? `<span class="k">${key}</span>` : ''}</span>${ctl}</div>`;
+  const pc = Math.round(100 * S.afs.alpha);
+  let a = '<h4>On the image</h4>';
+  for (const [k, label, key, tip] of SET_OV) a += row(label, key, sw(`data-ov="${k}"`, S.ov[k], tip), tip);
+  a += row('AF box line', '', `<span class="seg"><button data-afdash="1"${on(S.afs.dash)}>Dashed</button><button data-afdash="0"${on(!S.afs.dash)}>Solid</button></span>`,
+    'Dashed: a thin broken frame that hides little of the subject. Solid: Canon-style corner brackets. A frozen box is dotted either way.');
+  a += row('AF box opacity', '', `<input id="s-afa" type="range" min="15" max="100" step="5" value="${pc}"><span class="val">${pc} %</span>`, 'How strongly the AF box is drawn over the picture');
+  a += row('EXIF readout', 'E', `<span class="seg">${EX.NAMES.map((n, i) => `<button data-exif="${i}"${on(EX.level === i)}>${n}</button>`).join('')}</span>`,
+    'Top-left box: off / file, time, burst / + shooting info / + camera settings');
+  let b = '<h4>Viewer layout</h4>';
+  b += row('AF panel', 'I', sw('data-lay="info"', store.get('info', true), 'The panel on the right with the scores and the rating buttons'), '');
+  b += row('Filmstrip', '', sw('data-lay="strip"', store.get('strip', true), 'The thumbnail strip under the image'), '');
+  b += row('Follow the AF box when zoomed', 'L', sw('data-lay="follow"', V.follow, 'While zoomed, re-centre on each new frame\'s AF box (on) or keep the view (off)'), '');
+  b += '<h4>Rating</h4>';
+  b += row('Focus bands', 'H', sw('data-set="scores"', S.showScores, 'Hide them to rate blind'), '');
+  b += row('Rating mode', 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode !== 'sub')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, '');
+  b += row('Subject source', 'S', `<span class="seg">${SRCS.map(x => `<button data-src="${x}"${S.src === x ? ' class="on"' : srcOff(x) ? ' class="na"' : ''} title="${esc(srcTip(x))}">${SRC_NAME[x]}</button>`).join('')}</span>`, '');
+  b += '<h4>Browser</h4>';
+  const ts = store.get('tsize', 170);
+  b += row('Thumbnail size', '', `<input id="tsize" type="range" min="110" max="360" value="${ts}"><span class="val">${ts}</span>`, '');
+  el.querySelector('.sc1').innerHTML = a;
+  el.querySelector('.sc2').innerHTML = b;
+}
+function setOpen(open) {
+  const el = $('#settings');
+  el.classList.toggle('open', open ?? !el.classList.contains('open'));
+  setRender();
+}
+function setupSettings() {
+  const el = $('#settings');
+  el.addEventListener('click', e => {
+    if (e.target === el) return setOpen(false);
+    const b = e.target.closest('button');
+    if (!b) return;
+    b.blur();
+    const d = b.dataset;
+    if (d.set === 'close') return setOpen(false);
+    if (d.ov) return toggleOv(d.ov);
+    if (d.afdash) { S.afs.dash = d.afdash === '1'; store.set('afs', S.afs); afsApply(); refresh(); return setRender(); }
+    if (d.exif) { EX.level = +d.exif; store.set('exif', EX.level); exifUpdate(); return setRender(); }
+    if (d.lay) return { info: toggleInfo, strip: toggleStrip, follow: toggleFollow }[d.lay]();
+    if (d.set === 'scores') { toggleScores(); return setRender(); }
+    if (d.rmode) { if (d.rmode !== S.rmode) setRating(d.rmode); return setRender(); }
+    if (d.src) { if (d.src !== S.src) setRating(null, d.src); return setRender(); }
+  });
+  // a slider keeps the focus after a drag and would swallow the keys (O, Esc) otherwise
+  el.addEventListener('change', e => e.target.blur());
+  el.addEventListener('input', e => {
+    const t = e.target;
+    if (t.id === 's-afa') {
+      S.afs.alpha = +t.value / 100; store.set('afs', S.afs); afsApply();
+      t.nextElementSibling.textContent = t.value + ' %';
+      if (S.mode === 'view') render(); else drawPreview();
+    } else if (t.id === 'tsize') {
+      document.documentElement.style.setProperty('--tw', t.value + 'px'); store.set('tsize', +t.value);
+      t.nextElementSibling.textContent = t.value;
+    }
+  });
+}
 function toggleScores() {
   S.showScores = !S.showScores; $('#t-scores').classList.toggle('on', S.showScores);
   if (!S.blind) store.set('scores', S.showScores);
@@ -2604,11 +2733,13 @@ function refresh() {
 }
 function setupUI() {
   Object.assign(S.ov, store.get('ov', {}));
+  Object.assign(S.afs, store.get('afs', {}));
+  S.afs.alpha = Math.min(1, Math.max(0.15, +S.afs.alpha || 0.6));
+  afsApply();
   EX.level = Math.min(EX.NAMES.length - 1, Math.max(0, +store.get('exif', 0) || 0));
-  for (const [k, id] of [['box', '#t-box'], ['pts', '#t-pts'], ['lab', '#t-lab']]) {
-    $(id).classList.toggle('on', S.ov[k]); $(id).onclick = () => toggleOv(k, id);
-  }
   $('#t-scores').onclick = toggleScores;
+  $('#t-set').onclick = e => { e.currentTarget.blur(); setOpen(); };
+  setupSettings();
   $('#t-open').onclick = e => { e.currentTarget.blur(); pickFolder(); };
   $('#t-mbox').onclick = e => { setRating('box'); e.currentTarget.blur(); };
   $('#t-msub').onclick = e => { setRating('sub'); e.currentTarget.blur(); };
@@ -2625,9 +2756,7 @@ function setupUI() {
   });
   $('#t-help').onclick = () => $('#help').classList.toggle('open');
   $('#help').onclick = () => $('#help').classList.remove('open');
-  const ts = store.get('tsize', 170);
-  $('#tsize').value = ts; document.documentElement.style.setProperty('--tw', ts + 'px');
-  $('#tsize').oninput = e => { document.documentElement.style.setProperty('--tw', e.target.value + 'px'); store.set('tsize', +e.target.value); };
+  document.documentElement.style.setProperty('--tw', store.get('tsize', 170) + 'px');
   $('#filter').onchange = e => { S.filter = e.target.value; buildView(S.view[S.sel]?.file); $('#grid').focus(); };
   const grid = $('#grid');
   grid.addEventListener('click', e => {
@@ -2644,7 +2773,8 @@ function setupUI() {
   grid.addEventListener('dblclick', e => { if (e.target.closest('.cell')) openViewer(); });
   $('#preview').addEventListener('click', openViewer);
   window.addEventListener('resize', () => { drawPreview(); bsUpdate(); if (S.mode === 'view') { if (V.view?.fit) V.view = fitView($('#vcanvas'), curFrame(), V.bmp); render(); drawStrip(); lvDraw(); } });
-  window.addEventListener('keydown', onKey);
+  // keys change settings too (A, P, H, M, S, E, I, L): keep an open settings page in step
+  window.addEventListener('keydown', e => { onKey(e); setRender(); });
   setupStage();
   setupCull();
   setupBlurScale();
@@ -2658,10 +2788,12 @@ function onKey(e) {
   const k = /^[a-z]$/i.test(e.key) ? (e.shiftKey ? e.key.toUpperCase() : e.key.toLowerCase()) : e.key;
   if (k === '?') { $('#help').classList.toggle('open'); return e.preventDefault(); }
   if ($('#help').classList.contains('open') && k === 'Escape') { $('#help').classList.remove('open'); return; }
+  if ($('#settings').classList.contains('open') && k === 'Escape') { setOpen(false); return; }
+  if (k === 'o') { setOpen(); return e.preventDefault(); }
   const common = {
     PageDown: () => jumpBurst(1), PageUp: () => jumpBurst(-1),
     b: () => jumpBest(1), B: () => jumpBest(-1),
-    a: () => toggleOv('box', '#t-box'), p: () => toggleOv('pts', '#t-pts'), h: toggleScores,
+    a: () => toggleOv('box'), p: () => toggleOv('pts'), h: toggleScores,
     '1': () => rateGrade('sharp'), '2': () => rateGrade('slight'), '3': () => rateGrade('soft'), '4': () => rateGrade('verysoft'),
     '5': () => rateTag('motion'), '6': () => rateTag('wrongpart'), '7': () => rateTag('nosubject'),
     r: bsToggle, R: bsUseThis, v: lvToggle, e: exifCycle,
@@ -2682,12 +2814,12 @@ function onKey(e) {
     fn = {
       ArrowRight: next, ' ': next, ArrowDown: next, ArrowLeft: prev, Backspace: prev, ArrowUp: prev,
       Escape: closeViewer, Enter: closeViewer,
-      i: () => { const on = $('#viewer').classList.toggle('noinfo'); store.set('info', !on); bsPlace(); setTimeout(() => { if (V.view?.fit) V.view = fitView(cv, curFrame(), V.bmp); render(); drawStrip(); lvDraw(); }); },
+      i: toggleInfo,
       f: () => { const c = afCenter(curFrame()); if (c) zoomCenter(1, c); },
       z: () => { if (V.view?.fit) { const c = afCenter(curFrame()); c ? zoomCenter(1, c) : zoomAt(1, cv.width / 2, cv.height / 2); } else { V.view = fitView(cv, curFrame(), V.bmp); render(); } },
       x: () => zoomAt(2, cv.width / 2, cv.height / 2),
       '0': () => { V.view = fitView(cv, curFrame(), V.bmp); render(); },
-      l: () => { V.follow = !V.follow; render(); },
+      l: toggleFollow,
     }[k] || common[k];
   }
   if (fn) { e.preventDefault(); fn(); }

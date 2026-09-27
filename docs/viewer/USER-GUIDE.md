@@ -8,6 +8,7 @@ This guide covers everyday use of `af_viewer.py`. Every behaviour described here
 - [Browse mode and viewer mode](#browse-mode-and-viewer-mode)
 - [The AF overlay](#the-af-overlay)
 - [The EXIF readout](#the-exif-readout)
+- [Settings](#settings)
 - [The AF panel](#the-af-panel)
 - [Focus bands](#focus-bands)
 - [Rating mode and subject source](#rating-mode-and-subject-source)
@@ -117,12 +118,12 @@ Each frame row records the backend that produced it; the AF panel shows it as *B
 
 The window has four parts:
 
-- **Toolbar.** The *Show* filter, the thumbnail *Size* slider (110 to 360 px, default 170), the overlay toggles *AF box*, *Points* and *Labels*, the *Scores* toggle, the analysis progress, and a *?* button for the key help.
+- **Toolbar.** The *Show* filter, the *Scores* toggle, the *Rating* and *Source* groups, the analysis progress, a *Settings* button (key O, see [Settings](#settings)) and a *?* button for the key help.
 - **Left column.** The *Open folder…* button, the folder tree (each folder shows its frame count; click the arrow to expand or collapse a folder), a preview of the selected frame with its AF overlay, and a short summary (`renderInfo`): the focus gauge, your rating buttons, AF mode, area and subject, box kind and size, focus distance and depth of field, exposure, burst position and capture time. Click the preview to open the viewer.
 - **Grid.** Thumbnails grouped under burst headers. Each thumbnail shows the AF box (in the band colour when scores are shown), the in-focus points, the band as a small badge, ★ or ☆, a `frozen` or `error` tag, your rating as a coloured letter (the grade, followed by small tag letters when you set tags, for example `X` `M?` for Soft + Motion + No subject; see [Rating frames](#rating-frames)), and a `C` badge if the frame was copied by culling. The bottom edge of each thumbnail is coloured by band.
 - **Status bar.** Frames shown out of total and the number of bursts, the file name, the band and `p` (when scores are shown), `you:` and your rating, the number of frames rated in this folder, the Servo settings, and the folder path.
 
-Arrow keys move the selection. Up and down move to the thumbnail visually above or below (`moveVert`). Enter or a double-click opens the viewer. The last folder, the overlay toggles, the thumbnail size and a few other preferences are kept in the browser's local storage. The URL fragment `#d=FOLDER&f=FILE` follows the selection, so a reload or a bookmark returns to the same frame.
+Arrow keys move the selection. Up and down move to the thumbnail visually above or below (`moveVert`). Enter or a double-click opens the viewer. The last folder, the settings and a few other preferences are kept in the browser's local storage. The URL fragment `#d=FOLDER&f=FILE` follows the selection, so a reload or a bookmark returns to the same frame.
 
 *Open folder…* opens your desktop's folder dialog: `zenity` or `kdialog` on Linux, the system picker on macOS and Windows, else a plain tkinter dialog. The folder you pick is added to the tree and remembered for the next start (the last 4 are kept). A folder inside a folder already shown adds nothing new; a folder that contains shown folders replaces them. After you pick a folder, the viewer opens the first folder at or under it that holds frames. When no dialog program works, the page asks you to type the folder's full path instead. The button is shown only in a browser on the computer that runs the viewer; the server refuses new folders from other devices. A folder that contains the cull root is refused. Large folder trees are listed a few levels deep at first; deeper folders load when you expand them.
 
@@ -130,7 +131,7 @@ Arrow keys move the selection. Up and down move to the thumbnail visually above 
 
 ![Viewer mode with the AF panel and the filmstrip](img/viewer-mode.png)
 
-The viewer fills the window with the frame, the AF panel on the right (toggle with I) and the filmstrip at the bottom. The top-left line (HUD) shows the file, the zoom (`fit` or a percentage), `preview res` while you look at the preview at a zoom it cannot resolve, the position in the list, `follow AF` when zoomed with follow on, and `copied → FOLDER` if the frame was culled. Under it, E shows the [EXIF readout](#the-exif-readout).
+The viewer fills the window with the frame, the AF panel on the right (toggle with I) and the filmstrip at the bottom (either can be hidden in [Settings](#settings)). The top-left line (HUD) shows the file, the zoom (`fit` or a percentage), `preview res` while you look at the preview at a zoom it cannot resolve, the position in the list, `follow AF` when zoomed with follow on, and `copied → FOLDER` if the frame was culled. Under it, E shows the [EXIF readout](#the-exif-readout).
 
 Images load in two steps (`showFrame`):
 
@@ -171,13 +172,13 @@ The overlay is drawn from the AF data in the maker notes (`field/meta.py`, `af_b
 Box drawing (`drawFrame`):
 
 - With scores shown, the box is drawn in the band colour. With scores hidden, it is white.
-- A box larger than 60 px on screen gets Canon-style corner brackets plus a faint outline. A smaller box gets a plain rectangle.
-- A frozen box (see below) is drawn dashed.
+- The box is drawn semi-transparent (60 % by default) over a thin dark line, so the subject under it stays visible. By default it is a dashed rectangle. With the *Solid* line style, a box larger than 60 px on screen gets Canon-style corner brackets plus a faint outline, and a smaller box gets a plain rectangle. Both are set in [Settings](#settings); the thumbnails follow them too.
+- A frozen box (see below) is drawn dotted.
 - The label above the box gives the kind, the band (when scores are shown), `FROZEN` when frozen, and the star.
 - With scores shown, the outline of the active subject source's mask is drawn around the subject: orange for Camera, cyan for YOLO, bright green for Hybrid. Without a mask outline, the source's subject box is drawn dashed.
 - In the Subject rating mode, the tiles the band leaves out because something else crosses the subject (a leaf, a twig, a grass blade) are hatched in red, and the subject is labelled `SUBJECT <band>  N TILES REJECTED` under its box. The AF box is then drawn white, and its label leaves out the band.
 
-Toolbar toggles: *AF box* (key A) shows or hides the box, *Points* (key P) the in-focus points, and *Labels* the text label in the viewer.
+Each part of the overlay can be switched off in [Settings](#settings): the AF box (key A), the in-focus points (key P), the labels, the subject outline, the rejected tiles and your in-focus mark.
 
 ## The EXIF readout
 
@@ -194,6 +195,28 @@ Every value comes from the CR3 maker notes that the analysis reads anyway (`fiel
 The readout is semi-transparent, sits under the HUD, and long lines are cut with an ellipsis rather than wrapped, so it stays small; on the browse preview the settings level is cut short, open the viewer to read it in full.
 
 ![Viewer mode with the EXIF readout at the settings level](img/viewer-exif-readout.png)
+
+## Settings
+
+Press O or click *Settings* in the toolbar to open the settings page (`setRender`). Every change applies at once and is kept in the browser's local storage. O, Esc, *Close* or a click outside the page closes it. The keys named next to an entry do the same thing without opening the page.
+
+| Section | Entry | What it does |
+|---|---|---|
+| On the image | *AF box* (A) | The camera's AF box. |
+| | *In-focus points* (P) | The AF points the camera reported in focus. |
+| | *Labels* | The text next to the AF box and under the subject: box kind, band, `FROZEN`, the star, `SUBJECT <band>`. |
+| | *Subject outline* | The mask outline (or the dashed box) of the active subject source. |
+| | *Rejected tiles* | The red hatching of the tiles the Subject band leaves out. |
+| | *Your in-focus mark* | The pink ring set with Shift+click (see [Rating frames](#rating-frames)). |
+| | *Frame line* | The viewer's top-left line (HUD). |
+| | *AF box line* | *Dashed* (default) or *Solid* (corner brackets on big boxes). A frozen box is dotted either way. |
+| | *AF box opacity* | 15 to 100 %, default 60 %. The labels stay opaque. |
+| | *EXIF readout* (E) | See [The EXIF readout](#the-exif-readout). |
+| Viewer layout | *AF panel* (I) | The panel on the right. |
+| | *Filmstrip* | The strip under the image. Without it the image uses the full height. |
+| | *Follow the AF box when zoomed* (L) | See [Zoom and pan](#zoom-and-pan). |
+| Rating | *Focus bands* (H), *Rating mode* (M), *Subject source* (S) | Same as the toolbar controls. |
+| Browser | *Thumbnail size* | Thumbnail width, 110 to 360 px, default 170. |
 
 ## The AF panel
 

@@ -16,7 +16,8 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | Key | Action |
 |---|---|
 | `?` | Show or hide the help table. |
-| Esc | Close the help table, if it is open. |
+| Esc | Close the help table or the settings page, if one is open. |
+| `o` | Open or close the settings page (see [USER-GUIDE.md](USER-GUIDE.md#settings)). |
 | PageDown | First frame of the next burst. |
 | PageUp | First frame of this burst; if already there, first frame of the previous burst. |
 | `b` | Next best-of-burst frame (★). |
@@ -68,7 +69,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | `z` | At fit: 100 % on the AF box, or at the image centre if there is none. When zoomed: back to fit. |
 | `x` | 200 % at the image centre. |
 | `0` | Fit. |
-| `l` | Follow AF on or off: when zoomed, re-centre on each frame's AF box as you move. On by default. |
+| `l` | Follow AF on or off: when zoomed, re-centre on each frame's AF box as you move. On by default, remembered. |
 | Click at fit | 100 % at the click point. |
 | Click when zoomed | Fit. |
 | Drag | Pan. A movement of more than 5 px is a drag, not a click. |
@@ -107,13 +108,10 @@ Typing in the name field works normally, including the letter `c`. Keys are igno
 | Control | Action |
 |---|---|
 | *Show* | Filter the grid and filmstrip. See [USER-GUIDE.md](USER-GUIDE.md#filters). |
-| *Size* | Thumbnail width, 110 to 360 px. |
 | *Rating*: *AF box* / *Subject* | Rating mode. Same as `m`. |
 | *Source*: *Camera* / *YOLO* / *Hybrid* | Subject source. `s` cycles through them. A greyed, crossed-through button cannot run in this viewer (the tooltip says why); `…` marks a source that is still computing. Below 1600 px window width the group labels *Rating* and *Source* are hidden. |
-| *AF box* (overlay) | Same as `a`. |
-| *Points* | Same as `p`. |
-| *Labels* | Box labels in the viewer on or off. No key. |
 | *Scores* | Same as `h`. |
+| *Settings* | Same as `o`: the overlay parts (AF box, points, labels, subject outline, rejected tiles, in-focus mark, frame line), the AF box line style and opacity, the EXIF readout, the AF panel, the filmstrip, follow AF, the rating controls and the thumbnail size. See [USER-GUIDE.md](USER-GUIDE.md#settings). |
 | *?* | Same as `?`. Click the help table to close it. |
 
 ## Differences from the built-in help
@@ -121,4 +119,4 @@ Typing in the name field works normally, including the letter `c`. Keys are igno
 The help table in `viewer/index.html` (`#help`) omits some bindings:
 
 - The viewer table does not list Enter (back to browse mode), `h`, Home/End or Shift+B, although they all work in viewer mode.
-- It writes letters in upper case (`A / P`, `E`, `F`, `Z / X / 0`, `L`, `I`, `H`, `C`, `R / Shift+R`, `V`, `M / S`), but the bindings are for lower case. Only `c`/`C` and `n`/`N` in the copy dialog accept both.
+- It writes letters in upper case (`O`, `A / P`, `E`, `F`, `Z / X / 0`, `L`, `I`, `H`, `C`, `R / Shift+R`, `V`, `M / S`), but the bindings are for lower case. Only `c`/`C` and `n`/`N` in the copy dialog accept both.
