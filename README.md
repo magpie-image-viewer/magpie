@@ -126,6 +126,7 @@ Nothing is tied to one machine. Data folders come from environment variables, wh
 | `R52_BATCHES` | folder of new CR3 batches (read only) | none |
 | `R52_MODELS` | detector model folder | `$R52_DATA/_models`, else `<repo>/models` |
 | `R52_SHARPLIB` | r52-sharplib checkout, library file or build folder; `0` turns it off | `../r52-sharplib` next to this repository |
+| `R52_CRXFAST` | r52-crxfast checkout, library file or build folder (fast CR3 decoder of the *RAW* switch); `0` turns it off | `../r52-crxfast/build` next to this repository |
 | `R52_SCRATCH` | scratch folder for temporary output | the system temp folder |
 | `R52_REPO` | repository root | found from `field/paths.py` |
 | `R52_ROOTS` | `launch.py`, `viewer.sh`: folders to browse, separated by `:` (`;` on Windows) | `$R52_RAWS`, else none (the page asks for a folder) |

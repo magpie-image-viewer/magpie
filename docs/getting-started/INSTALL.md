@@ -117,6 +117,30 @@ python -c "from field import subject_cpu as s; print(s.available(), s.library_st
 
 Details: [docs/INSTALL.md section 6b](../INSTALL.md#6b-optional-c-sharpness-library-libsharp).
 
+## Optional: fast CR3 decoder (r52-crxfast)
+
+r52-crxfast decodes a window of a CR3's sensor data, with the same pixels as LibRaw, several times faster than rawpy's whole-frame unpack. The library view's *RAW* switch uses it when it is there and falls back to rawpy when it is not. Clone it next to this repository, so that `<repo>/../r52-crxfast` exists, then build it:
+
+```sh
+cd ../r52-crxfast
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+cd <repo>
+```
+
+- It needs CMake 3.16 or later and a C++17 compiler. The first configure downloads the LibRaw 0.22.1 release (checked against its SHA-256 hash) and compiles it into the library; `-DLIBRAW_DIR=<LibRaw source tree>` uses a local LibRaw tree instead, and `-DFETCHCONTENT_BASE_DIR=<folder>` puts the download outside the checkout.
+- The default build is tuned for the CPU it is built on (`-march=native`). Use `-DCRXFAST_MARCH=generic` for a library that runs on any x86-64 CPU.
+- If the library is somewhere else, set `R52_CRXFAST` to the library file, its folder or the checkout. `R52_CRXFAST=0` turns it off.
+- r52-crxfast is licensed under the LGPL 2.1 only; it contains LibRaw.
+
+Check:
+
+```sh
+python -c "from field import rawcrop; print(rawcrop.available())"
+```
+
+With the library it prints, for example, `(True, 'crxfast 0.1.0 (znver5, 8 threads) from .../r52-crxfast/build/libcrxfast.so')`; without it, the rawpy version and the reason.
+
 ## 5. Optional: subject detector
 
 The *YOLO* and *Hybrid* subject sources need onnxruntime (or ncnn) and YOLO11 model files. See [DETECTOR.md](DETECTOR.md).
