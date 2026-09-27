@@ -15,6 +15,7 @@ The viewer's focus rating is an absolute, noise-robust estimate of whether the b
 - [Subject detection (AF-box lag / wrong part sharp)](#subject-detection-af-box-lag--wrong-part-sharp)
 - [Bird model (fa4)](#bird-model-fa4)
 - [cpp box backend](#cpp-box-backend)
+- [Merged model (JPEG + RAW)](#merged-model-jpeg--raw)
 - [Subject mode and subject sources](#subject-mode-and-subject-sources)
 - [AF+Subject mode](#afsubject-mode)
 - [Subject parts (eye, head, upper body, body)](#subject-parts-eye-head-upper-body-body)
@@ -440,7 +441,8 @@ with `-0.96942` in place of the outline term when `ob_q25` was not measured, and
 
 The viewer's library view (V; [USER-GUIDE.md](USER-GUIDE.md#the-library-view)) shows, for the current frame, the pixels behind the contrast model's features. The server reruns the library's measurement with its debug call (`sharp_measure_debug_u8`) on the same pixels as the stored row, so the view's features equal the stored `lib_*` values (64 of 64 single-box park1 frames, `analysis-scripts/viewer/libview_equiv.py`). How to read it:
 
-- **Start with the terms.** *Why this score* lists each term. The `es_c50` and `es_n50` terms are large and nearly cancel, so the score depends on the difference: each 0.01 that `es_c50` gains over `es_n50` adds about 1 to `z`. The outline term is small (−0.78 per px of `ob_q25`). The *pass line* is the `es_c50` at which `p` would reach 0.5 with the other terms unchanged, so the distance to it shows how close the frame is to *likely*.
+- **The headline is the merged model.** The *P(sharp)* pill and the *Sharpness · merged model* section show the merged model ([below](#merged-model-jpeg--raw)); the library's own score follows as *Library score (secondary)*. The rest of this list reads the library's features.
+- **Start with the terms.** *Library score* lists each term. The `es_c50` and `es_n50` terms are large and nearly cancel, so the score depends on the difference: each 0.01 that `es_c50` gains over `es_n50` adds about 1 to `z`. The outline term is small (−0.78 per px of `ob_q25`). The *pass line* is the `es_c50` at which `p` would reach 0.5 with the other terms unchanged, so the distance to it shows how close the frame is to *likely*.
 - **Fine against Outline.** Switch between *Fine* and *Outline* and compare the tile labels. Defocus lowers the steepness of fine detail more than that of major outlines. A sharp frame has fine-detail tiles steeper than its outline tiles; in a soft frame the two are close, or the outlines are steeper.
 - **Which tiles count.** A tile counts only with at least 400 gated edge pixels and at least 40 in its top 10 %; dashed tiles with a cross do not count. Flat areas therefore do not lower the score. Each grid's value is the median of its counting tiles, and the 16 grids (every pair of x and y shifts 0, 40, 80, 120 px) are averaged, so a few steep tiles cannot pass a frame: more than half of the counting tiles must be steep. The tooltip of each cell of *Edge steepness* shows how many tiles count in that grid.
 - **Where the steepness comes from.** The bright pixels of the *Edges* layer are the top 10 % of each tile, the pixels that the tile value is computed from. When they sit on the subject's fine detail, the score measures the subject. When they sit on an out-of-focus background inside the box, those tiles pull the median down; when they sit on a sharp outline against a plain area, the *Outline* measure goes up too. Both cases explain scores that disagree with the subject's sharpness.
@@ -448,6 +450,18 @@ The viewer's library view (V; [USER-GUIDE.md](USER-GUIDE.md#the-library-view)) s
 - **Noise.** Both steepness features are noise-corrected with the measured noise σ, the median over the flattest quarter of 16 px blocks (*Noise blocks*). The *Noise* section compares it with the grain reference of the noise model. When a box has few flat areas, the blocks can land on fine texture and the measured σ comes out above the reference; check where the blocks are before trusting a low score from a textured, flat-free box.
 
 With scores hidden (H) the view leaves out the decision (terms, `p`, band), but the layers and the other sections still show the measurements.
+
+## Merged model (JPEG + RAW)
+
+`field/merged.py` (`MODEL_V` `merged1`) gives the probability that the AF box is sharp from seven features: the five JPEG features of the frame (`fa_p`, the library p of the AF box; `es`, the burst focus score of `field/burst.py`; `fa_tile75`, `fa_hf`, `fa_ob`) and two fine-detail features of the Bayer mosaic (`lum_r2post`, `lum_z2_log10`, `field/rawfeat.py`, computed by `field/rawfeat_cpp.py` through the C++ library when it has the export, else numpy). It is a logistic regression with an ISO interaction, `L = log2(ISO / 1600)`:
+
+    logit = w0 + sum_i w_i z_i + sum_i w'_i z_i L + w_L L,   z_i = clip((x_i - mu_i) / sd_i, -6, 6)
+
+A missing feature takes the training median. Fit: L2 logistic (lambda 5 on the standardised weights) on 854 human-labelled frames in 47 bursts, ISO 400 to 12800. Leave-one-burst-out AUC 0.911 (bootstrap over bursts 0.877 to 0.937), +0.112 over the JPEG-only model; within-burst pair accuracy 0.934.
+
+**Fallback J5.** Below ISO 1600 the labelled set holds no soft frames (50 frames in 4 bursts, all sharp), so the RAW gain is untested there, and the model falls back to J5: the same five JPEG features, no ISO term (leave-one-burst-out AUC 0.797). J5 is also used when the ISO is unknown and when neither RAW feature is available (not a CR3, no RAW decoder, an AF box too small for the RAW window).
+
+**In the viewer.** The merged P(sharp) is the headline of the library view ([USER-GUIDE.md](USER-GUIDE.md#the-library-view)), in both the JPEG and RAW decodes; it is computed on demand and not stored. `fa_p` is the box-only library p (`cppmodel.box_band`) for `cpp` rows, so the detector's subject score does not enter it, and the stored `fa_p` for the other backends. The RAW features come from one decode of the AF box's sensor window plus the optical-black strip (`libview.raw_features`: `rawcrop.info`, `rawfeat_cpp.box_window`, `rawcrop.sensor`). Checked against the offline path (rawpy decode, numpy `rawfeat.raw_features`, `merged.score`) on 20 frames: the model choice agrees on all 20, the largest difference in p is 2.9e-5, in `lum_z2_log10` 1.7e-4 (the 1 DN black-level difference between crxfast and rawpy). The stored bands, thumbnails and filters still use the stored library score.
 
 ## Subject mode and subject sources
 
