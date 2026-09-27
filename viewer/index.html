@@ -2841,7 +2841,7 @@ function setRender() {
   const ts = store.get('tsize', 170);
   b += row('Thumbnail size', '', `<input id="tsize" type="range" min="110" max="360" value="${ts}"><span class="val">${ts}</span>`, '');
   b += '<h4>Experimental</h4>';
-  const pt = S.parts.can ? 'Find the eye, head and upper body on the YOLO subject (pose models) and let the highest-priority part decide the AF+Subject band where the AF box and the subject disagree. Runs in the detector pass; saved in the viewer's config, so it holds for every browser and restart'
+  const pt = S.parts.can ? 'Find the eye, head and upper body on the YOLO subject (pose models) and let the highest-priority part decide the AF+Subject band where the AF box and the subject disagree. Runs in the detector pass; saved in the viewer config, so it holds for every browser and restart'
     : 'Cannot run in this viewer: ' + (S.parts.why || 'unknown');
   b += row('Subject parts (eye, head, upper body)<span class="xp">experimental</span>', '',
     `<button class="sw${S.parts.on ? ' on' : ''}" data-parts="${S.parts.on ? 0 : 1}" title="${esc(pt)}"${S.parts.can ? '' : ' disabled'}>${S.parts.on ? 'On' : 'Off'}</button>`, pt);
