@@ -206,8 +206,15 @@ def available_sources():
     return tuple(s for s in focus_abs.SOURCES if s not in why), why
 
 
+def parts_version():
+    """version of the parts stage (field/parts.py): its own version and the YOLO source's, whose mask and box
+    the parts are measured on"""
+    from field import parts
+    return f"{parts.PARTS_V}.{source_versions()['yolo']}"
+
+
 def subject_sources(jpg, box, prev_box, W, H, frozen=False, sources=focus_abs.SOURCES, iso=float('nan'),
-                    context=False, cam_mask=None):
+                    context=False, cam_mask=None, yolo_prior=None):
     """features of every requested and available subject source of one frame -> dict
 
     Per computed source (field/focus_abs.SRC_PREFIX): the AF-box mode's subject features
@@ -225,7 +232,12 @@ def subject_sources(jpg, box, prev_box, W, H, frozen=False, sources=focus_abs.SO
     too, unless cam_mask (the frame's current packed Camera mask; '' = it found none) is given. When the Camera
     finder ran in this call, its mask is the exclusion reference (cam_mask is then not used).
     context: also '_ctx' = dict(gray, origin, subs {source: find_subject-style dict or None}, crops) for
-    evaluation scripts."""
+    evaluation scripts.
+    'parts' in sources: also the subject parts of the YOLO subject (field/parts.py, pt_* columns, pt_coco the
+    subject's COCO class id or -1, src_v['parts'] = parts_version(), ms['parts']), when a pose model can run.
+    'parts' is not a subject source: it is not added to sources. With YOLO computed in this call the parts use
+    its subject; else yolo_prior = dict(box, mask (packed), cls (None: found again with the detector; -1: an
+    earlier run found none), sm (the YOLO Subject-mode features, or None)), the frame's stored YOLO result."""
     import time
     from field import subject_cpu
     avail, _ = available_sources()
@@ -307,6 +319,7 @@ def subject_sources(jpg, box, prev_box, W, H, frozen=False, sources=focus_abs.SO
         U = (min(c[0] for c in allc), min(c[1] for c in allc), max(c[2] for c in allc), max(c[3] for c in allc))
         gray, origin = tjdec.decode_gray(jpg, U), U[:2]
         tg = (time.perf_counter() - t0) / max(1, len(crops))
+    sms = {}
     for s in todo:
         t0 = time.perf_counter()
         cols, smc = focus_abs.src_cols(s), focus_abs.sm_cols(s)
@@ -322,6 +335,7 @@ def subject_sources(jpg, box, prev_box, W, H, frozen=False, sources=focus_abs.SO
                 if c[2] > c[0] and c[3] > c[1]:
                     xm = subject_cpu.source_exclusion(s, fulls[s], packed.get('camera'))
                     sm = subject_cpu.mask_features(cut(c), c[:2], fulls[s], iso, exclude=xm)
+                    sms[s] = sm
         for k, col in cols.items():
             out[col] = d.get(k, '' if k == 'subj_box' else float('nan'))
         for k, col in smc.items():
@@ -329,9 +343,40 @@ def subject_sources(jpg, box, prev_box, W, H, frozen=False, sources=focus_abs.SO
         out['sources'].append(s)
         out['src_v'][s] = vers[s]
         out['ms'][s] = round((t.get(s, 0.0) + time.perf_counter() - t0 + (tg if sub is not None else 0.0)) * 1e3, 2)
+    if 'parts' in sources:
+        _parts(out, jpg, W, H, iso, subs, packed, sms, todo, yolo_prior, cam_mask, gray, origin)
     if context:
         out['_ctx'] = dict(gray=gray, origin=origin, subs=subs, crops=crops, fulls=fulls)
     return out
+
+
+def _parts(out, jpg, W, H, iso, subs, packed, sms, todo, prior, cam_mask, gray, origin):
+    """the parts stage of subject_sources (field/parts.py) into out"""
+    import time
+    from field import parts
+    if not parts.available():
+        return
+    t0 = time.perf_counter()
+    if 'yolo' in todo:
+        y = subs.get('yolo')
+        box, mask, cls = (y['box'], packed.get('yolo', ''), y.get('cls')) if y is not None else (None, '', None)
+        cam, sm = packed.get('camera', cam_mask), sms.get('yolo')
+    elif prior is not None:
+        box, mask, cls, sm, cam = prior.get('box'), prior.get('mask') or '', prior.get('cls'), prior.get('sm'), cam_mask
+        if box is not None and mask and cls is None:
+            t1 = time.perf_counter()
+            cls = parts.subject_class(jpg, box, W, H)
+            out['_t_cls'] = (time.perf_counter() - t1) * 1e3
+    else:
+        return
+    try:
+        d = parts.frame_parts(jpg, W, H, box, cls, mask, iso, cam, body_sm=sm, gray=gray, origin=origin)
+    except Exception:
+        return
+    out.update(d)
+    out['pt_coco'] = int(cls) if cls is not None and cls >= 0 and box is not None else -1
+    out['src_v']['parts'] = parts_version()
+    out['ms']['parts'] = round((time.perf_counter() - t0) * 1e3, 2)
 
 
 def _prev_box(path, e, is_jpg):

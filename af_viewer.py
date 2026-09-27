@@ -77,6 +77,8 @@ import af_field                                  # noqa: E402
 from field import boxbackend, burst as B, cppmodel, cr3, cr3compat, focus_abs, frame, tjdec  # noqa: E402
 from field import blurscale                                 # noqa: E402
 from field import libview                                   # noqa: E402
+from field import parts                                     # noqa: E402
+from field.subject_cpu import SM_KEYS                       # noqa: E402
 
 EXT = ('.cr3', '.jpg', '.jpeg')
 CACHE_DIR = os.path.join(HERE, 'field', '_viewer')
@@ -127,6 +129,11 @@ for _s in SOURCES:
                       _m['sm_rej'], _m['sm_tiles_rej'], _m['sm_tiles_meas']]
 PAGE_SRC_COLS = [c for c in dict.fromkeys(PAGE_SRC_COLS) if c not in FRAME_COLS]
 FRAME_COLS += PAGE_SRC_COLS
+# subject parts (field/parts.py): eye, head, upper body, body of the YOLO subject, measured in the detector pass;
+# 'parts' is not a subject source: its version is src_v['parts'] (frame.parts_version), pt_coco the COCO class
+PT_COLS = list(parts.COLS) + ['pt_coco']
+PARTS_VER = frame.parts_version()
+FRAME_COLS += [c for c in PT_COLS if c not in FRAME_COLS]
 BAND_KEYS = cppmodel.BAND_KEYS
 # ratings snapshot: the active mode and source, the nine bands, and the other sources' features (appended last)
 RATE_SRC_COLS = [c for s in ('camera', 'hybrid') for c in SRC_COLS[s]] + list(focus_abs.sm_cols('yolo').values())
@@ -309,7 +316,10 @@ def det_complete(r, mode, src='yolo'):
     """row r already has the features of subject source src in their current version (SRC_V: the finder,
     the detector model and the Subject-mode features), and for YOLO and Hybrid from a detector run that mode
     `mode` accepts (s_mode 'exact', or any when mode is 'fast'). Rows from before the subject sources have
-    no src_v: their YOLO features lack the Subject mode, so every source counts as missing."""
+    no src_v: their YOLO features lack the Subject mode, so every source counts as missing.
+    src 'parts': the subject parts in their current version (PARTS_VER)."""
+    if src == 'parts':
+        return (r.get('src_v') or {}).get('parts') == PARTS_VER
     if (r.get('src_v') or {}).get(src) != SRC_V[src]:
         return False
     if src == 'camera':
@@ -335,6 +345,10 @@ def apply_det(r, e):
         r['sources'] = [x for x in SOURCES if x in srcs or x in (r.get('sources') or [])]
         r['src_v'] = {**(r.get('src_v') or {}), **(e.get('src_v') or {})}
         r['masks'] = {**(r.get('masks') or {}), **(e.get('masks') or {})}
+    if 'parts' in (e.get('src_v') or {}):
+        for k in PT_COLS:
+            v = e.get(k)
+            r[k] = (v if isinstance(v, str) else '') if k in parts.TEXT_COLS else (np.nan if v is None or v == '' else v)
 
 
 class Journal:
@@ -1117,6 +1131,8 @@ class Store:
             self.src_why['yolo'] = det_why or 'detector pass off'
         if 'yolo' in self.src_why or 'camera' in self.src_why:
             self.src_why['hybrid'] = self.src_why.get('yolo') or self.src_why['camera']
+        # subject parts: in the detector pool with YOLO (or after it, from the stored YOLO result)
+        self.parts_ok = 'yolo' not in self.src_why and parts.can_run()
         self.cam_pool_jobs = 2 * jobs
         t0 = time.time()
         cache, own, nseeds = self._seed_rows(self.roots)
@@ -1424,7 +1440,7 @@ class Store:
                         r = compact(r)
                         if old is not None and not math.isfinite(fnum(r.get('fa_s_conf'))):
                             for k in dict.fromkeys(SUBJ_COLS + [c for x in SOURCES for c in SRC_COLS[x]]
-                                                   + ['s_mode', 'sources', 'src_v', 'masks']):
+                                                   + PT_COLS + ['s_mode', 'sources', 'src_v', 'masks']):
                                 if k in old:
                                     r[k] = old[k]
                         e = self.journal.cur.get(s)
@@ -1605,7 +1621,7 @@ class Store:
             order = [os.path.basename(p) for p in st['paths']]
             todo, todo_cam = {}, {}
             done = dict.fromkeys(SOURCES, 0)
-            n_geo = 0
+            n_geo = done_parts = 0
             for name, s in zip(order, st['sigs_now']):
                 g, r = st['geo'].get(name), self.cache.get(s)
                 if g is None or r is None or 'error' in r:
@@ -1616,6 +1632,11 @@ class Store:
                 if self.cam_ok and not det_complete(r, self.det_mode, 'camera'):
                     todo_cam[name] = (s, g, ('camera',))
                 need = tuple(x for x in det_srcs if not det_complete(r, self.det_mode, x))
+                if self.parts_ok:
+                    dp = det_complete(r, self.det_mode, 'parts')
+                    done_parts += dp
+                    if not dp:
+                        need += ('parts',)
                 if need:
                     todo[name] = (s, g, need)
             st['order'], st['todo'], st['todo_cam'] = order, todo, todo_cam
@@ -1630,6 +1651,10 @@ class Store:
                     left = len(todo_cam) if x == 'camera' else sum(x in t[2] for t in todo.values())
                     st['src'][x] = dict(state='running' if left else 'done', done=done[x], total=done[x] + left, err=0,
                                         t0=now, n0=done[x], rate=None, eta=None)
+            if self.parts_ok:
+                left = sum('parts' in t[2] for t in todo.values())
+                st['src']['parts'] = dict(state='running' if left else 'done', done=done_parts, total=done_parts + left,
+                                          err=0, t0=now, n0=done_parts, rate=None, eta=None)
             st['det'] = self._det_view(st)
         self.det_event.set()
 
@@ -1673,13 +1698,23 @@ class Store:
                         return st, order[i], s, g, srcs
         return None
 
-    def _with_cam_mask(self, s, g):
+    def _with_cam_mask(self, s, g, srcs=()):
         """the detector job's geometry with the frame's current Camera mask (the YOLO / Hybrid occluder-exclusion
         reference, field/subject_cpu.source_exclusion), so the detector worker need not run the Camera finder
-        again; without a current Camera result the worker runs it itself"""
+        again; without a current Camera result the worker runs it itself. A parts job without YOLO also gets
+        the stored YOLO result (yolo_prior: box, packed mask, COCO class, Subject-mode features)"""
         with self.lock:
             r = self.cache.get(s)
-            if r is None or 'error' in r or not det_complete(r, self.det_mode, 'camera'):
+            if r is None or 'error' in r:
+                return g
+            if 'parts' in srcs and 'yolo' not in srcs:
+                box = af_field.det_box(r.get('subj_box')) if isinstance(r.get('subj_box'), str) else None
+                c = fnum(r.get('pt_coco'))
+                sm = {k: fnum(r.get('fa_' + k)) for k in SM_KEYS}
+                g = dict(g, yolo_prior=dict(box=box, mask=(r.get('masks') or {}).get('yolo', ''),
+                                            cls=int(c) if math.isfinite(c) else None,
+                                            sm=sm if math.isfinite(sm.get('sm_tiles_q', math.nan)) else None))
+            if not det_complete(r, self.det_mode, 'camera'):
                 return g
             return dict(g, cam_mask=(r.get('masks') or {}).get('camera', ''))
 
@@ -1699,8 +1734,8 @@ class Store:
                             if self.det_pool is None:
                                 self.det_pool = ProcessPoolExecutor(self.det_jobs, initializer=af_field.init_no_sigint,
                                                                     initargs=(af_field._init, None))
-                            fut = self.det_pool.submit(af_field.subject_work, self._with_cam_mask(job[2], job[3]),
-                                                       True, job[4])
+                            fut = self.det_pool.submit(af_field.subject_work,
+                                                       self._with_cam_mask(job[2], job[3], job[4]), True, job[4])
                         inflight[fut] = job + (kind,)
                 if not inflight:
                     self.journal.flush()
@@ -1732,17 +1767,22 @@ class Store:
         with self.lock:
             st['inflight'] -= 1
             got = [x for x in (res.get('sources') or []) if x in srcs]
+            if 'parts' in srcs and 'parts' in (res.get('src_v') or {}):
+                got.append('parts')
             for x in srcs:
                 if x not in got:
                     st['src'][x]['err'] += 1
             if got and not res.get('error'):
                 r = self.cache.get(s)
+                gs = [x for x in got if x in SOURCES]
                 e = dict(sig=s, box_backend=boxbackend.row_backend(r) if r is not None else None,
-                         t=time.strftime('%Y-%m-%d %H:%M:%S'), sources=got,
-                         src_v={x: res['src_v'][x] for x in got}, masks={x: res['masks'].get(x, '') for x in got},
+                         t=time.strftime('%Y-%m-%d %H:%M:%S'), sources=gs,
+                         src_v={x: res['src_v'][x] for x in got}, masks={x: res['masks'].get(x, '') for x in gs},
                          ms={x: res['ms'].get(x) for x in got})
-                for x in got:
+                for x in gs:
                     e.update({k: res.get(k) for k in SRC_COLS[x]})
+                if 'parts' in got:
+                    e.update({k: res.get(k) for k in PT_COLS})
                 if 'yolo' in got or 'hybrid' in got:
                     e.update(mode=self.det_mode, backend=res.get('backend', ''), s_model=res.get('s_model'))
                     self.det_backend = e['backend']
@@ -1760,7 +1800,7 @@ class Store:
                     d['rate'] = n / el
                     d['eta'] = max(0.0, (d['total'] - d['done'] - d['err']) / d['rate'])
             left = {'camera': len(st['todo_cam'])}
-            for x in ('yolo', 'hybrid'):
+            for x in ('yolo', 'hybrid', 'parts'):
                 left[x] = sum(x in t[2] for t in st['todo'].values())
             for x in srcs:
                 d = st['src'][x]

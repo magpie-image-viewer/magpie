@@ -17,6 +17,7 @@ The viewer's focus rating is an absolute, noise-robust estimate of whether the b
 - [cpp box backend](#cpp-box-backend)
 - [Subject mode and subject sources](#subject-mode-and-subject-sources)
 - [AF+Subject mode](#afsubject-mode)
+- [Subject parts (eye, head, upper body, body)](#subject-parts-eye-head-upper-body-body)
 - [Known limitations](#known-limitations)
 
 ## Why an absolute model
@@ -681,6 +682,72 @@ In the viewer the box input is `box_band` on cpp rows. Older rows without librar
 | Hybrid | 0.854 | 0.813 | 0.831 | 0.868 |
 
 The `agree` case covers 156 to 161 frames and is right on 0.89 to 0.90 of them. The on-subject disagreements (42 to 44 frames) are the hard part. Falling back to the box alone there was right on only 0.47 to 0.55 of them, about what calling every frame a fail gives (0.43 to 0.52). The AF-box mode's band was right on 0.61 (Camera), 0.76 (YOLO) and 0.74 (Hybrid), so `onsub` uses it. The subject stage's coefficients (`P_COEF_SRC`) and the Subject coefficients were fitted on the same frames, so these numbers are optimistic. `ON_COV` and `ON_OFF` are not fitted (`MIX_PROVISIONAL = True`). The part verdicts are meant to settle the on-subject cases.
+
+## Subject parts (eye, head, upper body, body)
+
+`field/parts.py`. With subject detection on, the camera focuses on the eye when it finds one, else on the head, else on the upper body, else on the whole subject. The parts stage finds those parts on the YOLO subject of a frame (YOLO is the only source that knows the subject's class) and measures each one, so a verdict can say whether the part the camera aims for is sharp. It adds columns and a verdict function; the verdict feeds only the AF+Subject band, as the `part.<level>` case of [AF+Subject mode](#afsubject-mode). The AF-box and Subject bands do not change. How the viewer schedules it: [ARCHITECTURE.md](ARCHITECTURE.md#subject-parts-eye-head-upper-body-body).
+
+### Models and licences
+
+| Subject | Model | File | Size | Licence |
+|---|---|---|---|---|
+| person (COCO 0) | YOLO11s-pose, COCO 17 keypoints, on the subject box grown by 10 % per side, letterboxed to 384 px on the long side | `yolo11s-pose.onnx` | 40.6 MB | AGPL-3.0 (Ultralytics), like the YOLO11-seg detector |
+| animal (COCO 14–23: bird, cat, dog, horse, sheep, cow, elephant, bear, zebra, giraffe) | RTMPose-m trained on AP-10K, 17 keypoints (eyes, nose, neck, tail root, legs), top-down on a 256 × 256 crop of the box's long side × 1.25 | `rtmpose-m_ap10k.onnx` | 54.5 MB | MMPose code Apache-2.0; the AP-10K annotations are CC-BY-4.0 on their GitHub page but listed as non-commercial in the MMPose documentation, so **treat these weights as not cleared for commercial use** |
+| vehicles, other classes, no class | none | | | |
+
+`tools/parts_models.py --out <model folder>` downloads both (the ONNX SDK zip of RTMPose from OpenMMLab, checked by SHA-256; the YOLO `.pt` from the Ultralytics release, exported to ONNX with a dynamic input size, which needs ultralytics and torch). `R52_PARTS_PERSON_MODEL` and `R52_PARTS_ANIMAL_MODEL` take a file name in the model folder or an absolute path. The models run on the CPU through onnxruntime (numpy and Pillow do the rest); `R52_PARTS_PROVIDERS` picks another provider. The detector's default provider list is not used: on the test machine onnxruntime chose WebGPU, and 16 workers sharing the integrated GPU took 956 ms per pose call against 132 ms on one CPU thread each.
+
+Candidates that were not chosen: YOLO11n-pose (41 ms per crop at 384 px on 1 thread; with no people in the test set its accuracy could not be compared, so the middle size was taken), YOLO11m-pose (174 ms), RTMPose body7 (Apache-2.0 code, but body7 includes non-commercial datasets; kept as the alternative for people), DeepLabCut SuperAnimal (non-commercial). There is no bird keypoint model under a permissive licence; AP-10K has no birds, but on birds its eye and nose keypoints land on the head in most side and front views (below).
+
+A person pose below `PERSON_CONF_MIN` (0.5) confidence is taken for an animal and the animal model runs instead: the detector calls birds `person` at times (on the test folder every `person`, `cat`, `dog` and `bear` checked was a bird), and YOLO-pose then finds a weak person in a crow (confidence up to 0.74).
+
+### Parts
+
+All parts are boxes in full-resolution pixels. Keypoints below `KP_MIN_PERSON` (0.5) or `KP_MIN_ANIMAL` (0.4) confidence, and keypoints outside the subject box grown by `IN_GROW` (10 %) per side, are not used.
+
+| Level | Person | Animal | Minimum side |
+|---|---|---|---|
+| eye | a square around each eye keypoint, side 0.6 × the larger of the eye-to-eye distance and 1.6 × the eye-to-nose distance | a square around each eye keypoint, side 0.6 × the larger of the eye-to-eye and eye-to-nose distances | 256 px (`EYE_MIN`) |
+| head | a square over nose, eyes and ears, side 1.5 × their extent | a square over eyes and nose, 1.5 × their extent | 256 px (`HEAD_MIN`) |
+| upper | shoulders to hips (without hips: down by the shoulder width), grown 10 % | the torso (neck, shoulders, hips, tail root), grown 10 % | 256 px each side (`UPPER_MIN`) |
+| body | the whole YOLO mask (the YOLO source's Subject-mode features) | the same | |
+
+`pt_eye` is the sharper eye (higher p), `pt_eye2` the other; two eye squares that overlap by more than half are one square over both. A part box with less than half of its area (`IN_MIN`) inside the grown subject box is dropped; head and upper are clipped to it and dropped when the clipped short side is under 256 px. The 256 px minimum comes from the library's geometry: 160 px tiles on 16 grids 40 px apart; a 256 px square gets a tile with at least half its area inside the crop on every grid, a 192 px square does not (the grids at offsets 80 and 120 miss). On a small or distant subject the eye square therefore covers most of the head, and the eye and head levels measure much the same pixels.
+
+### Measurement and verdict
+
+Each part is measured with the Subject mode (`subject_cpu.mask_features`: `sharp_measure_mask_ex_u8` with occluder rejection, the YOLO source's exclusion against the Camera mask) on the grey image cropped to the part's box, with the YOLO mask inside it. The crop is what limits the part: subject pixels outside it are neither measured nor taken for the occluder ring. p is `cppmodel.classify_subject` with the YOLO source's Subject-mode coefficients (`PARTS_COEF_PROVISIONAL = True`: no fit on part ratings exists).
+
+`parts.part_verdict(row)` returns `(level, p, band)`: the first of eye, head, upper, body whose box is set, whose p is finite and that had at least `MIN_TILES` (4) qualifying tiles over the 16 grids, with `cppmodel.subject_band(p)`. It returns `('', nan, 'nodata')` when the parts were not computed (no `pt_v`) and `('', nan, 'noparts')` when they were but no level qualified (no subject, a vehicle or an unknown class, too few tiles). The body level is the YOLO Subject-mode band itself.
+
+Columns (`parts.COLS`, plus `pt_coco`):
+
+- `pt_v` (`PARTS_V`, `p1`), `pt_cls` (`person`, `animal` or `''`), `pt_coco` (the subject's COCO class id, −1 for none);
+- for each level L in `eye`, `head`, `upper`, `body`: `pt_L_box` (`x0,y0,x1,y1` or `''`), `pt_L_conf` (the eye keypoint's confidence, the mean confidence of the keypoints that made a head or upper box, 1 for body), `pt_L_p`, `pt_L_n` (qualifying tiles over the 16 grids);
+- `pt_eye2_box`, `pt_eye2_p` (the other eye), `pt_ms` (time of the stage in the worker).
+
+### Evaluation
+
+**Keypoints** (contact sheets of 40 test-folder subjects, judged by an agent, not human ground truth). The test folder (3,714 frames of one shoot) has birds only: no people and no mammals, so the person path and the animal path on mammals are not validated on real subjects. On birds, the AP-10K eye and head boxes sit on the head in most side and front views (crows, sparrows, starlings, a jackdaw). They fail in flight poses and back views (large boxes, now dropped by the inside-the-subject checks) and split two eyes too far apart now and then; a visible eye is missed at times.
+
+**Against the on-subject fallback** (combined band `cppmodel.combine`). On the frames where the AF box sits on the subject but the Subject-mode and AF-box bands disagree (the `onsub` case, 42–44 of 219 rated frames per source), the combined band falls back to the AF-box band of the full rule (`classify_row`). Using the part verdict there instead, when one exists (accuracy of *passes* against *rated sharp*):
+
+| Source | AF-box band | part verdict, else AF-box band | eye/head/upper only, else AF-box band | whole mix without parts | whole mix with the part case |
+|---|---|---|---|---|---|
+| Camera | 27/44 = 0.61 | 30/44 = 0.68 | 25/44 = 0.57 | 0.831 | 0.845 |
+| YOLO | 32/42 = 0.76 | 31/42 = 0.74 | 30/42 = 0.71 | 0.863 | 0.858 |
+| Hybrid | 32/43 = 0.74 | 33/43 = 0.77 | 31/43 = 0.72 | 0.868 | 0.872 |
+
+By level (frames, part verdict right, AF-box band right): eye Camera 32/22/22, YOLO 31/24/25, Hybrid 35/28/27; upper 3/1/3, 2/0/1, 2/0/2; body 7/7/2, 9/7/6, 6/5/3. The eye level ties the fallback; the gains on Camera and Hybrid come from the body level (the YOLO Subject-mode band on frames where the source's own mask disagreed), the upper level loses. Differences of one to three frames are within the noise of this set. With the provisional coefficients the part verdict does not beat the fallback; a fit on part-level ratings (which eye, which part is sharp) is the next step before it can.
+
+### Speed
+
+Zen 5 (Ryzen AI 7 PRO 350, 16 threads), onnxruntime CPU.
+
+- Per pose call in one process (crop decode included), median, 16 threads / 1 thread: RTMPose-m AP-10K 42.4 / 63.3 ms; YOLO11s-pose at 384 px 62.3 / 75.8 ms.
+- `parts_backfill.py` on the test folder, 16 workers of 1 thread, class stored: 3,395 frames in 39.4 s, **11.6 ms per frame of wall time**. Per frame in a worker (CR3 read, decodes, pose, part measurement): 162.7 ms median, 252.6 ms p90; pose 132.4 ms, part measurement 37.4 ms (medians).
+- The same with the class recovered by the detector (journals from before the stage; shared ncnn fp16 session on the integrated GPU): 800 frames in 52.9 s, 66.1 ms per frame of wall time; the detector call is 1,024 ms median under that load. In the viewer the class comes from the YOLO call of the same worker, so this cost does not arise for new frames.
+- Counts on the test folder (parts kind, detector class): animal/bird 2,893; no class 231; animal/cat 157; animal/bear 60; animal/dog 33; animal/`person` (a pose below 0.5) 10; person 4; giraffe 4; elephant, sheep, airplane 1 each. Verdict levels: eye 1,574, body 1,016, upper 542, noparts 263. Levels with a box: body 3,163, eye 1,589, upper 1,581, head 776.
 
 ## Known limitations
 
