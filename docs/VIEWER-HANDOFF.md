@@ -320,6 +320,11 @@ Details: [FOCUS-MODEL, Subject parts](viewer/FOCUS-MODEL.md#subject-parts-eye-he
 - **Tested.** Scratch viewer on four park1 CR3s: box and Subject (YOLO) views for both decodes, all layer PNGs 200, no server errors; headless Chrome toggle test (header, note, stored choice, switch back) with no page exceptions. RAW vs JPEG crop correlation 0.985; the RAW crop has about 3 times the high-pass noise at ISO 8000.
 - **Known bug, not fixed.** An empty `ratings.csv` given with `--ratings` crashes the server at start (`ValueError: I/O operation on closed file` in `Ratings.__init__`); deleting the empty file works around it.
 
+## Update (2026-09-28): held zoom point
+
+- **Behaviour.** A zoom at the mouse (wheel, click) or a pan that lands on a point away from the zoom target (the AF box, or the subject in Subject mode, plus a quarter of its larger side, at least 64 px) sets `V.view.hold`; `followTarget` then keeps that image position from frame to frame instead of re-centring. The HUD says `zoom point held`. Zooming or panning back onto the target, F, Z, fit and a rating-mode switch clear it (`zoomCenter` and `fitView` make a new view without `hold`; `setRating` clears it). Frames without a target already kept the position.
+- **Tested.** Headless Chrome on six park1 frames: wheel zoom at (1000, 1000) holds the centre over two frames; F clears it and follow resumes; wheel zoom on the AF box keeps following; a pan off the box holds it; M re-centres on the subject; no page exceptions.
+
 ## State: working, tested, running
 
 - Server: `af_viewer.py` (454 lines). UI: `viewer/index.html` (921 lines, a single file with inline CSS and JS, no external libraries).

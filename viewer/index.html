@@ -417,7 +417,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>wheel, drag</td><td>zoom around the cursor, pan</td></tr>
     <tr><td>F</td><td>100 % on the AF box</td></tr>
     <tr><td>Z / X / 0</td><td>toggle 100 % zoom, 200 %, fit</td></tr>
-    <tr><td>L</td><td>while zoomed: follow the AF box (Subject mode: the subject) from frame to frame (on) or keep the view</td></tr>
+    <tr><td>L</td><td>while zoomed: follow the AF box (Subject mode: the subject) from frame to frame (on) or keep the view. A zoom or pan onto a point away from the AF box (subject) holds that point from frame to frame; F, Z, fit or a zoom back onto the box follows again</td></tr>
     <tr><td>A / P</td><td>AF box, in-focus points (O: settings, for the rest of the overlay)</td></tr>
     <tr><td>E</td><td>EXIF readout in the top-left corner: off / file, time, burst / + shooting info / + camera settings</td></tr>
     <tr><td>I</td><td>AF panel (O: settings, also for the filmstrip and the frame line)</td></tr>
@@ -662,7 +662,7 @@ function setRating(m, src) {
   modeUI();
   projectAll();
   buildView(S.view[S.sel]?.file);
-  if (S.mode === 'view') { followTarget(curFrame()); afPanel(curFrame()); render(); drawStrip(); lvUpdate(); }
+  if (S.mode === 'view') { if (V.view) V.view.hold = false; followTarget(curFrame()); afPanel(curFrame()); render(); drawStrip(); lvUpdate(); }
   toast(`Rating: ${modeName()}`);
 }
 function cycleSrc() {
@@ -1715,6 +1715,28 @@ function zoomTarget(fr) {
   const q = rotBox(b, fr.img_w || 8192, fr.img_h || 5464, rot(fr));
   return [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2];
 }
+// the box around zoomTarget, rotated as shown: the subject box in Subject mode, else the AF box or the bounds of
+// the in-focus points
+function zoomBox(fr) {
+  if (!fr) return null;
+  const W = fr.img_w || 8192, H = fr.img_h || 5464;
+  let b = S.rmode === 'sub' ? subjBox(fr) : null;
+  if (!b) {
+    const { box, pts } = boxesOf(fr);
+    b = box || (pts.length ? [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[2])), Math.max(...pts.map(p => p[3]))] : null);
+  }
+  return b ? rotBox(b, W, H, rot(fr)) : null;
+}
+// a view point off the zoom target: outside its box plus a margin of a quarter of its larger side (at least 64 px).
+// A zoom (wheel, click) or pan that lands there holds the view (V.view.hold): follow then keeps that point's image
+// coordinates from frame to frame instead of re-centring. Zooming or panning back onto the target, F, Z, fit and
+// a rating-mode switch end the hold.
+function offTarget(fr, x, y) {
+  const q = zoomBox(fr);
+  if (!q) return false;
+  const m = Math.max(64, (q[2] - q[0]) / 4, (q[3] - q[1]) / 4);
+  return x < q[0] - m || x > q[2] + m || y < q[1] - m || y > q[3] + m;
+}
 // Subject mode, the subject of this frame still loading (GET /api/subject): subjFetch re-centres when it arrives
 function subjPending(fr) {
   return S.rmode === 'sub' && !!fr && !subjBox(fr) && fr.af_mode === 'single' && (fr.sources || []).length > 0 && !SJ.get(S.dir + '/' + fr.file);
@@ -1726,8 +1748,9 @@ function centreOn(fr) {
   if (c && V.view) { V.view.cx = c[0]; V.view.cy = c[1]; }
   return c;
 }
-// when zoomed and following, re-centre on the frame's target (a new frame, a rating-mode switch)
-function followTarget(fr) { if (fr && V.view && !V.view.fit && V.follow) centreOn(fr); }
+// when zoomed and following, re-centre on the frame's target (a new frame, a rating-mode switch), unless the
+// view is held on a point off the target (offTarget)
+function followTarget(fr) { if (fr && V.view && !V.view.fit && V.follow && !V.view.hold) centreOn(fr); }
 async function showFrame() {
   const fr = curFrame(); if (!fr) return;
   const cv = $('#vcanvas');
@@ -1790,20 +1813,22 @@ function render() {
   const pc = Math.round(100 * V.view.z);
   $('#hud').innerHTML = `<b>${esc(fr.file)}</b>  <span class="z">${V.view.fit ? 'fit' : ''} ${pc}%</span>` +
     `${V.view.z > (V.bmp ? V.bmp.width / W : 1) * 1.05 && !V.full ? ' · preview res' : ''}` +
-    `${S.sel >= 0 ? `  ·  ${S.sel + 1}/${S.view.length}` : ''}${!V.view.fit && V.follow ? (S.rmode === 'sub' ? '  ·  follow subject' : '  ·  follow AF') : ''}` +
+    `${S.sel >= 0 ? `  ·  ${S.sel + 1}/${S.view.length}` : ''}${!V.view.fit && V.follow ? (V.view.hold ? '  ·  zoom point held' : S.rmode === 'sub' ? '  ·  follow subject' : '  ·  follow AF') : ''}` +
     `  ·  <span style="color:${SRC_COL[S.src]}">${esc(modeName())}</span>` +
     `${copiedTo(fr.file) ? `  ·  <span class="cpd">copied → ${esc(copiedTo(fr.file))}</span>` : ''}`;
   $('#stage').classList.toggle('zoomed', !V.view.fit);
 }
-function zoomAt(z, sx, sy) {
-  // keep the display point under (sx, sy) in device px fixed
+function zoomAt(z, sx, sy, user) {
+  // keep the display point under (sx, sy) in device px fixed; user = a zoom at the mouse, which holds the view when
+  // that point is off the zoom target (offTarget), else keeps the current hold
   const cv = $('#vcanvas'), v = V.view;
   V.pend = null;
   const px = (sx - cv.width / 2) / v.z + v.cx, py = (sy - cv.height / 2) / v.z + v.cy;
   const fr = curFrame();
   const fit = fitView(cv, fr, V.bmp);
   if (z <= fit.z * 1.001) { V.view = fit; render(); return; }
-  V.view = { z, cx: px - (sx - cv.width / 2) / z, cy: py - (sy - cv.height / 2) / z, fit: false, dw: fit.dw };
+  V.view = { z, cx: px - (sx - cv.width / 2) / z, cy: py - (sy - cv.height / 2) / z, fit: false, dw: fit.dw,
+    hold: user ? offTarget(fr, px, py) : !v.fit && !!v.hold };
   render();
   if (!V.full && V.bmp && z > V.bmp.width / (fr.img_w || V.bmp.width)) loadFull(fr, V.tok);
 }
@@ -1846,15 +1871,16 @@ function setupStage() {
   window.addEventListener('mouseup', e => {
     if (!V.drag) return;
     const d = V.drag; V.drag = null; st.classList.remove('drag');
+    if (d.moved && V.view && !V.view.fit) { V.view.hold = offTarget(curFrame(), V.view.cx, V.view.cy); render(); }
     if (d.moved || !V.view || S.mode !== 'view') return;
-    if (V.view.fit) { const [x, y] = canvasPt({ target: cv, clientX: e.clientX, clientY: e.clientY }); zoomAt(1, x, y); }
+    if (V.view.fit) { const [x, y] = canvasPt({ target: cv, clientX: e.clientX, clientY: e.clientY }); zoomAt(1, x, y, true); }
     else { V.view = fitView(cv, curFrame(), V.bmp); render(); }
   });
   cv.addEventListener('wheel', e => {
     e.preventDefault();
     if (!V.view) return;
     const [x, y] = canvasPt(e);
-    zoomAt(Math.min(8, V.view.z * Math.pow(1.0015, -e.deltaY)), x, y);
+    zoomAt(Math.min(8, V.view.z * Math.pow(1.0015, -e.deltaY)), x, y, true);
   }, { passive: false });
   setupStrip();
 }
@@ -2844,7 +2870,7 @@ function setRender() {
   let b = '<h4>Viewer layout</h4>';
   b += row('AF panel', 'I', sw('data-lay="info"', store.get('info', true), 'The panel on the right with the scores and the rating buttons'), '');
   b += row('Filmstrip', '', sw('data-lay="strip"', store.get('strip', true), 'The thumbnail strip under the image'), '');
-  b += row('Follow the AF box or subject when zoomed', 'L', sw('data-lay="follow"', V.follow, 'While zoomed, re-centre on each new frame\'s AF box, or on its subject in Subject mode (on), or keep the view (off)'), '');
+  b += row('Follow the AF box or subject when zoomed', 'L', sw('data-lay="follow"', V.follow, 'While zoomed, re-centre on each new frame\'s AF box, or on its subject in Subject mode (on), or keep the view (off). A zoom or pan onto a point away from the box holds that point until F, Z, fit or a zoom back onto the box'), '');
   b += '<h4>Rating</h4>';
   b += row('Focus bands', 'H', sw('data-set="scores"', S.showScores, 'Hide them to rate blind'), '');
   b += row('Rating mode', 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, '');

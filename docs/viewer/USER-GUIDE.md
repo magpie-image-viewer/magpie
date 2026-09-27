@@ -130,7 +130,7 @@ Arrow keys move the selection. Up and down move to the thumbnail visually above 
 
 ![Viewer mode with the AF panel and the filmstrip](img/viewer-mode.png)
 
-The viewer fills the window with the frame, the AF panel on the right (toggle with I) and the filmstrip at the bottom (either can be hidden in [Settings](#settings)). The top-left line (HUD) shows the file, the zoom (`fit` or a percentage), `preview res` while you look at the preview at a zoom it cannot resolve, the position in the list, `follow AF` (or `follow subject` in the Subject mode) when zoomed with follow on, and `copied → FOLDER` if the frame was culled. Under it, E shows the [EXIF readout](#the-exif-readout).
+The viewer fills the window with the frame, the AF panel on the right (toggle with I) and the filmstrip at the bottom (either can be hidden in [Settings](#settings)). The top-left line (HUD) shows the file, the zoom (`fit` or a percentage), `preview res` while you look at the preview at a zoom it cannot resolve, the position in the list, `follow AF` (or `follow subject` in the Subject mode) when zoomed with follow on, `zoom point held` when you zoomed onto a point away from it (see L below), and `copied → FOLDER` if the frame was culled. Under it, E shows the [EXIF readout](#the-exif-readout).
 
 Images load in two steps (`showFrame`):
 
@@ -152,7 +152,7 @@ The previews of the next and previous frames are prefetched. Holding an arrow ke
 | Z | At fit: 100 % on the same target as F (or the image centre if there is none). When zoomed: back to fit. |
 | X | 200 % at the image centre. |
 | 0 | Fit. |
-| L | Follow on or off. When on (the default) and zoomed in, moving to the next frame re-centres the view on that frame's AF box, or in the Subject mode on its subject, so you can step through a burst at 100 % and watch the subject. Switching the rating mode or the source re-centres too. When the subject of a frame is still loading, the view starts on the AF box and moves to the subject when it arrives, unless you panned or zoomed meanwhile. When off, the view stays where it is. |
+| L | Follow on or off. When on (the default) and zoomed in, moving to the next frame re-centres the view on that frame's AF box, or in the Subject mode on its subject, so you can step through a burst at 100 % and watch the subject. Switching the rating mode or the source re-centres too. When the subject of a frame is still loading, the view starts on the AF box and moves to the subject when it arrives, unless you panned or zoomed meanwhile. When off, the view stays where it is. **Held zoom point:** when you zoom (wheel, click) or pan onto a point away from the AF box (or the subject in the Subject mode; farther than a quarter of the box's larger side, at least 64 px, from it), follow holds that point: the next frames show the same image position at the same zoom, and the HUD says `zoom point held`. Zooming or panning back onto the box, F, Z, fit (0) or switching the rating mode ends the hold and follow goes back to the box. |
 
 The zoom level is kept from frame to frame.
 
