@@ -85,6 +85,8 @@ def af_box(row, points=False):
         b = []
     if len(b) != 4:
         raise Unavailable('the row has no AF box')
+    if b[2] <= b[0] or b[3] <= b[1]:                # Canon writes a 0 x 0 area when it had no AF area on the frame
+        raise Unavailable('the camera recorded no AF area on this frame (its AF box is 0 x 0 px)')
     return tuple(b)
 
 
