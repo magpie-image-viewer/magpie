@@ -380,7 +380,7 @@ The image endpoints set `ETag` to the first 16 hex digits of `sha1(signature + e
 | Object | Holds |
 |---|---|
 | `S` | Folder, file list, frames, bursts, the filtered view, selection, mode, filter, ratings, culls, overlay toggles, scores flag, blind flag. |
-| `V` | Viewer: current view (zoom and centre; `hold` when the user zoomed or panned onto a point off the zoom target, `offTarget`, so `followTarget` keeps the position), decoded bitmap, request token `tok`, follow flag, full-size state. |
+| `V` | Viewer: current view (zoom and centre; `anchor` when the user zoomed or panned off the zoom target, set by `anchorAt`: a subject anchor keeps the point's offset from that subject's Subject zone, or from the row's YOLO box while the subjects load, and a point anchor keeps the position; `followTarget` applies it), decoded bitmap, request token `tok`, follow flag, full-size state. |
 | `FS` | Filmstrip layout and virtualisation. |
 | `CU` | Copy dialog. |
 | `BS` | Blur-scale panel: on/off, the last `/api/scale` response, its request key and token. |

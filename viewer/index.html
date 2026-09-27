@@ -417,7 +417,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>wheel, drag</td><td>zoom around the cursor, pan</td></tr>
     <tr><td>F</td><td>100 % on the AF box</td></tr>
     <tr><td>Z / X / 0</td><td>toggle 100 % zoom, 200 %, fit</td></tr>
-    <tr><td>L</td><td>while zoomed: follow the AF box (Subject mode: the subject) from frame to frame (on) or keep the view. A zoom or pan onto a point away from the AF box (subject) holds that point from frame to frame; F, Z, fit or a zoom back onto the box follows again</td></tr>
+    <tr><td>L</td><td>while zoomed: follow the AF box (Subject mode: the subject) from frame to frame (on) or keep the view. A zoom or pan onto a subject away from the AF box follows that subject (the same spot on it); onto anything else it keeps that image position; the zoom level stays. F, Z, fit or a zoom back onto the box follows the box again</td></tr>
     <tr><td>A / P</td><td>AF box, in-focus points (O: settings, for the rest of the overlay)</td></tr>
     <tr><td>E</td><td>EXIF readout in the top-left corner: off / file, time, burst / + shooting info / + camera settings</td></tr>
     <tr><td>I</td><td>AF panel (O: settings, also for the filmstrip and the frame line)</td></tr>
@@ -662,7 +662,7 @@ function setRating(m, src) {
   modeUI();
   projectAll();
   buildView(S.view[S.sel]?.file);
-  if (S.mode === 'view') { if (V.view) V.view.hold = false; followTarget(curFrame()); afPanel(curFrame()); render(); drawStrip(); lvUpdate(); }
+  if (S.mode === 'view') { if (V.view) V.view.anchor = null; followTarget(curFrame()); afPanel(curFrame()); render(); drawStrip(); lvUpdate(); }
   toast(`Rating: ${modeName()}`);
 }
 function cycleSrc() {
@@ -1241,7 +1241,7 @@ function subjFetch(fr) {
     SJ.set(k, d);
     while (SJ.size > 300) SJ.delete(SJ.keys().next().value);
     if (curFrame()?.file === file) {
-      if (S.mode === 'view') { if (V.pend === file && V.view && !V.view.fit) centreOn(curFrame()); render(); afPanel(curFrame()); }
+      if (S.mode === 'view') { if (V.pend === file && V.view && !V.view.fit) { if (V.view.anchor) followTarget(curFrame()); else centreOn(curFrame()); } render(); afPanel(curFrame()); }
       else drawPreview();
     }
   }).catch(() => SJ.delete(k));
@@ -1727,15 +1727,52 @@ function zoomBox(fr) {
   }
   return b ? rotBox(b, W, H, rot(fr)) : null;
 }
-// a view point off the zoom target: outside its box plus a margin of a quarter of its larger side (at least 64 px).
-// A zoom (wheel, click) or pan that lands there holds the view (V.view.hold): follow then keeps that point's image
-// coordinates from frame to frame instead of re-centring. Zooming or panning back onto the target, F, Z, fit and
-// a rating-mode switch end the hold.
-function offTarget(fr, x, y) {
+// every subject known for the frame, rotated as shown: {src, box, z}, one per fetched source (z: the centre of
+// its Subject zone, a fixed-size square on the subject's core) plus the YOLO boxes of the row (z null)
+function subjects(fr) {
+  if (!fr) return [];
+  const W = fr.img_w || 8192, H = fr.img_h || 5464, r = rot(fr);
+  const ok = b => Array.isArray(b) && b.length >= 4 && b[2] > b[0] && b[3] > b[1];
+  const d = fr.file ? SJ.get(S.dir + '/' + fr.file) : null;
+  const out = [];
+  for (const [src, o] of Object.entries(d?.sources || {})) {
+    if (!ok(o?.box)) continue;
+    const z = ok(o.zone) ? rotBox(o.zone, W, H, r) : null;
+    out.push({ src, box: rotBox(o.box, W, H, r), z: z && [(z[0] + z[2]) / 2, (z[1] + z[3]) / 2] });
+  }
+  for (const b of parseBoxes(fr.subj_box)) if (ok(b)) out.push({ src: 'row', box: rotBox(b, W, H, r), z: null });
+  return out;
+}
+const inBox = (q, x, y, m) => x >= q[0] - m && x <= q[2] + m && y >= q[1] - m && y <= q[3] + m;
+const boxC = b => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+// the first YOLO box of the row, rotated as shown (known before GET /api/subject answers)
+function rowBox(fr) { return subjects(fr).find(s => s.src === 'row')?.box || null; }
+// What follow (L) keeps after the user zooms (wheel, click) or pans to the view point (x, y), V.view.anchor:
+// - null: the point is on the zoom target (its box plus 32 px), so follow re-centres on each frame's target;
+// - {k: 'subj', ...}: the point is on a subject (the smallest subject box holding it), so follow keeps the
+//   point's offset from that subject in each frame: a punch-in on a bird next to an AF box on a leaf stays on the
+//   bird. The offset is taken from the source's Subject zone (d, from the zone centre z; src the source), which
+//   stays on the subject's core when a box grows or shrinks with the wings or tail, and from the row's YOLO box
+//   (yd, from its centre yc) for frames whose subjects are still loading; w is the subject's larger side;
+// - {k: 'pt'}: anywhere else, follow keeps the image position.
+// The zoom level stays in every case. F, Z, fit and a rating-mode switch go back to following the target.
+function anchorAt(fr, x, y) {
   const q = zoomBox(fr);
-  if (!q) return false;
-  const m = Math.max(64, (q[2] - q[0]) / 4, (q[3] - q[1]) / 4);
-  return x < q[0] - m || x > q[2] + m || y < q[1] - m || y > q[3] + m;
+  if (q && inBox(q, x, y, 32)) return null;
+  const area = b => (b[2] - b[0]) * (b[3] - b[1]);
+  const s = subjects(fr).filter(o => inBox(o.box, x, y, 0)).sort((a, b) => area(a.box) - area(b.box) || !a.z - !b.z)[0];
+  if (!s) return { k: 'pt' };
+  const a = { k: 'subj', w: Math.max(s.box[2] - s.box[0], s.box[3] - s.box[1]) };
+  if (s.z) Object.assign(a, { src: s.src, z: s.z, d: [x - s.z[0], y - s.z[1]] });
+  const yb = rowBox(fr);
+  if (yb) { a.yc = boxC(yb); a.yd = [x - a.yc[0], y - a.yc[1]]; }
+  return a;
+}
+// the item of list whose point at(item) lies nearest to p, within 3 subject sizes w (at least 600 px)
+function nearest(list, p, at, w) {
+  let best = null, bd = Math.max(600, 3 * w);
+  for (const o of list) { const c = at(o); if (!c) continue; const d = Math.hypot(c[0] - p[0], c[1] - p[1]); if (d < bd) { bd = d; best = o; } }
+  return best;
 }
 // Subject mode, the subject of this frame still loading (GET /api/subject): subjFetch re-centres when it arrives
 function subjPending(fr) {
@@ -1748,9 +1785,34 @@ function centreOn(fr) {
   if (c && V.view) { V.view.cx = c[0]; V.view.cy = c[1]; }
   return c;
 }
-// when zoomed and following, re-centre on the frame's target (a new frame, a rating-mode switch), unless the
-// view is held on a point off the target (offTarget)
-function followTarget(fr) { if (fr && V.view && !V.view.fit && V.follow && !V.view.hold) centreOn(fr); }
+// when zoomed and following, re-centre on the frame's target (a new frame, a rating-mode switch), or follow the
+// subject the user zoomed onto (anchorAt): by its Subject zone, else by the row's YOLO box while the frame's
+// subjects load (V.pend then re-applies the zone when they arrive); without either the view stays
+function followTarget(fr) {
+  if (!fr || !V.view || V.view.fit || !V.follow) return;
+  const a = V.view.anchor;
+  if (!a) { centreOn(fr); return; }
+  if (a.k !== 'subj') return;
+  const loaded = !!SJ.get(S.dir + '/' + fr.file), subs = subjects(fr).filter(o => o.z), yb = rowBox(fr);
+  let p = null, byZone = false;
+  if (a.d) {
+    const s = nearest(subs.filter(o => o.src === a.src), a.z, o => o.z, a.w) || nearest(subs, a.z, o => o.z, a.w);
+    if (s) {
+      p = [s.z[0] + a.d[0], s.z[1] + a.d[1]]; byZone = true;
+      a.z = s.z; a.src = s.src; a.w = Math.max(s.box[2] - s.box[0], s.box[3] - s.box[1]);
+    }
+  }
+  if (!p && yb && a.yd && Math.hypot(boxC(yb)[0] - a.yc[0], boxC(yb)[1] - a.yc[1]) < Math.max(600, 3 * a.w)) {
+    p = [boxC(yb)[0] + a.yd[0], boxC(yb)[1] + a.yd[1]];
+    // an anchor made before the subjects loaded takes its zone offset from the first frame that has one
+    const s = !a.d && nearest(subs, boxC(yb), o => o.z, a.w);
+    if (s) Object.assign(a, { src: s.src, z: s.z, d: [p[0] - s.z[0], p[1] - s.z[1]] });
+  }
+  V.pend = loaded || (byZone && p) ? null : fr.file;
+  if (!p) return;
+  if (yb) { a.yc = boxC(yb); a.yd = [p[0] - a.yc[0], p[1] - a.yc[1]]; }
+  V.view.cx = p[0]; V.view.cy = p[1];
+}
 async function showFrame() {
   const fr = curFrame(); if (!fr) return;
   const cv = $('#vcanvas');
@@ -1813,14 +1875,14 @@ function render() {
   const pc = Math.round(100 * V.view.z);
   $('#hud').innerHTML = `<b>${esc(fr.file)}</b>  <span class="z">${V.view.fit ? 'fit' : ''} ${pc}%</span>` +
     `${V.view.z > (V.bmp ? V.bmp.width / W : 1) * 1.05 && !V.full ? ' · preview res' : ''}` +
-    `${S.sel >= 0 ? `  ·  ${S.sel + 1}/${S.view.length}` : ''}${!V.view.fit && V.follow ? (V.view.hold ? '  ·  zoom point held' : S.rmode === 'sub' ? '  ·  follow subject' : '  ·  follow AF') : ''}` +
+    `${S.sel >= 0 ? `  ·  ${S.sel + 1}/${S.view.length}` : ''}${!V.view.fit && V.follow ? (V.view.anchor ? (V.view.anchor.k === 'subj' ? '  ·  follow zoomed subject' : '  ·  zoom point held') : S.rmode === 'sub' ? '  ·  follow subject' : '  ·  follow AF') : ''}` +
     `  ·  <span style="color:${SRC_COL[S.src]}">${esc(modeName())}</span>` +
     `${copiedTo(fr.file) ? `  ·  <span class="cpd">copied → ${esc(copiedTo(fr.file))}</span>` : ''}`;
   $('#stage').classList.toggle('zoomed', !V.view.fit);
 }
 function zoomAt(z, sx, sy, user) {
-  // keep the display point under (sx, sy) in device px fixed; user = a zoom at the mouse, which holds the view when
-  // that point is off the zoom target (offTarget), else keeps the current hold
+  // keep the display point under (sx, sy) in device px fixed; user = a zoom at the mouse, which
+  // decides what follow keeps from that point (anchorAt), else keeps the current anchor
   const cv = $('#vcanvas'), v = V.view;
   V.pend = null;
   const px = (sx - cv.width / 2) / v.z + v.cx, py = (sy - cv.height / 2) / v.z + v.cy;
@@ -1828,7 +1890,7 @@ function zoomAt(z, sx, sy, user) {
   const fit = fitView(cv, fr, V.bmp);
   if (z <= fit.z * 1.001) { V.view = fit; render(); return; }
   V.view = { z, cx: px - (sx - cv.width / 2) / z, cy: py - (sy - cv.height / 2) / z, fit: false, dw: fit.dw,
-    hold: user ? offTarget(fr, px, py) : !v.fit && !!v.hold };
+    anchor: user ? anchorAt(fr, px, py) : v.fit ? null : v.anchor || null };
   render();
   if (!V.full && V.bmp && z > V.bmp.width / (fr.img_w || V.bmp.width)) loadFull(fr, V.tok);
 }
@@ -1871,7 +1933,7 @@ function setupStage() {
   window.addEventListener('mouseup', e => {
     if (!V.drag) return;
     const d = V.drag; V.drag = null; st.classList.remove('drag');
-    if (d.moved && V.view && !V.view.fit) { V.view.hold = offTarget(curFrame(), V.view.cx, V.view.cy); render(); }
+    if (d.moved && V.view && !V.view.fit) { V.view.anchor = anchorAt(curFrame(), V.view.cx, V.view.cy); render(); }
     if (d.moved || !V.view || S.mode !== 'view') return;
     if (V.view.fit) { const [x, y] = canvasPt({ target: cv, clientX: e.clientX, clientY: e.clientY }); zoomAt(1, x, y, true); }
     else { V.view = fitView(cv, curFrame(), V.bmp); render(); }
@@ -2870,7 +2932,7 @@ function setRender() {
   let b = '<h4>Viewer layout</h4>';
   b += row('AF panel', 'I', sw('data-lay="info"', store.get('info', true), 'The panel on the right with the scores and the rating buttons'), '');
   b += row('Filmstrip', '', sw('data-lay="strip"', store.get('strip', true), 'The thumbnail strip under the image'), '');
-  b += row('Follow the AF box or subject when zoomed', 'L', sw('data-lay="follow"', V.follow, 'While zoomed, re-centre on each new frame\'s AF box, or on its subject in Subject mode (on), or keep the view (off). A zoom or pan onto a point away from the box holds that point until F, Z, fit or a zoom back onto the box'), '');
+  b += row('Follow the AF box or subject when zoomed', 'L', sw('data-lay="follow"', V.follow, 'While zoomed, re-centre on each new frame\'s AF box, or on its subject in Subject mode (on), or keep the view (off). A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until F, Z, fit or a zoom back onto the box'), '');
   b += '<h4>Rating</h4>';
   b += row('Focus bands', 'H', sw('data-set="scores"', S.showScores, 'Hide them to rate blind'), '');
   b += row('Rating mode', 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, '');

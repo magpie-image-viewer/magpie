@@ -69,7 +69,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | `z` | At fit: 100 % on the same target as `f`, or at the image centre if there is none. When zoomed: back to fit. |
 | `x` | 200 % at the image centre. |
 | `0` | Fit. |
-| `l` | Follow on or off: when zoomed, re-centre on each frame's AF box (Subject mode: its subject) as you move, and on a rating-mode or source switch. A zoom (wheel, click) or pan onto a point away from the box holds that point instead (HUD: `zoom point held`) until you zoom or pan back onto the box, press F, Z or 0, or switch the rating mode. On by default, remembered. |
+| `l` | Follow on or off: when zoomed, re-centre on each frame's AF box (Subject mode: its subject) as you move, and on a rating-mode or source switch. A zoom (wheel, click) or pan away from the box keeps what you zoomed onto instead, at your zoom level: a subject there (for example the bird next to an AF box on a leaf) is tracked from frame to frame (HUD: `follow zoomed subject`), anything else keeps its image position (HUD: `zoom point held`), until you zoom or pan back onto the box, press F, Z or 0, or switch the rating mode. On by default, remembered. |
 | Click at fit | 100 % at the click point. |
 | Click when zoomed | Fit. |
 | Drag | Pan. A movement of more than 5 px is a drag, not a click. |
