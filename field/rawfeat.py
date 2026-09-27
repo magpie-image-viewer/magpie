@@ -1,0 +1,211 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Noise-free fine-detail features of the AF box from the RAW Bayer mosaic (numpy reference).
+
+Two features feed the merged sharpness model (field/merged.py):
+
+  lum_r2post    posterior log10 ratio of fine-detail (0.15-0.25 cycles per sensor px) to coarse-detail
+                (0.05-0.10) signal power, shrunk toward a prior of -1.5 (sd 0.5) by its noise variance
+  lum_z2_log10  log10 of the detection statistic of the fine band against the noise model (floored at 0.3)
+
+Method. The four CFA planes are black-subtracted, mean-removed and zero-filled back onto the full-resolution
+grid (so the half-pixel offsets between planes stay exact), Hann-windowed and Fourier transformed. The signal
+power per band is the real part of the cross-spectrum (G1 + G2) x conj(R + B), summed over the quincunx
+diamond |fx| + |fy| < 0.5: the photon and read noise of different planes is independent, so the cross-spectrum
+carries the scene signal without a noise term, and the axial alias copies cancel between the two greens.
+The noise model of each plane is white with variance a(ISO) * mean + b, where b is the read-noise variance
+measured on the optical-black columns of the same rows and a(ISO) comes from NOISE_A below.
+
+The window is the AF box plus MARGIN sensor px, corners rounded to even. The optical-black strip covers the
+sensor columns OB_COLS of the window's rows plus OB_ROW_PAD rows above and below. These are the definitions
+the model was fitted with (noisefree study, crop_dump.cpp + features.py + build_features.py); the numbers
+match that code to float tolerance.
+
+lum_features() is decoder-agnostic: it takes a uint16 mosaic, its CFA phase, the per-plane black level, the
+optical-black strip (or its per-plane variances) and the ISO. raw_features() is a thin adapter that reads a
+CR3 with rawpy (optional dependency) for testing; box_window() gives the sensor rectangles for any decoder.
+"""
+import numpy as np
+
+MARGIN = 16                     # sensor px around the AF box (analysis window)
+OB_ROW_PAD = 16                 # extra rows above and below the window for the optical-black strip
+OB_COLS = (8, 248)              # sensor columns of the left optical-black strip used for the read noise
+EDGES = (0.0, 0.025, 0.05, 0.075, 0.1, 0.125, 0.15, 0.175, 0.2, 0.225, 0.25)   # radial bins, cycles per px
+REF = (2, 3)                    # bins inside 0.05-0.10
+B2 = (6, 7, 8, 9)               # bins inside 0.15-0.25
+PRIOR_R, PRIOR_VAR = -1.5, 0.25
+Z_FLOOR = 0.3
+
+# a(ISO): noise variance per DN of signal above black (DN^2 / DN), fitted on the 854 labelled frames of the
+# study from auto-minus-cross power of the green planes in 0.175-0.25 cycles per px. ISO between two entries:
+# linear interpolation in ISO; outside the table: the nearest entry.
+NOISE_A = {
+    400: 1.8752656274920678, 500: 1.4940422914687657, 800: 4.876748384538295, 1600: 6.9965342447296335,
+    2000: 9.064810625145892, 2500: 18.518557722656222, 3200: 14.484649245360378, 4000: 18.961551074159576,
+    5000: 17.77366227248678, 6400: 14.505441116139215, 8000: 22.186598050687394, 10000: 45.03604019502843,
+    12800: 49.04330407429533,
+}
+_ISO = np.array(sorted(NOISE_A), float)
+_A = np.array([NOISE_A[k] for k in sorted(NOISE_A)], float)
+
+
+def noise_a(iso):
+    """a(ISO) of the noise model (DN^2 per DN)"""
+    return float(np.interp(float(iso), _ISO, _A))
+
+
+def plane_offsets(ph, origin=(0, 0)):
+    """(row, col) offsets of the R, G1, G2, B planes inside a mosaic whose top-left pixel is sensor (x0, y0).
+
+    ph: 2 x 2 colour index in sensor coordinates, ph[y % 2][x % 2] with 0 = R, 1 = G, 2 = B (field/rawcrop.py
+    convention; a 3 marking the second green is accepted too). G1 is the green on the red row."""
+    ph = np.asarray(ph).reshape(2, 2)
+    x0, y0 = origin
+    loc = np.empty((2, 2), int)
+    for r in range(2):
+        for c in range(2):
+            loc[r, c] = ph[(r + y0) % 2, (c + x0) % 2]
+    rr, rc = [(r, c) for r in range(2) for c in range(2) if loc[r, c] == 0][0]
+    bb = [(r, c) for r in range(2) for c in range(2) if loc[r, c] == 2]
+    if not bb or bb[0] != (1 - rr, 1 - rc):
+        raise ValueError('unsupported CFA phase %r' % ph.tolist())
+    return (rr, rc), (rr, 1 - rc), (1 - rr, rc), (1 - rr, 1 - rc)
+
+
+def ob_variances(ob, ph, origin=(0, 0)):
+    """read-noise variance of the R, G1, G2, B planes of an optical-black strip (column means removed)"""
+    ob = np.asarray(ob, np.float32)
+    out = []
+    for r, c in plane_offsets(ph, origin):
+        o = ob[r::2, c::2]
+        o = o - o.mean(0, keepdims=True)
+        out.append(float(o.var()))
+    return out
+
+
+_mask_cache = {}
+
+
+def _bins(H, W):
+    """per rfft2 cell: band index (-1 outside the used bands) and the Hermitian weight (1 or 2)"""
+    key = (H, W)
+    m = _mask_cache.get(key)
+    if m is None:
+        fy = np.fft.fftfreq(H)[:, None]
+        fx = np.fft.rfftfreq(W)[None, :]
+        fr = np.hypot(fx, fy)
+        idx = np.searchsorted(np.asarray(EDGES), fr, side='right') - 1
+        ok = ((np.abs(fx) + np.abs(fy)) < 0.5) & (fr < EDGES[-1])
+        idx = np.where(ok, idx, -1)
+        wt = np.full(fr.shape, 2.0)
+        wt[:, 0] = 1.0                   # column fx = 0 appears once in the half spectrum
+        if W % 2 == 0:
+            wt[:, -1] = 1.0              # the Nyquist column (never inside the diamond, kept for completeness)
+        sel = idx >= 0
+        m = (idx[sel], wt[sel], sel)
+        if len(_mask_cache) > 64:
+            _mask_cache.clear()
+        _mask_cache[key] = m
+    return m
+
+
+def lum_features(win, ph, black, ob, iso, origin=(0, 0)):
+    """lum_r2post, lum_z2_log10 and diagnostics of one RAW window.
+
+    win     uint16 (or float) Bayer mosaic, H x W sensor px, the AF box plus MARGIN (see box_window)
+    ph      2 x 2 CFA colour index in sensor coordinates (0 R, 1 G, 2 B), see plane_offsets
+    black   black level: scalar or (R, G1, G2, B)
+    ob      optical-black strip (uint16 mosaic of the window's rows +- OB_ROW_PAD, columns OB_COLS, with the
+            same sensor-column parity as the window) or its per-plane variances (R, G1, G2, B)
+    iso     ISO speed of the frame
+    origin  sensor (x, y) of win[0, 0] and of the strip's first pixel; only the parity is used
+
+    Returns dict: lum_r2post, lum_z2_log10, z_B2, z_REF (signal against noise), S_B2, S_REF (cross-spectrum
+    band sums), r2 (raw log10 ratio, NaN when S_REF <= 0), H, W. A window too small for the bands (under
+    8 x 8 px) returns NaN features."""
+    img = np.asarray(win)
+    H, W = img.shape
+    H -= H % 2
+    W -= W % 2
+    nan = dict(lum_r2post=float('nan'), lum_z2_log10=float('nan'), z_B2=float('nan'), z_REF=float('nan'),
+               S_B2=float('nan'), S_REF=float('nan'), r2=float('nan'), H=H, W=W)
+    if H < 8 or W < 8:
+        return nan
+    img = img[:H, :W]
+    offs = plane_offsets(ph, origin)
+    blk = np.broadcast_to(np.asarray(black, np.float32), (4,))
+    obv = list(ob) if np.ndim(ob) == 1 and len(ob) == 4 else ob_variances(ob, ph, origin)
+
+    win_ = np.outer(np.hanning(H), np.hanning(W)).astype(np.float32)
+    w24 = float((win_ ** 2).sum()) / 4
+    g = np.zeros((H, W), np.float32)            # G1 + G2, zero-filled
+    rb = np.zeros((H, W), np.float32)           # R + B, zero-filled
+    means = []
+    for k, (r, c) in enumerate(offs):
+        p = img[r::2, c::2].astype(np.float32) - blk[k]
+        m = float(p.mean())
+        means.append(m)
+        (g if k in (1, 2) else rb)[r::2, c::2] = p - m
+    Fg = np.fft.rfft2(g * win_)
+    Frb = np.fft.rfft2(rb * win_)
+    idx, wt, sel = _bins(H, W)
+    cross = (Fg.real * Frb.real + Fg.imag * Frb.imag)[sel]
+    nb = len(EDGES) - 1
+    x = np.bincount(idx, weights=cross * wt, minlength=nb)
+    n = np.bincount(idx, weights=wt, minlength=nb)
+
+    a = noise_a(iso)
+    nR, nG1, nG2, nB = ((a * max(m, 0.0) + v) * w24 for m, v in zip(means, obv))
+    vpb = (nG1 + nG2) * (nR + nB)                # noise variance of the cross-spectrum per cell
+
+    def zs(bl):
+        return float(x[list(bl)].sum() / np.sqrt(max(vpb * n[list(bl)].sum(), 1e-9)))
+    s2 = float(x[list(B2)].sum())
+    sr = float(x[list(REF)].sum())
+    z2, zr = zs(B2), zs(REF)
+    r2 = float(np.log10(max(s2, 1e-3 * abs(sr)) / sr)) if sr > 0 else float('nan')
+    v = (1 / max(z2, Z_FLOOR) ** 2 + 1 / max(zr, Z_FLOOR) ** 2) / np.log(10) ** 2
+    rhat = r2 if np.isfinite(r2) else -3.0
+    post = float((rhat / v + PRIOR_R / PRIOR_VAR) / (1 / v + 1 / PRIOR_VAR))
+    return dict(lum_r2post=post, lum_z2_log10=float(np.log10(max(z2, Z_FLOOR))), z_B2=z2, z_REF=zr,
+                S_B2=s2, S_REF=sr, r2=r2, H=H, W=W)
+
+
+def box_window(box, crop_left, crop_top, raw_w, raw_h):
+    """sensor rectangles for an AF box given in embedded-JPEG px (x0, y0, x1, y1).
+
+    crop_left, crop_top: sensor position of JPEG pixel (0, 0); raw_w, raw_h: sensor size.
+    Returns (window, ob_rows): window = (sx0, sy0, sx1, sy1) of the analysis mosaic, ob_rows = (oy0, oy1)
+    of the optical-black strip (take sensor columns OB_COLS of those rows). All corners are even."""
+    x0, y0, x1, y1 = (int(v) for v in box)
+    # the study decoded box +- (MARGIN + OB_ROW_PAD) first and cut the window from it; same result here
+    cy0 = max(0, (y0 - MARGIN - OB_ROW_PAD + crop_top) & ~1)
+    cy1 = min(raw_h, (y1 + MARGIN + OB_ROW_PAD + crop_top + 1) & ~1)
+    cx0 = max(0, (x0 - MARGIN - OB_ROW_PAD + crop_left) & ~1)
+    cx1 = min(raw_w, (x1 + MARGIN + OB_ROW_PAD + crop_left + 1) & ~1)
+    sx0 = max(cx0, (x0 - MARGIN + crop_left) & ~1)
+    sy0 = max(cy0, (y0 - MARGIN + crop_top) & ~1)
+    sx1 = min(cx1, (x1 + MARGIN + crop_left + 1) & ~1)
+    sy1 = min(cy1, (y1 + MARGIN + crop_top + 1) & ~1)
+    return (sx0, sy0, sx1, sy1), (cy0, cy1)
+
+
+def raw_features(path, box, iso):
+    """lum_features of a CR3's AF box (x0, y0, x1, y1 in embedded-JPEG px), read with rawpy (optional
+    dependency). Test adapter: rawpy decodes the whole frame. rawpy has no ISO field, so the caller passes it."""
+    import rawpy
+    with rawpy.imread(path) as r:
+        s = r.sizes
+        pat = np.asarray(r.raw_pattern)
+        desc = r.color_desc.decode()
+        ph = np.empty((2, 2), np.int8)
+        for y in range(2):
+            for x in range(2):
+                ph[(y + s.top_margin) % 2, (x + s.left_margin) % 2] = 'RGBG'.index(desc[pat[y, x]])
+        blk = [float(v) for v in r.black_level_per_channel]     # by raw colour index: R, G, B, G2
+        (sx0, sy0, sx1, sy1), (oy0, oy1) = box_window(box, s.crop_left_margin, s.crop_top_margin,
+                                                      s.raw_width, s.raw_height)
+        win = r.raw_image[sy0:sy1, sx0:sx1].copy()
+        ob = r.raw_image[oy0:oy1, OB_COLS[0]:OB_COLS[1]].copy()
+    black = (blk[0], blk[1], blk[3], blk[2])
+    obv = ob_variances(ob, ph, (OB_COLS[0], oy0))
+    return lum_features(win, ph, black, obv, iso, origin=(sx0, sy0))
