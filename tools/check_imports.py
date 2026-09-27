@@ -5,7 +5,7 @@
 usage: python3 tools/check_imports.py
 
 Static part: every import statement (module level and inside functions) of af_viewer.py and af_field.py,
-followed through the repository's own modules, must not resolve to a file under core/, analysis-scripts/ or tools/.
+followed through the repository's own modules, must not resolve to a file under core/, analysis-scripts/, parked/ or tools/.
 Dynamic part: after importing af_viewer and af_field in a fresh interpreter, no loaded module may come from
 those folders. Exit status 1 when either part finds one.
 """
@@ -13,7 +13,7 @@ import ast, os, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENTRY = ['af_viewer.py', 'af_field.py']
-BANNED = [os.path.join(ROOT, d) + os.sep for d in ('core', 'analysis-scripts', 'tools')]
+BANNED = [os.path.join(ROOT, d) + os.sep for d in ('core', 'analysis-scripts', 'parked', 'tools')]
 
 
 def resolve(name, pkg_dir=None, level=0):
@@ -90,7 +90,7 @@ def main():
     for f in dbad:
         print(f'  loaded {f}')
     ok = not bad and not dbad
-    print('OK: nothing from core/, analysis-scripts/ or tools/' if ok else 'FAIL')
+    print('OK: nothing from core/, analysis-scripts/, parked/ or tools/' if ok else 'FAIL')
     return 0 if ok else 1
 
 

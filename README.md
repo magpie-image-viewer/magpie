@@ -168,12 +168,13 @@ Your own ratings are the only human ground truth in this project. The "blind rat
 | `core/` | Standalone screen-test research toolchain: `af_bird.py` (CR3 decoding and screen ground truth), `af_sim2.py`, `af_compare.py`, the settings tests and `evf_analyze.py`. It imports nothing from `field/` or the viewer. |
 | `test-pages/` | Pages the camera shoots on a monitor for the screen tests. |
 | `analysis-scripts/` | Research, testing and reproducer scripts, kept as a record. `analysis-scripts/fieldlib/` holds modules the other scripts import. |
+| `parked/` | Investigations put aside for later, each folder with its own README; nothing else imports them. `parked/camera-blur/`: the R5 II's in-camera blur detection. |
 | `docs/` | Documentation: install, viewer, research findings and validations. |
 | `.claude/` | Claude Code agents and a skill for this repository. |
 
 Run the scripts as files from the repository root (`python af_viewer.py ...`, `python core/af_bird.py ...`); no `PYTHONPATH` is needed.
 
-The runtime (`af_viewer.py`, `af_field.py`, `field/`, `viewer/`) must not import `core/`, `analysis-scripts/` or `tools/`. `python tools/check_imports.py` checks this.
+The runtime (`af_viewer.py`, `af_field.py`, `field/`, `viewer/`) must not import `core/`, `analysis-scripts/`, `parked/` or `tools/`. `python tools/check_imports.py` checks this.
 
 ## Documentation
 

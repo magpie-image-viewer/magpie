@@ -28,7 +28,7 @@ Reports from Windows and macOS are especially useful: the code is written for th
    - no absolute paths or personal data in tracked files; use `field/paths.py` and its environment variables;
    - the runtime stays cross-platform (Linux, Windows, macOS; GCC, Clang, MSVC) and does not need a particular GPU;
    - no scipy or scikit-learn;
-   - the runtime (`af_viewer.py`, `af_field.py`, `field/`, `viewer/`) does not import from `core/`, `analysis-scripts/` or `tools/`;
+   - the runtime (`af_viewer.py`, `af_field.py`, `field/`, `viewer/`) does not import from `core/`, `analysis-scripts/`, `parked/` or `tools/`;
    - a change to focus values, bands or detector output bumps `CACHE_V` or `MODEL_V` (see [docs/viewer/DEVELOPMENT.md](docs/viewer/DEVELOPMENT.md)).
 4. Before you open the pull request, run:
    ```sh
