@@ -15,12 +15,38 @@ noise model read it on the same scale while the detail, and the grain, come from
      generic gamma. Block means keep the grain out of the fit (a fit on single noisy pixels would flatten the
      curve), and the curve is then applied to the single pixels, so the grain and the fine detail stay the RAW's.
 
-Backends, first available: rawpy (LibRaw; unpacks the whole frame, about 130 ms, and keeps the last frame so the
-box and subject views of one frame decode it once). A faster windowed CRX decoder can be added in _backend().
+The lower-level calls:
+  info(path) -> dict: iso; black (4 floats, per CFA plane R, G1, G2, B, where G1 is the green of the red rows);
+      white; ph (2 x 2 colour index 0 R, 1 G, 2 B of the sensor pixel (x, y) at ph[y % 2, x % 2]); crop (left, top,
+      width, height of the JPEG's area on the sensor); ob (x0, x1: columns of the left optical-black strip);
+      wb (camera white balance R, G, B, green = 1); rgb_cam (3 x 3, white-balanced camera RGB -> linear sRGB);
+      sensor (width, height of the full sensor); backend ('crxfast' or 'rawpy').
+  sensor(path, sx0, sy0, sx1, sy1) -> uint16 Bayer mosaic of the sensor window [sx0, sx1) x [sy0, sy1), in sensor
+      coordinates (the full sensor, margins included).
+
+Backends, first available:
+  crxfast  the windowed CR3 decoder of the r52-crxfast checkout, through ctypes (the library is found by
+           field/paths.py crxfast_candidates(): R52_CRXFAST, else ../r52-crxfast/build). It decodes only the
+           sensor rows down to the bottom of the window, on several threads, with the same pixels as LibRaw
+           (median 12 ms to open a frame and 35 ms to decode an AF box region on a Zen 5 with 8 threads); the
+           open files of the last few frames are kept.
+  rawpy    LibRaw: unpacks the whole frame (grey() of a new frame takes a median 370 ms, against 59 ms with
+           crxfast) and keeps the last frame, so the box and subject views of one frame decode it once. Also used
+           for a file crxfast cannot read.
+The pixels and the white balance, colour matrix, crop and white level are the same from both. The black level is
+not always: crxfast gives the camera's per-channel black level (Canon ChannelBlackLevel), LibRaw the mean of the
+optical-black strip, which it computes while unpacking the whole frame. On 765 R5 II frames the two agree on 701
+and differ by 1 DN in one or two channels on 64 (8 %); there grey() differs by at most 1 grey level on at most
+0.5 % of the pixels, and the library's p_sharp by at most 0.010 (band unchanged on all 765).
 """
-import os, threading
+import ctypes as C
+import os
+import threading
+from collections import OrderedDict
 
 import numpy as np
+
+from field import paths
 
 try:
     import rawpy
@@ -30,21 +56,96 @@ except ImportError:             # optional: the switch then says why it cannot d
 PAD = 2                         # demosaic margin (the Malvar-He-Cutler filters are 5 x 5)
 BINS = 64                       # tone-curve bins
 BLOCK = 4                       # block size of the tone-curve fit
+THREADS = max(1, min(8, os.cpu_count() or 1))   # crxfast threads per window decode
+KEEP = 4                        # open crxfast frames kept (a rawpy frame, a whole mosaic, is kept alone)
+CRX_ABI = 1                     # crxfast_abi_version() this binding is written for
 
 
 class Unavailable(Exception):
     """the RAW crop cannot be made; str() says why"""
 
 
+class _CrxFail(Exception):
+    """crxfast cannot read this file; rawpy may"""
+
+
+# ---- the crxfast library (r52-crxfast, include/crxfast.h) ----
+
+class _CrxInfo(C.Structure):
+    """crxfast_info of crxfast.h: the field order and types must match"""
+    _fields_ = [
+        ('raw_width', C.c_int), ('raw_height', C.c_int), ('plane_width', C.c_int), ('plane_height', C.c_int),
+        ('cleft', C.c_int), ('ctop', C.c_int), ('cwidth', C.c_int), ('cheight', C.c_int),
+        ('left_margin', C.c_int), ('top_margin', C.c_int), ('width', C.c_int), ('height', C.c_int),
+        ('nbits', C.c_int), ('maximum', C.c_int), ('cfa_layout', C.c_int), ('filters', C.c_uint),
+        ('black', C.c_int), ('cblack', C.c_int * 4), ('canon_black', C.c_int * 4), ('canon_white', C.c_int),
+        ('cam_mul', C.c_float * 4), ('pre_mul', C.c_float * 4), ('rgb_cam', (C.c_float * 4) * 3),
+        ('cam_xyz', (C.c_float * 3) * 4), ('levels', C.c_int), ('nplanes', C.c_int), ('iso', C.c_int),
+        ('shutter', C.c_float), ('aperture', C.c_float), ('focal_len', C.c_float),
+        ('cr3_version', C.c_int), ('enc_type', C.c_int), ('tiles_x', C.c_int), ('tiles_y', C.c_int),
+    ]
+
+
+# colour index (0 R, 1 G, 2 B) of the 2 x 2 sensor phases per CRX cfa_layout (planes R, G1, G2, B)
+_CRX_PH = {0: ((0, 1), (1, 2)), 1: ((1, 0), (2, 1)), 2: ((1, 2), (0, 1)), 3: ((2, 1), (1, 0))}
+
+_crx = dict(tried=False, lib=None, path=None, why='')
+_crx_lock = threading.Lock()
+
+
+def _crxfast():
+    """the loaded crxfast library, or None (the first call decides, for the life of the process)"""
+    with _crx_lock:
+        if _crx['tried']:
+            return _crx['lib']
+        _crx['tried'] = True
+        cands = paths.crxfast_candidates()
+        if not cands:
+            _crx['why'] = 'crxfast disabled (R52_CRXFAST=0)'
+            return None
+        errs = []
+        for p in cands:
+            if not p.is_file():
+                continue
+            try:
+                lib = C.CDLL(str(p))
+                lib.crxfast_abi_version.restype = C.c_int
+                lib.crxfast_info_size.restype = C.c_int
+                abi, size = lib.crxfast_abi_version(), lib.crxfast_info_size()
+            except (OSError, AttributeError) as e:
+                errs.append(f'{p}: {e}')
+                continue
+            if abi != CRX_ABI or size != C.sizeof(_CrxInfo):
+                errs.append(f'{p}: ABI {abi} (info size {size}), this viewer needs ABI {CRX_ABI}; rebuild r52-crxfast')
+                continue
+            lib.crxfast_open.restype = C.c_void_p
+            lib.crxfast_open.argtypes = [C.c_char_p]
+            lib.crxfast_close.restype = None
+            lib.crxfast_close.argtypes = [C.c_void_p]
+            lib.crxfast_get_info.argtypes = [C.c_void_p, C.POINTER(_CrxInfo)]
+            lib.crxfast_decode_window.argtypes = [C.c_void_p] + [C.c_int] * 7 + [C.c_void_p, C.c_int]
+            for name in ('crxfast_last_error', 'crxfast_version', 'crxfast_isa'):
+                getattr(lib, name).restype = C.c_char_p
+            _crx.update(lib=lib, path=str(p))
+            return lib
+        _crx['why'] = '; '.join(errs) if errs else \
+            'crxfast library not found (' + ', '.join(map(str, cands)) + '; build r52-crxfast or set R52_CRXFAST)'
+        return None
+
+
+def _crx_err(lib):
+    return (lib.crxfast_last_error() or b'').decode(errors='replace')
+
+
 def available():
-    """(ok, message)"""
+    """(ok, message): whether a RAW backend loads, and which one"""
+    lib = _crxfast()
+    if lib is not None:
+        return True, (f'{lib.crxfast_version().decode()} ({lib.crxfast_isa().decode()}, {THREADS} threads)'
+                      f' from {_crx["path"]}')
     if rawpy is None:
-        return False, 'the RAW decode needs the rawpy package (pip install rawpy)'
-    return True, f'rawpy {rawpy.__version__} (LibRaw {".".join(map(str, rawpy.libraw_version))})'
-
-
-_lock = threading.Lock()
-_last = {}                      # the last decoded frame: key, mosaic, colour index, metadata
+        return False, f'the RAW decode needs the r52-crxfast library or the rawpy package (pip install rawpy); {_crx["why"]}'
+    return True, (f'rawpy {rawpy.__version__} (LibRaw {".".join(map(str, rawpy.libraw_version))}); {_crx["why"]}')
 
 
 XYZ_RGB = np.array([[0.412453, 0.357580, 0.180423], [0.212671, 0.715160, 0.072169],
@@ -61,26 +162,73 @@ def _rgb_cam(cam_xyz):
     return np.linalg.inv(cam_rgb / s).astype(np.float32)
 
 
-def _frame(path):
-    """the decoded RAW of path (cached, one frame): dict(raw, cfa, black, wb, rgb_cam, crop)"""
-    st = os.stat(path)
-    key = (path, st.st_mtime_ns, st.st_size)
-    with _lock:
-        if _last.get('key') == key:
-            return _last
-        ok, why = available()
-        if not ok:
-            raise Unavailable(why)
+def _meta(backend, iso, black, white, ph, crop, left_margin, wb, cam_xyz, size):
+    """the frame metadata both backends share. black: 4 values in LibRaw colour order R, G, B, G2 (the luma
+    formula indexes it by colour 0..2); wb: 4 camera multipliers"""
+    wb = np.asarray(wb, np.float32)
+    if not np.all(wb[:3] > 0):
+        wb = np.array([2.0, 1.0, 1.5, 1.0], np.float32)
+    ob0 = max(0, left_margin - 128) & ~1
+    return dict(backend=backend, iso=iso, black=np.asarray(black, np.float32), white=float(white), ph=ph,
+                crop=tuple(int(v) for v in crop), ob=(ob0, max(ob0, left_margin - 4)), wb=wb[:3] / wb[1],
+                rgb_cam=_rgb_cam(np.asarray(cam_xyz, np.float64)[:3]), size=tuple(int(v) for v in size))
+
+
+class _CrxFrame:
+    """an open crxfast handle and its metadata; the handle closes when the last user lets go of the frame"""
+
+    def __init__(self, lib, path):
+        self.lib, self.h = lib, None
+        h = lib.crxfast_open(os.fsencode(path))
+        if not h:
+            raise _CrxFail(_crx_err(lib))
+        self.h = h
+        i = _CrxInfo()
+        if lib.crxfast_get_info(h, C.byref(i)):
+            raise _CrxFail(_crx_err(lib))
+        if i.nplanes != 4 or i.tiles_x * i.tiles_y != 1 or i.cfa_layout not in _CRX_PH:
+            raise _CrxFail(f'unsupported CRX layout ({i.nplanes} planes, {i.tiles_x} x {i.tiles_y} tiles)')
+        if not i.cwidth or not i.cheight:
+            raise Unavailable('the RAW has no sensor crop for the JPEG (not an R5 II CR3?)')
+        self.dec = threading.Lock()
+        self.meta = _meta('crxfast', i.iso, list(i.canon_black), i.maximum, np.array(_CRX_PH[i.cfa_layout], np.int8),
+                          (i.cleft, i.ctop, i.cwidth, i.cheight), i.left_margin, list(i.cam_mul),
+                          [list(r) for r in i.cam_xyz], (i.raw_width, i.raw_height))
+
+    def window(self, sx0, sy0, sx1, sy1):
+        ex0, ey0, ex1, ey1 = sx0 & ~1, sy0 & ~1, (sx1 + 1) & ~1, (sy1 + 1) & ~1     # the decoder wants even edges
+        out = np.empty((ey1 - ey0, ex1 - ex0), np.uint16)
+        with self.dec:                                  # one decode per handle at a time
+            r = self.lib.crxfast_decode_window(self.h, ex0, ey0, ex1, ey1, 15, THREADS, 0, out.ctypes.data,
+                                               out.shape[1])
+            if r:
+                raise _CrxFail(_crx_err(self.lib))
+        return out[sy0 - ey0:sy1 - ey0, sx0 - ex0:sx1 - ex0]
+
+    def __del__(self):
+        if self.h:
+            self.lib.crxfast_close(self.h)
+            self.h = None
+
+
+class _RawpyFrame:
+    """the whole unpacked mosaic (rawpy) and its metadata"""
+
+    def __init__(self, path):
+        if rawpy is None:
+            raise Unavailable('the RAW decode needs the r52-crxfast library or the rawpy package (pip install rawpy)')
         try:
             with rawpy.imread(path) as r:
                 s = r.sizes
-                raw = r.raw_image.copy()
+                self.raw = r.raw_image.copy()
                 pat = np.asarray(r.raw_pattern)
                 desc = r.color_desc.decode()
                 black = np.asarray(r.black_level_per_channel, np.float32)
                 wb = np.asarray(r.camera_whitebalance, np.float32)
-                rgb_cam = _rgb_cam(np.asarray(r.rgb_xyz_matrix, np.float64)[:3])
+                cam_xyz = np.asarray(r.rgb_xyz_matrix, np.float64)
                 white = float(r.white_level)
+                other = getattr(r, 'other', None)
+                iso = int(round(other.iso_speed)) if other is not None and other.iso_speed else None
         except Exception as e:          # rawpy raises its own LibRaw error types
             raise Unavailable(f'the RAW could not be decoded ({type(e).__name__}: {e})')
         if not s.crop_width or not s.crop_height:
@@ -93,12 +241,73 @@ def _frame(path):
                     if desc[pat[y, x]] in 'RGB' else -1
         if sorted(ph.ravel().tolist()) != [0, 1, 1, 2]:
             raise Unavailable(f'unexpected colour filter pattern {desc} {pat.tolist()}')
-        if not np.all(wb[:3] > 0):
-            wb = np.array([2.0, 1.0, 1.5, 1.0], np.float32)
-        _last.clear()
-        _last.update(key=key, raw=raw, ph=ph, black=black, white=white, wb=wb[:3] / wb[1], rgb_cam=rgb_cam,
-                     crop=(s.crop_left_margin, s.crop_top_margin, s.crop_width, s.crop_height))
-        return _last
+        self.meta = _meta('rawpy', iso, black, white, ph,
+                          (s.crop_left_margin, s.crop_top_margin, s.crop_width, s.crop_height), s.left_margin, wb,
+                          cam_xyz, (s.raw_width, s.raw_height))
+
+    def window(self, sx0, sy0, sx1, sy1):
+        return self.raw[sy0:sy1, sx0:sx1]
+
+
+_lock = threading.Lock()
+_frames = OrderedDict()         # key (path, mtime_ns, size) -> _CrxFrame or _RawpyFrame, most recent last
+
+
+def _frame(path, no_crx=False):
+    """the open frame of path (cached): crxfast when the library loads and reads the file, else rawpy"""
+    st = os.stat(path)
+    key = (path, st.st_mtime_ns, st.st_size)
+    with _lock:
+        f = _frames.get(key)
+        if f is not None and not (no_crx and isinstance(f, _CrxFrame)):
+            _frames.move_to_end(key)
+            return f
+        f, why = None, ''
+        lib = None if no_crx else _crxfast()
+        if lib is not None:
+            try:
+                f = _CrxFrame(lib, path)
+            except _CrxFail as e:
+                why = f'crxfast: {e}; '
+        if f is None:
+            try:
+                f = _RawpyFrame(path)
+            except Unavailable as e:
+                raise Unavailable(f'{why}{e}')
+            for k in [k for k, v in _frames.items() if isinstance(v, _RawpyFrame)]:
+                del _frames[k]          # one whole mosaic in memory is enough
+        _frames[key] = f
+        _frames.move_to_end(key)
+        while len(_frames) > KEEP:
+            _frames.popitem(last=False)
+        return f
+
+
+def info(path):
+    """the frame's metadata (see the module docstring)"""
+    m = _frame(path).meta
+    b = m['black']
+    return dict(iso=m['iso'], black=(float(b[0]), float(b[1]), float(b[3]), float(b[2])), white=m['white'],
+                ph=m['ph'].copy(), crop=m['crop'], ob=m['ob'], wb=m['wb'].copy(), rgb_cam=m['rgb_cam'].copy(),
+                sensor=m['size'], backend=m['backend'])
+
+
+def _window(path, sx0, sy0, sx1, sy1):
+    """(frame, mosaic window); the window may be a view into a cached array: do not write to it"""
+    f = _frame(path)
+    W, H = f.meta['size']
+    if not (0 <= sx0 < sx1 <= W and 0 <= sy0 < sy1 <= H):
+        raise Unavailable(f'the window {(sx0, sy0, sx1, sy1)} lies outside the sensor {W} x {H}')
+    try:
+        return f, f.window(sx0, sy0, sx1, sy1)
+    except _CrxFail:
+        f = _frame(path, no_crx=True)
+        return f, f.window(sx0, sy0, sx1, sy1)
+
+
+def sensor(path, sx0, sy0, sx1, sy1):
+    """uint16 Bayer mosaic of the sensor window [sx0, sx1) x [sy0, sy1) (sensor coordinates, margins included)"""
+    return np.array(_window(path, int(sx0), int(sy0), int(sx1), int(sy1))[1], np.uint16)
 
 
 def _conv(a, taps):
@@ -138,24 +347,25 @@ def _demosaic(m, cfa):
 
 def luma(path, R):
     """linear luma (float32, about 0..1) of the RAW over the JPEG-pixel region R = (x0, y0, x1, y1)"""
-    f = _frame(path)
-    cl, ct, cw, chh = f['crop']
+    m0 = _frame(path).meta
+    cl, ct, cw, chh = m0['crop']
     x0, y0, x1, y1 = R
     if not (0 <= x0 < x1 <= cw and 0 <= y0 < y1 <= chh):
         raise Unavailable(f'the region {R} lies outside the RAW crop {cw} x {chh}')
-    raw = f['raw']
     sx0, sy0, sx1, sy1 = x0 + cl - PAD, y0 + ct - PAD, x1 + cl + PAD, y1 + ct + PAD
-    H, W = raw.shape
+    W, H = m0['size']
     if sx0 < 0 or sy0 < 0 or sx1 > W or sy1 > H:
         raise Unavailable('the region reaches the edge of the sensor data')
+    f, win = _window(path, sx0, sy0, sx1, sy1)
+    meta = f.meta                                  # the backend that decoded the window
     ys, xs = np.arange(sy0, sy1) % 2, np.arange(sx0, sx1) % 2
-    cfa = f['ph'][ys[:, None], xs[None, :]]
-    m = raw[sy0:sy1, sx0:sx1].astype(np.float32)
-    black = f['black'][:3][cfa]                    # per-colour black (the two greens share one here)
-    gain = f['wb'][cfa] / (f['white'] - f['black'].mean())
+    cfa = meta['ph'][ys[:, None], xs[None, :]]
+    m = win.astype(np.float32)
+    black = meta['black'][:3][cfa]                 # per-colour black (the two greens share one here)
+    gain = meta['wb'][cfa] / (meta['white'] - meta['black'].mean())
     m = np.maximum(m - black, 0) * gain
     r, g, b = _demosaic(m, cfa)
-    M = f['rgb_cam']
+    M = meta['rgb_cam']
     wy = np.array([0.299, 0.587, 0.114], np.float32) @ M      # luma weights of camera RGB via sRGB
     return wy[0] * r + wy[1] * g + wy[2] * b
 
