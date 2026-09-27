@@ -201,15 +201,18 @@ def outline_blur(y, box, sn, sel=None):
 
 
 def noise_sigma(y):
-    """focus_abs.noise_sigma: residual std only for the flattest quarter of the 16 px blocks"""
+    """focus_abs.noise_sigma: residual std only for the flattest quarter of the unclipped 16 px blocks"""
     if _lib is None:
         return fa.noise_sigma(y)
     y = _f32(y)
     H, W = (y.shape[0] // 16) * 16, (y.shape[1] // 16) * 16
     if H < 32 or W < 32:
         return float('nan')
+    ok = fa.unclipped_blocks(y, H, W)
+    if not ok.any():
+        return float('nan')
     rb = local_range(y)[:H, :W].reshape(H // 16, 16, W // 16, 16).mean((1, 3))
-    q = rb <= np.quantile(rb, 0.25)
+    q = ok & (rb <= np.quantile(rb[ok], 0.25))
     pick = np.ascontiguousarray(q, np.uint8)
     hb = np.zeros(q.shape, np.float64)
     k, r = _taps(1.0)

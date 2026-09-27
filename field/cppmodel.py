@@ -39,8 +39,9 @@ import math, os
 import numpy as np
 
 PREFIX = 'lib_'
-MODEL_V = 'lib3g16'     # the library's version-3 contrast model on 16 tile grids (bump when the library's
-                        # features, DEFAULT or the rules change: cached rows with another value are re-analysed)
+MODEL_V = 'lib3g16c'    # the library's version-3 contrast model on 16 tile grids (bump when the library's
+                        # features, DEFAULT or the rules change: cached rows with another value are re-analysed);
+                        # c: the noise and grain estimates leave clipped 16 px blocks out (r52-sharplib clip-noise)
 
 # src/sharp.cpp model_default() (library version 3, 16 tile grids, 14682c5)
 DEFAULT = dict(b0=-0.76648, b_es=122.11794, b_es2=-127.61960, b_ob=-0.81939, ob_missing=-0.96942,
