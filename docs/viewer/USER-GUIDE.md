@@ -386,9 +386,22 @@ The Subject mode does not replace the AF-box mode. Use it on frames whose AF box
 
 ### The AF+Subject mode (prototype)
 
-The AF+Subject mode combines the two questions: is the subject sharp where the camera focused? It keeps only the part of the source's subject mask that lies within 160 px of the AF box, so the background inside the box and the far parts of the subject (a tail, the far wing) do not count. Tiles that something in front of the subject crosses are still dropped, as in the Subject mode.
+The AF+Subject mode asks one question: is the subject sharp where it matters? It combines two measurements that the other modes already make: the AF box alone (the library's contrast model on the box, without the subject stage), and the whole subject (the Subject band of the active source). It also looks at where the AF box sits on the subject: on it when at least 25 % of the box lies on the subject's mask, or, without a mask, when the centres are at most half a box size apart. One rule table then picks the band:
 
-This is a prototype. Only the [library view](#the-library-view) measures the AF+Subject region, and it scores it with the Subject-mode coefficients; there is no stored AF+Subject band yet. The thumbnails, stars, filters and the AF panel use a composite band: the AF-box band on frames with a single AF box, and the Subject band of the active source on frames without one (in-focus points only, or no usable box). The AF panel says which one a frame shows.
+| Case | Band |
+|---|---|
+| The AF box and the subject agree | Both pass: *sharp* when both say *sharp*, else *likely*. Both fail: *soft* when either says *soft*, else *unsure*. |
+| The AF box is soft, the subject is sharp, and the box is off the subject | The subject's band: the AF box lagged. |
+| The AF box and the subject disagree, and the box is on the subject | The band of the subject's most important part that could be measured, in Canon's order: eye, then head, then upper body, then body. Without part measurements, the AF-box band (with the subject stage). |
+| The AF box is sharp, the subject is soft, and the box is off the subject | *Wrong part*. |
+| No subject, or the subject has no crisp edge | The AF-box band. |
+| Nothing measurable in the AF box | The Subject band. |
+
+The AF panel names the case that decided the band (and the part, when a part decided), and the source table in the big panel has an *AF+Subj* column. The filter *AF box and subject disagree* shows the frames where the table had to settle a disagreement (the lag, part, on-subject and off-subject cases): rate those first when you check the mode.
+
+This is a prototype. The 25 % and half-box thresholds are not fitted yet. On the 219 frames you rated in park1 and field0925, the combined band was right about sharp or not on 83 % (Camera), 86 % (YOLO) and 87 % (Hybrid) of the frames, against 80 %, 85 % and 85 % for the AF-box mode. These numbers are measured on the frames the coefficients were fitted on, so they are optimistic.
+
+The [library view](#the-library-view) shows the measurement that decided: the subject for the lag and no-box cases, the AF box for the no-subject cases, and otherwise the part of the subject's mask within 160 px of the AF box.
 
 ## Best of burst and burst headers
 
@@ -427,6 +440,7 @@ The *Show* list in the toolbar filters the grid and the filmstrip (`passes`). Fi
 | Band: soft / no edge | *soft* and *no edge*. |
 | Band: wrong part sharp | *wrong part*. |
 | Band: no subject found (Subject) | *no subject found*: in the Subject rating mode, the source found no subject. |
+| AF box and subject disagree | In the AF+Subject rating mode: frames where the AF box and the subject disagreed and the rule table decided (see [The AF+Subject mode](#the-afsubject-mode-prototype)). |
 | Lost (no box) | *lost*. |
 | Frozen box | Frames with a frozen box. |
 | My ratings: rated | Frames you have rated. |
@@ -601,7 +615,7 @@ Move the mouse over the crop to read the image position, the tile under the curs
 
 **Subject mode.** In the Subject rating mode, the view analyses the subject of the active source instead of the AF box (`GET /api/libview?…&mode=subject&src=…`). The header says *Library view · Subject Camera* (or YOLO, Hybrid); the tiles are those of the subject's mask, the rejected ones are hatched in red (in the all-grids view a spot is hatched when at least half of the tiles covering it were rejected), and the explanation column says how many of the tiles were rejected. The *Edge steepness* medians there are over the kept tiles. Press M to go on to the AF+Subject view.
 
-**AF+Subject mode.** In the AF+Subject rating mode the view analyses the part of the subject's mask within 160 px of the AF box (`mode=afsub`). The AF box is drawn in yellow over the clipped mask. The score uses the Subject-mode coefficients and the view shows no stored band, because there is none yet.
+**AF+Subject mode.** In the AF+Subject rating mode the view follows the case that decided the frame's band: the subject (`mode=subject`) when the AF box lagged or had nothing to measure, the AF box (`mode=box`) when there is no measurable subject, and otherwise the part of the subject's mask within 160 px of the AF box (`mode=afsub`), with the AF box drawn in yellow over the clipped mask. The afsub score uses the Subject-mode coefficients; it is an illustration, not the stored band.
 
 **Fallback.** The view is never left empty when another view can be shown. When the asked view has nothing to show, the server tries the next one and the page says so: a message at the bottom of the screen when the fallback starts or ends (once per change, not on every frame of a run of such frames), an orange *fallback* badge in the header with the reason as its tooltip, and a note in the explanation column. The order is:
 

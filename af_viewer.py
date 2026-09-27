@@ -114,7 +114,7 @@ LIB_COLS = [cppmodel.PREFIX + k for k in ('es_c50', 'es_n50', 'tiles_c', 'tiles_
 FRAME_COLS += LIB_COLS
 # subject sources (docs/superpowers/specs/2026-09-26-subject-mode-design.md): every source's AF-box-mode subject
 # features and Subject-mode features (journal and cache rows), the columns the page reads per source (subject
-# box, confidence, box offset, sharpest zone, qualifying tiles), and the six bands (cppmodel.BAND_KEYS)
+# box, confidence, box offset, sharpest zone, qualifying tiles), and the nine bands (cppmodel.BAND_KEYS)
 SOURCES = focus_abs.SOURCES
 SRC_COLS = {s: list(focus_abs.src_cols(s).values()) + list(focus_abs.sm_cols(s).values())
             + (['hs_fallback', 'hs_fconf'] if s == 'hybrid' else []) for s in SOURCES}
@@ -128,7 +128,7 @@ for _s in SOURCES:
 PAGE_SRC_COLS = [c for c in dict.fromkeys(PAGE_SRC_COLS) if c not in FRAME_COLS]
 FRAME_COLS += PAGE_SRC_COLS
 BAND_KEYS = cppmodel.BAND_KEYS
-# ratings snapshot: the active mode and source, the six bands, and the other sources' features (appended last)
+# ratings snapshot: the active mode and source, the nine bands, and the other sources' features (appended last)
 RATE_SRC_COLS = [c for s in ('camera', 'hybrid') for c in SRC_COLS[s]] + list(focus_abs.sm_cols('yolo').values())
 RATE_COLS_SUBJECT = ['mode', 'source'] + [f'{x}_{k}' for k in BAND_KEYS for x in ('band', 'p')] + RATE_SRC_COLS
 BURST_COLS = ['burst', 'first_file', 'last_file', 'start', 'n', 'dur_ms', 'fps', 'servo', 'case', 'ts', 'ad', 'area',
@@ -230,22 +230,25 @@ def rescore(df):
 
 
 def source_bands(df, pb_yolo):
-    """the six bands (cppmodel.BAND_KEYS) as columns p_<key> / b_<key>: the AF-box mode per source (YOLO: the
+    """the nine bands (cppmodel.BAND_KEYS) as columns p_<key> / b_<key>: the AF-box mode per source (YOLO: the
     band rescore just computed; Camera / Hybrid: the same rule with their own subject columns and p_bird
-    coefficients, cppmodel.P_COEF_SRC), and the Subject mode per source (cppmodel.classify_subject). A source
-    the row does not carry gets the box-only band in the AF-box mode and nodata in the Subject mode; frames
-    without a single AF box get nodata in both."""
+    coefficients, cppmodel.P_COEF_SRC), the Subject mode per source (cppmodel.classify_subject) and the
+    AF+Subject mode per source (cppmodel.combine, whose case goes to c_mix.<source>). A source the row does not
+    carry gets the box-only band in the AF-box and AF+Subject modes and nodata in the Subject mode; frames
+    without a single AF box get nodata in all three."""
     n = len(df)
     single = (df.af_mode == 'single').to_numpy()
     cpp = ((df['box_backend'] == 'cpp').to_numpy() if 'box_backend' in df else np.zeros(n, bool)) & single
-    need = [c for c in df.columns if c.startswith(cppmodel.PREFIX) or c.startswith('fa_') or c in ('iso', 'af_mode')
-            or any(c in SRC_COLS[s] for s in SOURCES)]
+    need = [c for c in df.columns if c.startswith(cppmodel.PREFIX) or c.startswith(('fa_', 'pt_'))
+            or c in ('iso', 'af_mode') or any(c in SRC_COLS[s] for s in SOURCES)]
     recs = df[need].to_dict('records')
     out = {k: ([math.nan] * n, ['nodata'] * n) for k in BAND_KEYS}
     out['box.yolo'] = ([p for p, _ in pb_yolo], [b for _, b in pb_yolo])
+    case = {s: [''] * n for s in SOURCES}
     for i, r in enumerate(recs):
         if not single[i]:
             continue
+        box = cppmodel.box_band(r) if cpp[i] else None     # the AF box alone, for the AF+Subject mode
         for src in SOURCES:
             if src != 'yolo':
                 if cpp[i]:
@@ -259,9 +262,15 @@ def source_bands(df, pb_yolo):
                                             coef=cppmodel.P_COEF_SRC.get(src))
                 out['box.' + src][0][i], out['box.' + src][1][i] = pb
             out['sub.' + src][0][i], out['sub.' + src][1][i] = cppmodel.classify_subject(r, src)
+            bx = box or (out['box.' + src][0][i], out['box.' + src][1][i])
+            m = cppmodel.combine(r, bx, (out['sub.' + src][0][i], out['sub.' + src][1][i]), src,
+                                 (out['box.' + src][0][i], out['box.' + src][1][i]))
+            out['mix.' + src][0][i], out['mix.' + src][1][i], case[src][i] = m
     for k, (P, Bd) in out.items():
         df['p_' + k] = P
         df['b_' + k] = Bd
+    for src, c in case.items():
+        df['c_mix.' + src] = c
 
 
 def fnum(v):
@@ -491,7 +500,7 @@ def parse_rating(q, fr=None):
 
 def rate_snapshot(fr, row, q):
     """the frame dict a rating snapshot records: the page's frame (fr), the other sources' features from the
-    cache row, the six bands (band_<key>, p_<key>) and the page's active mode and source"""
+    cache row, the nine bands (band_<key>, p_<key>) and the page's active mode and source"""
     if fr is None:
         return None
     out = dict(fr)
@@ -1516,7 +1525,7 @@ class Store:
         fr.loc[ok, 'rank'] = key[ok].groupby(fr.burst[ok]).rank(ascending=False, method='first')
         fr['n_ranked'] = fr.burst.map(fr[ok].groupby('burst').size()).fillna(0)
         best = fr[fr['rank'] == 1].set_index('burst').file
-        # the six bands (source_bands): each ranked within its burst as above; frames without a single AF box are
+        # the nine bands (source_bands): each ranked within its burst as above; frames without a single AF box are
         # lost in every band, as in B.verdicts; the page projects the active key into band / fa_p / rank
         lost = (fr.af_mode != 'single').to_numpy()
         kb, kbest, kcnt = {}, {}, {}
@@ -1530,6 +1539,8 @@ class Store:
             kb[k] = (pk.to_numpy(), bk.to_numpy(), rk.to_numpy(), nk.to_numpy())
             kbest[k] = fr[rk == 1].set_index('burst').file
             kcnt[k] = pd.DataFrame(dict(burst=fr.burst, b=bk)).groupby('burst').b.value_counts().unstack(fill_value=0)
+        cmix = {s: (fr['c_mix.' + s].fillna('').astype(str).to_numpy() if 'c_mix.' + s in fr
+                    else np.full(len(fr), '', object)) for s in SOURCES}
         frames = []
         for i, r in enumerate(fr[FRAME_COLS + ['n', 'rank', 'n_ranked', 'sources']].to_dict('records')
                               if 'sources' in fr else fr[FRAME_COLS + ['n', 'rank', 'n_ranked']].to_dict('records')):
@@ -1537,6 +1548,8 @@ class Store:
             if not isinstance(r.get('sources'), list):
                 r['sources'] = []
             r['bands'] = {k: [jsonable(v[0][i]), v[1][i], jsonable(v[2][i]), int(v[3][i])] for k, v in kb.items()}
+            for src in SOURCES:                 # AF+Subject: the case that decided the band (cppmodel.combine)
+                r['bands']['mix.' + src].append(cmix[src][i])
             frames.append(r)
         frames = self.merge_errors(frames, errs)
         bursts = []

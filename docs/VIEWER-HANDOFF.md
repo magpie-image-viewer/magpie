@@ -284,6 +284,15 @@ Details: [USER-GUIDE, The AF+Subject mode](viewer/USER-GUIDE.md#the-afsubject-mo
 - **Blur reference per burst.** The automatic reference ranks the same burst first; Shift+R pins a frame for its own burst only (`blur_ref` is now a list per folder; a legacy single path applies to its burst). `POST /api/scale/ref` takes `cur` to clear the current burst's pin.
 - **Tested** on `field0925` (3714 frames) with a scratch state dir, `--detector off`: curl over single-box, no-subject, multi-point and no-AF-box frames in all three modes; headless Chrome for the button, the toasts (start, change and "back to"), the badge, the per-burst blur reference across three bursts, no console errors. No benchmarks.
 
+## Update (2026-09-27): AF+Subject combined band
+
+Details: [FOCUS-MODEL, AF+Subject mode](viewer/FOCUS-MODEL.md#afsubject-mode), [USER-GUIDE, The AF+Subject mode](viewer/USER-GUIDE.md#the-afsubject-mode-prototype).
+
+- **Stored band.** The AF+Subject mode now has its own band per source (`mix.camera`, `mix.yolo`, `mix.hybrid`; `cppmodel.BAND_KEYS` has nine keys). `cppmodel.combine(r, box, sub, src, full)` applies the rule table agreed with the user: agree, lag, part (Canon's order eye, head, upper body, body, through `field/parts.part_verdict` when that module exists), onsub, offsub, nosub, nobox, none. `af_viewer.source_bands` stores the case as `c_mix.<source>`; `Store.score` appends it as `bands['mix.<source>'][4]`. Ratings gain `band_mix.*` / `p_mix.*` (the header of an existing file is extended, rows untouched).
+- **Page.** `bandKey` is now simply the mode and source. The AF panel names the deciding case (and part). The big panel's source table has an *AF+Subj* column, and there is a *Parts* line when `pt_*` columns exist. A new filter, *AF box and subject disagree* (`boxsub`), selects the lag, part, onsub and offsub cases. The library view picks subject, box or afsub by case (`lvMixMode`).
+- **Numbers.** In sample on 219 rated frames: AF+Subject 0.831 / 0.863 / 0.868 (Camera / YOLO / Hybrid) against the AF-box mode 0.795 / 0.849 / 0.854. `ON_COV` / `ON_OFF` are provisional.
+- **Tested.** `analysis-scripts/viewer/cppmodel_src_test.py` (`check_combine`, 20 synthetic cases). Scratch viewer on `field0925`, `--detector off` (Camera only): agree 2269, nosub 377, onsub 365, none 238, lag 116, offsub 27, nobox 11 frames.
+
 ## State: working, tested, running
 
 - Server: `af_viewer.py` (454 lines). UI: `viewer/index.html` (921 lines, a single file with inline CSS and JS, no external libraries).

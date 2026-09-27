@@ -154,7 +154,7 @@ def _num(r, k, default=math.nan):
 # from analysis-scripts/focus_abs/subject_mode.py eval (full data, the user's rated frames); the evaluation
 # report is quoted in docs/viewer/FOCUS-MODEL.md ("Subject mode").
 SOURCES = ('camera', 'yolo', 'hybrid')          # focus_abs.SOURCES (kept here so importing this module stays light)
-MODES = ('box', 'sub')
+MODES = ('box', 'sub', 'mix')
 BAND_KEYS = tuple(f'{m}.{s}' for m in MODES for s in SOURCES)
 T_SHARP, T_LIKELY, T_UNSURE = 0.80, 0.50, 0.20
 SUBJECT_BANDS = ('sharp', 'likely', 'unsure', 'soft', 'noedge', 'nosubject', 'nodata')
@@ -274,10 +274,109 @@ def classify_subject(r, src, coef=None):
 
 
 def bands(r):
-    """{BAND_KEYS key: (p, band)} of row r: both modes for every source; a source the row does not carry gets
-    nodata (the AF-box mode then falls back to the box-only contrast band, as a row without the detector)"""
+    """{BAND_KEYS key: (p, band)} of row r: the three modes for every source; a source the row does not carry
+    gets nodata (the AF-box mode then falls back to the box-only contrast band, as a row without the detector,
+    and the AF+Subject mode to that box band)"""
     out = {}
+    box = box_band(r)
     for src in SOURCES:
         out['box.' + src] = classify_row(r, src)
         out['sub.' + src] = classify_subject(r, src)
+        out['mix.' + src] = combine(r, box, out['sub.' + src], src, out['box.' + src])[:2]
     return out
+
+
+# ---------------------------------------------------------------- the AF+Subject mode (combined band)
+# One band from the measurements the other two modes already have: the AF box alone (box_band: the library's
+# contrast model on the box, without the subject stage of classify_row), the whole subject (classify_subject)
+# and where the AF box sits on the subject (<prefix>cov: share of the AF box on the subject mask; <prefix>off:
+# subject-box centre to AF-box centre over the AF-box size, when there is no mask). Where the two disagree and
+# the box lies on the subject, the subject's parts decide in Canon's order: eye, then head, then upper body,
+# then body (field/parts.py, part_verdict), when the parts stage ran. The rule table is the one agreed for the
+# prototype (docs/viewer/FOCUS-MODEL.md, "AF+Subject mode"); ON_COV / ON_OFF are not fitted yet.
+MIX_PROVISIONAL = True      # True while the rule and its thresholds are not checked on the user's ratings
+ON_COV, ON_OFF = 0.25, 0.5  # box on the subject: >= ON_COV of it on the mask, or (no mask) centres <= ON_OFF apart
+MIX_CASES = ('agree', 'lag', 'part', 'onsub', 'offsub', 'nosub', 'nobox', 'none')   # 'part' as 'part.<level>'
+_BAND_P = {'sharp': (T_SHARP, 1.0), 'likely': (T_LIKELY, T_SHARP), 'unsure': (T_UNSURE, T_LIKELY),
+           'soft': (0.0, T_UNSURE)}
+_parts = []
+
+
+def _part_verdict(r):
+    """field/parts.part_verdict(r) -> (level, p, band), or None without the parts stage"""
+    if not _parts:
+        try:
+            from field.parts import part_verdict
+        except ImportError:
+            part_verdict = None
+        _parts.append(part_verdict)
+    return _parts[0](r) if _parts[0] else None
+
+
+def _state(b):
+    """pass / fail / None (the measurement cannot tell) of a band"""
+    return 'pass' if b in PASS else 'fail' if b in ('unsure', 'soft', 'wrongpart') else None
+
+
+def _in_band(p, b):
+    """p moved into band b's range (T_SHARP / T_LIKELY / T_UNSURE), so p and band agree for the burst ranking"""
+    lo, hi = _BAND_P.get(b, (0.0, 1.0))
+    if not math.isfinite(p):
+        return (lo + hi) / 2
+    return min(max(p, lo), hi - 1e-6 if hi < 1 else hi)
+
+
+def box_on_subject(r, src):
+    """True when the AF box lies on source src's subject (share of the box on the mask, else the centre offset),
+    None when the row has neither"""
+    s = _PREFIX[src][0]
+    cov, off = _num(r, s + 'cov'), _num(r, s + 'off')
+    if math.isfinite(cov):
+        return cov >= ON_COV
+    if math.isfinite(off):
+        return off <= ON_OFF
+    return None
+
+
+def combine(r, box, sub, src, full=None):
+    """(p, band, case) of the AF+Subject mode for source src from box = box_band(r), sub =
+    classify_subject(r, src) and full = classify_row(r, src) (the AF-box mode's band, with the subject stage).
+    Cases (MIX_CASES):
+      agree   box and subject both pass or both fail: sharp / likely (pass), unsure / soft (fail)
+      lag     box fails, subject passes, box off the subject (the AF box lagged): the subject's band
+      part    box and subject disagree with the box on the subject: the band of the highest-priority part
+              measured (eye, head, upper body, body; field/parts.py); the case is 'part.<level>'
+              (part.eye, part.head, part.upper, part.body)
+      onsub   same, without parts: the AF-box mode's band (full); without it, unsure (box fails) or likely
+              (box passes). On the 219 rated park1 / field0925 frames the AF-box mode's band was right on
+              0.61-0.76 of these frames, the box alone on 0.47-0.55 (in sample, 2026-09-27)
+      offsub  box passes, subject fails, box off the subject: wrongpart
+      nosub   no subject, or the subject measurement cannot tell (no crisp edge): the box band
+      nobox   no box band (no crisp edge in the box, no box features): the subject band
+      none    neither: the box band"""
+    (pb, bb), (ps, bs) = box, sub
+    xb, xs = _state(bb), _state(bs)
+    if xs is None:
+        return (pb, bb, 'nosub') if xb is not None else (pb, bb, 'none')
+    if xb is None:
+        return ps, bs, 'nobox'
+    pm = [p for p in (pb, ps) if math.isfinite(p)]
+    pm = sum(pm) / len(pm) if pm else math.nan
+    if xb == xs:
+        if xb == 'pass':
+            b = 'sharp' if bb == 'sharp' and bs == 'sharp' else 'likely'
+        else:
+            b = 'unsure' if bb != 'soft' and bs != 'soft' else 'soft'
+        return _in_band(pm, b), b, 'agree'
+    on = box_on_subject(r, src)
+    if on is False:
+        if xs == 'pass':
+            return ps, bs, 'lag'
+        return ps, 'wrongpart', 'offsub'
+    pv = _part_verdict(r)
+    if pv and pv[0] and math.isfinite(pv[1]):
+        return pv[1], pv[2], 'part.' + pv[0]
+    if full is not None and _state(full[1]) is not None:
+        return full[0], full[1], 'onsub'
+    b = 'unsure' if xb == 'fail' else 'likely'
+    return _in_band(pm, b), b, 'onsub'

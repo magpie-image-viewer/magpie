@@ -313,6 +313,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
       <option value="soft">Band: soft / no edge</option>
       <option value="wrongpart">Band: wrong part sharp</option>
       <option value="nosubject">Band: no subject found (Subject)</option>
+      <option value="boxsub">AF box and subject disagree</option>
       <option value="lost">Lost (no box)</option>
       <option value="frozen">Frozen box</option>
       <option value="rated">My ratings: rated</option>
@@ -446,7 +447,7 @@ const VCOL = { sharp: '#3fb950', likely: '#a3d65c', unsure: '#e3c341', soft: '#e
 const VNAME = { sharp: 'sharp', likely: 'likely sharp', unsure: 'unsure', soft: 'soft', noedge: 'no crisp edge', wrongpart: 'wrong part sharp', nosubject: 'no subject found', lost: 'lost (no box)', nodata: 'no data' };
 const VSHORT = { sharp: 'sharp', likely: 'likely', unsure: 'unsure', soft: 'soft', noedge: 'no edge', wrongpart: 'wrong part', nosubject: 'no subject' };
 // rating modes and subject sources (docs/superpowers/specs/2026-09-26-subject-mode-design.md): the server sends
-// every frame's six bands, bands[mode.source] = [p, band, rank, n_ranked], and every burst's counts per key; the
+// every frame's nine bands, bands[mode.source] = [p, band, rank, n_ranked] (AF+Subject adds the deciding case), and every burst's counts per key; the
 // page projects the chosen key into the frame's band / fa_p / rank / n_ranked (the originals, AF box + YOLO,
 // stay in _o), so filters, badges, best-of-burst and the panels follow the switch without a reload
 const SRCS = ['camera', 'yolo', 'hybrid'];
@@ -590,10 +591,24 @@ function starOf(fr) {
 async function getJSON(u) { const r = await fetch(u); if (!r.ok) throw new Error(await r.text()); return r.json(); }
 
 // ---------- rating mode and subject source ----------
-// AF+Subject (prototype): the frame's AF-box band where it has an AF box with a band, else its Subject band,
-// until the analysis pass measures the subject near the AF box for every frame (the library view already does)
-const mixSub = f => !f || f.af_mode !== 'single' || (f.bands?.['box.' + S.src]?.[1] || 'nodata') === 'nodata';
-const bandKey = f => (S.rmode === 'sub' || (S.rmode === 'mix' && mixSub(f)) ? 'sub.' : 'box.') + S.src;
+// AF+Subject (prototype): the server's combined band (field/cppmodel.py combine): the AF box alone, the whole
+// subject and where the box sits on it, with the subject's parts (eye, head, upper body, body) deciding where box
+// and subject disagree on the subject; bands['mix.<source>'][4] is the case that decided (MIX_CASE)
+const modeKey = () => ({ box: 'box.', sub: 'sub.', mix: 'mix.' })[S.rmode] + S.src;
+const bandKey = f => modeKey();
+const mixFull = f => (f && f.bands && f.bands['mix.' + S.src] || [])[4] || '';
+const mixCase = f => mixFull(f).split('.')[0];
+const PART_NAME = { eye: 'eye', head: 'head', upper: 'upper body', body: 'body' };
+const MIX_CASE = {
+  agree: 'the AF box and the subject agree',
+  lag: 'the AF box is soft but off the subject, and the subject is sharp (the box lagged)',
+  part: 'the AF box and the subject disagree with the box on the subject: the highest-priority part decides',
+  onsub: 'the AF box and the subject disagree with the box on the subject, and no part (eye, head, upper body) was measured: the AF-box band',
+  offsub: 'the AF box is crisp but off the subject, and the subject is soft',
+  nosub: 'no subject, or the subject has no crisp edge to measure: the AF-box band',
+  nobox: 'the AF box has nothing to measure: the Subject band',
+  none: 'neither the AF box nor the subject can be measured',
+};
 const shippedKey = f => bandKey(f) === 'box.yolo';
 const MODE_NAME = { box: 'AF box', sub: 'Subject', mix: 'AF+Subject' };
 const modeName = () => MODE_NAME[S.rmode] + ' · ' + SRC_NAME[S.src];
@@ -612,7 +627,7 @@ function projectFrame(f) {
 function projectBurst(b) {
   if (!b || !b.bands) return;
   if (!b._o) b._o = { best: b.best, band_sharp: b.band_sharp, band_likely: b.band_likely, band_wrong: b.band_wrong };
-  const bk = (S.rmode === 'sub' ? 'sub.' : 'box.') + S.src;      // AF+Subject: the bursts keep the AF-box ranking
+  const bk = modeKey();
   const v = bk === 'box.yolo' ? null : b.bands[bk];
   if (!v) Object.assign(b, b._o);
   else Object.assign(b, { best: v.best, band_sharp: v.sharp, band_likely: v.likely, band_wrong: v.wrong });
@@ -913,7 +928,7 @@ function applyDelta(r) {
   }
 }
 // filters that select by focus band or rank: disabled while the scores are hidden, so blind rating stays blind
-const SCORE_FILTERS = new Set(['best', 'top3', 'sharp', 'ok', 'unsure', 'soft', 'wrongpart', 'nosubject', 'disagree']);
+const SCORE_FILTERS = new Set(['best', 'top3', 'sharp', 'ok', 'unsure', 'soft', 'wrongpart', 'nosubject', 'disagree', 'boxsub']);
 function syncFilter() {
   const sel = $('#filter');
   for (const o of sel.options) o.disabled = !scoresOn() && SCORE_FILTERS.has(o.value);
@@ -931,6 +946,7 @@ function passes(fr) {
     case 'wrongpart': return fr.band === 'wrongpart';
     case 'nosubject': return fr.band === 'nosubject';
     case 'lost': return fr.band === 'lost';
+    case 'boxsub': return ['lag', 'part', 'onsub', 'offsub'].includes(mixCase(fr));
     case 'frozen': return fr.frozen === 1;
     case 'rated': return S.rates.has(fr.file);
     case 'unrated': return fr.af_mode === 'single' && !S.rates.has(fr.file);
@@ -1458,6 +1474,8 @@ function scoreBlock(fr, big) {
     const off = { camera: fr.cs_off, yolo: fr.fa_s_off, hybrid: fr.hs_off }[S.src];
     const nm = v => v ? `<b style="color:${VCOL[v[1]] || '#fff'}">${esc(VSHORT[v[1]] || VNAME[v[1]] || v[1])}</b>` : '–';
     lines.push(`<div>AF box: ${nm(bb)} · Subject: ${nm(sb)}${fin(off) ? ` <span class="note">(box ${off >= 0.65 ? 'lagged: ' : ''}${fmt(off, 1)} box sizes off the subject centre)</span>` : ''}</div>`);
+    const pl = partLine(fr);
+    if (pl) lines.push(pl);
   }
   let warn = '';
   if (sub) {
@@ -1478,15 +1496,22 @@ function scoreBlock(fr, big) {
   else if (fr.af_mode === 'none') warn = `<div class="note">${esc(fr.af_note || 'No AF data: no focus rating.')}</div>`;
   if (!sub && fr.af_mode === 'single' && !has && !srcOff(S.src) && S.det && (S.det.state === 'running' || S.det.state === 'waiting'))
     warn += `<div class="note">Provisional: box-only band, ${esc(SRC_NAME[S.src])} has not reached this frame yet.</div>`;
-  if (S.rmode === 'mix') warn += `<div class="note">AF+Subject (prototype): this band is the ${sub ? 'Subject band (no AF-box band on this frame)' : 'AF-box band'}; the library view (V) measures the subject near the AF box.</div>`;
+  if (S.rmode === 'mix' && mixCase(fr)) warn += `<div class="note">AF+Subject (prototype): ${esc(MIX_CASE[mixCase(fr)] || mixCase(fr))}${mixCase(fr) === 'part' ? ` (${esc(PART_NAME[mixFull(fr).split('.')[1]] || mixFull(fr).split('.')[1])})` : ''}.</div>`;
   const dis = srcDisagree(fr);
   if (dis) warn += `<div class="note">The sources disagree here (${esc(dis)}).</div>`;
   return `<div class="gauge">${gauge(fr, big ? 84 : 64)}<div class="big">${lines.join('')}</div></div>${warn}${rb}`;
 }
-// the six bands of a frame ([p, band, rank, n] per mode.source); 'sharp or likely' against the rest per mode
+// the part sharpness line (field/parts.py): each part measured, in Canon's priority order
+function partLine(fr) {
+  const got = ['eye', 'head', 'upper', 'body'].filter(L => fin(fr['pt_' + L + '_p']));
+  if (!got.length) return '';
+  const c = p => VCOL[p >= 0.8 ? 'sharp' : p >= 0.5 ? 'likely' : p >= 0.2 ? 'unsure' : 'soft'];
+  return `<div title="Sharpness of the subject's parts (eye, head, upper body, body), measured on each part's region">Parts: ${got.map(L => `${PART_NAME[L]} <b style="color:${c(fr['pt_' + L + '_p'])}">${fmt(fr['pt_' + L + '_p'], 2)}</b>`).join(' · ')}</div>`;
+}
+// the nine bands of a frame ([p, band, rank, n] per mode.source); 'sharp or likely' against the rest per mode
 const passBand = b => b === 'sharp' || b === 'likely';
 function srcDisagree(fr) {
-  const B = fr && fr.bands, m = S.rmode === 'sub' ? 'sub' : 'box';
+  const B = fr && fr.bands, m = S.rmode;
   if (!B || fr.af_mode !== 'single') return '';
   const on = SRCS.filter(x => (fr.sources || []).includes(x) && B[m + '.' + x]);
   if (on.length < 2) return '';
@@ -1504,9 +1529,9 @@ function srcTable(fr) {
     const cur = x === S.src, got = (fr.sources || []).includes(x);
     const st = srcOff(x) ? 'off' : got ? (fin(conf[x]) ? (conf[x] > 0 ? fmt(conf[x], 2) : 'none') : '–') : 'not yet';
     return `<tr class="${cur ? 'cur' : ''}" title="${esc(srcTip(x))}"><td><span class="dot" style="background:${SRC_COL[x]}"></span>${SRC_NAME[x]}</td>` +
-      `${cell('box.' + x)}${cell('sub.' + x)}<td class="note">${st}</td></tr>`;
+      `${cell('box.' + x)}${cell('sub.' + x)}${cell('mix.' + x)}<td class="note">${st}</td></tr>`;
   }).join('');
-  return '<h4>Subject sources</h4><table class="kv srct"><tr class="note"><td></td><td>AF box</td><td>Subject</td><td>found</td></tr>' + rows + '</table>' +
+  return '<h4>Subject sources</h4><table class="kv srct"><tr class="note"><td></td><td>AF box</td><td>Subject</td><td>AF+Subj</td><td>found</td></tr>' + rows + '</table>' +
     `<div class="note">In use: ${esc(modeName())} (M switches the mode, S the source). Outline: the active source's subject; in Subject mode the red hatching marks tiles left out because something else crosses the subject there.${SJ.get(S.dir + '/' + fr.file)?.sources?.hybrid?.fallback ? ' Hybrid fell back to the YOLO mask on this frame.' : ''}</div>`;
 }
 function renderInfo(fr) {
@@ -2270,7 +2295,7 @@ function lvUpdate(force) {
   const p = bsPath(), blind = scoresOn() ? 0 : 1;
   if (!p) return;
   // the page asks for its mode; the server falls back to the next mode with something to show (fallback in the reply)
-  const ms = `&mode=${{ box: 'box', sub: 'subject', mix: 'afsub' }[S.rmode]}&src=${S.src}`;
+  const ms = `&mode=${S.rmode === 'mix' ? lvMixMode(curFrame()) : { box: 'box', sub: 'subject' }[S.rmode]}&src=${S.src}`;
   const key = p + '|' + blind + ms;
   if (key === LV.key && !force) return;
   LV.key = key;
@@ -2293,6 +2318,12 @@ function lvUpdate(force) {
   }, force ? 0 : 120);
 }
 const LV_MODE = { box: 'AF box', subject: 'Subject', afsub: 'AF+Subject', centre: 'Frame centre' };
+// AF+Subject: the library view shows what decided the band (the subject after a lag, the box without a subject,
+// else the subject near the AF box)
+function lvMixMode(f) {
+  const c = mixCase(f);
+  return c === 'lag' || c === 'nobox' ? 'subject' : c === 'nosub' || c === 'none' ? 'box' : 'afsub';
+}
 function lvModeName(d) {
   if (!d || !d.mode) return MODE_NAME[S.rmode];
   return (d.mode === 'box' && d.points ? 'AF points' : LV_MODE[d.mode]) + (d.src ? ' ' + SRC_NAME[d.src] : '');

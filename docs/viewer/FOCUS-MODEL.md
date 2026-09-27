@@ -16,6 +16,7 @@ The viewer's focus rating is an absolute, noise-robust estimate of whether the b
 - [Bird model (fa4)](#bird-model-fa4)
 - [cpp box backend](#cpp-box-backend)
 - [Subject mode and subject sources](#subject-mode-and-subject-sources)
+- [AF+Subject mode](#afsubject-mode)
 - [Known limitations](#known-limitations)
 
 ## Why an absolute model
@@ -646,6 +647,40 @@ Earlier measurements (before `m3`, `h2` and `s2`):
 - Viewer at `-j 2` (Camera pool 4 workers, no detector), 12 frames: Camera 204.8 ms median, 316.5 ms p90 per frame.
 - Occluder rejection (one process, 105 frames of the features file, all three sources, grey decode excluded, Zen 5 laptop): the Subject-mode features take 20.0 ms median (95.9 ms p90) per frame without rejection and 43.4 ms median (203.0 ms p90) with it, including the exclusion mask in Python (2.1 ms median per source). Per source: Camera 5.8 to 10.6 ms, YOLO 9.4 to 22.4 ms, Hybrid 6.8 to 17.3 ms. In the library the extended call takes 14.4 ms median per subject against 7.4 ms for the plain call (0.56 Mpx median region).
 - The seeded finder alone took 28.0 ms median (60.9 ms p95, 168.8 ms max) in a separate library benchmark during the code review. The rest of Camera's time goes to the region decode, the mask handling in Python and the AF-box-mode subject features; it has not been broken down further.
+
+## AF+Subject mode
+
+The AF+Subject mode (`cppmodel.combine`, bands `mix.<source>`) gives one band per source from measurements the other two modes already have. There is no new image measurement for it:
+
+- the AF box alone: `cppmodel.box_band(r)`, the contrast model on the `lib_*` features, without the subject stage of `classify_row`;
+- the whole subject: `classify_subject(r, source)`, the Subject band;
+- the AF-box mode's band with the subject stage: `classify_row(r, source)`, used only as the fallback of the on-subject case;
+- where the AF box sits on the subject: `box_on_subject(r, source)` is true when `<prefix>cov` (share of the AF box on the mask) is at least `ON_COV` = 0.25, or, when there is no mask, when `<prefix>off` (centre offset over the AF-box size) is at most `ON_OFF` = 0.5.
+
+A band passes when it is *sharp* or *likely* and fails when it is *unsure*, *soft* or *wrongpart*; *nodata*, *nosubject* and *noedge* cannot tell. The rule table (case names as stored in `c_mix.<source>` and in `bands['mix.<source>'][4]`):
+
+| Case | When | Band |
+|---|---|---|
+| `agree` | Box and subject both pass or both fail | Pass: *sharp* if both are *sharp*, else *likely*. Fail: *soft* if either is *soft*, else *unsure*. p is the mean of the two, moved into the band's range. |
+| `lag` | Box fails, subject passes, box off the subject | The subject's band and p. |
+| `part.<level>` | Box and subject disagree, box on the subject (or its position unknown), part verdict available | The band and p of the highest-priority part measured: eye, head, upper body (`upper`), body (`field/parts.py`, `part_verdict`). |
+| `onsub` | The same, without a part verdict | The AF-box mode's band and p (`classify_row`); without it, *unsure* (box fails) or *likely* (box passes). |
+| `offsub` | Box passes, subject fails, box off the subject | *wrongpart*, with the subject's p. |
+| `nosub` | Subject cannot tell (no subject, no edge, not computed) | The box band. |
+| `nobox` | Box cannot tell, subject can | The subject band. |
+| `none` | Neither can tell | The box band (*nodata* or *noedge*). |
+
+In the viewer the box input is `box_band` on cpp rows. Older rows without library features use the AF-box mode's band of the source.
+
+**Evaluation (2026-09-27, in sample).** 219 frames rated by the user in park1 and field0925 (73 sharp, 62 wrong part), with the features of `subject_mode/features.csv` and the `m3` Subject features. The pass verdict counts as right when it matches a *sharp* rating:
+
+| Source | AF-box mode | Box alone | Subject (AF-box band where the subject cannot tell) | AF+Subject |
+|---|---|---|---|---|
+| Camera | 0.795 | 0.813 | 0.795 | 0.831 |
+| YOLO | 0.849 | 0.813 | 0.813 | 0.863 |
+| Hybrid | 0.854 | 0.813 | 0.831 | 0.868 |
+
+The `agree` case covers 156 to 161 frames and is right on 0.89 to 0.90 of them. The on-subject disagreements (42 to 44 frames) are the hard part. Falling back to the box alone there was right on only 0.47 to 0.55 of them, about what calling every frame a fail gives (0.43 to 0.52). The AF-box mode's band was right on 0.61 (Camera), 0.76 (YOLO) and 0.74 (Hybrid), so `onsub` uses it. The subject stage's coefficients (`P_COEF_SRC`) and the Subject coefficients were fitted on the same frames, so these numbers are optimistic. `ON_COV` and `ON_OFF` are not fitted (`MIX_PROVISIONAL = True`). The part verdicts are meant to settle the on-subject cases.
 
 ## Known limitations
 

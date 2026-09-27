@@ -110,7 +110,7 @@ Typing in the name field works normally, including the letter `c`. Keys are igno
 | Control | Action |
 |---|---|
 | *Show* | Filter the grid and filmstrip. See [USER-GUIDE.md](USER-GUIDE.md#filters). |
-| *Rating*: *AF box* / *Subject* / *AF+Subj* | Rating mode. Same as `m`. *AF+Subj* is a prototype; see [USER-GUIDE.md](USER-GUIDE.md#the-afsubject-mode-prototype). |
+| *Rating*: *AF box* / *Subject* / *AF+Subj* | Rating mode. Same as `m`. *AF+Subj* (one band from the AF box and the subject) is a prototype; see [USER-GUIDE.md](USER-GUIDE.md#the-afsubject-mode-prototype). |
 | *Source*: *Camera* / *YOLO* / *Hybrid* | Subject source. `s` cycles through them. A greyed, crossed-through button cannot run in this viewer (the tooltip says why); `…` marks a source that is still computing. Below 1600 px window width the group labels *Rating* and *Source* are hidden. |
 | *Scores* | Same as `h`. |
 | *Settings* | Same as `o`: the overlay parts (AF box, points, labels, subject outline, rejected tiles, in-focus mark, frame line), the AF box line style and opacity, the EXIF readout, the AF panel, the filmstrip, follow AF, the rating controls and the thumbnail size. See [USER-GUIDE.md](USER-GUIDE.md#settings). |

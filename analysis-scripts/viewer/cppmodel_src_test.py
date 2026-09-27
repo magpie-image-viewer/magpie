@@ -11,7 +11,7 @@ docs/superpowers/plans/2026-09-26-subject-mode.md).
 3. classify_subject: nodata when the source was not computed, nosubject with confidence 0 or no subject box,
    noedge without a qualifying tile or with every tile rejected, else the logistic with SUBJECT_COEF on the all-tiles
    features after occluder rejection (recomputed here in float64).
-4. bands(r) returns the six BAND_KEYS; SOURCES equals focus_abs.SOURCES; src_row maps focus_abs.src_cols.
+4. bands(r) returns the nine BAND_KEYS; SOURCES equals focus_abs.SOURCES; src_row maps focus_abs.src_cols.
 Exit status 1 when a check fails.
 """
 import os as _os, sys as _sys
@@ -54,6 +54,38 @@ def shipped(rev):
     return m
 
 
+def check_combine():
+    """the AF+Subject case table (cppmodel.combine) on synthetic inputs: box band, subject band, box on / off
+    the subject (cs_cov), with and without a part verdict"""
+    S_, L, U, F = (0.9, 'sharp'), (0.6, 'likely'), (0.3, 'unsure'), (0.1, 'soft')
+    on, off = {'cs_cov': 0.6}, {'cs_cov': 0.05}
+    none_part = lambda r: None
+    cases = [   # (box, subject, row, part verdict, expected band, expected case[, AF-box mode band])
+        (S_, S_, on, None, 'sharp', 'agree'), (S_, L, off, None, 'likely', 'agree'),
+        (F, U, on, None, 'soft', 'agree'), (U, U, on, None, 'unsure', 'agree'),
+        (F, S_, off, None, 'sharp', 'lag'), (F, S_, on, None, 'unsure', 'onsub'),
+        (F, S_, on, ('eye', 0.1, 'soft'), 'soft', 'part.eye'), (S_, F, on, ('head', 0.85, 'sharp'), 'sharp', 'part.head'),
+        (S_, F, off, None, 'wrongpart', 'offsub'), (S_, F, on, None, 'likely', 'onsub'),
+        (S_, (math.nan, 'nosubject'), on, None, 'sharp', 'nosub'), (F, (math.nan, 'noedge'), on, None, 'soft', 'nosub'),
+        ((math.nan, 'noedge'), L, on, None, 'likely', 'nobox'),
+        ((math.nan, 'nodata'), (math.nan, 'nosubject'), on, None, 'nodata', 'none'),
+        (F, S_, {'cs_off': 1.2}, None, 'sharp', 'lag'), (F, S_, {}, None, 'unsure', 'onsub'),
+        (F, S_, on, None, 'likely', 'onsub', L), (S_, F, on, None, 'wrongpart', 'onsub', (0.2, 'wrongpart')),
+        (F, S_, on, ('eye', 0.9, 'sharp'), 'sharp', 'part.eye', F), (F, S_, off, None, 'sharp', 'lag', F),
+    ]
+    bad = []
+    saved = list(cppmodel._parts)
+    try:
+        for box, sub, r, pv, eb, ec, *full in cases:
+            cppmodel._parts[:] = [lambda _r, pv=pv: pv]
+            p, b, c = cppmodel.combine(r, box, sub, 'camera', *full)
+            if (b, c) != (eb, ec) or (b in cppmodel._BAND_P and not (math.isfinite(p) and cppmodel.subject_band(p) == b)):
+                bad.append((box[1], sub[1], r, pv, b, c, p))
+    finally:
+        cppmodel._parts[:] = saved
+    check(not bad, f'combine follows the AF+Subject case table {bad[:2]}')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--csv', default=f'{S}/features.csv')
@@ -63,8 +95,8 @@ def main():
     d = pd.read_csv(a.csv, keep_default_na=False, na_values=['', 'nan', 'NaN'])
     rows = d.to_dict('records')
     check(cppmodel.SOURCES == focus_abs.SOURCES, 'cppmodel.SOURCES == focus_abs.SOURCES')
-    check(set(cppmodel.BAND_KEYS) == {f'{m}.{s}' for m in ('box', 'sub') for s in focus_abs.SOURCES},
-          'BAND_KEYS are the six mode.source keys')
+    check(set(cppmodel.BAND_KEYS) == {f'{m}.{s}' for m in ('box', 'sub', 'mix') for s in focus_abs.SOURCES},
+          'BAND_KEYS are the nine mode.source keys')
     bad_y = [r['id'] for r in rows if not (same(cppmodel.classify_row(r), old.classify_row(r))
                                            and same(cppmodel.classify_row(r, 'yolo'), old.classify_row(r)))]
     check(not bad_y, f'YOLO AF-box band unchanged against {a.ref} on {len(rows)} frames {bad_y[:3]}')
@@ -134,7 +166,8 @@ def main():
     check(not bad_sub, f'classify_subject follows its rules and the logistic {bad_sub[:3]}')
     print('     Subject-mode bands: ' + ', '.join(f'{s}/{b} {n}' for (s, b), n in sorted(counts.items())))
     b = cppmodel.bands(rows[0])
-    check(tuple(b) == cppmodel.BAND_KEYS or set(b) == set(cppmodel.BAND_KEYS), 'bands(r) has the six keys')
+    check(tuple(b) == cppmodel.BAND_KEYS or set(b) == set(cppmodel.BAND_KEYS), 'bands(r) has the nine keys')
+    check_combine()
     v = cppmodel.src_row(rows[0], 'camera')
     check(all(v[k] == rows[0].get(c) or (v[k] != v[k] and rows[0].get(c) != rows[0].get(c))
               for k, c in focus_abs.src_cols('camera').items()), 'src_row maps focus_abs.src_cols')
