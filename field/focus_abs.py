@@ -147,15 +147,31 @@ def _grads(y):
     return gx, gy
 
 
+# clipped pixels: grey >= 254 (blown highlights) or <= 1 (crushed shadows); a 16 px block with more than
+# CLIP_MAX_PX of its 256 pixels clipped is left out of the noise estimate's flat-block selection, before the
+# range quantile is taken (r52-sharplib's rule, src/internal.h): a blown sky has zero residual variance, won
+# the flattest quarter and gave noise_sigma NaN or far too low
+CLIP_HI, CLIP_LO, CLIP_MAX_PX = 253.5, 1.5, 16
+
+
+def unclipped_blocks(y, H, W):
+    """bool (H // 16, W // 16): the 16 px blocks of y[:H, :W] with at most CLIP_MAX_PX clipped pixels"""
+    b = y[:H, :W].reshape(H // 16, 16, W // 16, 16)
+    return ((b > CLIP_HI) | (b < CLIP_LO)).sum((1, 3)) <= CLIP_MAX_PX
+
+
 def noise_sigma(y):
-    """noise sigma from the sigma-1 high-pass residual in the flattest quarter of 16 px blocks"""
+    """noise sigma from the sigma-1 high-pass residual in the flattest quarter of the unclipped 16 px blocks"""
     h = y - _gblur(y, 1.0)
     H, W = (y.shape[0] // 16) * 16, (y.shape[1] // 16) * 16
     if H < 32 or W < 32:
         return float('nan')
+    ok = unclipped_blocks(y, H, W)
+    if not ok.any():
+        return float('nan')
     rb = sharp.local_range(y)[:H, :W].reshape(H // 16, 16, W // 16, 16).mean((1, 3))
     hb = h[:H, :W].reshape(H // 16, 16, W // 16, 16).std((1, 3))
-    q = rb <= np.quantile(rb, 0.25)
+    q = ok & (rb <= np.quantile(rb[ok], 0.25))
     s = float(np.median(hb[q]) / 0.62)          # the residual keeps ~62 % of white-noise sigma
     return s if s > 0 else float('nan')
 

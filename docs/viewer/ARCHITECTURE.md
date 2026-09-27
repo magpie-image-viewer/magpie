@@ -203,7 +203,7 @@ After `summarise`, `Store.score` ranks the frames:
 
 ## Cache
 
-**Key.** Every frame row is stored under `CACHE_V:ABSPATH:SIZE:MTIME` (`sig` in `af_viewer.py`, the same format as `af_field.py`). `CACHE_V` is `'f7'`, and `MTIME` is the modification time as a whole number of seconds. A changed file, a moved folder or a `CACHE_V` bump gives a new key, and the frame is analysed again.
+**Key.** Every frame row is stored under `CACHE_V:ABSPATH:SIZE:MTIME` (`sig` in `af_viewer.py`, the same format as `af_field.py`). `CACHE_V` is `'f8'`, and `MTIME` is the modification time as a whole number of seconds. A changed file, a moved folder or a `CACHE_V` bump gives a new key, and the frame is analysed again.
 
 **Seeds.** At startup, `Store.__init__` reads every `field/*/cache.json`: the field tool's per-run caches and the viewer's own file (with `--state-dir`, the state folder's `cache.json` is read too). Then the detector journal is applied over them. It keeps only the rows whose key starts with the current `CACHE_V` and one of the roots. These files are read-only for the viewer, except its own.
 
