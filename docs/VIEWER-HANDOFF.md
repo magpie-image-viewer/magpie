@@ -275,6 +275,15 @@ This replaces the single cull root of the 2026-09-25 culling update. Details: [U
 - **Safety kept.** Copy only, no overwrite, 256 MB space margin, destinations inside browsed roots refused (realpath). New folders and Browse are accepted only from a loopback client; LAN clients can copy into listed folders only.
 - **Not tested live.** The native Browse dialog (it would have opened on the user's desktop); the endpoint shares `pick_folder` with *Open folder…*.
 
+## Update (2026-09-27): AF+Subject prototype, library-view fallback, per-burst blur reference
+
+Details: [USER-GUIDE, The AF+Subject mode](viewer/USER-GUIDE.md#the-afsubject-mode-prototype), [The library view](viewer/USER-GUIDE.md#the-library-view), [The blur-scale panel](viewer/USER-GUIDE.md#the-blur-scale-panel).
+
+- **AF+Subject rating mode (prototype).** A third rating mode (`S.rmode = 'mix'`, toolbar *AF+Subj*, M cycles three modes). The library view measures the source's mask clipped to the AF box ± 160 px (`libview.analyse_subject(..., afsub=True)`, `AFSUB_PAD`); the occluder exclusion still runs on the full mask, and the score uses the Subject coefficients. There is no analysis-pass feature or stored band for it: the grid, stars and filters use the AF-box band on single-box frames and the Subject band elsewhere (`bandKey(f)` in the page). Ratings record `mode = mix`.
+- **Library-view fallback.** `GET /api/libview` walks a chain per asked mode and returns `asked`, `mode` and `fallback {to, why}`; the frame centre (1024 px square, `libview.CENTRE_SIDE`, `mode=centre`) is the last step, so the view is empty only when the frame is not analysed, scores are hidden or the library is missing. Multi-point frames are measured on their in-focus points' bounding box (`libview.points_box`, reply `points: true`). The page shows a toast once per change (`LV.fb`), an orange badge and a note.
+- **Blur reference per burst.** The automatic reference ranks the same burst first; Shift+R pins a frame for its own burst only (`blur_ref` is now a list per folder; a legacy single path applies to its burst). `POST /api/scale/ref` takes `cur` to clear the current burst's pin.
+- **Tested** on `field0925` (3714 frames) with a scratch state dir, `--detector off`: curl over single-box, no-subject, multi-point and no-AF-box frames in all three modes; headless Chrome for the button, the toasts (start, change and "back to"), the badge, the per-burst blur reference across three bursts, no console errors. No benchmarks.
+
 ## State: working, tested, running
 
 - Server: `af_viewer.py` (454 lines). UI: `viewer/index.html` (921 lines, a single file with inline CSS and JS, no external libraries).

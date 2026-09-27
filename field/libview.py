@@ -31,6 +31,8 @@ from field import cppbox, cppmodel, tjdec
 
 MARGIN = 32                     # the library's margin around the box (boxbackend.cpp_box_measure.margin)
 CACHE_N = 6                     # results kept (a few frames around the current one)
+AFSUB_PAD = 160
+CENTRE_SIDE = 1024          # side (px) of the centre square the view falls back to when nothing else can be shown                 # AF+Subject mode: the subject mask kept within this many px of the AF box (one tile)
 LAYERS = ('crop', 'grain', 'edges_c', 'edges_n', 'points')
 SIGMA_STOPS = ((0.5, (63, 185, 80)), (1.0, (163, 214, 92)), (1.5, (227, 195, 65)), (2.5, (229, 83, 75)),
                (4.0, (255, 111, 181)))      # blur sigma (px) -> colour of a passing outline point
@@ -50,9 +52,30 @@ def library_status():
     return True, f'{cppbox.path} ({cppbox.isa()})'
 
 
-def af_box(row):
-    """the AF box (ints, image pixels) the cpp backend measured for this row, or raise Unavailable"""
+def points_box(row):
+    """the bounding box (ints, image pixels) of a multi-point frame's in-focus AF points, or None"""
+    bs = []
+    for v in str(row.get('focus_pts') or '').split(';'):
+        try:
+            b = [int(float(x)) for x in v.split(',')]
+        except ValueError:
+            continue
+        if len(b) == 4:
+            bs.append(b)
+    if not bs:
+        return None
+    return (min(b[0] for b in bs), min(b[1] for b in bs), max(b[2] for b in bs), max(b[3] for b in bs))
+
+
+def af_box(row, points=False):
+    """the AF box (ints, image pixels) the cpp backend measured for this row, or raise Unavailable. points: a
+    multi-point frame gives the bounding box of its in-focus points instead (the library view's AF-point view;
+    the stored band does not come from it)"""
     mode = row.get('af_mode')
+    if mode == 'multi' and points:
+        b = points_box(row)
+        if b:
+            return b
     if mode != 'single':
         what = {'multi': 'in-focus points, no subject box', 'none': 'no AF data'}.get(mode, 'no AF box')
         raise Unavailable(f'the library measures the AF box of single-box frames; this frame has {what}')
@@ -229,15 +252,26 @@ def render_layer(res, name):
         return png
 
 
-def analyse(row, jpg):
+def centre_box(W, H):
+    """the square at the centre of a W x H image that the library view falls back to when a frame has neither
+    a usable AF box nor a subject"""
+    a = min(CENTRE_SIDE, W, H) // 2
+    return (W // 2 - a, H // 2 - a, W // 2 + a, H // 2 + a)
+
+
+def analyse(row, jpg, centre=False):
     """the library view of a frame: row is the viewer's stored row (img_w, img_h, af_mode, af_boxes, iso, and
-    the lib_* features of a cpp row), jpg the embedded full-size JPEG. -> result dict (see info())"""
+    the lib_* features of a cpp row), jpg the embedded full-size JPEG. A multi-point frame is measured on the
+    bounding box of its in-focus points ('points' in the result). centre: measure the square at the image centre
+    instead (the last fallback; 'centre' in the result). -> result dict (see info())"""
     ok, why = library_status()
     if not ok:
         raise Unavailable(why)
-    box = af_box(row)
+    box = None if centre else af_box(row, points=True)
     t0 = time.perf_counter()
     W, H, _ = tjdec.header(jpg)
+    if centre:
+        box = centre_box(W, H)
     if (row.get('img_w') and int(row['img_w']) != W) or (row.get('img_h') and int(row['img_h']) != H):
         raise Unavailable(f'the JPEG is {W} x {H}, the row says {row.get("img_w")} x {row.get("img_h")}: re-analyse')
     R = region(box, W, H)
@@ -256,14 +290,29 @@ def analyse(row, jpg):
     fb = feat['box']                                # measured box: decode-region pixels -> image pixels
     feat['box'] = (fb[0] + R[0], fb[1] + R[1], fb[2] + R[0], fb[3] + R[1])
     return dict(dbg=d, feat=feat, af_box=box, R=R, img=(W, H), lock=threading.Lock(), png={},
-                ms=dict(decode=1e3 * (t1 - t0), measure=1e3 * (t2 - t1)), row=row)
+                ms=dict(decode=1e3 * (t1 - t0), measure=1e3 * (t2 - t1)), row=row,
+                points=not centre and row.get('af_mode') == 'multi', centre=centre)
 
 
-def analyse_subject(row, jpg, src):
+def clip_mask(u, box, pad=AFSUB_PAD):
+    """the part of the unpacked mask u (x0, y0, x1, y1, bool array) within pad px of box, as a mask tuple over
+    that part's box; None when the subject does not reach the box"""
+    x0, y0, x1, y1, M = u
+    X0, Y0 = max(x0, box[0] - pad), max(y0, box[1] - pad)
+    X1, Y1 = min(x1, box[2] + pad), min(y1, box[3] + pad)
+    if X1 - X0 < 2 or Y1 - Y0 < 2:
+        return None
+    S = M[Y0 - y0:Y1 - y0, X0 - x0:X1 - x0]
+    return (X0, Y0, X1, Y1, S) if S.any() else None
+
+
+def analyse_subject(row, jpg, src, afsub=False):
     """the library view of a frame in the Subject mode: the mask debug call (sharp_measure_mask_debug_u8) on the
     subject mask of source src (the packed journal mask, unpacked) over the same crop the Subject-mode features
     were measured on (field/subject_cpu.sm_region), so the tiles and the heat map are the subject's, not the AF
-    box's. -> result dict as analyse(), with 'subject' (source, zone, outline, the Subject-mode features)"""
+    box's. afsub (the AF+Subject mode, a prototype): only the part of the mask within AFSUB_PAD px of the AF box,
+    so the score reads the subject where the camera aimed and not the background inside the box.
+    -> result dict as analyse(), with 'subject' (source, zone, outline, the Subject-mode features)"""
     from field import focus_abs, subject_cpu
     ok, why = library_status()
     if not ok:
@@ -277,15 +326,23 @@ def analyse_subject(row, jpg, src):
                           else 'this source has not run on the frame yet')
     t0 = time.perf_counter()
     W, H, _ = tjdec.header(jpg)
-    u = subject_cpu.unpack_mask(pm)
+    u0 = u = subject_cpu.unpack_mask(pm)
+    ab = None
+    if afsub:
+        ab = af_box(row)
+        u = clip_mask(u0, ab)
+        if u is None:
+            raise Unavailable('the subject does not reach the AF box')
     R = subject_cpu.sm_region(u, W, H)
     crop = tjdec.decode_gray(jpg, R)
     t1 = time.perf_counter()
-    xm = subject_cpu.source_exclusion(src, u, (row.get('masks') or {}).get('camera'))
+    xm = subject_cpu.source_exclusion(src, u0, (row.get('masks') or {}).get('camera'))
     sm, d = subject_cpu.mask_features(crop, R[:2], u, row.get('iso'), debug=True, exclude=xm)
     t2 = time.perf_counter()
     if d is None:
         raise Unavailable('the subject is too small for the library (no qualifying tile)')
+    if afsub and not sm['sm_tiles_q'] > 0:
+        raise Unavailable('the part of the subject at the AF box is too small for the library (no qualifying tile)')
     feat = dict(es_c50=sm['sm_es_c50_all'], es_n50=sm['sm_es_n50_all'], ob_q25=sm['sm_ob_q25_all'], ob_med=None,
                 ob_n=int((d['points'][:, 6] > 0).sum()) if len(d['points']) else 0, tiles_c=sm['sm_tiles_q'],
                 tiles_n=sm['sm_tiles_total'], es_c50_best=sm['sm_es_c50_best'], es_n50_best=sm['sm_es_n50_best'],
@@ -296,7 +353,8 @@ def analyse_subject(row, jpg, src):
                 ms=dict(decode=1e3 * (t1 - t0), measure=1e3 * (t2 - t1)), row=row,
                 subject=dict(source=src, zone=[int(v) for v in sm['sm_zone'].split(',')] if sm['sm_zone'] else None,
                              outline=subject_cpu.mask_outline(pm), tiles_rej=sm['sm_tiles_rej'],
-                             tiles_meas=sm['sm_tiles_meas'], excluded=xm is not None))
+                             tiles_meas=sm['sm_tiles_meas'], excluded=xm is not None,
+                             afsub=list(ab) if ab else None, clip=list(u[:4]) if ab else None))
 
 
 def _score_subject(res):
@@ -378,7 +436,7 @@ def info(res, blind=False):
         out['subject'] = dict(sj, zone=list(sj['zone']) if sj['zone'] else None)
         src = sj['source']
         _, sb = cppmodel.classify_subject(res['row'], src)
-        st = dict(backend='cpp', band=sb)
+        st = dict(backend='cpp', band=None if sj.get('afsub') else sb)   # no stored AF+Subject band yet
         if blind:
             out['blind'] = True
             out['stored'] = dict(backend='cpp')
@@ -387,6 +445,11 @@ def info(res, blind=False):
             out['stored'] = st
         return clean(out)
     st = _stored(res['row'], feat)
+    if res.get('points'):
+        out['points'] = True            # multi-point frame: measured on its in-focus points' bounding box
+    if res.get('centre'):
+        out['centre'] = True            # the image centre, not the AF box: the stored band is not about it
+        st = dict(backend='cpp', band=None)
     if blind:
         out['blind'] = True
         out['stored'] = {k: v for k, v in st.items() if k in ('backend', 'compared', 'differ')}

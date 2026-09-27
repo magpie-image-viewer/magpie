@@ -348,7 +348,7 @@ Two button groups in the toolbar choose the band in use, and the choice is remem
 
 | Group | Buttons | Key | Meaning |
 |---|---|---|---|
-| Rating | *AF box*, *Subject* | M | *AF box*: the subject inside the AF box (the rating described above). *Subject*: all of the subject, without the parts something else crosses. |
+| Rating | *AF box*, *Subject*, *AF+Subj* | M (cycles) | *AF box*: the subject inside the AF box (the rating described above). *Subject*: all of the subject, without the parts something else crosses. *AF+Subj*: a prototype, see [The AF+Subject mode (prototype)](#the-afsubject-mode-prototype). |
 | Source | *Camera*, *YOLO*, *Hybrid* | S (cycles) | Where the subject comes from. |
 
 The subject sources:
@@ -383,6 +383,12 @@ When you switch, the thumbnails, the stars and the best frame of each burst, the
 | Subject, YOLO | 76 % |
 
 The Subject mode does not replace the AF-box mode. Use it on frames whose AF box lagged: of the 8 frames you rated sharp where the box sat off the subject, at least one source's Subject band recovers 5 (Camera 4, Hybrid 3, YOLO 2). The AF panel line *AF box: X · Subject: Y (box lagged)* points at such frames. Hybrid's Subject band catches the most frames you tagged *Wrong part in focus* (92 %). A known exception: on R52_6465 (an in-focus leaf in front of a soft subject) YOLO's AF-box band says *likely*, because the detector's mask includes the leaf; the Camera and Hybrid AF-box bands say *wrong part*, and the Subject bands of all three sources say *soft*. Details, intervals and speed: [FOCUS-MODEL.md](FOCUS-MODEL.md#subject-mode-and-subject-sources).
+
+### The AF+Subject mode (prototype)
+
+The AF+Subject mode combines the two questions: is the subject sharp where the camera focused? It keeps only the part of the source's subject mask that lies within 160 px of the AF box, so the background inside the box and the far parts of the subject (a tail, the far wing) do not count. Tiles that something in front of the subject crosses are still dropped, as in the Subject mode.
+
+This is a prototype. Only the [library view](#the-library-view) measures the AF+Subject region, and it scores it with the Subject-mode coefficients; there is no stored AF+Subject band yet. The thumbnails, stars, filters and the AF panel use a composite band: the AF-box band on frames with a single AF box, and the Subject band of the active source on frames without one (in-focus points only, or no usable box). The AF panel says which one a frame shows.
 
 ## Best of burst and burst headers
 
@@ -541,9 +547,9 @@ Press R (or Shift+R) to show the panel, R again or *×* to hide it. The setting 
 
 **Swatches.** One swatch per grade, at 100 %: one pixel of the swatch is one pixel of your screen, like the viewer at 100 %. Each swatch is the reference blurred by a disc of the grade's middle size (Sharp 0.75 px, which leaves the reference as it is; Slight 2.25 px; Soft 4.5 px) or, for Very soft, of its lower limit (6 px). Under each swatch are the key, the grade and its range in px. Compare the frame at 100 % (F or Z) with the swatches.
 
-**Reference.** By default the reference is the AF-box area of a sharp frame of the same folder: a frame you rated Sharp first, then frames in band *sharp*, preferring a similar focal length (within about 20 %), the same burst and the highest `p`. The panel names the frame and why it was chosen. The reference already carries the blur of the lens, diffraction and the camera's JPEG, so each swatch shows that blur plus the grade's defocus.
+**Reference.** By default the reference follows the burst: it is the AF-box area of a sharp frame of the current burst, so it changes when you move to another burst. Within the burst, a frame you rated Sharp comes first, then frames in band *sharp*, preferring a similar focal length (within about 20 %) and the highest `p`. When the burst has no such frame, the panel takes one from another burst of the folder with the same preferences, and says so. The panel names the frame and why it was chosen. The reference already carries the blur of the lens, diffraction and the camera's JPEG, so each swatch shows that blur plus the grade's defocus.
 
-- *Use frame* (Shift+R) makes the current frame the reference for this folder. The choice is stored per folder in `config.json`; the raws are never written. *Auto* goes back to the automatic choice.
+- *Use frame* (Shift+R) makes the current frame the reference for its own burst; the other bursts keep their automatic (or chosen) reference. The choices are stored per folder in `config.json`; the raws are never written. *Auto* goes back to the automatic choice for the current burst. A choice saved by an older viewer (one frame per folder) now applies to that frame's burst only.
 - The list in the panel header switches to a pattern: *Siemens star*, *Small print*, *Line pairs / fine checker* (1-, 2-, 4- and 6-px periods) or *Natural texture*. The choice is stored in `config.json`. Choose *Sharp frame here* to go back to frames.
 - When the folder has no frame rated Sharp or in band *sharp* yet, the panel uses the chosen pattern (Siemens star by default) and says so.
 - While you rate blind (H), the panel does not name an automatic reference frame, because that would reveal its band, and the frame you are rating is never its own reference.
@@ -593,7 +599,19 @@ Move the mouse over the crop to read the image position, the tile under the curs
 
 [FOCUS-MODEL.md](FOCUS-MODEL.md#reading-the-library-view) explains how to read the view.
 
-**Subject mode.** In the Subject rating mode, the view analyses the subject of the active source instead of the AF box (`GET /api/libview?…&mode=subject&src=…`). The header says *Library view · Subject Camera* (or YOLO, Hybrid); the tiles are those of the subject's mask, the rejected ones are hatched in red (in the all-grids view a spot is hatched when at least half of the tiles covering it were rejected), and the explanation column says how many of the tiles were rejected. The *Edge steepness* medians there are over the kept tiles. Press M to go back to the AF-box view.
+**Subject mode.** In the Subject rating mode, the view analyses the subject of the active source instead of the AF box (`GET /api/libview?…&mode=subject&src=…`). The header says *Library view · Subject Camera* (or YOLO, Hybrid); the tiles are those of the subject's mask, the rejected ones are hatched in red (in the all-grids view a spot is hatched when at least half of the tiles covering it were rejected), and the explanation column says how many of the tiles were rejected. The *Edge steepness* medians there are over the kept tiles. Press M to go on to the AF+Subject view.
+
+**AF+Subject mode.** In the AF+Subject rating mode the view analyses the part of the subject's mask within 160 px of the AF box (`mode=afsub`). The AF box is drawn in yellow over the clipped mask. The score uses the Subject-mode coefficients and the view shows no stored band, because there is none yet.
+
+**Fallback.** The view is never left empty when another view can be shown. When the asked view has nothing to show, the server tries the next one and the page says so: a message at the bottom of the screen when the fallback starts or ends (once per change, not on every frame of a run of such frames), an orange *fallback* badge in the header with the reason as its tooltip, and a note in the explanation column. The order is:
+
+| Asked | Then |
+|---|---|
+| AF box | Subject of the active source, then the frame centre |
+| Subject | AF box, then the frame centre |
+| AF+Subject | Subject, then AF box, then the frame centre (when the source found no subject: AF box first) |
+
+Frames with in-focus points only and no single AF box are shown as *AF points*: the library measures the bounding box of the in-focus points. The frame's band does not come from that measurement. The last fallback, *Frame centre*, measures a 1024 px square at the image centre; it shows only whether the frame has sharp detail there, not whether the subject is in focus. The view is still empty when the frame is not analysed yet, while scores are hidden, and when the library or its debug API is missing.
 
 **On image.** *On image* draws the same layers on the main image, so they follow zoom, pan and rotation exactly. Press F for 100 % on the AF box, or zoom with the wheel. *Details* shows or hides the explanation column, which then floats at the right of the image.
 

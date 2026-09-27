@@ -503,7 +503,7 @@ def rate_snapshot(fr, row, q):
         if k in BAND_KEYS and isinstance(v, list) and len(v) >= 2:
             out['p_' + k], out['band_' + k] = v[0], v[1]
     m, src = q.get('mode'), q.get('source')
-    out['mode'] = m if m in ('box', 'sub') else ''
+    out['mode'] = m if m in ('box', 'sub', 'mix') else ''
     out['source'] = src if src in SOURCES else ''
     return out
 
@@ -512,7 +512,8 @@ class BlurScale:
     """the blur-scale panel of rating scale v2: which reference the swatches use for a frame, the swatches
     themselves (cached per reference, size and blur), the pixel pitch per file and the focus miss of each
     grade. Settings live in config.json: blur_source ('auto' or 'pattern'), blur_pattern (a
-    blurscale.PATTERNS key), blur_ref ({folder: frame path}, the user's reference override) and optionally
+    blurscale.PATTERNS key), blur_ref ({folder: [frame path, ...]}, the user's reference per burst: a frame is
+    the reference of its own burst only; an older single path per folder counts the same way) and optionally
     blur_limits (overrides blurscale.LIMITS_PX)."""
 
     def __init__(self):
@@ -530,6 +531,21 @@ class BlurScale:
 
     def save(self, **kw):
         update_config(**kw)
+
+    @staticmethod
+    def pins(ov, d):
+        """the reference frames you chose in folder d (a list; config.json may hold one path per folder)"""
+        v = ov.get(d)
+        return [v] if isinstance(v, str) else [x for x in v if isinstance(x, str)] if isinstance(v, list) else []
+
+    def pin_for(self, ov, d, fmap, name):
+        """your reference for the burst of frame `name`, or None"""
+        b = (fmap.get(name) or {}).get('burst')
+        for p in self.pins(ov, d):
+            f = fmap.get(os.path.basename(p))
+            if os.path.dirname(p) == d and f and b is not None and f.get('burst') == b:
+                return p
+        return None
 
     def pitch(self, path, fr):
         if path in self.pitches:
@@ -556,19 +572,18 @@ class BlurScale:
 
     def choose(self, d, st, name, blind, cfg):
         """-> the reference for frame `name` of folder d: dict(kind='crop', path, file, why) or dict(kind='pattern',
-        pattern, why). Order: patterns chosen in the settings; the user's override for the folder; else the
-        folder's frame rated Sharp or in band sharp, preferring a Sharp rating, a similar focal length (within
-        about 20 %), the same burst, then the highest p_sharp. In blind mode (scores hidden) the frame being
-        rated is never its own reference."""
+        pattern, why). Order: patterns chosen in the settings; the user's choice for the frame's burst; else a
+        frame rated Sharp or in band sharp, from the frame's own burst when it has one (so the reference follows
+        the burst), preferring a Sharp rating, a similar focal length (within about 20 %), then the highest
+        p_sharp. In blind mode (scores hidden) the frame being rated is never its own reference."""
         pat = dict(kind='pattern', pattern=cfg['pattern'])
         if cfg['source'] == 'pattern':
             return dict(pat, why='pattern chosen in the settings')
         fmap = st.get('fmap') or {}
         usable = lambda f: f and f.get('af_mode') == 'single' and f.get('af_boxes') and not f.get('error')
-        ov = cfg['override'].get(d)
-        if isinstance(ov, str) and os.path.dirname(ov) == d and usable(fmap.get(os.path.basename(ov))) \
-                and not (blind and os.path.basename(ov) == name):
-            return dict(kind='crop', path=ov, file=os.path.basename(ov), why='your choice for this folder')
+        ov = self.pin_for(cfg['override'], d, fmap, name)
+        if ov and usable(fmap.get(os.path.basename(ov))) and not (blind and os.path.basename(ov) == name):
+            return dict(kind='crop', path=ov, file=os.path.basename(ov), why='your choice for this burst')
         cur = fmap.get(name) or {}
         with RATES.lock:
             # rated Sharp with no situation tag (a Sharp wrong-part rating describes a part outside the AF box);
@@ -585,13 +600,13 @@ class BlurScale:
             fl = fnum(f.get('fl'))
             sim = bool(math.isfinite(fl0) and math.isfinite(fl) and fl > 0 and abs(math.log(fl / fl0)) < 0.2)
             p = fnum(f.get('fa_p'))
-            key = (rs, sim, f.get('burst') == cur.get('burst'), p if math.isfinite(p) else 0)
+            key = (f.get('burst') == cur.get('burst'), rs, sim, p if math.isfinite(p) else 0)
             if bkey is None or key > bkey:
                 best, bkey = f, key
         if best is None:
             return dict(pat, why='no frame in this folder is rated Sharp or in band sharp yet')
-        why = ('rated Sharp by you' if bkey[0] else 'in band sharp' if blind else f"sharpest in band sharp (p {bkey[3]:.2f})") + \
-              (', same burst' if bkey[2] else '') + (', similar focal length' if bkey[1] else '')
+        why = ('rated Sharp by you' if bkey[1] else 'in band sharp' if blind else f"sharpest in band sharp (p {bkey[3]:.2f})") + \
+              (', this burst' if bkey[0] else ', another burst (none in this one)') + (', similar focal length' if bkey[2] else '')
         return dict(kind='crop', path=os.path.join(d, best['file']), file=best['file'], why=why)
 
     def ref_key(self, ref):
@@ -626,7 +641,7 @@ class BlurScale:
                                 miss=[[num(a), num(b)] for a, b in op['miss']] if op['miss'] else None, reason=op['reason']),
                     ref=ref, source=cfg['source'], pattern=cfg['pattern'],
                     patterns=[list(p) for p in blurscale.PATTERNS],
-                    override=os.path.basename(cfg['override'][d]) if isinstance(cfg['override'].get(d), str) else None)
+                    override=(lambda o: o and os.path.basename(o))(self.pin_for(cfg['override'], d, st.get('fmap') or {}, name)))
 
     def record(self, path, fr, blind):
         """ratings CSV columns (SCALE_COLS) of what the panel shows for frame path"""
@@ -1986,15 +2001,22 @@ class H(BaseHTTPRequestHandler):
         return self.json(dict(file=os.path.basename(p), sources=out))
 
     def get_libview(self, path, q):
-        """GET /api/libview?p=FILE&blind=0|1[&mode=subject&src=SOURCE]: what the C++ sharpness library sees in
-        the frame's AF box, or in Subject mode on source SOURCE's subject mask (JSON; the layers by URL);
-        GET /api/libview/img?p=FILE&l=LAYER&k=KEY[&mode=subject&src=SOURCE]: one layer as PNG (field/libview.py)"""
+        """GET /api/libview?p=FILE&blind=0|1[&mode=subject|afsub&src=SOURCE]: what the C++ sharpness library
+        sees in the frame's AF box (a multi-point frame: its in-focus points' bounding box), in Subject mode on
+        source SOURCE's subject mask, or in AF+Subject mode on the part of that mask near the AF box (JSON; the
+        layers by URL). When the asked mode has nothing to show, the next one that has is used, and the reply
+        says so: mode (the one shown), asked, fallback {to, why}. Subject: then the AF box. AF box: then the
+        subject. AF+Subject: the AF box when the source found no subject, else the subject. Last, for every mode:
+        the square at the image centre (mode centre), so the view is never empty while the library can run.
+        GET /api/libview/img?p=FILE&l=LAYER&k=KEY[&mode=subject|afsub&src=SOURCE]: one layer as PNG of exactly
+        that mode (the reply's URLs name the mode shown) (field/libview.py)"""
         t0 = time.perf_counter()
         p = STORE.allowed(q.get('p'))
         if not p:
             return self.json(dict(error='not under a root'), 403)
-        src = q.get('src') if q.get('mode') == 'subject' else None
-        if src is not None and src not in SOURCES:
+        asked = q.get('mode') if q.get('mode') in ('subject', 'afsub', 'centre') else 'box'
+        src = q.get('src') if asked in ('subject', 'afsub') else (q.get('src') or None)
+        if asked in ('subject', 'afsub') and src not in SOURCES or src is not None and src not in SOURCES:
             return self.json(dict(error='unknown source'), 400)
         s = sig(p)
         key = libview.key_of(s)
@@ -2012,23 +2034,43 @@ class H(BaseHTTPRequestHandler):
         if row is None or 'error' in row:
             msg = 'not analysed yet' if row is None else 'the analysis could not read this frame'
             return self.json(dict(unavailable=msg, backend=backend, retry=row is None))
-        try:
-            if src is None:
-                res, cached = LIBVIEW.get(s, lambda: libview.analyse(row, full_bytes(p)))
-            else:               # one cache entry per frame, mode and source (the mask differs per source)
-                res, cached = LIBVIEW.get(f'{s}|subject|{src}|{libview.key_of((row.get("masks") or {}).get(src, ""))}',
-                                          lambda: libview.analyse_subject(row, full_bytes(p), src))
-        except libview.Unavailable as e:
+        mk = libview.key_of((row.get('masks') or {}).get(src, '')) if src else ''
+        make = {'box': lambda: libview.analyse(row, full_bytes(p)),     # one cache entry per frame, mode and mask
+                'subject': lambda: libview.analyse_subject(row, full_bytes(p), src),
+                'afsub': lambda: libview.analyse_subject(row, full_bytes(p), src, afsub=True),
+                'centre': lambda: libview.analyse(row, full_bytes(p), centre=True)}
+        if path == '/api/libview/img' or asked == 'centre':
+            chain = [asked]                 # the layers of the mode the JSON reply named, never a fallback
+        elif asked == 'box':
+            chain = ['box', 'subject'] if src else ['box']
+        elif asked == 'subject':
+            chain = ['subject', 'box']
+        else:
+            chain = ['afsub', 'subject', 'box'] if (row.get('masks') or {}).get(src) else ['afsub', 'box', 'subject']
+        if path != '/api/libview/img' and asked != 'centre':
+            chain.append('centre')          # last: the image centre, so the view is never empty
+        res = first = None
+        for m in chain:
+            try:
+                res, cached = LIBVIEW.get(s if m == 'box' else f'{s}|centre' if m == 'centre' else f'{s}|{m}|{src}|{mk}',
+                                          make[m])
+                break
+            except libview.Unavailable as e:
+                first = first or e
+        if res is None:
             if path == '/api/libview/img':
-                return self.send(404, str(e), 'text/plain')
-            return self.json(dict(unavailable=str(e), backend=backend,
+                return self.send(404, str(first), 'text/plain')
+            return self.json(dict(unavailable=str(first), backend=backend, asked=asked,
                                   library=libview.library_status()[0]))
         if path == '/api/libview/img':
             return self.send(200, libview.render_layer(res, q['l']), 'image/png', 'private, max-age=3600')
         out = libview.info(res, q.get('blind') == '1')
-        out.update(file=os.path.basename(p), key=key, backend=backend, cached=cached,
-                   urls={n: f'/api/libview/img?p={quote(p)}&l={n}&k={key}' + (f'&mode=subject&src={src}' if src else '')
-                         for n in libview.LAYERS}, mode='subject' if src else 'box')
+        ms = '' if m == 'box' else '&mode=centre' if m == 'centre' else f'&mode={m}&src={src}'
+        out.update(file=os.path.basename(p), key=key, backend=backend, cached=cached, asked=asked,
+                   urls={n: f'/api/libview/img?p={quote(p)}&l={n}&k={key}{ms}' for n in libview.LAYERS}, mode=m,
+                   src=src if m in ('subject', 'afsub') else None)
+        if m != asked:
+            out['fallback'] = dict(to=m, why=str(first))
         out['ms'] = dict(out['ms'], server=round(1e3 * (time.perf_counter() - t0), 1))
         return self.json(out)
 
@@ -2067,7 +2109,8 @@ class H(BaseHTTPRequestHandler):
         return self.send(200, body, 'image/png', 'private, max-age=3600')
 
     def post_scale(self, path):
-        """POST /api/scale/ref {d, p}: use frame p as the folder's blur reference ('' or null: back to automatic);
+        """POST /api/scale/ref {d, p, cur}: use frame p as the blur reference of its burst (p '' or null: back to
+        automatic for the burst of frame cur);
         POST /api/scale/config {source: auto|pattern, pattern}: reference source and pattern (config.json)"""
         n = int(self.headers.get('Content-Length') or 0)
         if n > 4096:
@@ -2081,11 +2124,15 @@ class H(BaseHTTPRequestHandler):
         if path == '/api/scale/ref':
             d = STORE.allowed(q.get('d'), want_dir=True)
             p = STORE.allowed(q.get('p')) if q.get('p') else None
-            if not d or (q.get('p') and (not p or os.path.dirname(p) != d)):
+            cur = STORE.allowed(q.get('cur')) if q.get('cur') else None
+            if not d or (q.get('p') and (not p or os.path.dirname(p) != d)) or (not p and (not cur or os.path.dirname(cur) != d)):
                 return self.json(dict(error='bad folder or frame'), 400)
             ov = dict(SCALE.settings()['override'])
-            if p:
-                ov[d] = p
+            fmap = STORE.loaded(d).get('fmap') or {}
+            old = SCALE.pin_for(ov, d, fmap, os.path.basename(p or cur))     # this burst's earlier choice goes
+            pins = [x for x in SCALE.pins(ov, d) if x != old and x != p] + ([p] if p else [])
+            if pins:
+                ov[d] = pins
             else:
                 ov.pop(d, None)
             SCALE.save(blur_ref=ov)
