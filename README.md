@@ -72,7 +72,7 @@ Set up everything and browse a folder of CR3 files, on this computer only:
 python3 launch.py /path/to/cr3s
 ```
 
-`launch.py` creates a virtual environment and installs the packages when none exists, builds the compiled parts, checks the subject detector, prints which backends the viewer will use, and starts the viewer in its best mode. Open the URL it prints (`http://127.0.0.1:8052/` with the default port). Without a folder, the viewer opens your home folder; the *Open folder…* button above the folder tree lets you pick another folder with the file manager. Run the same command next time: finished steps are skipped. `python3 launch.py --check-only` runs the setup without starting the viewer, `--lan` serves the whole local network, and `--no-detector` skips the optional detector (the bands are then box-only). On Windows use `py -3.14 launch.py D:\path\to\cr3s`.
+`launch.py` creates a virtual environment and installs the packages when none exists, builds the compiled parts, checks the subject detector, prints which backends the viewer will use, and starts the viewer in its best mode. Open the URL it prints (`http://127.0.0.1:8052/` with the default port). Without a folder, the viewer shows the folders you opened last time, or asks you to choose one: the *Open folder…* button above the folder tree picks a folder with the file manager. Run the same command next time: finished steps are skipped. `python3 launch.py --check-only` runs the setup without starting the viewer, `--lan` serves the whole local network, and `--no-detector` skips the optional detector (the bands are then box-only). On Windows use `py -3.14 launch.py D:\path\to\cr3s`.
 
 On Linux and macOS, `viewer.sh` runs the same setup and keeps the viewer in the background, with a log and a PID file:
 
@@ -96,13 +96,13 @@ python af_field.py /path/to/cr3s --out "$R52_DATA/field/shoot1"
 
 It writes `frames.csv`, `bursts.csv`, `summary.txt` and plots under the `--out` prefix, and caches per-file results in `cache.json` there. Keep bulk output outside the repository.
 
-> **LAN access.** When you pass folders, `af_viewer.py` binds to `0.0.0.0` by default; without folders it binds to `127.0.0.1`, because it then browses your home folder. `launch.py` and `viewer.sh` always default to `127.0.0.1`. On `0.0.0.0`, anyone on the local network can read every CR3 and JPG under the browsed folders. The server is read-only but has no access control. Use `--host 127.0.0.1` unless you want LAN access. See [USER-GUIDE: LAN access](docs/viewer/USER-GUIDE.md#lan-access).
+> **LAN access.** When you pass folders, `af_viewer.py` binds to `0.0.0.0` by default; without folders it binds to `127.0.0.1`, and you choose folders in the page. `launch.py` and `viewer.sh` always default to `127.0.0.1`. On `0.0.0.0`, anyone on the local network can read every CR3 and JPG under the browsed folders. The server is read-only but has no access control. Use `--host 127.0.0.1` unless you want LAN access. See [USER-GUIDE: LAN access](docs/viewer/USER-GUIDE.md#lan-access).
 
 ### Viewer options
 
 | Option | Default | Meaning |
 |---|---|---|
-| `ROOT ...` | home folder | Folders to browse (read only). Without any, the viewer browses your home folder plus the last 4 folders opened with *Open folder…*. |
+| `ROOT ...` | recent folders | Folders to browse (read only). Without any, the viewer browses the last 4 folders opened with *Open folder…*; when there are none, the page asks you to choose one. |
 | `--host` | `0.0.0.0` with `ROOT`, else `127.0.0.1` | Bind address. `127.0.0.1` keeps it local. |
 | `--port` | `8052` | TCP port. |
 | `--ratings` | `field/_viewer/ratings_user.csv` | CSV file your ratings are appended to. |
@@ -129,7 +129,7 @@ Nothing is tied to one machine. Data folders come from environment variables, wh
 | `R52_SHARPLIB` | r52-sharplib checkout, library file or build folder; `0` turns it off | `../r52-sharplib` next to this repository |
 | `R52_SCRATCH` | scratch folder for temporary output | the system temp folder |
 | `R52_REPO` | repository root | found from `field/paths.py` |
-| `R52_ROOTS` | `launch.py`, `viewer.sh`: folders to browse, separated by `:` (`;` on Windows) | `$R52_RAWS`, else the home folder |
+| `R52_ROOTS` | `launch.py`, `viewer.sh`: folders to browse, separated by `:` (`;` on Windows) | `$R52_RAWS`, else none (the page asks for a folder) |
 | `R52_PY` | `launch.py`, `viewer.sh`: Python to run | a venv under `$R52_DATA`, else `<repo>/.venv` (created when missing) |
 | `R52_HOST`, `R52_PORT`, `R52_STATE` | `launch.py`, `viewer.sh`: bind address, port, state folder | `127.0.0.1`, `8052`, `field/_viewer` |
 | `R52_BOX_BACKEND` | box backend when `--box-backend` is not given | the saved setting, else `auto` |

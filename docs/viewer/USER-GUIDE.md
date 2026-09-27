@@ -35,7 +35,7 @@ The viewer works for any subject. The box-based sharpness measurement is the cor
 
 | Option | Default | Meaning |
 |---|---|---|
-| `ROOT ...` | home folder | Folders to browse. Without any, the viewer browses your home folder plus the last 4 folders opened with *Open folder…* (saved as `roots_recent` in `field/_viewer/config.json`), and listens on `127.0.0.1` unless `--host` is given. The folders are read-only: the viewer never writes, renames or deletes anything under them. Every subfolder is shown in the tree, except folders whose names start with a dot. Symbolic links to folders are not followed when the tree is built. The server exits with `not a folder: ...` if a root is not a folder. |
+| `ROOT ...` | recent folders | Folders to browse. Without any, the viewer browses the last 4 folders opened with *Open folder…* (saved as `roots_recent` in `field/_viewer/config.json`), and listens on `127.0.0.1` unless `--host` is given. When there are none, the page asks you to choose a folder. A folder given inside another one is dropped. The folders are read-only: the viewer never writes, renames or deletes anything under them. Every subfolder is shown in the tree, except folders whose names start with a dot. Symbolic links to folders are not followed when the tree is built. The server exits with `not a folder: ...` if a root is not a folder. |
 | `--host` | `0.0.0.0` with `ROOT`, else `127.0.0.1` | Bind address. `0.0.0.0` listens on every interface, so the whole LAN can read the files under the roots. Use `127.0.0.1` to keep it local. See [LAN access](#lan-access). |
 | `--port` | `8052` | TCP port. |
 | `--ratings` | `field/_viewer/ratings_user.csv` | CSV file that your ratings (keys 1 to 7) are appended to. Point it at a scratch file when you test. |
@@ -124,7 +124,7 @@ The window has four parts:
 
 Arrow keys move the selection. Up and down move to the thumbnail visually above or below (`moveVert`). Enter or a double-click opens the viewer. The last folder, the overlay toggles, the thumbnail size and a few other preferences are kept in the browser's local storage. The URL fragment `#d=FOLDER&f=FILE` follows the selection, so a reload or a bookmark returns to the same frame.
 
-*Open folder…* opens your desktop's folder dialog: `zenity` or `kdialog` on Linux, the system picker on macOS and Windows, else a plain tkinter dialog. The folder you pick is added to the tree and remembered for the next start (the last 4 are kept). When no dialog program works, the page asks you to type the folder's full path instead. The button is shown only in a browser on the computer that runs the viewer; the server refuses new folders from other devices. A folder that contains the cull root is refused. Large folder trees are listed a few levels deep at first; deeper folders load when you expand them.
+*Open folder…* opens your desktop's folder dialog: `zenity` or `kdialog` on Linux, the system picker on macOS and Windows, else a plain tkinter dialog. The folder you pick is added to the tree and remembered for the next start (the last 4 are kept). A folder inside a folder already shown adds nothing new; a folder that contains shown folders replaces them. After you pick a folder, the viewer opens the first folder at or under it that holds frames. When no dialog program works, the page asks you to type the folder's full path instead. The button is shown only in a browser on the computer that runs the viewer; the server refuses new folders from other devices. A folder that contains the cull root is refused. Large folder trees are listed a few levels deep at first; deeper folders load when you expand them.
 
 ### Viewer mode
 
@@ -609,7 +609,7 @@ If the saved cull root is on a drive that is not mounted, the dialog says `Cull 
 
 ## LAN access
 
-With `--host 0.0.0.0` (the default when you pass `ROOT` folders), the server listens on every network interface. Without `ROOT` the default is `127.0.0.1`, because the viewer then browses your home folder. Anyone on the local network who can reach the port can then:
+With `--host 0.0.0.0` (the default when you pass `ROOT` folders), the server listens on every network interface. Without `ROOT` the default is `127.0.0.1`, because folders are then chosen in the page. Anyone on the local network who can reach the port can then:
 
 - browse the folder tree and download every CR3 and JPG under the roots;
 - add ratings;

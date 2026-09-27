@@ -34,7 +34,7 @@ The last command must print `True`. If it prints `False`, `turbojpeg.dll` is not
 python af_viewer.py D:\photos\cr3 --host 127.0.0.1 --detector off
 ```
 
-Open the URL it prints. Ctrl-C stops it. Pass several folders to browse several roots. Without a folder, the viewer opens your home folder, and *Open folder…* in the page shows the Windows folder dialog.
+Open the URL it prints. Ctrl-C stops it. Pass several folders to browse several roots. Without a folder, the viewer shows the folders you opened last time, or asks you to choose one; *Open folder…* in the page shows the Windows folder dialog.
 
 Set environment variables for the session like this:
 

@@ -7,12 +7,13 @@
 
 Serves a static page plus a small JSON API on the given host/port and prints
 the URL to open. Only CR3 / JPG files under the given roots are served; raw
-files are only read, never written or renamed. With no ROOT the viewer browses the home folder (plus
-the folders picked recently, saved in config.json); the page's "Open folder…" button asks the server for a
-folder dialog (zenity / kdialog, the macOS or Windows folder picker, else tkinter) and adds the chosen
-folder as a root. Picking works only for a browser on the same computer (loopback). The folder tree is
-scanned breadth-first under a budget, so a large home folder answers quickly; deeper folders load when
-they are expanded (GET /api/tree?d=DIR).
+files are only read, never written or renamed. With no ROOT the viewer browses the folders picked
+recently (saved in config.json), and with none of those the page asks for a folder: its "Open folder…"
+button asks the server for a folder dialog (zenity / kdialog, the macOS or Windows folder picker, else
+tkinter) and adds the chosen folder as a root. Picking works only for a browser on the same computer
+(loopback). A folder inside a root adds no second root, and a new root replaces the roots inside it. The
+folder tree is scanned breadth-first under a budget, so a large tree answers quickly; deeper folders load
+when they are expanded (GET /api/tree?d=DIR).
 
 Per folder, every file goes through the box backend (field/boxbackend.py: the C++ sharpness library
 libsharp through fastframe.analyse, fastframe.analyse with the compiled r52fb kernels, or the original
@@ -48,8 +49,8 @@ subfolder of the cull root (--cull-root, saved in field/_viewer/config.json). On
 overwrite; every attempt is appended to field/_viewer/culls.csv.
 
 With ROOT given, the server binds to 0.0.0.0 by default, which makes the files under the roots
-readable from the whole LAN; use --host 127.0.0.1 to keep it local. Without ROOT (the home folder) it binds
-to 127.0.0.1 unless --host says otherwise.
+readable from the whole LAN; use --host 127.0.0.1 to keep it local. Without ROOT (folders are picked in the
+page) it binds to 127.0.0.1 unless --host says otherwise.
 """
 import argparse, csv, glob, hashlib, io, json, math, os, signal, socket, struct, sys, threading, time, traceback, warnings
 from collections import OrderedDict, deque
@@ -1035,7 +1036,6 @@ class Store:
     def __init__(self, roots, jobs, det_jobs=0, det_mode='exact', box=None, det_off=''):
         # lexical (abspath) roots: the cache keys use abspath, and symlinks placed inside a root are followed
         self.roots = list(dict.fromkeys(os.path.abspath(r) for r in roots))
-        self.home = None                            # the implicit home folder root (no ROOT given), else None
         self.jobs = jobs
         self.lock = threading.RLock()
         self.cache = {}
@@ -1113,9 +1113,11 @@ class Store:
         return n
 
     def add_root(self, path):
-        """browse one more folder (put first); loads its cached rows and detector results; -> its abspath"""
+        """browse one more folder (put first); loads its cached rows and detector results; -> its abspath.
+        A folder inside a root is browsed already and adds nothing; roots inside the new folder are dropped
+        (it covers them)."""
         ap = os.path.abspath(path)
-        if ap in self.roots:
+        if any(inside(ap, r) for r in self.roots):
             return ap
         with self.lock:
             known = set(self.cache)
@@ -1127,9 +1129,23 @@ class Store:
                 self.cache.setdefault(k, r)
             for k, r in own.items():
                 self.own.setdefault(k, r)
-            self.roots = [ap] + [r for r in self.roots if r != ap]
+            self.roots = [ap] + [r for r in self.roots if not inside(r, ap)]
         print(f'root added: {ap} ({len(cache)} cached rows)', file=sys.stderr)
         return ap
+
+    def first_frames(self, top):
+        """-> the shallowest folder at or under top that holds frames (breadth-first, under the tree budget),
+        or None; the page opens it after "Open folder…", so picking a parent of the card folder still shows
+        frames"""
+        todo, seen, t0 = deque([top]), 0, time.monotonic()
+        while todo and seen < TREE_DIRS and time.monotonic() - t0 < TREE_SECONDS:
+            d = todo.popleft()
+            subs, n = self._scan(d)
+            if n:
+                return d
+            todo.extend(subs)
+            seen += 1
+        return None
 
     # ---- paths ----
     def allowed(self, p, want_dir=False):
@@ -1164,7 +1180,7 @@ class Store:
     def tree(self, top=None, want=None):
         """-> folder rows in display order (depth first), each dict(path, name, depth, n, sub, more), under
         the roots or under one folder top. Folders are scanned breadth-first until TREE_DIRS folders or
-        TREE_SECONDS have gone by (a home folder can hold a huge tree); the folders left over are listed with
+        TREE_SECONDS have gone by (a root can hold a huge tree); the folders left over are listed with
         n None and more True, and so is a scanned folder whose subfolders did not fit in TREE_ROWS: the page
         loads them when the folder is expanded. The folder want and its parents are always scanned. depth
         counts from the top the row was reached from; sub is the number of frames in the scanned subtree."""
@@ -1273,8 +1289,8 @@ class Store:
     def _box_pool(self):
         with self.lock:
             if self.pool is None:
-                self.pool = ProcessPoolExecutor(self.jobs, initializer=af_field._init_box,
-                                                initargs=(None, self.box['name']))
+                self.pool = ProcessPoolExecutor(self.jobs, initializer=af_field.init_no_sigint,
+                                                initargs=(af_field._init_box, None, self.box['name']))
             return self.pool
 
     def _run(self, d, st):
@@ -1624,8 +1640,8 @@ class Store:
                             fut = self._box_pool().submit(af_field.subject_work, job[3], False, job[4])
                         else:
                             if self.det_pool is None:
-                                self.det_pool = ProcessPoolExecutor(self.det_jobs, initializer=af_field._init,
-                                                                    initargs=(None,))
+                                self.det_pool = ProcessPoolExecutor(self.det_jobs, initializer=af_field.init_no_sigint,
+                                                                    initargs=(af_field._init, None))
                             fut = self.det_pool.submit(af_field.subject_work, self._with_cam_mask(job[2], job[3]),
                                                        True, job[4])
                         inflight[fut] = job + (kind,)
@@ -1639,6 +1655,8 @@ class Store:
                     st, name, s, g, srcs, kind = inflight.pop(fut)
                     try:
                         res = fut.result()
+                    except KeyboardInterrupt:       # Ctrl-C reached a worker before the server stopped
+                        return
                     except Exception as e:          # a worker died: the pool is broken, start a new one
                         res = dict(error=type(e).__name__)
                         if kind == 'det':
@@ -1768,7 +1786,7 @@ class H(BaseHTTPRequestHandler):
                         return self.json(dict(error='not under a root'), 403)
                 if q.get('open'):
                     want = STORE.allowed(q['open'], want_dir=True)
-                return self.json(dict(roots=STORE.roots, home=STORE.home, top=top, dirs=STORE.tree(top, want),
+                return self.json(dict(roots=STORE.roots, top=top, dirs=STORE.tree(top, want),
                                       pick=self.local()))
             if u.path in ('/api/folder', '/api/status'):
                 d = STORE.allowed(q.get('d'), want_dir=True)
@@ -2102,7 +2120,7 @@ class H(BaseHTTPRequestHandler):
                 return self.json(dict(error='a folder dialog is already open'), 409)
             try:
                 start = q.get('start') if isinstance(q.get('start'), str) else None
-                p = pick_folder(STORE.allowed(start, want_dir=True) or STORE.roots[0])
+                p = pick_folder(STORE.allowed(start, want_dir=True) or (STORE.roots or [os.path.expanduser('~')])[0])
             finally:
                 PICK_LOCK.release()
             if p is None:
@@ -2132,7 +2150,7 @@ class H(BaseHTTPRequestHandler):
             old = c.get('roots_recent') if isinstance(c.get('roots_recent'), list) else []
             c['roots_recent'] = [ap] + [r for r in old if r != ap][:RECENT_ROOTS - 1]
             save_config(c)
-        return self.json(dict(ok=True, root=ap, roots=STORE.roots))
+        return self.json(dict(ok=True, root=ap, roots=STORE.roots, open=STORE.first_frames(ap) or ap))
 
     def post_cull(self, path):
         """POST /api/cull {path, dest, new}: copy one loaded frame into a cull-root subfolder;
@@ -2179,10 +2197,10 @@ def main():
     global STORE, RATES, CULL
     warnings.filterwarnings('ignore', category=RuntimeWarning)
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('roots', nargs='*', help='folders to browse (read-only); default: the home folder and the '
-                    f'last {RECENT_ROOTS} folders opened with "Open folder…"')
+    ap.add_argument('roots', nargs='*', help='folders to browse (read-only); default: the last '
+                    f'{RECENT_ROOTS} folders opened with "Open folder…" (the page asks for one when there are none)')
     ap.add_argument('--host', help='bind address (default 0.0.0.0 = whole LAN when ROOT is given, '
-                    '127.0.0.1 when the viewer browses the home folder)')
+                    'else 127.0.0.1)')
     ap.add_argument('--port', type=int, default=8052)
     ap.add_argument('--ratings', default=RATINGS_PATH_DEFAULT,
                     help='CSV the user\'s frame ratings are appended to (default %(default)s)')
@@ -2214,19 +2232,19 @@ def main():
         if a.ratings == RATINGS_PATH_DEFAULT:
             a.ratings = RATINGS_PATH
     cfg = load_config()
-    roots, home = list(a.roots), None
+    roots = list(a.roots)
     if not roots:
-        # the home folder, plus the folders picked recently; a picked folder that holds the cull root is
-        # dropped (it may not be browsed), and so is one that is gone (an unmounted drive)
-        home = os.path.expanduser('~')
+        # the folders picked recently; one that holds the cull root is dropped (it may not be browsed), and so
+        # is one that is gone (an unmounted drive); with none left, the page asks for a folder
         cr = a.cull_root or cfg.get('cull_root')
         cr = os.path.realpath(cr) if isinstance(cr, str) and cr else None
         rec = cfg.get('roots_recent') if isinstance(cfg.get('roots_recent'), list) else []
         roots = [r for r in rec[:RECENT_ROOTS] if isinstance(r, str) and os.path.isabs(r) and os.path.isdir(r)
                  and not (cr and inside(cr, os.path.realpath(r)))]
-        roots = list(dict.fromkeys(os.path.abspath(r) for r in roots + [home]))
         if a.host is None:
-            a.host = '127.0.0.1'                # the whole home folder is not served to the LAN by default
+            a.host = '127.0.0.1'                # folders picked in the page are not served to the LAN by default
+    roots = list(dict.fromkeys(os.path.abspath(r) for r in roots))
+    roots = [r for r in roots if not any(s != r and inside(r, s) for s in roots)]    # no root inside another
     if a.host is None:
         a.host = '0.0.0.0'
     mode = a.det_mode or os.environ.get('R52_DET_MODE') or cfg.get('det_mode') or 'fast'
@@ -2276,11 +2294,8 @@ def main():
             print(f"detector pass: {mode}, {prov}, {subject._info.get('model')}, {det_jobs} workers"
                   f"{' (one shared GPU session)' if shared else ''}", file=sys.stderr)
     STORE = Store(roots, a.j, det_jobs, mode, box, det_off)
-    STORE.home = home and os.path.abspath(home)
     RATES = Ratings(os.path.abspath(a.ratings))
-    # the implicit home folder does not count as a browsed folder for the cull root (which usually lies in it);
-    # given and picked folders do
-    CULL = Cull(None, CULLS_PATH, [r for r in STORE.roots if r != home])
+    CULL = Cull(None, CULLS_PATH, STORE.roots)
     try:
         if a.cull_root:
             CULL.set_root(os.path.abspath(a.cull_root))
@@ -2301,8 +2316,8 @@ def main():
     srv = ThreadingHTTPServer((a.host, a.port), H)
     srv.daemon_threads = True
     host = lan_ip() if a.host in ('0.0.0.0', '') else a.host
-    print(f'AF viewer: http://{host}:{a.port}/   (roots: {", ".join(STORE.roots)}'
-          f'{"; home folder by default, add folders with Open folder…" if home else ""})', file=sys.stderr)
+    print(f'AF viewer: http://{host}:{a.port}/   (roots: {", ".join(STORE.roots) or "none yet, pick one in the page"})',
+          file=sys.stderr)
     if a.host in ('0.0.0.0', ''):
         print('note: bound to all interfaces, the files under the roots are readable from the LAN', file=sys.stderr)
     def on_term(*_):                                # kill PID: shut the worker pools down, flush the journal

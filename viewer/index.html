@@ -45,8 +45,8 @@ select { background: var(--panel2); border: 1px solid var(--edge); border-radius
 .pbar > div { height: 100%; width: 0; background: var(--sel); transition: width .3s; }
 #dprogress > div { background: #a3d65c; }
 #main { display: grid; grid-template-columns: 330px 5px 1fr; min-height: 0; }
-#left { display: grid; grid-template-rows: minmax(120px, 34%) 5px auto 1fr; min-height: 0; background: var(--panel); }
-#treewrap { display: flex; flex-direction: column; min-height: 0; }
+#left { display: grid; grid-template-rows: minmax(120px, 34%) 5px auto 1fr; grid-template-columns: minmax(0, 1fr); min-height: 0; min-width: 0; background: var(--panel); }
+#treewrap { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 #treebar { display: none; gap: 6px; align-items: center; padding: 4px 6px; border-bottom: 1px solid var(--edge); }
 #treebar.on { display: flex; }
 #tree { flex: 1; min-height: 0; overflow: auto; padding: 4px 0; }
@@ -54,7 +54,8 @@ select { background: var(--panel2); border: 1px solid var(--edge); border-radius
 .dir .tw { display: inline-block; width: 14px; text-align: center; color: var(--dim); }
 .dir .tw:hover { color: #fff; }
 .dir .s { color: var(--dim); margin-left: 4px; opacity: .7; }
-.treehint { padding: 12px 16px; color: var(--dim); }
+.treehint { padding: 12px 16px; color: var(--dim); white-space: normal; }
+.treehint button { margin-top: 8px; }
 .dir:hover { background: var(--hover); }
 .dir.cur { background: var(--sel); color: #fff; }
 .dir .n { color: var(--dim); margin-left: 4px; }
@@ -621,12 +622,14 @@ function cycleSrc() {
 }
 
 // ---------- tree ----------
-// the server scans the tree breadth-first under a time budget (the default root is the whole home folder):
+// the server scans the tree breadth-first under a time budget (a root can hold a huge tree):
 // rows with n == null were not scanned and rows with more == true list only part of their subfolders; they
 // load on expand (GET /api/tree?d=). S.dirs is the flat row list in display order, depth counted from a root.
 const under = (p, top) => p === top || (p.startsWith(top) && (/[\\/]$/.test(top) || /[\\/]/.test(p[top.length])));
 function treeOpen() { return new Set(store.get('treeOpen', [])); }
 function setTreeOpen(o) { store.set('treeOpen', [...o].slice(-300)); }
+// a root shows its last two path parts (the full path is in the tooltip), so long paths fit the column
+const rootName = p => { const q = p.replace(/[\\/]+$/, '').split(/[\\/]/); return q.length > 2 ? '…/' + q.slice(-2).join('/') : p; };
 function hasKids(k) { const d = S.dirs[k], nx = S.dirs[k + 1]; return d.n == null || d.more || (nx && nx.depth > d.depth); }
 function renderTree() {
   const o = treeOpen(), out = [];
@@ -639,10 +642,14 @@ function renderTree() {
     const deeper = (d.sub || 0) - (d.n || 0);
     out.push(`<div class="dir${d.path === S.dir ? ' cur' : ''}" data-k="${k}" style="padding-left:${2 + 14 * d.depth}px" ` +
       `title="${esc(d.path)}${d.n == null ? ' (not scanned yet)' : `: ${d.n} frames here, ${d.sub} with subfolders`}">` +
-      `<span class="tw">${kids ? (open ? '▾' : '▸') : ''}</span>${d.n ? '📁' : '🗀'} ${esc(d.name)}` +
+      `<span class="tw">${kids ? (open ? '▾' : '▸') : ''}</span>${d.n ? '📁' : '🗀'} ${esc(d.depth ? d.name : rootName(d.path))}` +
       `<span class="n">${d.n || ''}</span>${deeper > 0 && !open ? `<span class="s">+${deeper}</span>` : ''}</div>`);
   });
-  $('#tree').innerHTML = out.join('') || '<div class="treehint">No folders.</div>';
+  $('#tree').innerHTML = out.join('') || (S.dirs.roots ? '<div class="treehint">No folders.</div>' : S.pick
+    ? '<div class="treehint">Choose the folder that holds your CR3 or JPG files.<br><button id="t-first">Open folder…</button></div>'
+    : '<div class="treehint">No folder to browse yet. Start the viewer with a folder (<code>python3 launch.py FOLDER</code>), or open this page on the computer that runs the viewer to choose one.</div>');
+  const b = $('#t-first');
+  if (b) b.onclick = e => { e.currentTarget.blur(); pickFolder(); };
 }
 async function toggleDir(k) {
   const d = S.dirs[k], o = treeOpen();
@@ -670,7 +677,7 @@ async function loadTree(want) {
   const sel = want ? null : h.get('f');
   want = want || h.get('d') || store.get('dir', null);
   const t = await getJSON('/api/tree' + (want ? '?open=' + encodeURIComponent(want) : ''));
-  S.dirs = t.dirs;
+  S.dirs = t.dirs; S.dirs.roots = t.roots.length; S.pick = !!t.pick;
   $('#treebar').classList.toggle('on', !!t.pick);
   const o = treeOpen();                       // show the wanted folder: expand its parents
   if (want) for (const d of S.dirs) {
@@ -686,11 +693,12 @@ async function loadTree(want) {
     else openDir(S.dirs[+r.dataset.k].path);
   };
   el.ondblclick = e => { const r = e.target.closest('.dir'); if (r && hasKids(+r.dataset.k)) toggleDir(+r.dataset.k); };
-  // start in the wanted folder; else in the first folder with frames, but not somewhere deep in the home folder
-  const first = S.dirs.find(d => d.path === want) || S.dirs.find(d => d.n > 0 && !(t.home && under(d.path, t.home)));
+  // start in the wanted folder, else in the first folder with frames
+  const first = S.dirs.find(d => d.path === want) || S.dirs.find(d => d.n > 0);
   renderTree();
   if (first) openDir(first.path, sel);
-  else if (!S.dir) $('#grid').innerHTML = `<p class="treehint">Choose a folder on the left${t.pick ? ', or use <b>Open folder…</b> to browse another one' : ''}.</p>`;
+  else if (!S.dir) $('#grid').innerHTML = `<p class="treehint">${!t.roots.length ? (t.pick ? 'Use <b>Open folder…</b> on the left to choose the folder that holds your frames.' : 'No folder to browse yet.')
+    : `Choose a folder on the left${t.pick ? ', or use <b>Open folder…</b> to browse another one' : ''}.`}</p>`;
 }
 async function postJSON(u, body) {
   const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -700,8 +708,9 @@ async function postJSON(u, body) {
 }
 async function pickFolder() {
   // the server shows the folder dialog (it runs on this computer); without one, type the path
-  const b = $('#t-open');
+  const b = $('#t-open'), b2 = $('#t-first');
   b.disabled = true;
+  if (b2) b2.disabled = true;
   try {
     let [code, j] = await postJSON('/api/root/pick', { start: S.dir || '' });
     if (code === 501) {
@@ -714,11 +723,12 @@ async function pickFolder() {
     const o = treeOpen();
     o.delete('-' + j.root);
     setTreeOpen(o);
-    await loadTree(j.root);
+    await loadTree(j.open || j.root);            // the first folder with frames at or under the chosen one
   } catch (e) {
     toast(e.message, true);
   } finally {
     b.disabled = false;
+    if (b2) b2.disabled = false;
   }
 }
 
@@ -1078,7 +1088,11 @@ function patchGrid(changed) {
     else { el.dataset.k = k; el.classList.remove('sel'); }
     cells.append(el);
   });
-  if (!S.view.length) frag.append(htmlEl(`<p class="note">${S.list.length ? 'No frames match the filter.' : 'No CR3 or JPG files in this folder.'}</p>`));
+  if (!S.view.length) {
+    const row = S.dirs.find(d => d.path === S.dir), deeper = row ? (row.sub || 0) - (row.n || 0) : 0;
+    frag.append(htmlEl(`<p class="note">${S.list.length ? 'No frames match the filter.' : 'No CR3 or JPG files in this folder.' +
+      (deeper > 0 ? ` Its subfolders hold ${deeper}; open one on the left.` : '')}</p>`));
+  }
   const st = g.scrollTop;
   g.replaceChildren(frag);
   if (!changed) return;

@@ -37,7 +37,7 @@ OUT/sheets/burst_N.jpg (contact sheet per burst of >= 3 frames: frame + full-res
 verdict colour; plus OUT/sheets/folder_<dir>_NN.jpg when most bursts are single frames).
 See AF-FIELD-TOOLS.md for validation on the screen raws and the limits.
 """
-import argparse, glob, json, os, sys, time, warnings
+import argparse, glob, json, os, signal, sys, time, warnings
 from concurrent.futures import ProcessPoolExecutor
 # numpy's BLAS (OpenBLAS / MKL) starts one busy-waiting thread per core in every process. The only BLAS
 # call on the per-frame path, the small mask product in field/subject.py, gains nothing from them, and in
@@ -95,6 +95,14 @@ def _work(p):
     except Exception as e:  # keep going; the row records the error
         return dict(file=os.path.basename(p), dir=os.path.basename(os.path.dirname(os.path.abspath(p))),
                     path=os.path.abspath(p), error=f'{type(e).__name__}: {e}')
+
+
+def init_no_sigint(init, *args):
+    """pool initializer for the viewer's pools: ignore SIGINT, then run init(*args). Ctrl-C in a terminal
+    reaches the whole process group; the viewer shuts its pools down itself, so a worker that got the signal
+    would only print a KeyboardInterrupt traceback"""
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    init(*args)
 
 
 def _init_box(tiles, backend=None):

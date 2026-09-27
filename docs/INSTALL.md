@@ -49,7 +49,7 @@ Each run goes through these steps. A step that is already done costs next to not
 - `--host`, `--port` and `--state-dir` are passed to the viewer. `--lan` serves the whole local network (`--host 0.0.0.0`); the default is `127.0.0.1`, this computer only.
 - Options after `--` go to `af_viewer.py` and win over the launcher's choices, for example `python3 launch.py /path/to/cr3s -- --det-mode exact -j 8`.
 
-Without folders on the command line it opens `R52_ROOTS` (separated by `:` on Linux and macOS, `;` on Windows), else `R52_RAWS`, else your home folder. In the page, the *Open folder…* button above the folder tree opens the file manager's folder dialog and adds the folder you pick.
+Without folders on the command line it opens `R52_ROOTS` (separated by `:` on Linux and macOS, `;` on Windows), else `R52_RAWS`, else the folders you opened last time. When there are none, the page asks you to choose a folder: the *Open folder…* button above the folder tree opens the file manager's folder dialog and adds the folder you pick. A folder inside a folder already shown adds nothing new; a folder that contains shown folders replaces them. After you pick a folder, the viewer opens the first folder at or under it that holds frames.
 
 **Background use (Linux and macOS).** `./viewer.sh start [ROOT ...]` runs the same setup through `launch.py` and keeps the viewer running in the background, with a log and a PID file. `./viewer.sh stop`, `restart`, `status` and `log` manage it; `./viewer.sh fg` runs it in the foreground. `./viewer.sh -h` lists its variables.
 

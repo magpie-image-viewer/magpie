@@ -259,8 +259,10 @@ def serve_in_process(timeout=120):
 
 
 def _serve_main(addr, key, ready, ppid):
-    """serve_in_process's child: open the session, report its providers (None: no ncnn session), serve"""
-    import threading, time
+    """serve_in_process's child: open the session, report its providers (None: no ncnn session), serve.
+    It ignores SIGINT: Ctrl-C in a terminal reaches the whole process group, and this daemon ends with its parent"""
+    import signal, threading, time
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
     from multiprocessing.connection import Listener
     for k in ('R52_DET_SERVER', 'R52_DET_AUTHKEY'):
         os.environ.pop(k, None)     # this process is the server, not a client

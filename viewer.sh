@@ -12,7 +12,7 @@
 # start and fg run launch.py first. It picks or creates the Python environment, builds the compiled
 # parts, checks the detector and chooses the best backends (python3 launch.py --help lists
 # LAUNCH_OPTIONS, such as --no-build, --lan and --port). Roots default to R52_ROOTS, else R52_RAWS,
-# else the home folder.
+# else the folders opened last time; with none, the page asks for a folder.
 #
 # Options after "--" go to af_viewer.py, for example: ./viewer.sh start -- --det-mode exact -j 8
 #   or: ./viewer.sh restart -- --box-backend numpy --detector off   (box features in numpy, box-only bands)

@@ -517,7 +517,7 @@ def main():
         argv, passthrough = argv[:i], argv[i + 1:]
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0],
                                  epilog='Options after "--" are passed to af_viewer.py.')
-    ap.add_argument('roots', nargs='*', help='folders with CR3/JPG files (default: R52_ROOTS, else R52_RAWS, else the home folder)')
+    ap.add_argument('roots', nargs='*', help='folders with CR3/JPG files (default: R52_ROOTS, else R52_RAWS, else the folders opened last time)')
     ap.add_argument('--check-only', action='store_true', help='set up and print the summary, do not start the viewer')
     ap.add_argument('--no-install', action='store_true', help='do not create a virtual environment or install packages')
     ap.add_argument('--no-build', action='store_true', help='do not build the compiled parts')
@@ -591,7 +591,7 @@ def main():
     step('7. Start the viewer')
     roots = roots_from(args)
     if not roots:
-        note('no folder given: the viewer browses your home folder; use "Open folder..." in the page for another one')
+        note('no folder given: the viewer shows the folders opened last time, or the page asks you to choose one')
     if not port_free(host, args.port):
         raise SystemExit(f'port {args.port} on {host} is in use: another viewer may be running. Pick another with '
                          f'--port, or stop the other one.')
