@@ -1828,9 +1828,8 @@ function ftCycle(dir) {
   const av = ftAvail(fr), cur = ftEff(fr).t;
   const order = ['af', 'subj', 'trk'].filter(t => av.includes(t));
   const i = order.indexOf(cur);
-  const nx = order.length > 1 ? order[(i + dir + order.length) % order.length] : 'af';
-  V.ft = nx;
-  store.set('ftarget', nx === 'trk' ? '' : nx);
+  const nx = order.length > 1 ? order[(i + dir + order.length) % order.length] : cur;
+  if (order.length > 1) { V.ft = nx; store.set('ftarget', nx === 'trk' ? '' : nx); }   // one target only: keep the wanted one
   const c = zoomTarget(fr);
   V.pend = subjPending(fr) && nx === 'subj' ? fr.file : null;
   if (c) {
@@ -1838,7 +1837,7 @@ function ftCycle(dir) {
     else { V.view.anchor = null; V.view.cx = c[0]; V.view.cy = c[1]; render(); }
   }
   toast(order.length > 1 ? `Follow: ${FT_NAME[nx]} (${order.map(t => FT_NAME[t]).join(', ')})`
-    : `Follow: ${FT_NAME.af}; no ${TK.res && TK.dir === S.dir ? 'subject or tracked box' : 'subject'} on this frame to switch to.`);
+    : `Follow: ${FT_NAME[nx]}; no other target on this frame to switch to.`);
   setRender();
 }
 // the settings buttons: set the follow target without cycling; the zoomed view re-centres on it
