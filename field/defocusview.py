@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Defocus View (proposed): the viewer's "Defocus map" layer. The Defocus Map (field/defocus.py) of the AF box
-plus a margin (or, with a subject selected in the burst, of the selected subject's box plus a small margin), as a colour image of the blur sigma per cell (cells without evidence stay clear) and the sigma
+plus a margin (or, with a subject selected in the burst, of the selected subject's box plus a small margin), gated
+cell by cell (verify) and then grouped into coarse blocks (block_map: the median sigma of the cells that kept one,
+blocks with too little evidence stay clear), as a colour image of the blur sigma per block and the sigma
 grid for the page's readout, which converts sigma to a distance from the focus plane with the thin lens
 (defocus.to_mm) when the Lens Floor (field/lensfloor.py) has a floor for the frame's setting. Display only:
 nothing here feeds a band or a row.
 """
-import io, math
+import io, math, warnings
 
 import numpy as np
 
@@ -18,6 +20,12 @@ RANGE_PX = 28.0         # the Defocus Map measures blur up to about 31 px (its c
                         # 30.5, one blurred with 35 reads nothing), and cells near the limit read at it whatever the true blur. From
                         # here up a cell is "beyond range": its mm is a lower bound, not a distance. (Measured on synthetic edges
                         # with the library's default parameters; R52_9205 has 595 cells at 28-31 px in its AF box)
+BLOCKS_ACROSS = 16      # the block size aims at this many blocks across the region's long side ...
+BLOCK_MIN_PX, BLOCK_MAX_PX = 16, 48    # ... within these full-size px (a 192 px AF box + margin: 24 px blocks, 16 across; a full-frame
+                        # box: 48 px). Measured on R52_9205/9265/9217/9247/9259: the block-to-block spread of the median does not fall with block size
+                        # (about 0.2 in ln sigma from 16 to 48 px), but a block under 24 px holds few cells and over 32 px hides the eye-sized detail
+BLOCK_MIN_CELLS = 3     # a block needs this many gated cells ...
+BLOCK_MIN_FRAC = 0.10   # ... and this fraction of its cells (whichever is more), else it has no evidence
 LO, HI = 0.5, 16.0      # colour scale: log sigma from LO (sharp, blue) to HI px (blurred, red)
 ALPHA = 200
 # colour stops (blue, cyan, green, yellow, red) along log sigma
@@ -105,6 +113,31 @@ def verify(g, sig, step):
     return out, int(keep.sum()), int(ii.size)
 
 
+def block_size(region_long, step):
+    """cells per block side for a region whose long side is region_long full-size px, cells of step px"""
+    px = min(BLOCK_MAX_PX, max(BLOCK_MIN_PX, region_long / BLOCKS_ACROSS))
+    return max(2, int(round(px / step)))
+
+
+def block_map(sig, b):
+    """group the gated cells of sig (NaN: no evidence) into blocks of b x b cells and take the median sigma of the cells
+    that kept one; a block with fewer than max(BLOCK_MIN_CELLS, BLOCK_MIN_FRAC x b^2) such cells is NaN. The median, not a
+    low percentile: a low percentile (p25) drags a defocused frame's blocks toward sharp (R52_9217: block median in the AF box
+    3.8 px at 24 px blocks, p25 1.6 px, the sharp R52_9265 1.5 / 1.0) and reads below the lens floor on a quarter of the blocks;
+    the median keeps the cell scale. Returns a float32 grid of ceil(gh/b) x ceil(gw/b) blocks."""
+    gh, gw = sig.shape
+    bh, bw = -(-gh // b), -(-gw // b)
+    p = np.full((bh * b, bw * b), np.nan, np.float32)
+    p[:gh, :gw] = sig
+    t = p.reshape(bh, b, bw, b).transpose(0, 2, 1, 3).reshape(bh, bw, b * b)
+    cnt = np.isfinite(t).sum(2)
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', RuntimeWarning)
+        v = np.nanmedian(t, axis=2).astype(np.float32)
+    v[cnt < max(BLOCK_MIN_CELLS, BLOCK_MIN_FRAC * b * b)] = np.nan
+    return v
+
+
 def region(box, W, H, margin=MARGIN):
     x0, y0, x1, y1 = box
     m = margin * max(x1 - x0, y1 - y0)
@@ -113,7 +146,7 @@ def region(box, W, H, margin=MARGIN):
 
 
 def colour_png(sig):
-    """RGBA PNG (one px per cell) of sigma (NaN: clear)"""
+    """RGBA PNG (one px per block) of sigma (NaN: clear)"""
     from PIL import Image
     ok = np.isfinite(sig) & (sig > 0)
     t = np.zeros(sig.shape, np.float64)
@@ -127,8 +160,9 @@ def colour_png(sig):
 
 
 def compute(jpg, box, margin=MARGIN, max_px=MAX_PX):
-    """the layer of one frame: dict(rect, step, sc, gw, gh, sigma (bytes: row-major little-endian uint16 in 0.01 px,
-    0 where there is no evidence), png (bytes), box_p50, cells, ms) or dict(error) when it cannot be made. box: the AF
+    """the layer of one frame: dict(rect, step (block size, full-size px), sc, gw, gh, sigma (bytes: row-major little-endian uint16 in 0.01 px,
+    0 where there is no evidence), png (bytes), box_p50 (median of the blocks centred in the box), cells (of those, the blocks
+    with evidence), blocks, cell_px (the Defocus Map's cell), dropped (cells the gate removed), ms) or dict(error) when it cannot be made. box: the AF
     box (or the selected subject's box) in image px; margin: the region around it, in units of its long side; max_px:
     larger regions are decoded at scale 2 (None: always at full size)"""
     import time
@@ -149,18 +183,23 @@ def compute(jpg, box, margin=MARGIN, max_px=MAX_PX):
     sig, kept, checked = verify(g, sig, defocus.STEP)   # cells without a real edge of that blur around them: no evidence
     if sc != 1:
         sig = sig * np.float32(sc)
-    step = defocus.STEP * sc                        # cell size in full-size px
+    b = block_size(max(R[2] - R[0], R[3] - R[1]), defocus.STEP * sc)
+    sig = block_map(sig, b)                         # coarse blocks: the median of the gated cells in each
+    step = defocus.STEP * sc * b                    # block size in full-size px
     gh, gw = sig.shape
     x0, y0, x1, y1 = box
-    inner = sig[max(0, int((y0 - R[1]) // step)):max(0, int((y1 - R[1]) // step)),
-                max(0, int((x0 - R[0]) // step)):max(0, int((x1 - R[0]) // step))]
+    ci = R[1] + (np.arange(gh) + 0.5) * step        # block centres in image px
+    cj = R[0] + (np.arange(gw) + 0.5) * step
+    sel = ((ci >= y0) & (ci <= y1))[:, None] & ((cj >= x0) & (cj <= x1))[None, :]
+    inner = sig[sel]
+    blocks = int(sel.sum())
     inner = inner[np.isfinite(inner) & (inner > 0)]
     ok = np.isfinite(sig) & (sig > 0)
     q = np.zeros(sig.shape, '<u2')                  # sigma in 0.01 px, 0 = no evidence
     q[ok] = np.clip(np.round(sig[ok] * 100.0), 1, 65535).astype('<u2')
     return dict(rect=[R[0], R[1], R[0] + gw * step, R[1] + gh * step], step=step, sc=sc, gw=gw, gh=gh, sigma=q.tobytes(),
                 png=colour_png(sig), box_p50=round(float(np.median(inner)), 3) if inner.size else None,
-                cells=int(inner.size), dropped=checked - kept, noise=round(float(info['noise_sigma']), 3), lo=LO, hi=HI,
+                cells=int(inner.size), blocks=blocks, cell_px=defocus.STEP * sc, dropped=checked - kept, noise=round(float(info['noise_sigma']), 3), lo=LO, hi=HI,
                 ms=round(1e3 * (time.perf_counter() - t0), 1))
 
 
