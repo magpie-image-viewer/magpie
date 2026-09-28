@@ -184,8 +184,9 @@ def _subj_crop(sbox, W, H):
 def source_versions():
     """{source: version string} of the subject sources' current code (journal rows older than this re-run)"""
     from field import subject_cpu
-    # YOLO and Hybrid carry the Camera finder's version too: its mask is their occluder-exclusion reference
-    cv = f'.{subject_cpu.CAMERA_V}' if subject_cpu.EXCLUDE else ''
+    # YOLO carries the Camera finder's version while its mask is the occluder-exclusion reference (exclusion and
+    # rejection on); Hybrid always does: its mask is built from the Camera finder's region mask
+    cv = f'.{subject_cpu.CAMERA_V}' if subject_cpu.exclusion_live() else ''
     sv = subject_cpu.sm_version()           # SM_V, and whether occluder rejection is on
     return {'camera': f'{subject_cpu.CAMERA_V}.{sv}',
             'yolo': f'{subject.MODEL_V}{cv}.{sv}',
@@ -253,10 +254,11 @@ def subject_sources(jpg, box, prev_box, W, H, frozen=False, sources=focus_abs.SO
         except Exception:
             todo = [s for s in todo if s == 'camera']
         t['yolo'] = time.perf_counter() - t0
-    # the Camera mask is also the reference of the YOLO / Hybrid occluder exclusion (subject_cpu.source_exclusion),
-    # so the Camera finder runs whenever YOLO or Hybrid does (its features are only stored when requested)
+    # with occluder rejection on, the Camera mask is also the reference of the YOLO / Hybrid occluder exclusion
+    # (subject_cpu.source_exclusion), so the Camera finder then runs whenever YOLO does (its features are only
+    # stored when requested); without rejection a YOLO-only job skips it
     # Hybrid h2 needs the Camera finder's region mask (subject_cpu.hybrid), so the finder always runs with it
-    need_cam = 'camera' in todo or 'hybrid' in todo or (subject_cpu.EXCLUDE and cam_mask is None
+    need_cam = 'camera' in todo or 'hybrid' in todo or (subject_cpu.exclusion_live() and cam_mask is None
                                                         and 'camera' in avail and 'yolo' in todo)
     if need_cam:
         t0 = time.perf_counter()
