@@ -55,7 +55,7 @@ Every algorithm has a two-word name. Names marked *(proposed)* are new and not y
 | Burst Grouping | `field/burst.py` `group` | Splits a folder into bursts: a new burst after a gap over 0.3 s, a new folder, or a change of drive or Servo settings. | `burst`, `i`, `t_ms`; everything burst-wise below; burst headers and the filmstrip. |
 | Burst Normalisation | `burst.focus_scores`, `burst.verdicts` | Edge Steepness at one contrast floor per burst, divided by the burst's 75th percentile (`es_rel`), with fallbacks to optics, style or folder references; the old burst-relative verdict. | `es`, `es_ref`, `es_rel`, `verdict`; the AF panel's "Old" rows; `es` feeds the Fusion Score. |
 | Box Behaviour *(proposed)* | `burst.box_geometry`, `burst.box_behaviour` | Head or body box, jumps, head/body flips and frozen boxes along the burst. | `box_kind`, `jump`, `kind_flip`, `frozen`; the AF panel, the "Frozen box" filter. |
-| Focus Distance *(proposed)* | `burst.focus_distance` | The lens focus distance that belongs to each image (the tag lags by 2.5 frames), depth of field, and focus hunting. | `fd_img`, `dof_mm`, `fd_rev`; the focus-distance trace of the filmstrip. |
+| Focus Distance *(proposed)* | `burst.focus_distance` | The lens focus distance that belongs to each image (the tag lags by 2.5 frames), depth of field, and focus hunting. | `fd_img`, `dof_mm`, `fd_rev`; the focus-distance trace over the filmstrip bars (solid on `fd_img`, dashed where it falls back to the `fd_mm` tag). |
 | Burst Ranking *(proposed)* | `af_viewer.py` scoring (`rank`, `n_ranked`) | Ranks frames by the active band's p within each burst; *wrong part sharp* frames rank last. | The ★ / ☆ marks, "Best of each burst" and "Top 3 of each burst" filters. |
 
 ### Display only
