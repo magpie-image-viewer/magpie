@@ -16,13 +16,16 @@ Two trackers, chosen by the nn flag (the viewer's Neural networks setting):
                       a scale change, and moving with the background (phase correlation of consecutive
                       frames), so the box does not slide onto a background a panning camera sweeps past.
                       The template follows the subject's look (blended with the seed patch). A weak match is
-                      coasted along the last motion; MAX_COAST coasted frames in a row end the track.
+                      coasted along the last motion; MAX_COAST coasted frames in a row end the track, and
+                      so does a prediction that runs mostly out of the frame with nothing holding the subject
+                      (it has left the frame).
   combined (nn True)  the YOLO detector (field/subject.py) first, on a region around the prediction and the
                       classic match: the detection that best matches them (overlap, centre distance, class,
                       size) becomes the tracked box and re-anchors the template and its weights (the
                       detection's segmentation mask). When no detection matches, a strong classic match that
                       does not move with the background stands; otherwise the frame is coasted and the next
-                      detector search is wider.
+                      detector search is wider. After the track ends, a sure detection of the subject's
+                      class near its last box takes it up again.
 
 No GPU is needed: the classic tracker is CPU C++, the detector uses field/subject.py's backends with their CPU
 fallback. Display only: nothing here changes a stored row, a band or a cache.
@@ -57,7 +60,12 @@ V_KEEP = 0.5                # velocity update: share of the old velocity kept
 DET_GATE = 0.25             # detection accepted with IoU >= this against the reference box ...
 DET_DIST = 0.6              # ... or its centre within this share of the reference box's long side
 DET_SIZE = (0.4, 2.5)       # ... and its area within these ratios of the previous box's area
-VERSION = 't2'
+VIS_OUT = 0.5               # prediction with less than this share inside the frame: the subject is leaving it ...
+NCC_STAY = 0.8              # ... unless a detection or an NCC match at least this strong still holds it
+REACQ_CONF = 0.65           # a lost subject is taken up again by a detection of its class at least this sure,
+REACQ_GROW = 2              # in a region around its last box grown by DET_GROW x box side x (this + frames lost)
+MIN_SIDE = 32               # smallest seed box side, full-res px (4 px at the 1/SC tracking scale)
+VERSION = 't3'
 
 _lib = None
 _state = None
@@ -115,6 +123,15 @@ def _shift(b, dx, dy):
 
 def _clip(b, W, H):
     return (max(0.0, b[0]), max(0.0, b[1]), min(float(W), b[2]), min(float(H), b[3]))
+
+
+def _vis(b, W, H):
+    """the share of box b's area that lies inside the W x H frame (0 for an empty box)"""
+    a = (b[2] - b[0]) * (b[3] - b[1])
+    if not a > 0:
+        return 0.0
+    ix = max(0.0, min(float(W), b[2]) - max(0.0, b[0])) * max(0.0, min(float(H), b[3]) - max(0.0, b[1]))
+    return ix / a
 
 
 def _resize(a, w, h, mode='bilinear'):
@@ -244,6 +261,16 @@ class _Track:
         self.area0 = max(1.0, (self.box[2] - self.box[0]) * (self.box[3] - self.box[1]))
         self.coast = 0
         self.rel = 1.0                  # running mean of |subject motion - background motion| / box side
+        self.state = None               # None while tracking; 'out' (left the frame) or 'lost' (not found)
+        self.gone = 0                   # frames since the track went out or lost
+
+    def restart(self, g, box, mask):
+        """take the subject up again at box (a re-acquiring detection): new template, no motion"""
+        self.box = tuple(float(v) for v in box)
+        self.v = (0.0, 0.0)
+        self.tpl, _ = _patch(g, box)
+        self.wgt = _weights(mask, self.tpl.shape)
+        self.coast, self.rel, self.state, self.gone = 0, 1.0, None, 0
 
     def update_template(self, g, box, mask=None):
         p, _ = _patch(g, box)
@@ -289,6 +316,7 @@ def _step(tr, g, jpg, W, H, nn, ms, bg=None):
     bw, bh = tr.box[2] - tr.box[0], tr.box[3] - tr.box[1]
     pred = _shift(tr.box, *tr.v)
     pcx, pcy = _c(pred)
+    vis = _vis(pred, W, H)
     t0 = time.perf_counter()
     m = _ncc(tr, g, pcx, pcy, bw, bh, bg)
     ms['ncc'] = ms.get('ncc', 0) + 1e3 * (time.perf_counter() - t0)
@@ -296,7 +324,7 @@ def _step(tr, g, jpg, W, H, nn, ms, bg=None):
     if m is not None:
         s = m['scale']
         nw, nh = bw * s, bh * s
-        a = math.sqrt(nw * nh / tr.area0)       # the box stays within SIZE_LIM of the seed box's size
+        a = max(1e-9, math.sqrt(max(0.0, nw * nh) / tr.area0))  # the box stays within SIZE_LIM of the seed's size
         if not SIZE_LIM[0] <= a <= SIZE_LIM[1]:
             k = min(max(a, SIZE_LIM[0]), SIZE_LIM[1]) / a
             nw, nh = nw * k, nh * k
@@ -304,7 +332,8 @@ def _step(tr, g, jpg, W, H, nn, ms, bg=None):
         ncc_box = _clip((cx - nw / 2, cy - nh / 2, cx + nw / 2, cy + nh / 2), W, H)
     score = m['score'] if m else -2.0
     res = dict(ncc=score, second=m['second'] if m else -2.0, ncc_box=ncc_box, conf=None, cls=None,
-               with_bg=bool(m and m['with_bg']), bg=None if bg is None else (round(bg[0]), round(bg[1])))
+               with_bg=bool(m and m['with_bg']), bg=None if bg is None else (round(bg[0]), round(bg[1])),
+               vis=round(vis, 3))
     new, how, mask = None, None, None
     if nn:
         refs = [pred] + ([ncc_box] if ncc_box is not None and score >= NCC_OK else [])
@@ -329,6 +358,12 @@ def _step(tr, g, jpg, W, H, nn, ms, bg=None):
         if best is not None:
             new, how, mask = tuple(best['box']), 'yolo', best.get('mask')
             res.update(conf=float(best['conf']), cls=int(best['cls']))
+    if new is None and vis < VIS_OUT and score < NCC_STAY:
+        # the prediction runs mostly out of the frame and nothing in the frame holds the subject: it has
+        # left the frame. A weaker NCC match there sits on the background where the subject was.
+        tr.state = 'out'
+        res.update(box=None, how='out')
+        return res
     if new is None and ncc_box is not None:
         # the NCC fallback: with the detector on it must be a strong match that does not move with the
         # background (else coast and search wider next frame); alone, a weak match is taken unless it
@@ -338,21 +373,47 @@ def _step(tr, g, jpg, W, H, nn, ms, bg=None):
         if ok:
             new, how = ncc_box, 'ncc'
     if new is None:
+        if vis < VIS_OUT:                       # nothing to coast on inside the frame
+            tr.state = 'out'
+            res.update(box=None, how='out')
+            return res
         tr.coast += 1
         if tr.coast > MAX_COAST:
+            tr.state = 'lost'
             res.update(box=None, how='lost')
             return res
-        new, how = _clip(pred, W, H), 'coast'
+        # coast on the prediction: the track keeps the whole predicted box (so its size does not shrink at
+        # the frame edge), the result is its part inside the frame (at least VIS_OUT of it, see above)
         tr.v = (tr.v[0] * 0.9, tr.v[1] * 0.9)
+        tr.box = tuple(float(v) for v in pred)
+        res.update(box=tuple(int(round(v)) for v in _clip(pred, W, H)), how='coast')
+        return res
     else:
         tr.coast = 0
         (ox, oy), (nx, ny) = _c(tr.box), _c(new)
         tr.v = (V_KEEP * tr.v[0] + (1 - V_KEEP) * (nx - ox), V_KEEP * tr.v[1] + (1 - V_KEEP) * (ny - oy))
-    if how != 'coast':
-        tr.update_template(g, new, mask)
+    tr.update_template(g, new, mask)
     tr.box = tuple(float(v) for v in new)
     res.update(box=tuple(int(round(v)) for v in new), how=how)
     return res
+
+
+def _reacquire(tr, jpg, W, H, ms):
+    """a lost subject (combined tracker): the surest detection of the subject's class, at least REACQ_CONF sure
+    and of about its last size (DET_SIZE), in a region around its last box that grows with every frame it has
+    been gone (a whole-frame pass at the detector's input size misses small subjects and finds false ones)
+    -> the detection dict or None"""
+    tr.gone += 1
+    b = tr.box
+    g_ = DET_GROW * (REACQ_GROW + tr.gone) * max(b[2] - b[0], b[3] - b[1])
+    R = _clip((b[0] - g_, b[1] - g_, b[2] + g_, b[3] + g_), W, H)
+    t0 = time.perf_counter()
+    dets = detections(jpg, R) if R[2] > R[0] and R[3] > R[1] else []
+    ms['det'] = ms.get('det', 0) + 1e3 * (time.perf_counter() - t0)
+    a0 = max(1.0, (b[2] - b[0]) * (b[3] - b[1]))
+    ok = [d for d in dets if d['conf'] >= REACQ_CONF and (tr.cls is None or int(d['cls']) == tr.cls)
+          and DET_SIZE[0] <= (d['box'][2] - d['box'][0]) * (d['box'][3] - d['box'][1]) / a0 <= DET_SIZE[1]]
+    return max(ok, key=lambda d: d['conf']) if ok else None
 
 
 def _grey(jpg):
@@ -364,13 +425,24 @@ def track(read, n, seed_i, seed_box, nn=True, seed_mask=None, seed_cls=None):
     read(i) -> (jpeg bytes, W, H): the frame's full-size embedded JPEG (field/cr3.read_cr3).
     nn: combined tracker (YOLO association, classic fallback); False: classic only.
     seed_mask: bool mask covering seed_box (e.g. a YOLO segmentation mask), else the CPU finder's mask.
-    -> list of n dicts: box (ints or None), how (seed / yolo / ncc / coast / lost), ncc, second, conf, cls, ms"""
+    The track ends when the subject leaves the frame (how 'out': the prediction runs mostly out of the frame
+    and nothing inside holds the subject) or is not found for MAX_COAST frames in a row ('lost'); those frames
+    have no box. The combined tracker takes the subject up again ('reacquired') when a whole-frame detection
+    of its class is sure enough (REACQ_CONF) and about its last size; the classic tracker stays out or lost.
+    -> list of n dicts: box (ints or None), how (seed / yolo / ncc / coast / out / lost / reacquired), ncc,
+    second, conf, cls, vis (share of the prediction inside the frame), ms"""
     if _load() is None:
         raise Unavailable(_state)
     out = [None] * n
     t0 = time.perf_counter()
     jpg, W, H = read(seed_i)
     t1 = time.perf_counter()
+    seed_box = tuple(float(v) for v in seed_box)
+    if not all(math.isfinite(v) for v in seed_box):
+        raise ValueError('the seed box is not finite')
+    seed_box = _clip(seed_box, W, H)
+    if seed_box[2] - seed_box[0] < MIN_SIDE or seed_box[3] - seed_box[1] < MIN_SIDE:
+        raise ValueError(f'the seed box is under {MIN_SIDE} px a side inside the frame')
     g0 = _grey(jpg)
     t2 = time.perf_counter()
     if seed_mask is None:
@@ -393,14 +465,28 @@ def track(read, n, seed_i, seed_box, nn=True, seed_mask=None, seed_cls=None):
         tr = _Track(g0, seed_box, seed_mask, seed_cls)
         gp = g0
         for i in rng:
+            if tr.state is not None and not nn:     # the classic tracker does not take a subject up again
+                out[i] = dict(box=None, how=tr.state, ncc=None, second=None, conf=None, cls=None, ms={})
+                continue
             ta = time.perf_counter()
             jpg, W, H = read(i)
             tb = time.perf_counter()
-            g = _grey(jpg)
-            ms = dict(read=1e3 * (tb - ta), decode=1e3 * (time.perf_counter() - tb))
-            if tr.coast > MAX_COAST:
-                out[i] = dict(box=None, how='lost', ncc=None, second=None, conf=None, cls=None, ms=ms)
+            ms = dict(read=1e3 * (tb - ta))
+            if tr.state is not None:
+                d = _reacquire(tr, jpg, W, H, ms)
+                if d is None:
+                    out[i] = dict(box=None, how=tr.state, ncc=None, second=None, conf=None, cls=None, ms=ms)
+                    continue
+                tb = time.perf_counter()
+                g = _grey(jpg)
+                ms['decode'] = 1e3 * (time.perf_counter() - tb)
+                tr.restart(g, d['box'], d.get('mask'))
+                gp = g
+                out[i] = dict(box=tuple(int(round(v)) for v in d['box']), how='reacquired', ncc=None, second=None,
+                              conf=float(d['conf']), cls=int(d['cls']), ms=ms)
                 continue
+            g = _grey(jpg)
+            ms['decode'] = 1e3 * (time.perf_counter() - tb)
             t0 = time.perf_counter()
             bg = bg_shift(gp, g)
             ms['bg'] = 1e3 * (time.perf_counter() - t0)

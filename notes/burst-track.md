@@ -26,6 +26,9 @@ frames where the camera's AF box slipped off the subject can be told apart from 
       frames, and this prior applies only once the subject has moved against the background.
   - The template is updated each frame: 50 % new patch, 10 % seed patch, 40 % previous template.
   - A weak match (under 0.30) coasts on the prediction. After 5 coasted frames in a row the track is lost.
+  - The subject has left the frame when the constant-velocity prediction lies less than half inside the frame
+    and nothing inside the frame holds the subject (no matching detection, no NCC match of at least 0.8).
+    The track then ends there ('out'). The frames after it have no box, so they are not measured.
 - **Combined** (`nn=True`).
   - The primary tracker associates YOLO detections (`field/subject._run_region`) in a region around the
     prediction and the NCC match.
@@ -34,6 +37,11 @@ frames where the camera's AF box slipped off the subject can be told apart from 
   - The classic NCC match is the fallback. It is taken only when it is strong (at least 0.45) and does not move
     with the background.
   - Otherwise the tracker coasts. Each coasted frame widens the next detector search and the gating distance.
+  - After the track goes out or lost, each later frame runs the detector on a region around the last box that
+    grows with every frame. A detection of the seed's class with confidence at least 0.65 and about the last
+    box's size takes the subject up again ('reacquired', with a new template). The classic tracker does not
+    re-acquire: its template scores 0.8-0.86 on the background of any frame, as high as on a returning
+    subject, so it stays out or lost.
 - The seed mask comes from the YOLO detection that matches the seed box (IoU at least 0.5), else from the CPU
   subject finder (`subject_cpu.camera`).
 
@@ -55,10 +63,10 @@ On the AF box itself it reproduces the stored merged p to about 0.002.
   as numbered yellow boxes.
 - Drag a box, or click inside a candidate (the smallest one under the point). Esc cancels.
 - `POST /api/track {p, box}` tracks through the frame's burst, forward and backward, and measures every
-  tracked box. The reply holds, per frame: the box, how it was found (seed, yolo, ncc, coast, lost), the merged
-  p and band, the library p, the stored AF-box band and merged p, and the share of the AF box that lies inside
-  the tracked box. The server keeps the last 8 results in memory, keyed by the frames' signatures, the seed box,
-  the NN setting and the tracker version. Nothing is written to a row, a cache or the ratings.
+  tracked box. The reply holds, per frame: the box, how it was found (seed, yolo, ncc, coast, out, lost,
+  reacquired), the merged p and band, the library p, the stored AF-box band and merged p, and the share of the
+  AF box that lies inside the tracked box. The server keeps the last 8 results in memory, keyed by the frames'
+  signatures, the seed box, the NN setting and the tracker version. Nothing is written to a row, a cache or the ratings.
 - The page draws the tracked box in magenta on every frame of the burst (dashed where the tracker coasted).
   The HUD and a "Burst track" block in the AF panel show its result next to the AF-box band. With scores
   hidden, only the box and how it was found are shown.
@@ -145,6 +153,22 @@ API on 2026-09-28:
 | MixFormerV2 | MCG-NJU/MixFormerV2 | MIT | distilled ViT tracker, has a CPU-real-time small variant |
 
 The model weights may carry their own terms, separate from the code licence. Check them before shipping.
+
+## Subject leaving the frame (tracker version t3)
+
+The user's burst field0925 R52_4151..R52_4173 (23 frames): a perched bird dives and leaves the frame at the
+bottom edge at R52_4167. Before t3 both trackers kept an NCC box on the soft background at the bottom edge for
+the last seven frames (NCC 0.54-0.97, because the template updates had drifted towards the background), and
+those boxes were measured. The prediction for R52_4167 lies wholly outside the frame (0 % inside) in both
+modes, so t3 ends the track there: R52_4167..R52_4173 are 'out', with no box and no band. All other frames are
+unchanged. The crow burst park1 R52_3242..R52_3280 is unchanged in both modes, including the brief detector
+misses at R52_3269..R52_3272 (the prediction is fully inside the frame there, so the coast and NCC path still
+carries the crow).
+
+A synthetic check replaced seven crow frames with bird-free frames of the other burst. The combined tracker
+coasted five frames, went lost, and took the crow up again at R52_3271, on the crow. A whole-frame detector pass
+for re-acquisition was tried first and rejected: at the 640 px input it missed the small, blurred crow and
+reported bins and grass as birds at confidence up to 0.6.
 
 ## Open points
 
