@@ -82,7 +82,7 @@ See [DETECTOR.md](DETECTOR.md) for the setup.
 
 | Variable | Meaning | Default |
 |---|---|---|
-| `R52_DEFOCUS_CUE` | `0` or `off`: the Camera subject finder runs without the Defocus Cue (colour alone). In the viewer it sets the default of the *Defocus Cue* setting; once the setting is saved in `config.json` (`defocus_cue`), the setting wins. `af_field.py` follows the variable. | on |
+| `R52_DEFOCUS_CUE` | `1` or `on`: the Camera subject finder runs with the Defocus Cue (proposed; unset: colour alone). In the viewer it sets the default of the *Defocus Cue* setting; once the setting is saved in `config.json` (`defocus_cue`), the setting wins. `af_field.py` follows the variable. | off |
 | `R52_CRAWL_DFX` | `1` or `on`: the Crawl Tracker also uses the Defocus Cue in its crawls (only while the Camera finder's Defocus Cue is on). Measured worse on the test bursts, so off by default. | off |
 | `R52_DETECTOR` | `on` or `off`, the same as the `--detector` option. | `on` |
 | `R52_SUBJECT` | `0` turns the detector off. | |

@@ -171,7 +171,9 @@ coasted five frames, went lost, and took the crow up again at R52_3271, on the c
 for re-acquisition was tried first and rejected: at the 640 px input it missed the small, blurred crow and
 reported bins and grass as birds at confidence up to 0.6.
 
-## Crawl Tracker (tracker version t4, proposed)
+## Crawl Tracker (tracker version t4, proposed, parked)
+
+Parked (settings-tidy): the code stays in `field/track.py`, but the viewer's K cycle offers the Crawl Tracker only while the experimental *Crawl Tracker* option (Settings, Experimental, off by default, kept in the browser) is on. The server still accepts `tracker: crawl`.
 
 Goal: a tracker without a neural network that follows the subject as well as the Detector Tracker, by reusing
 the Region Crawler. It is tracker `crawl` in `field/track.py`, on top of a new library call `sharp_crawl_at`
