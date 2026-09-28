@@ -66,6 +66,7 @@ None of these change a stored row, a band or a cache version.
 |---|---|---|---|
 | Focus Map | `field/focusmap.py` | Measures every 512 px chunk of the whole frame like an AF box: Detail Contrast p with the library, else the `fa2` box p of Absolute Focus. | The Focus map overlay (G). |
 | Reference Swatches | `field/blurscale.py` (`swatch_png`, `snapshot`); the grade limits are the Blur Scale (`LIMITS_PX`) | A sharp crop of the shoot (or a pattern) blurred with a disc of each Blur Scale grade's size, plus the focus miss each grade means. | The blur-scale panel (R). |
+| Noise Matching *(proposed)* | `field/blurscale.py` (`noise_model`, `frame_noise`, `add_noise`); `BlurScale.swatch` in `af_viewer.py` | Adds the noise of the frame on screen to each Reference Swatch after the blur: strength from `fa_sn`, grain from the noise spectrum of flat tiles near the AF box, a level curve over brightness, minus the reference noise the blur kept (spectral subtraction). | The blur-scale swatches (display only). |
 | Library View | `field/libview.py` (library `sharp_measure_debug_u8`) | Shows what the sharpness library sees in the AF box or the subject: grain, noise blocks, tiles, edges, outline points, and the terms of each score. | The library view panel. |
 | Tone Match | `field/rawcrop.py` `grey`, `tone_curve` | Demosaics the RAW window (Malvar-He-Cutler), converts it to linear luma and maps it onto the embedded JPEG's grey levels with a tone curve fitted on the frame itself. | The library view's RAW decode; the Bayer Denoiser's output levels. |
 | Bayer Denoiser | `field/denoise.py`, library `sharp_raw_denoise_grey` | Cross-channel Wiener denoiser on the RAW Bayer window of the analysed region. | The denoised RAW panel of the library view. |
@@ -161,6 +162,8 @@ flowchart LR
   TT -.-> TB
   JPEG -.-> RS["Reference Swatches"]
   RS -.-> SW(["Blur-scale swatches"])
+  JPEG -.-> NM["Noise Matching"]
+  NM -.-> RS
   RAW -.-> TM["Tone Match"] -.-> LV(["Library view panels"])
   RAW -.-> BD["Bayer Denoiser"] -.-> LV
   TM -.-> BD
@@ -198,6 +201,7 @@ flowchart LR
 | Burst Ranking | Always on; follows the active rating mode and source. | – |
 | Focus Map | Focus map button or G; computed on demand. | Without the library: the `numpy` fallback with the `fa2` box p (slower, another scale). |
 | Reference Swatches | Blur-scale panel (R): reference `blur_source` (`auto`: a sharp frame of the folder; `pattern`), `blur_pattern`, per-folder `blur_ref`; `blur_limits` in `config.json` overrides the grade limits. | – |
+| Noise Matching | Settings, Rating: *Reference noise* Matched (default) / Clean; `blur_noise` in `config.json` (`POST /api/scale/config {noise}`). Pattern references get no noise. | Clean swatches (blurred reference only). |
 | Library View | Library view panel; needs r52-sharplib with the debug API. | Unavailable (the page says why). |
 | Tone Match | The library view's JPEG / RAW decode switch (RAW). | Not a CR3 or no RAW decoder: the reply says why and stays on the JPEG. |
 | Bayer Denoiser | Setting *Denoised RAW panel* (experimental, saved in the browser, default off); needs r52-sharplib with the denoiser and a RAW decoder. | No denoised panel; the page says why. |
