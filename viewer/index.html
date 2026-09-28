@@ -930,8 +930,8 @@ function taPoll(d, n) {
       for (const k of new Set([...old, ...Object.keys(b)]))
         for (const f of S.frames.values()) if (String(f.burst) === k) ch.add(f.file);
       SJ.clear(); lvUpdate(true); projectAll();
-      S.view = viewOf();
-      patchGrid(ch); render(); afPanel(curFrame());
+      const prevSel = viewRefresh();
+      patchGrid(ch); viewSettle(prevSel); render(); afPanel(curFrame());
       if (S.mode === 'view') stripRender(true);   // the strip items hold bands and P(sharp) of the old evaluation
     }
     TA.pending = !!ta.pending;
@@ -1034,12 +1034,16 @@ function applyDelta(r) {
     if (changed.has(selFile)) drawPreview(); else renderInfo(curFrame());
     updateStatus();
     if (S.mode === 'view') {
-      if (changed.has(selFile)) { afPanel(curFrame()); render(); }
-      stripLayout();
-      if (stripOff !== null && k >= 0) FS.scroll = FS.xs[k] - stripOff;
-      stripRender(true);
+      if (k < 0) closeViewer();                    // the view emptied: no stale frame stays open
+      else {
+        if (changed.has(selFile)) { afPanel(curFrame()); render(); }
+        stripLayout();
+        if (stripOff !== null) FS.scroll = FS.xs[k] - stripOff;
+        stripRender(true);
+      }
     }
   }
+  hudRefresh();
   asKick();
 }
 // filters that select by focus band or rank: disabled while the scores are hidden, so blind rating stays blind
@@ -1359,8 +1363,35 @@ function patchGrid(changed) {
   if (a) g.scrollTop += a.getBoundingClientRect().top - g.getBoundingClientRect().top - anchor[1];
 }
 function cellEl(k) { return $(`#grid .cell[data-k="${k}"]`); }
+// the view list was rebuilt (viewOf) while a frame may be selected: keep the selected file, else the nearest index,
+// -1 when the view is empty. Returns the file that was selected before, for viewSettle.
+function viewRefresh() {
+  const prev = S.view[S.sel]?.file || '';
+  S.view = viewOf();
+  let k = prev ? S.view.findIndex(f => f.file === prev) : -1;
+  if (k < 0 && S.view.length) k = Math.min(Math.max(S.sel, 0), S.view.length - 1);
+  S.sel = k;
+  return prev;
+}
+// after the grid was patched: sync the selection mark, the preview and the viewer with S.sel, refresh the HUD
+function viewSettle(prev) {
+  document.querySelectorAll('#grid .cell.sel').forEach(e => e.classList.remove('sel'));
+  cellEl(S.sel)?.classList.add('sel');
+  const now = S.view[S.sel]?.file || '';
+  if (now !== prev) {
+    if (now) history.replaceState(null, '', '#d=' + encodeURIComponent(S.dir) + '&f=' + encodeURIComponent(now));
+    drawPreview(); updateStatus();
+    if (S.mode === 'view') { if (now) showFrame(); else closeViewer(); }
+  }
+  hudRefresh();
+}
 function select(k, scroll) {
-  if (k < 0 || k >= S.view.length) { S.sel = -1; drawPreview(); updateStatus(); return; }
+  if (k < 0 || k >= S.view.length) {
+    cellEl(S.sel)?.classList.remove('sel');
+    S.sel = -1; drawPreview(); updateStatus();
+    if (S.mode === 'view') closeViewer();          // nothing to show: the viewer does not stay open on a stale frame
+    return;
+  }
   cellEl(S.sel)?.classList.remove('sel');
   S.sel = k;
   const el = cellEl(k);
@@ -1369,7 +1400,7 @@ function select(k, scroll) {
   history.replaceState(null, '', '#d=' + encodeURIComponent(S.dir) + '&f=' + encodeURIComponent(S.view[k].file));
   drawPreview();
   updateStatus();
-  if (S.mode === 'view') showFrame();
+  if (S.mode === 'view') { showFrame(); hudRefresh(); }
 }
 function cols() {
   const cells = [...document.querySelectorAll('#grid .cell')];
@@ -2266,7 +2297,7 @@ function render() {
   // after a frame switch V.bmp still holds the previous frame until the new preview is decoded; a render in that gap
   // (the new frame's subject data arriving, a background update) would draw the old picture at the new frame's view,
   // re-centred on its AF box when zoomed: a visible jolt before the new picture lands. Keep the canvas as it is.
-  if (V.bmp && V.bmpKey !== fr.file) return;
+  if (V.bmp && V.bmpKey !== fr.file) { hudRefresh(); return; }
   syncView(fr);
   fmUpdate(fr);
   tkUpdate(fr);
@@ -2274,16 +2305,21 @@ function render() {
   drawFrame($('#vcanvas'), V.bmp, fr, V.view,
     { lib: lvOn || fmOn ? (ctx, z) => { if (lvOn) lvDrawOn(ctx, z); if (fmOn) fmDrawOn(ctx, z); } : null,
       over: (ctx, g) => tkDrawOver(ctx, g, fr) });
+  hudRefresh(fr);
+  $('#stage').classList.toggle('zoomed', !V.view.fit);
+  $('#vcanvas').style.cursor = TK.sel ? 'crosshair' : '';
+}
+// the frame line: written from the selected frame every time, also when render() keeps the previous bitmap
+function hudRefresh(fr = curFrame()) {
+  const hud = $('#hud');
+  if (!fr || !V.view || S.mode !== 'view') { if (!fr) hud.innerHTML = ''; return; }
   const W = fr.img_w || V.bmp?.width || 1;
-  const dpr = window.devicePixelRatio || 1;
   const pc = Math.round(100 * V.view.z);
-  $('#hud').innerHTML = `<b>${esc(fr.file)}</b>  <span class="z">${V.view.fit ? 'fit' : ''} ${pc}%</span>` +
+  hud.innerHTML = `<b>${esc(fr.file)}</b>  <span class="z">${V.view.fit ? 'fit' : ''} ${pc}%</span>` +
     `${V.view.z > (V.bmp ? V.bmp.width / W : 1) * 1.05 && !V.full ? ' · preview res' : ''}` +
     `${S.sel >= 0 ? `  ·  ${S.sel + 1}/${S.view.length}` : ''}${ftHud(fr)}` +
     `  ·  <span style="color:${SRC_COL[S.src]}">${esc(modeName())}</span>` + fmHud(fr) + dfHud(fr) + tkHud(fr) + (asHud() ? `  ·  <span style="color:${TK_COL}">${asHud()}</span>` : '') +
     `${copiedTo(fr.file) ? `  ·  <span class="cpd">copied → ${esc(copiedTo(fr.file))}</span>` : ''}`;
-  $('#stage').classList.toggle('zoomed', !V.view.fit);
-  $('#vcanvas').style.cursor = TK.sel ? 'crosshair' : '';
 }
 function zoomAt(z, sx, sy, user) {
   // keep the display point under (sx, sy) in device px fixed; user = a zoom at the mouse, which
@@ -2917,9 +2953,9 @@ function taRefresh(burst) {
   SJ.clear(); lvUpdate(true);
   for (const f of S.frames.values()) if (String(f.burst) === String(burst)) ch.add(f.file);
   projectAll();
-  S.view = viewOf();
+  const prevSel = viewRefresh();
   if (S.mode === 'view') { const c = curFrame(); subjFetch(c); if (subjPending(c) && !V.pend) V.pend = c.file; }   // the cleared subject reloads and re-centres the held view
-  patchGrid(ch); render();
+  patchGrid(ch); viewSettle(prevSel); render();
   if (S.mode === 'view') stripRender(true);   // strip items are built once: refill them with the new bands and P(sharp)
 }
 function tkStart() {
