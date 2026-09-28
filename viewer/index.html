@@ -462,8 +462,8 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>wheel, drag</td><td>zoom around the cursor, pan</td></tr>
     <tr><td>F</td><td>100 % on the followed target (AF box, subject or tracked subject; L)</td></tr>
     <tr><td>Z / X / 0</td><td>toggle 100 % zoom, 200 %, fit</td></tr>
-    <tr><td>L / Shift+L</td><td>cycle the follow target and re-zoom onto it: AF box, subject (source in use), tracked subject (burst tracker, T); Shift+L goes backwards; targets missing on the frame are skipped. At fit it zooms to 100 % first, else the zoom level stays. The HUD names the target followed while zoomed. A zoom or pan onto a subject away from the target follows that subject (the same spot on it); onto anything else it keeps that image position. F, Z, fit or a zoom back onto the target follows the target again</td></tr>
-    <tr><td>A / P</td><td>AF box, in-focus points (O: settings, for the rest of the overlay)</td></tr>
+    <tr><td>L / Shift+L</td><td>cycle the follow target and re-zoom onto it: AF box, subject (source in use), tracked subject (burst tracker, T); Shift+L goes backwards; targets missing on the frame are skipped. At fit it zooms to 100 % first, else the zoom level stays. The HUD names the target followed while zoomed. A zoom or pan onto a subject away from the target follows that subject (the same spot on it); onto anything else it keeps that image position. F, Z, fit or a zoom back onto the target follows the target again. A frame with no single AF box (many points, no tracking) has no target: the view stays put</td></tr>
+    <tr><td>A / P</td><td>AF box, in-focus points (shown only with the AF box on; O: settings, for the rest of the overlay)</td></tr>
     <tr><td>E</td><td>EXIF readout in the top-left corner: off / file, time, burst / + shooting info / + camera settings</td></tr>
     <tr><td>I</td><td>AF panel (O: settings, also for the filmstrip and the frame line)</td></tr>
     <tr><td>filmstrip</td><td>click: go to the frame; wheel: scroll; click a burst label: its best frame</td></tr>
@@ -1125,7 +1125,7 @@ function cellHTML(fr, k) {
   const { box, pts } = boxesOf(f);
   const col = sc && f.band ? VCOL[f.band] : '#ffffff';
   if (S.ov.box && box) over += place(box, 'box', col);
-  if (S.ov.pts) for (const p of pts) over += place(p, 'pt', '#ffffff');
+  if (S.ov.box && S.ov.pts) for (const p of pts) over += place(p, 'pt', '#ffffff');
   const badge = sc && VSHORT[f.band] ? `<div class="badge" style="color:${VCOL[f.band]}" title="p_sharp ${fmt(f.fa_p, 2)}${f._trk ? ' · from the selected subject (Shift+T clears)' : ''}">${VSHORT[f.band]}${f._trk ? ' <span style="color:' + TK_COL + '">T</span>' : ''}</div>` : '';
   const mr = myRate(f), ro = rateOf(f), ur = mr ? `<div class="ur rc" title="your rating: ${esc(ro.label)}">${ro.html}</div>` : '';
   const star = starOf(f) ? `<div class="star">${starOf(f)}</div>` : '';
@@ -1307,7 +1307,7 @@ function drawFrame(cv, bmp, fr, view, opts = {}) {
   const { box, pts } = boxesOf(fr);
   const lw = Math.max(1.5, 2 * dpr);
   ctx.lineWidth = lw;
-  if (S.ov.pts && pts.length) {
+  if (S.ov.box && S.ov.pts && pts.length) {   // the AF box switch (A) hides the points too
     ctx.strokeStyle = 'rgba(255,255,255,.9)';
     ctx.lineWidth = Math.max(1, dpr);
     for (const p of pts) {
@@ -1648,13 +1648,13 @@ function closeViewer() {
   lvUpdate();
 }
 function curFrame() { const f = S.view[S.sel]; return f ? (S.frames.get(f.file) || f) : null; }
+// the centre of the frame's single AF box, rotated as shown; null when the camera was not tracking (many points,
+// or no AF): a zone of points is not a target, so the view stays where it is
 function afCenter(fr) {
-  const { box, pts } = boxesOf(fr);
+  const { box } = boxesOf(fr);
+  if (!box) return null;
   const W = fr.img_w || 8192, H = fr.img_h || 5464, r = rot(fr);
-  let b = box;
-  if (!b && pts.length) b = [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[2])), Math.max(...pts.map(p => p[3]))];
-  if (!b) return null;
-  const q = rotBox(b, W, H, r);
+  const q = rotBox(box, W, H, r);
   return [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2];
 }
 // the subject box of the active source, in sensor pixels: the fetched subject, else the detector's box (YOLO)
@@ -1664,7 +1664,8 @@ function subjBox(fr) {
 }
 // Follow target (L): what zoom (F, Z) and follow centre on. V.ft is 'af' (the AF box), 'subj' (the subject of the
 // active source) or 'trk' (the box of the burst tracker, T); '' follows the rating mode (M): AF box or subject.
-// A frame without the wanted box falls back to its AF box, ftNote says why (shown in the HUD).
+// A frame without the wanted box falls back to its single AF box, ftNote says why (shown in the HUD). A frame with
+// no single AF box (the camera was not tracking: many points) has no target at all: the zoom stays where it is.
 const FT_NAME = { af: 'AF box', subj: 'subject', trk: 'tracked subject' };
 const ftWant = () => V.ft || (S.rmode === 'sub' ? 'subj' : 'af');
 function trkBox(fr) {
@@ -1700,15 +1701,14 @@ function zoomTarget(fr) {
   const q = rotBox(b, fr.img_w || 8192, fr.img_h || 5464, rot(fr));
   return [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2];
 }
-// the box around zoomTarget, rotated as shown: the followed subject or tracked box, else the AF box or the bounds
-// of the in-focus points
+// the box around zoomTarget, rotated as shown: the followed subject or tracked box, else the single AF box; null
+// on a frame without a target (many points, no AF)
 function zoomBox(fr) {
   if (!fr) return null;
   const W = fr.img_w || 8192, H = fr.img_h || 5464;
   let b = ftEff(fr).b;
   if (!b) {
-    const { box, pts } = boxesOf(fr);
-    b = box || (pts.length ? [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[2])), Math.max(...pts.map(p => p[3]))] : null);
+    b = boxesOf(fr).box;
   }
   return b ? rotBox(b, W, H, rot(fr)) : null;
 }
@@ -1742,8 +1742,9 @@ function ftHud(fr) {
   if (!V.view || V.view.fit) return '';
   const a = V.view.anchor;
   if (a) return a.k === 'subj' ? '  ·  follow zoomed subject' : '  ·  zoom point held';
-  const e = ftEff(fr), w = ftWant();
-  return `  ·  follow ${FT_NAME[e.t]}${e.note ? ` <span style="color:#f88">(${w === 'trk' ? 'track: ' : ''}${esc(e.note)})</span>` : ''}`;
+  const e = ftEff(fr), w = ftWant(), held = !e.b && !boxesOf(fr).box;
+  const note = e.note || (held ? 'no AF box' : '');
+  return `  ·  follow ${FT_NAME[e.t]}${note ? ` <span style="color:#f88">(${w === 'trk' && e.note ? 'track: ' : ''}${esc(note)}${held ? '; view held' : ''})</span>` : ''}`;
 }
 // every subject known for the frame, rotated as shown: {src, box, z}, one per fetched source (z: the centre of
 // its Subject zone, a fixed-size square on the subject's core) plus the YOLO boxes of the row (z null)
@@ -3575,7 +3576,7 @@ function toggleStrip() { const on = !store.get('strip', true); store.set('strip'
 // from the state on every change, so keys (A, P, H, M, S, E, I, L) and the toolbar stay in step with the page.
 const SET_OV = [
   ['box', 'AF box', 'A', 'The camera\'s AF box, coloured by the focus band'],
-  ['pts', 'In-focus points', 'P', 'The AF points the camera reported in focus'],
+  ['pts', 'In-focus points', 'P', 'The AF points the camera reported in focus; shown only while the AF box is on'],
   ['lab', 'Labels', '', 'The text next to the AF box and the subject: box kind, band, FROZEN, rank'],
   ['outline', 'Subject outline', '', 'The selected subject (T): its mask outline, else its box'],
   ['hatch', 'Rejected tiles', '', 'Subject mode: the tiles left out because something else crosses the subject there, hatched red'],
