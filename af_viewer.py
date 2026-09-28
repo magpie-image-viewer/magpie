@@ -1949,6 +1949,28 @@ def autoseed_pick(cands, af):
     return dict(min(cands, key=dist), how='nearest to AF centre')
 
 
+def autoseed_order(n, start=0, share=0.3):
+    """Auto Seed's seed frames for a burst of n frames, in the order to try them -> list of frame indices. The
+    first is start (the AF-box frame, the first frame by default); the rest are spread evenly through the burst.
+    The list holds max(1, ceil(share * n)) frames, so Auto Seed stops after that share of the burst at most"""
+    if n <= 0:
+        return []
+    start = min(max(int(start), 0), n - 1)
+    k = min(n, max(1, math.ceil(share * n - 1e-9)))
+    out = [start]
+    if k > 1:
+        for i in range(k):
+            j = round(i * (n - 1) / (k - 1))
+            if len(out) < k and j not in out:
+                out.append(j)
+        for j in range(n):                          # rounding collisions: fill from the front
+            if len(out) >= k:
+                break
+            if j not in out:
+                out.append(j)
+    return out
+
+
 def tracked_overlay(out, burst, fmap):
     """the band overlay of a track reply (track_burst) for its burst: every frame's P(sharp) and band of the
     tracked box, ranked within the burst as the AF-box bands are ('wrongpart' below every other frame); a frame
@@ -2498,7 +2520,9 @@ class H(BaseHTTPRequestHandler):
     def post_autoseed(self):
         """POST /api/autoseed {p}: seed a subject selection for the burst of frame p without a click (the page's
         Subject mode; Auto Seed in docs/viewer/ALGORITHMS.md). Seed frame: p when it has a single AF box, else the
-        burst's first frame with one, else the burst's first frame. Candidates: the detector's whole-frame
+        burst's first frame with one, else the burst's first frame; when that frame has no candidates, further
+        frames spread evenly through the burst are tried (autoseed_order), at most ceil(30%) of the burst, and the
+        first frame with candidates is the seed (file). Candidates: the detector's whole-frame
         detections (as GET /api/trackcands); the pick is the candidate closest to the frame's AF box
         (autoseed_pick). The picked box is detected and measured on the seed frame alone (track_burst on one frame,
         the same measurement the burst track gives that frame) so the page can show it at once; the page then
@@ -2506,7 +2530,7 @@ class H(BaseHTTPRequestHandler):
         detection): pick is null and nothing is stored. With box [x0, y0, x1, y1] (the user's own selection, T)
         there is no detection: frame p is the seed and the pick is that box, measured the same way, so the page
         shows the seed frame's measurement before the burst track (POST /api/track) replaces it
-        -> {file, burst, af_box, candidates, pick: {id, box, how} | null, seed: the frame's row of track_burst | null,
+        -> {file, burst, af_box, candidates, tried, budget, pick: {id, box, how} | null, seed: the frame's row of track_burst | null,
         nn, error}"""
         n = self.clen(4096)
         if n is None:
@@ -2529,7 +2553,7 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='the frame has no burst yet'), 409)
         burst = [f for f in (st.get('frames') or []) if f.get('burst') == b]
         single = lambda f: f.get('af_mode') == 'single' and parse_box(f.get('af_boxes')) is not None
-        seed = fr if single(fr) else next((f for f in burst if single(f)), burst[0] if burst else fr)
+        first = fr if single(fr) else next((f for f in burst if single(f)), burst[0] if burst else fr)
         mine = q.get('box') is not None
         if mine:                                    # the user's own box (T): measured on frame p, no detection
             try:
@@ -2539,18 +2563,28 @@ class H(BaseHTTPRequestHandler):
             except (TypeError, ValueError):
                 return self.json(dict(error='box must be [x0, y0, x1, y1]'), 400)
             ubox = [min(ubox[0], ubox[2]), min(ubox[1], ubox[3]), max(ubox[0], ubox[2]), max(ubox[1], ubox[3])]
-            seed = fr
-        sname = seed.get('file') or name
-        sp = os.path.join(d, sname)
+            seeds = [fr]
+        else:                                       # the AF-box frame first, then frames spread through the burst
+            names = [f.get('file') for f in burst] or [name]
+            at = names.index(first.get('file')) if first.get('file') in names else 0
+            seeds = [(burst or [fr])[i] for i in autoseed_order(len(names), at)]
         nn = track_nn()
-        af = parse_box(seed.get('mbox') or '') or parse_box(seed.get('af_boxes') or '')
-        out = dict(file=sname, burst=b, af_box=af, nn=nn, candidates=[], pick=None, seed=None, error='')
-        if mine:
-            pick = dict(id=None, box=ubox, how='selected by hand')
-        else:
+        out = dict(file=seeds[0].get('file') or name, burst=b, af_box=None, nn=nn, candidates=[], pick=None, seed=None,
+                   error='', tried=0, budget=len(seeds))
+        pick, sp, sname, seed = None, None, None, seeds[0]
+        for seed in seeds:
+            sname = seed.get('file') or name
+            sp = os.path.join(d, sname)
+            af = parse_box(seed.get('mbox') or '') or parse_box(seed.get('af_boxes') or '')
+            out.update(file=sname, af_box=af, tried=out['tried'] + 1)
+            if mine:
+                pick = dict(id=None, box=ubox, how='selected by hand')
+                break
             cands, err = track_candidates(sp, nn)
             out.update(candidates=cands, error=err)
             pick = autoseed_pick(cands, af)
+            if pick is not None or err or not nn:   # found, or the detector cannot run: more frames would fail alike
+                break
         if pick is None:
             return self.json(out)
         out['pick'] = pick

@@ -820,7 +820,7 @@ async function pickFolder() {
 // ---------- folder ----------
 async function openDir(d, selFile) {
   clearTimeout(S.poll);
-  asCancel(true);
+  asCancel(true); AS.nosub.clear();
   S.dir = d; S.ready = false; S.frames = new Map(); S.bursts = new Map(); S.sel = -1;
   S.order = []; S.rev = 0; S.state = null; S.det = null; S.xf = {};
   await RT.ready;
@@ -1212,6 +1212,7 @@ function burstHeader(b, shown) {
     `<span class="d">${esc((b.start || '').slice(11, 22))}</span>`];
   const nt = b.n - (b.lost || 0);
   if (sc && nt > 0) parts.push(`<span>sharp ${b.band_sharp ?? 0} · likely ${b.band_likely ?? 0}${b.band_wrong ? ` · wrong part ${b.band_wrong}` : ''} of ${nt} tracked</span>`);
+  if (S.rmode === 'sub' && asNoSubj(b.burst) && !taBurst(b.burst)) parts.push('<span class="d" title="Auto Seed tried several frames of this burst and the detector found no subject. Press T to select one.">no subject found</span>');
   if (b.lost) parts.push(`<span class="d">lost ${b.lost}</span>`);
   if (b.frozen) parts.push(`<span class="d">frozen ${b.frozen}</span>`);
   if (sc && b.best) parts.push(`<span class="best">★ ${esc(b.best)}</span>`);
@@ -1632,6 +1633,7 @@ function afPanel(fr) {
   const sgn = v => fin(v) ? (v > 0 ? '+' + v : '' + v) : esc(v ?? '–');
   el.innerHTML = `<div style="color:#fff;font-weight:600;font-size:13px">${esc(fr.file)}</div>` +
     `<div class="note">${esc(S.dir)}</div>` + scoreBlock(fr, true) +
+    (S.rmode === 'sub' && asNoSubj(fr.burst) && !taBurst(fr.burst) ? '<div class="note">Subject: no subject found in this burst (Auto Seed tried several frames). Press T to select one.</div>' : '') +
     `<button class="lvbtn${LV.on ? ' on' : ''}" data-lv="toggle" title="What the C++ sharpness library analysed in the AF box and which pixels decide its score (V)">What the library sees</button>` +
     '<h4>Autofocus</h4>' + kv([
       ['Focus mode', esc(fr.FocusMode)],
@@ -2738,7 +2740,10 @@ async function tkRun(fr, box) {
 // rest of the folder in order. A burst already selected (T or an earlier run) is skipped, a manual T takes over its
 // burst, a burst that was cleared (Shift+T) or found no subject is not tried again until the mode is switched back
 // and forth. Switching to AF box or opening another folder cancels the queue.
-const AS = { q: [], tok: 0, run: false, cur: null, tried: new Set(), total: 0, done: 0, none: 0, err: false, nnNote: false, loud: false, want: false };
+const AS = { q: [], tok: 0, run: false, cur: null, tried: new Set(), total: 0, done: 0, none: 0, err: false, nnNote: false, loud: false, want: false, nosub: new Set() };
+// nosub: bursts where the server tried its share of the frames and found no subject; not tried again until T, the
+// neural networks switching on, or the folder being opened again
+const asNoSubj = b => AS.nosub.has(S.dir + '|' + b);
 // Progress shows in the status bar and the viewer line, not in toasts, so bursts that arrive while the analysis
 // pass runs seed quietly. Only a run the user started (switching to Subject mode, opening a folder) ends with one
 // summary toast (loud); errors toast once.
@@ -2767,7 +2772,7 @@ function asKick(user) {
   const bs = [...S.bursts.keys()].sort((a, b) => (a === cb ? -1 : b === cb ? 1 : a - b));
   let add = 0;
   for (const b of bs) {
-    if (AS.tried.has(asKey(b)) || taBurst(b)) continue;
+    if (AS.tried.has(asKey(b)) || AS.nosub.has(asKey(b)) || taBurst(b)) continue;
     AS.tried.add(asKey(b)); AS.q.push(b); add++;
   }
   if (add && AS.want) { AS.loud = true; AS.want = false; }
@@ -2775,7 +2780,7 @@ function asKick(user) {
   if (add && !AS.run) asRun();
   else if (!add && !AS.run) AS.loud = AS.want = false;
 }
-function asManual(burst) { if (AS.cur === burst) AS.cur = null; }
+function asManual(burst) { if (AS.cur === burst) AS.cur = null; AS.nosub.delete(asKey(burst)); }
 async function asRun() {
   const tok = AS.tok;
   AS.run = true;
@@ -2813,7 +2818,8 @@ async function asOne(b, tok) {
   if (st !== 200 || !j) throw new Error((j && j.error) || 'HTTP ' + st);
   if (!j.pick) {
     AS.none++;
-    if (j.error && !AS.err) { AS.err = true; toast('Subject: ' + j.error, true); }
+    if (j.error) { if (!AS.err) { AS.err = true; toast('Subject: ' + j.error, true); } }
+    else { AS.nosub.add(asKey(b)); taRefresh(b); }       // the burst header and the AF panel say so
     return;
   }
   let mine = null;
@@ -4004,6 +4010,7 @@ function setNN(n) {
   const was = S.nn.on;
   if (n.on === S.nn.on && n.setting === S.nn.setting && n.forced === S.nn.forced && n.state === S.nn.state) return;
   S.nn = { on: !!n.on, setting: !!n.setting, forced: n.forced || '', state: n.state || '', loaded: !!n.loaded };
+  if (S.nn.on && !was) { AS.nosub.clear(); asKick(false); }
   if (was !== S.nn.on) { if (typeof SJ !== 'undefined' && SJ.clear) SJ.clear(); if (S.mode === 'view') render(); }
   setRender();
   if ($('#settings').classList.contains('open')) enginesLoad();
