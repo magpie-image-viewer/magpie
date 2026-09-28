@@ -839,6 +839,7 @@ function taPoll(d, n) {
       SJ.clear(); lvUpdate(true); projectAll();
       S.view = S.filter !== 'all' ? S.list.filter(passes) : S.list.slice();
       patchGrid(ch); render(); afPanel(curFrame());
+      if (S.mode === 'view') stripRender(true);   // the strip items hold bands and P(sharp) of the old evaluation
     }
     if (ta.pending) taPoll(d, n + 1);
   }, 3000);
@@ -2538,6 +2539,7 @@ function taRefresh(burst) {
   projectAll();
   S.view = S.filter !== 'all' ? S.list.filter(passes) : S.list.slice();
   patchGrid(ch); render();
+  if (S.mode === 'view') stripRender(true);   // strip items are built once: refill them with the new bands and P(sharp)
 }
 function tkStart() {
   if (S.mode !== 'view') { if (S.sel < 0) select(0, true); openViewer(); }
