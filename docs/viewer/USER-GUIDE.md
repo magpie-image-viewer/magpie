@@ -174,7 +174,7 @@ Each part of the overlay can be switched off in [Settings](#settings): the AF bo
 
 ## The EXIF readout
 
-E cycles a small readout in the top-left corner of the image, in the viewer and over the preview in browse mode. It has three levels, and E goes off → basic → shooting → settings → off. The level is remembered across reloads (`afv.exif` in the browser's local storage).
+E cycles a small readout in the top-left corner of the image, in the viewer and over the preview in browse mode. It has three levels, and E goes off → basic → shooting → settings → off. The level is remembered across reloads (`afv.exif` in the browser's local storage). With *Reorder shooting info* on (see [Interface](#interface)), the fields that this readout and the AF panel both show follow the order and hidden set you chose in the AF panel.
 
 | Level | Lines |
 |---|---|
@@ -219,6 +219,23 @@ Press O or click *Settings* in the toolbar to open the settings page (`setRender
 | Experimental | *Bayer Denoiser · RAW panel* | Off by default. On: the library view's RAW decode shows a second, denoised panel under the crop. It feeds no score. Kept in the browser. |
 | Experimental | *Crawl Tracker · K cycle* | Parked, off by default. On: K also offers the Crawl Tracker, which follows a subject without a neural network but follows fewer frames than the Detector Tracker. Off: K cycles automatic, Detector Tracker and Template Tracker only, and a stored Crawl choice is dropped. Kept in the browser. |
 | Experimental | *NanoTrack model* | Shown with the experimental options. A dropdown of the NanoTrack backbone and head pairs found in the models folder (files named `nanotrack_backbone<suffix>.onnx` with a matching head). The pair is used by the next Nano Tracker run and stores nothing. Saved (`nano_variant`). Greyed when the files are not in the models folder. |
+
+### Interface
+
+The *Interface* section of the settings page holds eight switches for the look of the page. They are on by default and kept in this browser. Turning one off brings the earlier behaviour back exactly.
+
+| Switch | On | Off |
+|---|---|---|
+| *Reorder shooting info* | *Edit rows* under the Autofocus and Exposure & lens sections opens an editor: drag a row by its handle (or use the arrow buttons), *Hide* or *Show* a field, *Done* to leave. The order and the hidden set apply to the AF panel and to the E overlay readout wherever both show the same field. *Reset order* (also in the settings) restores the original order with every field shown. | Fixed order, every field shown. |
+| *Collapsible details* | The AF panel groups its tables into sections (*Autofocus*, *AF box*, *Focus distance*, *Sharpness*, *Library numbers*, *Burst track*, *Exposure & lens*, *Burst*). Each section shows a one-line summary and opens on a click. Only *Exposure & lens* is open at first; each section remembers open or closed. The score block at the top is always visible. | One long list under plain headings. |
+| *Compact style* | Smaller toolbar and buttons, tighter rows, narrower AF panel. | The earlier sizes. |
+| *One term per concept* | One name for each concept in the toolbar, the settings, the help and the HUD: *Bands* (toolbar), *Focus bands* (settings), *HUD*, *My in-focus mark*, *My ratings*, *Library view*. | The earlier names (*Scores*, *Frame line*, *Your in-focus mark*, *Rating tools*, *What the library sees*). |
+| *Toolbar menu ⋯* | *Filter*, *Focus map* and the key help move into a **⋯** menu. | All toolbar buttons in the bar. |
+| *Compact HUD* | The top-left line in viewer mode is smaller, and the file name is left out while the AF panel shows it. | The full line. |
+| *Sticky burst headers* | The burst header stays at the top of the thumbnail list while you scroll through its frames. | Headers scroll away. |
+| *Band legend* | The status bar shows the band colours (sharp, likely, unsure, soft, no edge, wrong part) while the focus bands are shown. | No legend. |
+
+The wording in the rest of this guide uses the earlier names.
 
 ## The AF panel
 
