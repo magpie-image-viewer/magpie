@@ -467,9 +467,9 @@ const SRCS = ['camera', 'yolo', 'hybrid'];
 const SRC_NAME = { camera: 'Camera', yolo: 'YOLO', hybrid: 'Hybrid' };
 const SRC_COL = { camera: '#ff9f1a', yolo: '#00e5ff', hybrid: '#7cfc00' };
 const SRC_DESC = {
-  camera: 'Camera: the subject the CPU finder grows from the camera\'s AF box (no detector needed; any subject)',
-  yolo: 'YOLO: the subject detector\'s mask (the shipped source; people, animals and vehicles, the subject types of the camera)',
-  hybrid: 'Hybrid: the detector\'s mask cleaned by the CPU finder seeded from its core',
+  camera: 'Camera (Region Crawler): the subject the CPU finder grows from the camera\'s AF box (no detector needed; any subject)',
+  yolo: 'YOLO (Subject Detector): the subject detector\'s mask (the shipped source; people, animals and vehicles, the subject types of the camera)',
+  hybrid: 'Hybrid (Guided Crawler): the detector\'s mask cleaned by the CPU finder seeded from its core',
 };
 // the user's own ratings, scale v2 (field/blurscale.py): one optional grade of the blur size at 100 % (keys 1-4;
 // the blur-scale panel, R, shows what each grade looks like) plus any set of situation tags (keys 5-7 toggle
@@ -860,7 +860,7 @@ function progress(st) {
   bar($('#bprogress'), $('#btext'), brun, b.done / Math.max(1, b.total),
       brun ? `re-analysing ${b.done}/${b.total} (${b.backend})` : b.backend ? `box: ${b.backend}` : '',
       b.backend ? `Box features: ${b.backend} backend (requested: ${b.requested || '?'}). ${b.reason || ''}` +
-        (st.gate && st.gate.lines ? `\nNoise gate (RAW features of the merged model):\n${st.gate.lines.join('\n')}` : '') : '');
+        (st.gate && st.gate.lines ? `\nNoise Gate (RAW Detail features of the Fusion Score):\n${st.gate.lines.join('\n')}` : '') : '');
   const d = st.det || {};
   // detector off: the text once Camera (which runs without it) is through, or when no source runs at all
   if (d.state === 'off' || (d.reason && d.state === 'done')) {
@@ -1644,8 +1644,8 @@ function afPanel(fr) {
     (sc && fr.bands && fr.af_mode === 'single' ? srcTable(fr) : '') +
     (sc ? '<h4>Sharpness</h4>' + kv([
       ['Band / p_sharp', `${esc(VNAME[bandOf(fr)])} · ${fmt(fr.fa_p, 3)} (${esc(modeName())})`],
-      ['Merged model', fin(fr.mg_p) ? `P(sharp) ${fmt(fr.mg_p, 3)} · ${fr.mg_model === 'main' ? 'JPEG + RAW' : 'JPEG only'}${fr.mg_why ? ` (${esc(fr.mg_why)})` : ''}` : (fr.mg_why ? `– (${esc(fr.mg_why)})` : undefined)],
-      ['RAW features', fr.raw_gate ? `${{ on: 'computed', off: 'skipped', fail: 'failed' }[fr.raw_gate] || esc(fr.raw_gate)}: ${esc(fr.raw_why || '')}` : undefined],
+      ['Fusion Score', fin(fr.mg_p) ? `P(sharp) ${fmt(fr.mg_p, 3)} · ${fr.mg_model === 'main' ? 'JPEG + RAW' : 'JPEG only'}${fr.mg_why ? ` (${esc(fr.mg_why)})` : ''}` : (fr.mg_why ? `– (${esc(fr.mg_why)})` : undefined)],
+      ['RAW Detail · Noise Gate', fr.raw_gate ? `${{ on: 'computed', off: 'skipped', fail: 'failed' }[fr.raw_gate] || esc(fr.raw_gate)}: ${esc(fr.raw_why || '')}` : undefined],
       ...(fr.box_backend === 'cpp' ? [   // the C++ library's features and its contrast model (field/cppmodel.py)
         ['Fine-detail contrast', `${fmt(fin(fr.lib_es_c50) && fin(fr.lib_es_n50) ? fr.lib_es_c50 - fr.lib_es_n50 : NaN, 3)} (fine detail ${fmt(fr.lib_es_c50, 3)} vs outlines ${fmt(fr.lib_es_n50, 3)}; ${fr.lib_tiles_c ?? 0} of ${fr.lib_tiles_total ?? 0} tiles)`],
         ['Outline blur σ', fin(fr.lib_ob_med) ? `${fmt(fr.lib_ob_med, 2, ' px')} · σ<sub>25</sub> ${fmt(fr.lib_ob_q25, 2, ' px')} (${fr.lib_ob_n ?? 0} edge points; wrong part ≥ 3 px with ≥ 22 points)` : `– (${fr.lib_ob_n ?? 0} edge points)`],
@@ -1656,7 +1656,7 @@ function afPanel(fr) {
         ['Detail over grain', `${fmt(fr.fa_hf, 2)} (noise σ ${fmt(fr.fa_sn, 2)})`],
         ['Outline blur σ', fin(fr.fa_ob) ? `${fmt(fr.fa_ob, 2, ' px')} (${fr.fa_obn ?? 0} edge points; wrong part ≥ 3 px)` : `– (${fr.fa_obn ?? 0} edge points)`],
       ]),
-      ['Subject (YOLO)', fr.subj_box ? `found ${fmt(fr.fa_s_conf, 2)} (dashed) · outline edge fit σ<sub>25</sub> ${fmt(fr.fa_s_bf25, 2, ' px')} (${fr.fa_s_bfn ?? 0} pts) · boundary σ ${fmt(fr.fa_s_bb, 2, ' px')} · interior σ<sub>25</sub> ${fmt(fr.fa_s_ob25, 2, ' px')} · ${fmt(fin(fr.fa_s_cov) ? 100 * fr.fa_s_cov : NaN, 0, " %")} of box on subject${fin(fr.fa_s_bbn) && fr.fa_s_bbn >= 50 ? ' · p shown is p<sub>subject</sub>' : ''}` : fr.fa_s_conf === 0 ? 'no subject found near the box' : 'detector not run'],
+      ['Subject Detector (YOLO)', fr.subj_box ? `found ${fmt(fr.fa_s_conf, 2)} (dashed) · outline edge fit σ<sub>25</sub> ${fmt(fr.fa_s_bf25, 2, ' px')} (${fr.fa_s_bfn ?? 0} pts) · boundary σ ${fmt(fr.fa_s_bb, 2, ' px')} · interior σ<sub>25</sub> ${fmt(fr.fa_s_ob25, 2, ' px')} · ${fmt(fin(fr.fa_s_cov) ? 100 * fr.fa_s_cov : NaN, 0, " %")} of box on subject${fin(fr.fa_s_bbn) && fr.fa_s_bbn >= 50 ? ' · p shown is p<sub>subject</sub>' : ''}` : fr.fa_s_conf === 0 ? 'no subject found near the box' : 'detector not run'],
       ['Box features', fr.box_backend === 'cpp' ? 'cpp (C++ sharpness library, contrast model)' : fr.box_backend ? esc(fr.box_backend) : 'numpy (older cache row)'],
       ['Old: es / reference', `${fmt(fr.es, 3)} / ${fmt(fr.es_ref, 3)} (floor ${fmt(fr.floor, 0)})`],
       ['Old: es_rel', fmt(fr.es_rel, 3) + (fr.ref_scope ? ` · ref ${esc(fr.ref_scope)}` : ' · no reference') + ` · ${esc(fr.verdict)}`],
@@ -2502,10 +2502,10 @@ function tkPanel(fr, sc) {
   if (!t) return '';
   const n = v => fmt(v, 3);
   return '<h4>Burst track</h4>' + kv([
-    ['Tracker', `${esc(TK.res.tracker)} · ${esc(t.how)}${fin(t.ncc) ? ` · NCC ${fmt(t.ncc, 2)}` : ''}${fin(t.conf) ? ` · detector ${fmt(t.conf, 2)}` : ''} · seed ${esc(TK.res.file)}`],
+    ['Tracker', `${esc({ combined: 'Detector Tracker', classic: 'Template Tracker' }[TK.res.tracker] || TK.res.tracker)} · ${esc(t.how)}${fin(t.ncc) ? ` · NCC ${fmt(t.ncc, 2)}` : ''}${fin(t.conf) ? ` · detector ${fmt(t.conf, 2)}` : ''} · seed ${esc(TK.res.file)}`],
     ['Tracked box', t.box ? t.box.map(v => Math.round(v)).join(', ') : `none: ${tkGone(t)}`],
     sc ? ['Tracked box band', t.band ? `${esc(VNAME[t.band] || t.band)} · P(sharp) ${n(t.p)}${t.model ? ` (${t.model === 'main' ? 'JPEG + RAW' : 'JPEG only'})` : ''}` : (t.error ? esc(t.error) : '–')] : null,
-    sc ? ['Library p', `${n(t.lib_p)}${t.lib_band ? ' · ' + esc(VSHORT[t.lib_band] || t.lib_band) : ''}`] : null,
+    sc ? ['Detail Contrast · library p', `${n(t.lib_p)}${t.lib_band ? ' · ' + esc(VSHORT[t.lib_band] || t.lib_band) : ''}`] : null,
     sc ? ['AF box band', `${esc(VNAME[t.af_band] || t.af_band || '–')} · P(sharp) ${n(t.af_p)}`] : null,
     ['AF box on the subject', fin(t.af_on_subject) ? `${Math.round(100 * t.af_on_subject)} % of the AF box (IoU ${fmt(t.iou_af, 2)})` : '–'],
   ]);
@@ -3073,10 +3073,10 @@ const LV_MF = { fa_p: 'library p (JPEG, stored row)', es: 'burst focus score (ed
 function mergedTag(fr) {
   if (!fin(fr.mg_p) || bandKey(fr).startsWith('sub.')) return '';
   const t = fr.mg_model === 'main' ? 'JPEG + RAW' : 'JPEG only';
-  return ` <span class="note" title="${esc('Merged model P(sharp) of the AF box' + (fr.mg_why ? ': ' + fr.mg_why : ''))}">merged · ${t}</span>`;
+  return ` <span class="note" title="${esc('Fusion Score P(sharp) of the AF box' + (fr.mg_why ? ': ' + fr.mg_why : ''))}">merged · ${t}</span>`;
 }
 function lvMergedTitle(m) {
-  return `Merged model P(sharp) of the AF box: ${m.model === 'main' ? 'JPEG + RAW features (J5+N2 × ISO)' : 'JPEG-only model J5, ' + m.why}. The same in the JPEG and RAW views.`;
+  return `Fusion Score P(sharp) of the AF box: ${m.model === 'main' ? 'JPEG + RAW features (J5+N2 × ISO)' : 'JPEG-only model J5, ' + m.why}. The same in the JPEG and RAW views.`;
 }
 function lvMerged(d) {
   const m = d.merged;
@@ -3359,9 +3359,9 @@ function setRender() {
   b += row('Subject parts (eye, head, upper body)<span class="xp">experimental</span>', '',
     `<button class="sw${S.parts.on ? ' on' : ''}" data-parts="${S.parts.on ? 0 : 1}" title="${esc(pt)}"${S.parts.can ? '' : ' disabled'}>${S.parts.on ? 'On' : 'Off'}</button>`, pt);
   const ot = 'Subject mode: leave out the tiles where a sharp twig, leaf or blade crosses the subject (hatched red). Switching it re-measures the Subject mode of every analysed frame; saved in the viewer config';
-  b += row('Occluder tile rejection<span class="xp">experimental</span>', '', sw(`data-occ="${S.occ.on ? 0 : 1}"`, S.occ.on, ot), ot);
+  b += row('Occluder Rejection · tiles<span class="xp">experimental</span>', '', sw(`data-occ="${S.occ.on ? 0 : 1}"`, S.occ.on, ot), ot);
   const dt = 'Library view, RAW decode: a second panel under the crop shows the same region denoised by the library\u2019s cross-channel Wiener filter. It removes most of the sensor noise but softens fine detail, so it does not show the true sharpness; it feeds no score. Kept in this browser';
-  b += row('Denoised RAW panel<span class="xp">experimental</span>', '', sw(`data-dn="${S.dn ? 0 : 1}"`, S.dn, dt), dt);
+  b += row('Bayer Denoiser · RAW panel<span class="xp">experimental</span>', '', sw(`data-dn="${S.dn ? 0 : 1}"`, S.dn, dt), dt);
   el.querySelector('.sc1').innerHTML = a;
   el.querySelector('.sc2').innerHTML = b;
 }
@@ -3440,8 +3440,8 @@ async function switchOcc(on) {
   const [code, j] = await postJSON('/api/occluder', { on });
   if (code !== 200 || !j.ok) return toast(j.error || `Occluder rejection: HTTP ${code}`, true);
   setOcc(j);
-  toast(on ? 'Occluder tile rejection on (experimental): the Subject mode is measured again'
-    : 'Occluder tile rejection off: the Subject mode is measured again');
+  toast(on ? 'Occluder Rejection on (experimental): the Subject mode is measured again'
+    : 'Occluder Rejection off: the Subject mode is measured again');
   if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
 }
 async function switchParts(on) {
