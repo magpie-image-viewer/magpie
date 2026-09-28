@@ -907,6 +907,7 @@ async function openDir(d, selFile) {
   clearTimeout(S.poll); clearTimeout(TA.poll);
   asCancel(true); AS.nosub.clear();
   tkReset();                                   // a running track of the old folder must not write into this one
+  clearTimeout(BS.t); BS.tok++; BS.key = ''; BS.data = null;   // a pending blur-scale request names a frame of the old folder
   if (S.mode === 'view') closeViewer();
   S.dir = d; S.ready = false; S.frames = new Map(); S.bursts = new Map(); S.sel = -1;
   S.order = []; S.rev = 0; S.state = null; S.det = null; S.xf = {};
@@ -3298,6 +3299,7 @@ function bsUpdate(force) {
   clearTimeout(BS.t);
   const tok = ++BS.tok;
   BS.t = setTimeout(async () => {
+    if (bsPath() !== p) return;
     try {
       const d = await getJSON(`/api/scale?p=${encodeURIComponent(p)}&s=${s}&blind=${blind}`);
       if (tok === BS.tok) { BS.data = d; if (d.noise) BS.noise = d.noise; bsRender(); }
