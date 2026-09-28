@@ -96,6 +96,8 @@ select { background: var(--panel2); border: 1px solid var(--edge); border-radius
 .rate button.tag { border-style: dashed; }
 .rate button.tag.on { border-style: solid; }
 .rate .rsep { width: 1px; align-self: stretch; background: var(--edge); margin: 0 1px; }
+/* Rating tools off (Settings): the rating-only parts of the page (filters, help rows) are hidden */
+html.norate .rt { display: none !important; }
 .rc { display: inline-flex; gap: 2px; vertical-align: middle; }
 .rc b { padding: 0 4px; border-radius: 2px; font-weight: 700; line-height: 13px; box-shadow: 0 0 0 1px rgba(0,0,0,.6); }
 table.kv { border-collapse: collapse; width: 100%; }
@@ -324,11 +326,11 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
       <option value="nosubject">Band: no subject found (Subject)</option>
       <option value="lost">Lost (no box)</option>
       <option value="frozen">Frozen box</option>
-      <option value="rated">My ratings: rated</option>
-      <option value="unrated">My ratings: tracked, not rated</option>
-      <option value="disagree">My ratings: disagree with band</option>
-      <option value="tagged">My ratings: with a situation tag</option>
-      <option value="nopoint">My ratings: wrong part / no subject, no point</option>
+      <option class="rt" value="rated">My ratings: rated</option>
+      <option class="rt" value="unrated">My ratings: tracked, not rated</option>
+      <option class="rt" value="disagree">My ratings: disagree with band</option>
+      <option class="rt" value="tagged">My ratings: with a situation tag</option>
+      <option class="rt" value="nopoint">My ratings: wrong part / no subject, no point</option>
     </select></label>
     <span class="sep"></span>
     <button id="t-scores" title="Show / hide the focus bands (H). Hide them to rate blind.">Scores</button>
@@ -395,11 +397,11 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>O</td><td>settings: what the image shows (AF box and its style, points, labels, subject outline, …), viewer layout, rating, thumbnail size</td></tr>
     <tr><td>A / P</td><td>AF box, in-focus points</td></tr>
     <tr><td>E</td><td>EXIF readout over the preview: off / file, time, burst / + shooting info / + camera settings (both views)</td></tr>
-    <tr><td>1 2 3 4</td><td>your grade by blur size at 100 %: Sharp / Slight / Soft / Very soft; replaces the grade, keeps the tags (both views)</td></tr>
-    <tr><td>5 6 7</td><td>toggle a situation tag: Motion / Wrong part in focus / No subject; tags combine with each other and with the grade</td></tr>
+    <tr class="rt"><td>1 2 3 4</td><td>your grade by blur size at 100 %: Sharp / Slight / Soft / Very soft; replaces the grade, keeps the tags (both views)</td></tr>
+    <tr class="rt"><td>5 6 7</td><td>toggle a situation tag: Motion / Wrong part in focus / No subject; tags combine with each other and with the grade</td></tr>
     <tr><td>R / Shift+R</td><td>blur-scale panel on / off; use this frame as the blur reference of its burst</td></tr>
     <tr><td>V</td><td>open the viewer with the library view (what the sharpness library measured in the AF box)</td></tr>
-    <tr><td>Delete</td><td>clear your rating (grade, tags and in-focus point)</td></tr>
+    <tr class="rt"><td>Delete</td><td>clear your rating (grade, tags and in-focus point)</td></tr>
     <tr><td>H</td><td>hide / show the focus bands (rate blind; band and best-of-burst filters are disabled while hidden)</td></tr>
     <tr><td>M / S</td><td>rating mode AF box / Subject (zoom and follow go to the AF box / the subject); cycle the subject source Camera → YOLO → Hybrid (greyed: not available here)</td></tr>
     <tr><td>B / Shift+B</td><td>next / previous best-of-burst frame</td></tr>
@@ -414,8 +416,8 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>PgUp / PgDn</td><td>start of this (then the previous) / next burst</td></tr>
     <tr><td>B / Shift+B</td><td>next / previous best-of-burst frame</td></tr>
     <tr><td>Home / End</td><td>first / last frame</td></tr>
-    <tr><td>1–4 / 5–7, Delete</td><td>set the grade / toggle a tag, clear the rating</td></tr>
-    <tr><td>Shift+click (or Alt+click)</td><td>mark the part that is in focus (for Wrong part / No subject); on the mark: remove it</td></tr>
+    <tr class="rt"><td>1–4 / 5–7, Delete</td><td>set the grade / toggle a tag, clear the rating</td></tr>
+    <tr class="rt"><td>Shift+click (or Alt+click)</td><td>mark the part that is in focus (for Wrong part / No subject); on the mark: remove it</td></tr>
     <tr><td>R / Shift+R</td><td>blur-scale panel; use this frame as the blur reference</td></tr>
     <tr><td>V</td><td>library view: the crop the library analysed, its layers and why it scored as it did</td></tr>
     <tr><td>H</td><td>hide / show the focus bands</td></tr>
@@ -444,7 +446,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
   <b>Subject</b> rates all of the subject wherever the box is, so a frame whose box lagged behind can still pass; tiles where something else (a twig, a leaf, a blade) crosses the subject are left out and hatched red
   (Hybrid 81 %, Camera 79 %, YOLO 76 % agreement on the same frames, cross-validated; at least one source recovers 5 of the 8 lagged-box frames you rated sharp). Source (S): Camera, YOLO, Hybrid;
   AF-box agreement 78 % Camera, 80 % Hybrid (cross-validated). Bands in Subject mode: sharp / likely / unsure / soft, "no edge" (no measurable tile, or every tile rejected), "no subject" (the source found none).</p>
-  <p class="note">Your ratings (scale v2) grade the size of the blur at 100 %: Sharp ≤ 1.5 px, Slight 1.5–3 px, Soft 3–6 px, Very soft &gt; 6 px
+  <p class="note rt">Your ratings (scale v2) grade the size of the blur at 100 %: Sharp ≤ 1.5 px, Slight 1.5–3 px, Soft 3–6 px, Very soft &gt; 6 px
   (blur disc diameter, default limits; the blur-scale panel, R, shows each grade on a sharp frame of the shoot and the focus miss it means).
   Tags 5–7 combine with a grade, which then means: no tag, the subject in the AF box; Motion, the size of the motion blur;
   Wrong part in focus, the part that is in focus; No subject, whatever is in focus. Mark that part with Shift+click in the viewer.
@@ -801,7 +803,8 @@ async function openDir(d, selFile) {
   clearTimeout(S.poll);
   S.dir = d; S.ready = false; S.frames = new Map(); S.bursts = new Map(); S.sel = -1;
   S.order = []; S.rev = 0; S.state = null; S.det = null;
-  S.blind = /blind/i.test(d); S.showScores = !S.blind && store.get('scores', true); S.rates = new Map(); syncFilter();
+  await RT.ready;
+  S.blind = RT.on && /blind/i.test(d); S.showScores = !S.blind && store.get('scores', true); S.rates = new Map(); syncFilter();
   $('#t-scores').classList.toggle('on', S.showScores);
   store.set('dir', d);
   document.querySelectorAll('.dir').forEach(e => e.classList.toggle('cur', S.dirs[+e.dataset.k]?.path === d));
@@ -809,7 +812,7 @@ async function openDir(d, selFile) {
     getJSON('/api/ratings?d=' + encodeURIComponent(d)).catch(() => ({})),
     getJSON('/api/culls?d=' + encodeURIComponent(d)).catch(() => ({}))]);
   if (S.dir !== d) return;
-  S.rates = new Map(Object.entries(rt));
+  S.rates = new Map(RT.on ? Object.entries(rt) : []);
   S.culls = new Map(Object.entries(cu.files || {}));
   S.files = r.files;
   applyFolder(r, selFile);
@@ -1011,14 +1014,16 @@ function disagree(fr) {
   return b === 'sharp' || (r !== 'slight' && b === 'likely') || (r === 'wrongpart' && b !== 'wrongpart' && b !== 'soft' && b !== 'noedge');
 }
 // keys 1-4 set the grade and keep the tags; keys 5-7 toggle a tag and keep the grade; Delete clears both
-function rateGrade(g) { const s = rateState(curFrame()); s.grade = g; saveRating(s); }
+function rateGrade(g) { if (!RT.on) return; const s = rateState(curFrame()); s.grade = g; saveRating(s); }
 function rateTag(t) {
+  if (!RT.on) return;
   const s = rateState(curFrame());
   s.tags = s.tags.includes(t) ? s.tags.filter(x => x !== t) : TAGS.filter(x => x === t || s.tags.includes(x));
   saveRating(s);
 }
-function rateClear() { saveRating({ grade: '', tags: [], focus: null }); }
+function rateClear() { if (RT.on) saveRating({ grade: '', tags: [], focus: null }); }
 function rateFocus(pt) {
+  if (!RT.on) return;
   const fr = curFrame(), s = rateState(fr);
   if (!fr || !fr.file) return;
   if (!s.grade && !s.tags.length) { toast('Rate the frame first (1–7), then Shift+click the part that is in focus.'); return; }
@@ -1060,6 +1065,7 @@ function refreshCell() {
 }
 // rating buttons: the grade (one of four; a click on the active grade removes it) and the situation tags (toggles)
 function rateBar(fr) {
+  if (!RT.on) return '';
   const r = fr && S.rates.get(fr.file), v2 = !!(r && r.scale === 'v2'), s = rateState(fr), ro = rateOf(fr);
   const means = gradeMeans(s.tags);
   const gb = RATES.slice(0, 4).map(([k, l, c], i) => {
@@ -1511,7 +1517,7 @@ function scoreBlock(fr, big) {
     : `<div class="warn">Analysis error: ${esc(fr.error)}</div>`;
   const rb = fr.file ? rateBar(fr) : '';
   if (!S.frames.has(fr.file)) return `<p class="note">${S.state === 'running' ? 'Not analysed yet: the analysis is running.' : 'No analysis data.'}</p>${rb}`;
-  if (!scoresOn()) return `<div class="note">Focus bands hidden (H or toolbar → Scores): your ratings are recorded as blind.</div>${rb}`;
+  if (!scoresOn()) return `<div class="note">Focus bands hidden (H or toolbar → Scores)${RT.on ? ': your ratings are recorded as blind' : ''}.</div>${rb}`;
   const v = bandOf(fr), sub = bandKey(fr).startsWith('sub.'), has = (fr.sources || []).includes(S.src);
   let lines = [`<div><span class="chip" style="background:${VCOL[v]}">${esc(VNAME[v] || v)}</span> <span class="note" title="Rating mode and subject source (M, S)">${esc(modeName())}</span></div>`];
   if (fin(fr.fa_p)) lines.push(`<div>p<sub>sharp</sub> <b>${fmt(fr.fa_p, 2)}</b>${mergedTag(fr)}</div>`);
@@ -3318,7 +3324,7 @@ function setRender() {
   const row = (label, key, ctl, tip) => `<div class="srow" title="${esc(tip || '')}"><span>${label}${key ? `<span class="k">${key}</span>` : ''}</span>${ctl}</div>`;
   const pc = Math.round(100 * S.afs.alpha);
   let a = '<h4>On the image</h4>';
-  for (const [k, label, key, tip] of SET_OV) if (k !== 'hatch' || S.occ.on) a += row(label, key, sw(`data-ov="${k}"`, S.ov[k], tip), tip);
+  for (const [k, label, key, tip] of SET_OV) if ((k !== 'hatch' || S.occ.on) && (k !== 'mark' || RT.on)) a += row(label, key, sw(`data-ov="${k}"`, S.ov[k], tip), tip);
   a += row('AF box line', '', `<span class="seg"><button data-afdash="1"${on(S.afs.dash)}>Dashed</button><button data-afdash="0"${on(!S.afs.dash)}>Solid</button></span>`,
     'Dashed: a thin broken frame that hides little of the subject. Solid: Canon-style corner brackets. A frozen box is dotted either way.');
   a += row('AF box opacity', '', `<input id="s-afa" type="range" min="15" max="100" step="5" value="${pc}"><span class="val">${pc} %</span>`, 'How strongly the AF box is drawn over the picture');
@@ -3329,6 +3335,8 @@ function setRender() {
   b += row('Filmstrip', '', sw('data-lay="strip"', store.get('strip', true), 'The thumbnail strip under the image'), '');
   b += row('Follow the AF box or subject when zoomed', 'L', sw('data-lay="follow"', V.follow, 'While zoomed, re-centre on each new frame\'s AF box, or on its subject in Subject mode (on), or keep the view (off). A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until F, Z, fit or a zoom back onto the box'), '');
   b += '<h4>Rating</h4>';
+  const rtt = 'For building a labelled set of your own ratings: the grade buttons in the AF panel (1–4 grade, 5–7 situation tags, Delete clears), Shift+click in-focus mark, blind folders, the My ratings filters and the rating chips on thumbnails. Off: all of that is hidden and the keys do nothing; the ratings file is kept. Default on when the ratings file already holds ratings. Saved in the viewer config';
+  b += row('Rating tools', '', sw(`data-rt="${RT.on ? 0 : 1}"`, RT.on, rtt), rtt);
   b += row('Focus bands', 'H', sw('data-set="scores"', S.showScores, 'Hide them to rate blind'), '');
   b += row('Rating mode', 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, '');
   if (!BS.noise) { BS.noise = 'matched'; bsNoise(); }
@@ -3379,6 +3387,7 @@ function setupSettings() {
     if (d.parts) return switchParts(d.parts === '1');
     if (d.occ) return switchOcc(d.occ === '1');
     if (d.nn) return switchNN(d.nn === '1');
+    if (d.rt) return switchRT(d.rt === '1');
     if (d.dn) { S.dn = d.dn === '1'; store.set('denoise', S.dn); if (!S.dn) LV.dnWhy = ''; lvRender(); lvFetchLayers(LV.tok); return setRender(); }
   });
   // a slider keeps the focus after a drag and would swallow the keys (O, Esc) otherwise
@@ -3439,6 +3448,28 @@ async function switchParts(on) {
   toast(on ? 'Subject parts on (experimental): the detector pass measures them'
     : 'Subject parts off');
   if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
+}
+// the Rating tools setting (GET / POST /api/ratetools, config.json rating_tools): off hides every rating-only part of
+// the page (grade buttons, rating keys, Shift+click mark, blind folders, My ratings filters, rating chips, help rows)
+// by leaving S.rates empty and adding html.norate; the ratings file and /api/rate stay as they are
+const RT = { on: false, setting: null, rated: 0 };
+RT.ready = getJSON('/api/ratetools').then(j => applyRT(j)).catch(() => {});
+function applyRT(j) {
+  RT.on = !!j.on; RT.setting = j.setting ?? null; RT.rated = j.rated || 0;
+  document.documentElement.classList.toggle('norate', !RT.on);
+}
+async function switchRT(on) {
+  const [code, j] = await postJSON('/api/ratetools', { on });
+  if (code !== 200 || !j.ok) return toast(j.error || `Rating tools: HTTP ${code}`, true);
+  applyRT(j);
+  const d = S.dir;
+  if (d && RT.on) S.rates = new Map(Object.entries(await getJSON('/api/ratings?d=' + encodeURIComponent(d)).catch(() => ({}))));
+  else S.rates = new Map();
+  if (d !== S.dir) return;
+  if (!RT.on && ['rated', 'unrated', 'disagree', 'tagged', 'nopoint'].includes(S.filter)) { S.filter = 'all'; $('#filter').value = 'all'; buildView(S.view[S.sel]?.file); }
+  else refresh();
+  setRender();
+  toast(on ? 'Rating tools on: grade keys 1–7, Delete and Shift+click rate the frame' : 'Rating tools off: the rating buttons and keys are hidden (your ratings are kept)');
 }
 function toggleScores() {
   S.showScores = !S.showScores; $('#t-scores').classList.toggle('on', S.showScores);
@@ -3510,6 +3541,7 @@ function onKey(e) {
   if ($('#help').classList.contains('open') && k === 'Escape') { $('#help').classList.remove('open'); return; }
   if ($('#settings').classList.contains('open') && k === 'Escape') { setOpen(false); return; }
   if (k === 'o') { setOpen(); return e.preventDefault(); }
+  if (!RT.on && /^([1-7]|Delete)$/.test(k)) return e.preventDefault();   // Rating tools off: the rating keys do nothing
   const common = {
     PageDown: () => jumpBurst(1), PageUp: () => jumpBurst(-1),
     b: () => jumpBest(1), B: () => jumpBest(-1),

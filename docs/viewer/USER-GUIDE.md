@@ -215,7 +215,8 @@ Press O or click *Settings* in the toolbar to open the settings page (`setRender
 | Viewer layout | *AF panel* (I) | The panel on the right. |
 | | *Filmstrip* | The strip under the image. Without it the image uses the full height. |
 | | *Follow the AF box when zoomed* (L) | See [Zoom and pan](#zoom-and-pan). |
-| Rating | *Focus bands* (H), *Rating mode* (M), *Subject source* (S) | Same as the toolbar controls. |
+| Rating | *Rating tools* | The tools for rating frames yourself, to build a labelled set: the grade and tag buttons in the AF panel and the summary, keys 1 to 7 and Delete, the Shift+click in-focus mark, the *Your in-focus mark* overlay entry, the *My ratings* filters, the rating chips on thumbnails and in the filmstrip, `you:` and the rated count in the status bar, the automatic blind mode of folders named `blind`, and their rows in the key help. Off: all of these are hidden, and the rating keys and Shift+click do nothing (they do not fall through to other keys). The focus bands, P(sharp), the rating mode and everything else stay. Your ratings file is kept as it is, and the blur-scale panel's automatic reference still uses your Sharp ratings. Default: off for a new user, on when the ratings file already holds a rating. Your own choice, once made, holds for every browser and after a restart: a viewer setting saved in `field/_viewer/config.json` (`rating_tools`). |
+| | *Focus bands* (H), *Rating mode* (M), *Subject source* (S) | Same as the toolbar controls. |
 | | *Reference noise* | *Matched* (default) or *Clean*: whether the [blur-scale swatches](#the-blur-scale-panel) carry the noise of the frame on screen. Display only. A viewer setting saved in `field/_viewer/config.json` (`blur_noise`). |
 | Browser | *Thumbnail size* | Thumbnail width, 110 to 360 px, default 170. |
 | Analysis | *Neural networks* | On by default. Off: the viewer loads and runs no neural network. The detector pass stops at once and its models are unloaded; YOLO, Hybrid and the subject parts show as unavailable, and their stored results are hidden (they stay on disk and come back when you switch it on), so the YOLO AF-box band is box-only and no YOLO or Hybrid value goes into a rating. The Camera source keeps working: it has no neural network, and loses nothing of its own. The page switches the Subject source to Camera. On again: the detector is loaded and its pass resumes on the frames that lack results. A viewer setting saved in `field/_viewer/config.json` (`neural_networks`). Greyed out when `--detector off`, `R52_DETECTOR=off` or `R52_SUBJECT=0` turned the detector off. |
@@ -470,7 +471,7 @@ Press H or click *Scores* in the toolbar to hide the focus model's output (`togg
 
 ![Score block with scores hidden](img/scores-hidden-panel.png)
 
-A folder whose path contains `blind` (any case) always opens with scores hidden, and the Scores choice is not remembered for it. In other folders the choice is kept in the browser.
+With *Rating tools* on, a folder whose path contains `blind` (any case) always opens with scores hidden, and the Scores choice is not remembered for it. In other folders the choice is kept in the browser.
 
 Ratings given with scores hidden cannot be biased by the band, so they are the most useful for checking the model. `refit.py` reports them separately.
 
@@ -497,6 +498,8 @@ Each burst has a label (`Burst N · k/n fr · duration · fps`), a separator lin
 The strip keeps the current frame centred.
 
 ## Rating frames
+
+The rating tools described here are shown only with *Rating tools* switched on in the [settings](#settings) (off for a new user; on when the ratings file already holds a rating).
 
 Your ratings are the only human ground truth for the focus model. The ratings of the blind raters in the research documents come from Claude agents; they are agent ratings, and the focus model was not fitted on them.
 
