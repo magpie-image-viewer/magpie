@@ -40,6 +40,8 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | `r` | Blur-scale panel on or off (remembered). |
 | `R` (Shift+R) | Use the current frame as the blur reference of its burst, and show the panel. Other bursts keep their own reference. |
 | `g` | Focus map on or off (prototype): the C++ library's p of every 512 px chunk of the whole frame, drawn over the image (red soft, green sharp, the number is 100 p; a white frame marks the sharpest chunk). The HUD says how sharp the sharpest chunk is, how far it is from the AF box and the p of the AF box's chunk. Computed on demand (`GET /api/focusmap`, about 0.3 s per 45-megapixel frame on 8 threads with the library, about 4 s with the numpy fallback, whose p comes from another model and does not compare with the library's); display only, it changes no band. In browse mode it opens the viewer with the map on. |
+| `t` | Burst tracker (prototype): mark the subject on the current frame and follow it through the frame's burst. The frame's subject candidates are drawn as numbered yellow boxes (the stored Camera, YOLO and Hybrid subject boxes, and with neural networks on the detector's boxes on the whole frame). Drag a box around the subject, or click a candidate; Esc cancels. The viewer then tracks the subject forward and backward through the burst (`POST /api/track`: YOLO detections with a classic template-matching fallback when neural networks are on, the classic tracker alone when they are off; a few seconds per burst) and measures focus inside the tracked box on every frame. The tracked box is drawn in magenta on each frame of the burst (dashed where the tracker coasted), and the HUD and the AF panel show its band and P(sharp) next to the AF box's band, with how much of the AF box lies on the subject. Press `t` again to re-seed. Display only: it changes no band and is not saved. In browse mode it opens the viewer. |
+| `T` (Shift+T) | Clear the burst track. |
 | `v` | Library view on or off: what the C++ sharpness library analysed (the AF box or the subject, by rating mode) and why it scored as it did (see [USER-GUIDE.md](USER-GUIDE.md#the-library-view)). In browse mode it opens the viewer with the view on. Not remembered across reloads. |
 | `c` or `C` | Twice within half a second: copy the current frame into the last used folder, without the dialog (if nothing was copied yet, the dialog opens). Once: open the copy dialog (after half a second). |
 
@@ -64,7 +66,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 |---|---|
 | → / Space / ↓ | Next frame. |
 | ← / Backspace / ↑ | Previous frame. |
-| Esc or Enter | Back to browse mode. |
+| Esc or Enter | Back to browse mode. While the burst tracker waits for a seed (`t`), Esc cancels the seed selection instead. |
 | `i` | AF panel on or off (remembered). |
 | `f` | 100 % centred on the AF box (or on the in-focus points); in the Subject mode on the subject box of the active source, or on the AF box when the frame has no subject. |
 | `z` | At fit: 100 % on the same target as `f`, or at the image centre if there is none. When zoomed: back to fit. |

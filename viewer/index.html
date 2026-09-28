@@ -417,6 +417,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>R / Shift+R</td><td>blur-scale panel; use this frame as the blur reference</td></tr>
     <tr><td>V</td><td>library view: the crop the library analysed, its layers and why it scored as it did</td></tr>
     <tr><td>H</td><td>hide / show the focus bands</td></tr>
+    <tr><td>T / Shift+T</td><td>burst tracker: mark the subject (drag a box or click a numbered candidate) and follow it through the burst, with the sharpness of the tracked box on every frame / clear the track. Display only</td></tr>
     <tr><td>G</td><td>focus map: the library's p of every 512 px chunk of the whole frame (red soft, green sharp; white frame: the sharpest chunk). Takes about 0.3 s per frame with the library</td></tr>
     <tr><td>M / S</td><td>rating mode; subject source (outline in orange / cyan / green; in Subject mode the rejected tiles hatched red)</td></tr>
     <tr><td>click</td><td>punch in to 100 % at the click point; click again to fit</td></tr>
@@ -1422,12 +1423,15 @@ function drawFrame(cv, bmp, fr, view, opts = {}) {
       ctx.stroke();
     }
   }
+  // overlays in display pixels on top of everything (the burst tracker's candidates and tracked box)
+  if (opts.over) opts.over(ctx, { tx, ty, W, H, r, z: view.z, dpr, cw, ch });
 }
 // canvas point (device px) -> image pixel of the frame (the AF box system), undoing the display rotation
-function imagePt(fr, view, cv, sx, sy) {
+function imagePt(fr, view, cv, sx, sy, clamp) {
   const W = fr?.img_w || 1, H = fr?.img_h || 1, r = rot(fr);
   const dx = (sx - cv.width / 2) / view.z + view.cx, dy = (sy - cv.height / 2) / view.z + view.cy;
   const p = r === 90 ? [dy, H - dx] : r === 180 ? [W - dx, H - dy] : r === 270 ? [W - dy, dx] : [dx, dy];
+  if (clamp) return [Math.round(Math.min(W, Math.max(0, p[0]))), Math.round(Math.min(H, Math.max(0, p[1])))];
   return p[0] >= 0 && p[1] >= 0 && p[0] <= W && p[1] <= H ? [Math.round(p[0]), Math.round(p[1])] : null;
 }
 function viewDims(fr, bmp) {
@@ -1650,7 +1654,7 @@ function afPanel(fr) {
       ['Ring vs box (bg_rel)', fmt(fr.bg_rel, 2)],
       ['Motion blur excess', fmt(fr.mb_ex, 3)],
       ['Smear estimate', fin(fr.smear_px) ? fmt(fr.smear_px, 1, ' px') : undefined],
-    ]) : '') +
+    ]) : '') + tkPanel(fr, sc) +
     '<h4>Exposure & lens</h4>' + kv([
       ['Shutter', `${shutter(fr.exp_s)} · ${esc(fr.ShutterMode)}`],
       ['Aperture / ISO', `f/${fmt(fr.fnum, 1)} · ISO ${fr.iso ?? '–'}`],
@@ -1889,18 +1893,21 @@ function render() {
   if (V.bmp && V.bmpKey !== fr.file) return;
   syncView(fr);
   fmUpdate(fr);
+  tkUpdate(fr);
   const lvOn = lvOnImage(fr), fmOn = fmReady(fr);
   drawFrame($('#vcanvas'), V.bmp, fr, V.view,
-    { lib: lvOn || fmOn ? (ctx, z) => { if (lvOn) lvDrawOn(ctx, z); if (fmOn) fmDrawOn(ctx, z); } : null });
+    { lib: lvOn || fmOn ? (ctx, z) => { if (lvOn) lvDrawOn(ctx, z); if (fmOn) fmDrawOn(ctx, z); } : null,
+      over: (ctx, g) => tkDrawOver(ctx, g, fr) });
   const W = fr.img_w || V.bmp?.width || 1;
   const dpr = window.devicePixelRatio || 1;
   const pc = Math.round(100 * V.view.z);
   $('#hud').innerHTML = `<b>${esc(fr.file)}</b>  <span class="z">${V.view.fit ? 'fit' : ''} ${pc}%</span>` +
     `${V.view.z > (V.bmp ? V.bmp.width / W : 1) * 1.05 && !V.full ? ' · preview res' : ''}` +
     `${S.sel >= 0 ? `  ·  ${S.sel + 1}/${S.view.length}` : ''}${!V.view.fit && V.follow ? (V.view.anchor ? (V.view.anchor.k === 'subj' ? '  ·  follow zoomed subject' : '  ·  zoom point held') : S.rmode === 'sub' ? '  ·  follow subject' : '  ·  follow AF') : ''}` +
-    `  ·  <span style="color:${SRC_COL[S.src]}">${esc(modeName())}</span>` + fmHud(fr) +
+    `  ·  <span style="color:${SRC_COL[S.src]}">${esc(modeName())}</span>` + fmHud(fr) + tkHud(fr) +
     `${copiedTo(fr.file) ? `  ·  <span class="cpd">copied → ${esc(copiedTo(fr.file))}</span>` : ''}`;
   $('#stage').classList.toggle('zoomed', !V.view.fit);
+  $('#vcanvas').style.cursor = TK.sel ? 'crosshair' : '';
 }
 function zoomAt(z, sx, sy, user) {
   // keep the display point under (sx, sy) in device px fixed; user = a zoom at the mouse, which
@@ -1928,6 +1935,12 @@ function setupStage() {
   cv.addEventListener('mousedown', e => {
     if (e.button !== 0) return;
     const [x, y] = canvasPt(e);
+    if (TK.sel && S.mode === 'view' && V.view) {   // burst tracker seed selection: drag a box or click a candidate
+      e.preventDefault();
+      const p = imagePt(curFrame(), V.view, cv, x, y, true);
+      TK.drag = { x, y, a: p, b: p, moved: false };
+      return;
+    }
     if (e.shiftKey || e.altKey) {         // mark the in-focus part (Shift+click; Alt+click where the desktop allows it)
       e.preventDefault();
       const fr = curFrame();
@@ -1946,6 +1959,14 @@ function setupStage() {
     st.classList.add('drag');
   });
   window.addEventListener('mousemove', e => {
+    if (TK.drag && V.view) {
+      const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+      const x = (e.clientX - r.left) * d, y = (e.clientY - r.top) * d;
+      if (Math.abs(x - TK.drag.x) + Math.abs(y - TK.drag.y) > 5 * d) TK.drag.moved = true;
+      TK.drag.b = imagePt(curFrame(), V.view, cv, x, y, true);
+      render();
+      return;
+    }
     if (!V.drag || !V.view) return;
     const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
     const x = (e.clientX - r.left) * d, y = (e.clientY - r.top) * d;
@@ -1953,6 +1974,7 @@ function setupStage() {
     if (V.drag.moved && !V.view.fit) { V.pend = null; V.view.cx = V.drag.cx - (x - V.drag.x) / V.view.z; V.view.cy = V.drag.cy - (y - V.drag.y) / V.view.z; render(); }
   });
   window.addEventListener('mouseup', e => {
+    if (TK.drag) { const d = TK.drag; TK.drag = null; tkPick(d); return; }
     if (!V.drag) return;
     const d = V.drag; V.drag = null; st.classList.remove('drag');
     if (d.moved && V.view && !V.view.fit) { V.view.anchor = anchorAt(curFrame(), V.view.cx, V.view.cy); render(); }
@@ -2329,6 +2351,132 @@ function fmHud(fr) {
   const f = FM.d.features || {}, n = v => v === null || v === undefined ? '–' : (+v).toFixed(2);
   return `  ·  focus map (${esc(FM.d.backend)}, ${Math.round(FM.d.decode_ms + FM.d.measure_ms)} ms): sharpest ${n(f.p_max)}` +
     `${f.d_rel === null || f.d_rel === undefined ? '' : ` at ${(+f.d_rel).toFixed(1)} chunks from the AF box`}, AF chunk ${n(f.p_af)}`;
+}
+// ---------- burst tracker (T): follow one subject through its burst (POST /api/track), display only ----------
+// T on a frame: seed selection. The frame's subject candidates (GET /api/trackcands: the stored Camera, YOLO and
+// Hybrid subject boxes, and with neural networks on the detector's boxes) are drawn numbered; drag a box around
+// the subject or click a candidate. The server tracks forward and backward through the burst (the combined
+// tracker with neural networks on, the classic one with them off) and measures the tracked box on every frame.
+// The tracked box is drawn on each frame of the burst, its result sits next to the AF-box band. Shift+T clears.
+const TK = { sel: false, file: '', cands: null, candErr: '', drag: null, res: null, map: new Map(), dir: '', busy: false, err: '', tok: 0 };
+const TK_COL = '#ff4fd8';
+function tkStart() {
+  if (S.mode !== 'view') { if (S.sel < 0) select(0, true); openViewer(); }
+  TK.sel = true; TK.file = ''; TK.drag = null;
+  toast('Tracker: drag a box around the subject, or click a numbered candidate. Esc cancels.');
+  render();
+}
+function tkCancel() { TK.sel = false; TK.drag = null; TK.cands = null; render(); }
+function tkClear() {
+  TK.tok++; TK.sel = false; TK.drag = null; TK.cands = null; TK.res = null; TK.map.clear(); TK.busy = false; TK.err = '';
+  render(); afPanel(curFrame());
+}
+function tkUpdate(fr) {
+  // in seed selection, fetch the candidates of the frame shown (again after a frame change)
+  if (!TK.sel || !fr || !S.dir || TK.file === fr.file) return;
+  const file = fr.file, key = S.dir + '/' + file;
+  TK.file = file; TK.cands = null; TK.candErr = '';
+  getJSON('/api/trackcands?p=' + encodeURIComponent(key))
+    .then(d => { if (!TK.sel || TK.file !== file) return; TK.cands = d.candidates || []; TK.candErr = d.error || ''; render(); })
+    .catch(e => { if (!TK.sel || TK.file !== file) return; let m = e.message; try { m = JSON.parse(m).error || m; } catch (_) {}
+      TK.cands = []; TK.candErr = m; render(); });
+}
+function tkPick(d) {
+  const fr = curFrame();
+  if (!fr || !d.a || !d.b) return;
+  if (d.moved) {
+    const box = [Math.min(d.a[0], d.b[0]), Math.min(d.a[1], d.b[1]), Math.max(d.a[0], d.b[0]), Math.max(d.a[1], d.b[1])];
+    if (box[2] - box[0] < 32 || box[3] - box[1] < 32) { toast('The box is too small: drag at least 32 image pixels a side.', true); render(); return; }
+    return tkRun(fr, box);
+  }
+  // a click: the smallest candidate under the point
+  const [x, y] = d.a;
+  const hit = (TK.cands || []).filter(c => c.box && x >= c.box[0] && x <= c.box[2] && y >= c.box[1] && y <= c.box[3])
+    .sort((a, b) => (a.box[2] - a.box[0]) * (a.box[3] - a.box[1]) - (b.box[2] - b.box[0]) * (b.box[3] - b.box[1]))[0];
+  if (hit) tkRun(fr, hit.box); else { toast('Click inside a numbered candidate, or drag a box.'); render(); }
+}
+async function tkRun(fr, box) {
+  const tok = ++TK.tok;
+  TK.sel = false; TK.drag = null; TK.cands = null; TK.res = null; TK.map.clear(); TK.busy = true; TK.err = ''; TK.dir = S.dir;
+  render();
+  let st, j;
+  try { [st, j] = await postJSON('/api/track', { p: S.dir + '/' + fr.file, box: box.map(v => Math.round(v)) }); }
+  catch (e) { st = 0; j = { error: e.message }; }
+  if (tok !== TK.tok) return;
+  TK.busy = false;
+  if (st !== 200 || !j || j.error) { TK.err = (j && j.error) || 'HTTP ' + st; toast('tracker: ' + TK.err, true); render(); return; }
+  TK.res = j;
+  for (const f of j.frames || []) TK.map.set(f.file, f);
+  const ms = j.ms || {};
+  toast(`Tracked ${(j.frames || []).length} frames (${j.tracker}) in ${(((ms.track || 0) + (ms.measure || 0)) / 1000).toFixed(1)} s.`);
+  render(); afPanel(curFrame());
+}
+function tkOf(fr) { return fr && TK.res && TK.dir === S.dir ? TK.map.get(fr.file) || null : null; }
+function tkLabel(ctx, g, t, x0, y0, h, col, below) {
+  const { dpr, cw, ch } = g;
+  ctx.font = `600 ${11 * dpr}px Segoe UI, Tahoma, sans-serif`;
+  const tw = ctx.measureText(t).width + 8 * dpr, th = 16 * dpr, lx = Math.min(Math.max(0, x0), cw - tw);
+  const up = y0 - th - 3 * dpr, dn = y0 + h + 3 * dpr;
+  const ly = below ? (dn + th > ch ? up : dn) : (up < 0 ? dn : up);
+  ctx.fillStyle = 'rgba(0,0,0,.72)'; ctx.fillRect(lx, ly, tw, th);
+  ctx.fillStyle = col; ctx.fillText(t, lx + 4 * dpr, ly + 12 * dpr);
+}
+function tkDrawOver(ctx, g, fr) {
+  const { tx, ty, W, H, r, z, dpr } = g;
+  const scr = b => { const q = rotBox(b, W, H, r); return [tx(q[0]), ty(q[1]), (q[2] - q[0]) * z, (q[3] - q[1]) * z]; };
+  if (TK.sel && TK.file === fr.file) {
+    (TK.cands || []).forEach((c, i) => {
+      if (!c.box) return;
+      const [x0, y0, w, h] = scr(c.box);
+      ctx.setLineDash([6 * dpr, 4 * dpr]);
+      ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 3.5 * dpr; ctx.strokeRect(x0, y0, w, h);
+      ctx.strokeStyle = '#ffe14d'; ctx.lineWidth = 1.5 * dpr; ctx.strokeRect(x0, y0, w, h);
+      ctx.setLineDash([]);
+      tkLabel(ctx, g, `${i + 1}  ${c.src}${c.cls ? ' ' + c.cls : ''}${fin(c.conf) ? ' ' + fmt(c.conf, 2) : ''}`, x0, y0, h, '#ffe14d');
+    });
+    if (TK.drag && TK.drag.moved && TK.drag.a && TK.drag.b) {
+      const a = TK.drag.a, b = TK.drag.b;
+      const [x0, y0, w, h] = scr([Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]);
+      ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 4 * dpr; ctx.strokeRect(x0, y0, w, h);
+      ctx.strokeStyle = TK_COL; ctx.lineWidth = 2 * dpr; ctx.strokeRect(x0, y0, w, h);
+    }
+    return;
+  }
+  const t = tkOf(fr);
+  if (!t || !t.box) return;
+  const [x0, y0, w, h] = scr(t.box), sc = scoresOn();
+  ctx.setLineDash(t.how === 'coast' ? [4 * dpr, 4 * dpr] : []);
+  ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 4.5 * dpr; ctx.strokeRect(x0, y0, w, h);
+  ctx.strokeStyle = TK_COL; ctx.lineWidth = 2.5 * dpr; ctx.strokeRect(x0, y0, w, h);
+  ctx.setLineDash([]);
+  if (S.ov.lab) tkLabel(ctx, g, `TRACK ${t.how}${sc && VSHORT[t.band] ? '  ' + VSHORT[t.band] + ' ' + fmt(t.p, 2) : ''}`, x0, y0, h, TK_COL, true);
+}
+function tkHud(fr) {
+  const c = `<span style="color:${TK_COL}">`;
+  if (TK.sel) return `  ·  ${c}track: drag a box or click a candidate${TK.cands ? ` (${TK.cands.length} candidates)` : ' …'}${TK.candErr ? ' · ' + esc(TK.candErr) : ''}, Esc cancels</span>`;
+  if (TK.busy) return `  ·  ${c}tracking the burst …</span>`;
+  if (TK.err) return `  ·  <span style="color:#f88">track: ${esc(TK.err)}</span>`;
+  if (!TK.res) return '';
+  const t = tkOf(fr);
+  if (!t) return `  ·  ${c}track: not in this burst</span>`;
+  if (!t.box) return `  ·  ${c}track: lost</span>`;
+  if (!scoresOn()) return `  ·  ${c}track (${esc(TK.res.tracker)}, ${esc(t.how)})</span>`;
+  const n = v => fin(v) ? (+v).toFixed(2) : '–';
+  return `  ·  ${c}track (${esc(TK.res.tracker)}, ${esc(t.how)}): ${esc(VSHORT[t.band] || t.band || '–')} ${n(t.p)} (library ${n(t.lib_p)})</span>` +
+    ` · AF box ${esc(VSHORT[t.af_band] || t.af_band || '–')} ${n(t.af_p)}${fin(t.af_on_subject) ? `, ${Math.round(100 * t.af_on_subject)} % on the subject` : ''}`;
+}
+function tkPanel(fr, sc) {
+  const t = tkOf(fr);
+  if (!t) return '';
+  const n = v => fmt(v, 3);
+  return '<h4>Burst track</h4>' + kv([
+    ['Tracker', `${esc(TK.res.tracker)} · ${esc(t.how)}${fin(t.ncc) ? ` · NCC ${fmt(t.ncc, 2)}` : ''}${fin(t.conf) ? ` · detector ${fmt(t.conf, 2)}` : ''} · seed ${esc(TK.res.file)}`],
+    ['Tracked box', t.box ? t.box.map(v => Math.round(v)).join(', ') : 'lost'],
+    sc ? ['Tracked box band', t.band ? `${esc(VNAME[t.band] || t.band)} · P(sharp) ${n(t.p)}${t.model ? ` (${t.model === 'main' ? 'JPEG + RAW' : 'JPEG only'})` : ''}` : (t.error ? esc(t.error) : '–')] : null,
+    sc ? ['Library p', `${n(t.lib_p)}${t.lib_band ? ' · ' + esc(VSHORT[t.lib_band] || t.lib_band) : ''}`] : null,
+    sc ? ['AF box band', `${esc(VNAME[t.af_band] || t.af_band || '–')} · P(sharp) ${n(t.af_p)}`] : null,
+    ['AF box on the subject', fin(t.af_on_subject) ? `${Math.round(100 * t.af_on_subject)} % of the AF box (IoU ${fmt(t.iou_af, 2)})` : '–'],
+  ]);
 }
 function bsPath() { const fr = curFrame(); return fr && fr.file && S.dir ? S.dir + '/' + fr.file : null; }
 function bsPlace() {
@@ -3247,7 +3395,7 @@ function onKey(e) {
     a: () => toggleOv('box'), p: () => toggleOv('pts'), h: toggleScores,
     '1': () => rateGrade('sharp'), '2': () => rateGrade('slight'), '3': () => rateGrade('soft'), '4': () => rateGrade('verysoft'),
     '5': () => rateTag('motion'), '6': () => rateTag('wrongpart'), '7': () => rateTag('nosubject'),
-    r: bsToggle, R: bsUseThis, v: lvToggle, e: exifCycle, g: fmToggle,
+    r: bsToggle, R: bsUseThis, v: lvToggle, e: exifCycle, g: fmToggle, t: tkStart, T: tkClear,
     m: () => setRating(S.rmode === 'sub' ? 'box' : 'sub'), s: cycleSrc,
     Delete: rateClear,
     c: () => cullKeyC(e), C: () => cullKeyC(e),
@@ -3264,7 +3412,7 @@ function onKey(e) {
     const next = () => select(Math.min(S.view.length - 1, S.sel + 1), true), prev = () => select(Math.max(0, S.sel - 1), true);
     fn = {
       ArrowRight: next, ' ': next, ArrowDown: next, ArrowLeft: prev, Backspace: prev, ArrowUp: prev,
-      Escape: closeViewer, Enter: closeViewer,
+      Escape: () => TK.sel ? tkCancel() : closeViewer(), Enter: closeViewer,
       i: toggleInfo,
       f: () => { const fr = curFrame(), c = zoomTarget(fr); if (c) { zoomCenter(1, c); V.pend = subjPending(fr) ? fr.file : null; } },
       z: () => { if (V.view?.fit) { const fr = curFrame(), c = zoomTarget(fr); if (c) { zoomCenter(1, c); V.pend = subjPending(fr) ? fr.file : null; } else zoomAt(1, cv.width / 2, cv.height / 2); } else { V.view = fitView(cv, curFrame(), V.bmp); render(); } },
