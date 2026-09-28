@@ -467,7 +467,7 @@ A missing feature takes the training median. Fit: L2 logistic (lambda 5 on the s
 
 ### Merged model: noise gate
 
-The RAW features cost a partial RAW decode (about 80 ms per frame with one crxfast thread on a Zen 5 core, rows above the window must be entropy-decoded), while the JPEG features come almost for free. The gate decides per frame whether the RAW features can help, from a noise score read before the RAW decode. It replaces the fixed ISO 1600 switch of `merged1`. `field/rawgate.py` holds the rule per camera model (EXIF `Model`, `CAMERAS`) and a default for other cameras.
+The RAW features cost a partial RAW decode (about 200 ms of CPU per decoded frame with one crxfast thread on a Zen 5 core, because the rows above the window must be entropy-decoded too), while the JPEG features come almost for free. Measured on 300 park1 frames in one process (197 with the gate on): 84 ms of CPU per frame without the RAW step, 218 ms with it. With 8 workers on a loaded machine (load 5 to 21), `af_field.py` on the 3,528 park1 frames ran at 46.6 and 29.6 files/s without the RAW step and 16.5 and 17.1 files/s with it, so the RAW step is now the largest cost of the analysis pass, about 2.5 to 3 times the rest. A 7,000-frame shoot takes about 7 minutes at 8 workers instead of about 2.5. The gate decides per frame whether the RAW features can help, from a noise score read before the RAW decode. It replaces the fixed ISO 1600 switch of `merged1`. `field/rawgate.py` holds the rule per camera model (EXIF `Model`, `CAMERAS`) and a default for other cameras.
 
 Candidate scores (all available before the RAW decode):
 
