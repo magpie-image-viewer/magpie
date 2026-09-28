@@ -433,7 +433,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>D</td><td>Defocus map on / off: blur per cell around the AF box (blue sharp, red blurred, clear: no evidence); hover for px and mm</td></tr>
     <tr><td>H</td><td>hide / show the focus bands</td></tr>
     <tr><td>T / Shift+T</td><td>burst tracker: mark the subject (drag a box or click a numbered candidate) and follow it through the burst, with the sharpness of the tracked box on every frame / clear the track. Display only</td></tr>
-    <tr><td>K</td><td>burst tracker to use: automatic (Detector Tracker with neural networks on, else Template Tracker) → Detector Tracker → Template Tracker → Crawl Tracker</td></tr>
+    <tr><td>K</td><td>burst tracker to use: automatic (Detector Tracker with neural networks on, else Template Tracker) → Detector Tracker → Template Tracker (→ Crawl Tracker, parked: only with the Crawl Tracker option under Experimental in the settings)</td></tr>
     <tr><td>U / Shift+U</td><td>apply the burst track to its burst: the burst's bands, P(sharp) and best-of-burst ranking come from the tracked subject instead of the AF box (marked T; the stored results stay as they are) / undo it for the frame's burst</td></tr>
     <tr><td>G</td><td>focus map: the library's p of every 512 px chunk of the whole frame (red soft, green sharp; white frame: the sharpest chunk). Takes about 0.3 s per frame with the library</td></tr>
     <tr><td>M / S</td><td>rating mode; subject source (outline in orange / cyan / green; in Subject mode the rejected tiles hatched red)</td></tr>
@@ -518,10 +518,12 @@ const S = {
   // the experimental occluder tile rejection of the Subject mode (server, POST /api/occluder); off: no hatching
   occ: { on: false },
   // the Defocus Cue of the Camera finder (server, POST /api/defocus_cue): the setting, in use, why not
-  dfx: { on: true, live: false, why: '' },
+  dfx: { on: false, live: false, why: '' },
   nn: { on: true, setting: true, forced: '', state: '', loaded: false },
   // the experimental denoised RAW panel of the library view (display only, kept in this browser)
   dn: !!store0('denoise', false),
+  // experimental options: the section is hidden until shown (settings, kept in this browser); the Crawl Tracker (parked) joins the K cycle only when its option is on
+  xshow: !!store0('xshow', false), xcrawl: !!store0('xcrawl', false),
   // rating mode: 'box' (AF box) or 'sub' (Subject); a stored 'mix' (the retired AF+Subject mode) reads as 'box'
   rmode: store0('rmode', 'box') === 'sub' ? 'sub' : 'box',
   srcPref: SRCS.includes(store0('src', 'yolo')) ? store0('src', 'yolo') : 'yolo', src: 'yolo', srcs: {},
@@ -2506,10 +2508,13 @@ function dfHud(fr) {
 const TK = { sel: false, file: '', cands: null, candErr: '', drag: null, res: null, map: new Map(), dir: '', busy: false, err: '', tok: 0, box: null,
   kind: store.get('tracker', '') };
 const TK_COL = '#ff4fd8';
+if (TK.kind === 'crawl' && !S.xcrawl) { TK.kind = ''; store.set('tracker', ''); }
 const TK_NAME = { combined: 'Detector Tracker', classic: 'Template Tracker', crawl: 'Crawl Tracker' };
-const TK_KINDS = ['', 'combined', 'classic', 'crawl'];
+// the Crawl Tracker is parked: selectable only while the experimental option is on
+const tkKinds = () => S.xcrawl ? ['', 'combined', 'classic', 'crawl'] : ['', 'combined', 'classic'];
 function tkKind() {
-  TK.kind = TK_KINDS[(TK_KINDS.indexOf(TK.kind) + 1) % TK_KINDS.length];
+  const ks = tkKinds();
+  TK.kind = ks[(ks.indexOf(TK.kind) + 1) % ks.length];
   store.set('tracker', TK.kind);
   toast(`Burst tracker: ${TK.kind ? TK_NAME[TK.kind] : 'automatic (Detector Tracker with neural networks on, else Template Tracker)'}. T starts a track.`);
   render();
@@ -3482,7 +3487,7 @@ const SET_OV = [
   ['pts', 'In-focus points', 'P', 'The AF points the camera reported in focus'],
   ['lab', 'Labels', '', 'The text next to the AF box and the subject: box kind, band, FROZEN, rank'],
   ['outline', 'Subject outline', '', 'The subject of the active source: its mask outline (Camera orange, YOLO cyan, Hybrid green), else its box'],
-  ['parts', 'Subject parts', '', 'The eye, head and upper body found on the YOLO subject, coloured by how sharp each is; the highest-priority one (eye, head, upper body) is drawn thicker and labelled. Only with Subject parts switched on under Experimental'],
+  ['parts', 'Subject parts', '', 'The eye, head and upper body found on the YOLO subject, coloured by how sharp each is; the highest-priority one (eye, head, upper body) is drawn thicker and labelled. Listed only while Subject parts is switched on under Experimental'],
   ['hatch', 'Rejected tiles', '', 'Subject mode: the tiles left out because something else crosses the subject there, hatched red'],
   ['mark', 'Your in-focus mark', '', 'The pink ring set with Shift+click (or Alt+click) in the viewer'],
   ['hud', 'Frame line', '', 'Viewer, top left: file name, zoom, frame number, rating mode'],
@@ -3495,7 +3500,7 @@ function setRender() {
   const row = (label, key, ctl, tip) => `<div class="srow" title="${esc(tip || '')}"><span>${label}${key ? `<span class="k">${key}</span>` : ''}</span>${ctl}</div>`;
   const pc = Math.round(100 * S.afs.alpha);
   let a = '<h4>On the image</h4>';
-  for (const [k, label, key, tip] of SET_OV) if ((k !== 'hatch' || S.occ.on) && (k !== 'mark' || RT.on)) a += row(label, key, sw(`data-ov="${k}"`, S.ov[k], tip), tip);
+  for (const [k, label, key, tip] of SET_OV) if ((k !== 'hatch' || S.occ.on) && (k !== 'parts' || S.parts.on) && (k !== 'mark' || RT.on)) a += row(label, key, sw(`data-ov="${k}"`, S.ov[k], tip), tip);
   a += row('AF box line', '', `<span class="seg"><button data-afdash="1"${on(S.afs.dash)}>Dashed</button><button data-afdash="0"${on(!S.afs.dash)}>Solid</button></span>`,
     'Dashed: a thin broken frame that hides little of the subject. Solid: Canon-style corner brackets. A frozen box is dotted either way.');
   a += row('AF box opacity', '', `<input id="s-afa" type="range" min="15" max="100" step="5" value="${pc}"><span class="val">${pc} %</span>`, 'How strongly the AF box is drawn over the picture');
@@ -3504,16 +3509,17 @@ function setRender() {
   let b = '<h4>Viewer layout</h4>';
   b += row('AF panel', 'I', sw('data-lay="info"', store.get('info', true), 'The panel on the right with the scores and the rating buttons'), '');
   b += row('Filmstrip', '', sw('data-lay="strip"', store.get('strip', true), 'The thumbnail strip under the image'), '');
-  b += row('Follow the AF box or subject when zoomed', 'L', sw('data-lay="follow"', V.follow, 'While zoomed, re-centre on each new frame\'s AF box, or on its subject in Subject mode (on), or keep the view (off). A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until F, Z, fit or a zoom back onto the box'), '');
+  b += row('Follow AF box or subject when zoomed', 'L', sw('data-lay="follow"', V.follow, 'While zoomed, re-centre on each new frame\'s AF box, or on its subject in Subject mode (on), or keep the view (off). A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until F, Z, fit or a zoom back onto the box'), '');
+  b += '<h4>Scores</h4>';
+  b += row('Focus bands', 'H', sw('data-set="scores"', S.showScores, 'Show the focus bands and P(sharp); hide them to rate blind'), '');
+  b += row('Rating mode', 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, 'Which measurement sets the band: the AF box or the subject');
+  b += row('Subject source', 'S', `<span class="seg">${SRCS.map(x => `<button data-src="${x}"${S.src === x ? ' class="on"' : srcOff(x) ? ' class="na"' : ''} title="${esc(srcTip(x))}">${SRC_NAME[x]}</button>`).join('')}</span>`, 'Which finder supplies the subject: YOLO, Camera or Hybrid');
   b += '<h4>Rating</h4>';
   const rtt = 'For building a labelled set of your own ratings: the grade buttons in the AF panel (1–4 grade, 5–7 situation tags, Delete clears), Shift+click in-focus mark, blind folders, the My ratings filters and the rating chips on thumbnails. Off: all of that is hidden and the keys do nothing; the ratings file is kept. Default on when the ratings file already holds ratings. Saved in the viewer config';
   b += row('Rating tools', '', sw(`data-rt="${RT.on ? 0 : 1}"`, RT.on, rtt), rtt);
-  b += row('Focus bands', 'H', sw('data-set="scores"', S.showScores, 'Hide them to rate blind'), '');
-  b += row('Rating mode', 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, '');
   if (!BS.noise) { BS.noise = 'matched'; bsNoise(); }
   const rn = 'Blur-scale swatches: Matched adds the noise of the frame on screen (its level, grain and brightness dependence) after the blur, so a blurred swatch looks as grainy as a real soft frame at the same ISO. Clean shows the blurred reference alone. Display only: no score changes. Saved in the viewer config';
   b += row('Reference noise', '', `<span class="seg"><button data-bnoise="matched"${on(BS.noise === 'matched')}>Matched</button><button data-bnoise="clean"${on(BS.noise === 'clean')}>Clean</button></span>`, rn);
-  b += row('Subject source', 'S', `<span class="seg">${SRCS.map(x => `<button data-src="${x}"${S.src === x ? ' class="on"' : srcOff(x) ? ' class="na"' : ''} title="${esc(srcTip(x))}">${SRC_NAME[x]}</button>`).join('')}</span>`, '');
   b += '<h4>Browser</h4>';
   const ts = store.get('tsize', 170);
   b += row('Thumbnail size', '', `<input id="tsize" type="range" min="110" max="360" value="${ts}"><span class="val">${ts}</span>`, '');
@@ -3522,6 +3528,9 @@ function setRender() {
     : 'The neural networks: the YOLO subject detector (YOLO and Hybrid sources, the YOLO AF-box band\u2019s subject features) and the subject-parts pose models. Off: no model is loaded, running detector work stops, YOLO, Hybrid and the parts are unavailable and their stored results are hidden (kept on disk); the Camera source and the AF-box bands keep working on the CPU. Saved in the viewer config';
   b += row('Neural networks', '', `<button class="sw${S.nn.on ? ' on' : ''}" data-nn="${S.nn.setting ? 0 : 1}" title="${esc(nt)}"${S.nn.forced ? ' disabled' : ''}>${S.nn.on ? 'On' : 'Off'}</button>`, nt);
   b += '<h4>Experimental</h4>';
+  const xt = 'Options that are unfinished or unproven: each is off by default. Hiding the list keeps the options as they are set';
+  b += row('Show experimental options', '', sw(`data-xshow="${S.xshow ? 0 : 1}"`, S.xshow, xt), xt);
+  if (S.xshow) {
   const pt = S.parts.can ? 'Find the eye, head and upper body on the YOLO subject (pose models) and show how sharp each is (overlay and AF panel); the focus bands do not use them. Runs in the detector pass; saved in the viewer config, so it holds for every browser and restart'
     : 'Cannot run in this viewer: ' + (S.parts.why || 'unknown');
   b += row('Subject parts (eye, head, upper body)<span class="xp">experimental</span>', '',
@@ -3533,6 +3542,9 @@ function setRender() {
   b += row('Defocus Cue · Camera finder<span class="xp">proposed</span>', '', sw(`data-dfx="${S.dfx.on ? 0 : 1}"`, S.dfx.on, ft), ft);
   const dt = 'Library view, RAW decode: a second panel under the crop shows the same region denoised by the library\u2019s cross-channel Wiener filter. It removes most of the sensor noise but softens fine detail, so it does not show the true sharpness; it feeds no score. Kept in this browser';
   b += row('Bayer Denoiser · RAW panel<span class="xp">experimental</span>', '', sw(`data-dn="${S.dn ? 0 : 1}"`, S.dn, dt), dt);
+  const ct = 'Parked. Adds the Crawl Tracker to the burst tracker choice (K): it follows the subject without a neural network by growing its mask from frame to frame, but on the test bursts it follows fewer frames than the Detector Tracker. Kept in this browser';
+  b += row('Crawl Tracker · K cycle<span class="xp">parked</span>', '', sw(`data-xcrawl="${S.xcrawl ? 0 : 1}"`, S.xcrawl, ct), ct);
+  }
   el.querySelector('.sc1').innerHTML = a;
   el.querySelector('.sc2').innerHTML = b;
 }
@@ -3563,6 +3575,12 @@ function setupSettings() {
     if (d.dfx) return switchDfx(d.dfx === '1');
     if (d.nn) return switchNN(d.nn === '1');
     if (d.rt) return switchRT(d.rt === '1');
+    if (d.xshow) { S.xshow = d.xshow === '1'; store.set('xshow', S.xshow); return setRender(); }
+    if (d.xcrawl) {
+      S.xcrawl = d.xcrawl === '1'; store.set('xcrawl', S.xcrawl);
+      if (!S.xcrawl && TK.kind === 'crawl') { TK.kind = ''; store.set('tracker', ''); render(); }
+      return setRender();
+    }
     if (d.dn) { S.dn = d.dn === '1'; store.set('denoise', S.dn); if (!S.dn) LV.dnWhy = ''; lvRender(); lvFetchLayers(LV.tok); return setRender(); }
   });
   // a slider keeps the focus after a drag and would swallow the keys (O, Esc) otherwise

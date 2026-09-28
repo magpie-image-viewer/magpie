@@ -1231,7 +1231,7 @@ class Store:
         # occluder tile rejection in the Subject mode: experimental, so off until switched on in the settings page
         # (config.json occluder_reject, POST /api/occluder)
         set_occ_reject(bool(load_config().get('occluder_reject', False)))
-        # Defocus Cue in the Camera finder: on unless R52_DEFOCUS_CUE=0 (subject_cpu.DEFOCUS_CUE); the settings
+        # Defocus Cue in the Camera finder: off unless R52_DEFOCUS_CUE=1 (subject_cpu.DEFOCUS_CUE); the settings
         # page switch (config.json defocus_cue, POST /api/defocus_cue) wins once set
         set_defocus_cue(bool(load_config().get('defocus_cue', subject_cpu.DEFOCUS_CUE)))
         self.cam_pool_jobs = 2 * jobs

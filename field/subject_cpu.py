@@ -25,7 +25,7 @@ MASK_CELLS = 256        # packed masks: at most this many cells on the long side
 MASK_CELL_MIN = 2       # ... each at least this many full-res px
 SM_MARGIN = 40          # grey crop for the mask features: the mask's box + this (band 8 + margin 32) ...
 SM_MAX = 2048           # ... its long side capped at this around the mask's centroid (the library's cap)
-CAMERA_V = 'c2'         # bump when the Camera source's search or finder use changes (c2: the Defocus Cue)
+CAMERA_V = 'c3'         # bump when the Camera source's search or finder use changes (c2: the Defocus Cue; c3: the cue is off by default, so cue rows of c2 are redone)
 CAMERA_V_COLOUR = 'c1'  # the Camera source without the Defocus Cue (DEFOCUS_CUE off, or the library lacks it)
 HYBRID_V = 'h2'         # bump when the Hybrid source's combination changes (h2: thin parts outside the Camera mask removed)
 SM_V = 'm3'             # bump when the Subject-mode features (packing, crop, library zone / coverage / rejection) change
@@ -34,10 +34,10 @@ SM_V = 'm3'             # bump when the Subject-mode features (packing, crop, li
 # (they equal *_raw), sm_tiles_rej 0 and sm_rej ''. The Subject-mode version (sm_version) carries it, so rows
 # measured with the other setting count as out of date
 REJECT = False
-# Defocus Cue (proposed; field/defocus.py) in the Camera finder: on by default, R52_DEFOCUS_CUE=0 turns it off,
+# Defocus Cue (proposed; field/defocus.py) in the Camera finder: off by default, R52_DEFOCUS_CUE=1 turns it on,
 # and the viewer sets it from its config (defocus_cue). It runs on region decodes of DCT scale <= 2 only;
 # camera_version() carries it, so rows found with the other setting count as out of date
-DEFOCUS_CUE = os.environ.get('R52_DEFOCUS_CUE', '1').strip().lower() not in ('0', 'off', 'false', 'no')
+DEFOCUS_CUE = os.environ.get('R52_DEFOCUS_CUE', '0').strip().lower() in ('1', 'on', 'true', 'yes')
 SM_KEYS = ('sm_es_c50_best', 'sm_es_n50_best', 'sm_ob_q25_best', 'sm_es_c50_all', 'sm_es_n50_all',
            'sm_ob_q25_all', 'sm_tiles_q', 'sm_tiles_total', 'sm_zone', 'sm_ms',
            'sm_es_c50_raw', 'sm_es_n50_raw', 'sm_ob_q25_raw', 'sm_tiles_meas', 'sm_tiles_rej', 'sm_rej')
