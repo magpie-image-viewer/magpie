@@ -1,5 +1,7 @@
 # Focus model
 
+The [Algorithm map](ALGORITHMS.md) lists every algorithm on this page under a two-word name (for example Absolute Focus for `focus_abs`, Detail Contrast for the `cpp` contrast model, Fusion Score for the merged model), with what feeds into what and the switches that turn each one off.
+
 The viewer's focus rating is an absolute, noise-robust estimate of whether the bird in the AF box is sharp. It is implemented in `field/focus_abs.py` and called from `field/frame.py` (`analyse`) for every frame with a single subject box. The box model below is as of commit `05f1564` (`MODEL_V = 'fa2'`, `CACHE_V = 'f5'`). With the optional bird detector, the band is decided by the bird model `fa4` (`CACHE_V = 'f7'`); see [Bird model (fa4)](#bird-model-fa4). Rows of the `cpp` box backend (the C++ sharpness library) have their own features and model, in `field/cppmodel.py`; see [cpp box backend](#cpp-box-backend). A second rating mode, *Subject*, rates all of the subject wherever the AF box is, without the tiles that something else in focus crosses, from one of three subject sources (Camera, YOLO, Hybrid); see [Subject mode and subject sources](#subject-mode-and-subject-sources).
 
 ## Contents
@@ -56,6 +58,8 @@ The embedded JPEG is the camera's processed image, so the picture style's sharpe
 | `fa_obn` | `outline_blur` | Edge points behind `fa_ob`. |
 
 ### tile75: coherent-edge steepness
+
+Algorithm map name: Absolute Focus (with `hf_snr` and the ISO term) ([ALGORITHMS.md](ALGORITHMS.md)).
 
 `tile75(y, box)`:
 
@@ -125,6 +129,8 @@ Reported discrimination (docstring of `focus_abs.py`), as out-of-fold AUC for sh
 | Round 2 alone, above ISO 3200 | 0.91 | 0.80 |
 
 ## Wrong part sharp: the outline-blur rule
+
+Algorithm map name: Outline Blur ([ALGORITHMS.md](ALGORITHMS.md)).
 
 `tile75` is decided by the crispest edges in the box. A sharp grass blade or leaf in front of or behind a soft bird can therefore push a frame into *sharp* or *likely*. R52_6469 is the reference case: one crisp blade across a very soft robin head.
 
@@ -247,6 +253,8 @@ See [DEVELOPMENT.md](DEVELOPMENT.md#cache_v-and-model_v) for the full rules.
 
 ## Subject detection (AF-box lag / wrong part sharp)
 
+Algorithm map names: Subject Detector, Subject Veto ([ALGORITHMS.md](ALGORITHMS.md)).
+
 The AF box often lags a moving bird. The screen tests measured 20–55 ms in clean flight and 60–150 ms after twigs or late in a flight. When it lags, the box interior holds perch, grass or background, and the box-only model rates that instead of the bird. `field/subject.py` looks for the bird itself near the box, and `focus_abs.measure_subject` rates it. This is `MODEL_V` `fa3` with `CACHE_V` `f6`.
 
 **Detector.** YOLO11m-seg, an instance-segmentation model, run through onnxruntime on COCO class 14 (bird). Everything about it is optional; see [INSTALL.md §6](../INSTALL.md#6-optional-subject-detector-onnxruntime).
@@ -300,6 +308,8 @@ The AF box often lags a moving bird. The screen tests measured 20–55 ms in cle
 **Backfill.** Folders analysed before `f6` have no subject features (for `f7` see [Bird model (fa4)](#bird-model-fa4)). `analysis-scripts/park1-work/focus_abs/subject_park1.py` backfills them with the detector venv (resumable, writes `park1_subject.csv`), and `migrate_cache_f6.py` merges the result into the viewer cache after backing it up. Run both before starting the viewer on code with `CACHE_V` `f6`, or the viewer analyses every frame again.
 
 ## Bird model (fa4)
+
+Algorithm map names: Absolute Focus (the `fa4` stage), Subject Veto ([ALGORITHMS.md](ALGORITHMS.md)).
 
 `MODEL_V` `fa4` with `CACHE_V` `f7` replaces the fa3 threshold rule with one small logistic model on the bird's own pixels. Without the detector nothing changes: the band is the box-only band, bit for bit.
 
@@ -397,6 +407,8 @@ Without `--csv`, the migration is instant. f6 rows then keep their features with
 
 ## cpp box backend
 
+Algorithm map names: Detail Contrast, Texture Fallback (proposed) ([ALGORITHMS.md](ALGORITHMS.md)).
+
 The `cpp` box backend (`field/boxbackend.py`, [ARCHITECTURE.md](ARCHITECTURE.md#box-backend)) measures the AF box with the C++ sharpness library `libsharp` (repository `r52-sharplib`, library version 3: grain cap, texture fallback, 16 tile grids). Its rows keep the library's features under the prefix `lib_` and are rated by `field/cppmodel.py`, not by `focus_abs.p_sharp`.
 
 **Box only: the library's contrast model.** `cppmodel.classify` is the library's default model (`SHARP_MODEL_CONTRAST`, `model_default` in `src/sharp.cpp`), repeated in float32 in the library's order of operations:
@@ -453,6 +465,8 @@ With scores hidden (H) the view leaves out the decision (terms, `p`, band), but 
 
 ## Merged model (JPEG + RAW)
 
+Algorithm map names: Fusion Score, RAW Detail (the RAW features) ([ALGORITHMS.md](ALGORITHMS.md)).
+
 `field/merged.py` (`MODEL_V` `merged2`) gives the probability that the AF box is sharp from seven features: the five JPEG features of the frame (`fa_p`, the library p of the AF box; `es`, the burst focus score of `field/burst.py`; `fa_tile75`, `fa_hf`, `fa_ob`) and two fine-detail features of the Bayer mosaic (`lum_r2post`, `lum_z2_log10`, `field/rawfeat.py`, computed by `field/rawfeat_cpp.py` through the C++ library when it has the export, else numpy). It is a logistic regression with an ISO interaction, `L = log2(ISO / 1600)`:
 
     logit = w0 + sum_i w_i z_i + sum_i w'_i z_i L + w_L L,   z_i = clip((x_i - mu_i) / sd_i, -6, 6)
@@ -466,6 +480,8 @@ A missing feature takes the training median. Fit: L2 logistic (lambda 5 on the s
 **In the library view.** The library view shows the same merged P(sharp) ([USER-GUIDE.md](USER-GUIDE.md#the-library-view)), in both the JPEG and RAW decodes. It uses the RAW features stored by the analysis pass; for a row without them (another backend) it applies the gate and computes them on demand. For `cpp` rows its p equals the stored `mg_p`. `fa_p` in the model is the box-only library p (`cppmodel.lib_band`), so the detector's subject score does not enter it. The on-demand path (`rawgate.features`: `rawcrop.info`, `rawfeat_cpp.box_window`, `rawcrop.sensor`) was checked against the offline path (rawpy decode, numpy `rawfeat.raw_features`, `merged.score`) on 20 frames: the model choice agrees on all 20, the largest difference in p is 2.9e-5, in `lum_z2_log10` 1.7e-4 (the 1 DN black-level difference between crxfast and rawpy).
 
 ### Merged model: noise gate
+
+Algorithm map name: Noise Gate ([ALGORITHMS.md](ALGORITHMS.md)).
 
 The RAW features cost a partial RAW decode (about 200 ms of CPU per decoded frame with one crxfast thread on a Zen 5 core, because the rows above the window must be entropy-decoded too), while the JPEG features come almost for free. Measured on 300 park1 frames in one process (197 with the gate on): 84 ms of CPU per frame without the RAW step, 218 ms with it. With 8 workers on a loaded machine (load 5 to 21), `af_field.py` on the 3,528 park1 frames ran at 46.6 and 29.6 files/s without the RAW step and 16.5 and 17.1 files/s with it, so the RAW step is now the largest cost of the analysis pass, about 2.5 to 3 times the rest. A 7,000-frame shoot takes about 7 minutes at 8 workers instead of about 2.5. The gate decides per frame whether the RAW features can help, from a noise score read before the RAW decode. It replaces the fixed ISO 1600 switch of `merged1`. `field/rawgate.py` holds the rule per camera model (EXIF `Model`, `CAMERAS`) and a default for other cameras.
 
@@ -546,9 +562,11 @@ Design: `notes/superpowers/specs/2026-09-26-subject-mode-design.md`. The AF-box 
 
 ### Sources
 
+Algorithm map names: Region Crawler (Camera), Subject Detector (YOLO), Guided Crawler (Hybrid) ([ALGORITHMS.md](ALGORITHMS.md)).
+
 | Source | Mask | Needs | Columns |
 |---|---|---|---|
-| Camera | the library's CPU subject finder (`sharp_subject_rgb_seeded` with a NULL seed) seeded from the camera's AF box, on the colour search region of `field/subject.search_region` | `libsharp` only; any CPU, no GPU, no onnxruntime | `cs_*`, `cs_box`, `cs_sm_*` |
+| Camera | the library's CPU subject finder (`sharp_subject_rgb`) seeded from the camera's AF box, on the colour search region of `field/subject.search_region` | `libsharp` only; any CPU, no GPU, no onnxruntime | `cs_*`, `cs_box`, `cs_sm_*` |
 | YOLO | the YOLO11m-seg mask, as before (`field/subject.py`) | the detector | `fa_s_*`, `fa_z_*`, `subj_box`, `fa_sm_*` |
 | Hybrid | the finder seeded with the YOLO mask's core: YOLO decides whether there is a subject and where, the finder removes occluders from the YOLO mask; the Camera mask then removes thin parts it cut off (`HYBRID_V` `h2`, below); the YOLO mask as it is when the finder separates nothing (`hs_fallback` 1) | the detector and `libsharp` | `hs_*`, `hs_box`, `hs_sm_*`, `hs_fallback`, `hs_fconf` |
 
@@ -557,6 +575,8 @@ Design: `notes/superpowers/specs/2026-09-26-subject-mode-design.md`. The AF-box 
 Journal rows carry a `sources` list, a per-source version (`src_v`), the packed masks and the time per source. The versions are: Camera `CAMERA_V.SM_V` (`c1.m3`); YOLO `MODEL_V.CAMERA_V.SM_V` (`s2.c1.m3`) with occluder rejection on, because its Subject-mode features then depend on the Camera mask through the exclusion below, and `MODEL_V.SM_V` (`s2.m3n`) with it off, when the exclusion is not used; Hybrid `HYBRID_V.CAMERA_V.MODEL_V.SM_V` (`h2.c1.s2.m3`), because the Camera mask enters the Hybrid mask itself. `SM_V` `m3` covers the Subject-mode features (all tiles after occluder rejection); it gets an `n` (`m3n`) while the setting `occluder_reject` is off, on every source. A later run adds a missing source (for example YOLO on a machine with the detector after a Camera-only run) without redoing the others; `det_complete` checks each source's version and, for YOLO and Hybrid, the detector mode.
 
 ### Subject-mode features
+
+Algorithm map names: Sharpest Zone, Subject Score (proposed) ([ALGORITHMS.md](ALGORITHMS.md)).
 
 `sharp_measure_mask_ex_u8` (library, `r52-sharplib`) runs the version-3 kernels of `sharp_measure_u8` (structure-tensor coherence, grain correction, 160 px tiles on 16 grids, the same edge rules) inside the mask, then rejects the occluded tiles:
 
@@ -681,6 +701,8 @@ With `h1`, Hybrid's AF-box band violated the requirement. The Hybrid mask kept a
 
 ### Occluder rejection
 
+Algorithm map name: Occluder Rejection ([ALGORITHMS.md](ALGORITHMS.md)).
+
 The user's decision: the Subject mode rates all qualifying tiles of the subject, and tiles where a foreign in-focus object crosses the subject are rejected. The rule was chosen on **unrated frames only** (the ratings file was not read for any choice), with three kinds of evidence:
 
 - **Pseudo-label AUC**: the Subject logistic fitted leave one burst out against *the source's AF-box band passes* on the unrated frames whose AF box sits on that source's subject (110 Camera, 48 YOLO, 47 Hybrid frames; the label is noisy and itself a whole-box measure).
@@ -742,6 +764,8 @@ Earlier measurements (before `m3`, `h2` and `s2`):
 
 ## AF+Subject mode
 
+Algorithm map name: Mode Combiner (proposed) ([ALGORITHMS.md](ALGORITHMS.md)).
+
 The viewer page no longer offers this mode (removed on 2026-09-27: it did not work well in use). The server still computes the bands, so the rating file keeps its nine band columns and older rows stay readable; the page and the library view use only the AF-box and Subject bands.
 
 The AF+Subject mode (`cppmodel.combine`, bands `mix.<source>`) gives one band per source from measurements the other two modes already have. There is no new image measurement for it:
@@ -777,6 +801,8 @@ In the viewer the box input is `box_band` on cpp rows. Older rows without librar
 The `agree` case covers 156 to 161 frames and is right on 0.89 to 0.90 of them. The on-subject disagreements (42 to 44 frames) are the hard part. Falling back to the box alone there was right on only 0.47 to 0.55 of them, about what calling every frame a fail gives (0.43 to 0.52). The AF-box mode's band was right on 0.61 (Camera), 0.76 (YOLO) and 0.74 (Hybrid), so `onsub` uses it. The subject stage's coefficients (`P_COEF_SRC`) and the Subject coefficients were fitted on the same frames, so these numbers are optimistic. `ON_COV` and `ON_OFF` are not fitted (`MIX_PROVISIONAL = True`). The part verdicts are meant to settle the on-subject cases.
 
 ## Subject parts (eye, head, upper body, body)
+
+Algorithm map name: Parts Finder ([ALGORITHMS.md](ALGORITHMS.md)).
 
 `field/parts.py`. With subject detection on, the camera focuses on the eye when it finds one, else on the head, else on the upper body, else on the whole subject. The parts stage finds those parts on the YOLO subject of a frame (YOLO is the only source that knows the subject's class) and measures each one, so a verdict can say whether the part the camera aims for is sharp. It is experimental and off by default in the viewer (settings page, *Experimental*). It adds columns and a verdict function; the verdict feeds only the AF+Subject band, as the `part.<level>` case of [AF+Subject mode](#afsubject-mode). The AF-box and Subject bands do not change. How the viewer schedules it: [ARCHITECTURE.md](ARCHITECTURE.md#subject-parts-eye-head-upper-body-body).
 

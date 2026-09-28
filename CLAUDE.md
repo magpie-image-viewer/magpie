@@ -63,6 +63,7 @@ These are hard rules. Do not break them to make a task easier.
 8. **Keep runtime and research apart.** `af_viewer.py`, `af_field.py`, `field/` and `viewer/` never import from `core/`, `analysis-scripts/` or `tools/`. `python tools/check_imports.py` must print `OK`.
 9. **Numeric changes are deliberate.** A change that alters focus values, bands or detector output must bump `CACHE_V` or `MODEL_V` as described in `docs/viewer/DEVELOPMENT.md`, and say so in the commit message. The C kernels must stay bit-identical to numpy: keep `-ffp-contract=off` (GCC, Clang) and `/fp:precise` (MSVC).
 10. **Do not disturb a running viewer.** Test on another port with `--host 127.0.0.1` and a scratch `--state-dir`. Stop the processes you start by their PID; do not use `pkill -f`.
+11. **Keep the algorithm map current.** A change that adds, removes, renames, rewires, enables or disables an algorithm updates `docs/viewer/ALGORITHMS.md` in the same change: its glossary row, the diagrams and the switches table. New algorithms get a two-word name there, marked *(proposed)* until approved.
 
 ## Testing
 
