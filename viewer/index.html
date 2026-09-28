@@ -126,6 +126,13 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #viewer.noinfo { grid-template-columns: 1fr 0; }
 #viewer.noinfo #afpanel { display: none; }
 #viewer.nostrip { grid-template-rows: 1fr 0; }
+/* narrow layout (Interface switch): below 900 px the AF panel is an overlay, opened with the button or I */
+#infobtn { display: none; position: absolute; right: 10px; top: 8px; z-index: 7; padding: 2px 10px; }
+#viewer.narrow #infobtn { display: block; }
+#viewer.narrow #infobtn.on { background: var(--sel); color: #000; }
+#viewer.narrow #loading { right: 64px; }
+#viewer.noinfo.infoov #afpanel { display: block; position: absolute; right: 0; top: 0; bottom: 0; width: min(320px, 86vw); z-index: 6; padding-top: 40px;
+  box-shadow: -6px 0 18px rgba(0,0,0,.55); }
 #viewer.nostrip #strip { display: none; }
 #viewer.nohud #hud { display: none; }
 #stage { position: relative; overflow: hidden; cursor: zoom-in; min-width: 0; }
@@ -475,6 +482,7 @@ html.ui-compact #pinfo { padding: 4px 8px; }
 <div id="viewer">
   <div id="stage"><canvas id="vcanvas"></canvas><div id="tl"><div id="hud"></div><div id="vprog"></div><div id="vexif" class="exif"></div></div><div id="loading">loading full size…</div><div id="libview"></div></div>
   <div id="afpanel"></div>
+  <button id="infobtn" title="AF panel (I)">Info</button>
   <div id="strip"><div id="strack"></div><button id="fdbtn" title="Focus-distance trace per burst (own scale per burst)">fd</button></div>
 </div>
 
@@ -1738,15 +1746,15 @@ function renderInfo(fr) {
   ]);
 }
 // ---------- interface switches (Settings, Interface) ----------
-// Eight independent switches, each kept in the browser (store keys ui.*), default on. With a switch off the page
+// Ten independent switches, each kept in the browser (store keys ui.*), default on. With a switch off the page
 // behaves as before it existed. exo: drag-and-drop order and hide/show of the shooting-info rows (AF panel and
 // the E readout); fold: collapsible sections in the AF panel; sty: one compact style; words: one term per concept;
 // menu: rare toolbar buttons under a ... button; hud: compact frame line; sticky: burst headers stay on top;
-// leg: band colours in the status line.
+// leg: band colours in the status line; sfold: collapsible settings sections; nar: narrow-window layout.
 const UI = { edit: '', dragId: null,
   exo: !!store.get('ui.exo', true), fold: !!store.get('ui.fold', true), sty: !!store.get('ui.sty', true),
   words: !!store.get('ui.words', true), menu: !!store.get('ui.menu', true), hud: !!store.get('ui.hud', true),
-  sticky: !!store.get('ui.sticky', true), leg: !!store.get('ui.leg', true), sfold: !!store.get('ui.sfold', true),
+  sticky: !!store.get('ui.sticky', true), leg: !!store.get('ui.leg', true), sfold: !!store.get('ui.sfold', true), nar: !!store.get('ui.nar', true),
   order: [].concat(store.get('ui.order', [])), hidden: [].concat(store.get('ui.hidden', [])), open: store.get('ui.open', {}) || {} };
 const UI_SW = [   // key, label, tip
   ['exo', 'Reorder shooting info', 'AF panel and E readout: drag the rows of Autofocus and Exposure & lens into your order and hide the ones you do not need (Edit rows under the table). Off: the fixed order'],
@@ -1757,10 +1765,11 @@ const UI_SW = [   // key, label, tip
   ['hud', 'Compact HUD', 'Viewer, top left: smaller frame line, without the file name while the AF panel shows it. Off: the full line'],
   ['sticky', 'Sticky burst headers', 'Browser: the header of the burst you are in stays at the top of the grid while you scroll. Off: headers scroll away'],
   ['leg', 'Band legend', 'Status line: the colour of each focus band. Off: no legend'],
+  ['nar', 'Narrow layout', 'Windows narrower than 900 px: the AF panel becomes an overlay over the image (button at the top right, I), and the filmstrip burst labels are short. Off: the same layout at every width'],
   ['sfold', 'Collapsible settings', 'This panel: each section can be opened and closed; Analysis starts closed and every section remembers its state. Off: the flat panel'],
 ];
 const U = (n, o) => UI.words ? n : o;
-const UI_CLS = { sty: 'ui-compact', menu: 'ui-menu', hud: 'ui-hud', sticky: 'ui-sticky' };
+const UI_CLS = { sty: 'ui-compact', menu: 'ui-menu', hud: 'ui-hud', sticky: 'ui-sticky', nar: 'ui-nar' };
 function uiApply() {
   const r = document.documentElement;
   for (const [k, c] of Object.entries(UI_CLS)) r.classList.toggle(c, UI[k]);
@@ -1809,6 +1818,7 @@ function uiSet(k, on) {
   uiApply();
   if (k === 'exo' || k === 'fold' || k === 'words') { if (S.mode === 'view') afPanel(curFrame()); exifUpdate(); if (S.mode === 'browse') renderInfo(curFrame()); }
   if (k === 'leg' || k === 'words') updateStatus();
+  if (k === 'nar' && S.mode === 'view') { infoApply(); setTimeout(() => { relayoutViewer(); render(); drawStrip(); }); }
   if (k === 'sty' && S.mode === 'view') setTimeout(() => { relayoutViewer(); render(); });
   setRender();
 }
@@ -2031,7 +2041,7 @@ function openViewer() {
   if (S.sel < 0) return;
   S.mode = 'view';
   $('#viewer').classList.add('open');
-  $('#viewer').classList.toggle('noinfo', !store.get('info', true));
+  infoApply();
   $('#viewer').classList.toggle('nostrip', !store.get('strip', true));
   V.view = null;
   showFrame();
@@ -2474,6 +2484,7 @@ function makeStripItem(k) {
 }
 function burstLabel(s) {
   const b = s.b != null ? S.bursts.get(s.b) : null, shown = s.k1 - s.k0 + 1;
+  if (isNarrow()) return s.b == null ? `<b>n/a</b> · ${shown}` : `<b>B${b ? b.burst : s.b}</b> · ${b && shown !== b.n ? `${shown}/` : ''}${b ? b.n : shown}`;
   if (!b) return s.b == null ? `<b>not analysed</b> · ${shown}` : `<b>Burst ${s.b}</b> · ${shown}`;
   return `<b>Burst ${b.burst}</b> · ${shown !== b.n ? `${shown}/` : ''}${b.n} fr${fin(b.dur_ms) && b.n > 1 ? ` · ${(b.dur_ms / 1000).toFixed(2)} s` : ''}` +
     (fin(b.fps) && b.n > 1 ? ` · ${fmt(b.fps, 0)} fps` : '');
@@ -4160,7 +4171,21 @@ function relayoutViewer() {
   bsPlace();
   if (S.mode === 'view') setTimeout(() => { if (V.view?.fit) V.view = fitView($('#vcanvas'), curFrame(), V.bmp); render(); drawStrip(); lvDraw(); });
 }
-function toggleInfo() { const on = !store.get('info', true); store.set('info', on); $('#viewer').classList.toggle('noinfo', !on); relayoutViewer(); setRender(); }
+// narrow layout: under 900 px the AF panel is an overlay (INFO.ov, not remembered) and the remembered "AF panel" setting is left alone
+const INFO = { ov: false };
+const isNarrow = () => UI.nar && window.innerWidth < 900;
+function infoApply() {
+  const v = $('#viewer'), n = isNarrow();
+  v.classList.toggle('narrow', n);
+  v.classList.toggle('noinfo', n || !store.get('info', true));
+  v.classList.toggle('infoov', n && INFO.ov);
+  $('#infobtn').classList.toggle('on', n && INFO.ov);
+}
+function toggleInfo() {
+  if (isNarrow()) INFO.ov = !INFO.ov;
+  else { const on = !store.get('info', true); store.set('info', on); }
+  infoApply(); relayoutViewer(); setRender();
+}
 function toggleStrip() { const on = !store.get('strip', true); store.set('strip', on); $('#viewer').classList.toggle('nostrip', !on); relayoutViewer(); setRender(); }
 
 // ---------- settings (key O) ----------
@@ -4192,7 +4217,7 @@ function setRender() {
   for (const [k, label, tip] of UI_SW) a += row(label, '', sw(`data-ui="${k}"`, UI[k], tip), tip);
   a += row('Shooting-info rows', '', '<button data-uireset="1">Reset order</button>', 'Back to the original order of the rows in the AF panel and the E readout, all shown');
   let b = '<h4>Viewer layout</h4>';
-  b += row('AF panel', 'I', sw('data-lay="info"', store.get('info', true), 'The panel on the right with the scores and the rating buttons'), '');
+  b += row('AF panel', 'I', sw('data-lay="info"', isNarrow() ? INFO.ov : store.get('info', true), 'The panel on the right with the scores and the rating buttons'), '');
   b += row('Filmstrip', '', sw('data-lay="strip"', store.get('strip', true), 'The thumbnail strip under the image'), '');
   b += row('Follow target when zoomed', 'L', `<span class="seg">${['af', 'subj', 'trk'].map(t => `<button data-ft="${t}" class="${ftEff(curFrame()).t === t ? 'on' : ''}${ftWant() === t && ftEff(curFrame()).t !== t ? ' want' : ''}"${ftWant() === t && ftEff(curFrame()).t !== t ? ' title="Wanted target: not available on this frame, so the view follows the highlighted one"' : ''}${t === 'af' && !S.ov.box && hasSubj(curFrame()) ? ' disabled title="Off while the AF box switch (A) is off and a subject is found or selected"' : ''}>${{ af: 'AF box', subj: 'Subject', trk: 'Tracked' }[t]}</button>`).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame: the AF box, the subject of the source in use, or the box of the burst tracker (T). L cycles and re-zooms onto the next one. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until F, Z, fit or a zoom back onto the box. While the subject or track loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box). With the AF box switch (A) off and a subject found or selected, the AF box is not followed (its button is disabled): F, L and follow go to the subject, and this also turns off the zoom onto the AF box')
   b += `<h4>${U('Focus bands', 'Scores')}</h4>`;
@@ -4463,7 +4488,8 @@ function setupUI() {
   });
   grid.addEventListener('dblclick', e => { if (e.target.closest('.cell')) openViewer(); });
   $('#preview').addEventListener('click', openViewer);
-  window.addEventListener('resize', () => { drawPreview(); bsUpdate(); if (S.mode === 'view') { if (V.view?.fit) V.view = fitView($('#vcanvas'), curFrame(), V.bmp); render(); drawStrip(); lvDraw(); } });
+  $('#infobtn').addEventListener('click', toggleInfo);
+  window.addEventListener('resize', () => { drawPreview(); bsUpdate(); if (S.mode === 'view') { infoApply(); if (V.view?.fit) V.view = fitView($('#vcanvas'), curFrame(), V.bmp); render(); drawStrip(); lvDraw(); } });
   // keys change settings too (A, P, H, M, S, E, I, L): keep an open settings page in step
   window.addEventListener('keydown', e => { onKey(e); setRender(); });
   setupStage();
@@ -4507,7 +4533,7 @@ function onKey(e) {
     const next = () => select(Math.min(S.view.length - 1, S.sel + 1), true), prev = () => select(Math.max(0, S.sel - 1), true);
     fn = {
       ArrowRight: next, ' ': next, ArrowDown: next, ArrowLeft: prev, Backspace: prev, ArrowUp: prev,
-      Escape: () => TK.sel ? tkCancel() : closeViewer(), Enter: closeViewer,
+      Escape: () => isNarrow() && INFO.ov ? toggleInfo() : TK.sel ? tkCancel() : closeViewer(), Enter: closeViewer,
       i: toggleInfo,
       f: () => { const fr = curFrame(), c = zoomTarget(fr); if (c) { zoomCenter(1, c); V.pend = subjPending(fr) ? fr.file : null; } else { const e = ftEff(fr); toast(e.hold ? `Follow ${FT_NAME[e.t]}: ${e.note}; nothing to zoom onto yet.` : 'No target on this frame to zoom onto.'); } },
       z: () => { if (V.view?.fit) { const fr = curFrame(), c = zoomTarget(fr); if (c) { zoomCenter(1, c); V.pend = subjPending(fr) ? fr.file : null; } else zoomAt(1, cv.width / 2, cv.height / 2); } else { V.view = fitView(cv, curFrame(), V.bmp); render(); } },

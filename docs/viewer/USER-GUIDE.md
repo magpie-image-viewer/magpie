@@ -222,7 +222,7 @@ Press O or click *Settings* in the toolbar to open the settings page (`setRender
 
 ### Interface
 
-The *Interface* section of the settings page holds nine switches for the look of the page. They are on by default and kept in this browser. Turning one off brings the earlier behaviour back exactly.
+The *Interface* section of the settings page holds ten switches for the look of the page. They are on by default and kept in this browser. Turning one off brings the earlier behaviour back exactly.
 
 | Switch | On | Off |
 |---|---|---|
@@ -234,6 +234,7 @@ The *Interface* section of the settings page holds nine switches for the look of
 | *Compact HUD* | The top-left line in viewer mode is smaller, and the file name is left out while the AF panel shows it. | The full line. |
 | *Sticky burst headers* | The burst header stays at the top of the thumbnail list while you scroll through its frames. | Headers scroll away. |
 | *Collapsible settings* | Each section of this page (*On the image*, *Interface*, *Analysis* and the others) has a title you click to open or close it. *Analysis* starts closed; every section remembers open or closed in this browser. | The flat panel with every section open. |
+| *Narrow layout* | In a window narrower than 900 px the AF panel leaves the side of the image and becomes an overlay: the **Info** button at the top right of the viewer or `i` opens and closes it, `Esc` closes it, and the *AF panel* setting is left alone. The filmstrip burst labels are short (*B3 · 12*). | The same layout at every width. |
 | *Band legend* | The status bar shows the band colours (sharp, likely, unsure, soft, no edge, wrong part) while the focus bands are shown. | No legend. |
 
 The wording in the rest of this guide uses the earlier names.

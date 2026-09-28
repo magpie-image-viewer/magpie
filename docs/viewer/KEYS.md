@@ -68,7 +68,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | → / Space / ↓ | Next frame. |
 | ← / Backspace / ↑ | Previous frame. |
 | Esc or Enter | Back to browse mode. While the burst tracker waits for a seed (`t`), Esc cancels the seed selection instead. |
-| `i` | AF panel on or off (remembered). |
+| `i` | AF panel on or off (remembered). In a window narrower than 900 px (Interface switch *Narrow layout*) it opens and closes the AF panel as an overlay instead, and `Esc` closes the overlay. |
 | `f` | 100 % centred on the followed target (`l`): by default the AF box (on a frame without a single AF box, such as one with many in-focus points, nothing moves); in the Subject mode the selected subject, or the AF box when the frame has none; with the tracked subject followed, the tracked box. |
 | `z` | At fit: 100 % on the same target as `f`, or at the image centre if there is none. When zoomed: back to fit. |
 | `x` | 200 % at the image centre. |
