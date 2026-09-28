@@ -556,7 +556,7 @@ class BlurScale:
         if best is None:
             return None
         why = ('the selected subject' + ('' if blind else f", its sharpest frame (p {bkey[1]:.2f})")
-               + ', ' + ('its sharpest part' if ((ov['frames'][best][8] or {}).get('mask')) else 'the most detailed part of its box'))
+               + ', ' + ('its sharpest part' if (_ent_subj(ov['frames'][best]).get('mask')) else 'the most detailed part of its box'))
         return dict(kind='crop', subject=True, path=os.path.join(d, best), file=best, why=why)
 
     def ref_key(self, ref):
@@ -629,7 +629,7 @@ class BlurScale:
         if not key.startswith('subject:'):
             return sig(key)
         ent, _ = selected_frame(key[8:])
-        return f"{sig(key[8:])}|sel|{ent and ent[5]}|{hashlib.sha1(((ent and ent[8] or {}).get('mask') or '').encode()).hexdigest()[:12]}"
+        return f"{sig(key[8:])}|sel|{ent and ent[5]}|{hashlib.sha1(((_ent_subj(ent) if ent else {}).get('mask') or '').encode()).hexdigest()[:12]}"
 
     def swatch(self, key, size, dia, target=None):
         """one swatch PNG of reference key (pattern:NAME, subject:PATH or a frame path); target: the frame on
@@ -648,7 +648,7 @@ class BlurScale:
                 if not ent:
                     raise LookupError(f'{name} has no selected subject')
                 boxes = tuple(ent[5])
-                mask = subject_cpu.unpack_mask((ent[8] or {}).get('mask'))
+                mask = subject_cpu.unpack_mask(_ent_subj(ent).get('mask'))
             else:
                 boxes = parse_box(fr.get('af_boxes'))
             if not boxes:
@@ -1745,6 +1745,11 @@ def track_pick(track, want, nn):
     return dflt, f'{want} cannot run ({why}): {dflt} ran instead'
 
 
+def _ent_subj(e):
+    """the subject slot of a stored selection entry: {} for entries written before the slot existed (8 elements)"""
+    return (e[8] if len(e) > 8 else None) or {}
+
+
 def tracked_load():
     """tracked.json: {folder: {burst (str): applied track}}; a missing or broken file is empty"""
     try:
@@ -1835,7 +1840,8 @@ def tracked_remeasure(d, key):
             TRACKED_JOBS.pop((d, key), None)
             return
         names = [n for n in ov['frames']]
-        nn = bool(ov.get('nn', any((e[8] or {}).get('mask') for e in ov['frames'].values() if e[5] is not None)))
+        nn = bool(ov['nn'] if 'nn' in ov else
+                  any(_ent_subj(e).get('mask') for e in ov['frames'].values() if e[5] is not None))
         if nn and not track_nn():
             TRACKED_JOBS[(d, key)] = 'failed: the selection used the neural networks, which are off now'
             return
@@ -2274,7 +2280,7 @@ class H(BaseHTTPRequestHandler):
         sel, _ = selected_frame(p)
         if not sel:
             return self.json(dict(file=os.path.basename(p), sources={}))
-        sj = sel[8] or {}
+        sj = _ent_subj(sel)
         box = sj.get('box') or sel[5]
         try:
             outline = subject_cpu.mask_outline(sj.get('mask') or '')
@@ -2334,7 +2340,7 @@ class H(BaseHTTPRequestHandler):
         sel, _ = selected_frame(p)
         margin = defocusview.MARGIN
         if sel:
-            box, margin = [float(v) for v in ((sel[8] or {}).get('box') or sel[5])], defocusview.MARGIN_SUBJECT
+            box, margin = [float(v) for v in (_ent_subj(sel).get('box') or sel[5])], defocusview.MARGIN_SUBJECT
         out = dict(file=name, af=box, subject=bool(sel))
         if box is None:
             return self.json(dict(out, error='no AF box in this frame'))
@@ -2607,7 +2613,7 @@ class H(BaseHTTPRequestHandler):
             msg = 'not analysed yet' if row is None else 'the analysis could not read this frame'
             return self.json(dict(unavailable=msg, backend=backend, retry=row is None))
         raw = p if q.get('dec') == 'raw' else None
-        sj = (sel[8] or {}) if sel else {}
+        sj = _ent_subj(sel) if sel else {}
         if sel:
             # a selected subject: the view shows its measurement (the mask, or the tracked box when the network
             # gave none) in place of the AF box's; the merged AF-box headline gives way to the Subject Score
