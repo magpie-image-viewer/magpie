@@ -1194,12 +1194,12 @@ function rotBox(b, W, H, r) {
   const p = rotPt(b[0], b[1], W, H, r), q = rotPt(b[2], b[3], W, H, r);
   return [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])];
 }
-// every computed subject source of a frame (GET /api/subject: mask outline, subject box, confidence, Subject
-// zone), fetched once per frame and dropped when the frame's analysis changes (applyDelta)
+// the selected subject of a frame (GET /api/subject: mask outline, subject box, confidence), fetched once per frame
+// and dropped when the frame's analysis changes (applyDelta) or the selection changes (taRefresh)
 const SJ = new Map();
 function subjOf(fr) { const d = fr && fr.file ? SJ.get(S.dir + '/' + fr.file) : null; return d?.sources?.[S.src] || null; }
 function subjFetch(fr) {
-  if (!fr || !fr.file || fr.af_mode !== 'single' || !(fr.sources || []).length) return;
+  if (!fr || !fr.file || !taOf(fr)) return;
   const k = S.dir + '/' + fr.file, file = fr.file;
   if (SJ.has(k)) return;
   SJ.set(k, null);
@@ -1286,7 +1286,7 @@ function drawFrame(cv, bmp, fr, view, opts = {}) {
     ctx.strokeRect(tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z);
     ctx.setLineDash([]);
   }
-  const sub = S.rmode === 'sub';
+  const sub = S.rmode === 'sub' || (!!fr._trk && !!so);   // a selected subject sets the frame's band in every mode
   // Subject mode rates every tile of the subject; the tiles it rejected because something else (a twig, a leaf,
   // a blade) crosses the subject there are hatched, and the band is written under the subject
   if (so && sub) {
@@ -2441,6 +2441,7 @@ async function tkUndo() {
 }
 function taRefresh(burst) {
   const ch = new Set();
+  SJ.clear(); lvUpdate(true);
   for (const f of S.frames.values()) if (String(f.burst) === String(burst)) ch.add(f.file);
   projectAll();
   S.view = S.filter !== 'all' ? S.list.filter(passes) : S.list.slice();
@@ -2795,6 +2796,7 @@ function lvUpdate(force) {
 }
 const LV_MODE = { box: 'AF box', subject: 'Subject', centre: 'Frame centre' };
 function lvModeName(d) {
+  if (d && d.selected) return d.mode === 'subject' ? 'Selected subject' : 'Selected subject (tracked box, no mask)';
   if (!d || !d.mode) return MODE_NAME[S.rmode];
   return (d.mode === 'box' && d.points ? 'AF points' : LV_MODE[d.mode]) + (d.src ? ' ' + SRC_NAME[d.src] : '');
 }
@@ -2896,6 +2898,7 @@ function lvRender() {
     (LV.mode === 'img' ? `<button data-lv="side"${on(LV.side, 'Show the explanation column')}>Details</button>`
       : '<button data-lv="side" disabled title="Show the explanation column (On image only)">Details</button>') +
     `<span class="lvi"><b>Library view · ${esc(lvModeName(d))}${LV.dec === 'raw' ? ' · RAW' : ''}</b>` +
+    (d?.selected && fin(d.selected.p) ? `<span class="lvpm" title="Subject Score of the selected subject (T), the P(sharp) that sets this frame's band">P(sharp) ${lvF(d.selected.p, 2)}</span>` : '') +
     (mg ? `<span class="lvpm${mg.model === 'J5' ? ' j5' : ''}" title="${esc(lvMergedTitle(mg))}">P(sharp) ${lvF(mg.p, 2)}${mg.model === 'J5' ? ' · JPEG only' : ''}</span>` : '') +
     `${d?.fallback ? `<span class="lvfb" title="${esc(d.fallback.why)}">fallback</span>` : ''}</span>` +
     `<button data-lv="help"${on(LV.help, 'What each button, layer and number means')}>?</button>` +
@@ -2911,7 +2914,7 @@ function lvRender() {
 // The help card: plain descriptions of the view, filled once and fitted (smaller font, never a scroll bar).
 const LV_HELP = () => `
 <div class="sec"><h4>What you see</h4>
-<p>The C++ sharpness library measures only the AF box (<b>dashed white</b>) and a 32 px margin around it. The picture is that region at 100 % (scaled down when it does not fit), upright like the frame.</p>
+<p>The C++ sharpness library measures only the AF box (<b>dashed white</b>) and a 32 px margin around it. After you select a subject (T) it measures that subject instead: its mask in the burst's frames, or the tracked box when no network is available. The picture is that region at 100 % (scaled down when it does not fit), upright like the frame.</p>
 <p>The score comes from three numbers: how steep the <b>fine detail</b> is (es_c50), how steep the <b>outlines</b> are (es_n50), and how wide the blur of the outlines is (ob_q25). Grain is measured and subtracted first, so high ISO does not look sharper.</p></div>
 <div class="sec"><h4>Layout</h4>
 <p><span class="k">Side by side</span> the image on the left, this view on the right. Drag the divider to resize.</p>

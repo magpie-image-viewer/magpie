@@ -1738,9 +1738,22 @@ def tracked_overlay(out, burst):
         cnt['sharp'] += b == 'sharp'
         cnt['likely'] += b == 'likely'
         cnt['wrong'] += b == 'wrongpart'
-    return dict(burst=burst, tracker=out.get('tracker'), version=out.get('version'), subject_v=subject.MODEL_V, seed_file=out.get('file'),
-                seed=out.get('seed'), time=time.strftime('%Y-%m-%d %H:%M:%S'), frames=frames,
+    return dict(burst=burst, tracker=out.get('tracker'), version=out.get('version'), subject_v=subject.MODEL_V,
+                seed_file=out.get('file'), seed=out.get('seed'), time=time.strftime('%Y-%m-%d %H:%M:%S'), frames=frames,
                 best=order[0]['file'] if order else None, **cnt)
+
+
+def selected_frame(p):
+    """(the frame's entry of its burst's applied subject selection [p, band, rank, n, how, box, af_band, af_p,
+    subject], the whole overlay) or (None, None): the burst has none, or the subject is out of this frame or lost"""
+    d, name = os.path.dirname(p), os.path.basename(p)
+    b = ((STORE.folders.get(d) or {}).get('fmap') or {}).get(name, {}).get('burst')
+    if b is None:
+        return None, None
+    with TRACKED_LOCK:
+        ov = (tracked_load().get(d) or {}).get(str(b))
+    ent = ov and (ov.get('frames') or {}).get(name)
+    return (ent, ov) if ent and ent[5] is not None else (None, None)
 
 
 def track_subject(jpg, W, H, box, iso):
@@ -2058,15 +2071,25 @@ class H(BaseHTTPRequestHandler):
                 pass
 
     def get_subject(self, q):
-        """GET /api/subject?p=FILE: every computed subject source of the frame: its mask outline (segments
-        [x0, y0, x1, y1] in image pixels along the packed mask's cell edges), subject box, confidence, box offset
-        the Subject mode's sharpest zone (x0, y0, x1, y1 in image pixels) and the tiles it rejected because
-        something else crosses the subject (rej: rectangles [x0, y0, x1, y1] in image pixels; nrej / nmeas: the
-        rejected and measured tile counts over the 16 grids)"""
+        """GET /api/subject?p=FILE: the selected subject in the frame (the burst's applied track, tracked.json):
+        sources.yolo = {box, conf, outline, src, p, band}: the subject's box in image pixels, the mask network's
+        confidence, its mask outline (segments [x0, y0, x1, y1] in image pixels along the packed mask's cell
+        edges; [] when the network gave no mask), src ('mask' or 'box'), and the frame's P(sharp) and band from
+        the selection. sources is {} when the burst has no selection or the subject is out of this frame"""
         p = STORE.allowed(q.get('p'))
         if not p:
             return self.json(dict(error='not under a root'), 403)
-        return self.json(dict(file=os.path.basename(p), sources={}))
+        sel, _ = selected_frame(p)
+        if not sel:
+            return self.json(dict(file=os.path.basename(p), sources={}))
+        sj = sel[8] or {}
+        box = sj.get('box') or sel[5]
+        try:
+            outline = subject_cpu.mask_outline(sj.get('mask') or '')
+        except Exception:
+            outline = []
+        return self.json(dict(file=os.path.basename(p), sources={'yolo': dict(
+            box=box, conf=sj.get('conf'), outline=outline, src=sj.get('src'), p=sel[0], band=sel[1])}))
 
     def get_focusmap(self, q):
         """GET /api/focusmap?p=FILE[&chunk=PX]: the whole-frame focus map of one frame (field/focusmap.py): the
@@ -2372,6 +2395,7 @@ class H(BaseHTTPRequestHandler):
                 return self.send(404, 'the file changed; reload the view', 'text/plain')
         row = STORE.cache.get(s)
         backend = (row or {}).get('box_backend') or ('numpy' if row else STORE.box['name'])
+        sel, sov = selected_frame(p) if asked != 'centre' else (None, None)
         if path == '/api/libview' and q.get('blind') == '1':
             # the layers and features hint at the band, so the view stays closed while scores are hidden
             return self.json(dict(unavailable='hidden while scores are hidden (blind rating)', blind=True,
@@ -2380,6 +2404,15 @@ class H(BaseHTTPRequestHandler):
             msg = 'not analysed yet' if row is None else 'the analysis could not read this frame'
             return self.json(dict(unavailable=msg, backend=backend, retry=row is None))
         raw = p if q.get('dec') == 'raw' else None
+        sj = (sel[8] or {}) if sel else {}
+        if sel:
+            # a selected subject: the view shows its measurement (the mask, or the tracked box when the network
+            # gave none) in place of the AF box's; the merged AF-box headline gives way to the Subject Score
+            tb = tuple(int(round(v)) for v in sel[5])
+            row = dict(row, af_mode='single', af_boxes='%d,%d,%d,%d' % tb, masks={'yolo': sj['mask']} if sj.get('mask') else {})
+            if path == '/api/libview':
+                asked = 'subject' if sj.get('mask') else 'box'
+            src = 'yolo' if asked in ('subject', 'afsub') else None
         if raw:
             ok, why = rawcrop.available()
             why = ('RAW decode: this file is not a CR3' if not p.lower().endswith('.cr3')
@@ -2407,7 +2440,8 @@ class H(BaseHTTPRequestHandler):
         res = first = None
         for m in chain:
             try:
-                ck = s if m == 'box' else f'{s}|centre' if m == 'centre' else f'{s}|{m}|{src}|{mk}'
+                ck = (s + ('|sel|' + row['af_boxes'] if sel else '')) if m == 'box' else f'{s}|centre' if m == 'centre' \
+                    else f'{s}|{m}|{src}|{mk}'
                 res, cached = LIBVIEW.get(ck + ('|raw' if raw else '') + ('' if subject_cpu.REJECT else '|norej'), make[m])
                 break
             except libview.Unavailable as e:
@@ -2425,7 +2459,11 @@ class H(BaseHTTPRequestHandler):
                     return self.send(404, f'denoised panel: {e}', 'text/plain')
             return self.send(200, libview.render_layer(res, q['l']), 'image/png', 'private, max-age=3600')
         out = libview.info(res, q.get('blind') == '1')
-        if not out.get('blind'):
+        if sel:
+            out['merged'], out['merged_why'] = None, 'the selected subject has its own Subject Score'
+            out['selected'] = dict(p=sel[0], band=sel[1], rank=sel[2], n=sel[3], src=sj.get('src'),
+                                   tracker=sov.get('tracker'), seed_file=sov.get('seed_file'), box=sel[5])
+        elif not out.get('blind'):
             out['merged'], out['merged_why'] = self.merged_of(p, s, row)
         ms = '' if m == 'box' else '&mode=centre' if m == 'centre' else f'&mode={m}&src={src}'
         ms += '&dec=raw' if raw else ''
