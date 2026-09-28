@@ -495,6 +495,8 @@ const S = {
   afs: { dash: true, alpha: 0.6 },
   // the experimental subject-parts stage (server, POST /api/parts): switched on, can run here, why not
   parts: { on: false, can: false, why: '' }, holdPoll: 0,
+  // the experimental occluder tile rejection of the Subject mode (server, POST /api/occluder); off: no hatching
+  occ: { on: false },
   // rating mode: 'box' (AF box) or 'sub' (Subject); a stored 'mix' (the retired AF+Subject mode) reads as 'box'
   rmode: store0('rmode', 'box') === 'sub' ? 'sub' : 'box',
   srcPref: SRCS.includes(store0('src', 'yolo')) ? store0('src', 'yolo') : 'yolo', src: 'yolo', srcs: {},
@@ -821,7 +823,7 @@ function pollDir(d) {
     if (S.dir !== d) return;
     S.state = st.state; S.det = st.det;
     if (setSources(st.sources)) setRating();
-    setParts(st.parts);
+    setParts(st.parts); setOcc(st.occ);
     progress(st);
     const settled = st.state !== 'running' && !(st.det && st.det.state === 'running') && !reboxing(st);
     if (st.rev !== S.rev && (settled || Date.now() - S.tDelta >= 2000)) {
@@ -887,7 +889,7 @@ function rebuildList() {
 function applyFolder(r, selFile) {
   S.state = r.state; S.det = r.det; S.rev = r.rev || 0;
   setSources(r.sources);
-  setParts(r.parts);
+  setParts(r.parts); setOcc(r.occ);
   progress(r);
   for (const f of r.frames) S.frames.set(f.file, f);
   for (const b of r.bursts) S.bursts.set(b.burst, b);
@@ -1352,10 +1354,10 @@ function drawFrame(cv, bmp, fr, view, opts = {}) {
   // Subject mode rates every tile of the subject; the tiles it rejected because something else (a twig, a leaf,
   // a blade) crosses the subject there are hatched, and the band is written under the subject
   if (so && sub) {
-    if (S.ov.hatch && so.rej && so.rej.length) hatchRects(ctx, dpr, so.rej.map(b => rotBox(b, W, H, r)).map(q => [tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z]));
+    if (S.occ.on && S.ov.hatch && so.rej && so.rej.length) hatchRects(ctx, dpr, so.rej.map(b => rotBox(b, W, H, r)).map(q => [tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z]));
     if (S.ov.lab && opts.labels !== false && so.box) {
       const q = rotBox(so.box, W, H, r), x0 = tx(q[0]), y0 = ty(q[1]), h = (q[3] - q[1]) * view.z;
-      const t = `SUBJECT${VSHORT[fr.band] ? '  ' + VSHORT[fr.band] : ''}${so.nrej > 0 ? `  ${so.nrej} TILES REJECTED` : ''}`;
+      const t = `SUBJECT${VSHORT[fr.band] ? '  ' + VSHORT[fr.band] : ''}${S.occ.on && so.nrej > 0 ? `  ${so.nrej} TILES REJECTED` : ''}`;
       ctx.font = `600 ${11 * dpr}px Segoe UI, Tahoma, sans-serif`;
       const tw = ctx.measureText(t).width + 8 * dpr, th = 16 * dpr, ly = y0 + h + 3 * dpr + th > ch ? y0 - th - 3 * dpr : y0 + h + 3 * dpr;
       ctx.fillStyle = 'rgba(0,0,0,.72)'; ctx.fillRect(Math.min(Math.max(0, x0), cw - tw), ly, tw, th);
@@ -1512,7 +1514,7 @@ function scoreBlock(fr, big) {
     else if (v === 'nodata' && fr.af_mode === 'single') warn = `<div class="note">${srcOff(S.src) ? esc(srcTip(S.src)) : has ? 'No Subject-mode data for this frame.' : `${esc(SRC_NAME[S.src])} has not reached this frame yet.`}</div>`;
     else if (fr.af_mode === 'multi') warn = '<div class="note">No subject box (camera lost the subject): no focus rating.</div>';
     else if (fr.af_mode === 'none') warn = `<div class="note">${esc(fr.af_note || 'No AF data: no focus rating.')}</div>`;
-    else if (fin(fr.fa_p)) warn = '<div class="note">Subject mode: all of the subject, wherever the AF box is, without the tiles something else crosses (hatched).</div>';
+    else if (fin(fr.fa_p)) warn = `<div class="note">Subject mode: all of the subject, wherever the AF box is${S.occ.on ? ', without the tiles something else crosses (hatched)' : ''}.</div>`;
   } else if (v === 'wrongpart' && S.src !== 'yolo') warn = '<div class="note">Missed focus target: the box reads crisp, but the subject near it does not.</div>';
   else if (v === 'wrongpart') warn = fin(fr.fa_s_bbn) && fr.fa_s_bbn >= 50
     ? `<div class="note">Missed focus target: the box reads crisp, but the subject near it does not (p<sub>subject</sub> ${fmt(fr.fa_p, 2)}; outline σ ${fmt(fin(fr.fa_s_bf25) ? fr.fa_s_bf25 : fr.fa_s_bb, 1, ' px')}, interior σ ${fmt(fr.fa_s_ob25, 1, ' px')}).</div>`
@@ -1559,7 +1561,7 @@ function srcTable(fr) {
       `${cell('box.' + x)}${cell('sub.' + x)}<td class="note">${st}</td></tr>`;
   }).join('');
   return '<h4>Subject sources</h4><table class="kv srct"><tr class="note"><td></td><td>AF box</td><td>Subject</td><td>found</td></tr>' + rows + '</table>' +
-    `<div class="note">In use: ${esc(modeName())} (M switches the mode, S the source). Outline: the active source's subject; in Subject mode the red hatching marks tiles left out because something else crosses the subject there.${SJ.get(S.dir + '/' + fr.file)?.sources?.hybrid?.fallback ? ' Hybrid fell back to the YOLO mask on this frame.' : ''}</div>`;
+    `<div class="note">In use: ${esc(modeName())} (M switches the mode, S the source). Outline: the active source's subject${S.occ.on ? '; in Subject mode the red hatching marks tiles left out because something else crosses the subject there' : ''}.${SJ.get(S.dir + '/' + fr.file)?.sources?.hybrid?.fallback ? ' Hybrid fell back to the YOLO mask on this frame.' : ''}</div>`;
 }
 function renderInfo(fr) {
   bsUpdate();
@@ -2665,7 +2667,7 @@ function lvSide(d) {
   if (d.fallback) h += `<div class="warn">Fallback: ${esc(d.fallback.why)}, so this is the ${esc(lvModeName(d))} view, not ${esc(LV_MODE[d.asked])}.</div>`;
   if (d.centre) h += '<div>Frame centre: this frame has neither a usable AF box nor a subject, so the library measured a square at the image centre. It says whether the frame has sharp detail there, nothing about focus on a subject (the frame\'s band does not come from it).</div>';
   if (d.points) h += '<div>AF points: this frame has no single AF box, so the library measured the bounding box of its in-focus points (the frame\'s band does not come from it).</div>';
-  else if (d.subject) h += `<div>Subject mode · <b style="color:${SRC_COL[d.subject.source] || '#fff'}">${esc(SRC_NAME[d.subject.source] || d.subject.source)}</b>: the tiles are those of the subject mask, not the AF box; the score uses all of them except the hatched ones, rejected because something else crosses the subject there (${d.subject.tiles_rej || 0} of ${d.subject.tiles_meas || 0} tiles over the 16 grids${d.subject.excluded ? '; the parts of the mask the Camera finder cut away next to the subject count as foreign' : ''}). M: back to AF-box mode.</div>`;
+  else if (d.subject) h += `<div>Subject mode · <b style="color:${SRC_COL[d.subject.source] || '#fff'}">${esc(SRC_NAME[d.subject.source] || d.subject.source)}</b>: the tiles are those of the subject mask, not the AF box; the score uses all of them${S.occ.on ? ` except the hatched ones, rejected because something else crosses the subject there (${d.subject.tiles_rej || 0} of ${d.subject.tiles_meas || 0} tiles over the 16 grids` : ` (${d.subject.tiles_meas || 0} tiles over the 16 grids`}${d.subject.excluded ? '; the parts of the mask the Camera finder cut away next to the subject count as foreign' : ''}). M: back to AF-box mode.</div>`;
   h += lvMerged(d);
   const sc = d.score, lsh = `<h4>Library score · ${d.dec === 'raw' ? 'RAW' : 'JPEG'} decode (secondary)</h4>`;
   if (sc) {
@@ -2709,7 +2711,7 @@ function lvSide(d) {
   h += '<h4>Outline blur</h4>' +
     `<div>${ob.n_pass} of ${ob.n_points} points pass (amplitude ≥ ${lvF(ob.amin, 1)}, step ratio ≤ ${lvF(ob.rstep, 2)}) · σ<sub>25</sub> <b>${lvF(f.ob_q25, 2)}</b> px, median ${lvF(f.ob_med, 2)} px (${f.ob_n} points)</div>`;
   const lg = [];
-  if (LV.lay.tiles) lg.push(`Tiles <span class="ramp" style="background:linear-gradient(90deg,${LV_HEAT.map(([t]) => lvHeat(LV_LO + t * (LV_HI - LV_LO))).join(',')})"></span>${LV_LO}–${LV_HI}; ${LV.off < 0 ? 'all grids: mean per pixel, fainter where fewer grids had a qualifying tile; uncoloured: gated everywhere' : 'dashed ✕ gated (too few candidates)'}${LV.data?.subject ? '; red hatching: rejected, something else crosses the subject' : ''}`);
+  if (LV.lay.tiles) lg.push(`Tiles <span class="ramp" style="background:linear-gradient(90deg,${LV_HEAT.map(([t]) => lvHeat(LV_LO + t * (LV_HI - LV_LO))).join(',')})"></span>${LV_LO}–${LV_HI}; ${LV.off < 0 ? 'all grids: mean per pixel, fainter where fewer grids had a qualifying tile; uncoloured: gated everywhere' : 'dashed ✕ gated (too few candidates)'}${LV.data?.subject && S.occ.on ? '; red hatching: rejected, something else crosses the subject' : ''}`);
   if (LV.lay.edges) lg.push(`Edges <span class="lg" style="background:rgb(90,110,200)"></span>candidate<span class="lg" style="background:${LV.gate === 'n' ? '#ffa028' : '#00e5ff'}"></span>selected (brighter at more grids)`);
   if (LV.lay.points) lg.push('Points σ ' + ob.sigma_stops.map((v, i) => `<span class="lg" style="background:${ob.sigma_colours[i]}"></span>${v}`).join('') + ' px<span class="lg" style="background:#969696"></span>fails');
   if (LV.lay.grain) lg.push('Noise map: grain σ 0.4× (blue) to 1.6× (yellow) of the reference');
@@ -2855,7 +2857,7 @@ function lvLayers(ctx, z) {
       ctx.strokeRect(x0 + px, y0 + px, x1 - x0 - 2 * px, y1 - y0 - 2 * px);
     }
   }
-  if (L.tiles && d.subject) {           // Subject mode: tiles rejected because something else crosses the subject
+  if (L.tiles && d.subject && S.occ.on) {   // Subject mode: tiles rejected because something else crosses the subject
     const rj = LV.off >= 0 ? tiles.filter(t => t[9] === 1).map(t => [t[1], t[2], t[3] - t[1], t[4] - t[2]])
       : lvRejCells(d).map(([x0, y0, x1, y1]) => [x0, y0, x1 - x0, y1 - y0]);
     hatchRects(ctx, dpr * px, rj);
@@ -2976,7 +2978,7 @@ function setRender() {
   const row = (label, key, ctl, tip) => `<div class="srow" title="${esc(tip || '')}"><span>${label}${key ? `<span class="k">${key}</span>` : ''}</span>${ctl}</div>`;
   const pc = Math.round(100 * S.afs.alpha);
   let a = '<h4>On the image</h4>';
-  for (const [k, label, key, tip] of SET_OV) a += row(label, key, sw(`data-ov="${k}"`, S.ov[k], tip), tip);
+  for (const [k, label, key, tip] of SET_OV) if (k !== 'hatch' || S.occ.on) a += row(label, key, sw(`data-ov="${k}"`, S.ov[k], tip), tip);
   a += row('AF box line', '', `<span class="seg"><button data-afdash="1"${on(S.afs.dash)}>Dashed</button><button data-afdash="0"${on(!S.afs.dash)}>Solid</button></span>`,
     'Dashed: a thin broken frame that hides little of the subject. Solid: Canon-style corner brackets. A frozen box is dotted either way.');
   a += row('AF box opacity', '', `<input id="s-afa" type="range" min="15" max="100" step="5" value="${pc}"><span class="val">${pc} %</span>`, 'How strongly the AF box is drawn over the picture');
@@ -2998,6 +3000,8 @@ function setRender() {
     : 'Cannot run in this viewer: ' + (S.parts.why || 'unknown');
   b += row('Subject parts (eye, head, upper body)<span class="xp">experimental</span>', '',
     `<button class="sw${S.parts.on ? ' on' : ''}" data-parts="${S.parts.on ? 0 : 1}" title="${esc(pt)}"${S.parts.can ? '' : ' disabled'}>${S.parts.on ? 'On' : 'Off'}</button>`, pt);
+  const ot = 'Subject mode: leave out the tiles where a sharp twig, leaf or blade crosses the subject (hatched red). Switching it re-measures the Subject mode of every analysed frame; saved in the viewer config';
+  b += row('Occluder tile rejection<span class="xp">experimental</span>', '', sw(`data-occ="${S.occ.on ? 0 : 1}"`, S.occ.on, ot), ot);
   el.querySelector('.sc1').innerHTML = a;
   el.querySelector('.sc2').innerHTML = b;
 }
@@ -3023,6 +3027,7 @@ function setupSettings() {
     if (d.rmode) { if (d.rmode !== S.rmode) setRating(d.rmode); return setRender(); }
     if (d.src) { if (d.src !== S.src) setRating(null, d.src); return setRender(); }
     if (d.parts) return switchParts(d.parts === '1');
+    if (d.occ) return switchOcc(d.occ === '1');
   });
   // a slider keeps the focus after a drag and would swallow the keys (O, Esc) otherwise
   el.addEventListener('change', e => e.target.blur());
@@ -3043,6 +3048,20 @@ function setParts(p) {
   if (!p || (p.on === S.parts.on && p.can === S.parts.can && p.why === S.parts.why)) return;
   S.parts = { on: !!p.on, can: !!p.can, why: p.why || '' };
   setRender();
+}
+// the server's occluder-rejection state (/api/folder, /api/status)
+function setOcc(o) {
+  if (!o || !!o.on === S.occ.on) return;
+  S.occ = { on: !!o.on };
+  setRender(); if (S.mode === 'view') render();
+}
+async function switchOcc(on) {
+  const [code, j] = await postJSON('/api/occluder', { on });
+  if (code !== 200 || !j.ok) return toast(j.error || `Occluder rejection: HTTP ${code}`, true);
+  setOcc(j);
+  toast(on ? 'Occluder tile rejection on (experimental): the Subject mode is measured again'
+    : 'Occluder tile rejection off: the Subject mode is measured again');
+  if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
 }
 async function switchParts(on) {
   const [code, j] = await postJSON('/api/parts', { on });

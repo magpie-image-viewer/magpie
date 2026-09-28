@@ -218,6 +218,7 @@ Press O or click *Settings* in the toolbar to open the settings page (`setRender
 | Rating | *Focus bands* (H), *Rating mode* (M), *Subject source* (S) | Same as the toolbar controls. |
 | Browser | *Thumbnail size* | Thumbnail width, 110 to 360 px, default 170. |
 | Experimental | *Subject parts (eye, head, upper body)* | Off by default. On: the detector pass finds and measures the subject's parts, shown in the *Subject parts* overlay and the AF panel's *Parts* line. The focus bands of the page do not use them (they fed the AF+Subject mode, which is gone from the page). Unlike the other entries this is a viewer setting, not a browser one: it is saved in `field/_viewer/config.json` (`parts_experimental`) and holds for every browser and after a restart. Switching it re-scores the open folders; switching it on also runs the parts on the frames that lack them. Greyed out, with the reason in the tooltip, when the stage cannot run in this viewer (no YOLO detector, no onnxruntime, no pose model, or `R52_PARTS=0`). |
+| Experimental | *Occluder tile rejection* | Off by default. On: the Subject mode leaves out the tiles where a sharp twig, leaf or blade crosses the subject (they are hatched red, and the label under the subject counts them); off, every qualifying tile of the subject counts and nothing is hatched. A viewer setting saved in `field/_viewer/config.json` (`occluder_reject`). Switching it measures the Subject mode of the analysed frames again, in the background. |
 
 ## The AF panel
 

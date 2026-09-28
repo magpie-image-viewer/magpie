@@ -168,7 +168,7 @@ def test_features(meta):
         if rc != 0 or not np.isfinite(f.es_c50):
             continue
         M = np.ones((b[3] - b[1], b[2] - b[0]), bool)
-        d = subject_cpu.mask_features(g, Rg[:2], (b[0], b[1], b[2], b[3], M), 0.0)
+        d = subject_cpu.mask_features(g, Rg[:2], (b[0], b[1], b[2], b[3], M), 0.0, reject=True)
         n += 1
         # before occluder rejection the all-tiles features are the box features' counterpart
         rel_c.append(abs(d['sm_es_c50_raw'] - f.es_c50) / max(f.es_c50, 1e-3))
@@ -184,7 +184,7 @@ def test_features(meta):
         if d['sm_zone']:
             z = [int(v) for v in d['sm_zone'].split(',')]
             zone_ok &= Rg[0] <= z[0] < z[2] <= Rg[2] and Rg[1] <= z[1] < z[3] <= Rg[3]
-        d2, dbg = subject_cpu.mask_features(g, Rg[:2], (b[0], b[1], b[2], b[3], M), 0.0, debug=True)
+        d2, dbg = subject_cpu.mask_features(g, Rg[:2], (b[0], b[1], b[2], b[3], M), 0.0, debug=True, reject=True)
         zone_ok &= all(d2[k] == d[k] or (d2[k] != d2[k] and d[k] != d[k]) for k in subject_cpu.SM_KEYS if k != 'sm_ms')
         zone_ok &= dbg is not None and dbg['n_tiles'] > 0
     mc, mn = float(np.median(rel_c)), float(np.median(rel_n)) if rel_n else float('nan')

@@ -2,7 +2,7 @@
 
 r52 has no configuration file you need to write. Folders, optional libraries and detector settings come from environment variables and command-line options. Nothing in the code is tied to one machine: every folder has either a default relative to the repository or no default at all, in which case the tool that needs it says which variable to set.
 
-The viewer also keeps a few of its own settings (the list of copy folders, the detector mode, the box backend, the recently opened folders, the experimental subject-parts switch `parts_experimental`, set in the settings page) in `field/_viewer/config.json`. That file is written by the viewer and is not tracked by git.
+The viewer also keeps a few of its own settings (the list of copy folders, the detector mode, the box backend, the recently opened folders, the experimental subject-parts switch `parts_experimental` and the experimental occluder tile rejection switch `occluder_reject`, both set in the settings page) in `field/_viewer/config.json`. That file is written by the viewer and is not tracked by git.
 
 ## Setting a variable
 
