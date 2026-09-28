@@ -463,7 +463,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>wheel, drag</td><td>zoom around the cursor, pan</td></tr>
     <tr><td>F</td><td>100 % on the followed target (AF box, subject or tracked subject; L). With the AF box hidden (A) and a subject tracked, it goes to the subject</td></tr>
     <tr><td>Z / X / 0</td><td>toggle 100 % zoom, 200 %, fit</td></tr>
-    <tr><td>L / Shift+L</td><td>cycle the follow target and re-zoom onto it: AF box, subject (source in use), tracked subject (burst tracker, T); Shift+L goes backwards; targets missing on the frame are skipped. At fit it zooms to 100 % first, else the zoom level stays. The HUD names the target followed while zoomed. A zoom or pan onto a subject away from the target follows that subject (the same spot on it); onto anything else it keeps that image position. F, Z, fit or a zoom back onto the target follows the target again. A frame with no single AF box (many points, no tracking) has no target: the view stays put. With the AF box hidden (A) and a subject tracked, the AF box is skipped, and a frame without the wanted subject holds the view instead of zooming onto the hidden box</td></tr>
+    <tr><td>L / Shift+L</td><td>cycle the follow target and re-zoom onto it: AF box, subject (source in use), tracked subject (burst tracker, T); Shift+L goes backwards; targets missing on the frame are skipped. At fit it zooms to 100 % first, else the zoom level stays. The HUD names the target followed while zoomed. A zoom or pan onto a subject away from the target follows that subject (the same spot on it); onto anything else it keeps that image position. F, Z, fit or a zoom back onto the target follows the target again. A frame with no single AF box (many points, no tracking) has no target: the view stays put. While the wanted subject or track is loading, or missing on a frame of a burst that has a subject (selection, YOLO box or track), the view stays put too, not on the AF box; a burst with no subject follows the AF box. With the AF box hidden (A) and a subject tracked, the AF box is skipped</td></tr>
     <tr><td>A</td><td>AF box and in-focus points (O: settings, for the rest of the overlay). Off while a subject is tracked: the zoom no longer follows the AF box</td></tr>
     <tr><td>E</td><td>EXIF readout in the top-left corner: off / file, time, burst / + shooting info / + camera settings</td></tr>
     <tr><td>I</td><td>AF panel (O: settings, also for the filmstrip and the frame line)</td></tr>
@@ -1666,35 +1666,41 @@ function subjBox(fr) {
 }
 // Follow target (L): what zoom (F, Z) and follow centre on. V.ft is 'af' (the AF box), 'subj' (the subject of the
 // active source) or 'trk' (the box of the burst tracker, T); '' follows the rating mode (M): AF box or subject.
-// A frame without the wanted box falls back to its single AF box, ftNote says why (shown in the HUD). A frame with
-// no single AF box (the camera was not tracking: many points) has no target at all: the zoom stays where it is.
-// With the AF box switch (A) off and a subject or tracked box on the frame, the AF box is not a target: 'af' is
-// redirected to the tracked box, else the subject, and a missing wanted subject or tracked box holds the view
-// instead of falling back to the hidden AF box (e.hold). With no subject at all the AF box stays a target.
+// A frame without the wanted box while that box is loading (subject fetch, tracker busy), or missing (subject out
+// of frame, not in the track) on a burst that has a subject selection, a subject box or a track, holds the view:
+// the neighbouring frames' position is a better guess than the AF box, and the box arrives (V.pend, tkRun) or
+// the next frame has one. Only a burst with no subject at all falls back to its single AF box (ftNote says why,
+// shown in the HUD); a frame with no single AF box (the camera was not tracking: many points) then has no target
+// and the zoom stays where it is. With the AF box switch (A) off and a subject or tracked box on the frame, the AF
+// box is not a target: 'af' is redirected to the tracked box, else the subject, and the view is held the same way.
 const FT_NAME = { af: 'AF box', subj: 'subject', trk: 'tracked subject' };
 const ftWant = () => V.ft || (S.rmode === 'sub' ? 'subj' : 'af');
 function trkBox(fr) {
   const t = tkOf(fr), b = t && t.box;
   return Array.isArray(b) && b.length >= 4 && b[2] > b[0] && b[3] > b[1] ? b : null;
 }
+// the frame's burst has a subject at all: a selection (T), a YOLO box on this frame, or a track of this folder
+const burstSubj = fr => !!fr && !!(taBurst(fr.burst) || subjBox(fr) || (TK.dir === S.dir && (TK.res || TK.busy)));
 // a subject or tracked box exists (or is loading) on the frame
 const hasSubj = fr => !!fr && !!(trkBox(fr) || subjBox(fr) || subjPending(fr));
 // the target in effect for this frame: {t: 'af'|'subj'|'trk', b: sensor box or null, note: why not the wanted one,
-// hold: the AF box is hidden and no target: keep the view}
+// hold: no target yet or on this frame and the burst has a subject (or the AF box is hidden): keep the view}
 function ftEff(fr) {
   let w = ftWant();
   const hid = !S.ov.box;
   if (fr && hid && w === 'af' && hasSubj(fr)) w = trkBox(fr) ? 'trk' : 'subj';
-  const hold = (t, note) => hid ? { t, b: null, note: `${note}; AF box hidden`, hold: true } : { t: 'af', b: null, note };
+  const hold = (t, note, keep) => keep || hid ? { t, b: null, note: hid ? `${note}; AF box hidden` : note, hold: true } : { t: 'af', b: null, note };
   if (fr && w === 'trk') {
     const b = trkBox(fr), t = tkOf(fr);
     if (b) return { t: 'trk', b, note: '' };
-    return hold('trk', TK.busy ? 'tracking' : !TK.res || TK.dir !== S.dir ? 'no track' : !t ? 'not in the track' : tkGone(t));
+    const busy = TK.busy && TK.dir === S.dir;
+    return hold('trk', busy ? 'tracking' : !TK.res || TK.dir !== S.dir ? 'no track' : !t ? 'not in the track' : tkGone(t), busy || burstSubj(fr));
   }
   if (fr && w === 'subj') {
     const b = subjBox(fr);
     if (b) return { t: 'subj', b, note: '' };
-    return hold('subj', subjPending(fr) ? 'subject loading' : 'no subject');
+    const pend = subjPending(fr);
+    return hold('subj', pend ? 'subject loading' : 'no subject', pend || burstSubj(fr));
   }
   return { t: 'af', b: null, note: '' };
 }
@@ -1807,9 +1813,10 @@ function nearest(list, p, at, w) {
   for (const o of list) { const c = at(o); if (!c) continue; const d = Math.hypot(c[0] - p[0], c[1] - p[1]); if (d < bd) { bd = d; best = o; } }
   return best;
 }
-// Subject mode, the subject of this frame still loading (GET /api/subject): subjFetch re-centres when it arrives
+// the subject of this frame is still loading (GET /api/subject, asked for by subjFetch when the burst has a
+// selection): the view is held and subjFetch re-centres when it arrives
 function subjPending(fr) {
-  return !!fr && !subjBox(fr) && fr.af_mode === 'single' && (fr.sources || []).length > 0 && !SJ.get(S.dir + '/' + fr.file);
+  return !!fr && !subjBox(fr) && !!taOf(fr) && !SJ.get(S.dir + '/' + fr.file);
 }
 // centre the current zoom on the frame's target; V.pend remembers a frame whose subject is still loading
 function centreOn(fr) {
@@ -2551,6 +2558,7 @@ function taRefresh(burst) {
   for (const f of S.frames.values()) if (String(f.burst) === String(burst)) ch.add(f.file);
   projectAll();
   S.view = S.filter !== 'all' ? S.list.filter(passes) : S.list.slice();
+  if (S.mode === 'view') { const c = curFrame(); subjFetch(c); if (subjPending(c) && !V.pend) V.pend = c.file; }   // the cleared subject reloads and re-centres the held view
   patchGrid(ch); render();
   if (S.mode === 'view') stripRender(true);   // strip items are built once: refill them with the new bands and P(sharp)
 }
@@ -3618,7 +3626,7 @@ function setRender() {
   let b = '<h4>Viewer layout</h4>';
   b += row('AF panel', 'I', sw('data-lay="info"', store.get('info', true), 'The panel on the right with the scores and the rating buttons'), '');
   b += row('Filmstrip', '', sw('data-lay="strip"', store.get('strip', true), 'The thumbnail strip under the image'), '');
-  b += row('Follow target when zoomed', 'L', `<span class="seg">${['af', 'subj', 'trk'].map(t => `<button data-ft="${t}"${on(ftWant() === t)}${t === 'af' && !S.ov.box && hasSubj(curFrame()) ? ' disabled title="Off while the AF box switch (A) is off and a subject is tracked"' : ''}>${{ af: 'AF box', subj: 'Subject', trk: 'Tracked' }[t]}</button>`).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame: the AF box, the subject of the source in use, or the box of the burst tracker (T). L cycles and re-zooms onto the next one. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until F, Z, fit or a zoom back onto the box. With the AF box switch (A) off and a subject tracked, the AF box is not followed (its button is disabled): F, L and follow go to the subject, and this also turns off the zoom onto the AF box')
+  b += row('Follow target when zoomed', 'L', `<span class="seg">${['af', 'subj', 'trk'].map(t => `<button data-ft="${t}"${on(ftWant() === t)}${t === 'af' && !S.ov.box && hasSubj(curFrame()) ? ' disabled title="Off while the AF box switch (A) is off and a subject is tracked"' : ''}>${{ af: 'AF box', subj: 'Subject', trk: 'Tracked' }[t]}</button>`).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame: the AF box, the subject of the source in use, or the box of the burst tracker (T). L cycles and re-zooms onto the next one. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until F, Z, fit or a zoom back onto the box. While the subject or track loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box). With the AF box switch (A) off and a subject tracked, the AF box is not followed (its button is disabled): F, L and follow go to the subject, and this also turns off the zoom onto the AF box')
   b += '<h4>Scores</h4>';
   b += row('Focus bands', 'H', sw('data-set="scores"', S.showScores, 'Show the focus bands and P(sharp); hide them to rate blind'), '');
   b += row('Rating mode', 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, 'Which measurement sets the band: the AF box or the subject');
@@ -3902,7 +3910,7 @@ function onKey(e) {
       ArrowRight: next, ' ': next, ArrowDown: next, ArrowLeft: prev, Backspace: prev, ArrowUp: prev,
       Escape: () => TK.sel ? tkCancel() : closeViewer(), Enter: closeViewer,
       i: toggleInfo,
-      f: () => { const fr = curFrame(), c = zoomTarget(fr); if (c) { zoomCenter(1, c); V.pend = subjPending(fr) ? fr.file : null; } },
+      f: () => { const fr = curFrame(), c = zoomTarget(fr); if (c) { zoomCenter(1, c); V.pend = subjPending(fr) ? fr.file : null; } else { const e = ftEff(fr); toast(e.hold ? `Follow ${FT_NAME[e.t]}: ${e.note}; nothing to zoom onto yet.` : 'No target on this frame to zoom onto.'); } },
       z: () => { if (V.view?.fit) { const fr = curFrame(), c = zoomTarget(fr); if (c) { zoomCenter(1, c); V.pend = subjPending(fr) ? fr.file : null; } else zoomAt(1, cv.width / 2, cv.height / 2); } else { V.view = fitView(cv, curFrame(), V.bmp); render(); } },
       x: () => zoomAt(2, cv.width / 2, cv.height / 2),
       '0': () => { V.view = fitView(cv, curFrame(), V.bmp); render(); },
