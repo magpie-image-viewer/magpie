@@ -170,7 +170,7 @@ Box drawing (`drawFrame`):
 - With scores shown and a subject selected (T), the outline of the selected subject's mask is drawn in cyan around it. Without a mask (no neural network, or none found in the tracked box), its box is drawn dashed.
 - When the selected subject sets the band (in the Subject mode, and in every mode on the frames of a burst with a selection), the subject is labelled `SUBJECT <band>` under its box, and the AF box is drawn white without the band in its label. With *Occluder Rejection* on (experimental), the tiles the band leaves out because something else crosses the subject (a leaf, a twig, a grass blade) are hatched in red, and the label adds `N TILES REJECTED`.
 
-Each part of the overlay can be switched off in [Settings](#settings): the AF box with the in-focus points (key A), the labels, the subject outline, the rejected tiles and your in-focus mark.
+Each part of the overlay can be switched off in [Settings](#settings): the AF box with the in-focus points (key A), the labels, the subject box, the rejected tiles and your in-focus mark.
 
 ## The EXIF readout
 
@@ -196,7 +196,7 @@ Press O or click *Settings* in the toolbar to open the settings page (`setRender
 |---|---|---|
 | On the image | *AF box* (A) | The camera's AF box, and on frames without tracking the in-focus points. Off: while a subject is tracked, the zoom no longer follows the AF box (F, L and follow go to the subject). |
 | | *Labels* | The text next to the AF box and under the subject: box kind, band, `FROZEN`, the star, `SUBJECT <band>`. |
-| | *Subject outline* | The selected subject (T): its mask outline, else its box. |
+| | *Subject box* | The subject's rectangle: the pink tracked box of a selected subject (T or Auto Seed), else the detector's dashed box on a frame without a selection. The mask outline is not drawn, because a line along the subject hides its sharpness by eye. |
 | | *Rejected tiles* | The red hatching of the tiles the Subject band leaves out. Listed only while *Occluder Rejection* is on. |
 | | *Your in-focus mark* | The pink ring set with Shift+click (see [Rating frames](#rating-frames)). |
 | | *Frame line* | The viewer's top-left line (HUD). |
@@ -380,7 +380,7 @@ The *Rating* group in the toolbar (*AF box*, *Subject*; M switches) chooses the 
 
 The result applies to the whole burst at once, in both rating modes: the bands, p, the ranks, the best frame, the stars and the burst header's counts all come from the selected subject while the selection exists. The HUD says `bands from the selected subject (<tracker>; Shift+T clears)`, and the AF panel shows the [Burst track](#burst-track) section. Each burst keeps its own selection; they are kept in `tracked.json` in the state folder and come back after a restart. Each selection remembers its frames by file name and capture time, so it stays with its burst when files are added to the folder, and a file replaced by another image of the same name (the camera's counter wraps after 9999) drops out of it. After an update that changes how the subject is measured, the viewer measures the stored selections again from their tracked boxes when you open the folder; their bands can change then. Shift+T clears the selection of the current burst. The stored rows never change, so clearing it brings back the bands from before.
 
-The library view and the main image use the same subject: the outline of its mask (cyan), or its box when there is no mask.
+The library view and the main image use the same subject. The main image marks it with the pink tracked box; the mask outline is not drawn.
 
 In the Subject mode, the library measures the edge steepness in 160 px tiles that lie at least half inside the subject's mask (grown by 8 px so the outline counts). The band rates all of these tiles. With *Occluder Rejection* on (experimental, off by default), it leaves out the tiles where a foreign object in focus crosses the subject: the library looks for sharp edges just outside the mask, follows them along their line into the subject, and drops the tiles whose strongest edges are mostly that object's. The dropped tiles are hatched in red on the image and in the library view. Details: [FOCUS-MODEL.md](FOCUS-MODEL.md#occluder-rejection). The bands are *sharp*, *likely*, *unsure* and *soft* as in the AF-box mode, plus:
 

@@ -444,7 +444,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>PgUp / PgDn</td><td>start of this (then the previous) / next burst</td></tr>
     <tr><td>Home / End</td><td>first / last frame</td></tr>
     <tr><td>Filter button</td><td>toolbar: show only frames by EXIF (focal length, aperture, shutter, ISO, camera, lens, date); OR inside a section, AND across sections and with Show</td></tr>
-    <tr><td>O</td><td>settings: what the image shows (AF box and its style, points, labels, subject outline, …), viewer layout, rating, thumbnail size</td></tr>
+    <tr><td>O</td><td>settings: what the image shows (AF box and its style, points, labels, subject box, …), viewer layout, rating, thumbnail size</td></tr>
     <tr><td>A</td><td>AF box and in-focus points</td></tr>
     <tr><td>E</td><td>EXIF readout over the preview: off / file, time, burst / + shooting info / + camera settings (both views)</td></tr>
     <tr class="rt"><td>1 2 3 4</td><td>your grade by blur size at 100 %: Sharp / Slight / Soft / Very soft; replaces the grade, keeps the tags (both views)</td></tr>
@@ -541,7 +541,7 @@ const S = {
   ready: false, blind: false, showScores: true, filter: 'all', xf: {}, rates: new Map(),
   order: [], rev: 0, state: null, det: null, tDelta: 0,   // progressive analysis: frame order, revision, pass states
   culls: new Map(),    // file -> [cull folders it was copied to]
-  // overlay parts (settings, O): AF box, in-focus points, labels, subject outline, rejected tiles, your in-focus
+  // overlay parts (settings, O): AF box, in-focus points, labels, subject box, rejected tiles, your in-focus
   // mark, the viewer's frame line; afs: the AF box line, dashed or solid, and its opacity
   ov: { box: true, lab: true, outline: true, parts: true, hatch: true, mark: true, hud: true }, mode: 'browse', poll: null,
   afs: { dash: true, alpha: 0.6 },
@@ -1419,19 +1419,12 @@ function drawFrame(cv, bmp, fr, view, opts = {}) {
       ctx.strokeRect(tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z);
     }
   }
-  // the selected subject: its mask outline, else its subject
-  // box dashed; in Subject mode also the rejected tiles, hatched, and the band under the subject
+  // the selected subject's box, dashed, unless the pink tracked box (tkDrawOver) already marks it; without a
+  // selection the detector's box (YOLO). The mask outline is not drawn: it hides the sharpness by eye.
+  // In Subject mode also the rejected tiles, hatched, and the band under the subject
   const so = sc ? subjOf(fr) : null, scol = SRC_COL[S.src];
-  const sb = !S.ov.outline ? null : so ? so.box : sc && S.src === 'yolo' ? parseBoxes(fr.subj_box)[0] : null;
-  if (S.ov.outline && so && so.outline && so.outline.length) {
-    ctx.lineWidth = Math.max(1, 1.5 * dpr); ctx.strokeStyle = scol; ctx.globalAlpha = 0.9;
-    ctx.beginPath();
-    for (const g of so.outline) {
-      const a = rotPt(g[0], g[1], W, H, r), b = rotPt(g[2], g[3], W, H, r);
-      ctx.moveTo(tx(a[0]), ty(a[1])); ctx.lineTo(tx(b[0]), ty(b[1]));
-    }
-    ctx.stroke(); ctx.globalAlpha = 1;
-  } else if (sb) {
+  const sb = !S.ov.outline ? null : so ? (tkShown(fr) ? null : so.box) : sc && S.src === 'yolo' ? parseBoxes(fr.subj_box)[0] : null;
+  if (sb) {
     const q = rotBox(sb, W, H, r);
     ctx.lineWidth = Math.max(1, dpr); ctx.strokeStyle = scol; ctx.setLineDash([5 * dpr, 4 * dpr]);
     ctx.strokeRect(tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z);
@@ -3821,7 +3814,7 @@ function toggleStrip() { const on = !store.get('strip', true); store.set('strip'
 const SET_OV = [
   ['box', 'AF box', 'A', 'The camera\'s AF box, coloured by the focus band; on frames without tracking (many AF points) also the in-focus points. Off: while a subject is tracked, the zoom no longer follows the AF box (F, L and follow go to the subject)'],
   ['lab', 'Labels', '', 'The text next to the AF box and the subject: box kind, band, FROZEN, rank'],
-  ['outline', 'Subject outline', '', 'The selected subject (T): its mask outline, else its box'],
+  ['outline', 'Subject box', '', 'The subject box: the pink tracked box of a selected subject (T, Auto Seed), else the detector\'s dashed box'],
   ['hatch', 'Rejected tiles', '', 'Subject mode: the tiles left out because something else crosses the subject there, hatched red'],
   ['mark', 'Your in-focus mark', '', 'The pink ring set with Shift+click (or Alt+click) in the viewer'],
   ['hud', 'Frame line', '', 'Viewer, top left: file name, zoom, frame number, rating mode'],
