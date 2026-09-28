@@ -57,11 +57,11 @@ A frame column travels through up to five places. Take them in order:
 4. **Show it.** Add a row in `afPanel` (and, if useful, `renderInfo`) in `viewer/index.html`. Use `fmt` and `esc`. Rows whose value is `undefined`, `null` or empty are dropped by `kv`. Put model outputs inside the `sc ? ... : ''` part so they stay hidden in blind mode.
 5. **Snapshot it with ratings, if it matters for refits.** Add the column to `RATE_COLS`. `Ratings.add` copies every `RATE_COLS` entry from the frame row, except `t`, `path`, `dir`, `file`, `rating`, `shown` and `model`.
 
-**The ratings header extension.** `Ratings` never rewrites or reorders existing rows. When `RATE_COLS` has columns the file lacks, the first new rating appends them to the end of the header line and replaces only that line (`Ratings._extend_header`, temporary file and `os.replace`, the file's own line ending kept: CRLF for the tracked file). Starting the viewer does not touch the file. Older rows keep their bytes and simply have fewer fields; `csv.DictReader` and pandas read the missing fields as empty. Be careful:
+**The ratings header extension.** `Ratings` never rewrites or reorders existing rows. When `RATE_COLS` has columns the file lacks, the first new rating appends them to the end of the header line and replaces only that line (`Ratings._extend_header`, temporary file and `os.replace`, the file's own line ending kept). Starting the viewer does not touch the file. Older rows keep their bytes and simply have fewer fields; `csv.DictReader` and pandas read the missing fields as empty. Be careful:
 
 - Add new columns at the end of `RATE_COLS` (or of a list appended to it, like `SCALE_COLS`). A column that exists in the file keeps its place, so the order of `RATE_COLS` does not matter for old files, but new columns always go to the end of the header.
 - Do not remove or rename a column: the file keeps it, and new rows write it empty.
-- `ratings_user.csv` is the user's ground truth and is tracked in git. Commit it before a change to `RATE_COLS`, and after the first new rating check that `git diff` shows the header line and the new rows only.
+- `ratings_user.csv` is the user's ground truth. It is local to each user, lives in `field/_viewer/` (ignored by git) and is never committed. Ask the user to back it up before a change to `RATE_COLS`, and test the change on a copy with `--ratings` (below): after the first new rating, check that only the header line changed and the new rows were appended.
 
 ## Testing
 

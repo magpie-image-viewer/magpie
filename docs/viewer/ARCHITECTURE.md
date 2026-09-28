@@ -282,7 +282,7 @@ All under `field/_viewer/` in the repository (or the `--state-dir` folder), exce
 |---|---|---|
 | `cache.json` | `Store.save` | no |
 | `tracked.json` | `tracked_save` (from `POST /api/track` and `POST /api/track/undo`): the band overlay of each burst with a selected subject | no |
-| `ratings_user.csv` (or `--ratings`) | `Ratings.add` | yes (the user's ratings) |
+| `ratings_user.csv` (or `--ratings`) | `Ratings.add` | no (the user's own ratings, local; back it up) |
 | `culls.csv` | `Cull.log` | no |
 | `config.json` | `save_config` (through `update_config` from `Cull.remember`, `Cull.forget` and `BlurScale.save`, and from `main`) | no |
 
