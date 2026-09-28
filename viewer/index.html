@@ -433,7 +433,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>D</td><td>Defocus map on / off: blur per cell around the AF box (blue sharp, red blurred, clear: no evidence); hover for px and mm</td></tr>
     <tr><td>H</td><td>hide / show the focus bands</td></tr>
     <tr><td>T / Shift+T</td><td>burst tracker: mark the subject (drag a box or click a numbered candidate) and follow it through the burst, with the sharpness of the tracked box on every frame / clear the track. Display only</td></tr>
-    <tr><td>K</td><td>burst tracker to use: automatic (Detector Tracker with neural networks on, else Template Tracker) → Detector Tracker → Template Tracker → Crawl Tracker</td></tr>
+    <tr><td>K</td><td>burst tracker to use: automatic (Detector Tracker with neural networks on, else Template Tracker) → Detector Tracker → Template Tracker → Crawl Tracker → Nano Tracker</td></tr>
     <tr><td>U / Shift+U</td><td>apply the burst track to its burst: the burst's bands, P(sharp) and best-of-burst ranking come from the tracked subject instead of the AF box (marked T; the stored results stay as they are) / undo it for the frame's burst</td></tr>
     <tr><td>G</td><td>focus map: the library's p of every 512 px chunk of the whole frame (red soft, green sharp; white frame: the sharpest chunk). Takes about 0.3 s per frame with the library</td></tr>
     <tr><td>M / S</td><td>rating mode; subject source (outline in orange / cyan / green; in Subject mode the rejected tiles hatched red)</td></tr>
@@ -2506,8 +2506,8 @@ function dfHud(fr) {
 const TK = { sel: false, file: '', cands: null, candErr: '', drag: null, res: null, map: new Map(), dir: '', busy: false, err: '', tok: 0, box: null,
   kind: store.get('tracker', '') };
 const TK_COL = '#ff4fd8';
-const TK_NAME = { combined: 'Detector Tracker', classic: 'Template Tracker', crawl: 'Crawl Tracker' };
-const TK_KINDS = ['', 'combined', 'classic', 'crawl'];
+const TK_NAME = { combined: 'Detector Tracker', classic: 'Template Tracker', crawl: 'Crawl Tracker', nano: 'Nano Tracker' };
+const TK_KINDS = ['', 'combined', 'classic', 'crawl', 'nano'];
 function tkKind() {
   TK.kind = TK_KINDS[(TK_KINDS.indexOf(TK.kind) + 1) % TK_KINDS.length];
   store.set('tracker', TK.kind);
@@ -2665,7 +2665,7 @@ function tkPanel(fr, sc) {
   const n = v => fmt(v, 3);
   return '<h4>Burst track</h4>' + kv([
     apRow,
-    ['Tracker', `${esc(TK_NAME[TK.res.tracker] || TK.res.tracker)} · ${esc(t.how)}${fin(t.ncc) ? ` · NCC ${fmt(t.ncc, 2)}` : ''}${fin(t.conf) ? ` · detector ${fmt(t.conf, 2)}` : ''} · seed ${esc(TK.res.file)}`],
+    ['Tracker', `${esc(TK_NAME[TK.res.tracker] || TK.res.tracker)} · ${esc(t.how)}${fin(t.nano) ? ` · NanoTrack ${fmt(t.nano, 2)}` : ''}${fin(t.ncc) ? ` · NCC ${fmt(t.ncc, 2)}` : ''}${fin(t.conf) ? ` · detector ${fmt(t.conf, 2)}` : ''} · seed ${esc(TK.res.file)}`],
     ['Tracked box', t.box ? t.box.map(v => Math.round(v)).join(', ') : `none: ${tkGone(t)}`],
     sc ? ['Tracked box band', t.band ? `${esc(VNAME[t.band] || t.band)} · P(sharp) ${n(t.p)}${t.model ? ` (${t.model === 'main' ? 'JPEG + RAW' : 'JPEG only'})` : ''}` : (t.error ? esc(t.error) : '–')] : null,
     sc ? ['Detail Contrast · library p', `${n(t.lib_p)}${t.lib_band ? ' · ' + esc(VSHORT[t.lib_band] || t.lib_band) : ''}`] : null,

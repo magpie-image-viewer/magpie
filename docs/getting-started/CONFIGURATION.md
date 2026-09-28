@@ -102,6 +102,9 @@ See [DETECTOR.md](DETECTOR.md) for the setup.
 | `R52_PARTS_PERSON_MODEL` | Person pose model: a file name in `R52_MODELS`, or an absolute path. | `yolo11s-pose.onnx` |
 | `R52_PARTS_ANIMAL_MODEL` | Animal pose model: a file name in `R52_MODELS`, or an absolute path. | `rtmpose-m_ap10k.onnx` |
 | `R52_PARTS_PROVIDERS` | onnxruntime providers for the pose models, comma-separated; CPU is always added last. | CPU only |
+| `R52_NANO` | `0` turns off the Nano Tracker (`field/nanotrack.py`); `launch.py` then does not fetch its models. | on |
+| `R52_NANO_BACKBONE`, `R52_NANO_HEAD` | NanoTrack model file names in `R52_MODELS`. | `nanotrack_backbone.onnx`, `nanotrack_head.onnx` |
+| `R52_NANO_THREADS` | Threads of the NanoTrack sessions. | `2` |
 | `R52_NCNN_MODEL` | Path of the `.ncnn.param` file; the `.bin` file must be next to it. | the ONNX model's name with `.ncnn.param` / `.ncnn.bin`, in the same folder |
 | `R52_NCNN_GPU` | Vulkan device index for ncnn. | ncnn's default device |
 | `R52_NCNN_THREADS` | CPU threads per ncnn session. | `1` |

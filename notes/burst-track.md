@@ -134,7 +134,8 @@ region at a reduced scale is the obvious speed-up.
 
 ## Why not a tracking network (option 3)
 
-A single-object tracking network was considered and not built:
+A single-object tracking network was considered and first not built (the Nano Tracker below is the later
+experiment):
 
 - The combined tracker already holds this burst, using the detector the viewer ships.
 - A tracking network would add a second model, a second export path (ncnn and onnxruntime) and its own
@@ -264,6 +265,112 @@ another agent's jobs running on the same machine), tracking only, ms per frame:
 The pigeon outlier is the re-acquisition search on 18 `out` frames: every frame gone crawls up to 6 NCC peaks, then the colour peak,
 in a growing region. Capping the peaks crawled per frame is the obvious fix. Measuring the tracked boxes adds
 up to about 50 ms per frame (nothing when the measurements are cached).
+
+## Nano Tracker (tracker `nano`, proposed)
+
+Goal: follow the marked subject with a small tracking network on the CPU, so the detector runs only when the
+network is unsure. It is tracker `nano` in `field/track.py` on top of `field/nanotrack.py` (NanoTrackV3 from
+HonglinChu/SiamTrackers, two ONNX files of 1.8 MB together, onnxruntime CPU, 2 threads). The tracker version stays
+`t5`: the refactor that shares the detection association (`_pick_det`) and the seed mask (`_seed_mask`) with it
+leaves the Detector Tracker's and the Template Tracker's boxes unchanged (checked on all six bursts: 0 of 203
+frames differ from the earlier results).
+
+Models and licence. `tools/nanotrack_models.py` downloads `nanotrackv3/nanotrack_backbone.onnx` and
+`nanotrack_head.onnx` at commit 248663f of SiamTrackers and checks their SHA-256. The code is Apache-2.0
+(`NanoTrack/LICENSE`, and the GitHub API). The weights have no licence text of their own. The repository's
+training configuration (`NanoTrack/models/config`) lists GOT-10k, LaSOT, YouTube-BB, ImageNet VID and DET, and
+COCO; the repository does not say which of these the published weights used, and several are for research or
+non-commercial use only. So the weights are recorded as not cleared for commercial use (NOTICE,
+DETECTOR.md). The published backbone has its input fixed at 255 x 255 and would reject the 127 x 127 template
+crop; the script rewrites the two spatial input dims to symbolic ones in the protobuf and drops the stored
+intermediate shapes (no `onnx` package needed). The weights and the graph are untouched.
+
+Per frame:
+
+1. The search crop is centred on the last box centre plus half the last motion. Its side is
+   2.0 x sqrt((w + 0.5 (w + h)) (h + 0.5 (w + h))), as in NanoTrack. It is decoded straight from the JPEG at the
+   largest DCT scale that still gives at least 0.8 x 255 px (`tjdec.decode` on the region), padded with the
+   template's mean colour outside the frame, resized to 255 x 255.
+2. The backbone gives 96 x 16 x 16 features, the head gives a 15 x 15 grid of object scores and of box sides.
+   Post-processing follows the reference tracker: scale and aspect penalty, Hann window, box smoothing.
+3. Score at least `NANO_OK` (0.95): the box is the tracked box. Below it: the Subject Detector runs in a region
+   around the prediction and the network's box (association as in the Detector Tracker); a match gives the box
+   and a fresh template. Else the Template Tracker's match with the seed's template (NCC at least `NCC_OK`).
+   Else the frame is coasted. `out`, `lost` and `reacquired` as in the Detector Tracker. With the Neural
+   networks setting off, `nano` is not offered and no NanoTrack model is loaded.
+
+Test set and protocol as for the Crawl Tracker above (six bursts, 169 frames with a reference box, hit is IoU
+of at least 0.5 with the YOLO reference chain; the reference favours the Detector Tracker). The reference chain
+and the Detector Tracker and Template Tracker numbers are the same as above (reproduced: 139 and 43 hits).
+
+| Burst | Ref frames | Nano hit | Nano mean IoU | Detector Tracker hit | mean IoU |
+|---|---|---|---|---|---|
+| crow | 39 | 32 | 0.67 | 35 | 0.89 |
+| dive | 6 | 6 | 0.85 | 6 | 0.92 |
+| bldg | 39 | 36 | 0.74 | 32 | 0.82 |
+| pigeon | 19 | 11 | 0.53 | 11 | 0.55 |
+| flyer | 28 | 26 | 0.72 | 17 | 0.62 |
+| sparrow | 38 | 38 | 0.89 | 38 | 0.99 |
+| all | 169 | 149 | 0.732 | 139 | 0.814 |
+
+Nano minus Detector Tracker hit rate: +0.059, paired burst-bootstrap 95 % CI -0.040 to +0.186 (6 bursts, 20000
+resamples). That is not a difference: 10 more hits, but the interval contains zero, and the mean IoU is lower
+(0.73 against 0.81; the reference is the detector's own box, so a tighter agreement is expected of the Detector
+Tracker). Nano minus Template Tracker: +0.627 (CI +0.296 to +0.834).
+
+`NANO_OK` was chosen on these same bursts, so 149 is optimistic. Sweep of the threshold (hits of 169): 0.0 (the
+network alone, never re-detects) 117; 0.5 105; 0.8 128; 0.9 139; 0.95 149; 0.97 145; 0.99 147. It is a plateau
+from 0.95 up; below 0.9 a wrong cell wins with a score that is still high. The default 0.5 or the network alone
+lose to the Detector Tracker (117 hits: -0.130, CI -0.28 to -0.025).
+
+Where they differ:
+
+- flyer R52_5532..5542: the Detector Tracker coasts and is lost from R52_5537 (its NCC fallback finds nothing);
+  the network keeps the bird (IoU 0.55 to 0.90). This is most of the gain (+9). With the network alone flyer
+  drops to 4 hits, so the detector re-detection is what stops it drifting later in the burst.
+- bldg R52_6742..6750: the crow crosses the building; the Detector Tracker coasts and goes out, the network
+  holds it (IoU 0.53 to 0.83). Same place where the Crawl Tracker gained. At R52_6766 the network is at IoU 0.45
+  where the detector holds (0.98).
+- crow R52_3248, 3261..3266: the network reports a score of 0.99 to 1.0 while its box covers only part of the bird
+  (IoU 0.33 to 0.49); the detector holds these frames (0.63 to 0.97). The score does not tell a drifting box
+  from a good one, so a fixed threshold cannot catch it. This is where the Detector Tracker is better.
+- sparrow: all 38 hits; the box is on the bird but looser than the detector's (mean IoU 0.89 against 0.99).
+
+Synthetic check (crow burst, R52_3264..3270 replaced by bird-free frames of the dive burst, as above): Nano coasts
+3264-3268, lost 3269-3270, re-acquires at 3271 by detection (the Detector Tracker at 3272). No false box on the
+empty frames.
+
+Cost, per frame of the tracker, in ms. Tool: `time.perf_counter` inside the tracker (the `ms` field of every
+frame of `track.track`), and a 30-frame micro benchmark on one crow frame for the split. The machine was
+loaded by other jobs (load 7 to 40) during the runs, so the burst-wide medians are inflated by about three; the
+micro benchmark ran at load 7 to 12 and the minimum is the most reliable number.
+
+| Stage | Nano (min / median, one crow frame) | Detector Tracker, burst-wide (p10 / median, loaded) |
+|---|---|---|
+| decode | 51 / 60 (crop, DCT-scaled) | 116 / 210 (1/8 grey, full frame; done in the read-ahead threads) |
+| model | 2.6 / 3.2 (backbone + head) | 302 / 431 (detector, 1 call per frame) |
+| measure | shared, 0-50 | shared, 0-50 |
+| post | 0.1 / 0.2 | - |
+
+Across the six bursts (203 frames, load 25 to 40): 197 of 203 frames run the network alone; the detector runs on
+about 21 frames, those that fall under `NANO_OK` (about one in ten), where the Detector Tracker calls it on every
+frame. Wall time per frame through `track.track` in the same runs: 241 to 531 ms for nano (depending on
+`NANO_OK`, four runs in parallel) against 698 ms for the Detector Tracker, so the network path is cheaper, but do
+not read those wall numbers as speeds: load was 27 to 40. Through `POST /api/track` on 19 crow frames, tracking
+only: 1.76 s for nano against 3.16 s for the Detector Tracker.
+
+The decode is the cost of the network path, not the model. The JPEG entropy decoding of the whole frame runs
+before the crop is cut out (about 50 ms for an 8192 px frame), and the crop position depends on the previous
+frame's result, so it cannot be read ahead the way the 1/8 grey decode is.
+
+Open points for the Nano Tracker:
+
+- A drift signal that works: the network's score is not one (crow). Candidates: the network's box against the
+  Template Tracker's NCC box, or a size-ratio check against the last good box.
+- Run the crop decode of the two directions in parallel, and read the next frame's entropy data ahead.
+- The bursts and the reference are the same as for the other trackers; `NANO_OK` needs a held-out burst.
+- NanoTrackV2 (`nanotrackv2`) was downloaded and not evaluated. LightTrack and the ViT trackers above are the
+  larger options if the crow frames matter.
 
 ## Tracked Bands (proposed)
 

@@ -28,6 +28,8 @@ Each run goes through these steps. Every step can be repeated at no cost: done w
      field/parts.py) into the models folder: RTMPose-m AP-10K for animals (a checked download) and
      YOLO11s-pose for people (downloaded and exported with the same export tools). It asks once for
      both kinds of model; --get-models says yes, R52_PARTS=0 skips the pose models.
+     --get-models also gets the two small NanoTrack files (1.8 MB, a checked download, no export
+     tools) of the Nano Tracker; R52_NANO=0 skips them.
   6. It prints a summary of the backends the viewer will use.
   7. It starts af_viewer.py in the foreground with --box-backend auto and --det-mode fast.
      Ctrl-C stops it.
@@ -353,6 +355,27 @@ def missing_parts(d):
     return [k for k in PARTS_MODELS if not parts_model(d, k).exists()]
 
 
+NANO_FILES = ('nanotrack_backbone.onnx', 'nanotrack_head.onnx')      # field/nanotrack.py
+
+
+def missing_nano(d):
+    """NanoTrack files missing from d; none when the Nano Tracker is turned off (R52_NANO=0)"""
+    if os.environ.get('R52_NANO', '1') == '0':
+        return []
+    return [f for f in NANO_FILES if not (d / f).exists()]
+
+
+def fetch_nano(d):
+    """get the NanoTrack files into d with tools/nanotrack_models.py (standard library only); -> problems"""
+    if not missing_nano(d):
+        return []
+    note('Nano Tracker models: NanoTrackV3 from HonglinChu/SiamTrackers (code Apache-2.0; the weights carry no '
+         'licence of their own and are not cleared for commercial use); see NOTICE')
+    if run([Path(sys.executable), REPO / 'tools' / 'nanotrack_models.py', '--out', d]) != 0 or missing_nano(d):
+        return ['getting the NanoTrack models failed (the Nano Tracker is not available without them)']
+    return []
+
+
 def want_models(args, d):
     """-> (get the detector models, get the pose models) into d; one question covers both"""
     det = not (have_model(d) and (d / 'yolo11m-seg.ncnn.param').exists())
@@ -623,7 +646,7 @@ def main():
                     help='build field/native without -march=native, for a copy that runs on other CPUs')
     ap.add_argument('--get-sharplib', action='store_true', help=f'clone {SHARPLIB_URL} when the checkout is missing')
     ap.add_argument('--get-models', '--export-models', dest='get_models', action='store_true',
-                    help='download and export the YOLO11 detector models and the pose models of the parts stage '
+                    help='download and export the YOLO11 detector models, the pose models of the parts stage and the NanoTrack models '
                          'into the models folder when they are missing, without asking')
     ap.add_argument('--no-detector', action='store_true', help='skip the detector: no install, start with --detector off')
     ap.add_argument('--venv', help='virtual environment to use or create (default: see the description)')
@@ -678,6 +701,10 @@ def main():
             problems += fetch_parts(mdir)
         elif missing_parts(mdir):
             note(f'no pose model for the parts stage ({", ".join(missing_parts(mdir))}); --get-models gets them')
+        if args.get_models:
+            problems += fetch_nano(mdir)
+        elif missing_nano(mdir):
+            note('no NanoTrack models for the Nano Tracker; --get-models gets them')
 
     step('6. Summary')
     res = probe(py, 'off' if args.no_detector else 'on')
