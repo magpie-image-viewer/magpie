@@ -432,7 +432,7 @@ def _remap_mask(mask, mbox, box):
 
 # ---- sharpness of a tracked box ---------------------------------------------------------------------------
 
-ROW_KEYS = ('iso', 'Model', 'img_w', 'img_h', 'file', 'dir')
+ROW_KEYS = ('iso', 'Model', 'img_w', 'img_h', 'file', 'dir', 'HighISONoiseReduction', 'PictureStyle', 'Sharpness')
 
 
 def measure(path, jpg, row, box, floor=None):

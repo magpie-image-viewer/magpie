@@ -851,12 +851,13 @@ function bar(el, tx, on, frac, text, title) {
 }
 function progress(st) {
   bar($('#progress'), $('#ptext'), st.state === 'running', st.done / Math.max(1, st.total),
-      st.state === 'error' ? 'analysis failed: ' + st.err : st.state === 'running' ? `analysing ${st.done}/${st.total}` : '');
+      st.state === 'error' ? 'analysis failed: ' + st.err : st.state === 'running' ? (st.phase || `analysing ${st.done}/${st.total}`) : '');
   const b = st.box || {};
   const brun = reboxing(st) && b.total > 0;
   bar($('#bprogress'), $('#btext'), brun, b.done / Math.max(1, b.total),
       brun ? `re-analysing ${b.done}/${b.total} (${b.backend})` : b.backend ? `box: ${b.backend}` : '',
-      b.backend ? `Box features: ${b.backend} backend (requested: ${b.requested || '?'}). ${b.reason || ''}` : '');
+      b.backend ? `Box features: ${b.backend} backend (requested: ${b.requested || '?'}). ${b.reason || ''}` +
+        (st.gate && st.gate.lines ? `\nNoise gate (RAW features of the merged model):\n${st.gate.lines.join('\n')}` : '') : '');
   const d = st.det || {};
   // detector off: the text once Camera (which runs without it) is through, or when no source runs at all
   if (d.state === 'off' || (d.reason && d.state === 'done')) {

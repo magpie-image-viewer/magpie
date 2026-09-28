@@ -70,6 +70,7 @@ libjpeg-turbo is found through the normal library search: `libturbojpeg.so.0` on
 | `R52_FASTBOX` | Path of the `r52fb` kernel library, or `0`. | Same folders as `R52_NATIVE` |
 | `R52_SHARPLIB` | See the folder table above. The library must report `sharp_version()` 3. | |
 | `R52_CRXFAST` | See the folder table above. The library must report `crxfast_abi_version()` 1. | |
+| `R52_GATE_CALIB` | The noise gate's calibration file (Noise Anchor, `field/rawgate.py`): one threshold per camera setting, measured when a folder is first analysed. `0` or `off` turns the calibration off and the static rules gate every frame. Delete the file to calibrate again (cached rows keep their gate result until the cache is cleared). | `gate_calib.json` in the viewer's state folder; in `--out` for `af_field.py` |
 | `R52_RAW_THREADS` | crxfast threads per RAW window decode in each analysis worker (the merged model's RAW features, `field/rawgate.py`). The worker pool already fills the cores, so more than 1 rarely helps. | `1` |
 
 ## Subject detector
