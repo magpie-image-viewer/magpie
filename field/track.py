@@ -32,7 +32,9 @@ fallback. Display only: nothing here changes a stored row, a band or a cache.
 """
 import ctypes
 import math
+import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
@@ -65,6 +67,7 @@ NCC_STAY = 0.8              # ... unless a detection or an NCC match at least th
 REACQ_CONF = 0.65           # a lost subject is taken up again by a detection of its class at least this sure,
 REACQ_GROW = 2              # in a region around its last box grown by DET_GROW x box side x (this + frames lost)
 MIN_SIDE = 32               # smallest seed box side, full-res px (4 px at the 1/SC tracking scale)
+AHEAD = 4                   # frames read and grey-decoded ahead of the tracker on worker threads (0: none)
 VERSION = 't3'
 
 _lib = None
@@ -420,6 +423,55 @@ def _grey(jpg):
     return tjdec.decode_gray(jpg, None, scale=SC)
 
 
+class _Ahead:
+    """the frames' reads and 1/SC grey decodes, run ahead of the tracker on a few worker threads in the order
+    the tracker visits the frames. The decode is most of a frame's cost when it runs inline; TurboJPEG handles
+    are per thread (field/tjdec.py) and ctypes releases the GIL, so the decodes overlap the tracker's own work.
+    get(i) -> (jpg, W, H, g, ms): the results of read(i) and _grey(jpg), whichever thread ran them.
+    drop(i): frame i is not needed (its job is cancelled when it has not started)."""
+
+    def __init__(self, read, order, ahead=AHEAD):
+        self.read, self.todo, self.fut, self.gone = read, list(order), {}, set()
+        self.n = max(0, min(int(ahead), (os.cpu_count() or 2) - 1))
+        self.ex = ThreadPoolExecutor(self.n, thread_name_prefix='track-ahead') if self.n else None
+        self._fill()
+
+    def _job(self, i):
+        t0 = time.perf_counter()
+        jpg, W, H = self.read(i)
+        t1 = time.perf_counter()
+        g = _grey(jpg)
+        return jpg, W, H, g, dict(read=1e3 * (t1 - t0), decode=1e3 * (time.perf_counter() - t1))
+
+    def _fill(self):
+        while self.ex and self.todo and len(self.fut) < self.n:
+            i = self.todo.pop(0)
+            if i not in self.gone:
+                self.fut[i] = self.ex.submit(self._job, i)
+
+    def get(self, i):
+        f = self.fut.pop(i, None)
+        if f is None:                            # not scheduled: no worker threads, or asked out of order
+            if i in self.todo:
+                self.todo.remove(i)
+            r = self._job(i)
+        else:
+            r = f.result()
+        self._fill()
+        return r
+
+    def drop(self, i):
+        self.gone.add(i)
+        f = self.fut.pop(i, None)
+        if f is not None:
+            f.cancel()
+        self._fill()
+
+    def close(self):
+        if self.ex:
+            self.ex.shutdown(wait=True, cancel_futures=True)
+
+
 def track(read, n, seed_i, seed_box, nn=True, seed_mask=None, seed_cls=None):
     """follow seed_box (full-res px) on frame seed_i through frames 0 .. n-1 of a burst.
     read(i) -> (jpeg bytes, W, H): the frame's full-size embedded JPEG (field/cr3.read_cr3).
@@ -443,6 +495,17 @@ def track(read, n, seed_i, seed_box, nn=True, seed_mask=None, seed_cls=None):
     seed_box = _clip(seed_box, W, H)
     if seed_box[2] - seed_box[0] < MIN_SIDE or seed_box[3] - seed_box[1] < MIN_SIDE:
         raise ValueError(f'the seed box is under {MIN_SIDE} px a side inside the frame')
+    dirs = (range(seed_i + 1, n), range(seed_i - 1, -1, -1))
+    ah = _Ahead(read, [i for rng in dirs for i in rng])      # the next frames decode during the seed's work
+    try:
+        _seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, nn, seed_mask, seed_cls, t0, t1)
+    finally:
+        ah.close()
+    return out
+
+
+def _seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, nn, seed_mask, seed_cls, t0, t1):
+    """track() from its seed frame on: the seed's grey image, mask and class, then both directions"""
     g0 = _grey(jpg)
     t2 = time.perf_counter()
     if seed_mask is None:
@@ -461,45 +524,45 @@ def track(read, n, seed_i, seed_box, nn=True, seed_mask=None, seed_cls=None):
     t3 = time.perf_counter()
     out[seed_i] = dict(box=tuple(int(round(v)) for v in seed_box), how='seed', ncc=1.0, second=None, conf=None,
                        cls=seed_cls, ms=dict(read=1e3 * (t1 - t0), decode=1e3 * (t2 - t1), seed=1e3 * (t3 - t2)))
-    for rng in (range(seed_i + 1, n), range(seed_i - 1, -1, -1)):
-        tr = _Track(g0, seed_box, seed_mask, seed_cls)
-        gp = g0
-        for i in rng:
-            if tr.state is not None and not nn:     # the classic tracker does not take a subject up again
-                out[i] = dict(box=None, how=tr.state, ncc=None, second=None, conf=None, cls=None, ms={})
+    for rng in dirs:
+        _follow(ah, rng, out, g0, seed_box, seed_mask, seed_cls, nn)
+
+
+def _follow(ah, rng, out, g0, seed_box, seed_mask, seed_cls, nn):
+    """track() in one direction: frames rng (in order) from the seed, results into out"""
+    tr = _Track(g0, seed_box, seed_mask, seed_cls)
+    gp = g0
+    for i in rng:
+        if tr.state is not None and not nn:         # the classic tracker does not take a subject up again
+            for j in rng[rng.index(i):]:
+                ah.drop(j)
+                out[j] = dict(box=None, how=tr.state, ncc=None, second=None, conf=None, cls=None, ms={})
+            return
+        ta = time.perf_counter()
+        jpg, W, H, g, ms = ah.get(i)
+        ms['wait'] = 1e3 * (time.perf_counter() - ta)
+        if tr.state is not None:
+            d = _reacquire(tr, jpg, W, H, ms)
+            if d is None:
+                out[i] = dict(box=None, how=tr.state, ncc=None, second=None, conf=None, cls=None, ms=ms)
                 continue
-            ta = time.perf_counter()
-            jpg, W, H = read(i)
-            tb = time.perf_counter()
-            ms = dict(read=1e3 * (tb - ta))
-            if tr.state is not None:
-                d = _reacquire(tr, jpg, W, H, ms)
-                if d is None:
-                    out[i] = dict(box=None, how=tr.state, ncc=None, second=None, conf=None, cls=None, ms=ms)
-                    continue
-                tb = time.perf_counter()
-                g = _grey(jpg)
-                ms['decode'] = 1e3 * (time.perf_counter() - tb)
-                tr.restart(g, d['box'], d.get('mask'))
-                gp = g
-                out[i] = dict(box=tuple(int(round(v)) for v in d['box']), how='reacquired', ncc=None, second=None,
-                              conf=float(d['conf']), cls=int(d['cls']), ms=ms)
-                continue
-            g = _grey(jpg)
-            ms['decode'] = 1e3 * (time.perf_counter() - tb)
-            t0 = time.perf_counter()
-            bg = bg_shift(gp, g)
-            ms['bg'] = 1e3 * (time.perf_counter() - t0)
+            tr.restart(g, d['box'], d.get('mask'))
             gp = g
-            ob = tr.box
-            r = _step(tr, g, jpg, W, H, nn, ms, bg)
-            if r['how'] in ('yolo', 'ncc'):
-                (ox, oy), (nx, ny) = _c(ob), _c(tr.box)
-                side = max(ob[2] - ob[0], ob[3] - ob[1], 1.0)
-                tr.rel = 0.5 * tr.rel + 0.5 * math.hypot(nx - ox - bg[0], ny - oy - bg[1]) / side
-            r['ms'] = ms
-            out[i] = r
-    return out
+            out[i] = dict(box=tuple(int(round(v)) for v in d['box']), how='reacquired', ncc=None, second=None,
+                          conf=float(d['conf']), cls=int(d['cls']), ms=ms)
+            continue
+        t0 = time.perf_counter()
+        bg = bg_shift(gp, g)
+        ms['bg'] = 1e3 * (time.perf_counter() - t0)
+        gp = g
+        ob = tr.box
+        r = _step(tr, g, jpg, W, H, nn, ms, bg)
+        if r['how'] in ('yolo', 'ncc'):
+            (ox, oy), (nx, ny) = _c(ob), _c(tr.box)
+            side = max(ob[2] - ob[0], ob[3] - ob[1], 1.0)
+            tr.rel = 0.5 * tr.rel + 0.5 * math.hypot(nx - ox - bg[0], ny - oy - bg[1]) / side
+        r['ms'] = ms
+        out[i] = r
 
 
 def _remap_mask(mask, mbox, box):
