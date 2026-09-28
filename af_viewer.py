@@ -2343,7 +2343,7 @@ class H(BaseHTTPRequestHandler):
                 pass
 
     def get_subject(self, q):
-        """GET /api/subject?p=FILE: the selected subject in the frame (the burst's applied track, tracked.json):
+        """GET /api/subject?p=FILE[&mode=box]: the selected subject in the frame (the burst's applied track, tracked.json):
         sources.yolo = {box, conf, outline, src, p, band}: the subject's box in image pixels, the mask network's
         confidence, its mask outline (segments [x0, y0, x1, y1] in image pixels along the packed mask's cell
         edges; [] when the network gave no mask), src ('mask' or 'box'), and the frame's P(sharp) and band from
@@ -2351,7 +2351,7 @@ class H(BaseHTTPRequestHandler):
         p = STORE.allowed(q.get('p'))
         if not p:
             return self.json(dict(error='not under a root'), 403)
-        sel, _ = selected_frame(p)
+        sel, _ = selected_frame(p, q.get('mode') != 'box')       # mode=box: an automatic selection counts as none
         if not sel:
             return self.json(dict(file=os.path.basename(p), sources={}))
         sj = _ent_subj(sel)
@@ -2394,7 +2394,7 @@ class H(BaseHTTPRequestHandler):
         return self.json(out)
 
     def get_defocus(self, q):
-        """GET /api/defocus?p=FILE: the Defocus map layer of one frame (field/defocusview.py): the Defocus Map of the
+        """GET /api/defocus?p=FILE[&mode=box]: the Defocus map layer of one frame (field/defocusview.py): the Defocus Map of the
         AF box plus a margin (with a subject selected in the burst and in this frame, selected_frame: the subject's
         box, its mask's box else its tracked box, plus a small margin, as the library view shows it) as a colour PNG (data URL; clear where there is no evidence) and the sigma grid, and
         the thin-lens inputs of the mm readout with the Lens Floor of the frame's setting (field/lensfloor.py,
@@ -2411,7 +2411,7 @@ class H(BaseHTTPRequestHandler):
         fr = dict((st.get('fmap') or {}).get(name) or {})
         r = STORE.cache.get(sig(p)) or {}
         box = parse_box(r.get('mbox') or '') or parse_box(r.get('af_boxes') or fr.get('af_boxes') or '')
-        sel, _ = selected_frame(p)
+        sel, _ = selected_frame(p, q.get('mode') != 'box')       # mode=box: an automatic selection counts as none
         margin = defocusview.MARGIN
         if sel:
             box, margin = [float(v) for v in (_ent_subj(sel).get('box') or sel[5])], defocusview.MARGIN_SUBJECT

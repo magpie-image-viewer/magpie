@@ -764,6 +764,7 @@ function setRating(m) {
   if (m) { S.rmode = m; store.set('rmode', m); V.ft = ''; store.set('ftarget', ''); }
   modeUI();
   projectAll();
+  if (m) SJ.clear();                               // an automatic selection is fetched in Subject mode only
   buildView(S.view[S.sel]?.file);
   if (S.mode === 'view') { if (V.view) V.view.anchor = null; followTarget(curFrame()); afPanel(curFrame()); render(); drawStrip(); lvUpdate(); }
   toast(`Rating: ${modeName()}`);
@@ -1421,11 +1422,12 @@ function rotBox(b, W, H, r) {
 const SJ = new Map();
 function subjOf(fr) { const d = fr && fr.file ? SJ.get(S.dir + '/' + fr.file) : null; return d?.sources?.[S.src] || null; }
 function subjFetch(fr) {
-  if (!fr || !fr.file || !taOf(fr)) return;
-  const k = S.dir + '/' + fr.file, file = fr.file;
+  if (!fr || !fr.file || !taShownOf(fr)) return;      // AF box mode: an automatic selection is not fetched
+  const k = S.dir + '/' + fr.file, file = fr.file, rm = S.rmode;
   if (SJ.has(k)) return;
   SJ.set(k, null);
-  getJSON('/api/subject?p=' + encodeURIComponent(k)).then(d => {
+  getJSON('/api/subject?p=' + encodeURIComponent(k) + (rm === 'box' ? '&mode=box' : '')).then(d => {
+    if (S.rmode !== rm) { SJ.delete(k); return; }      // the rating mode changed while it loaded
     SJ.set(k, d);
     while (SJ.size > 300) SJ.delete(SJ.keys().next().value);
     if (curFrame()?.file === file) {
@@ -1650,7 +1652,7 @@ function scoreBlock(fr, big) {
   if (!S.frames.has(fr.file)) return `<p class="note">${S.state === 'running' ? 'Not analysed yet: the analysis is running.' : 'No analysis data.'}</p>${rb}`;
   if (!scoresOn()) return `<div class="note">Focus bands hidden (H or toolbar → ${U('Bands', 'Scores')})${RT.on ? ': your ratings are recorded as blind' : ''}.</div>${rb}`;
   const v = bandOf(fr), sub = bandKey(fr).startsWith('sub.');
-  const ta = fr._trk ? taBurst(fr.burst) : null;
+  const ta = fr._trk ? taShown(fr.burst) : null;
   const how = ta ? `<span class="note" style="color:${TK_COL}" title="The selected subject replaces this burst's bands in every mode (Shift+T clears)">tracked · ${esc(TK_NAME[ta.tracker] || ta.tracker)}</span>`
     : `<span class="note" title="Rating mode (M)">${esc(modeName())}</span>`;
   let lines = [`<div><span class="chip" style="background:${VCOL[v]}">${esc(VNAME[v] || v)}</span> ${how}</div>`];
@@ -2023,7 +2025,7 @@ function trkBox(fr) {
   return Array.isArray(b) && b.length >= 4 && b[2] > b[0] && b[3] > b[1] ? b : null;
 }
 // the frame's burst has a subject at all: a selection (T), a YOLO box on this frame, or a track of this folder
-const burstSubj = fr => !!fr && !!(taBurst(fr.burst) || subjBox(fr) || (TK.dir === S.dir && (TK.res || TK.busy)));
+const burstSubj = fr => !!fr && !!(taShown(fr.burst) || subjBox(fr) || (TK.dir === S.dir && (TK.res || TK.busy)));
 // a subject or tracked box exists (or is loading) on the frame
 const hasSubj = fr => !!fr && !!(trkBox(fr) || subjBox(fr) || subjPending(fr));
 // the target in effect for this frame: {t: 'af'|'subj'|'trk', b: sensor box or null, note: why not the wanted one,
@@ -2159,7 +2161,7 @@ function nearest(list, p, at, w) {
 // the subject of this frame is still loading (GET /api/subject, asked for by subjFetch when the burst has a
 // selection): the view is held and subjFetch re-centres when it arrives
 function subjPending(fr) {
-  return !!fr && !subjBox(fr) && !!taOf(fr) && !SJ.get(S.dir + '/' + fr.file);
+  return !!fr && !subjBox(fr) && !!taShownOf(fr) && !SJ.get(S.dir + '/' + fr.file);
 }
 // centre the current zoom on the frame's target; V.pend remembers a frame whose subject is still loading
 function centreOn(fr) {
@@ -2743,13 +2745,13 @@ function dfEnsure() {
   if (!dfWanted()) { if (DF.hv) DF.hv = null; return; }
   const path = LV.path || bsPath();
   // the map follows the burst's selected subject (the server measures its box): a new selection is a new map
-  const fr = S.frames.get((path || '').split('/').pop()), ta = fr ? taBurst(fr.burst) : null;
+  const fr = S.frames.get((path || '').split('/').pop()), ta = fr ? taShown(fr.burst) : null;
   const e = ta && ta.frames ? ta.frames[fr.file] : null;
   const key = path && (e && e[5] ? path + '|sel|' + JSON.stringify((e[8] && e[8].box) || e[5]) : path);
   if (!key || key === DF.key) return;
   DF.key = key; DF.d = null; DF.img = null; DF.err = ''; DF.hv = null;
   const done = () => { if (lvShown()) { lvRender(); if (LV.mode === 'img') render(); } };
-  getJSON(`/api/defocus?p=${encodeURIComponent(path)}`)
+  getJSON(`/api/defocus?p=${encodeURIComponent(path)}${S.rmode === 'box' ? '&mode=box' : ''}`)
     .then(d => {
       if (DF.key !== key) return;
       if (d.error) { DF.err = d.error; return done(); }
@@ -3159,7 +3161,8 @@ function tkHud(fr) {
     (TK.cands && !TK.mask ? ` <span style="color:#fb8">· no neural network: Template Tracker, box only, no mask</span>` : '');
   if (TK.busy) return `  ·  ${c}tracking the burst …</span>`;
   if (TK.err) return `  ·  <span style="color:#f88">track: ${esc(TK.err)}</span>`;
-  const ap = fr && taBurst(fr.burst);
+  const ap = fr && taShown(fr.burst);
+  if (!ap && fr && taBurst(fr.burst)) return `  ·  <span style="color:#889">auto subject kept for Subject mode</span>`;
   if (ap && (!TK.res || !tkOf(fr))) return `  ·  ${c}bands from the selected subject (${esc(TK_NAME[ap.tracker] || ap.tracker)}; Shift+T clears)</span>`;
   if (!TK.res) return '';
   const t = tkOf(fr);
@@ -3171,7 +3174,7 @@ function tkHud(fr) {
     ` · AF box ${esc(VSHORT[t.af_band] || t.af_band || '–')} ${n(t.af_p)}${fin(t.af_on_subject) ? `, ${Math.round(100 * t.af_on_subject)} % on the subject` : ''}`;
 }
 function tkPanel(fr, sc) {
-  const t = tkOf(fr), ap = fr && taBurst(fr.burst), av = taOf(fr);
+  const t = tkOf(fr), ap = fr && taShown(fr.burst), av = taShownOf(fr);
   const apRow = ap ? ['Selected subject', (ap.auto ? 'automatic (Auto Seed: the detected subject closest to the AF box) · ' : '') + `${esc(TK_NAME[ap.tracker] || ap.tracker)} track from ${esc(ap.seed_file || '?')}, ${esc(ap.time || '')}` +
     (sc && av ? ` · this frame ${esc(VSHORT[av[1]] || VNAME[av[1]] || av[1])}${fin(av[0]) ? ' ' + fmt(av[0], 3) : ''}${fin(av[2]) ? `, rank ${av[2]} of ${av[3]}` : ''} (AF box ${esc(VSHORT[av[6]] || av[6] || '–')})${av[8] && av[8].src === 'mask' ? ' · mask' : ' · box only'}` : '') + ' · Shift+T clears'] : null;
   const hint = ap ? U('subject selected', 'selected') : t ? 'tracked' : '';
