@@ -22,7 +22,8 @@ and their focus band comes from this module, not from focus_abs.p_sharp:
              subject has >= 50 boundary points, focus_abs.p_bird decides, fed with the fa4 box p computed
              from the legacy fa_* columns below (focus_abs.p_sharp); p_bird < 0.5 turns a passing contrast
              band into wrongpart; no subject near the box caps a passing contrast band at unsure; otherwise
-             the contrast band stands. Out of fold (leave-one-burst-out, 249 user ratings) this matches fa4
+             the contrast band stands; a noedge / nodata box that the subject mask does not cover
+             (focus_abs.box_off_subject, fa4c) keeps its band instead of taking p_bird's. Out of fold (leave-one-burst-out, 249 user ratings) this matches fa4
              on the python features (0.811 both) where feeding p_bird the contrast p scores 0.787;
              analysis-scripts/focus_abs/cpp_model.py and docs/viewer/FOCUS-MODEL.md ("cpp box backend").
 
@@ -253,13 +254,14 @@ def classify_row(r, src='yolo'):
     (--detector off), get the box-only contrast band. Import of focus_abs is deferred (it pulls numpy
     kernels in). With a merged p (mg_p) the box band is the merged band and the subject stage only vetoes it:
     p_bird < 0.5 turns a passing band into wrongpart, no subject near the box caps it at unsure; p stays the
-    merged p (p_bird is fitted on the older fa4 box p and cannot use the RAW features)."""
+    merged p (p_bird is fitted on the older fa4 box p and cannot use the RAW features). A box without a
+    measurement (noedge / nodata) that lies off the subject (focus_abs.box_off_subject) keeps its band."""
     from field import focus_abs
     p, b = box_band(r)
     if src != 'yolo':
         r = src_row(r, src)
     s_bbn, s_conf = _num(r, 'fa_s_bbn', 0), _num(r, 'fa_s_conf')
-    if s_bbn >= focus_abs.OB_MIN_N:
+    if s_bbn >= focus_abs.OB_MIN_N and not focus_abs.box_off_subject(b, _num(r, 'fa_s_cov')):
         p_leg = focus_abs.p_sharp(_num(r, 'fa_tile75'), _num(r, 'fa_hf'), _num(r, 'iso'))
         pb = focus_abs.p_bird(p_leg, _num(r, 'fa_s_ob25'), _num(r, 'fa_s_bf25'), _num(r, 'fa_s_bb'),
                               coef=P_COEF_SRC.get(src))
