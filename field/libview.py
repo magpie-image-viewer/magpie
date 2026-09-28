@@ -34,7 +34,7 @@ from collections import OrderedDict
 import numpy as np
 from PIL import Image
 
-from field import cppbox, cppmodel, merged, rawcrop, rawfeat_cpp, tjdec
+from field import cppbox, cppmodel, merged, rawcrop, rawfeat_cpp, rawgate, tjdec
 
 MARGIN = 32                     # the library's margin around the box (boxbackend.cpp_box_measure.margin)
 CACHE_N = 6                     # results kept (a few frames around the current one)
@@ -139,7 +139,7 @@ def _stored(row, feat):
     """the stored row next to the library's result: its band, and whether its library features match"""
     out = dict(backend=row.get('box_backend') or 'numpy', band=row.get('fa_band'), p=_f(row.get('fa_p')))
     if cppmodel.has_features(row):
-        p, b = cppmodel.box_band(row)
+        p, b = cppmodel.lib_band(row)
         out.update(box_p=_f(p), box_band=b)
         diff = [k for k in cppmodel.LIB_COLS if k != 'ms' and not _same32(row.get(cppmodel.PREFIX + k), feat.get(k))]
         out.update(compared=len(cppmodel.LIB_COLS) - 1, differ=diff)
@@ -318,45 +318,38 @@ def analyse(row, jpg, centre=False, raw=None):
 
 
 def raw_features(path, row):
-    """the merged model's two RAW features of the frame's AF box (field/rawfeat_cpp.py on the Bayer mosaic that
-    field/rawcrop.py decodes): dict(lum_r2post, lum_z2_log10, backend, decoder, window, ms); raise Unavailable
-    (why) when the frame has no single AF box, is not a CR3 or no RAW decoder loads. One decode covers the
-    analysis window and the optical-black strip (the same rows; the decoder decodes whole rows anyway)."""
-    box = af_box(row)
-    if not str(path).lower().endswith('.cr3'):
-        raise Unavailable('the file is not a CR3')
-    ok, why = rawcrop.available()
-    if not ok:
-        raise Unavailable(why)
-    t0 = time.perf_counter()
+    """the merged model's two RAW features of the frame's AF box (field/rawgate.py features, on the Bayer mosaic
+    that field/rawcrop.py decodes): dict(lum_r2post, lum_z2_log10, backend, decoder, window, ms); raise
+    Unavailable(why) when the frame has no single AF box, is not a CR3 or no RAW decoder loads. The analysis
+    pass stores them in the row (rawgate.add_to_row); this computes them on demand for a row without them."""
+    af_box(row)
     try:
-        inf = rawcrop.info(path)
-        W, H = inf['sensor']
-        (sx0, sy0, sx1, sy1), (oy0, oy1) = rawfeat_cpp.box_window(box, inf['crop'][0], inf['crop'][1], W, H)
-        o0, o1 = rawfeat_cpp.OB_COLS
-        if sx1 - sx0 < 2 or sy1 - sy0 < 2:
-            raise Unavailable('the AF box lies outside the sensor crop')
-        X0, X1 = min(sx0, o0), max(sx1, o1)
-        m = rawcrop.sensor(path, X0, oy0, X1, oy1)
-    except rawcrop.Unavailable as e:
+        return rawgate.features(path, row, threads=RAW_THREADS)
+    except rawgate.Unavailable as e:
         raise Unavailable(str(e))
-    t1 = time.perf_counter()
-    win = m[sy0 - oy0:sy1 - oy0, sx0 - X0:sx1 - X0]
-    ob = m[:, o0 - X0:o1 - X0]
-    obv = rawfeat_cpp.ob_variances(ob, inf['ph'], (o0, oy0))
-    f = rawfeat_cpp.lum_features(win, inf['ph'], inf['black'], obv, row.get('iso'), origin=(sx0, sy0),
-                                 threads=RAW_THREADS)
-    t2 = time.perf_counter()
-    return dict(lum_r2post=_f(f['lum_r2post']), lum_z2_log10=_f(f['lum_z2_log10']), backend=rawfeat_cpp.backend(),
-                decoder=inf['backend'], window=[sx0, sy0, sx1, sy1],
-                ms=dict(decode=1e3 * (t1 - t0), features=1e3 * (t2 - t1)))
+
+
+def raw_for_view(path, row):
+    """(RAW features or None, why not) for merged_view: the ones the analysis pass stored in the row, or, for a
+    row the pass did not gate (another backend, an older row), computed now when the noise gate
+    (rawgate.gate) is on; a gated-off frame is not decoded"""
+    rawf, why = rawgate.stored(row)
+    if rawf or why:
+        return rawf, why
+    on, why = rawgate.gate(row)
+    if not on:
+        return None, why
+    try:
+        return raw_features(path, row), None
+    except Unavailable as e:
+        return None, f'no RAW features: {e}'
 
 
 def merged_view(fr, row, rawf, why_raw=None):
     """the library view's headline score: the merged model's P(sharp) of the frame's AF box (field/merged.py),
     the same whichever decode the view measures. fr: the frame's scored row (es, the burst focus score of
     field/burst.py focus_scores; iso; af_mode); row: its stored row (fa_tile75, fa_hf, fa_ob, and fa_p: the
-    library's box-only p of a cpp row, cppmodel.box_band, so the detector's subject stage does not move it; the
+    library's box-only p of a cpp row, cppmodel.lib_band, so the detector's subject stage does not move it; the
     scored fa_p for other backends); rawf: raw_features() or None, with why_raw saying why not.
     -> dict(model 'main' / 'J5', p, logit, bias, terms, iso, why (J5 only), raw (the RAW features and their
     timings, or None), version); None when the frame has no single AF box or no library p"""
@@ -364,7 +357,7 @@ def merged_view(fr, row, rawf, why_raw=None):
         return None
     feats = {k: row.get(k, fr.get(k)) for k in merged.JPEG}
     feats['es'] = fr.get('es')
-    feats['fa_p'] = cppmodel.box_band(row)[0] if cppmodel.has_features(row) else fr.get('fa_p')
+    feats['fa_p'] = cppmodel.lib_band(row)[0] if cppmodel.has_features(row) else fr.get('fa_p')
     if _f(feats['fa_p']) is None:
         return None
     if rawf:
@@ -373,11 +366,7 @@ def merged_view(fr, row, rawf, why_raw=None):
     out = merged.explain(feats, iso)
     out.update(iso=iso, version=merged.MODEL_V, raw=rawf or None)
     if out['model'] == 'J5':
-        out['why'] = ('the ISO is unknown' if iso is None else
-                      f'ISO {iso:.0f} is below {merged.ISO_MIN_RAW}, where the labelled set holds no soft frames'
-                      if iso < merged.ISO_MIN_RAW else
-                      f'no RAW features: {why_raw}' if not rawf and why_raw else
-                      'the AF box is too small for the RAW features' if rawf else 'no RAW features')
+        out['why'] = merged.why_j5(iso, rawf, why_raw)
     return out
 
 

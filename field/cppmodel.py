@@ -139,9 +139,33 @@ def has_features(r):
     return (PREFIX + 'es_c50') in r
 
 
-def box_band(r):
-    """(p, band) of the box-only contrast model for a cpp row (library features under PREFIX)"""
+def lib_band(r):
+    """(p, band) of the box-only contrast model for a cpp row (library features under PREFIX): the library's
+    own score, and the merged model's fa_p feature"""
     return classify(r, prefix=PREFIX)
+
+
+def _wrongpart(r, m=None):
+    """the contrast model's wrong-part rule: >= ob_min_n outline points with a median outline blur >= ob_soft"""
+    m = m or CPP_MODEL
+    ob_n, ob_med = _f(r.get(PREFIX + 'ob_n')), np.float32(_f(r.get(PREFIX + 'ob_med')))
+    return ob_n >= m['ob_min_n'] and np.isfinite(ob_med) and ob_med >= np.float32(m['ob_soft'])
+
+
+def box_band(r):
+    """(p, band) of the AF box alone for a cpp row: the merged model's P(sharp) and its band (field/merged.py
+    BANDS) when the scored row carries one (mg_p, field/rawgate.py score_frames), else the library's contrast
+    band (lib_band). noedge / nodata of the library stand (no library p, no merged p); the wrong-part rule
+    applies to a passing merged band as to the library's"""
+    p, b = lib_band(r)
+    mp = _f(r.get('mg_p'))
+    if not math.isfinite(mp) or b in ('noedge', 'nodata'):
+        return p, b
+    from field import merged
+    nb = merged.band(mp)
+    if nb in PASS and _wrongpart(r):
+        nb = 'wrongpart'
+    return mp, nb
 
 
 def _num(r, k, default=math.nan):
@@ -226,7 +250,9 @@ def classify_row(r, src='yolo'):
     focus_abs.classify on top when the row has detector features of source src (YOLO: fa_s_*; Camera: cs_*;
     Hybrid: hs_*) and that source's p_bird coefficients. Rows without subject features, or with them blanked
     (--detector off), get the box-only contrast band. Import of focus_abs is deferred (it pulls numpy
-    kernels in)."""
+    kernels in). With a merged p (mg_p) the box band is the merged band and the subject stage only vetoes it:
+    p_bird < 0.5 turns a passing band into wrongpart, no subject near the box caps it at unsure; p stays the
+    merged p (p_bird is fitted on the older fa4 box p and cannot use the RAW features)."""
     from field import focus_abs
     p, b = box_band(r)
     if src != 'yolo':
@@ -237,6 +263,8 @@ def classify_row(r, src='yolo'):
         pb = focus_abs.p_bird(p_leg, _num(r, 'fa_s_ob25'), _num(r, 'fa_s_bf25'), _num(r, 'fa_s_bb'),
                               coef=P_COEF_SRC.get(src))
         if math.isfinite(pb):
+            if math.isfinite(_f(r.get('mg_p'))):     # merged p: the subject stage only vetoes a passing band
+                return p, 'wrongpart' if pb < 0.5 and b in PASS else b
             if pb >= 0.5:
                 return pb, focus_abs.band(pb)
             return pb, 'wrongpart' if b in PASS else focus_abs.band(pb)

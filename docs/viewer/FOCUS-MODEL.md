@@ -453,15 +453,92 @@ With scores hidden (H) the view leaves out the decision (terms, `p`, band), but 
 
 ## Merged model (JPEG + RAW)
 
-`field/merged.py` (`MODEL_V` `merged1`) gives the probability that the AF box is sharp from seven features: the five JPEG features of the frame (`fa_p`, the library p of the AF box; `es`, the burst focus score of `field/burst.py`; `fa_tile75`, `fa_hf`, `fa_ob`) and two fine-detail features of the Bayer mosaic (`lum_r2post`, `lum_z2_log10`, `field/rawfeat.py`, computed by `field/rawfeat_cpp.py` through the C++ library when it has the export, else numpy). It is a logistic regression with an ISO interaction, `L = log2(ISO / 1600)`:
+`field/merged.py` (`MODEL_V` `merged2`) gives the probability that the AF box is sharp from seven features: the five JPEG features of the frame (`fa_p`, the library p of the AF box; `es`, the burst focus score of `field/burst.py`; `fa_tile75`, `fa_hf`, `fa_ob`) and two fine-detail features of the Bayer mosaic (`lum_r2post`, `lum_z2_log10`, `field/rawfeat.py`, computed by `field/rawfeat_cpp.py` through the C++ library when it has the export, else numpy). It is a logistic regression with an ISO interaction, `L = log2(ISO / 1600)`:
 
     logit = w0 + sum_i w_i z_i + sum_i w'_i z_i L + w_L L,   z_i = clip((x_i - mu_i) / sd_i, -6, 6)
 
 A missing feature takes the training median. Fit: L2 logistic (lambda 5 on the standardised weights) on 854 human-labelled frames in 47 bursts, ISO 400 to 12800. Leave-one-burst-out AUC 0.911 (bootstrap over bursts 0.877 to 0.937), +0.112 over the JPEG-only model; within-burst pair accuracy 0.934.
 
-**Fallback J5.** Below ISO 1600 the labelled set holds no soft frames (50 frames in 4 bursts, all sharp), so the RAW gain is untested there, and the model falls back to J5: the same five JPEG features, no ISO term (leave-one-burst-out AUC 0.797). J5 is also used when the ISO is unknown and when neither RAW feature is available (not a CR3, no RAW decoder, an AF box too small for the RAW window).
+**Fallback J5.** Below ISO 1600 the labelled set holds no soft frames (50 frames in 4 bursts, all sharp), so the RAW gain is untested there, and the model falls back to J5: the same five JPEG features, no ISO term (leave-one-burst-out AUC 0.797). J5 is also used when the ISO is unknown, when the noise gate is off (below), and when neither RAW feature is available (not a CR3, no RAW decoder, an AF box too small for the RAW window, a sensor whose optical-black strip is not where the R5 Mark II has it). `mg_why` gives the reason for every J5 frame.
 
-**In the viewer.** The merged P(sharp) is the headline of the library view ([USER-GUIDE.md](USER-GUIDE.md#the-library-view)), in both the JPEG and RAW decodes; it is computed on demand and not stored. `fa_p` is the box-only library p (`cppmodel.box_band`) for `cpp` rows, so the detector's subject score does not enter it, and the stored `fa_p` for the other backends. The RAW features come from one decode of the AF box's sensor window plus the optical-black strip (`libview.raw_features`: `rawcrop.info`, `rawfeat_cpp.box_window`, `rawcrop.sensor`). Checked against the offline path (rawpy decode, numpy `rawfeat.raw_features`, `merged.score`) on 20 frames: the model choice agrees on all 20, the largest difference in p is 2.9e-5, in `lum_z2_log10` 1.7e-4 (the 1 DN black-level difference between crxfast and rawpy). The stored bands, thumbnails and filters still use the stored library score.
+**In the analysis pass.** Since `MODEL_V` `merged2` the merged P(sharp) is the score of the AF-box mode for `cpp` rows. The worker (`boxbackend.analyse`, `field/rawgate.py` `add_to_row`) evaluates the noise gate for each single-box frame and, when it is on, decodes the AF box's sensor window plus the optical-black strip with crxfast (one thread per worker, `R52_RAW_THREADS`) and computes the two RAW features. The row stores `lum_r2post`, `lum_z2_log10`, `raw_gate` (`on`, `off` or `fail`), `raw_why`, `raw_dec`, `raw_ms` and `raw_gv` (the gate version, `rawgate.GATE_V`). After the burst pass (`es` is known), `rawgate.score_frames` computes `mg_p`, `mg_model` (`main` or `J5`) and `mg_why`, and `cppmodel.classify_row` uses `mg_p` as `fa_p` and cuts it with the merged bands below. The subject stage keeps its veto: a passing band becomes *wrongpart* when `p_bird` is below 0.5, and a frame without subject confidence is capped as before. *noedge* and *nodata* still come from the library's own band. Rows of the other box backends keep `focus_abs` (`fa4`) and have no merged p; `mg_why` says so. `af_field.py` applies the same step (`rescore_merged`), so its `frames.csv` and the viewer agree.
+
+**In the library view.** The library view shows the same merged P(sharp) ([USER-GUIDE.md](USER-GUIDE.md#the-library-view)), in both the JPEG and RAW decodes. It uses the RAW features stored by the analysis pass; for a row without them (another backend) it applies the gate and computes them on demand. For `cpp` rows its p equals the stored `mg_p`. `fa_p` in the model is the box-only library p (`cppmodel.lib_band`), so the detector's subject score does not enter it. The on-demand path (`rawgate.features`: `rawcrop.info`, `rawfeat_cpp.box_window`, `rawcrop.sensor`) was checked against the offline path (rawpy decode, numpy `rawfeat.raw_features`, `merged.score`) on 20 frames: the model choice agrees on all 20, the largest difference in p is 2.9e-5, in `lum_z2_log10` 1.7e-4 (the 1 DN black-level difference between crxfast and rawpy).
+
+### Merged model: noise gate
+
+The RAW features cost a partial RAW decode (about 80 ms per frame with one crxfast thread on a Zen 5 core, rows above the window must be entropy-decoded), while the JPEG features come almost for free. The gate decides per frame whether the RAW features can help, from a noise score read before the RAW decode. It replaces the fixed ISO 1600 switch of `merged1`. `field/rawgate.py` holds the rule per camera model (EXIF `Model`, `CAMERAS`) and a default for other cameras.
+
+Candidate scores (all available before the RAW decode):
+
+| Score | Source | Extra cost |
+|---|---|---|
+| ISO | EXIF | none |
+| `fa_sn`, the noise σ of the AF box in the JPEG | C++ library in the JPEG pass (`lib_noise_sigma`) | none, already measured |
+| `rel_raw`, the expected relative RAW noise from ISO, exposure and the box's JPEG level | EXIF plus the JPEG box mean | none, but needs a per-camera noise model and tone curve |
+| `iso_eq`, ISO × (reference pitch / pitch)² | EXIF and the sensor size | none |
+| the RAW optical-black noise | RAW decode | the decode the gate is meant to save |
+
+`fa_sn` was chosen: it measures the noise the JPEG features have to read through, whatever ISO, exposure, subject brightness or in-camera noise reduction produced it, and it costs nothing. `rel_raw` separated the gain better in windows (the gain rises at `rel_raw` about 0.075) but needs a calibrated noise model and tone curve per camera; it is a candidate for later.
+
+Evaluation: 854 human-labelled frames in 47 bursts of one R5 Mark II body; leave-one-burst-out logits of the merged model and of J5 (`oof_5`), 1000 paired burst-bootstrap draws; `fa_sn` as the runtime computes it today. AUC pooled [95 % CI] and per ISO band (the band below 1600 holds no soft frame, so it has no AUC):
+
+| Rule | RAW on (labelled frames) | AUC pooled | vs the ISO 1600 rule | AUC 1600-5000 | AUC ≥ 6400 | within-burst pairs |
+|---|---|---|---|---|---|---|
+| J5 everywhere | 0 | 0.798 [0.662, 0.906] | −0.112 [−0.244, −0.014] | 0.875 | 0.529 | 0.880 |
+| ISO ≥ 1600 (`merged1`) | 0.941 | 0.910 [0.876, 0.937] | – | 0.911 | 0.875 | 0.934 |
+| `fa_sn` ≥ 2.2 and ISO ≥ 1600 | 0.907 | 0.909 [0.875, 0.937] | −0.0006 [−0.0042, +0.0018] | 0.910 | 0.876 | 0.934 |
+| **`fa_sn` ≥ 2.3 and ISO ≥ 1600** | 0.898 | 0.910 [0.875, 0.936] | −0.0003 [−0.0040, +0.0029] | 0.909 | 0.882 | 0.934 |
+| `fa_sn` ≥ 2.4 and ISO ≥ 1600 | 0.884 | 0.909 [0.874, 0.936] | −0.0010 [−0.0047, +0.0029] | 0.908 | 0.884 | 0.931 |
+| `fa_sn` ≥ 2.5 and ISO ≥ 1600 | 0.851 | 0.906 [0.872, 0.934] | −0.0039 [−0.0082, −0.0007] | 0.906 | 0.876 | 0.930 |
+| `fa_sn` ≥ 2.6 and ISO ≥ 1600 | 0.800 | 0.906 [0.870, 0.934] | −0.0042 [−0.0102, +0.0005] | 0.906 | 0.876 | 0.933 |
+
+The gain of the merged model over J5 as a function of `fa_sn` (windows of 200 frames sorted by `fa_sn`, AUC merged minus J5 [95 % CI]): −0.002 [−0.021, +0.020] on `fa_sn` 0.45 to 2.63, +0.008 [−0.020, +0.049] on 2.02 to 2.73, +0.037 [−0.002, +0.100] on 2.41 to 2.83, +0.047 [+0.007, +0.103] on 2.63 to 3.19, +0.099 [+0.029, +0.194] on 3.40 to 4.12 and +0.19 to +0.26 above 3.5. The crossover lies near `fa_sn` 2.4 to 2.6. The threshold 2.3 sits just below it: it scores the same as the ISO rule and is the highest threshold without a measurable loss (from 2.5 up the loss is significant). On the whole park1 shoot (3,261 single-box frames) the ISO rule decodes 0.91 of the frames, the gate 0.72 (39 of the gated frames are below ISO 1600 and stay J5 through the ISO floor).
+
+The ISO floor stays: below ISO 1600 the model has no soft frames to learn from, so a frame there is J5 whatever its `fa_sn`.
+
+**Other cameras.** The labels come from one R5 Mark II body. `fa_sn` depends on a camera's JPEG engine, so its threshold does not carry over, and the RAW features' noise model (`NOISE_A` in `field/rawfeat.py`), the optical-black columns (`OB_COLS`) and the model's coefficients are R5 Mark II calibrations too. A camera without an entry gets `DEFAULT`: `iso_eq` ≥ 1600, the ISO scaled to the photosite pitch of the R5 Mark II (36 mm / 8192 px); equal `iso_eq` means about equal RAW noise per photosite. The RAW step also checks that the optical-black strip lies in the sensor's left margin and falls back to J5 when it does not. To calibrate another body: rate a few hundred frames of it (sharp and soft, bursts across ISO 1600 to 12800, several light levels), compute the leave-one-burst-out logits of the merged model and of J5 on them, sweep the `fa_sn` threshold as above and add an entry to `CAMERAS`. The table holds no serial numbers; it is keyed by the model name only.
+
+### Merged model: bands
+
+The merged P(sharp) is calibrated on the labelled frames (the share of sharp frames in each p bin follows p), so its bands are cut on p directly, `merged.BANDS` = 0.90 / 0.70 / 0.40: ≥ 0.90 *sharp*, ≥ 0.70 *likely*, ≥ 0.40 *unsure*, else *soft*. The thresholds keep the meaning of the old bands (*sharp*: at least nine in ten frames sharp, *likely*: most frames sharp, *soft*: mostly soft) while the better model moves more sharp frames into the passing bands.
+
+Sharp share and count per band on the 854 labelled frames (leave-one-burst-out gated merged p against the old library band of the same runtime rows):
+
+| Band | Old (library p) | New (merged p) |
+|---|---|---|
+| sharp | 0.92 (103) | 0.96 (228) |
+| likely | 0.87 (138) | 0.83 (214) |
+| unsure | 0.62 (334) | 0.58 (160) |
+| soft | 0.33 (270) | 0.12 (252) |
+
+Pass = *sharp* or *likely*. Old: 241 frames pass, 0.892 of them sharp, 0.414 of the sharp frames pass. New: 442 pass, 0.898 sharp, recall 0.765. Differences with 95 % burst-bootstrap intervals: pass sharp share +0.006 [−0.041, +0.051], recall +0.351 [+0.188, +0.518], share of all frames that pass without being sharp +0.022 [+0.004, +0.045] (26 against 45 of the 335 non-sharp frames). Soft and very soft frames in the passing bands: 5 old, 5 new, of 157.
+
+Confusion tables (rows: old band, columns: new band, frame counts; last column the sharp share of the row):
+
+ISO 1600 to 5000 (603 frames, 0.554 sharp): pass sharp share 0.862 old, 0.869 new; recall 0.431 old, 0.754 new.
+
+| old \ new | sharp | likely | unsure | soft | n | sharp share |
+|---|---|---|---|---|---|---|
+| sharp | 30 | 22 | 6 | 0 | 58 | 0.88 |
+| likely | 35 | 37 | 32 | 5 | 109 | 0.85 |
+| unsure | 57 | 88 | 49 | 53 | 247 | 0.60 |
+| soft | 7 | 11 | 22 | 145 | 185 | 0.22 |
+| wrongpart | 3 | 0 | 1 | 0 | 4 | 0.75 |
+| sharp share | 0.96 | 0.79 | 0.55 | 0.10 | | |
+
+ISO 6400 and above (201 frames, 0.672 sharp): pass sharp share 0.880 old, 0.931 new; recall 0.163 old, 0.704 new.
+
+| old \ new | sharp | likely | unsure | soft | n | sharp share |
+|---|---|---|---|---|---|---|
+| sharp | 5 | 4 | 1 | 0 | 10 | 0.90 |
+| likely | 3 | 3 | 5 | 4 | 15 | 0.87 |
+| unsure | 25 | 25 | 19 | 17 | 86 | 0.69 |
+| soft | 13 | 22 | 22 | 28 | 85 | 0.58 |
+| wrongpart | 0 | 1 | 0 | 0 | 1 | 1.00 |
+| sharp share | 0.93 | 0.93 | 0.64 | 0.16 | | |
+
+Below ISO 1600 (50 frames, all sharp) all 50 are *sharp* in the new bands (49 passed before). The alternatives 0.80 / 0.50 / 0.20 (pass sharp share 0.852, recall 0.921) and 0.85 / 0.60 / 0.30 (0.875, 0.863) pass more frames at a lower sharp share; 0.90 / 0.70 / 0.40 was chosen because it is the one that does not lower the sharp share of the passing bands. These numbers are in sample for the threshold choice (the p values themselves are leave-one-burst-out).
 
 ## Subject mode and subject sources
 
