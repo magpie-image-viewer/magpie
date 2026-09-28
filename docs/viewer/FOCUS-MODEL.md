@@ -407,7 +407,7 @@ Without `--csv`, the migration is instant. f6 rows then keep their features with
 
 ## cpp box backend
 
-Algorithm map names: Detail Contrast, Texture Fallback (proposed) ([ALGORITHMS.md](ALGORITHMS.md)).
+Algorithm map names: Detail Contrast, Texture Fallback ([ALGORITHMS.md](ALGORITHMS.md)).
 
 The `cpp` box backend (`field/boxbackend.py`, [ARCHITECTURE.md](ARCHITECTURE.md#box-backend)) measures the AF box with the C++ sharpness library `libsharp` (repository `r52-sharplib`, library version 3: grain cap, texture fallback, 16 tile grids). Its rows keep the library's features under the prefix `lib_` and are rated by `field/cppmodel.py`, not by `focus_abs.p_sharp`.
 
@@ -576,7 +576,7 @@ Journal rows carry a `sources` list, a per-source version (`src_v`), the packed 
 
 ### Subject-mode features
 
-Algorithm map names: Sharpest Zone, Subject Score (proposed) ([ALGORITHMS.md](ALGORITHMS.md)).
+Algorithm map names: Subject Tiles, Subject Score ([ALGORITHMS.md](ALGORITHMS.md)).
 
 `sharp_measure_mask_ex_u8` (library, `r52-sharplib`) runs the version-3 kernels of `sharp_measure_u8` (structure-tensor coherence, grain correction, 160 px tiles on 16 grids, the same edge rules) inside the mask, then rejects the occluded tiles:
 
@@ -764,7 +764,7 @@ Earlier measurements (before `m3`, `h2` and `s2`):
 
 ## AF+Subject mode
 
-Algorithm map name: Mode Combiner (proposed) ([ALGORITHMS.md](ALGORITHMS.md)).
+Algorithm map name: Mode Combiner ([ALGORITHMS.md](ALGORITHMS.md)).
 
 The viewer page no longer offers this mode (removed on 2026-09-27: it did not work well in use). The server still computes the bands, so the rating file keeps its nine band columns and older rows stay readable; the page and the library view use only the AF-box and Subject bands.
 

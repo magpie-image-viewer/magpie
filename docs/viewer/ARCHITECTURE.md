@@ -99,7 +99,7 @@ The page's thumbnails and previews do not come from this pipeline. They are made
 
 ## Box backend
 
-Algorithm map names: Box Backend (proposed), Detail Contrast (`cpp` rows), Absolute Focus (`python` and `numpy` rows) ([ALGORITHMS.md](ALGORITHMS.md)).
+Algorithm map names: Box Backend, Detail Contrast (`cpp` rows), Absolute Focus (`python` and `numpy` rows) ([ALGORITHMS.md](ALGORITHMS.md)).
 
 `field/boxbackend.py` chooses the implementation of the per-frame box features for `af_viewer.py` and `af_field.py`.
 
@@ -131,7 +131,7 @@ Each worker runs `boxbackend.analyse(path, tiles, name)`. The row's `box_backend
 
 ## Library view
 
-Algorithm map names: Library View (proposed), Tone Match (RAW decode), Bayer Denoiser (denoised RAW panel) ([ALGORITHMS.md](ALGORITHMS.md)).
+Algorithm map names: Library View, Tone Match (RAW decode), Bayer Denoiser (denoised RAW panel) ([ALGORITHMS.md](ALGORITHMS.md)).
 
 `GET /api/libview?p=FILE` shows what the C++ sharpness library analysed in a frame's AF box ([USER-GUIDE.md](USER-GUIDE.md#the-library-view), [FOCUS-MODEL.md](FOCUS-MODEL.md#reading-the-library-view)). It needs `libsharp` with the debug API (`sharp_debug_version() >= 1`, `field/cppbox.has_debug`); the library's normal API and `SHARP_VERSION` 2 are unchanged, so an older library still serves the `cpp` backend and only this view reports that it needs a rebuild. It works for any box backend's rows: it needs the cached row (for the AF box, `af_mode` single) and the full-size JPEG.
 
@@ -199,7 +199,7 @@ Algorithm map name: Parts Finder ([ALGORITHMS.md](ALGORITHMS.md)).
 
 ## Bursts and box behaviour
 
-Algorithm map names: Burst Grouping, Burst Normalisation, Box Behaviour (proposed), Focus Distance (proposed) ([ALGORITHMS.md](ALGORITHMS.md)).
+Algorithm map names: Burst Grouping, Burst Normalisation, Box Behaviour, Focus Distance ([ALGORITHMS.md](ALGORITHMS.md)).
 
 `field/burst.py` (`analyse`) works on the DataFrame of one folder:
 
