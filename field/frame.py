@@ -189,8 +189,8 @@ def source_versions():
     cv = f'.{subject_cpu.camera_version()}' if subject_cpu.exclusion_live() else ''
     sv = subject_cpu.sm_version()           # SM_V, and whether occluder rejection is on
     return {'camera': f'{subject_cpu.camera_version()}.{sv}',
-            'yolo': f'{subject.MODEL_V}{cv}.{sv}',
-            'hybrid': f'{subject_cpu.HYBRID_V}.{subject_cpu.camera_version()}.{subject.MODEL_V}.{sv}'}
+            'yolo': f'{subject.MODEL_V}{subject.model_tag()}{cv}.{sv}',
+            'hybrid': f'{subject_cpu.HYBRID_V}.{subject_cpu.camera_version()}.{subject.MODEL_V}{subject.model_tag()}.{sv}'}
 
 
 def available_sources():
@@ -212,7 +212,7 @@ def parts_version():
     """version of the parts stage (field/parts.py): its own version and the YOLO source's, whose mask and box
     the parts are measured on"""
     from field import parts
-    return f"{parts.PARTS_V}.{source_versions()['yolo']}"
+    return f"{parts.PARTS_V}{parts.model_tag()}.{source_versions()['yolo']}"
 
 
 def subject_sources(jpg, box, prev_box, W, H, frozen=False, sources=focus_abs.SOURCES, iso=float('nan'),

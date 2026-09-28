@@ -95,6 +95,17 @@ def _model(kind):
     return p if p is not None and p.is_file() else None
 
 
+def model_tag():
+    """'' with the default pose models, else '+p<person stem>' and/or '+a<animal stem>' of the chosen files (part
+    of the parts version, so parts found with other models are found again)"""
+    t = ''
+    for env, dflt, c in (('R52_PARTS_PERSON_MODEL', PERSON_MODEL, 'p'), ('R52_PARTS_ANIMAL_MODEL', ANIMAL_MODEL, 'a')):
+        n = Path(os.environ.get(env) or dflt).name
+        if n != dflt:
+            t += f'+{c}{Path(n).stem}'
+    return t
+
+
 def _open(ort, mp):
     """onnxruntime session on the CPU (R52_PARTS_PROVIDERS picks others: the models are small, and the
     detector's GPU provider shared by many worker processes was 15 x slower than one CPU thread each),

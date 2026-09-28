@@ -76,7 +76,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import af_field                                  # noqa: E402
-from field import boxbackend, burst as B, cppmodel, cr3, cr3compat, focus_abs, frame, tjdec  # noqa: E402
+from field import boxbackend, burst as B, cppmodel, cr3, cr3compat, engines, focus_abs, frame, tjdec  # noqa: E402
 from field import blurscale                                 # noqa: E402
 from field import denoise, libview, rawcrop, rawgate        # noqa: E402
 from field import lensfloor                                  # noqa: E402
@@ -145,6 +145,12 @@ def set_occ_reject(on):
     parts versions carry it, so the rows measured with the other setting are out of date"""
     global SRC_V, PARTS_VER
     subject_cpu.REJECT = bool(on)
+    SRC_V, PARTS_VER = frame.source_versions(), frame.parts_version()
+
+
+def refresh_src_v():
+    """recompute the source and parts versions (they carry the detector and pose model files, field/engines.py)"""
+    global SRC_V, PARTS_VER
     SRC_V, PARTS_VER = frame.source_versions(), frame.parts_version()
 
 
@@ -1217,6 +1223,7 @@ class Store:
         self.det_gen = 0                        # bumped by every switch: detector results of an older one are dropped
         self.det_start_lock = threading.Lock()  # one detector start or stop at a time (_det_start, _det_stop)
         self.det_late = False                   # the detector was opened after the first worker pool (spawn its pool)
+        self.eng_forced = {}                    # settings an environment variable forces: id -> 'NAME=value' (main)
         self.box = box or boxbackend.resolve('numpy')     # the box backend (boxbackend.resolve's dict)
         self.refreshing = set()                 # sigs being re-analysed with the active box backend
         self.det_pool, self.det_event, self.det_target, self.opened = None, threading.Event(), None, []
@@ -1327,6 +1334,100 @@ class Store:
             self._sources_changed()
         return ''
 
+    # ---- model and backend selections (Settings dropdowns, field/engines.py) ----
+    def eng_ctx(self):
+        """what engines.catalog needs from this viewer"""
+        from field import track
+        nn = self.nn_on and not self.nn_forced
+        ok = track.trackers(nn)
+        why = {}
+        if 'nano' not in ok:
+            from field import nanotrack
+            why['nano'] = 'the neural networks are off' if not nn else f'NanoTrack: {nanotrack.status()}'
+        if 'combined' not in ok:
+            why['combined'] = 'the neural networks are off' if not nn else 'the sharpness library is not available'
+        if 'classic' not in ok:
+            why['classic'] = 'the sharpness library is not available'
+        inert = {}
+        off = {'nn': 'the neural networks are off', 'disabled': 'the detector is turned off',
+               'nojobs': 'the detector pass is off (--det-jobs 0)'}.get(self.det_off)
+        if off:
+            for k in engines.DET_RESTART:
+                inert[k] = off
+        return dict(forced=self.eng_forced, values=dict(det_mode=self.det_mode, box_backend=self.box['requested']),
+                    inert=inert, box=self.box, trackers=ok, tracker_why=why, nn_on=nn,
+                    xcrawl=True)                      # the page hides the parked Crawl Tracker itself
+
+    def engines_state(self):
+        return dict(engines=engines.catalog(load_config(), self.eng_ctx()), det=dict(mode=self.det_mode,
+                    backend=self.det_backend, state=self.det_off), box=dict(name=self.box['name'],
+                    requested=self.box['requested'], reason=self.box['reason']))
+
+    def set_engine(self, sid, value):
+        """apply a model or backend selection and keep it in config.json -> (error text or '', HTTP status).
+        Detector mode / backend / model / provider / threads: the detector restarts (like the Neural networks
+        switch); model files change the source and parts versions, so the results of the old model are out of
+        date and found again, never mixed; mode: the rows of the other mode are re-run by the mode rules
+        (det_complete). Pose models: the same for the parts. Box backend: _set_box. NanoTrack: display only."""
+        if sid not in engines.SPEC or engines.SPEC[sid][engines.WHERE] != 'server':
+            return 'unknown selection', 400
+        if self.eng_forced.get(sid) or engines.env_forced(sid):
+            return f'{sid} is forced by {self.eng_forced.get(sid) or engines.env_forced(sid)}, which wins over the setting', 409
+        if not isinstance(value, str):
+            return 'value must be a string', 400
+        err = engines.check(sid, value, self.eng_ctx())
+        if err:
+            return err, 409
+        if sid == 'box_backend':
+            err = self._set_box(value)
+            return (err, 409) if err else ('', 200)
+        with self.lock:
+            update_config(**{engines.SPEC[sid][engines.CFG]: value})
+            if sid == 'nano_variant':
+                engines.nano_apply(load_config())
+                return '', 200
+            engines.apply_env(load_config())
+            if sid == 'det_mode':
+                self.det_mode = value
+            if sid in engines.PARTS_IDS:
+                parts._sess.clear()
+                parts._state.clear()
+            refresh_src_v()
+            print(f'settings: {sid} = {value}', file=sys.stderr)
+            if sid in engines.DET_RESTART + engines.PARTS_IDS and self.det_off in ('', 'starting', 'unavailable'):
+                self.det_gen += 1
+                self.det_off = 'starting'
+                threading.Thread(target=self._det_start, args=(self.det_gen,), daemon=True).start()
+            self._sources_changed()
+        return '', 200
+
+    def _set_box(self, req):
+        """switch the box backend at run time: the cached rows of the other family (boxbackend.compatible) are
+        re-analysed in the background, folder by folder (pass A2). Not while a folder is being analysed."""
+        with self.lock:
+            if any(st['state'] == 'running' or (st.get('box') or {}).get('state') == 'running'
+                   for st in self.folders.values()) or self.refreshing:
+                return 'folders are being analysed; wait for them to finish, then switch the box backend'
+            info = boxbackend.resolve(boxbackend.requested(req))
+            update_config(box_backend=req)
+            print(boxbackend.describe(info), file=sys.stderr)
+            old, self.box = self.box, info
+            if info['name'] != old['name'] and self.pool is not None:
+                pool, self.pool = self.pool, None       # its workers hold the old backend
+                pool.shutdown(wait=False, cancel_futures=True)
+            todo = [(d, st) for d, st in self.folders.items() if st['sigs_now'] and st['state'] == 'done']
+        threading.Thread(target=self._box_refresh_all, args=(todo,), daemon=True).start()
+        return ''
+
+    def _box_refresh_all(self, todo):
+        for d, st in todo:
+            if self.closing:
+                return
+            stale = self._stale(st)
+            if stale:
+                st['box'] = dict(state='running', done=0, total=len(stale))
+                self._refresh(d, st, stale)
+
     def _sources_changed(self):
         """the detector state changed: new source reasons, every analysed folder's to-do lists and source states
         rebuilt (a folder still in pass A gets them at its end), and every folder re-scored"""
@@ -1379,6 +1480,7 @@ class Store:
             if gen != self.det_gen or self.closing:
                 return
             self._det_teardown()                # what an earlier on / off left behind
+            engines.apply_env(load_config())    # the model and backend settings (Settings, field/engines.py)
             try:
                 det_jobs, det_off = open_detector(self.det_mode, self.det_arg)
             except Exception:
@@ -1386,6 +1488,7 @@ class Store:
                 det_jobs, det_off = 0, 'unavailable'
             with self.lock:
                 if gen == self.det_gen:
+                    refresh_src_v()             # the model files are in the source versions
                     self.det_jobs, self.det_off, self.det_late = det_jobs, det_off, True
                     self._sources_changed()
                     return
@@ -2380,6 +2483,8 @@ class H(BaseHTTPRequestHandler):
                     want = STORE.allowed(q['open'], want_dir=True)
                 return self.json(dict(roots=STORE.roots, top=top, dirs=STORE.tree(top, want),
                                       pick=self.local()))
+            if u.path == '/api/engines':
+                return self.json(STORE.engines_state())
             if u.path in ('/api/folder', '/api/status'):
                 d = STORE.allowed(q.get('d'), want_dir=True)
                 if not d:
@@ -2512,6 +2617,8 @@ class H(BaseHTTPRequestHandler):
                 return self.post_defocus_cue()
             if urlparse(self.path).path == '/api/nn':
                 return self.post_nn()
+            if urlparse(self.path).path == '/api/engine':
+                return self.post_engine()
             if urlparse(self.path).path == '/api/ratetools':
                 return self.post_ratetools()
             if urlparse(self.path).path in ('/api/track', '/api/track/apply'):
@@ -3154,6 +3261,23 @@ class H(BaseHTTPRequestHandler):
         STORE.set_occ(q['on'])
         return self.json(dict(ok=True, on=subject_cpu.REJECT))
 
+    def post_engine(self):
+        """POST /api/engine {id, value}: choose a model or backend (Store.set_engine); 409 when it cannot run here
+        or an environment variable forces the setting"""
+        n = self.clen(4096)
+        if n is None:
+            return
+        try:
+            q = json.loads(self.rfile.read(n) or b'{}')
+        except ValueError:
+            return self.json(dict(error='bad JSON'), 400)
+        if not isinstance(q, dict) or not isinstance(q.get('id'), str):
+            return self.json(dict(error='id and value are required'), 400)
+        err, code = STORE.set_engine(q['id'], q.get('value'))
+        if err:
+            return self.json(dict(error=err, **STORE.engines_state()), code)
+        return self.json(dict(ok=True, **STORE.engines_state()))
+
     def post_nn(self):
         """POST /api/nn {on}: switch the Neural networks setting on or off (Store.set_nn); 409 when the detector
         is turned off by --detector off / R52_DETECTOR=off / R52_SUBJECT=0 (the setting is saved all the same)"""
@@ -3372,6 +3496,9 @@ def main():
     if a.host is None:
         a.host = '0.0.0.0'
     mode = a.det_mode or os.environ.get('R52_DET_MODE') or cfg.get('det_mode') or 'fast'
+    forced = {k: f'{v}={os.environ[v]}' for k, v, cli in (('det_mode', 'R52_DET_MODE', a.det_mode),
+                                                         ('box_backend', 'R52_BOX_BACKEND', a.box_backend))
+              if os.environ.get(v) and not cli}       # the environment wins over the saved setting (not over the CLI)
     if mode not in af_field.DET_MODES:
         sys.exit(f'unknown detector mode {mode!r} (one of {", ".join(af_field.DET_MODES)})')
     if a.det_mode and cfg.get('det_mode') != a.det_mode:
@@ -3385,6 +3512,8 @@ def main():
     if a.box_backend and cfg.get('box_backend') != a.box_backend:
         save_config(dict(cfg, box_backend=a.box_backend))
     print(boxbackend.describe(box), file=sys.stderr)
+    engines.apply_env(load_config())            # detector / pose model and backend settings (field/engines.py)
+    engines.nano_apply(load_config())
     det_jobs, det_off = 0, ''
     nn_on = cfg.get('neural_networks', True) is not False       # the Neural networks setting, default on
     if not det_on:
@@ -3399,6 +3528,7 @@ def main():
         # opened here, before the first worker pool: an ncnn session is shared with the detector workers
         det_jobs, det_off = open_detector(mode, a.det_jobs)
     STORE = Store(roots, a.j, det_jobs, mode, box, det_off, nn_on, a.det_jobs, det_why if not det_on else '')
+    STORE.eng_forced = forced
     RATES = Ratings(os.path.abspath(a.ratings))
     cfg = load_config()
     CULL = Cull(CULLS_PATH, STORE.roots, cfg.get('cull_recent') if isinstance(cfg.get('cull_recent'), list) else None,

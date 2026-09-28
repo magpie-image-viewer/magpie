@@ -43,6 +43,27 @@ _sess = None
 _failed = ''
 
 
+def variants():
+    """the NanoTrack model pairs in the model folder -> {suffix: (backbone file name, head file name)}: a file
+    nanotrack_backbone<suffix>.onnx with a nanotrack_head<suffix>.onnx beside it ('' is the default pair)"""
+    d, out = Path(paths.models()), {}
+    for b in sorted(d.glob('nanotrack_backbone*.onnx')) if d.is_dir() else []:
+        suf = b.name[len('nanotrack_backbone'):-len('.onnx')]
+        h = d / f'nanotrack_head{suf}.onnx'
+        if h.is_file():
+            out[suf] = (b.name, h.name)
+    return out
+
+
+def use(suffix):
+    """switch to the model pair of variants() under suffix ('' the default names); the sessions are opened again
+    on the next use. The R52_NANO_BACKBONE / R52_NANO_HEAD variables, when set, win (the caller checks)"""
+    global BACKBONE, HEAD, _sess, _failed
+    with _lock:
+        BACKBONE, HEAD = f'nanotrack_backbone{suffix}.onnx', f'nanotrack_head{suffix}.onnx'
+        _sess, _failed = None, ''
+
+
 def model_files():
     d = paths.models()
     return Path(d) / BACKBONE, Path(d) / HEAD

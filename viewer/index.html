@@ -210,7 +210,11 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #settings .srow .k { color: #9cc3ff; margin-left: 4px; font-size: 11px; }
 #settings .sw { min-width: 46px; }
 #settings .sw:disabled { opacity: .45; cursor: default; }
+#settings select { max-width: 210px; min-width: 130px; color: inherit; }
+#settings select:disabled { opacity: .55; cursor: not-allowed; }
+#settings option:disabled { color: #777; }
 #settings .xp { color: #e3c341; font-size: 11px; margin-left: 4px; }
+#settings .xp.blk { display: block; margin-left: 0; overflow-wrap: anywhere; }
 #settings .seg { display: flex; }
 #settings .seg button { border-radius: 0; margin-left: -1px; padding: 3px 7px; }
 #settings .seg button:first-child { border-radius: 3px 0 0 3px; }
@@ -2580,6 +2584,7 @@ function tkKind() {
   store.set('tracker', TK.kind);
   toast(`Burst tracker: ${TK.kind ? TK_NAME[TK.kind] : 'automatic (Detector Tracker with neural networks on, else Template Tracker)'}. T starts a track.`);
   render();
+  setRender();
 }
 async function tkApply() {
   // U: the shown track's band overlay replaces its burst's bands (server: tracked.json; the rows stay as they are)
@@ -3589,6 +3594,7 @@ function setRender() {
   const nt = S.nn.forced ? `The subject detector is turned off (${S.nn.forced}), which wins over this setting. Neural networks stay off`
     : 'The neural networks: the YOLO subject detector (YOLO and Hybrid sources, the YOLO AF-box band\u2019s subject features) and the subject-parts pose models. Off: no model is loaded, running detector work stops, YOLO, Hybrid and the parts are unavailable and their stored results are hidden (kept on disk); the Camera source and the AF-box bands keep working on the CPU. Saved in the viewer config';
   b += row('Neural networks', '', `<button class="sw${S.nn.on ? ' on' : ''}" data-nn="${S.nn.setting ? 0 : 1}" title="${esc(nt)}"${S.nn.forced ? ' disabled' : ''}>${S.nn.on ? 'On' : 'Off'}</button>`, nt);
+  b += engRows(['det_mode', 'det_backend', 'det_model', 'ort_provider', 'ort_threads', 'box_backend', 'tracker']);
   b += '<h4>Experimental</h4>';
   const xt = 'Options that are unfinished or unproven: each is off by default. Hiding the list keeps the options as they are set';
   b += row('Show experimental options', '', sw(`data-xshow="${S.xshow ? 0 : 1}"`, S.xshow, xt), xt);
@@ -3606,13 +3612,66 @@ function setRender() {
   b += row('Bayer Denoiser · RAW panel<span class="xp">experimental</span>', '', sw(`data-dn="${S.dn ? 0 : 1}"`, S.dn, dt), dt);
   const ct = 'Parked. Adds the Crawl Tracker to the burst tracker choice (K): it follows the subject without a neural network by growing its mask from frame to frame, but on the test bursts it follows fewer frames than the Detector Tracker. Kept in this browser';
   b += row('Crawl Tracker · K cycle<span class="xp">parked</span>', '', sw(`data-xcrawl="${S.xcrawl ? 0 : 1}"`, S.xcrawl, ct), ct);
+  b += engRows(['parts_person', 'parts_animal', 'nano_variant'], true);
   }
   el.querySelector('.sc1').innerHTML = a;
   el.querySelector('.sc2').innerHTML = b;
 }
+// the model and backend selections (GET /api/engines, POST /api/engine; field/engines.py): one dropdown each. An
+// option that cannot run here is greyed with the reason as its tooltip; a setting an environment variable forces
+// is disabled and says so; the burst tracker is kept in this browser (K cycles it too)
+const EN = { list: [], ok: false };
+async function enginesLoad() {
+  try { EN.list = (await getJSON('/api/engines')).engines || []; EN.ok = true; } catch (e) { EN.ok = false; }
+  setRender();
+}
+function engRows(ids, x) {
+  if (!EN.ok) return '';
+  let h = '';
+  for (const id of ids) {
+    const e = EN.list.find(v => v.id === id);
+    if (!e) continue;
+    const tk = id === 'tracker';
+    const opts = e.options.filter(o => !(tk && o.v === 'crawl' && !S.xcrawl));
+    const val = tk ? TK.kind : e.value;
+    const dis = !!e.forced;
+    const note = e.forced ? `Set by ${e.forced}, which wins over this setting. Unset the variable to choose here`
+      : e.inert ? `No effect now: ${e.inert}` : '';
+    const cant = opts.filter(o => !o.ok).map(o => `${o.label}: ${o.why}`);
+    const tip = (note || e.help) + (cant.length ? '\n\nUnavailable here:\n' + cant.join('\n') : '');
+    const sel = `<select data-eng="${id}"${dis ? ' disabled' : ''} title="${esc(tip)}">` + opts.map(o =>
+      `<option value="${esc(o.v)}"${o.v === val ? ' selected' : ''}${o.ok || o.v === val ? '' : ' disabled'} title="${esc(o.ok ? '' : o.why)}">${esc(o.label)}${o.ok ? '' : ' (unavailable)'}</option>`).join('') + '</select>';
+    const tag = e.forced ? `<span class="xp blk">forced by ${esc(e.forced)}</span>` : e.inert ? '<span class="xp blk">no effect now</span>' : '';
+    h += `<div class="srow" title="${esc(e.help)}"><span>${esc(e.label)}${tk ? '<span class="k">K</span>' : ''}${tag}</span>${sel}</div>`;
+  }
+  return h;
+}
+async function engChange(sel) {
+  const id = sel.dataset.eng, value = sel.value;
+  if (id === 'tracker') {
+    TK.kind = value; store.set('tracker', value);
+    toast(`Burst tracker: ${value ? TK_NAME[value] : 'automatic (Detector Tracker with neural networks on, else Template Tracker)'}. T starts a track.`);
+    if (S.mode === 'view') render();
+    return setRender();
+  }
+  const [code, j] = await postJSON('/api/engine', { id, value });
+  if (j.engines) { EN.list = j.engines; }
+  if (code !== 200 || !j.ok) { toast(j.error || `${id}: HTTP ${code}`, true); return setRender(); }
+  const e = EN.list.find(v => v.id === id), o = e && e.options.find(v => v.v === value);
+  toast(`${e ? e.label : id}: ${o ? o.label : value}. ` + ({
+    det_mode: 'The detector restarts; frames without results of this mode are run again.',
+    det_backend: 'The detector restarts.', ort_provider: 'The detector restarts.', ort_threads: 'The detector restarts.',
+    det_model: 'The detector restarts; the YOLO and Hybrid subjects and the parts are found again with this model.',
+    box_backend: 'Cached frames of the other backend family are analysed again in the background.',
+    parts_person: 'The parts are measured again with this model.', parts_animal: 'The parts are measured again with this model.',
+    nano_variant: 'Used by the next Nano Tracker run.' }[id] || ''));
+  setRender();
+  if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
+}
 function setOpen(open) {
   const el = $('#settings');
   el.classList.toggle('open', open ?? !el.classList.contains('open'));
+  if (el.classList.contains('open')) enginesLoad();
   setRender();
 }
 function setupSettings() {
@@ -3647,7 +3706,7 @@ function setupSettings() {
     if (d.dn) { S.dn = d.dn === '1'; store.set('denoise', S.dn); if (!S.dn) LV.dnWhy = ''; lvRender(); lvFetchLayers(LV.tok); return setRender(); }
   });
   // a slider keeps the focus after a drag and would swallow the keys (O, Esc) otherwise
-  el.addEventListener('change', e => e.target.blur());
+  el.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.eng) engChange(e.target); e.target.blur(); });
   el.addEventListener('input', e => {
     const t = e.target;
     if (t.id === 's-afa') {
@@ -3694,6 +3753,7 @@ function setNN(n) {
   S.nn = { on: !!n.on, setting: !!n.setting, forced: n.forced || '', state: n.state || '', loaded: !!n.loaded };
   if (was !== S.nn.on) { if (typeof SJ !== 'undefined' && SJ.clear) SJ.clear(); if (S.mode === 'view') render(); }
   setRender();
+  if ($('#settings').classList.contains('open')) enginesLoad();
 }
 async function switchNN(on) {
   const [code, j] = await postJSON('/api/nn', { on });
