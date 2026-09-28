@@ -50,10 +50,12 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from field import boxbackend, burst as B, frame, report   # noqa: E402
 
-CACHE_V = 'f8'     # f4: frame rows carry the focus_abs features (fa_*); f5: + outline blur fa_ob, fa_obn;
+CACHE_V = 'f9'     # f4: frame rows carry the focus_abs features (fa_*); f5: + outline blur fa_ob, fa_obn;
                    # f6: + subject context (subj_box, fa_s_*, fa_z_*; NaN without the detector);
                    # f7: + bird boundary edge fit fa_s_bf25, fa_s_bfn (fa4);
-                   # f8: focus_abs.noise_sigma leaves clipped 16 px blocks out (fa_sn and everything scaled by it)
+                   # f8: focus_abs.noise_sigma leaves clipped 16 px blocks out (fa_sn and everything scaled by it);
+                   # f9: cpp rows carry the merged model's RAW features and noise-gate result (rawgate.RAW_COLS,
+                   #     GATE_V g1); Subject-mode occluder rejection off by default
 DROP = ('gdesc', 'bdesc', 'focus_pts', 'path', 'box_es_dirs')
 
 # box feature columns that burst.analyse reads and a frame without an AF box does not have: added (empty) only
