@@ -609,13 +609,38 @@ Move the mouse over the crop to read the image position, the tile under the curs
 
 **The explanation column.** From the top:
 
-- *Sharpness · merged model*: the headline P(sharp), the model used (JPEG + RAW, or JPEG only with the reason), the ISO, and each term: the feature value (*missing* when it is not available; the model then uses the median of the training set) and its contribution to the logit `z`, with the intercept (plus the ISO term for the JPEG + RAW model). With crxfast it also shows how long the RAW features took and which decoder and backend computed them.
-- *Library score · JPEG decode (secondary)* (or *RAW decode*): the library's own score on the decode shown: each term of the model (feature value times coefficient), their sum `z`, `p = 1 / (1 + e^−z)`, the band and its thresholds, the *pass line* (the `es_c50` at which `p` would reach 0.5 with the other terms unchanged) and the *wrong part* rule. It then says whether the features are the same as the stored ones.
+- *Fusion Score · merged model*: the headline P(sharp) with its band word, the model used (JPEG + RAW, or JPEG only with the reason), the ISO, and each term: the feature value (*missing* when it is not available; the model then uses the median of the training set) and its contribution to the logit `z`, with the intercept (plus the ISO term for the JPEG + RAW model). With crxfast it also shows how long the RAW features took and which decoder and backend computed them.
+- *Detail Contrast · library score, JPEG decode (secondary)* (or *RAW decode*): the library's own score on the decode shown: each term of the model (feature value times coefficient), their sum `z`, `p = 1 / (1 + e^−z)`, the band and its thresholds, the *pass line* (the `es_c50` at which `p` would reach 0.5 with the other terms unchanged) and the *wrong part* rule. It then says whether the features are the same as the stored ones.
 - *Edge steepness*: the median tile value of each grid for both measures, the number of tiles that count, and the mean over the grids (the features `es_c50` and `es_n50`).
 - *Noise* and *Outline blur*: the measured noise sigma and the grain reference; the number of outline points that pass and the sigma quantiles.
 - *Legend* for the layers that are on.
 
 [FOCUS-MODEL.md](FOCUS-MODEL.md#reading-the-library-view) explains how to read the view.
+
+**Words next to the numbers.** Each number a reader acts on carries a short coloured word, such as *sharp*, *slightly soft*, *crisp outlines* or *noisy*, so the column can be read at a glance. The words are display only: no stored value, band or score changes. Green is the best level, then yellow-green, yellow and red (orange for noise). The limits are in one table in the page script (`LV_WORDS` in `viewer/index.html`), with their sources:
+
+- For the P values the words are the band limits of the model itself: the Fusion Score bands 0.90 / 0.70 / 0.40 (`field/merged.py`) and the library bands 0.8 / 0.5 / 0.2 (`field/cppmodel.py`).
+- The noise limit 2.3 is the noise gate of the R5 Mark II (`field/rawgate.py`); the higher limits and the RAW-decode limits are the median noise σ at ISO 3200–8000 and above, and the same quantiles mapped to the RAW decode.
+- The limits for the single features are measured on the 854 park1 frames that the Fusion Score was fitted on, with the user's own grades (human grades, not agent ratings; positive = graded sharp): where the smoothed isotonic share of sharp frames reaches 0.40, 0.70 and 0.90. The RAW decode has its own limits, because its values run on another scale.
+
+| Number | Words (best first) | JPEG decode limits | RAW decode limits |
+|---|---|---|---|
+| Fusion Score P(sharp) | sharp, likely sharp, unsure, soft | 0.90 / 0.70 / 0.40 | same |
+| Library p | sharp, likely sharp, unsure, soft | 0.8 / 0.5 / 0.2 | same |
+| `es_c50` (fine) | sharp, fairly sharp, slightly soft, soft | ≥ 0.286 / 0.244 / 0.217 | – / 0.241 / 0.204 |
+| `es_n50` (outline) | crisp outlines, fairly crisp, slightly soft, soft outlines | ≥ 0.265 / 0.230 / 0.201 | – / 0.217 / 0.182 |
+| Contrast fine − outline | strong, some, weak, little fine detail | ≥ 0.031 / 0.019 / 0.009 | – / 0.024 / 0.018 |
+| `ob_q25` outline blur σ25, px | crisp outlines, fairly crisp, slight blur, blurred | – / ≤ 0.852 / 1.564 | – / 0.976 / 1.759 |
+| `ob_med` median outline blur, px | crisp outlines, fairly crisp, slight blur, blurred, very blurred | ≤ 1.019 / 1.259 / 2.239 / 3.0 | 0.957 / 1.665 / 2.379 / 3.0 |
+| Texture ratio `tx` | rich, some, little, faint texture | ≥ 0.557 / 0.472 / 0.313 | – / 0.434 / 0.359 |
+| Noise σ | clean, some grain, noisy, very noisy | ≤ 2.3 / 3.4 / 5.0 | 5.0 / 7.2 / 13.0 |
+| Tiles that count | no edge tile, few tiles, enough tiles | 0 / 1–3 / ≥ 4 | same |
+| Outline points | too few points, enough points | < 22 / ≥ 22 | same |
+| Fusion Score terms `es`, `fa_tile75`, `fa_hf`, `fa_ob`, `lum_r2post`, `lum_z2_log10` | `es`, `fa_tile75`, `lum_r2post`: sharp … soft; `fa_hf`, `lum_z2_log10`: strong, clear, some, weak detail; `fa_ob`: as `ob_med` | `es` ≥ 0.250 / 0.215 / 0.188; `fa_tile75` ≥ 0.301 / 0.258 / 0.205; `fa_hf` ≥ 3.98 / 2.54 / 0.91; `fa_ob` as `ob_med`; `lum_r2post` ≥ −0.641 / −0.869 / −0.950; `lum_z2_log10` ≥ 2.547 / 2.150 / 1.340 | same |
+
+A dash means that no value reached that share of sharp frames, so the best word is not used. The pass line reads *above the line* or *short by* the missing `es_c50`.
+
+Read a single word as a hint, not a verdict. One feature alone separates sharp from soft frames much less well than the model (area under the ROC curve on the same frames: `es_c50` 0.81, texture 0.80, `lum_r2post` 0.89, the Fusion Score 0.92), and at ISO 6400 and above most single edge and blur features are weak (0.50–0.66); there the JPEG texture ratio (0.88), `lum_r2post` (0.89) and `lum_z2_log10` (0.88) still hold, while the texture ratio of the RAW decode does not (0.34), so trust its word least at high ISO. The limits are fitted on the same frames, pooled over ISO 400–12800, on one R5 Mark II body and one kind of scene, and below ISO 1600 the labelled set holds no soft frames.
 
 **Subject mode.** In the Subject rating mode, the view analyses the subject of the active source instead of the AF box (`GET /api/libview?…&mode=subject&src=…`). The header says *Library view · Subject Camera* (or YOLO, Hybrid); the tiles are those of the subject's mask, the rejected ones are hatched in red (in the all-grids view a spot is hatched when at least half of the tiles covering it were rejected), and the explanation column says how many of the tiles were rejected. The *Edge steepness* medians there are over the kept tiles. Press M to go back to the AF-box view.
 
