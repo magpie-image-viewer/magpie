@@ -273,7 +273,13 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #libview .lvh b { color: #9cc3ff; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; margin-right: 4px; }
 #libview .lvh button { font-size: 11px; padding: 1px 6px; }
 #libview .lvh .gsep { width: 1px; height: 16px; background: var(--edge); margin: 0 3px; }
-#libview .lvh .x { margin-left: auto; padding: 0 6px; }
+#libview .lvh button:disabled { opacity: .38; cursor: default; }
+/* the changing text: a slot of fixed basis whose content never sizes the bar (contain: inline-size), cut with an
+   ellipsis, so the buttons keep their place and the bar keeps its line count whatever the title says */
+#libview .lvh .lvi { flex: 1 1 320px; width: 320px; min-width: 0; contain: inline-size; display: flex; align-items: center;
+  overflow: hidden; white-space: nowrap; margin-left: 6px; }
+#libview .lvh .lvi > * { flex: 0 0 auto; }
+#libview .lvh .lvi b { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
 #libview .lvb { display: flex; min-height: 0; min-width: 0; }
 #libview.onimg .lvb { position: absolute; top: 70px; right: 8px; bottom: 8px; display: block; pointer-events: none; }
 #libview.onimg.noside .lvs { display: none; }
@@ -2877,22 +2883,27 @@ function lvRender() {
   }
   const d = LV.data, on = (c, t) => `${c ? ' class="on"' : ''} title="${esc(t)}"`;
   const mg = d?.merged;
-  $('#libview .lvh').innerHTML = `<b>Library view · ${esc(lvModeName(d))}${LV.dec === 'raw' ? ' · RAW' : ''}</b>` +
-    (mg ? `<span class="lvpm${mg.model === 'J5' ? ' j5' : ''}" title="${esc(lvMergedTitle(mg))}">P(sharp) ${lvF(mg.p, 2)}${mg.model === 'J5' ? ' · JPEG only' : ''}</span>` : '') +
-    `${d?.fallback ? `<span class="lvfb" title="${esc(d.fallback.why)}">fallback</span>` : ''}` +
+  // the buttons first, always the same set in the same place; the text that changes with the frame and the
+  // mode (title, P(sharp), fallback) after them in a slot of fixed width (.lvi), so a button press never moves
+  // or wraps the bar
+  $('#libview .lvh').innerHTML =
     LV_LAYERS.map(([k, n, t]) => `<button data-lv="lay:${k}"${on(LV.lay[k], t)}>${n}</button>`).join('') +
     '<span class="gsep"></span>' +
     `<button data-lv="gate:c"${on(LV.gate === 'c', 'Tiles and edges of the fine-detail steepness es_c (the gate that keeps small, coherent detail)')}>Fine</button>` +
     `<button data-lv="gate:n"${on(LV.gate === 'n', 'Tiles and edges of the outline steepness es_n (the coarse gate that keeps major outlines)')}>Outline</button>` +
-'<span class="gsep"></span>' +
+    '<span class="gsep"></span>' +
     `<button data-lv="dec:jpeg"${on(LV.dec === 'jpeg', 'Measure the camera\u2019s embedded JPEG (what the stored scores use)')}>JPEG</button>` +
     `<button data-lv="dec:raw"${on(LV.dec === 'raw', 'Measure the RAW sensor data instead: no JPEG compression or in-camera noise reduction, more grain (CR3 only)')}>RAW</button>` +
     '<span class="gsep"></span>' +
     `<button data-lv="mode:side"${on(LV.mode === 'side', 'The main image on the left, the library view on the right (drag the divider to resize)')}>Side by side</button>` +
     `<button data-lv="mode:panel"${on(LV.mode === 'panel', 'The library view over the whole image area')}>Full</button>` +
     `<button data-lv="mode:img"${on(LV.mode === 'img', 'Draw the layers on the main image (zoom and pan as usual)')}>On image</button>` +
-    (LV.mode === 'img' ? `<button data-lv="side"${on(LV.side, 'Show the explanation column')}>Details</button>` : '') +
-    `<button class="x" data-lv="help"${on(LV.help, 'What each button, layer and number means')}>?</button>` +
+    (LV.mode === 'img' ? `<button data-lv="side"${on(LV.side, 'Show the explanation column')}>Details</button>`
+      : '<button data-lv="side" disabled title="Show the explanation column (On image only)">Details</button>') +
+    `<span class="lvi"><b>Library view · ${esc(lvModeName(d))}${LV.dec === 'raw' ? ' · RAW' : ''}</b>` +
+    (mg ? `<span class="lvpm${mg.model === 'J5' ? ' j5' : ''}" title="${esc(lvMergedTitle(mg))}">P(sharp) ${lvF(mg.p, 2)}${mg.model === 'J5' ? ' · JPEG only' : ''}</span>` : '') +
+    `${d?.fallback ? `<span class="lvfb" title="${esc(d.fallback.why)}">fallback</span>` : ''}</span>` +
+    `<button data-lv="help"${on(LV.help, 'What each button, layer and number means')}>?</button>` +
     '<button data-lv="close" title="Close (V)" style="padding:0 6px">×</button>';
   $('#libview .lvs').innerHTML = lvSide(d);
   lvHelp();
