@@ -68,6 +68,7 @@ libjpeg-turbo is found through the normal library search: `libturbojpeg.so.0` on
 | `R52_FASTBOX` | Path of the `r52fb` kernel library, or `0`. | Same folders as `R52_NATIVE` |
 | `R52_SHARPLIB` | See the folder table above. The library must report `sharp_version()` 3. | |
 | `R52_CRXFAST` | See the folder table above. The library must report `crxfast_abi_version()` 1. | |
+| `R52_RAW_THREADS` | crxfast threads per RAW window decode in each analysis worker (the merged model's RAW features, `field/rawgate.py`). The worker pool already fills the cores, so more than 1 rarely helps. | `1` |
 
 ## Subject detector
 

@@ -117,7 +117,7 @@ def cpp_box_measure(crop, box, iso):
         row.update(fa_tiles=0, fa_obn=0)
         if rc != cppbox.E_SMALL:
             row['lib_error'] = cppbox.ERRORS.get(rc, f'error {rc}')
-    row['fa_p'], row['fa_band'] = cppmodel.box_band(row)
+    row['fa_p'], row['fa_band'] = cppmodel.lib_band(row)
     return row
 
 
@@ -127,8 +127,9 @@ cpp_box_measure.margin = 32     # fastframe decodes at least the box plus this m
 def worker_init(name):
     """pool initializer part: load the backend's library once in this worker process"""
     if name == 'cpp':
-        from field import cppbox
+        from field import cppbox, rawgate
         cppbox.load()
+        rawgate.worker_init()
 
 
 # ---- the compiled Python kernels ----
@@ -194,6 +195,9 @@ def analyse(path, tile_dir=None, name='numpy'):
         from field import cppmodel, fastframe
         row = fastframe.analyse(path, tile_dir, box_measure=cpp_box_measure, classify=cppmodel.classify_row)
         used = 'cpp'
+        if row.get('af_mode') == 'single' and 'error' not in row:
+            from field import rawgate               # the merged model's RAW features, when the noise gate is on
+            rawgate.add_to_row(path, row)
     elif name in ('python', 'cpp'):
         from field import fastbox, fastframe
         row = fastframe.analyse(path, tile_dir)

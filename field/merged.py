@@ -25,11 +25,24 @@ gain is untested there and the JPEG-only model J5 is used: the same five JPEG fe
 exactly as the study's gating did (lambda 5, all 854 frames; its leave-one-burst-out AUC is 0.797). J5 is also
 used when the ISO is unknown or neither RAW feature is available (a frame without RAW); the main model was
 fitted with both RAW features present on every frame.
+
+Gate. Whether a frame gets RAW features at all is decided before the RAW decode by field/rawgate.py: per camera
+model a noise score of the JPEG (the R5 Mark II: the library's noise sigma of the AF box, fa_sn >= 2.3) and the
+ISO floor ISO_MIN_RAW. A frame gated off is scored with J5.
+
+Bands. BANDS are the merged p's band thresholds (sharp >= 0.90, likely >= 0.70, unsure >= 0.40, else soft). The
+merged p is calibrated (out of fold, the share of sharp frames per p bin follows p), so the library's 0.8 / 0.5 /
+0.2 would pass many more frames than today's bands. These thresholds keep the share of sharp frames per band
+close to that of the library bands on the 854 labelled frames (out of fold: sharp 0.96 against 0.92, likely 0.83
+against 0.87, unsure 0.58 against 0.62, soft 0.12 against 0.33) and the sharp share of the passing bands (sharp
++ likely) the same (0.898 against 0.892, difference +0.006 [-0.041, +0.051]), while they pass 0.77 of the sharp
+frames instead of 0.41 (+0.35 [+0.19, +0.52]); docs/viewer/FOCUS-MODEL.md, "Merged model: bands".
 """
 import math
 
-MODEL_V = 'merged1'
+MODEL_V = 'merged2'   # merged2: the noise gate (field/rawgate.py) and BANDS; coefficients as merged1
 ISO_MIN_RAW = 1600
+BANDS = (0.90, 0.70, 0.40)      # sharp, likely, unsure
 
 JPEG = ('fa_p', 'es', 'fa_tile75', 'fa_hf', 'fa_ob')
 RAW = ('lum_r2post', 'lum_z2_log10')
@@ -120,3 +133,24 @@ def explain(features, iso):
            for k, w, med, mu, sd in terms]
     s = bias + sum(t['term'] for t in out)
     return dict(model=m, p=1.0 / (1.0 + math.exp(-s)) if s > -700 else 0.0, logit=s, bias=bias, terms=out)
+
+
+def band(p):
+    """band of a merged p (BANDS); nodata when p is missing"""
+    p = _num(p)
+    if p is None:
+        return 'nodata'
+    return 'sharp' if p >= BANDS[0] else 'likely' if p >= BANDS[1] else 'unsure' if p >= BANDS[2] else 'soft'
+
+
+def why_j5(iso, rawf, why_raw=None):
+    """why a frame is scored with J5: the ISO, the gate or the missing RAW features (why_raw), or a box too
+    small for the RAW features (rawf given, features missing)"""
+    iso = _num(iso)
+    if iso is None:
+        return 'the ISO is unknown'
+    if iso < ISO_MIN_RAW:
+        return f'ISO {iso:.0f} is below {ISO_MIN_RAW}, where the labelled set holds no soft frames'
+    if not rawf:
+        return why_raw or 'no RAW features'
+    return 'the AF box is too small for the RAW features'

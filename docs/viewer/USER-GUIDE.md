@@ -343,6 +343,17 @@ The band is the main verdict for each frame. It is computed in `field/focus_abs.
 
 The band purity figures come from 250 frames rated in the two anchor rounds (your own blind ratings). They are stored as a comment next to `BANDS` in `field/focus_abs.py`. Motion blur is not separated from defocus: a motion-blurred bird usually lands in *unsure* or *soft*.
 
+**With the C++ library (`cpp` box backend).** In the AF-box and AF+Subject modes, `p_sharp` of a single-box frame is the merged model's P(sharp) ([FOCUS-MODEL.md](FOCUS-MODEL.md#merged-model-bands)): the JPEG features plus, where the JPEG is noisy, two features of the CR3's RAW data, computed once in the analysis pass. Its bands have their own thresholds, fitted on your ratings (854 frames, leave one burst out):
+
+| Band | Rule | Rated sharp |
+|---|---|---|
+| sharp | `p_sharp ≥ 0.90` | 96 % |
+| likely | `0.70 ≤ p_sharp < 0.90` | 83 % |
+| unsure | `0.40 ≤ p_sharp < 0.70` | 58 % |
+| soft | `p_sharp < 0.40` | 12 % |
+
+Compared with the library's own p, the passing bands (*sharp* and *likely*) hold about as large a share of sharp frames (90 % against 89 %) and let through far more of the sharp frames (77 % against 41 %). *No edge*, *no data* and the subject stage's *wrong part* work as before. The side panel shows *merged · JPEG + RAW* or *merged · JPEG only* next to `p_sharp`; the *Merged model* line of the table says why a frame uses the JPEG only. Rows of the other backends keep the rule of the table above.
+
 ## Rating mode and subject source
 
 The bands above answer one question: is the subject sharp inside the camera's AF box? When the AF box lags behind a subject that is still inside the depth of field, the box holds background, and a frame you would call sharp fails. The **Subject** rating mode answers a second question: is the subject sharp, wherever the AF box is? Both modes can use each of three **subject sources**, so every frame has six bands. The viewer computes all six once and switches between them at once, without re-analysing or reloading.
@@ -575,9 +586,9 @@ The *?* button opens a help card over the view: what each button and layer does,
 
 The view needs the C++ library with its debug API (`R52_SHARPLIB`, see [Box backend](#box-backend)). The server reruns the library's measurement on the frame's AF box and returns the pixels it used (`GET /api/libview`). The features are the same as the ones stored for the frame. The first request of a frame takes about 35–60 ms; the server keeps the results of the last six frames.
 
-**The headline: P(sharp).** The blue pill in the header, *P(sharp) 0.85*, is the merged model's probability that the AF box is sharp ([FOCUS-MODEL.md](FOCUS-MODEL.md#merged-model-jpeg--raw)). It combines the five JPEG features of the frame (the library p of the AF box, the burst focus score and three contrast features) with two noise-free fine-detail features of the CR3's RAW data, with a term for the ISO. It is the same in the JPEG and RAW views: the RAW features are always measured on the sensor data, whichever decode the view shows. The first time a frame is shown, the server decodes the AF box's sensor window for them (about 50–100 ms with crxfast) and keeps the features of the last 64 frames. The model scores the AF box of single-box frames only; for AF-point frames and before the folder is scored the column says why there is no merged score.
+**The headline: P(sharp).** The blue pill in the header, *P(sharp) 0.85*, is the merged model's probability that the AF box is sharp ([FOCUS-MODEL.md](FOCUS-MODEL.md#merged-model-jpeg--raw)). It combines the five JPEG features of the frame (the library p of the AF box, the burst focus score and three contrast features) with two noise-free fine-detail features of the CR3's RAW data, with a term for the ISO. It is the same in the JPEG and RAW views: the RAW features are always measured on the sensor data, whichever decode the view shows. With the `cpp` box backend it is also the frame's `p_sharp` in the grid, and the analysis pass has already computed the RAW features, so the view shows them as *from the analysis pass*. For rows of another backend the server decodes the AF box's sensor window the first time a frame is shown (about 50–100 ms with crxfast) and keeps the features of the last 64 frames. The model scores the AF box of single-box frames only; for AF-point frames and before the folder is scored the column says why there is no merged score.
 
-The pill turns grey and reads *P(sharp) 0.94 · JPEG only* when the JPEG-only model J5 is used instead: below ISO 1600 (the labelled set holds no soft frames there, so the RAW gain is untested), when the ISO is unknown, and when the RAW features are missing (not a CR3, no RAW decoder, or an AF box too small). A yellow note in the explanation column says which of these applies. The frame's stored band and the thumbnails still use the stored library score; the merged P(sharp) is shown in the library view only.
+The pill turns grey and reads *P(sharp) 0.94 · JPEG only* when the JPEG-only model J5 is used instead: when the JPEG is clean enough that the RAW adds nothing (the noise gate: on the R5 Mark II the JPEG noise σ of the AF box below 2.3; on other cameras the ISO scaled to the photosite size below 1600), below ISO 1600 (the labelled set holds no soft frames there, so the RAW gain is untested), when the ISO is unknown, and when the RAW features are missing (not a CR3, no RAW decoder, or an AF box too small). A yellow note in the explanation column says which of these applies.
 
 **The crop.** The library analyses the AF box plus a 32 px margin (at most 1200 px of box, clipped to the image). The view shows this region at 100 % (one image pixel per screen pixel) when it fits its part of the window, otherwise it scales the region down to fit. It never scrolls. A portrait frame is shown upright, as in the viewer. The dashed white rectangle is the box that the library measured.
 

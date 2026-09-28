@@ -98,6 +98,24 @@ def _work(p):
                     path=os.path.abspath(p), error=f'{type(e).__name__}: {e}')
 
 
+def rescore_merged(fr):
+    """the merged model's P(sharp) of the cpp rows (field/rawgate.py score_frames, after B.analyse: it needs the
+    burst focus score es) and the bands from it: fa_p / fa_band of every cpp single-box row again through
+    cppmodel.classify_row (the merged band, the subject stage as a veto), then B.verdicts (band). Rows of the
+    python / numpy backends keep their fa4 band; mg_why says why they have no merged p."""
+    from field import cppmodel, rawgate
+    rawgate.score_frames(fr)
+    if 'box_backend' in fr:
+        cpp = ((fr['box_backend'] == 'cpp') & (fr['af_mode'] == 'single')).to_numpy()
+        if cpp.any():
+            idx = fr.index[cpp]
+            pb = [cppmodel.classify_row(r) for r in fr.loc[idx].to_dict('records')]
+            fr.loc[idx, 'fa_p'] = [p for p, _ in pb]
+            fr.loc[idx, 'fa_band'] = [b for _, b in pb]
+    B.verdicts(fr)
+    return fr
+
+
 def init_no_sigint(init, *args):
     """pool initializer for the viewer's pools: ignore SIGINT, then run init(*args). Ctrl-C in a terminal
     reaches the whole process group; the viewer shuts its pools down itself, so a worker that got the signal
@@ -322,6 +340,7 @@ def main():
         if c not in df.columns:                     # that record no AF area) lacks the box feature columns
             df[c] = v
     fr = B.analyse(df, a.gap)
+    rescore_merged(fr)
     bu = B.summarise(fr)
     cols = [c for c in fr.columns if c not in DROP]
     fr[cols].to_csv(os.path.join(a.out, 'frames.csv'), index=False)

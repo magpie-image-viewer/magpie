@@ -1497,7 +1497,7 @@ function scoreBlock(fr, big) {
   if (!scoresOn()) return `<div class="note">Focus bands hidden (H or toolbar → Scores): your ratings are recorded as blind.</div>${rb}`;
   const v = bandOf(fr), sub = bandKey(fr).startsWith('sub.'), has = (fr.sources || []).includes(S.src);
   let lines = [`<div><span class="chip" style="background:${VCOL[v]}">${esc(VNAME[v] || v)}</span> <span class="note" title="Rating mode and subject source (M, S)">${esc(modeName())}</span></div>`];
-  if (fin(fr.fa_p)) lines.push(`<div>p<sub>sharp</sub> <b>${fmt(fr.fa_p, 2)}</b></div>`);
+  if (fin(fr.fa_p)) lines.push(`<div>p<sub>sharp</sub> <b>${fmt(fr.fa_p, 2)}</b>${mergedTag(fr)}</div>`);
   if (fin(fr.rank) && fr.n_ranked >= 2) lines.push(`<div>${starOf(fr) || '#'} rank <b>${fr.rank}</b> of ${fr.n_ranked} in burst</div>`);
   if (big && fr.bands && fr.af_mode === 'single') {   // both modes' bands of the active source, and the box offset
     const bb = fr.bands['box.' + S.src], sb = fr.bands['sub.' + S.src];
@@ -1620,6 +1620,8 @@ function afPanel(fr) {
     (sc && fr.bands && fr.af_mode === 'single' ? srcTable(fr) : '') +
     (sc ? '<h4>Sharpness</h4>' + kv([
       ['Band / p_sharp', `${esc(VNAME[bandOf(fr)])} · ${fmt(fr.fa_p, 3)} (${esc(modeName())})`],
+      ['Merged model', fin(fr.mg_p) ? `P(sharp) ${fmt(fr.mg_p, 3)} · ${fr.mg_model === 'main' ? 'JPEG + RAW' : 'JPEG only'}${fr.mg_why ? ` (${esc(fr.mg_why)})` : ''}` : (fr.mg_why ? `– (${esc(fr.mg_why)})` : undefined)],
+      ['RAW features', fr.raw_gate ? `${{ on: 'computed', off: 'skipped', fail: 'failed' }[fr.raw_gate] || esc(fr.raw_gate)}: ${esc(fr.raw_why || '')}` : undefined],
       ...(fr.box_backend === 'cpp' ? [   // the C++ library's features and its contrast model (field/cppmodel.py)
         ['Fine-detail contrast', `${fmt(fin(fr.lib_es_c50) && fin(fr.lib_es_n50) ? fr.lib_es_c50 - fr.lib_es_n50 : NaN, 3)} (fine detail ${fmt(fr.lib_es_c50, 3)} vs outlines ${fmt(fr.lib_es_n50, 3)}; ${fr.lib_tiles_c ?? 0} of ${fr.lib_tiles_total ?? 0} tiles)`],
         ['Outline blur σ', fin(fr.lib_ob_med) ? `${fmt(fr.lib_ob_med, 2, ' px')} · σ<sub>25</sub> ${fmt(fr.lib_ob_q25, 2, ' px')} (${fr.lib_ob_n ?? 0} edge points; wrong part ≥ 3 px with ≥ 22 points)` : `– (${fr.lib_ob_n ?? 0} edge points)`],
@@ -2598,7 +2600,7 @@ const LV_HELP = () => `
 <div class="sec"><h4>Tile grids</h4>
 <p>The library lays the tiles 16 times, shifted +0, +40, +80 or +120 px right (x) and down (y), and averages the 16 results, so no single tile placement, and no corner of the box, decides the score. The Tiles layer shows all grids averaged, the same thing the library averages; a click on a cell under <i>Edge steepness</i> shows that one grid, and a click on the <i>Mean</i> line goes back to all grids. Each new frame starts at all grids.</p></div>
 <div class="sec"><h4>Explanation column</h4>
-<p><b>Sharpness · merged model</b> (the headline, also in the title bar): the chance the frame is sharp from the merged model, which combines five JPEG numbers of the AF box (the library p of the stored row, the burst focus score, tile steepness, band-pass detail, outline blur) with two RAW numbers (fine detail that the colour planes share, measured against the sensor noise), with weights that change with the ISO. It was fitted on 854 rated frames and ranks sharp above soft frames much better than the library p alone (AUC 0.91 against 0.79, leave one burst out). Below ISO 1600, or when the frame has no readable CR3 RAW, it uses the five JPEG numbers only (<b>JPEG only</b>, grey in the title bar) and says why. The value is the same in the JPEG and RAW views.</p>
+<p><b>Sharpness · merged model</b> (the headline, also in the title bar): the chance the frame is sharp from the merged model, which combines five JPEG numbers of the AF box (the library p of the stored row, the burst focus score, tile steepness, band-pass detail, outline blur) with two RAW numbers (fine detail that the colour planes share, measured against the sensor noise), with weights that change with the ISO. It was fitted on 854 rated frames and ranks sharp above soft frames much better than the library p alone (AUC 0.91 against 0.79, leave one burst out). It is also the p<sub>sharp</sub>, the band and the burst ranking of the grid in the AF-box and AF+Subject modes. The RAW numbers are computed in the analysis pass only where the JPEG is noisy enough for them to help (the noise gate: on the R5 Mark II the JPEG noise σ of the AF box at least 2.3, and ISO 1600 or higher); elsewhere, or when the frame has no readable CR3 RAW, the model uses the five JPEG numbers only (<b>JPEG only</b>, grey in the title bar) and says why. The value is the same in the JPEG and RAW views.</p>
 <p><b>Library score</b> (secondary): the library's own model on the decode shown: each number times its weight, the sum z, and p = 1 / (1 + e<sup>−z</sup>), the chance the frame is sharp, with the band limits. <b>Pass line</b>: the fine steepness that would bring p to 0.5 with the rest unchanged. <b>Wrong part</b>: wide outline blur on many points marks the frame as focused on the wrong part.</p>
 <p><b>Edge steepness</b>: each grid's median tile (fine or outline, as the switch), and the means of both over all grids (the two steepness numbers the score uses). <b>Noise</b>: the measured grain σ and the grain reference the model scales. <b>Outline blur</b>: how many points passed and their blur σ.</p>
 <p>Hover the picture to read the position, the tile and the noise block under the cursor.</p></div>`;
@@ -2726,6 +2728,12 @@ function lvSide(d) {
 const LV_MF = { fa_p: 'library p (JPEG, stored row)', es: 'burst focus score (edge steepness at the burst floor)',
   fa_tile75: 'tile steepness, 75th percentile', fa_hf: 'band-pass detail over grain', fa_ob: 'outline blur σ (px)',
   lum_r2post: 'RAW fine detail: cross-plane correlation 0.15–0.25 cy/px', lum_z2_log10: 'RAW fine detail over read and shot noise (log10)' };
+// the side panel's note on p_sharp: whether it is the merged model's P(sharp) (cpp rows, AF-box and AF+Subject modes)
+function mergedTag(fr) {
+  if (!fin(fr.mg_p) || bandKey(fr).startsWith('sub.')) return '';
+  const t = fr.mg_model === 'main' ? 'JPEG + RAW' : 'JPEG only';
+  return ` <span class="note" title="${esc('Merged model P(sharp) of the AF box' + (fr.mg_why ? ': ' + fr.mg_why : ''))}">merged · ${t}</span>`;
+}
 function lvMergedTitle(m) {
   return `Merged model P(sharp) of the AF box: ${m.model === 'main' ? 'JPEG + RAW features (J5+N2 × ISO)' : 'JPEG-only model J5, ' + m.why}. The same in the JPEG and RAW views.`;
 }
@@ -2737,7 +2745,7 @@ function lvMerged(d) {
   if (m.model === 'J5') h += `<div class="warn">JPEG-only model (J5): ${esc(m.why)}.</div>`;
   h += `<table><tr><td>intercept${m.model === 'main' ? ' + ISO' : ''}</td><td></td><td class="r">${lvF(m.bias, 2)}</td></tr>${rows}` +
     `<tr class="sum"><td>z</td><td></td><td class="r">${lvF(m.logit, 2)}</td></tr></table>` +
-    `<div class="dim">Same value in the JPEG and RAW views. JPEG terms from the stored row${m.raw ? `; RAW features ${lvF(m.raw.ms.decode + m.raw.ms.features, 0)} ms (${esc(m.raw.decoder)} + ${esc(m.raw.backend)})${m.model === 'J5' ? ', not used by J5' : ''}` : ''}. Missing values count as the median.</div>`;
+    `<div class="dim">Same value in the JPEG and RAW views. JPEG terms from the stored row${m.raw ? (m.raw.stored ? `; RAW features from the analysis pass (${lvF(m.raw.ms, 0)} ms, ${esc(m.raw.decoder)})` : `; RAW features ${lvF(m.raw.ms.decode + m.raw.ms.features, 0)} ms (${esc(m.raw.decoder)} + ${esc(m.raw.backend)})`) + (m.model === 'J5' ? ', not used by J5' : '') : ''}. Missing values count as the median.</div>`;
   return h;
 }
 function lvGeo(cv, d, r) {

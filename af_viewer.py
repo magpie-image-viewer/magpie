@@ -76,7 +76,7 @@ sys.path.insert(0, HERE)
 import af_field                                  # noqa: E402
 from field import boxbackend, burst as B, cppmodel, cr3, cr3compat, focus_abs, frame, tjdec  # noqa: E402
 from field import blurscale                                 # noqa: E402
-from field import denoise, libview, rawcrop                 # noqa: E402
+from field import denoise, libview, rawcrop, rawgate        # noqa: E402
 from field import parts                                     # noqa: E402
 from field import subject_cpu                               # noqa: E402
 from field.subject_cpu import SM_KEYS                       # noqa: E402
@@ -102,7 +102,8 @@ FRAME_COLS = ['file', 'burst', 'i', 't_ms', 'dt_ms', 'time', 'af_mode', 'af_boxe
               'InitialAFPointInServo', 'ImageStabilization', 'Orientation', 'PictureStyle', 'Sharpness',
               'HighISONoiseReduction', 'ServoAFCharacteristics', 'CaseAutoSetting', 'AFTrackingSensitivity',
               'AFAccelDecelTracking', 'AFAreaMode', 'SubjectToDetect', 'EyeDetection', 'WholeAreaTracking',
-              'ContinuousDrive', 'expcomp', 'CanonExposureMode', 'MeteringMode', 'WhiteBalance', 'Quality']
+              'ContinuousDrive', 'expcomp', 'CanonExposureMode', 'MeteringMode', 'WhiteBalance', 'Quality',
+              'mg_p', 'mg_model', 'mg_why', 'raw_gate', 'raw_why']   # merged model (field/rawgate.py score_frames)
 SUBJ_COLS = ['subj_box', *focus_abs.SUBJECT_KEYS]   # subject context (field/subject.py), NaN without the detector
 RATE_COLS += SUBJ_COLS
 FRAME_COLS += SUBJ_COLS + ['s_mode', 'box_backend', 'af_note']   # s_mode: detector mode of the subject features (journal rows);
@@ -239,7 +240,7 @@ def rescore(df):
     if 'box_backend' in df:                     # cpp rows: their own model (field/cppmodel.py) on the lib_* features
         cpp = ((df['box_backend'] == 'cpp') & (df.af_mode == 'single')).to_numpy()
         if cpp.any():
-            cols = [c for c in df.columns if c.startswith(cppmodel.PREFIX) or c.startswith('fa_') or c == 'iso']
+            cols = [c for c in df.columns if c.startswith((cppmodel.PREFIX, 'fa_', 'mg_')) or c == 'iso']
             for i, r in zip(np.nonzero(cpp)[0], df.loc[cpp, cols].to_dict('records')):
                 pb[i] = boxbackend.rescore_row(dict(r, box_backend='cpp'))
     df['fa_p'] = [p for p, _ in pb]
@@ -257,7 +258,7 @@ def source_bands(df, pb_yolo):
     n = len(df)
     single = (df.af_mode == 'single').to_numpy()
     cpp = ((df['box_backend'] == 'cpp').to_numpy() if 'box_backend' in df else np.zeros(n, bool)) & single
-    need = [c for c in df.columns if c.startswith(cppmodel.PREFIX) or c.startswith(('fa_', 'pt_'))
+    need = [c for c in df.columns if c.startswith(cppmodel.PREFIX) or c.startswith(('fa_', 'pt_', 'mg_'))
             or c in ('iso', 'af_mode') or any(c in SRC_COLS[s] for s in SOURCES)]
     recs = df[need].to_dict('records')
     out = {k: ([math.nan] * n, ['nodata'] * n) for k in BAND_KEYS}
@@ -1572,8 +1573,10 @@ class Store:
             for c, v in NOBOX_COLS.items():     # a folder where no frame has an AF box (manual focus, bodies
                 if c not in df.columns:         # that record no AF area) lacks the box feature columns
                     df[c] = v
-            rescore(df)
             fr = B.analyse(df)
+            rawgate.score_frames(fr)            # the merged p needs the burst focus score (es) of B.analyse
+            rescore(fr)                         # bands from the merged p (cpp rows) or the backend's own model
+            B.verdicts(fr)                      # band = fa_band
             bu = B.summarise(fr)
         for c in FRAME_COLS:                        # same keys before and after the first detector result, so
             if c not in fr.columns:                 # that result does not change every frame's output dict
@@ -2222,7 +2225,8 @@ class H(BaseHTTPRequestHandler):
     def merged_of(self, p, s, row):
         """(the library view's headline score, field/libview.merged_view, or None; why it is None): the merged
         model's P(sharp) of the frame's AF box from its scored row (the JPEG features and the burst focus score)
-        and the RAW features (computed once per frame, cached); the same in both decode modes"""
+        and the RAW features the analysis pass stored (field/rawgate.py), else computed once per frame when the
+        noise gate is on and cached; the same in both decode modes and, for cpp rows, equal to the stored mg_p"""
         st = STORE.folders.get(os.path.dirname(p)) or {}
         fr = (st.get('fmap') or {}).get(os.path.basename(p))
         if not fr:
@@ -2230,13 +2234,16 @@ class H(BaseHTTPRequestHandler):
         if fr.get('af_mode') != 'single':
             return None, 'the merged model scores the AF box of single-box frames'
 
-        def make():
-            try:
-                return libview.raw_features(p, row)
-            except libview.Unavailable as e:
-                return dict(error=str(e))
-        rawf, _ = RAWFEAT.get(s, make)
-        m = libview.merged_view(fr, row, None if 'error' in rawf else rawf, rawf.get('error'))
+        rawf, why = rawgate.stored(row)
+        if not (rawf or why):
+            # a row the analysis pass did not gate (another box backend): the noise gate decides, and a computed
+            # set of RAW features is cached per frame
+            def make():
+                f, w = libview.raw_for_view(p, row)
+                return f if f else dict(error=w)
+            got, _ = RAWFEAT.get(s, make)
+            rawf, why = (None, got['error']) if 'error' in got else (got, None)
+        m = libview.merged_view(fr, row, rawf, why)
         return (libview.clean(m), None) if m else (None, 'the frame has no library p (no AF-box features)')
 
     def get_scale(self, path, q):
