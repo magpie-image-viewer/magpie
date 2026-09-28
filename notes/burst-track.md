@@ -1,7 +1,8 @@
 # Burst subject tracking (prototype)
 
-Status: prototype, display only. Nothing it computes is stored in the caches or used by the bands; no
-`CACHE_V` / `MODEL_V` change.
+Status: prototype. Nothing it computes is stored in the rows or caches; no `CACHE_V` / `MODEL_V` change. Since
+t4 a track can be applied to its burst as an overlay (Tracked Bands, see below), which changes what the page
+shows for that burst until it is undone.
 
 ## Goal
 
@@ -170,7 +171,173 @@ coasted five frames, went lost, and took the crow up again at R52_3271, on the c
 for re-acquisition was tried first and rejected: at the 640 px input it missed the small, blurred crow and
 reported bins and grass as birds at confidence up to 0.6.
 
+## Crawl Tracker (tracker version t4, proposed)
+
+Goal: a tracker without a neural network that follows the subject as well as the Detector Tracker, by reusing
+the Region Crawler. It is tracker `crawl` in `field/track.py`, on top of a new library call `sharp_crawl_at`
+(r52-sharplib `src/crawl.cpp`, test `tests/crawl_test.cpp`). `src/subject.cpp` is not changed.
+
+`sharp_crawl_at(rgb, prior mask, box)` runs the seeded Region Crawler (`sharp_subject_rgb_seeded`) on the
+candidate box grown by half its long side, box-averaged to at most 320 px. The seed is the previous frame's
+subject mask (kept at 64 x 64 over its box), stretched over the candidate box and dilated by 0.15 of its long
+side. The result is the largest connected part of the finder's mask that meets the prior: its bounding box,
+the finder's confidence, the area, IoU and cover against the placed prior, the mean colour on the mask and in
+a ring around it, and the mask over its bounding box.
+
+Per frame, on a 1/4-scale colour decode:
+
+1. Candidates, in this order: the Template Tracker's NCC match (1/8 grey, masked template), the peak of a
+   colour back-projection of the subject's and background's colour histograms around the prediction, and the
+   prediction itself.
+2. Each candidate is crawled. A crawl holds the subject when its area lies within 0.6-1.3 of the median of the
+   last 5 good areas (0.33-3.0 when the finder separates it clearly, conf at least 0.3), its long side steps by
+   0.7-1.25 (0.55-1.8), it covers at least 0.4 of the placed prior, its mean Lab colour lies within 25 of the
+   colour model, and the mean colour likelihood hf/(hf+hb) over the mask is at least 0.3.
+3. The first candidate that holds wins (the quality score is conf + IoU - colour distance - aspect change).
+   Its mask re-centres and re-sizes the box; the grey template is updated from the masked pixels only; the
+   colour histograms, the Lab colour and the prior mask are updated from the mask.
+4. No crawl holds: a strong NCC match (at least 0.45, not moving with the background) keeps the box, else the
+   frame is coasted. After two coasted frames only crawls that pass the re-acquisition limits count (cover
+   0.6, IoU 0.5, colour 15, conf 0.3, likelihood 0.5). `out` and `lost` as in the other trackers (5 coasted
+   frames, prediction less than half inside the frame).
+5. After `out` or `lost`: NCC peaks of the last good template and the colour peak in a region that grows with
+   every frame gone are crawled and held to the re-acquisition limits (`reacquired`).
+
+### Test set and protocol
+
+Six bursts, 203 frames: crow (park1 R52_3242..3280), dive (field0925 R52_4151..4173), bldg (R52_6731..6770, a
+crow flying across a building), pigeon (R52_4311..4341), flyer (R52_5525..5556), sparrow (R52_7519..7556).
+There is no human ground truth for tracking. The reference is a chain of YOLO11m-seg detections from the seed
+box through the burst (nearest detection of the same class, confidence at least 0.3); it holds a box on 169
+frames. It uses the same detector as the Detector Tracker, so it favours that tracker: treat the numbers as
+agreement with the detector, not accuracy. A hit is IoU at least 0.5 with the reference box.
+
+| Burst | Ref frames | Crawl hit | Crawl mean IoU | Detector Tracker hit | mean IoU | Template Tracker hit | mean IoU |
+|---|---|---|---|---|---|---|---|
+| crow | 39 | 17 | 0.41 | 35 | 0.89 | 4 | 0.20 |
+| dive | 6 | 6 | 0.85 | 6 | 0.92 | 6 | 0.83 |
+| bldg (R52_6731) | 39 | 28 | 0.63 | 32 | 0.82 | 4 | 0.12 |
+| pigeon | 19 | 8 | 0.39 | 11 | 0.55 | 11 | 0.48 |
+| flyer | 28 | 17 | 0.63 | 17 | 0.62 | 17 | 0.51 |
+| sparrow | 38 | 26 | 0.58 | 38 | 0.99 | 1 | 0.04 |
+| all | 169 | 102 | 0.550 | 139 | 0.814 | 43 | 0.252 |
+
+Crawl minus Detector Tracker hit rate: -0.219, paired burst-bootstrap 95 % CI -0.355 to -0.061 (6 bursts,
+20000 resamples). The Crawl Tracker far outperforms the Template Tracker but does not match the Detector
+Tracker, so it is not the default. It stays opt-in (K).
+
+Where they differ:
+
+- bldg R52_6742..6750: the Crawl Tracker follows the crow across the building (IoU 0.65-0.96 with the
+  reference). The Detector Tracker coasts, its NCC fallback drops to 0.00, it goes `out` and re-acquires only
+  at R52_6751. The Template Tracker goes out from R52_6745. From R52_6761 the crawled mask drifts onto the
+  building and the crow is lost at R52_6766..6770 (IoU 0.11 to 0); those frames get boxes with no measurable
+  band (nodata).
+- crow from about R52_3264: the crow flies low past bins and trunks with a similar dark colour. The crawled
+  mask leaks or shrinks, the tracker coasts, goes lost and does not re-acquire. The Detector Tracker holds.
+- sparrow R52_7520..7524: the crawled mask includes pavement of a colour close to the bird's. The colour
+  likelihood does not separate them (about 0.7 for both), so the likelihood test does not help here.
+- dive: identical `out` handling from R52_4168 (Crawl keeps one extra partial crawl at the bottom edge at
+  R52_4167). v8 of the prototype had a false re-acquisition at R52_4169 (likelihood 0.35, conf 0.18); the
+  re-acquisition limits on conf and likelihood removed it.
+- pigeon: the Crawl Tracker goes out from R52_4324; the Detector Tracker keeps soft or nodata boxes to the end.
+- flyer R52_5537..5540: the Crawl Tracker keeps the bird where the Detector Tracker is out.
+
+Synthetic check (crow burst, R52_3264..3270 replaced by bird-free frames of the dive burst): Detector Tracker
+coasts 3264-3268, lost 3269-3271, re-acquires at 3272. Template Tracker keeps an NCC box on the background
+throughout (false positive). Crawl Tracker coasts 3264-3268, then lost 3269-3280: the out/lost decision is
+right, but it does not take the crow up again. Before the strict-after-two-coasts rule it reported false
+crawls on the empty frames at 3268-3271.
+
+Timing through `POST /api/track` on the scratch viewer after its detector pass had finished (warm decoder,
+another agent's jobs running on the same machine), tracking only, ms per frame:
+
+| Burst | Crawl | Detector Tracker | Template Tracker |
+|---|---|---|---|
+| crow | 91 | 113 | 20 |
+| dive | 110 | 110 | 18 |
+| bldg | 130 | 178 | 37 |
+| pigeon | 605 | 130 | 20 |
+| flyer | 52 | 131 | 17 |
+| sparrow | 150 | 201 | 21 |
+
+The pigeon outlier is the re-acquisition search on 18 `out` frames: every frame gone crawls up to 6 NCC peaks, then the colour peak,
+in a growing region. Capping the peaks crawled per frame is the obvious fix. Measuring the tracked boxes adds
+up to about 50 ms per frame (nothing when the measurements are cached).
+
+## Tracked Bands (proposed)
+
+The user's goal is to mark the subject, track it through the burst and re-run the AF analysis on it. `U` in
+the page (`POST /api/track/apply {p, box, tracker}`) applies the shown track to its burst:
+
+- Each frame's band, P(sharp) and rank come from the tracked box measured like the AF box (the merged p of
+  `measure`). Frames without a tracked box (`out`, `lost`) get *no subject*. Burst Ranking reruns on those
+  values (p minus a penalty for wrongpart, highest first), and the burst's best frame and band counts follow.
+- The overlay is stored per folder and burst in `tracked.json` in the state folder. The rows, the caches and
+  the ratings are not touched. `GET /api/tracked?d=` lists the overlays; Shift+U (`POST /api/track/undo {d,
+  burst}`) removes one.
+- The page applies the overlay after its normal band projection, in every rating mode and source. Thumbnails
+  show a magenta T next to the band; the AF panel says "tracked · <tracker>"; the HUD and the burst header
+  say the bands come from the applied track.
+
+Headless check (scratch viewer on 127.0.0.1, scratch state, symlinked frames, headless Chrome): applying the
+Crawl Tracker on bldg marked all 40 frames tracked (36 with a band badge; 4 nodata), R52_6731 showed "soft ·
+tracked · Crawl Tracker" at p 0.16 instead of the AF box's unsure 0.60; Shift+U restored the AF-box bands
+with no page errors.
+
+Frames whose band changes against the AF-box band (camera's AF box, merged p, detector pass complete), per
+tracker. "Moved" means both have a focus band and they differ:
+
+| Burst | Frames | Crawl: moved / no box / tracked no band | Detector Tracker | Template Tracker |
+|---|---|---|---|---|
+| crow | 39 | 15 / 0 / 0 | 11 / 0 / 0 | 17 / 0 / 0 |
+| dive | 23 | 12 / 6 / 0 | 7 / 7 / 1 | 9 / 7 / 0 |
+| bldg (R52_6731) | 40 | 16 / 0 / 4 | 13 / 3 / 4 | 8 / 26 / 1 |
+| pigeon | 31 | 5 / 18 / 0 | 7 / 0 / 9 | 8 / 0 / 10 |
+| flyer | 32 | 21 / 0 / 1 | 16 / 4 / 7 | 20 / 0 / 3 |
+| sparrow | 38 | 19 / 0 / 0 | 18 / 0 / 0 | 3 / 32 / 0 |
+
+bldg with the Crawl Tracker, frame: AF band (p, share of the AF box on the subject) to tracked band (p):
+
+- R52_6731 unsure (0.60, 47 % on the crow) to soft (0.16); R52_6742 unsure (0.58) to soft (0.27); R52_6736,
+  6740, 6745 likely to unsure; R52_6753 sharp to likely; R52_6759 likely to unsure.
+- R52_6737, 6756, 6758, 6761, 6763 unsure to likely; R52_6764 likely to sharp. At R52_6758, 6763, 6764 the AF
+  box lies 0-5 % on the crow: the camera measured the building.
+- R52_6766 sharp to unsure and R52_6767..6770 likely/sharp to nodata: the Crawl Tracker has lost the crow
+  there (drift onto the building), so these changes are tracker errors, not focus findings.
+
+Many "moved" frames elsewhere have the AF box fully on the subject (share 1.0) with an IoU of 0.02-0.3 between
+the AF box and the tracked box: the tracked box is the whole bird, the AF box a small part of it, so the band
+of the whole subject differs from the band of the focus point. The Detector and Crawl Trackers agree on the
+tracked band on 123 of 203 frames; most disagreements are frames where one of them is out, lost or drifted.
+
+### What carries over to the per-frame Camera source
+
+The Camera source runs the Region Crawler from the camera's AF box on each frame independently. From this work:
+
+- Seeding from the previous frame's subject: when the AF box drifts off the subject (bldg R52_6758, 6763, 6764: AF
+  box 0-5 % on the crow), the previous frame's subject mask, placed at the constant-velocity prediction and
+  dilated, is a better seed than the AF box. `sharp_crawl_at` with a prior does this; the Camera pass could
+  keep the previous frame of the burst's mask and crawl both from the AF box and from the prediction, and keep
+  the crawl that passes the tests below.
+- Masks that stay off the background: take only the connected part of the finder's mask that meets the seed,
+  and reject a crawl whose area jumps against the burst's running median (0.6-1.3), whose long side steps by
+  more than 0.7-1.25, or whose mean Lab colour moves more than 25 from the subject's colour. On bldg these
+  limits held the crow across a textured building for 9 frames where the detector lost it. They do not stop a
+  leak onto background of the subject's own colour (sparrow on pavement, crow near bins).
+- A no-NN "no subject here" test: a crawl counts as the subject only when the finder separates it (conf at
+  least 0.3), its mask covers at least 0.6 of the placed prior with IoU at least 0.5, and the mean colour
+  likelihood of the subject's colour histograms against the background's over the mask is at least 0.5. On the
+  synthetic check this rejected all 7 bird-free frames. It needs a colour model from an earlier frame of the
+  burst, so it applies from the second frame of a burst on.
+
 ## Open points
+
+- Crawl Tracker: re-acquisition after a long loss (crow synthetic, crow 3264 on), leaks onto background of the
+  subject's colour (sparrow pavement), end-of-burst drift (bldg 6761 on), the re-acquisition cost on long `out`
+  runs (pigeon). A Defocus Map cue (a separate spike) could help tell a sharp subject from a soft background.
+- The reference chain uses the Detector Tracker's detector. A hand-drawn box set on a few bursts would give an
+  unbiased comparison.
 
 - The test used one burst only. The next check is a set of bursts with a subject crossing others (flocks,
   people) and long occlusions.
