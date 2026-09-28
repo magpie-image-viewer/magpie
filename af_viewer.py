@@ -55,9 +55,9 @@ With ROOT given, the server binds to 0.0.0.0 by default, which makes the files u
 readable from the whole LAN; use --host 127.0.0.1 to keep it local. Without ROOT (folders are picked in the
 page) it binds to 127.0.0.1 unless --host says otherwise.
 """
-import argparse, base64, csv, glob, hashlib, io, json, math, os, signal, socket, struct, sys, threading, time, traceback, warnings
+import argparse, base64, csv, glob, hashlib, io, json, math, os, signal, socket, sys, threading, time, traceback, warnings
 from collections import OrderedDict, deque
-from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, ThreadPoolExecutor, wait as futures_wait
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
 import re, shutil, subprocess
@@ -80,9 +80,7 @@ from field import boxbackend, burst as B, cppmodel, cr3, cr3compat, engines, foc
 from field import blurscale                                 # noqa: E402
 from field import denoise, libview, rawcrop, rawgate        # noqa: E402
 from field import lensfloor                                  # noqa: E402
-from field import parts                                     # noqa: E402
-from field import subject_cpu                               # noqa: E402
-from field.subject_cpu import SM_KEYS                       # noqa: E402
+from field import subject, subject_cpu                       # noqa: E402
 
 EXT = ('.cr3', '.jpg', '.jpeg')
 CACHE_DIR = os.path.join(HERE, 'field', '_viewer')
@@ -109,7 +107,7 @@ FRAME_COLS = ['file', 'burst', 'i', 't_ms', 'dt_ms', 'time', 'af_mode', 'af_boxe
               'mg_p', 'mg_model', 'mg_why', 'raw_gate', 'raw_why']   # merged model (field/rawgate.py score_frames)
 SUBJ_COLS = ['subj_box', *focus_abs.SUBJECT_KEYS]   # subject context (field/subject.py), NaN without the detector
 RATE_COLS += SUBJ_COLS
-FRAME_COLS += SUBJ_COLS + ['s_mode', 'box_backend', 'af_note']   # s_mode: detector mode of the subject features (journal rows);
+FRAME_COLS += SUBJ_COLS + ['s_mode', 'box_backend', 'af_note']   # s_mode: detector mode of the subject features (the detector mode of the subject NN);
                                                       # box_backend: field/boxbackend.py backend of the box features
 # box feature columns that burst.analyse / rescore read and a frame without an AF box does not have: added (empty)
 # only when no frame of the folder has them
@@ -119,14 +117,12 @@ NOBOX_COLS = dict(mbox='', **{k: np.nan for k in ('box_es25', 'box_es40', 'box_e
 LIB_COLS = [cppmodel.PREFIX + k for k in ('es_c50', 'es_n50', 'tiles_c', 'tiles_total', 'ob_med', 'ob_q25', 'ob_n',
                                           'noise_ref', 'tx_ok', 'p_tex')]
 FRAME_COLS += LIB_COLS
-# subject sources (notes/superpowers/specs/2026-09-26-subject-mode-design.md): every source's AF-box-mode subject
-# features and Subject-mode features (journal and cache rows), the columns the page reads per source (subject
-# box, confidence, box offset, sharpest zone, qualifying tiles), and the nine bands (cppmodel.BAND_KEYS)
+# subject source (YOLO11m-seg mask of the selected subject; the burst tracker fills it, never the first pass): the
+# columns the page reads (subject box, confidence, box offset, sharpest zone, qualifying tiles) and the three
+# bands (cppmodel.BAND_KEYS). Frame rows of the first pass carry NaN in all of them.
 SOURCES = focus_abs.SOURCES
-SRC_COLS = {s: list(focus_abs.src_cols(s).values()) + list(focus_abs.sm_cols(s).values())
-            + (['hs_fallback', 'hs_fconf'] if s == 'hybrid' else []) for s in SOURCES}
-SRC_V = frame.source_versions()
-SRC_NAME = {'camera': 'Camera', 'yolo': 'YOLO', 'hybrid': 'Hybrid'}
+SRC_COLS = {s: list(focus_abs.src_cols(s).values()) + list(focus_abs.sm_cols(s).values()) for s in SOURCES}
+SRC_NAME = {'yolo': 'YOLO'}
 PAGE_SRC_COLS = []
 for _s in SOURCES:
     _c, _m = focus_abs.src_cols(_s), focus_abs.sm_cols(_s)
@@ -134,59 +130,17 @@ for _s in SOURCES:
                       _m['sm_rej'], _m['sm_tiles_rej'], _m['sm_tiles_meas']]
 PAGE_SRC_COLS = [c for c in dict.fromkeys(PAGE_SRC_COLS) if c not in FRAME_COLS]
 FRAME_COLS += PAGE_SRC_COLS
-# subject parts (field/parts.py): eye, head, upper body, body of the YOLO subject, measured in the detector pass;
-# 'parts' is not a subject source: its version is src_v['parts'] (frame.parts_version), pt_coco the COCO class
-PT_COLS = list(parts.COLS) + ['pt_coco']
-PARTS_VER = frame.parts_version()
 
 
 def set_occ_reject(on):
-    """switch the Subject mode's occluder tile rejection (subject_cpu.REJECT) in this process; the source and
-    parts versions carry it, so the rows measured with the other setting are out of date"""
-    global SRC_V, PARTS_VER
+    """switch the Subject mode's occluder tile rejection (subject_cpu.REJECT) in this process; the burst
+    tracker's subject measurement carries it in its version"""
     subject_cpu.REJECT = bool(on)
-    SRC_V, PARTS_VER = frame.source_versions(), frame.parts_version()
 
 
-def refresh_src_v():
-    """recompute the source and parts versions (they carry the detector and pose model files, field/engines.py)"""
-    global SRC_V, PARTS_VER
-    SRC_V, PARTS_VER = frame.source_versions(), frame.parts_version()
-
-
-def set_defocus_cue(on):
-    """switch the Defocus Cue of the Camera finder (subject_cpu.DEFOCUS_CUE) in this process; the source and
-    parts versions carry it (camera_version), so the rows found with the other setting are out of date"""
-    global SRC_V, PARTS_VER
-    subject_cpu.DEFOCUS_CUE = bool(on)
-    SRC_V, PARTS_VER = frame.source_versions(), frame.parts_version()
-
-
-FRAME_COLS += [c for c in PT_COLS if c not in FRAME_COLS]
 BAND_KEYS = cppmodel.BAND_KEYS
-# ratings snapshot: the active mode and source, the nine bands, and the other sources' features (appended last)
-RATE_SRC_COLS = [c for s in ('camera', 'hybrid') for c in SRC_COLS[s]] + list(focus_abs.sm_cols('yolo').values())
-# the neural-network outputs of a row: the YOLO and Hybrid sources (the YOLO11-seg detector) and the subject parts
-# (pose models). With the detector turned off (--detector off, R52_DETECTOR=off) or the Neural networks setting off
-# they are hidden (hide_nn): the journal keeps them, but no band, view or rating snapshot uses them
-NN_SOURCES = ('yolo', 'hybrid')
-NN_COLS = list(dict.fromkeys(SUBJ_COLS + SRC_COLS['yolo'] + SRC_COLS['hybrid']))
-
-
-def hide_nn(r):
-    """blank the neural-network outputs of row r in place (NN_COLS, the parts, s_mode, and the YOLO / Hybrid /
-    parts entries of sources, masks, src_v and ms; the dicts and lists are replaced, not changed) -> r"""
-    for k in NN_COLS:
-        r[k] = '' if k in ('subj_box', 'hs_box') or k.endswith(('sm_zone', 'sm_rej')) else np.nan
-    for k in PT_COLS:
-        r[k] = '' if k in parts.TEXT_COLS else np.nan
-    r['s_mode'] = None
-    if isinstance(r.get('sources'), list):
-        r['sources'] = [x for x in r['sources'] if x not in NN_SOURCES]
-    for k in ('masks', 'src_v', 'ms'):
-        if isinstance(r.get(k), dict):
-            r[k] = {x: v for x, v in r[k].items() if x not in NN_SOURCES + ('parts',)}
-    return r
+# ratings snapshot: the active mode and source, the three bands, and the Subject-mode features (appended last)
+RATE_SRC_COLS = list(focus_abs.sm_cols('yolo').values())
 
 
 RATE_COLS_SUBJECT = ['mode', 'source'] + [f'{x}_{k}' for k in BAND_KEYS for x in ('band', 'p')] + RATE_SRC_COLS
@@ -204,11 +158,8 @@ CULL_COLS = ['time', 'path', 'dest', 'status']
 CULL_MARGIN = 256 * 1024 * 1024         # free space kept on the destination drive after a copy
 CULL_RECENT = 20                        # copy folders kept in the C dialog's list (config.json cull_recent)
 
-# background detector pass: results are appended to this journal (JSON lines, last line per cache key wins)
-JOURNAL_PATH = os.path.join(CACHE_DIR, 'subject.jsonl')
 TRACKED_PATH = os.path.join(CACHE_DIR, 'tracked.json')   # burst tracks applied to their bursts (POST /api/track/apply)
 SCORE_EVERY = 2.0                       # s between burst re-scorings of a folder while its frames change
-SCORE_DUTY = 4.0                        # during pass B, wait at least this many times the last scoring's duration
 SAVE_EVERY = 60.0                       # s between cache saves during a long box-only pass
 
 # rating scale v2: what the blur-scale panel showed with each rating (field/blurscale.py snapshot), appended
@@ -225,14 +176,13 @@ RATE_COLS += [c for c in RATE_COLS_SUBJECT if c not in RATE_COLS]
 
 
 def set_state_dir(d):
-    """put the viewer's own files (cache, detector journal, config, culls, default ratings) in folder d"""
-    global CACHE_DIR, CACHE_PATH, RATINGS_PATH, CONFIG_PATH, CULLS_PATH, JOURNAL_PATH, TRACKED_PATH
+    """put the viewer's own files (cache, config, culls, default ratings) in folder d"""
+    global CACHE_DIR, CACHE_PATH, RATINGS_PATH, CONFIG_PATH, CULLS_PATH, TRACKED_PATH
     CACHE_DIR = os.path.abspath(d)
     CACHE_PATH = os.path.join(CACHE_DIR, 'cache.json')
     RATINGS_PATH = os.path.join(CACHE_DIR, 'ratings_user.csv')
     CONFIG_PATH = os.path.join(CACHE_DIR, 'config.json')
     CULLS_PATH = os.path.join(CACHE_DIR, 'culls.csv')
-    JOURNAL_PATH = os.path.join(CACHE_DIR, 'subject.jsonl')
     TRACKED_PATH = os.path.join(CACHE_DIR, 'tracked.json')
 
 
@@ -291,47 +241,33 @@ def rescore(df):
 
 
 def source_bands(df, pb_yolo):
-    """the nine bands (cppmodel.BAND_KEYS) as columns p_<key> / b_<key>: the AF-box mode per source (YOLO: the
-    band rescore just computed; Camera / Hybrid: the same rule with their own subject columns and p_bird
-    coefficients, cppmodel.P_COEF_SRC), the Subject mode per source (cppmodel.classify_subject) and the
-    AF+Subject mode per source (cppmodel.combine, whose case goes to c_mix.<source>). A source the row does not
-    carry gets the box-only band in the AF-box and AF+Subject modes and nodata in the Subject mode; frames
-    without a single AF box get nodata in all three."""
+    """the three bands (cppmodel.BAND_KEYS) as columns p_<key> / b_<key>: the AF-box mode (the band rescore just
+    computed), the Subject mode (cppmodel.classify_subject) and the AF+Subject mode (cppmodel.combine, whose
+    case goes to c_mix.yolo). Rows without subject columns (the first pass, a burst with no selected subject)
+    get the box-only band in the AF-box and AF+Subject modes and nodata in the Subject mode; frames without a
+    single AF box get nodata in all three."""
     n = len(df)
     single = (df.af_mode == 'single').to_numpy()
     cpp = ((df['box_backend'] == 'cpp').to_numpy() if 'box_backend' in df else np.zeros(n, bool)) & single
-    need = [c for c in df.columns if c.startswith(cppmodel.PREFIX) or c.startswith(('fa_', 'pt_', 'mg_'))
-            or c in ('iso', 'af_mode') or any(c in SRC_COLS[s] for s in SOURCES)]
+    need = [c for c in df.columns if c.startswith(cppmodel.PREFIX) or c.startswith(('fa_', 'mg_'))
+            or c in ('iso', 'af_mode') or c in SRC_COLS['yolo']]
     recs = df[need].to_dict('records')
     out = {k: ([math.nan] * n, ['nodata'] * n) for k in BAND_KEYS}
     out['box.yolo'] = ([p for p, _ in pb_yolo], [b for _, b in pb_yolo])
-    case = {s: [''] * n for s in SOURCES}
+    case = [''] * n
     for i, r in enumerate(recs):
         if not single[i]:
             continue
         box = cppmodel.box_band(r) if cpp[i] else None     # the AF box alone, for the AF+Subject mode
-        for src in SOURCES:
-            if src != 'yolo':
-                if cpp[i]:
-                    pb = cppmodel.classify_row(r, src)
-                else:
-                    v = cppmodel.src_row(r, src)
-                    num = lambda k, d=math.nan: fnum(v.get(k)) if math.isfinite(fnum(v.get(k))) else d
-                    pb = focus_abs.classify(num('fa_tile75'), num('fa_tiles'), num('fa_hf'), num('iso'), num('fa_ob'),
-                                            num('fa_obn', 0), num('fa_s_bb'), num('fa_s_bbn', 0), num('fa_s_cov'),
-                                            num('fa_s_ob25'), num('fa_s_bf25'), num('fa_s_conf'),
-                                            coef=cppmodel.P_COEF_SRC.get(src))
-                out['box.' + src][0][i], out['box.' + src][1][i] = pb
-            out['sub.' + src][0][i], out['sub.' + src][1][i] = cppmodel.classify_subject(r, src)
-            bx = box or (out['box.' + src][0][i], out['box.' + src][1][i])
-            m = cppmodel.combine(r, bx, (out['sub.' + src][0][i], out['sub.' + src][1][i]), src,
-                                 (out['box.' + src][0][i], out['box.' + src][1][i]))
-            out['mix.' + src][0][i], out['mix.' + src][1][i], case[src][i] = m
+        out['sub.yolo'][0][i], out['sub.yolo'][1][i] = cppmodel.classify_subject(r, 'yolo')
+        bx = box or (out['box.yolo'][0][i], out['box.yolo'][1][i])
+        m = cppmodel.combine(r, bx, (out['sub.yolo'][0][i], out['sub.yolo'][1][i]), 'yolo',
+                             (out['box.yolo'][0][i], out['box.yolo'][1][i]))
+        out['mix.yolo'][0][i], out['mix.yolo'][1][i], case[i] = m
     for k, (P, Bd) in out.items():
         df['p_' + k] = P
         df['b_' + k] = Bd
-    for src, c in case.items():
-        df['c_mix.' + src] = c
+    df['c_mix.yolo'] = case
 
 
 def fnum(v):
@@ -339,116 +275,6 @@ def fnum(v):
         return float(v)
     except (TypeError, ValueError):
         return math.nan
-
-
-def entry_sources(e):
-    """subject sources a journal entry or cache row carries: its sources list; a row from before the subject
-    sources (YOLO features only, no list) carries YOLO when the detector ran on it"""
-    v = e.get('sources')
-    if isinstance(v, list):
-        return [x for x in SOURCES if x in v]
-    return ['yolo'] if math.isfinite(fnum(e.get('fa_s_conf'))) else []
-
-
-def merge_entry(old, e):
-    """journal entry e over the earlier entry old of the same sig: later values win per key; the sources
-    list, src_v and masks merge, so a Camera-only result and a later YOLO + Hybrid result add up"""
-    if not old:
-        return dict(e)
-    so, se = entry_sources(old), entry_sources(e)
-    out = dict(old)
-    for k, v in e.items():
-        if k in ('src_v', 'masks', 'ms') and isinstance(v, dict):
-            out[k] = {**(old.get(k) if isinstance(old.get(k), dict) else {}), **v}
-        elif k != 'sources':
-            out[k] = v
-    out['sources'] = [x for x in SOURCES if x in so or x in se]
-    return out
-
-
-def det_complete(r, mode, src='yolo'):
-    """row r already has the features of subject source src in their current version (SRC_V: the finder,
-    the detector model and the Subject-mode features), and for YOLO and Hybrid from a detector run that mode
-    `mode` accepts (s_mode 'exact', or any when mode is 'fast'). Rows from before the subject sources have
-    no src_v: their YOLO features lack the Subject mode, so every source counts as missing.
-    src 'parts': the subject parts in their current version (PARTS_VER)."""
-    if src == 'parts':
-        return (r.get('src_v') or {}).get('parts') == PARTS_VER
-    if (r.get('src_v') or {}).get(src) != SRC_V[src]:
-        return False
-    if src == 'camera':
-        return True
-    m = r.get('s_mode')
-    return m == 'exact' or (mode == 'fast' and bool(m))
-
-
-def apply_det(r, e):
-    """put the subject features of journal entry e into frame row r: every source e carries (an entry from
-    before the subject sources: the YOLO columns), with the masks, src_v and the detector mode"""
-    srcs = entry_sources(e)
-    cols = [c for x in srcs for c in SRC_COLS[x]] if isinstance(e.get('sources'), list) else SUBJ_COLS
-    for k in cols:
-        v = e.get(k)
-        if k in ('subj_box', 'cs_box', 'hs_box') or k.endswith(('sm_zone', 'sm_rej')):
-            r[k] = v if isinstance(v, str) else ''
-        else:
-            r[k] = np.nan if v is None or v == '' else v
-    if 'mode' in e:
-        r['s_mode'] = e.get('mode')
-    if isinstance(e.get('sources'), list):
-        r['sources'] = [x for x in SOURCES if x in srcs or x in (r.get('sources') or [])]
-        r['src_v'] = {**(r.get('src_v') or {}), **(e.get('src_v') or {})}
-        r['masks'] = {**(r.get('masks') or {}), **(e.get('masks') or {})}
-    if 'parts' in (e.get('src_v') or {}):
-        for k in PT_COLS:
-            v = e.get(k)
-            r[k] = (v if isinstance(v, str) else '') if k in parts.TEXT_COLS else (np.nan if v is None or v == '' else v)
-
-
-class Journal:
-    """detector results as append-only JSON lines (sig, mode, backend, s_model, subject features); the lines of
-    a sig merge in order (merge_entry: later values win, the sources add up). The viewer applies it over the seed caches on start, so a result survives restarts and is
-    never shadowed by a seed row (field/park1/cache.json sorts after field/_viewer/cache.json)."""
-
-    def __init__(self, path):
-        self.path, self.lock, self.cur, self.fh = path, threading.Lock(), {}, None
-        self.bad, self.unflushed, self.t_flush = 0, 0, time.time()
-        if os.path.exists(path):
-            with open(path, 'rb') as f:
-                for line in f:
-                    try:
-                        e = json.loads(line)
-                    except ValueError:              # a partial last line after a crash
-                        self.bad += bool(line.strip())
-                        continue
-                    if isinstance(e, dict) and isinstance(e.get('sig'), str):
-                        self.cur[e['sig']] = merge_entry(self.cur.get(e['sig']), e)
-
-    def add(self, e):
-        line = (json.dumps(clean(e), allow_nan=False) + '\n').encode()
-        with self.lock:
-            if self.fh is None:
-                os.makedirs(os.path.dirname(self.path), exist_ok=True)
-                self.fh = open(self.path, 'a+b')
-                self.fh.seek(0, 2)
-                if self.fh.tell():                  # start on a fresh line after a partial one
-                    self.fh.seek(-1, 2)
-                    if self.fh.read(1) != b'\n':
-                        self.fh.write(b'\n')
-            self.fh.write(line)
-            self.cur[e['sig']] = merge_entry(self.cur.get(e['sig']), e)
-            self.unflushed += 1
-            if self.unflushed >= 50 or time.time() - self.t_flush > 5:
-                self._flush()
-
-    def flush(self):
-        with self.lock:
-            self._flush()
-
-    def _flush(self):
-        if self.fh and self.unflushed:
-            self.fh.flush()
-        self.unflushed, self.t_flush = 0, time.time()
 
 
 class Ratings:
@@ -1194,14 +1020,12 @@ class LRU:
 class Store:
     """cache of frame.analyse rows + per-folder burst analysis.
 
-    A folder is analysed in two passes. Pass A (box only, about 40 ms per frame on 14 workers) streams: the
-    frames analysed so far are re-scored every SCORE_EVERY s and reach the page as deltas (rev). Pass B runs the
-    subject detector in the background (det_jobs workers, one shared ncnn GPU session when available), starting
-    at the frame the page shows (POST /api/cursor) and moving forward; each result goes to the journal and
-    upgrades that frame's band in place."""
+    A folder is analysed in one pass: the box-only analysis (about 40 ms per frame on 14 workers) streams, the
+    frames analysed so far are re-scored every SCORE_EVERY s and reach the page as deltas (rev). There is no
+    subject stage in it: the subject networks run only when the user selects a subject in a burst (POST
+    /api/track), for that burst's frames alone (track_burst)."""
 
-    def __init__(self, roots, jobs, det_jobs=0, det_mode='exact', box=None, det_off='', nn_on=True, det_arg=None,
-                 forced=''):
+    def __init__(self, roots, jobs, det_mode='exact', box=None, det_off='', nn_on=True, forced=''):
         # lexical (abspath) roots: the cache keys use abspath, and symlinks placed inside a root are followed
         self.roots = list(dict.fromkeys(os.path.abspath(r) for r in roots))
         self.jobs = jobs
@@ -1211,127 +1035,74 @@ class Store:
         self.folders = {}                   # dir -> state dict
         self.pool = None
         self.save_lock = threading.Lock()
-        self.det_jobs, self.det_mode, self.det_backend = det_jobs, det_mode, ''
-        self.det_off = det_off                  # why the detector pass is off ('' when it runs): 'disabled' (--detector
-                                                # off: box-only bands, stored subject features ignored), 'nojobs'
-                                                # (--det-jobs 0: stored results still used), 'unavailable', 'nn'
-                                                # (the Neural networks setting is off: as 'disabled', but switchable),
-                                                # 'starting' (switched on, the detector is being opened)
-        # the Neural networks setting (config.json neural_networks, POST /api/nn); forced: why the detector is
+        self.det_mode = det_mode
+        self.det_off = det_off                  # why the subject networks cannot run ('' when they can): 'disabled'
+                                                # (--detector off, R52_DETECTOR=off, R52_SUBJECT=0), 'unavailable'
+                                                # (no onnxruntime / ncnn or no model file), 'nn' (the Neural networks
+                                                # setting is off: switchable)
+        # the Neural networks setting (config.json neural_networks, POST /api/nn); forced: why the networks are
         # off whatever the setting says (--detector off, R52_DETECTOR=off, R52_SUBJECT=0), '' when it is not
-        self.nn_on, self.det_arg, self.nn_forced = bool(nn_on), det_arg, forced if det_off == 'disabled' else ''
-        self.det_gen = 0                        # bumped by every switch: detector results of an older one are dropped
-        self.det_start_lock = threading.Lock()  # one detector start or stop at a time (_det_start, _det_stop)
-        self.det_late = False                   # the detector was opened after the first worker pool (spawn its pool)
+        self.nn_on, self.nn_forced = bool(nn_on), forced if det_off == 'disabled' else ''
         self.eng_forced = {}                    # settings an environment variable forces: id -> 'NAME=value' (main)
         self.box = box or boxbackend.resolve('numpy')     # the box backend (boxbackend.resolve's dict)
         self.refreshing = set()                 # sigs being re-analysed with the active box backend
-        self.det_pool, self.det_event, self.det_target, self.opened = None, threading.Event(), None, []
-        self.closing = False                # set at exit: the detector loop stops submitting
-        # subject sources: Camera runs on the CPU (box worker pool) whenever libsharp has the Subject-mode calls;
-        # YOLO and Hybrid run in the detector pool; src_why: why a source cannot run in this viewer
-        self.cam_ok = subject_cpu.available()
-        self._sources_setup()
-        # subject parts: in the detector pool with YOLO (or after it, from the stored YOLO result). Experimental,
-        # so off until switched on in the settings page (config.json parts_experimental, POST /api/parts)
-        self.parts_on = bool(load_config().get('parts_experimental', False))
+        self.closing = False                # set at exit
         # occluder tile rejection in the Subject mode: experimental, so off until switched on in the settings page
         # (config.json occluder_reject, POST /api/occluder)
         set_occ_reject(bool(load_config().get('occluder_reject', False)))
-        # Defocus Cue in the Camera finder: off unless R52_DEFOCUS_CUE=1 (subject_cpu.DEFOCUS_CUE); the settings
-        # page switch (config.json defocus_cue, POST /api/defocus_cue) wins once set
-        set_defocus_cue(bool(load_config().get('defocus_cue', subject_cpu.DEFOCUS_CUE)))
-        self.cam_pool_jobs = 2 * jobs
         t0 = time.time()
         cache, own, nseeds = self._seed_rows(self.roots)
         self.cache.update(cache)
         self.own.update(own)
         print(f'cache: {len(self.cache)} rows under the roots from {nseeds} files '
               f'({time.time() - t0:.1f} s)', file=sys.stderr)
-        self.journal = Journal(JOURNAL_PATH)
-        n = self._apply_journal(self.cache)
-        print(f'detector journal: {len(self.journal.cur)} results, {n} under the roots'
-              f"{f', {self.journal.bad} unreadable lines skipped' if self.journal.bad else ''} ({JOURNAL_PATH})",
-              file=sys.stderr)
         threading.Thread(target=self._score_loop, daemon=True).start()
-        threading.Thread(target=self._det_loop, daemon=True).start()     # idle until there is work
-
-    def _sources_setup(self):
-        """src_why (why a subject source cannot run in this viewer) and the parts stage's can / why, from the
-        library and the detector state (det_off, det_jobs)"""
-        det_why = {'disabled': 'detector turned off (' + (self.nn_forced or '--detector off') + ')',
-                   'nojobs': 'detector pass off (--det-jobs 0)',
-                   'unavailable': 'no detector in this Python (start the viewer with the detector venv)',
-                   'nn': 'neural networks are off (Settings)',
-                   'starting': 'the detector is starting'}.get(self.det_off, '')
-        why = {}
-        if not self.cam_ok:
-            why['camera'] = 'libsharp without the Subject-mode calls: ' + (subject_cpu.library_status() or 'not found')
-        if self.det_off or not self.det_jobs:
-            why['yolo'] = det_why or 'detector pass off'
-        if 'yolo' in why or 'camera' in why:
-            why['hybrid'] = why.get('yolo') or why['camera']
-        self.src_why = why
-        self.parts_can = 'yolo' not in why and parts.can_run()
-        self.parts_why = ('' if self.parts_can else 'needs the YOLO detector: ' + why['yolo']
-                          if 'yolo' in why else parts.why_not())
 
     @property
     def nn_hide(self):
-        """the neural-network outputs are hidden (hide_nn): the detector is turned off or the setting is off"""
-        return self.det_off == 'disabled' or not self.nn_on
-
-    def view_row(self, r):
-        """cache row r as the page, the library view and the rating snapshots may see it: a copy with the
-        neural-network outputs blanked while they are hidden, else r itself"""
-        if r is None or not self.nn_hide:
-            return r
-        return hide_nn(dict(r))
+        """the subject networks cannot be used: turned off (--detector off, the setting) or not installed"""
+        return bool(self.det_off) or not self.nn_on
 
     def nn_loaded(self):
-        """this viewer holds a neural-network model or a process that may hold one: the detector worker pool,
-        a shared GPU session (field/det_backend), or the probe session of this process (field/subject)"""
-        sub, dbk = sys.modules.get('field.subject'), sys.modules.get('field.det_backend')
-        return bool(self.det_pool is not None or (dbk is not None and dbk._SERVED)
-                    or (sub is not None and (sub._sess is not None or sub._sess1 is not None)))
-
-    def dfx_state(self):
-        """the Defocus Cue for the page: on (the setting), live (in use: the library has it), why (when not)"""
-        from field import defocus
-        live = subject_cpu.cue_live()
-        return dict(on=subject_cpu.DEFOCUS_CUE, live=live, why='' if live or not subject_cpu.DEFOCUS_CUE
-                    else defocus.library_status() or 'unknown')
+        """this process holds a subject-network session (field/subject)"""
+        sub = sys.modules.get('field.subject')
+        return bool(sub is not None and (sub._sess is not None or sub._sess1 is not None))
 
     def nn_state(self):
         """the Neural networks setting for /api/folder and /api/status: on (in effect), setting (the saved
-        switch), forced (why the detector is off whatever the setting, '' when switchable), state (det_off),
+        switch), forced (why the networks are off whatever the setting, '' when switchable), state (det_off),
         loaded (nn_loaded)"""
         return dict(on=not self.nn_hide, setting=self.nn_on, forced=self.nn_forced, state=self.det_off,
                     loaded=self.nn_loaded())
 
+    @staticmethod
+    def free_session():
+        """drop this process's subject-network session (field/subject), and the shared GPU session if one runs"""
+        dbk, sub = sys.modules.get('field.det_backend'), sys.modules.get('field.subject')
+        if dbk is not None:
+            dbk.stop_serving()
+        if sub is not None:
+            sub._sess = sub._sess1 = None
+            sub._failed = False
+            sub._info.clear()
+        import gc
+        gc.collect()
+
     def set_nn(self, on):
-        """switch the Neural networks setting (kept in config.json). Off: the detector pass stops at once (its
-        pool is shut down and its workers ended, the shared GPU session and the probe session freed), the YOLO /
-        Hybrid / parts results are hidden and every analysed folder is re-scored without them; the Camera source
-        keeps running. On: the detector is opened again in the background (as at the start) and its pass resumes
-        where results are missing. --detector off / R52_DETECTOR=off / R52_SUBJECT=0 win: the switch is then only
-        saved. -> error text or ''"""
+        """switch the Neural networks setting (kept in config.json). Off: the session is freed and the subject
+        selection (T) works with the Template Tracker and a box only. On: nothing is opened until the next
+        subject selection needs a network. --detector off / R52_DETECTOR=off / R52_SUBJECT=0 win: the switch is
+        then only saved. -> error text or ''"""
         on = bool(on)
         with self.lock:
             self.nn_on = on
             update_config(neural_networks=on)
             if self.det_off == 'disabled':
                 return ''
-            self.det_gen += 1
-            gen = self.det_gen
             if not on:
-                if self.det_off != 'nn':
-                    self.det_off = 'nn'
-                    threading.Thread(target=self._det_stop, args=(gen,), daemon=True).start()
-            elif self.det_off == 'nn':
-                self.det_off = 'starting'
-                threading.Thread(target=self._det_start, args=(gen,), daemon=True).start()
-            self._sources_changed()
+                self.free_session()
+            elif self.det_off == 'unavailable':
+                self.det_off = '' if subject.installed() else 'unavailable'
         return ''
 
     # ---- model and backend selections (Settings dropdowns, field/engines.py) ----
@@ -1349,8 +1120,7 @@ class Store:
         if 'classic' not in ok:
             why['classic'] = 'the sharpness library is not available'
         inert = {}
-        off = {'nn': 'the neural networks are off', 'disabled': 'the detector is turned off',
-               'nojobs': 'the detector pass is off (--det-jobs 0)'}.get(self.det_off)
+        off = {'nn': 'the neural networks are off', 'disabled': 'the detector is turned off'}.get(self.det_off)
         if off:
             for k in engines.DET_RESTART:
                 inert[k] = off
@@ -1360,15 +1130,14 @@ class Store:
 
     def engines_state(self):
         return dict(engines=engines.catalog(load_config(), self.eng_ctx()), det=dict(mode=self.det_mode,
-                    backend=self.det_backend, state=self.det_off), box=dict(name=self.box['name'],
+                    backend=str(subject._info.get('providers', [''])[0]), state=self.det_off), box=dict(name=self.box['name'],
                     requested=self.box['requested'], reason=self.box['reason']))
 
     def set_engine(self, sid, value):
         """apply a model or backend selection and keep it in config.json -> (error text or '', HTTP status).
-        Detector mode / backend / model / provider / threads: the detector restarts (like the Neural networks
-        switch); model files change the source and parts versions, so the results of the old model are out of
-        date and found again, never mixed; mode: the rows of the other mode are re-run by the mode rules
-        (det_complete). Pose models: the same for the parts. Box backend: _set_box. NanoTrack: display only."""
+        Detector mode / backend / model / provider / threads: the session is freed, the next subject selection
+        opens it again with the new choice; the subject version carries the model file, so a track made with the
+        old one is out of date and found again, never mixed. Box backend: _set_box. NanoTrack: display only."""
         if sid not in engines.SPEC or engines.SPEC[sid][engines.WHERE] != 'server':
             return 'unknown selection', 400
         if self.eng_forced.get(sid) or engines.env_forced(sid):
@@ -1389,16 +1158,9 @@ class Store:
             engines.apply_env(load_config())
             if sid == 'det_mode':
                 self.det_mode = value
-            if sid in engines.PARTS_IDS:
-                parts._sess.clear()
-                parts._state.clear()
-            refresh_src_v()
             print(f'settings: {sid} = {value}', file=sys.stderr)
-            if sid in engines.DET_RESTART + engines.PARTS_IDS and self.det_off in ('', 'starting', 'unavailable'):
-                self.det_gen += 1
-                self.det_off = 'starting'
-                threading.Thread(target=self._det_start, args=(self.det_gen,), daemon=True).start()
-            self._sources_changed()
+            if sid in engines.DET_RESTART or sid == 'det_mode':
+                self.free_session()
         return '', 200
 
     def _set_box(self, req):
@@ -1428,72 +1190,6 @@ class Store:
                 st['box'] = dict(state='running', done=0, total=len(stale))
                 self._refresh(d, st, stale)
 
-    def _sources_changed(self):
-        """the detector state changed: new source reasons, every analysed folder's to-do lists and source states
-        rebuilt (a folder still in pass A gets them at its end), and every folder re-scored"""
-        with self.lock:
-            self._sources_setup()
-            for st in list(self.folders.values()):
-                if st['sigs_now'] and st['state'] != 'running':
-                    self._det_setup(st)
-                else:
-                    for x in SOURCES:
-                        if x in self.src_why:
-                            st['src'][x] = dict(state='off', done=0, total=0, err=0, reason=self.src_why[x])
-                st['dirty'] = True
-        self.det_event.set()
-
-    def _det_teardown(self):
-        """free every detector model this viewer holds: shut the detector pool down and end its workers (their
-        frames in flight are dropped, _det_loop), stop the shared GPU session, drop this process's probe session.
-        Call with det_start_lock held."""
-        with self.lock:
-            pool, self.det_pool, self.det_jobs = self.det_pool, None, 0
-        if pool is not None:
-            procs = list((getattr(pool, '_processes', None) or {}).values())
-            pool.shutdown(wait=False, cancel_futures=True)
-            for pr in procs:                    # do not wait for the frames they run
-                try:
-                    pr.terminate()
-                except Exception:
-                    pass
-        dbk, sub = sys.modules.get('field.det_backend'), sys.modules.get('field.subject')
-        if dbk is not None:
-            dbk.stop_serving()
-        if sub is not None:
-            sub._sess = sub._sess1 = None
-            sub._failed = False
-            sub._info.clear()
-        import gc
-        gc.collect()
-
-    def _det_stop(self, gen):
-        with self.det_start_lock:
-            if gen == self.det_gen:             # else a later switch took over (a start tears down first)
-                self._det_teardown()
-                print('detector pass: off (Neural networks switched off): models freed', file=sys.stderr)
-
-    def _det_start(self, gen):
-        """open the detector again after the Neural networks switch went on (open_detector, as at the start);
-        its pool is spawned (_det_loop), so the workers see the new shared-session address"""
-        with self.det_start_lock:
-            if gen != self.det_gen or self.closing:
-                return
-            self._det_teardown()                # what an earlier on / off left behind
-            engines.apply_env(load_config())    # the model and backend settings (Settings, field/engines.py)
-            try:
-                det_jobs, det_off = open_detector(self.det_mode, self.det_arg)
-            except Exception:
-                traceback.print_exc()
-                det_jobs, det_off = 0, 'unavailable'
-            with self.lock:
-                if gen == self.det_gen:
-                    refresh_src_v()             # the model files are in the source versions
-                    self.det_jobs, self.det_off, self.det_late = det_jobs, det_off, True
-                    self._sources_changed()
-                    return
-            self._det_teardown()                # switched off meanwhile
-
     def _seed_rows(self, roots):
         """-> (compacted rows, the viewer's own full rows, number of seed files) of the cached rows under roots"""
         seeds = sorted(glob.glob(os.path.join(HERE, 'field', '*', 'cache.json')))
@@ -1514,20 +1210,8 @@ class Store:
                         own[k] = r
         return cache, own, len(seeds)
 
-    def _apply_journal(self, rows):
-        """apply the journal's detector results to rows (a dict key -> row); -> number applied"""
-        with self.journal.lock:                 # the detector thread adds entries
-            cur = list(self.journal.cur.items())
-        n = 0
-        for k, e in cur:
-            r = rows.get(k)
-            if r is not None and 'error' not in r:
-                apply_det(r, e)
-                n += 1
-        return n
-
     def add_root(self, path):
-        """browse one more folder (put first); loads its cached rows and detector results; -> its abspath.
+        """browse one more folder (put first); loads its cached rows; -> its abspath.
         A folder inside a root is browsed already and adds nothing; roots inside the new folder are dropped
         (it covers them)."""
         ap = os.path.abspath(path)
@@ -1537,7 +1221,6 @@ class Store:
             known = set(self.cache)
         cache, own, _ = self._seed_rows([ap])
         cache = {k: r for k, r in cache.items() if k not in known}    # rows of a folder inside an old root
-        self._apply_journal(cache)
         with self.lock:
             for k, r in cache.items():
                 self.cache.setdefault(k, r)
@@ -1650,37 +1333,10 @@ class Store:
             st = dict(state='running', paths=paths, sigs=None, sigs_now=[], done=0, total=len(paths),
                       t0=time.time(), frames=[], bursts=[], fmap={}, frev={}, rev=0, forder=[], orev=0, geo={}, err=None, analysed=0,
                       dirty=False, t_score=0.0, score_lock=threading.Lock(),
-                      det=dict(state='waiting' if self.det_jobs or self.cam_ok else 'off', done=0, total=0, err=0),
-                      src={x: dict(state='off' if x in self.src_why else 'waiting', done=0, total=0, err=0)
-                           for x in SOURCES}, todo_cam={},
-                      box=dict(state='waiting', done=0, total=0),
-                      order=None, todo={}, ptr=0, ptr_cam=0, cursor=(st or {}).get('cursor'), inflight=0)
+                      box=dict(state='waiting', done=0, total=0))
             self.folders[d] = st
         threading.Thread(target=self._run, args=(d, st), daemon=True).start()
         return st
-
-    def open(self, d):
-        """the page opened folder d: it becomes the detector pass's target"""
-        with self.lock:
-            self.det_target = d
-            if d in self.opened:
-                self.opened.remove(d)
-            self.opened.append(d)
-        self.det_event.set()
-
-    def set_cursor(self, d, name):
-        """the page shows frame `name` of folder d: the detector pass continues from there"""
-        with self.lock:
-            st = self.folders.get(d)
-            if st is None:
-                return
-            st['cursor'] = name
-            if st['order']:
-                try:
-                    st['ptr'] = st['ptr_cam'] = st['order'].index(name)
-                except ValueError:
-                    pass
-        self.open(d)
 
     def loaded(self, d, wait=20.0):
         """folder state for d, loading it first when this server has not (a page left open across a
@@ -1725,8 +1381,7 @@ class Store:
         st['phase'] = ''
 
     def _run(self, d, st):
-        """pass A: box-only analysis of the uncached files in name order; the score loop publishes the frames
-        analysed so far, then the detector pass is set up"""
+        """box-only analysis of the uncached files in name order; the score loop publishes the frames analysed so far"""
         try:
             sigs = self.sigs(st['paths'])
             if sigs is None:
@@ -1745,9 +1400,6 @@ class Store:
                 for (p, s), r in zip(todo, pool.map(cr3compat.work, [p for p, _ in todo], chunksize=2)):
                     with self.lock:
                         r = compact(r)
-                        e = self.journal.cur.get(s)
-                        if e is not None and 'error' not in r:
-                            apply_det(r, e)
                         self.cache[s] = r
                         self.own[s] = r
                     st['done'] += 1
@@ -1765,7 +1417,6 @@ class Store:
             st['secs'] = round(time.time() - st['t0'], 1)
             print(f"{d}: {len(sigs)} files, {st['analysed']} analysed, {sum('error' in f for f in st['frames'])} "
                   f"errors, {st['secs']} s", file=sys.stderr)
-            self._det_setup(st)
         except Exception as e:
             traceback.print_exc()
             st['state'], st['err'] = 'error', f'{type(e).__name__}: {e}'
@@ -1783,8 +1434,7 @@ class Store:
 
     def _refresh(self, d, st, todo):
         """pass A2: re-analyse the stale rows with the active box backend. Until its new row arrives, a frame
-        keeps its old row (shown as before); the new row keeps the subject features of the old one (they come
-        from the image, not from the box features) and any detector journal result."""
+        keeps its old row (shown as before)."""
         if not todo:
             return
         box = st['box']
@@ -1798,18 +1448,9 @@ class Store:
                 if self.closing:
                     break
                 with self.lock:
-                    old = self.cache.get(s)
                     self.refreshing.discard(s)
                     if 'error' not in r:
                         r = compact(r)
-                        if old is not None and not math.isfinite(fnum(r.get('fa_s_conf'))):
-                            for k in dict.fromkeys(SUBJ_COLS + [c for x in SOURCES for c in SRC_COLS[x]]
-                                                   + PT_COLS + ['s_mode', 'sources', 'src_v', 'masks']):
-                                if k in old:
-                                    r[k] = old[k]
-                        e = self.journal.cur.get(s)
-                        if e is not None:
-                            apply_det(r, e)
                         self.cache[s] = r
                         self.own[s] = r
                 box['done'] += 1
@@ -1857,70 +1498,29 @@ class Store:
 
     def _score_loop(self):
         """re-score folders whose rows changed. Scoring is Python work under the GIL (about 2.5 s for 3,500
-        frames), so while a folder is in pass A, which the page waits on, only running folders are scored,
-        and detector updates (pass B) re-score at most every SCORE_DUTY x the last scoring's duration"""
+        frames), so while a folder is loading, which the page waits on, only running folders are scored"""
         while True:
             time.sleep(0.25)
             sts = list(self.folders.values())
             loading = any(st['state'] == 'running' for st in sts)
             for st in sts:
                 running = st['state'] == 'running'
-                gap = SCORE_EVERY if running else max(SCORE_EVERY, SCORE_DUTY * st.get('score_secs', 0))
-                if st['dirty'] and st['sigs_now'] and time.time() - st['t_score'] >= gap \
+                if st['dirty'] and st['sigs_now'] and time.time() - st['t_score'] >= SCORE_EVERY \
                         and (running or not loading) and not st['score_lock'].locked():
                     try:
                         self._score(st)
                     except Exception:
                         traceback.print_exc()
 
-    @property
-    def parts_ok(self):
-        """the parts stage runs and its results count: it can run here and the user switched it on"""
-        return self.parts_can and self.parts_on
-
-    def set_parts(self, on):
-        """switch the experimental parts stage on or off (kept in config.json): every analysed folder gets its
-        detector to-do list rebuilt and is re-scored, so the parts verdicts appear in or leave the bands"""
-        self.parts_on = bool(on)
-        update_config(parts_experimental=self.parts_on)
-        for st in list(self.folders.values()):
-            if st['sigs_now'] and st['state'] != 'running':
-                self._det_setup(st)
-            st['dirty'] = True
-
-    def set_dfx(self, on):
-        """switch the Defocus Cue of the Camera finder on or off (kept in config.json): the Camera and Hybrid
-        sources (and YOLO while its exclusion reference is live) are out of date then, so every analysed folder
-        gets its to-do lists rebuilt"""
-        set_defocus_cue(on)
-        update_config(defocus_cue=subject_cpu.DEFOCUS_CUE)
-        for st in list(self.folders.values()):
-            if st['sigs_now'] and st['state'] != 'running':
-                self._det_setup(st)
-            st['dirty'] = True
-        self.det_event.set()
-
     def set_occ(self, on):
-        """switch the experimental occluder tile rejection on or off (kept in config.json): the Subject-mode
-        features of every source are out of date then, so every analysed folder gets its to-do lists rebuilt"""
+        """switch the experimental occluder tile rejection on or off (kept in config.json): it is part of the
+        subject measurement (track_burst), whose version carries it, so a track made before is found again"""
         set_occ_reject(on)
         update_config(occluder_reject=subject_cpu.REJECT)
-        for st in list(self.folders.values()):
-            if st['sigs_now'] and st['state'] != 'running':
-                self._det_setup(st)
-            st['dirty'] = True
-        self.det_event.set()
 
     def score(self, rows, errs):
         if not rows:
             return self.merge_errors([], errs), [], {}
-        if not self.parts_ok:                   # parts off: stored part results are ignored (rows are copies),
-            for r in rows:                      # so the AF+Subject band uses the AF box and the subject only
-                for k in PT_COLS:
-                    r[k] = '' if k in parts.TEXT_COLS else np.nan
-        if self.nn_hide:                        # --detector off or Neural networks off: no YOLO / Hybrid / parts
-            for r in rows:                      # (rows are copies), so the YOLO AF-box band is box only
-                hide_nn(r)
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
             df = pd.DataFrame(rows)
@@ -1984,8 +1584,7 @@ class Store:
                              wrong=int(c.get('wrongpart', 0)))
             b['bands'] = bb
             bursts.append(b)
-        geo = {g['file']: g for g in af_field.det_geometry(fr)} if self.det_jobs or self.cam_ok else {}
-        return frames, bursts, geo
+        return frames, bursts, {}
 
     @staticmethod
     def merge_errors(frames, errs):
@@ -2013,229 +1612,6 @@ class Store:
             out += at[i]
             out.append(f)
         return out + at[len(frames)] + tail
-
-    # ---- pass B: subject sources ----
-    def _det_setup(self, st):
-        """the folder's single-box frames that still need a subject source (in its current version and, for YOLO
-        and Hybrid, the detector mode), in name order: todo_cam for Camera (CPU pool), todo for YOLO + Hybrid
-        (detector pool); per source counters for the page"""
-        det_srcs = [x for x in ('yolo', 'hybrid') if x not in self.src_why]
-        with self.lock:
-            order = [os.path.basename(p) for p in st['paths']]
-            todo, todo_cam = {}, {}
-            done = dict.fromkeys(SOURCES, 0)
-            n_geo = done_parts = 0
-            for name, s in zip(order, st['sigs_now']):
-                g, r = st['geo'].get(name), self.cache.get(s)
-                if g is None or r is None or 'error' in r:
-                    continue
-                n_geo += 1
-                for x in SOURCES:
-                    done[x] += det_complete(r, self.det_mode, x)
-                if self.cam_ok and not det_complete(r, self.det_mode, 'camera'):
-                    todo_cam[name] = (s, g, ('camera',))
-                need = tuple(x for x in det_srcs if not det_complete(r, self.det_mode, x))
-                if self.parts_ok:
-                    dp = det_complete(r, self.det_mode, 'parts')
-                    done_parts += dp
-                    if not dp:
-                        need += ('parts',)
-                if need:
-                    todo[name] = (s, g, need)
-            st['order'], st['todo'], st['todo_cam'] = order, todo, todo_cam
-            st['ptr'] = st['ptr_cam'] = order.index(st['cursor']) if st['cursor'] in order else 0
-            now = time.time()
-            for x in SOURCES:
-                if x in self.src_why:           # --detector off / Neural networks off blank stored YOLO / Hybrid
-                    ign = self.nn_hide and x != 'camera'        # results (score), so the page must grey them out
-                    st['src'][x] = dict(state='off', done=0 if ign else done[x], total=n_geo, err=0,
-                                        reason=self.src_why[x])
-                else:
-                    left = len(todo_cam) if x == 'camera' else sum(x in t[2] for t in todo.values())
-                    st['src'][x] = dict(state='running' if left else 'done', done=done[x], total=done[x] + left, err=0,
-                                        t0=now, n0=done[x], rate=None, eta=None)
-            if self.parts_ok:
-                left = sum('parts' in t[2] for t in todo.values())
-                st['src']['parts'] = dict(state='running' if left else 'done', done=done_parts, total=done_parts + left,
-                                          err=0, t0=now, n0=done_parts, rate=None, eta=None)
-            else:                               # kept (state off) for detector jobs still in flight
-                st['src']['parts'] = dict(state='off', done=0, total=0, err=0)
-            st['det'] = self._det_view(st)
-        self.det_event.set()
-
-    @staticmethod
-    def _det_view(st):
-        """the second progress bar: the running phase (Camera first, then YOLO + Hybrid), else a summary"""
-        src = st['src']
-        run = [x for x in SOURCES if src[x]['state'] == 'running']
-        phase = ['camera'] if 'camera' in run else [x for x in ('yolo', 'hybrid') if x in run]
-        on = [x for x in SOURCES if src[x]['state'] != 'off']
-        pick = phase or on
-        if not pick:
-            return dict(state='off', done=0, total=0, err=0, label='')
-        x = pick[0]
-        d = src[x]
-        return dict(state='running' if phase else 'done', done=d['done'], total=d['total'],
-                    err=sum(src[y]['err'] for y in pick), rate=d.get('rate'), eta=d.get('eta'),
-                    label=' + '.join(SRC_NAME[y] for y in pick))
-
-    def _det_next(self, kind):
-        """-> (state, name, sig, geometry, sources) of the next frame for the Camera pass (kind 'cam') or the
-        detector pass ('det'): the target folder first, from the page's current frame forward (wrapping at the
-        end), then other opened folders; a folder's detector frames wait until its Camera pass is through.
-        None when idle."""
-        with self.lock:
-            for d in [self.det_target] + [x for x in reversed(self.opened) if x != self.det_target]:
-                st = self.folders.get(d)
-                if not st or st['state'] != 'done' or st['order'] is None:
-                    continue
-                todo = st['todo_cam'] if kind == 'cam' else st['todo']
-                if not todo or (kind == 'det' and st['todo_cam']):
-                    continue
-                order, n = st['order'], len(st['order'])
-                key = 'ptr_cam' if kind == 'cam' else 'ptr'
-                for k in range(n):
-                    i = (st[key] + k) % n
-                    if order[i] in todo:
-                        s, g, srcs = todo.pop(order[i])
-                        st[key] = (i + 1) % n
-                        st['inflight'] += 1
-                        return st, order[i], s, g, srcs
-        return None
-
-    def _with_cam_mask(self, s, g, srcs=()):
-        """the detector job's geometry with the frame's current Camera mask (the YOLO / Hybrid occluder-exclusion
-        reference, field/subject_cpu.source_exclusion, only while occluder rejection is on), so the detector worker need
-        not run the Camera finder again; without a current Camera result the worker runs it itself. A parts job without YOLO also gets
-        the stored YOLO result (yolo_prior: box, packed mask, COCO class, Subject-mode features)"""
-        with self.lock:
-            r = self.cache.get(s)
-            if r is None or 'error' in r:
-                return g
-            if 'parts' in srcs and 'yolo' not in srcs:
-                box = af_field.det_box(r.get('subj_box')) if isinstance(r.get('subj_box'), str) else None
-                c = fnum(r.get('pt_coco'))
-                sm = {k: fnum(r.get('fa_' + k)) for k in SM_KEYS}
-                g = dict(g, yolo_prior=dict(box=box, mask=(r.get('masks') or {}).get('yolo', ''),
-                                            cls=int(c) if math.isfinite(c) else None,
-                                            sm=sm if math.isfinite(sm.get('sm_tiles_q', math.nan)) else None))
-            if not subject_cpu.exclusion_live() or not det_complete(r, self.det_mode, 'camera'):
-                return g                        # no exclusion without occluder rejection: no Camera mask needed
-            return dict(g, cam_mask=(r.get('masks') or {}).get('camera', ''))
-
-    def _det_loop(self):
-        inflight = {}
-        while not self.closing:
-            try:
-                # the detector's share follows the Neural networks switch (set_nn): none while it is off
-                caps = dict(cam=self.cam_pool_jobs if self.cam_ok else 0, det=2 * self.det_jobs if not self.det_off else 0)
-                for kind in ('cam', 'det'):
-                    while sum(v[5] == kind for v in inflight.values()) < caps[kind]:
-                        if kind == 'cam':
-                            job = self._det_next(kind)
-                            if job is None:
-                                break
-                            fut = self._box_pool().submit(af_field.subject_work, dict(job[3], occ_reject=subject_cpu.REJECT,
-                                                                                         dfx_cue=subject_cpu.DEFOCUS_CUE),
-                                                                   False, job[4])
-                            gen = None
-                        else:
-                            with self.lock:         # set_nn / _det_teardown change the detector state under it
-                                if self.det_off or not self.det_jobs:
-                                    break
-                                job = self._det_next(kind)
-                                if job is None:
-                                    break
-                                if self.det_pool is None:
-                                    import multiprocessing
-                                    self.det_pool = ProcessPoolExecutor(
-                                        self.det_jobs, mp_context=multiprocessing.get_context('spawn') if self.det_late else None,
-                                        initializer=af_field.init_no_sigint, initargs=(af_field._init, None))
-                                fut = self.det_pool.submit(af_field.subject_work,
-                                                           dict(self._with_cam_mask(job[2], job[3], job[4]),
-                                                                occ_reject=subject_cpu.REJECT,
-                                                                dfx_cue=subject_cpu.DEFOCUS_CUE), True, job[4])
-                                gen = self.det_gen
-                        inflight[fut] = job + (kind, gen)
-                if not inflight:
-                    self.journal.flush()
-                    self.det_event.wait()
-                    self.det_event.clear()
-                    continue
-                done, _ = futures_wait(list(inflight), timeout=1.0, return_when=FIRST_COMPLETED)
-                for fut in done:
-                    st, name, s, g, srcs, kind, gen = inflight.pop(fut)
-                    if kind == 'det' and gen != self.det_gen:   # the Neural networks switch moved on: drop it
-                        with self.lock:                          # (the frame is in the rebuilt to-do list again)
-                            st['inflight'] -= 1
-                        continue
-                    try:
-                        res = fut.result()
-                    except KeyboardInterrupt:       # Ctrl-C reached a worker before the server stopped
-                        return
-                    except Exception as e:          # a worker died: the pool is broken, start a new one
-                        res = dict(error=type(e).__name__)
-                        if kind == 'det':
-                            with self.lock:
-                                if gen == self.det_gen:
-                                    self.det_pool = None
-                        else:
-                            with self.lock:
-                                self.pool = None
-                    self._det_merge(st, s, res, srcs)
-            except Exception:
-                if self.closing:
-                    return
-                traceback.print_exc()
-                time.sleep(1)
-
-    def _det_merge(self, st, s, res, srcs):
-        with self.lock:
-            st['inflight'] -= 1
-            got = [x for x in (res.get('sources') or []) if x in srcs]
-            if 'parts' in srcs and 'parts' in (res.get('src_v') or {}):
-                got.append('parts')
-            for x in srcs:
-                if x not in got:
-                    st['src'][x]['err'] += 1
-            if got and not res.get('error'):
-                r = self.cache.get(s)
-                gs = [x for x in got if x in SOURCES]
-                e = dict(sig=s, box_backend=boxbackend.row_backend(r) if r is not None else None,
-                         t=time.strftime('%Y-%m-%d %H:%M:%S'), sources=gs,
-                         src_v={x: res['src_v'][x] for x in got}, masks={x: res['masks'].get(x, '') for x in gs},
-                         ms={x: res['ms'].get(x) for x in got})
-                for x in gs:
-                    e.update({k: res.get(k) for k in SRC_COLS[x]})
-                if 'parts' in got:
-                    e.update({k: res.get(k) for k in PT_COLS})
-                if 'yolo' in got or 'hybrid' in got:
-                    e.update(mode=self.det_mode, backend=res.get('backend', ''), s_model=res.get('s_model'))
-                    self.det_backend = e['backend']
-                self.journal.add(e)
-                if r is not None:
-                    apply_det(r, self.journal.cur[s])
-                for x in got:
-                    st['src'][x]['done'] += 1
-                st['dirty'] = True
-            now = time.time()
-            for x in srcs:
-                d = st['src'][x]
-                el, n = now - d.get('t0', now), d['done'] + d['err'] - d.get('n0', 0)
-                if el > 0 and n > 0:
-                    d['rate'] = n / el
-                    d['eta'] = max(0.0, (d['total'] - d['done'] - d['err']) / d['rate'])
-            left = {'camera': len(st['todo_cam'])}
-            for x in ('yolo', 'hybrid', 'parts'):
-                left[x] = sum(x in t[2] for t in st['todo'].values())
-            for x in srcs:
-                d = st['src'][x]
-                if d['state'] == 'running' and not left[x] and d['done'] + d['err'] >= d['total']:
-                    d['state'] = 'done'
-                    self.journal.flush()
-                    print(f"subject source {x}: {d['done']}/{d['total']} frames, {d['err']} errors"
-                          f"{f' ({self.det_mode}, {self.det_backend})' if x != 'camera' else ''}", file=sys.stderr)
-            st['det'] = self._det_view(st)
 
     def save(self):
         with self.save_lock:
@@ -2490,18 +1866,11 @@ class H(BaseHTTPRequestHandler):
                 if not d:
                     return self.json(dict(error='not under a root'), 403)
                 st = STORE.folder(d) if u.path == '/api/folder' else STORE.folders.get(d) or STORE.folder(d)
-                det = {k: v for k, v in st['det'].items() if k not in ('t0', 'n0')}
                 bx = STORE.box
-                src = {x: {k: v for k, v in st['src'][x].items() if k not in ('t0', 'n0')} for x in SOURCES}
-                for x in SOURCES:
-                    if STORE.src_why.get(x):
-                        src[x]['reason'] = STORE.src_why[x]
                 out = dict(dir=d, state=st['state'], done=st['done'], total=st['total'], err=st['err'], rev=st['rev'],
-                           det=dict(det, mode=STORE.det_mode, backend=STORE.det_backend, reason=STORE.det_off),
-                           sources=src, parts=dict(on=STORE.parts_on, can=STORE.parts_can, why=STORE.parts_why),
+                           det=dict(mode=STORE.det_mode, reason=STORE.det_off),
                            box=dict(st['box'], backend=bx['name'], requested=bx['requested'], reason=bx['reason']))
                 out['occ'] = dict(on=subject_cpu.REJECT)
-                out['dfx'] = STORE.dfx_state()
                 out['gate'] = rawgate.api_state(st.get('gate'))
                 out['phase'] = st.get('phase') or ''
                 out['nn'] = STORE.nn_state()
@@ -2518,8 +1887,6 @@ class H(BaseHTTPRequestHandler):
                             frames = list(st['frames'])
                         out.update(files=[os.path.basename(p) for p in st['paths']], frames=frames,
                                    bursts=st['bursts'], rev=st['rev'], delta=since is not None)
-                    if since is None:
-                        STORE.open(d)
                 return self.json(out)
             if u.path.startswith('/api/scale'):
                 return self.get_scale(u.path, q)
@@ -2607,14 +1974,8 @@ class H(BaseHTTPRequestHandler):
                 return self.post_cull(urlparse(self.path).path)
             if urlparse(self.path).path in ('/api/root/pick', '/api/root/add'):
                 return self.post_root(urlparse(self.path).path)
-            if urlparse(self.path).path == '/api/cursor':
-                return self.post_cursor()
-            if urlparse(self.path).path == '/api/parts':
-                return self.post_parts()
             if urlparse(self.path).path == '/api/occluder':
                 return self.post_occluder()
-            if urlparse(self.path).path == '/api/defocus_cue':
-                return self.post_defocus_cue()
             if urlparse(self.path).path == '/api/nn':
                 return self.post_nn()
             if urlparse(self.path).path == '/api/engine':
@@ -2646,7 +2007,7 @@ class H(BaseHTTPRequestHandler):
             rt = parse_rating(q, fr)
             if isinstance(rt, str):
                 return self.json(dict(error='bad path or rating: ' + rt), 400)
-            row = RATES.add(p, *rt, q.get('shown'), rate_snapshot(fr, STORE.view_row(STORE.cache.get(sig(p))), q),
+            row = RATES.add(p, *rt, q.get('shown'), rate_snapshot(fr, STORE.cache.get(sig(p)), q),
                             SCALE.record(p, fr, not q.get('shown')))
             return self.json(dict(ok=True, file=os.path.basename(p), rating=row['rating'], grade=row['grade'],
                                   tags=[t for t in row['tags'].split(';') if t],
@@ -2666,29 +2027,10 @@ class H(BaseHTTPRequestHandler):
         the Subject mode's sharpest zone (x0, y0, x1, y1 in image pixels) and the tiles it rejected because
         something else crosses the subject (rej: rectangles [x0, y0, x1, y1] in image pixels; nrej / nmeas: the
         rejected and measured tile counts over the 16 grids)"""
-        from field import subject_cpu
         p = STORE.allowed(q.get('p'))
         if not p:
             return self.json(dict(error='not under a root'), 403)
-        r = STORE.view_row(STORE.cache.get(sig(p)))
-        if r is None or 'error' in r:
-            return self.json(dict(file=os.path.basename(p), sources={}))
-        out, masks = {}, r.get('masks') or {}
-        for x in SOURCES:
-            c, m = focus_abs.src_cols(x), focus_abs.sm_cols(x)
-            conf = fnum(r.get(c['fa_s_conf']))
-            if not math.isfinite(conf):
-                continue
-            z = parse_box(r.get(m['sm_zone']) or '')
-            out[x] = dict(conf=conf, box=parse_box(r.get(c['subj_box']) or ''), off=jsonable(fnum(r.get(c['fa_s_off']))),
-                          zone=z, outline=subject_cpu.mask_outline(masks.get(x, '')),
-                          rej=[b for b in (parse_box(v) for v in str(r.get(m['sm_rej']) or '').split(';')) if b]
-                          if subject_cpu.REJECT else [],        # occluder rejection off: nothing to hatch, even on
-                          nrej=jsonable(fnum(r.get(m['sm_tiles_rej']))) if subject_cpu.REJECT else 0,   # old rows
-                          nmeas=jsonable(fnum(r.get(m['sm_tiles_meas']))),
-                          fallback=int(fnum(r.get('hs_fallback')) == 1) if x == 'hybrid' else 0,
-                          current=det_complete(r, STORE.det_mode, x))
-        return self.json(dict(file=os.path.basename(p), sources=out))
+        return self.json(dict(file=os.path.basename(p), sources={}))
 
     def get_focusmap(self, q):
         """GET /api/focusmap?p=FILE[&chunk=PX]: the whole-frame focus map of one frame (field/focusmap.py): the
@@ -2706,7 +2048,7 @@ class H(BaseHTTPRequestHandler):
         except ValueError:
             chunk = focusmap.CHUNK
         chunk = min(2048, max(256, chunk))
-        r = STORE.view_row(STORE.cache.get(sig(p))) or {}
+        r = STORE.cache.get(sig(p)) or {}
         iso = fnum(r.get('iso'))
         iso = iso if math.isfinite(iso) else None   # in the key: a map made before the frame's row existed (no ISO) is redone
         try:
@@ -2735,7 +2077,7 @@ class H(BaseHTTPRequestHandler):
         d, name = os.path.dirname(p), os.path.basename(p)
         st = STORE.folders.get(d) or {}
         fr = dict((st.get('fmap') or {}).get(name) or {})
-        r = STORE.view_row(STORE.cache.get(sig(p))) or {}
+        r = STORE.cache.get(sig(p)) or {}
         box = parse_box(r.get('mbox') or '') or parse_box(r.get('af_boxes') or fr.get('af_boxes') or '')
         out = dict(file=name, af=box)
         if box is None:
@@ -2825,15 +2167,14 @@ class H(BaseHTTPRequestHandler):
 
     def get_trackcands(self, q):
         """GET /api/trackcands?p=FILE: numbered subject candidates on one frame, for seeding the burst tracker
-        (the page draws them; a click on one starts POST /api/track with its box). Candidates: the frame's
-        subject boxes per source (Camera always; YOLO and Hybrid only with neural networks on) and, with neural
-        networks on, the whole-frame YOLO detections of a 1/4-scale decode. Boxes in image pixels. Display
-        only: nothing is stored"""
+        (the page draws them; a click on one starts POST /api/track with its box). Candidates: with the
+        neural networks on and a model installed, the detector's whole-frame detections of a 1/4-scale decode, run
+        here at the T press and nowhere else; otherwise none (the user drags a box). Boxes in image pixels.
+        Display only: nothing is stored"""
         p = STORE.allowed(q.get('p'))
         if not p:
             return self.json(dict(error='not under a root'), 403)
         nn = track_nn()
-        r = STORE.view_row(STORE.cache.get(sig(p))) or {}
         cands = []
 
         def add(src, box, conf=None, cls=''):
@@ -2842,21 +2183,16 @@ class H(BaseHTTPRequestHandler):
             cands.append(dict(id=len(cands) + 1, src=src, box=[int(round(v)) for v in box],
                               conf=None if conf is None or not math.isfinite(float(conf)) else round(float(conf), 3),
                               cls=cls))
-        for x in SOURCES:
-            if x != 'camera' and not nn:
-                continue
-            add(x, parse_box(r.get(focus_abs.src_cols(x)['subj_box']) or ''), fnum(r.get(focus_abs.src_cols(x)['fa_s_conf'])))
         err = ''
         if nn:
             try:
-                from field import subject
                 if subject.available():
                     rgb = tjdec.decode(full_bytes(p), None, scale=4, gray=False)
                     with TRACK_LOCK:
                         dets = subject.detect(rgb, 1280)
                     for d in dets:
                         add('detector', [v * 4 for v in d['box']], d['conf'], subject.COCO[d['cls']])
-            except Exception as e:                  # the stored boxes still serve as candidates
+            except Exception as e:                  # the user can still drag a box
                 err = f'detector: {type(e).__name__}: {e}'
         return self.json(dict(file=os.path.basename(p), nn=nn, candidates=cands, error=err))
 
@@ -2985,17 +2321,7 @@ class H(BaseHTTPRequestHandler):
         if not p:
             return self.json(dict(error='not under a root'), 403)
         asked = q.get('mode') if q.get('mode') in ('subject', 'afsub', 'centre') else 'box'
-        src = q.get('src') if asked in ('subject', 'afsub') else (q.get('src') or None)
-        if asked in ('subject', 'afsub') and src not in SOURCES or src is not None and src not in SOURCES:
-            return self.json(dict(error='unknown source'), 400)
-        if src in NN_SOURCES and STORE.nn_hide:     # YOLO / Hybrid hidden (Neural networks off, --detector off)
-            if asked == 'box':
-                src = None
-            else:
-                why = f"{SRC_NAME[src]} is not available: {STORE.src_why.get(src) or 'neural networks are off'}"
-                if path == '/api/libview/img':
-                    return self.send(404, why, 'text/plain')
-                return self.json(dict(unavailable=why, asked=asked, backend=STORE.box['name']))
+        src = 'yolo' if asked in ('subject', 'afsub') else None
         s = sig(p)
         key = libview.key_of(s)
         if path == '/api/libview/img':
@@ -3003,7 +2329,7 @@ class H(BaseHTTPRequestHandler):
                 return self.send(400, 'unknown layer', 'text/plain')
             if q.get('k') != key:
                 return self.send(404, 'the file changed; reload the view', 'text/plain')
-        row = STORE.view_row(STORE.cache.get(s))
+        row = STORE.cache.get(s)
         backend = (row or {}).get('box_backend') or ('numpy' if row else STORE.box['name'])
         if path == '/api/libview' and q.get('blind') == '1':
             # the layers and features hint at the band, so the view stays closed while scores are hidden
@@ -3187,37 +2513,6 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(ok=True, **{k: v for k, v in SCALE.settings().items() if k in ('source', 'pattern', 'noise')}))
         return self.send(404, 'not found', 'text/plain')
 
-    def post_cursor(self):
-        """POST /api/cursor {d, file}: the page shows frame `file` of folder d; the detector pass continues there"""
-        n = self.clen(4096)
-        if n is None:
-            return
-        try:
-            q = json.loads(self.rfile.read(n) or b'{}')
-        except ValueError:
-            return self.json(dict(error='bad JSON'), 400)
-        d = STORE.allowed(q.get('d'), want_dir=True) if isinstance(q, dict) else None
-        if not d or not isinstance(q.get('file'), str):
-            return self.json(dict(error='bad folder or file'), 400)
-        STORE.set_cursor(d, os.path.basename(q['file']))
-        return self.json(dict(ok=True))
-
-    def post_parts(self):
-        """POST /api/parts {on}: switch the experimental subject-parts stage on or off"""
-        n = self.clen(4096)
-        if n is None:
-            return
-        try:
-            q = json.loads(self.rfile.read(n) or b'{}')
-        except ValueError:
-            return self.json(dict(error='bad JSON'), 400)
-        if not isinstance(q, dict) or not isinstance(q.get('on'), bool):
-            return self.json(dict(error='on must be true or false'), 400)
-        if q['on'] and not STORE.parts_can:
-            return self.json(dict(error='subject parts cannot run in this viewer: ' + STORE.parts_why), 409)
-        STORE.set_parts(q['on'])
-        return self.json(dict(ok=True, on=STORE.parts_on, can=STORE.parts_can, why=STORE.parts_why))
-
     def post_ratetools(self):
         """POST /api/ratetools {on}: switch the Rating tools setting of the page on or off (config.json
         rating_tools). Display only: the ratings file and POST /api/rate are left as they are"""
@@ -3232,20 +2527,6 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='on must be true or false'), 400)
         update_config(rating_tools=q['on'])
         return self.json(dict(ok=True, **RATES.tools()))
-
-    def post_defocus_cue(self):
-        """POST /api/defocus_cue {on}: switch the Defocus Cue of the Camera finder on or off"""
-        n = self.clen(4096)
-        if n is None:
-            return
-        try:
-            q = json.loads(self.rfile.read(n) or b'{}')
-        except ValueError:
-            return self.json(dict(error='bad JSON'), 400)
-        if not isinstance(q, dict) or not isinstance(q.get('on'), bool):
-            return self.json(dict(error='on must be true or false'), 400)
-        STORE.set_dfx(q['on'])
-        return self.json(dict(ok=True, **STORE.dfx_state()))
 
     def post_occluder(self):
         """POST /api/occluder {on}: switch the experimental occluder tile rejection of the Subject mode on or off"""
@@ -3411,37 +2692,6 @@ def lan_ip():
         s.close()
 
 
-def open_detector(mode, jobs=None):
-    """open the subject detector for the viewer's detector pass (at the start, before the first worker pool, and
-    when the Neural networks setting is switched on) -> (detector workers, det_off: '' when it runs, 'nojobs'
-    with --det-jobs 0, 'unavailable' without ncnn / onnxruntime or the model). jobs: --det-jobs (None: default)"""
-    if jobs == 0:
-        print('detector pass: off (--det-jobs 0): stored detector results are still used', file=sys.stderr)
-        return 0, 'nojobs'
-    sess = af_field.det_open(mode)
-    if sess is None:
-        print('detector pass: off (no detector in this Python: start the viewer with the venv that has ncnn '
-              'or onnxruntime, see docs/INSTALL.md)', file=sys.stderr)
-        return 0, 'unavailable'
-    from field import det_backend, subject
-    prov = str(subject._info.get('providers', [''])[0])
-    # the ncnn binding holds the GIL while it runs a frame, so the shared session lives in a child
-    # process (a server thread would starve this process's HTTP and scoring threads); the probe
-    # session opened here is freed for the child's VRAM; the thread server is the fallback
-    shared = False
-    if prov.startswith('ncnn'):
-        subject._sess = subject._sess1 = sess = None
-        shared = det_backend.serve_in_process() is not None
-        if not shared:
-            sess = subject.session()
-    if not shared and sess is not None:
-        shared = det_backend.serve_in_thread(sess) is not None
-    det_jobs = jobs or (8 if shared else 2 if prov.startswith('ncnn') else max(1, (os.cpu_count() or 2) - 2))
-    print(f"detector pass: {mode}, {prov}, {subject._info.get('model')}, {det_jobs} workers"
-          f"{' (one shared GPU session)' if shared else ''}", file=sys.stderr)
-    return det_jobs, ''
-
-
 def main():
     global STORE, RATES, CULL
     warnings.filterwarnings('ignore', category=RuntimeWarning)
@@ -3455,7 +2705,7 @@ def main():
                     help='CSV the user\'s frame ratings are appended to (default %(default)s)')
     ap.add_argument('-j', type=int, default=max(1, (os.cpu_count() or 2) - 2), help='analysis worker processes')
     ap.add_argument('--det-mode', choices=af_field.DET_MODES,
-                    help="subject detector pass: 'exact' (fp32, the same results as the backfill) or 'fast' "
+                    help="subject detector: 'exact' (fp32) or 'fast' "
                          "(ncnn fp16 on the GPU, else the INT8 model on the CPU); saved in config.json, "
                          "default fast (env R52_DET_MODE overrides the saved value)")
     ap.add_argument('--box-backend', choices=boxbackend.BACKENDS,
@@ -3464,11 +2714,10 @@ def main():
                          'python (fastframe + r52fb), numpy (frame.analyse, runs everywhere); saved in config.json, '
                          'default auto (env R52_BOX_BACKEND overrides the saved value)')
     ap.add_argument('--detector', choices=af_field.DETECTOR,
-                    help='subject detector pass: on (default, when ncnn or onnxruntime and the model are there) or off '
-                         '(box-only focus bands, for any subject); env R52_DETECTOR, R52_SUBJECT=0 also turns it off')
-    ap.add_argument('--det-jobs', type=int, help='detector worker processes (default 8 with a shared ncnn GPU '
-                    'session, 2 with one session per worker, CPU count - 2 on onnxruntime; 0 turns the pass off)')
-    ap.add_argument('--state-dir', default=CACHE_DIR, help='folder for the viewer\'s cache, journal, config, culls '
+                    help='subject networks: on (default, when ncnn or onnxruntime and the model are there) or off '
+                         '(the subject selection T then tracks with the Template Tracker and a box only); env '
+                         'R52_DETECTOR, R52_SUBJECT=0 also turns it off')
+    ap.add_argument('--state-dir', default=CACHE_DIR, help='folder for the viewer\'s cache, config, culls, tracks '
                     'and ratings (default %(default)s); tests use a scratch folder')
     a = ap.parse_args()
     for r in a.roots:
@@ -3514,20 +2763,22 @@ def main():
     print(boxbackend.describe(box), file=sys.stderr)
     engines.apply_env(load_config())            # detector / pose model and backend settings (field/engines.py)
     engines.nano_apply(load_config())
-    det_jobs, det_off = 0, ''
+    det_off = ''
     nn_on = cfg.get('neural_networks', True) is not False       # the Neural networks setting, default on
     if not det_on:
         os.environ['R52_SUBJECT'] = '0'
         det_off = 'disabled'
-        print(f'detector pass: off ({det_why}): box-only focus bands, for any subject', file=sys.stderr)
+        print(f'subject networks: off ({det_why}): T tracks with the Template Tracker and a box', file=sys.stderr)
     elif not nn_on:
-        det_off = 'nn'                          # no model is opened; switching the setting on opens it then
-        print('detector pass: off (Neural networks off in the settings): no model loaded; YOLO, Hybrid and the '
-              'subject parts are hidden, the Camera source runs on the CPU', file=sys.stderr)
+        print('subject networks: off (Neural networks off in the settings): T tracks with the Template Tracker '
+              'and a box', file=sys.stderr)
+    elif not subject.installed():
+        det_off = 'unavailable'
+        print('subject networks: no onnxruntime / ncnn or no model file in this Python (see docs/getting-started/'
+              'INSTALL.md): T tracks with the Template Tracker and a box', file=sys.stderr)
     else:
-        # opened here, before the first worker pool: an ncnn session is shared with the detector workers
-        det_jobs, det_off = open_detector(mode, a.det_jobs)
-    STORE = Store(roots, a.j, det_jobs, mode, box, det_off, nn_on, a.det_jobs, det_why if not det_on else '')
+        print(f'subject networks: on demand ({mode}), opened at the first subject selection', file=sys.stderr)
+    STORE = Store(roots, a.j, mode, box, det_off, nn_on, det_why if not det_on else '')
     STORE.eng_forced = forced
     RATES = Ratings(os.path.abspath(a.ratings))
     cfg = load_config()
@@ -3543,7 +2794,7 @@ def main():
           file=sys.stderr)
     if a.host in ('0.0.0.0', ''):
         print('note: bound to all interfaces, the files under the roots are readable from the LAN', file=sys.stderr)
-    def on_term(*_):                                # kill PID: shut the worker pools down, flush the journal
+    def on_term(*_):                                # kill PID: shut the worker pool down
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, on_term)
     try:
@@ -3552,12 +2803,8 @@ def main():
         pass
     finally:
         STORE.closing = True
-        STORE.det_event.set()
         if STORE.pool:
             STORE.pool.shutdown(cancel_futures=True)
-        if STORE.det_pool:
-            STORE.det_pool.shutdown(cancel_futures=True)
-        STORE.journal.flush()
 
 
 if __name__ == '__main__':

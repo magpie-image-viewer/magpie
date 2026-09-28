@@ -4,7 +4,7 @@
 
 usage: python3 af_field.py DIR_OR_FILE... --out field/<set> [-j N] [--jpg] [--gap 0.3]
                           [--fd-lag-cr3 K] [--fd-lag-jpg K] [--no-sheets] [--no-plots]
-                          [--box-backend auto|cpp|python|numpy] [--detector on|off]
+                          [--box-backend auto|cpp|python|numpy]
 
 Input: CR3 raws (the full-size JPEG embedded in each is analysed) or in-camera
 JPEGs; folders are searched recursively for CR3s (or JPGs with --jpg / when a
@@ -13,8 +13,7 @@ Per-file results are cached in OUT/cache.json (key: path, size, mtime), so a
 re-run only processes new files; burst grouping and verdicts are recomputed.
 The box features come from the backend chosen with --box-backend (field/boxbackend.py; each row
 records it in box_backend); cached rows of an incompatible backend are processed again.
-The subject detector is optional (--detector off, or R52_SUBJECT=0): without it the focus
-bands are box-only and work for any subject.
+The bands are box-only and work for any subject; the subject of a burst is selected in the viewer.
 
 Per frame (OUT/frames.csv): capture time, burst id, ms since the burst's first
 frame; Servo settings (case / TS / A-D / Case Auto), AF area, subject, eye,
@@ -37,26 +36,26 @@ OUT/sheets/burst_N.jpg (contact sheet per burst of >= 3 frames: frame + full-res
 verdict colour; plus OUT/sheets/folder_<dir>_NN.jpg when most bursts are single frames).
 See AF-FIELD-TOOLS.md for validation on the screen raws and the limits.
 """
-import argparse, glob, json, os, signal, sys, time, warnings
+import argparse, json, os, signal, sys, time, warnings
 from concurrent.futures import ProcessPoolExecutor
 # numpy's BLAS (OpenBLAS / MKL) starts one busy-waiting thread per core in every process. The only BLAS
 # call on the per-frame path, the small mask product in field/subject.py, gains nothing from them, and in
 # a process pool they oversubscribe the CPU (about 2 s of CPU per frame). One thread gives the same results.
 for _v in ('OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS'):
     os.environ.setdefault(_v, '1')
-import numpy as np
 import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from field import boxbackend, burst as B, frame, report   # noqa: E402
+from field import boxbackend, burst as B, report   # noqa: E402
 
-CACHE_V = 'f10'    # f4: frame rows carry the focus_abs features (fa_*); f5: + outline blur fa_ob, fa_obn;
+CACHE_V = 'f11'    # f4: frame rows carry the focus_abs features (fa_*); f5: + outline blur fa_ob, fa_obn;
                    # f6: + subject context (subj_box, fa_s_*, fa_z_*; NaN without the detector);
                    # f7: + bird boundary edge fit fa_s_bf25, fa_s_bfn (fa4);
                    # f8: focus_abs.noise_sigma leaves clipped 16 px blocks out (fa_sn and everything scaled by it);
                    # f9: cpp rows carry the merged model's RAW features and noise-gate result (rawgate.RAW_COLS,
                    #     GATE_V g1); Subject-mode occluder rejection off by default
                    # f10: the noise-gate threshold calibrated per camera setting (Noise Anchor, GATE_V g2)
+                   # f11: the first pass has no subject stage (fa_s_*, fa_sm_* and the parts are gone from the rows)
 DROP = ('gdesc', 'bdesc', 'focus_pts', 'path', 'box_es_dirs')
 
 # box feature columns that burst.analyse reads and a frame without an AF box does not have: added (empty) only
@@ -128,110 +127,12 @@ def init_no_sigint(init, *args):
 
 
 def _init_box(tiles, backend=None):
-    """pool initializer for a box-only pass: the box backend's analyse without the subject detector
-    (fa_s_conf NaN = 'not run'); the detector features come later from a separate pass (subject_work)"""
+    """pool initializer of the viewer's first pass: the box backend's analyse (AF box only; the subject of a
+    burst is measured later, on request, by the viewer's burst tracker)"""
     _init(tiles, backend)
-    os.environ['R52_SUBJECT'] = '0'
-
-
-# ---- subject detector pass (the viewer's background pass and subject_park1.py share this) ----
-
-def det_box(s):
-    """'x0,y0,x1,y1' -> [x0, y0, x1, y1] floats, or None when it is not one valid box"""
-    try:
-        b = [float(v) for v in str(s).split(',')]
-    except ValueError:
-        return None
-    return b if len(b) == 4 and b[2] > b[0] and b[3] > b[1] else None
-
-
-def det_geometry(df):
-    """detector search geometry of the single-box frames of a burst.analyse frame table: dicts with
-    path, dir, file, box, prev (the previous frame's box: same burst, next-lower index, <= 100 ms, single
-    box; else None), frozen and iso (NaN when unknown)"""
-    df = df.sort_values(['burst', 'i'])
-    out = []
-    prev = {}
-    for r in df.itertuples():
-        key = (r.dir, r.burst)
-        p = prev.get(key)
-        prev[key] = r
-        if r.af_mode != 'single' or det_box(r.af_boxes) is None:
-            continue
-        pb = None
-        if p is not None and p.i == r.i - 1 and np.isfinite(r.dt_ms) and r.dt_ms <= 100 and p.af_mode == 'single':
-            pb = det_box(p.af_boxes)
-        try:
-            iso = float(getattr(r, 'iso', float('nan')))
-        except (TypeError, ValueError):
-            iso = float('nan')
-        out.append(dict(path=r.path, dir=r.dir, file=r.file, box=det_box(r.af_boxes), prev=pb, frozen=bool(r.frozen),
-                        iso=iso))
-    return out
-
-
-def subject_work(f, tag=False, sources=None):
-    """subject features of one frame from det_geometry: dict with dir, file, s_model, error ('' when fine),
-    subj_box and focus_abs.SUBJECT_KEYS ('' where missing); with tag, also 'backend' (the detector's
-    providers, e.g. 'ncnn-vulkan-fp16+shared', and model file).
-    sources (a subset of focus_abs.SOURCES): every requested source that can run here, through
-    frame.subject_sources (per-source AF-box and Subject-mode features, packed masks, sources, src_v, ms);
-    error 'no subject source' when none can run. None: the YOLO features only, as before.
-    'parts' in sources: also the subject parts (field/parts.py pt_* columns, src_v['parts']); a parts-only
-    job passes the frame's stored YOLO result as f['yolo_prior'] (frame.subject_sources)."""
-    from field import cr3, focus_abs, subject, tjdec
-    row = dict(dir=f['dir'], file=f['file'], s_model=subject.MODEL_V, error='')
-    if tag:
-        row['backend'] = ''
-    try:
-        if 'occ_reject' in f:           # the viewer's occluder-rejection setting (subject_cpu.REJECT)
-            from field import subject_cpu
-            subject_cpu.REJECT = bool(f['occ_reject'])
-        if 'dfx_cue' in f:              # the viewer's Defocus Cue setting (subject_cpu.DEFOCUS_CUE)
-            from field import subject_cpu
-            subject_cpu.DEFOCUS_CUE = bool(f['dfx_cue'])
-        head, jpg = cr3.read_cr3(f['path'])
-        W, H, _ = tjdec.header(jpg)
-        if sources is not None:
-            d = frame.subject_sources(jpg, f['box'], f['prev'], W, H, f['frozen'], sources, f.get('iso', float('nan')),
-                                      cam_mask=f.get('cam_mask'), yolo_prior=f.get('yolo_prior'))
-            if tag and 'yolo' in d['sources']:
-                row['backend'] = '+'.join(subject._info.get('providers') or []) + ':' + str(subject._info.get('model', ''))
-            if not d['sources'] and not d['src_v']:
-                return dict(row, error='no subject source', **d)
-            return dict(row, **d)
-        d = frame.subject_features(jpg, f['box'], f['prev'], W, H, f['frozen'])
-        if tag:
-            row['backend'] = '+'.join(subject._info.get('providers') or []) + ':' + str(subject._info.get('model', ''))
-        if not d:
-            return dict(row, error='no detector')
-        return dict(row, **{k: d.get(k, '') for k in ['subj_box'] + list(focus_abs.SUBJECT_KEYS)})
-    except Exception as e:
-        return dict(row, error=type(e).__name__)
 
 
 DETECTOR = ('on', 'off')
-
-
-def box_only(r):
-    """copy of frame row r without subject features, its focus band recomputed from the box features alone
-    (--detector off on rows that were analysed with the detector)"""
-    from field import focus_abs
-    r = dict(r)
-    had = any(k in r for k in focus_abs.SUBJECT_KEYS)
-    for k in focus_abs.SUBJECT_KEYS:
-        if k in r:
-            r[k] = float('nan')
-    if 'subj_box' in r:
-        r['subj_box'] = ''
-    if had and r.get('af_mode') == 'single' and boxbackend.row_backend(r) == 'cpp':
-        r['fa_p'], r['fa_band'] = boxbackend.rescore_row(r)        # the contrast band (field/cppmodel.py)
-    elif had and r.get('af_mode') == 'single' and r.get('fa_hf') is not None:
-        f = lambda k, d=float('nan'): d if r.get(k) is None or r.get(k) == '' else float(r[k])
-        obn = f('fa_obn', 0)
-        r['fa_p'], r['fa_band'] = focus_abs.classify(f('fa_tile75'), f('fa_tiles', 0), f('fa_hf'), f('iso'),
-                                                     f('fa_ob'), 0 if obn != obn else obn)
-    return r
 
 
 def detector_setting(cli=None):
@@ -290,19 +191,12 @@ def main():
                     help='box features: auto (default: cpp when libsharp loads, else python when the r52fb '
                          'library loads, else numpy), cpp (the C++ sharpness library and its contrast model), '
                          'python (fastframe + r52fb), numpy (frame.analyse, runs everywhere); env R52_BOX_BACKEND')
-    ap.add_argument('--detector', choices=DETECTOR,
-                    help='subject detector stage (default on when onnxruntime/ncnn and the model are there; off = '
-                         'box-only bands for any subject); env R52_DETECTOR, R52_SUBJECT=0 also turns it off')
     a = ap.parse_args()
     try:
         box = boxbackend.resolve(boxbackend.requested(a.box_backend))
-        det_on, det_why = detector_setting(a.detector)
     except ValueError as e:
         sys.exit(str(e))
     print(boxbackend.describe(box), file=sys.stderr)
-    if not det_on:
-        os.environ['R52_SUBJECT'] = '0'             # the worker processes inherit it
-    print(f"subject detector: {'on, when available' if det_on else 'off'} ({det_why})", file=sys.stderr)
     B.FD_LAG.update(cr3=a.fd_lag_cr3, jpg=a.fd_lag_jpg)
     paths = find(a.inputs, a.jpg)
     if not paths:
@@ -345,8 +239,6 @@ def main():
         print(f'decoded {len(todo)} files in {time.time() - t0:.1f} s ({len(todo) / (time.time() - t0):.1f} files/s)',
               file=sys.stderr)
     rows = [cache[sig(p)] for p in paths]
-    if not det_on:                                  # cached rows may carry detector results: box-only bands
-        rows = [box_only(r) if 'error' not in r else r for r in rows]
     bad = [r for r in rows if 'error' in r]
     for r in bad[:10]:
         print(f"error: {r['dir']}/{r['file']}: {r['error']}", file=sys.stderr)

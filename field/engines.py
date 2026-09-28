@@ -9,7 +9,7 @@ Precedence: an environment variable that was set when the viewer started wins ov
 selection is then reported as `forced` (the page shows the select disabled, with the reason). The command-line
 options --det-mode and --box-backend are saved into config.json by the viewer, so they are settings, not forces.
 
-apply_env() writes the settings into os.environ, where field/subject.py, field/det_backend.py and field/parts.py
+apply_env() writes the settings into os.environ, where field/subject.py and field/det_backend.py
 read them (also in the worker processes, which inherit or receive the environment when a pool starts). It first
 restores the managed variables to their value at start, so a fast-mode default that af_field.det_open set (the
 INT8 CPU model, fp16) does not stick after the mode changes.
@@ -25,8 +25,7 @@ from . import paths
 
 # variables the settings write (first entry of each spec's env), and the ones af_field.det_open sets for a mode
 _MODE_ENV = ('R52_NCNN_FP16',)
-ENV_MANAGED = ('R52_DET_BACKEND', 'R52_SUBJECT_MODEL', 'R52_ORT_PROVIDERS', 'R52_ORT_THREADS',
-               'R52_PARTS_PERSON_MODEL', 'R52_PARTS_ANIMAL_MODEL') + _MODE_ENV
+ENV_MANAGED = ('R52_DET_BACKEND', 'R52_SUBJECT_MODEL', 'R52_ORT_PROVIDERS', 'R52_ORT_THREADS') + _MODE_ENV
 ENV0 = {k: os.environ.get(k) for k in ENV_MANAGED + ('R52_NANO_BACKBONE', 'R52_NANO_HEAD', 'R52_DET_MODE',
                                                        'R52_BOX_BACKEND', 'R52_DETECTOR', 'R52_SUBJECT')}
 
@@ -35,45 +34,35 @@ AUTO = 'auto'
 SPECS = (
     ('tracker', 'Burst tracker', 'K', None, 'browser', 'models', '',
      'Which tracker T uses to follow a subject through its burst. Automatic: the Detector Tracker with the neural '
-     'networks on, else the Template Tracker. Display only, no stored result changes. Kept in this browser'),
+     'networks on, else the Template Tracker (a box only, no subject mask). Kept in this browser'),
     ('det_mode', 'Detector mode', 'det_mode', 'R52_DET_MODE', 'server', 'models', 'fast',
-     'Fast: ncnn fp16 on the GPU, else the INT8 model on the CPU. Exact: fp32, the results of the backfill. '
-     'Switching to Exact runs the detector again on every frame that only has Fast results; switching to Fast keeps '
-     'Exact results. Saved in the viewer config'),
+     'Fast: ncnn fp16 on the GPU, else the INT8 model on the CPU. Exact: fp32. '
+     'The next subject selection (T) uses it; a subject already selected keeps its result. Saved in the viewer config'),
     ('det_backend', 'Detector backend', 'det_backend', 'R52_DET_BACKEND', 'server', 'models', AUTO,
      'What runs the detector: Automatic (ncnn on a Vulkan GPU when the ncnn package and the model’s ncnn files are '
-     'there, else onnxruntime), ncnn, or onnxruntime. The detector restarts; stored results stay valid (the mode '
-     'decides which are current). Saved in the viewer config'),
+     'there, else onnxruntime), ncnn, or onnxruntime. The next subject selection (T) opens it. Saved in the viewer config'),
     ('det_model', 'Detector model', 'det_model', 'R52_SUBJECT_MODEL', 'server', 'models', AUTO,
      'The YOLO model file in the models folder. Automatic: yolo11m-seg (INT8 on the CPU in Fast mode). Another model '
-     'gives the YOLO and Hybrid subjects and the parts their own version: they are found again with it, never mixed '
+     'gives the subject masks their own version: a subject selected before is found again with it, never mixed '
      'with the results of the old one. Models without “seg” give boxes only. Saved in the viewer config'),
     ('ort_provider', 'onnxruntime provider', 'ort_provider', 'R52_ORT_PROVIDERS', 'server', 'models', AUTO,
      'The onnxruntime execution provider of the detector when it does not run on ncnn. Automatic: the best one '
-     'installed. A speed choice: stored results stay valid. The detector restarts. Saved in the viewer config'),
+     'installed. A speed choice: stored results stay valid. The next subject selection (T) opens it. Saved in the viewer config'),
     ('ort_threads', 'onnxruntime threads', 'ort_threads', 'R52_ORT_THREADS', 'server', 'models', AUTO,
-     'Threads per onnxruntime session (detector and pose models). Automatic: onnxruntime’s choice. A speed '
-     'choice: stored results stay valid. The detector restarts. Saved in the viewer config'),
+     'Threads per onnxruntime session of the detector. Automatic: onnxruntime’s choice. A speed '
+     'choice: stored results stay valid. The next subject selection (T) opens it. Saved in the viewer config'),
     ('box_backend', 'Box backend', 'box_backend', 'R52_BOX_BACKEND', 'server', 'models', AUTO,
      'How the AF-box features are computed: Automatic (C++ library when it loads, else python, else numpy), C++, '
      'python (compiled kernels) or numpy. python and numpy share their rows; switching to or from C++ analyses the '
      'stored frames of every analysed folder again in the background (folders being analysed must finish first). '
      'Saved in the viewer config'),
-    ('parts_person', 'Person pose model', 'parts_person', 'R52_PARTS_PERSON_MODEL', 'server', 'exp', AUTO,
-     'Subject parts: the pose model for people. Another file gives the parts their own version: they are '
-     'measured again with it. Saved in the viewer config'),
-    ('parts_animal', 'Animal pose model', 'parts_animal', 'R52_PARTS_ANIMAL_MODEL', 'server', 'exp', AUTO,
-     'Subject parts: the pose model for animals. Another file gives the parts their own version: they are '
-     'measured again with it. Saved in the viewer config'),
     ('nano_variant', 'NanoTrack model', 'nano_variant', 'R52_NANO_BACKBONE', 'server', 'exp', AUTO,
-     'The NanoTrack backbone and head pair of the Nano Tracker. Display only: a track is made when T runs, nothing '
-     'is stored. Saved in the viewer config'),
+     'The NanoTrack backbone and head pair of the Nano Tracker. Used when T runs with the Nano Tracker. Saved in the viewer config'),
 )
 SPEC = {s[0]: s for s in SPECS}
 ID, LABEL, CFG, ENV, WHERE, GROUP, DEFAULT, HELP = range(8)
-# settings that restart the detector, and the ones that change what the parts stage measures
+# settings that free the detector session (the next subject selection opens it again)
 DET_RESTART = ('det_mode', 'det_backend', 'det_model', 'ort_provider', 'ort_threads')
-PARTS_IDS = ('parts_person', 'parts_animal')
 ORT_THREADS = ('1', '2', '4', '8')
 
 
@@ -94,7 +83,7 @@ def apply_env(cfg):
             os.environ.pop(k, None)
         else:
             os.environ[k] = ENV0[k]
-    for sid in ('det_backend', 'det_model', 'ort_provider', 'ort_threads', 'parts_person', 'parts_animal'):
+    for sid in ('det_backend', 'det_model', 'ort_provider', 'ort_threads'):
         s = SPEC[sid]
         v = cfg.get(s[CFG])
         if ENV0.get(s[ENV]) is None and isinstance(v, str) and v and v != AUTO:
@@ -217,19 +206,6 @@ def _opts_box_backend(ctx):
             _o('numpy', 'numpy')]
 
 
-def _opts_pose(ctx, sid):
-    from . import parts
-    dflt, pat = (parts.PERSON_MODEL, ('*pose*.onnx', ('rtmpose', 'ap10k'))) if sid == 'parts_person' \
-        else (parts.ANIMAL_MODEL, ('*.onnx', None))
-    if sid == 'parts_person':
-        names = _files('*pose*.onnx', drop=('rtmpose', 'ap10k'))
-    else:
-        names = sorted(set(_files('rtmpose*.onnx') + _files('*ap10k*.onnx')))
-    opts = [_o(AUTO, f'Automatic ({dflt})', dflt in names, f'{dflt} is not in the models folder (tools/det_export or launch.py fetch it)')]
-    opts += [_o(n, n) for n in names if n != dflt]
-    return opts
-
-
 def _opts_nano(ctx):
     from . import nanotrack
     v = nanotrack.variants()
@@ -255,7 +231,6 @@ def _opts_tracker(ctx):
 
 _OPTS = dict(tracker=_opts_tracker, det_backend=_opts_det_backend, det_model=_opts_det_model,
              ort_provider=_opts_ort_provider, ort_threads=_opts_ort_threads, box_backend=_opts_box_backend,
-             parts_person=lambda c: _opts_pose(c, 'parts_person'), parts_animal=lambda c: _opts_pose(c, 'parts_animal'),
              nano_variant=_opts_nano, det_mode=lambda c: [_o('fast', 'Fast (GPU fp16 / INT8)'), _o('exact', 'Exact (fp32)')])
 
 

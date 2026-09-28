@@ -179,60 +179,30 @@ def _num(r, k, default=math.nan):
 # (classify_row) and the Subject mode (classify_subject) for each subject source. The coefficients below come
 # from analysis-scripts/focus_abs/subject_mode.py eval (full data, the user's rated frames); the evaluation
 # report is quoted in docs/viewer/FOCUS-MODEL.md ("Subject mode").
-SOURCES = ('camera', 'yolo', 'hybrid')          # focus_abs.SOURCES (kept here so importing this module stays light)
+SOURCES = ('yolo',)          # focus_abs.SOURCES (kept here so importing this module stays light)
 MODES = ('box', 'sub', 'mix')
 BAND_KEYS = tuple(f'{m}.{s}' for m in MODES for s in SOURCES)
 T_SHARP, T_LIKELY, T_UNSURE = 0.80, 0.50, 0.20
 SUBJECT_BANDS = ('sharp', 'likely', 'unsure', 'soft', 'noedge', 'nosubject', 'nodata')
 
-# the AF-box mode's p_bird coefficients per source (focus_abs.P_COEF form); YOLO keeps focus_abs.P_COEF
-P_COEF_SRC = {
-    # analysis-scripts/focus_abs/subject_mode.py eval, full data (249 rated frames, 2026-09-26). Camera: the
-    # refit on the c1 masks of the benchmark run gave the same coefficients to 4 decimals.
-    'camera': {
-        ('bf', 1, 1): (2.5564, 0.6423, -1.4410, -0.7428),
-        ('bf', 1, 0): (0.6059, 0.7355, 0.0000, -0.9522),
-        ('bf', 0, 1): (3.6654, 0.0000, -1.6530, -1.0411),
-        ('bf', 0, 0): (1.5254, 0.0000, 0.0000, -1.3437),
-        ('bb', 1, 1): (2.9074, 0.6567, -1.4164, -0.7934),
-        ('bb', 1, 0): (0.9079, 0.7646, 0.0000, -0.9152),
-        ('bb', 0, 1): (3.9132, 0.0000, -1.6541, -0.9508),
-        ('bb', 0, 0): (1.6960, 0.0000, 0.0000, -1.1422),
-    },
-    'hybrid': {         # Hybrid h2 masks (subject model s2), refitted 2026-09-26
-        ('bf', 1, 1): (3.2841, 0.6211, -1.7517, -0.9486),
-        ('bf', 1, 0): (1.0738, 0.7106, 0.0000, -1.3399),
-        ('bf', 0, 1): (4.4860, 0.0000, -1.9687, -1.3546),
-        ('bf', 0, 0): (2.0165, 0.0000, 0.0000, -1.8068),
-        ('bb', 1, 1): (3.5746, 0.6467, -1.6916, -0.9635),
-        ('bb', 1, 0): (1.4367, 0.7578, 0.0000, -1.2662),
-        ('bb', 0, 1): (4.6605, 0.0000, -1.9545, -1.1735),
-        ('bb', 0, 0): (2.1684, 0.0000, 0.0000, -1.5009),
-    },
-}
-# the Subject mode's logistic per source: p = logistic(b0 + b_c * es_c50 + b_n * es_n50 + b_ob * ob_q25) on the
-# features of <prefix>sm_*_<SUBJECT_VARIANT>, b_miss in place of the ob term without outline blur.
+# the AF-box mode's p_bird coefficients: focus_abs.P_COEF (the YOLO subject's), nothing per source any more
+P_COEF_SRC = {}
+# the Subject mode's logistic: p = logistic(b0 + b_c * es_c50 + b_n * es_n50 + b_ob * ob_q25) on the
+# features of fa_sm_*_<SUBJECT_VARIANT>, b_miss in place of the ob term without outline blur.
 # SUBJECT_VARIANT 'all': every qualifying tile of the subject after occluder rejection (SM_V m3); 'best': the
 # sharpest 3 x 3-tile zone (the earlier model, SM_V m2); 'raw': all tiles without rejection. With occluder
 # rejection off (subject_cpu.REJECT, the default; SM_V tag m3n) the *_all features equal *_raw.
 SUBJECT_VARIANT = 'all'
 SUBJECT_COEF = {
     # analysis-scripts/focus_abs/subject_mode.py eval --sm (smgrid --zone 3 --cover 0.5), full data: the 249
-    # frames the user rated, m3 features (all qualifying tiles after occluder rejection), Hybrid h2, subject
-    # model s2 (2026-09-26). The provisional coefficients fitted on unrated frames before were camera
-    # b0=-14.32995 b_c=45.22606 b_n=31.47497 b_ob=-1.64494 b_miss=-1.76628; yolo -1.99394 112.00266 -64.50199
-    # -8.43491 -9.65299; hybrid -7.38973 38.61780 2.50459 -1.16701 -1.37481. The earlier sharpest-zone model
-    # (variant 'best', m2, 249 rated frames): camera -2.37613 81.52989 -73.96744 -1.45822 -7.24403; yolo
-    # 0.16333 73.75315 -73.39026 -2.15871 -11.51697; hybrid 0.01195 77.63511 -74.97726 -2.39751 -12.26141.
-    'camera': dict(b0=-2.81931, b_c=91.26613, b_n=-78.99746, b_ob=-1.53790, b_miss=-7.06995),
+    # frames the user rated, m3 features (all qualifying tiles after occluder rejection), subject model s2
+    # (2026-09-26). The YOLO11m-seg subject of a tracked box is what the coefficients were fitted on.
     'yolo': dict(b0=4.44655, b_c=112.80678, b_n=-125.61094, b_ob=-3.63865, b_miss=-4.57016),
-    'hybrid': dict(b0=-1.02434, b_c=81.66554, b_n=-69.96105, b_ob=-2.67187, b_miss=-12.43557),
 }
 SUBJECT_COEF_PROVISIONAL = False    # True while the coefficients are not fitted on the rated frames
 
 # column prefixes per source (focus_abs.SRC_PREFIX): subject features, zone features, subject box, Subject mode
-_PREFIX = {'yolo': ('fa_s_', 'fa_z_', 'subj_box', 'fa_sm_'), 'camera': ('cs_', 'cs_z_', 'cs_box', 'cs_sm_'),
-           'hybrid': ('hs_', 'hs_z_', 'hs_box', 'hs_sm_')}
+_PREFIX = {'yolo': ('fa_s_', 'fa_z_', 'subj_box', 'fa_sm_')}
 
 
 def src_row(r, src):
@@ -249,8 +219,8 @@ def src_row(r, src):
 
 def classify_row(r, src='yolo'):
     """(p, band) of a cpp row in the AF-box mode: the contrast band (box only), with the subject stage of
-    focus_abs.classify on top when the row has detector features of source src (YOLO: fa_s_*; Camera: cs_*;
-    Hybrid: hs_*) and that source's p_bird coefficients. Rows without subject features, or with them blanked
+    focus_abs.classify on top when the row has subject features of source src (YOLO: fa_s_*)
+    and its p_bird coefficients. Rows without subject features, or with them blanked
     (--detector off), get the box-only contrast band. Import of focus_abs is deferred (it pulls numpy
     kernels in). With a merged p (mg_p) the box band is the merged band and the subject stage only vetoes it:
     p_bird < 0.5 turns a passing band into wrongpart, no subject near the box caps it at unsure; p stays the
@@ -323,26 +293,13 @@ def bands(r):
 # contrast model on the box, without the subject stage of classify_row), the whole subject (classify_subject)
 # and where the AF box sits on the subject (<prefix>cov: share of the AF box on the subject mask; <prefix>off:
 # subject-box centre to AF-box centre over the AF-box size, when there is no mask). Where the two disagree and
-# the box lies on the subject, the subject's parts decide in Canon's order: eye, then head, then upper body,
-# then body (field/parts.py, part_verdict), when the parts stage ran. The rule table is the one agreed for the
+# the box lies on the subject, the AF-box mode's band decides. The rule table is the one agreed for the
 # prototype (docs/viewer/FOCUS-MODEL.md, "AF+Subject mode"); ON_COV / ON_OFF are not fitted yet.
 MIX_PROVISIONAL = True      # True while the rule and its thresholds are not checked on the user's ratings
 ON_COV, ON_OFF = 0.25, 0.5  # box on the subject: >= ON_COV of it on the mask, or (no mask) centres <= ON_OFF apart
-MIX_CASES = ('agree', 'lag', 'part', 'onsub', 'offsub', 'nosub', 'nobox', 'none')   # 'part' as 'part.<level>'
+MIX_CASES = ('agree', 'lag', 'onsub', 'offsub', 'nosub', 'nobox', 'none')
 _BAND_P = {'sharp': (T_SHARP, 1.0), 'likely': (T_LIKELY, T_SHARP), 'unsure': (T_UNSURE, T_LIKELY),
            'soft': (0.0, T_UNSURE)}
-_parts = []
-
-
-def _part_verdict(r):
-    """field/parts.part_verdict(r) -> (level, p, band), or None without the parts stage"""
-    if not _parts:
-        try:
-            from field.parts import part_verdict
-        except ImportError:
-            part_verdict = None
-        _parts.append(part_verdict)
-    return _parts[0](r) if _parts[0] else None
 
 
 def _state(b):
@@ -376,10 +333,7 @@ def combine(r, box, sub, src, full=None):
     Cases (MIX_CASES):
       agree   box and subject both pass or both fail: sharp / likely (pass), unsure / soft (fail)
       lag     box fails, subject passes, box off the subject (the AF box lagged): the subject's band
-      part    box and subject disagree with the box on the subject: the band of the highest-priority part
-              measured (eye, head, upper body, body; field/parts.py); the case is 'part.<level>'
-              (part.eye, part.head, part.upper, part.body)
-      onsub   same, without parts: the AF-box mode's band (full); without it, unsure (box fails) or likely
+      onsub   box and subject disagree with the box on the subject: the AF-box mode's band (full); without it, unsure (box fails) or likely
               (box passes). On the 219 rated park1 / field0925 frames the AF-box mode's band was right on
               0.61-0.76 of these frames, the box alone on 0.47-0.55 (in sample, 2026-09-27)
       offsub  box passes, subject fails, box off the subject: wrongpart
@@ -405,9 +359,6 @@ def combine(r, box, sub, src, full=None):
         if xs == 'pass':
             return ps, bs, 'lag'
         return ps, 'wrongpart', 'offsub'
-    pv = _part_verdict(r)
-    if pv and pv[0] and math.isfinite(pv[1]):
-        return pv[1], pv[2], 'part.' + pv[0]
     if full is not None and _state(full[1]) is not None:
         return full[0], full[1], 'onsub'
     b = 'unsure' if xb == 'fail' else 'likely'

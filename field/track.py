@@ -247,14 +247,14 @@ def _weights(mask, shape):
 
 
 def finder_mask(jpg, box, W, H):
-    """the CPU subject finder's mask of box (bool, covering box) or None: the Camera source seeded with box"""
+    """the CPU subject finder's mask of box (bool, covering box) or None: subject_cpu.finder seeded with box"""
     from field import subject_cpu
     if not subject_cpu.available():
         return None
     b = tuple(int(round(v)) for v in box)
     R, sc, Rs = subject_cpu.region_grid(b, None, W, H)
     rgb = tjdec.decode(jpg, Rs, scale=sc, gray=False)
-    c = subject_cpu.camera(rgb, R, sc, b)
+    c = subject_cpu.finder(rgb, R, sc, b)
     if c['mask'] is None:
         return None
     m = c['mask']                                    # region grid; cut out the box
@@ -839,14 +839,14 @@ DF_MAPS = 2                 #   and at most this many maps per frame; a crawl re
                             #   CR_GROW x its long side
 DF_USE = ('seed', 'step', 'reacq')  # the crawls that get the cue: the seed frame's, the frame steps', re-acquisition's
 DF_W = None                 # the cue's weight (None: the library's default)
-# Defocus Cue in the crawls: off by default, R52_CRAWL_DFX=1 turns it on (it then follows the Camera source's
-# switch). Measured on the six track bursts it lowered the hits (93 against 102) and held bird-free frames as the
+# Defocus Cue in the crawls: off by default, R52_CRAWL_DFX=1 turns it on (it then follows the Defocus Cue
+# setting). Measured on the six track bursts it lowered the hits (93 against 102) and held bird-free frames as the
 # subject on the synthetic check: the cue pulls a crawl to the in-focus plane, not to the subject (notes/defocus-wire.md)
 DEFOCUS_CUE = os.environ.get('R52_CRAWL_DFX', '0').strip().lower() in ('1', 'on', 'true', 'yes')
 
 
 def cue_live():
-    """the Crawl Tracker uses the Defocus Cue: DEFOCUS_CUE (R52_CRAWL_DFX), the Camera source's switch, and a library
+    """the Crawl Tracker uses the Defocus Cue: DEFOCUS_CUE (R52_CRAWL_DFX), the Defocus Cue setting, and a library
     with sharp_crawl_at_dfx"""
     if _load() is None or not hasattr(_lib, 'sharp_crawl_at_dfx'):
         return False
