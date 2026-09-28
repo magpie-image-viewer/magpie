@@ -25,7 +25,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | `b` | Next best-of-burst frame (★). |
 | `B` (Shift+B) | Previous best-of-burst frame. |
 | Home / End | First / last frame. |
-| `a` | AF box overlay on or off. It also shows or hides the in-focus points of frames without tracking. While a subject is tracked, switching it off also stops the zoom from following the AF box: `f`, `l` and follow go to the tracked box or the subject, and a frame without one holds the view (HUD: `(no subject; AF box hidden; view held)`). With no subject or track the AF box is still followed. |
+| `a` | AF box overlay on or off. It also shows or hides the in-focus points of frames without tracking. While a subject is found or selected (the detector's box counts), switching it off also stops the zoom from following the AF box: `f`, `l` and follow go to the tracked box or the subject, and a frame without one holds the view (HUD: `(no subject; AF box hidden; view held)`). With no subject or track the AF box is still followed. |
 | `e` | EXIF readout in the top-left corner of the image (viewer) and of the preview (browse mode). Cycles off → basic (file, capture time, frame in burst) → shooting (+ focal length, shutter, aperture, ISO, exposure compensation, lens, body) → settings (+ exposure mode, metering, white balance, drive, shutter type, IS, quality, AF mode, area, subject, Servo case, picture style, noise reduction) → off. Remembered. See [USER-GUIDE.md](USER-GUIDE.md#the-exif-readout). |
 | `h` | Show or hide the focus scores (blind rating). |
 | `m` | Rating mode: switch between *AF box* and *Subject* (remembered; zoom and follow go to the AF box or the selected subject with it; switching to the Subject mode selects a subject in every burst by itself (*Auto Seed*); see [USER-GUIDE.md](USER-GUIDE.md#rating-mode-and-subject-source)). |
@@ -41,7 +41,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | `R` (Shift+R) | Use the current frame as the blur reference of its burst, and show the panel. Other bursts keep their own reference. |
 | `g` | Focus map on or off (prototype): the C++ library's p of every 512 px chunk of the whole frame, drawn over the image (red soft, green sharp, the number is 100 p; a white frame marks the sharpest chunk). The HUD says how sharp the sharpest chunk is, how far it is from the AF box and the p of the AF box's chunk. Computed on demand (`GET /api/focusmap`, about 0.3 s per 45-megapixel frame on 8 threads with the library, about 4 s with the numpy fallback, whose p comes from another model and does not compare with the library's); display only, it changes no band. In browse mode it opens the viewer with the map on. |
 | `t` | Select the subject of the current burst: nothing looks for subjects until you press it. With the neural networks available, the detector runs once on the whole frame (`GET /api/trackcands`) and its subjects are drawn as numbered yellow boxes; without them there are no candidates. Drag a box around the subject (at least 32 px a side), or click a candidate (the smallest one under the pointer); Esc cancels. The viewer first measures the frame you picked and shows it at once (`POST /api/autoseed` with the box), then tracks the subject forward and backward through the burst (`POST /api/track`; `k` picks the tracker), finds the subject's mask inside the tracked box on every frame with the detector's segmentation, and rates the mask with the Subject Score (a frame without a network or without a mask is rated on the tracked box, *box only*). A few seconds per burst. The result applies to the whole burst at once, in both rating modes: every frame's band, P(sharp) and rank, the best frame, the stars and the burst counts come from the selected subject, and the thumbnails mark such bands with a magenta T. Frames where the subject left the frame or the tracker lost it get *no subject found*. The main image marks the subject with its pink tracked box (no mask outline is drawn). The selection is kept per burst in the state folder (`tracked.json`) until `T` clears it; the stored rows never change. Press `t` again to re-select. In browse mode it opens the viewer. |
-| `T` (Shift+T) | Clear the selected subject of the current burst: its bands, ranks and best frame go back to the stored ones. |
+| `T` (Shift+T) | Clear the selected subject of the current burst: its bands, ranks and best frame go back to the stored ones. In the Subject mode Auto Seed does not select a subject in that burst again until you press `t` or switch the rating mode. |
 | `k` | Pick the burst tracker for the next `t`: automatic (the Detector Tracker with neural networks on, else the Template Tracker), Detector Tracker, Template Tracker, Nano Tracker (proposed: NanoTrack on the CPU, with the detector re-finding the subject when its score drops; needs neural networks on and the NanoTrack model files), or Crawl Tracker (parked: offered only while the *Crawl Tracker* option under Experimental in Settings is on; follows the subject without a neural network by growing its mask from frame to frame; it follows fewer frames than the Detector Tracker on the test bursts). Remembered in the browser. The *Burst tracker* dropdown in Settings shows and sets the same choice. |
 | `v` | Library view on or off: what the C++ sharpness library analysed (the AF box, or after a selection with `t` the selected subject) and why it scored as it did (see [USER-GUIDE.md](USER-GUIDE.md#the-library-view)). In browse mode it opens the viewer with the view on. Not remembered across reloads. |
 | `c` or `C` | Twice within half a second: copy the current frame into the last used folder, without the dialog (if nothing was copied yet, the dialog opens). Once: open the copy dialog (after half a second). |
@@ -68,7 +68,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | → / Space / ↓ | Next frame. |
 | ← / Backspace / ↑ | Previous frame. |
 | Esc or Enter | Back to browse mode. While the burst tracker waits for a seed (`t`), Esc cancels the seed selection instead. |
-| `i` | AF panel on or off (remembered). |
+| `i` | AF panel on or off (remembered). In a window narrower than 900 px (Interface switch *Narrow layout*) it opens and closes the AF panel as an overlay instead, and `Esc` closes the overlay. |
 | `f` | 100 % centred on the followed target (`l`): by default the AF box (on a frame without a single AF box, such as one with many in-focus points, nothing moves); in the Subject mode the selected subject, or the AF box when the frame has none; with the tracked subject followed, the tracked box. |
 | `z` | At fit: 100 % on the same target as `f`, or at the image centre if there is none. When zoomed: back to fit. |
 | `x` | 200 % at the image centre. |
@@ -114,7 +114,7 @@ Typing in the name field works normally, including the letter `c`. Keys are igno
 | Control | Action |
 |---|---|
 | *Show* | Filter the grid and filmstrip. See [USER-GUIDE.md](USER-GUIDE.md#filters). |
-| *Rating*: *AF box* / *Subject* | Rating mode. Same as `m`. |
+| *Rating*: *AF box* / *Subject* | The rating switch (*Rating mode* with *One term per concept* off). Same as `m`. |
 | *Scores* | Same as `h`. |
 | *Focus map* | Same as `g`. |
 | *Settings* | Same as `o`: the overlay parts (AF box with the in-focus points, labels, subject box, rejected tiles, in-focus mark, frame line), the AF box line style and opacity, the EXIF readout, the AF panel, the filmstrip, follow (AF box or subject), the rating controls and the thumbnail size. See [USER-GUIDE.md](USER-GUIDE.md#settings). |
@@ -122,7 +122,8 @@ Typing in the name field works normally, including the letter `c`. Keys are igno
 
 ## Differences from the built-in help
 
-The help table in `viewer/index.html` (`#help`) omits some bindings:
+The help table in `viewer/index.html` (`#help`) lists every key of the *Both modes*, *Browse mode* and *Viewer mode* tables above: `?` and Esc, `o`, PageUp / PageDown, Home / End, `b` / Shift+B, `a`, `e`, `h`, `m`, `1` to `7`, Delete, `r` / Shift+R, `g`, `t` / Shift+T, `k`, `v`, `c`, `i`, `f`, `z` / `x` / `0`, `l` / Shift+L, Enter, Space and Backspace. It writes the keys in the same case as this page (lower-case letters, Shift+ for the capital ones). What it still leaves out or shortens:
 
-- The viewer table does not list Enter (back to browse mode), `h`, Home/End or Shift+B, although they all work in viewer mode.
-- It writes letters in upper case (`O`, `A / P`, `E`, `F`, `Z / X / 0`, `L`, `I`, `H`, `C`, `R / Shift+R`, `V`, `M`), but the bindings are for lower case. Only `c`/`C`, `n`/`N` and `b`/`B` in the copy dialog accept both.
+- Mouse gestures without a row of their own: Alt+click, the *fd* button, and the buttons of the AF panel and the library view. Click, wheel and drag on the image, the filmstrip and the burst headers are listed.
+- The prose inside a row (for example `O: settings`) still names some keys in capitals.
+- The copy dialog: only the main keys are listed (`c`, then `c` or Enter; arrows, Tab, `b`, Esc). `n` / `N` (new-folder field) and Delete (remove a folder from the list) are only here.

@@ -126,6 +126,13 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #viewer.noinfo { grid-template-columns: 1fr 0; }
 #viewer.noinfo #afpanel { display: none; }
 #viewer.nostrip { grid-template-rows: 1fr 0; }
+/* narrow layout (Interface switch): below 900 px the AF panel is an overlay, opened with the button or I */
+#infobtn { display: none; position: absolute; right: 10px; top: 8px; z-index: 7; padding: 2px 10px; }
+#viewer.narrow #infobtn { display: block; }
+#viewer.narrow #infobtn.on { background: var(--sel); color: #000; }
+#viewer.narrow #loading { right: 64px; }
+#viewer.noinfo.infoov #afpanel { display: block; position: absolute; right: 0; top: 0; bottom: 0; width: min(320px, 86vw); z-index: 6; padding-top: 40px;
+  box-shadow: -6px 0 18px rgba(0,0,0,.55); }
 #viewer.nostrip #strip { display: none; }
 #viewer.nohud #hud { display: none; }
 #stage { position: relative; overflow: hidden; cursor: zoom-in; min-width: 0; }
@@ -216,6 +223,12 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #settings .shead h3 { margin: 0; flex: 1; font-size: 14px; color: #fff; }
 #settings .scols { display: flex; gap: 28px; align-items: flex-start; }
 #settings .scols > div { flex: 1 1 0; min-width: 0; }
+#settings details.fold > summary { list-style: none; cursor: pointer; margin: 12px 0 6px; color: var(--dim); font-weight: 600; font-size: 13px; }
+#settings details.fold > summary::-webkit-details-marker { display: none; }
+#settings details.fold > summary::before { content: '\25B8'; display: inline-block; width: 12px; }
+#settings details.fold[open] > summary::before { content: '\25BE'; }
+#settings details.fold > summary:hover { color: #fff; }
+html.ui-compact #settings details.fold > summary { margin: 8px 0 3px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #9cc3ff; }
 #settings h4 { margin: 12px 0 6px; color: var(--dim); font-weight: 600; }
 #settings .srow { display: flex; align-items: center; gap: 8px; margin: 4px 0; min-height: 24px; }
 #settings .srow > span:first-child { flex: 1; min-width: 0; }
@@ -229,6 +242,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #settings .xp.blk { display: block; margin-left: 0; overflow-wrap: anywhere; }
 #settings .seg { display: flex; }
 #settings .seg button { border-radius: 0; margin-left: -1px; padding: 3px 7px; }
+#settings .seg button.want:not(.on) { outline: 1px dashed var(--sel); outline-offset: -2px; }
 #settings .seg button:disabled { opacity: .45; cursor: not-allowed; }
 #settings .seg button:first-child { border-radius: 3px 0 0 3px; }
 #settings .seg button:last-child { border-radius: 0 3px 3px 0; }
@@ -438,7 +452,7 @@ html.ui-compact #pinfo { padding: 4px 8px; }
     <button id="t-scores" title="Show / hide the focus bands (H). Hide them to rate blind."><span data-uw="Bands">Scores</span></button>
     <button id="t-fmap" title="Focus map (G): the sharpness library's p of every 512 px chunk of the whole frame, over the image (red soft, green sharp; white frame: the sharpest chunk). Computed on demand, display only; it shows where the frame is sharp, so leave it off while rating blind.">Focus map</button>
     <span class="sep"></span>
-    <span class="seg"><span class="lbl">Rating</span><button id="t-mbox" title="AF-box mode (M): is the subject sharp inside the camera's AF box? (the shipped rating)">AF box</button><button id="t-msub" title="Subject mode (M): all of the subject, wherever the AF box is, without the tiles something else crosses (catches frames the AF box lags behind)">Subject</button></span>
+    <span class="seg"><span class="lbl">Rating</span><button id="t-mbox" data-uwt="Rating: AF box (M): is the subject sharp inside the camera's AF box? (the shipped rating)" title="AF-box mode (M): is the subject sharp inside the camera's AF box? (the shipped rating)">AF box</button><button id="t-msub" data-uwt="Rating: Subject (M): all of the subject, wherever the AF box is, without the tiles something else crosses (catches frames the AF box lags behind)" title="Subject mode (M): all of the subject, wherever the AF box is, without the tiles something else crosses (catches frames the AF box lags behind)">Subject</button></span>
     <span class="sep"></span>
     <div id="progress" class="pbar" title="Pass 1: AF box, burst and box-only focus band for every frame"><div></div></div>
     <span id="ptext" class="note"></span>
@@ -468,6 +482,7 @@ html.ui-compact #pinfo { padding: 4px 8px; }
 <div id="viewer">
   <div id="stage"><canvas id="vcanvas"></canvas><div id="tl"><div id="hud"></div><div id="vprog"></div><div id="vexif" class="exif"></div></div><div id="loading">loading full size…</div><div id="libview"></div></div>
   <div id="afpanel"></div>
+  <button id="infobtn" title="AF panel (I)">Info</button>
   <div id="strip"><div id="strack"></div><button id="fdbtn" title="Focus-distance trace per burst (own scale per burst)">fd</button></div>
 </div>
 
@@ -495,51 +510,56 @@ html.ui-compact #pinfo { padding: 4px 8px; }
   <table>
     <tr><td>← → ↑ ↓</td><td>move selection</td></tr>
     <tr><td>Enter / double-click</td><td>open viewer</td></tr>
-    <tr><td>PgUp / PgDn</td><td>start of this (then the previous) / next burst</td></tr>
+    <tr><td>PageUp / PageDown</td><td>start of this (then the previous) / next burst</td></tr>
     <tr><td>Home / End</td><td>first / last frame</td></tr>
+    <tr><td>?</td><td>this help; Esc closes it (and the settings page)</td></tr>
+    <tr><td>t / Shift+T</td><td>select the subject of the burst / clear it (see the Viewer table)</td></tr>
+    <tr><td>k</td><td>burst tracker for the next t (see the Viewer table)</td></tr>
+    <tr><td>g</td><td>focus map (see the Viewer table)</td></tr>
     <tr><td>Filter button</td><td>toolbar: show only frames by EXIF (focal length, aperture, shutter, ISO, camera, lens, date); OR inside a section, AND across sections and with Show</td></tr>
-    <tr><td>O</td><td>settings: what the image shows (AF box and its style, points, labels, subject box, …), viewer layout, rating, thumbnail size, and the Interface switches (reorderable shooting info, collapsible details, compact style, toolbar menu ⋯, compact HUD, sticky burst headers, band legend)</td></tr>
-    <tr><td>A</td><td>AF box and in-focus points</td></tr>
-    <tr><td>E</td><td>EXIF readout over the preview: off / file, time, burst / + shooting info / + camera settings (both views)</td></tr>
+    <tr><td>o</td><td>settings: what the image shows (AF box and its style, points, labels, subject box, …), viewer layout, rating, thumbnail size, and the Interface switches (reorderable shooting info, collapsible details, compact style, toolbar menu ⋯, compact HUD, sticky burst headers, band legend)</td></tr>
+    <tr><td>a</td><td>AF box and in-focus points</td></tr>
+    <tr><td>e</td><td>EXIF readout over the preview: off / file, time, burst / + shooting info / + camera settings (both views)</td></tr>
     <tr class="rt"><td>1 2 3 4</td><td>your grade by blur size at 100 %: Sharp / Slight / Soft / Very soft; replaces the grade, keeps the tags (both views)</td></tr>
     <tr class="rt"><td>5 6 7</td><td>toggle a situation tag: Motion / Wrong part in focus / No subject; tags combine with each other and with the grade</td></tr>
-    <tr><td>R / Shift+R</td><td>blur-scale panel on / off; use this frame as the blur reference of its burst</td></tr>
-    <tr><td>V</td><td>open the viewer with the library view (what the sharpness library measured in the AF box)</td></tr>
+    <tr><td>r / Shift+R</td><td>blur-scale panel on / off; use this frame as the blur reference of its burst</td></tr>
+    <tr><td>v</td><td>open the viewer with the library view (what the sharpness library measured in the AF box)</td></tr>
     <tr class="rt"><td>Delete</td><td>clear your rating (grade, tags and in-focus point)</td></tr>
-    <tr><td>H</td><td>hide / show the focus bands (rate blind; band and best-of-burst filters are disabled while hidden)</td></tr>
-    <tr><td>M</td><td>rating mode AF box / Subject (zoom and follow go to the AF box / the subject)</td></tr>
-    <tr><td>B / Shift+B</td><td>next / previous best-of-burst frame</td></tr>
+    <tr><td>h</td><td>hide / show the focus bands (rate blind; band and best-of-burst filters are disabled while hidden)</td></tr>
+    <tr><td>m</td><td><span data-uw="Rating: AF box / Subject">rating mode AF box / Subject</span> (zoom and follow go to the AF box / the subject)</td></tr>
+    <tr><td>b / Shift+B</td><td>next / previous best-of-burst frame</td></tr>
     <tr><td>click burst header</td><td>jump to its best frame (its first frame while the scores are hidden)</td></tr>
-    <tr><td>C C</td><td>copy the frame into the last used folder (both views; the second C within half a second)</td></tr>
-    <tr><td>C, then C / Enter</td><td>copy dialog: the recent folders or a new one anywhere (↑ ↓ choose, Tab new folder, B browse, Esc cancel)</td></tr>
+    <tr><td>c c</td><td>copy the frame into the last used folder (both views; the second C within half a second)</td></tr>
+    <tr><td>c, then c / Enter</td><td>copy dialog: the recent folders or a new one anywhere (↑ ↓ choose, Tab new folder, B browse, Esc cancel)</td></tr>
   </table>
   </div><div>
   <h4>Viewer</h4>
   <table>
     <tr><td>← → ↑ ↓ / Space / Backspace</td><td>previous / next frame</td></tr>
-    <tr><td>PgUp / PgDn</td><td>start of this (then the previous) / next burst</td></tr>
-    <tr><td>B / Shift+B</td><td>next / previous best-of-burst frame</td></tr>
+    <tr><td>PageUp / PageDown</td><td>start of this (then the previous) / next burst</td></tr>
+    <tr><td>b / Shift+B</td><td>next / previous best-of-burst frame</td></tr>
     <tr><td>Home / End</td><td>first / last frame</td></tr>
     <tr class="rt"><td>1–4 / 5–7, Delete</td><td>set the grade / toggle a tag, clear the rating</td></tr>
     <tr class="rt"><td>Shift+click (or Alt+click)</td><td>mark the part that is in focus (for Wrong part / No subject); on the mark: remove it</td></tr>
-    <tr><td>R / Shift+R</td><td>blur-scale panel; use this frame as the blur reference</td></tr>
-    <tr><td>V</td><td>library view: the crop the library analysed, its layers (including the Defocus layer: blur per block, blue sharp, red blurred, clear: no evidence; hover for px and mm) and why it scored as it did</td></tr>
-    <tr><td>H</td><td>hide / show the focus bands</td></tr>
-    <tr><td>T / Shift+T</td><td>select the subject (drag a box or click a numbered candidate): it is followed through the burst and rated, and the burst's bands, P(sharp), ranking and best frame come from it at once / clear the selected subject</td></tr>
-    <tr><td>K</td><td>burst tracker to use: automatic (Detector Tracker with neural networks on, else Template Tracker) → Detector Tracker → Template Tracker → Nano Tracker (→ Crawl Tracker, parked: only with the Crawl Tracker option under Experimental in the settings)</td></tr>
-    <tr><td>G</td><td>focus map: the library's p of every 512 px chunk of the whole frame (red soft, green sharp; white frame: the sharpest chunk). Takes about 0.3 s per frame with the library</td></tr>
-    <tr><td>M</td><td>rating mode (in Subject mode the rejected tiles hatched red); switching to Subject selects a subject in every burst by itself</td></tr>
+    <tr><td>r / Shift+R</td><td>blur-scale panel; use this frame as the blur reference</td></tr>
+    <tr><td>v</td><td>library view: the crop the library analysed, its layers (including the Defocus layer: blur per block, blue sharp, red blurred, clear: no evidence; hover for px and mm) and why it scored as it did</td></tr>
+    <tr><td>h</td><td>hide / show the focus bands</td></tr>
+    <tr><td>t / Shift+T</td><td>select the subject (drag a box or click a numbered candidate): it is followed through the burst and rated, and the burst's bands, P(sharp), ranking and best frame come from it at once / clear the selected subject</td></tr>
+    <tr><td>k</td><td>burst tracker to use: automatic (Detector Tracker with neural networks on, else Template Tracker) → Detector Tracker → Template Tracker → Nano Tracker (→ Crawl Tracker, parked: only with the Crawl Tracker option under Experimental in the settings)</td></tr>
+    <tr><td>g</td><td>focus map: the library's p of every 512 px chunk of the whole frame (red soft, green sharp; white frame: the sharpest chunk). Takes about 0.3 s per frame with the library</td></tr>
+    <tr><td>m</td><td><span data-uw="Rating: AF box / Subject">rating mode</span> (in Subject mode the rejected tiles hatched red); switching to Subject selects a subject in every burst by itself</td></tr>
     <tr><td>click</td><td>punch in to 100 % at the click point; click again to fit</td></tr>
     <tr><td>wheel, drag</td><td>zoom around the cursor, pan</td></tr>
-    <tr><td>F</td><td>100 % on the followed target (AF box, subject or tracked subject; L). With the AF box hidden (A) and a subject tracked, it goes to the subject</td></tr>
-    <tr><td>Z / X / 0</td><td>toggle 100 % zoom, 200 %, fit</td></tr>
-    <tr><td>L / Shift+L</td><td>cycle the follow target and re-zoom onto it: AF box, subject (source in use), tracked subject (burst tracker, T); Shift+L goes backwards; targets missing on the frame are skipped. At fit it zooms to 100 % first, else the zoom level stays. The HUD names the target followed while zoomed. A zoom or pan onto a subject away from the target follows that subject (the same spot on it); onto anything else it keeps that image position. F, Z, fit or a zoom back onto the target follows the target again. A frame with no single AF box (many points, no tracking) has no target: the view stays put. While the wanted subject or track is loading, or missing on a frame of a burst that has a subject (selection, YOLO box or track), the view stays put too, not on the AF box; a burst with no subject follows the AF box. With the AF box hidden (A) and a subject tracked, the AF box is skipped</td></tr>
-    <tr><td>A</td><td>AF box and in-focus points (O: settings, for the rest of the overlay). Off while a subject is tracked: the zoom no longer follows the AF box</td></tr>
-    <tr><td>E</td><td>EXIF readout in the top-left corner: off / file, time, burst / + shooting info / + camera settings; the order of the fields follows the AF panel's <i>Edit rows</i> editor</td></tr>
-    <tr><td>I</td><td>AF panel (O: settings, also for the filmstrip and the <span data-uw="HUD">frame line</span>)</td></tr>
+    <tr><td>f</td><td>100 % on the followed target (AF box, subject or tracked subject; L). With the AF box hidden (A) and a subject tracked, it goes to the subject</td></tr>
+    <tr><td>z / x / 0</td><td>toggle 100 % zoom, 200 %, fit</td></tr>
+    <tr><td>l / Shift+L</td><td>cycle the follow target and re-zoom onto it: AF box, subject (source in use), tracked subject (burst tracker, T); Shift+L goes backwards; targets missing on the frame are skipped. At fit it zooms to 100 % first, else the zoom level stays. The HUD names the target followed while zoomed. A zoom or pan onto a subject away from the target follows that subject (the same spot on it); onto anything else it keeps that image position. F, Z, fit or a zoom back onto the target follows the target again. A frame with no single AF box (many points, no tracking) has no target: the view stays put. While the wanted subject or track is loading, or missing on a frame of a burst that has a subject (selection, YOLO box or track), the view stays put too, not on the AF box; a burst with no subject follows the AF box. With the AF box hidden (A) and a subject tracked, the AF box is skipped</td></tr>
+    <tr><td>a</td><td>AF box and in-focus points (O: settings, for the rest of the overlay). Off while a subject is found or selected: the zoom no longer follows the AF box</td></tr>
+    <tr><td>e</td><td>EXIF readout in the top-left corner: off / file, time, burst / + shooting info / + camera settings; the order of the fields follows the AF panel's <i>Edit rows</i> editor</td></tr>
+    <tr><td>i</td><td>AF panel (an overlay with an Info button in a window under 900 px; O: settings, also for the filmstrip and the <span data-uw="HUD">frame line</span>)</td></tr>
     <tr><td>filmstrip</td><td>click: go to the frame; wheel: scroll; click a burst label: its best frame</td></tr>
-    <tr><td>C C / C</td><td>copy the frame into the last used folder / choose a folder (copy only, never a move)</td></tr>
-    <tr><td>Esc / Enter</td><td>back to the browser</td></tr>
+    <tr><td>c c / c</td><td>copy the frame into the last used folder / choose a folder (copy only, never a move)</td></tr>
+    <tr><td>?</td><td>this help; Esc closes it (and the settings page)</td></tr>
+    <tr><td>Esc / Enter</td><td>back to the browser (Esc first cancels a subject selection, or closes the AF panel overlay in a narrow window)</td></tr>
   </table>
   </div></div>
   <p class="note">Focus band = absolute rating of the subject in the AF box (any part counts), fitted on your own blind ratings:
@@ -547,7 +567,7 @@ html.ui-compact #pinfo { padding: 4px 8px; }
   "wrong part" = missed focus target: something in the box is crisp (grass, leaf) but the subject's outline is soft.
   No burst reference, so single frames compare. Motion blur is not separated.
   Nothing finds the subject until you ask: press T, select the subject (click a candidate or drag a box) and the neural network follows it through its burst and rates it (bands, p, rank and best frame of that burst come from the subject; Shift+T clears it).</p>
-  <p class="note">Rating mode (M): <b>AF box</b> rates the subject inside the camera's box;
+  <p class="note"><span data-uw="Rating (M)">Rating mode (M)</span>: <b>AF box</b> rates the subject inside the camera's box;
   <b>Subject</b> rates all of the subject wherever the box is, so a frame whose box lagged behind can still pass. It needs a selected subject: in Subject mode <i>Auto Seed</i> selects one in every burst by itself (the detected subject closest to the AF box), and T replaces it by hand. Tiles where something else (a twig, a leaf, a blade) crosses the subject are left out and hatched red.
   Bands in Subject mode: sharp / likely / unsure / soft, "no edge" (no measurable tile, or every tile rejected), "no subject" (none selected, none found, or out of frame in this frame). An automatic selection sets the bands in Subject mode only; a selection made with T sets them in every mode.</p>
   <p class="note rt">Your ratings (scale v2) grade the size of the blur at 100 %: Sharp ≤ 1.5 px, Slight 1.5–3 px, Soft 3–6 px, Very soft &gt; 6 px
@@ -727,6 +747,7 @@ const bandKey = f => modeKey();
 const shippedKey = f => bandKey(f) === 'box.yolo';
 const MODE_NAME = { box: 'AF box', sub: 'Subject' };
 const modeName = () => MODE_NAME[S.rmode];
+const ratingName = () => U('Rating: ', '') + modeName();   // HUD and panel: one name for the switch (words)
 // an applied burst track (T, POST /api/track applies it, GET /api/tracked): the burst's bands, P(sharp) and ranking
 // from the tracked subject replace the projected key's in every mode, until Shift+T; f._trk marks such a frame
 const TA = { dir: '', b: {}, pending: false };
@@ -764,6 +785,7 @@ function setRating(m) {
   if (m) { S.rmode = m; store.set('rmode', m); V.ft = ''; store.set('ftarget', ''); }
   modeUI();
   projectAll();
+  if (m) SJ.clear();                               // an automatic selection is fetched in Subject mode only
   buildView(S.view[S.sel]?.file);
   if (S.mode === 'view') { if (V.view) V.view.anchor = null; followTarget(curFrame()); afPanel(curFrame()); render(); drawStrip(); lvUpdate(); }
   toast(`Rating: ${modeName()}`);
@@ -882,10 +904,17 @@ async function pickFolder() {
 
 // ---------- folder ----------
 async function openDir(d, selFile) {
-  clearTimeout(S.poll);
+  clearTimeout(S.poll); clearTimeout(TA.poll);
   asCancel(true); AS.nosub.clear();
+  tkReset();                                   // a running track of the old folder must not write into this one
+  clearTimeout(BS.t); BS.tok++; BS.key = ''; BS.data = null;   // a pending blur-scale request names a frame of the old folder
+  if (S.mode === 'view') closeViewer();
   S.dir = d; S.ready = false; S.frames = new Map(); S.bursts = new Map(); S.sel = -1;
   S.order = []; S.rev = 0; S.state = null; S.det = null; S.xf = {};
+  // nothing of the old folder stays alive until the new list arrives: no file names, no view, no selections
+  S.files = []; S.list = []; S.view = []; S.loading = true;
+  TA.dir = ''; TA.b = {}; TA.pending = false; SJ.clear();
+  patchGrid(null); stripLayout(); drawPreview(); updateStatus();
   await RT.ready;
   S.blind = RT.on && /blind/i.test(d); S.showScores = !S.blind && store.get('scores', true); S.rates = new Map(); syncFilter();
   $('#t-scores').classList.toggle('on', S.showScores);
@@ -899,7 +928,7 @@ async function openDir(d, selFile) {
   TA.dir = d; TA.b = (ta && ta.bursts) || {}; TA.pending = !!(ta && ta.pending);
   S.rates = new Map(RT.on ? Object.entries(rt) : []);
   S.culls = new Map(Object.entries(cu.files || {}));
-  S.files = r.files;
+  S.files = r.files; S.loading = false;
   applyFolder(r, selFile);
   if (busy(r)) pollDir(d);
   if (ta && ta.pending) taPoll(d, 0);
@@ -923,8 +952,8 @@ function taPoll(d, n) {
       for (const k of new Set([...old, ...Object.keys(b)]))
         for (const f of S.frames.values()) if (String(f.burst) === k) ch.add(f.file);
       SJ.clear(); lvUpdate(true); projectAll();
-      S.view = viewOf();
-      patchGrid(ch); render(); afPanel(curFrame());
+      const prevSel = viewRefresh();
+      patchGrid(ch); viewSettle(prevSel); render(); afPanel(curFrame());
       if (S.mode === 'view') stripRender(true);   // the strip items hold bands and P(sharp) of the old evaluation
     }
     TA.pending = !!ta.pending;
@@ -1027,12 +1056,16 @@ function applyDelta(r) {
     if (changed.has(selFile)) drawPreview(); else renderInfo(curFrame());
     updateStatus();
     if (S.mode === 'view') {
-      if (changed.has(selFile)) { afPanel(curFrame()); render(); }
-      stripLayout();
-      if (stripOff !== null && k >= 0) FS.scroll = FS.xs[k] - stripOff;
-      stripRender(true);
+      if (k < 0) closeViewer();                    // the view emptied: no stale frame stays open
+      else {
+        if (changed.has(selFile)) { afPanel(curFrame()); render(); }
+        stripLayout();
+        if (stripOff !== null) FS.scroll = FS.xs[k] - stripOff;
+        stripRender(true);
+      }
     }
   }
+  hudRefresh();
   asKick();
 }
 // filters that select by focus band or rank: disabled while the scores are hidden, so blind rating stays blind
@@ -1275,7 +1308,8 @@ function burstHeader(b, shown) {
     `<span class="d">${esc((b.start || '').slice(11, 22))}</span>`];
   const nt = b.n - (b.lost || 0);
   if (sc && nt > 0) parts.push(`<span>sharp ${b.band_sharp ?? 0} · likely ${b.band_likely ?? 0}${b.band_wrong ? ` · wrong part ${b.band_wrong}` : ''} of ${nt} tracked</span>`);
-  if (S.rmode === 'sub' && asNoSubj(b.burst) && !taBurst(b.burst)) parts.push('<span class="d" title="Auto Seed tried several frames of this burst and the detector found no subject. Press T to select one.">no subject found</span>');
+  if (S.rmode === 'sub' && asCleared(b.burst) && !taBurst(b.burst)) parts.push('<span class="d" title="' + ASCLR_TIP + '">subject cleared</span>');
+  else if (S.rmode === 'sub' && asNoSubj(b.burst) && !taBurst(b.burst)) parts.push('<span class="d" title="Auto Seed tried several frames of this burst and the detector found no subject. Press T to select one.">no subject found</span>');
   if (b.lost) parts.push(`<span class="d">lost ${b.lost}</span>`);
   if (b.frozen) parts.push(`<span class="d">frozen ${b.frozen}</span>`);
   if (sc && b.best) parts.push(`<span class="best">★ ${esc(b.best)}</span>`);
@@ -1338,7 +1372,8 @@ function patchGrid(changed) {
     else { el.dataset.k = k; el.classList.remove('sel'); }
     cells.append(el);
   });
-  if (!S.view.length) {
+  if (!S.view.length && S.loading) frag.append(htmlEl('<p class="note">Loading the folder…</p>'));
+  else if (!S.view.length) {
     const row = S.dirs.find(d => d.path === S.dir), deeper = row ? (row.sub || 0) - (row.n || 0) : 0;
     frag.append(htmlEl(`<p class="note">${S.list.length ? 'No frames match the filter.' : 'No CR3 or JPG files in this folder.' +
       (deeper > 0 ? ` Its subfolders hold ${deeper}; open one on the left.` : '')}</p>`));
@@ -1351,8 +1386,35 @@ function patchGrid(changed) {
   if (a) g.scrollTop += a.getBoundingClientRect().top - g.getBoundingClientRect().top - anchor[1];
 }
 function cellEl(k) { return $(`#grid .cell[data-k="${k}"]`); }
+// the view list was rebuilt (viewOf) while a frame may be selected: keep the selected file, else the nearest index,
+// -1 when the view is empty. Returns the file that was selected before, for viewSettle.
+function viewRefresh() {
+  const prev = S.view[S.sel]?.file || '';
+  S.view = viewOf();
+  let k = prev ? S.view.findIndex(f => f.file === prev) : -1;
+  if (k < 0 && S.view.length) k = Math.min(Math.max(S.sel, 0), S.view.length - 1);
+  S.sel = k;
+  return prev;
+}
+// after the grid was patched: sync the selection mark, the preview and the viewer with S.sel, refresh the HUD
+function viewSettle(prev) {
+  document.querySelectorAll('#grid .cell.sel').forEach(e => e.classList.remove('sel'));
+  cellEl(S.sel)?.classList.add('sel');
+  const now = S.view[S.sel]?.file || '';
+  if (now !== prev) {
+    if (now) history.replaceState(null, '', '#d=' + encodeURIComponent(S.dir) + '&f=' + encodeURIComponent(now));
+    drawPreview(); updateStatus();
+    if (S.mode === 'view') { if (now) showFrame(); else closeViewer(); }
+  }
+  hudRefresh();
+}
 function select(k, scroll) {
-  if (k < 0 || k >= S.view.length) { S.sel = -1; drawPreview(); updateStatus(); return; }
+  if (k < 0 || k >= S.view.length) {
+    cellEl(S.sel)?.classList.remove('sel');
+    S.sel = -1; drawPreview(); updateStatus();
+    if (S.mode === 'view') closeViewer();          // nothing to show: the viewer does not stay open on a stale frame
+    return;
+  }
   cellEl(S.sel)?.classList.remove('sel');
   S.sel = k;
   const el = cellEl(k);
@@ -1361,7 +1423,7 @@ function select(k, scroll) {
   history.replaceState(null, '', '#d=' + encodeURIComponent(S.dir) + '&f=' + encodeURIComponent(S.view[k].file));
   drawPreview();
   updateStatus();
-  if (S.mode === 'view') showFrame();
+  if (S.mode === 'view') { showFrame(); hudRefresh(); }
 }
 function cols() {
   const cells = [...document.querySelectorAll('#grid .cell')];
@@ -1414,11 +1476,12 @@ function rotBox(b, W, H, r) {
 const SJ = new Map();
 function subjOf(fr) { const d = fr && fr.file ? SJ.get(S.dir + '/' + fr.file) : null; return d?.sources?.[S.src] || null; }
 function subjFetch(fr) {
-  if (!fr || !fr.file || !taOf(fr)) return;
-  const k = S.dir + '/' + fr.file, file = fr.file;
+  if (!fr || !fr.file || !taShownOf(fr)) return;      // AF box mode: an automatic selection is not fetched
+  const k = S.dir + '/' + fr.file, file = fr.file, rm = S.rmode;
   if (SJ.has(k)) return;
   SJ.set(k, null);
-  getJSON('/api/subject?p=' + encodeURIComponent(k)).then(d => {
+  getJSON('/api/subject?p=' + encodeURIComponent(k) + (rm === 'box' ? '&mode=box' : '')).then(d => {
+    if (S.rmode !== rm) { SJ.delete(k); return; }      // the rating mode changed while it loaded
     SJ.set(k, d);
     while (SJ.size > 300) SJ.delete(SJ.keys().next().value);
     if (curFrame()?.file === file) {
@@ -1610,7 +1673,7 @@ async function drawPreview() {
   const fr0 = S.view[S.sel];
   const fr = fr0 ? (S.frames.get(fr0.file) || fr0) : null;
   renderInfo(fr);
-  if (!fr) { drawFrame(cv, null, null, { z: 1, cx: 0, cy: 0 }, { bg: '#111' }); return; }
+  if (!fr) { prevTok++; drawFrame(cv, null, null, { z: 1, cx: 0, cy: 0 }, { bg: '#111' }); return; }
   const tok = ++prevTok;
   subjFetch(fr);
   try {
@@ -1643,9 +1706,9 @@ function scoreBlock(fr, big) {
   if (!S.frames.has(fr.file)) return `<p class="note">${S.state === 'running' ? 'Not analysed yet: the analysis is running.' : 'No analysis data.'}</p>${rb}`;
   if (!scoresOn()) return `<div class="note">Focus bands hidden (H or toolbar → ${U('Bands', 'Scores')})${RT.on ? ': your ratings are recorded as blind' : ''}.</div>${rb}`;
   const v = bandOf(fr), sub = bandKey(fr).startsWith('sub.');
-  const ta = fr._trk ? taBurst(fr.burst) : null;
+  const ta = fr._trk ? taShown(fr.burst) : null;
   const how = ta ? `<span class="note" style="color:${TK_COL}" title="The selected subject replaces this burst's bands in every mode (Shift+T clears)">tracked · ${esc(TK_NAME[ta.tracker] || ta.tracker)}</span>`
-    : `<span class="note" title="Rating mode (M)">${esc(modeName())}</span>`;
+    : `<span class="note" title="${U('Rating', 'Rating mode')} (M)">${esc(ratingName())}</span>`;
   let lines = [`<div><span class="chip" style="background:${VCOL[v]}">${esc(VNAME[v] || v)}</span> ${how}</div>`];
   if (fin(fr.fa_p)) lines.push(`<div>p<sub>sharp</sub> <b>${fmt(fr.fa_p, 2)}</b>${ta ? ' <span class="note">tracked box</span>' : mergedTag(fr)}</div>`);
   if (fin(fr.rank) && fr.n_ranked >= 2) lines.push(`<div>${starOf(fr) || '#'} rank <b>${fr.rank}</b> of ${fr.n_ranked} in burst</div>`);
@@ -1690,15 +1753,15 @@ function renderInfo(fr) {
   ]);
 }
 // ---------- interface switches (Settings, Interface) ----------
-// Eight independent switches, each kept in the browser (store keys ui.*), default on. With a switch off the page
+// Ten independent switches, each kept in the browser (store keys ui.*), default on. With a switch off the page
 // behaves as before it existed. exo: drag-and-drop order and hide/show of the shooting-info rows (AF panel and
 // the E readout); fold: collapsible sections in the AF panel; sty: one compact style; words: one term per concept;
 // menu: rare toolbar buttons under a ... button; hud: compact frame line; sticky: burst headers stay on top;
-// leg: band colours in the status line.
+// leg: band colours in the status line; sfold: collapsible settings sections; nar: narrow-window layout.
 const UI = { edit: '', dragId: null,
   exo: !!store.get('ui.exo', true), fold: !!store.get('ui.fold', true), sty: !!store.get('ui.sty', true),
   words: !!store.get('ui.words', true), menu: !!store.get('ui.menu', true), hud: !!store.get('ui.hud', true),
-  sticky: !!store.get('ui.sticky', true), leg: !!store.get('ui.leg', true),
+  sticky: !!store.get('ui.sticky', true), leg: !!store.get('ui.leg', true), sfold: !!store.get('ui.sfold', true), nar: !!store.get('ui.nar', true),
   order: [].concat(store.get('ui.order', [])), hidden: [].concat(store.get('ui.hidden', [])), open: store.get('ui.open', {}) || {} };
 const UI_SW = [   // key, label, tip
   ['exo', 'Reorder shooting info', 'AF panel and E readout: drag the rows of Autofocus and Exposure & lens into your order and hide the ones you do not need (Edit rows under the table). Off: the fixed order'],
@@ -1709,15 +1772,21 @@ const UI_SW = [   // key, label, tip
   ['hud', 'Compact HUD', 'Viewer, top left: smaller frame line, without the file name while the AF panel shows it. Off: the full line'],
   ['sticky', 'Sticky burst headers', 'Browser: the header of the burst you are in stays at the top of the grid while you scroll. Off: headers scroll away'],
   ['leg', 'Band legend', 'Status line: the colour of each focus band. Off: no legend'],
+  ['nar', 'Narrow layout', 'Windows narrower than 900 px: the AF panel becomes an overlay over the image (button at the top right, I), and the filmstrip burst labels are short. Off: the same layout at every width'],
+  ['sfold', 'Collapsible settings', 'This panel: each section can be opened and closed; Analysis starts closed and every section remembers its state. Off: the flat panel'],
 ];
 const U = (n, o) => UI.words ? n : o;
-const UI_CLS = { sty: 'ui-compact', menu: 'ui-menu', hud: 'ui-hud', sticky: 'ui-sticky' };
+const UI_CLS = { sty: 'ui-compact', menu: 'ui-menu', hud: 'ui-hud', sticky: 'ui-sticky', nar: 'ui-nar' };
 function uiApply() {
   const r = document.documentElement;
   for (const [k, c] of Object.entries(UI_CLS)) r.classList.toggle(c, UI[k]);
   for (const el of document.querySelectorAll('[data-uw]')) {
     if (el.dataset.uwo === undefined) el.dataset.uwo = el.textContent;
     el.textContent = UI.words ? el.dataset.uw : el.dataset.uwo;
+  }
+  for (const el of document.querySelectorAll('[data-uwt]')) {
+    if (el.dataset.uwto === undefined) el.dataset.uwto = el.title;
+    el.title = UI.words ? el.dataset.uwt : el.dataset.uwto;
   }
   uiMenu();
 }
@@ -1735,8 +1804,22 @@ function uiMenu() {
   }
   if (!UI.menu) m.classList.remove('open');
 }
+// one overlay at a time: Help (?), Settings (O), the copy dialog, the Filter panel and the ⋯ menu; opening one closes the others
+function overlayCloseOthers(except) {
+  if (except !== 'help') $('#help').classList.remove('open');
+  if (except !== 'settings' && $('#settings').classList.contains('open')) { $('#settings').classList.remove('open'); setRender(); }
+  if (except !== 'fpanel') $('#fpanel').classList.remove('open');
+  if (except !== 'tmore') $('#tmore').classList.remove('open');
+  if (except !== 'cull' && CU.open) cullClose();
+}
+function helpToggle(open) {
+  const h = $('#help'), o = open ?? !h.classList.contains('open');
+  if (o) overlayCloseOthers('help');
+  h.classList.toggle('open', o);
+}
 function uiMenuToggle(open) {
   const m = $('#tmore'), o = open ?? !m.classList.contains('open');
+  if (o) overlayCloseOthers('tmore');
   m.classList.toggle('open', o);
   if (o) { const r = $('#t-more').getBoundingClientRect(); m.style.top = (r.bottom + 2) + 'px'; m.style.left = Math.max(4, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 4)) + 'px'; }
 }
@@ -1746,6 +1829,8 @@ function uiSet(k, on) {
   uiApply();
   if (k === 'exo' || k === 'fold' || k === 'words') { if (S.mode === 'view') afPanel(curFrame()); exifUpdate(); if (S.mode === 'browse') renderInfo(curFrame()); }
   if (k === 'leg' || k === 'words') updateStatus();
+  if (k === 'words' && S.mode === 'view') hudRefresh();
+  if (k === 'nar' && S.mode === 'view') { infoApply(); setTimeout(() => { relayoutViewer(); render(); drawStrip(); }); }
   if (k === 'sty' && S.mode === 'view') setTimeout(() => { relayoutViewer(); render(); });
   setRender();
 }
@@ -1878,6 +1963,7 @@ function afPanel(fr) {
   const sgn = v => fin(v) ? (v > 0 ? '+' + v : '' + v) : esc(v ?? '–');
   el.innerHTML = `<div style="color:#fff;font-weight:600;font-size:13px">${esc(fr.file)}</div>` +
     `<div class="note">${esc(S.dir)}</div>` + scoreBlock(fr, true) +
+    (S.rmode === 'sub' && asCleared(fr.burst) && !taBurst(fr.burst) ? '<div class="note">Subject: ' + ASCLR_TIP + '</div>' : '') +
     (S.rmode === 'sub' && asNoSubj(fr.burst) && !taBurst(fr.burst) ? '<div class="note">Subject: no subject found in this burst (Auto Seed tried several frames). Press T to select one.</div>' : '') +
     `<button class="lvbtn${LV.on ? ' on' : ''}" data-lv="toggle" title="What the C++ sharpness library analysed in the AF box and which pixels decide its score (V)">${U('Library view', 'What the library sees')}</button>` +
     sect('af', 'Autofocus', exfBlock('af', fr), esc(fr.ServoAFCharacteristics ?? '')) +
@@ -1952,8 +2038,8 @@ function updateStatus() {
   $('#status').innerHTML = [`<span><b>${S.view.length}</b> / ${S.files.length} files${S.ready ? ` · ${nb} bursts` : ''}</span>`,
     fr ? `<span><b>${esc(fr.file)}</b></span>` : '',
     fr && scoresOn() && VSHORT[fr.band] ? `<span>focus <b style="color:${VCOL[fr.band]}">${esc(VNAME[fr.band])}</b> p ${fmt(fr.fa_p, 2)}</span>` : '',
-    `<span title="Rating mode and subject source (M, S)">${esc(modeName())}</span>`,
-    asHud() ? `<span style="color:${TK_COL}" title="Auto Seed is selecting a subject in each burst">${asHud()}</span>` : '',
+    `<span title="${U('Rating', 'Rating mode')} and subject source (M, S)">${esc(ratingName())}</span>`,
+    asHud() ? `<span style="color:#889" title="Auto Seed is selecting a subject in each burst">${asHud()}</span>` : '',
     fr && myRate(fr) ? `<span>you: <span class="rc">${rateOf(fr).html}</span> <b style="color:${rateOf(fr).col}">${esc(rateOf(fr).label)}</b></span>` : '',
     S.rates.size ? `<span>${S.rates.size} rated here</span>` : '',
     fr && fr.servo ? `<span>${esc(servoText(fr))}</span>` : '',
@@ -1967,7 +2053,7 @@ function openViewer() {
   if (S.sel < 0) return;
   S.mode = 'view';
   $('#viewer').classList.add('open');
-  $('#viewer').classList.toggle('noinfo', !store.get('info', true));
+  infoApply();
   $('#viewer').classList.toggle('nostrip', !store.get('strip', true));
   V.view = null;
   showFrame();
@@ -2009,14 +2095,14 @@ function subjBox(fr) {
 // shown in the HUD); a frame with no single AF box (the camera was not tracking: many points) then has no target
 // and the zoom stays where it is. With the AF box switch (A) off and a subject or tracked box on the frame, the AF
 // box is not a target: 'af' is redirected to the tracked box, else the subject, and the view is held the same way.
-const FT_NAME = { af: 'AF box', subj: 'subject', trk: 'tracked subject' };
+const FT_NAME = { get af() { return 'AF box'; }, get subj() { return U('Subject', 'subject'); }, get trk() { return U('Track', 'tracked subject'); } };
 const ftWant = () => V.ft || (S.rmode === 'sub' ? 'subj' : 'af');
 function trkBox(fr) {
   const t = tkShown(fr), b = t && t.box;
   return Array.isArray(b) && b.length >= 4 && b[2] > b[0] && b[3] > b[1] ? b : null;
 }
 // the frame's burst has a subject at all: a selection (T), a YOLO box on this frame, or a track of this folder
-const burstSubj = fr => !!fr && !!(taBurst(fr.burst) || subjBox(fr) || (TK.dir === S.dir && (TK.res || TK.busy)));
+const burstSubj = fr => !!fr && !!(taShown(fr.burst) || subjBox(fr) || (TK.dir === S.dir && (TK.res || TK.busy)));
 // a subject or tracked box exists (or is loading) on the frame
 const hasSubj = fr => !!fr && !!(trkBox(fr) || subjBox(fr) || subjPending(fr));
 // the target in effect for this frame: {t: 'af'|'subj'|'trk', b: sensor box or null, note: why not the wanted one,
@@ -2100,7 +2186,7 @@ function ftHud(fr) {
   if (a) return a.k === 'subj' ? '  ·  follow zoomed subject' : '  ·  zoom point held';
   const e = ftEff(fr), w = ftWant(), held = !e.b && (e.hold || !boxesOf(fr).box);
   const note = e.note || (held ? 'no AF box' : '');
-  return `  ·  follow ${FT_NAME[e.t]}${note ? ` <span style="color:#f88">(${w === 'trk' && e.note ? 'track: ' : ''}${esc(note)}${held ? '; view held' : ''})</span>` : ''}`;
+  return `  ·  follow ${FT_NAME[e.t]}${note ? ` <span style="color:var(--mid)">(${w === 'trk' && e.note ? 'track: ' : ''}${esc(note)}${held ? '; view held' : ''})</span>` : ''}`;
 }
 // every subject known for the frame, rotated as shown: {src, box, z}, one per fetched source (z: the centre of
 // its Subject zone, a fixed-size square on the subject's core) plus the YOLO boxes of the row (z null)
@@ -2152,7 +2238,7 @@ function nearest(list, p, at, w) {
 // the subject of this frame is still loading (GET /api/subject, asked for by subjFetch when the burst has a
 // selection): the view is held and subjFetch re-centres when it arrives
 function subjPending(fr) {
-  return !!fr && !subjBox(fr) && !!taOf(fr) && !SJ.get(S.dir + '/' + fr.file);
+  return !!fr && !subjBox(fr) && !!taShownOf(fr) && !SJ.get(S.dir + '/' + fr.file);
 }
 // centre the current zoom on the frame's target; V.pend remembers a frame whose subject is still loading
 function centreOn(fr) {
@@ -2243,7 +2329,7 @@ function render() {
   // after a frame switch V.bmp still holds the previous frame until the new preview is decoded; a render in that gap
   // (the new frame's subject data arriving, a background update) would draw the old picture at the new frame's view,
   // re-centred on its AF box when zoomed: a visible jolt before the new picture lands. Keep the canvas as it is.
-  if (V.bmp && V.bmpKey !== fr.file) return;
+  if (V.bmp && V.bmpKey !== fr.file) { hudRefresh(); return; }
   syncView(fr);
   fmUpdate(fr);
   tkUpdate(fr);
@@ -2251,16 +2337,21 @@ function render() {
   drawFrame($('#vcanvas'), V.bmp, fr, V.view,
     { lib: lvOn || fmOn ? (ctx, z) => { if (lvOn) lvDrawOn(ctx, z); if (fmOn) fmDrawOn(ctx, z); } : null,
       over: (ctx, g) => tkDrawOver(ctx, g, fr) });
-  const W = fr.img_w || V.bmp?.width || 1;
-  const dpr = window.devicePixelRatio || 1;
-  const pc = Math.round(100 * V.view.z);
-  $('#hud').innerHTML = `<b>${esc(fr.file)}</b>  <span class="z">${V.view.fit ? 'fit' : ''} ${pc}%</span>` +
-    `${V.view.z > (V.bmp ? V.bmp.width / W : 1) * 1.05 && !V.full ? ' · preview res' : ''}` +
-    `${S.sel >= 0 ? `  ·  ${S.sel + 1}/${S.view.length}` : ''}${ftHud(fr)}` +
-    `  ·  <span style="color:${SRC_COL[S.src]}">${esc(modeName())}</span>` + fmHud(fr) + dfHud(fr) + tkHud(fr) + (asHud() ? `  ·  <span style="color:${TK_COL}">${asHud()}</span>` : '') +
-    `${copiedTo(fr.file) ? `  ·  <span class="cpd">copied → ${esc(copiedTo(fr.file))}</span>` : ''}`;
+  hudRefresh(fr);
   $('#stage').classList.toggle('zoomed', !V.view.fit);
   $('#vcanvas').style.cursor = TK.sel ? 'crosshair' : '';
+}
+// the frame line: written from the selected frame every time, also when render() keeps the previous bitmap
+function hudRefresh(fr = curFrame()) {
+  const hud = $('#hud');
+  if (!fr || !V.view || S.mode !== 'view') { if (!fr) hud.innerHTML = ''; return; }
+  const W = fr.img_w || V.bmp?.width || 1;
+  const pc = Math.round(100 * V.view.z);
+  hud.innerHTML = `<b>${esc(fr.file)}</b>  <span class="z">${V.view.fit ? 'fit' : ''} ${pc}%</span>` +
+    `${V.view.z > (V.bmp ? V.bmp.width / W : 1) * 1.05 && !V.full ? ' · preview res' : ''}` +
+    `${S.sel >= 0 ? `  ·  ${S.sel + 1}/${S.view.length}` : ''}${ftHud(fr)}` +
+    `  ·  <span style="color:${SRC_COL[S.src]}">${esc(ratingName())}</span>` + fmHud(fr) + dfHud(fr) + tkHud(fr) + (asHud() ? `  ·  <span style="color:#889">${asHud()}</span>` : '') +
+    `${copiedTo(fr.file) ? `  ·  <span class="cpd">copied → ${esc(copiedTo(fr.file))}</span>` : ''}`;
 }
 function zoomAt(z, sx, sy, user) {
   // keep the display point under (sx, sy) in device px fixed; user = a zoom at the mouse, which
@@ -2405,6 +2496,7 @@ function makeStripItem(k) {
 }
 function burstLabel(s) {
   const b = s.b != null ? S.bursts.get(s.b) : null, shown = s.k1 - s.k0 + 1;
+  if (isNarrow()) return s.b == null ? `<b>n/a</b> · ${shown}` : `<b>B${b ? b.burst : s.b}</b> · ${b && shown !== b.n ? `${shown}/` : ''}${b ? b.n : shown}`;
   if (!b) return s.b == null ? `<b>not analysed</b> · ${shown}` : `<b>Burst ${s.b}</b> · ${shown}`;
   return `<b>Burst ${b.burst}</b> · ${shown !== b.n ? `${shown}/` : ''}${b.n} fr${fin(b.dur_ms) && b.n > 1 ? ` · ${(b.dur_ms / 1000).toFixed(2)} s` : ''}` +
     (fin(b.fps) && b.n > 1 ? ` · ${fmt(b.fps, 0)} fps` : '');
@@ -2534,7 +2626,7 @@ async function cullQuick() {
   try {
     cullDone(await cullPost('/api/cull', { path: dir + '/' + file, last: true }), file, dir);
   } catch (e) {
-    if (e.status === 412) cullOpen();   // nothing copied yet: there is no last folder, so ask
+    if (e.status === 412) { toast('Pick a target folder first (C)'); cullOpen('Pick a target folder first: nothing has been copied into yet.'); }   // no last folder: ask
     else toast('Not copied: ' + e.message, true);
   } finally { CU.quick = false; }
 }
@@ -2543,8 +2635,9 @@ function cullDone(j, file, dir) {
   toast(j.status === 'already' ? `${j.file} was already in ${j.dest_path}` : `Copied ${j.file} → ${j.dest_path}`);
   if (S.dir === dir && curFrame()?.file === file) { refreshCell(); if (S.mode === 'view') render(); }
 }
-async function cullOpen() {
+async function cullOpen(hint) {
   if (CU.open || !CU.file) return;
+  overlayCloseOthers('cull');
   Object.assign(CU, { open: true, busy: false, info: null, folders: [], sel: 0 });
   $('#cull').classList.add('open');
   $('#cull-title').textContent = `Copy ${CU.file} to folder`;
@@ -2556,6 +2649,7 @@ async function cullOpen() {
   CU.info = r; CU.folders = r.folders || [];
   CU.sel = Math.max(0, CU.folders.findIndex(f => f.path === r.last));
   cullDraw();
+  if (hint) cullMsg(hint);
   if (!CU.folders.length && r.local) $('#cull-new').focus(); else $('#cull-new').blur();
 }
 function cullDraw() {
@@ -2736,13 +2830,13 @@ function dfEnsure() {
   if (!dfWanted()) { if (DF.hv) DF.hv = null; return; }
   const path = LV.path || bsPath();
   // the map follows the burst's selected subject (the server measures its box): a new selection is a new map
-  const fr = S.frames.get((path || '').split('/').pop()), ta = fr ? taBurst(fr.burst) : null;
+  const fr = S.frames.get((path || '').split('/').pop()), ta = fr ? taShown(fr.burst) : null;
   const e = ta && ta.frames ? ta.frames[fr.file] : null;
   const key = path && (e && e[5] ? path + '|sel|' + JSON.stringify((e[8] && e[8].box) || e[5]) : path);
   if (!key || key === DF.key) return;
   DF.key = key; DF.d = null; DF.img = null; DF.err = ''; DF.hv = null;
   const done = () => { if (lvShown()) { lvRender(); if (LV.mode === 'img') render(); } };
-  getJSON(`/api/defocus?p=${encodeURIComponent(path)}`)
+  getJSON(`/api/defocus?p=${encodeURIComponent(path)}${S.rmode === 'box' ? '&mode=box' : ''}`)
     .then(d => {
       if (DF.key !== key) return;
       if (d.error) { DF.err = d.error; return done(); }
@@ -2884,8 +2978,9 @@ async function tkUndo() {
   catch (e) { st = 0; j = { error: e.message }; }
   if (st !== 200 || !j || j.error) { toast('undo: ' + ((j && j.error) || 'HTTP ' + st), true); return; }
   delete TA.b[String(fr.burst)];
+  AS.cleared.add(asKey(fr.burst)); AS.tried.add(asKey(fr.burst));   // Auto Seed must not fill it again by itself
   taRefresh(fr.burst);
-  toast('Subject cleared: the burst shows the AF box bands again.');
+  toast(S.rmode === 'sub' ? 'Subject cleared: T selects one; switching the rating mode re-seeds.' : 'Subject cleared: the burst shows the AF box bands again.');
   afPanel(fr);
 }
 function taRefresh(burst) {
@@ -2893,17 +2988,24 @@ function taRefresh(burst) {
   SJ.clear(); lvUpdate(true);
   for (const f of S.frames.values()) if (String(f.burst) === String(burst)) ch.add(f.file);
   projectAll();
-  S.view = viewOf();
+  const prevSel = viewRefresh();
   if (S.mode === 'view') { const c = curFrame(); subjFetch(c); if (subjPending(c) && !V.pend) V.pend = c.file; }   // the cleared subject reloads and re-centres the held view
-  patchGrid(ch); render();
+  patchGrid(ch); viewSettle(prevSel); render();
   if (S.mode === 'view') stripRender(true);   // strip items are built once: refill them with the new bands and P(sharp)
 }
 function tkStart() {
-  if (S.mode !== 'view') { if (S.sel < 0) select(0, true); openViewer(); }
+  if (S.mode !== 'view') { if (S.sel < 0) select(0, true); if (S.sel < 0) return; openViewer(); }
   TK.sel = true; TK.file = ''; TK.drag = null;
   toast('Select the subject: drag a box around it, or click a numbered candidate. Esc cancels.');
   render();
 }
+// the folder changed: drop the tracker's selection mode, its running request (tok) and its result
+function tkReset() {
+  TK.tok++; TK.sel = false; TK.drag = null; TK.cands = null; TK.candErr = ''; TK.file = ''; TK.res = null; TK.map.clear();
+  TK.busy = false; TK.err = ''; TK.box = null; TK.dir = '';
+}
+// the candidates and the seed frame are keyed by folder and file: a same-named file of another folder is another frame
+const tkKey = fr => S.dir + '/' + fr.file;
 function tkCancel() { TK.sel = false; TK.drag = null; TK.cands = null; render(); }
 async function tkClear() {
   const fr0 = curFrame();
@@ -2914,12 +3016,12 @@ async function tkClear() {
 }
 function tkUpdate(fr) {
   // in seed selection, fetch the candidates of the frame shown (again after a frame change)
-  if (!TK.sel || !fr || !S.dir || TK.file === fr.file) return;
-  const file = fr.file, key = S.dir + '/' + file;
-  TK.file = file; TK.cands = null; TK.candErr = '';
+  if (!TK.sel || !fr || !S.dir || TK.file === tkKey(fr)) return;
+  const key = tkKey(fr);
+  TK.file = key; TK.cands = null; TK.candErr = '';
   getJSON('/api/trackcands?p=' + encodeURIComponent(key))
-    .then(d => { if (!TK.sel || TK.file !== file) return; TK.cands = d.candidates || []; TK.candErr = d.error || ''; TK.mask = !!d.mask; render(); })
-    .catch(e => { if (!TK.sel || TK.file !== file) return; let m = e.message; try { m = JSON.parse(m).error || m; } catch (_) {}
+    .then(d => { if (!TK.sel || TK.file !== key) return; TK.cands = d.candidates || []; TK.candErr = d.error || ''; TK.mask = !!d.mask; render(); })
+    .catch(e => { if (!TK.sel || TK.file !== key) return; let m = e.message; try { m = JSON.parse(m).error || m; } catch (_) {}
       TK.cands = []; TK.candErr = m; TK.mask = false; render(); });
 }
 function tkPick(d) {
@@ -2938,26 +3040,26 @@ function tkPick(d) {
 }
 async function tkRun(fr, box) {
   asManual(fr.burst);
-  const tok = ++TK.tok;
-  TK.sel = false; TK.drag = null; TK.cands = null; TK.res = null; TK.map.clear(); TK.busy = true; TK.err = ''; TK.dir = S.dir;
+  const tok = ++TK.tok, dir = S.dir;             // the folder is fixed here: a folder switch bumps TK.tok
+  TK.sel = false; TK.drag = null; TK.cands = null; TK.res = null; TK.map.clear(); TK.busy = true; TK.err = ''; TK.dir = dir;
   TK.box = box.map(v => Math.round(v));
   render();
   // phase 1: the seed frame's own measurement, shown at once (the same code as Auto Seed's seed frame), phase 2:
   // the burst track replaces it. A selection that was there before comes back if the track fails.
-  const dir = S.dir, burst = fr.burst, prev = taBurst(burst);
+  const burst = fr.burst, prev = taBurst(burst);
   let mine = null, st, j;
   try {
     let s1, a;
     try { [s1, a] = await postJSON('/api/autoseed', { p: dir + '/' + fr.file, box: TK.box }); } catch (e) { s1 = 0; a = null; }
-    if (tok !== TK.tok) return;
+    if (tok !== TK.tok || S.dir !== dir) return;
     if (s1 === 200 && a && a.seed && a.seed.box) {
       mine = asPartial(burst, a, a.pick); mine.auto = false;
       TA.dir = dir; TA.b[String(burst)] = mine; taRefresh(burst); render(); afPanel(curFrame());
     }
   } catch (e) { /* the burst track still runs */ }
-  try { [st, j] = await postJSON('/api/track', Object.assign({ p: S.dir + '/' + fr.file, box: TK.box }, TK.kind ? { tracker: TK.kind } : {})); }
+  try { [st, j] = await postJSON('/api/track', Object.assign({ p: dir + '/' + fr.file, box: TK.box }, TK.kind ? { tracker: TK.kind } : {})); }
   catch (e) { st = 0; j = { error: e.message }; }
-  if (tok !== TK.tok) return;
+  if (tok !== TK.tok || S.dir !== dir) return;
   TK.busy = false;
   if (st !== 200 || !j || j.error) {
     TK.err = (j && j.error) || 'HTTP ' + st; toast('tracker: ' + TK.err, true);
@@ -2966,7 +3068,7 @@ async function tkRun(fr, box) {
   }
   TK.res = j;
   for (const f of j.frames || []) TK.map.set(f.file, f);
-  if (j.applied) { TA.dir = S.dir; TA.b[String(j.applied.burst)] = j.applied; taRefresh(j.applied.burst); }
+  if (j.applied) { TA.dir = dir; TA.b[String(j.applied.burst)] = j.applied; taRefresh(j.applied.burst); }
   const ms = j.ms || {};
   toast(`Tracked ${(j.frames || []).length} frames (${TK_NAME[j.tracker] || j.tracker}) in ${(((ms.track || 0) + (ms.measure || 0)) / 1000).toFixed(1)} s.${j.note ? ' ' + j.note + '.' : ''} The burst now shows this subject (Shift+T undoes).`);
   followTarget(curFrame()); render(); afPanel(curFrame());
@@ -2978,10 +3080,14 @@ async function tkRun(fr, box) {
 // rest of the folder in order. A burst already selected (T or an earlier run) is skipped, a manual T takes over its
 // burst, a burst that was cleared (Shift+T) or found no subject is not tried again until the mode is switched back
 // and forth. Switching to AF box or opening another folder cancels the queue.
-const AS = { q: [], tok: 0, run: false, cur: null, tried: new Set(), total: 0, done: 0, none: 0, err: false, nnNote: false, loud: false, want: false, nosub: new Set() };
+const AS = { q: [], tok: 0, run: false, cur: null, tried: new Set(), total: 0, done: 0, none: 0, err: false, nnNote: false, loud: false, want: false, nosub: new Set(), cleared: new Set() };
 // nosub: bursts where the server tried its share of the frames and found no subject; not tried again until T, the
 // neural networks switching on, or the folder being opened again
 const asNoSubj = b => AS.nosub.has(S.dir + '|' + b);
+// cleared: bursts whose subject the user cleared with Shift+T. Auto Seed leaves them empty until T selects one or the
+// rating mode is switched to Subject again (asMode); the status line and the AF panel say so.
+const asCleared = b => AS.cleared.has(S.dir + '|' + b);
+const ASCLR_TIP = 'subject cleared · T selects one · switching mode re-seeds';
 // Progress shows in the status bar and the viewer line, not in toasts, so bursts that arrive while the analysis
 // pass runs seed quietly. Only a run the user started (switching to Subject mode, opening a folder) ends with one
 // summary toast (loud); errors toast once.
@@ -2989,10 +3095,10 @@ const asHud = () => AS.run && AS.total > 0 ? `Subject: seeding ${Math.min(AS.don
 const asKey = b => S.dir + '|' + b;
 function asCancel(reset) {
   AS.tok++; AS.q = []; AS.cur = null; AS.run = false; AS.total = AS.done = AS.none = 0; AS.err = false; AS.loud = AS.want = false;
-  if (reset) { AS.tried = new Set(); AS.nnNote = false; }
+  if (reset) { AS.tried = new Set(); AS.nnNote = false; AS.cleared = new Set(); }
 }
 function asMode() {
-  if (S.rmode === 'sub') { AS.tried = new Set(); AS.err = false; AS.nnNote = false; asKick(true); }
+  if (S.rmode === 'sub') { AS.tried = new Set(); AS.cleared = new Set(); AS.err = false; AS.nnNote = false; asKick(true); }   // a user switch re-seeds cleared bursts too
   else {
     const part = Object.keys(TA.b).filter(k => TA.b[k].partial && TA.b[k].auto);
     asCancel(true);
@@ -3018,7 +3124,7 @@ function asKick(user) {
   if (add && !AS.run) asRun();
   else if (!add && !AS.run) AS.loud = AS.want = false;
 }
-function asManual(burst) { if (AS.cur === burst) AS.cur = null; AS.nosub.delete(asKey(burst)); }
+function asManual(burst) { if (AS.cur === burst) AS.cur = null; AS.nosub.delete(asKey(burst)); AS.cleared.delete(asKey(burst)); }
 async function asRun() {
   const tok = AS.tok;
   AS.run = true;
@@ -3110,7 +3216,7 @@ function tkLabel(ctx, g, t, x0, y0, h, col, below) {
 function tkDrawOver(ctx, g, fr) {
   const { tx, ty, W, H, r, z, dpr } = g;
   const scr = b => { const q = rotBox(b, W, H, r); return [tx(q[0]), ty(q[1]), (q[2] - q[0]) * z, (q[3] - q[1]) * z]; };
-  if (TK.sel && TK.file === fr.file) {
+  if (TK.sel && TK.file === tkKey(fr)) {
     (TK.cands || []).forEach((c, i) => {
       if (!c.box) return;
       const [x0, y0, w, h] = scr(c.box);
@@ -3141,11 +3247,13 @@ function tkDrawOver(ctx, g, fr) {
 function tkGone(t) { return t.how === 'out' ? 'subject out of frame' : 'subject lost'; }
 function tkHud(fr) {
   const c = `<span style="color:${TK_COL}">`;
-  if (TK.sel) return `  ·  ${c}select the subject: drag a box or click a candidate${TK.cands ? ` (${TK.cands.length} candidates)` : ' …'}${TK.candErr ? ' · ' + esc(TK.candErr) : ''}, Esc cancels</span>` +
-    (TK.cands && !TK.mask ? ` <span style="color:#fb8">· no neural network: Template Tracker, box only, no mask</span>` : '');
-  if (TK.busy) return `  ·  ${c}tracking the burst …</span>`;
+  if (TK.sel) return `  ·  <span style="color:var(--mid)">select the subject: drag a box or click a candidate${TK.cands ? ` (${TK.cands.length} candidates)` : ' …'}${TK.candErr ? ' · ' + esc(TK.candErr) : ''}, Esc cancels</span>` +
+    (TK.cands && !TK.mask ? ` <span style="color:var(--mid)">· no neural network: Template Tracker, box only, no mask</span>` : '');
+  if (TK.busy) return `  ·  <span style="color:#889">tracking the burst …</span>`;
   if (TK.err) return `  ·  <span style="color:#f88">track: ${esc(TK.err)}</span>`;
-  const ap = fr && taBurst(fr.burst);
+  const ap = fr && taShown(fr.burst);
+  if (!ap && fr && S.rmode === 'sub' && asCleared(fr.burst) && !taBurst(fr.burst)) return `  ·  <span style="color:#889">${ASCLR_TIP}</span>`;
+  if (!ap && fr && taBurst(fr.burst)) return `  ·  <span style="color:#889">auto subject kept for Subject mode</span>`;
   if (ap && (!TK.res || !tkOf(fr))) return `  ·  ${c}bands from the selected subject (${esc(TK_NAME[ap.tracker] || ap.tracker)}; Shift+T clears)</span>`;
   if (!TK.res) return '';
   const t = tkOf(fr);
@@ -3157,7 +3265,7 @@ function tkHud(fr) {
     ` · AF box ${esc(VSHORT[t.af_band] || t.af_band || '–')} ${n(t.af_p)}${fin(t.af_on_subject) ? `, ${Math.round(100 * t.af_on_subject)} % on the subject` : ''}`;
 }
 function tkPanel(fr, sc) {
-  const t = tkOf(fr), ap = fr && taBurst(fr.burst), av = taOf(fr);
+  const t = tkOf(fr), ap = fr && taShown(fr.burst), av = taShownOf(fr);
   const apRow = ap ? ['Selected subject', (ap.auto ? 'automatic (Auto Seed: the detected subject closest to the AF box) · ' : '') + `${esc(TK_NAME[ap.tracker] || ap.tracker)} track from ${esc(ap.seed_file || '?')}, ${esc(ap.time || '')}` +
     (sc && av ? ` · this frame ${esc(VSHORT[av[1]] || VNAME[av[1]] || av[1])}${fin(av[0]) ? ' ' + fmt(av[0], 3) : ''}${fin(av[2]) ? `, rank ${av[2]} of ${av[3]}` : ''} (AF box ${esc(VSHORT[av[6]] || av[6] || '–')})${av[8] && av[8].src === 'mask' ? ' · mask' : ' · box only'}` : '') + ' · Shift+T clears'] : null;
   const hint = ap ? U('subject selected', 'selected') : t ? 'tracked' : '';
@@ -3166,8 +3274,8 @@ function tkPanel(fr, sc) {
   return sect('trk', 'Burst track', kv([
     apRow,
     ['Tracker', `${esc(TK_NAME[TK.res.tracker] || TK.res.tracker)} · ${esc(t.how)}${fin(t.nano) ? ` · NanoTrack ${fmt(t.nano, 2)}` : ''}${fin(t.ncc) ? ` · NCC ${fmt(t.ncc, 2)}` : ''}${fin(t.conf) ? ` · detector ${fmt(t.conf, 2)}` : ''} · seed ${esc(TK.res.file)}`],
-    ['Tracked box', t.box ? t.box.map(v => Math.round(v)).join(', ') : `none: ${tkGone(t)}`],
-    sc ? ['Tracked box band', t.band ? `${esc(VNAME[t.band] || t.band)} · P(sharp) ${n(t.p)}${t.model ? ` (${t.model === 'main' ? 'JPEG + RAW' : 'JPEG only'})` : ''}` : (t.error ? esc(t.error) : '–')] : null,
+    [U('Subject box', 'Tracked box'), t.box ? t.box.map(v => Math.round(v)).join(', ') : `none: ${tkGone(t)}`],
+    sc ? [U('Subject box band', 'Tracked box band'), t.band ? `${esc(VNAME[t.band] || t.band)} · P(sharp) ${n(t.p)}${t.model ? ` (${t.model === 'main' ? 'JPEG + RAW' : 'JPEG only'})` : ''}` : (t.error ? esc(t.error) : '–')] : null,
     sc ? ['Detail Contrast · library p', `${n(t.lib_p)}${t.lib_band ? ' · ' + esc(VSHORT[t.lib_band] || t.lib_band) : ''}`] : null,
     sc ? ['AF box band', `${esc(VNAME[t.af_band] || t.af_band || '–')} · P(sharp) ${n(t.af_p)}`] : null,
     ['AF box on the subject', fin(t.af_on_subject) ? `${Math.round(100 * t.af_on_subject)} % of the AF box (IoU ${fmt(t.iou_af, 2)})` : '–'],
@@ -3191,6 +3299,7 @@ function bsUpdate(force) {
   clearTimeout(BS.t);
   const tok = ++BS.tok;
   BS.t = setTimeout(async () => {
+    if (bsPath() !== p) return;
     try {
       const d = await getJSON(`/api/scale?p=${encodeURIComponent(p)}&s=${s}&blind=${blind}`);
       if (tok === BS.tok) { BS.data = d; if (d.noise) BS.noise = d.noise; bsRender(); }
@@ -4075,14 +4184,28 @@ function relayoutViewer() {
   bsPlace();
   if (S.mode === 'view') setTimeout(() => { if (V.view?.fit) V.view = fitView($('#vcanvas'), curFrame(), V.bmp); render(); drawStrip(); lvDraw(); });
 }
-function toggleInfo() { const on = !store.get('info', true); store.set('info', on); $('#viewer').classList.toggle('noinfo', !on); relayoutViewer(); setRender(); }
+// narrow layout: under 900 px the AF panel is an overlay (INFO.ov, not remembered) and the remembered "AF panel" setting is left alone
+const INFO = { ov: false };
+const isNarrow = () => UI.nar && window.innerWidth < 900;
+function infoApply() {
+  const v = $('#viewer'), n = isNarrow();
+  v.classList.toggle('narrow', n);
+  v.classList.toggle('noinfo', n || !store.get('info', true));
+  v.classList.toggle('infoov', n && INFO.ov);
+  $('#infobtn').classList.toggle('on', n && INFO.ov);
+}
+function toggleInfo() {
+  if (isNarrow()) INFO.ov = !INFO.ov;
+  else { const on = !store.get('info', true); store.set('info', on); }
+  infoApply(); relayoutViewer(); setRender();
+}
 function toggleStrip() { const on = !store.get('strip', true); store.set('strip', on); $('#viewer').classList.toggle('nostrip', !on); relayoutViewer(); setRender(); }
 
 // ---------- settings (key O) ----------
 // every display option in one place; each control applies at once and is kept in localStorage. The rows are rebuilt
 // from the state on every change, so keys (A, H, M, S, E, I, L) and the toolbar stay in step with the page.
 const SET_OV = [
-  ['box', 'AF box', 'A', 'The camera\'s AF box, coloured by the focus band; on frames without tracking (many AF points) also the in-focus points. Off: while a subject is tracked, the zoom no longer follows the AF box (F, L and follow go to the subject)'],
+  ['box', 'AF box', 'A', 'The camera\'s AF box, coloured by the focus band; on frames without tracking (many AF points) also the in-focus points. Off: while a subject is found or selected, the zoom no longer follows the AF box (F, L and follow go to the subject)'],
   ['lab', 'Labels', '', 'The text next to the AF box and the subject: box kind, band, FROZEN, rank'],
   ['outline', 'Subject box', '', 'The subject box: the pink tracked box of a selected subject (T, Auto Seed), else the detector\'s dashed box'],
   ['hatch', 'Rejected tiles', '', 'Subject mode: the tiles left out because something else crosses the subject there, hatched red'],
@@ -4107,12 +4230,12 @@ function setRender() {
   for (const [k, label, tip] of UI_SW) a += row(label, '', sw(`data-ui="${k}"`, UI[k], tip), tip);
   a += row('Shooting-info rows', '', '<button data-uireset="1">Reset order</button>', 'Back to the original order of the rows in the AF panel and the E readout, all shown');
   let b = '<h4>Viewer layout</h4>';
-  b += row('AF panel', 'I', sw('data-lay="info"', store.get('info', true), 'The panel on the right with the scores and the rating buttons'), '');
+  b += row('AF panel', 'I', sw('data-lay="info"', isNarrow() ? INFO.ov : store.get('info', true), 'The panel on the right with the scores and the rating buttons'), '');
   b += row('Filmstrip', '', sw('data-lay="strip"', store.get('strip', true), 'The thumbnail strip under the image'), '');
-  b += row('Follow target when zoomed', 'L', `<span class="seg">${['af', 'subj', 'trk'].map(t => `<button data-ft="${t}"${on(ftWant() === t)}${t === 'af' && !S.ov.box && hasSubj(curFrame()) ? ' disabled title="Off while the AF box switch (A) is off and a subject is tracked"' : ''}>${{ af: 'AF box', subj: 'Subject', trk: 'Tracked' }[t]}</button>`).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame: the AF box, the subject of the source in use, or the box of the burst tracker (T). L cycles and re-zooms onto the next one. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until F, Z, fit or a zoom back onto the box. While the subject or track loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box). With the AF box switch (A) off and a subject tracked, the AF box is not followed (its button is disabled): F, L and follow go to the subject, and this also turns off the zoom onto the AF box')
+  b += row('Follow target when zoomed', 'L', `<span class="seg">${['af', 'subj', 'trk'].map(t => `<button data-ft="${t}" class="${ftEff(curFrame()).t === t ? 'on' : ''}${ftWant() === t && ftEff(curFrame()).t !== t ? ' want' : ''}"${ftWant() === t && ftEff(curFrame()).t !== t ? ' title="Wanted target: not available on this frame, so the view follows the highlighted one"' : ''}${t === 'af' && !S.ov.box && hasSubj(curFrame()) ? ' disabled title="Off while the AF box switch (A) is off and a subject is found or selected"' : ''}>${{ af: 'AF box', subj: 'Subject', trk: U('Track', 'Tracked') }[t]}</button>`).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame: the AF box, the subject of the source in use, or the box of the burst tracker (T). L cycles and re-zooms onto the next one. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until F, Z, fit or a zoom back onto the box. While the subject or track loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box). With the AF box switch (A) off and a subject found or selected, the AF box is not followed (its button is disabled): F, L and follow go to the subject, and this also turns off the zoom onto the AF box')
   b += `<h4>${U('Focus bands', 'Scores')}</h4>`;
   b += row(U('Show bands', 'Focus bands'), 'H', sw('data-set="scores"', S.showScores, 'Show the focus bands and P(sharp); hide them to rate blind'), '');
-  b += row('Rating mode', 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, 'Which measurement sets the band: the AF box or the subject');
+  b += row(U('Rating', 'Rating mode'), 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, 'Which measurement sets the band: the AF box or the subject');
   b += '<h4>Rating</h4>';
   const rtt = 'For building a labelled set of your own ratings: the grade buttons in the AF panel (1–4 grade, 5–7 situation tags, Delete clears), Shift+click in-focus mark, blind folders, the My ratings filters and the rating chips on thumbnails. Off: all of that is hidden and the keys do nothing; the ratings file is kept. Default on when the ratings file already holds ratings. Saved in the viewer config';
   b += row(U('My ratings', 'Rating tools'), '', sw(`data-rt="${RT.on ? 0 : 1}"`, RT.on, rtt), rtt);
@@ -4139,8 +4262,19 @@ function setRender() {
   b += row('Crawl Tracker · K cycle<span class="xp">parked</span>', '', sw(`data-xcrawl="${S.xcrawl ? 0 : 1}"`, S.xcrawl, ct), ct);
   b += engRows(['nano_variant'], true);
   }
-  el.querySelector('.sc1').innerHTML = a;
-  el.querySelector('.sc2').innerHTML = b;
+  el.querySelector('.sc1').innerHTML = setFold(a);
+  el.querySelector('.sc2').innerHTML = setFold(b);
+}
+// Collapsible settings: each <h4> section becomes a <details> whose state is kept in ui.open (key "set:<title>");
+// Analysis starts closed
+const setSecOpen = id => id in UI.open ? !!UI.open[id] : id !== 'set:Analysis';
+function setFold(html) {
+  if (!UI.sfold) return html;
+  return html.split('<h4>').map((t, i) => {
+    if (!i) return t;
+    const j = t.indexOf('</h4>'), title = t.slice(0, j), id = 'set:' + title.replace(/<[^>]*>/g, '');
+    return `<details class="fold" data-sfold="${esc(id)}"${setSecOpen(id) ? ' open' : ''}><summary>${title}</summary>${t.slice(j + 5)}</details>`;
+  }).join('');
 }
 // the model and backend selections (GET /api/engines, POST /api/engine; field/engines.py): one dropdown each. An
 // option that cannot run here is greyed with the reason as its tooltip; a setting an environment variable forces
@@ -4193,13 +4327,18 @@ async function engChange(sel) {
   if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
 }
 function setOpen(open) {
-  const el = $('#settings');
-  el.classList.toggle('open', open ?? !el.classList.contains('open'));
+  const el = $('#settings'), o = open ?? !el.classList.contains('open');
+  if (o) overlayCloseOthers('settings');
+  el.classList.toggle('open', o);
   if (el.classList.contains('open')) enginesLoad();
   setRender();
 }
 function setupSettings() {
   const el = $('#settings');
+  el.addEventListener('toggle', e => {
+    const d = e.target, id = d.dataset && d.dataset.sfold;
+    if (id && setSecOpen(id) !== d.open) { UI.open[id] = d.open; store.set('ui.open', UI.open); }
+  }, true);
   el.addEventListener('click', e => {
     if (e.target === el) return setOpen(false);
     const b = e.target.closest('button');
@@ -4333,11 +4472,11 @@ function setupUI() {
     b.blur();
     if (S.mode === 'browse') $('#grid').focus();
   });
-  $('#t-help').onclick = () => $('#help').classList.toggle('open');
+  $('#t-help').onclick = () => helpToggle();
   $('#help').onclick = () => $('#help').classList.remove('open');
   document.documentElement.style.setProperty('--tw', store.get('tsize', 170) + 'px');
   $('#fbtn').onclick = e => {
-    const p = $('#fpanel'); p.classList.toggle('open'); e.currentTarget.blur();
+    const p = $('#fpanel'); if (!p.classList.contains('open')) overlayCloseOthers('fpanel'); p.classList.toggle('open'); e.currentTarget.blur();
     p.style.left = Math.max(8, Math.min($('#fbtn').getBoundingClientRect().left, innerWidth - 528)) + 'px'; xfRender();
   };
   $('#fpanel').addEventListener('change', e => { const c = e.target; if (c.dataset.x) xfChange(c.dataset.x, c.dataset.k, c.checked); });
@@ -4362,7 +4501,8 @@ function setupUI() {
   });
   grid.addEventListener('dblclick', e => { if (e.target.closest('.cell')) openViewer(); });
   $('#preview').addEventListener('click', openViewer);
-  window.addEventListener('resize', () => { drawPreview(); bsUpdate(); if (S.mode === 'view') { if (V.view?.fit) V.view = fitView($('#vcanvas'), curFrame(), V.bmp); render(); drawStrip(); lvDraw(); } });
+  $('#infobtn').addEventListener('click', toggleInfo);
+  window.addEventListener('resize', () => { drawPreview(); bsUpdate(); if (S.mode === 'view') { infoApply(); if (V.view?.fit) V.view = fitView($('#vcanvas'), curFrame(), V.bmp); render(); drawStrip(); lvDraw(); } });
   // keys change settings too (A, P, H, M, S, E, I, L): keep an open settings page in step
   window.addEventListener('keydown', e => { onKey(e); setRender(); });
   setupStage();
@@ -4377,7 +4517,7 @@ function onKey(e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   // letter keys by Shift only, so Caps Lock does not turn b into Shift+B or disable f, z, x, …
   const k = /^[a-z]$/i.test(e.key) ? (e.shiftKey ? e.key.toUpperCase() : e.key.toLowerCase()) : e.key;
-  if (k === '?') { $('#help').classList.toggle('open'); return e.preventDefault(); }
+  if (k === '?') { helpToggle(); return e.preventDefault(); }
   if ($('#help').classList.contains('open') && k === 'Escape') { $('#help').classList.remove('open'); return; }
   if ($('#settings').classList.contains('open') && k === 'Escape') { setOpen(false); return; }
   if (k === 'o') { setOpen(); return e.preventDefault(); }
@@ -4406,7 +4546,7 @@ function onKey(e) {
     const next = () => select(Math.min(S.view.length - 1, S.sel + 1), true), prev = () => select(Math.max(0, S.sel - 1), true);
     fn = {
       ArrowRight: next, ' ': next, ArrowDown: next, ArrowLeft: prev, Backspace: prev, ArrowUp: prev,
-      Escape: () => TK.sel ? tkCancel() : closeViewer(), Enter: closeViewer,
+      Escape: () => isNarrow() && INFO.ov ? toggleInfo() : TK.sel ? tkCancel() : closeViewer(), Enter: closeViewer,
       i: toggleInfo,
       f: () => { const fr = curFrame(), c = zoomTarget(fr); if (c) { zoomCenter(1, c); V.pend = subjPending(fr) ? fr.file : null; } else { const e = ftEff(fr); toast(e.hold ? `Follow ${FT_NAME[e.t]}: ${e.note}; nothing to zoom onto yet.` : 'No target on this frame to zoom onto.'); } },
       z: () => { if (V.view?.fit) { const fr = curFrame(), c = zoomTarget(fr); if (c) { zoomCenter(1, c); V.pend = subjPending(fr) ? fr.file : null; } else zoomAt(1, cv.width / 2, cv.height / 2); } else { V.view = fitView(cv, curFrame(), V.bmp); render(); } },
