@@ -40,7 +40,9 @@ focus point marks that part in image pixels). POST /api/rate appends one row per
 rating to --ratings (default field/_viewer/ratings_user.csv, last row per file wins, an empty rating
 clears) with a snapshot of the frame's features and band, whether the scores were visible when rating,
 and what the blur-scale panel showed (limits, reference, focus miss per grade; scale = v2, older rows are
-v1); GET /api/ratings?d=DIR returns the folder's current ratings. GET /api/scale serves the panel (the
+v1); GET /api/ratings?d=DIR returns the folder's current ratings. The page shows its rating tools only with the
+Rating tools setting on (GET/POST /api/ratetools, config.json rating_tools; without a saved choice on when the
+ratings file holds a rating). GET /api/scale serves the panel (the
 reference swatches and the focus miss of each grade for the current frame).
 analysis-scripts/focus_abs/refit.py reads the ratings file.
 
@@ -480,6 +482,21 @@ class Ratings:
         with self.lock:
             return {os.path.basename(p): self.public(r) for p, r in self.cur.items()
                     if os.path.dirname(p) == d and r['rating']}
+
+    def rated(self):
+        """how many frames of the ratings file hold a rating (last row per path, a cleared rating not counted)"""
+        with self.lock:
+            return sum(1 for r in self.cur.values() if r.get('rating'))
+
+    def tools(self):
+        """the Rating tools setting (config.json rating_tools, POST /api/ratetools): the page's grade buttons,
+        rating keys, rating filters and markers. A saved choice wins; without one the tools are on when the
+        ratings file already holds a rating (someone builds a labelled set here) and off for a new user.
+        on: in effect, setting: the saved choice (None when there is none), rated: frames rated in the file"""
+        v = load_config().get('rating_tools')
+        v = v if isinstance(v, bool) else None
+        n = self.rated()
+        return dict(on=n > 0 if v is None else v, setting=v, rated=n)
 
     def add(self, path, grade, tags, focus, shown, fr, extra=None):
         """append one combined rating: grade ('' or a blurscale.GRADE_KEYS key), tags (blurscale.TAGS order),
@@ -2249,6 +2266,8 @@ class H(BaseHTTPRequestHandler):
                 return self.get_focusmap(q)
             if u.path == '/api/trackcands':
                 return self.get_trackcands(q)
+            if u.path == '/api/ratetools':
+                return self.json(RATES.tools())
             if u.path == '/api/ratings':
                 d = STORE.allowed(q.get('d'), want_dir=True)
                 if not d:
@@ -2323,6 +2342,8 @@ class H(BaseHTTPRequestHandler):
                 return self.post_occluder()
             if urlparse(self.path).path == '/api/nn':
                 return self.post_nn()
+            if urlparse(self.path).path == '/api/ratetools':
+                return self.post_ratetools()
             if urlparse(self.path).path == '/api/track':
                 return self.post_track()
             if urlparse(self.path).path.startswith('/api/scale/'):
@@ -2768,6 +2789,21 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='subject parts cannot run in this viewer: ' + STORE.parts_why), 409)
         STORE.set_parts(q['on'])
         return self.json(dict(ok=True, on=STORE.parts_on, can=STORE.parts_can, why=STORE.parts_why))
+
+    def post_ratetools(self):
+        """POST /api/ratetools {on}: switch the Rating tools setting of the page on or off (config.json
+        rating_tools). Display only: the ratings file and POST /api/rate are left as they are"""
+        n = int(self.headers.get('Content-Length') or 0)
+        if n > 4096:
+            return self.send(413, 'too large', 'text/plain')
+        try:
+            q = json.loads(self.rfile.read(n) or b'{}')
+        except ValueError:
+            return self.json(dict(error='bad JSON'), 400)
+        if not isinstance(q, dict) or not isinstance(q.get('on'), bool):
+            return self.json(dict(error='on must be true or false'), 400)
+        update_config(rating_tools=q['on'])
+        return self.json(dict(ok=True, **RATES.tools()))
 
     def post_occluder(self):
         """POST /api/occluder {on}: switch the experimental occluder tile rejection of the Subject mode on or off"""
