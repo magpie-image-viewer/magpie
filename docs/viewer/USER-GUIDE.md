@@ -194,7 +194,7 @@ Press O or click *Settings* in the toolbar to open the settings page (`setRender
 
 | Section | Entry | What it does |
 |---|---|---|
-| On the image | *AF box* (A) | The camera's AF box, and on frames without tracking the in-focus points. Off: while a subject is tracked, the zoom no longer follows the AF box (F, L and follow go to the subject). |
+| On the image | *AF box* (A) | The camera's AF box, and on frames without tracking the in-focus points. Off: while a subject is found or selected (the detector's box counts), the zoom no longer follows the AF box (F, L and follow go to the subject). |
 | | *Labels* | The text next to the AF box and under the subject: box kind, band, `FROZEN`, the star, `SUBJECT <band>`. |
 | | *Subject box* | The subject's rectangle: the pink tracked box of a selected subject (T or Auto Seed), else the detector's dashed box on a frame without a selection. The mask outline is not drawn, because a line along the subject hides its sharpness by eye. |
 | | *Rejected tiles* | The red hatching of the tiles the Subject band leaves out. Listed only while *Occluder Rejection* is on. |
