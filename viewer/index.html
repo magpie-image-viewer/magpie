@@ -882,10 +882,16 @@ async function pickFolder() {
 
 // ---------- folder ----------
 async function openDir(d, selFile) {
-  clearTimeout(S.poll);
+  clearTimeout(S.poll); clearTimeout(TA.poll);
   asCancel(true); AS.nosub.clear();
+  tkReset();                                   // a running track of the old folder must not write into this one
+  if (S.mode === 'view') closeViewer();
   S.dir = d; S.ready = false; S.frames = new Map(); S.bursts = new Map(); S.sel = -1;
   S.order = []; S.rev = 0; S.state = null; S.det = null; S.xf = {};
+  // nothing of the old folder stays alive until the new list arrives: no file names, no view, no selections
+  S.files = []; S.list = []; S.view = []; S.loading = true;
+  TA.dir = ''; TA.b = {}; TA.pending = false; SJ.clear();
+  patchGrid(null); stripLayout(); drawPreview(); updateStatus();
   await RT.ready;
   S.blind = RT.on && /blind/i.test(d); S.showScores = !S.blind && store.get('scores', true); S.rates = new Map(); syncFilter();
   $('#t-scores').classList.toggle('on', S.showScores);
@@ -899,7 +905,7 @@ async function openDir(d, selFile) {
   TA.dir = d; TA.b = (ta && ta.bursts) || {}; TA.pending = !!(ta && ta.pending);
   S.rates = new Map(RT.on ? Object.entries(rt) : []);
   S.culls = new Map(Object.entries(cu.files || {}));
-  S.files = r.files;
+  S.files = r.files; S.loading = false;
   applyFolder(r, selFile);
   if (busy(r)) pollDir(d);
   if (ta && ta.pending) taPoll(d, 0);
@@ -1338,7 +1344,8 @@ function patchGrid(changed) {
     else { el.dataset.k = k; el.classList.remove('sel'); }
     cells.append(el);
   });
-  if (!S.view.length) {
+  if (!S.view.length && S.loading) frag.append(htmlEl('<p class="note">Loading the folder…</p>'));
+  else if (!S.view.length) {
     const row = S.dirs.find(d => d.path === S.dir), deeper = row ? (row.sub || 0) - (row.n || 0) : 0;
     frag.append(htmlEl(`<p class="note">${S.list.length ? 'No frames match the filter.' : 'No CR3 or JPG files in this folder.' +
       (deeper > 0 ? ` Its subfolders hold ${deeper}; open one on the left.` : '')}</p>`));
@@ -1610,7 +1617,7 @@ async function drawPreview() {
   const fr0 = S.view[S.sel];
   const fr = fr0 ? (S.frames.get(fr0.file) || fr0) : null;
   renderInfo(fr);
-  if (!fr) { drawFrame(cv, null, null, { z: 1, cx: 0, cy: 0 }, { bg: '#111' }); return; }
+  if (!fr) { prevTok++; drawFrame(cv, null, null, { z: 1, cx: 0, cy: 0 }, { bg: '#111' }); return; }
   const tok = ++prevTok;
   subjFetch(fr);
   try {
@@ -2899,11 +2906,18 @@ function taRefresh(burst) {
   if (S.mode === 'view') stripRender(true);   // strip items are built once: refill them with the new bands and P(sharp)
 }
 function tkStart() {
-  if (S.mode !== 'view') { if (S.sel < 0) select(0, true); openViewer(); }
+  if (S.mode !== 'view') { if (S.sel < 0) select(0, true); if (S.sel < 0) return; openViewer(); }
   TK.sel = true; TK.file = ''; TK.drag = null;
   toast('Select the subject: drag a box around it, or click a numbered candidate. Esc cancels.');
   render();
 }
+// the folder changed: drop the tracker's selection mode, its running request (tok) and its result
+function tkReset() {
+  TK.tok++; TK.sel = false; TK.drag = null; TK.cands = null; TK.candErr = ''; TK.file = ''; TK.res = null; TK.map.clear();
+  TK.busy = false; TK.err = ''; TK.box = null; TK.dir = '';
+}
+// the candidates and the seed frame are keyed by folder and file: a same-named file of another folder is another frame
+const tkKey = fr => S.dir + '/' + fr.file;
 function tkCancel() { TK.sel = false; TK.drag = null; TK.cands = null; render(); }
 async function tkClear() {
   const fr0 = curFrame();
@@ -2914,12 +2928,12 @@ async function tkClear() {
 }
 function tkUpdate(fr) {
   // in seed selection, fetch the candidates of the frame shown (again after a frame change)
-  if (!TK.sel || !fr || !S.dir || TK.file === fr.file) return;
-  const file = fr.file, key = S.dir + '/' + file;
-  TK.file = file; TK.cands = null; TK.candErr = '';
+  if (!TK.sel || !fr || !S.dir || TK.file === tkKey(fr)) return;
+  const key = tkKey(fr);
+  TK.file = key; TK.cands = null; TK.candErr = '';
   getJSON('/api/trackcands?p=' + encodeURIComponent(key))
-    .then(d => { if (!TK.sel || TK.file !== file) return; TK.cands = d.candidates || []; TK.candErr = d.error || ''; TK.mask = !!d.mask; render(); })
-    .catch(e => { if (!TK.sel || TK.file !== file) return; let m = e.message; try { m = JSON.parse(m).error || m; } catch (_) {}
+    .then(d => { if (!TK.sel || TK.file !== key) return; TK.cands = d.candidates || []; TK.candErr = d.error || ''; TK.mask = !!d.mask; render(); })
+    .catch(e => { if (!TK.sel || TK.file !== key) return; let m = e.message; try { m = JSON.parse(m).error || m; } catch (_) {}
       TK.cands = []; TK.candErr = m; TK.mask = false; render(); });
 }
 function tkPick(d) {
@@ -2938,26 +2952,26 @@ function tkPick(d) {
 }
 async function tkRun(fr, box) {
   asManual(fr.burst);
-  const tok = ++TK.tok;
-  TK.sel = false; TK.drag = null; TK.cands = null; TK.res = null; TK.map.clear(); TK.busy = true; TK.err = ''; TK.dir = S.dir;
+  const tok = ++TK.tok, dir = S.dir;             // the folder is fixed here: a folder switch bumps TK.tok
+  TK.sel = false; TK.drag = null; TK.cands = null; TK.res = null; TK.map.clear(); TK.busy = true; TK.err = ''; TK.dir = dir;
   TK.box = box.map(v => Math.round(v));
   render();
   // phase 1: the seed frame's own measurement, shown at once (the same code as Auto Seed's seed frame), phase 2:
   // the burst track replaces it. A selection that was there before comes back if the track fails.
-  const dir = S.dir, burst = fr.burst, prev = taBurst(burst);
+  const burst = fr.burst, prev = taBurst(burst);
   let mine = null, st, j;
   try {
     let s1, a;
     try { [s1, a] = await postJSON('/api/autoseed', { p: dir + '/' + fr.file, box: TK.box }); } catch (e) { s1 = 0; a = null; }
-    if (tok !== TK.tok) return;
+    if (tok !== TK.tok || S.dir !== dir) return;
     if (s1 === 200 && a && a.seed && a.seed.box) {
       mine = asPartial(burst, a, a.pick); mine.auto = false;
       TA.dir = dir; TA.b[String(burst)] = mine; taRefresh(burst); render(); afPanel(curFrame());
     }
   } catch (e) { /* the burst track still runs */ }
-  try { [st, j] = await postJSON('/api/track', Object.assign({ p: S.dir + '/' + fr.file, box: TK.box }, TK.kind ? { tracker: TK.kind } : {})); }
+  try { [st, j] = await postJSON('/api/track', Object.assign({ p: dir + '/' + fr.file, box: TK.box }, TK.kind ? { tracker: TK.kind } : {})); }
   catch (e) { st = 0; j = { error: e.message }; }
-  if (tok !== TK.tok) return;
+  if (tok !== TK.tok || S.dir !== dir) return;
   TK.busy = false;
   if (st !== 200 || !j || j.error) {
     TK.err = (j && j.error) || 'HTTP ' + st; toast('tracker: ' + TK.err, true);
@@ -2966,7 +2980,7 @@ async function tkRun(fr, box) {
   }
   TK.res = j;
   for (const f of j.frames || []) TK.map.set(f.file, f);
-  if (j.applied) { TA.dir = S.dir; TA.b[String(j.applied.burst)] = j.applied; taRefresh(j.applied.burst); }
+  if (j.applied) { TA.dir = dir; TA.b[String(j.applied.burst)] = j.applied; taRefresh(j.applied.burst); }
   const ms = j.ms || {};
   toast(`Tracked ${(j.frames || []).length} frames (${TK_NAME[j.tracker] || j.tracker}) in ${(((ms.track || 0) + (ms.measure || 0)) / 1000).toFixed(1)} s.${j.note ? ' ' + j.note + '.' : ''} The burst now shows this subject (Shift+T undoes).`);
   followTarget(curFrame()); render(); afPanel(curFrame());
@@ -3110,7 +3124,7 @@ function tkLabel(ctx, g, t, x0, y0, h, col, below) {
 function tkDrawOver(ctx, g, fr) {
   const { tx, ty, W, H, r, z, dpr } = g;
   const scr = b => { const q = rotBox(b, W, H, r); return [tx(q[0]), ty(q[1]), (q[2] - q[0]) * z, (q[3] - q[1]) * z]; };
-  if (TK.sel && TK.file === fr.file) {
+  if (TK.sel && TK.file === tkKey(fr)) {
     (TK.cands || []).forEach((c, i) => {
       if (!c.box) return;
       const [x0, y0, w, h] = scr(c.box);
