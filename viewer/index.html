@@ -452,7 +452,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr class="rt"><td>1–4 / 5–7, Delete</td><td>set the grade / toggle a tag, clear the rating</td></tr>
     <tr class="rt"><td>Shift+click (or Alt+click)</td><td>mark the part that is in focus (for Wrong part / No subject); on the mark: remove it</td></tr>
     <tr><td>R / Shift+R</td><td>blur-scale panel; use this frame as the blur reference</td></tr>
-    <tr><td>V</td><td>library view: the crop the library analysed, its layers (including the Defocus layer: blur per cell, blue sharp, red blurred, clear: no evidence; hover for px and mm) and why it scored as it did</td></tr>
+    <tr><td>V</td><td>library view: the crop the library analysed, its layers (including the Defocus layer: blur per block, blue sharp, red blurred, clear: no evidence; hover for px and mm) and why it scored as it did</td></tr>
     <tr><td>H</td><td>hide / show the focus bands</td></tr>
     <tr><td>T / Shift+T</td><td>select the subject (drag a box or click a numbered candidate): it is followed through the burst and rated, and the burst's bands, P(sharp), ranking and best frame come from it at once / clear the selected subject</td></tr>
     <tr><td>K</td><td>burst tracker to use: automatic (Detector Tracker with neural networks on, else Template Tracker) → Detector Tracker → Template Tracker → Nano Tracker (→ Crawl Tracker, parked: only with the Crawl Tracker option under Experimental in the settings)</td></tr>
@@ -2392,7 +2392,7 @@ function dfEnsure() {
       if (d.error) { DF.err = d.error; return done(); }
       const raw = atob(d.sigma || ''), q = new Uint16Array(d.gw * d.gh);
       for (let k = 0; k < q.length && 2 * k + 1 < raw.length; k++) q[k] = raw.charCodeAt(2 * k) | (raw.charCodeAt(2 * k + 1) << 8);
-      d.sig = q;                                   // blur sigma in 0.01 px per cell, row-major; 0 = no evidence
+      d.sig = q;                                   // blur sigma in 0.01 px per block, row-major; 0 = no evidence
       const im = new Image();
       im.onload = () => { if (DF.key !== key) return; DF.d = d; DF.img = im; done(); };
       im.onerror = () => { if (DF.key !== key) return; DF.err = 'bad map image'; done(); };
@@ -2404,7 +2404,7 @@ function dfEnsure() {
 function dfReady() { return dfWanted() && !!DF.d && !!DF.img && DF.key.split('|sel|')[0] === LV.path; }
 function dfReadyOn(fr) { return !!fr && lvOnImage(fr) && dfReady(); }   // drawn on the main image (On image)
 // the map over ctx in the library view's crop pixels (the crop's origin (ox, oy) is in image pixels): one PNG pixel
-// per map cell, scaled up without smoothing, clipped to clip = [x, y, w, h] in crop pixels
+// per map block (d.step px), scaled up without smoothing, clipped to clip = [x, y, w, h] in crop pixels
 function dfLayer(ctx, z, ox, oy, clip) {
   const d = DF.d, [x0, y0, x1, y1] = d.rect, dpr = window.devicePixelRatio || 1;
   ctx.save();
@@ -2455,7 +2455,7 @@ function dfTail(st) {
   return st.kind === 'mm' ? ` · ${dfFmtMm(st.mm)}` : st.kind === 'floor' ? ' · in floor'
     : st.kind === 'range' ? ` · beyond range${st.mm ? ` (> ${dfFmtMm(st.mm)})` : ''}` : '';
 }
-// the map cell under image pixel (x, y): { cell, sig } (sig null: no evidence) or null outside the map
+// the map block under image pixel (x, y): { cell, sig } (sig null: no evidence) or null outside the map
 function dfCellAt(x, y) {
   const d = DF.d;
   if (!d) return null;
@@ -2848,7 +2848,7 @@ const LV_LAYERS = [['grain', 'Noise map', 'Expected grain σ at each grey level 
   ['tiles', 'Tiles', 'Tile steepness (top-10 % edges): all 16 grids averaged per pixel, or the tiles of one grid chosen in the Edge steepness matrix'],
   ['edges', 'Edges', 'Candidate edge pixels (blue) and the ones selected into their tile\'s top 10 % (bright)'],
   ['points', 'Points', 'Outline-blur points, coloured by blur σ; grey points fail the amplitude or step test'],
-  ['defocus', 'Defocus', 'Defocus Map: how blurred each part of the AF box and its surroundings is (blur σ per cell; blue sharp, red blurred; clear where the image shows no evidence, such as sky or smooth plumage). Hover for the value, in px and, where the Lens Floor is calibrated, in mm from the focus plane. Computed on demand; display only, so leave it off while rating blind']];
+  ['defocus', 'Defocus', 'Defocus Map: how blurred each part of the AF box and its surroundings is (blur σ per block of about 16–48 px, the median of its measured cells; blue sharp, red blurred; clear where the image shows no evidence, such as sky or smooth plumage). Hover for the value, in px and, where the Lens Floor is calibrated, in mm from the focus plane. Computed on demand; display only, so leave it off while rating blind']];
 const LV_HEAT = [[0, [44, 62, 158]], [0.25, [31, 155, 209]], [0.5, [63, 185, 80]], [0.75, [227, 195, 65]], [1, [229, 83, 75]]];
 const LV_LO = 0.05, LV_HI = 0.40;       // tile steepness colour scale (park1 tiles: 5th / 95th percentile about 0.09 / 0.34)
 function lvHeat(v, a = 1) {
@@ -3056,7 +3056,7 @@ const LV_HELP = () => `
 <p><span class="k">Tiles</span> the box is split into 160 px squares. A tile's steepness is how abruptly brightness changes across its strongest 10 % of edge pixels. Blue is low (soft), red is high (sharp), scale ${LV_LO}–${LV_HI}. By default the layer shows all 16 grids at once: each spot is coloured by the mean of the tiles covering it, fainter where fewer grids had enough edge pixels there, and uncoloured where none did. With one grid chosen (see Tile grids) you see its tiles with their numbers; a dashed tile with ✕ had too few edge pixels and is ignored.</p>
 <p><span class="k">Edges</span> edge pixels: dim blue <span class="sw" style="background:rgb(90,110,200)"></span> are candidates, bright ones (<span class="sw" style="background:#00e5ff"></span> Fine, <span class="sw" style="background:#ffa028"></span> Outline) made their tile's top 10 % and set its value.</p>
 <p><span class="k">Points</span> spots on strong outlines where the width of the blur is measured. Green <span class="sw" style="background:#3fb950"></span> is crisp (σ 0.5 px), through yellow and red, to pink <span class="sw" style="background:#ff6fb5"></span> (4 px, blurred). Grey points were rejected: too weak, or not a clean step.</p>
-<p><span class="k">Defocus</span> the Defocus Map (display only, off by default): how blurred each 4 px cell of the AF box and its surroundings is, blue sharp (0.5 px) to red blurred (16 px), log scale; clear where the image shows no evidence, such as sky or smooth plumage. The dashed frame is the map's extent. Hover for the blur in px and, where the Lens Floor is calibrated, in mm from the focus plane. It shows how the frame is blurred, so leave it off while rating blind.</p>
+<p><span class="k">Defocus</span> the Defocus Map (display only, off by default): how blurred each coarse block (16–48 px, sized to the map) of the AF box and its surroundings is, blue sharp (0.5 px) to red blurred (16 px), log scale; clear where the image shows no evidence, such as sky or smooth plumage. The dashed frame is the map's extent. Hover for the blur in px and, where the Lens Floor is calibrated, in mm from the focus plane. It shows how the frame is blurred, so leave it off while rating blind.</p>
 <p><span class="k">Noise map</span> the grain the noise model expects at each brightness, from blue (0.4 × the grain reference shown under Noise) to yellow (1.6 ×).</p>
 <p><span class="k">Noise blocks</span> the flattest 16 px blocks. Their variation is taken as the grain level.</p></div>
 <div class="sec"><h4>Fine and Outline</h4>
