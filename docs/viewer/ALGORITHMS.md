@@ -41,6 +41,7 @@ Every algorithm has a two-word name. New algorithms are marked *(proposed)* unti
 | Name | Code name | What it does | Output goes to |
 |---|---|---|---|
 | Subject Detector | `field/subject.py` (`find_subject`, `segment_box`), `field/det_backend.py`: YOLO11m-seg through ncnn (Vulkan GPU) or onnxruntime | Runs only on demand, never in the default pass. At the T press it finds the candidate subjects in the whole frame (`/api/trackcands`); for a selected burst, `segment_box` makes one mask per tracked frame on a tight crop around the tracked box. | The selection candidates; the subject mask of each tracked frame (`fa_s_*`, `fa_sm_*` measured by `frame.subject_sources`); the seed of the Detector Tracker and Nano Tracker. |
+| Auto Seed *(proposed)* | `af_viewer.py` `post_autoseed`, `autoseed_pick`, `track_candidates`; page `AS` queue (`asKick`, `asRun`, `asOne`) | Picks the detected subject closest to the burst's AF box (the one holding the AF centre, else the nearest by normalised centre distance), detects and measures it on a seed frame alone, then hands its box to the tracker as if the user had pressed T. | The seed frame's Subject band (shown at once), then the burst's overlay (Tracked Bands, `auto` flag). |
 | Region Crawler | `field/subject_cpu.py` `finder()`, library `sharp_subject_rgb` | CPU subject finder: grows a mask from a seed box on a colour decode of the search region. No neural network. No longer a subject source; only the Crawl Tracker uses it. | The Crawl Tracker. |
 | Defocus Cue *(proposed)* | `field/subject_cpu.py` (`DEFOCUS_CUE`, `cue_live`), `field/defocus.py` (`region_map`, `make_cue`), library `sharp_subject_dfx_rgb` and `sharp_defocus_cue` | Adds the Defocus Map of the region decode to the Region Crawler's crawls (Crawl Tracker only): a histogram term on the log blur sigma per cell, and pairwise weights that drop where the blur changes. Off by default (`R52_DEFOCUS_CUE=1`); it pulls a crawl to the in-focus plane rather than to the subject. | The Crawl Tracker's crawls. |
 | Occluder Rejection | library `sharp_measure_mask_ex_u8` with `SHARP_MASK_REJECT`; `subject_cpu.REJECT` | Drops the subject tiles that a foreign object in focus (twig, leaf, grass blade, wire) crosses, by following sharp edges that continue from outside the mask into it. | The Subject-mode features (`*sm_*_all`, `sm_tiles_rej`, `sm_rej`); the "Rejected tiles" hatching. |
@@ -146,6 +147,10 @@ flowchart LR
 
   JPEG --> SD["Subject Detector"]
   SEL(["T selection: tracked box"]) --> SD
+  AFBOX --> AS["Auto Seed (proposed)"]
+  SD --> AS
+  AS --> SM["Seed measure: one frame"]
+  AS -.-> SEL
 
   SD --> OR["Occluder Rejection"]
   OR --> SZ["Subject Tiles"]
@@ -206,6 +211,7 @@ flowchart LR
 | Subject Detector | Setting *Neural networks* (`neural_networks`, default on); `--detector on/off`; `R52_DETECTOR=on/off`; `R52_SUBJECT=0`. The flag and the variables win over the setting and lock it. `--det-mode fast/exact` or `R52_DET_MODE` (wins over the saved `det_mode`); `R52_DET_BACKEND` `auto` / `ncnn` / `ort`; `R52_SUBJECT_MODEL`, `R52_SUBJECT_CLASSES`. | Off or missing onnxruntime / model: no candidates at T (drag a box instead), no subject mask (the Template Tracker's box is measured). No GPU or no ncnn: onnxruntime on the CPU (`R52_ORT_PROVIDERS` picks the providers). |
 | Region Crawler | `field/subject_cpu.py` `finder()`, library `sharp_subject_rgb` | CPU subject finder: grows a mask from a seed box on a colour decode of the search region. No neural network. No longer a subject source; only the Crawl Tracker uses it. | The Crawl Tracker. |
 | Defocus Cue *(proposed)* | `R52_DEFOCUS_CUE=1`; the setting *Defocus Cue* is gone. Needs r52-sharplib with `sharp_defocus_version()` 2. | Off: the Crawl Tracker's crawls run on colour alone. |
+| Auto Seed *(proposed)* | Automatic in the Subject mode (M) with the neural networks on; cancelled by switching to AF box or opening another folder. A manual T selection is never replaced; a cleared burst is not retried until the mode is switched. | Subject mode shows the T selection only; bursts without one show *no subject*. |
 | Occluder Rejection | Setting *Occluder Rejection · tiles* (experimental, `occluder_reject`, default off). | Every qualifying tile of the subject counts (`SM_V` `m3n`). |
 | Subject Tiles | Used by the Subject rating mode (setting *Rating mode*, M). `cppmodel.SUBJECT_VARIANT` (code constant, `all`) picks all tiles or the sharpest zone. | – |
 | Subject Score | Setting *Rating mode* Subject (M). | AF box mode shows the AF-box band. |

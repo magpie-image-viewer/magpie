@@ -28,7 +28,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | `a` | AF box overlay on or off. It also shows or hides the in-focus points of frames without tracking. While a subject is tracked, switching it off also stops the zoom from following the AF box: `f`, `l` and follow go to the tracked box or the subject, and a frame without one holds the view (HUD: `(no subject; AF box hidden; view held)`). With no subject or track the AF box is still followed. |
 | `e` | EXIF readout in the top-left corner of the image (viewer) and of the preview (browse mode). Cycles off → basic (file, capture time, frame in burst) → shooting (+ focal length, shutter, aperture, ISO, exposure compensation, lens, body) → settings (+ exposure mode, metering, white balance, drive, shutter type, IS, quality, AF mode, area, subject, Servo case, picture style, noise reduction) → off. Remembered. See [USER-GUIDE.md](USER-GUIDE.md#the-exif-readout). |
 | `h` | Show or hide the focus scores (blind rating). |
-| `m` | Rating mode: switch between *AF box* and *Subject* (remembered; zoom and follow go to the AF box or the selected subject with it; in the Subject mode a burst without a selection shows *no data*; see [USER-GUIDE.md](USER-GUIDE.md#rating-mode-and-subject-source)). |
+| `m` | Rating mode: switch between *AF box* and *Subject* (remembered; zoom and follow go to the AF box or the selected subject with it; switching to the Subject mode selects a subject in every burst by itself (*Auto Seed*); see [USER-GUIDE.md](USER-GUIDE.md#rating-mode-and-subject-source)). |
 | `1` | Grade *Sharp*: blur at most 1.5 px at 100 % (scale v2; see [USER-GUIDE.md](USER-GUIDE.md#rating-frames)). |
 | `2` | Grade *Slight*: blur 1.5–3 px. |
 | `3` | Grade *Soft*: blur 3–6 px. |
