@@ -287,7 +287,29 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #libview .lvh .lvi > * { flex: 0 0 auto; }
 #libview .lvh .lvi b { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
 #libview .lvb { display: flex; min-height: 0; min-width: 0; }
-#libview.onimg .lvb { position: absolute; top: 70px; right: 8px; bottom: 8px; display: block; pointer-events: none; }
+#libview.onimg .lvb { position: absolute; top: 70px; right: 8px; bottom: 8px; display: flex; justify-content: flex-end; align-items: flex-start; gap: 6px; pointer-events: none; }
+/* the button column: icons (with short labels when the window has room); a second grid column on a very short window */
+#libview .lvtools { flex: 0 0 auto; display: flex; flex-direction: column; gap: 3px; padding: 4px; background: rgba(33,34,37,.96); border-right: 1px solid var(--edge);
+  min-height: 0; max-height: 100%; overflow: hidden; position: relative; z-index: 8; pointer-events: auto; }
+#libview.onimg .lvtools { border: 1px solid var(--edge); border-radius: 4px; }
+#libview .lvtools button { display: flex; align-items: center; justify-content: center; gap: 6px; width: 30px; height: 26px; padding: 0; font-size: 11px; white-space: nowrap; }
+#libview .lvtools button.dis { opacity: .45; cursor: default; }
+#libview .lvtools button:focus-visible, #libview .lvh button:focus-visible { outline: 2px solid var(--sel); outline-offset: 1px; }
+#libview .lvtools svg { flex: none; stroke: currentColor; fill: none; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+#libview .lvtools .lb { display: none; }
+#libview .lvtools .gsep { flex: none; width: 100%; height: 1px; margin: 2px 0; background: var(--edge); }
+@media (min-width: 700px) and (min-height: 640px) {
+  #libview:not(.split) .lvtools button { width: 108px; justify-content: flex-start; padding: 0 8px; }
+  #libview:not(.split) .lvtools .lb { display: inline; }
+}
+@media (max-height: 470px) {
+  #libview .lvtools { display: grid; grid-template-columns: repeat(2, 30px); align-content: start; }
+  #libview .lvtools .gsep { grid-column: 1 / -1; }
+}
+/* help popup of the library view buttons (tipShow) */
+#tip { position: fixed; left: 0; top: 0; z-index: 1000; max-width: 300px; padding: 5px 8px; background: #18191c; color: var(--text); border: 1px solid var(--edge);
+  border-radius: 4px; box-shadow: 0 4px 14px rgba(0,0,0,.5); font-size: 12px; line-height: 1.35; pointer-events: none; visibility: hidden; }
+#tip b { display: block; margin-bottom: 2px; color: #9cc3ff; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
 #libview.onimg.noside .lvs { display: none; }
 #libview .lvc { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; overflow: hidden; }
 #libview.onimg .lvc { display: none; }
@@ -307,7 +329,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #libview .lvs .lg:first-child { margin-left: 0; }
 #libview .lvs .ramp { display: inline-block; width: 90px; height: 8px; border-radius: 2px; vertical-align: 0; margin: 0 4px; }
 #libview .lvs .ro { color: #cfd9ea; min-height: 28px; }
-#libview .lvh button.on { background: #2f6fd6; border-color: #6f9fe8; color: #fff; }
+#libview .lvh button.on, #libview .lvtools button.on { background: #2f6fd6; border-color: #6f9fe8; color: #fff; }
 #libview .lvs .gmean { border-top: 1px solid var(--edge); color: #fff; }
 #libview .lvs .gc { cursor: pointer; }
 #libview .lvs td.gc { padding: 0 4px; }
@@ -347,7 +369,6 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <span class="sep"></span>
     <button id="t-scores" title="Show / hide the focus bands (H). Hide them to rate blind.">Scores</button>
     <button id="t-fmap" title="Focus map (G): the sharpness library's p of every 512 px chunk of the whole frame, over the image (red soft, green sharp; white frame: the sharpest chunk). Computed on demand, display only; it shows where the frame is sharp, so leave it off while rating blind.">Focus map</button>
-    <button id="t-dfm" title="Defocus map (D): how blurred each part of the AF box and its surroundings is (blur sigma per 4 px cell; blue sharp, red blurred; clear where the image shows no evidence, such as sky or smooth plumage). Hover for the value, in px and, where the Lens Floor is calibrated, in mm from the focus plane. Computed on demand, display only; leave it off while rating blind.">Defocus map</button>
     <span class="sep"></span>
     <span class="seg"><span class="lbl">Rating</span><button id="t-mbox" title="AF-box mode (M): is the subject sharp inside the camera's AF box? (the shipped rating)">AF box</button><button id="t-msub" title="Subject mode (M): all of the subject, wherever the AF box is, without the tiles something else crosses (catches frames the AF box lags behind)">Subject</button></span>
     <span class="seg"><span class="lbl">Source</span><button id="t-src-camera">Camera</button><button id="t-src-yolo">YOLO</button><button id="t-src-hybrid">Hybrid</button></span>
@@ -393,6 +414,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
   C C (twice within half a second) copies into the last used folder without this dialog.</div>
 </div></div>
 <div id="toast"></div>
+<div id="tip" role="tooltip"></div>
 <div id="settings"><div>
   <div class="shead"><h3>Settings</h3><span class="note">kept in this browser · O or Esc closes</span><button data-set="close">Close</button></div>
   <div class="scols"><div class="sc1"></div><div class="sc2"></div></div>
@@ -414,7 +436,6 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr class="rt"><td>5 6 7</td><td>toggle a situation tag: Motion / Wrong part in focus / No subject; tags combine with each other and with the grade</td></tr>
     <tr><td>R / Shift+R</td><td>blur-scale panel on / off; use this frame as the blur reference of its burst</td></tr>
     <tr><td>V</td><td>open the viewer with the library view (what the sharpness library measured in the AF box)</td></tr>
-    <tr><td>D</td><td>open the viewer with the Defocus map over the AF box and its surroundings</td></tr>
     <tr class="rt"><td>Delete</td><td>clear your rating (grade, tags and in-focus point)</td></tr>
     <tr><td>H</td><td>hide / show the focus bands (rate blind; band and best-of-burst filters are disabled while hidden)</td></tr>
     <tr><td>M / S</td><td>rating mode AF box / Subject (zoom and follow go to the AF box / the subject); cycle the subject source Camera → YOLO → Hybrid (greyed: not available here)</td></tr>
@@ -433,8 +454,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr class="rt"><td>1–4 / 5–7, Delete</td><td>set the grade / toggle a tag, clear the rating</td></tr>
     <tr class="rt"><td>Shift+click (or Alt+click)</td><td>mark the part that is in focus (for Wrong part / No subject); on the mark: remove it</td></tr>
     <tr><td>R / Shift+R</td><td>blur-scale panel; use this frame as the blur reference</td></tr>
-    <tr><td>V</td><td>library view: the crop the library analysed, its layers and why it scored as it did</td></tr>
-    <tr><td>D</td><td>Defocus map on / off: blur per cell around the AF box (blue sharp, red blurred, clear: no evidence); hover for px and mm</td></tr>
+    <tr><td>V</td><td>library view: the crop the library analysed, its layers (including the Defocus layer: blur per cell, blue sharp, red blurred, clear: no evidence; hover for px and mm) and why it scored as it did</td></tr>
     <tr><td>H</td><td>hide / show the focus bands</td></tr>
     <tr><td>T / Shift+T</td><td>burst tracker: mark the subject (drag a box or click a numbered candidate) and follow it through the burst, with the sharpness of the tracked box on every frame / clear the track. Display only</td></tr>
     <tr><td>K</td><td>burst tracker to use: automatic (Detector Tracker with neural networks on, else Template Tracker) → Detector Tracker → Template Tracker → Nano Tracker (→ Crawl Tracker, parked: only with the Crawl Tracker option under Experimental in the settings)</td></tr>
@@ -2001,11 +2021,10 @@ function render() {
   if (V.bmp && V.bmpKey !== fr.file) return;
   syncView(fr);
   fmUpdate(fr);
-  dfUpdate(fr);
   tkUpdate(fr);
-  const lvOn = lvOnImage(fr), fmOn = fmReady(fr), dfOn = dfReady(fr);
+  const lvOn = lvOnImage(fr), fmOn = fmReady(fr);
   drawFrame($('#vcanvas'), V.bmp, fr, V.view,
-    { lib: lvOn || fmOn || dfOn ? (ctx, z) => { if (lvOn) lvDrawOn(ctx, z); if (fmOn) fmDrawOn(ctx, z); if (dfOn) dfDrawOn(ctx, z); } : null,
+    { lib: lvOn || fmOn ? (ctx, z) => { if (lvOn) lvDrawOn(ctx, z); if (fmOn) fmDrawOn(ctx, z); } : null,
       over: (ctx, g) => tkDrawOver(ctx, g, fr) });
   const W = fr.img_w || V.bmp?.width || 1;
   const dpr = window.devicePixelRatio || 1;
@@ -2482,48 +2501,49 @@ function fmHud(fr) {
   return `  ·  focus map (${esc(FM.d.backend)}, ${Math.round(FM.d.decode_ms + FM.d.measure_ms)} ms): sharpest ${n(f.p_max)}` +
     `${f.d_rel === null || f.d_rel === undefined ? '' : ` at ${(+f.d_rel).toFixed(1)} chunks from the AF box`}, AF chunk ${n(f.p_af)}`;
 }
-// ---------- Defocus map (D): the Defocus Map of the AF box plus a margin (GET /api/defocus), display only ----------
-const DF = { on: false, key: '', d: null, img: null, err: '', hv: null };
-function dfToggle() {
-  if (S.mode !== 'view') { DF.on = true; if (S.sel < 0) select(0, true); openViewer(); }
-  else DF.on = !DF.on;
-  $('#t-dfm').classList.toggle('on', DF.on);
-  if (!DF.on) DF.hv = null;
-  render();
-}
-function dfUpdate(fr) {
-  if (!DF.on || !fr || !S.dir) return;
-  const key = S.dir + '/' + fr.file;
-  if (key === DF.key) return;
+// ---------- Defocus layer of the library view: the Defocus Map of the AF box plus a margin (GET /api/defocus), display only ----------
+// The layer "Defocus" of the library view (LV.lay.defocus, off by default) draws the map over the library view's crop
+// (Side by side, Full) or over the main image (On image). Both work in image pixels: the map's rect and the crop's
+// region are in the same frame. Hover reads the blur of a cell, in px and, where the Lens Floor is calibrated, in mm.
+const DF = { key: '', d: null, img: null, err: '', hv: null };
+function dfWanted() { return lvShown() && !!LV.lay.defocus; }
+function dfEnsure() {
+  if (!dfWanted()) { if (DF.hv) DF.hv = null; return; }
+  const key = LV.path || bsPath();
+  if (!key || key === DF.key) return;
   DF.key = key; DF.d = null; DF.img = null; DF.err = ''; DF.hv = null;
+  const done = () => { if (lvShown()) { lvRender(); if (LV.mode === 'img') render(); } };
   getJSON(`/api/defocus?p=${encodeURIComponent(key)}`)
     .then(d => {
       if (DF.key !== key) return;
-      if (d.error) { DF.err = d.error; render(); return; }
+      if (d.error) { DF.err = d.error; return done(); }
       const raw = atob(d.sigma || ''), q = new Uint16Array(d.gw * d.gh);
       for (let k = 0; k < q.length && 2 * k + 1 < raw.length; k++) q[k] = raw.charCodeAt(2 * k) | (raw.charCodeAt(2 * k + 1) << 8);
       d.sig = q;                                   // blur sigma in 0.01 px per cell, row-major; 0 = no evidence
       const im = new Image();
-      im.onload = () => { if (DF.key !== key) return; DF.d = d; DF.img = im; render(); };
-      im.onerror = () => { if (DF.key !== key) return; DF.err = 'bad map image'; render(); };
+      im.onload = () => { if (DF.key !== key) return; DF.d = d; DF.img = im; done(); };
+      im.onerror = () => { if (DF.key !== key) return; DF.err = 'bad map image'; done(); };
       im.src = d.png;
     })
     .catch(e => { if (DF.key !== key) return; let m = e.message; try { m = JSON.parse(m).error || m; } catch (_) {}
-      DF.err = m; toast('defocus map: ' + m, true); render(); });
+      DF.err = m; done(); });
 }
-function dfReady(fr) { return DF.on && !!DF.d && !!DF.img && !!fr && DF.key === S.dir + '/' + fr.file; }
-function dfDrawOn(ctx, z) {
-  // in image pixels (drawFrame's transform): one PNG pixel per map cell, scaled up without smoothing
+function dfReady() { return dfWanted() && !!DF.d && !!DF.img && DF.key === LV.path; }
+function dfReadyOn(fr) { return !!fr && lvOnImage(fr) && dfReady(); }   // drawn on the main image (On image)
+// the map over ctx in the library view's crop pixels (the crop's origin (ox, oy) is in image pixels): one PNG pixel
+// per map cell, scaled up without smoothing, clipped to clip = [x, y, w, h] in crop pixels
+function dfLayer(ctx, z, ox, oy, clip) {
   const d = DF.d, [x0, y0, x1, y1] = d.rect, dpr = window.devicePixelRatio || 1;
   ctx.save();
+  if (clip) { ctx.beginPath(); ctx.rect(clip[0], clip[1], clip[2], clip[3]); ctx.clip(); }
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(DF.img, x0, y0, x1 - x0, y1 - y0);
+  ctx.drawImage(DF.img, x0 - ox, y0 - oy, x1 - x0, y1 - y0);
   ctx.lineWidth = dpr / z; ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.setLineDash([4 * dpr / z, 4 * dpr / z]);
-  ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+  ctx.strokeRect(x0 - ox, y0 - oy, x1 - x0, y1 - y0);
   if (DF.hv) {
     const s = d.step, [cx, cy] = DF.hv.cell;
     ctx.setLineDash([]); ctx.lineWidth = 2 * dpr / z; ctx.strokeStyle = '#fff';
-    ctx.strokeRect(x0 + cx * s, y0 + cy * s, s, s);
+    ctx.strokeRect(x0 - ox + cx * s, y0 - oy + cy * s, s, s);
   }
   ctx.restore();
 }
@@ -2537,33 +2557,49 @@ function dfMm(sig) {
 function dfFmtMm(v) {
   return v === null || v === undefined ? '' : v < 10 ? `${v.toFixed(1)} mm` : v < 1000 ? `${Math.round(v)} mm` : `${(v / 1000).toFixed(2)} m`;
 }
-function dfHover(e) {
-  const fr = curFrame(), cv = $('#vcanvas');
-  if (!dfReady(fr) || !V.view) { if (DF.hv) { DF.hv = null; render(); } return; }
-  const r = cv.getBoundingClientRect(), dp = window.devicePixelRatio || 1;
-  const p = imagePt(fr, V.view, cv, (e.clientX - r.left) * dp, (e.clientY - r.top) * dp, false), d = DF.d;
-  let hv = null;
-  if (p) {
-    const i = Math.floor((p[0] - d.rect[0]) / d.step), j = Math.floor((p[1] - d.rect[1]) / d.step);
-    if (i >= 0 && j >= 0 && i < d.gw && j < d.gh) { const v = d.sig[j * d.gw + i]; hv = { cell: [i, j], sig: v ? v / 100 : null }; }
-  }
-  if ((hv && DF.hv && hv.cell[0] === DF.hv.cell[0] && hv.cell[1] === DF.hv.cell[1]) || (!hv && !DF.hv)) return;
-  DF.hv = hv; render();
+// the map cell under image pixel (x, y): { cell, sig } (sig null: no evidence) or null outside the map
+function dfCellAt(x, y) {
+  const d = DF.d;
+  if (!d) return null;
+  const i = Math.floor((x - d.rect[0]) / d.step), j = Math.floor((y - d.rect[1]) / d.step);
+  if (i < 0 || j < 0 || i >= d.gw || j >= d.gh) return null;
+  const v = d.sig[j * d.gw + i];
+  return { cell: [i, j], sig: v ? v / 100 : null };
 }
-function dfHud(fr) {
-  if (!DF.on || !fr) return '';
-  if (DF.err) return `  ·  <span style="color:#f88">defocus map: ${esc(DF.err)}</span>`;
-  if (!dfReady(fr)) return '  ·  defocus map …';
+function dfSetHover(hv) {   // true when the hovered cell changed
+  if ((hv && DF.hv && hv.cell[0] === DF.hv.cell[0] && hv.cell[1] === DF.hv.cell[1]) || (!hv && !DF.hv)) return false;
+  DF.hv = hv;
+  return true;
+}
+function dfReadout(hv) {
+  const d = DF.d;
+  if (!hv) return '';
+  return hv.sig === null ? 'Defocus: no evidence here (sky, smooth surface)'
+    : `Defocus: ${(+hv.sig).toFixed(2)} px${!d.mm ? '' : hv.sig <= d.mm.floor_px ? ', within the Lens Floor' : ', ' + dfFmtMm(dfMm(hv.sig)) + ' from the focus plane'}`;
+}
+function dfHover(e) {                 // On image: the main canvas; the other modes hover in lvHover
+  const fr = curFrame(), cv = $('#vcanvas');
+  if (!dfReadyOn(fr) || !V.view) { if (DF.hv) { DF.hv = null; render(); } return; }
+  const r = cv.getBoundingClientRect(), dp = window.devicePixelRatio || 1;
+  const p = imagePt(fr, V.view, cv, (e.clientX - r.left) * dp, (e.clientY - r.top) * dp, false);
+  if (dfSetHover(p ? dfCellAt(p[0], p[1]) : null)) render();
+}
+// the layer's numbers: the legend of the explanation column
+function dfInfo() {
+  if (DF.err) return `<span style="color:#f88">${esc(DF.err)}</span>`;
+  if (!dfReady()) return 'loading the map …';
   const d = DF.d, f = d.floor || {};
-  let t = `  ·  defocus map ${d.lo} px<span class="dfbar" title="blur sigma, log scale; clear: no evidence"></span>${d.hi} px` +
-    `, AF box ${d.box_p50 === null ? '–' : (+d.box_p50).toFixed(2) + ' px'}`;
+  let t = `<span class="dfbar"></span>${d.lo}–${d.hi} px blur σ, log; clear: no evidence. AF box ${d.box_p50 === null ? '–' : (+d.box_p50).toFixed(2) + ' px'}`;
   if (d.box_mm !== undefined && d.box_mm !== null) t += d.box_mm > 0 ? ` (${dfFmtMm(d.box_mm)} from the focus plane)` : ' (within the Lens Floor)';
-  t += f.state === 'ok' ? `, Lens Floor ${(+f.floor_px).toFixed(2)} px (${f.n} frames; Airy ${(+f.airy_px).toFixed(2)})`
-    : `, <span style="color:#fb8" title="${esc(f.key || '')}">no mm: ${esc(d.mm_why || f.why || '')}</span>`;
-  if (f.state === 'ok' && !d.mm) t += ` <span style="color:#fb8">(no mm: ${esc(d.mm_why || '')})</span>`;
-  if (DF.hv) t += DF.hv.sig === null ? '  ·  cursor: no evidence'
-    : `  ·  cursor ${(+DF.hv.sig).toFixed(2)} px${!d.mm ? '' : DF.hv.sig <= d.mm.floor_px ? ', within the Lens Floor' : ', ' + dfFmtMm(dfMm(DF.hv.sig)) + ' from the focus plane'}`;
+  if (f.state === 'ok') t += `, Lens Floor ${(+f.floor_px).toFixed(2)} px (${f.n} frames)`;
+  if (!d.mm) t += ` <span style="color:#fb8" title="${esc((d.mm_why || f.why || '') + (f.key ? ' [' + f.key + ']' : ''))}">no mm (hover)</span>`;
   return t;
+}
+function dfHud(fr) {                  // On image: the readout in the title line, as there is no explanation column to hover
+  if (!fr || !lvOnImage(fr) || !LV.lay.defocus) return '';
+  if (DF.err) return `  ·  <span style="color:#f88">defocus: ${esc(DF.err)}</span>`;
+  if (!dfReady()) return '  ·  defocus …';
+  return `  ·  defocus ${DF.d.lo}–${DF.d.hi} px` + (DF.hv ? '  ·  ' + esc(dfReadout(DF.hv)).replace(/^Defocus: /, '') : '');
 }
 // ---------- burst tracker (T): follow one subject through its burst (POST /api/track), display only ----------
 // T on a frame: seed selection. The frame's subject candidates (GET /api/trackcands: the stored Camera, YOLO and
@@ -2913,7 +2949,7 @@ const LV = {
   on: false, mode: store.get('lvmode', store.get('lvimg', false) ? 'img' : 'side'), w: store.get('lvw', 0.55),
   side: store.get('lvside', true), gate: store.get('lvgate', 'c'), off: -1, help: false,
   dec: store.get('lvdec', 'jpeg') === 'raw' ? 'raw' : 'jpeg',   // the pixels the library measures: the embedded JPEG or the RAW
-  lay: Object.assign({ grain: false, blocks: false, tiles: true, edges: true, points: true }, store.get('lvlay', {})),
+  lay: Object.assign({ grain: false, blocks: false, tiles: true, edges: true, points: true, defocus: false }, store.get('lvlay', {})),
   key: '', path: '', data: null, bmp: {}, want: {}, tok: 0, t: 0, geo: null, built: false,
   fb: '',               // the last fallback shown (asked>to), so the message comes once per change
 };
@@ -2921,7 +2957,8 @@ const LV_LAYERS = [['grain', 'Noise map', 'Expected grain σ at each grey level 
   ['blocks', 'Noise blocks', 'The flattest 16 px blocks, whose median high-pass σ is the measured noise'],
   ['tiles', 'Tiles', 'Tile steepness (top-10 % edges): all 16 grids averaged per pixel, or the tiles of one grid chosen in the Edge steepness matrix'],
   ['edges', 'Edges', 'Candidate edge pixels (blue) and the ones selected into their tile\'s top 10 % (bright)'],
-  ['points', 'Points', 'Outline-blur points, coloured by blur σ; grey points fail the amplitude or step test']];
+  ['points', 'Points', 'Outline-blur points, coloured by blur σ; grey points fail the amplitude or step test'],
+  ['defocus', 'Defocus', 'Defocus Map: how blurred each part of the AF box and its surroundings is (blur σ per cell; blue sharp, red blurred; clear where the image shows no evidence, such as sky or smooth plumage). Hover for the value, in px and, where the Lens Floor is calibrated, in mm from the focus plane. Computed on demand; display only, so leave it off while rating blind']];
 const LV_HEAT = [[0, [44, 62, 158]], [0.25, [31, 155, 209]], [0.5, [63, 185, 80]], [0.75, [227, 195, 65]], [1, [229, 83, 75]]];
 const LV_LO = 0.05, LV_HI = 0.40;       // tile steepness colour scale (park1 tiles: 5th / 95th percentile about 0.09 / 0.34)
 function lvHeat(v, a = 1) {
@@ -2984,6 +3021,7 @@ function lvNeeded() {
   return n;
 }
 async function lvFetchLayers(tok) {
+  dfEnsure();
   const d = LV.data;
   if (!d || !d.urls) return;
   const todo = lvNeeded().filter(k => !LV.bmp[k] && !LV.want[k] && d.urls[k]);
@@ -3017,12 +3055,12 @@ function lvToggle() {
 function lvSet(what) {
   const [k, v] = what.split(':');
   if (k === 'close') return lvToggle();
-  if (k === 'lay') { LV.lay[v] = !LV.lay[v]; store.set('lvlay', LV.lay); }
+  if (k === 'lay') { LV.lay[v] = !LV.lay[v]; store.set('lvlay', LV.lay); if (v === 'defocus') DF.hv = null; }
   else if (k === 'gate') { LV.gate = v; store.set('lvgate', v); }
   else if (k === 'off') LV.off = +v;
   else if (k === 'mode') { LV.mode = v; store.set('lvmode', v); }
   else if (k === 'dec') { LV.dec = v; store.set('lvdec', v); return lvUpdate(true); }
-  else if (k === 'side') { LV.side = !LV.side; store.set('lvside', LV.side); }
+  else if (k === 'side') { if (LV.mode !== 'img') return; LV.side = !LV.side; store.set('lvside', LV.side); }
   else if (k === 'help') LV.help = !LV.help;
   lvRender();
   render();
@@ -3031,6 +3069,40 @@ function lvSet(what) {
 function lvMsg(t, bad) {
   const m = $('#libview .lvmsg');
   if (m) { m.textContent = t || ''; m.classList.toggle('bad', !!bad); m.style.display = t ? '' : 'none'; }
+}
+// The library view's buttons: id for lvSet, name, short label, help popup, inline SVG icon (16 x 16, drawn in the
+// button's colour), the on-state and, for a button that does nothing now, off(). sep starts a new group.
+const LV_ICON = {
+  grain: '<g fill="currentColor" stroke="none"><circle cx="3" cy="3.5" r="1"/><circle cx="8" cy="2.5" r="1"/><circle cx="13" cy="4" r="1"/><circle cx="5" cy="8" r="1"/><circle cx="10.5" cy="8.5" r="1"/><circle cx="3" cy="12.5" r="1"/><circle cx="8" cy="13" r="1"/><circle cx="13" cy="12" r="1"/></g>',
+  blocks: '<rect x="2" y="2" width="5" height="5"/><rect x="9" y="9" width="5" height="5"/><rect x="9" y="2" width="5" height="5" stroke-dasharray="1.6 1.4"/><rect x="2" y="9" width="5" height="5" stroke-dasharray="1.6 1.4"/>',
+  tiles: '<rect x="2" y="2" width="12" height="12"/><path d="M6 2v12M10 2v12M2 6h12M2 10h12"/><rect x="6" y="6" width="4" height="4" fill="currentColor" fill-opacity=".45"/>',
+  edges: '<path d="M2 13h4V8.5h4V4h4"/>',
+  points: '<circle cx="4" cy="11.5" r="1.7"/><circle cx="8.5" cy="5.5" r="1.7"/><circle cx="12.5" cy="10" r="1.7" fill="currentColor"/>',
+  defocus: '<circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="5.5" stroke-dasharray="2 1.6"/>',
+  fine: '<path d="M1.5 8l2-4 2 8 2-8 2 8 2-4 1.5 2"/>',
+  outline: '<path d="M3 11.5C1.5 6.5 4.5 3 8.5 3s5.5 3.5 3.5 7.5c-1.3 2.5-6.5 3.5-9 1z"/>',
+  jpeg: '<text x="8" y="11" font-size="7.5" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none" font-family="Segoe UI, Tahoma, sans-serif">JPG</text>',
+  raw: '<text x="8" y="11" font-size="7.5" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none" font-family="Segoe UI, Tahoma, sans-serif">RAW</text>',
+  side: '<rect x="1.5" y="2.5" width="13" height="11"/><rect x="8" y="2.5" width="6.5" height="11" fill="currentColor" fill-opacity=".45"/>',
+  panel: '<rect x="1.5" y="2.5" width="13" height="11"/><rect x="3.5" y="4.5" width="9" height="7" fill="currentColor" fill-opacity=".45"/>',
+  img: '<rect x="1.5" y="2.5" width="13" height="11"/><path d="M2.5 12l3.5-4 2.5 2.5 2-2 3 3.5"/><circle cx="11.5" cy="5.8" r="1"/>',
+  details: '<rect x="1.5" y="2.5" width="13" height="11"/><path d="M10 2.5v11M11.5 5.5h1.5M11.5 8h1.5M11.5 10.5h1.5"/>',
+  help: '<circle cx="8" cy="8" r="6"/><path d="M6.2 6.4a1.9 1.9 0 1 1 2.7 1.7c-.6.3-.9.7-.9 1.4"/><path d="M8 11.6v.2"/>',
+};
+function lvTools() {
+  const lay = LV_LAYERS.map(([k, name, tip], i) => ({ id: 'lay:' + k, name, tip, icon: LV_ICON[k], toggle: true, on: () => !!LV.lay[k] }));
+  return [...lay,
+    { sep: 1, id: 'gate:c', name: 'Fine', tip: 'Show the tiles and edges of the fine-detail steepness es_c (the gate that keeps small, coherent detail)', icon: LV_ICON.fine, on: () => LV.gate === 'c' },
+    { id: 'gate:n', name: 'Outline', tip: 'Show the tiles and edges of the outline steepness es_n (the coarse gate that keeps major outlines)', icon: LV_ICON.outline, on: () => LV.gate === 'n' },
+    { sep: 1, id: 'dec:jpeg', name: 'JPEG', tip: 'Measure the camera’s embedded JPEG (what the stored scores use)', icon: LV_ICON.jpeg, on: () => LV.dec === 'jpeg' },
+    { id: 'dec:raw', name: 'RAW', tip: 'Measure the RAW sensor data instead: no JPEG compression or in-camera noise reduction, more grain (CR3 only)', icon: LV_ICON.raw, on: () => LV.dec === 'raw' },
+    { sep: 1, id: 'mode:side', name: 'Side by side', short: 'Side', tip: 'The main image on the left, the library view on the right (drag the divider to resize)', icon: LV_ICON.side, on: () => LV.mode === 'side' },
+    { id: 'mode:panel', name: 'Full', tip: 'The library view over the whole image area', icon: LV_ICON.panel, on: () => LV.mode === 'panel' },
+    { id: 'mode:img', name: 'On image', short: 'On image', tip: 'Draw the layers on the main image (zoom and pan as usual)', icon: LV_ICON.img, on: () => LV.mode === 'img' },
+    { id: 'side', name: 'Details', tip: LV.mode === 'img' ? 'Show or hide the explanation column' : 'Show or hide the explanation column (available in On image only; the other layouts always show it)',
+      icon: LV_ICON.details, toggle: true, on: () => LV.side, off: () => LV.mode !== 'img' },
+    { sep: 1, id: 'help', name: 'Help', tip: 'What each button, layer and number means', icon: LV_ICON.help, toggle: true, on: () => LV.help },
+  ];
 }
 function lvRender() {
   const el = $('#libview'), show = lvShown();
@@ -3042,33 +3114,29 @@ function lvRender() {
   if (lvLayout() && S.mode === 'view') lvRelaid();
   if (!show) return;
   if (!LV.built) {
-    el.innerHTML = '<div class="lvdiv" title="Drag to resize"></div><div class="lvhelp"></div><div class="lvh"></div><div class="lvb"><div class="lvc"><canvas></canvas><div class="lvmsg"></div></div><div class="lvs"></div></div>';
+    el.innerHTML = '<div class="lvdiv" title="Drag to resize"></div><div class="lvhelp"></div><div class="lvh"></div><div class="lvb"><div class="lvtools"></div><div class="lvc"><canvas></canvas><div class="lvmsg"></div></div><div class="lvs"></div></div>';
     LV.built = true;
   }
-  const d = LV.data, on = (c, t) => `${c ? ' class="on"' : ''} title="${esc(t)}"`;
+  const d = LV.data;
   const mg = d?.merged;
-  // the buttons first, always the same set in the same place; the text that changes with the frame and the
-  // mode (title, P(sharp), fallback) after them in a slot of fixed width (.lvi), so a button press never moves
-  // or wraps the bar
+  // the buttons in one column (LV_TOOLS, always the same set in the same place), each with an icon and a short
+  // label (shown when there is room) and a help popup (tipShow); the text that changes with the frame and the
+  // mode (title, P(sharp), fallback) sits in the bar above, in a slot of fixed width (.lvi), so a button press
+  // never moves the column or wraps the bar
+  const btn = t => {
+    const on = t.on(), dis = t.off ? t.off() : false;
+    return (t.sep ? '<span class="gsep"></span>' : '') +
+      `<button data-lv="${t.id}" class="${on ? 'on' : ''}${dis ? ' dis' : ''}" data-tipt="${esc(t.name)}" data-tip="${esc(t.tip)}" aria-label="${esc(t.name)}"` +
+      `${t.toggle ? ` aria-pressed="${on}"` : ''}${dis ? ' aria-disabled="true"' : ''}>` +
+      `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">${t.icon}</svg><span class="lb">${esc(t.short || t.name)}</span></button>`;
+  };
+  tipHide();
+  $('#libview .lvtools').innerHTML = lvTools().map(btn).join('');
   $('#libview .lvh').innerHTML =
-    LV_LAYERS.map(([k, n, t]) => `<button data-lv="lay:${k}"${on(LV.lay[k], t)}>${n}</button>`).join('') +
-    '<span class="gsep"></span>' +
-    `<button data-lv="gate:c"${on(LV.gate === 'c', 'Tiles and edges of the fine-detail steepness es_c (the gate that keeps small, coherent detail)')}>Fine</button>` +
-    `<button data-lv="gate:n"${on(LV.gate === 'n', 'Tiles and edges of the outline steepness es_n (the coarse gate that keeps major outlines)')}>Outline</button>` +
-    '<span class="gsep"></span>' +
-    `<button data-lv="dec:jpeg"${on(LV.dec === 'jpeg', 'Measure the camera\u2019s embedded JPEG (what the stored scores use)')}>JPEG</button>` +
-    `<button data-lv="dec:raw"${on(LV.dec === 'raw', 'Measure the RAW sensor data instead: no JPEG compression or in-camera noise reduction, more grain (CR3 only)')}>RAW</button>` +
-    '<span class="gsep"></span>' +
-    `<button data-lv="mode:side"${on(LV.mode === 'side', 'The main image on the left, the library view on the right (drag the divider to resize)')}>Side by side</button>` +
-    `<button data-lv="mode:panel"${on(LV.mode === 'panel', 'The library view over the whole image area')}>Full</button>` +
-    `<button data-lv="mode:img"${on(LV.mode === 'img', 'Draw the layers on the main image (zoom and pan as usual)')}>On image</button>` +
-    (LV.mode === 'img' ? `<button data-lv="side"${on(LV.side, 'Show the explanation column')}>Details</button>`
-      : '<button data-lv="side" disabled title="Show the explanation column (On image only)">Details</button>') +
     `<span class="lvi"><b>Library view · ${esc(lvModeName(d))}${LV.dec === 'raw' ? ' · RAW' : ''}</b>` +
     (mg ? `<span class="lvpm${mg.model === 'J5' ? ' j5' : ''}" title="${esc(lvMergedTitle(mg))}">P(sharp) ${lvF(mg.p, 2)}${mg.model === 'J5' ? ' · JPEG only' : ''}</span>` : '') +
     `${d?.fallback ? `<span class="lvfb" title="${esc(d.fallback.why)}">fallback</span>` : ''}</span>` +
-    `<button data-lv="help"${on(LV.help, 'What each button, layer and number means')}>?</button>` +
-    '<button data-lv="close" title="Close (V)" style="padding:0 6px">×</button>';
+    '<button data-lv="close" data-tipt="Close" data-tip="Close the library view (V)" aria-label="Close" style="padding:0 6px">×</button>';
   $('#libview .lvs').innerHTML = lvSide(d);
   lvHelp();
   if (!d) lvMsg('loading…');
@@ -3083,6 +3151,7 @@ const LV_HELP = () => `
 <p>The C++ sharpness library measures only the AF box (<b>dashed white</b>) and a 32 px margin around it. The picture is that region at 100 % (scaled down when it does not fit), upright like the frame.</p>
 <p>The score comes from three numbers: how steep the <b>fine detail</b> is (es_c50), how steep the <b>outlines</b> are (es_n50), and how wide the blur of the outlines is (ob_q25). Grain is measured and subtracted first, so high ISO does not look sharper.</p></div>
 <div class="sec"><h4>Layout</h4>
+<p>The buttons stand in a column beside the picture, each with an icon (and a short label when the window is big enough). Hover a button, or reach it with Tab, for a popup that says what it does.</p>
 <p><span class="k">Side by side</span> the image on the left, this view on the right. Drag the divider to resize.</p>
 <p><span class="k">Full</span> this view over the whole image area.</p>
 <p><span class="k">On image</span> the layers on the main image, so they follow zoom (wheel; F = 100 % on the AF box, or on the subject in Subject mode) and pan. <span class="k">Details</span> shows or hides the explanation column there.</p>
@@ -3092,6 +3161,7 @@ const LV_HELP = () => `
 <p><span class="k">Tiles</span> the box is split into 160 px squares. A tile's steepness is how abruptly brightness changes across its strongest 10 % of edge pixels. Blue is low (soft), red is high (sharp), scale ${LV_LO}–${LV_HI}. By default the layer shows all 16 grids at once: each spot is coloured by the mean of the tiles covering it, fainter where fewer grids had enough edge pixels there, and uncoloured where none did. With one grid chosen (see Tile grids) you see its tiles with their numbers; a dashed tile with ✕ had too few edge pixels and is ignored.</p>
 <p><span class="k">Edges</span> edge pixels: dim blue <span class="sw" style="background:rgb(90,110,200)"></span> are candidates, bright ones (<span class="sw" style="background:#00e5ff"></span> Fine, <span class="sw" style="background:#ffa028"></span> Outline) made their tile's top 10 % and set its value.</p>
 <p><span class="k">Points</span> spots on strong outlines where the width of the blur is measured. Green <span class="sw" style="background:#3fb950"></span> is crisp (σ 0.5 px), through yellow and red, to pink <span class="sw" style="background:#ff6fb5"></span> (4 px, blurred). Grey points were rejected: too weak, or not a clean step.</p>
+<p><span class="k">Defocus</span> the Defocus Map (display only, off by default): how blurred each 4 px cell of the AF box and its surroundings is, blue sharp (0.5 px) to red blurred (16 px), log scale; clear where the image shows no evidence, such as sky or smooth plumage. The dashed frame is the map's extent. Hover for the blur in px and, where the Lens Floor is calibrated, in mm from the focus plane. It shows how the frame is blurred, so leave it off while rating blind.</p>
 <p><span class="k">Noise blocks</span> the flattest 16 px blocks. Their variation is taken as the grain level.</p>
 <p><span class="k">Noise map</span> the grain the noise model expects at each brightness, from blue (0.4 × the grain reference shown under Noise) to yellow (1.6 ×).</p></div>
 <div class="sec"><h4>Fine and Outline</h4>
@@ -3110,6 +3180,12 @@ function lvHelp() {
   if (!h || !LV.help || !lvShown()) return;
   if (!h.dataset.done) { h.innerHTML = LV_HELP(); h.dataset.done = '1'; }
   h.style.top = (LV.mode === 'img' ? 36 + $('#libview .lvh').offsetHeight + 6 : $('#libview .lvh').offsetHeight) + 'px';
+  // beside the button column (and the explanation column On image), never over them
+  const tl = $('#libview .lvtools'), sd = $('#libview .lvs');
+  if (LV.mode === 'img') {
+    const r = 8 + (tl ? tl.offsetWidth + 6 : 0) + (sd && getComputedStyle(sd).display !== 'none' ? sd.offsetWidth + 6 : 0);
+    h.style.left = ''; h.style.right = r + 'px'; h.style.width = `min(980px, calc(100% - ${r + 8}px))`;
+  } else { h.style.left = (tl ? tl.offsetWidth : 0) + 'px'; h.style.right = ''; h.style.width = ''; }
   for (const fs of [12, 11, 10, 9]) {
     h.style.fontSize = fs + 'px';
     if (h.scrollHeight <= h.clientHeight + 1 && h.scrollWidth <= h.clientWidth + 1) break;
@@ -3298,6 +3374,7 @@ function lvSide(d) {
   if (LV.lay.tiles) lg.push(`Tiles <span class="ramp" style="background:linear-gradient(90deg,${LV_HEAT.map(([t]) => lvHeat(LV_LO + t * (LV_HI - LV_LO))).join(',')})"></span>${LV_LO}–${LV_HI}; ${LV.off < 0 ? 'all grids: mean per pixel, fainter where fewer grids had a qualifying tile; uncoloured: gated everywhere' : 'dashed ✕ gated (too few candidates)'}${LV.data?.subject && S.occ.on ? '; red hatching: rejected, something else crosses the subject' : ''}`);
   if (LV.lay.edges) lg.push(`Edges <span class="lg" style="background:rgb(90,110,200)"></span>candidate<span class="lg" style="background:${LV.gate === 'n' ? '#ffa028' : '#00e5ff'}"></span>selected (brighter at more grids)`);
   if (LV.lay.points) lg.push('Points σ ' + ob.sigma_stops.map((v, i) => `<span class="lg" style="background:${ob.sigma_colours[i]}"></span>${v}`).join('') + ' px<span class="lg" style="background:#969696"></span>fails');
+  if (LV.lay.defocus) lg.push('Defocus ' + dfInfo());
   if (LV.lay.grain) lg.push('Noise map: grain σ 0.4× (blue) to 1.6× (yellow) of the reference');
   if (LV.lay.blocks) lg.push('Noise blocks: outlined blocks give the noise σ');
   if (lg.length) h += '<h4>Legend</h4>' + lg.map(t => `<div>${t}</div>`).join('');
@@ -3362,7 +3439,7 @@ function lvFitSide() {
 // when the split turned on or off, so the caller refits the main image (lvRelaid).
 function lvLayout() {
   const st = $('#stage'), split = lvShown() && LV.mode === 'side';
-  st.style.setProperty('--lvw', `clamp(360px, ${(100 * LV.w).toFixed(1)}%, calc(100% - 240px))`);
+  st.style.setProperty('--lvw', `min(100%, clamp(360px, ${(100 * LV.w).toFixed(1)}%, calc(100% - 240px)))`);   // never wider than the stage (a narrow window)
   if (st.classList.contains('lvsplit') === split) return false;
   st.classList.toggle('lvsplit', split);
   return true;
@@ -3417,6 +3494,7 @@ function lvLayers(ctx, z) {
   ctx.imageSmoothingEnabled = false;
   if (L.grain && b.grain) ctx.drawImage(b.grain, 0, 0, b.grain.width * 2, b.grain.height * 2);
   const ek = LV.gate === 'n' ? 'edges_n' : 'edges_c';
+  if (L.defocus && dfReady()) dfLayer(ctx, z, d.region.x0, d.region.y0, [0, 0, d.region.w, d.region.h]);
   if (L.edges && b[ek]) ctx.drawImage(b[ek], 0, 0);
   if (L.points && b.points) ctx.drawImage(b.points, 0, 0);
   if (L.blocks) {
@@ -3486,9 +3564,18 @@ function lvHover(e) {
   if (!g || !d?.region) { ro.innerHTML = ''; return; }
   const u = (x - g.ox) / g.z, v = (y - g.oy) / g.z;
   const [cx, cy] = g.r === 90 ? [v, g.h - u] : g.r === 180 ? [g.w - u, g.h - v] : g.r === 270 ? [g.w - v, u] : [u, v];
-  if (cx < 0 || cy < 0 || cx >= g.w || cy >= g.h) { ro.innerHTML = '<span class="dim">Hover the crop for tile and block values.</span>'; return; }
+  if (cx < 0 || cy < 0 || cx >= g.w || cy >= g.h) {
+    ro.innerHTML = '<span class="dim">Hover the crop for tile and block values.</span>';
+    if (DF.hv && dfSetHover(null)) lvDraw();
+    return;
+  }
   const ix = Math.floor(cx), iy = Math.floor(cy);
   let t = `x ${d.region.x0 + ix}, y ${d.region.y0 + iy} (image px)`;
+  if (LV.lay.defocus && dfReady()) {
+    const hv = dfCellAt(d.region.x0 + ix, d.region.y0 + iy);
+    t += `<br>${hv ? esc(dfReadout(hv)) : 'Defocus: outside the map'}`;
+    if (dfSetHover(hv)) lvDraw();
+  }
   const hc = LV.off < 0 && lvHeatCells(d, 7).find(q => ix >= q[0] && ix < q[2] && iy >= q[1] && iy < q[3]);
   const ho = hc && lvHeatCells(d, 8).find(q => ix >= q[0] && ix < q[2] && iy >= q[1] && iy < q[3]);
   if (hc) t += `<br>All grids: fine ${hc[4] == null ? 'gated' : hc[4].toFixed(3)} (${hc[5]} of ${hc[6]} grids) · outline ${ho?.[4] == null ? 'gated' : ho[4].toFixed(3)} (${ho ? ho[5] : 0} of ${ho ? ho[6] : 0})`;
@@ -3499,6 +3586,51 @@ function lvHover(e) {
   const n = d.noise.block, bk = d.noise.used.find(q => q[0] === Math.floor(ix / n) && q[1] === Math.floor(iy / n));
   t += bk ? `<br>Noise block: high-pass σ ${bk[2].toFixed(2)} at grey ${bk[3].toFixed(0)} (used)` : '<br><span class="dim">Noise block not among the flattest quarter</span>';
   ro.innerHTML = t;
+}
+// ---------- help popups ----------
+// A small popup for every element with data-tip (its heading in data-tipt): after 150 ms of hovering, or at once on
+// keyboard focus. It sits beside the element (right, else left, else below or above) and stays inside the window.
+const TIP = { t: 0, tgt: null };
+function tipHide() { clearTimeout(TIP.t); TIP.tgt = null; const el = $('#tip'); if (el) el.style.visibility = 'hidden'; }
+function tipShow(b) {
+  const el = $('#tip');
+  if (!el || !b.isConnected) return;
+  el.innerHTML = (b.dataset.tipt ? `<b>${esc(b.dataset.tipt)}</b>` : '') + esc(b.dataset.tip);
+  const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight, m = 8, gap = 6;
+  el.style.maxWidth = Math.min(300, vw - 2 * m) + 'px';
+  el.style.visibility = 'hidden';
+  const w = el.offsetWidth, h = el.offsetHeight, r = b.getBoundingClientRect();
+  const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  let x, y;
+  if (r.right + gap + w <= vw - m) { x = r.right + gap; y = cl(r.top + r.height / 2 - h / 2, m, vh - h - m); }
+  else if (r.left - gap - w >= m) { x = r.left - gap - w; y = cl(r.top + r.height / 2 - h / 2, m, vh - h - m); }
+  else {
+    x = cl(r.left + r.width / 2 - w / 2, m, vw - w - m);
+    y = r.bottom + gap + h <= vh - m ? r.bottom + gap : Math.max(m, r.top - gap - h);
+  }
+  el.style.left = Math.round(x) + 'px'; el.style.top = Math.round(y) + 'px';
+  el.style.visibility = 'visible';
+}
+function setupTips() {
+  const arm = (b, delay) => {
+    if (b === TIP.tgt) return;
+    tipHide();
+    TIP.tgt = b;
+    TIP.t = setTimeout(() => tipShow(b), delay);
+  };
+  document.addEventListener('mouseover', e => {
+    const b = e.target.closest ? e.target.closest('[data-tip]') : null;
+    if (b) arm(b, 150); else if (TIP.tgt) tipHide();
+  });
+  document.addEventListener('focusin', e => {
+    const b = e.target.closest ? e.target.closest('[data-tip]') : null;
+    if (b && b.matches(':focus-visible')) arm(b, 0);
+  });
+  document.addEventListener('focusout', tipHide);
+  document.addEventListener('mousedown', tipHide, true);
+  document.addEventListener('keydown', tipHide, true);
+  document.addEventListener('wheel', tipHide, { passive: true, capture: true });
+  window.addEventListener('resize', tipHide);
 }
 function setupLibView() {
   document.addEventListener('click', e => {
@@ -3819,7 +3951,6 @@ function setupUI() {
   EX.level = Math.min(EX.NAMES.length - 1, Math.max(0, +store.get('exif', 0) || 0));
   $('#t-scores').onclick = toggleScores;
   $('#t-fmap').onclick = fmToggle;
-  $('#t-dfm').onclick = dfToggle;
   $('#vcanvas').addEventListener('mousemove', dfHover);
   $('#t-set').onclick = e => { e.currentTarget.blur(); setOpen(); };
   setupSettings();
@@ -3862,6 +3993,7 @@ function setupUI() {
   setupCull();
   setupBlurScale();
   setupLibView();
+  setupTips();
 }
 function onKey(e) {
   if (CU.open) return cullKey(e);       // the copy dialog takes every key, also those typed into its text field
@@ -3880,7 +4012,7 @@ function onKey(e) {
     a: () => toggleOv('box'), p: () => toggleOv('pts'), h: toggleScores,
     '1': () => rateGrade('sharp'), '2': () => rateGrade('slight'), '3': () => rateGrade('soft'), '4': () => rateGrade('verysoft'),
     '5': () => rateTag('motion'), '6': () => rateTag('wrongpart'), '7': () => rateTag('nosubject'),
-    r: bsToggle, R: bsUseThis, v: lvToggle, e: exifCycle, g: fmToggle, d: dfToggle, t: tkStart, T: tkClear,
+    r: bsToggle, R: bsUseThis, v: lvToggle, e: exifCycle, g: fmToggle, t: tkStart, T: tkClear,
     k: tkKind, u: tkApply, U: tkUndo,
     m: () => setRating(S.rmode === 'sub' ? 'box' : 'sub'), s: cycleSrc,
     Delete: rateClear,
