@@ -55,7 +55,7 @@ With ROOT given, the server binds to 0.0.0.0 by default, which makes the files u
 readable from the whole LAN; use --host 127.0.0.1 to keep it local. Without ROOT (folders are picked in the
 page) it binds to 127.0.0.1 unless --host says otherwise.
 """
-import argparse, csv, glob, hashlib, io, json, math, os, signal, socket, struct, sys, threading, time, traceback, warnings
+import argparse, base64, csv, glob, hashlib, io, json, math, os, signal, socket, struct, sys, threading, time, traceback, warnings
 from collections import OrderedDict, deque
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, ThreadPoolExecutor, wait as futures_wait
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -79,6 +79,7 @@ import af_field                                  # noqa: E402
 from field import boxbackend, burst as B, cppmodel, cr3, cr3compat, focus_abs, frame, tjdec  # noqa: E402
 from field import blurscale                                 # noqa: E402
 from field import denoise, libview, rawcrop, rawgate        # noqa: E402
+from field import lensfloor                                  # noqa: E402
 from field import parts                                     # noqa: E402
 from field import subject_cpu                               # noqa: E402
 from field.subject_cpu import SM_KEYS                       # noqa: E402
@@ -2163,6 +2164,9 @@ PRVWS = LRU(300)
 EXIFS = LRU(2000)                   # EXIF readout fields of frames whose cache rows predate them (GET /api/exif)
 LIBVIEW = libview.Cache()           # library-view results of the last few frames (GET /api/libview)
 FOCUSMAPS = LRU(16)                 # whole-frame focus maps of the last frames (GET /api/focusmap; display only)
+DEFOCUSVIEWS = LRU(12)              # Defocus map layers of the last frames (GET /api/defocus; display only), and
+DV_V = 'dv2'                        # on disk under <state>/defocus_view (at most DV_FILES files, oldest removed)
+DV_FILES = 64
 TRACKS = LRU(8)                     # burst subject tracks and their measurements (POST /api/track; display only)
 TRACK_LOCK = threading.Lock()       # one track at a time (the detector session and the CPU are shared)
 TRACKED_LOCK = threading.Lock()     # tracked.json: the applied tracks
@@ -2419,6 +2423,8 @@ class H(BaseHTTPRequestHandler):
                 return self.get_subject(q)
             if u.path == '/api/focusmap':
                 return self.get_focusmap(q)
+            if u.path == '/api/defocus':
+                return self.get_defocus(q)
             if u.path == '/api/trackcands':
                 return self.get_trackcands(q)
             if u.path == '/api/tracked':
@@ -2605,6 +2611,109 @@ class H(BaseHTTPRequestHandler):
         out.update(file=os.path.basename(p), af=af, subjects={x: b for x, b in subs.items() if b},
                    sharp_p=focusmap.SHARP_P)
         return self.json(out)
+
+    def get_defocus(self, q):
+        """GET /api/defocus?p=FILE: the Defocus map layer of one frame (field/defocusview.py): the Defocus Map of the
+        AF box plus a margin as a colour PNG (data URL; clear where there is no evidence) and the sigma grid, and
+        the thin-lens inputs of the mm readout with the Lens Floor of the frame's setting (field/lensfloor.py,
+        calibrated from the folder on the first request of a setting). Display only: never written to a row"""
+        p = STORE.allowed(q.get('p'))
+        if not p:
+            return self.json(dict(error='not under a root'), 403)
+        try:
+            from field import defocus, defocusview
+        except Exception as e:                      # a broken module must not take the viewer down
+            return self.json(dict(error=f'Defocus map unavailable ({type(e).__name__}: {e})'), 503)
+        d, name = os.path.dirname(p), os.path.basename(p)
+        st = STORE.folders.get(d) or {}
+        fr = dict((st.get('fmap') or {}).get(name) or {})
+        r = STORE.view_row(STORE.cache.get(sig(p))) or {}
+        box = parse_box(r.get('mbox') or '') or parse_box(r.get('af_boxes') or fr.get('af_boxes') or '')
+        out = dict(file=name, af=box)
+        if box is None:
+            return self.json(dict(out, error='no AF box in this frame'))
+        try:
+            lay = DEFOCUSVIEWS.get((sig(p), tuple(box)), lambda: self._defocus_layer(p, box))
+        except Exception as e:
+            traceback.print_exc()
+            return self.json(dict(out, error=f'Defocus map failed ({type(e).__name__}: {e})'), 500)
+        if 'error' in lay:
+            return self.json(dict(out, **lay))
+        out.update({k: v for k, v in lay.items() if k not in ('png', 'sigma')})
+        out['png'] = 'data:image/png;base64,' + base64.b64encode(lay['png']).decode('ascii')
+        out['sigma'] = base64.b64encode(lay['sigma']).decode('ascii')
+        pitch, psrc = SCALE.pitch(p, fr or r)
+        ent, why = lensfloor.lookup(fr or r)
+        if ent is None and lensfloor.calib_path() is not None and fr:
+            ent, why = self._lens_floor(d, st, fr)
+        airy = lensfloor.airy_px(fr.get('fnum') or r.get('fnum'), pitch)
+        out['floor'] = dict(key=lensfloor.key(fr or r), airy_px=jsonable(round(airy, 4)) if math.isfinite(airy) else None,
+                            pitch_um=round(pitch, 4), pitch_src=psrc)
+        if ent is None:
+            out['floor'].update(state='none', why=why)
+            out['mm'], out['mm_why'] = None, why
+        else:
+            out['floor'].update(state='ok', floor_px=ent['floor_px'], n=ent['n'], median_px=ent.get('median_px'),
+                                folders=ent.get('folders'))
+            mm, why = defocusview.mm_params(fr or r, ent['floor_px'], pitch)
+            out['mm'], out['mm_why'] = mm, (None if mm else why)
+            if mm and out.get('box_p50') is not None:
+                out['box_mm'] = round(float(defocus.to_mm(out['box_p50'], mm['floor_px'], mm['f_mm'], mm['n'],
+                                                          mm['s_mm'], mm['pitch_mm'])), 1)
+        return self.json(out)
+
+    def _defocus_layer(self, p, box):
+        """the Defocus map layer of p (defocusview.compute), from <state>/defocus_view when it is there"""
+        from field import defocusview
+        k = hashlib.sha1(f'{DV_V}:{sig(p)}:{",".join(f"{v:.1f}" for v in box)}'.encode()).hexdigest()[:20]
+        dd = os.path.join(CACHE_DIR, 'defocus_view')
+        fp = os.path.join(dd, k + '.json')
+        try:
+            with open(fp, encoding='utf-8') as f:
+                lay = json.load(f)
+            lay['png'], lay['sigma'] = base64.b64decode(lay['png']), base64.b64decode(lay['sigma'])
+            return lay
+        except (OSError, ValueError, KeyError):
+            pass
+        lay = defocusview.compute(full_bytes(p), box)
+        if 'error' in lay:
+            return lay
+        try:
+            os.makedirs(dd, exist_ok=True)
+            tmp = f'{fp}.tmp{os.getpid()}.{threading.get_ident()}'
+            with open(tmp, 'w', encoding='utf-8') as f:
+                json.dump(dict(lay, png=base64.b64encode(lay['png']).decode('ascii'),
+                               sigma=base64.b64encode(lay['sigma']).decode('ascii')), f)
+            os.replace(tmp, fp)
+            fs = sorted((e.stat().st_mtime, e.path) for e in os.scandir(dd) if e.name.endswith('.json'))
+            for _, x in fs[:max(0, len(fs) - DV_FILES)]:
+                os.remove(x)
+        except OSError:
+            pass
+        return lay
+
+    def _lens_floor(self, d, st, fr):
+        """calibrate the Lens Floor of fr's setting from the folder's frames that the analysis rates sharp with one
+        AF box (their measured boxes) -> (entry, None) or (None, why there is no floor)"""
+        from concurrent.futures import ThreadPoolExecutor
+        k = lensfloor.key(fr)
+        cands = []
+        for f in (st.get('frames') or []):
+            if f.get('band') != 'sharp' or f.get('af_mode') != 'single' or lensfloor.key(f) != k:
+                continue
+            pth = os.path.join(d, f['file'])
+            row = STORE.cache.get(sig(pth)) or {}
+            b = parse_box(row.get('mbox') or '') or parse_box(f.get('af_boxes') or '')
+            if b:
+                cands.append((pth, b, f.get('fnum')))
+        if st.get('state') == 'running' and len(cands) < lensfloor.CAL_MIN:
+            return None, 'no Lens Floor for this setting yet: the analysis pass is still running'
+        with ThreadPoolExecutor(4) as ex:
+            ent = lensfloor.calibrate(k, cands, ex.map, d)
+        if ent is not None and ent.get('state') == 'ok':
+            print(f'{d}: Lens Floor {k}: {ent["floor_px"]:.3f} px from {ent["n"]} frames (Airy '
+                  f'{ent.get("airy_px")} px), {ent["ms"] / 1e3:.1f} s', file=sys.stderr)
+        return lensfloor.lookup(fr)
 
     def get_trackcands(self, q):
         """GET /api/trackcands?p=FILE: numbered subject candidates on one frame, for seeding the burst tracker
@@ -3247,6 +3356,7 @@ def main():
     # the noise gate's calibration file (field/rawgate.py, Noise Anchor), inherited by the pool workers; the
     # environment variable, when set, names another file or turns the calibration off
     os.environ.setdefault(rawgate.CAL_ENV, os.path.join(CACHE_DIR, 'gate_calib.json'))
+    os.environ.setdefault(lensfloor.CAL_ENV, os.path.join(CACHE_DIR, 'lens_floor.json'))   # Lens Floor
     cfg = load_config()
     roots = list(a.roots)
     if not roots:

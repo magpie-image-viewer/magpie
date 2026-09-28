@@ -41,6 +41,8 @@ select { background: var(--panel2); border: 1px solid var(--edge); border-radius
 #afpanel .srct td { padding: 1px 6px 1px 0; }
 #afpanel .srct tr.cur td { color: #fff; font-weight: 600; }
 #afpanel .srct .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+.dfbar { display: inline-block; width: 72px; height: 8px; margin: 0 4px; vertical-align: middle; border-radius: 2px;
+  background: linear-gradient(90deg, rgb(40,70,220), rgb(0,190,230), rgb(40,200,60), rgb(250,220,30), rgb(230,40,30)); }
 .pbar { flex: 0 0 120px; height: 8px; background: var(--panel2); border-radius: 4px; overflow: hidden; display: none; }
 .pbar > div { height: 100%; width: 0; background: var(--sel); transition: width .3s; }
 #dprogress > div { background: #a3d65c; }
@@ -341,6 +343,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <span class="sep"></span>
     <button id="t-scores" title="Show / hide the focus bands (H). Hide them to rate blind.">Scores</button>
     <button id="t-fmap" title="Focus map (G): the sharpness library's p of every 512 px chunk of the whole frame, over the image (red soft, green sharp; white frame: the sharpest chunk). Computed on demand, display only; it shows where the frame is sharp, so leave it off while rating blind.">Focus map</button>
+    <button id="t-dfm" title="Defocus map (D): how blurred each part of the AF box and its surroundings is (blur sigma per 4 px cell; blue sharp, red blurred; clear where the image shows no evidence, such as sky or smooth plumage). Hover for the value, in px and, where the Lens Floor is calibrated, in mm from the focus plane. Computed on demand, display only; leave it off while rating blind.">Defocus map</button>
     <span class="sep"></span>
     <span class="seg"><span class="lbl">Rating</span><button id="t-mbox" title="AF-box mode (M): is the subject sharp inside the camera's AF box? (the shipped rating)">AF box</button><button id="t-msub" title="Subject mode (M): all of the subject, wherever the AF box is, without the tiles something else crosses (catches frames the AF box lags behind)">Subject</button></span>
     <span class="seg"><span class="lbl">Source</span><button id="t-src-camera">Camera</button><button id="t-src-yolo">YOLO</button><button id="t-src-hybrid">Hybrid</button></span>
@@ -407,6 +410,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr class="rt"><td>5 6 7</td><td>toggle a situation tag: Motion / Wrong part in focus / No subject; tags combine with each other and with the grade</td></tr>
     <tr><td>R / Shift+R</td><td>blur-scale panel on / off; use this frame as the blur reference of its burst</td></tr>
     <tr><td>V</td><td>open the viewer with the library view (what the sharpness library measured in the AF box)</td></tr>
+    <tr><td>D</td><td>open the viewer with the Defocus map over the AF box and its surroundings</td></tr>
     <tr class="rt"><td>Delete</td><td>clear your rating (grade, tags and in-focus point)</td></tr>
     <tr><td>H</td><td>hide / show the focus bands (rate blind; band and best-of-burst filters are disabled while hidden)</td></tr>
     <tr><td>M / S</td><td>rating mode AF box / Subject (zoom and follow go to the AF box / the subject); cycle the subject source Camera → YOLO → Hybrid (greyed: not available here)</td></tr>
@@ -426,6 +430,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr class="rt"><td>Shift+click (or Alt+click)</td><td>mark the part that is in focus (for Wrong part / No subject); on the mark: remove it</td></tr>
     <tr><td>R / Shift+R</td><td>blur-scale panel; use this frame as the blur reference</td></tr>
     <tr><td>V</td><td>library view: the crop the library analysed, its layers and why it scored as it did</td></tr>
+    <tr><td>D</td><td>Defocus map on / off: blur per cell around the AF box (blue sharp, red blurred, clear: no evidence); hover for px and mm</td></tr>
     <tr><td>H</td><td>hide / show the focus bands</td></tr>
     <tr><td>T / Shift+T</td><td>burst tracker: mark the subject (drag a box or click a numbered candidate) and follow it through the burst, with the sharpness of the tracked box on every frame / clear the track. Display only</td></tr>
     <tr><td>K</td><td>burst tracker to use: automatic (Detector Tracker with neural networks on, else Template Tracker) → Detector Tracker → Template Tracker → Crawl Tracker</td></tr>
@@ -1928,10 +1933,11 @@ function render() {
   if (V.bmp && V.bmpKey !== fr.file) return;
   syncView(fr);
   fmUpdate(fr);
+  dfUpdate(fr);
   tkUpdate(fr);
-  const lvOn = lvOnImage(fr), fmOn = fmReady(fr);
+  const lvOn = lvOnImage(fr), fmOn = fmReady(fr), dfOn = dfReady(fr);
   drawFrame($('#vcanvas'), V.bmp, fr, V.view,
-    { lib: lvOn || fmOn ? (ctx, z) => { if (lvOn) lvDrawOn(ctx, z); if (fmOn) fmDrawOn(ctx, z); } : null,
+    { lib: lvOn || fmOn || dfOn ? (ctx, z) => { if (lvOn) lvDrawOn(ctx, z); if (fmOn) fmDrawOn(ctx, z); if (dfOn) dfDrawOn(ctx, z); } : null,
       over: (ctx, g) => tkDrawOver(ctx, g, fr) });
   const W = fr.img_w || V.bmp?.width || 1;
   const dpr = window.devicePixelRatio || 1;
@@ -1939,7 +1945,7 @@ function render() {
   $('#hud').innerHTML = `<b>${esc(fr.file)}</b>  <span class="z">${V.view.fit ? 'fit' : ''} ${pc}%</span>` +
     `${V.view.z > (V.bmp ? V.bmp.width / W : 1) * 1.05 && !V.full ? ' · preview res' : ''}` +
     `${S.sel >= 0 ? `  ·  ${S.sel + 1}/${S.view.length}` : ''}${!V.view.fit && V.follow ? (V.view.anchor ? (V.view.anchor.k === 'subj' ? '  ·  follow zoomed subject' : '  ·  zoom point held') : S.rmode === 'sub' ? '  ·  follow subject' : '  ·  follow AF') : ''}` +
-    `  ·  <span style="color:${SRC_COL[S.src]}">${esc(modeName())}</span>` + fmHud(fr) + tkHud(fr) +
+    `  ·  <span style="color:${SRC_COL[S.src]}">${esc(modeName())}</span>` + fmHud(fr) + dfHud(fr) + tkHud(fr) +
     `${copiedTo(fr.file) ? `  ·  <span class="cpd">copied → ${esc(copiedTo(fr.file))}</span>` : ''}`;
   $('#stage').classList.toggle('zoomed', !V.view.fit);
   $('#vcanvas').style.cursor = TK.sel ? 'crosshair' : '';
@@ -2407,6 +2413,89 @@ function fmHud(fr) {
   const f = FM.d.features || {}, n = v => v === null || v === undefined ? '–' : (+v).toFixed(2);
   return `  ·  focus map (${esc(FM.d.backend)}, ${Math.round(FM.d.decode_ms + FM.d.measure_ms)} ms): sharpest ${n(f.p_max)}` +
     `${f.d_rel === null || f.d_rel === undefined ? '' : ` at ${(+f.d_rel).toFixed(1)} chunks from the AF box`}, AF chunk ${n(f.p_af)}`;
+}
+// ---------- Defocus map (D): the Defocus Map of the AF box plus a margin (GET /api/defocus), display only ----------
+const DF = { on: false, key: '', d: null, img: null, err: '', hv: null };
+function dfToggle() {
+  if (S.mode !== 'view') { DF.on = true; if (S.sel < 0) select(0, true); openViewer(); }
+  else DF.on = !DF.on;
+  $('#t-dfm').classList.toggle('on', DF.on);
+  if (!DF.on) DF.hv = null;
+  render();
+}
+function dfUpdate(fr) {
+  if (!DF.on || !fr || !S.dir) return;
+  const key = S.dir + '/' + fr.file;
+  if (key === DF.key) return;
+  DF.key = key; DF.d = null; DF.img = null; DF.err = ''; DF.hv = null;
+  getJSON(`/api/defocus?p=${encodeURIComponent(key)}`)
+    .then(d => {
+      if (DF.key !== key) return;
+      if (d.error) { DF.err = d.error; render(); return; }
+      const raw = atob(d.sigma || ''), q = new Uint16Array(d.gw * d.gh);
+      for (let k = 0; k < q.length && 2 * k + 1 < raw.length; k++) q[k] = raw.charCodeAt(2 * k) | (raw.charCodeAt(2 * k + 1) << 8);
+      d.sig = q;                                   // blur sigma in 0.01 px per cell, row-major; 0 = no evidence
+      const im = new Image();
+      im.onload = () => { if (DF.key !== key) return; DF.d = d; DF.img = im; render(); };
+      im.onerror = () => { if (DF.key !== key) return; DF.err = 'bad map image'; render(); };
+      im.src = d.png;
+    })
+    .catch(e => { if (DF.key !== key) return; let m = e.message; try { m = JSON.parse(m).error || m; } catch (_) {}
+      DF.err = m; toast('defocus map: ' + m, true); render(); });
+}
+function dfReady(fr) { return DF.on && !!DF.d && !!DF.img && !!fr && DF.key === S.dir + '/' + fr.file; }
+function dfDrawOn(ctx, z) {
+  // in image pixels (drawFrame's transform): one PNG pixel per map cell, scaled up without smoothing
+  const d = DF.d, [x0, y0, x1, y1] = d.rect, dpr = window.devicePixelRatio || 1;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(DF.img, x0, y0, x1 - x0, y1 - y0);
+  ctx.lineWidth = dpr / z; ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.setLineDash([4 * dpr / z, 4 * dpr / z]);
+  ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+  if (DF.hv) {
+    const s = d.step, [cx, cy] = DF.hv.cell;
+    ctx.setLineDash([]); ctx.lineWidth = 2 * dpr / z; ctx.strokeStyle = '#fff';
+    ctx.strokeRect(x0 + cx * s, y0 + cy * s, s, s);
+  }
+  ctx.restore();
+}
+function dfMm(sig) {
+  // thin lens (field/defocus.py to_mm): |distance from the focus plane| for blur sigma (px); null without inputs
+  const m = DF.d && DF.d.mm;
+  if (!m || sig === null || sig === undefined) return null;
+  const se = Math.sqrt(Math.max(sig * sig - m.floor_px * m.floor_px, 0)), k = m.f_mm * m.f_mm / (m.n * (m.s_mm - m.f_mm));
+  return m.s_mm * 4 * se * m.pitch_mm / k;
+}
+function dfFmtMm(v) {
+  return v === null || v === undefined ? '' : v < 10 ? `${v.toFixed(1)} mm` : v < 1000 ? `${Math.round(v)} mm` : `${(v / 1000).toFixed(2)} m`;
+}
+function dfHover(e) {
+  const fr = curFrame(), cv = $('#vcanvas');
+  if (!dfReady(fr) || !V.view) { if (DF.hv) { DF.hv = null; render(); } return; }
+  const r = cv.getBoundingClientRect(), dp = window.devicePixelRatio || 1;
+  const p = imagePt(fr, V.view, cv, (e.clientX - r.left) * dp, (e.clientY - r.top) * dp, false), d = DF.d;
+  let hv = null;
+  if (p) {
+    const i = Math.floor((p[0] - d.rect[0]) / d.step), j = Math.floor((p[1] - d.rect[1]) / d.step);
+    if (i >= 0 && j >= 0 && i < d.gw && j < d.gh) { const v = d.sig[j * d.gw + i]; hv = { cell: [i, j], sig: v ? v / 100 : null }; }
+  }
+  if ((hv && DF.hv && hv.cell[0] === DF.hv.cell[0] && hv.cell[1] === DF.hv.cell[1]) || (!hv && !DF.hv)) return;
+  DF.hv = hv; render();
+}
+function dfHud(fr) {
+  if (!DF.on || !fr) return '';
+  if (DF.err) return `  ·  <span style="color:#f88">defocus map: ${esc(DF.err)}</span>`;
+  if (!dfReady(fr)) return '  ·  defocus map …';
+  const d = DF.d, f = d.floor || {};
+  let t = `  ·  defocus map ${d.lo} px<span class="dfbar" title="blur sigma, log scale; clear: no evidence"></span>${d.hi} px` +
+    `, AF box ${d.box_p50 === null ? '–' : (+d.box_p50).toFixed(2) + ' px'}`;
+  if (d.box_mm !== undefined && d.box_mm !== null) t += d.box_mm > 0 ? ` (${dfFmtMm(d.box_mm)} from the focus plane)` : ' (within the Lens Floor)';
+  t += f.state === 'ok' ? `, Lens Floor ${(+f.floor_px).toFixed(2)} px (${f.n} frames; Airy ${(+f.airy_px).toFixed(2)})`
+    : `, <span style="color:#fb8" title="${esc(f.key || '')}">no mm: ${esc(d.mm_why || f.why || '')}</span>`;
+  if (f.state === 'ok' && !d.mm) t += ` <span style="color:#fb8">(no mm: ${esc(d.mm_why || '')})</span>`;
+  if (DF.hv) t += DF.hv.sig === null ? '  ·  cursor: no evidence'
+    : `  ·  cursor ${(+DF.hv.sig).toFixed(2)} px${!d.mm ? '' : DF.hv.sig <= d.mm.floor_px ? ', within the Lens Floor' : ', ' + dfFmtMm(dfMm(DF.hv.sig)) + ' from the focus plane'}`;
+  return t;
 }
 // ---------- burst tracker (T): follow one subject through its burst (POST /api/track), display only ----------
 // T on a frame: seed selection. The frame's subject candidates (GET /api/trackcands: the stored Camera, YOLO and
@@ -3589,6 +3678,8 @@ function setupUI() {
   EX.level = Math.min(EX.NAMES.length - 1, Math.max(0, +store.get('exif', 0) || 0));
   $('#t-scores').onclick = toggleScores;
   $('#t-fmap').onclick = fmToggle;
+  $('#t-dfm').onclick = dfToggle;
+  $('#vcanvas').addEventListener('mousemove', dfHover);
   $('#t-set').onclick = e => { e.currentTarget.blur(); setOpen(); };
   setupSettings();
   $('#t-open').onclick = e => { e.currentTarget.blur(); pickFolder(); };
@@ -3648,7 +3739,7 @@ function onKey(e) {
     a: () => toggleOv('box'), p: () => toggleOv('pts'), h: toggleScores,
     '1': () => rateGrade('sharp'), '2': () => rateGrade('slight'), '3': () => rateGrade('soft'), '4': () => rateGrade('verysoft'),
     '5': () => rateTag('motion'), '6': () => rateTag('wrongpart'), '7': () => rateTag('nosubject'),
-    r: bsToggle, R: bsUseThis, v: lvToggle, e: exifCycle, g: fmToggle, t: tkStart, T: tkClear,
+    r: bsToggle, R: bsUseThis, v: lvToggle, e: exifCycle, g: fmToggle, d: dfToggle, t: tkStart, T: tkClear,
     k: tkKind, u: tkApply, U: tkUndo,
     m: () => setRating(S.rmode === 'sub' ? 'box' : 'sub'), s: cycleSrc,
     Delete: rateClear,

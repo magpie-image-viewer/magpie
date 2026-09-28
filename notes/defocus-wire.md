@@ -95,3 +95,23 @@ The pigeon burst leaves the frame and stays `out` for most of the burst, and eac
 - at most the three strongest NCC peaks are crawled per frame gone (`RQ_CRAWLS`).
 
 On the six bursts every box is unchanged against t4. Sequential wall time per frame, one process, t4 against t5: crow 96.2 / 97.6 ms, dive 118.5 / 86.2, bldg 128.3 / 128.4, pigeon 621.2 / 116.6, flyer 45.2 / 45.1, sparrow 144.1 / 144.3.
+
+## Lens Floor (proposed)
+
+`field/lensfloor.py` estimates the blur the lens, the aperture and the JPEG add to a frame that is in focus, so the Defocus map can turn blur into a distance from the focus plane. It is calibrated at run time from the opened shoot, one entry per setting (camera model, lens model, f-number, picture style and its sharpness), and cached in `lens_floor.json` of the state folder (`R52_LENS_FLOOR` names another file, `0` turns it off).
+
+- Candidates are frames the analysis places in the `sharp` band with one AF box (single-point AF) and the same setting. The `sharp` band is an analysis band, not a human rating. At most 24 are measured, spread over the list; 6 measurable frames are needed. Samples are pooled across the folders opened, keyed by a frame id (a hash of the file name, size and time), because some folders have only 0 or 1 sharp frames.
+- The floor is the larger of the median Defocus Map sigma inside the AF box of those frames and the Airy value from the EXIF f-number (0.42 x 0.55 um x N / pixel pitch). There is no generic fallback: without enough frames the setting has no floor, and the viewer shows the reason and no mm readout.
+- A floor, once set, stays; delete the file to measure again.
+
+Measured on the scratch test folders (field shoot of 2026-09-25, RF70-200 Z + 2x at f/5.6, Fine Detail, sharpness 4): a folder with one sharp frame gives no floor and reports the gap; the 1000-frame folder gives floor 3.70 px (24 frames from two folders; q25 3.23, q75 4.07; Airy 0.29 px; pitch 4.40 um) in 0.56 s.
+
+Open issue: the floor depends on the scene, not only on the lens. The spike's calibrated floor over 80 frames was 2.05 px, while the per-frame medians of frames 6500-7500 of the same shoot lay between 3.4 and 4.9 px. A floor from one part of a shoot may therefore under- or over-state the defocus elsewhere. The mm readout should be read as a rough guide. A per-position or per-scene floor is not tested.
+
+## Defocus View (proposed)
+
+`field/defocusview.py` and `GET /api/defocus` compute the Defocus Map of the AF box plus half its long side on every side, on demand. The page shows it as a colour layer (log scale 0.5-16 px, clear where there is no evidence) with the `Defocus map` button next to `Focus map` and the `D` key, in every mode (browse opens the viewer). Hover gives the cell's sigma and, with a floor and the thin-lens inputs, the distance from the focus plane. It is display only: no focus value, band or detector output changes, so no `CACHE_V` or `MODEL_V` bump.
+
+- The sigma grid travels as base64 of little-endian uint16 in 0.01 px (0 = no evidence). A 96 x 96 cell layer is 34 KB; a 654 x 551 cell layer (a 1308 px AF box) is 1.25 MB, down from 2.2 MB as JSON lists. At most 64 layers are kept on disk and 12 in memory.
+- Timing: 0.10 s for the first request of a small box (87 ms compute), 0.33 s for the 654 x 551 layer (317 ms compute), 0.00 s cached; the first request of a setting also calibrates its floor (1.2 s in total with calibration).
+- Headless Chrome: fit, 100 % zoom with hover, Subject mode, YOLO source, next frame, off, and on from browse all work with no page errors; the hover cell follows the image at 90, 180 and 270 degrees rotation (tested by forcing the orientation, not on a portrait CR3).
