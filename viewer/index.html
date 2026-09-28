@@ -840,7 +840,7 @@ async function openDir(d, selFile) {
   applyFolder(r, selFile);
   if (busy(r)) pollDir(d);
   if (ta && ta.pending) taPoll(d, 0);
-  else asKick();
+  else asKick(true);
 }
 // the server places the stored selections on the folder's bursts once the folder is loaded, and measures stale
 // ones again (another model, or frames that changed): ask again while it says pending
@@ -865,7 +865,7 @@ function taPoll(d, n) {
       if (S.mode === 'view') stripRender(true);   // the strip items hold bands and P(sharp) of the old evaluation
     }
     TA.pending = !!ta.pending;
-    if (ta.pending) taPoll(d, n + 1); else asKick();
+    if (ta.pending) taPoll(d, n + 1); else asKick(true);
   }, 3000);
 }
 // analysis runs in two passes on the server: pass 1 (box-only band, bursts) streams frames in name order,
@@ -1714,6 +1714,7 @@ function updateStatus() {
     fr ? `<span><b>${esc(fr.file)}</b></span>` : '',
     fr && scoresOn() && VSHORT[fr.band] ? `<span>focus <b style="color:${VCOL[fr.band]}">${esc(VNAME[fr.band])}</b> p ${fmt(fr.fa_p, 2)}</span>` : '',
     `<span title="Rating mode and subject source (M, S)">${esc(modeName())}</span>`,
+    asHud() ? `<span style="color:${TK_COL}" title="Auto Seed is selecting a subject in each burst">${asHud()}</span>` : '',
     fr && myRate(fr) ? `<span>you: <span class="rc">${rateOf(fr).html}</span> <b style="color:${rateOf(fr).col}">${esc(rateOf(fr).label)}</b></span>` : '',
     S.rates.size ? `<span>${S.rates.size} rated here</span>` : '',
     fr && fr.servo ? `<span>${esc(servoText(fr))}</span>` : '',
@@ -2016,7 +2017,7 @@ function render() {
   $('#hud').innerHTML = `<b>${esc(fr.file)}</b>  <span class="z">${V.view.fit ? 'fit' : ''} ${pc}%</span>` +
     `${V.view.z > (V.bmp ? V.bmp.width / W : 1) * 1.05 && !V.full ? ' · preview res' : ''}` +
     `${S.sel >= 0 ? `  ·  ${S.sel + 1}/${S.view.length}` : ''}${ftHud(fr)}` +
-    `  ·  <span style="color:${SRC_COL[S.src]}">${esc(modeName())}</span>` + fmHud(fr) + dfHud(fr) + tkHud(fr) +
+    `  ·  <span style="color:${SRC_COL[S.src]}">${esc(modeName())}</span>` + fmHud(fr) + dfHud(fr) + tkHud(fr) + (asHud() ? `  ·  <span style="color:${TK_COL}">${asHud()}</span>` : '') +
     `${copiedTo(fr.file) ? `  ·  <span class="cpd">copied → ${esc(copiedTo(fr.file))}</span>` : ''}`;
   $('#stage').classList.toggle('zoomed', !V.view.fit);
   $('#vcanvas').style.cursor = TK.sel ? 'crosshair' : '';
@@ -2721,21 +2722,26 @@ async function tkRun(fr, box) {
 // rest of the folder in order. A burst already selected (T or an earlier run) is skipped, a manual T takes over its
 // burst, a burst that was cleared (Shift+T) or found no subject is not tried again until the mode is switched back
 // and forth. Switching to AF box or opening another folder cancels the queue.
-const AS = { q: [], tok: 0, run: false, cur: null, tried: new Set(), total: 0, done: 0, none: 0, err: false, nnNote: false };
+const AS = { q: [], tok: 0, run: false, cur: null, tried: new Set(), total: 0, done: 0, none: 0, err: false, nnNote: false, loud: false, want: false };
+// Progress shows in the status bar and the viewer line, not in toasts, so bursts that arrive while the analysis
+// pass runs seed quietly. Only a run the user started (switching to Subject mode, opening a folder) ends with one
+// summary toast (loud); errors toast once.
+const asHud = () => AS.run && AS.total > 0 ? `Subject: seeding ${Math.min(AS.done + 1, AS.total)} / ${AS.total}` : '';
 const asKey = b => S.dir + '|' + b;
 function asCancel(reset) {
-  AS.tok++; AS.q = []; AS.cur = null; AS.run = false; AS.total = AS.done = AS.none = 0; AS.err = false;
+  AS.tok++; AS.q = []; AS.cur = null; AS.run = false; AS.total = AS.done = AS.none = 0; AS.err = false; AS.loud = AS.want = false;
   if (reset) { AS.tried = new Set(); AS.nnNote = false; }
 }
 function asMode() {
-  if (S.rmode === 'sub') { AS.tried = new Set(); AS.err = false; AS.nnNote = false; asKick(); }
+  if (S.rmode === 'sub') { AS.tried = new Set(); AS.err = false; AS.nnNote = false; asKick(true); }
   else {
     const part = Object.keys(TA.b).filter(k => TA.b[k].partial);
     asCancel(true);
     for (const k of part) { delete TA.b[k]; taRefresh(k); }
   }
 }
-function asKick() {
+function asKick(user) {
+  if (user) AS.want = true;      // the user asked; the batch that starts next ends with one summary toast
   if (S.rmode !== 'sub' || !S.dir || S.state !== 'done' || TA.pending || TA.dir !== S.dir || !S.bursts.size) return;
   if (!S.nn.on) {
     if (!AS.nnNote) { AS.nnNote = true; toast('Subject: the neural networks are off, so no subject is found by itself. Press T to select one.', true); }
@@ -2748,8 +2754,10 @@ function asKick() {
     if (AS.tried.has(asKey(b)) || taBurst(b)) continue;
     AS.tried.add(asKey(b)); AS.q.push(b); add++;
   }
+  if (add && AS.want) { AS.loud = true; AS.want = false; }
   AS.total += add;
   if (add && !AS.run) asRun();
+  else if (!add && !AS.run) AS.loud = AS.want = false;
 }
 function asManual(burst) { if (AS.cur === burst) AS.cur = null; }
 async function asRun() {
@@ -2759,7 +2767,7 @@ async function asRun() {
     const b = AS.q.shift();
     if (taBurst(b)) { AS.total--; continue; }
     AS.cur = b;
-    toast(`Subject: ${AS.done + 1} / ${AS.total} bursts`);
+    updateStatus();
     try { await asOne(b, tok); }
     catch (e) { if (tok === AS.tok && !AS.err) { AS.err = true; toast('Subject: ' + e.message, true); } }
     if (tok !== AS.tok) return;
@@ -2767,8 +2775,9 @@ async function asRun() {
   }
   if (tok !== AS.tok) return;
   AS.run = false; AS.cur = null;
-  if (AS.total && !AS.err) toast(`Subject: ${AS.total - AS.none} of ${AS.total} bursts selected` + (AS.none ? `, ${AS.none} with no subject found (T selects one by hand)` : '') + '.');
-  AS.total = AS.done = AS.none = 0;
+  if (AS.loud && AS.total && !AS.err) toast(`Subject: ${AS.total - AS.none} of ${AS.total} bursts selected` + (AS.none ? `, ${AS.none} with no subject found (T selects one by hand)` : '') + '.');
+  AS.total = AS.done = AS.none = 0; AS.loud = false;
+  updateStatus();
 }
 function asPartial(burst, seed, pick) {
   // the seed frame's own Subject-mode result, shown until the burst track replaces it (not stored anywhere)
