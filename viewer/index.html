@@ -497,6 +497,8 @@ const S = {
   parts: { on: false, can: false, why: '' }, holdPoll: 0,
   // the experimental occluder tile rejection of the Subject mode (server, POST /api/occluder); off: no hatching
   occ: { on: false },
+  // the experimental denoised RAW panel of the library view (display only, kept in this browser)
+  dn: !!store0('denoise', false),
   // rating mode: 'box' (AF box) or 'sub' (Subject); a stored 'mix' (the retired AF+Subject mode) reads as 'box'
   rmode: store0('rmode', 'box') === 'sub' ? 'sub' : 'box',
   srcPref: SRCS.includes(store0('src', 'yolo')) ? store0('src', 'yolo') : 'yolo', src: 'yolo', srcs: {},
@@ -2439,7 +2441,7 @@ function lvShown() { return LV.on && S.mode === 'view'; }
 function lvOnImage(fr) { return lvShown() && LV.mode === 'img' && LV.data?.region && LV.path === bsPath() && !!fr; }
 function lvDrop() { for (const b of Object.values(LV.bmp)) b?.close?.(); LV.bmp = {}; LV.want = {}; LV.dnWhy = ''; }
 // the denoised RAW panel under the crop (display only, field/denoise.py): RAW decode, side by side or full
-function lvDn(d) { return LV.dec === 'raw' && LV.mode !== 'img' && !!d?.denoise; }
+function lvDn(d) { return S.dn && LV.dec === 'raw' && LV.mode !== 'img' && !!d?.denoise; }
 function lvUpdate(force) {
   if (!lvShown()) { clearTimeout(LV.t); LV.tok++; return lvRender(); }
   const p = bsPath(), blind = scoresOn() ? 0 : 1;
@@ -2586,7 +2588,7 @@ const LV_HELP = () => `
 <p><span class="k">Side by side</span> the image on the left, this view on the right. Drag the divider to resize.</p>
 <p><span class="k">Full</span> this view over the whole image area.</p>
 <p><span class="k">On image</span> the layers on the main image, so they follow zoom (wheel; F = 100 % on the AF box, or on the subject in Subject mode) and pan. <span class="k">Details</span> shows or hides the explanation column there.</p>
-<p><span class="k">JPEG</span> / <span class="k">RAW</span> which pixels the library measures: the camera\u2019s embedded JPEG (what the stored scores use), or the RAW sensor data of a CR3, demosaiced and put on the JPEG\u2019s grey levels. RAW has no JPEG compression and no in-camera noise reduction, so it shows more grain; the library model was fitted on JPEG, so its p is only indicative on RAW. The switch does not change the merged P(sharp). With RAW, a second panel under the crop shows the same region denoised by the library\u2019s cross-channel Wiener filter, at the same scale and position: it takes the sensor noise out so fine detail is easier to judge, and feeds no score. Flat dark areas can show faint streaks there.</p>
+<p><span class="k">JPEG</span> / <span class="k">RAW</span> which pixels the library measures: the camera\u2019s embedded JPEG (what the stored scores use), or the RAW sensor data of a CR3, demosaiced and put on the JPEG\u2019s grey levels. RAW has no JPEG compression and no in-camera noise reduction, so it shows more grain; the library model was fitted on JPEG, so its p is only indicative on RAW. The switch does not change the merged P(sharp). With RAW and the experimental Denoised RAW panel switched on in the settings, a second panel under the crop shows the same region denoised by the library\u2019s cross-channel Wiener filter, at the same scale and position: it takes most of the sensor noise out but softens fine detail, so judge sharpness on the crop above; it feeds no score. Flat dark areas can show faint streaks there.</p>
 <p><span class="k">?</span> this help. <span class="k">×</span> or V closes the view.</p></div>
 <div class="sec"><h4>Layers</h4>
 <p><span class="k">Tiles</span> the box is split into 160 px squares. A tile's steepness is how abruptly brightness changes across its strongest 10 % of edge pixels. Blue is low (soft), red is high (sharp), scale ${LV_LO}–${LV_HI}. By default the layer shows all 16 grids at once: each spot is coloured by the mean of the tiles covering it, fainter where fewer grids had enough edge pixels there, and uncoloured where none did. With one grid chosen (see Tile grids) you see its tiles with their numbers; a dashed tile with ✕ had too few edge pixels and is ignored.</p>
@@ -3010,6 +3012,8 @@ function setRender() {
     `<button class="sw${S.parts.on ? ' on' : ''}" data-parts="${S.parts.on ? 0 : 1}" title="${esc(pt)}"${S.parts.can ? '' : ' disabled'}>${S.parts.on ? 'On' : 'Off'}</button>`, pt);
   const ot = 'Subject mode: leave out the tiles where a sharp twig, leaf or blade crosses the subject (hatched red). Switching it re-measures the Subject mode of every analysed frame; saved in the viewer config';
   b += row('Occluder tile rejection<span class="xp">experimental</span>', '', sw(`data-occ="${S.occ.on ? 0 : 1}"`, S.occ.on, ot), ot);
+  const dt = 'Library view, RAW decode: a second panel under the crop shows the same region denoised by the library\u2019s cross-channel Wiener filter. It removes most of the sensor noise but softens fine detail, so it does not show the true sharpness; it feeds no score. Kept in this browser';
+  b += row('Denoised RAW panel<span class="xp">experimental</span>', '', sw(`data-dn="${S.dn ? 0 : 1}"`, S.dn, dt), dt);
   el.querySelector('.sc1').innerHTML = a;
   el.querySelector('.sc2').innerHTML = b;
 }
@@ -3036,6 +3040,7 @@ function setupSettings() {
     if (d.src) { if (d.src !== S.src) setRating(null, d.src); return setRender(); }
     if (d.parts) return switchParts(d.parts === '1');
     if (d.occ) return switchOcc(d.occ === '1');
+    if (d.dn) { S.dn = d.dn === '1'; store.set('denoise', S.dn); if (!S.dn) LV.dnWhy = ''; lvRender(); lvFetchLayers(LV.tok); return setRender(); }
   });
   // a slider keeps the focus after a drag and would swallow the keys (O, Esc) otherwise
   el.addEventListener('change', e => e.target.blur());
