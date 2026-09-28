@@ -2741,7 +2741,7 @@ function bsRender() {
     ? `<div class="bn dl">* Diffraction: the Airy disc at f/${fmt(o.fnum, 1)} is ${fmt(o.airy_px, 1)} px (${pit}), above the ${d.limits[0]} px Sharp limit. Sharp here means at the diffraction limit.</div>`
     : fin(o.airy_px) ? `<div class="bn">Diffraction: Airy disc ${fmt(o.airy_px, 1)} px at f/${fmt(o.fnum, 1)} (${pit}), below the Sharp limit.</div>` : '';
   const src = ref.kind === 'crop'
-    ? `Reference: <b>${ref.file ? esc(ref.file) : 'a sharp frame of this shoot'}</b> (${esc(ref.why)}), the AF-box area at 100 %. It already carries the lens, diffraction and JPEG blur; each swatch adds a disc of the grade's middle size (Very soft: its lower limit).`
+    ? `Reference: <b>${ref.file ? esc(ref.file) : 'a sharp frame of this shoot'}</b> (${esc(ref.why)}), ${ref.subject ? 'the selected subject' : 'the AF-box area'} at 100 %. It already carries the lens, diffraction and JPEG blur; each swatch adds a disc of the grade's middle size (Very soft: its lower limit).`
     : `Reference: pattern <b>${esc(ref.name)}</b> (${esc(ref.why)}), blurred by a disc of each grade's middle size (Very soft: its lower limit).`;
   el.style.width = (w + 18) + 'px';
   el.innerHTML = `<div class="bsh"><b>Blur scale</b><select data-bs="src" title="Reference: a sharp frame of this folder, or a pattern">${opts}</select>` +

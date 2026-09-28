@@ -315,19 +315,30 @@ def rotation(orientation):
     return 90 if '90 CW' in o else 270 if '270 CW' in o else 180 if '180' in o else 0
 
 
-def pick_window(rgb, size, box):
+def pick_window(rgb, size, box, on=None):
     """top-left (y, x) of the size x size window with the most detail (gradient energy of the luma) whose
-    centre lies inside box (x0, y0, x1, y1, relative to rgb); rgb must be at least size in each direction"""
+    centre lies inside box (x0, y0, x1, y1, relative to rgb); rgb must be at least size in each direction.
+    on: a bool array of rgb's height and width (a subject mask): only its pixels count as detail, and the
+    window's centre must lie on it (when no centre in box does, the mask is ignored)"""
     g = rgb.astype(np.float32).mean(2)
     e = np.zeros_like(g)
     e[:, 1:] += np.abs(np.diff(g, axis=1))
     e[1:, :] += np.abs(np.diff(g, axis=0))
+    if on is not None:
+        e = np.where(on, e, 0)
     ii = np.pad(e.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
     s = ii[size:, size:] - ii[:-size, size:] - ii[size:, :-size] + ii[:-size, :-size]   # window sums, (H-size+1, W-size+1)
     H, W = s.shape
     ys, xs = np.arange(H) + size / 2, np.arange(W) + size / 2
     x0, y0, x1, y1 = box
     m = ((ys >= y0) & (ys <= y1))[:, None] & ((xs >= x0) & (xs <= x1))[None, :]
+    if on is not None:
+        c = size // 2
+        mo = m & on[c:c + H, c:c + W]
+        if mo.any():
+            m = mo
+        else:
+            return pick_window(rgb, size, box)
     if not m.any():
         m[:] = True
     s = np.where(m, s, -1)
@@ -335,10 +346,12 @@ def pick_window(rgb, size, box):
     return int(y), int(x)
 
 
-def crop_reference(jpg, box, size, orientation=None, decode=None):
+def crop_reference(jpg, box, size, orientation=None, decode=None, mask=None):
     """linear-light (size + 2 PAD)^2 x 3 crop at 100 % from a JPEG around AF box (x0, y0, x1, y1 in JPEG
     px): the size x size window with the most detail whose centre lies in the box, plus the margin.
-    decode(jpg, region) -> RGB uint8 (tjdec.decode); Pillow is the fallback"""
+    decode(jpg, region) -> RGB uint8 (tjdec.decode); Pillow is the fallback. mask: a subject mask
+    (subject_cpu.unpack_mask: x0, y0, x1, y1, bool array in JPEG px); then only the subject's pixels count as
+    detail and the window's centre lies on the subject, so the crop is the subject's sharpest part"""
     n = size + 2 * PAD
     rgb, rx0, ry0 = _region(jpg, box, n, decode)
     x0, y0, x1, y1 = (int(round(v)) for v in box)
@@ -347,7 +360,15 @@ def crop_reference(jpg, box, size, orientation=None, decode=None):
     bx = (x0 - rx0 + PAD, y0 - ry0 + PAD, x1 - rx0 - PAD, y1 - ry0 - PAD)
     if bx[2] < bx[0] or bx[3] < bx[1]:
         bx = (cx - rx0, cy - ry0, cx - rx0, cy - ry0)
-    y, x = pick_window(rgb, n, bx)
+    on = None
+    if mask is not None:
+        mx0, my0, mx1, my1, mu = mask
+        on = np.zeros(rgb.shape[:2], bool)
+        H, W = on.shape
+        ax0, ay0, ax1, ay1 = max(mx0, rx0), max(my0, ry0), min(mx1, rx0 + W), min(my1, ry0 + H)
+        if ax1 > ax0 and ay1 > ay0:
+            on[ay0 - ry0:ay1 - ry0, ax0 - rx0:ax1 - rx0] = mu[ay0 - my0:ay1 - my0, ax0 - mx0:ax1 - mx0]
+    y, x = pick_window(rgb, n, bx, on)
     win = rgb[y:y + n, x:x + n]
     k = ROT.get(rotation(orientation))
     if k:

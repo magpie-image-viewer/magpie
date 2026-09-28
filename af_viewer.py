@@ -493,7 +493,8 @@ class BlurScale:
 
     def choose(self, d, st, name, blind, cfg):
         """-> the reference for frame `name` of folder d: dict(kind='crop', path, file, why) or dict(kind='pattern',
-        pattern, why). Order: patterns chosen in the settings; the user's choice for the frame's burst; else a
+        pattern, why). Order: patterns chosen in the settings; the user's choice for the frame's burst; the
+        subject selected with T in the frame's burst (subject_ref: its sharpest frame, cropped on its mask); else a
         frame rated Sharp or in band sharp, from the frame's own burst when it has one (so the reference follows
         the burst), preferring a Sharp rating, a similar focal length (within about 20 %), then the highest
         p_sharp. In blind mode (scores hidden) the frame being rated is never its own reference."""
@@ -505,6 +506,9 @@ class BlurScale:
         ov = self.pin_for(cfg['override'], d, fmap, name)
         if ov and usable(fmap.get(os.path.basename(ov))) and not (blind and os.path.basename(ov) == name):
             return dict(kind='crop', path=ov, file=os.path.basename(ov), why='your choice for this burst')
+        sr = self.subject_ref(d, fmap, name, blind)
+        if sr:
+            return sr
         cur = fmap.get(name) or {}
         with RATES.lock:
             # rated Sharp with no situation tag (a Sharp wrong-part rating describes a part outside the AF box);
@@ -530,8 +534,34 @@ class BlurScale:
               (', this burst' if bkey[0] else ', another burst (none in this one)') + (', similar focal length' if bkey[2] else '')
         return dict(kind='crop', path=os.path.join(d, best['file']), file=best['file'], why=why)
 
+    @staticmethod
+    def subject_ref(d, fmap, name, blind):
+        """the reference from the subject selected in the burst of frame `name` (tracked.json), or None: the
+        selection's frame with the highest Subject Score p in band sharp or likely (sharp first), cropped on the
+        sharpest part of the subject (its mask, else its tracked box). In blind mode never the frame being rated"""
+        b = (fmap.get(name) or {}).get('burst')
+        if b is None:
+            return None
+        with TRACKED_LOCK:
+            ov = (tracked_load().get(d) or {}).get(str(b))
+        best, bkey = None, None
+        for fn, e in ((ov or {}).get('frames') or {}).items():
+            f = fmap.get(fn)
+            if not f or f.get('error') or e[5] is None or e[1] not in ('sharp', 'likely') or (blind and fn == name):
+                continue
+            p = fnum(e[0])
+            key = (e[1] == 'sharp', p if math.isfinite(p) else 0)
+            if bkey is None or key > bkey:
+                best, bkey = fn, key
+        if best is None:
+            return None
+        why = ('the selected subject' + ('' if blind else f", its sharpest frame (p {bkey[1]:.2f})")
+               + ', ' + ('its sharpest part' if ((ov['frames'][best][8] or {}).get('mask')) else 'the most detailed part of its box'))
+        return dict(kind='crop', subject=True, path=os.path.join(d, best), file=best, why=why)
+
     def ref_key(self, ref):
-        return 'pattern:' + ref['pattern'] if ref['kind'] == 'pattern' else ref['path']
+        return 'pattern:' + ref['pattern'] if ref['kind'] == 'pattern' else \
+            'subject:' + ref['path'] if ref.get('subject') else ref['path']
 
     def info(self, path, blind, size):
         """the panel's JSON for frame path"""
@@ -545,7 +575,7 @@ class BlurScale:
         ref = self.choose(d, st, name, blind, cfg)
         key = self.ref_key(ref)
         nz = cfg['noise'] == 'matched'
-        tag = hashlib.sha1(f"{key}:{sig(ref['path']) if ref['kind'] == 'crop' else ''}:{sig(path) if nz else ''}".encode()).hexdigest()[:12]
+        tag = hashlib.sha1(f"{key}:{self.crop_tag(key) if ref['kind'] == 'crop' else ''}:{sig(path) if nz else ''}".encode()).hexdigest()[:12]
         tq = f"&n={quote(path)}" if nz else ''
         reps = blurscale.rep_sizes(lim)
         num = lambda v: None if v is None or (isinstance(v, float) and math.isnan(v)) else ('inf' if v == math.inf else round(float(v), 3))
@@ -575,7 +605,7 @@ class BlurScale:
         pitch, psrc = self.pitch(path, fr)
         op = blurscale.optics(fr, cfg['limits'], pitch)
         ref = self.choose(d, st, name, blind, cfg)
-        rs = 'pattern:' + ref['pattern'] if ref['kind'] == 'pattern' else 'crop:' + ref['file']
+        rs = 'pattern:' + ref['pattern'] if ref['kind'] == 'pattern' else ('subject:' if ref.get('subject') else 'crop:') + ref['file']
         return blurscale.snapshot(cfg['limits'], pitch, psrc, op, rs)
 
     def noise_model(self, path):
@@ -593,21 +623,39 @@ class BlurScale:
                 return None
         return self.models.get(sig(path), make)
 
+    @staticmethod
+    def crop_tag(key):
+        """cache tag of a crop reference key: the file's signature, and for a subject reference its selection"""
+        if not key.startswith('subject:'):
+            return sig(key)
+        ent, _ = selected_frame(key[8:])
+        return f"{sig(key[8:])}|sel|{ent and ent[5]}|{hashlib.sha1(((ent and ent[8] or {}).get('mask') or '').encode()).hexdigest()[:12]}"
+
     def swatch(self, key, size, dia, target=None):
-        """one swatch PNG of reference key; target: the frame on screen, whose noise the swatch gets (None: clean)"""
+        """one swatch PNG of reference key (pattern:NAME, subject:PATH or a frame path); target: the frame on
+        screen, whose noise the swatch gets (None: clean)"""
         def make_ref():
             if key.startswith('pattern:'):
                 return blurscale.pattern(key[8:], size)
-            d, name = os.path.dirname(key), os.path.basename(key)
+            path = key[8:] if key.startswith('subject:') else key
+            d, name = os.path.dirname(path), os.path.basename(path)
             fr = (STORE.loaded(d).get('fmap') or {}).get(name) or {}
             if fr.get('error'):
                 raise LookupError(f'{name} was not analysed: it cannot be the blur reference')
-            boxes = parse_box(fr.get('af_boxes'))
+            mask = None
+            if key.startswith('subject:'):
+                ent, _ = selected_frame(path)
+                if not ent:
+                    raise LookupError(f'{name} has no selected subject')
+                boxes = tuple(ent[5])
+                mask = subject_cpu.unpack_mask((ent[8] or {}).get('mask'))
+            else:
+                boxes = parse_box(fr.get('af_boxes'))
             if not boxes:
                 raise LookupError(f'{name} has no AF box')
             dec = (lambda j, r: tjdec.decode(j, r, 1, gray=False)) if tjdec.available else None
-            return blurscale.crop_reference(full_bytes(key), boxes, size, fr.get('Orientation'), dec)
-        tag = key if key.startswith('pattern:') else sig(key)
+            return blurscale.crop_reference(full_bytes(path), boxes, size, fr.get('Orientation'), dec, mask)
+        tag = key if key.startswith('pattern:') else self.crop_tag(key)
         lin = self.refs.get((tag, size), make_ref)
         ts = sig(target) if target else ''
 
@@ -617,7 +665,7 @@ class BlurScale:
                 return blurscale.swatch_png(lin, dia, size)
             white = self.whites.get((ts, size), lambda: blurscale.white_noise(
                 size, int(hashlib.sha1(ts.encode()).hexdigest()[:8], 16)))
-            mr = None if key.startswith('pattern:') else self.noise_model(key)
+            mr = None if key.startswith('pattern:') else self.noise_model(key[8:] if key.startswith('subject:') else key)
             return blurscale.swatch_png(lin, dia, size, dict(white=white, target=mt, ref=mr))
         return self.pngs.get((tag, size, round(dia, 3), ts), make_png)
 
@@ -2531,7 +2579,7 @@ class H(BaseHTTPRequestHandler):
         if ref.startswith('pattern:'):
             if ref[8:] not in blurscale.PATTERN_NAMES:
                 return self.send(400, 'unknown pattern', 'text/plain')
-        elif not STORE.allowed(ref):
+        elif not STORE.allowed(ref[8:] if ref.startswith('subject:') else ref):
             return self.send(403, 'not under a root', 'text/plain')
         try:
             dia = float(q.get('d'))
@@ -2543,7 +2591,8 @@ class H(BaseHTTPRequestHandler):
         if q.get('n') and not tgt:
             return self.send(403, 'not under a root', 'text/plain')
         try:
-            body = SCALE.swatch(ref if ref.startswith('pattern:') else STORE.allowed(ref), size, dia, tgt)
+            body = SCALE.swatch(ref if ref.startswith('pattern:') else 'subject:' + STORE.allowed(ref[8:])
+                                if ref.startswith('subject:') else STORE.allowed(ref), size, dia, tgt)
         except LookupError as e:
             return self.send(404, str(e), 'text/plain')
         return self.send(200, body, 'image/png', 'private, max-age=3600')
