@@ -240,9 +240,14 @@ def srgb_to_lin(a):
     return np.where(a <= 0.04045, a / 12.92, ((a + 0.055) / 1.055) ** 2.4)
 
 
-def lin_to_srgb(a):
+def lin_to_srgb_f(a):
+    """linear light to sRGB in 8-bit units, as float (not rounded)"""
     a = np.clip(a, 0, 1)
-    return np.clip(np.where(a <= 0.0031308, 12.92 * a, 1.055 * a ** (1 / 2.4) - 0.055) * 255 + 0.5, 0, 255).astype(np.uint8)
+    return np.where(a <= 0.0031308, 12.92 * a, 1.055 * a ** (1 / 2.4) - 0.055) * 255
+
+
+def lin_to_srgb(a):
+    return np.clip(lin_to_srgb_f(a) + 0.5, 0, 255).astype(np.uint8)
 
 
 def disc_kernel(d, ss=8):
@@ -282,12 +287,21 @@ def blur(lin, d):
     return out
 
 
-def swatch_png(lin_padded, d, size):
-    """PNG of the centre size x size of the padded linear image, blurred by a disc of diameter d"""
+def swatch_rgb(lin_padded, d, size, noise=None):
+    """sRGB uint8 centre size x size of the padded linear image, blurred by a disc of diameter d;
+    noise: optional dict(field, target, ref) for add_noise(): the grain of the frame on screen, added after the blur"""
     b = blur(lin_padded, d)
     p = (b.shape[0] - size) // 2
     q = (b.shape[1] - size) // 2
-    im = Image.fromarray(lin_to_srgb(b[p:p + size, q:q + size]))
+    c = b[p:p + size, q:q + size]
+    if noise is None:
+        return lin_to_srgb(c)
+    return np.clip(add_noise(lin_to_srgb_f(c), d, noise) + 0.5, 0, 255).astype(np.uint8)
+
+
+def swatch_png(lin_padded, d, size, noise=None):
+    """PNG of swatch_rgb()"""
+    im = Image.fromarray(swatch_rgb(lin_padded, d, size, noise))
     out = io.BytesIO()
     im.save(out, 'PNG', optimize=False)
     return out.getvalue()
@@ -325,13 +339,31 @@ def crop_reference(jpg, box, size, orientation=None, decode=None):
     """linear-light (size + 2 PAD)^2 x 3 crop at 100 % from a JPEG around AF box (x0, y0, x1, y1 in JPEG
     px): the size x size window with the most detail whose centre lies in the box, plus the margin.
     decode(jpg, region) -> RGB uint8 (tjdec.decode); Pillow is the fallback"""
-    im_w, im_h = _jpeg_size(jpg)
     n = size + 2 * PAD
+    rgb, rx0, ry0 = _region(jpg, box, n, decode)
+    x0, y0, x1, y1 = (int(round(v)) for v in box)
+    cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
+    # window centre inside the AF box (shrunk by the margin), relative to the decoded region
+    bx = (x0 - rx0 + PAD, y0 - ry0 + PAD, x1 - rx0 - PAD, y1 - ry0 - PAD)
+    if bx[2] < bx[0] or bx[3] < bx[1]:
+        bx = (cx - rx0, cy - ry0, cx - rx0, cy - ry0)
+    y, x = pick_window(rgb, n, bx)
+    win = rgb[y:y + n, x:x + n]
+    k = ROT.get(rotation(orientation))
+    if k:
+        win = np.rot90(win, k)
+    return srgb_to_lin(np.ascontiguousarray(win))
+
+
+def _region(jpg, box, n, decode=None, half_max=640):
+    """-> (rgb uint8, rx0, ry0): the decoded JPEG region around box (x0, y0, x1, y1 in JPEG px): the box plus
+    n / 2 on each side, at most 2 half_max per axis, at least n (when the image is)"""
+    im_w, im_h = _jpeg_size(jpg)
     x0, y0, x1, y1 = (int(round(v)) for v in box)
     cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
     half_w = max((x1 - x0) // 2, 0) + n // 2 + 1
     half_h = max((y1 - y0) // 2, 0) + n // 2 + 1
-    half_w, half_h = min(half_w, 640), min(half_h, 640)
+    half_w, half_h = min(half_w, half_max), min(half_h, half_max)
     rx0, ry0 = max(0, cx - half_w), max(0, cy - half_h)
     rx1, ry1 = min(im_w, cx + half_w), min(im_h, cy + half_h)
     if rx1 - rx0 < n:
@@ -348,16 +380,7 @@ def crop_reference(jpg, box, size, orientation=None, decode=None):
         rgb = np.asarray(Image.open(io.BytesIO(jpg)).convert('RGB').crop((rx0, ry0, rx1, ry1)))
     if rgb.shape[0] < n or rgb.shape[1] < n:
         raise ValueError('image smaller than the swatch')
-    # window centre inside the AF box (shrunk by the margin), relative to the decoded region
-    bx = (x0 - rx0 + PAD, y0 - ry0 + PAD, x1 - rx0 - PAD, y1 - ry0 - PAD)
-    if bx[2] < bx[0] or bx[3] < bx[1]:
-        bx = (cx - rx0, cy - ry0, cx - rx0, cy - ry0)
-    y, x = pick_window(rgb, n, bx)
-    win = rgb[y:y + n, x:x + n]
-    k = ROT.get(rotation(orientation))
-    if k:
-        win = np.rot90(win, k)
-    return srgb_to_lin(np.ascontiguousarray(win))
+    return rgb, rx0, ry0
 
 
 def _jpeg_size(jpg):
@@ -369,6 +392,198 @@ def _jpeg_size(jpg):
     except Exception:
         pass
     return Image.open(io.BytesIO(jpg)).size
+
+
+# ---- noise matching (display only) ----
+# A swatch is a sharp crop blurred in linear light, and the blur averages away most of the reference's own
+# sensor and JPEG noise. A really soft frame keeps the full noise of its ISO: the lens blurs first, the sensor
+# adds noise after. Unmatched, a noisy soft frame can look a grade sharper than the swatch of its blur. Noise
+# Matching puts that noise back after the blur, measured on the frame on screen (not on the reference):
+#   strength   the noise sigma of the frame's AF box (fa_sn, 8-bit units, the library's estimate in the JPEG
+#              pass; this module's own estimate with the same rule when the frame has none);
+#   level      how the noise changes with brightness: the same estimate per luma bin (NOISE_LEVELS) on the
+#              16 px blocks around the AF box, scaled so that the AF box gives fa_sn;
+#   grain      the power spectrum of Y, Cb and Cr in the flattest 32 px tiles (quadratic trend removed, Hann
+#              window, median over the tiles): Gaussian white noise filtered to that spectrum, i.e. the grain's
+#              amplitude spectrum with random phase, so no detail of the frame comes back;
+#   reference  the reference's own noise that survives the blur (its power spectrum times the blur's) is taken
+#              off the power that is added, per frequency, so the Sharp swatch (no blur) of a noisy reference
+#              gets little or nothing on top and the larger discs get nearly the target's full noise.
+# The stored focus values and bands do not use any of this.
+NOISE_T = 32                    # tile of the grain spectrum, px
+NOISE_REGION = 512              # decoded square around the AF box's centre for the noise model, px
+NOISE_LEVELS = (0, 40, 80, 130, 180, 230, 256)   # luma bins of the level curve (8-bit)
+NOISE_MIN_BLOCKS = 12           # flat 16 px blocks a luma bin needs for its own level
+NOISE_FLAT_Q = 0.35             # flat blocks: local range in the lowest 35 % of the region's unclipped blocks
+YCC = np.array([[0.299, 0.587, 0.114], [-0.168736, -0.331264, 0.5], [0.5, -0.418688, -0.081312]])   # JPEG YCbCr
+YCC_INV = np.linalg.inv(YCC)
+
+
+def _plane_pinv(t):
+    """least-squares basis of a quadratic surface over a t x t tile, and its pseudo-inverse"""
+    yy, xx = (np.mgrid[0:t, 0:t].astype(np.float64) - (t - 1) / 2) / t
+    x, y = xx.ravel(), yy.ravel()
+    a = np.stack([np.ones(t * t), x, y, x * x, x * y, y * y], 1)
+    return a, np.linalg.pinv(a)
+
+
+def _gain_hp():
+    """|1 - G|^2 on the NOISE_T grid: G the sigma-1 Gaussian of focus_abs.noise_sigma's high-pass residual"""
+    from . import focus_abs
+    k, r = focus_abs._gkernel(1.0)
+    f = np.fft.fftfreq(NOISE_T)
+    g = (k[None, :] * np.cos(2 * np.pi * f[:, None] * (np.arange(len(k)) - r)[None, :])).sum(1)
+    return (1 - g[:, None] * g[None, :]) ** 2
+
+
+def noise_model(rgb, box=None, sn=None, orientation=None):
+    """noise model of a frame from a decoded JPEG region rgb (H x W x 3 uint8) around its AF box
+    box (x0, y0, x1, y1 relative to rgb; None: all of rgb); sn: the library's noise sigma of the AF box (fa_sn),
+    None or NaN: this module's own estimate. -> dict(psd (3, T, T): power spectrum of Y, Cb, Cr per unit Y
+    variance, xs, sig: true noise sigma of Y (8-bit) against luma, sn: the sigma used for the AF box), or None
+    when rgb is too small or has no unclipped blocks"""
+    from . import focus_abs, sharp
+    ycc = rgb.astype(np.float32) @ YCC.T.astype(np.float32)
+    y = ycc[..., 0]
+    H, W = (y.shape[0] // NOISE_T) * NOISE_T, (y.shape[1] // NOISE_T) * NOISE_T
+    if H < 2 * NOISE_T or W < 2 * NOISE_T:
+        return None
+    b = lambda a: a[:H, :W].reshape(H // 16, 16, W // 16, 16)
+    ok = focus_abs.unclipped_blocks(y, H, W)
+    if not ok.any():
+        return None
+    rb = b(sharp.local_range(y)).mean((1, 3))
+    hb = b(y - focus_abs._gblur(y, 1.0)).std((1, 3)) / 0.62
+    mb = b(y).mean((1, 3))
+
+    def flat(m):
+        return m & (rb <= np.quantile(rb[m], 0.25))
+
+    gflat = ok & (rb <= np.quantile(rb[ok], NOISE_FLAT_Q))   # flat for the whole region: the level curve's blocks
+
+    bm = np.ones_like(ok)
+    if box is not None:
+        cy, cx = np.arange(H // 16) * 16 + 8, np.arange(W // 16) * 16 + 8
+        bm = ((cy >= box[1]) & (cy <= box[3]))[:, None] & ((cx >= box[0]) & (cx <= box[2]))[None, :]
+        if (bm & ok).sum() < 8:
+            bm = np.ones_like(ok)
+    own = float(np.median(hb[flat(ok & bm)]))
+    if not own > 0:
+        return None
+    sn = float(sn) if sn is not None and math.isfinite(float(sn)) and float(sn) > 0 else own
+    xs, vs = [], []
+    for lo, hi in zip(NOISE_LEVELS[:-1], NOISE_LEVELS[1:]):
+        m = gflat & (mb >= lo) & (mb < hi)
+        if m.sum() >= NOISE_MIN_BLOCKS:
+            v = float(np.median(hb[m]))
+            if v > 0:
+                xs.append(float(np.median(mb[m])))
+                vs.append(v * sn / own)
+    if not xs:
+        xs, vs = [128.0], [sn]
+    # grain spectrum: the flattest quarter of the unclipped tiles (4 to 64 of them)
+    T, tb = NOISE_T, NOISE_T // 16
+    nty, ntx = H // T, W // T
+    okt = ok.reshape(nty, tb, ntx, tb).all((1, 3)).ravel()
+    rt = rb.reshape(nty, tb, ntx, tb).mean((1, 3)).ravel()
+    cand = np.flatnonzero(okt)
+    psd = np.zeros((3, T, T))
+    if len(cand) >= 4:
+        pick = cand[np.argsort(rt[cand])[:int(np.clip(len(cand) // 4, 4, 64))]]
+        a, pa = _plane_pinv(T)
+        win = np.outer(np.hanning(T), np.hanning(T))
+        w2 = (win ** 2).mean()
+        ps = []
+        for i in pick:
+            ty, tx = divmod(int(i), ntx)
+            t = ycc[ty * T:(ty + 1) * T, tx * T:(tx + 1) * T].reshape(T * T, 3)
+            r = (t - a @ (pa @ t)).reshape(T, T, 3)
+            p = (np.abs(np.fft.fft2(r * win[..., None], axes=(0, 1))) ** 2 / (T * T * w2)).transpose(2, 0, 1)
+            if p[0].mean() > 0:
+                ps.append(p / p[0].mean())
+        if ps:
+            psd = np.median(np.stack(ps), 0)     # per frequency: robust to a tile that still holds detail
+        psd[:, 0, 0] = 0
+    if not psd[0].mean() > 0:
+        psd[:] = 0
+        psd[0] = 1                       # no flat tile: white luma noise, no chroma noise
+    psd /= psd[0].mean()
+    if rotation(orientation) in (90, 270):
+        psd = psd.transpose(0, 2, 1)
+    # the estimate is the high-pass residual's std / 0.62; for noise of this spectrum and unit variance the
+    # residual's std is sqrt(mean(psd |1 - G|^2)), so the true sigma is the estimate times c
+    c = 0.62 / math.sqrt(max(float((psd[0] * _gain_hp()).mean()), 1e-12))
+    return dict(psd=psd.astype(np.float32), xs=np.array(xs), sig=np.array(vs) * c, sn=sn, c=c)
+
+
+def frame_noise(jpg, box, orientation=None, decode=None, sn=None):
+    """noise_model() of a JPEG around AF box (x0, y0, x1, y1 in JPEG px; None: the image centre)"""
+    if box is None:
+        w, h = _jpeg_size(jpg)
+        box = (w / 2, h / 2, w / 2, h / 2)
+    rgb, rx0, ry0 = _region(jpg, box, NOISE_REGION, decode, half_max=NOISE_REGION // 2)
+    x0, y0, x1, y1 = box
+    return noise_model(rgb, (x0 - rx0, y0 - ry0, x1 - rx0, y1 - ry0), sn, orientation)
+
+
+def white_noise(n, seed):
+    """n x n x 3 standard normal noise, the same for the same seed (one grain pattern for all swatches of a frame)"""
+    return np.random.default_rng(seed).standard_normal((n, n, 3)).astype(np.float32)
+
+
+def _disc_otf(d, T):
+    """|transfer|^2 of blur()'s disc of diameter d on the T x T frequency grid"""
+    d2 = d * d - 4 / 3
+    if d2 <= 0:
+        return np.ones((T, T))
+    k = disc_kernel(math.sqrt(d2)).astype(np.float64)
+    if k.shape[0] > T:                  # not reached for d <= 2 PAD - 4; a disc this large keeps almost nothing
+        return np.zeros((T, T))
+    kp = np.zeros((T, T))
+    h = k.shape[0] // 2
+    kp[:k.shape[0], :k.shape[1]] = k
+    kp = np.roll(kp, (-h, -h), axis=(0, 1))
+    return np.abs(np.fft.fft2(kp)) ** 2
+
+
+def transmission(model, d):
+    """the share of a model's luma noise variance that a disc blur of diameter d (as in blur()) keeps"""
+    p = model['psd'][0].astype(np.float64)
+    return float((p * _disc_otf(d, p.shape[0])).sum() / p.sum())
+
+
+def _shape(white, psd):
+    """white (n x n) filtered to the power spectrum psd (T x T, frequency grid of a T-px tile): zero-phase
+    filter, so the grain keeps the amplitude spectrum and has random phase"""
+    n, T = white.shape[0], psd.shape[0]
+    h = np.fft.fftshift(np.real(np.fft.ifft2(np.sqrt(np.maximum(psd, 0)))))   # centre at T // 2
+    if n < T:
+        o = (T - n) // 2
+        h = h[o:o + n, o:o + n]
+    hp = np.zeros((n, n))
+    hp[:h.shape[0], :h.shape[1]] = h
+    hp = np.roll(hp, (-(h.shape[0] // 2), -(h.shape[1] // 2)), axis=(0, 1))
+    return np.fft.irfft2(np.fft.rfft2(white) * np.fft.rfft2(hp), s=(n, n))
+
+
+def add_noise(s, d, noise):
+    """s: swatch in sRGB 8-bit units (float, H x W x 3), blurred by a disc of diameter d; noise: dict(white
+    (white_noise() of s's size), target (noise_model() of the frame on screen), ref (the reference's, or None for
+    a pattern)). -> s plus the target's noise: per frequency and channel the target's power less the reference's
+    power that the blur kept (at the swatch's median brightness), scaled per pixel by the target's level curve"""
+    t, r = noise['target'], noise.get('ref')
+    lum = s @ YCC[0]
+    lm = float(np.median(lum))
+    st = float(np.interp(lm, t['xs'], t['sig']))
+    if not st > 0:
+        return s
+    p_add = st * st * t['psd'].astype(np.float64)
+    if r is not None:
+        sr = float(np.interp(lm, r['xs'], r['sig']))
+        p_add = np.maximum(p_add - sr * sr * r['psd'] * _disc_otf(d, r['psd'].shape[1])[None], 0)
+    n = np.stack([_shape(noise['white'][..., c], p_add[c]) for c in range(3)], -1)
+    n *= (np.interp(lum, t['xs'], t['sig']) / st)[..., None]
+    return s + n @ YCC_INV.T
 
 
 # ---- patterns ----

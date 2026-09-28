@@ -2294,7 +2294,7 @@ function setupCull() {
 // folder (automatic, or the frame chosen with Shift+R) or a procedural pattern, blurred on the server by a disc of
 // each grade's size. Swatches are shown at 100 %: one PNG pixel per screen pixel (CSS size = PNG size / dpr). The
 // panel also gives the focus miss each grade means for this frame's focal length, f-number and focus distance.
-const BS = { on: store.get('bscale', false), key: '', data: null, t: 0, tok: 0 };
+const BS = { on: store.get('bscale', false), key: '', data: null, t: 0, tok: 0, noise: '' };
 function bsSize() {
   const dpr = window.devicePixelRatio || 1;
   return Math.max(56, Math.min(192, Math.round(Math.min(innerWidth * 0.06, innerHeight * 0.115) * dpr / 8) * 8));
@@ -2498,7 +2498,7 @@ function bsUpdate(force) {
   BS.t = setTimeout(async () => {
     try {
       const d = await getJSON(`/api/scale?p=${encodeURIComponent(p)}&s=${s}&blind=${blind}`);
-      if (tok === BS.tok) { BS.data = d; bsRender(); }
+      if (tok === BS.tok) { BS.data = d; if (d.noise) BS.noise = d.noise; bsRender(); }
     } catch (e) { if (tok === BS.tok) { BS.data = { error: e.message }; bsRender(); } }
   }, force ? 0 : 150);
 }
@@ -2521,6 +2521,14 @@ async function bsUseThis() {
 }
 async function bsAuto() {
   try { await bsPost('/api/scale/ref', { d: S.dir, p: '', cur: bsPath() }); bsUpdate(true); } catch (e) { toast('not saved: ' + e.message, true); }
+}
+// Settings, Reference noise: the swatches carry the noise of the frame on screen (matched) or not (clean)
+async function bsNoise(v) {
+  try {
+    if (v) { await bsPost('/api/scale/config', { noise: v }); BS.noise = v; BS.key = ''; bsUpdate(true); }
+    else BS.noise = (await getJSON('/api/scale/config')).noise || 'matched';
+  } catch (e) { toast('reference noise: ' + e.message, true); }
+  setRender();
 }
 async function bsSource(v) {
   try {
@@ -3214,6 +3222,9 @@ function setRender() {
   b += '<h4>Rating</h4>';
   b += row('Focus bands', 'H', sw('data-set="scores"', S.showScores, 'Hide them to rate blind'), '');
   b += row('Rating mode', 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, '');
+  if (!BS.noise) { BS.noise = 'matched'; bsNoise(); }
+  const rn = 'Blur-scale swatches: Matched adds the noise of the frame on screen (its level, grain and brightness dependence) after the blur, so a blurred swatch looks as grainy as a real soft frame at the same ISO. Clean shows the blurred reference alone. Display only: no score changes. Saved in the viewer config';
+  b += row('Reference noise', '', `<span class="seg"><button data-bnoise="matched"${on(BS.noise === 'matched')}>Matched</button><button data-bnoise="clean"${on(BS.noise === 'clean')}>Clean</button></span>`, rn);
   b += row('Subject source', 'S', `<span class="seg">${SRCS.map(x => `<button data-src="${x}"${S.src === x ? ' class="on"' : srcOff(x) ? ' class="na"' : ''} title="${esc(srcTip(x))}">${SRC_NAME[x]}</button>`).join('')}</span>`, '');
   b += '<h4>Browser</h4>';
   const ts = store.get('tsize', 170);
@@ -3255,6 +3266,7 @@ function setupSettings() {
     if (d.set === 'scores') { toggleScores(); return setRender(); }
     if (d.rmode) { if (d.rmode !== S.rmode) setRating(d.rmode); return setRender(); }
     if (d.src) { if (d.src !== S.src) setRating(null, d.src); return setRender(); }
+    if (d.bnoise) return d.bnoise === BS.noise ? undefined : bsNoise(d.bnoise);
     if (d.parts) return switchParts(d.parts === '1');
     if (d.occ) return switchOcc(d.occ === '1');
     if (d.nn) return switchNN(d.nn === '1');

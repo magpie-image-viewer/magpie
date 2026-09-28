@@ -11,6 +11,7 @@ Some field data sets were rated by Claude agents acting as blind raters (stage 1
 | Screen-test AF research (bird-sim pages) | `AF-TESTS.md`, `AF-THEORIES.md`, `AF-FINDINGS.md`, `AF-VALIDATION.md`, `AF-BATCH13-*`, `AF-BATCH14-*`, `AF-BATCH15-*`, `AF-WOBBLE-*`, `AF-FABLE-REVIEW.md`, `CANON-AF-GUIDE-NOTES.md`, `AF-SPEEDUP.md` |
 | Park field test 1 | `FIELD-TEST-1.md`, `FIELD-PARK1-*`, `AF-FIELD-TOOLS.md` |
 | Sharpness measure | `SHARPNESS-AUDIT.md`, `SHARPNESS-V2.md`, `FIELD-SHARPNESS-GT.md` |
+| Blur-scale swatches | `SWATCH-NOISE.md` |
 | EVF frame rate | `FINDINGS.md` |
 | Handoffs | `HANDOFF.md`, `HANDOVER.md`, `VIEWER-HANDOFF.md` |
 | Design plans | `superpowers/specs/`, `superpowers/plans/` |
