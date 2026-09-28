@@ -1744,8 +1744,22 @@ function uiMenu() {
   }
   if (!UI.menu) m.classList.remove('open');
 }
+// one overlay at a time: Help (?), Settings (O), the copy dialog, the Filter panel and the ⋯ menu; opening one closes the others
+function overlayCloseOthers(except) {
+  if (except !== 'help') $('#help').classList.remove('open');
+  if (except !== 'settings' && $('#settings').classList.contains('open')) { $('#settings').classList.remove('open'); setRender(); }
+  if (except !== 'fpanel') $('#fpanel').classList.remove('open');
+  if (except !== 'tmore') $('#tmore').classList.remove('open');
+  if (except !== 'cull' && CU.open) cullClose();
+}
+function helpToggle(open) {
+  const h = $('#help'), o = open ?? !h.classList.contains('open');
+  if (o) overlayCloseOthers('help');
+  h.classList.toggle('open', o);
+}
 function uiMenuToggle(open) {
   const m = $('#tmore'), o = open ?? !m.classList.contains('open');
+  if (o) overlayCloseOthers('tmore');
   m.classList.toggle('open', o);
   if (o) { const r = $('#t-more').getBoundingClientRect(); m.style.top = (r.bottom + 2) + 'px'; m.style.left = Math.max(4, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 4)) + 'px'; }
 }
@@ -2554,6 +2568,7 @@ function cullDone(j, file, dir) {
 }
 async function cullOpen() {
   if (CU.open || !CU.file) return;
+  overlayCloseOthers('cull');
   Object.assign(CU, { open: true, busy: false, info: null, folders: [], sel: 0 });
   $('#cull').classList.add('open');
   $('#cull-title').textContent = `Copy ${CU.file} to folder`;
@@ -4210,8 +4225,9 @@ async function engChange(sel) {
   if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
 }
 function setOpen(open) {
-  const el = $('#settings');
-  el.classList.toggle('open', open ?? !el.classList.contains('open'));
+  const el = $('#settings'), o = open ?? !el.classList.contains('open');
+  if (o) overlayCloseOthers('settings');
+  el.classList.toggle('open', o);
   if (el.classList.contains('open')) enginesLoad();
   setRender();
 }
@@ -4350,11 +4366,11 @@ function setupUI() {
     b.blur();
     if (S.mode === 'browse') $('#grid').focus();
   });
-  $('#t-help').onclick = () => $('#help').classList.toggle('open');
+  $('#t-help').onclick = () => helpToggle();
   $('#help').onclick = () => $('#help').classList.remove('open');
   document.documentElement.style.setProperty('--tw', store.get('tsize', 170) + 'px');
   $('#fbtn').onclick = e => {
-    const p = $('#fpanel'); p.classList.toggle('open'); e.currentTarget.blur();
+    const p = $('#fpanel'); if (!p.classList.contains('open')) overlayCloseOthers('fpanel'); p.classList.toggle('open'); e.currentTarget.blur();
     p.style.left = Math.max(8, Math.min($('#fbtn').getBoundingClientRect().left, innerWidth - 528)) + 'px'; xfRender();
   };
   $('#fpanel').addEventListener('change', e => { const c = e.target; if (c.dataset.x) xfChange(c.dataset.x, c.dataset.k, c.checked); });
@@ -4394,7 +4410,7 @@ function onKey(e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   // letter keys by Shift only, so Caps Lock does not turn b into Shift+B or disable f, z, x, …
   const k = /^[a-z]$/i.test(e.key) ? (e.shiftKey ? e.key.toUpperCase() : e.key.toLowerCase()) : e.key;
-  if (k === '?') { $('#help').classList.toggle('open'); return e.preventDefault(); }
+  if (k === '?') { helpToggle(); return e.preventDefault(); }
   if ($('#help').classList.contains('open') && k === 'Escape') { $('#help').classList.remove('open'); return; }
   if ($('#settings').classList.contains('open') && k === 'Escape') { setOpen(false); return; }
   if (k === 'o') { setOpen(); return e.preventDefault(); }
