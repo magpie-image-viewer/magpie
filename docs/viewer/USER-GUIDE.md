@@ -555,7 +555,7 @@ Frames in the *disagree* filter and frames tagged 6 (wrong part) are the most va
 
 ## The blur-scale panel
 
-Press R (or Shift+R) to show the panel, R again or *×* to hide it. The setting is remembered. The panel sits next to the left column in browse mode and left of the AF panel in viewer mode. It always fits the window, without scroll bars.
+Press R (or Shift+R) to show the panel, R again or *×* to hide it. The setting is remembered. The panel shows in viewer mode, left of the AF panel; on the overview grid it is hidden and comes back when you open a frame. It always fits the window, without scroll bars.
 
 ![The blur-scale panel in viewer mode](img/blur-scale.png)
 

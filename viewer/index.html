@@ -2504,13 +2504,13 @@ function tkPanel(fr, sc) {
 function bsPath() { const fr = curFrame(); return fr && fr.file && S.dir ? S.dir + '/' + fr.file : null; }
 function bsPlace() {
   const el = $('#bscale');
-  el.classList.toggle('on', BS.on && !!BS.data);
+  el.classList.toggle('on', BS.on && !!BS.data && S.mode === 'view');   // hidden on the overview grid, back in the viewer
   el.classList.toggle('view', S.mode === 'view');
   el.classList.toggle('wide', S.mode === 'view' && $('#viewer').classList.contains('noinfo'));
 }
 function bsUpdate(force) {
   bsPlace();
-  if (!BS.on) return;
+  if (!BS.on || S.mode !== 'view') return;
   const p = bsPath(), s = bsSize(), blind = scoresOn() ? 0 : 1;
   if (!p) { BS.data = null; BS.key = ''; return bsPlace(); }
   const key = [p, s, blind].join('|');
@@ -2525,7 +2525,11 @@ function bsUpdate(force) {
     } catch (e) { if (tok === BS.tok) { BS.data = { error: e.message }; bsRender(); } }
   }, force ? 0 : 150);
 }
-function bsToggle() { BS.on = !BS.on; store.set('bscale', BS.on); BS.key = ''; if (!BS.on) bsPlace(); else bsUpdate(true); }
+function bsToggle() {
+  BS.on = !BS.on; store.set('bscale', BS.on); BS.key = '';
+  if (!BS.on) bsPlace(); else bsUpdate(true);
+  if (S.mode !== 'view') toast(BS.on ? 'blur-scale panel on: it shows when you open a frame' : 'blur-scale panel off');
+}
 async function bsPost(url, body) {
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
