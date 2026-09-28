@@ -95,7 +95,7 @@ FROZEN_GROW = 2.5          # no motion (frozen / held box, no previous box): wid
 CONF_MIN = 0.20            # lowest detector confidence kept
 NMS_IOU = 0.5
 REFINE_GROW = 0.15         # segmentation: second pass on the picked bird grown by this share per side
-MODEL_V = 's2' if CLASSES != (BIRD,) else 's1'   # bump when the search or the detector changes
+MODEL_V = 's3' if CLASSES != (BIRD,) else 's1'   # bump when the search or the detector changes (s3: NMS per class, segment_box prefers the seed class; a bird-only model is unchanged)
 
 # models that need no version tag: the default and fast mode's own CPU model (af_field.FAST_CPU_MODEL); any
 # other R52_SUBJECT_MODEL file (the viewer's Detector model setting) gives the subject features and the
@@ -292,7 +292,9 @@ def detect(rgb, long_=None, first=False):
     s, cls = sc[m], np.asarray(CLASSES)[ci[m]]
     coef = out[84:84 + 32, m].T if proto is not None else None
     res = []
-    for i in _nms(bi, s, NMS_IOU):
+    # suppress only within a class (standard YOLO): boxes of different classes are moved apart by a class offset
+    off = (cls.astype(np.float64) * (float(bi.max() - bi.min()) + 1.0))[:, None]
+    for i in _nms(bi + off, s, NMS_IOU):
         b = bi[i]
         d = dict(box=(float(max(0, b[0] / k)), float(max(0, b[1] / k)), float(min(w0, b[2] / k)), float(min(h0, b[3] / k))),
                  conf=float(s[i]), cls=int(cls[i]), mask=None)
@@ -368,11 +370,12 @@ SEG_GROW = 0.25            # segment_box: crop the tracked box grown by this sha
 SEG_IOU = 0.30             # segment_box: least overlap of the picked detection with the tracked box
 
 
-def segment_box(jpg, box, W, H):
+def segment_box(jpg, box, W, H, cls=None):
     """the subject inside a tracked box: the model's best detection on a tight crop around the box (as the refine
     pass of find_subject) -> dict(box, conf, cls, mask) or None (no session, no overlapping detection). The pick
     is the detection with the most overlap with the box (at least SEG_IOU), the more confident one on a tie; mask
-    is None with a detection-only model."""
+    is None with a detection-only model. cls: the tracked subject's COCO class id; the detections of that class
+    win over the other classes (a cat on a car hood keeps the cat), any class when none of them overlaps the box."""
     if session() is None or box is None:
         return None
     x0, y0, x1, y1 = box
@@ -383,6 +386,9 @@ def segment_box(jpg, box, W, H):
     dets = [d for d in _run_region(jpg, R, REFINE_LONG) if _iou(d['box'], box) >= SEG_IOU]
     if not dets:
         return None
+    if cls is not None:
+        same = [d for d in dets if d.get('cls') == int(cls)]
+        dets = same or dets
     r = max(dets, key=lambda d: (round(_iou(d['box'], box), 2), d['conf']))
     return dict(box=tuple(int(round(v)) for v in r['box']), conf=float(r['conf']), cls=r.get('cls'), mask=r['mask'])
 

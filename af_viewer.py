@@ -1846,7 +1846,7 @@ def tracked_remeasure(d, key):
             TRACKED_JOBS[(d, key)] = 'failed: the selection used the neural networks, which are off now'
             return
         paths = [os.path.join(d, n) for n in names]
-        res = [dict(box=e[5], how=e[4]) for e in ov['frames'].values()]
+        res = [dict(box=e[5], how=e[4], cls=_ent_subj(e).get('cls')) for e in ov['frames'].values()]
         seed = ov.get('seed_file')
         seed_i = names.index(seed) if seed in names else 0
         tk = ('remeasure', tuple(sig(x) for x in paths), tuple(tuple(r['box'] or ()) for r in res), nn,
@@ -1990,7 +1990,8 @@ def tracked_overlay(out, burst, fmap):
             p = f.get('p')
             b = f.get('band') or 'nodata'
         subj = None if f.get('box') is None else dict(src=f.get('src') or 'box', mask=f.get('subj_mask') or '',
-                                                      box=f.get('subj_box'), conf=f.get('subj_conf'))
+                                                      box=f.get('subj_box'), conf=f.get('subj_conf'),
+                                                      cls=f.get('subj_cls'))
         frames[f['file']] = [p, b, rank.get(f['file']), len(ok), f.get('how'), f.get('box'), f.get('af_band'),
                              f.get('af_p'), subj]
         cnt['sharp'] += b == 'sharp'
@@ -2018,23 +2019,24 @@ def selected_frame(p, auto=True):
     return (ent, ov) if ent and ent[5] is not None else (None, None)
 
 
-def track_subject(jpg, W, H, box, iso):
+def track_subject(jpg, W, H, box, iso, cls=None):
     """the subject inside a tracked box, measured as the Subject mode does: the network's mask on a tight crop
     around box (subject.segment_box), the Subject-mode features on it (frame.subject_sources) and their
     Subject Score (cppmodel.classify_subject) -> dict(src, p, band, mask, sbox, conf). src: 'mask' (a mask was
     found and gave a band), 'box' (no network, no detection in the box, or a detection without a mask: the
-    frame keeps the box measurement, p and band None)"""
+    frame keeps the box measurement, p and band None). cls: the selected subject's COCO class (None: unknown),
+    passed to subject.segment_box; the reply carries the class of the detection used"""
     if not subject.available():
         return dict(src='box')
     with SEG_LOCK:
-        seg = subject.segment_box(jpg, box, W, H)
+        seg = subject.segment_box(jpg, box, W, H, cls)
     if seg is None or seg.get('mask') is None:
         return dict(src='box')
     cols = frame.subject_sources(jpg, box, seg, W, H, iso)
     p, band = cppmodel.classify_subject(cols, 'yolo')
     if band not in SUBJ_BANDS:
-        return dict(src='box', why=band, mask=cols['masks']['yolo'], sbox=list(seg['box']), conf=seg['conf'])
-    return dict(src='mask', p=p, band=band, mask=cols['masks']['yolo'], sbox=list(seg['box']), conf=seg['conf'])
+        return dict(src='box', why=band, mask=cols['masks']['yolo'], sbox=list(seg['box']), conf=seg['conf'], cls=seg.get('cls'))
+    return dict(src='mask', p=p, band=band, mask=cols['masks']['yolo'], sbox=list(seg['box']), conf=seg['conf'], cls=seg.get('cls'))
 
 
 def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, res=None):
@@ -2059,6 +2061,8 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
     ent = TRACKS.get(key, run)
     t1 = time.perf_counter()
 
+    scls = next((c for c in [ent['res'][seed_i].get('cls')] + [r.get('cls') for r in ent['res']] if c is not None), None)
+
     def meas(i):                                # one frame's measurement; errors become the frame's error
         fr = fmap.get(names[i]) or {}
         try:
@@ -2067,7 +2071,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
             m = track.measure(paths[i], jpg, fr, box_i, fr.get('floor'))
             if nn and 'error' not in m:
                 try:
-                    m['subj'] = track_subject(jpg, W, H, box_i, float(fr.get('iso') or math.nan))
+                    m['subj'] = track_subject(jpg, W, H, box_i, float(fr.get('iso') or math.nan), scls)
                 except Exception as e:      # the box measurement still stands
                     m['subj'] = dict(src='box', why=f'{type(e).__name__}: {e}')
             return m
@@ -2102,7 +2106,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
         rows.append(dict(file=n, box=r['box'], how=r['how'], ncc=r.get('ncc'), nano=r.get('nano'), conf=r.get('conf'),
                          p=sj['p'] if onmask else m.get('p'), band=sj['band'] if onmask else m.get('band'),
                          src='mask' if onmask else 'box', box_p=m.get('p'), box_band=m.get('band'),
-                         subj_mask=sj.get('mask'), subj_box=sj.get('sbox'), subj_conf=sj.get('conf'),
+                         subj_mask=sj.get('mask'), subj_box=sj.get('sbox'), subj_conf=sj.get('conf'), subj_cls=sj.get('cls'),
                          lib_p=m.get('lib_p'), lib_band=m.get('lib_band'),
                          model=m.get('model'), error=m.get('error'), af_box=af, af_p=fr.get('mg_p'),
                          af_band=fr.get('band'), af_on_subject=ov,
@@ -2596,7 +2600,8 @@ class H(BaseHTTPRequestHandler):
             key = ('autoseed', sig(sp), tuple(box), nn, track.VERSION, subject.MODEL_V, cppmodel.MODEL_V)
             with TRACK_LOCK:
                 r = track_burst(track, key, [sp], [sname], 0, box, nn, fmap, 'classic',
-                                res=[dict(box=[float(v) for v in box], how='seed')])
+                                res=[dict(box=[float(v) for v in box], how='seed',
+                                         cls=subject.COCO.index(pick['cls']) if pick.get('cls') in subject.COCO else None)])
             out['seed'] = r['frames'][0]            # keeps subj_mask: the page draws the mask at once
         except Exception as e:                      # the burst track still runs from the pick
             traceback.print_exc()
