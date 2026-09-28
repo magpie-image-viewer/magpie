@@ -422,6 +422,8 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>V</td><td>library view: the crop the library analysed, its layers and why it scored as it did</td></tr>
     <tr><td>H</td><td>hide / show the focus bands</td></tr>
     <tr><td>T / Shift+T</td><td>burst tracker: mark the subject (drag a box or click a numbered candidate) and follow it through the burst, with the sharpness of the tracked box on every frame / clear the track. Display only</td></tr>
+    <tr><td>K</td><td>burst tracker to use: automatic (Detector Tracker with neural networks on, else Template Tracker) → Detector Tracker → Template Tracker → Crawl Tracker</td></tr>
+    <tr><td>U / Shift+U</td><td>apply the burst track to its burst: the burst's bands, P(sharp) and best-of-burst ranking come from the tracked subject instead of the AF box (marked T; the stored results stay as they are) / undo it for the frame's burst</td></tr>
     <tr><td>G</td><td>focus map: the library's p of every 512 px chunk of the whole frame (red soft, green sharp; white frame: the sharpest chunk). Takes about 0.3 s per frame with the library</td></tr>
     <tr><td>M / S</td><td>rating mode; subject source (outline in orange / cyan / green; in Subject mode the rejected tiles hatched red)</td></tr>
     <tr><td>click</td><td>punch in to 100 % at the click point; click again to fit</td></tr>
@@ -625,12 +627,20 @@ const modeName = () => MODE_NAME[S.rmode] + ' · ' + SRC_NAME[S.src];
 function srcOff(x) { const s = S.srcs && S.srcs[x]; return !!(s && s.state === 'off' && !(s.done > 0)); }
 // the source in use: the remembered one, or the first that runs in this viewer
 function pickSrc() { S.src = !srcOff(S.srcPref) ? S.srcPref : ['yolo', 'camera', 'hybrid'].find(x => !srcOff(x)) || S.srcPref; }
+// an applied burst track (U, POST /api/track/apply, GET /api/tracked): the burst's bands, P(sharp) and ranking
+// from the tracked subject replace the projected key's in every mode, until Shift+U; f._trk marks such a frame
+const TA = { dir: '', b: {} };
+const taBurst = b => TA.dir === S.dir && b !== undefined && b !== null ? TA.b[String(b)] || null : null;
+const taOf = f => { const o = f && taBurst(f.burst); return o && o.frames ? o.frames[f.file] || null : null; };
 function projectFrame(f) {
   if (!f || !f.bands) return;
   if (!f._o) f._o = { band: f.band, fa_p: f.fa_p, rank: f.rank, n_ranked: f.n_ranked };
   const v = shippedKey(f) ? null : f.bands[bandKey(f)];
   if (!v || f._o.band === 'lost') Object.assign(f, f._o);
   else { f.fa_p = v[0]; f.band = v[1]; f.rank = v[2]; f.n_ranked = v[3]; }
+  const t = taOf(f);
+  f._trk = !!t;
+  if (t) { f.fa_p = t[0]; f.band = t[1]; f.rank = t[2]; f.n_ranked = t[3]; }
 }
 function projectBurst(b) {
   if (!b || !b.bands) return;
@@ -639,6 +649,9 @@ function projectBurst(b) {
   const v = bk === 'box.yolo' ? null : b.bands[bk];
   if (!v) Object.assign(b, b._o);
   else Object.assign(b, { best: v.best, band_sharp: v.sharp, band_likely: v.likely, band_wrong: v.wrong });
+  const t = taBurst(b.burst);
+  b._trk = !!t;
+  if (t) Object.assign(b, { best: t.best, band_sharp: t.sharp, band_likely: t.likely, band_wrong: t.wrong });
 }
 function projectAll() { for (const f of S.frames.values()) projectFrame(f); for (const b of S.bursts.values()) projectBurst(b); }
 function srcTip(x) {
@@ -808,10 +821,12 @@ async function openDir(d, selFile) {
   $('#t-scores').classList.toggle('on', S.showScores);
   store.set('dir', d);
   document.querySelectorAll('.dir').forEach(e => e.classList.toggle('cur', S.dirs[+e.dataset.k]?.path === d));
-  const [r, rt, cu] = await Promise.all([getJSON('/api/folder?d=' + encodeURIComponent(d)),
+  const [r, rt, cu, ta] = await Promise.all([getJSON('/api/folder?d=' + encodeURIComponent(d)),
     getJSON('/api/ratings?d=' + encodeURIComponent(d)).catch(() => ({})),
-    getJSON('/api/culls?d=' + encodeURIComponent(d)).catch(() => ({}))]);
+    getJSON('/api/culls?d=' + encodeURIComponent(d)).catch(() => ({})),
+    getJSON('/api/tracked?d=' + encodeURIComponent(d)).catch(() => ({}))]);
   if (S.dir !== d) return;
+  TA.dir = d; TA.b = (ta && ta.bursts) || {};
   S.rates = new Map(RT.on ? Object.entries(rt) : []);
   S.culls = new Map(Object.entries(cu.files || {}));
   S.files = r.files;
@@ -1127,7 +1142,7 @@ function cellHTML(fr, k) {
   const col = sc && f.band ? VCOL[f.band] : '#ffffff';
   if (S.ov.box && box) over += place(box, 'box', col);
   if (S.ov.pts) for (const p of pts) over += place(p, 'pt', '#ffffff');
-  const badge = sc && VSHORT[f.band] ? `<div class="badge" style="color:${VCOL[f.band]}" title="p_sharp ${fmt(f.fa_p, 2)}">${VSHORT[f.band]}</div>` : '';
+  const badge = sc && VSHORT[f.band] ? `<div class="badge" style="color:${VCOL[f.band]}" title="p_sharp ${fmt(f.fa_p, 2)}${f._trk ? ' · from the applied burst track (Shift+U undoes)' : ''}">${VSHORT[f.band]}${f._trk ? ' <span style="color:' + TK_COL + '">T</span>' : ''}</div>` : '';
   const mr = myRate(f), ro = rateOf(f), ur = mr ? `<div class="ur rc" title="your rating: ${esc(ro.label)}">${ro.html}</div>` : '';
   const star = starOf(f) ? `<div class="star">${starOf(f)}</div>` : '';
   const fz = f.frozen === 1 ? '<div class="fz">frozen</div>' : f.error ? `<div class="fz" title="${esc(f.note || f.error)}">${f.hdr ? 'HDR' : f.note ? 'n/a' : 'error'}</div>` : '';
@@ -1520,8 +1535,11 @@ function scoreBlock(fr, big) {
   if (!S.frames.has(fr.file)) return `<p class="note">${S.state === 'running' ? 'Not analysed yet: the analysis is running.' : 'No analysis data.'}</p>${rb}`;
   if (!scoresOn()) return `<div class="note">Focus bands hidden (H or toolbar → Scores)${RT.on ? ': your ratings are recorded as blind' : ''}.</div>${rb}`;
   const v = bandOf(fr), sub = bandKey(fr).startsWith('sub.'), has = (fr.sources || []).includes(S.src);
-  let lines = [`<div><span class="chip" style="background:${VCOL[v]}">${esc(VNAME[v] || v)}</span> <span class="note" title="Rating mode and subject source (M, S)">${esc(modeName())}</span></div>`];
-  if (fin(fr.fa_p)) lines.push(`<div>p<sub>sharp</sub> <b>${fmt(fr.fa_p, 2)}</b>${mergedTag(fr)}</div>`);
+  const ta = fr._trk ? taBurst(fr.burst) : null;
+  const how = ta ? `<span class="note" style="color:${TK_COL}" title="The applied burst track replaces this burst's bands in every mode (Shift+U undoes)">tracked · ${esc(TK_NAME[ta.tracker] || ta.tracker)}</span>`
+    : `<span class="note" title="Rating mode and subject source (M, S)">${esc(modeName())}</span>`;
+  let lines = [`<div><span class="chip" style="background:${VCOL[v]}">${esc(VNAME[v] || v)}</span> ${how}</div>`];
+  if (fin(fr.fa_p)) lines.push(`<div>p<sub>sharp</sub> <b>${fmt(fr.fa_p, 2)}</b>${ta ? ' <span class="note">tracked box</span>' : mergedTag(fr)}</div>`);
   if (fin(fr.rank) && fr.n_ranked >= 2) lines.push(`<div>${starOf(fr) || '#'} rank <b>${fr.rank}</b> of ${fr.n_ranked} in burst</div>`);
   if (big && fr.bands && fr.af_mode === 'single') {   // both modes' bands of the active source, and the box offset
     const bb = fr.bands['box.' + S.src], sb = fr.bands['sub.' + S.src];
@@ -1548,7 +1566,7 @@ function scoreBlock(fr, big) {
   else if (v === 'nodata' && fr.af_mode === 'single') warn = '<div class="note">Box too small, or the noise level could not be measured.</div>';
   else if (fr.af_mode === 'multi') warn = '<div class="note">No subject box (camera lost the subject): no focus rating.</div>';
   else if (fr.af_mode === 'none') warn = `<div class="note">${esc(fr.af_note || 'No AF data: no focus rating.')}</div>`;
-  if (!sub && fr.af_mode === 'single' && !has && !srcOff(S.src) && S.det && (S.det.state === 'running' || S.det.state === 'waiting'))
+  if (!ta && !sub && fr.af_mode === 'single' && !has && !srcOff(S.src) && S.det && (S.det.state === 'running' || S.det.state === 'waiting'))
     warn += `<div class="note">Provisional: box-only band, ${esc(SRC_NAME[S.src])} has not reached this frame yet.</div>`;
   const dis = srcDisagree(fr);
   if (dis) warn += `<div class="note">The sources disagree here (${esc(dis)}).</div>`;
@@ -2388,8 +2406,50 @@ function fmHud(fr) {
 // the subject or click a candidate. The server tracks forward and backward through the burst (the combined
 // tracker with neural networks on, the classic one with them off) and measures the tracked box on every frame.
 // The tracked box is drawn on each frame of the burst, its result sits next to the AF-box band. Shift+T clears.
-const TK = { sel: false, file: '', cands: null, candErr: '', drag: null, res: null, map: new Map(), dir: '', busy: false, err: '', tok: 0 };
+const TK = { sel: false, file: '', cands: null, candErr: '', drag: null, res: null, map: new Map(), dir: '', busy: false, err: '', tok: 0, box: null,
+  kind: store.get('tracker', '') };
 const TK_COL = '#ff4fd8';
+const TK_NAME = { combined: 'Detector Tracker', classic: 'Template Tracker', crawl: 'Crawl Tracker' };
+const TK_KINDS = ['', 'combined', 'classic', 'crawl'];
+function tkKind() {
+  TK.kind = TK_KINDS[(TK_KINDS.indexOf(TK.kind) + 1) % TK_KINDS.length];
+  store.set('tracker', TK.kind);
+  toast(`Burst tracker: ${TK.kind ? TK_NAME[TK.kind] : 'automatic (Detector Tracker with neural networks on, else Template Tracker)'}. T starts a track.`);
+  render();
+}
+async function tkApply() {
+  // U: the shown track's band overlay replaces its burst's bands (server: tracked.json; the rows stay as they are)
+  const fr = curFrame();
+  if (!TK.res || TK.dir !== S.dir || !TK.box) { toast('No burst track to apply: T starts one.', true); return; }
+  let st, j;
+  try { [st, j] = await postJSON('/api/track/apply', { p: S.dir + '/' + TK.res.file, box: TK.box, tracker: TK.res.tracker }); }
+  catch (e) { st = 0; j = { error: e.message }; }
+  if (st !== 200 || !j || j.error || !j.applied) { toast('apply: ' + ((j && j.error) || 'HTTP ' + st), true); return; }
+  TA.dir = S.dir; TA.b[String(j.applied.burst)] = j.applied;
+  taRefresh(j.applied.burst);
+  const a = j.applied, n = Object.values(a.frames).filter(v => v[1] !== v[6]).length;
+  toast(`Applied the ${TK_NAME[a.tracker] || a.tracker} track to its burst: ${n} of ${Object.keys(a.frames).length} frames change band. Shift+U undoes.`);
+  if (fr) afPanel(fr);
+}
+async function tkUndo() {
+  const fr = curFrame();
+  if (!fr || !taBurst(fr.burst)) { toast('No applied track in this burst.'); return; }
+  let st, j;
+  try { [st, j] = await postJSON('/api/track/undo', { d: S.dir, burst: fr.burst }); }
+  catch (e) { st = 0; j = { error: e.message }; }
+  if (st !== 200 || !j || j.error) { toast('undo: ' + ((j && j.error) || 'HTTP ' + st), true); return; }
+  delete TA.b[String(fr.burst)];
+  taRefresh(fr.burst);
+  toast('The burst shows its own bands again.');
+  afPanel(fr);
+}
+function taRefresh(burst) {
+  const ch = new Set();
+  for (const f of S.frames.values()) if (String(f.burst) === String(burst)) ch.add(f.file);
+  projectAll();
+  S.view = S.filter !== 'all' ? S.list.filter(passes) : S.list.slice();
+  patchGrid(ch); render();
+}
 function tkStart() {
   if (S.mode !== 'view') { if (S.sel < 0) select(0, true); openViewer(); }
   TK.sel = true; TK.file = ''; TK.drag = null;
@@ -2428,9 +2488,10 @@ function tkPick(d) {
 async function tkRun(fr, box) {
   const tok = ++TK.tok;
   TK.sel = false; TK.drag = null; TK.cands = null; TK.res = null; TK.map.clear(); TK.busy = true; TK.err = ''; TK.dir = S.dir;
+  TK.box = box.map(v => Math.round(v));
   render();
   let st, j;
-  try { [st, j] = await postJSON('/api/track', { p: S.dir + '/' + fr.file, box: box.map(v => Math.round(v)) }); }
+  try { [st, j] = await postJSON('/api/track', Object.assign({ p: S.dir + '/' + fr.file, box: TK.box }, TK.kind ? { tracker: TK.kind } : {})); }
   catch (e) { st = 0; j = { error: e.message }; }
   if (tok !== TK.tok) return;
   TK.busy = false;
@@ -2438,7 +2499,7 @@ async function tkRun(fr, box) {
   TK.res = j;
   for (const f of j.frames || []) TK.map.set(f.file, f);
   const ms = j.ms || {};
-  toast(`Tracked ${(j.frames || []).length} frames (${j.tracker}) in ${(((ms.track || 0) + (ms.measure || 0)) / 1000).toFixed(1)} s.`);
+  toast(`Tracked ${(j.frames || []).length} frames (${TK_NAME[j.tracker] || j.tracker}) in ${(((ms.track || 0) + (ms.measure || 0)) / 1000).toFixed(1)} s.${j.note ? ' ' + j.note + '.' : ''} U applies it to the burst.`);
   render(); afPanel(curFrame());
 }
 function tkOf(fr) { return fr && TK.res && TK.dir === S.dir ? TK.map.get(fr.file) || null : null; }
@@ -2488,21 +2549,26 @@ function tkHud(fr) {
   if (TK.sel) return `  ·  ${c}track: drag a box or click a candidate${TK.cands ? ` (${TK.cands.length} candidates)` : ' …'}${TK.candErr ? ' · ' + esc(TK.candErr) : ''}, Esc cancels</span>`;
   if (TK.busy) return `  ·  ${c}tracking the burst …</span>`;
   if (TK.err) return `  ·  <span style="color:#f88">track: ${esc(TK.err)}</span>`;
+  const ap = fr && taBurst(fr.burst);
+  if (ap && (!TK.res || !tkOf(fr))) return `  ·  ${c}bands from the applied ${esc(TK_NAME[ap.tracker] || ap.tracker)} track (Shift+U undoes)</span>`;
   if (!TK.res) return '';
   const t = tkOf(fr);
   if (!t) return `  ·  ${c}track: not in this burst</span>`;
   if (!t.box) return `  ·  ${c}track: ${tkGone(t)}, no band</span>`;
-  if (!scoresOn()) return `  ·  ${c}track (${esc(TK.res.tracker)}, ${esc(t.how)})</span>`;
+  if (!scoresOn()) return `  ·  ${c}track (${esc(TK.res.tracker)}, ${esc(t.how)})${ap ? ', applied' : ''}</span>`;
   const n = v => fin(v) ? (+v).toFixed(2) : '–';
-  return `  ·  ${c}track (${esc(TK.res.tracker)}, ${esc(t.how)}): ${esc(VSHORT[t.band] || t.band || '–')} ${n(t.p)} (library ${n(t.lib_p)})</span>` +
+  return `  ·  ${c}track (${esc(TK.res.tracker)}, ${esc(t.how)}${ap ? ', applied' : ''}): ${esc(VSHORT[t.band] || t.band || '–')} ${n(t.p)} (library ${n(t.lib_p)})</span>` +
     ` · AF box ${esc(VSHORT[t.af_band] || t.af_band || '–')} ${n(t.af_p)}${fin(t.af_on_subject) ? `, ${Math.round(100 * t.af_on_subject)} % on the subject` : ''}`;
 }
 function tkPanel(fr, sc) {
-  const t = tkOf(fr);
-  if (!t) return '';
+  const t = tkOf(fr), ap = fr && taBurst(fr.burst), av = taOf(fr);
+  const apRow = ap ? ['Applied to the burst', `${esc(TK_NAME[ap.tracker] || ap.tracker)} track from ${esc(ap.seed_file || '?')}, ${esc(ap.time || '')}` +
+    (sc && av ? ` · this frame ${esc(VSHORT[av[1]] || VNAME[av[1]] || av[1])}${fin(av[0]) ? ' ' + fmt(av[0], 3) : ''}${fin(av[2]) ? `, rank ${av[2]} of ${av[3]}` : ''} (AF box ${esc(VSHORT[av[6]] || av[6] || '–')})` : '') + ' · Shift+U undoes'] : null;
+  if (!t) return ap ? '<h4>Burst track</h4>' + kv([apRow]) : '';
   const n = v => fmt(v, 3);
   return '<h4>Burst track</h4>' + kv([
-    ['Tracker', `${esc({ combined: 'Detector Tracker', classic: 'Template Tracker' }[TK.res.tracker] || TK.res.tracker)} · ${esc(t.how)}${fin(t.ncc) ? ` · NCC ${fmt(t.ncc, 2)}` : ''}${fin(t.conf) ? ` · detector ${fmt(t.conf, 2)}` : ''} · seed ${esc(TK.res.file)}`],
+    apRow,
+    ['Tracker', `${esc(TK_NAME[TK.res.tracker] || TK.res.tracker)} · ${esc(t.how)}${fin(t.ncc) ? ` · NCC ${fmt(t.ncc, 2)}` : ''}${fin(t.conf) ? ` · detector ${fmt(t.conf, 2)}` : ''} · seed ${esc(TK.res.file)}`],
     ['Tracked box', t.box ? t.box.map(v => Math.round(v)).join(', ') : `none: ${tkGone(t)}`],
     sc ? ['Tracked box band', t.band ? `${esc(VNAME[t.band] || t.band)} · P(sharp) ${n(t.p)}${t.model ? ` (${t.model === 'main' ? 'JPEG + RAW' : 'JPEG only'})` : ''}` : (t.error ? esc(t.error) : '–')] : null,
     sc ? ['Detail Contrast · library p', `${n(t.lib_p)}${t.lib_band ? ' · ' + esc(VSHORT[t.lib_band] || t.lib_band) : ''}`] : null,
@@ -3552,6 +3618,7 @@ function onKey(e) {
     '1': () => rateGrade('sharp'), '2': () => rateGrade('slight'), '3': () => rateGrade('soft'), '4': () => rateGrade('verysoft'),
     '5': () => rateTag('motion'), '6': () => rateTag('wrongpart'), '7': () => rateTag('nosubject'),
     r: bsToggle, R: bsUseThis, v: lvToggle, e: exifCycle, g: fmToggle, t: tkStart, T: tkClear,
+    k: tkKind, u: tkApply, U: tkUndo,
     m: () => setRating(S.rmode === 'sub' ? 'box' : 'sub'), s: cycleSrc,
     Delete: rateClear,
     c: () => cullKeyC(e), C: () => cullKeyC(e),

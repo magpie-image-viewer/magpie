@@ -191,6 +191,7 @@ CULL_RECENT = 20                        # copy folders kept in the C dialog's li
 
 # background detector pass: results are appended to this journal (JSON lines, last line per cache key wins)
 JOURNAL_PATH = os.path.join(CACHE_DIR, 'subject.jsonl')
+TRACKED_PATH = os.path.join(CACHE_DIR, 'tracked.json')   # burst tracks applied to their bursts (POST /api/track/apply)
 SCORE_EVERY = 2.0                       # s between burst re-scorings of a folder while its frames change
 SCORE_DUTY = 4.0                        # during pass B, wait at least this many times the last scoring's duration
 SAVE_EVERY = 60.0                       # s between cache saves during a long box-only pass
@@ -210,13 +211,14 @@ RATE_COLS += [c for c in RATE_COLS_SUBJECT if c not in RATE_COLS]
 
 def set_state_dir(d):
     """put the viewer's own files (cache, detector journal, config, culls, default ratings) in folder d"""
-    global CACHE_DIR, CACHE_PATH, RATINGS_PATH, CONFIG_PATH, CULLS_PATH, JOURNAL_PATH
+    global CACHE_DIR, CACHE_PATH, RATINGS_PATH, CONFIG_PATH, CULLS_PATH, JOURNAL_PATH, TRACKED_PATH
     CACHE_DIR = os.path.abspath(d)
     CACHE_PATH = os.path.join(CACHE_DIR, 'cache.json')
     RATINGS_PATH = os.path.join(CACHE_DIR, 'ratings_user.csv')
     CONFIG_PATH = os.path.join(CACHE_DIR, 'config.json')
     CULLS_PATH = os.path.join(CACHE_DIR, 'culls.csv')
     JOURNAL_PATH = os.path.join(CACHE_DIR, 'subject.jsonl')
+    TRACKED_PATH = os.path.join(CACHE_DIR, 'tracked.json')
 
 
 def sig(p):
@@ -2131,6 +2133,7 @@ LIBVIEW = libview.Cache()           # library-view results of the last few frame
 FOCUSMAPS = LRU(16)                 # whole-frame focus maps of the last frames (GET /api/focusmap; display only)
 TRACKS = LRU(8)                     # burst subject tracks and their measurements (POST /api/track; display only)
 TRACK_LOCK = threading.Lock()       # one track at a time (the detector session and the CPU are shared)
+TRACKED_LOCK = threading.Lock()     # tracked.json: the applied tracks
 TRACK_MEASURE_JOBS = max(1, min(8, (os.cpu_count() or 2) // 2))  # threads measuring a track's frames
 RAWFEAT = libview.Cache(64)         # the merged score's RAW features of the last frames (dict, or dict(error=why))
 
@@ -2161,7 +2164,66 @@ def track_clean(v):
     return v
 
 
-def track_burst(track, key, paths, names, seed_i, box, nn, fmap):
+def track_pick(track, want, nn):
+    """the tracker a track request runs: want ('combined', 'classic' or 'crawl') when it can run here, else the
+    default: combined with the neural networks on, classic with them off -> (tracker, note or '')"""
+    ok = track.trackers(nn)
+    dflt = 'combined' if nn else 'classic'
+    if not want:
+        return dflt, ''
+    if want in ok:
+        return want, ''
+    why = 'the neural networks are off' if want == 'combined' else 'the library has no sharp_crawl_at' \
+        if want == 'crawl' else 'unknown tracker'
+    return dflt, f'{want} cannot run ({why}): {dflt} ran instead'
+
+
+def tracked_load():
+    """tracked.json: {folder: {burst (str): applied track}}; a missing or broken file is empty"""
+    try:
+        with open(TRACKED_PATH, encoding='utf-8') as f:
+            t = json.load(f)
+        return t if isinstance(t, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def tracked_save(t):
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    tmp = TRACKED_PATH + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(t, f, indent=1)
+    os.replace(tmp, TRACKED_PATH)
+
+
+def tracked_overlay(out, burst):
+    """the band overlay of a track reply (track_burst) for its burst: every frame's P(sharp) and band of the
+    tracked box, ranked within the burst as the AF-box bands are ('wrongpart' below every other frame); a frame
+    without a tracked box (subject out of frame or lost) gets band 'nosubject' and no rank. The stored rows and
+    caches are not touched: the page shows the overlay in place of the burst's bands until it is undone"""
+    fr = out.get('frames') or []
+    key = lambda f: f['p'] - (f.get('band') == 'wrongpart')
+    ok = [f for f in fr if f.get('box') is not None and isinstance(f.get('p'), (int, float)) and math.isfinite(f['p'])]
+    order = sorted(ok, key=key, reverse=True)
+    rank = {f['file']: i + 1 for i, f in enumerate(order)}
+    frames, cnt = {}, dict(sharp=0, likely=0, wrong=0)
+    for f in fr:
+        if f.get('box') is None:
+            b, p = 'nosubject', None
+        else:
+            p = f.get('p')
+            b = f.get('band') or 'nodata'
+        frames[f['file']] = [p, b, rank.get(f['file']), len(ok), f.get('how'), f.get('box'), f.get('af_band'),
+                             f.get('af_p')]
+        cnt['sharp'] += b == 'sharp'
+        cnt['likely'] += b == 'likely'
+        cnt['wrong'] += b == 'wrongpart'
+    return dict(burst=burst, tracker=out.get('tracker'), version=out.get('version'), seed_file=out.get('file'),
+                seed=out.get('seed'), time=time.strftime('%Y-%m-%d %H:%M:%S'), frames=frames,
+                best=order[0]['file'] if order else None, **cnt)
+
+
+def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None):
     """POST /api/track's work: track.track over the burst's frames, then track.measure on every tracked box;
     -> the JSON reply (per frame: the tracked box and how it was found, its sharpness, the stored AF-box
     result, and how much of the AF box lies on the tracked subject). The track and each frame's measurement
@@ -2177,7 +2239,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap):
         return j, W, H
 
     def run():
-        res = track.track(read, len(paths), seed_i, box, nn=nn)
+        res = track.track(read, len(paths), seed_i, box, nn=nn, tracker=tracker)
         return dict(res=res, meas={}, ms=1e3 * (time.perf_counter() - t0))
     ent = TRACKS.get(key, run)
     t1 = time.perf_counter()
@@ -2219,7 +2281,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap):
                          iou_af=None if ov is None else track_iou(af, r['box'])))
     t2 = time.perf_counter()
     return track_clean(dict(file=names[seed_i], seed=[int(round(v)) for v in box], nn=nn,
-                            tracker='combined' if nn else 'classic', version=track.VERSION, frames=rows,
+                            tracker=tracker or ('combined' if nn else 'classic'), version=track.VERSION, frames=rows,
                             ms=dict(track=ent['ms'], measure=1e3 * (t2 - t1), n=len(paths))))
 
 
@@ -2326,6 +2388,12 @@ class H(BaseHTTPRequestHandler):
                 return self.get_focusmap(q)
             if u.path == '/api/trackcands':
                 return self.get_trackcands(q)
+            if u.path == '/api/tracked':
+                d = STORE.allowed(q.get('d'), want_dir=True)
+                if not d:
+                    return self.json(dict(error='not under a root'), 403)
+                with TRACKED_LOCK:
+                    return self.json(dict(dir=d, bursts=tracked_load().get(d) or {}))
             if u.path == '/api/ratetools':
                 return self.json(RATES.tools())
             if u.path == '/api/ratings':
@@ -2404,8 +2472,10 @@ class H(BaseHTTPRequestHandler):
                 return self.post_nn()
             if urlparse(self.path).path == '/api/ratetools':
                 return self.post_ratetools()
-            if urlparse(self.path).path == '/api/track':
-                return self.post_track()
+            if urlparse(self.path).path in ('/api/track', '/api/track/apply'):
+                return self.post_track(apply=urlparse(self.path).path == '/api/track/apply')
+            if urlparse(self.path).path == '/api/track/undo':
+                return self.post_track_undo()
             if urlparse(self.path).path.startswith('/api/scale/'):
                 return self.post_scale(urlparse(self.path).path)
             if urlparse(self.path).path != '/api/rate':
@@ -2538,13 +2608,17 @@ class H(BaseHTTPRequestHandler):
                 err = f'detector: {type(e).__name__}: {e}'
         return self.json(dict(file=os.path.basename(p), nn=nn, candidates=cands, error=err))
 
-    def post_track(self):
-        """POST /api/track {p, box: [x0, y0, x1, y1] image px}: follow the subject in box on frame p through
-        the frame's burst, forward and backward (field/track.py: the combined tracker, YOLO association with
-        the classic NCC fallback, with neural networks on; the classic tracker alone with them off), and measure
-        the sharpness of the tracked box on every frame (track.measure: the library's box p and the merged
-        P(sharp) with its band), next to the stored AF-box result. Display only: kept in a small in-memory
-        LRU, never written to a row, a band or a cache"""
+    def post_track(self, apply=False):
+        """POST /api/track {p, box: [x0, y0, x1, y1] image px, tracker}: follow the subject in box on frame p
+        through the frame's burst, forward and backward (field/track.py; tracker 'combined': YOLO association
+        with the classic NCC fallback, 'classic': NCC alone, 'crawl': the Crawl Tracker; default combined with
+        neural networks on, classic with them off), and measure the sharpness of the tracked box on every frame
+        (track.measure: the library's box p and the merged P(sharp) with its band), next to the stored AF-box
+        result. Display only: kept in a small in-memory LRU, never written to a row, a band or a cache.
+        POST /api/track/apply (same body): the same track (from the LRU when it is there), then its band overlay
+        (tracked_overlay) is kept for the burst in tracked.json, replacing any earlier one; the reply adds
+        applied. The page then shows the burst's bands, P(sharp) and Burst Ranking from the tracked subject,
+        marked as tracked, until POST /api/track/undo"""
         n = self.clen(4096)
         if n is None:
             return
@@ -2582,17 +2656,59 @@ class H(BaseHTTPRequestHandler):
         if name not in names:
             names = [name]
         nn = track_nn()
+        want = q.get('tracker')
+        if want is not None and want not in track.TRACKERS:
+            return self.json(dict(error=f'tracker must be one of {", ".join(track.TRACKERS)}'), 400)
+        tracker, note = track_pick(track, want, nn)
         paths = [os.path.join(d, x) for x in names]
-        key = (tuple(sig(x) for x in paths), tuple(int(round(v)) for v in box), nn, track.VERSION)
+        key = (tuple(sig(x) for x in paths), tuple(int(round(v)) for v in box), nn, tracker, track.VERSION)
         try:
             with TRACK_LOCK:
-                out = track_burst(track, key, paths, names, names.index(name), box, nn, fmap)
+                out = track_burst(track, key, paths, names, names.index(name), box, nn, fmap, tracker)
         except track.Unavailable as e:
             return self.json(dict(error=f'tracker unavailable ({e})'), 503)
         except Exception as e:
             traceback.print_exc()
             return self.json(dict(error=f'tracking failed ({type(e).__name__}: {e})'), 500)
+        out['burst'] = b
+        out['trackers'] = track.trackers(nn)
+        if note:
+            out['note'] = note
+        if apply:
+            if b is None:
+                return self.json(dict(error='the frame has no burst yet'), 409)
+            ov = tracked_overlay(out, b)
+            with TRACKED_LOCK:
+                t = tracked_load()
+                t.setdefault(d, {})[str(b)] = ov
+                tracked_save(t)
+            out['applied'] = ov
         return self.json(out)
+
+    def post_track_undo(self):
+        """POST /api/track/undo {d, burst}: drop the track applied to burst of folder d (tracked.json); the page
+        shows the burst's own bands again -> {ok, dir, burst, undone}"""
+        n = self.clen(4096)
+        if n is None:
+            return
+        try:
+            q = json.loads(self.rfile.read(n) or b'{}')
+        except ValueError:
+            return self.json(dict(error='bad JSON'), 400)
+        if not isinstance(q, dict):
+            return self.json(dict(error='bad JSON'), 400)
+        d = STORE.allowed(q.get('d'), want_dir=True)
+        if not d:
+            return self.json(dict(error='not under a root'), 403)
+        b = str(q.get('burst'))
+        with TRACKED_LOCK:
+            t = tracked_load()
+            got = (t.get(d) or {}).pop(b, None) is not None
+            if got:
+                if not t.get(d):
+                    t.pop(d, None)
+                tracked_save(t)
+        return self.json(dict(ok=True, dir=d, burst=b, undone=got))
 
     def get_libview(self, path, q):
         """GET /api/libview?p=FILE&blind=0|1[&mode=subject|afsub&src=SOURCE]: what the C++ sharpness library
