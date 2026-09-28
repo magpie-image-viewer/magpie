@@ -2387,15 +2387,17 @@ class H(BaseHTTPRequestHandler):
         asked = q.get('mode') if q.get('mode') in ('subject', 'afsub', 'centre') else 'box'
         src = 'yolo' if asked in ('subject', 'afsub') else None
         s = sig(p)
-        key = libview.key_of(s)
+        sel, sov = selected_frame(p) if asked != 'centre' else (None, None)
+        # the layer URLs name the selected subject's box too: a box-only selection (no mask) is drawn in mode box,
+        # and the browser would otherwise keep showing the AF box's cached layers under the same URL
+        key = libview.key_of(s + ('|sel|%s' % (sel[5],) if sel else ''))
         if path == '/api/libview/img':
             if q.get('l') not in libview.LAYERS + (('denoise',) if q.get('dec') == 'raw' else ()):
                 return self.send(400, 'unknown layer', 'text/plain')
             if q.get('k') != key:
-                return self.send(404, 'the file changed; reload the view', 'text/plain')
+                return self.send(404, 'the file or the selected subject changed; reload the view', 'text/plain')
         row = STORE.cache.get(s)
         backend = (row or {}).get('box_backend') or ('numpy' if row else STORE.box['name'])
-        sel, sov = selected_frame(p) if asked != 'centre' else (None, None)
         if path == '/api/libview' and q.get('blind') == '1':
             # the layers and features hint at the band, so the view stays closed while scores are hidden
             return self.json(dict(unavailable='hidden while scores are hidden (blind rating)', blind=True,
