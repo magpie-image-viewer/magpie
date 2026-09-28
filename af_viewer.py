@@ -55,7 +55,7 @@ page) it binds to 127.0.0.1 unless --host says otherwise.
 """
 import argparse, csv, glob, hashlib, io, json, math, os, signal, socket, struct, sys, threading, time, traceback, warnings
 from collections import OrderedDict, deque
-from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait as futures_wait
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, ThreadPoolExecutor, wait as futures_wait
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
 import re, shutil, subprocess
@@ -2064,6 +2064,7 @@ LIBVIEW = libview.Cache()           # library-view results of the last few frame
 FOCUSMAPS = LRU(16)                 # whole-frame focus maps of the last frames (GET /api/focusmap; display only)
 TRACKS = LRU(8)                     # burst subject tracks and their measurements (POST /api/track; display only)
 TRACK_LOCK = threading.Lock()       # one track at a time (the detector session and the CPU are shared)
+TRACK_MEASURE_JOBS = max(1, min(8, (os.cpu_count() or 2) // 2))  # threads measuring a track's frames
 RAWFEAT = libview.Cache(64)         # the merged score's RAW features of the last frames (dict, or dict(error=why))
 
 
@@ -2113,22 +2114,30 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap):
         return dict(res=res, meas={}, ms=1e3 * (time.perf_counter() - t0))
     ent = TRACKS.get(key, run)
     t1 = time.perf_counter()
+
+    def meas(i):                                # one frame's measurement; errors become the frame's error
+        fr = fmap.get(names[i]) or {}
+        try:
+            return track.measure(paths[i], read(i)[0], fr, ent['res'][i]['box'], fr.get('floor'))
+        except Exception as e:
+            return dict(error=f'{type(e).__name__}: {e}')
+    todo = {}                                   # frame -> its measurement key, for the frames measured anew
+    for i, (n, r) in enumerate(zip(names, ent['res'])):
+        if r['box'] is not None:
+            fr = fmap.get(n) or {}
+            mk = tuple(str(fr.get(k)) for k in track.ROW_KEYS) + (str(fr.get('floor')),)
+            got = ent['meas'].get(i)
+            if got is None or got[0] != mk:
+                todo[i] = mk
+    if todo:                                    # the frames are independent: measured on a few threads
+        with ThreadPoolExecutor(min(TRACK_MEASURE_JOBS, len(todo)), thread_name_prefix='track-measure') as ex:
+            for i, m in zip(todo, ex.map(meas, todo)):
+                ent['meas'][i] = (todo[i], m)
     rows = []
     for i, (n, r) in enumerate(zip(names, ent['res'])):
         fr = fmap.get(n) or {}
         af = parse_box(fr.get('mbox') or '') or parse_box(fr.get('af_boxes') or '')
-        m = None
-        if r['box'] is not None:
-            mk = tuple(str(fr.get(k)) for k in track.ROW_KEYS) + (str(fr.get('floor')),)
-            got = ent['meas'].get(i)
-            if got is not None and got[0] == mk:
-                m = got[1]
-            else:
-                try:
-                    m = track.measure(paths[i], read(i)[0], fr, r['box'], fr.get('floor'))
-                except Exception as e:
-                    m = dict(error=f'{type(e).__name__}: {e}')
-                ent['meas'][i] = (mk, m)
+        m = ent['meas'][i][1] if r['box'] is not None else None
         ov = None
         if af is not None and r['box'] is not None:
             a = (af[2] - af[0]) * (af[3] - af[1])
