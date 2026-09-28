@@ -19,7 +19,6 @@ This guide covers everyday use of `af_viewer.py`. Every behaviour described here
 - [Rating frames](#rating-frames)
 - [The blur-scale panel](#the-blur-scale-panel)
 - [The library view](#the-library-view)
-- [The Defocus map](#the-defocus-map)
 - [Culling (C and C C)](#culling-c-and-c-c)
 - [LAN access](#lan-access)
 
@@ -590,13 +589,23 @@ Press R (or Shift+R) to show the panel, R again or *×* to hide it. The setting 
 
 Press V, or click *What the library sees* under the rating buttons of the AF panel, to see what the C++ sharpness library analysed in the current frame and which pixels decide its score (`lvToggle`). In browse mode, V opens the viewer with the view on. Press V again or click *×* to close it. The view stays on while you move between frames and while you go back to browse mode, until you close it or reload the page.
 
-**Layout.** Three buttons at the right of the header choose where the view goes. The choice is remembered in the browser.
+**Buttons.** The buttons stand in a vertical column at the left of the view, each with an icon (wide windows add the label). Hover a button or focus it with Tab and a popup explains it; the popup stays inside the window. The active layers and choices are highlighted.
+
+**Layout.** Three buttons in the column choose where the view goes. The choice is remembered in the browser.
 
 - *Side by side* (the default): the main image keeps the left part of the image area and the library view takes the right part, so you can compare the frame and what the library saw. Drag the divider between them to change the split; the width is remembered. The main image refits when the split changes, and zoom and pan work as usual.
 - *Full*: the view covers the whole image area.
 - *On image*: the layers are drawn on the main image (see below).
 
-The *?* button opens a help card over the view: what each button and layer does, what the colours and numbers mean, and how to read the explanation column. Press *?* again to close it.
+The *Help* button opens a help card over the view: what each button and layer does, what the colours and numbers mean, and how to read the explanation column. Press *Help* again to close it.
+
+**The Defocus layer.** The *Defocus* layer (proposed, display only, off by default, remembered) draws how blurred every 4 px cell of the analysed crop is: the blur sigma in pixels on a log colour scale from blue (0.5 px, sharp) through green and yellow to red (16 px and more, blurred). Cells where the image shows no evidence stay clear: flat sky, smooth plumage without texture and very strong blur carry no edges to measure. Smooth, plain plumage can still read as blurred; treat single cells with care and look at the pattern. The map covers the AF box and half its long side around it, so it can be larger or smaller than the library's crop; only the overlap is drawn.
+
+The legend shows the colour scale, the median sigma of the AF box and, when it can, the distance from the focus plane in mm. Move the pointer over a cell to see its sigma and distance. The blur tells how far a part is from the focus plane, not on which side. The main viewer no longer has a Defocus map overlay and D is unbound.
+
+**The mm readout and the Lens Floor.** Even a perfectly focused subject shows some blur in the camera's JPEG: demosaicing, noise reduction and sharpening set a floor well above diffraction. The viewer measures this floor per camera, lens, f-number, picture style and sharpness strength from the frames of the opened folders that its analysis rates sharp (an analysis band, not a rating of yours), and keeps it in `lens_floor.json` in the state folder. A setting needs 6 such frames with one AF box; frames of every folder you open count together. Until a setting has its floor, the legend shows no mm and says why. The floor is never below the diffraction value 0.42 × 0.55 µm × N / pixel pitch, and no other lens or aperture stands in for a missing one. The mm value also needs the focal length, the f-number and the focus distance from the file. `R52_LENS_FLOOR=0` turns the calibration off; delete the file to measure again.
+
+The map takes about 0.1 s for a typical AF box and is kept in `defocus_view/` in the state folder. It shows where the frame is sharp, so leave it off while rating blind.
 
 ![The library view: the analysed crop with steepness tiles, selected edge pixels and outline points, and the explanation column](img/library-view.png)
 
@@ -686,16 +695,6 @@ Some frames have an AF box of 0 x 0 px: Canon writes one when it had no AF area 
 **Hidden scores.** While scores are hidden (H), the view shows only a note and the server returns no measurements: the layers would hint at the band (steep, well-covered tiles suggest a sharp frame). Show scores (H) to open it.
 
 **When there is no view.** The view explains why it has nothing to show: the frame is not analysed yet (the view appears when the analysis reaches it), the frame has no subject box (for example in-focus points only), or the C++ library or its debug API is missing. The last message names the backend that computed the frame's box features instead.
-
-## The Defocus map
-
-The *Defocus map* button or D (proposed, display only) draws over the AF box and half its long side around it how blurred every 4 px cell of the image is: the blur sigma in pixels on a log colour scale from blue (0.5 px, sharp) through green and yellow to red (16 px and more, blurred). Cells where the image shows no evidence stay clear: flat sky, smooth plumage without texture and very strong blur carry no edges to measure. Smooth, plain plumage can still read as blurred; treat single cells with care and look at the pattern.
-
-The HUD shows the colour scale, the median sigma of the AF box and, when it can, the distance from the focus plane in mm. Move the pointer over a cell to see its sigma and distance. The blur tells how far a part is from the focus plane, not on which side.
-
-**The mm readout and the Lens Floor.** Even a perfectly focused subject shows some blur in the camera's JPEG: demosaicing, noise reduction and sharpening set a floor well above diffraction. The viewer measures this floor per camera, lens, f-number, picture style and sharpness strength from the frames of the opened folders that its analysis rates sharp (an analysis band, not a rating of yours), and keeps it in `lens_floor.json` in the state folder. A setting needs 6 such frames with one AF box; frames of every folder you open count together. Until a setting has its floor, the HUD shows no mm and says why. The floor is never below the diffraction value 0.42 × 0.55 µm × N / pixel pitch, and no other lens or aperture stands in for a missing one. The mm value also needs the focal length, the f-number and the focus distance from the file. `R52_LENS_FLOOR=0` turns the calibration off; delete the file to measure again.
-
-The map takes about 0.1 s for a typical AF box and is kept in `defocus_view/` in the state folder. It shows where the frame is sharp, so leave it off while rating blind.
 
 ## Culling (C and C C)
 
