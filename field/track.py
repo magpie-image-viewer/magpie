@@ -846,7 +846,7 @@ DEFOCUS_CUE = os.environ.get('R52_CRAWL_DFX', '0').strip().lower() in ('1', 'on'
 
 
 def cue_live():
-    """the Crawl Tracker uses the Defocus Cue: DEFOCUS_CUE (R52_CRAWL_DFX), the Defocus Cue setting, and a library
+    """the Crawl Tracker uses the Defocus Cue: DEFOCUS_CUE (R52_CRAWL_DFX) and a library
     with sharp_crawl_at_dfx"""
     if _load() is None or not hasattr(_lib, 'sharp_crawl_at_dfx'):
         return False

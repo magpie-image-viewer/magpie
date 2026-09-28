@@ -31,7 +31,8 @@ Notes for changing `af_viewer.py`, `viewer/index.html` and the `field/` modules 
 | Coefficients, fallback rules or `BANDS` of the merged model (`field/merged.py`) | `MODEL_V` in `field/merged.py` | The analysis pass stores only the model's inputs (the RAW features, `rawgate.RAW_COLS`); `rawgate.score_frames` computes the merged p (`mg_p`) and `classify_row` its band on every folder build, so a restart is enough and no `CACHE_V` bump is needed. The value is returned in `merged.version`. |
 | The noise gate (`field/rawgate.py`: `CAMERAS`, `DEFAULT`, `gate`, `merged.ISO_MIN_RAW`) or how the RAW features are computed (`rawgate.features`, `field/rawfeat_cpp.py`, `field/rawcrop.py` windows) | `CACHE_V` in `af_field.py`, and `GATE_V` in `field/rawgate.py` for a gate change | The gate decides in the worker which rows get RAW features, and the features are stored in the row, so existing rows must be analysed again. `GATE_V` is stored in each row (`raw_gv`). |
 | `focus_abs` coefficients (`B0`, `B_TILE`, `B_HF`, `B_ISO`), `BANDS` thresholds, `OB_SOFT`, `OB_MIN_N`, or the logic of `classify` | `MODEL_V` in `field/focus_abs.py` | `rescore` recomputes `fa_p` and the band from the stored features on every folder build, so no re-analysis is needed. `MODEL_V` is stored with each new rating, so `refit.py` and later analyses can tell which model the user saw. |
-| A detector or pose model that the Settings dropdowns can choose (`field/engines.py`) | none | The file name is part of the version strings: `subject.model_tag()` in `frame.source_versions()` (YOLO and Hybrid) and `parts.model_tag()` in `frame.parts_version()`. The default model gives an empty tag, so existing rows stay valid; the fast-mode INT8 model is `subject.UNTAGGED_MODELS`, because it is the same model as the default. A new model that changes numeric output needs no bump, but a new default does need `MODEL_V` in `field/subject.py` or `PARTS_V` in `field/parts.py`. Backend, provider and thread choices are not part of a version. |
+| A detector model that the Settings dropdowns can choose (`field/engines.py`) | none | The file name is part of the subject source's version string: `subject.model_tag()` in `frame.source_versions()`. The default model gives an empty tag; the fast-mode INT8 model is in `subject.UNTAGGED_MODELS`, because it is the same model as the default. A new model that changes numeric output needs no bump, but a new default does need `MODEL_V` in `field/subject.py`. Backend, provider and thread choices are not part of a version. |
+| The subject selection (T): the trackers in `field/track.py`, `track.measure`, `subject.segment_box`, `frame.subject_sources`, the Subject-mode features (`field/subject_cpu.py`, `SM_V`) or the Subject Score (`cppmodel.classify_subject`) | `VERSION` in `field/track.py` for a tracker or measurement change; `MODEL_V` in `field/subject.py` for a change of the mask network or its search; `SM_V` in `field/subject_cpu.py` for the Subject-mode features | No stored row holds a subject value: the default pass rates the AF box only, and `CACHE_V` is not involved. The in-memory track cache `TRACKS` is keyed on `track.VERSION`, `subject.MODEL_V` and `cppmodel.MODEL_V`, so a bump makes the next T run again. A selection already applied in `tracked.json` keeps its values (the overlay records `version` and `subject_v`) until the user selects again or clears it (Shift+T). |
 | Change in `field/burst.py` (bursts, box behaviour, focus distance, old verdict) | none | `B.analyse` runs on every folder build. Restart the server. |
 | Change in `Store.score` (ranking, best frame) | none | Runs on every folder build. |
 | Change in `viewer/index.html` only | none | Served with `no-cache`; reload the page. |
@@ -80,7 +81,7 @@ echo $!                                                                 # note t
 - `--port` must not be 8052.
 - `--ratings` must point at a scratch copy, never the real file.
 
-**Scratch state instead of a worktree.** `--state-dir DIR` moves every file the viewer writes (cache, detector journal, config, cull log, and the ratings unless `--ratings` is given) into `DIR`. The seed caches `field/*/cache.json` are still read, read-only. With it, a test server can run from the main checkout:
+**Scratch state instead of a worktree.** `--state-dir DIR` moves every file the viewer writes (cache, config, cull log, `tracked.json`, and the ratings unless `--ratings` is given) into `DIR`. The seed caches `field/*/cache.json` are still read, read-only. With it, a test server can run from the main checkout:
 
 ```sh
 PY=$R52_DATA/_venv_gpu/bin/python
@@ -88,16 +89,9 @@ $PY af_viewer.py $R52_DATA/testsel \
     --host 127.0.0.1 --port 8062 --state-dir /tmp/scratch/vstate --det-mode exact 2> /tmp/scratch/server.log &
 ```
 
-Stop it with `kill PID` (SIGTERM): the server shuts its pools down, flushes the detector journal, and the detector server child exits with it.
+Stop it with `kill PID` (SIGTERM): the server shuts its worker pool down and exits.
 
-**Test selection.** `analysis-scripts/viewer/make_testsel.py` builds `r52/testsel` on the first SSD: symbolic links to 914 frames from park1 and field0925 (every frame the user rated, with 3 frames of context on each side, plus a few whole short bursts per stratum), and a manifest `testsel_map.csv`. Use it instead of full folders for viewer and detector tests. `analysis-scripts/viewer/compare_det_modes.py` compares detector runs on it: band changes against a reference run and accuracy on the rated frames.
-
-**Detector pass checks** done on 2026-09-25 (testsel, scratch state):
-
-- `exact` journal rows equal `subject_park1.py` fp32 output on all 836 single-box frames (0 value differences).
-- Killed with SIGTERM during pass 2 and restarted: no leftover processes, the pass resumed from the journal, no duplicate rows. A truncated last line is skipped and counted.
-- Cursor priority: after `POST /api/cursor`, the next journal rows come from that frame forward.
-- `fast` then `exact`: every fast row is re-run; `fast` again accepts all rows.
+**Test selection.** `analysis-scripts/viewer/make_testsel.py` builds `r52/testsel` on the first SSD: symbolic links to 914 frames from park1 and field0925 (every frame the user rated, with 3 frames of context on each side, plus a few whole short bursts per stratum), and a manifest `testsel_map.csv`. Use it instead of full folders for viewer tests.
 
 ### Box backend checks
 
@@ -108,12 +102,12 @@ Stop it with `kill PID` (SIGTERM): the server shuts its pools down, flushes the 
 - Switching between `cpp` and `python` / `numpy` re-analyses the folder in pass 1b without any switch, because `cpp` is its own family.
 - `analysis-scripts/viewer/cpp_equiv.py` checks the cpp rows against the library's own measurement on the evaluation manifest; run it after a change to `fastframe`'s decode region, `field/cppbox.py` or `field/cppmodel.py`, and after rebuilding the library.
 - `R52_BOX_SHARE=0` gives every backend its own cache family. Switching between `numpy` and `python` then re-analyses the folder in the background, which exercises pass 1b (`box.state` `running` in `/api/folder`, "re-analysing N/M" in the toolbar) without a second real backend.
-- `--detector off` (or `R52_DETECTOR=off`, or `R52_SUBJECT=0`) must give box-only bands even for frames with journal or seed detector results; `--det-jobs 0` must keep them.
+- `--detector off` (or `R52_DETECTOR=off`, or `R52_SUBJECT=0`) gives the same bands as `--detector on`, because the default pass never runs the subject network; it only changes what T offers (see [Subject selection checks](#subject-selection-checks)).
 
 Checks done on 2026-09-26 (branch `box-backend`, scratch state, 48 park1 frames and a 400-frame folder, symbolic links only):
 
-- `python` against `numpy` on the same frames: largest differences `bdesc` 0.3, `gdesc` 0.1, `fa_hf` 5.6e-16, `fa_p` 4.5e-16; no band change. With the detector (12 frames) likewise. `af_field.py` `frames.csv` from both backends agrees within 1e-6 relative in every column.
-- `numpy` then `python` on the same state: no re-analysis. With `R52_BOX_SHARE=0`: all 48 rows re-analysed in the background and marked `python`, bands unchanged, journal results kept.
+- `python` against `numpy` on the same frames: largest differences `bdesc` 0.3, `gdesc` 0.1, `fa_hf` 5.6e-16, `fa_p` 4.5e-16; no band change. `af_field.py` `frames.csv` from both backends agrees within 1e-6 relative in every column.
+- `numpy` then `python` on the same state: no re-analysis. With `R52_BOX_SHARE=0`: all 48 rows re-analysed in the background and marked `python`, bands unchanged.
 - `R52_FASTBOX=0` with `auto`: `numpy`. `--box-backend cpp` without the library: falls back to `python` with the reason in the log and in the toolbar tooltip.
 - (Branch `cpp-backend`, 24 park1 frames, port 8095.) `cpp`, `python`, `auto`, `numpy`, `cpp` in turn on one state: each switch across families re-analysed all 24 rows in pass 1b and the published rows came from the new backend; `R52_SHARPLIB=0`, a missing library and `R52_FASTBOX=0` fell back with the reason in the log. Headless Chrome (CDP port 9336): the AF panel shows the library features for a cpp row and the `fa_*` features for a python row.
 - SIGTERM during pass 1b: clean stop, no leftover processes. The rows re-analysed since the last save (every 60 s) are analysed again on the next start.
@@ -141,6 +135,29 @@ curl -s -X POST -d '{"source":"pattern","pattern":"lines"}' "$B/api/scale/config
 ```
 
 Check in the page (headless Chrome, 1920x1080 and 1366x768): R shows the panel; every swatch's `naturalWidth` equals its rendered width × `devicePixelRatio` (1:1); `document.documentElement` and `#bscale` have no overflow; the swatches step visibly from Sharp to Very soft; the reference list and Shift+R change `BS.data.ref`; a key 1–7 appends a row with `scale = v2` and the `bs_*` and `miss_*` columns to the scratch ratings file; with H the automatic reference's `file` is null. The panel settings go to the scratch `config.json` (`blur_source`, `blur_pattern`, `blur_ref`); delete it afterwards.
+
+### Subject selection checks
+
+The default pass rates every frame on its AF box and never opens the subject network. On a test server with the detector installed (scratch `--state-dir` and `--ratings`):
+
+- The start-up log says `subject networks: on demand (...)`, and `/api/folder` reports `nn.loaded` false after the first pass has finished.
+- `GET /api/trackcands?p=FILE` runs the detector on that frame only and returns numbered candidates; `nn.loaded` is true afterwards.
+- `POST /api/track` on one frame of a burst tracks the whole burst, gives every tracked frame a mask and a Subject Score, and writes the overlay to the scratch `tracked.json` (the reply's `applied`). `GET /api/tracked?d=DIR` lists it.
+- `GET /api/libview` on a frame of that burst returns `selected` (`p`, `band`, `rank`, `tracker`, ...) and the subject mode; a frame of another burst still shows the AF box. `GET /api/subject` returns the selected subject's box and mask outline.
+- `POST /api/track/undo` removes the overlay: `/api/tracked` is empty for that burst again, and `/api/libview` shows the AF box.
+- With `--detector off`, `/api/trackcands` returns no candidates, `POST /api/track` with a dragged box runs the Template Tracker (`classic`), and every tracked frame's subject entry in `applied.frames` (its ninth item, `{src, mask, box, conf}`) has `src` `box` and an empty mask.
+
+```sh
+F=$D/R52_6469.CR3
+curl -s "$B/api/trackcands?p=$F" | python3 -m json.tool | head -20
+curl -s -H 'Content-Type: application/json' -d "{\"p\":\"$F\",\"box\":[2000,1200,3200,2400]}" "$B/api/track" \
+    | python3 -c 'import json,sys; r=json.load(sys.stdin); print(r.get("error") or (r["tracker"], r["burst"], r["applied"]["best"]))'
+curl -s "$B/api/libview?p=$F&blind=0" | python3 -c 'import json,sys; r=json.load(sys.stdin); print(r["mode"], r.get("selected"))'
+curl -s "$B/api/subject?p=$F" | head -c 300; echo
+curl -s -H 'Content-Type: application/json' -d "{\"d\":\"$D\",\"burst\":BURST}" "$B/api/track/undo"     # BURST from the track reply
+```
+
+Use a box on the subject of that frame (a candidate's `box` from `/api/trackcands` works). Delete the scratch state afterwards.
 
 ### API checks with curl
 

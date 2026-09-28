@@ -2,13 +2,13 @@
 
 r52 has no configuration file you need to write. Folders, optional libraries and detector settings come from environment variables and command-line options. Nothing in the code is tied to one machine: every folder has either a default relative to the repository or no default at all, in which case the tool that needs it says which variable to set.
 
-The viewer also keeps a few of its own settings (the list of copy folders, the detector mode, the box backend, the recently opened folders, the Neural networks switch `neural_networks`, the experimental subject-parts switch `parts_experimental` and the experimental occluder tile rejection switch `occluder_reject`, the Defocus Cue switch `defocus_cue`, the Rating tools switch `rating_tools`, and the model and backend choices `det_mode`, `det_backend`, `det_model`, `ort_provider`, `ort_threads`, `box_backend`, `parts_person`, `parts_animal` and `nano_variant`, all set in the settings page) in `field/_viewer/config.json`. That file is written by the viewer and is not tracked by git.
+The viewer also keeps a few of its own settings (the list of copy folders, the detector mode, the box backend, the recently opened folders, the Neural networks switch `neural_networks` and the experimental occluder tile rejection switch `occluder_reject`, the Rating tools switch `rating_tools`, and the model and backend choices `det_mode`, `det_backend`, `det_model`, `ort_provider`, `ort_threads`, `box_backend` and `nano_variant`, all set in the settings page) in `field/_viewer/config.json`. That file is written by the viewer and is not tracked by git.
 
 `rating_tools` shows or hides the page's tools for rating frames yourself (grade buttons, keys 1 to 7 and Delete, the in-focus mark, the *My ratings* filters and rating chips). Without the key it is `true` when the ratings file (`--ratings`) already holds a rating and `false` otherwise; a saved `true` or `false` wins. The ratings file and the rating API are not changed by it.
 
-`neural_networks` (default `true`) turns every neural network of the viewer on or off: the YOLO subject detector (the YOLO and Hybrid subject sources, and the subject features of the YOLO AF-box band) and the pose models of the subject-parts stage. Off, no model is loaded, the YOLO and Hybrid sources and the parts show as unavailable, and their stored results stay in the journal but are hidden from the bands, the views and the rating snapshots; the Camera source and the box-only bands run on the CPU. It can be switched while the viewer runs. `--detector off`, `R52_DETECTOR=off` and `R52_SUBJECT=0` win over it: with any of them the detector stays off whatever the setting says.
+`neural_networks` (default `true`) turns every neural network of the viewer on or off: the YOLO subject detector. The detector never runs in the default pass: it runs only after `t`, to list the candidates on the whole frame and to cut the subject mask of each tracked frame. Off, no model is loaded: `t` takes a dragged box, tracks it with the Template Tracker and measures the box without a mask. It can be switched while the viewer runs. `--detector off`, `R52_DETECTOR=off` and `R52_SUBJECT=0` win over it: with any of them the detector stays off whatever the setting says.
 
-**Settings page and environment.** The viewer's Settings page has a dropdown for each of `R52_DET_MODE`, `R52_DET_BACKEND`, `R52_SUBJECT_MODEL` (Detector model), `R52_ORT_PROVIDERS`, `R52_ORT_THREADS`, `R52_BOX_BACKEND`, `R52_PARTS_PERSON_MODEL`, `R52_PARTS_ANIMAL_MODEL` and `R52_NANO_BACKBONE` / `R52_NANO_HEAD` (NanoTrack model). A choice is saved in `field/_viewer/config.json`. A variable that is set when the viewer starts wins over the saved choice: its dropdown is disabled and names the variable (`--det-mode` and `--box-backend` win over the variables and are saved). `R52_SUBJECT_MODEL` with several names, or a path, is shown as set by the variable. Only the first model name of the variable counts for the results' version.
+**Settings page and environment.** The viewer's Settings page has a dropdown for each of `R52_DET_MODE`, `R52_DET_BACKEND`, `R52_SUBJECT_MODEL` (Detector model), `R52_ORT_PROVIDERS`, `R52_ORT_THREADS`, `R52_BOX_BACKEND` and `R52_NANO_BACKBONE` / `R52_NANO_HEAD` (NanoTrack model). A choice is saved in `field/_viewer/config.json`. A variable that is set when the viewer starts wins over the saved choice: its dropdown is disabled and names the variable (`--det-mode` and `--box-backend` win over the variables and are saved). `R52_SUBJECT_MODEL` with several names, or a path, is shown as set by the variable. Only the first model name of the variable counts for the results' version.
 
 ## Setting a variable
 
@@ -84,8 +84,8 @@ See [DETECTOR.md](DETECTOR.md) for the setup.
 
 | Variable | Meaning | Default |
 |---|---|---|
-| `R52_DEFOCUS_CUE` | `1` or `on`: the Camera subject finder runs with the Defocus Cue (proposed; unset: colour alone). In the viewer it sets the default of the *Defocus Cue* setting; once the setting is saved in `config.json` (`defocus_cue`), the setting wins. `af_field.py` follows the variable. | off |
-| `R52_CRAWL_DFX` | `1` or `on`: the Crawl Tracker also uses the Defocus Cue in its crawls (only while the Camera finder's Defocus Cue is on). Measured worse on the test bursts, so off by default. | off |
+| `R52_DEFOCUS_CUE` | `1` or `on`: the Crawl Tracker's region finder runs with the Defocus Cue (proposed; unset: colour alone). | off |
+| `R52_CRAWL_DFX` | `1` or `on`: the Crawl Tracker also uses the Defocus Cue in its crawls (only while `R52_DEFOCUS_CUE` is on). Measured worse on the test bursts, so off by default. | off |
 | `R52_DETECTOR` | `on` or `off`, the same as the `--detector` option. | `on` |
 | `R52_SUBJECT` | `0` turns the detector off. | |
 
@@ -100,10 +100,6 @@ See [DETECTOR.md](DETECTOR.md) for the setup.
 | `R52_REFINE_LONG` | Long side of the refine-pass input, in pixels. | `640` |
 | `R52_ORT_PROVIDERS` | onnxruntime execution providers, comma-separated, in order of preference. | CUDA, ROCm, MIGraphX, DirectML, OpenVINO, WebGPU, then CPU, whichever are installed |
 | `R52_ORT_THREADS` | Threads per onnxruntime session. | onnxruntime's default |
-| `R52_PARTS` | `0` turns off the subject-parts stage (eye, head, upper body; `field/parts.py`), and `launch.py` then does not fetch the pose models. The stage is experimental and also needs *Subject parts* switched on in the viewer's settings page (off by default). | `1` |
-| `R52_PARTS_PERSON_MODEL` | Person pose model: a file name in `R52_MODELS`, or an absolute path. | `yolo11s-pose.onnx` |
-| `R52_PARTS_ANIMAL_MODEL` | Animal pose model: a file name in `R52_MODELS`, or an absolute path. | `rtmpose-m_ap10k.onnx` |
-| `R52_PARTS_PROVIDERS` | onnxruntime providers for the pose models, comma-separated; CPU is always added last. | CPU only |
 | `R52_NANO` | `0` turns off the Nano Tracker (`field/nanotrack.py`); `launch.py` then does not fetch its models. | on |
 | `R52_NANO_BACKBONE`, `R52_NANO_HEAD` | NanoTrack model file names in `R52_MODELS`. | `nanotrack_backbone.onnx`, `nanotrack_head.onnx` |
 | `R52_NANO_THREADS` | Threads of the NanoTrack sessions. | `2` |

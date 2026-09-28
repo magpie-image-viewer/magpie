@@ -1,8 +1,8 @@
 # Subject detector (optional)
 
-The detector finds the subject of each frame (people, vehicles and animals) with a YOLO11 segmentation model. The *YOLO* and *Hybrid* subject sources need it; see [USER-GUIDE: Rating mode and subject source](../viewer/USER-GUIDE.md#rating-mode-and-subject-source).
+The detector finds subjects (people, vehicles and animals) with a YOLO11 segmentation model. It runs only when you select a subject with T in the viewer: on the frame at the T press it offers numbered candidates, and on every tracked frame of the burst it cuts out the subject's mask for the Subject Score. It does not run during the analysis of a folder; the stored bands are the AF-box bands. See the [user guide](../viewer/USER-GUIDE.md).
 
-The viewer works without it. The *AF box* mode and the *Camera* subject source (from r52-sharplib) need no detector. To turn the detector off, use `--detector off` or `R52_DETECTOR=off`.
+The viewer works without it. Without a detector, T still selects a subject: you drag a box, and the Template Tracker follows it through the burst (a box only, no subject mask). To turn the detector off, use `--detector off` or `R52_DETECTOR=off`.
 
 ## Quick path: the launcher
 
@@ -13,14 +13,13 @@ python3 launch.py --get-models
 The launcher does all the steps on this page:
 - It installs onnxruntime and ncnn into the viewer's environment.
 - It downloads the YOLO11 weights (`yolo11m-seg.pt`) and exports the ONNX and ncnn models into your models folder. It skips a file that already exists.
-- It gets the two pose models of the subject-parts stage (eye, head, upper body; see [FOCUS-MODEL: Subject parts](../viewer/FOCUS-MODEL.md#subject-parts-eye-head-upper-body-body)) into the same folder with `tools/parts_models.py`: `rtmpose-m_ap10k.onnx` for animals (a download checked by SHA-256, about 55 MB) and `yolo11s-pose.onnx` for people (downloaded and exported with the same export tools, about 41 MB). `R52_PARTS=0` skips them.
 - It gets the two NanoTrack files of the Nano Tracker (burst tracker, K) into the same folder with `tools/nanotrack_models.py`: `nanotrack_backbone.onnx` and `nanotrack_head.onnx`, a download checked by SHA-256 (1.8 MB together, standard library only, no export). The backbone's input shape is fixed to the search size in the published file; the script makes it accept the smaller template crop too. `R52_NANO=0` skips them.
 
 The export needs ultralytics and torch (CPU build, about 1–2 GB). The viewer does not need them, so the launcher installs them into a separate environment: `$R52_DATA/_venv_yolo_export`, or `<repo>/.venv-yolo-export` when `R52_DATA` is not set. The launcher keeps that environment for later exports. You can delete it when you have the models.
 
-Without `--get-models`, the launcher asks on a terminal whether to get the models when it finds none. One question covers the detector and the pose models.
+Without `--get-models`, the launcher asks on a terminal whether to get the detector models when it finds none.
 
-The weights come from Ultralytics and are not part of this repository. Their license is AGPL-3.0 (or an Ultralytics enterprise license). The animal pose model comes from OpenMMLab (MMPose, Apache-2.0) and is trained on AP-10K, whose annotations are for non-commercial use. The NanoTrack code (HonglinChu/SiamTrackers) is Apache-2.0, but its weights carry no licence text of their own and the training data sets listed in its repository are partly research or non-commercial only; treat them as not cleared for commercial use. See [NOTICE](../../NOTICE).
+The weights come from Ultralytics and are not part of this repository. Their license is AGPL-3.0 (or an Ultralytics enterprise license). The NanoTrack code (HonglinChu/SiamTrackers) is Apache-2.0, but its weights carry no licence text of their own and the training data sets listed in its repository are partly research or non-commercial only; treat them as not cleared for commercial use. See [NOTICE](../../NOTICE).
 
 The sections below do the same by hand.
 
@@ -96,14 +95,12 @@ python -c "from field import subject; print(subject.available())"
 
 | Mode | Engine | Notes |
 |---|---|---|
-| `fast` (default) | ncnn in fp16 on the GPU. Without an ncnn GPU: onnxruntime, with the INT8 model `yolo11m-seg_int8_mmx.onnx` when it is in the models folder. | A few focus bands differ from `exact`. |
+| `fast` (default) | ncnn in fp16 on the GPU. Without an ncnn GPU: onnxruntime, with the INT8 model `yolo11m-seg_int8_mmx.onnx` when it is in the models folder. | A few subject masks, and so a few Subject Scores, differ from `exact`. |
 | `exact` | ncnn in fp32 on the GPU, or onnxruntime in fp32 on the CPU. | Use it for data you compare with ratings. |
 
-Choose the mode with `--det-mode fast|exact` or `R52_DET_MODE`. The viewer saves the choice. `R52_NCNN_FP16` and `R52_SUBJECT_MODEL`, when set, win over the mode.
+Choose the mode with `--det-mode fast|exact`, `R52_DET_MODE` or the Settings dialog. The viewer saves the choice. The next subject selection uses it; a subject selected before keeps its result. `R52_NCNN_FP16` and `R52_SUBJECT_MODEL`, when set, win over the mode.
 
 This repository has no script that makes the INT8 model. Without it, `fast` mode on the CPU uses the fp32 model.
-
-`--det-jobs N` sets the number of detector workers. The default is 8 with a shared ncnn GPU session, 2 with ncnn, else the CPU count minus 2. `--det-jobs 0` stops new detector work; the viewer still uses stored results.
 
 ## Which subjects
 

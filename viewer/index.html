@@ -435,7 +435,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>T / Shift+T</td><td>select the subject (drag a box or click a numbered candidate): it is followed through the burst and rated, and the burst's bands, P(sharp), ranking and best frame come from it at once / clear the selected subject</td></tr>
     <tr><td>K</td><td>burst tracker to use: automatic (Detector Tracker with neural networks on, else Template Tracker) → Detector Tracker → Template Tracker → Nano Tracker (→ Crawl Tracker, parked: only with the Crawl Tracker option under Experimental in the settings)</td></tr>
     <tr><td>G</td><td>focus map: the library's p of every 512 px chunk of the whole frame (red soft, green sharp; white frame: the sharpest chunk). Takes about 0.3 s per frame with the library</td></tr>
-    <tr><td>M / S</td><td>rating mode; subject source (outline in orange / cyan / green; in Subject mode the rejected tiles hatched red)</td></tr>
+    <tr><td>M</td><td>rating mode (in Subject mode the rejected tiles hatched red)</td></tr>
     <tr><td>click</td><td>punch in to 100 % at the click point; click again to fit</td></tr>
     <tr><td>wheel, drag</td><td>zoom around the cursor, pan</td></tr>
     <tr><td>F</td><td>100 % on the followed target (AF box, subject or tracked subject; L)</td></tr>
@@ -454,7 +454,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
   "wrong part" = missed focus target: something in the box is crisp (grass, leaf) but the subject's outline is soft.
   No burst reference, so single frames compare. Motion blur is not separated.
   Nothing finds the subject until you ask: press T, select the subject (click a candidate or drag a box) and the neural network follows it through its burst and rates it (bands, p, rank and best frame of that burst come from the subject; Shift+T clears it).</p>
-  <p class="note">Rating mode (M): <b>AF box</b> rates the subject inside the camera's box (AF box + YOLO is the shipped rating);
+  <p class="note">Rating mode (M): <b>AF box</b> rates the subject inside the camera's box;
   <b>Subject</b> rates all of the subject wherever the box is, so a frame whose box lagged behind can still pass. It needs a selected subject (T); tiles where something else (a twig, a leaf, a blade) crosses the subject are left out and hatched red.
   Bands in Subject mode: sharp / likely / unsure / soft, "no edge" (no measurable tile, or every tile rejected), "no subject" (none selected, or out of frame in this frame).</p>
   <p class="note rt">Your ratings (scale v2) grade the size of the blur at 100 %: Sharp ≤ 1.5 px, Slight 1.5–3 px, Soft 3–6 px, Very soft &gt; 6 px
@@ -1616,7 +1616,7 @@ function subjBox(fr) {
   return b && b.length >= 4 && b[2] > b[0] && b[3] > b[1] ? b : null;
 }
 // Follow target (L): what zoom (F, Z) and follow centre on. V.ft is 'af' (the AF box), 'subj' (the subject of the
-// active source) or 'trk' (the box of the burst tracker, T); '' follows the rating mode (M / S): AF box or subject.
+// active source) or 'trk' (the box of the burst tracker, T); '' follows the rating mode (M): AF box or subject.
 // A frame without the wanted box falls back to its AF box, ftNote says why (shown in the HUD).
 const FT_NAME = { af: 'AF box', subj: 'subject', trk: 'tracked subject' };
 const ftWant = () => V.ft || (S.rmode === 'sub' ? 'subj' : 'af');
