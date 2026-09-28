@@ -57,7 +57,7 @@ page) it binds to 127.0.0.1 unless --host says otherwise.
 """
 import argparse, csv, glob, hashlib, io, json, math, os, signal, socket, struct, sys, threading, time, traceback, warnings
 from collections import OrderedDict, deque
-from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait as futures_wait
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, ThreadPoolExecutor, wait as futures_wait
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
 import re, shutil, subprocess
@@ -2129,8 +2129,9 @@ PRVWS = LRU(300)
 EXIFS = LRU(2000)                   # EXIF readout fields of frames whose cache rows predate them (GET /api/exif)
 LIBVIEW = libview.Cache()           # library-view results of the last few frames (GET /api/libview)
 FOCUSMAPS = LRU(16)                 # whole-frame focus maps of the last frames (GET /api/focusmap; display only)
-TRACKS = LRU(8)                     # burst subject tracks (POST /api/track; display only)
+TRACKS = LRU(8)                     # burst subject tracks and their measurements (POST /api/track; display only)
 TRACK_LOCK = threading.Lock()       # one track at a time (the detector session and the CPU are shared)
+TRACK_MEASURE_JOBS = max(1, min(8, (os.cpu_count() or 2) // 2))  # threads measuring a track's frames
 RAWFEAT = libview.Cache(64)         # the merged score's RAW features of the last frames (dict, or dict(error=why))
 
 
@@ -2160,28 +2161,50 @@ def track_clean(v):
     return v
 
 
-def track_burst(track, paths, names, seed_i, box, nn, fmap):
+def track_burst(track, key, paths, names, seed_i, box, nn, fmap):
     """POST /api/track's work: track.track over the burst's frames, then track.measure on every tracked box;
     -> the JSON reply (per frame: the tracked box and how it was found, its sharpness, the stored AF-box
-    result, and how much of the AF box lies on the tracked subject)"""
+    result, and how much of the AF box lies on the tracked subject). The track and each frame's measurement
+    are kept in TRACKS under key; a measurement is redone when the frame's stored inputs to it (ISO, model,
+    the burst's contrast floor) change, and the stored AF-box result is read from fmap on every call, so a
+    track asked for before the analysis passes finish does not keep their early values. Call under
+    TRACK_LOCK (the entry's measurements are filled in place)"""
     t0 = time.perf_counter()
 
     def read(i):                                # read on use: a burst's JPEGs are not all held in memory
         j = full_bytes(paths[i])
         W, H, _ = tjdec.header(j)
         return j, W, H
-    res = track.track(read, len(paths), seed_i, box, nn=nn)
+
+    def run():
+        res = track.track(read, len(paths), seed_i, box, nn=nn)
+        return dict(res=res, meas={}, ms=1e3 * (time.perf_counter() - t0))
+    ent = TRACKS.get(key, run)
     t1 = time.perf_counter()
+
+    def meas(i):                                # one frame's measurement; errors become the frame's error
+        fr = fmap.get(names[i]) or {}
+        try:
+            return track.measure(paths[i], read(i)[0], fr, ent['res'][i]['box'], fr.get('floor'))
+        except Exception as e:
+            return dict(error=f'{type(e).__name__}: {e}')
+    todo = {}                                   # frame -> its measurement key, for the frames measured anew
+    for i, (n, r) in enumerate(zip(names, ent['res'])):
+        if r['box'] is not None:
+            fr = fmap.get(n) or {}
+            mk = tuple(str(fr.get(k)) for k in track.ROW_KEYS) + (str(fr.get('floor')),)
+            got = ent['meas'].get(i)
+            if got is None or got[0] != mk:
+                todo[i] = mk
+    if todo:                                    # the frames are independent: measured on a few threads
+        with ThreadPoolExecutor(min(TRACK_MEASURE_JOBS, len(todo)), thread_name_prefix='track-measure') as ex:
+            for i, m in zip(todo, ex.map(meas, todo)):
+                ent['meas'][i] = (todo[i], m)
     rows = []
-    for i, (n, r) in enumerate(zip(names, res)):
+    for i, (n, r) in enumerate(zip(names, ent['res'])):
         fr = fmap.get(n) or {}
         af = parse_box(fr.get('mbox') or '') or parse_box(fr.get('af_boxes') or '')
-        m = None
-        if r['box'] is not None:
-            try:
-                m = track.measure(paths[i], read(i)[0], fr, r['box'], fr.get('floor'))
-            except Exception as e:
-                m = dict(error=f'{type(e).__name__}: {e}')
+        m = ent['meas'][i][1] if r['box'] is not None else None
         ov = None
         if af is not None and r['box'] is not None:
             a = (af[2] - af[0]) * (af[3] - af[1])
@@ -2197,7 +2220,8 @@ def track_burst(track, paths, names, seed_i, box, nn, fmap):
     t2 = time.perf_counter()
     return track_clean(dict(file=names[seed_i], seed=[int(round(v)) for v in box], nn=nn,
                             tracker='combined' if nn else 'classic', version=track.VERSION, frames=rows,
-                            ms=dict(track=1e3 * (t1 - t0), measure=1e3 * (t2 - t1), n=len(paths))))
+                            ms=dict(track=ent['ms'], measure=1e3 * (t2 - t1), n=len(paths))))
+
 
 class H(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
@@ -2221,6 +2245,21 @@ class H(BaseHTTPRequestHandler):
 
     def json(self, obj, code=200):
         self.send(code, json.dumps(obj, allow_nan=False, default=jsonable), 'application/json', 'no-store')
+
+    def clen(self, limit):
+        """the request body's length from Content-Length (0 when absent), or None after answering 400 (not a
+        non-negative integer: int() would raise, and rfile.read(-1) would block until the client closes) or 413
+        (over limit). Both close the connection, since the unread body cannot be skipped"""
+        v = (self.headers.get('Content-Length') or '0').strip()
+        n = int(v) if v.isascii() and v.isdigit() else -1
+        if 0 <= n <= limit:
+            return n
+        self.close_connection = True
+        if n < 0:
+            self.send(400, 'bad Content-Length', 'text/plain')
+        else:
+            self.send(413, 'too large', 'text/plain')
+        return None
 
     def do_HEAD(self):
         self.do_GET()
@@ -2371,9 +2410,9 @@ class H(BaseHTTPRequestHandler):
                 return self.post_scale(urlparse(self.path).path)
             if urlparse(self.path).path != '/api/rate':
                 return self.send(404, 'not found', 'text/plain')
-            n = int(self.headers.get('Content-Length') or 0)
-            if n > 4096:
-                return self.send(413, 'too large', 'text/plain')
+            n = self.clen(4096)
+            if n is None:
+                return
             try:
                 q = json.loads(self.rfile.read(n) or b'{}')
             except ValueError:
@@ -2506,9 +2545,9 @@ class H(BaseHTTPRequestHandler):
         the sharpness of the tracked box on every frame (track.measure: the library's box p and the merged
         P(sharp) with its band), next to the stored AF-box result. Display only: kept in a small in-memory
         LRU, never written to a row, a band or a cache"""
-        n = int(self.headers.get('Content-Length') or 0)
-        if n > 4096:
-            return self.send(413, 'too large', 'text/plain')
+        n = self.clen(4096)
+        if n is None:
+            return
         try:
             q = json.loads(self.rfile.read(n) or b'{}')
         except ValueError:
@@ -2547,7 +2586,7 @@ class H(BaseHTTPRequestHandler):
         key = (tuple(sig(x) for x in paths), tuple(int(round(v)) for v in box), nn, track.VERSION)
         try:
             with TRACK_LOCK:
-                out = TRACKS.get(key, lambda: track_burst(track, paths, names, names.index(name), box, nn, fmap))
+                out = track_burst(track, key, paths, names, names.index(name), box, nn, fmap)
         except track.Unavailable as e:
             return self.json(dict(error=f'tracker unavailable ({e})'), 503)
         except Exception as e:
@@ -2739,9 +2778,9 @@ class H(BaseHTTPRequestHandler):
         automatic for the burst of frame cur);
         POST /api/scale/config {source: auto|pattern, pattern, noise: matched|clean}: reference source, pattern and
         reference noise (config.json)"""
-        n = int(self.headers.get('Content-Length') or 0)
-        if n > 4096:
-            return self.send(413, 'too large', 'text/plain')
+        n = self.clen(4096)
+        if n is None:
+            return
         try:
             q = json.loads(self.rfile.read(n) or b'{}')
         except ValueError:
@@ -2782,9 +2821,9 @@ class H(BaseHTTPRequestHandler):
 
     def post_cursor(self):
         """POST /api/cursor {d, file}: the page shows frame `file` of folder d; the detector pass continues there"""
-        n = int(self.headers.get('Content-Length') or 0)
-        if n > 4096:
-            return self.send(413, 'too large', 'text/plain')
+        n = self.clen(4096)
+        if n is None:
+            return
         try:
             q = json.loads(self.rfile.read(n) or b'{}')
         except ValueError:
@@ -2797,9 +2836,9 @@ class H(BaseHTTPRequestHandler):
 
     def post_parts(self):
         """POST /api/parts {on}: switch the experimental subject-parts stage on or off"""
-        n = int(self.headers.get('Content-Length') or 0)
-        if n > 4096:
-            return self.send(413, 'too large', 'text/plain')
+        n = self.clen(4096)
+        if n is None:
+            return
         try:
             q = json.loads(self.rfile.read(n) or b'{}')
         except ValueError:
@@ -2814,9 +2853,9 @@ class H(BaseHTTPRequestHandler):
     def post_ratetools(self):
         """POST /api/ratetools {on}: switch the Rating tools setting of the page on or off (config.json
         rating_tools). Display only: the ratings file and POST /api/rate are left as they are"""
-        n = int(self.headers.get('Content-Length') or 0)
-        if n > 4096:
-            return self.send(413, 'too large', 'text/plain')
+        n = self.clen(4096)
+        if n is None:
+            return
         try:
             q = json.loads(self.rfile.read(n) or b'{}')
         except ValueError:
@@ -2828,9 +2867,9 @@ class H(BaseHTTPRequestHandler):
 
     def post_occluder(self):
         """POST /api/occluder {on}: switch the experimental occluder tile rejection of the Subject mode on or off"""
-        n = int(self.headers.get('Content-Length') or 0)
-        if n > 4096:
-            return self.send(413, 'too large', 'text/plain')
+        n = self.clen(4096)
+        if n is None:
+            return
         try:
             q = json.loads(self.rfile.read(n) or b'{}')
         except ValueError:
@@ -2843,9 +2882,9 @@ class H(BaseHTTPRequestHandler):
     def post_nn(self):
         """POST /api/nn {on}: switch the Neural networks setting on or off (Store.set_nn); 409 when the detector
         is turned off by --detector off / R52_DETECTOR=off / R52_SUBJECT=0 (the setting is saved all the same)"""
-        n = int(self.headers.get('Content-Length') or 0)
-        if n > 4096:
-            return self.send(413, 'too large', 'text/plain')
+        n = self.clen(4096)
+        if n is None:
+            return
         try:
             q = json.loads(self.rfile.read(n) or b'{}')
         except ValueError:
@@ -2869,9 +2908,9 @@ class H(BaseHTTPRequestHandler):
         Only for a browser on this computer: a root makes every CR3/JPG under it readable."""
         if not self.local():
             return self.json(dict(error='folders can be opened only from a browser on the viewer\'s computer'), 403)
-        n = int(self.headers.get('Content-Length') or 0)
-        if n > 8192:
-            return self.send(413, 'too large', 'text/plain')
+        n = self.clen(8192)
+        if n is None:
+            return
         try:
             q = json.loads(self.rfile.read(n) or b'{}')
         except ValueError:
@@ -2917,9 +2956,9 @@ class H(BaseHTTPRequestHandler):
         list, a new folder (only from this computer) or the last used folder;
         POST /api/cull/pick {start}: show the folder dialog on this computer, -> {path} (nothing is copied yet);
         POST /api/cull/forget {dest}: drop a folder from the list (the folder itself is left alone)"""
-        n = int(self.headers.get('Content-Length') or 0)
-        if n > 8192:
-            return self.send(413, 'too large', 'text/plain')
+        n = self.clen(8192)
+        if n is None:
+            return
         try:
             q = json.loads(self.rfile.read(n) or b'{}')
         except ValueError:
