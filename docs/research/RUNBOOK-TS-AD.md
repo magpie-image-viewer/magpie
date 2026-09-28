@@ -6,7 +6,7 @@ Section 5 lists every command that was actually run to prove this. They ran in a
 
 ## 1. Choose the test and write down the primary
 
-Before shooting, write down one primary test: metric, test, α and N. Everything else is secondary (`../AF-TESTS.md`, "Shooting protocol from batch 15 on").
+Before shooting, write down one primary test: metric, test, α and N. Everything else is secondary (`../../notes/AF-TESTS.md`, "Shooting protocol from batch 15 on").
 
 Tests with a ready analysis tool:
 
@@ -17,7 +17,7 @@ Tests with a ready analysis tool:
 | A/D: lag after near-side reversals (F24) | `bird-sim2.html` erratic types with depth reversals (darts, zigzags) | Focus − head at 100–400 ms after near-side turns | `af_reversal.py` (strip or lens) |
 | A/D or TS: general depth tracking on erratic flight (F23) | `bird-sim2.html` erratic | Stratified per-takeoff contrasts | `af_depth.py`, `af_sim2.py` |
 
-The next tests proposed in `../AF-FINDINGS.md` ("Tests that would firm this up"):
+The next tests proposed in `../../notes/AF-FINDINGS.md` ("Tests that would firm this up"):
 
 1. **TS with a real obstacle at another distance.**
    - Setup: a twig or dowel on a clamp 20–30 cm in front of the monitor, clear of the markers, strip and barcode. Page: `bird-sim.html?seq=1&flip=1&twigs=0` (slow takeoffs). C1 = TS −2, C2 = TS +2, alternating every flight.
@@ -29,13 +29,13 @@ The next tests proposed in `../AF-FINDINGS.md` ("Tests that would firm this up")
    - Analyse with `af_reversal.py --metric lens`, paired over consecutive flights. The pairing is also new code.
 
 **Sizing.**
-- Batch 15's 38 + 42 analysed takeoffs could detect a hold difference of ±28–29 points with 80 % power (MDE80, `../AF-BATCH15-VALIDATION.md` §1). Smaller effects need more takeoffs.
-- `../AF-FINDINGS.md` plans the obstacle test as a 10-flight pilot, then about 60 flights per TS over 2 sessions. It plans the reversal test as about 80 flights alternating every flight.
-- A stall-rate difference like batch 14's (32 % vs 16 %) needs about 120 pairs for 79 % power (`../AF-BATCH14-VALIDATION.md` §1).
+- Batch 15's 38 + 42 analysed takeoffs could detect a hold difference of ±28–29 points with 80 % power (MDE80, `../../notes/AF-BATCH15-VALIDATION.md` §1). Smaller effects need more takeoffs.
+- `../../notes/AF-FINDINGS.md` plans the obstacle test as a 10-flight pilot, then about 60 flights per TS over 2 sessions. It plans the reversal test as about 80 flights alternating every flight.
+- A stall-rate difference like batch 14's (32 % vs 16 %) needs about 120 pairs for 79 % power (`../../notes/AF-BATCH14-VALIDATION.md` §1).
 
 ## 2. Shoot
 
-The protocol from batch 15 on (`../AF-TESTS.md`):
+The protocol from batch 15 on (`../../notes/AF-TESTS.md`):
 
 - **Rig:** RF 50 mm f/1.4, monitor turned 30–40°, camera ~0.8–1 m so that all four corner squares are in the frame. Don't move the camera or the monitor during a session, and don't press `r`.
 - **Camera:**

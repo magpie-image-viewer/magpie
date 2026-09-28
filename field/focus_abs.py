@@ -473,7 +473,7 @@ SUBJECT_KEYS = ('fa_s_conf', 'fa_s_iou', 'fa_s_off', 'fa_s_cov', 'fa_s_mask', 'f
                 'fa_s_bf25', 'fa_s_bfn')
 
 
-# Subject sources (docs/superpowers/specs/2026-09-26-subject-mode-design.md): YOLO keeps the fa_s_ / fa_z_ /
+# Subject sources (notes/superpowers/specs/2026-09-26-subject-mode-design.md): YOLO keeps the fa_s_ / fa_z_ /
 # subj_box columns; Camera (the library's CPU finder seeded from the AF box) and Hybrid (the YOLO mask cleaned
 # by the finder) carry the same features under their own prefix, and every source has Subject-mode features
 # (field/subject_cpu.SM_KEYS) under <prefix>sm_.

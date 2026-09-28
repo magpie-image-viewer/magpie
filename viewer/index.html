@@ -454,7 +454,7 @@ const $ = s => document.querySelector(s);
 const VCOL = { sharp: '#3fb950', likely: '#a3d65c', unsure: '#e3c341', soft: '#e5534b', noedge: '#d9822b', wrongpart: '#ff6fb5', nosubject: '#a58fd6', lost: '#8d8f96', nodata: '#6b6d73' };
 const VNAME = { sharp: 'sharp', likely: 'likely sharp', unsure: 'unsure', soft: 'soft', noedge: 'no crisp edge', wrongpart: 'wrong part sharp', nosubject: 'no subject found', lost: 'lost (no box)', nodata: 'no data' };
 const VSHORT = { sharp: 'sharp', likely: 'likely', unsure: 'unsure', soft: 'soft', noedge: 'no edge', wrongpart: 'wrong part', nosubject: 'no subject' };
-// rating modes and subject sources (docs/superpowers/specs/2026-09-26-subject-mode-design.md): the server sends
+// rating modes and subject sources (notes/superpowers/specs/2026-09-26-subject-mode-design.md): the server sends
 // every frame's nine bands, bands[mode.source] = [p, band, rank, n_ranked] (the page uses the box and sub keys), and every burst's counts per key; the
 // page projects the chosen key into the frame's band / fa_p / rank / n_ranked (the originals, AF box + YOLO,
 // stay in _o), so filters, badges, best-of-burst and the panels follow the switch without a reload

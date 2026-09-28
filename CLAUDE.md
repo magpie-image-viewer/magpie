@@ -24,7 +24,8 @@ The tools work for any subject, not only birds.
 | `tools/` | `check_imports.py`, `det_export_ncnn.py`. Never imported at runtime. |
 | `core/` | Research toolchain. Standalone: it imports nothing from `field/` or the viewer, and the runtime imports nothing from it. |
 | `analysis-scripts/` | Research scripts. Shared modules in `analysis-scripts/fieldlib/`. |
-| `docs/` | Documentation. Start with `docs/getting-started/` and `docs/viewer/README.md`. |
+| `docs/` | User-facing documentation only. Start with `docs/getting-started/` and `docs/viewer/README.md`. |
+| `notes/` | Working notes: research reports, validations, handoffs, design plans and ideas to explore later. New agent or session notes go here, not in `docs/`. |
 | `field/_viewer/` | The viewer's state: caches, settings, the ratings file, the log. Local to each user and ignored by git. |
 
 ## Commands

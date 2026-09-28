@@ -3,7 +3,7 @@
 bird-sim2 erratic flights (code_fmt 5), from af_bird.py's *_frames.csv.
 
 This is the cleaned, parameterised form of the batch 13 analysis
-(analysis-scripts/opus13/lib.py + a13.py, report docs/AF-BATCH13-ANALYSIS.md).
+(analysis-scripts/opus13/lib.py + a13.py, report notes/AF-BATCH13-ANALYSIS.md).
 With the batch 13 arguments below it prints the same numbers as
 analysis-scripts/opus13/a13.txt.
 
@@ -22,7 +22,7 @@ metadata column (--by). Contrasts are differences of per-takeoff means,
 stratified by flight type (scen), with an unconditional bootstrap CI and a
 within-stratum permutation p. The stop settle metrics are printed for
 completeness but are invalid (they measure dwell length or departure lag, see
-docs/AF-BATCH13-VALIDATION.md section 5).
+notes/AF-BATCH13-VALIDATION.md section 5).
 
 Usage
   python3 core/af_depth.py CSV [CSV ...] [--by AFAccelDecelTracking|AFTrackingSensitivity|COLUMN]

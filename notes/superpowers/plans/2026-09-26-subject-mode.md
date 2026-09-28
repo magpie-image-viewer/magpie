@@ -16,7 +16,7 @@ projects the active one.
 **Tech Stack:** C++17 (MSVC-compatible, no new deps), CMake/ctest; Python 3 with numpy/pandas/PIL only;
 vanilla JS page; headless Chrome for UI checks.
 
-**Spec:** `docs/superpowers/specs/2026-09-26-subject-mode-design.md`
+**Spec:** `notes/superpowers/specs/2026-09-26-subject-mode-design.md`
 
 ## Global Constraints
 
@@ -67,7 +67,7 @@ r52 (`r52-subject-mode`):
 - Create `analysis-scripts/focus_abs/subject_mode.py`: features run, zone selection, fit, evaluation report.
 - Modify `af_viewer.py`, `viewer/index.html`, `field/libview.py`.
 - Create `analysis-scripts/viewer/subject_equiv.py` (journal vs offline) and `analysis-scripts/viewer/subject_ui_check.py` (headless Chrome).
-- Docs: `docs/viewer/FOCUS-MODEL.md`, `docs/viewer/USER-GUIDE.md`, `docs/viewer/KEYS.md`, `docs/VIEWER-HANDOFF.md`, `docs/INSTALL.md` if needed.
+- Docs: `docs/viewer/FOCUS-MODEL.md`, `docs/viewer/USER-GUIDE.md`, `docs/viewer/KEYS.md`, `notes/VIEWER-HANDOFF.md`, `docs/INSTALL.md` if needed.
 
 ---
 

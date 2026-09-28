@@ -5,7 +5,7 @@ code_fmt 5).
 
 This is the cleaned, parameterised form of analysis-scripts/val13/met.py,
 opus14/lib14.py, opus14/stall14.py and opus14/primary14.py (reports
-docs/AF-BATCH14-ANALYSIS.md and AF-BATCH14-VALIDATION.md). With the batch 14
+notes/AF-BATCH14-ANALYSIS.md and AF-BATCH14-VALIDATION.md). With the batch 14
 arguments below it prints the same numbers as analysis-scripts/opus14/primary14.txt
 (the MDE simulation at the end of that file is not included).
 

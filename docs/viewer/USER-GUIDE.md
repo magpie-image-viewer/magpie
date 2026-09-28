@@ -268,7 +268,7 @@ The camera settings, read from the maker notes with exiftool:
 | Frozen / jump | | *Frozen*: the box coordinates stayed identical for at least 3 frames while more than 2.5 % of the frame outside the box changed (`FREEZE_RUN = 2`, `FREEZE_OUT = 0.025`, measured on a 32 × 22 grey grid with a change threshold of 6 grey levels). It means the camera probably left the box where it last had the subject. A whole-frame change from panning also passes the test. *Jump*: the box centre moved more than the mean size of the two boxes since a frame at most 0.1 s earlier. `same for N frames` counts identical boxes in a row. |
 | Box speed | px/s | Speed of the box centre in image pixels per second, from the previous tracked frame at most 100 ms earlier. |
 
-In the park1 field data, *frozen* was a specific but insensitive flag: when set it usually meant a lost subject, but most losses were not flagged (see `docs/FIELD-PARK1-BOX.md`).
+In the park1 field data, *frozen* was a specific but insensitive flag: when set it usually meant a lost subject, but most losses were not flagged (see `notes/FIELD-PARK1-BOX.md`).
 
 ### Focus distance
 

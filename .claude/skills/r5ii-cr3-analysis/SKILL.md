@@ -27,7 +27,7 @@ description: Use when processing Canon R5 Mark II CR3 stills of the bird-sim / b
      read straight from its offset. Screen: corner markers → homography, barcode → takeoff rep / ms since
      takeoff / bird position / flags, random-dot focus strip → where the lens focused.
    - Cached per file in `bird_cache.json`; re-runs only decode new files. ~5000 files take about 4 min at -j16
-     (see docs/AF-SPEEDUP.md; the pre-speed-up version is byte-identical in output but about 7× slower).
+     (see notes/AF-SPEEDUP.md; the pre-speed-up version is byte-identical in output but about 7× slower).
 2. `python3 core/af_sim2.py cr3/<batch>/bird_frames.csv [--from R52_x --to R52_y]` — bird-sim2 (code_fmt 5)
    per-takeoff tables: box on bird, first loss, freeze, box lag, in focus, depth lag, reversals, hover, hold mode.
 3. `python3 core/af_compare.py ...` — older bird-sim straight takeoffs, twig crossings (`--twig-occl`).
@@ -56,5 +56,5 @@ description: Use when processing Canon R5 Mark II CR3 stills of the bird-sim / b
 - Correct for multiplicity when scanning many metrics; label exploratory results as leads.
 
 ## Prior context
-`docs/AF-FINDINGS.md`, `docs/AF-THEORIES.md`, `docs/AF-VALIDATION.md`, `docs/AF-FABLE-REVIEW.md`, `docs/AF-TESTS.md` hold the findings,
+`notes/AF-FINDINGS.md`, `notes/AF-THEORIES.md`, `notes/AF-VALIDATION.md`, `notes/AF-FABLE-REVIEW.md`, `notes/AF-TESTS.md` hold the findings,
 theories, past validation and the test plans. Read them before concluding anything new.

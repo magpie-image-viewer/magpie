@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Checks of the per-source models in field/cppmodel.py (Subject mode, Task 9 of
-docs/superpowers/plans/2026-09-26-subject-mode.md).
+notes/superpowers/plans/2026-09-26-subject-mode.md).
 
     python3 analysis-scripts/viewer/cppmodel_src_test.py [--csv $S/features.csv]
 

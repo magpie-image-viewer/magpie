@@ -169,7 +169,7 @@ The model was fitted on the user's own blind ratings of park1 frames, in two anc
 
 `analysis-scripts/park1-work/anchor/fit_focus_abs.py` recomputes the features with `focus_abs.measure`, so the fit matches the code that runs in the viewer. It fits the three-feature logistic on 250 rated frames, with sharp against slightly soft, soft or motion ("no bird" and "can't tell" are left out). It writes `focus_abs_rated.csv` with the features and the out-of-fold `p`.
 
-The user's ratings are the only human ground truth. The research documents also report ratings from blind raters (stages R, S, Q and T in `docs/FIELD-SHARPNESS-GT.md` and related files). Those raters are Claude agents: their ratings are agent ratings, not human ones, and they were not used to fit this model.
+The user's ratings are the only human ground truth. The research documents also report ratings from blind raters (stages R, S, Q and T in `notes/FIELD-SHARPNESS-GT.md` and related files). Those raters are Claude agents: their ratings are agent ratings, not human ones, and they were not used to fit this model.
 
 The band thresholds and the outline-blur constants were chosen by hand from the out-of-fold results. The fit estimates only the four coefficients.
 
@@ -542,7 +542,7 @@ Below ISO 1600 (50 frames, all sharp) all 50 are *sharp* in the new bands (49 pa
 
 ## Subject mode and subject sources
 
-Design: `docs/superpowers/specs/2026-09-26-subject-mode-design.md`. The AF-box band rates the subject inside the camera's box. When the box lags behind a subject that is inside the depth of field, the box holds background and the frame fails although the user rates it sharp: 21 of the 91 sharp-rated frames fail the shipped model, and in 8 of them the box sits off the subject (box offset ≥ 0.65 box sizes, box/subject IoU ≤ 0.13). The Subject mode rates the subject instead, wherever the box is: every qualifying tile of the subject's mask, except the tiles that a foreign object in focus (a leaf, twig, grass blade or fence wire) crosses. Both modes work with each of three subject sources, so every frame has six bands (`cppmodel.BAND_KEYS`: `box.camera`, `box.yolo`, `box.hybrid`, `sub.camera`, `sub.yolo`, `sub.hybrid`). The viewer switches between them without re-analysing (M, S; [USER-GUIDE.md](USER-GUIDE.md#rating-mode-and-subject-source)).
+Design: `notes/superpowers/specs/2026-09-26-subject-mode-design.md`. The AF-box band rates the subject inside the camera's box. When the box lags behind a subject that is inside the depth of field, the box holds background and the frame fails although the user rates it sharp: 21 of the 91 sharp-rated frames fail the shipped model, and in 8 of them the box sits off the subject (box offset ≥ 0.65 box sizes, box/subject IoU ≤ 0.13). The Subject mode rates the subject instead, wherever the box is: every qualifying tile of the subject's mask, except the tiles that a foreign object in focus (a leaf, twig, grass blade or fence wire) crosses. Both modes work with each of three subject sources, so every frame has six bands (`cppmodel.BAND_KEYS`: `box.camera`, `box.yolo`, `box.hybrid`, `sub.camera`, `sub.yolo`, `sub.hybrid`). The viewer switches between them without re-analysing (M, S; [USER-GUIDE.md](USER-GUIDE.md#rating-mode-and-subject-source)).
 
 ### Sources
 

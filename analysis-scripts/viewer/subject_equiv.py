@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Equivalence checks of the viewer's subject sources (Subject mode, docs/superpowers/specs/2026-09-26-subject-mode-design.md).
+"""Equivalence checks of the viewer's subject sources (Subject mode, notes/superpowers/specs/2026-09-26-subject-mode-design.md).
 
 --offline (Task 6): on N frames of the subject test set (tools/subject/prep.py meta.jsonl)
   - frame.subject_sources' YOLO columns (fa_s_*, fa_z_*, subj_box) equal frame.subject_features bit for bit;

@@ -55,7 +55,7 @@ The columns are described in [DATA.md](DATA.md).
 - The optional `simplejpeg` package makes decoding about 15 % faster with pixel-identical output. `AF_BIRD_DECODER=pil` forces Pillow.
 
 **Speed**
-- 200 CR3s took 7.6–8.5 s at `-j 16` with Pillow, against 56.8 s for the old version (`../AF-SPEEDUP.md`).
+- 200 CR3s took 7.6–8.5 s at `-j 16` with Pillow, against 56.8 s for the old version (`../../notes/AF-SPEEDUP.md`).
 - In the independence test for this documentation, 134 batch 14 CR3s took 7.3 s and 57 batch 15 JPGs 2.9 s at `-j 16`.
 
 **Shared cache.** The cache (`PREFIX_cache.json`) makes re-runs incremental. Use a separate `--out` prefix for a subset decode so that it does not touch the batch's stored files.
@@ -86,7 +86,7 @@ python3 core/af_depth.py CSV... [--by AFAccelDecelTracking] [--arms -2,0,2] [--e
 
 **Contrasts.** Differences of per-takeoff means stratified by flight type, with an unconditional bootstrap CI and a within-type permutation p. Optional sections stratify by type × epoch (`--epochs`) or restrict to one f-number (`--fnum`).
 
-- Promoted from `analysis-scripts/opus13/lib.py` and `a13.py` (`../AF-BATCH13-ANALYSIS.md`).
+- Promoted from `analysis-scripts/opus13/lib.py` and `a13.py` (`../../notes/AF-BATCH13-ANALYSIS.md`).
 - Reproduction: `af_depth.py cr3/batch13/bird_frames.csv --epochs 00:56:45,00:59:30 --fnum 1.4` prints all 116 data lines of `analysis-scripts/opus13/a13.txt` with identical numbers. Only some labels differ.
 
 ## `af_stall.py`: stall rate (A/D)
@@ -104,7 +104,7 @@ python3 core/af_stall.py CSV [--by AFAccelDecelTracking] [--arms -2,2] [--block 
 
 It also prints the fit of the EXIF bracket against the strip, the quality-control sensitivity run (`S_qc`), splits by session and time half, a per-block table and the list of stalls.
 
-- Promoted from `analysis-scripts/val13/met.py`, `opus14/lib14.py`, `stall14.py`, `primary14.py` (`../AF-BATCH14-ANALYSIS.md`).
+- Promoted from `analysis-scripts/val13/met.py`, `opus14/lib14.py`, `stall14.py`, `primary14.py` (`../../notes/AF-BATCH14-ANALYSIS.md`).
 - Reproduction: the batch 14 command prints the numbers of `analysis-scripts/opus14/primary14.txt` exactly. The MDE simulation at the end of that file is not included.
 
 ## `af_twig.py`: twig hold (TS)
@@ -124,7 +124,7 @@ python3 core/af_twig.py CSV [--by AFTrackingSensitivity] [--arms -2,2] [--warmup
 
 **Robustness.** `--on loose` uses the `af_compare.py` box rule; `--thr` changes the occlusion threshold.
 
-- Promoted from `analysis-scripts/an15/lib15.py` and `primary15.py` (`../AF-BATCH15-ANALYSIS.md`).
+- Promoted from `analysis-scripts/an15/lib15.py` and `primary15.py` (`../../notes/AF-BATCH15-ANALYSIS.md`).
 - Reproduction: identical numbers to `analysis-scripts/an15/primary15.txt`, including power and listing.
 
 ## `af_reversal.py`: lag after near-side reversals (A/D, F24)
@@ -170,7 +170,7 @@ Every resampler takes an explicit `numpy.random.Generator`. The tools call them 
 **`evf_analyze.py CLIP [--n 48] [--fps 240] [--laptop-hz 240] [--af-roi …] [--af-icon …] [--burst-roi …] [--out PREFIX] [--reuse] [--geom-only]`**
 - Measures EVF update steps and preview integration from a phone slow-motion clip of `test-pages/evf-clock.html`.
 - Needs `ffmpeg` on PATH.
-- No per-clip command lines of the 2026-09-23 study were recorded (`../FINDINGS.md`).
+- No per-clip command lines of the 2026-09-23 study were recorded (`../../notes/FINDINGS.md`).
 
 **`anchor_rate.py ITEMS_DIR RATINGS_CSV [--port 8053] [--host 0.0.0.0]`**
 - Serves a blind rating page (`viewer/anchor.html`) for the user's own sharpness ratings.

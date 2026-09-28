@@ -3,7 +3,7 @@
 This repository has two parts with separate requirements:
 
 - **Research tools** (`core/`): decoding screen-test batches and analysing them. These need Python, four pip packages and exiftool. See `docs/research/README.md`.
-- **AF viewer and field tool** (`af_viewer.py`, `af_field.py`, `field/`, `viewer/`): everything the research tools need, plus libjpeg-turbo. See [docs/viewer/README.md](viewer/README.md) and [docs/VIEWER-HANDOFF.md](VIEWER-HANDOFF.md).
+- **AF viewer and field tool** (`af_viewer.py`, `af_field.py`, `field/`, `viewer/`): everything the research tools need, plus libjpeg-turbo. See [docs/viewer/README.md](viewer/README.md) and [notes/VIEWER-HANDOFF.md](../notes/VIEWER-HANDOFF.md).
 
 The research tools do not import the viewer or `field/`, so they can be installed and run on their own.
 

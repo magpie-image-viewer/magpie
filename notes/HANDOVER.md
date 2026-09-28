@@ -1,6 +1,6 @@
 # Session handover — 2026-09-25 (evening)
 
-Checkpoint for continuing in a new chat. Git tag `checkpoint-2026-09-25` marks the code state; the backfill status below was updated after the tag. Read this first, then `docs/VIEWER-HANDOFF.md` and `docs/viewer/FOCUS-MODEL.md` for the model details, `docs/INSTALL.md` §6/§6a for the detector, GPU and native-kernel setup.
+Checkpoint for continuing in a new chat. Git tag `checkpoint-2026-09-25` marks the code state; the backfill status below was updated after the tag. Read this first, then `notes/VIEWER-HANDOFF.md` and `docs/viewer/FOCUS-MODEL.md` for the model details, `docs/INSTALL.md` §6/§6a for the detector, GPU and native-kernel setup.
 
 ## Where things stand
 

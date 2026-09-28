@@ -4,7 +4,7 @@ settings, from af_bird.py's *_frames.csv (bird-sim2, code_fmt 5).
 
 This is the cleaned, parameterised form of analysis-scripts/review-fresh/rev.py,
 fb.py / fb_edgefix.py (strip metric) and lensrev.py (lens-trace metric), which
-produced finding F24 in docs/AF-FINDINGS.md (see also docs/AF-WOBBLE-OUTLIERS.md).
+produced finding F24 in notes/AF-FINDINGS.md (see also notes/AF-WOBBLE-OUTLIERS.md).
 
 Turn events (per takeoff, flight stills t_ms >= 0 and bird_in == 1 sorted by
 camera time, stills whose t_ms does not advance dropped, >= 12 stills): a still
@@ -39,7 +39,7 @@ Usage
                  decoded after the strip near-end fix, as fb_edgefix.py did)
   --seed         default 7 for strip, 3 for lens (the values of the original scripts)
 
-Reproduce F24 (numbers in docs/AF-FINDINGS.md):
+Reproduce F24 (numbers in notes/AF-FINDINGS.md):
   strip, batch 14:  python3 core/af_reversal.py cr3/batch14/bird_frames.csv
   strip, batches 13 and 11 (edge-fixed CSVs; point estimates):
     python3 core/af_reversal.py cr3/batch13/bird_edgefix_frames.csv cr3/batch11/bird_edgefix_frames.csv --accept-edge

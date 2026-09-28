@@ -174,7 +174,7 @@ def _num(r, k, default=math.nan):
 
 
 # ---------------------------------------------------------------- subject sources and the Subject mode
-# docs/superpowers/specs/2026-09-26-subject-mode-design.md. Every frame gets six bands: the AF-box mode
+# notes/superpowers/specs/2026-09-26-subject-mode-design.md. Every frame gets six bands: the AF-box mode
 # (classify_row) and the Subject mode (classify_subject) for each subject source. The coefficients below come
 # from analysis-scripts/focus_abs/subject_mode.py eval (full data, the user's rated frames); the evaluation
 # report is quoted in docs/viewer/FOCUS-MODEL.md ("Subject mode").

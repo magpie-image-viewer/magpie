@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Subject mode: features, zone selection and the rated evaluation of the six bands (2 modes x 3 sources).
 
-Spec: docs/superpowers/specs/2026-09-26-subject-mode-design.md (Evaluation). numpy and pandas only.
+Spec: notes/superpowers/specs/2026-09-26-subject-mode-design.md (Evaluation). numpy and pandas only.
 
   features  frame.subject_sources on every frame of the subject test set (r52-sharplib tools/subject/prep.py,
             meta.jsonl; 836 frames) and of the extra set (R52_6464-6467 of park1), plus the AF box's library

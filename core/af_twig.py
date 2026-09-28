@@ -4,7 +4,7 @@ through a foreground twig? From af_bird.py's *_frames.csv (bird-sim.html or
 bird-sim2.html with twigs=1).
 
 This is the cleaned, parameterised form of analysis-scripts/an15/lib15.py and
-primary15.py (reports docs/AF-BATCH15-ANALYSIS.md and AF-BATCH15-VALIDATION.md).
+primary15.py (reports notes/AF-BATCH15-ANALYSIS.md and AF-BATCH15-VALIDATION.md).
 With the batch 15 arguments below it prints the same numbers as
 analysis-scripts/an15/primary15.txt.
 

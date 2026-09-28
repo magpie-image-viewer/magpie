@@ -127,12 +127,12 @@ Read the columns by name, never by position:
 
 ### Known defects of stored tables
 
-- **Strip near-end clip (fixed).** Before the fix, `focus_on_ruler` could not flag a peak at the near end of the strip as `edge`. Clipped readings were stored as `ok` with a floor error; in batch 13, 84 of 5,018 stills were `ok` with u ≥ 0.94 (`AF-BATCH13-VALIDATION.md` §6).
+- **Strip near-end clip (fixed).** Before the fix, `focus_on_ruler` could not flag a peak at the near end of the strip as `edge`. Clipped readings were stored as `ok` with a floor error; in batch 13, 84 of 5,018 stills were `ok` with u ≥ 0.94 (`../../notes/AF-BATCH13-VALIDATION.md` §6).
   - The current `af_bird.py` has the fix.
   - `bird_edgefix_frames.csv` is the fixed re-decode for batches 7 and 10–13.
   - `bird_frames.csv` of those batches is the original decode.
   - Batches 14 and 15 were decoded after the fix.
-- **t_ms glitches.** In batch 13, 109 of 12,265 flight stills have a `t_ms` that does not advance: the barcode is one refresh stale (`AF-BATCH13-VALIDATION.md` §3). The analysis tools drop such stills.
+- **t_ms glitches.** In batch 13, 109 of 12,265 flight stills have a `t_ms` that does not advance: the barcode is one refresh stale (`../../notes/AF-BATCH13-VALIDATION.md` §3). The analysis tools drop such stills.
 
 ## Lens-distance CSV (`core/lens_fd.py`)
 
@@ -144,34 +144,34 @@ Read the columns by name, never by position:
 | `fd_src` | `0x4058`, `bracket` or `none`. |
 | `fd_lo`, `fd_hi` | `FocusDistanceLower` / `FocusDistanceUpper`, metres. |
 
-The tag describes the lens about 2.5 stills after the image was exposed; the bracket lags by about 2.0 (`AF-WOBBLE-VALIDATION.md` §8). Shift the tag before comparing it with the image: `af_reversal.py --metric lens` fits the lag per batch.
+The tag describes the lens about 2.5 stills after the image was exposed; the bracket lags by about 2.0 (`../../notes/AF-WOBBLE-VALIDATION.md` §8). Shift the tag before comparing it with the image: `af_reversal.py --metric lens` fits the lag per batch.
 
 ## Batch inventory
 
-The early batches have two numbering schemes: the `cr3/` folder names used here and in `AF-FINDINGS.md`, and the batch numbers in the working notes (`AF-THEORIES.md`). `cr3/batch3`, for example, is "batch 4" in `AF-THEORIES.md`. Stills and takeoffs below come from the reports named in the last column.
+The early batches have two numbering schemes: the `cr3/` folder names used here and in `../../notes/AF-FINDINGS.md`, and the batch numbers in the working notes (`../../notes/AF-THEORIES.md`). `cr3/batch3`, for example, is "batch 4" in `../../notes/AF-THEORIES.md`. Stills and takeoffs below come from the reports named in the last column.
 
 | Folder | Page and setup | Settings compared | Stills | Takeoffs | Distance, turn | Source |
 |---|---|---|---|---|---|---|
-| batch 2 (not on disk) | Flat screen, hopping second bird, twigs | Many TS/A-D combinations, Auto | 3,640 | 164 | flat | `AF-THEORIES.md` |
-| R52_4860–6525 (not on disk) | Flat, pinned second bird | M 0/0 (27), Case Auto Std (35) | – | 62 | flat | `AF-THEORIES.md`, `AF-VALIDATION.md` |
-| `cr3/batch3` | Flat, pinned second bird, twigs | TS −1/A/D +1 (40), TS +1/A/D +2 (35) | 2,185 | 75 | flat | `AF-FINDINGS.md`, `AF-VALIDATION.md` |
-| `cr3/batch_tmp_displaytilt` | First turned-monitor trial, old layout, twigs, approaching | Mixed, including TS +2/+2 at speed 0.35 | 1,516 | 55 | ~27°, ~0.9 m | `AF-THEORIES.md` |
-| `cr3/batch4` | Turned −25°, current layout, twigs off; approaching, then R52_2714–3816 receding | TS −1/+1, TS +1/+2, Case Auto Std | 3,589 | – | −25° | `AF-FINDINGS.md` |
-| `cr3/batch4_more_tilt` | Receding | Case Auto Std | 258 | 10 | −38° | `AF-THEORIES.md` |
-| `cr3/batch5` | Receding | TS −1/A/D +1 (25), TS +1/A/D +2 (24) | 1,332 | 49 | ~−26° | `AF-THEORIES.md` |
-| `cr3/batch6` | Receding | TS −1/A/D +2 | 584 | 21 | ~−27° | `AF-THEORIES.md` |
-| `cr3/batch7` | Receding. A/D sweep without twigs, then TS sweep with twigs, in time order | TS 0 with A/D −2/0/+2; A/D 0 with TS −2/0/+2 | 2,947 | 107 | 930–964 mm, −25° to −32° | `AF-VALIDATION.md`, `AF-WOBBLE-OUTLIERS.md` §2 |
-| `cr3/batch10` | `bird-sim2.html` erratic, TS 0 | A/D −2 | 1,689 | 18 | 1,043 mm, −34.6° | `AF-THEORIES.md`, `AF-WOBBLE-OUTLIERS.md` §2 |
+| batch 2 (not on disk) | Flat screen, hopping second bird, twigs | Many TS/A-D combinations, Auto | 3,640 | 164 | flat | `../../notes/AF-THEORIES.md` |
+| R52_4860–6525 (not on disk) | Flat, pinned second bird | M 0/0 (27), Case Auto Std (35) | – | 62 | flat | `../../notes/AF-THEORIES.md`, `../../notes/AF-VALIDATION.md` |
+| `cr3/batch3` | Flat, pinned second bird, twigs | TS −1/A/D +1 (40), TS +1/A/D +2 (35) | 2,185 | 75 | flat | `../../notes/AF-FINDINGS.md`, `../../notes/AF-VALIDATION.md` |
+| `cr3/batch_tmp_displaytilt` | First turned-monitor trial, old layout, twigs, approaching | Mixed, including TS +2/+2 at speed 0.35 | 1,516 | 55 | ~27°, ~0.9 m | `../../notes/AF-THEORIES.md` |
+| `cr3/batch4` | Turned −25°, current layout, twigs off; approaching, then R52_2714–3816 receding | TS −1/+1, TS +1/+2, Case Auto Std | 3,589 | – | −25° | `../../notes/AF-FINDINGS.md` |
+| `cr3/batch4_more_tilt` | Receding | Case Auto Std | 258 | 10 | −38° | `../../notes/AF-THEORIES.md` |
+| `cr3/batch5` | Receding | TS −1/A/D +1 (25), TS +1/A/D +2 (24) | 1,332 | 49 | ~−26° | `../../notes/AF-THEORIES.md` |
+| `cr3/batch6` | Receding | TS −1/A/D +2 | 584 | 21 | ~−27° | `../../notes/AF-THEORIES.md` |
+| `cr3/batch7` | Receding. A/D sweep without twigs, then TS sweep with twigs, in time order | TS 0 with A/D −2/0/+2; A/D 0 with TS −2/0/+2 | 2,947 | 107 | 930–964 mm, −25° to −32° | `../../notes/AF-VALIDATION.md`, `../../notes/AF-WOBBLE-OUTLIERS.md` §2 |
+| `cr3/batch10` | `bird-sim2.html` erratic, TS 0 | A/D −2 | 1,689 | 18 | 1,043 mm, −34.6° | `../../notes/AF-THEORIES.md`, `../../notes/AF-WOBBLE-OUTLIERS.md` §2 |
 | `cr3/batch11` | Erratic | A/D 0 (42), +2 (9) | 4,781 | 51 | 967 / 954 mm, −33.9° | same |
 | `cr3/batch12` | Erratic | A/D +2 | 3,124 | 33 | 894 mm, −32.4° | same |
-| `cr3/batch13` | Erratic, interleaved blocks | A/D −2 / 0 / +2 = 26 / 11 / 18 | 5,100 | 55 | ~910 mm, −27.4° | `AF-BATCH13-ANALYSIS.md` §2 |
-| `cr3/batch14` | `?test=dart`, 2 sessions, 18 blocks of 5 | A/D −2 (44) vs +2 (45) | 5,653 | 89 analysed | 887 / 892 mm, −37.5° | `AF-BATCH14-ANALYSIS.md` §3 |
-| `cr3/batch15` | `bird-sim.html`, twigs, second bird; slow and medium alternating; **M JPEG** | TS −2 (40) vs +2 (44), A/D 0 | 2,484 | 84 (80 after 4 warm-up) | 808 / 812 mm, −36.6° | `AF-BATCH15-ANALYSIS.md` §2 |
-| `field/gdrive0924` | Real-life keepers | – | 541 | – | – | `AF-FINDINGS.md` |
-| `$R52_RAWS/park1` | One park session, RF100-500 ± 1.4× | TS −2 vs +2 (A/D +2), plus A/D 0 runs | 7,389 | 294 bursts | 3–190 m | `FIELD-PARK1-ANALYSIS.md` §0–§2 |
+| `cr3/batch13` | Erratic, interleaved blocks | A/D −2 / 0 / +2 = 26 / 11 / 18 | 5,100 | 55 | ~910 mm, −27.4° | `../../notes/AF-BATCH13-ANALYSIS.md` §2 |
+| `cr3/batch14` | `?test=dart`, 2 sessions, 18 blocks of 5 | A/D −2 (44) vs +2 (45) | 5,653 | 89 analysed | 887 / 892 mm, −37.5° | `../../notes/AF-BATCH14-ANALYSIS.md` §3 |
+| `cr3/batch15` | `bird-sim.html`, twigs, second bird; slow and medium alternating; **M JPEG** | TS −2 (40) vs +2 (44), A/D 0 | 2,484 | 84 (80 after 4 warm-up) | 808 / 812 mm, −36.6° | `../../notes/AF-BATCH15-ANALYSIS.md` §2 |
+| `field/gdrive0924` | Real-life keepers | – | 541 | – | – | `../../notes/AF-FINDINGS.md` |
+| `$R52_RAWS/park1` | One park session, RF100-500 ± 1.4× | TS −2 vs +2 (A/D +2), plus A/D 0 runs | 7,389 | 294 bursts | 3–190 m | `../../notes/FIELD-PARK1-ANALYSIS.md` §0–§2 |
 
 Notes:
 - Batches 8 and 9 are not mentioned in any report.
-- Batch 7 has 107 real takeoffs, not the 112 first claimed (`AF-VALIDATION.md`, Data integrity).
+- Batch 7 has 107 real takeoffs, not the 112 first claimed (`../../notes/AF-VALIDATION.md`, Data integrity).
 - Exposure: batches 14 and 15 used 1/1250 s at ISO 1600; batch 7 used 1/1250 s at ISO 800.
-- Batch 14 CR3s are about 25.1 MB each. The batch 15 M JPEGs are about 6.9 MB each (`AF-BATCH15-VALIDATION.md`).
+- Batch 14 CR3s are about 25.1 MB each. The batch 15 M JPEGs are about 6.9 MB each (`../../notes/AF-BATCH15-VALIDATION.md`).

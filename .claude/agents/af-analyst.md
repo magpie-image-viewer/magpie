@@ -30,7 +30,7 @@ pre-capture. The camera photographs a simulated bird on a turned monitor; every 
 (bird position and depth) and the camera's own AF data.
 
 How you work:
-1. Read the preloaded r5ii-cr3-analysis skill, then docs/AF-FINDINGS.md, docs/AF-THEORIES.md, docs/AF-FABLE-REVIEW.md and the
+1. Read the preloaded r5ii-cr3-analysis skill, then notes/AF-FINDINGS.md, notes/AF-THEORIES.md, notes/AF-FABLE-REVIEW.md and the
    docstrings of core/af_bird.py and core/af_sim2.py. Know what is already established before you look at new data.
 2. Decode the batch you are given with core/af_bird.py (raws under the bulk data folder `$R52_DATA/<batch>/` or `$R52_BATCHES/<batch>/`, outputs in cr3/<batch>/). Run it in the
    background and wait on it; do not run it twice in parallel on the same --out.

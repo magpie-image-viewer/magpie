@@ -169,7 +169,8 @@ Your own ratings are the only human ground truth in this project. The "blind rat
 | `test-pages/` | Pages the camera shoots on a monitor for the screen tests. |
 | `analysis-scripts/` | Research, testing and reproducer scripts, kept as a record. `analysis-scripts/fieldlib/` holds modules the other scripts import. |
 | `parked/` | Investigations put aside for later, each folder with its own README; nothing else imports them. `parked/camera-blur/`: the R5 II's in-camera blur detection. |
-| `docs/` | Documentation: install, viewer, research findings and validations. |
+| `docs/` | User documentation: install, configuration, the viewer, CR3 compatibility and the research toolchain. |
+| `notes/` | Working notes: research reports and validations, handoffs, design plans. Kept as a record; see `notes/README.md`. |
 | `.claude/` | Claude Code agents and a skill for this repository. |
 
 Run the scripts as files from the repository root (`python af_viewer.py ...`, `python core/af_bird.py ...`); no `PYTHONPATH` is needed.
@@ -185,7 +186,7 @@ The runtime (`af_viewer.py`, `af_field.py`, `field/`, `viewer/`) must not import
 - [docs/viewer/ARCHITECTURE.md](docs/viewer/ARCHITECTURE.md) and [docs/viewer/DEVELOPMENT.md](docs/viewer/DEVELOPMENT.md): internals and development.
 - [docs/CR3-COMPATIBILITY.md](docs/CR3-COMPATIBILITY.md): CR3 files from other Canon bodies.
 - [docs/research/README.md](docs/research/README.md): the AF research (method, results, data, tools, runbook).
-- [docs/HANDOFF.md](docs/HANDOFF.md): research handoff notes.
+- [notes/README.md](notes/README.md): working notes (research reports, validations, handoffs), kept as a record.
 
 ## Using it with Claude Code
 

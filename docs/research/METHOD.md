@@ -1,13 +1,13 @@
 # Method: rig, test pages, ground truth, metrics, statistics
 
-This page condenses the method from the reports. The full detail is in `../AF-TESTS.md` (shooting and page guide), `../AF-THEORIES.md` (working notes) and the batch reports. Section references such as "(V13 §6)" name the report that holds the number:
-- T = `AF-TESTS.md`
-- V = `AF-VALIDATION.md`
-- FR = `AF-FABLE-REVIEW.md`
+This page condenses the method from the reports. The full detail is in `../../notes/AF-TESTS.md` (shooting and page guide), `../../notes/AF-THEORIES.md` (working notes) and the batch reports. Section references such as "(V13 §6)" name the report that holds the number:
+- T = `../../notes/AF-TESTS.md`
+- V = `../../notes/AF-VALIDATION.md`
+- FR = `../../notes/AF-FABLE-REVIEW.md`
 - A13–A15 = `AF-BATCH13/14/15-ANALYSIS.md`
 - V13–V15 = `AF-BATCH13/14/15-VALIDATION.md`
-- WO = `AF-WOBBLE-OUTLIERS.md`
-- WV = `AF-WOBBLE-VALIDATION.md`
+- WO = `../../notes/AF-WOBBLE-OUTLIERS.md`
+- WV = `../../notes/AF-WOBBLE-VALIDATION.md`
 
 ## 1. Rig
 
