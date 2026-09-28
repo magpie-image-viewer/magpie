@@ -434,9 +434,16 @@ def source_exclusion(src, mask_full, camera_packed):
     exclusion_mask against the Camera source's mask (packed, as in the journal; '' / None = none), for the Camera
     source nothing (None). The pipeline (field/frame.py), the library view and the evaluation scripts all call
     this, so the features match."""
-    if src == 'camera' or not EXCLUDE or not camera_packed or mask_full is None:
+    if src == 'camera' or not exclusion_live() or not camera_packed or mask_full is None:
         return None
     return exclusion_mask(mask_full, unpack_mask(camera_packed))
+
+
+def exclusion_live():
+    """the YOLO / Hybrid exclusion mask is in use: EXCLUDE and occluder rejection (REJECT) on. Only the rejection
+    reads it (it marks where occluder seeds may come from), so without rejection it is skipped, and a YOLO-only
+    job need not run the Camera finder for it"""
+    return EXCLUDE and REJECT
 
 
 def sm_version():

@@ -1750,8 +1750,8 @@ class Store:
 
     def _with_cam_mask(self, s, g, srcs=()):
         """the detector job's geometry with the frame's current Camera mask (the YOLO / Hybrid occluder-exclusion
-        reference, field/subject_cpu.source_exclusion), so the detector worker need not run the Camera finder
-        again; without a current Camera result the worker runs it itself. A parts job without YOLO also gets
+        reference, field/subject_cpu.source_exclusion, only while occluder rejection is on), so the detector worker need
+        not run the Camera finder again; without a current Camera result the worker runs it itself. A parts job without YOLO also gets
         the stored YOLO result (yolo_prior: box, packed mask, COCO class, Subject-mode features)"""
         with self.lock:
             r = self.cache.get(s)
@@ -1764,8 +1764,8 @@ class Store:
                 g = dict(g, yolo_prior=dict(box=box, mask=(r.get('masks') or {}).get('yolo', ''),
                                             cls=int(c) if math.isfinite(c) else None,
                                             sm=sm if math.isfinite(sm.get('sm_tiles_q', math.nan)) else None))
-            if not det_complete(r, self.det_mode, 'camera'):
-                return g
+            if not subject_cpu.exclusion_live() or not det_complete(r, self.det_mode, 'camera'):
+                return g                        # no exclusion without occluder rejection: no Camera mask needed
             return dict(g, cam_mask=(r.get('masks') or {}).get('camera', ''))
 
     def _det_loop(self):
