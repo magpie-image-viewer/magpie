@@ -60,7 +60,8 @@ fa4 (docs/viewer/FOCUS-MODEL.md, "Bird model (fa4)") replaces those thresholds w
 one logistic, p_bird(), on the box p_sharp, the interior blur fa_s_ob25 and
 boundary_fit(): erf step fits across the mask contour, normals from the smoothed
 mask, clean-step gates (amplitude, r2), q25 of sigma (fa_s_bf25). p_bird decides the
-band when the bird has >= OB_MIN_N boundary points; a crisp box with p_bird < 0.5 is
+band when the bird has >= OB_MIN_N boundary points (fa4c: not for a box without a measurement
+that the bird mask does not cover, box_off_subject); a crisp box with p_bird < 0.5 is
 'wrongpart'; when the detector ran and found no bird, a passing box is capped at
 'unsure'. A missing box p or interior blur selects a submodel without it. Leave-one-burst-out
 on 217 user ratings: accuracy 0.843, AUC 0.900 (fa3 0.742 / 0.782, box only 0.682 / 0.743).
@@ -112,7 +113,19 @@ P_COEF = {
     ('bb', 0, 1): (5.9594, 0.0000, -2.3026, -1.7060),
     ('bb', 0, 0): (3.7004, 0.0000, 0.0000, -2.2572),
 }
-MODEL_V = 'fa4b'      # bump when the coefficients or bands change (stored with the user's viewer ratings)
+# AF box without a measurement of its own (band noedge / nodata: no crisp edge, no box p) whose subject mask
+# covers at most BOX_OFF_COV of it: the subject lies outside the box, so the subject stage does not rate the
+# box (fa4c). Before, p_bird's no-box-p submodel gave such a box the band of a bird elsewhere in the frame.
+BOX_OFF_COV = 0.0
+MODEL_V = 'fa4c'      # bump when the coefficients or bands change (stored with the user's viewer ratings)
+                      # fa4c: the subject stage skips an unmeasured AF box that lies off the subject
+
+
+def box_off_subject(b, s_cov):
+    """True when box band b carries no measurement (noedge / nodata) and the subject mask covers at most
+    BOX_OFF_COV of the AF box (s_cov: fa_s_cov or a source's cov); a missing s_cov (no mask) is False"""
+    s_cov = _num(s_cov)
+    return b in ('noedge', 'nodata') and bool(np.isfinite(s_cov)) and s_cov <= BOX_OFF_COV
 
 
 def _gkernel(s):
@@ -400,8 +413,9 @@ def classify(t75, tiles, hf, iso, ob=float('nan'), obn=0, s_bb=float('nan'), s_b
     likely; below 0.5 a sharp/likely box becomes 'wrongpart' (crisp box, soft bird), any other
     box takes band(p_bird). The detector ran and found no bird near the box (s_conf 0): a
     sharp/likely box is capped at 'unsure' (on the rated frames every such pass was a hidden
-    or missed bird). A bird without enough boundary points keeps the box band.
-    s_cov is no longer used (fa3 rule); the argument stays for old callers."""
+    or missed bird). A bird without enough boundary points keeps the box band. An AF box without
+    a measurement (noedge / nodata) that lies off the bird (s_cov <= BOX_OFF_COV, fa4c) keeps
+    its band: a bird elsewhere in the frame does not rate the box (box_off_subject)."""
     p = p_sharp(t75, hf, iso)
     if tiles == 0 and np.isfinite(hf):
         b = 'noedge'
@@ -410,7 +424,7 @@ def classify(t75, tiles, hf, iso, ob=float('nan'), obn=0, s_bb=float('nan'), s_b
         if b in ('sharp', 'likely') and obn >= OB_MIN_N and ob >= OB_SOFT:
             b = 'wrongpart'
     s_bb, s_bbn, s_conf = _num(s_bb), _num(s_bbn, 0), _num(s_conf)
-    if s_bbn >= OB_MIN_N:
+    if s_bbn >= OB_MIN_N and not box_off_subject(b, s_cov):
         pb = p_bird(p, _num(s_ob25), _num(s_bf25), s_bb, coef)
         if np.isfinite(pb):
             if pb >= 0.5:
