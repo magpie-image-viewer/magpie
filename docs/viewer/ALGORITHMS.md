@@ -159,7 +159,8 @@ flowchart LR
   JPEG -.-> TT
   DT -.-> TB(["Tracker box"])
   TT -.-> TB
-  JPEG -.-> RS["Reference Swatches"] -.-> SW(["Blur-scale swatches"])
+  JPEG -.-> RS["Reference Swatches"]
+  RS -.-> SW(["Blur-scale swatches"])
   RAW -.-> TM["Tone Match"] -.-> LV(["Library view panels"])
   RAW -.-> BD["Bayer Denoiser"] -.-> LV
   TM -.-> BD
