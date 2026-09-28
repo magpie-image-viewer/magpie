@@ -439,9 +439,9 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>M / S</td><td>rating mode; subject source (outline in orange / cyan / green; in Subject mode the rejected tiles hatched red)</td></tr>
     <tr><td>click</td><td>punch in to 100 % at the click point; click again to fit</td></tr>
     <tr><td>wheel, drag</td><td>zoom around the cursor, pan</td></tr>
-    <tr><td>F</td><td>100 % on the AF box</td></tr>
+    <tr><td>F</td><td>100 % on the followed target (AF box, subject or tracked subject; L)</td></tr>
     <tr><td>Z / X / 0</td><td>toggle 100 % zoom, 200 %, fit</td></tr>
-    <tr><td>L</td><td>while zoomed: follow the AF box (Subject mode: the subject) from frame to frame (on) or keep the view. A zoom or pan onto a subject away from the AF box follows that subject (the same spot on it); onto anything else it keeps that image position; the zoom level stays. F, Z, fit or a zoom back onto the box follows the box again</td></tr>
+    <tr><td>L / Shift+L</td><td>cycle the follow target and re-zoom onto it: AF box, subject (source in use), tracked subject (burst tracker, T); Shift+L goes backwards; targets missing on the frame are skipped. At fit it zooms to 100 % first, else the zoom level stays. The HUD names the target followed while zoomed. A zoom or pan onto a subject away from the target follows that subject (the same spot on it); onto anything else it keeps that image position. F, Z, fit or a zoom back onto the target follows the target again</td></tr>
     <tr><td>A / P</td><td>AF box, in-focus points (O: settings, for the rest of the overlay)</td></tr>
     <tr><td>E</td><td>EXIF readout in the top-left corner: off / file, time, burst / + shooting info / + camera settings</td></tr>
     <tr><td>I</td><td>AF panel (O: settings, also for the filmstrip and the frame line)</td></tr>
@@ -700,7 +700,7 @@ function setSources(srcs) {
 }
 function setRating(m, src) {
   if (src && srcOff(src)) return toast(srcTip(src), true);
-  if (m) { S.rmode = m; store.set('rmode', m); }
+  if (m) { S.rmode = m; store.set('rmode', m); V.ft = ''; store.set('ftarget', ''); }
   if (src) { S.srcPref = src; store.set('src', src); }
   pickSrc();
   modeUI();
@@ -1733,7 +1733,7 @@ function updateStatus() {
 }
 
 // ---------- viewer ----------
-const V = { view: null, bmp: null, bmpKey: null, full: false, tok: 0, follow: store.get('follow', true), pend: null, fullCtl: null, drag: null };
+const V = { view: null, bmp: null, bmpKey: null, full: false, tok: 0, ft: ['af', 'subj'].includes(store.get('ftarget', '')) ? store.get('ftarget', '') : '', pend: null, fullCtl: null, drag: null };
 function openViewer() {
   if (S.sel < 0) return;
   S.mode = 'view';
@@ -1771,26 +1771,89 @@ function subjBox(fr) {
   const b = subjOf(fr)?.box || (S.src === 'yolo' ? parseBoxes(fr.subj_box)[0] : null);
   return b && b.length >= 4 && b[2] > b[0] && b[3] > b[1] ? b : null;
 }
-// what zoom (F, Z) and follow (L) centre on: the subject in Subject mode, the AF box in AF-box mode; a frame
-// without a subject falls back to its AF box
+// Follow target (L): what zoom (F, Z) and follow centre on. V.ft is 'af' (the AF box), 'subj' (the subject of the
+// active source) or 'trk' (the box of the burst tracker, T); '' follows the rating mode (M / S): AF box or subject.
+// A frame without the wanted box falls back to its AF box, ftNote says why (shown in the HUD).
+const FT_NAME = { af: 'AF box', subj: 'subject', trk: 'tracked subject' };
+const ftWant = () => V.ft || (S.rmode === 'sub' ? 'subj' : 'af');
+function trkBox(fr) {
+  const t = tkOf(fr), b = t && t.box;
+  return Array.isArray(b) && b.length >= 4 && b[2] > b[0] && b[3] > b[1] ? b : null;
+}
+// the target in effect for this frame: {t: 'af'|'subj'|'trk', b: sensor box or null, note: why not the wanted one}
+function ftEff(fr) {
+  const w = ftWant();
+  if (fr && w === 'trk') {
+    const b = trkBox(fr), t = tkOf(fr);
+    if (b) return { t: 'trk', b, note: '' };
+    return { t: 'af', b: null, note: TK.busy ? 'tracking' : !TK.res || TK.dir !== S.dir ? 'no track' : !t ? 'not in the track' : tkGone(t) };
+  }
+  if (fr && w === 'subj') {
+    const b = subjBox(fr);
+    if (b) return { t: 'subj', b, note: '' };
+    return { t: 'af', b: null, note: subjPending(fr) ? 'subject loading' : 'no subject' };
+  }
+  return { t: 'af', b: null, note: '' };
+}
+// the targets that exist on this frame, in cycle order
+function ftAvail(fr) {
+  const o = ['af'];
+  if (fr && (subjBox(fr) || subjPending(fr))) o.push('subj');
+  if (fr && trkBox(fr)) o.push('trk');
+  return o;
+}
 function zoomTarget(fr) {
   if (!fr) return null;
-  const b = S.rmode === 'sub' ? subjBox(fr) : null;
+  const b = ftEff(fr).b;
   if (!b) return afCenter(fr);
   const q = rotBox(b, fr.img_w || 8192, fr.img_h || 5464, rot(fr));
   return [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2];
 }
-// the box around zoomTarget, rotated as shown: the subject box in Subject mode, else the AF box or the bounds of
-// the in-focus points
+// the box around zoomTarget, rotated as shown: the followed subject or tracked box, else the AF box or the bounds
+// of the in-focus points
 function zoomBox(fr) {
   if (!fr) return null;
   const W = fr.img_w || 8192, H = fr.img_h || 5464;
-  let b = S.rmode === 'sub' ? subjBox(fr) : null;
+  let b = ftEff(fr).b;
   if (!b) {
     const { box, pts } = boxesOf(fr);
     b = box || (pts.length ? [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[2])), Math.max(...pts.map(p => p[3]))] : null);
   }
   return b ? rotBox(b, W, H, rot(fr)) : null;
+}
+// L (dir 1) or Shift+L (dir -1): move to the next follow target that exists on this frame and re-zoom onto it. At
+// fit the view zooms in to 100 % first; when zoomed it keeps its zoom level. Any zoom anchor is dropped.
+function ftCycle(dir) {
+  const fr = curFrame(); if (!fr || S.mode !== 'view' || !V.view) return;
+  const av = ftAvail(fr), cur = ftEff(fr).t;
+  const order = ['af', 'subj', 'trk'].filter(t => av.includes(t));
+  const i = order.indexOf(cur);
+  const nx = order.length > 1 ? order[(i + dir + order.length) % order.length] : 'af';
+  V.ft = nx;
+  store.set('ftarget', nx === 'trk' ? '' : nx);
+  const c = zoomTarget(fr);
+  V.pend = subjPending(fr) && nx === 'subj' ? fr.file : null;
+  if (c) {
+    if (V.view.fit) zoomCenter(1, c);
+    else { V.view.anchor = null; V.view.cx = c[0]; V.view.cy = c[1]; render(); }
+  }
+  toast(order.length > 1 ? `Follow: ${FT_NAME[nx]} (${order.map(t => FT_NAME[t]).join(', ')})`
+    : `Follow: ${FT_NAME.af}; no ${TK.res && TK.dir === S.dir ? 'subject or tracked box' : 'subject'} on this frame to switch to.`);
+  setRender();
+}
+// the settings buttons: set the follow target without cycling; the zoomed view re-centres on it
+function ftSet(t) {
+  V.ft = t; store.set('ftarget', t === 'trk' ? '' : t);
+  const fr = curFrame();
+  if (S.mode === 'view' && V.view && !V.view.fit) { V.view.anchor = null; followTarget(fr); render(); }
+}
+// HUD part: what the view follows (zoomed only)
+function ftHud(fr) {
+  if (!V.view || V.view.fit) return '';
+  const a = V.view.anchor;
+  if (a) return a.k === 'subj' ? '  ·  follow zoomed subject' : '  ·  zoom point held';
+  const e = ftEff(fr), w = ftWant();
+  return `  ·  follow ${FT_NAME[e.t]}${e.note ? ` <span style="color:#f88">(${w === 'trk' ? 'track: ' : ''}${esc(e.note)})</span>` : ''}`;
 }
 // every subject known for the frame, rotated as shown: {src, box, z}, one per fetched source (z: the centre of
 // its Subject zone, a fixed-size square on the subject's core) plus the YOLO boxes of the row (z null)
@@ -1841,7 +1904,7 @@ function nearest(list, p, at, w) {
 }
 // Subject mode, the subject of this frame still loading (GET /api/subject): subjFetch re-centres when it arrives
 function subjPending(fr) {
-  return S.rmode === 'sub' && !!fr && !subjBox(fr) && fr.af_mode === 'single' && (fr.sources || []).length > 0 && !SJ.get(S.dir + '/' + fr.file);
+  return !!fr && !subjBox(fr) && fr.af_mode === 'single' && (fr.sources || []).length > 0 && !SJ.get(S.dir + '/' + fr.file);
 }
 // centre the current zoom on the frame's target; V.pend remembers a frame whose subject is still loading
 function centreOn(fr) {
@@ -1850,11 +1913,11 @@ function centreOn(fr) {
   if (c && V.view) { V.view.cx = c[0]; V.view.cy = c[1]; }
   return c;
 }
-// when zoomed and following, re-centre on the frame's target (a new frame, a rating-mode switch), or follow the
+// when zoomed, re-centre on the frame's followed target (a new frame, a rating-mode switch), or follow the
 // subject the user zoomed onto (anchorAt): by its Subject zone, else by the row's YOLO box while the frame's
 // subjects load (V.pend then re-applies the zone when they arrive); without either the view stays
 function followTarget(fr) {
-  if (!fr || !V.view || V.view.fit || !V.follow) return;
+  if (!fr || !V.view || V.view.fit) return;
   const a = V.view.anchor;
   if (!a) { centreOn(fr); return; }
   if (a.k !== 'subj') return;
@@ -1887,7 +1950,7 @@ async function showFrame() {
   exifUpdate();
   drawStrip();
   lvUpdate();
-  // keep the zoom between frames; when zoomed and following, re-centre on the new frame's AF box or subject
+  // keep the zoom between frames; when zoomed, re-centre on the new frame's followed target
   V.pend = null;
   followTarget(fr);
   const key = fr.file;
@@ -1946,7 +2009,7 @@ function render() {
   const pc = Math.round(100 * V.view.z);
   $('#hud').innerHTML = `<b>${esc(fr.file)}</b>  <span class="z">${V.view.fit ? 'fit' : ''} ${pc}%</span>` +
     `${V.view.z > (V.bmp ? V.bmp.width / W : 1) * 1.05 && !V.full ? ' · preview res' : ''}` +
-    `${S.sel >= 0 ? `  ·  ${S.sel + 1}/${S.view.length}` : ''}${!V.view.fit && V.follow ? (V.view.anchor ? (V.view.anchor.k === 'subj' ? '  ·  follow zoomed subject' : '  ·  zoom point held') : S.rmode === 'sub' ? '  ·  follow subject' : '  ·  follow AF') : ''}` +
+    `${S.sel >= 0 ? `  ·  ${S.sel + 1}/${S.view.length}` : ''}${ftHud(fr)}` +
     `  ·  <span style="color:${SRC_COL[S.src]}">${esc(modeName())}</span>` + fmHud(fr) + dfHud(fr) + tkHud(fr) +
     `${copiedTo(fr.file) ? `  ·  <span class="cpd">copied → ${esc(copiedTo(fr.file))}</span>` : ''}`;
   $('#stage').classList.toggle('zoomed', !V.view.fit);
@@ -2561,7 +2624,8 @@ function tkStart() {
 function tkCancel() { TK.sel = false; TK.drag = null; TK.cands = null; render(); }
 function tkClear() {
   TK.tok++; TK.sel = false; TK.drag = null; TK.cands = null; TK.res = null; TK.map.clear(); TK.busy = false; TK.err = '';
-  render(); afPanel(curFrame());
+  if (V.ft === 'trk') V.ft = '';   // the track is gone: follow the rating mode's target again
+  followTarget(curFrame()); render(); afPanel(curFrame());
 }
 function tkUpdate(fr) {
   // in seed selection, fetch the candidates of the frame shown (again after a frame change)
@@ -2602,7 +2666,7 @@ async function tkRun(fr, box) {
   for (const f of j.frames || []) TK.map.set(f.file, f);
   const ms = j.ms || {};
   toast(`Tracked ${(j.frames || []).length} frames (${TK_NAME[j.tracker] || j.tracker}) in ${(((ms.track || 0) + (ms.measure || 0)) / 1000).toFixed(1)} s.${j.note ? ' ' + j.note + '.' : ''} U applies it to the burst.`);
-  render(); afPanel(curFrame());
+  followTarget(curFrame()); render(); afPanel(curFrame());
 }
 function tkOf(fr) { return fr && TK.res && TK.dir === S.dir ? TK.map.get(fr.file) || null : null; }
 function tkLabel(ctx, g, t, x0, y0, h, col, below) {
@@ -3477,7 +3541,6 @@ function relayoutViewer() {
 }
 function toggleInfo() { const on = !store.get('info', true); store.set('info', on); $('#viewer').classList.toggle('noinfo', !on); relayoutViewer(); setRender(); }
 function toggleStrip() { const on = !store.get('strip', true); store.set('strip', on); $('#viewer').classList.toggle('nostrip', !on); relayoutViewer(); setRender(); }
-function toggleFollow() { V.follow = !V.follow; store.set('follow', V.follow); render(); setRender(); }
 
 // ---------- settings (key O) ----------
 // every display option in one place; each control applies at once and is kept in localStorage. The rows are rebuilt
@@ -3509,7 +3572,7 @@ function setRender() {
   let b = '<h4>Viewer layout</h4>';
   b += row('AF panel', 'I', sw('data-lay="info"', store.get('info', true), 'The panel on the right with the scores and the rating buttons'), '');
   b += row('Filmstrip', '', sw('data-lay="strip"', store.get('strip', true), 'The thumbnail strip under the image'), '');
-  b += row('Follow AF box or subject when zoomed', 'L', sw('data-lay="follow"', V.follow, 'While zoomed, re-centre on each new frame\'s AF box, or on its subject in Subject mode (on), or keep the view (off). A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until F, Z, fit or a zoom back onto the box'), '');
+  b += row('Follow target when zoomed', 'L', `<span class="seg">${['af', 'subj', 'trk'].map(t => `<button data-ft="${t}"${on(ftWant() === t)}>${{ af: 'AF box', subj: 'Subject', trk: 'Tracked' }[t]}</button>`).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame: the AF box, the subject of the source in use, or the box of the burst tracker (T). L cycles and re-zooms onto the next one. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until F, Z, fit or a zoom back onto the box')
   b += '<h4>Scores</h4>';
   b += row('Focus bands', 'H', sw('data-set="scores"', S.showScores, 'Show the focus bands and P(sharp); hide them to rate blind'), '');
   b += row('Rating mode', 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, 'Which measurement sets the band: the AF box or the subject');
@@ -3565,7 +3628,8 @@ function setupSettings() {
     if (d.ov) return toggleOv(d.ov);
     if (d.afdash) { S.afs.dash = d.afdash === '1'; store.set('afs', S.afs); afsApply(); refresh(); return setRender(); }
     if (d.exif) { EX.level = +d.exif; store.set('exif', EX.level); exifUpdate(); return setRender(); }
-    if (d.lay) return { info: toggleInfo, strip: toggleStrip, follow: toggleFollow }[d.lay]();
+    if (d.ft) { ftSet(d.ft); return setRender(); }
+    if (d.lay) return { info: toggleInfo, strip: toggleStrip }[d.lay]();
     if (d.set === 'scores') { toggleScores(); return setRender(); }
     if (d.rmode) { if (d.rmode !== S.rmode) setRating(d.rmode); return setRender(); }
     if (d.src) { if (d.src !== S.src) setRating(null, d.src); return setRender(); }
@@ -3781,7 +3845,7 @@ function onKey(e) {
       z: () => { if (V.view?.fit) { const fr = curFrame(), c = zoomTarget(fr); if (c) { zoomCenter(1, c); V.pend = subjPending(fr) ? fr.file : null; } else zoomAt(1, cv.width / 2, cv.height / 2); } else { V.view = fitView(cv, curFrame(), V.bmp); render(); } },
       x: () => zoomAt(2, cv.width / 2, cv.height / 2),
       '0': () => { V.view = fitView(cv, curFrame(), V.bmp); render(); },
-      l: toggleFollow,
+      l: () => ftCycle(1), L: () => ftCycle(-1),
     }[k] || common[k];
   }
   if (fn) { e.preventDefault(); fn(); }
