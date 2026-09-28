@@ -122,7 +122,8 @@ Typing in the name field works normally, including the letter `c`. Keys are igno
 
 ## Differences from the built-in help
 
-The help table in `viewer/index.html` (`#help`) omits some bindings:
+The help table in `viewer/index.html` (`#help`) lists every key of the *Both modes*, *Browse mode* and *Viewer mode* tables above: `?` and Esc, `o`, PageUp / PageDown, Home / End, `b` / Shift+B, `a`, `e`, `h`, `m`, `1` to `7`, Delete, `r` / Shift+R, `g`, `t` / Shift+T, `k`, `v`, `c`, `i`, `f`, `z` / `x` / `0`, `l` / Shift+L, Enter, Space and Backspace. It writes the keys in the same case as this page (lower-case letters, Shift+ for the capital ones). What it still leaves out or shortens:
 
-- The viewer table does not list Enter (back to browse mode), `h`, Home/End or Shift+B, although they all work in viewer mode.
-- It writes letters in upper case (`O`, `A / P`, `E`, `F`, `Z / X / 0`, `L`, `I`, `H`, `C`, `R / Shift+R`, `V`, `M`), but the bindings are for lower case. Only `c`/`C`, `n`/`N` and `b`/`B` in the copy dialog accept both.
+- Mouse gestures without a row of their own: Alt+click, the *fd* button, and the buttons of the AF panel and the library view. Click, wheel and drag on the image, the filmstrip and the burst headers are listed.
+- The prose inside a row (for example `O: settings`) still names some keys in capitals.
+- The copy dialog: only the main keys are listed (`c`, then `c` or Enter; arrows, Tab, `b`, Esc). `n` / `N` (new-folder field) and Delete (remove a folder from the list) are only here.

@@ -510,51 +510,56 @@ html.ui-compact #pinfo { padding: 4px 8px; }
   <table>
     <tr><td>← → ↑ ↓</td><td>move selection</td></tr>
     <tr><td>Enter / double-click</td><td>open viewer</td></tr>
-    <tr><td>PgUp / PgDn</td><td>start of this (then the previous) / next burst</td></tr>
+    <tr><td>PageUp / PageDown</td><td>start of this (then the previous) / next burst</td></tr>
     <tr><td>Home / End</td><td>first / last frame</td></tr>
+    <tr><td>?</td><td>this help; Esc closes it (and the settings page)</td></tr>
+    <tr><td>t / Shift+T</td><td>select the subject of the burst / clear it (see the Viewer table)</td></tr>
+    <tr><td>k</td><td>burst tracker for the next t (see the Viewer table)</td></tr>
+    <tr><td>g</td><td>focus map (see the Viewer table)</td></tr>
     <tr><td>Filter button</td><td>toolbar: show only frames by EXIF (focal length, aperture, shutter, ISO, camera, lens, date); OR inside a section, AND across sections and with Show</td></tr>
-    <tr><td>O</td><td>settings: what the image shows (AF box and its style, points, labels, subject box, …), viewer layout, rating, thumbnail size, and the Interface switches (reorderable shooting info, collapsible details, compact style, toolbar menu ⋯, compact HUD, sticky burst headers, band legend)</td></tr>
-    <tr><td>A</td><td>AF box and in-focus points</td></tr>
-    <tr><td>E</td><td>EXIF readout over the preview: off / file, time, burst / + shooting info / + camera settings (both views)</td></tr>
+    <tr><td>o</td><td>settings: what the image shows (AF box and its style, points, labels, subject box, …), viewer layout, rating, thumbnail size, and the Interface switches (reorderable shooting info, collapsible details, compact style, toolbar menu ⋯, compact HUD, sticky burst headers, band legend)</td></tr>
+    <tr><td>a</td><td>AF box and in-focus points</td></tr>
+    <tr><td>e</td><td>EXIF readout over the preview: off / file, time, burst / + shooting info / + camera settings (both views)</td></tr>
     <tr class="rt"><td>1 2 3 4</td><td>your grade by blur size at 100 %: Sharp / Slight / Soft / Very soft; replaces the grade, keeps the tags (both views)</td></tr>
     <tr class="rt"><td>5 6 7</td><td>toggle a situation tag: Motion / Wrong part in focus / No subject; tags combine with each other and with the grade</td></tr>
-    <tr><td>R / Shift+R</td><td>blur-scale panel on / off; use this frame as the blur reference of its burst</td></tr>
-    <tr><td>V</td><td>open the viewer with the library view (what the sharpness library measured in the AF box)</td></tr>
+    <tr><td>r / Shift+R</td><td>blur-scale panel on / off; use this frame as the blur reference of its burst</td></tr>
+    <tr><td>v</td><td>open the viewer with the library view (what the sharpness library measured in the AF box)</td></tr>
     <tr class="rt"><td>Delete</td><td>clear your rating (grade, tags and in-focus point)</td></tr>
-    <tr><td>H</td><td>hide / show the focus bands (rate blind; band and best-of-burst filters are disabled while hidden)</td></tr>
-    <tr><td>M</td><td><span data-uw="Rating: AF box / Subject">rating mode AF box / Subject</span> (zoom and follow go to the AF box / the subject)</td></tr>
-    <tr><td>B / Shift+B</td><td>next / previous best-of-burst frame</td></tr>
+    <tr><td>h</td><td>hide / show the focus bands (rate blind; band and best-of-burst filters are disabled while hidden)</td></tr>
+    <tr><td>m</td><td><span data-uw="Rating: AF box / Subject">rating mode AF box / Subject</span> (zoom and follow go to the AF box / the subject)</td></tr>
+    <tr><td>b / Shift+B</td><td>next / previous best-of-burst frame</td></tr>
     <tr><td>click burst header</td><td>jump to its best frame (its first frame while the scores are hidden)</td></tr>
-    <tr><td>C C</td><td>copy the frame into the last used folder (both views; the second C within half a second)</td></tr>
-    <tr><td>C, then C / Enter</td><td>copy dialog: the recent folders or a new one anywhere (↑ ↓ choose, Tab new folder, B browse, Esc cancel)</td></tr>
+    <tr><td>c c</td><td>copy the frame into the last used folder (both views; the second C within half a second)</td></tr>
+    <tr><td>c, then c / Enter</td><td>copy dialog: the recent folders or a new one anywhere (↑ ↓ choose, Tab new folder, B browse, Esc cancel)</td></tr>
   </table>
   </div><div>
   <h4>Viewer</h4>
   <table>
     <tr><td>← → ↑ ↓ / Space / Backspace</td><td>previous / next frame</td></tr>
-    <tr><td>PgUp / PgDn</td><td>start of this (then the previous) / next burst</td></tr>
-    <tr><td>B / Shift+B</td><td>next / previous best-of-burst frame</td></tr>
+    <tr><td>PageUp / PageDown</td><td>start of this (then the previous) / next burst</td></tr>
+    <tr><td>b / Shift+B</td><td>next / previous best-of-burst frame</td></tr>
     <tr><td>Home / End</td><td>first / last frame</td></tr>
     <tr class="rt"><td>1–4 / 5–7, Delete</td><td>set the grade / toggle a tag, clear the rating</td></tr>
     <tr class="rt"><td>Shift+click (or Alt+click)</td><td>mark the part that is in focus (for Wrong part / No subject); on the mark: remove it</td></tr>
-    <tr><td>R / Shift+R</td><td>blur-scale panel; use this frame as the blur reference</td></tr>
-    <tr><td>V</td><td>library view: the crop the library analysed, its layers (including the Defocus layer: blur per block, blue sharp, red blurred, clear: no evidence; hover for px and mm) and why it scored as it did</td></tr>
-    <tr><td>H</td><td>hide / show the focus bands</td></tr>
-    <tr><td>T / Shift+T</td><td>select the subject (drag a box or click a numbered candidate): it is followed through the burst and rated, and the burst's bands, P(sharp), ranking and best frame come from it at once / clear the selected subject</td></tr>
-    <tr><td>K</td><td>burst tracker to use: automatic (Detector Tracker with neural networks on, else Template Tracker) → Detector Tracker → Template Tracker → Nano Tracker (→ Crawl Tracker, parked: only with the Crawl Tracker option under Experimental in the settings)</td></tr>
-    <tr><td>G</td><td>focus map: the library's p of every 512 px chunk of the whole frame (red soft, green sharp; white frame: the sharpest chunk). Takes about 0.3 s per frame with the library</td></tr>
-    <tr><td>M</td><td><span data-uw="Rating: AF box / Subject">rating mode</span> (in Subject mode the rejected tiles hatched red); switching to Subject selects a subject in every burst by itself</td></tr>
+    <tr><td>r / Shift+R</td><td>blur-scale panel; use this frame as the blur reference</td></tr>
+    <tr><td>v</td><td>library view: the crop the library analysed, its layers (including the Defocus layer: blur per block, blue sharp, red blurred, clear: no evidence; hover for px and mm) and why it scored as it did</td></tr>
+    <tr><td>h</td><td>hide / show the focus bands</td></tr>
+    <tr><td>t / Shift+T</td><td>select the subject (drag a box or click a numbered candidate): it is followed through the burst and rated, and the burst's bands, P(sharp), ranking and best frame come from it at once / clear the selected subject</td></tr>
+    <tr><td>k</td><td>burst tracker to use: automatic (Detector Tracker with neural networks on, else Template Tracker) → Detector Tracker → Template Tracker → Nano Tracker (→ Crawl Tracker, parked: only with the Crawl Tracker option under Experimental in the settings)</td></tr>
+    <tr><td>g</td><td>focus map: the library's p of every 512 px chunk of the whole frame (red soft, green sharp; white frame: the sharpest chunk). Takes about 0.3 s per frame with the library</td></tr>
+    <tr><td>m</td><td><span data-uw="Rating: AF box / Subject">rating mode</span> (in Subject mode the rejected tiles hatched red); switching to Subject selects a subject in every burst by itself</td></tr>
     <tr><td>click</td><td>punch in to 100 % at the click point; click again to fit</td></tr>
     <tr><td>wheel, drag</td><td>zoom around the cursor, pan</td></tr>
-    <tr><td>F</td><td>100 % on the followed target (AF box, subject or tracked subject; L). With the AF box hidden (A) and a subject tracked, it goes to the subject</td></tr>
-    <tr><td>Z / X / 0</td><td>toggle 100 % zoom, 200 %, fit</td></tr>
-    <tr><td>L / Shift+L</td><td>cycle the follow target and re-zoom onto it: AF box, subject (source in use), tracked subject (burst tracker, T); Shift+L goes backwards; targets missing on the frame are skipped. At fit it zooms to 100 % first, else the zoom level stays. The HUD names the target followed while zoomed. A zoom or pan onto a subject away from the target follows that subject (the same spot on it); onto anything else it keeps that image position. F, Z, fit or a zoom back onto the target follows the target again. A frame with no single AF box (many points, no tracking) has no target: the view stays put. While the wanted subject or track is loading, or missing on a frame of a burst that has a subject (selection, YOLO box or track), the view stays put too, not on the AF box; a burst with no subject follows the AF box. With the AF box hidden (A) and a subject tracked, the AF box is skipped</td></tr>
-    <tr><td>A</td><td>AF box and in-focus points (O: settings, for the rest of the overlay). Off while a subject is found or selected: the zoom no longer follows the AF box</td></tr>
-    <tr><td>E</td><td>EXIF readout in the top-left corner: off / file, time, burst / + shooting info / + camera settings; the order of the fields follows the AF panel's <i>Edit rows</i> editor</td></tr>
-    <tr><td>I</td><td>AF panel (O: settings, also for the filmstrip and the <span data-uw="HUD">frame line</span>)</td></tr>
+    <tr><td>f</td><td>100 % on the followed target (AF box, subject or tracked subject; L). With the AF box hidden (A) and a subject tracked, it goes to the subject</td></tr>
+    <tr><td>z / x / 0</td><td>toggle 100 % zoom, 200 %, fit</td></tr>
+    <tr><td>l / Shift+L</td><td>cycle the follow target and re-zoom onto it: AF box, subject (source in use), tracked subject (burst tracker, T); Shift+L goes backwards; targets missing on the frame are skipped. At fit it zooms to 100 % first, else the zoom level stays. The HUD names the target followed while zoomed. A zoom or pan onto a subject away from the target follows that subject (the same spot on it); onto anything else it keeps that image position. F, Z, fit or a zoom back onto the target follows the target again. A frame with no single AF box (many points, no tracking) has no target: the view stays put. While the wanted subject or track is loading, or missing on a frame of a burst that has a subject (selection, YOLO box or track), the view stays put too, not on the AF box; a burst with no subject follows the AF box. With the AF box hidden (A) and a subject tracked, the AF box is skipped</td></tr>
+    <tr><td>a</td><td>AF box and in-focus points (O: settings, for the rest of the overlay). Off while a subject is found or selected: the zoom no longer follows the AF box</td></tr>
+    <tr><td>e</td><td>EXIF readout in the top-left corner: off / file, time, burst / + shooting info / + camera settings; the order of the fields follows the AF panel's <i>Edit rows</i> editor</td></tr>
+    <tr><td>i</td><td>AF panel (an overlay with an Info button in a window under 900 px; O: settings, also for the filmstrip and the <span data-uw="HUD">frame line</span>)</td></tr>
     <tr><td>filmstrip</td><td>click: go to the frame; wheel: scroll; click a burst label: its best frame</td></tr>
-    <tr><td>C C / C</td><td>copy the frame into the last used folder / choose a folder (copy only, never a move)</td></tr>
-    <tr><td>Esc / Enter</td><td>back to the browser</td></tr>
+    <tr><td>c c / c</td><td>copy the frame into the last used folder / choose a folder (copy only, never a move)</td></tr>
+    <tr><td>?</td><td>this help; Esc closes it (and the settings page)</td></tr>
+    <tr><td>Esc / Enter</td><td>back to the browser (Esc first cancels a subject selection, or closes the AF panel overlay in a narrow window)</td></tr>
   </table>
   </div></div>
   <p class="note">Focus band = absolute rating of the subject in the AF box (any part counts), fitted on your own blind ratings:
