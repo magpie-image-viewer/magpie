@@ -1583,6 +1583,23 @@ class Store:
                                                 initargs=(af_field._init_box, None, self.box['name']))
             return self.pool
 
+    def _calibrate(self, d, st, paths):
+        """Noise Anchor (field/rawgate.py calibrate) before pass A: the noise-gate threshold of each camera setting
+        of the folder that has none yet; the summary goes to st['gate'] (the API) and the log"""
+        st['phase'] = 'calibrating the noise gate'
+        try:
+            pool = self._box_pool()
+            st['gate'] = rawgate.calibrate(paths, lambda f, xs: pool.map(f, xs, chunksize=4), d)
+            if st['gate'] is not None:
+                print(f"{d}: noise gate calibration, {st['gate']['headers']} headers, {st['gate']['measured']} "
+                      f"frames measured, {st['gate']['ms'] / 1e3:.1f} s", file=sys.stderr)
+            for line in rawgate.describe_calibration(st['gate']):
+                print(f'  {line}', file=sys.stderr)
+        except Exception as e:                      # the static rules still gate the frames
+            traceback.print_exc()
+            st['gate'] = dict(error=f'{type(e).__name__}: {e}')
+        st['phase'] = ''
+
     def _run(self, d, st):
         """pass A: box-only analysis of the uncached files in name order; the score loop publishes the frames
         analysed so far, then the detector pass is set up"""
@@ -1597,6 +1614,8 @@ class Store:
                                                and p.lower().endswith('.cr3'))]
             st['done'] = len(st['paths']) - len(todo)
             st['dirty'] = True
+            if todo and self.box['name'] == 'cpp':
+                self._calibrate(d, st, [p for p, _ in todo])
             if todo:
                 pool, t_save = self._box_pool(), time.time()
                 for (p, s), r in zip(todo, pool.map(cr3compat.work, [p for p, _ in todo], chunksize=2)):
@@ -2239,6 +2258,8 @@ class H(BaseHTTPRequestHandler):
                            sources=src, parts=dict(on=STORE.parts_on, can=STORE.parts_can, why=STORE.parts_why),
                            box=dict(st['box'], backend=bx['name'], requested=bx['requested'], reason=bx['reason']))
                 out['occ'] = dict(on=subject_cpu.REJECT)
+                out['gate'] = rawgate.api_state(st.get('gate'))
+                out['phase'] = st.get('phase') or ''
                 out['nn'] = STORE.nn_state()
                 if u.path == '/api/folder':
                     # the frames analysed so far; with since=R only those whose output changed after rev R
@@ -3019,6 +3040,9 @@ def main():
         set_state_dir(os.path.abspath(a.state_dir))
         if a.ratings == RATINGS_PATH_DEFAULT:
             a.ratings = RATINGS_PATH
+    # the noise gate's calibration file (field/rawgate.py, Noise Anchor), inherited by the pool workers; the
+    # environment variable, when set, names another file or turns the calibration off
+    os.environ.setdefault(rawgate.CAL_ENV, os.path.join(CACHE_DIR, 'gate_calib.json'))
     cfg = load_config()
     roots = list(a.roots)
     if not roots:

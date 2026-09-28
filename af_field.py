@@ -50,12 +50,13 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from field import boxbackend, burst as B, frame, report   # noqa: E402
 
-CACHE_V = 'f9'     # f4: frame rows carry the focus_abs features (fa_*); f5: + outline blur fa_ob, fa_obn;
+CACHE_V = 'f10'    # f4: frame rows carry the focus_abs features (fa_*); f5: + outline blur fa_ob, fa_obn;
                    # f6: + subject context (subj_box, fa_s_*, fa_z_*; NaN without the detector);
                    # f7: + bird boundary edge fit fa_s_bf25, fa_s_bfn (fa4);
                    # f8: focus_abs.noise_sigma leaves clipped 16 px blocks out (fa_sn and everything scaled by it);
                    # f9: cpp rows carry the merged model's RAW features and noise-gate result (rawgate.RAW_COLS,
                    #     GATE_V g1); Subject-mode occluder rejection off by default
+                   # f10: the noise-gate threshold calibrated per camera setting (Noise Anchor, GATE_V g2)
 DROP = ('gdesc', 'bdesc', 'focus_pts', 'path', 'box_es_dirs')
 
 # box feature columns that burst.analyse reads and a frame without an AF box does not have: added (empty) only
@@ -316,10 +317,21 @@ def main():
     stale = [p for p in paths if sig(p) in cache and not boxbackend.compatible(cache[sig(p)], box['name'])]
     todo += stale
     t0 = time.time()
+    from field import rawgate
+    # the noise gate's calibration file (Noise Anchor), inherited by the pool workers; the environment variable,
+    # when set, names another file or turns the calibration off
+    os.environ.setdefault(rawgate.CAL_ENV, os.path.join(a.out, 'gate_calib.json'))
     if todo:
         print(f'processing {len(todo) - len(stale)} new files and {len(stale)} rows of another box backend again '
               f'({len(paths) - len(todo)} cached) with -j {a.j}', file=sys.stderr)
         with ProcessPoolExecutor(a.j, initializer=_init, initargs=(tiles, box['name'])) as pool:
+            if box['name'] == 'cpp':                # the RAW step runs on cpp rows only
+                cal = rawgate.calibrate(todo, lambda f, xs: pool.map(f, xs, chunksize=4), a.inputs[0])
+                if cal is not None:
+                    print(f"noise gate calibration: {cal['headers']} headers, {cal['measured']} frames measured, "
+                          f"{cal['ms'] / 1e3:.1f} s", file=sys.stderr)
+                for line in rawgate.describe_calibration(cal):
+                    print(f'  {line}', file=sys.stderr)
             for k, (p, r) in enumerate(zip(todo, pool.map(_work, todo, chunksize=4))):
                 cache[sig(p)] = r
                 if (k + 1) % 500 == 0:

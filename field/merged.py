@@ -26,9 +26,10 @@ exactly as the study's gating did (lambda 5, all 854 frames; its leave-one-burst
 used when the ISO is unknown or neither RAW feature is available (a frame without RAW); the main model was
 fitted with both RAW features present on every frame.
 
-Gate. Whether a frame gets RAW features at all is decided before the RAW decode by field/rawgate.py: per camera
-model a noise score of the JPEG (the R5 Mark II: the library's noise sigma of the AF box, fa_sn >= 2.3) and the
-ISO floor ISO_MIN_RAW. A frame gated off is scored with J5.
+Gate. Whether a frame gets RAW features at all is decided before the RAW decode by field/rawgate.py: the
+library's noise sigma of the AF box in the JPEG (fa_sn) against a threshold calibrated per camera setting when
+a folder is opened (Noise Anchor; 2.3 on the labelled R5 Mark II shoot, static per-camera rules as the fallback)
+and the ISO floor ISO_MIN_RAW. A frame gated off is scored with J5.
 
 Bands. BANDS are the merged p's band thresholds (sharp >= 0.90, likely >= 0.70, unsure >= 0.40, else soft). The
 merged p is calibrated (out of fold, the share of sharp frames per p bin follows p), so the library's 0.8 / 0.5 /
