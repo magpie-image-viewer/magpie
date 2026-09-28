@@ -2952,8 +2952,10 @@ const LV_ICON = {
   help: '<circle cx="8" cy="8" r="6"/><path d="M6.2 6.4a1.9 1.9 0 1 1 2.7 1.7c-.6.3-.9.7-.9 1.4"/><path d="M8 11.6v.2"/>',
 };
 function lvTools() {
-  const lay = LV_LAYERS.map(([k, name, tip], i) => ({ id: 'lay:' + k, name, tip, icon: LV_ICON[k], toggle: true, on: () => !!LV.lay[k] }));
-  return [...lay,
+  const mk = ([k, name, tip]) => ({ id: 'lay:' + k, name, tip, icon: LV_ICON[k], toggle: true, on: () => !!LV.lay[k] });
+  const noise = LV_LAYERS.filter(l => l[0] === 'grain' || l[0] === 'blocks').map(mk);    // the noise layers sit at the bottom, above Help
+  noise[0].sep = 1;
+  return [...LV_LAYERS.filter(l => l[0] !== 'grain' && l[0] !== 'blocks').map(mk),
     { sep: 1, id: 'gate:c', name: 'Fine', tip: 'Show the tiles and edges of the fine-detail steepness es_c (the gate that keeps small, coherent detail)', icon: LV_ICON.fine, on: () => LV.gate === 'c' },
     { id: 'gate:n', name: 'Outline', tip: 'Show the tiles and edges of the outline steepness es_n (the coarse gate that keeps major outlines)', icon: LV_ICON.outline, on: () => LV.gate === 'n' },
     { sep: 1, id: 'dec:jpeg', name: 'JPEG', tip: 'Measure the camera’s embedded JPEG (what the stored scores use)', icon: LV_ICON.jpeg, on: () => LV.dec === 'jpeg' },
@@ -2963,6 +2965,7 @@ function lvTools() {
     { id: 'mode:img', name: 'On image', short: 'On image', tip: 'Draw the layers on the main image (zoom and pan as usual)', icon: LV_ICON.img, on: () => LV.mode === 'img' },
     { id: 'side', name: 'Details', tip: LV.mode === 'img' ? 'Show or hide the explanation column' : 'Show or hide the explanation column (available in On image only; the other layouts always show it)',
       icon: LV_ICON.details, toggle: true, on: () => LV.side, off: () => LV.mode !== 'img' },
+    ...noise,
     { sep: 1, id: 'help', name: 'Help', tip: 'What each button, layer and number means', icon: LV_ICON.help, toggle: true, on: () => LV.help },
   ];
 }
@@ -3025,8 +3028,8 @@ const LV_HELP = () => `
 <p><span class="k">Edges</span> edge pixels: dim blue <span class="sw" style="background:rgb(90,110,200)"></span> are candidates, bright ones (<span class="sw" style="background:#00e5ff"></span> Fine, <span class="sw" style="background:#ffa028"></span> Outline) made their tile's top 10 % and set its value.</p>
 <p><span class="k">Points</span> spots on strong outlines where the width of the blur is measured. Green <span class="sw" style="background:#3fb950"></span> is crisp (σ 0.5 px), through yellow and red, to pink <span class="sw" style="background:#ff6fb5"></span> (4 px, blurred). Grey points were rejected: too weak, or not a clean step.</p>
 <p><span class="k">Defocus</span> the Defocus Map (display only, off by default): how blurred each 4 px cell of the AF box and its surroundings is, blue sharp (0.5 px) to red blurred (16 px), log scale; clear where the image shows no evidence, such as sky or smooth plumage. The dashed frame is the map's extent. Hover for the blur in px and, where the Lens Floor is calibrated, in mm from the focus plane. It shows how the frame is blurred, so leave it off while rating blind.</p>
-<p><span class="k">Noise blocks</span> the flattest 16 px blocks. Their variation is taken as the grain level.</p>
-<p><span class="k">Noise map</span> the grain the noise model expects at each brightness, from blue (0.4 × the grain reference shown under Noise) to yellow (1.6 ×).</p></div>
+<p><span class="k">Noise map</span> the grain the noise model expects at each brightness, from blue (0.4 × the grain reference shown under Noise) to yellow (1.6 ×).</p>
+<p><span class="k">Noise blocks</span> the flattest 16 px blocks. Their variation is taken as the grain level.</p></div>
 <div class="sec"><h4>Fine and Outline</h4>
 <p>Which measurement the tiles and edges show. <span class="k">Fine</span> (es_c50) keeps small detail that runs in a consistent direction: feathers, fur, fabric. <span class="k">Outline</span> (es_n50) keeps the large contours.</p>
 <p>Blur flattens fine detail before it flattens outlines, so the score mostly reads fine minus outline: fine detail nearly as steep as the outlines means sharp.</p></div>

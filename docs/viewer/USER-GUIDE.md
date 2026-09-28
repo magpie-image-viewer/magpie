@@ -603,11 +603,11 @@ The pill turns grey and reads *P(sharp) 0.94 · JPEG only* when the JPEG-only mo
 
 | Button | What it draws |
 |---|---|
-| *Noise map* | The grain sigma that the noise model expects at each grey level, from blue (0.4 × the reference) to yellow (1.6 ×). |
-| *Noise blocks* | The flattest quarter of the 16 px blocks. The median high-pass sigma of these blocks is the measured noise sigma. |
 | *Tiles* | The 160 px steepness tiles of one grid, coloured and labelled by their top-10 % edge steepness (colour scale 0.05 to 0.40). A dashed tile with a cross had too few edge pixels and does not count. |
 | *Edges* | Candidate edge pixels (dim blue) and the pixels selected into their tile's top 10 % (bright; brighter when a pixel is selected at more grids). |
 | *Points* | The outline-blur points, coloured by their blur sigma (green 0.5 px to pink 4 px). Grey points failed the amplitude or step-edge test. |
+| *Noise map* | The grain sigma that the noise model expects at each grey level, from blue (0.4 × the reference) to yellow (1.6 ×). |
+| *Noise blocks* | The flattest quarter of the 16 px blocks. The median high-pass sigma of these blocks is the measured noise sigma. |
 
 *Fine* and *Outline* choose which of the two steepness measures the tiles and edges show: *Fine* is `es_c50` (fine, coherent detail), *Outline* is `es_n50` (major outlines). The library lays its 160 px tiles 16 times, shifted by 0, 40, 80 or 120 px right and down (every pair), and averages the 16 medians, so no single placement and no corner of the box decides the score. The *Edge steepness* table in the explanation column shows each grid's median as a 4 × 4 matrix (columns x, rows y; the fine or outline value, as the switch); by default the *Tiles* layer shows all 16 grids at once, each spot coloured by the mean of the tiles covering it (fainter where fewer grids had enough edge pixels there), which is what the library averages. A click on a cell shows that one grid's tiles and their values; a click on the *Mean* line, or the next frame, goes back to all grids.
 
