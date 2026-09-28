@@ -1856,7 +1856,7 @@ def tracked_remeasure(d, key):
                               ov.get('tracker'), res=res)
         out.update(file=seed or out.get('file'), seed=ov.get('seed'), tracker=ov.get('tracker'))
         new = tracked_overlay(out, ov['burst'], fmap)
-        new.update(time=ov.get('time'), remeasured=time.strftime('%Y-%m-%d %H:%M:%S'))
+        new.update(time=ov.get('time'), auto=ov.get('auto'), remeasured=time.strftime('%Y-%m-%d %H:%M:%S'))
         with TRACKED_LOCK:
             t = tracked_load()
             now = tracked_folder(t, d)
@@ -1901,6 +1901,54 @@ def tracked_save(t):
     os.replace(tmp, TRACKED_PATH)
 
 
+def track_candidates(p, nn):
+    """the subject candidates on frame p for seeding the burst tracker: with the neural networks on and a model
+    installed, the detector's whole-frame detections of a 1/4-scale decode (the T press, or Auto Seed), else none
+    -> ([{id, src, box (image px), conf, cls}], error text or '')"""
+    cands = []
+
+    def add(src, box, conf=None, cls=''):
+        if not box or any(track_iou(c['box'], box) > 0.7 for c in cands):
+            return
+        cands.append(dict(id=len(cands) + 1, src=src, box=[int(round(v)) for v in box],
+                          conf=None if conf is None or not math.isfinite(float(conf)) else round(float(conf), 3),
+                          cls=cls))
+    err = ''
+    if nn:
+        try:
+            if subject.available():
+                rgb = tjdec.decode(full_bytes(p), None, scale=4, gray=False)
+                with TRACK_LOCK:
+                    dets = subject.detect(rgb, 1280)
+                for d in dets:
+                    add('detector', [v * 4 for v in d['box']], d['conf'], subject.COCO[d['cls']])
+        except Exception as e:                      # the user can still drag a box
+            err = f'detector: {type(e).__name__}: {e}'
+    return cands, err
+
+
+def autoseed_pick(cands, af):
+    """Auto Seed's pick among the candidates: the one closest to the AF box af [x0, y0, x1, y1] -> the candidate
+    with how, or None. A candidate whose box holds the AF box centre wins, the smallest such one (the subject
+    around the AF point, not the scene around it); else the smallest distance from the AF centre to the
+    candidate's centre, in units of the candidate's long side. Without an AF box, the most confident candidate"""
+    if not cands:
+        return None
+    if af is None:
+        c = max(cands, key=lambda c: (c.get('conf') or 0.0, -c['id']))
+        return dict(c, how='confidence')
+    cx, cy = (af[0] + af[2]) / 2, (af[1] + af[3]) / 2
+    hold = [c for c in cands if c['box'][0] <= cx <= c['box'][2] and c['box'][1] <= cy <= c['box'][3]]
+    if hold:
+        c = min(hold, key=lambda c: (c['box'][2] - c['box'][0]) * (c['box'][3] - c['box'][1]))
+        return dict(c, how='holds AF centre')
+
+    def dist(c):
+        b = c['box']
+        return math.hypot((b[0] + b[2]) / 2 - cx, (b[1] + b[3]) / 2 - cy) / max(b[2] - b[0], b[3] - b[1], 1)
+    return dict(min(cands, key=dist), how='nearest to AF centre')
+
+
 def tracked_overlay(out, burst, fmap):
     """the band overlay of a track reply (track_burst) for its burst: every frame's P(sharp) and band of the
     tracked box, ranked within the burst as the AF-box bands are ('wrongpart' below every other frame); a frame
@@ -1933,16 +1981,18 @@ def tracked_overlay(out, burst, fmap):
                 best=order[0]['file'] if order else None, **cnt)
 
 
-def selected_frame(p):
+def selected_frame(p, auto=True):
     """(the frame's entry of its burst's applied subject selection [p, band, rank, n, how, box, af_band, af_p,
-    subject], the whole overlay) or (None, None): the burst has none, or the subject is out of this frame or lost"""
+    subject], the whole overlay) or (None, None): the burst has none, or the subject is out of this frame or lost.
+    auto=False: an automatic selection (Auto Seed) counts as none, for the AF box mode, where only a selection
+    made with T replaces the AF box"""
     d, name = os.path.dirname(p), os.path.basename(p)
     b = ((STORE.folders.get(d) or {}).get('fmap') or {}).get(name, {}).get('burst')
     if b is None:
         return None, None
     with TRACKED_LOCK:
         ov = tracked_folder(tracked_load(), d).get(str(b))
-    ent = ov and (ov.get('frames') or {}).get(name)
+    ent = ov and (auto or not ov.get('auto')) and (ov.get('frames') or {}).get(name)
     return (ent, ov) if ent and ent[5] is not None else (None, None)
 
 
@@ -2231,6 +2281,8 @@ class H(BaseHTTPRequestHandler):
                 return self.post_ratetools()
             if urlparse(self.path).path == '/api/track':
                 return self.post_track()
+            if urlparse(self.path).path == '/api/autoseed':
+                return self.post_autoseed()
             if urlparse(self.path).path == '/api/track/undo':
                 return self.post_track_undo()
             if urlparse(self.path).path.startswith('/api/scale/'):
@@ -2439,35 +2491,76 @@ class H(BaseHTTPRequestHandler):
         if not p:
             return self.json(dict(error='not under a root'), 403)
         nn = track_nn()
-        cands = []
-
-        def add(src, box, conf=None, cls=''):
-            if not box or any(track_iou(c['box'], box) > 0.7 for c in cands):
-                return
-            cands.append(dict(id=len(cands) + 1, src=src, box=[int(round(v)) for v in box],
-                              conf=None if conf is None or not math.isfinite(float(conf)) else round(float(conf), 3),
-                              cls=cls))
-        err = ''
-        if nn:
-            try:
-                if subject.available():
-                    rgb = tjdec.decode(full_bytes(p), None, scale=4, gray=False)
-                    with TRACK_LOCK:
-                        dets = subject.detect(rgb, 1280)
-                    for d in dets:
-                        add('detector', [v * 4 for v in d['box']], d['conf'], subject.COCO[d['cls']])
-            except Exception as e:                  # the user can still drag a box
-                err = f'detector: {type(e).__name__}: {e}'
+        cands, err = track_candidates(p, nn)
         return self.json(dict(file=os.path.basename(p), nn=nn, mask=bool(nn and subject.available()), candidates=cands,
                               error=err))
 
+    def post_autoseed(self):
+        """POST /api/autoseed {p}: seed a subject selection for the burst of frame p without a click (the page's
+        Subject mode; Auto Seed in docs/viewer/ALGORITHMS.md). Seed frame: p when it has a single AF box, else the
+        burst's first frame with one, else the burst's first frame. Candidates: the detector's whole-frame
+        detections (as GET /api/trackcands); the pick is the candidate closest to the frame's AF box
+        (autoseed_pick). The picked box is detected and measured on the seed frame alone (track_burst on one frame,
+        the same measurement the burst track gives that frame) so the page can show it at once; the page then
+        POSTs /api/track with the box and auto=true for the burst. No candidates (neural networks off, no
+        detection): pick is null and nothing is stored
+        -> {file, burst, af_box, candidates, pick: {id, box, how} | null, seed: the frame's row of track_burst | null,
+        nn, error}"""
+        n = self.clen(4096)
+        if n is None:
+            return
+        try:
+            q = json.loads(self.rfile.read(n) or b'{}')
+        except ValueError:
+            return self.json(dict(error='bad JSON'), 400)
+        if not isinstance(q, dict):
+            return self.json(dict(error='bad JSON'), 400)
+        p = STORE.allowed(q.get('p'))
+        if not p:
+            return self.json(dict(error='not under a root'), 403)
+        d, name = os.path.dirname(p), os.path.basename(p)
+        st = STORE.loaded(d) or {}
+        fmap = st.get('fmap') or {}
+        fr = fmap.get(name) or {}
+        b = fr.get('burst')
+        if b is None:
+            return self.json(dict(error='the frame has no burst yet'), 409)
+        burst = [f for f in (st.get('frames') or []) if f.get('burst') == b]
+        single = lambda f: f.get('af_mode') == 'single' and parse_box(f.get('af_boxes')) is not None
+        seed = fr if single(fr) else next((f for f in burst if single(f)), burst[0] if burst else fr)
+        sname = seed.get('file') or name
+        sp = os.path.join(d, sname)
+        nn = track_nn()
+        af = parse_box(seed.get('mbox') or '') or parse_box(seed.get('af_boxes') or '')
+        out = dict(file=sname, burst=b, af_box=af, nn=nn, candidates=[], pick=None, seed=None, error='')
+        cands, err = track_candidates(sp, nn)
+        out.update(candidates=cands, error=err)
+        pick = autoseed_pick(cands, af)
+        if pick is None:
+            return self.json(out)
+        out['pick'] = pick
+        try:
+            from field import track
+            if not track.available():
+                raise RuntimeError(f'tracker unavailable ({track.status()})')
+            box = pick['box']
+            key = ('autoseed', sig(sp), tuple(box), nn, track.VERSION, subject.MODEL_V, cppmodel.MODEL_V)
+            with TRACK_LOCK:
+                r = track_burst(track, key, [sp], [sname], 0, box, nn, fmap, 'classic',
+                                res=[dict(box=[float(v) for v in box], how='seed')])
+            out['seed'] = r['frames'][0]            # keeps subj_mask: the page draws the mask at once
+        except Exception as e:                      # the burst track still runs from the pick
+            traceback.print_exc()
+            out['error'] = (out['error'] + '; ' if out['error'] else '') + f'seed measure: {type(e).__name__}: {e}'
+        return self.json(out)
+
     def post_track(self):
-        """POST /api/track {p, box: [x0, y0, x1, y1] image px, tracker}: follow the subject in box on frame p
+        """POST /api/track {p, box: [x0, y0, x1, y1] image px, tracker, auto}: follow the subject in box on frame p
         through the frame's burst, forward and backward (field/track.py; tracker 'combined': YOLO association
         with the classic NCC fallback, 'classic': NCC alone, 'crawl': the Crawl Tracker, 'nano': the Nano Tracker; default combined with
         neural networks on, classic with them off), and measure the sharpness of the tracked box on every frame
         (track.measure: the library's box p and the merged P(sharp) with its band), next to the stored AF-box
-        result. Display only: kept in a small in-memory LRU, never written to a row, a band or a cache.
+        result. auto (true from Auto Seed) marks the stored selection as picked automatically. Display only: kept in a small in-memory LRU, never written to a row, a band or a cache.
         With the neural networks on, every tracked box also gets the subject network's mask on a tight crop and the
         Subject-mode measurement (track_subject): the frame's p and band are then the Subject Score's; without a
         mask they stay the tracked box's. The track's band overlay (tracked_overlay) is then kept for the burst
@@ -2533,6 +2626,8 @@ class H(BaseHTTPRequestHandler):
         if b is None:
             return self.json(dict(error='the frame has no burst yet'), 409)
         ov = tracked_overlay(out, b, fmap)
+        if q.get('auto'):
+            ov['auto'] = True                       # picked by Auto Seed, not by the user
         with TRACKED_LOCK:
             t = tracked_load()
             cur = tracked_folder(t, d)
@@ -2594,7 +2689,7 @@ class H(BaseHTTPRequestHandler):
         asked = q.get('mode') if q.get('mode') in ('subject', 'afsub', 'centre') else 'box'
         src = 'yolo' if asked in ('subject', 'afsub') else None
         s = sig(p)
-        sel, sov = selected_frame(p) if asked != 'centre' else (None, None)
+        sel, sov = selected_frame(p, asked != 'box') if asked != 'centre' else (None, None)
         # the layer URLs name the selected subject's box too: a box-only selection (no mask) is drawn in mode box,
         # and the browser would otherwise keep showing the AF box's cached layers under the same URL
         key = libview.key_of(s + ('|sel|%s' % (sel[5],) if sel else ''))
