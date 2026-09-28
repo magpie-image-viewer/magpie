@@ -572,12 +572,15 @@ class BlurScale:
     grade. Settings live in config.json: blur_source ('auto' or 'pattern'), blur_pattern (a
     blurscale.PATTERNS key), blur_ref ({folder: [frame path, ...]}, the user's reference per burst: a frame is
     the reference of its own burst only; an older single path per folder counts the same way) and optionally
-    blur_limits (overrides blurscale.LIMITS_PX)."""
+    blur_limits (overrides blurscale.LIMITS_PX) and blur_noise ('matched', the default, or 'clean': whether the
+    swatches carry the noise of the frame on screen; display only)."""
 
     def __init__(self):
         self.lock = threading.Lock()
         self.refs = LRU(24)             # (ref key, size) -> padded linear crop or pattern
-        self.pngs = LRU(400)            # (ref key, size, blur) -> PNG bytes
+        self.pngs = LRU(400)            # (ref key, size, blur, target sig) -> PNG bytes
+        self.models = LRU(64)           # frame sig -> blurscale.frame_noise() model or None
+        self.whites = LRU(16)           # (frame sig, size) -> white noise of the frame's grain
         self.pitches = {}               # path -> (pitch um, source)
 
     def settings(self):
@@ -585,7 +588,7 @@ class BlurScale:
         pat = c.get('blur_pattern') if c.get('blur_pattern') in blurscale.PATTERN_NAMES else 'star'
         ov = c.get('blur_ref') if isinstance(c.get('blur_ref'), dict) else {}
         return dict(limits=blurscale.limits(c), source='pattern' if c.get('blur_source') == 'pattern' else 'auto',
-                    pattern=pat, override=ov)
+                    pattern=pat, override=ov, noise='clean' if c.get('blur_noise') == 'clean' else 'matched')
 
     def save(self, **kw):
         update_config(**kw)
@@ -681,11 +684,13 @@ class BlurScale:
         op = blurscale.optics(fr, lim, pitch)
         ref = self.choose(d, st, name, blind, cfg)
         key = self.ref_key(ref)
-        tag = hashlib.sha1(f"{key}:{sig(ref['path']) if ref['kind'] == 'crop' else ''}".encode()).hexdigest()[:12]
+        nz = cfg['noise'] == 'matched'
+        tag = hashlib.sha1(f"{key}:{sig(ref['path']) if ref['kind'] == 'crop' else ''}:{sig(path) if nz else ''}".encode()).hexdigest()[:12]
+        tq = f"&n={quote(path)}" if nz else ''
         reps = blurscale.rep_sizes(lim)
         num = lambda v: None if v is None or (isinstance(v, float) and math.isnan(v)) else ('inf' if v == math.inf else round(float(v), 3))
         grades = [dict(key=k, name=n, lo=lo, hi=None if hi == math.inf else hi, rep=round(r, 3),
-                       swatch=f"/api/scale/swatch?ref={quote(key)}&s={size}&d={r:.3f}&k={tag}")
+                       swatch=f"/api/scale/swatch?ref={quote(key)}&s={size}&d={r:.3f}{tq}&k={tag}")
                   for (k, n), (lo, hi), r in zip(blurscale.GRADES, blurscale.grade_ranges(lim), reps)]
         if ref['kind'] == 'pattern':
             ref['name'] = blurscale.PATTERN_NAMES[ref['pattern']]
@@ -697,7 +702,7 @@ class BlurScale:
                     optics=dict(fl=num(op['fl']), fnum=num(op['fnum']), fd_m=num(op['fd_mm'] / 1000), fd_src=op['fd_src'],
                                 airy_px=num(op['airy_px']), diffraction=op['diffraction'], sharp_eff=num(op['eff_px'][0]),
                                 miss=[[num(a), num(b)] for a, b in op['miss']] if op['miss'] else None, reason=op['reason']),
-                    ref=ref, source=cfg['source'], pattern=cfg['pattern'],
+                    ref=ref, source=cfg['source'], pattern=cfg['pattern'], noise=cfg['noise'],
                     patterns=[list(p) for p in blurscale.PATTERNS],
                     override=(lambda o: o and os.path.basename(o))(self.pin_for(cfg['override'], d, st.get('fmap') or {}, name)))
 
@@ -713,7 +718,23 @@ class BlurScale:
         rs = 'pattern:' + ref['pattern'] if ref['kind'] == 'pattern' else 'crop:' + ref['file']
         return blurscale.snapshot(cfg['limits'], pitch, psrc, op, rs)
 
-    def swatch(self, key, size, dia):
+    def noise_model(self, path):
+        """blurscale.frame_noise() of frame path around its AF box (None when it cannot be measured)"""
+        def make():
+            d, name = os.path.dirname(path), os.path.basename(path)
+            fr = (STORE.loaded(d).get('fmap') or {}).get(name) or {}
+            dec = (lambda j, r: tjdec.decode(j, r, 1, gray=False)) if tjdec.available else None
+            sn = fnum(fr.get('fa_sn'))
+            try:
+                return blurscale.frame_noise(full_bytes(path), parse_box(fr.get('af_boxes')), fr.get('Orientation'), dec,
+                                             sn if math.isfinite(sn) and sn > 0 else None)
+            except Exception as e:
+                print(f'[scale] noise model of {name} failed: {e}', flush=True)
+                return None
+        return self.models.get(sig(path), make)
+
+    def swatch(self, key, size, dia, target=None):
+        """one swatch PNG of reference key; target: the frame on screen, whose noise the swatch gets (None: clean)"""
         def make_ref():
             if key.startswith('pattern:'):
                 return blurscale.pattern(key[8:], size)
@@ -728,7 +749,17 @@ class BlurScale:
             return blurscale.crop_reference(full_bytes(key), boxes, size, fr.get('Orientation'), dec)
         tag = key if key.startswith('pattern:') else sig(key)
         lin = self.refs.get((tag, size), make_ref)
-        return self.pngs.get((tag, size, round(dia, 3)), lambda: blurscale.swatch_png(lin, dia, size))
+        ts = sig(target) if target else ''
+
+        def make_png():
+            mt = self.noise_model(target) if target else None
+            if mt is None:
+                return blurscale.swatch_png(lin, dia, size)
+            white = self.whites.get((ts, size), lambda: blurscale.white_noise(
+                size, int(hashlib.sha1(ts.encode()).hexdigest()[:8], 16)))
+            mr = None if key.startswith('pattern:') else self.noise_model(key)
+            return blurscale.swatch_png(lin, dia, size, dict(white=white, target=mt, ref=mr))
+        return self.pngs.get((tag, size, round(dia, 3), ts), make_png)
 
 
 def parse_box(s):
@@ -2622,7 +2653,11 @@ class H(BaseHTTPRequestHandler):
 
     def get_scale(self, path, q):
         """GET /api/scale?p=FILE&s=SIZE&blind=0|1: the blur-scale panel for a frame;
-        GET /api/scale/swatch?ref=REF&s=SIZE&d=DIAMETER: one swatch PNG (REF = a frame path or pattern:NAME)"""
+        GET /api/scale/swatch?ref=REF&s=SIZE&d=DIAMETER[&n=FILE]: one swatch PNG (REF = a frame path or
+        pattern:NAME; FILE: the frame on screen, whose noise the swatch gets);
+        GET /api/scale/config: the reference source, pattern and reference noise"""
+        if path == '/api/scale/config':
+            return self.json({k: v for k, v in SCALE.settings().items() if k in ('source', 'pattern', 'noise')})
         try:
             size = int(q.get('s') or 96)
         except ValueError:
@@ -2648,8 +2683,11 @@ class H(BaseHTTPRequestHandler):
             dia = -1.0
         if not 0 <= dia <= 2 * blurscale.PAD - 4:
             return self.send(400, 'bad blur diameter', 'text/plain')
+        tgt = STORE.allowed(q.get('n')) if q.get('n') else None
+        if q.get('n') and not tgt:
+            return self.send(403, 'not under a root', 'text/plain')
         try:
-            body = SCALE.swatch(ref if ref.startswith('pattern:') else STORE.allowed(ref), size, dia)
+            body = SCALE.swatch(ref if ref.startswith('pattern:') else STORE.allowed(ref), size, dia, tgt)
         except LookupError as e:
             return self.send(404, str(e), 'text/plain')
         return self.send(200, body, 'image/png', 'private, max-age=3600')
@@ -2657,7 +2695,8 @@ class H(BaseHTTPRequestHandler):
     def post_scale(self, path):
         """POST /api/scale/ref {d, p, cur}: use frame p as the blur reference of its burst (p '' or null: back to
         automatic for the burst of frame cur);
-        POST /api/scale/config {source: auto|pattern, pattern}: reference source and pattern (config.json)"""
+        POST /api/scale/config {source: auto|pattern, pattern, noise: matched|clean}: reference source, pattern and
+        reference noise (config.json)"""
         n = int(self.headers.get('Content-Length') or 0)
         if n > 4096:
             return self.send(413, 'too large', 'text/plain')
@@ -2684,16 +2723,19 @@ class H(BaseHTTPRequestHandler):
             SCALE.save(blur_ref=ov)
             return self.json(dict(ok=True, ref=os.path.basename(p) if p else None))
         if path == '/api/scale/config':
-            src, pat = q.get('source'), q.get('pattern')
-            if src not in (None, 'auto', 'pattern') or (pat is not None and pat not in blurscale.PATTERN_NAMES):
-                return self.json(dict(error='bad source or pattern'), 400)
+            src, pat, nz = q.get('source'), q.get('pattern'), q.get('noise')
+            if src not in (None, 'auto', 'pattern') or (pat is not None and pat not in blurscale.PATTERN_NAMES) \
+                    or nz not in (None, 'matched', 'clean'):
+                return self.json(dict(error='bad source, pattern or noise'), 400)
             kw = {}
             if src:
                 kw['blur_source'] = src
             if pat:
                 kw['blur_pattern'] = pat
+            if nz:
+                kw['blur_noise'] = nz
             SCALE.save(**kw)
-            return self.json(dict(ok=True, **{k: v for k, v in SCALE.settings().items() if k in ('source', 'pattern')}))
+            return self.json(dict(ok=True, **{k: v for k, v in SCALE.settings().items() if k in ('source', 'pattern', 'noise')}))
         return self.send(404, 'not found', 'text/plain')
 
     def post_cursor(self):
