@@ -2062,8 +2062,75 @@ PRVWS = LRU(300)
 EXIFS = LRU(2000)                   # EXIF readout fields of frames whose cache rows predate them (GET /api/exif)
 LIBVIEW = libview.Cache()           # library-view results of the last few frames (GET /api/libview)
 FOCUSMAPS = LRU(16)                 # whole-frame focus maps of the last frames (GET /api/focusmap; display only)
+TRACKS = LRU(8)                     # burst subject tracks (POST /api/track; display only)
+TRACK_LOCK = threading.Lock()       # one track at a time (the detector session and the CPU are shared)
 RAWFEAT = libview.Cache(64)         # the merged score's RAW features of the last frames (dict, or dict(error=why))
 
+
+
+def track_nn():
+    """the Neural networks setting as the burst tracker reads it: on unless the viewer hides the networks
+    (read defensively: a store without the setting counts as on)"""
+    return not bool(getattr(STORE, 'nn_hide', False))
+
+
+def track_iou(a, b):
+    ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0])) * max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    u = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - ix
+    return ix / u if u > 0 else 0.0
+
+
+def track_clean(v):
+    """JSON-safe copy (NaN and inf to None, numpy to Python, tuples to lists)"""
+    if isinstance(v, dict):
+        return {str(k): track_clean(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [track_clean(x) for x in v]
+    if isinstance(v, (np.floating, float)):
+        return None if not math.isfinite(float(v)) else round(float(v), 4)
+    if isinstance(v, (np.integer, np.bool_)):
+        return v.item()
+    return v
+
+
+def track_burst(track, paths, names, seed_i, box, nn, fmap):
+    """POST /api/track's work: track.track over the burst's frames, then track.measure on every tracked box;
+    -> the JSON reply (per frame: the tracked box and how it was found, its sharpness, the stored AF-box
+    result, and how much of the AF box lies on the tracked subject)"""
+    t0 = time.perf_counter()
+
+    def read(i):                                # read on use: a burst's JPEGs are not all held in memory
+        j = full_bytes(paths[i])
+        W, H, _ = tjdec.header(j)
+        return j, W, H
+    res = track.track(read, len(paths), seed_i, box, nn=nn)
+    t1 = time.perf_counter()
+    rows = []
+    for i, (n, r) in enumerate(zip(names, res)):
+        fr = fmap.get(n) or {}
+        af = parse_box(fr.get('mbox') or '') or parse_box(fr.get('af_boxes') or '')
+        m = None
+        if r['box'] is not None:
+            try:
+                m = track.measure(paths[i], read(i)[0], fr, r['box'], fr.get('floor'))
+            except Exception as e:
+                m = dict(error=f'{type(e).__name__}: {e}')
+        ov = None
+        if af is not None and r['box'] is not None:
+            a = (af[2] - af[0]) * (af[3] - af[1])
+            bx = r['box']
+            ix = max(0.0, min(af[2], bx[2]) - max(af[0], bx[0])) * max(0.0, min(af[3], bx[3]) - max(af[1], bx[1]))
+            ov = ix / a if a > 0 else None
+        m = m or {}
+        rows.append(dict(file=n, box=r['box'], how=r['how'], ncc=r.get('ncc'), conf=r.get('conf'),
+                         p=m.get('p'), band=m.get('band'), lib_p=m.get('lib_p'), lib_band=m.get('lib_band'),
+                         model=m.get('model'), error=m.get('error'), af_box=af, af_p=fr.get('mg_p'),
+                         af_band=fr.get('band'), af_on_subject=ov,
+                         iou_af=None if ov is None else track_iou(af, r['box'])))
+    t2 = time.perf_counter()
+    return track_clean(dict(file=names[seed_i], seed=[int(round(v)) for v in box], nn=nn,
+                            tracker='combined' if nn else 'classic', version=track.VERSION, frames=rows,
+                            ms=dict(track=1e3 * (t1 - t0), measure=1e3 * (t2 - t1), n=len(paths))))
 
 class H(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
@@ -2149,6 +2216,8 @@ class H(BaseHTTPRequestHandler):
                 return self.get_subject(q)
             if u.path == '/api/focusmap':
                 return self.get_focusmap(q)
+            if u.path == '/api/trackcands':
+                return self.get_trackcands(q)
             if u.path == '/api/ratings':
                 d = STORE.allowed(q.get('d'), want_dir=True)
                 if not d:
@@ -2223,6 +2292,8 @@ class H(BaseHTTPRequestHandler):
                 return self.post_occluder()
             if urlparse(self.path).path == '/api/nn':
                 return self.post_nn()
+            if urlparse(self.path).path == '/api/track':
+                return self.post_track()
             if urlparse(self.path).path.startswith('/api/scale/'):
                 return self.post_scale(urlparse(self.path).path)
             if urlparse(self.path).path != '/api/rate':
@@ -2316,6 +2387,99 @@ class H(BaseHTTPRequestHandler):
         out = focusmap.as_json(fm, focusmap.features(fm, af, {x: b for x, b in subs.items() if b}))
         out.update(file=os.path.basename(p), af=af, subjects={x: b for x, b in subs.items() if b},
                    sharp_p=focusmap.SHARP_P)
+        return self.json(out)
+
+    def get_trackcands(self, q):
+        """GET /api/trackcands?p=FILE: numbered subject candidates on one frame, for seeding the burst tracker
+        (the page draws them; a click on one starts POST /api/track with its box). Candidates: the frame's
+        subject boxes per source (Camera always; YOLO and Hybrid only with neural networks on) and, with neural
+        networks on, the whole-frame YOLO detections of a 1/4-scale decode. Boxes in image pixels. Display
+        only: nothing is stored"""
+        p = STORE.allowed(q.get('p'))
+        if not p:
+            return self.json(dict(error='not under a root'), 403)
+        nn = track_nn()
+        r = STORE.view_row(STORE.cache.get(sig(p))) or {}
+        cands = []
+
+        def add(src, box, conf=None, cls=''):
+            if not box or any(track_iou(c['box'], box) > 0.7 for c in cands):
+                return
+            cands.append(dict(id=len(cands) + 1, src=src, box=[int(round(v)) for v in box],
+                              conf=None if conf is None or not math.isfinite(float(conf)) else round(float(conf), 3),
+                              cls=cls))
+        for x in SOURCES:
+            if x != 'camera' and not nn:
+                continue
+            add(x, parse_box(r.get(focus_abs.src_cols(x)['subj_box']) or ''), fnum(r.get(focus_abs.src_cols(x)['fa_s_conf'])))
+        err = ''
+        if nn:
+            try:
+                from field import subject
+                if subject.available():
+                    rgb = tjdec.decode(full_bytes(p), None, scale=4, gray=False)
+                    with TRACK_LOCK:
+                        dets = subject.detect(rgb, 1280)
+                    for d in dets:
+                        add('detector', [v * 4 for v in d['box']], d['conf'], subject.COCO[d['cls']])
+            except Exception as e:                  # the stored boxes still serve as candidates
+                err = f'detector: {type(e).__name__}: {e}'
+        return self.json(dict(file=os.path.basename(p), nn=nn, candidates=cands, error=err))
+
+    def post_track(self):
+        """POST /api/track {p, box: [x0, y0, x1, y1] image px}: follow the subject in box on frame p through
+        the frame's burst, forward and backward (field/track.py: the combined tracker, YOLO association with
+        the classic NCC fallback, with neural networks on; the classic tracker alone with them off), and measure
+        the sharpness of the tracked box on every frame (track.measure: the library's box p and the merged
+        P(sharp) with its band), next to the stored AF-box result. Display only: kept in a small in-memory
+        LRU, never written to a row, a band or a cache"""
+        n = int(self.headers.get('Content-Length') or 0)
+        if n > 4096:
+            return self.send(413, 'too large', 'text/plain')
+        try:
+            q = json.loads(self.rfile.read(n) or b'{}')
+        except ValueError:
+            return self.json(dict(error='bad JSON'), 400)
+        if not isinstance(q, dict):
+            return self.json(dict(error='bad JSON'), 400)
+        p = STORE.allowed(q.get('p'))
+        if not p:
+            return self.json(dict(error='not under a root'), 403)
+        try:
+            box = [float(v) for v in q.get('box')]
+            if len(box) != 4 or not all(math.isfinite(v) for v in box):
+                raise ValueError
+        except (TypeError, ValueError):
+            return self.json(dict(error='box must be [x0, y0, x1, y1]'), 400)
+        box = [min(box[0], box[2]), min(box[1], box[3]), max(box[0], box[2]), max(box[1], box[3])]
+        if box[2] - box[0] < 32 or box[3] - box[1] < 32:
+            return self.json(dict(error='the box is under 32 px a side'), 400)
+        try:
+            from field import track
+        except Exception as e:                      # a broken module must not take the viewer down
+            return self.json(dict(error=f'tracker unavailable ({type(e).__name__}: {e})'), 503)
+        if not track.available():
+            return self.json(dict(error=f'tracker unavailable ({track.status()})'), 503)
+        d, name = os.path.dirname(p), os.path.basename(p)
+        st = STORE.loaded(d) or {}
+        frames = st.get('frames') or []
+        fmap = st.get('fmap') or {}
+        fr = fmap.get(name) or {}
+        b = fr.get('burst')
+        names = [f['file'] for f in frames if b is not None and f.get('burst') == b] or [name]
+        if name not in names:
+            names = [name]
+        nn = track_nn()
+        paths = [os.path.join(d, x) for x in names]
+        key = (tuple(sig(x) for x in paths), tuple(int(round(v)) for v in box), nn, track.VERSION)
+        try:
+            with TRACK_LOCK:
+                out = TRACKS.get(key, lambda: track_burst(track, paths, names, names.index(name), box, nn, fmap))
+        except track.Unavailable as e:
+            return self.json(dict(error=f'tracker unavailable ({e})'), 503)
+        except Exception as e:
+            traceback.print_exc()
+            return self.json(dict(error=f'tracking failed ({type(e).__name__}: {e})'), 500)
         return self.json(out)
 
     def get_libview(self, path, q):
