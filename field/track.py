@@ -68,7 +68,7 @@ REACQ_CONF = 0.65           # a lost subject is taken up again by a detection of
 REACQ_GROW = 2              # in a region around its last box grown by DET_GROW x box side x (this + frames lost)
 MIN_SIDE = 32               # smallest seed box side, full-res px (4 px at the 1/SC tracking scale)
 AHEAD = 4                   # frames read and grey-decoded ahead of the tracker on worker threads (0: none)
-VERSION = 't5'   # t5: the Crawl Tracker's re-acquisition search is capped (RQ_GONE_MAX, RQ_TPL, RQ_CRAWLS)
+VERSION = 't6'   # t6: each tracked frame also gets the subject network's mask and Subject Score (af_viewer.track_subject)
 TRACKERS = ('combined', 'classic', 'crawl', 'nano')
 
 _lib = None

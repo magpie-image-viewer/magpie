@@ -158,7 +158,7 @@ CULL_COLS = ['time', 'path', 'dest', 'status']
 CULL_MARGIN = 256 * 1024 * 1024         # free space kept on the destination drive after a copy
 CULL_RECENT = 20                        # copy folders kept in the C dialog's list (config.json cull_recent)
 
-TRACKED_PATH = os.path.join(CACHE_DIR, 'tracked.json')   # burst tracks applied to their bursts (POST /api/track/apply)
+TRACKED_PATH = os.path.join(CACHE_DIR, 'tracked.json')   # burst tracks applied to their bursts (POST /api/track)
 SCORE_EVERY = 2.0                       # s between burst re-scorings of a folder while its frames change
 SAVE_EVERY = 60.0                       # s between cache saves during a long box-only pass
 
@@ -1649,6 +1649,8 @@ DV_FILES = 64
 TRACKS = LRU(8)                     # burst subject tracks and their measurements (POST /api/track; display only)
 TRACK_LOCK = threading.Lock()       # one track at a time (the detector session and the CPU are shared)
 TRACKED_LOCK = threading.Lock()     # tracked.json: the applied tracks
+SEG_LOCK = threading.Lock()         # the subject network's session: one mask at a time
+SUBJ_BANDS = ('sharp', 'likely', 'unsure', 'soft')   # the Subject Score bands that replace the box band
 TRACK_MEASURE_JOBS = max(1, min(8, (os.cpu_count() or 2) // 2))  # threads measuring a track's frames
 RAWFEAT = libview.Cache(64)         # the merged score's RAW features of the last frames (dict, or dict(error=why))
 
@@ -1729,14 +1731,35 @@ def tracked_overlay(out, burst):
         else:
             p = f.get('p')
             b = f.get('band') or 'nodata'
+        subj = None if f.get('box') is None else dict(src=f.get('src') or 'box', mask=f.get('subj_mask') or '',
+                                                      box=f.get('subj_box'), conf=f.get('subj_conf'))
         frames[f['file']] = [p, b, rank.get(f['file']), len(ok), f.get('how'), f.get('box'), f.get('af_band'),
-                             f.get('af_p')]
+                             f.get('af_p'), subj]
         cnt['sharp'] += b == 'sharp'
         cnt['likely'] += b == 'likely'
         cnt['wrong'] += b == 'wrongpart'
-    return dict(burst=burst, tracker=out.get('tracker'), version=out.get('version'), seed_file=out.get('file'),
+    return dict(burst=burst, tracker=out.get('tracker'), version=out.get('version'), subject_v=subject.MODEL_V, seed_file=out.get('file'),
                 seed=out.get('seed'), time=time.strftime('%Y-%m-%d %H:%M:%S'), frames=frames,
                 best=order[0]['file'] if order else None, **cnt)
+
+
+def track_subject(jpg, W, H, box, iso):
+    """the subject inside a tracked box, measured as the Subject mode does: the network's mask on a tight crop
+    around box (subject.segment_box), the Subject-mode features on it (frame.subject_sources) and their
+    Subject Score (cppmodel.classify_subject) -> dict(src, p, band, mask, sbox, conf). src: 'mask' (a mask was
+    found and gave a band), 'box' (no network, no detection in the box, or a detection without a mask: the
+    frame keeps the box measurement, p and band None)"""
+    if not subject.available():
+        return dict(src='box')
+    with SEG_LOCK:
+        seg = subject.segment_box(jpg, box, W, H)
+    if seg is None or seg.get('mask') is None:
+        return dict(src='box')
+    cols = frame.subject_sources(jpg, box, seg, W, H, iso)
+    p, band = cppmodel.classify_subject(cols, 'yolo')
+    if band not in SUBJ_BANDS:
+        return dict(src='box', why=band, mask=cols['masks']['yolo'], sbox=list(seg['box']), conf=seg['conf'])
+    return dict(src='mask', p=p, band=band, mask=cols['masks']['yolo'], sbox=list(seg['box']), conf=seg['conf'])
 
 
 def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None):
@@ -1763,7 +1786,15 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None):
     def meas(i):                                # one frame's measurement; errors become the frame's error
         fr = fmap.get(names[i]) or {}
         try:
-            return track.measure(paths[i], read(i)[0], fr, ent['res'][i]['box'], fr.get('floor'))
+            jpg, W, H = read(i)
+            box_i = ent['res'][i]['box']
+            m = track.measure(paths[i], jpg, fr, box_i, fr.get('floor'))
+            if nn and 'error' not in m:
+                try:
+                    m['subj'] = track_subject(jpg, W, H, box_i, float(fr.get('iso') or math.nan))
+                except Exception as e:      # the box measurement still stands
+                    m['subj'] = dict(src='box', why=f'{type(e).__name__}: {e}')
+            return m
         except Exception as e:
             return dict(error=f'{type(e).__name__}: {e}')
     todo = {}                                   # frame -> its measurement key, for the frames measured anew
@@ -1790,8 +1821,13 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None):
             ix = max(0.0, min(af[2], bx[2]) - max(af[0], bx[0])) * max(0.0, min(af[3], bx[3]) - max(af[1], bx[1]))
             ov = ix / a if a > 0 else None
         m = m or {}
+        sj = m.get('subj') or {}
+        onmask = sj.get('src') == 'mask'
         rows.append(dict(file=n, box=r['box'], how=r['how'], ncc=r.get('ncc'), nano=r.get('nano'), conf=r.get('conf'),
-                         p=m.get('p'), band=m.get('band'), lib_p=m.get('lib_p'), lib_band=m.get('lib_band'),
+                         p=sj['p'] if onmask else m.get('p'), band=sj['band'] if onmask else m.get('band'),
+                         src='mask' if onmask else 'box', box_p=m.get('p'), box_band=m.get('band'),
+                         subj_mask=sj.get('mask'), subj_box=sj.get('sbox'), subj_conf=sj.get('conf'),
+                         lib_p=m.get('lib_p'), lib_band=m.get('lib_band'),
                          model=m.get('model'), error=m.get('error'), af_box=af, af_p=fr.get('mg_p'),
                          af_band=fr.get('band'), af_on_subject=ov,
                          iou_af=None if ov is None else track_iou(af, r['box'])))
@@ -1982,8 +2018,8 @@ class H(BaseHTTPRequestHandler):
                 return self.post_engine()
             if urlparse(self.path).path == '/api/ratetools':
                 return self.post_ratetools()
-            if urlparse(self.path).path in ('/api/track', '/api/track/apply'):
-                return self.post_track(apply=urlparse(self.path).path == '/api/track/apply')
+            if urlparse(self.path).path == '/api/track':
+                return self.post_track()
             if urlparse(self.path).path == '/api/track/undo':
                 return self.post_track_undo()
             if urlparse(self.path).path.startswith('/api/scale/'):
@@ -2194,19 +2230,22 @@ class H(BaseHTTPRequestHandler):
                         add('detector', [v * 4 for v in d['box']], d['conf'], subject.COCO[d['cls']])
             except Exception as e:                  # the user can still drag a box
                 err = f'detector: {type(e).__name__}: {e}'
-        return self.json(dict(file=os.path.basename(p), nn=nn, candidates=cands, error=err))
+        return self.json(dict(file=os.path.basename(p), nn=nn, mask=bool(nn and subject.available()), candidates=cands,
+                              error=err))
 
-    def post_track(self, apply=False):
+    def post_track(self):
         """POST /api/track {p, box: [x0, y0, x1, y1] image px, tracker}: follow the subject in box on frame p
         through the frame's burst, forward and backward (field/track.py; tracker 'combined': YOLO association
         with the classic NCC fallback, 'classic': NCC alone, 'crawl': the Crawl Tracker, 'nano': the Nano Tracker; default combined with
         neural networks on, classic with them off), and measure the sharpness of the tracked box on every frame
         (track.measure: the library's box p and the merged P(sharp) with its band), next to the stored AF-box
         result. Display only: kept in a small in-memory LRU, never written to a row, a band or a cache.
-        POST /api/track/apply (same body): the same track (from the LRU when it is there), then its band overlay
-        (tracked_overlay) is kept for the burst in tracked.json, replacing any earlier one; the reply adds
-        applied. The page then shows the burst's bands, P(sharp) and Burst Ranking from the tracked subject,
-        marked as tracked, until POST /api/track/undo"""
+        With the neural networks on, every tracked box also gets the subject network's mask on a tight crop and the
+        Subject-mode measurement (track_subject): the frame's p and band are then the Subject Score's; without a
+        mask they stay the tracked box's. The track's band overlay (tracked_overlay) is then kept for the burst
+        in tracked.json, replacing any earlier one, and the reply adds applied. The page shows the burst's bands,
+        P(sharp), Burst Ranking and library view from the tracked subject, marked as tracked, until POST
+        /api/track/undo. The measurement is not stored in any row or cache"""
         n = self.clen(4096)
         if n is None:
             return
@@ -2249,7 +2288,8 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error=f'tracker must be one of {", ".join(track.TRACKERS)}'), 400)
         tracker, note = track_pick(track, want, nn)
         paths = [os.path.join(d, x) for x in names]
-        key = (tuple(sig(x) for x in paths), tuple(int(round(v)) for v in box), nn, tracker, track.VERSION)
+        key = (tuple(sig(x) for x in paths), tuple(int(round(v)) for v in box), nn, tracker, track.VERSION,
+               subject.MODEL_V, cppmodel.MODEL_V)
         try:
             with TRACK_LOCK:
                 out = track_burst(track, key, paths, names, names.index(name), box, nn, fmap, tracker)
@@ -2262,15 +2302,16 @@ class H(BaseHTTPRequestHandler):
         out['trackers'] = track.trackers(nn)
         if note:
             out['note'] = note
-        if apply:
-            if b is None:
-                return self.json(dict(error='the frame has no burst yet'), 409)
-            ov = tracked_overlay(out, b)
-            with TRACKED_LOCK:
-                t = tracked_load()
-                t.setdefault(d, {})[str(b)] = ov
-                tracked_save(t)
-            out['applied'] = ov
+        if b is None:
+            return self.json(dict(error='the frame has no burst yet'), 409)
+        ov = tracked_overlay(out, b)
+        with TRACKED_LOCK:
+            t = tracked_load()
+            t.setdefault(d, {})[str(b)] = ov
+            tracked_save(t)
+        out['applied'] = ov
+        for f in out['frames']:                     # the reply's frames keep their masks in the overlay only
+            f.pop('subj_mask', None)
         return self.json(out)
 
     def post_track_undo(self):

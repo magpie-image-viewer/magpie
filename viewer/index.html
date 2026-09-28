@@ -432,9 +432,8 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>V</td><td>library view: the crop the library analysed, its layers and why it scored as it did</td></tr>
     <tr><td>D</td><td>Defocus map on / off: blur per cell around the AF box (blue sharp, red blurred, clear: no evidence); hover for px and mm</td></tr>
     <tr><td>H</td><td>hide / show the focus bands</td></tr>
-    <tr><td>T / Shift+T</td><td>burst tracker: mark the subject (drag a box or click a numbered candidate) and follow it through the burst, with the sharpness of the tracked box on every frame / clear the track. Display only</td></tr>
+    <tr><td>T / Shift+T</td><td>select the subject (drag a box or click a numbered candidate): it is followed through the burst and rated, and the burst's bands, P(sharp), ranking and best frame come from it at once / clear the selected subject</td></tr>
     <tr><td>K</td><td>burst tracker to use: automatic (Detector Tracker with neural networks on, else Template Tracker) → Detector Tracker → Template Tracker → Nano Tracker (→ Crawl Tracker, parked: only with the Crawl Tracker option under Experimental in the settings)</td></tr>
-    <tr><td>U / Shift+U</td><td>apply the burst track to its burst: the burst's bands, P(sharp) and best-of-burst ranking come from the tracked subject instead of the AF box (marked T; the stored results stay as they are) / undo it for the frame's burst</td></tr>
     <tr><td>G</td><td>focus map: the library's p of every 512 px chunk of the whole frame (red soft, green sharp; white frame: the sharpest chunk). Takes about 0.3 s per frame with the library</td></tr>
     <tr><td>M / S</td><td>rating mode; subject source (outline in orange / cyan / green; in Subject mode the rejected tiles hatched red)</td></tr>
     <tr><td>click</td><td>punch in to 100 % at the click point; click again to fit</td></tr>
@@ -626,8 +625,8 @@ const bandKey = f => modeKey();
 const shippedKey = f => bandKey(f) === 'box.yolo';
 const MODE_NAME = { box: 'AF box', sub: 'Subject' };
 const modeName = () => MODE_NAME[S.rmode];
-// an applied burst track (U, POST /api/track/apply, GET /api/tracked): the burst's bands, P(sharp) and ranking
-// from the tracked subject replace the projected key's in every mode, until Shift+U; f._trk marks such a frame
+// an applied burst track (T, POST /api/track applies it, GET /api/tracked): the burst's bands, P(sharp) and ranking
+// from the tracked subject replace the projected key's in every mode, until Shift+T; f._trk marks such a frame
 const TA = { dir: '', b: {} };
 const taBurst = b => TA.dir === S.dir && b !== undefined && b !== null ? TA.b[String(b)] || null : null;
 const taOf = f => { const o = f && taBurst(f.burst); return o && o.frames ? o.frames[f.file] || null : null; };
@@ -1080,7 +1079,7 @@ function cellHTML(fr, k) {
   const col = sc && f.band ? VCOL[f.band] : '#ffffff';
   if (S.ov.box && box) over += place(box, 'box', col);
   if (S.ov.pts) for (const p of pts) over += place(p, 'pt', '#ffffff');
-  const badge = sc && VSHORT[f.band] ? `<div class="badge" style="color:${VCOL[f.band]}" title="p_sharp ${fmt(f.fa_p, 2)}${f._trk ? ' · from the applied burst track (Shift+U undoes)' : ''}">${VSHORT[f.band]}${f._trk ? ' <span style="color:' + TK_COL + '">T</span>' : ''}</div>` : '';
+  const badge = sc && VSHORT[f.band] ? `<div class="badge" style="color:${VCOL[f.band]}" title="p_sharp ${fmt(f.fa_p, 2)}${f._trk ? ' · from the selected subject (Shift+T clears)' : ''}">${VSHORT[f.band]}${f._trk ? ' <span style="color:' + TK_COL + '">T</span>' : ''}</div>` : '';
   const mr = myRate(f), ro = rateOf(f), ur = mr ? `<div class="ur rc" title="your rating: ${esc(ro.label)}">${ro.html}</div>` : '';
   const star = starOf(f) ? `<div class="star">${starOf(f)}</div>` : '';
   const fz = f.frozen === 1 ? '<div class="fz">frozen</div>' : f.error ? `<div class="fz" title="${esc(f.note || f.error)}">${f.hdr ? 'HDR' : f.note ? 'n/a' : 'error'}</div>` : '';
@@ -1437,7 +1436,7 @@ function scoreBlock(fr, big) {
   if (!scoresOn()) return `<div class="note">Focus bands hidden (H or toolbar → Scores)${RT.on ? ': your ratings are recorded as blind' : ''}.</div>${rb}`;
   const v = bandOf(fr), sub = bandKey(fr).startsWith('sub.');
   const ta = fr._trk ? taBurst(fr.burst) : null;
-  const how = ta ? `<span class="note" style="color:${TK_COL}" title="The applied burst track replaces this burst's bands in every mode (Shift+U undoes)">tracked · ${esc(TK_NAME[ta.tracker] || ta.tracker)}</span>`
+  const how = ta ? `<span class="note" style="color:${TK_COL}" title="The selected subject replaces this burst's bands in every mode (Shift+T clears)">tracked · ${esc(TK_NAME[ta.tracker] || ta.tracker)}</span>`
     : `<span class="note" title="Rating mode (M)">${esc(modeName())}</span>`;
   let lines = [`<div><span class="chip" style="background:${VCOL[v]}">${esc(VNAME[v] || v)}</span> ${how}</div>`];
   if (fin(fr.fa_p)) lines.push(`<div>p<sub>sharp</sub> <b>${fmt(fr.fa_p, 2)}</b>${ta ? ' <span class="note">tracked box</span>' : mergedTag(fr)}</div>`);
@@ -2407,12 +2406,13 @@ function dfHud(fr) {
   return t;
 }
 // ---------- burst tracker (T): follow one subject through its burst (POST /api/track), display only ----------
-// T on a frame: seed selection. The frame's subject candidates (GET /api/trackcands: the stored Camera, YOLO and
-// Hybrid subject boxes, and with neural networks on the detector's boxes) are drawn numbered; drag a box around
-// the subject or click a candidate. The server tracks forward and backward through the burst (the combined
-// tracker with neural networks on, the classic one with them off) and measures the tracked box on every frame.
-// The tracked box is drawn on each frame of the burst, its result sits next to the AF-box band. Shift+T clears.
-const TK = { sel: false, file: '', cands: null, candErr: '', drag: null, res: null, map: new Map(), dir: '', busy: false, err: '', tok: 0, box: null,
+// T on a frame: seed selection. With neural networks on, the detector runs on the frame at the T press
+// (GET /api/trackcands) and its boxes are drawn numbered; drag a box around the subject or click a candidate.
+// The server tracks forward and backward through the burst (the combined tracker with neural networks on, the
+// classic one with them off), cuts the subject's mask on every tracked box and measures the subject (the
+// Subject Score), and applies the result to the burst: bands, P(sharp), ranking, best frame and the library
+// view come from the selected subject. Shift+T undoes it. Without a network the box alone is measured.
+const TK = { mask: true, sel: false, file: '', cands: null, candErr: '', drag: null, res: null, map: new Map(), dir: '', busy: false, err: '', tok: 0, box: null,
   kind: store.get('tracker', '') };
 const TK_COL = '#ff4fd8';
 if (TK.kind === 'crawl' && !S.xcrawl) { TK.kind = ''; store.set('tracker', ''); }
@@ -2427,30 +2427,16 @@ function tkKind() {
   render();
   setRender();
 }
-async function tkApply() {
-  // U: the shown track's band overlay replaces its burst's bands (server: tracked.json; the rows stay as they are)
-  const fr = curFrame();
-  if (!TK.res || TK.dir !== S.dir || !TK.box) { toast('No burst track to apply: T starts one.', true); return; }
-  let st, j;
-  try { [st, j] = await postJSON('/api/track/apply', { p: S.dir + '/' + TK.res.file, box: TK.box, tracker: TK.res.tracker }); }
-  catch (e) { st = 0; j = { error: e.message }; }
-  if (st !== 200 || !j || j.error || !j.applied) { toast('apply: ' + ((j && j.error) || 'HTTP ' + st), true); return; }
-  TA.dir = S.dir; TA.b[String(j.applied.burst)] = j.applied;
-  taRefresh(j.applied.burst);
-  const a = j.applied, n = Object.values(a.frames).filter(v => v[1] !== v[6]).length;
-  toast(`Applied the ${TK_NAME[a.tracker] || a.tracker} track to its burst: ${n} of ${Object.keys(a.frames).length} frames change band. Shift+U undoes.`);
-  if (fr) afPanel(fr);
-}
 async function tkUndo() {
   const fr = curFrame();
-  if (!fr || !taBurst(fr.burst)) { toast('No applied track in this burst.'); return; }
+  if (!fr || !taBurst(fr.burst)) { toast('No selected subject in this burst.'); return; }
   let st, j;
   try { [st, j] = await postJSON('/api/track/undo', { d: S.dir, burst: fr.burst }); }
   catch (e) { st = 0; j = { error: e.message }; }
   if (st !== 200 || !j || j.error) { toast('undo: ' + ((j && j.error) || 'HTTP ' + st), true); return; }
   delete TA.b[String(fr.burst)];
   taRefresh(fr.burst);
-  toast('The burst shows its own bands again.');
+  toast('Subject cleared: the burst shows the AF box bands again.');
   afPanel(fr);
 }
 function taRefresh(burst) {
@@ -2463,11 +2449,13 @@ function taRefresh(burst) {
 function tkStart() {
   if (S.mode !== 'view') { if (S.sel < 0) select(0, true); openViewer(); }
   TK.sel = true; TK.file = ''; TK.drag = null;
-  toast('Tracker: drag a box around the subject, or click a numbered candidate. Esc cancels.');
+  toast('Select the subject: drag a box around it, or click a numbered candidate. Esc cancels.');
   render();
 }
 function tkCancel() { TK.sel = false; TK.drag = null; TK.cands = null; render(); }
-function tkClear() {
+async function tkClear() {
+  const fr0 = curFrame();
+  if (!TK.sel && !TK.busy && fr0 && taBurst(fr0.burst)) await tkUndo();
   TK.tok++; TK.sel = false; TK.drag = null; TK.cands = null; TK.res = null; TK.map.clear(); TK.busy = false; TK.err = '';
   if (V.ft === 'trk') V.ft = '';   // the track is gone: follow the rating mode's target again
   followTarget(curFrame()); render(); afPanel(curFrame());
@@ -2478,9 +2466,9 @@ function tkUpdate(fr) {
   const file = fr.file, key = S.dir + '/' + file;
   TK.file = file; TK.cands = null; TK.candErr = '';
   getJSON('/api/trackcands?p=' + encodeURIComponent(key))
-    .then(d => { if (!TK.sel || TK.file !== file) return; TK.cands = d.candidates || []; TK.candErr = d.error || ''; render(); })
+    .then(d => { if (!TK.sel || TK.file !== file) return; TK.cands = d.candidates || []; TK.candErr = d.error || ''; TK.mask = !!d.mask; render(); })
     .catch(e => { if (!TK.sel || TK.file !== file) return; let m = e.message; try { m = JSON.parse(m).error || m; } catch (_) {}
-      TK.cands = []; TK.candErr = m; render(); });
+      TK.cands = []; TK.candErr = m; TK.mask = false; render(); });
 }
 function tkPick(d) {
   const fr = curFrame();
@@ -2509,8 +2497,9 @@ async function tkRun(fr, box) {
   if (st !== 200 || !j || j.error) { TK.err = (j && j.error) || 'HTTP ' + st; toast('tracker: ' + TK.err, true); render(); return; }
   TK.res = j;
   for (const f of j.frames || []) TK.map.set(f.file, f);
+  if (j.applied) { TA.dir = S.dir; TA.b[String(j.applied.burst)] = j.applied; taRefresh(j.applied.burst); }
   const ms = j.ms || {};
-  toast(`Tracked ${(j.frames || []).length} frames (${TK_NAME[j.tracker] || j.tracker}) in ${(((ms.track || 0) + (ms.measure || 0)) / 1000).toFixed(1)} s.${j.note ? ' ' + j.note + '.' : ''} U applies it to the burst.`);
+  toast(`Tracked ${(j.frames || []).length} frames (${TK_NAME[j.tracker] || j.tracker}) in ${(((ms.track || 0) + (ms.measure || 0)) / 1000).toFixed(1)} s.${j.note ? ' ' + j.note + '.' : ''} The burst now shows this subject (Shift+T undoes).`);
   followTarget(curFrame()); render(); afPanel(curFrame());
 }
 function tkOf(fr) { return fr && TK.res && TK.dir === S.dir ? TK.map.get(fr.file) || null : null; }
@@ -2557,11 +2546,12 @@ function tkDrawOver(ctx, g, fr) {
 function tkGone(t) { return t.how === 'out' ? 'subject out of frame' : 'subject lost'; }
 function tkHud(fr) {
   const c = `<span style="color:${TK_COL}">`;
-  if (TK.sel) return `  ·  ${c}track: drag a box or click a candidate${TK.cands ? ` (${TK.cands.length} candidates)` : ' …'}${TK.candErr ? ' · ' + esc(TK.candErr) : ''}, Esc cancels</span>`;
+  if (TK.sel) return `  ·  ${c}select the subject: drag a box or click a candidate${TK.cands ? ` (${TK.cands.length} candidates)` : ' …'}${TK.candErr ? ' · ' + esc(TK.candErr) : ''}, Esc cancels</span>` +
+    (TK.cands && !TK.mask ? ` <span style="color:#fb8">· no neural network: Template Tracker, box only, no mask</span>` : '');
   if (TK.busy) return `  ·  ${c}tracking the burst …</span>`;
   if (TK.err) return `  ·  <span style="color:#f88">track: ${esc(TK.err)}</span>`;
   const ap = fr && taBurst(fr.burst);
-  if (ap && (!TK.res || !tkOf(fr))) return `  ·  ${c}bands from the applied ${esc(TK_NAME[ap.tracker] || ap.tracker)} track (Shift+U undoes)</span>`;
+  if (ap && (!TK.res || !tkOf(fr))) return `  ·  ${c}bands from the selected subject (${esc(TK_NAME[ap.tracker] || ap.tracker)}; Shift+T clears)</span>`;
   if (!TK.res) return '';
   const t = tkOf(fr);
   if (!t) return `  ·  ${c}track: not in this burst</span>`;
@@ -2573,8 +2563,8 @@ function tkHud(fr) {
 }
 function tkPanel(fr, sc) {
   const t = tkOf(fr), ap = fr && taBurst(fr.burst), av = taOf(fr);
-  const apRow = ap ? ['Applied to the burst', `${esc(TK_NAME[ap.tracker] || ap.tracker)} track from ${esc(ap.seed_file || '?')}, ${esc(ap.time || '')}` +
-    (sc && av ? ` · this frame ${esc(VSHORT[av[1]] || VNAME[av[1]] || av[1])}${fin(av[0]) ? ' ' + fmt(av[0], 3) : ''}${fin(av[2]) ? `, rank ${av[2]} of ${av[3]}` : ''} (AF box ${esc(VSHORT[av[6]] || av[6] || '–')})` : '') + ' · Shift+U undoes'] : null;
+  const apRow = ap ? ['Selected subject', `${esc(TK_NAME[ap.tracker] || ap.tracker)} track from ${esc(ap.seed_file || '?')}, ${esc(ap.time || '')}` +
+    (sc && av ? ` · this frame ${esc(VSHORT[av[1]] || VNAME[av[1]] || av[1])}${fin(av[0]) ? ' ' + fmt(av[0], 3) : ''}${fin(av[2]) ? `, rank ${av[2]} of ${av[3]}` : ''} (AF box ${esc(VSHORT[av[6]] || av[6] || '–')})${av[8] && av[8].src === 'mask' ? ' · mask' : ' · box only'}` : '') + ' · Shift+T clears'] : null;
   if (!t) return ap ? '<h4>Burst track</h4>' + kv([apRow]) : '';
   const n = v => fmt(v, 3);
   return '<h4>Burst track</h4>' + kv([
@@ -3680,7 +3670,7 @@ function onKey(e) {
     '1': () => rateGrade('sharp'), '2': () => rateGrade('slight'), '3': () => rateGrade('soft'), '4': () => rateGrade('verysoft'),
     '5': () => rateTag('motion'), '6': () => rateTag('wrongpart'), '7': () => rateTag('nosubject'),
     r: bsToggle, R: bsUseThis, v: lvToggle, e: exifCycle, g: fmToggle, d: dfToggle, t: tkStart, T: tkClear,
-    k: tkKind, u: tkApply, U: tkUndo,
+    k: tkKind,
     m: () => setRating(S.rmode === 'sub' ? 'box' : 'sub'),
     Delete: rateClear,
     c: () => cullKeyC(e), C: () => cullKeyC(e),
