@@ -213,8 +213,8 @@ flowchart LR
 | Defocus Cue *(proposed)* | `R52_DEFOCUS_CUE=1`; the setting *Defocus Cue* is gone. Needs r52-sharplib with `sharp_defocus_version()` 2. | Off: the Crawl Tracker's crawls run on colour alone. |
 | Auto Seed | Automatic in the Subject mode (M) with the neural networks on; cancelled by switching to AF box or opening another folder. A manual T selection is never replaced; a burst cleared with Shift+T stays empty (the status line and the AF panel say *subject cleared*) until T selects one or you switch the rating mode to Subject again, which seeds it anew. A burst marked *no subject found* (30% of its frames tried) is not tried again until T, the neural networks switching on, or the folder being opened again. | Subject mode shows the T selection only; bursts without one show *no subject*. |
 | Occluder Rejection | Setting *Occluder Rejection · tiles* (experimental, `occluder_reject`, default off). | Every qualifying tile of the subject counts (`SM_V` `m3n`). |
-| Subject Tiles | Used by the Subject rating mode (setting *Rating mode*, M). `cppmodel.SUBJECT_VARIANT` (code constant, `all`) picks all tiles or the sharpest zone. | – |
-| Subject Score | Setting *Rating mode* Subject (M). | AF box mode shows the AF-box band. |
+| Subject Tiles | Used by the Subject rating mode (setting *Rating*, M). `cppmodel.SUBJECT_VARIANT` (code constant, `all`) picks all tiles or the sharpest zone. | – |
+| Subject Score | Setting *Rating* Subject (M). | AF box mode shows the AF-box band. |
 | Mode Combiner | Not offered in the page. | – |
 | Burst Grouping | Always on (gap 0.3 s). | – |
 | Burst Normalisation | Always on. | – |
