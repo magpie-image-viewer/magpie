@@ -184,7 +184,7 @@ def serve_in_thread(sess):
         return None
     key = secrets.token_bytes(16)
     addr = _sock_path()
-    _serve(sess, Listener(addr, family='AF_UNIX', authkey=key))
+    _serve(sess, Listener(addr, family='AF_UNIX', authkey=key), _SERVED)
     os.environ['R52_DET_SERVER'] = addr
     os.environ['R52_DET_AUTHKEY'] = key.hex()
     return addr
@@ -198,9 +198,36 @@ def _sock_path():
     return os.path.join(d, 'sock')
 
 
-def _serve(sess, lst):
-    """answer the clients of Listener lst with sess, one daemon thread per connection"""
+_SERVED = []            # this process's shared sessions: (listener, stop event) of serve_in_thread,
+                        # (process, None) of serve_in_process; stop_serving() ends them
+
+
+def stop_serving():
+    """end every shared session this process serves (serve_in_thread's listener, serve_in_process's child)
+    and forget R52_DET_SERVER / R52_DET_AUTHKEY, so the GPU model is freed once its clients are gone (the
+    viewer's Neural networks switch). Worker processes still connected lose the server and fail their frame."""
+    while _SERVED:
+        obj, ev = _SERVED.pop()
+        try:
+            if ev is not None:
+                ev.set()
+                obj.close()
+            else:
+                obj.terminate()
+                obj.join(5)
+        except Exception:
+            pass
+    for k in ('R52_DET_SERVER', 'R52_DET_AUTHKEY'):
+        os.environ.pop(k, None)
+
+
+def _serve(sess, lst, served=None):
+    """answer the clients of Listener lst with sess, one daemon thread per connection; with served (a list),
+    append (lst, stop event) to it, so stop_serving() can end the listener"""
     import threading
+    stop = threading.Event()
+    if served is not None:
+        served.append((lst, stop))
 
     def handle(conn):
         with conn:
@@ -222,6 +249,8 @@ def _serve(sess, lst):
             try:
                 c = lst.accept()
             except Exception:
+                if stop.is_set():
+                    return
                 continue
             threading.Thread(target=handle, args=(c,), daemon=True).start()
 
@@ -245,14 +274,18 @@ def serve_in_process(timeout=120):
     addr = _sock_path()
     ctx = mp.get_context('spawn')   # not the forkserver: it would capture the environment too early
     rd, wr = ctx.Pipe(duplex=False)
-    ctx.Process(target=_serve_main, args=(addr, key, wr, os.getpid()), daemon=True, name='r52-det-server').start()
+    proc = ctx.Process(target=_serve_main, args=(addr, key, wr, os.getpid()), daemon=True, name='r52-det-server')
+    proc.start()
     wr.close()
     try:
         prov = rd.recv() if rd.poll(timeout) else None
     except EOFError:
         prov = None
     if not prov:
+        if proc.is_alive():
+            proc.terminate()
         return None
+    _SERVED.append((proc, None))
     os.environ['R52_DET_SERVER'] = addr
     os.environ['R52_DET_AUTHKEY'] = key.hex()
     return prov
