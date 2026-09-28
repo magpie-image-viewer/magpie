@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Defocus View (proposed): the viewer's "Defocus map" layer. The Defocus Map (field/defocus.py) of the AF box
-plus a margin, as a colour image of the blur sigma per cell (cells without evidence stay clear) and the sigma
+plus a margin (or, with a subject selected in the burst, of the selected subject's box plus a small margin), as a colour image of the blur sigma per cell (cells without evidence stay clear) and the sigma
 grid for the page's readout, which converts sigma to a distance from the focus plane with the thin lens
 (defocus.to_mm) when the Lens Floor (field/lensfloor.py) has a floor for the frame's setting. Display only:
 nothing here feeds a band or a row.
@@ -10,7 +10,10 @@ import io, math
 import numpy as np
 
 MARGIN = 0.5            # the region: the AF box + this x its long side on every side
-MAX_PX = 6.0e6          # larger regions are decoded at DCT scale 2 (sigma scaled back to full-size px)
+MARGIN_SUBJECT = 0.05   # the same around a selected subject's box, which the library view shows with little margin
+MAX_PX = 6.0e6          # larger AF-box regions are decoded at DCT scale 2 (sigma scaled back to full-size px). A
+                        # selected subject's region is always decoded at full size: on a 45 MP frame the median
+                        # sigma read 2.78 px at full size, 3.08 px at scale 2 and 4.56 px at scale 4 (2.2 s vs 0.3 s)
 LO, HI = 0.5, 16.0      # colour scale: log sigma from LO (sharp, blue) to HI px (blurred, red)
 ALPHA = 200
 # colour stops (blue, cyan, green, yellow, red) along log sigma
@@ -26,9 +29,9 @@ def _lut():
 LUT = _lut()
 
 
-def region(box, W, H):
+def region(box, W, H, margin=MARGIN):
     x0, y0, x1, y1 = box
-    m = MARGIN * max(x1 - x0, y1 - y0)
+    m = margin * max(x1 - x0, y1 - y0)
     return (int(max(0, math.floor(x0 - m))), int(max(0, math.floor(y0 - m))),
             int(min(W, math.ceil(x1 + m))), int(min(H, math.ceil(y1 + m))))
 
@@ -47,19 +50,21 @@ def colour_png(sig):
     return b.getvalue()
 
 
-def compute(jpg, box):
+def compute(jpg, box, margin=MARGIN, max_px=MAX_PX):
     """the layer of one frame: dict(rect, step, sc, gw, gh, sigma (bytes: row-major little-endian uint16 in 0.01 px,
-    0 where there is no evidence), png (bytes), box_p50, cells, ms) or dict(error) when it cannot be made. box: the AF box in image px"""
+    0 where there is no evidence), png (bytes), box_p50, cells, ms) or dict(error) when it cannot be made. box: the AF
+    box (or the selected subject's box) in image px; margin: the region around it, in units of its long side; max_px:
+    larger regions are decoded at scale 2 (None: always at full size)"""
     import time
     from field import defocus, tjdec
     if not defocus.available():
         return dict(error=f'Defocus Map unavailable: {defocus.library_status()}')
     t0 = time.perf_counter()
     W, H, _ = tjdec.header(jpg)
-    R = region(box, W, H)
+    R = region(box, W, H, margin)
     if R[2] - R[0] < 32 or R[3] - R[1] < 32:
-        return dict(error='AF box too small or outside the image')
-    sc = 1 if (R[2] - R[0]) * (R[3] - R[1]) <= MAX_PX else 2
+        return dict(error='box too small or outside the image')
+    sc = 1 if max_px is None or (R[2] - R[0]) * (R[3] - R[1]) <= max_px else 2
     g = tjdec.decode_gray(jpg, tuple(v // sc for v in R) if sc > 1 else R, sc)
     r = defocus.defocus_map(g)
     if r is None:

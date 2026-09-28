@@ -2315,7 +2315,8 @@ class H(BaseHTTPRequestHandler):
 
     def get_defocus(self, q):
         """GET /api/defocus?p=FILE: the Defocus map layer of one frame (field/defocusview.py): the Defocus Map of the
-        AF box plus a margin as a colour PNG (data URL; clear where there is no evidence) and the sigma grid, and
+        AF box plus a margin (with a subject selected in the burst and in this frame, selected_frame: the subject's
+        box, its mask's box else its tracked box, plus a small margin, as the library view shows it) as a colour PNG (data URL; clear where there is no evidence) and the sigma grid, and
         the thin-lens inputs of the mm readout with the Lens Floor of the frame's setting (field/lensfloor.py,
         calibrated from the folder on the first request of a setting). Display only: never written to a row"""
         p = STORE.allowed(q.get('p'))
@@ -2330,11 +2331,15 @@ class H(BaseHTTPRequestHandler):
         fr = dict((st.get('fmap') or {}).get(name) or {})
         r = STORE.cache.get(sig(p)) or {}
         box = parse_box(r.get('mbox') or '') or parse_box(r.get('af_boxes') or fr.get('af_boxes') or '')
-        out = dict(file=name, af=box)
+        sel, _ = selected_frame(p)
+        margin = defocusview.MARGIN
+        if sel:
+            box, margin = [float(v) for v in ((sel[8] or {}).get('box') or sel[5])], defocusview.MARGIN_SUBJECT
+        out = dict(file=name, af=box, subject=bool(sel))
         if box is None:
             return self.json(dict(out, error='no AF box in this frame'))
         try:
-            lay = DEFOCUSVIEWS.get((sig(p), tuple(box)), lambda: self._defocus_layer(p, box))
+            lay = DEFOCUSVIEWS.get((sig(p), tuple(box), margin), lambda: self._defocus_layer(p, box, margin))
         except Exception as e:
             traceback.print_exc()
             return self.json(dict(out, error=f'Defocus map failed ({type(e).__name__}: {e})'), 500)
@@ -2363,10 +2368,10 @@ class H(BaseHTTPRequestHandler):
                                                           mm['s_mm'], mm['pitch_mm'])), 1)
         return self.json(out)
 
-    def _defocus_layer(self, p, box):
+    def _defocus_layer(self, p, box, margin):
         """the Defocus map layer of p (defocusview.compute), from <state>/defocus_view when it is there"""
         from field import defocusview
-        k = hashlib.sha1(f'{DV_V}:{sig(p)}:{",".join(f"{v:.1f}" for v in box)}'.encode()).hexdigest()[:20]
+        k = hashlib.sha1(f'{DV_V}:{sig(p)}:{",".join(f"{v:.1f}" for v in box)}:{margin}'.encode()).hexdigest()[:20]
         dd = os.path.join(CACHE_DIR, 'defocus_view')
         fp = os.path.join(dd, k + '.json')
         try:
@@ -2376,7 +2381,8 @@ class H(BaseHTTPRequestHandler):
             return lay
         except (OSError, ValueError, KeyError):
             pass
-        lay = defocusview.compute(full_bytes(p), box)
+        full = margin == defocusview.MARGIN_SUBJECT     # a subject's map at full size (defocusview.MAX_PX)
+        lay = defocusview.compute(full_bytes(p), box, margin, None if full else defocusview.MAX_PX)
         if 'error' in lay:
             return lay
         try:

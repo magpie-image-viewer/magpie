@@ -2374,11 +2374,15 @@ const DF = { key: '', d: null, img: null, err: '', hv: null };
 function dfWanted() { return lvShown() && !!LV.lay.defocus; }
 function dfEnsure() {
   if (!dfWanted()) { if (DF.hv) DF.hv = null; return; }
-  const key = LV.path || bsPath();
+  const path = LV.path || bsPath();
+  // the map follows the burst's selected subject (the server measures its box): a new selection is a new map
+  const fr = S.frames.get((path || '').split('/').pop()), ta = fr ? taBurst(fr.burst) : null;
+  const e = ta && ta.frames ? ta.frames[fr.file] : null;
+  const key = path && (e && e[5] ? path + '|sel|' + JSON.stringify((e[8] && e[8].box) || e[5]) : path);
   if (!key || key === DF.key) return;
   DF.key = key; DF.d = null; DF.img = null; DF.err = ''; DF.hv = null;
   const done = () => { if (lvShown()) { lvRender(); if (LV.mode === 'img') render(); } };
-  getJSON(`/api/defocus?p=${encodeURIComponent(key)}`)
+  getJSON(`/api/defocus?p=${encodeURIComponent(path)}`)
     .then(d => {
       if (DF.key !== key) return;
       if (d.error) { DF.err = d.error; return done(); }
@@ -2393,7 +2397,7 @@ function dfEnsure() {
     .catch(e => { if (DF.key !== key) return; let m = e.message; try { m = JSON.parse(m).error || m; } catch (_) {}
       DF.err = m; done(); });
 }
-function dfReady() { return dfWanted() && !!DF.d && !!DF.img && DF.key === LV.path; }
+function dfReady() { return dfWanted() && !!DF.d && !!DF.img && DF.key.split('|sel|')[0] === LV.path; }
 function dfReadyOn(fr) { return !!fr && lvOnImage(fr) && dfReady(); }   // drawn on the main image (On image)
 // the map over ctx in the library view's crop pixels (the crop's origin (ox, oy) is in image pixels): one PNG pixel
 // per map cell, scaled up without smoothing, clipped to clip = [x, y, w, h] in crop pixels
@@ -2454,7 +2458,7 @@ function dfInfo() {
   if (DF.err) return `<span style="color:#f88">${esc(DF.err)}</span>`;
   if (!dfReady()) return 'loading the map …';
   const d = DF.d, f = d.floor || {};
-  let t = `<span class="dfbar"></span>${d.lo}–${d.hi} px blur σ, log; clear: no evidence. AF box ${d.box_p50 === null ? '–' : (+d.box_p50).toFixed(2) + ' px'}`;
+  let t = `<span class="dfbar"></span>${d.lo}–${d.hi} px blur σ, log; clear: no evidence. ${d.subject ? 'Subject box' : 'AF box'} ${d.box_p50 === null ? '–' : (+d.box_p50).toFixed(2) + ' px'}`;
   if (d.box_mm !== undefined && d.box_mm !== null) t += d.box_mm > 0 ? ` (${dfFmtMm(d.box_mm)} from the focus plane)` : ' (within the Lens Floor)';
   if (f.state === 'ok') t += `, Lens Floor ${(+f.floor_px).toFixed(2)} px (${f.n} frames)`;
   if (!d.mm) t += ` <span style="color:#fb8" title="${esc((d.mm_why || f.why || '') + (f.key ? ' [' + f.key + ']' : ''))}">no mm (hover)</span>`;
