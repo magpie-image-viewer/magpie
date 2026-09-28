@@ -2593,7 +2593,7 @@ async function cullQuick() {
   try {
     cullDone(await cullPost('/api/cull', { path: dir + '/' + file, last: true }), file, dir);
   } catch (e) {
-    if (e.status === 412) cullOpen();   // nothing copied yet: there is no last folder, so ask
+    if (e.status === 412) { toast('Pick a target folder first (C)'); cullOpen('Pick a target folder first: nothing has been copied into yet.'); }   // no last folder: ask
     else toast('Not copied: ' + e.message, true);
   } finally { CU.quick = false; }
 }
@@ -2602,7 +2602,7 @@ function cullDone(j, file, dir) {
   toast(j.status === 'already' ? `${j.file} was already in ${j.dest_path}` : `Copied ${j.file} → ${j.dest_path}`);
   if (S.dir === dir && curFrame()?.file === file) { refreshCell(); if (S.mode === 'view') render(); }
 }
-async function cullOpen() {
+async function cullOpen(hint) {
   if (CU.open || !CU.file) return;
   overlayCloseOthers('cull');
   Object.assign(CU, { open: true, busy: false, info: null, folders: [], sel: 0 });
@@ -2616,6 +2616,7 @@ async function cullOpen() {
   CU.info = r; CU.folders = r.folders || [];
   CU.sel = Math.max(0, CU.folders.findIndex(f => f.path === r.last));
   cullDraw();
+  if (hint) cullMsg(hint);
   if (!CU.folders.length && r.local) $('#cull-new').focus(); else $('#cull-new').blur();
 }
 function cullDraw() {
