@@ -158,7 +158,7 @@ The overlay is drawn from the AF data in the maker notes (`field/meta.py`, `af_b
 | `af_mode` | What the camera recorded | What is drawn | Label |
 |---|---|---|---|
 | `single` | One AF area: the subject box of the tracking system. | The box. | `HEAD/EYE` for a square box (width and height within 2 %), else `BODY`. |
-| `multi` | Several AF areas: no subject was tracked. | The in-focus points as thin white rectangles, controlled by the AF box switch (A) and the points switch (P): both must be on. | none (the panel says `POINTS`) |
+| `multi` | Several AF areas: no subject was tracked. | The in-focus points as thin white rectangles, controlled by the AF box switch (A). | none (the panel says `POINTS`) |
 | `none` | No AF areas. | Nothing. | none (`NO AF`) |
 
 Box drawing (`drawFrame`):
@@ -170,7 +170,7 @@ Box drawing (`drawFrame`):
 - With scores shown and a subject selected (T), the outline of the selected subject's mask is drawn in cyan around it. Without a mask (no neural network, or none found in the tracked box), its box is drawn dashed.
 - When the selected subject sets the band (in the Subject mode, and in every mode on the frames of a burst with a selection), the subject is labelled `SUBJECT <band>` under its box, and the AF box is drawn white without the band in its label. With *Occluder Rejection* on (experimental), the tiles the band leaves out because something else crosses the subject (a leaf, a twig, a grass blade) are hatched in red, and the label adds `N TILES REJECTED`.
 
-Each part of the overlay can be switched off in [Settings](#settings): the AF box (key A), the in-focus points (key P), the labels, the subject outline, the rejected tiles and your in-focus mark.
+Each part of the overlay can be switched off in [Settings](#settings): the AF box with the in-focus points (key A), the labels, the subject outline, the rejected tiles and your in-focus mark.
 
 ## The EXIF readout
 
@@ -194,8 +194,7 @@ Press O or click *Settings* in the toolbar to open the settings page (`setRender
 
 | Section | Entry | What it does |
 |---|---|---|
-| On the image | *AF box* (A) | The camera's AF box. |
-| | *In-focus points* (P) | The AF points the camera reported in focus. Shown only while *AF box* is on too. |
+| On the image | *AF box* (A) | The camera's AF box, and on frames without tracking the in-focus points. |
 | | *Labels* | The text next to the AF box and under the subject: box kind, band, `FROZEN`, the star, `SUBJECT <band>`. |
 | | *Subject outline* | The selected subject (T): its mask outline, else its box. |
 | | *Rejected tiles* | The red hatching of the tiles the Subject band leaves out. Listed only while *Occluder Rejection* is on. |

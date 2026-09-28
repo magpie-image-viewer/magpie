@@ -25,8 +25,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | `b` | Next best-of-burst frame (★). |
 | `B` (Shift+B) | Previous best-of-burst frame. |
 | Home / End | First / last frame. |
-| `a` | AF box overlay on or off. |
-| `p` | In-focus points overlay on or off. The points show only while the AF box overlay (`a`) is on too. |
+| `a` | AF box overlay on or off. It also shows or hides the in-focus points of frames without tracking. |
 | `e` | EXIF readout in the top-left corner of the image (viewer) and of the preview (browse mode). Cycles off → basic (file, capture time, frame in burst) → shooting (+ focal length, shutter, aperture, ISO, exposure compensation, lens, body) → settings (+ exposure mode, metering, white balance, drive, shutter type, IS, quality, AF mode, area, subject, Servo case, picture style, noise reduction) → off. Remembered. See [USER-GUIDE.md](USER-GUIDE.md#the-exif-readout). |
 | `h` | Show or hide the focus scores (blind rating). |
 | `m` | Rating mode: switch between *AF box* and *Subject* (remembered; zoom and follow go to the AF box or the selected subject with it; in the Subject mode a burst without a selection shows *no data*; see [USER-GUIDE.md](USER-GUIDE.md#rating-mode-and-subject-source)). |
@@ -118,7 +117,7 @@ Typing in the name field works normally, including the letter `c`. Keys are igno
 | *Rating*: *AF box* / *Subject* | Rating mode. Same as `m`. |
 | *Scores* | Same as `h`. |
 | *Focus map* | Same as `g`. |
-| *Settings* | Same as `o`: the overlay parts (AF box, points, labels, subject outline, rejected tiles, in-focus mark, frame line), the AF box line style and opacity, the EXIF readout, the AF panel, the filmstrip, follow (AF box or subject), the rating controls and the thumbnail size. See [USER-GUIDE.md](USER-GUIDE.md#settings). |
+| *Settings* | Same as `o`: the overlay parts (AF box with the in-focus points, labels, subject outline, rejected tiles, in-focus mark, frame line), the AF box line style and opacity, the EXIF readout, the AF panel, the filmstrip, follow (AF box or subject), the rating controls and the thumbnail size. See [USER-GUIDE.md](USER-GUIDE.md#settings). |
 | *?* | Same as `?`. Click the help table to close it. |
 
 ## Differences from the built-in help
