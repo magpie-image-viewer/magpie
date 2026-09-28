@@ -39,6 +39,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | Delete | Clear your rating: grade, tags and in-focus point. |
 | `r` | Blur-scale panel on or off (remembered). |
 | `R` (Shift+R) | Use the current frame as the blur reference of its burst, and show the panel. Other bursts keep their own reference. |
+| `g` | Focus map on or off (prototype): the C++ library's p of every 512 px chunk of the whole frame, drawn over the image (red soft, green sharp, the number is 100 p; a white frame marks the sharpest chunk). The HUD says how sharp the sharpest chunk is, how far it is from the AF box and the p of the AF box's chunk. Computed on demand (`GET /api/focusmap`, about 0.3 s per 45-megapixel frame on 8 threads with the library, about 4 s with the numpy fallback, whose p comes from another model and does not compare with the library's); display only, it changes no band. In browse mode it opens the viewer with the map on. |
 | `v` | Library view on or off: what the C++ sharpness library analysed (the AF box or the subject, by rating mode) and why it scored as it did (see [USER-GUIDE.md](USER-GUIDE.md#the-library-view)). In browse mode it opens the viewer with the view on. Not remembered across reloads. |
 | `c` or `C` | Twice within half a second: copy the current frame into the last used folder, without the dialog (if nothing was copied yet, the dialog opens). Once: open the copy dialog (after half a second). |
 
@@ -113,6 +114,7 @@ Typing in the name field works normally, including the letter `c`. Keys are igno
 | *Rating*: *AF box* / *Subject* | Rating mode. Same as `m`. |
 | *Source*: *Camera* / *YOLO* / *Hybrid* | Subject source. `s` cycles through them. A greyed, crossed-through button cannot run in this viewer (the tooltip says why); `…` marks a source that is still computing. Below 1600 px window width the group labels *Rating* and *Source* are hidden. |
 | *Scores* | Same as `h`. |
+| *Focus map* | Same as `g`. |
 | *Settings* | Same as `o`: the overlay parts (AF box, points, labels, subject outline, subject parts, rejected tiles, in-focus mark, frame line), the AF box line style and opacity, the EXIF readout, the AF panel, the filmstrip, follow (AF box or subject), the rating controls, the thumbnail size and the experimental subject-parts switch. See [USER-GUIDE.md](USER-GUIDE.md#settings). |
 | *?* | Same as `?`. Click the help table to close it. |
 

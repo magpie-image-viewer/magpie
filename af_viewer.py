@@ -1895,6 +1895,7 @@ THUMBS = LRU(6000)
 PRVWS = LRU(300)
 EXIFS = LRU(2000)                   # EXIF readout fields of frames whose cache rows predate them (GET /api/exif)
 LIBVIEW = libview.Cache()           # library-view results of the last few frames (GET /api/libview)
+FOCUSMAPS = LRU(16)                 # whole-frame focus maps of the last frames (GET /api/focusmap; display only)
 RAWFEAT = libview.Cache(64)         # the merged score's RAW features of the last frames (dict, or dict(error=why))
 
 
@@ -1979,6 +1980,8 @@ class H(BaseHTTPRequestHandler):
                 return self.get_libview(u.path, q)
             if u.path == '/api/subject':
                 return self.get_subject(q)
+            if u.path == '/api/focusmap':
+                return self.get_focusmap(q)
             if u.path == '/api/ratings':
                 d = STORE.allowed(q.get('d'), want_dir=True)
                 if not d:
@@ -2115,6 +2118,36 @@ class H(BaseHTTPRequestHandler):
                           fallback=int(fnum(r.get('hs_fallback')) == 1) if x == 'hybrid' else 0,
                           current=det_complete(r, STORE.det_mode, x))
         return self.json(dict(file=os.path.basename(p), sources=out))
+
+    def get_focusmap(self, q):
+        """GET /api/focusmap?p=FILE[&chunk=PX]: the whole-frame focus map of one frame (field/focusmap.py): the
+        library p of every chunk of the full-size JPEG, and the summary against the AF box and the subject
+        boxes. Display only: computed on demand, kept in a small in-memory LRU, never written to a row"""
+        p = STORE.allowed(q.get('p'))
+        if not p:
+            return self.json(dict(error='not under a root'), 403)
+        try:
+            from field import focusmap
+        except Exception as e:                      # a broken module must not take the viewer down
+            return self.json(dict(error=f'focus map unavailable ({type(e).__name__}: {e})'), 503)
+        try:
+            chunk = int(q.get('chunk') or focusmap.CHUNK)
+        except ValueError:
+            chunk = focusmap.CHUNK
+        chunk = min(2048, max(256, chunk))
+        r = STORE.cache.get(sig(p)) or {}
+        iso = fnum(r.get('iso'))
+        iso = iso if math.isfinite(iso) else None   # in the key: a map made before the frame's row existed (no ISO) is redone
+        try:
+            fm = FOCUSMAPS.get((sig(p), chunk, iso), lambda: focusmap.compute(full_bytes(p), iso, chunk))
+        except Exception as e:
+            return self.json(dict(error=f'focus map failed ({type(e).__name__}: {e})'), 500)
+        af = parse_box(r.get('mbox') or '') or parse_box(r.get('af_boxes') or '')
+        subs = {x: parse_box(r.get(focus_abs.src_cols(x)['subj_box']) or '') for x in SOURCES}
+        out = focusmap.as_json(fm, focusmap.features(fm, af, {x: b for x, b in subs.items() if b}))
+        out.update(file=os.path.basename(p), af=af, subjects={x: b for x, b in subs.items() if b},
+                   sharp_p=focusmap.SHARP_P)
+        return self.json(out)
 
     def get_libview(self, path, q):
         """GET /api/libview?p=FILE&blind=0|1[&mode=subject|afsub&src=SOURCE]: what the C++ sharpness library

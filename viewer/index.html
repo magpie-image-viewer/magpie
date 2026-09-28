@@ -330,6 +330,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     </select></label>
     <span class="sep"></span>
     <button id="t-scores" title="Show / hide the focus bands (H). Hide them to rate blind.">Scores</button>
+    <button id="t-fmap" title="Focus map (G): the sharpness library's p of every 512 px chunk of the whole frame, over the image (red soft, green sharp; white frame: the sharpest chunk). Computed on demand, display only; it shows where the frame is sharp, so leave it off while rating blind.">Focus map</button>
     <span class="sep"></span>
     <span class="seg"><span class="lbl">Rating</span><button id="t-mbox" title="AF-box mode (M): is the subject sharp inside the camera's AF box? (the shipped rating)">AF box</button><button id="t-msub" title="Subject mode (M): all of the subject, wherever the AF box is, without the tiles something else crosses (catches frames the AF box lags behind)">Subject</button></span>
     <span class="seg"><span class="lbl">Source</span><button id="t-src-camera">Camera</button><button id="t-src-yolo">YOLO</button><button id="t-src-hybrid">Hybrid</button></span>
@@ -416,6 +417,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>R / Shift+R</td><td>blur-scale panel; use this frame as the blur reference</td></tr>
     <tr><td>V</td><td>library view: the crop the library analysed, its layers and why it scored as it did</td></tr>
     <tr><td>H</td><td>hide / show the focus bands</td></tr>
+    <tr><td>G</td><td>focus map: the library's p of every 512 px chunk of the whole frame (red soft, green sharp; white frame: the sharpest chunk). Takes about 0.3 s per frame with the library</td></tr>
     <tr><td>M / S</td><td>rating mode; subject source (outline in orange / cyan / green; in Subject mode the rejected tiles hatched red)</td></tr>
     <tr><td>click</td><td>punch in to 100 % at the click point; click again to fit</td></tr>
     <tr><td>wheel, drag</td><td>zoom around the cursor, pan</td></tr>
@@ -1879,14 +1881,17 @@ function render() {
   // re-centred on its AF box when zoomed: a visible jolt before the new picture lands. Keep the canvas as it is.
   if (V.bmp && V.bmpKey !== fr.file) return;
   syncView(fr);
-  drawFrame($('#vcanvas'), V.bmp, fr, V.view, { lib: lvOnImage(fr) ? lvDrawOn : null });
+  fmUpdate(fr);
+  const lvOn = lvOnImage(fr), fmOn = fmReady(fr);
+  drawFrame($('#vcanvas'), V.bmp, fr, V.view,
+    { lib: lvOn || fmOn ? (ctx, z) => { if (lvOn) lvDrawOn(ctx, z); if (fmOn) fmDrawOn(ctx, z); } : null });
   const W = fr.img_w || V.bmp?.width || 1;
   const dpr = window.devicePixelRatio || 1;
   const pc = Math.round(100 * V.view.z);
   $('#hud').innerHTML = `<b>${esc(fr.file)}</b>  <span class="z">${V.view.fit ? 'fit' : ''} ${pc}%</span>` +
     `${V.view.z > (V.bmp ? V.bmp.width / W : 1) * 1.05 && !V.full ? ' · preview res' : ''}` +
     `${S.sel >= 0 ? `  ·  ${S.sel + 1}/${S.view.length}` : ''}${!V.view.fit && V.follow ? (V.view.anchor ? (V.view.anchor.k === 'subj' ? '  ·  follow zoomed subject' : '  ·  zoom point held') : S.rmode === 'sub' ? '  ·  follow subject' : '  ·  follow AF') : ''}` +
-    `  ·  <span style="color:${SRC_COL[S.src]}">${esc(modeName())}</span>` +
+    `  ·  <span style="color:${SRC_COL[S.src]}">${esc(modeName())}</span>` + fmHud(fr) +
     `${copiedTo(fr.file) ? `  ·  <span class="cpd">copied → ${esc(copiedTo(fr.file))}</span>` : ''}`;
   $('#stage').classList.toggle('zoomed', !V.view.fit);
 }
@@ -2264,6 +2269,59 @@ const BS = { on: store.get('bscale', false), key: '', data: null, t: 0, tok: 0 }
 function bsSize() {
   const dpr = window.devicePixelRatio || 1;
   return Math.max(56, Math.min(192, Math.round(Math.min(innerWidth * 0.06, innerHeight * 0.115) * dpr / 8) * 8));
+}
+// ---------- focus map (G): whole-frame chunk grid of the library p (GET /api/focusmap), display only ----------
+const FM = { on: false, key: '', d: null, err: '' };
+function fmToggle() {
+  if (S.mode !== 'view') { FM.on = true; if (S.sel < 0) select(0, true); openViewer(); }
+  else FM.on = !FM.on;
+  $('#t-fmap').classList.toggle('on', FM.on);
+  render();
+}
+function fmUpdate(fr) {
+  if (!FM.on || !fr || !S.dir) return;
+  const key = S.dir + '/' + fr.file;
+  if (key === FM.key) return;
+  FM.key = key; FM.d = null; FM.err = '';
+  getJSON(`/api/focusmap?p=${encodeURIComponent(key)}`)
+    .then(d => { if (FM.key !== key) return; if (d.error) FM.err = d.error; else FM.d = d; render(); })
+    .catch(e => { if (FM.key !== key) return; let m = e.message; try { m = JSON.parse(m).error || m; } catch (_) {}
+      FM.err = m; toast('focus map: ' + m, true); render(); });
+}
+function fmReady(fr) { return FM.on && !!FM.d && !!fr && FM.key === S.dir + '/' + fr.file; }
+function fmDrawOn(ctx, z) {
+  // in image pixels (drawFrame's transform): a filled square per chunk, hue by p (0 red, 1 green)
+  const d = FM.d, dpr = window.devicePixelRatio || 1, f = d.features || {};
+  ctx.save();
+  for (let j = 0; j < d.rows; j++) for (let i = 0; i < d.cols; i++) {
+    const k = j * d.cols + i, p = d.p[k];
+    const x0 = d.xs[i], y0 = d.ys[j], w = d.xs[i + 1] - x0, h = d.ys[j + 1] - y0;
+    if (p === null) { ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(x0, y0, w, h); continue; }
+    ctx.fillStyle = `hsla(${Math.round(120 * p)},90%,50%,${0.18 + 0.32 * p})`;
+    ctx.fillRect(x0, y0, w, h);
+    if (w * z > 36 * dpr) {
+      ctx.font = `${Math.round(Math.min(w, h) / 5)}px sans-serif`; ctx.fillStyle = 'rgba(255,255,255,.9)';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(Math.round(100 * p), x0 + w / 2, y0 + h / 2);
+    }
+  }
+  ctx.lineWidth = 1 / z; ctx.strokeStyle = 'rgba(255,255,255,.25)';
+  for (const x of d.xs) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, d.H); ctx.stroke(); }
+  for (const y of d.ys) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(d.W, y); ctx.stroke(); }
+  if (f.i_max >= 0) {
+    const i = f.i_max % d.cols, j = Math.floor(f.i_max / d.cols);
+    ctx.lineWidth = 3 * dpr / z; ctx.strokeStyle = '#fff';
+    ctx.strokeRect(d.xs[i], d.ys[j], d.xs[i + 1] - d.xs[i], d.ys[j + 1] - d.ys[j]);
+  }
+  ctx.restore();
+}
+function fmHud(fr) {
+  if (!FM.on || !fr) return '';
+  if (FM.err) return `  ·  <span style="color:#f88">focus map: ${esc(FM.err)}</span>`;
+  if (!fmReady(fr)) return '  ·  focus map …';
+  const f = FM.d.features || {}, n = v => v === null || v === undefined ? '–' : (+v).toFixed(2);
+  return `  ·  focus map (${esc(FM.d.backend)}, ${Math.round(FM.d.decode_ms + FM.d.measure_ms)} ms): sharpest ${n(f.p_max)}` +
+    `${f.d_rel === null || f.d_rel === undefined ? '' : ` at ${(+f.d_rel).toFixed(1)} chunks from the AF box`}, AF chunk ${n(f.p_af)}`;
 }
 function bsPath() { const fr = curFrame(); return fr && fr.file && S.dir ? S.dir + '/' + fr.file : null; }
 function bsPlace() {
@@ -3101,6 +3159,7 @@ function setupUI() {
   afsApply();
   EX.level = Math.min(EX.NAMES.length - 1, Math.max(0, +store.get('exif', 0) || 0));
   $('#t-scores').onclick = toggleScores;
+  $('#t-fmap').onclick = fmToggle;
   $('#t-set').onclick = e => { e.currentTarget.blur(); setOpen(); };
   setupSettings();
   $('#t-open').onclick = e => { e.currentTarget.blur(); pickFolder(); };
@@ -3159,7 +3218,7 @@ function onKey(e) {
     a: () => toggleOv('box'), p: () => toggleOv('pts'), h: toggleScores,
     '1': () => rateGrade('sharp'), '2': () => rateGrade('slight'), '3': () => rateGrade('soft'), '4': () => rateGrade('verysoft'),
     '5': () => rateTag('motion'), '6': () => rateTag('wrongpart'), '7': () => rateTag('nosubject'),
-    r: bsToggle, R: bsUseThis, v: lvToggle, e: exifCycle,
+    r: bsToggle, R: bsUseThis, v: lvToggle, e: exifCycle, g: fmToggle,
     m: () => setRating(S.rmode === 'sub' ? 'box' : 'sub'), s: cycleSrc,
     Delete: rateClear,
     c: () => cullKeyC(e), C: () => cullKeyC(e),
