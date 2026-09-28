@@ -2155,6 +2155,21 @@ class H(BaseHTTPRequestHandler):
     def json(self, obj, code=200):
         self.send(code, json.dumps(obj, allow_nan=False, default=jsonable), 'application/json', 'no-store')
 
+    def clen(self, limit):
+        """the request body's length from Content-Length (0 when absent), or None after answering 400 (not a
+        non-negative integer: int() would raise, and rfile.read(-1) would block until the client closes) or 413
+        (over limit). Both close the connection, since the unread body cannot be skipped"""
+        v = (self.headers.get('Content-Length') or '0').strip()
+        n = int(v) if v.isascii() and v.isdigit() else -1
+        if 0 <= n <= limit:
+            return n
+        self.close_connection = True
+        if n < 0:
+            self.send(400, 'bad Content-Length', 'text/plain')
+        else:
+            self.send(413, 'too large', 'text/plain')
+        return None
+
     def do_HEAD(self):
         self.do_GET()
 
@@ -2298,9 +2313,9 @@ class H(BaseHTTPRequestHandler):
                 return self.post_scale(urlparse(self.path).path)
             if urlparse(self.path).path != '/api/rate':
                 return self.send(404, 'not found', 'text/plain')
-            n = int(self.headers.get('Content-Length') or 0)
-            if n > 4096:
-                return self.send(413, 'too large', 'text/plain')
+            n = self.clen(4096)
+            if n is None:
+                return
             try:
                 q = json.loads(self.rfile.read(n) or b'{}')
             except ValueError:
@@ -2433,9 +2448,9 @@ class H(BaseHTTPRequestHandler):
         the sharpness of the tracked box on every frame (track.measure: the library's box p and the merged
         P(sharp) with its band), next to the stored AF-box result. Display only: kept in a small in-memory
         LRU, never written to a row, a band or a cache"""
-        n = int(self.headers.get('Content-Length') or 0)
-        if n > 4096:
-            return self.send(413, 'too large', 'text/plain')
+        n = self.clen(4096)
+        if n is None:
+            return
         try:
             q = json.loads(self.rfile.read(n) or b'{}')
         except ValueError:
@@ -2658,9 +2673,9 @@ class H(BaseHTTPRequestHandler):
         """POST /api/scale/ref {d, p, cur}: use frame p as the blur reference of its burst (p '' or null: back to
         automatic for the burst of frame cur);
         POST /api/scale/config {source: auto|pattern, pattern}: reference source and pattern (config.json)"""
-        n = int(self.headers.get('Content-Length') or 0)
-        if n > 4096:
-            return self.send(413, 'too large', 'text/plain')
+        n = self.clen(4096)
+        if n is None:
+            return
         try:
             q = json.loads(self.rfile.read(n) or b'{}')
         except ValueError:
@@ -2698,9 +2713,9 @@ class H(BaseHTTPRequestHandler):
 
     def post_cursor(self):
         """POST /api/cursor {d, file}: the page shows frame `file` of folder d; the detector pass continues there"""
-        n = int(self.headers.get('Content-Length') or 0)
-        if n > 4096:
-            return self.send(413, 'too large', 'text/plain')
+        n = self.clen(4096)
+        if n is None:
+            return
         try:
             q = json.loads(self.rfile.read(n) or b'{}')
         except ValueError:
@@ -2713,9 +2728,9 @@ class H(BaseHTTPRequestHandler):
 
     def post_parts(self):
         """POST /api/parts {on}: switch the experimental subject-parts stage on or off"""
-        n = int(self.headers.get('Content-Length') or 0)
-        if n > 4096:
-            return self.send(413, 'too large', 'text/plain')
+        n = self.clen(4096)
+        if n is None:
+            return
         try:
             q = json.loads(self.rfile.read(n) or b'{}')
         except ValueError:
@@ -2729,9 +2744,9 @@ class H(BaseHTTPRequestHandler):
 
     def post_occluder(self):
         """POST /api/occluder {on}: switch the experimental occluder tile rejection of the Subject mode on or off"""
-        n = int(self.headers.get('Content-Length') or 0)
-        if n > 4096:
-            return self.send(413, 'too large', 'text/plain')
+        n = self.clen(4096)
+        if n is None:
+            return
         try:
             q = json.loads(self.rfile.read(n) or b'{}')
         except ValueError:
@@ -2744,9 +2759,9 @@ class H(BaseHTTPRequestHandler):
     def post_nn(self):
         """POST /api/nn {on}: switch the Neural networks setting on or off (Store.set_nn); 409 when the detector
         is turned off by --detector off / R52_DETECTOR=off / R52_SUBJECT=0 (the setting is saved all the same)"""
-        n = int(self.headers.get('Content-Length') or 0)
-        if n > 4096:
-            return self.send(413, 'too large', 'text/plain')
+        n = self.clen(4096)
+        if n is None:
+            return
         try:
             q = json.loads(self.rfile.read(n) or b'{}')
         except ValueError:
@@ -2770,9 +2785,9 @@ class H(BaseHTTPRequestHandler):
         Only for a browser on this computer: a root makes every CR3/JPG under it readable."""
         if not self.local():
             return self.json(dict(error='folders can be opened only from a browser on the viewer\'s computer'), 403)
-        n = int(self.headers.get('Content-Length') or 0)
-        if n > 8192:
-            return self.send(413, 'too large', 'text/plain')
+        n = self.clen(8192)
+        if n is None:
+            return
         try:
             q = json.loads(self.rfile.read(n) or b'{}')
         except ValueError:
@@ -2818,9 +2833,9 @@ class H(BaseHTTPRequestHandler):
         list, a new folder (only from this computer) or the last used folder;
         POST /api/cull/pick {start}: show the folder dialog on this computer, -> {path} (nothing is copied yet);
         POST /api/cull/forget {dest}: drop a folder from the list (the folder itself is left alone)"""
-        n = int(self.headers.get('Content-Length') or 0)
-        if n > 8192:
-            return self.send(413, 'too large', 'text/plain')
+        n = self.clen(8192)
+        if n is None:
+            return
         try:
             q = json.loads(self.rfile.read(n) or b'{}')
         except ValueError:
