@@ -68,7 +68,7 @@ REACQ_CONF = 0.65           # a lost subject is taken up again by a detection of
 REACQ_GROW = 2              # in a region around its last box grown by DET_GROW x box side x (this + frames lost)
 MIN_SIDE = 32               # smallest seed box side, full-res px (4 px at the 1/SC tracking scale)
 AHEAD = 4                   # frames read and grey-decoded ahead of the tracker on worker threads (0: none)
-VERSION = 't4'
+VERSION = 't5'   # t5: the Crawl Tracker's re-acquisition search is capped (RQ_GONE_MAX, RQ_TPL, RQ_CRAWLS)
 TRACKERS = ('combined', 'classic', 'crawl')
 
 _lib = None
@@ -99,6 +99,9 @@ def _load():
     if hasattr(lib, 'sharp_crawl_at'):              # the Crawl Tracker's step (optional: newer libraries)
         lib.sharp_crawl_at.restype = i
         lib.sharp_crawl_at.argtypes = [vp, i, i, st, vp, i, i, vp, f, f, i, vp, vp, i, i]
+    if hasattr(lib, 'sharp_crawl_at_dfx'):          # the crawl step with the Defocus Cue (field/defocus.py)
+        lib.sharp_crawl_at_dfx.restype = i
+        lib.sharp_crawl_at_dfx.argtypes = [vp, i, i, st, vp, i, i, vp, f, f, i, vp, vp, vp, i, i]
     _lib, _state = lib, ''
     return lib
 
@@ -645,6 +648,73 @@ RQ_CONF = 0.3               # a re-acquisition crawl must separate the subject c
 RQ_LIK = 0.5                # ... and its mask must match the subject's colour model
 CH_LIK = 0.3                # a crawl holds the subject only when its mask's mean colour likelihood is at least this
 CH_MIN = 0.15               # a colour peak counts when its likelihood contrast (box against ring) is at least this
+RQ_GONE_MAX = 2             # re-acquisition: the search region stops growing after this many frames gone
+RQ_TPL = 24                 # re-acquisition: templates longer than this (1/SC px) are searched on a reduced frame
+RQ_CRAWLS = 3               # re-acquisition: at most this many NCC peaks (the strongest) crawled per frame gone
+DF_SC = 2                   # Defocus Cue: the map is measured on a grey decode of this DCT scale (<= defocus.CUE_SC_MAX)
+DF_GROW = 0.75              #   over the candidate box + this x its long side on every side,
+DF_MAX_PX = 1.5e6           #   at most this many decoded px (larger regions crawl on colour alone),
+DF_MAPS = 2                 #   and at most this many maps per frame; a crawl reuses a map that covers its box +
+                            #   CR_GROW x its long side
+DF_USE = ('seed', 'step', 'reacq')  # the crawls that get the cue: the seed frame's, the frame steps', re-acquisition's
+DF_W = None                 # the cue's weight (None: the library's default)
+# Defocus Cue in the crawls: off by default, R52_CRAWL_DFX=1 turns it on (it then follows the Camera source's
+# switch). Measured on the six track bursts it lowered the hits (93 against 102) and held bird-free frames as the
+# subject on the synthetic check: the cue pulls a crawl to the in-focus plane, not to the subject (notes/defocus-wire.md)
+DEFOCUS_CUE = os.environ.get('R52_CRAWL_DFX', '0').strip().lower() in ('1', 'on', 'true', 'yes')
+
+
+def cue_live():
+    """the Crawl Tracker uses the Defocus Cue: DEFOCUS_CUE (R52_CRAWL_DFX), the Camera source's switch, and a library
+    with sharp_crawl_at_dfx"""
+    if _load() is None or not hasattr(_lib, 'sharp_crawl_at_dfx'):
+        return False
+    from field import subject_cpu
+    return bool(DEFOCUS_CUE) and subject_cpu.cue_live()
+
+
+class _Dfx:
+    """the Defocus Maps of one frame for its crawls: measured lazily on a 1/DF_SC grey decode of the region
+    around a crawl's box, at most DF_MAPS per frame, reused by crawls whose region they cover"""
+
+    def __init__(self, jpg, W, H, ms):
+        self.jpg, self.W, self.H, self.ms, self.maps, self.n = jpg, W, H, ms, [], 0
+
+    def cue(self, box):
+        """-> the sharp_defocus_cue (rect in 1/CS frame px) for a crawl at box (full-res px), or None"""
+        side = max(box[2] - box[0], box[3] - box[1])
+        g = CR_GROW * side
+        need = (max(0, box[0] - g), max(0, box[1] - g), min(self.W, box[2] + g), min(self.H, box[3] + g))
+        for r, c in self.maps:
+            if r[0] <= need[0] and r[1] <= need[1] and r[2] >= need[2] and r[3] >= need[3]:
+                return c
+        if self.n >= DF_MAPS:
+            return None
+        self.n += 1
+        g = DF_GROW * side
+        R = _clip((box[0] - g, box[1] - g, box[2] + g, box[3] + g), self.W, self.H)
+        if not (R[2] > R[0] and R[3] > R[1]) or (R[2] - R[0]) * (R[3] - R[1]) / DF_SC ** 2 > DF_MAX_PX:
+            return None
+        from field import defocus
+        t0 = time.perf_counter()
+        x1, y0, y1 = int(math.ceil(R[2] / DF_SC)), int(R[1] // DF_SC), int(math.ceil(R[3] / DF_SC))
+        gray = tjdec.decode(self.jpg, (int(R[0] // DF_SC), y0, x1, y1), scale=DF_SC, gray=True)
+        gray = np.ascontiguousarray(gray.reshape(gray.shape[0], gray.shape[1]))
+        r = defocus.defocus_map(gray) if gray.shape[0] >= 16 and gray.shape[1] >= 16 else None
+        c = None
+        if r is not None:
+            sig = r[0] * np.float32(DF_SC)
+            # the decode starts at an MCU column: its left edge is x1 minus its width
+            x0 = x1 - gray.shape[1]
+            got = (x0 * DF_SC, y0 * DF_SC, x1 * DF_SC, y0 * DF_SC + gray.shape[0] * DF_SC)
+            k = defocus.make_cue(sig, tuple(v / CS for v in got))
+            if k is not None and DF_W is not None:
+                k[0].w = DF_W
+            if k is not None:
+                c = k
+                self.maps.append((got, c))
+        self.ms['dfx'] = self.ms.get('dfx', 0) + 1e3 * (time.perf_counter() - t0)
+        return c
 
 
 def _remap(mask, mbox, box):
@@ -676,11 +746,13 @@ def _lik(tr, rgb, c):
     return float(L[c['mask']].mean())
 
 
-def _crawl_t(tr, rgb, box, retry=False):
-    """crawl() with the track's prior at box (retried with CR_RETRY when it separates nothing); 'lik' added"""
-    c = crawl(rgb, tr.prior, box)
+def _crawl_t(tr, rgb, box, retry=False, dfx=None):
+    """crawl() with the track's prior at box (retried with CR_RETRY when it separates nothing), with the
+    Defocus Cue of dfx (a _Dfx or None); 'lik' added"""
+    cue = None if dfx is None else dfx.cue(box)
+    c = crawl(rgb, tr.prior, box, cue=cue)
     if c is None and retry:
-        c = crawl(rgb, tr.prior, box, *CR_RETRY)
+        c = crawl(rgb, tr.prior, box, *CR_RETRY, cue=cue)
     if c is not None:
         c['lik'] = _lik(tr, rgb, c)
     return c
@@ -793,10 +865,11 @@ class _CrawlRes(ctypes.Structure):
                 ('rgb', ctypes.c_float * 3), ('ring', ctypes.c_float * 3), ('ms', ctypes.c_float)]
 
 
-def crawl(rgb, prior, box, grow=None, dil=None):
+def crawl(rgb, prior, box, grow=None, dil=None, cue=None):
     """sharp_crawl_at on the 1/CS RGB frame at box (full-res px) with the prior mask (bool, covering box, or
     None: the ellipse in box) -> dict(box (full-res px), conf, area (full-res px), iou, cover, lab, ring,
-    mask (CR_M x CR_M bool over box), ms), or None when nothing was crawled"""
+    mask (CR_M x CR_M bool over box), ms), or None when nothing was crawled. cue: (defocus.Cue with its rect
+    in 1/CS frame px, sigma) from _Dfx.cue: sharp_crawl_at_dfx with the Defocus Cue"""
     lib = _load()
     if lib is None:
         raise Unavailable(_state)
@@ -806,11 +879,13 @@ def crawl(rgb, prior, box, grow=None, dil=None):
     p = None if prior is None else np.ascontiguousarray(prior, np.uint8)
     r = _CrawlRes()
     m = np.zeros((CR_M, CR_M), np.uint8)
-    rc = lib.sharp_crawl_at(rgb.ctypes.data, rgb.shape[1], rgb.shape[0], rgb.strides[0],
-                            None if p is None else p.ctypes.data, 0 if p is None else p.shape[1],
-                            0 if p is None else p.shape[0], ctypes.byref(b), CR_GROW if grow is None else grow,
-                            CR_DIL if dil is None else dil, CR_SIDE,
-                            ctypes.byref(r), m.ctypes.data, CR_M, CR_M)
+    args = (rgb.ctypes.data, rgb.shape[1], rgb.shape[0], rgb.strides[0], None if p is None else p.ctypes.data,
+            0 if p is None else p.shape[1], 0 if p is None else p.shape[0], ctypes.byref(b),
+            CR_GROW if grow is None else grow, CR_DIL if dil is None else dil, CR_SIDE)
+    if cue is not None:
+        rc = lib.sharp_crawl_at_dfx(*args, ctypes.byref(cue[0]), ctypes.byref(r), m.ctypes.data, CR_M, CR_M)
+    else:
+        rc = lib.sharp_crawl_at(*args, ctypes.byref(r), m.ctypes.data, CR_M, CR_M)
     if rc != 0 or not r.conf > 0:
         return None
     return dict(box=tuple(v * CS for v in r.box), conf=float(r.conf), area=float(r.area) * CS * CS,
@@ -876,7 +951,7 @@ def _cand_box(tr, cx, cy, s=1.0):
     return (cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2)
 
 
-def _crawl_step(tr, rgb, g, W, H, ms, bg=None):
+def _crawl_step(tr, rgb, g, W, H, ms, bg=None, dfx=None):
     bw, bh = tr.box[2] - tr.box[0], tr.box[3] - tr.box[1]
     pred = _shift(tr.box, *tr.v)
     pcx, pcy = _c(pred)
@@ -906,7 +981,7 @@ def _crawl_step(tr, rgb, g, W, H, ms, bg=None):
     t0 = time.perf_counter()
     best, bq = None, -1e9
     for cb, wbg in cands:
-        c = _crawl_t(tr, rgb, cb, retry=True)
+        c = _crawl_t(tr, rgb, cb, retry=True, dfx=dfx)
         q = _crawl_q(tr, c, strict=tr.coast >= CR_COAST_STRICT)
         if q is None:
             continue
@@ -959,34 +1034,46 @@ def _crawl_step(tr, rgb, g, W, H, ms, bg=None):
     return res
 
 
-def _crawl_reacquire(tr, rgb, g, W, H, ms):
+def _crawl_reacquire(tr, rgb, g, W, H, ms, dfx=None):
     """a gone subject: NCC peaks of the last good template in a region around the last box that grows with every
-    frame gone, each crawled and held to the strict limits (RQ_*) -> the crawl dict (with 'ncc') or None"""
+    frame gone, the RQ_CRAWLS strongest each crawled and held to the strict limits (RQ_*) -> the crawl dict
+    (with 'ncc') or None"""
     tr.gone += 1
     b = tr.box
     side = max(b[2] - b[0], b[3] - b[1])
-    g_ = DET_GROW * (REACQ_GROW + tr.gone) * side
+    grow = REACQ_GROW + min(tr.gone, RQ_GONE_MAX)
+    g_ = DET_GROW * grow * side
     R = _clip((b[0] - g_, b[1] - g_, b[2] + g_, b[3] + g_), W, H)
     if not (R[2] > R[0] and R[3] > R[1]):
         return None
     t0 = time.perf_counter()
     (cx, cy) = _c(R)
-    ps = peaks(g, tr.tpl, tr.wgt, cx / SC, cy / SC, (R[2] - R[0]) / 2 / SC, (R[3] - R[1]) / 2 / SC, RQ_SCALES,
-               K_PEAKS)
+    # cost cap: a large template is searched on a k x k box-averaged frame (NCC cost falls with k^4); the crawl
+    # places the box precisely
+    k = max(1, int(max(tr.tpl.shape) // RQ_TPL))
+    if k > 1:
+        def red(a):
+            h, w = a.shape[0] // k * k, a.shape[1] // k * k
+            return np.round(a[:h, :w].astype(np.float32).reshape(h // k, k, w // k, k).mean((1, 3))).astype(np.uint8)
+        gs, ts, ws = red(g), red(tr.tpl), red(tr.wgt)
+    else:
+        gs, ts, ws = g, tr.tpl, tr.wgt
+    ps = peaks(gs, ts, ws, cx / SC / k, cy / SC / k, (R[2] - R[0]) / 2 / SC / k, (R[3] - R[1]) / 2 / SC / k,
+               RQ_SCALES, K_PEAKS)
+    ps = [dict(p, cx=p['cx'] * k, cy=p['cy'] * k) for p in ps]
     ms['ncc'] = ms.get('ncc', 0) + 1e3 * (time.perf_counter() - t0)
     t0 = time.perf_counter()
     best, bq = None, -1e9
+    ps = sorted((p for p in ps if p['score'] >= RQ_NCC), key=lambda p: -p['score'])[:RQ_CRAWLS]
     for p in ps:
-        if p['score'] < RQ_NCC:
-            continue
-        c = _crawl_t(tr, rgb, _cand_box(tr, p['cx'] * SC, p['cy'] * SC, p['scale']))
+        c = _crawl_t(tr, rgb, _cand_box(tr, p['cx'] * SC, p['cy'] * SC, p['scale']), dfx=dfx)
         q = _crawl_q(tr, c, strict=True)
         if q is not None and q > bq:
             best, bq = dict(c, ncc=p['score']), q
     if best is None:
-        cs = _csearch(tr, rgb, b, win=DET_GROW * (REACQ_GROW + tr.gone))
+        cs = _csearch(tr, rgb, b, win=DET_GROW * grow)
         if cs is not None:
-            c = _crawl_t(tr, rgb, cs[0])
+            c = _crawl_t(tr, rgb, cs[0], dfx=dfx)
             if _crawl_q(tr, c, strict=True) is not None:
                 best = dict(c, ncc=-1.0)
     ms['crawl'] = ms.get('crawl', 0) + 1e3 * (time.perf_counter() - t0)
@@ -999,7 +1086,7 @@ def _crawl_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, seed_mask, t0, t1)
     rgb, g0 = _crawl_decode(jpg)
     t2 = time.perf_counter()
     prior = None if seed_mask is None else _resize(np.asarray(seed_mask, np.uint8) * 255, CR_M, CR_M) >= 128
-    c = crawl(rgb, prior, seed_box)
+    c = crawl(rgb, prior, seed_box, cue=_Dfx(jpg, W, H, {}).cue(seed_box) if cue_live() and 'seed' in DF_USE else None)
     box, area = seed_box, (seed_box[2] - seed_box[0]) * (seed_box[3] - seed_box[1]) * math.pi / 4
     pm = None if c is None else _remap(c['mask'], c['box'], seed_box)
     if pm is not None and pm.mean() >= 0.2:
@@ -1024,17 +1111,18 @@ def _crawl_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, seed_mask, t0, t1)
     for rng in dirs:
         tr = _CTrack(g0, box, prior, col, area)
         tr.colour_update(rgb, box, prior)
-        _crawl_follow(ah, rng, out, tr, g0)
+        _crawl_follow(ah, rng, out, tr, g0, cue_live())
 
 
-def _crawl_follow(ah, rng, out, tr, g0):
+def _crawl_follow(ah, rng, out, tr, g0, cue=False):
     gp = g0
     for i in rng:
         ta = time.perf_counter()
         jpg, W, H, (rgb, g), ms = ah.get(i)
         ms['wait'] = 1e3 * (time.perf_counter() - ta)
+        dfx = _Dfx(jpg, W, H, ms) if cue else None
         if tr.state is not None:
-            c = _crawl_reacquire(tr, rgb, g, W, H, ms)
+            c = _crawl_reacquire(tr, rgb, g, W, H, ms, dfx if 'reacq' in DF_USE else None)
             if c is None:
                 out[i] = dict(box=None, how=tr.state, ncc=None, second=None, conf=None, cls=None, ms=ms)
                 continue
@@ -1052,7 +1140,7 @@ def _crawl_follow(ah, rng, out, tr, g0):
         ms['bg'] = 1e3 * (time.perf_counter() - t0)
         gp = g
         ob = tr.box
-        r = _crawl_step(tr, rgb, g, W, H, ms, bg)
+        r = _crawl_step(tr, rgb, g, W, H, ms, bg, dfx if 'step' in DF_USE else None)
         if r['how'] in ('crawl', 'ncc'):
             (ox, oy), (nx, ny) = _c(ob), _c(tr.box)
             side = max(ob[2] - ob[0], ob[3] - ob[1], 1.0)

@@ -64,3 +64,34 @@ One core, 240 frames, the whole Camera finder: colour only median 31.0 ms (p90 5
 - setting *Defocus Cue · Camera finder* (Experimental; `defocus_cue` in `config.json`, `POST /api/defocus_cue {on}`);
 - `R52_DEFOCUS_CUE=0` sets the default off;
 - workers of `af_field.py` take the flag from the job (`dfx_cue`).
+
+## Crawl Tracker
+
+The Defocus Cue can also join the Crawl Tracker's crawls (`sharp_crawl_at_dfx`; the map is measured on a 1/2-scale grey decode of the region around the candidate box, at most two maps per frame). It is off by default; `R52_CRAWL_DFX=1` turns it on.
+
+Evaluation as in notes/burst-track.md: the six bursts (crow, dive, bldg, pigeon, flyer, sparrow; pigeon is R52_6731 on), 169 frames with a reference box. The reference is the YOLO chain (a proxy, not ground truth). A hit is a box IoU of at least 0.5 against the reference; a missing box counts as IoU 0. Differences are paired burst-bootstrap 95 % CIs over the six bursts (B = 2000). With six bursts, most from one ISO band each, a split by ISO band is not meaningful.
+
+| Variant | Hits | Mean box IoU against cue off |
+|---|---|---|
+| tracker t4 (before this change) | 102 | +0.0000 (identical boxes on every frame) |
+| cue off, capped re-acquisition (t5, the default) | 102 | |
+| cue in every crawl | 93 | -0.0457 [-0.1129, +0.0147] |
+| cue in the seed crawl only | 100 | -0.0048 [-0.0186, +0.0000] |
+| cue weight 2 in every crawl | 102 | -0.0137 [-0.0816, +0.0371] |
+| Detector Tracker (`combined`) | 139 | +0.2637 [+0.0834, +0.3952] |
+
+Per burst, the cue in every crawl: crow -0.136, dive -0.035, bldg 0, pigeon -0.057, flyer -0.108, sparrow +0.050. The mask IoU rose on crow and sparrow and fell on pigeon, flyer and dive.
+
+On the synthetic check (seven crow frames replaced by bird-free frames), the cue-off tracker rejects all seven bird-free frames, as t4 did. With the cue on, the tracker "holds" a subject on six of the seven bird-free frames: a new failure class. The cue makes crawls sure of themselves (finder confidence 0.9 and more) on whatever region lies in the focus plane. A tracker has to follow the subject whether it is sharp or not, so the cue works against it. The cue therefore stays off in the tracker, and `combined` stays the default tracker.
+
+Neither variant re-acquires the crow after the synthetic gap; that remains an open point of the Crawl Tracker.
+
+### Re-acquisition cost
+
+The pigeon burst leaves the frame and stays `out` for most of the burst, and each `out` frame ran the re-acquisition search. The NCC search over three scales on a large template cost 500-900 ms per frame, over a region that grew with every frame gone. Three caps (tracker version t5):
+
+- the search region stops growing after two frames gone (`RQ_GONE_MAX`);
+- templates longer than 24 px at the tracking scale are searched on a box-averaged, reduced frame (`RQ_TPL`), and the peaks are scaled back;
+- at most the three strongest NCC peaks are crawled per frame gone (`RQ_CRAWLS`).
+
+On the six bursts every box is unchanged against t4. Sequential wall time per frame, one process, t4 against t5: crow 96.2 / 97.6 ms, dive 118.5 / 86.2, bldg 128.3 / 128.4, pigeon 621.2 / 116.6, flyer 45.2 / 45.1, sparrow 144.1 / 144.3.
