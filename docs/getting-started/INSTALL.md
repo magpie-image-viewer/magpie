@@ -93,7 +93,7 @@ Details: [docs/INSTALL.md section 6a](../INSTALL.md#6a-optional-compiled-focus-k
 
 ## Optional: C++ sharpness library (r52-sharplib)
 
-r52-sharplib provides the fastest box backend (`cpp`) and the CPU subject finder behind the *Camera* and *Hybrid* subject sources. Clone it next to this repository, so that `<repo>/../r52-sharplib` exists, then build it in Release mode:
+r52-sharplib provides the fastest box backend (`cpp`) and the Subject-mode measurement of a selected subject (T in the viewer). Clone it next to this repository, so that `<repo>/../r52-sharplib` exists, then build it in Release mode:
 
 ```sh
 cd ../r52-sharplib
@@ -106,7 +106,7 @@ cd <repo>
 - It needs CMake 3.16 or later, a C++17 compiler and libjpeg-turbo 3. The viewer does not use the library's own JPEG decoder, so `-DSHARP_WITH_TURBOJPEG=OFF` also works.
 - The library picks its SIMD path at run time, so one build runs on any x86-64 CPU.
 - If the library is somewhere else, set `R52_SHARPLIB` to the library file or its build folder. `R52_SHARPLIB=0` turns it off.
-- The library must report version 3 (`sharp_version()`). The Camera and Hybrid sources also need the Subject-mode exports `sharp_subject_rgb_seeded` and `sharp_measure_mask_u8`.
+- The library must report version 3 (`sharp_version()`). The Subject-mode measurement also needs the exports `sharp_subject_rgb`, `sharp_measure_mask_u8`, `sharp_measure_mask_debug_u8` and `sharp_measure_mask_ex_u8`.
 
 Check:
 
@@ -143,7 +143,7 @@ With the library it prints, for example, `(True, 'crxfast 0.1.0 (znver5, 8 threa
 
 ## 5. Optional: subject detector
 
-The *YOLO* and *Hybrid* subject sources need onnxruntime (or ncnn) and YOLO11 model files. See [DETECTOR.md](DETECTOR.md).
+The subject selection (T in the viewer) uses onnxruntime (or ncnn) and a YOLO11 segmentation model to offer candidates and to cut out the subject's mask. Without them T still works with a dragged box. See [DETECTOR.md](DETECTOR.md).
 
 ## 6. Check the install
 

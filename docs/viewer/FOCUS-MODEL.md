@@ -2,7 +2,7 @@
 
 The [Algorithm map](ALGORITHMS.md) lists every algorithm on this page under a two-word name (for example Absolute Focus for `focus_abs`, Detail Contrast for the `cpp` contrast model, Fusion Score for the merged model), with what feeds into what and the switches that turn each one off.
 
-The viewer's focus rating is an absolute, noise-robust estimate of whether the bird in the AF box is sharp. It is implemented in `field/focus_abs.py` and called from `field/frame.py` (`analyse`) for every frame with a single subject box. The box model below is as of commit `05f1564` (`MODEL_V = 'fa2'`, `CACHE_V = 'f5'`). With the optional bird detector, the band is decided by the bird model `fa4` (`CACHE_V = 'f7'`); see [Bird model (fa4)](#bird-model-fa4). Rows of the `cpp` box backend (the C++ sharpness library) have their own features and model, in `field/cppmodel.py`; see [cpp box backend](#cpp-box-backend). A second rating mode, *Subject*, rates all of the subject wherever the AF box is, without the tiles that something else in focus crosses, from one of three subject sources (Camera, YOLO, Hybrid); see [Subject mode and subject sources](#subject-mode-and-subject-sources).
+The viewer's focus rating is an absolute, noise-robust estimate of whether the bird in the AF box is sharp. It is implemented in `field/focus_abs.py` and called from `field/frame.py` (`analyse`) for every frame with a single subject box. The box model below is as of commit `05f1564` (`MODEL_V = 'fa2'`, `CACHE_V = 'f5'`). The bird model `fa4` (`CACHE_V = 'f7'`) once decided the band from the detector's subject features; the analysis pass no longer runs the detector, so it no longer applies to new rows; see [Bird model (fa4)](#bird-model-fa4). Rows of the `cpp` box backend (the C++ sharpness library) have their own features and model, in `field/cppmodel.py`; see [cpp box backend](#cpp-box-backend). A second rating mode, *Subject*, rates all of the subject wherever the AF box is, without the tiles that something else in focus crosses, on the subject you select with T; see [Subject mode and subject sources](#subject-mode-and-subject-sources).
 
 ## Contents
 
@@ -20,7 +20,6 @@ The viewer's focus rating is an absolute, noise-robust estimate of whether the b
 - [Merged model (JPEG + RAW)](#merged-model-jpeg--raw)
 - [Subject mode and subject sources](#subject-mode-and-subject-sources)
 - [AF+Subject mode](#afsubject-mode)
-- [Subject parts (eye, head, upper body, body)](#subject-parts-eye-head-upper-body-body)
 - [Known limitations](#known-limitations)
 
 ## Why an absolute model
@@ -239,7 +238,7 @@ Two version strings control what is recomputed:
 | `MODEL_V` | `field/focus_abs.py` | The coefficients or bands change, including the band thresholds and the wrong-part constants. | Stored with each new viewer rating, so ratings can be split by the model that was shown. Nothing is recomputed. |
 | `CACHE_V` | `af_field.py` | A feature changes, or a new column must be computed from pixels. | Every cache key changes, so every frame is analysed again. |
 
-Rows are rescored on load. `Store.score` calls `rescore`, which recomputes `fa_p` and the band from the stored `fa_tile75`, `fa_tiles`, `fa_hf`, `fa_ob`, `fa_obn` and `iso`, plus the subject features `fa_s_bb`, `fa_s_bbn`, `fa_s_cov`, `fa_s_ob25`, `fa_s_bf25` and `fa_s_conf`, with the current constants, each time a folder's analysis is built. A change of coefficients, thresholds or `OB_SOFT`/`OB_MIN_N` therefore needs only a server restart, not a re-analysis. A change inside `tile75`, `hf_snr`, `noise_sigma` or `outline_blur` needs a `CACHE_V` bump.
+Rows are rescored on load. `Store.score` calls `rescore`, which recomputes `fa_p` and the band from the stored `fa_tile75`, `fa_tiles`, `fa_hf`, `fa_ob`, `fa_obn` and `iso`, plus the subject features `fa_s_bb`, `fa_s_bbn`, `fa_s_cov`, `fa_s_ob25`, `fa_s_bf25` and `fa_s_conf` where a row still has them, with the current constants, each time a folder's analysis is built. A change of coefficients, thresholds or `OB_SOFT`/`OB_MIN_N` therefore needs only a server restart, not a re-analysis. A change inside `tile75`, `hf_snr`, `noise_sigma` or `outline_blur` needs a `CACHE_V` bump.
 
 To roll out a refit:
 
@@ -251,9 +250,13 @@ To roll out a refit:
 
 See [DEVELOPMENT.md](DEVELOPMENT.md#cache_v-and-model_v) for the full rules.
 
+Since `CACHE_V` `f11` the analysis pass stores no subject columns: the detector does not run on the folder, so new rows have no `fa_s_*` features and the subject stages below do not change their bands. The selected subject (T) is measured apart from the rows and kept in `tracked.json`, with `track.VERSION` (`t6`), `subject.MODEL_V` and `cppmodel.MODEL_V` in its key; see [Subject mode and subject sources](#subject-mode-and-subject-sources).
+
 ## Subject detection (AF-box lag / wrong part sharp)
 
 Algorithm map names: Subject Detector, Subject Veto ([ALGORITHMS.md](ALGORITHMS.md)).
+
+**Status.** This section describes the detector stage of the analysis pass (`MODEL_V` `fa3` and `fa4`, from `CACHE_V` `f6` until `f11`). The pass no longer runs the detector, so the search region, the stored `fa_s_*` features and the rule below are history. The detector now runs only when you select a subject with T: on the whole frame for the numbered candidates (`GET /api/trackcands`), then on a crop around the tracked box of every frame of the burst (`subject.segment_box`, the box grown on every side by `SEG_GROW` 0.25 of its longer side, the detection that overlaps the box by at least `SEG_IOU` 0.30). Its mask feeds the Subject mode, not the AF-box band.
 
 The AF box often lags a moving bird. The screen tests measured 20–55 ms in clean flight and 60–150 ms after twigs or late in a flight. When it lags, the box interior holds perch, grass or background, and the box-only model rates that instead of the bird. `field/subject.py` looks for the bird itself near the box, and `focus_abs.measure_subject` rates it. This is `MODEL_V` `fa3` with `CACHE_V` `f6`.
 
@@ -311,6 +314,8 @@ The AF box often lags a moving bird. The screen tests measured 20–55 ms in cle
 
 Algorithm map names: Absolute Focus (the `fa4` stage), Subject Veto ([ALGORITHMS.md](ALGORITHMS.md)).
 
+**Status.** `classify` still applies this stage to a row that carries the subject features (`fa_s_bbn`), such as a seed cache from before `f11`. New rows have none, so their band is the box-only band. The figures below are kept as the record of the model.
+
 `MODEL_V` `fa4` with `CACHE_V` `f7` replaces the fa3 threshold rule with one small logistic model on the bird's own pixels. Without the detector nothing changes: the band is the box-only band, bit for bit.
 
 **New feature: boundary edge fit** (`focus_abs.boundary_fit`, stored as `fa_s_bf25`, `fa_s_bfn`).
@@ -340,7 +345,7 @@ Algorithm map names: Absolute Focus (the `fa4` stage), Subject Veto ([ALGORITHMS
 - The viewer shows `p_bird` as p in that case.
 - **No-bird cap.** When the detector ran and found no bird near the box (`fa_s_conf` = 0), a *sharp*/*likely* box is capped at *unsure*. On the first 217 ratings every such pass was a hidden or missed bird: all 73 frames rated sharp had a detection, and 16 frames rated wrong part had none. The 31-frame check (below) weakened this: of 6 capped frames, 3 the user rated "no bird" and 3 sharp (R52_0732 in park1, R52_4757 and 6742 in field0925), so *unsure* is the honest band there, not a fail.
 - A bird with fewer than 50 boundary points keeps the box band.
-- **Box off the bird (fa4c).** When the AF box has no measurement of its own (*no edge* or *no data*: no crisp edge, so no box p) and the bird mask covers none of it (`fa_s_cov` = 0, `focus_abs.BOX_OFF_COV`), the subject stage is skipped and the box keeps *no edge* / *no data*. Before fa4c, `p_bird`'s no-box-p submodel gave such a box the band of a bird elsewhere in the frame, so a frozen AF box on empty sky next to a sharp bird read *sharp* (field0925 R52_4283 and R52_4284). The Subject mode and the AF+Subject mode (case `nobox`) still rate that bird. A missing `fa_s_cov` (no mask) keeps the old behaviour. The same rule applies to the Camera and Hybrid sources with their own cover share. On field0925 (3,714 frames) the rule moves 271 frames to *no edge* in the YOLO AF-box mode (23 were *sharp*, 202 *likely*, 25 *unsure*, 21 *soft*); on the 1,411 rated park1 frames it changes one Hybrid band (a frame the user rated "no bird"). See `notes/AFBOX-FALSESHARP.md`.
+- **Box off the bird (fa4c).** When the AF box has no measurement of its own (*no edge* or *no data*: no crisp edge, so no box p) and the bird mask covers none of it (`fa_s_cov` = 0, `focus_abs.BOX_OFF_COV`), the subject stage is skipped and the box keeps *no edge* / *no data*. Before fa4c, `p_bird`'s no-box-p submodel gave such a box the band of a bird elsewhere in the frame, so a frozen AF box on empty sky next to a sharp bird read *sharp* (field0925 R52_4283 and R52_4284). The Subject mode and the AF+Subject mode (case `nobox`) still rate that bird. A missing `fa_s_cov` (no mask) keeps the old behaviour. The rule applied to the removed Camera and Hybrid sources with their own cover share too. On field0925 (3,714 frames) the rule moves 271 frames to *no edge* in the YOLO AF-box mode (23 were *sharp*, 202 *likely*, 25 *unsure*, 21 *soft*); on the 1,411 rated park1 frames it changes one Hybrid band (a frame the user rated "no bird"). See `notes/AFBOX-FALSESHARP.md`.
 
 **Validation** on the user's 217 viewer ratings (218 minus one "no bird"; `refit.py` part 3). All of them were rated with the bands shown, so some anchoring on the band is possible. Leave-one-burst-out (LOBO) fits every weight and threshold without the held-out burst; there are 22 bursts, taken from the frame cache and keyed by full path.
 
@@ -422,7 +427,7 @@ with `-0.96942` in place of the outline term when `ob_q25` was not measured, and
 - Bands, as in the library: p ≥ 0.8 *sharp*, ≥ 0.5 *likely*, ≥ 0.2 *unsure*, else *soft*. *noedge* when no tile qualified for `es_c` (`tiles_c` 0) while the noise-corrected energy `hf_n` is known; but when such a box holds texture above the grain (`tx_ok`), p is the library's texture score `p_tex` and the band follows it (the texture fallback; `SHARP_TEX=0` turns it off in the library and in `cppmodel`). *wrongpart* when a *sharp* or *likely* box has at least 22 outline points with a median outline blur (`ob_med`) of at least 3 px. *nodata* without `es_c50` or `es_n50` (for example a box under 32 px).
 - On the 837 frames of the evaluation manifest, the band from `cppmodel.classify` equals the library's own band on every frame, and p is bit-identical on all 836 measured frames with library version 3 (the check allows 2 float32 ulp, because Python's `exp` and the C library's `expf` may round differently); `analysis-scripts/viewer/cpp_equiv.py`.
 
-**With the detector.** `cppmodel.classify_row` applies the subject stage of `focus_abs.classify` on top of the contrast band:
+**With the detector.** `cppmodel.classify_row` applies the subject stage of `focus_abs.classify` on top of the contrast band. Only rows that carry the subject features (from before `CACHE_V` `f11`) reach it; new rows have none, so for them the contrast band (or the merged band) stands:
 
 - When the subject has at least 50 boundary points (`fa_s_bbn`), `focus_abs.p_bird` decides, with the shipped `P_COEF`, fed with the fa2 box p computed from the `fa_*` columns that the cpp row maps from the library's version-1 features (`fa_tile75 = es_q75`, `fa_hf = 1.5 hf_snr + 0.75`, and so on; `cppmodel.legacy_fa`). p_bird ≥ 0.5 gives its band. p_bird < 0.5 turns a passing contrast band into *wrongpart*, and otherwise gives p_bird's band.
 - Without a subject near the box (`fa_s_conf` 0), a passing contrast band is capped at *unsure*.
@@ -476,9 +481,9 @@ A missing feature takes the training median. Fit: L2 logistic (lambda 5 on the s
 
 **Fallback J5.** Below ISO 1600 the labelled set holds no soft frames (50 frames in 4 bursts, all sharp), so the RAW gain is untested there, and the model falls back to J5: the same five JPEG features, no ISO term (leave-one-burst-out AUC 0.797). J5 is also used when the ISO is unknown, when the noise gate is off (below), and when neither RAW feature is available (not a CR3, no RAW decoder, an AF box too small for the RAW window, a sensor whose optical-black strip is not where the R5 Mark II has it). `mg_why` gives the reason for every J5 frame.
 
-**In the analysis pass.** Since `MODEL_V` `merged2` the merged P(sharp) is the score of the AF-box mode for `cpp` rows. The worker (`boxbackend.analyse`, `field/rawgate.py` `add_to_row`) evaluates the noise gate for each single-box frame and, when it is on, decodes the AF box's sensor window plus the optical-black strip with crxfast (one thread per worker, `R52_RAW_THREADS`) and computes the two RAW features. The row stores `lum_r2post`, `lum_z2_log10`, `raw_gate` (`on`, `off` or `fail`), `raw_why`, `raw_dec`, `raw_ms` and `raw_gv` (the gate version, `rawgate.GATE_V`). After the burst pass (`es` is known), `rawgate.score_frames` computes `mg_p`, `mg_model` (`main` or `J5`) and `mg_why`, and `cppmodel.classify_row` uses `mg_p` as `fa_p` and cuts it with the merged bands below. The subject stage keeps its veto: a passing band becomes *wrongpart* when `p_bird` is below 0.5, and a frame without subject confidence is capped as before. *noedge* and *nodata* still come from the library's own band. Rows of the other box backends keep `focus_abs` (`fa4`) and have no merged p; `mg_why` says so. `af_field.py` applies the same step (`rescore_merged`), so its `frames.csv` and the viewer agree.
+**In the analysis pass.** Since `MODEL_V` `merged2` the merged P(sharp) is the score of the AF-box mode for `cpp` rows. The worker (`boxbackend.analyse`, `field/rawgate.py` `add_to_row`) evaluates the noise gate for each single-box frame and, when it is on, decodes the AF box's sensor window plus the optical-black strip with crxfast (one thread per worker, `R52_RAW_THREADS`) and computes the two RAW features. The row stores `lum_r2post`, `lum_z2_log10`, `raw_gate` (`on`, `off` or `fail`), `raw_why`, `raw_dec`, `raw_ms` and `raw_gv` (the gate version, `rawgate.GATE_V`). After the burst pass (`es` is known), `rawgate.score_frames` computes `mg_p`, `mg_model` (`main` or `J5`) and `mg_why`, and `cppmodel.classify_row` uses `mg_p` as `fa_p` and cuts it with the merged bands below. On a row that carries subject features (from before `CACHE_V` `f11`), the subject stage keeps its veto: a passing band becomes *wrongpart* when `p_bird` is below 0.5, and a frame without subject confidence is capped as before. New rows have no subject features, so the veto does not apply to them. *noedge* and *nodata* still come from the library's own band. Rows of the other box backends keep `focus_abs` (`fa4`) and have no merged p; `mg_why` says so. `af_field.py` applies the same step (`rescore_merged`), so its `frames.csv` and the viewer agree.
 
-**In the library view.** The library view shows the same merged P(sharp) ([USER-GUIDE.md](USER-GUIDE.md#the-library-view)), in both the JPEG and RAW decodes. It uses the RAW features stored by the analysis pass; for a row without them (another backend) it applies the gate and computes them on demand. For `cpp` rows its p equals the stored `mg_p`. `fa_p` in the model is the box-only library p (`cppmodel.lib_band`), so the detector's subject score does not enter it. The on-demand path (`rawgate.features`: `rawcrop.info`, `rawfeat_cpp.box_window`, `rawcrop.sensor`) was checked against the offline path (rawpy decode, numpy `rawfeat.raw_features`, `merged.score`) on 20 frames: the model choice agrees on all 20, the largest difference in p is 2.9e-5, in `lum_z2_log10` 1.7e-4 (the 1 DN black-level difference between crxfast and rawpy).
+**In the library view.** The library view shows the same merged P(sharp) ([USER-GUIDE.md](USER-GUIDE.md#the-library-view)), in both the JPEG and RAW decodes. It uses the RAW features stored by the analysis pass; for a row without them (another backend) it applies the gate and computes them on demand. For `cpp` rows its p equals the stored `mg_p`. `fa_p` in the model is the box-only library p (`cppmodel.lib_band`), so no subject score enters it. The on-demand path (`rawgate.features`: `rawcrop.info`, `rawfeat_cpp.box_window`, `rawcrop.sensor`) was checked against the offline path (rawpy decode, numpy `rawfeat.raw_features`, `merged.score`) on 20 frames: the model choice agrees on all 20, the largest difference in p is 2.9e-5, in `lum_z2_log10` 1.7e-4 (the 1 DN black-level difference between crxfast and rawpy).
 
 ### Merged model: noise gate
 
@@ -581,21 +586,23 @@ Below ISO 1600 (50 frames, all sharp) all 50 are *sharp* in the new bands (49 pa
 
 ## Subject mode and subject sources
 
-Design: `notes/superpowers/specs/2026-09-26-subject-mode-design.md`. The AF-box band rates the subject inside the camera's box. When the box lags behind a subject that is inside the depth of field, the box holds background and the frame fails although the user rates it sharp: 21 of the 91 sharp-rated frames fail the shipped model, and in 8 of them the box sits off the subject (box offset ≥ 0.65 box sizes, box/subject IoU ≤ 0.13). The Subject mode rates the subject instead, wherever the box is: every qualifying tile of the subject's mask, except the tiles that a foreign object in focus (a leaf, twig, grass blade or fence wire) crosses. Both modes work with each of three subject sources, so every frame has six bands (`cppmodel.BAND_KEYS`: `box.camera`, `box.yolo`, `box.hybrid`, `sub.camera`, `sub.yolo`, `sub.hybrid`). The viewer switches between them without re-analysing (M, S; [USER-GUIDE.md](USER-GUIDE.md#rating-mode-and-subject-source)).
+Design: `notes/superpowers/specs/2026-09-26-subject-mode-design.md`. The AF-box band rates the subject inside the camera's box. When the box lags behind a subject that is inside the depth of field, the box holds background and the frame fails although the user rates it sharp: 21 of the 91 sharp-rated frames fail the shipped model, and in 8 of them the box sits off the subject (box offset ≥ 0.65 box sizes, box/subject IoU ≤ 0.13). The Subject mode rates the subject instead, wherever the box is: every qualifying tile of the subject's mask, except the tiles that a foreign object in focus (a leaf, twig, grass blade or fence wire) crosses. The subject is the one you select with T in a burst ([USER-GUIDE.md](USER-GUIDE.md#rating-mode-and-subject-source)); the analysis pass does not look for a subject. M switches between the AF-box and Subject modes without re-analysing. Until 2026-09-28 the analysis pass ran three subject sources on every frame (Camera, YOLO and Hybrid, six bands); those passes, the source switch S and the detector journal are gone, and the parts of this section that describe them are kept as the record of the evaluation.
 
 ### Sources
 
-Algorithm map names: Region Crawler (Camera), Subject Detector (YOLO), Guided Crawler (Hybrid) ([ALGORITHMS.md](ALGORITHMS.md)).
+Algorithm map names: Subject Detector (YOLO), Template Tracker, Detector Tracker, Nano Tracker ([ALGORITHMS.md](ALGORITHMS.md)).
 
-| Source | Mask | Needs | Columns |
-|---|---|---|---|
-| Camera | the library's CPU subject finder (`sharp_subject_rgb`) seeded from the camera's AF box, on the colour search region of `field/subject.search_region` | `libsharp` only; any CPU, no GPU, no onnxruntime | `cs_*`, `cs_box`, `cs_sm_*` |
-| YOLO | the YOLO11m-seg mask, as before (`field/subject.py`) | the detector | `fa_s_*`, `fa_z_*`, `subj_box`, `fa_sm_*` |
-| Hybrid | the finder seeded with the YOLO mask's core: YOLO decides whether there is a subject and where, the finder removes occluders from the YOLO mask; the Camera mask then removes thin parts it cut off (`HYBRID_V` `h2`, below); the YOLO mask as it is when the finder separates nothing (`hs_fallback` 1) | the detector and `libsharp` | `hs_*`, `hs_box`, `hs_sm_*`, `hs_fallback`, `hs_fconf` |
+There is one source, the selected subject (`yolo` in the code). The subject is found only when you press T:
 
-`field/subject_cpu.py` wraps the library calls through the same library handle as the `cpp` box backend (`.so` or `.dll`). `af_field.subject_work` computes every available source per frame with one grey decode of the subject region, shared by all sources, and one colour decode shared by Camera and Hybrid. Each source gets the AF-box mode's subject features (`focus_abs.SUBJECT_KEYS` on its mask, under its prefix) and the Subject-mode features. Its mask travels in the journal as a packed string (`subject_cpu.pack_mask`), so the library view and `GET /api/subject` can use exactly the mask the features came from.
+1. `GET /api/trackcands` runs the detector on a 1/4-scale decode of the whole frame and returns the candidates. Without a network (no onnxruntime or ncnn, no model file, or *Neural networks* off in the settings) there are no candidates, and you drag a box of at least 32 px a side.
+2. `POST /api/track` (`track_burst`) follows the box through the burst with the burst tracker (K picks it), then measures every frame:
+   - `track.measure`: the cpp box backend's analysis of the tracked box instead of the AF box (the library's box-only p and the merged P(sharp)). Display only; nothing is stored.
+   - `track_subject`: `subject.segment_box` runs the detector on a crop of the tracked box grown on every side by `SEG_GROW` (0.25) of its longer side and takes the detection that overlaps the box by at least `SEG_IOU` (0.30). `frame.subject_sources` measures that mask (the AF-box mode's subject features and the Subject-mode features below, one grey decode), and `cppmodel.classify_subject(cols, 'yolo')` gives the band. `src` is `mask` when the mask gave a band, else `box` (no network, no detection in the box, or no band from the mask): the frame then keeps the tracked box's measurement.
+3. `tracked_overlay` turns the result into the burst's overlay, kept in `tracked.json` in the state folder as {folder: {burst: overlay}}. A frame without a tracked box is *nosubject* and gets no rank; the others are ranked by p, with *wrongpart* below every other frame. While an overlay exists, the page shows its bands, p, rank, best frame and counts in both modes. Shift+T (`POST /api/track/undo`) drops it; the stored rows never change.
 
-Journal rows carry a `sources` list, a per-source version (`src_v`), the packed masks and the time per source. The versions are: Camera `CAMERA_V.SM_V` (`c3.m3`; `c1` while the Defocus Cue is off or unavailable, `subject_cpu.camera_version`); YOLO `MODEL_V.CAMERA_V.SM_V` (`s2.c3.m3`) with occluder rejection on, because its Subject-mode features then depend on the Camera mask through the exclusion below, and `MODEL_V.SM_V` (`s2.m3n`) with it off, when the exclusion is not used; Hybrid `HYBRID_V.CAMERA_V.MODEL_V.SM_V` (`h2.c3.s2.m3`), because the Camera mask enters the Hybrid mask itself. `SM_V` `m3` covers the Subject-mode features (all tiles after occluder rejection); it gets an `n` (`m3n`) while the setting `occluder_reject` is off, on every source. A later run adds a missing source (for example YOLO on a machine with the detector after a Camera-only run) without redoing the others; `det_complete` checks each source's version and, for YOLO and Hybrid, the detector mode.
+The key of a stored track holds `track.VERSION` (`t6`), `subject.MODEL_V` (`s2`) and `cppmodel.MODEL_V`, so a change of any of them measures the frames again. `GET /api/subject` and the library view use the selected subject's box and mask (the packed mask of `subject_cpu.pack_mask`), so they show exactly what was measured.
+
+The removed sources, for the record: Camera was the library's CPU subject finder (`sharp_subject_rgb`) seeded from the camera's AF box (columns `cs_*`); Hybrid seeded that finder with the YOLO mask's core and cut thin parts the Camera mask did not share (`HYBRID_V` `h2`, columns `hs_*`); YOLO was the detector's mask on the whole frame (`fa_s_*`, `fa_sm_*`). The Evaluation, Occluder rejection and Speed sections below still report all three.
 
 ### Subject-mode features
 
@@ -605,7 +612,8 @@ Algorithm map names: Subject Tiles, Subject Score ([ALGORITHMS.md](ALGORITHMS.md
 
 - A tile qualifies when at least half of it (`mask_cover` 0.5) lies inside the mask dilated by 8 px (`mask_band`), so the outline counts. Pixels outside that band are ignored inside the tile.
 - **Occluder rejection** (`SHARP_MASK_REJECT`). A foreground object in focus almost always continues outside the subject. Sharp, coherent structure in a ring just outside the mask seeds; sharp, coherent samples of the subject's band within 24 px of a seed are flagged as occluder edges. The flags then grow along their own edge line into the subject: each flag carries the edge orientation it started from and reaches samples up to 16 half-res samples along that line, at most 1 sample off it, whose orientation is within 20°, for at most 300 samples. A twig that crosses the whole subject is followed across low-contrast stretches, while the subject's texture and outline, which turn, stop the growth. A tile is rejected when at least a quarter of its strongest candidates (the top 10 % by gradient) are flagged; outline points on flags are dropped. Constants and the choice of this rule: [Occluder rejection](#occluder-rejection).
-- **Exclusion** (YOLO and Hybrid only, `subject_cpu.source_exclusion`). Pixels of the source's mask that lie outside the Camera mask but within 32 px of it (the part of a detector mask the Camera finder cut away next to the subject, typically a swallowed leaf) are treated as outside when the seed ring is placed, so an occluder there is seeded. They still count for the band and the tiles. The Camera source has no exclusion. Only the rejection reads the exclusion, so with `occluder_reject` off it is skipped (`subject_cpu.exclusion_live`) and a YOLO-only job does not run the Camera finder.
+- Occluder rejection is experimental and off by default (`subject_cpu.REJECT`, the setting *Occluder Rejection · tiles*, config `occluder_reject`). While it is off, the kept tiles are all qualifying tiles, and `SM_V` gets an `n` (`m3n`).
+- **Exclusion** (removed with the Camera source). With rejection on, pixels of the detector mask outside the Camera mask but within 32 px of it (typically a swallowed leaf) were treated as outside when the seed ring was placed, so an occluder there was seeded (`subject_cpu.source_exclusion`). Without the Camera mask there is no exclusion.
 - `sm_es_c50_all`, `sm_es_n50_all`, `sm_ob_q25_all`: es_c50 and es_n50 as the box features (the mean over the grids of each grid's median over the kept tiles) and the weighted q25 outline blur of the kept points. These drive the band.
 - `sm_es_c50_raw`, `sm_es_n50_raw`, `sm_ob_q25_raw`: the same before rejection. `sm_tiles_meas` counts the qualifying tiles over the 16 grids, `sm_tiles_rej` the rejected ones, `sm_rej` holds the rejected cells (image pixels, `x0,y0,x1,y1;...`, a cell counts when at least half of the qualifying tiles covering it are rejected) for the overlay.
 - When every tile is rejected the features are NaN and the band is *noedge*.
@@ -613,9 +621,9 @@ Algorithm map names: Subject Tiles, Subject Score ([ALGORITHMS.md](ALGORITHMS.md
 
 ### Models
 
-**AF-box mode, per source.** The rule of `cppmodel.classify_row` (contrast band, then the `p_bird` subject stage) on that source's subject columns. YOLO keeps the shipped `P_COEF`; Camera and Hybrid use `P_COEF_SRC[src]`, refitted on their own masks (Hybrid refitted on the `h2` masks of subject model `s2`; Camera's refit gave the same coefficients to 4 decimals, its masks did not change). The YOLO AF-box band is unchanged, bit for bit, on all 840 frames of the features file (`analysis-scripts/viewer/cppmodel_src_test.py`). The shipped `P_COEF` were fitted with the bird-only detector (`s1`); with all camera subject types (`s2`) they score 0.012 lower on the rated frames, within the noise ([Evaluation](#evaluation)), so they stay.
+**AF-box mode.** The rule of `cppmodel.classify_row` (contrast band, then the `p_bird` subject stage where a row still has subject columns; new rows have none). YOLO keeps the shipped `P_COEF`. The per-source refits for Camera and Hybrid (`P_COEF_SRC`) went with those sources; `P_COEF_SRC` is empty. The YOLO AF-box band is unchanged, bit for bit, on all 840 frames of the features file (`analysis-scripts/viewer/cppmodel_src_test.py`). The shipped `P_COEF` were fitted with the bird-only detector (`s1`); with all camera subject types (`s2`) they score 0.012 lower on the rated frames, within the noise ([Evaluation](#evaluation)), so they stay.
 
-**Subject mode, per source.** `cppmodel.classify_subject`:
+**Subject mode.** `cppmodel.classify_subject`:
 
     p = logistic(b0 + b_c * es_c50_all + b_n * es_n50_all + b_ob * ob_q25_all)
 
@@ -625,9 +633,9 @@ The coefficients were fitted on the 249 rated frames (full data, `subject_mode.p
 
 | Source | b0 | b_c | b_n | b_ob | b_miss |
 |---|---|---|---|---|---|
-| Camera | −2.81931 | 91.26613 | −78.99746 | −1.53790 | −7.06995 |
-| YOLO | 4.44655 | 112.80678 | −125.61094 | −3.63865 | −4.57016 |
-| Hybrid | −1.02434 | 81.66554 | −69.96105 | −2.67187 | −12.43557 |
+| YOLO (the selected subject) | 4.44655 | 112.80678 | −125.61094 | −3.63865 | −4.57016 |
+
+`SUBJECT_COEF` holds only these. The fits of the removed sources were Camera −2.81931 / 91.26613 / −78.99746 / −1.53790 / −7.06995 and Hybrid −1.02434 / 81.66554 / −69.96105 / −2.67187 / −12.43557 (b0, b_c, b_n, b_ob, b_miss). The coefficients were fitted on detector masks of the whole frame, with occluder rejection on; the masks of a tracked box (a crop around the box) and rejection off were not part of that fit.
 
 **To refit**: recompute the Subject-mode features with the current library from the packed masks of a features CSV (`analysis-scripts/focus_abs/subject_mode.py smgrid --zone 3 --cover 0.5 --out sm_m3.csv`, CPU only; zone 3 and cover 0.5 are the library defaults, and the `all` variant does not depend on the zone), then run `subject_mode.py eval --sm sm_m3.csv`. It fits the `all` variant (after rejection) per fold, reports it next to `raw`, `best` and `bbox`, and prints the `SUBJECT_COEF` and `P_COEF` snippet for `field/cppmodel.py`. Rows are rescored on load, so a refit needs only a restart. A features CSV computed with the current code already holds these columns: in the benchmark run the smgrid table equalled them on all 840 frames (tile counts 0 against empty for sources without a subject).
 
@@ -635,12 +643,14 @@ Earlier coefficients: provisional ones fitted on unrated frames only, against th
 
 Bands, in this order:
 
-1. *nodata* when the source did not run on the frame.
-2. *nosubject* when it ran and found no subject (confidence 0) or no subject box. It filters like *unsure*.
+1. *nodata* when the frame has no Subject-mode data (no subject selected in its burst).
+2. *nosubject* when there is no subject (confidence 0) or no subject box; in a tracked burst, a frame where the tracker lost the subject or it left the frame. It filters like *unsure*.
 3. *noedge* when no tile qualified, or every qualifying tile was rejected.
 4. Otherwise p: ≥ 0.8 *sharp*, ≥ 0.5 *likely*, ≥ 0.2 *unsure*, else *soft*.
 
 ### Evaluation
+
+This evaluation predates the selection with T: the masks came from the analysis pass on the whole frame, and Camera and Hybrid are removed sources. It is kept as the basis of the YOLO Subject coefficients.
 
 The evaluation used the 249 frames the user rated (91 sharp, 61 rated wrong part in focus; 53 bursts), leaving one burst out (every coefficient, including `P_COEF` for the AF-box rows, refitted per fold), with 95 % intervals from 2000 burst-cluster bootstrap draws. It was run once for the final configuration (2026-09-26: `m3` features, all tiles after occluder rejection; Hybrid `h2`; subject model `s2`, all camera subject types; `analysis-scripts/focus_abs/subject_mode.py eval`); the ratings of Claude agent raters were not used. The all-fail classifier scores 0.635. Pass = *sharp* or *likely* against the rating *sharp*. *Kept* is the share of sharp-rated frames that pass; *wrongpart caught* is the share of wrong-part-rated frames that fail. The differences are paired against the shipped YOLO AF-box row (bird-only detector masks, `det_ncnn32`), which is in sample. **These frames have been scored about 10 times during development**, so small wins are optimistic.
 
@@ -726,6 +736,8 @@ With `h1`, Hybrid's AF-box band violated the requirement. The Hybrid mask kept a
 
 Algorithm map name: Occluder Rejection ([ALGORITHMS.md](ALGORITHMS.md)).
 
+**Status.** Experimental and off by default (settings page, *Experimental*, *Occluder Rejection · tiles*). The study below was run with all three removed sources; its YOLO results and the exclusion against the Camera mask no longer apply as such, because the Camera mask is gone.
+
 The user's decision: the Subject mode rates all qualifying tiles of the subject, and tiles where a foreign in-focus object crosses the subject are rejected. The rule was chosen on **unrated frames only** (the ratings file was not read for any choice), with three kinds of evidence:
 
 - **Pseudo-label AUC**: the Subject logistic fitted leave one burst out against *the source's AF-box band passes* on the unrated frames whose AF box sits on that source's subject (110 Camera, 48 YOLO, 47 Hybrid frames; the label is noisy and itself a whole-box measure).
@@ -772,6 +784,8 @@ Camera passes 6 of the 7 frames where it finds a subject, YOLO 5 of 8, Hybrid 7 
 
 ### Speed
 
+These measurements are of the removed analysis-pass sources (every frame of a folder). The selection with T measures only the frames of one burst, on demand; its cost has not been measured here.
+
 Measured on the user's machine (Zen 5, Ryzen AI 7 PRO 350, 16 threads), `libsharp` version 3 on its AVX-512 path. Final configuration (2026-09-26: `m3` with rejection, Hybrid `h2`, detector `s2` in fast mode, ncnn fp16 on the GPU), small samples:
 
 - One process, 50 frames of the subject test set, median / p90 per frame: Camera 170.8 / 392.5 ms alone (172.4 / 380.2 ms in the run of all three); YOLO 529.9 / 1442.3 ms; Hybrid 200.5 / 864.8 ms on top of YOLO (it reuses the Camera finder's result); the call for all three sources 895.9 / 2750.5 ms of wall time. The Subject-mode features with rejection (exclusion mask and library call, grey decode excluded) take Camera 13.3 / 30.6 ms, YOLO 28.2 / 100.1 ms, Hybrid 20.9 / 63.7 ms per subject.
@@ -789,7 +803,7 @@ Earlier measurements (before `m3`, `h2` and `s2`):
 
 Algorithm map name: Mode Combiner ([ALGORITHMS.md](ALGORITHMS.md)).
 
-The viewer page no longer offers this mode (removed on 2026-09-27: it did not work well in use). The server still computes the bands, so the rating file keeps its nine band columns and older rows stay readable; the page and the library view use only the AF-box and Subject bands.
+The viewer page no longer offers this mode (removed on 2026-09-27: it did not work well in use). `cppmodel.combine` still computes the bands, so older rows stay readable; the page and the library view use only the AF-box and Subject bands. The `part.<level>` case went with the parts stage (removed on 2026-09-28), and the Camera and Hybrid bands with those sources.
 
 The AF+Subject mode (`cppmodel.combine`, bands `mix.<source>`) gives one band per source from measurements the other two modes already have. There is no new image measurement for it:
 
@@ -804,8 +818,7 @@ A band passes when it is *sharp* or *likely* and fails when it is *unsure*, *sof
 |---|---|---|
 | `agree` | Box and subject both pass or both fail | Pass: *sharp* if both are *sharp*, else *likely*. Fail: *soft* if either is *soft*, else *unsure*. p is the mean of the two, moved into the band's range. |
 | `lag` | Box fails, subject passes, box off the subject | The subject's band and p. |
-| `part.<level>` | Box and subject disagree, box on the subject (or its position unknown), part verdict available | The band and p of the highest-priority part measured: eye, head, upper body (`upper`), body (`field/parts.py`, `part_verdict`). |
-| `onsub` | The same, without a part verdict | The AF-box mode's band and p (`classify_row`); without it, *unsure* (box fails) or *likely* (box passes). |
+| `onsub` | Box and subject disagree, box on the subject (or its position unknown) | The AF-box mode's band and p (`classify_row`); without it, *unsure* (box fails) or *likely* (box passes). |
 | `offsub` | Box passes, subject fails, box off the subject | *wrongpart*, with the subject's p. |
 | `nosub` | Subject cannot tell (no subject, no edge, not computed) | The box band. |
 | `nobox` | Box cannot tell, subject can | The subject band. |
@@ -821,80 +834,12 @@ In the viewer the box input is `box_band` on cpp rows. Older rows without librar
 | YOLO | 0.849 | 0.813 | 0.813 | 0.863 |
 | Hybrid | 0.854 | 0.813 | 0.831 | 0.868 |
 
-The `agree` case covers 156 to 161 frames and is right on 0.89 to 0.90 of them. The on-subject disagreements (42 to 44 frames) are the hard part. Falling back to the box alone there was right on only 0.47 to 0.55 of them, about what calling every frame a fail gives (0.43 to 0.52). The AF-box mode's band was right on 0.61 (Camera), 0.76 (YOLO) and 0.74 (Hybrid), so `onsub` uses it. The subject stage's coefficients (`P_COEF_SRC`) and the Subject coefficients were fitted on the same frames, so these numbers are optimistic. `ON_COV` and `ON_OFF` are not fitted (`MIX_PROVISIONAL = True`). The part verdicts are meant to settle the on-subject cases.
-
-## Subject parts (eye, head, upper body, body)
-
-Algorithm map name: Parts Finder ([ALGORITHMS.md](ALGORITHMS.md)).
-
-`field/parts.py`. With subject detection on, the camera focuses on the eye when it finds one, else on the head, else on the upper body, else on the whole subject. The parts stage finds those parts on the YOLO subject of a frame (YOLO is the only source that knows the subject's class) and measures each one, so a verdict can say whether the part the camera aims for is sharp. It is experimental and off by default in the viewer (settings page, *Experimental*). It adds columns and a verdict function; the verdict feeds only the AF+Subject band, as the `part.<level>` case of [AF+Subject mode](#afsubject-mode). The AF-box and Subject bands do not change. How the viewer schedules it: [ARCHITECTURE.md](ARCHITECTURE.md#subject-parts-eye-head-upper-body-body).
-
-### Models and licences
-
-| Subject | Model | File | Size | Licence |
-|---|---|---|---|---|
-| person (COCO 0) | YOLO11s-pose, COCO 17 keypoints, on the subject box grown by 10 % per side, letterboxed to 384 px on the long side | `yolo11s-pose.onnx` | 40.6 MB | AGPL-3.0 (Ultralytics), like the YOLO11-seg detector |
-| animal (COCO 14–23: bird, cat, dog, horse, sheep, cow, elephant, bear, zebra, giraffe) | RTMPose-m trained on AP-10K, 17 keypoints (eyes, nose, neck, tail root, legs), top-down on a 256 × 256 crop of the box's long side × 1.25 | `rtmpose-m_ap10k.onnx` | 54.5 MB | MMPose code Apache-2.0; the AP-10K annotations are CC-BY-4.0 on their GitHub page but listed as non-commercial in the MMPose documentation, so **treat these weights as not cleared for commercial use** |
-| vehicles, other classes, no class | none | | | |
-
-`python3 launch.py --get-models` gets both into the model folder, with the detector models. It runs `tools/parts_models.py --out <model folder>`, which downloads them (the ONNX SDK zip of RTMPose from OpenMMLab, checked by SHA-256; the YOLO `.pt` from the Ultralytics release, exported to ONNX with a dynamic input size, which needs ultralytics and torch). `R52_PARTS_PERSON_MODEL` and `R52_PARTS_ANIMAL_MODEL` take a file name in the model folder or an absolute path. The models run on the CPU through onnxruntime (numpy and Pillow do the rest); `R52_PARTS_PROVIDERS` picks another provider. The detector's default provider list is not used: on the test machine onnxruntime chose WebGPU, and 16 workers sharing the integrated GPU took 956 ms per pose call against 132 ms on one CPU thread each.
-
-Candidates that were not chosen: YOLO11n-pose (41 ms per crop at 384 px on 1 thread; with no people in the test set its accuracy could not be compared, so the middle size was taken), YOLO11m-pose (174 ms), RTMPose body7 (Apache-2.0 code, but body7 includes non-commercial datasets; kept as the alternative for people), DeepLabCut SuperAnimal (non-commercial). There is no bird keypoint model under a permissive licence; AP-10K has no birds, but on birds its eye and nose keypoints land on the head in most side and front views (below).
-
-A person pose below `PERSON_CONF_MIN` (0.5) confidence is taken for an animal and the animal model runs instead: the detector calls birds `person` at times (on the test folder every `person`, `cat`, `dog` and `bear` checked was a bird), and YOLO-pose then finds a weak person in a crow (confidence up to 0.74).
-
-### Parts
-
-All parts are boxes in full-resolution pixels. Keypoints below `KP_MIN_PERSON` (0.5) or `KP_MIN_ANIMAL` (0.4) confidence, and keypoints outside the subject box grown by `IN_GROW` (10 %) per side, are not used.
-
-| Level | Person | Animal | Minimum side |
-|---|---|---|---|
-| eye | a square around each eye keypoint, side 0.6 × the larger of the eye-to-eye distance and 1.6 × the eye-to-nose distance | a square around each eye keypoint, side 0.6 × the larger of the eye-to-eye and eye-to-nose distances | 256 px (`EYE_MIN`) |
-| head | a square over nose, eyes and ears, side 1.5 × their extent | a square over eyes and nose, 1.5 × their extent | 256 px (`HEAD_MIN`) |
-| upper | shoulders to hips (without hips: down by the shoulder width), grown 10 % | the torso (neck, shoulders, hips, tail root), grown 10 % | 256 px each side (`UPPER_MIN`) |
-| body | the whole YOLO mask (the YOLO source's Subject-mode features) | the same | |
-
-`pt_eye` is the sharper eye (higher p), `pt_eye2` the other; two eye squares that overlap by more than half are one square over both. A part box with less than half of its area (`IN_MIN`) inside the grown subject box is dropped; head and upper are clipped to it and dropped when the clipped short side is under 256 px. The 256 px minimum comes from the library's geometry: 160 px tiles on 16 grids 40 px apart; a 256 px square gets a tile with at least half its area inside the crop on every grid, a 192 px square does not (the grids at offsets 80 and 120 miss). On a small or distant subject the eye square therefore covers most of the head, and the eye and head levels measure much the same pixels.
-
-### Measurement and verdict
-
-Each part is measured with the Subject mode (`subject_cpu.mask_features`: `sharp_measure_mask_ex_u8` with occluder rejection, the YOLO source's exclusion against the Camera mask) on the grey image cropped to the part's box, with the YOLO mask inside it. The crop is what limits the part: subject pixels outside it are neither measured nor taken for the occluder ring. p is `cppmodel.classify_subject` with the YOLO source's Subject-mode coefficients (`PARTS_COEF_PROVISIONAL = True`: no fit on part ratings exists).
-
-`parts.part_verdict(row)` returns `(level, p, band)`: the first of eye, head, upper, body whose box is set, whose p is finite and that had at least `MIN_TILES` (4) qualifying tiles over the 16 grids, with `cppmodel.subject_band(p)`. It returns `('', nan, 'nodata')` when the parts were not computed (no `pt_v`) and `('', nan, 'noparts')` when they were but no level qualified (no subject, a vehicle or an unknown class, too few tiles). The body level is the YOLO Subject-mode band itself.
-
-Columns (`parts.COLS`, plus `pt_coco`):
-
-- `pt_v` (`PARTS_V`, `p1`), `pt_cls` (`person`, `animal` or `''`), `pt_coco` (the subject's COCO class id, −1 for none);
-- for each level L in `eye`, `head`, `upper`, `body`: `pt_L_box` (`x0,y0,x1,y1` or `''`), `pt_L_conf` (the eye keypoint's confidence, the mean confidence of the keypoints that made a head or upper box, 1 for body), `pt_L_p`, `pt_L_n` (qualifying tiles over the 16 grids);
-- `pt_eye2_box`, `pt_eye2_p` (the other eye), `pt_ms` (time of the stage in the worker).
-
-### Evaluation
-
-**Keypoints** (contact sheets of 40 test-folder subjects, judged by an agent, not human ground truth). The test folder (3,714 frames of one shoot) has birds only: no people and no mammals, so the person path and the animal path on mammals are not validated on real subjects. On birds, the AP-10K eye and head boxes sit on the head in most side and front views (crows, sparrows, starlings, a jackdaw). They fail in flight poses and back views (large boxes, now dropped by the inside-the-subject checks) and split two eyes too far apart now and then; a visible eye is missed at times.
-
-**Against the on-subject fallback** (combined band `cppmodel.combine`). On the frames where the AF box sits on the subject but the Subject-mode and AF-box bands disagree (the `onsub` case, 42–44 of 219 rated frames per source), the combined band falls back to the AF-box band of the full rule (`classify_row`). Using the part verdict there instead, when one exists (accuracy of *passes* against *rated sharp*):
-
-| Source | AF-box band | part verdict, else AF-box band | eye/head/upper only, else AF-box band | whole mix without parts | whole mix with the part case |
-|---|---|---|---|---|---|
-| Camera | 27/44 = 0.61 | 30/44 = 0.68 | 25/44 = 0.57 | 0.831 | 0.845 |
-| YOLO | 32/42 = 0.76 | 31/42 = 0.74 | 30/42 = 0.71 | 0.863 | 0.858 |
-| Hybrid | 32/43 = 0.74 | 33/43 = 0.77 | 31/43 = 0.72 | 0.868 | 0.872 |
-
-By level (frames, part verdict right, AF-box band right): eye Camera 32/22/22, YOLO 31/24/25, Hybrid 35/28/27; upper 3/1/3, 2/0/1, 2/0/2; body 7/7/2, 9/7/6, 6/5/3. The eye level ties the fallback; the gains on Camera and Hybrid come from the body level (the YOLO Subject-mode band on frames where the source's own mask disagreed), the upper level loses. Differences of one to three frames are within the noise of this set. With the provisional coefficients the part verdict does not beat the fallback; a fit on part-level ratings (which eye, which part is sharp) is the next step before it can.
-
-### Speed
-
-Zen 5 (Ryzen AI 7 PRO 350, 16 threads), onnxruntime CPU.
-
-- Per pose call in one process (crop decode included), median, 16 threads / 1 thread: RTMPose-m AP-10K 42.4 / 63.3 ms; YOLO11s-pose at 384 px 62.3 / 75.8 ms.
-- `parts_backfill.py` on the test folder, 16 workers of 1 thread, class stored: 3,395 frames in 39.4 s, **11.6 ms per frame of wall time**. Per frame in a worker (CR3 read, decodes, pose, part measurement): 162.7 ms median, 252.6 ms p90; pose 132.4 ms, part measurement 37.4 ms (medians).
-- The same with the class recovered by the detector (journals from before the stage; shared ncnn fp16 session on the integrated GPU): 800 frames in 52.9 s, 66.1 ms per frame of wall time; the detector call is 1,024 ms median under that load. In the viewer the class comes from the YOLO call of the same worker, so this cost does not arise for new frames.
-- Counts on the test folder (parts kind, detector class): animal/bird 2,893; no class 231; animal/cat 157; animal/bear 60; animal/dog 33; animal/`person` (a pose below 0.5) 10; person 4; giraffe 4; elephant, sheep, airplane 1 each. Verdict levels: eye 1,574, body 1,016, upper 542, noparts 263. Levels with a box: body 3,163, eye 1,589, upper 1,581, head 776.
+The `agree` case covers 156 to 161 frames and is right on 0.89 to 0.90 of them. The on-subject disagreements (42 to 44 frames) are the hard part. Falling back to the box alone there was right on only 0.47 to 0.55 of them, about what calling every frame a fail gives (0.43 to 0.52). The AF-box mode's band was right on 0.61 (Camera), 0.76 (YOLO) and 0.74 (Hybrid), so `onsub` uses it. The subject stage's coefficients (`P_COEF_SRC`) and the Subject coefficients were fitted on the same frames, so these numbers are optimistic. `ON_COV` and `ON_OFF` are not fitted (`MIX_PROVISIONAL = True`).
 
 ## Known limitations
 
-- **Motion blur is not separated from defocus** by name. Without the detector a motion-blurred bird usually lands in *unsure* or *soft*. With it, the bird model's interior blur keeps motion-blurred birds out of the passing bands (0 of 19 rated motion frames pass, leave-one-burst-out), but the band says *soft* or *wrongpart*, not motion.
-- **The box is the camera's box.** The AF-box mode rates whatever is inside the AF box. If the box lags the bird or sits beside it, the model rates the background inside the box. That is the *wrong part* case below. When that background has no crisp edge (clear sky) and the bird mask does not reach the box, the band is *no edge* (fa4c), not the bird's band. The Subject mode rates the subject wherever it is, at lower accuracy on the rated frames; see [Subject mode and subject sources](#subject-mode-and-subject-sources).
+- **Motion blur is not separated from defocus** by name. A motion-blurred bird usually lands in *unsure* or *soft*. The bird model's interior blur, which needs the detector's subject columns (rows from before `CACHE_V` `f11`), kept motion-blurred birds out of the passing bands (0 of 19 rated motion frames pass, leave-one-burst-out), but the band said *soft* or *wrongpart*, not motion.
+- **The box is the camera's box.** The AF-box mode rates whatever is inside the AF box. If the box lags the bird or sits beside it, the model rates the background inside the box. That is the *wrong part* case below. When that background has no crisp edge (clear sky) and the bird mask does not reach the box, the band is *no edge* (fa4c), not the bird's band. The Subject mode rates the subject you select with T wherever it is, at lower accuracy on the rated frames; see [Subject mode and subject sources](#subject-mode-and-subject-sources).
 - **The outline rule needs visible outline edges.** It fires only when at least 50 major-edge points survive and their median blur is at least 3 px. When crisp grass supplies most of the major edges in the box, the median is the grass's blur, not the bird's.
 - **No data for small boxes.** A box under 128 px in either direction gives no `hf_snr` and therefore *no data*.
 - **Featureless plumage** can give *no edge* on a sharp bird.

@@ -389,7 +389,7 @@ def p_bird(p_box, s_ob25, s_bf25, s_bb, coef=None):
     """fa4 probability that the bird is sharp from the box p_sharp and the bird's interior
     (fa_s_ob25) and boundary (fa_s_bf25, else fa_s_bb) blur; NaN without either boundary measure.
     A missing box p or interior blur selects the P_COEF submodel without it. coef: another
-    coefficient set of the same form (field/cppmodel.P_COEF_SRC: the Camera / Hybrid masks)"""
+    coefficient set of the same form"""
     edge, e = ('bf', s_bf25) if np.isfinite(s_bf25) else ('bb', s_bb)
     if not np.isfinite(e):
         return float('nan')
@@ -487,13 +487,12 @@ SUBJECT_KEYS = ('fa_s_conf', 'fa_s_iou', 'fa_s_off', 'fa_s_cov', 'fa_s_mask', 'f
                 'fa_s_bf25', 'fa_s_bfn')
 
 
-# Subject sources (notes/superpowers/specs/2026-09-26-subject-mode-design.md): YOLO keeps the fa_s_ / fa_z_ /
-# subj_box columns; Camera (the library's CPU finder seeded from the AF box) and Hybrid (the YOLO mask cleaned
-# by the finder) carry the same features under their own prefix, and every source has Subject-mode features
-# (field/subject_cpu.SM_KEYS) under <prefix>sm_.
-SOURCES = ('camera', 'yolo', 'hybrid')
-SRC_PREFIX = {'yolo': ('fa_s_', 'fa_z_', 'subj_box', 'fa_sm_'), 'camera': ('cs_', 'cs_z_', 'cs_box', 'cs_sm_'),
-              'hybrid': ('hs_', 'hs_z_', 'hs_box', 'hs_sm_')}
+# The subject the user selects in a burst (field/frame.py subject_sources on the tracked box, field/subject.py
+# segment_box): its features carry the fa_s_ / fa_z_ / subj_box columns (AF-box mode's subject stage) and the
+# Subject-mode features (field/subject_cpu.SM_KEYS) under fa_sm_. Camera and Hybrid subject sources are gone; the
+# source table stays, with the one entry, so the column helpers keep their shape.
+SOURCES = ('yolo',)
+SRC_PREFIX = {'yolo': ('fa_s_', 'fa_z_', 'subj_box', 'fa_sm_')}
 
 
 def src_cols(src):

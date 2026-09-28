@@ -7,7 +7,7 @@ the same library handle as the box backend (field/cppbox.py).
   separating the subject from the background; to_mm() converts to a distance from the focus plane with the
   thin-lens model.
 - region_map(rgb, sc): the map of a region decode at DCT scale sc, in full-resolution px (what the cue needs).
-- make_cue(sigma, rect): the sharp_defocus_cue struct for the Camera finder (field/subject_cpu.camera) and the
+- make_cue(sigma, rect): the sharp_defocus_cue struct for the
   Crawl Tracker's crawl step (field/track.py), with the library's measured defaults.
 
 Every call returns None when the library or the call is missing, so callers fall back to the colour-only

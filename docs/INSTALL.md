@@ -34,7 +34,7 @@ Each run goes through these steps. A step that is already done costs next to not
 2. **System tools.** It checks libjpeg-turbo (required, section 3), exiftool (recommended, section 2), cmake and a C/C++ compiler, and prints the install command for your system when one is missing.
 3. **Compiled kernels.** It builds `field/native` (`libr52fa`, `libr52fb`; section 6a) with cmake.
 4. **C++ sharpness library.** It builds `r52-sharplib` (section 6b) from `R52_SHARPLIB` or the sibling checkout `../r52-sharplib`. `--get-sharplib` clones that checkout first when it is missing.
-5. **Subject detector.** It looks for the model files (section 6) and opens a session the way the viewer does. When no model is found, it asks whether to get one; `--get-models` gets it without asking. Getting the models downloads the YOLO11 weights and exports the ONNX and ncnn files. The export tools (ultralytics and CPU torch, about 1–2 GB) go into their own environment, `$R52_DATA/_venv_yolo_export` or `<repo>/.venv-yolo-export`, so the viewer's environment stays small. The launcher keeps that environment for later exports. The same step gets the two pose models of the subject-parts stage (`rtmpose-m_ap10k.onnx` for animals, `yolo11s-pose.onnx` for people, with `tools/parts_models.py`) into the models folder; one question covers both kinds of model, and `R52_PARTS=0` skips the pose models.
+5. **Subject detector.** It looks for the model files (section 6) and opens a session the way the viewer does. When no model is found, it asks whether to get one; `--get-models` gets it without asking. Getting the models downloads the YOLO11 weights and exports the ONNX and ncnn files. The export tools (ultralytics and CPU torch, about 1–2 GB) go into their own environment, `$R52_DATA/_venv_yolo_export` or `<repo>/.venv-yolo-export`, so the viewer's environment stays small. The launcher keeps that environment for later exports.
 6. It prints which backend the viewer will use for each part, and what to do to get a faster one.
 7. It starts `af_viewer.py` with `--box-backend auto --det-mode fast`.
 
@@ -43,7 +43,7 @@ Each run goes through these steps. A step that is already done costs next to not
 - `--no-install` and `--no-build` skip the package install and the builds.
 - `--portable` builds `field/native` without `-march=native`, for a copy that runs on other CPUs.
 - `--get-sharplib` clones `r52-sharplib` when the checkout is missing.
-- `--get-models` gets the detector models and the pose models without asking (step 5). `--export-models` is an older name for it.
+- `--get-models` gets the detector models and the NanoTrack models without asking (step 5). `--export-models` is an older name for it.
 - `--no-detector` skips the detector: no install, and the viewer starts with `--detector off`.
 - `--venv DIR` uses or creates that virtual environment.
 - `--host`, `--port` and `--state-dir` are passed to the viewer. `--lan` serves the whole local network (`--host 0.0.0.0`); the default is `127.0.0.1`, this computer only.
@@ -149,16 +149,15 @@ python3 core/af_twig.py cr3/batch15/bird_frames.csv --arms -2,2 --power
 ```
 /path/to/venv/bin/python af_viewer.py /path/to/cr3s [MORE_ROOTS ...] [--port 8052] [--host 127.0.0.1] [-j N]
 ```
-Then open `http://<host>:8052/` in a browser. Start it with the detector environment (section 6) to get the background detector pass. A Python without the detector packages also works, but then only the box-only analysis runs. The detector finds people, animals and vehicles (`R52_SUBJECT_CLASSES`); `--detector off` turns it off.
+Then open `http://<host>:8052/` in a browser. The analysis rates every frame on its AF box; the subject detector does not run in it. Start the viewer with the detector environment (section 6) to get the detector's candidates and subject masks when you select a subject with T. A Python without the detector packages also works: T then tracks a dragged box with the Template Tracker (a box only, no subject mask). The detector finds people, animals and vehicles (`R52_SUBJECT_CLASSES`); `--detector off` turns it off.
 
 **Options**
 - `-j` sets the analysis worker processes. The default is the CPU count minus 2.
 - `--ratings` sets the CSV that the user's frame ratings go to. The default is `field/_viewer/ratings_user.csv`.
-- `--det-mode fast|exact` picks the detector pass: `fast` (the default: ncnn fp16 on the GPU, else the INT8 model on the CPU) or `exact` (fp32, the backfill's results). It is saved in `field/_viewer/config.json`.
-- `--det-jobs N` sets the detector worker processes; `0` stops the detector pass (stored results are still used).
-- `--detector on|off` turns the subject detector stage on (the default, when it is installed) or off (box-only bands for any subject; stored detector results are ignored). `R52_DETECTOR=off` and `R52_SUBJECT=0` do the same.
+- `--det-mode fast|exact` picks the detector's precision for the subject selection: `fast` (the default: ncnn fp16 on the GPU, else the INT8 model on the CPU) or `exact` (fp32). It is saved in `field/_viewer/config.json`.
+- `--detector on|off` turns the subject networks on (the default, when they are installed) or off (T then tracks a dragged box with the Template Tracker, with no subject mask). `R52_DETECTOR=off` and `R52_SUBJECT=0` do the same.
 - `--box-backend auto|cpp|python|numpy` picks the implementation of the box features: `cpp` needs the C++ sharpness library `libsharp` (section 6b), `python` needs the compiled `r52fb` library (section 6a), `numpy` runs everywhere. `auto`, the default, takes the fastest one that loads (`cpp`, then `python`, then `numpy`) and prints why. It is saved in `field/_viewer/config.json`; `R52_BOX_BACKEND` overrides the saved value. `af_field.py` takes the same `--box-backend` and `--detector` options.
-- `--state-dir DIR` moves the viewer's own files (cache, journal, config, cull log, ratings) to `DIR`. Use a scratch folder for tests.
+- `--state-dir DIR` moves the viewer's own files (cache, config, cull log, tracks, ratings) to `DIR`. Use a scratch folder for tests.
 
 **LAN exposure.** `af_viewer.py` binds to `0.0.0.0` by default. With it, **every file under the given roots can be read by anyone on the local network** (the server is read-only, but not access-controlled). Use `--host 127.0.0.1` to keep the viewer on this computer. `launch.py` and `viewer.sh` default to `127.0.0.1`; pass `--lan` or set `R52_HOST=0.0.0.0` to serve the network. The same applies to `core/anchor_rate.py`, which also defaults to `0.0.0.0`.
 
@@ -166,9 +165,9 @@ Then open `http://<host>:8052/` in a browser. Start it with the detector environ
 
 ## 6. Optional: subject detector (onnxruntime)
 
-`field/subject.py` finds the subject (a person, animal or vehicle; see `R52_SUBJECT_CLASSES`) near a lagging AF box with a YOLO11 model through onnxruntime ([FOCUS-MODEL.md](viewer/FOCUS-MODEL.md#subject-detection-af-box-lag--wrong-part-sharp)). It is optional:
-- Without onnxruntime or without a model file, `find_subject` returns None and every frame gets the box-only band.
-- The viewer runs the detector as a background pass when its Python has ncnn or onnxruntime and a model file (see [docs/viewer/USER-GUIDE.md](viewer/USER-GUIDE.md#first-load-of-a-folder)). Without them it still rescores the subject features stored in its caches, and frames it analyses itself get the box-only band.
+`field/subject.py` runs a YOLO11 segmentation model (people, animals and vehicles; see `R52_SUBJECT_CLASSES`) through onnxruntime or ncnn. The viewer uses it only for the subject selection (T): it offers numbered candidates on the frame at the T press, the Detector Tracker follows the subject through the burst, and `subject.segment_box` cuts out the subject's mask on a tight crop around every tracked box for the Subject Score. It never runs in the analysis of a folder, and the stored rows carry no subject features. It is optional:
+- Without onnxruntime or without a model file, T still works: you drag a box, the Template Tracker follows it, and the frames keep the tracked box's band (no mask).
+- The viewer opens the detector session at the first T press, when its Python has ncnn or onnxruntime and a model file.
 
 **Install** onnxruntime in a virtual environment (tested: onnxruntime 1.30.0, CPU provider, Python 3.14). `launch.py` does this for you. By hand:
 ```
@@ -186,7 +185,7 @@ $R52_DATA/_venv_det/bin/python -m pip install -r requirements-viewer.txt onnxrun
 | `onnxruntime-openvino` | Intel CPU, GPU, NPU | Linux, Windows |
 | ROCm / MIGraphX builds | AMD on Linux (fragile on integrated GPUs) | Linux |
 
-Of these only the CPU provider was tested. A provider that fails to initialise falls back to CPU. The detector does not need a GPU; one helps only for large backfills.
+Of these only the CPU provider was tested. A provider that fails to initialise falls back to CPU. The detector does not need a GPU; it runs only on the frames of one burst per subject selection.
 
 **GPU backend: ncnn + Vulkan** (`field/det_backend.py`). This is the tested GPU path. It runs the same YOLO11m-seg weights through [ncnn](https://github.com/Tencent/ncnn) on any Vulkan GPU, AMD integrated GPUs included, with no ROCm or CUDA install. It needs three things:
 1. The `ncnn` pip package in the detector environment. Keep `onnxruntime` installed too: it is the fallback.
@@ -358,7 +357,7 @@ python -c "from field import boxbackend as b; print(b.describe(b.resolve('auto')
 ```
 With the library it prints, for example, `box backend: cpp (requested auto): found .../r52-sharplib/build/libsharp.so (version 3, avx512)`. `analysis-scripts/viewer/cpp_equiv.py` compares the viewer's cpp rows with the library's own measurement on the evaluation manifest.
 
-**Subject sources.** The viewer's *Camera* subject source and the Subject rating mode's features need a library build that also exports the Subject-mode calls (`sharp_subject_rgb_seeded`, `sharp_measure_mask_u8`; current `r52-sharplib` builds do, still library version 3). They run on the CPU and need neither a GPU nor onnxruntime. With an older build, the `cpp` backend works as before and the page greys out Camera and Hybrid with the reason. Check:
+**Subject-mode measurement.** The Subject Score of a selected subject (T) and the library view of its mask need a library build that also exports the Subject-mode calls (`sharp_subject_rgb`, `sharp_measure_mask_u8`, `sharp_measure_mask_debug_u8`, `sharp_measure_mask_ex_u8`; current `r52-sharplib` builds do, still library version 3). The Template Tracker uses `sharp_subject_rgb` for the mask that weights its template. They run on the CPU and need neither a GPU nor onnxruntime. With an older build, the `cpp` backend works as before, and a selected subject keeps the tracked box's band. Check:
 ```
 python -c "from field import subject_cpu as s; print(s.available(), s.library_status())"
 ```

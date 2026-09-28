@@ -98,8 +98,8 @@ REFINE_GROW = 0.15         # segmentation: second pass on the picked bird grown 
 MODEL_V = 's2' if CLASSES != (BIRD,) else 's1'   # bump when the search or the detector changes
 
 # models that need no version tag: the default and fast mode's own CPU model (af_field.FAST_CPU_MODEL); any
-# other R52_SUBJECT_MODEL file (the viewer's Detector model setting) gives the YOLO and Hybrid features and the
-# parts their own version, so rows of another model are found again, never mixed
+# other R52_SUBJECT_MODEL file (the viewer's Detector model setting) gives the subject features and the
+# masks their own version, so rows of another model are found again, never mixed
 UNTAGGED_MODELS = ('yolo11m-seg.onnx', 'yolo11m-seg_int8_mmx.onnx')
 
 
@@ -195,6 +195,17 @@ def session():
 
 def available():
     return session() is not None
+
+
+def installed():
+    """a model file and a backend are there (no session opened): onnxruntime or ncnn imports, the model file exists,
+    and R52_SUBJECT is not 0. The cheap check the viewer makes at the start; session() may still fail."""
+    if os.environ.get('R52_SUBJECT', '1') == '0' or _model_path() is None:
+        return False
+    if _sess is not None:
+        return True
+    import importlib.util as iu
+    return any(iu.find_spec(m) is not None for m in ('onnxruntime', 'ncnn'))
 
 
 def _motion(box, prev_box, frozen=False):
@@ -351,6 +362,29 @@ def _iou(a, b):
     ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0])) * max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
     u = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - ix
     return ix / u if u > 0 else 0.0
+
+
+SEG_GROW = 0.25            # segment_box: crop the tracked box grown by this share per side (a tracker box is loose)
+SEG_IOU = 0.30             # segment_box: least overlap of the picked detection with the tracked box
+
+
+def segment_box(jpg, box, W, H):
+    """the subject inside a tracked box: the model's best detection on a tight crop around the box (as the refine
+    pass of find_subject) -> dict(box, conf, cls, mask) or None (no session, no overlapping detection). The pick
+    is the detection with the most overlap with the box (at least SEG_IOU), the more confident one on a tie; mask
+    is None with a detection-only model."""
+    if session() is None or box is None:
+        return None
+    x0, y0, x1, y1 = box
+    g = SEG_GROW * max(x1 - x0, y1 - y0)
+    R = (int(max(0, x0 - g)), int(max(0, y0 - g)), int(min(W, x1 + g)), int(min(H, y1 + g)))
+    if R[2] - R[0] < 32 or R[3] - R[1] < 32:
+        return None
+    dets = [d for d in _run_region(jpg, R, REFINE_LONG) if _iou(d['box'], box) >= SEG_IOU]
+    if not dets:
+        return None
+    r = max(dets, key=lambda d: (round(_iou(d['box'], box), 2), d['conf']))
+    return dict(box=tuple(int(round(v)) for v in r['box']), conf=float(r['conf']), cls=r.get('cls'), mask=r['mask'])
 
 
 def find_subject(jpg, box, prev_box, W, H, frozen=False, return_all=False):

@@ -94,28 +94,6 @@ for this project. It reads the output of an exported model; it does not
 contain Ultralytics code.
 
 
-Pose models of the subject-parts stage
-======================================
-
-The optional subject-parts stage (field/parts.py) runs two pose models. Neither
-is part of this repository; launch.py --get-models and tools/parts_models.py
-download them into the models folder.
-
-- yolo11s-pose.onnx (people) is exported from the Ultralytics YOLO11s-pose
-  weights, under the same terms as the YOLO11 weights above (AGPL-3.0 or an
-  Ultralytics enterprise license). tools/parts_models.py imports ultralytics
-  for the export; the section above applies to it in the same way.
-- rtmpose-m_ap10k.onnx (animals) is the RTMPose-m model trained on AP-10K,
-  published by OpenMMLab in the MMPose project. The MMPose code is licensed
-  under the Apache License 2.0. The AP-10K annotations are listed as CC BY 4.0
-  on the AP-10K GitHub page and as for non-commercial use in the MMPose
-  documentation. r52 is a non-commercial project; if you use these weights in a
-  commercial product, check the AP-10K terms first.
-
-The pre- and post-processing in field/parts.py (crops, letterboxing, SimCC
-and keypoint decoding, part boxes) is original code written for this project.
-
-
 NanoTrack models of the Nano Tracker
 ====================================
 

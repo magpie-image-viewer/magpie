@@ -45,7 +45,6 @@ select { background: var(--panel2); border: 1px solid var(--edge); border-radius
   background: linear-gradient(90deg, rgb(40,70,220), rgb(0,190,230), rgb(40,200,60), rgb(250,220,30), rgb(230,40,30)); }
 .pbar { flex: 0 0 120px; height: 8px; background: var(--panel2); border-radius: 4px; overflow: hidden; display: none; }
 .pbar > div { height: 100%; width: 0; background: var(--sel); transition: width .3s; }
-#dprogress > div { background: #a3d65c; }
 #main { display: grid; grid-template-columns: 330px 5px 1fr; min-height: 0; }
 #left { display: grid; grid-template-rows: minmax(120px, 34%) 5px auto 1fr; grid-template-columns: minmax(0, 1fr); min-height: 0; min-width: 0; background: var(--panel); }
 #treewrap { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
@@ -371,12 +370,9 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <button id="t-fmap" title="Focus map (G): the sharpness library's p of every 512 px chunk of the whole frame, over the image (red soft, green sharp; white frame: the sharpest chunk). Computed on demand, display only; it shows where the frame is sharp, so leave it off while rating blind.">Focus map</button>
     <span class="sep"></span>
     <span class="seg"><span class="lbl">Rating</span><button id="t-mbox" title="AF-box mode (M): is the subject sharp inside the camera's AF box? (the shipped rating)">AF box</button><button id="t-msub" title="Subject mode (M): all of the subject, wherever the AF box is, without the tiles something else crosses (catches frames the AF box lags behind)">Subject</button></span>
-    <span class="seg"><span class="lbl">Source</span><button id="t-src-camera">Camera</button><button id="t-src-yolo">YOLO</button><button id="t-src-hybrid">Hybrid</button></span>
     <span class="sep"></span>
     <div id="progress" class="pbar" title="Pass 1: AF box, burst and box-only focus band for every frame"><div></div></div>
     <span id="ptext" class="note"></span>
-    <div id="dprogress" class="pbar" title="Pass 2: the subject sources (Camera on the CPU, then YOLO + Hybrid with the detector) find the subject of each frame, from the frame you are looking at forward"><div></div></div>
-    <span id="dtext" class="note"></span>
     <div id="bprogress" class="pbar" title="The box backend changed: cached frames of the other backend are analysed again in the background"><div></div></div>
     <span id="btext" class="note"></span>
     <span style="flex:1"></span>
@@ -438,7 +434,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>V</td><td>open the viewer with the library view (what the sharpness library measured in the AF box)</td></tr>
     <tr class="rt"><td>Delete</td><td>clear your rating (grade, tags and in-focus point)</td></tr>
     <tr><td>H</td><td>hide / show the focus bands (rate blind; band and best-of-burst filters are disabled while hidden)</td></tr>
-    <tr><td>M / S</td><td>rating mode AF box / Subject (zoom and follow go to the AF box / the subject); cycle the subject source Camera → YOLO → Hybrid (greyed: not available here)</td></tr>
+    <tr><td>M</td><td>rating mode AF box / Subject (zoom and follow go to the AF box / the subject)</td></tr>
     <tr><td>B / Shift+B</td><td>next / previous best-of-burst frame</td></tr>
     <tr><td>click burst header</td><td>jump to its best frame (its first frame while the scores are hidden)</td></tr>
     <tr><td>C C</td><td>copy the frame into the last used folder (both views; the second C within half a second)</td></tr>
@@ -456,11 +452,10 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>R / Shift+R</td><td>blur-scale panel; use this frame as the blur reference</td></tr>
     <tr><td>V</td><td>library view: the crop the library analysed, its layers (including the Defocus layer: blur per cell, blue sharp, red blurred, clear: no evidence; hover for px and mm) and why it scored as it did</td></tr>
     <tr><td>H</td><td>hide / show the focus bands</td></tr>
-    <tr><td>T / Shift+T</td><td>burst tracker: mark the subject (drag a box or click a numbered candidate) and follow it through the burst, with the sharpness of the tracked box on every frame / clear the track. Display only</td></tr>
+    <tr><td>T / Shift+T</td><td>select the subject (drag a box or click a numbered candidate): it is followed through the burst and rated, and the burst's bands, P(sharp), ranking and best frame come from it at once / clear the selected subject</td></tr>
     <tr><td>K</td><td>burst tracker to use: automatic (Detector Tracker with neural networks on, else Template Tracker) → Detector Tracker → Template Tracker → Nano Tracker (→ Crawl Tracker, parked: only with the Crawl Tracker option under Experimental in the settings)</td></tr>
-    <tr><td>U / Shift+U</td><td>apply the burst track to its burst: the burst's bands, P(sharp) and best-of-burst ranking come from the tracked subject instead of the AF box (marked T; the stored results stay as they are) / undo it for the frame's burst</td></tr>
     <tr><td>G</td><td>focus map: the library's p of every 512 px chunk of the whole frame (red soft, green sharp; white frame: the sharpest chunk). Takes about 0.3 s per frame with the library</td></tr>
-    <tr><td>M / S</td><td>rating mode; subject source (outline in orange / cyan / green; in Subject mode the rejected tiles hatched red)</td></tr>
+    <tr><td>M</td><td>rating mode (in Subject mode the rejected tiles hatched red)</td></tr>
     <tr><td>click</td><td>punch in to 100 % at the click point; click again to fit</td></tr>
     <tr><td>wheel, drag</td><td>zoom around the cursor, pan</td></tr>
     <tr><td>F</td><td>100 % on the followed target (AF box, subject or tracked subject; L)</td></tr>
@@ -478,11 +473,10 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
   sharp (p ≥ 0.8, ~89 % of these you rated sharp), likely (≥ 0.5), unsure (≥ 0.2), soft; "no edge" = nothing in the box has crisp edges;
   "wrong part" = missed focus target: something in the box is crisp (grass, leaf) but the subject's outline is soft.
   No burst reference, so single frames compare. Motion blur is not separated.
-  Pass 2 finds the subject with three sources: Camera (a CPU finder grown from the AF box, any subject), YOLO (the detector's mask; the camera's subject types: people, animals, vehicles) and Hybrid (the YOLO mask cleaned by the finder).</p>
-  <p class="note">Rating mode (M): <b>AF box</b> rates the subject inside the camera's box (AF box + YOLO is the shipped rating: 83 % agree with your blind ratings on the 249 rated park1 frames);
-  <b>Subject</b> rates all of the subject wherever the box is, so a frame whose box lagged behind can still pass; tiles where something else (a twig, a leaf, a blade) crosses the subject are left out and hatched red
-  (Hybrid 81 %, Camera 79 %, YOLO 76 % agreement on the same frames, cross-validated; at least one source recovers 5 of the 8 lagged-box frames you rated sharp). Source (S): Camera, YOLO, Hybrid;
-  AF-box agreement 78 % Camera, 80 % Hybrid (cross-validated). Bands in Subject mode: sharp / likely / unsure / soft, "no edge" (no measurable tile, or every tile rejected), "no subject" (the source found none).</p>
+  Nothing finds the subject until you ask: press T, select the subject (click a candidate or drag a box) and the neural network follows it through its burst and rates it (bands, p, rank and best frame of that burst come from the subject; Shift+T clears it).</p>
+  <p class="note">Rating mode (M): <b>AF box</b> rates the subject inside the camera's box;
+  <b>Subject</b> rates all of the subject wherever the box is, so a frame whose box lagged behind can still pass. It needs a selected subject (T); tiles where something else (a twig, a leaf, a blade) crosses the subject are left out and hatched red.
+  Bands in Subject mode: sharp / likely / unsure / soft, "no edge" (no measurable tile, or every tile rejected), "no subject" (none selected, or out of frame in this frame).</p>
   <p class="note rt">Your ratings (scale v2) grade the size of the blur at 100 %: Sharp ≤ 1.5 px, Slight 1.5–3 px, Soft 3–6 px, Very soft &gt; 6 px
   (blur disc diameter, default limits; the blur-scale panel, R, shows each grade on a sharp frame of the shoot and the focus miss it means).
   Tags 5–7 combine with a grade, which then means: no tag, the subject in the AF box; Motion, the size of the motion blur;
@@ -500,14 +494,9 @@ const VSHORT = { sharp: 'sharp', likely: 'likely', unsure: 'unsure', soft: 'soft
 // every frame's nine bands, bands[mode.source] = [p, band, rank, n_ranked] (the page uses the box and sub keys), and every burst's counts per key; the
 // page projects the chosen key into the frame's band / fa_p / rank / n_ranked (the originals, AF box + YOLO,
 // stay in _o), so filters, badges, best-of-burst and the panels follow the switch without a reload
-const SRCS = ['camera', 'yolo', 'hybrid'];
-const SRC_NAME = { camera: 'Camera', yolo: 'YOLO', hybrid: 'Hybrid' };
-const SRC_COL = { camera: '#ff9f1a', yolo: '#00e5ff', hybrid: '#7cfc00' };
-const SRC_DESC = {
-  camera: 'Camera (Region Crawler): the subject the CPU finder grows from the camera\'s AF box (no detector needed; any subject)',
-  yolo: 'YOLO (Subject Detector): the subject detector\'s mask (the shipped source; people, animals and vehicles, the subject types of the camera)',
-  hybrid: 'Hybrid (Guided Crawler): the detector\'s mask cleaned by the CPU finder seeded from its core',
-};
+const SRCS = ['yolo'];
+const SRC_NAME = { yolo: 'Subject' };
+const SRC_COL = { yolo: '#00e5ff' };
 // the user's own ratings, scale v2 (field/blurscale.py): one optional grade of the blur size at 100 % (keys 1-4;
 // the blur-scale panel, R, shows what each grade looks like) plus any set of situation tags (keys 5-7 toggle
 // them), and an optional focus point (Shift+click or Alt+click in the viewer) on the part that is in focus.
@@ -537,12 +526,9 @@ const S = {
   // mark, the viewer's frame line; afs: the AF box line, dashed or solid, and its opacity
   ov: { box: true, pts: true, lab: true, outline: true, parts: true, hatch: true, mark: true, hud: true }, mode: 'browse', poll: null,
   afs: { dash: true, alpha: 0.6 },
-  // the experimental subject-parts stage (server, POST /api/parts): switched on, can run here, why not
-  parts: { on: false, can: false, why: '' }, holdPoll: 0,
+  holdPoll: 0,
   // the experimental occluder tile rejection of the Subject mode (server, POST /api/occluder); off: no hatching
   occ: { on: false },
-  // the Defocus Cue of the Camera finder (server, POST /api/defocus_cue): the setting, in use, why not
-  dfx: { on: false, live: false, why: '' },
   nn: { on: true, setting: true, forced: '', state: '', loaded: false },
   // the experimental denoised RAW panel of the library view (display only, kept in this browser)
   dn: !!store0('denoise', false),
@@ -550,7 +536,7 @@ const S = {
   xshow: !!store0('xshow', false), xcrawl: !!store0('xcrawl', false),
   // rating mode: 'box' (AF box) or 'sub' (Subject); a stored 'mix' (the retired AF+Subject mode) reads as 'box'
   rmode: store0('rmode', 'box') === 'sub' ? 'sub' : 'box',
-  srcPref: SRCS.includes(store0('src', 'yolo')) ? store0('src', 'yolo') : 'yolo', src: 'yolo', srcs: {},
+  src: 'yolo',
 };
 function store0(k, d) { try { const v = localStorage.getItem('afv.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
 const store = {
@@ -651,23 +637,16 @@ function starOf(fr) {
 }
 async function getJSON(u) { const r = await fetch(u); if (!r.ok) throw new Error(await r.text()); return r.json(); }
 
-// ---------- rating mode and subject source ----------
+// ---------- rating mode ----------
 // the server also sends the combined AF+Subject bands (mix.<source>, field/cppmodel.py combine); the page no
 // longer offers that mode, so they stay unused here
 const modeKey = () => ({ box: 'box.', sub: 'sub.' })[S.rmode] + S.src;
 const bandKey = f => modeKey();
-const PART_NAME = { eye: 'eye', eye2: 'eye', head: 'head', upper: 'upper body', body: 'body' };
-const partBand = p => p >= 0.8 ? 'sharp' : p >= 0.5 ? 'likely' : p >= 0.2 ? 'unsure' : 'soft';
 const shippedKey = f => bandKey(f) === 'box.yolo';
 const MODE_NAME = { box: 'AF box', sub: 'Subject' };
-const modeName = () => MODE_NAME[S.rmode] + ' · ' + SRC_NAME[S.src];
-// a source is greyed out when it does not run in this viewer and has no stored results for the folder; one that
-// does not run but has stored results (a detector journal from another session) stays selectable
-function srcOff(x) { const s = S.srcs && S.srcs[x]; return !!(s && s.state === 'off' && !(s.done > 0)); }
-// the source in use: the remembered one, or the first that runs in this viewer
-function pickSrc() { S.src = !srcOff(S.srcPref) ? S.srcPref : ['yolo', 'camera', 'hybrid'].find(x => !srcOff(x)) || S.srcPref; }
-// an applied burst track (U, POST /api/track/apply, GET /api/tracked): the burst's bands, P(sharp) and ranking
-// from the tracked subject replace the projected key's in every mode, until Shift+U; f._trk marks such a frame
+const modeName = () => MODE_NAME[S.rmode];
+// an applied burst track (T, POST /api/track applies it, GET /api/tracked): the burst's bands, P(sharp) and ranking
+// from the tracked subject replace the projected key's in every mode, until Shift+T; f._trk marks such a frame
 const TA = { dir: '', b: {} };
 const taBurst = b => TA.dir === S.dir && b !== undefined && b !== null ? TA.b[String(b)] || null : null;
 const taOf = f => { const o = f && taBurst(f.burst); return o && o.frames ? o.frames[f.file] || null : null; };
@@ -693,52 +672,17 @@ function projectBurst(b) {
   if (t) Object.assign(b, { best: t.best, band_sharp: t.sharp, band_likely: t.likely, band_wrong: t.wrong });
 }
 function projectAll() { for (const f of S.frames.values()) projectFrame(f); for (const b of S.bursts.values()) projectBurst(b); }
-function srcTip(x) {
-  const s = (S.srcs && S.srcs[x]) || {};
-  if (s.state === 'off' && !(s.done > 0)) return `${SRC_NAME[x]} is not available in this viewer: ${s.reason || 'not running'}`;
-  let t = SRC_DESC[x];
-  if (s.state === 'off') t += `. It does not run in this viewer (${s.reason || 'not running'}); stored results cover ${s.done} of ${s.total} frames`;
-  if (s.state === 'running' || s.state === 'waiting')
-    t += `. Still running: ${s.done ?? 0} of ${s.total ?? '?'} frames so far; frames it has not reached show no data (Subject) or the box-only band (AF box)`;
-  return t + ' (S cycles the sources)';
-}
 function modeUI() {
   for (const m of ['box', 'sub']) $('#t-m' + m).classList.toggle('on', S.rmode === m);
-  for (const x of SRCS) {
-    const b = $('#t-src-' + x), s = (S.srcs && S.srcs[x]) || {};
-    b.classList.toggle('on', S.src === x);
-    b.classList.toggle('na', srcOff(x));
-    b.classList.toggle('part', s.state === 'running' || s.state === 'waiting' || (s.state === 'off' && s.done > 0 && s.done < s.total));
-    b.setAttribute('aria-disabled', srcOff(x) ? 'true' : 'false');
-    b.title = srcTip(x);
-  }
 }
-// the server's per-source states (/api/folder, /api/status): a source that stops or starts running can change
-// the source in use
-function setSources(srcs) {
-  S.srcs = srcs || {};
-  const old = S.src;
-  pickSrc();
-  modeUI();
-  return old !== S.src;
-}
-function setRating(m, src) {
-  if (src && srcOff(src)) return toast(srcTip(src), true);
+function setRating(m) {
   if (m) { S.rmode = m; store.set('rmode', m); V.ft = ''; store.set('ftarget', ''); }
-  if (src) { S.srcPref = src; store.set('src', src); }
-  pickSrc();
   modeUI();
   projectAll();
   buildView(S.view[S.sel]?.file);
   if (S.mode === 'view') { if (V.view) V.view.anchor = null; followTarget(curFrame()); afPanel(curFrame()); render(); drawStrip(); lvUpdate(); }
   toast(`Rating: ${modeName()}`);
 }
-function cycleSrc() {
-  const on = SRCS.filter(x => !srcOff(x));
-  if (on.length < 2) return toast(on.length ? `Only ${SRC_NAME[on[0]]} runs in this viewer: ${SRCS.filter(srcOff).map(srcTip).join('; ')}` : 'No subject source runs in this viewer', true);
-  setRating(null, on[(on.indexOf(S.src) + 1) % on.length]);
-}
-
 // ---------- tree ----------
 // the server scans the tree breadth-first under a time budget (a root can hold a huge tree):
 // rows with n == null were not scanned and rows with more == true list only part of their subfolders; they
@@ -877,8 +821,8 @@ async function openDir(d, selFile) {
 // fetches the frames that changed since its revision (at most every 2 s), so analysed frames are usable at once.
 // a change of the box backend adds a background re-analysis of the cached frames of the other backend (st.box)
 const reboxing = st => !!(st.box && st.box.state === 'running');
-// holdPoll: after the subject-parts switch the server re-scores the folder; keep polling until the new rev arrives
-const busy = st => st.state === 'running' || (st.det && (st.det.state === 'running' || st.det.state === 'waiting')) || reboxing(st) || st.rev !== S.rev || Date.now() < S.holdPoll;
+// holdPoll: after a setting that re-scores the folder, keep polling until the new rev arrives
+const busy = st => st.state === 'running' || reboxing(st) || st.rev !== S.rev || Date.now() < S.holdPoll;
 function pollDir(d) {
   clearTimeout(S.poll);
   S.poll = setTimeout(async () => {
@@ -887,10 +831,9 @@ function pollDir(d) {
     try { st = await getJSON('/api/status?d=' + encodeURIComponent(d)); } catch (e) { return pollDir(d); }
     if (S.dir !== d) return;
     S.state = st.state; S.det = st.det;
-    if (setSources(st.sources)) setRating();
-    setParts(st.parts); setOcc(st.occ); setDfx(st.dfx); setNN(st.nn);
+    setOcc(st.occ); setNN(st.nn);
     progress(st);
-    const settled = st.state !== 'running' && !(st.det && st.det.state === 'running') && !reboxing(st);
+    const settled = st.state !== 'running' && !reboxing(st);
     if (st.rev !== S.rev && (settled || Date.now() - S.tDelta >= 2000)) {
       S.tDelta = Date.now();
       try {
@@ -916,37 +859,14 @@ function progress(st) {
       b.backend ? `Box features: ${b.backend} backend (requested: ${b.requested || '?'}). ${b.reason || ''}` +
         (st.gate && st.gate.lines ? `\nNoise Gate (RAW Detail features of the Fusion Score):\n${st.gate.lines.join('\n')}` : '') : '');
   const d = st.det || {};
-  // detector off: the text once Camera (which runs without it) is through, or when no source runs at all
-  if (d.state === 'off' || (d.reason && d.state === 'done')) {
-    if (d.reason === 'disabled')
-      bar($('#dprogress'), $('#dtext'), false, 0, 'detector off',
-        'The subject detector is turned off (--detector off, R52_DETECTOR=off or R52_SUBJECT=0): YOLO and Hybrid do not run, and the YOLO AF-box band is box-only. The Camera source runs on the CPU without the detector (S switches to it).');
-    else if (d.reason === 'nn')
-      bar($('#dprogress'), $('#dtext'), false, 0, 'neural networks off',
-        'Neural networks are switched off in the settings: no model is loaded, YOLO, Hybrid and the subject parts do not run and their stored results are hidden, and the YOLO AF-box band is box-only. The Camera source runs on the CPU without them (S switches to it).');
-    else if (d.reason === 'starting')
-      bar($('#dprogress'), $('#dtext'), false, 0, 'detector starting',
-        'Neural networks were switched on: the subject detector is being loaded, then the detector pass resumes where results are missing.');
-    else if (d.reason === 'nojobs')
-      bar($('#dprogress'), $('#dtext'), false, 0, 'detector pass off',
-        'The detector pass is off (--det-jobs 0): frames the detector already reached keep their YOLO and Hybrid results, the others are box-only. The Camera source runs on the CPU without the detector.');
-    else
-      bar($('#dprogress'), $('#dtext'), false, 0, 'detector not available',
-        'The subject detector is not running: YOLO and Hybrid are not available, and the YOLO AF-box band is box-only. The Camera source runs on the CPU without the detector. For YOLO and Hybrid, start the viewer with the Python venv that has ncnn or onnxruntime (docs/INSTALL.md).');
-    return vprog();
-  }
-  const run = d.state === 'running' && d.total > 0;
-  const eta = fin(d.eta) && d.eta > 0 ? ` · ~${d.eta < 90 ? Math.max(1, Math.round(d.eta)) + ' s' : Math.round(d.eta / 60) + ' min'}` : '';
-  const lab = d.label || 'detector', ss = st.sources || {};
-  const per = SRCS.map(x => { const s = ss[x] || {}; return `${SRC_NAME[x]}: ${s.state === 'off' ? 'off (' + (s.reason || 'not running') + ')' : `${s.state || '?'} ${s.done ?? 0}/${s.total ?? 0}${s.err ? `, ${s.err} errors` : ''}`}`; }).join('\n');
-  bar($('#dprogress'), $('#dtext'), run, d.done / Math.max(1, d.total),
-      run ? `${lab} ${d.done}/${d.total}${eta}` : d.state === 'waiting' && st.state === 'running' ? 'subjects after pass 1' : '',
-      `Subject sources (detector: ${d.reason === 'disabled' ? 'off' : (d.mode || '?') + ' mode'}${d.backend ? ', ' + d.backend : ''})${d.err ? `, ${d.err} errors` : ''}\n${per}`);
+  $('#ptext').title = d.reason === 'disabled' ? 'The subject detector is turned off (--detector off, R52_DETECTOR=off or R52_SUBJECT=0): T selects a subject by dragging a box and follows it with the Template Tracker (a box only, no mask).'
+    : d.reason === 'nn' ? 'Neural networks are switched off in the settings: T selects a subject by dragging a box and follows it with the Template Tracker (a box only, no mask).'
+    : d.reason ? 'The subject detector is not available (needs onnxruntime or ncnn and a model, docs/getting-started/DETECTOR.md): T selects a subject by dragging a box and follows it with the Template Tracker (a box only, no mask).' : '';
   vprog();
 }
 function vprog() {
   // the toolbar is hidden in the viewer: repeat the running passes under the HUD
-  const t = [$('#ptext').textContent, $('#dprogress').style.display === 'block' ? $('#dtext').textContent : '',
+  const t = [$('#ptext').textContent,
     $('#bprogress').style.display === 'block' ? $('#btext').textContent : ''].filter(Boolean).join(' · ');
   const e = $('#vprog'); e.textContent = t; e.style.display = t ? 'block' : 'none';
 }
@@ -960,8 +880,7 @@ function rebuildList() {
 }
 function applyFolder(r, selFile) {
   S.state = r.state; S.det = r.det; S.rev = r.rev || 0;
-  setSources(r.sources);
-  setParts(r.parts); setOcc(r.occ); setDfx(r.dfx); setNN(r.nn);
+  setOcc(r.occ); setNN(r.nn);
   progress(r);
   for (const f of r.frames) S.frames.set(f.file, f);
   for (const b of r.bursts) S.bursts.set(b.burst, b);
@@ -978,7 +897,6 @@ function applyDelta(r) {
   S.bursts = new Map(r.bursts.map(b => [b.burst, b]));
   if (r.order) S.order = r.order;
   S.rev = r.rev; S.state = r.state; S.det = r.det;
-  if (setSources(r.sources)) for (const f of S.frames.values()) changed.add(f.file);
   projectAll();
   const selFile = S.view[S.sel]?.file, oldSel = S.sel;
   const stripOff = S.mode === 'view' && S.sel >= 0 && S.sel < FS.xs.length ? FS.xs[S.sel] - FS.scroll : null;
@@ -1181,7 +1099,7 @@ function cellHTML(fr, k) {
   const col = sc && f.band ? VCOL[f.band] : '#ffffff';
   if (S.ov.box && box) over += place(box, 'box', col);
   if (S.ov.pts) for (const p of pts) over += place(p, 'pt', '#ffffff');
-  const badge = sc && VSHORT[f.band] ? `<div class="badge" style="color:${VCOL[f.band]}" title="p_sharp ${fmt(f.fa_p, 2)}${f._trk ? ' · from the applied burst track (Shift+U undoes)' : ''}">${VSHORT[f.band]}${f._trk ? ' <span style="color:' + TK_COL + '">T</span>' : ''}</div>` : '';
+  const badge = sc && VSHORT[f.band] ? `<div class="badge" style="color:${VCOL[f.band]}" title="p_sharp ${fmt(f.fa_p, 2)}${f._trk ? ' · from the selected subject (Shift+T clears)' : ''}">${VSHORT[f.band]}${f._trk ? ' <span style="color:' + TK_COL + '">T</span>' : ''}</div>` : '';
   const mr = myRate(f), ro = rateOf(f), ur = mr ? `<div class="ur rc" title="your rating: ${esc(ro.label)}">${ro.html}</div>` : '';
   const star = starOf(f) ? `<div class="star">${starOf(f)}</div>` : '';
   const fz = f.frozen === 1 ? '<div class="fz">frozen</div>' : f.error ? `<div class="fz" title="${esc(f.note || f.error)}">${f.hdr ? 'HDR' : f.note ? 'n/a' : 'error'}</div>` : '';
@@ -1246,22 +1164,9 @@ function select(k, scroll) {
   el?.classList.add('sel');
   if (scroll && el) el.scrollIntoView({ block: 'nearest' });
   history.replaceState(null, '', '#d=' + encodeURIComponent(S.dir) + '&f=' + encodeURIComponent(S.view[k].file));
-  postCursor();
   drawPreview();
   updateStatus();
   if (S.mode === 'view') showFrame();
-}
-// the detector pass continues from the frame the user looks at: report it (trailing, at most every 400 ms)
-let curTm = 0, curSent = '';
-function postCursor() {
-  clearTimeout(curTm);
-  curTm = setTimeout(() => {
-    const f = S.view[S.sel]?.file, d = S.det && S.det.state;
-    if (!f || !(d === 'running' || d === 'waiting') || S.dir + '/' + f === curSent) return;
-    curSent = S.dir + '/' + f;
-    fetch('/api/cursor', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ d: S.dir, file: f }) }).catch(() => {});
-  }, 400);
 }
 function cols() {
   const cells = [...document.querySelectorAll('#grid .cell')];
@@ -1309,12 +1214,12 @@ function rotBox(b, W, H, r) {
   const p = rotPt(b[0], b[1], W, H, r), q = rotPt(b[2], b[3], W, H, r);
   return [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])];
 }
-// every computed subject source of a frame (GET /api/subject: mask outline, subject box, confidence, Subject
-// zone), fetched once per frame and dropped when the frame's analysis changes (applyDelta)
+// the selected subject of a frame (GET /api/subject: mask outline, subject box, confidence), fetched once per frame
+// and dropped when the frame's analysis changes (applyDelta) or the selection changes (taRefresh)
 const SJ = new Map();
 function subjOf(fr) { const d = fr && fr.file ? SJ.get(S.dir + '/' + fr.file) : null; return d?.sources?.[S.src] || null; }
 function subjFetch(fr) {
-  if (!fr || !fr.file || fr.af_mode !== 'single' || !(fr.sources || []).length) return;
+  if (!fr || !fr.file || !taOf(fr)) return;
   const k = S.dir + '/' + fr.file, file = fr.file;
   if (SJ.has(k)) return;
   SJ.set(k, null);
@@ -1383,7 +1288,7 @@ function drawFrame(cv, bmp, fr, view, opts = {}) {
       ctx.strokeRect(tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z);
     }
   }
-  // the subject of the active source: its mask outline (Camera orange, YOLO cyan, Hybrid green), else its subject
+  // the selected subject: its mask outline, else its subject
   // box dashed; in Subject mode also the rejected tiles, hatched, and the band under the subject
   const so = sc ? subjOf(fr) : null, scol = SRC_COL[S.src];
   const sb = !S.ov.outline ? null : so ? so.box : sc && S.src === 'yolo' ? parseBoxes(fr.subj_box)[0] : null;
@@ -1401,31 +1306,7 @@ function drawFrame(cv, bmp, fr, view, opts = {}) {
     ctx.strokeRect(tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z);
     ctx.setLineDash([]);
   }
-  // the subject's parts (field/parts.py; the body is the subject itself): eye, second eye, head, upper body,
-  // coloured by each part's p; the highest-priority part measured (eye, head, upper body: the camera's order) is
-  // thicker and labelled
-  if (sc && S.ov.parts) {
-    const dec = ['eye', 'head', 'upper'].find(L => parseBoxes(fr['pt_' + L + '_box'])[0]?.length >= 4 && fin(fr['pt_' + L + '_p'])) || '';
-    for (const [L, pk] of [['upper', 'pt_upper_p'], ['head', 'pt_head_p'], ['eye2', 'pt_eye2_p'], ['eye', 'pt_eye_p']]) {
-      const b = parseBoxes(fr['pt_' + L + '_box'])[0];
-      if (!b || b.length < 4 || !fin(fr[pk])) continue;
-      const q = rotBox(b, W, H, r), x0 = tx(q[0]), y0 = ty(q[1]), w = (q[2] - q[0]) * view.z, h = (q[3] - q[1]) * view.z;
-      const col = VCOL[partBand(fr[pk])], d = L === dec;
-      ctx.lineWidth = d ? lw : Math.max(1, dpr); ctx.strokeStyle = col; ctx.globalAlpha = d ? 1 : 0.8;
-      ctx.setLineDash(L === 'eye2' ? [3 * dpr, 3 * dpr] : []);
-      ctx.strokeRect(x0, y0, w, h);
-      ctx.setLineDash([]); ctx.globalAlpha = 1;
-      if (d && S.ov.lab && opts.labels !== false) {
-        const t = `${PART_NAME[L].toUpperCase()}  ${fmt(fr[pk], 2)}`;
-        ctx.font = `600 ${10 * dpr}px Segoe UI, Tahoma, sans-serif`;
-        const tw = ctx.measureText(t).width + 6 * dpr, th = 14 * dpr, lx = Math.min(Math.max(0, x0), cw - tw);
-        const ly = y0 - th - 2 * dpr < 0 ? y0 + h + 2 * dpr : y0 - th - 2 * dpr;
-        ctx.fillStyle = 'rgba(0,0,0,.72)'; ctx.fillRect(lx, ly, tw, th);
-        ctx.fillStyle = col; ctx.fillText(t, lx + 3 * dpr, ly + 11 * dpr);
-      }
-    }
-  }
-  const sub = S.rmode === 'sub';
+  const sub = S.rmode === 'sub' || (!!fr._trk && !!so);   // a selected subject sets the frame's band in every mode
   // Subject mode rates every tile of the subject; the tiles it rejected because something else (a twig, a leaf,
   // a blade) crosses the subject there are hatched, and the band is written under the subject
   if (so && sub) {
@@ -1573,31 +1454,28 @@ function scoreBlock(fr, big) {
   const rb = fr.file ? rateBar(fr) : '';
   if (!S.frames.has(fr.file)) return `<p class="note">${S.state === 'running' ? 'Not analysed yet: the analysis is running.' : 'No analysis data.'}</p>${rb}`;
   if (!scoresOn()) return `<div class="note">Focus bands hidden (H or toolbar → Scores)${RT.on ? ': your ratings are recorded as blind' : ''}.</div>${rb}`;
-  const v = bandOf(fr), sub = bandKey(fr).startsWith('sub.'), has = (fr.sources || []).includes(S.src);
+  const v = bandOf(fr), sub = bandKey(fr).startsWith('sub.');
   const ta = fr._trk ? taBurst(fr.burst) : null;
-  const how = ta ? `<span class="note" style="color:${TK_COL}" title="The applied burst track replaces this burst's bands in every mode (Shift+U undoes)">tracked · ${esc(TK_NAME[ta.tracker] || ta.tracker)}</span>`
-    : `<span class="note" title="Rating mode and subject source (M, S)">${esc(modeName())}</span>`;
+  const how = ta ? `<span class="note" style="color:${TK_COL}" title="The selected subject replaces this burst's bands in every mode (Shift+T clears)">tracked · ${esc(TK_NAME[ta.tracker] || ta.tracker)}</span>`
+    : `<span class="note" title="Rating mode (M)">${esc(modeName())}</span>`;
   let lines = [`<div><span class="chip" style="background:${VCOL[v]}">${esc(VNAME[v] || v)}</span> ${how}</div>`];
   if (fin(fr.fa_p)) lines.push(`<div>p<sub>sharp</sub> <b>${fmt(fr.fa_p, 2)}</b>${ta ? ' <span class="note">tracked box</span>' : mergedTag(fr)}</div>`);
   if (fin(fr.rank) && fr.n_ranked >= 2) lines.push(`<div>${starOf(fr) || '#'} rank <b>${fr.rank}</b> of ${fr.n_ranked} in burst</div>`);
   if (big && fr.bands && fr.af_mode === 'single') {   // both modes' bands of the active source, and the box offset
     const bb = fr.bands['box.' + S.src], sb = fr.bands['sub.' + S.src];
-    const off = { camera: fr.cs_off, yolo: fr.fa_s_off, hybrid: fr.hs_off }[S.src];
+    const off = fr.fa_s_off;
     const nm = v => v ? `<b style="color:${VCOL[v[1]] || '#fff'}">${esc(VSHORT[v[1]] || VNAME[v[1]] || v[1])}</b>` : '–';
     lines.push(`<div>AF box: ${nm(bb)} · Subject: ${nm(sb)}${fin(off) ? ` <span class="note">(box ${off >= 0.65 ? 'lagged: ' : ''}${fmt(off, 1)} box sizes off the subject centre)</span>` : ''}</div>`);
-    const pl = partLine(fr);
-    if (pl) lines.push(pl);
   }
   let warn = '';
   if (sub) {
-    if (v === 'nosubject') warn = `<div class="note">${esc(SRC_NAME[S.src])} found no subject near the AF box: no Subject rating.</div>`;
+    if (v === 'nosubject') warn = `<div class="note">${esc(SRC_NAME[S.src])} found no subject: no Subject rating. Press T and select one.</div>`;
     else if (v === 'noedge') warn = '<div class="note">No tile of the subject has enough crisp, coherent edges to measure, or something else crosses every tile: usually defocus, sometimes a featureless subject.</div>';
-    else if (v === 'nodata' && fr.af_mode === 'single') warn = `<div class="note">${srcOff(S.src) ? esc(srcTip(S.src)) : has ? 'No Subject-mode data for this frame.' : `${esc(SRC_NAME[S.src])} has not reached this frame yet.`}</div>`;
+    else if (v === 'nodata' && fr.af_mode === 'single') warn = '<div class="note">No Subject-mode data for this frame. Press T to select the subject of this burst.</div>';
     else if (fr.af_mode === 'multi') warn = '<div class="note">No subject box (camera lost the subject): no focus rating.</div>';
     else if (fr.af_mode === 'none') warn = `<div class="note">${esc(fr.af_note || 'No AF data: no focus rating.')}</div>`;
     else if (fin(fr.fa_p)) warn = `<div class="note">Subject mode: all of the subject, wherever the AF box is${S.occ.on ? ', without the tiles something else crosses (hatched)' : ''}.</div>`;
-  } else if (v === 'wrongpart' && S.src !== 'yolo') warn = '<div class="note">Missed focus target: the box reads crisp, but the subject near it does not.</div>';
-  else if (v === 'wrongpart') warn = fin(fr.fa_s_bbn) && fr.fa_s_bbn >= 50
+  } else if (v === 'wrongpart') warn = fin(fr.fa_s_bbn) && fr.fa_s_bbn >= 50
     ? `<div class="note">Missed focus target: the box reads crisp, but the subject near it does not (p<sub>subject</sub> ${fmt(fr.fa_p, 2)}; outline σ ${fmt(fin(fr.fa_s_bf25) ? fr.fa_s_bf25 : fr.fa_s_bb, 1, ' px')}, interior σ ${fmt(fr.fa_s_ob25, 1, ' px')}).</div>`
     : `<div class="note">Missed focus target: something in the box is crisp (often a grass blade or leaf), but the major edges are soft (blur σ ${fmt(fr.box_backend === 'cpp' ? fr.lib_ob_med : fr.fa_ob, 1, ' px')}).</div>`;
   else if (v === 'unsure' && fr.fa_s_conf === 0 && fr.fa_p >= 0.5) warn = '<div class="note">The box reads crisp, but the detector found no subject near it (hidden, out of frame or missed): capped at unsure.</div>';
@@ -1605,44 +1483,7 @@ function scoreBlock(fr, big) {
   else if (v === 'nodata' && fr.af_mode === 'single') warn = '<div class="note">Box too small, or the noise level could not be measured.</div>';
   else if (fr.af_mode === 'multi') warn = '<div class="note">No subject box (camera lost the subject): no focus rating.</div>';
   else if (fr.af_mode === 'none') warn = `<div class="note">${esc(fr.af_note || 'No AF data: no focus rating.')}</div>`;
-  if (!ta && !sub && fr.af_mode === 'single' && !has && !srcOff(S.src) && S.det && (S.det.state === 'running' || S.det.state === 'waiting'))
-    warn += `<div class="note">Provisional: box-only band, ${esc(SRC_NAME[S.src])} has not reached this frame yet.</div>`;
-  const dis = srcDisagree(fr);
-  if (dis) warn += `<div class="note">The sources disagree here (${esc(dis)}).</div>`;
   return `<div class="gauge">${gauge(fr, big ? 84 : 64)}<div class="big">${lines.join('')}</div></div>${warn}${rb}`;
-}
-// the part sharpness line (field/parts.py): each part measured, in Canon's priority order
-function partLine(fr) {
-  const got = ['eye', 'head', 'upper', 'body'].filter(L => fin(fr['pt_' + L + '_p']));
-  if (!got.length) return '';
-  const c = p => VCOL[partBand(p)];
-  return `<div title="Sharpness of the subject's parts (eye, head, upper body, body), measured on each part's region">Parts: ${got.map(L => `${PART_NAME[L]} <b style="color:${c(fr['pt_' + L + '_p'])}">${fmt(fr['pt_' + L + '_p'], 2)}</b>`).join(' · ')}</div>`;
-}
-// the nine bands of a frame ([p, band, rank, n] per mode.source); 'sharp or likely' against the rest per mode
-const passBand = b => b === 'sharp' || b === 'likely';
-function srcDisagree(fr) {
-  const B = fr && fr.bands, m = S.rmode;
-  if (!B || fr.af_mode !== 'single') return '';
-  const on = SRCS.filter(x => (fr.sources || []).includes(x) && B[m + '.' + x]);
-  if (on.length < 2) return '';
-  const ok = on.map(x => passBand(B[m + '.' + x][1]));
-  return ok.every(Boolean) || !ok.some(Boolean) ? '' : on.map(x => `${SRC_NAME[x]} ${VSHORT[B[m + '.' + x][1]] || B[m + '.' + x][1]}`).join(', ');
-}
-function srcTable(fr) {
-  const B = fr.bands || {}, cell = k => {
-    const v = B[k];
-    if (!v) return '<td>–</td>';
-    return `<td><span class="chip" style="background:${VCOL[v[1]] || '#666'}">${esc(VSHORT[v[1]] || VNAME[v[1]] || v[1])}</span>${fin(v[0]) ? ' ' + fmt(v[0], 2) : ''}</td>`;
-  };
-  const conf = { camera: fr.cs_conf, yolo: fr.fa_s_conf, hybrid: fr.hs_conf };
-  const rows = SRCS.map(x => {
-    const cur = x === S.src, got = (fr.sources || []).includes(x);
-    const st = srcOff(x) ? 'off' : got ? (fin(conf[x]) ? (conf[x] > 0 ? fmt(conf[x], 2) : 'none') : '–') : 'not yet';
-    return `<tr class="${cur ? 'cur' : ''}" title="${esc(srcTip(x))}"><td><span class="dot" style="background:${SRC_COL[x]}"></span>${SRC_NAME[x]}</td>` +
-      `${cell('box.' + x)}${cell('sub.' + x)}<td class="note">${st}</td></tr>`;
-  }).join('');
-  return '<h4>Subject sources</h4><table class="kv srct"><tr class="note"><td></td><td>AF box</td><td>Subject</td><td>found</td></tr>' + rows + '</table>' +
-    `<div class="note">In use: ${esc(modeName())} (M switches the mode, S the source). Outline: the active source's subject${S.occ.on ? '; in Subject mode the red hatching marks tiles left out because something else crosses the subject there' : ''}.${SJ.get(S.dir + '/' + fr.file)?.sources?.hybrid?.fallback ? ' Hybrid fell back to the YOLO mask on this frame.' : ''}</div>`;
 }
 function renderInfo(fr) {
   bsUpdate();
@@ -1698,7 +1539,6 @@ function afPanel(fr) {
       ['Focus speed', fin(fr.fd_vel) ? fmt(fr.fd_vel / 1000, 2, ' m/s') : undefined],
       ['Direction reversal', fr.fd_rev === 1 ? '<b>yes</b>' : 'no'],
     ]) +
-    (sc && fr.bands && fr.af_mode === 'single' ? srcTable(fr) : '') +
     (sc ? '<h4>Sharpness</h4>' + kv([
       ['Band / p_sharp', `${esc(VNAME[bandOf(fr)])} · ${fmt(fr.fa_p, 3)} (${esc(modeName())})`],
       ['Fusion Score', fin(fr.mg_p) ? `P(sharp) ${fmt(fr.mg_p, 3)} · ${fr.mg_model === 'main' ? 'JPEG + RAW' : 'JPEG only'}${fr.mg_why ? ` (${esc(fr.mg_why)})` : ''}` : (fr.mg_why ? `– (${esc(fr.mg_why)})` : undefined)],
@@ -1796,7 +1636,7 @@ function subjBox(fr) {
   return b && b.length >= 4 && b[2] > b[0] && b[3] > b[1] ? b : null;
 }
 // Follow target (L): what zoom (F, Z) and follow centre on. V.ft is 'af' (the AF box), 'subj' (the subject of the
-// active source) or 'trk' (the box of the burst tracker, T); '' follows the rating mode (M / S): AF box or subject.
+// active source) or 'trk' (the box of the burst tracker, T); '' follows the rating mode (M): AF box or subject.
 // A frame without the wanted box falls back to its AF box, ftNote says why (shown in the HUD).
 const FT_NAME = { af: 'AF box', subj: 'subject', trk: 'tracked subject' };
 const ftWant = () => V.ft || (S.rmode === 'sub' ? 'subj' : 'af');
@@ -2602,12 +2442,13 @@ function dfHud(fr) {                  // On image: the readout in the title line
   return `  ·  defocus ${DF.d.lo}–${DF.d.hi} px` + (DF.hv ? '  ·  ' + esc(dfReadout(DF.hv)).replace(/^Defocus: /, '') : '');
 }
 // ---------- burst tracker (T): follow one subject through its burst (POST /api/track), display only ----------
-// T on a frame: seed selection. The frame's subject candidates (GET /api/trackcands: the stored Camera, YOLO and
-// Hybrid subject boxes, and with neural networks on the detector's boxes) are drawn numbered; drag a box around
-// the subject or click a candidate. The server tracks forward and backward through the burst (the combined
-// tracker with neural networks on, the classic one with them off) and measures the tracked box on every frame.
-// The tracked box is drawn on each frame of the burst, its result sits next to the AF-box band. Shift+T clears.
-const TK = { sel: false, file: '', cands: null, candErr: '', drag: null, res: null, map: new Map(), dir: '', busy: false, err: '', tok: 0, box: null,
+// T on a frame: seed selection. With neural networks on, the detector runs on the frame at the T press
+// (GET /api/trackcands) and its boxes are drawn numbered; drag a box around the subject or click a candidate.
+// The server tracks forward and backward through the burst (the combined tracker with neural networks on, the
+// classic one with them off), cuts the subject's mask on every tracked box and measures the subject (the
+// Subject Score), and applies the result to the burst: bands, P(sharp), ranking, best frame and the library
+// view come from the selected subject. Shift+T undoes it. Without a network the box alone is measured.
+const TK = { mask: true, sel: false, file: '', cands: null, candErr: '', drag: null, res: null, map: new Map(), dir: '', busy: false, err: '', tok: 0, box: null,
   kind: store.get('tracker', '') };
 const TK_COL = '#ff4fd8';
 if (TK.kind === 'crawl' && !S.xcrawl) { TK.kind = ''; store.set('tracker', ''); }
@@ -2622,34 +2463,21 @@ function tkKind() {
   render();
   setRender();
 }
-async function tkApply() {
-  // U: the shown track's band overlay replaces its burst's bands (server: tracked.json; the rows stay as they are)
-  const fr = curFrame();
-  if (!TK.res || TK.dir !== S.dir || !TK.box) { toast('No burst track to apply: T starts one.', true); return; }
-  let st, j;
-  try { [st, j] = await postJSON('/api/track/apply', { p: S.dir + '/' + TK.res.file, box: TK.box, tracker: TK.res.tracker }); }
-  catch (e) { st = 0; j = { error: e.message }; }
-  if (st !== 200 || !j || j.error || !j.applied) { toast('apply: ' + ((j && j.error) || 'HTTP ' + st), true); return; }
-  TA.dir = S.dir; TA.b[String(j.applied.burst)] = j.applied;
-  taRefresh(j.applied.burst);
-  const a = j.applied, n = Object.values(a.frames).filter(v => v[1] !== v[6]).length;
-  toast(`Applied the ${TK_NAME[a.tracker] || a.tracker} track to its burst: ${n} of ${Object.keys(a.frames).length} frames change band. Shift+U undoes.`);
-  if (fr) afPanel(fr);
-}
 async function tkUndo() {
   const fr = curFrame();
-  if (!fr || !taBurst(fr.burst)) { toast('No applied track in this burst.'); return; }
+  if (!fr || !taBurst(fr.burst)) { toast('No selected subject in this burst.'); return; }
   let st, j;
   try { [st, j] = await postJSON('/api/track/undo', { d: S.dir, burst: fr.burst }); }
   catch (e) { st = 0; j = { error: e.message }; }
   if (st !== 200 || !j || j.error) { toast('undo: ' + ((j && j.error) || 'HTTP ' + st), true); return; }
   delete TA.b[String(fr.burst)];
   taRefresh(fr.burst);
-  toast('The burst shows its own bands again.');
+  toast('Subject cleared: the burst shows the AF box bands again.');
   afPanel(fr);
 }
 function taRefresh(burst) {
   const ch = new Set();
+  SJ.clear(); lvUpdate(true);
   for (const f of S.frames.values()) if (String(f.burst) === String(burst)) ch.add(f.file);
   projectAll();
   S.view = S.filter !== 'all' ? S.list.filter(passes) : S.list.slice();
@@ -2658,11 +2486,13 @@ function taRefresh(burst) {
 function tkStart() {
   if (S.mode !== 'view') { if (S.sel < 0) select(0, true); openViewer(); }
   TK.sel = true; TK.file = ''; TK.drag = null;
-  toast('Tracker: drag a box around the subject, or click a numbered candidate. Esc cancels.');
+  toast('Select the subject: drag a box around it, or click a numbered candidate. Esc cancels.');
   render();
 }
 function tkCancel() { TK.sel = false; TK.drag = null; TK.cands = null; render(); }
-function tkClear() {
+async function tkClear() {
+  const fr0 = curFrame();
+  if (!TK.sel && !TK.busy && fr0 && taBurst(fr0.burst)) await tkUndo();
   TK.tok++; TK.sel = false; TK.drag = null; TK.cands = null; TK.res = null; TK.map.clear(); TK.busy = false; TK.err = '';
   if (V.ft === 'trk') V.ft = '';   // the track is gone: follow the rating mode's target again
   followTarget(curFrame()); render(); afPanel(curFrame());
@@ -2673,9 +2503,9 @@ function tkUpdate(fr) {
   const file = fr.file, key = S.dir + '/' + file;
   TK.file = file; TK.cands = null; TK.candErr = '';
   getJSON('/api/trackcands?p=' + encodeURIComponent(key))
-    .then(d => { if (!TK.sel || TK.file !== file) return; TK.cands = d.candidates || []; TK.candErr = d.error || ''; render(); })
+    .then(d => { if (!TK.sel || TK.file !== file) return; TK.cands = d.candidates || []; TK.candErr = d.error || ''; TK.mask = !!d.mask; render(); })
     .catch(e => { if (!TK.sel || TK.file !== file) return; let m = e.message; try { m = JSON.parse(m).error || m; } catch (_) {}
-      TK.cands = []; TK.candErr = m; render(); });
+      TK.cands = []; TK.candErr = m; TK.mask = false; render(); });
 }
 function tkPick(d) {
   const fr = curFrame();
@@ -2704,8 +2534,9 @@ async function tkRun(fr, box) {
   if (st !== 200 || !j || j.error) { TK.err = (j && j.error) || 'HTTP ' + st; toast('tracker: ' + TK.err, true); render(); return; }
   TK.res = j;
   for (const f of j.frames || []) TK.map.set(f.file, f);
+  if (j.applied) { TA.dir = S.dir; TA.b[String(j.applied.burst)] = j.applied; taRefresh(j.applied.burst); }
   const ms = j.ms || {};
-  toast(`Tracked ${(j.frames || []).length} frames (${TK_NAME[j.tracker] || j.tracker}) in ${(((ms.track || 0) + (ms.measure || 0)) / 1000).toFixed(1)} s.${j.note ? ' ' + j.note + '.' : ''} U applies it to the burst.`);
+  toast(`Tracked ${(j.frames || []).length} frames (${TK_NAME[j.tracker] || j.tracker}) in ${(((ms.track || 0) + (ms.measure || 0)) / 1000).toFixed(1)} s.${j.note ? ' ' + j.note + '.' : ''} The burst now shows this subject (Shift+T undoes).`);
   followTarget(curFrame()); render(); afPanel(curFrame());
 }
 function tkOf(fr) { return fr && TK.res && TK.dir === S.dir ? TK.map.get(fr.file) || null : null; }
@@ -2752,11 +2583,12 @@ function tkDrawOver(ctx, g, fr) {
 function tkGone(t) { return t.how === 'out' ? 'subject out of frame' : 'subject lost'; }
 function tkHud(fr) {
   const c = `<span style="color:${TK_COL}">`;
-  if (TK.sel) return `  ·  ${c}track: drag a box or click a candidate${TK.cands ? ` (${TK.cands.length} candidates)` : ' …'}${TK.candErr ? ' · ' + esc(TK.candErr) : ''}, Esc cancels</span>`;
+  if (TK.sel) return `  ·  ${c}select the subject: drag a box or click a candidate${TK.cands ? ` (${TK.cands.length} candidates)` : ' …'}${TK.candErr ? ' · ' + esc(TK.candErr) : ''}, Esc cancels</span>` +
+    (TK.cands && !TK.mask ? ` <span style="color:#fb8">· no neural network: Template Tracker, box only, no mask</span>` : '');
   if (TK.busy) return `  ·  ${c}tracking the burst …</span>`;
   if (TK.err) return `  ·  <span style="color:#f88">track: ${esc(TK.err)}</span>`;
   const ap = fr && taBurst(fr.burst);
-  if (ap && (!TK.res || !tkOf(fr))) return `  ·  ${c}bands from the applied ${esc(TK_NAME[ap.tracker] || ap.tracker)} track (Shift+U undoes)</span>`;
+  if (ap && (!TK.res || !tkOf(fr))) return `  ·  ${c}bands from the selected subject (${esc(TK_NAME[ap.tracker] || ap.tracker)}; Shift+T clears)</span>`;
   if (!TK.res) return '';
   const t = tkOf(fr);
   if (!t) return `  ·  ${c}track: not in this burst</span>`;
@@ -2768,8 +2600,8 @@ function tkHud(fr) {
 }
 function tkPanel(fr, sc) {
   const t = tkOf(fr), ap = fr && taBurst(fr.burst), av = taOf(fr);
-  const apRow = ap ? ['Applied to the burst', `${esc(TK_NAME[ap.tracker] || ap.tracker)} track from ${esc(ap.seed_file || '?')}, ${esc(ap.time || '')}` +
-    (sc && av ? ` · this frame ${esc(VSHORT[av[1]] || VNAME[av[1]] || av[1])}${fin(av[0]) ? ' ' + fmt(av[0], 3) : ''}${fin(av[2]) ? `, rank ${av[2]} of ${av[3]}` : ''} (AF box ${esc(VSHORT[av[6]] || av[6] || '–')})` : '') + ' · Shift+U undoes'] : null;
+  const apRow = ap ? ['Selected subject', `${esc(TK_NAME[ap.tracker] || ap.tracker)} track from ${esc(ap.seed_file || '?')}, ${esc(ap.time || '')}` +
+    (sc && av ? ` · this frame ${esc(VSHORT[av[1]] || VNAME[av[1]] || av[1])}${fin(av[0]) ? ' ' + fmt(av[0], 3) : ''}${fin(av[2]) ? `, rank ${av[2]} of ${av[3]}` : ''} (AF box ${esc(VSHORT[av[6]] || av[6] || '–')})${av[8] && av[8].src === 'mask' ? ' · mask' : ' · box only'}` : '') + ' · Shift+T clears'] : null;
   if (!t) return ap ? '<h4>Burst track</h4>' + kv([apRow]) : '';
   const n = v => fmt(v, 3);
   return '<h4>Burst track</h4>' + kv([
@@ -3001,6 +2833,7 @@ function lvUpdate(force) {
 }
 const LV_MODE = { box: 'AF box', subject: 'Subject', centre: 'Frame centre' };
 function lvModeName(d) {
+  if (d && d.selected) return d.mode === 'subject' ? 'Selected subject' : 'Selected subject (tracked box, no mask)';
   if (!d || !d.mode) return MODE_NAME[S.rmode];
   return (d.mode === 'box' && d.points ? 'AF points' : LV_MODE[d.mode]) + (d.src ? ' ' + SRC_NAME[d.src] : '');
 }
@@ -3134,6 +2967,7 @@ function lvRender() {
   $('#libview .lvtools').innerHTML = lvTools().map(btn).join('');
   $('#libview .lvh').innerHTML =
     `<span class="lvi"><b>Library view · ${esc(lvModeName(d))}${LV.dec === 'raw' ? ' · RAW' : ''}</b>` +
+    (d?.selected && fin(d.selected.p) ? `<span class="lvpm" title="Subject Score of the selected subject (T), the P(sharp) that sets this frame's band">P(sharp) ${lvF(d.selected.p, 2)}</span>` : '') +
     (mg ? `<span class="lvpm${mg.model === 'J5' ? ' j5' : ''}" title="${esc(lvMergedTitle(mg))}">P(sharp) ${lvF(mg.p, 2)}${mg.model === 'J5' ? ' · JPEG only' : ''}</span>` : '') +
     `${d?.fallback ? `<span class="lvfb" title="${esc(d.fallback.why)}">fallback</span>` : ''}</span>` +
     '<button data-lv="close" data-tipt="Close" data-tip="Close the library view (V)" aria-label="Close" style="padding:0 6px">×</button>';
@@ -3148,7 +2982,7 @@ function lvRender() {
 // The help card: plain descriptions of the view, filled once and fitted (smaller font, never a scroll bar).
 const LV_HELP = () => `
 <div class="sec"><h4>What you see</h4>
-<p>The C++ sharpness library measures only the AF box (<b>dashed white</b>) and a 32 px margin around it. The picture is that region at 100 % (scaled down when it does not fit), upright like the frame.</p>
+<p>The C++ sharpness library measures only the AF box (<b>dashed white</b>) and a 32 px margin around it. After you select a subject (T) it measures that subject instead: its mask in the burst's frames, or the tracked box when no network is available. The picture is that region at 100 % (scaled down when it does not fit), upright like the frame.</p>
 <p>The score comes from three numbers: how steep the <b>fine detail</b> is (es_c50), how steep the <b>outlines</b> are (es_n50), and how wide the blur of the outlines is (ob_q25). Grain is measured and subtracted first, so high ISO does not look sharper.</p></div>
 <div class="sec"><h4>Layout</h4>
 <p>The buttons stand in a column beside the picture, each with an icon (and a short label when the window is big enough). Hover a button, or reach it with Tab, for a popup that says what it does.</p>
@@ -3685,8 +3519,7 @@ const SET_OV = [
   ['box', 'AF box', 'A', 'The camera\'s AF box, coloured by the focus band'],
   ['pts', 'In-focus points', 'P', 'The AF points the camera reported in focus'],
   ['lab', 'Labels', '', 'The text next to the AF box and the subject: box kind, band, FROZEN, rank'],
-  ['outline', 'Subject outline', '', 'The subject of the active source: its mask outline (Camera orange, YOLO cyan, Hybrid green), else its box'],
-  ['parts', 'Subject parts', '', 'The eye, head and upper body found on the YOLO subject, coloured by how sharp each is; the highest-priority one (eye, head, upper body) is drawn thicker and labelled. Listed only while Subject parts is switched on under Experimental'],
+  ['outline', 'Subject outline', '', 'The selected subject (T): its mask outline, else its box'],
   ['hatch', 'Rejected tiles', '', 'Subject mode: the tiles left out because something else crosses the subject there, hatched red'],
   ['mark', 'Your in-focus mark', '', 'The pink ring set with Shift+click (or Alt+click) in the viewer'],
   ['hud', 'Frame line', '', 'Viewer, top left: file name, zoom, frame number, rating mode'],
@@ -3699,7 +3532,7 @@ function setRender() {
   const row = (label, key, ctl, tip) => `<div class="srow" title="${esc(tip || '')}"><span>${label}${key ? `<span class="k">${key}</span>` : ''}</span>${ctl}</div>`;
   const pc = Math.round(100 * S.afs.alpha);
   let a = '<h4>On the image</h4>';
-  for (const [k, label, key, tip] of SET_OV) if ((k !== 'hatch' || S.occ.on) && (k !== 'parts' || S.parts.on) && (k !== 'mark' || RT.on)) a += row(label, key, sw(`data-ov="${k}"`, S.ov[k], tip), tip);
+  for (const [k, label, key, tip] of SET_OV) if ((k !== 'hatch' || S.occ.on) && (k !== 'mark' || RT.on)) a += row(label, key, sw(`data-ov="${k}"`, S.ov[k], tip), tip);
   a += row('AF box line', '', `<span class="seg"><button data-afdash="1"${on(S.afs.dash)}>Dashed</button><button data-afdash="0"${on(!S.afs.dash)}>Solid</button></span>`,
     'Dashed: a thin broken frame that hides little of the subject. Solid: Canon-style corner brackets. A frozen box is dotted either way.');
   a += row('AF box opacity', '', `<input id="s-afa" type="range" min="15" max="100" step="5" value="${pc}"><span class="val">${pc} %</span>`, 'How strongly the AF box is drawn over the picture');
@@ -3712,7 +3545,6 @@ function setRender() {
   b += '<h4>Scores</h4>';
   b += row('Focus bands', 'H', sw('data-set="scores"', S.showScores, 'Show the focus bands and P(sharp); hide them to rate blind'), '');
   b += row('Rating mode', 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, 'Which measurement sets the band: the AF box or the subject');
-  b += row('Subject source', 'S', `<span class="seg">${SRCS.map(x => `<button data-src="${x}"${S.src === x ? ' class="on"' : srcOff(x) ? ' class="na"' : ''} title="${esc(srcTip(x))}">${SRC_NAME[x]}</button>`).join('')}</span>`, 'Which finder supplies the subject: YOLO, Camera or Hybrid');
   b += '<h4>Rating</h4>';
   const rtt = 'For building a labelled set of your own ratings: the grade buttons in the AF panel (1–4 grade, 5–7 situation tags, Delete clears), Shift+click in-focus mark, blind folders, the My ratings filters and the rating chips on thumbnails. Off: all of that is hidden and the keys do nothing; the ratings file is kept. Default on when the ratings file already holds ratings. Saved in the viewer config';
   b += row('Rating tools', '', sw(`data-rt="${RT.on ? 0 : 1}"`, RT.on, rtt), rtt);
@@ -3724,27 +3556,20 @@ function setRender() {
   b += row('Thumbnail size', '', `<input id="tsize" type="range" min="110" max="360" value="${ts}"><span class="val">${ts}</span>`, '');
   b += '<h4>Analysis</h4>';
   const nt = S.nn.forced ? `The subject detector is turned off (${S.nn.forced}), which wins over this setting. Neural networks stay off`
-    : 'The neural networks: the YOLO subject detector (YOLO and Hybrid sources, the YOLO AF-box band\u2019s subject features) and the subject-parts pose models. Off: no model is loaded, running detector work stops, YOLO, Hybrid and the parts are unavailable and their stored results are hidden (kept on disk); the Camera source and the AF-box bands keep working on the CPU. Saved in the viewer config';
+    : 'The neural networks: the YOLO subject detector, used only when you press T (candidates on the whole frame, the subject mask of every frame of the tracked burst). Off: no model is loaded; T follows a dragged box with the Template Tracker and measures the box only, without a subject mask';
   b += row('Neural networks', '', `<button class="sw${S.nn.on ? ' on' : ''}" data-nn="${S.nn.setting ? 0 : 1}" title="${esc(nt)}"${S.nn.forced ? ' disabled' : ''}>${S.nn.on ? 'On' : 'Off'}</button>`, nt);
   b += engRows(['det_mode', 'det_backend', 'det_model', 'ort_provider', 'ort_threads', 'box_backend', 'tracker']);
   b += '<h4>Experimental</h4>';
   const xt = 'Options that are unfinished or unproven: each is off by default. Hiding the list keeps the options as they are set';
   b += row('Show experimental options', '', sw(`data-xshow="${S.xshow ? 0 : 1}"`, S.xshow, xt), xt);
   if (S.xshow) {
-  const pt = S.parts.can ? 'Find the eye, head and upper body on the YOLO subject (pose models) and show how sharp each is (overlay and AF panel); the focus bands do not use them. Runs in the detector pass; saved in the viewer config, so it holds for every browser and restart'
-    : 'Cannot run in this viewer: ' + (S.parts.why || 'unknown');
-  b += row('Subject parts (eye, head, upper body)<span class="xp">experimental</span>', '',
-    `<button class="sw${S.parts.on ? ' on' : ''}" data-parts="${S.parts.on ? 0 : 1}" title="${esc(pt)}"${S.parts.can ? '' : ' disabled'}>${S.parts.on ? 'On' : 'Off'}</button>`, pt);
   const ot = 'Subject mode: leave out the tiles where a sharp twig, leaf or blade crosses the subject (hatched red). Switching it re-measures the Subject mode of every analysed frame; saved in the viewer config';
   b += row('Occluder Rejection · tiles<span class="xp">experimental</span>', '', sw(`data-occ="${S.occ.on ? 0 : 1}"`, S.occ.on, ot), ot);
-  const ft = S.dfx.on && !S.dfx.live ? 'Switched on, but not in use here: ' + (S.dfx.why || 'unknown') + '. The Camera finder runs on colour alone'
-    : 'Camera source: the subject finder also uses the Defocus Map, so a subject in front of a blurred background of similar colours separates. It works on subject regions decoded at 1/2 scale or finer; coarser regions, flat sky and frames where blur cannot separate fall back to colour. Switching it finds the Camera and Hybrid subjects of every analysed frame again; saved in the viewer config (R52_DEFOCUS_CUE=0 sets the default off)';
-  b += row('Defocus Cue · Camera finder<span class="xp">proposed</span>', '', sw(`data-dfx="${S.dfx.on ? 0 : 1}"`, S.dfx.on, ft), ft);
   const dt = 'Library view, RAW decode: a second panel under the crop shows the same region denoised by the library\u2019s cross-channel Wiener filter. It removes most of the sensor noise but softens fine detail, so it does not show the true sharpness; it feeds no score. Kept in this browser';
   b += row('Bayer Denoiser · RAW panel<span class="xp">experimental</span>', '', sw(`data-dn="${S.dn ? 0 : 1}"`, S.dn, dt), dt);
   const ct = 'Parked. Adds the Crawl Tracker to the burst tracker choice (K): it follows the subject without a neural network by growing its mask from frame to frame, but on the test bursts it follows fewer frames than the Detector Tracker. Kept in this browser';
   b += row('Crawl Tracker · K cycle<span class="xp">parked</span>', '', sw(`data-xcrawl="${S.xcrawl ? 0 : 1}"`, S.xcrawl, ct), ct);
-  b += engRows(['parts_person', 'parts_animal', 'nano_variant'], true);
+  b += engRows(['nano_variant'], true);
   }
   el.querySelector('.sc1').innerHTML = a;
   el.querySelector('.sc2').innerHTML = b;
@@ -3791,11 +3616,10 @@ async function engChange(sel) {
   if (code !== 200 || !j.ok) { toast(j.error || `${id}: HTTP ${code}`, true); return setRender(); }
   const e = EN.list.find(v => v.id === id), o = e && e.options.find(v => v.v === value);
   toast(`${e ? e.label : id}: ${o ? o.label : value}. ` + ({
-    det_mode: 'The detector restarts; frames without results of this mode are run again.',
-    det_backend: 'The detector restarts.', ort_provider: 'The detector restarts.', ort_threads: 'The detector restarts.',
-    det_model: 'The detector restarts; the YOLO and Hybrid subjects and the parts are found again with this model.',
+    det_mode: 'The next subject selection (T) uses it.',
+    det_backend: 'The next subject selection (T) uses it.', ort_provider: 'The next subject selection (T) uses it.', ort_threads: 'The next subject selection (T) uses it.',
+    det_model: 'The next subject selection (T) uses this model.',
     box_backend: 'Cached frames of the other backend family are analysed again in the background.',
-    parts_person: 'The parts are measured again with this model.', parts_animal: 'The parts are measured again with this model.',
     nano_variant: 'Used by the next Nano Tracker run.' }[id] || ''));
   setRender();
   if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
@@ -3822,11 +3646,8 @@ function setupSettings() {
     if (d.lay) return { info: toggleInfo, strip: toggleStrip }[d.lay]();
     if (d.set === 'scores') { toggleScores(); return setRender(); }
     if (d.rmode) { if (d.rmode !== S.rmode) setRating(d.rmode); return setRender(); }
-    if (d.src) { if (d.src !== S.src) setRating(null, d.src); return setRender(); }
     if (d.bnoise) return d.bnoise === BS.noise ? undefined : bsNoise(d.bnoise);
-    if (d.parts) return switchParts(d.parts === '1');
     if (d.occ) return switchOcc(d.occ === '1');
-    if (d.dfx) return switchDfx(d.dfx === '1');
     if (d.nn) return switchNN(d.nn === '1');
     if (d.rt) return switchRT(d.rt === '1');
     if (d.xshow) { S.xshow = d.xshow === '1'; store.set('xshow', S.xshow); return setRender(); }
@@ -3851,31 +3672,11 @@ function setupSettings() {
     }
   });
 }
-// the server's subject-parts state (/api/folder, /api/status)
-function setParts(p) {
-  if (!p || (p.on === S.parts.on && p.can === S.parts.can && p.why === S.parts.why)) return;
-  S.parts = { on: !!p.on, can: !!p.can, why: p.why || '' };
-  setRender();
-}
 // the server's occluder-rejection state (/api/folder, /api/status)
 function setOcc(o) {
   if (!o || !!o.on === S.occ.on) return;
   S.occ = { on: !!o.on };
   setRender(); if (S.mode === 'view') render();
-}
-// the server's Defocus Cue state (/api/folder)
-function setDfx(o) {
-  if (!o || (!!o.on === S.dfx.on && !!o.live === S.dfx.live && (o.why || '') === S.dfx.why)) return;
-  S.dfx = { on: !!o.on, live: !!o.live, why: o.why || '' };
-  setRender();
-}
-async function switchDfx(on) {
-  const [code, j] = await postJSON('/api/defocus_cue', { on });
-  if (code !== 200 || !j.ok) return toast(j.error || `Defocus Cue: HTTP ${code}`, true);
-  setDfx(j);
-  toast(on ? (j.live ? 'Defocus Cue on: the Camera and Hybrid subjects are found again' : 'Defocus Cue on, but not available here: ' + (j.why || 'unknown'))
-    : 'Defocus Cue off: the Camera and Hybrid subjects are found again on colour alone');
-  if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
 }
 // the server's Neural networks state (/api/folder, /api/status)
 function setNN(n) {
@@ -3891,8 +3692,8 @@ async function switchNN(on) {
   const [code, j] = await postJSON('/api/nn', { on });
   if (code !== 200 || !j.ok) return toast(j.error || `Neural networks: HTTP ${code}`, true);
   setNN(j);
-  toast(on ? 'Neural networks on: the detector is loaded and its pass resumes'
-    : 'Neural networks off: models unloaded; YOLO, Hybrid and the parts are hidden, Camera keeps working');
+  toast(on ? 'Neural networks on: T finds the subject candidates and its mask with them'
+    : 'Neural networks off: models unloaded; T follows a dragged box with the Template Tracker, no subject mask');
   if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
 }
 async function switchOcc(on) {
@@ -3901,14 +3702,6 @@ async function switchOcc(on) {
   setOcc(j);
   toast(on ? 'Occluder Rejection on (experimental): the Subject mode is measured again'
     : 'Occluder Rejection off: the Subject mode is measured again');
-  if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
-}
-async function switchParts(on) {
-  const [code, j] = await postJSON('/api/parts', { on });
-  if (code !== 200 || !j.ok) return toast(j.error || `Subject parts: HTTP ${code}`, true);
-  setParts(j);
-  toast(on ? 'Subject parts on (experimental): the detector pass measures them'
-    : 'Subject parts off');
   if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
 }
 // the Rating tools setting (GET / POST /api/ratetools, config.json rating_tools): off hides every rating-only part of
@@ -3957,8 +3750,7 @@ function setupUI() {
   $('#t-open').onclick = e => { e.currentTarget.blur(); pickFolder(); };
   $('#t-mbox').onclick = e => { setRating('box'); e.currentTarget.blur(); };
   $('#t-msub').onclick = e => { setRating('sub'); e.currentTarget.blur(); };
-  for (const x of SRCS) $('#t-src-' + x).onclick = e => { setRating(null, x); e.currentTarget.blur(); };
-  pickSrc(); modeUI();
+  modeUI();
   document.addEventListener('click', e => {
     const b = e.target.closest('.rate button');
     if (!b) return;
@@ -4013,8 +3805,8 @@ function onKey(e) {
     '1': () => rateGrade('sharp'), '2': () => rateGrade('slight'), '3': () => rateGrade('soft'), '4': () => rateGrade('verysoft'),
     '5': () => rateTag('motion'), '6': () => rateTag('wrongpart'), '7': () => rateTag('nosubject'),
     r: bsToggle, R: bsUseThis, v: lvToggle, e: exifCycle, g: fmToggle, t: tkStart, T: tkClear,
-    k: tkKind, u: tkApply, U: tkUndo,
-    m: () => setRating(S.rmode === 'sub' ? 'box' : 'sub'), s: cycleSrc,
+    k: tkKind,
+    m: () => setRating(S.rmode === 'sub' ? 'box' : 'sub'),
     Delete: rateClear,
     c: () => cullKeyC(e), C: () => cullKeyC(e),
     Home: () => select(0, true), End: () => select(S.view.length - 1, true),

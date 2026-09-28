@@ -412,8 +412,7 @@ def analyse_subject(row, jpg, src, afsub=False, raw=None):
     R = subject_cpu.sm_region(u, W, H)
     crop = _grey(jpg, R, raw)
     t1 = time.perf_counter()
-    xm = subject_cpu.source_exclusion(src, u0, (row.get('masks') or {}).get('camera'))
-    sm, d = subject_cpu.mask_features(crop, R[:2], u, row.get('iso'), debug=True, exclude=xm)
+    sm, d = subject_cpu.mask_features(crop, R[:2], u, row.get('iso'), debug=True)
     t2 = time.perf_counter()
     if d is None:
         raise Unavailable('the subject is too small for the library (no qualifying tile)')
@@ -429,7 +428,7 @@ def analyse_subject(row, jpg, src, afsub=False, raw=None):
                 ms=dict(decode=1e3 * (t1 - t0), measure=1e3 * (t2 - t1)), row=row, dec='raw' if raw else 'jpeg',
                 subject=dict(source=src, zone=[int(v) for v in sm['sm_zone'].split(',')] if sm['sm_zone'] else None,
                              outline=subject_cpu.mask_outline(pm), tiles_rej=sm['sm_tiles_rej'],
-                             tiles_meas=sm['sm_tiles_meas'], excluded=xm is not None,
+                             tiles_meas=sm['sm_tiles_meas'],
                              afsub=list(ab) if ab else None, clip=list(u[:4]) if ab else None))
 
 
