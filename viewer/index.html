@@ -155,8 +155,8 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 .slab { position: absolute; top: 1px; height: 14px; line-height: 14px; font-size: 11px; color: #cfd9ea; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; padding-right: 4px; background: #151517; }
 .slab b { color: #fff; }
 .sbr { position: absolute; top: 7px; height: 7px; border: 1px solid #4d6a96; border-bottom: 0; }
-.sfd { position: absolute; z-index: 1; top: 18px; height: 100px; pointer-events: none; overflow: visible; }
-.sfd text { font-size: 10px; fill: #8fc0ff; paint-order: stroke; stroke: #000; stroke-width: 3px; stroke-linejoin: round; }
+.sfd { position: absolute; z-index: 1; top: 98px; height: 20px; pointer-events: none; overflow: visible; }
+.sfd text { font-size: 9px; fill: #8fc0ff; paint-order: stroke; stroke: #000; stroke-width: 3px; stroke-linejoin: round; }
 #fdbtn { position: absolute; right: 4px; top: 1px; padding: 0 5px; font-size: 10px; line-height: 13px; z-index: 2; opacity: .8; }
 /* culling dialog and toast */
 #cull { position: fixed; inset: 0; display: none; place-items: center; background: rgba(0,0,0,.5); z-index: 30; }
@@ -2058,19 +2058,35 @@ function burstLabel(s) {
     (fin(b.fps) && b.n > 1 ? ` · ${fmt(b.fps, 0)} fps` : '');
 }
 function fdTrace(s) {
-  // focus distance at exposure over the burst, on the burst's own scale, drawn over the thumbnails and bars
-  // (nearer at the bottom, farther at the top), with a dark halo so it reads over any image
+  // focus distance at exposure over the burst, on the burst's own scale, drawn over the p_sharp bars (nearer at
+  // the bottom, farther at the top). Solid where the lag-corrected distance fd_img exists, dashed where only the
+  // camera's focus-distance tag fd_mm is known; the burst's range in metres at its first frame.
   const pts = [];
-  for (let k = s.k0; k <= s.k1; k++) { const f = S.view[k]; if (fin(f.fd_img)) pts.push([FS.xs[k] - s.x0 + FS.IW / 2, f.fd_img]); }
+  for (let k = s.k0; k <= s.k1; k++) {
+    const f = S.view[k], lag = fin(f.fd_img), v = lag ? f.fd_img : f.fd_mm;
+    if (fin(v)) pts.push([FS.xs[k] - s.x0 + FS.IW / 2, v, lag]);
+  }
   if (pts.length < 2) return '';
   const lo = Math.min(...pts.map(p => p[1])), hi = Math.max(...pts.map(p => p[1])), span = Math.max(hi - lo, 1);
-  const w = s.x1 - s.x0, poly = pts.map(([x, v]) => `${x.toFixed(1)},${(92 - 84 * (v - lo) / span).toFixed(1)}`).join(' ');
-  const m = v => `${(v / 1000).toFixed(2)} m`;
-  return `<svg class="sfd" style="left:${s.x0}px;width:${w}px" width="${w}" height="100"><title>focus distance ${m(lo)}–${m(hi)}</title>` +
-    `<polyline points="${poly}" fill="none" stroke="rgba(0,0,0,.65)" stroke-width="4" stroke-linejoin="round"/>` +
-    `<polyline points="${poly}" fill="none" stroke="#5aa2ff" stroke-width="2" stroke-linejoin="round"/>` +
-    (w >= 160 ? `<text x="${w - 4}" y="10" text-anchor="end">${m(hi)}</text><text x="${w - 4}" y="98" text-anchor="end">${m(lo)}</text>` : '') +
-    '</svg>';
+  const xy = p => `${p[0].toFixed(1)},${(18 - 16 * (p[1] - lo) / span).toFixed(1)}`;
+  // one polyline per run of segments with the same style; a segment is dashed when either end is tag-only
+  let lines = '', run = [xy(pts[0])], dash = null;
+  const flush = () => {
+    if (run.length < 2) return;
+    const pl = run.join(' '), da = dash ? ' stroke-dasharray="4 3"' : '';
+    lines += `<polyline points="${pl}" fill="none" stroke="rgba(0,0,0,.65)" stroke-width="3.5" stroke-linejoin="round"${da}/>` +
+      `<polyline points="${pl}" fill="none" stroke="#5aa2ff" stroke-width="1.5" stroke-linejoin="round"${da}/>`;
+  };
+  for (let i = 1; i < pts.length; i++) {
+    const d = !(pts[i - 1][2] && pts[i][2]);
+    if (dash !== null && d !== dash) { flush(); run = [xy(pts[i - 1])]; }
+    dash = d; run.push(xy(pts[i]));
+  }
+  flush();
+  const m = v => `${(v / 1000).toFixed(2)} m`, tag = pts.some(p => !p[2]);
+  return `<svg class="sfd" style="left:${s.x0}px;width:${s.x1 - s.x0}px" width="${s.x1 - s.x0}" height="20">` +
+    `<title>focus distance ${m(lo)}–${m(hi)}${tag ? ' (dashed: focus-distance tag, not lag-corrected)' : ''}</title>` + lines +
+    `<text x="3" y="7">${m(hi)}</text><text x="3" y="19">${m(lo)}</text></svg>`;
 }
 function stripRender(refresh) {
   cancelAnimationFrame(FS.raf); FS.raf = 0;
