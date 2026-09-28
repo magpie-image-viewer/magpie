@@ -499,6 +499,7 @@ const S = {
   parts: { on: false, can: false, why: '' }, holdPoll: 0,
   // the experimental occluder tile rejection of the Subject mode (server, POST /api/occluder); off: no hatching
   occ: { on: false },
+  nn: { on: true, setting: true, forced: '', state: '', loaded: false },
   // the experimental denoised RAW panel of the library view (display only, kept in this browser)
   dn: !!store0('denoise', false),
   // rating mode: 'box' (AF box) or 'sub' (Subject); a stored 'mix' (the retired AF+Subject mode) reads as 'box'
@@ -827,7 +828,7 @@ function pollDir(d) {
     if (S.dir !== d) return;
     S.state = st.state; S.det = st.det;
     if (setSources(st.sources)) setRating();
-    setParts(st.parts); setOcc(st.occ);
+    setParts(st.parts); setOcc(st.occ); setNN(st.nn);
     progress(st);
     const settled = st.state !== 'running' && !(st.det && st.det.state === 'running') && !reboxing(st);
     if (st.rev !== S.rev && (settled || Date.now() - S.tDelta >= 2000)) {
@@ -859,6 +860,12 @@ function progress(st) {
     if (d.reason === 'disabled')
       bar($('#dprogress'), $('#dtext'), false, 0, 'detector off',
         'The subject detector is turned off (--detector off, R52_DETECTOR=off or R52_SUBJECT=0): YOLO and Hybrid do not run, and the YOLO AF-box band is box-only. The Camera source runs on the CPU without the detector (S switches to it).');
+    else if (d.reason === 'nn')
+      bar($('#dprogress'), $('#dtext'), false, 0, 'neural networks off',
+        'Neural networks are switched off in the settings: no model is loaded, YOLO, Hybrid and the subject parts do not run and their stored results are hidden, and the YOLO AF-box band is box-only. The Camera source runs on the CPU without them (S switches to it).');
+    else if (d.reason === 'starting')
+      bar($('#dprogress'), $('#dtext'), false, 0, 'detector starting',
+        'Neural networks were switched on: the subject detector is being loaded, then the detector pass resumes where results are missing.');
     else if (d.reason === 'nojobs')
       bar($('#dprogress'), $('#dtext'), false, 0, 'detector pass off',
         'The detector pass is off (--det-jobs 0): frames the detector already reached keep their YOLO and Hybrid results, the others are box-only. The Camera source runs on the CPU without the detector.');
@@ -893,7 +900,7 @@ function rebuildList() {
 function applyFolder(r, selFile) {
   S.state = r.state; S.det = r.det; S.rev = r.rev || 0;
   setSources(r.sources);
-  setParts(r.parts); setOcc(r.occ);
+  setParts(r.parts); setOcc(r.occ); setNN(r.nn);
   progress(r);
   for (const f of r.frames) S.frames.set(f.file, f);
   for (const b of r.bursts) S.bursts.set(b.burst, b);
@@ -3063,6 +3070,10 @@ function setRender() {
   b += '<h4>Browser</h4>';
   const ts = store.get('tsize', 170);
   b += row('Thumbnail size', '', `<input id="tsize" type="range" min="110" max="360" value="${ts}"><span class="val">${ts}</span>`, '');
+  b += '<h4>Analysis</h4>';
+  const nt = S.nn.forced ? `The subject detector is turned off (${S.nn.forced}), which wins over this setting. Neural networks stay off`
+    : 'The neural networks: the YOLO subject detector (YOLO and Hybrid sources, the YOLO AF-box band\u2019s subject features) and the subject-parts pose models. Off: no model is loaded, running detector work stops, YOLO, Hybrid and the parts are unavailable and their stored results are hidden (kept on disk); the Camera source and the AF-box bands keep working on the CPU. Saved in the viewer config';
+  b += row('Neural networks', '', `<button class="sw${S.nn.on ? ' on' : ''}" data-nn="${S.nn.setting ? 0 : 1}" title="${esc(nt)}"${S.nn.forced ? ' disabled' : ''}>${S.nn.on ? 'On' : 'Off'}</button>`, nt);
   b += '<h4>Experimental</h4>';
   const pt = S.parts.can ? 'Find the eye, head and upper body on the YOLO subject (pose models) and show how sharp each is (overlay and AF panel); the focus bands do not use them. Runs in the detector pass; saved in the viewer config, so it holds for every browser and restart'
     : 'Cannot run in this viewer: ' + (S.parts.why || 'unknown');
@@ -3098,6 +3109,7 @@ function setupSettings() {
     if (d.src) { if (d.src !== S.src) setRating(null, d.src); return setRender(); }
     if (d.parts) return switchParts(d.parts === '1');
     if (d.occ) return switchOcc(d.occ === '1');
+    if (d.nn) return switchNN(d.nn === '1');
     if (d.dn) { S.dn = d.dn === '1'; store.set('denoise', S.dn); if (!S.dn) LV.dnWhy = ''; lvRender(); lvFetchLayers(LV.tok); return setRender(); }
   });
   // a slider keeps the focus after a drag and would swallow the keys (O, Esc) otherwise
@@ -3125,6 +3137,23 @@ function setOcc(o) {
   if (!o || !!o.on === S.occ.on) return;
   S.occ = { on: !!o.on };
   setRender(); if (S.mode === 'view') render();
+}
+// the server's Neural networks state (/api/folder, /api/status)
+function setNN(n) {
+  if (!n) return;
+  const was = S.nn.on;
+  if (n.on === S.nn.on && n.setting === S.nn.setting && n.forced === S.nn.forced && n.state === S.nn.state) return;
+  S.nn = { on: !!n.on, setting: !!n.setting, forced: n.forced || '', state: n.state || '', loaded: !!n.loaded };
+  if (was !== S.nn.on) { if (typeof SJ !== 'undefined' && SJ.clear) SJ.clear(); if (S.mode === 'view') render(); }
+  setRender();
+}
+async function switchNN(on) {
+  const [code, j] = await postJSON('/api/nn', { on });
+  if (code !== 200 || !j.ok) return toast(j.error || `Neural networks: HTTP ${code}`, true);
+  setNN(j);
+  toast(on ? 'Neural networks on: the detector is loaded and its pass resumes'
+    : 'Neural networks off: models unloaded; YOLO, Hybrid and the parts are hidden, Camera keeps working');
+  if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
 }
 async function switchOcc(on) {
   const [code, j] = await postJSON('/api/occluder', { on });

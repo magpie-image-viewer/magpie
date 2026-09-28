@@ -2,7 +2,9 @@
 
 r52 has no configuration file you need to write. Folders, optional libraries and detector settings come from environment variables and command-line options. Nothing in the code is tied to one machine: every folder has either a default relative to the repository or no default at all, in which case the tool that needs it says which variable to set.
 
-The viewer also keeps a few of its own settings (the list of copy folders, the detector mode, the box backend, the recently opened folders, the experimental subject-parts switch `parts_experimental` and the experimental occluder tile rejection switch `occluder_reject`, both set in the settings page) in `field/_viewer/config.json`. That file is written by the viewer and is not tracked by git.
+The viewer also keeps a few of its own settings (the list of copy folders, the detector mode, the box backend, the recently opened folders, the Neural networks switch `neural_networks`, the experimental subject-parts switch `parts_experimental` and the experimental occluder tile rejection switch `occluder_reject`, all three set in the settings page) in `field/_viewer/config.json`. That file is written by the viewer and is not tracked by git.
+
+`neural_networks` (default `true`) turns every neural network of the viewer on or off: the YOLO subject detector (the YOLO and Hybrid subject sources, and the subject features of the YOLO AF-box band) and the pose models of the subject-parts stage. Off, no model is loaded, the YOLO and Hybrid sources and the parts show as unavailable, and their stored results stay in the journal but are hidden from the bands, the views and the rating snapshots; the Camera source and the box-only bands run on the CPU. It can be switched while the viewer runs. `--detector off`, `R52_DETECTOR=off` and `R52_SUBJECT=0` win over it: with any of them the detector stays off whatever the setting says.
 
 ## Setting a variable
 
@@ -78,6 +80,8 @@ See [DETECTOR.md](DETECTOR.md) for the setup.
 |---|---|---|
 | `R52_DETECTOR` | `on` or `off`, the same as the `--detector` option. | `on` |
 | `R52_SUBJECT` | `0` turns the detector off. | |
+
+`--detector off`, `R52_DETECTOR=off` and `R52_SUBJECT=0` override the viewer's *Neural networks* setting (`neural_networks` in `config.json`); `--detector on` does not switch the setting on.
 | `R52_DET_MODE` | `fast` or `exact`. Overrides the viewer's saved setting. | `fast` |
 | `R52_DET_BACKEND` | `auto`, `ncnn` or `ort` (onnxruntime). | `auto`: ncnn on a Vulkan GPU when the ncnn package, a GPU and the ncnn model files are there, else onnxruntime |
 | `R52_DET_SHARE` | `0` gives every worker its own detector session instead of one shared session. | `1` |
