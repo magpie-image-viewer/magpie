@@ -491,7 +491,7 @@ Each burst has a label (`Burst N · k/n fr · duration · fps`), a separator lin
 - Click a frame to go to it.
 - Scroll with the mouse wheel.
 - Click a burst label to go to the burst's best frame (when scores are shown) or to its first frame.
-- The *fd* button at the right draws the lag-corrected focus distance of each burst as a blue line, each burst on its own scale. Hover over the line for the range in metres. The setting is remembered.
+- The blue line over the thumbnails is the lag-corrected focus distance of each burst, each burst on its own scale: farther up, nearer down, with the range in metres at the right end of the burst. The *fd* button at the right turns it on or off; it is on by default and the setting is remembered.
 
 The strip keeps the current frame centred.
 

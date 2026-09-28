@@ -155,7 +155,8 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 .slab { position: absolute; top: 1px; height: 14px; line-height: 14px; font-size: 11px; color: #cfd9ea; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; padding-right: 4px; background: #151517; }
 .slab b { color: #fff; }
 .sbr { position: absolute; top: 7px; height: 7px; border: 1px solid #4d6a96; border-bottom: 0; }
-.sfd { position: absolute; z-index: 1; top: 98px; height: 20px; pointer-events: none; overflow: visible; }
+.sfd { position: absolute; z-index: 1; top: 18px; height: 100px; pointer-events: none; overflow: visible; }
+.sfd text { font-size: 10px; fill: #8fc0ff; paint-order: stroke; stroke: #000; stroke-width: 3px; stroke-linejoin: round; }
 #fdbtn { position: absolute; right: 4px; top: 1px; padding: 0 5px; font-size: 10px; line-height: 13px; z-index: 2; opacity: .8; }
 /* culling dialog and toast */
 #cull { position: fixed; inset: 0; display: none; place-items: center; background: rgba(0,0,0,.5); z-index: 30; }
@@ -1998,7 +1999,7 @@ function setupStage() {
 // Under each thumbnail: p_sharp bar in the band colour (dashed lines at 0.8 / 0.5), grey stubs when there is no
 // score or the scores are hidden; ★ best, rating dot, frozen tick, × for no subject box, C = copied (culling).
 const FS = { IW: 120, GAP: 3, BGAP: 18, view: null, ready: null, xs: new Float64Array(0), segs: [], total: 0,
-  scroll: 0, items: new Map(), raf: 0, fd: store.get('fdtrace', false) };
+  scroll: 0, items: new Map(), raf: 0, fd: store.get('fdtrace', true) };
 function copiedTo(file) { const l = S.culls && S.culls.get(file); return l && l.length ? l.join(', ') : ''; }
 function stripLayout() {
   if (FS.view === S.view && FS.ready === S.ready) return;
@@ -2057,14 +2058,19 @@ function burstLabel(s) {
     (fin(b.fps) && b.n > 1 ? ` · ${fmt(b.fps, 0)} fps` : '');
 }
 function fdTrace(s) {
-  // focus distance at exposure over the burst, on the burst's own scale, drawn over the bar zone
+  // focus distance at exposure over the burst, on the burst's own scale, drawn over the thumbnails and bars
+  // (nearer at the bottom, farther at the top), with a dark halo so it reads over any image
   const pts = [];
   for (let k = s.k0; k <= s.k1; k++) { const f = S.view[k]; if (fin(f.fd_img)) pts.push([FS.xs[k] - s.x0 + FS.IW / 2, f.fd_img]); }
   if (pts.length < 2) return '';
   const lo = Math.min(...pts.map(p => p[1])), hi = Math.max(...pts.map(p => p[1])), span = Math.max(hi - lo, 1);
-  const w = s.x1 - s.x0, poly = pts.map(([x, v]) => `${x.toFixed(1)},${(18 - 16 * (v - lo) / span).toFixed(1)}`).join(' ');
-  return `<svg class="sfd" style="left:${s.x0}px;width:${w}px" width="${w}" height="20"><title>focus distance ${(lo / 1000).toFixed(2)}–${(hi / 1000).toFixed(2)} m</title>` +
-    `<polyline points="${poly}" fill="none" stroke="#5aa2ff" stroke-width="1.5"/></svg>`;
+  const w = s.x1 - s.x0, poly = pts.map(([x, v]) => `${x.toFixed(1)},${(92 - 84 * (v - lo) / span).toFixed(1)}`).join(' ');
+  const m = v => `${(v / 1000).toFixed(2)} m`;
+  return `<svg class="sfd" style="left:${s.x0}px;width:${w}px" width="${w}" height="100"><title>focus distance ${m(lo)}–${m(hi)}</title>` +
+    `<polyline points="${poly}" fill="none" stroke="rgba(0,0,0,.65)" stroke-width="4" stroke-linejoin="round"/>` +
+    `<polyline points="${poly}" fill="none" stroke="#5aa2ff" stroke-width="2" stroke-linejoin="round"/>` +
+    (w >= 160 ? `<text x="${w - 4}" y="10" text-anchor="end">${m(hi)}</text><text x="${w - 4}" y="98" text-anchor="end">${m(lo)}</text>` : '') +
+    '</svg>';
 }
 function stripRender(refresh) {
   cancelAnimationFrame(FS.raf); FS.raf = 0;

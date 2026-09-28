@@ -80,7 +80,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | Click a filmstrip frame | Go to that frame. |
 | Mouse wheel on the filmstrip | Scroll the filmstrip. |
 | Click a filmstrip burst label | Go to the burst's best frame (only when scores are shown), else its first frame. |
-| *fd* button (filmstrip, right) | Focus-distance trace per burst on or off (remembered). |
+| *fd* button (filmstrip, right) | Focus-distance trace per burst on or off (on by default, remembered). |
 | Shift+click on the image | Mark the part of the frame that is in focus (for *Wrong part in focus* or *No subject*), in full-resolution image pixels. Works at fit and when zoomed, does not zoom or pan, and replaces an earlier mark. On an unrated frame it only shows a hint: rate first. A Shift+click within 14 px of the mark removes it. |
 | Alt+click on the image | Same as Shift+click. Many Linux window managers take Alt+click (window move) before the page sees it; use Shift+click there. |
 | Rating buttons (AF panel) | Same as keys 1 to 7, except that a click on the grade you gave removes the grade (the tags stay). *clear* is the same as Delete. |
