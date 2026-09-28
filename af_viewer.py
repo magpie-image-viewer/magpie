@@ -2201,7 +2201,7 @@ def track_clean(v):
 
 
 def track_pick(track, want, nn):
-    """the tracker a track request runs: want ('combined', 'classic' or 'crawl') when it can run here, else the
+    """the tracker a track request runs: want ('combined', 'classic', 'crawl' or 'nano') when it can run here, else the
     default: combined with the neural networks on, classic with them off -> (tracker, note or '')"""
     ok = track.trackers(nn)
     dflt = 'combined' if nn else 'classic'
@@ -2210,7 +2210,8 @@ def track_pick(track, want, nn):
     if want in ok:
         return want, ''
     why = 'the neural networks are off' if want == 'combined' else 'the library has no sharp_crawl_at' \
-        if want == 'crawl' else 'unknown tracker'
+        if want == 'crawl' else 'the neural networks are off or the NanoTrack models are missing' \
+        if want == 'nano' else 'unknown tracker'
     return dflt, f'{want} cannot run ({why}): {dflt} ran instead'
 
 
@@ -2310,7 +2311,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None):
             ix = max(0.0, min(af[2], bx[2]) - max(af[0], bx[0])) * max(0.0, min(af[3], bx[3]) - max(af[1], bx[1]))
             ov = ix / a if a > 0 else None
         m = m or {}
-        rows.append(dict(file=n, box=r['box'], how=r['how'], ncc=r.get('ncc'), conf=r.get('conf'),
+        rows.append(dict(file=n, box=r['box'], how=r['how'], ncc=r.get('ncc'), nano=r.get('nano'), conf=r.get('conf'),
                          p=m.get('p'), band=m.get('band'), lib_p=m.get('lib_p'), lib_band=m.get('lib_band'),
                          model=m.get('model'), error=m.get('error'), af_box=af, af_p=fr.get('mg_p'),
                          af_band=fr.get('band'), af_on_subject=ov,
@@ -2755,7 +2756,7 @@ class H(BaseHTTPRequestHandler):
     def post_track(self, apply=False):
         """POST /api/track {p, box: [x0, y0, x1, y1] image px, tracker}: follow the subject in box on frame p
         through the frame's burst, forward and backward (field/track.py; tracker 'combined': YOLO association
-        with the classic NCC fallback, 'classic': NCC alone, 'crawl': the Crawl Tracker; default combined with
+        with the classic NCC fallback, 'classic': NCC alone, 'crawl': the Crawl Tracker, 'nano': the Nano Tracker; default combined with
         neural networks on, classic with them off), and measure the sharpness of the tracked box on every frame
         (track.measure: the library's box p and the merged P(sharp) with its band), next to the stored AF-box
         result. Display only: kept in a small in-memory LRU, never written to a row, a band or a cache.

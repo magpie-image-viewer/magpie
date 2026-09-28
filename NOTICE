@@ -116,6 +116,27 @@ The pre- and post-processing in field/parts.py (crops, letterboxing, SimCC
 and keypoint decoding, part boxes) is original code written for this project.
 
 
+NanoTrack models of the Nano Tracker
+====================================
+
+The optional Nano Tracker (field/nanotrack.py) runs NanoTrackV3, a small Siamese
+tracker, on onnxruntime. The models are not part of this repository;
+launch.py --get-models and tools/nanotrack_models.py download them into the
+models folder (nanotrack_backbone.onnx, nanotrack_head.onnx) from the
+HonglinChu/SiamTrackers repository (NanoTrack/models/nanotrackv3) at a fixed
+commit, check their SHA-256 and make the backbone accept the template crop size.
+
+The SiamTrackers code, including NanoTrack, is licensed under the Apache
+License 2.0 (NanoTrack/LICENSE). The weights come with no licence text of their
+own. The repository's training configuration lists GOT-10k, LaSOT, YouTube-BB,
+ImageNet VID and DET, and COCO as training data (it does not say which the
+published weights used), and several of those data sets are for research or
+non-commercial use. r52 is a non-commercial project; if you use these weights
+in a commercial product, check those terms first. The tracker code in
+field/nanotrack.py follows the tracker of that repository (search crop,
+penalty, window and box update) and was rewritten for this project.
+
+
 Trademarks
 ==========
 

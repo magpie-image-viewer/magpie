@@ -14,12 +14,13 @@ The launcher does all the steps on this page:
 - It installs onnxruntime and ncnn into the viewer's environment.
 - It downloads the YOLO11 weights (`yolo11m-seg.pt`) and exports the ONNX and ncnn models into your models folder. It skips a file that already exists.
 - It gets the two pose models of the subject-parts stage (eye, head, upper body; see [FOCUS-MODEL: Subject parts](../viewer/FOCUS-MODEL.md#subject-parts-eye-head-upper-body-body)) into the same folder with `tools/parts_models.py`: `rtmpose-m_ap10k.onnx` for animals (a download checked by SHA-256, about 55 MB) and `yolo11s-pose.onnx` for people (downloaded and exported with the same export tools, about 41 MB). `R52_PARTS=0` skips them.
+- It gets the two NanoTrack files of the Nano Tracker (burst tracker, K) into the same folder with `tools/nanotrack_models.py`: `nanotrack_backbone.onnx` and `nanotrack_head.onnx`, a download checked by SHA-256 (1.8 MB together, standard library only, no export). The backbone's input shape is fixed to the search size in the published file; the script makes it accept the smaller template crop too. `R52_NANO=0` skips them.
 
 The export needs ultralytics and torch (CPU build, about 1–2 GB). The viewer does not need them, so the launcher installs them into a separate environment: `$R52_DATA/_venv_yolo_export`, or `<repo>/.venv-yolo-export` when `R52_DATA` is not set. The launcher keeps that environment for later exports. You can delete it when you have the models.
 
 Without `--get-models`, the launcher asks on a terminal whether to get the models when it finds none. One question covers the detector and the pose models.
 
-The weights come from Ultralytics and are not part of this repository. Their license is AGPL-3.0 (or an Ultralytics enterprise license). The animal pose model comes from OpenMMLab (MMPose, Apache-2.0) and is trained on AP-10K, whose annotations are for non-commercial use; see [NOTICE](../../NOTICE).
+The weights come from Ultralytics and are not part of this repository. Their license is AGPL-3.0 (or an Ultralytics enterprise license). The animal pose model comes from OpenMMLab (MMPose, Apache-2.0) and is trained on AP-10K, whose annotations are for non-commercial use. The NanoTrack code (HonglinChu/SiamTrackers) is Apache-2.0, but its weights carry no licence text of their own and the training data sets listed in its repository are partly research or non-commercial only; treat them as not cleared for commercial use. See [NOTICE](../../NOTICE).
 
 The sections below do the same by hand.
 
