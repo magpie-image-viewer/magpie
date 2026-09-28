@@ -76,7 +76,7 @@ sys.path.insert(0, HERE)
 import af_field                                  # noqa: E402
 from field import boxbackend, burst as B, cppmodel, cr3, cr3compat, focus_abs, frame, tjdec  # noqa: E402
 from field import blurscale                                 # noqa: E402
-from field import libview, rawcrop                          # noqa: E402
+from field import denoise, libview, rawcrop                 # noqa: E402
 from field import parts                                     # noqa: E402
 from field.subject_cpu import SM_KEYS                       # noqa: E402
 
@@ -2096,7 +2096,9 @@ class H(BaseHTTPRequestHandler):
         RAW, with merged.why), the same in both decodes; merged_why says why it is None. score stays the
         library's own p on the decode shown.
         GET /api/libview/img?p=FILE&l=LAYER&k=KEY[&mode=subject|afsub&src=SOURCE][&dec=raw]: one layer as PNG of
-        exactly that mode (the reply's URLs name the mode shown) (field/libview.py)"""
+        exactly that mode (the reply's URLs name the mode shown) (field/libview.py). With dec=raw, l=denoise is the
+        display-only denoised RAW panel of the same region (field/denoise.py); the JSON reply then carries
+        denoise: {label} with its URL in urls, or {why} when the library has no denoiser."""
         t0 = time.perf_counter()
         p = STORE.allowed(q.get('p'))
         if not p:
@@ -2108,7 +2110,7 @@ class H(BaseHTTPRequestHandler):
         s = sig(p)
         key = libview.key_of(s)
         if path == '/api/libview/img':
-            if q.get('l') not in libview.LAYERS:
+            if q.get('l') not in libview.LAYERS + (('denoise',) if q.get('dec') == 'raw' else ()):
                 return self.send(400, 'unknown layer', 'text/plain')
             if q.get('k') != key:
                 return self.send(404, 'the file changed; reload the view', 'text/plain')
@@ -2160,6 +2162,11 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(unavailable=str(first), backend=backend, asked=asked,
                                   library=libview.library_status()[0]))
         if path == '/api/libview/img':
+            if q['l'] == 'denoise':
+                try:
+                    return self.send(200, denoise.render(res, p), 'image/png', 'private, max-age=3600')
+                except denoise.Unavailable as e:
+                    return self.send(404, f'denoised panel: {e}', 'text/plain')
             return self.send(200, libview.render_layer(res, q['l']), 'image/png', 'private, max-age=3600')
         out = libview.info(res, q.get('blind') == '1')
         if not out.get('blind'):
@@ -2169,6 +2176,12 @@ class H(BaseHTTPRequestHandler):
         out.update(file=os.path.basename(p), key=key, backend=backend, cached=cached, asked=asked,
                    urls={n: f'/api/libview/img?p={quote(p)}&l={n}&k={key}{ms}' for n in libview.LAYERS}, mode=m,
                    src=src if m in ('subject', 'afsub') else None)
+        if raw and not out.get('blind'):
+            if denoise.available():
+                out['urls']['denoise'] = f'/api/libview/img?p={quote(p)}&l=denoise&k={key}{ms}'
+                out['denoise'] = dict(label=denoise.LABEL, ms=res.get('denoise_ms'))
+            else:
+                out['denoise'] = dict(label=denoise.LABEL, why=denoise.reason)
         if m != asked:
             out['fallback'] = dict(to=m, why=str(first))
         out['ms'] = dict(out['ms'], server=round(1e3 * (time.perf_counter() - t0), 1))

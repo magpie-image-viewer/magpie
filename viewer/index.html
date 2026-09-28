@@ -2433,7 +2433,9 @@ function lvHeat(v, a = 1) {
 }
 function lvShown() { return LV.on && S.mode === 'view'; }
 function lvOnImage(fr) { return lvShown() && LV.mode === 'img' && LV.data?.region && LV.path === bsPath() && !!fr; }
-function lvDrop() { for (const b of Object.values(LV.bmp)) b?.close?.(); LV.bmp = {}; LV.want = {}; }
+function lvDrop() { for (const b of Object.values(LV.bmp)) b?.close?.(); LV.bmp = {}; LV.want = {}; LV.dnWhy = ''; }
+// the denoised RAW panel under the crop (display only, field/denoise.py): RAW decode, side by side or full
+function lvDn(d) { return LV.dec === 'raw' && LV.mode !== 'img' && !!d?.denoise; }
 function lvUpdate(force) {
   if (!lvShown()) { clearTimeout(LV.t); LV.tok++; return lvRender(); }
   const p = bsPath(), blind = scoresOn() ? 0 : 1;
@@ -2479,6 +2481,7 @@ function lvNeeded() {
   if (L.grain) n.push('grain');
   if (L.edges) n.push(LV.gate === 'n' ? 'edges_n' : 'edges_c');
   if (L.points) n.push('points');
+  if (lvDn(LV.data) && LV.data.urls?.denoise) n.push('denoise');
   return n;
 }
 async function lvFetchLayers(tok) {
@@ -2494,7 +2497,11 @@ async function lvFetchLayers(tok) {
       const b = await decode(await r.blob());
       if (tok !== LV.tok) return b.close();
       LV.bmp[k] = b;
-    } catch (e) { if (tok === LV.tok) delete LV.want[k]; }
+    } catch (e) {
+      if (tok !== LV.tok) return;
+      if (k === 'denoise') LV.dnWhy = e.message || 'failed';   // said once, not asked again for this frame
+      else delete LV.want[k];
+    }
   }));
   if (tok !== LV.tok) return;
   lvDraw();
@@ -2575,7 +2582,7 @@ const LV_HELP = () => `
 <p><span class="k">Side by side</span> the image on the left, this view on the right. Drag the divider to resize.</p>
 <p><span class="k">Full</span> this view over the whole image area.</p>
 <p><span class="k">On image</span> the layers on the main image, so they follow zoom (wheel; F = 100 % on the AF box, or on the subject in Subject mode) and pan. <span class="k">Details</span> shows or hides the explanation column there.</p>
-<p><span class="k">JPEG</span> / <span class="k">RAW</span> which pixels the library measures: the camera\u2019s embedded JPEG (what the stored scores use), or the RAW sensor data of a CR3, demosaiced and put on the JPEG\u2019s grey levels. RAW has no JPEG compression and no in-camera noise reduction, so it shows more grain; the library model was fitted on JPEG, so its p is only indicative on RAW. The switch does not change the merged P(sharp).</p>
+<p><span class="k">JPEG</span> / <span class="k">RAW</span> which pixels the library measures: the camera\u2019s embedded JPEG (what the stored scores use), or the RAW sensor data of a CR3, demosaiced and put on the JPEG\u2019s grey levels. RAW has no JPEG compression and no in-camera noise reduction, so it shows more grain; the library model was fitted on JPEG, so its p is only indicative on RAW. The switch does not change the merged P(sharp). With RAW, a second panel under the crop shows the same region denoised by the library\u2019s cross-channel Wiener filter, at the same scale and position: it takes the sensor noise out so fine detail is easier to judge, and feeds no score. Flat dark areas can show faint streaks there.</p>
 <p><span class="k">?</span> this help. <span class="k">×</span> or V closes the view.</p></div>
 <div class="sec"><h4>Layers</h4>
 <p><span class="k">Tiles</span> the box is split into 160 px squares. A tile's steepness is how abruptly brightness changes across its strongest 10 % of edge pixels. Blue is low (soft), red is high (sharp), scale ${LV_LO}–${LV_HI}. By default the layer shows all 16 grids at once: each spot is coloured by the mean of the tiles covering it, fainter where fewer grids had enough edge pixels there, and uncoloured where none did. With one grid chosen (see Tile grids) you see its tiles with their numbers; a dashed tile with ✕ had too few edge pixels and is ignored.</p>
@@ -2785,15 +2792,32 @@ function lvDraw() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#0c0c0d'; ctx.fillRect(0, 0, cw, ch);
   const d = LV.data;
-  LV.geo = null;
+  LV.geo = LV.geo2 = null;
   if (!d || !d.region || LV.path !== bsPath() || !LV.bmp.crop) return;
-  const g = lvGeo(cv, d, rot(curFrame()));
+  // RAW: the canvas splits into the crop above and the denoised panel below, same scale, same x, same rotation
+  const dn = lvDn(d), lab = 20 * dpr, hh = dn ? Math.floor((ch - lab) / 2) : ch;
+  const g = lvGeo({ width: cw, height: hh }, d, rot(curFrame()));
   LV.geo = g;
   lvApply(ctx, g);
   ctx.imageSmoothingEnabled = g.z < 1; ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(LV.bmp.crop, 0, 0);
   lvLayers(ctx, g.z);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (!dn) return;
+  const g2 = Object.assign({}, g, { oy: g.oy + hh + lab, top: hh });
+  ctx.font = `600 ${11 * dpr}px Segoe UI, Tahoma, sans-serif`; ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left'; ctx.fillStyle = '#b8b8b8';
+  ctx.fillText(d.denoise.label, Math.max(6 * dpr, g.ox), hh + lab / 2);
+  if (LV.bmp.denoise) {
+    LV.geo2 = g2;
+    lvApply(ctx, g2);
+    ctx.imageSmoothingEnabled = g.z < 1; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(LV.bmp.denoise, 0, 0);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  } else {
+    ctx.textAlign = 'center'; ctx.fillStyle = LV.dnWhy || d.denoise.why ? '#d08770' : '#8a8a8a';
+    ctx.fillText(LV.dnWhy || d.denoise.why || 'denoising…', cw / 2, hh + lab + hh / 2);
+  }
 }
 // the layers in crop pixels; ctx maps crop pixels to canvas pixels, z canvas pixels per crop pixel
 function lvLayers(ctx, z) {
@@ -2864,10 +2888,11 @@ function lvDrawOn(ctx, z) {
   ctx.restore();
 }
 function lvHover(e) {
-  const ro = $('#libview .ro'), g = LV.geo, d = LV.data;
+  const ro = $('#libview .ro'), [x, y] = canvasPt(e), d = LV.data;
+  const g = LV.geo2 && y >= LV.geo2.top ? LV.geo2 : LV.geo;    // the denoised panel maps like the crop above it
   if (!ro) return;
   if (!g || !d?.region) { ro.innerHTML = ''; return; }
-  const [x, y] = canvasPt(e), u = (x - g.ox) / g.z, v = (y - g.oy) / g.z;
+  const u = (x - g.ox) / g.z, v = (y - g.oy) / g.z;
   const [cx, cy] = g.r === 90 ? [v, g.h - u] : g.r === 180 ? [g.w - u, g.h - v] : g.r === 270 ? [g.w - v, u] : [u, v];
   if (cx < 0 || cy < 0 || cx >= g.w || cy >= g.h) { ro.innerHTML = '<span class="dim">Hover the crop for tile and block values.</span>'; return; }
   const ix = Math.floor(cx), iy = Math.floor(cy);
