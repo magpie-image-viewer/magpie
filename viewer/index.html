@@ -26,6 +26,19 @@ select { background: var(--panel2); border: 1px solid var(--edge); border-radius
 #toolbar .title { font-weight: 600; color: #fff; margin-right: 6px; }
 #toolbar .sep { width: 1px; height: 20px; background: var(--edge); margin: 0 4px; }
 #toolbar label { color: var(--dim); display: flex; align-items: center; gap: 4px; }
+#fbtn.on { background: var(--sel2); border-color: var(--sel); }
+#fpanel { position: fixed; top: 35px; left: 8px; z-index: 15; display: none; width: 520px; max-width: calc(100vw - 16px); max-height: calc(100vh - 80px); overflow: auto; background: var(--panel); border: 1px solid var(--edge); border-radius: 4px; padding: 6px 10px 8px; box-shadow: 0 6px 20px rgba(0,0,0,.5); }
+#fpanel.open { display: block; }
+#fpanel .fh { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+#fpanel .fh b { flex: 1; }
+#fpanel .fs { margin: 5px 0; }
+#fpanel .fs > span { color: var(--dim); display: inline-block; min-width: 74px; }
+#fpanel .fs.one { opacity: .5; }
+#fpanel .fc { display: inline-flex; align-items: center; gap: 3px; margin: 1px 3px 1px 0; padding: 1px 6px; border: 1px solid var(--edge); border-radius: 10px; background: var(--panel2); cursor: pointer; }
+#fpanel .fc input { margin: 0; }
+#fpanel .fc i { color: var(--dim); font-style: normal; }
+#fpanel .fc:has(input:checked) { background: var(--sel2); border-color: var(--sel); }
+#fpanel .fn { color: var(--dim); margin-top: 6px; }
 #toolbar .seg { display: flex; align-items: center; gap: 0; }
 #toolbar .seg .lbl { color: var(--dim); margin-right: 4px; }
 #toolbar .seg button { border-radius: 0; margin-left: -1px; padding: 3px 7px; }
@@ -368,6 +381,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
       <option class="rt" value="tagged">My ratings: with a situation tag</option>
       <option class="rt" value="nopoint">My ratings: wrong part / no subject, no point</option>
     </select></label>
+    <button id="fbtn" title="Filter by EXIF: focal length, aperture, shutter, ISO, camera, lens, date">Filter</button>
     <span class="sep"></span>
     <button id="t-scores" title="Show / hide the focus bands (H). Hide them to rate blind.">Scores</button>
     <button id="t-fmap" title="Focus map (G): the sharpness library's p of every 512 px chunk of the whole frame, over the image (red soft, green sharp; white frame: the sharpest chunk). Computed on demand, display only; it shows where the frame is sharp, so leave it off while rating blind.">Focus map</button>
@@ -413,6 +427,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
   C C (twice within half a second) copies into the last used folder without this dialog.</div>
 </div></div>
 <div id="toast"></div>
+<div id="fpanel"></div>
 <div id="tip" role="tooltip"></div>
 <div id="settings"><div>
   <div class="shead"><h3>Settings</h3><span class="note">kept in this browser · O or Esc closes</span><button data-set="close">Close</button></div>
@@ -428,6 +443,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
     <tr><td>Enter / double-click</td><td>open viewer</td></tr>
     <tr><td>PgUp / PgDn</td><td>start of this (then the previous) / next burst</td></tr>
     <tr><td>Home / End</td><td>first / last frame</td></tr>
+    <tr><td>Filter button</td><td>toolbar: show only frames by EXIF (focal length, aperture, shutter, ISO, camera, lens, date); OR inside a section, AND across sections and with Show</td></tr>
     <tr><td>O</td><td>settings: what the image shows (AF box and its style, points, labels, subject outline, …), viewer layout, rating, thumbnail size</td></tr>
     <tr><td>A</td><td>AF box and in-focus points</td></tr>
     <tr><td>E</td><td>EXIF readout over the preview: off / file, time, burst / + shooting info / + camera settings (both views)</td></tr>
@@ -522,7 +538,7 @@ const RATE_V1 = { sharp: 'sharp (v1)', slight: 'slightly soft (v1)', soft: 'soft
 const bandOf = fr => (fr && fr.band) || 'nodata';
 const S = {
   dirs: [], dir: null, files: [], frames: new Map(), bursts: new Map(), list: [], view: [], sel: -1,
-  ready: false, blind: false, showScores: true, filter: 'all', rates: new Map(),
+  ready: false, blind: false, showScores: true, filter: 'all', xf: {}, rates: new Map(),
   order: [], rev: 0, state: null, det: null, tDelta: 0,   // progressive analysis: frame order, revision, pass states
   culls: new Map(),    // file -> [cull folders it was copied to]
   // overlay parts (settings, O): AF box, in-focus points, labels, subject outline, rejected tiles, your in-focus
@@ -801,7 +817,7 @@ async function pickFolder() {
 async function openDir(d, selFile) {
   clearTimeout(S.poll);
   S.dir = d; S.ready = false; S.frames = new Map(); S.bursts = new Map(); S.sel = -1;
-  S.order = []; S.rev = 0; S.state = null; S.det = null;
+  S.order = []; S.rev = 0; S.state = null; S.det = null; S.xf = {};
   await RT.ready;
   S.blind = RT.on && /blind/i.test(d); S.showScores = !S.blind && store.get('scores', true); S.rates = new Map(); syncFilter();
   $('#t-scores').classList.toggle('on', S.showScores);
@@ -838,7 +854,7 @@ function taPoll(d, n) {
       for (const k of new Set([...old, ...Object.keys(b)]))
         for (const f of S.frames.values()) if (String(f.burst) === k) ch.add(f.file);
       SJ.clear(); lvUpdate(true); projectAll();
-      S.view = S.filter !== 'all' ? S.list.filter(passes) : S.list.slice();
+      S.view = viewOf();
       patchGrid(ch); render(); afPanel(curFrame());
       if (S.mode === 'view') stripRender(true);   // the strip items hold bands and P(sharp) of the old evaluation
     }
@@ -930,7 +946,8 @@ function applyDelta(r) {
   const selFile = S.view[S.sel]?.file, oldSel = S.sel;
   const stripOff = S.mode === 'view' && S.sel >= 0 && S.sel < FS.xs.length ? FS.xs[S.sel] - FS.scroll : null;
   rebuildList();
-  S.view = S.filter !== 'all' ? S.list.filter(passes) : S.list.slice();
+  S.view = viewOf();
+  xfRender();
   let k = selFile ? S.view.findIndex(f => f.file === selFile) : -1;
   patchGrid(changed);
   if (k < 0 && S.view.length) { select(Math.min(Math.max(oldSel, 0), S.view.length - 1), false); }
@@ -974,6 +991,84 @@ function passes(fr) {
     case 'nopoint': { const r = S.rates.get(fr.file); return !!(r && r.scale === 'v2' && !r.focus && (r.tags || []).some(t => t === 'wrongpart' || t === 'nosubject')); }
   }
   return true;
+}
+// the frames the toolbar filters let through: the Show select and the EXIF filters (Filter button) together
+function viewOf() {
+  return S.filter === 'all' && !xfActive() ? S.list.slice() : S.list.filter(fr => passes(fr) && passesX(fr));
+}
+// ---------- EXIF filters ----------
+// Sections: OR inside a section, AND across sections. A frame without the field (not analysed yet) fails an
+// active section. Bucket keys are strings; numeric sections bucket like this:
+//  focal length: [edge_i, edge_i+1) on the focal-length ladder (about x1.4 a step), first bucket < 10 mm
+//  aperture:     [stop_i, stop_i+1) on the full stops f/1 1.4 2 2.8 4 5.6 8 11 16 22; f/7.1 is in f/5.6-8
+//  shutter:      [t, 2t) from 1/8000 s (k = floor(log2(t * 8000)), 0 = faster than 1/4000, 9 = 1/16 s or slower)
+//  ISO:          [iso, 2 iso) from 100 (k = floor(log2(iso / 100)), 10 = 102400)
+// The label of a shutter, aperture and ISO bucket shows the real min-max seen; the focal one, the ladder range.
+const FL_EDGES = [10, 14, 18, 24, 28, 35, 50, 70, 85, 105, 135, 200, 300, 400, 500, 600, 800, 1200];
+const AP_STOPS = [1, 1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22];
+const bkt = (edges, v) => { let k = -1; for (let i = 0; i < edges.length; i++) if (v >= edges[i] * 0.99) k = i; return k; };
+const dateOf = t => /^\d{4}[-:]\d\d[-:]\d\d/.test(t || '') ? t.slice(0, 10).replace(/:/g, '-') : null;
+const XF = [
+  { id: 'fl', name: 'Focal length', key: f => fin(f.fl) && f.fl > 0 ? bkt(FL_EDGES, f.fl) : null,
+    label: (k, o) => k < 0 ? `< ${FL_EDGES[0]} mm` : k === FL_EDGES.length - 1 ? `${FL_EDGES[k]}+ mm` : `${FL_EDGES[k]}–${FL_EDGES[k + 1] - 1} mm` },
+  { id: 'fnum', name: 'Aperture', key: f => fin(f.fnum) && f.fnum > 0 ? Math.max(bkt(AP_STOPS, f.fnum), 0) : null, num: f => f.fnum,
+    label: (k, o) => 'f/' + (o.lo === o.hi ? o.lo : o.lo + '–' + o.hi) },
+  { id: 'exp_s', name: 'Shutter', key: f => fin(f.exp_s) && f.exp_s > 0 ? Math.min(Math.max(Math.floor(Math.log2(f.exp_s * 8000) + 0.02), 0), 9) : null, num: f => f.exp_s,
+    label: (k, o) => o.lo === o.hi ? shutter(o.lo) : `${shutter(o.lo)} – ${shutter(o.hi)}` },
+  { id: 'iso', name: 'ISO', key: f => fin(f.iso) && f.iso > 0 ? Math.min(Math.max(Math.floor(Math.log2(f.iso / 100) + 0.02), 0), 10) : null, num: f => f.iso,
+    label: (k, o) => 'ISO ' + (o.lo === o.hi ? o.lo : o.lo + '–' + o.hi) },
+  { id: 'Model', name: 'Camera', key: f => f.Model || null, label: k => k },
+  { id: 'LensModel', name: 'Lens', key: f => f.LensModel || null, label: k => k },
+  { id: 'date', name: 'Date', key: f => dateOf(f.time), label: k => k },
+];
+const xfActive = () => XF.some(d => S.xf[d.id] && S.xf[d.id].size);
+function passesX(fr) {
+  for (const d of XF) {
+    const st = S.xf[d.id];
+    if (st && st.size) { const k = d.key(fr); if (k === null || !st.has(String(k))) return false; }
+  }
+  return true;
+}
+// the options of one section over the whole folder: [{k, n, lo, hi}] in order (numeric keys ascending, text keys sorted)
+function xfOptions(d) {
+  const m = new Map();
+  for (const f of S.list) {
+    const k = d.key(f); if (k === null) continue;
+    let o = m.get(k); if (!o) m.set(k, o = { k: String(k), n: 0, lo: Infinity, hi: -Infinity, raw: k });
+    o.n++;
+    if (d.num) { const v = d.num(f); if (v < o.lo) o.lo = v; if (v > o.hi) o.hi = v; }
+  }
+  const a = [...m.values()];
+  a.sort((x, y) => typeof x.raw === 'number' ? x.raw - y.raw : x.raw < y.raw ? -1 : 1);
+  if (d.id === 'fnum') for (const o of a) { o.lo = +o.lo.toFixed(1); o.hi = +o.hi.toFixed(1); }
+  return a;
+}
+function xfCount() { return XF.filter(d => S.xf[d.id] && S.xf[d.id].size).length; }
+// the button label and, when the panel is open, the panel body (counts follow S.list, checks follow S.xf)
+function xfRender() {
+  const n = xfCount(), b = $('#fbtn');
+  b.textContent = n ? `Filter · ${n}` : 'Filter'; b.classList.toggle('on', n > 0);
+  const p = $('#fpanel');
+  if (!p.classList.contains('open')) return;
+  let h = `<div class="fh"><b>Filter by EXIF</b><button data-xclear="1"${n ? '' : ' disabled'}>Clear</button><button data-xclose="1">×</button></div>`;
+  for (const d of XF) {
+    const os = xfOptions(d), st = S.xf[d.id] || new Set();
+    if (!os.length) continue;
+    h += `<div class="fs${os.length < 2 ? ' one' : ''}"><span>${d.name}</span>` + os.map(o =>
+      `<label class="fc"><input type="checkbox" data-x="${d.id}" data-k="${esc(o.k)}"${st.has(o.k) ? ' checked' : ''}${os.length < 2 ? ' disabled' : ''}>${esc(d.label(o.raw, o))} <i>${o.n}</i></label>`).join('') + '</div>';
+  }
+  const tot = S.list.length;
+  h += `<div class="fn">${n ? `${S.view.length} of ${tot} frames shown. ` : ''}A section with one value only is greyed. Frames not analysed yet have no EXIF here and are hidden while a filter is on.</div>`;
+  p.innerHTML = h;
+}
+function xfChange(id, k, on) {
+  const st = S.xf[id] || (S.xf[id] = new Set());
+  on ? st.add(k) : st.delete(k);
+  xfApply();
+}
+function xfApply() {
+  buildView(S.view[S.sel]?.file);
+  toast(xfActive() ? `EXIF filter: ${S.view.length} of ${S.list.length} frames shown` : 'EXIF filter cleared: all frames of the Show list');
 }
 function myRate(fr) { const r = fr && S.rates.get(fr.file); return r ? r.rating : null; }
 // the frame's scale v2 rating as {grade, tags, focus}; empty for no rating and for v1 ratings (a key rates again)
@@ -1092,10 +1187,11 @@ function rateBar(fr) {
     (r ? '<button data-clear="1" title="Delete: clear the grade, the tags and the in-focus point">clear</button>' : '') + '</div>' + note;
 }
 function buildView(selFile) {
-  S.view = S.filter !== 'all' ? S.list.filter(passes) : S.list.slice();
+  S.view = viewOf();
   let k = selFile ? S.view.findIndex(f => f.file === selFile) : -1;
   renderGrid();
   select(k >= 0 ? k : (S.view.length ? 0 : -1), true);
+  xfRender();
 }
 
 // ---------- grid ----------
@@ -1105,8 +1201,6 @@ function burstHeader(b, shown) {
   const parts = [`<b>Burst ${b.burst}</b>`, `<span>${b.n} frames${shown !== b.n ? ` (${shown} shown)` : ''}</span>`,
     S.state === 'running' && b.burst === S.lastBurst ? '<span class="d">still analysing</span>' : '',
     `<span class="d">${fmt(b.fps, 1)} fps · ${fmt(b.dur_ms, 0)} ms</span>`,
-    `<span>${b.case === 'Case Auto' ? 'Case Auto' : esc(b.servo)}</span>`, `<span class="d">${esc(b.area)}</span>`,
-    `<span class="d">${esc(b.subject)}${b.eye ? ' · eye ' + esc(b.eye) : ''}</span>`,
     `<span class="d">${esc((b.start || '').slice(11, 22))}</span>`];
   const nt = b.n - (b.lost || 0);
   if (sc && nt > 0) parts.push(`<span>sharp ${b.band_sharp ?? 0} · likely ${b.band_likely ?? 0}${b.band_wrong ? ` · wrong part ${b.band_wrong}` : ''} of ${nt} tracked</span>`);
@@ -2557,7 +2651,7 @@ function taRefresh(burst) {
   SJ.clear(); lvUpdate(true);
   for (const f of S.frames.values()) if (String(f.burst) === String(burst)) ch.add(f.file);
   projectAll();
-  S.view = S.filter !== 'all' ? S.list.filter(passes) : S.list.slice();
+  S.view = viewOf();
   if (S.mode === 'view') { const c = curFrame(); subjFetch(c); if (subjPending(c) && !V.pend) V.pend = c.file; }   // the cleared subject reloads and re-centres the held view
   patchGrid(ch); render();
   if (S.mode === 'view') stripRender(true);   // strip items are built once: refill them with the new bands and P(sharp)
@@ -3849,6 +3943,17 @@ function setupUI() {
   $('#t-help').onclick = () => $('#help').classList.toggle('open');
   $('#help').onclick = () => $('#help').classList.remove('open');
   document.documentElement.style.setProperty('--tw', store.get('tsize', 170) + 'px');
+  $('#fbtn').onclick = e => {
+    const p = $('#fpanel'); p.classList.toggle('open'); e.currentTarget.blur();
+    p.style.left = Math.max(8, Math.min($('#fbtn').getBoundingClientRect().left, innerWidth - 528)) + 'px'; xfRender();
+  };
+  $('#fpanel').addEventListener('change', e => { const c = e.target; if (c.dataset.x) xfChange(c.dataset.x, c.dataset.k, c.checked); });
+  $('#fpanel').addEventListener('click', e => {
+    if (e.target.dataset.xclear) { S.xf = {}; xfApply(); }
+    else if (e.target.dataset.xclose) $('#fpanel').classList.remove('open');
+  });
+  document.addEventListener('mousedown', e => { if (!e.target.closest('#fpanel, #fbtn')) $('#fpanel').classList.remove('open'); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#fpanel').classList.remove('open'); });
   $('#filter').onchange = e => { S.filter = e.target.value; buildView(S.view[S.sel]?.file); $('#grid').focus(); };
   const grid = $('#grid');
   grid.addEventListener('click', e => {

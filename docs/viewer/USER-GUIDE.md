@@ -110,7 +110,7 @@ Each frame row records the backend that produced it; the AF panel shows it as *B
 
 The window has four parts:
 
-- **Toolbar.** The *Show* filter, the *Scores* toggle, the *Rating* group (AF box or Subject, key M), the analysis progress, a *Settings* button (key O, see [Settings](#settings)) and a *?* button for the key help.
+- **Toolbar.** The *Show* filter, the *Filter* button (EXIF filters), the *Scores* toggle, the *Rating* group (AF box or Subject, key M), the analysis progress, a *Settings* button (key O, see [Settings](#settings)) and a *?* button for the key help.
 - **Left column.** The *Open folder…* button, the folder tree (each folder shows its frame count; click the arrow to expand or collapse a folder), a preview of the selected frame with its AF overlay, and a short summary (`renderInfo`): the focus gauge, your rating buttons, AF mode, area and subject, box kind and size, focus distance and depth of field, exposure, burst position and capture time. Click the preview to open the viewer.
 - **Grid.** Thumbnails grouped under burst headers. Each thumbnail shows the AF box (in the band colour when scores are shown), the in-focus points, the band as a small badge, ★ or ☆, a `frozen` or `error` tag, your rating as coloured letter chips, one per part, each in its own colour (the grade first, then one chip per tag, for example `X` `M` `?` for Soft + Motion + No subject; a rating with tags and no grade shows only the tag chips; see [Rating frames](#rating-frames)), and a `C` badge if the frame was copied by culling. The bottom edge of each thumbnail is coloured by band.
 - **Status bar.** Frames shown out of total and the number of bursts, the file name, the band and `p` (when scores are shown), `you:` and your rating, the number of frames rated in this folder, the Servo settings, and the folder path.
@@ -408,7 +408,6 @@ The **burst header** above each group in the grid (`burstHeader`) shows:
 
 - the burst number and its frame count (`(k shown)` when a filter hides some frames);
 - frame rate and duration;
-- the Servo case (or Case Auto), the AF area, the subject to detect and eye detection;
 - the start time;
 - with scores shown, `sharp N · likely M · wrong part W of K tracked`;
 - the number of lost and frozen frames;
@@ -447,6 +446,19 @@ The disagreement test uses the question your rating answers for the focus model 
 - you rated it *wrong part*, and its band is not *wrong part*, *soft* or *no edge*.
 
 Ratings tagged *No subject* (and the older v1 *no bird* ratings) never count as disagreements.
+
+### EXIF filters
+
+The *Filter* button next to *Show* opens a panel of chips, one section per property: *Focal length*, *Aperture*, *Shutter*, *ISO*, *Camera*, *Lens* and *Date*. Each chip shows how many frames of the folder have that value. Only values that occur are listed. A section with a single value is greyed out.
+
+- Chips in one section combine with OR; sections combine with AND, and with the *Show* list. *Clear* resets the EXIF filters. The button reads *Filter · N* for N sections in use, and a message names how many frames are shown.
+- Buckets, so a zoom lens or a wide ISO range does not give one chip per value:
+  - Focal length: steps of about 1.4x on the lens ladder 10, 14, 18, 24, 28, 35, 50, 70, 85, 105, 135, 200, 300, 400, 500, 600, 800, 1200 mm, for example *300–399 mm*.
+  - Aperture: full stops f/1, 1.4, 2, 2.8, 4, 5.6, 8, 11, 16, 22. A chip covers one stop up to the next and shows the real range seen, so f/7.1 is in *f/5.6–7.1*.
+  - Shutter: one stop wide from 1/8000 s, *[t, 2t)*. The first chip is faster than 1/4000 s, the last is 1/16 s or slower.
+  - ISO: one stop wide from 100, *[ISO, 2 ISO)*.
+  - Camera, lens, date: one chip per value. The date is the local capture date.
+- Frames not analysed yet carry no EXIF in the viewer and are hidden while a filter is on. The filters reset when you open another folder.
 
 ## Hidden scores (blind rating)
 
