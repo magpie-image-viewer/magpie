@@ -1778,7 +1778,7 @@ function subjBox(fr) {
 const FT_NAME = { af: 'AF box', subj: 'subject', trk: 'tracked subject' };
 const ftWant = () => V.ft || (S.rmode === 'sub' ? 'subj' : 'af');
 function trkBox(fr) {
-  const t = tkOf(fr), b = t && t.box;
+  const t = tkShown(fr), b = t && t.box;
   return Array.isArray(b) && b.length >= 4 && b[2] > b[0] && b[3] > b[1] ? b : null;
 }
 // the frame's burst has a subject at all: a selection (T), a YOLO box on this frame, or a track of this folder
@@ -2827,6 +2827,15 @@ async function asOne(b, tok) {
   if (c && c.burst === b) { followTarget(c); render(); afPanel(c); }
 }
 function tkOf(fr) { return fr && TK.res && TK.dir === S.dir ? TK.map.get(fr.file) || null : null; }
+// the tracked box of a frame as drawn: the last track's own row, else the frame's entry of the applied selection
+// (Auto Seed or T: it survives a reload and covers Auto Seed's seed-first partial result, where TK.res is empty or
+// belongs to another burst). Only the fields the drawing needs.
+function tkShown(fr) {
+  const t = tkOf(fr);
+  if (t) return t;
+  const e = taShownOf(fr);
+  return e && Array.isArray(e[5]) && e[5].length >= 4 ? { file: fr.file, box: e[5], how: e[4], band: e[1], p: e[0] } : null;
+}
 function tkLabel(ctx, g, t, x0, y0, h, col, below) {
   const { dpr, cw, ch } = g;
   ctx.font = `600 ${11 * dpr}px Segoe UI, Tahoma, sans-serif`;
@@ -2857,7 +2866,7 @@ function tkDrawOver(ctx, g, fr) {
     }
     return;
   }
-  const t = tkOf(fr);
+  const t = tkShown(fr);
   if (!t || !t.box) return;
   const [x0, y0, w, h] = scr(t.box), sc = scoresOn();
   ctx.setLineDash(t.how === 'coast' ? [4 * dpr, 4 * dpr] : []);
