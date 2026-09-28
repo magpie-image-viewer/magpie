@@ -23,6 +23,8 @@ This page describes how `af_viewer.py` and `viewer/index.html` work, as of commi
 
 ## Overview
 
+The algorithms named below (Detail Contrast, Fusion Score, Subject Detector, Region Crawler and the rest) are listed with what feeds into what and how each one is switched in the [Algorithm map](ALGORITHMS.md).
+
 ```
 browser (viewer/index.html, one file: HTML + CSS + JS)
    |  GET /, /api/*  (JSON, JPEG, PNG)    POST /api/rate, /api/cull, /api/cull/pick, /api/cull/forget, /api/cursor, /api/parts, /api/occluder, /api/scale/*, /api/root/*
@@ -97,6 +99,8 @@ The page's thumbnails and previews do not come from this pipeline. They are made
 
 ## Box backend
 
+Algorithm map names: Box Backend (proposed), Detail Contrast (`cpp` rows), Absolute Focus (`python` and `numpy` rows) ([ALGORITHMS.md](ALGORITHMS.md)).
+
 `field/boxbackend.py` chooses the implementation of the per-frame box features for `af_viewer.py` and `af_field.py`.
 
 | Backend | Implementation | Differences from `frame.analyse` |
@@ -127,6 +131,8 @@ Each worker runs `boxbackend.analyse(path, tiles, name)`. The row's `box_backend
 
 ## Library view
 
+Algorithm map names: Library View (proposed), Tone Match (RAW decode), Bayer Denoiser (denoised RAW panel) ([ALGORITHMS.md](ALGORITHMS.md)).
+
 `GET /api/libview?p=FILE` shows what the C++ sharpness library analysed in a frame's AF box ([USER-GUIDE.md](USER-GUIDE.md#the-library-view), [FOCUS-MODEL.md](FOCUS-MODEL.md#reading-the-library-view)). It needs `libsharp` with the debug API (`sharp_debug_version() >= 1`, `field/cppbox.has_debug`); the library's normal API and `SHARP_VERSION` 2 are unchanged, so an older library still serves the `cpp` backend and only this view reports that it needs a rebuild. It works for any box backend's rows: it needs the cached row (for the AF box, `af_mode` single) and the full-size JPEG.
 
 **Measurement** (`libview.analyse`). The library measures the box plus 32 px, capped to 1200 px of box, clipped, origin rounded down to even (`libview.region`, the library's own rule). `analyse` decodes exactly that region of the embedded JPEG (`tjdec`, luma), gives the library the AF box in the region's pixels and calls `sharp_measure_debug_u8` through `cppbox.measure_debug_u8`. The luma decode of a region does not depend on the decoded area and the origin is even, so the library sees the pixels it saw for the stored row: the features equal the row's `lib_*` values bit for bit, and `p` and the band equal the library's (64 of 64 single-box park1 frames; `analysis-scripts/viewer/libview_equiv.py` also compares with `sharplib.measure_cr3`, the library's own CR3 reader). The response's `stored` block reports the comparison with the row (`compared`, `differ`).
@@ -155,6 +161,8 @@ Each worker runs `boxbackend.analyse(path, tiles, name)`. The row's `box_backend
 
 ## Detector pass
 
+Algorithm map names: Subject Detector, Guided Crawler (Hybrid source) ([ALGORITHMS.md](ALGORITHMS.md)).
+
 Pass 2 runs the bird detector (`field/subject.py`, YOLO11m-seg) on the frames of a folder that have a single subject box and no acceptable detector result yet. It uses the same per-frame work as the backfill script `subject_park1.py` (`af_field.subject_work`), with the previous box and the `frozen` flag taken from pass 1's burst geometry (`af_field.det_geometry`). The inline detector path of `frame.analyse` passes `frozen=False`, which searches a different region, so the viewer does not use it.
 
 **Setup at start** (`main`):
@@ -177,6 +185,8 @@ Pass 2 runs the bird detector (`field/subject.py`, YOLO11m-seg) on the frames of
 
 ## Subject parts (eye, head, upper body, body)
 
+Algorithm map name: Parts Finder ([ALGORITHMS.md](ALGORITHMS.md)).
+
 `field/parts.py` finds the parts of the YOLO subject in Canon's priority order (eye, then head, then upper body, then body) with a pose model and measures each part with the Subject mode of the sharpness library. The models, the part geometry and the verdict are in [FOCUS-MODEL.md](FOCUS-MODEL.md#subject-parts-eye-head-upper-body-body); this section covers how the viewer runs the stage.
 
 **A pseudo-source.** `parts` is requested like a subject source but is not one: it never appears in a journal entry's `sources` list or in `SOURCES`, and it has no band key. Its version is `src_v['parts']` = `frame.parts_version()` (`PARTS_V` and the YOLO version: `p1.s2.m3n` with occluder rejection off, `p1.s2.c1.m3` with it on), and its time is `ms['parts']`. `det_complete(r, mode, 'parts')` compares that version (`PARTS_VER`); a version bump makes every frame's parts count as missing.
@@ -188,6 +198,8 @@ Pass 2 runs the bird detector (`field/subject.py`, YOLO11m-seg) on the frames of
 **Batch.** `analysis-scripts/viewer/parts_backfill.py --state-dir <dir>` computes the parts of every frame of a state folder's journal whose YOLO result is current and whose parts are missing, without a viewer (stop the viewer first), and appends one journal entry per frame; `--dry-run` only reports. It is also the stage's benchmark (wall time, time split, counts per class and level). `tools/parts_models.py --out <model folder>` fetches the two models; the launcher's step 5 runs it (`launch.py --get-models`).
 
 ## Bursts and box behaviour
+
+Algorithm map names: Burst Grouping, Burst Normalisation, Box Behaviour (proposed), Focus Distance (proposed) ([ALGORITHMS.md](ALGORITHMS.md)).
 
 `field/burst.py` (`analyse`) works on the DataFrame of one folder:
 
@@ -232,6 +244,8 @@ After `summarise`, `Store.score` ranks the frames:
 `rescore` recomputes the score only for rows with `af_mode == 'single'` and a finite `fa_hf`. Other rows get `fa_p = NaN` and `fa_band = 'nodata'`.
 
 ## Rating scale v2 and the blur scale
+
+Algorithm map name: Reference Swatches (the swatches of the Blur Scale) ([ALGORITHMS.md](ALGORITHMS.md)).
 
 `field/blurscale.py` defines scale v2 and computes everything the blur-scale panel shows; `BlurScale` in `af_viewer.py` applies it to frames. The module needs numpy and Pillow only (no scipy), like the rest of the server.
 

@@ -22,6 +22,7 @@ What it does:
 3. [FOCUS-MODEL.md](FOCUS-MODEL.md): how `p_sharp` and the bands are computed, how the model was fitted and refitted, and its known limits.
 4. [ARCHITECTURE.md](ARCHITECTURE.md): server and page structure, the per-frame pipeline, the cache, the files the viewer writes, the HTTP API, security and cross-platform notes.
 5. [DEVELOPMENT.md](DEVELOPMENT.md): version bumps, adding a column, and how to test without touching real data.
+6. [ALGORITHMS.md](ALGORITHMS.md): the algorithm map. Every algorithm under a two-word name, what feeds into what, and the settings, flags and fallbacks that switch each one.
 
 Installation (Python packages, exiftool, libjpeg-turbo) is in [../INSTALL.md](../INSTALL.md). How the viewer handles CR3 files from Canon bodies other than the R5 Mark II (HDR PQ files, bodies without AF data) is in [../CR3-COMPATIBILITY.md](../CR3-COMPATIBILITY.md). The history of how the viewer was built, with superseded designs, is in [../VIEWER-HANDOFF.md](../../notes/VIEWER-HANDOFF.md). Where that history and these pages disagree, these pages follow the code.
 
