@@ -327,7 +327,8 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #libview .lvs .lg { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 3px 0 6px; vertical-align: -1px; }
 #libview .lvs .lg:first-child { margin-left: 0; }
 #libview .lvs .ramp { display: inline-block; width: 90px; height: 8px; border-radius: 2px; vertical-align: 0; margin: 0 4px; }
-#libview .lvs .ro { color: #cfd9ea; min-height: 28px; }
+#libview .lvs .ro { color: #cfd9ea; height: calc(6 * 1.3em); overflow: hidden; }   /* six lines reserved (x/y, Defocus, Grids, Tile, Rejected, Noise block): the box never changes size, so the column never refits while the pointer moves */
+#libview .lvs .ro > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #libview .lvh button.on, #libview .lvtools button.on { background: #2f6fd6; border-color: #6f9fe8; color: #fff; }
 #libview .lvs .gmean { border-top: 1px solid var(--edge); color: #fff; }
 #libview .lvs .gc { cursor: pointer; }
@@ -338,6 +339,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #libview .lvs .lvw { font-size: 0.92em; white-space: nowrap; }
 #libview .lvs.wide { flex-basis: 560px; width: 560px; column-count: 2; column-gap: 16px; column-rule: 1px solid var(--edge); }
 #libview .lvs.tight { font-size: 10px; line-height: 1.22; }
+#libview .lvs.tight .ro { height: calc(6 * 1.22em); }
 #libview .lvs.wide .sec { break-inside: avoid; }
 #afpanel .lvbtn { margin: 4px 0 2px; font-size: 11px; padding: 1px 8px; }
 </style>
@@ -2416,15 +2418,40 @@ function dfLayer(ctx, z, ox, oy, clip) {
   }
   ctx.restore();
 }
-function dfMm(sig) {
-  // thin lens (field/defocus.py to_mm): |distance from the focus plane| for blur sigma (px); null without inputs
+function dfLens() {   // thin-lens terms of the frame (field/defocus.py to_mm): K = f^2 / (N (s - f)) in mm; null without inputs
   const m = DF.d && DF.d.mm;
-  if (!m || sig === null || sig === undefined) return null;
-  const se = Math.sqrt(Math.max(sig * sig - m.floor_px * m.floor_px, 0)), k = m.f_mm * m.f_mm / (m.n * (m.s_mm - m.f_mm));
-  return m.s_mm * 4 * se * m.pitch_mm / k;
+  return m ? { m, k: m.f_mm * m.f_mm / (m.n * (m.s_mm - m.f_mm)) } : null;
+}
+function dfMm(sig) {
+  // |distance from the focus plane| for blur sigma (px), first order; null without inputs
+  const L = dfLens();
+  if (!L || sig === null || sig === undefined) return null;
+  return L.m.s_mm * 4 * Math.sqrt(Math.max(sig * sig - L.m.floor_px * L.m.floor_px, 0)) * L.m.pitch_mm / L.k;
+}
+// Where a sigma stops being a distance: the map's own limit (d.range_px, the coarsest level: cells near it read at
+// it whatever the true blur), and the blur circle reaching half of the one an infinitely far point makes (c = K / 2),
+// where the first-order distance no longer holds. Returns the sigma from which a cell is "beyond range".
+function dfCap() {
+  const L = dfLens(), r = (DF.d && DF.d.range_px) || 28;
+  if (!L) return r;
+  const half = L.k / 2 / (4 * L.m.pitch_mm);            // sigma (px) at c = K / 2
+  return Math.min(r, Math.sqrt(L.m.floor_px * L.m.floor_px + half * half));
+}
+// one cell's state: { kind: 'none' | 'floor' | 'range' | 'mm' | 'px', mm } ('px': no lens inputs, sigma only)
+function dfState(sig) {
+  if (sig === null || sig === undefined) return { kind: 'none' };
+  if (!DF.d.mm) return { kind: sig >= dfCap() ? 'range' : 'px' };
+  if (sig >= dfCap()) return { kind: 'range', mm: dfMm(dfCap()) };
+  if (sig <= DF.d.mm.floor_px) return { kind: 'floor' };
+  return { kind: 'mm', mm: dfMm(sig) };
 }
 function dfFmtMm(v) {
   return v === null || v === undefined ? '' : v < 10 ? `${v.toFixed(1)} mm` : v < 1000 ? `${Math.round(v)} mm` : `${(v / 1000).toFixed(2)} m`;
+}
+// the tail of a readout after the sigma: '· 19 mm', '· in floor', '· beyond range (> 578 mm)', or nothing
+function dfTail(st) {
+  return st.kind === 'mm' ? ` · ${dfFmtMm(st.mm)}` : st.kind === 'floor' ? ' · in floor'
+    : st.kind === 'range' ? ` · beyond range${st.mm ? ` (> ${dfFmtMm(st.mm)})` : ''}` : '';
 }
 // the map cell under image pixel (x, y): { cell, sig } (sig null: no evidence) or null outside the map
 function dfCellAt(x, y) {
@@ -2440,11 +2467,9 @@ function dfSetHover(hv) {   // true when the hovered cell changed
   DF.hv = hv;
   return true;
 }
-function dfReadout(hv) {
-  const d = DF.d;
-  if (!hv) return '';
-  return hv.sig === null ? 'Defocus: no evidence here (sky, smooth surface)'
-    : `Defocus: ${(+hv.sig).toFixed(2)} px${!d.mm ? '' : hv.sig <= d.mm.floor_px ? ', within the Lens Floor' : ', ' + dfFmtMm(dfMm(hv.sig)) + ' from the focus plane'}`;
+function dfReadout(hv) {   // 'Defocus: σ 1.42 px · 19 mm' / 'Defocus: no evidence'
+  if (!hv) return 'Defocus: outside map';
+  return hv.sig === null ? 'Defocus: no evidence' : `Defocus: σ ${(+hv.sig).toFixed(2)} px${dfTail(dfState(hv.sig))}`;
 }
 function dfHover(e) {                 // On image: the main canvas; the other modes hover in lvHover
   const fr = curFrame(), cv = $('#vcanvas');
@@ -2456,19 +2481,20 @@ function dfHover(e) {                 // On image: the main canvas; the other mo
 // the layer's numbers: the legend of the explanation column
 function dfInfo() {
   if (DF.err) return `<span style="color:#f88">${esc(DF.err)}</span>`;
-  if (!dfReady()) return 'loading the map …';
+  if (!dfReady()) return 'loading …';
   const d = DF.d, f = d.floor || {};
-  let t = `<span class="dfbar"></span>${d.lo}–${d.hi} px blur σ, log; clear: no evidence. ${d.subject ? 'Subject box' : 'AF box'} ${d.box_p50 === null ? '–' : (+d.box_p50).toFixed(2) + ' px'}`;
-  if (d.box_mm !== undefined && d.box_mm !== null) t += d.box_mm > 0 ? ` (${dfFmtMm(d.box_mm)} from the focus plane)` : ' (within the Lens Floor)';
-  if (f.state === 'ok') t += `, Lens Floor ${(+f.floor_px).toFixed(2)} px (${f.n} frames)`;
-  if (!d.mm) t += ` <span style="color:#fb8" title="${esc((d.mm_why || f.why || '') + (f.key ? ' [' + f.key + ']' : ''))}">no mm (hover)</span>`;
+  let t = `<span class="dfbar"></span>σ ${d.lo}–${d.hi} px, log · clear: no evidence · ${d.subject ? 'subject' : 'AF box'} `;
+  if (d.box_p50 === null) t += 'no evidence';
+  else t += `${(+d.box_p50).toFixed(2)} px${dfTail(dfState(+d.box_p50))}`;
+  if (f.state === 'ok') t += ` · Lens Floor ${(+f.floor_px).toFixed(2)} px (${f.n} frames)`;
+  if (!d.mm) t += ` · <span style="color:#fb8" title="${esc((d.mm_why || f.why || '') + (f.key ? ' [' + f.key + ']' : ''))}">no mm</span>`;
   return t;
 }
 function dfHud(fr) {                  // On image: the readout in the title line, as there is no explanation column to hover
   if (!fr || !lvOnImage(fr) || !LV.lay.defocus) return '';
   if (DF.err) return `  ·  <span style="color:#f88">defocus: ${esc(DF.err)}</span>`;
   if (!dfReady()) return '  ·  defocus …';
-  return `  ·  defocus ${DF.d.lo}–${DF.d.hi} px` + (DF.hv ? '  ·  ' + esc(dfReadout(DF.hv)).replace(/^Defocus: /, '') : '');
+  return `  ·  defocus σ ${DF.d.lo}–${DF.d.hi} px` + (DF.hv ? '  ·  ' + esc(dfReadout(DF.hv)).replace(/^Defocus: /, '') : '');
 }
 // ---------- burst tracker (T): follow one subject through its burst (POST /api/track), display only ----------
 // T on a frame: seed selection. With neural networks on, the detector runs on the frame at the T press
@@ -3237,12 +3263,12 @@ function lvSide(d) {
   h += '<h4>Outline blur</h4>' +
     `<div>${ob.n_pass} of ${ob.n_points} points pass (amplitude ≥ ${lvF(ob.amin, 1)}, step ratio ≤ ${lvF(ob.rstep, 2)}) · σ<sub>25</sub> <b>${lvF(f.ob_q25, 2)}</b> px${fin(f.ob_q25) ? ' ' + W('ob_q25', f.ob_q25) : ''}, median ${lvF(f.ob_med, 2)} px${fin(f.ob_med) ? ' ' + W('ob_med', f.ob_med) : ''} (${f.ob_n} points ${fin(f.ob_n) ? f.ob_n >= 22 ? lvTag('enough points', VCOL.sharp) : lvTag('too few points', VCOL.unsure) : ''})</div>`;
   const lg = [];
-  if (LV.lay.tiles) lg.push(`Tiles <span class="ramp" style="background:linear-gradient(90deg,${LV_HEAT.map(([t]) => lvHeat(LV_LO + t * (LV_HI - LV_LO))).join(',')})"></span>${LV_LO}–${LV_HI}; ${LV.off < 0 ? 'all grids: mean per pixel, fainter where fewer grids had a qualifying tile; uncoloured: gated everywhere' : 'dashed ✕ gated (too few candidates)'}${LV.data?.subject && S.occ.on ? '; red hatching: rejected, something else crosses the subject' : ''}`);
-  if (LV.lay.edges) lg.push(`Edges <span class="lg" style="background:rgb(90,110,200)"></span>candidate<span class="lg" style="background:${LV.gate === 'n' ? '#ffa028' : '#00e5ff'}"></span>selected (brighter at more grids)`);
-  if (LV.lay.points) lg.push('Points σ ' + ob.sigma_stops.map((v, i) => `<span class="lg" style="background:${ob.sigma_colours[i]}"></span>${v}`).join('') + ' px<span class="lg" style="background:#969696"></span>fails');
-  if (LV.lay.defocus) lg.push('Defocus ' + dfInfo());
-  if (LV.lay.grain) lg.push('Noise map: grain σ 0.4× (blue) to 1.6× (yellow) of the reference');
-  if (LV.lay.blocks) lg.push('Noise blocks: outlined blocks give the noise σ');
+  if (LV.lay.tiles) lg.push(`Tiles <span class="ramp" style="background:linear-gradient(90deg,${LV_HEAT.map(([t]) => lvHeat(LV_LO + t * (LV_HI - LV_LO))).join(',')})"></span>${LV_LO}–${LV_HI}${LV.off < 0 ? ' · all grids: mean, fainter with fewer grids · clear: gated everywhere' : ' · dashed ✕: gated (too few candidates)'}${LV.data?.subject && S.occ.on ? ' · red hatching: rejected' : ''}`);
+  if (LV.lay.edges) lg.push(`Edges <span class="lg" style="background:rgb(90,110,200)"></span>candidate<span class="lg" style="background:${LV.gate === 'n' ? '#ffa028' : '#00e5ff'}"></span>selected`);
+  if (LV.lay.points) lg.push('Points σ ' + ob.sigma_stops.map((v, i) => `<span class="lg" style="background:${ob.sigma_colours[i]}"></span>${v}`).join('') + ' px<span class="lg" style="background:#969696"></span>fail');
+  if (LV.lay.defocus) lg.push('Defocus: ' + dfInfo());
+  if (LV.lay.grain) lg.push('Noise map: 0.4× (blue) to 1.6× (yellow) of the grain σ');
+  if (LV.lay.blocks) lg.push('Noise blocks: outlined, they give the noise σ');
   if (lg.length) h += '<h4>Legend</h4>' + lg.map(t => `<div>${t}</div>`).join('');
   h = h.split('<h4>').map((t, i) => i ? '<div class="sec"><h4>' + t + '</div>' : t).join('');
   if (LV.mode !== 'img') h += '<div class="ro"></div>';
@@ -3431,27 +3457,27 @@ function lvHover(e) {
   const u = (x - g.ox) / g.z, v = (y - g.oy) / g.z;
   const [cx, cy] = g.r === 90 ? [v, g.h - u] : g.r === 180 ? [g.w - u, g.h - v] : g.r === 270 ? [g.w - v, u] : [u, v];
   if (cx < 0 || cy < 0 || cx >= g.w || cy >= g.h) {
-    ro.innerHTML = '<span class="dim">Hover the crop for tile and block values.</span>';
+    ro.innerHTML = '<div class="dim">Hover the crop for values.</div>';
     if (DF.hv && dfSetHover(null)) lvDraw();
     return;
   }
   const ix = Math.floor(cx), iy = Math.floor(cy);
-  let t = `x ${d.region.x0 + ix}, y ${d.region.y0 + iy} (image px)`;
+  const L = [`x ${d.region.x0 + ix} · y ${d.region.y0 + iy} (image px)`];   // one line each, cut with an ellipsis: the box never changes height
   if (LV.lay.defocus && dfReady()) {
     const hv = dfCellAt(d.region.x0 + ix, d.region.y0 + iy);
-    t += `<br>${hv ? esc(dfReadout(hv)) : 'Defocus: outside the map'}`;
+    L.push(dfReadout(hv));
     if (dfSetHover(hv)) lvDraw();
   }
   const hc = LV.off < 0 && lvHeatCells(d, 7).find(q => ix >= q[0] && ix < q[2] && iy >= q[1] && iy < q[3]);
   const ho = hc && lvHeatCells(d, 8).find(q => ix >= q[0] && ix < q[2] && iy >= q[1] && iy < q[3]);
-  if (hc) t += `<br>All grids: fine ${hc[4] == null ? 'gated' : hc[4].toFixed(3)} (${hc[5]} of ${hc[6]} grids) · outline ${ho?.[4] == null ? 'gated' : ho[4].toFixed(3)} (${ho ? ho[5] : 0} of ${ho ? ho[6] : 0})`;
+  if (hc) L.push(`Grids: fine ${hc[4] == null ? 'gated' : hc[4].toFixed(3)} (${hc[5]}/${hc[6]}) · outline ${ho?.[4] == null ? 'gated' : ho[4].toFixed(3)} (${ho ? ho[5] : 0}/${ho ? ho[6] : 0})`);
   const tl = d.steep.tiles.find(q => q[0] === LV.off && ix >= q[1] && ix < q[3] && iy >= q[2] && iy < q[4]);
-  if (tl) t += `<br>Tile: fine ${tl[7] == null ? 'gated' : tl[7].toFixed(3)} (${tl[5]} candidates) · outline ${tl[8] == null ? 'gated' : tl[8].toFixed(3)} (${tl[6]})${tl[9] === 1 ? ' · <b>rejected</b>: something else crosses the subject here' : ''}`;
+  if (tl) L.push(`Tile: fine ${tl[7] == null ? 'gated' : tl[7].toFixed(3)} (${tl[5]}) · outline ${tl[8] == null ? 'gated' : tl[8].toFixed(3)} (${tl[6]})${tl[9] === 1 ? ' · rejected' : ''}`);
   const rc = LV.off < 0 && d.subject && lvRejCells(d).find(q => ix >= q[0] && ix < q[2] && iy >= q[1] && iy < q[3]);
-  if (rc) t += '<br><b>Rejected</b> in most grids: something else (a twig, a leaf, a blade) crosses the subject here';
+  if (rc) L.push('Rejected: something else crosses the subject here');
   const n = d.noise.block, bk = d.noise.used.find(q => q[0] === Math.floor(ix / n) && q[1] === Math.floor(iy / n));
-  t += bk ? `<br>Noise block: high-pass σ ${bk[2].toFixed(2)} at grey ${bk[3].toFixed(0)} (used)` : '<br><span class="dim">Noise block not among the flattest quarter</span>';
-  ro.innerHTML = t;
+  L.push(bk ? `Noise block: σ ${bk[2].toFixed(2)} at grey ${bk[3].toFixed(0)}` : 'Noise block: not among the flattest');
+  ro.innerHTML = L.map(x => `<div title="${esc(x)}">${esc(x)}</div>`).join('');
 }
 // ---------- help popups ----------
 // A small popup for every element with data-tip (its heading in data-tipt): after 150 ms of hovering, or at once on

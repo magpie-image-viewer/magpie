@@ -1692,7 +1692,7 @@ EXIFS = LRU(2000)                   # EXIF readout fields of frames whose cache 
 LIBVIEW = libview.Cache()           # library-view results of the last few frames (GET /api/libview)
 FOCUSMAPS = LRU(16)                 # whole-frame focus maps of the last frames (GET /api/focusmap; display only)
 DEFOCUSVIEWS = LRU(12)              # Defocus map layers of the last frames (GET /api/defocus; display only), and
-DV_V = 'dv2'                        # on disk under <state>/defocus_view (at most DV_FILES files, oldest removed)
+DV_V = 'dv3'                        # on disk under <state>/defocus_view (at most DV_FILES files, oldest removed)
 DV_FILES = 64
 TRACKS = LRU(8)                     # burst subject tracks and their measurements (POST /api/track; display only)
 TRACK_LOCK = threading.Lock()       # one track at a time (the detector session and the CPU are shared)
@@ -2346,6 +2346,7 @@ class H(BaseHTTPRequestHandler):
         if 'error' in lay:
             return self.json(dict(out, **lay))
         out.update({k: v for k, v in lay.items() if k not in ('png', 'sigma')})
+        out['range_px'] = defocusview.RANGE_PX
         out['png'] = 'data:image/png;base64,' + base64.b64encode(lay['png']).decode('ascii')
         out['sigma'] = base64.b64encode(lay['sigma']).decode('ascii')
         pitch, psrc = SCALE.pitch(p, fr or r)
@@ -2363,7 +2364,7 @@ class H(BaseHTTPRequestHandler):
                                 folders=ent.get('folders'))
             mm, why = defocusview.mm_params(fr or r, ent['floor_px'], pitch)
             out['mm'], out['mm_why'] = mm, (None if mm else why)
-            if mm and out.get('box_p50') is not None:
+            if mm and out.get('box_p50') is not None and out['box_p50'] < defocusview.RANGE_PX:
                 out['box_mm'] = round(float(defocus.to_mm(out['box_p50'], mm['floor_px'], mm['f_mm'], mm['n'],
                                                           mm['s_mm'], mm['pitch_mm'])), 1)
         return self.json(out)

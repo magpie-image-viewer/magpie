@@ -14,6 +14,10 @@ MARGIN_SUBJECT = 0.05   # the same around a selected subject's box, which the li
 MAX_PX = 6.0e6          # larger AF-box regions are decoded at DCT scale 2 (sigma scaled back to full-size px). A
                         # selected subject's region is always decoded at full size: on a 45 MP frame the median
                         # sigma read 2.78 px at full size, 3.08 px at scale 2 and 4.56 px at scale 4 (2.2 s vs 0.3 s)
+RANGE_PX = 28.0         # the Defocus Map measures blur up to about 31 px (its coarsest level; a step edge blurred with sigma 30 reads
+                        # 30.5, one blurred with 35 reads nothing), and cells near the limit read at it whatever the true blur. From
+                        # here up a cell is "beyond range": its mm is a lower bound, not a distance. (Measured on synthetic edges
+                        # with the library's default parameters; R52_9205 has 595 cells at 28-31 px in its AF box)
 LO, HI = 0.5, 16.0      # colour scale: log sigma from LO (sharp, blue) to HI px (blurred, red)
 ALPHA = 200
 # colour stops (blue, cyan, green, yellow, red) along log sigma
@@ -27,6 +31,78 @@ def _lut():
 
 
 LUT = _lut()
+
+
+GATE_RATIO = 1.35        # a cell keeps its sigma only when the blur measured again inside a window sized to that sigma agrees within this factor
+GATE_SNR2 = 10.0        # ... and that window holds an edge: its steepest gradient^2 exceeds this x the measured noise (the library's own gate: 1 + gsnr^2)
+_SMOOTH2 = 1.0833       # variance the library's sigma-1 smoothing adds to a blur measured on the smoothed image (its constant)
+_SQ2PI = math.sqrt(2.0 * math.pi)
+
+
+def _smooth(a):
+    k = np.array([1, 4, 6, 4, 1], np.float32) / 16.0        # close to a sigma-1 Gaussian
+    p = np.pad(a, 2, mode='edge')
+    a = sum(k[i] * p[:, i:i + a.shape[1]] for i in range(5))
+    p = np.pad(a, ((2, 2), (0, 0)), mode='edge')
+    return sum(k[i] * p[i:i + a.shape[0]] for i in range(5))
+
+
+def _levels(g, n):
+    """box-averaged pyramid of the grey image, n levels (each half the size of the one before)"""
+    out = [g.astype(np.float32)]
+    for _ in range(n - 1):
+        a = out[-1]
+        h, w = (a.shape[0] // 2) * 2, (a.shape[1] // 2) * 2
+        out.append(a[:h:2, :w:2] * .25 + a[1:h:2, :w:2] * .25 + a[:h:2, 1:w:2] * .25 + a[1:h:2, 1:w:2] * .25)
+    return out
+
+
+def verify(g, sig, step):
+    """per-cell evidence gate. g: grey image of the region (float or uint8, region px); sig: the Defocus Map's sigma grid
+    (full-size px per cell, NaN: no evidence, one cell every step region px, cell (i, j) at the centre of its step x step
+    square). A cell keeps its sigma only when the blur, measured again in a window around the cell sized to that sigma
+    (three sigma each side) on the pyramid level nearest to it, agrees within GATE_RATIO and the window holds an edge above the noise
+    of that level (measured from the image: the lower quartile of the squared gradient). The library takes the estimate of the strongest gradient within
+    6 level px, which at the coarse levels is a long way off: dark, faint shading next to a real edge then read as
+    heavily defocused. Cells that fail become NaN (no evidence). Returns (sigma grid, cells kept, cells checked)."""
+    ok = np.isfinite(sig) & (sig > 0)
+    ii, jj = np.nonzero(ok)
+    if not ii.size:
+        return sig, 0, 0
+    s = sig[ii, jj].astype(np.float64)
+    lev = np.clip(np.round(np.log2(np.maximum(s, 1.0))), 0, 4).astype(int)
+    pyr = _levels(np.asarray(g, np.float32), 5)
+    keep = np.zeros(ii.size, bool)
+    for l in range(5):
+        sel = np.nonzero(lev == l)[0]
+        if not sel.size:
+            continue
+        a = _smooth(pyr[l])
+        gy, gx = np.gradient(a)
+        g2 = gx * gx + gy * gy
+        if min(a.shape) < 8:
+            continue
+        gn2 = float(np.percentile(g2, 25)) / math.log(4.0 / 3.0)         # exponential tail: p25 = mean * ln(4/3)
+        sl = s[sel] / (1 << l)                                           # sigma in level px
+        sc2 = sl * sl + _SMOOTH2
+        w = np.ceil(3.0 * np.maximum(sl, 1.0)).astype(int) + 1
+        cy = ((ii[sel] + 0.5) * step) / (1 << l)
+        cx = ((jj[sel] + 0.5) * step) / (1 << l)
+        for wv in np.unique(w):
+            m = w == wv
+            ys = np.clip(np.floor(cy[m]).astype(int)[:, None] + np.arange(-wv, wv + 1)[None], 0, a.shape[0] - 1)
+            xs = np.clip(np.floor(cx[m]).astype(int)[:, None] + np.arange(-wv, wv + 1)[None], 0, a.shape[1] - 1)
+            pa = a[ys[:, :, None], xs[:, None, :]]
+            pg = g2[ys[:, :, None], xs[:, None, :]]
+            A = pa.max((1, 2)) - pa.min((1, 2))
+            G = np.sqrt(pg.max((1, 2)))
+            edge = (pg.max((1, 2)) > GATE_SNR2 * gn2) & (G > 0)
+            sm = np.where(edge, A / (_SQ2PI * np.maximum(G, 1e-9)), 0.0)  # blur on the smoothed image, level px
+            r = (sm * sm) / sc2[m]
+            keep[sel[np.nonzero(m)[0]]] = edge & (r < GATE_RATIO ** 2) & (r > 1.0 / GATE_RATIO ** 2)
+    out = np.full(sig.shape, np.nan, sig.dtype)
+    out[ii[keep], jj[keep]] = sig[ii[keep], jj[keep]]
+    return out, int(keep.sum()), int(ii.size)
 
 
 def region(box, W, H, margin=MARGIN):
@@ -70,6 +146,7 @@ def compute(jpg, box, margin=MARGIN, max_px=MAX_PX):
     if r is None:
         return dict(error='region too small for the Defocus Map')
     sig, info = r
+    sig, kept, checked = verify(g, sig, defocus.STEP)   # cells without a real edge of that blur around them: no evidence
     if sc != 1:
         sig = sig * np.float32(sc)
     step = defocus.STEP * sc                        # cell size in full-size px
@@ -83,7 +160,7 @@ def compute(jpg, box, margin=MARGIN, max_px=MAX_PX):
     q[ok] = np.clip(np.round(sig[ok] * 100.0), 1, 65535).astype('<u2')
     return dict(rect=[R[0], R[1], R[0] + gw * step, R[1] + gh * step], step=step, sc=sc, gw=gw, gh=gh, sigma=q.tobytes(),
                 png=colour_png(sig), box_p50=round(float(np.median(inner)), 3) if inner.size else None,
-                cells=int(inner.size), noise=round(float(info['noise_sigma']), 3), lo=LO, hi=HI,
+                cells=int(inner.size), dropped=checked - kept, noise=round(float(info['noise_sigma']), 3), lo=LO, hi=HI,
                 ms=round(1e3 * (time.perf_counter() - t0), 1))
 
 
