@@ -2503,7 +2503,9 @@ class H(BaseHTTPRequestHandler):
         (autoseed_pick). The picked box is detected and measured on the seed frame alone (track_burst on one frame,
         the same measurement the burst track gives that frame) so the page can show it at once; the page then
         POSTs /api/track with the box and auto=true for the burst. No candidates (neural networks off, no
-        detection): pick is null and nothing is stored
+        detection): pick is null and nothing is stored. With box [x0, y0, x1, y1] (the user's own selection, T)
+        there is no detection: frame p is the seed and the pick is that box, measured the same way, so the page
+        shows the seed frame's measurement before the burst track (POST /api/track) replaces it
         -> {file, burst, af_box, candidates, pick: {id, box, how} | null, seed: the frame's row of track_burst | null,
         nn, error}"""
         n = self.clen(4096)
@@ -2528,14 +2530,27 @@ class H(BaseHTTPRequestHandler):
         burst = [f for f in (st.get('frames') or []) if f.get('burst') == b]
         single = lambda f: f.get('af_mode') == 'single' and parse_box(f.get('af_boxes')) is not None
         seed = fr if single(fr) else next((f for f in burst if single(f)), burst[0] if burst else fr)
+        mine = q.get('box') is not None
+        if mine:                                    # the user's own box (T): measured on frame p, no detection
+            try:
+                ubox = [float(v) for v in q['box']]
+                if len(ubox) != 4 or not all(math.isfinite(v) for v in ubox):
+                    raise ValueError
+            except (TypeError, ValueError):
+                return self.json(dict(error='box must be [x0, y0, x1, y1]'), 400)
+            ubox = [min(ubox[0], ubox[2]), min(ubox[1], ubox[3]), max(ubox[0], ubox[2]), max(ubox[1], ubox[3])]
+            seed = fr
         sname = seed.get('file') or name
         sp = os.path.join(d, sname)
         nn = track_nn()
         af = parse_box(seed.get('mbox') or '') or parse_box(seed.get('af_boxes') or '')
         out = dict(file=sname, burst=b, af_box=af, nn=nn, candidates=[], pick=None, seed=None, error='')
-        cands, err = track_candidates(sp, nn)
-        out.update(candidates=cands, error=err)
-        pick = autoseed_pick(cands, af)
+        if mine:
+            pick = dict(id=None, box=ubox, how='selected by hand')
+        else:
+            cands, err = track_candidates(sp, nn)
+            out.update(candidates=cands, error=err)
+            pick = autoseed_pick(cands, af)
         if pick is None:
             return self.json(out)
         out['pick'] = pick

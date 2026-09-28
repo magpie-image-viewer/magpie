@@ -2702,12 +2702,28 @@ async function tkRun(fr, box) {
   TK.sel = false; TK.drag = null; TK.cands = null; TK.res = null; TK.map.clear(); TK.busy = true; TK.err = ''; TK.dir = S.dir;
   TK.box = box.map(v => Math.round(v));
   render();
-  let st, j;
+  // phase 1: the seed frame's own measurement, shown at once (the same code as Auto Seed's seed frame), phase 2:
+  // the burst track replaces it. A selection that was there before comes back if the track fails.
+  const dir = S.dir, burst = fr.burst, prev = taBurst(burst);
+  let mine = null, st, j;
+  try {
+    let s1, a;
+    try { [s1, a] = await postJSON('/api/autoseed', { p: dir + '/' + fr.file, box: TK.box }); } catch (e) { s1 = 0; a = null; }
+    if (tok !== TK.tok) return;
+    if (s1 === 200 && a && a.seed && a.seed.box) {
+      mine = asPartial(burst, a, a.pick); mine.auto = false;
+      TA.dir = dir; TA.b[String(burst)] = mine; taRefresh(burst); render(); afPanel(curFrame());
+    }
+  } catch (e) { /* the burst track still runs */ }
   try { [st, j] = await postJSON('/api/track', Object.assign({ p: S.dir + '/' + fr.file, box: TK.box }, TK.kind ? { tracker: TK.kind } : {})); }
   catch (e) { st = 0; j = { error: e.message }; }
   if (tok !== TK.tok) return;
   TK.busy = false;
-  if (st !== 200 || !j || j.error) { TK.err = (j && j.error) || 'HTTP ' + st; toast('tracker: ' + TK.err, true); render(); return; }
+  if (st !== 200 || !j || j.error) {
+    TK.err = (j && j.error) || 'HTTP ' + st; toast('tracker: ' + TK.err, true);
+    if (mine && TA.b[String(burst)] === mine) { if (prev) TA.b[String(burst)] = prev; else delete TA.b[String(burst)]; taRefresh(burst); }
+    render(); return;
+  }
   TK.res = j;
   for (const f of j.frames || []) TK.map.set(f.file, f);
   if (j.applied) { TA.dir = S.dir; TA.b[String(j.applied.burst)] = j.applied; taRefresh(j.applied.burst); }
@@ -2735,7 +2751,7 @@ function asCancel(reset) {
 function asMode() {
   if (S.rmode === 'sub') { AS.tried = new Set(); AS.err = false; AS.nnNote = false; asKick(true); }
   else {
-    const part = Object.keys(TA.b).filter(k => TA.b[k].partial);
+    const part = Object.keys(TA.b).filter(k => TA.b[k].partial && TA.b[k].auto);
     asCancel(true);
     for (const k of part) { delete TA.b[k]; taRefresh(k); }
   }
