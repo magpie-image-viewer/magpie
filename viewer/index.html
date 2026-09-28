@@ -815,6 +815,31 @@ async function openDir(d, selFile) {
   S.files = r.files;
   applyFolder(r, selFile);
   if (busy(r)) pollDir(d);
+  if (ta && ta.pending) taPoll(d, 0);
+}
+// the server places the stored selections on the folder's bursts once the folder is loaded, and measures stale
+// ones again (another model, or frames that changed): ask again while it says pending
+function taPoll(d, n) {
+  clearTimeout(TA.poll);
+  if (n >= 400) return;
+  TA.poll = setTimeout(async () => {
+    if (S.dir !== d) return;
+    let ta;
+    try { ta = await getJSON('/api/tracked?d=' + encodeURIComponent(d)); } catch (e) { return taPoll(d, n + 1); }
+    if (S.dir !== d) return;
+    const b = ta.bursts || {};
+    if (JSON.stringify(b) !== JSON.stringify(TA.b)) {
+      const old = Object.keys(TA.b);
+      TA.dir = d; TA.b = b;
+      const ch = new Set();
+      for (const k of new Set([...old, ...Object.keys(b)]))
+        for (const f of S.frames.values()) if (String(f.burst) === k) ch.add(f.file);
+      SJ.clear(); lvUpdate(true); projectAll();
+      S.view = S.filter !== 'all' ? S.list.filter(passes) : S.list.slice();
+      patchGrid(ch); render(); afPanel(curFrame());
+    }
+    if (ta.pending) taPoll(d, n + 1);
+  }, 3000);
 }
 // analysis runs in two passes on the server: pass 1 (box-only band, bursts) streams frames in name order,
 // pass 2 (subject detector) refines the bands from the current frame forward. The page polls the status and

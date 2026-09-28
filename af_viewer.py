@@ -543,7 +543,7 @@ class BlurScale:
         if b is None:
             return None
         with TRACKED_LOCK:
-            ov = (tracked_load().get(d) or {}).get(str(b))
+            ov = tracked_folder(tracked_load(), d).get(str(b))
         best, bkey = None, None
         for fn, e in ((ov or {}).get('frames') or {}).items():
             f = fmap.get(fn)
@@ -1700,6 +1700,7 @@ TRACKED_LOCK = threading.Lock()     # tracked.json: the applied tracks
 SEG_LOCK = threading.Lock()         # the subject network's session: one mask at a time
 SUBJ_BANDS = ('sharp', 'likely', 'unsure', 'soft')   # the Subject Score bands that replace the box band
 TRACK_MEASURE_JOBS = max(1, min(8, (os.cpu_count() or 2) // 2))  # threads measuring a track's frames
+TRACKED_JOBS = {}                   # (folder, stored key) -> 'queued' | 'running' | 'failed: why' (tracked_remeasure)
 RAWFEAT = libview.Cache(64)         # the merged score's RAW features of the last frames (dict, or dict(error=why))
 
 
@@ -1754,6 +1755,138 @@ def tracked_load():
         return {}
 
 
+def tracked_stamp():
+    """the version of a selection's measurement: the tracker module, the mask network, the Subject-mode features,
+    the library model, the merged model and its noise gate, the box backend in use and the Subject Score's
+    coefficients and thresholds. An applied selection (tracked.json) whose stamp differs is re-measured from its
+    stored boxes (tracked_remeasure), so a change of any of them needs no hand-made bump for the selections"""
+    try:
+        from field import merged, track
+        mods = (track.VERSION, merged.MODEL_V)
+    except Exception as e:                      # a broken module must not take the viewer down
+        mods = (f'{type(e).__name__}', '')
+    coef = json.dumps([cppmodel.SUBJECT_COEF, cppmodel.SUBJECT_VARIANT, cppmodel.T_SHARP, cppmodel.T_LIKELY,
+                       cppmodel.T_UNSURE], sort_keys=True)
+    return '|'.join((mods[0], subject.MODEL_V, subject_cpu.sm_version(), cppmodel.MODEL_V, mods[1], rawgate.GATE_V, str(STORE.box.get('name')), hashlib.sha1(coef.encode()).hexdigest()[:8]))
+
+
+def frame_id(f):
+    """a frame's identity next to its file name: the capture time (SubSecDateTimeOriginal, 10 ms steps). Canon's
+    file counter wraps at 9999, and a card can be re-imported, so a file name alone can name another image later"""
+    return str((f or {}).get('time') or '')
+
+
+def tracked_folder(t, d):
+    """the applied selections of folder d (from tracked_load() t) on the folder's current bursts ->
+    {burst (str): overlay}. Burst numbers are positions in capture order and shift when files are added or
+    removed, so each stored overlay is placed by its frames: a frame counts when a file of that name is in the
+    folder with the capture time stored for it (ids; an overlay from before ids is matched by name alone), and
+    the overlay goes to the burst most of those frames are in. Frames that do not match are left out, and the
+    overlay is then marked stale; two overlays on one burst: the newer wins. Each overlay also gets key (its key in
+    the file) and stale (its frames changed, or it was measured with another tracked_stamp())"""
+    fmap = (STORE.folders.get(d) or {}).get('fmap') or {}
+    stamp = tracked_stamp()
+    out = {}
+    for k, ov in ((t.get(d) or {}) if isinstance(t.get(d), dict) else {}).items():
+        if not isinstance(ov, dict) or not isinstance(ov.get('frames'), dict):
+            continue
+        ids = ov.get('ids') or {}
+        fr = {n: e for n, e in ov['frames'].items()
+              if n in fmap and (n not in ids or frame_id(fmap[n]) == ids[n])}
+        cnt = {}
+        for n in fr:
+            b = fmap[n].get('burst')
+            if b is not None:
+                cnt[b] = cnt.get(b, 0) + 1
+        if not cnt:
+            continue
+        b = max(cnt, key=lambda x: (cnt[x], -x))
+        fr = {n: e for n, e in fr.items() if fmap[n].get('burst') == b}
+        o = dict(ov, burst=b, frames=fr, key=k,
+                 stale=len(fr) != len(ov['frames']) or ov.get('stamp') != stamp)
+        prev = out.get(str(b))
+        if prev is None or str(o.get('time') or '') > str(prev.get('time') or ''):
+            out[str(b)] = o
+    return out
+
+
+def tracked_put(t, d, cur):
+    """write the selections cur ({burst (str): overlay}, tracked_folder's form) back as folder d's entry of t,
+    keyed by the current burst numbers; entries tracked_folder could not place are dropped"""
+    keep = {b: {k: v for k, v in ov.items() if k not in ('key', 'stale')} for b, ov in cur.items()}
+    if keep:
+        t[d] = keep
+    else:
+        t.pop(d, None)
+
+
+def tracked_remeasure(d, key):
+    """measure again the stored selection `key` of folder d from its stored boxes (TRACKED_JOBS worker): every
+    frame's box through track_burst without tracking, then a new overlay (tracked_overlay) that keeps the seed,
+    the tracker and the time of the selection. It is written only when the stored selection is still the same one"""
+    try:
+        from field import track
+        st = STORE.folders.get(d) or {}
+        fmap = st.get('fmap') or {}
+        with TRACKED_LOCK:
+            cur = tracked_folder(tracked_load(), d)
+        ov = next((o for o in cur.values() if o['key'] == key), None)
+        if ov is None:
+            TRACKED_JOBS.pop((d, key), None)
+            return
+        names = [n for n in ov['frames']]
+        nn = bool(ov.get('nn', any((e[8] or {}).get('mask') for e in ov['frames'].values() if e[5] is not None)))
+        if nn and not track_nn():
+            TRACKED_JOBS[(d, key)] = 'failed: the selection used the neural networks, which are off now'
+            return
+        paths = [os.path.join(d, n) for n in names]
+        res = [dict(box=e[5], how=e[4]) for e in ov['frames'].values()]
+        seed = ov.get('seed_file')
+        seed_i = names.index(seed) if seed in names else 0
+        tk = ('remeasure', tuple(sig(x) for x in paths), tuple(tuple(r['box'] or ()) for r in res), nn,
+              tracked_stamp())
+        with TRACK_LOCK:
+            out = track_burst(track, tk, paths, names, seed_i, ov.get('seed') or [0, 0, 0, 0], nn, fmap,
+                              ov.get('tracker'), res=res)
+        out.update(file=seed or out.get('file'), seed=ov.get('seed'), tracker=ov.get('tracker'))
+        new = tracked_overlay(out, ov['burst'], fmap)
+        new.update(time=ov.get('time'), remeasured=time.strftime('%Y-%m-%d %H:%M:%S'))
+        with TRACKED_LOCK:
+            t = tracked_load()
+            now = tracked_folder(t, d)
+            b = str(ov['burst'])
+            if b in now and now[b]['key'] == key and now[b].get('time') == ov.get('time'):
+                now[b] = new
+                tracked_put(t, d, now)
+                tracked_save(t)
+        TRACKED_JOBS.pop((d, key), None)
+    except Exception as e:
+        traceback.print_exc()
+        TRACKED_JOBS[(d, key)] = f'failed: {type(e).__name__}: {e}'
+
+
+def tracked_queue(d, cur):
+    """queue the re-measurement of folder d's stale selections (cur: tracked_folder's reply) on one background
+    thread; a selection that failed is not retried until the server restarts -> True while any of d's are queued
+    or running"""
+    for ov in cur.values():
+        k = (d, ov['key'])
+        if ov.get('stale') and k not in TRACKED_JOBS:
+            TRACKED_JOBS[k] = 'queued'
+            threading.Thread(target=_tracked_job, args=(d, ov['key']), daemon=True).start()
+    return any(k[0] == d and v in ('queued', 'running') for k, v in list(TRACKED_JOBS.items()))
+
+
+_TRACKED_RUN = threading.Lock()
+
+
+def _tracked_job(d, key):
+    with _TRACKED_RUN:                          # one re-measurement at a time
+        if TRACKED_JOBS.get((d, key)) == 'queued':
+            TRACKED_JOBS[(d, key)] = 'running'
+            tracked_remeasure(d, key)
+
+
 def tracked_save(t):
     os.makedirs(CACHE_DIR, exist_ok=True)
     tmp = TRACKED_PATH + '.tmp'
@@ -1762,11 +1895,12 @@ def tracked_save(t):
     os.replace(tmp, TRACKED_PATH)
 
 
-def tracked_overlay(out, burst):
+def tracked_overlay(out, burst, fmap):
     """the band overlay of a track reply (track_burst) for its burst: every frame's P(sharp) and band of the
     tracked box, ranked within the burst as the AF-box bands are ('wrongpart' below every other frame); a frame
     without a tracked box (subject out of frame or lost) gets band 'nosubject' and no rank. The stored rows and
-    caches are not touched: the page shows the overlay in place of the burst's bands until it is undone"""
+    caches are not touched: the page shows the overlay in place of the burst's bands until it is undone.
+    ids: every frame's identity (frame_id, from fmap) for tracked_folder; stamp: tracked_stamp()"""
     fr = out.get('frames') or []
     key = lambda f: f['p'] - (f.get('band') == 'wrongpart')
     ok = [f for f in fr if f.get('box') is not None and isinstance(f.get('p'), (int, float)) and math.isfinite(f['p'])]
@@ -1787,7 +1921,9 @@ def tracked_overlay(out, burst):
         cnt['likely'] += b == 'likely'
         cnt['wrong'] += b == 'wrongpart'
     return dict(burst=burst, tracker=out.get('tracker'), version=out.get('version'), subject_v=subject.MODEL_V,
+                stamp=tracked_stamp(), nn=bool(out.get('nn')),
                 seed_file=out.get('file'), seed=out.get('seed'), time=time.strftime('%Y-%m-%d %H:%M:%S'), frames=frames,
+                ids={n: frame_id(fmap.get(n)) for n in frames},
                 best=order[0]['file'] if order else None, **cnt)
 
 
@@ -1799,7 +1935,7 @@ def selected_frame(p):
     if b is None:
         return None, None
     with TRACKED_LOCK:
-        ov = (tracked_load().get(d) or {}).get(str(b))
+        ov = tracked_folder(tracked_load(), d).get(str(b))
     ent = ov and (ov.get('frames') or {}).get(name)
     return (ent, ov) if ent and ent[5] is not None else (None, None)
 
@@ -1823,14 +1959,15 @@ def track_subject(jpg, W, H, box, iso):
     return dict(src='mask', p=p, band=band, mask=cols['masks']['yolo'], sbox=list(seg['box']), conf=seg['conf'])
 
 
-def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None):
+def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, res=None):
     """POST /api/track's work: track.track over the burst's frames, then track.measure on every tracked box;
     -> the JSON reply (per frame: the tracked box and how it was found, its sharpness, the stored AF-box
     result, and how much of the AF box lies on the tracked subject). The track and each frame's measurement
     are kept in TRACKS under key; a measurement is redone when the frame's stored inputs to it (ISO, model,
     the burst's contrast floor) change, and the stored AF-box result is read from fmap on every call, so a
     track asked for before the analysis passes finish does not keep their early values. Call under
-    TRACK_LOCK (the entry's measurements are filled in place)"""
+    TRACK_LOCK (the entry's measurements are filled in place). res: the frames' boxes already known ([{box, how}],
+    a stored selection measured again), in place of the track"""
     t0 = time.perf_counter()
 
     def read(i):                                # read on use: a burst's JPEGs are not all held in memory
@@ -1839,8 +1976,8 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None):
         return j, W, H
 
     def run():
-        res = track.track(read, len(paths), seed_i, box, nn=nn, tracker=tracker)
-        return dict(res=res, meas={}, ms=1e3 * (time.perf_counter() - t0))
+        r = res if res is not None else track.track(read, len(paths), seed_i, box, nn=nn, tracker=tracker)
+        return dict(res=r, meas={}, ms=1e3 * (time.perf_counter() - t0))
     ent = TRACKS.get(key, run)
     t1 = time.perf_counter()
 
@@ -2001,8 +2138,15 @@ class H(BaseHTTPRequestHandler):
                 d = STORE.allowed(q.get('d'), want_dir=True)
                 if not d:
                     return self.json(dict(error='not under a root'), 403)
+                st = STORE.folders.get(d) or STORE.folder(d)
                 with TRACKED_LOCK:
-                    return self.json(dict(dir=d, bursts=tracked_load().get(d) or {}))
+                    t = tracked_load()
+                    cur = tracked_folder(t, d)
+                # while the folder loads, its bursts may still change: the page asks again (pending)
+                busy = tracked_queue(d, cur) if st['state'] == 'done' else bool(t.get(d))
+                fail = {ov['burst']: v for ov in cur.values() for (fd, k), v in list(TRACKED_JOBS.items())
+                        if fd == d and k == ov['key'] and v.startswith('failed')}
+                return self.json(dict(dir=d, bursts=cur, pending=busy, failed=fail))
             if u.path == '/api/ratetools':
                 return self.json(RATES.tools())
             if u.path == '/api/ratings':
@@ -2375,10 +2519,12 @@ class H(BaseHTTPRequestHandler):
             out['note'] = note
         if b is None:
             return self.json(dict(error='the frame has no burst yet'), 409)
-        ov = tracked_overlay(out, b)
+        ov = tracked_overlay(out, b, fmap)
         with TRACKED_LOCK:
             t = tracked_load()
-            t.setdefault(d, {})[str(b)] = ov
+            cur = tracked_folder(t, d)
+            cur[str(b)] = ov
+            tracked_put(t, d, cur)
             tracked_save(t)
         out['applied'] = ov
         for f in out['frames']:                     # the reply's frames keep their masks in the overlay only
@@ -2403,10 +2549,10 @@ class H(BaseHTTPRequestHandler):
         b = str(q.get('burst'))
         with TRACKED_LOCK:
             t = tracked_load()
-            got = (t.get(d) or {}).pop(b, None) is not None
+            cur = tracked_folder(t, d)
+            got = cur.pop(b, None) is not None
             if got:
-                if not t.get(d):
-                    t.pop(d, None)
+                tracked_put(t, d, cur)
                 tracked_save(t)
         return self.json(dict(ok=True, dir=d, burst=b, undone=got))
 
