@@ -512,6 +512,8 @@ const S = {
   parts: { on: false, can: false, why: '' }, holdPoll: 0,
   // the experimental occluder tile rejection of the Subject mode (server, POST /api/occluder); off: no hatching
   occ: { on: false },
+  // the Defocus Cue of the Camera finder (server, POST /api/defocus_cue): the setting, in use, why not
+  dfx: { on: true, live: false, why: '' },
   nn: { on: true, setting: true, forced: '', state: '', loaded: false },
   // the experimental denoised RAW panel of the library view (display only, kept in this browser)
   dn: !!store0('denoise', false),
@@ -855,7 +857,7 @@ function pollDir(d) {
     if (S.dir !== d) return;
     S.state = st.state; S.det = st.det;
     if (setSources(st.sources)) setRating();
-    setParts(st.parts); setOcc(st.occ); setNN(st.nn);
+    setParts(st.parts); setOcc(st.occ); setDfx(st.dfx); setNN(st.nn);
     progress(st);
     const settled = st.state !== 'running' && !(st.det && st.det.state === 'running') && !reboxing(st);
     if (st.rev !== S.rev && (settled || Date.now() - S.tDelta >= 2000)) {
@@ -928,7 +930,7 @@ function rebuildList() {
 function applyFolder(r, selFile) {
   S.state = r.state; S.det = r.det; S.rev = r.rev || 0;
   setSources(r.sources);
-  setParts(r.parts); setOcc(r.occ); setNN(r.nn);
+  setParts(r.parts); setOcc(r.occ); setDfx(r.dfx); setNN(r.nn);
   progress(r);
   for (const f of r.frames) S.frames.set(f.file, f);
   for (const b of r.bursts) S.bursts.set(b.burst, b);
@@ -3437,6 +3439,9 @@ function setRender() {
     `<button class="sw${S.parts.on ? ' on' : ''}" data-parts="${S.parts.on ? 0 : 1}" title="${esc(pt)}"${S.parts.can ? '' : ' disabled'}>${S.parts.on ? 'On' : 'Off'}</button>`, pt);
   const ot = 'Subject mode: leave out the tiles where a sharp twig, leaf or blade crosses the subject (hatched red). Switching it re-measures the Subject mode of every analysed frame; saved in the viewer config';
   b += row('Occluder Rejection · tiles<span class="xp">experimental</span>', '', sw(`data-occ="${S.occ.on ? 0 : 1}"`, S.occ.on, ot), ot);
+  const ft = S.dfx.on && !S.dfx.live ? 'Switched on, but not in use here: ' + (S.dfx.why || 'unknown') + '. The Camera finder runs on colour alone'
+    : 'Camera source: the subject finder also uses the Defocus Map, so a subject in front of a blurred background of similar colours separates. It works on subject regions decoded at 1/2 scale or finer; coarser regions, flat sky and frames where blur cannot separate fall back to colour. Switching it finds the Camera and Hybrid subjects of every analysed frame again; saved in the viewer config (R52_DEFOCUS_CUE=0 sets the default off)';
+  b += row('Defocus Cue · Camera finder<span class="xp">proposed</span>', '', sw(`data-dfx="${S.dfx.on ? 0 : 1}"`, S.dfx.on, ft), ft);
   const dt = 'Library view, RAW decode: a second panel under the crop shows the same region denoised by the library\u2019s cross-channel Wiener filter. It removes most of the sensor noise but softens fine detail, so it does not show the true sharpness; it feeds no score. Kept in this browser';
   b += row('Bayer Denoiser · RAW panel<span class="xp">experimental</span>', '', sw(`data-dn="${S.dn ? 0 : 1}"`, S.dn, dt), dt);
   el.querySelector('.sc1').innerHTML = a;
@@ -3466,6 +3471,7 @@ function setupSettings() {
     if (d.bnoise) return d.bnoise === BS.noise ? undefined : bsNoise(d.bnoise);
     if (d.parts) return switchParts(d.parts === '1');
     if (d.occ) return switchOcc(d.occ === '1');
+    if (d.dfx) return switchDfx(d.dfx === '1');
     if (d.nn) return switchNN(d.nn === '1');
     if (d.rt) return switchRT(d.rt === '1');
     if (d.dn) { S.dn = d.dn === '1'; store.set('denoise', S.dn); if (!S.dn) LV.dnWhy = ''; lvRender(); lvFetchLayers(LV.tok); return setRender(); }
@@ -3495,6 +3501,20 @@ function setOcc(o) {
   if (!o || !!o.on === S.occ.on) return;
   S.occ = { on: !!o.on };
   setRender(); if (S.mode === 'view') render();
+}
+// the server's Defocus Cue state (/api/folder)
+function setDfx(o) {
+  if (!o || (!!o.on === S.dfx.on && !!o.live === S.dfx.live && (o.why || '') === S.dfx.why)) return;
+  S.dfx = { on: !!o.on, live: !!o.live, why: o.why || '' };
+  setRender();
+}
+async function switchDfx(on) {
+  const [code, j] = await postJSON('/api/defocus_cue', { on });
+  if (code !== 200 || !j.ok) return toast(j.error || `Defocus Cue: HTTP ${code}`, true);
+  setDfx(j);
+  toast(on ? (j.live ? 'Defocus Cue on: the Camera and Hybrid subjects are found again' : 'Defocus Cue on, but not available here: ' + (j.why || 'unknown'))
+    : 'Defocus Cue off: the Camera and Hybrid subjects are found again on colour alone');
+  if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
 }
 // the server's Neural networks state (/api/folder, /api/status)
 function setNN(n) {

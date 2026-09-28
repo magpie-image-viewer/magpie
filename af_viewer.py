@@ -147,6 +147,14 @@ def set_occ_reject(on):
     SRC_V, PARTS_VER = frame.source_versions(), frame.parts_version()
 
 
+def set_defocus_cue(on):
+    """switch the Defocus Cue of the Camera finder (subject_cpu.DEFOCUS_CUE) in this process; the source and
+    parts versions carry it (camera_version), so the rows found with the other setting are out of date"""
+    global SRC_V, PARTS_VER
+    subject_cpu.DEFOCUS_CUE = bool(on)
+    SRC_V, PARTS_VER = frame.source_versions(), frame.parts_version()
+
+
 FRAME_COLS += [c for c in PT_COLS if c not in FRAME_COLS]
 BAND_KEYS = cppmodel.BAND_KEYS
 # ratings snapshot: the active mode and source, the nine bands, and the other sources' features (appended last)
@@ -1222,6 +1230,9 @@ class Store:
         # occluder tile rejection in the Subject mode: experimental, so off until switched on in the settings page
         # (config.json occluder_reject, POST /api/occluder)
         set_occ_reject(bool(load_config().get('occluder_reject', False)))
+        # Defocus Cue in the Camera finder: on unless R52_DEFOCUS_CUE=0 (subject_cpu.DEFOCUS_CUE); the settings
+        # page switch (config.json defocus_cue, POST /api/defocus_cue) wins once set
+        set_defocus_cue(bool(load_config().get('defocus_cue', subject_cpu.DEFOCUS_CUE)))
         self.cam_pool_jobs = 2 * jobs
         t0 = time.time()
         cache, own, nseeds = self._seed_rows(self.roots)
@@ -1275,6 +1286,13 @@ class Store:
         sub, dbk = sys.modules.get('field.subject'), sys.modules.get('field.det_backend')
         return bool(self.det_pool is not None or (dbk is not None and dbk._SERVED)
                     or (sub is not None and (sub._sess is not None or sub._sess1 is not None)))
+
+    def dfx_state(self):
+        """the Defocus Cue for the page: on (the setting), live (in use: the library has it), why (when not)"""
+        from field import defocus
+        live = subject_cpu.cue_live()
+        return dict(on=subject_cpu.DEFOCUS_CUE, live=live, why='' if live or not subject_cpu.DEFOCUS_CUE
+                    else defocus.library_status() or 'unknown')
 
     def nn_state(self):
         """the Neural networks setting for /api/folder and /api/status: on (in effect), setting (the saved
@@ -1766,6 +1784,18 @@ class Store:
                 self._det_setup(st)
             st['dirty'] = True
 
+    def set_dfx(self, on):
+        """switch the Defocus Cue of the Camera finder on or off (kept in config.json): the Camera and Hybrid
+        sources (and YOLO while its exclusion reference is live) are out of date then, so every analysed folder
+        gets its to-do lists rebuilt"""
+        set_defocus_cue(on)
+        update_config(defocus_cue=subject_cpu.DEFOCUS_CUE)
+        for st in list(self.folders.values()):
+            if st['sigs_now'] and st['state'] != 'running':
+                self._det_setup(st)
+            st['dirty'] = True
+        self.det_event.set()
+
     def set_occ(self, on):
         """switch the experimental occluder tile rejection on or off (kept in config.json): the Subject-mode
         features of every source are out of date then, so every analysed folder gets its to-do lists rebuilt"""
@@ -2001,7 +2031,8 @@ class Store:
                             job = self._det_next(kind)
                             if job is None:
                                 break
-                            fut = self._box_pool().submit(af_field.subject_work, dict(job[3], occ_reject=subject_cpu.REJECT),
+                            fut = self._box_pool().submit(af_field.subject_work, dict(job[3], occ_reject=subject_cpu.REJECT,
+                                                                                         dfx_cue=subject_cpu.DEFOCUS_CUE),
                                                                    False, job[4])
                             gen = None
                         else:
@@ -2018,7 +2049,8 @@ class Store:
                                         initializer=af_field.init_no_sigint, initargs=(af_field._init, None))
                                 fut = self.det_pool.submit(af_field.subject_work,
                                                            dict(self._with_cam_mask(job[2], job[3], job[4]),
-                                                                occ_reject=subject_cpu.REJECT), True, job[4])
+                                                                occ_reject=subject_cpu.REJECT,
+                                                                dfx_cue=subject_cpu.DEFOCUS_CUE), True, job[4])
                                 gen = self.det_gen
                         inflight[fut] = job + (kind, gen)
                 if not inflight:
@@ -2359,6 +2391,7 @@ class H(BaseHTTPRequestHandler):
                            sources=src, parts=dict(on=STORE.parts_on, can=STORE.parts_can, why=STORE.parts_why),
                            box=dict(st['box'], backend=bx['name'], requested=bx['requested'], reason=bx['reason']))
                 out['occ'] = dict(on=subject_cpu.REJECT)
+                out['dfx'] = STORE.dfx_state()
                 out['gate'] = rawgate.api_state(st.get('gate'))
                 out['phase'] = st.get('phase') or ''
                 out['nn'] = STORE.nn_state()
@@ -2468,6 +2501,8 @@ class H(BaseHTTPRequestHandler):
                 return self.post_parts()
             if urlparse(self.path).path == '/api/occluder':
                 return self.post_occluder()
+            if urlparse(self.path).path == '/api/defocus_cue':
+                return self.post_defocus_cue()
             if urlparse(self.path).path == '/api/nn':
                 return self.post_nn()
             if urlparse(self.path).path == '/api/ratetools':
@@ -2980,6 +3015,20 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='on must be true or false'), 400)
         update_config(rating_tools=q['on'])
         return self.json(dict(ok=True, **RATES.tools()))
+
+    def post_defocus_cue(self):
+        """POST /api/defocus_cue {on}: switch the Defocus Cue of the Camera finder on or off"""
+        n = self.clen(4096)
+        if n is None:
+            return
+        try:
+            q = json.loads(self.rfile.read(n) or b'{}')
+        except ValueError:
+            return self.json(dict(error='bad JSON'), 400)
+        if not isinstance(q, dict) or not isinstance(q.get('on'), bool):
+            return self.json(dict(error='on must be true or false'), 400)
+        STORE.set_dfx(q['on'])
+        return self.json(dict(ok=True, **STORE.dfx_state()))
 
     def post_occluder(self):
         """POST /api/occluder {on}: switch the experimental occluder tile rejection of the Subject mode on or off"""

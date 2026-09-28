@@ -187,6 +187,9 @@ def subject_work(f, tag=False, sources=None):
         if 'occ_reject' in f:           # the viewer's occluder-rejection setting (subject_cpu.REJECT)
             from field import subject_cpu
             subject_cpu.REJECT = bool(f['occ_reject'])
+        if 'dfx_cue' in f:              # the viewer's Defocus Cue setting (subject_cpu.DEFOCUS_CUE)
+            from field import subject_cpu
+            subject_cpu.DEFOCUS_CUE = bool(f['dfx_cue'])
         head, jpg = cr3.read_cr3(f['path'])
         W, H, _ = tjdec.header(jpg)
         if sources is not None:

@@ -16,7 +16,7 @@ Masks travel between the analysis and the viewer as short strings (pack_mask / u
 full-res bounding box and a grid of at most MASK_CELLS cells on its long side, so the library view can
 redo the Subject-mode run on exactly the mask the features came from.
 """
-import base64, ctypes, math, zlib
+import base64, ctypes, math, os, zlib
 
 import numpy as np
 
@@ -25,7 +25,8 @@ MASK_CELLS = 256        # packed masks: at most this many cells on the long side
 MASK_CELL_MIN = 2       # ... each at least this many full-res px
 SM_MARGIN = 40          # grey crop for the mask features: the mask's box + this (band 8 + margin 32) ...
 SM_MAX = 2048           # ... its long side capped at this around the mask's centroid (the library's cap)
-CAMERA_V = 'c1'         # bump when the Camera source's search or finder use changes
+CAMERA_V = 'c2'         # bump when the Camera source's search or finder use changes (c2: the Defocus Cue)
+CAMERA_V_COLOUR = 'c1'  # the Camera source without the Defocus Cue (DEFOCUS_CUE off, or the library lacks it)
 HYBRID_V = 'h2'         # bump when the Hybrid source's combination changes (h2: thin parts outside the Camera mask removed)
 SM_V = 'm3'             # bump when the Subject-mode features (packing, crop, library zone / coverage / rejection) change
 # occluder tile rejection (SHARP_MASK_REJECT) in the Subject mode: experimental and off by default; the viewer
@@ -33,6 +34,10 @@ SM_V = 'm3'             # bump when the Subject-mode features (packing, crop, li
 # (they equal *_raw), sm_tiles_rej 0 and sm_rej ''. The Subject-mode version (sm_version) carries it, so rows
 # measured with the other setting count as out of date
 REJECT = False
+# Defocus Cue (proposed; field/defocus.py) in the Camera finder: on by default, R52_DEFOCUS_CUE=0 turns it off,
+# and the viewer sets it from its config (defocus_cue). It runs on region decodes of DCT scale <= 2 only;
+# camera_version() carries it, so rows found with the other setting count as out of date
+DEFOCUS_CUE = os.environ.get('R52_DEFOCUS_CUE', '1').strip().lower() not in ('0', 'off', 'false', 'no')
 SM_KEYS = ('sm_es_c50_best', 'sm_es_n50_best', 'sm_ob_q25_best', 'sm_es_c50_all', 'sm_es_n50_all',
            'sm_ob_q25_all', 'sm_tiles_q', 'sm_tiles_total', 'sm_zone', 'sm_ms',
            'sm_es_c50_raw', 'sm_es_n50_raw', 'sm_ob_q25_raw', 'sm_tiles_meas', 'sm_tiles_rej', 'sm_rej')
@@ -102,6 +107,10 @@ def _load():
     lib.sharp_subject_rgb_seeded.argtypes = [vp, _i, _i, st, _i * 4, vp, P(Subject), vp]
     lib.sharp_subject_rgb_hybrid.restype = _i
     lib.sharp_subject_rgb_hybrid.argtypes = [vp, _i, _i, st, _i * 4, vp, vp, P(Subject), vp, P(_i)]
+    if hasattr(lib, 'sharp_subject_dfx_rgb'):
+        from field import defocus
+        lib.sharp_subject_dfx_rgb.restype = _i
+        lib.sharp_subject_dfx_rgb.argtypes = [vp, _i, _i, st, _i * 4, vp, P(defocus.Cue), P(Subject), vp, P(_i)]
     lib.sharp_measure_mask_u8.restype = _i
     lib.sharp_measure_mask_u8.argtypes = [vp, _i, _i, st, vp, _f, P(SubjectFeatures)]
     lib.sharp_measure_mask_debug_u8.restype = _i
@@ -182,9 +191,11 @@ def yolo_region_mask(sub, R, sc, shape):
 
 # ---- subject sources --------------------------------------------------------------------------------------
 
-def _finder(rgb, rbox, seed, cam=None):
+def _finder(rgb, rbox, seed, cam=None, cue=None):
     """(rc, sharp_subject, region-grid bool mask, how): the library's finder, plain (seed None), seeded, or hybrid
-    (seed and cam, the Camera mask on the same grid; how 1 when the library used the Camera mask, else 0)"""
+    (seed and cam, the Camera mask on the same grid; how 1 when the library used the Camera mask, else 0). cue: a
+    field/defocus.make_cue struct (plain finder only): sharp_subject_dfx_rgb, how 1 when the cue's result was
+    kept, 0 when the colour-only one"""
     lib = _load()
     if lib is None:
         raise RuntimeError(f'libsharp Subject mode not available: {_state}')
@@ -195,7 +206,10 @@ def _finder(rgb, rbox, seed, cam=None):
     out, mask = Subject(), np.zeros((h, w), np.uint8)
     b = (_i * 4)(*rbox)
     how = _i(0)
-    if seed is None:
+    if seed is None and cue is not None:
+        rc = lib.sharp_subject_dfx_rgb(a.ctypes.data, w, h, a.strides[0], b, None, ctypes.byref(cue),
+                                       ctypes.byref(out), mask.ctypes.data, ctypes.byref(how))
+    elif seed is None:
         rc = lib.sharp_subject_rgb(a.ctypes.data, w, h, a.strides[0], b, ctypes.byref(out), mask.ctypes.data)
     elif cam is None:
         s = np.ascontiguousarray(seed, np.uint8)
@@ -211,16 +225,44 @@ def _finder(rgb, rbox, seed, cam=None):
     return rc, out, mask > 0, int(how.value)
 
 
-def camera(rgb, R, sc, box):
+def cue_live():
+    """the Camera finder uses the Defocus Cue: DEFOCUS_CUE on and the library has it (field/defocus.py)"""
+    if not DEFOCUS_CUE:
+        return False
+    from field import defocus
+    return defocus.available()
+
+
+def camera_version():
+    """version of the Camera source: CAMERA_V with the Defocus Cue live, CAMERA_V_COLOUR without it"""
+    return CAMERA_V if cue_live() else CAMERA_V_COLOUR
+
+
+def camera(rgb, R, sc, box, cue=None):
     """the Camera source: the CPU finder seeded from the AF box. rgb: the region decode (region_grid), box:
     the AF box in full-res px -> dict(conf, box (full-res), mask (region-grid bool), sub (find_subject-style
-    dict for focus_abs.measure_subject), ms); conf 0 (box, mask, sub None) when no subject separates."""
-    rc, s, m, _ = _finder(rgb, _to_region(box, R, sc), None)
+    dict for focus_abs.measure_subject), ms, dfx (1: the Defocus Cue's result, 0: colour only, -1: no cue));
+    conf 0 (box, mask, sub None) when no subject separates. cue None: cue_live() decides; with it live and sc
+    <= defocus.CUE_SC_MAX the Defocus Map of rgb (sigma times sc, full-res px) feeds the finder. ms includes
+    the map."""
+    if cue is None:
+        cue = cue_live()
+    c, ms0 = None, 0.0
+    if cue:
+        from field import defocus
+        if sc <= defocus.CUE_SC_MAX:
+            r = defocus.region_map(rgb, sc)
+            if r is not None:
+                ms0 = r[1]
+                c = defocus.make_cue(r[0])
+    rc, s, m, how = _finder(rgb, _to_region(box, R, sc), None, cue=c[0] if c else None)
+    dfx = how if c else -1
+    ms = float(s.ms) + ms0
     conf = float(s.conf) if rc == 0 else 0.0
     sub = _sub_from_region(m, conf, R, sc) if conf > 0 else None
     if sub is None:
-        return dict(conf=0.0, box=None, mask=None, sub=None, ms=float(s.ms), rc=rc)
-    return dict(conf=conf, box=sub['box'], mask=m, sub=sub, ms=float(s.ms), rc=rc)
+        return dict(conf=0.0, box=None, mask=None, sub=None, ms=ms, rc=rc, dfx=dfx)
+    return dict(conf=conf, box=sub['box'], mask=m, sub=sub, ms=ms, rc=rc, dfx=dfx)
 
 
 def hybrid(rgb, R, sc, ybox, ymask_region, yconf=1.0, cmask_region=None):
