@@ -2062,7 +2062,7 @@ PRVWS = LRU(300)
 EXIFS = LRU(2000)                   # EXIF readout fields of frames whose cache rows predate them (GET /api/exif)
 LIBVIEW = libview.Cache()           # library-view results of the last few frames (GET /api/libview)
 FOCUSMAPS = LRU(16)                 # whole-frame focus maps of the last frames (GET /api/focusmap; display only)
-TRACKS = LRU(8)                     # burst subject tracks (POST /api/track; display only)
+TRACKS = LRU(8)                     # burst subject tracks and their measurements (POST /api/track; display only)
 TRACK_LOCK = threading.Lock()       # one track at a time (the detector session and the CPU are shared)
 RAWFEAT = libview.Cache(64)         # the merged score's RAW features of the last frames (dict, or dict(error=why))
 
@@ -2093,28 +2093,42 @@ def track_clean(v):
     return v
 
 
-def track_burst(track, paths, names, seed_i, box, nn, fmap):
+def track_burst(track, key, paths, names, seed_i, box, nn, fmap):
     """POST /api/track's work: track.track over the burst's frames, then track.measure on every tracked box;
     -> the JSON reply (per frame: the tracked box and how it was found, its sharpness, the stored AF-box
-    result, and how much of the AF box lies on the tracked subject)"""
+    result, and how much of the AF box lies on the tracked subject). The track and each frame's measurement
+    are kept in TRACKS under key; a measurement is redone when the frame's stored inputs to it (ISO, model,
+    the burst's contrast floor) change, and the stored AF-box result is read from fmap on every call, so a
+    track asked for before the analysis passes finish does not keep their early values. Call under
+    TRACK_LOCK (the entry's measurements are filled in place)"""
     t0 = time.perf_counter()
 
     def read(i):                                # read on use: a burst's JPEGs are not all held in memory
         j = full_bytes(paths[i])
         W, H, _ = tjdec.header(j)
         return j, W, H
-    res = track.track(read, len(paths), seed_i, box, nn=nn)
+
+    def run():
+        res = track.track(read, len(paths), seed_i, box, nn=nn)
+        return dict(res=res, meas={}, ms=1e3 * (time.perf_counter() - t0))
+    ent = TRACKS.get(key, run)
     t1 = time.perf_counter()
     rows = []
-    for i, (n, r) in enumerate(zip(names, res)):
+    for i, (n, r) in enumerate(zip(names, ent['res'])):
         fr = fmap.get(n) or {}
         af = parse_box(fr.get('mbox') or '') or parse_box(fr.get('af_boxes') or '')
         m = None
         if r['box'] is not None:
-            try:
-                m = track.measure(paths[i], read(i)[0], fr, r['box'], fr.get('floor'))
-            except Exception as e:
-                m = dict(error=f'{type(e).__name__}: {e}')
+            mk = tuple(str(fr.get(k)) for k in track.ROW_KEYS) + (str(fr.get('floor')),)
+            got = ent['meas'].get(i)
+            if got is not None and got[0] == mk:
+                m = got[1]
+            else:
+                try:
+                    m = track.measure(paths[i], read(i)[0], fr, r['box'], fr.get('floor'))
+                except Exception as e:
+                    m = dict(error=f'{type(e).__name__}: {e}')
+                ent['meas'][i] = (mk, m)
         ov = None
         if af is not None and r['box'] is not None:
             a = (af[2] - af[0]) * (af[3] - af[1])
@@ -2130,7 +2144,8 @@ def track_burst(track, paths, names, seed_i, box, nn, fmap):
     t2 = time.perf_counter()
     return track_clean(dict(file=names[seed_i], seed=[int(round(v)) for v in box], nn=nn,
                             tracker='combined' if nn else 'classic', version=track.VERSION, frames=rows,
-                            ms=dict(track=1e3 * (t1 - t0), measure=1e3 * (t2 - t1), n=len(paths))))
+                            ms=dict(track=ent['ms'], measure=1e3 * (t2 - t1), n=len(paths))))
+
 
 class H(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
@@ -2489,7 +2504,7 @@ class H(BaseHTTPRequestHandler):
         key = (tuple(sig(x) for x in paths), tuple(int(round(v)) for v in box), nn, track.VERSION)
         try:
             with TRACK_LOCK:
-                out = TRACKS.get(key, lambda: track_burst(track, paths, names, names.index(name), box, nn, fmap))
+                out = track_burst(track, key, paths, names, names.index(name), box, nn, fmap)
         except track.Unavailable as e:
             return self.json(dict(error=f'tracker unavailable ({e})'), 503)
         except Exception as e:
