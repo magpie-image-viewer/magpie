@@ -222,7 +222,7 @@ Press O or click *Settings* in the toolbar to open the settings page (`setRender
 
 ### Interface
 
-The *Interface* section of the settings page holds ten switches for the look of the page. They are on by default and kept in this browser. Turning one off brings the earlier behaviour back exactly.
+The *Interface* section of the settings page holds ten switches for the look of the page. They are kept in this browser. All are on by default except *Toolbar menu ⋯*. Turning one off brings the earlier behaviour back exactly.
 
 | Switch | On | Off |
 |---|---|---|

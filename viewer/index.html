@@ -1753,14 +1753,14 @@ function renderInfo(fr) {
   ]);
 }
 // ---------- interface switches (Settings, Interface) ----------
-// Ten independent switches, each kept in the browser (store keys ui.*), default on. With a switch off the page
+// Ten independent switches, each kept in the browser (store keys ui.*), default on except menu. With a switch off the page
 // behaves as before it existed. exo: drag-and-drop order and hide/show of the shooting-info rows (AF panel and
 // the E readout); fold: collapsible sections in the AF panel; sty: one compact style; words: one term per concept;
 // menu: rare toolbar buttons under a ... button; hud: compact frame line; sticky: burst headers stay on top;
 // leg: band colours in the status line; sfold: collapsible settings sections; nar: narrow-window layout.
 const UI = { edit: '', dragId: null,
   exo: !!store.get('ui.exo', true), fold: !!store.get('ui.fold', true), sty: !!store.get('ui.sty', true),
-  words: !!store.get('ui.words', true), menu: !!store.get('ui.menu', true), hud: !!store.get('ui.hud', true),
+  words: !!store.get('ui.words', true), menu: !!store.get('ui.menu', false), hud: !!store.get('ui.hud', true),
   sticky: !!store.get('ui.sticky', true), leg: !!store.get('ui.leg', true), sfold: !!store.get('ui.sfold', true), nar: !!store.get('ui.nar', true),
   order: [].concat(store.get('ui.order', [])), hidden: [].concat(store.get('ui.hidden', [])), open: store.get('ui.open', {}) || {} };
 const UI_SW = [   // key, label, tip
