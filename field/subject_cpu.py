@@ -22,9 +22,8 @@ import numpy as np
 LONG_MIN = 512          # the search region is decoded at the largest DCT scale keeping >= this long side
 MASK_CELLS = 256        # packed masks: at most this many cells on the long side ...
 MASK_CELL_MIN = 2       # ... each at least this many full-res px
-SM_MARGIN = 40          # grey crop for the mask features: the mask's box + this (band 8 + margin 32) ...
-SM_MAX = 2048           # ... its long side capped at this around the mask's centroid (the library's cap)
-SM_V = 'm3'             # bump when the Subject-mode features (packing, crop, library zone / coverage / rejection) change
+SM_MARGIN = 40          # grey crop for the mask features: the mask's box + this (band 8 + margin 32), clipped to the image
+SM_V = 'm4'             # bump when the Subject-mode features (packing, crop, library zone / coverage / rejection) change; m4: no 2048 px cap on the crop (the whole subject is measured)
 # occluder tile rejection (SHARP_MASK_REJECT) in the Subject mode: experimental and off by default; the viewer
 # sets it from its config (occluder_reject). Off: *_all / *_best are the features of every qualifying tile
 # (they equal *_raw), sm_tiles_rej 0 and sm_rej ''. The Subject-mode version (sm_version) carries it, so rows
@@ -69,7 +68,12 @@ class MaskTile(ctypes.Structure):
 
 
 MASK_REJECT, MASK_KEEP_ALL = 1, 2       # sharp_measure_mask_ex_u8 flags
-TILES_CAP = 4096
+TILES_CAP = 4096        # minimum size of the tile array; mask_features sizes it to the crop (16 grids of 160 px tiles)
+
+
+def _tiles_cap(w, h):
+    """tile array size for a w x h crop: room for every tile of the 16 grids (a whole-image subject has ~28000)"""
+    return max(TILES_CAP, 16 * (w // 160 + 2) * (h // 160 + 2))
 
 
 _lib = None
@@ -268,21 +272,10 @@ def mask_outline(s):
 
 
 def sm_region(mask_full, W, H):
-    """(x0, y0, x1, y1) full-res grey crop for mask_features: the mask's box + SM_MARGIN, clipped to the image,
-    its long side capped at SM_MAX around the mask's centroid"""
+    """(x0, y0, x1, y1) full-res grey crop for mask_features: the mask's box + SM_MARGIN, clipped to the image
+    (no size cap: the whole subject is measured; the library measures the same region)"""
     x0, y0, x1, y1, M = mask_full
-    r = [x0 - SM_MARGIN, y0 - SM_MARGIN, x1 + SM_MARGIN, y1 + SM_MARGIN]
-    if r[2] - r[0] > SM_MAX or r[3] - r[1] > SM_MAX:
-        n = max(1, int(M.sum()))
-        cx = x0 + float((M.sum(0) * np.arange(M.shape[1])).sum()) / n
-        cy = y0 + float((M.sum(1) * np.arange(M.shape[0])).sum()) / n
-        if r[2] - r[0] > SM_MAX:
-            r[0] = int(round(cx)) - SM_MAX // 2
-            r[2] = r[0] + SM_MAX
-        if r[3] - r[1] > SM_MAX:
-            r[1] = int(round(cy)) - SM_MAX // 2
-            r[3] = r[1] + SM_MAX
-    return max(0, r[0]), max(0, r[1]), min(W, r[2]), min(H, r[3])
+    return max(0, x0 - SM_MARGIN), max(0, y0 - SM_MARGIN), min(W, x1 + SM_MARGIN), min(H, y1 + SM_MARGIN)
 
 
 def _empty_sm():
@@ -365,7 +358,8 @@ def mask_features(gray, R0, mask_full, iso, debug=False, reject=None, keep_all=F
     m = _crop_mask(mask_full, R0, (h, w))
     iso = float(iso) if iso is not None and math.isfinite(float(iso)) else 0.0
     f, fx = SubjectFeatures(), SubjectFeaturesEx()
-    tiles = (MaskTile * TILES_CAP)()
+    cap = _tiles_cap(w, h)
+    tiles = (MaskTile * cap)()
     if reject is None:
         reject = REJECT
     flags = (MASK_REJECT | (MASK_KEEP_ALL if keep_all else 0)) if reject else 0
@@ -375,7 +369,7 @@ def mask_features(gray, R0, mask_full, iso, debug=False, reject=None, keep_all=F
         d = cppbox.Debug()
         rc = lib.sharp_measure_mask_ex_u8(g.ctypes.data, w, h, g.strides[0], m.ctypes.data, xp, iso, flags,
                                           ctypes.byref(f), ctypes.byref(fx), ctypes.cast(tiles, ctypes.c_void_p),
-                                          TILES_CAP, ctypes.byref(d))
+                                          cap, ctypes.byref(d))
         try:
             if rc == 0:
                 dbg = cppbox.debug_dict(d)
@@ -383,13 +377,13 @@ def mask_features(gray, R0, mask_full, iso, debug=False, reject=None, keep_all=F
                                                                  int(t.box[2]) + R0[0], int(t.box[3]) + R0[1]],
                                           es_c=float(t.es_c), es_n=float(t.es_n), occ_frac=float(t.occ_frac),
                                           rejected=bool(t.rejected))
-                                     for t in tiles[:min(int(fx.n_tiles), TILES_CAP)]]
+                                     for t in tiles[:min(int(fx.n_tiles), cap)]]
         finally:
             lib.sharp_debug_free(ctypes.byref(d))
     else:
         rc = lib.sharp_measure_mask_ex_u8(g.ctypes.data, w, h, g.strides[0], m.ctypes.data, xp, iso, flags,
                                           ctypes.byref(f), ctypes.byref(fx), ctypes.cast(tiles, ctypes.c_void_p),
-                                          TILES_CAP, None)
+                                          cap, None)
     out['sm_ms'] = float(f.ms)
     if rc == 0:
         for k in ('es_c50_best', 'es_n50_best', 'ob_q25_best', 'es_c50_all', 'es_n50_all', 'ob_q25_all'):
@@ -399,7 +393,7 @@ def mask_features(gray, R0, mask_full, iso, debug=False, reject=None, keep_all=F
         out['sm_tiles_q'], out['sm_tiles_total'] = int(f.tiles_q), int(f.tiles_total)
         out['sm_tiles_meas'], out['sm_tiles_rej'] = int(fx.tiles_measured), int(fx.tiles_rejected)
         if fx.tiles_rejected:
-            tl = tiles[:min(int(fx.n_tiles), TILES_CAP)]
+            tl = tiles[:min(int(fx.n_tiles), cap)]
             cells = rejected_cells([((t.box[0] + R0[0], t.box[1] + R0[1], t.box[2] + R0[0], t.box[3] + R0[1]),
                                      math.isfinite(t.es_c), bool(t.rejected)) for t in tl])
             out['sm_rej'] = ';'.join('%d,%d,%d,%d' % tuple(c) for c in cells)
