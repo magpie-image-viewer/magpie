@@ -28,6 +28,11 @@ SM_MAX = 2048           # ... its long side capped at this around the mask's cen
 CAMERA_V = 'c1'         # bump when the Camera source's search or finder use changes
 HYBRID_V = 'h2'         # bump when the Hybrid source's combination changes (h2: thin parts outside the Camera mask removed)
 SM_V = 'm3'             # bump when the Subject-mode features (packing, crop, library zone / coverage / rejection) change
+# occluder tile rejection (SHARP_MASK_REJECT) in the Subject mode: experimental and off by default; the viewer
+# sets it from its config (occluder_reject). Off: *_all / *_best are the features of every qualifying tile
+# (they equal *_raw), sm_tiles_rej 0 and sm_rej ''. The Subject-mode version (sm_version) carries it, so rows
+# measured with the other setting count as out of date
+REJECT = False
 SM_KEYS = ('sm_es_c50_best', 'sm_es_n50_best', 'sm_ob_q25_best', 'sm_es_c50_all', 'sm_es_n50_all',
            'sm_ob_q25_all', 'sm_tiles_q', 'sm_tiles_total', 'sm_zone', 'sm_ms',
            'sm_es_c50_raw', 'sm_es_n50_raw', 'sm_ob_q25_raw', 'sm_tiles_meas', 'sm_tiles_rej', 'sm_rej')
@@ -434,7 +439,12 @@ def source_exclusion(src, mask_full, camera_packed):
     return exclusion_mask(mask_full, unpack_mask(camera_packed))
 
 
-def mask_features(gray, R0, mask_full, iso, debug=False, exclude=None, reject=True, keep_all=False):
+def sm_version():
+    """version of the Subject-mode features: SM_V, with 'n' appended when occluder rejection is off (REJECT)"""
+    return SM_V if REJECT else SM_V + 'n'
+
+
+def mask_features(gray, R0, mask_full, iso, debug=False, exclude=None, reject=None, keep_all=False):
     """Subject-mode features (sharp_measure_mask_ex_u8) of the subject mask_full ((x0, y0, x1, y1, full-res
     bool array), as unpack_mask returns) on the grey full-res crop gray whose top-left is R0 (x, y) in
     full-res px -> dict of SM_KEYS: sm_es_c50_best, sm_es_n50_best, sm_ob_q25_best (the sharpest zone),
@@ -442,7 +452,7 @@ def mask_features(gray, R0, mask_full, iso, debug=False, exclude=None, reject=Tr
     full-res px, '' when no zone), sm_ms, and sm_es_c50_raw, sm_es_n50_raw, sm_ob_q25_raw (all tiles before
     occluder rejection), sm_tiles_meas, sm_tiles_rej (qualifying tiles over the 16 grids, and how many were
     rejected). reject: occluder rejection (SHARP_MASK_REJECT; *_all / *_best after it; False = the features of
-    sharp_measure_mask_u8). exclude: (x0, y0, x1, y1, bool array) of mask pixels known not to be the subject
+    sharp_measure_mask_u8); None: the module setting REJECT. exclude: (x0, y0, x1, y1, bool array) of mask pixels known not to be the subject
     (exclusion_mask), or None. keep_all: when rejection drops every tile, keep them all (SHARP_MASK_KEEP_ALL)
     instead of NaN features. NaN features (tiles 0) when the mask is empty or too small. debug: returns
     (dict, dbg) with dbg the library's debug buffers (field/cppbox.debug_dict; None on an error), coordinates
@@ -462,6 +472,8 @@ def mask_features(gray, R0, mask_full, iso, debug=False, exclude=None, reject=Tr
     iso = float(iso) if iso is not None and math.isfinite(float(iso)) else 0.0
     f, fx = SubjectFeatures(), SubjectFeaturesEx()
     tiles = (MaskTile * TILES_CAP)()
+    if reject is None:
+        reject = REJECT
     flags = (MASK_REJECT | (MASK_KEEP_ALL if keep_all else 0)) if reject else 0
     xp = xm.ctypes.data if xm is not None else None
     if debug:

@@ -186,9 +186,10 @@ def source_versions():
     from field import subject_cpu
     # YOLO and Hybrid carry the Camera finder's version too: its mask is their occluder-exclusion reference
     cv = f'.{subject_cpu.CAMERA_V}' if subject_cpu.EXCLUDE else ''
-    return {'camera': f'{subject_cpu.CAMERA_V}.{subject_cpu.SM_V}',
-            'yolo': f'{subject.MODEL_V}{cv}.{subject_cpu.SM_V}',
-            'hybrid': f'{subject_cpu.HYBRID_V}.{subject_cpu.CAMERA_V}.{subject.MODEL_V}.{subject_cpu.SM_V}'}
+    sv = subject_cpu.sm_version()           # SM_V, and whether occluder rejection is on
+    return {'camera': f'{subject_cpu.CAMERA_V}.{sv}',
+            'yolo': f'{subject.MODEL_V}{cv}.{sv}',
+            'hybrid': f'{subject_cpu.HYBRID_V}.{subject_cpu.CAMERA_V}.{subject.MODEL_V}.{sv}'}
 
 
 def available_sources():

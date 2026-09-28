@@ -188,7 +188,8 @@ P_COEF_SRC = {
 # the Subject mode's logistic per source: p = logistic(b0 + b_c * es_c50 + b_n * es_n50 + b_ob * ob_q25) on the
 # features of <prefix>sm_*_<SUBJECT_VARIANT>, b_miss in place of the ob term without outline blur.
 # SUBJECT_VARIANT 'all': every qualifying tile of the subject after occluder rejection (SM_V m3); 'best': the
-# sharpest 3 x 3-tile zone (the earlier model, SM_V m2); 'raw': all tiles without rejection.
+# sharpest 3 x 3-tile zone (the earlier model, SM_V m2); 'raw': all tiles without rejection. With occluder
+# rejection off (subject_cpu.REJECT, the default; SM_V tag m3n) the *_all features equal *_raw.
 SUBJECT_VARIANT = 'all'
 SUBJECT_COEF = {
     # analysis-scripts/focus_abs/subject_mode.py eval --sm (smgrid --zone 3 --cover 0.5), full data: the 249

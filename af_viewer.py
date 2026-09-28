@@ -78,6 +78,7 @@ from field import boxbackend, burst as B, cppmodel, cr3, cr3compat, focus_abs, f
 from field import blurscale                                 # noqa: E402
 from field import libview, rawcrop                          # noqa: E402
 from field import parts                                     # noqa: E402
+from field import subject_cpu                               # noqa: E402
 from field.subject_cpu import SM_KEYS                       # noqa: E402
 
 EXT = ('.cr3', '.jpg', '.jpeg')
@@ -133,6 +134,16 @@ FRAME_COLS += PAGE_SRC_COLS
 # 'parts' is not a subject source: its version is src_v['parts'] (frame.parts_version), pt_coco the COCO class
 PT_COLS = list(parts.COLS) + ['pt_coco']
 PARTS_VER = frame.parts_version()
+
+
+def set_occ_reject(on):
+    """switch the Subject mode's occluder tile rejection (subject_cpu.REJECT) in this process; the source and
+    parts versions carry it, so the rows measured with the other setting are out of date"""
+    global SRC_V, PARTS_VER
+    subject_cpu.REJECT = bool(on)
+    SRC_V, PARTS_VER = frame.source_versions(), frame.parts_version()
+
+
 FRAME_COLS += [c for c in PT_COLS if c not in FRAME_COLS]
 BAND_KEYS = cppmodel.BAND_KEYS
 # ratings snapshot: the active mode and source, the nine bands, and the other sources' features (appended last)
@@ -1137,6 +1148,9 @@ class Store:
         self.parts_why = ('' if self.parts_can else 'needs the YOLO detector: ' + self.src_why['yolo']
                           if 'yolo' in self.src_why else parts.why_not())
         self.parts_on = bool(load_config().get('parts_experimental', False))
+        # occluder tile rejection in the Subject mode: experimental, so off until switched on in the settings page
+        # (config.json occluder_reject, POST /api/occluder)
+        set_occ_reject(bool(load_config().get('occluder_reject', False)))
         self.cam_pool_jobs = 2 * jobs
         t0 = time.time()
         cache, own, nseeds = self._seed_rows(self.roots)
@@ -1528,6 +1542,17 @@ class Store:
                 self._det_setup(st)
             st['dirty'] = True
 
+    def set_occ(self, on):
+        """switch the experimental occluder tile rejection on or off (kept in config.json): the Subject-mode
+        features of every source are out of date then, so every analysed folder gets its to-do lists rebuilt"""
+        set_occ_reject(on)
+        update_config(occluder_reject=subject_cpu.REJECT)
+        for st in list(self.folders.values()):
+            if st['sigs_now'] and st['state'] != 'running':
+                self._det_setup(st)
+            st['dirty'] = True
+        self.det_event.set()
+
     def score(self, rows, errs):
         if not rows:
             return self.merge_errors([], errs), [], {}
@@ -1754,13 +1779,15 @@ class Store:
                         if job is None:
                             break
                         if kind == 'cam':
-                            fut = self._box_pool().submit(af_field.subject_work, job[3], False, job[4])
+                            fut = self._box_pool().submit(af_field.subject_work, dict(job[3], occ_reject=subject_cpu.REJECT),
+                                                                   False, job[4])
                         else:
                             if self.det_pool is None:
                                 self.det_pool = ProcessPoolExecutor(self.det_jobs, initializer=af_field.init_no_sigint,
                                                                     initargs=(af_field._init, None))
                             fut = self.det_pool.submit(af_field.subject_work,
-                                                       self._with_cam_mask(job[2], job[3], job[4]), True, job[4])
+                                                       dict(self._with_cam_mask(job[2], job[3], job[4]),
+                                                            occ_reject=subject_cpu.REJECT), True, job[4])
                         inflight[fut] = job + (kind,)
                 if not inflight:
                     self.journal.flush()
@@ -1926,6 +1953,7 @@ class H(BaseHTTPRequestHandler):
                            det=dict(det, mode=STORE.det_mode, backend=STORE.det_backend, reason=STORE.det_off),
                            sources=src, parts=dict(on=STORE.parts_on, can=STORE.parts_can, why=STORE.parts_why),
                            box=dict(st['box'], backend=bx['name'], requested=bx['requested'], reason=bx['reason']))
+                out['occ'] = dict(on=subject_cpu.REJECT)
                 if u.path == '/api/folder':
                     # the frames analysed so far; with since=R only those whose output changed after rev R
                     since = q.get('since')
@@ -2018,6 +2046,8 @@ class H(BaseHTTPRequestHandler):
                 return self.post_cursor()
             if urlparse(self.path).path == '/api/parts':
                 return self.post_parts()
+            if urlparse(self.path).path == '/api/occluder':
+                return self.post_occluder()
             if urlparse(self.path).path.startswith('/api/scale/'):
                 return self.post_scale(urlparse(self.path).path)
             if urlparse(self.path).path != '/api/rate':
@@ -2075,8 +2105,10 @@ class H(BaseHTTPRequestHandler):
             z = parse_box(r.get(m['sm_zone']) or '')
             out[x] = dict(conf=conf, box=parse_box(r.get(c['subj_box']) or ''), off=jsonable(fnum(r.get(c['fa_s_off']))),
                           zone=z, outline=subject_cpu.mask_outline(masks.get(x, '')),
-                          rej=[b for b in (parse_box(v) for v in str(r.get(m['sm_rej']) or '').split(';')) if b],
-                          nrej=jsonable(fnum(r.get(m['sm_tiles_rej']))), nmeas=jsonable(fnum(r.get(m['sm_tiles_meas']))),
+                          rej=[b for b in (parse_box(v) for v in str(r.get(m['sm_rej']) or '').split(';')) if b]
+                          if subject_cpu.REJECT else [],        # occluder rejection off: nothing to hatch, even on
+                          nrej=jsonable(fnum(r.get(m['sm_tiles_rej']))) if subject_cpu.REJECT else 0,   # old rows
+                          nmeas=jsonable(fnum(r.get(m['sm_tiles_meas']))),
                           fallback=int(fnum(r.get('hs_fallback')) == 1) if x == 'hybrid' else 0,
                           current=det_complete(r, STORE.det_mode, x))
         return self.json(dict(file=os.path.basename(p), sources=out))
@@ -2150,7 +2182,7 @@ class H(BaseHTTPRequestHandler):
         for m in chain:
             try:
                 ck = s if m == 'box' else f'{s}|centre' if m == 'centre' else f'{s}|{m}|{src}|{mk}'
-                res, cached = LIBVIEW.get(ck + ('|raw' if raw else ''), make[m])
+                res, cached = LIBVIEW.get(ck + ('|raw' if raw else '') + ('' if subject_cpu.REJECT else '|norej'), make[m])
                 break
             except libview.Unavailable as e:
                 first = first or e
@@ -2300,6 +2332,20 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='subject parts cannot run in this viewer: ' + STORE.parts_why), 409)
         STORE.set_parts(q['on'])
         return self.json(dict(ok=True, on=STORE.parts_on, can=STORE.parts_can, why=STORE.parts_why))
+
+    def post_occluder(self):
+        """POST /api/occluder {on}: switch the experimental occluder tile rejection of the Subject mode on or off"""
+        n = int(self.headers.get('Content-Length') or 0)
+        if n > 4096:
+            return self.send(413, 'too large', 'text/plain')
+        try:
+            q = json.loads(self.rfile.read(n) or b'{}')
+        except ValueError:
+            return self.json(dict(error='bad JSON'), 400)
+        if not isinstance(q, dict) or not isinstance(q.get('on'), bool):
+            return self.json(dict(error='on must be true or false'), 400)
+        STORE.set_occ(q['on'])
+        return self.json(dict(ok=True, on=subject_cpu.REJECT))
 
     def local(self):
         """the request comes from this computer (a loopback address)"""

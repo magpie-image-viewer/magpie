@@ -163,6 +163,9 @@ def subject_work(f, tag=False, sources=None):
     if tag:
         row['backend'] = ''
     try:
+        if 'occ_reject' in f:           # the viewer's occluder-rejection setting (subject_cpu.REJECT)
+            from field import subject_cpu
+            subject_cpu.REJECT = bool(f['occ_reject'])
         head, jpg = cr3.read_cr3(f['path'])
         W, H, _ = tjdec.header(jpg)
         if sources is not None:
