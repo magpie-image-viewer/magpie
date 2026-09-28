@@ -1286,7 +1286,8 @@ function burstHeader(b, shown) {
     `<span class="d">${esc((b.start || '').slice(11, 22))}</span>`];
   const nt = b.n - (b.lost || 0);
   if (sc && nt > 0) parts.push(`<span>sharp ${b.band_sharp ?? 0} · likely ${b.band_likely ?? 0}${b.band_wrong ? ` · wrong part ${b.band_wrong}` : ''} of ${nt} tracked</span>`);
-  if (S.rmode === 'sub' && asNoSubj(b.burst) && !taBurst(b.burst)) parts.push('<span class="d" title="Auto Seed tried several frames of this burst and the detector found no subject. Press T to select one.">no subject found</span>');
+  if (S.rmode === 'sub' && asCleared(b.burst) && !taBurst(b.burst)) parts.push('<span class="d" title="' + ASCLR_TIP + '">subject cleared</span>');
+  else if (S.rmode === 'sub' && asNoSubj(b.burst) && !taBurst(b.burst)) parts.push('<span class="d" title="Auto Seed tried several frames of this burst and the detector found no subject. Press T to select one.">no subject found</span>');
   if (b.lost) parts.push(`<span class="d">lost ${b.lost}</span>`);
   if (b.frozen) parts.push(`<span class="d">frozen ${b.frozen}</span>`);
   if (sc && b.best) parts.push(`<span class="best">★ ${esc(b.best)}</span>`);
@@ -1932,6 +1933,7 @@ function afPanel(fr) {
   const sgn = v => fin(v) ? (v > 0 ? '+' + v : '' + v) : esc(v ?? '–');
   el.innerHTML = `<div style="color:#fff;font-weight:600;font-size:13px">${esc(fr.file)}</div>` +
     `<div class="note">${esc(S.dir)}</div>` + scoreBlock(fr, true) +
+    (S.rmode === 'sub' && asCleared(fr.burst) && !taBurst(fr.burst) ? '<div class="note">Subject: ' + ASCLR_TIP + '</div>' : '') +
     (S.rmode === 'sub' && asNoSubj(fr.burst) && !taBurst(fr.burst) ? '<div class="note">Subject: no subject found in this burst (Auto Seed tried several frames). Press T to select one.</div>' : '') +
     `<button class="lvbtn${LV.on ? ' on' : ''}" data-lv="toggle" title="What the C++ sharpness library analysed in the AF box and which pixels decide its score (V)">${U('Library view', 'What the library sees')}</button>` +
     sect('af', 'Autofocus', exfBlock('af', fr), esc(fr.ServoAFCharacteristics ?? '')) +
@@ -2945,8 +2947,9 @@ async function tkUndo() {
   catch (e) { st = 0; j = { error: e.message }; }
   if (st !== 200 || !j || j.error) { toast('undo: ' + ((j && j.error) || 'HTTP ' + st), true); return; }
   delete TA.b[String(fr.burst)];
+  AS.cleared.add(asKey(fr.burst)); AS.tried.add(asKey(fr.burst));   // Auto Seed must not fill it again by itself
   taRefresh(fr.burst);
-  toast('Subject cleared: the burst shows the AF box bands again.');
+  toast(S.rmode === 'sub' ? 'Subject cleared: T selects one; switching the rating mode re-seeds.' : 'Subject cleared: the burst shows the AF box bands again.');
   afPanel(fr);
 }
 function taRefresh(burst) {
@@ -3046,10 +3049,14 @@ async function tkRun(fr, box) {
 // rest of the folder in order. A burst already selected (T or an earlier run) is skipped, a manual T takes over its
 // burst, a burst that was cleared (Shift+T) or found no subject is not tried again until the mode is switched back
 // and forth. Switching to AF box or opening another folder cancels the queue.
-const AS = { q: [], tok: 0, run: false, cur: null, tried: new Set(), total: 0, done: 0, none: 0, err: false, nnNote: false, loud: false, want: false, nosub: new Set() };
+const AS = { q: [], tok: 0, run: false, cur: null, tried: new Set(), total: 0, done: 0, none: 0, err: false, nnNote: false, loud: false, want: false, nosub: new Set(), cleared: new Set() };
 // nosub: bursts where the server tried its share of the frames and found no subject; not tried again until T, the
 // neural networks switching on, or the folder being opened again
 const asNoSubj = b => AS.nosub.has(S.dir + '|' + b);
+// cleared: bursts whose subject the user cleared with Shift+T. Auto Seed leaves them empty until T selects one or the
+// rating mode is switched to Subject again (asMode); the status line and the AF panel say so.
+const asCleared = b => AS.cleared.has(S.dir + '|' + b);
+const ASCLR_TIP = 'subject cleared · T selects one · switching mode re-seeds';
 // Progress shows in the status bar and the viewer line, not in toasts, so bursts that arrive while the analysis
 // pass runs seed quietly. Only a run the user started (switching to Subject mode, opening a folder) ends with one
 // summary toast (loud); errors toast once.
@@ -3057,10 +3064,10 @@ const asHud = () => AS.run && AS.total > 0 ? `Subject: seeding ${Math.min(AS.don
 const asKey = b => S.dir + '|' + b;
 function asCancel(reset) {
   AS.tok++; AS.q = []; AS.cur = null; AS.run = false; AS.total = AS.done = AS.none = 0; AS.err = false; AS.loud = AS.want = false;
-  if (reset) { AS.tried = new Set(); AS.nnNote = false; }
+  if (reset) { AS.tried = new Set(); AS.nnNote = false; AS.cleared = new Set(); }
 }
 function asMode() {
-  if (S.rmode === 'sub') { AS.tried = new Set(); AS.err = false; AS.nnNote = false; asKick(true); }
+  if (S.rmode === 'sub') { AS.tried = new Set(); AS.cleared = new Set(); AS.err = false; AS.nnNote = false; asKick(true); }   // a user switch re-seeds cleared bursts too
   else {
     const part = Object.keys(TA.b).filter(k => TA.b[k].partial && TA.b[k].auto);
     asCancel(true);
@@ -3086,7 +3093,7 @@ function asKick(user) {
   if (add && !AS.run) asRun();
   else if (!add && !AS.run) AS.loud = AS.want = false;
 }
-function asManual(burst) { if (AS.cur === burst) AS.cur = null; AS.nosub.delete(asKey(burst)); }
+function asManual(burst) { if (AS.cur === burst) AS.cur = null; AS.nosub.delete(asKey(burst)); AS.cleared.delete(asKey(burst)); }
 async function asRun() {
   const tok = AS.tok;
   AS.run = true;
@@ -3214,6 +3221,7 @@ function tkHud(fr) {
   if (TK.busy) return `  ·  ${c}tracking the burst …</span>`;
   if (TK.err) return `  ·  <span style="color:#f88">track: ${esc(TK.err)}</span>`;
   const ap = fr && taShown(fr.burst);
+  if (!ap && fr && S.rmode === 'sub' && asCleared(fr.burst) && !taBurst(fr.burst)) return `  ·  <span style="color:#889">${ASCLR_TIP}</span>`;
   if (!ap && fr && taBurst(fr.burst)) return `  ·  <span style="color:#889">auto subject kept for Subject mode</span>`;
   if (ap && (!TK.res || !tkOf(fr))) return `  ·  ${c}bands from the selected subject (${esc(TK_NAME[ap.tracker] || ap.tracker)}; Shift+T clears)</span>`;
   if (!TK.res) return '';
