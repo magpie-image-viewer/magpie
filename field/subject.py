@@ -97,6 +97,18 @@ NMS_IOU = 0.5
 REFINE_GROW = 0.15         # segmentation: second pass on the picked bird grown by this share per side
 MODEL_V = 's2' if CLASSES != (BIRD,) else 's1'   # bump when the search or the detector changes
 
+# models that need no version tag: the default and fast mode's own CPU model (af_field.FAST_CPU_MODEL); any
+# other R52_SUBJECT_MODEL file (the viewer's Detector model setting) gives the YOLO and Hybrid features and the
+# parts their own version, so rows of another model are found again, never mixed
+UNTAGGED_MODELS = ('yolo11m-seg.onnx', 'yolo11m-seg_int8_mmx.onnx')
+
+
+def model_tag():
+    """'' for the default model, else '+<stem>' of the first R52_SUBJECT_MODEL entry (part of the YOLO version)"""
+    n = Path((os.environ.get('R52_SUBJECT_MODEL') or '').split(',')[0].strip()).name
+    return '' if not n or n in UNTAGGED_MODELS else '+' + Path(n).stem
+
+
 _sess = None               # lazily created onnxruntime session of the main model (one per process)
 _sess1 = None              # pass-1 session when R52_SUBJECT_MODEL1 names another model, else _sess
 _failed = False            # onnxruntime or model missing: do not retry in this process
