@@ -43,6 +43,7 @@ Every algorithm has a two-word name. New algorithms are marked *(proposed)* unti
 | Subject Detector | `field/subject.py` (`find_subject`), `field/det_backend.py`: YOLO11m-seg through ncnn (Vulkan GPU) or onnxruntime | Finds the subject (people, animals, vehicles) near the lagging AF box, with its segmentation mask. | The YOLO source (`fa_s_*`, `fa_z_*`, `subj_box`, `fa_sm_*`); the seed of the Guided Crawler; Parts Finder; Detector Tracker. |
 | Region Crawler | Camera source: `field/subject_cpu.py` `camera()`, library `sharp_subject_rgb` | CPU subject finder: grows the subject's mask from the camera's AF box on a colour decode of the search region. No neural network. | The Camera source (`cs_*`, `cs_box`, `cs_sm_*`); the mask Occluder Rejection and the Guided Crawler compare against. |
 | Guided Crawler | Hybrid source: `subject_cpu.hybrid()`, library `sharp_subject_rgb_seeded`, and `sharp_subject_rgb_hybrid` when a Camera mask agrees (`HYBRID_V` `h2`) | The same finder seeded with the detector's mask: the detector decides whether there is a subject and where, the finder removes occluders from its mask. Falls back to the detector's mask when the finder separates nothing (`hs_fallback`). | The Hybrid source (`hs_*`, `hs_box`, `hs_sm_*`). |
+| Defocus Cue *(proposed)* | library `sharp_subject_dfx_rgb` (prototype in `src/subject_defocus.cpp`), `field/defocus.py` `subject_rgb()` | Adds the Defocus Map to the Region Crawler: a histogram term on the log blur sigma per cell next to the colour terms, and pairwise weights that drop where the blur changes. Separates a sharp subject from a blurred background of the same colour. Prototype only. | Research scripts; not called by the runtime. |
 | Occluder Rejection | library `sharp_measure_mask_ex_u8` with `SHARP_MASK_REJECT`; `subject_cpu.REJECT`, `subject_cpu.source_exclusion` | Drops the subject tiles that a foreign object in focus (twig, leaf, grass blade, wire) crosses, by following sharp edges that continue from outside the mask into it. | The Subject-mode features (`*sm_*_all`, `sm_tiles_rej`, `sm_rej`); the "Rejected tiles" hatching. |
 | Subject Tiles | Subject-mode features: `subject_cpu.mask_features`, library `sharp_measure_mask_ex_u8`; `cppmodel.SUBJECT_VARIANT` | Measures sharpness inside the subject's mask wherever the AF box is: by default over every qualifying tile after Occluder Rejection (`*_all`); the sharpest 3 × 3-tile zone (`*_best`, `sm_zone`) is kept as an option. | Subject Score. |
 | Subject Score | `cppmodel.classify_subject`, `SUBJECT_COEF` per source | Logistic P(sharp) and band of the whole subject from the Subject-mode features. | The Subject-mode bands (`sub.camera`, `sub.yolo`, `sub.hybrid`). |
@@ -66,6 +67,7 @@ None of these change a stored row, a band or a cache version.
 | Name | Code name | What it does | Output goes to |
 |---|---|---|---|
 | Focus Map | `field/focusmap.py` | Measures every 512 px chunk of the whole frame like an AF box: Detail Contrast p with the library, else the `fa2` box p of Absolute Focus. | The Focus map overlay (G). |
+| Defocus Map *(proposed)* | `field/defocus.py` (`defocus_map`, `to_mm`), library `sharp_defocus_map_u8` | Blur sigma in px per 4 px cell around the AF box, from the range ratio (local max minus min against the gradient peak) on an image pyramid, with the noise measured from the gradients. Cells without evidence stay empty. `to_mm` converts sigma to the distance from the focus plane with the thin-lens model. Prototype only. | The Defocus Cue; research scripts. No overlay yet. |
 | Reference Swatches | `field/blurscale.py` (`swatch_png`, `snapshot`); the grade limits are the Blur Scale (`LIMITS_PX`) | A sharp crop of the shoot (or a pattern) blurred with a disc of each Blur Scale grade's size, plus the focus miss each grade means. | The blur-scale panel (R). |
 | Noise Matching | `field/blurscale.py` (`noise_model`, `frame_noise`, `add_noise`); `BlurScale.swatch` in `af_viewer.py` | Adds the noise of the frame on screen to each Reference Swatch after the blur: strength from `fa_sn`, grain from the noise spectrum of flat tiles near the AF box, a level curve over brightness, minus the reference noise the blur kept (spectral subtraction). | The blur-scale swatches (display only). |
 | Library View | `field/libview.py` (library `sharp_measure_debug_u8`) | Shows what the sharpness library sees in the AF box or the subject: grain, noise blocks, tiles, edges, outline points, and the terms of each score. | The library view panel. |
@@ -159,6 +161,7 @@ flowchart LR
 
   PF -.-> PP(["Parts boxes"])
   JPEG -.-> FM["Focus Map"] -.-> FMO(["Focus map overlay"])
+  JPEG -.-> DM["Defocus Map (proposed)"] -.-> DC["Defocus Cue (proposed)"] -.-> RC
   SD -.-> DT["Detector Tracker"]
   TT["Template Tracker"] -.-> DT
   JPEG -.-> TT
@@ -195,6 +198,7 @@ flowchart LR
 | Subject Detector | Setting *Neural networks* (`neural_networks`, default on); `--detector on/off`; `R52_DETECTOR=on/off`; `R52_SUBJECT=0`. The flag and the variables win over the setting and lock it. `--det-mode fast/exact` or `R52_DET_MODE` (wins over the saved `det_mode`); `R52_DET_BACKEND` `auto` / `ncnn` / `ort`; `R52_SUBJECT_MODEL`, `R52_SUBJECT_CLASSES`; `--det-jobs 0` stops the detector pass but keeps stored results. | Off or missing onnxruntime / model: box-only bands, no YOLO or Hybrid source, stored detector results hidden (the journal keeps them). No GPU or no ncnn: onnxruntime on the CPU (`R52_ORT_PROVIDERS` picks the providers). |
 | Region Crawler | Automatic when r52-sharplib has the Subject-mode calls (`R52_SHARPLIB=0` turns it off). Not affected by *Neural networks*. | No Camera source; the settings page marks it unavailable. |
 | Guided Crawler | Needs the Subject Detector and the library. | Off with *Neural networks* off. When the finder separates nothing, the detector's mask is used as it is. |
+| Defocus Cue *(proposed)* | Prototype: not called by the runtime. Needs r52-sharplib with `sharp_subject_dfx_rgb`. | `field/defocus.subject_rgb()` returns None; the Region Crawler runs without it. |
 | Occluder Rejection | Setting *Occluder Rejection · tiles* (experimental, `occluder_reject`, default off). | Every qualifying tile of the subject counts (`SM_V` `m3n`). |
 | Subject Tiles | Used by the Subject rating mode (setting *Rating mode*, M). `cppmodel.SUBJECT_VARIANT` (code constant, `all`) picks all tiles or the sharpest zone. | – |
 | Subject Score | Setting *Rating mode* Subject (M). | AF box mode shows the AF-box band. |
@@ -205,6 +209,7 @@ flowchart LR
 | Box Behaviour, Focus Distance | Always on. | – |
 | Burst Ranking | Always on; follows the active rating mode and source. | – |
 | Focus Map | Focus map button or G; computed on demand. | Without the library: the `numpy` fallback with the `fa2` box p (slower, another scale). |
+| Defocus Map *(proposed)* | Prototype: not called by the runtime. Needs r52-sharplib with `sharp_defocus_map_u8`. | `field/defocus.defocus_map()` returns None. |
 | Reference Swatches | Blur-scale panel (R): reference `blur_source` (`auto`: a sharp frame of the folder; `pattern`), `blur_pattern`, per-folder `blur_ref`; `blur_limits` in `config.json` overrides the grade limits. | – |
 | Noise Matching | Settings, Rating: *Reference noise* Matched (default) / Clean; `blur_noise` in `config.json` (`POST /api/scale/config {noise}`). Pattern references get no noise. | Clean swatches (blurred reference only). |
 | Library View | Library view panel; needs r52-sharplib with the debug API. | Unavailable (the page says why). |
