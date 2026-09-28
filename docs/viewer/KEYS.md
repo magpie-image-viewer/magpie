@@ -114,7 +114,7 @@ Typing in the name field works normally, including the letter `c`. Keys are igno
 | Control | Action |
 |---|---|
 | *Show* | Filter the grid and filmstrip. See [USER-GUIDE.md](USER-GUIDE.md#filters). |
-| *Rating*: *AF box* / *Subject* | Rating mode. Same as `m`. |
+| *Rating*: *AF box* / *Subject* | The rating switch (*Rating mode* with *One term per concept* off). Same as `m`. |
 | *Scores* | Same as `h`. |
 | *Focus map* | Same as `g`. |
 | *Settings* | Same as `o`: the overlay parts (AF box with the in-focus points, labels, subject box, rejected tiles, in-focus mark, frame line), the AF box line style and opacity, the EXIF readout, the AF panel, the filmstrip, follow (AF box or subject), the rating controls and the thumbnail size. See [USER-GUIDE.md](USER-GUIDE.md#settings). |

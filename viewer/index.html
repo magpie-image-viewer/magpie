@@ -452,7 +452,7 @@ html.ui-compact #pinfo { padding: 4px 8px; }
     <button id="t-scores" title="Show / hide the focus bands (H). Hide them to rate blind."><span data-uw="Bands">Scores</span></button>
     <button id="t-fmap" title="Focus map (G): the sharpness library's p of every 512 px chunk of the whole frame, over the image (red soft, green sharp; white frame: the sharpest chunk). Computed on demand, display only; it shows where the frame is sharp, so leave it off while rating blind.">Focus map</button>
     <span class="sep"></span>
-    <span class="seg"><span class="lbl">Rating</span><button id="t-mbox" title="AF-box mode (M): is the subject sharp inside the camera's AF box? (the shipped rating)">AF box</button><button id="t-msub" title="Subject mode (M): all of the subject, wherever the AF box is, without the tiles something else crosses (catches frames the AF box lags behind)">Subject</button></span>
+    <span class="seg"><span class="lbl">Rating</span><button id="t-mbox" data-uwt="Rating: AF box (M): is the subject sharp inside the camera's AF box? (the shipped rating)" title="AF-box mode (M): is the subject sharp inside the camera's AF box? (the shipped rating)">AF box</button><button id="t-msub" data-uwt="Rating: Subject (M): all of the subject, wherever the AF box is, without the tiles something else crosses (catches frames the AF box lags behind)" title="Subject mode (M): all of the subject, wherever the AF box is, without the tiles something else crosses (catches frames the AF box lags behind)">Subject</button></span>
     <span class="sep"></span>
     <div id="progress" class="pbar" title="Pass 1: AF box, burst and box-only focus band for every frame"><div></div></div>
     <span id="ptext" class="note"></span>
@@ -522,7 +522,7 @@ html.ui-compact #pinfo { padding: 4px 8px; }
     <tr><td>V</td><td>open the viewer with the library view (what the sharpness library measured in the AF box)</td></tr>
     <tr class="rt"><td>Delete</td><td>clear your rating (grade, tags and in-focus point)</td></tr>
     <tr><td>H</td><td>hide / show the focus bands (rate blind; band and best-of-burst filters are disabled while hidden)</td></tr>
-    <tr><td>M</td><td>rating mode AF box / Subject (zoom and follow go to the AF box / the subject)</td></tr>
+    <tr><td>M</td><td><span data-uw="Rating: AF box / Subject">rating mode AF box / Subject</span> (zoom and follow go to the AF box / the subject)</td></tr>
     <tr><td>B / Shift+B</td><td>next / previous best-of-burst frame</td></tr>
     <tr><td>click burst header</td><td>jump to its best frame (its first frame while the scores are hidden)</td></tr>
     <tr><td>C C</td><td>copy the frame into the last used folder (both views; the second C within half a second)</td></tr>
@@ -543,7 +543,7 @@ html.ui-compact #pinfo { padding: 4px 8px; }
     <tr><td>T / Shift+T</td><td>select the subject (drag a box or click a numbered candidate): it is followed through the burst and rated, and the burst's bands, P(sharp), ranking and best frame come from it at once / clear the selected subject</td></tr>
     <tr><td>K</td><td>burst tracker to use: automatic (Detector Tracker with neural networks on, else Template Tracker) → Detector Tracker → Template Tracker → Nano Tracker (→ Crawl Tracker, parked: only with the Crawl Tracker option under Experimental in the settings)</td></tr>
     <tr><td>G</td><td>focus map: the library's p of every 512 px chunk of the whole frame (red soft, green sharp; white frame: the sharpest chunk). Takes about 0.3 s per frame with the library</td></tr>
-    <tr><td>M</td><td>rating mode (in Subject mode the rejected tiles hatched red); switching to Subject selects a subject in every burst by itself</td></tr>
+    <tr><td>M</td><td><span data-uw="Rating: AF box / Subject">rating mode</span> (in Subject mode the rejected tiles hatched red); switching to Subject selects a subject in every burst by itself</td></tr>
     <tr><td>click</td><td>punch in to 100 % at the click point; click again to fit</td></tr>
     <tr><td>wheel, drag</td><td>zoom around the cursor, pan</td></tr>
     <tr><td>F</td><td>100 % on the followed target (AF box, subject or tracked subject; L). With the AF box hidden (A) and a subject tracked, it goes to the subject</td></tr>
@@ -562,7 +562,7 @@ html.ui-compact #pinfo { padding: 4px 8px; }
   "wrong part" = missed focus target: something in the box is crisp (grass, leaf) but the subject's outline is soft.
   No burst reference, so single frames compare. Motion blur is not separated.
   Nothing finds the subject until you ask: press T, select the subject (click a candidate or drag a box) and the neural network follows it through its burst and rates it (bands, p, rank and best frame of that burst come from the subject; Shift+T clears it).</p>
-  <p class="note">Rating mode (M): <b>AF box</b> rates the subject inside the camera's box;
+  <p class="note"><span data-uw="Rating (M)">Rating mode (M)</span>: <b>AF box</b> rates the subject inside the camera's box;
   <b>Subject</b> rates all of the subject wherever the box is, so a frame whose box lagged behind can still pass. It needs a selected subject: in Subject mode <i>Auto Seed</i> selects one in every burst by itself (the detected subject closest to the AF box), and T replaces it by hand. Tiles where something else (a twig, a leaf, a blade) crosses the subject are left out and hatched red.
   Bands in Subject mode: sharp / likely / unsure / soft, "no edge" (no measurable tile, or every tile rejected), "no subject" (none selected, none found, or out of frame in this frame). An automatic selection sets the bands in Subject mode only; a selection made with T sets them in every mode.</p>
   <p class="note rt">Your ratings (scale v2) grade the size of the blur at 100 %: Sharp ≤ 1.5 px, Slight 1.5–3 px, Soft 3–6 px, Very soft &gt; 6 px
@@ -742,6 +742,7 @@ const bandKey = f => modeKey();
 const shippedKey = f => bandKey(f) === 'box.yolo';
 const MODE_NAME = { box: 'AF box', sub: 'Subject' };
 const modeName = () => MODE_NAME[S.rmode];
+const ratingName = () => U('Rating: ', '') + modeName();   // HUD and panel: one name for the switch (words)
 // an applied burst track (T, POST /api/track applies it, GET /api/tracked): the burst's bands, P(sharp) and ranking
 // from the tracked subject replace the projected key's in every mode, until Shift+T; f._trk marks such a frame
 const TA = { dir: '', b: {}, pending: false };
@@ -1701,7 +1702,7 @@ function scoreBlock(fr, big) {
   const v = bandOf(fr), sub = bandKey(fr).startsWith('sub.');
   const ta = fr._trk ? taShown(fr.burst) : null;
   const how = ta ? `<span class="note" style="color:${TK_COL}" title="The selected subject replaces this burst's bands in every mode (Shift+T clears)">tracked · ${esc(TK_NAME[ta.tracker] || ta.tracker)}</span>`
-    : `<span class="note" title="Rating mode (M)">${esc(modeName())}</span>`;
+    : `<span class="note" title="${U('Rating', 'Rating mode')} (M)">${esc(ratingName())}</span>`;
   let lines = [`<div><span class="chip" style="background:${VCOL[v]}">${esc(VNAME[v] || v)}</span> ${how}</div>`];
   if (fin(fr.fa_p)) lines.push(`<div>p<sub>sharp</sub> <b>${fmt(fr.fa_p, 2)}</b>${ta ? ' <span class="note">tracked box</span>' : mergedTag(fr)}</div>`);
   if (fin(fr.rank) && fr.n_ranked >= 2) lines.push(`<div>${starOf(fr) || '#'} rank <b>${fr.rank}</b> of ${fr.n_ranked} in burst</div>`);
@@ -1777,6 +1778,10 @@ function uiApply() {
     if (el.dataset.uwo === undefined) el.dataset.uwo = el.textContent;
     el.textContent = UI.words ? el.dataset.uw : el.dataset.uwo;
   }
+  for (const el of document.querySelectorAll('[data-uwt]')) {
+    if (el.dataset.uwto === undefined) el.dataset.uwto = el.title;
+    el.title = UI.words ? el.dataset.uwt : el.dataset.uwto;
+  }
   uiMenu();
 }
 // the rarely used toolbar buttons move under the ... button and back (the buttons themselves move, so their
@@ -1818,6 +1823,7 @@ function uiSet(k, on) {
   uiApply();
   if (k === 'exo' || k === 'fold' || k === 'words') { if (S.mode === 'view') afPanel(curFrame()); exifUpdate(); if (S.mode === 'browse') renderInfo(curFrame()); }
   if (k === 'leg' || k === 'words') updateStatus();
+  if (k === 'words' && S.mode === 'view') hudRefresh();
   if (k === 'nar' && S.mode === 'view') { infoApply(); setTimeout(() => { relayoutViewer(); render(); drawStrip(); }); }
   if (k === 'sty' && S.mode === 'view') setTimeout(() => { relayoutViewer(); render(); });
   setRender();
@@ -2026,8 +2032,8 @@ function updateStatus() {
   $('#status').innerHTML = [`<span><b>${S.view.length}</b> / ${S.files.length} files${S.ready ? ` · ${nb} bursts` : ''}</span>`,
     fr ? `<span><b>${esc(fr.file)}</b></span>` : '',
     fr && scoresOn() && VSHORT[fr.band] ? `<span>focus <b style="color:${VCOL[fr.band]}">${esc(VNAME[fr.band])}</b> p ${fmt(fr.fa_p, 2)}</span>` : '',
-    `<span title="Rating mode and subject source (M, S)">${esc(modeName())}</span>`,
-    asHud() ? `<span style="color:${TK_COL}" title="Auto Seed is selecting a subject in each burst">${asHud()}</span>` : '',
+    `<span title="${U('Rating', 'Rating mode')} and subject source (M, S)">${esc(ratingName())}</span>`,
+    asHud() ? `<span style="color:#889" title="Auto Seed is selecting a subject in each burst">${asHud()}</span>` : '',
     fr && myRate(fr) ? `<span>you: <span class="rc">${rateOf(fr).html}</span> <b style="color:${rateOf(fr).col}">${esc(rateOf(fr).label)}</b></span>` : '',
     S.rates.size ? `<span>${S.rates.size} rated here</span>` : '',
     fr && fr.servo ? `<span>${esc(servoText(fr))}</span>` : '',
@@ -2083,7 +2089,7 @@ function subjBox(fr) {
 // shown in the HUD); a frame with no single AF box (the camera was not tracking: many points) then has no target
 // and the zoom stays where it is. With the AF box switch (A) off and a subject or tracked box on the frame, the AF
 // box is not a target: 'af' is redirected to the tracked box, else the subject, and the view is held the same way.
-const FT_NAME = { af: 'AF box', subj: 'subject', trk: 'tracked subject' };
+const FT_NAME = { get af() { return 'AF box'; }, get subj() { return U('Subject', 'subject'); }, get trk() { return U('Track', 'tracked subject'); } };
 const ftWant = () => V.ft || (S.rmode === 'sub' ? 'subj' : 'af');
 function trkBox(fr) {
   const t = tkShown(fr), b = t && t.box;
@@ -2174,7 +2180,7 @@ function ftHud(fr) {
   if (a) return a.k === 'subj' ? '  ·  follow zoomed subject' : '  ·  zoom point held';
   const e = ftEff(fr), w = ftWant(), held = !e.b && (e.hold || !boxesOf(fr).box);
   const note = e.note || (held ? 'no AF box' : '');
-  return `  ·  follow ${FT_NAME[e.t]}${note ? ` <span style="color:#f88">(${w === 'trk' && e.note ? 'track: ' : ''}${esc(note)}${held ? '; view held' : ''})</span>` : ''}`;
+  return `  ·  follow ${FT_NAME[e.t]}${note ? ` <span style="color:var(--mid)">(${w === 'trk' && e.note ? 'track: ' : ''}${esc(note)}${held ? '; view held' : ''})</span>` : ''}`;
 }
 // every subject known for the frame, rotated as shown: {src, box, z}, one per fetched source (z: the centre of
 // its Subject zone, a fixed-size square on the subject's core) plus the YOLO boxes of the row (z null)
@@ -2338,7 +2344,7 @@ function hudRefresh(fr = curFrame()) {
   hud.innerHTML = `<b>${esc(fr.file)}</b>  <span class="z">${V.view.fit ? 'fit' : ''} ${pc}%</span>` +
     `${V.view.z > (V.bmp ? V.bmp.width / W : 1) * 1.05 && !V.full ? ' · preview res' : ''}` +
     `${S.sel >= 0 ? `  ·  ${S.sel + 1}/${S.view.length}` : ''}${ftHud(fr)}` +
-    `  ·  <span style="color:${SRC_COL[S.src]}">${esc(modeName())}</span>` + fmHud(fr) + dfHud(fr) + tkHud(fr) + (asHud() ? `  ·  <span style="color:${TK_COL}">${asHud()}</span>` : '') +
+    `  ·  <span style="color:${SRC_COL[S.src]}">${esc(ratingName())}</span>` + fmHud(fr) + dfHud(fr) + tkHud(fr) + (asHud() ? `  ·  <span style="color:#889">${asHud()}</span>` : '') +
     `${copiedTo(fr.file) ? `  ·  <span class="cpd">copied → ${esc(copiedTo(fr.file))}</span>` : ''}`;
 }
 function zoomAt(z, sx, sy, user) {
@@ -3235,9 +3241,9 @@ function tkDrawOver(ctx, g, fr) {
 function tkGone(t) { return t.how === 'out' ? 'subject out of frame' : 'subject lost'; }
 function tkHud(fr) {
   const c = `<span style="color:${TK_COL}">`;
-  if (TK.sel) return `  ·  ${c}select the subject: drag a box or click a candidate${TK.cands ? ` (${TK.cands.length} candidates)` : ' …'}${TK.candErr ? ' · ' + esc(TK.candErr) : ''}, Esc cancels</span>` +
-    (TK.cands && !TK.mask ? ` <span style="color:#fb8">· no neural network: Template Tracker, box only, no mask</span>` : '');
-  if (TK.busy) return `  ·  ${c}tracking the burst …</span>`;
+  if (TK.sel) return `  ·  <span style="color:var(--mid)">select the subject: drag a box or click a candidate${TK.cands ? ` (${TK.cands.length} candidates)` : ' …'}${TK.candErr ? ' · ' + esc(TK.candErr) : ''}, Esc cancels</span>` +
+    (TK.cands && !TK.mask ? ` <span style="color:var(--mid)">· no neural network: Template Tracker, box only, no mask</span>` : '');
+  if (TK.busy) return `  ·  <span style="color:#889">tracking the burst …</span>`;
   if (TK.err) return `  ·  <span style="color:#f88">track: ${esc(TK.err)}</span>`;
   const ap = fr && taShown(fr.burst);
   if (!ap && fr && S.rmode === 'sub' && asCleared(fr.burst) && !taBurst(fr.burst)) return `  ·  <span style="color:#889">${ASCLR_TIP}</span>`;
@@ -3262,8 +3268,8 @@ function tkPanel(fr, sc) {
   return sect('trk', 'Burst track', kv([
     apRow,
     ['Tracker', `${esc(TK_NAME[TK.res.tracker] || TK.res.tracker)} · ${esc(t.how)}${fin(t.nano) ? ` · NanoTrack ${fmt(t.nano, 2)}` : ''}${fin(t.ncc) ? ` · NCC ${fmt(t.ncc, 2)}` : ''}${fin(t.conf) ? ` · detector ${fmt(t.conf, 2)}` : ''} · seed ${esc(TK.res.file)}`],
-    ['Tracked box', t.box ? t.box.map(v => Math.round(v)).join(', ') : `none: ${tkGone(t)}`],
-    sc ? ['Tracked box band', t.band ? `${esc(VNAME[t.band] || t.band)} · P(sharp) ${n(t.p)}${t.model ? ` (${t.model === 'main' ? 'JPEG + RAW' : 'JPEG only'})` : ''}` : (t.error ? esc(t.error) : '–')] : null,
+    [U('Subject box', 'Tracked box'), t.box ? t.box.map(v => Math.round(v)).join(', ') : `none: ${tkGone(t)}`],
+    sc ? [U('Subject box band', 'Tracked box band'), t.band ? `${esc(VNAME[t.band] || t.band)} · P(sharp) ${n(t.p)}${t.model ? ` (${t.model === 'main' ? 'JPEG + RAW' : 'JPEG only'})` : ''}` : (t.error ? esc(t.error) : '–')] : null,
     sc ? ['Detail Contrast · library p', `${n(t.lib_p)}${t.lib_band ? ' · ' + esc(VSHORT[t.lib_band] || t.lib_band) : ''}`] : null,
     sc ? ['AF box band', `${esc(VNAME[t.af_band] || t.af_band || '–')} · P(sharp) ${n(t.af_p)}`] : null,
     ['AF box on the subject', fin(t.af_on_subject) ? `${Math.round(100 * t.af_on_subject)} % of the AF box (IoU ${fmt(t.iou_af, 2)})` : '–'],
@@ -4219,10 +4225,10 @@ function setRender() {
   let b = '<h4>Viewer layout</h4>';
   b += row('AF panel', 'I', sw('data-lay="info"', isNarrow() ? INFO.ov : store.get('info', true), 'The panel on the right with the scores and the rating buttons'), '');
   b += row('Filmstrip', '', sw('data-lay="strip"', store.get('strip', true), 'The thumbnail strip under the image'), '');
-  b += row('Follow target when zoomed', 'L', `<span class="seg">${['af', 'subj', 'trk'].map(t => `<button data-ft="${t}" class="${ftEff(curFrame()).t === t ? 'on' : ''}${ftWant() === t && ftEff(curFrame()).t !== t ? ' want' : ''}"${ftWant() === t && ftEff(curFrame()).t !== t ? ' title="Wanted target: not available on this frame, so the view follows the highlighted one"' : ''}${t === 'af' && !S.ov.box && hasSubj(curFrame()) ? ' disabled title="Off while the AF box switch (A) is off and a subject is found or selected"' : ''}>${{ af: 'AF box', subj: 'Subject', trk: 'Tracked' }[t]}</button>`).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame: the AF box, the subject of the source in use, or the box of the burst tracker (T). L cycles and re-zooms onto the next one. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until F, Z, fit or a zoom back onto the box. While the subject or track loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box). With the AF box switch (A) off and a subject found or selected, the AF box is not followed (its button is disabled): F, L and follow go to the subject, and this also turns off the zoom onto the AF box')
+  b += row('Follow target when zoomed', 'L', `<span class="seg">${['af', 'subj', 'trk'].map(t => `<button data-ft="${t}" class="${ftEff(curFrame()).t === t ? 'on' : ''}${ftWant() === t && ftEff(curFrame()).t !== t ? ' want' : ''}"${ftWant() === t && ftEff(curFrame()).t !== t ? ' title="Wanted target: not available on this frame, so the view follows the highlighted one"' : ''}${t === 'af' && !S.ov.box && hasSubj(curFrame()) ? ' disabled title="Off while the AF box switch (A) is off and a subject is found or selected"' : ''}>${{ af: 'AF box', subj: 'Subject', trk: U('Track', 'Tracked') }[t]}</button>`).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame: the AF box, the subject of the source in use, or the box of the burst tracker (T). L cycles and re-zooms onto the next one. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until F, Z, fit or a zoom back onto the box. While the subject or track loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box). With the AF box switch (A) off and a subject found or selected, the AF box is not followed (its button is disabled): F, L and follow go to the subject, and this also turns off the zoom onto the AF box')
   b += `<h4>${U('Focus bands', 'Scores')}</h4>`;
   b += row(U('Show bands', 'Focus bands'), 'H', sw('data-set="scores"', S.showScores, 'Show the focus bands and P(sharp); hide them to rate blind'), '');
-  b += row('Rating mode', 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, 'Which measurement sets the band: the AF box or the subject');
+  b += row(U('Rating', 'Rating mode'), 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, 'Which measurement sets the band: the AF box or the subject');
   b += '<h4>Rating</h4>';
   const rtt = 'For building a labelled set of your own ratings: the grade buttons in the AF panel (1–4 grade, 5–7 situation tags, Delete clears), Shift+click in-focus mark, blind folders, the My ratings filters and the rating chips on thumbnails. Off: all of that is hidden and the keys do nothing; the ratings file is kept. Default on when the ratings file already holds ratings. Saved in the viewer config';
   b += row(U('My ratings', 'Rating tools'), '', sw(`data-rt="${RT.on ? 0 : 1}"`, RT.on, rtt), rtt);

@@ -229,7 +229,7 @@ The *Interface* section of the settings page holds ten switches for the look of 
 | *Reorder shooting info* | *Edit rows* under the Autofocus and Exposure & lens sections opens an editor: drag a row by its handle (or use the arrow buttons), *Hide* or *Show* a field, *Done* to leave. The order and the hidden set apply to the AF panel and to the E overlay readout wherever both show the same field. *Reset order* (also in the settings) restores the original order with every field shown. | Fixed order, every field shown. |
 | *Collapsible details* | The AF panel groups its tables into sections (*Autofocus*, *AF box*, *Focus distance*, *Sharpness*, *Library numbers*, *Burst track*, *Exposure & lens*, *Burst*). Each section shows a one-line summary and opens on a click. Only *Exposure & lens* is open at first; each section remembers open or closed. The score block at the top is always visible. | One long list under plain headings. |
 | *Compact style* | Smaller toolbar and buttons, tighter rows, narrower AF panel. | The earlier sizes. |
-| *One term per concept* | One name for each concept in the toolbar, the settings, the help and the HUD: *Bands* (toolbar), *Focus bands* (settings), *HUD*, *My in-focus mark*, *My ratings*, *Library view*. | The earlier names (*Scores*, *Frame line*, *Your in-focus mark*, *Rating tools*, *What the library sees*). |
+| *One term per concept* | One name for each concept in the toolbar, the settings, the help and the HUD: *Bands* (toolbar), *Focus bands* (settings), *HUD*, *My in-focus mark*, *My ratings*, *Library view*. The rating switch is *Rating* everywhere (the HUD reads *Rating: AF box* or *Rating: Subject*), the follow buttons are *AF box / Subject / Track*, and the AF panel calls the tracker's rectangle *Subject box*. | The earlier names (*Scores*, *Frame line*, *Your in-focus mark*, *Rating tools*, *What the library sees*, *Rating mode*, *Tracked*, *Tracked box*). |
 | *Toolbar menu ⋯* | *Filter*, *Focus map* and the key help move into a **⋯** menu. | All toolbar buttons in the bar. |
 | *Compact HUD* | The top-left line in viewer mode is smaller, and the file name is left out while the AF panel shows it. | The full line. |
 | *Sticky burst headers* | The burst header stays at the top of the thumbnail list while you scroll through its frames. | Headers scroll away. |
@@ -238,6 +238,8 @@ The *Interface* section of the settings page holds ten switches for the look of 
 | *Band legend* | The status bar shows the band colours (sharp, likely, unsure, soft, no edge, wrong part) while the focus bands are shown. | No legend. |
 
 The wording in the rest of this guide uses the earlier names.
+
+Pink marks the selected or tracked subject only (its box, its label and the status text that says its bands come from it). Other status text uses the dim or the warning colour: the tracker prompts and the *no neural network* note, the Auto Seed progress and the follow note.
 
 ## The AF panel
 
