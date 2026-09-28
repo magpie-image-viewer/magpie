@@ -19,6 +19,7 @@ This guide covers everyday use of `af_viewer.py`. Every behaviour described here
 - [Rating frames](#rating-frames)
 - [The blur-scale panel](#the-blur-scale-panel)
 - [The library view](#the-library-view)
+- [The Defocus map](#the-defocus-map)
 - [Culling (C and C C)](#culling-c-and-c-c)
 - [LAN access](#lan-access)
 
@@ -221,6 +222,7 @@ Press O or click *Settings* in the toolbar to open the settings page (`setRender
 | Browser | *Thumbnail size* | Thumbnail width, 110 to 360 px, default 170. |
 | Analysis | *Neural networks* | On by default. Off: the viewer loads and runs no neural network. The detector pass stops at once and its models are unloaded; YOLO, Hybrid and the subject parts show as unavailable, and their stored results are hidden (they stay on disk and come back when you switch it on), so the YOLO AF-box band is box-only and no YOLO or Hybrid value goes into a rating. The Camera source keeps working: it has no neural network, and loses nothing of its own. The page switches the Subject source to Camera. On again: the detector is loaded and its pass resumes on the frames that lack results. A viewer setting saved in `field/_viewer/config.json` (`neural_networks`). Greyed out when `--detector off`, `R52_DETECTOR=off` or `R52_SUBJECT=0` turned the detector off. |
 | Experimental | *Subject parts (eye, head, upper body)* | Off by default. On: the detector pass finds and measures the subject's parts, shown in the *Subject parts* overlay and the AF panel's *Parts* line. The focus bands of the page do not use them (they fed the AF+Subject mode, which is gone from the page). Unlike the other entries this is a viewer setting, not a browser one: it is saved in `field/_viewer/config.json` (`parts_experimental`) and holds for every browser and after a restart. Switching it re-scores the open folders; switching it on also runs the parts on the frames that lack them. Greyed out, with the reason in the tooltip, when the stage cannot run in this viewer (no YOLO detector, no onnxruntime, no pose model, or `R52_PARTS=0`). |
+| Experimental | *Defocus Cue · Camera finder* | Proposed, on by default. The Camera subject finder also uses the Defocus Map (how blurred each part of the region is), so a sharp subject separates from a blurred background of similar colours. It works where the subject region is decoded at 1/2 scale or finer; coarser regions, flat sky and frames where blur cannot separate (ground in the subject's plane) fall back to colour alone. A viewer setting saved in `field/_viewer/config.json` (`defocus_cue`); `R52_DEFOCUS_CUE=0` sets the default off. Switching it finds the Camera and Hybrid subjects of the analysed frames again, in the background. |
 | Experimental | *Occluder Rejection · tiles* | Off by default. On: the Subject mode leaves out the tiles where a sharp twig, leaf or blade crosses the subject (they are hatched red, and the label under the subject counts them); off, every qualifying tile of the subject counts and nothing is hatched. A viewer setting saved in `field/_viewer/config.json` (`occluder_reject`). Switching it measures the Subject mode of the analysed frames again, in the background. |
 
 ## The AF panel
@@ -677,6 +679,16 @@ Some frames have an AF box of 0 x 0 px: Canon writes one when it had no AF area 
 **Hidden scores.** While scores are hidden (H), the view shows only a note and the server returns no measurements: the layers would hint at the band (steep, well-covered tiles suggest a sharp frame). Show scores (H) to open it.
 
 **When there is no view.** The view explains why it has nothing to show: the frame is not analysed yet (the view appears when the analysis reaches it), the frame has no subject box (for example in-focus points only), or the C++ library or its debug API is missing. The last message names the backend that computed the frame's box features instead.
+
+## The Defocus map
+
+The *Defocus map* button or D (proposed, display only) draws over the AF box and half its long side around it how blurred every 4 px cell of the image is: the blur sigma in pixels on a log colour scale from blue (0.5 px, sharp) through green and yellow to red (16 px and more, blurred). Cells where the image shows no evidence stay clear: flat sky, smooth plumage without texture and very strong blur carry no edges to measure. Smooth, plain plumage can still read as blurred; treat single cells with care and look at the pattern.
+
+The HUD shows the colour scale, the median sigma of the AF box and, when it can, the distance from the focus plane in mm. Move the pointer over a cell to see its sigma and distance. The blur tells how far a part is from the focus plane, not on which side.
+
+**The mm readout and the Lens Floor.** Even a perfectly focused subject shows some blur in the camera's JPEG: demosaicing, noise reduction and sharpening set a floor well above diffraction. The viewer measures this floor per camera, lens, f-number, picture style and sharpness strength from the frames of the opened folders that its analysis rates sharp (an analysis band, not a rating of yours), and keeps it in `lens_floor.json` in the state folder. A setting needs 6 such frames with one AF box; frames of every folder you open count together. Until a setting has its floor, the HUD shows no mm and says why. The floor is never below the diffraction value 0.42 × 0.55 µm × N / pixel pitch, and no other lens or aperture stands in for a missing one. The mm value also needs the focal length, the f-number and the focus distance from the file. `R52_LENS_FLOOR=0` turns the calibration off; delete the file to measure again.
+
+The map takes about 0.1 s for a typical AF box and is kept in `defocus_view/` in the state folder. It shows where the frame is sharp, so leave it off while rating blind.
 
 ## Culling (C and C C)
 

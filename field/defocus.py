@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Defocus Map (proposed): a map of the blur sigma around an AF box, from the C++ library (libsharp,
-repository r52-sharplib, sharp_defocus_map_u8), through the same library handle as the box backend
-(field/cppbox.py).
-
-Prototype binding. Nothing in the viewer or af_field.py calls it yet; it serves research scripts and a
-later "Defocus map" overlay. See notes/defocus-map-spike.md for the method and the measurements.
+"""Defocus Map and Defocus Cue (proposed), from the C++ library (libsharp, repository r52-sharplib), through
+the same library handle as the box backend (field/cppbox.py).
 
 - defocus_map(gray): the blur sigma per cell of STEP x STEP px (NaN where the region shows no evidence:
-  flat sky, smooth plumage, or strong blur). Pixel units are the natural unit for separating the subject
-  from the background; to_mm() converts to a distance from the focus plane with the thin-lens model.
-- subject_rgb(rgb, box, sigma): the Camera subject finder with the defocus cue (sharp_subject_dfx_rgb).
+  flat sky, smooth plumage, or strong blur; sharp_defocus_map_u8). Pixel units are the natural unit for
+  separating the subject from the background; to_mm() converts to a distance from the focus plane with the
+  thin-lens model.
+- region_map(rgb, sc): the map of a region decode at DCT scale sc, in full-resolution px (what the cue needs).
+- make_cue(sigma, rect): the sharp_defocus_cue struct for the Camera finder (field/subject_cpu.camera) and the
+  Crawl Tracker's crawl step (field/track.py), with the library's measured defaults.
 
-Every call returns None when the library or the call is missing, so callers fall back cleanly.
+Every call returns None when the library or the call is missing, so callers fall back to the colour-only
+finder. See notes/defocus-map-spike.md and notes/defocus-wire.md for the method and the measurements.
 """
 import ctypes, math
 
@@ -19,14 +19,14 @@ import numpy as np
 
 _i, _f = ctypes.c_int, ctypes.c_float
 STEP = 4                          # the library's default cell size (px)
-SUBJECT_PRM = (3.0, 1.0, 0.3, 0.7, 25.0, 0.0)   # w, a, pw, lo, hi, gate of the defocus cue (spike's best)
+CUE_SC_MAX = 2                    # the cue runs on region decodes of DCT scale <= this (coarser: colour only)
 
 
 class Params(ctypes.Structure):
     _fields_ = [('noise_sigma', _f), ('step', _i), ('max_level', _i), ('snr_min', _f), ('fill_ss', _f),
                 ('fill_sr', _f), ('fill_iters', _i), ('conf_k', _f), ('s_max', _f), ('s_min_coarse', _f),
                 ('min_neigh', _i), ('noise_q', _f), ('method', _i), ('rr_win', _i), ('rr_amin', _f),
-                ('rr_lo', _f), ('rr_hi', _f)]
+                ('rr_lo', _f), ('rr_hi', _f), ('rr_gsnr', _f)]
 
 
 class Info(ctypes.Structure):
@@ -34,12 +34,14 @@ class Info(ctypes.Structure):
                 ('noise_level', _f * 6), ('ms', _f)]
 
 
-class _Subject(ctypes.Structure):
-    _fields_ = [('x0', _i), ('y0', _i), ('x1', _i), ('y1', _i), ('conf', _f), ('area', _i), ('ms', _f)]
+class Cue(ctypes.Structure):
+    """sharp_defocus_cue (include/sharp.h, SHARP_DEFOCUS_VERSION 2)"""
+    _fields_ = [('map', ctypes.c_void_p), ('dw', _i), ('dh', _i), ('rect', _f * 4), ('w', _f), ('a', _f), ('pw', _f),
+                ('lo', _f), ('hi', _f), ('flat', _f), ('margin', _f), ('found', _f)]
 
 
 _lib = None
-_state = None
+_state = None           # None: not probed; '' ok; else why the calls are missing
 
 
 def _load():
@@ -48,17 +50,26 @@ def _load():
         return _lib
     from field import cppbox
     lib = cppbox.load()
-    if lib is None or not hasattr(lib, 'sharp_defocus_map_u8'):
-        _state = (cppbox.error or 'libsharp not found') if lib is None else 'libsharp has no sharp_defocus_map_u8'
+    need = ('sharp_defocus_version', 'sharp_defocus_map_u8', 'sharp_defocus_cue_default', 'sharp_subject_dfx_rgb',
+            'sharp_crawl_at_dfx')
+    if lib is None:
+        _state = cppbox.error or 'libsharp not found'
+        return None
+    if not all(hasattr(lib, n) for n in need):
+        _state = f'{cppbox.path} has no Defocus Cue calls (sharp_defocus_cue_default); rebuild r52-sharplib'
+        return None
+    lib.sharp_defocus_version.restype = _i
+    lib.sharp_defocus_version.argtypes = []
+    if lib.sharp_defocus_version() < 2:
+        _state = f'{cppbox.path} has Defocus Map version {lib.sharp_defocus_version()}, needs 2; rebuild r52-sharplib'
         return None
     P, vp, st = ctypes.POINTER, ctypes.c_void_p, ctypes.c_ssize_t
     lib.sharp_defocus_params_default.restype = None
     lib.sharp_defocus_params_default.argtypes = [P(Params)]
     lib.sharp_defocus_map_u8.restype = _i
     lib.sharp_defocus_map_u8.argtypes = [vp, _i, _i, st, P(Params), vp, vp, vp, P(Info)]
-    if hasattr(lib, 'sharp_subject_dfx_rgb'):
-        lib.sharp_subject_dfx_rgb.restype = _i
-        lib.sharp_subject_dfx_rgb.argtypes = [vp, _i, _i, st, _i * 4, vp, _i, _i, _f * 6, P(_Subject), vp]
+    lib.sharp_defocus_cue_default.restype = None
+    lib.sharp_defocus_cue_default.argtypes = [P(Cue)]
     _lib, _state = lib, ''
     return lib
 
@@ -110,20 +121,37 @@ def to_mm(sigma, floor_px, f_mm, n, focus_mm, pitch_mm):
     return focus_mm * 4.0 * se * pitch_mm / k
 
 
-def subject_rgb(rgb, box, sigma, prm=SUBJECT_PRM):
-    """the Camera finder with the defocus cue. rgb: (h, w, 3) uint8; box: (x0, y0, x1, y1) px in rgb;
-    sigma: a Defocus Map covering rgb (any cell size). Returns (mask bool (h, w), conf) or None."""
+def gray_of(rgb):
+    """the 8-bit luma of an (h, w, 3) uint8 RGB array (BT.601 weights, fixed point with rounding: the grey the
+    measurements in notes/defocus-wire.md used)"""
+    a = np.asarray(rgb, np.uint32)
+    return ((a[..., 0] * 4899 + a[..., 1] * 9617 + a[..., 2] * 1868 + 8192) >> 14).astype(np.uint8)
+
+
+def region_map(rgb, sc):
+    """the sparse Defocus Map of a region decode rgb ((h, w, 3) uint8) at DCT scale sc, sigma in full-res px
+    (the decode's sigma times sc) -> (sigma float32 (gh, gw), ms) or None (library missing, region too small)"""
+    r = defocus_map(gray_of(rgb))
+    if r is None:
+        return None
+    sig, info = r
+    if sc != 1:
+        sig *= np.float32(sc)
+    return sig, float(info['ms'])
+
+
+def make_cue(sigma, rect=None):
+    """the sharp_defocus_cue for sigma (float32 (dh, dw), full-res px, NaN = unmeasured) with the library's
+    defaults; rect: (x0, y0, x1, y1) in the finder image's px that the map covers (None: the whole image).
+    Keep the returned sigma array alive while the cue is used: the struct points into it. -> (Cue, sigma) or
+    None."""
     lib = _load()
-    if lib is None or not hasattr(lib, 'sharp_subject_dfx_rgb'):
+    if lib is None or sigma is None:
         return None
-    a = np.ascontiguousarray(rgb, np.uint8)
-    h, w = a.shape[:2]
     s = np.ascontiguousarray(sigma, np.float32)
-    b = (_i * 4)(*[int(round(v)) for v in box])
-    mask = np.zeros((h, w), np.uint8)
-    out = _Subject()
-    rc = lib.sharp_subject_dfx_rgb(a.ctypes.data, w, h, a.strides[0], b, s.ctypes.data, s.shape[1], s.shape[0],
-                                   (_f * 6)(*prm), ctypes.byref(out), mask.ctypes.data)
-    if rc != 0:
-        return None
-    return mask > 0, float(out.conf)
+    c = Cue()
+    lib.sharp_defocus_cue_default(ctypes.byref(c))
+    c.map, c.dh, c.dw = s.ctypes.data, s.shape[0], s.shape[1]
+    if rect is not None:
+        c.rect = (_f * 4)(*[float(v) for v in rect])
+    return c, s
