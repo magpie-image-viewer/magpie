@@ -216,6 +216,12 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #settings .shead h3 { margin: 0; flex: 1; font-size: 14px; color: #fff; }
 #settings .scols { display: flex; gap: 28px; align-items: flex-start; }
 #settings .scols > div { flex: 1 1 0; min-width: 0; }
+#settings details.fold > summary { list-style: none; cursor: pointer; margin: 12px 0 6px; color: var(--dim); font-weight: 600; font-size: 13px; }
+#settings details.fold > summary::-webkit-details-marker { display: none; }
+#settings details.fold > summary::before { content: '\25B8'; display: inline-block; width: 12px; }
+#settings details.fold[open] > summary::before { content: '\25BE'; }
+#settings details.fold > summary:hover { color: #fff; }
+html.ui-compact #settings details.fold > summary { margin: 8px 0 3px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #9cc3ff; }
 #settings h4 { margin: 12px 0 6px; color: var(--dim); font-weight: 600; }
 #settings .srow { display: flex; align-items: center; gap: 8px; margin: 4px 0; min-height: 24px; }
 #settings .srow > span:first-child { flex: 1; min-width: 0; }
@@ -1740,7 +1746,7 @@ function renderInfo(fr) {
 const UI = { edit: '', dragId: null,
   exo: !!store.get('ui.exo', true), fold: !!store.get('ui.fold', true), sty: !!store.get('ui.sty', true),
   words: !!store.get('ui.words', true), menu: !!store.get('ui.menu', true), hud: !!store.get('ui.hud', true),
-  sticky: !!store.get('ui.sticky', true), leg: !!store.get('ui.leg', true),
+  sticky: !!store.get('ui.sticky', true), leg: !!store.get('ui.leg', true), sfold: !!store.get('ui.sfold', true),
   order: [].concat(store.get('ui.order', [])), hidden: [].concat(store.get('ui.hidden', [])), open: store.get('ui.open', {}) || {} };
 const UI_SW = [   // key, label, tip
   ['exo', 'Reorder shooting info', 'AF panel and E readout: drag the rows of Autofocus and Exposure & lens into your order and hide the ones you do not need (Edit rows under the table). Off: the fixed order'],
@@ -1751,6 +1757,7 @@ const UI_SW = [   // key, label, tip
   ['hud', 'Compact HUD', 'Viewer, top left: smaller frame line, without the file name while the AF panel shows it. Off: the full line'],
   ['sticky', 'Sticky burst headers', 'Browser: the header of the burst you are in stays at the top of the grid while you scroll. Off: headers scroll away'],
   ['leg', 'Band legend', 'Status line: the colour of each focus band. Off: no legend'],
+  ['sfold', 'Collapsible settings', 'This panel: each section can be opened and closed; Analysis starts closed and every section remembers its state. Off: the flat panel'],
 ];
 const U = (n, o) => UI.words ? n : o;
 const UI_CLS = { sty: 'ui-compact', menu: 'ui-menu', hud: 'ui-hud', sticky: 'ui-sticky' };
@@ -4217,8 +4224,19 @@ function setRender() {
   b += row('Crawl Tracker · K cycle<span class="xp">parked</span>', '', sw(`data-xcrawl="${S.xcrawl ? 0 : 1}"`, S.xcrawl, ct), ct);
   b += engRows(['nano_variant'], true);
   }
-  el.querySelector('.sc1').innerHTML = a;
-  el.querySelector('.sc2').innerHTML = b;
+  el.querySelector('.sc1').innerHTML = setFold(a);
+  el.querySelector('.sc2').innerHTML = setFold(b);
+}
+// Collapsible settings: each <h4> section becomes a <details> whose state is kept in ui.open (key "set:<title>");
+// Analysis starts closed
+const setSecOpen = id => id in UI.open ? !!UI.open[id] : id !== 'set:Analysis';
+function setFold(html) {
+  if (!UI.sfold) return html;
+  return html.split('<h4>').map((t, i) => {
+    if (!i) return t;
+    const j = t.indexOf('</h4>'), title = t.slice(0, j), id = 'set:' + title.replace(/<[^>]*>/g, '');
+    return `<details class="fold" data-sfold="${esc(id)}"${setSecOpen(id) ? ' open' : ''}><summary>${title}</summary>${t.slice(j + 5)}</details>`;
+  }).join('');
 }
 // the model and backend selections (GET /api/engines, POST /api/engine; field/engines.py): one dropdown each. An
 // option that cannot run here is greyed with the reason as its tooltip; a setting an environment variable forces
@@ -4279,6 +4297,10 @@ function setOpen(open) {
 }
 function setupSettings() {
   const el = $('#settings');
+  el.addEventListener('toggle', e => {
+    const d = e.target, id = d.dataset && d.dataset.sfold;
+    if (id && setSecOpen(id) !== d.open) { UI.open[id] = d.open; store.set('ui.open', UI.open); }
+  }, true);
   el.addEventListener('click', e => {
     if (e.target === el) return setOpen(false);
     const b = e.target.closest('button');

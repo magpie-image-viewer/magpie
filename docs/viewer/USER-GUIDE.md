@@ -222,7 +222,7 @@ Press O or click *Settings* in the toolbar to open the settings page (`setRender
 
 ### Interface
 
-The *Interface* section of the settings page holds eight switches for the look of the page. They are on by default and kept in this browser. Turning one off brings the earlier behaviour back exactly.
+The *Interface* section of the settings page holds nine switches for the look of the page. They are on by default and kept in this browser. Turning one off brings the earlier behaviour back exactly.
 
 | Switch | On | Off |
 |---|---|---|
@@ -233,6 +233,7 @@ The *Interface* section of the settings page holds eight switches for the look o
 | *Toolbar menu ⋯* | *Filter*, *Focus map* and the key help move into a **⋯** menu. | All toolbar buttons in the bar. |
 | *Compact HUD* | The top-left line in viewer mode is smaller, and the file name is left out while the AF panel shows it. | The full line. |
 | *Sticky burst headers* | The burst header stays at the top of the thumbnail list while you scroll through its frames. | Headers scroll away. |
+| *Collapsible settings* | Each section of this page (*On the image*, *Interface*, *Analysis* and the others) has a title you click to open or close it. *Analysis* starts closed; every section remembers open or closed in this browser. | The flat panel with every section open. |
 | *Band legend* | The status bar shows the band colours (sharp, likely, unsure, soft, no edge, wrong part) while the focus bands are shown. | No legend. |
 
 The wording in the rest of this guide uses the earlier names.
