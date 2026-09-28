@@ -586,6 +586,27 @@ def port_free(host, port):
     return True
 
 
+def background_viewer(state_dir=None):
+    """PID of a running viewer that ./viewer.sh start launched (its viewer.pid names a live af_viewer.py), else None.
+    viewer.sh is Linux and macOS only; on Windows os.kill would end the process, so this is not checked there."""
+    if WINDOWS:
+        return None
+    dirs = [os.environ.get('R52_STATE'), state_dir, REPO / 'field' / '_viewer']
+    for d in dict.fromkeys(str(x) for x in dirs if x):
+        try:
+            pid = int((Path(d) / 'viewer.pid').read_text().strip())
+            os.kill(pid, 0)
+        except (OSError, ValueError):
+            continue
+        try:                                # a stale file may name a reused PID
+            if b'af_viewer.py' not in Path(f'/proc/{pid}/cmdline').read_bytes():
+                continue
+        except OSError:
+            pass                            # no /proc (macOS): trust the live PID
+        return pid
+    return None
+
+
 def main():
     argv = sys.argv[1:]
     passthrough = []
@@ -675,6 +696,11 @@ def main():
     if not roots:
         note('no folder given: the viewer shows the folders opened last time, or the page asks you to choose one')
     if not port_free(host, args.port):
+        bg = background_viewer(args.state_dir)
+        if bg:
+            raise SystemExit(f'port {args.port} on {host} is in use by the background viewer that ./viewer.sh start '
+                             f'launched (PID {bg}). Stop it with ./viewer.sh stop (or restart it with '
+                             f'./viewer.sh restart), or pick another port with --port.')
         raise SystemExit(f'port {args.port} on {host} is in use: another viewer may be running. Pick another with '
                          f'--port, or stop the other one.')
     if host not in ('127.0.0.1', 'localhost', '::1'):
