@@ -9,7 +9,7 @@ Each run goes through these steps. Every step can be repeated at no cost: done w
   1. Python environment. The launcher uses MAGPIE_PY when set. Otherwise it uses the first existing
      virtual environment of $MAGPIE_DATA/_venv_gpu, $MAGPIE_DATA/_venv_det, $MAGPIE_DATA/_venv_viewer and
      <repo>/.venv. With none of them it creates one: $MAGPIE_DATA/_venv_viewer when MAGPIE_DATA is set,
-     else <repo>/.venv. Missing packages (requirements-viewer.txt, onnxruntime, ncnn) are installed
+     else <repo>/.venv. Missing packages (requirements-viewer.txt, rawpy, onnxruntime, ncnn) are installed
      into that environment. The launcher never installs into a Python outside a virtual environment.
   2. System tools. It checks libjpeg-turbo (required), exiftool (recommended), cmake and a C/C++
      compiler (for the compiled parts), and prints the install command for this system when one
@@ -233,6 +233,15 @@ def ensure_packages(py, args):
                 problems.append('pip could not install requirements-viewer.txt (see the output above)')
         else:
             problems.append(f'the viewer\'s packages are missing: {py} -m pip install -r requirements-viewer.txt')
+    if not importable(py, 'rawpy'):
+        if can_install:
+            note('installing rawpy (RAW decode switch and Olympus ORF develop)')
+            if not pip_install(py, 'rawpy'):
+                note('pip could not install rawpy: the RAW decode switch and the ORF RAW develop stay off, '
+                     'and ORF files use the embedded preview')
+        else:
+            note(f'rawpy is not installed: the RAW decode switch and the ORF RAW develop stay off, and ORF files '
+                 f'use the embedded preview ({py} -m pip install rawpy)')
     if args.no_detector:
         return problems
     if not importable(py, 'onnxruntime'):

@@ -30,7 +30,7 @@ py -3.14 launch.py D:\path\to\cr3s
 Then open `http://127.0.0.1:8052/` in a browser. Ctrl-C stops the viewer.
 
 Each run goes through these steps. A step that is already done costs next to nothing, so run the same command every time:
-1. **Python environment.** It uses `MAGPIE_PY` when set, else the first existing virtual environment of `$MAGPIE_DATA/_venv_gpu`, `$MAGPIE_DATA/_venv_det`, `$MAGPIE_DATA/_venv_viewer` and `<repo>/.venv`. With none of them it creates `$MAGPIE_DATA/_venv_viewer` (when `MAGPIE_DATA` is set) or `<repo>/.venv`, and installs `requirements-viewer.txt`, onnxruntime and ncnn into it. It never installs into a Python outside a virtual environment.
+1. **Python environment.** It uses `MAGPIE_PY` when set, else the first existing virtual environment of `$MAGPIE_DATA/_venv_gpu`, `$MAGPIE_DATA/_venv_det`, `$MAGPIE_DATA/_venv_viewer` and `<repo>/.venv`. With none of them it creates `$MAGPIE_DATA/_venv_viewer` (when `MAGPIE_DATA` is set) or `<repo>/.venv`, and installs `requirements-viewer.txt`, rawpy, onnxruntime and ncnn into it. It never installs into a Python outside a virtual environment.
 2. **System tools.** It checks libjpeg-turbo (required, section 3), exiftool (recommended, section 2), cmake and a C/C++ compiler, and prints the install command for your system when one is missing.
 3. **Compiled kernels.** It builds `field/native` (`libfocuskern`, `libboxkern`; section 6a) with cmake.
 4. **C++ sharpness library.** It builds `sharplib` (section 6b) from `MAGPIE_SHARPLIB` or the sibling checkout `../sharplib`. `--get-sharplib` clones that checkout first when it is missing.
@@ -84,7 +84,7 @@ python -m pip install -r requirements-viewer.txt
 - pandas 3 works too: the analysis tools gave the same numbers under pandas 3.0.6 (`docs/research/RUNBOOK-TS-AD.md` §5).
 - `simplejpeg` is optional. It makes `af_bird.py` about 15 % faster with pixel-identical output. Install it with `python -m pip install simplejpeg` if a wheel exists for your Python.
 - `requirements-viewer.txt` includes the research set. It adds no required pip package of its own. The viewer's extra needs are libjpeg-turbo (section 3) and, optionally, the subject detector (section 6).
-- `rawpy` is optional (tested: rawpy 0.27.1 with LibRaw 0.22.1). The library view's *RAW* switch decodes the CR3 sensor data (`field/rawcrop.py`) with the crxfast library when it is built (section 6c) and with rawpy otherwise, or for a file crxfast cannot read; without either, the switch says so and the *JPEG* view works as before. Install it with `python -m pip install rawpy`.
+- `rawpy` is optional (tested: rawpy 0.27.1 with LibRaw 0.22.1). The library view's *RAW* switch decodes the CR3 sensor data (`field/rawcrop.py`) with the crxfast library when it is built (section 6c) and with rawpy otherwise, or for a file crxfast cannot read; without either, the switch says so and the *JPEG* view works as before. `launch.py` installs it; by hand: `python -m pip install rawpy`.
 
 ## 2. exiftool (required by the research tools, recommended for the viewer)
 
