@@ -26,9 +26,13 @@ The developed JPEG is kept in the folder MAGPIE_ORF_CACHE (the viewer sets it to
 frame is developed twice across processes; without it a small in-process cache holds the last frames.
 DEV_V is part of the cache key: change it when the develop rule changes.
 
-Autofocus: AFAreas (Olympus stores up to 64 areas as four bytes x0 y0 x1 y1, 0..255 of the image) gives
-the boxes when the camera used AF (FocusProcess 'AF Used'); else AFPointSelected (fractions of the image)
-gives a small box. Manual focus, or no area: no box (the viewer says 'manual focus').
+Autofocus (camera used AF, FocusProcess 'AF Used'): AFPointSelected (fractions of the image) is the AF
+point the camera chose and gives the box centre. AFAreas (Olympus stores up to 64 areas as four bytes
+x0 y0 x1 y1, 0..255 of the image) can be one fixed centre box whatever the point is (E-M5 Mark II, C-AF), so it
+gives only the box size. Box size, in order: the rectangle of AFPointSelected when its two pairs differ; else
+the AFAreas: kept as they are when the point lies inside one of them, otherwise the first area's size centred
+on the point and clamped to the image; else AF_BOX_FRAC. Without AFPointSelected the AFAreas are the boxes.
+Manual focus, or no area and no point: no box (the viewer says 'manual focus').
 """
 import hashlib, io, os, struct, threading
 from collections import OrderedDict
@@ -42,7 +46,7 @@ FOCUS_MODE = {0: 'Single AF', 1: 'Sequential shooting AF', 2: 'Continuous AF', 3
               10: 'MF'}
 DRIVE = {0: 'Single Shot', 1: 'Continuous Shooting', 2: 'Exposure Bracketing', 3: 'White Balance Bracketing',
          4: 'Exposure+WB Bracketing', 5: 'Focus Bracketing'}
-AF_BOX_FRAC = 0.06         # AFPointSelected: box side as a fraction of the image height (no area size in the file)
+AF_BOX_FRAC = 0.06         # last fallback only: box side as a fraction of the image height, when the file has an AFPointSelected but no size (no rectangle in it, no AFAreas)
 _TSIZE = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 13: 4}
 _FMT = {1: 'B', 3: 'H', 4: 'I', 6: 'b', 7: 'B', 8: 'h', 9: 'i', 11: 'f', 12: 'd', 13: 'I'}
 HEAD_MAX = 1 << 20
@@ -238,24 +242,39 @@ def crop_size(e, path=None):
     return _preview_size(path, e)
 
 
-def _boxes_frac(e, af_used, size):
-    """AF boxes as fractions (x0, y0, x1, y1) of the image; [] for manual focus"""
-    if not af_used:
-        return []
+def _areas_frac(e):
     out = []
     for v in e.get('AFAreas') or []:
         x0, y0, x1, y1 = struct.unpack('4B', struct.pack('>I', int(v)))
         if x1 > x0 and y1 > y0:
             out.append((x0 / 255.0, y0 / 255.0, x1 / 255.0, y1 / 255.0))
-    if not out and e.get('AFPointSelected'):
-        px, py = e['AFPointSelected'][:2]
-        if 0 <= px <= 1 and 0 <= py <= 1:
-            cw, ch = size
-            e_aspect = cw / float(ch)
-            hh = AF_BOX_FRAC / 2
-            hw = hh / e_aspect
-            out.append((px - hw, py - hh, px + hw, py + hh))
     return out
+
+
+def _boxes_frac(e, af_used, size):
+    """AF boxes as fractions (x0, y0, x1, y1) of the image; [] for manual focus.
+    AFPointSelected, when valid, is the box centre; the size comes from the file: its own rectangle (two
+    differing pairs), else the AFAreas (kept when the point is inside one; else the first area's size, centred
+    on the point and clamped to the image), else AF_BOX_FRAC. Without the point the AFAreas are the boxes."""
+    if not af_used:
+        return []
+    areas = _areas_frac(e)
+    sel = e.get('AFPointSelected')
+    if not sel or len(sel) < 2 or not (0 <= sel[0] <= 1 and 0 <= sel[1] <= 1):
+        return areas
+    px, py = sel[0], sel[1]
+    if len(sel) >= 4 and sel[2] > sel[0] and sel[3] > sel[1] and 0 <= sel[2] <= 1 and 0 <= sel[3] <= 1:
+        return [(sel[0], sel[1], sel[2], sel[3])]
+    if areas:
+        if any(x0 <= px <= x1 and y0 <= py <= y1 for x0, y0, x1, y1 in areas):
+            return areas
+        x0, y0, x1, y1 = areas[0]
+        hw, hh = (x1 - x0) / 2, (y1 - y0) / 2
+    else:
+        hh = AF_BOX_FRAC / 2
+        hw = hh * size[1] / float(size[0])
+    cx, cy = min(max(px, hw), 1 - hw), min(max(py, hh), 1 - hh)
+    return [(cx - hw, cy - hh, cx + hw, cy + hh)]
 
 
 def _af_keys(e, af_used, path=None):
