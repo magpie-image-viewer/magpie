@@ -76,13 +76,13 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import af_field                                  # noqa: E402
-from field import boxbackend, burst as B, cppmodel, cr3, cr3compat, engines, focus_abs, frame, tjdec  # noqa: E402
+from field import boxbackend, burst as B, cppmodel, cr3, cr3compat, engines, focus_abs, frame, orf, tjdec  # noqa: E402
 from field import blurscale                                 # noqa: E402
 from field import denoise, libview, rawcrop, rawgate        # noqa: E402
 from field import lensfloor                                  # noqa: E402
 from field import subject, subject_cpu                       # noqa: E402
 
-EXT = ('.cr3', '.jpg', '.jpeg')
+EXT = ('.cr3', '.orf', '.jpg', '.jpeg')
 CACHE_DIR = os.path.join(HERE, 'field', '_viewer')
 CACHE_PATH = os.path.join(CACHE_DIR, 'cache.json')
 STATIC = os.path.join(HERE, 'viewer')
@@ -995,6 +995,8 @@ def exif_fields(path):
         if frame._ET is None:
             frame._ET = meta.ExifTool()             # OSError without exiftool: the handler answers 500
         e = frame._ET.meta_file(path)
+    elif orf.is_orf(path):
+        e = orf.read(path)
     else:
         e, _ = fastmeta.get(None, os.path.basename(path), cr3.read_head(path))
     return {k: e[t] for k, t in EXIF_KEYS.items() if e.get(t) is not None}
@@ -1013,6 +1015,8 @@ def preview_bytes(path):
         except ValueError:
             return cr3compat.image_or_placeholder(path, head)[0]
         return shrink(jpg, 1620)
+    if orf.is_orf(path):
+        return shrink(orf.preview_jpeg(path), 1620)
     return shrink(open(path, 'rb').read(), 1620)
 
 
@@ -1045,6 +1049,8 @@ def full_bytes(path):
             return cr3.read_cr3(path)[1]
         except ValueError:                  # no full-size JPEG (HDR PQ): the preview, as /api/prvw serves it
             return preview_bytes(path)
+    if orf.is_orf(path):                    # the image the analysis measures (developed RAW, or the preview)
+        return orf.image_jpeg(path)
     return open(path, 'rb').read()
 
 
@@ -1736,8 +1742,8 @@ class Store:
 def frame_files(d, names):
     """CR3s, plus JPGs that have no CR3 of the same name (as af_field.find)"""
     names = [n for n in names if n.lower().endswith(EXT) and not n.startswith('.')]
-    cr3 = {os.path.splitext(n)[0] for n in names if n.lower().endswith('.cr3')}
-    return sorted(n for n in names if n.lower().endswith('.cr3') or os.path.splitext(n)[0] not in cr3)
+    cr3 = {os.path.splitext(n)[0] for n in names if n.lower().endswith(('.cr3', '.orf'))}
+    return sorted(n for n in names if n.lower().endswith(('.cr3', '.orf')) or os.path.splitext(n)[0] not in cr3)
 
 
 STORE = None
@@ -2477,6 +2483,9 @@ class H(BaseHTTPRequestHandler):
                 out['occ'] = dict(on=subject_cpu.REJECT)
                 out['gate'] = rawgate.api_state(st.get('gate'))
                 out['phase'] = st.get('phase') or ''
+                if any(orf.is_orf(p) for p in st['paths']):
+                    out['orf'] = dict(source=orf.source_used(), note=orf.source_note(),
+                                      tip=orf.source_note() or f'ORF: the analysis measures the {orf.source_used() == "raw" and "developed RAW" or "camera preview JPEG"} (R52_ORF_SOURCE).')
                 out['nn'] = STORE.nn_state()
                 if u.path == '/api/folder':
                     # the frames analysed so far; with since=R only those whose output changed after rev R
@@ -3489,8 +3498,11 @@ def main():
     # the noise gate's calibration file (field/rawgate.py, Noise Anchor), inherited by the pool workers; the
     # environment variable, when set, names another file or turns the calibration off
     os.environ.setdefault(rawgate.CAL_ENV, os.path.join(CACHE_DIR, 'gate_calib.json'))
+    os.environ.setdefault('R52_ORF_CACHE', os.path.join(CACHE_DIR, 'orf'))      # developed ORF images (field/orf.py)
     os.environ.setdefault(lensfloor.CAL_ENV, os.path.join(CACHE_DIR, 'lens_floor.json'))   # Lens Floor
     cfg = load_config()
+    if orf.source_note():
+        print(orf.source_note(), flush=True)
     roots = list(a.roots)
     if not roots:
         # the folders picked recently; one that is gone (an unmounted drive) is dropped; with none left, the

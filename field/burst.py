@@ -75,6 +75,7 @@ import numpy as np
 import pandas as pd
 
 GAP = 0.3
+ORF_GAP = 1.5      # an ORF stamps whole seconds only (no sub-second tag): a step of 1 s is the same burst
 SHARP = 0.75                       # es_rel threshold (best balanced accuracy, all screen batches)
 REF_Q = 0.75                       # reference = 75th percentile of es over the burst's tracked frames
 MB_EX, SMEAR_PX = 0.15, 6.0
@@ -83,7 +84,7 @@ REV_DOF, REV_NOISE = 0.5, 0.25
 FREEZE_RUN, FREEZE_OUT = 2, 0.025   # box identical >= 3 frames and > 2.5 % of the frame outside it changed
 FLOORS = (60, 40, 25)
 COC = 0.03
-FD_LAG = {'cr3': 2.5, 'jpg': 2.5}  # stills by which the focus-distance tag lags the image (fractional = interpolated; measured, AF-FIELD-TOOLS.md)
+FD_LAG = {'cr3': 2.5, 'jpg': 2.5, 'orf': 0.0}  # stills by which the focus-distance tag lags the image (fractional = interpolated; measured, AF-FIELD-TOOLS.md)
 KIND_WIN = 5                       # frames in the head/body smoothing window
 MIN_REF = 5                        # tracked frames a burst needs for its own reference
 MIN_GROUP = 8                      # frames a fallback group (optics / style / folder) needs
@@ -112,7 +113,8 @@ def group(df, gap=GAP):
     df['ts'] = df.time.map(_ts)
     df = df.sort_values(['ts', 'dir', 'file'], kind='stable').reset_index(drop=True)
     key = df.dir.astype(str) + '|' + df.setting.astype(str)
-    new = (df.ts.diff().fillna(np.inf) > gap) | (key != key.shift())
+    thr = np.where(df.file.str.lower().str.endswith('.orf'), max(gap, ORF_GAP), gap)
+    new = (df.ts.diff().fillna(np.inf) > thr) | (key != key.shift())
     df['burst'] = new.cumsum()
     g = df.groupby('burst')
     df['i'] = g.cumcount()
@@ -222,7 +224,8 @@ def focus_distance(df):
     value recorded FD_LAG stills later in the same burst (the tags lag the image)."""
     fl = pd.to_numeric(df.fl, errors='coerce')
     n = pd.to_numeric(df.fnum, errors='coerce')
-    ftype = np.where(df.file.str.lower().str.endswith(('.jpg', '.jpeg')), 'jpg', 'cr3')
+    lf = df.file.str.lower()
+    ftype = np.where(lf.str.endswith(('.jpg', '.jpeg')), 'jpg', np.where(lf.str.endswith('.orf'), 'orf', 'cr3'))
     df['fd_lag'] = [FD_LAG[t] for t in ftype]
     df['fd_img'] = np.nan
     for lag in np.unique(df.fd_lag):

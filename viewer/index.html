@@ -1114,7 +1114,7 @@ function progress(st) {
     : d.reason ? 'The subject detector is not available (needs onnxruntime or ncnn and a model, docs/getting-started/DETECTOR.md): T selects a subject by dragging a box and follows it with the Template Tracker (a box only, no mask).' : '';
   const btip = b.backend ? `Box features: ${b.backend} backend (requested: ${b.requested || '?'}). ${b.reason || ''}` +
     (st.gate && st.gate.lines ? `\nNoise Gate (RAW Detail features of the Fusion Score):\n${st.gate.lines.join('\n')}` : '') : '';
-  act.idle = { text: st.state === 'error' ? 'analysis failed: ' + st.err : b.backend ? `box: ${b.backend}` : '', err: st.state === 'error', tip: [btip, dtip].filter(Boolean).join('\n\n') };
+  act.idle = { text: st.state === 'error' ? 'analysis failed: ' + st.err : b.backend ? `box: ${b.backend}` : '', err: st.state === 'error', tip: [btip, dtip, st.orf ? st.orf.tip : ''].filter(Boolean).join('\n\n') };
   act.draw();
 }
 function rebuildList() {

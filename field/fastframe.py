@@ -22,7 +22,7 @@ measurable difference, because glibc's dynamic mmap threshold already adapts.
 import ctypes, ctypes.util, os, sys
 import numpy as np
 from PIL import Image
-from field import cr3, fastbox, fastmeta, fastsharp, focus_abs, frame, meta, sharp, tjdec
+from field import cr3, orf, fastbox, fastmeta, fastsharp, focus_abs, frame, meta, sharp, tjdec
 
 _TUNED = None
 
@@ -55,6 +55,9 @@ def _meta(path, name, is_jpg):
         if frame._ET is None:
             frame._ET = meta.ExifTool()
         return frame._ET.meta_file(path), None, jpg
+    if orf.is_orf(path):
+        e = orf.read(path)
+        return e, None, orf.image_jpeg(path, e)
     head, jpg = cr3.read_cr3(path)
     e, _ = fastmeta.get(frame._ET, name, head)
     return e, head, jpg
@@ -73,7 +76,7 @@ def analyse(path, tile_dir=None, box_measure=None, classify=None):
     name = os.path.basename(path)
     is_jpg = path.lower().endswith(('.jpg', '.jpeg'))
     e, head, jpg = _meta(path, name, is_jpg)
-    prv = None if is_jpg else frame._prvw(head)
+    prv = None if (is_jpg or head is None) else frame._prvw(head)
     W, H, _ = tjdec.header(jpg)
     boxes = meta.af_boxes(e, W, H)
     fd, fd_src = meta.focus_mm(e)

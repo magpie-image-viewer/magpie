@@ -22,7 +22,7 @@ Nothing screen-specific (markers, barcode, focus strip) is read.
 import os, re
 import numpy as np
 from PIL import Image, ImageDraw
-from field import cr3, focus_abs, meta, sharp, subject, tjdec
+from field import cr3, focus_abs, meta, orf, sharp, subject, tjdec
 
 DESC = 12            # box descriptor: DESC x DESC grey samples of the box area
 GDESC = (32, 22)     # whole-frame descriptor
@@ -66,6 +66,10 @@ def analyse(path, tile_dir=None):
         with open(path, 'rb') as f:
             jpg = f.read()
         e = _ET.meta_file(path)
+        prv = None
+    elif orf.is_orf(path):
+        e = orf.read(path)
+        jpg = orf.image_jpeg(path, e)
         prv = None
     else:
         head, jpg = cr3.read_cr3(path)

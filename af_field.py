@@ -72,7 +72,7 @@ def find(inputs, jpg=False):
             continue
         for root, dirs, files in os.walk(p):
             dirs.sort()
-            cr3 = [] if jpg else [f for f in files if f.upper().endswith('.CR3')]
+            cr3 = [] if jpg else [f for f in files if f.upper().endswith(('.CR3', '.ORF'))]
             use = cr3 or [f for f in files if f.lower().endswith(('.jpg', '.jpeg'))]
             out += [os.path.join(root, f) for f in sorted(use)]
     return out

@@ -100,6 +100,8 @@ def focus_mm(e):
     """-> (fd_mm, source). 0x4058 word 1 as float32 when it is a plausible
     distance, else the midpoint of FocusDistanceLower/Upper (m); NaN with
     source 'bracket-inf' when the upper bound is infinity (no midpoint)."""
+    if e.get('FocusDistanceMM'):        # Olympus: FocusInfo FocusDistance, millimetres (field/orf.py)
+        return float(e['FocusDistanceMM']), 'olympus'
     v = e.get('Canon_0x4058')
     if isinstance(v, str):
         w = v.split()

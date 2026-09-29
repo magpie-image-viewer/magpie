@@ -427,6 +427,8 @@ def add_to_row(path, row):
     nan = math.nan
     out = dict(lum_r2post=nan, lum_z2_log10=nan, raw_dec='', raw_ms=nan, raw_gv=GATE_V)
     on, why = gate(row)
+    if str(path).lower().endswith('.orf'):
+        on, why = False, 'not a CR3 (the RAW features decode CR3 only)'
     if not on:
         out.update(raw_gate='off', raw_why=why)
     else:
