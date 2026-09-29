@@ -80,6 +80,7 @@ from field import boxbackend, burst as B, cppmodel, cr3, cr3compat, engines, foc
 from field import blurscale                                 # noqa: E402
 from field import denoise, libview, rawcrop, rawgate        # noqa: E402
 from field import lensfloor                                  # noqa: E402
+from field import stackmap                                   # noqa: E402
 from field import subject, subject_cpu                       # noqa: E402
 
 EXT = ('.cr3', '.orf', '.jpg', '.jpeg')
@@ -1774,6 +1775,8 @@ PRVWS = LRU(300)
 EXIFS = LRU(2000)                   # EXIF readout fields of frames whose cache rows predate them (GET /api/exif)
 LIBVIEW = libview.Cache()           # library-view results of the last few frames (GET /api/libview)
 FOCUSMAPS = LRU(16)                 # whole-frame focus maps of the last frames (GET /api/focusmap; display only)
+STACKS = LRU(8)                     # Stack Map summaries of the last bursts (GET /api/focusmap on a no-AF frame; display only)
+STACKMAPS = LRU(128)                # the per-frame focus maps a Stack Map is made of
 DEFOCUSVIEWS = LRU(12)              # Defocus map layers of the last frames (GET /api/defocus; display only), and
 DV_V = 'dv4'                        # on disk under <state>/defocus_view (at most DV_FILES files, oldest removed)
 DV_FILES = 64
@@ -2695,12 +2698,12 @@ class H(BaseHTTPRequestHandler):
             from field import focusmap
         except Exception as e:                      # a broken module must not take the viewer down
             return self.json(dict(error=f'focus map unavailable ({type(e).__name__}: {e})'), 503)
-        try:
-            chunk = int(q.get('chunk') or focusmap.CHUNK)
-        except ValueError:
-            chunk = focusmap.CHUNK
-        chunk = min(2048, max(256, chunk))
         r = STORE.cache.get(sig(p)) or {}
+        try:
+            chunk = int(q.get('chunk') or stackmap.chunk_for(r.get('img_w')))
+        except ValueError:
+            chunk = stackmap.chunk_for(r.get('img_w'))
+        chunk = min(2048, max(stackmap.MIN_CHUNK, chunk))
         iso = fnum(r.get('iso'))
         iso = iso if math.isfinite(iso) else None   # in the key: a map made before the frame's row existed (no ISO) is redone
         try:
@@ -2712,7 +2715,52 @@ class H(BaseHTTPRequestHandler):
         out = focusmap.as_json(fm, focusmap.features(fm, af, {x: b for x, b in subs.items() if b}))
         out.update(file=os.path.basename(p), af=af, subjects={x: b for x, b in subs.items() if b},
                    sharp_p=focusmap.SHARP_P)
+        if r.get('af_mode') == 'none':              # no AF box (manual focus): the Stack Map of the frame's burst
+            try:
+                out['stack'] = self.stack_of(p, chunk)
+            except Exception as e:
+                out['stack'] = dict(error=f'{type(e).__name__}: {e}')
         return self.json(out)
+
+    def stack_of(self, p, chunk):
+        """the Stack Map (field/stackmap.py) of the burst that holds frame p, reduced to what the page draws for that
+        frame: its shot and depth index, the shift to the neighbouring shots against the depth of field, the chunks
+        where this shot is the sharpest of the stack, and the stack totals. None when the burst has one shot"""
+        from field import focusmap
+        d, name = os.path.dirname(p), os.path.basename(p)
+        fmap = STORE.loaded(d).get('fmap') or {}
+        me = fmap.get(name)
+        if not me:
+            return None
+        rows = sorted((f for f in fmap.values() if f.get('burst') == me.get('burst')), key=lambda f: f.get('i') or 0)
+        maps = []
+        for f in rows:
+            fp = os.path.join(d, f['file'])
+            iso = fnum(f.get('iso'))
+            iso = iso if math.isfinite(iso) else None
+            try:
+                maps.append(STACKMAPS.get((sig(fp), chunk, iso), lambda: focusmap.compute(full_bytes(fp), iso, chunk)))
+            except Exception:
+                maps.append(None)
+        key = tuple(sig(os.path.join(d, f['file'])) for f in rows) + (chunk,)
+        sm = STACKS.get(key, lambda: stackmap.summary(rows, maps))
+        if not sm or len(sm['shots']) < 2:
+            return None
+        idx = rows.index(me)
+        k = next((s['k'] for s in sm['shots'] if idx in s['frames']), None)
+        if k is None:
+            return None
+        num = lambda v: None if v is None or not math.isfinite(v) else round(float(v), 4)
+        sh = sm['shots']
+        st = sm['steps']
+        ev = sm['evidence']
+        return dict(k=k, n=len(sh), fd=num(sh[k]['fd']), s_obj=num(sh[k]['s_obj']), m=num(sh[k]['m']), dof=num(sh[k]['dof']),
+                    prev=None if k == 0 else {x: num(st[k - 1][x]) for x in ('step', 'coverage', 'gap')},
+                    next=None if k == len(st) else {x: num(st[k][x]) for x in ('step', 'coverage', 'gap')},
+                    here=[int(b == k) for b in ev['best']], sharp_shot=ev['sharp'][k], chunks=len(ev['best']),
+                    covered=num(ev['covered']), depth=ev['best'],
+                    fit={x: num(v) for x, v in sm['fit'].items()},
+                    agree={x: num(v) if isinstance(v, float) else v for x, v in sm['agree'].items()})
 
     def get_defocus(self, q):
         """GET /api/defocus?p=FILE[&mode=box]: the Defocus map layer of one frame (field/defocusview.py): the Defocus Map of the
