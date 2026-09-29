@@ -46,8 +46,8 @@ Other cameras and settings. The labels come from one R5 Mark II body; fa_sn depe
 its settings, so the threshold does not carry over as a number. Noise Anchor transfers it: the ratio of a
 setting's JPEG noise to the labelled shoot's at equal ISO scales the threshold (never above 2.3). This is a
 label-free transfer and has not been validated with labels on any other body or setting. NOISE_A
-(field/rawfeat.py) and the model's coefficients are R5 Mark II calibrations too; the optical-black columns come from
-each file's left margin (rawfeat.ob_cols). An uncalibrated setting whose frames have fa_sn uses the anchor threshold ANCHOR_T (calibration only ever
+(field/rawfeat.py) and the model's coefficients are R5 Mark II calibrations too; the dark strip and the black level are measured
+on each file's left-margin pixels (rawfeat.measure_frame). An uncalibrated setting whose frames have fa_sn uses the anchor threshold ANCHOR_T (calibration only ever
 lowers it), and the RAW step checks that the optical-black strip lies in the sensor's left margin. Labelling
 other bodies would validate the transfer; the code holds no per-camera values.
 
@@ -56,8 +56,9 @@ bumps it and af_field.CACHE_V, since rows gated off carry no RAW features to fal
 """
 import math, os, time
 
-GATE_V = 'g3'      # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
+GATE_V = 'g4'      # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
                    # g3: no per-camera table: uncalibrated frames with fa_sn use ANCHOR_T, those without the ISO rule
+                   # g4: the read-noise strip and the black level are measured on the left-margin pixels (rawfeat.ob_measure)
 # The reference body is the R5 Mark II of the labelled set. Its photosite pitch is its sensor diagonal over its
 # image diagonal, both read from its own files: REF_DIAG_MM is what field/optics.py gives from the EXIF
 # FocalPlaneXResolution / FocalPlaneYResolution tags (43.3319 mm on R5 Mark II CR3s, rounded to 43.332), and
@@ -415,8 +416,8 @@ def features(path, row, threads=0):
     try:
         inf = rawcrop.info(path)
         W, H = inf['sensor']
-        if inf['ob'] is None:                      # no left margin in the file's geometry, or too narrow a strip
-            raise Unavailable('no optical-black strip: the RAW reports no usable left margin for the read noise')
+        if inf['ob'] is None:                      # no measurable dark strip wide enough for the read noise
+            raise Unavailable('no optical-black strip: ' + (inf['ob_note'] or 'the RAW reports no usable left margin'))
         o0, o1 = inf['ob']
         (sx0, sy0, sx1, sy1), (oy0, oy1) = rawfeat_cpp.box_window(box, inf['crop'][0], inf['crop'][1], W, H)
         if sx1 - sx0 < 2 or sy1 - sy0 < 2:

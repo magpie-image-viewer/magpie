@@ -16,7 +16,9 @@ The noise model of each plane is white with variance a(ISO) * mean + b, where b 
 measured on the optical-black columns of the same rows and a(ISO) comes from NOISE_A below.
 
 The window is the AF box plus MARGIN sensor px, corners rounded to even. The optical-black strip covers the
-sensor columns ob_cols(left_margin) of the window's rows plus OB_ROW_PAD rows above and below. These are the definitions
+sensor columns of the frame's measured dark strip (ob_measure / measure_frame: from column 8 up to 8 columns before the first lit
+column, or ob_cols(left_margin) when the measurement fails) on the window's rows plus OB_ROW_PAD rows above and below. The strip
+and the black level are measured on the pixels of 256 middle rows of the frame, not taken from the file's tags. These are the definitions
 the model was fitted with (noisefree study, crop_dump.cpp + features.py + build_features.py); the numbers
 match that code to float tolerance.
 
@@ -24,16 +26,34 @@ lum_features() is decoder-agnostic: it takes a uint16 mosaic, its CFA phase, the
 optical-black strip (or its per-plane variances) and the ISO. raw_features() is a thin adapter that reads a
 CR3 with rawpy (optional dependency) for testing; box_window() gives the sensor rectangles for any decoder.
 """
+import logging
+import os
+
 import numpy as np
+
+log = logging.getLogger(__name__)
 
 MARGIN = 16                     # sensor px around the AF box (analysis window)
 OB_ROW_PAD = 16                 # extra rows above and below the window for the optical-black strip
 OB_INSET = (8, 10)              # optical-black strip: skip the first 8 columns; the last 10 before the left margin at most
-OB_MIN_W = 64                   # narrower strips give no usable read-noise estimate
+# The read-noise variance of a plane is the variance of n pixels (column means removed), relative error sqrt(2 / (n - 1)).
+# A strip is wide enough when the smallest analysis window (OB_MIN_ROWS strip rows) gives at most OB_MIN_SE on the
+# variance of a plane: 800 pixels per plane, 46 columns. The strips are not white noise: measured on 2048 rows of 8
+# bodies, the variance of a 48-column strip over 72 rows scatters 6 to 12 % (sd of the log), the R5 Mark II's 64
+# columns 11 %, so 46 columns do not fall below the reference body's stability.
+OB_MIN_SE = 0.05
+OB_MIN_ROWS = 2 * OB_ROW_PAD + 2 * MARGIN + 8
+OB_MIN_W = 2 * (-(-int(2 / OB_MIN_SE ** 2) // (OB_MIN_ROWS // 2 - 1)))
 OB_GUARD = 8                    # columns kept between the strip and the first lit column (ob_measure)
 OB_SCAN_PAST = 8                # ob_measure needs the columns up to left margin + this many
 OB_REF = (64, 40)               # ob_measure reference level: the columns from margin - 64 up to margin - 40
 OB_BLACK_MIN_W = 32             # the black level needs at least this many columns of one dark level
+# measure_frame reads OB_BAND_ROWS rows from the middle of the sensor: the black level drifts down the frame (the R5 Mark II's
+# first 300 rows sit 1 to 5 DN above the rest, its 64-row bands scatter 2 to 3 DN), and measured on 71 frames of 9 bodies
+# the black of 256 middle rows is within 0.4 DN rms (1.2 at most) of the mean of the whole frame's rows, that of the 256
+# top rows within 1.9 (4.8). A decode of these rows costs 16 ms with crxfast (4 ms for the top rows).
+OB_BAND_ROWS = 256
+OB_BAND_TOP = 16                # never nearer the top than this below the decoder's top margin
 OB_STEP_MIN = 6.0               # smallest column-mean step (DN) that counts as leaving the dark level
 EDGES = (0.0, 0.025, 0.05, 0.075, 0.1, 0.125, 0.15, 0.175, 0.2, 0.225, 0.25)   # radial bins, cycles per px
 REF = (2, 3)                    # bins inside 0.05-0.10
@@ -197,6 +217,7 @@ def ob_measure(m, x0, y0, ph, left_margin, tag=None):
       cols   (x0, x1): the read-noise strip, or None (then why says why)
       black  (R, G1, G2, B) mean of the black-level columns, else None
       black_cols  the columns black is measured on
+      kind   '' (measured), 'narrow' (strip too narrow; black may still be set) or 'unmeasurable'
       edge   first lit column found (the left margin when none)
       tag_dev  largest |black - tag| over the planes (None without tag)
     Method. The mean of every column pair over the rows gives a profile. The reference dark level is the median of
@@ -210,9 +231,9 @@ def ob_measure(m, x0, y0, ph, left_margin, tag=None):
     rest and carry more noise, so they are in the strip for the read noise but not in the black level)."""
     lm = int(left_margin or 0)
     hi = (lm - OB_INSET[1]) & ~1
-    no = dict(cols=None, black=None, black_cols=None, edge=None, tag_dev=None)
+    no = dict(cols=None, black=None, black_cols=None, edge=None, tag_dev=None, kind='unmeasurable')
     if hi - OB_INSET[0] < OB_MIN_W:
-        return dict(no, why=f'the left margin ({lm} columns) is too narrow for a {OB_MIN_W}-column dark strip')
+        return dict(no, kind='narrow', why=f'the left margin ({lm} columns) is too narrow for a {OB_MIN_W}-column dark strip')
     m = np.asarray(m)
     nc = lm + OB_SCAN_PAST - x0
     if x0 > OB_INSET[0] or x0 % 2 or m.ndim != 2 or m.shape[0] < 4 or m.shape[1] < nc:
@@ -236,8 +257,9 @@ def ob_measure(m, x0, y0, ph, left_margin, tag=None):
             edge = col(r1 + i)
             break
     x1 = min(hi, (edge - OB_GUARD)) & ~1
-    if x1 - OB_INSET[0] < OB_MIN_W:
-        return dict(no, edge=edge, why=f'the dark area ends at column {edge}: too narrow for a {OB_MIN_W}-column strip')
+    if x1 - OB_INSET[0] < OB_BLACK_MIN_W:
+        return dict(no, kind='narrow', edge=edge,
+                    why=f'the dark area ends at column {edge}: too narrow for a black level')
     e1 = idx(x1)
     Lb = float(np.median(c2[max(a0, e1 - 16):e1]))
     b0 = a0
@@ -251,7 +273,48 @@ def ob_measure(m, x0, y0, ph, left_margin, tag=None):
     blk = m[:, bx0 - x0:x1 - x0]
     black = tuple(float(blk[r::2, c::2].mean(dtype=np.float64)) for r, c in plane_offsets(ph, (bx0, y0)))
     tag_dev = None if tag is None else float(np.abs(np.asarray(black) - np.asarray(tag, float)).max())
-    return dict(cols=(OB_INSET[0], x1), black=black, black_cols=(bx0, x1), edge=edge, tag_dev=tag_dev, why='')
+    if x1 - OB_INSET[0] < OB_MIN_W:
+        return dict(cols=None, black=black, black_cols=(bx0, x1), edge=edge, tag_dev=tag_dev, kind='narrow',
+                    why=f'the dark area ends at column {edge}: {x1 - OB_INSET[0]} columns, too narrow for the '
+                        f'{OB_MIN_W}-column read-noise strip')
+    return dict(cols=(OB_INSET[0], x1), black=black, black_cols=(bx0, x1), edge=edge, tag_dev=tag_dev, kind='',
+                why='')
+
+
+def measure_frame(read, path, lm, tm, raw_h, ph, tag):
+    """(ob, black, note, extra) of a frame from the pixels of its left margin (ob_measure).
+
+    read(sx0, sy0, sx1, sy1) gives the mosaic window; lm, tm: the decoder's left and top margin; ph: 2 x 2 colour
+    index; tag: the decoder's black level in colour order R, G, B, G2. ob: (x0, x1) of the read-noise strip or None;
+    black: the 4 levels in the same colour order as tag; note: '' or why the tags stand in (also logged);
+    extra: edge, tag_dev, black_cols for info()."""
+    tagged = np.asarray(tag, np.float32)
+    ptag = (tagged[0], tagged[1], tagged[3], tagged[2])          # R, G1, G2, B
+    x1 = (int(lm) + OB_SCAN_PAST + 1) & ~1
+    y0 = max(int(tm) + OB_BAND_TOP, (int(raw_h) - OB_BAND_ROWS) // 2) & ~1     # the middle rows: see OB_BAND_ROWS
+    y1 = min(int(raw_h), y0 + OB_BAND_ROWS) & ~1
+    if int(lm) <= 0 or y1 - y0 < 4:
+        res = dict(cols=None, black=None, edge=None, tag_dev=None, black_cols=None, kind='unmeasurable',
+                   why='the file has no left margin to measure')
+    else:
+        try:
+            res = ob_measure(read(0, y0, x1, y1), 0, y0, ph, lm, ptag)
+        except Exception as e:      # a decoder failure on the margin rows: the tags stand in
+            res = dict(cols=None, black=None, edge=None, tag_dev=None, black_cols=None, kind='unmeasurable',
+                       why=f'the margin could not be read ({type(e).__name__}: {e})')
+    note = ''
+    if res['black'] is None:
+        note = res['why']
+        black, ob = tagged, (None if res.get('kind') == 'narrow' else ob_cols(lm))
+        log.warning('%s: dark strip not measured (%s); black level from the decoder tags %s', os.path.basename(path),
+                    note, tagged.tolist())
+    else:
+        b = res['black']                                        # R, G1, G2, B
+        black = np.array([b[0], b[1], b[3], b[2]], np.float32)
+        ob, note = res['cols'], res['why']                      # a strip too narrow for the noise: no RAW features
+        if note:
+            log.warning('%s: %s', os.path.basename(path), note)
+    return ob, black, note, dict(edge=res['edge'], tag_dev=res['tag_dev'], black_cols=res['black_cols'])
 
 
 def box_window(box, crop_left, crop_top, raw_w, raw_h):
@@ -285,14 +348,15 @@ def raw_features(path, box, iso):
         for y in range(2):
             for x in range(2):
                 ph[(y + s.top_margin) % 2, (x + s.left_margin) % 2] = 'RGBG'.index(desc[pat[y, x]])
-        blk = [float(v) for v in r.black_level_per_channel]     # by raw colour index: R, G, B, G2
+        raw = r.raw_image
+        oc, blk, note, _ = measure_frame(lambda a, b, c, d: raw[b:d, a:c], path, s.left_margin, s.top_margin,
+                                         s.raw_height, ph, [float(v) for v in r.black_level_per_channel])
         (sx0, sy0, sx1, sy1), (oy0, oy1) = box_window(box, s.crop_left_margin, s.crop_top_margin,
                                                       s.raw_width, s.raw_height)
-        win = r.raw_image[sy0:sy1, sx0:sx1].copy()
-        oc = ob_cols(s.left_margin)
+        win = raw[sy0:sy1, sx0:sx1].copy()
         if oc is None:
-            raise ValueError(f'no optical-black strip: left margin {s.left_margin}')
-        ob = r.raw_image[oy0:oy1, oc[0]:oc[1]].copy()
-    black = (blk[0], blk[1], blk[3], blk[2])
+            raise ValueError(f'no optical-black strip: {note}')
+        ob = raw[oy0:oy1, oc[0]:oc[1]].copy()
+    black = (blk[0], blk[1], blk[3], blk[2])                    # measure_frame: R, G, B, G2 -> R, G1, G2, B
     obv = ob_variances(ob, ph, (oc[0], oy0))
     return lum_features(win, ph, black, obv, iso, origin=(sx0, sy0))
