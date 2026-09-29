@@ -203,6 +203,9 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #toast { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); padding: 6px 14px; border-radius: 4px; background: #1f6f5a; color: #fff; font-weight: 600; z-index: 40; display: none; max-width: calc(100vw - 32px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #toast.bad { background: #a83a34; }
 #toast.show { display: block; }
+#rxed { position: fixed; right: 12px; top: 56px; z-index: 24; display: none; width: 360px; max-height: calc(100vh - 80px); overflow: auto; background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; padding: 8px 10px; font-size: 12px; }
+#rxed.open { display: block; }
+#rxed .rxh { margin-bottom: 4px; }
 #hud .cpd { color: #5fd3c9; }
 .gauge { display: flex; align-items: center; gap: 12px; margin: 4px 0 6px; }
 .gauge svg { flex: 0 0 auto; }
@@ -383,14 +386,23 @@ html.ui-compact #settings details.fold > summary { margin: 8px 0 3px; font-size:
 #afpanel details.fold[open] > summary .fh { display: none; }
 #afpanel details.fold > table.kv { margin-bottom: 4px; }
 #afpanel .uiedit { margin: 2px 0 4px; display: flex; gap: 6px; }
+#rxed .uiedit { margin: 2px 0 4px; display: flex; gap: 6px; }
 #afpanel .uiedit button, #afpanel table.kv.edit button { font-size: 10px; padding: 0 5px; line-height: 15px; }
+#rxed .uiedit button, #rxed table.kv.edit button { font-size: 10px; padding: 0 5px; line-height: 15px; }
 #afpanel table.kv.edit td:first-child { width: auto; white-space: nowrap; }
+#rxed table.kv.edit td:first-child { width: auto; white-space: nowrap; }
 #afpanel table.kv.edit td.fc { width: 1%; white-space: nowrap; color: var(--dim); }
+#rxed table.kv.edit td.fc { width: 1%; white-space: nowrap; color: var(--dim); }
 #afpanel table.kv.edit tr[draggable] { cursor: grab; }
+#rxed table.kv.edit tr[draggable] { cursor: grab; }
 #afpanel table.kv.edit tr.off td { opacity: .45; }
+#rxed table.kv.edit tr.off td { opacity: .45; }
 #afpanel table.kv.edit tr.dragging { opacity: .35; }
+#rxed table.kv.edit tr.dragging { opacity: .35; }
 #afpanel table.kv.edit tr.ovt td { box-shadow: inset 0 2px 0 var(--sel); }
+#rxed table.kv.edit tr.ovt td { box-shadow: inset 0 2px 0 var(--sel); }
 #afpanel table.kv.edit tr.ovb td { box-shadow: inset 0 -2px 0 var(--sel); }
+#rxed table.kv.edit tr.ovb td { box-shadow: inset 0 -2px 0 var(--sel); }
 #tmore { position: fixed; z-index: 16; display: none; flex-direction: column; gap: 4px; padding: 6px; background: var(--panel); border: 1px solid var(--edge); border-radius: 4px; box-shadow: 0 6px 20px rgba(0,0,0,.5); }
 #tmore.open { display: flex; }
 #tmore button { text-align: left; }
@@ -495,6 +507,7 @@ html.ui-compact #pinfo { padding: 4px 8px; }
   C C (twice within half a second) copies into the last used folder without this dialog.</div>
 </div></div>
 <div id="toast"></div>
+<div id="rxed"></div>
 <div id="fpanel"></div>
 <div id="tmore"></div>
 <div id="tip" role="tooltip"></div>
@@ -655,42 +668,72 @@ function exifTime(t) {           // "2026:09:24 13:51:27.42+02:00" -> "2026-09-2
   const m = /^(\d{4}):(\d\d):(\d\d) (\d\d:\d\d:\d\d(?:\.\d+)?)/.exec(t || '');
   return m ? `${m[1]}-${m[2]}-${m[3]} ${m[4]}` : (t || '–');
 }
+// The readout's own field list: id, label, default level, render (fr, pre); flag `own`: the field draws its own
+// separator (pre: ' · ' unless first on the line); `set`: needs the camera-settings tags. Line breaks (ids br1, br2 …)
+// end a line. Order, hidden set and level overrides are the user's with Reorder shooting info on (keys ui.rorder,
+// ui.rhidden, ui.rlevel); off: RX_DEF, unchanged.
+const rxD = (t, v) => `<span class="d">${t}</span> ${v}`;
+const rxSgn = v => fin(v) ? (v > 0 ? '+' : '') + v.toFixed(2).replace(/\.?0+$/, '') : '–';   // +0.33, -1, 0
+const rxB = fr => fr.burst != null ? S.bursts.get(fr.burst) : null;
+const rxHas = fr => fr.Quality !== undefined || fr.CanonExposureMode !== undefined;
+const RXF = [
+  { id: 'file', label: 'File name', lv: 1, r: fr => `<b>${esc(fr.file)}</b>` },
+  { id: 'time', label: 'Capture time', lv: 1, r: fr => exifTime(fr.time) },
+  { id: 'burst', label: 'Burst / frame', lv: 1, own: true, r: (fr, pre) => { const b = rxB(fr);
+    return b ? `${rxD(pre + 'burst', b.burst)} · frame ${fr.i + 1} / ${b.n}` : fr.error ? rxD(pre, 'not analysed') : ''; } },
+  { id: 'fl', label: 'Focal length', lv: 2, r: fr => fmt(fr.fl, 0, ' mm') },
+  { id: 'shutter', label: 'Shutter speed', lv: 2, r: fr => shutter(fr.exp_s) },
+  { id: 'fnum', label: 'Aperture', lv: 2, r: fr => `f/${fmt(fr.fnum, 1)}` },
+  { id: 'iso', label: 'ISO', lv: 2, r: fr => `ISO ${fr.iso ?? '–'}` },
+  { id: 'ec', label: 'Exposure compensation (only when not 0)', lv: 2, r: fr => fin(fr.expcomp) && fr.expcomp !== 0 ? `${rxSgn(fr.expcomp)} EV` : '' },
+  { id: 'lens', label: 'Lens', lv: 2, r: fr => esc(fr.LensModel ?? '–') },
+  { id: 'body', label: 'Body', lv: 2, own: true, r: (fr, pre) => rxD(pre, esc(fr.Model ?? '–')) },
+  { id: 'mode', label: 'Exposure mode', lv: 3, set: true, r: fr => fr.CanonExposureMode ? esc(fr.CanonExposureMode)
+    : !rxHas(fr) && !fin(fr.expcomp) && !fr.MeteringMode && !fr.WhiteBalance ? (EX.pending.size ? rxD('', 'reading settings…') : rxD('', 'settings not available')) : '' },
+  { id: 'ecs', label: 'Exposure compensation (always)', lv: 3, r: fr => fin(fr.expcomp) ? `${rxSgn(fr.expcomp)} EV` : '' },
+  { id: 'meter', label: 'Metering', lv: 3, set: true, r: fr => fr.MeteringMode && rxD('metering', esc(fr.MeteringMode)) },
+  { id: 'wb', label: 'White balance', lv: 3, set: true, r: fr => fr.WhiteBalance && rxD('WB', esc(fr.WhiteBalance)) },
+  { id: 'drive', label: 'Drive', lv: 3, set: true, r: fr => fr.ContinuousDrive && rxD('drive', esc(fr.ContinuousDrive)) },
+  { id: 'shutmode', label: 'Shutter mode', lv: 3, set: true, r: fr => fr.ShutterMode && rxD('shutter', esc(fr.ShutterMode)) },
+  { id: 'is', label: 'IS', lv: 3, set: true, r: fr => fr.ImageStabilization && rxD('IS', esc(fr.ImageStabilization)) },
+  { id: 'quality', label: 'Quality', lv: 3, set: true, r: fr => fr.Quality && esc(fr.Quality) },
+  { id: 'focusmode', label: 'Focus mode', lv: 3, set: true, r: fr => fr.FocusMode && esc(fr.FocusMode) },
+  { id: 'areamode', label: 'AF area', lv: 3, set: true, r: fr => fr.AFAreaMode && esc(fr.AFAreaMode) },
+  { id: 'subj', label: 'Subject to detect', lv: 3, set: true, r: fr => fr.SubjectToDetect && rxD('subject', esc(fr.SubjectToDetect)) },
+  { id: 'servo', label: 'Servo case', lv: 3, set: true, r: fr => fr.servo && rxD('case', esc(fr.servo)) },
+  { id: 'wat', label: 'Whole-area tracking', lv: 3, set: true, r: fr => fr.WholeAreaTracking && rxD('WAT', esc(fr.WholeAreaTracking)) },
+  { id: 'pstyle', label: 'Picture style', lv: 3, set: true, r: fr => fr.PictureStyle && rxD('style', esc(fr.PictureStyle)) },
+  { id: 'sharp', label: 'Sharpness', lv: 3, set: true, r: fr => fr.Sharpness != null && rxD('sharpness', esc(fr.Sharpness)) },
+  { id: 'nr', label: 'Noise reduction', lv: 3, set: true, r: fr => fr.HighISONoiseReduction && rxD('NR', esc(fr.HighISONoiseReduction)) },
+];
+const RX_DEF = ['file', 'br1', 'time', 'burst', 'br2', 'fl', 'shutter', 'fnum', 'iso', 'ec', 'br3', 'lens', 'body', 'br4', 'mode', 'ecs', 'meter', 'wb',
+  'br5', 'drive', 'shutmode', 'is', 'quality', 'br6', 'focusmode', 'areamode', 'subj', 'servo', 'wat', 'br7', 'pstyle', 'sharp', 'nr'];
+const RX = { order: [].concat(store.get('ui.rorder', [])), hidden: [].concat(store.get('ui.rhidden', [])), lvl: store.get('ui.rlevel', {}) || {},
+  edit: false, prev: 0, dragId: null };
+const rxIsBr = id => /^br\d+$/.test(id), rxField = id => RXF.find(f => f.id === id);
+const rxCustom = () => UI.exo && RX.order.length > 0;
+function rxIds() {   // the ids in use: the stored order (unknown ids dropped, new fields appended), else the default
+  if (!rxCustom()) return RX_DEF;
+  const ids = RX.order.filter(id => rxIsBr(id) || rxField(id));
+  return ids.concat(RXF.map(f => f.id).filter(id => !ids.includes(id)));
+}
+const rxLevel = f => UI.exo && RX.lvl[f.id] >= 1 && RX.lvl[f.id] <= 3 ? RX.lvl[f.id] : f.lv;
+const rxShown = (f, level) => rxLevel(f) <= level && !(UI.exo && RX.hidden.includes(f.id));
 function exifLines(fr, level) {
-  const b = fr.burst != null ? S.bursts.get(fr.burst) : null;
-  const d = (t, v) => `<span class="d">${t}</span> ${v}`;
-  const sgn = v => fin(v) ? (v > 0 ? '+' : '') + v.toFixed(2).replace(/\.?0+$/, '') : '–';   // +0.33, -1, 0
-  const lines = [`<b>${esc(fr.file)}</b>`,
-    `${exifTime(fr.time)}${b ? `${d(' · burst', b.burst)} · frame ${fr.i + 1} / ${b.n}` : fr.error ? d(' · ', 'not analysed') : ''}`];
-  // the readout lines that show fields of the AF panel's rows (ids of EXF) follow their order and hide with them
-  // (Reorder shooting info); lines with no such field keep their place after them
-  const items = [];
-  const add = (ids, l) => items.push({ ids, l });
-  if (level >= 2) {
-    add(['shutter', 'apiso'], `${fmt(fr.fl, 0, ' mm')} · ${shutter(fr.exp_s)} · f/${fmt(fr.fnum, 1)} · ISO ${fr.iso ?? '–'}${fin(fr.expcomp) && fr.expcomp !== 0 ? ` · ${sgn(fr.expcomp)} EV` : ''}`);
-    add(['lens', 'body'], `${esc(fr.LensModel ?? '–')}${d(' · ', esc(fr.Model ?? '–'))}`);
+  const lines = []; let cur = '';
+  for (const id of rxIds()) {
+    if (rxIsBr(id)) { lines.push(cur); cur = ''; continue; }
+    const f = rxField(id);
+    if (!rxShown(f, level)) continue;
+    const v = f.r(fr, cur ? ' · ' : '');
+    if (v) cur += f.own ? v : (cur ? ' · ' : '') + v;
   }
-  if (level >= 3) {
-    const has = fr.Quality !== undefined || fr.CanonExposureMode !== undefined;
-    const row = parts => parts.filter(x => x).join(' · ');
-    add([], row([fr.CanonExposureMode && esc(fr.CanonExposureMode), fin(fr.expcomp) ? `${sgn(fr.expcomp)} EV` : '',
-      fr.MeteringMode && d('metering', esc(fr.MeteringMode)), fr.WhiteBalance && d('WB', esc(fr.WhiteBalance))]) || (has ? '' : EX.pending.size ? d('', 'reading settings…') : d('', 'settings not available')));
-    add(['drive', 'is'], row([fr.ContinuousDrive && d('drive', esc(fr.ContinuousDrive)), fr.ShutterMode && d('shutter', esc(fr.ShutterMode)),
-      fr.ImageStabilization && d('IS', esc(fr.ImageStabilization)), fr.Quality && esc(fr.Quality)]));
-    add(['focusmode', 'areamode', 'subjdetect', 'servo', 'wat'], row([fr.FocusMode && esc(fr.FocusMode), fr.AFAreaMode && esc(fr.AFAreaMode), fr.SubjectToDetect && d('subject', esc(fr.SubjectToDetect)),
-      fr.servo && d('case', esc(fr.servo)), fr.WholeAreaTracking && d('WAT', esc(fr.WholeAreaTracking))]));
-    add(['pstyle'], row([fr.PictureStyle && d('style', esc(fr.PictureStyle)), fr.Sharpness != null && d('sharpness', esc(fr.Sharpness)),
-      fr.HighISONoiseReduction && d('NR', esc(fr.HighISONoiseReduction))]));
-  }
-  if (UI.exo && UI.order.length) {
-    const key = it => it.ids.length ? Math.min(...it.ids.map(exfIdx)) : 1e6;
-    items.sort((a, b) => key(a) - key(b));
-  }
-  for (const it of items) if (!(UI.exo && it.ids.length && it.ids.every(i => UI.hidden.includes(i)))) lines.push(it.l);
+  lines.push(cur);
   return lines.filter(l => l !== '').map(l => `<div>${l}</div>`).join('');
 }
 function exifUpdate() {
   const fr = curFrame(), lvl = EX.level;
-  if (lvl >= 3 && fr && fr.Quality === undefined && fr.CanonExposureMode === undefined) exifFetch(fr);
+  if (fr && !rxHas(fr) && RXF.some(f => f.set && rxShown(f, lvl))) exifFetch(fr);
   for (const el of [$('#pexif'), $('#vexif')]) {
     el.classList.toggle('on', lvl > 0 && !!fr);
     el.innerHTML = lvl > 0 && fr ? exifLines(fr, lvl) : '';
@@ -709,10 +752,11 @@ function exifFetch(fr) {
   });
 }
 function exifCycle() {
+  if (RX.edit) return toast('Close the readout editor first (Done)', true);
   EX.level = (EX.level + 1) % EX.NAMES.length;
   store.set('exif', EX.level);
   exifUpdate();
-  toast(`EXIF readout: ${EX.NAMES[EX.level]}`);
+  toast(`EXIF readout: ${EX.NAMES[EX.level]}` + (UI.exo && EX.level ? ' (Shift+E edits it)' : ''));
 }
 function parseBoxes(s) { return (s || '').split(';').filter(Boolean).map(b => b.split(',').map(Number)); }
 function boxesOf(fr) {
@@ -1754,8 +1798,8 @@ function renderInfo(fr) {
 }
 // ---------- interface switches (Settings, Interface) ----------
 // Ten independent switches, each kept in the browser (store keys ui.*), default on except menu. With a switch off the page
-// behaves as before it existed. exo: drag-and-drop order and hide/show of the shooting-info rows (AF panel and
-// the E readout); fold: collapsible sections in the AF panel; sty: one compact style; words: one term per concept;
+// behaves as before it existed. exo: drag-and-drop order and hide/show of the shooting-info rows (AF panel) and the
+// E readout editor (its own field list); fold: collapsible sections in the AF panel; sty: one compact style; words: one term per concept;
 // menu: rare toolbar buttons under a ... button; hud: compact frame line; sticky: burst headers stay on top;
 // leg: band colours in the status line; sfold: collapsible settings sections; nar: narrow-window layout.
 const UI = { edit: '', dragId: null,
@@ -1764,7 +1808,7 @@ const UI = { edit: '', dragId: null,
   sticky: !!store.get('ui.sticky', true), leg: !!store.get('ui.leg', true), sfold: !!store.get('ui.sfold', true), nar: !!store.get('ui.nar', true),
   order: [].concat(store.get('ui.order', [])), hidden: [].concat(store.get('ui.hidden', [])), open: store.get('ui.open', {}) || {} };
 const UI_SW = [   // key, label, tip
-  ['exo', 'Reorder shooting info', 'AF panel and E readout: drag the rows of Autofocus and Exposure & lens into your order and hide the ones you do not need (Edit rows under the table). Off: the fixed order'],
+  ['exo', 'Reorder shooting info', 'AF panel: drag the rows of Autofocus and Exposure & lens into your order and hide the ones you do not need (Edit rows under the table). E readout: its own editor (Edit under EXIF readout below, or Shift+E) for the order, hidden fields, levels and line breaks. Off: the fixed order'],
   ['fold', 'Collapsible details', 'AF panel: the measurement tables sit in sections that are closed by default, with a one-line summary; the headline (band, P(sharp), reason) stays visible. Each section remembers whether it is open. Off: every table is open'],
   ['sty', 'Compact style', 'One button size, tighter spacing and a narrower AF panel. Off: the earlier spacing'],
   ['words', 'One term per concept', 'Use the same word for the same thing in the toolbar, settings and panels (HUD, focus bands, My ratings, Library view). Off: the earlier wording'],
@@ -1810,6 +1854,7 @@ function overlayCloseOthers(except) {
   if (except !== 'settings' && $('#settings').classList.contains('open')) { $('#settings').classList.remove('open'); setRender(); }
   if (except !== 'fpanel') $('#fpanel').classList.remove('open');
   if (except !== 'tmore') $('#tmore').classList.remove('open');
+  if (except !== 'rxed' && RX.edit) rxOpen(false);
   if (except !== 'cull' && CU.open) cullClose();
 }
 function helpToggle(open) {
@@ -1827,6 +1872,7 @@ function uiSet(k, on) {
   UI[k] = on; store.set('ui.' + k, on);
   UI.edit = '';
   uiApply();
+  if (k === 'exo' && RX.edit) rxOpen(false);
   if (k === 'exo' || k === 'fold' || k === 'words') { if (S.mode === 'view') afPanel(curFrame()); exifUpdate(); if (S.mode === 'browse') renderInfo(curFrame()); }
   if (k === 'leg' || k === 'words') updateStatus();
   if (k === 'words' && S.mode === 'view') hudRefresh();
@@ -1881,6 +1927,102 @@ function exfHide(id) {
   exfSave(); exfRefresh();
 }
 function exfReset() { UI.order = []; UI.hidden = []; UI.edit = ''; exfSave(); exfRefresh(); setRender(); }
+// --- EXIF readout editor (Settings, Interface: EXIF readout Edit; Shift+E): its own floating list, no backdrop, so the
+// readout beside it updates live; the readout shows level 3 while the editor is open, the earlier level returns on Done ---
+function rxSave() { store.set('ui.rorder', RX.order); store.set('ui.rhidden', RX.hidden); store.set('ui.rlevel', RX.lvl); }
+function rxRefresh() { exifUpdate(); rxRender(); }
+function rxMat() { if (!RX.order.length) RX.order = rxIds().slice(); }
+function rxMove(id, tid, after) {
+  if (id === tid) return;
+  rxMat();
+  const ids = rxIds().filter(x => x !== id), at = ids.indexOf(tid);
+  if (at < 0) return;
+  ids.splice(after ? at + 1 : at, 0, id);
+  RX.order = ids; rxSave(); rxRefresh();
+}
+function rxStep(id, dir) { const ids = rxIds(), j = ids.indexOf(id) + dir; if (j >= 0 && j < ids.length) rxMove(id, ids[j], dir > 0); }
+function rxHide(id) {
+  const i = RX.hidden.indexOf(id);
+  if (i >= 0) RX.hidden.splice(i, 1); else RX.hidden.push(id);
+  rxSave(); rxRefresh();
+}
+function rxLv(id) {   // cycle the level at which the field appears: 1, 2, 3
+  const f = rxField(id), n = rxLevel(f) % 3 + 1;
+  if (n === f.lv) delete RX.lvl[id]; else RX.lvl[id] = n;
+  rxSave(); rxRefresh();
+}
+function rxBreak() {
+  rxMat();
+  let n = 1;
+  while (RX.order.includes('br' + n)) n++;
+  RX.order.push('br' + n); rxSave(); rxRefresh();
+}
+function rxRemove(id) { RX.order = rxIds().filter(x => x !== id); rxSave(); rxRefresh(); }
+function rxReset() { RX.order = []; RX.hidden = []; RX.lvl = {}; rxSave(); rxRefresh(); }
+function rxOpen(on) {
+  if (on === RX.edit) return;
+  if (on) {
+    if (!UI.exo) return toast('Turn on Reorder shooting info (Settings, Interface) to edit the readout', true);
+    overlayCloseOthers('rxed');
+    RX.prev = EX.level; RX.edit = true; EX.level = 3;
+  } else { RX.edit = false; EX.level = RX.prev; }
+  exifUpdate(); rxRender(); setRender();
+}
+function rxRender() {
+  const el = $('#rxed');
+  el.classList.toggle('open', RX.edit);
+  if (!RX.edit) { el.innerHTML = ''; return; }
+  const ids = rxIds();
+  el.innerHTML = '<div class="rxh"><b>EXIF readout</b><span class="note"> shown at the settings level while you edit</span></div><table class="kv edit">' + ids.map(id => {
+    const mv = `<button data-rmv="${id}:-1" title="Move up">▲</button> <button data-rmv="${id}:1" title="Move down">▼</button> `;
+    if (rxIsBr(id)) return `<tr draggable="true" data-rid="${id}"><td class="fc" title="Drag to move">⠿</td><td><i>line break</i></td><td class="fc"></td><td class="fc">${mv}<button data-rrm="${id}" title="Remove this line break">Remove</button></td></tr>`;
+    const f = rxField(id), off = RX.hidden.includes(id);
+    return `<tr draggable="true" data-rid="${id}" class="${off ? 'off' : ''}"><td class="fc" title="Drag to move">⠿</td><td>${esc(f.label)}</td>` +
+      `<td class="fc"><button data-rlv="${id}" title="Shown from E level ${rxLevel(f)} (click to change)">E${rxLevel(f)}</button></td>` +
+      `<td class="fc">${mv}<button data-rhide="${id}" title="${off ? 'Show' : 'Hide'} this field">${off ? 'Show' : 'Hide'}</button></td></tr>`;
+  }).join('') + '</table><div class="uiedit"><button data-rbr="1" title="Start a new line here; drag it to where the line should end">Add line break</button>' +
+    '<button data-rreset="1" title="Original order, lines and levels, all fields shown">Reset</button><button data-rdone="1">Done</button></div>';
+}
+function setupRx() {
+  const el = $('#rxed');
+  el.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const d = b.dataset;
+    if (d.rdone) return rxOpen(false);
+    if (d.rreset) return rxReset();
+    if (d.rbr) return rxBreak();
+    if (d.rmv) { const [id, dir] = d.rmv.split(':'); return rxStep(id, +dir); }
+    if (d.rlv) return rxLv(d.rlv);
+    if (d.rhide) return rxHide(d.rhide);
+    if (d.rrm) return rxRemove(d.rrm);
+  });
+  const clr = () => el.querySelectorAll('tr.ovt, tr.ovb, tr.dragging').forEach(t => t.classList.remove('ovt', 'ovb', 'dragging'));
+  el.addEventListener('dragstart', e => {
+    const tr = e.target.closest && e.target.closest('tr[data-rid]');
+    if (!tr) return;
+    RX.dragId = tr.dataset.rid;
+    try { e.dataTransfer.setData('text/plain', RX.dragId); e.dataTransfer.effectAllowed = 'move'; } catch (x) {}
+    tr.classList.add('dragging');
+  });
+  el.addEventListener('dragover', e => {
+    const tr = e.target.closest && e.target.closest('tr[data-rid]');
+    if (!tr || !RX.dragId) return;
+    e.preventDefault();
+    const r = tr.getBoundingClientRect(), after = e.clientY > r.top + r.height / 2;
+    el.querySelectorAll('tr.ovt, tr.ovb').forEach(t => t.classList.remove('ovt', 'ovb'));
+    tr.classList.add(after ? 'ovb' : 'ovt');
+  });
+  el.addEventListener('drop', e => {
+    const tr = e.target.closest && e.target.closest('tr[data-rid]');
+    if (!tr || !RX.dragId) return;
+    e.preventDefault();
+    const r = tr.getBoundingClientRect(), id = RX.dragId;
+    RX.dragId = null; clr();
+    rxMove(id, tr.dataset.rid, e.clientY > r.top + r.height / 2);
+  });
+  el.addEventListener('dragend', () => { RX.dragId = null; clr(); });
+}
 // the rows of one group as HTML: the fixed table with the switch off; with it on, in the chosen order without the
 // hidden rows and with an Edit rows button; in edit mode every row with a grip, arrows and Hide / Show
 function exfBlock(group, fr) {
@@ -4228,7 +4370,8 @@ function setRender() {
     'Top-left box: off / file, time, burst / + shooting info / + camera settings');
   a += '<h4>Interface</h4>';
   for (const [k, label, tip] of UI_SW) a += row(label, '', sw(`data-ui="${k}"`, UI[k], tip), tip);
-  a += row('Shooting-info rows', '', '<button data-uireset="1">Reset order</button>', 'Back to the original order of the rows in the AF panel and the E readout, all shown');
+  a += row('Shooting-info rows', '', '<button data-uireset="1">Reset order</button>', 'Back to the original order of the rows in the AF panel, all shown');
+  a += row('EXIF readout order', 'Shift+E', `<button data-rxedit="1"${UI.exo ? '' : ' disabled'}>Edit</button>`, 'Reorder, hide, set the level of every field of the E readout and add or remove line breaks. Needs Reorder shooting info');
   let b = '<h4>Viewer layout</h4>';
   b += row('AF panel', 'I', sw('data-lay="info"', isNarrow() ? INFO.ov : store.get('info', true), 'The panel on the right with the scores and the rating buttons'), '');
   b += row('Filmstrip', '', sw('data-lay="strip"', store.get('strip', true), 'The thumbnail strip under the image'), '');
@@ -4348,6 +4491,7 @@ function setupSettings() {
     if (d.set === 'close') return setOpen(false);
     if (d.ui) return uiSet(d.ui, !UI[d.ui]);
     if (d.uireset) return exfReset();
+    if (d.rxedit) return rxOpen(true);
     if (d.ov) return toggleOv(d.ov);
     if (d.afdash) { S.afs.dash = d.afdash === '1'; store.set('afs', S.afs); afsApply(); refresh(); return setRender(); }
     if (d.exif) { EX.level = +d.exif; store.set('exif', EX.level); exifUpdate(); return setRender(); }
@@ -4454,6 +4598,7 @@ function setupUI() {
   afsApply();
   EX.level = Math.min(EX.NAMES.length - 1, Math.max(0, +store.get('exif', 0) || 0));
   setupUIPanel();
+  setupRx();
   $('#t-scores').onclick = toggleScores;
   $('#t-fmap').onclick = fmToggle;
   $('#vcanvas').addEventListener('mousemove', dfHover);
@@ -4520,6 +4665,7 @@ function onKey(e) {
   if (k === '?') { helpToggle(); return e.preventDefault(); }
   if ($('#help').classList.contains('open') && k === 'Escape') { $('#help').classList.remove('open'); return; }
   if ($('#settings').classList.contains('open') && k === 'Escape') { setOpen(false); return; }
+  if (RX.edit && k === 'Escape') { rxOpen(false); return e.preventDefault(); }
   if (k === 'o') { setOpen(); return e.preventDefault(); }
   if (!RT.on && /^([1-7]|Delete)$/.test(k)) return e.preventDefault();   // Rating tools off: the rating keys do nothing
   const common = {
@@ -4528,7 +4674,7 @@ function onKey(e) {
     a: () => toggleOv('box'), h: toggleScores,
     '1': () => rateGrade('sharp'), '2': () => rateGrade('slight'), '3': () => rateGrade('soft'), '4': () => rateGrade('verysoft'),
     '5': () => rateTag('motion'), '6': () => rateTag('wrongpart'), '7': () => rateTag('nosubject'),
-    r: bsToggle, R: bsUseThis, v: lvToggle, e: exifCycle, g: fmToggle, t: tkStart, T: tkClear,
+    r: bsToggle, R: bsUseThis, v: lvToggle, e: exifCycle, E: () => rxOpen(!RX.edit), g: fmToggle, t: tkStart, T: tkClear,
     k: tkKind,
     m: () => setRating(S.rmode === 'sub' ? 'box' : 'sub'),
     Delete: rateClear,

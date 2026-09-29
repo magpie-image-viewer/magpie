@@ -174,7 +174,7 @@ Each part of the overlay can be switched off in [Settings](#settings): the AF bo
 
 ## The EXIF readout
 
-E cycles a small readout in the top-left corner of the image, in the viewer and over the preview in browse mode. It has three levels, and E goes off → basic → shooting → settings → off. The level is remembered across reloads (`afv.exif` in the browser's local storage). With *Reorder shooting info* on (see [Interface](#interface)), the fields that this readout and the AF panel both show follow the order and hidden set you chose in the AF panel.
+E cycles a small readout in the top-left corner of the image, in the viewer and over the preview in browse mode. It has three levels, and E goes off → basic → shooting → settings → off. The level is remembered across reloads (`afv.exif` in the browser's local storage). With *Reorder shooting info* on (see [Interface](#interface)), you can reorder the readout field by field, see [Edit the readout](#edit-the-readout).
 
 | Level | Lines |
 |---|---|
@@ -187,6 +187,18 @@ Every value comes from the CR3 maker notes that the analysis reads anyway (`fiel
 The readout is semi-transparent, sits under the HUD, and long lines are cut with an ellipsis rather than wrapped, so it stays small; on the browse preview the settings level is cut short, open the viewer to read it in full.
 
 ![Viewer mode with the EXIF readout at the settings level](img/viewer-exif-readout.png)
+
+### Edit the readout
+
+With *Reorder shooting info* on, *Settings, Interface, EXIF readout order, Edit* (or Shift+E) opens a list of the readout's fields. The readout stays visible next to the list, updates as you edit and shows the settings level meanwhile; *Done* (or Esc) restores the level you had. The list has its own order, independent of the AF panel:
+
+- Drag a field by its handle, or use the arrow buttons, to move it.
+- *Hide* or *Show* a field.
+- The *E1*, *E2* or *E3* button sets the level from which the field appears (click to cycle 1, 2, 3). The default levels are the ones described above.
+- *Add line break* appends a break; drag it to where a line should end, and *Remove* deletes it. Fields between two breaks share a line, joined with ` · `.
+- *Reset* restores the original order, lines and levels.
+
+The exposure compensation appears twice in the default readout: on the shooting line only when it is not 0, and on the settings line always. Both are separate entries. The order, hidden fields, levels and breaks are kept in the browser (`afv.ui.rorder`, `afv.ui.rhidden`, `afv.ui.rlevel`). With the switch off the readout is the fixed default.
 
 ## Settings
 
@@ -226,7 +238,7 @@ The *Interface* section of the settings page holds ten switches for the look of 
 
 | Switch | On | Off |
 |---|---|---|
-| *Reorder shooting info* | *Edit rows* under the Autofocus and Exposure & lens sections opens an editor: drag a row by its handle (or use the arrow buttons), *Hide* or *Show* a field, *Done* to leave. The order and the hidden set apply to the AF panel and to the E overlay readout wherever both show the same field. *Reset order* (also in the settings) restores the original order with every field shown. | Fixed order, every field shown. |
+| *Reorder shooting info* | *Edit rows* under the Autofocus and Exposure & lens sections opens an editor: drag a row by its handle (or use the arrow buttons), *Hide* or *Show* a field, *Done* to leave. This order applies to the AF panel only. *Reset order* (also in the settings) restores the original order with every field shown. The E overlay readout has its own editor, *EXIF readout order, Edit* (or Shift+E), see [Edit the readout](#edit-the-readout). | Fixed order, every field shown. |
 | *Collapsible details* | The AF panel groups its tables into sections (*Autofocus*, *AF box*, *Focus distance*, *Sharpness*, *Library numbers*, *Burst track*, *Exposure & lens*, *Burst*). Each section shows a one-line summary and opens on a click. Only *Exposure & lens* is open at first; each section remembers open or closed. The score block at the top is always visible. | One long list under plain headings. |
 | *Compact style* | Smaller toolbar and buttons, tighter rows, narrower AF panel. | The earlier sizes. |
 | *One term per concept* | One name for each concept in the toolbar, the settings, the help and the HUD: *Bands* (toolbar), *Focus bands* (settings), *HUD*, *My in-focus mark*, *My ratings*, *Library view*. The rating switch is *Rating* everywhere (the HUD reads *Rating: AF box* or *Rating: Subject*), the follow buttons are *AF box / Subject / Track*, and the AF panel calls the tracker's rectangle *Subject box*. | The earlier names (*Scores*, *Frame line*, *Your in-focus mark*, *Rating tools*, *What the library sees*, *Rating mode*, *Tracked*, *Tracked box*). |
