@@ -67,6 +67,8 @@ html.ui-compact { --tbh: 30px; }
 #act.more .an { display: block; }
 @media (prefers-reduced-motion: reduce) { #act .spin { animation: none; border-top-color: var(--edge); border-left-color: var(--sel); } }
 html:not(.inview) .vonly { display: none !important; }
+/* in the image view the main image controls live in the left bar (#ltools), not in the top bar */
+html.inview #t-trk, html.inview #t-fit, html.inview #t-fmap, html.inview #t-scores, html.inview #toolbar .seg, html.inview #toolbar .noview { display: none !important; }
 @media (max-width: 1250px) { #toolbar .title { display: none; } #toolbar .sep { margin: 0 1px; } #toolbar { gap: 4px; } }
 @media (max-width: 1000px) { #act .ab { width: 50px; } }
 #toolbar #t-more, #toolbar #t-set, #toolbar #t-help { flex: none; }
@@ -296,15 +298,15 @@ html.ui-compact #settings details.fold > summary { margin: 8px 0 3px; font-size:
 #libview { position: absolute; inset: 0; z-index: 5; display: none; background: #0c0c0d; grid-template-rows: auto 1fr; min-width: 0; min-height: 0; }
 #libview.on { display: grid; }
 #libview.onimg { background: transparent; pointer-events: none; grid-template-rows: auto; }
-/* side by side: the main image keeps the left part of the stage, the library view the right part (--lvw) */
-/* the button column stands at the far left of the stage (#lvtools, --lvtw wide) in every layout, so the crop and the
-   main image touch; the main canvas starts right of it */
-#stage { --lvtw: 0px; }
+/* side by side: the main image keeps the left part of the stage, the library view the right part (--lvw); the
+   library view is [crop | button column #lvtools | explanation column], so the crop and the main image touch
+   (only the divider between). The image-control bar #ltools (--lbw wide) stands at the far left of the stage. */
+#stage { --lbw: 38px; --lvtw: 0px; }
 #stage.lvon { --lvtw: 38px; }
-#stage.lvon #vcanvas { left: var(--lvtw); width: calc(100% - var(--lvtw)); }
-#stage.lvon #tl { left: calc(var(--lvtw) + 10px); max-width: calc(100% - var(--lvtw) - 20px); }
-#stage.lvsplit #vcanvas { width: calc(100% - var(--lvw, 55%) - var(--lvtw)); }   /* a canvas ignores right with width auto */
-#stage.lvpanel #libview { left: var(--lvtw); }
+#stage #vcanvas { left: var(--lbw); width: calc(100% - var(--lbw)); }
+#tl { left: calc(var(--lbw) + 10px); max-width: calc(100% - var(--lbw) - 20px); }
+#stage.lvsplit #vcanvas { width: calc(100% - var(--lvw, 55%) - var(--lbw)); }   /* a canvas ignores right with width auto */
+#stage.lvpanel #libview { left: var(--lbw); }
 #libview.split { left: auto; width: var(--lvw, 55%); border-left: 1px solid var(--edge); }
 #libview.split .lvh { flex-wrap: wrap; white-space: normal; row-gap: 3px; }
 #libview .lvdiv { display: none; }
@@ -339,17 +341,18 @@ html.ui-compact #settings details.fold > summary { margin: 8px 0 3px; font-size:
 #libview .lvh .lvi > * { flex: 0 0 auto; }
 #libview .lvh .lvi b { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
 #libview .lvb { display: flex; min-height: 0; min-width: 0; }
-#libview.onimg .lvb { position: absolute; top: 70px; right: 8px; bottom: 8px; display: flex; justify-content: flex-end; align-items: flex-start; gap: 6px; pointer-events: none; }
-/* the button column: icons (with short labels when the window has room); a second grid column on a very short window */
-#lvtools { display: none; position: absolute; left: 0; top: 0; bottom: 0; width: var(--lvtw); z-index: 8; box-sizing: border-box; flex-direction: column; gap: 3px; padding: 4px; background: rgba(33,34,37,.96); border-right: 1px solid var(--edge); min-height: 0; overflow: hidden; }
-#stage.lvon #lvtools { display: flex; }
-  min-height: 0; max-height: 100%; overflow: hidden; position: relative; z-index: 8; pointer-events: auto; }
-#lvtools button { display: flex; align-items: center; justify-content: center; gap: 6px; width: 30px; height: 26px; padding: 0; font-size: 11px; white-space: nowrap; }
-#lvtools button.dis { opacity: .45; cursor: default; }
-#lvtools button:focus-visible, #libview .lvh button:focus-visible { outline: 2px solid var(--sel); outline-offset: 1px; }
-#lvtools svg { flex: none; stroke: currentColor; fill: none; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
-#lvtools .lb { display: none; }
-#lvtools .gsep { flex: none; width: 100%; height: 1px; margin: 2px 0; background: var(--edge); }
+#libview.onimg .lvb { position: absolute; top: 70px; left: calc(var(--lbw) + 8px); right: 8px; bottom: 8px; display: flex; justify-content: flex-end; align-items: flex-start; gap: 6px; pointer-events: none; }
+/* the button columns (#lvtools: library view, right of the crop; #ltools: main image, far left of the stage): icons
+   (with short labels when the window has room); the library column is a second grid column on a very short window */
+#lvtools { display: flex; flex: none; width: var(--lvtw); z-index: 8; box-sizing: border-box; flex-direction: column; gap: 3px; padding: 4px; background: rgba(33,34,37,.96); border-left: 1px solid var(--edge); min-height: 0; overflow: hidden; }
+#libview.onimg #lvtools { pointer-events: auto; border: 1px solid var(--edge); border-radius: 4px; max-height: 100%; }
+#ltools { position: absolute; left: 0; top: 0; bottom: 0; width: var(--lbw); z-index: 8; box-sizing: border-box; display: flex; flex-direction: column; gap: 3px; padding: 4px; background: rgba(33,34,37,.96); border-right: 1px solid var(--edge); min-height: 0; overflow: hidden; }
+#lvtools button, #ltools button { display: flex; align-items: center; justify-content: center; gap: 6px; width: 30px; height: 26px; padding: 0; font-size: 11px; white-space: nowrap; }
+#lvtools button.dis, #ltools button.dis { opacity: .45; cursor: default; }
+#lvtools button:focus-visible, #ltools button:focus-visible, #libview .lvh button:focus-visible { outline: 2px solid var(--sel); outline-offset: 1px; }
+#lvtools svg, #ltools svg { flex: none; stroke: currentColor; fill: none; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+#lvtools .lb, #ltools .lb { display: none; }
+#lvtools .gsep, #ltools .gsep { flex: none; width: 100%; height: 1px; margin: 2px 0; background: var(--edge); }
 @media (min-width: 700px) and (min-height: 640px) {
   #stage.lvpanel { --lvtw: 124px; }
   #stage.lvpanel #lvtools button { width: 108px; justify-content: flex-start; padding: 0 8px; }
@@ -358,7 +361,7 @@ html.ui-compact #settings details.fold > summary { margin: 8px 0 3px; font-size:
 @media (max-height: 470px) {
   #stage.lvon { --lvtw: 72px; }
   #stage.lvon #lvtools { display: grid; grid-template-columns: repeat(2, 30px); align-content: start; }
-  #lvtools .gsep { grid-column: 1 / -1; }
+  #lvtools .gsep, #ltools .gsep { grid-column: 1 / -1; }
 }
 /* help popup of the library view buttons (tipShow) */
 #tip { white-space: pre-line; position: fixed; left: 0; top: 0; z-index: 1000; max-width: 300px; padding: 5px 8px; background: #18191c; color: var(--text); border: 1px solid var(--edge);
@@ -371,7 +374,7 @@ html.ui-compact #settings details.fold > summary { margin: 8px 0 3px; font-size:
 #libview .lvmsg { position: absolute; left: 12px; top: 10px; right: 12px; color: var(--dim); pointer-events: none; }
 #libview .lvmsg.bad { color: #111; background: var(--mid); padding: 4px 8px; border-radius: 3px; font-weight: 600; right: auto; max-width: calc(100% - 24px); }
 #libview .lvs { flex: 0 0 290px; width: 290px; overflow: hidden; padding: 6px 10px; border-left: 1px solid var(--edge); background: var(--panel); font-size: 11px; line-height: 1.3; }
-#libview.onimg .lvs { pointer-events: auto; border: 1px solid var(--edge); border-radius: 4px; background: rgba(43,44,48,.92); max-height: 100%; }
+#libview.onimg .lvs { flex-shrink: 1; min-width: 0; pointer-events: auto; border: 1px solid var(--edge); border-radius: 4px; background: rgba(43,44,48,.92); max-height: 100%; }
 #libview .lvs h4 { margin: 6px 0 2px; }
 #libview .lvs > h4:first-child { margin-top: 0; }
 #libview .lvs table { border-collapse: collapse; width: 100%; }
@@ -384,7 +387,7 @@ html.ui-compact #settings details.fold > summary { margin: 8px 0 3px; font-size:
 #libview .lvs .ramp { display: inline-block; width: 90px; height: 8px; border-radius: 2px; vertical-align: 0; margin: 0 4px; }
 #libview .lvs .ro { color: #cfd9ea; height: calc(6 * 1.3em); overflow: hidden; }   /* six lines reserved (x/y, Defocus, Grids, Tile, Rejected, Noise block): the box never changes size, so the column never refits while the pointer moves */
 #libview .lvs .ro > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#libview .lvh button.on, #lvtools button.on { background: #2f6fd6; border-color: #6f9fe8; color: #fff; }
+#libview .lvh button.on, #lvtools button.on, #ltools button.on { background: #2f6fd6; border-color: #6f9fe8; color: #fff; }
 #libview .lvs .gmean { border-top: 1px solid var(--edge); color: #fff; }
 #libview .lvs .gc { cursor: pointer; }
 #libview .lvs td.gc { padding: 0 4px; }
@@ -488,10 +491,10 @@ html.ui-compact #pinfo { padding: 4px 8px; }
     <span class="sep"></span>
     <button id="t-scores" title="Show / hide the focus bands (H). Hide them to rate blind."><span data-uw="Bands">Scores</span></button>
     <button id="t-fmap" title="Focus map (G): the sharpness library's p of every 512 px chunk of the whole frame, over the image (red soft, green sharp; white frame: the sharpest chunk). Computed on demand, display only; it shows where the frame is sharp, so leave it off while rating blind.">Focus map</button>
-    <span class="sep"></span>
+    <span class="sep noview"></span>
     <span class="seg"><span class="lbl">Rating</span><button id="t-mbox" data-uwt="Rating: AF box (M): is the subject sharp inside the camera's AF box? (the shipped rating)" title="AF-box mode (M): is the subject sharp inside the camera's AF box? (the shipped rating)">AF box</button><button id="t-msub" data-uwt="Rating: Subject (M): all of the subject, wherever the AF box is, without the tiles something else crosses (catches frames the AF box lags behind)" title="Subject mode (M): all of the subject, wherever the AF box is, without the tiles something else crosses (catches frames the AF box lags behind)">Subject</button></span>
-    <span class="sep"></span>
-    <span class="sep"></span>
+    <span class="sep noview"></span>
+    <span class="sep noview"></span>
     <button id="t-trk" title="Track (T): select a subject and follow it through the burst. Shift+T clears the selection.">Track</button>
     <button id="t-lv" class="vonly" title="Library view (V): what the C++ sharpness library analysed in the AF box">Library</button>
     <button id="t-bs" title="Blur scale (R): the blur-scale panel of the frame">Blur scale</button>
@@ -523,7 +526,7 @@ html.ui-compact #pinfo { padding: 4px 8px; }
 </div>
 
 <div id="viewer">
-  <div id="stage"><canvas id="vcanvas"></canvas><div id="tl"><div id="hud"></div><div id="vexif" class="exif"></div></div><div id="libview"></div><div id="lvtools"></div></div>
+  <div id="stage"><canvas id="vcanvas"></canvas><div id="tl"><div id="hud"></div><div id="vexif" class="exif"></div></div><div id="libview"></div><div id="ltools" role="toolbar" aria-label="Main image controls"><button id="lt-trk" data-tipt="Track" data-tip="Track: select a subject and follow it through the burst (on while selecting or tracked). Press again to cancel the selection." aria-label="Track" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="2.5" y="3.5" width="11" height="9" rx="1" stroke-dasharray="2 2"/><circle cx="8" cy="8" r="1.5"/></svg></button><button id="lt-clr" data-tipt="Clear tracking" data-tip="Clear tracking: drop the selected subject of the burst (the burst goes back to the rating mode)" aria-label="Clear tracking"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="2.5" y="3.5" width="11" height="9" rx="1" stroke-dasharray="2 2"/><path d="M6 6l4 4M10 6l-4 4"/></svg></button><span class="gsep"></span><button id="lt-ft" data-tipt="Follow target" data-tip="Follow target: what the zoomed view stays centred on, the AF box, the subject or the tracked box. Each press moves to the next target on this frame and re-zooms onto it." aria-label="Follow target" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="3.5"/><path d="M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3"/></svg></button><span class="gsep"></span><button id="lt-mbox" data-tipt="Rating: AF box" data-tip="Rating mode, AF box: is the subject sharp inside the camera's AF box? (the shipped rating)" aria-label="Rating: AF box" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="3" y="4" width="10" height="8" rx="1"/></svg></button><button id="lt-msub" data-tipt="Rating: Subject" data-tip="Rating mode, Subject: all of the subject, wherever the AF box is, without the tiles something else crosses" aria-label="Rating: Subject" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.4"/><path d="M3 14c0-3 2.2-4.6 5-4.6s5 1.6 5 4.6"/></svg></button><span class="gsep"></span><button id="lt-fit" data-tipt="Fit" data-tip="Fit: fit the whole frame to the image area" aria-label="Fit"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></button><button id="lt-fmap" data-tipt="Focus map" data-tip="Focus map: the sharpness library's p of every 512 px chunk of the whole frame, over the image (red soft, green sharp). Computed on demand, display only; leave it off while rating blind." aria-label="Focus map" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="2.5" y="2.5" width="5" height="5"/><rect x="8.5" y="2.5" width="5" height="5"/><rect x="2.5" y="8.5" width="5" height="5"/><rect x="8.5" y="8.5" width="5" height="5"/></svg></button><button id="lt-scores" data-tipt="Bands" data-tip="Bands: show or hide the focus bands. Hide them to rate blind." aria-label="Bands" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 13V9M8 13V4M13 13V7"/></svg></button></div></div>
   <div id="afpanel"></div>
   <button id="infobtn" title="AF panel (I): the panel with the autofocus data of the frame">Info</button>
   <div id="strip"><div id="strack"></div></div>
@@ -854,7 +857,7 @@ function projectBurst(b) {
 }
 function projectAll() { for (const f of S.frames.values()) projectFrame(f); for (const b of S.bursts.values()) projectBurst(b); }
 function modeUI() {
-  for (const m of ['box', 'sub']) $('#t-m' + m).classList.toggle('on', S.rmode === m);
+  for (const m of ['box', 'sub']) for (const id of ['#t-m', '#lt-m']) $(id + m).classList.toggle('on', S.rmode === m);
 }
 function setRating(m) {
   if (m) { S.rmode = m; store.set('rmode', m); V.ft = ''; store.set('ftarget', ''); }
@@ -3866,7 +3869,7 @@ function lvRender() {
   if (lvLayout() && S.mode === 'view') lvRelaid();
   if (!show) return;
   if (!LV.built) {
-    el.innerHTML = '<div class="lvdiv" title="Drag to resize"></div><div class="lvhelp"></div><div class="lvh"></div><div class="lvb"><div class="lvc"><canvas></canvas><div class="lvmsg"></div></div><div class="lvs"></div></div>';
+    el.innerHTML = '<div class="lvdiv" title="Drag to resize"></div><div class="lvhelp"></div><div class="lvh"></div><div class="lvb"><div class="lvc"><canvas></canvas><div class="lvmsg"></div></div><div id="lvtools" role="toolbar" aria-label="Library view tools"></div><div class="lvs"></div></div>';
     LV.built = true;
   }
   const d = LV.data;
@@ -4193,7 +4196,7 @@ function lvFitSide() {
 function lvLayout() {
   const st = $('#stage'), split = lvShown() && LV.mode === 'side';
   const on = lvShown(), panel = on && LV.mode === 'panel';
-  st.style.setProperty('--lvw', `min(100%, clamp(360px, ${(100 * LV.w).toFixed(1)}%, calc(100% - 240px - var(--lvtw))))`);   // never wider than the stage (a narrow window)
+  st.style.setProperty('--lvw', `min(100%, clamp(400px, ${(100 * LV.w).toFixed(1)}%, calc(100% - 240px - var(--lbw))))`);   // never wider than the stage (a narrow window)
   const same = st.classList.contains('lvsplit') === split && st.classList.contains('lvon') === on && st.classList.contains('lvpanel') === panel;
   st.classList.toggle('lvsplit', split); st.classList.toggle('lvon', on); st.classList.toggle('lvpanel', panel);
   return !same;
@@ -4349,7 +4352,7 @@ function lvHover(e) {
 // also for buttons built later (a MutationObserver). A button without a hotkey is not listed and gets none.
 const HK = [
   ['#t-scores', 'H'], ['#t-fmap', 'G'], ['#t-mbox', 'M'], ['#t-msub', 'M'], ['#t-set', 'O'], ['#t-help', '?'],
-  ['#t-trk', 'T'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', '0'], ['#t-info', 'I'], ['#infobtn', 'I'],
+  ['#t-trk', 'T'], ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-mbox', 'M'], ['#lt-msub', 'M'], ['#lt-fit', '0'], ['#lt-fmap', 'G'], ['#lt-scores', 'H'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', '0'], ['#t-info', 'I'], ['#infobtn', 'I'],
   ['#cull-browse', 'B'], ['.rate [data-clear]', 'Delete'],
   ['[data-lv="toggle"]', 'V'], ['[data-lv="close"]', 'V'], ['[data-lv="match"]', 'Shift+V'],
   ['[data-bs="close"]', 'R'], ['[data-bs="use"]', 'Shift+R'],
@@ -4471,7 +4474,12 @@ function viewFit() { if (S.mode !== 'view') return; V.view = fitView($('#vcanvas
 function tbSync() {
   const on = (id, v) => { const b = document.getElementById(id); if (b) b.classList.toggle('on', !!v); };
   const fr = S.mode === 'view' ? curFrame() : null;
-  on('t-trk', TK.sel || (fr && taBurst(fr.burst)));
+  on('t-trk', TK.sel || (fr && taBurst(fr.burst))); on('lt-trk', TK.sel || (fr && taBurst(fr.burst)));
+  on('t-scores', S.showScores); on('lt-scores', S.showScores); on('lt-fmap', FM.on);
+  on('lt-mbox', S.rmode === 'box'); on('lt-msub', S.rmode === 'sub'); on('t-mbox', S.rmode === 'box'); on('t-msub', S.rmode === 'sub');
+  const fe = fr ? ftEff(fr) : null, ftb = document.getElementById('lt-ft');
+  if (ftb && fe) { on('lt-ft', fe.t !== 'af'); ftb.dataset.tipt = 'Follow target: ' + FT_NAME[fe.t]; }
+  for (const b of document.querySelectorAll('#ltools button[aria-pressed]')) b.setAttribute('aria-pressed', b.classList.contains('on'));
   on('t-lv', LV.on); on('t-bs', BS.on); on('t-exif', EX.level > 0); on('t-fmap', FM.on);
   on('t-info', isNarrow() ? INFO.ov : store.get('info', true));
   on('t-strip', store.get('strip', true)); on('t-fd', FS.fd);
@@ -4763,6 +4771,13 @@ function setupUI() {
   $('#t-info').onclick = e => { e.currentTarget.blur(); toggleInfo(); tbSync(); };
   $('#t-strip').onclick = e => { e.currentTarget.blur(); toggleStrip(); tbSync(); };
   $('#t-fit').onclick = e => { e.currentTarget.blur(); viewFit(); };
+  // the image controls bar: the same actions as their keys (T, Shift+T, L, M, 0, G, H)
+  const lt = (id, f) => { $('#lt-' + id).onclick = e => { e.currentTarget.blur(); f(); tbSync(); }; };
+  lt('trk', () => { if (TK.sel) tkCancel(); else tkStart(); });
+  lt('clr', () => tkClear());
+  lt('ft', () => ftCycle(1));
+  lt('mbox', () => setRating('box')); lt('msub', () => setRating('sub'));
+  lt('fit', viewFit); lt('fmap', fmToggle); lt('scores', toggleScores);
   $('#vcanvas').addEventListener('mousemove', dfHover);
   $('#t-set').onclick = e => { e.currentTarget.blur(); setOpen(); };
   setupSettings();

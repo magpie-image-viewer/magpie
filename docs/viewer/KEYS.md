@@ -111,12 +111,26 @@ While the dialog is open, every key goes to it (`cullKey`).
 
 Typing in the name field works normally, including the letter `c`. Keys are ignored while a copy is in progress, except Esc.
 
+## Image-control bar
+
+In the viewer, a vertical bar at the left edge of the image area holds these controls; each tip shows the hotkey. In the viewer they are not in the top bar.
+
+| Control | Action |
+|---|---|
+| *Track* | Same as `t` (on while the seed selection waits or the burst has a tracked subject). |
+| *Clear tracking* | Same as `T` (Shift+t). |
+| *Follow target* | Same as `l`; highlighted while the target is not the AF box. |
+| *AF box* / *Subject* | Same as `m`. |
+| *Fit* | Same as `0`. |
+| *Focus map* | Same as `g`. |
+| *Bands* | Same as `h`. |
+
 ## Toolbar
 
 | Control | Action |
 |---|---|
 | *Show* | Filter the grid and filmstrip. See [USER-GUIDE.md](USER-GUIDE.md#filters). |
-| *Rating*: *AF box* / *Subject* | The rating switch (*Rating mode* with *One term per concept* off). Same as `m`. |
+| *Rating*: *AF box* / *Subject* | The rating switch (*Rating mode* with *One term per concept* off). Same as `m`. In browse mode only; the viewer has it in the image-control bar. |
 | *Scores* | Same as `h`. |
 | *Focus map* | Same as `g`. |
 | *Settings* | Same as `o`: the overlay parts (AF box with the in-focus points, labels, subject box, rejected tiles, in-focus mark, frame line), the AF box line style and opacity, the EXIF readout, the AF panel, the filmstrip, follow (AF box or subject), the rating controls and the thumbnail size. See [USER-GUIDE.md](USER-GUIDE.md#settings). |
