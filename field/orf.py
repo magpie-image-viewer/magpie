@@ -13,14 +13,14 @@ gives the pipeline an equivalent:
 
 Image source (MAGPIE_ORF_SOURCE):
   raw      (default) the RAW is developed with rawpy (optional; LibRaw) into the full sensor crop
-           (4608 x 3456 on the E-M5 Mark II) and encoded as a JPEG (quality 93, 4:4:4) so that every
+           (the maker notes' crop size, else the raw size of the file) and encoded as a JPEG (quality 93, 4:4:4) so that every
            consumer of the "full-size JPEG" (tjdec crops, focusmap, libview, the page) runs unchanged.
            Develop rule, fixed and deterministic: camera white balance, sRGB output, 8 bit, gamma
            2.222/4.5 (sRGB), no auto brightness (bright 1.0), demosaic AHD, no denoise, no extra
            sharpening, LibRaw default highlight clipping, no rotation (Orientation stays a tag).
            Without rawpy this falls back to 'preview' (source_used() says so; the viewer logs it).
-  preview  the camera JPEG embedded in the maker notes (3200 x 2400 on the E-M5 Mark II): cheap, but
-           it is the camera's processed picture at 0.69 of the linear resolution.
+  preview  the camera JPEG embedded in the maker notes: cheap, but it is the camera's processed picture at a
+           lower linear resolution than the RAW (0.69 on the E-M5 Mark II).
 
 The developed JPEG is kept in the folder MAGPIE_ORF_CACHE (the viewer sets it to <state>/orf) so that no
 frame is developed twice across processes; without it a small in-process cache holds the last frames.
@@ -191,7 +191,7 @@ def read(path):
             v = struct.unpack(mt.bo + 'I', fi[0x305][2][:4])[0]      # numerator of the rational: millimetres
             if v not in (0, 0xffffffff):
                 e['FocusDistanceMM'] = float(v)
-        _af_keys(e, af_used)
+        _af_keys(e, af_used, path)
     return e
 
 
@@ -206,12 +206,39 @@ def _raw_entry(t, exif_off, tag):
     raise NotOrf('tag %#x missing' % tag)
 
 
-def crop_size(e):
-    """(width, height) of the picture the camera keeps: the crop of the maker notes, else the raw size"""
-    return (e.get('CropWidth') or e.get('RawImageWidth') or 4608, e.get('CropHeight') or e.get('RawImageHeight') or 3456)
+def _preview_size(path, e):
+    """(width, height) from the start-of-frame marker of the embedded preview JPEG, or None"""
+    start, n = e.get('PreviewImageStart'), e.get('PreviewImageLength')
+    if not start or not n or not path:
+        return None
+    try:
+        with open(path, 'rb') as f:
+            f.seek(start)
+            b = f.read(min(int(n), 65536))
+    except OSError:
+        return None
+    i = 2
+    while b[:2] == b'\xff\xd8' and i + 9 <= len(b):
+        if b[i] != 0xff:
+            return None
+        m = b[i + 1]
+        if 0xc0 <= m <= 0xcf and m not in (0xc4, 0xc8, 0xcc):
+            h, w = struct.unpack('>HH', b[i + 5:i + 9])
+            return (w, h) if w and h else None
+        i += 2 + struct.unpack('>H', b[i + 2:i + 4])[0]
+    return None
 
 
-def _boxes_frac(e, af_used):
+def crop_size(e, path=None):
+    """(width, height) of the picture the camera keeps: the crop of the maker notes, else the raw size of the
+    file, else the size of the embedded preview (read from `path`); None when the file gives none of them"""
+    w, h = e.get('CropWidth') or e.get('RawImageWidth'), e.get('CropHeight') or e.get('RawImageHeight')
+    if w and h:
+        return int(w), int(h)
+    return _preview_size(path, e)
+
+
+def _boxes_frac(e, af_used, size):
     """AF boxes as fractions (x0, y0, x1, y1) of the image; [] for manual focus"""
     if not af_used:
         return []
@@ -223,7 +250,7 @@ def _boxes_frac(e, af_used):
     if not out and e.get('AFPointSelected'):
         px, py = e['AFPointSelected'][:2]
         if 0 <= px <= 1 and 0 <= py <= 1:
-            cw, ch = crop_size(e)
+            cw, ch = size
             e_aspect = cw / float(ch)
             hh = AF_BOX_FRAC / 2
             hw = hh / e_aspect
@@ -231,11 +258,18 @@ def _boxes_frac(e, af_used):
     return out
 
 
-def _af_keys(e, af_used):
+def _af_keys(e, af_used, path=None):
     """Canon-style AF keys (centre-relative positions, +y up, in AFImageWidth x AFImageHeight) so that
-    meta.af_boxes and the row builders work unchanged; the image size is the crop size when known"""
-    W, H = crop_size(e)
-    boxes = _boxes_frac(e, af_used)
+    meta.af_boxes and the row builders work unchanged; the image size is crop_size. When the file gives no
+    size the frame has no AF boxes and AFBoxesNote says why."""
+    size = crop_size(e, path)
+    if size is None:
+        e['ValidAFPoints'] = e['NumAFPoints'] = 0
+        e['AFAreaMode'] = None
+        e['AFBoxesNote'] = 'no image size in the file (maker-note crop, raw size and preview all missing)'
+        return
+    W, H = size
+    boxes = _boxes_frac(e, af_used, size)
     e['AFImageWidth'], e['AFImageHeight'] = W, H
     e['ValidAFPoints'] = len(boxes)
     e['NumAFPoints'] = len(boxes)
