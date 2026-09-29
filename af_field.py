@@ -48,7 +48,7 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from field import boxbackend, burst as B, report   # noqa: E402
 
-CACHE_V = 'f15'    # f4: frame rows carry the focus_abs features (fa_*); f5: + outline blur fa_ob, fa_obn;
+CACHE_V = 'f16'    # f4: frame rows carry the focus_abs features (fa_*); f5: + outline blur fa_ob, fa_obn;
                    # f6: + subject context (subj_box, fa_s_*, fa_z_*; NaN without the detector);
                    # f7: + bird boundary edge fit fa_s_bf25, fa_s_bfn (fa4);
                    # f8: focus_abs.noise_sigma leaves clipped 16 px blocks out (fa_sn and everything scaled by it);
@@ -60,6 +60,7 @@ CACHE_V = 'f15'    # f4: frame rows carry the focus_abs features (fa_*); f5: + o
                    # f13: the noise gate has no per-camera table (GATE_V g3): uncalibrated frames with fa_sn use the anchor threshold
                    # f14: the dark strip and the black level of a RAW frame are measured on its left-margin pixels (GATE_V g4)
                    # f15: an Olympus ORF frame's AF box is centred on AFPointSelected (AFAreas was one fixed centre box), so af_boxes and the box features change
+                   # f16: an Olympus ORF frame is developed with an exposure gain matched to its embedded preview (orf DEV_V orfdev2), so every measured feature of an ORF frame changes
 DROP = ('gdesc', 'bdesc', 'focus_pts', 'path', 'box_es_dirs')
 
 # box feature columns that burst.analyse reads and a frame without an AF box does not have: added (empty) only
