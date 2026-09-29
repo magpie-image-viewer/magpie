@@ -21,7 +21,8 @@ import json, math, os, threading, time
 
 LAMBDA_UM = 0.55
 AIRY_K = 0.42                   # Airy sigma = AIRY_K x LAMBDA_UM x N / pitch
-CAL_V = 'lf1'                   # the calibration method; an entry of another version is measured again
+CAL_V = 'lf2'                   # the calibration method; an entry of another version is measured again
+                                # (lf2: the Airy term uses the effective f-number N (1 + m) of the measured frames)
 CAL_FRAMES = 24                 # frames measured per setting
 CAL_MIN = 6                     # fewer measured frames: no floor for the setting
 CELLS_MIN = 20                  # a frame counts when its AF box holds at least this many measured cells
@@ -55,12 +56,13 @@ def key(row):
             f"{_s(row.get('PictureStyle')) or '?'} / sharpness {_s(row.get('Sharpness')) or '?'}")
 
 
-def airy_px(fnum, pitch_um):
-    """the diffraction-only floor: the Airy sigma in px (NaN without f-number or pitch)"""
-    fnum, pitch_um = _f(fnum), _f(pitch_um)
-    if not (fnum > 0 and pitch_um > 0):
+def airy_px(neff, pitch_um):
+    """the diffraction-only floor: the Airy sigma in px for the effective f-number neff = optics.n_eff(N, m)
+    (None when the magnification m is unknown: no Airy term then). NaN without a positive neff or pitch."""
+    neff, pitch_um = _f(neff), _f(pitch_um)
+    if not (neff > 0 and pitch_um > 0):
         return math.nan
-    return AIRY_K * LAMBDA_UM * fnum / pitch_um
+    return AIRY_K * LAMBDA_UM * neff / pitch_um
 
 
 def calib_path():
@@ -181,7 +183,7 @@ def _median(v):
 
 def calibrate(k, cands, mapper=map, folder=''):
     """calibrate setting k from cands, the opened folder's frames of that setting that the analysis rates sharp
-    with one AF box: [(path, box, fnum)] in name order. Frames of every folder opened so far pool into the
+    with one AF box: [(path, box, fnum, m)] in name order (m: the frame's magnification or None). Frames of every folder opened so far pool into the
     setting's samples (each frame measured once) until CAL_MIN of them are measurable; then the floor is set and
     kept (it must not move under a shown map). At most CAL_FRAMES frames are measured per setting.
     -> the entry (dict); None when the calibration is off"""
@@ -201,6 +203,7 @@ def calibrate(k, cands, mapper=map, folder=''):
         if c and c.get('state') == 'ok':
             return c
         samples = dict((c or {}).get('samples') or {})
+        neffs = dict((c or {}).get('neffs') or {})     # effective f-number of the frames whose m is known
         folders = list((c or {}).get('folders') or [])
         new = [(x, frame_id(x[0])) for x in cands]
         new = [(x, i) for x, i in new if i not in samples]
@@ -211,8 +214,12 @@ def calibrate(k, cands, mapper=map, folder=''):
         t0 = time.perf_counter()
         res = list(mapper(lambda x: measure(x[0][0], x[0][1]), pick))
         pitch = math.nan
-        for ((_, _, fn), i), (s, _, pt) in zip(pick, res):
+        from field import optics
+        for (x, i), (s, _, pt) in zip(pick, res):
             samples[i] = round(s, 4) if math.isfinite(s) and s > 0 else None
+            ne = optics.n_eff(x[2], x[3] if len(x) > 3 else None)
+            if samples[i] is not None and ne is not None and math.isfinite(ne) and ne > 0:
+                neffs[i] = round(ne, 4)
             if samples[i] is not None and math.isfinite(pt) and pt > 0:
                 pitch = pt
         fb = os.path.basename(str(folder))
@@ -223,7 +230,7 @@ def calibrate(k, cands, mapper=map, folder=''):
         if not math.isfinite(pitch):
             pitch = _f((c or {}).get('pitch_um'))
         ent = dict(v=CAL_V, n=len(ok), tried=len(samples), folders=folders, fnum=fnum,
-                   pitch_um=None if not math.isfinite(pitch) else round(pitch, 4), samples=samples,
+                   pitch_um=None if not math.isfinite(pitch) else round(pitch, 4), samples=samples, neffs=neffs,
                    date=time.strftime('%Y-%m-%d %H:%M:%S'), ms=round(1e3 * (time.perf_counter() - t0), 1))
         if len(ok) < CAL_MIN:
             ent.update(state='failed', why=f'{len(ok)} measurable in-focus frames so far ({len(samples)} measured of '
@@ -232,7 +239,8 @@ def calibrate(k, cands, mapper=map, folder=''):
         else:
             ss = sorted(ok)
             med = _median(ss)
-            airy = airy_px(fnum, pitch)
+            ne = [v for i, v in neffs.items() if samples.get(i) is not None]
+            airy = airy_px(_median(ne), pitch) if ne else math.nan     # no magnification known: no Airy term
             fl = max(med, airy) if math.isfinite(airy) else med
             ent.update(state='ok', floor_px=round(fl, 4), median_px=round(med, 4),
                        airy_px=None if not math.isfinite(airy) else round(airy, 4),

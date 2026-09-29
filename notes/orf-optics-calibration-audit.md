@@ -38,7 +38,7 @@ runtime that is expressed in pixels or micrometres, and says whether it depends 
 - `orf.AF_BOX_FRAC` 0.06: the AF box side of an Olympus `AFPointSelected` frame, as a fraction of the image
   height. The file gives no area size. No AF frame was available to check it.
 - `burst.COC` 0.03: no longer used (replaced by `optics.coc_mm`); left in place for reference.
-- `lensfloor` floor-group `airy_px`: uses the plain f-number, because a floor group mixes distances and has no
+- `lensfloor` floor-group `airy_px`: (fixed, CAL_V lf2) now uses the median effective f-number N (1 + m) of the measured frames; it was the plain f-number, because a floor group mixes distances and has no
   single magnification. At high magnification the floor is underestimated. The group floor is measured, so this
   only affects the diffraction lower bound.
 

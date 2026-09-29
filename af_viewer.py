@@ -2893,7 +2893,7 @@ class H(BaseHTTPRequestHandler):
             row = STORE.cache.get(sig(pth)) or {}
             b = parse_box(row.get('mbox') or '') or parse_box(f.get('af_boxes') or '')
             if b:
-                cands.append((pth, b, f.get('fnum')))
+                cands.append((pth, b, f.get('fnum'), optics.magnification(dict(row, **f))['m']))
         if st.get('state') == 'running' and len(cands) < lensfloor.CAL_MIN:
             return None, 'no Lens Floor for this setting yet: the analysis pass is still running'
         with ThreadPoolExecutor(4) as ex:
