@@ -113,6 +113,7 @@ html.inview #t-trk, html.inview #t-fit, html.inview #t-fmap, html.inview #t-scor
 .cell.sel { background: var(--sel); border-color: #8fb6ff; }
 .cell .im { position: relative; width: 100%; aspect-ratio: 3 / 2; background: #151515; overflow: hidden; border-bottom: 3px solid var(--nodata); }
 .cell img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.cell .ov { position: absolute; }
 .cell .box { position: absolute; border: 1.5px solid #fff; pointer-events: none; opacity: var(--afa, .6); }
 .afdash .cell .box { border-style: dashed; }
 .cell .pt { position: absolute; border: 1px solid #fff; pointer-events: none; opacity: .85; }
@@ -179,8 +180,9 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #viewer.noinfo #strip { grid-column: 1 / 3; }
 #strack { position: absolute; left: 0; top: 0; height: 100%; width: 0; will-change: transform; }
 .si { position: absolute; top: 16px; width: 120px; height: 114px; cursor: pointer; }
-.si img { display: block; width: 120px; height: 80px; object-fit: cover; background: #222; border-radius: 2px; }
-.si.cur img { outline: 3px solid var(--sel); outline-offset: -1px; }
+.si .ti { position: relative; width: 120px; height: 80px; overflow: hidden; background: #222; border-radius: 2px; }
+.si img { display: block; width: 120px; height: 80px; object-fit: cover; }
+.si.cur .ti { outline: 3px solid var(--sel); outline-offset: -1px; }
 .si.cur .sb { background-color: rgba(47,111,214,.35); }
 .si .so { position: absolute; left: 0; top: 0; width: 120px; height: 80px; pointer-events: none; }
 .si .st { position: absolute; left: 3px; top: 0; font-size: 14px; color: var(--mid); text-shadow: 0 0 3px #000; }
@@ -827,6 +829,20 @@ function rot(fr) {
   const o = (fr && fr.Orientation) || '';
   return /90 CW/.test(o) ? 90 : /270 CW/.test(o) ? 270 : /180/.test(o) ? 180 : 0;
 }
+// Thumbnails (/api/thumb) come unrotated, so a vertical frame is turned by rot(fr) here: the image is pre-sized so
+// that its rotated footprint fits inside a 3:2 cell (contain), centred; wf/hf are that footprint as fractions of the
+// cell, for the overlay wrapper. Style strings are in percent of the cell, so they hold at any cell size.
+const CELL_AR = 3 / 2;
+function thumbRot(fr) {
+  const r = rot(fr), ar = fr && fr.img_w > 0 && fr.img_h > 0 ? fr.img_w / fr.img_h : CELL_AR;
+  if (!r) return { r, wf: 1, hf: 1, img: '' };
+  if (r === 180) return { r, wf: 1, hf: 1, img: 'transform:rotate(180deg)' };
+  const w = Math.min(1 / CELL_AR, ar);            // pre-rotation image width as a fraction of the cell width
+  const h = w / ar * CELL_AR;                     // and its height as a fraction of the cell height
+  return { r, wf: w / ar, hf: w * CELL_AR,
+    img: `position:absolute;left:50%;top:50%;width:${(100 * w).toFixed(3)}%;height:${(100 * h).toFixed(3)}%;` +
+      `transform:translate(-50%,-50%) rotate(${r}deg)` };
+}
 function starOf(fr) {
   if (!fr || !scoresOn() || !(fr.n_ranked >= 2) || !fin(fr.rank)) return '';
   return fr.rank === 1 ? '★' : fr.rank <= 3 ? '☆' : '';
@@ -1440,7 +1456,7 @@ function cellHTML(fr, k) {
     const q = rotBox(b, W, H, r), dw = r % 180 ? H : W, dh = r % 180 ? W : H;
     return `<div class="${cls}" style="left:${100 * q[0] / dw}%;top:${100 * q[1] / dh}%;width:${100 * (q[2] - q[0]) / dw}%;height:${100 * (q[3] - q[1]) / dh}%;border-color:${col}"></div>`;
   };
-  const { box, pts } = boxesOf(f);
+  const { box, pts } = boxesOf(f), tr = thumbRot(f);
   const col = sc && f.band ? VCOL[f.band] : '#ffffff';
   if (S.ov.box && box) over += place(box, 'box', col);
   if (S.ov.box) for (const p of pts) over += place(p, 'pt', '#ffffff');
@@ -1451,7 +1467,8 @@ function cellHTML(fr, k) {
   const cp = copiedTo(f.file) ? `<div class="cp" title="copied to ${esc(copiedTo(f.file))}">C</div>` : '';
   const bcol = sc && f.band ? VCOL[f.band] : '#4a4b50';
   return `<div class="cell" data-k="${k}" data-f="${esc(f.file)}" title="${esc(f.file)}"><div class="im" style="border-bottom-color:${bcol}">` +
-    `<img loading="lazy" decoding="async" src="${url('thumb', f.file)}" alt="">${over}${badge}${star}${fz}${ur}${cp}</div>` +
+    `<img loading="lazy" decoding="async"${tr.img ? ` style="${tr.img}"` : ''} src="${url('thumb', f.file)}" alt="">` +
+    (over && r % 180 ? `<div class="ov" style="left:${50 * (1 - tr.wf)}%;width:${100 * tr.wf}%;top:${50 * (1 - tr.hf)}%;height:${100 * tr.hf}%">${over}</div>` : over) + `${badge}${star}${fz}${ur}${cp}</div>` +
     `<div class="name">${esc(f.file)}</div></div>`;
 }
 function renderGrid() { patchGrid(null); $('#grid').scrollTop = 0; }
@@ -2708,11 +2725,14 @@ function fillStripItem(e, k) {
   e.querySelector('.so').innerHTML = so;
   e.querySelector('.rest').innerHTML = rest;
   e.title = tip;
+  const im = e.querySelector('img'), f0 = S.view[k], t = thumbRot(S.frames.get(f0.file) || f0).img;   // Orientation can arrive after the item was built
+  if (im.getAttribute('style') !== (t || null)) t ? im.setAttribute('style', t) : im.removeAttribute('style');
 }
 function makeStripItem(k) {
   const e = document.createElement('div');
   e.className = 'si'; e.dataset.k = k; e.style.left = FS.xs[k] + 'px';
-  e.innerHTML = `<img decoding="async" alt="" src="${url('thumb', S.view[k].file)}"><div class="so"></div><div class="rest"></div>`;
+  const f0 = S.view[k], tr = thumbRot(S.frames.get(f0.file) || f0);
+  e.innerHTML = `<div class="ti"><img decoding="async" alt=""${tr.img ? ` style="${tr.img}"` : ''} src="${url('thumb', f0.file)}"></div><div class="so"></div><div class="rest"></div>`;
   return e;
 }
 function burstLabel(s) {
