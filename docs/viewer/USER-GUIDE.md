@@ -127,7 +127,8 @@ In the viewer, a narrow vertical bar of icon buttons stands at the left edge of 
 
 - *Track* (T): on while the subject selection waits for a seed, or while the burst has a tracked subject. *Clear tracking* (Shift+T) removes the tracked subject of the burst.
 - *Follow target* (L): cycles AF box, Subject and Track. It is highlighted while the target is not the AF box, and its tip names the current target.
-- *Rating mode*: the pair *AF box* and *Subject* (M).
+- *Rating mode*: the pair *AF box* and *Subject* (M). The *AF box* icon is Canon's surround symbol: a filled centre point with the eight points around it.
+- *AF box* (A), *Labels* and *Subject box*: the three overlay switches, the same as the switches of the same name in Settings; the two sync both ways. *AF box* is a bracketed rectangle, *Labels* a tag, *Subject box* a dashed rectangle around a blob. *Labels* and *Subject box* have no hotkey.
 - *Fit* (0), *Focus map* (G) and *Bands* (H).
 
 Every button shows its hotkey in the hover tip, for example `Follow target (L)`. In the viewer these controls are not in the top bar. In browse mode (the grid) the top bar keeps *Bands*, *Focus map*, the *Rating* group and *Track*. The library view's own buttons stand right of its crop and are separate.

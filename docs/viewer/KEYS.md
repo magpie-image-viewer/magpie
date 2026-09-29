@@ -121,6 +121,8 @@ In the viewer, a vertical bar at the left edge of the image area holds these con
 | *Clear tracking* | Same as `T` (Shift+t). |
 | *Follow target* | Same as `l`; highlighted while the target is not the AF box. |
 | *AF box* / *Subject* | Same as `m`. |
+| *AF box* (overlay) | Same as `a`. Same switch as *AF box* in Settings. |
+| *Labels*, *Subject box* | No key; same switches as in Settings. |
 | *Fit* | Same as `0`. |
 | *Focus map* | Same as `g`. |
 | *Bands* | Same as `h`. |
