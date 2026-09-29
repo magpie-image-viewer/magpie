@@ -2478,6 +2478,14 @@ class H(BaseHTTPRequestHandler):
             if u.path in ('/', '/index.html'):
                 return self.send(200, open(os.path.join(STATIC, 'index.html'), 'rb').read(),
                                  'text/html; charset=utf-8', 'no-cache')
+            if u.path.startswith('/icons/'):
+                # only files that sit directly in viewer/icons/ (the name may not contain a path separator)
+                name = u.path[len('/icons/'):]
+                fp = os.path.join(STATIC, 'icons', name)
+                if not name or '/' in name or '\\' in name or name.startswith('.') or not name.endswith('.png') \
+                        or not os.path.isfile(fp):
+                    return self.send(404, b'not found', 'text/plain')
+                return self.send(200, open(fp, 'rb').read(), 'image/png', 'public, max-age=86400')
             if u.path == '/api/tree':
                 top = want = None
                 if q.get('d'):
