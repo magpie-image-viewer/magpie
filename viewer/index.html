@@ -428,19 +428,25 @@ html.ui-compact #settings details.fold > summary { margin: 8px 0 3px; font-size:
 #libview .lvs .lbar.big i { inset: 2px 0; }
 #libview .lvs .lvsub, #libview .lvs .lgb { display: flex; justify-content: space-between; color: var(--dim); font-size: 10px; }
 #libview .lvs .lvsub { margin-bottom: 4px; }
-#libview .lvs .lg2 { display: grid; grid-template-columns: 84px 44px 1fr 62px; gap: 0 5px; align-items: end; margin-top: 6px; }
-#libview .lvs .lg2 h4 { margin: 0; grid-column: 1 / 3; }
-#libview .lvs .lg2 .lgb { grid-column: 3; }
-#libview .lvs .lr { display: grid; grid-template-columns: 84px 44px 1fr 62px; gap: 5px; align-items: center; min-height: 15px; }
+#libview .lvs .lgb2 { display: flex; justify-content: flex-end; gap: 22px; padding-right: 66px; color: var(--dim); font-size: 10px; margin-top: 4px; }
+#libview .lvs .lvc { margin-top: 5px; padding: 3px 6px 4px; border: 1px solid var(--edge); border-left: 3px solid var(--edge); border-radius: 4px; }
+#libview .lvs .lvc .lr { opacity: .55; }
+#libview .lvs .lvc.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
+#libview .lvs .lvc.on .lr { opacity: 1; }
+#libview .lvs .lch { display: flex; align-items: center; gap: 3px; margin-bottom: 2px; min-height: 18px; }
+#libview .lvs .lch .sw { width: 8px; height: 8px; border-radius: 2px; background: var(--c); flex: none; margin-right: 2px; }
+#libview .lvs .lch .lct { font-weight: 600; color: var(--dim); font-size: 11px; }
+#libview .lvs .lvc .lcn { font-size: 11px; }
+#libview .lvs .lr { display: grid; grid-template-columns: 86px 44px 1fr 62px; gap: 5px; align-items: center; min-height: 15px; }
 #libview .lvs .lr.fl { cursor: pointer; }
 #libview .lvs .lr.fl:hover { background: #26282c; }
 #libview .lvs .lr .ln { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #d6dae0; }
 #libview .lvs .lr .lval { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; color: #fff; white-space: nowrap; }
 #libview .lvs .lr .lw { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.92em; }
-#libview .lvs .lvchips { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin: 5px 0 2px; }
 #libview .lvs .lvchip { padding: 0 7px; height: 18px; font-size: 11px; border-radius: 9px; border: 1px solid var(--edge); background: transparent; color: var(--dim); cursor: pointer; }
+#libview .lvs .lvc.on .lvchip.on { background: var(--c); border-color: var(--c); color: #fff; }
 #libview .lvs .lvchip.on { background: #2f6fd6; border-color: #2f6fd6; color: #fff; }
-#libview .lvs .lvchips .gsep { width: 1px; height: 14px; background: var(--edge); margin: 0 3px; }
+#libview .lvs .lvdec { margin-left: auto; display: inline-flex; gap: 2px; flex: none; }
 #libview .lvs .lvdet { margin-top: 8px; border-top: 1px solid var(--edge); padding-top: 4px; }
 #libview .lvs .lvdet > summary { cursor: pointer; color: var(--dim); font-weight: 600; }
 #libview .lvs .lvdet[open] > summary { color: #fff; margin-bottom: 4px; }
@@ -3942,7 +3948,7 @@ const LV_ICON = {
   help: '<circle cx="8" cy="8" r="6"/><path d="M6.2 6.4a1.9 1.9 0 1 1 2.7 1.7c-.6.3-.9.7-.9 1.4"/><path d="M8 11.6v.2"/>',
 };
 function lvTools() {
-  // the layer switches and JPEG / RAW are the chips at the top of the explanation column (lvChips)
+  // the layer switches are the chips in the readout cards, JPEG / RAW sits by the verdict (lvCard, lvDecode)
   return [
     { id: 'gate:c', name: 'Fine', tip: 'Show the tiles and edges of the fine-detail steepness es_c (the gate that keeps small, coherent detail)', icon: LV_ICON.fine, on: () => LV.gate === 'c' },
     { id: 'gate:n', name: 'Outline', tip: 'Show the tiles and edges of the outline steepness es_n (the coarse gate that keeps major outlines)', icon: LV_ICON.outline, on: () => LV.gate === 'n' },
@@ -4200,7 +4206,7 @@ function lvFeatLayers(k) {
   if (/^es_n/.test(k)) return [['tiles'], 'n'];
   if (/^ob_/.test(k)) return [['points']];
   if (/^noise_/.test(k)) return [['grain', 'blocks']];
-  if (/^(hf|hp)_/.test(k)) return [['band']];
+  if (/^hf_/.test(k)) return [['band']];   // hp_n (high-pass) has no layer
   if (/^(tx|p_tex)/.test(k)) return [['tex']];
   return null;
 }
@@ -4258,28 +4264,33 @@ const LV_RG = ['sharp', 'fair', 'soft'], LV_RB = ['crisp', 'fair', 'blurred'], L
 const LV_TILEW = { dir: 1, cuts: [4, 1], words: ['enough', 'few', 'none'], cols: [VCOL.sharp, VCOL.unsure, VCOL.noedge] };
 // row: [feature, name, bad end, good end, scale (key in LV_WORDS[decode], "set:key", or an own scale), rough words, unit / jpeg-only]
 const LV_ROWS = [
-  ['Sharpness', [
+  // [card id, title, its layer chips (id, label, hover), colour on the swatch and border, note when the card has no rows, rows]
+  ['tiles', 'Fine tiles', [['tiles', 'Tiles', 'Tile steepness colours: the fine-detail and outline grids (the Fine / Outline gate picks which)']], '#2f9e44', '', [
     ['es_c50', 'Fine detail', 0.15, 0.32, 'es_c50'],
     ['es_c75', 'Fine detail, top', 0.15, 0.40, 'merged:fa_tile75', LV_RG, 'jpeg'],
     ['contrast', 'Fine vs outline', -0.02, 0.05, 'contrast'],
-    ['hf_n', 'Band detail', 0, 5, 'merged:fa_hf', LV_RD, 'jpeg'],
-    ['hp_n', 'High-pass detail', -1, 5, null, LV_RD]]],
-  ['Edges', [
+    ['tiles_c', 'Fine tiles', 0, 20, LV_TILEW]]],
+  ['edges', 'Outline edges', [['edges', 'Edges', 'Candidate edge pixels and the ones selected into their tile\'s top 10 %']], '#3b82f6', '', [
     ['es_n50', 'Outline edges', 0.12, 0.30, 'es_n50'],
     ['es_n75', 'Outline, top', 0.12, 0.38, null, LV_RG],
     ['es_q50', 'Ungated edges', 0.12, 0.32, null, LV_RG],
+    ['tiles_n', 'Outline tiles', 0, 20, LV_TILEW]]],
+  ['points', 'Blur points', [['points', 'Points', 'Outline-blur points, coloured by blur sigma']], '#d6409f', '', [
     ['ob_med', 'Outline blur', 4, 0.6, 'ob_med', LV_RB, 'px'],
     ['ob_q25', 'Sharpest blur', 3, 0.5, 'ob_q25', LV_RB, 'px'],
     ['ob_q75', 'Blur, 75th %', 5, 0.8, null, LV_RB, 'px'],
-    ['ob_n', 'Blur points', 0, 44, { dir: 1, cuts: [22], words: ['enough', 'too few'], cols: [VCOL.sharp, VCOL.unsure] }],
-    ['tiles_c', 'Fine tiles', 0, 20, LV_TILEW],
-    ['tiles_n', 'Outline tiles', 0, 20, LV_TILEW]]],
-  ['Noise', [
+    ['ob_n', 'Blur points', 0, 44, { dir: 1, cuts: [22], words: ['enough', 'too few'], cols: [VCOL.sharp, VCOL.unsure] }]]],
+  ['defocus', 'Defocus', [['defocus', 'Defocus', 'Defocus map, display only']], '#1f9bd1', 'A map only: the library reports no defocus number', []],
+  ['noise', 'Grain', [['grain', 'Grain', 'Noise map: expected grain at each grey level'], ['blocks', 'Blocks', 'The flat blocks that give the measured grain']], '#8b949e', '', [
     ['noise_sigma', 'Grain', 8, 1, 'noise', LV_RN],
-    ['noise_ref', 'Grain reference', 8, 1, 'noise', LV_RN]]],
-  ['Texture', [
+    ['noise_ref', 'Grain ref.', 8, 1, 'noise', LV_RN]]],
+  ['band', 'Band detail', [['band', 'Band', 'Band detail map: band-pass energy above the grain']], '#8957e5', '', [
+    ['hf_n', 'Band detail', 0, 5, 'merged:fa_hf', LV_RD, 'jpeg']]],
+  ['tex', 'Texture', [['tex', 'Texture', 'Texture map: the two texture bands above the grain']], '#14a89a', '', [
     ['tx', 'Texture', 0.2, 0.65, 'tx'],
     ['p_tex', 'Texture score', 0, 1, 'merged:fa_p']]],
+  ['other', 'Other', [], '#6e7681', '', [
+    ['hp_n', 'High-pass', -1, 5, null, LV_RD]]],
 ];
 function lvScaleOf(ws, r) {
   const [k, , bad0, good0, sc, rw, only] = r;
@@ -4334,22 +4345,26 @@ function lvVerdict(d) {
   if (sel && fin(sel.p)) { p = sel.p; th = LV_P_MERGED; src = 'Subject Score'; }
   else if (mg && fin(mg.p)) { p = mg.p; th = LV_P_MERGED; src = 'Fusion Score · ' + (mg.model === 'main' ? 'JPEG + RAW' : 'JPEG only'); }
   else if (sc && fin(sc.p)) { p = sc.p; th = [sc.thresholds.sharp, sc.thresholds.likely, sc.thresholds.unsure]; src = 'Library score · ' + (d.dec === 'raw' ? 'RAW' : 'JPEG') + ' decode' + (sc.tex_fallback ? ' · texture only' : ''); }
-  else return '<div class="dim">Scores hidden (H)</div>';
+  else return `<div class="lvv"><span class="dim">Scores hidden (H)</span>${lvDecode()}</div>`;
   const b = p >= th[0] ? 'sharp' : p >= th[1] ? 'likely' : p >= th[2] ? 'unsure' : 'soft';
   const stops = [['soft', 0, th[2]], ['unsure', th[2], th[1]], ['likely', th[1], th[0]], ['sharp', th[0], 1]]
     .map(([n, lo, hi]) => `${VCOL[n]} ${(100 * lo).toFixed(1)}% ${(100 * hi).toFixed(1)}%`).join(',');
-  return `<div class="lvv"><span class="chip" style="background:${VCOL[b]}">${esc(VNAME[b] || b)}</span><b>${lvF(p, 2)}</b><span class="dim">P(sharp) · ${esc(src)}</span></div>` +
+  return `<div class="lvv"><span class="chip" style="background:${VCOL[b]}">${esc(VNAME[b] || b)}</span><b>${lvF(p, 2)}</b><span class="dim">P(sharp)</span>${lvDecode()}</div>` +
     lvBar(`linear-gradient(90deg,${stops})`, Math.max(0, Math.min(1, p)), false, true) +
-    '<div class="lvsub"><span>soft</span><span>sharp</span></div>';
+    `<div class="lvsub"><span>soft</span><span>${esc(src)}</span><span>sharp</span></div>`;
 }
-const LV_CHIPS = [['tiles', 'Tiles', 'Tile steepness colours'], ['edges', 'Edges', 'Selected edge pixels'], ['points', 'Points', 'Outline blur points'],
-  ['defocus', 'Defocus', 'Defocus map (display only)'], ['grain', 'Grain', 'Noise map'], ['blocks', 'Blocks', 'Flat blocks that give the noise'],
-  ['band', 'Band', 'Band detail map'], ['tex', 'Texture', 'Texture map']];
-function lvChips() {
-  const chip = (id, on, name, tip) => `<button class="lvchip${on ? ' on' : ''}" data-lv="${id}" data-tipt="${esc(name)}" data-tip="${esc(tip)}" aria-pressed="${on}">${esc(name)}</button>`;
-  const tb = LV.lay.tex ? ['b2', 'b3'].map(t => `<span class="qb${LV.tb === t ? ' cur' : ''}" data-lvtb="${t}" title="${t === 'b2' ? 'Fine texture band' : 'Coarse texture band'}">${t}</span>`).join('') : '';
-  return '<div class="lvchips">' + LV_CHIPS.map(([k, n, t]) => chip('lay:' + k, !!LV.lay[k], n, t)).join('') + tb +
-    '<span class="gsep"></span>' + chip('dec:jpeg', LV.dec === 'jpeg', 'JPEG', 'Measure the camera JPEG') + chip('dec:raw', LV.dec === 'raw', 'RAW', 'Measure the RAW data (CR3)') + '</div>';
+const lvChipBtn = (id, on, name, tip) => `<button class="lvchip${on ? ' on' : ''}" data-lv="${id}" data-tipt="${esc(name)}" data-tip="${esc(tip)}" aria-pressed="${on}">${esc(name)}</button>`;
+function lvDecode() {
+  return '<span class="lvdec">' + lvChipBtn('dec:jpeg', LV.dec === 'jpeg', 'JPEG', 'Measure the camera JPEG') + lvChipBtn('dec:raw', LV.dec === 'raw', 'RAW', 'Measure the RAW data (CR3)') + '</span>';
+}
+// one card per layer: the header holds the layer's chip(s), the rows are the numbers that layer draws; lit while its chip is on
+function lvCard(d, ws, tips, [id, title, chips, col, note, rows]) {
+  const body = rows.map(r => lvRow(d, ws, r, tips)).join('');
+  if (!body && !note) return '';
+  const on = chips.some(c => LV.lay[c[0]]);
+  const tb = id === 'tex' && LV.lay.tex ? ['b2', 'b3'].map(t => `<span class="qb${LV.tb === t ? ' cur' : ''}" data-lvtb="${t}" title="${t === 'b2' ? 'Fine texture band' : 'Coarse texture band'}">${t}</span>`).join('') : '';
+  const head = chips.length ? chips.map(([k, n, t]) => lvChipBtn('lay:' + k, !!LV.lay[k], n, t)).join('') + tb : `<span class="lct">${esc(title)}</span>`;
+  return `<div class="lvc${on ? ' on' : ''}" style="--c:${col}"><div class="lch"><i class="sw"></i>${head}</div>${body}${!body ? `<div class="dim lcn">${esc(note)}</div>` : ''}</div>`;
 }
 function lvSide(d) {
   // without a view the message is on the panel canvas; on image (no canvas) the column says it
@@ -4361,8 +4376,7 @@ function lvSide(d) {
   const note = d.centre ? 'Frame centre: no AF box or subject' : d.points ? 'AF points: no single AF box' : d.subject ? 'Subject: ' + (SRC_NAME[d.subject.source] || d.subject.source) : '';
   if (d.fallback) h += `<div class="warn" title="${esc(d.fallback.why)}">Fallback: ${esc(lvModeName(d))}</div>`;
   else if (note) h += `<div class="dim">${esc(note)}</div>`;
-  h += lvChips();
-  h += LV_ROWS.map(([g, rows], i) => `<div class="lg2"><h4>${g}</h4>${i === 0 ? '<span class="lgb"><span>bad</span><span>good</span></span>' : ''}</div>` + rows.map(r => lvRow(d, ws, r, tips)).join('')).join('');
+  h += '<div class="lgb2"><span>bad</span><span>good</span></div>' + LV_ROWS.map(c => lvCard(d, ws, tips, c)).join('');
   h += `<details class="lvdet"${LV.det ? ' open' : ''} ontoggle="LV.det=this.open;lvFitSide()"><summary>Details</summary>${lvDetails(d)}</details>`;
   if (LV.mode !== 'img') h += '<div class="ro"></div>';
   return h;
