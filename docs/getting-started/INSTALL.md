@@ -46,7 +46,7 @@ It must print `True`.
 python3 launch.py /path/to/cr3s
 ```
 
-`launch.py` does the setup of this page for you: it finds or creates the virtual environment, installs the packages, builds the compiled parts in `field/native` and, when it finds it, sharplib, checks the subject detector, prints which backends the viewer will use, and starts the viewer on `127.0.0.1`. `--check-only` stops after the checks, `--no-detector` skips the detector, `--lan` serves the local network. [INSTALL.md section 0](../INSTALL.md#0-quick-start-launchpy) lists every option.
+`launch.py` does the setup of this page for you: it finds or creates the virtual environment, installs the packages, repairs a virtual environment whose folder was moved or renamed, builds the compiled parts in `field/native` and, when it finds them, sharplib and crxfast (the fast CR3 decoder), checks the subject detector, prints which backends the viewer will use, and starts the viewer on `127.0.0.1`. `--check-only` stops after the checks, `--no-detector` skips the detector, `--lan` serves the local network. [INSTALL.md section 0](../INSTALL.md#0-quick-start-launchpy) lists every option.
 
 Without the launcher, in the environment from section 2:
 

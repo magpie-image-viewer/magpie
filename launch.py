@@ -8,7 +8,9 @@ Each run goes through these steps. Every step can be repeated at no cost: done w
 
   1. Python environment. The launcher uses MAGPIE_PY when set. Otherwise it uses the first existing
      virtual environment of $MAGPIE_DATA/_venv_gpu, $MAGPIE_DATA/_venv_det, $MAGPIE_DATA/_venv_viewer and
-     <repo>/.venv. With none of them it creates one: $MAGPIE_DATA/_venv_viewer when MAGPIE_DATA is set,
+     <repo>/.venv. A virtual environment whose folder was moved or renamed is repaired in place (old
+     folder rewritten in bin/ shebangs, activate scripts and pyvenv.cfg; packages kept; on Windows
+     the launcher says to recreate it). With none of them it creates one: $MAGPIE_DATA/_venv_viewer when MAGPIE_DATA is set,
      else <repo>/.venv. Missing packages (requirements-viewer.txt, rawpy, onnxruntime, ncnn) are installed
      into that environment. The launcher never installs into a Python outside a virtual environment.
   2. System tools. It checks libjpeg-turbo (required), exiftool (recommended), cmake and a C/C++
@@ -21,6 +23,9 @@ Each run goes through these steps. Every step can be repeated at no cost: done w
      forces the clean for both build folders (step 4 too); only a folder with a CMakeCache.txt is removed.
   4. C++ sharpness library. It builds sharplib (libsharp) in MAGPIE_SHARPLIB, or in the sibling
      checkout ../sharplib. With --get-sharplib it clones that checkout first when missing.
+     It also builds crxfast (the fast CR3 decoder) in the sibling checkout ../crxfast, or in the
+     checkout MAGPIE_CANON_CRXFAST names. A missing checkout is only a note: CR3 files then use
+     rawpy. MAGPIE_CANON_CRXFAST naming a library file is used as it is; 0 turns crxfast off.
   5. Subject detector. It checks for the model files in the models folder (MAGPIE_MODELS, else
      $MAGPIE_DATA/_models, else <repo>/models) and opens a session the way the viewer does.
      When no model is there, it offers to get one (asked on a terminal; --get-models says yes).
@@ -29,7 +34,7 @@ Each run goes through these steps. Every step can be repeated at no cost: done w
      $MAGPIE_DATA/_venv_yolo_export or <repo>/.venv-yolo-export, so the viewer's environment stays small.
      --get-models also gets the two small NanoTrack files (1.8 MB, a checked download, no export
      tools) of the Nano Tracker; MAGPIE_NANO=0 skips them.
-  6. It prints a summary of the backends the viewer will use.
+  6. It prints a summary of the backends the viewer will use, including the CR3 decoder (crxfast or rawpy).
   7. It starts af_viewer.py in the foreground with --box-backend auto and --det-mode fast.
      Ctrl-C stops it.
 
@@ -51,6 +56,7 @@ import argparse
 import json
 import os
 import platform
+import re
 import shutil
 import socket
 import subprocess
@@ -188,6 +194,93 @@ def py_version(py):
         return None
 
 
+def _bin_dir(venv):
+    return Path(venv, 'Scripts' if WINDOWS else 'bin')
+
+
+def _text_files(venv):
+    """-> [(file, text)] of the small text files in the venv's bin/Scripts folder (binaries and symlinks skipped)"""
+    out = []
+    for f in sorted(_bin_dir(venv).iterdir()):
+        try:
+            if f.is_file() and not f.is_symlink() and f.stat().st_size <= 1 << 20:
+                raw = f.read_bytes()
+                if b'\0' not in raw[:8192]:
+                    out.append((f, raw.decode('utf-8')))
+        except (OSError, UnicodeDecodeError):
+            pass
+    return out
+
+
+def venv_old_paths(venv, files):
+    """-> other folders this virtual environment was made in (moved or renamed folders), from its activate scripts and the
+    shebang lines of its bin scripts. A shebang counts only when it names <folder>/bin/python* with the venv's folder name."""
+    venv = Path(os.path.abspath(venv))
+    olds = []
+    for f, text in files:
+        if f.name in ('activate', 'activate.bat'):
+            m = re.search(r'^\s*(?:export |set "?)?VIRTUAL_ENV=(?:\$\(cygpath )?["\']?([^"\')\r\n$]+)', text, re.M)
+            olds += [m.group(1).strip()] if m else []
+        else:
+            m = re.match(r'#!\s*(.+?)[\\/](?:bin|Scripts)[\\/]python[\w.]*', text)
+            if m and os.path.basename(m.group(1)) == venv.name:
+                olds.append(m.group(1))
+    return [o for o in dict.fromkeys(olds)
+            if os.path.normcase(os.path.abspath(o)) != os.path.normcase(str(venv)) and not _same_path(o, venv)]
+
+
+def repair_venv(venv):
+    """A virtual environment that was moved or renamed keeps its old folder in bin/ scripts (shebang lines), the activate
+    scripts and pyvenv.cfg, so pip and the console scripts fail. Rewrite each old folder to the new one, in place; the
+    installed packages stay. On Windows the Scripts/*.exe launchers embed the path, so only say how to recreate it."""
+    venv = Path(os.path.abspath(venv))
+    files = _text_files(venv)
+    olds = venv_old_paths(venv, files)
+    if not olds:
+        return
+    if WINDOWS:
+        note(f'the virtual environment {venv} was made in {olds[0]}; its Scripts/*.exe launchers still name that folder. '
+             f'Recreate it: rmdir /s /q "{venv}" and run the launcher again.')
+        return
+    cfg = venv / 'pyvenv.cfg'
+    try:
+        files.append((cfg, cfg.read_text()))
+    except OSError:
+        pass
+    fixed = []
+    for f, text in files:
+        if f.name.startswith(('activate', 'Activate')) or f.name == 'pyvenv.cfg':
+            new = text
+            for o in olds:
+                new = new.replace(o, str(venv))
+        else:                                   # a console script: only its shebang (first 3 lines) names the interpreter
+            lines = text.splitlines(keepends=True)
+            head = ''.join(lines[:3])
+            for o in olds:
+                head = head.replace(o, str(venv))
+            new = head + ''.join(lines[3:])
+        if new != text:
+            try:
+                mode = f.stat().st_mode
+                f.write_text(new, encoding='utf-8')
+                f.chmod(mode)
+                fixed.append(f.name)
+            except OSError as e:
+                note(f'could not rewrite {f}: {e}')
+    note(f'the virtual environment {venv} was made in {", ".join(olds)}; rewrote the old folder in {len(fixed)} files '
+         f'({", ".join(fixed) or "none"}). The installed packages are kept.')
+    stale = []
+    for f in venv.glob('lib*/python*/site-packages/**/*'):
+        if f.name == 'direct_url.json' or f.suffix == '.pth':
+            try:
+                if any(o in f.read_text(errors='replace') for o in olds):
+                    stale.append(str(f.relative_to(venv)))
+            except OSError:
+                pass
+    if stale:
+        note(f'these packages still name the old folder; reinstall them if they fail: {", ".join(stale[:10])}')
+
+
 def pick_python(args):
     """-> (python path, how it was chosen), creating a virtual environment when there is none"""
     if os.environ.get('MAGPIE_PY'):
@@ -202,6 +295,7 @@ def pick_python(args):
         cands.append(REPO / '.venv')
     for v in cands:
         if venv_python(v).exists():
+            repair_venv(v)
             return venv_python(v), f'existing virtual environment {v}'
     target = cands[0] if args.venv else (data / '_venv_viewer' if data else REPO / '.venv')
     if args.no_install:
@@ -342,6 +436,36 @@ def sharplib_checkout():
     return REPO.parent / 'sharplib', 'the sibling checkout'
 
 
+def crxfast_checkout():
+    """-> (checkout folder or None, why). None with a reason when MAGPIE_CANON_CRXFAST names a library or is 0; a folder
+    of it with a CMakeLists.txt is a checkout to build"""
+    v = os.environ.get('MAGPIE_CANON_CRXFAST', '').strip()
+    if v == '0':
+        return None, 'turned off (MAGPIE_CANON_CRXFAST=0), CR3 files use rawpy'
+    if v:
+        p = Path(v).expanduser()
+        if p.is_dir() and (p / 'CMakeLists.txt').exists():
+            return p, 'MAGPIE_CANON_CRXFAST'
+        return None, f'MAGPIE_CANON_CRXFAST={v} names a library or build folder; the launcher uses it as it is'
+    return REPO.parent / 'crxfast', 'the sibling checkout'
+
+
+def build_crxfast(args):
+    """step 4, the fast CR3 decoder; -> list of problems. A missing checkout is a note: CR3 files then use rawpy."""
+    cx, why = crxfast_checkout()
+    if cx is None:
+        note(f'crxfast: {why}')
+        return []
+    if not (cx / 'CMakeLists.txt').exists():
+        note(f'crxfast: no checkout at {cx}; CR3 files use rawpy (optional: clone crxfast next to this repository, '
+             f'or set MAGPIE_CANON_CRXFAST to a checkout)')
+        return []
+    note(f'crxfast at {cx} ({why}); the first configure downloads LibRaw')
+    if not cmake_build(cx, cx / 'build', [], 'crxfast', args.clean_build):
+        return ['crxfast did not build: CR3 files use rawpy instead of the fast decoder']
+    return []
+
+
 def build_all(args, tools):
     """steps 3 and 4; -> list of problems"""
     problems = []
@@ -362,6 +486,14 @@ def build_all(args, tools):
                        args.clean_build):
             problems.append('field/native did not build: the box backend falls back to numpy')
 
+    problems += build_sharplib(args)
+    problems += build_crxfast(args)
+    return problems
+
+
+def build_sharplib(args):
+    """step 4; -> list of problems"""
+    problems = []
     sl, why = sharplib_checkout()
     if sl is None:
         note(f'sharplib: {why}')
@@ -520,7 +652,17 @@ def det():
     except Exception:
         r['ncnn_gpus'] = None
     return r
+def raw():
+    from field import rawcrop
+    ok, msg = rawcrop.available()
+    try:
+        import rawpy
+        rp = rawpy.__version__
+    except ImportError:
+        rp = None
+    return {'available': bool(ok), 'reason': msg, 'crxfast': rawcrop._crx.get('lib') is not None, 'rawpy': rp}
 grab('turbojpeg', tj)
+grab('raw', raw)
 grab('native', native)
 grab('box', box)
 grab('subject_cpu', subj)
@@ -564,6 +706,13 @@ def summary(res, tools, args, mdir):
         sl = box['sharplib'] or {}
         say(f'   [{ok(sl.get("available"))}] C++ sharpness library libsharp: {sl.get("reason", "")}')
         say(f'   box backend: {box["name"]}  ({box["reason"]})')
+    raw = res.get('raw') or {}
+    if 'error' in raw:
+        say(f'   [NO ] CR3 decoder for the RAW switch: {raw["error"]}')
+    else:
+        dec = 'crxfast (fast)' if raw.get('crxfast') else ('rawpy (slower, whole frame)' if raw.get('available') else 'none')
+        say(f'   [{ok(raw.get("available"))}] CR3 decoder for the RAW switch: {dec}; {raw.get("reason", "")}')
+        say(f'   [{ok(raw.get("rawpy"))}] rawpy' + (f' {raw["rawpy"]}' if raw.get('rawpy') else ': not importable (pip install rawpy)'))
     sc = res['subject_cpu']
     say(f'   [{ok(sc.get("available"))}] Subject-mode measurement (libsharp Subject calls)' +
         ('' if sc.get('available') else f': {sc.get("reason") or sc.get("error", "")}'))
@@ -583,7 +732,7 @@ def summary(res, tools, args, mdir):
         elif not why:
             why = 'onnxruntime or the model failed to load'
         say(f'   [NO ] subject detector: {why}. T then selects a subject by dragging a box (Template Tracker, no mask).')
-    best = (box.get('name') == 'cpp' and sc.get('available') and det_on)
+    best = (box.get('name') == 'cpp' and sc.get('available') and det_on and raw.get('crxfast'))
     say('\n   Best mode: ' + ('all backends are in place.' if best else
                               'not every backend is in place; the viewer falls back as listed above.'))
     return ('on' if det_on else 'off'), blocking
@@ -688,7 +837,7 @@ def main():
         note(f'{t}: ' + ('found' if tools[t] else f'missing ({install_hint(t)})'))
     note('exiftool: ' + ('found' if tools['exiftool'] else f'missing, recommended ({install_hint("exiftool")})'))
 
-    step('3-4. Compiled kernels and the C++ sharpness library')
+    step('3-4. Compiled kernels, the C++ sharpness library and the CR3 decoder')
     problems += build_all(args, tools)
 
     step('5. Subject detector')
