@@ -23,7 +23,8 @@ Image source (MAGPIE_ORF_SOURCE):
            pixel pairs (median of the preview per log-spaced bin of develop value, running max, 0 stays 0, held
            above the top bin) and applied to every pixel. So the develop shows the camera's own exposure, contrast
            curve and colour rendering, and stays sharp (a pointwise map, no filter). Read from the file only;
-           without a preview the plain 8-bit LibRaw develop (gamma 2.222/4.5) is used. DEV_V orfdev3.
+           without a preview, or when its aspect (w/h) differs from the develop's by more than 1 % (16:9, 1:1 or
+           3:2 aspect setting: the pixels would not align), the plain 8-bit LibRaw develop (gamma 2.222/4.5) is used. DEV_V orfdev3.
            Without rawpy this falls back to 'preview' (source_used() says so; the viewer logs it).
   preview  the camera JPEG embedded in the maker notes: cheap, but it is the camera's processed picture at a
            lower linear resolution than the RAW (0.69 on the E-M5 Mark II).
@@ -346,6 +347,7 @@ def source_note():
 
 _TONE_BINS = 96        # log-spaced bins of linear develop value, per colour channel
 _TONE_MIN = 3          # samples a bin needs before its median counts
+_TONE_ASPECT = 0.01    # the fit needs the preview and the develop to have the same aspect within this fraction
 _TONE_DIV = 8          # the preview is decoded at 1/_TONE_DIV of its size for the fit
 
 
@@ -403,6 +405,9 @@ def develop(path):
     with rawpy.imread(str(path)) as r:
         z = r.sizes
         pv = _preview_small(path)
+        cw, ch = (z.crop_width, z.crop_height) if z.crop_width and z.crop_height else (z.width, z.height)
+        if pv is not None and abs((pv.shape[1] / pv.shape[0]) / (cw / ch) - 1.0) > _TONE_ASPECT:
+            pv = None       # another aspect setting: the preview does not cover the develop's frame, no fit
         kw = dict(use_camera_wb=True, no_auto_bright=True, bright=1.0,
                   output_color=rawpy.ColorSpace.sRGB,
                   demosaic_algorithm=rawpy.DemosaicAlgorithm.AHD, user_flip=0,

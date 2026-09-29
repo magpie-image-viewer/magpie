@@ -8,7 +8,7 @@ Rule (field/orf.py, DEV_V orfdev3, CACHE_V f17): develop in 16-bit linear (gamma
 (preview decoded at 1/8 by PIL draft, 400x300; the develop is area-averaged to the same size, pixel aligned, same 4:3 crop).
 Per colour channel fit a monotone map linear uint16 -> preview uint8: 96 log-spaced bins of develop value, median preview value per bin
 (bins with under 3 samples dropped; a histogram bincount, no sort), running max for monotony, linear interpolation in log(1+x) with (0, 0) as the first point,
-held above the top populated bin. The 65536-entry uint8 LUT per channel is applied to the full-size develop. Pointwise: nothing blurs or denoises. No preview: 8-bit LibRaw gamma develop, unchanged.
+held above the top populated bin. The 65536-entry uint8 LUT per channel is applied to the full-size develop. Pointwise: nothing blurs or denoises. No preview, or a preview whose aspect (w/h) differs from the develop's by more than 1 % (16:9, 1:1, 3:2 aspect setting): 8-bit LibRaw gamma develop, unchanged (no fit from misaligned pixels; the develop is then darker than the preview).
 
 Choices:
 - Per channel, not one luminance LUT plus ratio: means per channel match the preview within 0.5 grey levels on all five test frames, no colour cast, and it reproduces the camera's colour rendering (highlight desaturation).
