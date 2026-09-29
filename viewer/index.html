@@ -3936,8 +3936,6 @@ const LV_ICON = {
   band: '<path d="M1.5 12l2-3 2 2 2-6 2 5 2-3 3 4"/><path d="M1.5 14h13" stroke-dasharray="1.6 1.4"/>',
   tex: '<rect x="2" y="2" width="12" height="12"/><path d="M2 8l6-6M2 14L14 2M8 14l6-6"/>',
   defocus: '<circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="5.5" stroke-dasharray="2 1.6"/>',
-  fine: '<path d="M1.5 8l2-4 2 8 2-8 2 8 2-4 1.5 2"/>',
-  outline: '<path d="M3 11.5C1.5 6.5 4.5 3 8.5 3s5.5 3.5 3.5 7.5c-1.3 2.5-6.5 3.5-9 1z"/>',
   jpeg: '<text x="8" y="11" font-size="7.5" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none" font-family="Segoe UI, Tahoma, sans-serif">JPG</text>',
   raw: '<text x="8" y="11" font-size="7.5" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none" font-family="Segoe UI, Tahoma, sans-serif">RAW</text>',
   side: '<rect x="1.5" y="2.5" width="13" height="11"/><rect x="8" y="2.5" width="6.5" height="11" fill="currentColor" fill-opacity=".45"/>',
@@ -3950,9 +3948,7 @@ const LV_ICON = {
 function lvTools() {
   // the layer switches are the chips in the readout cards, JPEG / RAW sits by the verdict (lvCard, lvDecode)
   return [
-    { id: 'gate:c', name: 'Fine', tip: 'Show the tiles and edges of the fine-detail steepness es_c (the gate that keeps small, coherent detail)', icon: LV_ICON.fine, on: () => LV.gate === 'c' },
-    { id: 'gate:n', name: 'Outline', tip: 'Show the tiles and edges of the outline steepness es_n (the coarse gate that keeps major outlines)', icon: LV_ICON.outline, on: () => LV.gate === 'n' },
-    { sep: 1, id: 'mode:side', name: 'Side by side', short: 'Side', tip: 'The main image on the left, the library view on the right (drag the divider to resize)', icon: LV_ICON.side, on: () => LV.mode === 'side' },
+    { id: 'mode:side', name: 'Side by side', short: 'Side', tip: 'The main image on the left, the library view on the right (drag the divider to resize)', icon: LV_ICON.side, on: () => LV.mode === 'side' },
     { id: 'mode:panel', name: 'Full', tip: 'The library view over the whole image area', icon: LV_ICON.panel, on: () => LV.mode === 'panel' },
     { id: 'mode:img', name: 'On image', short: 'On image', tip: 'Draw the layers on the main image (zoom and pan as usual)', icon: LV_ICON.img, on: () => LV.mode === 'img' },
     { id: 'side', name: 'Details', tip: LV.mode === 'img' ? 'Show or hide the explanation column' : 'Show or hide the explanation column (available in On image only; the other layouts always show it)',
@@ -4025,14 +4021,14 @@ const LV_HELP = () => `
 <p><span class="k">Noise map</span> the grain the noise model expects at each brightness, from blue (0.4 × the grain reference shown under Noise) to yellow (1.6 ×).</p>
 <p><span class="k">Noise blocks</span> the flattest 16 px blocks. Their variation is taken as the grain level.</p></div>
 <div class="sec"><h4>Fine and Outline</h4>
-<p>Which measurement the tiles and edges show. <span class="k">Fine</span> (es_c50) keeps small detail that runs in a consistent direction: feathers, fur, fabric. <span class="k">Outline</span> (es_n50) keeps the large contours.</p>
+<p>The tiles and edges show one of two measurements; a click on an es_c name (fine) or an es_n name (outline) in Features picks it. <span class="k">Fine</span> (es_c50, the default) keeps small detail that runs in a consistent direction: feathers, fur, fabric. <span class="k">Outline</span> (es_n50) keeps the large contours.</p>
 <p>Blur flattens fine detail before it flattens outlines, so the score mostly reads fine minus outline: fine detail nearly as steep as the outlines means sharp.</p></div>
 <div class="sec"><h4>Tile grids</h4>
 <p>The library lays the tiles 16 times, shifted +0, +40, +80 or +120 px right (x) and down (y), and averages the 16 results, so no single tile placement, and no corner of the box, decides the score. The Tiles layer shows all grids averaged, the same thing the library averages; a click on a cell under <i>Edge steepness</i> shows that one grid, and a click on the <i>Mean</i> line goes back to all grids. Each new frame starts at all grids.</p></div>
 <div class="sec"><h4>Explanation column</h4>
 <p><b>Fusion Score · merged model</b> (the headline, also in the title bar): the chance the frame is sharp from the merged model, which combines five JPEG numbers of the AF box (the library p of the stored row, the burst focus score, tile steepness, band-pass detail, outline blur) with two RAW numbers (fine detail that the colour planes share, measured against the sensor noise), with weights that change with the ISO. It was fitted on 854 rated frames and ranks sharp above soft frames much better than the library p alone (AUC 0.91 against 0.79, leave one burst out). It is also the p<sub>sharp</sub>, the band and the burst ranking of the grid in the AF-box and AF+Subject modes. The RAW numbers are computed in the analysis pass only where the JPEG is noisy enough for them to help (the noise gate: on the R5 Mark II the JPEG noise σ of the AF box at least 2.3, and ISO 1600 or higher); elsewhere, or when the frame has no readable CR3 RAW, the model uses the five JPEG numbers only (<b>JPEG only</b>, grey in the title bar) and says why. The value is the same in the JPEG and RAW views.</p>
 <p><b>Detail Contrast · library score</b> (secondary): the library's own model on the decode shown: each number times its weight, the sum z, and p = 1 / (1 + e<sup>−z</sup>), the chance the frame is sharp, with the band limits. <b>Pass line</b>: the fine steepness that would bring p to 0.5 with the rest unchanged. <b>Wrong part</b>: wide outline blur on many points marks the frame as focused on the wrong part.</p>
-<p><b>Edge steepness</b>: each grid's median or 75th percentile tile (the <i>Median</i> / <i>75th</i> switch; fine or outline, as the Fine / Outline buttons), and the means of both over all grids (the two steepness numbers the score uses). The headline es_c75 in Features is the library's own value, pooled over all tiles, not the mean of the 75th cells.</p>
+<p><b>Edge steepness</b>: each grid's median or 75th percentile tile (the <i>Median</i> / <i>75th</i> switch; fine or outline, as picked in Features), and the means of both over all grids (the two steepness numbers the score uses). The headline es_c75 in Features is the library's own value, pooled over all tiles, not the mean of the 75th cells.</p>
 <p><b>Features</b>: every value the library returned for the region, each with a hover explanation; a name with a dotted underline turns its layer on when clicked. <b>Grain budget</b>: for each operator the grain energy measured in the flat blocks, the limit from the noise model and the energy actually subtracted; <i>capped</i> means the flat blocks held more than the model allows (texture inside them, usual on RAW), so the limit was used. <b>Noise</b>: the measured grain σ and the grain reference the model scales. <b>Outline blur</b>: how many points passed and their blur σ.</p>
 <p><b>Words next to the numbers</b> (display only): a plain reading of each number. For a sharpness number the word says how often frames with that value were rated sharp on the labelled park1 frames: <i>sharp</i> at least 9 in 10, <i>fairly sharp</i> 7 in 10, <i>slightly soft</i> 4 in 10, <i>soft</i> fewer; the band limits of the scores and the library's own rules (no edge tile, 22 outline points, 3 px wrong-part blur) set the rest. One number alone is a weak verdict, above all at ISO 6400 and higher; the P(sharp) at the top is the one to trust. The limits are listed in the user guide.</p>
 <p>Hover the picture to read the position, the tile and the noise block under the cursor.</p></div>`;
@@ -4265,7 +4261,7 @@ const LV_TILEW = { dir: 1, cuts: [4, 1], words: ['enough', 'few', 'none'], cols:
 // row: [feature, name, bad end, good end, scale (key in LV_WORDS[decode], "set:key", or an own scale), rough words, unit / jpeg-only]
 const LV_ROWS = [
   // [card id, title, its layer chips (id, label, hover), colour on the swatch and border, note when the card has no rows, rows]
-  ['tiles', 'Fine tiles', [['tiles', 'Tiles', 'Tile steepness colours: the fine-detail and outline grids (the Fine / Outline gate picks which)']], '#2f9e44', '', [
+  ['tiles', 'Fine tiles', [['tiles', 'Tiles', 'Tile steepness colours: the fine-detail and outline grids (a click on an es_c or es_n name in Features picks which)']], '#2f9e44', '', [
     ['es_c50', 'Fine detail', 0.15, 0.32, 'es_c50'],
     ['es_c75', 'Fine detail, top', 0.15, 0.40, 'merged:fa_tile75', LV_RG, 'jpeg'],
     ['contrast', 'Fine vs outline', -0.02, 0.05, 'contrast'],
