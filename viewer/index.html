@@ -4648,7 +4648,7 @@ const chBytes = n => n == null ? '' : n < 1024 ? n + ' B' : n < 1048576 ? (n / 1
 function cachesRows() {
   if (!CH.ok) return '<div class="srow"><span class="note">Not available</span></div>';
   const dis = CH.busy ? ' disabled' : '';
-  let h = `<div class="srow" title="${esc('The state folder: ' + CH.state)}"><span>Reset all caches<span class="cd note">Focus results, previews, image views, all subject tracks and calibrations. Ratings, culls and settings stay</span></span><button data-cache="all" title="${esc('Reset every cache below: also removes your manual T selections')}"${dis}>Reset all</button></div>`;
+  let h = `<div class="srow" title="${esc('The state folder: ' + CH.state)}"><span>Reset all caches<span class="cd note">Focus results, previews, image views, all subject tracks and calibrations. Ratings, culls and settings stay</span><span class="cd">State folder: ${esc(CH.state)}</span></span><button data-cache="all" title="${esc('Reset every cache below: also removes your manual T selections')}"${dis}>Reset all</button></div>`;
   for (const c of CH.list) {
     const sz = chBytes(c.bytes);
     h += `<div class="srow crow" title="${esc(c.what)}"><span>${esc(c.name)}<span class="cd">${esc(c.what)}</span><span class="cd">${esc(c.where)} · ${esc(c.entries)}${sz ? ' · ' + sz : ''}</span></span>` +
