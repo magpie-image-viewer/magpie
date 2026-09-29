@@ -254,6 +254,18 @@ Press O or click *Settings* in the toolbar to open the settings page (`setRender
 | Experimental | *Crawl Tracker · K cycle* | Parked, off by default. On: K also offers the Crawl Tracker, which follows a subject without a neural network but follows fewer frames than the Detector Tracker. Off: K cycles automatic, Detector Tracker and Template Tracker only, and a stored Crawl choice is dropped. Kept in the browser. |
 | Experimental | *NanoTrack model* | Shown with the experimental options. A dropdown of the NanoTrack backbone and head pairs found in the models folder (files named `nanotrack_backbone<suffix>.onnx` with a matching head). The pair is used by the next Nano Tracker run and stores nothing. Saved (`nano_variant`). Greyed when the files are not in the models folder. |
 
+### Caches
+
+The *Caches* section of the settings page (closed at first) lists what the viewer keeps in its state folder and in memory, one row per section with what it holds, where it lives (a path inside the state folder, or *memory*), how many entries and how many bytes, and a reset button. Use it to see where a file is, to free space, or to make the viewer measure again after a change of camera, lens or model.
+
+- *Focus results*: the analysed rows, `cache.json` and their copy in memory. Reset drops them and analyses the open folders again from the start; the activity area in the top bar shows the pass. A pass that is running is cancelled first.
+- *Previews*: thumbnails, preview images and EXIF readouts, in memory only.
+- *Image views*: the library view, focus map, Defocus map and RAW feature results of the last frames, and the Defocus map files in `defocus_view/`.
+- *Subject tracks*: the selections in `tracked.json` and the track results in memory. *Automatic tracks* removes only the selections Auto Seed made and leaves the ones you made with T; *All tracks* removes those too. Auto Seed then selects the subjects again.
+- *Calibrations*: `gate_calib.json` (Noise Anchor) and `lens_floor.json` (Lens Floor); they are measured again at the next folder pass.
+
+*Reset all* does all of the above. It never touches your ratings, the culled-copy log, the viewer config or the settings kept in the browser. The buttons that lose something ask first. The result shows in the activity area.
+
 ### Interface
 
 The *Interface* section of the settings page holds ten switches for the look of the page. They are kept in this browser. All are on by default except *Toolbar menu ⋯*. Turning one off brings the earlier behaviour back exactly.
@@ -267,7 +279,7 @@ The *Interface* section of the settings page holds ten switches for the look of 
 | *Toolbar menu ⋯* | *Filter*, *Focus map* and the key help move into a **⋯** menu. | All toolbar buttons in the bar. |
 | *Compact HUD* | The top-left line in viewer mode is smaller, and the file name is left out while the AF panel shows it. | The full line. |
 | *Sticky burst headers* | The burst header stays at the top of the thumbnail list while you scroll through its frames. | Headers scroll away. |
-| *Collapsible settings* | Each section of this page (*On the image*, *Interface*, *Analysis* and the others) has a title you click to open or close it. *Analysis* starts closed; every section remembers open or closed in this browser. | The flat panel with every section open. |
+| *Collapsible settings* | Each section of this page (*On the image*, *Interface*, *Analysis* and the others) has a title you click to open or close it. *Analysis* and *Caches* start closed; every section remembers open or closed in this browser. | The flat panel with every section open. |
 | *Narrow layout* | In a window narrower than 900 px the AF panel leaves the side of the image and becomes an overlay: the **Info** button at the top right of the viewer or `i` opens and closes it, `Esc` closes it, and the *AF panel* setting is left alone. The filmstrip burst labels are short (*B3 · 12*). | The same layout at every width. |
 | *Band legend* | The status bar shows the band colours (sharp, likely, unsure, soft, no edge, wrong part) while the focus bands are shown. | No legend. |
 

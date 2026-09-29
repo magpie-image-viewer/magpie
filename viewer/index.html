@@ -270,6 +270,9 @@ html.ui-compact #settings details.fold > summary { margin: 8px 0 3px; font-size:
 #settings .seg button.na { opacity: .38; cursor: not-allowed; text-decoration: line-through; }
 #settings input[type=range] { width: 130px; }
 #settings .val { width: 38px; text-align: right; color: var(--dim); }
+#settings .crow { align-items: flex-start; margin: 8px 0; }
+#settings .crow .cd { display: block; color: var(--dim); font-size: 11px; overflow-wrap: anywhere; }
+#settings .crow .cb { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
 @media (max-width: 700px) { #settings .scols { flex-direction: column; gap: 0; } }
 /* blur scale: reference swatches of the v2 grades at 100 % (1 image px = 1 screen px) and the focus miss per grade */
 #bscale { position: fixed; z-index: 15; left: 340px; bottom: 30px; display: none; background: rgba(33,34,37,.96); border: 1px solid var(--edge);
@@ -4557,6 +4560,7 @@ function setRender() {
     : 'The neural networks: the YOLO subject detector, used only when you press T (candidates on the whole frame, the subject mask of every frame of the tracked burst). Off: no model is loaded; T follows a dragged box with the Template Tracker and measures the box only, without a subject mask';
   b += row('Neural networks', '', `<button class="sw${S.nn.on ? ' on' : ''}" data-nn="${S.nn.setting ? 0 : 1}" title="${esc(nt)}"${S.nn.forced ? ' disabled' : ''}>${S.nn.on ? 'On' : 'Off'}</button>`, nt);
   b += engRows(['det_mode', 'det_backend', 'det_model', 'ort_provider', 'ort_threads', 'box_backend', 'tracker']);
+  b += '<h4>Caches</h4>' + cachesRows();
   b += '<h4>Experimental</h4>';
   const xt = 'Options that are unfinished or unproven: each is off by default. Hiding the list keeps the options as they are set';
   b += row('Show experimental options', '', sw(`data-xshow="${S.xshow ? 0 : 1}"`, S.xshow, xt), xt);
@@ -4573,8 +4577,8 @@ function setRender() {
   el.querySelector('.sc2').innerHTML = setFold(b);
 }
 // Collapsible settings: each <h4> section becomes a <details> whose state is kept in ui.open (key "set:<title>");
-// Analysis starts closed
-const setSecOpen = id => id in UI.open ? !!UI.open[id] : id !== 'set:Analysis';
+// Analysis and Caches start closed
+const setSecOpen = id => id in UI.open ? !!UI.open[id] : id !== 'set:Analysis' && id !== 'set:Caches';
 function setFold(html) {
   if (!UI.sfold) return html;
   return html.split('<h4>').map((t, i) => {
@@ -4633,11 +4637,50 @@ async function engChange(sel) {
   setRender();
   if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
 }
+// Settings, Caches (GET /api/caches, POST /api/caches/reset): what the server keeps, where and how big, one reset per
+// section; the progress and the result show in the activity area
+const CH = { list: [], state: '', ok: false, busy: false };
+async function cachesLoad() {
+  try { const j = await getJSON('/api/caches'); CH.list = j.sections || []; CH.state = j.state || ''; CH.ok = true; } catch (e) { CH.ok = false; }
+  setRender();
+}
+const chBytes = n => n == null ? '' : n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+function cachesRows() {
+  if (!CH.ok) return '<div class="srow"><span class="note">Not available</span></div>';
+  const dis = CH.busy ? ' disabled' : '';
+  let h = `<div class="srow" title="${esc('The state folder: ' + CH.state)}"><span>Reset all caches<span class="cd note">Focus results, previews, image views, all subject tracks and calibrations. Ratings, culls and settings stay</span></span><button data-cache="all" title="${esc('Reset every cache below: also removes your manual T selections')}"${dis}>Reset all</button></div>`;
+  for (const c of CH.list) {
+    const sz = chBytes(c.bytes);
+    h += `<div class="srow crow" title="${esc(c.what)}"><span>${esc(c.name)}<span class="cd">${esc(c.what)}</span><span class="cd">${esc(c.where)} · ${esc(c.entries)}${sz ? ' · ' + sz : ''}</span></span>` +
+      `<span class="cb">${c.buttons.map(b => `<button data-cache="${esc(b.id)}" title="${esc(b.tip)}"${dis}>${esc(b.label)}</button>`).join('')}</span></div>`;
+  }
+  return h;
+}
+async function cacheReset(id) {
+  const ALL = 'Reset all caches?\n\nFocus results are dropped and the open folders are analysed again, all subject tracks (also your manual T selections) and the calibrations are removed. Ratings, culls and settings stay.';
+  const b = id === 'all' ? { confirm: ALL } : CH.list.flatMap(c => c.buttons).find(x => x.id === id);
+  if (!b || CH.busy) return;
+  if (b.confirm && !confirm(b.confirm)) return;
+  CH.busy = true; setRender();
+  act.set('cachereset', 'resetting caches…', null, 1);
+  let code, j, err = '';
+  try { [code, j] = await postJSON('/api/caches/reset', { id, d: S.dir || '' }); if (code !== 200 || !j.ok) err = j.error || 'HTTP ' + code; }
+  catch (e) { err = e.message; }
+  act.clear('cachereset');
+  CH.busy = false;
+  if (!err) CH.list = j.sections || CH.list;
+  const msg = err ? 'cache reset failed: ' + err : 'caches reset: ' + j.msg;
+  act.idle = { text: msg, err: !!err, tip: '' }; act.draw();
+  setTimeout(() => { if (act.idle.text === msg) { act.idle = { text: '', err: false, tip: '' }; act.draw(); } }, 8000);
+  setRender();
+  // the page forgets what it holds of the dropped results: rows, tracks and Auto Seed's per-burst state (openDir)
+  if (!err && S.dir && ['focus', 'tracks_auto', 'tracks_all', 'all'].includes(id)) { const fr = curFrame(); openDir(S.dir, fr && fr.file); }
+}
 function setOpen(open) {
   const el = $('#settings'), o = open ?? !el.classList.contains('open');
   if (o) overlayCloseOthers('settings');
   el.classList.toggle('open', o);
-  if (el.classList.contains('open')) enginesLoad();
+  if (el.classList.contains('open')) { enginesLoad(); cachesLoad(); }
   setRender();
 }
 function setupSettings() {
@@ -4653,6 +4696,7 @@ function setupSettings() {
     b.blur();
     const d = b.dataset;
     if (d.set === 'close') return setOpen(false);
+    if (d.cache) return cacheReset(d.cache);
     if (d.ui) return uiSet(d.ui, !UI[d.ui]);
     if (d.uireset) return exfReset();
     if (d.rxedit) return rxOpen(true);

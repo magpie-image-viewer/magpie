@@ -57,7 +57,7 @@ page) it binds to 127.0.0.1 unless --host says otherwise.
 """
 import argparse, base64, csv, glob, hashlib, io, json, math, os, signal, socket, sys, threading, time, traceback, warnings
 from collections import OrderedDict, deque
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures import CancelledError, ProcessPoolExecutor, ThreadPoolExecutor
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
 import re, shutil, subprocess
@@ -1064,6 +1064,10 @@ class LRU:
                 self.d.popitem(last=False)
         return v
 
+    def clear(self):
+        with self.lock:
+            self.d.clear()
+
 
 class Store:
     """cache of frame.analyse rows + per-folder burst analysis.
@@ -1383,7 +1387,8 @@ class Store:
                       dirty=False, t_score=0.0, score_lock=threading.Lock(),
                       box=dict(state='waiting', done=0, total=0))
             self.folders[d] = st
-        threading.Thread(target=self._run, args=(d, st), daemon=True).start()
+        st['thread'] = threading.Thread(target=self._run, args=(d, st), daemon=True)
+        st['thread'].start()
         return st
 
     def loaded(self, d, wait=20.0):
@@ -1424,6 +1429,9 @@ class Store:
             for line in rawgate.describe_calibration(st['gate']):
                 print(f'  {line}', file=sys.stderr)
         except Exception as e:                      # the static rules still gate the frames
+            if st.get('cancel'):                    # a cache reset shut the pool down; _run sees the flag next
+                st['phase'] = ''
+                return
             traceback.print_exc()
             st['gate'] = dict(error=f'{type(e).__name__}: {e}')
         st['phase'] = ''
@@ -1444,8 +1452,12 @@ class Store:
             if todo and self.box['name'] == 'cpp':
                 self._calibrate(d, st, [p for p, _ in todo])
             if todo:
+                if st.get('cancel'):
+                    raise CancelledError
                 pool, t_save = self._box_pool(), time.time()
                 for (p, s), r in zip(todo, pool.map(cr3compat.work, [p for p, _ in todo], chunksize=2)):
+                    if st.get('cancel'):            # reset_focus: the rows and this state are dropped
+                        raise CancelledError
                     with self.lock:
                         r = compact(r)
                         self.cache[s] = r
@@ -1466,6 +1478,9 @@ class Store:
             print(f"{d}: {len(sigs)} files, {st['analysed']} analysed, {sum('error' in f for f in st['frames'])} "
                   f"errors, {st['secs']} s", file=sys.stderr)
         except Exception as e:
+            if st.get('cancel'):
+                st['state'] = 'cancelled'
+                return
             traceback.print_exc()
             st['state'], st['err'] = 'error', f'{type(e).__name__}: {e}'
             return
@@ -1493,7 +1508,7 @@ class Store:
         try:
             pool = self._box_pool()
             for (p, s), r in zip(todo, pool.map(cr3compat.work, [p for p, _ in todo], chunksize=2)):
-                if self.closing:
+                if self.closing or st.get('cancel'):
                     break
                 with self.lock:
                     self.refreshing.discard(s)
@@ -1670,6 +1685,52 @@ class Store:
             with open(tmp, 'w') as f:
                 json.dump(out, f)
             os.replace(tmp, CACHE_PATH)
+
+    def reset_focus(self, restart=None, wait=60.0):
+        """drop every analysed row (the memory copy and cache.json) and analyse the loaded folders again: the
+        first pass of each starts over, the page sees it in the activity area. A pass or a box re-analysis that is
+        running is cancelled first: its state is flagged (its loop stops at the next frame), the worker pool is
+        shut down without the queued frames, and the threads are joined for up to `wait` s before anything is
+        cleared, so no late row lands in the emptied cache. restart: the folder to analyse again (None: every
+        folder that was loaded; a folder not restarted is analysed when it is opened next) -> the folders dropped"""
+        with self.lock:
+            sts = list(self.folders.items())
+            for _, st in sts:
+                st['cancel'] = True
+            pool, self.pool = self.pool, None
+        if pool is not None:
+            pool.shutdown(wait=False, cancel_futures=True)
+        t_end = time.time() + wait
+        for _, st in sts:
+            th = st.get('thread')
+            if th is not None and th.is_alive():
+                th.join(max(0.0, t_end - time.time()))
+            while (st.get('box') or {}).get('state') == 'running' and st['state'] != 'cancelled' \
+                    and time.time() < t_end:
+                time.sleep(0.05)                    # a box re-analysis on another thread stops at its next frame
+        with self.save_lock:
+            with self.lock:
+                self.cache.clear()
+                self.own.clear()
+                self.refreshing.clear()
+                self.folders.clear()
+                pool, self.pool = self.pool, None
+            if pool is not None:
+                pool.shutdown(wait=False, cancel_futures=True)
+            for f in (CACHE_PATH, CACHE_PATH + '.tmp'):
+                try:
+                    os.remove(f)
+                except OSError:
+                    pass
+        for d, _ in sts:
+            if restart in (None, d) and os.path.isdir(d):
+                self.folder(d)
+        return [d for d, _ in sts]
+
+    def cache_rows(self):
+        """-> (rows in memory, rows the viewer computed itself (cache.json))"""
+        with self.lock:
+            return len(self.cache), len(self.own)
 
 
 def frame_files(d, names):
@@ -1899,6 +1960,176 @@ def tracked_save(t):
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(t, f, indent=1)
     os.replace(tmp, TRACKED_PATH)
+
+
+# ---- Settings, Caches: what the viewer keeps, how big it is, and a reset per section (GET /api/caches,
+# POST /api/caches/reset). Never touched: the ratings file, culls.csv, config.json and the browser's settings ----
+CACHES_LOCK = threading.Lock()      # one reset at a time
+
+
+def _clear_lru(c):
+    """empty an LRU or libview.Cache (both keep their entries in .d under .lock)"""
+    with c.lock:
+        c.d.clear()
+
+
+def _file_bytes(p):
+    try:
+        return os.path.getsize(p)
+    except OSError:
+        return None
+
+
+def _dv_files():
+    """-> the Defocus layer files under <state>/defocus_view"""
+    dd = os.path.join(CACHE_DIR, 'defocus_view')
+    try:
+        return [e.path for e in os.scandir(dd) if e.is_file() and (e.name.endswith('.json') or '.tmp' in e.name)]
+    except OSError:
+        return []
+
+
+def _state_rel(p):
+    """p relative to the state folder when it lies inside, else as it is"""
+    try:
+        rel = os.path.relpath(p, CACHE_DIR)
+    except ValueError:
+        return p
+    return p if rel.startswith('..') else rel
+
+
+def tracked_counts():
+    """-> (selections in tracked.json, of them picked by Auto Seed (ov['auto'], set by POST /api/track auto:true))"""
+    n = auto = 0
+    for bursts in tracked_load().values():
+        for ov in (bursts.values() if isinstance(bursts, dict) else ()):
+            if isinstance(ov, dict):
+                n += 1
+                auto += bool(ov.get('auto'))
+    return n, auto
+
+
+def calib_files():
+    """-> [(module, calibration file or None when off)] of the two calibrations"""
+    return [(m, m.calib_path()) for m in (rawgate, lensfloor)]
+
+
+def caches_info():
+    """the Caches section of the settings page: one dict per section (id, name, what, where, entries, bytes, buttons)"""
+    rows, own = STORE.cache_rows()
+    cb = _file_bytes(CACHE_PATH)
+    nt, na = tracked_counts()
+    tb = _file_bytes(TRACKED_PATH)
+    dvf = _dv_files()
+    dvb = sum(_file_bytes(f) or 0 for f in dvf)
+    cal = []
+    for m, path in calib_files():
+        try:
+            with open(path, encoding='utf-8') as f:
+                k = json.load(f).get('keys', {})
+            cal.append((path, len(k), _file_bytes(path)))
+        except (OSError, ValueError, AttributeError, TypeError):
+            cal.append((path, 0, None))
+    mem = lambda *c: sum(len(x.d) for x in c)
+    return [
+        dict(id='focus', name='Focus results',
+             what='The analysis of every frame (AF box measurement, Detail Contrast features, metadata). Reset: the rows are '
+                  'dropped and the first pass of the open folders runs again',
+             where=f'{_state_rel(CACHE_PATH)} and memory', entries=f'{rows} rows in memory, {own} saved', bytes=cb,
+             buttons=[dict(id='focus', label='Reset', tip='Drop the analysed rows and analyse the open folders again',
+                           confirm='Reset focus results?\n\nEvery analysed frame is dropped (memory and cache.json) and the '
+                                   'open folders are analysed again from the start. A pass that runs now is cancelled.')]),
+        dict(id='previews', name='Previews',
+             what='Thumbnails, preview images and EXIF readouts of the frames shown; rebuilt when a frame is shown again',
+             where='memory', entries=f'{len(THUMBS.d)} thumbnails, {len(PRVWS.d)} previews, {len(EXIFS.d)} EXIF', bytes=None,
+             buttons=[dict(id='previews', label='Reset', tip='Drop the thumbnails, previews and EXIF readouts', confirm='')]),
+        dict(id='views', name='Image views',
+             what='Library view, focus map, Defocus map and RAW feature results of the last frames; the Defocus map layers '
+                  'also sit on disk',
+             where='defocus_view/ and memory',
+             entries=f'{mem(LIBVIEW, FOCUSMAPS, DEFOCUSVIEWS, RAWFEAT)} in memory, {len(dvf)} files', bytes=dvb,
+             buttons=[dict(id='views', label='Reset', tip='Drop the image view results and the Defocus map files',
+                           confirm='')]),
+        dict(id='tracks', name='Subject tracks',
+             what='Selected subjects per burst (T and Auto Seed) with their measurements. Reset: Auto Seed runs again on the '
+                  'bursts it had filled',
+             where=f'{_state_rel(TRACKED_PATH)} and memory',
+             entries=f'{nt} selections ({na} Auto Seed, {nt - na} by hand), {len(TRACKS.d)} in memory', bytes=tb,
+             buttons=[dict(id='tracks_auto', label='Automatic tracks',
+                           tip='Drop the selections Auto Seed made; your own T selections stay',
+                           confirm=f'Remove the {na} selections made by Auto Seed?\n\nYour own T selections stay. Auto Seed '
+                                   'selects the subject of those bursts again.'),
+                      dict(id='tracks_all', label='All tracks',
+                           tip='Drop every selection, also the ones you made with T',
+                           confirm=f'Remove all {nt} subject selections?\n\nAll tracks also removes your manual T '
+                                   'selections. They cannot be brought back.')]),
+        dict(id='calib', name='Calibrations',
+             what='Noise Anchor (noise gate per camera setting) and Lens Floor (sharpest measurable blur per lens setting); '
+                  'measured again when a folder is analysed',
+             where=' and '.join(_state_rel(p) if p else 'off' for _, p in calib_files()),
+             entries=', '.join(f'{n} settings' for _, n, _ in cal), bytes=sum(b or 0 for _, _, b in cal),
+             buttons=[dict(id='calib', label='Reset', tip='Delete the calibration files so that they are measured again',
+                           confirm='Reset the calibrations?\n\nNoise Anchor and Lens Floor are deleted and measured again '
+                                   'from the next folder pass. Frames analysed with the old gate keep their values until '
+                                   'they are analysed again (Reset all or Focus results).')]),
+    ]
+
+
+def caches_reset(what, d=None):
+    """reset one Caches section (ids of caches_info's buttons, or 'all': every section but never the ratings, culls or
+    config) -> a short summary line. d: the folder the page shows, analysed again first"""
+    if what == 'all':
+        return '; '.join(caches_reset(w, d) for w in ('calib', 'views', 'previews', 'tracks_all', 'focus'))
+    if what == 'focus':
+        n = STORE.reset_focus(d)
+        return f'focus results dropped, {len(n)} folder(s) analysed again' if n else 'focus results dropped'
+    if what == 'previews':
+        for c in (THUMBS, PRVWS, EXIFS):
+            _clear_lru(c)
+        return 'previews dropped'
+    if what == 'views':
+        for c in (LIBVIEW, FOCUSMAPS, DEFOCUSVIEWS, RAWFEAT):
+            _clear_lru(c)
+        gone = 0
+        for f in _dv_files():
+            try:
+                os.remove(f)
+                gone += 1
+            except OSError:
+                pass
+        return f'image views dropped, {gone} Defocus files deleted'
+    if what in ('tracks_auto', 'tracks_all'):
+        auto = what == 'tracks_auto'
+        gone = set()
+        with TRACKED_LOCK:                          # a remeasure job writes only under it, and only a selection still stored
+            t = tracked_load()
+            keep = {}
+            for fd, bursts in t.items():
+                kept = {}
+                for k, ov in (bursts.items() if isinstance(bursts, dict) else ()):
+                    if auto and not (isinstance(ov, dict) and ov.get('auto')):
+                        kept[k] = ov
+                    else:
+                        gone.add((fd, k))
+                if kept:
+                    keep[fd] = kept
+            if keep:
+                tracked_save(keep)
+            else:
+                try:
+                    os.remove(TRACKED_PATH)
+                except OSError:
+                    pass
+        _clear_lru(TRACKS)
+        for k in list(TRACKED_JOBS):
+            if k in gone or not auto:
+                TRACKED_JOBS.pop(k, None)
+        return f'{len(gone)} subject selections removed'
+    if what == 'calib':
+        for m, _ in calib_files():
+            m.forget()
+        return 'calibrations deleted'
+    raise KeyError(what)
 
 
 def mask_cover(mask, box, k, af, scale=4):
@@ -2286,6 +2517,8 @@ class H(BaseHTTPRequestHandler):
                 fail = {ov['burst']: v for ov in cur.values() for (fd, k), v in list(TRACKED_JOBS.items())
                         if fd == d and k == ov['key'] and v.startswith('failed')}
                 return self.json(dict(dir=d, bursts=cur, pending=busy, failed=fail))
+            if u.path == '/api/caches':
+                return self.json(dict(state=CACHE_DIR, sections=caches_info()))
             if u.path == '/api/ratetools':
                 return self.json(RATES.tools())
             if u.path == '/api/ratings':
@@ -2362,6 +2595,8 @@ class H(BaseHTTPRequestHandler):
                 return self.post_engine()
             if urlparse(self.path).path == '/api/ratetools':
                 return self.post_ratetools()
+            if urlparse(self.path).path == '/api/caches/reset':
+                return self.post_caches_reset()
             if urlparse(self.path).path == '/api/track':
                 return self.post_track()
             if urlparse(self.path).path == '/api/autoseed':
@@ -2752,6 +2987,32 @@ class H(BaseHTTPRequestHandler):
         for f in out['frames']:                     # the reply's frames keep their masks in the overlay only
             f.pop('subj_mask', None)
         return self.json(out)
+
+    def post_caches_reset(self):
+        """POST /api/caches/reset {id, d}: reset one section of GET /api/caches (focus, previews, views, tracks_auto,
+        tracks_all, calib) or all of them; d is the folder the page shows (analysed again by the focus reset)
+        -> {ok, msg, sections}. 409 when another reset runs"""
+        n = self.clen(4096)
+        if n is None:
+            return
+        try:
+            q = json.loads(self.rfile.read(n) or b'{}')
+        except ValueError:
+            return self.json(dict(error='bad JSON'), 400)
+        if not isinstance(q, dict):
+            return self.json(dict(error='bad JSON'), 400)
+        d = STORE.allowed(q.get('d'), want_dir=True) if q.get('d') else None
+        if not CACHES_LOCK.acquire(blocking=False):
+            return self.json(dict(error='another cache reset is running'), 409)
+        try:
+            try:
+                msg = caches_reset(str(q.get('id')), d)
+            except KeyError:
+                return self.json(dict(error='unknown cache section'), 400)
+            print(f'caches reset {q.get("id")}: {msg}', file=sys.stderr)
+            return self.json(dict(ok=True, msg=msg, sections=caches_info()))
+        finally:
+            CACHES_LOCK.release()
 
     def post_track_undo(self):
         """POST /api/track/undo {d, burst}: drop the track applied to burst of folder d (tracked.json); the page

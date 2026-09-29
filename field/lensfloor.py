@@ -89,6 +89,18 @@ def _load():
     return _CAL['data']
 
 
+def forget():
+    """delete the calibration file and this process's copy of it: the next folder pass calibrates again"""
+    p = calib_path()
+    if p is not None:
+        with _LOCK:
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+    _CAL.update(path=None, mtime=None, data={})
+
+
 def lookup(row):
     """(entry, None) with the calibrated floor of the row's setting, or (None, why there is none)"""
     if calib_path() is None:

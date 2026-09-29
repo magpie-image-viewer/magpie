@@ -189,6 +189,17 @@ def _load():
     return _CAL['data']
 
 
+def forget():
+    """delete the calibration file and this process's copy of it: the next folder pass calibrates again"""
+    p = calib_path()
+    if p is not None:
+        try:
+            os.remove(p)
+        except OSError:
+            pass
+    _CAL.update(path=None, mtime=None, data={})
+
+
 def calibration(row):
     """(entry, None) with the calibrated threshold of the row's camera setting, or (None, why not)"""
     if calib_path() is None:
