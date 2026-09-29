@@ -165,14 +165,15 @@ def raw_features(path, box, iso, threads=1):
         for y in range(2):
             for x in range(2):
                 ph[(y + s.top_margin) % 2, (x + s.left_margin) % 2] = 'RGBG'.index(desc[pat[y, x]])
-        blk = [float(v) for v in r.black_level_per_channel]     # by raw colour index: R, G, B, G2
+        raw = r.raw_image
+        oc, blk, note, _ = _ref.measure_frame(lambda a, b, c, d: raw[b:d, a:c], path, s.left_margin, s.top_margin,
+                                              s.raw_height, ph, [float(v) for v in r.black_level_per_channel])
         (sx0, sy0, sx1, sy1), (oy0, oy1) = box_window(box, s.crop_left_margin, s.crop_top_margin,
                                                       s.raw_width, s.raw_height)
-        win = r.raw_image[sy0:sy1, sx0:sx1].copy()
-        oc = ob_cols(s.left_margin)
+        win = raw[sy0:sy1, sx0:sx1].copy()
         if oc is None:
-            raise ValueError(f'no optical-black strip: left margin {s.left_margin}')
-        ob = r.raw_image[oy0:oy1, oc[0]:oc[1]].copy()
-    black = (blk[0], blk[1], blk[3], blk[2])
+            raise ValueError(f'no optical-black strip: {note}')
+        ob = raw[oy0:oy1, oc[0]:oc[1]].copy()
+    black = (blk[0], blk[1], blk[3], blk[2])                    # measure_frame: R, G, B, G2 -> R, G1, G2, B
     obv = ob_variances(ob, ph, (oc[0], oy0))
     return lum_features(win, ph, black, obv, iso, origin=(sx0, sy0), threads=threads)
