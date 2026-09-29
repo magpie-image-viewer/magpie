@@ -706,7 +706,8 @@ const fin = v => typeof v === 'number' && isFinite(v);
 const fmt = (v, d = 0, u = '') => fin(v) ? v.toFixed(d) + u : '–';
 // why a frame has no depth of field or magnification: the thin lens needs the focus distance >= 4 x the focal length
 const unkOptics = fr => { const s = fin(fr.fd_img) ? fr.fd_img : fr.fd_mm; return fin(s) && fin(fr.fl) && s < 4 * fr.fl ? 'unknown (closer than thin-lens limit)' : 'unknown'; };
-const url = (kind, f) => `/api/${kind}?p=${encodeURIComponent(S.dir + '/' + f)}`;
+const IMAGE_V = '__IMAGE_V__';   // the server puts its image version here; it keeps the browser's cached images in step
+const url = (kind, f) => `/api/${kind}?p=${encodeURIComponent(S.dir + '/' + f)}&v=${IMAGE_V}`;
 const scoresOn = () => S.showScores;
 function shutter(s) { return !fin(s) ? '–' : s >= 0.3 ? s.toFixed(1) + ' s' : '1/' + Math.round(1 / s) + ' s'; }
 // ---------- EXIF readout (key E) ----------

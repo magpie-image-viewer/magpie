@@ -1072,7 +1072,7 @@ def display_bytes(path):
     return full_bytes(path)
 
 
-DISPLAY_V = 'disp1'     # bump when what /api/full serves changes, so browsers drop their day-long cached copy
+IMAGE_V = 'img2'     # bump when what /api/thumb, /api/prvw or /api/full serve changes; it goes into the image URLs, so browsers fetch the new image instead of their day-long cached copy
 
 
 class LRU:
@@ -2508,7 +2508,7 @@ class H(BaseHTTPRequestHandler):
             u = urlparse(self.path)
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
             if u.path in ('/', '/index.html'):
-                return self.send(200, open(os.path.join(STATIC, 'index.html'), 'rb').read(),
+                return self.send(200, open(os.path.join(STATIC, 'index.html'), 'rb').read().replace(b'__IMAGE_V__', IMAGE_V.encode()),
                                  'text/html; charset=utf-8', 'no-cache')
             if u.path.startswith('/icons/'):
                 # only files that sit directly in viewer/icons/ (the name may not contain a path separator)
@@ -2611,7 +2611,7 @@ class H(BaseHTTPRequestHandler):
                 if not p:
                     return self.send(403, 'not under a root', 'text/plain')
                 s = sig(p)
-                etag = '"%s"' % hashlib.sha1((s + u.path + (DISPLAY_V if u.path == '/api/full' else '')).encode()).hexdigest()[:16]   # stable across restarts
+                etag = '"%s"' % hashlib.sha1((s + u.path + IMAGE_V).encode()).hexdigest()[:16]   # stable across restarts
                 if etag in (self.headers.get('If-None-Match') or ''):
                     self.send_response(304)
                     self.send_header('ETag', etag)
