@@ -8,7 +8,7 @@ here feeds a score, a band, a cache version or the stored rows.
 The window follows the library view's analysed region (x0, y0, w, h in embedded-JPEG px, libview.info): the
 region plus 32 px each side (the denoiser reconstructs only pixels at least 32 px from its window edge), origin
 rounded down to even, sides rounded up to multiples of 32 (at least 64); the part outside the RAW's JPEG crop area
-is mirrored. One decode covers the window's rows from the optical-black columns (rawfeat_cpp.OB_COLS) to the
+is mirrored. One decode covers the window's rows from the optical-black columns (rawcrop.info ob, rawfeat.ob_cols) to the
 window's right edge, as libview.raw_features does, so the read-noise variance comes from the same rows. The
 denoised grey is linear; it goes onto the grey levels of the RAW grey crop above it (field/rawcrop.tone_curve,
 the same fit the RAW grey uses against the JPEG), so the two panels differ in noise, not in brightness.
@@ -119,7 +119,9 @@ def window(path, region):
     Ly = max(TILE, -(-(my + h + HOP) // HOP) * HOP)
     cx0, cy0 = max(ex0, cl), max(ey0, ct)
     cx1, cy1 = min(ex0 + Lx, cl + cw, W), min(ey0 + Ly, ct + chh, H)
-    o0, o1 = rawfeat_cpp.OB_COLS
+    if inf['ob'] is None:
+        raise Unavailable('RAW decode: no optical-black strip (the RAW reports no usable left margin)')
+    o0, o1 = inf['ob']
     X0, X1 = min(cx0, o0), max(cx1, o1)
     try:
         m = rawcrop.sensor(path, X0, cy0, X1, cy1)

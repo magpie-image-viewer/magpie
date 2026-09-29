@@ -46,8 +46,8 @@ Other cameras and settings. The labels come from one R5 Mark II body; fa_sn depe
 its settings, so the threshold does not carry over as a number. Noise Anchor transfers it: the ratio of a
 setting's JPEG noise to the labelled shoot's at equal ISO scales the threshold (never above 2.3). This is a
 label-free transfer and has not been validated with labels on any other body or setting. NOISE_A
-(field/rawfeat.py), the optical-black columns (OB_COLS) and the model's coefficients are R5 Mark II calibrations
-too. An uncalibrated setting whose frames have fa_sn uses the anchor threshold ANCHOR_T (calibration only ever
+(field/rawfeat.py) and the model's coefficients are R5 Mark II calibrations too; the optical-black columns come from
+each file's left margin (rawfeat.ob_cols). An uncalibrated setting whose frames have fa_sn uses the anchor threshold ANCHOR_T (calibration only ever
 lowers it), and the RAW step checks that the optical-black strip lies in the sensor's left margin. Labelling
 other bodies would validate the transfer; the code holds no per-camera values.
 
@@ -415,9 +415,9 @@ def features(path, row, threads=0):
     try:
         inf = rawcrop.info(path)
         W, H = inf['sensor']
-        o0, o1 = rawfeat_cpp.OB_COLS
-        if not (0 <= o0 < o1 <= inf['ob'][1]):     # inside the left margin (rawcrop: margin - 4)
-            raise Unavailable(f'the optical-black columns {o0}-{o1} do not lie in this sensor\'s left margin')
+        if inf['ob'] is None:                      # no left margin in the file's geometry, or too narrow a strip
+            raise Unavailable('no optical-black strip: the RAW reports no usable left margin for the read noise')
+        o0, o1 = inf['ob']
         (sx0, sy0, sx1, sy1), (oy0, oy1) = rawfeat_cpp.box_window(box, inf['crop'][0], inf['crop'][1], W, H)
         if sx1 - sx0 < 2 or sy1 - sy0 < 2:
             raise Unavailable('the AF box lies outside the sensor crop')

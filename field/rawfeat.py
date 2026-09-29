@@ -16,7 +16,7 @@ The noise model of each plane is white with variance a(ISO) * mean + b, where b 
 measured on the optical-black columns of the same rows and a(ISO) comes from NOISE_A below.
 
 The window is the AF box plus MARGIN sensor px, corners rounded to even. The optical-black strip covers the
-sensor columns OB_COLS of the window's rows plus OB_ROW_PAD rows above and below. These are the definitions
+sensor columns ob_cols(left_margin) of the window's rows plus OB_ROW_PAD rows above and below. These are the definitions
 the model was fitted with (noisefree study, crop_dump.cpp + features.py + build_features.py); the numbers
 match that code to float tolerance.
 
@@ -28,7 +28,8 @@ import numpy as np
 
 MARGIN = 16                     # sensor px around the AF box (analysis window)
 OB_ROW_PAD = 16                 # extra rows above and below the window for the optical-black strip
-OB_COLS = (8, 248)              # sensor columns of the left optical-black strip used for the read noise
+OB_INSET = (8, 10)              # optical-black strip: skip the first 8 columns and the last 10 before the active area
+OB_MIN_W = 64                   # narrower strips give no usable read-noise estimate
 EDGES = (0.0, 0.025, 0.05, 0.075, 0.1, 0.125, 0.15, 0.175, 0.2, 0.225, 0.25)   # radial bins, cycles per px
 REF = (2, 3)                    # bins inside 0.05-0.10
 B2 = (6, 7, 8, 9)               # bins inside 0.15-0.25
@@ -114,7 +115,7 @@ def lum_features(win, ph, black, ob, iso, origin=(0, 0)):
     win     uint16 (or float) Bayer mosaic, H x W sensor px, the AF box plus MARGIN (see box_window)
     ph      2 x 2 CFA colour index in sensor coordinates (0 R, 1 G, 2 B), see plane_offsets
     black   black level: scalar or (R, G1, G2, B)
-    ob      optical-black strip (uint16 mosaic of the window's rows +- OB_ROW_PAD, columns OB_COLS, with the
+    ob      optical-black strip (uint16 mosaic of the window's rows +- OB_ROW_PAD, columns ob_cols(left_margin), with the
             same sensor-column parity as the window) or its per-plane variances (R, G1, G2, B)
     iso     ISO speed of the frame
     origin  sensor (x, y) of win[0, 0] and of the strip's first pixel; only the parity is used
@@ -170,12 +171,23 @@ def lum_features(win, ph, black, ob, iso, origin=(0, 0)):
                 S_B2=s2, S_REF=sr, r2=r2, H=H, W=W)
 
 
+def ob_cols(left_margin):
+    """(x0, x1) sensor columns of the left optical-black strip for the read noise, derived from the decoder's
+    left margin (the first column of the light-sensitive area: LibRaw sizes.left_margin, crxfast left_margin),
+    even; None when the margin is unknown or too narrow for OB_MIN_W columns. Measured on RAW columns: the dark
+    area ends at the left margin (R5 Mark II 258, first light-sensitive column 256; R8 154, first at 152), and
+    the reference body's margin 258 gives (8, 248), the strip the model was fitted with."""
+    lm = int(left_margin or 0)
+    o0, o1 = OB_INSET[0], (lm - OB_INSET[1]) & ~1
+    return (o0, o1) if o1 - o0 >= OB_MIN_W else None
+
+
 def box_window(box, crop_left, crop_top, raw_w, raw_h):
     """sensor rectangles for an AF box given in embedded-JPEG px (x0, y0, x1, y1).
 
     crop_left, crop_top: sensor position of JPEG pixel (0, 0); raw_w, raw_h: sensor size.
     Returns (window, ob_rows): window = (sx0, sy0, sx1, sy1) of the analysis mosaic, ob_rows = (oy0, oy1)
-    of the optical-black strip (take sensor columns OB_COLS of those rows). All corners are even."""
+    of the optical-black strip (take sensor columns ob_cols(left_margin) of those rows). All corners are even."""
     x0, y0, x1, y1 = (int(v) for v in box)
     # the study decoded box +- (MARGIN + OB_ROW_PAD) first and cut the window from it; same result here
     cy0 = max(0, (y0 - MARGIN - OB_ROW_PAD + crop_top) & ~1)
@@ -205,7 +217,10 @@ def raw_features(path, box, iso):
         (sx0, sy0, sx1, sy1), (oy0, oy1) = box_window(box, s.crop_left_margin, s.crop_top_margin,
                                                       s.raw_width, s.raw_height)
         win = r.raw_image[sy0:sy1, sx0:sx1].copy()
-        ob = r.raw_image[oy0:oy1, OB_COLS[0]:OB_COLS[1]].copy()
+        oc = ob_cols(s.left_margin)
+        if oc is None:
+            raise ValueError(f'no optical-black strip: left margin {s.left_margin}')
+        ob = r.raw_image[oy0:oy1, oc[0]:oc[1]].copy()
     black = (blk[0], blk[1], blk[3], blk[2])
-    obv = ob_variances(ob, ph, (OB_COLS[0], oy0))
+    obv = ob_variances(ob, ph, (oc[0], oy0))
     return lum_features(win, ph, black, obv, iso, origin=(sx0, sy0))

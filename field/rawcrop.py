@@ -18,7 +18,8 @@ noise model read it on the same scale while the detail, and the grain, come from
 The lower-level calls:
   info(path) -> dict: iso; black (4 floats, per CFA plane R, G1, G2, B, where G1 is the green of the red rows);
       white; ph (2 x 2 colour index 0 R, 1 G, 2 B of the sensor pixel (x, y) at ph[y % 2, x % 2]); crop (left, top,
-      width, height of the JPEG's area on the sensor); ob (x0, x1: columns of the left optical-black strip);
+      width, height of the JPEG's area on the sensor); ob (x0, x1: columns of the left optical-black strip, rawfeat.ob_cols of the decoder's left margin, or None when
+      the margin is unknown or too narrow);
       wb (camera white balance R, G, B, green = 1); rgb_cam (3 x 3, white-balanced camera RGB -> linear sRGB);
       sensor (width, height of the full sensor); backend ('crxfast' or 'rawpy').
   sensor(path, sx0, sy0, sx1, sy1) -> uint16 Bayer mosaic of the sensor window [sx0, sx1) x [sy0, sy1), in sensor
@@ -168,9 +169,9 @@ def _meta(backend, iso, black, white, ph, crop, left_margin, wb, cam_xyz, size):
     wb = np.asarray(wb, np.float32)
     if not np.all(wb[:3] > 0):
         wb = np.array([2.0, 1.0, 1.5, 1.0], np.float32)
-    ob0 = max(0, left_margin - 128) & ~1
+    from field import rawfeat
     return dict(backend=backend, iso=iso, black=np.asarray(black, np.float32), white=float(white), ph=ph,
-                crop=tuple(int(v) for v in crop), ob=(ob0, max(ob0, left_margin - 4)), wb=wb[:3] / wb[1],
+                crop=tuple(int(v) for v in crop), ob=rawfeat.ob_cols(left_margin), wb=wb[:3] / wb[1],
                 rgb_cam=_rgb_cam(np.asarray(cam_xyz, np.float64)[:3]), size=tuple(int(v) for v in size))
 
 

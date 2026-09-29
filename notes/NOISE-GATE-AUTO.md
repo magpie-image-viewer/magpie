@@ -89,7 +89,7 @@ Port 8083, detector off, 80 symbolic links (40 Faithful, 40 Fine Detail frames o
 
 - The anchor (2.3) and the reference curve (0.7733, 0.3821), both from park1.
 - The ratio's premise that equal ISO means equal RAW noise. That holds for one body across JPEG settings; on another body the ratio mixes the sensor's noise with its JPEG engine.
-- The RAW features' noise model (`NOISE_A` in `field/rawfeat.py`), the optical-black columns (`OB_COLS`) and the merged model's coefficients.
+- The RAW features' noise model (`NOISE_A` in `field/rawfeat.py`), the optical-black columns (now derived per file by `rawfeat.ob_cols`) and the merged model's coefficients.
 - The ISO 1600 floor, from the model's training support.
 
 ## Untested

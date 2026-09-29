@@ -24,7 +24,7 @@ from field import rawfeat as _ref
 RAWFEAT_VERSION = 1
 E_ARG, E_SMALL = -1, -3
 
-MARGIN, OB_ROW_PAD, OB_COLS = _ref.MARGIN, _ref.OB_ROW_PAD, _ref.OB_COLS
+MARGIN, OB_ROW_PAD, ob_cols = _ref.MARGIN, _ref.OB_ROW_PAD, _ref.ob_cols
 noise_a = _ref.noise_a
 plane_offsets = _ref.plane_offsets
 box_window = _ref.box_window
@@ -169,7 +169,10 @@ def raw_features(path, box, iso, threads=1):
         (sx0, sy0, sx1, sy1), (oy0, oy1) = box_window(box, s.crop_left_margin, s.crop_top_margin,
                                                       s.raw_width, s.raw_height)
         win = r.raw_image[sy0:sy1, sx0:sx1].copy()
-        ob = r.raw_image[oy0:oy1, OB_COLS[0]:OB_COLS[1]].copy()
+        oc = ob_cols(s.left_margin)
+        if oc is None:
+            raise ValueError(f'no optical-black strip: left margin {s.left_margin}')
+        ob = r.raw_image[oy0:oy1, oc[0]:oc[1]].copy()
     black = (blk[0], blk[1], blk[3], blk[2])
-    obv = ob_variances(ob, ph, (OB_COLS[0], oy0))
+    obv = ob_variances(ob, ph, (oc[0], oy0))
     return lum_features(win, ph, black, obv, iso, origin=(sx0, sy0), threads=threads)
