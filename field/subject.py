@@ -271,7 +271,7 @@ def _infer(sess, x):
 
 def detect(rgb, long_=None, first=False):
     """subjects (CLASSES) in an RGB uint8 image (any size) -> list of dicts: box (x0, y0, x1, y1) in rgb px,
-    conf (best score over CLASSES), cls (its COCO class id), mask (bool array covering box at detector-input resolution; None for a
+    conf (best score over CLASSES), cls (its COCO class id), mask (bool array covering box at detector-input resolution, mask_k its scale from rgb px; None for a
     detection-only model). long_: detector input long side (default DET_LONG);
     first: use the pass-1 session (R52_SUBJECT_MODEL1, when set)"""
     if session() is None:
@@ -300,6 +300,7 @@ def detect(rgb, long_=None, first=False):
                  conf=float(s[i]), cls=int(cls[i]), mask=None)
         if proto is not None:
             d['mask'] = _mask(proto, coef[i], b, x.shape[2:], (nw, nh))
+            d['mask_k'] = k                 # rgb px -> mask (input) px
         res.append(d)
     return res
 

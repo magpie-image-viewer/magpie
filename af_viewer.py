@@ -1940,12 +1940,9 @@ def track_candidates(p, nn, af=None):
                 rgb = tjdec.decode(full_bytes(p), None, scale=4, gray=False)
                 with TRACK_LOCK:
                     dets = subject.detect(rgb, 1280)
-                k = None
-                if af is not None and any(d.get('mask') is not None for d in dets):
-                    fixed = subject._info.get('fixed')      # set by subject.session(), called by detect
-                    k = (min(1280, max(fixed)) if fixed else 1280) / max(rgb.shape[:2])
                 for d in dets:
-                    cover = mask_cover(d['mask'], d['box'], k, af) if k and d.get('mask') is not None else None
+                    cover = (mask_cover(d['mask'], d['box'], d['mask_k'], af)
+                             if af is not None and d.get('mask') is not None else None)
                     add('detector', [v * 4 for v in d['box']], d['conf'], subject.COCO[d['cls']], cover)
         except Exception as e:                      # the user can still drag a box
             err = f'detector: {type(e).__name__}: {e}'
