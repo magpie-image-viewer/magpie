@@ -2,14 +2,14 @@
 Median luminance of the central screen area (image centre 40%), and the mean of the whole frame."""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import subprocess, io, sys
 import numpy as np
 from PIL import Image
-SSD = R52P.DATA
+SSD = PATHS.DATA
 import csv
 def pick(batch, n=8, fmt=None):
-    rows = [r for r in csv.DictReader(open(f'{R52P.REPO}/cr3/{batch}/bird_frames.csv')) if r['status'] == 'ok' and r['t_ms'] and int(r['t_ms']) < 0]
+    rows = [r for r in csv.DictReader(open(f'{PATHS.REPO}/cr3/{batch}/bird_frames.csv')) if r['status'] == 'ok' and r['t_ms'] and int(r['t_ms']) < 0]
     if fmt:
         rows = [r for r in rows if fmt(r)]
     step = max(1, len(rows) // n)

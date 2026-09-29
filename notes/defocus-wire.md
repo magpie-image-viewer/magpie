@@ -6,7 +6,7 @@ All accuracy numbers below use a proxy label: the YOLO mask (confidence at least
 
 ## What changed against the spike
 
-The spike's prototype (`src/subject_defocus.cpp`) is folded into `src/subject.cpp` of r52-sharplib (`sharp_subject_dfx_rgb`, `sharp_crawl_at_dfx`, struct `sharp_defocus_cue`, `sharp_defocus_version()` 2). Three rules address the spike's regressions:
+The spike's prototype (`src/subject_defocus.cpp`) is folded into `src/subject.cpp` of sharplib (`sharp_subject_dfx_rgb`, `sharp_crawl_at_dfx`, struct `sharp_defocus_cue`, `sharp_defocus_version()` 2). Three rules address the spike's regressions:
 
 - **Sky (flat gate, `flat` 0.5).** When most of the ring around the AF box has no defocus evidence (flat sky), the cue weight drops towards zero, so the finder runs on colour as before.
 - **Co-planar ground (`margin` 0.4).** When the cue result is weak (confidence below 1 - margin), colour alone runs as well, and its result replaces the cue's when its confidence is higher by more than the margin.
@@ -62,12 +62,12 @@ One core, 240 frames, the whole Camera finder: colour only median 31.0 ms (p90 5
 ## Switches
 
 - setting *Defocus Cue · Camera finder* (Experimental; `defocus_cue` in `config.json`, `POST /api/defocus_cue {on}`);
-- `R52_DEFOCUS_CUE=0` sets the default off;
+- `MAGPIE_DEFOCUS_CUE=0` sets the default off;
 - workers of `af_field.py` take the flag from the job (`dfx_cue`).
 
 ## Crawl Tracker
 
-The Defocus Cue can also join the Crawl Tracker's crawls (`sharp_crawl_at_dfx`; the map is measured on a 1/2-scale grey decode of the region around the candidate box, at most two maps per frame). It is off by default; `R52_CRAWL_DFX=1` turns it on.
+The Defocus Cue can also join the Crawl Tracker's crawls (`sharp_crawl_at_dfx`; the map is measured on a 1/2-scale grey decode of the region around the candidate box, at most two maps per frame). It is off by default; `MAGPIE_CRAWL_DFX=1` turns it on.
 
 Evaluation as in notes/burst-track.md: the six bursts (crow, dive, bldg, pigeon, flyer, sparrow; pigeon is R52_6731 on), 169 frames with a reference box. The reference is the YOLO chain (a proxy, not ground truth). A hit is a box IoU of at least 0.5 against the reference; a missing box counts as IoU 0. Differences are paired burst-bootstrap 95 % CIs over the six bursts (B = 2000). With six bursts, most from one ISO band each, a split by ISO band is not meaningful.
 
@@ -98,7 +98,7 @@ On the six bursts every box is unchanged against t4. Sequential wall time per fr
 
 ## Lens Floor (proposed)
 
-`field/lensfloor.py` estimates the blur the lens, the aperture and the JPEG add to a frame that is in focus, so the Defocus map can turn blur into a distance from the focus plane. It is calibrated at run time from the opened shoot, one entry per setting (camera model, lens model, f-number, picture style and its sharpness), and cached in `lens_floor.json` of the state folder (`R52_LENS_FLOOR` names another file, `0` turns it off).
+`field/lensfloor.py` estimates the blur the lens, the aperture and the JPEG add to a frame that is in focus, so the Defocus map can turn blur into a distance from the focus plane. It is calibrated at run time from the opened shoot, one entry per setting (camera model, lens model, f-number, picture style and its sharpness), and cached in `lens_floor.json` of the state folder (`MAGPIE_LENS_FLOOR` names another file, `0` turns it off).
 
 - Candidates are frames the analysis places in the `sharp` band with one AF box (single-point AF) and the same setting. The `sharp` band is an analysis band, not a human rating. At most 24 are measured, spread over the list; 6 measurable frames are needed. Samples are pooled across the folders opened, keyed by a frame id (a hash of the file name, size and time), because some folders have only 0 or 1 sharp frames.
 - The floor is the larger of the median Defocus Map sigma inside the AF box of those frames and the Airy value from the EXIF f-number (0.42 x 0.55 um x N / pixel pitch). There is no generic fallback: without enough frames the setting has no floor, and the viewer shows the reason and no mm readout.

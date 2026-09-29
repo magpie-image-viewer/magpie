@@ -10,11 +10,11 @@ Run: from analysis-scripts/park1/phaseA/bursts_ge10.csv, matched by first file (
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import numpy as np, pandas as pd
 
-REPO = f'{R52P.REPO}/'
-W = f'{R52P.RAWS}/park1-work/'
+REPO = f'{PATHS.REPO}/'
+W = f'{PATHS.RAWS}/park1-work/'
 V = W + 'val-lens/'
 C = 0.03
 MAIN = {1: (1, 62), 2: (63, 124), 3: (125, 185), 4: (186, 238)}

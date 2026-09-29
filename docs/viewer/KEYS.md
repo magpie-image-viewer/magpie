@@ -1,4 +1,4 @@
-# AF viewer key reference
+# Magpie viewer key reference
 
 This reference is taken from `onKey` and `cullKey` in `viewer/index.html`, and from the mouse handlers in `setupUI`, `setupStage`, `setupStrip` and `setupCull`. Press `?` in the viewer (or click the *?* button) for the built-in help table. That table is shorter than this page; see [Differences from the built-in help](#differences-from-the-built-in-help).
 

@@ -6,12 +6,12 @@
 Usage: python3 integrity.py > integrity.txt"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import filecmp, hashlib, os, time
 import pandas as pd
 from common import PB, S2, KEY
 
-FROZEN = f'{R52P.RAWS}/park1-blindkey/stage2_ratings_final/'
+FROZEN = f'{PATHS.RAWS}/park1-blindkey/stage2_ratings_final/'
 
 
 def sha(p):
@@ -40,7 +40,7 @@ exp = {KEY + 'stage2_key.csv': '07dc777b', S2 + 'ASSIGNMENT.csv': '935c195e', S2
 for p, e in exp.items():
     h = sha(p); good = h.startswith(e); ok &= good
     print(f'{p}: {h[:16]} expected {e} -> {"OK" if good else "MISMATCH"}')
-bk = f'{R52P.RAWS}/park1-blindkey/'
+bk = f'{PATHS.RAWS}/park1-blindkey/'
 for fn in ('stage2_key.csv', 'blind_key.csv', 'blind_key_frames.csv'):
     good = filecmp.cmp(KEY + fn, bk + fn, shallow=False); ok &= good
     print(f'backup {bk + fn} identical to working key: {good}')

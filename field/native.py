@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Optional compiled kernels (field/native/r52fa.c) for focus_abs.py and sharp.py, via ctypes.
+"""Optional compiled kernels (field/native/focuskern.c) for focus_abs.py and sharp.py, via ctypes.
 
-The library is looked up as field/native/libr52fa.so (Linux), libr52fa.dylib (macOS) or
-r52fa.dll (Windows), also under field/native/build/ (CMake), or at the path in R52_NATIVE.
-R52_NATIVE=0 disables it. When it is missing or fails the self-test below, every caller
+The library is looked up as field/native/libfocuskern.so (Linux), libfocuskern.dylib (macOS) or
+focuskern.dll (Windows), also under field/native/build/ (CMake), or at the path in MAGPIE_NATIVE.
+MAGPIE_NATIVE=0 disables it. When it is missing or fails the self-test below, every caller
 uses its numpy code, which gives the same results, only slower.
 
 On load, each kernel is run on small random arrays and compared with the numpy reference
@@ -19,12 +19,12 @@ reason = ''
 
 
 def _candidates():
-    env = os.environ.get('R52_NATIVE', '')
+    env = os.environ.get('MAGPIE_NATIVE', '')
     if env == '0':
         return []
     if env:
         return [env]
-    names = {'win32': ['r52fa.dll'], 'darwin': ['libr52fa.dylib', 'libr52fa.so']}.get(sys.platform, ['libr52fa.so'])
+    names = {'win32': ['focuskern.dll'], 'darwin': ['libfocuskern.dylib', 'libfocuskern.so']}.get(sys.platform, ['libfocuskern.so'])
     d = os.path.join(_HERE, 'native')
     out = []
     for sub in ('', 'build', os.path.join('build', 'Release')):
@@ -45,12 +45,12 @@ def _load():
             continue
         try:
             lib = ctypes.CDLL(p)
-            lib.r52_version.restype = _I
-            lib.r52_gblur_f64.argtypes = [_D, _I, _I, _D, _I, _D]
-            lib.r52_gblur_f32.argtypes = [_F, _I, _I, _D, _I, _D]
-            lib.r52_local_range_f32.argtypes = [_F, _I, _I, _I, _F]
-            lib.r52_run_u8.argtypes = [_U, _I, _I, _I, _I, _I, _U]
-            for f in ('r52_gblur_f64', 'r52_gblur_f32', 'r52_local_range_f32', 'r52_run_u8'):
+            lib.fk_version.restype = _I
+            lib.fk_gblur_f64.argtypes = [_D, _I, _I, _D, _I, _D]
+            lib.fk_gblur_f32.argtypes = [_F, _I, _I, _D, _I, _D]
+            lib.fk_local_range_f32.argtypes = [_F, _I, _I, _I, _F]
+            lib.fk_run_u8.argtypes = [_U, _I, _I, _I, _I, _I, _U]
+            for f in ('fk_gblur_f64', 'fk_gblur_f32', 'fk_local_range_f32', 'fk_run_u8'):
                 getattr(lib, f).restype = _I
             _lib = lib
             reason = p
@@ -58,7 +58,7 @@ def _load():
         except (OSError, AttributeError) as e:
             reason = f'{p}: {e}'
     if not reason:
-        reason = 'disabled (R52_NATIVE=0)' if os.environ.get('R52_NATIVE') == '0' else 'not built'
+        reason = 'disabled (MAGPIE_NATIVE=0)' if os.environ.get('MAGPIE_NATIVE') == '0' else 'not built'
 
 
 def _ptr(a, t):
@@ -73,9 +73,9 @@ def gblur(a, k, r):
     k = np.ascontiguousarray(k, np.float64)
     out = np.empty(a.shape, np.float64)
     if a.dtype == np.float32:
-        rc = _lib.r52_gblur_f32(_ptr(a, _F), a.shape[0], a.shape[1], _ptr(k, _D), int(r), _ptr(out, _D))
+        rc = _lib.fk_gblur_f32(_ptr(a, _F), a.shape[0], a.shape[1], _ptr(k, _D), int(r), _ptr(out, _D))
     else:
-        rc = _lib.r52_gblur_f64(_ptr(a, _D), a.shape[0], a.shape[1], _ptr(k, _D), int(r), _ptr(out, _D))
+        rc = _lib.fk_gblur_f64(_ptr(a, _D), a.shape[0], a.shape[1], _ptr(k, _D), int(r), _ptr(out, _D))
     return out if rc == 0 else None
 
 
@@ -85,7 +85,7 @@ def local_range(y, k):
         return None
     y = np.ascontiguousarray(y)
     out = np.empty(y.shape, np.float32)
-    rc = _lib.r52_local_range_f32(_ptr(y, _F), y.shape[0], y.shape[1], int(k), _ptr(out, _F))
+    rc = _lib.fk_local_range_f32(_ptr(y, _F), y.shape[0], y.shape[1], int(k), _ptr(out, _F))
     return out if rc == 0 else None
 
 
@@ -95,7 +95,7 @@ def run_u8(a, k, axis, mx):
         return None
     a = np.ascontiguousarray(a)
     out = np.empty(a.shape, np.uint8)
-    rc = _lib.r52_run_u8(_ptr(a, _U), a.shape[0], a.shape[1], int(k), int(axis), 1 if mx else 0, _ptr(out, _U))
+    rc = _lib.fk_run_u8(_ptr(a, _U), a.shape[0], a.shape[1], int(k), int(axis), 1 if mx else 0, _ptr(out, _U))
     return out if rc == 0 else None
 
 

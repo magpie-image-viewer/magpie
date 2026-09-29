@@ -16,7 +16,7 @@ folder tree is scanned breadth-first under a budget, so a large tree answers qui
 when they are expanded (GET /api/tree?d=DIR).
 
 Per folder, every file goes through the box backend (field/boxbackend.py: the C++ sharpness library
-libsharp through fastframe.analyse, fastframe.analyse with the compiled r52fb kernels, or the original
+libsharp through fastframe.analyse, fastframe.analyse with the compiled boxkern kernels, or the original
 frame.analyse; AF boxes, in-focus points, focus distance, settings, edge sharpness in the box)
 in a process pool, then field/burst.analyse groups the frames into bursts and scores them
 (es_rel, verdict, frozen box, head/body, focus-distance lag). Results are
@@ -726,7 +726,7 @@ def update_config(**kw):
 
 RECENT_ROOTS = 4                    # folders picked with "Open folder…" that are reopened at the next start
 PICK_LOCK = threading.Lock()        # one folder dialog at a time
-PICK_TITLE = 'Open folder (r52 viewer)'
+PICK_TITLE = 'Open folder (Magpie viewer)'
 
 
 def _pick_run(cmd, env=None):
@@ -753,9 +753,9 @@ def pick_folder(start):
         ps = ('[Console]::OutputEncoding = [Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; '
               '$o = New-Object System.Windows.Forms.Form -Property @{TopMost = $true}; '
               '$d = New-Object System.Windows.Forms.FolderBrowserDialog; '
-              f"$d.Description = '{PICK_TITLE}'; $d.SelectedPath = $env:R52_PICK_START; "
+              f"$d.Description = '{PICK_TITLE}'; $d.SelectedPath = $env:MAGPIE_PICK_START; "
               "if ($d.ShowDialog($o) -eq 'OK') { $d.SelectedPath } else { exit 1 }")
-        tries.append((['powershell', '-NoProfile', '-STA', '-Command', ps], dict(os.environ, R52_PICK_START=start)))
+        tries.append((['powershell', '-NoProfile', '-STA', '-Command', ps], dict(os.environ, MAGPIE_PICK_START=start)))
     elif os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY'):
         tries.append(['zenity', '--file-selection', '--directory', f'--title={PICK_TITLE}',
                       '--filename=' + os.path.join(start, '')])
@@ -1112,11 +1112,11 @@ class Store:
         self.save_lock = threading.Lock()
         self.det_mode = det_mode
         self.det_off = det_off                  # why the subject networks cannot run ('' when they can): 'disabled'
-                                                # (--detector off, R52_DETECTOR=off, R52_SUBJECT=0), 'unavailable'
+                                                # (--detector off, MAGPIE_DETECTOR=off, MAGPIE_SUBJECT=0), 'unavailable'
                                                 # (no onnxruntime / ncnn or no model file), 'nn' (the Neural networks
                                                 # setting is off: switchable)
         # the Neural networks setting (config.json neural_networks, POST /api/nn); forced: why the networks are
-        # off whatever the setting says (--detector off, R52_DETECTOR=off, R52_SUBJECT=0), '' when it is not
+        # off whatever the setting says (--detector off, MAGPIE_DETECTOR=off, MAGPIE_SUBJECT=0), '' when it is not
         self.nn_on, self.nn_forced = bool(nn_on), forced if det_off == 'disabled' else ''
         self.eng_forced = {}                    # settings an environment variable forces: id -> 'NAME=value' (main)
         self.box = box or boxbackend.resolve('numpy')     # the box backend (boxbackend.resolve's dict)
@@ -1166,7 +1166,7 @@ class Store:
     def set_nn(self, on):
         """switch the Neural networks setting (kept in config.json). Off: the session is freed and the subject
         selection (T) works with the Template Tracker and a box only. On: nothing is opened until the next
-        subject selection needs a network. --detector off / R52_DETECTOR=off / R52_SUBJECT=0 win: the switch is
+        subject selection needs a network. --detector off / MAGPIE_DETECTOR=off / MAGPIE_SUBJECT=0 win: the switch is
         then only saved. -> error text or ''"""
         on = bool(on)
         with self.lock:
@@ -2504,7 +2504,7 @@ class H(BaseHTTPRequestHandler):
                 out['phase'] = st.get('phase') or ''
                 if any(orf.is_orf(p) for p in st['paths']):
                     out['orf'] = dict(source=orf.source_used(), note=orf.source_note(),
-                                      tip=orf.source_note() or f'ORF: the analysis measures the {orf.source_used() == "raw" and "developed RAW" or "camera preview JPEG"} (R52_ORF_SOURCE).')
+                                      tip=orf.source_note() or f'ORF: the analysis measures the {orf.source_used() == "raw" and "developed RAW" or "camera preview JPEG"} (MAGPIE_ORF_SOURCE).')
                 out['nn'] = STORE.nn_state()
                 if u.path == '/api/folder':
                     # the frames analysed so far; with since=R only those whose output changed after rev R
@@ -3393,7 +3393,7 @@ class H(BaseHTTPRequestHandler):
 
     def post_nn(self):
         """POST /api/nn {on}: switch the Neural networks setting on or off (Store.set_nn); 409 when the detector
-        is turned off by --detector off / R52_DETECTOR=off / R52_SUBJECT=0 (the setting is saved all the same)"""
+        is turned off by --detector off / MAGPIE_DETECTOR=off / MAGPIE_SUBJECT=0 (the setting is saved all the same)"""
         n = self.clen(4096)
         if n is None:
             return
@@ -3539,16 +3539,16 @@ def main():
     ap.add_argument('--det-mode', choices=af_field.DET_MODES,
                     help="subject detector: 'exact' (fp32) or 'fast' "
                          "(ncnn fp16 on the GPU, else the INT8 model on the CPU); saved in config.json, "
-                         "default fast (env R52_DET_MODE overrides the saved value)")
+                         "default fast (env MAGPIE_DET_MODE overrides the saved value)")
     ap.add_argument('--box-backend', choices=boxbackend.BACKENDS,
-                    help='box features: auto (cpp when libsharp loads, else python when the compiled r52fb '
+                    help='box features: auto (cpp when libsharp loads, else python when the compiled boxkern '
                          'library loads, else numpy), cpp (the C++ sharpness library and its contrast model), '
-                         'python (fastframe + r52fb), numpy (frame.analyse, runs everywhere); saved in config.json, '
-                         'default auto (env R52_BOX_BACKEND overrides the saved value)')
+                         'python (fastframe + boxkern), numpy (frame.analyse, runs everywhere); saved in config.json, '
+                         'default auto (env MAGPIE_BOX_BACKEND overrides the saved value)')
     ap.add_argument('--detector', choices=af_field.DETECTOR,
                     help='subject networks: on (default, when ncnn or onnxruntime and the model are there) or off '
                          '(the subject selection T then tracks with the Template Tracker and a box only); env '
-                         'R52_DETECTOR, R52_SUBJECT=0 also turns it off')
+                         'MAGPIE_DETECTOR, MAGPIE_SUBJECT=0 also turns it off')
     ap.add_argument('--state-dir', default=CACHE_DIR, help='folder for the viewer\'s cache, config, culls, tracks '
                     'and ratings (default %(default)s); tests use a scratch folder')
     a = ap.parse_args()
@@ -3562,7 +3562,7 @@ def main():
     # the noise gate's calibration file (field/rawgate.py, Noise Anchor), inherited by the pool workers; the
     # environment variable, when set, names another file or turns the calibration off
     os.environ.setdefault(rawgate.CAL_ENV, os.path.join(CACHE_DIR, 'gate_calib.json'))
-    os.environ.setdefault('R52_ORF_CACHE', os.path.join(CACHE_DIR, 'orf'))      # developed ORF images (field/orf.py)
+    os.environ.setdefault('MAGPIE_ORF_CACHE', os.path.join(CACHE_DIR, 'orf'))      # developed ORF images (field/orf.py)
     os.environ.setdefault(lensfloor.CAL_ENV, os.path.join(CACHE_DIR, 'lens_floor.json'))   # Lens Floor
     cfg = load_config()
     if orf.source_note():
@@ -3579,9 +3579,9 @@ def main():
     roots = [r for r in roots if not any(s != r and inside(r, s) for s in roots)]    # no root inside another
     if a.host is None:
         a.host = '0.0.0.0'
-    mode = a.det_mode or os.environ.get('R52_DET_MODE') or cfg.get('det_mode') or 'fast'
-    forced = {k: f'{v}={os.environ[v]}' for k, v, cli in (('det_mode', 'R52_DET_MODE', a.det_mode),
-                                                         ('box_backend', 'R52_BOX_BACKEND', a.box_backend))
+    mode = a.det_mode or os.environ.get('MAGPIE_DET_MODE') or cfg.get('det_mode') or 'fast'
+    forced = {k: f'{v}={os.environ[v]}' for k, v, cli in (('det_mode', 'MAGPIE_DET_MODE', a.det_mode),
+                                                         ('box_backend', 'MAGPIE_BOX_BACKEND', a.box_backend))
               if os.environ.get(v) and not cli}       # the environment wins over the saved setting (not over the CLI)
     if mode not in af_field.DET_MODES:
         sys.exit(f'unknown detector mode {mode!r} (one of {", ".join(af_field.DET_MODES)})')
@@ -3601,7 +3601,7 @@ def main():
     det_off = ''
     nn_on = cfg.get('neural_networks', True) is not False       # the Neural networks setting, default on
     if not det_on:
-        os.environ['R52_SUBJECT'] = '0'
+        os.environ['MAGPIE_SUBJECT'] = '0'
         det_off = 'disabled'
         print(f'subject networks: off ({det_why}): T tracks with the Template Tracker and a box', file=sys.stderr)
     elif not nn_on:
@@ -3625,7 +3625,7 @@ def main():
     srv = ThreadingHTTPServer((a.host, a.port), H)
     srv.daemon_threads = True
     host = lan_ip() if a.host in ('0.0.0.0', '') else a.host
-    print(f'AF viewer: http://{host}:{a.port}/   (roots: {", ".join(STORE.roots) or "none yet, pick one in the page"})',
+    print(f'Magpie: http://{host}:{a.port}/   (roots: {", ".join(STORE.roots) or "none yet, pick one in the page"})',
           file=sys.stderr)
     if a.host in ('0.0.0.0', ''):
         print('note: bound to all interfaces, the files under the roots are readable from the LAN', file=sys.stderr)

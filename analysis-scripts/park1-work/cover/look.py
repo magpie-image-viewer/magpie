@@ -4,15 +4,15 @@ the same crop with the coherent sharp-edge pixels (focus_abs.tile75 selection) i
 and a per-cell steepness map. Research aid for "wrong part sharp"."""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import os, sys
 import numpy as np
 from PIL import Image, ImageDraw
-sys.path.insert(0, R52P.REPO)
+sys.path.insert(0, PATHS.REPO)
 from core import af_bird
 from field import tjdec, sharp, focus_abs as F
 
-RAW = f'{R52P.RAWS}/park1'
+RAW = f'{PATHS.RAWS}/park1'
 OUT = os.path.dirname(os.path.abspath(__file__))
 
 

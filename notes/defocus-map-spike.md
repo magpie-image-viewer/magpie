@@ -4,7 +4,7 @@ Status: prototype. The library calls and the Python binding exist; nothing in th
 
 ## Method
 
-**Defocus Map** (`sharp_defocus_map_u8` in r52-sharplib `src/defocus.cpp`, binding `field/defocus.py`):
+**Defocus Map** (`sharp_defocus_map_u8` in sharplib `src/defocus.cpp`, binding `field/defocus.py`):
 
 - The map is |distance from the focus plane| only; blur does not tell front from behind.
 - Estimator (method 1, the default, "range ratio"). Per pyramid level:

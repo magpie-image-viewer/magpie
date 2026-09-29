@@ -1,11 +1,11 @@
 """Cut the sampled panels out of the analyst's sheets (same stimulus), enlarge 2x -> panels/."""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import pandas as pd
 from PIL import Image
-EYE = f'{R52P.RAWS}/park1-work/box/eye/'
-OUT = f'{R52P.RAWS}/park1-work/val-box/'
+EYE = f'{PATHS.RAWS}/park1-work/box/eye/'
+OUT = f'{PATHS.RAWS}/park1-work/val-box/'
 for S, (pw, ph, cols) in {'S3': (1208, 404, 1), 'S1': (724, 364, 2)}.items():
     s = pd.read_csv(OUT + 'sample_%s.csv' % S)
     for _, r in s.iterrows():

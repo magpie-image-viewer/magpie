@@ -5,7 +5,7 @@
 **How:**
 - Every number was re-derived with my own code. It reads `field/park1/frames.csv`, the blind keys and the stage-1 main-rater files directly, and imports nothing from `box/bx_*.py`.
 - The analyst's scripts were only read, to find definitions and to diff results. No analyst file, `af_*.py`, `field/*.py`, `park_blind/`, `park_blind2/` or `park/phaseB/` was written to.
-- Scripts and outputs: `$R52_RAWS/park1-work/val-box/`, copied to `analysis-scripts/val-park1-box/` (without `keyed/`, see §8).
+- Scripts and outputs: `$MAGPIE_RAWS/park1-work/val-box/`, copied to `analysis-scripts/val-park1-box/` (without `keyed/`, see §8).
 
 ## 0. Verdicts in brief
 
@@ -390,7 +390,7 @@ Proposed wording. §8.11's F30 already covers TS, so this is a separate entry an
 
 ## 8. Files and commands
 
-Working folder `$R52_RAWS/park1-work/val-box/`, repo copy `<repo>/analysis-scripts/val-park1-box/`.
+Working folder `$MAGPIE_RAWS/park1-work/val-box/`, repo copy `<repo>/analysis-scripts/val-park1-box/`.
 - `keyed/` holds everything that carries stage-1 blind IDs. It is **not** copied to the repo.
   - `v_fate_takeoffs.csv`, `v_ts_takeoffs.csv` and `v_frames.pkl` pair IDs with settings; `run_all.sh` regenerates them.
   - `bob_val.csv` and `sample_bob.csv` are my `box_on_bird` re-rating and its sample, by blind ID. `panels_bob/` holds the crops of stage-1 sheets.

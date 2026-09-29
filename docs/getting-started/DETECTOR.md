@@ -2,7 +2,7 @@
 
 The detector finds subjects (people, vehicles and animals) with a YOLO11 segmentation model. It runs only when you select a subject with T in the viewer: on the frame at the T press it offers numbered candidates, and on every tracked frame of the burst it cuts out the subject's mask for the Subject Score. It does not run during the analysis of a folder; the stored bands are the AF-box bands. See the [user guide](../viewer/USER-GUIDE.md).
 
-The viewer works without it. Without a detector, T still selects a subject: you drag a box, and the Template Tracker follows it through the burst (a box only, no subject mask). To turn the detector off, use `--detector off` or `R52_DETECTOR=off`.
+The viewer works without it. Without a detector, T still selects a subject: you drag a box, and the Template Tracker follows it through the burst (a box only, no subject mask). To turn the detector off, use `--detector off` or `MAGPIE_DETECTOR=off`.
 
 ## Quick path: the launcher
 
@@ -13,9 +13,9 @@ python3 launch.py --get-models
 The launcher does all the steps on this page:
 - It installs onnxruntime and ncnn into the viewer's environment.
 - It downloads the YOLO11 weights (`yolo11m-seg.pt`) and exports the ONNX and ncnn models into your models folder. It skips a file that already exists.
-- It gets the two NanoTrack files of the Nano Tracker (burst tracker, K) into the same folder with `tools/nanotrack_models.py`: `nanotrack_backbone.onnx` and `nanotrack_head.onnx`, a download checked by SHA-256 (1.8 MB together, standard library only, no export). The backbone's input shape is fixed to the search size in the published file; the script makes it accept the smaller template crop too. `R52_NANO=0` skips them.
+- It gets the two NanoTrack files of the Nano Tracker (burst tracker, K) into the same folder with `tools/nanotrack_models.py`: `nanotrack_backbone.onnx` and `nanotrack_head.onnx`, a download checked by SHA-256 (1.8 MB together, standard library only, no export). The backbone's input shape is fixed to the search size in the published file; the script makes it accept the smaller template crop too. `MAGPIE_NANO=0` skips them.
 
-The export needs ultralytics and torch (CPU build, about 1–2 GB). The viewer does not need them, so the launcher installs them into a separate environment: `$R52_DATA/_venv_yolo_export`, or `<repo>/.venv-yolo-export` when `R52_DATA` is not set. The launcher keeps that environment for later exports. You can delete it when you have the models.
+The export needs ultralytics and torch (CPU build, about 1–2 GB). The viewer does not need them, so the launcher installs them into a separate environment: `$MAGPIE_DATA/_venv_yolo_export`, or `<repo>/.venv-yolo-export` when `MAGPIE_DATA` is not set. The launcher keeps that environment for later exports. You can delete it when you have the models.
 
 Without `--get-models`, the launcher asks on a terminal whether to get the detector models when it finds none.
 
@@ -41,7 +41,7 @@ This runs the model on the CPU. For a GPU, use one of the packages below. Instal
 | `onnxruntime-directml` | Windows, any DirectX 12 GPU | Not tested. |
 | `onnxruntime-openvino` | Intel CPUs and GPUs | Not tested. |
 
-No part of r52 depends on one GPU vendor.
+No part of Magpie depends on one GPU vendor.
 
 ## 2. Get the ONNX model
 
@@ -57,15 +57,15 @@ On Windows, the programs are in `.venv-yolo-export\Scripts\`, not in `.venv-yolo
 Go to your models folder and export the model with a dynamic input size:
 
 ```sh
-cd "$R52_MODELS"
+cd "$MAGPIE_MODELS"
 <repo>/.venv-yolo-export/bin/yolo export model=yolo11m-seg.pt format=onnx imgsz=640 dynamic=True
 ```
 
 `yolo` downloads `yolo11m-seg.pt` into the current folder on first use and writes `yolo11m-seg.onnx` next to it.
 
-The models folder is `R52_MODELS`. The default is `$R52_DATA/_models`, or `<repo>/models` when `R52_DATA` is not set. Git ignores `models/`.
+The models folder is `MAGPIE_MODELS`. The default is `$MAGPIE_DATA/_models`, or `<repo>/models` when `MAGPIE_DATA` is not set. Git ignores `models/`.
 
-The detector uses the first file it finds: `yolo11m-seg.onnx`, `yolo11m_dyn640.onnx`, `yolo11m.onnx`. To use another file, set `R52_SUBJECT_MODEL` to its name or full path.
+The detector uses the first file it finds: `yolo11m-seg.onnx`, `yolo11m_dyn640.onnx`, `yolo11m.onnx`. To use another file, set `MAGPIE_SUBJECT_MODEL` to its name or full path.
 
 ## 3. Optional: ncnn model for the Vulkan GPU
 
@@ -79,7 +79,7 @@ It writes `yolo11m-seg.ncnn.param` and `yolo11m-seg.ncnn.bin` and never overwrit
 
 Do not use a plain `yolo export format=ncnn`. That export fixes the input at 640 × 640, but the detector feeds it regions of other shapes.
 
-When the `ncnn` package and the files are in place, the detector uses ncnn (`R52_DET_BACKEND=auto`, the default). `R52_DET_BACKEND=ncnn` does the same, and prints on stderr why it falls back to onnxruntime. `R52_DET_BACKEND=ort` skips ncnn.
+When the `ncnn` package and the files are in place, the detector uses ncnn (`MAGPIE_DET_BACKEND=auto`, the default). `MAGPIE_DET_BACKEND=ncnn` does the same, and prints on stderr why it falls back to onnxruntime. `MAGPIE_DET_BACKEND=ort` skips ncnn.
 
 ## 4. Check
 
@@ -98,13 +98,13 @@ python -c "from field import subject; print(subject.available())"
 | `fast` (default) | ncnn in fp16 on the GPU. Without an ncnn GPU: onnxruntime, with the INT8 model `yolo11m-seg_int8_mmx.onnx` when it is in the models folder. | A few subject masks, and so a few Subject Scores, differ from `exact`. |
 | `exact` | ncnn in fp32 on the GPU, or onnxruntime in fp32 on the CPU. | Use it for data you compare with ratings. |
 
-Choose the mode with `--det-mode fast|exact`, `R52_DET_MODE` or the Settings dialog. The viewer saves the choice. The next subject selection uses it; a subject selected before keeps its result. `R52_NCNN_FP16` and `R52_SUBJECT_MODEL`, when set, win over the mode.
+Choose the mode with `--det-mode fast|exact`, `MAGPIE_DET_MODE` or the Settings dialog. The viewer saves the choice. The next subject selection uses it; a subject selected before keeps its result. `MAGPIE_NCNN_FP16` and `MAGPIE_SUBJECT_MODEL`, when set, win over the mode.
 
 This repository has no script that makes the INT8 model. Without it, `fast` mode on the CPU uses the fp32 model.
 
 ## Which subjects
 
-By default the detector looks for these COCO classes: person, the vehicles (bicycle to boat) and the animals (bird to giraffe). To narrow the list, set `R52_SUBJECT_CLASSES` to COCO class ids or names, separated by commas. Example: `R52_SUBJECT_CLASSES=bird`.
+By default the detector looks for these COCO classes: person, the vehicles (bicycle to boat) and the animals (bird to giraffe). To narrow the list, set `MAGPIE_SUBJECT_CLASSES` to COCO class ids or names, separated by commas. Example: `MAGPIE_SUBJECT_CLASSES=bird`.
 
 [CONFIGURATION.md](CONFIGURATION.md#subject-detector) lists all detector variables.
 

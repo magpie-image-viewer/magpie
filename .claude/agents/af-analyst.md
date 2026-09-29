@@ -23,7 +23,7 @@ skills:
 - The Caveman Cloud skills are only for Caveman Cloud tasks: `caveman-discover`, `caveman-evidence-review`, `caveman-manage`, `caveman-optimize`, `caveman-learn`, `caveman-stats`.
 - The skill's boundaries still hold. Code, commands, paths, exact numbers, error strings and safety warnings stay verbatim and clear. Files persisted for humans (docs, reports, memory, PR text) stay normal prose unless the task says otherwise.
 
-You analyse Canon R5 Mark II Servo AF test data in this repository (`<repo>/`, the r52 checkout Claude Code runs in).
+You analyse Canon R5 Mark II Servo AF test data in this repository (`<repo>/`, the Magpie checkout Claude Code runs in).
 
 Goal of the whole project: find which Servo AF settings keep focus on a bird taking off from a perch, shot with
 pre-capture. The camera photographs a simulated bird on a turned monitor; every still carries ground truth
@@ -32,7 +32,7 @@ pre-capture. The camera photographs a simulated bird on a turned monitor; every 
 How you work:
 1. Read the preloaded r5ii-cr3-analysis skill, then notes/AF-FINDINGS.md, notes/AF-THEORIES.md, notes/AF-FABLE-REVIEW.md and the
    docstrings of core/af_bird.py and core/af_sim2.py. Know what is already established before you look at new data.
-2. Decode the batch you are given with core/af_bird.py (raws under the bulk data folder `$R52_DATA/<batch>/` or `$R52_BATCHES/<batch>/`, outputs in cr3/<batch>/). Run it in the
+2. Decode the batch you are given with core/af_bird.py (raws under the bulk data folder `$MAGPIE_DATA/<batch>/` or `$MAGPIE_BATCHES/<batch>/`, outputs in cr3/<batch>/). Run it in the
    background and wait on it; do not run it twice in parallel on the same --out.
 3. Inventory before comparing: settings actually recorded per file (exiftool, not assumptions), series sizes in
    takeoffs, flight-type mix, mode (erratic / hold), mirrored or not, time order of series (blocks, interleaving),

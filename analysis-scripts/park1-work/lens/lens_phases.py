@@ -15,10 +15,10 @@ Post: raters' box_on_bird (TO, frames t0 .. t0+14) x lens >= 1 DOF from the pre 
 Usage: python3 lens_phases.py > phases.txt"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import sys
 import numpy as np, pandas as pd
-sys.path.insert(0, f'{R52P.REPO}/analysis-scripts/park1')
+sys.path.insert(0, f'{PATHS.REPO}/analysis-scripts/park1')
 from h2_metrics import turning_points  # noqa: E402
 from lens_load import OUT  # noqa: E402
 from lens_stats import boot, perm_within, rng  # noqa: E402

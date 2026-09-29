@@ -14,14 +14,14 @@ Reads only; writes nothing except its stdout.  Usage: python3 integrity.py > int
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import hashlib, os, sys
 import numpy as np, pandas as pd
 
-W = f'{R52P.RAWS}/park1-work/'
+W = f'{PATHS.RAWS}/park1-work/'
 P2 = W + 'park_blind2/'
 PER = W + 'perched/'
-FROZ = f'{R52P.RAWS}/park1-blindkey/'
+FROZ = f'{PATHS.RAWS}/park1-blindkey/'
 FAIL = []
 
 
@@ -176,7 +176,7 @@ check(ta <= fa < tk <= min(t(P2 + f'passB_ratings_Q{k}.csv') for k in range(1, 5
       f'last pass-B write {fmt(tb)} <= pass-B freeze {fmt(fb)}')
 
 # 6. settings from the frames' maker notes
-f = pd.read_csv(f'{R52P.REPO}/field/park1/frames.csv', low_memory=False,
+f = pd.read_csv(f'{PATHS.REPO}/field/park1/frames.csv', low_memory=False,
                 usecols=['dir', 'file', 'AFTrackingSensitivity', 'AFAccelDecelTracking', 'WholeAreaTracking'])
 f['set_exif'] = 'TS' + f.AFTrackingSensitivity.astype(int).map('{:+d}'.format) + ' AD' + \
     f.AFAccelDecelTracking.astype(int).map('{:+d}'.format)

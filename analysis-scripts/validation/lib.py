@@ -1,8 +1,8 @@
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import csv, json, collections, numpy as np, datetime
-R=f'{R52P.REPO}/cr3/'
+R=f'{PATHS.REPO}/cr3/'
 FOLDERS=['batch3','batch_tmp_displaytilt','batch4','batch4_more_tilt','batch5','batch6','batch7']
 NUMK=['t_ms','scen','rep','occl','mirror','code_fmt','af_overlap','af_overlap2','bird_in','bird','z_head_mm','z_box_mm','z_focus_mm',
  'focus_err_mm','dof_mm','focus_err_dof','af_lag_ms','focus_lag_ms','af_frozen','speed','screen_turn','fd_lo','fd_hi','fnum','af_box_rel',

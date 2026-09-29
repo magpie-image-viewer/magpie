@@ -17,9 +17,9 @@ also real content), pitch_x / pitch_y = expected grid period in image px (< 2 = 
 python3 imgmet.py SAMPLE.csv OUT.pkl [-j 12]"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import io, os, sys, json
-sys.path.insert(0, R52P.REPO)
+sys.path.insert(0, PATHS.REPO)
 import numpy as np, pandas as pd
 from PIL import Image
 from concurrent.futures import ProcessPoolExecutor

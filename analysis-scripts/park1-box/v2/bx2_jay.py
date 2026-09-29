@@ -9,13 +9,13 @@ ones, so the zone outline is the union x 3502-4882, y 2358-3298 of FIELD-PARK1-A
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import sys, io, numpy as np, pandas as pd
 from PIL import Image, ImageDraw, ImageFont
-sys.path.insert(0, R52P.REPO)
+sys.path.insert(0, PATHS.REPO)
 from core import af_bird
-BOX = f'{R52P.RAWS}/park1-work/box/'
-RAW = f'{R52P.RAWS}/park1/101EOSR5/'
+BOX = f'{PATHS.RAWS}/park1-work/box/'
+RAW = f'{PATHS.RAWS}/park1/101EOSR5/'
 f = pd.read_pickle(BOX + 'frames_box2.pkl')
 g = f[f.B == 190][['j', 'file', 'bs', 'af_boxes', 'mbox', 'af_in_focus', 'n_af', 'fd_mm', 'fd2', 'dof2']]
 pd.set_option('display.width', 200)

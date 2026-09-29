@@ -20,12 +20,12 @@ the absolute-scale test (a noisy soft still must not outrank a clean sharp one).
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, re, sys
 import numpy as np
 import pandas as pd
 
-CACHE = f'{R52P.DATA}/_sharp2_cache'
+CACHE = f'{PATHS.DATA}/_sharp2_cache'
 K = 2.563
 LEVELS = [0, 3200, 6400, 12800]
 BINS = [0, 0.5, 1, 1.5, 2, 3, 5, 1e9]

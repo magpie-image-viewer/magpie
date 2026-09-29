@@ -8,7 +8,7 @@ This report checks the old `af_field` edge-steepness sharpness measure (`es`, `e
 
 The user approved on 2026-09-25 that the analyst opens the park1 blind keys. The keys were read in place only. No key and no blind-ID-to-burst map was copied into the repo or into any rater folder. Nothing was written into `park_blind/`, `park_blind/stage2/` or `park_blind2/`.
 
-Every keyed intermediate lives in `$R52_RAWS/park1-work/sharp_audit/`. It is keyed by burst number `B` and real file name, and holds no blind IDs. This report contains only aggregate numbers.
+Every keyed intermediate lives in `$MAGPIE_RAWS/park1-work/sharp_audit/`. It is keyed by burst number `B` and real file name, and holds no blind IDs. This report contains only aggregate numbers.
 
 ## 1. Summary
 
@@ -230,7 +230,7 @@ It prints five tables:
 
 ### 7.2 Scorer
 
-`analysis-scripts/sharp2/field_ratings_score.py` decodes each rated frame that has a measured box. It uses `af_bird.read_cr3` on `$R52_RAWS/park1/<dir>/<file>`, then the `field/sharp.py region(mbox)` grey crop through `field/tjdec.py`, the same path as `field_check.py`. On that crop it runs:
+`analysis-scripts/sharp2/field_ratings_score.py` decodes each rated frame that has a measured box. It uses `af_bird.read_cr3` on `$MAGPIE_RAWS/park1/<dir>/<file>`, then the `field/sharp.py region(mbox)` grey crop through `field/tjdec.py`, the same path as `field_check.py`. On that crop it runs:
 - `old` (`sharp.measures`);
 - any `evalset.grid` candidate matched by `--cands`;
 - `analysis-scripts/fieldlib/sharp2.py focus()`, if that file exists.
@@ -241,8 +241,8 @@ When `analysis-scripts/fieldlib/sharp2.py` appears, run:
 
 ```
 cd <repo> && export PYTHONDONTWRITEBYTECODE=1
-python3 analysis-scripts/sharp2/field_ratings_score.py --cands '^old$|^sharp2$' --out $R52_RAWS/park1-work/sharp_audit/scores_sharp2.csv
-python3 analysis-scripts/sharp2/field_ratings_eval.py --scores $R52_RAWS/park1-work/sharp_audit/scores_sharp2.csv --cols es,sharp2.<key> [--flip sharp2.<key>] --set main
+python3 analysis-scripts/sharp2/field_ratings_score.py --cands '^old$|^sharp2$' --out $MAGPIE_RAWS/park1-work/sharp_audit/scores_sharp2.csv
+python3 analysis-scripts/sharp2/field_ratings_eval.py --scores $MAGPIE_RAWS/park1-work/sharp_audit/scores_sharp2.csv --cols es,sharp2.<key> [--flip sharp2.<key>] --set main
 ```
 
 Use `--flip` if the key is a width, where lower = sharper. Repeat with `--set all` and `--set withinstr`.
@@ -357,7 +357,7 @@ The direction is the opposite of leniency: a soft or missing REF did not make ra
 
 Build: `sharp_audit/rerate_build.py` (output in `rerate_build.txt`). Check: `sharp_audit/rerate_check.py` (output in `rerate_check.txt`, ALL CHECKS PASS).
 
-Folder: `$R52_RAWS/park1-work/park_blind3/`. It holds 154 JPEGs, `INSTRUCTIONS.md` and `ASSIGNMENT.csv`. Key: `$R52_RAWS/park1-blindkey/ref_rerate_key.csv`.
+Folder: `$MAGPIE_RAWS/park1-work/park_blind3/`. It holds 154 JPEGs, `INSTRUCTIONS.md` and `ASSIGNMENT.csv`. Key: `$MAGPIE_RAWS/park1-blindkey/ref_rerate_key.csv`.
 
 ### 9.1 Items (77)
 
@@ -449,7 +449,7 @@ sha256 values:
 
 ## 11. Reproduction
 
-All commands are run with `export PYTHONDONTWRITEBYTECODE=1`. The `sharp_audit` scripts are run from `$R52_RAWS/park1-work/sharp_audit/`, and the harness from `<repo>/`.
+All commands are run with `export PYTHONDONTWRITEBYTECODE=1`. The `sharp_audit` scripts are run from `$MAGPIE_RAWS/park1-work/sharp_audit/`, and the harness from `<repo>/`.
 
 | Output | Command |
 |---|---|
@@ -467,7 +467,7 @@ All commands are run with `export PYTHONDONTWRITEBYTECODE=1`. The `sharp_audit` 
 | `park_blind3/`, the key, `rerate_build.txt` | `python3 rerate_build.py > rerate_build.txt` (refuses to run again once the key exists) |
 | `rerate_check.txt` | `python3 rerate_check.py > rerate_check.txt` |
 
-Here `$S` = `$R52_RAWS/park1-work/sharp_audit`.
+Here `$S` = `$MAGPIE_RAWS/park1-work/sharp_audit`.
 
 ## 12. Limitations
 

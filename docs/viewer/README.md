@@ -1,4 +1,4 @@
-# AF viewer
+# Magpie viewer
 
 `af_viewer.py` is a browser-based CR3 viewer in the style of FastStone Image Viewer, built for Canon EOS R5 Mark II bird photography. It shows each frame with the camera's own autofocus data drawn over it and rates focus in the AF box. You start it on the command line and open the printed URL in any browser.
 

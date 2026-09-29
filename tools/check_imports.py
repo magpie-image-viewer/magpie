@@ -70,7 +70,7 @@ def dynamic():
     code = ('import sys; sys.path.insert(0, %r); import af_viewer, af_field; '
             'print("\\n".join(sorted(getattr(m, "__file__", None) or "" for m in list(sys.modules.values()))))' % ROOT)
     r = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, cwd=ROOT,
-                       env=dict(os.environ, R52_SUBJECT='0'))
+                       env=dict(os.environ, MAGPIE_SUBJECT='0'))
     if r.returncode:
         return None, r.stderr.strip().splitlines()[-1:]
     files = [os.path.abspath(f) for f in r.stdout.split('\n') if f]

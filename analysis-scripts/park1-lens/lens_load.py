@@ -21,16 +21,16 @@ Lens trace: fd2 = tag 0x4058 two stills later inside a gap-free segment (load.py
 degenerate 0,0,0,0 box)."""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import sys
 import numpy as np, pandas as pd
-sys.path.insert(0, f'{R52P.REPO}/analysis-scripts/park1')
+sys.path.insert(0, f'{PATHS.REPO}/analysis-scripts/park1')
 from load import load  # noqa: E402
 
-REPO = f'{R52P.REPO}/'
-SP = f'{R52P.RAWS}/park1-work/'
+REPO = f'{PATHS.REPO}/'
+SP = f'{PATHS.RAWS}/park1-work/'
 OUT = SP + 'lens/'
-RAW = f'{R52P.RAWS}/park1/'
+RAW = f'{PATHS.RAWS}/park1/'
 MAIN = {1: (1, 62), 2: (63, 124), 3: (125, 185), 4: (186, 238)}
 JAY = (190, 191)
 

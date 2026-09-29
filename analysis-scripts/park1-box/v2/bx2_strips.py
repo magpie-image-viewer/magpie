@@ -5,16 +5,16 @@ Raws only read (af_bird.read_cr3 -> embedded full-size JPEG).
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import sys, io, json, argparse
 from multiprocessing import Pool
 import numpy as np, pandas as pd
 from PIL import Image, ImageDraw, ImageFont
-sys.path.insert(0, R52P.REPO)
+sys.path.insert(0, PATHS.REPO)
 from core import af_bird
-BOX = f'{R52P.RAWS}/park1-work/box/'
+BOX = f'{PATHS.RAWS}/park1-work/box/'
 OUTD = BOX + 'v2/strips/'
-RAW = f'{R52P.RAWS}/park1/'
+RAW = f'{PATHS.RAWS}/park1/'
 try:
     FONT = ImageFont.truetype('/usr/share/fonts/TTF/DejaVuSans-Bold.ttf', 15)
 except Exception:
@@ -87,7 +87,7 @@ def main():
     l3 = pd.read_csv(BOX + 'eye/labels_S3.csv').merge(pd.read_csv(BOX + 'eye/key_S3.csv')[['pid', 'B']], on='pid')
     tk = tk.join(l3.set_index('B')[['at_loss']])
     tk['cls'] = np.where(tk.fate == 'followed', 'followed', np.where(tk.fate == 'multi', 'no_box', tk.at_loss))
-    cache = json.load(open(f'{R52P.REPO}/field/park1/cache.json'))
+    cache = json.load(open(f'{PATHS.REPO}/field/park1/cache.json'))
     fp = {(v['dir'], v['file']): v.get('focus_pts') for v in cache.values()}
     del cache
     picks = []

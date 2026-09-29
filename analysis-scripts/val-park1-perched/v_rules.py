@@ -2,7 +2,7 @@
 control rule, pass-B rater rule. Uses stage-1 main-rater calls, bursts_ge10.csv, frames.csv, keys, frozen pass A."""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 from vcommon import *
 RANGES = {'R1': (1, 62), 'R2': (63, 124), 'R3': (125, 185), 'R4': (186, 238)}
 bk = {(int(r['order']), r['id']): r for r in rd(f'{W}/park/blind_key.csv')}
@@ -16,9 +16,9 @@ keyB = {int(r['B']) for r in KB.values()}
 print('§1.1 sample: stage-1 main no/yes', len(sel), ' key', len(keyB), ' equal', sel == keyB,
       ' excluded unclear', sum(r['takeoff'] == 'unclear' for r in s1.values()), ' no+judgeable=no', sum(r['takeoff'] == 'no' and r['bird_judgeable'] == 'no' for r in s1.values()))
 # frames of each burst from frames.csv (burst id = B in the 'burst' column? use bursts_ge10 first/last)
-fr = rd(f'{R52P.REPO}/field/park1/frames.csv')
+fr = rd(f'{PATHS.REPO}/field/park1/frames.csv')
 byf = {(r['dir'], r['file']): r for r in fr}
-b10 = {int(r['B']): r for r in rd(f'{R52P.REPO}/analysis-scripts/park1/phaseA/bursts_ge10.csv')}
+b10 = {int(r['B']): r for r in rd(f'{PATHS.REPO}/analysis-scripts/park1/phaseA/bursts_ge10.csv')}
 print('bursts_ge10 cols', list(next(iter(b10.values())).keys())[:25])
 byb = defaultdict(list)
 for r in fr: byb[r['burst']].append(r)

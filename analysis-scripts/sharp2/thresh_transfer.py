@@ -9,7 +9,7 @@ usage: python3 analysis-scripts/sharp2/thresh_transfer.py [--boot 1000]
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, os, pickle, sys
 import numpy as np
 import pandas as pd
@@ -18,7 +18,7 @@ sys.path.insert(0, HERE)
 import stats                                  # noqa: E402
 from anchor_eval import A2                    # noqa: E402
 
-C = f'{R52P.DATA}/_sharp2_cache'
+C = f'{PATHS.DATA}/_sharp2_cache'
 
 
 def screen():
@@ -62,7 +62,7 @@ def main():
     d = screen()
     A = pd.read_csv(A2, usecols=['dir', 'file', 'band', 'rating', 'es'])
     S = pd.read_csv(f'{C}/anchor2_scores_v1.csv')[['dir', 'file', 'at0.25']].rename(columns={'at0.25': 'at25'})
-    F = pd.read_csv(f'{R52P.REPO}/field/park1/frames.csv', usecols=['dir', 'file', 'burst'], low_memory=False)
+    F = pd.read_csv(f'{PATHS.REPO}/field/park1/frames.csv', usecols=['dir', 'file', 'burst'], low_memory=False)
     f = A.merge(S, on=['dir', 'file']).merge(F, on=['dir', 'file'])
     f = f[f.rating.isin(['sharp', 'slight', 'soft'])]
     yf = (f.rating == 'sharp').astype(int).values

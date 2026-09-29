@@ -4,9 +4,9 @@
 
 The Subject-mode measurement region (`subject_cpu.sm_region`, the library's `mask_region`) was limited to a long side of 2048 px. A larger subject was measured only on a 2048 px window around the mask centroid. The cap is gone: the region is the subject mask's bounding box plus the 8 px band dilation plus a 32 px margin, clipped to the image.
 
-- r52-sharplib, branch `subject-nocap`: `MASK_MAX_BOX` and the centroid clamp in `mask_region` (`src/sharp.cpp`) removed; header comment updated. C ABI unchanged, `sharp_version()` stays 3.
-- r52: `field/subject_cpu.py` `sm_region` no longer caps; `mask_features` sizes the tile output array from the crop (`_tiles_cap`, minimum `TILES_CAP` 4096) so a large crop cannot overflow it. `SM_V` m3 to m4 (variant `m4n`), which changes the tracked stamp, so cached Subject results are recomputed. `docs/viewer/ALGORITHMS.md` and `docs/viewer/FOCUS-MODEL.md` updated.
-- The cap was added with the first mask-aware call (r52-sharplib commit 1c88a49). The commit gives no reason; it bounds the crop and so the work and memory of one call.
+- sharplib, branch `subject-nocap`: `MASK_MAX_BOX` and the centroid clamp in `mask_region` (`src/sharp.cpp`) removed; header comment updated. C ABI unchanged, `sharp_version()` stays 3.
+- Magpie: `field/subject_cpu.py` `sm_region` no longer caps; `mask_features` sizes the tile output array from the crop (`_tiles_cap`, minimum `TILES_CAP` 4096) so a large crop cannot overflow it. `SM_V` m3 to m4 (variant `m4n`), which changes the tracked stamp, so cached Subject results are recomputed. `docs/viewer/ALGORITHMS.md` and `docs/viewer/FOCUS-MODEL.md` updated.
+- The cap was added with the first mask-aware call (sharplib commit 1c88a49). The commit gives no reason; it bounds the crop and so the work and memory of one call.
 - Not changed: `SUBJ_MAX` 1600 (the AF-box-mode subject crop for the segmentation network) is a separate limit.
 
 ## Method
@@ -48,7 +48,7 @@ R52_8510 (subject box about 3468 x 2205):
 | before | 2539, 2223, 4587, 4271 (2048 x 2048) | 0.363 | unsure | 26 of 141 | 60 to 67 |
 | after | 1780, 1999, 5337, 4289 (3557 x 2290) | 0.620 | likely | 53 of 197 | 100 |
 
-In the headless viewer (port 8097, `R52_SHARPLIB` set to the new build), the library view of R52_8510 in Subject mode reports region x0 1787, y0 2005, w 3493, h 2273, which covers the whole subject box [1827, 2045, 5295, 4251]. Its score there is p 0.588, band likely (the viewer's own mask differs a little from the stage-1 mask).
+In the headless viewer (port 8097, `MAGPIE_SHARPLIB` set to the new build), the library view of R52_8510 in Subject mode reports region x0 1787, y0 2005, w 3493, h 2273, which covers the whole subject box [1827, 2045, 5295, 4251]. Its score there is p 0.588, band likely (the viewer's own mask differs a little from the stage-1 mask).
 
 ## Accuracy on rated frames
 
@@ -65,4 +65,4 @@ This is very low power. It shows no gain and no loss beyond a small negative dri
 - Windows and macOS builds (the change removes code only, no new intrinsics).
 - GPU and ncnn detector paths.
 - The `SUBJ_MAX` 1600 crop used in AF-box mode.
-- `native.check()` (the r52fa/r52fb kernels) in the worktree: it reports "not built" because the worktree has no `field/native/build`; the main checkout reports True. This change does not touch those kernels.
+- `native.check()` (the focuskern/boxkern kernels) in the worktree: it reports "not built" because the worktree has no `field/native/build`; the main checkout reports True. This change does not touch those kernels.

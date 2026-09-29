@@ -7,9 +7,9 @@ Also: perched stills (bird static, in focus on the screen plane) - moire amplitu
 python3 position.py > position.txt"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import sys
-sys.path.insert(0, R52P.REPO)
+sys.path.insert(0, PATHS.REPO)
 from lib import *
 S = pd.read_pickle(f'{W}/stills.pkl')
 E = pd.read_pickle(f'{W}/wob_af_ep.pkl')

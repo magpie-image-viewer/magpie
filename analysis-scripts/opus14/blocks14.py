@@ -1,9 +1,9 @@
 """Per-block inventory table (time order). usage: python3 blocks14.py"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import pickle, numpy as np
-SP = f'{R52P.SCRATCH}/opus14'
+SP = f'{PATHS.SCRATCH}/opus14'
 O = pickle.load(open(f'{SP}/stall_batch14.pkl', 'rb'))
 print('| Block | Session | Page reps | Path pair (pathReps) | A/D | Takeoffs | Files | Minutes | Median z_head (mm) | DOF (mm) | Turn | Stalls P / S_floor |')
 print('|---|---|---|---|---|---|---|---|---|---|---|---|')

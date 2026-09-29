@@ -7,12 +7,12 @@ CIs: run-cluster bootstrap (bx_stats.boot) for shares/means; KM medians read off
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import sys, numpy as np, pandas as pd
-sys.path.insert(0, f'{R52P.RAWS}/park1-work/box')
+sys.path.insert(0, f'{PATHS.RAWS}/park1-work/box')
 from bx_fate import km
 from bx_stats import boot, mean_of
-BOX = f'{R52P.RAWS}/park1-work/box/'
+BOX = f'{PATHS.RAWS}/park1-work/box/'
 tk = pd.read_csv(BOX + 'fate_takeoffs.csv', index_col=0)
 l3 = pd.read_csv(BOX + 'eye/labels_S3.csv').merge(pd.read_csv(BOX + 'eye/key_S3.csv')[['pid', 'B']], on='pid')
 tk = tk.join(l3.set_index('B')[['at_loss', 'at_plus3']])

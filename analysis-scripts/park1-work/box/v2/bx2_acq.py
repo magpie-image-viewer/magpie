@@ -9,9 +9,9 @@ usage: python3 bx2_acq.py > acq2.txt     (reads box/frames_box2.pkl, box/bursts_
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import numpy as np, pandas as pd
-BOX = f'{R52P.RAWS}/park1-work/box/'
+BOX = f'{PATHS.RAWS}/park1-work/box/'
 f = pd.read_pickle(BOX + 'frames_box2.pkl')
 f = f[~f.jay_watoff].sort_values(['B', 'j'])
 b = pd.read_csv(BOX + 'bursts_box.csv', index_col=0)

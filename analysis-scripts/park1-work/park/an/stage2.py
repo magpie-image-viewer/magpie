@@ -20,13 +20,13 @@ stage2/manifest_stage2.csv (id, frame, file, kind); analyst-side park/stage2_key
 Usage: python3 stage2.py [-j 14]   (refuses to overwrite an existing stage2/ folder)"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, os, sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np, pandas as pd
 from PIL import Image, ImageDraw, ImageFont
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, R52P.REPO)
+sys.path.insert(0, PATHS.REPO)
 from core import af_bird                     # noqa: E402
 from field import tjdec            # noqa: E402
 import blind as BL                 # noqa: E402

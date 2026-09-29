@@ -15,7 +15,7 @@ fail. In 8 of them the AF box sits off the subject (box offset >= 0.65 box sizes
 R52_7011, 7017, 7033, 7038, 7304, 7310, 7217 and 6582.
 
 A second weakness is the mask source. YOLO masks leak into occluders (R52_6465: the in-focus grass blade
-makes the frame rate likely 0.73). The CPU subject finder in r52-sharplib excludes occluders (the same
+makes the frame rate likely 0.73). The CPU subject finder in sharplib excludes occluders (the same
 frame rates wrongpart 0.00) but misses more subjects and cannot tell a thing from stuff.
 
 ## Goals
@@ -24,7 +24,7 @@ frame rates wrongpart 0.00) but misses more subjects and cannot tell a thing fro
    the AF box landed. The existing mode, **AF box**, stays as it is.
 2. Three subject sources, all supported and all working end to end:
    - **YOLO**: the YOLO11m-seg mask, as today.
-   - **Camera**: the r52-sharplib CPU finder seeded from the camera's AF box (the camera's own subject
+   - **Camera**: the sharplib CPU finder seeded from the camera's AF box (the camera's own subject
      detection: eye, head or body box). No neural network; runs on any CPU.
    - **Hybrid**: YOLO decides whether there is a subject and where; the CPU finder, seeded from the YOLO
      mask's core instead of the AF box, removes occluders from it.
@@ -34,7 +34,7 @@ frame rates wrongpart 0.00) but misses more subjects and cannot tell a thing fro
 
 Non-goals: new detector models; changing the AF-box mode's box features; per-class tuning.
 
-## Library (r52-sharplib)
+## Library (sharplib)
 
 ### Seeded subject finder
 
@@ -76,7 +76,7 @@ SHARP_API int sharp_measure_mask_u8(const uint8_t *gray, int width, int height, 
   the subject's tiles.
 - Deterministic; same ISA-path tolerances as the box features.
 
-## r52 (Python)
+## Magpie (Python)
 
 - `field/subject.py`: `find_subject` keeps returning the YOLO result. A new `field/subject_cpu.py` wraps
   the two library calls through the existing `field/cppbox.py`-style ctypes binding (cross-platform:
@@ -152,7 +152,7 @@ a sharp subject is labelled `sharp`.
 - Library: unit tests for the seeded finder (seed NULL reproduces `sharp_subject_rgb` bit for bit;
   synthetic two-colour subject with an occluder bar) and for the mask features (a mask equal to a box
   reproduces the box features within tolerance; a blur series inside a mask is monotone).
-- r52: equivalence of the viewer's journal rows with an offline run for every source, and the Subject
+- Magpie: equivalence of the viewer's journal rows with an offline run for every source, and the Subject
   mode evaluation script above.
 - Viewer, headless Chrome on a test port with scratch state: switching mode and source updates the
   grid, panel and overlay without reload; greyed-out sources; no console errors; no scroll bars at

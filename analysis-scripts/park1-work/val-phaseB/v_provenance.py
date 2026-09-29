@@ -7,11 +7,11 @@
 4. the phase-B analyst ran integrity.py before writing primary.py."""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import glob, json, re, subprocess
-P = f'{R52P.TRANSCRIPTS}/'
-REPO = f'{R52P.REPO}/FIELD-PARK1-ANALYSIS.md'
-CK = f'{R52P.RAWS}/checkpoints/2026-09-24-pause/repo-docs/FIELD-PARK1-ANALYSIS.md'
+P = f'{PATHS.TRANSCRIPTS}/'
+REPO = f'{PATHS.REPO}/FIELD-PARK1-ANALYSIS.md'
+CK = f'{PATHS.RAWS}/checkpoints/2026-09-24-pause/repo-docs/FIELD-PARK1-ANALYSIS.md'
 
 
 def section(txt, a='### 4.1 Stage 1 done', b='## 6. Files'):

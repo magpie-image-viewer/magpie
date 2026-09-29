@@ -2,7 +2,7 @@
 
 **Written 2026-09-25 by the validator (skeptic).** Every headline number was re-derived with the validator's own code, from the frozen rating copies, the keys, `field/park1/frames.csv` and the stage-1/stage-2 files. The analyst's scripts were only used to diff results. The binding reference is §1 of FIELD-PARK1-PERCHED.md, including the §1.7 amendments A1–A6.
 
-**Scripts.** The working folder is `$R52_RAWS/park1-work/val-perched/`, copied to `analysis-scripts/val-park1-perched/`. The copy leaves out `rerate/blind/` (copies of rater images, which carry blind IDs) and `rerate/map.csv` (validator code → blind ID). No script output contains a blind ID. To reproduce, run `cd $R52_RAWS/park1-work/val-perched && ./run_all.sh` (about 30 s). `v_rerate.py` needs `rerate/map.csv`, which exists only outside the repo.
+**Scripts.** The working folder is `$MAGPIE_RAWS/park1-work/val-perched/`, copied to `analysis-scripts/val-park1-perched/`. The copy leaves out `rerate/blind/` (copies of rater images, which carry blind IDs) and `rerate/map.csv` (validator code → blind ID). No script output contains a blind ID. To reproduce, run `cd $MAGPIE_RAWS/park1-work/val-perched && ./run_all.sh` (about 30 s). `v_rerate.py` needs `rerate/map.csv`, which exists only outside the repo.
 
 ## 0. Verdicts
 
@@ -284,6 +284,6 @@ The 42 box-off images are three different things:
 
 ## 9. Files
 - **Report:** `<repo>/FIELD-PARK1-PERCHED-VALIDATION.md`.
-- **Scripts and outputs:** `$R52_RAWS/park1-work/val-perched/` (`run_all.sh`, `vcommon.py`, `v_*.py` → `v_*.txt`, `rerate/`), copied to `analysis-scripts/val-park1-perched/` without `rerate/blind/` or `rerate/map.csv`.
+- **Scripts and outputs:** `$MAGPIE_RAWS/park1-work/val-perched/` (`run_all.sh`, `vcommon.py`, `v_*.py` → `v_*.txt`, `rerate/`), copied to `analysis-scripts/val-park1-perched/` without `rerate/blind/` or `rerate/map.csv`.
 - **Read only:** the frozen copies in `park1-blindkey/`, `park_blind2/`, `park_blind/`, the `park/` keys, `perched/key_*.csv`, `field/park1/frames.csv`, `analysis-scripts/park1/phaseA/bursts_ge10.csv`, `park/phaseB/{crops_geometry,bursts_primary}.csv` and the session transcripts.
 - **Not touched:** af_*.py, field/*.py, the analyst's files, `park_blind/`, `park_blind2/`.

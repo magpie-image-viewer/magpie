@@ -1,9 +1,9 @@
 """Setting balance over time and actual vs ABBA-prompted block settings. usage: python3 balance14.py"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import pickle, numpy as np
-SP = f'{R52P.SCRATCH}/opus14'
+SP = f'{PATHS.SCRATCH}/opus14'
 D = pickle.load(open(f'{SP}/sec14.pkl', 'rb'))
 for a in (-2, 2):
     t = [o['tmin'] for o in D if o['ad'] == a]

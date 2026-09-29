@@ -11,21 +11,21 @@ Usage: python3 c1.py > c1.txt
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import sys
 import numpy as np, pandas as pd
-sys.path.insert(0, f'{R52P.RAWS}/park1-work/perched/analysis')
+sys.path.insert(0, f'{PATHS.RAWS}/park1-work/perched/analysis')
 import common as C
 import importlib.util    # noqa: E402  phase-B loaders (stage1(), stage2()) under another module name
-_sp = importlib.util.spec_from_file_location('phaseB_common', f'{R52P.RAWS}/park1-work/park/phaseB/common.py')
+_sp = importlib.util.spec_from_file_location('phaseB_common', f'{PATHS.RAWS}/park1-work/park/phaseB/common.py')
 PB = importlib.util.module_from_spec(_sp); _sp.loader.exec_module(PB)
 
 pd.set_option('display.width', 250)
 L, kb = C.load()
 b1, _ = PB.stage1()
 r, asg, k2 = PB.stage2()
-geo = pd.read_csv(f'{R52P.RAWS}/park1-work/park/phaseB/crops_geometry.csv')
-flags = pd.read_csv(f'{R52P.RAWS}/park1-work/park/phaseB_keyed/posthoc_flags_keyed.csv', dtype={'id': str})
+geo = pd.read_csv(f'{PATHS.RAWS}/park1-work/park/phaseB/crops_geometry.csv')
+flags = pd.read_csv(f'{PATHS.RAWS}/park1-work/park/phaseB_keyed/posthoc_flags_keyed.csv', dtype={'id': str})
 x = r[r.kind == 'frame'].merge(b1[['id', 'B', 'set', 'run', 't0', 'takeoff', 'takeoff_type', 'af_on_bird_pre', 'fd_m']],
                                on='id', how='left', validate='m:1')
 assert x.B.notna().all()

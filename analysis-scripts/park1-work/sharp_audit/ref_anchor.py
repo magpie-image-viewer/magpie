@@ -8,10 +8,10 @@ labels shuffled within arm (TS-2 / TS+0 / TS+2) and within ISO half (< 6400 / >=
 Usage: python3 ref_anchor.py > ref_anchor.txt"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import numpy as np, pandas as pd
 
-A = f'{R52P.RAWS}/park1-work/sharp_audit/'
+A = f'{PATHS.RAWS}/park1-work/sharp_audit/'
 
 
 def run(d, col, lab):

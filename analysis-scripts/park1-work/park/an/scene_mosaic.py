@@ -2,11 +2,11 @@
 labelled with burst id B, run and setting, in time order. Output an/scene_mosaic_N.jpg"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import pandas as pd
 from PIL import Image, ImageDraw, ImageFont
 from load import load, P
-T = f'{R52P.REPO}/field/park1/tiles/'
+T = f'{PATHS.REPO}/field/park1/tiles/'
 b = pd.read_csv(P + 'an/bursts_ge10.csv').sort_values('ts0')
 f = load()
 cols, W, H, LH = 10, 160, 107, 14

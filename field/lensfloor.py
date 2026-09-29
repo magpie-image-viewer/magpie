@@ -26,7 +26,7 @@ CAL_FRAMES = 24                 # frames measured per setting
 CAL_MIN = 6                     # fewer measured frames: no floor for the setting
 CELLS_MIN = 20                  # a frame counts when its AF box holds at least this many measured cells
 MARGIN = 16                     # decode margin around the AF box (px)
-CAL_ENV = 'R52_LENS_FLOOR'      # the calibration file; '0' or 'off': no floor, no mm readout
+CAL_ENV = 'MAGPIE_LENS_FLOOR'      # the calibration file; '0' or 'off': no floor, no mm readout
 _LOCK = threading.Lock()
 _CAL = dict(path=None, mtime=None, data={})
 

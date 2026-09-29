@@ -19,7 +19,7 @@ frames where the camera's AF box slipped off the subject can be told apart from 
   - Weighted normalised cross-correlation of a grey template.
   - The template is taken from the frame decoded at 1/8 scale and weighted by the subject mask: background
     inside the box counts 5 %.
-  - Search: coarse to fine over three scales (0.94, 1.0 and 1.06), in r52-sharplib `sharp_track_peaks`.
+  - Search: coarse to fine over three scales (0.94, 1.0 and 1.06), in sharplib `sharp_track_peaks`.
   - Each peak is scored as its NCC minus three priors:
     - its distance from the constant-velocity prediction;
     - a scale change;
@@ -178,7 +178,7 @@ Parked (settings-tidy): the code stays in `field/track.py`, but the viewer's K c
 
 Goal: a tracker without a neural network that follows the subject as well as the Detector Tracker, by reusing
 the Region Crawler. It is tracker `crawl` in `field/track.py`, on top of a new library call `sharp_crawl_at`
-(r52-sharplib `src/crawl.cpp`, test `tests/crawl_test.cpp`). `src/subject.cpp` is not changed.
+(sharplib `src/crawl.cpp`, test `tests/crawl_test.cpp`). `src/subject.cpp` is not changed.
 
 `sharp_crawl_at(rgb, prior mask, box)` runs the seeded Region Crawler (`sharp_subject_rgb_seeded`) on the
 candidate box grown by half its long side, box-averaged to at most 320 px. The seed is the previous frame's

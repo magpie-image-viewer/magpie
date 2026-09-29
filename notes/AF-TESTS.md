@@ -240,12 +240,12 @@ The drawn bird is about 75 mm long, beak to tail.
 
 ## Where the raw files are
 
-The CR3s live on the external SSD at `$R52_DATA/<batch>/`. The analysis outputs (`bird_frames.csv`, `bird_summary.txt`, `bird_timeline.png`, `bird_cache.json`) stay in `cr3/<batch>/` in the repo.
+The CR3s live on the external SSD at `$MAGPIE_DATA/<batch>/`. The analysis outputs (`bird_frames.csv`, `bird_summary.txt`, `bird_timeline.png`, `bird_cache.json`) stay in `cr3/<batch>/` in the repo.
 
 To re-run a batch, point the analyser at the SSD and write into the repo folder:
 
 ```
-python3 af_bird.py $R52_DATA/batch7 --out cr3/batch7/bird
+python3 af_bird.py $MAGPIE_DATA/batch7 --out cr3/batch7/bird
 ```
 
 The files kept their names and timestamps, so the existing cache still matches and nothing is decoded again.

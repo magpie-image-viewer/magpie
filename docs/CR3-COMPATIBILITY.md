@@ -74,7 +74,7 @@ Every AF box and point set was drawn over its image and checked by eye. This cov
 
 This table lists the tags the viewer reads, the bodies where they differ from the R5 Mark II, and how the viewer handles the difference.
 
-| Tag | What r52 assumed | What other bodies do | Outcome |
+| Tag | What Magpie assumed | What other bodies do | Outcome |
 |---|---|---|---|
 | AFInfo2 (0x26): AFAreaMode, ValidAFPoints, AFImageWidth/Height, AF area geometry, AFPointsInFocus | one box in Servo with subject detection | Present on every body. Many bodies give AF-point grids (multi). R6 sample: `Off (Manual Focus)`. PowerShots record no AF area. SX70 HS uses AFAreaMode 18, which ExifTool does not name. | Boxes are placed in AFImageWidth x AFImageHeight pixels, which equals the full image size on every body, crop modes included. Frames without a box get an AF note. |
 | 0x4058 (lens focus distance, word 1 float32) | always present | Only the R6 Mark III, R7 and R50 V samples, and the user's own R8 file, carry a non-zero distance. The R10, R50, R6 Mark II and V1 samples and the downloaded R8 samples write 0, and the other bodies have no tag. | Falls back to the FileInfo bracket. An open bracket (upper = 655.35 m = infinity) gives NaN (`bracket-inf`), not a midpoint of ~330 m. |
@@ -121,8 +121,8 @@ Nothing in the file is a JPEG. Here is what each part of the code does with such
 
 ## Settings
 
-- `R52_EXIFTOOL`: the path of the exiftool to run, for example a newer one than the system's. On Windows a Perl script is run through `perl`.
-- `R52_FFMPEG`: the path of ffmpeg for HDR PQ previews. When unset, the viewer looks for `ffmpeg` on `PATH`. `R52_FFMPEG=0` turns the decode off.
+- `MAGPIE_EXIFTOOL`: the path of the exiftool to run, for example a newer one than the system's. On Windows a Perl script is run through `perl`.
+- `MAGPIE_FFMPEG`: the path of ffmpeg for HDR PQ previews. When unset, the viewer looks for `ffmpeg` on `PATH`. `MAGPIE_FFMPEG=0` turns the decode off.
 
 ## Checks
 

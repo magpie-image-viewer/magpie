@@ -6,18 +6,18 @@ AF-box crop (park1_focus_abs.csv). p and band are recomputed from the features w
 the current coefficients. A copy of the f3 file goes to the SSD first."""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import json, os, shutil, sys
 import numpy as np, pandas as pd
 
-sys.path.insert(0, R52P.REPO)
+sys.path.insert(0, PATHS.REPO)
 import af_field
 from field import focus_abs
 
-CACHE = f'{R52P.REPO}/field/park1/cache.json'
-BACKUP = f'{R52P.DATA}/cache_backup/park1_cache_f3.json'
+CACHE = f'{PATHS.REPO}/field/park1/cache.json'
+BACKUP = f'{PATHS.DATA}/cache_backup/park1_cache_f3.json'
 CSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'park1_focus_abs.csv')
-RAW = f'{R52P.RAWS}/park1'
+RAW = f'{PATHS.RAWS}/park1'
 
 assert af_field.CACHE_V == 'f4'
 if not os.path.exists(BACKUP):

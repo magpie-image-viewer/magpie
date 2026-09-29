@@ -1,20 +1,20 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* r52fa: compiled kernels for field/focus_abs.py and field/sharp.py (optional).
+/* focuskern: compiled kernels for field/focus_abs.py and field/sharp.py (optional).
  *
  * Every function reproduces the numpy code it replaces operation for operation, so the
  * results are bit-identical to the pure-numpy path (field/native.py checks this on load
  * and falls back to numpy on any mismatch):
- *   - r52_gblur_f32 / r52_gblur_f64: focus_abs._gblur, a separable Gaussian with edge
+ *   - fk_gblur_f32 / fk_gblur_f64: focus_abs._gblur, a separable Gaussian with edge
  *     padding. numpy computes sum(k[i] * p[:, i:i + W]) left to right in float64 (the
  *     kernel is a float64 array, so a float32 image is promoted), first over the columns,
  *     then over the rows. The same sums are done here in the same order.
- *   - r52_local_range_f32: sharp.local_range on a float32 image (2x2 binning, running
+ *   - fk_local_range_f32: sharp.local_range on a float32 image (2x2 binning, running
  *     max / min over kb samples per axis with edge clamping, expansion back to full size).
- *   - r52_run_u8: sharp._run on uint8 with np.maximum / np.minimum (used by focus_abs._morph).
+ *   - fk_run_u8: sharp._run on uint8 with np.maximum / np.minimum (used by focus_abs._morph).
  *
  * Build (see docs/INSTALL.md):
- *   Linux / macOS:  cc -O3 -shared -fPIC -ffp-contract=off -o field/native/libr52fa.so field/native/r52fa.c
- *   Windows (MSVC): cl /O2 /fp:precise /LD field\native\r52fa.c /Fe:field\native\r52fa.dll
+ *   Linux / macOS:  cc -O3 -shared -fPIC -ffp-contract=off -o field/native/libfocuskern.so field/native/focuskern.c
+ *   Windows (MSVC): cl /O2 /fp:precise /LD field\native\focuskern.c /Fe:field\native\focuskern.dll
  *   or CMake:       cmake -S field/native -B field/native/build && cmake --build field/native/build --config Release
  * -ffp-contract=off matters: a fused multiply-add rounds differently from numpy's separate
  * multiply and add. Vectorisation (-O3, -march=native) does not change the results.
@@ -23,18 +23,18 @@
 #include <string.h>
 
 #if defined(_WIN32)
-#define R52_API __declspec(dllexport)
+#define KERN_API __declspec(dllexport)
 #else
-#define R52_API __attribute__((visibility("default")))
+#define KERN_API __attribute__((visibility("default")))
 #endif
 
 #if defined(__clang__)
 #pragma STDC FP_CONTRACT OFF
 #endif
 
-#define R52FA_VERSION 1
+#define FOCUSKERN_VERSION 1
 
-R52_API int r52_version(void) { return R52FA_VERSION; }
+KERN_API int fk_version(void) { return FOCUSKERN_VERSION; }
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
@@ -102,7 +102,7 @@ static int vpass(const double *t, int H, int W, const double *k, int r, double *
 }
 
 /* focus_abs._gblur on a float64 image; k: 2r+1 taps (the normalised kernel from Python). 0 = ok */
-R52_API int r52_gblur_f64(const double *src, int H, int W, const double *k, int r, double *dst)
+KERN_API int fk_gblur_f64(const double *src, int H, int W, const double *k, int r, double *dst)
 {
     if (H <= 0 || W <= 0 || r < 0)
         return -1;
@@ -127,7 +127,7 @@ R52_API int r52_gblur_f64(const double *src, int H, int W, const double *k, int 
 }
 
 /* the same on a float32 image (numpy promotes it to float64 in k[i] * p) */
-R52_API int r52_gblur_f32(const float *src, int H, int W, const double *k, int r, double *dst)
+KERN_API int fk_gblur_f32(const float *src, int H, int W, const double *k, int r, double *dst)
 {
     if (H <= 0 || W <= 0 || r < 0)
         return -1;
@@ -193,7 +193,7 @@ static void run_f32(const float *a, int H, int W, int k, int axis, int mx, float
 /* sharp.local_range(y, k) on float32 y (H x W) -> out (H x W), float32. 0 = ok.
  * numpy: b = 0.25 * (a00 + a10 + a01 + a11) (float32, left to right); kb = max(3, k // 2 | 1);
  * r = max_kb(max_kb(b, 0), 1) - min_kb(min_kb(b, 0), 1); repeat 2x per axis; pad with edge values. */
-R52_API int r52_local_range_f32(const float *y, int H, int W, int k, float *out)
+KERN_API int fk_local_range_f32(const float *y, int H, int W, int k, float *out)
 {
     int h = H / 2, w = W / 2;
     if (h <= 0 || w <= 0)
@@ -234,7 +234,7 @@ R52_API int r52_local_range_f32(const float *y, int H, int W, int k, float *out)
 
 /* sharp._run on a 2-D uint8 array along axis (0 rows, 1 columns), mx = 1 np.maximum else np.minimum.
  * van Herk / Gil-Werman: O(1) comparisons per sample. 0 = ok */
-R52_API int r52_run_u8(const unsigned char *a, int H, int W, int k, int axis, int mx, unsigned char *out)
+KERN_API int fk_run_u8(const unsigned char *a, int H, int W, int k, int axis, int mx, unsigned char *out)
 {
     if (H <= 0 || W <= 0 || k < 1)
         return -1;

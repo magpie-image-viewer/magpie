@@ -3,7 +3,7 @@ name: r5ii-cr3-analysis
 description: Use when processing Canon R5 Mark II CR3 stills of the bird-sim / bird-sim2 test pages in this repo — decoding AF data and screen ground truth with af_bird.py, reading bird_frames.csv, and comparing Servo AF settings with af_sim2.py / af_compare.py.
 ---
 
-# R5 II CR3 analysis (repo r52)
+# R5 II CR3 analysis (repo Magpie)
 
 ## Setup being measured
 - Canon R5 Mark II, RF 50 mm f/1.4 L VCM, electronic shutter, pre-capture, Servo AF, whole-area tracking (WAT) on.
@@ -14,14 +14,14 @@ description: Use when processing Canon R5 Mark II CR3 stills of the bird-sim / b
   Servo case / Case Auto. They are read from each CR3 by exiftool; never infer them from file names.
 
 ## Where things are
-- Raw CR3s: `$R52_DATA/<batch>/` for older batches and `$R52_BATCHES/<batch>/` for new ones (environment variables
+- Raw CR3s: `$MAGPIE_DATA/<batch>/` for older batches and `$MAGPIE_BATCHES/<batch>/` for new ones (environment variables
   naming the data folders; see docs/getting-started/CONFIGURATION.md). Raws are read only: never copy, move or write them,
   and never put bulk data into the repository.
 - Analysis outputs: `cr3/<batch>/bird_frames.csv`, `bird_summary.txt`, `bird_timeline.png`, `bird_cache.json`, `run.log`.
 - File names repeat across batches (the camera counter wraps at 9999); always key stills by (batch, file).
 
 ## Pipeline
-1. `python3 core/af_bird.py $R52_DATA/<batch> --out cr3/<batch>/bird [-j N] > cr3/<batch>/run.log 2>&1`
+1. `python3 core/af_bird.py $MAGPIE_DATA/<batch> --out cr3/<batch>/bird [-j N] > cr3/<batch>/run.log 2>&1`
    - Per CR3: the ISO-BMFF header is parsed in Python; one persistent `exiftool -stay_open` per worker reads the
      maker notes (AF boxes, focus distance, settings) from the header bytes, and the full-size embedded JPEG is
      read straight from its offset. Screen: corner markers → homography, barcode → takeoff rep / ms since

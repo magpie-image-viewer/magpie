@@ -1,10 +1,10 @@
 """Run MODULE.main() with phase timing: exif (serial), pool, post; system CPU busy and sde read MB."""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import sys, time, importlib, runpy
 mod = sys.argv[1]; sys.argv = [mod] + sys.argv[2:]
-sys.path.insert(0, R52P.REPO); sys.path.insert(0, f'{R52P.SCRATCH}/speed')
+sys.path.insert(0, PATHS.REPO); sys.path.insert(0, f'{PATHS.SCRATCH}/speed')
 def stat():
     c = list(map(int, open('/proc/stat').readline().split()[1:]))
     idle = c[3] + c[4]

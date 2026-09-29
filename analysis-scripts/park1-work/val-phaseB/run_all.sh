@@ -16,4 +16,4 @@ python3 v_s1rater.py      > v_s1rater.txt
 python3 v_gaps.py         > v_gaps.txt
 python3 v_blur.py         > v_blur.txt 2>/dev/null
 python3 v_offbyone.py 7   > v_offbyone.txt   # decodes 84 full-size JPEGs from the raws (8 threads)
-python3 v_provenance.py   > v_provenance.txt  # agent session transcripts in $R52_TRANSCRIPTS (read-only)
+python3 v_provenance.py   > v_provenance.txt  # agent session transcripts in $MAGPIE_TRANSCRIPTS (read-only)

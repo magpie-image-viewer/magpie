@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
-<title>R5 II AF Viewer</title>
+<title>Magpie Image Viewer</title>
 <style>
 :root {
   --bg: #202124; --panel: #2b2c30; --panel2: #313237; --edge: #3c3d42; --text: #d7d8dc; --dim: #8d8f96;
@@ -470,7 +470,7 @@ html.ui-compact #pinfo { padding: 4px 8px; }
 <body>
 <div id="app">
   <div id="toolbar">
-    <span class="title">R5 II AF Viewer</span>
+    <span class="title">Magpie Image Viewer</span>
     <span class="sep"></span>
     <label>Show <select id="filter">
       <option value="all">All frames</option>
@@ -1109,7 +1109,7 @@ function progress(st) {
   if (reboxing(st) && b.total > 0) act.set('rebox', `re-analysing ${b.done}/${b.total} (${b.backend})`, b.done / Math.max(1, b.total), 7);
   else act.clear('rebox');
   const d = st.det || {};
-  const dtip = d.reason === 'disabled' ? 'The subject detector is turned off (--detector off, R52_DETECTOR=off or R52_SUBJECT=0): T selects a subject by dragging a box and follows it with the Template Tracker (a box only, no mask).'
+  const dtip = d.reason === 'disabled' ? 'The subject detector is turned off (--detector off, MAGPIE_DETECTOR=off or MAGPIE_SUBJECT=0): T selects a subject by dragging a box and follows it with the Template Tracker (a box only, no mask).'
     : d.reason === 'nn' ? 'Neural networks are switched off in the settings: T selects a subject by dragging a box and follows it with the Template Tracker (a box only, no mask).'
     : d.reason ? 'The subject detector is not available (needs onnxruntime or ncnn and a model, docs/getting-started/DETECTOR.md): T selects a subject by dragging a box and follows it with the Template Tracker (a box only, no mask).' : '';
   const btip = b.backend ? `Box features: ${b.backend} backend (requested: ${b.requested || '?'}). ${b.reason || ''}` +
@@ -3985,7 +3985,7 @@ function lvF(v, n = 3) { return fin(v) ? (+v).toFixed(n) : '–'; }
 //     on (human grades: sharp against slight / soft / very soft), all ISOs pooled. JPEG features as
 //     field/libview.py measures them today (library lib3g16c); RAW decode the same on field/rawcrop.py's grey
 //     crop; the Fusion Score inputs from the stored rows of an af_field.py pass with the noise gate
-//  L  the library's own rules (r52-sharplib src/sharp.cpp model_default, field/cppmodel.py DEFAULT): bands 0.8 /
+//  L  the library's own rules (sharplib src/sharp.cpp model_default, field/cppmodel.py DEFAULT): bands 0.8 /
 //     0.5 / 0.2; wrong part at an outline median >= 3.0 px from >= 22 points (ob_q25 needs 22 points too);
 //     noedge when no tile qualified (tiles_c 0)
 //  M  field/merged.py BANDS 0.90 / 0.70 / 0.40

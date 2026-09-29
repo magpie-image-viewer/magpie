@@ -3,9 +3,9 @@ than its own tmp; (b) calls computing numeric sharpness (np/ImageFilter/FIND_EDG
 call head (IDs masked)."""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import glob, json, re, os
-P = f'{R52P.TRANSCRIPTS}/'
+P = f'{PATHS.TRANSCRIPTS}/'
 exec(open('v_provenance.py').read().split('rows = []')[0])
 for mf in sorted(glob.glob(P + '*/subagents/*.meta.json')):
     desc = json.load(open(mf)).get('description', '')

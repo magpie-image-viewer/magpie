@@ -3,9 +3,9 @@ no blind IDs. For each rater agent: tool calls, time span (UTC), orders appended
 appended, paths touched outside park_blind2/, image reads, and any programmatic pixel analysis (gradient/laplacian/PIL)."""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import glob, json, re, os
-P = f'{R52P.TRANSCRIPTS}/'
+P = f'{PATHS.TRANSCRIPTS}/'
 
 def calls(fn):
     for line in open(fn):

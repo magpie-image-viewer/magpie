@@ -1,7 +1,7 @@
 """Primary test re-derived: first eligible twig crossing per takeoff, held = on bird at first clear still."""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import collections, csv, sys
 import numpy as np
 from vlib import *
@@ -81,7 +81,7 @@ if __name__ == '__main__':
     # diff vs analyst's prim15.csv
     try:
         an = {}
-        for r in csv.DictReader(open(f'{R52P.REPO}/analysis-scripts/an15/prim15.csv')):
+        for r in csv.DictReader(open(f'{PATHS.REPO}/analysis-scripts/an15/prim15.csv')):
             an[r.get('idx') or r.get('flight') or r.get('order')] = r
         print('\nanalyst prim15.csv columns:', list(next(iter(an.values())).keys()))
     except Exception as ex:

@@ -1,7 +1,7 @@
 """Check field/fastframe.analyse against field/frame.analyse, row by row, on a frame list.
 
 usage: check_fastframe.py MANIFEST.csv|LIST.txt [--n N] [-j 4]
-Both run box-only (R52_SUBJECT=0, as the viewer's first pass). Every key of the two rows is
+Both run box-only (MAGPIE_SUBJECT=0, as the viewer's first pass). Every key of the two rows is
 compared: numbers must be identical except the stated tolerances (box_lapn / ring_lapn 1e-6
 relative, fa_sn / fa_hf / fa_ob / fa_p 1e-12 relative, gdesc / bdesc 1.0 grey level absolute).
 """
@@ -9,13 +9,13 @@ import argparse, csv, math, os, sys
 from concurrent.futures import ProcessPoolExecutor
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-os.environ['R52_SUBJECT'] = '0'
+os.environ['MAGPIE_SUBJECT'] = '0'
 TOL_REL = {'box_lapn': 1e-6, 'ring_lapn': 1e-6, 'fa_sn': 1e-12, 'fa_hf': 1e-12, 'fa_ob': 1e-12, 'fa_p': 1e-12}
 TOL_ABS = {'gdesc': 1.0, 'bdesc': 1.0}
 
 
 def _pair(p):
-    os.environ['R52_SUBJECT'] = '0'
+    os.environ['MAGPIE_SUBJECT'] = '0'
     from field import frame, fastframe
     try:
         a = frame.analyse(p)

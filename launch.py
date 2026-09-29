@@ -1,37 +1,37 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Set up the AF viewer's backends and start it in its best mode, on Linux, macOS or Windows.
+"""Set up the Magpie viewer's backends and start it in its best mode, on Linux, macOS or Windows.
 
     python3 launch.py [ROOT ...] [options] [-- VIEWER_OPTIONS]
 
 Each run goes through these steps. Every step can be repeated at no cost: done work is kept.
 
-  1. Python environment. The launcher uses R52_PY when set. Otherwise it uses the first existing
-     virtual environment of $R52_DATA/_venv_gpu, $R52_DATA/_venv_det, $R52_DATA/_venv_viewer and
-     <repo>/.venv. With none of them it creates one: $R52_DATA/_venv_viewer when R52_DATA is set,
+  1. Python environment. The launcher uses MAGPIE_PY when set. Otherwise it uses the first existing
+     virtual environment of $MAGPIE_DATA/_venv_gpu, $MAGPIE_DATA/_venv_det, $MAGPIE_DATA/_venv_viewer and
+     <repo>/.venv. With none of them it creates one: $MAGPIE_DATA/_venv_viewer when MAGPIE_DATA is set,
      else <repo>/.venv. Missing packages (requirements-viewer.txt, onnxruntime, ncnn) are installed
      into that environment. The launcher never installs into a Python outside a virtual environment.
   2. System tools. It checks libjpeg-turbo (required), exiftool (recommended), cmake and a C/C++
      compiler (for the compiled parts), and prints the install command for this system when one
      is missing.
-  3. Compiled kernels. It builds field/native (libr52fa, libr52fb) with cmake. The build runs
+  3. Compiled kernels. It builds field/native (libfocuskern, libboxkern) with cmake. The build runs
      incrementally, so an up-to-date build costs about a second.
-  4. C++ sharpness library. It builds r52-sharplib (libsharp) in R52_SHARPLIB, or in the sibling
-     checkout ../r52-sharplib. With --get-sharplib it clones that checkout first when missing.
-  5. Subject detector. It checks for the model files in the models folder (R52_MODELS, else
-     $R52_DATA/_models, else <repo>/models) and opens a session the way the viewer does.
+  4. C++ sharpness library. It builds sharplib (libsharp) in MAGPIE_SHARPLIB, or in the sibling
+     checkout ../sharplib. With --get-sharplib it clones that checkout first when missing.
+  5. Subject detector. It checks for the model files in the models folder (MAGPIE_MODELS, else
+     $MAGPIE_DATA/_models, else <repo>/models) and opens a session the way the viewer does.
      When no model is there, it offers to get one (asked on a terminal; --get-models says yes).
      Getting the models downloads the YOLO11 weights and exports the ONNX and ncnn files. The
      export tools (ultralytics and CPU torch, about 1-2 GB) go into their own environment,
-     $R52_DATA/_venv_yolo_export or <repo>/.venv-yolo-export, so the viewer's environment stays small.
+     $MAGPIE_DATA/_venv_yolo_export or <repo>/.venv-yolo-export, so the viewer's environment stays small.
      --get-models also gets the two small NanoTrack files (1.8 MB, a checked download, no export
-     tools) of the Nano Tracker; R52_NANO=0 skips them.
+     tools) of the Nano Tracker; MAGPIE_NANO=0 skips them.
   6. It prints a summary of the backends the viewer will use.
   7. It starts af_viewer.py in the foreground with --box-backend auto and --det-mode fast.
      Ctrl-C stops it.
 
-Roots: the folders given on the command line, else R52_ROOTS (separated by os.pathsep:
-':' on Linux and macOS, ';' on Windows), else R52_RAWS. With none of them, the viewer browses your home
+Roots: the folders given on the command line, else MAGPIE_ROOTS (separated by os.pathsep:
+':' on Linux and macOS, ';' on Windows), else MAGPIE_RAWS. With none of them, the viewer browses your home
 folder and the folders you opened recently; its "Open folder..." button picks another one with the file
 manager.
 
@@ -56,7 +56,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent
 WINDOWS = os.name == 'nt'
-SHARPLIB_URL = 'https://github.com/r52-viewer/r52-sharplib.git'
+SHARPLIB_URL = 'https://github.com/magpie-image-viewer/sharplib.git'
 DET_MODELS = ('yolo11m-seg.onnx', 'yolo11m_dyn640.onnx', 'yolo11m.onnx')
 EXPORT_PT = 'yolo11m-seg.pt'
 MIN_PY = (3, 11)
@@ -161,7 +161,7 @@ def venv_python(venv):
 
 
 def data_dir():
-    v = (os.environ.get('R52_DATA') or os.environ.get('R52_SSD') or '').strip()
+    v = (os.environ.get('MAGPIE_DATA') or os.environ.get('MAGPIE_SSD') or '').strip()
     return Path(v).expanduser() if v else None
 
 
@@ -186,8 +186,8 @@ def py_version(py):
 
 def pick_python(args):
     """-> (python path, how it was chosen), creating a virtual environment when there is none"""
-    if os.environ.get('R52_PY'):
-        return Path(os.environ['R52_PY']), 'R52_PY'
+    if os.environ.get('MAGPIE_PY'):
+        return Path(os.environ['MAGPIE_PY']), 'MAGPIE_PY'
     data = data_dir()
     cands = []
     if args.venv:
@@ -208,7 +208,7 @@ def pick_python(args):
     note(f'creating a virtual environment in {target}')
     if run([sys.executable, '-m', 'venv', target]) != 0 or not venv_python(target).exists():
         raise SystemExit(f'could not create the virtual environment {target}. '
-                         f'Install the venv module ({install_hint("venv")}) or set R52_PY to a Python to use.')
+                         f'Install the venv module ({install_hint("venv")}) or set MAGPIE_PY to a Python to use.')
     return venv_python(target), f'new virtual environment {target}'
 
 
@@ -264,16 +264,16 @@ def cmake_build(src, build, defs, what):
 
 
 def sharplib_checkout():
-    """-> (checkout folder or None, why). None with a reason when R52_SHARPLIB names a library, not a checkout"""
-    v = os.environ.get('R52_SHARPLIB', '').strip()
+    """-> (checkout folder or None, why). None with a reason when MAGPIE_SHARPLIB names a library, not a checkout"""
+    v = os.environ.get('MAGPIE_SHARPLIB', '').strip()
     if v == '0':
-        return None, 'turned off (R52_SHARPLIB=0)'
+        return None, 'turned off (MAGPIE_SHARPLIB=0)'
     if v:
         p = Path(v).expanduser()
         if p.is_dir() and (p / 'CMakeLists.txt').exists():
-            return p, 'R52_SHARPLIB'
-        return None, f'R52_SHARPLIB={v} names a library or build folder; the launcher uses it as it is'
-    return REPO.parent / 'r52-sharplib', 'the sibling checkout'
+            return p, 'MAGPIE_SHARPLIB'
+        return None, f'MAGPIE_SHARPLIB={v} names a library or build folder; the launcher uses it as it is'
+    return REPO.parent / 'sharplib', 'the sibling checkout'
 
 
 def build_all(args, tools):
@@ -287,36 +287,36 @@ def build_all(args, tools):
         note(f'{" and ".join(missing)} not found: nothing is built, the viewer uses what is already there')
         return problems
 
-    if os.environ.get('R52_NATIVE'):
-        note(f'field/native: R52_NATIVE={os.environ["R52_NATIVE"]} is set, so the kernels are not built here')
+    if os.environ.get('MAGPIE_NATIVE'):
+        note(f'field/native: MAGPIE_NATIVE={os.environ["MAGPIE_NATIVE"]} is set, so the kernels are not built here')
     else:
-        defs = ['R52FA_NATIVE=OFF'] if args.portable else ['R52FA_NATIVE=ON']
-        note('field/native (libr52fa, libr52fb)' + (', portable' if args.portable else ', tuned for this CPU'))
+        defs = ['FOCUSKERN_NATIVE=OFF'] if args.portable else ['FOCUSKERN_NATIVE=ON']
+        note('field/native (libfocuskern, libboxkern)' + (', portable' if args.portable else ', tuned for this CPU'))
         if not cmake_build(REPO / 'field' / 'native', REPO / 'field' / 'native' / 'build', defs, 'field/native'):
             problems.append('field/native did not build: the box backend falls back to numpy')
 
     sl, why = sharplib_checkout()
     if sl is None:
-        note(f'r52-sharplib: {why}')
+        note(f'sharplib: {why}')
         return problems
     if not sl.exists() and args.get_sharplib:
         if not shutil.which('git'):
-            problems.append(f'git is needed to clone r52-sharplib: {install_hint("git")}')
+            problems.append(f'git is needed to clone sharplib: {install_hint("git")}')
             return problems
         run(['git', 'clone', SHARPLIB_URL, sl])
     if not (sl / 'CMakeLists.txt').exists():
-        note(f'r52-sharplib: no checkout at {sl}. Clone it with --get-sharplib, or set R52_SHARPLIB to a checkout.')
+        note(f'sharplib: no checkout at {sl}. Clone it with --get-sharplib, or set MAGPIE_SHARPLIB to a checkout.')
         return problems
-    note(f'r52-sharplib at {sl} ({why})')
-    if not cmake_build(sl, sl / 'build', ['SHARP_BUILD_TESTS=OFF'], 'r52-sharplib'):
-        problems.append('r52-sharplib did not build: the box backend uses the Python kernels instead of libsharp')
+    note(f'sharplib at {sl} ({why})')
+    if not cmake_build(sl, sl / 'build', ['SHARP_BUILD_TESTS=OFF'], 'sharplib'):
+        problems.append('sharplib did not build: the box backend uses the Python kernels instead of libsharp')
     return problems
 
 
 # ---- step 5: detector models ----
 
 def models_dir():
-    v = os.environ.get('R52_MODELS', '').strip()
+    v = os.environ.get('MAGPIE_MODELS', '').strip()
     if v:
         return Path(v).expanduser()
     data = data_dir()
@@ -324,8 +324,8 @@ def models_dir():
 
 
 def have_model(d):
-    if os.environ.get('R52_SUBJECT_MODEL'):
-        m = Path(os.environ['R52_SUBJECT_MODEL'])
+    if os.environ.get('MAGPIE_SUBJECT_MODEL'):
+        m = Path(os.environ['MAGPIE_SUBJECT_MODEL'])
         return (m if m.is_absolute() else d / m).exists()
     return any((d / m).exists() for m in DET_MODELS)
 
@@ -339,8 +339,8 @@ NANO_FILES = ('nanotrack_backbone.onnx', 'nanotrack_head.onnx')      # field/nan
 
 
 def missing_nano(d):
-    """NanoTrack files missing from d; none when the Nano Tracker is turned off (R52_NANO=0)"""
-    if os.environ.get('R52_NANO', '1') == '0':
+    """NanoTrack files missing from d; none when the Nano Tracker is turned off (MAGPIE_NANO=0)"""
+    if os.environ.get('MAGPIE_NANO', '1') == '0':
         return []
     return [f for f in NANO_FILES if not (d / f).exists()]
 
@@ -459,7 +459,7 @@ grab('box', box)
 grab('subject_cpu', subj)
 grab('detector', det)
 sys.stdout.flush()
-print('R52PROBE' + json.dumps(out, default=str))
+print('MAGPIEPROBE' + json.dumps(out, default=str))
 '''
 
 
@@ -467,8 +467,8 @@ def probe(py, detector):
     p = subprocess.run([str(py), '-c', PROBE, str(REPO), 'off' if detector == 'off' else 'on'], cwd=REPO,
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors='replace')
     for line in p.stdout.splitlines():
-        if line.startswith('R52PROBE'):
-            return json.loads(line[len('R52PROBE'):])
+        if line.startswith('MAGPIEPROBE'):
+            return json.loads(line[len('MAGPIEPROBE'):])
     say(p.stderr[-4000:])
     raise SystemExit(f'the backend probe failed under {py} (exit {p.returncode}); see the output above')
 
@@ -488,7 +488,7 @@ def summary(res, tools, args, mdir):
         ('' if tools['exiftool'] else f': {install_hint("exiftool")}'))
 
     nat = res['native']
-    say(f'   [{ok(nat.get("available"))}] compiled kernels libr52fa: {nat.get("reason") or nat.get("error", "")}')
+    say(f'   [{ok(nat.get("available"))}] compiled kernels libfocuskern: {nat.get("reason") or nat.get("error", "")}')
     box = res['box']
     if 'error' in box:
         say(f'   [NO ] box backend: {box["error"]}')
@@ -527,7 +527,7 @@ def summary(res, tools, args, mdir):
 def roots_from(args):
     roots = list(args.roots)
     if not roots:
-        env = os.environ.get('R52_ROOTS') or os.environ.get('R52_RAWS') or ''
+        env = os.environ.get('MAGPIE_ROOTS') or os.environ.get('MAGPIE_RAWS') or ''
         for r in (x for x in env.split(os.pathsep) if x):
             if Path(r).expanduser().is_dir():
                 roots.append(str(Path(r).expanduser()))
@@ -550,7 +550,7 @@ def background_viewer(state_dir=None):
     viewer.sh is Linux and macOS only; on Windows os.kill would end the process, so this is not checked there."""
     if WINDOWS:
         return None
-    dirs = [os.environ.get('R52_STATE'), state_dir, REPO / 'field' / '_viewer']
+    dirs = [os.environ.get('MAGPIE_STATE'), state_dir, REPO / 'field' / '_viewer']
     for d in dict.fromkeys(str(x) for x in dirs if x):
         try:
             pid = int((Path(d) / 'viewer.pid').read_text().strip())
@@ -574,7 +574,7 @@ def main():
         argv, passthrough = argv[:i], argv[i + 1:]
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0],
                                  epilog='Options after "--" are passed to af_viewer.py.')
-    ap.add_argument('roots', nargs='*', help='folders with CR3/JPG files (default: R52_ROOTS, else R52_RAWS, else the folders opened last time)')
+    ap.add_argument('roots', nargs='*', help='folders with CR3/JPG files (default: MAGPIE_ROOTS, else MAGPIE_RAWS, else the folders opened last time)')
     ap.add_argument('--check-only', action='store_true', help='set up and print the summary, do not start the viewer')
     ap.add_argument('--no-install', action='store_true', help='do not create a virtual environment or install packages')
     ap.add_argument('--no-build', action='store_true', help='do not build the compiled parts')
@@ -586,18 +586,18 @@ def main():
                          'into the models folder when they are missing, without asking')
     ap.add_argument('--no-detector', action='store_true', help='skip the detector: no install, start with --detector off')
     ap.add_argument('--venv', help='virtual environment to use or create (default: see the description)')
-    ap.add_argument('--host', default=os.environ.get('R52_HOST', '127.0.0.1'),
-                    help='bind address (default R52_HOST, else 127.0.0.1: this computer only)')
+    ap.add_argument('--host', default=os.environ.get('MAGPIE_HOST', '127.0.0.1'),
+                    help='bind address (default MAGPIE_HOST, else 127.0.0.1: this computer only)')
     ap.add_argument('--lan', action='store_true', help='serve the whole local network (--host 0.0.0.0)')
-    ap.add_argument('--port', type=int, default=int(os.environ.get('R52_PORT', '8052')),
-                    help='port (default R52_PORT, else 8052)')
-    ap.add_argument('--state-dir', default=os.environ.get('R52_STATE'),
-                    help='the viewer\'s state folder (default R52_STATE, else field/_viewer)')
+    ap.add_argument('--port', type=int, default=int(os.environ.get('MAGPIE_PORT', '8052')),
+                    help='port (default MAGPIE_PORT, else 8052)')
+    ap.add_argument('--state-dir', default=os.environ.get('MAGPIE_STATE'),
+                    help='the viewer\'s state folder (default MAGPIE_STATE, else field/_viewer)')
     ap.add_argument('--command-file', help=argparse.SUPPRESS)   # used by viewer.sh: write the command, do not start
     args = ap.parse_args(argv)
     host = '0.0.0.0' if args.lan else args.host
 
-    say(f'r52 launcher: {REPO}  ({platform.system()} {platform.machine()}, launcher Python '
+    say(f'Magpie launcher: {REPO}  ({platform.system()} {platform.machine()}, launcher Python '
         f'{platform.python_version()})')
     problems = []
 
@@ -605,7 +605,7 @@ def main():
     py, how = pick_python(args)
     ver = py_version(py)
     if ver is None:
-        raise SystemExit(f'{py} does not run; set R52_PY to a working Python')
+        raise SystemExit(f'{py} does not run; set MAGPIE_PY to a working Python')
     note(f'{py} (Python {".".join(map(str, ver))}, {how})')
     if ver[:2] < MIN_PY:
         note(f'warning: the viewer needs Python {MIN_PY[0]}.{MIN_PY[1]} or newer')
@@ -667,7 +667,7 @@ def main():
              f'The viewer has no login.')
     cmd = [str(py), str(REPO / 'af_viewer.py'), *roots, '--host', host, '--port', str(args.port),
            '--box-backend', 'auto', '--det-mode', 'fast']
-    if args.no_detector:                    # otherwise the viewer decides itself, so R52_DETECTOR still applies
+    if args.no_detector:                    # otherwise the viewer decides itself, so MAGPIE_DETECTOR still applies
         cmd += ['--detector', 'off']
     if args.state_dir:
         cmd += ['--state-dir', args.state_dir]

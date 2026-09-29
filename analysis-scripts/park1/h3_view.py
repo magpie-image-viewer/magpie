@@ -6,13 +6,13 @@ its offset from the burst median in DOF, box kind. Also a timeline PNG (fd2 +/- 
 Output park/h3/view/B<B>_<k>.jpg, B<B>_tl.png. Usage: python3 h3_view.py B [B ...] [--wide 768] [--zone ...]"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, os, sys
 import numpy as np, pandas as pd
 from PIL import Image, ImageDraw, ImageFont
 import matplotlib; matplotlib.use('Agg')
 import matplotlib.pyplot as plt
-sys.path.insert(0, R52P.REPO)
+sys.path.insert(0, PATHS.REPO)
 from core import af_bird                     # noqa: E402
 from field import tjdec            # noqa: E402
 from load import load, P           # noqa: E402

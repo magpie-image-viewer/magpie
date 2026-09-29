@@ -5,14 +5,14 @@ accuracy on the user's rated frames.
     python3 analysis-scripts/viewer/compare_det_modes.py --cache BOX_CACHE --map testsel_map.csv \
         REF.csv OTHER.csv [OTHER.csv ...]
 
-BOX_CACHE is the box-only frame cache of the selection (af_field.py with R52_SUBJECT=0); each CSV is
+BOX_CACHE is the box-only frame cache of the selection (af_field.py with MAGPIE_SUBJECT=0); each CSV is
 a subject_park1.py run over the same selection (--raw testsel --cache BOX_CACHE). Bands come from
 focus_abs.classify on the box features plus each run's subject features, as migrate_cache_f7.py does.
 Accuracy: pass (sharp or likely) against the user's rating sharp, on the rated frames in the map.
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, json, os, sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -44,7 +44,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--cache', required=True)
     ap.add_argument('--map', required=True)
-    ap.add_argument('--raw', default=f'{R52P.DATA}/testsel',
+    ap.add_argument('--raw', default=f'{PATHS.DATA}/testsel',
                     help='the selection folder the runs were made on (--raw of subject_park1.py)')
     ap.add_argument('runs', nargs='+')
     a = ap.parse_args()

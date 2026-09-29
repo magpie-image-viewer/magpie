@@ -1,4 +1,4 @@
-# AF viewer development
+# Magpie viewer development
 
 Notes for changing `af_viewer.py`, `viewer/index.html` and the `field/` modules they use. Read [ARCHITECTURE.md](ARCHITECTURE.md) first.
 
@@ -13,7 +13,7 @@ Notes for changing `af_viewer.py`, `viewer/index.html` and the `field/` modules 
 ## Ground rules
 
 - **Never write raws.** No code may write, rename, touch or delete anything under the browsed roots. Test scripts must not either: no `touch` to force a re-analysis, no copies of CR3 files into `/home` (it is nearly full). If a test needs a changed file, use a copy on scratch storage outside the repository and outside `/home`.
-- **Never point tests at folders that hold blind-rating keys.** The rater folders under `$R52_RAWS/park1-work/` (`park_blind`, `park_blind/stage2`, `park_blind2`) have their answer keys in `park/` and `perched/`. Do not use `park1-work` or any of its subfolders as a viewer root, do not open those key files in a test, and never copy keys into the repository. Use `$R52_RAWS/park1` (the raws) as the test root.
+- **Never point tests at folders that hold blind-rating keys.** The rater folders under `$MAGPIE_RAWS/park1-work/` (`park_blind`, `park_blind/stage2`, `park_blind2`) have their answer keys in `park/` and `perched/`. Do not use `park1-work` or any of its subfolders as a viewer root, do not open those key files in a test, and never copy keys into the repository. Use `$MAGPIE_RAWS/park1` (the raws) as the test root.
 - **Do not touch the live viewer.** The user's viewer runs on port 8052 and writes `field/_viewer/` in the main checkout. Test on another port, with a scratch ratings file, preferably from a git worktree (which has its own `field/_viewer/`).
 - **Never copy into real folders in a test.** Every copy puts its folder into `cull_recent` in `config.json`. Run tests with `--state-dir` and use empty scratch folders on tmpfs as copy folders.
 - **Stop test processes by PID.** Record the PID when you start a test server or browser and kill that PID. Do not use `pkill -f` with a pattern, which can match other processes, including the live viewer.
@@ -26,7 +26,7 @@ Notes for changing `af_viewer.py`, `viewer/index.html` and the `field/` modules 
 |---|---|---|
 | New or changed per-frame measurement in `field/frame.py`, `field/sharp.py`, `field/meta.py` or the `focus_abs` feature functions (`tile75`, `hf_snr`, `noise_sigma`, `outline_blur`, `measure`) | `CACHE_V` in `af_field.py` | Cached rows hold the old values or lack the column. The new key forces every frame to be analysed again. |
 | Change in how AF boxes are decoded or scaled | `CACHE_V` | `af_boxes` is stored in the row. |
-| Change in `field/fastframe.py`, `field/fastmeta.py`, `field/fastsharp.py`, `field/fastbox.py` or `field/native/r52fb.c` (the `python` box backend) that keeps its rows within the tolerances of `numpy` | none | The two backends share cache rows (`field/boxbackend.py`). Check the tolerances on test frames first (see [Box backend checks](#box-backend-checks)). |
+| Change in `field/fastframe.py`, `field/fastmeta.py`, `field/fastsharp.py`, `field/fastbox.py` or `field/native/boxkern.c` (the `python` box backend) that keeps its rows within the tolerances of `numpy` | none | The two backends share cache rows (`field/boxbackend.py`). Check the tolerances on test frames first (see [Box backend checks](#box-backend-checks)). |
 | A change that makes one box backend's rows differ from another's beyond those tolerances | move the backend to its own family in `boxbackend.FAMILY` | Rows of the other family are analysed again in the background (pass 1b), and only for the folders the user opens; no `CACHE_V` bump, so the other backends' rows stay valid. A backend with its own features, like `cpp`, gets its own family from the start. |
 | Coefficients, fallback rules or `BANDS` of the merged model (`field/merged.py`) | `MODEL_V` in `field/merged.py` | The analysis pass stores only the model's inputs (the RAW features, `rawgate.RAW_COLS`); `rawgate.score_frames` computes the merged p (`mg_p`) and `classify_row` its band on every folder build, so a restart is enough and no `CACHE_V` bump is needed. The value is returned in `merged.version`. |
 | The noise gate (`field/rawgate.py`: `CAMERAS`, `DEFAULT`, `gate`, `merged.ISO_MIN_RAW`) or how the RAW features are computed (`rawgate.features`, `field/rawfeat_cpp.py`, `field/rawcrop.py` windows) | `CACHE_V` in `af_field.py`, and `GATE_V` in `field/rawgate.py` for a gate change | The gate decides in the worker which rows get RAW features, and the features are stored in the row, so existing rows must be analysed again. `GATE_V` is stored in each row (`raw_gv`). |
@@ -71,7 +71,7 @@ Run from a git worktree, so that the test server writes its own `field/_viewer/`
 
 ```sh
 cp field/_viewer/ratings_user.csv /tmp/scratch/ratings_test.csv       # or start from an empty file
-python3 af_viewer.py $R52_RAWS/park1 \
+python3 af_viewer.py $MAGPIE_RAWS/park1 \
     --host 127.0.0.1 --port 8073 --ratings /tmp/scratch/ratings_test.csv -j 4 \
     2> /tmp/scratch/server.log &
 echo $!                                                                 # note the PID, kill it by PID later
@@ -84,8 +84,8 @@ echo $!                                                                 # note t
 **Scratch state instead of a worktree.** `--state-dir DIR` moves every file the viewer writes (cache, config, cull log, `tracked.json`, and the ratings unless `--ratings` is given) into `DIR`. The seed caches `field/*/cache.json` are still read, read-only. With it, a test server can run from the main checkout:
 
 ```sh
-PY=$R52_DATA/_venv_gpu/bin/python
-$PY af_viewer.py $R52_DATA/testsel \
+PY=$MAGPIE_DATA/_venv_gpu/bin/python
+$PY af_viewer.py $MAGPIE_DATA/testsel \
     --host 127.0.0.1 --port 8062 --state-dir /tmp/scratch/vstate --det-mode exact 2> /tmp/scratch/server.log &
 ```
 
@@ -95,21 +95,21 @@ Stop it with `kill PID` (SIGTERM): the server shuts its worker pool down and exi
 
 ### Box backend checks
 
-`--box-backend` (or `R52_BOX_BACKEND`) selects the implementation of the box features, and the server logs which one it uses and why (`box backend: ...`). Useful switches for tests:
+`--box-backend` (or `MAGPIE_BOX_BACKEND`) selects the implementation of the box features, and the server logs which one it uses and why (`box backend: ...`). Useful switches for tests:
 
-- `R52_FASTBOX=0` hides `libr52fb`, so `auto` and `python` fall back to `numpy`. The same happens when `field/native/build` is empty.
-- `R52_SHARPLIB=0` turns the C++ library off (`auto` then picks `python`); `R52_SHARPLIB=DIR` or `=FILE` points it at another build, and a path that does not exist shows the not-found fallback.
+- `MAGPIE_FASTBOX=0` hides `libboxkern`, so `auto` and `python` fall back to `numpy`. The same happens when `field/native/build` is empty.
+- `MAGPIE_SHARPLIB=0` turns the C++ library off (`auto` then picks `python`); `MAGPIE_SHARPLIB=DIR` or `=FILE` points it at another build, and a path that does not exist shows the not-found fallback.
 - Switching between `cpp` and `python` / `numpy` re-analyses the folder in pass 1b without any switch, because `cpp` is its own family.
 - `analysis-scripts/viewer/cpp_equiv.py` checks the cpp rows against the library's own measurement on the evaluation manifest; run it after a change to `fastframe`'s decode region, `field/cppbox.py` or `field/cppmodel.py`, and after rebuilding the library.
-- `R52_BOX_SHARE=0` gives every backend its own cache family. Switching between `numpy` and `python` then re-analyses the folder in the background, which exercises pass 1b (`box.state` `running` in `/api/folder`, "re-analysing N/M" in the toolbar) without a second real backend.
-- `--detector off` (or `R52_DETECTOR=off`, or `R52_SUBJECT=0`) gives the same bands as `--detector on`, because the default pass never runs the subject network; it only changes what T offers (see [Subject selection checks](#subject-selection-checks)).
+- `MAGPIE_BOX_SHARE=0` gives every backend its own cache family. Switching between `numpy` and `python` then re-analyses the folder in the background, which exercises pass 1b (`box.state` `running` in `/api/folder`, "re-analysing N/M" in the toolbar) without a second real backend.
+- `--detector off` (or `MAGPIE_DETECTOR=off`, or `MAGPIE_SUBJECT=0`) gives the same bands as `--detector on`, because the default pass never runs the subject network; it only changes what T offers (see [Subject selection checks](#subject-selection-checks)).
 
 Checks done on 2026-09-26 (branch `box-backend`, scratch state, 48 park1 frames and a 400-frame folder, symbolic links only):
 
 - `python` against `numpy` on the same frames: largest differences `bdesc` 0.3, `gdesc` 0.1, `fa_hf` 5.6e-16, `fa_p` 4.5e-16; no band change. `af_field.py` `frames.csv` from both backends agrees within 1e-6 relative in every column.
-- `numpy` then `python` on the same state: no re-analysis. With `R52_BOX_SHARE=0`: all 48 rows re-analysed in the background and marked `python`, bands unchanged.
-- `R52_FASTBOX=0` with `auto`: `numpy`. `--box-backend cpp` without the library: falls back to `python` with the reason in the log and in the toolbar tooltip.
-- (Branch `cpp-backend`, 24 park1 frames, port 8095.) `cpp`, `python`, `auto`, `numpy`, `cpp` in turn on one state: each switch across families re-analysed all 24 rows in pass 1b and the published rows came from the new backend; `R52_SHARPLIB=0`, a missing library and `R52_FASTBOX=0` fell back with the reason in the log. Headless Chrome (CDP port 9336): the AF panel shows the library features for a cpp row and the `fa_*` features for a python row.
+- `numpy` then `python` on the same state: no re-analysis. With `MAGPIE_BOX_SHARE=0`: all 48 rows re-analysed in the background and marked `python`, bands unchanged.
+- `MAGPIE_FASTBOX=0` with `auto`: `numpy`. `--box-backend cpp` without the library: falls back to `python` with the reason in the log and in the toolbar tooltip.
+- (Branch `cpp-backend`, 24 park1 frames, port 8095.) `cpp`, `python`, `auto`, `numpy`, `cpp` in turn on one state: each switch across families re-analysed all 24 rows in pass 1b and the published rows came from the new backend; `MAGPIE_SHARPLIB=0`, a missing library and `MAGPIE_FASTBOX=0` fell back with the reason in the log. Headless Chrome (CDP port 9336): the AF panel shows the library features for a cpp row and the `fa_*` features for a python row.
 - SIGTERM during pass 1b: clean stop, no leftover processes. The rows re-analysed since the last save (every 60 s) are analysed again on the next start.
 - First-pass time at `-j 8` for 400 frames: `python` 8 to 11 s, `numpy` 18.5 to 20 s (machine load 3 to 10).
 
@@ -163,7 +163,7 @@ Use a box on the subject of that frame (a candidate's `box` from `/api/trackcand
 
 ```sh
 B=http://127.0.0.1:8073
-D=$R52_RAWS/park1/100EOSR5
+D=$MAGPIE_RAWS/park1/100EOSR5
 curl -s "$B/api/tree" | head -c 300
 curl -s "$B/api/folder?d=$D" | python3 -c 'import json,sys; r=json.load(sys.stdin); print(r["state"], r["done"], r["total"])'
 curl -s -o /dev/null -w '%{http_code} %{size_download}\n' "$B/api/thumb?p=$D/R52_6469.CR3"

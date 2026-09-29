@@ -14,11 +14,11 @@ over bursts (percentile) for CIs; run-level versions aggregate bursts to runs fi
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import itertools, os
 import numpy as np, pandas as pd
 
-W = f'{R52P.RAWS}/park1-work/'
+W = f'{PATHS.RAWS}/park1-work/'
 PB = W + 'park_blind/'
 S2 = PB + 'stage2/'
 KEY = W + 'park/'

@@ -2,13 +2,13 @@
 """RAW fine-detail features (lum_r2post, lum_z2_log10) through the C++ library, with field/rawfeat.py as fallback.
 
 Same functions, arguments and results as field/rawfeat.py (the numpy reference): noise_a, plane_offsets,
-ob_variances, lum_features, box_window, raw_features. When libsharp (repository r52-sharplib) loads and exports
+ob_variances, lum_features, box_window, raw_features. When libsharp (repository sharplib) loads and exports
 the RAW feature API (sharp_rawfeat_version() == RAWFEAT_VERSION), the transforms and band sums run in C++
 (pocketfft on the half-resolution CFA planes, double precision); otherwise every call goes to field/rawfeat.py.
 The two agree to float32 precision of the numpy reference (about 1e-6).
 
-The library is loaded through field/cppbox.py (search order boxbackend.sharplib_candidates(): R52_SHARPLIB,
-else ../r52-sharplib/build next to this repository; R52_SHARPLIB=0 turns it off). A library of the right
+The library is loaded through field/cppbox.py (search order boxbackend.sharplib_candidates(): MAGPIE_SHARPLIB,
+else ../sharplib/build next to this repository; MAGPIE_SHARPLIB=0 turns it off). A library of the right
 sharp_version() without the RAW exports (built before them) is used for the box backend as before and this
 module falls back to numpy.
 

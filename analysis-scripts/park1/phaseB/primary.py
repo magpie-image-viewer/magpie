@@ -6,7 +6,7 @@ Outputs: primary.txt (stdout), bursts_primary.csv, bursts_box.csv, locatable_bur
 Usage: python3 primary.py > primary.txt"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import os
 import numpy as np, pandas as pd
 from common import (A, Bs, OUT, KEYED, stage1, stage2, burst_table, perm_test, strat_perm, boot_ci, exact_run_perm,
@@ -230,7 +230,7 @@ def main():
     print('\n' + '=' * 110)
     print('LOCATABLE FRAMES (coordinator decision §4.1): per setting and per burst, sample before the judged-frame rule')
     print('=' * 110)
-    man = pd.read_csv(f'{R52P.RAWS}/park1-work/park_blind/stage2/manifest_stage2.csv', dtype={'id': str})
+    man = pd.read_csv(f'{PATHS.RAWS}/park1-work/park_blind/stage2/manifest_stage2.csv', dtype={'id': str})
     man = man[man.kind == 'frame']
     L = s.copy()
     L['n_win'] = np.minimum(L.t0 + 14, L.n - 1) - L.t0 + 1

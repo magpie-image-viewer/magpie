@@ -7,10 +7,10 @@ analysis_keyed/bursts_e1_keyed.csv (with ID, rater, calibration) outside the rep
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import sys
 import numpy as np, pandas as pd
-sys.path.insert(0, f'{R52P.RAWS}/park1-work/perched/analysis')
+sys.path.insert(0, f'{PATHS.RAWS}/park1-work/perched/analysis')
 import common as C
 
 pd.set_option('display.width', 250); pd.set_option('display.max_columns', 40)

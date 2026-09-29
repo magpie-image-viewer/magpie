@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Defocus Map and Defocus Cue (proposed), from the C++ library (libsharp, repository r52-sharplib), through
+"""Defocus Map and Defocus Cue (proposed), from the C++ library (libsharp, repository sharplib), through
 the same library handle as the box backend (field/cppbox.py).
 
 - defocus_map(gray): the blur sigma per cell of STEP x STEP px (NaN where the region shows no evidence:
@@ -56,12 +56,12 @@ def _load():
         _state = cppbox.error or 'libsharp not found'
         return None
     if not all(hasattr(lib, n) for n in need):
-        _state = f'{cppbox.path} has no Defocus Cue calls (sharp_defocus_cue_default); rebuild r52-sharplib'
+        _state = f'{cppbox.path} has no Defocus Cue calls (sharp_defocus_cue_default); rebuild sharplib'
         return None
     lib.sharp_defocus_version.restype = _i
     lib.sharp_defocus_version.argtypes = []
     if lib.sharp_defocus_version() < 2:
-        _state = f'{cppbox.path} has Defocus Map version {lib.sharp_defocus_version()}, needs 2; rebuild r52-sharplib'
+        _state = f'{cppbox.path} has Defocus Map version {lib.sharp_defocus_version()}, needs 2; rebuild sharplib'
         return None
     P, vp, st = ctypes.POINTER, ctypes.c_void_p, ctypes.c_ssize_t
     lib.sharp_defocus_params_default.restype = None

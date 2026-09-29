@@ -6,14 +6,14 @@ Strip = af_field tiles per frame: context (AF box drawn) over 1:1 pixels from th
 Output an/examples/ex_B<B>.png and ex_B<B>_strip.jpg. Usage: python3 h2_examples.py 126 0 204 17"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import sys, numpy as np, pandas as pd
 import matplotlib; matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from PIL import Image, ImageDraw, ImageFont
 from load import load, P
 import os
-T = f'{R52P.REPO}/field/park1/tiles/'
+T = f'{PATHS.REPO}/field/park1/tiles/'
 os.makedirs(P + 'an/examples', exist_ok=True)
 fr = pd.read_pickle(P + 'an/h2_frames.pkl')
 rv = pd.read_csv(P + 'an/h2_reversals.csv')

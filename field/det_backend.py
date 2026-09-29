@@ -6,16 +6,16 @@ an ncnn + Vulkan backend behind the same small interface (get_inputs()[0].name/.
 run(None, {name: x}) -> [output0, output1]), so subject.py's letterbox, decode, NMS and
 masks stay the same code for every backend.
 
-Selection (R52_DET_BACKEND):
+Selection (MAGPIE_DET_BACKEND):
   auto (default)  ncnn on a Vulkan GPU when the ncnn package, a GPU and the ncnn model
                   files are there; otherwise onnxruntime (subject.py's providers, CPU
                   fallback). A backend that fails to initialise falls back to onnxruntime.
   ncnn            same as auto, but says on stderr why it falls back to onnxruntime.
-  ort             onnxruntime only (R52_ORT_PROVIDERS picks the providers, e.g.
+  ort             onnxruntime only (MAGPIE_ORT_PROVIDERS picks the providers, e.g.
                   WebGpuExecutionProvider with the onnxruntime-webgpu package).
 
 ncnn model: the ONNX model's stem plus .ncnn.param / .ncnn.bin in the same folder
-(yolo11m-seg.onnx -> yolo11m-seg.ncnn.param, yolo11m-seg.ncnn.bin), or R52_NCNN_MODEL
+(yolo11m-seg.onnx -> yolo11m-seg.ncnn.param, yolo11m-seg.ncnn.bin), or MAGPIE_NCNN_MODEL
 (path to the .param file; the .bin next to it). The .param is a pnnx dynamic-shape
 export with the anchor decode removed (tools/det_export_ncnn.py): it exposes the raw
 head blobs (dist, cls0-2, coef0-2, proto) and decode_raw() rebuilds exactly the ONNX
@@ -23,12 +23,12 @@ model's output0 (cx, cy, w, h, 80 class scores, 32 mask coefficients per anchor)
 output1 (protos).
 
 Other environment:
-  R52_NCNN_FP16=1   fp16 storage and arithmetic on the GPU (default 0: fp32, closest
+  MAGPIE_NCNN_FP16=1   fp16 storage and arithmetic on the GPU (default 0: fp32, closest
                     to the CPU results)
-  R52_NCNN_GPU      Vulkan device index (default: ncnn's default device)
-  R52_NCNN_THREADS  CPU threads for layers ncnn runs on the CPU (default 1)
-  R52_DET_SHARE=0   serve_in_thread() does nothing: every worker opens its own GPU session
-  R52_DET_SERVER    set by serve_in_thread() for the workers (socket of the shared session)
+  MAGPIE_NCNN_GPU      Vulkan device index (default: ncnn's default device)
+  MAGPIE_NCNN_THREADS  CPU threads for layers ncnn runs on the CPU (default 1)
+  MAGPIE_DET_SHARE=0   serve_in_thread() does nothing: every worker opens its own GPU session
+  MAGPIE_DET_SERVER    set by serve_in_thread() for the workers (socket of the shared session)
 """
 import os
 import sys
@@ -41,13 +41,13 @@ _RAW = ('dist', 'cls0', 'cls1', 'cls2', 'coef0', 'coef1', 'coef2', 'proto')
 
 
 def backend_name():
-    b = (os.environ.get('R52_DET_BACKEND') or 'auto').strip().lower()
+    b = (os.environ.get('MAGPIE_DET_BACKEND') or 'auto').strip().lower()
     return b if b in ('auto', 'ncnn', 'ort') else 'auto'
 
 
 def ncnn_model(onnx_path):
     """(param, bin) of the ncnn model for onnx_path, or None when the files are missing"""
-    env = os.environ.get('R52_NCNN_MODEL')
+    env = os.environ.get('MAGPIE_NCNN_MODEL')
     p = Path(env) if env else Path(onnx_path).with_suffix('.ncnn.param')
     b = p.with_suffix('.bin') if p.suffix == '.param' else None
     if b is None or not p.is_file() or not b.is_file():
@@ -141,7 +141,7 @@ class NcnnSession:
 # Each NcnnSession holds ~450 MiB of GPU memory (weights, activations; measured on the
 # 860M: 222 MiB VRAM + 224 MiB GTT), and this iGPU has a 512 MiB VRAM carve-out. With
 # many workers, the parent can serve its session to them over a local socket
-# (serve_in_thread); a worker whose environment has R52_DET_SERVER connects to it
+# (serve_in_thread); a worker whose environment has MAGPIE_DET_SERVER connects to it
 # (RemoteSession) instead of opening its own GPU session. Workers send the letterboxed
 # input, the server runs the network, and the worker decodes the raw blobs itself.
 
@@ -172,28 +172,28 @@ class RemoteSession:
 
 def serve_in_thread(sess):
     """serve NcnnSession sess to worker processes: starts a listener thread (daemon) and sets
-    R52_DET_SERVER / R52_DET_AUTHKEY in os.environ, so worker processes created afterwards
+    MAGPIE_DET_SERVER / MAGPIE_DET_AUTHKEY in os.environ, so worker processes created afterwards
     connect to it. Call it before the first process pool of the program: with the forkserver
     start method, workers get the environment the forkserver started with. Returns the
-    address, or None (nothing served) when sess is not an NcnnSession or R52_DET_SHARE=0."""
+    address, or None (nothing served) when sess is not an NcnnSession or MAGPIE_DET_SHARE=0."""
     import secrets
     from multiprocessing.connection import Listener
-    if not isinstance(sess, NcnnSession) or os.environ.get('R52_DET_SHARE', '1') == '0':
+    if not isinstance(sess, NcnnSession) or os.environ.get('MAGPIE_DET_SHARE', '1') == '0':
         return None
     if sys.platform == 'win32':     # no AF_UNIX listener in multiprocessing: each worker opens its own
         return None
     key = secrets.token_bytes(16)
     addr = _sock_path()
     _serve(sess, Listener(addr, family='AF_UNIX', authkey=key), _SERVED)
-    os.environ['R52_DET_SERVER'] = addr
-    os.environ['R52_DET_AUTHKEY'] = key.hex()
+    os.environ['MAGPIE_DET_SERVER'] = addr
+    os.environ['MAGPIE_DET_AUTHKEY'] = key.hex()
     return addr
 
 
 def _sock_path():
     """a fresh socket path in a private temporary folder, removed when this process exits"""
     import atexit, shutil, tempfile
-    d = tempfile.mkdtemp(prefix='r52det_')
+    d = tempfile.mkdtemp(prefix='magpiedet_')
     atexit.register(shutil.rmtree, d, True)
     return os.path.join(d, 'sock')
 
@@ -204,7 +204,7 @@ _SERVED = []            # this process's shared sessions: (listener, stop event)
 
 def stop_serving():
     """end every shared session this process serves (serve_in_thread's listener, serve_in_process's child)
-    and forget R52_DET_SERVER / R52_DET_AUTHKEY, so the GPU model is freed once its clients are gone (the
+    and forget MAGPIE_DET_SERVER / MAGPIE_DET_AUTHKEY, so the GPU model is freed once its clients are gone (the
     viewer's Neural networks switch). Worker processes still connected lose the server and fail their frame."""
     while _SERVED:
         obj, ev = _SERVED.pop()
@@ -217,7 +217,7 @@ def stop_serving():
                 obj.join(5)
         except Exception:
             pass
-    for k in ('R52_DET_SERVER', 'R52_DET_AUTHKEY'):
+    for k in ('MAGPIE_DET_SERVER', 'MAGPIE_DET_AUTHKEY'):
         os.environ.pop(k, None)
 
 
@@ -263,18 +263,18 @@ def serve_in_process(timeout=120):
     during inference, so a server thread starves the other Python threads of its process
     (measured: a Python loop ran at 2 % of its speed with 8 requests in flight); a program that
     keeps doing Python work while its workers run the detector, such as the viewer, serves from
-    a child instead. Sets R52_DET_SERVER / R52_DET_AUTHKEY; call it before the first process pool.
+    a child instead. Sets MAGPIE_DET_SERVER / MAGPIE_DET_AUTHKEY; call it before the first process pool.
     Returns the child's providers list, or None when nothing is served (no ncnn GPU session,
-    R52_DET_SHARE=0, Windows). The child is a daemon: it ends with this process, and it also
+    MAGPIE_DET_SHARE=0, Windows). The child is a daemon: it ends with this process, and it also
     exits on its own when this process is killed."""
     import multiprocessing as mp, secrets
-    if os.environ.get('R52_DET_SHARE', '1') == '0' or sys.platform == 'win32':
+    if os.environ.get('MAGPIE_DET_SHARE', '1') == '0' or sys.platform == 'win32':
         return None
     key = secrets.token_bytes(16)
     addr = _sock_path()
     ctx = mp.get_context('spawn')   # not the forkserver: it would capture the environment too early
     rd, wr = ctx.Pipe(duplex=False)
-    proc = ctx.Process(target=_serve_main, args=(addr, key, wr, os.getpid()), daemon=True, name='r52-det-server')
+    proc = ctx.Process(target=_serve_main, args=(addr, key, wr, os.getpid()), daemon=True, name='magpie-det-server')
     proc.start()
     wr.close()
     try:
@@ -286,8 +286,8 @@ def serve_in_process(timeout=120):
             proc.terminate()
         return None
     _SERVED.append((proc, None))
-    os.environ['R52_DET_SERVER'] = addr
-    os.environ['R52_DET_AUTHKEY'] = key.hex()
+    os.environ['MAGPIE_DET_SERVER'] = addr
+    os.environ['MAGPIE_DET_AUTHKEY'] = key.hex()
     return prov
 
 
@@ -297,7 +297,7 @@ def _serve_main(addr, key, ready, ppid):
     import signal, threading, time
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     from multiprocessing.connection import Listener
-    for k in ('R52_DET_SERVER', 'R52_DET_AUTHKEY'):
+    for k in ('MAGPIE_DET_SERVER', 'MAGPIE_DET_AUTHKEY'):
         os.environ.pop(k, None)     # this process is the server, not a client
     from field import subject
     sess = subject.session()
@@ -316,15 +316,15 @@ def _serve_main(addr, key, ready, ppid):
 
 
 def open_gpu(onnx_path):
-    """a GPU session for onnx_path per R52_DET_BACKEND, or None: use onnxruntime (backend 'ort',
+    """a GPU session for onnx_path per MAGPIE_DET_BACKEND, or None: use onnxruntime (backend 'ort',
     ncnn not installed, no Vulkan GPU, no ncnn model files, or initialisation failed)"""
     be = backend_name()
     if be == 'ort':
         return None
-    srv = os.environ.get('R52_DET_SERVER')
+    srv = os.environ.get('MAGPIE_DET_SERVER')
     if srv and os.path.exists(srv):
         try:
-            return RemoteSession(srv, bytes.fromhex(os.environ.get('R52_DET_AUTHKEY', '')))
+            return RemoteSession(srv, bytes.fromhex(os.environ.get('MAGPIE_DET_AUTHKEY', '')))
         except Exception:
             pass                    # server gone: open a session of our own
 
@@ -335,15 +335,15 @@ def open_gpu(onnx_path):
 
     files = ncnn_model(onnx_path)
     if files is None:
-        return fail(f'no {Path(onnx_path).with_suffix(".ncnn.param").name} / .bin (or R52_NCNN_MODEL)')
+        return fail(f'no {Path(onnx_path).with_suffix(".ncnn.param").name} / .bin (or MAGPIE_NCNN_MODEL)')
     try:
         import ncnn  # noqa: F401
     except ImportError:
         return fail('ncnn package not installed')
-    gpu = os.environ.get('R52_NCNN_GPU')
-    th = os.environ.get('R52_NCNN_THREADS', '1')
+    gpu = os.environ.get('MAGPIE_NCNN_GPU')
+    th = os.environ.get('MAGPIE_NCNN_THREADS', '1')
     try:
-        return NcnnSession(*files, fp16=os.environ.get('R52_NCNN_FP16', '0') == '1',
+        return NcnnSession(*files, fp16=os.environ.get('MAGPIE_NCNN_FP16', '0') == '1',
                            gpu=int(gpu) if gpu and gpu.isdigit() else None,
                            threads=int(th) if th.isdigit() else 1)
     except Exception as e:

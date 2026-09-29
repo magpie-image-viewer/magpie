@@ -3,7 +3,7 @@
 Independent re-analysis, 2026-09-23. I recomputed everything from `cr3/*/bird_frames.csv` and `bird_cache.json` with my own code. The only exceptions: `af_bird.py`'s geometry helpers (`apply`, `screen_depth`, `focus_on_ruler`), which I imported to recompute focus peaks from the cached strip profiles, and `af_compare.py`, which I ran only to compare against. Scripts and intermediate files are in `<scratch>/validation/`:
 - `lib.py`, `tk.py`: loader and per-takeoff table
 - `twig.py`: crossing table
-- `strip.py`, `spot.py`: focus-strip re-analysis and visual sheets `sheet_R52_*.png`
+- `strip.py`, `spot.py`: focus-strip re-analysis and visual sheets `sheet_MAGPIE_*.png`
 - `T2.pkl`, `C7.pkl`, `strip.pkl`: intermediate tables
 
 I did not rerun `af_bird.py` on the CR3s, so no cache files were created. I extracted three JPEGs for visual checks with `exiftool -b -JpgFromRaw` and read raw maker-note AF boxes for a few stills.

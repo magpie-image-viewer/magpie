@@ -3,11 +3,11 @@ rebuilds the sample and per-burst shares, and computes the EXACT two-sided permu
 C(n, n_TS+2) label splits. Must reproduce primary.txt. Usage: python3 verify.py > verify.txt"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import itertools
 import numpy as np, pandas as pd
 
-W = f'{R52P.RAWS}/park1-work/'
+W = f'{PATHS.RAWS}/park1-work/'
 key = pd.read_csv(W + 'park/blind_key.csv', dtype={'id': str})
 b1 = pd.concat([pd.read_csv(W + f'park_blind/ratings_bursts_R{r}.csv', dtype={'id': str}) for r in range(1, 5)])
 b1 = b1.merge(key[['id', 'B', 'set']], on='id')          # each burst appears once across the 4 main files

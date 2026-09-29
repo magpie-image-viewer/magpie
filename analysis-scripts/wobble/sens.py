@@ -10,9 +10,9 @@ X2all = X1 + drop all F1/F2 episode stills (af and cen), X3 = X1 + drop takeoffs
 python3 sens.py > sens.txt"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import sys, csv, collections
-sys.path.insert(0, f'{R52P.REPO}/analysis-scripts/val13')
+sys.path.insert(0, f'{PATHS.REPO}/analysis-scripts/val13')
 import numpy as np, pandas as pd
 import met, stats
 from lib import W, R, fisher_p, wilson

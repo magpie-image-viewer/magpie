@@ -6,9 +6,9 @@
 three subject sources (Camera = CPU finder seeded by the AF box, YOLO = today's mask, Hybrid = YOLO mask
 cleaned by the seeded CPU finder), 2 x 3 = 6 bands per frame, switchable live in the viewer.
 
-**Architecture:** Two new library calls in r52-sharplib (`sharp_subject_rgb_seeded`, `sharp_measure_mask_u8`
+**Architecture:** Two new library calls in sharplib (`sharp_subject_rgb_seeded`, `sharp_measure_mask_u8`
 plus its debug twin), built as extra kernel instantiations so the box kernel's machine code does not change.
-In r52 a ctypes wrapper (`field/subject_cpu.py`) feeds a multi-source `subject_work`; features go into the
+In Magpie a ctypes wrapper (`field/subject_cpu.py`) feeds a multi-source `subject_work`; features go into the
 detector journal per source; `field/cppmodel.py` holds per-source coefficients fitted by
 `analysis-scripts/focus_abs/subject_mode.py`; the viewer server scores six bands per frame and the page
 projects the active one.
@@ -26,26 +26,26 @@ vanilla JS page; headless Chrome for UI checks.
 - Camera source works with no GPU and no onnxruntime; it is the default source when no detector exists.
 - No AMD-specific code. Speed matters: report ms/frame per source, single thread and at the viewer's job count.
 - Work only in the worktrees `<repo>` and
-  `<r52-sharplib>` (branches `subject-mode`). Commit often with trailer
+  `<sharplib>` (branches `subject-mode`). Commit often with trailer
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Never push, never merge into main.
-- The r52 worktree finds the library through `R52_SHARPLIB=<r52-sharplib>/build`.
+- The Magpie worktree finds the library through `MAGPIE_SHARPLIB=<sharplib>/build`.
   Never install over the main build.
 - CR3 raws are read only. Bulk scratch output goes to
-  `$R52_DATA/subject_mode/`, never /home.
+  `$MAGPIE_DATA/subject_mode/`, never /home.
 - Never touch `field/_viewer/*` of any checkout, nor `core/`. Test viewers use ports 8097+ and `--state-dir`
   scratch folders. Kill processes by PID only; every wait loop has a timeout and never self-matches.
 - Ratings are the user's own; never invent labels. Zone size / coverage are chosen on unrated frames only;
   the rated evaluation of the final six bands runs once (a second run only after a bug fix; report both).
-- Evaluation runs use `R52_SUBJECT_CLASSES=bird`, the detector venv
-  `$R52_DATA/_venv_gpu/bin/python`, one GPU job at a time,
-  and `cpp_model.py --box $R52_DATA/subject_cpu/box_v3.csv`.
+- Evaluation runs use `MAGPIE_SUBJECT_CLASSES=bird`, the detector venv
+  `$MAGPIE_DATA/_venv_gpu/bin/python`, one GPU job at a time,
+  and `cpp_model.py --box $MAGPIE_DATA/subject_cpu/box_v3.csv`.
 - Column names: YOLO keeps `fa_s_*` / `fa_z_*`; Camera `cs_*` / `cs_z_*`; Hybrid `hs_*` / `hs_z_*`
   (`fa_s_X` maps to `<p>X`, `fa_z_X` to `<p>z_X`). Subject-mode features: `fa_sm_*` (YOLO), `cs_sm_*`,
   `hs_sm_*`.
 
 ## File Structure
 
-Library (`r52-sharplib-subject-mode`):
+Library (`sharplib-subject-mode`):
 - Modify `include/sharp.h`: `sharp_subject_rgb_seeded`, `sharp_subject_features`, `sharp_measure_mask_u8`,
   `sharp_measure_mask_debug_u8`.
 - Modify `src/subject.cpp`: optional seed in `subject_run`; hybrid combination; `sharp_subject_rgb` becomes a wrapper.
@@ -57,7 +57,7 @@ Library (`r52-sharplib-subject-mode`):
 - Modify `src/sharp.cpp`: band construction (dilate 8 px, half grid), region, zone search, `_all`/`_best` features.
 - Modify `CMakeLists.txt`, `tests/sharp_test.cpp` (or new `tests/subject_mode_test.cpp`), `README.md`.
 
-r52 (`r52-subject-mode`):
+Magpie (`r52-subject-mode`):
 - Create `field/subject_cpu.py`: ctypes binding of the two calls, mask packing, region-grid helpers,
   `camera()`, `hybrid()`, `mask_features()`.
 - Modify `field/frame.py`: `subject_sources(jpg, box, prev, W, H, frozen, sources)`.
@@ -246,7 +246,7 @@ static void test_mask_deterministic_isa() {
 - [ ] Document both calls (signatures, semantics, band rule, zone, env overrides, costs) in `README.md`
   ("Subject mode" section); add the calls to `python/sharplib.py`. Commit `README: subject mode API`.
 
-### Task 5: r52 ctypes wrapper `field/subject_cpu.py`
+### Task 5: Magpie ctypes wrapper `field/subject_cpu.py`
 
 **Interfaces:**
 - Consumes: Task 1–3 library calls, `boxbackend.sharplib_candidates()`.
@@ -278,7 +278,7 @@ static void test_mask_deterministic_isa() {
   One RGB region decode (Camera, Hybrid) and one grey decode (union of every crop) per call.
 - `af_field.subject_work(f, tag=False, sources=None)` returns that dict plus dir/file/s_model/error/backend.
 - [ ] Test: `analysis-scripts/viewer/subject_equiv.py --offline` on 20 set frames: YOLO columns equal
-  `frame.subject_features` bit for bit; sources list correct with / without detector (`R52_SUBJECT=0`).
+  `frame.subject_features` bit for bit; sources list correct with / without detector (`MAGPIE_SUBJECT=0`).
 - [ ] Commit `subject_work: every available subject source per frame`.
 
 ### Task 7: Evaluation features and zone selection (unrated only)
@@ -302,7 +302,7 @@ static void test_mask_deterministic_isa() {
   coefficients as a Python snippet. Save report to `.../subject_mode/eval_report.txt`.
 - [ ] Commit script.
 
-### Task 9: Models in r52
+### Task 9: Models in Magpie
 
 **Interfaces:**
 - `focus_abs.SOURCES = ('camera', 'yolo', 'hybrid')`, `focus_abs.src_cols(src) -> {fa-name: column}`.
@@ -347,5 +347,5 @@ static void test_mask_deterministic_isa() {
 
 ### Task 13: Docs
 
-- [ ] r52: FOCUS-MODEL.md (models, numbers), USER-GUIDE.md, KEYS.md (M, S), VIEWER-HANDOFF.md entry,
+- [ ] Magpie: FOCUS-MODEL.md (models, numbers), USER-GUIDE.md, KEYS.md (M, S), VIEWER-HANDOFF.md entry,
   INSTALL.md if the start command changes. Commit.

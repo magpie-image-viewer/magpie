@@ -6,9 +6,9 @@ usage: bench_e2e.py MANIFEST.csv single [--every K] [--modes base,fast,hybrid,cp
        bench_e2e.py MANIFEST.csv pool --workers 14 [--chunk 2] [--modes ...] [--start forkserver]
        bench_e2e.py MANIFEST.csv cppbatch --workers 16
 
-Modes (all with R52_SUBJECT=0, no tiles, as the viewer's first pass):
+Modes (all with MAGPIE_SUBJECT=0, no tiles, as the viewer's first pass):
   base    field.frame.analyse (exiftool maker notes, numpy measures)
-  fast    field.fastframe.analyse (fastmeta, r52fb kernels, luma preview)
+  fast    field.fastframe.analyse (fastmeta, boxkern kernels, luma preview)
   hybrid  fastframe.analyse with box_measure = sharplib.measure_u8 (C++ fa-like features)
   cpp     fastmeta for the AF box + sharplib.measure_cr3 (the library reads and decodes the CR3
           itself; no sharp.measures / ring / preview descriptors: box features only)
@@ -18,15 +18,15 @@ pool: a ProcessPoolExecutor like the viewer's (chunksize, start method), wall ti
 after the workers are warm; prints ms per frame (wall / frames) and frames per second.
 cppbatch: sharplib.measure_cr3_batch with the library's own thread pool (boxes from the manifest).
 The C++ library is found through SHARPLIB_PY (directory of sharplib.py), default
-$R52_SHARPLIB/python, else <repo>/../r52-sharplib/python.
+$MAGPIE_SHARPLIB/python, else <repo>/../sharplib/python.
 """
 import argparse, csv, multiprocessing as mp, os, sys, time
-os.environ['R52_SUBJECT'] = '0'
+os.environ['MAGPIE_SUBJECT'] = '0'
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.environ.get('SHARPLIB_PY') or os.path.join(
-    os.environ.get('R52_SHARPLIB') or os.path.join(os.path.dirname(ROOT), 'r52-sharplib'), 'python'))
+    os.environ.get('MAGPIE_SHARPLIB') or os.path.join(os.path.dirname(ROOT), 'sharplib'), 'python'))
 import numpy as np                                        # noqa: E402
 
 _SL = None
@@ -72,7 +72,7 @@ def run(mode, path):
 
 
 def _init(mallopt=False):
-    os.environ['R52_SUBJECT'] = '0'
+    os.environ['MAGPIE_SUBJECT'] = '0'
     if mallopt:
         from field import fastframe
         fastframe.tune_malloc()

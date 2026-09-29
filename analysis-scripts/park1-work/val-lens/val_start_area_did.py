@@ -2,11 +2,11 @@
 Input val_start_phases.csv (val_start.py). Usage: python3 val_start_area_did.py > val_start_area_did.txt"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import warnings; warnings.filterwarnings('ignore')
 import numpy as np, pandas as pd
 from val_stats import perm_within
-S = pd.read_csv(f'{R52P.RAWS}/park1-work/val-lens/val_start_phases.csv')
+S = pd.read_csv(f'{PATHS.RAWS}/park1-work/val-lens/val_start_phases.csv')
 S = S[S.o_end.notna()].copy()
 S['spot'] = S.area.str.startswith('Spot').astype(int)
 S['d'] = (np.abs(S.o0) >= 1).astype(float) - (np.abs(S.o_end) >= 1).astype(float)

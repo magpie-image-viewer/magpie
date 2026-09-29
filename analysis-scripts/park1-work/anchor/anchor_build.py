@@ -15,22 +15,22 @@ Images go to park1-work/anchor_items/ with random IDs only.
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import os, sys, random, string, csv
 import numpy as np, pandas as pd
 from PIL import Image, ImageDraw
 from concurrent.futures import ProcessPoolExecutor
 
-REPO = R52P.REPO
+REPO = PATHS.REPO
 sys.path.insert(0, REPO)
 from core import af_bird
 from field import tjdec
 
-RAW = f'{R52P.RAWS}/park1'
-AUDIT = f'{R52P.RAWS}/park1-work/sharp_audit'
-REFKEY = f'{R52P.RAWS}/park1-blindkey/ref_rerate_key.csv'
-OUT_ITEMS = f'{R52P.RAWS}/park1-work/anchor_items'
-OUT_KEY = f'{R52P.RAWS}/park1-blindkey/anchor'
+RAW = f'{PATHS.RAWS}/park1'
+AUDIT = f'{PATHS.RAWS}/park1-work/sharp_audit'
+REFKEY = f'{PATHS.RAWS}/park1-blindkey/ref_rerate_key.csv'
+OUT_ITEMS = f'{PATHS.RAWS}/park1-work/anchor_items'
+OUT_KEY = f'{PATHS.RAWS}/park1-blindkey/anchor'
 CW, CH = 1024, 768
 CTX_W = 540
 SEED = int.from_bytes(os.urandom(8), 'little')

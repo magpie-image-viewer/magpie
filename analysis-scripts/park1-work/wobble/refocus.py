@@ -8,9 +8,9 @@ Depth via af_bird.screen_depth with the cached homography (read-only import of a
 python3 refocus.py  -> refocus.pkl"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import sys
-sys.path.insert(0, R52P.REPO)
+sys.path.insert(0, PATHS.REPO)
 from core import af_bird
 from lib import *
 G = np.load(f'{W}/flat_gain_batch.npy', allow_pickle=True).item()

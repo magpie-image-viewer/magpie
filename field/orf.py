@@ -11,7 +11,7 @@ gives the pipeline an equivalent:
                   stdlib only, about 1 ms per file. The file is opened 'rb' and never written.
   image_jpeg(path)  JPEG bytes of the image to measure, see below.
 
-Image source (R52_ORF_SOURCE):
+Image source (MAGPIE_ORF_SOURCE):
   raw      (default) the RAW is developed with rawpy (optional; LibRaw) into the full sensor crop
            (4608 x 3456 on the E-M5 Mark II) and encoded as a JPEG (quality 93, 4:4:4) so that every
            consumer of the "full-size JPEG" (tjdec crops, focusmap, libview, the page) runs unchanged.
@@ -22,7 +22,7 @@ Image source (R52_ORF_SOURCE):
   preview  the camera JPEG embedded in the maker notes (3200 x 2400 on the E-M5 Mark II): cheap, but
            it is the camera's processed picture at 0.69 of the linear resolution.
 
-The developed JPEG is kept in the folder R52_ORF_CACHE (the viewer sets it to <state>/orf) so that no
+The developed JPEG is kept in the folder MAGPIE_ORF_CACHE (the viewer sets it to <state>/orf) so that no
 frame is developed twice across processes; without it a small in-process cache holds the last frames.
 DEV_V is part of the cache key: change it when the develop rule changes.
 
@@ -268,7 +268,7 @@ def rawpy_ok():
 
 
 def source_wanted():
-    v = os.environ.get('R52_ORF_SOURCE', 'raw').strip().lower()
+    v = os.environ.get('MAGPIE_ORF_SOURCE', 'raw').strip().lower()
     return 'preview' if v == 'preview' else 'raw'
 
 
@@ -328,7 +328,7 @@ def image_jpeg(path, e=None):
         if key in _mem:
             _mem.move_to_end(key)
             return _mem[key]
-    cdir = os.environ.get('R52_ORF_CACHE', '').strip()
+    cdir = os.environ.get('MAGPIE_ORF_CACHE', '').strip()
     fp = os.path.join(cdir, key + '.jpg') if cdir else None
     b = None
     if fp and os.path.isfile(fp):

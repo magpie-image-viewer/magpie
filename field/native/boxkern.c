@@ -1,14 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* r52fb: compiled whole-feature kernels for field/fastbox.py (optional, like r52fa.c).
+/* boxkern: compiled whole-feature kernels for field/fastbox.py (optional, like focuskern.c).
  *
  * focus_abs.measure spends most of its time in numpy temporaries: full-window float64 blurs,
  * gradients, hypot, coherence and boolean masks, each a pass over memory. These kernels compute
  * the same per-pixel quantities only where they are used (the box, the points), in one pass, with
  * the same arithmetic as the numpy code:
- *   - r52fb_tile_values:  focus_abs._tile_values (coherent-edge steepness per 160 px tile);
- *   - r52fb_outline:      focus_abs._outline_points (per-point blur sigma of major step edges);
- *   - r52fb_noise_hb:     the per-block residual std of focus_abs.noise_sigma, for the chosen blocks;
- *   - r52fb_sharp_stripe: the per-pixel part of sharp.measures for one stripe.
+ *   - bk_tile_values:  focus_abs._tile_values (coherent-edge steepness per 160 px tile);
+ *   - bk_outline:      focus_abs._outline_points (per-point blur sigma of major step edges);
+ *   - bk_noise_hb:     the per-block residual std of focus_abs.noise_sigma, for the chosen blocks;
+ *   - bk_sharp_stripe: the per-pixel part of sharp.measures for one stripe.
  * Blurs, gradients, products, hypot, atan2, sqrt and rounding follow the numpy expressions
  * operation for operation (float32 where numpy uses float32, float64 where it promotes), so the
  * per-pixel values are bit-identical; np.quantile / np.median (linear interpolation, float32) are
@@ -17,10 +17,10 @@
  * focus_abs / sharp on load and on the 837-frame manifest (analysis-scripts/pyopt/check_fastbox.py).
  *
  * Build:
- *   Linux / macOS:  cc -O3 -shared -fPIC -ffp-contract=off -o field/native/libr52fb.so field/native/r52fb.c -lm
- *   Windows (MSVC): cl /O2 /fp:precise /LD field\native\r52fb.c /Fe:field\native\r52fb.dll
+ *   Linux / macOS:  cc -O3 -shared -fPIC -ffp-contract=off -o field/native/libboxkern.so field/native/boxkern.c -lm
+ *   Windows (MSVC): cl /O2 /fp:precise /LD field\native\boxkern.c /Fe:field\native\boxkern.dll
  *   or CMake (field/native/CMakeLists.txt builds both libraries).
- * -ffp-contract=off matters for the same reason as in r52fa.c.
+ * -ffp-contract=off matters for the same reason as in focuskern.c.
  */
 #include <math.h>
 #include <stdlib.h>
@@ -31,18 +31,18 @@
 #endif
 
 #if defined(_WIN32)
-#define R52_API __declspec(dllexport)
+#define KERN_API __declspec(dllexport)
 #else
-#define R52_API __attribute__((visibility("default")))
+#define KERN_API __attribute__((visibility("default")))
 #endif
 
 #if defined(__clang__)
 #pragma STDC FP_CONTRACT OFF
 #endif
 
-#define R52FB_VERSION 1
+#define BOXKERN_VERSION 1
 
-R52_API int r52fb_version(void) { return R52FB_VERSION; }
+KERN_API int bk_version(void) { return BOXKERN_VERSION; }
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
@@ -278,7 +278,7 @@ static float median32(float *v, int n)
  * k / r: the sigma-1.5 Gaussian taps, lr: sharp.local_range(y) (H x W, contiguous), sel: optional
  * mask (H x W, contiguous, 0/1) or NULL. out: 3 doubles per tile (tx, ty, value), at most maxout
  * tiles. -> number of tiles written, < 0 on error. */
-R52_API int r52fb_tile_values(const float *y, int H, int W, int stride, int x0, int y0, int x1, int y1,
+KERN_API int bk_tile_values(const float *y, int H, int W, int stride, int x0, int y0, int x1, int y1,
                               const double *k, int r, const float *lr, const unsigned char *sel,
                               int tile, double coh, float floor_, int minpx, int min_edge,
                               double *out, int maxout)
@@ -433,7 +433,7 @@ static int ge_mag(const double *S, double *P, const int *PI, const double *CX, c
  * sf2 = OB_SF ** 2, sc2 = OB_SC ** 2, rstep = OB_RSTEP. Outputs per point (row-major order, after
  * the coherence gate): ey, ex, nx, ny, sb, w, k. -> number of points (may exceed maxn: then only
  * the count is valid and nothing past the gate is computed), < 0 on error. */
-R52_API int r52fb_outline(const float *y, int H, int W, int stride, int x0, int y0, int x1, int y1,
+KERN_API int bk_outline(const float *y, int H, int W, int stride, int x0, int y0, int x1, int y1,
                           const double *kf, int rf, const double *kc, int rc_, const double *kt, int rt,
                           double noise_c, double amp_thr, double sf2, double sc2, double rstep,
                           int *ey_o, int *ex_o, double *nx_o, double *ny_o, double *sb_o, double *w_o,
@@ -618,7 +618,7 @@ done:
 /* y: float32 region (H x W, stride); k1 / r1: sigma-1 taps; pick: (H/16) x (W/16) bytes, 1 = the
  * block is used; hb: (H/16) x (W/16) doubles, the std of h = y - gblur(y, 1) over each picked
  * block (others untouched). 0 = ok. */
-R52_API int r52fb_noise_hb(const float *y, int H, int W, int stride, const double *k1, int r1,
+KERN_API int bk_noise_hb(const float *y, int H, int W, int stride, const double *k1, int r1,
                            const unsigned char *pick, double *hb)
 {
     int nby = H / 16, nbx = W / 16;
@@ -653,7 +653,7 @@ R52_API int r52fb_noise_hb(const float *y, int H, int W, int stride, const doubl
     return 0;
 }
 
-/* ---- sharp.local_range (same result as r52fa.c's r52_local_range_f32, faster) ------------- */
+/* ---- sharp.local_range (same result as focuskern.c's fk_local_range_f32, faster) ------------- */
 
 /* running max (mx) / min over a centred window of k samples, edges clamped, along a line of n
  * samples read with stride st: van Herk / Gil-Werman, 3 comparisons per sample. max and min are
@@ -677,7 +677,7 @@ static void vh_line(const float *a, int n, int st, int k, int mx, float *o, int 
     }
 }
 
-R52_API int r52fb_local_range_f32(const float *y, int H, int W, int stride, int k, float *out)
+KERN_API int bk_local_range_f32(const float *y, int H, int W, int stride, int k, float *out)
 {
     int h = H / 2, w = W / 2;
     if (h <= 0 || w <= 0)
@@ -732,7 +732,7 @@ R52_API int r52fb_local_range_f32(const float *y, int H, int W, int stride, int 
  * gy (float32, in numpy's order), and the Laplacian energy of box / ring pixels: lap[0..3] = box
  * sum, box count, ring sum, ring count (sums in float64: numpy sums float32 pairwise, so these
  * agree to float32 rounding, ~1e-7 relative). -> number of candidates, < 0 on error. */
-R52_API int r52fb_sharp_pass(const float *y, int H, int W, int stride, const int *stripes, int ns,
+KERN_API int bk_sharp_pass(const float *y, int H, int W, int stride, const int *stripes, int ns,
                              int x0, int y0, int x1, int y1, int ctx, float floor0, int krange,
                              float *m2, float *rr, unsigned char *inb, float *gxo, float *gyo, int cap,
                              double *lap)
@@ -754,7 +754,7 @@ R52_API int r52fb_sharp_pass(const float *y, int H, int W, int stride, const int
         lr = (float *)malloc(sizeof(float) * (size_t)sh * W);
         if (!lr)
             return -2;
-        if (r52fb_local_range_f32(y + (size_t)a0 * stride, sh, W, stride, krange, lr)) {
+        if (bk_local_range_f32(y + (size_t)a0 * stride, sh, W, stride, krange, lr)) {
             free(lr);
             return -1;
         }
@@ -804,13 +804,13 @@ R52_API int r52fb_sharp_pass(const float *y, int H, int W, int stride, const int
     return n;
 }
 
-/* sharp._top_ratio for the three floors, box and ring, on the candidates of r52fb_sharp_pass:
+/* sharp._top_ratio for the three floors, box and ring, on the candidates of bk_sharp_pass:
  * sel = (r >= floor) & (inb == box); fewer than min_n -> NaN; k = int(topf * (n - 1)); thr = the
  * k-th smallest m2 (np.partition); es = float32 median of sqrt(m2) / r over sel & (m2 >= thr).
  * es: 6 doubles (box f0, ring f0, box f1, ring f1, box f2, ring f2). For the box at floors[dirf]
  * the candidate indexes of that selection go to idx (count in *nidx) for the direction bins,
  * which Python computes with numpy's arctan2 as sharp._top_ratio does. 0 = ok. */
-R52_API int r52fb_top_ratios(const float *m2, const float *r, const unsigned char *inb, int n,
+KERN_API int bk_top_ratios(const float *m2, const float *r, const unsigned char *inb, int n,
                              const float *floors, int nf, int dirf, double min_n, double topf,
                              double *es, int *idx, int *nidx)
 {
@@ -849,7 +849,7 @@ R52_API int r52fb_top_ratios(const float *m2, const float *r, const unsigned cha
 /* sums of y and y^2 over the region and over the box, float64 (exact for integer grey levels, so
  * equal to numpy's sums in any order): s[0..3] = region sum, region sum of squares, box sum, box
  * sum of squares */
-R52_API void r52fb_sums(const float *y, int H, int W, int stride, int x0, int y0, int x1, int y1, double *s)
+KERN_API void bk_sums(const float *y, int H, int W, int stride, int x0, int y0, int x1, int y1, double *s)
 {
     double a = 0, b = 0, c = 0, d = 0;
     for (int yy = 0; yy < H; yy++) {

@@ -1,7 +1,7 @@
 """C2-C5 + Holm re-derived from own E1-main p_b; settings re-read from frames.csv (maker notes)."""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 from vcommon import *
 import itertools
 E1rows = [r for r in A if r['box'] in ('head', 'body')]
@@ -14,7 +14,7 @@ run = np.array([int(KB[i]['run']) for i in ids]); setv = np.array([KB[i]['set'] 
 bandv = np.array([band(d) for d in fd])
 rng = np.random.default_rng(99); NP = 20000
 # settings check from maker notes
-fr = {(r['dir'], r['file']): r for r in rd(f'{R52P.REPO}/field/park1/frames.csv')}
+fr = {(r['dir'], r['file']): r for r in rd(f'{PATHS.REPO}/field/park1/frames.csv')}
 bad = 0; fdmed = defaultdict(list)
 for (i, im), k in KI.items():
     f = fr[(k['dir'], k['file'])]

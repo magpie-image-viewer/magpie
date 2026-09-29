@@ -14,7 +14,7 @@ can fail in other ways. For those files this module gives the viewer what it can
                         where exiftool is missing); the row keeps its 'error' key, so it is never scored
   af_note(row)          why a frame has no AF box ("AF data not available for <body>: manual focus", ...)
   preview_jpeg(head)    the PRVW preview as a JPEG: the stored JPEG, else the HEVC preview decoded by
-                        ffmpeg (optional, on PATH or in R52_FFMPEG) and tone-mapped from PQ to sRGB, else None
+                        ffmpeg (optional, on PATH or in MAGPIE_FFMPEG) and tone-mapped from PQ to sRGB, else None
   placeholder_jpeg(..)  a grey image with a message, when nothing can be decoded
 
 Nothing here writes to the CR3 files: they are opened read-only.
@@ -191,7 +191,7 @@ def af_note(r):
 # ---- images ----
 
 def _ffmpeg():
-    exe = os.environ.get('R52_FFMPEG', '').strip()
+    exe = os.environ.get('MAGPIE_FFMPEG', '').strip()
     if exe == '0':
         return None
     return exe if exe and os.path.isfile(exe) else shutil.which('ffmpeg')
@@ -324,7 +324,7 @@ def image_or_placeholder(path, head=None):
         return jpg, True
     if head and probe(head)['hdr']:
         lines = [os.path.basename(path), 'HDR PQ CR3: the images in this file are HEVC, not JPEG.',
-                 'Install ffmpeg (on PATH, or set R52_FFMPEG) to see the preview.']
+                 'Install ffmpeg (on PATH, or set MAGPIE_FFMPEG) to see the preview.']
     else:
         lines = [os.path.basename(path), 'No image this viewer can decode in this file.']
     return placeholder_jpeg(lines), False

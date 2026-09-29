@@ -1,10 +1,10 @@
 # Install on Windows
 
-r52 is written to run on Windows as well as Linux, with the same code paths. The Windows steps below follow the Linux ones, but they have not been tested on Windows yet. Please report what does not work (see [CONTRIBUTING.md](../../CONTRIBUTING.md)).
+Magpie is written to run on Windows as well as Linux, with the same code paths. The Windows steps below follow the Linux ones, but they have not been tested on Windows yet. Please report what does not work (see [CONTRIBUTING.md](../../CONTRIBUTING.md)).
 
 `viewer.sh` is a bash script for Linux and macOS. On Windows, run `py -3.14 launch.py D:\path\to\cr3s`, which does the setup and starts the viewer in the foreground, or run `af_viewer.py` directly.
 
-The commands are for PowerShell, run from the repository root. `C:\path\to\r52` stands for your clone.
+The commands are for PowerShell, run from the repository root. `C:\path\to\magpie` stands for your clone.
 
 ## 1. Programs
 
@@ -12,14 +12,14 @@ The commands are for PowerShell, run from the repository root. `C:\path\to\r52` 
 |---|---|---|
 | Python 3.14 (64-bit) | python.org installer, or `winget install Python.Python.3.14` | Use the `py` launcher below. |
 | libjpeg-turbo 3 (64-bit) | the libjpeg-turbo release page (`libjpeg-turbo-*-vc-x64.exe`) | Put the folder that holds `turbojpeg.dll` (for example `C:\libjpeg-turbo64\bin`) on `PATH`. Effectively required. |
-| exiftool | exiftool.org, Windows executable | Rename `exiftool(-k).exe` to `exiftool.exe` and put it on `PATH`, or set `R52_EXIFTOOL` to its full path. Recommended for the viewer; required by the research tools. |
-| ffmpeg | optional | On `PATH`, or set `R52_FFMPEG`. HDR PQ (HEVC) previews only. |
-| Visual Studio 2022 (or 2019 16.10+) with the C++ workload, CMake | optional | For the compiled kernels and r52-sharplib. |
+| exiftool | exiftool.org, Windows executable | Rename `exiftool(-k).exe` to `exiftool.exe` and put it on `PATH`, or set `MAGPIE_EXIFTOOL` to its full path. Recommended for the viewer; required by the research tools. |
+| ffmpeg | optional | On `PATH`, or set `MAGPIE_FFMPEG`. HDR PQ (HEVC) previews only. |
+| Visual Studio 2022 (or 2019 16.10+) with the C++ workload, CMake | optional | For the compiled kernels and sharplib. |
 
 ## 2. Python environment
 
 ```powershell
-cd C:\path\to\r52
+cd C:\path\to\magpie
 py -3.14 -m venv .venv
 .venv\Scripts\Activate.ps1
 python -m pip install -r requirements-viewer.txt
@@ -39,8 +39,8 @@ Open the URL it prints. Ctrl-C stops it. Pass several folders to browse several 
 Set environment variables for the session like this:
 
 ```powershell
-$env:R52_DATA = "D:\r52-data"
-$env:R52_MODELS = "D:\r52-data\_models"
+$env:MAGPIE_DATA = "D:\magpie-data"
+$env:MAGPIE_MODELS = "D:\magpie-data\_models"
 ```
 
 See [CONFIGURATION.md](CONFIGURATION.md) for the list.
@@ -57,26 +57,26 @@ cmake --build field/native/build --config Release
 Or without CMake:
 
 ```bat
-cl /O2 /fp:precise /LD field\native\r52fa.c /Fe:field\native\r52fa.dll
-cl /O2 /fp:precise /LD field\native\r52fb.c /Fe:field\native\r52fb.dll
+cl /O2 /fp:precise /LD field\native\focuskern.c /Fe:field\native\focuskern.dll
+cl /O2 /fp:precise /LD field\native\boxkern.c /Fe:field\native\boxkern.dll
 ```
 
 Keep `/fp:precise`: it stops the compiler from fusing a multiply and an add, which keeps the results identical to numpy. The DLLs must be 64-bit for a 64-bit Python. The loader looks in `field\native\`, `field\native\build\` and `field\native\build\Release\`.
 
-## 5. Optional: r52-sharplib
+## 5. Optional: sharplib
 
-Clone r52-sharplib next to this repository (`..\r52-sharplib`), then:
+Clone sharplib next to this repository (`..\sharplib`), then:
 
 ```bat
-cd ..\r52-sharplib
+cd ..\sharplib
 cmake -S . -B build -DTURBOJPEG_ROOT=C:\libjpeg-turbo64
 cmake --build build --config Release
 ```
 
 - Copy `turbojpeg.dll` next to `build\Release\sharp.dll`. Python does not search `PATH` for the dependencies of a DLL it loads. Or build with `-DSHARP_WITH_TURBOJPEG=OFF`; the viewer does not need the library's JPEG decoder.
-- The viewer finds `sharp.dll` (or `libsharp.dll`) in `..\r52-sharplib\build\` or `..\r52-sharplib\build\Release\`. Set `R52_SHARPLIB` to the DLL or its folder if it is elsewhere.
+- The viewer finds `sharp.dll` (or `libsharp.dll`) in `..\sharplib\build\` or `..\sharplib\build\Release\`. Set `MAGPIE_SHARPLIB` to the DLL or its folder if it is elsewhere.
 
-Check, from the r52 repository root:
+Check, from the Magpie repository root:
 
 ```powershell
 python -c "from field import boxbackend as b; print(b.describe(b.resolve('auto')))"

@@ -3,7 +3,7 @@
 
 usage: check_samples.py [SAMPLES_DIR] [--backend auto|cpp|python|numpy] [--no-exiftool]
 
-SAMPLES_DIR (default: R52_CR3_SAMPLES, else the second SSD's r52/cr3_samples) holds one folder per body
+SAMPLES_DIR (default: MAGPIE_CANON_CR3_SAMPLES, else the second SSD's r52/cr3_samples) holds one folder per body
 with CR3 files in it. Without it the script prints why and exits 0, so it can run anywhere.
 
 For every CR3 it checks, read-only:
@@ -18,12 +18,12 @@ when a check fails.
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, glob, io, math, os, sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 sys.path.insert(0, ROOT)
-DEFAULT = f'{R52P.BATCHES}/cr3_samples'
+DEFAULT = f'{PATHS.BATCHES}/cr3_samples'
 
 
 def same(a, b):
@@ -34,15 +34,15 @@ def same(a, b):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('samples', nargs='?', default=os.environ.get('R52_CR3_SAMPLES') or DEFAULT)
+    ap.add_argument('samples', nargs='?', default=os.environ.get('MAGPIE_CANON_CR3_SAMPLES') or DEFAULT)
     ap.add_argument('--backend', default='auto', choices=('auto', 'cpp', 'python', 'numpy'))
     ap.add_argument('--no-exiftool', action='store_true', help='skip the comparison with exiftool')
     a = ap.parse_args()
     files = sorted(glob.glob(os.path.join(a.samples, '*', '*.[cC][rR]3')))
     if not files:
-        print(f'no CR3 samples under {a.samples}: nothing to check (set R52_CR3_SAMPLES or pass the folder)')
+        print(f'no CR3 samples under {a.samples}: nothing to check (set MAGPIE_CANON_CR3_SAMPLES or pass the folder)')
         return 0
-    os.environ.setdefault('R52_SUBJECT', '0')
+    os.environ.setdefault('MAGPIE_SUBJECT', '0')
     from PIL import Image
     import af_field, af_viewer
     from field import boxbackend, cr3, cr3compat, fastmeta, meta

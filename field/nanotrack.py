@@ -13,7 +13,7 @@ Hann window on the centre, and moves the box towards its box (learning rate LR).
 nanotrack/tracker/nano_tracker.py of that repository. Two changes: the crop is decoded straight from the JPEG at
 the reduced DCT scale that still gives it about 255 px (field/tjdec.py), and pixels are resampled with PIL.
 
-Model files (models() = R52_MODELS): nanotrack_backbone.onnx and nanotrack_head.onnx, fetched by
+Model files (models() = MAGPIE_MODELS): nanotrack_backbone.onnx and nanotrack_head.onnx, fetched by
 tools/nanotrack_models.py. Weights are not tracked in git. Licence: code Apache-2.0; the weights carry no
 separate licence text; the repository's training configuration lists GOT-10k, LaSOT, YouTube-BB, VID, DET
 and COCO, whose terms are research / non-commercial in part, so treat them as not cleared for commercial use (docs/getting-started/DETECTOR.md).
@@ -28,15 +28,15 @@ import numpy as np
 
 from field import paths, tjdec
 
-BACKBONE = os.environ.get('R52_NANO_BACKBONE') or 'nanotrack_backbone.onnx'
-HEAD = os.environ.get('R52_NANO_HEAD') or 'nanotrack_head.onnx'
+BACKBONE = os.environ.get('MAGPIE_NANO_BACKBONE') or 'nanotrack_backbone.onnx'
+HEAD = os.environ.get('MAGPIE_NANO_HEAD') or 'nanotrack_head.onnx'
 EXEMPLAR, INSTANCE = 127, 255
 CONTEXT = 0.5               # template crop: box + this x (w + h) of context
 STRIDE = 16
 # the tracker's constants for NanoTrackV3 (configv3.yaml)
 WINDOW_INFLUENCE, PENALTY_K, LR = 0.455, 0.138, 0.348
 MIN_SIDE = 10.0             # smallest box side, full-res px
-THREADS = int(os.environ.get('R52_NANO_THREADS') or 2)
+THREADS = int(os.environ.get('MAGPIE_NANO_THREADS') or 2)
 
 _lock = threading.Lock()
 _sess = None
@@ -57,7 +57,7 @@ def variants():
 
 def use(suffix):
     """switch to the model pair of variants() under suffix ('' the default names); the sessions are opened again
-    on the next use. The R52_NANO_BACKBONE / R52_NANO_HEAD variables, when set, win (the caller checks)"""
+    on the next use. The MAGPIE_NANO_BACKBONE / MAGPIE_NANO_HEAD variables, when set, win (the caller checks)"""
     global BACKBONE, HEAD, _sess, _failed
     with _lock:
         BACKBONE, HEAD = f'nanotrack_backbone{suffix}.onnx', f'nanotrack_head{suffix}.onnx'
@@ -77,8 +77,8 @@ def _open():
             return _sess
         if _failed:
             return None
-        if os.environ.get('R52_NANO', '1') == '0':
-            _failed = 'R52_NANO=0'
+        if os.environ.get('MAGPIE_NANO', '1') == '0':
+            _failed = 'MAGPIE_NANO=0'
             return None
         try:
             import onnxruntime as ort

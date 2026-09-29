@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Score the human-rated park1 frames with focus measures, for field_ratings_eval.py (FIELD-SHARPNESS-GT.md).
 
-Reads only the joined, key-free frame table $R52_RAWS/park1-work/sharp_audit/frames_rated.csv (dir, file,
+Reads only the joined, key-free frame table $MAGPIE_RAWS/park1-work/sharp_audit/frames_rated.csv (dir, file,
 mbox) - never the blind keys. Per rated frame with an af_field measured box (mbox): decode the full-size embedded JPEG
-of $R52_RAWS/park1/<dir>/<file> with af_bird.read_cr3, take field/sharp.py region(mbox) as a grey crop via
+of $MAGPIE_RAWS/park1/<dir>/<file> with af_bird.read_cr3, take field/sharp.py region(mbox) as a grey crop via
 field/tjdec.py (the same path as field_check.py and af_field.py), and run the candidates on (crop, box in crop pixels).
 
 Candidates (--cands REGEX over the names): 'old' (sharp.measures box_es25/40/60: a sanity check, box_es60 must reproduce
@@ -18,21 +18,21 @@ then:  python3 analysis-scripts/sharp2/field_ratings_eval.py --scores SCORES.csv
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, os, re, sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import pandas as pd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = R52P.REPO
+REPO = PATHS.REPO
 sys.path.insert(0, HERE); sys.path.insert(0, REPO)
-sys.path.insert(0, f'{R52P.REPO}/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
+sys.path.insert(0, f'{PATHS.REPO}/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
 from core import af_bird                          # noqa: E402
 from field import sharp, tjdec          # noqa: E402
 
-FR = f'{R52P.RAWS}/park1-work/sharp_audit/frames_rated.csv'
-RAW = f'{R52P.RAWS}/park1'
+FR = f'{PATHS.RAWS}/park1-work/sharp_audit/frames_rated.csv'
+RAW = f'{PATHS.RAWS}/park1'
 _G = None
 
 

@@ -2,12 +2,12 @@
 and scaling, file sizes. Cross-session levels only (no same-still RAW vs JPEG pair exists)."""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import json, os, collections, glob
 import numpy as np
 from vlib import *
 
-SSD = R52P.DATA
+SSD = PATHS.DATA
 
 
 def peak_ratio(prof):

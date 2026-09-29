@@ -5,7 +5,7 @@ migrate_cache_f7.py, which wants a run with fa4's fa_s_bf25, e.g. --out park1_su
 
 Run it with a Python that has onnxruntime (the detector is optional everywhere else):
 
-    R52_ORT_THREADS=2 $R52_DATA/_venv_det/bin/python \
+    MAGPIE_ORT_THREADS=2 $MAGPIE_DATA/_venv_det/bin/python \
         subject_park1.py [-j 8] [--files LIST] [--out CSV] [--limit N] [--cache CACHE_JSON] [--raw ROOT]
 
 The AF box, the previous frame's box (same burst, <= 100 ms) and the frozen flag come
@@ -15,14 +15,14 @@ frames finish, so a restart resumes; progress with an ETA goes to stdout every 5
 frames (run with nohup and tail the log). --files: a text file of CR3 paths (or
 dir/file names) to limit the run, e.g. for a timing test.
 
-Environment: R52_REPO (default <repo>), R52_MODELS,
-R52_SUBJECT_MODEL, R52_ORT_PROVIDERS, R52_ORT_THREADS (see field/subject.py);
-R52_DET_BACKEND, R52_DET_SHARE for the ncnn GPU backend (see field/det_backend.py and
+Environment: MAGPIE_REPO (default <repo>), MAGPIE_MODELS,
+MAGPIE_SUBJECT_MODEL, MAGPIE_ORT_PROVIDERS, MAGPIE_ORT_THREADS (see field/subject.py);
+MAGPIE_DET_BACKEND, MAGPIE_DET_SHARE for the ncnn GPU backend (see field/det_backend.py and
 docs/INSTALL.md section 6). With ncnn the workers share the main process's GPU session.
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, csv, glob, json, os, sys, time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 # numpy's BLAS (OpenBLAS / MKL) starts one busy-waiting thread per core in every process. The only BLAS
@@ -31,17 +31,17 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 for _v in ('OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS'):
     os.environ.setdefault(_v, '1')
 
-REPO = os.environ.get('R52_REPO', R52P.REPO)
+REPO = os.environ.get('MAGPIE_REPO', PATHS.REPO)
 sys.path.insert(0, REPO)
 import numpy as np                              # noqa: E402
 import pandas as pd                             # noqa: E402
 import af_field                                 # noqa: E402
 from field import burst, focus_abs, subject      # noqa: E402
 
-RAW = f'{R52P.RAWS}/park1'
+RAW = f'{PATHS.RAWS}/park1'
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'park1_subject.csv')
-CACHE = f'{R52P.REPO}/field/park1/cache.json'      # read only
+CACHE = f'{PATHS.REPO}/field/park1/cache.json'      # read only
 COLS = ['dir', 'file', 'subj_box'] + list(focus_abs.SUBJECT_KEYS) + ['s_model', 'error']
 
 
@@ -75,7 +75,7 @@ def main():
     try:                                        # ncnn GPU session: the workers share this one
         from field import det_backend
         det_backend.serve_in_thread(subject.session())
-    except ImportError:                         # R52_REPO checkout without det_backend
+    except ImportError:                         # MAGPIE_REPO checkout without det_backend
         pass
     print(f'detector {subject._info}', flush=True)
     t0 = time.time()

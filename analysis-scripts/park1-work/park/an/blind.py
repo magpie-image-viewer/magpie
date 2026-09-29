@@ -25,18 +25,18 @@ The rater is not told this.
 Usage: python3 blind.py [-j 16]   (refuses to run again once park/blind_key.csv exists; --force overrides)"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, os, secrets, sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np, pandas as pd
 from PIL import Image, ImageDraw, ImageFont
-sys.path.insert(0, R52P.REPO)
+sys.path.insert(0, PATHS.REPO)
 from core import af_bird                     # noqa: E402
 from field import tjdec            # noqa: E402
 from load import load, P           # noqa: E402
 
-OUT = f'{R52P.RAWS}/park1-work/park_blind/'
-RAW = f'{R52P.RAWS}/park1/'
+OUT = f'{PATHS.RAWS}/park1-work/park_blind/'
+RAW = f'{PATHS.RAWS}/park1/'
 W, H = 8192, 5464
 SC, SR = 256, 171                  # sequence cell
 SEQ_COLS, SEQ_ROWS = 6, 8

@@ -3,9 +3,9 @@ S2 second session 6aba280a): every Bash call that computes a gradient / Laplacia
 orders appended next (the burst(s) it informed). IDs masked. Usage: python3 rater_tools2.py > rater_tools2.txt"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import json, re
-ROOT = f'{R52P.TRANSCRIPTS}/'
+ROOT = f'{PATHS.TRANSCRIPTS}/'
 AG = {'S4': ROOT + '1da3a827-aad9-40a8-b5df-9ea576729113/subagents/agent-a6d983e086b44515a.jsonl',
       'S2b': ROOT + '6aba280a-920f-4b74-8f0a-07244155d8a0/subagents/agent-affb3afe4dc9916d5.jsonl'}
 PAT = re.compile(r'(laplac|np\.diff|gradient|sh\.py|lap=)', re.I)

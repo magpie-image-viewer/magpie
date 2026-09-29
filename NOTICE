@@ -1,4 +1,4 @@
-r52
+Magpie
 Copyright (C) 2026 Yaraslau Furman
 
 This program is free software: you can redistribute it and/or modify it under
@@ -40,9 +40,9 @@ Native libraries (loaded with ctypes)
 -------------------------------------
 
   libjpeg-turbo   IJG License, BSD-3-Clause and zlib License
-  r52-sharplib    GPL-3.0-or-later, by the same author (optional; separate
+  sharplib    GPL-3.0-or-later, by the same author (optional; separate
                   repository)
-  field/native    r52fa and r52fb, part of this repository (GPL-3.0-or-later)
+  field/native    focuskern and boxkern, part of this repository (GPL-3.0-or-later)
 
 External programs (run as separate processes)
 ---------------------------------------------
@@ -109,7 +109,7 @@ License 2.0 (NanoTrack/LICENSE). The weights come with no licence text of their
 own. The repository's training configuration lists GOT-10k, LaSOT, YouTube-BB,
 ImageNet VID and DET, and COCO as training data (it does not say which the
 published weights used), and several of those data sets are for research or
-non-commercial use. r52 is a non-commercial project; if you use these weights
+non-commercial use. Magpie is a non-commercial project; if you use these weights
 in a commercial product, check those terms first. The tracker code in
 field/nanotrack.py follows the tracker of that repository (search crop,
 penalty, window and box update) and was rewritten for this project.

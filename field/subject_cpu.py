@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Subject-mode features and the CPU subject finder from the C++ library (libsharp, repository r52-sharplib).
+"""Subject-mode features and the CPU subject finder from the C++ library (libsharp, repository sharplib).
 
 Two things the viewer needs from the library, through the same library handle as the box backend
 (field/cppbox.py, so a machine with only the binary works, Windows .dll or Linux .so):
@@ -29,9 +29,9 @@ SM_V = 'm4'             # bump when the Subject-mode features (packing, crop, li
 # (they equal *_raw), sm_tiles_rej 0 and sm_rej ''. The Subject-mode version (sm_version) carries it, so rows
 # measured with the other setting count as out of date
 REJECT = False
-# Defocus Cue (proposed; field/defocus.py) in the Crawl Tracker: off by default, R52_DEFOCUS_CUE=1 turns it on,
+# Defocus Cue (proposed; field/defocus.py) in the Crawl Tracker: off by default, MAGPIE_DEFOCUS_CUE=1 turns it on,
 #
-DEFOCUS_CUE = os.environ.get('R52_DEFOCUS_CUE', '0').strip().lower() in ('1', 'on', 'true', 'yes')
+DEFOCUS_CUE = os.environ.get('MAGPIE_DEFOCUS_CUE', '0').strip().lower() in ('1', 'on', 'true', 'yes')
 SM_KEYS = ('sm_es_c50_best', 'sm_es_n50_best', 'sm_ob_q25_best', 'sm_es_c50_all', 'sm_es_n50_all',
            'sm_ob_q25_all', 'sm_tiles_q', 'sm_tiles_total', 'sm_zone', 'sm_ms',
            'sm_es_c50_raw', 'sm_es_n50_raw', 'sm_ob_q25_raw', 'sm_tiles_meas', 'sm_tiles_rej', 'sm_rej')
@@ -93,7 +93,7 @@ def _load():
     if not all(hasattr(lib, n) for n in ('sharp_subject_rgb', 'sharp_measure_mask_u8', 'sharp_measure_mask_debug_u8',
                                          'sharp_measure_mask_ex_u8')):
         _state = (f'{cppbox.path} has no Subject-mode calls (sharp_measure_mask_ex_u8); '
-                  'rebuild r52-sharplib')
+                  'rebuild sharplib')
         return None
     P, vp, st = ctypes.POINTER, ctypes.c_void_p, ctypes.c_ssize_t
     lib.sharp_subject_rgb.restype = _i

@@ -1,9 +1,9 @@
 """List stall takeoffs (P, S_floor) with magnitude, EXIF agreement; per-path stall table. usage: python3 list14.py"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import pickle, numpy as np, collections
-SP = f'{R52P.SCRATCH}/opus14'
+SP = f'{PATHS.SCRATCH}/opus14'
 O = [o for o in pickle.load(open(f'{SP}/stall_batch14.pkl', 'rb')) if not o['qc_bad'] and o['nfly'] >= 8]
 print('file          AD  blk path  P  Sfl  len  mean   min   dur  onset  edge  exif  zh   files')
 for o in sorted(O, key=lambda o: o['order']):

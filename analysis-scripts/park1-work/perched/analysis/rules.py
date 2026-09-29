@@ -22,12 +22,12 @@ Usage: python3 rules.py > ../analysis_keyed/rules.txt
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import json, re, time
 import pandas as pd
 
-P2 = f'{R52P.RAWS}/park1-work/park_blind2/'
-OUT = f'{R52P.RAWS}/park1-work/perched/analysis_keyed/'   # ID-level output: never copied to the repo
+P2 = f'{PATHS.RAWS}/park1-work/park_blind2/'
+OUT = f'{PATHS.RAWS}/park1-work/perched/analysis_keyed/'   # ID-level output: never copied to the repo
 SCREEN = re.compile(r'which|taken as|second|other bird|another bird|two |left crow|right crow|rook in front|merged|'
                     r'landing|jackdaw|ringed|\bring\b|target|pigeon.s head|several|flock|birds', re.I)
 FB1 = re.compile(r'from behind|rear view|rear three-quarter|3/4 rear|back to camera|above-behind', re.I)

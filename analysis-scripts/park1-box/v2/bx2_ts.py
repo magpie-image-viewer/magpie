@@ -9,12 +9,12 @@ flicker contrast of bx_ts.py Part C broken down by run.
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import sys, itertools, numpy as np, pandas as pd
-sys.path.insert(0, f'{R52P.RAWS}/park1-work/box')
+sys.path.insert(0, f'{PATHS.RAWS}/park1-work/box')
 from bx_stats import run_perm, mean_of, diff_boot
 
-BOX = f'{R52P.RAWS}/park1-work/box/'
+BOX = f'{PATHS.RAWS}/park1-work/box/'
 A, Bl = 'TS-2 AD+2', 'TS+2 AD+2'
 RNG = np.random.default_rng(31)
 tk = pd.read_csv(BOX + 'fate_takeoffs.csv', index_col=0)

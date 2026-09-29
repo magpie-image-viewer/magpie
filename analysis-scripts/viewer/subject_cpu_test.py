@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks of field/subject_cpu.py (the ctypes binding of the library's subject finder and mask features).
 
-    R52_SHARPLIB=<r52-sharplib build> python3 analysis-scripts/viewer/subject_cpu_test.py [--n 40]
+    MAGPIE_SHARPLIB=<sharplib build> python3 analysis-scripts/viewer/subject_cpu_test.py [--n 40]
 
 1. pack_mask / unpack_mask: round trip on random blobs (shape, box, at most MASK_CELLS cells, idempotent:
    packing an unpacked mask gives the same string), and the empty mask.
@@ -16,7 +16,7 @@ Exit status 1 when a check fails. Reads the raws of the set (read only).
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, json, os, sys
 
 import numpy as np
@@ -25,7 +25,7 @@ from PIL import Image
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 from field import cppbox, cr3, subject_cpu, tjdec   # noqa: E402
 
-SSD = R52P.DATA
+SSD = PATHS.DATA
 SET = f'{SSD}/subject_cpu/set'
 fails = []
 

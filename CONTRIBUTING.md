@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for your interest in r52. Bug reports, test results from other cameras and platforms, and pull requests are welcome.
+Thank you for your interest in Magpie. Bug reports, test results from other cameras and platforms, and pull requests are welcome.
 
 ## Reporting a problem
 

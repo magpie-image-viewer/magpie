@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Start, stop or check the AF viewer (af_viewer.py) in the background.
+# Start, stop or check the Magpie viewer (af_viewer.py) in the background.
 #
 #   ./viewer.sh start [ROOT ...] [LAUNCH_OPTIONS] [-- VIEWER_OPTIONS]   set up and start in the background
 #   ./viewer.sh stop                                   stop it (SIGTERM: pools shut down, journal flushed)
@@ -11,22 +11,22 @@
 #
 # start and fg run launch.py first. It picks or creates the Python environment, builds the compiled
 # parts, checks the detector and chooses the best backends (python3 launch.py --help lists
-# LAUNCH_OPTIONS, such as --no-build, --lan and --port). Roots default to R52_ROOTS, else R52_RAWS,
+# LAUNCH_OPTIONS, such as --no-build, --lan and --port). Roots default to MAGPIE_ROOTS, else MAGPIE_RAWS,
 # else the folders opened last time; with none, the page asks for a folder.
 #
 # Options after "--" go to af_viewer.py, for example: ./viewer.sh start -- --det-mode exact -j 8
 #   or: ./viewer.sh restart -- --box-backend numpy --detector off   (box features in numpy, box-only bands)
 #
-# Environment: launch.py reads R52_PY, R52_DATA, R52_ROOTS, R52_RAWS, R52_PORT, R52_HOST (default 127.0.0.1,
-# this computer only; 0.0.0.0 or --lan serves the whole network) and R52_STATE (default field/_viewer; the
-# PID file and the log go there). af_viewer.py's own variables, such as R52_DETECTOR, pass through.
+# Environment: launch.py reads MAGPIE_PY, MAGPIE_DATA, MAGPIE_ROOTS, MAGPIE_RAWS, MAGPIE_PORT, MAGPIE_HOST (default 127.0.0.1,
+# this computer only; 0.0.0.0 or --lan serves the whole network) and MAGPIE_STATE (default field/_viewer; the
+# PID file and the log go there). af_viewer.py's own variables, such as MAGPIE_DETECTOR, pass through.
 # LAUNCH_PY is the Python that runs launch.py itself (default python3).
 #
 # Linux and macOS only; on Windows run python launch.py (docs/getting-started/WINDOWS.md).
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-STATE="${R52_STATE:-$REPO/field/_viewer}"
+STATE="${MAGPIE_STATE:-$REPO/field/_viewer}"
 PIDFILE="$STATE/viewer.pid"
 LOG="$STATE/viewer.log"
 CMDFILE="$STATE/viewer.cmd"
@@ -67,7 +67,7 @@ start() {
         if ! kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
             echo "the viewer exited; last log lines:" >&2; tail -n 20 "$LOG" >&2; rm -f "$PIDFILE"; exit 1
         fi
-        if tail -n 30 "$LOG" | grep -q '^AF viewer: '; then break; fi
+        if tail -n 30 "$LOG" | grep -q '^Magpie: '; then break; fi
         sleep 0.5
     done
     status
@@ -93,7 +93,7 @@ status() {
     local pid
     if pid="$(running_pid)"; then
         echo "running: PID $pid, python $(tr '\0' '\n' < "/proc/$pid/cmdline" | head -n 1)"
-        grep -E '^(detector pass|AF viewer):' "$LOG" | tail -n 2 || true
+        grep -E '^(detector pass|Magpie):' "$LOG" | tail -n 2 || true
         echo "log: $LOG"
     else
         echo "not running"

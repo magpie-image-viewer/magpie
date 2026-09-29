@@ -21,11 +21,11 @@ Statistics: unit = burst; bootstrap 10,000 resamples (percentile), bursts or run
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import itertools, os, re, sys
 import numpy as np, pandas as pd
 
-W = f'{R52P.RAWS}/park1-work/'
+W = f'{PATHS.RAWS}/park1-work/'
 P2 = W + 'park_blind2/'
 PER = W + 'perched/'
 OUT = PER + 'analysis/'

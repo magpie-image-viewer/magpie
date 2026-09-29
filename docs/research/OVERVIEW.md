@@ -18,7 +18,7 @@ The practical goal is setting advice for bird photography, backed by measurement
    - The monitor is turned 25–38° to the camera, so the bird also moves in depth against a depth of field of about 22–37 mm.
    - `core/af_bird.py` decodes every still. Settings are then compared per takeoff with the tools in `core/`.
 2. **Field tests.**
-   - Real bursts from a park session (`$R52_RAWS/park1`), analysed with `af_field.py` and blind sharpness ratings.
+   - Real bursts from a park session (`$MAGPIE_RAWS/park1`), analysed with `af_field.py` and blind sharpness ratings.
    - **All blind raters in the park work were Claude agents, not people.** Their ratings are agent ratings, not human ground truth.
    - The only genuine human ratings are the user's own anchor set (`../../notes/SHARPNESS-V2.md`, anchor2).
 3. **EVF measurements.** Phone slow-motion clips of the viewfinder looking at `test-pages/evf-clock.html`, analysed with `core/evf_analyze.py`. Results are in `../../notes/FINDINGS.md`.

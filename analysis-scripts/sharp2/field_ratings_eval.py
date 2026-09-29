@@ -2,8 +2,8 @@
 """Field ground-truth test of a per-frame sharpness score against the blind park1 head-sharpness ratings.
 
 The ratings (stage-2 1:1 head crops S1-S4, perched pass A/B Q1-Q4, the perched validator's re-rating) were joined to
-frames by $R52_RAWS/park1-work/sharp_audit/join.py, which is the only script that reads the blind keys. This
-harness reads only the joined per-frame table (default $R52_RAWS/park1-work/sharp_audit/frames_rated.csv,
+frames by $MAGPIE_RAWS/park1-work/sharp_audit/join.py, which is the only script that reads the blind keys. This
+harness reads only the joined per-frame table (default $MAGPIE_RAWS/park1-work/sharp_audit/frames_rated.csv,
 keyed by dir/file and burst B, no blind IDs) and, optionally, a CSV of scores to test. See FIELD-SHARPNESS-GT.md.
 
 Label sets (columns label_<set>, share_<set>, n_<set> in frames_rated.csv):
@@ -34,12 +34,12 @@ usage:
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, sys
 import numpy as np
 import pandas as pd
 
-FRAMES = f'{R52P.RAWS}/park1-work/sharp_audit/frames_rated.csv'
+FRAMES = f'{PATHS.RAWS}/park1-work/sharp_audit/frames_rated.csv'
 BANDS = ['<=1600', '1601-3200', '3201-6399', '>=6400']
 
 

@@ -6,10 +6,10 @@ WAT-off bursts are flagged (watoff) and dropped by default (user instruction 202
 (only H3 uses it: the WAT-off jay bursts B190, B191, re-admitted by the user)."""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import numpy as np, pandas as pd
-R = f'{R52P.REPO}/field/park1/'
-P = f'{R52P.RAWS}/park1-work/park/'
+R = f'{PATHS.REPO}/field/park1/'
+P = f'{PATHS.RAWS}/park1-work/park/'
 COC = 0.03
 
 

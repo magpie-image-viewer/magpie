@@ -167,7 +167,7 @@ It returns NaN if the region is smaller than 32 px in either direction. The esti
 
 ### Ground truth
 
-The model was fitted on the user's own blind ratings of park1 frames, in two anchor rounds (`$R52_RAWS/park1-work/anchor/`):
+The model was fitted on the user's own blind ratings of park1 frames, in two anchor rounds (`$MAGPIE_RAWS/park1-work/anchor/`):
 
 - Round 1 asked about the head.
 - Round 2 asked "is the bird inside the AF box in focus, any part counts".
@@ -205,7 +205,7 @@ It reads the anchor file and the viewer ratings. The last row per path wins, and
   - the share rated sharp per out-of-fold band;
   - a line `B0, B_TILE, B_HF, B_ISO = ...`.
 
-- **Part 3** checks the bird model (fa4) and prints the refitted `P_COEF` table; see [Bird model (fa4)](#bird-model-fa4). It needs the subject features of the rated frames: from `--subject` (default `park1_subject_f7.csv` in `$R52_RAWS/park1-work/focus_abs/` when it exists, else `park1_subject.csv`), else from the subject snapshot the viewer stored with the rating (used only when it has a detector result and the fa4 edge fit `fa_s_bf25`, or too few outline points for the fit to apply), else computed from the raws when the script runs under a Python with the detector. A `P_COEF` submodel with fewer than 8 frames (`MIN_FIT`) or only one class is not fitted; its line prints as a comment, `# key: too few frames to fit, keep the current entry`. With no usable frame at all, part 3 prints why and stops.
+- **Part 3** checks the bird model (fa4) and prints the refitted `P_COEF` table; see [Bird model (fa4)](#bird-model-fa4). It needs the subject features of the rated frames: from `--subject` (default `park1_subject_f7.csv` in `$MAGPIE_RAWS/park1-work/focus_abs/` when it exists, else `park1_subject.csv`), else from the subject snapshot the viewer stored with the rating (used only when it has a detector result and the fa4 edge fit `fa_s_bf25`, or too few outline points for the fit to apply), else computed from the raws when the script runs under a Python with the detector. A `P_COEF` submodel with fewer than 8 frames (`MIN_FIT`) or only one class is not fitted; its line prints as a comment, `# key: too few frames to fit, keep the current entry`. With no usable frame at all, part 3 prints why and stops.
 
   Until 2026-09-26, part 3 crashed with `numpy.linalg.LinAlgError: Singular matrix` under the system Python. The default subject CSV was `park1_subject.csv`, which predates fa4 and has no `fa_s_bf25`, so every frame was dropped. Without the detector, no rated frame had subject features either, and the Newton step of the ridge logistic then ran on zero rows: the intercept has no penalty, so its diagonal of the Hessian was 0. The f7 default, the rating snapshots and the `MIN_FIT` guard fix it; with the f7 CSV the output is unchanged.
 
@@ -306,7 +306,7 @@ The AF box often lags a moving bird. The screen tests measured 20–55 ms in cle
 - **Burst R52_7040–7053 remains hard** (4 of 11 agree). The soft ISO 4000 wagtail in 7042, 7043, 7045 and 7047 is not detected at all. In 7046 the mask lands on grass. In 7049–7053 the mask is good but the boundary reads sharp.
 - The crows in R52_6572–6579 are not detected.
 
-**Speed.** The detector adds about 0.46–0.6 s per frame on CPU at `-j 8` with `R52_ORT_THREADS=2`, about 55–60 min for the 6879 park1 frames. That is too slow; the detector is being profiled and optimised.
+**Speed.** The detector adds about 0.46–0.6 s per frame on CPU at `-j 8` with `MAGPIE_ORT_THREADS=2`, about 55–60 min for the 6879 park1 frames. That is too slow; the detector is being profiled and optimised.
 
 **Backfill.** Folders analysed before `f6` have no subject features (for `f7` see [Bird model (fa4)](#bird-model-fa4)). `analysis-scripts/park1-work/focus_abs/subject_park1.py` backfills them with the detector venv (resumable, writes `park1_subject.csv`), and `migrate_cache_f6.py` merges the result into the viewer cache after backing it up. Run both before starting the viewer on code with `CACHE_V` `f6`, or the viewer analyses every frame again.
 
@@ -415,7 +415,7 @@ Without `--csv`, the migration is instant. f6 rows then keep their features with
 
 Algorithm map names: Detail Contrast, Texture Fallback ([ALGORITHMS.md](ALGORITHMS.md)).
 
-The `cpp` box backend (`field/boxbackend.py`, [ARCHITECTURE.md](ARCHITECTURE.md#box-backend)) measures the AF box with the C++ sharpness library `libsharp` (repository `r52-sharplib`, library version 3: grain cap, texture fallback, 16 tile grids). Its rows keep the library's features under the prefix `lib_` and are rated by `field/cppmodel.py`, not by `focus_abs.p_sharp`.
+The `cpp` box backend (`field/boxbackend.py`, [ARCHITECTURE.md](ARCHITECTURE.md#box-backend)) measures the AF box with the C++ sharpness library `libsharp` (repository `sharplib`, library version 3: grain cap, texture fallback, 16 tile grids). Its rows keep the library's features under the prefix `lib_` and are rated by `field/cppmodel.py`, not by `focus_abs.p_sharp`.
 
 **Box only: the library's contrast model.** `cppmodel.classify` is the library's default model (`SHARP_MODEL_CONTRAST`, `model_default` in `src/sharp.cpp`), repeated in float32 in the library's order of operations:
 
@@ -433,7 +433,7 @@ with `-0.96942` in place of the outline term when `ob_q25` was not measured, and
 - Without a subject near the box (`fa_s_conf` 0), a passing contrast band is capped at *unsure*.
 - Otherwise the contrast band stands.
 
-**Why this combination.** Evaluated out of fold on the 249 frames the user rated (91 sharp; 53 bursts), leave one burst out, pass = *sharp* or *likely* against the rating *sharp*, 95 % intervals from 2000 burst-cluster bootstrap draws; the ratings of Claude agent raters were not used. `analysis-scripts/focus_abs/cpp_model.py` computes the table from the manifest (`r52-sharplib` `tools/make_manifest.py`), the library's features and the detector CSV. The all-fail classifier scores 0.635.
+**Why this combination.** Evaluated out of fold on the 249 frames the user rated (91 sharp; 53 bursts), leave one burst out, pass = *sharp* or *likely* against the rating *sharp*, 95 % intervals from 2000 burst-cluster bootstrap draws; the ratings of Claude agent raters were not used. `analysis-scripts/focus_abs/cpp_model.py` computes the table from the manifest (`sharplib` `tools/make_manifest.py`), the library's features and the detector CSV. The all-fail classifier scores 0.635.
 
 | Stage | Model | Accuracy [95 % CI] | AUC | Balanced acc. | Pass rate |
 |---|---|---|---|---|---|
@@ -481,7 +481,7 @@ A missing feature takes the training median. Fit: L2 logistic (lambda 5 on the s
 
 **Fallback J5.** Below ISO 1600 the labelled set holds no soft frames (50 frames in 4 bursts, all sharp), so the RAW gain is untested there, and the model falls back to J5: the same five JPEG features, no ISO term (leave-one-burst-out AUC 0.797). J5 is also used when the ISO is unknown, when the noise gate is off (below), and when neither RAW feature is available (not a CR3, no RAW decoder, an AF box too small for the RAW window, a sensor whose optical-black strip is not where the R5 Mark II has it). `mg_why` gives the reason for every J5 frame.
 
-**In the analysis pass.** Since `MODEL_V` `merged2` the merged P(sharp) is the score of the AF-box mode for `cpp` rows. The worker (`boxbackend.analyse`, `field/rawgate.py` `add_to_row`) evaluates the noise gate for each single-box frame and, when it is on, decodes the AF box's sensor window plus the optical-black strip with crxfast (one thread per worker, `R52_RAW_THREADS`) and computes the two RAW features. The row stores `lum_r2post`, `lum_z2_log10`, `raw_gate` (`on`, `off` or `fail`), `raw_why`, `raw_dec`, `raw_ms` and `raw_gv` (the gate version, `rawgate.GATE_V`). After the burst pass (`es` is known), `rawgate.score_frames` computes `mg_p`, `mg_model` (`main` or `J5`) and `mg_why`, and `cppmodel.classify_row` uses `mg_p` as `fa_p` and cuts it with the merged bands below. On a row that carries subject features (from before `CACHE_V` `f11`), the subject stage keeps its veto: a passing band becomes *wrongpart* when `p_bird` is below 0.5, and a frame without subject confidence is capped as before. New rows have no subject features, so the veto does not apply to them. *noedge* and *nodata* still come from the library's own band. Rows of the other box backends keep `focus_abs` (`fa4`) and have no merged p; `mg_why` says so. `af_field.py` applies the same step (`rescore_merged`), so its `frames.csv` and the viewer agree.
+**In the analysis pass.** Since `MODEL_V` `merged2` the merged P(sharp) is the score of the AF-box mode for `cpp` rows. The worker (`boxbackend.analyse`, `field/rawgate.py` `add_to_row`) evaluates the noise gate for each single-box frame and, when it is on, decodes the AF box's sensor window plus the optical-black strip with crxfast (one thread per worker, `MAGPIE_CANON_RAW_THREADS`) and computes the two RAW features. The row stores `lum_r2post`, `lum_z2_log10`, `raw_gate` (`on`, `off` or `fail`), `raw_why`, `raw_dec`, `raw_ms` and `raw_gv` (the gate version, `rawgate.GATE_V`). After the burst pass (`es` is known), `rawgate.score_frames` computes `mg_p`, `mg_model` (`main` or `J5`) and `mg_why`, and `cppmodel.classify_row` uses `mg_p` as `fa_p` and cuts it with the merged bands below. On a row that carries subject features (from before `CACHE_V` `f11`), the subject stage keeps its veto: a passing band becomes *wrongpart* when `p_bird` is below 0.5, and a frame without subject confidence is capped as before. New rows have no subject features, so the veto does not apply to them. *noedge* and *nodata* still come from the library's own band. Rows of the other box backends keep `focus_abs` (`fa4`) and have no merged p; `mg_why` says so. `af_field.py` applies the same step (`rescore_merged`), so its `frames.csv` and the viewer agree.
 
 **In the library view.** The library view shows the same merged P(sharp) ([USER-GUIDE.md](USER-GUIDE.md#the-library-view)), in both the JPEG and RAW decodes. It uses the RAW features stored by the analysis pass; for a row without them (another backend) it applies the gate and computes them on demand. For `cpp` rows its p equals the stored `mg_p`. `fa_p` in the model is the box-only library p (`cppmodel.lib_band`), so no subject score enters it. The on-demand path (`rawgate.features`: `rawcrop.info`, `rawfeat_cpp.box_window`, `rawcrop.sensor`) was checked against the offline path (rawpy decode, numpy `rawfeat.raw_features`, `merged.score`) on 20 frames: the model choice agrees on all 20, the largest difference in p is 2.9e-5, in `lum_z2_log10` 1.7e-4 (the 1 DN black-level difference between crxfast and rawpy).
 
@@ -608,7 +608,7 @@ The removed sources, for the record: Camera was the library's CPU subject finder
 
 Algorithm map names: Subject Tiles, Subject Score ([ALGORITHMS.md](ALGORITHMS.md)).
 
-`sharp_measure_mask_ex_u8` (library, `r52-sharplib`) runs the version-3 kernels of `sharp_measure_u8` (structure-tensor coherence, grain correction, 160 px tiles on 16 grids, the same edge rules) inside the mask, then rejects the occluded tiles:
+`sharp_measure_mask_ex_u8` (library, `sharplib`) runs the version-3 kernels of `sharp_measure_u8` (structure-tensor coherence, grain correction, 160 px tiles on 16 grids, the same edge rules) inside the mask, then rejects the occluded tiles:
 
 - A tile qualifies when at least half of it (`mask_cover` 0.5) lies inside the mask dilated by 8 px (`mask_band`), so the outline counts. Pixels outside that band are ignored inside the tile.
 - **Occluder rejection** (`SHARP_MASK_REJECT`). A foreground object in focus almost always continues outside the subject. Sharp, coherent structure in a ring just outside the mask seeds; sharp, coherent samples of the subject's band within 24 px of a seed are flagged as occluder edges. The flags then grow along their own edge line into the subject: each flag carries the edge orientation it started from and reaches samples up to 16 half-res samples along that line, at most 1 sample off it, whose orientation is within 20°, for at most 300 samples. A twig that crosses the whole subject is followed across low-contrast stretches, while the subject's texture and outline, which turn, stop the growth. A tile is rejected when at least a quarter of its strongest candidates (the top 10 % by gradient) are flagged; outline points on flags are dropped. Constants and the choice of this rule: [Occluder rejection](#occluder-rejection).

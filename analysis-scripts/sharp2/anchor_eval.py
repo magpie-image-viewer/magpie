@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Held-out field test against the user's own park1 ratings (round 2: 'is the bird inside the whole AF box
-sharp, any part counting'), $R52_RAWS/park1-work/anchor/anchor2_joined.csv (dir, file, iso, band,
+sharp, any part counting'), $MAGPIE_RAWS/park1-work/anchor/anchor2_joined.csv (dir, file, iso, band,
 kind, moving, sel, rating, es). Only dir/file/iso/band/kind/moving/sel/rating/es are read from it; every
 new score is recomputed here with the current analysis-scripts/fieldlib/sharp2.py on the af_field AF box (field/park1/frames.csv
 mbox, sharp.region crop), as af_field would see it.
@@ -12,23 +12,23 @@ and by ISO band. Widths are flipped (lower = sharper).
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, os, sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import pandas as pd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = R52P.REPO
+REPO = PATHS.REPO
 sys.path.insert(0, HERE); sys.path.insert(0, REPO)
-sys.path.insert(0, f'{R52P.REPO}/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
+sys.path.insert(0, f'{PATHS.REPO}/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
 from core import af_bird
 import stats                              # noqa: E402
 from field import sharp, tjdec                  # noqa: E402
 import sharp2 as S2                             # noqa: E402
 
-A2 = f'{R52P.RAWS}/park1-work/anchor/anchor2_joined.csv'
-RAW = f'{R52P.RAWS}/park1'
+A2 = f'{PATHS.RAWS}/park1-work/anchor/anchor2_joined.csv'
+RAW = f'{PATHS.RAWS}/park1'
 WIDTHS = ('med', 'p10', 'p25', 'strong0.1', 'strong0.25', 'at0.25', 'at0.5', 'at1.0')
 
 

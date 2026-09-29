@@ -4,14 +4,14 @@ perched (pre-t0) frames of takeoff bursts? Used to fix the box-state rule of the
 Usage: python3 explore_box.py"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import sys
 import numpy as np, pandas as pd
-sys.path.insert(0, f'{R52P.REPO}/analysis-scripts/park1')
+sys.path.insert(0, f'{PATHS.REPO}/analysis-scripts/park1')
 import blind as BL
 from load import load, P
 
-SP = f'{R52P.RAWS}/park1-work/'
+SP = f'{PATHS.RAWS}/park1-work/'
 
 
 def state(g, W=8, thr=2.0):

@@ -2,9 +2,9 @@
 crops up to 1420 px, > 1.15 MP) ever reported as downscaled?"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import glob, re
-P = f'{R52P.TRANSCRIPTS}/'
+P = f'{PATHS.TRANSCRIPTS}/'
 from collections import Counter
 c = Counter()
 for fn in glob.glob(P + '*/subagents/*.jsonl'):

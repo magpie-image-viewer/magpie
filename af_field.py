@@ -88,8 +88,8 @@ def _init(tiles, backend=None):
     if backend:
         _BACKEND = backend
     boxbackend.worker_init(_BACKEND)        # cpp: load libsharp once per worker, not per frame
-    # one onnxruntime thread per pool worker (the pool already fills the cores); R52_ORT_THREADS overrides
-    os.environ.setdefault('R52_ORT_THREADS', '1')
+    # one onnxruntime thread per pool worker (the pool already fills the cores); MAGPIE_ORT_THREADS overrides
+    os.environ.setdefault('MAGPIE_ORT_THREADS', '1')
 
 
 def _work(p):
@@ -136,17 +136,17 @@ DETECTOR = ('on', 'off')
 
 
 def detector_setting(cli=None):
-    """-> (on, reason): the subject detector stage is wanted. --detector wins, else R52_DETECTOR (on/off),
-    else on; R52_SUBJECT=0 (the older switch) also turns it off. 'on' only means the stage is tried: without
+    """-> (on, reason): the subject detector stage is wanted. --detector wins, else MAGPIE_DETECTOR (on/off),
+    else on; MAGPIE_SUBJECT=0 (the older switch) also turns it off. 'on' only means the stage is tried: without
     onnxruntime / ncnn or the model it stays off on its own."""
-    v = (cli or os.environ.get('R52_DETECTOR') or '').strip().lower()
+    v = (cli or os.environ.get('MAGPIE_DETECTOR') or '').strip().lower()
     if v and v not in DETECTOR + ('1', '0'):
         raise ValueError(f'unknown detector setting {v!r} (on or off)')
     if v in ('off', '0'):
-        return False, '--detector off' if cli else 'R52_DETECTOR=off'
-    if os.environ.get('R52_SUBJECT') == '0':
-        return False, 'R52_SUBJECT=0'
-    return True, '--detector on' if cli else 'default' if not v else 'R52_DETECTOR=on'
+        return False, '--detector off' if cli else 'MAGPIE_DETECTOR=off'
+    if os.environ.get('MAGPIE_SUBJECT') == '0':
+        return False, 'MAGPIE_SUBJECT=0'
+    return True, '--detector on' if cli else 'default' if not v else 'MAGPIE_DETECTOR=on'
 
 
 DET_MODES = ('exact', 'fast')
@@ -157,16 +157,16 @@ def det_open(mode):
     """open the process's detector session for mode ('exact': fp32, the backfill's results; 'fast': ncnn fp16
     on the GPU, or the INT8 model on onnxruntime when there is no ncnn GPU) -> subject.session() or None.
     Call it in the main process before any worker pool, so that serve_in_thread can share an ncnn session
-    and the workers inherit the environment. Explicit R52_NCNN_FP16 / R52_SUBJECT_MODEL settings win."""
+    and the workers inherit the environment. Explicit MAGPIE_NCNN_FP16 / MAGPIE_SUBJECT_MODEL settings win."""
     from field import subject
     if mode == 'fast':
-        os.environ.setdefault('R52_NCNN_FP16', '1')
+        os.environ.setdefault('MAGPIE_NCNN_FP16', '1')
     sess = subject.session()
     if mode == 'fast' and sess is not None and not str(subject._info.get('providers', [''])[0]).startswith('ncnn') \
-            and not os.environ.get('R52_SUBJECT_MODEL'):
-        d = os.environ.get('R52_MODELS') or str(subject.DEFAULT_MODEL_DIR)
+            and not os.environ.get('MAGPIE_SUBJECT_MODEL'):
+        d = os.environ.get('MAGPIE_MODELS') or str(subject.DEFAULT_MODEL_DIR)
         if os.path.isfile(os.path.join(d, FAST_CPU_MODEL)):
-            os.environ['R52_SUBJECT_MODEL'] = FAST_CPU_MODEL
+            os.environ['MAGPIE_SUBJECT_MODEL'] = FAST_CPU_MODEL
             subject._sess = subject._sess1 = None
             subject._failed = False
             subject._info.clear()
@@ -188,9 +188,9 @@ def main():
     ap.add_argument('--no-sheets', action='store_true')
     ap.add_argument('--no-plots', action='store_true')
     ap.add_argument('--box-backend', choices=boxbackend.BACKENDS,
-                    help='box features: auto (default: cpp when libsharp loads, else python when the r52fb '
+                    help='box features: auto (default: cpp when libsharp loads, else python when the boxkern '
                          'library loads, else numpy), cpp (the C++ sharpness library and its contrast model), '
-                         'python (fastframe + r52fb), numpy (frame.analyse, runs everywhere); env R52_BOX_BACKEND')
+                         'python (fastframe + boxkern), numpy (frame.analyse, runs everywhere); env MAGPIE_BOX_BACKEND')
     a = ap.parse_args()
     try:
         box = boxbackend.resolve(boxbackend.requested(a.box_backend))

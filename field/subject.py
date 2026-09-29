@@ -29,22 +29,22 @@ returns False, and stored subject features (backfilled with the detector venv) a
 only rescored.
 
 Environment:
-  R52_DET_BACKEND     auto (default): ncnn on a Vulkan GPU when ncnn and the model's
+  MAGPIE_DET_BACKEND     auto (default): ncnn on a Vulkan GPU when ncnn and the model's
                       .ncnn.param/.bin are there, else onnxruntime; ort: onnxruntime
                       only (field/det_backend.py)
-  R52_MODELS          model folder (default DEFAULT_MODEL_DIR: $R52_DATA/_models, else <repo>/models)
-  R52_SUBJECT_MODEL   model file name(s), comma-separated, first found wins
+  MAGPIE_MODELS          model folder (default DEFAULT_MODEL_DIR: $MAGPIE_DATA/_models, else <repo>/models)
+  MAGPIE_SUBJECT_MODEL   model file name(s), comma-separated, first found wins
                       (default: yolo11m-seg.onnx, then the detection-only
                       yolo11m_dyn640.onnx and yolo11m.onnx)
-  R52_ORT_PROVIDERS   comma-separated onnxruntime providers in order of preference;
+  MAGPIE_ORT_PROVIDERS   comma-separated onnxruntime providers in order of preference;
                       default: the available ones among CUDA, ROCm, MIGraphX, DirectML,
                       OpenVINO, WebGPU, then CPU. A provider that fails to initialise falls
                       back to CPU.
-  R52_ORT_THREADS     intra-op threads per session (default: onnxruntime's choice);
+  MAGPIE_ORT_THREADS     intra-op threads per session (default: onnxruntime's choice);
                       set it to 1-2 when many worker processes each hold a session.
-  R52_SUBJECT_CLASSES COCO class ids or names the detector looks for, comma-separated
+  MAGPIE_SUBJECT_CLASSES COCO class ids or names the detector looks for, comma-separated
                       (default: SUBJECT_CLASSES; 'bird' gives the bird-only detector of s1)
-  R52_SUBJECT=0       disables the detector.
+  MAGPIE_SUBJECT=0       disables the detector.
 """
 import os
 from pathlib import Path
@@ -54,7 +54,7 @@ from PIL import Image
 
 from . import det_backend, paths, tjdec
 
-# $R52_DATA/_models when R52_DATA is set, else <repo>/models (field/paths.py); R52_MODELS overrides it
+# $MAGPIE_DATA/_models when MAGPIE_DATA is set, else <repo>/models (field/paths.py); MAGPIE_MODELS overrides it
 DEFAULT_MODEL_DIR = paths.models()
 DEFAULT_MODELS = ('yolo11m-seg.onnx', 'yolo11m_dyn640.onnx', 'yolo11m.onnx')
 PREFERRED_PROVIDERS = ('CUDAExecutionProvider', 'ROCMExecutionProvider', 'MIGraphXExecutionProvider',
@@ -74,7 +74,7 @@ COCO = ('person', 'bicycle', 'car', 'motorcycle', 'airplane', 'bus', 'train', 't
 SUBJECT_CLASSES = (0,) + tuple(range(1, 9)) + tuple(range(14, 24))
 
 
-def _classes(env='R52_SUBJECT_CLASSES'):
+def _classes(env='MAGPIE_SUBJECT_CLASSES'):
     """the COCO class ids the detector looks for, from the environment (ids or names) or SUBJECT_CLASSES"""
     v = os.environ.get(env, '').strip()
     if not v:
@@ -87,8 +87,8 @@ def _classes(env='R52_SUBJECT_CLASSES'):
 
 
 CLASSES = _classes()
-DET_LONG = int(os.environ.get('R52_DET_LONG') or 640)        # pass-1 detector input, long side (px)
-REFINE_LONG = int(os.environ.get('R52_REFINE_LONG') or 640)  # pass-2 (refine) input, long side (px)
+DET_LONG = int(os.environ.get('MAGPIE_DET_LONG') or 640)        # pass-1 detector input, long side (px)
+REFINE_LONG = int(os.environ.get('MAGPIE_REFINE_LONG') or 640)  # pass-2 (refine) input, long side (px)
 SEARCH_GROW = 1.5          # search region: box + SEARCH_GROW x box size on every side ...
 SHIFT_MAX = 1.0            # ... shifted along the box motion by up to SHIFT_MAX box sizes
 FROZEN_GROW = 2.5          # no motion (frozen / held box, no previous box): wider, unbiased
@@ -98,25 +98,25 @@ REFINE_GROW = 0.15         # segmentation: second pass on the picked bird grown 
 MODEL_V = 's3' if CLASSES != (BIRD,) else 's1'   # bump when the search or the detector changes (s3: NMS per class, segment_box prefers the seed class; a bird-only model is unchanged)
 
 # models that need no version tag: the default and fast mode's own CPU model (af_field.FAST_CPU_MODEL); any
-# other R52_SUBJECT_MODEL file (the viewer's Detector model setting) gives the subject features and the
+# other MAGPIE_SUBJECT_MODEL file (the viewer's Detector model setting) gives the subject features and the
 # masks their own version, so rows of another model are found again, never mixed
 UNTAGGED_MODELS = ('yolo11m-seg.onnx', 'yolo11m-seg_int8_mmx.onnx')
 
 
 def model_tag():
-    """'' for the default model, else '+<stem>' of the first R52_SUBJECT_MODEL entry (part of the YOLO version)"""
-    n = Path((os.environ.get('R52_SUBJECT_MODEL') or '').split(',')[0].strip()).name
+    """'' for the default model, else '+<stem>' of the first MAGPIE_SUBJECT_MODEL entry (part of the YOLO version)"""
+    n = Path((os.environ.get('MAGPIE_SUBJECT_MODEL') or '').split(',')[0].strip()).name
     return '' if not n or n in UNTAGGED_MODELS else '+' + Path(n).stem
 
 
 _sess = None               # lazily created onnxruntime session of the main model (one per process)
-_sess1 = None              # pass-1 session when R52_SUBJECT_MODEL1 names another model, else _sess
+_sess1 = None              # pass-1 session when MAGPIE_SUBJECT_MODEL1 names another model, else _sess
 _failed = False            # onnxruntime or model missing: do not retry in this process
 _info = {}
 
 
-def _model_path(env='R52_SUBJECT_MODEL', default=DEFAULT_MODELS):
-    d = Path(os.environ.get('R52_MODELS') or DEFAULT_MODEL_DIR)
+def _model_path(env='MAGPIE_SUBJECT_MODEL', default=DEFAULT_MODELS):
+    d = Path(os.environ.get('MAGPIE_MODELS') or DEFAULT_MODEL_DIR)
     names = [n.strip() for n in (os.environ.get(env) or ','.join(default)).split(',') if n.strip()]
     for n in names:
         p = Path(n) if Path(n).is_absolute() else d / n
@@ -127,7 +127,7 @@ def _model_path(env='R52_SUBJECT_MODEL', default=DEFAULT_MODELS):
 
 def _providers(ort):
     avail = list(ort.get_available_providers())
-    env = os.environ.get('R52_ORT_PROVIDERS')
+    env = os.environ.get('MAGPIE_ORT_PROVIDERS')
     if env:
         want = [p.strip() for p in env.split(',') if p.strip()]
         return [p for p in want if p in avail] or ['CPUExecutionProvider']
@@ -136,7 +136,7 @@ def _providers(ort):
 
 def _open(ort, mp):
     so = ort.SessionOptions()
-    th = os.environ.get('R52_ORT_THREADS')
+    th = os.environ.get('MAGPIE_ORT_THREADS')
     if th and th.isdigit() and int(th) > 0:
         so.intra_op_num_threads = int(th)
         so.inter_op_num_threads = 1
@@ -161,14 +161,14 @@ def session():
     global _sess, _sess1, _failed
     if _sess is not None or _failed:
         return _sess
-    if os.environ.get('R52_SUBJECT', '1') == '0':
+    if os.environ.get('MAGPIE_SUBJECT', '1') == '0':
         _failed = True
         return None
     mp = _model_path()
     if mp is None:
         _failed = True
         return None
-    _sess = det_backend.open_gpu(mp)           # ncnn on a Vulkan GPU (R52_DET_BACKEND), else None
+    _sess = det_backend.open_gpu(mp)           # ncnn on a Vulkan GPU (MAGPIE_DET_BACKEND), else None
     if _sess is not None:
         _sess1 = _sess
         _info.update(model=mp.name, providers=_sess.get_providers(), fixed=None)
@@ -183,8 +183,8 @@ def session():
         _failed = True
         return None
     _sess1, mp1 = _sess, mp
-    if os.environ.get('R52_SUBJECT_MODEL1'):
-        p1 = _model_path('R52_SUBJECT_MODEL1', ())
+    if os.environ.get('MAGPIE_SUBJECT_MODEL1'):
+        p1 = _model_path('MAGPIE_SUBJECT_MODEL1', ())
         s1 = _open(ort, p1) if p1 is not None and p1 != mp else None
         if s1 is not None:
             _sess1, mp1 = s1, p1
@@ -199,8 +199,8 @@ def available():
 
 def installed():
     """a model file and a backend are there (no session opened): onnxruntime or ncnn imports, the model file exists,
-    and R52_SUBJECT is not 0. The cheap check the viewer makes at the start; session() may still fail."""
-    if os.environ.get('R52_SUBJECT', '1') == '0' or _model_path() is None:
+    and MAGPIE_SUBJECT is not 0. The cheap check the viewer makes at the start; session() may still fail."""
+    if os.environ.get('MAGPIE_SUBJECT', '1') == '0' or _model_path() is None:
         return False
     if _sess is not None:
         return True
@@ -273,7 +273,7 @@ def detect(rgb, long_=None, first=False):
     """subjects (CLASSES) in an RGB uint8 image (any size) -> list of dicts: box (x0, y0, x1, y1) in rgb px,
     conf (best score over CLASSES), cls (its COCO class id), mask (bool array covering box at detector-input resolution, mask_k its scale from rgb px; None for a
     detection-only model). long_: detector input long side (default DET_LONG);
-    first: use the pass-1 session (R52_SUBJECT_MODEL1, when set)"""
+    first: use the pass-1 session (MAGPIE_SUBJECT_MODEL1, when set)"""
     if session() is None:
         return []
     sess = _sess1 if first else _sess
@@ -342,7 +342,7 @@ def pick(dets, box, prev_box, R, frozen=False):
 def _run_region(jpg, R, det_long=None, first=False):
     """detect in full-res region R: decoded at the largest DCT scale that keeps >= det_long px
     (default DET_LONG); boxes returned in full-res px (masks stay at their own resolution,
-    covering the box). first: pass 1 (R52_SUBJECT_MODEL1 when set)"""
+    covering the box). first: pass 1 (MAGPIE_SUBJECT_MODEL1 when set)"""
     det_long = det_long or DET_LONG
     long_ = max(R[2] - R[0], R[3] - R[1])
     sc = 1

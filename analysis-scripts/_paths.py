@@ -4,15 +4,15 @@
 The research scripts under analysis-scripts/ were written against fixed local
 directories. They now read those roots from the environment instead:
 
-    REPO         the r52 checkout: env R52_REPO, else the parent of this directory
-    SHARPLIB     the r52-sharplib checkout: env R52_SHARPLIB, else <repo>/../r52-sharplib
-    RAWS         CR3 root (park1/, park1-work/, park1-blindkey/, checkpoints/): env R52_RAWS
-    DATA         bulk work data (batches, caches, models, venvs): env R52_DATA
-    BATCHES      CR3 batches on the second disk: env R52_BATCHES
-    SCRATCH      scratch directory for intermediate outputs: env R52_SCRATCH,
+    REPO         the Magpie checkout: env MAGPIE_REPO, else the parent of this directory
+    SHARPLIB     the sharplib checkout: env MAGPIE_SHARPLIB, else <repo>/../sharplib
+    RAWS         CR3 root (park1/, park1-work/, park1-blindkey/, checkpoints/): env MAGPIE_RAWS
+    DATA         bulk work data (batches, caches, models, venvs): env MAGPIE_DATA
+    BATCHES      CR3 batches on the second disk: env MAGPIE_BATCHES
+    SCRATCH      scratch directory for intermediate outputs: env MAGPIE_SCRATCH,
                  else the system temporary directory
     TRANSCRIPTS  agent session transcripts (JSONL) read by the provenance
-                 checks: env R52_TRANSCRIPTS
+                 checks: env MAGPIE_TRANSCRIPTS
 
 Values are strings without a trailing separator, looked up on each access, so
 a script only fails when it actually uses a root that is not configured.
@@ -22,8 +22,8 @@ analysis-scripts/):
 
     import os as _os, sys as _sys
     _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-    import _r52paths as R52P
-    frames = f"{R52P.RAWS}/park1/100EOSR5"
+    import _paths as PATHS
+    frames = f"{PATHS.RAWS}/park1/100EOSR5"
 """
 import os
 import tempfile
@@ -31,7 +31,7 @@ import tempfile
 _HERE = os.path.dirname(os.path.abspath(__file__))
 
 
-class R52PathError(RuntimeError):
+class PathError(RuntimeError):
     """A required path root is not configured or does not exist."""
 
 
@@ -43,27 +43,27 @@ def _clean(value):
 def _required(var, what):
     value = os.environ.get(var)
     if not value:
-        raise R52PathError(
+        raise PathError(
             f"environment variable {var} is not set; set it to {what}")
     return _clean(value)
 
 
 def _repo():
-    value = os.environ.get("R52_REPO")
+    value = os.environ.get("MAGPIE_REPO")
     if value:
         return _clean(value)
     return os.path.dirname(_HERE)
 
 
 def _sharplib():
-    value = os.environ.get("R52_SHARPLIB")
+    value = os.environ.get("MAGPIE_SHARPLIB")
     if value:
         return _clean(value)
-    default = os.path.join(os.path.dirname(_repo()), "r52-sharplib")
+    default = os.path.join(os.path.dirname(_repo()), "sharplib")
     if not os.path.isdir(default):
-        raise R52PathError(
-            "environment variable R52_SHARPLIB is not set and the default "
-            f"{default} does not exist; set R52_SHARPLIB to the r52-sharplib checkout")
+        raise PathError(
+            "environment variable MAGPIE_SHARPLIB is not set and the default "
+            f"{default} does not exist; set MAGPIE_SHARPLIB to the sharplib checkout")
     return default
 
 
@@ -71,14 +71,14 @@ _ROOTS = {
     "REPO": _repo,
     "SHARPLIB": _sharplib,
     "RAWS": lambda: _required(
-        "R52_RAWS", "the CR3 root (the directory holding park1/, park1-work/, ...)"),
+        "MAGPIE_RAWS", "the CR3 root (the directory holding park1/, park1-work/, ...)"),
     "DATA": lambda: _required(
-        "R52_DATA", "the bulk work-data directory (batches, caches, models)"),
+        "MAGPIE_DATA", "the bulk work-data directory (batches, caches, models)"),
     "BATCHES": lambda: _required(
-        "R52_BATCHES", "the directory holding the newer CR3 batches"),
-    "SCRATCH": lambda: _clean(os.environ.get("R52_SCRATCH") or tempfile.gettempdir()),
+        "MAGPIE_BATCHES", "the directory holding the newer CR3 batches"),
+    "SCRATCH": lambda: _clean(os.environ.get("MAGPIE_SCRATCH") or tempfile.gettempdir()),
     "TRANSCRIPTS": lambda: _required(
-        "R52_TRANSCRIPTS", "the directory of agent session transcripts (JSONL)"),
+        "MAGPIE_TRANSCRIPTS", "the directory of agent session transcripts (JSONL)"),
 }
 
 

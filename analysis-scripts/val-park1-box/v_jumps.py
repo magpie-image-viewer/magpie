@@ -1,7 +1,7 @@
 """Validator: jumps at first loss and in flight, pixel-identical boxes after loss, af_field frozen vs rater (F-B4, F-B5 of the report)."""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import numpy as np, pandas as pd
 import v_load as V
 b, rf, m = V.load()
@@ -24,8 +24,8 @@ x = x.merge(rf[['id', 'j', 'bob', 'box_on_bird']], on=['id', 'j'], how='left')
 x = x.sort_values(['B', 'j'])
 x['p_bob'] = x.groupby('B').bob.shift()
 fl = pd.read_csv('keyed/v_fate_takeoffs.csv')
-lab = pd.read_csv(f'{R52P.RAWS}/park1-work/box/eye/labels_S3.csv')
-key = pd.read_csv(f'{R52P.RAWS}/park1-work/box/eye/key_S3.csv')[['pid', 'B', 'rel']]
+lab = pd.read_csv(f'{PATHS.RAWS}/park1-work/box/eye/labels_S3.csv')
+key = pd.read_csv(f'{PATHS.RAWS}/park1-work/box/eye/key_S3.csv')[['pid', 'B', 'rel']]
 lab = lab.merge(key, on='pid')
 first = x.merge(fl[fl.lost == 1][['id', 'tfl']], on='id')
 first = first[first.rel == first.tfl]

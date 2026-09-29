@@ -15,12 +15,12 @@ The af_compare variant ('loose') uses af_overlap >= 0.25 only, for both 'pre' an
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import numpy as np, pandas as pd, itertools, math
 
-BASE = R52P.REPO
+BASE = PATHS.REPO
 SP = __import__('os').path.dirname(__import__('os').path.abspath(__file__))   # inputs / outputs next to the scripts
-SSD = R52P.DATA
+SSD = PATHS.DATA
 TYPE = {1: 'slow', 2: 'medium', 3: 'fast', 4: 'looks-away', 5: 'fast+turn'}
 
 

@@ -18,10 +18,10 @@
 2026-09-24T21:30:13 agent-af2b694384 Bash date '+%Y-%m-%d %H:%M:%S %Z'; cd <repo> && python3 - <<'EOF' p='FIE
 2026-09-24T21:30:23 agent-af2b694384 Bash sed -i 's/^\*\*Written 2026-09-25, 00:04–00:40 EEST,\*\*/**Written 2026-09-25, 00:04–00:35
 2026-09-24T21:31:25 6aba280a-920f-4b Bash cd <repo>; python3 - <<'EOF' p='HANDOFF.md'; s=open(p).read() s=s.r
-2026-09-24T21:53:22 agent-a8f7e37c68 Bash cd $R52_RAWS/park1-work/val-perched && cat > v_prereg.py <<'EOF' """§1 (with §1.
-2026-09-24T21:53:37 agent-a8f7e37c68 Bash ls -la --time-style=full-iso $R52_RAWS/checkpoints/*/repo-docs/FIELD-PARK1-PERCH
-2026-09-24T21:53:44 agent-a8f7e37c68 Bash CK=$R52_RAWS/checkpoints/2026-09-24-pause/repo-docs/FIELD-PARK1-PERCHED.md; pyth
-2026-09-24T21:59:43 agent-a8f7e37c68 Bash cd $R52_RAWS/park1-work/val-perched && python3 - <<'EOF' p='v_provenance.py'; s=
+2026-09-24T21:53:22 agent-a8f7e37c68 Bash cd $MAGPIE_RAWS/park1-work/val-perched && cat > v_prereg.py <<'EOF' """§1 (with §1.
+2026-09-24T21:53:37 agent-a8f7e37c68 Bash ls -la --time-style=full-iso $MAGPIE_RAWS/checkpoints/*/repo-docs/FIELD-PARK1-PERCH
+2026-09-24T21:53:44 agent-a8f7e37c68 Bash CK=$MAGPIE_RAWS/checkpoints/2026-09-24-pause/repo-docs/FIELD-PARK1-PERCHED.md; pyth
+2026-09-24T21:59:43 agent-a8f7e37c68 Bash cd $MAGPIE_RAWS/park1-work/val-perched && python3 - <<'EOF' p='v_provenance.py'; s=
 §1 at first rating == §1 now: False
     --- 
     +++ 

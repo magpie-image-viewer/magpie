@@ -49,7 +49,7 @@ from --subject (park1_subject.csv of subject_park1.py, with fa_s_bf25 from fa4 o
 rated frames missing there are computed from the raws when this runs under a
 Python with the detector (onnxruntime + model), e.g.
 
-    $R52_DATA/_venv_det/bin/python \
+    $MAGPIE_DATA/_venv_det/bin/python \
         analysis-scripts/focus_abs/refit.py --subject-save rated_subject.csv
 
 Caveat: viewer ratings are not a random sample. Frames picked because the band
@@ -57,7 +57,7 @@ looked wrong improve the fit where it fails, but skew the band purity figures.
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, os, sys
 import numpy as np, pandas as pd
 
@@ -66,8 +66,8 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, REPO)
 from field import blurscale, focus_abs  # noqa: E402
 
-ANCHOR = f'{R52P.RAWS}/park1-work/anchor/focus_abs_rated.csv'
-RAW = f'{R52P.RAWS}/park1'
+ANCHOR = f'{PATHS.RAWS}/park1-work/anchor/focus_abs_rated.csv'
+RAW = f'{PATHS.RAWS}/park1'
 NEG = ('slight', 'soft', 'verysoft', 'motion', 'wrongpart')   # wrongpart: crisp grass/leaf, soft subject = not sharp
 GRADES_V = ('sharp', 'slight', 'soft', 'verysoft')   # the blur grades whose meaning changed from v1 to v2
 
@@ -190,7 +190,7 @@ def print_samples(sm, out=None):
         print(f'written to {out}')
 
 
-SUBJECT_DIR = f'{R52P.RAWS}/park1-work/focus_abs'
+SUBJECT_DIR = f'{PATHS.RAWS}/park1-work/focus_abs'
 # subject features of park1 (subject_park1.py): the f7 backfill has the fa4 edge fit fa_s_bf25; the older
 # park1_subject.csv predates fa4, so part 3 cannot use it (it would recompute every frame, which needs the detector)
 SUBJECT_CSV = next((p for p in (f'{SUBJECT_DIR}/park1_subject_f7.csv', f'{SUBJECT_DIR}/park1_subject.csv')

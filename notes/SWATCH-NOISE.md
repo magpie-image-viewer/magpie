@@ -45,7 +45,7 @@ Machine load about 8 on 16 cores. Minimum of 7 runs.
 
 | Step | Time |
 |---|---|
-| Noise model of one frame (512 px region decode and statistics) | 52 ms (50 ms with `libr52fa`) |
+| Noise model of one frame (512 px region decode and statistics) | 52 ms (50 ms with `libfocuskern`) |
 | 4 swatches at 96 px, clean / matched | 12.6 / 13.4 ms |
 | 4 swatches at 256 px, clean / matched | 94 / 93 ms |
 | Grain field per swatch | about 0.5 ms |

@@ -4,9 +4,9 @@ Bursts = consecutive frames with capture-time gap <= GAP s (default 1.0), across
 distribution, and the run structure over time."""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import sys, pandas as pd, numpy as np
-P = f'{R52P.RAWS}/park1-work/park/'
+P = f'{PATHS.RAWS}/park1-work/park/'
 GAP = float(sys.argv[1]) if len(sys.argv) > 1 else 1.0
 d = pd.read_pickle(P + 'exif_all.pkl').sort_values('ts').reset_index(drop=True)
 d['dir'] = d.dir.str.replace('./', '', regex=False)

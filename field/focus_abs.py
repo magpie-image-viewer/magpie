@@ -162,7 +162,7 @@ def _grads(y):
 
 # clipped pixels: grey >= 254 (blown highlights) or <= 1 (crushed shadows); a 16 px block with more than
 # CLIP_MAX_PX of its 256 pixels clipped is left out of the noise estimate's flat-block selection, before the
-# range quantile is taken (r52-sharplib's rule, src/internal.h): a blown sky has zero residual variance, won
+# range quantile is taken (sharplib's rule, src/internal.h): a blown sky has zero residual variance, won
 # the flattest quarter and gave noise_sigma NaN or far too low
 CLIP_HI, CLIP_LO, CLIP_MAX_PX = 253.5, 1.5, 16
 

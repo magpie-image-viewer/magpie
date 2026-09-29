@@ -6,7 +6,7 @@ The selection is a folder of symlinks, one subfolder per source folder, plus a m
 
     python3 analysis-scripts/viewer/make_testsel.py [--out DIR] [--window 3] [--seed 1]
 
-Default output: $R52_DATA/testsel
+Default output: $MAGPIE_DATA/testsel
 (first SSD; the raws are only linked, never copied, moved or written).
 
 What goes in:
@@ -24,7 +24,7 @@ the reason and the user's rating.
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, csv, json, os, random, sys, warnings
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -32,7 +32,7 @@ sys.path.insert(0, REPO)
 import pandas as pd                             # noqa: E402
 from field import burst as B                    # noqa: E402
 
-SSD = R52P.DATA
+SSD = PATHS.DATA
 SOURCES = [('park1', os.path.join(REPO, 'field', 'park1', 'cache.json')),
            ('field0925', os.path.join(REPO, 'field', 'field0925', 'cache.json'))]
 RATINGS = os.path.join(SSD, 'focus_acc', 'ratings_mapped.csv')

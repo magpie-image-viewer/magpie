@@ -1,12 +1,12 @@
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import sys, time, os, io, cProfile, pstats
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 from PIL import Image
 import af_bird_fast as F
-D = f'{R52P.DATA}/batch13/'
+D = f'{PATHS.DATA}/batch13/'
 fs = [D + 'R52_%d.CR3' % i for i in range(int(sys.argv[1]), int(sys.argv[2]))]
 for p in fs:
     fd = os.open(p, os.O_RDONLY); os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED); os.close(fd)

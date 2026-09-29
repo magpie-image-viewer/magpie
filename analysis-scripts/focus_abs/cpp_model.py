@@ -6,11 +6,11 @@
 Ground truth: the user's own ratings only (focus_acc/ratings_mapped.csv: field/_viewer/ratings_user.csv
 with the rate_fa4 copy paths mapped back to the originals). Last row per path wins, an empty rating is a
 cleared one. Pass = 'sharp'; every other rating (slight, soft, motion, wrongpart, nobird) is a fail, as in
-the library's README (r52-sharplib), so the figures are comparable with it. The rated frames are joined
+the library's README (sharplib), so the figures are comparable with it. The rated frames are joined
 to the test selection (testsel_map.csv: link -> original path; 249 frames in 53 bursts).
 
 Inputs besides the ratings (features, never labels):
-  --frames  the library's evaluation manifest (tools/make_manifest.py in r52-sharplib): testsel link,
+  --frames  the library's evaluation manifest (tools/make_manifest.py in sharplib): testsel link,
             burst, ISO, AF box and the python/numpy fa_* box features of each single-box frame;
   --box     library features of the same frames (sharp_cli output, or cpp_box_measure's CSV from
             analysis-scripts/viewer/cpp_equiv.py; one row per path);
@@ -41,7 +41,7 @@ numpy and pandas only (no scipy, no sklearn).
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, os, sys
 import numpy as np
 import pandas as pd
@@ -51,7 +51,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, REPO)
 from field import cppmodel, focus_abs  # noqa: E402
 
-SSD = R52P.DATA
+SSD = PATHS.DATA
 W = f'{SSD}/sharplib_work'
 PASS = ('sharp', 'likely')
 LAM_BOX = 1e-2            # the library's fit (tools/hiso/fit_model.py): ridge on standardised features

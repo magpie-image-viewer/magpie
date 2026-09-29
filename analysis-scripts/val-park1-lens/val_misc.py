@@ -3,7 +3,7 @@ drivers (dark, clutter, MeasuredEV), scaling of excursion peaks with distance.
 Usage: python3 val_misc.py > val_misc.txt"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import warnings; warnings.filterwarnings('ignore')
 import numpy as np, pandas as pd
 from val_load import V
@@ -97,7 +97,7 @@ x = m[m.clutter.isin(['dense', 'clear'])].copy(); x['dn'] = (x.clutter == 'dense
 fn = lambda z: z[z.dn == 1].off1.mean() - z[z.dn == 0].off1.mean(); lo, hi, _ = boot_runs(x, fn, 3000)
 print(f'  clutter dense vs clear: {fn(x):+.3f} [{lo:+.3f},{hi:+.3f}]')
 # MeasuredEV from frames (median per phase) - own merge of the exif_h3 table
-ex = pd.read_csv(f'{R52P.RAWS}/park1-work/park/h3/exif_h3.tsv', sep='\t', header=None, dtype=str)
+ex = pd.read_csv(f'{PATHS.RAWS}/park1-work/park/h3/exif_h3.tsv', sep='\t', header=None, dtype=str)
 ex = ex.iloc[:, [0, 1, 5]]; ex.columns = ['dir', 'file', 'mev']; ex['dir'] = ex.dir.str.replace('./', '', regex=False)
 ex['mev'] = pd.to_numeric(ex.mev, errors='coerce')
 fm = f.merge(ex, on=['dir', 'file'], how='left')

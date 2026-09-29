@@ -7,7 +7,7 @@ keys. What changes:
     persistent exiftool (20-110 ms depending on machine load); exiftool is still used for JPG
     files and whenever fastmeta is unsure (fastmeta.get). Identical dicts on every test frame.
   - sharp.measures and focus_abs.measure: field/fastsharp.py and field/fastbox.py (compiled
-    per-pixel passes in field/native/r52fb.c). Identical values, except box_lapn / ring_lapn
+    per-pixel passes in field/native/boxkern.c). Identical values, except box_lapn / ring_lapn
     (float64 instead of float32 pairwise sums: ~1e-8 relative) and fa_sn / fa_hf (~1e-15).
   - preview descriptors (gdesc, bdesc): the luma plane of the PRVW JPEG is decoded directly
     instead of RGB followed by PIL's RGB->L conversion. The descriptors differ by at most
@@ -69,7 +69,7 @@ def analyse(path, tile_dir=None, box_measure=None, classify=None):
     C++ sharp library's measure_u8 (field/boxbackend.cpp_box_measure; hybrid pipeline: the crop decoded here
     is measured, no second decode). Its crop is the decode region grown to hold the box plus
     box_measure.margin px (clipped to the image), its box the single AF box rounded to ints in crop pixels.
-    classify(row) -> (p, band) then rates the frame (box features only) instead of focus_abs.classify. With box_measure the compiled r52fb kernels are optional
+    classify(row) -> (p, band) then rates the frame (box features only) instead of focus_abs.classify. With box_measure the compiled boxkern kernels are optional
     (fastsharp falls back to sharp.measures)."""
     if not fastbox.available and box_measure is None:
         return frame.analyse(path, tile_dir)

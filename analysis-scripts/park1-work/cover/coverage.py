@@ -16,15 +16,15 @@ Writes coverage_feat.csv (strong_feat.csv + these columns).
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import os, sys
 import numpy as np, pandas as pd
 from concurrent.futures import ProcessPoolExecutor
-sys.path.insert(0, R52P.REPO)
+sys.path.insert(0, PATHS.REPO)
 from core import af_bird
 from field import tjdec, sharp, focus_abs as F
 
-RAW = f'{R52P.RAWS}/park1'
+RAW = f'{PATHS.RAWS}/park1'
 HERE = os.path.dirname(os.path.abspath(__file__))
 CELL = 32
 

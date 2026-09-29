@@ -226,7 +226,7 @@ Calibration of es_rel against the focus error (CR3):
 
 ## Phase 2: field set `field_gdrive0924` (541 CR3s, Google Drive download)
 
-**Raws:** `$R52_DATA/field_gdrive0924/<folder>/`
+**Raws:** `$MAGPIE_DATA/field_gdrive0924/<folder>/`
 - Unzipped from the 9 zip parts in ~/Downloads (kept); 17 GB; all 541 entries match the zip listings in size.
 - The coordinator's parallel copy was checksum-identical and has been deleted.
 

@@ -1,10 +1,10 @@
 """Seeded blind-sample draw for the validator's second rating (rule: PLAN.md). Writes pid, sheet, slot only."""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import numpy as np, pandas as pd
-EYE = f'{R52P.RAWS}/park1-work/box/eye/'
-OUT = f'{R52P.RAWS}/park1-work/val-box/'
+EYE = f'{PATHS.RAWS}/park1-work/box/eye/'
+OUT = f'{PATHS.RAWS}/park1-work/val-box/'
 rng = np.random.default_rng(5150924)
 k3 = pd.read_csv(EYE + 'key_S3.csv', usecols=['pid'])          # key order = sheet order
 k3['sheet'] = k3.index // 4 + 1; k3['slot'] = k3.index % 4

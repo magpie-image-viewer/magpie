@@ -68,14 +68,14 @@ Plan: `FIELD-TEST-1.md`, which is binding. Deviations from it are listed in §2.
 
 ## 1. Data and processing
 
-**Raws:** `$R52_RAWS/park1/{100EOSR5,101EOSR5}/`, 3,528 + 3,861 CR3s. They were only read.
+**Raws:** `$MAGPIE_RAWS/park1/{100EOSR5,101EOSR5}/`, 3,528 + 3,861 CR3s. They were only read.
 
 **Commands**
 
 The field tool was run from `<repo>`:
 
 ```
-python3 af_field.py $R52_RAWS/park1 --out field/park1 -j 16 --fd-lag-cr3 2 > field/park1/run.log 2>&1
+python3 af_field.py $MAGPIE_RAWS/park1 --out field/park1 -j 16 --fd-lag-cr3 2 > field/park1/run.log 2>&1
 ```
 
 - It decoded 7,389 files in 109 s (67.7 files/s) with 0 errors. Output: `field/park1/` (698 MB with tiles, sheets and timelines).
@@ -906,10 +906,10 @@ The mechanism the files show is a pull onto an object at another distance: grass
 
 **Written 2026-09-24, after all four stage-2 rating files were complete and frozen (23:26).** This section unblinds the stage-2 head-sharpness ratings and runs the analysis pre-declared in §4.1. §4.1 is unchanged. Anything not in §4.1 is labelled *post hoc* or *not declared*.
 
-**Scripts and outputs.** They live in `$R52_RAWS/park1-work/park/phaseB/` and are copied to `analysis-scripts/park1/phaseB/`. They hard-code the `park1-work` paths and only read `park_blind/` and the keys.
+**Scripts and outputs.** They live in `$MAGPIE_RAWS/park1-work/park/phaseB/` and are copied to `analysis-scripts/park1/phaseB/`. They hard-code the `park1-work` paths and only read `park_blind/` and the keys.
 
 ```
-cd $R52_RAWS/park1-work/park/phaseB
+cd $MAGPIE_RAWS/park1-work/park/phaseB
 python3 integrity.py > integrity.txt   # hashes, frozen copy, completeness (run before any outcome by setting)
 python3 primary.py   > primary.txt     # primary, pre-declared sensitivities, secondary, locatable frames
 python3 calib.py     > calib.txt       # stage-2 calibration agreement
@@ -918,7 +918,7 @@ python3 verify.py    > verify.txt      # independent re-derivation of the primar
 ```
 
 - `common.py` is the shared loader and statistics code. Every repo-side output is keyed by burst `B`, never by blind ID.
-- Outputs that pair blind IDs with settings are in `$R52_RAWS/park1-work/park/phaseB_keyed/` and are **not** copied to the repo: `bursts_primary_keyed.csv`, `posthoc_flags_keyed.csv`, `ref_miss_notes_keyed.csv`, `misplaced_flags_keyed.csv`.
+- Outputs that pair blind IDs with settings are in `$MAGPIE_RAWS/park1-work/park/phaseB_keyed/` and are **not** copied to the repo: `bursts_primary_keyed.csv`, `posthoc_flags_keyed.csv`, `ref_miss_notes_keyed.csv`, `misplaced_flags_keyed.csv`.
 - **Sign convention:** difference = TS +2 / A/D +2 minus TS −2 / A/D +2, in points of "share of judged frames sharp". Positive means TS +2 sharper.
 
 ### 8.0 Result in brief
@@ -940,7 +940,7 @@ python3 verify.py    > verify.txt      # independent re-derivation of the primar
 
 | Check | Result |
 |---|---|
-| Working `stage2_ratings_S{1..4}.csv` vs the frozen copy `$R52_RAWS/park1-blindkey/stage2_ratings_final/` (FROZEN_AT 2026-09-24T23:26:03+03:00) | sha256 equal to `SHA256SUMS`, and byte-identical, for all four (S1 `b101bd24…`, S2 `2c1721f7…`, S3 `f0952f42…`, S4 `e998c3ae…`) |
+| Working `stage2_ratings_S{1..4}.csv` vs the frozen copy `$MAGPIE_RAWS/park1-blindkey/stage2_ratings_final/` (FROZEN_AT 2026-09-24T23:26:03+03:00) | sha256 equal to `SHA256SUMS`, and byte-identical, for all four (S1 `b101bd24…`, S2 `2c1721f7…`, S3 `f0952f42…`, S4 `e998c3ae…`) |
 | `stage2_key.csv` / `ASSIGNMENT.csv` / `manifest_stage2.csv` | `07dc777b…` / `935c195e…` / `0eed8d5c…`, as recorded in §4.1 |
 | `blind_key.csv` / `blind_key_frames.csv` / `manifest.csv` | `7171b49b…` / `b0ac8add…` / `509b1ca5…`, as in §4. The backups in `park1-blindkey/` are identical |
 | Completeness | S1 217, S2 218, S3 217, S4 163 rows, equal to the assignment. 0 missing, 0 extra, 0 duplicate images; only valid levels; order/ID pairs match `ASSIGNMENT.csv` |
@@ -1323,11 +1323,11 @@ These are descriptive, from §8.8.
 
 ### 8.13 Files
 
-- **Scripts:** `$R52_RAWS/park1-work/park/phaseB/{common,integrity,primary,calib,posthoc,verify}.py`, copied to `<repo>/analysis-scripts/park1/phaseB/`.
+- **Scripts:** `$MAGPIE_RAWS/park1-work/park/phaseB/{common,integrity,primary,calib,posthoc,verify}.py`, copied to `<repo>/analysis-scripts/park1/phaseB/`.
 - **Outputs** (same folders): `integrity.txt`, `primary.txt`, `calib.txt`, `posthoc.txt`, `verify.txt`, `bursts_primary.csv`, `bursts_box.csv`, `locatable_bursts.csv` and `crops_geometry.csv`. All are keyed by B, with no blind IDs.
-- **Keyed outputs, outside the repo:** `$R52_RAWS/park1-work/park/phaseB_keyed/`.
+- **Keyed outputs, outside the repo:** `$MAGPIE_RAWS/park1-work/park/phaseB_keyed/`.
 - **Inputs, read only:**
   - `park_blind/ratings_*_R{1..4}.csv` and `park_blind/stage2/{ASSIGNMENT,manifest_stage2,stage2_ratings_S1..4}.csv`;
   - `park/blind_key.csv` and `park/stage2_key.csv`;
-  - the frozen copy in `$R52_RAWS/park1-blindkey/stage2_ratings_final/`.
+  - the frozen copy in `$MAGPIE_RAWS/park1-blindkey/stage2_ratings_final/`.
 - **Nothing was written** into `park_blind/` or `park_blind2/`, and no key was copied into the repo.

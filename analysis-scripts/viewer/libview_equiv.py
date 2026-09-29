@@ -3,9 +3,9 @@
 
 Runs against a viewer that has analysed a folder with the cpp box backend (use a scratch --state-dir), e.g.
 
-  R52_SHARPLIB=../r52-sharplib/build/libsharp.so python3 af_viewer.py SCRATCH/raws --port 8099 \
+  MAGPIE_SHARPLIB=../sharplib/build/libsharp.so python3 af_viewer.py SCRATCH/raws --port 8099 \
       --state-dir SCRATCH/state --box-backend cpp --detector off
-  SHARP_LIB=../r52-sharplib/build/libsharp.so python3 analysis-scripts/viewer/libview_equiv.py \
+  SHARP_LIB=../sharplib/build/libsharp.so python3 analysis-scripts/viewer/libview_equiv.py \
       --url http://127.0.0.1:8099 --dir SCRATCH/raws/park1s
 
 For every single-box frame of the folder it compares the features the view reports (the library's debug call
@@ -54,7 +54,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--url', default='http://127.0.0.1:8099')
     ap.add_argument('--dir', required=True, help='folder (under a viewer root) analysed with the cpp backend')
-    ap.add_argument('--sharplib', default=os.path.join(os.path.dirname(ROOT), 'r52-sharplib', 'python'),
+    ap.add_argument('--sharplib', default=os.path.join(os.path.dirname(ROOT), 'sharplib', 'python'),
                     help='folder of the library\'s sharplib.py (SHARP_LIB names the library file)')
     ap.add_argument('--no-layers', action='store_true', help='skip the PNG layer timing')
     a = ap.parse_args()

@@ -1,6 +1,6 @@
 # Working notes
 
-This folder holds the working notes of the r52 project: research reports and their adversarial validations, handoffs between sessions, design plans and ideas parked for later. They are kept as a record of how the tools and findings came about. They are not user documentation, and many describe the state of the code at the time they were written, so check them against the current code before relying on them.
+This folder holds the working notes of the Magpie project: research reports and their adversarial validations, handoffs between sessions, design plans and ideas parked for later. They are kept as a record of how the tools and findings came about. They are not user documentation, and many describe the state of the code at the time they were written, so check them against the current code before relying on them.
 
 User documentation is in [`../docs/`](../docs/): start with [`../docs/getting-started/`](../docs/getting-started/) and [`../docs/viewer/README.md`](../docs/viewer/README.md). The curated summary of the AF research is [`../docs/research/README.md`](../docs/research/README.md).
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Equivalence check of the cpp box backend against the C++ library itself.
 
-For every frame of the evaluation manifest (r52-sharplib tools/make_manifest.py, 837 single-box frames)
+For every frame of the evaluation manifest (sharplib tools/make_manifest.py, 837 single-box frames)
 this runs the viewer's cpp path, field/boxbackend.analyse(path, name='cpp') with the detector off
-(R52_SUBJECT=0), i.e. fastframe's JPEG decode of the region + field/boxbackend.cpp_box_measure +
+(MAGPIE_SUBJECT=0), i.e. fastframe's JPEG decode of the region + field/boxbackend.cpp_box_measure +
 field/cppmodel, and compares the row with
 
   lib   the library measuring the same frame on its own (python/sharplib.measure_cr3: its own CR3 reader
@@ -23,11 +23,11 @@ analysis-scripts/focus_abs/cpp_model.py --box.
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, math, os, sys
 from multiprocessing import Pool
 
-os.environ['R52_SUBJECT'] = '0'
+os.environ['MAGPIE_SUBJECT'] = '0'
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, ROOT)
@@ -41,7 +41,7 @@ FEAT = [c for c in cppmodel.LIB_COLS if c != 'ms']
 
 
 def _sharplib():
-    sys.path.insert(0, os.path.join(os.path.dirname(ROOT), 'r52-sharplib', 'python'))
+    sys.path.insert(0, os.path.join(os.path.dirname(ROOT), 'sharplib', 'python'))
     import sharplib
     sharplib.load()
     return sharplib
@@ -66,7 +66,7 @@ def _one(a):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    W = f'{R52P.DATA}/sharplib_work'
+    W = f'{PATHS.DATA}/sharplib_work'
     ap.add_argument('--manifest', default=f'{W}/frames.csv')
     ap.add_argument('--cli', default=f'{W}/step2/cli_907d3f1.csv')
     ap.add_argument('--out', default=f'{W}/step2/cpp_rows.csv')

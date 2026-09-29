@@ -9,9 +9,9 @@ power of the same-radius ring) = grid_snr; also grid amplitude over mean luminan
 python3 imgv.py sample   -> img_sample.csv ;  python3 imgv.py run -j 4 -> img_metrics.pkl"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import sys, io, json
-sys.path.insert(0, '.'); sys.path.insert(0, R52P.REPO)
+sys.path.insert(0, '.'); sys.path.insert(0, PATHS.REPO)
 from vlib import *
 MON = 2560
 P = 128

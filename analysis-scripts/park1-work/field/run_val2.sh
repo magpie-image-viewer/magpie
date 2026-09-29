@@ -1,10 +1,10 @@
 #!/bin/bash
-R52_REPO="${R52_REPO:-$(cd "$(dirname "$0")/../../.." && pwd)}"
-: "${R52_DATA:?set R52_DATA (see analysis-scripts/_r52paths.py)}"
-R52_SCRATCH="${R52_SCRATCH:-${TMPDIR:-/tmp}}"
-cd "${R52_REPO}"
-SSD=${R52_DATA}
-V=${R52_SCRATCH}/field/val
+MAGPIE_REPO="${MAGPIE_REPO:-$(cd "$(dirname "$0")/../../.." && pwd)}"
+: "${MAGPIE_DATA:?set MAGPIE_DATA (see analysis-scripts/_paths.py)}"
+MAGPIE_SCRATCH="${MAGPIE_SCRATCH:-${TMPDIR:-/tmp}}"
+cd "${MAGPIE_REPO}"
+SSD=${MAGPIE_DATA}
+V=${MAGPIE_SCRATCH}/field/val
 for b in batch14 batch13 batch12 batch11 batch10 batch15 batch7 batch4 batch5 batch6; do
   echo "== $b $(date +%T) load $(cut -d' ' -f1 /proc/loadavg)"
   rm -f $V/$b/cache.json; rm -rf $V/$b/tiles

@@ -48,7 +48,7 @@ venv/
 # Agent worktrees
 .claude/worktrees/
 
-# Compiled kernels (field/native/r52fa.c): built locally, never tracked
+# Compiled kernels (field/native/focuskern.c): built locally, never tracked
 field/native/build/
 field/native/*.so
 field/native/*.dll

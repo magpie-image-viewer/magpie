@@ -56,7 +56,7 @@ def library_status():
         return False, f'the C++ library is not available ({cppbox.error})'
     if not cppbox.has_debug():
         return False, (f'the C++ library at {cppbox.path} has no debug API (sharp_debug_version '
-                       f'{cppbox.DEBUG_VERSION}); rebuild r52-sharplib')
+                       f'{cppbox.DEBUG_VERSION}); rebuild sharplib')
     return True, f'{cppbox.path} ({cppbox.isa()})'
 
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage profile of the viewer's box-only per-frame path (frame.analyse with R52_SUBJECT=0, no tiles).
+"""Stage profile of the viewer's box-only per-frame path (frame.analyse with MAGPIE_SUBJECT=0, no tiles).
 
 usage: prof_stages.py MANIFEST.csv [--n N] [--rep K] [--out stages.csv]
 
@@ -10,7 +10,7 @@ focus_abs.measure parts (tile75, noise_sigma, hf_snr, outline_blur), preview dec
 descriptors, and frame.analyse end to end for comparison.
 """
 import argparse, os, sys, time
-os.environ.setdefault('R52_SUBJECT', '0')
+os.environ.setdefault('MAGPIE_SUBJECT', '0')
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 import numpy as np
 import pandas as pd

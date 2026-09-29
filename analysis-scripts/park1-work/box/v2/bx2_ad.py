@@ -6,9 +6,9 @@ Perched phases = no-takeoff bursts + pre-t0 of takeoff bursts. Also the same met
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import numpy as np, pandas as pd
-BOX = f'{R52P.RAWS}/park1-work/box/'
+BOX = f'{PATHS.RAWS}/park1-work/box/'
 ph = pd.read_csv(BOX + 'phase_metrics.csv')
 P = ph[(((ph.bset == 'no_takeoff') & (ph.phase == 'all')) | ((ph.bset == 'takeoff') & (ph.phase == 'pre'))) & ~ph.jay_watoff.astype(bool)]
 for s in ['TS-2 AD+0', 'TS-2 AD+2']:

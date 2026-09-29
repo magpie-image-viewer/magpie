@@ -2,7 +2,7 @@
 """Noise gate and analysis-pass step of the merged model's RAW features (field/merged.py).
 
 The merged model adds two RAW features (lum_r2post, lum_z2_log10, field/rawfeat_cpp.py) to the JPEG features of
-the AF box. They cost a RAW decode of the box rows (about 80 ms on one core of a Zen 5 with r52-crxfast), and
+the AF box. They cost a RAW decode of the box rows (about 80 ms on one core of a Zen 5 with crxfast), and
 they only help where the embedded JPEG is noisy: in clean frames the JPEG already shows the fine detail and the
 merged model scores the same as the JPEG-only model J5. The gate decides per frame, before any RAW decode,
 whether to compute them.
@@ -55,7 +55,7 @@ CAMERAS = {
 }
 DEFAULT = dict(score='iso_eq', min=1600.0)
 RAW_COLS = ('lum_r2post', 'lum_z2_log10', 'raw_gate', 'raw_why', 'raw_dec', 'raw_ms', 'raw_gv')
-WORKER_THREADS = max(1, int(os.environ.get('R52_RAW_THREADS', '1') or 1))   # crxfast threads per pool worker
+WORKER_THREADS = max(1, int(os.environ.get('MAGPIE_CANON_RAW_THREADS', '1') or 1))   # crxfast threads per pool worker
 
 
 class Unavailable(Exception):
@@ -148,7 +148,7 @@ KEY_TAGS = ('Model', 'HighISONoiseReduction', 'PictureStyle', 'Sharpness')
 CAL_FILES = 192                 # files read (header only) to find the folder's camera settings and ISOs
 CAL_FRAMES = 24                 # frames measured per camera setting, spread across ISO
 CAL_MIN = 8                     # fewer measured frames: no calibration, the static rules
-CAL_ENV = 'R52_GATE_CALIB'      # the calibration file; '0' or 'off': the static rules only
+CAL_ENV = 'MAGPIE_GATE_CALIB'      # the calibration file; '0' or 'off': the static rules only
 _CAL = dict(path=None, mtime=None, data={})
 
 

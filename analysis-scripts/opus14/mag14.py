@@ -1,9 +1,9 @@
 """Stall magnitude per arm (batch 14) and a descriptive batch-13 dart comparison. usage: python3 mag14.py"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import pickle, numpy as np
-SP = f'{R52P.SCRATCH}/opus14'
+SP = f'{PATHS.SCRATCH}/opus14'
 B14 = [o for o in pickle.load(open(f'{SP}/stall_batch14.pkl', 'rb')) if not o['qc_bad'] and o['nfly'] >= 8]
 B13 = [o for o in pickle.load(open(f'{SP}/stall_batch13.pkl', 'rb')) if o.get('nfly', 0) >= 8]
 def summ(L, lab):

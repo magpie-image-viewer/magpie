@@ -1,7 +1,7 @@
 """Validator: lens (tag 0x4058 at integer lag 2) vs the perch distance by box state, t0..t0+14 (F-B6), time-matched."""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import numpy as np, pandas as pd
 import v_load as V
 rng = np.random.default_rng(9)
@@ -45,7 +45,7 @@ print('reference DOF in fate sample: median %.0f mm IQR %s' % (w.groupby('B').do
 print('frames lost to lag-2 (last 2 of a segment/burst): %d of %d in window' % (x[(x.rel >= 0) & (x.rel <= 14)].fd2.isna().sum(), ((x.rel >= 0) & (x.rel <= 14)).sum()))
 # lens after the first loss by S3 class (analyst labels; my labels on the 29 re-rated)
 fl = pd.read_csv('keyed/v_fate_takeoffs.csv')
-lab = pd.read_csv(f'{R52P.RAWS}/park1-work/box/eye/labels_S3.csv').merge(pd.read_csv(f'{R52P.RAWS}/park1-work/box/eye/key_S3.csv')[['pid', 'B']], on='pid')
+lab = pd.read_csv(f'{PATHS.RAWS}/park1-work/box/eye/labels_S3.csv').merge(pd.read_csv(f'{PATHS.RAWS}/park1-work/box/eye/key_S3.csv')[['pid', 'B']], on='pid')
 mine = pd.read_csv('labels_S3_val_q.csv').merge(lab[['pid', 'B']], on='pid')
 a = w.merge(fl[['id', 'tfl', 'lost']], on='id')
 a = a[(a.lost == 1) & (a.rel >= a.tfl) & (a.state == 'off_single')]

@@ -3,12 +3,12 @@
 
 Spec: notes/superpowers/specs/2026-09-26-subject-mode-design.md (Evaluation). numpy and pandas only.
 
-  features  frame.subject_sources on every frame of the subject test set (r52-sharplib tools/subject/prep.py,
+  features  frame.subject_sources on every frame of the subject test set (sharplib tools/subject/prep.py,
             meta.jsonl; 836 frames) and of the extra set (R52_6464-6467 of park1), plus the AF box's library
             features and the bbox baseline (sharp_measure_u8 on each source's mask bounding box). Detector
-            venv, exact mode, R52_SUBJECT_CLASSES=bird; one shared GPU session, CPU worker processes.
+            venv, exact mode, MAGPIE_SUBJECT_CLASSES=bird; one shared GPU session, CPU worker processes.
 
-      R52_SUBJECT_CLASSES=bird R52_SHARPLIB=<r52-sharplib build> <detector venv>/bin/python \\
+      MAGPIE_SUBJECT_CLASSES=bird MAGPIE_SHARPLIB=<sharplib build> <detector venv>/bin/python \\
           analysis-scripts/focus_abs/subject_mode.py features --out $S/features.csv [-j 8]
 
   smgrid    the Subject-mode features again from the packed masks of a features CSV, with the library's zone
@@ -41,7 +41,7 @@ Spec: notes/superpowers/specs/2026-09-26-subject-mode-design.md (Evaluation). nu
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, json, math, os, sys, time
 
 for _v in ('OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'OMP_NUM_THREADS'):
@@ -55,7 +55,7 @@ import numpy as np                                      # noqa: E402
 import pandas as pd                                     # noqa: E402
 from field import cppmodel, focus_abs                   # noqa: E402
 
-SSD = R52P.DATA
+SSD = PATHS.DATA
 SET = f'{SSD}/subject_cpu/set'
 EXTRA = f'{SSD}/subject_cpu/extra'
 OUTD = f'{SSD}/subject_mode'
@@ -153,7 +153,7 @@ def cmd_features(a):
     avail, why = frame.available_sources()
     if tuple(avail) != SRCS:
         sys.exit(f'not every source can run here: {why}')
-    print(f'detector {subject._info}; classes {os.environ.get("R52_SUBJECT_CLASSES")}', flush=True)
+    print(f'detector {subject._info}; classes {os.environ.get("MAGPIE_SUBJECT_CLASSES")}', flush=True)
     frames = _frames(a.set, a.extra)
     t0 = time.time()
     rows = []

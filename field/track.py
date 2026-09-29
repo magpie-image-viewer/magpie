@@ -8,7 +8,7 @@ the camera's AF box was.
 
 Two trackers, chosen by the nn flag (the viewer's Neural networks setting):
 
-  classic (nn False)  weighted normalised cross-correlation in C++ (r52-sharplib sharp_track_peaks) on a
+  classic (nn False)  weighted normalised cross-correlation in C++ (sharplib sharp_track_peaks) on a
                       1/8-scale grey decode of each frame. The template is the subject's grey patch, weighted
                       by the seed's subject mask (background inside the box counts BG_W). The search
                       window is the predicted box grown by part of its size and the last motion; three
@@ -94,7 +94,7 @@ def _load():
         _state = cppbox.error or 'libsharp not found'
         return None
     if not hasattr(lib, 'sharp_track_peaks'):
-        _state = f'{cppbox.path} has no sharp_track_peaks; rebuild r52-sharplib (branch burst-track)'
+        _state = f'{cppbox.path} has no sharp_track_peaks; rebuild sharplib (branch burst-track)'
         return None
     vp, st, f, i = ctypes.c_void_p, ctypes.c_ssize_t, ctypes.c_float, ctypes.c_int
     lib.sharp_track_match.restype = i
@@ -545,7 +545,7 @@ def track(read, n, seed_i, seed_box, nn=True, seed_mask=None, seed_cls=None, tra
     if tracker not in TRACKERS:
         raise ValueError(f'unknown tracker {tracker!r}')
     if tracker == 'crawl' and not hasattr(_lib, 'sharp_crawl_at'):
-        raise Unavailable('the library has no sharp_crawl_at; rebuild r52-sharplib')
+        raise Unavailable('the library has no sharp_crawl_at; rebuild sharplib')
     if tracker == 'nano' and not _nano_ok():
         from field import nanotrack
         raise Unavailable(f'NanoTrack: {nanotrack.status()}')
@@ -872,7 +872,7 @@ def _nano_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, seed_mask, seed_cls
 
 # ---- the Crawl Tracker ------------------------------------------------------------------------------------
 # No neural network. Each frame is decoded once at 1/CS RGB; the NCC grey frame (1/SC) is its 2x2 mean. The
-# subject is crawled (r52-sharplib sharp_crawl_at: the Region Crawler, seeded with the previous frame's subject
+# subject is crawled (sharplib sharp_crawl_at: the Region Crawler, seeded with the previous frame's subject
 # mask) at the NCC match and at the prediction; a crawl that agrees with the previous mask in size, shape and
 # colour gives the box (the crawled mask's bounding box), the next frame's prior mask and a template update on
 # the mask's pixels only. Without such a crawl a strong NCC match that does not move with the background
@@ -920,14 +920,14 @@ DF_MAPS = 2                 #   and at most this many maps per frame; a crawl re
                             #   CR_GROW x its long side
 DF_USE = ('seed', 'step', 'reacq')  # the crawls that get the cue: the seed frame's, the frame steps', re-acquisition's
 DF_W = None                 # the cue's weight (None: the library's default)
-# Defocus Cue in the crawls: off by default, R52_CRAWL_DFX=1 turns it on (it then follows the Defocus Cue
+# Defocus Cue in the crawls: off by default, MAGPIE_CRAWL_DFX=1 turns it on (it then follows the Defocus Cue
 # setting). Measured on the six track bursts it lowered the hits (93 against 102) and held bird-free frames as the
 # subject on the synthetic check: the cue pulls a crawl to the in-focus plane, not to the subject (notes/defocus-wire.md)
-DEFOCUS_CUE = os.environ.get('R52_CRAWL_DFX', '0').strip().lower() in ('1', 'on', 'true', 'yes')
+DEFOCUS_CUE = os.environ.get('MAGPIE_CRAWL_DFX', '0').strip().lower() in ('1', 'on', 'true', 'yes')
 
 
 def cue_live():
-    """the Crawl Tracker uses the Defocus Cue: DEFOCUS_CUE (R52_CRAWL_DFX) and a library
+    """the Crawl Tracker uses the Defocus Cue: DEFOCUS_CUE (MAGPIE_CRAWL_DFX) and a library
     with sharp_crawl_at_dfx"""
     if _load() is None or not hasattr(_lib, 'sharp_crawl_at_dfx'):
         return False

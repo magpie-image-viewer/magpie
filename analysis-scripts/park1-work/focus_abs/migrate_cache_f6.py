@@ -13,24 +13,24 @@ box-only band. A copy of each f5 file goes to the SSD first (never overwritten).
 
 Default caches: field/park1/cache.json (af_field) and field/_viewer/cache.json (the
 viewer's own rows). Stop the viewer first; it rewrites field/_viewer/cache.json.
-Runs under the system Python (no onnxruntime needed). R52_REPO: the checkout whose
+Runs under the system Python (no onnxruntime needed). MAGPIE_REPO: the checkout whose
 field/ code to use (default <repo>; it must have CACHE_V f6).
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, json, os, shutil, sys
 import numpy as np, pandas as pd
 
-REPO = os.environ.get('R52_REPO', R52P.REPO)
+REPO = os.environ.get('MAGPIE_REPO', PATHS.REPO)
 sys.path.insert(0, REPO)
 import af_field                                  # noqa: E402
 from field import focus_abs                      # noqa: E402
 
 CACHES = [os.path.join(REPO, 'field', 'park1', 'cache.json'), os.path.join(REPO, 'field', '_viewer', 'cache.json')]
-BACKUP_DIR = f'{R52P.DATA}/cache_backup'
+BACKUP_DIR = f'{PATHS.DATA}/cache_backup'
 CSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'park1_subject.csv')
-RAW = f'{R52P.RAWS}/park1'
+RAW = f'{PATHS.RAWS}/park1'
 NAN = float('nan')
 
 
@@ -105,7 +105,7 @@ def main():
     ap.add_argument('--csv', default=CSV)
     ap.add_argument('--backup-dir', default=BACKUP_DIR)
     a = ap.parse_args()
-    assert af_field.CACHE_V == 'f6', f'{REPO} has CACHE_V {af_field.CACHE_V}; set R52_REPO to a checkout with f6'
+    assert af_field.CACHE_V == 'f6', f'{REPO} has CACHE_V {af_field.CACHE_V}; set MAGPIE_REPO to a checkout with f6'
     sub = load_csv(a.csv)
     print(f'{len(sub)} subject rows from {a.csv}')
     for cache in a.caches:

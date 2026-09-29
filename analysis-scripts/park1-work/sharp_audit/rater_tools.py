@@ -3,9 +3,9 @@ edge filters) in their tool calls. Prints per rater: tool-call count, calls matc
 Read-only. Usage: python3 rater_tools.py > rater_tools.txt"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import glob, json, re
-ROOT = f'{R52P.TRANSCRIPTS}/'
+ROOT = f'{PATHS.TRANSCRIPTS}/'
 PAT = re.compile(r'(gradient|laplac|np\.diff|sobel|FIND_EDGES|ImageFilter\.(?:EDGE|FIND|CONTOUR)|\.var\(|variance|sharpness\s*=|acutance|fft)', re.I)
 WRITES = re.compile(r'(stage2_ratings_S\d|perched_ratings_Q\d|passB_ratings_Q\d)')
 mask = lambda s: re.sub(r'(?<![A-Za-z])[A-Z]{4,5}(?![A-Za-z])', 'XXXX', s)

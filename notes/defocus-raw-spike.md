@@ -10,7 +10,7 @@ Per pyramid level it takes the finest level whose range ratio S lies in [0.3, 2.
 
 ## The raw measure (prototype)
 
-C++ in r52-sharplib (`sharp_defocus_raw_map`, throwaway prototype, branch `defocus-raw`): Wiener-denoised grey mosaic, 2x2 bin and square-root variance stabilisation, two box-filter Gaussian approximations (s1 = 6, s2 = 18 input px), per-cell gradient energies pooled over 3x3 cells, noise taken as a low quantile of the cell energies, blur from the energy ratio with model E ~ (b^2 + s^2)^(-pexp/2), confidence from the signal to noise of the wide-scale energy. Default pexp is 2, pool 1, cell 32 px. A Python wrapper (`field/defocus_raw.py`) is off by default and unused.
+C++ in sharplib (`sharp_defocus_raw_map`, throwaway prototype, branch `defocus-raw`): Wiener-denoised grey mosaic, 2x2 bin and square-root variance stabilisation, two box-filter Gaussian approximations (s1 = 6, s2 = 18 input px), per-cell gradient energies pooled over 3x3 cells, noise taken as a low quantile of the cell energies, blur from the energy ratio with model E ~ (b^2 + s^2)^(-pexp/2), confidence from the signal to noise of the wide-scale energy. Default pexp is 2, pool 1, cell 32 px. A Python wrapper (`field/defocus_raw.py`) is off by default and unused.
 
 ## Protocol
 
@@ -52,4 +52,4 @@ RAW decode 50 to 66 ms, Wiener denoise 39 to 41 ms, raw map 5.6 to 5.8 ms.
 
 ## Where the code is
 
-Branch `defocus-raw` in r52 (`field/defocus_raw.py`, this note) and r52-sharplib (`include/sharp.h`, `src/defocus_raw.cpp`, `CMakeLists.txt`). Evaluation scripts were throwaway and live in scratch. Recommendation: do not merge the sharplib export unless a later spike needs it.
+Branch `defocus-raw` in Magpie (`field/defocus_raw.py`, this note) and sharplib (`include/sharp.h`, `src/defocus_raw.cpp`, `CMakeLists.txt`). Evaluation scripts were throwaway and live in scratch. Recommendation: do not merge the sharplib export unless a later spike needs it.

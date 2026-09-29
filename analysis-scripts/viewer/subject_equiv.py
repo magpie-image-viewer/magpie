@@ -11,15 +11,15 @@
   - Hybrid (h2) equals subject_cpu.hybrid called with the Camera source's mask, and a Hybrid-only run gives the
     same Hybrid columns and mask as the run of all three (Hybrid runs the Camera finder itself);
   - the sources list: all three with the detector; Camera only without it (a child process with
-    R52_SUBJECT=0); af_field.subject_work(f, sources=...) returns the same row.
+    MAGPIE_SUBJECT=0); af_field.subject_work(f, sources=...) returns the same row.
 
-    R52_SHARPLIB=<r52-sharplib build> <detector venv>/bin/python \
+    MAGPIE_SHARPLIB=<sharplib build> <detector venv>/bin/python \
         analysis-scripts/viewer/subject_equiv.py --offline [--n 20]
 
 --journal J (Task 12): every journal row (the viewer's subject.jsonl of a scratch-state viewer) equals an
   offline frame.subject_sources run of the same frame, for every source the row carries.
 
-    R52_NCNN_FP16=1 ... subject_equiv.py --journal STATE/subject.jsonl [--cache STATE/cache.json] [--n 12]
+    MAGPIE_NCNN_FP16=1 ... subject_equiv.py --journal STATE/subject.jsonl [--cache STATE/cache.json] [--n 12]
         [--save rows.json]          (the viewer's default fast mode is ncnn fp16)
     python3 subject_equiv.py --journal STATE/subject.jsonl --rows rows.json    (no detector: saved offline rows)
 
@@ -27,14 +27,14 @@ Exit status 1 when a check fails.
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, json, math, os, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, ROOT)
 
-SSD = R52P.DATA
+SSD = PATHS.DATA
 SET = f'{SSD}/subject_cpu/set'
 fails = []
 
@@ -65,7 +65,7 @@ def frames(n):
 
 
 def sources_only(n):
-    """child process (R52_SUBJECT=0): the sources list of each frame, as JSON on stdout"""
+    """child process (MAGPIE_SUBJECT=0): the sources list of each frame, as JSON on stdout"""
     import af_field
     from field import focus_abs
     print(json.dumps([af_field.subject_work(f, sources=focus_abs.SOURCES).get('sources') for f in frames(n)]))
@@ -154,7 +154,7 @@ def offline(n):
     check(not bad_ho, f'a Hybrid-only run equals the Hybrid columns of the full run {bad_ho[:3]}')
     check(not bad_yo, f'a YOLO-only run (own Camera finder, or the Camera mask passed in) equals the YOLO columns of '
           f'the full run {bad_yo[:3]}')
-    env = dict(os.environ, R52_SUBJECT='0')
+    env = dict(os.environ, MAGPIE_SUBJECT='0')
     p = subprocess.run([sys.executable, __file__, '--sources-only', '--n', str(n)], env=env, capture_output=True,
                        text=True, timeout=1800)
     try:
@@ -163,13 +163,13 @@ def offline(n):
         lists = None
         print(p.stderr[-2000:])
     check(lists is not None and all(x == ['camera'] for x in lists),
-          f'without the detector (R52_SUBJECT=0) only Camera runs ({None if lists is None else lists[:3]})')
+          f'without the detector (MAGPIE_SUBJECT=0) only Camera runs ({None if lists is None else lists[:3]})')
 
 
 def journal(jpath, cpath, n, save=None, rows_path=None):
     """every source of up to n journal rows equals an offline af_field.subject_work run of the same frame (the
     geometry rebuilt from the viewer's cache rows as the viewer does: burst.analyse, af_field.det_geometry).
-    Run it with the viewer's detector mode (fast: R52_NCNN_FP16=1). save: also write the offline rows as JSON;
+    Run it with the viewer's detector mode (fast: MAGPIE_NCNN_FP16=1). save: also write the offline rows as JSON;
     rows_path: compare with offline rows saved earlier (no detector needed)"""
     import pandas as pd
     import af_field

@@ -4,7 +4,7 @@
 
     python tools/nanotrack_models.py --out <model folder>
 
-<model folder> is the folder field/paths.models() resolves (R52_MODELS, or $R52_DATA/_models).
+<model folder> is the folder field/paths.models() resolves (MAGPIE_MODELS, or $MAGPIE_DATA/_models).
 
   nanotrack_backbone.onnx   MobileNetV3 trunk, 1.4 MB
   nanotrack_head.onnx       depthwise cross-correlation head, 0.4 MB
@@ -110,7 +110,7 @@ def dyn_input(b):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--out', required=True, help='model folder (R52_MODELS or $R52_DATA/_models)')
+    ap.add_argument('--out', required=True, help='model folder (MAGPIE_MODELS or $MAGPIE_DATA/_models)')
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     for name, (src, want) in FILES.items():

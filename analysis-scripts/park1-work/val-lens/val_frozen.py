@@ -2,10 +2,10 @@
 Usage: python3 val_frozen.py > val_frozen.txt"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import pandas as pd, numpy as np
-f = pd.read_pickle(f'{R52P.RAWS}/park1-work/val-lens/val_frames.pkl')
-e = pd.read_csv(f'{R52P.RAWS}/park1-work/lens/episodes.csv'); e = e[(e.kind == 'exc1') & (e.cls == 'NT')]
+f = pd.read_pickle(f'{PATHS.RAWS}/park1-work/val-lens/val_frames.pkl')
+e = pd.read_csv(f'{PATHS.RAWS}/park1-work/lens/episodes.csv'); e = e[(e.kind == 'exc1') & (e.cls == 'NT')]
 fz = []
 for _, r in e.iterrows():
     x = f[(f.B == r.B) & f.j.between(r.j0, r.j1)]

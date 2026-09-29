@@ -2,7 +2,7 @@
 """Faster sharp.measures: the same box_* / ring_* values with the per-pixel pass compiled.
 
 sharp.measures(y, box) loops over 64-row stripes in numpy (local range, gradients, masks,
-concatenation, Laplacian). field/native/r52fb.c (r52fb_sharp_pass) does that pass in one go and
+concatenation, Laplacian). field/native/boxkern.c (bk_sharp_pass) does that pass in one go and
 returns the same candidate arrays; the statistics (_top_ratio: partition, median, direction bins)
 are sharp.py's own code on them, so the es / mb values are identical. box_lapn / ring_lapn sum
 the squared Laplacian in float64 where numpy sums float32 pairwise: equal to ~1e-7 relative.
@@ -38,21 +38,21 @@ def measures(y, box, budget=600_000):
     m2, r, gx, gy = (np.empty(cap, np.float32) for _ in range(4))
     inb = np.empty(cap, np.uint8)
     lap = np.zeros(4, np.float64)
-    n = lib.r52fb_sharp_pass(_P(y, fastbox._F), H, W, y.strides[0] // 4, _P(st, fastbox._IP), len(st) // 2,
+    n = lib.bk_sharp_pass(_P(y, fastbox._F), H, W, y.strides[0] // 4, _P(st, fastbox._IP), len(st) // 2,
                              x0, y0, x1, y1, K_RANGE // 2 + 3, float(FLOORS[0]), K_RANGE,
                              _P(m2, fastbox._F), _P(r, fastbox._F), _P(inb, fastbox._U), _P(gx, fastbox._F),
                              _P(gy, fastbox._F), cap, _P(lap, fastbox._D))
     if n < 0:
-        raise RuntimeError(f'r52fb_sharp_pass failed ({n})')
+        raise RuntimeError(f'bk_sharp_pass failed ({n})')
     fl = np.asarray(FLOORS, np.float32)
     es = np.empty(2 * len(FLOORS), np.float64)
     idx = np.empty(max(n, 1), np.int32)
     nidx = ctypes.c_int(0)
-    rc = lib.r52fb_top_ratios(_P(m2, fastbox._F), _P(r, fastbox._F), _P(inb, fastbox._U), n, _P(fl, fastbox._F),
+    rc = lib.bk_top_ratios(_P(m2, fastbox._F), _P(r, fastbox._F), _P(inb, fastbox._U), n, _P(fl, fastbox._F),
                               len(FLOORS), FLOORS.index(40), float(sharp.MIN_EDGES / sharp.TOP), float(1 - sharp.TOP),
                               _P(es, fastbox._D), _P(idx, fastbox._IP), ctypes.byref(nidx))
     if rc:
-        raise RuntimeError(f'r52fb_top_ratios failed ({rc})')
+        raise RuntimeError(f'bk_top_ratios failed ({rc})')
     for j, f in enumerate(FLOORS):
         out[f'box_es{f}'], out[f'ring_es{f}'] = float(es[2 * j]), float(es[2 * j + 1])
     if np.isfinite(es[2 * FLOORS.index(40)]):
@@ -72,7 +72,7 @@ def measures(y, box, budget=600_000):
     n_all, n_b = y.size, yb.size
     if integral:        # integer grey levels: float64 sums are exact, any order gives numpy's value
         S = np.empty(4, np.float64)
-        lib.r52fb_sums(_P(y, fastbox._F), H, W, y.strides[0] // 4, x0, y0, x1, y1, _P(S, fastbox._D))
+        lib.bk_sums(_P(y, fastbox._F), H, W, y.strides[0] // 4, x0, y0, x1, y1, _P(S, fastbox._D))
         s1, s2, b1, b2 = (float(v) for v in S)
     else:
         s1, s2 = float(y.sum(dtype=np.float64)), float((y.astype(np.float64) ** 2).sum())

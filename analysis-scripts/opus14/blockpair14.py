@@ -3,9 +3,9 @@ block overdispersion of stall counts; continuous paired metrics with stall takeo
 usage: python3 blockpair14.py"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import pickle, collections, itertools, numpy as np
-SP = f'{R52P.SCRATCH}/opus14'
+SP = f'{PATHS.SCRATCH}/opus14'
 D = pickle.load(open(f'{SP}/sec14.pkl', 'rb'))
 rng = np.random.default_rng(144)
 by = collections.defaultdict(list)

@@ -9,17 +9,17 @@ frames (run with nohup; tail the log).
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import os, sys, json, time, csv
 import numpy as np
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
-sys.path.insert(0, R52P.REPO)
+sys.path.insert(0, PATHS.REPO)
 from core import af_bird
 from field import tjdec, sharp, focus_abs
 
-RAW = f'{R52P.RAWS}/park1'
-VIEW = R52P.SCRATCH
+RAW = f'{PATHS.RAWS}/park1'
+VIEW = PATHS.SCRATCH
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'park1_focus_abs.csv')
 META = ['dir', 'file', 'burst', 'iso', 'af_mode', 'box_kind', 'box_speed', 'af_boxes', 'es', 'es_rel', 'verdict']

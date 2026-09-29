@@ -3,11 +3,11 @@
 # Inputs: <repo>/cr3/batch15|batch7|batch14 (bird_frames.csv, bird_cache.json) and the
 # raw JPEGs on the SSD (read only, for exif_full.tsv and file sizes).
 set -e
-R52_REPO="${R52_REPO:-$(cd "$(dirname "$0")/../../.." && pwd)}"
-: "${R52_DATA:?set R52_DATA (see analysis-scripts/_r52paths.py)}"
+MAGPIE_REPO="${MAGPIE_REPO:-$(cd "$(dirname "$0")/../../.." && pwd)}"
+: "${MAGPIE_DATA:?set MAGPIE_DATA (see analysis-scripts/_paths.py)}"
 D=$(cd "$(dirname "$0")" && pwd)
-R=${R52_REPO}
-SSD=${R52_DATA}
+R=${MAGPIE_REPO}
+SSD=${MAGPIE_DATA}
 if [ ! -s "$D/exif_full.tsv" ]; then
   (cd $SSD/batch15 && exiftool -fast -T -FileName -SubSecDateTimeOriginal -ShutterMode -FocusMode -ServoAFCharacteristics \
     -AFTrackingSensitivity -AFAccelDecelTracking -FNumber -ExposureTime -ISO -AFAreaMode -SubjectToDetect -EyeDetection \

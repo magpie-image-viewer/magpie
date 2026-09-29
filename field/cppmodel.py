@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Focus model for the rows of the cpp box backend (libsharp features; field/boxbackend.py).
 
-The C++ sharpness library (repository r52-sharplib) measures the AF box with its own features. Rows
+The C++ sharpness library (repository sharplib) measures the AF box with its own features. Rows
 produced by the cpp backend keep them under the prefix PREFIX ('lib_': lib_es_c50, lib_ob_q25, ...),
 and their focus band comes from this module, not from focus_abs.p_sharp:
 
@@ -42,7 +42,7 @@ import numpy as np
 PREFIX = 'lib_'
 MODEL_V = 'lib3g16c'    # the library's version-3 contrast model on 16 tile grids (bump when the library's
                         # features, DEFAULT or the rules change: cached rows with another value are re-analysed);
-                        # c: the noise and grain estimates leave clipped 16 px blocks out (r52-sharplib clip-noise)
+                        # c: the noise and grain estimates leave clipped 16 px blocks out (sharplib clip-noise)
 
 # src/sharp.cpp model_default() (library version 3, 16 tile grids, 14682c5)
 DEFAULT = dict(b0=-0.76648, b_es=122.11794, b_es2=-127.61960, b_ob=-0.81939, ob_missing=-0.96942,
@@ -106,7 +106,7 @@ def classify(r, coef=None, prefix=''):
 
 
 def legacy_fa(f, prefix=''):
-    """fa_* box columns from the library's version-1 features (README, "Integration into r52"); f is a mapping
+    """fa_* box columns from the library's version-1 features (README, "How Magpie uses the library"); f is a mapping
     or a DataFrame with the library columns"""
     g = lambda k: f[prefix + k]
     if hasattr(f, 'columns'):

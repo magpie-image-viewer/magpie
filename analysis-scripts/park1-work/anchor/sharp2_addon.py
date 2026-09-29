@@ -4,12 +4,12 @@ Computes sharp2.focus on the AF box of every rated frame, then out-of-fold AUC w
 and without it (10-fold x 20, same folds)."""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import os, sys
 import numpy as np, pandas as pd
 from concurrent.futures import ProcessPoolExecutor
-sys.path.insert(0, R52P.REPO)
-sys.path.insert(0, f'{R52P.REPO}/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
+sys.path.insert(0, PATHS.REPO)
+sys.path.insert(0, f'{PATHS.REPO}/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from core import af_bird
 from field import tjdec, sharp
@@ -19,7 +19,7 @@ from anchor2_eval import auc
 
 
 def s2(r):
-    head, jpg = af_bird.read_cr3(os.path.join(f'{R52P.RAWS}/park1', r['dir'], r['file']))
+    head, jpg = af_bird.read_cr3(os.path.join(f'{PATHS.RAWS}/park1', r['dir'], r['file']))
     W, H, _ = tjdec.header(jpg)
     R, b = sharp.region((r['bx0'], r['by0'], r['bx1'], r['by1']), W, H)
     y = tjdec.decode_gray(jpg, R)

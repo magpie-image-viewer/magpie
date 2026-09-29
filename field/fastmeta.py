@@ -18,7 +18,7 @@ skips the directory) and tag priorities follow ExifTool 13.59 (field/fastmeta_ta
 Where this reader is unsure (a raw value that is not in a lookup table, a missing or malformed
 block, a tag source this reader does not model) it raises Unsupported, and the caller falls
 back to exiftool: get(et, name, head) does that. Checked against exiftool on every frame of
-the r52 test set (analysis-scripts/pyopt/check_fastmeta.py) and on CR3 samples of 30 Canon
+the R5 II test set (analysis-scripts/pyopt/check_fastmeta.py) and on CR3 samples of 30 Canon
 bodies from 2018 to 2025 (analysis-scripts/cr3compat/check_samples.py, docs/CR3-COMPATIBILITY.md).
 
 meta(head, strict=False) is the partial reader for a machine without exiftool: a raw value

@@ -1,6 +1,6 @@
-# r52: focus rating and AF research for Canon R5 Mark II raws
+# Magpie: focus rating and AF research for Canon R5 Mark II raws
 
-r52 rates the focus and sharpness of Canon EOS R5 Mark II CR3 bursts, for any subject. It has three parts:
+Magpie rates the focus and sharpness of Canon EOS R5 Mark II CR3 bursts, for any subject. It has three parts:
 
 - **A browser viewer** (`af_viewer.py`). It shows every CR3 with the camera's AF boxes drawn on it, a focus band for each frame, bursts, your ratings and culling.
 - **A field tool** (`af_field.py`). It analyses folders of bursts on the command line and writes per-frame and per-burst tables and plots.
@@ -22,7 +22,7 @@ Raw files are only ever read. Nothing in this repository writes, renames or move
 - **Library view.** It shows what the sharpness library measured: tiles, masks and the subject outline.
 - **EXIF readout** (key E).
 - **Culling** (FastStone-style). C opens a list of the folders you copied into last, where you can also create a new folder anywhere; C C within half a second copies the frame straight into the last used folder.
-- **Fast analysis.** Analysis runs in worker processes, with optional compiled C kernels and an optional C++ sharpness library ([r52-sharplib](#relation-to-r52-sharplib)).
+- **Fast analysis.** Analysis runs in worker processes, with optional compiled C kernels and an optional C++ sharpness library ([sharplib](#relation-to-sharplib)).
 
 | Browse grid | Library view |
 |---|---|
@@ -41,7 +41,7 @@ Raw files are only ever read. Nothing in this repository writes, renames or move
 | ffmpeg | optional | Previews of HDR PQ (HEVC) CR3 files in the viewer; required by `core/evf_analyze.py`. |
 | onnxruntime or ncnn, YOLO11 model files | optional | The subject candidates and masks after key T. See [docs/getting-started/DETECTOR.md](docs/getting-started/DETECTOR.md). |
 | C compiler, CMake | optional | The compiled kernels in `field/native/`. |
-| r52-sharplib (`libsharp`) | optional | The fastest box backend, and the CPU subject finder of the Crawl Tracker. |
+| sharplib (`libsharp`) | optional | The fastest box backend, and the CPU subject finder of the Crawl Tracker. |
 
 No GPU is needed. scipy and scikit-learn are not used.
 
@@ -50,8 +50,8 @@ No GPU is needed. scipy and scikit-learn are not used.
 Short version for Linux. First install exiftool and libjpeg-turbo from your distribution (Arch: `perl-image-exiftool libjpeg-turbo`; Debian and Ubuntu: `libimage-exiftool-perl libturbojpeg0`). Then:
 
 ```sh
-git clone <this repository> r52
-cd r52
+git clone <this repository> magpie
+cd magpie
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements-viewer.txt
@@ -77,7 +77,7 @@ python3 launch.py /path/to/cr3s
 On Linux and macOS, `viewer.sh` runs the same setup and keeps the viewer in the background, with a log and a PID file:
 
 ```sh
-export R52_RAWS=/path/to/cr3s          # optional; or pass the folders: ./viewer.sh start /path/a /path/b
+export MAGPIE_RAWS=/path/to/cr3s          # optional; or pass the folders: ./viewer.sh start /path/a /path/b
 ./viewer.sh start
 ./viewer.sh status
 ./viewer.sh log
@@ -91,7 +91,7 @@ Without the launcher, with the packages already installed: `python af_viewer.py 
 Analyse a folder of bursts on the command line:
 
 ```sh
-python af_field.py /path/to/cr3s --out "$R52_DATA/field/shoot1"
+python af_field.py /path/to/cr3s --out "$MAGPIE_DATA/field/shoot1"
 ```
 
 It writes `frames.csv`, `bursts.csv`, `summary.txt` and plots under the `--out` prefix, and caches per-file results in `cache.json` there. Keep bulk output outside the repository.
@@ -120,20 +120,20 @@ Nothing is tied to one machine. Data folders come from environment variables, wh
 
 | Variable | Meaning | Default |
 |---|---|---|
-| `R52_RAWS` | root folder of your CR3 raws (read only) | none |
-| `R52_DATA` | bulk working data: caches, model files, virtual environments | none |
-| `R52_BATCHES` | folder of new CR3 batches (read only) | none |
-| `R52_MODELS` | detector model folder | `$R52_DATA/_models`, else `<repo>/models` |
-| `R52_SHARPLIB` | r52-sharplib checkout, library file or build folder; `0` turns it off | `../r52-sharplib` next to this repository |
-| `R52_CRXFAST` | r52-crxfast checkout, library file or build folder (fast CR3 decoder of the *RAW* switch); `0` turns it off | `../r52-crxfast/build` next to this repository |
-| `R52_SCRATCH` | scratch folder for temporary output | the system temp folder |
-| `R52_REPO` | repository root | found from `field/paths.py` |
-| `R52_ROOTS` | `launch.py`, `viewer.sh`: folders to browse, separated by `:` (`;` on Windows) | `$R52_RAWS`, else none (the page asks for a folder) |
-| `R52_PY` | `launch.py`, `viewer.sh`: Python to run | a venv under `$R52_DATA`, else `<repo>/.venv` (created when missing) |
-| `R52_HOST`, `R52_PORT`, `R52_STATE` | `launch.py`, `viewer.sh`: bind address, port, state folder | `127.0.0.1`, `8052`, `field/_viewer` |
-| `R52_BOX_BACKEND` | box backend when `--box-backend` is not given | the saved setting, else `auto` |
-| `R52_DETECTOR` | `on` or `off` when `--detector` is not given | `on` |
-| `R52_EXIFTOOL`, `R52_FFMPEG` | exiftool or ffmpeg to run (`R52_FFMPEG=0` turns HEVC decoding off) | found on `PATH` |
+| `MAGPIE_RAWS` | root folder of your CR3 raws (read only) | none |
+| `MAGPIE_DATA` | bulk working data: caches, model files, virtual environments | none |
+| `MAGPIE_BATCHES` | folder of new CR3 batches (read only) | none |
+| `MAGPIE_MODELS` | detector model folder | `$MAGPIE_DATA/_models`, else `<repo>/models` |
+| `MAGPIE_SHARPLIB` | sharplib checkout, library file or build folder; `0` turns it off | `../sharplib` next to this repository |
+| `MAGPIE_CANON_CRXFAST` | crxfast checkout, library file or build folder (fast CR3 decoder of the *RAW* switch); `0` turns it off | `../crxfast/build` next to this repository |
+| `MAGPIE_SCRATCH` | scratch folder for temporary output | the system temp folder |
+| `MAGPIE_REPO` | repository root | found from `field/paths.py` |
+| `MAGPIE_ROOTS` | `launch.py`, `viewer.sh`: folders to browse, separated by `:` (`;` on Windows) | `$MAGPIE_RAWS`, else none (the page asks for a folder) |
+| `MAGPIE_PY` | `launch.py`, `viewer.sh`: Python to run | a venv under `$MAGPIE_DATA`, else `<repo>/.venv` (created when missing) |
+| `MAGPIE_HOST`, `MAGPIE_PORT`, `MAGPIE_STATE` | `launch.py`, `viewer.sh`: bind address, port, state folder | `127.0.0.1`, `8052`, `field/_viewer` |
+| `MAGPIE_BOX_BACKEND` | box backend when `--box-backend` is not given | the saved setting, else `auto` |
+| `MAGPIE_DETECTOR` | `on` or `off` when `--detector` is not given | `on` |
+| `MAGPIE_EXIFTOOL`, `MAGPIE_FFMPEG` | exiftool or ffmpeg to run (`MAGPIE_FFMPEG=0` turns HEVC decoding off) | found on `PATH` |
 
 The full list, including the detector and kernel variables, is in [docs/getting-started/CONFIGURATION.md](docs/getting-started/CONFIGURATION.md).
 
@@ -159,7 +159,7 @@ Your own ratings are the only human ground truth in this project. The "blind rat
 | `af_viewer.py` | Browser viewer server (entry point). The page is in `viewer/`. |
 | `af_field.py` | Field-shoot analysis CLI (entry point). The viewer also uses it for per-frame analysis. |
 | `field/` | Runtime package of the viewer and `af_field.py`: CR3 reading, JPEG decoding, per-frame analysis, box backends, the subject detector, bursts, the rating scale, reports, and `paths.py`. |
-| `field/native/` | Optional C kernels (`r52fa.c`, `r52fb.c`) and their CMake build. |
+| `field/native/` | Optional C kernels (`focuskern.c`, `boxkern.c`) and their CMake build. |
 | `viewer/` | Viewer page (`index.html`) and the anchor-rating page (`anchor.html`). |
 | `launch.py` | Sets up the backends and starts the viewer in its best mode (Linux, macOS, Windows). |
 | `viewer.sh` | Starts, stops and checks the viewer in the background through `launch.py` (Linux, macOS). |
@@ -191,9 +191,9 @@ The runtime (`af_viewer.py`, `af_field.py`, `field/`, `viewer/`) must not import
 
 [CLAUDE.md](CLAUDE.md) gives coding agents the layout, the commands and the rules of this repository. `.claude/agents/` holds two agents for the AF research: `af-analyst` analyses a batch of screen-test CR3s, and `af-validator` reviews an analysis adversarially. `.claude/skills/r5ii-cr3-analysis/` is a skill with the CR3 analysis workflow. They are optional; nothing else needs them.
 
-## Relation to r52-sharplib
+## Relation to sharplib
 
-r52-sharplib is the companion C++17 library, with a C ABI and a Python ctypes binding. It provides the sharpness features of the `cpp` box backend and the CPU region finder of the Crawl Tracker. Clone it next to this repository, so that `../r52-sharplib` exists, and build it in Release mode. Or point `R52_SHARPLIB` at the library file or its build folder. Without it, the viewer picks the `python` or `numpy` backend and turns off the Crawl Tracker. See [docs/getting-started/INSTALL.md](docs/getting-started/INSTALL.md#optional-c-sharpness-library-r52-sharplib).
+sharplib is the companion C++17 library, with a C ABI and a Python ctypes binding. It provides the sharpness features of the `cpp` box backend and the CPU region finder of the Crawl Tracker. Clone it next to this repository, so that `../sharplib` exists, and build it in Release mode. Or point `MAGPIE_SHARPLIB` at the library file or its build folder. Without it, the viewer picks the `python` or `numpy` backend and turns off the Crawl Tracker. See [docs/getting-started/INSTALL.md](docs/getting-started/INSTALL.md#optional-c-sharpness-library-sharplib).
 
 ## Contributing
 
@@ -201,7 +201,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-r52 is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See [LICENSE](LICENSE).
+Magpie is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See [LICENSE](LICENSE).
 
 Copyright (C) 2026 Yaraslau Furman
 
@@ -211,4 +211,4 @@ The optional export tool `tools/det_export_ncnn.py` imports Ultralytics (AGPL-3.
 
 ## Credits
 
-r52 builds on the work of others: ExifTool by Phil Harvey (maker-note tag tables), libjpeg-turbo, NumPy, Pillow, pandas, Matplotlib, ONNX Runtime, ncnn, Ultralytics YOLO11, the COCO dataset class list, and Laurent Clévy's CR3 format documentation. The full list, with licenses, is in [CREDITS.md](CREDITS.md).
+Magpie builds on the work of others: ExifTool by Phil Harvey (maker-note tag tables), libjpeg-turbo, NumPy, Pillow, pandas, Matplotlib, ONNX Runtime, ncnn, Ultralytics YOLO11, the COCO dataset class list, and Laurent Clévy's CR3 format documentation. The full list, with licenses, is in [CREDITS.md](CREDITS.md).

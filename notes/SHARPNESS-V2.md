@@ -1,7 +1,7 @@
 # Sharpness v2: an absolute, noise-robust focus measure for the AF box
 
 Date: 2026-09-25. Code: `analysis-scripts/fieldlib/sharp2.py` (new). Analysis scripts: `analysis-scripts/sharp2/`.
-Caches and all raw outputs: `$R52_DATA/_sharp2_cache/` (called `$C` below).
+Caches and all raw outputs: `$MAGPIE_DATA/_sharp2_cache/` (called `$C` below).
 `field/sharp.py`, `af_field.py` and the other listed files are unchanged.
 
 ## Bottom line
@@ -91,7 +91,7 @@ Limits of the noise model:
 The clutter levels are defined in `evalpts.py stressed()`. They were added after anchor2 showed that
 field boxes contain defocused background.
 
-**Field ground truth (held out).** File: `$R52_RAWS/park1-work/anchor/anchor2_joined.csv`.
+**Field ground truth (held out).** File: `$MAGPIE_RAWS/park1-work/anchor/anchor2_joined.csv`.
 - The user's own ratings, answering: "is the bird inside the whole AF box sharp, any part counts".
 - Scored as sharp (75) against slight + soft (37); motion and nobird are excluded.
 - All scores were recomputed on the af_field AF box (`field/park1/frames.csv` mbox, `sharp.region` crop).

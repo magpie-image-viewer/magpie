@@ -16,7 +16,7 @@ Exit status 1 when a check fails.
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, importlib.util, math, os, subprocess, sys, tempfile
 
 import numpy as np
@@ -26,7 +26,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 sys.path.insert(0, ROOT)
 from field import cppmodel, focus_abs   # noqa: E402
 
-S = f'{R52P.DATA}/subject_mode'
+S = f'{PATHS.DATA}/subject_mode'
 fails = []
 
 

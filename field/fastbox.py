@@ -2,7 +2,7 @@
 """Faster focus_abs box features: the same fa_* values from compiled whole-feature kernels.
 
 focus_abs.measure(y, box, iso) spends most of its time on numpy temporaries (full-window float64
-blurs, masks, fancy indexing). field/native/r52fb.c computes the same per-pixel quantities only
+blurs, masks, fancy indexing). field/native/boxkern.c computes the same per-pixel quantities only
 where they are used, with the same arithmetic; this module wraps it with the focus_abs API:
 
   measure(y, box, iso)      same dict as focus_abs.measure (fa_tile75 ... fa_band)
@@ -15,8 +15,8 @@ Differences from focus_abs: none by construction for tile_values, outline_points
 residual in plain float64 order instead of numpy's pairwise order (relative difference ~1e-15).
 analysis-scripts/pyopt/check_fastbox.py compares both on the 837-frame manifest.
 
-The library is field/native/libr52fb.so (Linux), libr52fb.dylib (macOS) or r52fb.dll (Windows),
-also under field/native/build/, or the path in R52_FASTBOX; R52_FASTBOX=0 disables it. Without
+The library is field/native/libboxkern.so (Linux), libboxkern.dylib (macOS) or boxkern.dll (Windows),
+also under field/native/build/, or the path in MAGPIE_FASTBOX; MAGPIE_FASTBOX=0 disables it. Without
 it every function here calls focus_abs, so the results are the same, only slower.
 """
 import ctypes, os, sys
@@ -29,12 +29,12 @@ reason = ''
 
 
 def _candidates():
-    env = os.environ.get('R52_FASTBOX', '')
+    env = os.environ.get('MAGPIE_FASTBOX', '')
     if env == '0':
         return []
     if env:
         return [env]
-    names = {'win32': ['r52fb.dll'], 'darwin': ['libr52fb.dylib', 'libr52fb.so']}.get(sys.platform, ['libr52fb.so'])
+    names = {'win32': ['boxkern.dll'], 'darwin': ['libboxkern.dylib', 'libboxkern.so']}.get(sys.platform, ['libboxkern.so'])
     d = os.path.join(_HERE, 'native')
     return [os.path.join(d, sub, n) for sub in ('', 'build', os.path.join('build', 'Release')) for n in names]
 
@@ -54,27 +54,27 @@ def _load():
             continue
         try:
             lib = ctypes.CDLL(p)
-            lib.r52fb_version.restype = _I
-            lib.r52fb_tile_values.argtypes = [_F, _I, _I, _I, _I, _I, _I, _I, _D, _I, _F, _U, _I, _DB,
+            lib.bk_version.restype = _I
+            lib.bk_tile_values.argtypes = [_F, _I, _I, _I, _I, _I, _I, _I, _D, _I, _F, _U, _I, _DB,
                                               ctypes.c_float, _I, _I, _D, _I]
-            lib.r52fb_outline.argtypes = [_F, _I, _I, _I, _I, _I, _I, _I, _D, _I, _D, _I, _D, _I,
+            lib.bk_outline.argtypes = [_F, _I, _I, _I, _I, _I, _I, _I, _D, _I, _D, _I, _D, _I,
                                           _DB, _DB, _DB, _DB, _DB, _IP, _IP, _D, _D, _D, _D, _U, _I]
-            lib.r52fb_noise_hb.argtypes = [_F, _I, _I, _I, _D, _I, _U, _D]
-            lib.r52fb_local_range_f32.argtypes = [_F, _I, _I, _I, _I, _F]
-            lib.r52fb_sharp_pass.argtypes = [_F, _I, _I, _I, _IP, _I, _I, _I, _I, _I, _I, ctypes.c_float, _I,
+            lib.bk_noise_hb.argtypes = [_F, _I, _I, _I, _D, _I, _U, _D]
+            lib.bk_local_range_f32.argtypes = [_F, _I, _I, _I, _I, _F]
+            lib.bk_sharp_pass.argtypes = [_F, _I, _I, _I, _IP, _I, _I, _I, _I, _I, _I, ctypes.c_float, _I,
                                              _F, _F, _U, _F, _F, _I, _D]
-            lib.r52fb_top_ratios.argtypes = [_F, _F, _U, _I, _F, _I, _I, _DB, _DB, _D, _IP, _IP]
-            lib.r52fb_sums.argtypes = [_F, _I, _I, _I, _I, _I, _I, _I, _D]
-            lib.r52fb_sums.restype = None
-            for f in ('r52fb_tile_values', 'r52fb_outline', 'r52fb_noise_hb', 'r52fb_local_range_f32',
-                      'r52fb_sharp_pass', 'r52fb_top_ratios'):
+            lib.bk_top_ratios.argtypes = [_F, _F, _U, _I, _F, _I, _I, _DB, _DB, _D, _IP, _IP]
+            lib.bk_sums.argtypes = [_F, _I, _I, _I, _I, _I, _I, _I, _D]
+            lib.bk_sums.restype = None
+            for f in ('bk_tile_values', 'bk_outline', 'bk_noise_hb', 'bk_local_range_f32',
+                      'bk_sharp_pass', 'bk_top_ratios'):
                 getattr(lib, f).restype = _I
             _lib, reason = lib, p
             return
         except (OSError, AttributeError) as e:
             reason = f'{p}: {e}'
     if not reason:
-        reason = 'disabled (R52_FASTBOX=0)' if os.environ.get('R52_FASTBOX') == '0' else 'not built'
+        reason = 'disabled (MAGPIE_FASTBOX=0)' if os.environ.get('MAGPIE_FASTBOX') == '0' else 'not built'
 
 
 _load()
@@ -109,9 +109,9 @@ def local_range(y, k=sharp.K_RANGE):
     if _lib is None or y.shape[0] < 2 or y.shape[1] < 2:
         return np.ascontiguousarray(sharp.local_range(np.ascontiguousarray(y), k), np.float32)
     out = np.empty(y.shape, np.float32)
-    rc = _lib.r52fb_local_range_f32(_p(y, _F), y.shape[0], y.shape[1], y.strides[0] // 4, int(k), _p(out, _F))
+    rc = _lib.bk_local_range_f32(_p(y, _F), y.shape[0], y.shape[1], y.strides[0] // 4, int(k), _p(out, _F))
     if rc:
-        raise RuntimeError(f'r52fb_local_range_f32 failed ({rc})')
+        raise RuntimeError(f'bk_local_range_f32 failed ({rc})')
     return out
 
 
@@ -138,11 +138,11 @@ def _tile_values(y, box, sel=None):
     T = fa.TILE
     nmax = (-(-(y1 - y0) // T) + 1) * (-(-(x1 - x0) // T) + 1)
     out = np.empty(3 * nmax, np.float64)
-    n = _lib.r52fb_tile_values(_p(y, _F), H, W, y.strides[0] // 4, x0, y0, x1, y1, _p(k, _D), r, _p(lr, _F),
+    n = _lib.bk_tile_values(_p(y, _F), H, W, y.strides[0] // 4, x0, y0, x1, y1, _p(k, _D), r, _p(lr, _F),
                                None if s is None else _p(s, _U), T, fa.COH, float(fa.FLOOR), 400, fa.MIN_EDGE_PX,
                                _p(out, _D), nmax)
     if n < 0:
-        raise RuntimeError(f'r52fb_tile_values failed ({n})')
+        raise RuntimeError(f'bk_tile_values failed ({n})')
     return [(int(out[3 * i]), int(out[3 * i + 1]), float(out[3 * i + 2])) for i in range(n)]
 
 
@@ -183,11 +183,11 @@ def _outline_points(y, box, sn):
     ey, ex = np.empty(nmax, np.int32), np.empty(nmax, np.int32)
     nx, ny, sb, w = (np.empty(nmax, np.float64) for _ in range(4))
     k = np.empty(nmax, np.uint8)
-    n = _lib.r52fb_outline(_p(y, _F), H, W, y.strides[0] // 4, bx0, by0, bx1, by1, _p(kf, _D), rf, _p(kc, _D), rc,
+    n = _lib.bk_outline(_p(y, _F), H, W, y.strides[0] // 4, bx0, by0, bx1, by1, _p(kf, _D), rf, _p(kc, _D), rc,
                            _p(kt, _D), rt, noise_c, amp, float(fa.OB_SF ** 2), float(fa.OB_SC ** 2), fa.OB_RSTEP,
                            _p(ey, _IP), _p(ex, _IP), _p(nx, _D), _p(ny, _D), _p(sb, _D), _p(w, _D), _p(k, _U), nmax)
     if n < 0:
-        raise RuntimeError(f'r52fb_outline failed ({n})')
+        raise RuntimeError(f'bk_outline failed ({n})')
     if n < fa.OB_MIN_N:
         return None
     return dict(ey=ey[:n].astype(np.intp), ex=ex[:n].astype(np.intp), nx=nx[:n], ny=ny[:n], sb=sb[:n], w=w[:n],
@@ -216,10 +216,10 @@ def noise_sigma(y):
     pick = np.ascontiguousarray(q, np.uint8)
     hb = np.zeros(q.shape, np.float64)
     k, r = _taps(1.0)
-    rc = _lib.r52fb_noise_hb(_p(y, _F), y.shape[0], y.shape[1], y.strides[0] // 4, _p(k, _D), r, _p(pick, _U),
+    rc = _lib.bk_noise_hb(_p(y, _F), y.shape[0], y.shape[1], y.strides[0] // 4, _p(k, _D), r, _p(pick, _U),
                              _p(hb, _D))
     if rc:
-        raise RuntimeError(f'r52fb_noise_hb failed ({rc})')
+        raise RuntimeError(f'bk_noise_hb failed ({rc})')
     s = float(np.median(hb[q]) / 0.62)
     return s if s > 0 else float('nan')
 

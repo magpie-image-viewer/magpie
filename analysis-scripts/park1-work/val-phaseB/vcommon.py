@@ -9,12 +9,12 @@ Never writes into park_blind/ or park_blind2/. Outputs keyed by blind ID go to v
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import itertools, math, os
 import numpy as np, pandas as pd
 
-REPO = f'{R52P.REPO}/'
-W = f'{R52P.RAWS}/park1-work/'
+REPO = f'{PATHS.REPO}/'
+W = f'{PATHS.RAWS}/park1-work/'
 PB = W + 'park_blind/'
 S2D = PB + 'stage2/'
 KEY = W + 'park/'

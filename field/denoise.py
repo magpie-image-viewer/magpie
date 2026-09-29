@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The library view's denoised RAW panel: the cross-channel Wiener denoiser of libsharp (sharp_raw_denoise_grey,
-repository r52-sharplib) on the RAW Bayer window of the analysed region, on the grey levels of the RAW grey crop.
+repository sharplib) on the RAW Bayer window of the analysed region, on the grey levels of the RAW grey crop.
 
 Display only: the panel shows what the frame's fine detail looks like with the sensor noise taken out. Nothing
 here feeds a score, a band, a cache version or the stored rows.

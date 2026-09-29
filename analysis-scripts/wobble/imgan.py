@@ -8,9 +8,9 @@ E  batch15 in-camera JPEG M vs CR3 embedded JPEG: grid/chroma levels, strip nois
 python3 imgan.py > imgan.txt"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import sys
-sys.path.insert(0, R52P.REPO)
+sys.path.insert(0, PATHS.REPO)
 from core import af_bird
 from lib import *
 from imgmet import load_info

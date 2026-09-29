@@ -3,8 +3,8 @@
 ## STATUS: complete, not yet validated (2026-09-24)
 
 - All analyses, the sensitivity reruns (§7.1, §8.1) and the illustrative bursts (§13) are done. No independent validation yet.
-- **Working folder:** `$R52_RAWS/park1-work/lens/` (`OUT` in `lens_load.py`). It replaced the session scratchpad `<scratch>/`; older notes that name that path mean this folder. The repo copy is `analysis-scripts/park1-lens/` (§14).
-- **Rebuild check.** `lens_load.py`, `lens_metrics.py` and `lens_speed.py` were rerun from the new folder, followed by every other deterministic script. The outputs are byte-identical to the frozen checkpoint (`$R52_RAWS/checkpoints/2026-09-24-pause/scratchpad/lens/`): `phases.csv`, `episodes.csv`, `moves.csv`, `speed.txt`, `speed.png`, `events.csv`, `start_phases.csv`, `phase_windows.csv`, `drivers.csv`, `inv_bursts.csv`, `bursts_all.csv`, `eyecheck_eval.csv` and `sweep_labels.csv`. `frames_lens.pkl` is frame-equal.
+- **Working folder:** `$MAGPIE_RAWS/park1-work/lens/` (`OUT` in `lens_load.py`). It replaced the session scratchpad `<scratch>/`; older notes that name that path mean this folder. The repo copy is `analysis-scripts/park1-lens/` (§14).
+- **Rebuild check.** `lens_load.py`, `lens_metrics.py` and `lens_speed.py` were rerun from the new folder, followed by every other deterministic script. The outputs are byte-identical to the frozen checkpoint (`$MAGPIE_RAWS/checkpoints/2026-09-24-pause/scratchpad/lens/`): `phases.csv`, `episodes.csv`, `moves.csv`, `speed.txt`, `speed.png`, `events.csv`, `start_phases.csv`, `phase_windows.csv`, `drivers.csv`, `inv_bursts.csv`, `bursts_all.csv`, `eyecheck_eval.csv` and `sweep_labels.csv`. `frames_lens.pkl` is frame-equal.
   - `start.txt`, `events.txt`, `confound.txt`, `scaling.txt`, `eyecheck_eval.txt`, `drivers.txt`, `sweep.txt` and `ts_dir.txt` are identical too.
   - `inv.txt`, `sets.txt` and `phases.txt` differ only because the checkpoint copies also hold stderr warnings.
   - Not rerun: the scripts that draw samples, images or hand labels (`lens_eyecheck.py`, `lens_eyecheck_labels.py`, `lens_sweepcheck.py`, `lens_short.py`, `lens_jay.py`). Their outputs are the checkpoint's.
@@ -661,7 +661,7 @@ The descriptions below are the analyst's by-eye reading of these crops (unblinde
 
 ## 14. Files
 
-**Working folder:** `$R52_RAWS/park1-work/lens/`, where the scripts run (`OUT`). **Repo copy:** `<repo>/analysis-scripts/park1-lens/`, holding the scripts and all outputs below, including `examples/`, `eyecheck/` and the two pickles (7 MB each). Run each script from the working folder as `python3 <script> [flags] > <output>`.
+**Working folder:** `$MAGPIE_RAWS/park1-work/lens/`, where the scripts run (`OUT`). **Repo copy:** `<repo>/analysis-scripts/park1-lens/`, holding the scripts and all outputs below, including `examples/`, `eyecheck/` and the two pickles (7 MB each). Run each script from the working folder as `python3 <script> [flags] > <output>`.
 
 | Script | Does | Output |
 |---|---|---|

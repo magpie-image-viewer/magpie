@@ -5,12 +5,12 @@ bootstrap of S0+S1 (episodes within bursts are not independent).
 Usage: python3 val_eyecheck_eval.py > val_eyecheck_eval.txt"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import numpy as np, pandas as pd
 
-A = f'{R52P.RAWS}/park1-work/lens/'
+A = f'{PATHS.RAWS}/park1-work/lens/'
 k = pd.read_csv(A + 'eyecheck_key.csv'); la = pd.read_csv(A + 'eyecheck_labels.csv')
-lv = pd.read_csv(f'{R52P.RAWS}/park1-work/val-lens/val_eyecheck_labels.csv')
+lv = pd.read_csv(f'{PATHS.RAWS}/park1-work/val-lens/val_eyecheck_labels.csv')
 d = k.merge(la, on='E').merge(lv, on='E', suffixes=('_an', '_v'))
 
 
@@ -68,4 +68,4 @@ print(f'\n== direction check with validator labels: {int(ok.sum())} of {len(ok)}
 print('S0+S1 AWAY/REFOFF, what is sharp (validator):',
       d[d.stratum.isin(['S0', 'S1']) & d.v_v.isin(['AWAY', 'REFOFF'])].other_v.value_counts().to_dict())
 print('per-burst clustering of S0+S1:', d[d.stratum.isin(['S0', 'S1'])].groupby('B').size().sort_values(ascending=False).head(8).to_dict())
-d.to_csv(f'{R52P.RAWS}/park1-work/val-lens/val_eyecheck_eval.csv', index=False)
+d.to_csv(f'{PATHS.RAWS}/park1-work/val-lens/val_eyecheck_eval.csv', index=False)

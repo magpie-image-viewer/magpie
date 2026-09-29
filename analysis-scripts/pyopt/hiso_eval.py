@@ -6,10 +6,10 @@ usage: hiso_eval.py --feat feat_manifest.csv --ladder-feat feat_ladder.csv [--fr
 
 Ground truth: the user's ratings only (frames.csv rating column; 'sharp' = pass, every other rating
 = fail). Models: ridge logistic regressions on the named columns, fitted out of fold only, with the
-r52-sharplib evaluation code (tools/evaluate.py of the library's main checkout, imported read-only):
+sharplib evaluation code (tools/evaluate.py of the library's main checkout, imported read-only):
 leave-one-burst-out (LOBO), 10-fold x 20 repeats grouped by burst (kf20), cluster-bootstrap 95 % CIs
 over bursts. Per ISO bin: accuracy, AUC and balanced accuracy of the LOBO predictions (p >= 0.5).
-References from frames.csv (fixed production coefficients, fitted in r52 on these ratings, so not
+References from frames.csv (fixed production coefficients, fitted in Magpie on these ratings, so not
 out of fold): the fa2 box band (fa_band_box) and fa4 (fa4_band), pass = sharp or likely.
 
 Ladder: every spec is fitted on all rated manifest frames and applied to the ladder crops (ISO term
@@ -19,15 +19,15 @@ of the feature's between-frame standard deviation on the clean rung.
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, os, sys
 import numpy as np, pandas as pd
 
-SL = os.environ.get('SHARPLIB_TOOLS') or os.path.join(R52P.SHARPLIB, 'tools')
+SL = os.environ.get('SHARPLIB_TOOLS') or os.path.join(PATHS.SHARPLIB, 'tools')
 sys.path.insert(0, SL)
 import evaluate as ev                                    # noqa: E402
 
-W = f'{R52P.DATA}/sharplib_work'
+W = f'{PATHS.DATA}/sharplib_work'
 BINS = ((0, 1600), (1600, 6400), (6400, 12800), (12800, 1e9))
 FEATS = ['fa_tile75', 'fa_hf', 'fa_ob', 't75_nc', 't75_nm', 't75_nmr', 'hf_sub', 'hf_meas', 'ob_nlf', 'fa_sn']
 SPECS = [

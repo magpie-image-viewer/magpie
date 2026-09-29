@@ -3,10 +3,10 @@ relative box darkness can be formed: box_rel = box_mean (full-res grey mean in t
 Output park/h3/frame_lum.csv (dir, file, frame_mean, frame_median). Usage: python3 h3_lum.py"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import json, numpy as np, pandas as pd
 from load import P
-c = json.load(open(f'{R52P.REPO}/field/park1/cache.json'))
+c = json.load(open(f'{PATHS.REPO}/field/park1/cache.json'))
 rows = []
 for k, r in c.items():
     g = r.get('gdesc')

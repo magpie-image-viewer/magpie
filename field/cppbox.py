@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""ctypes binding to the C++ sharpness library (libsharp, repository r52-sharplib) for the cpp box backend.
+"""ctypes binding to the C++ sharpness library (libsharp, repository sharplib) for the cpp box backend.
 
 Only what the backend needs: load the library once per process, and measure a box of a grey crop that
-the caller already decoded (sharp_measure_u8). The library's own ctypes wrapper (r52-sharplib/python/
+the caller already decoded (sharp_measure_u8). The library's own ctypes wrapper (sharplib/python/
 sharplib.py) is not imported, so a machine with only the binary (libsharp.so / sharp.dll) works.
 
 The Features layout below is the library's version 3 (include/sharp.h); load() refuses any other
 version. The debug API ("what the library sees", sharp_measure_debug_u8, debug version 3) is optional:
-libraries built before it have no sharp_debug_version symbol, and has_debug() is then False. Search order: boxbackend.sharplib_candidates() (R52_SHARPLIB, else ../r52-sharplib/build and
+libraries built before it have no sharp_debug_version symbol, and has_debug() is then False. Search order: boxbackend.sharplib_candidates() (MAGPIE_SHARPLIB, else ../sharplib/build and
 build/Release next to this repository).
 """
 import ctypes, math, os
@@ -132,7 +132,7 @@ def load(candidates=None):
         _lib, path, error = lib, p, ''
         globals()['debug'] = dbg
         return lib
-    error = 'not found (' + (', '.join(tried) if tried else 'no candidate path') + '; set R52_SHARPLIB)'
+    error = 'not found (' + (', '.join(tried) if tried else 'no candidate path') + '; set MAGPIE_SHARPLIB)'
     return None
 
 
@@ -192,7 +192,7 @@ def measure_debug_u8(img, box, iso):
     if lib is None:
         raise RuntimeError(f'libsharp not available: {error}')
     if not debug:
-        raise RuntimeError(f'{path} has no debug API (sharp_debug_version {DEBUG_VERSION}); rebuild r52-sharplib')
+        raise RuntimeError(f'{path} has no debug API (sharp_debug_version {DEBUG_VERSION}); rebuild sharplib')
     ai = img.__array_interface__
     if ai['typestr'] != '|u1' or len(ai['shape']) != 2:
         raise ValueError('measure_debug_u8 needs a 2-D uint8 array')

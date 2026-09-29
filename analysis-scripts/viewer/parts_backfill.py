@@ -12,7 +12,7 @@ of the stage: wall time, ms per frame, the time split and the counts per class a
 Stop the viewer that uses the state directory first: the viewer and this script must not append to the
 same journal at once. --dry-run computes and reports without writing.
 
-    R52_DATA=<data root> <detector venv>/bin/python analysis-scripts/viewer/parts_backfill.py \\
+    MAGPIE_DATA=<data root> <detector venv>/bin/python analysis-scripts/viewer/parts_backfill.py \\
         --state-dir <viewer state dir> [--under <folder>] [--jobs 16] [--limit N] [--dry-run] [--out rows.json]
 
 Journal entries from before the parts stage hold no subject class: for those the workers run the detector once
@@ -35,7 +35,7 @@ sys.path.insert(0, ROOT)
 
 
 def _init():
-    os.environ.setdefault('R52_ORT_THREADS', '1')     # one onnxruntime thread per worker: the pool fills the cores
+    os.environ.setdefault('MAGPIE_ORT_THREADS', '1')     # one onnxruntime thread per worker: the pool fills the cores
 
 
 def _work(f):

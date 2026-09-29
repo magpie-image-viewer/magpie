@@ -1,8 +1,8 @@
 #!/bin/bash
 # Read Canon_0x4058 (undocumented; word 1 = float32 focus distance in mm, as field/meta.py reads it) and the bracket tags
 # for every raw of batches 7, 10-15. Read-only on the SSD. -> tag4058_<batch>.json
-: "${R52_DATA:?set R52_DATA (see analysis-scripts/_r52paths.py)}"
-SSD=${R52_DATA}
+: "${MAGPIE_DATA:?set MAGPIE_DATA (see analysis-scripts/_paths.py)}"
+SSD=${MAGPIE_DATA}
 OUT=$(dirname "$0")
 run() { nice exiftool -j -q -u -fast -Canon_0x4058# -FocusDistanceLower# -FocusDistanceUpper# -SubSecDateTimeOriginal "$SSD/$1" > "$OUT/tag4058_$1.json"; }
 export -f run; export SSD OUT

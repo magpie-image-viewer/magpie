@@ -41,9 +41,9 @@ def exif_args():
 
 
 def exiftool_cmd():
-    """the exiftool command: R52_EXIFTOOL (path of the exiftool script or executable) when set, else
+    """the exiftool command: MAGPIE_EXIFTOOL (path of the exiftool script or executable) when set, else
     'exiftool' from PATH. A Perl script is run through perl on Windows, where it cannot run by itself."""
-    exe = os.environ.get('R52_EXIFTOOL', '').strip() or 'exiftool'
+    exe = os.environ.get('MAGPIE_EXIFTOOL', '').strip() or 'exiftool'
     if os.name == 'nt' and os.path.isfile(exe) and not exe.lower().endswith('.exe'):
         return ['perl', exe]
     return [exe]

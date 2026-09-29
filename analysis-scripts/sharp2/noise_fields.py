@@ -16,21 +16,21 @@ Output: CACHE/noise_iso<ISO>.npy (float16, N x 256 x 256) and CACHE/noise_tiles.
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, os, sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import pandas as pd
 
-REPO = R52P.REPO
+REPO = PATHS.REPO
 sys.path.insert(0, REPO)
 from core import af_bird                                   # noqa: E402
 from field import tjdec                          # noqa: E402
 sys.path.insert(0, os.path.join(REPO, 'analysis-scripts/sharp2'))
 from cands import gblur                          # noqa: E402
 
-CACHE = f'{R52P.DATA}/_sharp2_cache'
-RAWS = f'{R52P.RAWS}/park1'
+CACHE = f'{PATHS.DATA}/_sharp2_cache'
+RAWS = f'{PATHS.RAWS}/park1'
 T, M = 256, 24
 ISOS = (1600, 3200, 6400, 12800)
 

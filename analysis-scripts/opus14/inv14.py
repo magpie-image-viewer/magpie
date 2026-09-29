@@ -2,9 +2,9 @@
 usage: python3 inv14.py [batch14]"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import sys, collections, numpy as np
-sys.path.insert(0, f'{R52P.SCRATCH}/val13')
+sys.path.insert(0, f'{PATHS.SCRATCH}/val13')
 from met import load, takeoffs, ct, f
 b = sys.argv[1] if len(sys.argv) > 1 else 'batch14'
 T = takeoffs(load(b))
@@ -25,4 +25,4 @@ print('#  tk  rep  sc  AD  nAD TS case fn mir   start(s) dur  gap   n nfly  tmax
 for i, x in enumerate(L):
     gap = x['t0'] - L[i-1]['t1'] if i else 0
     print(f"{i:3d} {x['tk']:>4} {x['rep']:3d} {x['sc']:3d} {x['ad']:+d} {x['nad']} {x['ts']:>2} {x['case'][:6]} {x['fn']} {x['mir']} {x['t0']-t00:8.1f} {x['t1']-x['t0']:4.1f} {gap:5.1f} {x['n']:3d} {x['nfly']:3d} {x['tmax']:5d} {x['zh']:5.0f} {x['dof']:5.1f} {x['turn']:6.1f} {x['f0']}-{x['f1']}")
-import pickle; pickle.dump(L, open(f'{R52P.SCRATCH}/opus14/inv_{b}.pkl', 'wb'))
+import pickle; pickle.dump(L, open(f'{PATHS.SCRATCH}/opus14/inv_{b}.pkl', 'wb'))

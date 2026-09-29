@@ -1,4 +1,4 @@
-# Python packages for the AF viewer (af_viewer.py) and the field tool (af_field.py).
+# Python packages for the Magpie viewer (af_viewer.py) and the field tool (af_field.py).
 # The viewer imports core/af_bird.py and field/, so it needs the research packages too.
 # Minimum versions = the versions tested (Python 3.14.7, Linux).
 # Install: python -m pip install -r requirements-viewer.txt
@@ -15,4 +15,4 @@
 # rawpy
 #
 # Olympus ORF files (field/orf.py): the analysis measures the RAW developed with rawpy (the same package).
-# Without it the embedded preview JPEG is measured instead (R52_ORF_SOURCE).
+# Without it the embedded preview JPEG is measured instead (MAGPIE_ORF_SOURCE).

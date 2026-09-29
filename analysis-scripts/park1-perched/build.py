@@ -26,23 +26,23 @@ Usage: python3 build.py [-j 12]           (refuses to run once perched/key_burst
        python3 build.py --test 4 --out DIR  (first N bursts of the sample into DIR, no key, no assignment)"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, os, secrets, sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np, pandas as pd
 from PIL import Image, ImageDraw, ImageFont
-sys.path.insert(0, f'{R52P.REPO}/analysis-scripts/park1')
-sys.path.insert(0, R52P.REPO)
+sys.path.insert(0, f'{PATHS.REPO}/analysis-scripts/park1')
+sys.path.insert(0, PATHS.REPO)
 from core import af_bird                     # noqa: E402  (read_cr3 only)
 from field import tjdec            # noqa: E402
 import blind as BL                 # noqa: E402  (box(), clampbox(), RAW, W, H)
 from load import load, P           # noqa: E402
 
-SP = f'{R52P.RAWS}/park1-work/'
+SP = f'{PATHS.RAWS}/park1-work/'
 HERE = SP + 'perched/'
 OUT = SP + 'park_blind2/'
 STAGE1 = SP + 'park_blind/'
-SPECIES = f'{R52P.REPO}/analysis-scripts/park1/phaseA2/species.csv'
+SPECIES = f'{PATHS.REPO}/analysis-scripts/park1/phaseA2/species.csv'
 K = 5
 PUBLIC_SEED = 20260925
 W, H = BL.W, BL.H

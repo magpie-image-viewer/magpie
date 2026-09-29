@@ -5,11 +5,11 @@ AF box drawn, label = frame, file, fd2, offset in DOF from the burst median. 8 b
 Output park/h3/extremes_<k>.jpg and extremes_list.csv. Usage: python3 h3_extremes.py"""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import os, sys
 import numpy as np, pandas as pd
 from PIL import Image, ImageDraw, ImageFont
-sys.path.insert(0, R52P.REPO)
+sys.path.insert(0, PATHS.REPO)
 from core import af_bird                     # noqa: E402
 from field import tjdec            # noqa: E402
 from load import P                 # noqa: E402

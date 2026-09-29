@@ -12,14 +12,14 @@ Raws are read-only. Nothing in this project renames, moves or writes a raw file.
 
 | What | Where | Tracked in git |
 |---|---|---|
-| Screen-test raws (CR3 or JPG), one folder per batch, batches 3–15 | First external SSD: `$R52_DATA/batchN/` | no |
-| **New raws from 2026-09-25 on** (screen-test batches and field cards), one folder per batch or shoot | Second external SSD: `$R52_BATCHES/<batch or shoot>/` | no |
-| Field shoot 2026-09-25, 16:29–17:01 (3,714 CR3, many against the sky; TS −2 / 0 / +2, A/D 2, ISO 250–12800, RF70-200 F2.8 + 2×) | First external SSD: `$R52_DATA/field0925/100EOSR5/` | no |
+| Screen-test raws (CR3 or JPG), one folder per batch, batches 3–15 | First external SSD: `$MAGPIE_DATA/batchN/` | no |
+| **New raws from 2026-09-25 on** (screen-test batches and field cards), one folder per batch or shoot | Second external SSD: `$MAGPIE_BATCHES/<batch or shoot>/` | no |
+| Field shoot 2026-09-25, 16:29–17:01 (3,714 CR3, many against the sky; TS −2 / 0 / +2, A/D 2, ISO 250–12800, RF70-200 F2.8 + 2×) | First external SSD: `$MAGPIE_DATA/field0925/100EOSR5/` | no |
 | Decoded tables per batch (`bird_frames.csv`, `bird_summary.txt`, `bird_timeline.png`, `bird_cache.json`, `run.log`) | Main checkout: `cr3/<batch>/` (ignored by git) | no |
 | Strip-fix re-decode for batches 7 and 10–13 | `cr3/<batch>/bird_edgefix_*` | no |
 | Lens-distance tables made by the field tool for batches 10–15 | `analysis-scripts/field/val/<batch>/frames.csv` in the main checkout (ignored by git; `core/lens_fd.py` regenerates the lens columns) | no |
-| Park field session (7,389 CR3) | `$R52_RAWS/park1/{100EOSR5,101EOSR5}/` | no |
-| Park working scripts and blind material | `$R52_RAWS/park1-work/`; blind keys in `$R52_RAWS/park1-blindkey/` | copies of the scripts only (`analysis-scripts/park1-work/`) |
+| Park field session (7,389 CR3) | `$MAGPIE_RAWS/park1/{100EOSR5,101EOSR5}/` | no |
+| Park working scripts and blind material | `$MAGPIE_RAWS/park1-work/`; blind keys in `$MAGPIE_RAWS/park1-blindkey/` | copies of the scripts only (`analysis-scripts/park1-work/`) |
 | Real-life keepers (Drive archive, 2–16 Sep) | `field/gdrive0924/` | no |
 
 `/home` is nearly full. Keep bulk raws and anything large, such as venvs and scratch decodes, on the SSDs: new raws on the second SSD; venvs, models and caches on the first.
@@ -168,7 +168,7 @@ The early batches have two numbering schemes: the `cr3/` folder names used here 
 | `cr3/batch14` | `?test=dart`, 2 sessions, 18 blocks of 5 | A/D −2 (44) vs +2 (45) | 5,653 | 89 analysed | 887 / 892 mm, −37.5° | `../../notes/AF-BATCH14-ANALYSIS.md` §3 |
 | `cr3/batch15` | `bird-sim.html`, twigs, second bird; slow and medium alternating; **M JPEG** | TS −2 (40) vs +2 (44), A/D 0 | 2,484 | 84 (80 after 4 warm-up) | 808 / 812 mm, −36.6° | `../../notes/AF-BATCH15-ANALYSIS.md` §2 |
 | `field/gdrive0924` | Real-life keepers | – | 541 | – | – | `../../notes/AF-FINDINGS.md` |
-| `$R52_RAWS/park1` | One park session, RF100-500 ± 1.4× | TS −2 vs +2 (A/D +2), plus A/D 0 runs | 7,389 | 294 bursts | 3–190 m | `../../notes/FIELD-PARK1-ANALYSIS.md` §0–§2 |
+| `$MAGPIE_RAWS/park1` | One park session, RF100-500 ± 1.4× | TS −2 vs +2 (A/D +2), plus A/D 0 runs | 7,389 | 294 bursts | 3–190 m | `../../notes/FIELD-PARK1-ANALYSIS.md` §0–§2 |
 
 Notes:
 - Batches 8 and 9 are not mentioned in any report.

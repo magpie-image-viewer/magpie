@@ -7,11 +7,11 @@ Uses the batch-13 validator's loader and metric code (scratchpad/val13/met.py) u
 - block = page rep // 5, pathRep = (block // 2) * 5 + page rep % 5 (bird-sim2.html at shooting time)."""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import sys, collections, numpy as np
-sys.path.insert(0, f'{R52P.SCRATCH}/val13')
+sys.path.insert(0, f'{PATHS.SCRATCH}/val13')
 from met import load, takeoffs, ct, f, A, prep, vel, lagfit, metrics
-SP = f'{R52P.SCRATCH}/opus14'
+SP = f'{PATHS.SCRATCH}/opus14'
 MERGE = {'47': '45'}
 QC_BAD = {'11'}
 

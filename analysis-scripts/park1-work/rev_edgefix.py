@@ -1,8 +1,8 @@
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import pandas as pd, numpy as np, sys
-R=f'{R52P.REPO}/'
+R=f'{PATHS.REPO}/'
 def load(b):
     df=pd.read_csv(R+f'cr3/{b}/bird_edgefix_frames.csv',low_memory=False)
     df=df[(df.status=='ok')&(df.code_fmt==5)].copy()

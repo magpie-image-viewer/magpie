@@ -24,10 +24,10 @@ from pathlib import Path
 from . import paths
 
 # variables the settings write (first entry of each spec's env), and the ones af_field.det_open sets for a mode
-_MODE_ENV = ('R52_NCNN_FP16',)
-ENV_MANAGED = ('R52_DET_BACKEND', 'R52_SUBJECT_MODEL', 'R52_ORT_PROVIDERS', 'R52_ORT_THREADS') + _MODE_ENV
-ENV0 = {k: os.environ.get(k) for k in ENV_MANAGED + ('R52_NANO_BACKBONE', 'R52_NANO_HEAD', 'R52_DET_MODE',
-                                                       'R52_BOX_BACKEND', 'R52_DETECTOR', 'R52_SUBJECT')}
+_MODE_ENV = ('MAGPIE_NCNN_FP16',)
+ENV_MANAGED = ('MAGPIE_DET_BACKEND', 'MAGPIE_SUBJECT_MODEL', 'MAGPIE_ORT_PROVIDERS', 'MAGPIE_ORT_THREADS') + _MODE_ENV
+ENV0 = {k: os.environ.get(k) for k in ENV_MANAGED + ('MAGPIE_NANO_BACKBONE', 'MAGPIE_NANO_HEAD', 'MAGPIE_DET_MODE',
+                                                       'MAGPIE_BOX_BACKEND', 'MAGPIE_DETECTOR', 'MAGPIE_SUBJECT')}
 
 AUTO = 'auto'
 # id, label, saved setting, environment variable, where it is kept, group, default, help
@@ -35,28 +35,28 @@ SPECS = (
     ('tracker', 'Burst tracker', 'K', None, 'browser', 'models', '',
      'Which tracker T uses to follow a subject through its burst. Automatic: the Detector Tracker with the neural '
      'networks on, else the Template Tracker (a box only, no subject mask). Kept in this browser'),
-    ('det_mode', 'Detector mode', 'det_mode', 'R52_DET_MODE', 'server', 'models', 'fast',
+    ('det_mode', 'Detector mode', 'det_mode', 'MAGPIE_DET_MODE', 'server', 'models', 'fast',
      'Fast: ncnn fp16 on the GPU, else the INT8 model on the CPU. Exact: fp32. '
      'The next subject selection (T) uses it; a subject already selected keeps its result. Saved in the viewer config'),
-    ('det_backend', 'Detector backend', 'det_backend', 'R52_DET_BACKEND', 'server', 'models', AUTO,
+    ('det_backend', 'Detector backend', 'det_backend', 'MAGPIE_DET_BACKEND', 'server', 'models', AUTO,
      'What runs the detector: Automatic (ncnn on a Vulkan GPU when the ncnn package and the model’s ncnn files are '
      'there, else onnxruntime), ncnn, or onnxruntime. The next subject selection (T) opens it. Saved in the viewer config'),
-    ('det_model', 'Detector model', 'det_model', 'R52_SUBJECT_MODEL', 'server', 'models', AUTO,
+    ('det_model', 'Detector model', 'det_model', 'MAGPIE_SUBJECT_MODEL', 'server', 'models', AUTO,
      'The YOLO model file in the models folder. Automatic: yolo11m-seg (INT8 on the CPU in Fast mode). Another model '
      'gives the subject masks their own version: a subject selected before is found again with it, never mixed '
      'with the results of the old one. Models without “seg” give boxes only. Saved in the viewer config'),
-    ('ort_provider', 'onnxruntime provider', 'ort_provider', 'R52_ORT_PROVIDERS', 'server', 'models', AUTO,
+    ('ort_provider', 'onnxruntime provider', 'ort_provider', 'MAGPIE_ORT_PROVIDERS', 'server', 'models', AUTO,
      'The onnxruntime execution provider of the detector when it does not run on ncnn. Automatic: the best one '
      'installed. A speed choice: stored results stay valid. The next subject selection (T) opens it. Saved in the viewer config'),
-    ('ort_threads', 'onnxruntime threads', 'ort_threads', 'R52_ORT_THREADS', 'server', 'models', AUTO,
+    ('ort_threads', 'onnxruntime threads', 'ort_threads', 'MAGPIE_ORT_THREADS', 'server', 'models', AUTO,
      'Threads per onnxruntime session of the detector. Automatic: onnxruntime’s choice. A speed '
      'choice: stored results stay valid. The next subject selection (T) opens it. Saved in the viewer config'),
-    ('box_backend', 'Box backend', 'box_backend', 'R52_BOX_BACKEND', 'server', 'models', AUTO,
+    ('box_backend', 'Box backend', 'box_backend', 'MAGPIE_BOX_BACKEND', 'server', 'models', AUTO,
      'How the AF-box features are computed: Automatic (C++ library when it loads, else python, else numpy), C++, '
      'python (compiled kernels) or numpy. python and numpy share their rows; switching to or from C++ analyses the '
      'stored frames of every analysed folder again in the background (folders being analysed must finish first). '
      'Saved in the viewer config'),
-    ('nano_variant', 'NanoTrack model', 'nano_variant', 'R52_NANO_BACKBONE', 'server', 'exp', AUTO,
+    ('nano_variant', 'NanoTrack model', 'nano_variant', 'MAGPIE_NANO_BACKBONE', 'server', 'exp', AUTO,
      'The NanoTrack backbone and head pair of the Nano Tracker. Used when T runs with the Nano Tracker. Saved in the viewer config'),
 )
 SPEC = {s[0]: s for s in SPECS}
@@ -69,7 +69,7 @@ ORT_THREADS = ('1', '2', '4', '8')
 def env_forced(sid):
     """the environment variable that forces selection sid (as 'NAME=value'), or ''. Set at the start of the viewer."""
     s = SPEC[sid]
-    names = {'nano_variant': ('R52_NANO_BACKBONE', 'R52_NANO_HEAD'), 'det_model': ('R52_SUBJECT_MODEL',)}.get(sid, (s[ENV],))
+    names = {'nano_variant': ('MAGPIE_NANO_BACKBONE', 'MAGPIE_NANO_HEAD'), 'det_model': ('MAGPIE_SUBJECT_MODEL',)}.get(sid, (s[ENV],))
     for n in names:
         if n and ENV0.get(n):
             return f'{n}={ENV0[n]}'
@@ -91,7 +91,7 @@ def apply_env(cfg):
 
 
 def nano_apply(cfg):
-    """select the NanoTrack pair saved in cfg (unless R52_NANO_BACKBONE / R52_NANO_HEAD are set)"""
+    """select the NanoTrack pair saved in cfg (unless MAGPIE_NANO_BACKBONE / MAGPIE_NANO_HEAD are set)"""
     if env_forced('nano_variant'):
         return
     from . import nanotrack
@@ -231,8 +231,8 @@ def _opts_box_backend(ctx):
     except Exception:
         pass
     return [_o(AUTO, _auto({'cpp': 'C++', 'python': 'python', 'numpy': 'numpy'}.get(now, now))),
-            _o('cpp', 'C++ (r52-sharplib)', cpp_ok, 'the C++ library is not available: ' + str(sl.get('reason') or 'not found')),
-            _o('python', 'python (r52fb kernels)', fb.get('available'), 'r52fb is not available: ' + str(fb.get('reason') or 'not built')),
+            _o('cpp', 'C++ (sharplib)', cpp_ok, 'the C++ library is not available: ' + str(sl.get('reason') or 'not found')),
+            _o('python', 'python (boxkern kernels)', fb.get('available'), 'boxkern is not available: ' + str(fb.get('reason') or 'not built')),
             _o('numpy', 'numpy')]
 
 

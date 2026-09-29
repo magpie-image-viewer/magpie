@@ -14,8 +14,8 @@ The RAW noise gate of the merged model (`field/rawgate.py`) decides per frame wh
 - Ratio: exp(median over the frames of ln `fa_sn` − (0.7733 + 0.3821 ln(ISO/1600))). The reference curve is an ordinary least-squares fit of ln `fa_sn` against ln ISO over the whole park1 shoot (6,137 single-box frames, ISO 1600 or higher, Fine Detail, sharpness 4, NR Off). The intercept is shifted so the shoot's median residual is 0, so park1 gives a ratio of 1 and the threshold 2.3 by construction. The labelled set (merged_v2, 854 frames in 47 bursts, 850 of them from park1) comes from this shoot.
 - Threshold: 2.3 × clamp(ratio, 0.4, 1.0).
 - An entry needs at least 8 measured frames (`ok`); with fewer it is `failed`, the static rules apply with the reason in `raw_why`, and the next folder tries again. An `ok` entry is never changed, so the thresholds of cached rows stay valid. Deleting the file forces a new calibration.
-- The file is `<state-dir>/gate_calib.json` for the viewer and `<out>/gate_calib.json` for `af_field.py`; `R52_GATE_CALIB` names another file, and `0` or `off` turns the calibration off.
-- It runs only when the folder has frames to analyse, and only with the `cpp` box backend (the measurement uses r52-sharplib). Without the library the static rules apply. No RAW decode is involved, so r52-crxfast is not needed.
+- The file is `<state-dir>/gate_calib.json` for the viewer and `<out>/gate_calib.json` for `af_field.py`; `MAGPIE_GATE_CALIB` names another file, and `0` or `off` turns the calibration off.
+- It runs only when the folder has frames to analyse, and only with the `cpp` box backend (the measurement uses sharplib). Without the library the static rules apply. No RAW decode is involved, so crxfast is not needed.
 - The ISO floor of 1600 stays: the merged model has no soft frames below ISO 1600 in nominal ISO, which it also takes as an input. The floor is a limit of the model's support, not a noise level.
 
 ### Why the ratio is capped at 1
@@ -103,4 +103,4 @@ Port 8083, detector off, 80 symbolic links (40 Faithful, 40 Fine Detail frames o
 
 - Rate a few hundred frames of another setting (Faithful or Standard) or another body, and check the auto threshold against a sweep.
 - For other bodies, a transfer that also uses the RAW noise (κ with a better tone model, or a per-body a(ISO)).
-- Run the calibration with the numpy backend too, so it does not need r52-sharplib.
+- Run the calibration with the numpy backend too, so it does not need sharplib.

@@ -1,9 +1,9 @@
 # Draw the validator's blind re-rating sample (rule in DECLARATION.md). Prints counts only.
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import csv, shutil, os, numpy as np
-W=f'{R52P.RAWS}/park1-work'
+W=f'{PATHS.RAWS}/park1-work'
 ki=list(csv.DictReader(open(f'{W}/perched/key_images.csv')))
 kp=list(csv.DictReader(open(f'{W}/perched/key_passB.csv')))
 N=sorted([(r['id'],r['image']) for r in ki if r['box_state']=='none'])

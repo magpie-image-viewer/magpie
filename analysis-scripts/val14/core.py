@@ -1,9 +1,9 @@
 """Independent batch-14 loader (validator 14). pandas, own session/block reconstruction."""
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import pandas as pd, numpy as np
-CSV=f'{R52P.REPO}/cr3/{{}}/bird_frames.csv'
+CSV=f'{PATHS.REPO}/cr3/{{}}/bird_frames.csv'
 NUM=['t_ms','rep','af_overlap','z_head_mm','z_box_mm','z_focus_mm','focus_err_mm','dof_mm','focus_u','fd_lo','fd_hi',
      'AFAccelDecelTracking','eye_x','eye_y','bird_in','af_frozen','screen_turn','hover']
 def raw(b='batch14'):

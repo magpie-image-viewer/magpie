@@ -25,8 +25,8 @@ The lower-level calls:
       coordinates (the full sensor, margins included).
 
 Backends, first available:
-  crxfast  the windowed CR3 decoder of the r52-crxfast checkout, through ctypes (the library is found by
-           field/paths.py crxfast_candidates(): R52_CRXFAST, else ../r52-crxfast/build). It decodes only the
+  crxfast  the windowed CR3 decoder of the crxfast checkout, through ctypes (the library is found by
+           field/paths.py crxfast_candidates(): MAGPIE_CANON_CRXFAST, else ../crxfast/build). It decodes only the
            sensor rows down to the bottom of the window, on several threads, with the same pixels as LibRaw
            (median 12 ms to open a frame and 35 ms to decode an AF box region on a Zen 5 with 8 threads); the
            open files of the last few frames are kept.
@@ -69,7 +69,7 @@ class _CrxFail(Exception):
     """crxfast cannot read this file; rawpy may"""
 
 
-# ---- the crxfast library (r52-crxfast, include/crxfast.h) ----
+# ---- the crxfast library (crxfast, include/crxfast.h) ----
 
 class _CrxInfo(C.Structure):
     """crxfast_info of crxfast.h: the field order and types must match"""
@@ -101,7 +101,7 @@ def _crxfast():
         _crx['tried'] = True
         cands = paths.crxfast_candidates()
         if not cands:
-            _crx['why'] = 'crxfast disabled (R52_CRXFAST=0)'
+            _crx['why'] = 'crxfast disabled (MAGPIE_CANON_CRXFAST=0)'
             return None
         errs = []
         for p in cands:
@@ -116,7 +116,7 @@ def _crxfast():
                 errs.append(f'{p}: {e}')
                 continue
             if abi != CRX_ABI or size != C.sizeof(_CrxInfo):
-                errs.append(f'{p}: ABI {abi} (info size {size}), this viewer needs ABI {CRX_ABI}; rebuild r52-crxfast')
+                errs.append(f'{p}: ABI {abi} (info size {size}), this viewer needs ABI {CRX_ABI}; rebuild crxfast')
                 continue
             lib.crxfast_open.restype = C.c_void_p
             lib.crxfast_open.argtypes = [C.c_char_p]
@@ -129,7 +129,7 @@ def _crxfast():
             _crx.update(lib=lib, path=str(p))
             return lib
         _crx['why'] = '; '.join(errs) if errs else \
-            'crxfast library not found (' + ', '.join(map(str, cands)) + '; build r52-crxfast or set R52_CRXFAST)'
+            'crxfast library not found (' + ', '.join(map(str, cands)) + '; build crxfast or set MAGPIE_CANON_CRXFAST)'
         return None
 
 
@@ -144,7 +144,7 @@ def available():
         return True, (f'{lib.crxfast_version().decode()} ({lib.crxfast_isa().decode()}, {THREADS} threads)'
                       f' from {_crx["path"]}')
     if rawpy is None:
-        return False, f'the RAW decode needs the r52-crxfast library or the rawpy package (pip install rawpy); {_crx["why"]}'
+        return False, f'the RAW decode needs the crxfast library or the rawpy package (pip install rawpy); {_crx["why"]}'
     return True, (f'rawpy {rawpy.__version__} (LibRaw {".".join(map(str, rawpy.libraw_version))}); {_crx["why"]}')
 
 
@@ -216,7 +216,7 @@ class _RawpyFrame:
 
     def __init__(self, path):
         if rawpy is None:
-            raise Unavailable('the RAW decode needs the r52-crxfast library or the rawpy package (pip install rawpy)')
+            raise Unavailable('the RAW decode needs the crxfast library or the rawpy package (pip install rawpy)')
         try:
             with rawpy.imread(path) as r:
                 s = r.sizes

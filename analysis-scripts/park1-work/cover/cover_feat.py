@@ -15,15 +15,15 @@ opposite-sign gradient partner 2-9 px along the normal = thin line (grass, twig,
 """
 import os as _os, sys as _sys
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
-import _r52paths as R52P  # path roots from R52_* environment variables
+import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import os, sys
 import numpy as np, pandas as pd
 from concurrent.futures import ProcessPoolExecutor
-sys.path.insert(0, R52P.REPO)
+sys.path.insert(0, PATHS.REPO)
 from core import af_bird
 from field import tjdec, sharp, focus_abs as F
 
-RAW = f'{R52P.RAWS}/park1'
+RAW = f'{PATHS.RAWS}/park1'
 HERE = os.path.dirname(os.path.abspath(__file__))
 SF, SC = 2.0, 4.0
 SHARP_SB, SOFT_SB = 2.0, 3.5
@@ -141,9 +141,9 @@ def job(r):
 
 
 def main():
-    d = pd.read_csv(f'{R52P.RAWS}/park1-work/anchor/focus_abs_rated.csv')
+    d = pd.read_csv(f'{PATHS.RAWS}/park1-work/anchor/focus_abs_rated.csv')
     # plus burst 6464-6484 (unrated, known story)
-    fa = pd.read_csv(f'{R52P.RAWS}/park1-work/focus_abs/park1_focus_abs.csv')
+    fa = pd.read_csv(f'{PATHS.RAWS}/park1-work/focus_abs/park1_focus_abs.csv')
     b = fa[(fa.dir == '100EOSR5') & fa.file.between('R52_6464.CR3', 'R52_6484.CR3')].copy()
     bb = b.af_boxes.str.split(',', expand=True).astype(float)
     b['bx0'], b['by0'], b['bx1'], b['by1'] = bb[0], bb[1], bb[2], bb[3]

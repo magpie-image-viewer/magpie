@@ -259,7 +259,7 @@ None in this batch (hold_mode = 0 in all 5,100 stills, no type 16, TS 0 througho
 
 ```
 cd <repo>
-python3 af_bird.py $R52_DATA/batch13 --out cr3/batch13/bird > cr3/batch13/run.log 2>&1
+python3 af_bird.py $MAGPIE_DATA/batch13 --out cr3/batch13/bird > cr3/batch13/run.log 2>&1
 python3 af_sim2.py cr3/batch13/bird_frames.csv
 cd <scratch>/opus13
 python3 inv.py batch13        # inventory, section 2
