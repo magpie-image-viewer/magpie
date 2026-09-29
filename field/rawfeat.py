@@ -18,7 +18,7 @@ measured on the optical-black columns of the same rows and a(ISO) comes from NOI
 The window is the AF box plus MARGIN sensor px, corners rounded to even. The optical-black strip covers the
 sensor columns of the frame's measured dark strip (ob_measure / measure_frame: from column 8 up to 8 columns before the first lit
 column, or ob_cols(left_margin) when the measurement fails) on the window's rows plus OB_ROW_PAD rows above and below. The strip
-and the black level are measured on the pixels of 256 middle rows of the frame, not taken from the file's tags. These are the definitions
+and the black level are measured on the pixels of the first rows below the top margin (biased rows dropped), not taken from the file's tags. These are the definitions
 the model was fitted with (noisefree study, crop_dump.cpp + features.py + build_features.py); the numbers
 match that code to float tolerance.
 
@@ -48,12 +48,19 @@ OB_GUARD = 8                    # columns kept between the strip and the first l
 OB_SCAN_PAST = 8                # ob_measure needs the columns up to left margin + this many
 OB_REF = (64, 40)               # ob_measure reference level: the columns from margin - 64 up to margin - 40
 OB_BLACK_MIN_W = 32             # the black level needs at least this many columns of one dark level
-# measure_frame reads OB_BAND_ROWS rows from the middle of the sensor: the black level drifts down the frame (the R5 Mark II's
-# first 300 rows sit 1 to 5 DN above the rest, its 64-row bands scatter 2 to 3 DN), and measured on 71 frames of 9 bodies
-# the black of 256 middle rows is within 0.4 DN rms (1.2 at most) of the mean of the whole frame's rows, that of the 256
-# top rows within 1.9 (4.8). A decode of these rows costs 16 ms with crxfast (4 ms for the top rows).
-OB_BAND_ROWS = 256
+# The strip is measured on rows a read already decodes (measure_rows: the window's rows plus the ones above it, band_rows;
+# a decoder that reads a window decodes every row above it anyway), or by measure_frame on the rows right below the top
+# margin for a caller without a window: the black level of a body's first rows sits above the rest (the R5 Mark II's first 300
+# rows 1 to 5 DN, the R6's first 200 rows 1 DN, the R7's first row block hundreds of DN), so the rows until the block
+# means settle are dropped (settle_rows), and the band is extended by OB_BAND_LEAD rows at a time, adjacent to the rows
+# already read, until OB_BAND_ROWS settled rows are left or OB_BAND_MAX rows are read.
+OB_BAND_ROWS = 512
+OB_BAND_MAX = 1024
 OB_BAND_TOP = 16                # never nearer the top than this below the decoder's top margin
+OB_BAND_MIN = 128               # fewest settled rows a measurement may rest on
+OB_BAND_LEAD = 128              # rows read beyond OB_BAND_ROWS at first (room for the biased top rows), and per extension
+OB_BLOCK = 16                   # rows per block of the settling profile
+OB_SETTLE_K = 4.0               # a block has settled within this many standard errors of the band's later median
 OB_STEP_MIN = 6.0               # smallest column-mean step (DN) that counts as leaving the dark level
 EDGES = (0.0, 0.025, 0.05, 0.075, 0.1, 0.125, 0.15, 0.175, 0.2, 0.225, 0.25)   # radial bins, cycles per px
 REF = (2, 3)                    # bins inside 0.05-0.10
@@ -281,27 +288,39 @@ def ob_measure(m, x0, y0, ph, left_margin, tag=None):
                 why='')
 
 
-def measure_frame(read, path, lm, tm, raw_h, ph, tag):
-    """(ob, black, note, extra) of a frame from the pixels of its left margin (ob_measure).
+def settle_rows(m, cols):
+    """number of leading rows of m (a multiple of OB_BLOCK) to leave out before the black level is taken.
 
-    read(sx0, sy0, sx1, sy1) gives the mosaic window; lm, tm: the decoder's left and top margin; ph: 2 x 2 colour
-    index; tag: the decoder's black level in colour order R, G, B, G2. ob: (x0, x1) of the read-noise strip or None;
-    black: the 4 levels in the same colour order as tag; note: '' or why the tags stand in (also logged);
-    extra: edge, tag_dev, black_cols for info()."""
-    tagged = np.asarray(tag, np.float32)
-    ptag = (tagged[0], tagged[1], tagged[3], tagged[2])          # R, G1, G2, B
-    x1 = (int(lm) + OB_SCAN_PAST + 1) & ~1
-    y0 = max(int(tm) + OB_BAND_TOP, (int(raw_h) - OB_BAND_ROWS) // 2) & ~1     # the middle rows: see OB_BAND_ROWS
-    y1 = min(int(raw_h), y0 + OB_BAND_ROWS) & ~1
-    if int(lm) <= 0 or y1 - y0 < 4:
-        res = dict(cols=None, black=None, edge=None, tag_dev=None, black_cols=None, kind='unmeasurable',
-                   why='the file has no left margin to measure')
+    cols: (x0, x1) of the black-level columns in m. The mean of every OB_BLOCK-row block over those columns is
+    compared with the median of the later half of the blocks: the rows before the first two consecutive blocks within
+    OB_SETTLE_K standard errors (the standard error of a block mean from the pixel scatter) are the biased top rows."""
+    z = np.asarray(m[:, cols[0]:cols[1]], np.float64)
+    nb = z.shape[0] // OB_BLOCK
+    if nb < 4:
+        return 0
+    z = z[:nb * OB_BLOCK]
+    bm = z.reshape(nb, OB_BLOCK, -1).mean((1, 2))
+    se = float((z - z.mean(1, keepdims=True)).std()) / np.sqrt(OB_BLOCK * z.shape[1])
+    ok = np.abs(bm - np.median(bm[nb // 2:])) <= OB_SETTLE_K * se
+    for i in range(nb - 1):
+        if ok[i] and ok[i + 1]:
+            return i * OB_BLOCK
+    return 0
+
+
+def _band(m, y0, ph, lm, ptag):
+    """(ob_measure result, rows to leave out at the top) of the mosaic rows m from sensor row y0 (column 0 onward)"""
+    res = ob_measure(m, 0, y0, ph, lm, ptag)
+    skip = settle_rows(m, res['black_cols']) if res['black'] is not None else 0
+    if skip and m.shape[0] - skip >= OB_BAND_MIN:
+        res = ob_measure(m[skip:], 0, y0 + skip, ph, lm, ptag)
     else:
-        try:
-            res = ob_measure(read(0, y0, x1, y1), 0, y0, ph, lm, ptag)
-        except Exception as e:      # a decoder failure on the margin rows: the tags stand in
-            res = dict(cols=None, black=None, edge=None, tag_dev=None, black_cols=None, kind='unmeasurable',
-                       why=f'the margin could not be read ({type(e).__name__}: {e})')
+        skip = 0
+    return res, skip
+
+
+def _digest(res, skip, tagged, lm, path):
+    """(ob, black, note, extra) from an ob_measure result; the tags stand in, with a logged reason, when it failed"""
     note = ''
     if res['black'] is None:
         note = res['why']
@@ -314,7 +333,70 @@ def measure_frame(read, path, lm, tm, raw_h, ph, tag):
         ob, note = res['cols'], res['why']                      # a strip too narrow for the noise: no RAW features
         if note:
             log.warning('%s: %s', os.path.basename(path), note)
-    return ob, black, note, dict(edge=res['edge'], tag_dev=res['tag_dev'], black_cols=res['black_cols'])
+    return ob, black, note, dict(edge=res['edge'], tag_dev=res['tag_dev'], black_cols=res['black_cols'],
+                                 skip_rows=skip if res['black'] is not None else None)
+
+
+def measure_rows(m, y0, path, lm, ph, tag):
+    """(ob, black, note, extra) of a frame from mosaic rows m already read: sensor rows from y0 (even), columns from 0 up
+    to at least lm + OB_SCAN_PAST. The caller's own read covers them (rows of the analysis window plus rows above it
+    up to OB_BAND_ROWS + OB_BAND_LEAD), so the measurement costs no decode. tag, ob, black, note, extra as measure_frame."""
+    tagged = np.asarray(tag, np.float32)
+    ptag = (tagged[0], tagged[1], tagged[3], tagged[2])
+    if int(lm) <= 0:
+        res, skip = dict(cols=None, black=None, edge=None, tag_dev=None, black_cols=None, kind='unmeasurable',
+                         why='the file has no left margin to measure'), 0
+    else:
+        try:
+            res, skip = _band(m, y0, ph, lm, ptag)
+        except Exception as e:
+            res, skip = dict(cols=None, black=None, edge=None, tag_dev=None, black_cols=None, kind='unmeasurable',
+                             why=f'the margin could not be measured ({type(e).__name__}: {e})'), 0
+    return _digest(res, skip, tagged, lm, path)
+
+
+def band_rows(oy0, oy1, tm, raw_h):
+    """(y0, y1): the rows one read must cover so that measure_rows finds OB_BAND_ROWS settled rows next to the rows
+    oy0..oy1 that the read needs anyway: extended upward (rows above are decoded by any window read below them, at
+    the price of copying them), and downward only when the top of the sensor stops it. Even rows."""
+    need = OB_BAND_ROWS + OB_BAND_LEAD
+    ymin = (int(tm) + OB_BAND_TOP + 1) & ~1
+    y0 = max(ymin, min(oy0, oy1 - need)) & ~1
+    y1 = max(oy1, min(y0 + need, int(raw_h))) & ~1
+    return y0, y1
+
+
+def measure_frame(read, path, lm, tm, raw_h, ph, tag):
+    """(ob, black, note, extra) of a frame from the first rows below its top margin (the cheapest rows to decode).
+
+    read(sx0, sy0, sx1, sy1) gives the mosaic window; lm, tm: the decoder's left and top margin; ph: 2 x 2 colour
+    index; tag: the decoder's black level in colour order R, G, B, G2. ob: (x0, x1) of the read-noise strip or None;
+    black: the 4 levels in the same colour order as tag; note: '' or why the tags stand in (also logged);
+    extra: edge, tag_dev, black_cols, skip_rows for info()."""
+    tagged = np.asarray(tag, np.float32)
+    ptag = (tagged[0], tagged[1], tagged[3], tagged[2])          # R, G1, G2, B
+    x1 = (int(lm) + OB_SCAN_PAST + 1) & ~1
+    y0 = (int(tm) + OB_BAND_TOP) & ~1
+    yend = min(int(raw_h) & ~1, y0 + OB_BAND_MAX)
+    skip = 0
+    if int(lm) <= 0 or yend - y0 < 4:
+        res = dict(cols=None, black=None, edge=None, tag_dev=None, black_cols=None, kind='unmeasurable',
+                   why='the file has no left margin to measure')
+    else:
+        try:
+            m, y = None, y0
+            while True:
+                nxt = min(y + (OB_BAND_ROWS + OB_BAND_LEAD if m is None else OB_BAND_LEAD), yend)
+                chunk = read(0, y, x1, nxt)
+                m = chunk if m is None else np.vstack([m, chunk])
+                y = nxt
+                res, skip = _band(m, y0, ph, lm, ptag)
+                if m.shape[0] - skip >= OB_BAND_ROWS or y >= yend:
+                    break
+        except Exception as e:      # a decoder failure on the margin rows: the tags stand in
+            res = dict(cols=None, black=None, edge=None, tag_dev=None, black_cols=None, kind='unmeasurable',
+                       why=f'the margin could not be read ({type(e).__name__}: {e})')
+    return _digest(res, skip, tagged, lm, path)
 
 
 def box_window(box, crop_left, crop_top, raw_w, raw_h):

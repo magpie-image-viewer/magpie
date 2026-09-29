@@ -18,7 +18,7 @@ noise model read it on the same scale while the detail, and the grain, come from
 The lower-level calls:
   info(path) -> dict: iso; black (4 floats, per CFA plane R, G1, G2, B, where G1 is the green of the red rows);
       white; ph (2 x 2 colour index 0 R, 1 G, 2 B of the sensor pixel (x, y) at ph[y % 2, x % 2]); crop (left, top,
-      width, height of the JPEG's area on the sensor); ob (x0, x1: columns of the left dark strip, measured by rawfeat.measure_frame on the pixels of 256 middle rows,
+      width, height of the JPEG's area on the sensor); ob (x0, x1: columns of the left dark strip, measured by rawfeat.measure_frame on the first rows below the top margin,
       or None when the strip is narrower than rawfeat.OB_MIN_W); ob_note (why the measurement fell back to the tags, '' when it
       succeeded); ob_extra (edge: first lit column; tag_dev: measured minus tag black; black_cols: columns the black comes from);
       wb (camera white balance R, G, B, green = 1); rgb_cam (3 x 3, white-balanced camera RGB -> linear sRGB);
@@ -36,7 +36,8 @@ Backends, first available:
            crxfast) and keeps the last frame, so the box and subject views of one frame decode it once. Also used
            for a file crxfast cannot read.
 The pixels and the white balance, colour matrix, crop and white level are the same from both. The black level in info()
-comes from the measured dark strip with both backends (rawfeat.measure_frame), so the two agree; the tag black
+comes from the measured dark strip with both backends, so the two agree (rawfeat.measure_frame, lazily on the first info() or
+luma(); rawgate.features instead calls info(measure=False) and rawfeat.measure_rows on its own read, at no extra decode); the tag black
 (crxfast: Canon ChannelBlackLevel; LibRaw: the mean of its optical-black strip) is only the fallback, with a logged reason.
 Before that change the tags differed: On 765 R5 II frames the two agree on 701
 and differ by 1 DN in one or two channels on 64 (8 %); there grey() differs by at most 1 grey level on at most
@@ -182,6 +183,21 @@ def _meta(backend, iso, black, white, ph, crop, left_margin, wb, cam_xyz, size, 
                 rgb_cam=_rgb_cam(np.asarray(cam_xyz, np.float64)[:3]), size=tuple(int(v) for v in size))
 
 
+def _measure(f):
+    """measure the dark strip and the black level of frame f once (rawfeat.measure_frame, on the rows below the top
+    margin) and put them into f.meta; callers that have their own read of the margin rows use rawfeat.measure_rows"""
+    with _lock_measure:
+        if not f.measured:
+            ob, black, note, extra = _measure_ob(f.window, f.path, f.lm, f.tm, f.raw_h, f.meta['ph'], f.tag)
+            f.meta.update(ob=ob, black=np.asarray(black, np.float32), ob_note=note,
+                          ob_extra=dict(extra, tag_black=list(f.tag), margins=(f.tm, f.lm)))
+            f.measured = True
+    return f.meta
+
+
+_lock_measure = threading.RLock()
+
+
 class _CrxFrame:
     """an open crxfast handle and its metadata; the handle closes when the last user lets go of the frame"""
 
@@ -200,12 +216,12 @@ class _CrxFrame:
             raise Unavailable('the RAW has no sensor crop for the JPEG (not an R5 II CR3?)')
         self.dec = threading.Lock()
         ph = np.array(_CRX_PH[i.cfa_layout], np.int8)
-        ob, black, note, extra = _measure_ob(self.window, path, i.left_margin, i.top_margin, i.raw_height, ph,
-                                             list(i.canon_black))
-        self.meta = _meta('crxfast', i.iso, black, i.maximum, ph,
+        self.path, self.lm, self.tm, self.raw_h, self.tag = path, i.left_margin, i.top_margin, i.raw_height, list(i.canon_black)
+        self.meta = _meta('crxfast', i.iso, self.tag, i.maximum, ph,
                           (i.cleft, i.ctop, i.cwidth, i.cheight), i.left_margin, list(i.cam_mul),
-                          [list(r) for r in i.cam_xyz], (i.raw_width, i.raw_height), ob, note,
-                          dict(extra, tag_black=list(i.canon_black)))
+                          [list(r) for r in i.cam_xyz], (i.raw_width, i.raw_height), None, 'not measured yet',
+                          dict(tag_black=self.tag, margins=(self.tm, self.lm)))
+        self.measured = False
 
     def window(self, sx0, sy0, sx1, sy1):
         ex0, ey0, ex1, ey1 = sx0 & ~1, sy0 & ~1, (sx1 + 1) & ~1, (sy1 + 1) & ~1     # the decoder wants even edges
@@ -253,10 +269,11 @@ class _RawpyFrame:
                     if desc[pat[y, x]] in 'RGB' else -1
         if sorted(ph.ravel().tolist()) != [0, 1, 1, 2]:
             raise Unavailable(f'unexpected colour filter pattern {desc} {pat.tolist()}')
-        ob, blk, note, extra = _measure_ob(self.window, path, s.left_margin, s.top_margin, s.raw_height, ph, black)
-        self.meta = _meta('rawpy', iso, blk, white, ph,
+        self.path, self.lm, self.tm, self.raw_h, self.tag = path, s.left_margin, s.top_margin, s.raw_height, black.tolist()
+        self.meta = _meta('rawpy', iso, black, white, ph,
                           (s.crop_left_margin, s.crop_top_margin, s.crop_width, s.crop_height), s.left_margin, wb,
-                          cam_xyz, (s.raw_width, s.raw_height), ob, note, dict(extra, tag_black=black.tolist()))
+                          cam_xyz, (s.raw_width, s.raw_height), None, 'not measured yet', dict(tag_black=self.tag, margins=(self.tm, self.lm)))
+        self.measured = False
 
     def window(self, sx0, sy0, sx1, sy1):
         return self.raw[sy0:sy1, sx0:sx1]
@@ -296,9 +313,12 @@ def _frame(path, no_crx=False):
         return f
 
 
-def info(path):
-    """the frame's metadata (see the module docstring)"""
-    m = _frame(path).meta
+def info(path, measure=True):
+    """the frame's metadata (see the module docstring). measure=False leaves the dark strip unmeasured (ob None, ob_note
+    'not measured yet', black the decoder's tag): for a caller that reads the margin rows itself and measures them
+    with rawfeat.measure_rows, which costs no extra decode."""
+    f = _frame(path)
+    m = _measure(f) if measure else f.meta
     b = m['black']
     return dict(iso=m['iso'], black=(float(b[0]), float(b[1]), float(b[3]), float(b[2])), white=m['white'],
                 ph=m['ph'].copy(), crop=m['crop'], ob=m['ob'], ob_note=m['ob_note'], ob_extra=dict(m['ob_extra']), wb=m['wb'].copy(), rgb_cam=m['rgb_cam'].copy(),
@@ -360,7 +380,7 @@ def _demosaic(m, cfa):
 
 def luma(path, R):
     """linear luma (float32, about 0..1) of the RAW over the JPEG-pixel region R = (x0, y0, x1, y1)"""
-    m0 = _frame(path).meta
+    m0 = _measure(_frame(path))
     cl, ct, cw, chh = m0['crop']
     x0, y0, x1, y1 = R
     if not (0 <= x0 < x1 <= cw and 0 <= y0 < y1 <= chh):
@@ -370,7 +390,7 @@ def luma(path, R):
     if sx0 < 0 or sy0 < 0 or sx1 > W or sy1 > H:
         raise Unavailable('the region reaches the edge of the sensor data')
     f, win = _window(path, sx0, sy0, sx1, sy1)
-    meta = f.meta                                  # the backend that decoded the window
+    meta = _measure(f)                             # the backend that decoded the window
     ys, xs = np.arange(sy0, sy1) % 2, np.arange(sx0, sx1) % 2
     cfa = meta['ph'][ys[:, None], xs[None, :]]
     m = win.astype(np.float32)
