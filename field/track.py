@@ -73,7 +73,7 @@ MIN_SIDE = 32               # smallest seed box side, full-res px (4 px at the 1
 AHEAD = 4                   # frames read and grey-decoded ahead of the tracker on worker threads (0: none)
 VEL_UNKNOWN_COAST = 1       # no motion estimate yet (first step after the seed or a re-acquisition): a detector search that
                             # finds nothing is repeated with the region and gate of this many more coasted frames
-VERSION = 't7'   # t7: Seed Merge, and the detector gate widened while the velocity is unknown; t6: the subject network's mask and Subject Score (af_viewer.track_subject)
+VERSION = 't8'   # t8: Box Ellipse, the tracked box's ellipse stands in for a missing detector mask in the Subject Score, and the 'best' Subject variant with refitted coefficients; t7: Seed Merge, and the detector gate widened while the velocity is unknown; t6: the subject network's mask and Subject Score (af_viewer.track_subject)
 TRACKERS = ('combined', 'classic', 'crawl', 'nano')
 
 _lib = None

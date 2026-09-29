@@ -2368,20 +2368,26 @@ def track_subject(jpg, W, H, box, iso, cls=None):
     """the subject inside a tracked box, measured as the Subject mode does: the network's mask on a tight crop
     around box (subject.segment_box), the Subject-mode features on it (frame.subject_sources) and their
     Subject Score (cppmodel.classify_subject) -> dict(src, p, band, mask, sbox, conf). src: 'mask' (a mask was
-    found and gave a band), 'box' (no network, no detection in the box, or a detection without a mask: the
-    frame keeps the box measurement, p and band None). cls: the selected subject's COCO class (None: unknown),
-    passed to subject.segment_box; the reply carries the class of the detection used"""
-    if not subject.available():
-        return dict(src='box')
-    with SEG_LOCK:
-        seg = subject.segment_box(jpg, box, W, H, cls)
+    found and gave a band), 'ellipse' (Box Ellipse: no network, no detection in the box or a detection without a
+    mask, so the ellipse inscribed in the box (subject.box_ellipse) stands in for the mask and gave a band),
+    'box' (the ellipse gave no band either, or the mask's band is not a Subject band: the frame keeps the box
+    measurement, p and band None). A detector mask is kept whenever one exists. cls: the selected subject's COCO
+    class (None: unknown), passed to subject.segment_box; the reply carries the class of the detection used"""
+    seg = None
+    if subject.available():
+        with SEG_LOCK:
+            seg = subject.segment_box(jpg, box, W, H, cls)
+    src = 'mask'
     if seg is None or seg.get('mask') is None:
-        return dict(src='box')
+        seg, src = subject.box_ellipse(box, W, H), 'ellipse'
+        if seg is None:
+            return dict(src='box')
     cols = frame.subject_sources(jpg, box, seg, W, H, iso)
     p, band = cppmodel.classify_subject(cols, 'yolo')
+    keep = dict(mask=cols['masks']['yolo'], sbox=list(seg['box']), conf=seg['conf'], cls=seg.get('cls'))
     if band not in SUBJ_BANDS:
-        return dict(src='box', why=band, mask=cols['masks']['yolo'], sbox=list(seg['box']), conf=seg['conf'], cls=seg.get('cls'))
-    return dict(src='mask', p=p, band=band, mask=cols['masks']['yolo'], sbox=list(seg['box']), conf=seg['conf'], cls=seg.get('cls'))
+        return dict(src='box', why=band, **keep)
+    return dict(src=src, p=p, band=band, **keep)
 
 
 def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, res=None, merge=False):
@@ -2447,10 +2453,10 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
             ov = ix / a if a > 0 else None
         m = m or {}
         sj = m.get('subj') or {}
-        onmask = sj.get('src') == 'mask'
+        onmask = sj.get('src') in ('mask', 'ellipse')
         rows.append(dict(file=n, box=r['box'], how=r['how'], ncc=r.get('ncc'), nano=r.get('nano'), conf=r.get('conf'),
                          p=sj['p'] if onmask else m.get('p'), band=sj['band'] if onmask else m.get('band'),
-                         src='mask' if onmask else 'box', box_p=m.get('p'), box_band=m.get('band'),
+                         src=sj['src'] if onmask else 'box', box_p=m.get('p'), box_band=m.get('band'),
                          subj_mask=sj.get('mask'), subj_box=sj.get('sbox'), subj_conf=sj.get('conf'), subj_cls=sj.get('cls'),
                          lib_p=m.get('lib_p'), lib_band=m.get('lib_band'),
                          model=m.get('model'), error=m.get('error'), af_box=af, af_p=fr.get('mg_p'),
@@ -2710,7 +2716,7 @@ class H(BaseHTTPRequestHandler):
         """GET /api/subject?p=FILE[&mode=box]: the selected subject in the frame (the burst's applied track, tracked.json):
         sources.yolo = {box, conf, outline, src, p, band}: the subject's box in image pixels, the mask network's
         confidence, its mask outline (segments [x0, y0, x1, y1] in image pixels along the packed mask's cell
-        edges; [] when the network gave no mask), src ('mask' or 'box'), and the frame's P(sharp) and band from
+        edges; the ellipse of a Box Ellipse subject), src ('mask', 'ellipse' or 'box'), and the frame's P(sharp) and band from
         the selection. sources is {} when the burst has no selection or the subject is out of this frame"""
         p = STORE.allowed(q.get('p'))
         if not p:
@@ -3254,7 +3260,8 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, libview.render_layer(res, q['l']), 'image/png', 'private, max-age=3600')
         out = libview.info(res, q.get('blind') == '1')
         if sel:
-            out['merged'], out['merged_why'] = None, 'the selected subject has its own Subject Score'
+            out['merged'], out['merged_why'] = None, ('the selected subject has its own Subject Score' if sj.get('src') != 'ellipse' else
+                                                  'the selected subject has its own Subject Score (Box Ellipse: no detector mask, the ellipse in its tracked box)')
             out['selected'] = dict(p=sel[0], band=sel[1], rank=sel[2], n=sel[3], src=sj.get('src'),
                                    tracker=sov.get('tracker'), seed_file=sov.get('seed_file'), box=sel[5])
         elif not out.get('blind'):
