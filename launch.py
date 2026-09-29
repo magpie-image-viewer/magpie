@@ -15,7 +15,10 @@ Each run goes through these steps. Every step can be repeated at no cost: done w
      compiler (for the compiled parts), and prints the install command for this system when one
      is missing.
   3. Compiled kernels. It builds field/native (libfocuskern, libboxkern) with cmake. The build runs
-     incrementally, so an up-to-date build costs about a second.
+     incrementally, so an up-to-date build costs about a second. When the build folder's CMake cache
+     was made for another path (the project folder was renamed or moved), the launcher cleans that
+     build folder first, and does the same once if configuring fails with that error. --clean-build
+     forces the clean for both build folders (step 4 too); only a folder with a CMakeCache.txt is removed.
   4. C++ sharpness library. It builds sharplib (libsharp) in MAGPIE_SHARPLIB, or in the sibling
      checkout ../sharplib. With --get-sharplib it clones that checkout first when missing.
   5. Subject detector. It checks for the model files in the models folder (MAGPIE_MODELS, else
@@ -83,6 +86,7 @@ def run(cmd, cwd=None, env=None, quiet=False):
         return subprocess.call([str(c) for c in cmd], cwd=cwd, env=env)
     p = subprocess.run([str(c) for c in cmd], cwd=cwd, env=env, stdout=subprocess.PIPE,
                        stderr=subprocess.STDOUT, text=True, errors='replace')
+    run.out = p.stdout  # output of the last quiet run
     if p.returncode:
         say(p.stdout[-4000:])
     return p.returncode
@@ -260,10 +264,63 @@ def ensure_packages(py, args):
 
 # ---- steps 3 and 4: the compiled parts ----
 
-def cmake_build(src, build, defs, what):
-    """configure and build src into build (Release); -> True when both steps succeed"""
+def _same_path(a, b):
+    return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
+
+
+def cache_paths(build):
+    """-> (CMAKE_HOME_DIRECTORY, CMAKE_CACHEFILE_DIR) from build/CMakeCache.txt, or None when it is missing or has neither"""
+    try:
+        text = (Path(build) / 'CMakeCache.txt').read_text(errors='replace')
+    except OSError:
+        return None
+    vals = {}
+    for line in text.splitlines():
+        for k in ('CMAKE_HOME_DIRECTORY', 'CMAKE_CACHEFILE_DIR'):
+            if line.startswith(k + ':'):
+                vals[k] = line.split('=', 1)[1].strip()
+    if not vals:
+        return None
+    return vals.get('CMAKE_HOME_DIRECTORY'), vals.get('CMAKE_CACHEFILE_DIR')
+
+
+def stale_cache(src, build):
+    """-> the old path when build/CMakeCache.txt was made for another source or build folder (the project moved), else None"""
+    paths = cache_paths(build)
+    if paths is None:
+        return None
+    for old, now in zip(paths, (src, build)):
+        if old and not _same_path(old, now):
+            return old
+    return None
+
+
+def clean_build_dir(build):
+    """remove a CMake build folder; only one that holds a CMakeCache.txt. -> True when removed"""
+    if cache_paths(build) is None:
+        note(f'{build}: no CMake cache, nothing to clean')
+        return False
+    shutil.rmtree(build, ignore_errors=True)
+    return True
+
+
+def cmake_build(src, build, defs, what, clean=False):
+    """configure and build src into build (Release); -> True when both steps succeed.
+    A build folder made for another path (folder renamed or moved) is cleaned first; clean forces it."""
+    old = stale_cache(src, build)
+    if old:
+        note(f'{what}: the CMake cache in {build} was made for {old}, so the build folder is cleaned')
+        clean_build_dir(build)
+    elif clean:
+        note(f'{what}: cleaning {build} (--clean-build)')
+        clean_build_dir(build)
     cfg = ['cmake', '-S', src, '-B', build, '-DCMAKE_BUILD_TYPE=Release'] + [f'-D{d}' for d in defs]
-    if run(cfg, quiet=True) != 0:
+    rc = run(cfg, quiet=True)
+    if rc != 0 and any(m in getattr(run, 'out', '') for m in ('is different than the directory', 'does not match the source')):
+        note(f'{what}: the CMake cache does not fit this folder, so the build folder is cleaned once and configured again')
+        clean_build_dir(build)
+        rc = run(cfg, quiet=True)
+    if rc != 0:
         note(f'cmake could not configure {what}')
         return False
     if run(['cmake', '--build', build, '--config', 'Release', '-j', str(os.cpu_count() or 2)], quiet=True) != 0:
@@ -301,7 +358,8 @@ def build_all(args, tools):
     else:
         defs = ['FOCUSKERN_NATIVE=OFF'] if args.portable else ['FOCUSKERN_NATIVE=ON']
         note('field/native (libfocuskern, libboxkern)' + (', portable' if args.portable else ', tuned for this CPU'))
-        if not cmake_build(REPO / 'field' / 'native', REPO / 'field' / 'native' / 'build', defs, 'field/native'):
+        if not cmake_build(REPO / 'field' / 'native', REPO / 'field' / 'native' / 'build', defs, 'field/native',
+                       args.clean_build):
             problems.append('field/native did not build: the box backend falls back to numpy')
 
     sl, why = sharplib_checkout()
@@ -317,7 +375,7 @@ def build_all(args, tools):
         note(f'sharplib: no checkout at {sl}. Clone it with --get-sharplib, or set MAGPIE_SHARPLIB to a checkout.')
         return problems
     note(f'sharplib at {sl} ({why})')
-    if not cmake_build(sl, sl / 'build', ['SHARP_BUILD_TESTS=OFF'], 'sharplib'):
+    if not cmake_build(sl, sl / 'build', ['SHARP_BUILD_TESTS=OFF'], 'sharplib', args.clean_build):
         problems.append('sharplib did not build: the box backend uses the Python kernels instead of libsharp')
     return problems
 
@@ -587,6 +645,8 @@ def main():
     ap.add_argument('--check-only', action='store_true', help='set up and print the summary, do not start the viewer')
     ap.add_argument('--no-install', action='store_true', help='do not create a virtual environment or install packages')
     ap.add_argument('--no-build', action='store_true', help='do not build the compiled parts')
+    ap.add_argument('--clean-build', action='store_true',
+                    help='delete the CMake build folders (only ones with a CMakeCache.txt) before building')
     ap.add_argument('--portable', action='store_true',
                     help='build field/native without -march=native, for a copy that runs on other CPUs')
     ap.add_argument('--get-sharplib', action='store_true', help=f'clone {SHARPLIB_URL} when the checkout is missing')

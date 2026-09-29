@@ -32,7 +32,7 @@ Then open `http://127.0.0.1:8052/` in a browser. Ctrl-C stops the viewer.
 Each run goes through these steps. A step that is already done costs next to nothing, so run the same command every time:
 1. **Python environment.** It uses `MAGPIE_PY` when set, else the first existing virtual environment of `$MAGPIE_DATA/_venv_gpu`, `$MAGPIE_DATA/_venv_det`, `$MAGPIE_DATA/_venv_viewer` and `<repo>/.venv`. With none of them it creates `$MAGPIE_DATA/_venv_viewer` (when `MAGPIE_DATA` is set) or `<repo>/.venv`, and installs `requirements-viewer.txt`, rawpy, onnxruntime and ncnn into it. It never installs into a Python outside a virtual environment.
 2. **System tools.** It checks libjpeg-turbo (required, section 3), exiftool (recommended, section 2), cmake and a C/C++ compiler, and prints the install command for your system when one is missing.
-3. **Compiled kernels.** It builds `field/native` (`libfocuskern`, `libboxkern`; section 6a) with cmake.
+3. **Compiled kernels.** It builds `field/native` (`libfocuskern`, `libboxkern`; section 6a) with cmake. When the build folder's CMake cache was made for another path (the project folder was renamed or moved), it cleans that build folder first.
 4. **C++ sharpness library.** It builds `sharplib` (section 6b) from `MAGPIE_SHARPLIB` or the sibling checkout `../sharplib`. `--get-sharplib` clones that checkout first when it is missing.
 5. **Subject detector.** It looks for the model files (section 6) and opens a session the way the viewer does. When no model is found, it asks whether to get one; `--get-models` gets it without asking. Getting the models downloads the YOLO11 weights and exports the ONNX and ncnn files. The export tools (ultralytics and CPU torch, about 1–2 GB) go into their own environment, `$MAGPIE_DATA/_venv_yolo_export` or `<repo>/.venv-yolo-export`, so the viewer's environment stays small. The launcher keeps that environment for later exports.
 6. It prints which backend the viewer will use for each part, and what to do to get a faster one.
@@ -41,6 +41,7 @@ Each run goes through these steps. A step that is already done costs next to not
 **Options**
 - `--check-only` runs the setup and prints the summary without starting the viewer.
 - `--no-install` and `--no-build` skip the package install and the builds.
+- `--clean-build` deletes the CMake build folders of `field/native` and `sharplib` before building. Only a folder that holds a `CMakeCache.txt` is removed.
 - `--portable` builds `field/native` without `-march=native`, for a copy that runs on other CPUs.
 - `--get-sharplib` clones `sharplib` when the checkout is missing.
 - `--get-models` gets the detector models and the NanoTrack models without asking (step 5). `--export-models` is an older name for it.
