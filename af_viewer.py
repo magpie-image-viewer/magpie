@@ -470,36 +470,29 @@ class BlurScale:
         return None
 
     def pitch(self, path, fr):
+        """-> (pixel pitch in um of the opened image, source text); NaN when the file carries no sensor size:
+        the row's sensor diagonal (Olympus maker note, or the EXIF focal-plane resolution of a Canon file), else the
+        same tags read from the file, over the image diagonal. No table by camera model"""
         if path in self.pitches:
             return self.pitches[path]
-        w = fr.get('img_w') or 0
-        head = None
-        if orf.is_orf(path):                # sensor diagonal of the maker note, scaled to the developed image
-            try:
-                diag = fr.get('sensor_diag')
-                diag = float(diag) if diag is not None and diag == diag else float(orf.read(path).get('FocalPlaneDiagonal') or 0)
-                h = fr.get('img_h') or 0
-                if diag > 0 and w and h:
-                    v = (optics.pitch_from_diag(diag, w, h), f'sensor diagonal {diag:g} mm (Olympus maker note) over {w} x {h} px')
-                    self.pitches[path] = v
-                    return v
-            except Exception:
-                pass
+        w, h = fr.get('img_w') or 0, fr.get('img_h') or 0
+        diag = optics.sensor(fr)[0]
+        head = jpg = None
         try:
-            if path.lower().endswith('.cr3'):
+            if diag is None and orf.is_orf(path):
+                diag = float(orf.read(path).get('FocalPlaneDiagonal') or 0) or None
+            elif diag is None and path.lower().endswith('.cr3'):
                 head = read_head(path)
-            else:
-                ex = Image.open(path).getexif().get_ifd(0x8769)
-                if ex.get(0xa20e):
-                    mm = {2: 25.4, 3: 10.0, 4: 1.0}.get(ex.get(0xa210, 2))
-                    exw = ex.get(0xa002) or w
-                    if mm and w:
-                        v = (1000 * mm / float(ex[0xa20e]) * exw / w, 'EXIF focal-plane resolution')
-                        self.pitches[path] = v
-                        return v
+            elif diag is None:
+                with open(path, 'rb') as f:
+                    jpg = f.read()
+            if diag is None:
+                diag = optics.sensor_diag_of(head, jpg, w, h)
         except Exception:
-            head = None
-        v = blurscale.pitch_from_head(head, w or 8192, fr.get('Model'))
+            diag = None
+        pitch = optics.pitch_from_diag(diag, w, h) if diag else math.nan
+        v = (pitch, f'sensor diagonal {diag:.3f} mm from the file tags over {w} x {h} px') if math.isfinite(pitch) \
+            else (math.nan, 'unknown (no sensor size in the file)')
         self.pitches[path] = v
         return v
 
@@ -602,13 +595,13 @@ class BlurScale:
             ref = dict(ref, file=None, path=None)   # rating blind: do not name a frame by its band
         return dict(scale=blurscale.SCALE_V, limits=list(lim), grades=grades, size=size,
                     categories=[dict(key=k, name=n) for k, n in blurscale.CATEGORIES],
-                    pitch_um=round(pitch, 4), pitch_src=psrc,
+                    pitch_um=num(pitch), pitch_src=psrc,
                     optics=dict(fl=num(op['fl']), fnum=num(op['fnum']), fd_m=num(op['fd_mm'] / 1000), fd_src=op['fd_src'],
                                 airy_px=num(op['airy_px']), diffraction=op['diffraction'], sharp_eff=num(op['eff_px'][0]),
                                 miss=[[num(a), num(b)] for a, b in op['miss']] if op['miss'] else None, reason=op['reason'],
-                                mag=None if op['mag'] != op['mag'] else round(op['mag'], 4), mag_src=op['mag_src'],
-                                n_eff=num(op['n_eff']), sensor_diag_mm=round(sd, 3), sensor_src=ssrc, coc_mm=round(coc, 5),
-                                dof_mm=num(optics.dof_mm(op['fnum'], coc, op['mag'])) if op['mag'] == op['mag'] and op['mag'] > 0 else None),
+                                mag=None if op['mag'] is None else round(op['mag'], 4), mag_src=op['mag_src'],
+                                n_eff=num(op['n_eff']), sensor_diag_mm=None if sd is None else round(sd, 3), sensor_src=ssrc,
+                                coc_mm=None if coc is None else round(coc, 5), dof_mm=num(optics.dof_mm(op['fnum'], coc, op['mag']))),
                     ref=ref, source=cfg['source'], pattern=cfg['pattern'], noise=cfg['noise'],
                     patterns=[list(p) for p in blurscale.PATTERNS],
                     override=(lambda o: o and os.path.basename(o))(self.pin_for(cfg['override'], d, st.get('fmap') or {}, name)))
@@ -2759,12 +2752,13 @@ class H(BaseHTTPRequestHandler):
         if k is None:
             return None
         num = lambda v: None if v is None or not math.isfinite(v) else round(float(v), 4)
+        cnum = lambda v: 'inf' if v == math.inf else num(v)     # coverage inf (zero step) is not unknown (null)
         sh = sm['shots']
         st = sm['steps']
         ev = sm['evidence']
         return dict(k=k, n=len(sh), fd=num(sh[k]['fd']), s_obj=num(sh[k]['s_obj']), m=num(sh[k]['m']), dof=num(sh[k]['dof']),
-                    prev=None if k == 0 else {x: num(st[k - 1][x]) for x in ('step', 'coverage', 'gap')},
-                    next=None if k == len(st) else {x: num(st[k][x]) for x in ('step', 'coverage', 'gap')},
+                    prev=None if k == 0 else {x: cnum(st[k - 1][x]) for x in ('step', 'coverage', 'gap')},
+                    next=None if k == len(st) else {x: cnum(st[k][x]) for x in ('step', 'coverage', 'gap')},
                     here=[int(b == k) for b in ev['best']], sharp_shot=ev['sharp'][k], chunks=len(ev['best']),
                     covered=num(ev['covered']), depth=ev['best'],
                     fit={x: num(v) for x, v in sm['fit'].items()},
@@ -2810,9 +2804,10 @@ class H(BaseHTTPRequestHandler):
         ent, why = lensfloor.lookup(fr or r)
         if ent is None and lensfloor.calib_path() is not None and fr:
             ent, why = self._lens_floor(d, st, fr)
-        airy = lensfloor.airy_px(optics.n_eff(fr.get('fnum') or r.get('fnum'), optics.magnification(fr or r)['m']), pitch)
+        ne = optics.n_eff(fr.get('fnum') or r.get('fnum'), optics.magnification(fr or r)['m'])
+        airy = lensfloor.airy_px(ne, pitch) if ne is not None else math.nan     # no magnification: no diffraction floor
         out['floor'] = dict(key=lensfloor.key(fr or r), airy_px=jsonable(round(airy, 4)) if math.isfinite(airy) else None,
-                            pitch_um=round(pitch, 4), pitch_src=psrc)
+                            pitch_um=round(pitch, 4) if math.isfinite(pitch) else None, pitch_src=psrc)
         if ent is None:
             out['floor'].update(state='none', why=why)
             out['mm'], out['mm_why'] = None, why

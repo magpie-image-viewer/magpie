@@ -117,7 +117,7 @@ def meta_row(path, err):
     the error row plus body, lens, exposure, AF area and boxes (in AFImageWidth x AFImageHeight pixels, which
     is the full-size image size on every body checked), focus distance, 'note' (the reason for the page) and
     'meta_src' ('fast', 'exiftool', 'fast-partial' or '' when the metadata could not be read either)"""
-    from field import fastmeta, frame, meta
+    from field import fastmeta, frame, meta, optics
     row = dict(err)
     head = None
     try:
@@ -148,7 +148,7 @@ def meta_row(path, err):
                roll=e.get('RollAngle'), pitch=e.get('PitchAngle'),
                n_af=int(e.get('ValidAFPoints') or 0), fd_mm=None if math.isnan(fd) else fd, fd_src=fd_src,
                fd_lo=e.get('FocusDistanceLower'), fd_hi=e.get('FocusDistanceUpper'),
-               setting=meta.settings_key(e), servo=meta.servo_label(e))
+               setting=meta.settings_key(e), servo=meta.servo_label(e), sensor_diag=optics.sensor_diag_of(head))
     W, H = e.get('AFImageWidth'), e.get('AFImageHeight')
     try:
         boxes = meta.af_boxes(e) if W and H else []
@@ -345,7 +345,7 @@ def work(p):
 
 FRAME_KEYS = ('note', 'hdr', 'meta_src', 'time', 'af_mode', 'af_boxes', 'focus_pts', 'af_in_focus', 'n_af', 'img_w',
               'img_h', 'fl', 'fnum', 'exp_s', 'iso', 'expcomp', 'roll', 'pitch', 'fd_mm', 'fd_src', 'fd_lo', 'fd_hi', 'setting',
-              'servo') + META_KEYS
+              'servo', 'sensor_diag') + META_KEYS
 
 
 def error_frame(r):

@@ -223,21 +223,26 @@ def _content_change(d0, d1):
 
 def _dof_series(df, s, n, fl):
     """dof_mm per row: 2 N c (1 + m) / m^2 with the magnification m of field/optics.py and c scaled by the sensor
-    diagonal (0.03 mm at full frame). Adds the columns mag (NaN where unknown) and coc_mm. Rows without a
-    magnification (no focus distance, focus closer than 4 f and no lens spec) give NaN"""
+    diagonal (0.03 mm at full frame), both from the file's tags. Adds the columns mag, coc_mm and sensor_mm (NaN
+    where unknown). Rows without a magnification (no focal length or focus distance, focus closer than 4 f) or
+    without a sensor size in the file give NaN"""
     from . import optics
-    cols = {k: df[k].values if k in df else [None] * len(df) for k in ('Model', 'LensModel', 'sensor_diag')}
-    mag, coc, dof = [], [], []
+    nan = np.nan
+    sd = df['sensor_diag'].values if 'sensor_diag' in df else [None] * len(df)
+    mag, coc, dof, smm = [], [], [], []
     for i, (si, ni, fi) in enumerate(zip(np.asarray(s, float), np.asarray(n, float), np.asarray(fl, float))):
-        fr = dict(fl=fi, fd_mm=si, Model=cols['Model'][i], LensModel=cols['LensModel'][i], sensor_diag=cols['sensor_diag'][i])
+        fr = dict(fl=fi, fd_mm=si, sensor_diag=sd[i])
         m = optics.magnification(fr)['m']
-        c = optics.coc_of(fr)
-        mag.append(m)
-        coc.append(c)
-        dof.append(optics.dof_mm(ni, c, m) if np.isfinite(m) and m > 0 else np.nan)
+        d = optics.sensor(fr)[0]
+        c = optics.coc_mm(d)
+        d_mm = optics.dof_mm(ni, c, m)
+        mag.append(nan if m is None else m)
+        coc.append(nan if c is None else c)
+        smm.append(nan if d is None else d)
+        dof.append(nan if d_mm is None else d_mm)
     df['mag'] = mag
     df['coc_mm'] = coc
-    df['sensor_mm'] = [optics.sensor(dict(Model=a, sensor_diag=b))[0] for a, b in zip(cols['Model'], cols['sensor_diag'])]
+    df['sensor_mm'] = smm
     return dof
 
 

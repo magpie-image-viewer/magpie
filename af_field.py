@@ -48,7 +48,7 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from field import boxbackend, burst as B, report   # noqa: E402
 
-CACHE_V = 'f11'    # f4: frame rows carry the focus_abs features (fa_*); f5: + outline blur fa_ob, fa_obn;
+CACHE_V = 'f12'    # f4: frame rows carry the focus_abs features (fa_*); f5: + outline blur fa_ob, fa_obn;
                    # f6: + subject context (subj_box, fa_s_*, fa_z_*; NaN without the detector);
                    # f7: + bird boundary edge fit fa_s_bf25, fa_s_bfn (fa4);
                    # f8: focus_abs.noise_sigma leaves clipped 16 px blocks out (fa_sn and everything scaled by it);
@@ -56,6 +56,7 @@ CACHE_V = 'f11'    # f4: frame rows carry the focus_abs features (fa_*); f5: + o
                    #     GATE_V g1); Subject-mode occluder rejection off by default
                    # f10: the noise-gate threshold calibrated per camera setting (Noise Anchor, GATE_V g2)
                    # f11: the first pass has no subject stage (fa_s_*, fa_sm_* and the parts are gone from the rows)
+                   # f12: frame rows carry sensor_diag for Canon files too (EXIF focal-plane resolution); the optics tables are gone
 DROP = ('gdesc', 'bdesc', 'focus_pts', 'path', 'box_es_dirs')
 
 # box feature columns that burst.analyse reads and a frame without an AF box does not have: added (empty) only

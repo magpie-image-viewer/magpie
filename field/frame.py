@@ -22,7 +22,7 @@ Nothing screen-specific (markers, barcode, focus strip) is read.
 import os, re
 import numpy as np
 from PIL import Image, ImageDraw
-from field import cr3, focus_abs, meta, orf, sharp, subject, tjdec
+from field import cr3, focus_abs, meta, optics, orf, sharp, subject, tjdec
 
 DESC = 12            # box descriptor: DESC x DESC grey samples of the box area
 GDESC = (32, 22)     # whole-frame descriptor
@@ -62,6 +62,7 @@ def analyse(path, tile_dir=None):
         _ET = meta.ExifTool()
     name = os.path.basename(path)
     is_jpg = path.lower().endswith(('.jpg', '.jpeg'))
+    head = None
     if is_jpg:
         with open(path, 'rb') as f:
             jpg = f.read()
@@ -81,7 +82,7 @@ def analyse(path, tile_dir=None):
     row = dict(file=name, dir=os.path.basename(os.path.dirname(os.path.abspath(path))), path=os.path.abspath(path),
                time=e.get('SubSecDateTimeOriginal'), img_w=W, img_h=H, n_af=int(e.get('ValidAFPoints') or 0),
                fd_mm=fd, fd_src=fd_src, fd_lo=e.get('FocusDistanceLower'), fd_hi=e.get('FocusDistanceUpper'),
-               fl=e.get('FocalLength'), fnum=e.get('FNumber'), sensor_diag=e.get('FocalPlaneDiagonal'), exp_s=e.get('ExposureTime'), iso=e.get('ISO'),
+               fl=e.get('FocalLength'), fnum=e.get('FNumber'), sensor_diag=e.get('FocalPlaneDiagonal') or optics.sensor_diag_of(head, jpg if is_jpg else None, W, H), exp_s=e.get('ExposureTime'), iso=e.get('ISO'),
                expcomp=e.get('ExposureCompensation'),
                roll=e.get('RollAngle'), pitch=e.get('PitchAngle'), ev=e.get('MeasuredEV'),
                seq=e.get('SequenceNumber'), rawburst=e.get('RawBurstImageNum'),

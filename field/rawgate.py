@@ -17,7 +17,7 @@ rules: per camera model (EXIF Model), CAMERAS gives the score and its threshold:
             the noise the JPEG features have to read through, whatever ISO, exposure, subject brightness or
             in-camera noise reduction produced it.
   iso_eq    the ISO speed scaled to the photosite size of the reference body (REF_PITCH_UM, the R5 Mark II):
-            ISO x (REF_PITCH_UM / pitch)^2, pitch = sensor width / JPEG width. Per-photosite shot noise at a
+            ISO x (REF_PITCH_UM / pitch)^2, pitch = sensor diagonal from the file's tags / JPEG diagonal (no tags: ISO unscaled). Per-photosite shot noise at a
             given exposure scales with 1 / pitch, so equal iso_eq means roughly equal RAW noise per photosite.
             This is the rule for cameras without their own entry (DEFAULT) and for rows without fa_sn.
 
@@ -75,12 +75,10 @@ def iso_eq(row):
     iso = _f(row.get('iso'))
     if not math.isfinite(iso):
         return math.nan
-    from field.blurscale import SENSOR_MM, SENSOR_DEFAULT_MM
     w = _f(row.get('img_w'))
-    mm = SENSOR_MM.get(str(row.get('Model') or ''), SENSOR_DEFAULT_MM)
-    pitch = 1000 * mm / w if math.isfinite(w) and w > 0 else REF_PITCH_UM
     diag, h = _f(row.get('sensor_diag')), _f(row.get('img_h'))
-    if diag > 0 and w > 0 and h > 0:                 # a maker-note sensor diagonal (Olympus) beats the table
+    pitch = REF_PITCH_UM                             # no sensor size in the file: no photosite scaling
+    if diag > 0 and w > 0 and h > 0:                 # the sensor diagonal of the file's tags, over the image diagonal
         pitch = 1000 * diag / math.hypot(w, h)
     return iso * (REF_PITCH_UM / pitch) ** 2
 

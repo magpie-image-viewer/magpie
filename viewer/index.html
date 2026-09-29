@@ -693,6 +693,8 @@ const store = {
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fin = v => typeof v === 'number' && isFinite(v);
 const fmt = (v, d = 0, u = '') => fin(v) ? v.toFixed(d) + u : '–';
+// why a frame has no depth of field or magnification: the thin lens needs the focus distance >= 4 x the focal length
+const unkOptics = fr => { const s = fin(fr.fd_img) ? fr.fd_img : fr.fd_mm; return fin(s) && fin(fr.fl) && s < 4 * fr.fl ? 'unknown (closer than thin-lens limit)' : 'unknown'; };
 const url = (kind, f) => `/api/${kind}?p=${encodeURIComponent(S.dir + '/' + f)}`;
 const scoresOn = () => S.showScores;
 function shutter(s) { return !fin(s) ? '–' : s >= 0.3 ? s.toFixed(1) + ' s' : '1/' + Math.round(1 / s) + ' s'; }
@@ -1851,7 +1853,7 @@ function renderInfo(fr) {
     ['AF', servoText(fr)],
     ['Area / subject', `${esc(fr.AFAreaMode ?? '–')} · ${esc(fr.SubjectToDetect ?? '')}`],
     ['Box', `${kindLabel(fr)}${fin(fr.box_size_img) ? ' · ' + fmt(100 * fr.box_size_img, 1) + ' % wide' : ''}${fr.frozen === 1 ? ' · <b>frozen</b>' : ''}${fr.jump === 1 ? ' · jump' : ''}`],
-    ['Focus distance', fin(fr.fd_img) ? fmt(fr.fd_img / 1000, 2, ' m') + ` · DOF ${fmt(fr.dof_mm, fr.dof_mm < 10 ? 2 : 0, ' mm')}` : undefined],
+    ['Focus distance', fin(fr.fd_img) ? fmt(fr.fd_img / 1000, 2, ' m') + ` · DOF ${fin(fr.dof_mm) ? fmt(fr.dof_mm, fr.dof_mm < 10 ? 2 : 0, ' mm') : unkOptics(fr)}` : undefined],
     ['Exposure', `${shutter(fr.exp_s)} · f/${fmt(fr.fnum, 1)} · ISO ${fr.iso ?? '–'} · ${fmt(fr.fl, 0, ' mm')}`],
     ['Burst', b ? `${b.burst}: frame ${fr.i + 1}/${b.n} · ${fmt(fr.t_ms, 0, ' ms')}` : undefined],
     ['Time', esc((fr.time || '').slice(0, 22))],
@@ -2183,8 +2185,8 @@ function afPanel(fr) {
     sect('fd', 'Focus distance', kv([
       ['At exposure (lag-corrected)', fin(fr.fd_img) ? fmt(fr.fd_img / 1000, 3, ' m') : '–'],
       ['Tag / bracket', `${fin(fr.fd_mm) ? fmt(fr.fd_mm / 1000, 3, ' m') : '–'} · ${fmt(fr.fd_lo, 2)}–${fmt(fr.fd_hi, 2)} m (${esc(fr.fd_src)})`],
-      ['Depth of field', fmt(fr.dof_mm, fr.dof_mm < 10 ? 2 : 0, ' mm') + (fin(fr.coc_mm) ? ` (CoC ${fmt(fr.coc_mm * 1000, 1, ' µm')})` : '')],
-      ['Magnification', fin(fr.mag) ? `1:${fmt(1 / fr.mag, fr.mag > 0.1 ? 2 : 0)} · f/${fmt(fr.fnum, 1)} acts as f/${fmt(fr.fnum * (1 + fr.mag), 1)}` : undefined],
+      ['Depth of field', (fin(fr.dof_mm) ? fmt(fr.dof_mm, fr.dof_mm < 10 ? 2 : 0, ' mm') : unkOptics(fr)) + (fin(fr.coc_mm) ? ` (CoC ${fmt(fr.coc_mm * 1000, 1, ' µm')})` : '')],
+      ['Magnification', fin(fr.mag) ? `1:${fmt(1 / fr.mag, fr.mag > 0.1 ? 2 : 0)} · f/${fmt(fr.fnum, 1)} acts as f/${fmt(fr.fnum * (1 + fr.mag), 1)}` : unkOptics(fr)],
       ['Sensor / pitch', fin(fr.sensor_mm) && fin(fr.img_w) && fin(fr.img_h) ? `${fmt(fr.sensor_mm, 1, ' mm')} diagonal · ${fmt(1000 * fr.sensor_mm / Math.hypot(fr.img_w, fr.img_h), 2, ' µm')} pitch` : undefined],
       ['Focus speed', fin(fr.fd_vel) ? fmt(fr.fd_vel / 1000, 2, ' m/s') : undefined],
       ['Direction reversal', fr.fd_rev === 1 ? '<b>yes</b>' : 'no'],
@@ -3034,8 +3036,8 @@ function fmHud(fr) {
   const f = FM.d.features || {}, n = v => v === null || v === undefined ? '–' : (+v).toFixed(2);
   const sk = FM.d.stack;
   if (sk && !sk.error) {
-    const st = x => x ? `${(+x.step).toFixed(1)} mm (DOF per step ${x.coverage === null ? "inf" : (+x.coverage).toFixed(2)})` : '–';
-    return `  ·  Stack Map: shot ${sk.k + 1} of ${sk.n} (depth index d${sk.k}, ${(+sk.s_obj).toFixed(1)} mm object distance, m ${n(sk.m)}, DOF ${n(sk.dof)} mm)` +
+    const st = x => !x ? '–' : !fin(x.step) ? 'unknown (no magnification)' : `${x.step.toFixed(1)} mm` + (x.coverage === 'inf' ? ' (DOF per step inf)' : fin(x.coverage) ? ` (DOF per step ${x.coverage.toFixed(2)})` : ' (DOF unknown)');
+    return `  ·  Stack Map: shot ${sk.k + 1} of ${sk.n} (depth index d${sk.k}, ${fin(sk.s_obj) ? sk.s_obj.toFixed(1) + ' mm object distance, m ' + n(sk.m) + ', DOF ' + n(sk.dof) + ' mm' : 'object distance, m and DOF unknown'})` +
       `, step to next ${st(sk.next)}, to previous ${st(sk.prev)}, ${sk.sharp_shot} sharp chunks here, ${Math.round(100 * (sk.covered || 0))} % of the frame sharp somewhere in the stack`;
   }
   if (sk && sk.error) return `  ·  <span style="color:#f88">Stack Map: ${esc(sk.error)}</span>`;
@@ -3656,7 +3658,7 @@ function bsRender() {
   const dl = o.diffraction
     ? `<div class="bn dl">* Diffraction: the Airy disc at ${fn} is ${fmt(o.airy_px, 1)} px (${pit}), above the ${d.limits[0]} px Sharp limit. Sharp here means at the diffraction limit.</div>`
     : fin(o.airy_px) ? `<div class="bn">Diffraction: Airy disc ${fmt(o.airy_px, 1)} px at ${fn} (${pit}), below the Sharp limit.</div>` : '';
-  const opt = fin(o.mag) ? `<div class="bn">Optics: magnification 1:${fmt(1 / o.mag, o.mag > 0.1 ? 2 : 0)} (${esc(o.mag_src)}); sensor diagonal ${fmt(o.sensor_diag_mm, 1)} mm (${esc(o.sensor_src)}); circle of confusion ${fmt(1000 * o.coc_mm, 1)} µm${fin(o.dof_mm) ? `; depth of field ${fmt(o.dof_mm, o.dof_mm < 10 ? 2 : 0)} mm` : ''}.</div>` : '';
+  const opt = !fin(o.mag) ? `<div class="bn">Optics: magnification ${esc(o.mag_src)}; no diffraction floor or depth of field; sensor diagonal ${fin(o.sensor_diag_mm) ? fmt(o.sensor_diag_mm, 1) + ' mm' : 'unknown'}.</div>` : `<div class="bn">Optics: magnification 1:${fmt(1 / o.mag, o.mag > 0.1 ? 2 : 0)} (${esc(o.mag_src)}); sensor diagonal ${fin(o.sensor_diag_mm) ? fmt(o.sensor_diag_mm, 1) + ' mm' : 'unknown'} (${esc(o.sensor_src)}); circle of confusion ${fin(o.coc_mm) ? fmt(1000 * o.coc_mm, 1) + ' µm' : 'unknown'}${fin(o.dof_mm) ? `; depth of field ${fmt(o.dof_mm, o.dof_mm < 10 ? 2 : 0)} mm` : ''}.</div>`;
   const src = ref.kind === 'crop'
     ? `Reference: <b>${ref.file ? esc(ref.file) : 'a sharp frame of this shoot'}</b> (${esc(ref.why)}), ${ref.subject ? 'the selected subject' : 'the AF-box area'} at 100 %. It already carries the lens, diffraction and JPEG blur; each swatch adds a disc of the grade's middle size (Very soft: its lower limit).`
     : `Reference: pattern <b>${esc(ref.name)}</b> (${esc(ref.why)}), blurred by a disc of each grade's middle size (Very soft: its lower limit).`;

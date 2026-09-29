@@ -121,7 +121,7 @@ def measure(path, box):
     full-size JPEG of path; sigma NaN when it cannot be measured. box: (x0, y0, x1, y1) in image px"""
     try:
         import numpy as np
-        from field import blurscale, cr3, defocus, tjdec
+        from field import cr3, defocus, tjdec
         diag = None
         if str(path).lower().endswith('.cr3'):
             head, jpg = cr3.read_cr3(path)
@@ -132,11 +132,10 @@ def measure(path, box):
         else:
             head, jpg = None, open(path, 'rb').read()
         W, H, _ = tjdec.header(jpg)
-        if diag:
-            from field import optics
-            pitch = optics.pitch_from_diag(float(diag), W, H)
-        else:
-            pitch = blurscale.pitch_from_head(head, W)[0]
+        from field import optics
+        if not diag:                     # Canon: the EXIF focal-plane resolution of the CR3 header or the JPEG
+            diag = optics.sensor_diag_of(head, None if head else jpg, W, H)
+        pitch = optics.pitch_from_diag(float(diag), W, H) if diag else math.nan
         x0, y0, x1, y1 = (int(round(v)) for v in box)
         R = (max(0, x0 - MARGIN), max(0, y0 - MARGIN), min(W, x1 + MARGIN), min(H, y1 + MARGIN))
         if R[2] - R[0] < 32 or R[3] - R[1] < 32:

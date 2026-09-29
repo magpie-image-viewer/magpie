@@ -225,11 +225,10 @@ def mm_params(fr, floor_px, pitch_um):
         return None, 'no focus distance in the file'
     from . import optics
     mo = optics.magnification(dict(fr, fd_img=math.nan if src == 'fd_mm' else fr.get('fd_img')))
-    if not math.isfinite(mo['m']):
-        return None, 'focus distance too close to the focal length for the thin lens'
+    if mo['m'] is None:
+        return None, mo['src']
     if not (pitch_um and pitch_um > 0):
         return None, 'no pixel pitch'
-    # the thin lens sits at the object distance that belongs to the magnification (the focus-distance tag is
-    # measured from the focal plane); f is the effective focal length (shorter than nominal for a macro lens)
+    # the thin lens sits at the focus distance (the tag is measured from the focal plane); f is the nominal focal length
     return dict(f_mm=mo['f_eff'], n=n, s_mm=mo['s_obj'], pitch_mm=pitch_um / 1000.0, floor_px=floor_px, fd_src=src,
                 mag=mo['m'], mag_src=mo['src']), None

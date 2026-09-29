@@ -16,9 +16,8 @@ its lower limit.
 
 This module has no viewer state. It provides:
 
-  * optics: pixel pitch of the JPEG (from EXIF FocalPlaneXResolution, else the sensor width of the
-    body, else 36 mm), the diffraction floor (Airy disc diameter 2.44 * 0.55 um * N / pitch) and the
-    focus miss that gives each grade limit, from the thin-lens blur circle
+  * optics: the diffraction floor (Airy disc diameter 2.44 * 0.55 um * N / pitch, only where the pixel pitch
+    and the magnification are known from the file's tags, see field/optics.py) and the focus miss that gives each grade limit, from the thin-lens blur circle
         c = f^2 |delta| / (N (s - f) (s + delta))
     for an object at s + delta when the lens is focused at s;
   * swatches: a reference image (a crop at 100 % from a sharp frame of the shoot, or a procedural
@@ -27,7 +26,7 @@ This module has no viewer state. It provides:
 
 numpy and Pillow only (no scipy), so it runs on Windows and Linux alike.
 """
-import io, math, struct
+import io, math
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -41,8 +40,6 @@ GRADES = (('sharp', 'Sharp'), ('slight', 'Slight'), ('soft', 'Soft'), ('verysoft
 CATEGORIES = (('motion', 'Motion'), ('wrongpart', 'Wrong part in focus'), ('nosubject', 'No subject'))
 LABELS = tuple(k for k, _ in GRADES + CATEGORIES)
 LAMBDA_UM = 0.55                 # wavelength for the diffraction floor (green)
-SENSOR_MM = optics_mod.SENSOR_MM              # sensor width by EXIF Model (field/optics.py)
-SENSOR_DEFAULT_MM = optics_mod.SENSOR_DEFAULT_MM
 PAD = 16                         # margin around a swatch for the blur (covers discs up to about 28 px)
 PATTERNS = (('star', 'Siemens star'), ('text', 'Small print'), ('lines', 'Line pairs / fine checker'),
             ('texture', 'Natural texture'))
@@ -133,38 +130,9 @@ def grade_ranges(lim):
 
 
 # ---- optics ----
-def pitch_from_head(head, img_w, model=None):
-    """-> (pixel pitch of the img_w-wide image in um, source text). EXIF FocalPlaneXResolution of the
-    CR3 (CMT2 block) is relative to the Exif image width; a smaller JPEG has a larger pitch"""
-    if head:
-        try:
-            from . import fastmeta
-            _, bo, ex = fastmeta._tiff(head, b'CMT2')
-            if 0xa20e in ex:
-                n, d = struct.unpack_from(bo + 'II', ex[0xa20e][2], 0)
-                unit = struct.unpack_from(bo + 'H', ex[0xa210][2], 0)[0] if 0xa210 in ex else 2
-                mm = {2: 25.4, 3: 10.0, 4: 1.0}.get(unit)
-                exw = img_w
-                if 0xa002 in ex:
-                    t = ex[0xa002][0]
-                    exw = struct.unpack_from(bo + ('H' if t == 3 else 'I'), ex[0xa002][2], 0)[0]
-                if n and d and mm and img_w:
-                    return 1000 * mm * d / n * exw / img_w, 'EXIF focal-plane resolution'
-        except Exception:
-            pass
-    return pitch_from_model(img_w, model)
-
-
-def pitch_from_model(img_w, model=None):
-    w = SENSOR_MM.get(model or '')
-    if w and img_w:
-        return 1000 * w / img_w, f'{w:g} mm sensor width of the {model}'
-    return 1000 * SENSOR_DEFAULT_MM / (img_w or 8192), f'assumed {SENSOR_DEFAULT_MM:g} mm sensor width'
-
-
 def airy_px(fnum, pitch_um):
     """diameter of the Airy disc (first dark ring) in px"""
-    if not (fnum and pitch_um) or not math.isfinite(fnum):
+    if not (fnum and pitch_um) or not math.isfinite(fnum) or not math.isfinite(pitch_um):
         return math.nan
     return 2.44 * LAMBDA_UM * fnum / pitch_um
 
@@ -185,13 +153,14 @@ def optics(fr, lim, pitch_um):
     """the focus miss of each grade limit for frame row fr (fl, fnum, fd_img / fd_mm): a dict for the
     page and the ratings snapshot. When the diffraction floor is above the Sharp limit, Sharp means 'at
     the diffraction limit' and its focus-miss limit uses the Airy diameter instead. The Airy disc uses the
-    effective f-number N (1 + m); the thin lens sits at the object distance that belongs to the magnification m
-    (field/optics.py)"""
+    effective f-number N (1 + m); the thin lens sits at the focus distance (field/optics.py). Without a
+    magnification m (focal length or focus distance missing, or the distance below 4 f) or without a pixel pitch
+    (sensor size not in the file) there is no diffraction floor: the grades stay the plain pixel limits"""
     f, N = _f(fr.get('fl')), _f(fr.get('fnum'))
     mo = optics_mod.magnification(fr)
     m = mo['m']
     ne = optics_mod.n_eff(N, m)
-    airy = airy_px(ne, pitch_um)
+    airy = airy_px(ne, pitch_um) if ne is not None else math.nan
     eff = list(lim)
     dl = bool(math.isfinite(airy) and airy > lim[0])
     if dl:
@@ -207,8 +176,11 @@ def optics(fr, lim, pitch_um):
     if not math.isfinite(s):
         out['reason'] = 'no focus distance in the metadata (lens without distance data, or manual focus)'
         return out
-    if not math.isfinite(m):
-        out['reason'] = 'focus distance too close to the focal length for the thin-lens formula'
+    if m is None:
+        out['reason'] = mo['src']
+        return out
+    if not (pitch_um and math.isfinite(pitch_um)):
+        out['reason'] = 'no pixel pitch (the file has no sensor size)'
         return out
     out.update(fd_mm=s, fd_src=src)
     so, fe = mo['s_obj'], mo['f_eff']

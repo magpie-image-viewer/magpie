@@ -7,7 +7,7 @@ and the optics of field/optics.py:
   shots        consecutive frames with the same focus distance (within SHOT_TOL_MM) are one shot; the shots of a
                stack, ordered by object distance, are numbered 0 .. n-1: the depth index
   step         object-distance step between neighbouring shots (mm, thin lens with the magnification of
-               optics.magnification, so focus breathing is included) and the depth of field there
+               optics.magnification: thin lens, the focus distance tag) and the depth of field there; both unknown (NaN) where the file gives no magnification or sensor size
   coverage     depth of field / step of each neighbouring pair (>= 1: the sharp zones touch or overlap; < 1: a gap of
                step - depth of field). The fit line through step against depth index gives the mean step
   evidence     per chunk of the frame, the shot with the highest map p (the depth index at which that part of the
@@ -70,21 +70,23 @@ def shots(rows):
         c = optics.coc_of(r)
         n = _f(r.get('fnum'))
         m = mo['m']
-        s.update(m=m, src=mo['src'], s_obj=mo['s_obj'], f_eff=mo['f_eff'],
-                 dof=optics.dof_mm(n, c, m) if math.isfinite(m) and n > 0 else math.nan)
+        dof = optics.dof_mm(n, c, m)
+        s.update(m=math.nan if m is None else m, src=mo['src'], s_obj=mo['s_obj'], f_eff=mo['f_eff'],
+                 dof=math.nan if dof is None else dof)
     return out
 
 
 def steps(sh):
     """-> per neighbouring pair of shots: dict(a, b, step, dof, coverage, gap) with object-distance step (mm), the
-    mean depth of field of the pair, dof / step (inf for a zero step) and the uncovered gap (mm, 0 when covered)"""
+    mean depth of field of the pair, dof / step (inf for a zero step) and the uncovered gap (mm, 0 when covered).
+    Step, dof, coverage and gap are NaN where the file gives no magnification or sensor size (optics.py)"""
     out = []
     for a, b in zip(sh, sh[1:]):
         st = abs(b['s_obj'] - a['s_obj'])
         dof = statistics.fmean([a['dof'], b['dof']]) if math.isfinite(a['dof'] + b['dof']) else math.nan
         cov = math.inf if st == 0 else dof / st
         out.append(dict(a=sh.index(a), b=sh.index(b), step=st, dof=dof, coverage=cov,
-                        gap=0.0 if not math.isfinite(cov) or cov >= 1 else st - dof))
+                        gap=math.nan if math.isnan(cov) else 0.0 if not math.isfinite(cov) or cov >= 1 else st - dof))
     return out
 
 
