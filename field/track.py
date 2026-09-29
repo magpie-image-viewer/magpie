@@ -26,6 +26,9 @@ Two trackers, chosen by the nn flag (the viewer's Neural networks setting):
                       does not move with the background stands; otherwise the frame is coasted and the next
                       detector search is wider. After the track ends, a sure detection of the subject's
                       class near its last box takes it up again.
+                      While the velocity is unknown (first step after the seed or a re-acquisition) the detector
+                      region and gate count VEL_UNKNOWN_COAST coasted frames. With merge (Auto Seed) a second track
+                      from the burst's far end is merged into the first (Seed Merge, _merge_ends).
 
 No GPU is needed: the classic tracker is CPU C++, the detector uses field/subject.py's backends with their CPU
 fallback. Display only: nothing here changes a stored row, a band or a cache.
@@ -68,7 +71,9 @@ REACQ_CONF = 0.65           # a lost subject is taken up again by a detection of
 REACQ_GROW = 2              # in a region around its last box grown by DET_GROW x box side x (this + frames lost)
 MIN_SIDE = 32               # smallest seed box side, full-res px (4 px at the 1/SC tracking scale)
 AHEAD = 4                   # frames read and grey-decoded ahead of the tracker on worker threads (0: none)
-VERSION = 't6'   # t6: each tracked frame also gets the subject network's mask and Subject Score (af_viewer.track_subject)
+VEL_UNKNOWN_COAST = 1       # no motion estimate yet (first step after the seed or a re-acquisition): a detector search that
+                            # finds nothing is repeated with the region and gate of this many more coasted frames
+VERSION = 't7'   # t7: Seed Merge, and the detector gate widened while the velocity is unknown; t6: the subject network's mask and Subject Score (af_viewer.track_subject)
 TRACKERS = ('combined', 'classic', 'crawl', 'nano')
 
 _lib = None
@@ -284,6 +289,7 @@ class _Track:
         self.cls = cls
         self.area0 = max(1.0, (self.box[2] - self.box[0]) * (self.box[3] - self.box[1]))
         self.coast = 0
+        self.vfresh = True              # no motion estimate yet: until a frame is matched, the detector gate is wider
         self.rel = 1.0                  # running mean of |subject motion - background motion| / box side
         self.state = None               # None while tracking; 'out' (left the frame) or 'lost' (not found)
         self.gone = 0                   # frames since the track went out or lost
@@ -295,6 +301,7 @@ class _Track:
         self.tpl, _ = _patch(g, box)
         self.wgt = _weights(mask, self.tpl.shape)
         self.coast, self.rel, self.state, self.gone = 0, 1.0, None, 0
+        self.vfresh = True
 
     def update_template(self, g, box, mask=None):
         p, _ = _patch(g, box)
@@ -354,6 +361,26 @@ def _pick_det(dets, refs, bw, bh, coast, cls):
     return best
 
 
+def _det_search(tr, jpg, refs, bw, bh, W, H, ms):
+    """the detection that matches the reference boxes refs of track tr (a miss widens the next search: recovery):
+    the region is the refs + DET_GROW x (1 + coast) box sides, the gate counts `coast` frames. While the track's
+    velocity is unknown (tr.vfresh) and this finds nothing, it is searched once more as if VEL_UNKNOWN_COAST more
+    frames were coasted: a subject that moved most of a box side since the seed is not in the seed-sized region.
+    The wide search comes second, so a frame the narrow one matched is unchanged (a wider crop also changes what the
+    detector reports) -> the detection dict or None"""
+    for ce in ((tr.coast, tr.coast + VEL_UNKNOWN_COAST) if tr.vfresh else (tr.coast,)):
+        g_ = DET_GROW * (1 + ce) * max(bw, bh)
+        R = _clip((min(r[0] for r in refs) - g_, min(r[1] for r in refs) - g_, max(r[2] for r in refs) + g_,
+                   max(r[3] for r in refs) + g_), W, H)
+        t0 = time.perf_counter()
+        dets = detections(jpg, R)
+        ms['det'] = ms.get('det', 0) + 1e3 * (time.perf_counter() - t0)
+        best = _pick_det(dets, refs, bw, bh, ce, tr.cls)
+        if best is not None:
+            return best
+    return None
+
+
 def _step(tr, g, jpg, W, H, nn, ms, bg=None):
     """one frame: -> result dict (box, how, score, second, conf, cls)"""
     bw, bh = tr.box[2] - tr.box[0], tr.box[3] - tr.box[1]
@@ -380,13 +407,7 @@ def _step(tr, g, jpg, W, H, nn, ms, bg=None):
     new, how, mask = None, None, None
     if nn:
         refs = [pred] + ([ncc_box] if ncc_box is not None and score >= NCC_OK else [])
-        g_ = DET_GROW * (1 + tr.coast) * max(bw, bh)     # a miss widens the next search (recovery)
-        R = _clip((min(r[0] for r in refs) - g_, min(r[1] for r in refs) - g_, max(r[2] for r in refs) + g_,
-                   max(r[3] for r in refs) + g_), W, H)
-        t0 = time.perf_counter()
-        dets = detections(jpg, R)
-        ms['det'] = ms.get('det', 0) + 1e3 * (time.perf_counter() - t0)
-        best = _pick_det(dets, refs, bw, bh, tr.coast, tr.cls)
+        best = _det_search(tr, jpg, refs, bw, bh, W, H, ms)
         if best is not None:
             new, how, mask = tuple(best['box']), 'yolo', best.get('mask')
             res.update(conf=float(best['conf']), cls=int(best['cls']))
@@ -422,6 +443,7 @@ def _step(tr, g, jpg, W, H, nn, ms, bg=None):
         return res
     else:
         tr.coast = 0
+        tr.vfresh = False
         (ox, oy), (nx, ny) = _c(tr.box), _c(new)
         tr.v = (V_KEEP * tr.v[0] + (1 - V_KEEP) * (nx - ox), V_KEEP * tr.v[1] + (1 - V_KEEP) * (ny - oy))
     tr.update_template(g, new, mask)
@@ -502,7 +524,7 @@ class _Ahead:
             self.ex.shutdown(wait=True, cancel_futures=True)
 
 
-def track(read, n, seed_i, seed_box, nn=True, seed_mask=None, seed_cls=None, tracker=None):
+def track(read, n, seed_i, seed_box, nn=True, seed_mask=None, seed_cls=None, tracker=None, merge=False):
     """follow seed_box (full-res px) on frame seed_i through frames 0 .. n-1 of a burst.
     read(i) -> (jpeg bytes, W, H): the frame's full-size embedded JPEG (field/cr3.read_cr3).
     nn: combined tracker (YOLO association, classic fallback); False: classic only.
@@ -512,6 +534,9 @@ def track(read, n, seed_i, seed_box, nn=True, seed_mask=None, seed_cls=None, tra
     have no box. The combined tracker takes the subject up again ('reacquired') when a whole-frame detection
     of its class is sure enough (REACQ_CONF) and about its last size; the classic tracker stays out or lost.
     tracker 'nano': the Nano Tracker (field/nanotrack.py; the neural networks must be on), 'crawl': the Crawl Tracker.
+    merge (combined tracker only; Auto Seed): Seed Merge, see _merge_ends: a second track from the burst's far end
+    is merged into the first frame by frame. Off for a seed the user drew: nothing vouches that a detection at the
+    far end is the user's subject.
     -> list of n dicts: box (ints or None), how (seed / yolo / ncc / coast / out / lost / reacquired), ncc,
     second, conf, cls, vis (share of the prediction inside the frame), ms"""
     if _load() is None:
@@ -551,7 +576,67 @@ def track(read, n, seed_i, seed_box, nn=True, seed_mask=None, seed_cls=None, tra
     finally:
         if ah is not None:
             ah.close()
+    if merge and tracker == 'combined':
+        out = _merge_ends(read, n, seed_i, out)
     return out
+
+
+HOW_RANK = {'seed': 4, 'yolo': 3, 'reacquired': 3, 'ncc': 2, 'coast': 1}   # Seed Merge: a detection link beats NCC beats a coast
+
+
+def _merge_ends(read, n, seed_i, out):
+    """Seed Merge (proposed): the track from the seed frame is followed by a second track from the burst's far end,
+    the frame farthest from the seed. Its seed is a detection there: of the seed's class, at least REACQ_CONF sure,
+    of about the subject's size, in a region around the box the first track holds on the frame nearest to the far
+    end (grown like a re-acquisition's), and the one _pick_det prefers against that box (gate widened by the frames
+    between). No such detection: the first track stands. The second track runs from there back towards the seed
+    frame with the same tracker. Per frame the better link wins (HOW_RANK: detection, then NCC, then coast; 'out'
+    and 'lost' have no box and lose to any box); on a tie of kind the track whose seed is nearer in frame index
+    wins, the first track on an equal distance. When the first track holds every frame by detection there is
+    nothing to gain and the second track is not run (tracker time stays at most twice). -> the merged list"""
+    if n < 2 or out[seed_i] is None:
+        return out
+    e = 0 if seed_i >= n - 1 - seed_i else n - 1
+    if e == seed_i or all(r is not None and r['how'] in ('seed', 'yolo', 'reacquired') for r in out):
+        return out
+    cls = out[seed_i].get('cls')
+    refs = [j for j in range(n) if out[j] is not None and out[j].get('box') is not None]
+    j = min(refs, key=lambda k: abs(k - e))
+    ref = tuple(float(v) for v in out[j]['box'])
+    gap = abs(e - j)
+    jpg, W, H = read(e)
+    side = max(ref[2] - ref[0], ref[3] - ref[1], 1.0)
+    g_ = DET_GROW * (REACQ_GROW + gap) * side
+    R = _clip((ref[0] - g_, ref[1] - g_, ref[2] + g_, ref[3] + g_), W, H)
+    dets = detections(jpg, R) if R[2] > R[0] and R[3] > R[1] else []
+    a0 = max(1.0, (ref[2] - ref[0]) * (ref[3] - ref[1]))
+    dets = [d for d in dets if d['conf'] >= REACQ_CONF and (cls is None or int(d['cls']) == cls)
+            and DET_SIZE[0] <= (d['box'][2] - d['box'][0]) * (d['box'][3] - d['box'][1]) / a0 <= DET_SIZE[1]]
+    d = _pick_det(dets, [ref], ref[2] - ref[0], ref[3] - ref[1], gap, cls)
+    if d is None:
+        return out
+    step = -1 if e > seed_i else 1                  # from the far end towards the seed frame
+    rng = range(e + step, seed_i, step)
+    box = tuple(float(v) for v in d['box'])
+    out2 = [None] * n
+    ah = _Ahead(read, list(rng))
+    try:
+        g0 = _grey(jpg)
+        out2[e] = dict(box=tuple(int(round(v)) for v in box), how='yolo', ncc=None, second=None, conf=float(d['conf']),
+                       cls=int(d['cls']), ms={})
+        _follow(ah, rng, out2, g0, box, d.get('mask'), int(d['cls']), True)
+    finally:
+        ah.close()
+    merged = list(out)
+    for i in range(n):
+        a, b = out[i], out2[i]
+        if b is None or i == seed_i:
+            continue
+        ra = HOW_RANK.get(a['how'], 0) if a is not None and a.get('box') is not None else 0
+        rb = HOW_RANK.get(b['how'], 0) if b.get('box') is not None else 0
+        if rb > ra or (rb == ra and abs(i - e) < abs(i - seed_i)):
+            merged[i] = b
+    return merged
 
 
 def _seed_mask(jpg, W, H, seed_box, seed_mask, seed_cls, det):
@@ -658,6 +743,7 @@ class _NanoTrack:
         self.v = (0.0, 0.0)
         self.area0 = max(1.0, (self.box[2] - self.box[0]) * (self.box[3] - self.box[1]))
         self.coast, self.state, self.gone = 0, None, 0
+        self.vfresh = True               # as _Track.vfresh
         self.seed = seed                 # (jpg, seed box, seed mask) for the Template Tracker fallback
         self.cl = None
 
@@ -702,13 +788,7 @@ def _nano_step(tr, jpg, W, H, det, ms):
     else:
         if det:
             refs = [full] + ([nbox] if score >= NANO_REF else [])
-            g_ = DET_GROW * (1 + tr.coast) * max(bw, bh)
-            R = _clip((min(q[0] for q in refs) - g_, min(q[1] for q in refs) - g_, max(q[2] for q in refs) + g_,
-                       max(q[3] for q in refs) + g_), W, H)
-            t0 = time.perf_counter()
-            dets = detections(jpg, R)
-            ms['det'] = ms.get('det', 0) + 1e3 * (time.perf_counter() - t0)
-            best = _pick_det(dets, refs, bw, bh, tr.coast, tr.cls)
+            best = _det_search(tr, jpg, refs, bw, bh, W, H, ms)
             if best is not None:
                 new, how, fresh = tuple(best['box']), 'yolo', True
                 res.update(conf=float(best['conf']), cls=int(best['cls']))
@@ -740,6 +820,7 @@ def _nano_step(tr, jpg, W, H, det, ms):
         res.update(box=tuple(int(round(v)) for v in _clip(full, W, H)), how='coast')
         return res
     tr.coast = 0
+    tr.vfresh = False
     (ox, oy), (nx, ny) = _c(tr.box), _c(new)
     tr.v = (V_KEEP * tr.v[0] + (1 - V_KEEP) * (nx - ox), V_KEEP * tr.v[1] + (1 - V_KEEP) * (ny - oy))
     tr.place(new, jpg, W, H, fresh)
@@ -776,7 +857,7 @@ def _nano_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, seed_mask, seed_cls
                 if d is None:
                     out[i] = dict(box=None, how=tr.state, nano=None, ncc=None, second=None, conf=None, cls=None, ms=ms)
                     continue
-                tr.v, tr.coast, tr.state, tr.gone = (0.0, 0.0), 0, None, 0
+                tr.v, tr.coast, tr.state, tr.gone, tr.vfresh = (0.0, 0.0), 0, None, 0, True
                 tr.nano.ms = {}
                 tr.place(d['box'], jpg_i, W_, H_, True)
                 for k, v in tr.nano.ms.items():

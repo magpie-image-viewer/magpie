@@ -2039,7 +2039,7 @@ def track_subject(jpg, W, H, box, iso, cls=None):
     return dict(src='mask', p=p, band=band, mask=cols['masks']['yolo'], sbox=list(seg['box']), conf=seg['conf'], cls=seg.get('cls'))
 
 
-def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, res=None):
+def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, res=None, merge=False):
     """POST /api/track's work: track.track over the burst's frames, then track.measure on every tracked box;
     -> the JSON reply (per frame: the tracked box and how it was found, its sharpness, the stored AF-box
     result, and how much of the AF box lies on the tracked subject). The track and each frame's measurement
@@ -2047,7 +2047,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
     the burst's contrast floor) change, and the stored AF-box result is read from fmap on every call, so a
     track asked for before the analysis passes finish does not keep their early values. Call under
     TRACK_LOCK (the entry's measurements are filled in place). res: the frames' boxes already known ([{box, how}],
-    a stored selection measured again), in place of the track"""
+    a stored selection measured again), in place of the track. merge: Seed Merge (track.track; Auto Seed's picks only)"""
     t0 = time.perf_counter()
 
     def read(i):                                # read on use: a burst's JPEGs are not all held in memory
@@ -2056,7 +2056,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
         return j, W, H
 
     def run():
-        r = res if res is not None else track.track(read, len(paths), seed_i, box, nn=nn, tracker=tracker)
+        r = res if res is not None else track.track(read, len(paths), seed_i, box, nn=nn, tracker=tracker, merge=merge)
         return dict(res=r, meas={}, ms=1e3 * (time.perf_counter() - t0))
     ent = TRACKS.get(key, run)
     t1 = time.perf_counter()
@@ -2614,7 +2614,8 @@ class H(BaseHTTPRequestHandler):
         with the classic NCC fallback, 'classic': NCC alone, 'crawl': the Crawl Tracker, 'nano': the Nano Tracker; default combined with
         neural networks on, classic with them off), and measure the sharpness of the tracked box on every frame
         (track.measure: the library's box p and the merged P(sharp) with its band), next to the stored AF-box
-        result. auto (true from Auto Seed) marks the stored selection as picked automatically. Display only: kept in a small in-memory LRU, never written to a row, a band or a cache.
+        result. auto (true from Auto Seed) marks the stored selection as picked automatically and, for the combined
+        tracker, turns on Seed Merge (a second track from the burst's far end, merged per frame; track._merge_ends). Display only: kept in a small in-memory LRU, never written to a row, a band or a cache.
         With the neural networks on, every tracked box also gets the subject network's mask on a tight crop and the
         Subject-mode measurement (track_subject): the frame's p and band are then the Subject Score's; without a
         mask they stay the tracked box's. The track's band overlay (tracked_overlay) is then kept for the burst
@@ -2663,11 +2664,12 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error=f'tracker must be one of {", ".join(track.TRACKERS)}'), 400)
         tracker, note = track_pick(track, want, nn)
         paths = [os.path.join(d, x) for x in names]
+        merge = bool(q.get('auto')) and tracker == 'combined'      # Seed Merge: Auto Seed's picks only
         key = (tuple(sig(x) for x in paths), tuple(int(round(v)) for v in box), nn, tracker, track.VERSION,
-               subject.MODEL_V, cppmodel.MODEL_V)
+               subject.MODEL_V, cppmodel.MODEL_V, merge)
         try:
             with TRACK_LOCK:
-                out = track_burst(track, key, paths, names, names.index(name), box, nn, fmap, tracker)
+                out = track_burst(track, key, paths, names, names.index(name), box, nn, fmap, tracker, merge=merge)
         except track.Unavailable as e:
             return self.json(dict(error=f'tracker unavailable ({e})'), 503)
         except Exception as e:
