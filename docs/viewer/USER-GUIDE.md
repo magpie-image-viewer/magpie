@@ -653,6 +653,8 @@ Press V, or click *What the library sees* under the rating buttons of the AF pan
 
 **Buttons.** The buttons stand in one vertical column directly right of the crop, between the crop and the explanation column, in every layout (in *On image* the column sits at the right of the image, next to the explanation card). The main image and the crop touch, with only the divider between them. The bar at the far left of the image area belongs to the main image, see [The image-control bar](#the-image-control-bar). Each has an icon (the *Full* layout on a wide window adds the label). Hover a button or focus it with Tab and a popup explains it; the popup stays inside the window. The active layers and choices are highlighted.
 
+**The explanation column** reads top to bottom: the verdict (one bar from soft to sharp with a marker at P(sharp), the band and the score that sets it), one row of on/off chips (the layers *Tiles*, *Edges*, *Points*, *Defocus*, *Grain*, *Blocks*, *Band*, *Texture* and the *JPEG* / *RAW* decode; they are not in the button column), and one row per measured feature in the groups *Sharpness*, *Edges*, *Noise* and *Texture*. Every row has the same form: name, value, a small bar from bad (left) to good (right) with a marker, and one word. The bar colours and words come from the limits listed under *Words next to the numbers* below; a faint bar has only a rough range without calibrated limits. Click a row with a layer to turn that layer on. The *Details* section at the bottom (closed by default) holds everything else: the model terms, the tile-grid tables, the grain budget, the full feature list and the source notes.
+
 **Layout.** Three buttons in the column choose where the view goes. The choice is remembered in the browser.
 
 - *Side by side* (the default): the main image keeps the left part of the image area and the library view takes the right part, so you can compare the frame and what the library saw. Drag the divider between them to change the split; the width is remembered. The main image refits when the split changes, and zoom and pan work as usual. In a portrait window (taller than wide) the two stack instead: the main image on top and the library view under it at the full width of the image area, each about half of the height, and the divider is off. Rotating the window or resizing it switches between the two without a reload.
@@ -697,7 +699,7 @@ The pill turns grey and reads *P(sharp) 0.94 · JPEG only* when the JPEG-only mo
 
 **The crop.** The library analyses the AF box plus a 32 px margin (at most 1200 px of box, clipped to the image). The view shows this region at 100 % (one image pixel per screen pixel) when it fits its part of the window, otherwise it scales the region down to fit. It never scrolls. A portrait frame is shown upright, as in the viewer. The dashed white rectangle is the box that the library measured.
 
-**Layers.** The buttons in the header turn the layers on and off. The choice is remembered in the browser.
+**Layers.** The chips at the top of the explanation column turn the layers on and off. The choice is remembered in the browser.
 
 | Button | What it draws |
 |---|---|
