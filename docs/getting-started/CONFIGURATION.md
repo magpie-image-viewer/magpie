@@ -10,6 +10,8 @@ The viewer also keeps a few of its own settings (the list of copy folders, the d
 
 **Settings page and environment.** The viewer's Settings page has a dropdown for each of `MAGPIE_DET_MODE`, `MAGPIE_DET_BACKEND`, `MAGPIE_SUBJECT_MODEL` (Detector model), `MAGPIE_ORT_PROVIDERS`, `MAGPIE_ORT_THREADS`, `MAGPIE_BOX_BACKEND` and `MAGPIE_NANO_BACKBONE` / `MAGPIE_NANO_HEAD` (NanoTrack model). A choice is saved in `field/_viewer/config.json`. A variable that is set when the viewer starts wins over the saved choice: its dropdown is disabled and names the variable (`--det-mode` and `--box-backend` win over the variables and are saved). `MAGPIE_SUBJECT_MODEL` with several names, or a path, is shown as set by the variable. Only the first model name of the variable counts for the results' version.
 
+**Renamed variables.** Every environment variable now starts with `MAGPIE_`. The old `R52_*` names (from when the project was called r52) are no longer read. If you set one of them in a shell profile or a service file, rename it.
+
 ## Setting a variable
 
 Linux and macOS (bash, zsh), for the session or in your shell profile:
