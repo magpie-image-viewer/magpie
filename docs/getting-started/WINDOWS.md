@@ -2,7 +2,7 @@
 
 Magpie is written to run on Windows as well as Linux, with the same code paths. The Windows steps below follow the Linux ones, but they have not been tested on Windows yet. Please report what does not work (see [CONTRIBUTING.md](../../CONTRIBUTING.md)).
 
-`viewer.sh` is a bash script for Linux and macOS. On Windows, run `py -3.14 launch.py D:\path\to\cr3s`, which does the setup and starts the viewer in the foreground, or run `af_viewer.py` directly.
+`viewer.sh` is a bash script for Linux and macOS. On Windows, run `py -3.14 launch.py D:\path\to\cr3s`, which does the whole setup unattended (it finds Python, recreates a moved virtual environment, and installs cmake or a compiler with winget when it can) and starts the viewer in the foreground, or run `af_viewer.py` directly.
 
 The commands are for PowerShell, run from the repository root. `C:\path\to\magpie` stands for your clone.
 

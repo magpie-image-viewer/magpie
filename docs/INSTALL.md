@@ -30,8 +30,11 @@ py -3.14 launch.py D:\path\to\cr3s
 Then open `http://127.0.0.1:8052/` in a browser. Ctrl-C stops the viewer.
 
 Each run goes through these steps. A step that is already done costs next to nothing, so run the same command every time:
-1. **Python environment.** It uses `MAGPIE_PY` when set, else the first existing virtual environment of `$MAGPIE_DATA/_venv_gpu`, `$MAGPIE_DATA/_venv_det`, `$MAGPIE_DATA/_venv_viewer` and `<repo>/.venv`. A virtual environment whose folder was moved or renamed is repaired in place: the old folder is rewritten in the `bin/` shebang lines, the `activate` scripts and `pyvenv.cfg`, and the installed packages stay (on Windows the `Scripts\*.exe` launchers embed the path, so the launcher says to recreate the environment). With none of them it creates `$MAGPIE_DATA/_venv_viewer` (when `MAGPIE_DATA` is set) or `<repo>/.venv`, and installs `requirements-viewer.txt`, rawpy, onnxruntime and ncnn into it. It never installs into a Python outside a virtual environment.
-2. **System tools.** It checks libjpeg-turbo (required, section 3), exiftool (recommended, section 2), cmake and a C/C++ compiler, and prints the install command for your system when one is missing.
+1. **Python environment.** It uses `MAGPIE_PY` when set, else the first usable virtual environment of `$MAGPIE_DATA/_venv_gpu`, `$MAGPIE_DATA/_venv_det`, `$MAGPIE_DATA/_venv_viewer` and `<repo>/.venv`. With none of them it creates `$MAGPIE_DATA/_venv_viewer` (when `MAGPIE_DATA` is set) or `<repo>/.venv`, and installs `requirements-viewer.txt`, rawpy, onnxruntime and ncnn into it. It never installs into a Python outside a virtual environment, and it never asks a question during the install.
+   - **Base Python.** It looks for Python 3.11 or newer: the Python that runs the launcher, `MAGPIE_PY`, then (Windows) the `py` launcher and the python.org folders, then `PATH`. It skips the Microsoft Store stub and 32-bit Python. When none is found, it stops with exit code 10 and a message.
+   - **Repair.** An environment that was moved or renamed, whose base Python is gone or has another minor version, that is half made, or that has no pip, is repaired without a question. On Linux and macOS the old folder is first rewritten in place (`bin/` shebang lines, `activate` scripts, `pyvenv.cfg`) and checked with `pip --version`. On Windows the `Scripts\*.exe` launchers embed the path, so the launcher recreates the environment: it renames the old folder to `.venv.old-<time>`, creates a new one, installs the requirements, and then deletes the old folder. When the new one fails, the old folder is put back. A missing pip is added with `ensurepip`. Only the environment the launcher owns is recreated; a hand-made one (for example a GPU one) is rewritten in place at most, and is skipped when it stays broken.
+   - **Idempotent.** A stamp file `.magpie-stamp.json` in the environment holds the hash of `requirements-viewer.txt`, the Python version and the folder path. When they match and numpy, PIL and pandas import, the next run does not call pip. A failed pip download is tried once more after 10 seconds. A package with no wheel for your system (for example ncnn) is noted in the stamp and not tried again.
+2. **System tools.** It checks libjpeg-turbo (required, section 3), exiftool (recommended, section 2), cmake and a C/C++ compiler. A missing one is installed without a prompt when the system allows it: `winget` on Windows, `brew` on macOS, the system package manager on Linux as root or with passwordless `sudo`. `--no-system-install` turns this off; the launcher then prints the install command. On Windows it finds Visual Studio with `vswhere`, and cmake, libjpeg-turbo and exiftool in their usual folders, and adds them to `PATH` for the run. Without cmake or a compiler nothing compiled is built, and the Python fallbacks stay (this is a note, not an error).
 3. **Compiled kernels.** It builds `field/native` (`libfocuskern`, `libboxkern`; section 6a) with cmake. When the build folder's CMake cache was made for another path (the project folder was renamed or moved), it cleans that build folder first.
 4. **C++ sharpness library.** It builds `sharplib` (section 6b) from `MAGPIE_SHARPLIB` or the sibling checkout `../sharplib`. `--get-sharplib` clones that checkout first when it is missing. It also builds `crxfast` (the fast CR3 decoder, section 6c) from the sibling checkout `../crxfast`, or from the checkout `MAGPIE_CANON_CRXFAST` names. A missing checkout is only a note: CR3 files then use rawpy. A `MAGPIE_CANON_CRXFAST` that names a library file is used as it is, and `0` turns crxfast off.
 5. **Subject detector.** It looks for the model files (section 6) and opens a session the way the viewer does. When no model is found, it asks whether to get one; `--get-models` gets it without asking. Getting the models downloads the YOLO11 weights and exports the ONNX and ncnn files. The export tools (ultralytics and CPU torch, about 1–2 GB) go into their own environment, `$MAGPIE_DATA/_venv_yolo_export` or `<repo>/.venv-yolo-export`, so the viewer's environment stays small. The launcher keeps that environment for later exports.
@@ -39,7 +42,10 @@ Each run goes through these steps. A step that is already done costs next to not
 7. It starts `af_viewer.py` with `--box-backend auto --det-mode fast`.
 
 **Options**
-- `--check-only` runs the setup and prints the summary without starting the viewer.
+- `--setup-only` does the whole setup without a prompt and without starting the viewer. Use it from an installer. It implies `--non-interactive` (no question is asked, so the detector models are only fetched with `--get-models`).
+- `--check-only` changes nothing: it installs, builds, repairs and downloads nothing, prints the summary, and does not start the viewer.
+- `--non-interactive` never asks a question.
+- `--no-system-install` never installs system tools.
 - `--no-install` and `--no-build` skip the package install and the builds.
 - `--clean-build` deletes the CMake build folders of `field/native`, `sharplib` and `crxfast` before building. Only a folder that holds a `CMakeCache.txt` is removed.
 - `--portable` builds `field/native` without `-march=native`, for a copy that runs on other CPUs.
@@ -49,6 +55,21 @@ Each run goes through these steps. A step that is already done costs next to not
 - `--venv DIR` uses or creates that virtual environment.
 - `--host`, `--port` and `--state-dir` are passed to the viewer. `--lan` serves the whole local network (`--host 0.0.0.0`); the default is `127.0.0.1`, this computer only.
 - Options after `--` go to `af_viewer.py` and win over the launcher's choices, for example `python3 launch.py /path/to/cr3s -- --det-mode exact -j 8`.
+
+**Exit codes.** The last line the launcher prints is `MAGPIE-LAUNCHER: OK - ...` or `MAGPIE-LAUNCHER: FAILED (exit N, class): reason`. The OK line is printed before the viewer starts.
+- 0: OK.
+- 2: wrong command line.
+- 10: no usable Python.
+- 11: virtual environment could not be made or repaired.
+- 12: packages could not be installed.
+- 13: no box backend works.
+- 14: libjpeg-turbo is missing and could not be installed.
+- 15: the detector probe failed.
+- 17: the port is in use.
+- 70: internal error.
+- 130: interrupted.
+
+Paths with spaces or non-ASCII characters work, and you can run the launcher from any folder.
 
 Without folders on the command line it opens `MAGPIE_ROOTS` (separated by `:` on Linux and macOS, `;` on Windows), else `MAGPIE_RAWS`, else the folders you opened last time. When there are none, the page asks you to choose a folder: the *Open folder…* button above the folder tree opens the file manager's folder dialog and adds the folder you pick. A folder inside a folder already shown adds nothing new; a folder that contains shown folders replaces them. After you pick a folder, the viewer opens the first folder at or under it that holds frames.
 

@@ -54,6 +54,8 @@ Windows, permanently for your user: `setx MAGPIE_DATA D:\magpie-data` (takes eff
 | `MAGPIE_STATE` | Folder for the viewer's state: caches, ratings, settings, and the `viewer.sh` PID file and log. | `field/_viewer` |
 | `LAUNCH_PY` | `viewer.sh` only: the Python that runs `launch.py` itself. | `python3` |
 
+Launcher options for unattended use: `--setup-only` (set up and exit, no prompt), `--check-only` (report only, changes nothing), `--non-interactive` (never ask) and `--no-system-install` (never install system tools). Exit codes and the final `MAGPIE-LAUNCHER:` line are in [INSTALL.md section 0](../INSTALL.md#0-quick-start-launchpy).
+
 Options after `--` go to `af_viewer.py` unchanged, for example `./viewer.sh start -- --det-mode exact -j 8` or `python3 launch.py /path/to/cr3s -- --det-mode exact -j 8`.
 
 ## External programs
