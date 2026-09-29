@@ -18,6 +18,11 @@ Image source (MAGPIE_ORF_SOURCE):
            Develop rule, fixed and deterministic: camera white balance, sRGB output, 8 bit, gamma
            2.222/4.5 (sRGB), no auto brightness (bright 1.0), demosaic AHD, no denoise, no extra
            sharpening, LibRaw default highlight clipping, no rotation (Orientation stays a tag).
+           Exposure: the RAW is developed in 16-bit linear light and one linear gain is applied before the gamma,
+           so that its 95th percentile of luminance equals that of the embedded preview (the camera's own
+           exposure and tone choice; a RAW is far darker than its JPEG). The gain is capped so the develop
+           clips at most the preview's clipped fraction + 0.1 %. Read from the file only; without a preview
+           the gain is 1 (the plain develop). DEV_V orfdev2.
            Without rawpy this falls back to 'preview' (source_used() says so; the viewer logs it).
   preview  the camera JPEG embedded in the maker notes: cheap, but it is the camera's processed picture at a
            lower linear resolution than the RAW (0.69 on the E-M5 Mark II).
@@ -35,9 +40,10 @@ on the point and clamped to the image; else AF_BOX_FRAC. Without AFPointSelected
 Manual focus, or no area and no point: no box (the viewer says 'manual focus').
 """
 import hashlib, io, os, struct, threading
+import numpy as np
 from collections import OrderedDict
 
-DEV_V = 'orfdev1'
+DEV_V = 'orfdev2'
 JPEG_Q = 93
 ORIENT = {1: 'Horizontal (normal)', 2: 'Mirror horizontal', 3: 'Rotate 180', 4: 'Mirror vertical',
           5: 'Mirror horizontal and rotate 270 CW', 6: 'Rotate 90 CW', 7: 'Mirror horizontal and rotate 90 CW',
@@ -337,18 +343,71 @@ def source_note():
     return ''
 
 
+_EXPO_Q = 95.0         # percentile of linear luminance matched to the camera preview
+_EXPO_CLIP = 0.001     # develop may clip this much more of the frame than the preview does
+
+
+def _lin(u8):
+    x = u8.astype('float32') * (1.0 / 255.0)
+    return np.where(x <= 0.04045, x / 12.92, ((x + 0.055) / 1.055) ** 2.4)
+
+
+def _luma(a):
+    return 0.2126 * a[..., 0] + 0.7152 * a[..., 1] + 0.0722 * a[..., 2]
+
+
+def _preview_stats(path):
+    """(p95 of linear luminance, fraction of clipped pixels) of the embedded preview, or None without one"""
+    try:
+        from PIL import Image
+        im = Image.open(io.BytesIO(preview_jpeg(path)))
+        im.draft('RGB', (im.width // 8, im.height // 8))
+        a = np.asarray(im.convert('RGB'))
+    except Exception:
+        return None
+    return float(np.percentile(_luma(_lin(a)), _EXPO_Q)), float((a.max(2) >= 254).mean())
+
+
+def _expo_gain(lin16, pv):
+    """linear gain that brings the develop's p95 luminance to the preview's, capped so the develop clips at most
+    the preview's clipped fraction (plus _EXPO_CLIP); 1.0 when the develop is empty"""
+    s = lin16[::8, ::8].astype('float32') * (1.0 / 65535.0)
+    yd = float(np.percentile(_luma(s), _EXPO_Q))
+    if yd <= 0:
+        return 1.0
+    g = pv[0] / yd
+    top = float(np.percentile(s.max(2), 100.0 * (1.0 - min(pv[1] + _EXPO_CLIP, 0.5))))
+    if top > 0:
+        g = min(g, 1.0 / top)
+    return g
+
+
+def _encode_lut(gain):
+    """uint16 linear -> uint8 with the LibRaw gamma (2.222, 4.5) after the linear gain"""
+    x = np.minimum(np.arange(65536, dtype='float32') * (gain / 65535.0), 1.0)
+    y = np.where(x < 0.018, 4.5 * x, 1.099 * x ** (1 / 2.222) - 0.099)
+    return np.clip(np.rint(y * 255.0), 0, 255).astype('uint8')
+
+
 def develop(path):
     """the RAW of an ORF developed to an RGB uint8 array at the crop size (module docstring: the rule)"""
     import rawpy
     with rawpy.imread(str(path)) as r:
         z = r.sizes
-        rgb = r.postprocess(use_camera_wb=True, no_auto_bright=True, bright=1.0, output_bps=8,
-                             output_color=rawpy.ColorSpace.sRGB, gamma=(2.222, 4.5),
-                             demosaic_algorithm=rawpy.DemosaicAlgorithm.AHD, user_flip=0,
-                             half_size=False, fbdd_noise_reduction=rawpy.FBDDNoiseReductionMode.Off)
+        pv = _preview_stats(path)
+        kw = dict(use_camera_wb=True, no_auto_bright=True, bright=1.0,
+                  output_color=rawpy.ColorSpace.sRGB,
+                  demosaic_algorithm=rawpy.DemosaicAlgorithm.AHD, user_flip=0,
+                  half_size=False, fbdd_noise_reduction=rawpy.FBDDNoiseReductionMode.Off)
+        if pv is None:
+            rgb = r.postprocess(output_bps=8, gamma=(2.222, 4.5), **kw)
+        else:
+            rgb = r.postprocess(output_bps=16, gamma=(1, 1), **kw)
         if (z.crop_width, z.crop_height) != (rgb.shape[1], rgb.shape[0]) and z.crop_width and z.crop_height:
             x, y = z.crop_left_margin, z.crop_top_margin
             rgb = rgb[y:y + z.crop_height, x:x + z.crop_width]
+        if pv is not None:
+            rgb = _encode_lut(_expo_gain(rgb, pv))[rgb]
         return rgb
 
 
