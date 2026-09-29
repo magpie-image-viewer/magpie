@@ -144,6 +144,21 @@ def _model_opts(names, default, kind):
     return opts
 
 
+def _live_provider():
+    """the first provider of the detector session this process has open ('' when none is open yet)"""
+    try:
+        from . import subject
+        p = subject._info.get('providers') or ['']
+        return str(p[0])
+    except Exception:
+        return ''
+
+
+def _auto(name):
+    """the label of the Automatic option: 'Automatic (<what it picks now>)', '…' while that is not known"""
+    return f'Automatic ({name or "…"})'
+
+
 def _opts_det_backend(ctx):
     have_ort, have_ncnn = _has('onnxruntime'), _has('ncnn')
     try:
@@ -155,7 +170,9 @@ def _opts_det_backend(ctx):
     ncnn_ok = have_ncnn and ncnn_files
     ncnn_why = '' if ncnn_ok else ('the ncnn package is not installed in this Python' if not have_ncnn
                                     else 'the ncnn files (.ncnn.param / .ncnn.bin) of the chosen model are missing')
-    return [_o(AUTO, 'Automatic', have_ort or ncnn_ok, 'neither ncnn nor onnxruntime is installed'),
+    live = _live_provider()          # the session in use says what Automatic chose; before the first one, what it will pick
+    now = ('ncnn' if live.startswith('ncnn') else 'onnxruntime') if live else 'ncnn' if ncnn_ok else 'onnxruntime' if have_ort else ''
+    return [_o(AUTO, _auto(now), have_ort or ncnn_ok, 'neither ncnn nor onnxruntime is installed'),
             _o('ncnn', 'ncnn (Vulkan GPU)', ncnn_ok, ncnn_why),
             _o('ort', 'onnxruntime', have_ort, 'onnxruntime is not installed in this Python')]
 
@@ -173,7 +190,14 @@ def _opts_det_model(ctx):
 
 def _opts_ort_provider(ctx):
     prov = ort_providers()
-    opts = [_o(AUTO, 'Automatic', bool(prov), 'onnxruntime is not installed in this Python')]
+    live = _live_provider()
+    pick = live if live.endswith('ExecutionProvider') else ''
+    try:
+        from . import subject
+        pick = pick or next((p for p in subject.PREFERRED_PROVIDERS if p in prov), '')
+    except Exception:
+        pass
+    opts = [_o(AUTO, _auto(pick.replace('ExecutionProvider', '')), bool(prov), 'onnxruntime is not installed in this Python')]
     known = ['CUDAExecutionProvider', 'ROCMExecutionProvider', 'MIGraphXExecutionProvider', 'DmlExecutionProvider',
              'OpenVINOExecutionProvider', 'WebGpuExecutionProvider', 'CPUExecutionProvider']
     for p in known + [p for p in prov if p not in known]:
@@ -200,7 +224,13 @@ def _opts_box_backend(ctx):
         cpp_ok = bool(sl.get('available')) and boxbackend.cpp_enabled()
     except Exception as e:
         cpp_ok, fb = False, dict(available=False, reason=str(e))
-    return [_o(AUTO, 'Automatic'),
+    now = info.get('name') if info.get('requested') == 'auto' else ''
+    try:
+        from . import boxbackend
+        now = now or boxbackend.resolve('auto')['name']
+    except Exception:
+        pass
+    return [_o(AUTO, _auto({'cpp': 'C++', 'python': 'python', 'numpy': 'numpy'}.get(now, now))),
             _o('cpp', 'C++ (r52-sharplib)', cpp_ok, 'the C++ library is not available: ' + str(sl.get('reason') or 'not found')),
             _o('python', 'python (r52fb kernels)', fb.get('available'), 'r52fb is not available: ' + str(fb.get('reason') or 'not built')),
             _o('numpy', 'numpy')]
@@ -218,7 +248,7 @@ def _opts_tracker(ctx):
     ok = ctx.get('trackers') or []
     nn = ctx.get('nn_on', True)
     why = ctx.get('tracker_why') or {}
-    opts = [_o('', 'Automatic', True)]
+    opts = [_o('', _auto('Detector Tracker' if 'combined' in ok else 'Template Tracker' if 'classic' in ok else ''), True)]
     for k, name in (('combined', 'Detector Tracker'), ('classic', 'Template Tracker'), ('nano', 'Nano Tracker'),
                     ('crawl', 'Crawl Tracker (parked)')):
         if k == 'crawl' and not ctx.get('xcrawl'):
