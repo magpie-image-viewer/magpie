@@ -151,6 +151,11 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 .exif .d { color: var(--dim); }
 .exif div { overflow: hidden; text-overflow: ellipsis; }
 #pexif { position: absolute; left: 6px; top: 6px; max-width: calc(100% - 12px); font-size: 10px; }
+#tkbusy { position: absolute; left: 50%; top: 40px; transform: translateX(-50%); display: none; align-items: center; gap: 8px; padding: 4px 12px; background: rgba(0,0,0,.72); border: 1px solid var(--edge); border-radius: 14px; color: var(--text); font-size: 12px; pointer-events: none; z-index: 5; white-space: nowrap; }
+#tkbusy.show { display: flex; }
+#tkbusy .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--edge); border-top-color: #ff4fd8; animation: tkspin .8s linear infinite; }
+@keyframes tkspin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #tkbusy .spin { animation: none; border-color: #ff4fd8; } }
 #loading { position: absolute; right: 10px; top: 8px; padding: 2px 8px; background: rgba(0,0,0,.6); border-radius: 3px; color: var(--dim); display: none; }
 #afpanel { grid-row: 1 / 3; grid-column: 2; background: var(--panel); border-left: 1px solid var(--edge); overflow: auto; padding: 8px 12px 20px; }
 /* filmstrip: continuous thumbnail streak over the filtered list, virtualised, with burst separators */
@@ -480,7 +485,7 @@ html.ui-compact #pinfo { padding: 4px 8px; }
 </div>
 
 <div id="viewer">
-  <div id="stage"><canvas id="vcanvas"></canvas><div id="tl"><div id="hud"></div><div id="vprog"></div><div id="vexif" class="exif"></div></div><div id="loading">loading full size…</div><div id="libview"></div></div>
+  <div id="stage"><canvas id="vcanvas"></canvas><div id="tl"><div id="hud"></div><div id="vprog"></div><div id="vexif" class="exif"></div></div><div id="tkbusy" role="status" aria-live="polite"><span class="spin"></span><span id="tkbusy-t"></span></div><div id="loading">loading full size…</div><div id="libview"></div></div>
   <div id="afpanel"></div>
   <button id="infobtn" title="AF panel (I)">Info</button>
   <div id="strip"><div id="strack"></div><button id="fdbtn" title="Focus-distance trace per burst (own scale per burst)">fd</button></div>
@@ -2337,7 +2342,7 @@ function render() {
   drawFrame($('#vcanvas'), V.bmp, fr, V.view,
     { lib: lvOn || fmOn ? (ctx, z) => { if (lvOn) lvDrawOn(ctx, z); if (fmOn) fmDrawOn(ctx, z); } : null,
       over: (ctx, g) => tkDrawOver(ctx, g, fr) });
-  hudRefresh(fr);
+  hudRefresh(fr); tkInd();
   $('#stage').classList.toggle('zoomed', !V.view.fit);
   $('#vcanvas').style.cursor = TK.sel ? 'crosshair' : '';
 }
@@ -3003,6 +3008,7 @@ function tkStart() {
 function tkReset() {
   TK.tok++; TK.sel = false; TK.drag = null; TK.cands = null; TK.candErr = ''; TK.file = ''; TK.res = null; TK.map.clear();
   TK.busy = false; TK.err = ''; TK.box = null; TK.dir = '';
+  tkInd();
 }
 // the candidates and the seed frame are keyed by folder and file: a same-named file of another folder is another frame
 const tkKey = fr => S.dir + '/' + fr.file;
@@ -3041,7 +3047,7 @@ function tkPick(d) {
 async function tkRun(fr, box) {
   asManual(fr.burst);
   const tok = ++TK.tok, dir = S.dir;             // the folder is fixed here: a folder switch bumps TK.tok
-  TK.sel = false; TK.drag = null; TK.cands = null; TK.res = null; TK.map.clear(); TK.busy = true; TK.err = ''; TK.dir = dir;
+  TK.sel = false; TK.drag = null; TK.cands = null; TK.res = null; TK.map.clear(); TK.busy = true; TK.err = ''; TK.dir = dir; TK.phase = 'seed';
   TK.box = box.map(v => Math.round(v));
   render();
   // phase 1: the seed frame's own measurement, shown at once (the same code as Auto Seed's seed frame), phase 2:
@@ -3052,6 +3058,7 @@ async function tkRun(fr, box) {
     let s1, a;
     try { [s1, a] = await postJSON('/api/autoseed', { p: dir + '/' + fr.file, box: TK.box }); } catch (e) { s1 = 0; a = null; }
     if (tok !== TK.tok || S.dir !== dir) return;
+    TK.phase = 'track'; tkInd();
     if (s1 === 200 && a && a.seed && a.seed.box) {
       mine = asPartial(burst, a, a.pick); mine.auto = false;
       TA.dir = dir; TA.b[String(burst)] = mine; taRefresh(burst); render(); afPanel(curFrame());
@@ -3245,6 +3252,26 @@ function tkDrawOver(ctx, g, fr) {
 }
 // a frame without a tracked box: why (the subject left the frame, or the tracker lost it)
 function tkGone(t) { return t.how === 'out' ? 'subject out of frame' : 'subject lost'; }
+// the busy indicator over the image: what the server is working on for the seed selection (GET /api/trackcands,
+// POST /api/autoseed, POST /api/track) or for Auto Seed on the burst on screen. The server reports no progress, so it is
+// an indeterminate spinner, the stage and the seconds since the stage began. It never takes the pointer.
+const IND = { key: '', t0: 0 };
+function tkInd() {
+  const el = $('#tkbusy'); if (!el) return;
+  const fr = S.mode === 'view' ? curFrame() : null;
+  let key = '', label = '';
+  if (fr) {
+    if (TK.sel && TK.cands === null && TK.file === tkKey(fr)) { key = 'c' + TK.file; label = 'finding candidates…'; }
+    else if (TK.busy && TK.dir === S.dir) { key = 't' + TK.tok + TK.phase; label = TK.phase === 'seed' ? 'measuring the subject…' : 'tracking the burst…'; }
+    else if (AS.run && AS.cur !== null && AS.cur === fr.burst && !taBurst(fr.burst)) { key = 'a' + S.dir + AS.cur; label = 'finding the subject…'; }
+  }
+  if (!key) { IND.key = ''; el.classList.remove('show'); return; }
+  if (key !== IND.key) { IND.key = key; IND.t0 = performance.now(); }
+  const sec = Math.floor((performance.now() - IND.t0) / 1000);
+  $('#tkbusy-t').textContent = label + (sec >= 1 ? ' ' + sec + ' s' : '');
+  el.classList.add('show');
+}
+setInterval(tkInd, 250);
 function tkHud(fr) {
   const c = `<span style="color:${TK_COL}">`;
   if (TK.sel) return `  ·  <span style="color:var(--mid)">select the subject: drag a box or click a candidate${TK.cands ? ` (${TK.cands.length} candidates)` : ' …'}${TK.candErr ? ' · ' + esc(TK.candErr) : ''}, Esc cancels</span>` +
