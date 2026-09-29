@@ -1638,9 +1638,9 @@ class Store:
             rescore(fr)                         # bands from the merged p (cpp rows) or the backend's own model
             B.verdicts(fr)                      # band = fa_band
             bu = B.summarise(fr)
-        for c in FRAME_COLS:                        # same keys before and after the first detector result, so
-            if c not in fr.columns:                 # that result does not change every frame's output dict
-                fr[c] = np.nan
+        miss = [c for c in FRAME_COLS if c not in fr.columns]   # same keys before and after the first detector
+        fr = pd.concat([fr, pd.DataFrame(np.nan, index=fr.index, columns=miss)], axis=1).copy()  # result, so that
+        # result does not change every frame's output dict; one concat plus a copy keeps the frame unfragmented
         fr['af_note'] = [cr3compat.af_note(r) for r in fr[['af_mode', 'focus_pts', 'AFAreaMode', 'FocusMode',
                                                               'Model']].to_dict('records')]
         fr['n'] = fr.groupby('burst').file.transform('size')
