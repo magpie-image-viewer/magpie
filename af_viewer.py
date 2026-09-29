@@ -1064,6 +1064,17 @@ def full_bytes(path):
     return open(path, 'rb').read()
 
 
+def display_bytes(path):
+    """the JPEG the viewer shows at every zoom: an ORF's embedded camera JPEG (the develop is for the analysis
+    only, so the tone never jumps when the zoom swaps images), anything else as full_bytes"""
+    if orf.is_orf(path):
+        return orf.preview_jpeg(path)
+    return full_bytes(path)
+
+
+DISPLAY_V = 'disp1'     # bump when what /api/full serves changes, so browsers drop their day-long cached copy
+
+
 class LRU:
     def __init__(self, n):
         self.n, self.d, self.lock = n, OrderedDict(), threading.Lock()
@@ -2533,7 +2544,7 @@ class H(BaseHTTPRequestHandler):
                 out['phase'] = st.get('phase') or ''
                 if any(orf.is_orf(p) for p in st['paths']):
                     out['orf'] = dict(source=orf.source_used(), note=orf.source_note(),
-                                      tip=orf.source_note() or f'ORF: the analysis measures the {orf.source_used() == "raw" and "developed RAW" or "camera preview JPEG"} (MAGPIE_ORF_SOURCE).')
+                                      tip=orf.source_note() or f'ORF: display: camera JPEG; analysis: {orf.source_used() == "raw" and "developed RAW" or "camera preview JPEG"} (MAGPIE_ORF_SOURCE).')
                 out['nn'] = STORE.nn_state()
                 if u.path == '/api/folder':
                     # the frames analysed so far; with since=R only those whose output changed after rev R
@@ -2600,7 +2611,7 @@ class H(BaseHTTPRequestHandler):
                 if not p:
                     return self.send(403, 'not under a root', 'text/plain')
                 s = sig(p)
-                etag = '"%s"' % hashlib.sha1((s + u.path).encode()).hexdigest()[:16]   # stable across restarts
+                etag = '"%s"' % hashlib.sha1((s + u.path + (DISPLAY_V if u.path == '/api/full' else '')).encode()).hexdigest()[:16]   # stable across restarts
                 if etag in (self.headers.get('If-None-Match') or ''):
                     self.send_response(304)
                     self.send_header('ETag', etag)
@@ -2611,7 +2622,7 @@ class H(BaseHTTPRequestHandler):
                 elif u.path == '/api/prvw':
                     body = PRVWS.get(s, lambda: preview_bytes(p))
                 else:
-                    body = full_bytes(p)
+                    body = display_bytes(p)
                 return self.send(200, body, 'image/jpeg', 'private, max-age=86400', etag)
             self.send(404, 'not found', 'text/plain')
         except (BrokenPipeError, ConnectionResetError):
