@@ -35,8 +35,9 @@ runtime that is expressed in pixels or micrometres, and says whether it depends 
 - `optics.SENSOR_MM`, `optics.LENS_SPEC`, the focus-breathing blend and the default sensor are removed. There is no
   table keyed by camera or lens model in the optics code. Missing tags give unknown values, and the callers handle them.
 - `rawgate.CAMERAS` and `REF_PITCH_UM` (R5 Mark II, 36 mm over 8192 px): the reference photosite for `iso_eq`.
-- `orf.AF_BOX_FRAC` 0.06: the AF box side of an Olympus `AFPointSelected` frame, as a fraction of the image
-  height. The file gives no area size. No AF frame was available to check it.
+- `orf.AF_BOX_FRAC` 0.06: last fallback only, the AF box side of an Olympus `AFPointSelected` frame, as a fraction
+  of the image height, used when the file gives no size (no rectangle in the point, no `AFAreas`). Otherwise the
+  size comes from the file (see the `field/orf.py` docstring).
 - `burst.COC` 0.03: no longer used (replaced by `optics.coc_mm`); left in place for reference.
 - `lensfloor` floor-group `airy_px`: (fixed, CAL_V lf2) now uses the median effective f-number N (1 + m) of the measured frames; it was the plain f-number, because a floor group mixes distances and has no
   single magnification. At high magnification the floor is underestimated. The group floor is measured, so this
