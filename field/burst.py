@@ -55,7 +55,9 @@ Focus:
             measured against the dot strip on the screen raws at 30 fps), so
             fd_img is fd_mm FD_LAG frames later in the burst, interpolated
             (NaN for the last frames of a burst).
-  dof_mm    2 N c s^2 / f^2 at s = fd_img (fd_mm where fd_img is NaN), c = 0.03 mm.
+  dof_mm    2 N c (1 + m) / m^2 at the focus distance fd_img (fd_mm where fd_img is NaN); m = the magnification
+            of field/optics.py (2 N c s^2 / f^2 far from the subject); c = 0.03 mm scaled by the sensor
+            diagonal over the full-frame diagonal.
   fd_rev    1 at a reversal of the focus-distance direction with swings of
             >= REV_DOF depth of field on both sides (hunting / back-and-forth).
 
@@ -219,6 +221,26 @@ def _content_change(d0, d1):
     return float(np.corrcoef(a, b)[0, 1]), mad
 
 
+def _dof_series(df, s, n, fl):
+    """dof_mm per row: 2 N c (1 + m) / m^2 with the magnification m of field/optics.py and c scaled by the sensor
+    diagonal (0.03 mm at full frame). Adds the columns mag (NaN where unknown) and coc_mm. Rows without a
+    magnification (no focus distance, focus closer than 4 f and no lens spec) give NaN"""
+    from . import optics
+    cols = {k: df[k].values if k in df else [None] * len(df) for k in ('Model', 'LensModel', 'sensor_diag')}
+    mag, coc, dof = [], [], []
+    for i, (si, ni, fi) in enumerate(zip(np.asarray(s, float), np.asarray(n, float), np.asarray(fl, float))):
+        fr = dict(fl=fi, fd_mm=si, Model=cols['Model'][i], LensModel=cols['LensModel'][i], sensor_diag=cols['sensor_diag'][i])
+        m = optics.magnification(fr)['m']
+        c = optics.coc_of(fr)
+        mag.append(m)
+        coc.append(c)
+        dof.append(optics.dof_mm(ni, c, m) if np.isfinite(m) and m > 0 else np.nan)
+    df['mag'] = mag
+    df['coc_mm'] = coc
+    df['sensor_mm'] = [optics.sensor(dict(Model=a, sensor_diag=b))[0] for a, b in zip(cols['Model'], cols['sensor_diag'])]
+    return dof
+
+
 def focus_distance(df):
     """fd_img = the focus distance that belongs to each image: the maker-note
     value recorded FD_LAG stills later in the same burst (the tags lag the image)."""
@@ -234,7 +256,7 @@ def focus_distance(df):
         a = df[m].groupby('burst').fd_mm.shift(-lo)
         df.loc[m, 'fd_img'] = a if f == 0 else (1 - f) * a + f * df[m].groupby('burst').fd_mm.shift(-lo - 1)
     s = df.fd_img.fillna(df.fd_mm)                  # last frames of a burst / single frames: the recorded value
-    df['dof_mm'] = 2 * n * COC * s ** 2 / fl ** 2
+    df['dof_mm'] = _dof_series(df, s, n, fl)
     df['fd_rev'] = 0
     df['fd_vel'] = np.nan
     for _, g in df.groupby('burst'):

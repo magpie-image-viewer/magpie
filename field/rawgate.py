@@ -79,6 +79,9 @@ def iso_eq(row):
     w = _f(row.get('img_w'))
     mm = SENSOR_MM.get(str(row.get('Model') or ''), SENSOR_DEFAULT_MM)
     pitch = 1000 * mm / w if math.isfinite(w) and w > 0 else REF_PITCH_UM
+    diag, h = _f(row.get('sensor_diag')), _f(row.get('img_h'))
+    if diag > 0 and w > 0 and h > 0:                 # a maker-note sensor diagonal (Olympus) beats the table
+        pitch = 1000 * diag / math.hypot(w, h)
     return iso * (REF_PITCH_UM / pitch) ** 2
 
 

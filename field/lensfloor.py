@@ -122,12 +122,21 @@ def measure(path, box):
     try:
         import numpy as np
         from field import blurscale, cr3, defocus, tjdec
+        diag = None
         if str(path).lower().endswith('.cr3'):
             head, jpg = cr3.read_cr3(path)
+        elif str(path).lower().endswith('.orf'):
+            from field import orf
+            e = orf.read(path)
+            head, jpg, diag = None, orf.image_jpeg(path, e), e.get('FocalPlaneDiagonal')
         else:
             head, jpg = None, open(path, 'rb').read()
         W, H, _ = tjdec.header(jpg)
-        pitch = blurscale.pitch_from_head(head, W)[0]
+        if diag:
+            from field import optics
+            pitch = optics.pitch_from_diag(float(diag), W, H)
+        else:
+            pitch = blurscale.pitch_from_head(head, W)[0]
         x0, y0, x1, y1 = (int(round(v)) for v in box)
         R = (max(0, x0 - MARGIN), max(0, y0 - MARGIN), min(W, x1 + MARGIN), min(H, y1 + MARGIN))
         if R[2] - R[0] < 32 or R[3] - R[1] < 32:

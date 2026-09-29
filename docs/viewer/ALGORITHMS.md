@@ -19,7 +19,9 @@ Every algorithm has a two-word name. New algorithms are marked *(proposed)* unti
 |---|---|---|---|
 | Maker-note Reader | `field/fastmeta.py` (`fastmeta.get`), `field/meta.py` (exiftool) | Reads the AF area, the AF box, ISO, lens, focus distance and the other EXIF and maker-note tags from the CR3 header. | Every frame row: the AF box for all box measures, ISO for the ISO terms, the AF panel. |
 | Region Decode | `field/tjdec.py` (`decode_gray`) | Decodes only the region around the AF box (or a DCT-scaled whole frame) of the embedded full-size JPEG, grey only, with libjpeg-turbo. | The grey crops that every JPEG measure works on; thumbnails and previews. |
+| ORF Reader | `field/orf.py` (`read`, `image_jpeg`) | Reads the TIFF and Olympus maker notes of an ORF directly and develops the RAW with rawpy (or takes the embedded preview) to the JPEG bytes the pipeline reads. Manual-focus frames get `af_mode` none. | Every frame row of an ORF; the Region Decode and everything after it. |
 | RAW Decode | `field/rawcrop.py` (`sensor`, `info`): crxfast, else rawpy | Decodes a window of the RAW Bayer mosaic of a CR3. | RAW Detail, Tone Match, Bayer Denoiser. |
+| Sensor Optics *(proposed)* | `field/optics.py` (`sensor`, `pitch_from_diag`, `coc_mm`, `magnification`, `n_eff`, `dof_mm`) | Sensor diagonal (maker note, else the model table, else 36 mm width), pixel pitch as diagonal over image diagonal, circle of confusion 0.03 mm scaled by the diagonal (exactly 0.03 mm at full frame), magnification from a maker-note value, else a lens-spec table for macro lenses (spec-sheet minimum distance and maximum magnification, focus breathing), else the thin lens. Effective f-number N (1 + m) and depth of field 2 N c (1 + m) / m^2. | The Blur Scale (Airy size, focus miss, mm), Focus Distance (`dof_mm`, `mag`, `coc_mm`), Defocus View and Lens Floor mm readout, Noise Gate (`iso_eq` pitch on ORF), the frame info panel. |
 
 ### Focus scoring of the AF box
 
@@ -56,7 +58,7 @@ Every algorithm has a two-word name. New algorithms are marked *(proposed)* unti
 | Burst Grouping | `field/burst.py` `group` | Splits a folder into bursts: a new burst after a gap over 0.3 s, a new folder, or a change of drive or Servo settings. | `burst`, `i`, `t_ms`; everything burst-wise below; burst headers and the filmstrip. |
 | Burst Normalisation | `burst.focus_scores`, `burst.verdicts` | Edge Steepness at one contrast floor per burst, divided by the burst's 75th percentile (`es_rel`), with fallbacks to optics, style or folder references; the old burst-relative verdict. | `es`, `es_ref`, `es_rel`, `verdict`; the AF panel's "Old" rows; `es` feeds the Fusion Score. |
 | Box Behaviour | `burst.box_geometry`, `burst.box_behaviour` | Head or body box, jumps, head/body flips and frozen boxes along the burst. | `box_kind`, `jump`, `kind_flip`, `frozen`; the AF panel, the "Frozen box" filter. |
-| Focus Distance | `burst.focus_distance` | The lens focus distance that belongs to each image (the tag lags by 2.5 frames), depth of field, and focus hunting. | `fd_img`, `dof_mm`, `fd_rev`; the focus-distance trace over the filmstrip bars (solid on `fd_img`, dashed where it falls back to the `fd_mm` tag). |
+| Focus Distance | `burst.focus_distance` | The lens focus distance that belongs to each image (the tag lags by 2.5 frames), depth of field (Sensor Optics: sensor-aware circle of confusion and magnification), and focus hunting. | `fd_img`, `dof_mm`, `fd_rev`; the focus-distance trace over the filmstrip bars (solid on `fd_img`, dashed where it falls back to the `fd_mm` tag). |
 | Burst Ranking | `af_viewer.py` scoring (`rank`, `n_ranked`) | Ranks frames by the active band's p within each burst; *wrong part sharp* frames rank last. | The ★ / ☆ marks, "Best of each burst" and "Top 3 of each burst" filters. |
 
 ### Display only
@@ -104,6 +106,9 @@ flowchart LR
   RAW["RAW Bayer"]
   AFBOX["Maker-note AF box"]
   ISO["EXIF ISO"]
+  META["Maker notes: sensor, lens, focus distance"]
+  META --> SO["Sensor Optics<br/>(proposed)"]
+  SO -.-> OPT(["dof_mm, mag, N_eff, pitch"])
 
   JPEG --> RD["Region Decode"]
   AFBOX --> RD
@@ -203,6 +208,8 @@ flowchart LR
 | Maker-note Reader | Automatic: `fastmeta` is used on the fast paths; `R52_EXIFTOOL` names exiftool. | exiftool answers for JPG files, the `numpy` backend and any tag `fastmeta` is unsure of. |
 | Region Decode | Automatic: needs the system libjpeg-turbo 3. | PIL decodes instead (slower, same pixels). |
 | RAW Decode | `R52_CRXFAST` (library or build folder; `0` turns crxfast off). | rawpy (LibRaw) decodes the whole frame (slower). Without either, RAW Detail, Tone Match and the Bayer Denoiser are unavailable. |
+| ORF Reader | Automatic for `.orf` files. `R52_ORF_SOURCE` `raw` (default) or `preview`; `R52_ORF_CACHE` for the developed images. | Without rawpy, `raw` falls back to the embedded preview and the activity area says so. |
+| Sensor Optics *(proposed)* | Automatic. The lens-spec table (`optics.LENS_SPEC`) and the sensor table (`optics.SENSOR_MM`) are code constants; a maker-note magnification is used when a reader fills `mag_maker`. | No sensor diagonal and no known model: 36 mm width assumed (the info panel says so). No magnification (no focal length or focus distance, or a distance below the thin-lens limit): the depth of field and the Blur Scale mm readout are unavailable and the reason is given. |
 | Edge Steepness | Always on. | – |
 | Absolute Focus | Used when the Box Backend is `python` or `numpy` (`--box-backend`, `R52_BOX_BACKEND`, or `auto` without the C++ library). | With the `cpp` backend, Detail Contrast and the Fusion Score score the box instead. |
 | Detail Contrast | Used when the Box Backend is `cpp`: `auto` (default) or `cpp` with r52-sharplib loaded (`R52_SHARPLIB`; `R52_SHARPLIB=0` turns the library off). | `auto` and `cpp` fall back to `python` (r52fb built) or `numpy`, scored by Absolute Focus; the log says why. |

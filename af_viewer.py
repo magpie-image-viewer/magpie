@@ -76,7 +76,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import af_field                                  # noqa: E402
-from field import boxbackend, burst as B, cppmodel, cr3, cr3compat, engines, focus_abs, frame, orf, tjdec  # noqa: E402
+from field import boxbackend, burst as B, cppmodel, cr3, cr3compat, engines, focus_abs, frame, optics, orf, tjdec  # noqa: E402
 from field import blurscale                                 # noqa: E402
 from field import denoise, libview, rawcrop, rawgate        # noqa: E402
 from field import lensfloor                                  # noqa: E402
@@ -95,7 +95,7 @@ RATE_COLS = ['t', 'path', 'dir', 'file', 'rating', 'shown', 'band', 'fa_p', 'fa_
 
 FRAME_COLS = ['file', 'burst', 'i', 't_ms', 'dt_ms', 'time', 'af_mode', 'af_boxes', 'focus_pts', 'af_in_focus',
               'box_kind', 'box_kind_s', 'box_size', 'box_size_img', 'kind_flip', 'jump', 'frozen', 'box_same',
-              'box_run', 'box_speed', 'out_change', 'fd_mm', 'fd_src', 'fd_img', 'fd_lo', 'fd_hi', 'dof_mm', 'fd_rev',
+              'box_run', 'box_speed', 'out_change', 'fd_mm', 'fd_src', 'fd_img', 'fd_lo', 'fd_hi', 'dof_mm', 'mag', 'coc_mm', 'sensor_mm', 'sensor_diag', 'fd_rev',
               'fd_vel', 'floor', 'es', 'ring_es', 'es_ref', 'ref_scope', 'es_rel', 'bg_ratio', 'ring_rel', 'bg_rel',
               'box_mb', 'mb_ex', 'smear_px', 'verdict', 'band', 'fa_p', 'fa_tile75', 'fa_tiles', 'fa_hf', 'fa_sn', 'fa_ob', 'fa_obn', 'img_w', 'img_h', 'fl', 'fnum', 'exp_s', 'iso', 'roll',
               'pitch', 'ev', 'setting', 'servo', 'LensModel', 'Model', 'FocusMode', 'ShutterMode',
@@ -473,6 +473,17 @@ class BlurScale:
             return self.pitches[path]
         w = fr.get('img_w') or 0
         head = None
+        if orf.is_orf(path):                # sensor diagonal of the maker note, scaled to the developed image
+            try:
+                diag = fr.get('sensor_diag')
+                diag = float(diag) if diag is not None and diag == diag else float(orf.read(path).get('FocalPlaneDiagonal') or 0)
+                h = fr.get('img_h') or 0
+                if diag > 0 and w and h:
+                    v = (optics.pitch_from_diag(diag, w, h), f'sensor diagonal {diag:g} mm (Olympus maker note) over {w} x {h} px')
+                    self.pitches[path] = v
+                    return v
+            except Exception:
+                pass
         try:
             if path.lower().endswith('.cr3'):
                 head = read_head(path)
@@ -572,6 +583,8 @@ class BlurScale:
         lim = cfg['limits']
         pitch, psrc = self.pitch(path, fr)
         op = blurscale.optics(fr, lim, pitch)
+        sd, ssrc = optics.sensor(fr)
+        coc = optics.coc_mm(sd)
         ref = self.choose(d, st, name, blind, cfg)
         key = self.ref_key(ref)
         nz = cfg['noise'] == 'matched'
@@ -591,7 +604,10 @@ class BlurScale:
                     pitch_um=round(pitch, 4), pitch_src=psrc,
                     optics=dict(fl=num(op['fl']), fnum=num(op['fnum']), fd_m=num(op['fd_mm'] / 1000), fd_src=op['fd_src'],
                                 airy_px=num(op['airy_px']), diffraction=op['diffraction'], sharp_eff=num(op['eff_px'][0]),
-                                miss=[[num(a), num(b)] for a, b in op['miss']] if op['miss'] else None, reason=op['reason']),
+                                miss=[[num(a), num(b)] for a, b in op['miss']] if op['miss'] else None, reason=op['reason'],
+                                mag=None if op['mag'] != op['mag'] else round(op['mag'], 4), mag_src=op['mag_src'],
+                                n_eff=num(op['n_eff']), sensor_diag_mm=round(sd, 3), sensor_src=ssrc, coc_mm=round(coc, 5),
+                                dof_mm=num(optics.dof_mm(op['fnum'], coc, op['mag'])) if op['mag'] == op['mag'] and op['mag'] > 0 else None),
                     ref=ref, source=cfg['source'], pattern=cfg['pattern'], noise=cfg['noise'],
                     patterns=[list(p) for p in blurscale.PATTERNS],
                     override=(lambda o: o and os.path.basename(o))(self.pin_for(cfg['override'], d, st.get('fmap') or {}, name)))
@@ -2738,7 +2754,7 @@ class H(BaseHTTPRequestHandler):
         ent, why = lensfloor.lookup(fr or r)
         if ent is None and lensfloor.calib_path() is not None and fr:
             ent, why = self._lens_floor(d, st, fr)
-        airy = lensfloor.airy_px(fr.get('fnum') or r.get('fnum'), pitch)
+        airy = lensfloor.airy_px(optics.n_eff(fr.get('fnum') or r.get('fnum'), optics.magnification(fr or r)['m']), pitch)
         out['floor'] = dict(key=lensfloor.key(fr or r), airy_px=jsonable(round(airy, 4)) if math.isfinite(airy) else None,
                             pitch_um=round(pitch, 4), pitch_src=psrc)
         if ent is None:

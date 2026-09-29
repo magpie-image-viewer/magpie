@@ -32,6 +32,8 @@ import io, math, struct
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from . import optics as optics_mod
+
 # ---- the scale ----
 SCALE_V = 'v2'
 LIMITS_PX = (1.5, 3.0, 6.0)      # upper limits of Sharp, Slight, Soft: blur disc diameter in px at 100 %
@@ -39,13 +41,8 @@ GRADES = (('sharp', 'Sharp'), ('slight', 'Slight'), ('soft', 'Soft'), ('verysoft
 CATEGORIES = (('motion', 'Motion'), ('wrongpart', 'Wrong part in focus'), ('nosubject', 'No subject'))
 LABELS = tuple(k for k, _ in GRADES + CATEGORIES)
 LAMBDA_UM = 0.55                 # wavelength for the diffraction floor (green)
-SENSOR_MM = {                    # sensor width by EXIF Model, when the file has no FocalPlaneXResolution
-    'Canon EOS R5m2': 36.0, 'Canon EOS R5': 36.0, 'Canon EOS R6m2': 35.9, 'Canon EOS R6': 35.9,
-    'Canon EOS R3': 36.0, 'Canon EOS R1': 36.0, 'Canon EOS R8': 35.9, 'Canon EOS RP': 35.9,
-    'Canon EOS R': 36.0, 'Canon EOS R7': 22.3, 'Canon EOS R10': 22.3, 'Canon EOS R50': 22.3,
-    'Canon EOS R100': 22.3,
-}
-SENSOR_DEFAULT_MM = 36.0
+SENSOR_MM = optics_mod.SENSOR_MM              # sensor width by EXIF Model (field/optics.py)
+SENSOR_DEFAULT_MM = optics_mod.SENSOR_DEFAULT_MM
 PAD = 16                         # margin around a swatch for the blur (covers discs up to about 28 px)
 PATTERNS = (('star', 'Siemens star'), ('text', 'Small print'), ('lines', 'Line pairs / fine checker'),
             ('texture', 'Natural texture'))
@@ -187,15 +184,20 @@ def focus_miss(f, N, s, c):
 def optics(fr, lim, pitch_um):
     """the focus miss of each grade limit for frame row fr (fl, fnum, fd_img / fd_mm): a dict for the
     page and the ratings snapshot. When the diffraction floor is above the Sharp limit, Sharp means 'at
-    the diffraction limit' and its focus-miss limit uses the Airy diameter instead"""
+    the diffraction limit' and its focus-miss limit uses the Airy diameter instead. The Airy disc uses the
+    effective f-number N (1 + m); the thin lens sits at the object distance that belongs to the magnification m
+    (field/optics.py)"""
     f, N = _f(fr.get('fl')), _f(fr.get('fnum'))
-    airy = airy_px(N, pitch_um)
+    mo = optics_mod.magnification(fr)
+    m = mo['m']
+    ne = optics_mod.n_eff(N, m)
+    airy = airy_px(ne, pitch_um)
     eff = list(lim)
     dl = bool(math.isfinite(airy) and airy > lim[0])
     if dl:
         eff = [max(x, airy) for x in lim]
     out = dict(fl=f, fnum=N, airy_px=airy, diffraction=dl, eff_px=eff, fd_mm=math.nan, fd_src='', miss=None,
-               reason='')
+               reason='', mag=m, mag_src=mo['src'], n_eff=ne)
     s, src = _f(fr.get('fd_img')), 'lag-corrected'
     if not math.isfinite(s):
         s, src = _f(fr.get('fd_mm')), 'focus-distance tag (not lag-corrected)'
@@ -205,11 +207,12 @@ def optics(fr, lim, pitch_um):
     if not math.isfinite(s):
         out['reason'] = 'no focus distance in the metadata (lens without distance data, or manual focus)'
         return out
-    if s <= f * 1.01:
+    if not math.isfinite(m):
         out['reason'] = 'focus distance too close to the focal length for the thin-lens formula'
         return out
     out.update(fd_mm=s, fd_src=src)
-    out['miss'] = [focus_miss(f, N, s, e * pitch_um / 1000) for e in eff]
+    so, fe = mo['s_obj'], mo['f_eff']
+    out['miss'] = [focus_miss(fe, N, so, e * pitch_um / 1000) for e in eff]
     return out
 
 
