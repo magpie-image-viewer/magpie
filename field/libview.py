@@ -41,7 +41,7 @@ CACHE_N = 6                     # results kept (a few frames around the current 
 RAW_THREADS = 0                 # rawfeat_cpp threads of the on-demand RAW features (0: up to 4, large boxes only)
 AFSUB_PAD = 160
 CENTRE_SIDE = 1024          # side (px) of the centre square the view falls back to when nothing else can be shown                 # AF+Subject mode: the subject mask kept within this many px of the AF box (one tile)
-LAYERS = ('crop', 'grain', 'edges_c', 'edges_n', 'points')
+LAYERS = ('crop', 'grain', 'edges_c', 'edges_n', 'points', 'band', 'tex2', 'tex3')
 SIGMA_STOPS = ((0.5, (63, 185, 80)), (1.0, (163, 214, 92)), (1.5, (227, 195, 65)), (2.5, (229, 83, 75)),
                (4.0, (255, 111, 181)))      # blur sigma (px) -> colour of a passing outline point
 
@@ -214,6 +214,167 @@ def _sigma_rgb(s):
 SIGMA_BINS = np.linspace(0.5, 4.0, 36)          # palette entries 2.. for passing points
 
 
+# --- display-only detail maps (band detail, texture): the viewer's own per-block computation, numpy only ---------
+# The library gives the box one number per band (hf_n: band energy minus the grain's energy, floored, ln; tx: the
+# texture bands minus 1.1 x expected grain). These maps show the same quantities block by block over the analysed
+# crop, from the debug crop and grain map. They change no score.
+BAND_BLOCK = 16                 # band detail: block side (px), the blocks tile the AF box from its corner
+TEX_BLOCK = 32                  # texture: block side (px); the wide bands need bigger blocks to be steady
+HF_FLOOR = 0.05                 # the library's floor of hf_n (grey levels^2)
+TEX_MARGIN = 1.1                # the library's grain margin of the texture bands (1 + tx_m)
+# a block reads "grain dominates" when its excess energy is under K x the expected grain energy; K comes from the
+# block-to-block scatter of grain-only images (98th percentile of white grain: about 0.21 / 0.19 / 0.39 at these
+# block sizes), roughly doubled for the correlated grain of real images
+GRAIN_K = dict(band=0.4, tex2=0.5, tex3=1.0)
+MAP_LN = (math.log(HF_FLOOR), math.log(2000.0))    # colour ramp span of ln(excess)
+MAP_STEPS = 32
+
+
+def _gauss_kernel(sigma):
+    """the library's Gaussian: radius ceil(3 sigma), normalised"""
+    r = int(math.ceil(3.0 * sigma))
+    x = np.arange(-r, r + 1, dtype=np.float64)
+    k = np.exp(-x * x / (2.0 * sigma * sigma))
+    return (k / k.sum()).astype(np.float32), r
+
+
+def gauss_blur(a, sigma):
+    """separable Gaussian blur of a 2-D array (reflected borders), float32"""
+    k, r = _gauss_kernel(sigma)
+    a = np.asarray(a, np.float32)
+    for ax in (0, 1):
+        n = a.shape[ax]
+        if n <= r:
+            return a
+        p = np.pad(a, [(r, r) if i == ax else (0, 0) for i in (0, 1)], mode='reflect')
+        o = np.zeros_like(a)
+        for i, kv in enumerate(k):
+            o += kv * (p[i:i + n] if ax == 0 else p[:, i:i + n])
+        a = o
+    return a
+
+
+def bin2(a):
+    """2 x 2 mean binning (an odd last row / column is dropped)"""
+    h, w = a.shape[0] // 2 * 2, a.shape[1] // 2 * 2
+    return a[:h, :w].reshape(h // 2, 2, w // 2, 2).mean((1, 3))
+
+
+def block_mean(a, x0, y0, b):
+    """mean of a over the b x b blocks that tile it from (x0, y0); partial blocks at the far edges are dropped ->
+    (blocks_y, blocks_x) array (empty when nothing fits)"""
+    a = a[y0:, x0:]
+    ny, nx = a.shape[0] // b, a.shape[1] // b
+    if ny < 1 or nx < 1:
+        return np.zeros((0, 0), np.float32)
+    return a[:ny * b, :nx * b].reshape(ny, b, nx, b).mean((1, 3))
+
+
+def _nlf2(dbg):
+    """relative grain variance (grain_sigma / noise_ref)^2 at half res and upsampled 2 x 2 to the crop; (None, None)
+    when the grain map is not measured"""
+    g, ref = dbg['grain_sigma'], dbg['noise_ref']
+    h, w = dbg['crop'].shape
+    if not (ref == ref and ref > 0) or g.size == 0 or not np.isfinite(g).any():
+        return None, None
+    n = (g / ref) ** 2
+    n = np.where(np.isfinite(n), n, np.nanmean(n[np.isfinite(n)]))
+    f = np.repeat(np.repeat(n, 2, 0), 2, 1)
+    if f.shape[0] < h or f.shape[1] < w:
+        f = np.pad(f, ((0, max(0, h - f.shape[0])), (0, max(0, w - f.shape[1]))), mode='edge')
+    return n.astype(np.float32), f[:h, :w].astype(np.float32)
+
+
+def _crop_box(dbg):
+    """the AF box in crop pixels (x0, y0, x1, y1), clipped to the crop (dbg['box'] is in the decode region's pixels)"""
+    h, w = dbg['crop'].shape
+    b = dbg['box']
+    x0, y0 = max(0, b[0] - dbg['x0']), max(0, b[1] - dbg['y0'])
+    return (x0 // 2 * 2, y0 // 2 * 2, min(w, b[2] - dbg['x0']), min(h, b[3] - dbg['y0']))
+
+
+def band_detail_map(dbg, block=BAND_BLOCK):
+    """per-block band-pass (G0.5 - G1) energy minus the grain's expected energy over the AF box: the quantity of the
+    library's hf_n, block by block -> dict(excess, expected, energy, x0, y0, block) or None (grain not measured);
+    excess = energy - expected (grey levels^2, may be negative), expected = the grain energy of the block"""
+    ge = dbg['grain_energy'][1]
+    n, nf = _nlf2(dbg)
+    if nf is None or not math.isfinite(ge):
+        return None
+    y = np.asarray(dbg['crop'], np.float32)
+    d = gauss_blur(y, 0.5) - gauss_blur(y, 1.0)
+    bx0, by0, _, _ = _crop_box(dbg)
+    e = block_mean(d * d, bx0, by0, block)
+    ex = block_mean(nf, bx0, by0, block) * float(ge)
+    return dict(excess=e - ex, expected=ex, energy=e, x0=bx0, y0=by0, block=block)
+
+
+def texture_map(dbg, s=1.0, block=TEX_BLOCK):
+    """per-block texture bands b2 = G1 - G2 of Y (full res) and b3 = G1 - G2 of the 2 x 2 binned image (sigma 1 and 2
+    at half res), each minus 1.1 x s x the band's expected grain energy (the box mean from tex_grain, scaled to the
+    block's grey level by the block's mean grain variance over the box's mean) -> dict(tex2=map, tex3=map), each a
+    map as band_detail_map, or None when the box's texture grain is not measured"""
+    tg = dbg['tex_grain']
+    n, nf = _nlf2(dbg)
+    if nf is None or not (math.isfinite(tg[0]) and math.isfinite(tg[1])):
+        return None
+    s = float(s) if s is not None and math.isfinite(s) and s > 0 else 1.0
+    y = np.asarray(dbg['crop'], np.float32)
+    b2 = gauss_blur(y, 1.0) - gauss_blur(y, 2.0)
+    yb = bin2(y)
+    b3 = gauss_blur(yb, 1.0) - gauss_blur(yb, 2.0)
+    x0, y0, x1, y1 = _crop_box(dbg)
+    hb = n[y0 // 2:y1 // 2, x0 // 2:x1 // 2]
+    ref = float(hb.mean()) if hb.size else float(n.mean())
+    if not ref > 0:
+        return None
+    out = {}
+    for name, e, k, src, org, b in (('tex2', b2 * b2, tg[0], nf, (x0, y0), block),
+                                    ('tex3', b3 * b3, tg[1], n, (x0 // 2, y0 // 2), block // 2)):
+        eb = block_mean(e, org[0], org[1], b)
+        nb = block_mean(src, org[0], org[1], b)
+        ny, nx = min(eb.shape[0], nb.shape[0]), min(eb.shape[1], nb.shape[1])
+        eb, nb = eb[:ny, :nx], nb[:ny, :nx]
+        exp = TEX_MARGIN * s * float(k) * nb / ref
+        out[name] = dict(excess=eb - exp, expected=exp, energy=eb, x0=x0, y0=y0, block=block)
+    return out
+
+
+def detail_index(m, k):
+    """palette indices of a block map: 1 = grain dominates (excess under k x expected), 2.. = the ramp of
+    ln(excess) from ln(HF_FLOOR) to ln(2000) in MAP_STEPS steps -> (blocks_y, blocks_x) uint8"""
+    ex = m['excess']
+    t = np.clip((np.log(np.maximum(ex, HF_FLOOR)) - MAP_LN[0]) / (MAP_LN[1] - MAP_LN[0]), 0, 1)
+    idx = 2 + np.round(t * (MAP_STEPS - 1))
+    return np.where(ex < k * m['expected'], 1, idx).astype(np.uint8)
+
+
+def _detail_pal():
+    ramp = [(int(70 + 185 * t), int(30 + 40 * t + 185 * t ** 3), int(150 + 80 * t - 110 * t ** 2))
+            for t in np.linspace(0, 1, MAP_STEPS)]
+    return [(0, 0, 0, 0), (150, 150, 150, 120)] + [c + (190,) for c in ramp]
+
+
+def _detail_png(m, k, shape):
+    """PNG of a block map over a crop of shape (h, w): each block is a flat square, the rest is clear"""
+    h, w = shape
+    idx = np.zeros((h, w), np.uint8)
+    if m is not None and m['excess'].size:
+        b = m['block']
+        bi = np.repeat(np.repeat(detail_index(m, k), b, 0), b, 1)
+        y1, x1 = min(h, m['y0'] + bi.shape[0]), min(w, m['x0'] + bi.shape[1])
+        idx[m['y0']:y1, m['x0']:x1] = bi[:y1 - m['y0'], :x1 - m['x0']]
+    return _palette_png(idx, _detail_pal())
+
+
+def _tex_maps(res):
+    """the texture maps of a result (computed once; caller holds res['lock'])"""
+    if 'tex_maps' not in res:
+        s = res['feat'].get('tx_s')
+        res['tex_maps'] = texture_map(res['dbg'], s)
+    return res['tex_maps']
+
+
 def render_layer(res, name):
     """PNG bytes of one layer of a result (made on first request, then kept with the result)"""
     with res['lock']:
@@ -256,6 +417,11 @@ def render_layer(res, name):
                         idx[yy[order], xx[order]] = v[order]
             pal = [(0, 0, 0, 0), (150, 150, 150, 150)] + [_sigma_rgb(s) + (255,) for s in SIGMA_BINS]
             png = _palette_png(idx, pal)
+        elif name == 'band':
+            png = _detail_png(band_detail_map(d), GRAIN_K['band'], d['crop'].shape)
+        elif name in ('tex2', 'tex3'):
+            tm = _tex_maps(res)
+            png = _detail_png(tm[name] if tm else None, GRAIN_K[name], d['crop'].shape)
         else:
             raise KeyError(name)
         res['png'][name] = png
@@ -486,7 +652,9 @@ def info(res, blind=False):
         noise=dict(noise_ref=d['noise_ref'], noise_sigma=d['noise_sigma'], grain_energy=d['grain_energy'],
                    block=d['block'] or 16, blocks_x=d['blocks_x'], blocks_y=d['blocks_y'],
                    range_thr=d['block_range_thr'], used=blocks, n_used=len(blocks),
-                   grain_w=d['grain_w'], grain_h=d['grain_h']),
+                   grain_w=d['grain_w'], grain_h=d['grain_h'], grain_measured=d['grain_measured'],
+                   grain_limit=d['grain_limit'], tex_grain=d['tex_grain'], tex_energy=d['tex_energy'],
+                   tex_fallback=d['tex_fallback']),
         steep=dict(tile=d['tile'], cell=d['cell'], n_off=d['n_off'], offsets=d['offsets'],
                    es_c50_off=d['es_c50_off'], es_n50_off=d['es_n50_off'], tiles_c_off=d['tiles_c_off'],
                    tiles_n_off=d['tiles_n_off'], tiles=tiles, n_grid=d['n_grid'],
@@ -498,6 +666,12 @@ def info(res, blind=False):
         ob=dict(n_points=len(pts), n_pass=npass, amin=d['ob_amin'], rstep=d['ob_rstep'],
                 sigma_stops=[s for s, _ in SIGMA_STOPS], sigma_colours=['#%02x%02x%02x' % c for _, c in SIGMA_STOPS]),
         features=feat, ms=res['ms'], layers=list(LAYERS), dec=res.get('dec', 'jpeg'))
+    # per grid 75th percentile of the tile values (the Median / 75th switch of the steepness table; the
+    # library's headline es_c75 / es_n75 is its own pooled value)
+    for g, row in enumerate(out['steep']['grids']):         # a tile's 'offset' is the index of its grid
+        tc = [t['es_c'] for t in d['tiles'] if t['offset'] == g and t['es_c'] == t['es_c']]
+        tn = [t['es_n'] for t in d['tiles'] if t['offset'] == g and t['es_n'] == t['es_n']]
+        row += [float(np.quantile(tc, 0.75)) if tc else None, float(np.quantile(tn, 0.75)) if tn else None]
     if 'mask_tiles' in d:
         # Subject mode: each grid's medians over its kept tiles (the rejected ones left out, as the features)
         for g, row in enumerate(out['steep']['grids']):
@@ -506,6 +680,15 @@ def info(res, blind=False):
             row[2] = float(np.median(kc)) if kc else None
             row[3] = float(np.median(kn)) if kn else None
             row[4], row[5] = len(kc), len(kn)
+            row[6] = float(np.quantile(kc, 0.75)) if kc else None
+            row[7] = float(np.quantile(kn, 0.75)) if kn else None
+    tgo = d['tex_grain']
+    out['maps'] = dict(
+        band=dict(block=BAND_BLOCK, k=GRAIN_K['band'], ok=math.isfinite(d['grain_energy'][1]) and d['noise_ref'] == d['noise_ref'],
+                  floor=HF_FLOOR, ln_lo=MAP_LN[0], ln_hi=MAP_LN[1]),
+        tex=dict(block=TEX_BLOCK, k2=GRAIN_K['tex2'], k3=GRAIN_K['tex3'], margin=TEX_MARGIN,
+                 ok=bool(math.isfinite(tgo[0]) and math.isfinite(tgo[1]) and d['noise_ref'] == d['noise_ref']),
+                 ln_lo=MAP_LN[0], ln_hi=MAP_LN[1]))
     if res.get('subject'):
         sj = res['subject']
         out['subject'] = dict(sj, zone=list(sj['zone']) if sj['zone'] else None)

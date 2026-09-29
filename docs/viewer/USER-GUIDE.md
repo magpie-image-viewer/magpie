@@ -667,6 +667,10 @@ The *Help* button opens a help card over the view: what each button and layer do
 
 The legend shows the colour scale, the median sigma of the AF box (or of the selected subject) and, when it can, the distance from the focus plane in mm. Move the pointer over a cell to see its sigma and distance. The blur tells how far a part is from the focus plane, not on which side.
 
+**The Band detail and Texture layers.** Two display-only layers (proposed, off by default, remembered), computed when you switch them on. *Band detail* shows, per 16 px block, the band-pass energy left after the expected grain is taken off, on a log scale like the feature `hf_n` (dark purple little, pale yellow a lot); grey blocks are dominated by grain. *Texture* shows the two texture bands of the `tx` feature per 32 px block, fine `b2` or coarse `b3` (chosen in the legend), each minus 1.1 times its expected grain, with the same grey. Both are the viewer's own per-block computation that follows the library's definitions; the library returns one number for the whole box.
+
+The explanation column also lists every library feature (*Features*: hover a name for what it is, click one that has a layer to turn the layer on), and a *Grain budget*: for each operator the grain energy measured in the flat blocks, the limit from the noise model and the energy actually subtracted (*capped* when the measured value is above the limit, usual on the RAW decode). The *Median / 75th* switch beside *Edge steepness* shows each grid's median or 75th percentile tile; the headline `es_c75` in Features is the library's own pooled value, not the mean of those cells.
+
 The readouts all use one form, `label: value unit · value unit`:
 
 | Where the pointer is | Readout |
