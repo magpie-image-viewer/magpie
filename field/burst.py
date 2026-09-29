@@ -364,7 +364,17 @@ def verdicts(df):
     df['band'] = np.where(lost, 'lost', b.replace('', 'nodata'))
 
 
+def _numeric_box_cols(df):
+    """the box feature columns as float. A row loaded from a cache file holds null for NaN (the viewer saves
+    NaN that way), so a column where every frame lacks the feature is object dtype (all None) and np.isfinite
+    raises on it."""
+    for c in df.columns:
+        if c.startswith(('box_es', 'ring_es')) and c != 'box_es_dirs' or c in ('box_mb', 'box_lapn', 'ring_lapn'):
+            df[c] = pd.to_numeric(df[c], errors='coerce')
+
+
 def analyse(df, gap=GAP):
+    _numeric_box_cols(df)
     df = group(df, gap)
     box_geometry(df)
     box_behaviour(df)
