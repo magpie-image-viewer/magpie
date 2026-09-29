@@ -9,17 +9,25 @@ whether to compute them.
 
 Gate score. The Noise Anchor calibration (calibrate, below) gives each camera setting (EXIF Model, high-ISO noise
 reduction, picture style and sharpness) its own fa_sn threshold, measured without labels when a folder is opened.
-A setting it could not calibrate (too few frames at ISO >= 1600, the calibration off) falls back to the static
-rules: per camera model (EXIF Model), CAMERAS gives the score and its threshold:
+There is no table keyed by camera or lens model. The gate tries, in this order:
+
+  1. the calibrated threshold of the setting, when it has one (fa_sn >= t, t at most ANCHOR_T);
+  2. else, when fa_sn is measured: fa_sn >= ANCHOR_T. This is the anchor of the labelled set and the highest
+     threshold calibration can give (reason text "uncalibrated: anchor threshold");
+  3. else the ISO rule: iso_eq >= DEFAULT_ISO_EQ (reason text "no JPEG noise measurement: ISO rule").
+
+A setting stays uncalibrated while calibrate() has fewer than CAL_MIN measured frames; it keeps the partial
+measurements in the calibration file and adds to them on later folder passes until CAL_MIN is reached. The two
+scores:
 
   fa_sn     the noise sigma of the AF box in the embedded JPEG (8-bit units), measured by the C++ library in
             the JPEG pass (cppmodel.legacy_fa: lib_noise_sigma). It costs nothing extra and sees what matters:
             the noise the JPEG features have to read through, whatever ISO, exposure, subject brightness or
             in-camera noise reduction produced it.
   iso_eq    the ISO speed scaled to the photosite size of the reference body (REF_PITCH_UM, the R5 Mark II):
-            ISO x (REF_PITCH_UM / pitch)^2, pitch = sensor diagonal from the file's tags / JPEG diagonal (no tags: ISO unscaled). Per-photosite shot noise at a
-            given exposure scales with 1 / pitch, so equal iso_eq means roughly equal RAW noise per photosite.
-            This is the rule for cameras without their own entry (DEFAULT) and for rows without fa_sn.
+            ISO x (REF_PITCH_UM / pitch)^2, pitch = sensor diagonal from the file's tags / JPEG diagonal (no tags:
+            ISO unscaled). Per-photosite shot noise at a given exposure scales with 1 / pitch, so equal iso_eq
+            means roughly equal RAW noise per photosite. It is the rule for rows without fa_sn.
 
 RAW features are computed when the score reaches the threshold and the ISO is at least merged.ISO_MIN_RAW
 (the merged model's support: the labelled set holds no soft frame below ISO 1600, so its ISO interaction is
@@ -38,22 +46,19 @@ its settings, so the threshold does not carry over as a number. Noise Anchor tra
 setting's JPEG noise to the labelled shoot's at equal ISO scales the threshold (never above 2.3). This is a
 label-free transfer and has not been validated with labels on any other body or setting. NOISE_A
 (field/rawfeat.py), the optical-black columns (OB_COLS) and the model's coefficients are R5 Mark II calibrations
-too. An uncalibrated setting of an unknown camera gets DEFAULT (iso_eq >= 1600) and the
-RAW step checks that the optical-black strip lies in the sensor's left margin. To calibrate a body: rate a few
-hundred of its frames (sharp and soft, in bursts, across ISO including below 1600) and measure its a(ISO) noise
-table from the same files; then add its CAMERAS entry.
+too. An uncalibrated setting whose frames have fa_sn uses the anchor threshold ANCHOR_T (calibration only ever
+lowers it), and the RAW step checks that the optical-black strip lies in the sensor's left margin. Labelling
+other bodies would validate the transfer; the code holds no per-camera values.
 
-GATE_V is stored in every row the step ran on; a change of CAMERAS, DEFAULT, the calibration or the rules bumps it and
-af_field.CACHE_V, since rows gated off carry no RAW features to fall back on.
+GATE_V is stored in every row the step ran on; a change of DEFAULT_ISO_EQ, ANCHOR_T, the calibration or the rules
+bumps it and af_field.CACHE_V, since rows gated off carry no RAW features to fall back on.
 """
 import math, os, time
 
-GATE_V = 'g2'      # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate)
+GATE_V = 'g3'      # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
+                   # g3: no per-camera table: uncalibrated frames with fa_sn use ANCHOR_T, those without the ISO rule
 REF_PITCH_UM = 36.0 * 1000 / 8192       # R5 Mark II: 36 mm sensor width, 8192 px JPEG
-CAMERAS = {
-    'Canon EOS R5m2': dict(score='fa_sn', min=2.3),
-}
-DEFAULT = dict(score='iso_eq', min=1600.0)
+DEFAULT_ISO_EQ = 1600.0                 # no JPEG noise measurement: photosite-equivalent ISO >= this
 RAW_COLS = ('lum_r2post', 'lum_z2_log10', 'raw_gate', 'raw_why', 'raw_dec', 'raw_ms', 'raw_gv')
 WORKER_THREADS = max(1, int(os.environ.get('MAGPIE_CANON_RAW_THREADS', '1') or 1))   # crxfast threads per pool worker
 
@@ -83,12 +88,6 @@ def iso_eq(row):
     return iso * (REF_PITCH_UM / pitch) ** 2
 
 
-def rule(model):
-    """(rule dict, name) for an EXIF Model"""
-    r = CAMERAS.get(str(model or ''))
-    return (r, str(model)) if r else (DEFAULT, 'default')
-
-
 def gate(row):
     """(on, why) for a row: on when the merged model's RAW features should be computed; why explains"""
     from field import merged
@@ -107,23 +106,21 @@ def gate(row):
             return True, f'JPEG noise {sn:.3f} >= {t:.2f} ({rule_of})'
         return False, (f'JPEG noise {sn:.3f} is below {t:.2f} ({rule_of}): the JPEG is clean enough, the RAW adds '
                        f'nothing')
-    r, name = rule(row.get('Model'))
-    score = r['score']
-    v = sn if score == 'fa_sn' else math.nan
-    if score == 'fa_sn' and not math.isfinite(v):
-        r, score = DEFAULT, 'iso_eq'            # no JPEG noise measurement: the ISO rule
-    if score == 'iso_eq':
-        v = iso_eq(row)
+    if math.isfinite(sn):
+        # no calibration for this setting: the anchor threshold, the highest one calibration can give
+        rule_of = f'uncalibrated: anchor threshold; {note}' if note else 'uncalibrated: anchor threshold'
+        if sn >= ANCHOR_T:
+            return True, f'JPEG noise {sn:.3f} >= {ANCHOR_T:g} ({rule_of})'
+        return False, (f'JPEG noise {sn:.3f} is below {ANCHOR_T:g} ({rule_of}): the JPEG is clean enough, the RAW '
+                       f'adds nothing')
+    v = iso_eq(row)
     if not math.isfinite(v):
         return False, 'no noise score'
-    what = 'JPEG noise' if score == 'fa_sn' else 'photosite-equivalent ISO'
-    rule_of = f'the {name} rule' if name != 'default' else 'the default rule for cameras without calibration'
-    if note:
-        rule_of += f'; {note}'
-    vs = f'{v:.0f}' if score == 'iso_eq' else f'{v:.3f}'
-    if v >= r['min']:
-        return True, f'{what} {vs} >= {r["min"]:g} ({rule_of})'
-    return False, f'{what} {vs} is below {r["min"]:g} ({rule_of}): the JPEG is clean enough, the RAW adds nothing'
+    rule_of = f'no JPEG noise measurement: ISO rule; {note}' if note else 'no JPEG noise measurement: ISO rule'
+    if v >= DEFAULT_ISO_EQ:
+        return True, f'photosite-equivalent ISO {v:.0f} >= {DEFAULT_ISO_EQ:g} ({rule_of})'
+    return False, (f'photosite-equivalent ISO {v:.0f} is below {DEFAULT_ISO_EQ:g} ({rule_of}): the JPEG is clean '
+                   f'enough, the RAW adds nothing')
 
 
 # ---- Noise Anchor: the fa_sn threshold calibrated per camera setting, without labels ----
@@ -145,8 +142,8 @@ CAL_V = 'na1'                   # the calibration method; an entry of another ve
 KEY_TAGS = ('Model', 'HighISONoiseReduction', 'PictureStyle', 'Sharpness')
 CAL_FILES = 192                 # files read (header only) to find the folder's camera settings and ISOs
 CAL_FRAMES = 24                 # frames measured per camera setting, spread across ISO
-CAL_MIN = 8                     # fewer measured frames: no calibration, the static rules
-CAL_ENV = 'MAGPIE_GATE_CALIB'      # the calibration file; '0' or 'off': the static rules only
+CAL_MIN = 8                     # fewer measured frames: no calibration yet; the partial measurements are kept
+CAL_ENV = 'MAGPIE_GATE_CALIB'      # the calibration file; '0' or 'off': no calibration, the anchor rule only
 _CAL = dict(path=None, mtime=None, data={})
 
 
@@ -269,13 +266,26 @@ def _spread(items, n):
     return [items[int((i + 0.5) * len(items) / n)] for i in range(n)]
 
 
+def _fid(path):
+    """id of a measured frame in a calibration entry: parent folder name and file name"""
+    return f'{os.path.basename(os.path.dirname(str(path)))}/{os.path.basename(str(path))}'
+
+
+def _partial(c):
+    """[iso, fa_sn, frame id] measurements kept in a failed (fewer than CAL_MIN frames) entry of this CAL_V"""
+    if not c or c.get('state') != 'failed' or c.get('v') != CAL_V:
+        return []
+    return [list(m) for m in (c.get('meas') or []) if isinstance(m, (list, tuple)) and len(m) == 3]
+
+
 def calibrate(paths, mapper=map, folder=''):
     """Noise Anchor for a folder before its analysis pass: the camera settings (key) of CAL_FILES header-read
     files spread over paths, and for each setting without a valid entry in the calibration file, fa_sn of up to
     CAL_FRAMES single-box frames at ISO >= merged.ISO_MIN_RAW, spread across ISO. A setting with at least CAL_MIN
     measured frames gets its entry and keeps it (the threshold of cached rows must not move); a setting with
-    fewer is tried again with the next folder. mapper: map-like (a process pool's map). -> summary dict(keys:
-    {key: entry}, ms, measured, file) for the API and the log; None when the calibration is off"""
+    fewer keeps its measurements (entry state failed, meas) and adds to them with the next folder until CAL_MIN.
+    mapper: map-like (a process pool's map). -> summary dict(keys: {key: entry}, ms, measured, file) for the API
+    and the log; None when the calibration is off"""
     import json, time as _t
     from field import merged
     p = calib_path()
@@ -300,7 +310,9 @@ def calibrate(paths, mapper=map, folder=''):
         c = have.get(k)
         if c and c.get('state') == 'ok' and c.get('v') == CAL_V:
             continue
-        cand = sorted((iso, path) for iso, single, path in lst if single and iso >= merged.ISO_MIN_RAW)
+        old = {m[2] for m in _partial(c)}          # frames a earlier folder pass measured already
+        cand = sorted((iso, path) for iso, single, path in lst
+                      if single and iso >= merged.ISO_MIN_RAW and _fid(path) not in old)
         todo[k] = [path for _, path in _spread(cand, CAL_FRAMES)]
     measured = 0
     if todo:
@@ -308,13 +320,17 @@ def calibrate(paths, mapper=map, folder=''):
         res = {path: (iso, sn) for path, iso, sn in mapper(cal_measure, flat)} if flat else {}
         measured = len(flat)
         for k, lst in todo.items():
-            ok = [res[x] for x in lst if x in res and math.isfinite(res[x][0]) and math.isfinite(res[x][1])
-                  and res[x][1] > 0]
+            new = [[res[x][0], res[x][1], _fid(x)] for x in lst if x in res and math.isfinite(res[x][0])
+                   and math.isfinite(res[x][1]) and res[x][1] > 0]
+            prior = _partial(have.get(k))
+            allm = prior + new                     # measurements of earlier folder passes count too
+            ok = [(i, s) for i, s, _ in allm]
             ent = dict(v=CAL_V, gate_v=GATE_V, n=len(ok), folder=os.path.basename(str(folder)),
                        date=_t.strftime('%Y-%m-%d %H:%M:%S'))
             if len(ok) < CAL_MIN:
-                ent.update(state='failed', why=f'{len(ok)} measurable single-box frames at ISO >= '
-                                               f'{merged.ISO_MIN_RAW} in the sample, {CAL_MIN} needed')
+                ent.update(state='failed', meas=allm,
+                           why=f'{len(ok)} measurable single-box frames at ISO >= {merged.ISO_MIN_RAW} so far, '
+                               f'{CAL_MIN} needed; the next folder adds to them')
             else:
                 ratio, t = ratio_threshold([i for i, _ in ok], [s for _, s in ok])
                 ent.update(state='ok', ratio=round(ratio, 4), t=round(t, 3),
@@ -338,14 +354,14 @@ def calibrate(paths, mapper=map, folder=''):
 def describe_calibration(summary):
     """one line per camera setting of a calibrate() summary"""
     if summary is None:
-        return [f'Noise Anchor off ({CAL_ENV}): the static noise-gate rules']
+        return [f'Noise Anchor off ({CAL_ENV}): the anchor threshold and ISO rule only']
     out = []
     for k, c in summary['keys'].items():
         if c.get('state') == 'ok':
             out.append(f'{k}: fa_sn >= {c["t"]:.2f} (JPEG noise {c["ratio"]:.2f} x the reference, {c["n"]} frames, '
                        f'ISO {c["iso"][0]:.0f}-{c["iso"][1]:.0f})')
         else:
-            out.append(f'{k}: static rule ({c.get("why")})')
+            out.append(f'{k}: uncalibrated, anchor threshold {ANCHOR_T:g} ({c.get("why")})')
     return out or ['Noise Anchor: no CR3 frames to calibrate on']
 
 

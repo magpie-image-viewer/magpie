@@ -1469,7 +1469,7 @@ class Store:
                       f"frames measured, {st['gate']['ms'] / 1e3:.1f} s", file=sys.stderr)
             for line in rawgate.describe_calibration(st['gate']):
                 print(f'  {line}', file=sys.stderr)
-        except Exception as e:                      # the static rules still gate the frames
+        except Exception as e:                      # the anchor threshold and ISO rule still gate the frames
             if st.get('cancel'):                    # a cache reset shut the pool down; _run sees the flag next
                 st['phase'] = ''
                 return
