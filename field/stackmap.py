@@ -21,7 +21,7 @@ import statistics
 
 import numpy as np
 
-from . import focusmap, optics
+from . import fitutil, focusmap, optics
 
 SHOT_TOL_MM = 0.5            # frames whose focus distances differ by less than this are one shot
 MIN_CHUNK = 128              # smallest chunk (px)
@@ -98,7 +98,7 @@ def fit_step(sh):
         return math.nan, math.nan, math.nan
     k = np.array([p[0] for p in pts], float)
     s = np.array([p[1] for p in pts], float)
-    slope = float(np.polyfit(k, s, 1)[0])
+    slope = fitutil.slope(k, s)
     dof = float(np.nanmean([p[2] for p in pts]))
     return abs(slope), dof, (math.inf if slope == 0 else dof / abs(slope))
 

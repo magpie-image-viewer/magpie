@@ -75,6 +75,7 @@ verdict above is kept for the screen analyses.
 from datetime import datetime
 import numpy as np
 import pandas as pd
+from . import fitutil
 
 GAP = 0.3
 ORF_GAP = 1.5      # an ORF stamps whole seconds only (no sub-second tag): a step of 1 s is the same burst
@@ -388,7 +389,7 @@ def summarise(df):
         k = next((i for i in range(len(ns) - 1) if ns[i] and ns[i + 1]), None)
         fd = g.fd_img.fillna(g.fd_mm)
         fd = fd[np.isfinite(fd)]
-        slope = np.polyfit(g.ts[fd.index] - g.ts.iloc[0], fd, 1)[0] if len(fd) >= 3 else np.nan
+        slope = fitutil.slope(g.ts[fd.index] - g.ts.iloc[0], fd) if len(fd) >= 3 else np.nan
         r0 = g.iloc[0]
         out.append(dict(
             burst=bid, dir=r0.dir, first_file=r0.file, last_file=g.file.iloc[-1], start=r0.time, n=len(g),
