@@ -24,7 +24,8 @@ scores:
             the JPEG pass (cppmodel.legacy_fa: lib_noise_sigma). It costs nothing extra and sees what matters:
             the noise the JPEG features have to read through, whatever ISO, exposure, subject brightness or
             in-camera noise reduction produced it.
-  iso_eq    the ISO speed scaled to the photosite size of the reference body (REF_PITCH_UM, the R5 Mark II):
+  iso_eq    the ISO speed scaled to the photosite size of the reference body (REF_PITCH_UM, the R5 Mark II:
+            REF_DIAG_MM over REF_W x REF_H):
             ISO x (REF_PITCH_UM / pitch)^2, pitch = sensor diagonal from the file's tags / JPEG diagonal (no tags:
             ISO unscaled). Per-photosite shot noise at a given exposure scales with 1 / pitch, so equal iso_eq
             means roughly equal RAW noise per photosite. It is the rule for rows without fa_sn.
@@ -57,7 +58,13 @@ import math, os, time
 
 GATE_V = 'g3'      # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
                    # g3: no per-camera table: uncalibrated frames with fa_sn use ANCHOR_T, those without the ISO rule
-REF_PITCH_UM = 36.0 * 1000 / 8192       # R5 Mark II: 36 mm sensor width, 8192 px JPEG
+# The reference body is the R5 Mark II of the labelled set. Its photosite pitch is its sensor diagonal over its
+# image diagonal, both read from its own files: REF_DIAG_MM is what field/optics.py gives from the EXIF
+# FocalPlaneXResolution / FocalPlaneYResolution tags (43.3319 mm on R5 Mark II CR3s, rounded to 43.332), and
+# REF_W x REF_H is the size of its full-size JPEG (ExifImageWidth / ExifImageHeight).
+REF_DIAG_MM = 43.332
+REF_W, REF_H = 8192, 5464
+REF_PITCH_UM = 1000 * REF_DIAG_MM / math.hypot(REF_W, REF_H)       # about 4.4005 um
 DEFAULT_ISO_EQ = 1600.0                 # no JPEG noise measurement: photosite-equivalent ISO >= this
 RAW_COLS = ('lum_r2post', 'lum_z2_log10', 'raw_gate', 'raw_why', 'raw_dec', 'raw_ms', 'raw_gv')
 WORKER_THREADS = max(1, int(os.environ.get('MAGPIE_CANON_RAW_THREADS', '1') or 1))   # crxfast threads per pool worker
