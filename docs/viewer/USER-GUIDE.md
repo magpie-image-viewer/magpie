@@ -655,7 +655,7 @@ Press V, or click *What the library sees* under the rating buttons of the AF pan
 
 **Layout.** Three buttons in the column choose where the view goes. The choice is remembered in the browser.
 
-- *Side by side* (the default): the main image keeps the left part of the image area and the library view takes the right part, so you can compare the frame and what the library saw. Drag the divider between them to change the split; the width is remembered. The main image refits when the split changes, and zoom and pan work as usual.
+- *Side by side* (the default): the main image keeps the left part of the image area and the library view takes the right part, so you can compare the frame and what the library saw. Drag the divider between them to change the split; the width is remembered. The main image refits when the split changes, and zoom and pan work as usual. In a portrait window (taller than wide) the two stack instead: the main image on top and the library view under it at the full width of the image area, each about half of the height, and the divider is off. Rotating the window or resizing it switches between the two without a reload.
 - *Full*: the view covers the whole image area.
 - *On image*: the layers are drawn on the main image (see below).
 
