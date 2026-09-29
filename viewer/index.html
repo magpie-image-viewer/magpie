@@ -416,6 +416,40 @@ html.ui-compact #settings details.fold > summary { margin: 8px 0 3px; font-size:
 #libview .lvs .gc.cur { color: #fff; font-weight: 600; outline: 1px solid var(--sel); outline-offset: -1px; }
 #libview .lvs .chip { margin-right: 4px; }
 #libview .lvs .lvw { font-size: 0.92em; white-space: nowrap; }
+#libview .lvs.scroll { overflow-y: auto; overflow-x: hidden; }
+#libview .lvs .lvv { display: flex; align-items: baseline; gap: 6px; font-size: 12px; color: #fff; margin: 0 0 3px; white-space: nowrap; overflow: hidden; }
+#libview .lvs .lvv b { font-size: 16px; }
+#libview .lvs .lvv .dim { overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
+#libview .lvs .lbar { position: relative; display: block; height: 8px; min-width: 0; }
+#libview .lvs .lbar i { position: absolute; inset: 1px 0; border-radius: 3px; opacity: .75; }
+#libview .lvs .lbar.rough i { opacity: .35; }
+#libview .lvs .lbar u { position: absolute; top: -1px; bottom: -1px; width: 3px; margin-left: -1.5px; background: #fff; border-radius: 1px; box-shadow: 0 0 0 1px rgba(0,0,0,.75); }
+#libview .lvs .lbar.big { height: 12px; }
+#libview .lvs .lbar.big i { inset: 2px 0; }
+#libview .lvs .lvsub, #libview .lvs .lgb { display: flex; justify-content: space-between; color: var(--dim); font-size: 10px; }
+#libview .lvs .lvsub { margin-bottom: 4px; }
+#libview .lvs .lgb2 { display: flex; justify-content: flex-end; gap: 22px; padding-right: 66px; color: var(--dim); font-size: 10px; margin-top: 4px; }
+#libview .lvs .lvc { margin-top: 5px; padding: 3px 6px 4px; border: 1px solid var(--edge); border-left: 3px solid var(--edge); border-radius: 4px; }
+#libview .lvs .lvc .lr { opacity: .55; }
+#libview .lvs .lvc.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); }
+#libview .lvs .lvc.on .lr { opacity: 1; }
+#libview .lvs .lch { display: flex; align-items: center; gap: 3px; margin-bottom: 2px; min-height: 18px; }
+#libview .lvs .lch .sw { width: 8px; height: 8px; border-radius: 2px; background: var(--c); flex: none; margin-right: 2px; }
+#libview .lvs .lch .lct { font-weight: 600; color: var(--dim); font-size: 11px; }
+#libview .lvs .lvc .lcn { font-size: 11px; }
+#libview .lvs .lr { display: grid; grid-template-columns: 86px 44px 1fr 62px; gap: 5px; align-items: center; min-height: 15px; }
+#libview .lvs .lr.fl { cursor: pointer; }
+#libview .lvs .lr.fl:hover { background: #26282c; }
+#libview .lvs .lr .ln { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #d6dae0; }
+#libview .lvs .lr .lval { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; color: #fff; white-space: nowrap; }
+#libview .lvs .lr .lw { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.92em; }
+#libview .lvs .lvchip { padding: 0 7px; height: 18px; font-size: 11px; border-radius: 9px; border: 1px solid var(--edge); background: transparent; color: var(--dim); cursor: pointer; }
+#libview .lvs .lvc.on .lvchip.on { background: var(--c); border-color: var(--c); color: #fff; }
+#libview .lvs .lvchip.on { background: #2f6fd6; border-color: #2f6fd6; color: #fff; }
+#libview .lvs .lvdec { margin-left: auto; display: inline-flex; gap: 2px; flex: none; }
+#libview .lvs .lvdet { margin-top: 8px; border-top: 1px solid var(--edge); padding-top: 4px; }
+#libview .lvs .lvdet > summary { cursor: pointer; color: var(--dim); font-weight: 600; }
+#libview .lvs .lvdet[open] > summary { color: #fff; margin-bottom: 4px; }
 #libview .lvs.wide { flex-basis: 560px; width: 560px; column-count: 2; column-gap: 16px; column-rule: 1px solid var(--edge); }
 #libview .lvs.tight { font-size: 10px; line-height: 1.22; }
 #libview .lvs.tight .ro { height: calc(6 * 1.22em); }
@@ -3740,6 +3774,7 @@ const LV = {
   gq: store.get('lvgq', 'q50') === 'q75' ? 'q75' : 'q50',   // the Edge steepness grid table: per-grid median or 75th percentile
   tb: store.get('lvtb', 'b2') === 'b3' ? 'b3' : 'b2',       // the Texture layer's band: fine (b2) or coarse (b3)
   key: '', path: '', data: null, bmp: {}, want: {}, tok: 0, t: 0, geo: null, built: false,
+  det: false,           // the panel's Details section is open (not remembered: closed at each start)
   fb: '',               // the last fallback shown (asked>to), so the message comes once per change
 };
 const LV_LAYERS = [['grain', 'Noise map', 'Expected grain σ at each grey level (the noise model the library scales)'],
@@ -3913,20 +3948,15 @@ const LV_ICON = {
   help: '<circle cx="8" cy="8" r="6"/><path d="M6.2 6.4a1.9 1.9 0 1 1 2.7 1.7c-.6.3-.9.7-.9 1.4"/><path d="M8 11.6v.2"/>',
 };
 function lvTools() {
-  const mk = ([k, name, tip]) => ({ id: 'lay:' + k, name, tip, icon: LV_ICON[k], toggle: true, on: () => !!LV.lay[k] });
-  const noise = LV_LAYERS.filter(l => l[0] === 'grain' || l[0] === 'blocks').map(mk);    // the noise layers sit at the bottom, above Help
-  noise[0].sep = 1;
-  return [...LV_LAYERS.filter(l => l[0] !== 'grain' && l[0] !== 'blocks').map(mk),
-    { sep: 1, id: 'gate:c', name: 'Fine', tip: 'Show the tiles and edges of the fine-detail steepness es_c (the gate that keeps small, coherent detail)', icon: LV_ICON.fine, on: () => LV.gate === 'c' },
+  // the layer switches are the chips in the readout cards, JPEG / RAW sits by the verdict (lvCard, lvDecode)
+  return [
+    { id: 'gate:c', name: 'Fine', tip: 'Show the tiles and edges of the fine-detail steepness es_c (the gate that keeps small, coherent detail)', icon: LV_ICON.fine, on: () => LV.gate === 'c' },
     { id: 'gate:n', name: 'Outline', tip: 'Show the tiles and edges of the outline steepness es_n (the coarse gate that keeps major outlines)', icon: LV_ICON.outline, on: () => LV.gate === 'n' },
-    { sep: 1, id: 'dec:jpeg', name: 'JPEG', tip: 'Measure the camera’s embedded JPEG (what the stored scores use)', icon: LV_ICON.jpeg, on: () => LV.dec === 'jpeg' },
-    { id: 'dec:raw', name: 'RAW', tip: 'Measure the RAW sensor data instead: no JPEG compression or in-camera noise reduction, more grain (CR3 only)', icon: LV_ICON.raw, on: () => LV.dec === 'raw' },
     { sep: 1, id: 'mode:side', name: 'Side by side', short: 'Side', tip: 'The main image on the left, the library view on the right (drag the divider to resize)', icon: LV_ICON.side, on: () => LV.mode === 'side' },
     { id: 'mode:panel', name: 'Full', tip: 'The library view over the whole image area', icon: LV_ICON.panel, on: () => LV.mode === 'panel' },
     { id: 'mode:img', name: 'On image', short: 'On image', tip: 'Draw the layers on the main image (zoom and pan as usual)', icon: LV_ICON.img, on: () => LV.mode === 'img' },
     { id: 'side', name: 'Details', tip: LV.mode === 'img' ? 'Show or hide the explanation column' : 'Show or hide the explanation column (available in On image only; the other layouts always show it)',
       icon: LV_ICON.details, toggle: true, on: () => LV.side, off: () => LV.mode !== 'img' },
-    ...noise,
     { sep: 1, id: 'match', name: 'Match view', tip: 'Zoom and pan the main image to show the crop’s region at the same scale as the crop (fits the region when it is bigger than the image area)', icon: LV_ICON.match, on: () => false, off: () => !LV.data?.region || LV.mode === 'img' },
     { id: 'help', name: 'Help', tip: 'What each button, layer and number means', icon: LV_ICON.help, toggle: true, on: () => LV.help },
   ];
@@ -3979,7 +4009,7 @@ const LV_HELP = () => `
 <p>The C++ sharpness library measures only the AF box (<b>dashed white</b>) and a 32 px margin around it. After you select a subject (T) it measures that subject instead: its mask in the burst's frames, or the tracked box when no network is available. The picture is that region at 100 % (scaled down when it does not fit), upright like the frame.</p>
 <p>The score comes from three numbers: how steep the <b>fine detail</b> is (es_c50), how steep the <b>outlines</b> are (es_n50), and how wide the blur of the outlines is (ob_q25). Grain is measured and subtracted first, so high ISO does not look sharper.</p></div>
 <div class="sec"><h4>Layout</h4>
-<p>The buttons stand in a column beside the picture, each with an icon (and a short label when the window is big enough). Hover a button, or reach it with Tab, for a popup that says what it does.</p>
+<p>The layer switches and JPEG / RAW are the chips at the top of the explanation column; the other buttons stand in a column beside the picture, each with an icon (and a short label when the window is big enough). Hover a button, or reach it with Tab, for a popup that says what it does. The <b>Details</b> section at the bottom of the column holds the tables and notes.</p>
 <p><span class="k">Side by side</span> the image on the left, this view on the right. Drag the divider to resize.</p>
 <p><span class="k">Full</span> this view over the whole image area.</p>
 <p><span class="k">On image</span> the layers on the main image, so they follow zoom (wheel; F = 100 % on the AF box, or on the subject in Subject mode) and pan. <span class="k">Details</span> shows or hides the explanation column there.</p>
@@ -4176,7 +4206,7 @@ function lvFeatLayers(k) {
   if (/^es_n/.test(k)) return [['tiles'], 'n'];
   if (/^ob_/.test(k)) return [['points']];
   if (/^noise_/.test(k)) return [['grain', 'blocks']];
-  if (/^(hf|hp)_/.test(k)) return [['band']];
+  if (/^hf_/.test(k)) return [['band']];   // hp_n (high-pass) has no layer
   if (/^(tx|p_tex)/.test(k)) return [['tex']];
   return null;
 }
@@ -4224,9 +4254,135 @@ function lvGrainBudget(d) {
 }
 // the Band detail / Texture colour ramp (the one field/libview.py paints)
 function lvDetailRamp() { return 'linear-gradient(90deg,rgb(70,30,150),rgb(116,42,163),rgb(162,73,162),rgb(208,138,148),rgb(255,255,120))'; }
+// ---- the readable panel: verdict bar, layer chips, one row per feature (name, value, bad..good bar, word) ----
+// Bars run bad (left) to good (right) and are coloured by the level limits of LV_WORDS (the same limits as the
+// words). A feature with no calibrated scale gets a rough range cut in thirds, drawn faint, with plain words of
+// its own. The two ends of each bar are chosen here, from the limits and the value distributions of the labelled
+// frames: they set only the marker's place, never a score.
+const lvShort = w => w.replace(/ (outlines|fine detail|detail|texture)$/, '');
+const LV_RG = ['sharp', 'fair', 'soft'], LV_RB = ['crisp', 'fair', 'blurred'], LV_RN = ['clean', 'some grain', 'noisy'], LV_RD = ['strong', 'some', 'weak'];
+const LV_TILEW = { dir: 1, cuts: [4, 1], words: ['enough', 'few', 'none'], cols: [VCOL.sharp, VCOL.unsure, VCOL.noedge] };
+// row: [feature, name, bad end, good end, scale (key in LV_WORDS[decode], "set:key", or an own scale), rough words, unit / jpeg-only]
+const LV_ROWS = [
+  // [card id, title, its layer chips (id, label, hover), colour on the swatch and border, note when the card has no rows, rows]
+  ['tiles', 'Fine tiles', [['tiles', 'Tiles', 'Tile steepness colours: the fine-detail and outline grids (the Fine / Outline gate picks which)']], '#2f9e44', '', [
+    ['es_c50', 'Fine detail', 0.15, 0.32, 'es_c50'],
+    ['es_c75', 'Fine detail, top', 0.15, 0.40, 'merged:fa_tile75', LV_RG, 'jpeg'],
+    ['contrast', 'Fine vs outline', -0.02, 0.05, 'contrast'],
+    ['tiles_c', 'Fine tiles', 0, 20, LV_TILEW]]],
+  ['edges', 'Outline edges', [['edges', 'Edges', 'Candidate edge pixels and the ones selected into their tile\'s top 10 %']], '#3b82f6', '', [
+    ['es_n50', 'Outline edges', 0.12, 0.30, 'es_n50'],
+    ['es_n75', 'Outline, top', 0.12, 0.38, null, LV_RG],
+    ['es_q50', 'Ungated edges', 0.12, 0.32, null, LV_RG],
+    ['tiles_n', 'Outline tiles', 0, 20, LV_TILEW]]],
+  ['points', 'Blur points', [['points', 'Points', 'Outline-blur points, coloured by blur sigma']], '#d6409f', '', [
+    ['ob_med', 'Outline blur', 4, 0.6, 'ob_med', LV_RB, 'px'],
+    ['ob_q25', 'Sharpest blur', 3, 0.5, 'ob_q25', LV_RB, 'px'],
+    ['ob_q75', 'Blur, 75th %', 5, 0.8, null, LV_RB, 'px'],
+    ['ob_n', 'Blur points', 0, 44, { dir: 1, cuts: [22], words: ['enough', 'too few'], cols: [VCOL.sharp, VCOL.unsure] }]]],
+  ['defocus', 'Defocus', [['defocus', 'Defocus', 'Defocus map, display only']], '#1f9bd1', 'A map only: the library reports no defocus number', []],
+  ['noise', 'Grain', [['grain', 'Grain', 'Noise map: expected grain at each grey level'], ['blocks', 'Blocks', 'The flat blocks that give the measured grain']], '#8b949e', '', [
+    ['noise_sigma', 'Grain', 8, 1, 'noise', LV_RN],
+    ['noise_ref', 'Grain ref.', 8, 1, 'noise', LV_RN]]],
+  ['band', 'Band detail', [['band', 'Band', 'Band detail map: band-pass energy above the grain']], '#8957e5', '', [
+    ['hf_n', 'Band detail', 0, 5, 'merged:fa_hf', LV_RD, 'jpeg']]],
+  ['tex', 'Texture', [['tex', 'Texture', 'Texture map: the two texture bands above the grain']], '#14a89a', '', [
+    ['tx', 'Texture', 0.2, 0.65, 'tx'],
+    ['p_tex', 'Texture score', 0, 1, 'merged:fa_p']]],
+  ['other', 'Other', [], '#6e7681', '', [
+    ['hp_n', 'High-pass', -1, 5, null, LV_RD]]],
+];
+function lvScaleOf(ws, r) {
+  const [k, , bad0, good0, sc, rw, only] = r;
+  let bad = bad0, good = good0, e = null;
+  if ((k === 'noise_sigma' || k === 'noise_ref') && ws === 'raw') { bad = 20; good = 3; }   // the RAW crop's grain reads about 2.2x the JPEG's
+  if (sc && typeof sc === 'object') e = { dir: sc.dir, cuts: sc.cuts, words: sc.words, cols: sc.cols };
+  else if (sc && !(only === 'jpeg' && ws !== 'jpeg')) {
+    const [set, key] = sc.includes(':') ? sc.split(':') : [ws, sc], w = LV_WORDS[set]?.[key];
+    if (w) e = { dir: w.dir, cuts: w.cuts, words: w.words.map(lvShort), cols: w.noise ? LV_NCOL : LV_WCOL };
+  }
+  if (e) return Object.assign(e, { bad, good, rough: false });
+  const dir = good > bad ? 1 : -1, cuts = [bad + (good - bad) * 2 / 3, bad + (good - bad) / 3];
+  const words = rw || ['high', 'mid', 'low'];
+  return { dir, cuts, words, cols: [VCOL.sharp, VCOL.unsure, VCOL.soft], bad, good, rough: true };
+}
+const lvT = (v, s) => Math.max(0, Math.min(1, (v - s.bad) / (s.good - s.bad)));
+function lvLevel(s, v) {
+  const i = s.cuts.findIndex(c => c != null && (s.dir > 0 ? v >= c : v <= c));
+  return i < 0 ? s.cuts.length : i;
+}
+// the bar background: level i spans from the limit of level i to the limit of level i-1 (best level at the right end)
+function lvSegs(s) {
+  const b = []; let prev = 1;
+  for (const c of s.cuts) { const t = c == null ? prev : Math.min(prev, lvT(c, s)); b.push(t); prev = t; }
+  const stops = [];
+  for (let i = s.cuts.length; i >= 0; i--) {
+    const lo = i === s.cuts.length ? 0 : b[i], hi = i === 0 ? 1 : b[i - 1];
+    stops.push(`${s.cols[i]} ${(100 * lo).toFixed(1)}% ${(100 * hi).toFixed(1)}%`);
+  }
+  return `linear-gradient(90deg,${stops.join(',')})`;
+}
+function lvBar(bg, t, rough, big) {
+  return `<span class="lbar${rough ? ' rough' : ''}${big ? ' big' : ''}"><i style="background:${bg}"></i>` +
+    (t == null ? '' : `<u style="left:${(100 * t).toFixed(1)}%"></u>`) + '</span>';
+}
+function lvRow(d, ws, r, tips) {
+  const [k, name, , , , , unit] = r, f = d.features, nz = d.noise;
+  const v = k === 'noise_sigma' ? (fin(f.noise_sigma) ? f.noise_sigma : nz?.noise_sigma) : k === 'contrast' ? (fin(f.es_c50) && fin(f.es_n50) ? f.es_c50 - f.es_n50 : undefined) : f[k];
+  if (v === undefined || v === null) return '';
+  const lay = lvFeatLayers(k), s = lvScaleOf(ws, r), ok = fin(v);
+  const int = ['tiles_c', 'tiles_n', 'ob_n'].includes(k), dp = k === 'noise_sigma' || k === 'noise_ref' || /^(hf|hp|ob)_/.test(k) ? 2 : 3;
+  const lvl = ok ? lvLevel(s, v) : -1, txt = ok ? (int ? v : lvF(v, dp)) + (unit === 'px' ? ' px' : '') : '–';
+  const tip = (tips[k] || name) + (s.rough ? ' (rough range, no calibrated scale)' : '') + (lay ? '. Click to show its layer' : '');
+  return `<div class="lr${lay ? ' fl' : ''}" ${lay ? `data-lvfeat="${k}" ` : ''}title="${esc(tip)}"><span class="ln">${esc(name)}</span><b class="lval">${txt}</b>` +
+    lvBar(lvSegs(s), ok ? lvT(v, s) : null, s.rough) +
+    `<span class="lw" style="color:${ok ? s.cols[lvl] : 'inherit'}">${ok ? esc(s.words[lvl]) : ''}</span></div>`;
+}
+// the verdict: the score that sets the frame's band (Subject Score, else Fusion Score, else the library score)
+function lvVerdict(d) {
+  const mg = d.merged, sel = d.selected, sc = d.score;
+  let p, th, src;
+  if (sel && fin(sel.p)) { p = sel.p; th = LV_P_MERGED; src = 'Subject Score'; }
+  else if (mg && fin(mg.p)) { p = mg.p; th = LV_P_MERGED; src = 'Fusion Score · ' + (mg.model === 'main' ? 'JPEG + RAW' : 'JPEG only'); }
+  else if (sc && fin(sc.p)) { p = sc.p; th = [sc.thresholds.sharp, sc.thresholds.likely, sc.thresholds.unsure]; src = 'Library score · ' + (d.dec === 'raw' ? 'RAW' : 'JPEG') + ' decode' + (sc.tex_fallback ? ' · texture only' : ''); }
+  else return `<div class="lvv"><span class="dim">Scores hidden (H)</span>${lvDecode()}</div>`;
+  const b = p >= th[0] ? 'sharp' : p >= th[1] ? 'likely' : p >= th[2] ? 'unsure' : 'soft';
+  const stops = [['soft', 0, th[2]], ['unsure', th[2], th[1]], ['likely', th[1], th[0]], ['sharp', th[0], 1]]
+    .map(([n, lo, hi]) => `${VCOL[n]} ${(100 * lo).toFixed(1)}% ${(100 * hi).toFixed(1)}%`).join(',');
+  return `<div class="lvv"><span class="chip" style="background:${VCOL[b]}">${esc(VNAME[b] || b)}</span><b>${lvF(p, 2)}</b><span class="dim">P(sharp)</span>${lvDecode()}</div>` +
+    lvBar(`linear-gradient(90deg,${stops})`, Math.max(0, Math.min(1, p)), false, true) +
+    `<div class="lvsub"><span>soft</span><span>${esc(src)}</span><span>sharp</span></div>`;
+}
+const lvChipBtn = (id, on, name, tip) => `<button class="lvchip${on ? ' on' : ''}" data-lv="${id}" data-tipt="${esc(name)}" data-tip="${esc(tip)}" aria-pressed="${on}">${esc(name)}</button>`;
+function lvDecode() {
+  return '<span class="lvdec">' + lvChipBtn('dec:jpeg', LV.dec === 'jpeg', 'JPEG', 'Measure the camera JPEG') + lvChipBtn('dec:raw', LV.dec === 'raw', 'RAW', 'Measure the RAW data (CR3)') + '</span>';
+}
+// one card per layer: the header holds the layer's chip(s), the rows are the numbers that layer draws; lit while its chip is on
+function lvCard(d, ws, tips, [id, title, chips, col, note, rows]) {
+  const body = rows.map(r => lvRow(d, ws, r, tips)).join('');
+  if (!body && !note) return '';
+  const on = chips.some(c => LV.lay[c[0]]);
+  const tb = id === 'tex' && LV.lay.tex ? ['b2', 'b3'].map(t => `<span class="qb${LV.tb === t ? ' cur' : ''}" data-lvtb="${t}" title="${t === 'b2' ? 'Fine texture band' : 'Coarse texture band'}">${t}</span>`).join('') : '';
+  const head = chips.length ? chips.map(([k, n, t]) => lvChipBtn('lay:' + k, !!LV.lay[k], n, t)).join('') + tb : `<span class="lct">${esc(title)}</span>`;
+  return `<div class="lvc${on ? ' on' : ''}" style="--c:${col}"><div class="lch"><i class="sw"></i>${head}</div>${body}${!body ? `<div class="dim lcn">${esc(note)}</div>` : ''}</div>`;
+}
 function lvSide(d) {
   // without a view the message is on the panel canvas; on image (no canvas) the column says it
   if (!d || d.error || d.unavailable || !d.region) return LV.mode === 'img' && d && (d.error || d.unavailable) ? `<div class="dim">${esc(d.error || lvWhy(d))}</div>` : '';
+  const ws = d.dec === 'raw' ? 'raw' : 'jpeg', tips = {};
+  for (const [, fs] of LV_FGROUPS) for (const [k, tip] of fs) tips[k] = tip;
+  tips.contrast = 'Fine detail minus outline steepness (es_c50 − es_n50): blur flattens fine detail first';
+  let h = lvVerdict(d);
+  const note = d.centre ? 'Frame centre: no AF box or subject' : d.points ? 'AF points: no single AF box' : d.subject ? 'Subject: ' + (SRC_NAME[d.subject.source] || d.subject.source) : '';
+  if (d.fallback) h += `<div class="warn" title="${esc(d.fallback.why)}">Fallback: ${esc(lvModeName(d))}</div>`;
+  else if (note) h += `<div class="dim">${esc(note)}</div>`;
+  h += '<div class="lgb2"><span>bad</span><span>good</span></div>' + LV_ROWS.map(c => lvCard(d, ws, tips, c)).join('');
+  h += `<details class="lvdet"${LV.det ? ' open' : ''} ontoggle="LV.det=this.open;lvFitSide()"><summary>Details</summary>${lvDetails(d)}</details>`;
+  if (LV.mode !== 'img') h += '<div class="ro"></div>';
+  return h;
+}
+// The Details section: every table, number and note behind the rows above (the former explanation column, whole)
+function lvDetails(d) {
   const f = d.features, st = d.steep, nz = d.noise, ob = d.ob, g = d.region;
   let h = `<div class="dim">${esc(d.file)} · ${g.w} × ${g.h} px analysed · ${esc(d.isa)} · ${lvF(d.ms?.server, 0)} ms</div>`;
   if (d.dec === 'raw') h += '<div><b>RAW decode</b>: the layers and the library score are measured on the RAW sensor data, not the JPEG. The library model was fitted on JPEG features, so its p and band are only indicative here; the merged P(sharp) above does not change with the decode. The words next to the numbers use limits measured on the RAW decode.</div>';
@@ -4290,9 +4446,7 @@ function lvSide(d) {
   if (LV.lay.grain) lg.push('Noise map: 0.4× (blue) to 1.6× (yellow) of the grain σ');
   if (LV.lay.blocks) lg.push('Noise blocks: outlined, they give the noise σ');
   if (lg.length) h += '<h4>Legend</h4>' + lg.map(t => `<div>${t}</div>`).join('');
-  h = h.split('<h4>').map((t, i) => i ? '<div class="sec"><h4>' + t + '</div>' : t).join('');
-  if (LV.mode !== 'img') h += '<div class="ro"></div>';
-  return h;
+  return h.split('<h4>').map((t, i) => i ? '<div class="sec"><h4>' + t + '</div>' : t).join('');
 }
 // the headline score: the merged model's P(sharp) of the frame's AF box (JPEG features of the stored row, the
 // burst focus score and the two RAW features, field/merged.py), the same in the JPEG and RAW views
@@ -4340,7 +4494,8 @@ function lvFitSide() {
   if (!s || !lvShown() || getComputedStyle(s).display === 'none') return;
   const over = () => s.scrollHeight > s.clientHeight + 1 || s.scrollWidth > s.clientWidth + 1;
   s.classList.remove('wide', 'tight');
-  if (!over()) return;
+  s.classList.toggle('scroll', !!LV.det);   // Details open: the column scrolls
+  if (LV.det || !over()) return;
   if ($('#libview').clientWidth < 900) { s.classList.add('tight'); if (!over()) return; s.classList.remove('tight'); }
   s.classList.add('wide');
   if (over()) s.classList.add('tight');
