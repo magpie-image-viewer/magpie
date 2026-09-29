@@ -625,17 +625,27 @@ Algorithm map names: Subject Tiles, Subject Score ([ALGORITHMS.md](ALGORITHMS.md
 
 **Subject mode.** `cppmodel.classify_subject`:
 
-    p = logistic(b0 + b_c * es_c50_all + b_n * es_n50_all + b_ob * ob_q25_all)
+    p = logistic(b0 + b_c * es_c50_best + b_n * es_n50_best + b_ob * ob_q25_best)
 
-with `b_miss` in place of the outline term when `ob_q25_all` was not measured. `cppmodel.SUBJECT_VARIANT` (`'all'`) selects the feature set; `'best'` gives the earlier sharpest-zone model, `'raw'` all tiles without rejection.
+with `b_miss` in place of the outline term when `ob_q25_best` was not measured. `cppmodel.SUBJECT_VARIANT` (`'best'`, the sharpest 3 × 3-tile zone) selects the feature set; `'all'` gives every qualifying tile after rejection, `'raw'` all tiles without rejection. The variant and the coefficients go together: setting `SUBJECT_VARIANT = 'all'` needs the `all` coefficients below.
 
-The coefficients were fitted on the 249 rated frames (full data, `subject_mode.py eval --sm`, 2026-09-26) on the `m3` features with the default rejection, Hybrid `h2` and subject model `s2` (`SUBJECT_COEF_PROVISIONAL = False`):
+When the detector gives no mask for a tracked box, the mask is the ellipse inscribed in the box (Box Ellipse, `subject.box_ellipse`); the features and the score are the same as for a detector mask. Most sharp frames of a high-ISO, small-aperture stack fall here, because the detector's confidence floor (`subject.CONF_MIN` 0.20) drops the subject.
+
+The `best` coefficients (the default since 2026-09-30) are a ridge logistic (lam 0.01, the same fit as below) on the 226 rated frames that have a sharpest-zone measurement plus the 149 measured frames of 7 high-ISO stacks of one scene (32 sharp; labels from an agent's RAW band-pass curve, not human ratings), a stack frame weighing 0.05 of a rated frame so the shift from the rated-frames-only fit stays small:
 
 | Source | b0 | b_c | b_n | b_ob | b_miss |
 |---|---|---|---|---|---|
-| YOLO (the selected subject) | 4.44655 | 112.80678 | −125.61094 | −3.63865 | −4.57016 |
+| YOLO or Box Ellipse, `best` | 0.13937 | 63.52479 | −63.25354 | −1.85621 | −4.14743 |
 
-`SUBJECT_COEF` holds only these. The fits of the removed sources were Camera −2.81931 / 91.26613 / −78.99746 / −1.53790 / −7.06995 and Hybrid −1.02434 / 81.66554 / −69.96105 / −2.67187 / −12.43557 (b0, b_c, b_n, b_ob, b_miss). The coefficients were fitted on detector masks of the whole frame, with occluder rejection on; the masks of a tracked box (a crop around the box) and rejection off were not part of that fit.
+The stack labels are few (7 stacks, one scene), so the fit stays close to the rated frames. The `best` features separate a sharp frame from a soft one at ISO 12800 only weakly, so the score ranks such frames but seldom reaches the *sharp* band on them; `notes/2026-09-30-subject-ellipse.md` has the numbers.
+
+The earlier `all` coefficients were fitted on the 249 rated frames (full data, `subject_mode.py eval --sm`, 2026-09-26) on the `m3` features with the default rejection, Hybrid `h2` and subject model `s2` (`SUBJECT_COEF_PROVISIONAL = False`):
+
+| Source | b0 | b_c | b_n | b_ob | b_miss |
+|---|---|---|---|---|---|
+| YOLO (the selected subject), `all` | 4.44655 | 112.80678 | −125.61094 | −3.63865 | −4.57016 |
+
+`SUBJECT_COEF` holds only the `best` row now; the `all` row is kept here for `SUBJECT_VARIANT = 'all'`. The fits of the removed sources were Camera −2.81931 / 91.26613 / −78.99746 / −1.53790 / −7.06995 and Hybrid −1.02434 / 81.66554 / −69.96105 / −2.67187 / −12.43557 (b0, b_c, b_n, b_ob, b_miss). The coefficients were fitted on detector masks of the whole frame, with occluder rejection on; the masks of a tracked box (a crop around the box) and rejection off were not part of that fit.
 
 **To refit**: recompute the Subject-mode features with the current library from the packed masks of a features CSV (`analysis-scripts/focus_abs/subject_mode.py smgrid --zone 3 --cover 0.5 --out sm_m3.csv`, CPU only; zone 3 and cover 0.5 are the library defaults, and the `all` variant does not depend on the zone), then run `subject_mode.py eval --sm sm_m3.csv`. It fits the `all` variant (after rejection) per fold, reports it next to `raw`, `best` and `bbox`, and prints the `SUBJECT_COEF` and `P_COEF` snippet for `field/cppmodel.py`. Rows are rescored on load, so a refit needs only a restart. A features CSV computed with the current code already holds these columns: in the benchmark run the smgrid table equalled them on all 840 frames (tile counts 0 against empty for sources without a subject).
 

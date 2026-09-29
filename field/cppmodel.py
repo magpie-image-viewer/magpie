@@ -189,15 +189,18 @@ SUBJECT_BANDS = ('sharp', 'likely', 'unsure', 'soft', 'noedge', 'nosubject', 'no
 P_COEF_SRC = {}
 # the Subject mode's logistic: p = logistic(b0 + b_c * es_c50 + b_n * es_n50 + b_ob * ob_q25) on the
 # features of fa_sm_*_<SUBJECT_VARIANT>, b_miss in place of the ob term without outline blur.
-# SUBJECT_VARIANT 'all': every qualifying tile of the subject after occluder rejection (SM_V m3); 'best': the
-# sharpest 3 x 3-tile zone (the earlier model, SM_V m2); 'raw': all tiles without rejection. With occluder
-# rejection off (subject_cpu.REJECT, the default; SM_V tag m3n) the *_all features equal *_raw.
-SUBJECT_VARIANT = 'all'
+# SUBJECT_VARIANT 'best' (the default): the sharpest 3 x 3-tile zone of the subject (SM_V m2 and later); 'all':
+# every qualifying tile of the subject after occluder rejection (SM_V m3); 'raw': all tiles without rejection.
+# With occluder rejection off (subject_cpu.REJECT, the default; SM_V tag m3n) the *_all features equal *_raw.
+# The variant is chosen here, not per request: set SUBJECT_VARIANT = 'all' to score every qualifying tile.
+SUBJECT_VARIANT = 'best'
 SUBJECT_COEF = {
-    # analysis-scripts/focus_abs/subject_mode.py eval --sm (smgrid --zone 3 --cover 0.5), full data: the 249
-    # frames the user rated, m3 features (all qualifying tiles after occluder rejection), subject model s2
-    # (2026-09-26). The YOLO11m-seg subject of a tracked box is what the coefficients were fitted on.
-    'yolo': dict(b0=4.44655, b_c=112.80678, b_n=-125.61094, b_ob=-3.63865, b_miss=-4.57016),
+    # 'best' (2026-09-30): ridge logistic (lam 1e-2, Newton on standardised features, as the earlier 'all' fit) on
+    # the 226 rated frames with a measurement (sm_z3_c0.5 features, 88 sharp, 47 bursts) plus the 149 measured
+    # frames of 7 high-ISO stacks of one scene (agent labels from a RAW band-pass curve, 32 sharp; the detector
+    # mask where it has conf >= 0.20, else Box Ellipse), a stack frame weighing 0.05 of a rated frame so the
+    # shift from the rated-frames-only fit stays small. notes/2026-09-30-subject-ellipse.md has the numbers.
+    'yolo': dict(b0=0.13937, b_c=63.52479, b_n=-63.25354, b_ob=-1.85621, b_miss=-4.14743),
 }
 SUBJECT_COEF_PROVISIONAL = False    # True while the coefficients are not fitted on the rated frames
 

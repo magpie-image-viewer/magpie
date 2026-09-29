@@ -3546,7 +3546,7 @@ function tkHud(fr) {
 function tkPanel(fr, sc) {
   const t = tkOf(fr), ap = fr && taShown(fr.burst), av = taShownOf(fr);
   const apRow = ap ? ['Selected subject', (ap.auto ? 'automatic (Auto Seed: the detected subject closest to the AF box) · ' : '') + `${esc(TK_NAME[ap.tracker] || ap.tracker)} track from ${esc(ap.seed_file || '?')}, ${esc(ap.time || '')}` +
-    (sc && av ? ` · this frame ${esc(VSHORT[av[1]] || VNAME[av[1]] || av[1])}${fin(av[0]) ? ' ' + fmt(av[0], 3) : ''}${fin(av[2]) ? `, rank ${av[2]} of ${av[3]}` : ''} (AF box ${esc(VSHORT[av[6]] || av[6] || '–')})${av[8] && av[8].src === 'mask' ? ' · mask' : ' · box only'}` : '') + ' · Shift+T clears'] : null;
+    (sc && av ? ` · this frame ${esc(VSHORT[av[1]] || VNAME[av[1]] || av[1])}${fin(av[0]) ? ' ' + fmt(av[0], 3) : ''}${fin(av[2]) ? `, rank ${av[2]} of ${av[3]}` : ''} (AF box ${esc(VSHORT[av[6]] || av[6] || '–')})${av[8] && av[8].src === 'mask' ? ' · mask' : av[8] && av[8].src === 'ellipse' ? ' · Box Ellipse' : ' · box only'}` : '') + ' · Shift+T clears'] : null;
   const hint = ap ? U('subject selected', 'selected') : t ? 'tracked' : '';
   if (!t) return ap ? sect('trk', 'Burst track', kv([apRow]), hint) : '';
   const n = v => fmt(v, 3);
@@ -3784,7 +3784,7 @@ function lvUpdate(force) {
 }
 const LV_MODE = { box: 'AF box', subject: 'Subject', centre: 'Frame centre' };
 function lvModeName(d) {
-  if (d && d.selected) return d.mode === 'subject' ? 'Selected subject' : 'Selected subject (tracked box, no mask)';
+  if (d && d.selected) return d.selected.src === 'ellipse' ? 'Selected subject (Box Ellipse)' : d.mode === 'subject' ? 'Selected subject' : 'Selected subject (tracked box, no mask)';
   if (!d || !d.mode) return MODE_NAME[S.rmode];
   return (d.mode === 'box' && d.points ? 'AF points' : LV_MODE[d.mode]) + (d.src ? ' ' + SRC_NAME[d.src] : '');
 }
