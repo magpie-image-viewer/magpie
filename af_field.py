@@ -18,7 +18,7 @@ The bands are box-only and work for any subject; the subject of a burst is selec
 Per frame (OUT/frames.csv): capture time, burst id, ms since the burst's first
 frame; Servo settings (case / TS / A-D / Case Auto), AF area, subject, eye,
 WAT, drive, shutter, lens, focal length, aperture, shutter speed, ISO, camera
-roll/pitch; AF box(es) in 8192 px image pixels, single / multi ('lost'), head
+roll/pitch; AF box(es) in the frame's own image pixels, single / multi ('lost'), head
 (square) or body box, box jumps, frozen box; lens focus distance (fd_mm, float
 from maker-note tag 0x4058) and its depth of field, direction reversals;
 marker-free focus score in the box (edge steepness `es`, `es_rel` = relative

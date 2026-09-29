@@ -4,7 +4,7 @@
 For each CR3 / JPG:
   1. header + full-size embedded JPEG by offset (cr3.read_cr3), maker notes
      from the header through one persistent exiftool per worker (meta.py);
-  2. the AF box(es) scaled to the 8192 px image. Single box = subject tracked.
+  2. the AF box(es) scaled to the frame's own image size (img_w x img_h, meta.af_boxes). Single box = subject tracked.
      Multi-box frames list all 1053 points (no subject); the points the camera
      marks in AFPointsInFocus are then taken as its focus area ("focus points");
   3. only the region around the box is decompressed, grey only, at full
