@@ -18,6 +18,7 @@ This guide covers everyday use of `af_viewer.py`. Every behaviour described here
 - [The filmstrip](#the-filmstrip)
 - [Rating frames](#rating-frames)
 - [The blur-scale panel](#the-blur-scale-panel)
+- [The top bar](#the-top-bar)
 - [The library view](#the-library-view)
 - [Culling (C and C C)](#culling-c-and-c-c)
 - [LAN access](#lan-access)
@@ -61,9 +62,9 @@ The viewer serves files whose names end in `.cr3`, `.jpg` or `.jpeg` (case does 
 
 A folder is analysed in one pass, the box-only analysis. You can browse and view frames while it runs.
 
-Frames are analysed in file-name order, with the [box backend](#box-backend) and without the subject detector: AF overlay, box behaviour, bursts and the box-only band. The first results show after about 3 s. Every 2 s the frames analysed so far are grouped into bursts and scored, and the grid, panels and filmstrip update in place. Your selection and scroll position stay where they are. The toolbar shows `analysing N/M` with a blue bar, which disappears when the pass is done. A frame that is not analysed yet can still be viewed; its panel says *Not analysed yet*. The pass takes about 2 minutes for a 3,500-frame folder. No subject is looked for: the subject of a burst is the one you select with T ([Selecting the subject (T)](#selecting-the-subject-t)).
+Frames are analysed in file-name order, with the [box backend](#box-backend) and without the subject detector: AF overlay, box behaviour, bursts and the box-only band. The first results show after about 3 s. Every 2 s the frames analysed so far are grouped into bursts and scored, and the grid, panels and filmstrip update in place. Your selection and scroll position stay where they are. The activity area of the [top bar](#the-top-bar) shows `analysing N/M` with a percentage and a thin bar, which goes when the pass is done. A frame that is not analysed yet can still be viewed; its panel says *Not analysed yet*. The pass takes about 2 minutes for a 3,500-frame folder. No subject is looked for: the subject of a burst is the one you select with T ([Selecting the subject (T)](#selecting-the-subject-t)).
 
-The toolbar also shows the box backend, for example `box: python`; hover over it for the requested backend and the reason. After a switch to a backend whose rows the cache cannot share (see [Box backend](#box-backend)), the cached frames of the folder are analysed again in the background once the analysis pass is done: the toolbar shows `re-analysing N/M (backend)` with a bar, each frame keeps its old values until its new row arrives.
+The toolbar also shows the box backend, for example `box: python`; hover over it for the requested backend and the reason. After a switch to a backend whose rows the cache cannot share (see [Box backend](#box-backend)), the cached frames of the folder are analysed again in the background once the analysis pass is done: the activity area shows `re-analysing N/M`, each frame keeps its old values until its new row arrives.
 
 The pass is cached, so a later load is quick:
 
@@ -110,7 +111,7 @@ Each frame row records the backend that produced it; the AF panel shows it as *B
 
 The window has four parts:
 
-- **Toolbar.** The *Show* filter, the *Filter* button (EXIF filters), the *Scores* toggle, the *Rating* group (AF box or Subject, key M), the analysis progress, a *Settings* button (key O, see [Settings](#settings)) and a *?* button for the key help.
+- **Top bar.** One static bar, see [The top bar](#the-top-bar): filters, the *Scores* toggle, the *Rating* group, the mode switches, one activity area, *Settings* and *?*.
 - **Left column.** The *Open folder…* button, the folder tree (each folder shows its frame count; click the arrow to expand or collapse a folder), a preview of the selected frame with its AF overlay, and a short summary (`renderInfo`): the focus gauge, your rating buttons, AF mode, area and subject, box kind and size, focus distance and depth of field, exposure, burst position and capture time. Click the preview to open the viewer.
 - **Grid.** Thumbnails grouped under burst headers. Each thumbnail shows the AF box (in the band colour when scores are shown), the in-focus points, the band as a small badge, ★ or ☆, a `frozen` or `error` tag, your rating as coloured letter chips, one per part, each in its own colour (the grade first, then one chip per tag, for example `X` `M` `?` for Soft + Motion + No subject; a rating with tags and no grade shows only the tag chips; see [Rating frames](#rating-frames)), and a `C` badge if the frame was copied by culling. The bottom edge of each thumbnail is coloured by band.
 - **Status bar.** Frames shown out of total and the number of bursts, the file name, the band and `p` (when scores are shown), `you:` and your rating, the number of frames rated in this folder, the Servo settings, and the folder path.
@@ -118,6 +119,14 @@ The window has four parts:
 Arrow keys move the selection. Up and down move to the thumbnail visually above or below (`moveVert`). Enter or a double-click opens the viewer. The last folder, the settings and a few other preferences are kept in the browser's local storage. The URL fragment `#d=FOLDER&f=FILE` follows the selection, so a reload or a bookmark returns to the same frame.
 
 *Open folder…* opens your desktop's folder dialog: `zenity` or `kdialog` on Linux, the system picker on macOS and Windows, else a plain tkinter dialog. The folder you pick is added to the tree and remembered for the next start (the last 4 are kept). A folder inside a folder already shown adds nothing new; a folder that contains shown folders replaces them. After you pick a folder, the viewer opens the first folder at or under it that holds frames. When no dialog program works, the page asks you to type the folder's full path instead. The button is shown only in a browser on the computer that runs the viewer; the server refuses new folders from other devices. Large folder trees are listed a few levels deep at first; deeper folders load when you expand them.
+
+### The top bar
+
+The top bar is one fixed line above the grid and above the viewer; the image view starts below it and never covers it. It holds, left to right: the *Show* filter and *Filter*, *Bands* (H), *Focus map* (G), the *Rating* group (M), and the mode switches *Track* (T), *Library* (V), *Blur scale* (R) and *EXIF* (E, the label adds the level). In viewer mode it also holds *Info* (I), *Strip*, *fd* (focus-distance trace) and *Fit* (0); these hide in browse mode. A switch that is on is highlighted. *Settings* (O) and *?* are at the right. Every button carries its hotkey in its hover tip, written the same way: `Focus map (G)`.
+
+**Activity area.** A single spinner and one short line replace the separate progress bars and busy badges. It shows the most important running job (first analysis pass with a percentage, re-analysis, loading the full-size image, the tracker stages after T, Auto Seed, the focus map, the library view, the blur scale, the EXIF read, the folder scan). When more jobs run, a `+N` badge counts them and the hover tip lists all of them. A job with a known share shows its percentage; the others show the seconds they have run. When nothing runs it shows the box backend (`box: cpp`), or the failure of the analysis in red; its tip has the backend and Noise Gate details. With reduced-motion set in the system, the spinner does not turn.
+
+When the window is under 900 px wide, or the *Toolbar menu ⋯* switch is on, the rarely used buttons (*Filter*, *Focus map*, *Blur scale*, *EXIF*, *Info*, *Strip*, *fd*, *Fit*, *?*) move under **⋯**, and the bar stays one line.
 
 ### Viewer mode
 
@@ -617,13 +626,15 @@ Press R (or Shift+R) to show the panel, R again or *×* to hide it. The setting 
 
 Press V, or click *What the library sees* under the rating buttons of the AF panel, to see what the C++ sharpness library analysed in the current frame and which pixels decide its score (`lvToggle`). In browse mode, V opens the viewer with the view on. Press V again or click *×* to close it. The view stays on while you move between frames and while you go back to browse mode, until you close it or reload the page.
 
-**Buttons.** The buttons stand in a vertical column at the left of the view, each with an icon (wide windows add the label). Hover a button or focus it with Tab and a popup explains it; the popup stays inside the window. The active layers and choices are highlighted.
+**Buttons.** The buttons stand in one vertical column at the far left of the image area, in every layout, so the main image and the crop touch with no column between them. Each has an icon (the *Full* layout on a wide window adds the label). Hover a button or focus it with Tab and a popup explains it; the popup stays inside the window. The active layers and choices are highlighted.
 
 **Layout.** Three buttons in the column choose where the view goes. The choice is remembered in the browser.
 
 - *Side by side* (the default): the main image keeps the left part of the image area and the library view takes the right part, so you can compare the frame and what the library saw. Drag the divider between them to change the split; the width is remembered. The main image refits when the split changes, and zoom and pan work as usual.
 - *Full*: the view covers the whole image area.
 - *On image*: the layers are drawn on the main image (see below).
+
+**Match view** (Shift+V, or the button above *Help*) zooms and pans the main image once to show exactly the region of the crop at the same on-screen scale as the crop; when the region is bigger than the image area at that scale, it fits the region instead. It is off when the view has no region, and in *On image* (the layers are already on the image).
 
 The *Help* button opens a help card over the view: what each button and layer does, what the colours and numbers mean, and how to read the explanation column. Press *Help* again to close it.
 

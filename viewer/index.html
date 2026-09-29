@@ -21,7 +21,9 @@ button { background: var(--panel2); border: 1px solid var(--edge); border-radius
 button:hover { background: var(--hover); }
 button.on { background: var(--sel2); border-color: var(--sel); }
 select { background: var(--panel2); border: 1px solid var(--edge); border-radius: 3px; padding: 2px 4px; }
-#app { display: grid; grid-template-rows: 34px 1fr 22px; height: 100%; }
+:root { --tbh: 34px; }
+html.ui-compact { --tbh: 30px; }
+#app { display: grid; grid-template-rows: var(--tbh) 1fr 22px; height: 100%; }
 #toolbar { display: flex; align-items: center; gap: 6px; padding: 0 8px; background: var(--tool); border-bottom: 1px solid var(--edge); white-space: nowrap; overflow: hidden; }
 #toolbar .title { font-weight: 600; color: #fff; margin-right: 6px; }
 #toolbar .sep { width: 1px; height: 20px; background: var(--edge); margin: 0 4px; }
@@ -51,6 +53,23 @@ select { background: var(--panel2); border: 1px solid var(--edge); border-radius
   #filter { max-width: 180px; }
   #tsize { width: 80px; }
 }
+/* the one activity area: a spinner and one short text line for whatever is running (act.set / act.clear); the other jobs are in its tip */
+#act { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 8px; margin-left: 6px; overflow: hidden; color: var(--dim); font-size: 12px; }
+#act .spin { display: none; flex: none; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--edge); border-top-color: var(--sel); animation: tkspin .8s linear infinite; }
+#act.busy .spin { display: block; }
+#act .at { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#act.busy .at { color: var(--text); }
+#act.err .at { color: var(--bad, #e5534b); }
+#act .ab { display: none; flex: none; width: 90px; height: 6px; background: var(--panel2); border-radius: 3px; overflow: hidden; }
+#act.det .ab { display: block; }
+#act .ab > div { height: 100%; width: 0; background: var(--sel); transition: width .3s; }
+#act .an { display: none; flex: none; padding: 0 5px; border-radius: 8px; background: var(--panel2); font-size: 11px; }
+#act.more .an { display: block; }
+@media (prefers-reduced-motion: reduce) { #act .spin { animation: none; border-top-color: var(--edge); border-left-color: var(--sel); } }
+html:not(.inview) .vonly { display: none !important; }
+@media (max-width: 1250px) { #toolbar .title { display: none; } #toolbar .sep { margin: 0 1px; } #toolbar { gap: 4px; } }
+@media (max-width: 1000px) { #act .ab { width: 50px; } }
+#toolbar #t-more, #toolbar #t-set, #toolbar #t-help { flex: none; }
 #afpanel .srct td { padding: 1px 6px 1px 0; }
 #afpanel .srct tr.cur td { color: #fff; font-weight: 600; }
 #afpanel .srct .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
@@ -121,7 +140,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 .warn { color: #111; background: var(--mid); padding: 4px 8px; border-radius: 3px; margin: 6px 0; font-weight: 600; }
 .note { color: var(--dim); font-size: 11px; margin: 4px 0; }
 /* viewer */
-#viewer { position: fixed; inset: 0; background: #0c0c0d; display: none; grid-template-columns: 1fr 320px; grid-template-rows: 1fr 132px; z-index: 10; overflow: hidden; }
+#viewer { position: fixed; inset: var(--tbh) 0 0 0; background: #0c0c0d; display: none; grid-template-columns: 1fr 320px; grid-template-rows: 1fr 132px; z-index: 10; overflow: hidden; }
 #viewer.open { display: grid; }
 #viewer.noinfo { grid-template-columns: 1fr 0; }
 #viewer.noinfo #afpanel { display: none; }
@@ -130,7 +149,6 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #infobtn { display: none; position: absolute; right: 10px; top: 8px; z-index: 7; padding: 2px 10px; }
 #viewer.narrow #infobtn { display: block; }
 #viewer.narrow #infobtn.on { background: var(--sel); color: #000; }
-#viewer.narrow #loading { right: 64px; }
 #viewer.noinfo.infoov #afpanel { display: block; position: absolute; right: 0; top: 0; bottom: 0; width: min(320px, 86vw); z-index: 6; padding-top: 40px;
   box-shadow: -6px 0 18px rgba(0,0,0,.55); }
 #viewer.nostrip #strip { display: none; }
@@ -142,7 +160,6 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 #tl { position: absolute; left: 10px; top: 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; pointer-events: none; max-width: calc(100% - 20px); }
 #hud { padding: 4px 8px; background: rgba(0,0,0,.6); border-radius: 3px; pointer-events: none; font-size: 12px; }
 #hud .z { color: #9cc3ff; }
-#vprog { padding: 2px 8px; background: rgba(0,0,0,.6); border-radius: 3px; pointer-events: none; font-size: 11px; color: var(--dim); display: none; }
 /* EXIF readout (key E): a small box in the top-left corner of the image, in the viewer and over the browse preview */
 .exif { padding: 4px 8px; background: rgba(0,0,0,.62); border-radius: 3px; pointer-events: none; font-size: 11px; line-height: 1.3;
   color: #d7d8dc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; display: none; }
@@ -151,12 +168,7 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 .exif .d { color: var(--dim); }
 .exif div { overflow: hidden; text-overflow: ellipsis; }
 #pexif { position: absolute; left: 6px; top: 6px; max-width: calc(100% - 12px); font-size: 10px; }
-#tkbusy { position: absolute; left: 50%; top: 40px; transform: translateX(-50%); display: none; align-items: center; gap: 8px; padding: 4px 12px; background: rgba(0,0,0,.72); border: 1px solid var(--edge); border-radius: 14px; color: var(--text); font-size: 12px; pointer-events: none; z-index: 5; white-space: nowrap; }
-#tkbusy.show { display: flex; }
-#tkbusy .spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--edge); border-top-color: #ff4fd8; animation: tkspin .8s linear infinite; }
 @keyframes tkspin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { #tkbusy .spin { animation: none; border-color: #ff4fd8; } }
-#loading { position: absolute; right: 10px; top: 8px; padding: 2px 8px; background: rgba(0,0,0,.6); border-radius: 3px; color: var(--dim); display: none; }
 #afpanel { grid-row: 1 / 3; grid-column: 2; background: var(--panel); border-left: 1px solid var(--edge); overflow: auto; padding: 8px 12px 20px; }
 /* filmstrip: continuous thumbnail streak over the filtered list, virtualised, with burst separators */
 #strip { grid-column: 1; position: relative; background: #151517; border-top: 1px solid var(--edge); overflow: hidden; min-width: 0; user-select: none; }
@@ -185,7 +197,6 @@ h4 { margin: 10px 0 3px; font-size: 11px; text-transform: uppercase; letter-spac
 .sbr { position: absolute; top: 7px; height: 7px; border: 1px solid #4d6a96; border-bottom: 0; }
 .sfd { position: absolute; z-index: 1; top: 98px; height: 20px; pointer-events: none; overflow: visible; }
 .sfd text { font-size: 9px; fill: #8fc0ff; paint-order: stroke; stroke: #000; stroke-width: 3px; stroke-linejoin: round; }
-#fdbtn { position: absolute; right: 4px; top: 1px; padding: 0 5px; font-size: 10px; line-height: 13px; z-index: 2; opacity: .8; }
 /* culling dialog and toast */
 #cull { position: fixed; inset: 0; display: none; place-items: center; background: rgba(0,0,0,.5); z-index: 30; }
 #cull.open { display: grid; }
@@ -286,8 +297,14 @@ html.ui-compact #settings details.fold > summary { margin: 8px 0 3px; font-size:
 #libview.on { display: grid; }
 #libview.onimg { background: transparent; pointer-events: none; grid-template-rows: auto; }
 /* side by side: the main image keeps the left part of the stage, the library view the right part (--lvw) */
-#stage.lvsplit #vcanvas { width: calc(100% - var(--lvw, 55%)); }   /* a canvas ignores right with width auto */
-#stage.lvsplit #loading { right: calc(var(--lvw, 55%) + 10px); }
+/* the button column stands at the far left of the stage (#lvtools, --lvtw wide) in every layout, so the crop and the
+   main image touch; the main canvas starts right of it */
+#stage { --lvtw: 0px; }
+#stage.lvon { --lvtw: 38px; }
+#stage.lvon #vcanvas { left: var(--lvtw); width: calc(100% - var(--lvtw)); }
+#stage.lvon #tl { left: calc(var(--lvtw) + 10px); max-width: calc(100% - var(--lvtw) - 20px); }
+#stage.lvsplit #vcanvas { width: calc(100% - var(--lvw, 55%) - var(--lvtw)); }   /* a canvas ignores right with width auto */
+#stage.lvpanel #libview { left: var(--lvtw); }
 #libview.split { left: auto; width: var(--lvw, 55%); border-left: 1px solid var(--edge); }
 #libview.split .lvh { flex-wrap: wrap; white-space: normal; row-gap: 3px; }
 #libview .lvdiv { display: none; }
@@ -324,25 +341,27 @@ html.ui-compact #settings details.fold > summary { margin: 8px 0 3px; font-size:
 #libview .lvb { display: flex; min-height: 0; min-width: 0; }
 #libview.onimg .lvb { position: absolute; top: 70px; right: 8px; bottom: 8px; display: flex; justify-content: flex-end; align-items: flex-start; gap: 6px; pointer-events: none; }
 /* the button column: icons (with short labels when the window has room); a second grid column on a very short window */
-#libview .lvtools { flex: 0 0 auto; display: flex; flex-direction: column; gap: 3px; padding: 4px; background: rgba(33,34,37,.96); border-right: 1px solid var(--edge);
+#lvtools { display: none; position: absolute; left: 0; top: 0; bottom: 0; width: var(--lvtw); z-index: 8; box-sizing: border-box; flex-direction: column; gap: 3px; padding: 4px; background: rgba(33,34,37,.96); border-right: 1px solid var(--edge); min-height: 0; overflow: hidden; }
+#stage.lvon #lvtools { display: flex; }
   min-height: 0; max-height: 100%; overflow: hidden; position: relative; z-index: 8; pointer-events: auto; }
-#libview.onimg .lvtools { border: 1px solid var(--edge); border-radius: 4px; }
-#libview .lvtools button { display: flex; align-items: center; justify-content: center; gap: 6px; width: 30px; height: 26px; padding: 0; font-size: 11px; white-space: nowrap; }
-#libview .lvtools button.dis { opacity: .45; cursor: default; }
-#libview .lvtools button:focus-visible, #libview .lvh button:focus-visible { outline: 2px solid var(--sel); outline-offset: 1px; }
-#libview .lvtools svg { flex: none; stroke: currentColor; fill: none; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
-#libview .lvtools .lb { display: none; }
-#libview .lvtools .gsep { flex: none; width: 100%; height: 1px; margin: 2px 0; background: var(--edge); }
+#lvtools button { display: flex; align-items: center; justify-content: center; gap: 6px; width: 30px; height: 26px; padding: 0; font-size: 11px; white-space: nowrap; }
+#lvtools button.dis { opacity: .45; cursor: default; }
+#lvtools button:focus-visible, #libview .lvh button:focus-visible { outline: 2px solid var(--sel); outline-offset: 1px; }
+#lvtools svg { flex: none; stroke: currentColor; fill: none; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+#lvtools .lb { display: none; }
+#lvtools .gsep { flex: none; width: 100%; height: 1px; margin: 2px 0; background: var(--edge); }
 @media (min-width: 700px) and (min-height: 640px) {
-  #libview:not(.split) .lvtools button { width: 108px; justify-content: flex-start; padding: 0 8px; }
-  #libview:not(.split) .lvtools .lb { display: inline; }
+  #stage.lvpanel { --lvtw: 124px; }
+  #stage.lvpanel #lvtools button { width: 108px; justify-content: flex-start; padding: 0 8px; }
+  #stage.lvpanel #lvtools .lb { display: inline; }
 }
 @media (max-height: 470px) {
-  #libview .lvtools { display: grid; grid-template-columns: repeat(2, 30px); align-content: start; }
-  #libview .lvtools .gsep { grid-column: 1 / -1; }
+  #stage.lvon { --lvtw: 72px; }
+  #stage.lvon #lvtools { display: grid; grid-template-columns: repeat(2, 30px); align-content: start; }
+  #lvtools .gsep { grid-column: 1 / -1; }
 }
 /* help popup of the library view buttons (tipShow) */
-#tip { position: fixed; left: 0; top: 0; z-index: 1000; max-width: 300px; padding: 5px 8px; background: #18191c; color: var(--text); border: 1px solid var(--edge);
+#tip { white-space: pre-line; position: fixed; left: 0; top: 0; z-index: 1000; max-width: 300px; padding: 5px 8px; background: #18191c; color: var(--text); border: 1px solid var(--edge);
   border-radius: 4px; box-shadow: 0 4px 14px rgba(0,0,0,.5); font-size: 12px; line-height: 1.35; pointer-events: none; visibility: hidden; }
 #tip b { display: block; margin-bottom: 2px; color: #9cc3ff; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
 #libview.onimg.noside .lvs { display: none; }
@@ -365,7 +384,7 @@ html.ui-compact #settings details.fold > summary { margin: 8px 0 3px; font-size:
 #libview .lvs .ramp { display: inline-block; width: 90px; height: 8px; border-radius: 2px; vertical-align: 0; margin: 0 4px; }
 #libview .lvs .ro { color: #cfd9ea; height: calc(6 * 1.3em); overflow: hidden; }   /* six lines reserved (x/y, Defocus, Grids, Tile, Rejected, Noise block): the box never changes size, so the column never refits while the pointer moves */
 #libview .lvs .ro > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#libview .lvh button.on, #libview .lvtools button.on { background: #2f6fd6; border-color: #6f9fe8; color: #fff; }
+#libview .lvh button.on, #lvtools button.on { background: #2f6fd6; border-color: #6f9fe8; color: #fff; }
 #libview .lvs .gmean { border-top: 1px solid var(--edge); color: #fff; }
 #libview .lvs .gc { cursor: pointer; }
 #libview .lvs td.gc { padding: 0 4px; }
@@ -412,7 +431,8 @@ html.ui-compact #settings details.fold > summary { margin: 8px 0 3px; font-size:
 #tmore.open { display: flex; }
 #tmore button { text-align: left; }
 #t-more { display: none; }
-html.ui-menu #t-more { display: inline-block; }
+html.tbm #t-more { display: inline-block; }
+html.tbm #sep-view { display: none !important; }
 html.ui-sticky .bh { position: sticky; top: 0; z-index: 2; box-shadow: 0 2px 4px rgba(0,0,0,.35); }
 #legend { display: inline-flex; gap: 8px; align-items: center; }
 @media (max-width: 1100px) { #legend { display: none; } }
@@ -421,7 +441,7 @@ html.ui-sticky .bh { position: sticky; top: 0; z-index: 2; box-shadow: 0 2px 4px
 html.ui-hud #hud { padding: 2px 6px; font-size: 11px; }
 html.ui-hud #viewer:not(.noinfo) #hud > b:first-child { display: none; }
 /* one compact style: one button size, tighter panels */
-html.ui-compact #app { grid-template-rows: 30px 1fr 20px; }
+html.ui-compact #app { grid-template-rows: var(--tbh) 1fr 20px; }
 html.ui-compact button, html.ui-compact select { border-radius: 3px; padding: 1px 7px; line-height: 18px; font-size: 12px; }
 html.ui-compact #toolbar { gap: 5px; }
 html.ui-compact #toolbar .seg button { padding: 1px 7px; border-radius: 0; }
@@ -471,11 +491,17 @@ html.ui-compact #pinfo { padding: 4px 8px; }
     <span class="sep"></span>
     <span class="seg"><span class="lbl">Rating</span><button id="t-mbox" data-uwt="Rating: AF box (M): is the subject sharp inside the camera's AF box? (the shipped rating)" title="AF-box mode (M): is the subject sharp inside the camera's AF box? (the shipped rating)">AF box</button><button id="t-msub" data-uwt="Rating: Subject (M): all of the subject, wherever the AF box is, without the tiles something else crosses (catches frames the AF box lags behind)" title="Subject mode (M): all of the subject, wherever the AF box is, without the tiles something else crosses (catches frames the AF box lags behind)">Subject</button></span>
     <span class="sep"></span>
-    <div id="progress" class="pbar" title="Pass 1: AF box, burst and box-only focus band for every frame"><div></div></div>
-    <span id="ptext" class="note"></span>
-    <div id="bprogress" class="pbar" title="The box backend changed: cached frames of the other backend are analysed again in the background"><div></div></div>
-    <span id="btext" class="note"></span>
-    <span style="flex:1"></span>
+    <span class="sep"></span>
+    <button id="t-trk" title="Track (T): select a subject and follow it through the burst. Shift+T clears the selection.">Track</button>
+    <button id="t-lv" class="vonly" title="Library view (V): what the C++ sharpness library analysed in the AF box">Library</button>
+    <button id="t-bs" title="Blur scale (R): the blur-scale panel of the frame">Blur scale</button>
+    <button id="t-exif" title="EXIF readout (E): cycle the settings shown on the image">EXIF</button>
+    <span id="sep-view" class="sep vonly"></span>
+    <button id="t-info" class="vonly" title="AF panel (I): the panel with the autofocus data of the frame">Info</button>
+    <button id="t-strip" class="vonly" title="Filmstrip: show or hide the strip under the image">Strip</button>
+    <button id="t-fd" class="vonly" title="Focus-distance trace (fd): per-burst trace in the strip, own scale per burst">fd</button>
+    <button id="t-fit" class="vonly" title="Fit to screen (0)">Fit</button>
+    <div id="act" role="status" aria-live="polite" data-tipt="Activity"><span class="spin"></span><span class="at"></span><span class="ab"><div></div></span><span class="an"></span></div>
     <button id="t-more" title="More: Filter, Focus map, Keyboard help">⋯</button>
     <button id="t-set" title="Settings (O): what the image shows, the AF box style, the viewer layout, the rating">Settings</button>
     <button id="t-help" title="Keyboard (?)">?</button>
@@ -497,16 +523,16 @@ html.ui-compact #pinfo { padding: 4px 8px; }
 </div>
 
 <div id="viewer">
-  <div id="stage"><canvas id="vcanvas"></canvas><div id="tl"><div id="hud"></div><div id="vprog"></div><div id="vexif" class="exif"></div></div><div id="tkbusy" role="status" aria-live="polite"><span class="spin"></span><span id="tkbusy-t"></span></div><div id="loading">loading full size…</div><div id="libview"></div></div>
+  <div id="stage"><canvas id="vcanvas"></canvas><div id="tl"><div id="hud"></div><div id="vexif" class="exif"></div></div><div id="libview"></div><div id="lvtools"></div></div>
   <div id="afpanel"></div>
-  <button id="infobtn" title="AF panel (I)">Info</button>
-  <div id="strip"><div id="strack"></div><button id="fdbtn" title="Focus-distance trace per burst (own scale per burst)">fd</button></div>
+  <button id="infobtn" title="AF panel (I): the panel with the autofocus data of the frame">Info</button>
+  <div id="strip"><div id="strack"></div></div>
 </div>
 
 <div id="cull"><div>
   <h4 id="cull-title" style="margin-top:0">Copy to folder</h4>
   <div id="cull-list"></div>
-  <div id="cull-row"><input id="cull-new" type="text" autocomplete="off" spellcheck="false"><button id="cull-browse" title="Choose or create a folder in the desktop's folder dialog (B)">Browse…</button></div>
+  <div id="cull-row"><input id="cull-new" type="text" autocomplete="off" spellcheck="false"><button id="cull-browse" title="Browse (B): choose or create a folder in the desktop's folder dialog">Browse…</button></div>
   <div id="cull-msg" class="note"></div>
   <div class="note">C or Enter: copy · ↑ ↓: choose folder · Tab: new folder field · B: browse · Delete: remove from the list · Esc: cancel<br>
   C C (twice within half a second) copies into the last used folder without this dialog.</div>
@@ -1015,6 +1041,38 @@ function taPoll(d, n) {
 // a change of the box backend adds a background re-analysis of the cached frames of the other backend (st.box)
 const reboxing = st => !!(st.box && st.box.state === 'running');
 // holdPoll: after a setting that re-scores the folder, keep polling until the new rev arrives
+// ---------- the activity area (toolbar): one spinner, one short line, the other jobs in its tip ----------
+// act.set(id, label, frac|null, prio) starts or updates a job (frac 0..1 is a determinate one), act.clear(id) ends it.
+// The shown job is the one with the lowest prio (foreground first), then the oldest.
+const act = {
+  jobs: new Map(), seq: 0, idle: { text: '', err: false, tip: '' }, lastTip: null,
+  set(id, label, frac = null, prio = 5) {
+    let j = this.jobs.get(id), ch = !j || j.label !== label || j.frac !== frac;
+    if (!j) { j = { id, t0: performance.now(), n: ++this.seq }; this.jobs.set(id, j); }
+    j.label = label; j.frac = frac; j.prio = prio;
+    if (ch) this.draw();
+  },
+  clear(id) { if (this.jobs.delete(id)) this.draw(); },
+  draw() {
+    const el = document.getElementById('act'); if (!el) return;
+    const js = [...this.jobs.values()].sort((a, b) => a.prio - b.prio || a.n - b.n), now = performance.now();
+    const txt = j => { const sec = Math.floor((now - j.t0) / 1000);
+      return j.label + (j.frac != null ? ' · ' + Math.round(100 * j.frac) + ' %' : sec >= 1 ? ' · ' + sec + ' s' : ''); };
+    const top = js[0];
+    el.classList.toggle('busy', !!top);
+    el.classList.toggle('det', !!top && top.frac != null);
+    el.classList.toggle('more', js.length > 1);
+    el.classList.toggle('err', !top && this.idle.err);
+    const at = el.querySelector('.at'), t = top ? txt(top) : this.idle.text;
+    if (at.textContent !== t) at.textContent = t;
+    if (top && top.frac != null) el.querySelector('.ab > div').style.width = (100 * Math.max(0, Math.min(1, top.frac))) + '%';
+    const an = el.querySelector('.an'), n = js.length > 1 ? '+' + (js.length - 1) : '';
+    if (an.textContent !== n) an.textContent = n;
+    const tip = js.length ? js.map(txt).join('\n') + (this.idle.tip ? '\n\n' + this.idle.tip : '') : (this.idle.tip || 'Nothing is running.');
+    el.dataset.tip = tip;
+    if (tip !== this.lastTip) { this.lastTip = tip; if (TIP.tgt === el) tipShow(el); }
+  },
+};
 const busy = st => st.state === 'running' || reboxing(st) || st.rev !== S.rev || Date.now() < S.holdPoll;
 function pollDir(d) {
   clearTimeout(S.poll);
@@ -1037,31 +1095,21 @@ function pollDir(d) {
     if (S.dir === d && busy(st)) pollDir(d); else if (S.dir === d) asKick();
   }, 700);
 }
-function bar(el, tx, on, frac, text, title) {
-  el.style.display = on ? 'block' : 'none';
-  el.firstElementChild.style.width = (100 * Math.max(0, Math.min(1, frac))) + '%';
-  tx.textContent = text; tx.title = title || '';
-}
+// pass 1 and the backend re-run go straight into the activity area (act); the idle line shows the box backend
 function progress(st) {
-  bar($('#progress'), $('#ptext'), st.state === 'running', st.done / Math.max(1, st.total),
-      st.state === 'error' ? 'analysis failed: ' + st.err : st.state === 'running' ? (st.phase || `analysing ${st.done}/${st.total}`) : '');
+  if (st.state === 'running') act.set('pass1', st.phase || `analysing ${st.done}/${st.total}`, st.done / Math.max(1, st.total), 2);
+  else act.clear('pass1');
   const b = st.box || {};
-  const brun = reboxing(st) && b.total > 0;
-  bar($('#bprogress'), $('#btext'), brun, b.done / Math.max(1, b.total),
-      brun ? `re-analysing ${b.done}/${b.total} (${b.backend})` : b.backend ? `box: ${b.backend}` : '',
-      b.backend ? `Box features: ${b.backend} backend (requested: ${b.requested || '?'}). ${b.reason || ''}` +
-        (st.gate && st.gate.lines ? `\nNoise Gate (RAW Detail features of the Fusion Score):\n${st.gate.lines.join('\n')}` : '') : '');
+  if (reboxing(st) && b.total > 0) act.set('rebox', `re-analysing ${b.done}/${b.total} (${b.backend})`, b.done / Math.max(1, b.total), 7);
+  else act.clear('rebox');
   const d = st.det || {};
-  $('#ptext').title = d.reason === 'disabled' ? 'The subject detector is turned off (--detector off, R52_DETECTOR=off or R52_SUBJECT=0): T selects a subject by dragging a box and follows it with the Template Tracker (a box only, no mask).'
+  const dtip = d.reason === 'disabled' ? 'The subject detector is turned off (--detector off, R52_DETECTOR=off or R52_SUBJECT=0): T selects a subject by dragging a box and follows it with the Template Tracker (a box only, no mask).'
     : d.reason === 'nn' ? 'Neural networks are switched off in the settings: T selects a subject by dragging a box and follows it with the Template Tracker (a box only, no mask).'
     : d.reason ? 'The subject detector is not available (needs onnxruntime or ncnn and a model, docs/getting-started/DETECTOR.md): T selects a subject by dragging a box and follows it with the Template Tracker (a box only, no mask).' : '';
-  vprog();
-}
-function vprog() {
-  // the toolbar is hidden in the viewer: repeat the running passes under the HUD
-  const t = [$('#ptext').textContent,
-    $('#bprogress').style.display === 'block' ? $('#btext').textContent : ''].filter(Boolean).join(' · ');
-  const e = $('#vprog'); e.textContent = t; e.style.display = t ? 'block' : 'none';
+  const btip = b.backend ? `Box features: ${b.backend} backend (requested: ${b.requested || '?'}). ${b.reason || ''}` +
+    (st.gate && st.gate.lines ? `\nNoise Gate (RAW Detail features of the Fusion Score):\n${st.gate.lines.join('\n')}` : '') : '';
+  act.idle = { text: st.state === 'error' ? 'analysis failed: ' + st.err : b.backend ? `box: ${b.backend}` : '', err: st.state === 'error', tip: [btip, dtip].filter(Boolean).join('\n\n') };
+  act.draw();
 }
 function rebuildList() {
   // analysed frames in burst order (capture time, from the server); files not analysed yet, or unreadable, go last
@@ -1321,12 +1369,12 @@ function rateBar(fr) {
   const gb = RATES.slice(0, 4).map(([k, l, c], i) => {
     const on = s.grade === k;
     return `<button data-grade="${k}" class="${on ? 'on' : ''}" style="${on ? `background:${c}` : ''}" ` +
-      `title="key ${i + 1}: grade ${esc(l)}${on ? ' (click again to remove the grade, keeping the tags)' : ''}. The grade is ${esc(means)}.">${i + 1} ${esc(l)}</button>`;
+      `title="${esc(l)} (${i + 1}): grade ${esc(l)}${on ? ' (click again to remove the grade, keeping the tags)' : ''}. The grade is ${esc(means)}.">${i + 1} ${esc(l)}</button>`;
   }).join('');
   const tb = RATES.slice(4).map(([k, l, c], i) => {
     const on = s.tags.includes(k);
     return `<button data-tag="${k}" class="tag${on ? ' on' : ''}" style="${on ? `background:${c}` : ''}" aria-pressed="${on}" ` +
-      `title="key ${i + 5}: ${on ? 'remove' : 'add'} the tag ${esc(l)}; it combines with a grade. With this tag the grade is ${esc(GRADE_MEANS[k])}.">${i + 5} ${on ? '✓ ' : ''}${esc(l)}</button>`;
+      `title="${esc(l)} (${i + 5}): ${on ? 'remove' : 'add'} the tag ${esc(l)}; it combines with a grade. With this tag the grade is ${esc(GRADE_MEANS[k])}.">${i + 5} ${on ? '✓ ' : ''}${esc(l)}</button>`;
   }).join('');
   let note = '';
   if (r && !v2) note = `<div class="note">Earlier rating: ${esc(ro.label)}. A key 1–7 rates it again on scale v2.</div>`;
@@ -1337,7 +1385,7 @@ function rateBar(fr) {
     note = `<div class="note">${s.grade ? `Grade = ${esc(means)}.` : 'No grade: press 1–4 to grade ' + esc(means.replace(/;.*/, '')) + '.'}${esc(pt)}</div>`;
   }
   return `<div class="rate">${gb}<span class="rsep"></span>${tb}` +
-    (r ? '<button data-clear="1" title="Delete: clear the grade, the tags and the in-focus point">clear</button>' : '') + '</div>' + note;
+    (r ? '<button data-clear="1" title="Clear (Delete): the grade, the tags and the in-focus point">clear</button>' : '') + '</div>' + note;
 }
 function buildView(selFile) {
   S.view = viewOf();
@@ -1841,7 +1889,8 @@ function uiApply() {
 }
 // the rarely used toolbar buttons move under the ... button and back (the buttons themselves move, so their
 // handlers and ids stay)
-const UI_MENU_IDS = ['fbtn', 't-fmap', 't-help'];
+const UI_MENU_IDS = ['fbtn', 't-fmap', 't-bs', 't-exif', 't-help', 't-info', 't-strip', 't-fd', 't-fit'];
+const tbMenu = () => UI.menu || window.innerWidth < 900;
 function uiMenu() {
   const m = $('#tmore');
   for (const id of UI_MENU_IDS) {
@@ -1849,9 +1898,10 @@ function uiMenu() {
     if (!b) continue;
     let ph = document.getElementById('ph-' + id);
     if (!ph) { ph = document.createElement('span'); ph.id = 'ph-' + id; ph.hidden = true; b.before(ph); }
-    if (UI.menu) m.append(b); else ph.after(b);
+    if (tbMenu()) m.append(b); else ph.after(b);
   }
-  if (!UI.menu) m.classList.remove('open');
+  document.documentElement.classList.toggle('tbm', tbMenu());
+  if (!tbMenu()) m.classList.remove('open');
 }
 // one overlay at a time: Help (?), Settings (O), the copy dialog, the Filter panel and the ⋯ menu; opening one closes the others
 function overlayCloseOthers(except) {
@@ -2112,7 +2162,7 @@ function afPanel(fr) {
     `<div class="note">${esc(S.dir)}</div>` + scoreBlock(fr, true) +
     (S.rmode === 'sub' && asCleared(fr.burst) && !taBurst(fr.burst) ? '<div class="note">Subject: ' + ASCLR_TIP + '</div>' : '') +
     (S.rmode === 'sub' && asNoSubj(fr.burst) && !taBurst(fr.burst) ? '<div class="note">Subject: no subject found in this burst (Auto Seed tried several frames). Press T to select one.</div>' : '') +
-    `<button class="lvbtn${LV.on ? ' on' : ''}" data-lv="toggle" title="What the C++ sharpness library analysed in the AF box and which pixels decide its score (V)">${U('Library view', 'What the library sees')}</button>` +
+    `<button class="lvbtn${LV.on ? ' on' : ''}" data-lv="toggle" title="Library view (V): what the C++ sharpness library analysed in the AF box and which pixels decide its score">${U('Library view', 'What the library sees')}</button>` +
     sect('af', 'Autofocus', exfBlock('af', fr), esc(fr.ServoAFCharacteristics ?? '')) +
     sect('box', 'AF box', kv([
       ['Mode', fr.af_mode === 'single' ? 'subject box' : fr.af_mode === 'multi' ? `${fr.af_in_focus} in-focus points` : fr.af_mode === 'none' ? 'none' : undefined],
@@ -2200,6 +2250,7 @@ function openViewer() {
   if (S.sel < 0) return;
   S.mode = 'view';
   $('#viewer').classList.add('open');
+  document.documentElement.classList.add('inview');
   infoApply();
   $('#viewer').classList.toggle('nostrip', !store.get('strip', true));
   V.view = null;
@@ -2210,6 +2261,8 @@ function openViewer() {
 function closeViewer() {
   S.mode = 'browse';
   $('#viewer').classList.remove('open');
+  document.documentElement.classList.remove('inview');
+  act.clear('full');
   V.tok++;                              // cancels showFrame's pending decode and dwell timer
   V.fullCtl?.abort();
   V.bmp?.close(); V.bmp = null; V.bmpKey = null;
@@ -2457,7 +2510,7 @@ async function showFrame() {
 }
 async function loadFull(fr, tok) {
   const ctl = new AbortController(); V.fullCtl = ctl;
-  $('#loading').style.display = 'block';
+  act.set('full', 'loading full size', null, 2);
   try {
     const blob = await fetchBlob(url('full', fr.file), 6, ctl.signal);
     if (tok !== V.tok) return;
@@ -2468,7 +2521,7 @@ async function loadFull(fr, tok) {
     const nx = S.view[S.sel + 1];
     if (nx) fetchBlob(url('full', nx.file), 6).catch(() => {});
   } catch (e) { /* aborted or failed: keep the preview */ }
-  finally { if (tok === V.tok) $('#loading').style.display = 'none'; }
+  finally { if (V.fullCtl === ctl) act.clear('full'); }
 }
 function prefetch(k) { const f = S.view[k]; if (f) fetchBlob(url('prvw', f.file), 120).catch(() => {}); }
 function render() {
@@ -2739,9 +2792,9 @@ function setupStrip() {
       if (k >= 0) select(k, true);
     }
   });
-  const fb = $('#fdbtn');
+  const fb = $('#t-fd');
   fb.classList.toggle('on', FS.fd);
-  fb.onclick = e => { e.stopPropagation(); FS.fd = !FS.fd; fb.classList.toggle('on', FS.fd); store.set('fdtrace', FS.fd); stripRender(false); };
+  fb.onclick = e => { e.currentTarget.blur(); FS.fd = !FS.fd; fb.classList.toggle('on', FS.fd); store.set('fdtrace', FS.fd); stripRender(false); };
 }
 
 // ---------- culling (FastStone-style C C: copy only) ----------
@@ -3397,21 +3450,24 @@ function tkGone(t) { return t.how === 'out' ? 'subject out of frame' : 'subject 
 // the busy indicator over the image: what the server is working on for the seed selection (GET /api/trackcands,
 // POST /api/autoseed, POST /api/track) or for Auto Seed on the burst on screen. The server reports no progress, so it is
 // an indeterminate spinner, the stage and the seconds since the stage began. It never takes the pointer.
-const IND = { key: '', t0: 0 };
 function tkInd() {
-  const el = $('#tkbusy'); if (!el) return;
   const fr = S.mode === 'view' ? curFrame() : null;
-  let key = '', label = '';
-  if (fr) {
-    if (TK.sel && TK.cands === null && TK.file === tkKey(fr)) { key = 'c' + TK.file; label = 'finding candidates…'; }
-    else if (TK.busy && TK.dir === S.dir) { key = 't' + TK.tok + TK.phase; label = TK.phase === 'seed' ? 'measuring the subject…' : 'tracking the burst…'; }
-    else if (AS.run && AS.cur !== null && AS.cur === fr.burst && !taBurst(fr.burst)) { key = 'a' + S.dir + AS.cur; label = 'finding the subject…'; }
-  }
-  if (!key) { IND.key = ''; el.classList.remove('show'); return; }
-  if (key !== IND.key) { IND.key = key; IND.t0 = performance.now(); }
-  const sec = Math.floor((performance.now() - IND.t0) / 1000);
-  $('#tkbusy-t').textContent = label + (sec >= 1 ? ' ' + sec + ' s' : '');
-  el.classList.add('show');
+  const D = (id, on, label, frac = null, prio = 5) => on ? act.set(id, label, frac, prio) : act.clear(id);
+  D('tk-cand', !!fr && TK.sel && TK.cands === null && TK.file === tkKey(fr), 'finding candidates…', null, 1);
+  const tb = TK.busy && TK.dir === S.dir;
+  D('tk-seed', tb && TK.phase === 'seed', 'measuring the subject…', null, 1);
+  D('tk-track', tb && TK.phase !== 'seed', 'tracking the burst…', null, 1);
+  D('autoseed', AS.run, AS.total > 1 ? `finding the subject ${Math.min(AS.done + 1, AS.total)}/${AS.total}` : 'finding the subject…', AS.total > 1 ? AS.done / AS.total : null, 3);
+  D('fmap', !!fr && FM.on && !FM.err && !fmReady(fr), 'computing the focus map…', null, 3);
+  D('defocus', dfWanted() && !!DF.key && !DF.d && !DF.err, 'computing the defocus map…', null, 3);
+  D('subject', !!fr && subjPending(fr), 'loading the subject…', null, 4);
+  D('libview', lvShown() && !!LV.pend, 'loading the library view…', null, 4);
+  D('bscale', S.mode === 'view' && BS.on && !BS.data && !!bsPath(), 'measuring the blur scale…', null, 4);
+  D('exif', EX.pending.size > 0, 'reading settings…', null, 6);
+  D('tapend', !!TA.pending, 'placing stored selections…', null, 6);
+  D('folder', S.loading, 'loading the folder…', null, 1);
+  tbSync();
+  act.draw();
 }
 setInterval(tkInd, 250);
 function tkHud(fr) {
@@ -3553,7 +3609,7 @@ function bsRender() {
   const el = $('#bscale'), d = BS.data;
   bsPlace();
   if (!d) return;
-  if (d.error) { el.innerHTML = `<div class="bsh"><b>Blur scale</b><button class="x" data-bs="close" title="R">×</button></div><div class="bn">${esc(d.error)}</div>`; return; }
+  if (d.error) { el.innerHTML = `<div class="bsh"><b>Blur scale</b><button class="x" data-bs="close" title="Hide (R)">×</button></div><div class="bn">${esc(d.error)}</div>`; return; }
   const dpr = window.devicePixelRatio || 1, cs = d.size / dpr, o = d.optics, ref = d.ref;
   const sel = d.source === 'pattern' ? 'pattern:' + d.pattern : 'auto';
   const opts = [['auto', 'Sharp frame here'], ...d.patterns.map(([k, n]) => ['pattern:' + k, 'Pattern: ' + n])]
@@ -3582,7 +3638,7 @@ function bsRender() {
     : `Reference: pattern <b>${esc(ref.name)}</b> (${esc(ref.why)}), blurred by a disc of each grade's middle size (Very soft: its lower limit).`;
   el.style.width = (w + 18) + 'px';
   el.innerHTML = `<div class="bsh"><b>Blur scale</b><select data-bs="src" title="Reference: a sharp frame of this folder, or a pattern">${opts}</select>` +
-    `<button data-bs="use" title="Use this frame as the blur reference for this burst (Shift+R); other bursts keep their own">Use frame</button>` +
+    `<button data-bs="use" title="Use frame (Shift+R): the blur reference for this burst; other bursts keep their own">Use frame</button>` +
     (d.override ? `<button data-bs="auto" title="Your reference for this burst: ${esc(d.override)}. Back to the automatic choice (the sharpest frame of the burst).">Auto</button>` : '') +
     `<button class="x" data-bs="close" title="Hide (R)">×</button></div>` +
     `<div class="sws">${sw}</div>${miss}${dl}<div class="bn">${src}</div>`;
@@ -3642,7 +3698,7 @@ function lvDrop() { for (const b of Object.values(LV.bmp)) b?.close?.(); LV.bmp 
 // the denoised RAW panel under the crop (display only, field/denoise.py): RAW decode, side by side or full
 function lvDn(d) { return S.dn && LV.dec === 'raw' && LV.mode !== 'img' && !!d?.denoise; }
 function lvUpdate(force) {
-  if (!lvShown()) { clearTimeout(LV.t); LV.tok++; return lvRender(); }
+  if (!lvShown()) { clearTimeout(LV.t); LV.tok++; LV.pend = false; return lvRender(); }
   const p = bsPath(), blind = scoresOn() ? 0 : 1;
   if (!p) return;
   // the page asks for its mode; the server falls back to the next mode with something to show (fallback in the reply)
@@ -3653,11 +3709,13 @@ function lvUpdate(force) {
   clearTimeout(LV.t);
   const tok = ++LV.tok;
   lvMsg(LV.path && LV.path !== p ? 'loading…' : '');
+  LV.pend = true;
   LV.t = setTimeout(async () => {
     let d;
     try { d = await getJSON(`/api/libview?p=${encodeURIComponent(p)}&blind=${blind}${ms}`); }
     catch (e) { d = { error: e.message }; }
     if (tok !== LV.tok) return;
+    LV.pend = false;
     lvDrop();
     if (p !== LV.path || LV.ms !== ms) LV.off = -1;
     LV.data = d; LV.path = p; LV.ms = ms;
@@ -3722,9 +3780,28 @@ function lvToggle() {
   lvRender();
   render();
 }
+// Match view: re-zoom and pan the main image to show the crop's region at the crop's own on-screen scale (one
+// shot, not a lock); when the region is too big for the main canvas at that scale, fit the region instead
+function lvMatch() {
+  const d = LV.data, fr = curFrame(), cv = $('#vcanvas');
+  if (!lvShown() || LV.mode === 'img' || !d?.region || !LV.geo || !fr || !V.bmp) return false;
+  const W = fr.img_w || d.region.x0 + d.region.w, H = fr.img_h || d.region.y0 + d.region.h, r = rot(fr);
+  const [x0, y0, x1, y1] = rotBox([d.region.x0, d.region.y0, d.region.x0 + d.region.w, d.region.y0 + d.region.h], W, H, r);
+  const rw = x1 - x0, rh = y1 - y0;
+  const fit = Math.min(cv.width / rw, cv.height / rh);
+  let z = LV.geo.z, how = 'crop scale';
+  if (z > fit) { z = fit; how = 'region fitted'; }
+  const dw = viewDims(fr, V.bmp)[0];
+  V.view = { z, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, fit: false, dw };
+  LV.matched = { how, z, cx: V.view.cx, cy: V.view.cy, rw, rh };   // read by the headless checks
+  render();
+  if (!V.full) loadFull(fr, V.tok);
+  return true;
+}
 function lvSet(what) {
   const [k, v] = what.split(':');
   if (k === 'close') return lvToggle();
+  if (k === 'match') return lvMatch();
   if (k === 'lay') { LV.lay[v] = !LV.lay[v]; store.set('lvlay', LV.lay); if (v === 'defocus') DF.hv = null; }
   else if (k === 'gate') { LV.gate = v; store.set('lvgate', v); }
   else if (k === 'off') LV.off = +v;
@@ -3757,6 +3834,7 @@ const LV_ICON = {
   panel: '<rect x="1.5" y="2.5" width="13" height="11"/><rect x="3.5" y="4.5" width="9" height="7" fill="currentColor" fill-opacity=".45"/>',
   img: '<rect x="1.5" y="2.5" width="13" height="11"/><path d="M2.5 12l3.5-4 2.5 2.5 2-2 3 3.5"/><circle cx="11.5" cy="5.8" r="1"/>',
   details: '<rect x="1.5" y="2.5" width="13" height="11"/><path d="M10 2.5v11M11.5 5.5h1.5M11.5 8h1.5M11.5 10.5h1.5"/>',
+  match: '<rect x="2" y="2" width="12" height="12" stroke-dasharray="2 1.6"/><rect x="5" y="5" width="6" height="6"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2"/>',
   help: '<circle cx="8" cy="8" r="6"/><path d="M6.2 6.4a1.9 1.9 0 1 1 2.7 1.7c-.6.3-.9.7-.9 1.4"/><path d="M8 11.6v.2"/>',
 };
 function lvTools() {
@@ -3774,7 +3852,8 @@ function lvTools() {
     { id: 'side', name: 'Details', tip: LV.mode === 'img' ? 'Show or hide the explanation column' : 'Show or hide the explanation column (available in On image only; the other layouts always show it)',
       icon: LV_ICON.details, toggle: true, on: () => LV.side, off: () => LV.mode !== 'img' },
     ...noise,
-    { sep: 1, id: 'help', name: 'Help', tip: 'What each button, layer and number means', icon: LV_ICON.help, toggle: true, on: () => LV.help },
+    { sep: 1, id: 'match', name: 'Match view', tip: 'Zoom and pan the main image to show the crop’s region at the same scale as the crop (fits the region when it is bigger than the image area)', icon: LV_ICON.match, on: () => false, off: () => !LV.data?.region || LV.mode === 'img' },
+    { id: 'help', name: 'Help', tip: 'What each button, layer and number means', icon: LV_ICON.help, toggle: true, on: () => LV.help },
   ];
 }
 function lvRender() {
@@ -3787,7 +3866,7 @@ function lvRender() {
   if (lvLayout() && S.mode === 'view') lvRelaid();
   if (!show) return;
   if (!LV.built) {
-    el.innerHTML = '<div class="lvdiv" title="Drag to resize"></div><div class="lvhelp"></div><div class="lvh"></div><div class="lvb"><div class="lvtools"></div><div class="lvc"><canvas></canvas><div class="lvmsg"></div></div><div class="lvs"></div></div>';
+    el.innerHTML = '<div class="lvdiv" title="Drag to resize"></div><div class="lvhelp"></div><div class="lvh"></div><div class="lvb"><div class="lvc"><canvas></canvas><div class="lvmsg"></div></div><div class="lvs"></div></div>';
     LV.built = true;
   }
   const d = LV.data;
@@ -3804,13 +3883,13 @@ function lvRender() {
       `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">${t.icon}</svg><span class="lb">${esc(t.short || t.name)}</span></button>`;
   };
   tipHide();
-  $('#libview .lvtools').innerHTML = lvTools().map(btn).join('');
+  $('#lvtools').innerHTML = lvTools().map(btn).join('');
   $('#libview .lvh').innerHTML =
     `<span class="lvi"><b>Library view · ${esc(lvModeName(d))}${LV.dec === 'raw' ? ' · RAW' : ''}</b>` +
     (d?.selected && fin(d.selected.p) ? `<span class="lvpm" title="Subject Score of the selected subject (T), the P(sharp) that sets this frame's band">P(sharp) ${lvF(d.selected.p, 2)}</span>` : '') +
     (mg ? `<span class="lvpm${mg.model === 'J5' ? ' j5' : ''}" title="${esc(lvMergedTitle(mg))}">P(sharp) ${lvF(mg.p, 2)}${mg.model === 'J5' ? ' · JPEG only' : ''}</span>` : '') +
     `${d?.fallback ? `<span class="lvfb" title="${esc(d.fallback.why)}">fallback</span>` : ''}</span>` +
-    '<button data-lv="close" data-tipt="Close" data-tip="Close the library view (V)" aria-label="Close" style="padding:0 6px">×</button>';
+    '<button data-lv="close" data-tipt="Close" data-tip="Close (V): the library view" aria-label="Close" style="padding:0 6px">×</button>';
   $('#libview .lvs').innerHTML = lvSide(d);
   lvHelp();
   if (!d) lvMsg('loading…');
@@ -3855,11 +3934,11 @@ function lvHelp() {
   if (!h.dataset.done) { h.innerHTML = LV_HELP(); h.dataset.done = '1'; }
   h.style.top = (LV.mode === 'img' ? 36 + $('#libview .lvh').offsetHeight + 6 : $('#libview .lvh').offsetHeight) + 'px';
   // beside the button column (and the explanation column On image), never over them
-  const tl = $('#libview .lvtools'), sd = $('#libview .lvs');
+  const tl = null, sd = $('#libview .lvs');
   if (LV.mode === 'img') {
-    const r = 8 + (tl ? tl.offsetWidth + 6 : 0) + (sd && getComputedStyle(sd).display !== 'none' ? sd.offsetWidth + 6 : 0);
+    const r = 8 + (sd && getComputedStyle(sd).display !== 'none' ? sd.offsetWidth + 6 : 0);
     h.style.left = ''; h.style.right = r + 'px'; h.style.width = `min(980px, calc(100% - ${r + 8}px))`;
-  } else { h.style.left = (tl ? tl.offsetWidth : 0) + 'px'; h.style.right = ''; h.style.width = ''; }
+  } else { h.style.left = '0px'; h.style.right = ''; h.style.width = ''; }
   for (const fs of [12, 11, 10, 9]) {
     h.style.fontSize = fs + 'px';
     if (h.scrollHeight <= h.clientHeight + 1 && h.scrollWidth <= h.clientWidth + 1) break;
@@ -4113,10 +4192,11 @@ function lvFitSide() {
 // when the split turned on or off, so the caller refits the main image (lvRelaid).
 function lvLayout() {
   const st = $('#stage'), split = lvShown() && LV.mode === 'side';
-  st.style.setProperty('--lvw', `min(100%, clamp(360px, ${(100 * LV.w).toFixed(1)}%, calc(100% - 240px)))`);   // never wider than the stage (a narrow window)
-  if (st.classList.contains('lvsplit') === split) return false;
-  st.classList.toggle('lvsplit', split);
-  return true;
+  const on = lvShown(), panel = on && LV.mode === 'panel';
+  st.style.setProperty('--lvw', `min(100%, clamp(360px, ${(100 * LV.w).toFixed(1)}%, calc(100% - 240px - var(--lvtw))))`);   // never wider than the stage (a narrow window)
+  const same = st.classList.contains('lvsplit') === split && st.classList.contains('lvon') === on && st.classList.contains('lvpanel') === panel;
+  st.classList.toggle('lvsplit', split); st.classList.toggle('lvon', on); st.classList.toggle('lvpanel', panel);
+  return !same;
 }
 function lvRelaid() {
   if (V.view?.fit) V.view = fitView($('#vcanvas'), curFrame(), V.bmp);
@@ -4264,6 +4344,43 @@ function lvHover(e) {
 // ---------- help popups ----------
 // A small popup for every element with data-tip (its heading in data-tipt): after 150 ms of hovering, or at once on
 // keyboard focus. It sits beside the element (right, else left, else below or above) and stays inside the window.
+// One source of truth for the hotkeys shown in hover tips: selector -> key, taken from onKey. hkApply writes the key
+// into the tip of every matching button as "Name (K): what it does" (title, or data-tip for the custom #tip popup),
+// also for buttons built later (a MutationObserver). A button without a hotkey is not listed and gets none.
+const HK = [
+  ['#t-scores', 'H'], ['#t-fmap', 'G'], ['#t-mbox', 'M'], ['#t-msub', 'M'], ['#t-set', 'O'], ['#t-help', '?'],
+  ['#t-trk', 'T'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', '0'], ['#t-info', 'I'], ['#infobtn', 'I'],
+  ['#cull-browse', 'B'], ['.rate [data-clear]', 'Delete'],
+  ['[data-lv="toggle"]', 'V'], ['[data-lv="close"]', 'V'], ['[data-lv="match"]', 'Shift+V'],
+  ['[data-bs="close"]', 'R'], ['[data-bs="use"]', 'Shift+R'],
+  ['[data-exif]', 'E'], ['[data-rxedit]', 'Shift+E'], ['[data-rmode]', 'M'], ['[data-ft]', 'L'],
+  ['[data-ov="box"]', 'A'], ['[data-lay="info"]', 'I'], ['[data-set="scores"]', 'H'],
+];
+const HKRE = /\((?:Shift\+)?(?:[A-Za-z0-9?]|Delete|Space|Esc|Enter|PageUp|PageDown)\)/;
+function hkTip(el, key) {
+  const tag = ' (' + key + ')';
+  const fix = t => {
+    if (t.includes(tag)) return t;
+    if (HKRE.test(t.slice(0, 60))) { console.warn('hotkey tip disagrees with the key map', key, t.slice(0, 60)); return t; }
+    const i = t.indexOf(':');
+    if (i > 0 && i < 50) return t.slice(0, i) + tag + t.slice(i);
+    const nm = el.dataset.tipt || el.getAttribute('aria-label') || (el.closest('.srow')?.firstElementChild?.firstChild?.textContent || '').trim() || el.textContent.trim();
+    return t ? (nm ? nm + tag + ': ' + t : t + tag) : nm + tag;
+  };
+  const a = el.hasAttribute('data-tip') ? 'data-tip' : 'title';
+  el.setAttribute(a, fix(el.getAttribute(a) || ''));
+  if (el.dataset.uwt !== undefined) el.dataset.uwt = fix(el.dataset.uwt);
+  if (el.dataset.uwto !== undefined) el.dataset.uwto = fix(el.dataset.uwto);
+}
+function hkApply(root = document) {
+  for (const [sel, key] of HK) for (const el of root.querySelectorAll(sel)) hkTip(el, key);
+}
+function hkSetup() {
+  hkApply();
+  let q = false;
+  new MutationObserver(() => { if (q) return; q = true; requestAnimationFrame(() => { q = false; hkApply(); }); })
+    .observe(document.body, { childList: true, subtree: true });
+}
 const TIP = { t: 0, tgt: null };
 function tipHide() { clearTimeout(TIP.t); TIP.tgt = null; const el = $('#tip'); if (el) el.style.visibility = 'hidden'; }
 function tipShow(b) {
@@ -4349,6 +4466,17 @@ function afsApply() {
   $('#viewer').classList.toggle('nohud', !S.ov.hud);
 }
 // viewer layout switches (settings, I): the AF panel and the filmstrip, kept in the browser
+function viewFit() { if (S.mode !== 'view') return; V.view = fitView($('#vcanvas'), curFrame(), V.bmp); render(); }
+// the toolbar's on/off state follows the page state (called from the activity tick and after each switch)
+function tbSync() {
+  const on = (id, v) => { const b = document.getElementById(id); if (b) b.classList.toggle('on', !!v); };
+  const fr = S.mode === 'view' ? curFrame() : null;
+  on('t-trk', TK.sel || (fr && taBurst(fr.burst)));
+  on('t-lv', LV.on); on('t-bs', BS.on); on('t-exif', EX.level > 0); on('t-fmap', FM.on);
+  on('t-info', isNarrow() ? INFO.ov : store.get('info', true));
+  on('t-strip', store.get('strip', true)); on('t-fd', FS.fd);
+  const ex = document.getElementById('t-exif'); if (ex) ex.textContent = EX.level ? 'EXIF: ' + EX.NAMES[EX.level] : 'EXIF';
+}
 function relayoutViewer() {
   bsPlace();
   if (S.mode === 'view') setTimeout(() => { if (V.view?.fit) V.view = fitView($('#vcanvas'), curFrame(), V.bmp); render(); drawStrip(); lvDraw(); });
@@ -4627,7 +4755,14 @@ function setupUI() {
   setupUIPanel();
   setupRx();
   $('#t-scores').onclick = toggleScores;
-  $('#t-fmap').onclick = fmToggle;
+  $('#t-fmap').onclick = e => { e.currentTarget.blur(); fmToggle(); };
+  $('#t-trk').onclick = e => { e.currentTarget.blur(); if (TK.sel) tkCancel(); else tkStart(); };
+  $('#t-lv').onclick = e => { e.currentTarget.blur(); lvToggle(); tbSync(); };
+  $('#t-bs').onclick = e => { e.currentTarget.blur(); bsToggle(); tbSync(); };
+  $('#t-exif').onclick = e => { e.currentTarget.blur(); exifCycle(); tbSync(); };
+  $('#t-info').onclick = e => { e.currentTarget.blur(); toggleInfo(); tbSync(); };
+  $('#t-strip').onclick = e => { e.currentTarget.blur(); toggleStrip(); tbSync(); };
+  $('#t-fit').onclick = e => { e.currentTarget.blur(); viewFit(); };
   $('#vcanvas').addEventListener('mousemove', dfHover);
   $('#t-set').onclick = e => { e.currentTarget.blur(); setOpen(); };
   setupSettings();
@@ -4674,14 +4809,14 @@ function setupUI() {
   grid.addEventListener('dblclick', e => { if (e.target.closest('.cell')) openViewer(); });
   $('#preview').addEventListener('click', openViewer);
   $('#infobtn').addEventListener('click', toggleInfo);
-  window.addEventListener('resize', () => { drawPreview(); bsUpdate(); if (S.mode === 'view') { infoApply(); if (V.view?.fit) V.view = fitView($('#vcanvas'), curFrame(), V.bmp); render(); drawStrip(); lvDraw(); } });
+  window.addEventListener('resize', () => { uiMenu(); drawPreview(); bsUpdate(); if (S.mode === 'view') { infoApply(); if (V.view?.fit) V.view = fitView($('#vcanvas'), curFrame(), V.bmp); render(); drawStrip(); lvDraw(); } });
   // keys change settings too (A, P, H, M, S, E, I, L): keep an open settings page in step
-  window.addEventListener('keydown', e => { onKey(e); setRender(); });
+  window.addEventListener("keydown", e => { onKey(e); setRender(); tbSync(); });
   setupStage();
   setupCull();
   setupBlurScale();
   setupLibView();
-  setupTips();
+  setupTips(); hkSetup();
 }
 function onKey(e) {
   if (CU.open) return cullKey(e);       // the copy dialog takes every key, also those typed into its text field
@@ -4701,7 +4836,7 @@ function onKey(e) {
     a: () => toggleOv('box'), h: toggleScores,
     '1': () => rateGrade('sharp'), '2': () => rateGrade('slight'), '3': () => rateGrade('soft'), '4': () => rateGrade('verysoft'),
     '5': () => rateTag('motion'), '6': () => rateTag('wrongpart'), '7': () => rateTag('nosubject'),
-    r: bsToggle, R: bsUseThis, v: lvToggle, e: exifCycle, E: () => rxOpen(!RX.edit), g: fmToggle, t: tkStart, T: tkClear,
+    r: bsToggle, R: bsUseThis, v: lvToggle, V: lvMatch, e: exifCycle, E: () => rxOpen(!RX.edit), g: fmToggle, t: tkStart, T: tkClear,
     k: tkKind,
     m: () => setRating(S.rmode === 'sub' ? 'box' : 'sub'),
     Delete: rateClear,
@@ -4724,7 +4859,7 @@ function onKey(e) {
       f: () => { const fr = curFrame(), c = zoomTarget(fr); if (c) { zoomCenter(1, c); V.pend = subjPending(fr) ? fr.file : null; } else { const e = ftEff(fr); toast(e.hold ? `Follow ${FT_NAME[e.t]}: ${e.note}; nothing to zoom onto yet.` : 'No target on this frame to zoom onto.'); } },
       z: () => { if (V.view?.fit) { const fr = curFrame(), c = zoomTarget(fr); if (c) { zoomCenter(1, c); V.pend = subjPending(fr) ? fr.file : null; } else zoomAt(1, cv.width / 2, cv.height / 2); } else { V.view = fitView(cv, curFrame(), V.bmp); render(); } },
       x: () => zoomAt(2, cv.width / 2, cv.height / 2),
-      '0': () => { V.view = fitView(cv, curFrame(), V.bmp); render(); },
+      '0': viewFit,
       l: () => ftCycle(1), L: () => ftCycle(-1),
     }[k] || common[k];
   }
