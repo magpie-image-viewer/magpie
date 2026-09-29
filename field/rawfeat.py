@@ -28,8 +28,13 @@ import numpy as np
 
 MARGIN = 16                     # sensor px around the AF box (analysis window)
 OB_ROW_PAD = 16                 # extra rows above and below the window for the optical-black strip
-OB_INSET = (8, 10)              # optical-black strip: skip the first 8 columns and the last 10 before the active area
+OB_INSET = (8, 10)              # optical-black strip: skip the first 8 columns; the last 10 before the left margin at most
 OB_MIN_W = 64                   # narrower strips give no usable read-noise estimate
+OB_GUARD = 8                    # columns kept between the strip and the first lit column (ob_measure)
+OB_SCAN_PAST = 8                # ob_measure needs the columns up to left margin + this many
+OB_REF = (64, 40)               # ob_measure reference level: the columns from margin - 64 up to margin - 40
+OB_BLACK_MIN_W = 32             # the black level needs at least this many columns of one dark level
+OB_STEP_MIN = 6.0               # smallest column-mean step (DN) that counts as leaving the dark level
 EDGES = (0.0, 0.025, 0.05, 0.075, 0.1, 0.125, 0.15, 0.175, 0.2, 0.225, 0.25)   # radial bins, cycles per px
 REF = (2, 3)                    # bins inside 0.05-0.10
 B2 = (6, 7, 8, 9)               # bins inside 0.15-0.25
@@ -180,6 +185,73 @@ def ob_cols(left_margin):
     lm = int(left_margin or 0)
     o0, o1 = OB_INSET[0], (lm - OB_INSET[1]) & ~1
     return (o0, o1) if o1 - o0 >= OB_MIN_W else None
+
+
+def ob_measure(m, x0, y0, ph, left_margin, tag=None):
+    """dark-area strip and black level of a frame, measured on the pixels of its left margin.
+
+    m: uint16 mosaic of some rows, sensor column x0 (even, at most OB_INSET[0]) onward, covering the columns up
+    to left_margin + OB_SCAN_PAST; y0: its first sensor row; ph: 2 x 2 colour index as plane_offsets;
+    left_margin: the decoder's first light-sensitive column (the upper bound of the dark area); tag: the decoder's
+    black level (R, G1, G2, B), only compared. Returns a dict:
+      cols   (x0, x1): the read-noise strip, or None (then why says why)
+      black  (R, G1, G2, B) mean of the black-level columns, else None
+      black_cols  the columns black is measured on
+      edge   first lit column found (the left margin when none)
+      tag_dev  largest |black - tag| over the planes (None without tag)
+    Method. The mean of every column pair over the rows gives a profile. The reference dark level is the median of
+    the profile from margin - 64 to margin - 40; its noise is taken from the profile's own column-to-column steps
+    (step limit T = max(OB_STEP_MIN, 6 s)). The first two consecutive column pairs beyond the reference by more than
+    T, searched up to the margin + OB_SCAN_PAST, mark the lit edge (the margin itself when none; the decoders'
+    margin is right on most bodies, 14 columns too far on the R6 Mark III). The strip is (OB_INSET[0], edge -
+    OB_GUARD), at most up to margin - OB_INSET[1], even, and needs OB_MIN_W columns. The black level is the mean of
+    the columns of the strip that lie at the level next to the edge: walking left from the strip end, the level of
+    a dark block that departs from it stops the walk (the R5 Mark II's first 128 columns sit 47 DN below the
+    rest and carry more noise, so they are in the strip for the read noise but not in the black level)."""
+    lm = int(left_margin or 0)
+    hi = (lm - OB_INSET[1]) & ~1
+    no = dict(cols=None, black=None, black_cols=None, edge=None, tag_dev=None)
+    if hi - OB_INSET[0] < OB_MIN_W:
+        return dict(no, why=f'the left margin ({lm} columns) is too narrow for a {OB_MIN_W}-column dark strip')
+    m = np.asarray(m)
+    nc = lm + OB_SCAN_PAST - x0
+    if x0 > OB_INSET[0] or x0 % 2 or m.ndim != 2 or m.shape[0] < 4 or m.shape[1] < nc:
+        return dict(no, why='the pixels read do not cover the left margin')
+    prof = m[:, :nc & ~1].mean(0, dtype=np.float64)
+    c2 = 0.5 * (prof[0::2] + prof[1::2])                   # column pairs; pair i is columns x0 + 2 i
+    col = lambda i: x0 + 2 * i
+    idx = lambda c: (c - x0) // 2
+    r0, r1 = idx(lm - OB_REF[0]), idx(lm - OB_REF[1])
+    a0 = idx(OB_INSET[0])
+    d = np.abs(np.diff(c2[a0:r1]))
+    s = 1.048 * float(np.median(d))                        # sd of a pair mean from the median column-to-column step
+    T = max(OB_STEP_MIN, 6.0 * s)
+    L = float(np.median(c2[r0:r1]))
+    if np.abs(c2[r0:r1] - L).max() > T:
+        return dict(no, why='the left margin does not hold a flat dark level near its inner edge')
+    dev = np.abs(c2[r1:] - L) > T
+    edge = lm
+    for i in range(len(dev) - 1):
+        if dev[i] and dev[i + 1]:
+            edge = col(r1 + i)
+            break
+    x1 = min(hi, (edge - OB_GUARD)) & ~1
+    if x1 - OB_INSET[0] < OB_MIN_W:
+        return dict(no, edge=edge, why=f'the dark area ends at column {edge}: too narrow for a {OB_MIN_W}-column strip')
+    e1 = idx(x1)
+    Lb = float(np.median(c2[max(a0, e1 - 16):e1]))
+    b0 = a0
+    for i in range(e1 - 17, a0 - 1, -1):                   # walk left until two pairs leave the level
+        if abs(c2[i] - Lb) > T and abs(c2[max(i - 1, a0)] - Lb) > T and i > a0:
+            b0 = i + 2
+            break
+    if x1 - col(b0) < OB_BLACK_MIN_W:
+        b0 = a0
+    bx0 = col(b0)
+    blk = m[:, bx0 - x0:x1 - x0]
+    black = tuple(float(blk[r::2, c::2].mean(dtype=np.float64)) for r, c in plane_offsets(ph, (bx0, y0)))
+    tag_dev = None if tag is None else float(np.abs(np.asarray(black) - np.asarray(tag, float)).max())
+    return dict(cols=(OB_INSET[0], x1), black=black, black_cols=(bx0, x1), edge=edge, tag_dev=tag_dev, why='')
 
 
 def box_window(box, crop_left, crop_top, raw_w, raw_h):
