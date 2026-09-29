@@ -18,11 +18,12 @@ Image source (MAGPIE_ORF_SOURCE):
            Develop rule, fixed and deterministic: camera white balance, sRGB output, 8 bit, gamma
            2.222/4.5 (sRGB), no auto brightness (bright 1.0), demosaic AHD, no denoise, no extra
            sharpening, LibRaw default highlight clipping, no rotation (Orientation stays a tag).
-           Exposure: the RAW is developed in 16-bit linear light and one linear gain is applied before the gamma,
-           so that its 95th percentile of luminance equals that of the embedded preview (the camera's own
-           exposure and tone choice; a RAW is far darker than its JPEG). The gain is capped so the develop
-           clips at most the preview's clipped fraction + 0.1 %. Read from the file only; without a preview
-           the gain is 1 (the plain develop). DEV_V orfdev2.
+           Tone: the RAW is developed in 16-bit linear light, box-downscaled to the size of the embedded preview
+           (decoded at 1/8) and, per colour channel, a monotone lookup linear -> preview value is fitted from the
+           pixel pairs (median of the preview per log-spaced bin of develop value, running max, 0 stays 0, held
+           above the top bin) and applied to every pixel. So the develop shows the camera's own exposure, contrast
+           curve and colour rendering, and stays sharp (a pointwise map, no filter). Read from the file only;
+           without a preview the plain 8-bit LibRaw develop (gamma 2.222/4.5) is used. DEV_V orfdev3.
            Without rawpy this falls back to 'preview' (source_used() says so; the viewer logs it).
   preview  the camera JPEG embedded in the maker notes: cheap, but it is the camera's processed picture at a
            lower linear resolution than the RAW (0.69 on the E-M5 Mark II).
@@ -43,7 +44,7 @@ import hashlib, io, os, struct, threading
 import numpy as np
 from collections import OrderedDict
 
-DEV_V = 'orfdev2'
+DEV_V = 'orfdev3'
 JPEG_Q = 93
 ORIENT = {1: 'Horizontal (normal)', 2: 'Mirror horizontal', 3: 'Rotate 180', 4: 'Mirror vertical',
           5: 'Mirror horizontal and rotate 270 CW', 6: 'Rotate 90 CW', 7: 'Mirror horizontal and rotate 90 CW',
@@ -343,50 +344,57 @@ def source_note():
     return ''
 
 
-_EXPO_Q = 95.0         # percentile of linear luminance matched to the camera preview
-_EXPO_CLIP = 0.001     # develop may clip this much more of the frame than the preview does
+_TONE_BINS = 96        # log-spaced bins of linear develop value, per colour channel
+_TONE_MIN = 3          # samples a bin needs before its median counts
+_TONE_DIV = 8          # the preview is decoded at 1/_TONE_DIV of its size for the fit
 
 
-def _lin(u8):
-    x = u8.astype('float32') * (1.0 / 255.0)
-    return np.where(x <= 0.04045, x / 12.92, ((x + 0.055) / 1.055) ** 2.4)
-
-
-def _luma(a):
-    return 0.2126 * a[..., 0] + 0.7152 * a[..., 1] + 0.0722 * a[..., 2]
-
-
-def _preview_stats(path):
-    """(p95 of linear luminance, fraction of clipped pixels) of the embedded preview, or None without one"""
+def _preview_small(path):
+    """the embedded preview decoded at 1/_TONE_DIV as sRGB uint8 (h, w, 3), or None without a usable one"""
     try:
         from PIL import Image
         im = Image.open(io.BytesIO(preview_jpeg(path)))
-        im.draft('RGB', (im.width // 8, im.height // 8))
-        a = np.asarray(im.convert('RGB'))
+        im.draft('RGB', (im.width // _TONE_DIV, im.height // _TONE_DIV))
+        return np.asarray(im.convert('RGB'))
     except Exception:
         return None
-    return float(np.percentile(_luma(_lin(a)), _EXPO_Q)), float((a.max(2) >= 254).mean())
 
 
-def _expo_gain(lin16, pv):
-    """linear gain that brings the develop's p95 luminance to the preview's, capped so the develop clips at most
-    the preview's clipped fraction (plus _EXPO_CLIP); 1.0 when the develop is empty"""
-    s = lin16[::8, ::8].astype('float32') * (1.0 / 65535.0)
-    yd = float(np.percentile(_luma(s), _EXPO_Q))
-    if yd <= 0:
-        return 1.0
-    g = pv[0] / yd
-    top = float(np.percentile(s.max(2), 100.0 * (1.0 - min(pv[1] + _EXPO_CLIP, 0.5))))
-    if top > 0:
-        g = min(g, 1.0 / top)
-    return g
+def _box_down(a16, w, h):
+    """uint16 (H, W, 3) -> float32 (h, w, 3), area average"""
+    from PIL import Image
+    out = np.empty((h, w, 3), 'float32')
+    for c in range(3):
+        out[..., c] = np.asarray(Image.fromarray(a16[..., c]).resize((w, h), Image.BOX))
+    return out
 
 
-def _encode_lut(gain):
-    """uint16 linear -> uint8 with the LibRaw gamma (2.222, 4.5) after the linear gain"""
-    x = np.minimum(np.arange(65536, dtype='float32') * (gain / 65535.0), 1.0)
-    y = np.where(x < 0.018, 4.5 * x, 1.099 * x ** (1 / 2.222) - 0.099)
-    return np.clip(np.rint(y * 255.0), 0, 255).astype('uint8')
+def _tone_lut(x, y):
+    """monotone uint16 -> uint8 lookup from paired samples: x linear develop values (float, 0..65535),
+    y the camera preview's values at the same pixels. Median per log-spaced bin, running max for monotony,
+    0 stays 0, held above the top populated bin."""
+    lx = np.log1p(x.ravel())
+    edges = np.linspace(0.0, np.log(65536.0), _TONE_BINS + 1)
+    idx = np.clip(np.searchsorted(edges, lx, side='right') - 1, 0, _TONE_BINS - 1)
+    hist = np.bincount(idx * 256 + y.ravel().astype('intp'), minlength=_TONE_BINS * 256).reshape(_TONE_BINS, 256)
+    cnt = hist.sum(1)
+    mx = np.bincount(idx, weights=lx, minlength=_TONE_BINS)
+    med = (np.cumsum(hist, 1) * 2 >= cnt[:, None]).argmax(1)
+    ok = cnt >= _TONE_MIN
+    xs = np.concatenate([[0.0], mx[ok] / cnt[ok]])
+    ys = np.maximum.accumulate(np.concatenate([[0.0], med[ok].astype('float64')]))
+    lut = np.interp(np.log1p(np.arange(65536, dtype='float64')), xs, ys)
+    return np.clip(np.rint(lut), 0, 255).astype('uint8')
+
+
+def _tone_map(lin16, pv):
+    """linear uint16 develop -> uint8 whose tone follows the camera preview pv (uint8, small), per channel"""
+    h, w = pv.shape[:2]
+    d = _box_down(lin16, w, h)
+    out = np.empty(lin16.shape, 'uint8')
+    for c in range(3):
+        out[..., c] = _tone_lut(d[..., c], pv[..., c])[lin16[..., c]]
+    return out
 
 
 def develop(path):
@@ -394,7 +402,7 @@ def develop(path):
     import rawpy
     with rawpy.imread(str(path)) as r:
         z = r.sizes
-        pv = _preview_stats(path)
+        pv = _preview_small(path)
         kw = dict(use_camera_wb=True, no_auto_bright=True, bright=1.0,
                   output_color=rawpy.ColorSpace.sRGB,
                   demosaic_algorithm=rawpy.DemosaicAlgorithm.AHD, user_flip=0,
@@ -407,7 +415,7 @@ def develop(path):
             x, y = z.crop_left_margin, z.crop_top_margin
             rgb = rgb[y:y + z.crop_height, x:x + z.crop_width]
         if pv is not None:
-            rgb = _encode_lut(_expo_gain(rgb, pv))[rgb]
+            rgb = _tone_map(rgb, pv)
         return rgb
 
 
