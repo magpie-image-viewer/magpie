@@ -406,6 +406,11 @@ html.ui-compact #settings details.fold > summary { margin: 8px 0 3px; font-size:
 #libview .lvh button.on, #lvtools button.on, #ltools button.on { background: #2f6fd6; border-color: #6f9fe8; color: #fff; }
 #libview .lvs .gmean { border-top: 1px solid var(--edge); color: #fff; }
 #libview .lvs .gc { cursor: pointer; }
+#libview .lvs .ft { white-space: nowrap; }
+#libview .lvs .ft.fl { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 2px; }
+#libview .lvs .qs { margin-left: 6px; font-weight: 400; }
+#libview .lvs .qb { cursor: pointer; padding: 0 5px; border: 1px solid var(--edge); border-radius: 3px; margin-right: 2px; color: var(--dim); }
+#libview .lvs .qb.cur { background: var(--edge); color: #fff; }
 #libview .lvs td.gc { padding: 0 4px; }
 #libview .lvs .gc:hover { background: #26282c; }
 #libview .lvs .gc.cur { color: #fff; font-weight: 600; outline: 1px solid var(--sel); outline-offset: -1px; }
@@ -605,7 +610,7 @@ html.ui-compact #pinfo { padding: 4px 8px; }
     <tr class="rt"><td>1–4 / 5–7, Delete</td><td>set the grade / toggle a tag, clear the rating</td></tr>
     <tr class="rt"><td>Shift+click (or Alt+click)</td><td>mark the part that is in focus (for Wrong part / No subject); on the mark: remove it</td></tr>
     <tr><td>r / Shift+R</td><td>blur-scale panel; use this frame as the blur reference</td></tr>
-    <tr><td>v</td><td>library view: the crop the library analysed, its layers (including the Defocus layer: blur per block, blue sharp, red blurred, clear: no evidence; hover for px and mm) and why it scored as it did</td></tr>
+    <tr><td>v</td><td>library view: the crop the library analysed, its layers (including the Defocus layer: blur per block, blue sharp, red blurred, clear: no evidence; hover for px and mm; the Band detail and Texture layers: detail over grain per block) and why it scored as it did, with every library feature and the grain budget</td></tr>
     <tr><td>h</td><td>hide / show the focus bands</td></tr>
     <tr><td>t / Shift+T</td><td>select the subject (drag a box or click a numbered candidate): it is followed through the burst and rated, and the burst's bands, P(sharp), ranking and best frame come from it at once / clear the selected subject</td></tr>
     <tr><td>k</td><td>burst tracker to use: automatic (Detector Tracker with neural networks on, else Template Tracker) → Detector Tracker → Template Tracker → Nano Tracker (→ Crawl Tracker, parked: only with the Crawl Tracker option under Experimental in the settings)</td></tr>
@@ -3516,6 +3521,7 @@ function tkInd() {
   D('defocus', dfWanted() && !!DF.key && !DF.d && !DF.err, 'computing the defocus map…', null, 3);
   D('subject', !!fr && subjPending(fr), 'loading the subject…', null, 4);
   D('libview', lvShown() && !!LV.pend, 'loading the library view…', null, 4);
+  D('lvmaps', lvShown() && !!LV.data?.urls && lvNeeded().some(k => (k === 'band' || k === 'tex2' || k === 'tex3') && LV.want[k] && !LV.bmp[k]), 'computing the band detail / texture map…', null, 4);
   D('bscale', S.mode === 'view' && BS.on && !BS.data && !!bsPath(), 'measuring the blur scale…', null, 4);
   D('exif', EX.pending.size > 0, 'reading settings…', null, 6);
   D('tapend', !!TA.pending, 'placing stored selections…', null, 6);
@@ -3730,7 +3736,9 @@ const LV = {
   on: false, mode: store.get('lvmode', store.get('lvimg', false) ? 'img' : 'side'), w: store.get('lvw', 0.55),
   side: store.get('lvside', true), gate: store.get('lvgate', 'c'), off: -1, help: false,
   dec: store.get('lvdec', 'jpeg') === 'raw' ? 'raw' : 'jpeg',   // the pixels the library measures: the embedded JPEG or the RAW
-  lay: Object.assign({ grain: false, blocks: false, tiles: true, edges: true, points: true, defocus: false }, store.get('lvlay', {})),
+  lay: Object.assign({ grain: false, blocks: false, tiles: true, edges: true, points: true, defocus: false, band: false, tex: false }, store.get('lvlay', {})),
+  gq: store.get('lvgq', 'q50') === 'q75' ? 'q75' : 'q50',   // the Edge steepness grid table: per-grid median or 75th percentile
+  tb: store.get('lvtb', 'b2') === 'b3' ? 'b3' : 'b2',       // the Texture layer's band: fine (b2) or coarse (b3)
   key: '', path: '', data: null, bmp: {}, want: {}, tok: 0, t: 0, geo: null, built: false,
   fb: '',               // the last fallback shown (asked>to), so the message comes once per change
 };
@@ -3739,7 +3747,9 @@ const LV_LAYERS = [['grain', 'Noise map', 'Expected grain σ at each grey level 
   ['tiles', 'Tiles', 'Tile steepness (top-10 % edges): all 16 grids averaged per pixel, or the tiles of one grid chosen in the Edge steepness matrix'],
   ['edges', 'Edges', 'Candidate edge pixels (blue) and the ones selected into their tile\'s top 10 % (bright)'],
   ['points', 'Points', 'Outline-blur points, coloured by blur σ; grey points fail the amplitude or step test'],
-  ['defocus', 'Defocus', 'Defocus Map: how blurred each part of the AF box and its surroundings is (blur σ per block of about 16–48 px, the median of its measured cells; blue sharp, red blurred; clear where the image shows no evidence, such as sky or smooth plumage). Hover for the value, in px and, where the Lens Floor is calibrated, in mm from the focus plane. Computed on demand; display only, so leave it off while rating blind']];
+  ['defocus', 'Defocus', 'Defocus Map: how blurred each part of the AF box and its surroundings is (blur σ per block of about 16–48 px, the median of its measured cells; blue sharp, red blurred; clear where the image shows no evidence, such as sky or smooth plumage). Hover for the value, in px and, where the Lens Floor is calibrated, in mm from the focus plane. Computed on demand; display only, so leave it off while rating blind'],
+  ['band', 'Band detail', 'Band Detail: the band-pass (G0.5-G1) energy left in each 16 px block of the AF box after the expected grain is taken off, log scale like the feature hf_n (dark purple little, pale yellow a lot; grey = grain dominates the block). The viewer\'s own per-block computation, following the library\'s hf_n definition; display only. Computed on demand'],
+  ['tex', 'Texture', 'Texture Map: the two texture bands of the library\'s tx feature per 32 px block, each minus 1.1 x its expected grain: fine b2 (G1-G2 of the image) and coarse b3 (G1-G2 of the 2x2-binned image); choose the band in the legend. Grey = grain dominates. Shown always, not only when the library falls back to texture. Computed on demand; display only']];
 const LV_HEAT = [[0, [44, 62, 158]], [0.25, [31, 155, 209]], [0.5, [63, 185, 80]], [0.75, [227, 195, 65]], [1, [229, 83, 75]]];
 const LV_LO = 0.05, LV_HI = 0.40;       // tile steepness colour scale (park1 tiles: 5th / 95th percentile about 0.09 / 0.34)
 function lvHeat(v, a = 1) {
@@ -3801,6 +3811,8 @@ function lvNeeded() {
   if (L.grain) n.push('grain');
   if (L.edges) n.push(LV.gate === 'n' ? 'edges_n' : 'edges_c');
   if (L.points) n.push('points');
+  if (L.band) n.push('band');
+  if (L.tex) n.push(LV.tb === 'b3' ? 'tex3' : 'tex2');
   if (lvDn(LV.data) && LV.data.urls?.denoise) n.push('denoise');
   return n;
 }
@@ -3811,6 +3823,7 @@ async function lvFetchLayers(tok) {
   const todo = lvNeeded().filter(k => !LV.bmp[k] && !LV.want[k] && d.urls[k]);
   if (!todo.length) return;
   for (const k of todo) LV.want[k] = true;
+  tkInd();
   await Promise.all(todo.map(async k => {
     try {
       const r = await fetch(d.urls[k]);
@@ -3825,6 +3838,7 @@ async function lvFetchLayers(tok) {
     }
   }));
   if (tok !== LV.tok) return;
+  tkInd();
   lvDraw();
   if (LV.mode === 'img') render();
 }
@@ -3861,6 +3875,9 @@ function lvSet(what) {
   if (k === 'lay') { LV.lay[v] = !LV.lay[v]; store.set('lvlay', LV.lay); if (v === 'defocus') DF.hv = null; }
   else if (k === 'gate') { LV.gate = v; store.set('lvgate', v); }
   else if (k === 'off') LV.off = +v;
+  else if (k === 'q') { LV.gq = v === 'q75' ? 'q75' : 'q50'; store.set('lvgq', LV.gq); }
+  else if (k === 'tb') { LV.tb = v === 'b3' ? 'b3' : 'b2'; store.set('lvtb', LV.tb); }
+  else if (k === 'feat') return lvFeat(v);
   else if (k === 'mode') { LV.mode = v; store.set('lvmode', v); }
   else if (k === 'dec') { LV.dec = v; store.set('lvdec', v); return lvUpdate(true); }
   else if (k === 'side') { if (LV.mode !== 'img') return; LV.side = !LV.side; store.set('lvside', LV.side); }
@@ -3881,6 +3898,8 @@ const LV_ICON = {
   tiles: '<rect x="2" y="2" width="12" height="12"/><path d="M6 2v12M10 2v12M2 6h12M2 10h12"/><rect x="6" y="6" width="4" height="4" fill="currentColor" fill-opacity=".45"/>',
   edges: '<path d="M2 13h4V8.5h4V4h4"/>',
   points: '<circle cx="4" cy="11.5" r="1.7"/><circle cx="8.5" cy="5.5" r="1.7"/><circle cx="12.5" cy="10" r="1.7" fill="currentColor"/>',
+  band: '<path d="M1.5 12l2-3 2 2 2-6 2 5 2-3 3 4"/><path d="M1.5 14h13" stroke-dasharray="1.6 1.4"/>',
+  tex: '<rect x="2" y="2" width="12" height="12"/><path d="M2 8l6-6M2 14L14 2M8 14l6-6"/>',
   defocus: '<circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="5.5" stroke-dasharray="2 1.6"/>',
   fine: '<path d="M1.5 8l2-4 2 8 2-8 2 8 2-4 1.5 2"/>',
   outline: '<path d="M3 11.5C1.5 6.5 4.5 3 8.5 3s5.5 3.5 3.5 7.5c-1.3 2.5-6.5 3.5-9 1z"/>',
@@ -3971,6 +3990,8 @@ const LV_HELP = () => `
 <p><span class="k">Edges</span> edge pixels: dim blue <span class="sw" style="background:rgb(90,110,200)"></span> are candidates, bright ones (<span class="sw" style="background:#00e5ff"></span> Fine, <span class="sw" style="background:#ffa028"></span> Outline) made their tile's top 10 % and set its value.</p>
 <p><span class="k">Points</span> spots on strong outlines where the width of the blur is measured. Green <span class="sw" style="background:#3fb950"></span> is crisp (σ 0.5 px), through yellow and red, to pink <span class="sw" style="background:#ff6fb5"></span> (4 px, blurred). Grey points were rejected: too weak, or not a clean step.</p>
 <p><span class="k">Defocus</span> the Defocus Map (display only, off by default): how blurred each coarse block (16–48 px, sized to the map) of the AF box and its surroundings is, blue sharp (0.5 px) to red blurred (16 px), log scale; clear where the image shows no evidence, such as sky or smooth plumage. The dashed frame is the map's extent. Hover for the blur in px and, where the Lens Floor is calibrated, in mm from the focus plane. It shows how the frame is blurred, so leave it off while rating blind.</p>
+<p><span class="k">Band detail</span> (display only, off by default): the band-pass (G0.5\u2013G1) energy left in each 16 px block of the AF box after the expected grain is taken off, on a log scale like the feature hf_n: dark purple little, pale yellow a lot; <b>grey</b> where grain dominates the block. It is the viewer\u2019s own per-block computation that follows the library\u2019s hf_n definition, not a number the library returns. Computed when switched on.</p>
+<p><span class="k">Texture</span> (display only, off by default): the two texture bands of the library\u2019s tx feature per 32 px block, each minus 1.1 \u00d7 its expected grain: <i>fine b2</i> (G1\u2013G2 of the image) or <i>coarse b3</i> (G1\u2013G2 of the 2\u00d72-binned image), chosen in the legend; grey where grain dominates. Shown always, not only when the library falls back to texture.</p>
 <p><span class="k">Noise map</span> the grain the noise model expects at each brightness, from blue (0.4 × the grain reference shown under Noise) to yellow (1.6 ×).</p>
 <p><span class="k">Noise blocks</span> the flattest 16 px blocks. Their variation is taken as the grain level.</p></div>
 <div class="sec"><h4>Fine and Outline</h4>
@@ -3981,7 +4002,8 @@ const LV_HELP = () => `
 <div class="sec"><h4>Explanation column</h4>
 <p><b>Fusion Score · merged model</b> (the headline, also in the title bar): the chance the frame is sharp from the merged model, which combines five JPEG numbers of the AF box (the library p of the stored row, the burst focus score, tile steepness, band-pass detail, outline blur) with two RAW numbers (fine detail that the colour planes share, measured against the sensor noise), with weights that change with the ISO. It was fitted on 854 rated frames and ranks sharp above soft frames much better than the library p alone (AUC 0.91 against 0.79, leave one burst out). It is also the p<sub>sharp</sub>, the band and the burst ranking of the grid in the AF-box and AF+Subject modes. The RAW numbers are computed in the analysis pass only where the JPEG is noisy enough for them to help (the noise gate: on the R5 Mark II the JPEG noise σ of the AF box at least 2.3, and ISO 1600 or higher); elsewhere, or when the frame has no readable CR3 RAW, the model uses the five JPEG numbers only (<b>JPEG only</b>, grey in the title bar) and says why. The value is the same in the JPEG and RAW views.</p>
 <p><b>Detail Contrast · library score</b> (secondary): the library's own model on the decode shown: each number times its weight, the sum z, and p = 1 / (1 + e<sup>−z</sup>), the chance the frame is sharp, with the band limits. <b>Pass line</b>: the fine steepness that would bring p to 0.5 with the rest unchanged. <b>Wrong part</b>: wide outline blur on many points marks the frame as focused on the wrong part.</p>
-<p><b>Edge steepness</b>: each grid's median tile (fine or outline, as the switch), and the means of both over all grids (the two steepness numbers the score uses). <b>Noise</b>: the measured grain σ and the grain reference the model scales. <b>Outline blur</b>: how many points passed and their blur σ.</p>
+<p><b>Edge steepness</b>: each grid's median or 75th percentile tile (the <i>Median</i> / <i>75th</i> switch; fine or outline, as the Fine / Outline buttons), and the means of both over all grids (the two steepness numbers the score uses). The headline es_c75 in Features is the library's own value, pooled over all tiles, not the mean of the 75th cells.</p>
+<p><b>Features</b>: every value the library returned for the region, each with a hover explanation; a name with a dotted underline turns its layer on when clicked. <b>Grain budget</b>: for each operator the grain energy measured in the flat blocks, the limit from the noise model and the energy actually subtracted; <i>capped</i> means the flat blocks held more than the model allows (texture inside them, usual on RAW), so the limit was used. <b>Noise</b>: the measured grain σ and the grain reference the model scales. <b>Outline blur</b>: how many points passed and their blur σ.</p>
 <p><b>Words next to the numbers</b> (display only): a plain reading of each number. For a sharpness number the word says how often frames with that value were rated sharp on the labelled park1 frames: <i>sharp</i> at least 9 in 10, <i>fairly sharp</i> 7 in 10, <i>slightly soft</i> 4 in 10, <i>soft</i> fewer; the band limits of the scores and the library's own rules (no edge tile, 22 outline points, 3 px wrong-part blur) set the rest. One number alone is a weak verdict, above all at ISO 6400 and higher; the P(sharp) at the top is the one to trust. The limits are listed in the user guide.</p>
 <p>Hover the picture to read the position, the tile and the noise block under the cursor.</p></div>`;
 function lvHelp() {
@@ -4126,6 +4148,82 @@ function lvRejCells(d) {
   }
   return (st.rejc = out);
 }
+// The Features section: every feature the library measured for the analysed region, with a hover explanation, the
+// word where limits exist and, for a feature that has a layer, a click that turns that layer on (lvFeat).
+const LV_FGROUPS = [
+  ['Noise', [['noise_sigma', 'Measured grain σ: median high-pass σ of the flattest 16 px blocks / 0.62', 'noise'], ['noise_ref', 'Grain reference: the σ the noise model scales with the grey level']]],
+  ['Edge steepness', [
+    ['es_c50', 'Fine-detail steepness (es_c), median over the 16 tile grids: the gate that keeps small, coherent detail', 'es_c50'],
+    ['es_c75', 'Fine-detail steepness, 75th percentile of the tiles over all grids (the library\'s pooled value)'],
+    ['es_n50', 'Outline steepness (es_n), median over the 16 tile grids: the coarse gate that keeps major outlines', 'es_n50'],
+    ['es_n75', 'Outline steepness, 75th percentile of the tiles over all grids'],
+    ['es_q50', 'Steepness of the ungated tiles (no fine/outline gate), median'], ['es_q75', 'Steepness of the ungated tiles, 75th percentile']]],
+  ['Tiles', [['tiles', 'Tiles with enough edge pixels, all grids'], ['tiles_total', 'All tiles laid over the region, all grids'],
+    ['tiles_c', 'Tiles that passed the fine (es_c) gate'], ['tiles_n', 'Tiles that passed the outline (es_n) gate']]],
+  ['Band detail', [
+    ['hf_snr', 'Band-pass (G0.5-G1) energy over the expected grain, before the log'], ['hp_snr', 'High-pass (Y-G1) energy over the expected grain, before the log'],
+    ['hf_n', 'Band-pass detail over grain: ln(band energy per px − expected grain, floor 0.05). The Band detail layer maps it per block'],
+    ['hp_n', 'High-pass detail over grain: ln(high-pass energy per px − expected grain, floor 0.05)']]],
+  ['Outline blur', [
+    ['ob_med', 'Median blur σ (px) of the outline points', 'ob_med'], ['ob_q25', 'Blur σ (px), 25th percentile of the points: the sharpest quarter', 'ob_q25'],
+    ['ob_q75', 'Blur σ (px), 75th percentile of the points'], ['ob_n', 'Points that passed the amplitude and step tests'], ['ob_cand', 'Candidate points before those tests']]],
+  ['Texture', [['tx', 'Texture ratio: the box\'s detail in two bands (b2, b3) over the grain-only expectation', 'tx'], ['tx_ok', 'Whether the texture ratio is usable (1) or not (0)'],
+    ['tx_s', 'Texture scale: the box\'s own scale for the expected grain in the texture bands'], ['p_tex', 'Texture score p_tex, used when no edge tile qualifies']]],
+];
+// the layer a feature turns on: [layers, gate]
+function lvFeatLayers(k) {
+  if (/^es_c/.test(k)) return [['tiles'], 'c'];
+  if (/^es_n/.test(k)) return [['tiles'], 'n'];
+  if (/^ob_/.test(k)) return [['points']];
+  if (/^noise_/.test(k)) return [['grain', 'blocks']];
+  if (/^(hf|hp)_/.test(k)) return [['band']];
+  if (/^(tx|p_tex)/.test(k)) return [['tex']];
+  return null;
+}
+function lvFeat(k) {
+  const m = lvFeatLayers(k);
+  if (!m) return;
+  for (const l of m[0]) LV.lay[l] = true;
+  store.set('lvlay', LV.lay);
+  if (m[1]) { LV.gate = m[1]; store.set('lvgate', m[1]); LV.off = -1; }
+  lvRender(); render(); lvFetchLayers(LV.tok);
+}
+function lvFeatures(d, ws) {
+  const f = d.features, nz = d.noise;
+  const val = k => k === 'noise_sigma' ? (fin(f.noise_sigma) ? f.noise_sigma : nz.noise_sigma) : f[k];
+  const one = ([k, tip, wk]) => {
+    const v = val(k);
+    if (v === undefined || v === null) return '';
+    const lay = lvFeatLayers(k), isInt = ['tiles', 'tiles_total', 'tiles_c', 'tiles_n', 'ob_n', 'ob_cand', 'tx_ok'].includes(k);
+    const w = wk && fin(v) ? ' ' + lvWord(ws, wk, v) : '';
+    const dp = k === 'noise_sigma' || k === 'noise_ref' || k.startsWith('hf_') || k.startsWith('hp_') || k === 'tx_s' ? 2 : 3;
+    return `<span class="ft${lay ? ' fl' : ''}" ${lay ? `data-lvfeat="${k}" ` : ''}title="${esc(tip + (lay ? '. Click to show its layer' : ''))}">${k} <b>${isInt ? (fin(v) ? v : '–') : lvF(v, dp)}</b>${w}</span>`;
+  };
+  const rows = LV_FGROUPS.map(([g, fs]) => `<div><span class="dim">${g}</span> ${fs.map(one).filter(Boolean).join(' · ')}</div>`);
+  rows.push(`<div><span class="dim">Time</span> <span class="ft" title="Time the server took for this region (the ms feature)">ms <b>${lvF(d.ms?.server, 0)}</b></span></div>`);
+  return '<h4>Features</h4>' + rows.join('') +
+    `<div class="dim">${d.subject ? 'Subject mode: the values come from the subject mask\'s tiles and blocks where the mask path measures them, the rest from the tracked box. ' : ''}${d.dec === 'raw' ? 'RAW decode: measured on the RAW sensor data. ' : ''}Hover a name for what it is; a dotted underline means a click turns its layer on.</div>`;
+}
+// The Grain budget: per operator the grain energy measured in the flat blocks, the limit set by the noise model, and
+// the energy the library subtracts (the measured one, capped at the limit)
+const LV_OPS = ['high-pass Y-G1', 'band-pass G0.5-G1', 'grad Y', 'grad G2', 'grad G0.5'];
+function lvGrainBudget(d) {
+  const nz = d.noise, f = d.features, gm = nz.grain_measured, gl = nz.grain_limit, ge = nz.grain_energy;
+  if (!Array.isArray(ge)) return '';
+  const rows = LV_OPS.map((n, i) => {
+    const m = gm?.[i], l = gl?.[i], u = ge[i], cap = fin(m) && fin(l) && m > l;
+    return `<tr title="${esc(n + ': measured in the flattest blocks ' + lvF(m, 1) + ', limit ' + (fin(l) ? lvF(l, 1) : 'none') + ', used ' + lvF(u, 1) + (cap ? '. Capped: the flat blocks hold more than the noise model allows (texture in them), so the limit is used.' : ''))}"><td>${n}</td><td class="r">${lvF(m, 1)}</td><td class="r">${fin(l) ? lvF(l, 1) : '–'}</td><td class="r"><b>${lvF(u, 1)}</b></td><td>${cap ? lvTag('capped', VCOL.unsure) : ''}</td></tr>`;
+  }).join('');
+  const tg = nz.tex_grain, te = nz.tex_energy, tn = ['b2', 'b3', 'b0'];
+  const tex = Array.isArray(tg) && tg.every(fin) ? tn.map((n, i) => `${n} grain <b>${lvF(tg[i], 2)}</b> vs energy <b>${lvF(te?.[i], 2)}</b>${fin(te?.[i]) && te[i] <= tg[i] ? ' ' + lvTag('grain only', VCOL.unsure) : ''}`).join(' · ') : 'unavailable for this region';
+  return '<h4>Grain budget</h4>' +
+    `<table><tr class="dim"><td></td><td class="r">measured</td><td class="r">limit</td><td class="r">used</td><td></td></tr>${rows}</table>` +
+    `<div>hf_n <b>${lvF(f.hf_n, 2)}</b> (band energy ${lvF(f.band_energy, 1)}, grain used ${lvF(ge[1], 1)}) · hp_n <b>${lvF(f.hp_n, 2)}</b> (high-pass ${lvF(f.hp_energy, 1)}, grain used ${lvF(ge[0], 1)})</div>` +
+    `<div>Texture: ${tex}</div>` +
+    '<div class="dim">Used = measured, or the limit when measured is higher (capped). Energy left over the used grain is detail; hf_n and hp_n are its log.</div>';
+}
+// the Band detail / Texture colour ramp (the one field/libview.py paints)
+function lvDetailRamp() { return 'linear-gradient(90deg,rgb(70,30,150),rgb(116,42,163),rgb(162,73,162),rgb(208,138,148),rgb(255,255,120))'; }
 function lvSide(d) {
   // without a view the message is on the panel canvas; on image (no canvas) the column says it
   if (!d || d.error || d.unavailable || !d.region) return LV.mode === 'img' && d && (d.error || d.unavailable) ? `<div class="dim">${esc(d.error || lvWhy(d))}</div>` : '';
@@ -4166,24 +4264,29 @@ function lvSide(d) {
   if (s.backend && s.backend !== 'cpp') sl += `This folder's box features come from the ${esc(s.backend)} backend; this is what the library measures.`;
   if (sl) h += `<div class="dim">${sl}</div>`;
   const gr = lvGrids(d), xs = [...new Set(gr.map(g => g[0]))].sort((p, q) => p - q), ys = [...new Set(gr.map(g => g[1]))].sort((p, q) => p - q);
-  const gn = LV.gate === 'n';
+  const gn = LV.gate === 'n', q75 = LV.gq === 'q75', gv = g => g.length > 7 ? g[gn ? (q75 ? 7 : 3) : (q75 ? 6 : 2)] : g[gn ? 3 : 2];
   const gRows = ys.map(y => `<tr><td class="dim">y +${y}</td>` + xs.map(x => {
     const i = gr.findIndex(g => g[0] === x && g[1] === y), g = gr[i];
-    return g ? `<td class="r gc${i === LV.off ? ' cur' : ''}" data-lvoff="${i}" title="Grid shifted x +${x}, y +${y} px: fine ${lvF(g[2])}${fin(g[2]) ? ' (' + lvWordText(ws, 'es_c50', g[2]) + ')' : ''}, outline ${lvF(g[3])}${fin(g[3]) ? ' (' + lvWordText(ws, 'es_n50', g[3]) + ')' : ''}, ${g[4]} / ${g[5]} tiles">${lvF(g[gn ? 3 : 2])}</td>` : '<td></td>';
+    return g ? `<td class="r gc${i === LV.off ? ' cur' : ''}" data-lvoff="${i}" title="Grid shifted x +${x}, y +${y} px: fine ${lvF(g[2])}${fin(g[2]) ? ' (' + lvWordText(ws, 'es_c50', g[2]) + ')' : ''}, outline ${lvF(g[3])}${fin(g[3]) ? ' (' + lvWordText(ws, 'es_n50', g[3]) + ')' : ''}, ${g[4]} / ${g[5]} tiles">${lvF(gv(g))}</td>` : '<td></td>';
   }).join('') + '</tr>').join('');
-  h += `<h4>Edge steepness · ${gn ? 'outline' : 'fine'}</h4>` +
+  const qsw = `<span class="qs">${[['q50', 'Median'], ['q75', '75th']].map(([q, n]) => `<span class="qb${LV.gq === q ? ' cur' : ''}" data-lvq="${q}" title="${q === 'q50' ? 'Show the median of each grid\'s tile values (es_c50 / es_n50)' : 'Show the 75th percentile of each grid\'s tile values (es_c75 / es_n75). The headline es_c75 in Features is the library\'s own value, pooled over all tiles of all grids, so it is not the mean of these cells'}">${n}</span>`).join('')}</span>`;
+  h += `<h4>Edge steepness · ${gn ? 'outline' : 'fine'} ${qsw}</h4>` +
     `<table class="gm"><tr class="dim"><td></td>${xs.map(x => `<td class="r">x +${x}</td>`).join('')}</tr>${gRows}</table>` +
     `<div class="gmean gc${LV.off < 0 ? ' cur' : ''}" data-lvoff="-1" title="Show all grids: each pixel coloured by the mean of the tiles covering it over the ${gr.length} grids (what the library averages)">Mean: fine <b>${lvF(f.es_c50)}</b> ${W('es_c50', f.es_c50)} · outline <b>${lvF(f.es_n50)}</b> ${W('es_n50', f.es_n50)} · ${f.tiles_c} / ${f.tiles_n} tiles ${lvTiles(f.tiles_c)}</div>` +
-    `<div class="dim">Median tile of each grid (${st.tile} px tiles${d.subject ? ', kept tiles only' : ''}); click one to show its tiles, or the mean to show all grids. Contrast fine − outline ${lvF(fin(f.es_c50) && fin(f.es_n50) ? f.es_c50 - f.es_n50 : NaN)}${fin(f.es_c50) && fin(f.es_n50) ? ' ' + W('contrast', f.es_c50 - f.es_n50) : ''}. Selected pixels: ${st.selected_c} fine, ${st.selected_n} outline.</div>`;
+    `<div class="dim">${q75 ? '75th percentile' : 'Median'} tile of each grid (${st.tile} px tiles${d.subject ? ', kept tiles only' : ''}); click one to show its tiles, or the mean to show all grids. Contrast fine − outline ${lvF(fin(f.es_c50) && fin(f.es_n50) ? f.es_c50 - f.es_n50 : NaN)}${fin(f.es_c50) && fin(f.es_n50) ? ' ' + W('contrast', f.es_c50 - f.es_n50) : ''}. Selected pixels: ${st.selected_c} fine, ${st.selected_n} outline.</div>`;
   h += '<h4>Noise</h4>' +
     `<div>σ <b>${lvF(nz.noise_sigma, 2)}</b> ${W('noise', nz.noise_sigma)} (median of the ${nz.n_used} flattest blocks / 0.62) · grain reference ${lvF(nz.noise_ref, 2)}</div>`;
   h += '<h4>Outline blur</h4>' +
     `<div>${ob.n_pass} of ${ob.n_points} points pass (amplitude ≥ ${lvF(ob.amin, 1)}, step ratio ≤ ${lvF(ob.rstep, 2)}) · σ<sub>25</sub> <b>${lvF(f.ob_q25, 2)}</b> px${fin(f.ob_q25) ? ' ' + W('ob_q25', f.ob_q25) : ''}, median ${lvF(f.ob_med, 2)} px${fin(f.ob_med) ? ' ' + W('ob_med', f.ob_med) : ''} (${f.ob_n} points ${fin(f.ob_n) ? f.ob_n >= 22 ? lvTag('enough points', VCOL.sharp) : lvTag('too few points', VCOL.unsure) : ''})</div>`;
+  h += lvFeatures(d, ws) + lvGrainBudget(d);
   const lg = [];
   if (LV.lay.tiles) lg.push(`Tiles <span class="ramp" style="background:linear-gradient(90deg,${LV_HEAT.map(([t]) => lvHeat(LV_LO + t * (LV_HI - LV_LO))).join(',')})"></span>${LV_LO}–${LV_HI}${LV.off < 0 ? ' · all grids: mean, fainter with fewer grids · clear: gated everywhere' : ' · dashed ✕: gated (too few candidates)'}${LV.data?.subject && S.occ.on ? ' · red hatching: rejected' : ''}`);
   if (LV.lay.edges) lg.push(`Edges <span class="lg" style="background:rgb(90,110,200)"></span>candidate<span class="lg" style="background:${LV.gate === 'n' ? '#ffa028' : '#00e5ff'}"></span>selected`);
   if (LV.lay.points) lg.push('Points σ ' + ob.sigma_stops.map((v, i) => `<span class="lg" style="background:${ob.sigma_colours[i]}"></span>${v}`).join('') + ' px<span class="lg" style="background:#969696"></span>fail');
   if (LV.lay.defocus) lg.push('Defocus: ' + dfInfo());
+  const mp = d.maps, gdom = '<span class="lg" style="background:rgb(150,150,150)"></span>grain dominates';
+  if (LV.lay.band) lg.push(mp?.band?.ok ? `Band detail <span class="ramp" style="background:${lvDetailRamp()}"></span>ln ${lvF(mp.band.ln_lo, 1)}–${lvF(mp.band.ln_hi, 1)} per ${mp.band.block} px block · ${gdom} (excess under ${mp.band.k} × expected grain). The viewer's own per-block computation, following the library's hf_n definition` : 'Band detail: unavailable (the grain was not measured for this region)');
+  if (LV.lay.tex) lg.push(mp?.tex?.ok ? `Texture ${['b2', 'b3'].map(t => `<span class="qb${LV.tb === t ? ' cur' : ''}" data-lvtb="${t}" title="${t === 'b2' ? 'Fine band b2: G1-G2 of the image' : 'Coarse band b3: G1-G2 of the 2x2-binned image'}">${t === 'b2' ? 'fine b2' : 'coarse b3'}</span>`).join('')} <span class="ramp" style="background:${lvDetailRamp()}"></span>ln ${lvF(mp.tex.ln_lo, 1)}–${lvF(mp.tex.ln_hi, 1)} per ${mp.tex.block} px block, minus ${mp.tex.margin} × expected grain · ${gdom} (under ${LV.tb === 'b3' ? mp.tex.k3 : mp.tex.k2} × expected)` : 'Texture: unavailable (the grain was not measured for this region)');
   if (LV.lay.grain) lg.push('Noise map: 0.4× (blue) to 1.6× (yellow) of the grain σ');
   if (LV.lay.blocks) lg.push('Noise blocks: outlined, they give the noise σ');
   if (lg.length) h += '<h4>Legend</h4>' + lg.map(t => `<div>${t}</div>`).join('');
@@ -4305,6 +4408,9 @@ function lvLayers(ctx, z) {
   if (L.grain && b.grain) ctx.drawImage(b.grain, 0, 0, b.grain.width * 2, b.grain.height * 2);
   const ek = LV.gate === 'n' ? 'edges_n' : 'edges_c';
   if (L.defocus && dfReady()) dfLayer(ctx, z, d.region.x0, d.region.y0, [0, 0, d.region.w, d.region.h]);
+  if (L.band && b.band) ctx.drawImage(b.band, 0, 0);
+  const tk = LV.tb === 'b3' ? 'tex3' : 'tex2';
+  if (L.tex && b[tk]) ctx.drawImage(b[tk], 0, 0);
   if (L.edges && b[ek]) ctx.drawImage(b[ek], 0, 0);
   if (L.points && b.points) ctx.drawImage(b.points, 0, 0);
   if (L.blocks) {
@@ -4482,6 +4588,8 @@ function setupTips() {
 function setupLibView() {
   document.addEventListener('click', e => {
     const b = e.target.closest('button[data-lv]'), r = e.target.closest('[data-lvoff]');
+    const q = e.target.closest('[data-lvq]'), t = e.target.closest('[data-lvtb]'), ft = e.target.closest('[data-lvfeat]');
+    if (q || t || ft) return lvSet(q ? 'q:' + q.dataset.lvq : t ? 'tb:' + t.dataset.lvtb : 'feat:' + ft.dataset.lvfeat);
     if (!b && !r) return;
     if (b && b.dataset.lv === 'toggle') lvToggle(); else lvSet(b ? b.dataset.lv : 'off:' + r.dataset.lvoff);
     b?.blur();
