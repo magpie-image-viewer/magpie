@@ -161,7 +161,7 @@ def venv_python(venv):
 
 
 def data_dir():
-    v = (os.environ.get('MAGPIE_DATA') or os.environ.get('MAGPIE_SSD') or '').strip()
+    v = (os.environ.get('MAGPIE_DATA') or '').strip()
     return Path(v).expanduser() if v else None
 
 

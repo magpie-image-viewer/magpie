@@ -52,7 +52,6 @@ Windows, permanently for your user: `setx MAGPIE_DATA D:\magpie-data` (takes eff
 | `MAGPIE_HOST` | Address to listen on. | `127.0.0.1` (this computer only). `0.0.0.0` or `--lan` serves the whole network; see the LAN warning in the README. |
 | `MAGPIE_PORT` | Port. | `8052` |
 | `MAGPIE_STATE` | Folder for the viewer's state: caches, ratings, settings, and the `viewer.sh` PID file and log. | `field/_viewer` |
-| `MAGPIE_SSD` | Older name of `MAGPIE_DATA`, still accepted by `launch.py`. | |
 | `LAUNCH_PY` | `viewer.sh` only: the Python that runs `launch.py` itself. | `python3` |
 
 Options after `--` go to `af_viewer.py` unchanged, for example `./viewer.sh start -- --det-mode exact -j 8` or `python3 launch.py /path/to/cr3s -- --det-mode exact -j 8`.

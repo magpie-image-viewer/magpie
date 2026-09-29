@@ -23,7 +23,7 @@ The samples are 71 files:
 - 70 CC0 files from raw.pixls.us;
 - one stub from the ExifTool test set, a CR3 header without image data.
 
-They come from 29 bodies, as RAW and C-RAW, full frame and crop, landscape and portrait. They are stored read-only on the second SSD under `r52/cr3_samples/<body>/`. `SOURCES.csv` records the URL, licence, SHA-256 and size of each file. The R5 Mark II results were also checked on the 914-frame R5 II test set (see "Checks" below).
+They come from 29 bodies, as RAW and C-RAW, full frame and crop, landscape and portrait. Keep them read-only in one folder per body, `<samples>/<body>/`, and point `MAGPIE_CANON_CR3_SAMPLES` at it. `SOURCES.csv` records the URL, licence, SHA-256 and size of each file. The R5 Mark II results were also checked on the 914-frame R5 II test set (see "Checks" below).
 
 ## Per body
 

@@ -54,7 +54,7 @@ The protocol from batch 15 on (`../../notes/AF-TESTS.md`):
 
 ## 3. Copy and decode
 
-1. Copy the card to the second SSD as a new batch folder, `$MAGPIE_BATCHES/batchN/` (batches up to 15 are on the first SSD, `$MAGPIE_DATA/`). Verify the copy by checksum (for example `sha256sum` on the card and the copy).
+1. Copy the card to a new batch folder, `$MAGPIE_BATCHES/batchN/` (batches up to 15 are under `$MAGPIE_DATA/`). Verify the copy by checksum (for example `sha256sum` on the card and the copy).
 2. Never write into the raw folder.
 3. Decode (run from the repository root):
 
@@ -100,7 +100,7 @@ Every analysis tool takes `--by COLUMN` to choose the settings column (`AFTracki
 
 ## 5. Proof of independence: commands actually run
 
-On 2026-09-25 a fresh virtual environment was created on the SSD. It held only `requirements-research.txt`, so there was no `field/`, viewer or scipy.
+On 2026-09-25 a fresh virtual environment was created under `$MAGPIE_DATA`. It held only `requirements-research.txt`, so there was no `field/`, viewer or scipy.
 - Every command below ran from the repository root with that environment's Python.
 - Outputs were compared with the stored batch CSVs and with the text outputs of the reports.
 - The environment and the scratch output were deleted afterwards.
@@ -108,8 +108,8 @@ On 2026-09-25 a fresh virtual environment was created on the SSD. It held only `
 Variables used below:
 ```
 PY=$MAGPIE_DATA/_venv_research_test/bin/python
-SSD=$MAGPIE_DATA
-S=$SSD/_scratch_research_test
+DATA=$MAGPIE_DATA
+S=$DATA/_scratch_research_test
 C=<repo>/cr3
 LV=<repo>/analysis-scripts/field/val
 ```
@@ -118,16 +118,16 @@ LV=<repo>/analysis-scripts/field/val
 
 | Command | Time | Result |
 |---|---|---|
-| `python3 -m venv $SSD/_venv_research_test` | 1.7 s | – |
+| `python3 -m venv $DATA/_venv_research_test` | 1.7 s | – |
 | `$PY -m pip install -q -r requirements-research.txt` | 8.9 s | Installed pandas 3.0.6. The other installed versions were not recorded |
 
 **Decoding raws:**
 
 | Command | Time | Result |
 |---|---|---|
-| `$PY core/af_bird.py $SSD/batch14 --from R52_8345 --to R52_8478 --out $S/b14 -j 16` | 7.3 s | 134 CR3s (two whole takeoffs). Every column identical to the stored `cr3/batch14/bird_frames.csv` for those files, except the takeoff ids, which are numbered within the subset (see DATA.md) |
-| `$PY core/af_bird.py $SSD/batch15 --from R52_4163 --to R52_4219 --out $S/b15 -j 16` | 2.9 s | 57 M JPEGs (two whole takeoffs). Identical to the stored `cr3/batch15/bird_frames.csv` in the same sense |
-| `$PY core/lens_fd.py $SSD/batch15 --from R52_4163 --to R52_4219 --out $S/lens15.csv -j 8` | 0.8 s | 57 of 57 files with tag 0x4058. No stored reference for batch 15; the batch 14 check is in TOOLS.md |
+| `$PY core/af_bird.py $DATA/batch14 --from R52_8345 --to R52_8478 --out $S/b14 -j 16` | 7.3 s | 134 CR3s (two whole takeoffs). Every column identical to the stored `cr3/batch14/bird_frames.csv` for those files, except the takeoff ids, which are numbered within the subset (see DATA.md) |
+| `$PY core/af_bird.py $DATA/batch15 --from R52_4163 --to R52_4219 --out $S/b15 -j 16` | 2.9 s | 57 M JPEGs (two whole takeoffs). Identical to the stored `cr3/batch15/bird_frames.csv` in the same sense |
+| `$PY core/lens_fd.py $DATA/batch15 --from R52_4163 --to R52_4219 --out $S/lens15.csv -j 8` | 0.8 s | 57 of 57 files with tag 0x4058. No stored reference for batch 15; the batch 14 check is in TOOLS.md |
 
 **Analysis of stored CSVs:**
 

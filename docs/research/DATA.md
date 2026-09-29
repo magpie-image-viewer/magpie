@@ -12,9 +12,9 @@ Raws are read-only. Nothing in this project renames, moves or writes a raw file.
 
 | What | Where | Tracked in git |
 |---|---|---|
-| Screen-test raws (CR3 or JPG), one folder per batch, batches 3–15 | First external SSD: `$MAGPIE_DATA/batchN/` | no |
-| **New raws from 2026-09-25 on** (screen-test batches and field cards), one folder per batch or shoot | Second external SSD: `$MAGPIE_BATCHES/<batch or shoot>/` | no |
-| Field shoot 2026-09-25, 16:29–17:01 (3,714 CR3, many against the sky; TS −2 / 0 / +2, A/D 2, ISO 250–12800, RF70-200 F2.8 + 2×) | First external SSD: `$MAGPIE_DATA/field0925/100EOSR5/` | no |
+| Screen-test raws (CR3 or JPG), one folder per batch, batches 3–15 | `$MAGPIE_DATA/batchN/` | no |
+| **New raws from 2026-09-25 on** (screen-test batches and field cards), one folder per batch or shoot | `$MAGPIE_BATCHES/<batch or shoot>/` | no |
+| Field shoot 2026-09-25, 16:29–17:01 (3,714 CR3, many against the sky; TS −2 / 0 / +2, A/D 2, ISO 250–12800, RF70-200 F2.8 + 2×) | `$MAGPIE_DATA/field0925/100EOSR5/` | no |
 | Decoded tables per batch (`bird_frames.csv`, `bird_summary.txt`, `bird_timeline.png`, `bird_cache.json`, `run.log`) | Main checkout: `cr3/<batch>/` (ignored by git) | no |
 | Strip-fix re-decode for batches 7 and 10–13 | `cr3/<batch>/bird_edgefix_*` | no |
 | Lens-distance tables made by the field tool for batches 10–15 | `analysis-scripts/field/val/<batch>/frames.csv` in the main checkout (ignored by git; `core/lens_fd.py` regenerates the lens columns) | no |
@@ -22,7 +22,7 @@ Raws are read-only. Nothing in this project renames, moves or writes a raw file.
 | Park working scripts and blind material | `$MAGPIE_RAWS/park1-work/`; blind keys in `$MAGPIE_RAWS/park1-blindkey/` | copies of the scripts only (`analysis-scripts/park1-work/`) |
 | Real-life keepers (Drive archive, 2–16 Sep) | `field/gdrive0924/` | no |
 
-`/home` is nearly full. Keep bulk raws and anything large, such as venvs and scratch decodes, on the SSDs: new raws on the second SSD; venvs, models and caches on the first.
+Keep bulk raws and anything large, such as venvs and scratch decodes, outside the repository and off the system drive if it is small: new raws under `$MAGPIE_BATCHES`; venvs, models and caches under `$MAGPIE_DATA`.
 
 Canon file names repeat across cards: `field0925/100EOSR5/R52_6464.CR3` and `park1/100EOSR5/R52_6464.CR3` are different shots. Give every card its own folder and identify frames by full path.
 

@@ -91,7 +91,7 @@ $PY af_viewer.py $MAGPIE_DATA/testsel \
 
 Stop it with `kill PID` (SIGTERM): the server shuts its worker pool down and exits.
 
-**Test selection.** `analysis-scripts/viewer/make_testsel.py` builds `r52/testsel` on the first SSD: symbolic links to 914 frames from park1 and field0925 (every frame the user rated, with 3 frames of context on each side, plus a few whole short bursts per stratum), and a manifest `testsel_map.csv`. Use it instead of full folders for viewer tests.
+**Test selection.** `analysis-scripts/viewer/make_testsel.py` builds a folder `<data>/testsel`: symbolic links to 914 frames from park1 and field0925 (every frame the user rated, with 3 frames of context on each side, plus a few whole short bursts per stratum), and a manifest `testsel_map.csv`. Use it instead of full folders for viewer tests.
 
 ### Box backend checks
 
@@ -231,7 +231,7 @@ fs.writeFileSync(out, Buffer.from((await cmd('Page.captureScreenshot', { format:
 ws.close();
 ```
 
-Run it as, for example, `node shot.mjs 'http://127.0.0.1:8073/#d=%2Fdata%2Fr52-raws%2Fpark1%2F100EOSR5&f=R52_6469.CR3' viewer.png`.
+Run it as, for example, `node shot.mjs 'http://127.0.0.1:8073/#d=%2Fpath%2Fto%2Fraws%2Fshoot1&f=R52_6469.CR3' viewer.png`.
 
 Tips:
 

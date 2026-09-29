@@ -3,8 +3,8 @@
 
 usage: check_samples.py [SAMPLES_DIR] [--backend auto|cpp|python|numpy] [--no-exiftool]
 
-SAMPLES_DIR (default: MAGPIE_CANON_CR3_SAMPLES, else the second SSD's r52/cr3_samples) holds one folder per body
-with CR3 files in it. Without it the script prints why and exits 0, so it can run anywhere.
+SAMPLES_DIR (or MAGPIE_CANON_CR3_SAMPLES when the argument is missing) holds one folder per body
+with CR3 files in it. Without either the script prints why and exits 0, so it can run anywhere.
 
 For every CR3 it checks, read-only:
   - field/cr3.read_cr3: the full-size JPEG, or Unsupported with a reason (HDR PQ: HEVC images);
@@ -23,7 +23,6 @@ import argparse, glob, io, math, os, sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 sys.path.insert(0, ROOT)
-DEFAULT = f'{PATHS.BATCHES}/cr3_samples'
 
 
 def same(a, b):
@@ -34,13 +33,13 @@ def same(a, b):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('samples', nargs='?', default=os.environ.get('MAGPIE_CANON_CR3_SAMPLES') or DEFAULT)
+    ap.add_argument('samples', nargs='?', default=os.environ.get('MAGPIE_CANON_CR3_SAMPLES') or '')
     ap.add_argument('--backend', default='auto', choices=('auto', 'cpp', 'python', 'numpy'))
     ap.add_argument('--no-exiftool', action='store_true', help='skip the comparison with exiftool')
     a = ap.parse_args()
-    files = sorted(glob.glob(os.path.join(a.samples, '*', '*.[cC][rR]3')))
+    files = [] if not a.samples else sorted(glob.glob(os.path.join(a.samples, '*', '*.[cC][rR]3')))
     if not files:
-        print(f'no CR3 samples under {a.samples}: nothing to check (set MAGPIE_CANON_CR3_SAMPLES or pass the folder)')
+        print(f'no CR3 samples{' under ' + a.samples if a.samples else ''}: nothing to check (set MAGPIE_CANON_CR3_SAMPLES or pass the folder)')
         return 0
     os.environ.setdefault('MAGPIE_SUBJECT', '0')
     from PIL import Image

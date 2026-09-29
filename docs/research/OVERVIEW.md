@@ -29,7 +29,7 @@ The practical goal is setting advice for bird photography, backed by measurement
 test page on the monitor (bird-sim / bird-sim2, URL parameters)
         │  camera: RF 50 mm f/1.4, ~0.8–1.0 m, e-shutter H+ 30 fps, pre-capture
         ▼
-raws on the SSD  r52/batchN/*.CR3  (or *.JPG from batch 15 on)
+raws in <data>/batchN/*.CR3  (or *.JPG from batch 15 on)
         │  core/af_bird.py  (exiftool + embedded JPEG; barcode, homography, strip)
         ▼
 cr3/batchN/bird_frames.csv  (one row per still; see DATA.md)

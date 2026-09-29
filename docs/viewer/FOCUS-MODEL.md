@@ -374,7 +374,7 @@ The two tests below were run on the median-fill draft (LOBO 0.839). The submodel
   - Two are detector faults: R52_6572 is a bark false positive at confidence 0.24, and 7046 has a mask on grass with too few boundary points.
   - Eight have a good mask whose outline reads sharp (6496, 6550, 6551, 7026, 7049, 7051–7053). Possibly the user's "wrong part" is about the head, while the body outline is crisp; this has not been checked.
 
-**fa4b refit and the 31-frame check (2026-09-25).** The user rated 31 frames picked where fa4 was least certain (p_bird near 0.5, fa3 and fa4 disagreeing, or the no-bird cap), 17 from field0925 and 14 from park1, from a copy folder (`r52/rate_fa4` on the second SSD; `rate_fa4_map.csv` maps the copies back to the originals). The bands were shown while rating (shown = 1), so these are not blind. Result: 18 sharp, 7 slightly soft, 6 no bird.
+**fa4b refit and the 31-frame check (2026-09-25).** The user rated 31 frames picked where fa4 was least certain (p_bird near 0.5, fa3 and fa4 disagreeing, or the no-bird cap), 17 from field0925 and 14 from park1, from a copy folder (`rate_fa4`; `rate_fa4_map.csv` maps the copies back to the originals). The bands were shown while rating (shown = 1), so these are not blind. Result: 18 sharp, 7 slightly soft, 6 no bird.
 
 - On the 25 with a bird, the fa4 coefficients as merged (fitted without these frames) were right on 13 (0.52), box only on 20 (0.80) and fa3 on 17 (0.68). The frames were chosen for fa4's uncertainty, so about 0.5 is expected by construction, but the direction matters: the uncertain frames were mostly sharp (18 of 25), so fa4 is too pessimistic near its threshold. Where fa3 and fa4 disagreed (11 frames), fa3 was right on 6 and fa4 on 5.
 - fa4 called 7 of these frames *wrongpart*; 5 of them the user rated sharp (R52_3942, 6907, 7082 in field0925; 0929, 1279 in park1), all with p_bird 0.45–0.50.
@@ -388,7 +388,7 @@ The two tests below were run on the median-fill draft (LOBO 0.839). The submodel
 | fa4b, in-sample | 0.831 | 0.872 | 76 | 17 | 0 | 0 | 9 | 15 |
 | **fa4b, LOBO** | **0.818** | **0.872** | 75 | 18 | 0 | 0 | 10 | 16 |
 
-LOBO on the 25 hard frames rises to 16 of 25 (0.64) once they are in the fit. The overall LOBO figure fell from 0.843 to 0.818 with the new frames, which is closer to the nested estimate (0.756) than the first figure was. Inputs and output: `focus_acc/ratings_mapped.csv`, `focus_acc/rated_subject.csv` on the first SSD.
+LOBO on the 25 hard frames rises to 16 of 25 (0.64) once they are in the fit. The overall LOBO figure fell from 0.843 to 0.818 with the new frames, which is closer to the nested estimate (0.756) than the first figure was. Inputs and output: `focus_acc/ratings_mapped.csv`, `focus_acc/rated_subject.csv`.
 
 **Other shoots.** field0925 (3714 frames, mostly birds against the sky, ISO 250–12800) has no ratings. It shows detector coverage and noise behaviour, but it is **not ground truth**. The file names R52_6464–7595 also exist in park1 as different shots, so every script keys frames by full path. On a sample of 387 frames (at most a few per burst):
 - The detector found a bird on 363 (0.94). The rate barely moves with ISO: 0.92 at ≤ 1600, 0.93 at 2000–4000 and 0.95 at 5000–12800.
@@ -406,7 +406,7 @@ LOBO on the 25 hard frames rises to 16 of 25 (0.64) once they are in the fit. Th
 
 **Backfill to `f7`.** `fa_s_bf25` needs the bird mask, and the cache does not keep it.
 1. Run `subject_park1.py` with the fa4 code into a new CSV (`--out park1_subject_f7.csv`; it refuses to append to a CSV with other columns).
-2. Run `analysis-scripts/park1-work/focus_abs/migrate_cache_f7.py --csv park1_subject_f7.csv`. It moves f5 or f6 rows to f7, takes the subject features from the CSV by full path and recomputes the band. It backs the cache up to the SSD first.
+2. Run `analysis-scripts/park1-work/focus_abs/migrate_cache_f7.py --csv park1_subject_f7.csv`. It moves f5 or f6 rows to f7, takes the subject features from the CSV by full path and recomputes the band. It backs the cache up first.
 
 Without `--csv`, the migration is instant. f6 rows then keep their features with `fa_s_bf25` NaN and use the `fa_s_bb` fallback, and f5 rows stay box-only. On a copy of the park1 cache, every one of the 6670 detector-not-run single-box rows kept its band and p exactly, and `af_viewer.rescore` reproduced every stored single-box band.
 
