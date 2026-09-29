@@ -314,6 +314,15 @@ html.ui-compact #settings details.fold > summary { margin: 8px 0 3px; font-size:
 #stage.lvpanel #libview { left: var(--lbw); }
 #libview.split { left: auto; width: var(--lvw, 55%); border-left: 1px solid var(--edge); }
 #libview.split .lvh { flex-wrap: wrap; white-space: normal; row-gap: 3px; }
+/* portrait window (taller than wide): side by side stacks, the main image on top and the library view under it at full width
+   (--lvh high, the lower half); the image-control bar keeps to the image part; the divider is off */
+@media (orientation: portrait) {
+  #stage { --lvh: 50%; }
+  #stage.lvsplit #vcanvas { width: calc(100% - var(--lbw)); height: calc(100% - var(--lvh)); }
+  #stage.lvsplit #ltools { bottom: var(--lvh); }
+  #libview.split { left: 0; right: 0; top: auto; bottom: 0; width: auto; height: var(--lvh); border-left: 0; border-top: 1px solid var(--edge); }
+  #libview.split .lvdiv { display: none; }
+}
 #libview .lvdiv { display: none; }
 /* help card (the ? button): what each button, layer and number means; it covers the view below the header, never scrolls */
 #libview .lvhelp { display: none; position: absolute; left: 0; right: 0; bottom: 0; z-index: 7; background: #18191c; pointer-events: auto;
