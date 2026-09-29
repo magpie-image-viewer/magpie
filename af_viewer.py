@@ -1901,18 +1901,38 @@ def tracked_save(t):
     os.replace(tmp, TRACKED_PATH)
 
 
-def track_candidates(p, nn):
+def mask_cover(mask, box, k, af, scale=4):
+    """share of the AF box af [x0, y0, x1, y1] (image px) that the detection's instance mask covers -> 0..1.
+    mask: bool array of subject.detect, covering the detection's box at detector-input resolution; box: the
+    detection's box in decoded px (its origin gives the mask's origin); k: decoded px -> input px; scale: image px per
+    decoded px. AF box points outside the mask's box count as not covered"""
+    ox, oy = int(max(0, math.floor(box[0] * k))), int(max(0, math.floor(box[1] * k)))
+    s = scale / k                                   # image px per mask px
+    xs = np.linspace(af[0], af[2], 48)
+    ys = np.linspace(af[1], af[3], 48)
+    j = np.floor(xs / s).astype(int) - ox
+    i = np.floor(ys / s).astype(int) - oy
+    jv, iv = (j >= 0) & (j < mask.shape[1]), (i >= 0) & (i < mask.shape[0])
+    hit = mask[np.clip(i, 0, mask.shape[0] - 1)[:, None], np.clip(j, 0, mask.shape[1] - 1)[None, :]]
+    return float((hit & iv[:, None] & jv[None, :]).mean())
+
+
+def track_candidates(p, nn, af=None):
     """the subject candidates on frame p for seeding the burst tracker: with the neural networks on and a model
     installed, the detector's whole-frame detections of a 1/4-scale decode (the T press, or Auto Seed), else none
-    -> ([{id, src, box (image px), conf, cls}], error text or '')"""
+    -> ([{id, src, box (image px), conf, cls [, cover]}], error text or ''). With the AF box af and a segmentation
+    model, cover is the share of the AF box covered by the candidate's instance mask (mask_cover; the mask itself
+    is never kept)"""
     cands = []
 
-    def add(src, box, conf=None, cls=''):
+    def add(src, box, conf=None, cls='', cover=None):
         if not box or any(track_iou(c['box'], box) > 0.7 for c in cands):
             return
         cands.append(dict(id=len(cands) + 1, src=src, box=[int(round(v)) for v in box],
                           conf=None if conf is None or not math.isfinite(float(conf)) else round(float(conf), 3),
                           cls=cls))
+        if cover is not None:
+            cands[-1]['cover'] = round(cover, 3)
     err = ''
     if nn:
         try:
@@ -1920,28 +1940,68 @@ def track_candidates(p, nn):
                 rgb = tjdec.decode(full_bytes(p), None, scale=4, gray=False)
                 with TRACK_LOCK:
                     dets = subject.detect(rgb, 1280)
+                k = None
+                if af is not None and any(d.get('mask') is not None for d in dets):
+                    fixed = subject._info.get('fixed')      # set by subject.session(), called by detect
+                    k = (min(1280, max(fixed)) if fixed else 1280) / max(rgb.shape[:2])
                 for d in dets:
-                    add('detector', [v * 4 for v in d['box']], d['conf'], subject.COCO[d['cls']])
+                    cover = mask_cover(d['mask'], d['box'], k, af) if k and d.get('mask') is not None else None
+                    add('detector', [v * 4 for v in d['box']], d['conf'], subject.COCO[d['cls']], cover)
         except Exception as e:                      # the user can still drag a box
             err = f'detector: {type(e).__name__}: {e}'
     return cands, err
 
 
+AUTOSEED_NEST = 0.8         # a smaller box counts as nested in a larger one when this share of its area lies inside it
+AUTOSEED_COVER_MIN = 0.25   # a mask counts under the AF box when it covers at least this share of the AF box
+AUTOSEED_COVER_TIE = 0.1    # masks within this share of the best coverage tie, and the box rule decides among them
+
+
+def _box_area(b):
+    return max(b[2] - b[0], 0) * max(b[3] - b[1], 0)
+
+
+def _nested_in(small, big):
+    """True when at least AUTOSEED_NEST of the area of box small lies inside box big"""
+    iw = min(small[2], big[2]) - max(small[0], big[0])
+    ih = min(small[3], big[3]) - max(small[1], big[1])
+    a = _box_area(small)
+    return a > 0 and iw > 0 and ih > 0 and iw * ih >= AUTOSEED_NEST * a
+
+
+def _box_rule(pool):
+    """the box rule of autoseed_pick among the candidates in pool: drop every candidate that has a smaller one
+    nested in it (AUTOSEED_NEST), then the most confident of the rest (ties: the smaller box, the lower id)"""
+    inner = [c for c in pool if not any(o is not c and _box_area(o['box']) < _box_area(c['box'])
+                                        and _nested_in(o['box'], c['box']) for o in pool)]
+    return min(inner, key=lambda c: (-(c.get('conf') or 0.0), _box_area(c['box']), c['id']))
+
+
 def autoseed_pick(cands, af):
     """Auto Seed's pick among the candidates: the one closest to the AF box af [x0, y0, x1, y1] -> the candidate
-    with how, or None. A candidate whose box holds the AF box centre wins, the smallest such one (the subject
-    around the AF point, not the scene around it); else the smallest distance from the AF centre to the
-    candidate's centre, in units of the candidate's long side. Without an AF box, the most confident candidate"""
+    with how, or None. Without an AF box, the most confident candidate. Else three rules, in this order:
+    1. Mask (candidates with cover, the share of the AF box under their instance mask; segmentation model only):
+       when one covers at least AUTOSEED_COVER_MIN, the best coverage wins; candidates within AUTOSEED_COVER_TIE of
+       the best tie, and the box rule decides among them (how 'mask under AF box').
+    2. Box: candidates whose box holds the AF box centre; among them the box rule (_box_rule): drop any that has a
+       smaller holder nested in it (at least AUTOSEED_NEST of the smaller box inside it; the subject inside a
+       scene-level box wins, a cat inside a car box), then the most confident wins (ties: the smaller box, the
+       lower id), so overlapping subjects that are not nested go to the more confident one (how 'holds AF centre').
+    3. Else the smallest distance from the AF centre to the candidate's centre, in units of the candidate's long side"""
     if not cands:
         return None
     if af is None:
         c = max(cands, key=lambda c: (c.get('conf') or 0.0, -c['id']))
         return dict(c, how='confidence')
     cx, cy = (af[0] + af[2]) / 2, (af[1] + af[3]) / 2
+    covered = [c for c in cands if (c.get('cover') or 0.0) >= AUTOSEED_COVER_MIN]
+    if covered:
+        top = max(c['cover'] for c in covered)
+        tied = [c for c in covered if c['cover'] >= top - AUTOSEED_COVER_TIE]
+        return dict(_box_rule(tied), how='mask under AF box')
     hold = [c for c in cands if c['box'][0] <= cx <= c['box'][2] and c['box'][1] <= cy <= c['box'][3]]
     if hold:
-        c = min(hold, key=lambda c: (c['box'][2] - c['box'][0]) * (c['box'][3] - c['box'][1]))
-        return dict(c, how='holds AF centre')
+        return dict(_box_rule(hold), how='holds AF centre')
 
     def dist(c):
         b = c['box']
@@ -2528,7 +2588,8 @@ class H(BaseHTTPRequestHandler):
         frames spread evenly through the burst are tried (autoseed_order), at most ceil(30%) of the burst, and the
         first frame with candidates is the seed (file). Candidates: the detector's whole-frame
         detections (as GET /api/trackcands); the pick is the candidate closest to the frame's AF box
-        (autoseed_pick). The picked box is detected and measured on the seed frame alone (track_burst on one frame,
+        (autoseed_pick: the mask under the AF box, else among those holding the AF centre the most confident that has no nested
+        smaller holder). With a segmentation model each candidate carries cover, the share of the AF box under its mask. The picked box is detected and measured on the seed frame alone (track_burst on one frame,
         the same measurement the burst track gives that frame) so the page can show it at once; the page then
         POSTs /api/track with the box and auto=true for the burst. No candidates (neural networks off, no
         detection): pick is null and nothing is stored. With box [x0, y0, x1, y1] (the user's own selection, T)
@@ -2584,7 +2645,7 @@ class H(BaseHTTPRequestHandler):
             if mine:
                 pick = dict(id=None, box=ubox, how='selected by hand')
                 break
-            cands, err = track_candidates(sp, nn)
+            cands, err = track_candidates(sp, nn, af)
             out.update(candidates=cands, error=err)
             pick = autoseed_pick(cands, af)
             if pick is not None or err or not nn:   # found, or the detector cannot run: more frames would fail alike
