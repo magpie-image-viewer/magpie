@@ -220,7 +220,9 @@ After `summarise`, `Store.score` ranks the frames:
 
 ## Cache
 
-**Key.** Every frame row is stored under `CACHE_V:ABSPATH:SIZE:MTIME` (`sig` in `af_viewer.py`, the same format as `af_field.py`). `CACHE_V` is `'f11'`, and `MTIME` is the modification time as a whole number of seconds. A changed file, a moved folder or a `CACHE_V` bump gives a new key, and the frame is analysed again.
+**Key.** Every frame row is stored under `CACHE_V:ABSPATH:SIZE:MTIME` (`sig` in `af_viewer.py`, the same format as `af_field.py`). `CACHE_V` is `'f11'`, and `MTIME` is the modification time as a whole number of seconds. A changed file or a `CACHE_V` bump gives a new key, and the frame is analysed again.
+
+**Moved or remounted folders.** When the exact key misses, `field/cachematch.py` looks for a row with the same file name, size, whole-second mtime and `CACHE_V` under any other folder. `Store` builds this name index once while it reads the seeds (rows of folders outside the roots included), and `af_field.py` builds it from its own `cache.json`. A match is copied with `path`, `dir` and any other path field rewritten to the new place and stored under the new key, so later lookups are exact hits; if several rows match, the one whose parent folder has the same name wins. The ORF develop cache (`field/orf.py`) is keyed by file name, size, mtime, source and `DEV_V` in the same way. A folder that moved or a disk mounted at another path reuses its cache; a copy with a new mtime does not.
 
 **Seeds.** At startup, `Store.__init__` reads every `field/*/cache.json`: the field tool's per-run caches and the viewer's own file (with `--state-dir`, the state folder's `cache.json` is read too). It keeps only the rows whose key starts with the current `CACHE_V` and one of the roots. These files are read-only for the viewer, except its own.
 

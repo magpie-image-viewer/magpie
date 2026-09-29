@@ -76,7 +76,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import af_field                                  # noqa: E402
-from field import boxbackend, burst as B, cppmodel, cr3, cr3compat, engines, focus_abs, frame, optics, orf, tjdec  # noqa: E402
+from field import boxbackend, burst as B, cachematch, cppmodel, cr3, cr3compat, engines, focus_abs, frame, optics, orf, tjdec  # noqa: E402
 from field import blurscale                                 # noqa: E402
 from field import denoise, libview, rawcrop, rawgate        # noqa: E402
 from field import lensfloor                                  # noqa: E402
@@ -1099,6 +1099,7 @@ class Store:
         self.jobs = jobs
         self.lock = threading.RLock()
         self.cache = {}
+        self.index = cachematch.Index()     # name + size + mtime index of every cached row, moved folders reuse rows
         self.own = {}                       # rows computed by the viewer (saved to CACHE_PATH)
         self.folders = {}                   # dir -> state dict
         self.pool = None
@@ -1119,7 +1120,7 @@ class Store:
         # (config.json occluder_reject, POST /api/occluder)
         set_occ_reject(bool(load_config().get('occluder_reject', False)))
         t0 = time.time()
-        cache, own, nseeds = self._seed_rows(self.roots)
+        cache, own, nseeds, self.index = self._seed_rows(self.roots)
         self.cache.update(cache)
         self.own.update(own)
         print(f'cache: {len(self.cache)} rows under the roots from {nseeds} files '
@@ -1259,12 +1260,13 @@ class Store:
                 self._refresh(d, st, stale)
 
     def _seed_rows(self, roots):
-        """-> (compacted rows, the viewer's own full rows, number of seed files) of the cached rows under roots"""
+        """-> (compacted rows, the viewer's own full rows, number of seed files, name index of all current rows)
+        of the cached rows under roots; the index also holds the rows of other folders (cachematch)"""
         seeds = sorted(glob.glob(os.path.join(HERE, 'field', '*', 'cache.json')))
         if CACHE_PATH not in seeds and os.path.isfile(CACHE_PATH):
             seeds.insert(0, CACHE_PATH)             # --state-dir outside field/: the viewer's own rows first
         pre = tuple(f'{af_field.CACHE_V}:{root}' for root in roots)
-        cache, own = {}, {}
+        cache, own, index, cur = {}, {}, cachematch.Index(), af_field.CACHE_V + ':'
         for s in seeds:
             try:
                 c = json.load(open(s))
@@ -1276,7 +1278,9 @@ class Store:
                     cache[k] = compact(r)
                     if s == CACHE_PATH:
                         own[k] = r
-        return cache, own, len(seeds)
+                if k.startswith(cur) and isinstance(r, dict):
+                    index.add(k, r)
+        return cache, own, len(seeds), index
 
     def add_root(self, path):
         """browse one more folder (put first); loads its cached rows; -> its abspath.
@@ -1287,7 +1291,7 @@ class Store:
             return ap
         with self.lock:
             known = set(self.cache)
-        cache, own, _ = self._seed_rows([ap])
+        cache, own, _, index = self._seed_rows([ap])
         cache = {k: r for k, r in cache.items() if k not in known}    # rows of a folder inside an old root
         with self.lock:
             for k, r in cache.items():
@@ -1295,6 +1299,7 @@ class Store:
             for k, r in own.items():
                 self.own.setdefault(k, r)
             self.roots = [ap] + [r for r in self.roots if not inside(r, ap)]
+            self.index = index
         print(f'root added: {ap} ({len(cache)} cached rows)', file=sys.stderr)
         return ap
 
@@ -1425,6 +1430,26 @@ class Store:
         except OSError:
             return None
 
+    def _adopt_moved(self, d, st, sigs):
+        """rows cached under another folder (the folder moved, or the disk is mounted elsewhere) for the frames of
+        this folder that have none: same name, size and time; the row is stored under the new key"""
+        n, t0 = 0, time.time()
+        with self.lock:
+            for s in sigs:
+                if s in self.cache:
+                    continue
+                r = self.index.adopt(s)
+                if r is not None:
+                    r = compact(r)
+                    self.cache[s] = r
+                    self.own[s] = r
+                    n += 1
+        if n:
+            st['reused'] = n
+            print(f"{d}: {n} cached rows reused from another folder ({(time.time() - t0) * 1e3:.0f} ms)",
+                  file=sys.stderr)
+            self.save()
+
     def _box_pool(self):
         with self.lock:
             if self.pool is None:
@@ -1459,6 +1484,7 @@ class Store:
             if sigs is None:
                 raise OSError('a file vanished while listing the folder')
             st['sigs_now'] = sigs
+            self._adopt_moved(d, st, sigs)
             # uncached files, and cached CR3 error rows from before cr3compat (no 'note'): those are re-read once
             todo = [(p, s) for p, s in zip(st['paths'], sigs)
                     if s not in self.cache or ('error' in self.cache[s] and 'note' not in self.cache[s]
@@ -1478,6 +1504,7 @@ class Store:
                         r = compact(r)
                         self.cache[s] = r
                         self.own[s] = r
+                        self.index.add(s, r)        # a copy of this frame under another folder reuses the row
                     st['done'] += 1
                     st['analysed'] += 1
                     st['dirty'] = True
@@ -1728,6 +1755,7 @@ class Store:
             with self.lock:
                 self.cache.clear()
                 self.own.clear()
+                self.index = cachematch.Index()
                 self.refreshing.clear()
                 self.folders.clear()
                 pool, self.pool = self.pool, None

@@ -314,7 +314,8 @@ def preview_jpeg(path, e=None):
 
 def _key(path, src):
     st = os.stat(path)
-    return hashlib.sha1(('%s|%d|%d|%s|%s' % (os.path.abspath(path), st.st_size, int(st.st_mtime), src, DEV_V))
+    # file name, size and time, not the folder: an ORF that moved (or a disk mounted elsewhere) keeps its JPEG
+    return hashlib.sha1(('%s|%d|%d|%s|%s' % (os.path.basename(path), st.st_size, int(st.st_mtime), src, DEV_V))
                         .encode()).hexdigest()
 
 

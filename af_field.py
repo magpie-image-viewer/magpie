@@ -211,6 +211,20 @@ def main():
     except (OSError, ValueError):
         cache = {}
     sig = lambda p: f'{CACHE_V}:{os.path.abspath(p)}:{os.path.getsize(p)}:{int(os.path.getmtime(p))}'
+    from field import cachematch
+    idx = cachematch.Index()                        # a moved or remounted folder is matched by name, size and time
+    for k, r in cache.items():
+        idx.add(k, r)
+    moved = 0
+    for p in paths:
+        s = sig(p)
+        if s not in cache:
+            r = idx.adopt(s)
+            if r is not None:
+                cache[s] = r
+                moved += 1
+    if moved:
+        print(f'{moved} cached rows reused from another folder (same name, size and time)', file=sys.stderr)
     todo = [p for p in paths if sig(p) not in cache]
     stale = [p for p in paths if sig(p) in cache and not boxbackend.compatible(cache[sig(p)], box['name'])]
     todo += stale
@@ -234,11 +248,12 @@ def main():
                 cache[sig(p)] = r
                 if (k + 1) % 500 == 0:
                     print(f'  {k + 1}/{len(todo)}  {(k + 1) / (time.time() - t0):.1f} files/s', file=sys.stderr)
+        print(f'decoded {len(todo)} files in {time.time() - t0:.1f} s ({len(todo) / (time.time() - t0):.1f} files/s)',
+              file=sys.stderr)
+    if todo or moved:
         tmp = cache_path + '.tmp'
         json.dump(cache, open(tmp, 'w'))
         os.replace(tmp, cache_path)
-        print(f'decoded {len(todo)} files in {time.time() - t0:.1f} s ({len(todo) / (time.time() - t0):.1f} files/s)',
-              file=sys.stderr)
     rows = [cache[sig(p)] for p in paths]
     bad = [r for r in rows if 'error' in r]
     for r in bad[:10]:
