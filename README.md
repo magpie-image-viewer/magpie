@@ -1,4 +1,8 @@
-# Magpie: focus rating and AF research for Canon R5 Mark II raws
+<p align="center"><img src="docs/banner.png" alt="Magpie Image Viewer" width="800"></p>
+
+# Magpie Image Viewer
+
+Focus rating and AF research for Canon R5 Mark II raws.
 
 Magpie rates the focus and sharpness of Canon EOS R5 Mark II CR3 bursts, for any subject. It has three parts:
 
