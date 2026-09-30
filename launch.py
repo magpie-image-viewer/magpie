@@ -243,6 +243,7 @@ PACKAGES = {
                      winget='Microsoft.VisualStudio.2022.BuildTools (with the "Desktop development with C++" workload)'),
     'venv': dict(apt='python3-venv'),
     'git': dict(pacman='git', apt='git', dnf='git', zypper='git', brew='git', winget='Git.Git'),
+    'ninja': dict(winget='Ninja-build.Ninja'),
 }
 INSTALL_CMD = dict(pacman='sudo pacman -S --needed {}', apt='sudo apt install {}', dnf='sudo dnf install {}',
                    zypper='sudo zypper install {}', brew='brew install {}', winget='winget install {}')
@@ -295,15 +296,80 @@ def find_cmake():
     return found
 
 
+def find_ninja():
+    """-> path to a working ninja binary, or None. Verifies execution."""
+    exe = shutil.which('ninja')
+    if exe and capture([exe, '--version']):
+        return exe
+    if not WINDOWS:
+        return None
+
+    local = os.environ.get('LOCALAPPDATA', '')
+    cands = []
+    if local:
+        cands.append(Path(local, 'Microsoft', 'WinGet', 'Links', 'ninja.exe'))
+    for var in ('ProgramFiles', 'ProgramFiles(x86)'):
+        base = os.environ.get(var)
+        if base:
+            cands.append(Path(base, 'Ninja', 'ninja.exe'))
+
+    for c in cands:
+        if c.is_file() and capture([str(c), '--version']):
+            add_to_path(c.parent)
+            return str(c)
+    return None
+
+
+def setup_msvc_env():
+    """Windows: activate Visual Studio environment variables for Ninja if cl is missing"""
+    if not WINDOWS or shutil.which('cl'):
+        return
+    vs = find_vs()
+    if not vs:
+        return
+    vcvars = Path(vs, 'VC', 'Auxiliary', 'Build', 'vcvars64.bat')
+    if not vcvars.is_file():
+        vcvars = Path(vs, 'VC', 'Auxiliary', 'Build', 'vcvarsall.bat')
+        cmd = f'"{vcvars}" x64 && set'
+    else:
+        cmd = f'"{vcvars}" && set'
+
+    try:
+        # Pass as a single string so CreateProcessW does not escape the quotes
+        p = subprocess.run(
+            f'cmd.exe /s /c "{cmd}"',
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return
+
+    if p.returncode != 0 or not p.stdout:
+        return
+
+    for line in p.stdout.splitlines():
+        if '=' in line:
+            k, v = line.split('=', 1)
+            os.environ[k] = v
+
+
 def has_compiler():
     """a compiler cmake can use. Windows: Visual Studio with the C++ tools (found with vswhere), else MinGW or clang with a generator"""
     global GEN_ARGS
     GEN_ARGS = []
     if WINDOWS:
+        ninja = find_ninja()
         if find_vs():
+            if ninja:
+                setup_msvc_env()
+                if shutil.which('cl'):
+                    GEN_ARGS = ['-G', 'Ninja']
             return True
         if shutil.which('gcc') or shutil.which('clang'):
-            if shutil.which('ninja'):
+            if ninja:
                 GEN_ARGS = ['-G', 'Ninja']
                 return True
             if shutil.which('mingw32-make'):
@@ -954,7 +1020,7 @@ def cmake_build(src, build, defs, what, clean=False):
     elif clean:
         note(f'{what}: cleaning {build} (--clean-build)')
         clean_build_dir(build)
-    cfg = [CMAKE, '-S', src, '-B', build, '-DCMAKE_BUILD_TYPE=Release'] + GEN_ARGS + [f'-D{d}' for d in defs]
+    cfg = [CMAKE, '-S', src, '-B', build, '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON'] + GEN_ARGS + [f'-D{d}' for d in defs]
     rc = run(cfg, quiet=True)
     if rc != 0 and any(m in getattr(run, 'out', '') for m in ('is different than the directory', 'does not match the source',
                                                                    'Does not match the generator used previously', 'generator platform')):
@@ -1413,15 +1479,29 @@ def ensure_tools(args, modify):
             find_windows_tool('exiftool.exe', [])
     building = modify and not args.no_build
     have_cmake = bool(find_cmake())
+
+    have_ninja = bool(find_ninja())
+    if WINDOWS and building and not have_ninja:
+        if system_install('ninja', args):
+            have_ninja = bool(find_ninja())
+
     compiler = has_compiler()
     if building and not compiler and system_install('compiler', args):
         compiler = has_compiler()
     if building and not have_cmake and compiler and system_install('cmake', args):
         have_cmake = bool(find_cmake())
-    tools = dict(exiftool=bool(shutil.which('exiftool')), cmake=have_cmake, compiler=compiler)
+
+    tools = dict(
+        exiftool=bool(shutil.which('exiftool')),
+        cmake=have_cmake,
+        compiler=compiler,
+        ninja=have_ninja,
+    )
     note('libjpeg-turbo: ' + ('found' if have_turbojpeg() else f'missing ({install_hint("turbojpeg")})'))
     for t in ('cmake', 'compiler'):
         note(f'{t}: ' + ('found' if tools[t] else f'missing ({install_hint(t)}); its fallback is used'))
+    if WINDOWS:
+        note('ninja: ' + ('found' if tools['ninja'] else f'missing ({install_hint("ninja")})'))
     note('exiftool: ' + ('found' if tools['exiftool'] else f'missing, recommended ({install_hint("exiftool")})'))
     return tools
 
@@ -1539,6 +1619,7 @@ def _main():
     host = '0.0.0.0' if args.lan else args.host
     modify = not (args.no_install or args.check_only)
     os.environ.setdefault('PIP_NO_INPUT', '1')                  # nothing may ask a question
+    os.environ.setdefault('CMAKE_EXPORT_COMPILE_COMMANDS', '1')
     os.environ.setdefault('PIP_DISABLE_PIP_VERSION_CHECK', '1')
     os.environ.setdefault('GIT_TERMINAL_PROMPT', '0')
     os.chdir(REPO)                                              # the launcher runs from any folder
