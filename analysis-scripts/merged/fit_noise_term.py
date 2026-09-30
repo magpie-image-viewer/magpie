@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """THROWAWAY SPIKE (2026-09-30): the Fusion Score's ISO term against measured-noise terms. Not part of the runtime.
 
+Note: the frozen-merged2 comparison calls merged.logit(features, iso) and merged.score(features, iso) of field/merged.py
+as of MODEL_V merged2. Since merged3 those take no iso argument and use the noise term, so run this script against the
+merged2 commit. The adopted fit is analysis-scripts/merged/fit_merged3.py.
+
 Question: does replacing L = log2(ISO / 1600) in field/merged.py by a measured-noise term keep the ranking quality
 on the 854 labelled frames (one body, R5 Mark II), so the weights become portable across bodies?
 

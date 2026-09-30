@@ -1422,7 +1422,7 @@ def measure(path, jpg, row, box, floor=None):
     on) and the merged P(sharp) with its band (field/merged.py). row: the frame's stored row (iso, Model);
     floor: the burst's contrast floor (the scored row's 'floor'), so es is the burst's focus score measured on
     this box; None: the first floor with a value. Display only: nothing is stored.
-    -> dict(box, lib_p, lib_band, p, band, model, es, raw_gate, raw_why, ms) or dict(box, error)"""
+    -> dict(box, lib_p, lib_band, p, band, model, es, fa_sn, raw_gate, raw_why, ms) or dict(box, error)"""
     from field import boxbackend, burst, cppmodel, fastsharp, merged, rawgate, sharp
     t0 = time.perf_counter()
     W, H, _ = tjdec.header(jpg)
@@ -1453,18 +1453,18 @@ def measure(path, jpg, row, box, floor=None):
         fl = int(fl)
     except (TypeError, ValueError):
         fl = next((f for f in burst.FLOORS if np.isfinite(float(r.get(f'box_es{f}', np.nan)))), burst.FLOORS[0])
-    feats = {k: r.get(k) for k in merged.JPEG}
+    feats = {k: r.get(k) for k in merged.JPEG + merged.NOISE}     # fa_sn: this box's own noise sigma
     feats['es'] = r.get(f'box_es{fl}')
     lp, lb = cppmodel.lib_band(r) if cppmodel.has_features(r) else (float('nan'), 'nodata')
     feats['fa_p'] = lp
     feats.update({k: r.get(k) for k in merged.RAW})
     num = lambda v: float(v) if v is not None and np.isfinite(float(v)) else None
     out = dict(box=ib, lib_p=num(lp), lib_band=lb, es=num(feats['es']), floor=fl, raw_gate=r.get('raw_gate'),
-               raw_why=r.get('raw_why'), lum_r2post=num(r.get('lum_r2post')), lum_z2_log10=num(r.get('lum_z2_log10')))
+               raw_why=r.get('raw_why'), fa_sn=num(r.get('fa_sn')), lum_r2post=num(r.get('lum_r2post')), lum_z2_log10=num(r.get('lum_z2_log10')))
     if num(lp) is None:
         out.update(p=None, band='nodata', model=None)
     else:
-        ex = merged.explain(feats, iso)
+        ex = merged.explain(feats)
         out.update(p=ex['p'], band=merged.band(ex['p']), model=ex['model'])
     out['ms'] = dict(decode=1e3 * (t1 - t0), measure=1e3 * (t2 - t1), raw=1e3 * (t3 - t2))
     return out
@@ -1500,5 +1500,5 @@ def measure_zone(path, jpg, row, zone, floor=None):
     out.update(fa_sm_mg_p=m['p'], fa_sm_mg_model=m['model'])
     if m['model'] == 'J5':
         rawf = m['lum_r2post'] is not None or m['lum_z2_log10'] is not None
-        out['fa_sm_mg_why'] = merged.why_j5(row.get('iso'), rawf, m['raw_why'])
+        out['fa_sm_mg_why'] = merged.why_j5(dict(fa_sn=m['fa_sn']), rawf, m['raw_why'])
     return out

@@ -14,25 +14,20 @@ There is no table keyed by camera or lens model. The gate tries, in this order:
   1. the calibrated threshold of the setting, when it has one (fa_sn >= t, t at most ANCHOR_T);
   2. else, when fa_sn is measured: fa_sn >= ANCHOR_T. This is the anchor of the labelled set and the highest
      threshold calibration can give (reason text "uncalibrated: anchor threshold");
-  3. else the ISO rule: iso_eq >= DEFAULT_ISO_EQ (reason text "no JPEG noise measurement: ISO rule").
+  3. else off (reason text "no JPEG noise measurement"): the merged model needs fa_sn as well (merged.which), so a
+     RAW decode without it would be wasted.
 
 A setting stays uncalibrated while calibrate() has fewer than CAL_MIN measured frames; it keeps the partial
-measurements in the calibration file and adds to them on later folder passes until CAL_MIN is reached. The two
-scores:
+measurements in the calibration file and adds to them on later folder passes until CAL_MIN is reached. The score:
 
   fa_sn     the noise sigma of the AF box in the embedded JPEG (8-bit units), measured by the C++ library in
             the JPEG pass (cppmodel.legacy_fa: lib_noise_sigma). It costs nothing extra and sees what matters:
             the noise the JPEG features have to read through, whatever ISO, exposure, subject brightness or
-            in-camera noise reduction produced it.
-  iso_eq    the ISO speed scaled to the photosite size of the reference body (REF_PITCH_UM, the R5 Mark II:
-            REF_DIAG_MM over REF_W x REF_H):
-            ISO x (REF_PITCH_UM / pitch)^2, pitch = sensor diagonal from the file's tags / JPEG diagonal (no tags:
-            ISO unscaled). Per-photosite shot noise at a given exposure scales with 1 / pitch, so equal iso_eq
-            means roughly equal RAW noise per photosite. It is the rule for rows without fa_sn.
+            in-camera noise reduction produced it. The merged model's noise term reads the same number.
 
-RAW features are computed when the score reaches the threshold and the ISO is at least merged.ISO_MIN_RAW
-(the merged model's support: the labelled set holds no soft frame below ISO 1600, so its ISO interaction is
-untested there).
+RAW features are computed when the score reaches the threshold and for no other reason: since GATE_V g5 there is
+no ISO floor (the merged model's weights follow fa_sn, not the ISO; field/merged.py), so a frame below ISO 1600
+with enough JPEG noise gets them too.
 
 Calibration (R5 Mark II, 854 human-labelled frames in 47 bursts of one body; leave-one-burst-out logits of the
 merged model and of J5, paired burst-bootstrap CIs; docs/viewer/FOCUS-MODEL.md, "Merged model: noise gate").
@@ -51,22 +46,15 @@ on each file's left-margin pixels (rawfeat.measure_frame). An uncalibrated setti
 lowers it), and the RAW step checks that the optical-black strip lies in the sensor's left margin. Labelling
 other bodies would validate the transfer; the code holds no per-camera values.
 
-GATE_V is stored in every row the step ran on; a change of DEFAULT_ISO_EQ, ANCHOR_T, the calibration or the rules
+GATE_V is stored in every row the step ran on; a change of ANCHOR_T, the calibration or the rules
 bumps it and af_field.CACHE_V, since rows gated off carry no RAW features to fall back on.
 """
 import math, os, time
 
-GATE_V = 'g4'      # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
+GATE_V = 'g5'      # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
                    # g3: no per-camera table: uncalibrated frames with fa_sn use ANCHOR_T, those without the ISO rule
                    # g4: the read-noise strip and the black level are measured on the left-margin pixels (rawfeat.ob_measure)
-# The reference body is the R5 Mark II of the labelled set. Its photosite pitch is its sensor diagonal over its
-# image diagonal, both read from its own files: REF_DIAG_MM is what field/optics.py gives from the EXIF
-# FocalPlaneXResolution / FocalPlaneYResolution tags (43.3319 mm on R5 Mark II CR3s, rounded to 43.332), and
-# REF_W x REF_H is the size of its full-size JPEG (ExifImageWidth / ExifImageHeight).
-REF_DIAG_MM = 43.332
-REF_W, REF_H = 8192, 5464
-REF_PITCH_UM = 1000 * REF_DIAG_MM / math.hypot(REF_W, REF_H)       # about 4.4005 um
-DEFAULT_ISO_EQ = 1600.0                 # no JPEG noise measurement: photosite-equivalent ISO >= this
+                   # g5: no ISO floor and no ISO rule: fa_sn against the threshold alone decides; no fa_sn: off
 RAW_COLS = ('lum_r2post', 'lum_z2_log10', 'raw_gate', 'raw_why', 'raw_dec', 'raw_ms', 'raw_gv')
 WORKER_THREADS = max(1, int(os.environ.get('MAGPIE_CANON_RAW_THREADS', '1') or 1))   # crxfast threads per pool worker
 
@@ -83,27 +71,8 @@ def _f(v):
     return v
 
 
-def iso_eq(row):
-    """ISO speed of the row scaled to the reference photosite size (NaN without ISO)"""
-    iso = _f(row.get('iso'))
-    if not math.isfinite(iso):
-        return math.nan
-    w = _f(row.get('img_w'))
-    diag, h = _f(row.get('sensor_diag')), _f(row.get('img_h'))
-    pitch = REF_PITCH_UM                             # no sensor size in the file: no photosite scaling
-    if diag > 0 and w > 0 and h > 0:                 # the sensor diagonal of the file's tags, over the image diagonal
-        pitch = 1000 * diag / math.hypot(w, h)
-    return iso * (REF_PITCH_UM / pitch) ** 2
-
-
 def gate(row):
     """(on, why) for a row: on when the merged model's RAW features should be computed; why explains"""
-    from field import merged
-    iso = _f(row.get('iso'))
-    if not math.isfinite(iso):
-        return False, 'the ISO is unknown'
-    if iso < merged.ISO_MIN_RAW:
-        return False, f'ISO {iso:.0f} is below {merged.ISO_MIN_RAW}, where the labelled set holds no soft frames'
     sn = _f(row.get('fa_sn'))
     c, note = calibration(row)
     if c is not None and math.isfinite(sn):
@@ -121,14 +90,8 @@ def gate(row):
             return True, f'JPEG noise {sn:.3f} >= {ANCHOR_T:g} ({rule_of})'
         return False, (f'JPEG noise {sn:.3f} is below {ANCHOR_T:g} ({rule_of}): the JPEG is clean enough, the RAW '
                        f'adds nothing')
-    v = iso_eq(row)
-    if not math.isfinite(v):
-        return False, 'no noise score'
-    rule_of = f'no JPEG noise measurement: ISO rule; {note}' if note else 'no JPEG noise measurement: ISO rule'
-    if v >= DEFAULT_ISO_EQ:
-        return True, f'photosite-equivalent ISO {v:.0f} >= {DEFAULT_ISO_EQ:g} ({rule_of})'
-    return False, (f'photosite-equivalent ISO {v:.0f} is below {DEFAULT_ISO_EQ:g} ({rule_of}): the JPEG is clean '
-                   f'enough, the RAW adds nothing')
+    # no noise measurement: the merged model needs fa_sn too (merged.which), so RAW features would not be used
+    return False, 'no JPEG noise measurement (fa_sn): the merged model scores the frame with J5'
 
 
 # ---- Noise Anchor: the fa_sn threshold calibrated per camera setting, without labels ----
@@ -147,6 +110,7 @@ ANCHOR_T = 2.3
 REF_A, REF_B = 0.7733, 0.3821
 RATIO_MIN, RATIO_MAX = 0.4, 1.0
 CAL_V = 'na1'                   # the calibration method; an entry of another version is measured again
+CAL_ISO_MIN = 1600              # calibration sample: the reference curve (REF_A, REF_B) was fitted at ISO >= 1600 only
 KEY_TAGS = ('Model', 'HighISONoiseReduction', 'PictureStyle', 'Sharpness')
 CAL_FILES = 192                 # files read (header only) to find the folder's camera settings and ISOs
 CAL_FRAMES = 24                 # frames measured per camera setting, spread across ISO
@@ -289,13 +253,12 @@ def _partial(c):
 def calibrate(paths, mapper=map, folder=''):
     """Noise Anchor for a folder before its analysis pass: the camera settings (key) of CAL_FILES header-read
     files spread over paths, and for each setting without a valid entry in the calibration file, fa_sn of up to
-    CAL_FRAMES single-box frames at ISO >= merged.ISO_MIN_RAW, spread across ISO. A setting with at least CAL_MIN
-    measured frames gets its entry and keeps it (the threshold of cached rows must not move); a setting with
+    CAL_FRAMES single-box frames at ISO >= CAL_ISO_MIN (the range of the reference curve), spread across ISO. A
+    setting with at least CAL_MIN measured frames gets its entry and keeps it (the threshold of cached rows must not move); a setting with
     fewer keeps its measurements (entry state failed, meas) and adds to them with the next folder until CAL_MIN.
     mapper: map-like (a process pool's map). -> summary dict(keys: {key: entry}, ms, measured, file) for the API
     and the log; None when the calibration is off"""
     import json, time as _t
-    from field import merged
     p = calib_path()
     if p is None:
         return None
@@ -320,7 +283,7 @@ def calibrate(paths, mapper=map, folder=''):
             continue
         old = {m[2] for m in _partial(c)}          # frames a earlier folder pass measured already
         cand = sorted((iso, path) for iso, single, path in lst
-                      if single and iso >= merged.ISO_MIN_RAW and _fid(path) not in old)
+                      if single and iso >= CAL_ISO_MIN and _fid(path) not in old)
         todo[k] = [path for _, path in _spread(cand, CAL_FRAMES)]
     measured = 0
     if todo:
@@ -337,7 +300,7 @@ def calibrate(paths, mapper=map, folder=''):
                        date=_t.strftime('%Y-%m-%d %H:%M:%S'))
             if len(ok) < CAL_MIN:
                 ent.update(state='failed', meas=allm,
-                           why=f'{len(ok)} measurable single-box frames at ISO >= {merged.ISO_MIN_RAW} so far, '
+                           why=f'{len(ok)} measurable single-box frames at ISO >= {CAL_ISO_MIN} so far, '
                                f'{CAL_MIN} needed; the next folder adds to them')
             else:
                 ratio, t = ratio_threshold([i for i, _ in ok], [s for _, s in ok])
@@ -509,7 +472,7 @@ def score_frames(df):
     cpp = (df['box_backend'] == 'cpp').to_numpy() if 'box_backend' in df else np.zeros(n, bool)
     single = (df['af_mode'] == 'single').to_numpy() if 'af_mode' in df else np.zeros(n, bool)
     cols = [c for c in df.columns if c.startswith(cppmodel.PREFIX) or c in merged.JPEG or c in RAW_COLS
-            or c in ('iso', 'es')]
+            or c in merged.NOISE or c == 'es']
     recs = df[cols].to_dict('records')
     for i in range(n):
         if not single[i]:
@@ -523,16 +486,16 @@ def score_frames(df):
         if not math.isfinite(_f(lp)):
             WHY[i] = 'no library p (no crisp edge in the AF box)'
             continue
-        feats = {k: r.get(k) for k in merged.JPEG}
+        feats = {k: r.get(k) for k in merged.JPEG + merged.NOISE}
         feats['fa_p'] = lp
         rawf, why = stored(r)
         if rawf is None and why is None:
             why = 'the row was analysed before the RAW step (clear the cache to analyse the folder again)'
         if rawf:
             feats.update({k: rawf[k] for k in merged.RAW})
-        m = merged.explain(feats, r.get('iso'))
+        m = merged.explain(feats)
         P[i], MOD[i] = m['p'], m['model']
         if m['model'] == 'J5':
-            WHY[i] = merged.why_j5(r.get('iso'), rawf, why)
+            WHY[i] = merged.why_j5(feats, rawf, why)
     df['mg_p'], df['mg_model'], df['mg_why'] = P, MOD, WHY
     return df
