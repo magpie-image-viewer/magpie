@@ -609,7 +609,7 @@ The removed sources, for the record: Camera was the library's CPU subject finder
 
 Algorithm map names: Subject Tiles, Subject Score, Subject Fusion ([ALGORITHMS.md](ALGORITHMS.md)).
 
-Since `SM_V` `m5` the Subject-mode headline is the Fusion Score on the sharpest zone (`sm_zone`), not the Subject Score. The zone is measured like the AF box (J5 features, `es`, RAW Detail, Noise Gate with the zone's JPEG noise, J5 fallback) and scored with the same `merged2` coefficients, which were fitted on AF-box frames and are not refitted on the zone. Its band uses the merged bands (0.90 / 0.70 / 0.40) and it ranks the burst. The Subject Score is still computed and shown as secondary; where the zone has no Fusion inputs it is the headline, and the panel says so.
+Since `SM_V` `m5` the Subject-mode headline is the Fusion Score on the sharpest zone (`sm_zone`), not the Subject Score. The zone is measured like the AF box (J5 features, `es`, RAW Detail, Noise Gate with the zone's JPEG noise, J5 fallback) and scored with the same `merged3` coefficients, which were fitted on AF-box frames and are not refitted on the zone. Its band uses the merged bands (0.90 / 0.70 / 0.40) and it ranks the burst. The Subject Score is still computed and shown as secondary; where the zone has no Fusion inputs it is the headline, and the panel says so.
 
 `sharp_measure_mask_ex_u8` (library, `sharplib`) runs the version-3 kernels of `sharp_measure_u8` (structure-tensor coherence, grain correction, 160 px tiles on 16 grids, the same edge rules) inside the mask, then rejects the occluded tiles:
 
