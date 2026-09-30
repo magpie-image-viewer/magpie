@@ -1054,26 +1054,64 @@ def thumb_bytes(path):
     return out.getvalue()
 
 
+def jpeg_upright_tag(jpg):
+    """the JPEG bytes with the EXIF Orientation tag set to 1 (no change when the tag is absent or already 1).
+    The page decodes the image with createImageBitmap(..., imageOrientation: 'none') and rotates it itself from
+    the frame row's Orientation (the maker-note or EXIF value), but Chrome applies the EXIF tag anyway: a camera
+    JPEG shot in portrait (tag 6 or 8) came out already rotated and was then rotated and stretched a second time.
+    The tag is one byte pair inside the APP1 segment, so the pixels are not recompressed. Input: JPEG bytes.
+    Returns: bytes of the same length."""
+    if jpg[:2] != b'\xff\xd8':
+        return jpg
+    i, n = 2, len(jpg)
+    while i + 4 <= n and jpg[i] == 0xFF:
+        m = jpg[i + 1]
+        if m == 0xDA or m == 0xD9:                      # scan data or end: no EXIF after this
+            break
+        ln = int.from_bytes(jpg[i + 2:i + 4], 'big')
+        if m == 0xE1 and jpg[i + 4:i + 10] == b'Exif\0\0':
+            t = i + 10                                  # the TIFF header
+            bo = 'little' if jpg[t:t + 2] == b'II' else 'big' if jpg[t:t + 2] == b'MM' else None
+            if bo is None:
+                return jpg
+            ifd = t + int.from_bytes(jpg[t + 4:t + 8], bo)
+            if ifd + 2 > n:
+                return jpg
+            for k in range(int.from_bytes(jpg[ifd:ifd + 2], bo)):
+                e = ifd + 2 + 12 * k
+                if e + 12 <= n and int.from_bytes(jpg[e:e + 2], bo) == 0x0112:
+                    if int.from_bytes(jpg[e + 8:e + 10], bo) == 1:
+                        return jpg
+                    out = bytearray(jpg)
+                    out[e + 8:e + 10] = (1).to_bytes(2, bo)
+                    return bytes(out)
+            return jpg
+        i += 2 + ln
+    return jpg
+
+
 def full_bytes(path):
+    """the full-size JPEG of a frame (the CR3's embedded one, an ORF's analysed image, else the JPEG file itself),
+    with its EXIF Orientation tag reset (jpeg_upright_tag): the page turns the pixels by the frame row's Orientation"""
     if path.lower().endswith('.cr3'):
         try:
-            return cr3.read_cr3(path)[1]
+            return jpeg_upright_tag(cr3.read_cr3(path)[1])
         except ValueError:                  # no full-size JPEG (HDR PQ): the preview, as /api/prvw serves it
             return preview_bytes(path)
     if orf.is_orf(path):                    # the image the analysis measures (developed RAW, or the preview)
-        return orf.image_jpeg(path)
-    return open(path, 'rb').read()
+        return jpeg_upright_tag(orf.image_jpeg(path))
+    return jpeg_upright_tag(open(path, 'rb').read())
 
 
 def display_bytes(path):
     """the JPEG the viewer shows at every zoom: an ORF's embedded camera JPEG (the develop is for the analysis
     only, so the tone never jumps when the zoom swaps images), anything else as full_bytes"""
     if orf.is_orf(path):
-        return orf.preview_jpeg(path)
+        return jpeg_upright_tag(orf.preview_jpeg(path))
     return full_bytes(path)
 
 
-IMAGE_V = 'img2'     # bump when what /api/thumb, /api/prvw or /api/full serve changes; it goes into the image URLs, so browsers fetch the new image instead of their day-long cached copy
+IMAGE_V = 'img3'     # img3: full JPEGs upright-tagged (jpeg_upright_tag). Bump when what /api/thumb, /api/prvw or /api/full serve changes; it goes into the image URLs, so browsers fetch the new image instead of their day-long cached copy
 
 
 class LRU:

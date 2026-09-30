@@ -824,7 +824,7 @@ function exifLines(fr, level) {
   return lines.filter(l => l !== '').map(l => `<div>${l}</div>`).join('');
 }
 function exifUpdate() {
-  const fr = curFrame(), lvl = EX.level;
+  const fr = vFrame(), lvl = EX.level;
   if (fr && !rxHas(fr) && RXF.some(f => f.set && rxShown(f, lvl))) exifFetch(fr);
   for (const el of [$('#pexif'), $('#vexif')]) {
     el.classList.toggle('on', lvl > 0 && !!fr);
@@ -840,7 +840,7 @@ function exifFetch(fr) {
     EX.pending.delete(key);
     const row = S.frames.get(fr.file) || fr;
     for (const k of EX.KEYS) if (row[k] === undefined) row[k] = e[k] !== undefined ? e[k] : null;
-    if (curFrame() === row || curFrame()?.file === fr.file) exifUpdate();
+    if (vFrame() === row || vFrame()?.file === fr.file) exifUpdate();
   });
 }
 function exifCycle() {
@@ -937,7 +937,7 @@ function setRating(m) {
   projectAll();
   if (m) SJ.clear();                               // an automatic selection is fetched in Subject mode only
   buildView(S.view[S.sel]?.file);
-  if (S.mode === 'view') { if (V.view) V.view.anchor = null; followTarget(curFrame()); afPanel(curFrame()); render(); drawStrip(); lvUpdate(); }
+  if (S.mode === 'view') { refollow(); afPanel(vFrame()); render(); drawStrip(); lvUpdate(); }
   toast(`Rating: ${modeName()}`);
   if (m) asMode();
 }
@@ -1103,7 +1103,7 @@ function taPoll(d, n) {
         for (const f of S.frames.values()) if (String(f.burst) === k) ch.add(f.file);
       SJ.clear(); lvUpdate(true); projectAll();
       const prevSel = viewRefresh();
-      patchGrid(ch); viewSettle(prevSel); render(); afPanel(curFrame());
+      patchGrid(ch); viewSettle(prevSel); render(); afPanel(vFrame());
       if (S.mode === 'view') stripRender(true);   // the strip items hold bands and P(sharp) of the old evaluation
     }
     TA.pending = !!ta.pending;
@@ -1230,7 +1230,8 @@ function applyDelta(r) {
     if (S.mode === 'view') {
       if (k < 0) closeViewer();                    // the view emptied: no stale frame stays open
       else {
-        if (changed.has(selFile)) { afPanel(curFrame()); render(); }
+        if (V.waitRow === selFile) present();         // its analysis row arrived: the frame can commit now
+        else if (changed.has(selFile) || changed.has(V.bmpKey)) { afPanel(vFrame()); render(); }
         stripLayout();
         if (stripOff !== null) FS.scroll = FS.xs[k] - stripOff;
         stripRender(true);
@@ -1647,21 +1648,28 @@ function rotBox(b, W, H, r) {
 // the selected subject of a frame (GET /api/subject: mask outline, subject box, confidence), fetched once per frame
 // and dropped when the frame's analysis changes (applyDelta) or the selection changes (taRefresh)
 const SJ = new Map();
+const SJP = new Map();   // key -> promise that settles when that frame's subject request ends (present() waits on it for a zoomed switch)
 function subjOf(fr) { const d = fr && fr.file ? SJ.get(S.dir + '/' + fr.file) : null; return d?.sources?.[S.src] || null; }
 function subjFetch(fr) {
   if (!fr || !fr.file || !taShownOf(fr)) return;      // AF box mode: an automatic selection is not fetched
   const k = S.dir + '/' + fr.file, file = fr.file, rm = S.rmode;
   if (SJ.has(k)) return;
   SJ.set(k, null);
-  getJSON('/api/subject?p=' + encodeURIComponent(k) + (rm === 'box' ? '&mode=box' : '')).then(d => {
+  const done = () => SJP.delete(k);
+  SJP.set(k, getJSON('/api/subject?p=' + encodeURIComponent(k) + (rm === 'box' ? '&mode=box' : '')).then(d => {
     if (S.rmode !== rm) { SJ.delete(k); return; }      // the rating mode changed while it loaded
     SJ.set(k, d);
     while (SJ.size > 300) SJ.delete(SJ.keys().next().value);
     if (curFrame()?.file === file) {
-      if (S.mode === 'view') { if (V.pend === file && V.view && !V.view.fit) { if (V.view.anchor) followTarget(curFrame()); else centreOn(curFrame()); } render(); afPanel(curFrame()); }
+      if (S.mode === 'view') {
+        if (shownFrame()?.file === file) {             // only the frame on the canvas is re-centred or redrawn
+          if (V.sw === file && V.view && !V.view.fit) { if (V.view.anchor) followTarget(curFrame()); else centreOn(curFrame()); }
+          render(); afPanel(vFrame());
+        }                                              // else present() is waiting on SJP and reads the subject itself
+      }
       else drawPreview();
     }
-  }).catch(() => SJ.delete(k));
+  }).catch(() => SJ.delete(k)).finally(done));
 }
 // view: {z: device px per sensor px, cx, cy: display-space point at the canvas centre}
 // rejected-tile hatching (Subject mode): canvas rectangles [x, y, w, h], diagonal red lines clipped to their union
@@ -1812,12 +1820,12 @@ function fitView(cv, fr, bmp) {
   const dpr = window.devicePixelRatio || 1;
   const [dw, dh] = viewDims(fr, bmp);
   const z = Math.min(cv.clientWidth * dpr / dw, cv.clientHeight * dpr / dh);
-  return { z, cx: dw / 2, cy: dh / 2, fit: true, dw };
+  return { z, cx: dw / 2, cy: dh / 2, fit: true, dw: Math.max(dw, dh) };   // dw: the long side, the same for a frame shown upright or turned
 }
 function syncView(fr) {
   // the frame's analysis can arrive after the view was set up on the preview's size: refit a fitted view, rescale a
   // zoomed one, so the picture does not jump to a magnified top-left corner
-  const v = V.view, dw = viewDims(fr, V.bmp)[0];
+  const v = V.view, dw = Math.max(...viewDims(fr, V.bmp));
   if (!v || v.dw === dw) return;
   if (v.fit || !v.dw) { V.view = fitView($('#vcanvas'), fr, V.bmp); return; }
   const f = dw / v.dw;
@@ -2011,7 +2019,7 @@ function uiSet(k, on) {
   UI.edit = '';
   uiApply();
   if (k === 'exo' && RX.edit) rxOpen(false);
-  if (k === 'exo' || k === 'fold' || k === 'words') { if (S.mode === 'view') afPanel(curFrame()); exifUpdate(); if (S.mode === 'browse') renderInfo(curFrame()); }
+  if (k === 'exo' || k === 'fold' || k === 'words') { if (S.mode === 'view') afPanel(vFrame()); exifUpdate(); if (S.mode === 'browse') renderInfo(curFrame()); }
   if (k === 'leg' || k === 'words') updateStatus();
   if (k === 'words' && S.mode === 'view') hudRefresh();
   if (k === 'nar' && S.mode === 'view') { infoApply(); setTimeout(() => { relayoutViewer(); render(); drawStrip(); }); }
@@ -2046,7 +2054,7 @@ const EXF = [
 function exfIdx(id) { const i = UI.order.indexOf(id); return i >= 0 ? i : 1000 + EXF.findIndex(e => e[0] === id); }
 function exfOrdered(group) { return EXF.filter(e => e[1] === group).sort((a, b) => exfIdx(a[0]) - exfIdx(b[0])); }
 function exfSave() { store.set('ui.order', UI.order); store.set('ui.hidden', UI.hidden); }
-function exfRefresh() { if (S.mode === 'view') afPanel(curFrame()); exifUpdate(); }
+function exfRefresh() { if (S.mode === 'view') afPanel(vFrame()); exifUpdate(); }
 function exfMove(id, tid, after) {
   if (id === tid) return;
   const ids = EXF.map(e => e[0]).sort((a, b) => exfIdx(a) - exfIdx(b)).filter(x => x !== id);
@@ -2330,7 +2338,9 @@ function updateStatus() {
 }
 
 // ---------- viewer ----------
-const V = { view: null, bmp: null, bmpKey: null, full: false, tok: 0, ft: ['af', 'subj'].includes(store.get('ftarget', '')) ? store.get('ftarget', '') : '', pend: null, fullCtl: null, drag: null };
+// view: the committed view; sw: the file whose subject is still loading (the view is held, then re-centred); req: the
+// requested view ({view, manual}) until commit(); fullJob: the full-size fetch and decode in flight; waitRow: the file whose analysis row present() awaits
+const V = { view: null, bmp: null, bmpKey: null, full: false, tok: 0, ft: ['af', 'subj'].includes(store.get('ftarget', '')) ? store.get('ftarget', '') : '', sw: null, req: null, fullJob: null, waitRow: null, busyT: 0, drag: null };
 function openViewer() {
   if (S.sel < 0) return;
   S.mode = 'view';
@@ -2338,7 +2348,7 @@ function openViewer() {
   document.documentElement.classList.add('inview');
   infoApply();
   $('#viewer').classList.toggle('nostrip', !store.get('strip', true));
-  V.view = null;
+  V.view = null; V.req = null;
   showFrame();
   bsUpdate();
   lvUpdate(true);
@@ -2347,10 +2357,10 @@ function closeViewer() {
   S.mode = 'browse';
   $('#viewer').classList.remove('open');
   document.documentElement.classList.remove('inview');
-  act.clear('full');
-  V.tok++;                              // cancels showFrame's pending decode and dwell timer
-  V.fullCtl?.abort();
-  V.bmp?.close(); V.bmp = null; V.bmpKey = null;
+  V.tok++;                              // cancels present()'s pending load and dwell timer
+  V.fullJob?.ctl.abort(); V.fullJob = null; V.req = null; V.waitRow = null;
+  busyOff();
+  V.bmp?.close(); V.bmp = null; V.bmpKey = null; V.full = false;
   cellEl(S.sel)?.scrollIntoView({ block: 'nearest' });
   $('#grid').focus();
   bsUpdate();
@@ -2375,7 +2385,7 @@ function subjBox(fr) {
 // active source) or 'trk' (the box of the burst tracker, T); '' follows the rating mode (M): AF box or subject.
 // A frame without the wanted box while that box is loading (subject fetch, tracker busy), or missing (subject out
 // of frame, not in the track) on a burst that has a subject selection, a subject box or a track, holds the view:
-// the neighbouring frames' position is a better guess than the AF box, and the box arrives (V.pend, tkRun) or
+// the neighbouring frames' position is a better guess than the AF box, and the box arrives (V.sw, tkRun) or
 // the next frame has one. Only a burst with no subject at all falls back to its single AF box (ftNote says why,
 // shown in the HUD); a frame with no single AF box (the camera was not tracking: many points) then has no target
 // and the zoom stays where it is. With the AF box switch (A) off and a subject or tracked box on the frame, the AF
@@ -2442,17 +2452,17 @@ function zoomBox(fr) {
 // L (dir 1) or Shift+L (dir -1): move to the next follow target that exists on this frame and re-zoom onto it. At
 // fit the view zooms in to 100 % first; when zoomed it keeps its zoom level. Any zoom anchor is dropped.
 function ftCycle(dir) {
-  const fr = curFrame(); if (!fr || S.mode !== 'view' || !V.view) return;
+  const fr = curFrame(); if (!fr || S.mode !== 'view' || !baseView()) return;
   const av = ftAvail(fr), cur = ftEff(fr).t;
   const order = ['af', 'subj', 'trk'].filter(t => av.includes(t));
   const i = order.indexOf(cur);
   const nx = order.length > 1 ? order[(i + dir + order.length) % order.length] : cur;
   if (order.length > 1) { V.ft = nx; store.set('ftarget', nx === 'trk' ? '' : nx); }   // one target only: keep the wanted one
   const c = zoomTarget(fr);
-  V.pend = subjPending(fr) && nx === 'subj' ? fr.file : null;
+  V.sw = subjPending(fr) && nx === 'subj' ? fr.file : null;
   if (c) {
-    if (V.view.fit) zoomCenter(1, c);
-    else { V.view.anchor = null; V.view.cx = c[0]; V.view.cy = c[1]; render(); }
+    if (baseView().fit) zoomCenter(1, c);
+    else setView({ ...baseView(), anchor: null, cx: c[0], cy: c[1] });
   }
   toast(order.length > 1 ? `Follow: ${FT_NAME[nx]} (${order.map(t => FT_NAME[t]).join(', ')})`
     : `Follow: ${FT_NAME[nx]}; no other target on this frame to switch to.`);
@@ -2461,8 +2471,7 @@ function ftCycle(dir) {
 // the settings buttons: set the follow target without cycling; the zoomed view re-centres on it
 function ftSet(t) {
   V.ft = t; store.set('ftarget', t === 'trk' ? '' : t);
-  const fr = curFrame();
-  if (S.mode === 'view' && V.view && !V.view.fit) { V.view.anchor = null; followTarget(fr); render(); }
+  if (S.mode === 'view') refollow();
 }
 // HUD part: what the view follows (zoomed only)
 function ftHud(fr) {
@@ -2525,20 +2534,20 @@ function nearest(list, p, at, w) {
 function subjPending(fr) {
   return !!fr && !subjBox(fr) && !!taShownOf(fr) && !SJ.get(S.dir + '/' + fr.file);
 }
-// centre the current zoom on the frame's target; V.pend remembers a frame whose subject is still loading
-function centreOn(fr) {
-  V.pend = subjPending(fr) ? fr.file : null;
+// centre the zoom of view v (default: the committed view) on the frame's target; V.sw remembers a frame whose subject is still loading
+function centreOn(fr, v = V.view) {
+  V.sw = subjPending(fr) ? fr.file : null;
   const c = zoomTarget(fr);
-  if (c && V.view) { V.view.cx = c[0]; V.view.cy = c[1]; }
+  if (c && v) { v.cx = c[0]; v.cy = c[1]; }
   return c;
 }
 // when zoomed, re-centre on the frame's followed target (a new frame, a rating-mode switch), or follow the
 // subject the user zoomed onto (anchorAt): by its Subject zone, else by the row's YOLO box while the frame's
-// subjects load (V.pend then re-applies the zone when they arrive); without either the view stays
-function followTarget(fr) {
-  if (!fr || !V.view || V.view.fit) return;
-  const a = V.view.anchor;
-  if (!a) { centreOn(fr); return; }
+// subjects load (V.sw then re-applies the zone when they arrive); without either the view stays
+function followTarget(fr, v = V.view) {
+  if (!fr || !v || v.fit) return;
+  const a = v.anchor;
+  if (!a) { centreOn(fr, v); return; }
   if (a.k !== 'subj') return;
   const loaded = !!SJ.get(S.dir + '/' + fr.file), subs = subjects(fr).filter(o => o.z), yb = rowBox(fr);
   let p = null, byZone = false;
@@ -2555,66 +2564,154 @@ function followTarget(fr) {
     const s = !a.d && nearest(subs, boxC(yb), o => o.z, a.w);
     if (s) Object.assign(a, { src: s.src, z: s.z, d: [p[0] - s.z[0], p[1] - s.z[1]] });
   }
-  V.pend = loaded || (byZone && p) ? null : fr.file;
+  V.sw = loaded || (byZone && p) ? null : fr.file;
   if (!p) return;
   if (yb) { a.yc = boxC(yb); a.yd = [p[0] - a.yc[0], p[1] - a.yc[1]]; }
-  V.view.cx = p[0]; V.view.cy = p[1];
+  v.cx = p[0]; v.cy = p[1];
 }
-async function showFrame() {
-  const fr = curFrame(); if (!fr) return;
-  const cv = $('#vcanvas');
-  const tok = ++V.tok;
-  subjFetch(fr);
+// ---------- frame and zoom changes: one commit ----------
+// What is on the canvas (V.bmp, V.bmpKey, V.full, V.view) changes only in commit(): the target frame's analysis row
+// (size, rotation, boxes) is there, the target view is computed (a zoomed view waits briefly for the subject the
+// follow target needs), and the bitmap the view needs is decoded (the full size one when the view magnifies the
+// 1620 px preview). Until then the old frame and zoom stay on screen, every overlay is drawn for that old frame
+// (shownFrame), and the activity area says what is awaited. Every change restarts present() with a new token, so
+// only the latest request commits. All geometry is in display-space image pixels (img_w x img_h rotated by rot()),
+// not in bitmap pixels, so the preview and the full image of a frame draw at the same place: when the full size
+// arrives after a preview commit, only the sharpness changes.
+const PRVW_W = 1620;           // long side of /api/prvw (preview_bytes in af_viewer.py)
+const FULL_WAIT_MS = 800;      // a frame switch waits this long for the full-size image, then shows the preview at the same geometry
+const SUBJ_WAIT_MS = 800;      // a zoomed frame switch waits this long for the new frame's subject, then holds the view
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const needFull = (fr, z) => z * (fr.img_w || 8192) > PRVW_W * 1.05;
+function shownFrame() {        // the frame the canvas shows (curFrame() is the selected one, which may still be loading)
+  const k = V.bmpKey;
+  return k ? (S.frames.get(k) || S.view.find(f => f.file === k) || { file: k }) : null;
+}
+const vFrame = () => shownFrame() || curFrame();       // the frame the viewer's panels describe
+function busyOn(t) {           // activity text for a wait that lasts more than 150 ms
+  clearTimeout(V.busyT);
+  V.busyT = setTimeout(() => act.set('view', t, null, 2), 150);
+}
+function busyOff() { clearTimeout(V.busyT); act.clear('view'); }
+function adaptView(v, fr, recentre, bmp) {
+  // the view v (of the frame on screen) for frame fr: a fitted view refits, a zoomed one keeps its scale and
+  // centre (scaled by the frame size ratio), then follows the frame's target (followTarget) on a new frame
+  const fit = fitView($('#vcanvas'), fr, bmp || null);
+  if (!v || v.fit) return fit;
+  const f = fit.dw / (v.dw || fit.dw), o = { ...v, z: v.z / f, cx: v.cx * f, cy: v.cy * f, dw: fit.dw, fit: false, anchor: v.anchor ? { ...v.anchor } : null };
+  if (recentre) { V.sw = null; followTarget(fr, o); }
+  return o;
+}
+function commit(fr, bmp, full, view) {
+  const old = V.bmp;
+  if (view.fit) view = fitView($('#vcanvas'), fr, bmp);     // the window may have been resized while waiting
+  V.bmp = bmp; V.bmpKey = fr.file; V.full = full; V.view = view; V.req = null;
+  if (full && V.fullJob && V.fullJob.key === fr.file) V.fullJob = null;
+  busyOff();
+  render();
+  if (old && old !== bmp) old.close();
   afPanel(fr);
   exifUpdate();
-  drawStrip();
   lvUpdate();
-  // keep the zoom between frames; when zoomed, re-centre on the new frame's followed target
-  V.pend = null;
-  followTarget(fr);
-  const key = fr.file;
-  V.fullCtl?.abort();
-  V.full = false;
-  try {
-    const pb = await fetchBlob(url('prvw', key), 120);
-    if (tok !== V.tok) return;
-    const bmp = await decode(pb);
-    if (tok !== V.tok) { bmp.close(); return; }
-    V.bmp?.close(); V.bmp = bmp; V.bmpKey = key;
-    if (!V.view || V.view.fit) V.view = fitView(cv, fr, bmp);
-    render();
-  } catch (e) { if (tok === V.tok) { V.bmp?.close(); V.bmp = null; V.bmpKey = null; V.view = V.view || fitView(cv, fr, null); render(); } return; }
-  prefetch(S.sel + 1); prefetch(S.sel - 1);
-  // full-size JPEG after a short dwell (arrow-key scrolling stays on the 1620 px preview). At fit the
-  // preview is usually sharp enough: then only fetch the full blob (no 45 MP decode) so a punch-in is quick.
-  setTimeout(() => {
-    if (tok !== V.tok || !V.bmp) return;
-    if (V.view && (!V.view.fit || V.view.z * (fr.img_w || 8192) > V.bmp.width * 1.05)) loadFull(fr, tok);
-    else fetchBlob(url('full', fr.file), 6).catch(() => {});
-  }, V.view && !V.view.fit ? 0 : 180);
 }
-async function loadFull(fr, tok) {
-  const ctl = new AbortController(); V.fullCtl = ctl;
-  act.set('full', 'loading full size', null, 2);
+function loadBmp(u, max, signal) { return fetchBlob(u, max, signal).then(decode); }
+async function present() {
+  const fr = curFrame(); if (!fr || S.mode !== 'view') return;
+  const tok = ++V.tok, key = fr.file;
+  if (V.fullJob && V.fullJob.key !== key) { V.fullJob.ctl.abort(); V.fullJob = null; }
+  const drop = b => { if (b && b !== V.bmp) b.close(); };
+  if (!fr.img_w) {
+    if (S.state === 'running' && !fr.error) {     // not analysed yet: size and rotation unknown, so nothing moves; applyDelta calls present() again
+      V.waitRow = key;
+      busyOn(`${key}: waiting for its analysis`);
+      return;
+    }
+    V.waitRow = null;                // no analysis will come: show the picture at its own size
+    try {
+      const b0 = await loadBmp(url('prvw', key), 120);
+      if (tok !== V.tok) return drop(b0);
+      commit(fr, b0, false, adaptView(null, fr, false, b0));
+    } catch (e) { if (tok === V.tok) { busyOff(); V.req = null; toast(`Could not load ${key}.`, true); } }
+    return;
+  }
+  V.waitRow = null;
+  const req = V.req, manual = !!(req && req.manual);
+  if (!manual) {
+    const b = req ? req.view : V.view;
+    const sp = b && !b.fit && subjPending(fr) ? SJP.get(S.dir + '/' + key) : null;
+    if (sp) {                        // zoomed and following the subject: the view waits for the new frame's subject
+      busyOn(`${key}: waiting for its subject`);
+      await Promise.race([sp, sleep(SUBJ_WAIT_MS)]);
+      if (tok !== V.tok) return;
+    }
+  }
+  const view = adaptView(req ? req.view : V.view, fr, !manual && V.bmpKey !== key);
+  V.req = { view, manual };
+  const want = needFull(fr, view.z), same = V.bmpKey === key && !!V.bmp;
+  if (same && (V.full || !want)) return commit(fr, V.bmp, V.full, view);
+  busyOn(`loading ${key}${want ? ' (full size)' : ''}…`);
+  let bmp = null, full = false, job = null;
   try {
-    const blob = await fetchBlob(url('full', fr.file), 6, ctl.signal);
-    if (tok !== V.tok) return;
-    const bmp = await decode(blob);
-    if (tok !== V.tok) { bmp.close(); return; }
-    V.bmp?.close(); V.bmp = bmp; V.full = true;
-    render();
+    const prvP = same ? Promise.resolve(V.bmp) : loadBmp(url('prvw', key), 120);
+    prvP.catch(() => {});
+    if (want) {
+      if (!V.fullJob) {
+        const ctl = new AbortController();
+        V.fullJob = { key, ctl, p: loadBmp(url('full', key), 6, ctl.signal) };
+        V.fullJob.p.catch(() => {});
+      }
+      job = V.fullJob;
+      // a zoom-in on the shown frame waits for the full size; a frame switch shows the preview after FULL_WAIT_MS
+      const b = await (same ? job.p.catch(() => null)
+                            : Promise.race([job.p.catch(() => null), sleep(FULL_WAIT_MS).then(() => undefined)]));
+      if (tok !== V.tok) { if (b && V.fullJob?.key !== job.key) drop(b); return; }
+      if (b) { bmp = b; full = true; }
+    }
+    if (!bmp) { bmp = await prvP; if (tok !== V.tok) { if (!same) drop(bmp); return; } }
+  } catch (e) { if (tok === V.tok) { busyOff(); V.req = null; toast(`Could not load ${key}.`, true); } return; }
+  commit(fr, bmp, full, view);
+  if (job && !full && V.fullJob === job) {      // the preview committed first: the full size swaps in at the same geometry
+    job.p.then(b => {
+      if (!b || b === V.bmp) return;
+      if (V.fullJob !== job || V.bmpKey !== key || V.full || S.mode !== 'view') return b.close();
+      V.fullJob = null;
+      const old = V.bmp; V.bmp = b; V.full = true; render(); old?.close();
+    }).catch(() => {});
+  }
+  if (!want) {
+    prefetch(S.sel + 1); prefetch(S.sel - 1);
+    // the full-size blob ahead of a later zoom-in (no 45 MP decode until a view needs it)
+    setTimeout(() => { if (tok === V.tok && S.mode === 'view') fetchBlob(url('full', key), 6).catch(() => {}); }, 180);
+  } else {
     const nx = S.view[S.sel + 1];
     if (nx) fetchBlob(url('full', nx.file), 6).catch(() => {});
-  } catch (e) { /* aborted or failed: keep the preview */ }
-  finally { if (V.fullCtl === ctl) act.clear('full'); }
+  }
+}
+function showFrame() {         // the selected frame changed (or the viewer opened): the new frame commits when it is ready
+  subjFetch(curFrame());
+  drawStrip();
+  present();
+}
+const baseView = () => (V.req ? V.req.view : V.view);   // the view the next zoom or pan starts from
+const viewFrame = () => (V.req ? curFrame() : shownFrame());   // the frame baseView() is a view of
+function setView(view) {       // a zoom or pan request: the new view commits when the image it needs is decoded
+  V.req = { view, manual: true };
+  present();
+}
+function refit() {             // a fitted view follows a canvas size change (window, panels)
+  const fr = shownFrame();
+  if (V.view?.fit && fr) V.view = fitView($('#vcanvas'), fr, V.bmp);
+}
+function refollow(keep) {      // re-centre a zoomed view on the current follow target (rating mode, target or AF box switch); keep: keep its zoom anchor
+  const b = baseView(), fr = curFrame();
+  if (!b || b.fit || !fr) return;
+  const v = { ...b, anchor: keep && b.anchor ? { ...b.anchor } : null };
+  followTarget(fr, v);
+  setView(v);
 }
 function prefetch(k) { const f = S.view[k]; if (f) fetchBlob(url('prvw', f.file), 120).catch(() => {}); }
 function render() {
-  const fr = curFrame(); if (!fr || !V.view) return;
-  // after a frame switch V.bmp still holds the previous frame until the new preview is decoded; a render in that gap
-  // (the new frame's subject data arriving, a background update) would draw the old picture at the new frame's view,
-  // re-centred on its AF box when zoomed: a visible jolt before the new picture lands. Keep the canvas as it is.
-  if (V.bmp && V.bmpKey !== fr.file) { hudRefresh(); return; }
+  const fr = shownFrame(); if (!fr || !V.view) return;
   syncView(fr);
   fmUpdate(fr);
   tkUpdate(fr);
@@ -2626,38 +2723,35 @@ function render() {
   $('#stage').classList.toggle('zoomed', !V.view.fit);
   $('#vcanvas').style.cursor = TK.sel ? 'crosshair' : '';
 }
-// the frame line: written from the selected frame every time, also when render() keeps the previous bitmap
-function hudRefresh(fr = curFrame()) {
+// the frame line: written for the frame on the canvas (the selected one may still be loading)
+function hudRefresh(fr = shownFrame()) {
   const hud = $('#hud');
   if (!fr || !V.view || S.mode !== 'view') { if (!fr) hud.innerHTML = ''; return; }
   const W = fr.img_w || V.bmp?.width || 1;
-  const pc = Math.round(100 * V.view.z);
+  const pc = Math.round(100 * V.view.z), idx = S.view.findIndex(f => f.file === fr.file);
   hud.innerHTML = `<b>${esc(fr.file)}</b>  <span class="z">${V.view.fit ? 'fit' : ''} ${pc}%</span>` +
     `${V.view.z > (V.bmp ? V.bmp.width / W : 1) * 1.05 && !V.full ? ' · preview res' : ''}` +
-    `${S.sel >= 0 ? `  ·  ${S.sel + 1}/${S.view.length}` : ''}${ftHud(fr)}` +
+    `${idx >= 0 ? `  ·  ${idx + 1}/${S.view.length}` : ''}${ftHud(fr)}` +
     `  ·  <span style="color:${SRC_COL[S.src]}">${esc(ratingName())}</span>` + fmHud(fr) + dfHud(fr) + tkHud(fr) + (asHud() ? `  ·  <span style="color:#889">${asHud()}</span>` : '') +
     `${copiedTo(fr.file) ? `  ·  <span class="cpd">copied → ${esc(copiedTo(fr.file))}</span>` : ''}`;
 }
 function zoomAt(z, sx, sy, user) {
   // keep the display point under (sx, sy) in device px fixed; user = a zoom at the mouse, which
   // decides what follow keeps from that point (anchorAt), else keeps the current anchor
-  const cv = $('#vcanvas'), v = V.view;
-  V.pend = null;
+  const cv = $('#vcanvas'), v = baseView(), fr = viewFrame();
+  if (!v || !fr) return;
+  V.sw = null;
   const px = (sx - cv.width / 2) / v.z + v.cx, py = (sy - cv.height / 2) / v.z + v.cy;
-  const fr = curFrame();
   const fit = fitView(cv, fr, V.bmp);
-  if (z <= fit.z * 1.001) { V.view = fit; render(); return; }
-  V.view = { z, cx: px - (sx - cv.width / 2) / z, cy: py - (sy - cv.height / 2) / z, fit: false, dw: fit.dw,
-    anchor: user ? anchorAt(fr, px, py) : v.fit ? null : v.anchor || null };
-  render();
-  if (!V.full && V.bmp && z > V.bmp.width / (fr.img_w || V.bmp.width)) loadFull(fr, V.tok);
+  if (z <= fit.z * 1.001) return setView(fit);
+  setView({ z, cx: px - (sx - cv.width / 2) / z, cy: py - (sy - cv.height / 2) / z, fit: false, dw: fit.dw,
+    anchor: user ? anchorAt(fr, px, py) : v.fit ? null : v.anchor || null });
 }
-function zoomCenter(z, c) {
-  const cv = $('#vcanvas');
-  V.view = { z, cx: c[0], cy: c[1], fit: false, dw: viewDims(curFrame(), V.bmp)[0] };
-  render();
-  if (!V.full) loadFull(curFrame(), V.tok);
+function zoomCenter(z, c) {    // c: a point of the selected frame (zoomTarget): the zoom commits on that frame
+  const fr = curFrame(); if (!fr) return;
+  setView({ z, cx: c[0], cy: c[1], fit: false, dw: Math.max(...viewDims(fr, V.bmp)) });
 }
+function zoomFit() { const fr = curFrame(); if (fr) setView(fitView($('#vcanvas'), fr, V.bmp)); }
 function canvasPt(e) { const r = e.target.getBoundingClientRect(), d = window.devicePixelRatio || 1; return [(e.clientX - r.left) * d, (e.clientY - r.top) * d]; }
 function setupStage() {
   const st = $('#stage'), cv = $('#vcanvas');
@@ -2666,14 +2760,14 @@ function setupStage() {
     const [x, y] = canvasPt(e);
     if (TK.sel && S.mode === 'view' && V.view) {   // burst tracker seed selection: drag a box or click a candidate
       e.preventDefault();
-      const p = imagePt(curFrame(), V.view, cv, x, y, true);
+      const p = imagePt(shownFrame(), V.view, cv, x, y, true);
       TK.drag = { x, y, a: p, b: p, moved: false };
       return;
     }
     if (e.shiftKey || e.altKey) {         // mark the in-focus part (Shift+click; Alt+click where the desktop allows it)
       e.preventDefault();
-      const fr = curFrame();
-      if (!fr || !V.view || !fr.img_w) return;
+      const fr = shownFrame();
+      if (!fr || !V.view || !fr.img_w || fr.file !== curFrame()?.file) return;   // only on the frame that is selected and shown
       const cur = rateState(fr).focus, d = window.devicePixelRatio || 1;
       if (cur) {                          // on the current mark: remove it
         const r = rot(fr), [px, py] = rotPt(cur[0], cur[1], fr.img_w, fr.img_h, r);
@@ -2684,7 +2778,8 @@ function setupStage() {
       if (p) rateFocus(p); else toast('Outside the frame: no in-focus point set.');
       return;
     }
-    V.drag = { x, y, cx: V.view?.cx, cy: V.view?.cy, moved: false };
+    const b0 = baseView();
+    V.drag = { x, y, cx: b0?.cx, cy: b0?.cy, moved: false };
     st.classList.add('drag');
   });
   window.addEventListener('mousemove', e => {
@@ -2692,30 +2787,36 @@ function setupStage() {
       const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
       const x = (e.clientX - r.left) * d, y = (e.clientY - r.top) * d;
       if (Math.abs(x - TK.drag.x) + Math.abs(y - TK.drag.y) > 5 * d) TK.drag.moved = true;
-      TK.drag.b = imagePt(curFrame(), V.view, cv, x, y, true);
+      TK.drag.b = imagePt(shownFrame(), V.view, cv, x, y, true);
       render();
       return;
     }
-    if (!V.drag || !V.view) return;
+    const bv = baseView();
+    if (!V.drag || !bv) return;
     const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
     const x = (e.clientX - r.left) * d, y = (e.clientY - r.top) * d;
     if (Math.abs(x - V.drag.x) + Math.abs(y - V.drag.y) > 5 * d) V.drag.moved = true;
-    if (V.drag.moved && !V.view.fit) { V.pend = null; V.view.cx = V.drag.cx - (x - V.drag.x) / V.view.z; V.view.cy = V.drag.cy - (y - V.drag.y) / V.view.z; render(); }
+    if (V.drag.moved && !bv.fit) {       // a pan merges into the pending view, if there is one, else into the shown one
+      V.sw = null; bv.cx = V.drag.cx - (x - V.drag.x) / bv.z; bv.cy = V.drag.cy - (y - V.drag.y) / bv.z;
+      if (!V.req) render();
+    }
   });
   window.addEventListener('mouseup', e => {
     if (TK.drag) { const d = TK.drag; TK.drag = null; tkPick(d); return; }
     if (!V.drag) return;
     const d = V.drag; V.drag = null; st.classList.remove('drag');
-    if (d.moved && V.view && !V.view.fit) { V.view.anchor = anchorAt(curFrame(), V.view.cx, V.view.cy); render(); }
-    if (d.moved || !V.view || S.mode !== 'view') return;
-    if (V.view.fit) { const [x, y] = canvasPt({ target: cv, clientX: e.clientX, clientY: e.clientY }); zoomAt(1, x, y, true); }
-    else { V.view = fitView(cv, curFrame(), V.bmp); render(); }
+    const bv = baseView();
+    if (d.moved && bv && !bv.fit) { bv.anchor = anchorAt(viewFrame(), bv.cx, bv.cy); if (!V.req) render(); }
+    if (d.moved || !bv || S.mode !== 'view') return;
+    if (bv.fit) { const [x, y] = canvasPt({ target: cv, clientX: e.clientX, clientY: e.clientY }); zoomAt(1, x, y, true); }
+    else zoomFit();
   });
   cv.addEventListener('wheel', e => {
     e.preventDefault();
-    if (!V.view) return;
+    const bv = baseView();
+    if (!bv) return;
     const [x, y] = canvasPt(e);
-    zoomAt(Math.min(8, V.view.z * Math.pow(1.0015, -e.deltaY)), x, y, true);
+    zoomAt(Math.min(8, bv.z * Math.pow(1.0015, -e.deltaY)), x, y, true);
   }, { passive: false });
   setupStrip();
 }
@@ -3224,7 +3325,7 @@ function dfReadout(hv) {   // 'Defocus: σ 1.42 px · 19 mm' / 'Defocus: no evid
   return hv.sig === null ? 'Defocus: no evidence' : `Defocus: σ ${(+hv.sig).toFixed(2)} px${dfTail(dfState(hv.sig))}`;
 }
 function dfHover(e) {                 // On image: the main canvas; the other modes hover in lvHover
-  const fr = curFrame(), cv = $('#vcanvas');
+  const fr = shownFrame(), cv = $('#vcanvas');
   if (!dfReadyOn(fr) || !V.view) { if (DF.hv) { DF.hv = null; render(); } return; }
   const r = cv.getBoundingClientRect(), dp = window.devicePixelRatio || 1;
   const p = imagePt(fr, V.view, cv, (e.clientX - r.left) * dp, (e.clientY - r.top) * dp, false);
@@ -3289,7 +3390,7 @@ function taRefresh(burst) {
   for (const f of S.frames.values()) if (String(f.burst) === String(burst)) ch.add(f.file);
   projectAll();
   const prevSel = viewRefresh();
-  if (S.mode === 'view') { const c = curFrame(); subjFetch(c); if (subjPending(c) && !V.pend) V.pend = c.file; }   // the cleared subject reloads and re-centres the held view
+  if (S.mode === 'view') { const c = curFrame(); subjFetch(c); if (subjPending(c) && !V.sw) V.sw = c.file; }   // the cleared subject reloads and re-centres the held view
   patchGrid(ch); viewSettle(prevSel); render();
   if (S.mode === 'view') stripRender(true);   // strip items are built once: refill them with the new bands and P(sharp)
 }
@@ -3313,7 +3414,7 @@ async function tkClear() {
   if (!TK.sel && !TK.busy && fr0 && taBurst(fr0.burst)) await tkUndo();
   TK.tok++; TK.sel = false; TK.drag = null; TK.cands = null; TK.res = null; TK.map.clear(); TK.busy = false; TK.err = '';
   if (V.ft === 'trk') V.ft = '';   // the track is gone: follow the rating mode's target again
-  followTarget(curFrame()); render(); afPanel(curFrame());
+  refollow(true); render(); afPanel(vFrame());
 }
 function tkUpdate(fr) {
   // in seed selection, fetch the candidates of the frame shown (again after a frame change)
@@ -3326,7 +3427,7 @@ function tkUpdate(fr) {
       TK.cands = []; TK.candErr = m; TK.mask = false; render(); });
 }
 function tkPick(d) {
-  const fr = curFrame();
+  const fr = shownFrame();       // the frame the box was drawn on
   if (!fr || !d.a || !d.b) return;
   if (d.moved) {
     const box = [Math.min(d.a[0], d.b[0]), Math.min(d.a[1], d.b[1]), Math.max(d.a[0], d.b[0]), Math.max(d.a[1], d.b[1])];
@@ -3356,7 +3457,7 @@ async function tkRun(fr, box) {
     TK.phase = 'track'; tkInd();
     if (s1 === 200 && a && a.seed && a.seed.box) {
       mine = asPartial(burst, a, a.pick); mine.auto = false;
-      TA.dir = dir; TA.b[String(burst)] = mine; taRefresh(burst); render(); afPanel(curFrame());
+      TA.dir = dir; TA.b[String(burst)] = mine; taRefresh(burst); render(); afPanel(vFrame());
     }
   } catch (e) { /* the burst track still runs */ }
   try { [st, j] = await postJSON('/api/track', Object.assign({ p: dir + '/' + fr.file, box: TK.box }, TK.kind ? { tracker: TK.kind } : {})); }
@@ -3373,7 +3474,7 @@ async function tkRun(fr, box) {
   if (j.applied) { TA.dir = dir; TA.b[String(j.applied.burst)] = j.applied; taRefresh(j.applied.burst); }
   const ms = j.ms || {};
   toast(`Tracked ${(j.frames || []).length} frames (${TK_NAME[j.tracker] || j.tracker}) in ${(((ms.track || 0) + (ms.measure || 0)) / 1000).toFixed(1)} s.${j.note ? ' ' + j.note + '.' : ''} The burst now shows this subject (Shift+T undoes).`);
-  followTarget(curFrame()); render(); afPanel(curFrame());
+  refollow(true); render(); afPanel(vFrame());
 }
 // ---------- Auto Seed: Subject mode selects a subject in every burst by itself ----------
 // In Subject mode every burst without a selection gets one: POST /api/autoseed picks the detected subject closest to
@@ -3494,7 +3595,7 @@ async function asOne(b, tok) {
   }
   taRefresh(b);
   const c = curFrame();
-  if (c && c.burst === b) { followTarget(c); render(); afPanel(c); }
+  if (c && c.burst === b) { refollow(true); render(); afPanel(vFrame()); }
 }
 function tkOf(fr) { return fr && TK.res && TK.dir === S.dir ? TK.map.get(fr.file) || null : null; }
 // the tracked box of a frame as drawn: the last track's own row, else the frame's entry of the applied selection
@@ -3561,7 +3662,7 @@ function tkInd() {
   D('fmap', !!fr && FM.on && !FM.err && !fmReady(fr), 'computing the focus map…', null, 3);
   D('defocus', dfWanted() && !!DF.key && !DF.d && !DF.err, 'computing the defocus map…', null, 3);
   D('subject', !!fr && subjPending(fr), 'loading the subject…', null, 4);
-  D('libview', lvShown() && !!LV.pend, 'loading the library view…', null, 4);
+  D('libview', lvShown() && !!LV.sw, 'loading the library view…', null, 4);
   D('lvmaps', lvShown() && !!LV.data?.urls && lvNeeded().some(k => (k === 'band' || k === 'tex2' || k === 'tex3') && LV.want[k] && !LV.bmp[k]), 'computing the band detail / texture map…', null, 4);
   D('bscale', S.mode === 'view' && BS.on && !BS.data && !!bsPath(), 'measuring the blur scale…', null, 4);
   D('exif', EX.pending.size > 0, 'reading settings…', null, 6);
@@ -3806,12 +3907,12 @@ function lvHeat(v, a = 1) {
   return `rgba(${c0.map((c, k) => Math.round(c + u * (c1[k] - c))).join(',')},${a})`;
 }
 function lvShown() { return LV.on && S.mode === 'view'; }
-function lvOnImage(fr) { return lvShown() && LV.mode === 'img' && LV.data?.region && LV.path === bsPath() && !!fr; }
+function lvOnImage(fr) { return lvShown() && LV.mode === 'img' && LV.data?.region && !!fr && LV.path === S.dir + '/' + fr.file && fr.file === curFrame()?.file; }   // only while the canvas shows the selected frame
 function lvDrop() { for (const b of Object.values(LV.bmp)) b?.close?.(); LV.bmp = {}; LV.want = {}; LV.dnWhy = ''; }
 // the denoised RAW panel under the crop (display only, field/denoise.py): RAW decode, side by side or full
 function lvDn(d) { return S.dn && LV.dec === 'raw' && LV.mode !== 'img' && !!d?.denoise; }
 function lvUpdate(force) {
-  if (!lvShown()) { clearTimeout(LV.t); LV.tok++; LV.pend = false; return lvRender(); }
+  if (!lvShown()) { clearTimeout(LV.t); LV.tok++; LV.sw = false; return lvRender(); }
   const p = bsPath(), blind = scoresOn() ? 0 : 1;
   if (!p) return;
   // the page asks for its mode; the server falls back to the next mode with something to show (fallback in the reply)
@@ -3822,13 +3923,13 @@ function lvUpdate(force) {
   clearTimeout(LV.t);
   const tok = ++LV.tok;
   lvMsg(LV.path && LV.path !== p ? 'loading…' : '');
-  LV.pend = true;
+  LV.sw = true;
   LV.t = setTimeout(async () => {
     let d;
     try { d = await getJSON(`/api/libview?p=${encodeURIComponent(p)}&blind=${blind}${ms}`); }
     catch (e) { d = { error: e.message }; }
     if (tok !== LV.tok) return;
-    LV.pend = false;
+    LV.sw = false;
     lvDrop();
     if (p !== LV.path || LV.ms !== ms) LV.off = -1;
     LV.data = d; LV.path = p; LV.ms = ms;
@@ -3908,11 +4009,10 @@ function lvMatch() {
   const fit = Math.min(cv.width / rw, cv.height / rh);
   let z = LV.geo.z, how = 'crop scale';
   if (z > fit) { z = fit; how = 'region fitted'; }
-  const dw = viewDims(fr, V.bmp)[0];
-  V.view = { z, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, fit: false, dw };
-  LV.matched = { how, z, cx: V.view.cx, cy: V.view.cy, rw, rh };   // read by the headless checks
-  render();
-  if (!V.full) loadFull(fr, V.tok);
+  const dw = Math.max(...viewDims(fr, V.bmp));
+  const nv = { z, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, fit: false, dw };
+  LV.matched = { how, z, cx: nv.cx, cy: nv.cy, rw, rh };   // read by the headless checks
+  setView(nv);                        // commits with the full-size image when the new scale needs it
   return true;
 }
 function lvSet(what) {
@@ -4532,7 +4632,7 @@ function lvLayout() {
   return !same;
 }
 function lvRelaid() {
-  if (V.view?.fit) V.view = fitView($('#vcanvas'), curFrame(), V.bmp);
+  refit();
   render();
   lvDraw();
 }
@@ -4794,7 +4894,7 @@ function setupLibView() {
 function toggleOv(k) {
   S.ov[k] = !S.ov[k]; store.set('ov', S.ov); afsApply(); refresh(); setRender(); tbSync();
   // the AF box switch changes the follow target: re-apply follow at once
-  if (k === 'box' && S.mode === 'view' && V.view && !V.view.fit) { V.view.anchor = null; followTarget(curFrame()); render(); }
+  if (k === 'box' && S.mode === 'view') refollow();
 }
 // the AF box style on the thumbnails (the canvases read S.afs when they draw) and the viewer's frame line
 function afsApply() {
@@ -4804,7 +4904,12 @@ function afsApply() {
   $('#viewer').classList.toggle('nohud', !S.ov.hud);
 }
 // viewer layout switches (settings, I): the AF panel and the filmstrip, kept in the browser
-function viewFit() { if (S.mode !== 'view') return; V.view = fitView($('#vcanvas'), curFrame(), V.bmp); render(); }
+function viewFit() {
+  const fr = shownFrame(); if (S.mode !== 'view' || !fr) return;
+  V.view = fitView($('#vcanvas'), fr, V.bmp);
+  if (V.req) V.req.view = fitView($('#vcanvas'), curFrame(), V.bmp);
+  render();
+}
 // the toolbar's on/off state follows the page state (called from the activity tick and after each switch)
 function tbSync() {
   const on = (id, v) => { const b = document.getElementById(id); if (b) b.classList.toggle('on', !!v); };
@@ -4823,7 +4928,7 @@ function tbSync() {
 }
 function relayoutViewer() {
   bsPlace();
-  if (S.mode === 'view') setTimeout(() => { if (V.view?.fit) V.view = fitView($('#vcanvas'), curFrame(), V.bmp); render(); drawStrip(); lvDraw(); });
+  if (S.mode === 'view') setTimeout(() => { refit(); render(); drawStrip(); lvDraw(); });
 }
 // narrow layout: under 900 px the AF panel is an overlay (INFO.ov, not remembered) and the remembered "AF panel" setting is left alone
 const INFO = { ov: false };
@@ -5128,7 +5233,7 @@ function toggleScores() {
 }
 function refresh() {
   const k = S.sel; renderGrid(); select(k, true);
-  if (S.mode === 'view') { render(); afPanel(curFrame()); drawStrip(); lvUpdate(); lvRender(); }
+  if (S.mode === 'view') { render(); afPanel(vFrame()); drawStrip(); lvUpdate(); lvRender(); }
 }
 function setupUI() {
   Object.assign(S.ov, store.get('ov', {}));
@@ -5202,7 +5307,7 @@ function setupUI() {
   grid.addEventListener('dblclick', e => { if (e.target.closest('.cell')) openViewer(); });
   $('#preview').addEventListener('click', openViewer);
   $('#infobtn').addEventListener('click', toggleInfo);
-  window.addEventListener('resize', () => { uiMenu(); drawPreview(); bsUpdate(); if (S.mode === 'view') { infoApply(); if (V.view?.fit) V.view = fitView($('#vcanvas'), curFrame(), V.bmp); render(); drawStrip(); lvDraw(); } });
+  window.addEventListener('resize', () => { uiMenu(); drawPreview(); bsUpdate(); if (S.mode === 'view') { infoApply(); refit(); render(); drawStrip(); lvDraw(); } });
   // keys change settings too (A, P, H, M, S, E, I, L): keep an open settings page in step
   window.addEventListener("keydown", e => { onKey(e); setRender(); tbSync(); });
   setupStage();
@@ -5249,8 +5354,8 @@ function onKey(e) {
       ArrowRight: next, ' ': next, ArrowDown: next, ArrowLeft: prev, Backspace: prev, ArrowUp: prev,
       Escape: () => isNarrow() && INFO.ov ? toggleInfo() : TK.sel ? tkCancel() : closeViewer(), Enter: closeViewer,
       i: toggleInfo,
-      f: () => { const fr = curFrame(), c = zoomTarget(fr); if (c) { zoomCenter(1, c); V.pend = subjPending(fr) ? fr.file : null; } else { const e = ftEff(fr); toast(e.hold ? `Follow ${FT_NAME[e.t]}: ${e.note}; nothing to zoom onto yet.` : 'No target on this frame to zoom onto.'); } },
-      z: () => { if (V.view?.fit) { const fr = curFrame(), c = zoomTarget(fr); if (c) { zoomCenter(1, c); V.pend = subjPending(fr) ? fr.file : null; } else zoomAt(1, cv.width / 2, cv.height / 2); } else { V.view = fitView(cv, curFrame(), V.bmp); render(); } },
+      f: () => { const fr = curFrame(), c = zoomTarget(fr); if (c) { zoomCenter(1, c); V.sw = subjPending(fr) ? fr.file : null; } else { const e = ftEff(fr); toast(e.hold ? `Follow ${FT_NAME[e.t]}: ${e.note}; nothing to zoom onto yet.` : 'No target on this frame to zoom onto.'); } },
+      z: () => { if (baseView()?.fit) { const fr = curFrame(), c = zoomTarget(fr); if (c) { zoomCenter(1, c); V.sw = subjPending(fr) ? fr.file : null; } else zoomAt(1, cv.width / 2, cv.height / 2); } else zoomFit(); },
       x: () => zoomAt(2, cv.width / 2, cv.height / 2),
       '0': viewFit,
       l: () => ftCycle(1), L: () => ftCycle(-1),
