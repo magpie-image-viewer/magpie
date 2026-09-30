@@ -50,7 +50,7 @@ frames instead of 0.41 (+0.35 [+0.19, +0.52]); docs/viewer/FOCUS-MODEL.md, "Merg
 """
 import math
 
-MODEL_V = 'merged3'   # merged3: measured-noise term Ln in place of log2(ISO / 1600), no ISO floor; merged2: the noise gate and BANDS
+MODEL_V = 'merged4'   # merged4: no-edge frames get no p (No-Edge Rule); merged3: measured-noise term Ln in place of log2(ISO / 1600), no ISO floor; merged2: the noise gate and BANDS
 BANDS = (0.90, 0.70, 0.40)      # sharp, likely, unsure
 
 JPEG = ('fa_p', 'es', 'fa_tile75', 'fa_hf', 'fa_ob')
@@ -103,6 +103,17 @@ def _z(v, med, mu, sd):
     x = _num(v)
     x = med if x is None else x
     return min(6.0, max(-6.0, (x - mu) / sd))
+
+
+NOEDGE_WHY = 'no measurable edge tile in the box'     # why a no-edge frame has no p
+
+
+def no_edge(features):
+    """True when the box has no measurable edge tile (No-Edge Rule): fa_tile75, the steepness of its sharpest
+    tiles, is missing. The median that _z() would put in its place is the typical frame's, so such a frame scored
+    near 0.45 and passed for unsure; it gets no p and the noedge band instead. Only this case: another missing
+    feature (the RAW pair, fa_hf, fa_ob) keeps the median or the J5 fallback"""
+    return _num(features.get('fa_tile75')) is None
 
 
 def noise_term(features):

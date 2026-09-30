@@ -160,6 +160,8 @@ def box_band(r):
     applies to a passing merged band as to the library's"""
     p, b = lib_band(r)
     mp = _f(r.get('mg_p'))
+    if not math.isfinite(_f(r.get('fa_tile75'))) and b not in ('noedge', 'nodata'):
+        return math.nan, 'noedge'       # texture fallback without an edge tile: no p (merged.no_edge)
     if not math.isfinite(mp) or b in ('noedge', 'nodata'):
         return p, b
     from field import merged

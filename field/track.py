@@ -1463,6 +1463,8 @@ def measure(path, jpg, row, box, floor=None):
                raw_why=r.get('raw_why'), fa_sn=num(r.get('fa_sn')), lum_r2post=num(r.get('lum_r2post')), lum_z2_log10=num(r.get('lum_z2_log10')))
     if num(lp) is None:
         out.update(p=None, band='nodata', model=None)
+    elif merged.no_edge(feats):             # no edge tile: no p, the noedge band (No-Edge Rule)
+        out.update(p=None, band='noedge', model=None, why=merged.NOEDGE_WHY)
     else:
         ex = merged.explain(feats)
         out.update(p=ex['p'], band=merged.band(ex['p']), model=ex['model'])
@@ -1495,7 +1497,7 @@ def measure_zone(path, jpg, row, zone, floor=None):
     out.update(fa_sm_fa_p=m['lib_p'], fa_sm_es=m['es'], fa_sm_raw_gate=m['raw_gate'], fa_sm_lum_r2post=m['lum_r2post'],
                fa_sm_lum_z2_log10=m['lum_z2_log10'], fa_sm_ms=m['ms'])
     if m['p'] is None:
-        out['fa_sm_mg_why'] = 'the zone has no library features'
+        out['fa_sm_mg_why'] = m.get('why') or 'the zone has no library features'
         return out
     out.update(fa_sm_mg_p=m['p'], fa_sm_mg_model=m['model'])
     if m['model'] == 'J5':

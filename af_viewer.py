@@ -3345,7 +3345,7 @@ class H(BaseHTTPRequestHandler):
             got, _ = RAWFEAT.get(s, make)
             rawf, why = (None, got['error']) if 'error' in got else (got, None)
         m = libview.merged_view(fr, row, rawf, why)
-        return (libview.clean(m), None) if m else (None, 'the frame has no library p (no AF-box features)')
+        return (libview.clean(m), None) if m else (None, 'the frame has no library p or no measurable edge tile in its AF box')
 
     def get_scale(self, path, q):
         """GET /api/scale?p=FILE&s=SIZE&blind=0|1: the blur-scale panel for a frame;
