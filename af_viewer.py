@@ -3191,8 +3191,8 @@ class H(BaseHTTPRequestHandler):
         dec=raw (either path): measure the RAW's grey crop instead of the embedded JPEG's (field/rawcrop.py);
         when the RAW cannot be decoded (not a CR3, no rawpy) the reply says so instead of falling back to the JPEG.
         Every reply with a view (scores shown) carries merged: the headline score, the merged model's P(sharp) of
-        the frame's AF box (JPEG and RAW features, field/merged.py; the JPEG-only J5 below ISO 1600 or without a
-        RAW, with merged.why), the same in both decodes; merged_why says why it is None. score stays the
+        the frame's AF box (JPEG and RAW features, field/merged.py; the JPEG-only J5 when the noise gate is off or
+        without a RAW, with merged.why), the same in both decodes; merged_why says why it is None. score stays the
         library's own p on the decode shown.
         GET /api/libview/img?p=FILE&l=LAYER&k=KEY[&mode=subject|afsub&src=SOURCE][&dec=raw]: one layer as PNG of
         exactly that mode (the reply's URLs name the mode shown) (field/libview.py). With dec=raw, l=denoise is the
