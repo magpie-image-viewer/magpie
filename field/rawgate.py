@@ -493,6 +493,9 @@ def score_frames(df):
             why = 'the row was analysed before the RAW step (clear the cache to analyse the folder again)'
         if rawf:
             feats.update({k: rawf[k] for k in merged.RAW})
+        if merged.no_edge(feats):
+            WHY[i] = merged.NOEDGE_WHY
+            continue
         m = merged.explain(feats)
         P[i], MOD[i] = m['p'], m['model']
         if m['model'] == 'J5':

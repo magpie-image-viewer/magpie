@@ -519,13 +519,13 @@ def merged_view(fr, row, rawf, why_raw=None):
     library's box-only p of a cpp row, cppmodel.lib_band, so the detector's subject stage does not move it; the
     scored fa_p for other backends); rawf: raw_features() or None, with why_raw saying why not.
     -> dict(model 'main' / 'J5', p, logit, bias, terms, noise (the noise term of the main model), iso, fa_sn, why (J5 only), raw (the RAW features and their
-    timings, or None), version); None when the frame has no single AF box or no library p"""
+    timings, or None), version); None when the frame has no single AF box, no library p or no measurable edge tile (merged.no_edge)"""
     if not fr or fr.get('af_mode') != 'single':
         return None
     feats = {k: row.get(k, fr.get(k)) for k in merged.JPEG + merged.NOISE}
     feats['es'] = fr.get('es')
     feats['fa_p'] = cppmodel.lib_band(row)[0] if cppmodel.has_features(row) else fr.get('fa_p')
-    if _f(feats['fa_p']) is None:
+    if _f(feats['fa_p']) is None or merged.no_edge(feats):
         return None
     if rawf:
         feats.update({k: rawf.get(k) for k in merged.RAW})

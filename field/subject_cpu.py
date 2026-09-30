@@ -15,7 +15,7 @@ Masks travel between the analysis and the viewer as short strings (pack_mask / u
 full-res bounding box and a grid of at most MASK_CELLS cells on its long side, so the library view can
 redo the Subject-mode run on exactly the mask the features came from.
 """
-import base64, ctypes, math, os, zlib
+import base64, ctypes, math, os, warnings, zlib
 
 import numpy as np
 
@@ -23,7 +23,7 @@ LONG_MIN = 512          # the search region is decoded at the largest DCT scale 
 MASK_CELLS = 256        # packed masks: at most this many cells on the long side ...
 MASK_CELL_MIN = 2       # ... each at least this many full-res px
 SM_MARGIN = 40          # grey crop for the mask features: the mask's box + this (band 8 + margin 32), clipped to the image
-SM_V = 'm5'             # bump when the Subject-mode features (packing, crop, library zone / coverage / rejection) change; m4: no 2048 px cap on the crop (the whole subject is measured); m5: Subject Fusion, the Fusion Score on the zone is the Subject-mode headline
+SM_V = 'm6'             # bump when the Subject-mode features (packing, crop, library zone / coverage / rejection) change; m4: no 2048 px cap on the crop (the whole subject is measured); m5: Subject Fusion, the Fusion Score on the zone is the Subject-mode headline; m6: Anchor Zone, the zone of a frame with an anchor box is the sharpest one that overlaps it
 # occluder tile rejection (SHARP_MASK_REJECT) in the Subject mode: experimental and off by default; the viewer
 # sets it from its config (occluder_reject). Off: *_all / *_best are the features of every qualifying tile
 # (they equal *_raw), sm_tiles_rej 0 and sm_rej ''. The Subject-mode version (sm_version) carries it, so rows
@@ -68,6 +68,8 @@ class MaskTile(ctypes.Structure):
 
 
 MASK_REJECT, MASK_KEEP_ALL = 1, 2       # sharp_measure_mask_ex_u8 flags
+SM_ZONE = 3             # the zone is a SM_ZONE x SM_ZONE block of tiles (the library's mask_zone); anchor_zone mirrors it
+TILE_STEP = 160         # the tile lattice step of one grid, px (the library's mask tile)
 TILES_CAP = 4096        # minimum size of the tile array; mask_features sizes it to the crop (16 grids of 160 px tiles)
 
 
@@ -333,7 +335,63 @@ def sm_version():
     return SM_V if REJECT else SM_V + 'n'
 
 
-def mask_features(gray, R0, mask_full, iso, debug=False, reject=None, keep_all=False):
+def anchor_zone(tiles, anchor, R0=(0, 0), z=SM_ZONE):
+    """Anchor Zone: the sharpest z x z block of tiles whose rectangle overlaps the anchor box, else the library's
+    sharpest block of all (the same search as src/sharp.cpp, which returns only that one). tiles: [(grid, (x0, y0, x1,
+    y1) crop px, es_c, rejected), ...] (mask_features' tile list); anchor: (x0, y0, x1, y1) in full-res px or
+    None; R0: the crop's top-left in full-res px. A block needs at least half of its tiles with a finite es_c and
+    none rejected; its rectangle is the union of its tiles. Per grid the best block counts by the median es_c,
+    and the best grid wins, as in the library. -> (zone 'x0,y0,x1,y1' full-res px or '', anchored: True when an
+    overlapping block was found and used); anchor None gives the library's zone (anchored False)"""
+    by = {}
+    for g, b, es, rj in tiles:
+        by.setdefault(g, []).append((b, es, rj))
+    best = {True: (-math.inf, None), False: (-math.inf, None)}    # anchored candidates, all candidates
+    for g in sorted(by):
+        t = by[g]
+        B = np.array([v[0] for v in t], np.int64)
+        ix = np.rint((B[:, 0] - B[:, 0].min()) / TILE_STEP).astype(int)
+        iy = np.rint((B[:, 1] - B[:, 1].min()) / TILE_STEP).astype(int)
+        nx, ny = int(ix.max()) + 1, int(iy.max()) + 1
+        zx, zy = min(z, nx), min(z, ny)
+        need = (zx * zy + 1) // 2
+        keep = np.array([not v[2] for v in t], bool)
+        es = np.full((ny, nx), np.nan, np.float32)
+        ok = np.isfinite(np.array([v[1] for v in t], np.float32)) & keep
+        es[iy[ok], ix[ok]] = np.array([v[1] for v in t], np.float32)[ok]
+        big = np.iinfo(np.int64).max
+        rect = np.zeros((4, ny, nx), np.int64)
+        rect[:2], rect[2:] = big, -big                  # tiles that are absent or rejected do not extend the block
+        for c in range(4):
+            rect[c][iy[keep], ix[keep]] = B[keep, c]
+        sw = np.lib.stride_tricks.sliding_window_view
+        W = sw(es, (zy, zx)).reshape(ny - zy + 1, nx - zx + 1, -1)
+        cnt = np.isfinite(W).sum(-1)
+        with warnings.catch_warnings(), np.errstate(all='ignore'):      # blocks without a finite tile warn
+            warnings.simplefilter('ignore', RuntimeWarning)
+            med = np.where(cnt >= need, np.nanmedian(W, axis=-1), -np.inf)
+        r = np.stack([sw(rect[c], (zy, zx)).reshape(ny - zy + 1, nx - zx + 1, -1).min(-1) if c < 2 else
+                      sw(rect[c], (zy, zx)).reshape(ny - zy + 1, nx - zx + 1, -1).max(-1) for c in range(4)])
+        for key, sel in ((False, np.ones_like(med, bool)),
+                         (True, None if anchor is None else
+                          (np.minimum(r[2] + R0[0], anchor[2]) > np.maximum(r[0] + R0[0], anchor[0])) &
+                          (np.minimum(r[3] + R0[1], anchor[3]) > np.maximum(r[1] + R0[1], anchor[1])))):
+            if sel is None:
+                continue
+            m = np.where(sel, med, -np.inf)
+            j = int(np.argmax(m))
+            v = float(m.flat[j])
+            if v > best[key][0]:
+                yy, xx = divmod(j, m.shape[1])
+                best[key] = (v, (int(r[0][yy, xx]), int(r[1][yy, xx]), int(r[2][yy, xx]), int(r[3][yy, xx])))
+    for key in (True, False):
+        if best[key][1] is not None:
+            zr = best[key][1]
+            return '%d,%d,%d,%d' % (zr[0] + R0[0], zr[1] + R0[1], zr[2] + R0[0], zr[3] + R0[1]), key and anchor is not None
+    return '', False
+
+
+def mask_features(gray, R0, mask_full, iso, debug=False, reject=None, keep_all=False, anchor=None):
     """Subject-mode features (sharp_measure_mask_ex_u8) of the subject mask_full ((x0, y0, x1, y1, full-res
     bool array), as unpack_mask returns) on the grey full-res crop gray whose top-left is R0 (x, y) in
     full-res px -> dict of SM_KEYS: sm_es_c50_best, sm_es_n50_best, sm_ob_q25_best (the sharpest zone),
@@ -342,7 +400,9 @@ def mask_features(gray, R0, mask_full, iso, debug=False, reject=None, keep_all=F
     occluder rejection), sm_tiles_meas, sm_tiles_rej (qualifying tiles over the 16 grids, and how many were
     rejected). reject: occluder rejection (SHARP_MASK_REJECT; *_all / *_best after it; False = the features of
     sharp_measure_mask_u8); None: the module setting REJECT. keep_all: when rejection drops every tile, keep them all (SHARP_MASK_KEEP_ALL)
-    instead of NaN features. NaN features (tiles 0) when the mask is empty or too small. debug: returns
+    instead of NaN features. anchor: (x0, y0, x1, y1) full-res px or None; Anchor Zone: sm_zone (and
+    sm_zone_anchored, True when it overlaps the anchor) comes from anchor_zone; the *_best features stay the library's
+    (its sharpest zone). NaN features (tiles 0) when the mask is empty or too small. debug: returns
     (dict, dbg) with dbg the library's debug buffers (field/cppbox.debug_dict; None on an error), coordinates
     in crop px, plus dbg['mask_tiles']: every tile that met the coverage as dict(grid, box (full-res image
     px), es_c, es_n, occ_frac, rejected)."""
@@ -400,4 +460,8 @@ def mask_features(gray, R0, mask_full, iso, debug=False, reject=None, keep_all=F
         z = tuple(f.zone)
         if z[0] >= 0:
             out['sm_zone'] = '%d,%d,%d,%d' % (z[0] + R0[0], z[1] + R0[1], z[2] + R0[0], z[3] + R0[1])
+        if anchor is not None and z[0] >= 0 and not keep_all:
+            tl = tiles[:min(int(fx.n_tiles), cap)]
+            out['sm_zone'], out['sm_zone_anchored'] = anchor_zone(
+                [(int(t.grid), tuple(int(v) for v in t.box), float(t.es_c), bool(t.rejected)) for t in tl], anchor, R0)
     return (out, dbg) if debug else out

@@ -2366,7 +2366,21 @@ def selected_frame(p, auto=True):
     return (ent, ov) if ent and ent[5] is not None else (None, None)
 
 
-def track_subject(jpg, W, H, box, iso, cls=None):
+def anchor_of(fr, box):
+    """the anchor of a tracked frame for Mask Check and Anchor Zone -> (anchor box, single): the frame's single AF
+    box (af_boxes without a second box) when its centre lies inside the tracked box, so that the anchor is where
+    the camera aimed (the eye or head of a box_kind head / eye frame); else the tracked box. single: True when the
+    frame has exactly one AF box, False for several or none (Mask Check then does not run: nothing to aim at)"""
+    parts = [p for p in str(fr.get('af_boxes') or '').split(';') if p.strip()]
+    af = parse_box(parts[0]) if len(parts) == 1 else None
+    if af is not None:
+        cx, cy = (af[0] + af[2]) / 2, (af[1] + af[3]) / 2
+        if box[0] <= cx <= box[2] and box[1] <= cy <= box[3]:
+            return tuple(af), True
+    return tuple(box), af is not None
+
+
+def track_subject(jpg, W, H, box, iso, cls=None, anchor=None):
     """the subject inside a tracked box, measured as the Subject mode does: the network's mask on a tight crop
     around box (subject.segment_box), the Subject-mode features on it (frame.subject_sources) and their
     Subject Score (cppmodel.classify_subject) -> dict(src, p, band, mask, sbox, conf). src: 'mask' (a mask was
@@ -2374,17 +2388,23 @@ def track_subject(jpg, W, H, box, iso, cls=None):
     mask, so the ellipse inscribed in the box (subject.box_ellipse) stands in for the mask and gave a band),
     'box' (the ellipse gave no band either, or the mask's band is not a Subject band: the frame keeps the box
     measurement, p and band None). A detector mask is kept whenever one exists. cls: the selected subject's COCO
-    class (None: unknown), passed to subject.segment_box; the reply carries the class of the detection used"""
+    class (None: unknown), passed to subject.segment_box; the reply carries the class of the detection used.
+    anchor: (anchor box, single) of anchor_of, or None; Mask Check: a detector mask that does not cover the anchor
+    (subject.mask_covers) is dropped and the Box Ellipse stands in for it, but only when single is True; Anchor Zone:
+    with single True the zone (the reply's zone) is the sharpest one that overlaps the anchor box
+    (subject_cpu.anchor_zone), else the sharpest of all"""
     seg = None
     if subject.available():
         with SEG_LOCK:
             seg = subject.segment_box(jpg, box, W, H, cls)
+    if seg is not None and anchor is not None and anchor[1] and not subject.mask_covers(seg, anchor[0]):
+        seg = None
     src = 'mask'
     if seg is None or seg.get('mask') is None:
         seg, src = subject.box_ellipse(box, W, H), 'ellipse'
         if seg is None:
             return dict(src='box')
-    cols = frame.subject_sources(jpg, box, seg, W, H, iso)
+    cols = frame.subject_sources(jpg, box, seg, W, H, iso, anchor=anchor[0] if anchor and anchor[1] else None)
     p, band = cppmodel.classify_subject(cols, 'yolo')
     keep = dict(mask=cols['masks']['yolo'], sbox=list(seg['box']), conf=seg['conf'], cls=seg.get('cls'),
                 zone=cols.get('fa_sm_zone') or '')
@@ -2425,7 +2445,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
             m = track.measure(paths[i], jpg, fr, box_i, fr.get('floor'))
             if nn and 'error' not in m:
                 try:
-                    m['subj'] = track_subject(jpg, W, H, box_i, float(fr.get('iso') or math.nan), scls)
+                    m['subj'] = track_subject(jpg, W, H, box_i, float(fr.get('iso') or math.nan), scls, anchor_of(fr, box_i))
                 except Exception as e:      # the box measurement still stands
                     m['subj'] = dict(src='box', why=f'{type(e).__name__}: {e}')
                 sj = m['subj']
@@ -3327,7 +3347,7 @@ class H(BaseHTTPRequestHandler):
             got, _ = RAWFEAT.get(s, make)
             rawf, why = (None, got['error']) if 'error' in got else (got, None)
         m = libview.merged_view(fr, row, rawf, why)
-        return (libview.clean(m), None) if m else (None, 'the frame has no library p (no AF-box features)')
+        return (libview.clean(m), None) if m else (None, 'the frame has no library p or no measurable edge tile in its AF box')
 
     def get_scale(self, path, q):
         """GET /api/scale?p=FILE&s=SIZE&blind=0|1: the blur-scale panel for a frame;
