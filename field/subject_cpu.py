@@ -23,7 +23,7 @@ LONG_MIN = 512          # the search region is decoded at the largest DCT scale 
 MASK_CELLS = 256        # packed masks: at most this many cells on the long side ...
 MASK_CELL_MIN = 2       # ... each at least this many full-res px
 SM_MARGIN = 40          # grey crop for the mask features: the mask's box + this (band 8 + margin 32), clipped to the image
-SM_V = 'm4'             # bump when the Subject-mode features (packing, crop, library zone / coverage / rejection) change; m4: no 2048 px cap on the crop (the whole subject is measured)
+SM_V = 'm5'             # bump when the Subject-mode features (packing, crop, library zone / coverage / rejection) change; m4: no 2048 px cap on the crop (the whole subject is measured); m5: Subject Fusion, the Fusion Score on the zone is the Subject-mode headline
 # occluder tile rejection (SHARP_MASK_REJECT) in the Subject mode: experimental and off by default; the viewer
 # sets it from its config (occluder_reject). Off: *_all / *_best are the features of every qualifying tile
 # (they equal *_raw), sm_tiles_rej 0 and sm_rej ''. The Subject-mode version (sm_version) carries it, so rows

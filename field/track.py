@@ -1468,3 +1468,37 @@ def measure(path, jpg, row, box, floor=None):
         out.update(p=ex['p'], band=merged.band(ex['p']), model=ex['model'])
     out['ms'] = dict(decode=1e3 * (t1 - t0), measure=1e3 * (t2 - t1), raw=1e3 * (t3 - t2))
     return out
+
+
+def measure_zone(path, jpg, row, zone, floor=None):
+    """the Fusion Score of the Subject-mode zone (Subject Fusion): measure() on the zone rectangle in place of the
+    AF box, with the same inputs, the same noise gate (the JPEG noise sigma of the zone decides whether its RAW
+    features are taken) and the same J5 fallback. zone: the Subject-mode zone 'x0,y0,x1,y1' in full-image px
+    (subject_cpu sm_zone; '' or None: no zone); floor, row as in measure(). The RAW window of the zone is decoded
+    on its own (the box measurement of the tracked box does not share it). Display only: nothing is stored here.
+    -> dict of the fa_sm_ columns: fa_sm_zone, fa_sm_mg_p (None: no Fusion inputs), fa_sm_mg_model ('main' or 'J5'),
+    fa_sm_mg_why (why J5, or why there is no p), fa_sm_fa_p, fa_sm_es, fa_sm_raw_gate, fa_sm_lum_r2post,
+    fa_sm_lum_z2_log10, fa_sm_ms"""
+    from field import merged
+    out = dict(fa_sm_zone=zone or '', fa_sm_mg_p=None, fa_sm_mg_model=None, fa_sm_mg_why='')
+    try:
+        z = [float(v) for v in str(zone).split(',')]
+        if len(z) != 4:
+            raise ValueError
+    except ValueError:
+        out['fa_sm_mg_why'] = 'the subject has no measurable zone'
+        return out
+    m = measure(path, jpg, row, z, floor)
+    if 'error' in m:
+        out['fa_sm_mg_why'] = 'the zone is under 32 px a side'
+        return out
+    out.update(fa_sm_fa_p=m['lib_p'], fa_sm_es=m['es'], fa_sm_raw_gate=m['raw_gate'], fa_sm_lum_r2post=m['lum_r2post'],
+               fa_sm_lum_z2_log10=m['lum_z2_log10'], fa_sm_ms=m['ms'])
+    if m['p'] is None:
+        out['fa_sm_mg_why'] = 'the zone has no library features'
+        return out
+    out.update(fa_sm_mg_p=m['p'], fa_sm_mg_model=m['model'])
+    if m['model'] == 'J5':
+        rawf = m['lum_r2post'] is not None or m['lum_z2_log10'] is not None
+        out['fa_sm_mg_why'] = merged.why_j5(row.get('iso'), rawf, m['raw_why'])
+    return out

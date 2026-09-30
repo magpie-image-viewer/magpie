@@ -49,8 +49,9 @@ Every algorithm has a two-word name. New algorithms are marked *(proposed)* unti
 | Defocus Cue *(proposed)* | `field/subject_cpu.py` (`DEFOCUS_CUE`, `cue_live`), `field/defocus.py` (`region_map`, `make_cue`), library `sharp_subject_dfx_rgb` and `sharp_defocus_cue` | Adds the Defocus Map of the region decode to the Region Crawler's crawls (Crawl Tracker only): a histogram term on the log blur sigma per cell, and pairwise weights that drop where the blur changes. Off by default (`MAGPIE_DEFOCUS_CUE=1`); it pulls a crawl to the in-focus plane rather than to the subject. | The Crawl Tracker's crawls. |
 | Occluder Rejection | library `sharp_measure_mask_ex_u8` with `SHARP_MASK_REJECT`; `subject_cpu.REJECT` | Drops the subject tiles that a foreign object in focus (twig, leaf, grass blade, wire) crosses, by following sharp edges that continue from outside the mask into it. | The Subject-mode features (`*sm_*_all`, `sm_tiles_rej`, `sm_rej`); the "Rejected tiles" hatching. |
 | Subject Tiles | Subject-mode features: `subject_cpu.mask_features`, library `sharp_measure_mask_ex_u8`; `cppmodel.SUBJECT_VARIANT` | Measures sharpness inside the subject's mask wherever the AF box is, on the mask's whole bounding box plus a margin, clipped to the image (no size cap since `SM_V` `m4`; earlier the crop was cut to 2048 px around the mask's centroid): by default over the sharpest 3 × 3-tile zone (`*_best`, `sm_zone`); every qualifying tile after Occluder Rejection (`*_all`) is kept as an option (set `cppmodel.SUBJECT_VARIANT = 'all'`). The mask is the detector's, or Box Ellipse when the detector gives none. | Subject Score. |
+| Subject Fusion *(proposed)* | `field/track.py` `measure_zone`, `af_viewer.py` `track_burst` / `tracked_overlay`; columns `fa_sm_*` in the overlay's `fusion` dict; `SM_V` `m5` | Scores the sharpest 3 × 3-tile zone of Subject Tiles (`sm_zone`) with the Fusion Score, the same model and coefficients as the AF box (`merged.MODEL_V` `merged2`), fitted on AF-box frames and not refitted on the zone. The zone is measured like the AF box: J5 JPEG features, `es`, RAW Detail (a second RAW decode on the zone), the Noise Gate with the zone's JPEG noise, and the J5 fallback. Where the zone has no Fusion inputs (no zone, too small, no features) the Subject Score stands and the row says so (`how_p`). | The Subject-mode headline P(sharp), band (merged bands 0.90 / 0.70 / 0.40) and burst ranking; the Subject Score stays beside it as *secondary*. |
 | Box Ellipse | `field/subject.py` `box_ellipse`, used by `af_viewer.py` `track_subject` | Stands in for the subject mask when a tracked box has no detector mask (no detection at the detector's confidence floor, which a noisy or soft frame at high ISO often misses, or a detection without a mask): the ellipse inscribed in the tracked box goes through the same Subject Tiles path. A detector mask is kept whenever one exists. The source is recorded as `ellipse` (`tracked.json`, the Library View note, the page's Selected subject line). A box whose ellipse gives no band (`noedge`) keeps the box measurement. | Subject Tiles, for tracked frames without a detector mask. |
-| Subject Score | `cppmodel.classify_subject`, `SUBJECT_COEF` | Logistic P(sharp) and band of the whole subject from the Subject-mode features of the sharpest zone (`SUBJECT_VARIANT` `best`; coefficients refitted on the rated frames plus 7 high-ISO stacks, `SUBJECT_COEF`). The band `noedge` is unchanged: no tile of the zone qualified. | The Subject-mode band (`sub.yolo`) of the selected subject; the Tracked Bands. |
+| Subject Score | `cppmodel.classify_subject`, `SUBJECT_COEF` | Logistic P(sharp) and band of the whole subject from the Subject-mode features of the sharpest zone (`SUBJECT_VARIANT` `best`; coefficients refitted on the rated frames plus 7 high-ISO stacks, `SUBJECT_COEF`). The band `noedge` is unchanged: no tile of the zone qualified. | The Subject-mode band (`sub.yolo`) of the selected subject when Subject Fusion gives none; the secondary row of the Burst track panel. |
 | Mode Combiner | `cppmodel.combine`, bands `mix.<source>` | The former AF+Subject mode: one band from the AF-box and Subject bands. The page no longer offers it; the server still computes and stores it. | The `mix.*` band columns of the ratings file only. |
 
 ### Bursts
@@ -169,7 +170,10 @@ flowchart LR
   BE -->|no detector mask| SZ
   OR --> SZ["Subject Tiles"]
   SZ --> SS["Subject Score"]
-  SS --> SB(["Subject band"])
+  SZ --> SF["Subject Fusion"]
+  FS["Fusion Score"] --> SF
+  SF --> SB(["Subject band"])
+  SS -.->|fallback, secondary| SB
   SD --> SV["Subject Veto"]
   SV --> AB(["AF-box band"])
 
@@ -239,7 +243,8 @@ flowchart LR
 | Occluder Rejection | Setting *Occluder Rejection · tiles* (experimental, `occluder_reject`, default off). | Every qualifying tile of the subject counts (`SM_V` `m4n`). |
 | Subject Tiles | Used by the Subject rating mode (setting *Rating*, M). `cppmodel.SUBJECT_VARIANT` (code constant, `best`) picks the sharpest zone or all tiles (`all`). | – |
 | Box Ellipse | On for every tracked frame the detector gives no mask for (needs the Subject mode selection, T). No switch. | The frame keeps the box measurement (Detail Contrast). |
-| Subject Score | Setting *Rating* Subject (M). | AF box mode shows the AF-box band. |
+| Subject Score | Setting *Rating* Subject (M). | AF box mode shows the AF-box band. Secondary to Subject Fusion in Subject mode. |
+| Subject Fusion *(proposed)* | Setting *Rating* Subject (M), with a selected subject; on whenever the zone has Fusion inputs. No switch. | The Subject Score is the headline and the row says *none: reason*. AF-box mode is unchanged. |
 | Mode Combiner | Not offered in the page. | – |
 | Burst Grouping | Always on (gap 0.3 s). | – |
 | Burst Normalisation | Always on. | – |
