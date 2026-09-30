@@ -1870,6 +1870,13 @@ function gauge(fr, size = 76) {
     ` stroke-dasharray="${c * f} ${c}" transform="rotate(-90 ${size / 2} ${size / 2})"/>` +
     `<text x="50%" y="54%" text-anchor="middle" dominant-baseline="middle" fill="#fff" font-size="${size / 4.2}" font-weight="700">${fin(p) ? (p / 100).toFixed(2) : 'n/a'}</text></svg>`;
 }
+// the note beside p_sharp of a frame in a selected subject: which score the p is
+function trkNote(fr) {
+  const e = taShownOf(fr), j = e && e[8];
+  if (j && j.how_p === 'fusion') return ` <span class="note" title="${esc(lvSelTitle(j))}">Subject Fusion · zone · ${j.fusion.fa_sm_mg_model === 'main' ? 'JPEG + RAW' : 'JPEG only'}</span>`;
+  if (j && j.how_p === 'subject') return ` <span class="note" title="${esc(lvSelTitle(j))}">Subject Score${j.fusion && j.fusion.fa_sm_mg_why ? ' · no Fusion Score: ' + esc(j.fusion.fa_sm_mg_why) : ''}</span>`;
+  return ' <span class="note">tracked box</span>';
+}
 function scoreBlock(fr, big) {
   // a frame the analysis could not read: the reason (cr3compat.meta_row) as a note, the raw error only without one
   if (!fr || fr.error) return !fr?.error ? '' : fr.note
@@ -1883,7 +1890,7 @@ function scoreBlock(fr, big) {
   const how = ta ? `<span class="note" style="color:${TK_COL}" title="The selected subject replaces this burst's bands in every mode (Shift+T clears)">tracked · ${esc(TK_NAME[ta.tracker] || ta.tracker)}</span>`
     : `<span class="note" title="${U('Rating', 'Rating mode')} (M)">${esc(ratingName())}</span>`;
   let lines = [`<div><span class="chip" style="background:${VCOL[v]}">${esc(VNAME[v] || v)}</span> ${how}</div>`];
-  if (fin(fr.fa_p)) lines.push(`<div>p<sub>sharp</sub> <b>${fmt(fr.fa_p, 2)}</b>${ta ? ' <span class="note">tracked box</span>' : mergedTag(fr)}</div>`);
+  if (fin(fr.fa_p)) lines.push(`<div>p<sub>sharp</sub> <b>${fmt(fr.fa_p, 2)}</b>${ta ? trkNote(fr) : mergedTag(fr)}</div>`);
   if (fin(fr.rank) && fr.n_ranked >= 2) lines.push(`<div>${starOf(fr) || '#'} rank <b>${fr.rank}</b> of ${fr.n_ranked} in burst</div>`);
   if (big && fr.bands && fr.af_mode === 'single') {   // both modes' bands of the active source, and the box offset
     const bb = fr.bands['box.' + S.src], sb = fr.bands['sub.' + S.src];
@@ -3588,10 +3595,15 @@ function tkPanel(fr, sc) {
   const apRow = ap ? ['Selected subject', (ap.auto ? 'automatic (Auto Seed: the detected subject closest to the AF box) · ' : '') + `${esc(TK_NAME[ap.tracker] || ap.tracker)} track from ${esc(ap.seed_file || '?')}, ${esc(ap.time || '')}` +
     (sc && av ? ` · this frame ${esc(VSHORT[av[1]] || VNAME[av[1]] || av[1])}${fin(av[0]) ? ' ' + fmt(av[0], 3) : ''}${fin(av[2]) ? `, rank ${av[2]} of ${av[3]}` : ''} (AF box ${esc(VSHORT[av[6]] || av[6] || '–')})${av[8] && av[8].src === 'mask' ? ' · mask' : av[8] && av[8].src === 'ellipse' ? ' · Box Ellipse' : ' · box only'}` : '') + ' · Shift+T clears'] : null;
   const hint = ap ? U('subject selected', 'selected') : t ? 'tracked' : '';
-  if (!t) return ap ? sect('trk', 'Burst track', kv([apRow]), hint) : '';
   const n = v => fmt(v, 3);
+  const fusRows = [
+    sc && av && av[8] && av[8].how_p ? ['Subject Fusion', av[8].how_p === 'fusion' ? `${esc(VNAME[av[1]] || av[1])} · P(sharp) ${n(av[0])} on the zone (${esc(av[8].fusion.fa_sm_zone)}), ${av[8].fusion.fa_sm_mg_model === 'main' ? 'JPEG + RAW' : 'JPEG only' + (av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : '')} · Fusion Score as fitted on AF-box frames, not refitted on the zone` : `none${av[8].fusion && av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : ''}; the Subject Score is the headline`] : null,
+    sc && av && av[8] && fin(av[8].sp) ? ['Subject Score (secondary)', `${esc(VNAME[av[8].sband] || av[8].sband || '–')} · P(sharp) ${n(av[8].sp)}`] : null
+  ];
+  if (!t) return ap ? sect('trk', 'Burst track', kv([apRow, ...fusRows]), hint) : '';
   return sect('trk', 'Burst track', kv([
     apRow,
+    ...fusRows,
     ['Tracker', `${esc(TK_NAME[TK.res.tracker] || TK.res.tracker)} · ${esc(t.how)}${fin(t.nano) ? ` · NanoTrack ${fmt(t.nano, 2)}` : ''}${fin(t.ncc) ? ` · NCC ${fmt(t.ncc, 2)}` : ''}${fin(t.conf) ? ` · detector ${fmt(t.conf, 2)}` : ''} · seed ${esc(TK.res.file)}`],
     [U('Subject box', 'Tracked box'), t.box ? t.box.map(v => Math.round(v)).join(', ') : `none: ${tkGone(t)}`],
     sc ? [U('Subject box band', 'Tracked box band'), t.band ? `${esc(VNAME[t.band] || t.band)} · P(sharp) ${n(t.p)}${t.model ? ` (${t.model === 'main' ? 'JPEG + RAW' : 'JPEG only'})` : ''}` : (t.error ? esc(t.error) : '–')] : null,
@@ -3987,7 +3999,7 @@ function lvRender() {
   $('#lvtools').innerHTML = lvTools().map(btn).join('');
   $('#libview .lvh').innerHTML =
     `<span class="lvi"><b>Library view · ${esc(lvModeName(d))}${LV.dec === 'raw' ? ' · RAW' : ''}</b>` +
-    (d?.selected && fin(d.selected.p) ? `<span class="lvpm" title="Subject Score of the selected subject (T), the P(sharp) that sets this frame's band">P(sharp) ${lvF(d.selected.p, 2)}</span>` : '') +
+    (d?.selected && fin(d.selected.p) ? `<span class="lvpm" title="${esc(lvSelTitle(d.selected))}">P(sharp) ${lvF(d.selected.p, 2)}</span>` : '') +
     (mg ? `<span class="lvpm${mg.model === 'J5' ? ' j5' : ''}" title="${esc(lvMergedTitle(mg))}">P(sharp) ${lvF(mg.p, 2)}${mg.model === 'J5' ? ' · JPEG only' : ''}</span>` : '') +
     `${d?.fallback ? `<span class="lvfb" title="${esc(d.fallback.why)}">fallback</span>` : ''}</span>` +
     '<button data-lv="close" data-tipt="Close" data-tip="Close (V): the library view" aria-label="Close" style="padding:0 6px">×</button>';
@@ -4335,10 +4347,21 @@ function lvRow(d, ws, r, tips) {
     `<span class="lw" style="color:${ok ? s.cols[lvl] : 'inherit'}">${ok ? esc(s.words[lvl]) : ''}</span></div>`;
 }
 // the verdict: the score that sets the frame's band (Subject Score, else Fusion Score, else the library score)
+// the selected subject's headline: the Fusion Score of its zone (Subject Fusion), else the Subject Score
+function lvSelSrc(sel) {
+  const f = sel.fusion;
+  if (sel.how_p === 'fusion') return 'Subject Fusion · zone · ' + (f.fa_sm_mg_model === 'main' ? 'JPEG + RAW' : 'JPEG only');
+  return 'Subject Score' + (f && f.fa_sm_mg_why ? ' · no Fusion Score: ' + f.fa_sm_mg_why : '');
+}
+function lvSelTitle(sel) {
+  const f = sel.fusion, sc = fin(sel.sp) ? `; Subject Score ${(+sel.sp).toFixed(2)} (secondary)` : '';
+  if (sel.how_p === 'fusion') return `Fusion Score of the selected subject's zone (Subject Fusion, T): the P(sharp) that sets this frame's band${f.fa_sm_mg_why ? '; ' + f.fa_sm_mg_why : ''}${sc}. Fitted on AF-box frames, not refitted on the zone.`;
+  return `Subject Score of the selected subject (T), the P(sharp) that sets this frame's band${f && f.fa_sm_mg_why ? '; no Fusion Score on the zone: ' + f.fa_sm_mg_why : ''}`;
+}
 function lvVerdict(d) {
   const mg = d.merged, sel = d.selected, sc = d.score;
   let p, th, src;
-  if (sel && fin(sel.p)) { p = sel.p; th = LV_P_MERGED; src = 'Subject Score'; }
+  if (sel && fin(sel.p)) { p = sel.p; th = LV_P_MERGED; src = lvSelSrc(sel); }
   else if (mg && fin(mg.p)) { p = mg.p; th = LV_P_MERGED; src = 'Fusion Score · ' + (mg.model === 'main' ? 'JPEG + RAW' : 'JPEG only'); }
   else if (sc && fin(sc.p)) { p = sc.p; th = [sc.thresholds.sharp, sc.thresholds.likely, sc.thresholds.unsure]; src = 'Library score · ' + (d.dec === 'raw' ? 'RAW' : 'JPEG') + ' decode' + (sc.tex_fallback ? ' · texture only' : ''); }
   else return `<div class="lvv"><span class="dim">Scores hidden (H)</span>${lvDecode()}</div>`;

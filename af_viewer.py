@@ -82,6 +82,7 @@ from field import denoise, libview, rawcrop, rawgate        # noqa: E402
 from field import lensfloor                                  # noqa: E402
 from field import stackmap                                   # noqa: E402
 from field import subject, subject_cpu                       # noqa: E402
+from field import merged                                     # noqa: E402
 
 EXT = ('.cr3', '.orf', '.jpg', '.jpeg')
 CACHE_DIR = os.path.join(HERE, 'field', '_viewer')
@@ -2336,7 +2337,8 @@ def tracked_overlay(out, burst, fmap):
             b = f.get('band') or 'nodata'
         subj = None if f.get('box') is None else dict(src=f.get('src') or 'box', mask=f.get('subj_mask') or '',
                                                       box=f.get('subj_box'), conf=f.get('subj_conf'),
-                                                      cls=f.get('subj_cls'))
+                                                      cls=f.get('subj_cls'), how_p=f.get('how_p'), sp=f.get('sub_p'),
+                                                      sband=f.get('sub_band'), fusion=f.get('fusion'))
         frames[f['file']] = [p, b, rank.get(f['file']), len(ok), f.get('how'), f.get('box'), f.get('af_band'),
                              f.get('af_p'), subj]
         cnt['sharp'] += b == 'sharp'
@@ -2384,7 +2386,8 @@ def track_subject(jpg, W, H, box, iso, cls=None):
             return dict(src='box')
     cols = frame.subject_sources(jpg, box, seg, W, H, iso)
     p, band = cppmodel.classify_subject(cols, 'yolo')
-    keep = dict(mask=cols['masks']['yolo'], sbox=list(seg['box']), conf=seg['conf'], cls=seg.get('cls'))
+    keep = dict(mask=cols['masks']['yolo'], sbox=list(seg['box']), conf=seg['conf'], cls=seg.get('cls'),
+                zone=cols.get('fa_sm_zone') or '')
     if band not in SUBJ_BANDS:
         return dict(src='box', why=band, **keep)
     return dict(src=src, p=p, band=band, **keep)
@@ -2425,6 +2428,15 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
                     m['subj'] = track_subject(jpg, W, H, box_i, float(fr.get('iso') or math.nan), scls)
                 except Exception as e:      # the box measurement still stands
                     m['subj'] = dict(src='box', why=f'{type(e).__name__}: {e}')
+                sj = m['subj']
+                if sj.get('src') in ('mask', 'ellipse'):
+                    # Subject Fusion: the Fusion Score on the Subject-mode zone is the frame's P(sharp); the
+                    # Subject Score stays next to it. Where the zone gives no p, the Subject Score stands
+                    try:
+                        sj['fusion'] = track.measure_zone(paths[i], jpg, fr, sj.get('zone'), fr.get('floor'))
+                    except Exception as e:
+                        sj['fusion'] = dict(fa_sm_zone=sj.get('zone') or '', fa_sm_mg_p=None, fa_sm_mg_model=None,
+                                            fa_sm_mg_why=f'{type(e).__name__}: {e}')
             return m
         except Exception as e:
             return dict(error=f'{type(e).__name__}: {e}')
@@ -2454,9 +2466,15 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
         m = m or {}
         sj = m.get('subj') or {}
         onmask = sj.get('src') in ('mask', 'ellipse')
+        fu = (sj.get('fusion') or {}) if onmask else {}
+        zp = fu.get('fa_sm_mg_p')
+        zfu = isinstance(zp, (int, float)) and math.isfinite(zp)        # the zone's Fusion Score is the headline
         rows.append(dict(file=n, box=r['box'], how=r['how'], ncc=r.get('ncc'), nano=r.get('nano'), conf=r.get('conf'),
-                         p=sj['p'] if onmask else m.get('p'), band=sj['band'] if onmask else m.get('band'),
+                         p=zp if zfu else sj['p'] if onmask else m.get('p'),
+                         band=merged.band(zp) if zfu else sj['band'] if onmask else m.get('band'),
                          src=sj['src'] if onmask else 'box', box_p=m.get('p'), box_band=m.get('band'),
+                         sub_p=sj.get('p') if onmask else None, sub_band=sj.get('band') if onmask else None,
+                         fusion=fu or None, how_p='fusion' if zfu else 'subject' if onmask else 'box',
                          subj_mask=sj.get('mask'), subj_box=sj.get('sbox'), subj_conf=sj.get('conf'), subj_cls=sj.get('cls'),
                          lib_p=m.get('lib_p'), lib_band=m.get('lib_band'),
                          model=m.get('model'), error=m.get('error'), af_box=af, af_p=fr.get('mg_p'),
@@ -3031,8 +3049,10 @@ class H(BaseHTTPRequestHandler):
         result. auto (true from Auto Seed) marks the stored selection as picked automatically and, for the combined
         tracker, turns on Seed Merge (a second track from the burst's far end, merged per frame; track._merge_ends). Display only: kept in a small in-memory LRU, never written to a row, a band or a cache.
         With the neural networks on, every tracked box also gets the subject network's mask on a tight crop and the
-        Subject-mode measurement (track_subject): the frame's p and band are then the Subject Score's; without a
-        mask they stay the tracked box's. The track's band overlay (tracked_overlay) is then kept for the burst
+        Subject-mode measurement (track_subject): the zone of Subject Tiles is scored with the Fusion Score (Subject
+        Fusion, track.measure_zone) and the frame's p, band and rank are then the zone's, the Subject Score staying
+        beside them; where the zone has no Fusion inputs the Subject Score's p and band stand, and without a mask
+        they stay the tracked box's. The track's band overlay (tracked_overlay) is then kept for the burst
         in tracked.json, replacing any earlier one, and the reply adds applied. The page shows the burst's bands,
         P(sharp), Burst Ranking and library view from the tracked subject, marked as tracked, until POST
         /api/track/undo. The measurement is not stored in any row or cache"""
@@ -3260,10 +3280,13 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, libview.render_layer(res, q['l']), 'image/png', 'private, max-age=3600')
         out = libview.info(res, q.get('blind') == '1')
         if sel:
-            out['merged'], out['merged_why'] = None, ('the selected subject has its own Subject Score' if sj.get('src') != 'ellipse' else
+            out['merged'], out['merged_why'] = None, ('the selected subject has its own Fusion Score on its zone (Subject Fusion)' if sj.get('how_p') == 'fusion' else
+                                                  'the selected subject has its own Subject Score' if sj.get('src') != 'ellipse' else
                                                   'the selected subject has its own Subject Score (Box Ellipse: no detector mask, the ellipse in its tracked box)')
             out['selected'] = dict(p=sel[0], band=sel[1], rank=sel[2], n=sel[3], src=sj.get('src'),
-                                   tracker=sov.get('tracker'), seed_file=sov.get('seed_file'), box=sel[5])
+                                   tracker=sov.get('tracker'), seed_file=sov.get('seed_file'), box=sel[5],
+                                   how_p=sj.get('how_p'), sp=sj.get('sp'), sband=sj.get('sband'),
+                                   fusion=sj.get('fusion'))
         elif not out.get('blind'):
             out['merged'], out['merged_why'] = self.merged_of(p, s, row)
         ms = '' if m == 'box' else '&mode=centre' if m == 'centre' else f'&mode={m}&src={src}'
