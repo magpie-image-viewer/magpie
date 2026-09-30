@@ -2390,7 +2390,9 @@ def track_subject(jpg, W, H, box, iso, cls=None, anchor=None):
     measurement, p and band None). A detector mask is kept whenever one exists. cls: the selected subject's COCO
     class (None: unknown), passed to subject.segment_box; the reply carries the class of the detection used.
     anchor: (anchor box, single) of anchor_of, or None; Mask Check: a detector mask that does not cover the anchor
-    (subject.mask_covers) is dropped and the Box Ellipse stands in for it, but only when single is True"""
+    (subject.mask_covers) is dropped and the Box Ellipse stands in for it, but only when single is True; Anchor Zone:
+    with single True the zone (the reply's zone) is the sharpest one that overlaps the anchor box
+    (subject_cpu.anchor_zone), else the sharpest of all"""
     seg = None
     if subject.available():
         with SEG_LOCK:
@@ -2402,7 +2404,7 @@ def track_subject(jpg, W, H, box, iso, cls=None, anchor=None):
         seg, src = subject.box_ellipse(box, W, H), 'ellipse'
         if seg is None:
             return dict(src='box')
-    cols = frame.subject_sources(jpg, box, seg, W, H, iso)
+    cols = frame.subject_sources(jpg, box, seg, W, H, iso, anchor=anchor[0] if anchor and anchor[1] else None)
     p, band = cppmodel.classify_subject(cols, 'yolo')
     keep = dict(mask=cols['masks']['yolo'], sbox=list(seg['box']), conf=seg['conf'], cls=seg.get('cls'),
                 zone=cols.get('fa_sm_zone') or '')
