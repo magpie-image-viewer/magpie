@@ -394,6 +394,30 @@ def segment_box(jpg, box, W, H, cls=None):
     return dict(box=tuple(int(round(v)) for v in r['box']), conf=float(r['conf']), cls=r.get('cls'), mask=r['mask'])
 
 
+ANCHOR_R = 0.125           # mask_covers: radius of the check window, as a share of the anchor box's short side
+
+
+def mask_covers(seg, anchor):
+    """Mask Check: does the detector's mask of seg (segment_box's reply: box and mask over it) cover the anchor?
+    The anchor is a box (x0, y0, x1, y1, full-res px): the single AF box, or the tracked box when the frame has no
+    single AF box inside it. True when at least one mask pixel lies within ANCHOR_R x the anchor's short side
+    of its centre (a square window; the mask is read at its own resolution, mapped over the detection box). A
+    detection without a mask (mask None) and an anchor that is not a box pass (nothing to check)."""
+    m = seg.get('mask')
+    if m is None or anchor is None:
+        return True
+    x0, y0, x1, y1 = seg['box']
+    h, w = m.shape
+    if x1 - x0 < 2 or y1 - y0 < 2:
+        return False
+    cx, cy = (anchor[0] + anchor[2]) / 2, (anchor[1] + anchor[3]) / 2
+    r = ANCHOR_R * min(anchor[2] - anchor[0], anchor[3] - anchor[1])
+    ca, cb = int(np.floor((cx - r - x0) * w / (x1 - x0))), int(np.ceil((cx + r - x0) * w / (x1 - x0)))
+    ra, rb = int(np.floor((cy - r - y0) * h / (y1 - y0))), int(np.ceil((cy + r - y0) * h / (y1 - y0)))
+    ca, cb, ra, rb = max(0, ca), min(w, max(cb, ca + 1)), max(0, ra), min(h, max(rb, ra + 1))
+    return bool(ca < cb and ra < rb and m[ra:rb, ca:cb].any())
+
+
 ELLIPSE_N = 96             # box_ellipse: mask side in px (the mask is resized to the box on use)
 
 
