@@ -5195,7 +5195,10 @@
     // ---------- viewer ----------
     // view: the committed view; sw: the file whose subject is still loading (the view is held, then re-centred); req: the
     // requested view ({view, manual}) until commit(); fullJob: the full-size fetch and decode in flight; waitRow: the file whose analysis row present() awaits
-    const V = { view: null, bmp: null, bmpKey: null, full: false, tok: 0, ft: ['af', 'subj'].includes(store.get('ftarget', '')) ? store.get('ftarget', '') : '', sw: null, req: null, fullJob: null, waitRow: null, busyT: 0, drag: null };
+    const V = {
+      view: null, bmp: null, bmpKey: null, full: false, tok: 0, ft: ['af', 'subj'].includes(store.get('ftarget', '')) ? store.get('ftarget', '') : '', sw: null, req: null, fullJob: null, waitRow: null, busyT: 0, drag: null,
+      zpct: (z => fin(z) && z >= 0.05 && z <= 8 ? z : null)(store.get('zpct', null))
+    };   // zpct: the zoom the user last chose (device px per sensor px), kept in localStorage
     function openViewer() {
       if (S.sel < 0) return;
       S.mode = 'view';
@@ -5305,7 +5308,7 @@
       return b ? rotBox(b, W, H, rot(fr)) : null;
     }
     // L (dir 1) or Shift+L (dir -1): move to the next follow target that exists on this frame and re-zoom onto it. At
-    // fit the view zooms in to 100 % first; when zoomed it keeps its zoom level. Any zoom anchor is dropped.
+    // fit the view zooms in to the default zoom (defaultZoom) first; when zoomed it keeps its zoom level. Any zoom anchor is dropped.
     function ftCycle(dir) {
       const fr = curFrame(); if (!fr || S.mode !== 'view' || !baseView()) return;
       const av = ftAvail(fr), cur = ftEff(fr).t;
@@ -5316,7 +5319,7 @@
       const c = zoomTarget(fr);
       V.sw = subjPending(fr) && nx === 'subj' ? fr.file : null;
       if (c) {
-        if (baseView().fit) zoomCenter(1, c);
+        if (baseView().fit) zoomCenter(defaultZoom(fr), c);
         else setView({ ...baseView(), anchor: null, cx: c[0], cy: c[1] });
       }
       toast(order.length > 1 ? `Follow: ${FT_NAME[nx]} (${order.map(t => FT_NAME[t]).join(', ')})`
@@ -5332,7 +5335,7 @@
     function ftHud(fr) {
       if (!V.view || V.view.fit) return '';
       const a = V.view.anchor;
-      if (a) return a.k === 'subj' ? '  ·  follow zoomed subject' : '  ·  zoom point held';
+      if (a) return a.k === 'subj' ? '  ·  follow zoomed subject' : a.k === 'box' ? `  ·  follow ${FT_NAME[ftEff(fr).t]} · box offset` : '  ·  zoom point held';
       const e = ftEff(fr), w = ftWant(), held = !e.b && (e.hold || !boxesOf(fr).box);
       const note = e.note || (held ? 'no AF box' : '');
       return `  ·  follow ${FT_NAME[e.t]}${note ? ` <span style="color:var(--mid)">(${w === 'trk' && e.note ? 'track: ' : ''}${esc(note)}${held ? '; view held' : ''})</span>` : ''}`;
@@ -5353,12 +5356,19 @@
       for (const b of parseBoxes(fr.subj_box)) if (ok(b)) out.push({ src: 'row', box: rotBox(b, W, H, r), z: null });
       return out;
     }
+    const BOX_CENTRE = 0.03;       // a view centre within this fraction of the box size from the box centre counts as centred (no offset kept)
+    const ZOOM_FILL = 0.8;         // the default zoom-in makes the target box fill this share of the view
+    const ZOOM_DEF_MAX = 2;        // ... and never zooms beyond 200 %
     const inBox = (q, x, y, m) => x >= q[0] - m && x <= q[2] + m && y >= q[1] - m && y <= q[3] + m;
     const boxC = b => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
     // the first YOLO box of the row, rotated as shown (known before GET /api/subject answers)
     function rowBox(fr) { return subjects(fr).find(s => s.src === 'row')?.box || null; }
     // What follow (L) keeps after the user zooms (wheel, click) or pans to the view point (x, y), V.view.anchor:
-    // - null: the point is on the zoom target (its box plus 32 px), so follow re-centres on each frame's target;
+    // - null: the point is on the zoom target (its box plus 32 px) and the view centre is at the box centre, so
+    //   follow re-centres on each frame's target;
+    // - {k: 'box', fx, fy}: the point is on the zoom target but the view centre is off the box centre: follow keeps
+    //   the centre's offset from the box origin as a fraction of the box width and height, so a view of a big
+    //   bird's head stays on the head as the box moves and resizes. It works for a tracked, a subject and an AF box;
     // - {k: 'subj', ...}: the point is on a subject (the smallest subject box holding it), so follow keeps the
     //   point's offset from that subject in each frame: a punch-in on a bird next to an AF box on a leaf stays on the
     //   bird. The offset is taken from the source's Subject zone (d, from the zone centre z; src the source), which
@@ -5366,9 +5376,13 @@
     //   (yd, from its centre yc) for frames whose subjects are still loading; w is the subject's larger side;
     // - {k: 'pt'}: anywhere else, follow keeps the image position.
     // The zoom level stays in every case. F, Z, fit and a rating-mode switch go back to following the target.
-    function anchorAt(fr, x, y) {
+    // (x, y) is the view point that decides the kind; c, the view centre (default: the point), gives the box offset.
+    function anchorAt(fr, x, y, c = [x, y]) {
       const q = zoomBox(fr);
-      if (q && inBox(q, x, y, 32)) return null;
+      if (q && inBox(q, x, y, 32)) {
+        const fx = (c[0] - q[0]) / (q[2] - q[0]), fy = (c[1] - q[1]) / (q[3] - q[1]);
+        return !(fx > 0 || fx < 0) || !(fy > 0 || fy < 0) || (Math.abs(fx - 0.5) < BOX_CENTRE && Math.abs(fy - 0.5) < BOX_CENTRE) ? null : { k: 'box', fx, fy };
+      }
       const area = b => (b[2] - b[0]) * (b[3] - b[1]);
       const s = subjects(fr).filter(o => inBox(o.box, x, y, 0)).sort((a, b) => area(a.box) - area(b.box) || !a.z - !b.z)[0];
       if (!s) return { k: 'pt' };
@@ -5398,11 +5412,19 @@
     }
     // when zoomed, re-centre on the frame's followed target (a new frame, a rating-mode switch), or follow the
     // subject the user zoomed onto (anchorAt): by its Subject zone, else by the row's YOLO box while the frame's
-    // subjects load (V.sw then re-applies the zone when they arrive); without either the view stays
+    // subjects load (V.sw then re-applies the zone when they arrive); without either the view stays. A box anchor
+    // puts the centre at the frame's box origin plus (fx, fy) times its size; a frame without a box centres on its target.
     function followTarget(fr, v = V.view) {
       if (!fr || !v || v.fit) return;
       const a = v.anchor;
       if (!a) { centreOn(fr, v); return; }
+      if (a.k === 'box') {
+        const q = zoomBox(fr);
+        if (!q) { centreOn(fr, v); return; }
+        V.sw = null;
+        v.cx = q[0] + a.fx * (q[2] - q[0]); v.cy = q[1] + a.fy * (q[3] - q[1]);
+        return;
+      }
       if (a.k !== 'subj') return;
       const loaded = !!SJ.get(S.dir + '/' + fr.file), subs = subjects(fr).filter(o => o.z), yb = rowBox(fr);
       let p = null, byZone = false;
@@ -5453,7 +5475,7 @@
       // centre (scaled by the frame size ratio), then follows the frame's target (followTarget) on a new frame
       const fit = fitView($('#vcanvas'), fr, bmp || null);
       if (!v || v.fit) return fit;
-      const f = fit.dw / (v.dw || fit.dw), o = { ...v, z: v.z / f, cx: v.cx * f, cy: v.cy * f, dw: fit.dw, fit: false, anchor: v.anchor ? { ...v.anchor } : null };
+      const f = fit.dw / (v.dw || fit.dw), o = { ...v, z: recentre && V.zpct ? V.zpct : v.z / f, cx: v.cx * f, cy: v.cy * f, dw: fit.dw, fit: false, anchor: v.anchor ? { ...v.anchor } : null };
       if (recentre) { V.sw = null; followTarget(fr, o); }
       return o;
     }
@@ -5592,19 +5614,36 @@
         `  ·  <span style="color:${SRC_COL[S.src]}">${esc(ratingName())}</span>` + fmHud(fr) + dfHud(fr) + tkHud(fr) + (asHud() ? `  ·  <span style="color:#889">${asHud()}</span>` : '') +
         `${copiedTo(fr.file) ? `  ·  <span class="cpd">copied → ${esc(copiedTo(fr.file))}</span>` : ''}`;
     }
-    function zoomAt(z, sx, sy, user) {
+    // The zoom the user chose (wheel, x) is kept in V.zpct and localStorage; fit and the default zoom-in leave it alone.
+    function saveZoom(z) { V.zpct = z; store.set('zpct', z); }
+    // The zoom a zoom-in from fit uses: the saved one, else the one that makes the target box fill ZOOM_FILL of the view
+    // (between fit and ZOOM_DEF_MAX), else 100 % for a frame without a box.
+    function defaultZoom(fr) {
+      const cv = $('#vcanvas'), fit = fitView(cv, fr, V.bmp);
+      if (V.zpct) return Math.max(fit.z, V.zpct);
+      const q = zoomBox(fr), bw = q ? q[2] - q[0] : 0, bh = q ? q[3] - q[1] : 0;
+      if (!(bw > 0 && bh > 0)) return 1;
+      return Math.min(ZOOM_DEF_MAX, Math.max(fit.z, ZOOM_FILL * Math.min(cv.width / bw, cv.height / bh)));
+    }
+    // F, Z at fit and a click at fit without a saved zoom: zoom onto the target at the default zoom; false: no target
+    function zoomToTarget(fr) {
+      const c = fr && zoomTarget(fr); if (!c) return false;
+      zoomCenter(defaultZoom(fr), c); V.sw = subjPending(fr) ? fr.file : null;
+      return true;
+    }
+    function zoomAt(z, sx, sy, user, save) {
       // keep the display point under (sx, sy) in device px fixed; user = a zoom at the mouse, which
-      // decides what follow keeps from that point (anchorAt), else keeps the current anchor
+      // decides what follow keeps from that point (anchorAt), else keeps the current anchor; save: the zoom is the
+      // user's choice (V.zpct)
       const cv = $('#vcanvas'), v = baseView(), fr = viewFrame();
       if (!v || !fr) return;
       V.sw = null;
       const px = (sx - cv.width / 2) / v.z + v.cx, py = (sy - cv.height / 2) / v.z + v.cy;
       const fit = fitView(cv, fr, V.bmp);
       if (z <= fit.z * 1.001) return setView(fit);
-      setView({
-        z, cx: px - (sx - cv.width / 2) / z, cy: py - (sy - cv.height / 2) / z, fit: false, dw: fit.dw,
-        anchor: user ? anchorAt(fr, px, py) : v.fit ? null : v.anchor || null
-      });
+      const cx = px - (sx - cv.width / 2) / z, cy = py - (sy - cv.height / 2) / z;
+      if (save) saveZoom(z);
+      setView({ z, cx, cy, fit: false, dw: fit.dw, anchor: user ? anchorAt(fr, px, py, [cx, cy]) : v.fit ? null : v.anchor || null });
     }
     function zoomCenter(z, c) {    // c: a point of the selected frame (zoomTarget): the zoom commits on that frame
       const fr = curFrame(); if (!fr) return;
@@ -5667,7 +5706,10 @@
         const bv = baseView();
         if (d.moved && bv && !bv.fit) { bv.anchor = anchorAt(viewFrame(), bv.cx, bv.cy); if (!V.req) render(); }
         if (d.moved || !bv || S.mode !== 'view') return;
-        if (bv.fit) { const [x, y] = canvasPt({ target: cv, clientX: e.clientX, clientY: e.clientY }); zoomAt(1, x, y, true); }
+        if (bv.fit) {         // no saved zoom and a target: zoom onto the target; else the saved zoom (100 %) at the cursor
+          const [x, y] = canvasPt({ target: cv, clientX: e.clientX, clientY: e.clientY }), fr = curFrame();
+          if (!(!V.zpct && zoomBox(fr) && zoomToTarget(fr))) zoomAt(V.zpct || 1, x, y, true);
+        }
         else zoomFit();
       });
       cv.addEventListener('wheel', e => {
@@ -5675,7 +5717,7 @@
         const bv = baseView();
         if (!bv) return;
         const [x, y] = canvasPt(e);
-        zoomAt(Math.min(8, bv.z * Math.pow(1.0015, -e.deltaY)), x, y, true);
+        zoomAt(Math.min(8, bv.z * Math.pow(1.0015, -e.deltaY)), x, y, true, true);
       }, { passive: false });
       setupStrip();
     }
@@ -8247,9 +8289,9 @@
           ArrowRight: next, ' ': next, ArrowDown: next, ArrowLeft: prev, Backspace: prev, ArrowUp: prev,
           Escape: () => isNarrow() && INFO.ov ? toggleInfo() : TK.sel ? tkCancel() : closeViewer(), Enter: closeViewer,
           i: toggleInfo,
-          f: () => { const fr = curFrame(), c = zoomTarget(fr); if (c) { zoomCenter(1, c); V.sw = subjPending(fr) ? fr.file : null; } else { const e = ftEff(fr); toast(e.hold ? `Follow ${FT_NAME[e.t]}: ${e.note}; nothing to zoom onto yet.` : 'No target on this frame to zoom onto.'); } },
-          z: () => { if (baseView()?.fit) { const fr = curFrame(), c = zoomTarget(fr); if (c) { zoomCenter(1, c); V.sw = subjPending(fr) ? fr.file : null; } else zoomAt(1, cv.width / 2, cv.height / 2); } else zoomFit(); },
-          x: () => zoomAt(2, cv.width / 2, cv.height / 2),
+          f: () => { const fr = curFrame(); if (!zoomToTarget(fr)) { const e = ftEff(fr); toast(e.hold ? `Follow ${FT_NAME[e.t]}: ${e.note}; nothing to zoom onto yet.` : 'No target on this frame to zoom onto.'); } },
+          z: () => { if (baseView()?.fit) { if (!zoomToTarget(curFrame())) zoomAt(V.zpct || 1, cv.width / 2, cv.height / 2); } else zoomFit(); },
+          x: () => zoomAt(2, cv.width / 2, cv.height / 2, false, true),
           '0': viewFit,
           l: () => ftCycle(1), L: () => ftCycle(-1),
         }[k] || common[k];
