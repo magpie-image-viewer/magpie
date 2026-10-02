@@ -777,22 +777,20 @@ Some frames have an AF box of 0 x 0 px: Canon writes one when it had no AF area 
 
 **When there is no view.** The view explains why it has nothing to show: the frame is not analysed yet (the view appears when the analysis reaches it), the frame has no subject box (for example in-focus points only), or the C++ library or its debug API is missing. The last message names the backend that computed the frame's box features instead.
 
-## The motion view
+## The motion overlay
 
-Press N, or click *Motion* in the top bar (or the *Motion view* row in Settings), to see how the camera and the subject moved between neighbouring frames of the current burst. One row per pair of consecutive frames; each tile shows frame A of the pair, dimmed, with the motion on top. It is a view only: it does not change the tracker, any focus value or any band.
+Press N, or click *Motion* in the top bar (or the *Motion overlay* row in Settings), to draw how the camera and the subject moved over the current burst on top of the main image. It is a view only: it does not change the tracker, the subject finder, any focus value or any band. Press N again to turn it off. It follows pan, zoom and rotation, and stays on when you go to another frame (the burst is computed once and reused).
 
-Two methods run side by side, so you can judge which one reads the pictures better. The *DIS* / *MH* / *Both* buttons in the header choose which are shown (remembered in the browser).
+The viewer follows about 1000 corner points through the whole burst, frame after frame, with a Lucas-Kanade tracker in sharplib (no OpenCV needed). Huge pans of more than 1000 px per frame are handled. The pan is the background: what is left after removing it is each point's own motion. Points that move together form a blob.
 
-- *DIS* (Flow Vectors): OpenCV's DIS optical flow. Needs the optional `opencv-python-headless`; without it the button is greyed out and its tooltip says why.
-- *MH* (Block Vectors): block matching in sharplib. Needs sharplib with `sharp_motion_mh`.
+**Reading the overlay.**
 
-**Reading a tile.**
+- Short trails behind each point, over the last few frames. Dim grey: background. A colour per blob: points that move on their own, for example a bird in flight. When the camera follows the subject, the subject sits nearly still in the frame and its blob has a small velocity.
+- A box per blob, with `#id`, the number of frames it has lived and its point count (`#3 · 7 fr · 12 pts`). The id stays the same from frame to frame while the blob is tracked. A dashed box marks a blob that is held still in the frame by the pan. A blob with few points has a thin edge.
+- Top left of the image, a small arrow with the pan in pixels per frame of the full image (`pan 1120 px/fr`).
+- In blind mode no band colour appears: the overlay uses its own colours only.
 
-- Blue arrows: the background, that is the pan. The arrows are drawn longer or shorter by a gain (shown in the caption) so that the pan is about one arrow spacing long; the caption gives the real background shift in pixels of the full image, the share of cells that follow it and the time.
-- A dot with a short line, one colour per cluster, in a box with a number: cells that do not follow the pan. When the camera follows a subject, the subject sits nearly still in the frame and shows up this way. The caption lists each cluster with its cell count and how far it is, in full-size pixels, from the pan.
-- The AF box of frame A in its band colour (white in blind mode, where scores are hidden) and the tracked box, dashed, when a track exists.
-
-Tiles load as you scroll; the activity area in the top bar shows the progress. Click a tile to leave the view and open that frame. Escape or *Close* leaves the view. Results are cached, so a second look is quick.
+**Progress and limits.** The first look at a burst takes a moment (about 1 s per 10 frames on one CPU thread); the activity area in the top bar shows `Motion: X of Y steps`. Results are cached. A burst longer than 48 frames is tracked in blocks of 32 frames. Frames are decoded at 1/4 scale. If sharplib is older than the `motion-klt` branch, the overlay says so and the rest of the viewer works as usual.
 
 ## Culling (C and C C)
 
