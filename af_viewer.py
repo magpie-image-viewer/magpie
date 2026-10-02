@@ -61,7 +61,7 @@ from collections import OrderedDict, deque
 from concurrent.futures import CancelledError, ProcessPoolExecutor, ThreadPoolExecutor
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
-import re, shutil, subprocess
+import re, shutil, subprocess, zlib
 from pathlib import Path
 
 # numpy's BLAS (OpenBLAS / MKL) starts one busy-waiting thread per core in every process. The only BLAS
@@ -1675,8 +1675,7 @@ class Store:
             trackers=ok,
             tracker_why=why,
             nn_on=nn,
-            xcrawl=True,
-        )  # the page hides the parked Crawl Tracker itself
+        )
 
     def engines_state(self):
         return dict(
@@ -2376,6 +2375,20 @@ def track_iou(a, b):
     return ix / u if u > 0 else 0.0
 
 
+def crawl_pack(mask, box):
+    """the Crawl Tracker's mask (CR_M x CR_M bool over box, full-res px) as the string subject_cpu.mask_outline reads:
+    'x0,y0,x1,y1,gw,gh,<base64 of zlib-compressed packbits>' with one cell per mask cell. '' without a mask or an
+    empty one"""
+    if mask is None or box is None:
+        return ''
+    g = np.asarray(mask, bool)
+    if g.ndim != 2 or not g.any():
+        return ''
+    b = base64.b64encode(zlib.compress(np.packbits(g.ravel()).tobytes(), 9)).decode('ascii')
+    x0, y0, x1, y1 = (int(round(v)) for v in box)
+    return f'{x0},{y0},{x1},{y1},{g.shape[1]},{g.shape[0]},{b}'
+
+
 def track_clean(v):
     """JSON-safe copy (NaN and inf to None, numpy to Python, tuples to lists)"""
     if isinstance(v, dict):
@@ -2962,6 +2975,7 @@ def tracked_overlay(out, burst, fmap):
             else dict(
                 src=f.get('src') or 'box',
                 mask=f.get('subj_mask') or '',
+                cmask=f.get('crawl_mask') or '',
                 box=f.get('subj_box'),
                 conf=f.get('subj_conf'),
                 cls=f.get('subj_cls'),
@@ -3173,6 +3187,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
                 fusion=fu or None,
                 how_p='fusion' if zfu else 'subject' if onmask else 'box',
                 subj_mask=sj.get('mask'),
+                crawl_mask=crawl_pack(r.get('mask'), r.get('crawl_box')) if tracker == 'crawl' else '',
                 subj_box=sj.get('sbox'),
                 subj_conf=sj.get('conf'),
                 subj_cls=sj.get('cls'),
@@ -3505,12 +3520,22 @@ class H(BaseHTTPRequestHandler):
             outline = subject_cpu.mask_outline(sj.get('mask') or '')
         except Exception:
             outline = []
+        try:  # the Crawl Tracker's own mask (a crawl track only): the page draws it as the tracker's outline
+            crawl_outline = subject_cpu.mask_outline(sj.get('cmask') or '')
+        except Exception:
+            crawl_outline = []
         return self.json(
             dict(
                 file=os.path.basename(p),
                 sources={
                     'yolo': dict(
-                        box=box, conf=sj.get('conf'), outline=outline, src=sj.get('src'), p=sel[0], band=sel[1]
+                        box=box,
+                        conf=sj.get('conf'),
+                        outline=outline,
+                        crawl_outline=crawl_outline,
+                        src=sj.get('src'),
+                        p=sel[0],
+                        band=sel[1],
                     )
                 },
             )
@@ -3965,6 +3990,7 @@ class H(BaseHTTPRequestHandler):
         out['applied'] = ov
         for f in out['frames']:  # the reply's frames keep their masks in the overlay only
             f.pop('subj_mask', None)
+            f.pop('crawl_mask', None)
         return self.json(out)
 
     def post_caches_reset(self):
@@ -4614,7 +4640,7 @@ def main():
     if a.box_backend and cfg.get('box_backend') != a.box_backend:
         save_config(dict(cfg, box_backend=a.box_backend))
     print(boxbackend.describe(box), file=sys.stderr)
-    engines.apply_env(load_config())  # detector / pose model and backend settings (field/engines.py)
+    engines.apply_env(load_config())  # detector model, backend, provider and thread settings (field/engines.py)
     engines.nano_apply(load_config())
     det_off = ''
     nn_on = cfg.get('neural_networks', True) is not False  # the Neural networks setting, default on

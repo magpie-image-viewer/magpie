@@ -52,7 +52,8 @@ SPECS = (
         'models',
         '',
         'Which tracker T uses to follow a subject through its burst. Automatic: the Detector Tracker with the neural '
-        'networks on, else the Template Tracker (a box only, no subject mask). Kept in this browser',
+        'networks on, else the Template Tracker (a box only, no subject mask). Each tracker can be switched off '
+        'below; K cycles the ones left on. Kept in this browser',
     ),
     (
         'det_mode',
@@ -129,7 +130,7 @@ SPECS = (
         'nano_variant',
         'MAGPIE_NANO_BACKBONE',
         'server',
-        'exp',
+        'models',
         AUTO,
         'The NanoTrack backbone and head pair of the Nano Tracker. Used when T runs with the Nano Tracker. Saved in the viewer config',
     ),
@@ -180,8 +181,8 @@ def nano_apply(cfg):
 # ---- options ----
 
 
-def _o(v, label, ok=True, why=''):
-    return dict(v=v, label=label, ok=bool(ok), why='' if ok else why)
+def _o(v, label, ok=True, why='', tip=''):
+    return dict(v=v, label=label, ok=bool(ok), why='' if ok else why, tip=tip)
 
 
 def _models_dir():
@@ -377,21 +378,46 @@ def _opts_nano(ctx):
     return opts
 
 
+# tracker id -> (label, one-line tip with the cost per frame); the cost is the measured time on the reference machine
+TRACKER_INFO = {
+    'combined': (
+        'Detector Tracker',
+        'Runs the subject detector on every frame and keeps the detection that matches the chain. Gives a subject mask. '
+        'The slowest, about 185 ms per frame; the most reliable through occlusion and crossing subjects.',
+    ),
+    'classic': (
+        'Template Tracker',
+        'Follows the subject box by template matching on a small grey image. A box only, no mask. '
+        'The fastest, about 23 ms per frame; drifts when the subject changes shape.',
+    ),
+    'crawl': (
+        'Crawl Tracker (WIP)',
+        'Grows a mask outward from the last one frame to frame, so it follows the outline. Work in progress. '
+        'About 62 ms per frame; needs a first mask from the detector.',
+    ),
+    'nano': (
+        'Nano Tracker',
+        'A small neural tracker (NanoTrack) that follows the box. A box only, no mask. About 63 ms per frame; '
+        'needs the neural networks on.',
+    ),
+}
+
+
 def _opts_tracker(ctx):
     ok = ctx.get('trackers') or []
     nn = ctx.get('nn_on', True)
     why = ctx.get('tracker_why') or {}
     opts = [
-        _o('', _auto('Detector Tracker' if 'combined' in ok else 'Template Tracker' if 'classic' in ok else ''), True)
+        _o(
+            '',
+            _auto('Detector Tracker' if 'combined' in ok else 'Template Tracker' if 'classic' in ok else ''),
+            True,
+            '',
+            'Picks the Detector Tracker with the neural networks on, else the Template Tracker.',
+        )
     ]
-    for k, name in (
-        ('combined', 'Detector Tracker'),
-        ('classic', 'Template Tracker'),
-        ('nano', 'Nano Tracker'),
-        ('crawl', 'Crawl Tracker (parked)'),
-    ):
-        if k == 'crawl' and not ctx.get('xcrawl'):
-            continue
+    for k in ('combined', 'classic', 'nano', 'crawl'):
+        name, tip = TRACKER_INFO[k]
         w = (
             ''
             if k in ok
@@ -402,7 +428,7 @@ def _opts_tracker(ctx):
                 else 'not available in this viewer'
             )
         )
-        opts.append(_o(k, name, k in ok, w))
+        opts.append(_o(k, name, k in ok, w, tip))
     return opts
 
 
@@ -414,7 +440,22 @@ _OPTS = dict(
     ort_threads=_opts_ort_threads,
     box_backend=_opts_box_backend,
     nano_variant=_opts_nano,
-    det_mode=lambda c: [_o('fast', 'Fast (GPU fp16 / INT8)'), _o('exact', 'Exact (fp32)')],
+    det_mode=lambda c: [
+        _o(
+            'fast',
+            'Fast (GPU fp16 / INT8)',
+            True,
+            '',
+            'About 42 ms per call with ncnn fp16, 71 ms with the INT8 model on the CPU. Masks nearly equal to Exact.',
+        ),
+        _o(
+            'exact',
+            'Exact (fp32)',
+            True,
+            '',
+            'About 209 ms per call on the CPU. The reference result; use it to check Fast.',
+        ),
+    ],
 )
 
 
@@ -425,7 +466,7 @@ def options(sid, ctx):
 def catalog(cfg, ctx):
     """-> list of dict(id, label, help, where, group, options, value, default, forced, inert). cfg: config.json;
     ctx: dict(forced={id: reason} for the mode and the box backend, values={id: value} for the ones the viewer holds
-    (det_mode, box_backend), inert={id: reason} selections that do nothing now, box, trackers, tracker_why, nn_on, xcrawl)"""
+    (det_mode, box_backend), inert={id: reason} selections that do nothing now, box, trackers, tracker_why, nn_on)"""
     out = []
     forced_x, values, inert = ctx.get('forced') or {}, ctx.get('values') or {}, ctx.get('inert') or {}
     for s in SPECS:
