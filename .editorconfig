@@ -1,0 +1,30 @@
+# EditorConfig: https://editorconfig.org. The formatters (ruff, clang-format, tools/htmlfmt) are the authority;
+# this file makes editors agree with them. See CONTRIBUTING.md, "Code style".
+root = true
+
+[*]
+charset = utf-8
+indent_style = space
+indent_size = 4
+
+[*.{py,c,h,cc,cpp,hpp,inl,sh,txt,toml}]
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[CMakeLists.txt]
+indent_size = 4
+
+[*.{html,mjs,js,json,yml,yaml}]
+indent_size = 2
+
+# The viewer pages are written without a final newline (the HTML formatter's setting)
+[viewer/*.html]
+insert_final_newline = false
+trim_trailing_whitespace = true
+
+[*.md]
+trim_trailing_whitespace = false
+
+[Makefile]
+indent_style = tab

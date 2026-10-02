@@ -1,0 +1,14 @@
+# Tool settings only; Magpie is not a pip-installable package (see requirements-*.txt).
+[tool.ruff]
+line-length = 120
+target-version = "py39"
+extend-exclude = [
+    "field/fastmeta_tables.py",  # generated data tables
+    "field/_viewer",             # local viewer state
+    "models",                    # local model files
+    "cr3",                       # local raw links
+]
+
+[tool.ruff.format]
+quote-style = "preserve"
+exclude = ["*.md"]  # docs hold illustrative snippets, not code to format

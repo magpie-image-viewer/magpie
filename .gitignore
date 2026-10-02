@@ -56,3 +56,6 @@ field/native/*.dylib
 field/native/*.lib
 field/native/*.exp
 field/native/*.obj
+
+# Installed by npm ci --prefix tools/htmlfmt (the viewer page formatter)
+node_modules/

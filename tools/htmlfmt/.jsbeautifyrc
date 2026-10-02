@@ -1,0 +1,9 @@
+{
+  "indent_size": 2,
+  "wrap_line_length": 120,
+  "preserve_newlines": true,
+  "max_preserve_newlines": 32786,
+  "end_with_newline": false,
+  "extra_liners": ["head", "body", "/html"],
+  "content_unformatted": ["pre", "textarea", "script"]
+}

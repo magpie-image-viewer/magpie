@@ -69,6 +69,7 @@ These are hard rules. Do not break them to make a task easier.
 
 There is no unit-test suite. Before you commit:
 
+0. Code is formatted (ruff, clang-format, `tools/htmlfmt`; see `CONTRIBUTING.md`, "Code style"). `python tools/install_hooks.py` turns on the pre-commit hook that blocks an unformatted commit.
 1. `python -m py_compile` on every Python file you changed.
 2. `python tools/check_imports.py`.
 3. For runtime changes, a headless viewer check: start a test server on a spare port with a scratch `--state-dir` and `--ratings`, on a small folder of CR3s (a folder of symbolic links is fine), wait for the first pass to finish, and query the API with curl, for example `curl -s http://127.0.0.1:8073/api/tree`. Then stop the server by PID and delete the scratch state. `docs/viewer/DEVELOPMENT.md` lists more checks (box backends, blur scale, culling, headless Chrome).
