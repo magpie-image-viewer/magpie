@@ -25,12 +25,13 @@ Regions: `box` = the AF box; `ring` = the box grown by 0.5 x its larger side
 on each side (capped at 400 px), minus the box. Boxes larger than 1200 px are
 measured on their central 1200 x 1200 px.
 """
+
 import numpy as np
 from . import native
 
 FLOORS = (25, 40, 60)
-K_RANGE = 21            # local-range window, full-res px
-TOP = 0.10              # share of strongest-gradient pixels used
+K_RANGE = 21  # local-range window, full-res px
+TOP = 0.10  # share of strongest-gradient pixels used
 MIN_EDGES = 30
 RING, RING_PX, MAX_BOX = 0.5, 400, 1200
 
@@ -128,16 +129,25 @@ def measures(y, box, budget=600_000):
     x0, y0, x1, y1 = max(1, x0), max(1, y0), min(W - 1, x1), min(H - 1, y1)
     nan = float('nan')
     out = {f'{r}_es{f}': nan for r in ('box', 'ring') for f in FLOORS}
-    out.update(box_mb=nan, box_mb_dir=nan, box_es_dirs='', box_lapn=nan, ring_lapn=nan, box_mean=nan, box_std=nan,
-               box_px=max(0, x1 - x0) * max(0, y1 - y0))
+    out.update(
+        box_mb=nan,
+        box_mb_dir=nan,
+        box_es_dirs='',
+        box_lapn=nan,
+        ring_lapn=nan,
+        box_mean=nan,
+        box_std=nan,
+        box_px=max(0, x1 - x0) * max(0, y1 - y0),
+    )
     if x1 - x0 < 16 or y1 - y0 < 16 or min(H, W) < 24:
         return out
-    c = K_RANGE // 2 + 3                     # context rows for the range window and gradients
+    c = K_RANGE // 2 + 3  # context rows for the range window and gradients
     M2, R, IN, D, LB, LR = [], [], [], [], [0.0, 0], [0.0, 0]
     for a, b in _stripes(H, W, budget):
         a0, b0 = max(0, a - c), min(H, b + c)
         ys = y[a0:b0]
-        gx = np.zeros_like(ys); gy = np.zeros_like(ys)
+        gx = np.zeros_like(ys)
+        gy = np.zeros_like(ys)
         gx[:, 1:-1] = 0.5 * (ys[:, 2:] - ys[:, :-2])
         gy[1:-1, :] = 0.5 * (ys[2:, :] - ys[:-2, :])
         rng = local_range(ys)
@@ -156,12 +166,14 @@ def measures(y, box, budget=600_000):
         D.append(np.stack([gxs, gys], 1))
         # Laplacian energy for lapn
         lap = 4 * ys[1:-1, 1:-1] - ys[:-2, 1:-1] - ys[2:, 1:-1] - ys[1:-1, :-2] - ys[1:-1, 2:]
-        l2 = lap[lo - 1:hi - 1] ** 2
+        l2 = lap[lo - 1 : hi - 1] ** 2
         rws = np.arange(lo, hi)[:, None] + a0
         cls = np.arange(1, W - 1)[None, :]
         ib = (rws >= y0) & (rws < y1) & (cls >= x0) & (cls < x1)
-        LB[0] += float(l2[ib].sum()); LB[1] += int(ib.sum())
-        LR[0] += float(l2[~ib].sum()); LR[1] += int((~ib).sum())
+        LB[0] += float(l2[ib].sum())
+        LB[1] += int(ib.sum())
+        LR[0] += float(l2[~ib].sum())
+        LR[1] += int((~ib).sum())
     if not M2:
         return out
     m2, r, inb, dirs = (np.concatenate(v) for v in (M2, R, IN, D))

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-""""How much of the AF box is sharp": sharp-detail coverage of the box's structure.
+""" "How much of the AF box is sharp": sharp-detail coverage of the box's structure.
 
 32 px cells over the box.
   structure cell: >= 20 px of coherent edge at a coarse scale (gradient of the
@@ -14,12 +14,15 @@ cov     = sharp cells / structure cells
 cov_nl  = sharp cells that are not line cells / structure cells
 Writes coverage_feat.csv (strong_feat.csv + these columns).
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import os, sys
 import numpy as np, pandas as pd
 from concurrent.futures import ProcessPoolExecutor
+
 sys.path.insert(0, PATHS.REPO)
 from core import af_bird
 from field import tjdec, sharp, focus_abs as F
@@ -46,21 +49,24 @@ def line_partner(gx, gy, m, sel):
 
 def coverage(y, box, sn):
     x0, y0, x1, y1 = box
-    gx, gy = F._grads(y); m = np.hypot(gx, gy)
+    gx, gy = F._grads(y)
+    m = np.hypot(gx, gy)
     jxx, jyy, jxy = F._gblur(gx * gx, 1.5), F._gblur(gy * gy, 1.5), F._gblur(gx * gy, 1.5)
-    coh = np.sqrt((jxx - jyy) ** 2 + 4 * jxy ** 2) / (jxx + jyy + 1e-6)
+    coh = np.sqrt((jxx - jyy) ** 2 + 4 * jxy**2) / (jxx + jyy + 1e-6)
     rng = sharp.local_range(y)
     ys = F._gblur(y, 2.0)
-    sx, sy = F._grads(ys); ms = np.hypot(sx, sy)
+    sx, sy = F._grads(ys)
+    ms = np.hypot(sx, sy)
     # flat-area level of the coarse gradient: median over the flattest quarter of 16 px blocks
     H, W = (y.shape[0] // 16) * 16, (y.shape[1] // 16) * 16
     rb = rng[:H, :W].reshape(H // 16, 16, W // 16, 16).mean((1, 3))
     mb = np.median(ms[:H, :W].reshape(H // 16, 16, W // 16, 16).transpose(0, 2, 1, 3).reshape(H // 16, W // 16, -1), -1)
-    gn = float(np.median(mb[rb <= np.quantile(rb, .25)]))
+    gn = float(np.median(mb[rb <= np.quantile(rb, 0.25)]))
     rmin = max(40.0, 6 * sn)
     struct = (ms >= max(1.5, 3 * gn)) & (coh >= 0.5) & (rng >= rmin)
     shp = (coh >= F.COH) & (rng >= F.FLOOR) & (m / np.maximum(rng, 1) >= 0.22) & (m >= 4 * sn)
-    shp[:, :x0] = shp[:, x1:] = False; shp[:y0] = shp[y1:] = False
+    shp[:, :x0] = shp[:, x1:] = False
+    shp[:y0] = shp[y1:] = False
     line = line_partner(gx, gy, m, shp)
     n_s = n_sh = n_nl = 0
     for ty in range(y0, y1 - CELL // 2, CELL):
@@ -72,8 +78,14 @@ def coverage(y, box, sn):
             n_s += st or sh
             n_sh += sh
             n_nl += sh and line[sl].sum() < 0.6 * ns
-    return dict(gn=gn, n_struct=n_s, n_sharpc=n_sh, n_nlc=n_nl,
-                cov=n_sh / n_s if n_s else np.nan, cov_nl=n_nl / n_s if n_s else np.nan)
+    return dict(
+        gn=gn,
+        n_struct=n_s,
+        n_sharpc=n_sh,
+        n_nlc=n_nl,
+        cov=n_sh / n_s if n_s else np.nan,
+        cov_nl=n_nl / n_s if n_s else np.nan,
+    )
 
 
 def job(r):

@@ -1,5 +1,5 @@
 s = open('imgan_v.py').read()
-old = s[s.index('def strat_diff'):s.index("print('\\n(4c)")]
+old = s[s.index('def strat_diff') : s.index("print('\\n(4c)")]
 new = '''def strat_boot(df, val, strata, n=1000, seed=6):
     """mean over case stills of (value - mean of control stills in the same stratum); two-sample cluster bootstrap
     (case takeoffs and control takeoffs resampled)"""
@@ -22,7 +22,13 @@ new = '''def strat_boot(df, val, strata, n=1000, seed=6):
 
 '''
 s = s.replace(old, new)
-s = s.replace("m, lo, hi = boot_tk(q, lambda d: strat_diff(d, val, ['batch', 'ut', 'dbin']), n=1000)", "m, lo, hi = strat_boot(q, val, ['batch', 'ut', 'dbin'])")
-s = s.replace("m, lo, hi = boot_tk(q, lambda d: strat_diff(d, val, ['batch', 'ut']), n=1000)", "m, lo, hi = strat_boot(q, val, ['batch', 'ut'])")
+s = s.replace(
+    "m, lo, hi = boot_tk(q, lambda d: strat_diff(d, val, ['batch', 'ut', 'dbin']), n=1000)",
+    "m, lo, hi = strat_boot(q, val, ['batch', 'ut', 'dbin'])",
+)
+s = s.replace(
+    "m, lo, hi = boot_tk(q, lambda d: strat_diff(d, val, ['batch', 'ut']), n=1000)",
+    "m, lo, hi = strat_boot(q, val, ['batch', 'ut'])",
+)
 open('imgan_v.py', 'w').write(s)
 print(s.count('strat_boot'))

@@ -25,11 +25,14 @@ $MAGPIE_RAWS/park1-blindkey/ref_rerate_key.csv.
 Usage: python3 rerate_build.py [-j 8]        (refuses to run if the key or a non-empty park_blind3/ exists)
        python3 rerate_build.py --rebuild     (deletes the unrated park_blind3/ material and the key first; new IDs)
        python3 rerate_build.py --test DIR    (build into DIR with throw-away IDs, no key)"""
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, os, secrets, sys
 from concurrent.futures import ProcessPoolExecutor
+
 os.environ.setdefault('PYTHONDONTWRITEBYTECODE', '1')
 sys.dont_write_bytecode = True
 import numpy as np, pandas as pd
@@ -40,12 +43,12 @@ REPO = f'{PATHS.REPO}/'
 sys.path.insert(0, W_ + 'park/phaseB')
 sys.path.insert(0, W_ + 'park/an')
 sys.path.insert(0, REPO)
-from core import af_bird              # noqa: E402  read_cr3 only
-from field import tjdec     # noqa: E402
-import blind as BL          # noqa: E402
-import posthoc as PH        # noqa: E402  geometry() only
-import common as PC         # noqa: E402
-from load import load       # noqa: E402
+from core import af_bird  # noqa: E402  read_cr3 only
+from field import tjdec  # noqa: E402
+import blind as BL  # noqa: E402
+import posthoc as PH  # noqa: E402  geometry() only
+import common as PC  # noqa: E402
+from load import load  # noqa: E402
 
 AUD = W_ + 'sharp_audit/'
 OUT = W_ + 'park_blind3/'
@@ -54,10 +57,20 @@ KEY = BK + 'ref_rerate_key.csv'
 SIDE, LAB, CTX = 1024, 20, 1024
 PUBLIC_SEED = 20260925
 QUOTA = {'<=1600': 3, '1601-3200': 5, '3201-6399': 2, '>=6400': 10}
-MTIME = 1790000000          # constant mtime for every file in the folder
+MTIME = 1790000000  # constant mtime for every file in the folder
 FONT = ImageFont.truetype('/usr/share/fonts/TTF/DejaVuSans-Bold.ttf', 14)
 FONT_S = ImageFont.truetype('/usr/share/fonts/TTF/DejaVuSans-Bold.ttf', 12)
-ZN = {(0, 0): 'TL', (1, 0): 'T', (2, 0): 'TR', (0, 1): 'L', (1, 1): 'C', (2, 1): 'R', (0, 2): 'BL', (1, 2): 'B', (2, 2): 'BR'}
+ZN = {
+    (0, 0): 'TL',
+    (1, 0): 'T',
+    (2, 0): 'TR',
+    (0, 1): 'L',
+    (1, 1): 'C',
+    (2, 1): 'R',
+    (0, 2): 'BL',
+    (1, 2): 'B',
+    (2, 2): 'BR',
+}
 
 
 def select():
@@ -67,7 +80,11 @@ def select():
     assert len(refs) == 57
     L = pd.read_csv(AUD + 'ratings_long.csv', low_memory=False)
     s = L[(L.src == 'S2f') & (L.instr == 0) & (L.judged == 1)]
-    fr = s.groupby(['B', 'dir', 'file']).agg(n=('sharp', 'size'), k=('sharp', 'sum'), rel_t0=('rel_t0', 'first')).reset_index()
+    fr = (
+        s.groupby(['B', 'dir', 'file'])
+        .agg(n=('sharp', 'size'), k=('sharp', 'sum'), rel_t0=('rel_t0', 'first'))
+        .reset_index()
+    )
     fr = fr[fr.rel_t0.between(-2, 2) & ~fr.file.isin(refs.file)]
     F = pd.read_csv(REPO + 'field/park1/frames.csv', low_memory=False, usecols=['dir', 'file', 'iso'])
     fr = fr.merge(F, on=['dir', 'file'], how='left', validate='1:1')
@@ -78,13 +95,16 @@ def select():
         c0 = fr[unanimous]
         rng = np.random.default_rng(PUBLIC_SEED)
         c0 = c0.iloc[rng.permutation(len(c0))]
-        c0 = c0.sort_values(['n', 'rel_t0'], ascending=[False, True], key=lambda c: c if c.name == 'n' else c.abs(), kind='stable')
+        c0 = c0.sort_values(
+            ['n', 'rel_t0'], ascending=[False, True], key=lambda c: c if c.name == 'n' else c.abs(), kind='stable'
+        )
         ctl, used = [], set()
         for band, q in QUOTA.items():
             c = c0[(c0.iso_band == band) & ~c0.B.isin(used)].drop_duplicates('B')
             assert len(c) >= q, (kind, band, len(c))
             c = c.head(q)
-            used |= set(c.B); ctl.append(c)
+            used |= set(c.B)
+            ctl.append(c)
         ctl = pd.concat(ctl)
         ctl['kind'] = kind
         ctl = ctl.merge(b1[['B', 't0', 'set']], on='B', how='left', validate='m:1')
@@ -113,7 +133,9 @@ def centres(it):
             if len(a):
                 return float(a.tx.iloc[0]), float(a.ty.iloc[0]), 'stage2_target'
             fq = Fq[(Fq.id == s.id) & (Fq.frame == k)]
-            fq = pd.concat([fq[(fq.kind == 'main') & (fq.rater == s.rater)], fq[~((fq.kind == 'main') & (fq.rater == s.rater))]])
+            fq = pd.concat(
+                [fq[(fq.kind == 'main') & (fq.rater == s.rater)], fq[~((fq.kind == 'main') & (fq.rater == s.rater))]]
+            )
             for _, q in fq.groupby(['rater', 'kind'], sort=False):
                 zones = [z for z in q.head_zone.dropna() if z in PH.ST.ZONES]
                 if zones:
@@ -125,6 +147,7 @@ def centres(it):
                     ys = [RW[1] + (PH.ST.ZONES[z][1] + 0.5) * cw for z in zones]
                     return (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, 'stage1_zones'
             return None
+
         t = target(r.frame)
         how = t[2] if t else None
         if t is None:
@@ -134,17 +157,30 @@ def centres(it):
                     continue
                 tk = target(k)
                 if tk:
-                    dx = cs[r.frame][5][0] - cs[k][5][0]; dy = cs[r.frame][5][1] - cs[k][5][1]
-                    t = (tk[0] + dx, tk[1] + dy); how = 'nearest_target'
+                    dx = cs[r.frame][5][0] - cs[k][5][0]
+                    dy = cs[r.frame][5][1] - cs[k][5][1]
+                    t = (tk[0] + dx, tk[1] + dy)
+                    how = 'nearest_target'
                     break
         if t is None:
-            t = (cs[r.frame][0], cs[r.frame][1]); how = 'predicted_head'
+            t = (cs[r.frame][0], cs[r.frame][1])
+            how = 'predicted_head'
         R = BL.clampbox(t[0], t[1], SIDE, SIDE)
         R = tuple(int(round(v)) for v in R)
         R = (R[0], R[1], R[0] + SIDE, R[1] + SIDE)
         oc = cs[r.frame]
-        out.append(dict(center_how=how, cx=t[0], cy=t[1], x0=R[0], y0=R[1], x1=R[2], y1=R[3],
-                        dist_old_ref_centre=float(np.hypot(t[0] - oc[0], t[1] - oc[1]))))
+        out.append(
+            dict(
+                center_how=how,
+                cx=t[0],
+                cy=t[1],
+                x0=R[0],
+                y0=R[1],
+                x1=R[2],
+                y1=R[3],
+                dist_old_ref_centre=float(np.hypot(t[0] - oc[0], t[1] - oc[1])),
+            )
+        )
     return pd.concat([it.reset_index(drop=True), pd.DataFrame(out)], axis=1)
 
 
@@ -177,8 +213,12 @@ def work(task):
     d.rectangle([gx0 + c, gy0 + c, gx0 + 2 * c, gy0 + 2 * c], outline=(255, 220, 0), width=3)
     oc = Image.new('RGB', (CTX, CTX + LAB), (20, 20, 20))
     oc.paste(im, (0, LAB))
-    ImageDraw.Draw(oc).text((4, 3), f'{iid}   context (not rated): yellow = the rated crop, letters = target_zone',
-                            fill=(255, 255, 255), font=FONT_S)
+    ImageDraw.Draw(oc).text(
+        (4, 3),
+        f'{iid}   context (not rated): yellow = the rated crop, letters = target_zone',
+        fill=(255, 255, 255),
+        font=FONT_S,
+    )
     return iid, o, oc
 
 
@@ -274,8 +314,11 @@ def main():
     ap.add_argument('-j', type=int, default=8)
     ap.add_argument('--test', default=None)
     ap.add_argument('--raters', default='T1,T2,T3')
-    ap.add_argument('--rebuild', action='store_true',
-                    help='delete the old unrated material in park_blind3/ and overwrite the key (only before any rating)')
+    ap.add_argument(
+        '--rebuild',
+        action='store_true',
+        help='delete the old unrated material in park_blind3/ and overwrite the key (only before any rating)',
+    )
     a = ap.parse_args()
     out = (a.test.rstrip('/') + '/') if a.test else OUT
     if not a.test and a.rebuild:
@@ -294,8 +337,11 @@ def main():
     seed = secrets.randbits(63)
     rng = np.random.default_rng(seed)
     alpha = np.array(list('ACDEFGHJKLMNPQRUVWXY'))
-    old = set(pd.read_csv(BK + 'blind_key.csv', dtype={'id': str}).id) | set(pd.read_csv(BK + 'stage2_key.csv', dtype={'id': str}).id) \
+    old = (
+        set(pd.read_csv(BK + 'blind_key.csv', dtype={'id': str}).id)
+        | set(pd.read_csv(BK + 'stage2_key.csv', dtype={'id': str}).id)
         | set(pd.read_csv(BK + 'perched/key_bursts.csv', dtype={'id': str}).id)
+    )
     ids = set()
     while len(ids) < len(it):
         c = ''.join(rng.choice(alpha, 5))
@@ -314,8 +360,9 @@ def main():
         res = list(pool.map(work, tasks))
     files = []
     for iid, o, oc in res:
-        files.append((f'{iid}.jpg', o)); files.append((f'{iid}_context.jpg', oc))
-    for k in rng.permutation(len(files)):              # random write order (no inode / order leak)
+        files.append((f'{iid}.jpg', o))
+        files.append((f'{iid}_context.jpg', oc))
+    for k in rng.permutation(len(files)):  # random write order (no inode / order leak)
         n, im = files[k]
         im.save(out + n, quality=95, subsampling=0)
     with open(out + 'INSTRUCTIONS.md', 'w') as fh:
@@ -324,8 +371,24 @@ def main():
     for n in os.listdir(out):
         os.utime(out + n, (MTIME, MTIME))
     os.utime(out, (MTIME, MTIME))
-    keep = ['id', 'kind', 'B', 'dir', 'file', 'frame', 'set', 'iso', 'center_how', 'cx', 'cy', 'x0', 'y0', 'x1', 'y1',
-            'dist_old_ref_centre']
+    keep = [
+        'id',
+        'kind',
+        'B',
+        'dir',
+        'file',
+        'frame',
+        'set',
+        'iso',
+        'center_how',
+        'cx',
+        'cy',
+        'x0',
+        'y0',
+        'x1',
+        'y1',
+        'dist_old_ref_centre',
+    ]
     it = it[keep].sort_values(['kind', 'B']).assign(secret_seed=seed, public_seed=PUBLIC_SEED)
     if a.test:
         print('test build, no key written; items', len(it))
@@ -333,7 +396,8 @@ def main():
         it.to_csv(KEY, index=False)
         print('key written:', KEY)
     print(f'{len(it)} items into {out}: kinds {it.kind.value_counts().to_dict()}')
-    print('centre rule by kind:'); print(pd.crosstab(it.kind, it.center_how).to_string())
+    print('centre rule by kind:')
+    print(pd.crosstab(it.kind, it.center_how).to_string())
     print('distance of the new centre from the old REF / 1:1 centre (px), by kind:')
     print(it.groupby('kind').dist_old_ref_centre.describe().round(0).to_string())
 

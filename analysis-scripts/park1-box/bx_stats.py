@@ -5,6 +5,7 @@ Cluster bootstrap: two-stage (resample runs, then bursts inside each drawn run),
 Run-level permutation: exact over all splits of run labels when feasible, else Monte Carlo.
 Stratified burst permutation: shuffle labels inside strata.
 """
+
 import itertools
 from math import comb
 import numpy as np, pandas as pd
@@ -35,7 +36,8 @@ def boot(df, stat, cl='run', n=2000, two_stage=True, rng=RNG):
     for _ in range(n):
         with np.errstate(all='ignore'):
             vals.append(stat(df.iloc[_draw(cls, rng, two_stage)]))
-    v = np.array(vals, float); v = v[np.isfinite(v)]
+    v = np.array(vals, float)
+    v = v[np.isfinite(v)]
     if not len(v):
         return est, np.nan, np.nan, np.nan
     return est, np.percentile(v, 2.5), np.percentile(v, 97.5), v.std()
@@ -51,14 +53,16 @@ def pooled(num, den):
 
 def diff_boot(a, b, stat, cl='run', n=2000, rng=RNG):
     """difference stat(b) - stat(a), independent two-stage cluster bootstraps of both groups."""
-    a = a.reset_index(drop=True); b = b.reset_index(drop=True)
+    a = a.reset_index(drop=True)
+    b = b.reset_index(drop=True)
     ea, eb = stat(a), stat(b)
     ca, cb = _cl_index(a, cl), _cl_index(b, cl)
     vals = []
     for _ in range(n):
         with np.errstate(all='ignore'):
             vals.append(stat(b.iloc[_draw(cb, rng)]) - stat(a.iloc[_draw(ca, rng)]))
-    v = np.array(vals, float); v = v[np.isfinite(v)]
+    v = np.array(vals, float)
+    v = v[np.isfinite(v)]
     return eb - ea, np.percentile(v, 2.5), np.percentile(v, 97.5), v.std()
 
 
@@ -67,7 +71,8 @@ def run_perm(df, label, val_stat, a, b, cl='run', max_exact=20000, n_mc=20000, r
     Returns (obs, p two-sided, n_perm)."""
     d = df[df[label].isin([a, b])].reset_index(drop=True)
     runs = d.groupby(cl)[label].first()
-    ids = list(runs.index.values); nb = int((runs == b).sum())
+    ids = list(runs.index.values)
+    nb = int((runs == b).sum())
     obs = val_stat(d[d[label] == b]) - val_stat(d[d[label] == a])
     rows = {r: np.flatnonzero(d[cl].values == r) for r in ids}
     if comb(len(ids), nb) <= max_exact:
@@ -81,7 +86,8 @@ def run_perm(df, label, val_stat, a, b, cl='run', max_exact=20000, n_mc=20000, r
         ia = np.concatenate([rows[ids[k]] for k in range(len(ids)) if k not in sb])
         with np.errstate(all='ignore'):
             stats.append(val_stat(d.iloc[ib]) - val_stat(d.iloc[ia]))
-    s = np.array(stats, float); s = s[np.isfinite(s)]
+    s = np.array(stats, float)
+    s = s[np.isfinite(s)]
     p = np.sum(np.abs(s) >= abs(obs) - 1e-12) / len(s)
     return obs, p, len(s)
 
@@ -90,8 +96,10 @@ def strat_perm(df, label, val_stat, a, b, strata, n=4000, rng=RNG):
     """Burst-level permutation of label inside strata (list of column names). Returns (obs, p)."""
     d = df[df[label].isin([a, b])].reset_index(drop=True)
     obs = val_stat(d[d[label] == b]) - val_stat(d[d[label] == a])
-    groups = [np.flatnonzero(pd.factorize(d[strata].astype(str).agg('|'.join, axis=1))[0] == k)
-              for k in range(d[strata].astype(str).agg('|'.join, axis=1).nunique())]
+    groups = [
+        np.flatnonzero(pd.factorize(d[strata].astype(str).agg('|'.join, axis=1))[0] == k)
+        for k in range(d[strata].astype(str).agg('|'.join, axis=1).nunique())
+    ]
     lab = d[label].values
     stats = []
     for _ in range(n):
@@ -100,7 +108,8 @@ def strat_perm(df, label, val_stat, a, b, strata, n=4000, rng=RNG):
             L[g] = rng.permutation(L[g])
         with np.errstate(all='ignore'):
             stats.append(val_stat(d[L == b]) - val_stat(d[L == a]))
-    s = np.array(stats, float); s = s[np.isfinite(s)]
+    s = np.array(stats, float)
+    s = s[np.isfinite(s)]
     return obs, (np.sum(np.abs(s) >= abs(obs) - 1e-12) + 1) / (len(s) + 1)
 
 

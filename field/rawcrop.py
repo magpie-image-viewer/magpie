@@ -43,6 +43,7 @@ Before that change the tags differed: On 765 R5 II frames the two agree on 701
 and differ by 1 DN in one or two channels on 64 (8 %); there grey() differs by at most 1 grey level on at most
 0.5 % of the pixels, and the library's p_sharp by at most 0.010 (band unchanged on all 765).
 """
+
 import ctypes as C
 import os
 import threading
@@ -54,15 +55,15 @@ from field import paths
 
 try:
     import rawpy
-except ImportError:             # optional: the switch then says why it cannot decode
+except ImportError:  # optional: the switch then says why it cannot decode
     rawpy = None
 
-PAD = 2                         # demosaic margin (the Malvar-He-Cutler filters are 5 x 5)
-BINS = 64                       # tone-curve bins
-BLOCK = 4                       # block size of the tone-curve fit
-THREADS = max(1, min(8, os.cpu_count() or 1))   # crxfast threads per window decode
-KEEP = 4                        # open crxfast frames kept (a rawpy frame, a whole mosaic, is kept alone)
-CRX_ABI = 1                     # crxfast_abi_version() this binding is written for
+PAD = 2  # demosaic margin (the Malvar-He-Cutler filters are 5 x 5)
+BINS = 64  # tone-curve bins
+BLOCK = 4  # block size of the tone-curve fit
+THREADS = max(1, min(8, os.cpu_count() or 1))  # crxfast threads per window decode
+KEEP = 4  # open crxfast frames kept (a rawpy frame, a whole mosaic, is kept alone)
+CRX_ABI = 1  # crxfast_abi_version() this binding is written for
 
 
 class Unavailable(Exception):
@@ -75,18 +76,45 @@ class _CrxFail(Exception):
 
 # ---- the crxfast library (crxfast, include/crxfast.h) ----
 
+
 class _CrxInfo(C.Structure):
     """crxfast_info of crxfast.h: the field order and types must match"""
+
     _fields_ = [
-        ('raw_width', C.c_int), ('raw_height', C.c_int), ('plane_width', C.c_int), ('plane_height', C.c_int),
-        ('cleft', C.c_int), ('ctop', C.c_int), ('cwidth', C.c_int), ('cheight', C.c_int),
-        ('left_margin', C.c_int), ('top_margin', C.c_int), ('width', C.c_int), ('height', C.c_int),
-        ('nbits', C.c_int), ('maximum', C.c_int), ('cfa_layout', C.c_int), ('filters', C.c_uint),
-        ('black', C.c_int), ('cblack', C.c_int * 4), ('canon_black', C.c_int * 4), ('canon_white', C.c_int),
-        ('cam_mul', C.c_float * 4), ('pre_mul', C.c_float * 4), ('rgb_cam', (C.c_float * 4) * 3),
-        ('cam_xyz', (C.c_float * 3) * 4), ('levels', C.c_int), ('nplanes', C.c_int), ('iso', C.c_int),
-        ('shutter', C.c_float), ('aperture', C.c_float), ('focal_len', C.c_float),
-        ('cr3_version', C.c_int), ('enc_type', C.c_int), ('tiles_x', C.c_int), ('tiles_y', C.c_int),
+        ('raw_width', C.c_int),
+        ('raw_height', C.c_int),
+        ('plane_width', C.c_int),
+        ('plane_height', C.c_int),
+        ('cleft', C.c_int),
+        ('ctop', C.c_int),
+        ('cwidth', C.c_int),
+        ('cheight', C.c_int),
+        ('left_margin', C.c_int),
+        ('top_margin', C.c_int),
+        ('width', C.c_int),
+        ('height', C.c_int),
+        ('nbits', C.c_int),
+        ('maximum', C.c_int),
+        ('cfa_layout', C.c_int),
+        ('filters', C.c_uint),
+        ('black', C.c_int),
+        ('cblack', C.c_int * 4),
+        ('canon_black', C.c_int * 4),
+        ('canon_white', C.c_int),
+        ('cam_mul', C.c_float * 4),
+        ('pre_mul', C.c_float * 4),
+        ('rgb_cam', (C.c_float * 4) * 3),
+        ('cam_xyz', (C.c_float * 3) * 4),
+        ('levels', C.c_int),
+        ('nplanes', C.c_int),
+        ('iso', C.c_int),
+        ('shutter', C.c_float),
+        ('aperture', C.c_float),
+        ('focal_len', C.c_float),
+        ('cr3_version', C.c_int),
+        ('enc_type', C.c_int),
+        ('tiles_x', C.c_int),
+        ('tiles_y', C.c_int),
     ]
 
 
@@ -132,8 +160,13 @@ def _crxfast():
                 getattr(lib, name).restype = C.c_char_p
             _crx.update(lib=lib, path=str(p))
             return lib
-        _crx['why'] = '; '.join(errs) if errs else \
-            'crxfast library not found (' + ', '.join(map(str, cands)) + '; build crxfast or set MAGPIE_CANON_CRXFAST)'
+        _crx['why'] = (
+            '; '.join(errs)
+            if errs
+            else 'crxfast library not found ('
+            + ', '.join(map(str, cands))
+            + '; build crxfast or set MAGPIE_CANON_CRXFAST)'
+        )
         return None
 
 
@@ -145,15 +178,20 @@ def available():
     """(ok, message): whether a RAW backend loads, and which one"""
     lib = _crxfast()
     if lib is not None:
-        return True, (f'{lib.crxfast_version().decode()} ({lib.crxfast_isa().decode()}, {THREADS} threads)'
-                      f' from {_crx["path"]}')
+        return True, (
+            f'{lib.crxfast_version().decode()} ({lib.crxfast_isa().decode()}, {THREADS} threads) from {_crx["path"]}'
+        )
     if rawpy is None:
-        return False, f'the RAW decode needs the crxfast library or the rawpy package (pip install rawpy); {_crx["why"]}'
+        return (
+            False,
+            f'the RAW decode needs the crxfast library or the rawpy package (pip install rawpy); {_crx["why"]}',
+        )
     return True, (f'rawpy {rawpy.__version__} (LibRaw {".".join(map(str, rawpy.libraw_version))}); {_crx["why"]}')
 
 
-XYZ_RGB = np.array([[0.412453, 0.357580, 0.180423], [0.212671, 0.715160, 0.072169],
-                    [0.019334, 0.119193, 0.950227]])      # linear sRGB (D65) -> XYZ
+XYZ_RGB = np.array(
+    [[0.412453, 0.357580, 0.180423], [0.212671, 0.715160, 0.072169], [0.019334, 0.119193, 0.950227]]
+)  # linear sRGB (D65) -> XYZ
 
 
 def _rgb_cam(cam_xyz):
@@ -169,6 +207,7 @@ def _rgb_cam(cam_xyz):
 def _measure_ob(read, path, lm, tm, raw_h, ph, tag):
     """(ob, black, note, extra) of a frame, see rawfeat.measure_frame; read(sx0, sy0, sx1, sy1) gives the mosaic"""
     from field import rawfeat
+
     return rawfeat.measure_frame(read, path, lm, tm, raw_h, ph, tag)
 
 
@@ -178,9 +217,20 @@ def _meta(backend, iso, black, white, ph, crop, left_margin, wb, cam_xyz, size, 
     wb = np.asarray(wb, np.float32)
     if not np.all(wb[:3] > 0):
         wb = np.array([2.0, 1.0, 1.5, 1.0], np.float32)
-    return dict(backend=backend, iso=iso, black=np.asarray(black, np.float32), white=float(white), ph=ph,
-                crop=tuple(int(v) for v in crop), ob=ob, ob_note=note, ob_extra=extra or {}, wb=wb[:3] / wb[1],
-                rgb_cam=_rgb_cam(np.asarray(cam_xyz, np.float64)[:3]), size=tuple(int(v) for v in size))
+    return dict(
+        backend=backend,
+        iso=iso,
+        black=np.asarray(black, np.float32),
+        white=float(white),
+        ph=ph,
+        crop=tuple(int(v) for v in crop),
+        ob=ob,
+        ob_note=note,
+        ob_extra=extra or {},
+        wb=wb[:3] / wb[1],
+        rgb_cam=_rgb_cam(np.asarray(cam_xyz, np.float64)[:3]),
+        size=tuple(int(v) for v in size),
+    )
 
 
 def _measure(f):
@@ -189,8 +239,12 @@ def _measure(f):
     with _lock_measure:
         if not f.measured:
             ob, black, note, extra = _measure_ob(f.window, f.path, f.lm, f.tm, f.raw_h, f.meta['ph'], f.tag)
-            f.meta.update(ob=ob, black=np.asarray(black, np.float32), ob_note=note,
-                          ob_extra=dict(extra, tag_black=list(f.tag), margins=(f.tm, f.lm)))
+            f.meta.update(
+                ob=ob,
+                black=np.asarray(black, np.float32),
+                ob_note=note,
+                ob_extra=dict(extra, tag_black=list(f.tag), margins=(f.tm, f.lm)),
+            )
             f.measured = True
     return f.meta
 
@@ -216,22 +270,40 @@ class _CrxFrame:
             raise Unavailable('the RAW has no sensor crop for the JPEG (not an R5 II CR3?)')
         self.dec = threading.Lock()
         ph = np.array(_CRX_PH[i.cfa_layout], np.int8)
-        self.path, self.lm, self.tm, self.raw_h, self.tag = path, i.left_margin, i.top_margin, i.raw_height, list(i.canon_black)
-        self.meta = _meta('crxfast', i.iso, self.tag, i.maximum, ph,
-                          (i.cleft, i.ctop, i.cwidth, i.cheight), i.left_margin, list(i.cam_mul),
-                          [list(r) for r in i.cam_xyz], (i.raw_width, i.raw_height), None, 'not measured yet',
-                          dict(tag_black=self.tag, margins=(self.tm, self.lm)))
+        self.path, self.lm, self.tm, self.raw_h, self.tag = (
+            path,
+            i.left_margin,
+            i.top_margin,
+            i.raw_height,
+            list(i.canon_black),
+        )
+        self.meta = _meta(
+            'crxfast',
+            i.iso,
+            self.tag,
+            i.maximum,
+            ph,
+            (i.cleft, i.ctop, i.cwidth, i.cheight),
+            i.left_margin,
+            list(i.cam_mul),
+            [list(r) for r in i.cam_xyz],
+            (i.raw_width, i.raw_height),
+            None,
+            'not measured yet',
+            dict(tag_black=self.tag, margins=(self.tm, self.lm)),
+        )
         self.measured = False
 
     def window(self, sx0, sy0, sx1, sy1):
-        ex0, ey0, ex1, ey1 = sx0 & ~1, sy0 & ~1, (sx1 + 1) & ~1, (sy1 + 1) & ~1     # the decoder wants even edges
+        ex0, ey0, ex1, ey1 = sx0 & ~1, sy0 & ~1, (sx1 + 1) & ~1, (sy1 + 1) & ~1  # the decoder wants even edges
         out = np.empty((ey1 - ey0, ex1 - ex0), np.uint16)
-        with self.dec:                                  # one decode per handle at a time
-            r = self.lib.crxfast_decode_window(self.h, ex0, ey0, ex1, ey1, 15, THREADS, 0, out.ctypes.data,
-                                               out.shape[1])
+        with self.dec:  # one decode per handle at a time
+            r = self.lib.crxfast_decode_window(
+                self.h, ex0, ey0, ex1, ey1, 15, THREADS, 0, out.ctypes.data, out.shape[1]
+            )
             if r:
                 raise _CrxFail(_crx_err(self.lib))
-        return out[sy0 - ey0:sy1 - ey0, sx0 - ex0:sx1 - ex0]
+        return out[sy0 - ey0 : sy1 - ey0, sx0 - ex0 : sx1 - ex0]
 
     def __del__(self):
         if self.h:
@@ -257,7 +329,7 @@ class _RawpyFrame:
                 white = float(r.white_level)
                 other = getattr(r, 'other', None)
                 iso = int(round(other.iso_speed)) if other is not None and other.iso_speed else None
-        except Exception as e:          # rawpy raises its own LibRaw error types
+        except Exception as e:  # rawpy raises its own LibRaw error types
             raise Unavailable(f'the RAW could not be decoded ({type(e).__name__}: {e})')
         if not s.crop_width or not s.crop_height:
             raise Unavailable('the RAW has no sensor crop for the JPEG (not an R5 II CR3?)')
@@ -265,14 +337,33 @@ class _RawpyFrame:
         ph = np.empty((2, 2), np.int8)
         for y in range(2):
             for x in range(2):
-                ph[(y + s.top_margin) % 2, (x + s.left_margin) % 2] = 'RGBG'.index(desc[pat[y, x]]) \
-                    if desc[pat[y, x]] in 'RGB' else -1
+                ph[(y + s.top_margin) % 2, (x + s.left_margin) % 2] = (
+                    'RGBG'.index(desc[pat[y, x]]) if desc[pat[y, x]] in 'RGB' else -1
+                )
         if sorted(ph.ravel().tolist()) != [0, 1, 1, 2]:
             raise Unavailable(f'unexpected colour filter pattern {desc} {pat.tolist()}')
-        self.path, self.lm, self.tm, self.raw_h, self.tag = path, s.left_margin, s.top_margin, s.raw_height, black.tolist()
-        self.meta = _meta('rawpy', iso, black, white, ph,
-                          (s.crop_left_margin, s.crop_top_margin, s.crop_width, s.crop_height), s.left_margin, wb,
-                          cam_xyz, (s.raw_width, s.raw_height), None, 'not measured yet', dict(tag_black=self.tag, margins=(self.tm, self.lm)))
+        self.path, self.lm, self.tm, self.raw_h, self.tag = (
+            path,
+            s.left_margin,
+            s.top_margin,
+            s.raw_height,
+            black.tolist(),
+        )
+        self.meta = _meta(
+            'rawpy',
+            iso,
+            black,
+            white,
+            ph,
+            (s.crop_left_margin, s.crop_top_margin, s.crop_width, s.crop_height),
+            s.left_margin,
+            wb,
+            cam_xyz,
+            (s.raw_width, s.raw_height),
+            None,
+            'not measured yet',
+            dict(tag_black=self.tag, margins=(self.tm, self.lm)),
+        )
         self.measured = False
 
     def window(self, sx0, sy0, sx1, sy1):
@@ -280,7 +371,7 @@ class _RawpyFrame:
 
 
 _lock = threading.Lock()
-_frames = OrderedDict()         # key (path, mtime_ns, size) -> _CrxFrame or _RawpyFrame, most recent last
+_frames = OrderedDict()  # key (path, mtime_ns, size) -> _CrxFrame or _RawpyFrame, most recent last
 
 
 def _frame(path, no_crx=False):
@@ -305,7 +396,7 @@ def _frame(path, no_crx=False):
             except Unavailable as e:
                 raise Unavailable(f'{why}{e}')
             for k in [k for k, v in _frames.items() if isinstance(v, _RawpyFrame)]:
-                del _frames[k]          # one whole mosaic in memory is enough
+                del _frames[k]  # one whole mosaic in memory is enough
         _frames[key] = f
         _frames.move_to_end(key)
         while len(_frames) > KEEP:
@@ -320,9 +411,20 @@ def info(path, measure=True):
     f = _frame(path)
     m = _measure(f) if measure else f.meta
     b = m['black']
-    return dict(iso=m['iso'], black=(float(b[0]), float(b[1]), float(b[3]), float(b[2])), white=m['white'],
-                ph=m['ph'].copy(), crop=m['crop'], ob=m['ob'], ob_note=m['ob_note'], ob_extra=dict(m['ob_extra']), wb=m['wb'].copy(), rgb_cam=m['rgb_cam'].copy(),
-                sensor=m['size'], backend=m['backend'])
+    return dict(
+        iso=m['iso'],
+        black=(float(b[0]), float(b[1]), float(b[3]), float(b[2])),
+        white=m['white'],
+        ph=m['ph'].copy(),
+        crop=m['crop'],
+        ob=m['ob'],
+        ob_note=m['ob_note'],
+        ob_extra=dict(m['ob_extra']),
+        wb=m['wb'].copy(),
+        rgb_cam=m['rgb_cam'].copy(),
+        sensor=m['size'],
+        backend=m['backend'],
+    )
 
 
 def _window(path, sx0, sy0, sx1, sy1):
@@ -348,7 +450,7 @@ def _conv(a, taps):
     h, w = a.shape[0] - 2 * PAD, a.shape[1] - 2 * PAD
     out = np.zeros((h, w), np.float32)
     for dy, dx, wt in taps:
-        out += wt * a[PAD + dy:PAD + dy + h, PAD + dx:PAD + dx + w]
+        out += wt * a[PAD + dy : PAD + dy + h, PAD + dx : PAD + dx + w]
     return out
 
 
@@ -357,8 +459,15 @@ def _conv(a, taps):
 _P4 = ((-1, 0), (1, 0), (0, -1), (0, 1))
 _P4D = ((-1, -1), (-1, 1), (1, -1), (1, 1))
 _G_AT_RB = [(0, 0, 4 / 8)] + [(dy, dx, 2 / 8) for dy, dx in _P4] + [(2 * dy, 2 * dx, -1 / 8) for dy, dx in _P4]
-_C_AT_G_ROW = ([(0, 0, 5 / 8), (0, -1, 4 / 8), (0, 1, 4 / 8), (0, -2, -1 / 8), (0, 2, -1 / 8),
-                (-2, 0, 0.5 / 8), (2, 0, 0.5 / 8)] + [(dy, dx, -1 / 8) for dy, dx in _P4D])
+_C_AT_G_ROW = [
+    (0, 0, 5 / 8),
+    (0, -1, 4 / 8),
+    (0, 1, 4 / 8),
+    (0, -2, -1 / 8),
+    (0, 2, -1 / 8),
+    (-2, 0, 0.5 / 8),
+    (2, 0, 0.5 / 8),
+] + [(dy, dx, -1 / 8) for dy, dx in _P4D]
 _C_AT_G_COL = [(dx, dy, w) for dy, dx, w in _C_AT_G_ROW]
 _C_AT_C = [(0, 0, 6 / 8)] + [(dy, dx, 2 / 8) for dy, dx in _P4D] + [(2 * dy, 2 * dx, -1.5 / 8) for dy, dx in _P4]
 
@@ -367,9 +476,9 @@ def _demosaic(m, cfa):
     """Malvar-He-Cutler demosaic of the white-balanced mosaic m (h + 2 PAD, w + 2 PAD) with colour index cfa
     (0 R, 1 G, 2 B, same shape) -> (R, G, B) float32 arrays of the interior"""
     c = cfa[PAD:-PAD, PAD:-PAD]
-    ri = np.any(cfa == 0, axis=1)[PAD:-PAD]     # rows that hold red
-    rrow = ri[:, None] & (c == 1)               # green pixels in a red row
-    brow = ~ri[:, None] & (c == 1)              # green pixels in a blue row
+    ri = np.any(cfa == 0, axis=1)[PAD:-PAD]  # rows that hold red
+    rrow = ri[:, None] & (c == 1)  # green pixels in a red row
+    brow = ~ri[:, None] & (c == 1)  # green pixels in a blue row
     ctr = m[PAD:-PAD, PAD:-PAD]
     g_rb, c_g_row, c_g_col, c_c = (_conv(m, t) for t in (_G_AT_RB, _C_AT_G_ROW, _C_AT_G_COL, _C_AT_C))
     G = np.where(c == 1, ctr, g_rb)
@@ -390,16 +499,16 @@ def luma(path, R):
     if sx0 < 0 or sy0 < 0 or sx1 > W or sy1 > H:
         raise Unavailable('the region reaches the edge of the sensor data')
     f, win = _window(path, sx0, sy0, sx1, sy1)
-    meta = _measure(f)                             # the backend that decoded the window
+    meta = _measure(f)  # the backend that decoded the window
     ys, xs = np.arange(sy0, sy1) % 2, np.arange(sx0, sx1) % 2
     cfa = meta['ph'][ys[:, None], xs[None, :]]
     m = win.astype(np.float32)
-    black = meta['black'][:3][cfa]                 # per-colour black (the two greens share one here)
+    black = meta['black'][:3][cfa]  # per-colour black (the two greens share one here)
     gain = meta['wb'][cfa] / (meta['white'] - meta['black'].mean())
     m = np.maximum(m - black, 0) * gain
     r, g, b = _demosaic(m, cfa)
     M = meta['rgb_cam']
-    wy = np.array([0.299, 0.587, 0.114], np.float32) @ M      # luma weights of camera RGB via sRGB
+    wy = np.array([0.299, 0.587, 0.114], np.float32) @ M  # luma weights of camera RGB via sRGB
     return wy[0] * r + wy[1] * g + wy[2] * b
 
 
@@ -419,7 +528,7 @@ def tone_curve(y, ref):
     xp = np.array([np.median(yb[a:b]) for a, b in zip(edges[:-1], edges[1:])], np.float64)
     fp = np.array([np.median(jb[a:b]) for a, b in zip(edges[:-1], edges[1:])], np.float64)
     fp = np.maximum.accumulate(fp)
-    xp = np.maximum.accumulate(xp) + np.arange(k) * 1e-9        # strictly increasing for np.interp
+    xp = np.maximum.accumulate(xp) + np.arange(k) * 1e-9  # strictly increasing for np.interp
     return xp, fp
 
 

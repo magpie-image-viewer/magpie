@@ -2,8 +2,10 @@
 twigs in part) and 14 (bird-sim2 darts, -38 deg).  Decode rate, focus-strip state, strip peak contrast (cache _ruler),
 perched focus / geometry noise, box sizes, focus-box and focus-lens offsets, timing residual, file sizes.
 usage: python3 jpg15.py > jpg15.txt"""
+
 import sys, json, os
 import numpy as np, pandas as pd
+
 sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 from lib15 import *
 
@@ -12,9 +14,10 @@ def peak_ratio(prof):
     v = np.array([p[1] for p in prof], float)
     if not np.isfinite(v).all() or v.max() <= 0:
         return np.nan, np.nan
-    v = np.convolve(v, np.ones(3) / 3, mode='same'); v[0], v[-1] = v[1], v[-2]
+    v = np.convolve(v, np.ones(3) / 3, mode='same')
+    v[0], v[-1] = v[1], v[-2]
     k = int(np.argmax(v))
-    half = v > (np.median(v) + (v[k] - np.median(v)) / 2)          # bins above half height (peak width, bins)
+    half = v > (np.median(v) + (v[k] - np.median(v)) / 2)  # bins above half height (peak width, bins)
     return v[k] / np.median(v), int(half.sum())
 
 
@@ -37,13 +40,15 @@ for b in ['batch7', 'batch14', 'batch15']:
     r['decoded ok'] = f"{(raw.status == 'ok').sum()} ({(raw.status == 'ok').mean():.1%})"
     r['image width px'] = ','.join(map(str, sorted(d.img_w.unique())))
     fs = bd.focus_state.fillna('none').value_counts(normalize=True)
-    r['strip state, bird drawn: ok / edge / flat / none'] = ' / '.join(f"{fs.get(k, 0):.1%}" for k in ('ok', 'edge', 'flat', 'none'))
+    r['strip state, bird drawn: ok / edge / flat / none'] = ' / '.join(
+        f"{fs.get(k, 0):.1%}" for k in ('ok', 'edge', 'flat', 'none')
+    )
     fsp = per.focus_state.fillna('none').value_counts(normalize=True)
     r['strip ok, perched stills'] = f"{fsp.get('ok', 0):.1%}"
     fsf = fl.focus_state.fillna('none').value_counts(normalize=True)
     r['strip ok, flight stills'] = f"{fsf.get('ok', 0):.1%}"
-    r['strip peak/median, perched: median [p10]'] = f"{per.pk.median():.2f} [{per.pk.quantile(.1):.2f}]"
-    r['strip peak/median, flight: median [p10]'] = f"{fl.pk.median():.2f} [{fl.pk.quantile(.1):.2f}]"
+    r['strip peak/median, perched: median [p10]'] = f"{per.pk.median():.2f} [{per.pk.quantile(0.1):.2f}]"
+    r['strip peak/median, flight: median [p10]'] = f"{fl.pk.median():.2f} [{fl.pk.quantile(0.1):.2f}]"
     r['strip peak width (bins of 64 above half height), perched'] = f"{per.pkw.median():.0f}"
     # perched focus noise: SD of z_focus within takeoff (strip ok, >= 4 perched stills), and in DOF units
     g = per[per.focus_state == 'ok'].groupby('takeoff')
@@ -56,10 +61,14 @@ for b in ['batch7', 'batch14', 'batch15']:
     sdt = d.groupby('takeoff').screen_turn.std()
     r['screen_turn SD within takeoff, deg'] = f"{sdt.median():.2f}"
     r['median z_head / DOF mm'] = f"{d.z_head_mm.median():.0f} / {d.dof_mm.median():.1f}"
-    r['bird body height px (perched) / per 1000 px image width'] = f"{per.bird_px.median():.0f} / {(per.bird_px / per.img_w).median() * 1000:.1f}"
+    r['bird body height px (perched) / per 1000 px image width'] = (
+        f"{per.bird_px.median():.0f} / {(per.bird_px / per.img_w).median() * 1000:.1f}"
+    )
     r['af_box_rel perched (box / body height), single box on bird'] = f"{per[per.on_s].af_box_rel.median():.2f}"
     bw = per[per.af_mode == 'single'].af_boxes.map(lambda s: float(s.split(',')[2]) - float(s.split(',')[0]))
-    r['AF box width, perched, px / per 1000 px'] = f"{bw.median():.0f} / {(bw / per[per.af_mode == 'single'].img_w).median() * 1000:.1f}"
+    r['AF box width, perched, px / per 1000 px'] = (
+        f"{bw.median():.0f} / {(bw / per[per.af_mode == 'single'].img_w).median() * 1000:.1f}"
+    )
     r['sharp_screen median (scale-dependent)'] = f"{d.sharp_screen.median():.3f}"
     w = d[(d.t_ms >= 150) & (d.t_ms < 300) & d.on_s & (d.focus_state == 'ok')]
     r['focus - box mm, 150-300 ms, box on bird (F3: 0..-9)'] = f"{(w.z_focus_mm - w.z_box_mm).median():+.1f}"

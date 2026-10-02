@@ -70,6 +70,7 @@ line printed is "MAGPIE-LAUNCHER: OK ..." or "MAGPIE-LAUNCHER: FAILED (exit N, c
 The launcher uses only the Python standard library, so any Python 3.9 or newer can run it.
 The virtual environment it creates needs Python 3.11 or newer (3.14 is the tested version).
 """
+
 import argparse
 import glob
 import hashlib
@@ -90,28 +91,48 @@ SHARPLIB_URL = 'https://github.com/magpie-image-viewer/sharplib.git'
 DET_MODELS = ('yolo11m-seg.onnx', 'yolo11m_dyn640.onnx', 'yolo11m.onnx')
 EXPORT_PT = 'yolo11m-seg.pt'
 MIN_PY = (3, 11)
-PREFER_PY = ((3, 14), (3, 13), (3, 12), (3, 11))     # the tested version first
-STAMP = '.magpie-stamp.json'                         # in the virtual environment: what the launcher installed there
-CMAKE = 'cmake'                                      # the cmake to run; find_cmake() may set a full path (Windows)
-GEN_ARGS = []                                        # extra cmake configure arguments (a generator on Windows)
+PREFER_PY = ((3, 14), (3, 13), (3, 12), (3, 11))  # the tested version first
+STAMP = '.magpie-stamp.json'  # in the virtual environment: what the launcher installed there
+CMAKE = 'cmake'  # the cmake to run; find_cmake() may set a full path (Windows)
+GEN_ARGS = []  # extra cmake configure arguments (a generator on Windows)
 
 # Exit codes. 0 = set up (the last line says OK); a failure has one code per class and one last line
 # "MAGPIE-LAUNCHER: FAILED (exit N, class): reason" that an installer can read.
-EXIT_OK, EXIT_USAGE, EXIT_PYTHON, EXIT_VENV, EXIT_PACKAGES, EXIT_NATIVE, EXIT_TOOLS, EXIT_PROBE, EXIT_PORT, \
-    EXIT_INTERNAL = 0, 2, 10, 11, 12, 13, 14, 15, 17, 70
-EXIT_CLASS = {EXIT_USAGE: 'usage', EXIT_PYTHON: 'python', EXIT_VENV: 'virtual-environment',
-              EXIT_PACKAGES: 'packages', EXIT_NATIVE: 'backend', EXIT_TOOLS: 'system-tools',
-              EXIT_PROBE: 'probe', EXIT_PORT: 'port', EXIT_INTERNAL: 'internal'}
+(
+    EXIT_OK,
+    EXIT_USAGE,
+    EXIT_PYTHON,
+    EXIT_VENV,
+    EXIT_PACKAGES,
+    EXIT_NATIVE,
+    EXIT_TOOLS,
+    EXIT_PROBE,
+    EXIT_PORT,
+    EXIT_INTERNAL,
+) = 0, 2, 10, 11, 12, 13, 14, 15, 17, 70
+EXIT_CLASS = {
+    EXIT_USAGE: 'usage',
+    EXIT_PYTHON: 'python',
+    EXIT_VENV: 'virtual-environment',
+    EXIT_PACKAGES: 'packages',
+    EXIT_NATIVE: 'backend',
+    EXIT_TOOLS: 'system-tools',
+    EXIT_PROBE: 'probe',
+    EXIT_PORT: 'port',
+    EXIT_INTERNAL: 'internal',
+}
 
 
 class Fail(Exception):
     """a setup failure that stops the launcher: exit code (EXIT_*) and one readable message"""
+
     def __init__(self, code, msg):
         super().__init__(msg)
         self.code, self.msg = code, msg
 
 
 # ---- output ----
+
 
 def say(msg=''):
     print(msg, flush=True)
@@ -143,8 +164,18 @@ def run(cmd, cwd=None, env=None, quiet=False, timeout=None):
         if not quiet:
             return subprocess.call(args, cwd=cwd, env=env, stdin=subprocess.DEVNULL, timeout=timeout)
         e = dict(os.environ if env is None else env, PYTHONIOENCODING='utf-8')
-        p = subprocess.run(args, cwd=cwd, env=e, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                           stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace', timeout=timeout)
+        p = subprocess.run(
+            args,
+            cwd=cwd,
+            env=e,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            timeout=timeout,
+        )
     except subprocess.TimeoutExpired:
         run.out = f'timed out after {timeout} s'
         note(run.out)
@@ -165,8 +196,16 @@ run.out = ''
 def capture(cmd, timeout=60):
     """-> stdout of cmd (stdin closed), or None when it cannot run, times out or exits non-zero"""
     try:
-        p = subprocess.run([str(c) for c in cmd], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                           stderr=subprocess.DEVNULL, text=True, encoding='utf-8', errors='replace', timeout=timeout)
+        p = subprocess.run(
+            [str(c) for c in cmd],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            timeout=timeout,
+        )
     except (OSError, subprocess.TimeoutExpired):
         return None
     return p.stdout if p.returncode == 0 else None
@@ -182,12 +221,14 @@ def longpath(p):
 
 def rmtree(p):
     """remove a folder tree, read-only files and long paths included; -> True when it is gone"""
+
     def onerr(func, path, *_):
         try:
             os.chmod(path, 0o700)
             func(path)
         except OSError:
             pass
+
     if os.path.islink(str(p)):
         try:
             os.unlink(str(p))
@@ -201,6 +242,7 @@ def rmtree(p):
 
 
 # ---- system detection and install hints ----
+
 
 def _os_release():
     try:
@@ -221,8 +263,14 @@ def package_manager():
     if sys.platform == 'darwin':
         return 'brew'
     ids = _os_release()
-    for key, pm in (('arch', 'pacman'), ('debian', 'apt'), ('ubuntu', 'apt'), ('fedora', 'dnf'),
-                    ('rhel', 'dnf'), ('suse', 'zypper')):
+    for key, pm in (
+        ('arch', 'pacman'),
+        ('debian', 'apt'),
+        ('ubuntu', 'apt'),
+        ('fedora', 'dnf'),
+        ('rhel', 'dnf'),
+        ('suse', 'zypper'),
+    ):
         if key in ids:
             return pm
     for pm in ('pacman', 'apt', 'dnf', 'zypper'):
@@ -233,20 +281,43 @@ def package_manager():
 
 # package names per tool and package manager
 PACKAGES = {
-    'turbojpeg': dict(pacman='libjpeg-turbo', apt='libturbojpeg0-dev', dnf='turbojpeg-devel',
-                      zypper='libturbojpeg0', brew='jpeg-turbo', winget='libjpeg-turbo.libjpeg-turbo.VC'),
-    'exiftool': dict(pacman='perl-image-exiftool', apt='libimage-exiftool-perl', dnf='perl-Image-ExifTool',
-                     zypper='exiftool', brew='exiftool', winget='OliverBetz.ExifTool'),
+    'turbojpeg': dict(
+        pacman='libjpeg-turbo',
+        apt='libturbojpeg0-dev',
+        dnf='turbojpeg-devel',
+        zypper='libturbojpeg0',
+        brew='jpeg-turbo',
+        winget='libjpeg-turbo.libjpeg-turbo.VC',
+    ),
+    'exiftool': dict(
+        pacman='perl-image-exiftool',
+        apt='libimage-exiftool-perl',
+        dnf='perl-Image-ExifTool',
+        zypper='exiftool',
+        brew='exiftool',
+        winget='OliverBetz.ExifTool',
+    ),
     'cmake': dict(pacman='cmake', apt='cmake', dnf='cmake', zypper='cmake', brew='cmake', winget='Kitware.CMake'),
-    'compiler': dict(pacman='base-devel', apt='build-essential', dnf='gcc gcc-c++ make', zypper='gcc gcc-c++ make',
-                     brew='(run: xcode-select --install)',
-                     winget='Microsoft.VisualStudio.2022.BuildTools (with the "Desktop development with C++" workload)'),
+    'compiler': dict(
+        pacman='base-devel',
+        apt='build-essential',
+        dnf='gcc gcc-c++ make',
+        zypper='gcc gcc-c++ make',
+        brew='(run: xcode-select --install)',
+        winget='Microsoft.VisualStudio.2022.BuildTools (with the "Desktop development with C++" workload)',
+    ),
     'venv': dict(apt='python3-venv'),
     'git': dict(pacman='git', apt='git', dnf='git', zypper='git', brew='git', winget='Git.Git'),
     'ninja': dict(winget='Ninja-build.Ninja'),
 }
-INSTALL_CMD = dict(pacman='sudo pacman -S --needed {}', apt='sudo apt install {}', dnf='sudo dnf install {}',
-                   zypper='sudo zypper install {}', brew='brew install {}', winget='winget install {}')
+INSTALL_CMD = dict(
+    pacman='sudo pacman -S --needed {}',
+    apt='sudo apt install {}',
+    dnf='sudo dnf install {}',
+    zypper='sudo zypper install {}',
+    brew='brew install {}',
+    winget='winget install {}',
+)
 
 
 def install_hint(tool):
@@ -275,8 +346,19 @@ def find_vs():
     vw = vswhere() if WINDOWS else None
     if vw is None:
         return None
-    out = capture([vw, '-latest', '-products', '*', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
-                   '-property', 'installationPath', '-utf8'])
+    out = capture(
+        [
+            vw,
+            '-latest',
+            '-products',
+            '*',
+            '-requires',
+            'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+            '-property',
+            'installationPath',
+            '-utf8',
+        ]
+    )
     return (out or '').strip().splitlines()[0].strip() if (out or '').strip() else None
 
 
@@ -285,11 +367,16 @@ def find_cmake():
     global CMAKE
     found = shutil.which('cmake')
     if not found and WINDOWS:
-        cands = [Path(os.environ.get(v, ''), 'CMake', 'bin', 'cmake.exe') for v in ('ProgramFiles', 'ProgramFiles(x86)', 'LOCALAPPDATA')
-                 if os.environ.get(v)]
+        cands = [
+            Path(os.environ.get(v, ''), 'CMake', 'bin', 'cmake.exe')
+            for v in ('ProgramFiles', 'ProgramFiles(x86)', 'LOCALAPPDATA')
+            if os.environ.get(v)
+        ]
         vs = find_vs()
         if vs:
-            cands.append(Path(vs, 'Common7', 'IDE', 'CommonExtensions', 'Microsoft', 'CMake', 'CMake', 'bin', 'cmake.exe'))
+            cands.append(
+                Path(vs, 'Common7', 'IDE', 'CommonExtensions', 'Microsoft', 'CMake', 'CMake', 'bin', 'cmake.exe')
+            )
         found = next((str(c) for c in cands if c.exists()), None)
     if found:
         CMAKE = found
@@ -381,7 +468,9 @@ def has_compiler():
 
 def add_to_path(folder):
     """put folder on PATH for this run; the probe and the viewer inherit it"""
-    if folder and os.path.normcase(str(folder)) not in [os.path.normcase(x) for x in os.environ.get('PATH', '').split(os.pathsep)]:
+    if folder and os.path.normcase(str(folder)) not in [
+        os.path.normcase(x) for x in os.environ.get('PATH', '').split(os.pathsep)
+    ]:
         os.environ['PATH'] = str(folder) + os.pathsep + os.environ.get('PATH', '')
 
 
@@ -408,7 +497,13 @@ def have_turbojpeg():
     """True when the libjpeg-turbo library loads the way field/tjdec.py loads it (ctypes)"""
     import ctypes
     import ctypes.util
-    for name in ('libturbojpeg.so.0', 'libturbojpeg.0.dylib', 'libturbojpeg.dylib', ctypes.util.find_library('turbojpeg') or ''):
+
+    for name in (
+        'libturbojpeg.so.0',
+        'libturbojpeg.0.dylib',
+        'libturbojpeg.dylib',
+        ctypes.util.find_library('turbojpeg') or '',
+    ):
         if name:
             try:
                 ctypes.CDLL(name)
@@ -426,8 +521,13 @@ def can_system_install():
         return []
     if hasattr(os, 'geteuid') and os.geteuid() == 0:
         return []
-    if shutil.which('sudo') and subprocess.call(['sudo', '-n', 'true'], stdin=subprocess.DEVNULL,
-                                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0:
+    if (
+        shutil.which('sudo')
+        and subprocess.call(
+            ['sudo', '-n', 'true'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        )
+        == 0
+    ):
         return ['sudo', '-n']
     return None
 
@@ -445,14 +545,28 @@ def system_install(tool, args):
     if pm == 'winget':
         if not shutil.which('winget'):
             return False
-        cmd = ['winget', 'install', '--id', pkg, '-e', '--silent', '--accept-package-agreements',
-               '--accept-source-agreements', '--disable-interactivity']
+        cmd = [
+            'winget',
+            'install',
+            '--id',
+            pkg,
+            '-e',
+            '--silent',
+            '--accept-package-agreements',
+            '--accept-source-agreements',
+            '--disable-interactivity',
+        ]
     else:
         prefix = can_system_install()
         if prefix is None:
             return False
-        verbs = dict(pacman=['pacman', '-S', '--needed', '--noconfirm'], apt=['apt-get', 'install', '-y'],
-                     dnf=['dnf', 'install', '-y'], zypper=['zypper', '-n', 'install'], brew=['brew', 'install'])
+        verbs = dict(
+            pacman=['pacman', '-S', '--needed', '--noconfirm'],
+            apt=['apt-get', 'install', '-y'],
+            dnf=['dnf', 'install', '-y'],
+            zypper=['zypper', '-n', 'install'],
+            brew=['brew', 'install'],
+        )
         if pm not in verbs:
             return False
         cmd = (prefix if pm != 'brew' else []) + verbs[pm] + pkg.split()
@@ -461,6 +575,7 @@ def system_install(tool, args):
 
 
 # ---- step 1: the Python environment ----
+
 
 def venv_python(venv):
     return Path(venv, 'Scripts', 'python.exe') if WINDOWS else Path(venv, 'bin', 'python')
@@ -522,8 +637,11 @@ def venv_old_paths(venv, files):
             m = re.match(r'#!\s*(.+?)[\\/](?:bin|Scripts)[\\/]python[\w.]*', text)
             if m and os.path.basename(m.group(1)) == venv.name:
                 olds.append(m.group(1))
-    return [o for o in dict.fromkeys(olds)
-            if os.path.normcase(os.path.abspath(o)) != os.path.normcase(str(venv)) and not _same_path(o, venv)]
+    return [
+        o
+        for o in dict.fromkeys(olds)
+        if os.path.normcase(os.path.abspath(o)) != os.path.normcase(str(venv)) and not _same_path(o, venv)
+    ]
 
 
 def read_cfg(venv):
@@ -592,8 +710,10 @@ def venv_problem(venv, fix=True):
         return f'it uses Python {ver[0]}.{ver[1]}, and the viewer needs {MIN_PY[0]}.{MIN_PY[1]} or newer'
     m = re.match(r'(\d+)\.(\d+)', cfg.get('version_info') or cfg.get('version') or '')
     if m and (int(m.group(1)), int(m.group(2))) != ver[:2]:
-        return (f'it was made for Python {m.group(1)}.{m.group(2)} and its base Python is now {ver[0]}.{ver[1]}: '
-                f'the installed packages do not fit')
+        return (
+            f'it was made for Python {m.group(1)}.{m.group(2)} and its base Python is now {ver[0]}.{ver[1]}: '
+            f'the installed packages do not fit'
+        )
     if not pip_ok(py):
         if fix:
             note('pip is missing in the virtual environment; adding it with ensurepip')
@@ -633,7 +753,7 @@ def repair_venv(venv, olds):
             new = text
             for o in olds:
                 new = new.replace(o, str(venv))
-        else:                                   # a console script: only its shebang (first 3 lines) names the interpreter
+        else:  # a console script: only its shebang (first 3 lines) names the interpreter
             lines = text.splitlines(keepends=True)
             head = ''.join(lines[:3])
             for o in olds:
@@ -647,8 +767,10 @@ def repair_venv(venv, olds):
                 fixed.append(f.name)
             except OSError as e:
                 note(f'could not rewrite {f}: {e}')
-    note(f'the virtual environment {venv} was made in {", ".join(olds)}; rewrote the old folder in {len(fixed)} files '
-         f'({", ".join(fixed) or "none"}). The installed packages are kept.')
+    note(
+        f'the virtual environment {venv} was made in {", ".join(olds)}; rewrote the old folder in {len(fixed)} files '
+        f'({", ".join(fixed) or "none"}). The installed packages are kept.'
+    )
     stale = []
     for f in venv.glob('lib*/python*/site-packages/**/*'):
         if f.name == 'direct_url.json' or f.suffix == '.pth':
@@ -674,16 +796,21 @@ def prepare_venv(v, get_base, modify, may_recreate):
                 reason = f'its folder was moved or renamed (it was made in {olds[0]}), and its Scripts\\*.exe launchers name the old folder'
             elif modify:
                 repair_venv(v, olds)
-                reason = venv_problem(v)        # verify with pip --version; a rewrite that did not work means recreate
+                reason = venv_problem(v)  # verify with pip --version; a rewrite that did not work means recreate
                 if reason:
                     note(f'the path rewrite did not repair it: {reason}')
             else:
-                note(f'the virtual environment {v} was made in {olds[0]}; it is repaired when the launcher may modify it')
+                note(
+                    f'the virtual environment {v} was made in {olds[0]}; it is repaired when the launcher may modify it'
+                )
     if not reason:
         return venv_python(v)
     if not (modify and may_recreate):
-        note(f'the virtual environment {v} is not usable: {reason}' + ('' if modify else ' (nothing is changed)') +
-             ('' if may_recreate else '; it is left alone, the launcher makes its own environment instead'))
+        note(
+            f'the virtual environment {v} is not usable: {reason}'
+            + ('' if modify else ' (nothing is changed)')
+            + ('' if may_recreate else '; it is left alone, the launcher makes its own environment instead')
+        )
         return None
     recreate_venv(v, get_base(), reason)
     return venv_python(v)
@@ -714,8 +841,11 @@ def recreate_venv(venv, base, reason, args=None):
         try:
             os.rename(longpath(venv), longpath(old))
         except OSError as e:
-            raise Fail(EXIT_VENV, f'cannot move the old virtual environment {venv} aside ({e}); stop programs that use '
-                                  f'it (a running viewer, or a shell that has it active) and run the launcher again')
+            raise Fail(
+                EXIT_VENV,
+                f'cannot move the old virtual environment {venv} aside ({e}); stop programs that use '
+                f'it (a running viewer, or a shell that has it active) and run the launcher again',
+            )
         note(f'the old environment is kept as {old} until the new one works')
     ok = create_venv(venv, base, args) and install_requirements(venv_python(venv), upgrade_pip=True)
     if not ok:
@@ -726,7 +856,9 @@ def recreate_venv(venv, base, reason, args=None):
                 note(f'the old environment is put back in {venv}')
             except OSError as e:
                 note(f'could not put the old environment back: {e}; it is in {old}')
-        raise Fail(EXIT_VENV, f'could not create a working virtual environment in {venv} with {base} (see the output above)')
+        raise Fail(
+            EXIT_VENV, f'could not create a working virtual environment in {venv} with {base} (see the output above)'
+        )
     write_stamp(venv)
     if old and not rmtree(old):
         note(f'could not delete {old} (a file is in use); delete it by hand later, or the launcher leaves it')
@@ -737,8 +869,9 @@ def recreate_venv(venv, base, reason, args=None):
 
 def python_info(exe):
     """-> (major, minor, micro, is64) of a Python that has venv and ensurepip, else None"""
-    out = capture([exe, '-c', 'import sys, venv, ensurepip; print(*sys.version_info[:3], int(sys.maxsize > 2**32))'],
-                  timeout=30)
+    out = capture(
+        [exe, '-c', 'import sys, venv, ensurepip; print(*sys.version_info[:3], int(sys.maxsize > 2**32))'], timeout=30
+    )
     try:
         v = [int(x) for x in (out or '').split()]
         return tuple(v) if len(v) == 4 else None
@@ -764,7 +897,9 @@ def python_candidates():
     else:
         names = [f'python{a}.{b}' for a, b in PREFER_PY] + ['python3', 'python']
         c += [shutil.which(n) for n in names]
-        c += [f'/opt/homebrew/bin/python{a}.{b}' for a, b in PREFER_PY] + [f'/usr/local/bin/python{a}.{b}' for a, b in PREFER_PY]
+        c += [f'/opt/homebrew/bin/python{a}.{b}' for a, b in PREFER_PY] + [
+            f'/usr/local/bin/python{a}.{b}' for a, b in PREFER_PY
+        ]
     seen, out = set(), []
     for x in c:
         if x and os.path.lexists(x):
@@ -787,8 +922,14 @@ def find_base_python():
     for exe in python_candidates():
         info = python_info(exe)
         if info is None:
-            rejected.append(f'{exe}: ' + ('the Microsoft Store stub, not a Python' if is_store_stub(exe)
-                                          else 'does not run, or has no venv/ensurepip module'))
+            rejected.append(
+                f'{exe}: '
+                + (
+                    'the Microsoft Store stub, not a Python'
+                    if is_store_stub(exe)
+                    else 'does not run, or has no venv/ensurepip module'
+                )
+            )
             continue
         if info[:2] < MIN_PY:
             rejected.append(f'{exe}: Python {info[0]}.{info[1]} is too old')
@@ -802,10 +943,16 @@ def find_base_python():
         if rank == 0:
             break
     if best is None:
-        hint = ('install Python 3.14 (64-bit) from python.org or with: winget install Python.Python.3.14' if WINDOWS
-                else f'install Python {MIN_PY[0]}.{MIN_PY[1]} or newer with its venv module ({install_hint("venv")}), '
-                     f'or set MAGPIE_PY to a Python of a virtual environment')
-        raise Fail(EXIT_PYTHON, f'no usable Python {MIN_PY[0]}.{MIN_PY[1]}+ found ({"; ".join(rejected) or "none installed"}); {hint}')
+        hint = (
+            'install Python 3.14 (64-bit) from python.org or with: winget install Python.Python.3.14'
+            if WINDOWS
+            else f'install Python {MIN_PY[0]}.{MIN_PY[1]} or newer with its venv module ({install_hint("venv")}), '
+            f'or set MAGPIE_PY to a Python of a virtual environment'
+        )
+        raise Fail(
+            EXIT_PYTHON,
+            f'no usable Python {MIN_PY[0]}.{MIN_PY[1]}+ found ({"; ".join(rejected) or "none installed"}); {hint}',
+        )
     note(f'base Python for new virtual environments: {best[1]} ({best[2][0]}.{best[2][1]}.{best[2][2]})')
     return best[1]
 
@@ -816,13 +963,16 @@ def check_long_paths(venv):
         return
     try:
         import winreg
+
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SYSTEM\CurrentControlSet\Control\FileSystem') as k:
             if winreg.QueryValueEx(k, 'LongPathsEnabled')[0]:
                 return
     except (ImportError, OSError):
         pass
-    note(f'warning: the virtual environment path is long ({len(str(venv))} characters) and Windows long paths are off; '
-         f'a package with deep folders may fail to install. Use --venv with a shorter folder, or turn on LongPathsEnabled.')
+    note(
+        f'warning: the virtual environment path is long ({len(str(venv))} characters) and Windows long paths are off; '
+        f'a package with deep folders may fail to install. Use --venv with a shorter folder, or turn on LongPathsEnabled.'
+    )
 
 
 def pick_python(args):
@@ -851,23 +1001,33 @@ def pick_python(args):
             continue
         is_venv = os.path.lexists(venv_python(v)) or os.path.exists(v / 'pyvenv.cfg')
         if v != target and not is_venv:
-            continue                            # not an environment: leave it alone
+            continue  # not an environment: leave it alone
         if v == target and not is_venv and v.is_dir() and any(v.iterdir()):
-            raise Fail(EXIT_VENV, f'{v} exists, is not empty and is not a virtual environment; the launcher will not '
-                                  f'replace it. Choose another folder with --venv, or remove it.')
+            raise Fail(
+                EXIT_VENV,
+                f'{v} exists, is not empty and is not a virtual environment; the launcher will not '
+                f'replace it. Choose another folder with --venv, or remove it.',
+            )
         py = prepare_venv(v, get_base, modify, v == target)
         if py is not None:
             return py, f'existing virtual environment {v}'
     if args.no_install or args.check_only:
-        return Path(sys.executable), 'the launcher\'s own Python (--no-install or --check-only: no virtual environment created)'
+        return Path(
+            sys.executable
+        ), 'the launcher\'s own Python (--no-install or --check-only: no virtual environment created)'
     check_long_paths(target)
     note(f'creating a virtual environment in {target}')
     target.parent.mkdir(parents=True, exist_ok=True)
     if not create_venv(target, get_base(), args):
         rmtree(target)
-        raise Fail(EXIT_VENV, f'could not create the virtual environment {target} with {get_base()} (see the output above)')
+        raise Fail(
+            EXIT_VENV, f'could not create the virtual environment {target} with {get_base()} (see the output above)'
+        )
     if not install_requirements(venv_python(target), upgrade_pip=True):
-        raise Fail(EXIT_PACKAGES, f'pip could not install requirements-viewer.txt into {target} (no network? see the output above)')
+        raise Fail(
+            EXIT_PACKAGES,
+            f'pip could not install requirements-viewer.txt into {target} (no network? see the output above)',
+        )
     write_stamp(target)
     return venv_python(target), f'new virtual environment {target}'
 
@@ -877,14 +1037,38 @@ def importable(py, *mods):
     return subprocess.call([str(py), '-c', code, *mods], stdin=subprocess.DEVNULL) == 0
 
 
-NET_MARKERS = ('Connection', 'timed out', 'Temporary failure', 'Could not fetch URL', 'Max retries', 'ProxyError',
-               'SSLError', 'getaddrinfo', 'Network is unreachable', 'Name or service not known', 'ReadTimeout',
-               'RemoteDisconnected', 'Errno 11001')
+NET_MARKERS = (
+    'Connection',
+    'timed out',
+    'Temporary failure',
+    'Could not fetch URL',
+    'Max retries',
+    'ProxyError',
+    'SSLError',
+    'getaddrinfo',
+    'Network is unreachable',
+    'Name or service not known',
+    'ReadTimeout',
+    'RemoteDisconnected',
+    'Errno 11001',
+)
 
 
 def pip_install(py, *spec):
     """pip install without a prompt; a network failure is tried once more after 10 s. -> True on success"""
-    cmd = [py, '-m', 'pip', 'install', '--disable-pip-version-check', '--no-input', '--retries', '3', '--timeout', '30', *spec]
+    cmd = [
+        py,
+        '-m',
+        'pip',
+        'install',
+        '--disable-pip-version-check',
+        '--no-input',
+        '--retries',
+        '3',
+        '--timeout',
+        '30',
+        *spec,
+    ]
     for attempt in (1, 2):
         if run(cmd, quiet=True, timeout=3600) == 0:
             return True
@@ -910,8 +1094,12 @@ def install_requirements(py, upgrade_pip=False):
         return False
     v = py_version(py)
     try:
-        Path(venv_of(py), STAMP).write_text(json.dumps(
-            dict(reqs=reqs_hash(), py=f'{v[0]}.{v[1]}' if v else '', path=os.path.abspath(venv_of(py)), skip=[]), indent=1))
+        Path(venv_of(py), STAMP).write_text(
+            json.dumps(
+                dict(reqs=reqs_hash(), py=f'{v[0]}.{v[1]}' if v else '', path=os.path.abspath(venv_of(py)), skip=[]),
+                indent=1,
+            )
+        )
     except OSError:
         pass
     return True
@@ -932,7 +1120,10 @@ def ensure_packages(py, args):
     core = importable(py, 'numpy', 'PIL', 'pandas')
     if not (same and core) and can_install:
         if not install_requirements(py):
-            raise Fail(EXIT_PACKAGES, f'pip could not install requirements-viewer.txt into {venv} (no network? see the output above)')
+            raise Fail(
+                EXIT_PACKAGES,
+                f'pip could not install requirements-viewer.txt into {venv} (no network? see the output above)',
+            )
         stamp = read_stamp(venv)
     elif not core:
         problems.append(f'the viewer\'s packages are missing: {py} -m pip install -r requirements-viewer.txt')
@@ -958,17 +1149,26 @@ def ensure_packages(py, args):
         else:
             note(f'pip could not install {spec}: {on_fail}')
 
-    optional('rawpy', 'rawpy', 'RAW decode switch and Olympus ORF develop',
-             'the RAW decode switch and the ORF RAW develop stay off, and ORF files use the embedded preview')
+    optional(
+        'rawpy',
+        'rawpy',
+        'RAW decode switch and Olympus ORF develop',
+        'the RAW decode switch and the ORF RAW develop stay off, and ORF files use the embedded preview',
+    )
     if args.no_detector:
         return problems
     optional('onnxruntime', 'onnxruntime', 'subject detector on the CPU', 'the subject detector stays off', True)
-    optional('ncnn', 'ncnn', 'subject detector on a Vulkan GPU, used only when a GPU is found',
-             'the detector uses onnxruntime')
+    optional(
+        'ncnn',
+        'ncnn',
+        'subject detector on a Vulkan GPU, used only when a GPU is found',
+        'the detector uses onnxruntime',
+    )
     return problems
 
 
 # ---- steps 3 and 4: the compiled parts ----
+
 
 def _same_path(a, b):
     return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
@@ -1020,11 +1220,24 @@ def cmake_build(src, build, defs, what, clean=False):
     elif clean:
         note(f'{what}: cleaning {build} (--clean-build)')
         clean_build_dir(build)
-    cfg = [CMAKE, '-S', src, '-B', build, '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON'] + GEN_ARGS + [f'-D{d}' for d in defs]
+    cfg = (
+        [CMAKE, '-S', src, '-B', build, '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON']
+        + GEN_ARGS
+        + [f'-D{d}' for d in defs]
+    )
     rc = run(cfg, quiet=True)
-    if rc != 0 and any(m in getattr(run, 'out', '') for m in ('is different than the directory', 'does not match the source',
-                                                                   'Does not match the generator used previously', 'generator platform')):
-        note(f'{what}: the CMake cache does not fit this folder, so the build folder is cleaned once and configured again')
+    if rc != 0 and any(
+        m in getattr(run, 'out', '')
+        for m in (
+            'is different than the directory',
+            'does not match the source',
+            'Does not match the generator used previously',
+            'generator platform',
+        )
+    ):
+        note(
+            f'{what}: the CMake cache does not fit this folder, so the build folder is cleaned once and configured again'
+        )
         clean_build_dir(build)
         rc = run(cfg, quiet=True)
     if rc != 0:
@@ -1070,8 +1283,10 @@ def build_crxfast(args):
         note(f'crxfast: {why}')
         return []
     if not (cx / 'CMakeLists.txt').exists():
-        note(f'crxfast: no checkout at {cx}; CR3 files use rawpy (optional: clone crxfast next to this repository, '
-             f'or set MAGPIE_CANON_CRXFAST to a checkout)')
+        note(
+            f'crxfast: no checkout at {cx}; CR3 files use rawpy (optional: clone crxfast next to this repository, '
+            f'or set MAGPIE_CANON_CRXFAST to a checkout)'
+        )
         return []
     note(f'crxfast at {cx} ({why}); the first configure downloads LibRaw')
     if not cmake_build(cx, cx / 'build', [], 'crxfast', args.clean_build):
@@ -1095,8 +1310,9 @@ def build_all(args, tools):
     else:
         defs = ['FOCUSKERN_NATIVE=OFF'] if args.portable else ['FOCUSKERN_NATIVE=ON']
         note('field/native (libfocuskern, libboxkern)' + (', portable' if args.portable else ', tuned for this CPU'))
-        if not cmake_build(REPO / 'field' / 'native', REPO / 'field' / 'native' / 'build', defs, 'field/native',
-                       args.clean_build):
+        if not cmake_build(
+            REPO / 'field' / 'native', REPO / 'field' / 'native' / 'build', defs, 'field/native', args.clean_build
+        ):
             problems.append('field/native did not build: the box backend falls back to numpy')
 
     problems += build_sharplib(args)
@@ -1127,6 +1343,7 @@ def build_sharplib(args):
 
 # ---- step 5: detector models ----
 
+
 def models_dir():
     v = os.environ.get('MAGPIE_MODELS', '').strip()
     if v:
@@ -1147,7 +1364,7 @@ def export_venv():
     return data / '_venv_yolo_export' if data else REPO / '.venv-yolo-export'
 
 
-NANO_FILES = ('nanotrack_backbone.onnx', 'nanotrack_head.onnx')      # field/nanotrack.py
+NANO_FILES = ('nanotrack_backbone.onnx', 'nanotrack_head.onnx')  # field/nanotrack.py
 
 
 def missing_nano(d):
@@ -1161,8 +1378,10 @@ def fetch_nano(d):
     """get the NanoTrack files into d with tools/nanotrack_models.py (standard library only); -> problems"""
     if not missing_nano(d):
         return []
-    note('Nano Tracker models: NanoTrackV3 from HonglinChu/SiamTrackers (code Apache-2.0; the weights carry no '
-         'licence of their own and are not cleared for commercial use); see NOTICE')
+    note(
+        'Nano Tracker models: NanoTrackV3 from HonglinChu/SiamTrackers (code Apache-2.0; the weights carry no '
+        'licence of their own and are not cleared for commercial use); see NOTICE'
+    )
     if run([Path(sys.executable), REPO / 'tools' / 'nanotrack_models.py', '--out', d]) != 0 or missing_nano(d):
         return ['getting the NanoTrack models failed (the Nano Tracker is not available without them)']
     return []
@@ -1184,10 +1403,12 @@ def want_models(args, d):
         return True
     if args.no_install or args.check_only or args.non_interactive or not _interactive():
         return False
-    if have_model(d):       # without the ncnn files alone, only --get-models exports them
+    if have_model(d):  # without the ncnn files alone, only --get-models exports them
         return False
-    note(f'no subject detector model in {d}; without one T selects a subject by dragging a box and tracks it '
-         f'with the Template Tracker (a box only, no subject mask)')
+    note(
+        f'no subject detector model in {d}; without one T selects a subject by dragging a box and tracks it '
+        f'with the Template Tracker (a box only, no subject mask)'
+    )
     try:
         ans = input('   Get the YOLO11 detector models now (downloads the export tools, about 1-2 GB, once)? [y/N] ')
     except (EOFError, OSError):
@@ -1213,7 +1434,7 @@ def export_python(args):
             return None, e.msg
         if not create_venv(venv, base, args):
             return None, f'could not create {venv}'
-    if sys.platform != 'darwin':            # the CPU wheels of torch are enough and far smaller than the CUDA ones
+    if sys.platform != 'darwin':  # the CPU wheels of torch are enough and far smaller than the CUDA ones
         pip_install(py, 'torch', 'torchvision', '--index-url', 'https://download.pytorch.org/whl/cpu')
     if not pip_install(py, 'ultralytics'):
         return None, 'pip could not install ultralytics'
@@ -1228,7 +1449,7 @@ def export_models(d, args):
         return [why]
     d.mkdir(parents=True, exist_ok=True)
     problems = []
-    if not (d / EXPORT_PT).exists():     # ultralytics downloads the weights into the working folder
+    if not (d / EXPORT_PT).exists():  # ultralytics downloads the weights into the working folder
         run([py, '-c', f'from ultralytics import YOLO; YOLO({EXPORT_PT!r})'], cwd=d)
     if not (d / 'yolo11m-seg.onnx').exists():
         yolo = Path(py).with_name('yolo.exe' if WINDOWS else 'yolo')
@@ -1302,15 +1523,23 @@ print('MAGPIEPROBE' + json.dumps(out, default=str))
 
 def probe(py, detector):
     try:
-        p = subprocess.run([str(py), '-c', PROBE, str(REPO), 'off' if detector == 'off' else 'on'], cwd=REPO,
-                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                           encoding='utf-8', errors='replace', timeout=900,
-                           env=dict(os.environ, PYTHONIOENCODING='utf-8'))
+        p = subprocess.run(
+            [str(py), '-c', PROBE, str(REPO), 'off' if detector == 'off' else 'on'],
+            cwd=REPO,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            timeout=900,
+            env=dict(os.environ, PYTHONIOENCODING='utf-8'),
+        )
     except (OSError, subprocess.TimeoutExpired) as e:
         raise Fail(EXIT_PROBE, f'the backend probe could not run under {py}: {e}')
     for line in p.stdout.splitlines():
         if line.startswith('MAGPIEPROBE'):
-            return json.loads(line[len('MAGPIEPROBE'):])
+            return json.loads(line[len('MAGPIEPROBE') :])
     say(p.stderr[-4000:])
     raise Fail(EXIT_PROBE, f'the backend probe failed under {py} (exit {p.returncode}); see the output above')
 
@@ -1326,8 +1555,10 @@ def summary(res, tools, args, mdir):
     if not tj.get('available'):
         blocking.append((EXIT_TOOLS, f'libjpeg-turbo 3 is required and was not found: {install_hint("turbojpeg")}'))
     say(f'   [{ok(tj.get("available"))}] libjpeg-turbo (required)')
-    say(f'   [{ok(tools["exiftool"])}] exiftool (recommended)' +
-        ('' if tools['exiftool'] else f': {install_hint("exiftool")}'))
+    say(
+        f'   [{ok(tools["exiftool"])}] exiftool (recommended)'
+        + ('' if tools['exiftool'] else f': {install_hint("exiftool")}')
+    )
 
     nat = res['native']
     say(f'   [{ok(nat.get("available"))}] compiled kernels libfocuskern: {nat.get("reason") or nat.get("error", "")}')
@@ -1343,12 +1574,21 @@ def summary(res, tools, args, mdir):
     if 'error' in raw:
         say(f'   [NO ] CR3 decoder for the RAW switch: {raw["error"]}')
     else:
-        dec = 'crxfast (fast)' if raw.get('crxfast') else ('rawpy (slower, whole frame)' if raw.get('available') else 'none')
+        dec = (
+            'crxfast (fast)'
+            if raw.get('crxfast')
+            else ('rawpy (slower, whole frame)' if raw.get('available') else 'none')
+        )
         say(f'   [{ok(raw.get("available"))}] CR3 decoder for the RAW switch: {dec}; {raw.get("reason", "")}')
-        say(f'   [{ok(raw.get("rawpy"))}] rawpy' + (f' {raw["rawpy"]}' if raw.get('rawpy') else ': not importable (pip install rawpy)'))
+        say(
+            f'   [{ok(raw.get("rawpy"))}] rawpy'
+            + (f' {raw["rawpy"]}' if raw.get('rawpy') else ': not importable (pip install rawpy)')
+        )
     sc = res['subject_cpu']
-    say(f'   [{ok(sc.get("available"))}] Subject-mode measurement (libsharp Subject calls)' +
-        ('' if sc.get('available') else f': {sc.get("reason") or sc.get("error", "")}'))
+    say(
+        f'   [{ok(sc.get("available"))}] Subject-mode measurement (libsharp Subject calls)'
+        + ('' if sc.get('available') else f': {sc.get("reason") or sc.get("error", "")}')
+    )
 
     det = res['detector']
     det_on = bool(det.get('available'))
@@ -1364,14 +1604,23 @@ def summary(res, tools, args, mdir):
             why = f'no model in {mdir}; run the launcher with --get-models (docs/getting-started/DETECTOR.md)'
         elif not why:
             why = 'onnxruntime or the model failed to load'
-        say(f'   [NO ] subject detector: {why}. T then selects a subject by dragging a box (Template Tracker, no mask).')
-    best = (box.get('name') == 'cpp' and sc.get('available') and det_on and raw.get('crxfast'))
-    say('\n   Best mode: ' + ('all backends are in place.' if best else
-                              'not every backend is in place; the viewer falls back as listed above.'))
+        say(
+            f'   [NO ] subject detector: {why}. T then selects a subject by dragging a box (Template Tracker, no mask).'
+        )
+    best = box.get('name') == 'cpp' and sc.get('available') and det_on and raw.get('crxfast')
+    say(
+        '\n   Best mode: '
+        + (
+            'all backends are in place.'
+            if best
+            else 'not every backend is in place; the viewer falls back as listed above.'
+        )
+    )
     return ('on' if det_on else 'off'), blocking
 
 
 # ---- step 7: launch ----
+
 
 def roots_from(args):
     roots = list(args.roots)
@@ -1406,49 +1655,93 @@ def background_viewer(state_dir=None):
             os.kill(pid, 0)
         except (OSError, ValueError):
             continue
-        try:                                # a stale file may name a reused PID
+        try:  # a stale file may name a reused PID
             if b'af_viewer.py' not in Path(f'/proc/{pid}/cmdline').read_bytes():
                 continue
         except OSError:
-            pass                            # no /proc (macOS): trust the live PID
+            pass  # no /proc (macOS): trust the live PID
         return pid
     return None
 
 
 def parse_args(argv):
-    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0],
-                                 epilog='Options after "--" are passed to af_viewer.py. Exit codes: 0 ok; 2 usage; 10 no usable '
-                                        'Python; 11 virtual environment; 12 packages; 13 backend; 14 system tools; 15 probe; '
-                                        '17 port in use. The last line starts with MAGPIE-LAUNCHER:.')
-    ap.add_argument('roots', nargs='*', help='folders with CR3/JPG files (default: MAGPIE_ROOTS, else MAGPIE_RAWS, else the folders opened last time)')
-    ap.add_argument('--setup-only', action='store_true',
-                    help='install, build and repair everything without any prompt, print the summary, do not start the viewer '
-                         '(for an installer)')
-    ap.add_argument('--check-only', action='store_true',
-                    help='change nothing (no install, build, repair or download); print the summary of what works, do not start the viewer')
-    ap.add_argument('--non-interactive', action='store_true', help='never ask a question (also when stdin is a terminal)')
-    ap.add_argument('--no-install', action='store_true', help='do not create, repair or recreate a virtual environment, do not install packages')
-    ap.add_argument('--no-system-install', action='store_true',
-                    help='do not install system tools (libjpeg-turbo, exiftool, cmake, a compiler) with winget, brew or the package manager')
+    ap = argparse.ArgumentParser(
+        description=__doc__.split('\n')[0],
+        epilog='Options after "--" are passed to af_viewer.py. Exit codes: 0 ok; 2 usage; 10 no usable '
+        'Python; 11 virtual environment; 12 packages; 13 backend; 14 system tools; 15 probe; '
+        '17 port in use. The last line starts with MAGPIE-LAUNCHER:.',
+    )
+    ap.add_argument(
+        'roots',
+        nargs='*',
+        help='folders with CR3/JPG files (default: MAGPIE_ROOTS, else MAGPIE_RAWS, else the folders opened last time)',
+    )
+    ap.add_argument(
+        '--setup-only',
+        action='store_true',
+        help='install, build and repair everything without any prompt, print the summary, do not start the viewer '
+        '(for an installer)',
+    )
+    ap.add_argument(
+        '--check-only',
+        action='store_true',
+        help='change nothing (no install, build, repair or download); print the summary of what works, do not start the viewer',
+    )
+    ap.add_argument(
+        '--non-interactive', action='store_true', help='never ask a question (also when stdin is a terminal)'
+    )
+    ap.add_argument(
+        '--no-install',
+        action='store_true',
+        help='do not create, repair or recreate a virtual environment, do not install packages',
+    )
+    ap.add_argument(
+        '--no-system-install',
+        action='store_true',
+        help='do not install system tools (libjpeg-turbo, exiftool, cmake, a compiler) with winget, brew or the package manager',
+    )
     ap.add_argument('--no-build', action='store_true', help='do not build the compiled parts')
-    ap.add_argument('--clean-build', action='store_true',
-                    help='delete the CMake build folders (only ones with a CMakeCache.txt) before building')
-    ap.add_argument('--portable', action='store_true',
-                    help='build field/native without -march=native, for a copy that runs on other CPUs')
+    ap.add_argument(
+        '--clean-build',
+        action='store_true',
+        help='delete the CMake build folders (only ones with a CMakeCache.txt) before building',
+    )
+    ap.add_argument(
+        '--portable',
+        action='store_true',
+        help='build field/native without -march=native, for a copy that runs on other CPUs',
+    )
     ap.add_argument('--get-sharplib', action='store_true', help=f'clone {SHARPLIB_URL} when the checkout is missing')
-    ap.add_argument('--get-models', '--export-models', dest='get_models', action='store_true',
-                    help='download and export the YOLO11 detector models, and the NanoTrack models '
-                         'into the models folder when they are missing, without asking')
-    ap.add_argument('--no-detector', action='store_true', help='skip the detector: no install, start with --detector off')
+    ap.add_argument(
+        '--get-models',
+        '--export-models',
+        dest='get_models',
+        action='store_true',
+        help='download and export the YOLO11 detector models, and the NanoTrack models '
+        'into the models folder when they are missing, without asking',
+    )
+    ap.add_argument(
+        '--no-detector', action='store_true', help='skip the detector: no install, start with --detector off'
+    )
     ap.add_argument('--venv', help='virtual environment to use or create (default: see the description)')
-    ap.add_argument('--host', default=os.environ.get('MAGPIE_HOST', '127.0.0.1'),
-                    help='bind address (default MAGPIE_HOST, else 127.0.0.1: this computer only)')
+    ap.add_argument(
+        '--host',
+        default=os.environ.get('MAGPIE_HOST', '127.0.0.1'),
+        help='bind address (default MAGPIE_HOST, else 127.0.0.1: this computer only)',
+    )
     ap.add_argument('--lan', action='store_true', help='serve the whole local network (--host 0.0.0.0)')
-    ap.add_argument('--port', type=int, default=int(os.environ.get('MAGPIE_PORT', '8052')),
-                    help='port (default MAGPIE_PORT, else 8052)')
-    ap.add_argument('--state-dir', default=os.environ.get('MAGPIE_STATE'),
-                    help='the viewer\'s state folder (default MAGPIE_STATE, else field/_viewer)')
-    ap.add_argument('--command-file', help=argparse.SUPPRESS)   # used by viewer.sh: write the command, do not start
+    ap.add_argument(
+        '--port',
+        type=int,
+        default=int(os.environ.get('MAGPIE_PORT', '8052')),
+        help='port (default MAGPIE_PORT, else 8052)',
+    )
+    ap.add_argument(
+        '--state-dir',
+        default=os.environ.get('MAGPIE_STATE'),
+        help='the viewer\'s state folder (default MAGPIE_STATE, else field/_viewer)',
+    )
+    ap.add_argument('--command-file', help=argparse.SUPPRESS)  # used by viewer.sh: write the command, do not start
     args = ap.parse_args(argv)
     if args.setup_only and args.check_only:
         ap.error('--setup-only and --check-only exclude each other')
@@ -1459,8 +1752,10 @@ def parse_args(argv):
 
 def absolute(args):
     """the launcher works from the repository folder, so every path from the command line is made absolute first"""
+
     def ab(x):
         return os.path.abspath(os.path.expanduser(x)) if x else x
+
     args.roots = [ab(r) for r in args.roots]
     args.venv, args.state_dir, args.command_file = ab(args.venv), ab(args.state_dir), ab(args.command_file)
 
@@ -1565,29 +1860,48 @@ def start_viewer(args, py, host):
     if not port_free(host, args.port):
         bg = background_viewer(args.state_dir)
         if bg:
-            raise Fail(EXIT_PORT, f'port {args.port} on {host} is in use by the background viewer that ./viewer.sh start '
-                                  f'launched (PID {bg}). Stop it with ./viewer.sh stop (or restart it with '
-                                  f'./viewer.sh restart), or pick another port with --port.')
-        raise Fail(EXIT_PORT, f'port {args.port} on {host} is in use: another viewer may be running. Pick another with '
-                              f'--port, or stop the other one.')
+            raise Fail(
+                EXIT_PORT,
+                f'port {args.port} on {host} is in use by the background viewer that ./viewer.sh start '
+                f'launched (PID {bg}). Stop it with ./viewer.sh stop (or restart it with '
+                f'./viewer.sh restart), or pick another port with --port.',
+            )
+        raise Fail(
+            EXIT_PORT,
+            f'port {args.port} on {host} is in use: another viewer may be running. Pick another with '
+            f'--port, or stop the other one.',
+        )
     if host not in ('127.0.0.1', 'localhost', '::1'):
-        note(f'warning: --host {host} serves the viewer to every computer that can reach this one. '
-             f'The viewer has no login.')
-    cmd = [str(py), str(REPO / 'af_viewer.py'), *roots, '--host', host, '--port', str(args.port),
-           '--box-backend', 'auto', '--det-mode', 'fast']
-    if args.no_detector:                    # otherwise the viewer decides itself, so MAGPIE_DETECTOR still applies
+        note(
+            f'warning: --host {host} serves the viewer to every computer that can reach this one. '
+            f'The viewer has no login.'
+        )
+    cmd = [
+        str(py),
+        str(REPO / 'af_viewer.py'),
+        *roots,
+        '--host',
+        host,
+        '--port',
+        str(args.port),
+        '--box-backend',
+        'auto',
+        '--det-mode',
+        'fast',
+    ]
+    if args.no_detector:  # otherwise the viewer decides itself, so MAGPIE_DETECTOR still applies
         cmd += ['--detector', 'off']
     if args.state_dir:
         cmd += ['--state-dir', args.state_dir]
     cmd += args.passthrough
-    if args.command_file:                   # viewer.sh start: it runs the command in the background itself
+    if args.command_file:  # viewer.sh start: it runs the command in the background itself
         Path(args.command_file).parent.mkdir(parents=True, exist_ok=True)
         Path(args.command_file).write_text('\0'.join(cmd) + '\0')
         note(f'command written to {args.command_file}')
         return 0
     note('$ ' + ' '.join(cmd))
     sys.stdout.flush()
-    if WINDOWS:                             # os.exec* on Windows detaches the console; wait for the child instead
+    if WINDOWS:  # os.exec* on Windows detaches the console; wait for the child instead
         try:
             rc = subprocess.call(cmd, cwd=REPO)
         except KeyboardInterrupt:
@@ -1612,20 +1926,22 @@ def _main():
     passthrough = []
     if '--' in argv:
         i = argv.index('--')
-        argv, passthrough = argv[:i], argv[i + 1:]
+        argv, passthrough = argv[:i], argv[i + 1 :]
     args = parse_args(argv)
     args.passthrough = passthrough
     absolute(args)
     host = '0.0.0.0' if args.lan else args.host
     modify = not (args.no_install or args.check_only)
-    os.environ.setdefault('PIP_NO_INPUT', '1')                  # nothing may ask a question
+    os.environ.setdefault('PIP_NO_INPUT', '1')  # nothing may ask a question
     os.environ.setdefault('CMAKE_EXPORT_COMPILE_COMMANDS', '1')
     os.environ.setdefault('PIP_DISABLE_PIP_VERSION_CHECK', '1')
     os.environ.setdefault('GIT_TERMINAL_PROMPT', '0')
-    os.chdir(REPO)                                              # the launcher runs from any folder
+    os.chdir(REPO)  # the launcher runs from any folder
 
-    say(f'Magpie launcher: {REPO}  ({platform.system()} {platform.machine()}, launcher Python '
-        f'{platform.python_version()})')
+    say(
+        f'Magpie launcher: {REPO}  ({platform.system()} {platform.machine()}, launcher Python '
+        f'{platform.python_version()})'
+    )
     py, res, problems, blocking = setup(args, modify)
     if blocking:
         raise Fail(blocking[0][0], '; '.join(m for _, m in blocking))
@@ -1654,6 +1970,7 @@ def main():
         return 0
     except Exception as e:
         import traceback
+
         traceback.print_exc()
         return finish(EXIT_INTERNAL, f'unexpected error {type(e).__name__}: {e}')
 

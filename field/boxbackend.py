@@ -34,11 +34,12 @@ The library is loaded once per process: probe_sharplib in the main process, work
 worker (af_field._init). A worker that cannot load it falls back to python (or numpy) and records that
 backend in the row, so the row is re-analysed later rather than mislabelled.
 """
+
 import os, sys
 
 BACKENDS = ('auto', 'cpp', 'python', 'numpy')
 FAMILY = {'numpy': 'fa', 'python': 'fa', 'cpp': 'cpp'}
-LEGACY = 'numpy'                    # backend of a cached row without box_backend (frame.analyse)
+LEGACY = 'numpy'  # backend of a cached row without box_backend (frame.analyse)
 _HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -52,6 +53,7 @@ def requested(cli=None, cfg=None):
 
 
 # ---- the C++ library ----
+
 
 def _sharplib_names():
     if sys.platform == 'win32':
@@ -86,6 +88,7 @@ def probe_sharplib():
         out['reason'] = 'disabled (MAGPIE_SHARPLIB=0)'
         return out
     from field import cppbox
+
     lib = cppbox.load(sharplib_candidates())
     if lib is None:
         out['reason'] = cppbox.error
@@ -109,10 +112,11 @@ def cpp_box_measure(crop, box, iso):
     AF box (ints, crop pixels). -> row keys: lib_* (the library's features), the fa_* columns mapped from its
     version-1 features, and the box-only fa_p / fa_band of the contrast model (field/cppmodel.py)"""
     from field import cppbox, cppmodel
+
     rc, f = cppbox.measure_u8(crop, box, iso)
     if rc == 0:
         row = cppmodel.row_features(f.as_dict())
-    else:                                           # box under 32 px after clipping: nodata, like focus_abs
+    else:  # box under 32 px after clipping: nodata, like focus_abs
         row = cppmodel.row_features({})
         row.update(fa_tiles=0, fa_obn=0)
         if rc != cppbox.E_SMALL:
@@ -121,24 +125,26 @@ def cpp_box_measure(crop, box, iso):
     return row
 
 
-cpp_box_measure.margin = 32     # fastframe decodes at least the box plus this margin: the library's own region
+cpp_box_measure.margin = 32  # fastframe decodes at least the box plus this margin: the library's own region
 
 
 def worker_init(name):
     """pool initializer part: load the backend's library once in this worker process"""
     if name == 'cpp':
         from field import cppbox, rawgate
+
         cppbox.load()
         rawgate.worker_init()
 
 
 # ---- the compiled Python kernels ----
 
+
 def fastbox_status():
     """-> (available, reason) of libboxkern (field/fastbox.py), importing it in this process"""
     try:
         from field import fastbox
-    except Exception as e:                          # a broken install must not stop the viewer
+    except Exception as e:  # a broken install must not stop the viewer
         return False, f'field.fastbox failed to import ({type(e).__name__}: {e})'
     if fastbox.available:
         return True, f'loaded from {fastbox.reason}'
@@ -155,23 +161,32 @@ def resolve(req='auto'):
     if req == 'numpy':
         name, why = 'numpy', 'requested'
     elif req == 'python':
-        name, why = ('python', 'requested') if fb_ok else ('numpy', f'python requested, but boxkern is not available '
-                                                                    f'({fb_reason}); falling back to numpy')
+        name, why = (
+            ('python', 'requested')
+            if fb_ok
+            else ('numpy', f'python requested, but boxkern is not available ({fb_reason}); falling back to numpy')
+        )
     elif req == 'cpp':
         if sl['available'] and cpp_enabled():
             name, why = 'cpp', f"requested; {sl['reason']}"
         else:
-            what = (f"the C++ library is present ({sl['reason']}) but field/cppmodel.py failed to import"
-                    if sl['available'] else f"the C++ library is not available ({sl['reason']})")
+            what = (
+                f"the C++ library is present ({sl['reason']}) but field/cppmodel.py failed to import"
+                if sl['available']
+                else f"the C++ library is not available ({sl['reason']})"
+            )
             name, sub = py_or_numpy
             why = f'cpp requested, but {what}; falling back to {name} ({sub})'
-    else:                                           # auto
+    else:  # auto
         if sl['available'] and cpp_enabled():
             name, why = 'cpp', sl['reason']
         else:
             name, sub = py_or_numpy
-            note = (f"C++ library present but field/cppmodel.py failed to import ({sl['reason']})" if sl['available']
-                    else f"C++ library {sl['reason']}")
+            note = (
+                f"C++ library present but field/cppmodel.py failed to import ({sl['reason']})"
+                if sl['available']
+                else f"C++ library {sl['reason']}"
+            )
             why = f'{sub}; {note}'
     info.update(name=name, reason=why)
     return info
@@ -184,26 +199,32 @@ def describe(info):
 
 # ---- per frame ----
 
+
 def analyse(path, tile_dir=None, name='numpy'):
     """one frame row from backend `name` (as resolved in the main process); row['box_backend'] is the backend
     that produced it (python falls back to numpy inside fastframe when boxkern did not load in this process)"""
     lib = None
     if name == 'cpp':
         from field import cppbox
+
         lib = cppbox.load() if cpp_enabled() else None
     if lib is not None:
         from field import cppmodel, fastframe
+
         row = fastframe.analyse(path, tile_dir, box_measure=cpp_box_measure, classify=cppmodel.classify_row)
         used = 'cpp'
         if row.get('af_mode') == 'single' and 'error' not in row:
-            from field import rawgate               # the merged model's RAW features, when the noise gate is on
+            from field import rawgate  # the merged model's RAW features, when the noise gate is on
+
             rawgate.add_to_row(path, row)
     elif name in ('python', 'cpp'):
         from field import fastbox, fastframe
+
         row = fastframe.analyse(path, tile_dir)
         used = 'python' if fastbox.available else 'numpy'
     else:
         from field import frame
+
         row = frame.analyse(path, tile_dir)
         used = 'numpy'
     row['box_backend'] = used
@@ -227,6 +248,7 @@ def rescore_row(r):
     None for rows that focus_abs rates (the caller keeps its own vectorised focus_abs path)"""
     if row_backend(r) == 'cpp':
         from field import cppmodel
+
         return cppmodel.classify_row(r)
     return None
 
@@ -240,5 +262,6 @@ def compatible(r, active):
         return False
     if row_backend(r) == 'cpp':
         from field import cppmodel
+
         return r.get('lib_model') == cppmodel.MODEL_V
     return True

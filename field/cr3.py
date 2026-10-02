@@ -8,6 +8,7 @@ read_head from af_viewer.py.
 CR3 is ISO BMFF: ftyp, moov (the Canon uuid box with the CMT1-CMT4 TIFF blocks and THMB, then one trak per
 stored image), the XMP and PRVW uuid boxes, mdat.
 """
+
 import os, struct
 
 
@@ -42,7 +43,7 @@ def read_cr3(path):
     Raises Unsupported (a ValueError) for an HDR PQ CR3, whose first track is HEVC,
     and for a header without the boxes the JPEG is found from; ValueError when the
     JPEG itself is missing or damaged."""
-    fd = os.open(path, os.O_RDONLY | getattr(os, 'O_BINARY', 0))   # O_BINARY: Windows only
+    fd = os.open(path, os.O_RDONLY | getattr(os, 'O_BINARY', 0))  # O_BINARY: Windows only
     try:
         if hasattr(os, 'posix_fadvise'):
             os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_RANDOM)
@@ -73,7 +74,7 @@ def read_cr3(path):
                 hl = 8
                 if size == 1:
                     size, hl = struct.unpack_from('>Q', head, a + 8)[0], 16
-                if size < hl:                   # size 0 (to the end) or corrupt: stop, never loop
+                if size < hl:  # size 0 (to the end) or corrupt: stop, never loop
                     return
                 yield typ, a + hl, a + size
                 a += size
@@ -87,11 +88,12 @@ def read_cr3(path):
             if span is None:
                 raise Unsupported(f'{path}: no {"/".join(n.decode() for n in names)} box in the first track')
             return span
+
         try:
             trak = need(moov, b'trak')
             stbl = need(trak, b'mdia', b'minf', b'stbl')
             stsd = need(stbl, b'stsd')
-            ent = head[stsd[0]:stsd[1]]
+            ent = head[stsd[0] : stsd[1]]
             if b'HEVC' in ent or b'hvcC' in ent:
                 raise Unsupported(f'{path}: {HEVC_MSG}')
             sz = need(stbl, b'stsz')
@@ -113,11 +115,11 @@ def read_cr3(path):
 
 def read_head(path):
     """CR3 header bytes up to mdat (the part read_cr3 returns as head), without the full JPEG"""
-    fd = os.open(path, os.O_RDONLY | getattr(os, 'O_BINARY', 0))   # O_BINARY: Windows only
+    fd = os.open(path, os.O_RDONLY | getattr(os, 'O_BINARY', 0))  # O_BINARY: Windows only
     try:
-        if hasattr(os, 'posix_fadvise'):                          # not on Windows
+        if hasattr(os, 'posix_fadvise'):  # not on Windows
             os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_RANDOM)
-        head = _pread(fd, 768 * 1024, 0)                  # lseek + read where os.pread is missing
+        head = _pread(fd, 768 * 1024, 0)  # lseek + read where os.pread is missing
         pos = 0
         while pos + 16 <= len(head):
             size, typ = struct.unpack_from('>I4s', head, pos)

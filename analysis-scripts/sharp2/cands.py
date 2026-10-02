@@ -19,7 +19,9 @@ step of sigma b).
                                    with closed-form (c, a); b deconvolved by sp; fits with
                                    R^2 < r2min or amplitude < gate * noise are rejected.
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import math, os, sys
@@ -27,10 +29,10 @@ import numpy as np
 
 REPO = PATHS.REPO
 sys.path.insert(0, REPO)
-from field import sharp as S      # noqa: E402
+from field import sharp as S  # noqa: E402
 
-K = 2.563          # 10-90 % width / Gaussian sigma
-BUDGET = 250_000   # max box pixels measured (evenly spread row bands above that)
+K = 2.563  # 10-90 % width / Gaussian sigma
+BUDGET = 250_000  # max box pixels measured (evenly spread row bands above that)
 
 
 def gblur(a, s):
@@ -41,18 +43,19 @@ def gblur(a, s):
     k = np.exp(-0.5 * (np.arange(-r, r + 1) / s) ** 2)
     k /= k.sum()
     p = np.pad(a, ((r, r), (0, 0)), mode='reflect')
-    o = k[0] * p[0:a.shape[0]]
+    o = k[0] * p[0 : a.shape[0]]
     for i in range(1, 2 * r + 1):
-        o += k[i] * p[i:i + a.shape[0]]
+        o += k[i] * p[i : i + a.shape[0]]
     p = np.pad(o, ((0, 0), (r, r)), mode='reflect')
-    o = k[0] * p[:, 0:a.shape[1]]
+    o = k[0] * p[:, 0 : a.shape[1]]
     for i in range(1, 2 * r + 1):
-        o += k[i] * p[:, i:i + a.shape[1]]
+        o += k[i] * p[:, i : i + a.shape[1]]
     return o
 
 
 def grad(a):
-    gx = np.zeros_like(a); gy = np.zeros_like(a)
+    gx = np.zeros_like(a)
+    gy = np.zeros_like(a)
     gx[:, 1:-1] = 0.5 * (a[:, 2:] - a[:, :-2])
     gy[1:-1, :] = 0.5 * (a[2:, :] - a[:-2, :])
     return gx, gy
@@ -84,9 +87,10 @@ def bands(y, box, ctx, budget=BUDGET):
         ca, cb = max(0, x0 - ctx), min(W, x1 + ctx)
         sub = y[ra:rb, ca:cb]
         m = np.zeros(sub.shape, bool)
-        m[a - ra:b - ra, x0 - ca:x1 - ca] = True
+        m[a - ra : b - ra, x0 - ca : x1 - ca] = True
         # never measure the outermost 2 px of the crop
-        m[:2, :] = m[-2:, :] = False; m[:, :2] = m[:, -2:] = False
+        m[:2, :] = m[-2:, :] = False
+        m[:, :2] = m[:, -2:] = False
         yield sub, m
 
 
@@ -103,7 +107,9 @@ def ratio(y, box, ss=2.5, gate=4.0, kr=41, floor_min=20.0, k_floor=10.0, top=0.1
         ys = gblur(sub, ss)
         gx, gy = grad(ys)
         rng = S.local_range(ys, kr)
-        M.append(np.sqrt(gx * gx + gy * gy)[m]); Rg.append(rng[m]); GX.append(gx[m])
+        M.append(np.sqrt(gx * gx + gy * gy)[m])
+        Rg.append(rng[m])
+        GX.append(gx[m])
     side = max(box[2] - box[0], box[3] - box[1], 1)
     out = dict(w=np.nan, cov=0.0, sg=np.nan, ss=ss)
     if not M:
@@ -151,9 +157,10 @@ def nms_points(gx, gy, m, mask, thr):
     """non-maximum suppression along the quantised gradient direction; returns flat indices"""
     H, W = m.shape
     ang = (np.degrees(np.arctan2(gy, gx)) + 180.0) % 180.0
-    q = (((ang + 22.5) // 45).astype(np.int8)) % 4       # 0: x, 1: 45, 2: y, 3: 135
+    q = (((ang + 22.5) // 45).astype(np.int8)) % 4  # 0: x, 1: 45, 2: y, 3: 135
     ok = mask & (m >= thr)
-    ok[0, :] = ok[-1, :] = False; ok[:, 0] = ok[:, -1] = False
+    ok[0, :] = ok[-1, :] = False
+    ok[:, 0] = ok[:, -1] = False
     yy, xx = np.nonzero(ok)
     d = q[yy, xx]
     dx = np.array([1, 1, 0, -1], np.int64)[d]
@@ -165,11 +172,18 @@ def nms_points(gx, gy, m, mask, thr):
 
 def bilinear(a, py, px):
     H, W = a.shape
-    px = np.clip(px, 0, W - 1.001); py = np.clip(py, 0, H - 1.001)
-    x0 = np.floor(px).astype(np.int64); y0 = np.floor(py).astype(np.int64)
-    fx = px - x0; fy = py - y0
-    return (a[y0, x0] * (1 - fx) * (1 - fy) + a[y0, x0 + 1] * fx * (1 - fy) +
-            a[y0 + 1, x0] * (1 - fx) * fy + a[y0 + 1, x0 + 1] * fx * fy)
+    px = np.clip(px, 0, W - 1.001)
+    py = np.clip(py, 0, H - 1.001)
+    x0 = np.floor(px).astype(np.int64)
+    y0 = np.floor(py).astype(np.int64)
+    fx = px - x0
+    fy = py - y0
+    return (
+        a[y0, x0] * (1 - fx) * (1 - fy)
+        + a[y0, x0 + 1] * fx * (1 - fy)
+        + a[y0 + 1, x0] * (1 - fx) * fy
+        + a[y0 + 1, x0 + 1] * fx * fy
+    )
 
 
 _BASIS = {}
@@ -199,8 +213,21 @@ def basis(R, bmin=0.3, bmax=12.0, nb=40, t0max=1.5, t0step=0.25):
     return _BASIS[key]
 
 
-def fit(y, box, sp=1.0, sref=2.0, gate=4.0, R=10, r2min=0.85, maxpts=3000, seed=0, return_points=False, refine=True,
-        wsharp=6.0, tang=0):
+def fit(
+    y,
+    box,
+    sp=1.0,
+    sref=2.0,
+    gate=4.0,
+    R=10,
+    r2min=0.85,
+    maxpts=3000,
+    seed=0,
+    return_points=False,
+    refine=True,
+    wsharp=6.0,
+    tang=0,
+):
     """sref: one detection scale or a tuple (union of the NMS points of each scale).
     tang: half-length (px) of averaging along the edge tangent: the profile at each point is the mean
     of 2 * tang + 1 parallel profiles 1 px apart (noise drops, the across-edge width does not change)"""
@@ -212,7 +239,9 @@ def fit(y, box, sp=1.0, sref=2.0, gate=4.0, R=10, r2min=0.85, maxpts=3000, seed=
     dlog = math.log(bs[1] / bs[0])
     pieces = list(bands(y, box, ctx))
     side = max(box[2] - box[0], box[3] - box[1], 1)
-    out = dict(w=np.nan, w25=np.nan, w10=np.nan, wamp=np.nan, n=0, cov=0.0, cov_sharp=0.0, sg=np.nan, sn=np.nan, rej=np.nan)
+    out = dict(
+        w=np.nan, w25=np.nan, w10=np.nan, wamp=np.nan, n=0, cov=0.0, cov_sharp=0.0, sg=np.nan, sn=np.nan, rej=np.nan
+    )
     if not pieces:
         return out
     rng = np.random.default_rng(seed)
@@ -233,10 +262,12 @@ def fit(y, box, sp=1.0, sref=2.0, gate=4.0, R=10, r2min=0.85, maxpts=3000, seed=
         lap = (yp[1:-1, 2:] + yp[1:-1, :-2] - 2 * yp[1:-1, 1:-1])[m[1:-1, 1:-1]]
         sn_all.append(mad(lap) / math.sqrt(6))
         if pts:
-            kk = np.array(list(pts.keys())); uu = np.array(list(pts.values()), np.float64)
+            kk = np.array(list(pts.keys()))
+            uu = np.array(list(pts.values()), np.float64)
             P.append((yp, kk[:, 0], kk[:, 1], uu[:, 0], uu[:, 1]))
             n_pts += len(kk)
-    out['sg'] = float(np.median(sg_all)); out['sn'] = float(np.median(sn_all))
+    out['sg'] = float(np.median(sg_all))
+    out['sn'] = float(np.median(sn_all))
     sn = out['sn']
     B_, A_, N_ = [], [], 0
     for yp, py, px, ux, uy in P:
@@ -260,7 +291,8 @@ def fit(y, box, sp=1.0, sref=2.0, gate=4.0, R=10, r2min=0.85, maxpts=3000, seed=
         if refine:
             Z3 = Z.reshape(len(j), nb, nt)
             inner = (ib > 0) & (ib < nb - 1)
-            zm = Z3[ar, np.clip(ib - 1, 0, nb - 1), it]; zp = Z3[ar, np.clip(ib + 1, 0, nb - 1), it]
+            zm = Z3[ar, np.clip(ib - 1, 0, nb - 1), it]
+            zp = Z3[ar, np.clip(ib + 1, 0, nb - 1), it]
             den = zm - 2 * z + zp
             dl = np.where(inner & (den < 0), 0.5 * (zm - zp) / np.where(den < 0, den, -1), 0.0)
             lb = lb + np.clip(dl, -0.5, 0.5) * dlog
@@ -268,7 +300,8 @@ def fit(y, box, sp=1.0, sref=2.0, gate=4.0, R=10, r2min=0.85, maxpts=3000, seed=
         amp = z * RG[j]
         ok = (z > 0) & (r2 >= r2min) & (amp >= gate * max(sn, 0.5))
         B_.append(np.sqrt(np.maximum(bfit[ok] ** 2 - sp * sp, 0.09)))
-        A_.append(amp[ok]); N_ += len(j)
+        A_.append(amp[ok])
+        N_ += len(j)
     b = np.concatenate(B_) if B_ else np.zeros(0)
     a = np.concatenate(A_) if A_ else np.zeros(0)
     out['n'] = int(b.size)
@@ -277,11 +310,16 @@ def fit(y, box, sp=1.0, sref=2.0, gate=4.0, R=10, r2min=0.85, maxpts=3000, seed=
     out['cov'] = float(b.size * scale_n / side)
     if b.size >= 15:
         w = K * b
-        out['w'] = float(np.median(w)); out['w25'] = float(np.percentile(w, 25)); out['w10'] = float(np.percentile(w, 10))
-        o = np.argsort(w); cw = np.cumsum(a[o]); out['wamp'] = float(w[o][np.searchsorted(cw, cw[-1] / 2)])
+        out['w'] = float(np.median(w))
+        out['w25'] = float(np.percentile(w, 25))
+        out['w10'] = float(np.percentile(w, 10))
+        o = np.argsort(w)
+        cw = np.cumsum(a[o])
+        out['wamp'] = float(w[o][np.searchsorted(cw, cw[-1] / 2)])
         out['cov_sharp'] = float((w <= wsharp).sum() * scale_n / side)
     if return_points:
-        out['_w'] = K * b; out['_a'] = a
+        out['_w'] = K * b
+        out['_a'] = a
     return out
 
 
@@ -295,21 +333,24 @@ def scale(y, box, ladder=(1.0, 1.5, 2.0, 3.0, 4.0), sref=2.0, gate=4.0, min_edge
         G, SG = {}, {}
         for s in ladder:
             gx, gy = grad(gblur(sub, s))
-            G[s] = np.sqrt(gx * gx + gy * gy); SG[s] = mad(gx[m])
+            G[s] = np.sqrt(gx * gx + gy * gy)
+            SG[s] = mad(gx[m])
         gx, gy = grad(gblur(sub, sref))
         mm = np.sqrt(gx * gx + gy * gy)
         py, px = nms_points(gx, gy, mm, m, gate * mad(gx[m]))
         if not len(py):
             continue
         s2 = np.array(ladder) ** 2
-        Gv = np.stack([G[s][py, px] for s in ladder], 1)          # N x L
+        Gv = np.stack([G[s][py, px] for s in ladder], 1)  # N x L
         use = Gv >= gate * np.array([SG[s] for s in ladder])[None, :]
         inv = 1.0 / np.maximum(Gv, 1e-6) ** 2
         # weighted LS of inv = alpha + beta s^2 over usable scales (needs >= 2)
         wts = use.astype(np.float64)
         n = wts.sum(1)
-        sx = (wts * s2).sum(1); sy = (wts * inv).sum(1)
-        sxx = (wts * s2 * s2).sum(1); sxy = (wts * s2 * inv).sum(1)
+        sx = (wts * s2).sum(1)
+        sy = (wts * inv).sum(1)
+        sxx = (wts * s2 * s2).sum(1)
+        sxy = (wts * s2 * inv).sum(1)
         den = n * sxx - sx * sx
         beta = np.where(den > 0, (n * sxy - sx * sy) / np.where(den > 0, den, 1), np.nan)
         alpha = (sy - beta * sx) / np.maximum(n, 1)
@@ -318,7 +359,9 @@ def scale(y, box, ladder=(1.0, 1.5, 2.0, 3.0, 4.0), sref=2.0, gate=4.0, min_edge
         BB.append(np.sqrt(np.clip(b2, 0.09, 400)))
     if BB:
         b = np.concatenate(BB)
-        out['n'] = int(b.size); out['cov'] = float(b.size / side)
+        out['n'] = int(b.size)
+        out['cov'] = float(b.size / side)
         if b.size >= min_edges:
-            out['w'] = float(K * np.median(b)); out['w25'] = float(K * np.percentile(b, 25))
+            out['w'] = float(K * np.median(b))
+            out['w25'] = float(K * np.percentile(b, 25))
     return out

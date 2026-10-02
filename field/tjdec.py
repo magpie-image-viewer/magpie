@@ -13,6 +13,7 @@ decode_gray(jpg, region=None, scale=1) -> uint8 array of the luma (Y) plane only
   - scale: DCT-domain downscale 1, 2, 4 or 8 (1/scale size), almost free.
 Returns None if the library is missing (the caller falls back to PIL).
 """
+
 import ctypes, ctypes.util, threading
 import numpy as np
 
@@ -34,7 +35,7 @@ _lib = None
 for name in ('libturbojpeg.so.0', ctypes.util.find_library('turbojpeg') or ''):
     try:
         _lib = ctypes.CDLL(name)
-        _lib.tj3Init            # TurboJPEG 3 API present?
+        _lib.tj3Init  # TurboJPEG 3 API present?
         break
     except (OSError, AttributeError):
         _lib = None
@@ -48,8 +49,14 @@ if _lib is not None:
     _lib.tj3DecompressHeader.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t]
     _lib.tj3SetScalingFactor.argtypes = [ctypes.c_void_p, _Scale]
     _lib.tj3SetCroppingRegion.argtypes = [ctypes.c_void_p, _Region]
-    _lib.tj3Decompress8.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t, ctypes.c_void_p,
-                                    ctypes.c_int, ctypes.c_int]
+    _lib.tj3Decompress8.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_char_p,
+        ctypes.c_size_t,
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.c_int,
+    ]
 
 available = _lib is not None
 _tls = threading.local()
@@ -98,7 +105,7 @@ def decode(jpg, region=None, scale=1, gray=True):
         msg = _lib.tj3GetErrorStr(h).decode()
         if 'warning' not in msg.lower() and 'extraneous' not in msg.lower():
             raise ValueError(msg)
-    out = out[:, x0 - ax:]
+    out = out[:, x0 - ax :]
     return out[..., 0] if gray else out
 
 

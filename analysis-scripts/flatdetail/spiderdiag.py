@@ -8,6 +8,7 @@ contribution difference frame 14 minus frame 25 (positive = favours frame 14).
 usage: spiderdiag.py --table merged_v2.csv --feats feats_full.csv --frames frames_in.csv --frames-b frames_in_b.csv
                      --head feats_head.csv --curves curves.csv [--out diag.md]
 """
+
 import argparse
 
 import numpy as np
@@ -32,14 +33,18 @@ def main():
         j5 = L.fit_pair(spec, dr, y)[1]
         X = sp.loc[[14, 25], list(j5.feats)].to_numpy(float)
         Z = j5.st(X)
-        c = Z * j5.w[1:1 + len(j5.feats)]
+        c = Z * j5.w[1 : 1 + len(j5.feats)]
         out.append('### %s (J5 form): bias %+.3f' % (name, j5.w[0]))
         out.append('feature | raw 14 | raw 25 | z 14 | z 25 | w | contrib 14 | contrib 25 | 14 minus 25')
         for i, f in enumerate(j5.feats):
-            out.append('%s | %.4g | %.4g | %+.2f | %+.2f | %+.3f | %+.3f | %+.3f | %+.3f' % (
-                f, X[0, i], X[1, i], Z[0, i], Z[1, i], j5.w[1 + i], c[0, i], c[1, i], c[0, i] - c[1, i]))
-        out.append('logit 14 %+.3f  logit 25 %+.3f  (p %.3f, %.3f)' % (c[0].sum() + j5.w[0], c[1].sum() + j5.w[0],
-                                                                        L.sig(c[0].sum() + j5.w[0]), L.sig(c[1].sum() + j5.w[0])))
+            out.append(
+                '%s | %.4g | %.4g | %+.2f | %+.2f | %+.3f | %+.3f | %+.3f | %+.3f'
+                % (f, X[0, i], X[1, i], Z[0, i], Z[1, i], j5.w[1 + i], c[0, i], c[1, i], c[0, i] - c[1, i])
+            )
+        out.append(
+            'logit 14 %+.3f  logit 25 %+.3f  (p %.3f, %.3f)'
+            % (c[0].sum() + j5.w[0], c[1].sum() + j5.w[0], L.sig(c[0].sum() + j5.w[0]), L.sig(c[1].sum() + j5.w[0]))
+        )
         out.append('')
     txt = '\n'.join(out)
     print(txt)

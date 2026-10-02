@@ -17,22 +17,75 @@ in-camera JPEG. Besides what af_bird.py reads:
     SequenceNumber / RawBurstImageNum (0 on all R5 II files seen so far).
 No tag was found that marks pre-capture frames (checked on screen bursts).
 """
+
 import atexit, json, multiprocessing.util, os, shutil, struct, subprocess, tempfile
 
-NUM_TAGS = ['ValidAFPoints', 'NumAFPoints', 'AFImageWidth', 'AFImageHeight', 'AFAreaWidths', 'AFAreaHeights',
-            'AFAreaXPositions', 'AFAreaYPositions', 'FocusDistanceLower', 'FocusDistanceUpper',
-            'Canon_0x4058', 'ExposureTime', 'ISO', 'FocalLength', 'FNumber', 'RollAngle', 'PitchAngle',
-            'SequenceNumber', 'RawBurstImageNum', 'MeasuredEV', 'ExposureCompensation']
-SETTING_TAGS = ['ServoAFCharacteristics', 'CaseAutoSetting', 'AFTrackingSensitivity', 'AFAccelDecelTracking',
-                'AFAreaMode', 'SubjectToDetect', 'EyeDetection', 'WholeAreaTracking', 'ContinuousDrive']
-TEXT_TAGS = ['SubSecDateTimeOriginal', 'LensModel', 'Model', 'FocusMode', 'ShutterMode', 'SubjectSwitching',
-             'AIServoFirstImage', 'AIServoSecondImage', 'ActionPriority', 'InitialAFPointInServo',
-             'ImageStabilization', 'Orientation', 'AFPointsInFocus', 'PictureStyle', 'Sharpness', 'HighISONoiseReduction',
-             'RFLensType', 'CanonExposureMode', 'MeteringMode', 'WhiteBalance', 'Quality'] + SETTING_TAGS
+NUM_TAGS = [
+    'ValidAFPoints',
+    'NumAFPoints',
+    'AFImageWidth',
+    'AFImageHeight',
+    'AFAreaWidths',
+    'AFAreaHeights',
+    'AFAreaXPositions',
+    'AFAreaYPositions',
+    'FocusDistanceLower',
+    'FocusDistanceUpper',
+    'Canon_0x4058',
+    'ExposureTime',
+    'ISO',
+    'FocalLength',
+    'FNumber',
+    'RollAngle',
+    'PitchAngle',
+    'SequenceNumber',
+    'RawBurstImageNum',
+    'MeasuredEV',
+    'ExposureCompensation',
+]
+SETTING_TAGS = [
+    'ServoAFCharacteristics',
+    'CaseAutoSetting',
+    'AFTrackingSensitivity',
+    'AFAccelDecelTracking',
+    'AFAreaMode',
+    'SubjectToDetect',
+    'EyeDetection',
+    'WholeAreaTracking',
+    'ContinuousDrive',
+]
+TEXT_TAGS = [
+    'SubSecDateTimeOriginal',
+    'LensModel',
+    'Model',
+    'FocusMode',
+    'ShutterMode',
+    'SubjectSwitching',
+    'AIServoFirstImage',
+    'AIServoSecondImage',
+    'ActionPriority',
+    'InitialAFPointInServo',
+    'ImageStabilization',
+    'Orientation',
+    'AFPointsInFocus',
+    'PictureStyle',
+    'Sharpness',
+    'HighISONoiseReduction',
+    'RFLensType',
+    'CanonExposureMode',
+    'MeteringMode',
+    'WhiteBalance',
+    'Quality',
+] + SETTING_TAGS
 # tags that exist in more than one group: read from this group only (the JSON key stays the bare tag name),
 # so that exiftool and fastmeta report the same source (Canon maker notes; Exif IFD for the compensation)
-TAG_GROUP = {'ExposureCompensation': 'ExifIFD:', 'MeteringMode': 'Canon:', 'WhiteBalance': 'Canon:',
-             'CanonExposureMode': 'Canon:', 'Quality': 'Canon:'}
+TAG_GROUP = {
+    'ExposureCompensation': 'ExifIFD:',
+    'MeteringMode': 'Canon:',
+    'WhiteBalance': 'Canon:',
+    'CanonExposureMode': 'Canon:',
+    'Quality': 'Canon:',
+}
 
 
 def exif_args():
@@ -52,9 +105,14 @@ def exiftool_cmd():
 class ExifTool:
     """One persistent exiftool (-stay_open) per worker process (as in af_bird.py).
     Raises OSError (FileNotFoundError) when exiftool cannot be started."""
+
     def __init__(self):
-        self.p = subprocess.Popen(exiftool_cmd() + ['-stay_open', 'True', '-@', '-'], stdin=subprocess.PIPE,
-                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self.p = subprocess.Popen(
+            exiftool_cmd() + ['-stay_open', 'True', '-@', '-'],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
         self.dir = tempfile.mkdtemp(prefix='af_field_', dir='/dev/shm' if os.path.isdir('/dev/shm') else None)
         atexit.register(self.close)
         multiprocessing.util.Finalize(self, self.close, exitpriority=10)
@@ -78,29 +136,31 @@ class ExifTool:
             if not line:
                 raise RuntimeError('exiftool died')
             out += line
-        return json.loads(out[:-len(b'{ready1}\n')])[0]
+        return json.loads(out[: -len(b'{ready1}\n')])[0]
 
     def close(self):
         if self.p.poll() is None:
             try:
-                self.p.stdin.write(b'-stay_open\nFalse\n'); self.p.stdin.flush(); self.p.wait(5)
+                self.p.stdin.write(b'-stay_open\nFalse\n')
+                self.p.stdin.flush()
+                self.p.wait(5)
             except Exception:
                 pass
         shutil.rmtree(self.dir, ignore_errors=True)
 
 
 def f32(word):
-    return struct.unpack('<f', struct.pack('<I', int(word) & 0xffffffff))[0]
+    return struct.unpack('<f', struct.pack('<I', int(word) & 0xFFFFFFFF))[0]
 
 
-FD_INF = 655.345       # FocusDistanceUpper at or above this (655.35 = 0xffff / 100) means infinity
+FD_INF = 655.345  # FocusDistanceUpper at or above this (655.35 = 0xffff / 100) means infinity
 
 
 def focus_mm(e):
     """-> (fd_mm, source). 0x4058 word 1 as float32 when it is a plausible
     distance, else the midpoint of FocusDistanceLower/Upper (m); NaN with
     source 'bracket-inf' when the upper bound is infinity (no midpoint)."""
-    if e.get('FocusDistanceMM'):        # Olympus: FocusInfo FocusDistance, millimetres (field/orf.py)
+    if e.get('FocusDistanceMM'):  # Olympus: FocusInfo FocusDistance, millimetres (field/orf.py)
         return float(e['FocusDistanceMM']), 'olympus'
     v = e.get('Canon_0x4058')
     if isinstance(v, str):
@@ -149,8 +209,10 @@ def settings_key(e):
         case = f"CaseAuto {g('CaseAutoSetting')}"
     else:
         case = f"{g('ServoAFCharacteristics')} TS {g('AFTrackingSensitivity')} AD {g('AFAccelDecelTracking')}"
-    return (f"{case} | {g('AFAreaMode')} | subj {g('SubjectToDetect')} eye {g('EyeDetection')} "
-            f"WAT {g('WholeAreaTracking')} | {g('ContinuousDrive')}")
+    return (
+        f"{case} | {g('AFAreaMode')} | subj {g('SubjectToDetect')} eye {g('EyeDetection')} "
+        f"WAT {g('WholeAreaTracking')} | {g('ContinuousDrive')}"
+    )
 
 
 def servo_label(e):
@@ -158,7 +220,9 @@ def servo_label(e):
     g = lambda k: str(e.get(k, '?'))
     if 'auto' in g('ServoAFCharacteristics').lower():
         return f"CaseAuto {g('CaseAutoSetting')}"
-    return f"TS{int(e['AFTrackingSensitivity']):+d} AD{int(e['AFAccelDecelTracking']):+d}" \
-        if str(e.get('AFTrackingSensitivity', '')).lstrip('+-').isdigit() and \
-        str(e.get('AFAccelDecelTracking', '')).lstrip('+-').isdigit() else \
-        f"TS{g('AFTrackingSensitivity')} AD{g('AFAccelDecelTracking')}"
+    return (
+        f"TS{int(e['AFTrackingSensitivity']):+d} AD{int(e['AFAccelDecelTracking']):+d}"
+        if str(e.get('AFTrackingSensitivity', '')).lstrip('+-').isdigit()
+        and str(e.get('AFAccelDecelTracking', '')).lstrip('+-').isdigit()
+        else f"TS{g('AFTrackingSensitivity')} AD{g('AFAccelDecelTracking')}"
+    )

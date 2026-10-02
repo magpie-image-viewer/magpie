@@ -6,7 +6,9 @@ Writes anchor2_joined.csv next to this script and prints repeat agreement, the
 rating mix, and AUCs: sharp vs slight+soft (the focus question), and sharp vs
 everything blurred (slight+soft+motion). "nobird" is left out of both.
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import os, sys
@@ -63,17 +65,29 @@ def main():
     print(pd.crosstab([base.band, base.kind], base.rating).to_string())
     print(pd.crosstab(base.moving, base.rating).to_string())
     m = ['es', 'w', 'w25', 'cov', 'cov_sharp']
-    sign = {'es': 1, 'w': -1, 'w25': -1, 'cov': 1, 'cov_sharp': 1}   # oriented so higher = sharper
-    groups = {'all': base, **{f'band {g}': d for g, d in base.groupby('band')},
-              **{f'kind {g}': d for g, d in base.groupby('kind')}, **{f'{g}': d for g, d in base.groupby('moving')}}
-    for title, neg in (('sharp vs slight+soft', ('slight', 'soft')),
-                       ('sharp vs slight+soft+motion', ('slight', 'soft', 'motion'))):
+    sign = {'es': 1, 'w': -1, 'w25': -1, 'cov': 1, 'cov_sharp': 1}  # oriented so higher = sharper
+    groups = {
+        'all': base,
+        **{f'band {g}': d for g, d in base.groupby('band')},
+        **{f'kind {g}': d for g, d in base.groupby('kind')},
+        **{f'{g}': d for g, d in base.groupby('moving')},
+    }
+    for title, neg in (
+        ('sharp vs slight+soft', ('slight', 'soft')),
+        ('sharp vs slight+soft+motion', ('slight', 'soft', 'motion')),
+    ):
         print(f'\nAUC {title} (0.5 = chance, 1 = perfect)')
         rows = []
         for g, d in groups.items():
             P, N = d[d.rating == 'sharp'], d[d.rating.isin(neg)]
-            rows.append(dict(group=g, n_sharp=len(P), n_blur=len(N),
-                             **{c: round(auc(sign[c] * P[c], sign[c] * N[c]), 3) for c in m}))
+            rows.append(
+                dict(
+                    group=g,
+                    n_sharp=len(P),
+                    n_blur=len(N),
+                    **{c: round(auc(sign[c] * P[c], sign[c] * N[c]), 3) for c in m},
+                )
+            )
         print(pd.DataFrame(rows).to_string(index=False))
     print('\nmedians by rating')
     print(base.groupby('rating')[m + ['n', 'sn']].median().round(3).to_string())

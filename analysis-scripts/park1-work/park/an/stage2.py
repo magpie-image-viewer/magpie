@@ -18,24 +18,37 @@ S_k for a burst that stage-1 rater R_k handled (main range). Rating order within
 Outputs: park_blind/stage2/<ID>/*.jpg, stage2/ASSIGNMENT.csv (rater, order, id, calibration, n_images),
 stage2/manifest_stage2.csv (id, frame, file, kind); analyst-side park/stage2_key.csv (id, B, setting, primary rater).
 Usage: python3 stage2.py [-j 14]   (refuses to overwrite an existing stage2/ folder)"""
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, os, sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np, pandas as pd
 from PIL import Image, ImageDraw, ImageFont
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PATHS.REPO)
-from core import af_bird                     # noqa: E402
-from field import tjdec            # noqa: E402
-import blind as BL                 # noqa: E402
-from load import load, P           # noqa: E402
+from core import af_bird  # noqa: E402
+from field import tjdec  # noqa: E402
+import blind as BL  # noqa: E402
+from load import load, P  # noqa: E402
 
 BLIND = BL.OUT
 OUT = BLIND + 'stage2/'
 FONT = ImageFont.truetype('/usr/share/fonts/TTF/DejaVuSans-Bold.ttf', 14)
-ZONES = {'TL': (0, 0), 'T': (1, 0), 'TR': (2, 0), 'L': (0, 1), 'C': (1, 1), 'R': (2, 1), 'BL': (0, 2), 'B': (1, 2), 'BR': (2, 2)}
+ZONES = {
+    'TL': (0, 0),
+    'T': (1, 0),
+    'TR': (2, 0),
+    'L': (0, 1),
+    'C': (1, 1),
+    'R': (2, 1),
+    'BL': (0, 2),
+    'B': (1, 2),
+    'BR': (2, 2),
+}
 
 
 def read_ratings():
@@ -44,9 +57,15 @@ def read_ratings():
         for kind, pre in (('main', 'ratings'), ('overlap', 'overlap')):
             pb, pf = BLIND + f'{pre}_bursts_R{r}.csv', BLIND + f'{pre}_frames_R{r}.csv'
             if os.path.exists(pb):
-                b = pd.read_csv(pb, dtype={'id': str}); b['rater'] = f'R{r}'; b['kind'] = kind; B.append(b)
+                b = pd.read_csv(pb, dtype={'id': str})
+                b['rater'] = f'R{r}'
+                b['kind'] = kind
+                B.append(b)
             if os.path.exists(pf):
-                f = pd.read_csv(pf, dtype={'id': str}); f['rater'] = f'R{r}'; f['kind'] = kind; F.append(f)
+                f = pd.read_csv(pf, dtype={'id': str})
+                f['rater'] = f'R{r}'
+                f['kind'] = kind
+                F.append(f)
     B, F = pd.concat(B, ignore_index=True), pd.concat(F, ignore_index=True)
     F['head_zone'] = F.head_zone.astype(str).str.strip().str.upper().where(F.head_zone.notna(), None)
     return B, F
@@ -106,9 +125,16 @@ def main():
             wide = min(max(3 * BL.FP, 1.3 * sz), BL.H)
             RW = BL.clampbox(bcx, bcy, wide, wide)
             cw = (RW[2] - RW[0]) / 3
-            rects = [(RW[0] + ZONES[z][0] * cw, RW[1] + ZONES[z][1] * cw, RW[0] + (ZONES[z][0] + 1) * cw, RW[1] + (ZONES[z][1] + 1) * cw)
-                     for z in zones]
-            grow = cw                       # one full cell each side: raters' cell calls are often off by one
+            rects = [
+                (
+                    RW[0] + ZONES[z][0] * cw,
+                    RW[1] + ZONES[z][1] * cw,
+                    RW[0] + (ZONES[z][0] + 1) * cw,
+                    RW[1] + (ZONES[z][1] + 1) * cw,
+                )
+                for z in zones
+            ]
+            grow = cw  # one full cell each side: raters' cell calls are often off by one
             if one:
                 R1 = BL.clampbox(cx, cy, BL.FP, BL.FP)
                 rects.append(R1)
@@ -119,15 +145,29 @@ def main():
             side = min(max(512, x1 - x0, y1 - y0), 1400)
             R = BL.clampbox((x0 + x1) / 2, (y0 + y1) / 2, side, side)
             tasks.append((s.id, k, 'frame', g.dir.iloc[k], g.file.iloc[k], R))
-            meta.append(dict(id=s.id, frame=k, kind='frame', zones=';'.join(sorted(set(zones))), one=int(one), side=R[2] - R[0]))
+            meta.append(
+                dict(id=s.id, frame=k, kind='frame', zones=';'.join(sorted(set(zones))), one=int(one), side=R[2] - R[0])
+            )
         # REF
         lo = max(0, s.t0 - 8)
         cand = g[(g.j >= lo) & (g.j < s.t0) & (g.af_mode == 'single') & (g.af_boxes != '0,0,0,0')]
         if len(cand):
-            mr = Fq[(Fq.id == s.id) & (Fq.kind == 'main') & (Fq.rater == s.rater) & (Fq.rating == 'sharp') & (Fq.source == '1to1') &
-                    (Fq.frame < s.t0)]
+            mr = Fq[
+                (Fq.id == s.id)
+                & (Fq.kind == 'main')
+                & (Fq.rater == s.rater)
+                & (Fq.rating == 'sharp')
+                & (Fq.source == '1to1')
+                & (Fq.frame < s.t0)
+            ]
             ks = sorted(set(mr.frame.astype(int)) & set(cand.j))
-            k = ks[-1] if ks else int(cand.loc[cand.es_rel.idxmax(), 'j']) if cand.es_rel.notna().any() else int(cand.j.iloc[-1])
+            k = (
+                ks[-1]
+                if ks
+                else int(cand.loc[cand.es_rel.idxmax(), 'j'])
+                if cand.es_rel.notna().any()
+                else int(cand.j.iloc[-1])
+            )
             cx, cy, sz, b, kd, _ = cs[k]
             R = BL.clampbox(cx, cy, 768, 768)
             tasks.append((s.id, k, 'ref', g.dir.iloc[k], g.file.iloc[k], R))
@@ -154,12 +194,18 @@ def main():
     strata = [('TS-2 AD+2',), ('TS+2 AD+2',)]
     rest['stratum'] = np.where(rest.set.isin(['TS-2 AD+2', 'TS+2 AD+2']), rest.set, 'other')
     for st in ('TS-2 AD+2', 'TS+2 AD+2', 'other'):
-        part = rest[rest.stratum == st].sample(frac=1, random_state=int(rng.integers(1e9))).sort_values('n_images', ascending=False)
+        part = (
+            rest[rest.stratum == st]
+            .sample(frac=1, random_state=int(rng.integers(1e9)))
+            .sort_values('n_images', ascending=False)
+        )
         per = {r: 0 for r in raters}
         for _, q in part.iterrows():
             ok = [r for r in raters if not stage1[q.id].endswith(r[1])] or raters
             r = min(ok, key=lambda r: (per[r], load_img[r]))
-            assign[r].append(q.id); per[r] += 1; load_img[r] += int(q.n_images)
+            assign[r].append(q.id)
+            per[r] += 1
+            load_img[r] += int(q.n_images)
     rows = []
     for r in raters:
         ids = list(cal) + assign[r]

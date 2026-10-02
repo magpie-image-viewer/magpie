@@ -11,7 +11,9 @@ usage: headbox_pass.py FOLDER --region LO-HI=x0,y0,x1,y1 [--region ...] --cache-
   --region  frames whose file number is LO..HI use the box x0,y0,x1,y1 (image px)
 Set MAGPIE_ORF_CACHE to a scratch folder and MAGPIE_SHARPLIB to the sharplib build.
 """
+
 import argparse, json, os, re, sys
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 
 
@@ -28,6 +30,7 @@ def main():
         lo, hi = (int(v) for v in rng.split('-'))
         regs.append((lo, hi, [float(v) for v in box.split(',')]))
     from field import boxbackend, meta, rawgate
+
     os.environ[rawgate.CAL_ENV] = a.calib
     cur = {}
     orig = meta.af_boxes
@@ -36,15 +39,19 @@ def main():
         if cur.get('box'):
             return [tuple(cur['box'])]
         return orig(e, *args, **kw)
+
     meta.af_boxes = af_boxes
     import af_field
+
     paths = af_field.find([a.folder])
     tiles = os.path.join(os.path.dirname(os.path.abspath(a.cache_out)), 'tiles')
     os.makedirs(tiles, exist_ok=True)
     boxbackend.worker_init('cpp')
     cache = {}
     for p in paths:
-        n = int(re.findall(r'(\d+)', os.path.splitext(os.path.basename(p))[0])[-1])   # stem: the extension CR3 has a digit
+        n = int(
+            re.findall(r'(\d+)', os.path.splitext(os.path.basename(p))[0])[-1]
+        )  # stem: the extension CR3 has a digit
         cur['box'] = next((b for lo, hi, b in regs if lo <= n <= hi), None)
         r = boxbackend.analyse(p, tiles, 'cpp')
         if 'error' in r:

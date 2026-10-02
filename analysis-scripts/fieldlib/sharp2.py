@@ -49,23 +49,24 @@ Calibrated on the screen raws (RF50 f/1.4, ISO 800-2000, with real park1 ISO 320
 low-contrast and clutter stress). Widths depend on the optics (field in-focus widths are ~2x the screen's);
 cuts need a per-optics field reference, see SHARPNESS-V2.md. numpy only.
 """
+
 import math
 import numpy as np
 
-K = 2.563            # 10-90 % width / Gaussian sigma
-SP = 1.0             # profile smoothing (px)
-SREF = (2.0, 4.0)    # detection scales (px)
-GATE = 4.0           # detection / amplitude gate in noise units
-R = 14               # profile half-length (px)
-TANG = 6             # half-length of averaging along the edge (px)
-TSTEP = 1            # step of the parallel profiles (px)
-R2MIN = 0.95         # minimum R^2 of the erf fit
+K = 2.563  # 10-90 % width / Gaussian sigma
+SP = 1.0  # profile smoothing (px)
+SREF = (2.0, 4.0)  # detection scales (px)
+GATE = 4.0  # detection / amplitude gate in noise units
+R = 14  # profile half-length (px)
+TANG = 6  # half-length of averaging along the edge (px)
+TSTEP = 1  # step of the parallel profiles (px)
+R2MIN = 0.95  # minimum R^2 of the erf fit
 MIN_EDGES = 15
 MAXPTS = 3000
-BUDGET = 250_000     # max box pixels measured
-W_SHARP = 6.0        # width (px) counted as sharp evidence in cov_sharp
-ES_CUT = 0.187       # sharp.py box_es60 cut: Youden-optimal in (|err| <= 1 DOF/2) vs out (> 2) on screen dev, clean
-W_CUT = 3.27         # w_at25 cut (px), same calibration; used only where es is NaN
+BUDGET = 250_000  # max box pixels measured
+W_SHARP = 6.0  # width (px) counted as sharp evidence in cov_sharp
+ES_CUT = 0.187  # sharp.py box_es60 cut: Youden-optimal in (|err| <= 1 DOF/2) vs out (> 2) on screen dev, clean
+W_CUT = 3.27  # w_at25 cut (px), same calibration; used only where es is NaN
 B_GRID = (0.3, 12.0, 40)
 T0_MAX, T0_STEP = 1.5, 0.25
 
@@ -78,18 +79,19 @@ def gblur(a, s):
     k = np.exp(-0.5 * (np.arange(-r, r + 1) / s) ** 2)
     k /= k.sum()
     p = np.pad(a, ((r, r), (0, 0)), mode='reflect')
-    o = k[0] * p[0:a.shape[0]]
+    o = k[0] * p[0 : a.shape[0]]
     for i in range(1, 2 * r + 1):
-        o += k[i] * p[i:i + a.shape[0]]
+        o += k[i] * p[i : i + a.shape[0]]
     p = np.pad(o, ((0, 0), (r, r)), mode='reflect')
-    o = k[0] * p[:, 0:a.shape[1]]
+    o = k[0] * p[:, 0 : a.shape[1]]
     for i in range(1, 2 * r + 1):
-        o += k[i] * p[:, i:i + a.shape[1]]
+        o += k[i] * p[:, i : i + a.shape[1]]
     return o
 
 
 def _grad(a):
-    gx = np.zeros_like(a); gy = np.zeros_like(a)
+    gx = np.zeros_like(a)
+    gy = np.zeros_like(a)
     gx[:, 1:-1] = 0.5 * (a[:, 2:] - a[:, :-2])
     gy[1:-1, :] = 0.5 * (a[2:, :] - a[:-2, :])
     return gx, gy
@@ -121,7 +123,7 @@ def _bands(y, box, ctx, budget=BUDGET):
         ca, cb = max(0, x0 - ctx), min(W, x1 + ctx)
         sub = y[ra:rb, ca:cb]
         m = np.zeros(sub.shape, bool)
-        m[a - ra:b - ra, x0 - ca:x1 - ca] = True
+        m[a - ra : b - ra, x0 - ca : x1 - ca] = True
         m[:2, :] = m[-2:, :] = False
         m[:, :2] = m[:, -2:] = False
         out.append((sub, m))
@@ -146,11 +148,18 @@ def _nms(gx, gy, mag, mask, thr):
 
 def _bilinear(a, py, px):
     H, W = a.shape
-    px = np.clip(px, 0, W - 1.001); py = np.clip(py, 0, H - 1.001)
-    x0 = np.floor(px).astype(np.int64); y0 = np.floor(py).astype(np.int64)
-    fx = px - x0; fy = py - y0
-    return (a[y0, x0] * (1 - fx) * (1 - fy) + a[y0, x0 + 1] * fx * (1 - fy) +
-            a[y0 + 1, x0] * (1 - fx) * fy + a[y0 + 1, x0 + 1] * fx * fy)
+    px = np.clip(px, 0, W - 1.001)
+    py = np.clip(py, 0, H - 1.001)
+    x0 = np.floor(px).astype(np.int64)
+    y0 = np.floor(py).astype(np.int64)
+    fx = px - x0
+    fy = py - y0
+    return (
+        a[y0, x0] * (1 - fx) * (1 - fy)
+        + a[y0, x0 + 1] * fx * (1 - fy)
+        + a[y0 + 1, x0] * (1 - fx) * fy
+        + a[y0 + 1, x0 + 1] * fx * fy
+    )
 
 
 _BASIS = {}
@@ -178,8 +187,20 @@ def _basis(r):
     return _BASIS[r]
 
 
-def focus(y, box, sp=SP, sref=SREF, gate=GATE, r=R, tang=TANG, r2min=R2MIN, maxpts=MAXPTS, seed=0,
-          return_points=False, tstep=TSTEP):
+def focus(
+    y,
+    box,
+    sp=SP,
+    sref=SREF,
+    gate=GATE,
+    r=R,
+    tang=TANG,
+    r2min=R2MIN,
+    maxpts=MAXPTS,
+    seed=0,
+    return_points=False,
+    tstep=TSTEP,
+):
     """edge-width focus measure of the box; see the module docstring for the keys"""
     y = np.asarray(y, np.float32)
     srefs = tuple(sref) if isinstance(sref, (tuple, list)) else (sref,)
@@ -189,8 +210,22 @@ def focus(y, box, sp=SP, sref=SREF, gate=GATE, r=R, tang=TANG, r2min=R2MIN, maxp
     dlog = math.log(bs[1] / bs[0])
     offs = np.arange(-int(tang), int(tang) + 1, int(tstep), dtype=np.float64)
     nan = float('nan')
-    out = dict(w=nan, w25=nan, w10=nan, wamp=nan, n=0, cov=0.0, cov_sharp=0.0, sn=nan, sg=nan, rej=nan,
-               w_at25=nan, w_at50=nan, w_at100=nan, w_s10=nan)
+    out = dict(
+        w=nan,
+        w25=nan,
+        w10=nan,
+        wamp=nan,
+        n=0,
+        cov=0.0,
+        cov_sharp=0.0,
+        sn=nan,
+        sg=nan,
+        rej=nan,
+        w_at25=nan,
+        w_at50=nan,
+        w_at100=nan,
+        w_s10=nan,
+    )
     pieces = _bands(y, box, ctx)
     if not pieces:
         return out
@@ -213,10 +248,12 @@ def focus(y, box, sp=SP, sref=SREF, gate=GATE, r=R, tang=TANG, r2min=R2MIN, maxp
         lap = (yp[1:-1, 2:] + yp[1:-1, :-2] - 2 * yp[1:-1, 1:-1])[m[1:-1, 1:-1]]
         sns.append(_mad(lap) / math.sqrt(6))
         if pts:
-            kk = np.array(list(pts.keys())); uu = np.array(list(pts.values()), np.float64)
+            kk = np.array(list(pts.keys()))
+            uu = np.array(list(pts.values()), np.float64)
             P.append((yp, kk[:, 0], kk[:, 1], uu[:, 0], uu[:, 1]))
             n_pts += len(kk)
-    out['sg'] = float(np.median(sgs)); out['sn'] = float(np.median(sns))
+    out['sg'] = float(np.median(sgs))
+    out['sn'] = float(np.median(sns))
     amp_min = gate * max(out['sn'], 0.5)
     Bs, As, n_fit = [], [], 0
     for yp, py, px, ux, uy in P:
@@ -252,7 +289,7 @@ def focus(y, box, sp=SP, sref=SREF, gate=GATE, r=R, tang=TANG, r2min=R2MIN, maxp
     a = np.concatenate(As) if As else np.zeros(0)
     out['n'] = int(b.size)
     out['rej'] = float(1 - b.size / n_fit) if n_fit else nan
-    per_fit = n_pts / max(n_fit, 1)            # profiles were subsampled: scale counts back to edge length
+    per_fit = n_pts / max(n_fit, 1)  # profiles were subsampled: scale counts back to edge length
     out['cov'] = float(b.size * per_fit / side)
     if b.size >= MIN_EDGES:
         w = K * b

@@ -13,35 +13,72 @@ the same library handle as the box backend (field/cppbox.py).
 Every call returns None when the library or the call is missing, so callers fall back to the colour-only
 finder. See notes/defocus-map-spike.md and notes/defocus-wire.md for the method and the measurements.
 """
+
 import ctypes, math
 
 import numpy as np
 
 _i, _f = ctypes.c_int, ctypes.c_float
-STEP = 4                          # the library's default cell size (px)
-CUE_SC_MAX = 2                    # the cue runs on region decodes of DCT scale <= this (coarser: colour only)
+STEP = 4  # the library's default cell size (px)
+CUE_SC_MAX = 2  # the cue runs on region decodes of DCT scale <= this (coarser: colour only)
 
 
 class Params(ctypes.Structure):
-    _fields_ = [('noise_sigma', _f), ('step', _i), ('max_level', _i), ('snr_min', _f), ('fill_ss', _f),
-                ('fill_sr', _f), ('fill_iters', _i), ('conf_k', _f), ('s_max', _f), ('s_min_coarse', _f),
-                ('min_neigh', _i), ('noise_q', _f), ('method', _i), ('rr_win', _i), ('rr_amin', _f),
-                ('rr_lo', _f), ('rr_hi', _f), ('rr_gsnr', _f)]
+    _fields_ = [
+        ('noise_sigma', _f),
+        ('step', _i),
+        ('max_level', _i),
+        ('snr_min', _f),
+        ('fill_ss', _f),
+        ('fill_sr', _f),
+        ('fill_iters', _i),
+        ('conf_k', _f),
+        ('s_max', _f),
+        ('s_min_coarse', _f),
+        ('min_neigh', _i),
+        ('noise_q', _f),
+        ('method', _i),
+        ('rr_win', _i),
+        ('rr_amin', _f),
+        ('rr_lo', _f),
+        ('rr_hi', _f),
+        ('rr_gsnr', _f),
+    ]
 
 
 class Info(ctypes.Structure):
-    _fields_ = [('gw', _i), ('gh', _i), ('points', _i), ('points_level', _i * 6), ('noise_sigma', _f),
-                ('noise_level', _f * 6), ('ms', _f)]
+    _fields_ = [
+        ('gw', _i),
+        ('gh', _i),
+        ('points', _i),
+        ('points_level', _i * 6),
+        ('noise_sigma', _f),
+        ('noise_level', _f * 6),
+        ('ms', _f),
+    ]
 
 
 class Cue(ctypes.Structure):
     """sharp_defocus_cue (include/sharp.h, SHARP_DEFOCUS_VERSION 2)"""
-    _fields_ = [('map', ctypes.c_void_p), ('dw', _i), ('dh', _i), ('rect', _f * 4), ('w', _f), ('a', _f), ('pw', _f),
-                ('lo', _f), ('hi', _f), ('flat', _f), ('margin', _f), ('found', _f)]
+
+    _fields_ = [
+        ('map', ctypes.c_void_p),
+        ('dw', _i),
+        ('dh', _i),
+        ('rect', _f * 4),
+        ('w', _f),
+        ('a', _f),
+        ('pw', _f),
+        ('lo', _f),
+        ('hi', _f),
+        ('flat', _f),
+        ('margin', _f),
+        ('found', _f),
+    ]
 
 
 _lib = None
-_state = None           # None: not probed; '' ok; else why the calls are missing
+_state = None  # None: not probed; '' ok; else why the calls are missing
 
 
 def _load():
@@ -49,9 +86,15 @@ def _load():
     if _state is not None:
         return _lib
     from field import cppbox
+
     lib = cppbox.load()
-    need = ('sharp_defocus_version', 'sharp_defocus_map_u8', 'sharp_defocus_cue_default', 'sharp_subject_dfx_rgb',
-            'sharp_crawl_at_dfx')
+    need = (
+        'sharp_defocus_version',
+        'sharp_defocus_map_u8',
+        'sharp_defocus_cue_default',
+        'sharp_subject_dfx_rgb',
+        'sharp_crawl_at_dfx',
+    )
     if lib is None:
         _state = cppbox.error or 'libsharp not found'
         return None
@@ -116,8 +159,8 @@ def to_mm(sigma, floor_px, f_mm, n, focus_mm, pitch_mm):
     c = 4 sqrt(sigma^2 - floor^2) pitch, and |d| = s c / K with K = f^2 / (N (s - f)). floor_px is the
     in-focus blur floor (calibrated per lens and aperture; the diffraction Airy sigma 0.42 lambda N / pitch
     alone is 3-5 times too small for in-camera JPEGs)."""
-    se = np.sqrt(np.maximum(np.asarray(sigma, np.float64) ** 2 - floor_px ** 2, 0.0))
-    k = f_mm ** 2 / (n * (focus_mm - f_mm))
+    se = np.sqrt(np.maximum(np.asarray(sigma, np.float64) ** 2 - floor_px**2, 0.0))
+    k = f_mm**2 / (n * (focus_mm - f_mm))
     return focus_mm * 4.0 * se * pitch_mm / k
 
 

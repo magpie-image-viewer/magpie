@@ -16,6 +16,7 @@ prints per stack the peak frame of each curve, the peak difference, and the stac
 
 usage: curves.py --frames frames_in.csv --feats feats_full.csv --head feats_head.csv --out curves.csv [--tol 2]
 """
+
 import argparse
 
 import numpy as np
@@ -39,7 +40,7 @@ def main():
     fr = pd.read_csv(a.frames)[['set', 'stack', 'file', 'idx', 'iso']]
     ft = pd.read_csv(a.feats)[['set', 'file', 'r_p50', 'r_e']]
     hd = pd.read_csv(a.head)[['file', 'r_p50', 'r_e']]
-    ft = ft.drop_duplicates(['set', 'file'])       # file names repeat between card folders: the set is part of the key
+    ft = ft.drop_duplicates(['set', 'file'])  # file names repeat between card folders: the set is part of the key
     m = fr.merge(ft, on=['set', 'file'], how='left')
     h = m[m['set'] == 'cats'].drop(columns=['r_p50', 'r_e']).merge(hd, on='file', how='left')
     h['set'] = 'cats_head'

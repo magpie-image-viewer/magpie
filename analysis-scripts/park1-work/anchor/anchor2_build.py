@@ -14,7 +14,9 @@ round-1 frames):
   - 10 repeats under new IDs.
 Key -> park1-blindkey/anchor2/anchor2_key.csv; images -> park1-work/anchor2_items/.
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import os, sys, json, random, string
@@ -24,7 +26,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 REPO = PATHS.REPO
 sys.path.insert(0, REPO)
-sys.path.insert(0, f'{PATHS.REPO}/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
+sys.path.insert(0, f'{PATHS.REPO}/analysis-scripts/fieldlib')  # research modules (sharp2, validate_screen)
 from core import af_bird
 from field import tjdec, sharp
 import sharp2
@@ -49,8 +51,18 @@ def load_frames():
         fr = json.load(open(os.path.join(VIEW, 'f100.json' if d == '100EOSR5' else 'f101.json')))['frames']
         for f in fr:
             if f.get('af_mode') == 'single' and f.get('af_boxes') and f.get('iso'):
-                rows.append(dict(dir=d, file=f['file'], iso=int(f['iso']), burst=f['burst'], es=f.get('es'),
-                                 box_speed=f.get('box_speed'), af_boxes=f['af_boxes'], kind=f['box_kind']))
+                rows.append(
+                    dict(
+                        dir=d,
+                        file=f['file'],
+                        iso=int(f['iso']),
+                        burst=f['burst'],
+                        es=f.get('es'),
+                        box_speed=f.get('box_speed'),
+                        af_boxes=f['af_boxes'],
+                        kind=f['box_kind'],
+                    )
+                )
     df = pd.DataFrame(rows)
     b = df.af_boxes.str.split(',', expand=True).astype(float)
     df['x0'], df['y0'], df['x1'], df['y1'] = b[0], b[1], b[2], b[3]
@@ -88,7 +100,7 @@ def render(r):
     x0, y0, x1, y1 = crop_of(r, W, H)
     im = Image.fromarray(tjdec.decode(jpg, (x0, y0, x1, y1), gray=False))
     bx = [r['x0'] - x0 - 2, r['y0'] - y0 - 2, r['x1'] - x0 + 1, r['y1'] - y0 + 1]
-    ImageDraw.Draw(im).rectangle(bx, outline=(255, 220, 0), width=2)   # outline just outside the box
+    ImageDraw.Draw(im).rectangle(bx, outline=(255, 220, 0), width=2)  # outline just outside the box
     im.save(os.path.join(OUT_ITEMS, r['id'] + '.jpg'), quality=93)
     sm = Image.fromarray(tjdec.decode(jpg, scale=8, gray=False))
     sm = sm.resize((CTX_W, round(sm.height * CTX_W / sm.width)), Image.BILINEAR)
@@ -121,7 +133,7 @@ def main():
     df = load_frames()
     k1 = pd.read_csv(KEY1)
     df = df[~(df.dir + '/' + df.file).isin(k1.dir + '/' + k1.file)]
-    df = df[df.box_speed.notna()]              # first frame of a burst has no box speed
+    df = df[df.box_speed.notna()]  # first frame of a burst has no box speed
     med = df.box_speed.median()
     df['moving'] = np.where(df.box_speed > med, 'moving', 'static')
     items = []
@@ -156,8 +168,28 @@ def main():
         done = list(ex.map(render, items, chunksize=2))
     for n, it in enumerate(done, 1):
         it['order'] = n
-    cols = ['id', 'order', 'sel', 'dir', 'file', 'iso', 'band', 'kind', 'moving', 'box_speed', 'es', 'w_new',
-            'x0', 'y0', 'x1', 'y1', 'cx0', 'cy0', 'cx1', 'cy1']
+    cols = [
+        'id',
+        'order',
+        'sel',
+        'dir',
+        'file',
+        'iso',
+        'band',
+        'kind',
+        'moving',
+        'box_speed',
+        'es',
+        'w_new',
+        'x0',
+        'y0',
+        'x1',
+        'y1',
+        'cx0',
+        'cy0',
+        'cx1',
+        'cy1',
+    ]
     pd.DataFrame(done).reindex(columns=cols).to_csv(os.path.join(OUT_KEY, 'anchor2_key.csv'), index=False)
     with open(os.path.join(OUT_ITEMS, 'order.txt'), 'w') as f:
         f.write('\n'.join(it['id'] for it in done) + '\n')

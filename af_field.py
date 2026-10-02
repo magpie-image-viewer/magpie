@@ -36,8 +36,10 @@ OUT/sheets/burst_N.jpg (contact sheet per burst of >= 3 frames: frame + full-res
 verdict colour; plus OUT/sheets/folder_<dir>_NN.jpg when most bursts are single frames).
 See AF-FIELD-TOOLS.md for validation on the screen raws and the limits.
 """
+
 import argparse, json, os, signal, sys, time, warnings
 from concurrent.futures import ProcessPoolExecutor
+
 # numpy's BLAS (OpenBLAS / MKL) starts one busy-waiting thread per core in every process. The only BLAS
 # call on the per-frame path, the small mask product in field/subject.py, gains nothing from them, and in
 # a process pool they oversubscribe the CPU (about 2 s of CPU per frame). One thread gives the same results.
@@ -46,28 +48,43 @@ for _v in ('OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS'):
 import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from field import boxbackend, burst as B, report   # noqa: E402
+from field import boxbackend, burst as B, report  # noqa: E402
 
-CACHE_V = 'f18'    # f4: frame rows carry the focus_abs features (fa_*); f5: + outline blur fa_ob, fa_obn;
-                   # f6: + subject context (subj_box, fa_s_*, fa_z_*; NaN without the detector);
-                   # f7: + bird boundary edge fit fa_s_bf25, fa_s_bfn (fa4);
-                   # f8: focus_abs.noise_sigma leaves clipped 16 px blocks out (fa_sn and everything scaled by it);
-                   # f9: cpp rows carry the merged model's RAW features and noise-gate result (rawgate.RAW_COLS,
-                   #     GATE_V g1); Subject-mode occluder rejection off by default
-                   # f10: the noise-gate threshold calibrated per camera setting (Noise Anchor, GATE_V g2)
-                   # f11: the first pass has no subject stage (fa_s_*, fa_sm_* and the parts are gone from the rows)
-                   # f12: frame rows carry sensor_diag for Canon files too (EXIF focal-plane resolution); the optics tables are gone
-                   # f13: the noise gate has no per-camera table (GATE_V g3): uncalibrated frames with fa_sn use the anchor threshold
-                   # f14: the dark strip and the black level of a RAW frame are measured on its left-margin pixels (GATE_V g4)
-                   # f15: an Olympus ORF frame's AF box is centred on AFPointSelected (AFAreas was one fixed centre box), so af_boxes and the box features change
-                   # f16: an Olympus ORF frame is developed with an exposure gain matched to its embedded preview (orf DEV_V orfdev2), so every measured feature of an ORF frame changes
-                   # f18: the noise gate has no ISO floor and no ISO rule (GATE_V g5): a frame below ISO 1600 gets RAW features when its fa_sn reaches the threshold
+CACHE_V = 'f18'  # f4: frame rows carry the focus_abs features (fa_*); f5: + outline blur fa_ob, fa_obn;
+# f6: + subject context (subj_box, fa_s_*, fa_z_*; NaN without the detector);
+# f7: + bird boundary edge fit fa_s_bf25, fa_s_bfn (fa4);
+# f8: focus_abs.noise_sigma leaves clipped 16 px blocks out (fa_sn and everything scaled by it);
+# f9: cpp rows carry the merged model's RAW features and noise-gate result (rawgate.RAW_COLS,
+#     GATE_V g1); Subject-mode occluder rejection off by default
+# f10: the noise-gate threshold calibrated per camera setting (Noise Anchor, GATE_V g2)
+# f11: the first pass has no subject stage (fa_s_*, fa_sm_* and the parts are gone from the rows)
+# f12: frame rows carry sensor_diag for Canon files too (EXIF focal-plane resolution); the optics tables are gone
+# f13: the noise gate has no per-camera table (GATE_V g3): uncalibrated frames with fa_sn use the anchor threshold
+# f14: the dark strip and the black level of a RAW frame are measured on its left-margin pixels (GATE_V g4)
+# f15: an Olympus ORF frame's AF box is centred on AFPointSelected (AFAreas was one fixed centre box), so af_boxes and the box features change
+# f16: an Olympus ORF frame is developed with an exposure gain matched to its embedded preview (orf DEV_V orfdev2), so every measured feature of an ORF frame changes
+# f18: the noise gate has no ISO floor and no ISO rule (GATE_V g5): a frame below ISO 1600 gets RAW features when its fa_sn reaches the threshold
 DROP = ('gdesc', 'bdesc', 'focus_pts', 'path', 'box_es_dirs')
 
 # box feature columns that burst.analyse reads and a frame without an AF box does not have: added (empty) only
 # when no frame of the folder has them (af_viewer.py applies the same set)
-NOBOX_COLS = dict(mbox='', **{k: float('nan') for k in ('box_es25', 'box_es40', 'box_es60', 'ring_es25', 'ring_es40',
-                                                        'ring_es60', 'box_mb', 'box_lapn', 'ring_lapn')})
+NOBOX_COLS = dict(
+    mbox='',
+    **{
+        k: float('nan')
+        for k in (
+            'box_es25',
+            'box_es40',
+            'box_es60',
+            'ring_es25',
+            'ring_es40',
+            'ring_es60',
+            'box_mb',
+            'box_lapn',
+            'ring_lapn',
+        )
+    },
+)
 
 
 def find(inputs, jpg=False):
@@ -85,7 +102,7 @@ def find(inputs, jpg=False):
 
 
 _TILES = None
-_BACKEND = 'numpy'      # box backend of this worker process (resolved once in the main process)
+_BACKEND = 'numpy'  # box backend of this worker process (resolved once in the main process)
 
 
 def _init(tiles, backend=None):
@@ -93,7 +110,7 @@ def _init(tiles, backend=None):
     _TILES = tiles
     if backend:
         _BACKEND = backend
-    boxbackend.worker_init(_BACKEND)        # cpp: load libsharp once per worker, not per frame
+    boxbackend.worker_init(_BACKEND)  # cpp: load libsharp once per worker, not per frame
     # one onnxruntime thread per pool worker (the pool already fills the cores); MAGPIE_ORT_THREADS overrides
     os.environ.setdefault('MAGPIE_ORT_THREADS', '1')
 
@@ -102,8 +119,12 @@ def _work(p):
     try:
         return boxbackend.analyse(p, _TILES, _BACKEND)
     except Exception as e:  # keep going; the row records the error
-        return dict(file=os.path.basename(p), dir=os.path.basename(os.path.dirname(os.path.abspath(p))),
-                    path=os.path.abspath(p), error=f'{type(e).__name__}: {e}')
+        return dict(
+            file=os.path.basename(p),
+            dir=os.path.basename(os.path.dirname(os.path.abspath(p))),
+            path=os.path.abspath(p),
+            error=f'{type(e).__name__}: {e}',
+        )
 
 
 def rescore_merged(fr):
@@ -112,6 +133,7 @@ def rescore_merged(fr):
     cppmodel.classify_row (the merged band, the subject stage as a veto), then B.verdicts (band). Rows of the
     python / numpy backends keep their fa4 band; mg_why says why they have no merged p."""
     from field import cppmodel, rawgate
+
     rawgate.score_frames(fr)
     if 'box_backend' in fr:
         cpp = ((fr['box_backend'] == 'cpp') & (fr['af_mode'] == 'single')).to_numpy()
@@ -156,7 +178,7 @@ def detector_setting(cli=None):
 
 
 DET_MODES = ('exact', 'fast')
-FAST_CPU_MODEL = 'yolo11m-seg_int8_mmx.onnx'    # fast mode without an ncnn GPU: the INT8 QDQ model on the CPU
+FAST_CPU_MODEL = 'yolo11m-seg_int8_mmx.onnx'  # fast mode without an ncnn GPU: the INT8 QDQ model on the CPU
 
 
 def det_open(mode):
@@ -165,11 +187,16 @@ def det_open(mode):
     Call it in the main process before any worker pool, so that serve_in_thread can share an ncnn session
     and the workers inherit the environment. Explicit MAGPIE_NCNN_FP16 / MAGPIE_SUBJECT_MODEL settings win."""
     from field import subject
+
     if mode == 'fast':
         os.environ.setdefault('MAGPIE_NCNN_FP16', '1')
     sess = subject.session()
-    if mode == 'fast' and sess is not None and not str(subject._info.get('providers', [''])[0]).startswith('ncnn') \
-            and not os.environ.get('MAGPIE_SUBJECT_MODEL'):
+    if (
+        mode == 'fast'
+        and sess is not None
+        and not str(subject._info.get('providers', [''])[0]).startswith('ncnn')
+        and not os.environ.get('MAGPIE_SUBJECT_MODEL')
+    ):
         d = os.environ.get('MAGPIE_MODELS') or str(subject.DEFAULT_MODEL_DIR)
         if os.path.isfile(os.path.join(d, FAST_CPU_MODEL)):
             os.environ['MAGPIE_SUBJECT_MODEL'] = FAST_CPU_MODEL
@@ -188,15 +215,24 @@ def main():
     ap.add_argument('-j', type=int, default=os.cpu_count())
     ap.add_argument('--jpg', action='store_true', help='read JPGs even where there are CR3s (RAW+JPEG)')
     ap.add_argument('--gap', type=float, default=B.GAP, help='burst gap in s (default %(default)s)')
-    ap.add_argument('--fd-lag-cr3', type=float, default=B.FD_LAG['cr3'],
-                    help='stills by which the lens focus distance tag lags the image in CR3s (default %(default)s)')
-    ap.add_argument('--fd-lag-jpg', type=float, default=B.FD_LAG['jpg'], help='same for in-camera JPGs (default %(default)s)')
+    ap.add_argument(
+        '--fd-lag-cr3',
+        type=float,
+        default=B.FD_LAG['cr3'],
+        help='stills by which the lens focus distance tag lags the image in CR3s (default %(default)s)',
+    )
+    ap.add_argument(
+        '--fd-lag-jpg', type=float, default=B.FD_LAG['jpg'], help='same for in-camera JPGs (default %(default)s)'
+    )
     ap.add_argument('--no-sheets', action='store_true')
     ap.add_argument('--no-plots', action='store_true')
-    ap.add_argument('--box-backend', choices=boxbackend.BACKENDS,
-                    help='box features: auto (default: cpp when libsharp loads, else python when the boxkern '
-                         'library loads, else numpy), cpp (the C++ sharpness library and its contrast model), '
-                         'python (fastframe + boxkern), numpy (frame.analyse, runs everywhere); env MAGPIE_BOX_BACKEND')
+    ap.add_argument(
+        '--box-backend',
+        choices=boxbackend.BACKENDS,
+        help='box features: auto (default: cpp when libsharp loads, else python when the boxkern '
+        'library loads, else numpy), cpp (the C++ sharpness library and its contrast model), '
+        'python (fastframe + boxkern), numpy (frame.analyse, runs everywhere); env MAGPIE_BOX_BACKEND',
+    )
     a = ap.parse_args()
     try:
         box = boxbackend.resolve(boxbackend.requested(a.box_backend))
@@ -217,7 +253,8 @@ def main():
         cache = {}
     sig = lambda p: f'{CACHE_V}:{os.path.abspath(p)}:{os.path.getsize(p)}:{int(os.path.getmtime(p))}'
     from field import cachematch
-    idx = cachematch.Index()                        # a moved or remounted folder is matched by name, size and time
+
+    idx = cachematch.Index()  # a moved or remounted folder is matched by name, size and time
     for k, r in cache.items():
         idx.add(k, r)
     moved = 0
@@ -235,26 +272,35 @@ def main():
     todo += stale
     t0 = time.time()
     from field import rawgate
+
     # the noise gate's calibration file (Noise Anchor), inherited by the pool workers; the environment variable,
     # when set, names another file or turns the calibration off
     os.environ.setdefault(rawgate.CAL_ENV, os.path.join(a.out, 'gate_calib.json'))
     if todo:
-        print(f'processing {len(todo) - len(stale)} new files and {len(stale)} rows of another box backend again '
-              f'({len(paths) - len(todo)} cached) with -j {a.j}', file=sys.stderr)
+        print(
+            f'processing {len(todo) - len(stale)} new files and {len(stale)} rows of another box backend again '
+            f'({len(paths) - len(todo)} cached) with -j {a.j}',
+            file=sys.stderr,
+        )
         with ProcessPoolExecutor(a.j, initializer=_init, initargs=(tiles, box['name'])) as pool:
-            if box['name'] == 'cpp':                # the RAW step runs on cpp rows only
+            if box['name'] == 'cpp':  # the RAW step runs on cpp rows only
                 cal = rawgate.calibrate(todo, lambda f, xs: pool.map(f, xs, chunksize=4), a.inputs[0])
                 if cal is not None:
-                    print(f"noise gate calibration: {cal['headers']} headers, {cal['measured']} frames measured, "
-                          f"{cal['ms'] / 1e3:.1f} s", file=sys.stderr)
+                    print(
+                        f"noise gate calibration: {cal['headers']} headers, {cal['measured']} frames measured, "
+                        f"{cal['ms'] / 1e3:.1f} s",
+                        file=sys.stderr,
+                    )
                 for line in rawgate.describe_calibration(cal):
                     print(f'  {line}', file=sys.stderr)
             for k, (p, r) in enumerate(zip(todo, pool.map(_work, todo, chunksize=4))):
                 cache[sig(p)] = r
                 if (k + 1) % 500 == 0:
                     print(f'  {k + 1}/{len(todo)}  {(k + 1) / (time.time() - t0):.1f} files/s', file=sys.stderr)
-        print(f'decoded {len(todo)} files in {time.time() - t0:.1f} s ({len(todo) / (time.time() - t0):.1f} files/s)',
-              file=sys.stderr)
+        print(
+            f'decoded {len(todo)} files in {time.time() - t0:.1f} s ({len(todo) / (time.time() - t0):.1f} files/s)',
+            file=sys.stderr,
+        )
     if todo or moved:
         tmp = cache_path + '.tmp'
         json.dump(cache, open(tmp, 'w'))
@@ -266,8 +312,8 @@ def main():
     df = pd.DataFrame([r for r in rows if 'error' not in r])
     if not len(df):
         sys.exit('nothing decoded')
-    for c, v in NOBOX_COLS.items():                 # a folder where no frame has an AF box (manual focus, bodies
-        if c not in df.columns:                     # that record no AF area) lacks the box feature columns
+    for c, v in NOBOX_COLS.items():  # a folder where no frame has an AF box (manual focus, bodies
+        if c not in df.columns:  # that record no AF area) lacks the box feature columns
             df[c] = v
     fr = B.analyse(df, a.gap)
     rescore_merged(fr)
@@ -289,7 +335,7 @@ def main():
         for bid, g in fr.groupby('burst'):
             if len(g) >= 3:
                 report.contact_sheet(g, tiles, os.path.join(a.out, 'sheets', f'burst_{bid:04d}.jpg'))
-        if fr.groupby('burst').size().median() < 3:      # selected frames rather than whole bursts
+        if fr.groupby('burst').size().median() < 3:  # selected frames rather than whole bursts
             report.folder_sheets(fr, tiles, os.path.join(a.out, 'sheets'))
     print(f'total {time.time() - t0:.1f} s', file=sys.stderr)
 

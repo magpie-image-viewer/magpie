@@ -1,5 +1,7 @@
 """Validator's own loader / helpers for batch 15 (independent of analysis-scripts/an15)."""
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import csv, collections, math, itertools
@@ -7,9 +9,34 @@ from datetime import datetime
 import numpy as np
 
 R = f'{PATHS.REPO}/cr3'
-NUMS = ['t_ms', 'occl', 'af_overlap', 'af_overlap2', 'af_on_bird', 'af_box_rel', 'af_lag_ms', 'focus_lag_ms',
-        'z_head_mm', 'z_box_mm', 'z_focus_mm', 'focus_err_mm', 'dof_mm', 'focus_err_dof', 'screen_turn',
-        'bird_px', 'rep', 'scen', 'takeoff', 'bird_in', 'bird', 'af_frozen', 'speed', 'fd_lo', 'fd_hi', 'af_eye_dist']
+NUMS = [
+    't_ms',
+    'occl',
+    'af_overlap',
+    'af_overlap2',
+    'af_on_bird',
+    'af_box_rel',
+    'af_lag_ms',
+    'focus_lag_ms',
+    'z_head_mm',
+    'z_box_mm',
+    'z_focus_mm',
+    'focus_err_mm',
+    'dof_mm',
+    'focus_err_dof',
+    'screen_turn',
+    'bird_px',
+    'rep',
+    'scen',
+    'takeoff',
+    'bird_in',
+    'bird',
+    'af_frozen',
+    'speed',
+    'fd_lo',
+    'fd_hi',
+    'af_eye_dist',
+]
 
 
 def fnum(v):
@@ -50,8 +77,10 @@ def flights_by_time(rows, gap=3.0):
     for d in rows:
         key = (d['rep'], d['scen'])
         if cur and (key != prev or d['T'] - cur[-1]['T'] > gap):
-            out.append(cur); cur = []
-        cur.append(d); prev = key
+            out.append(cur)
+            cur = []
+        cur.append(d)
+        prev = key
     if cur:
         out.append(cur)
     return out
@@ -84,7 +113,8 @@ def crossings(seq, thr=0.0):
             j = i
             while j < len(seq) and (seq[j]['occl'] or 0) > thr:
                 j += 1
-            out.append((i, j)); i = j
+            out.append((i, j))
+            i = j
         else:
             i += 1
     return out
@@ -132,10 +162,10 @@ def mh_rd(tables):
         num += (a * n2 - c * n1) / N
         den += w
         b, d = n1 - a, n2 - c
-        P += (n1 ** 2 * c - n2 ** 2 * a + n1 * n2 * (n2 - n1) / 2) / N ** 2   # Sato (1989)
+        P += (n1**2 * c - n2**2 * a + n1 * n2 * (n2 - n1) / 2) / N**2  # Sato (1989)
         Q += (a * (n2 - c) + c * (n1 - a)) / (2 * N)
     rd = num / den
-    var = (rd * P + Q) / den ** 2
+    var = (rd * P + Q) / den**2
     se = math.sqrt(max(var, 0))
     return rd, rd - 1.96 * se, rd + 1.96 * se
 
@@ -147,8 +177,10 @@ def newcombe(a, n1, c, n2, z=1.96):
         cen = (p + z * z / (2 * n)) / den
         h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / den
         return cen - h, cen + h
+
     p1, p2 = a / n1, c / n2
-    l1, u1 = wilson(a, n1); l2, u2 = wilson(c, n2)
+    l1, u1 = wilson(a, n1)
+    l2, u2 = wilson(c, n2)
     d = p1 - p2
     return d, d - math.sqrt((p1 - l1) ** 2 + (u2 - p2) ** 2), d + math.sqrt((u1 - p1) ** 2 + (p2 - l2) ** 2)
 
@@ -167,18 +199,23 @@ def holm(ps):
 
 
 _rng = np.random.default_rng(5)
+
+
 def strat_perm(vals, B=20000):
     """vals: list of (TS, scen, value); MH-weighted mean of per-type differences (-2 minus +2), permutation within type,
     stratified bootstrap CI"""
     vals = [v for v in vals if v[2] is not None and not np.isnan(v[2])]
+
     def stat(lab):
         ds, ws = [], []
         for sc in (1, 2):
             a = [v[2] for v, l in zip(vals, lab) if v[1] == sc and l == -2]
             b = [v[2] for v, l in zip(vals, lab) if v[1] == sc and l == 2]
             if a and b:
-                ds.append(np.mean(a) - np.mean(b)); ws.append(len(a) * len(b) / (len(a) + len(b)))
+                ds.append(np.mean(a) - np.mean(b))
+                ws.append(len(a) * len(b) / (len(a) + len(b)))
         return np.average(ds, weights=ws)
+
     lab = [v[0] for v in vals]
     obs = stat(lab)
     idx = {sc: [k for k, v in enumerate(vals) if v[1] == sc] for sc in (1, 2)}
@@ -207,7 +244,6 @@ def stat_of(vals):
         a = [v[2] for v in vals if v[1] == sc and v[0] == -2]
         b = [v[2] for v in vals if v[1] == sc and v[0] == 2]
         if a and b:
-            ds.append(np.mean(a) - np.mean(b)); ws.append(len(a) * len(b) / (len(a) + len(b)))
+            ds.append(np.mean(a) - np.mean(b))
+            ws.append(len(a) * len(b) / (len(a) + len(b)))
     return np.average(ds, weights=ws)
-
-

@@ -1,0 +1,12 @@
+{
+  "name": "magpie-htmlfmt",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Formatter for the viewer pages (viewer/*.html): js-beautify for the markup and CSS, the TypeScript formatter for the script. Install: npm ci --prefix tools/htmlfmt",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "devDependencies": {
+    "js-beautify": "1.15.4",
+    "typescript": "5.9.3"
+  }
+}

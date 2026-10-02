@@ -49,14 +49,15 @@ other bodies would validate the transfer; the code holds no per-camera values.
 GATE_V is stored in every row the step ran on; a change of ANCHOR_T, the calibration or the rules
 bumps it and af_field.CACHE_V, since rows gated off carry no RAW features to fall back on.
 """
+
 import math, os, time
 
-GATE_V = 'g5'      # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
-                   # g3: no per-camera table: uncalibrated frames with fa_sn use ANCHOR_T, those without the ISO rule
-                   # g4: the read-noise strip and the black level are measured on the left-margin pixels (rawfeat.ob_measure)
-                   # g5: no ISO floor and no ISO rule: fa_sn against the threshold alone decides; no fa_sn: off
+GATE_V = 'g5'  # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
+# g3: no per-camera table: uncalibrated frames with fa_sn use ANCHOR_T, those without the ISO rule
+# g4: the read-noise strip and the black level are measured on the left-margin pixels (rawfeat.ob_measure)
+# g5: no ISO floor and no ISO rule: fa_sn against the threshold alone decides; no fa_sn: off
 RAW_COLS = ('lum_r2post', 'lum_z2_log10', 'raw_gate', 'raw_why', 'raw_dec', 'raw_ms', 'raw_gv')
-WORKER_THREADS = max(1, int(os.environ.get('MAGPIE_CANON_RAW_THREADS', '1') or 1))   # crxfast threads per pool worker
+WORKER_THREADS = max(1, int(os.environ.get('MAGPIE_CANON_RAW_THREADS', '1') or 1))  # crxfast threads per pool worker
 
 
 class Unavailable(Exception):
@@ -77,19 +78,22 @@ def gate(row):
     c, note = calibration(row)
     if c is not None and math.isfinite(sn):
         t = float(c['t'])
-        rule_of = (f'calibrated for {c["key"]}: JPEG noise {c["ratio"]:.2f} x the reference at equal ISO, '
-                   f'{c["n"]} frames')
+        rule_of = (
+            f'calibrated for {c["key"]}: JPEG noise {c["ratio"]:.2f} x the reference at equal ISO, {c["n"]} frames'
+        )
         if sn >= t:
             return True, f'JPEG noise {sn:.3f} >= {t:.2f} ({rule_of})'
-        return False, (f'JPEG noise {sn:.3f} is below {t:.2f} ({rule_of}): the JPEG is clean enough, the RAW adds '
-                       f'nothing')
+        return False, (
+            f'JPEG noise {sn:.3f} is below {t:.2f} ({rule_of}): the JPEG is clean enough, the RAW adds nothing'
+        )
     if math.isfinite(sn):
         # no calibration for this setting: the anchor threshold, the highest one calibration can give
         rule_of = f'uncalibrated: anchor threshold; {note}' if note else 'uncalibrated: anchor threshold'
         if sn >= ANCHOR_T:
             return True, f'JPEG noise {sn:.3f} >= {ANCHOR_T:g} ({rule_of})'
-        return False, (f'JPEG noise {sn:.3f} is below {ANCHOR_T:g} ({rule_of}): the JPEG is clean enough, the RAW '
-                       f'adds nothing')
+        return False, (
+            f'JPEG noise {sn:.3f} is below {ANCHOR_T:g} ({rule_of}): the JPEG is clean enough, the RAW adds nothing'
+        )
     # no noise measurement: the merged model needs fa_sn too (merged.which), so RAW features would not be used
     return False, 'no JPEG noise measurement (fa_sn): the merged model scores the frame with J5'
 
@@ -109,13 +113,13 @@ def gate(row):
 ANCHOR_T = 2.3
 REF_A, REF_B = 0.7733, 0.3821
 RATIO_MIN, RATIO_MAX = 0.4, 1.0
-CAL_V = 'na1'                   # the calibration method; an entry of another version is measured again
-CAL_ISO_MIN = 1600              # calibration sample: the reference curve (REF_A, REF_B) was fitted at ISO >= 1600 only
+CAL_V = 'na1'  # the calibration method; an entry of another version is measured again
+CAL_ISO_MIN = 1600  # calibration sample: the reference curve (REF_A, REF_B) was fitted at ISO >= 1600 only
 KEY_TAGS = ('Model', 'HighISONoiseReduction', 'PictureStyle', 'Sharpness')
-CAL_FILES = 192                 # files read (header only) to find the folder's camera settings and ISOs
-CAL_FRAMES = 24                 # frames measured per camera setting, spread across ISO
-CAL_MIN = 8                     # fewer measured frames: no calibration yet; the partial measurements are kept
-CAL_ENV = 'MAGPIE_GATE_CALIB'      # the calibration file; '0' or 'off': no calibration, the anchor rule only
+CAL_FILES = 192  # files read (header only) to find the folder's camera settings and ISOs
+CAL_FRAMES = 24  # frames measured per camera setting, spread across ISO
+CAL_MIN = 8  # fewer measured frames: no calibration yet; the partial measurements are kept
+CAL_ENV = 'MAGPIE_GATE_CALIB'  # the calibration file; '0' or 'off': no calibration, the anchor rule only
 _CAL = dict(path=None, mtime=None, data={})
 
 
@@ -149,6 +153,7 @@ def _load():
         return {}
     if _CAL['path'] != p or _CAL['mtime'] != mt:
         import json
+
         try:
             with open(p, encoding='utf-8') as f:
                 d = json.load(f)
@@ -197,6 +202,7 @@ def cal_head(path):
     """calibration stage 1, pool worker: (path, key, ISO, single AF box) from the CR3 header only"""
     try:
         from field import cr3, fastmeta, meta
+
         e = fastmeta.meta(cr3.read_head(path), strict=False)
         return path, key(e), _f(e.get('ISO')), len(meta.af_boxes(e)) == 1
     except Exception:
@@ -210,6 +216,7 @@ def cal_measure(path):
     try:
         from field import cppbox, cr3, fastmeta, meta, tjdec
         from field.boxbackend import cpp_box_measure
+
         head, jpg = cr3.read_cr3(path)
         e, _ = fastmeta.get(None, os.path.basename(path), head)
         W, H, _ = tjdec.header(jpg)
@@ -224,6 +231,7 @@ def cal_measure(path):
         if b[2] - b[0] < 32 or b[3] - b[1] < 32:
             return path, iso, math.nan
         import numpy as np
+
         crop = np.ascontiguousarray(tjdec.decode_gray(jpg, R))
         rc, f = cppbox.measure_u8(crop, (b[0] - R[0], b[1] - R[1], b[2] - R[0], b[3] - R[1]), iso)
         return path, iso, _f(f.as_dict().get('noise_sigma')) if rc == 0 else math.nan
@@ -259,6 +267,7 @@ def calibrate(paths, mapper=map, folder=''):
     mapper: map-like (a process pool's map). -> summary dict(keys: {key: entry}, ms, measured, file) for the API
     and the log; None when the calibration is off"""
     import json, time as _t
+
     p = calib_path()
     if p is None:
         return None
@@ -269,8 +278,7 @@ def calibrate(paths, mapper=map, folder=''):
     except (OSError, ValueError):
         doc = {}
     have = doc.get('keys', {}) if isinstance(doc, dict) else {}
-    heads = list(mapper(cal_head, _spread(sorted(p_ for p_ in paths if str(p_).lower().endswith('.cr3')),
-                                          CAL_FILES)))
+    heads = list(mapper(cal_head, _spread(sorted(p_ for p_ in paths if str(p_).lower().endswith('.cr3')), CAL_FILES)))
     by = {}
     for path, k, iso, single in heads:
         if k is not None:
@@ -281,9 +289,10 @@ def calibrate(paths, mapper=map, folder=''):
         c = have.get(k)
         if c and c.get('state') == 'ok' and c.get('v') == CAL_V:
             continue
-        old = {m[2] for m in _partial(c)}          # frames a earlier folder pass measured already
-        cand = sorted((iso, path) for iso, single, path in lst
-                      if single and iso >= CAL_ISO_MIN and _fid(path) not in old)
+        old = {m[2] for m in _partial(c)}  # frames a earlier folder pass measured already
+        cand = sorted(
+            (iso, path) for iso, single, path in lst if single and iso >= CAL_ISO_MIN and _fid(path) not in old
+        )
         todo[k] = [path for _, path in _spread(cand, CAL_FRAMES)]
     measured = 0
     if todo:
@@ -291,27 +300,47 @@ def calibrate(paths, mapper=map, folder=''):
         res = {path: (iso, sn) for path, iso, sn in mapper(cal_measure, flat)} if flat else {}
         measured = len(flat)
         for k, lst in todo.items():
-            new = [[res[x][0], res[x][1], _fid(x)] for x in lst if x in res and math.isfinite(res[x][0])
-                   and math.isfinite(res[x][1]) and res[x][1] > 0]
+            new = [
+                [res[x][0], res[x][1], _fid(x)]
+                for x in lst
+                if x in res and math.isfinite(res[x][0]) and math.isfinite(res[x][1]) and res[x][1] > 0
+            ]
             prior = _partial(have.get(k))
-            allm = prior + new                     # measurements of earlier folder passes count too
+            allm = prior + new  # measurements of earlier folder passes count too
             ok = [(i, s) for i, s, _ in allm]
-            ent = dict(v=CAL_V, gate_v=GATE_V, n=len(ok), folder=os.path.basename(str(folder)),
-                       date=_t.strftime('%Y-%m-%d %H:%M:%S'))
+            ent = dict(
+                v=CAL_V,
+                gate_v=GATE_V,
+                n=len(ok),
+                folder=os.path.basename(str(folder)),
+                date=_t.strftime('%Y-%m-%d %H:%M:%S'),
+            )
             if len(ok) < CAL_MIN:
-                ent.update(state='failed', meas=allm,
-                           why=f'{len(ok)} measurable single-box frames at ISO >= {CAL_ISO_MIN} so far, '
-                               f'{CAL_MIN} needed; the next folder adds to them')
+                ent.update(
+                    state='failed',
+                    meas=allm,
+                    why=f'{len(ok)} measurable single-box frames at ISO >= {CAL_ISO_MIN} so far, '
+                    f'{CAL_MIN} needed; the next folder adds to them',
+                )
             else:
                 ratio, t = ratio_threshold([i for i, _ in ok], [s for _, s in ok])
-                ent.update(state='ok', ratio=round(ratio, 4), t=round(t, 3),
-                           iso=[min(i for i, _ in ok), max(i for i, _ in ok)])
+                ent.update(
+                    state='ok', ratio=round(ratio, 4), t=round(t, 3), iso=[min(i for i, _ in ok), max(i for i, _ in ok)]
+                )
             have[k] = ent
         tmp = f'{p}.tmp{os.getpid()}'
         try:
             with open(tmp, 'w', encoding='utf-8') as f:
-                json.dump(dict(method='Noise Anchor (field/rawgate.py calibrate)', anchor_t=ANCHOR_T,
-                               ref=[REF_A, REF_B], keys=have), f, indent=1)
+                json.dump(
+                    dict(
+                        method='Noise Anchor (field/rawgate.py calibrate)',
+                        anchor_t=ANCHOR_T,
+                        ref=[REF_A, REF_B],
+                        keys=have,
+                    ),
+                    f,
+                    indent=1,
+                )
             os.replace(tmp, p)
         except OSError:
             try:
@@ -329,8 +358,10 @@ def describe_calibration(summary):
     out = []
     for k, c in summary['keys'].items():
         if c.get('state') == 'ok':
-            out.append(f'{k}: fa_sn >= {c["t"]:.2f} (JPEG noise {c["ratio"]:.2f} x the reference, {c["n"]} frames, '
-                       f'ISO {c["iso"][0]:.0f}-{c["iso"][1]:.0f})')
+            out.append(
+                f'{k}: fa_sn >= {c["t"]:.2f} (JPEG noise {c["ratio"]:.2f} x the reference, {c["n"]} frames, '
+                f'ISO {c["iso"][0]:.0f}-{c["iso"][1]:.0f})'
+            )
         else:
             out.append(f'{k}: uncalibrated, anchor threshold {ANCHOR_T:g} ({c.get("why")})')
     return out or ['Noise Anchor: no CR3 frames to calibrate on']
@@ -344,11 +375,19 @@ def api_state(summary=None):
         return dict(on=on, error=summary['error'], lines=[f'Noise Anchor failed: {summary["error"]}'])
     if summary is None and on:
         summary = dict(keys={k: dict(v) for k, v in _load().items()}, measured=0, ms=0, cached=True)
-    out = dict(on=on, file=os.path.basename(calib_path() or ''), anchor_t=ANCHOR_T,
-               lines=describe_calibration(summary if on else None))
+    out = dict(
+        on=on,
+        file=os.path.basename(calib_path() or ''),
+        anchor_t=ANCHOR_T,
+        lines=describe_calibration(summary if on else None),
+    )
     if summary is not None:
-        out.update(keys=summary['keys'], measured=summary.get('measured', 0), ms=summary.get('ms', 0),
-                   cached=bool(summary.get('cached')))
+        out.update(
+            keys=summary['keys'],
+            measured=summary.get('measured', 0),
+            ms=summary.get('ms', 0),
+            cached=bool(summary.get('cached')),
+        )
     return out
 
 
@@ -369,6 +408,7 @@ def features(path, row, threads=0):
     raise Unavailable(why). One decode covers the analysis window and the optical-black strip (the same rows).
     threads: rawfeat_cpp threads (0: the library default)"""
     from field import rawcrop, rawfeat, rawfeat_cpp
+
     box = _box(row)
     if not str(path).lower().endswith('.cr3'):
         raise Unavailable('the file is not a CR3')
@@ -389,30 +429,35 @@ def features(path, row, threads=0):
         X1 = max(sx1, lm + rawfeat.OB_SCAN_PAST + 1) + 1 & ~1
         m = rawcrop.sensor(path, 0, by0, X1, by1)
         ob, blk, note, _ = rawfeat.measure_rows(m, by0, path, lm, inf['ph'], inf['ob_extra']['tag_black'])
-        if ob is None:                             # no measurable dark strip wide enough for the read noise
+        if ob is None:  # no measurable dark strip wide enough for the read noise
             raise Unavailable('no optical-black strip: ' + (note or 'the RAW reports no usable left margin'))
         o0, o1 = ob
         inf['black'] = (float(blk[0]), float(blk[1]), float(blk[3]), float(blk[2]))
-        m = m[oy0 - by0:oy1 - by0]
+        m = m[oy0 - by0 : oy1 - by0]
         X0 = 0
     except rawcrop.Unavailable as e:
         raise Unavailable(str(e))
     t1 = time.perf_counter()
-    win = m[sy0 - oy0:sy1 - oy0, sx0 - X0:sx1 - X0]
-    ob = m[:, o0 - X0:o1 - X0]
+    win = m[sy0 - oy0 : sy1 - oy0, sx0 - X0 : sx1 - X0]
+    ob = m[:, o0 - X0 : o1 - X0]
     obv = rawfeat_cpp.ob_variances(ob, inf['ph'], (o0, oy0))
-    f = rawfeat_cpp.lum_features(win, inf['ph'], inf['black'], obv, row.get('iso'), origin=(sx0, sy0),
-                                 threads=threads)
+    f = rawfeat_cpp.lum_features(win, inf['ph'], inf['black'], obv, row.get('iso'), origin=(sx0, sy0), threads=threads)
     t2 = time.perf_counter()
     num = lambda v: float(v) if v is not None and math.isfinite(float(v)) else math.nan
-    return dict(lum_r2post=num(f['lum_r2post']), lum_z2_log10=num(f['lum_z2_log10']), backend=rawfeat_cpp.backend(),
-                decoder=inf['backend'], window=[sx0, sy0, sx1, sy1],
-                ms=dict(decode=1e3 * (t1 - t0), features=1e3 * (t2 - t1)))
+    return dict(
+        lum_r2post=num(f['lum_r2post']),
+        lum_z2_log10=num(f['lum_z2_log10']),
+        backend=rawfeat_cpp.backend(),
+        decoder=inf['backend'],
+        window=[sx0, sy0, sx1, sy1],
+        ms=dict(decode=1e3 * (t1 - t0), features=1e3 * (t2 - t1)),
+    )
 
 
 def worker_init():
     """pool worker: WORKER_THREADS crxfast threads per window decode (the pool already fills the cores)"""
     from field import rawcrop
+
     rawcrop.THREADS = WORKER_THREADS
 
 
@@ -431,15 +476,21 @@ def add_to_row(path, row):
         t0 = time.perf_counter()
         try:
             f = features(path, row, threads=1)
-            out.update(lum_r2post=f['lum_r2post'], lum_z2_log10=f['lum_z2_log10'], raw_dec=f['decoder'],
-                       raw_gate='on', raw_why=why)
+            out.update(
+                lum_r2post=f['lum_r2post'],
+                lum_z2_log10=f['lum_z2_log10'],
+                raw_dec=f['decoder'],
+                raw_gate='on',
+                raw_why=why,
+            )
         except Unavailable as e:
             out.update(raw_gate='fail', raw_why=f'no RAW features: {e}')
-        except Exception as e:                  # a decoder or library error must not lose the row
+        except Exception as e:  # a decoder or library error must not lose the row
             out.update(raw_gate='fail', raw_why=f'no RAW features: {type(e).__name__}: {e}')
         out['raw_ms'] = 1e3 * (time.perf_counter() - t0)
         try:
             from field import rawcrop
+
             with rawcrop._lock:
                 rawcrop._frames.clear()
         except Exception:
@@ -455,8 +506,14 @@ def stored(row):
     if g not in ('on', 'off', 'fail'):
         return None, None
     if g == 'on':
-        return dict(lum_r2post=row.get('lum_r2post'), lum_z2_log10=row.get('lum_z2_log10'),
-                    decoder=row.get('raw_dec'), ms=row.get('raw_ms'), why=row.get('raw_why'), stored=True), None
+        return dict(
+            lum_r2post=row.get('lum_r2post'),
+            lum_z2_log10=row.get('lum_z2_log10'),
+            decoder=row.get('raw_dec'),
+            ms=row.get('raw_ms'),
+            why=row.get('raw_why'),
+            stored=True,
+        ), None
     return None, row.get('raw_why') or 'no RAW features'
 
 
@@ -467,12 +524,16 @@ def score_frames(df):
     backend's own model (mg_p NaN, with mg_why saying why)."""
     import numpy as np
     from field import cppmodel, merged
+
     n = len(df)
     P, MOD, WHY = np.full(n, np.nan), np.full(n, '', object), np.full(n, '', object)
     cpp = (df['box_backend'] == 'cpp').to_numpy() if 'box_backend' in df else np.zeros(n, bool)
     single = (df['af_mode'] == 'single').to_numpy() if 'af_mode' in df else np.zeros(n, bool)
-    cols = [c for c in df.columns if c.startswith(cppmodel.PREFIX) or c in merged.JPEG or c in RAW_COLS
-            or c in merged.NOISE or c == 'es']
+    cols = [
+        c
+        for c in df.columns
+        if c.startswith(cppmodel.PREFIX) or c in merged.JPEG or c in RAW_COLS or c in merged.NOISE or c == 'es'
+    ]
     recs = df[cols].to_dict('records')
     for i in range(n):
         if not single[i]:

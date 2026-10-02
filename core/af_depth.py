@@ -41,6 +41,7 @@ Usage
 Reproduce the batch 13 report:
   python3 core/af_depth.py cr3/batch13/bird_frames.csv --epochs 00:56:45,00:59:30 --fnum 1.4
 """
+
 import argparse
 import bisect
 import collections
@@ -141,9 +142,18 @@ def reversals(t, zh, dof):
 def takeoff_metrics(seq, by='AFAccelDecelTracking'):
     """Per-takeoff metrics (erratic mode). Returns (dict, list of stop events)."""
     r0 = seq[0]
-    x = dict(ad=int(r0['AFAccelDecelTracking']), ts=int(r0['AFTrackingSensitivity']), sc=int(r0['scen']),
-             fnum=r0['fnum'], hold=r0.get('hold_mode') == '1', mirror=r0.get('mirror'),
-             file0=r0['file'], time0=min(r['time'] for r in seq), b=r0['_b'], tk=r0['takeoff'])
+    x = dict(
+        ad=int(r0['AFAccelDecelTracking']),
+        ts=int(r0['AFTrackingSensitivity']),
+        sc=int(r0['scen']),
+        fnum=r0['fnum'],
+        hold=r0.get('hold_mode') == '1',
+        mirror=r0.get('mirror'),
+        file0=r0['file'],
+        time0=min(r['time'] for r in seq),
+        b=r0['_b'],
+        tk=r0['takeoff'],
+    )
     try:
         x['arm'] = int(r0[by])
     except (ValueError, TypeError):
@@ -188,7 +198,7 @@ def takeoff_metrics(seq, by='AFAccelDecelTracking'):
     x['if15'] = np.mean(np.abs(err[g]) <= 15) if g.sum() else np.nan
     x['abserr'] = np.mean(np.abs(err[g])) if g.sum() else np.nan
     fb = (zf - zb)[g & np.isfinite(zb)]
-    x['exc30'] = np.mean(np.abs(fb) > 30) if len(fb) else np.nan     # box on bird, lens > 30 mm off the box
+    x['exc30'] = np.mean(np.abs(fb) > 30) if len(fb) else np.nan  # box on bird, lens > 30 mm off the box
     x['exc30_any'] = float((np.abs(fb) > 30).sum() >= 3) if len(fb) else np.nan
     x['foc_box'] = np.nanmedian((zf - zb)[g]) if g.sum() else np.nan
     zhf = fill(t, zh)
@@ -260,8 +270,19 @@ def takeoff_metrics(seq, by='AFAccelDecelTracking'):
             dwell = 1000 * (t[s[-1]] - t0 + 0.033)
             e = d * (zf - zhf)
             tt = (t - t0) * 1000
-            ev = dict(ad=x['ad'], arm=x['arm'], sc=x['sc'], b=x['b'], tk=x['tk'], vin=vin, dwell=dwell,
-                      zhead=x['zhead'], dof=dof, time0=x['time0'], fnum=x['fnum'])
+            ev = dict(
+                ad=x['ad'],
+                arm=x['arm'],
+                sc=x['sc'],
+                b=x['b'],
+                tk=x['tk'],
+                vin=vin,
+                dwell=dwell,
+                zhead=x['zhead'],
+                dof=dof,
+                time0=x['time0'],
+                fnum=x['fnum'],
+            )
             for lo, hi, nm in ((-100, 0, 'pre'), (0, 200, 's0'), (200, 400, 's1')):
                 mm = (tt >= lo) & (tt < hi) & good & np.isfinite(e)
                 ev[nm] = e[mm].mean() if mm.sum() else np.nan
@@ -286,24 +307,54 @@ def takeoff_metrics(seq, by='AFAccelDecelTracking'):
     return x, stops
 
 
-KEYS = [('on', '%.3f', 'box on bird (share)'), ('first', '%.0f', 'first loss ms'), ('froze', '%.2f', 'froze'),
-        ('boxlag', '%.1f', 'box lag ms'), ('if_all', '%.3f', 'in focus all (DOF)'), ('if_on', '%.3f', 'in focus box-on (DOF)'),
-        ('if15', '%.3f', '|err|<=15mm box-on'), ('abserr', '%.1f', 'mean |err| mm box-on'),
-        ('dlag_mm', '%.1f', 'signed lag along travel mm (median)'), ('dlag_v1', '%.1f', '  along travel |vz| 50-200'),
-        ('dlag_v2', '%.1f', '  along travel |vz| 200-400'), ('dlag_v3', '%.1f', '  along travel |vz| >400'),
-        ('e_acc', '%.1f', 'err along travel accelerating'), ('e_dec', '%.1f', 'err along travel decelerating'),
-        ('tau_h', '%.1f', 'lag tau focus vs head ms'), ('g_h', '%.3f', 'gain focus vs head'), ('rms_h', '%.1f', 'rms resid vs head mm'),
-        ('tau_b', '%.1f', 'lag tau focus vs box ms'), ('g_b', '%.3f', 'gain focus vs box'),
-        ('tau_bh', '%.1f', 'lag tau box vs head ms'), ('g_bh', '%.3f', 'gain box vs head'),
-        ('foc_box', '%.1f', 'focus - box mm'), ('exc30', '%.3f', 'share box-on stills |focus-box|>30mm'),
-        ('rv_m', '%.1f', 'reversal -100..0 mm'), ('rv0', '%.1f', 'reversal 0-100 mm'), ('rv1', '%.1f', 'reversal 100-200 mm'),
-        ('rv2', '%.1f', 'reversal 200-300 mm'), ('rv3', '%.1f', 'reversal 300-500 mm'), ('rv_settle', '%.0f', 'reversal settle ms (|err|<=15)'),
-        ('hov_abserr', '%.1f', 'hover |err| mm'), ('hov_if', '%.3f', 'hover in focus'),
-        ('zhead', '%.0f', 'median z_head mm'), ('dof', '%.1f', 'median DOF mm'), ('vz_p90', '%.0f', '|vz| p90 mm/s')]
-EKEYS = [('pre', '%.1f', 'stop: -100..0 ms err along arrival'), ('s0', '%.1f', 'stop: 0-200 ms overshoot'),
-         ('peak', '%.1f', 'stop: peak 0-200'), ('s1', '%.1f', 'stop: 200-400'), ('settle15', '%.0f', 'stop: settle ms |err|<=15 (within dwell)'),
-         ('settle7', '%.0f', 'stop: settle ms |err|<=7.5 (within dwell)'), ('settle_frac', '%.2f', 'stop: frac stills |err|>7.5 in dwell'),
-         ('vin', '%.0f', 'stop: approach depth speed'), ('dwell', '%.0f', 'stop: dwell ms'), ('onfrac', '%.2f', 'stop: box on 0-400')]
+KEYS = [
+    ('on', '%.3f', 'box on bird (share)'),
+    ('first', '%.0f', 'first loss ms'),
+    ('froze', '%.2f', 'froze'),
+    ('boxlag', '%.1f', 'box lag ms'),
+    ('if_all', '%.3f', 'in focus all (DOF)'),
+    ('if_on', '%.3f', 'in focus box-on (DOF)'),
+    ('if15', '%.3f', '|err|<=15mm box-on'),
+    ('abserr', '%.1f', 'mean |err| mm box-on'),
+    ('dlag_mm', '%.1f', 'signed lag along travel mm (median)'),
+    ('dlag_v1', '%.1f', '  along travel |vz| 50-200'),
+    ('dlag_v2', '%.1f', '  along travel |vz| 200-400'),
+    ('dlag_v3', '%.1f', '  along travel |vz| >400'),
+    ('e_acc', '%.1f', 'err along travel accelerating'),
+    ('e_dec', '%.1f', 'err along travel decelerating'),
+    ('tau_h', '%.1f', 'lag tau focus vs head ms'),
+    ('g_h', '%.3f', 'gain focus vs head'),
+    ('rms_h', '%.1f', 'rms resid vs head mm'),
+    ('tau_b', '%.1f', 'lag tau focus vs box ms'),
+    ('g_b', '%.3f', 'gain focus vs box'),
+    ('tau_bh', '%.1f', 'lag tau box vs head ms'),
+    ('g_bh', '%.3f', 'gain box vs head'),
+    ('foc_box', '%.1f', 'focus - box mm'),
+    ('exc30', '%.3f', 'share box-on stills |focus-box|>30mm'),
+    ('rv_m', '%.1f', 'reversal -100..0 mm'),
+    ('rv0', '%.1f', 'reversal 0-100 mm'),
+    ('rv1', '%.1f', 'reversal 100-200 mm'),
+    ('rv2', '%.1f', 'reversal 200-300 mm'),
+    ('rv3', '%.1f', 'reversal 300-500 mm'),
+    ('rv_settle', '%.0f', 'reversal settle ms (|err|<=15)'),
+    ('hov_abserr', '%.1f', 'hover |err| mm'),
+    ('hov_if', '%.3f', 'hover in focus'),
+    ('zhead', '%.0f', 'median z_head mm'),
+    ('dof', '%.1f', 'median DOF mm'),
+    ('vz_p90', '%.0f', '|vz| p90 mm/s'),
+]
+EKEYS = [
+    ('pre', '%.1f', 'stop: -100..0 ms err along arrival'),
+    ('s0', '%.1f', 'stop: 0-200 ms overshoot'),
+    ('peak', '%.1f', 'stop: peak 0-200'),
+    ('s1', '%.1f', 'stop: 200-400'),
+    ('settle15', '%.0f', 'stop: settle ms |err|<=15 (within dwell)'),
+    ('settle7', '%.0f', 'stop: settle ms |err|<=7.5 (within dwell)'),
+    ('settle_frac', '%.2f', 'stop: frac stills |err|>7.5 in dwell'),
+    ('vin', '%.0f', 'stop: approach depth speed'),
+    ('dwell', '%.0f', 'stop: dwell ms'),
+    ('onfrac', '%.2f', 'stop: box on 0-400'),
+]
 SUB_EPOCH = ('if_on', 'if15', 'abserr', 'dlag_mm', 'tau_h', 'g_h', 'tau_b', 'rv1', 'rv_settle', 'on', 'first')
 SUB_FNUM = ('if_on', 'if15', 'abserr', 'dlag_mm', 'tau_h', 'g_h', 'tau_b', 'rv1', 'on')
 
@@ -339,13 +390,16 @@ def contrasts(keys, pairs, strata, title, rng, n, perm=True):
 
 def arm_pairs(arms, subsets):
     """(lowest, highest) first, then the remaining pairs in order."""
-    pairs = [(arms[0], arms[-1])] + [(a, b) for i, a in enumerate(arms) for b in arms[i + 1:]
-                                     if (a, b) != (arms[0], arms[-1])]
+    pairs = [(arms[0], arms[-1])] + [
+        (a, b) for i, a in enumerate(arms) for b in arms[i + 1 :] if (a, b) != (arms[0], arms[-1])
+    ]
     return [((arm_label(a), subsets[a]), (arm_label(b), subsets[b])) for a, b in pairs]
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0], formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__.split('\n\n')[0], formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument('csv', nargs='+', help='af_bird.py *_frames.csv file(s)')
     ap.add_argument('--by', default='AFAccelDecelTracking', help='column that defines the settings arms')
     ap.add_argument('--arms', help='comma-separated arm values in table order (default: all found)')
@@ -392,20 +446,38 @@ def main(argv=None):
     contrasts(KEYS[:-3], pairs, st, 'contrasts, stratified by flight type', rng, a.boot)
     lo_, hi_ = arm_label(arms[0]), arm_label(arms[-1])
     if bounds:
-        contrasts([k for k in KEYS if k[0] in SUB_EPOCH], pairs[:1], ste,
-                  f'{hi_} vs {lo_}, stratified by type x epoch', rng, a.boot)
+        contrasts(
+            [k for k in KEYS if k[0] in SUB_EPOCH],
+            pairs[:1],
+            ste,
+            f'{hi_} vs {lo_}, stratified by type x epoch',
+            rng,
+            a.boot,
+        )
     if a.fnum:
         A = [d for d in sub[arms[0]] if d['fnum'] == a.fnum]
         B = [d for d in sub[arms[-1]] if d['fnum'] == a.fnum]
-        contrasts([k for k in KEYS if k[0] in SUB_FNUM], [((lo_ + 'f' + a.fnum, A), (hi_, B))], st,
-                  f'{hi_} vs {lo_}, f/{a.fnum} only, by type', rng, a.boot)
+        contrasts(
+            [k for k in KEYS if k[0] in SUB_FNUM],
+            [((lo_ + 'f' + a.fnum, A), (hi_, B))],
+            st,
+            f'{hi_} vs {lo_}, f/{a.fnum} only, by type',
+            rng,
+            a.boot,
+        )
     if not a.no_stops:
         ssub = {v: [e for e in S if e['arm'] == v] for v in arms}
         table(EKEYS, [(pre + arm_label(v), ssub[v]) for v in arms], 'stop events (bootstrap over events)', rng)
         epairs = arm_pairs(arms, ssub)
         contrasts(EKEYS[:-3], epairs, lambda e: e['sc'], 'stop contrasts, strat by type (event unit)', rng, a.boot)
-        contrasts(EKEYS[:-3], epairs[:1], lambda e: (e['sc'], e['vin_bin']),
-                  'stop contrasts, strat by type x approach-speed bin', rng, a.boot)
+        contrasts(
+            EKEYS[:-3],
+            epairs[:1],
+            lambda e: (e['sc'], e['vin_bin']),
+            'stop contrasts, strat by type x approach-speed bin',
+            rng,
+            a.boot,
+        )
         contrasts(EKEYS[:-3], epairs[:1], lambda e: e['ep'], 'stop contrasts, strat by epoch', rng, a.boot)
     if a.out_csv:
         cols = sorted({k for d in X for k in d})

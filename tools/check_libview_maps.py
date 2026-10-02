@@ -9,6 +9,7 @@ Checks: the Gaussian blur keeps the mean and matches a known variance drop; the 
 grain-only image gives an almost empty map (almost every block is marked "grain dominates"); a sharp step edge
 gives energy in the blocks it crosses and marks them as detail. Exit status 1 when a check fails.
 """
+
 import os, sys
 
 import numpy as np
@@ -35,10 +36,16 @@ def make_dbg(crop, grain_sigma=6.0):
     rb = lv.bin2(ref)
     b3 = lv.gauss_blur(rb, 1.0) - lv.gauss_blur(rb, 2.0)
     h, w = crop.shape
-    return dict(crop=crop, grain_sigma=np.full((h // 2, w // 2), grain_sigma, np.float32), noise_ref=grain_sigma,
-                grain_energy=[0.0, float((dog * dog).mean()), 0.0, 0.0, 0.0],
-                tex_grain=[float((b2 * b2).mean()), float((b3 * b3).mean()), 1.0],
-                box=[32, 32, 32 + 192, 32 + 192], x0=0, y0=0)
+    return dict(
+        crop=crop,
+        grain_sigma=np.full((h // 2, w // 2), grain_sigma, np.float32),
+        noise_ref=grain_sigma,
+        grain_energy=[0.0, float((dog * dog).mean()), 0.0, 0.0, 0.0],
+        tex_grain=[float((b2 * b2).mean()), float((b3 * b3).mean()), 1.0],
+        box=[32, 32, 32 + 192, 32 + 192],
+        x0=0,
+        y0=0,
+    )
 
 
 # Gaussian blur: keeps a constant, and cuts the variance of white noise by the known factor 1 / (4 pi sigma^2)
@@ -54,13 +61,19 @@ grain = (128 + 6.0 * rng.standard_normal((256, 256))).astype(np.float32)
 dbg = make_dbg(grain)
 bm = lv.band_detail_map(dbg)
 # the blocks tile the crop from the AF box's corner: (256 - 32) / 16 = 14
-check('band map shape (14 x 14 blocks of 16 px)', bm is not None and bm['excess'].shape == (14, 14),
-      str(None if bm is None else bm['excess'].shape))
+check(
+    'band map shape (14 x 14 blocks of 16 px)',
+    bm is not None and bm['excess'].shape == (14, 14),
+    str(None if bm is None else bm['excess'].shape),
+)
 det = (lv.detail_index(bm, lv.GRAIN_K['band']) > 1).mean()
 check('band map of grain only is almost empty', det <= 0.05, 'detail blocks %.1f %%' % (100 * det))
 tm = lv.texture_map(dbg)
-check('texture maps shape (7 x 7 blocks of 32 px)', tm is not None and tm['tex2']['excess'].shape == (7, 7)
-      and tm['tex3']['excess'].shape == (7, 7), str(None if tm is None else tm['tex2']['excess'].shape))
+check(
+    'texture maps shape (7 x 7 blocks of 32 px)',
+    tm is not None and tm['tex2']['excess'].shape == (7, 7) and tm['tex3']['excess'].shape == (7, 7),
+    str(None if tm is None else tm['tex2']['excess'].shape),
+)
 for k in ('tex2', 'tex3'):
     det = (lv.detail_index(tm[k], lv.GRAIN_K[k]) > 1).mean()
     check(k + ' map of grain only is almost empty', det <= 0.1, 'detail blocks %.1f %%' % (100 * det))
@@ -70,21 +83,29 @@ edge = grain.copy()
 edge[:, 128:] += 80.0
 dbg = make_dbg(edge)
 bm = lv.band_detail_map(dbg)
-ce = (128 - bm['x0']) // 16                                        # the edge lies on the boundary of blocks ce - 1 and ce
+ce = (128 - bm['x0']) // 16  # the edge lies on the boundary of blocks ce - 1 and ce
 col = np.maximum(bm['energy'][:, ce - 1], bm['energy'][:, ce])
 far = bm['energy'][:, 1]
-check('band energy on a step edge is well above the grain', float(col.mean()) > 2.5 * float(far.mean()),
-      'edge %.1f, away %.1f' % (col.mean(), far.mean()))
+check(
+    'band energy on a step edge is well above the grain',
+    float(col.mean()) > 2.5 * float(far.mean()),
+    'edge %.1f, away %.1f' % (col.mean(), far.mean()),
+)
 idx = lv.detail_index(bm, lv.GRAIN_K['band'])
-check('the edge blocks are marked as detail, the flat ones as grain', bool(((idx[:, ce - 1] > 1) | (idx[:, ce] > 1)).all())
-      and float((idx[:, 1] > 1).mean()) <= 0.25)
+check(
+    'the edge blocks are marked as detail, the flat ones as grain',
+    bool(((idx[:, ce - 1] > 1) | (idx[:, ce] > 1)).all()) and float((idx[:, 1] > 1).mean()) <= 0.25,
+)
 tm = lv.texture_map(dbg)
 for k in ('tex2', 'tex3'):
     ce = (128 - tm[k]['x0']) // 32
     col = np.maximum(tm[k]['energy'][:, ce - 1], tm[k]['energy'][:, ce])
     far = tm[k]['energy'][:, 0]
-    check(k + ' energy on a step edge is above the grain', float(col.mean()) > 5 * float(far.mean()),
-          'edge %.1f, away %.1f' % (col.mean(), far.mean()))
+    check(
+        k + ' energy on a step edge is above the grain',
+        float(col.mean()) > 5 * float(far.mean()),
+        'edge %.1f, away %.1f' % (col.mean(), far.mean()),
+    )
 
 # unmeasured grain: no map, and the layer PNG is fully clear
 dbg = make_dbg(grain)

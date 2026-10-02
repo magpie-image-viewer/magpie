@@ -22,22 +22,26 @@ become separate bursts; tests compare runs on the selection with each other, not
 runs. The manifest (testsel_map.csv) maps each link to its original path, with the source burst,
 the reason and the user's rating.
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, csv, json, os, random, sys, warnings
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, REPO)
-import pandas as pd                             # noqa: E402
-from field import burst as B                    # noqa: E402
+import pandas as pd  # noqa: E402
+from field import burst as B  # noqa: E402
 
 SSD = PATHS.DATA
-SOURCES = [('park1', os.path.join(REPO, 'field', 'park1', 'cache.json')),
-           ('field0925', os.path.join(REPO, 'field', 'field0925', 'cache.json'))]
+SOURCES = [
+    ('park1', os.path.join(REPO, 'field', 'park1', 'cache.json')),
+    ('field0925', os.path.join(REPO, 'field', 'field0925', 'cache.json')),
+]
 RATINGS = os.path.join(SSD, 'focus_acc', 'ratings_mapped.csv')
-COVER_MAX = 30          # longest burst taken whole as cover
-COVER_PER = 2           # cover bursts per source folder and stratum
+COVER_MAX = 30  # longest burst taken whole as cover
+COVER_PER = 2  # cover bursts per source folder and stratum
 
 
 def frames(cache_path):
@@ -67,7 +71,7 @@ def main():
     a = ap.parse_args()
     rng = random.Random(a.seed)
     rat = pd.read_csv(RATINGS).drop_duplicates('path', keep='last').set_index('path').rating
-    picked = []                                 # (source, row, reason)
+    picked = []  # (source, row, reason)
     for src, cp in SOURCES:
         fr = frames(cp)
         fr['rated'] = fr.path.isin(rat.index)
@@ -76,7 +80,7 @@ def main():
             idx = list(g.index)
             for pos, i in enumerate(idx):
                 if fr.at[i, 'rated']:
-                    for j in idx[max(0, pos - a.window):pos + a.window + 1]:
+                    for j in idx[max(0, pos - a.window) : pos + a.window + 1]:
                         keep.setdefault(j, 'rated' if fr.at[j, 'rated'] else 'context')
         rated_bursts = set(fr.loc[list(keep), 'burst'])
         for d, gd in fr.groupby('dir'):
@@ -104,9 +108,19 @@ def main():
                 sys.exit(f'{link} exists and points elsewhere')
         else:
             os.symlink(r['path'], link)
-        rows.append(dict(link=link, path=r['path'], source=src, dir=r['dir'], burst=int(r['burst']),
-                         reason=why, af_mode=r['af_mode'], iso=r['iso'],
-                         rating=rat.get(r['path'], '')))
+        rows.append(
+            dict(
+                link=link,
+                path=r['path'],
+                source=src,
+                dir=r['dir'],
+                burst=int(r['burst']),
+                reason=why,
+                af_mode=r['af_mode'],
+                iso=r['iso'],
+                rating=rat.get(r['path'], ''),
+            )
+        )
     mp = os.path.join(a.out, 'testsel_map.csv')
     with open(mp, 'w', newline='') as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))

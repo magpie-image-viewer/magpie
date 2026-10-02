@@ -5,7 +5,9 @@
   rnd    : per takeoff 4 random box-on flight stills + 2 random perched stills (seed 7)
   out    : O1/O5 outlier stills
 python3 sample.py -> sample.csv"""
+
 from lib import *
+
 S = pd.read_pickle(f'{W}/stills.pkl')
 rng = np.random.default_rng(7)
 rows = []
@@ -14,7 +16,8 @@ for est in ('af', 'cen'):
     E = pd.read_pickle(f'{W}/wob_{est}_ep.pkl')
     for r in E.itertuples():
         for f in r.files.split(';'):
-            rows.append(dict(batch=r.batch, file=f, why=f'ep_{est}_{r.kind}')); epfiles.add((r.batch, f))
+            rows.append(dict(batch=r.batch, file=f, why=f'ep_{est}_{r.kind}'))
+            epfiles.add((r.batch, f))
 E = pd.read_pickle(f'{W}/wob_af_ep.pkl')
 eptk = set(E.tk)
 pool = S[(S.phase == 'fly') & S.on & (S.focus_state == 'ok')].copy()
@@ -35,7 +38,8 @@ for r in E.itertuples():
             key = (r.batch, c.file.iloc[j])
             if key in used:
                 continue
-            used.add(key); rows.append(dict(batch=r.batch, file=c.file.iloc[j], why='ctl', match=f)); 
+            used.add(key)
+            rows.append(dict(batch=r.batch, file=c.file.iloc[j], why='ctl', match=f))
             if sum(1 for x in rows[-2:] if x.get('match') == f) >= 2:
                 break
 for tk, h in S.groupby('tk'):
@@ -51,4 +55,5 @@ for r in O.itertuples():
     rows.append(dict(batch=r.batch, file=r.file, why='out'))
 D = pd.DataFrame(rows)
 D.to_csv(f'{W}/sample.csv', index=False)
-print(D.why.value_counts().to_string()); print('unique stills', D.drop_duplicates(['batch', 'file']).shape[0])
+print(D.why.value_counts().to_string())
+print('unique stills', D.drop_duplicates(['batch', 'file']).shape[0])

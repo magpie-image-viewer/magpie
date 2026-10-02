@@ -10,6 +10,7 @@ On load, each kernel is run on small random arrays and compared with the numpy r
 bit for bit (a library built with fused multiply-add, for example, would differ in the last
 bits). Any mismatch disables the library for the process.
 """
+
 import ctypes, os, sys
 import numpy as np
 
@@ -24,7 +25,9 @@ def _candidates():
         return []
     if env:
         return [env]
-    names = {'win32': ['focuskern.dll'], 'darwin': ['libfocuskern.dylib', 'libfocuskern.so']}.get(sys.platform, ['libfocuskern.so'])
+    names = {'win32': ['focuskern.dll'], 'darwin': ['libfocuskern.dylib', 'libfocuskern.so']}.get(
+        sys.platform, ['libfocuskern.so']
+    )
     d = os.path.join(_HERE, 'native')
     out = []
     for sub in ('', 'build', os.path.join('build', 'Release')):
@@ -103,6 +106,7 @@ def _selftest():
     """compare each kernel with the numpy reference on random data; disable the library on a mismatch"""
     global _lib, reason
     from . import focus_abs, sharp
+
     rng = np.random.default_rng(12345)
     try:
         for shape in ((37, 53), (64, 21), (5, 90)):
@@ -122,7 +126,7 @@ def _selftest():
                     for mx, op in ((1, np.maximum), (0, np.minimum)):
                         if not np.array_equal(run_u8(u, k, ax, mx), sharp._run(u, k, ax, op)):
                             raise ValueError(f'run_u8 k={k} axis={ax}')
-    except Exception as e:                       # mismatch or crash: numpy only
+    except Exception as e:  # mismatch or crash: numpy only
         _lib = None
         reason = f'self-test failed ({e}); using numpy'
 

@@ -7,11 +7,13 @@ Same metric definitions as metrics.py (AUC in vs out with NaN = least sharp, clu
 in-focus / out-of-focus width shift under injected noise, low-contrast stress, mixed-level AUC, within-takeoff AUC).
 --old adds old_es40/60 from an evalset.py result for a paired reference.
 """
+
 import argparse, os, pickle, sys
 import numpy as np
 import pandas as pd
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import metrics as M, stats            # noqa: E402
+import metrics as M, stats  # noqa: E402
 
 CACHE = M.CACHE
 
@@ -46,7 +48,9 @@ def main():
         d = d[d.group == a.group]
     if a.split != 'all':
         d = d[d.split == a.split]
-    cols = [c for c in d.columns if c.startswith('pts:') and c != 'pts:cov'] + [c for c in ('old_es40', 'old_es60') if c in d]
+    cols = [c for c in d.columns if c.startswith('pts:') and c != 'pts:cov'] + [
+        c for c in ('old_es40', 'old_es60') if c in d
+    ]
     print(f'{d.id.nunique()} stills, {d.takeoff.nunique()} takeoffs, split {a.split}, group {a.group}')
     rows = []
     have = sorted(d.level.unique())
@@ -79,23 +83,34 @@ def main():
             row.update(mixk=mm['auc'], mixk_lo=mm.get('auc_lo'), mixk_hi=mm.get('auc_hi'))
         rows.append(row)
         g = lambda k, f='.3f': format(row.get(k, np.nan), f)
-        print(f"{c:18s} AUC0 {g('auc@0')} [{g('auc_lo@0')},{g('auc_hi@0')}] AUC12800 {g('auc@12800')} [{g('auc_lo@12800')},{g('auc_hi@12800')}] "
-              f"AUClc12800 {g('auc@112800')} mix {g('mix')} [{g('mix_lo')},{g('mix_hi')}] mixc {g('mixc')} [{g('mixc_lo')},{g('mixc_hi')}] | "
-              f"w_in0 {g('w_in@0', '.2f')} w_out0 {g('w_out@0', '.2f')} shift_in12800 {g('shift@12800', '+.3f')} [{g('shift_lo@12800', '+.3f')},{g('shift_hi@12800', '+.3f')}] "
-              f"shift_out12800 {g('shiftout@12800', '+.3f')} [{g('shiftout_lo@12800', '+.3f')},{g('shiftout_hi@12800', '+.3f')}] "
-              f"lc in {g('shiftc@112800', '+.3f')} out {g('shiftcout@112800', '+.3f')} | nan_in {g('nan_in@0')}/{g('nan_in@12800')}/{g('nan_in@112800')} "
-              f"wtk {g('wtk@0')}/{g('wtk@12800')}"
-              + (f" | clutter AUC {g('auc@200000')} [{g('auc_lo@200000')},{g('auc_hi@200000')}] +12800 {g('auc@212800')} [{g('auc_lo@212800')},{g('auc_hi@212800')}] "
-                 f"mixk {g('mixk')} [{g('mixk_lo')},{g('mixk_hi')}] in-shift {g('shiftk@200000', '+.3f')} / {g('shiftk@212800', '+.3f')} nan_in {g('nan_in@200000')}/{g('nan_in@212800')}" if 200000 in have else ''), flush=True)
+        print(
+            f"{c:18s} AUC0 {g('auc@0')} [{g('auc_lo@0')},{g('auc_hi@0')}] AUC12800 {g('auc@12800')} [{g('auc_lo@12800')},{g('auc_hi@12800')}] "
+            f"AUClc12800 {g('auc@112800')} mix {g('mix')} [{g('mix_lo')},{g('mix_hi')}] mixc {g('mixc')} [{g('mixc_lo')},{g('mixc_hi')}] | "
+            f"w_in0 {g('w_in@0', '.2f')} w_out0 {g('w_out@0', '.2f')} shift_in12800 {g('shift@12800', '+.3f')} [{g('shift_lo@12800', '+.3f')},{g('shift_hi@12800', '+.3f')}] "
+            f"shift_out12800 {g('shiftout@12800', '+.3f')} [{g('shiftout_lo@12800', '+.3f')},{g('shiftout_hi@12800', '+.3f')}] "
+            f"lc in {g('shiftc@112800', '+.3f')} out {g('shiftcout@112800', '+.3f')} | nan_in {g('nan_in@0')}/{g('nan_in@12800')}/{g('nan_in@112800')} "
+            f"wtk {g('wtk@0')}/{g('wtk@12800')}"
+            + (
+                f" | clutter AUC {g('auc@200000')} [{g('auc_lo@200000')},{g('auc_hi@200000')}] +12800 {g('auc@212800')} [{g('auc_lo@212800')},{g('auc_hi@212800')}] "
+                f"mixk {g('mixk')} [{g('mixk_lo')},{g('mixk_hi')}] in-shift {g('shiftk@200000', '+.3f')} / {g('shiftk@212800', '+.3f')} nan_in {g('nan_in@200000')}/{g('nan_in@212800')}"
+                if 200000 in have
+                else ''
+            ),
+            flush=True,
+        )
     if a.csv:
         pd.DataFrame(rows).to_csv(a.csv, index=False)
     if a.calib:
         d['bin'] = pd.cut(d.aerr, M.BINS, labels=M.BLAB, include_lowest=True)
         for c in cols:
             p = d.pivot_table(index='level', columns='bin', values=c, aggfunc='median', observed=True)
-            nn = d.assign(isn=d[c].isna()).pivot_table(index='level', columns='bin', values='isn', aggfunc='mean', observed=True)
-            print(f'\n{c}: median by |err| bin (rows = level)'); print(p.round(2).to_string())
-            print('NaN share'); print(nn.round(3).to_string())
+            nn = d.assign(isn=d[c].isna()).pivot_table(
+                index='level', columns='bin', values='isn', aggfunc='mean', observed=True
+            )
+            print(f'\n{c}: median by |err| bin (rows = level)')
+            print(p.round(2).to_string())
+            print('NaN share')
+            print(nn.round(3).to_string())
 
 
 if __name__ == '__main__':

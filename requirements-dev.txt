@@ -1,0 +1,4 @@
+# Formatters for contributors (not needed to run Magpie). Install: python -m pip install -r requirements-dev.txt
+# Style rules and the HTML formatter: CONTRIBUTING.md, "Code style".
+ruff==0.16.10
+clang-format==22.1.8

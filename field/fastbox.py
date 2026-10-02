@@ -19,6 +19,7 @@ The library is field/native/libboxkern.so (Linux), libboxkern.dylib (macOS) or b
 also under field/native/build/, or the path in MAGPIE_FASTBOX; MAGPIE_FASTBOX=0 disables it. Without
 it every function here calls focus_abs, so the results are the same, only slower.
 """
+
 import ctypes, os, sys
 import numpy as np
 from . import focus_abs as fa, native, sharp
@@ -34,7 +35,9 @@ def _candidates():
         return []
     if env:
         return [env]
-    names = {'win32': ['boxkern.dll'], 'darwin': ['libboxkern.dylib', 'libboxkern.so']}.get(sys.platform, ['libboxkern.so'])
+    names = {'win32': ['boxkern.dll'], 'darwin': ['libboxkern.dylib', 'libboxkern.so']}.get(
+        sys.platform, ['libboxkern.so']
+    )
     d = os.path.join(_HERE, 'native')
     return [os.path.join(d, sub, n) for sub in ('', 'build', os.path.join('build', 'Release')) for n in names]
 
@@ -55,19 +58,91 @@ def _load():
         try:
             lib = ctypes.CDLL(p)
             lib.bk_version.restype = _I
-            lib.bk_tile_values.argtypes = [_F, _I, _I, _I, _I, _I, _I, _I, _D, _I, _F, _U, _I, _DB,
-                                              ctypes.c_float, _I, _I, _D, _I]
-            lib.bk_outline.argtypes = [_F, _I, _I, _I, _I, _I, _I, _I, _D, _I, _D, _I, _D, _I,
-                                          _DB, _DB, _DB, _DB, _DB, _IP, _IP, _D, _D, _D, _D, _U, _I]
+            lib.bk_tile_values.argtypes = [
+                _F,
+                _I,
+                _I,
+                _I,
+                _I,
+                _I,
+                _I,
+                _I,
+                _D,
+                _I,
+                _F,
+                _U,
+                _I,
+                _DB,
+                ctypes.c_float,
+                _I,
+                _I,
+                _D,
+                _I,
+            ]
+            lib.bk_outline.argtypes = [
+                _F,
+                _I,
+                _I,
+                _I,
+                _I,
+                _I,
+                _I,
+                _I,
+                _D,
+                _I,
+                _D,
+                _I,
+                _D,
+                _I,
+                _DB,
+                _DB,
+                _DB,
+                _DB,
+                _DB,
+                _IP,
+                _IP,
+                _D,
+                _D,
+                _D,
+                _D,
+                _U,
+                _I,
+            ]
             lib.bk_noise_hb.argtypes = [_F, _I, _I, _I, _D, _I, _U, _D]
             lib.bk_local_range_f32.argtypes = [_F, _I, _I, _I, _I, _F]
-            lib.bk_sharp_pass.argtypes = [_F, _I, _I, _I, _IP, _I, _I, _I, _I, _I, _I, ctypes.c_float, _I,
-                                             _F, _F, _U, _F, _F, _I, _D]
+            lib.bk_sharp_pass.argtypes = [
+                _F,
+                _I,
+                _I,
+                _I,
+                _IP,
+                _I,
+                _I,
+                _I,
+                _I,
+                _I,
+                _I,
+                ctypes.c_float,
+                _I,
+                _F,
+                _F,
+                _U,
+                _F,
+                _F,
+                _I,
+                _D,
+            ]
             lib.bk_top_ratios.argtypes = [_F, _F, _U, _I, _F, _I, _I, _DB, _DB, _D, _IP, _IP]
             lib.bk_sums.argtypes = [_F, _I, _I, _I, _I, _I, _I, _I, _D]
             lib.bk_sums.restype = None
-            for f in ('bk_tile_values', 'bk_outline', 'bk_noise_hb', 'bk_local_range_f32',
-                      'bk_sharp_pass', 'bk_top_ratios'):
+            for f in (
+                'bk_tile_values',
+                'bk_outline',
+                'bk_noise_hb',
+                'bk_local_range_f32',
+                'bk_sharp_pass',
+                'bk_top_ratios',
+            ):
                 getattr(lib, f).restype = _I
             _lib, reason = lib, p
             return
@@ -138,9 +213,27 @@ def _tile_values(y, box, sel=None):
     T = fa.TILE
     nmax = (-(-(y1 - y0) // T) + 1) * (-(-(x1 - x0) // T) + 1)
     out = np.empty(3 * nmax, np.float64)
-    n = _lib.bk_tile_values(_p(y, _F), H, W, y.strides[0] // 4, x0, y0, x1, y1, _p(k, _D), r, _p(lr, _F),
-                               None if s is None else _p(s, _U), T, fa.COH, float(fa.FLOOR), 400, fa.MIN_EDGE_PX,
-                               _p(out, _D), nmax)
+    n = _lib.bk_tile_values(
+        _p(y, _F),
+        H,
+        W,
+        y.strides[0] // 4,
+        x0,
+        y0,
+        x1,
+        y1,
+        _p(k, _D),
+        r,
+        _p(lr, _F),
+        None if s is None else _p(s, _U),
+        T,
+        fa.COH,
+        float(fa.FLOOR),
+        400,
+        fa.MIN_EDGE_PX,
+        _p(out, _D),
+        nmax,
+    )
     if n < 0:
         raise RuntimeError(f'bk_tile_values failed ({n})')
     return [(int(out[3 * i]), int(out[3 * i + 1]), float(out[3 * i + 2])) for i in range(n)]
@@ -177,21 +270,54 @@ def _outline_points(y, box, sn):
     kf, rf = _taps(fa.OB_SF)
     kc, rc = _taps(fa.OB_SC)
     kt, rt = _taps(3)
-    noise_c = 2 * sn ** 2 / (4 * np.pi * fa.OB_SF ** 4)
+    noise_c = 2 * sn**2 / (4 * np.pi * fa.OB_SF**4)
     amp = max(fa.OB_AMIN, 8 * sn)
     nmax = (by1 - by0) * (bx1 - bx0)
     ey, ex = np.empty(nmax, np.int32), np.empty(nmax, np.int32)
     nx, ny, sb, w = (np.empty(nmax, np.float64) for _ in range(4))
     k = np.empty(nmax, np.uint8)
-    n = _lib.bk_outline(_p(y, _F), H, W, y.strides[0] // 4, bx0, by0, bx1, by1, _p(kf, _D), rf, _p(kc, _D), rc,
-                           _p(kt, _D), rt, noise_c, amp, float(fa.OB_SF ** 2), float(fa.OB_SC ** 2), fa.OB_RSTEP,
-                           _p(ey, _IP), _p(ex, _IP), _p(nx, _D), _p(ny, _D), _p(sb, _D), _p(w, _D), _p(k, _U), nmax)
+    n = _lib.bk_outline(
+        _p(y, _F),
+        H,
+        W,
+        y.strides[0] // 4,
+        bx0,
+        by0,
+        bx1,
+        by1,
+        _p(kf, _D),
+        rf,
+        _p(kc, _D),
+        rc,
+        _p(kt, _D),
+        rt,
+        noise_c,
+        amp,
+        float(fa.OB_SF**2),
+        float(fa.OB_SC**2),
+        fa.OB_RSTEP,
+        _p(ey, _IP),
+        _p(ex, _IP),
+        _p(nx, _D),
+        _p(ny, _D),
+        _p(sb, _D),
+        _p(w, _D),
+        _p(k, _U),
+        nmax,
+    )
     if n < 0:
         raise RuntimeError(f'bk_outline failed ({n})')
     if n < fa.OB_MIN_N:
         return None
-    return dict(ey=ey[:n].astype(np.intp), ex=ex[:n].astype(np.intp), nx=nx[:n], ny=ny[:n], sb=sb[:n], w=w[:n],
-                k=k[:n].astype(bool))
+    return dict(
+        ey=ey[:n].astype(np.intp),
+        ex=ex[:n].astype(np.intp),
+        nx=nx[:n],
+        ny=ny[:n],
+        sb=sb[:n],
+        w=w[:n],
+        k=k[:n].astype(bool),
+    )
 
 
 def outline_blur(y, box, sn, sel=None):
@@ -216,8 +342,7 @@ def noise_sigma(y):
     pick = np.ascontiguousarray(q, np.uint8)
     hb = np.zeros(q.shape, np.float64)
     k, r = _taps(1.0)
-    rc = _lib.bk_noise_hb(_p(y, _F), y.shape[0], y.shape[1], y.strides[0] // 4, _p(k, _D), r, _p(pick, _U),
-                             _p(hb, _D))
+    rc = _lib.bk_noise_hb(_p(y, _F), y.shape[0], y.shape[1], y.strides[0] // 4, _p(k, _D), r, _p(pick, _U), _p(hb, _D))
     if rc:
         raise RuntimeError(f'bk_noise_hb failed ({rc})')
     s = float(np.median(hb[q]) / 0.62)
@@ -247,9 +372,9 @@ def hf_snr(yb, sn, mb=None):
     tiles = []
     for i in range(0, H - t + 1, t):
         for j in range(0, W - t + 1, t):
-            if mb is not None and mb[i:i + t, j:j + t].mean() < fa.HF_MASK_FILL:
+            if mb is not None and mb[i : i + t, j : j + t].mean() < fa.HF_MASK_FILL:
                 continue
-            a = yb[i:i + t, j:j + t]
+            a = yb[i : i + t, j : j + t]
             tiles.append((a - a.mean()) * win)
     if not tiles:
         return float('nan')
@@ -258,7 +383,7 @@ def hf_snr(yb, sn, mb=None):
     P = 0.0
     for v in pw:
         P += float(v[band].mean())
-    return float(np.log((P / len(tiles)) / (sn ** 2 * norm)))
+    return float(np.log((P / len(tiles)) / (sn**2 * norm)))
 
 
 def measure(y, box, iso):
@@ -266,8 +391,16 @@ def measure(y, box, iso):
     y = np.asarray(y, np.float32)
     x0, y0, x1, y1 = (int(round(v)) for v in box)
     x0, y0, x1, y1 = max(2, x0), max(2, y0), min(y.shape[1] - 2, x1), min(y.shape[0] - 2, y1)
-    out = dict(fa_tile75=float('nan'), fa_tiles=0, fa_sn=float('nan'), fa_hf=float('nan'),
-               fa_ob=float('nan'), fa_obn=0, fa_p=float('nan'), fa_band='nodata')
+    out = dict(
+        fa_tile75=float('nan'),
+        fa_tiles=0,
+        fa_sn=float('nan'),
+        fa_hf=float('nan'),
+        fa_ob=float('nan'),
+        fa_obn=0,
+        fa_p=float('nan'),
+        fa_band='nodata',
+    )
     if x1 - x0 < 32 or y1 - y0 < 32:
         return out
     b = (x0, y0, x1, y1)
@@ -275,6 +408,7 @@ def measure(y, box, iso):
     out['fa_sn'] = noise_sigma(y)
     out['fa_hf'] = hf_snr(y[y0:y1, x0:x1], out['fa_sn'])
     out['fa_ob'], out['fa_obn'] = outline_blur(y, b, out['fa_sn'])
-    out['fa_p'], out['fa_band'] = fa.classify(out['fa_tile75'], out['fa_tiles'], out['fa_hf'], iso,
-                                              out['fa_ob'], out['fa_obn'])
+    out['fa_p'], out['fa_band'] = fa.classify(
+        out['fa_tile75'], out['fa_tiles'], out['fa_hf'], iso, out['fa_ob'], out['fa_obn']
+    )
     return out

@@ -49,6 +49,7 @@ Reproduce the batch 14 report:
 Batch 13 check (the pre-fix CSV gives P -2 4/26, +2 0/18; bird_edgefix_frames.csv gives 2/26 vs 0/18):
   python3 core/af_stall.py cr3/batch13/bird_frames.csv --arms -2,2
 """
+
 import argparse
 import collections
 import csv
@@ -100,7 +101,7 @@ def takeoffs(rows):
     for r in rows:
         d[(r['_b'], r['takeoff'])].append(r)
     for k in d:
-        d[k].sort(key=lambda r: (r['time'], r['file']))   # camera order
+        d[k].sort(key=lambda r: (r['time'], r['file']))  # camera order
     return d
 
 
@@ -143,8 +144,17 @@ def metrics(s, by):
     """validator per-takeoff metrics (strip 'ok' stills only)"""
     r0 = s[0]
     fly, t = prep(s)
-    x = dict(b=r0['_b'], tk=r0['takeoff'], arm=int(r0[by]), sc=int(r0['scen']), fnum=float(r0['fnum']),
-             case=r0['ServoAFCharacteristics'], file0=r0['file'], time0=r0['time'], n=len(fly))
+    x = dict(
+        b=r0['_b'],
+        tk=r0['takeoff'],
+        arm=int(r0[by]),
+        sc=int(r0['scen']),
+        fnum=float(r0['fnum']),
+        case=r0['ServoAFCharacteristics'],
+        file0=r0['file'],
+        time0=r0['time'],
+        n=len(fly),
+    )
     if len(fly) < 8:
         return x
     zh = A(fly, 'z_head_mm')
@@ -196,8 +206,15 @@ def structure(T, block, by):
             sess += 1
             pr = -1
         pr += 1
-        x.update(order=i, sess=sess, prep=pr, block=pr // block, pathrep=(pr // block // 2) * block + pr % block,
-                 pair=(pr // block) // 2, tmin=(x['t0'] - info[0]['t0']) / 60)
+        x.update(
+            order=i,
+            sess=sess,
+            prep=pr,
+            block=pr // block,
+            pathrep=(pr // block // 2) * block + pr % block,
+            pair=(pr // block) // 2,
+            tmin=(x['t0'] - info[0]['t0']) / 60,
+        )
         if pr & 31 != x['rep']:
             sys.exit(f'page rep sequence broken at takeoff {x["tk"]}: expected rep {pr & 31}, got {x["rep"]}')
         prev = x['rep']
@@ -244,12 +261,12 @@ def label(s, x, fd_fit, by):
     zhi = np.interp(t, t[ok_], zh[ok_])
     v = vel(t, zhi)
     e = np.sign(v) * (zf - zhi)
-    on = (ov >= .25) & ~fz
+    on = (ov >= 0.25) & ~fz
     mv = np.abs(v) > 50
     edge = fs == 'edge'
     near = edge & (u > 0.5)
     far = edge & (u <= 0.5)
-    floor_ok = (near & (v > 0)) | (far & (v < 0))          # clip direction makes the recorded 'behind' error a floor
+    floor_ok = (near & (v > 0)) | (far & (v < 0))  # clip direction makes the recorded 'behind' error a floor
     C = {
         'P': on & (fs == 'ok') & (e <= -40) & mv,
         'S_floor': on & (((fs == 'ok') & (e <= -40)) | (floor_ok & (e <= -40))) & mv,
@@ -272,15 +289,19 @@ def label(s, x, fd_fit, by):
             d[nm + '_edge'] = int(edge[bi].sum())
             if nm == 'P' and len(bi) >= 5:
                 fdo = np.array([(f(fly[i]['fd_lo']) + f(fly[i]['fd_hi'])) / 2 * 1000 for i in bi])
-                d['P_exif_agree'] = float(np.mean(np.abs(fdo - np.polyval(fd_fit, zf[bi])) < np.abs(fdo - np.polyval(fd_fit, zhi[bi]))))
+                d['P_exif_agree'] = float(
+                    np.mean(np.abs(fdo - np.polyval(fd_fit, zf[bi])) < np.abs(fdo - np.polyval(fd_fit, zhi[bi])))
+                )
                 d['P_files'] = f"{fly[bi[0]]['file']}-{fly[bi[-1]]['file']}"
-    d['S_an13'] = (np.nan_to_num(m.get('al2', np.nan), nan=0) < -15) or (np.nan_to_num(m.get('tau', np.nan), nan=0) > 50)
+    d['S_an13'] = (np.nan_to_num(m.get('al2', np.nan), nan=0) < -15) or (
+        np.nan_to_num(m.get('tau', np.nan), nan=0) > 50
+    )
     g = on & (fs == 'ok') & mv
     d['frac_behind40'] = float(np.mean(e[g] <= -40)) if g.sum() else np.nan
     d['n_near_clip'] = int(near.sum())
     d['n_edge'] = int(edge.sum())
     offs = [tt for tt, o in zip(t, ov) if o < 0.25]
-    d['first_loss'] = offs[0] * 1000 if offs else 4000.
+    d['first_loss'] = offs[0] * 1000 if offs else 4000.0
     d['on_share'] = float(np.mean(ov >= 0.25))
     frz_t = [tt for tt, z in zip(t, fz) if z]
     d['freeze_t'] = frz_t[0] * 1000 if frz_t else np.nan
@@ -311,6 +332,7 @@ def analyse(var, D, a1, a2, rng, blocks_on):
 
         def st(lab):
             return y[lab == a2].mean() - y[lab == a1].mean()
+
         o_ = st(arm)
         cnt = 0
         for _ in range(nperm):
@@ -320,11 +342,15 @@ def analyse(var, D, a1, a2, rng, blocks_on):
             cnt += abs(st(lab)) >= abs(o_) - 1e-12
         return cnt / nperm
 
-    print(f"{var:9s} {L1}: {k1}/{n1} = {k1/n1:5.1%} [{w1[0]:.1%}, {w1[1]:.1%}]   {L2}: {k2}/{n2} = {k2/n2:5.1%} [{w2[0]:.1%}, {w2[1]:.1%}]")
+    print(
+        f"{var:9s} {L1}: {k1}/{n1} = {k1 / n1:5.1%} [{w1[0]:.1%}, {w1[1]:.1%}]   {L2}: {k2}/{n2} = {k2 / n2:5.1%} [{w2[0]:.1%}, {w2[1]:.1%}]"
+    )
     if not blocks_on:
         ter = np.quantile([o['tmin'] for o in D], [1 / 3, 2 / 3])
         p_time = strat_perm(lambda o: int(np.searchsorted(ter, o['tmin'])))
-        print(f"          RD({L2} - {L1}) = {rd*100:+.1f} pts, Newcombe [{nl*100:+.1f}, {nu*100:+.1f}], bootstrap [{np.percentile(bs,2.5)*100:+.1f}, {np.percentile(bs,97.5)*100:+.1f}]")
+        print(
+            f"          RD({L2} - {L1}) = {rd * 100:+.1f} pts, Newcombe [{nl * 100:+.1f}, {nu * 100:+.1f}], bootstrap [{np.percentile(bs, 2.5) * 100:+.1f}, {np.percentile(bs, 97.5) * 100:+.1f}]"
+        )
         print(f"          Fisher p = {p:.3f}; takeoff perm within time tercile p = {p_time:.3f}")
         return
     # exact block permutation: blocks labelled by arm; statistic = rate(a2) - rate(a1) over takeoffs
@@ -342,6 +368,7 @@ def analyse(var, D, a1, a2, rng, blocks_on):
         ym = sum(sum(bs_y[g]) for g in blocks if g not in P)
         nm = sum(len(bs_y[g]) for g in blocks if g not in P)
         return yp / np_ - ym / nm
+
     obs = stat(set(plus))
     allp = [stat(set(c)) for c in itertools.combinations(blocks, len(plus))]
     p_blk = np.mean([abs(s) >= abs(obs) - 1e-12 for s in allp])
@@ -375,14 +402,24 @@ def analyse(var, D, a1, a2, rng, blocks_on):
     flips = [np.mean(dif * rng.choice([-1, 1], len(dif))) for _ in range(20000)]
     p_sf = np.mean(np.abs(flips) >= abs(dif.mean()) - 1e-12)
     bsp = [rng.choice(dif, len(dif)).mean() for _ in range(5000)]
-    print(f"          RD({L2} - {L1}) = {rd*100:+.1f} pts, Newcombe [{nl*100:+.1f}, {nu*100:+.1f}], bootstrap [{np.percentile(bs,2.5)*100:+.1f}, {np.percentile(bs,97.5)*100:+.1f}]; MH-by-path RD {rd_mh*100:+.1f}")
-    print(f"          Fisher p = {p:.3f}; block perm (exact, {len(allp)}) p = {p_blk:.3f}; session-strat block perm ({len(allp2)}) p = {p_blk_s:.3f}")
-    print(f"          takeoff perm within pathRep p = {p_path:.3f}; within path pair p = {p_pair:.3f}; within time tercile p = {p_time:.3f}")
-    print(f"          paired by path ({len(dif)} paths): mean diff {dif.mean()*100:+.1f} pts [{np.percentile(bsp,2.5)*100:+.1f}, {np.percentile(bsp,97.5)*100:+.1f}], sign-flip p = {p_sf:.3f}")
+    print(
+        f"          RD({L2} - {L1}) = {rd * 100:+.1f} pts, Newcombe [{nl * 100:+.1f}, {nu * 100:+.1f}], bootstrap [{np.percentile(bs, 2.5) * 100:+.1f}, {np.percentile(bs, 97.5) * 100:+.1f}]; MH-by-path RD {rd_mh * 100:+.1f}"
+    )
+    print(
+        f"          Fisher p = {p:.3f}; block perm (exact, {len(allp)}) p = {p_blk:.3f}; session-strat block perm ({len(allp2)}) p = {p_blk_s:.3f}"
+    )
+    print(
+        f"          takeoff perm within pathRep p = {p_path:.3f}; within path pair p = {p_pair:.3f}; within time tercile p = {p_time:.3f}"
+    )
+    print(
+        f"          paired by path ({len(dif)} paths): mean diff {dif.mean() * 100:+.1f} pts [{np.percentile(bsp, 2.5) * 100:+.1f}, {np.percentile(bsp, 97.5) * 100:+.1f}], sign-flip p = {p_sf:.3f}"
+    )
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0], formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__.split('\n\n')[0], formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument('csv', help='one af_bird.py *_frames.csv (one batch)')
     ap.add_argument('--by', default='AFAccelDecelTracking')
     ap.add_argument('--arms', help='two arm values, reference first (default: the two found)')
@@ -415,7 +452,9 @@ def main(argv=None):
     allrows = [r for s in T.values() for r in s]
     ok = [r for r in allrows if r['focus_state'] == 'ok' and r['fd_lo'] and r['z_focus_mm']]
     c = np.polyfit([f(r['z_focus_mm']) for r in ok], [(f(r['fd_lo']) + f(r['fd_hi'])) / 2 * 1000 for r in ok], 1)
-    res = np.array([(f(r['fd_lo']) + f(r['fd_hi'])) / 2 * 1000 for r in ok]) - np.polyval(c, [f(r['z_focus_mm']) for r in ok])
+    res = np.array([(f(r['fd_lo']) + f(r['fd_hi'])) / 2 * 1000 for r in ok]) - np.polyval(
+        c, [f(r['z_focus_mm']) for r in ok]
+    )
     batch = Path(a.csv).parent.name
     print(batch, 'EXIF fd ~ z_focus fit', c.round(3), 'resid SD', res.std().round(1))
 
@@ -440,6 +479,7 @@ def main(argv=None):
         k2, n2 = y[(a2, True)], y[(a2, True)] + y[(a2, False)]
         p = fisher_exact([[k1, n1 - k1], [k2, n2 - k2]])[1] if n1 and n2 else np.nan
         print(f"  {nm:24s} {a1:+d} {k1}/{n1}  {a2:+d} {k2}/{n2}  Fisher p = {p:.3f}")
+
     half = max(o['tmin'] for o in D) / 2
     print('\n-- by session / time half (P) --' if a.block else '\n-- by time half (P) --')
     if a.block:
@@ -451,13 +491,17 @@ def main(argv=None):
         print('\n-- per block (time order) P stalls / takeoffs --')
         for g in sorted(set(o['gblock'] for o in D)):
             L = [o for o in D if o['gblock'] == g]
-            print(f"  block {g:2d} sess {L[0]['sess']} pair {L[0]['pair']} arm {L[0]['arm']:+d}  {sum(o['P'] for o in L)}/{len(L)}"
-                  f"  S_floor {sum(o['S_floor'] for o in L)}  S_upper {sum(o['S_upper'] for o in L)}")
+            print(
+                f"  block {g:2d} sess {L[0]['sess']} pair {L[0]['pair']} arm {L[0]['arm']:+d}  {sum(o['P'] for o in L)}/{len(L)}"
+                f"  S_floor {sum(o['S_floor'] for o in L)}  S_upper {sum(o['S_upper'] for o in L)}"
+            )
     print('\n-- stall takeoffs (P) --')
     for o in D:
         if o.get('P'):
-            print(f"  takeoff {o['tk']:>4} arm {o['arm']:+d} run {o['P_len']} stills, mean e {o['P_mean']:.0f} mm, "
-                  f"{o.get('P_files', '')}, EXIF agrees {o.get('P_exif_agree', np.nan):.2f}")
+            print(
+                f"  takeoff {o['tk']:>4} arm {o['arm']:+d} run {o['P_len']} stills, mean e {o['P_mean']:.0f} mm, "
+                f"{o.get('P_files', '')}, EXIF agrees {o.get('P_exif_agree', np.nan):.2f}"
+            )
     if a.out_csv:
         cols = sorted({k for d in O for k in d if k != 'key'})
         with open(a.out_csv, 'w', newline='', encoding='utf-8') as fh:

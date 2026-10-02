@@ -24,50 +24,97 @@ Per still:
 
 Outputs PREFIX_frames.csv, PREFIX_summary.txt, PREFIX_timeline.png.
 """
+
 import argparse, csv, glob, io, json, os, subprocess, sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 from PIL import Image
 
 # numeric values
-NUM_TAGS = ['ValidAFPoints', 'NumAFPoints', 'AFImageWidth', 'AFImageHeight', 'AFAreaWidths',
-            'AFAreaHeights', 'AFAreaXPositions', 'AFAreaYPositions', 'FocusDistanceLower',
-            'FocusDistanceUpper', 'ExposureTime', 'ISO', 'FocalLength', 'FNumber']
+NUM_TAGS = [
+    'ValidAFPoints',
+    'NumAFPoints',
+    'AFImageWidth',
+    'AFImageHeight',
+    'AFAreaWidths',
+    'AFAreaHeights',
+    'AFAreaXPositions',
+    'AFAreaYPositions',
+    'FocusDistanceLower',
+    'FocusDistanceUpper',
+    'ExposureTime',
+    'ISO',
+    'FocalLength',
+    'FNumber',
+]
 # printed values; SETTING_TAGS define a series
-SETTING_TAGS = ['ServoAFCharacteristics', 'CaseAutoSetting', 'AFTrackingSensitivity',
-                'AFAccelDecelTracking', 'AFAreaMode', 'SubjectToDetect', 'EyeDetection',
-                'WholeAreaTracking', 'ContinuousDrive']
+SETTING_TAGS = [
+    'ServoAFCharacteristics',
+    'CaseAutoSetting',
+    'AFTrackingSensitivity',
+    'AFAccelDecelTracking',
+    'AFAreaMode',
+    'SubjectToDetect',
+    'EyeDetection',
+    'WholeAreaTracking',
+    'ContinuousDrive',
+]
 TEXT_TAGS = ['SubSecDateTimeOriginal', 'LensModel'] + SETTING_TAGS
-SCEN = {1: 'slow', 2: 'medium', 3: 'fast', 4: 'looks away+medium', 5: 'fast+turns away',
-        # bird-sim2.html flight types (stored as 10 + type)
-        11: 'wander', 12: 'zigzag', 13: 'stop-go', 14: 'dart', 15: 'hover', 16: 'straight'}
+SCEN = {
+    1: 'slow',
+    2: 'medium',
+    3: 'fast',
+    4: 'looks away+medium',
+    5: 'fast+turns away',
+    # bird-sim2.html flight types (stored as 10 + type)
+    11: 'wander',
+    12: 'zigzag',
+    13: 'stop-go',
+    14: 'dart',
+    15: 'hover',
+    16: 'straight',
+}
 # bird-sim.html kinematics at speed 1: v0 (H/s), acceleration (H/s^2)
 KIN = {1: (0.4, 8), 2: (0.8, 20), 3: (1.5, 45), 4: (0.8, 20), 5: (1.5, 45)}
 
 # bird-sim.html layout, in canvas heights (H) unless noted
-MARK = 0.05                       # corner marker size
+MARK = 0.05  # corner marker size
 ROW_GAP = 0.005
 # barcode geometries: (rows, row height, band height, sync patterns tried)
-GEOMS = [(3, 0.035, 0.125, [(1, 1, 0, 0), (1, 0, 0, 1),     # depth layout (turned monitor, focus strip); 1001 = mirrored
-                            (1, 0, 1, 0), (1, 0, 0, 0)]),   # bird-sim2.html (erratic / hold); 1000 = mirrored
-         (3, 0.035, 0.125, [(1, 1, 1, 0)]),                  # flat layout: 3 rows, second bird + occlusion
-         (2, 0.04, 0.10, [(1, 1, 0, 1), (1, 0, 1, 1)])]      # older 2-row pages (Gray / binary+checksum)
+GEOMS = [
+    (
+        3,
+        0.035,
+        0.125,
+        [
+            (1, 1, 0, 0),
+            (1, 0, 0, 1),  # depth layout (turned monitor, focus strip); 1001 = mirrored
+            (1, 0, 1, 0),
+            (1, 0, 0, 0),
+        ],
+    ),  # bird-sim2.html (erratic / hold); 1000 = mirrored
+    (3, 0.035, 0.125, [(1, 1, 1, 0)]),  # flat layout: 3 rows, second bird + occlusion
+    (2, 0.04, 0.10, [(1, 1, 0, 1), (1, 0, 1, 1)]),
+]  # older 2-row pages (Gray / binary+checksum)
 # drawn bird, relative to body centre, in body heights s (x forward, y down)
 EYE = (0.60, -0.46)
 HEAD = (0.50, -0.42)
-HEAD_BOX = 0.8                    # AF box smaller than this (body heights) = head/eye box, else body box
-RULER = (0.01, 0.04)              # focus strip, y range (between the corner markers in x)
+HEAD_BOX = 0.8  # AF box smaller than this (body heights) = head/eye box, else body box
+RULER = (0.01, 0.04)  # focus strip, y range (between the corner markers in x)
 RULER_BINS = 64
-SENSOR_MM = 36.0                  # full-frame sensor width
-COC_MM = 0.03                     # circle of confusion for the depth of field
-SCREEN_MM = 597.0                 # visible screen width (27" 16:9); set with --screen-mm
-BOX = (-1.2, 1.0, -1.4, 0.6)      # x0, x1, y0, y1: body, head, tail, raised wings
+SENSOR_MM = 36.0  # full-frame sensor width
+COC_MM = 0.03  # circle of confusion for the depth of field
+SCREEN_MM = 597.0  # visible screen width (27" 16:9); set with --screen-mm
+BOX = (-1.2, 1.0, -1.4, 0.6)  # x0, x1, y0, y1: body, head, tail, raised wings
 
 
 def exif(paths):
-    out = subprocess.run(['exiftool', '-j', '-q'] + ['-' + t + '#' for t in NUM_TAGS] +
-                         ['-' + t for t in TEXT_TAGS] + paths,
-                         capture_output=True, text=True, check=True).stdout
+    out = subprocess.run(
+        ['exiftool', '-j', '-q'] + ['-' + t + '#' for t in NUM_TAGS] + ['-' + t for t in TEXT_TAGS] + paths,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
     return {os.path.basename(d['SourceFile']): d for d in json.loads(out)}
 
 
@@ -77,8 +124,10 @@ def settings_key(e):
         case = f"CaseAuto {g('CaseAutoSetting')}"
     else:
         case = f"{g('ServoAFCharacteristics')} TS {g('AFTrackingSensitivity')} AD {g('AFAccelDecelTracking')}"
-    return (f"{case} | {g('AFAreaMode')} | subj {g('SubjectToDetect')} eye {g('EyeDetection')} "
-            f"WAT {g('WholeAreaTracking')} | {g('ContinuousDrive')}")
+    return (
+        f"{case} | {g('AFAreaMode')} | subj {g('SubjectToDetect')} eye {g('EyeDetection')} "
+        f"WAT {g('WholeAreaTracking')} | {g('ContinuousDrive')}"
+    )
 
 
 def af_boxes(e):
@@ -112,6 +161,7 @@ def components(mask):
             parent[i] = parent[parent[i]]
             i = parent[i]
         return i
+
     for i, v in enumerate(lin):
         for nb in (v - 1 if v % w else -1, v - w):
             j = pos.get(nb)
@@ -146,14 +196,14 @@ def locate_screen(rgb):
     comps = [c for c in components(mask)[:8] if c[0] > 30]
     if len(comps) < 4:
         return None
-    blobs = [c[1][:, ::-1].astype(float) for c in comps[:4]]      # (x, y)
+    blobs = [c[1][:, ::-1].astype(float) for c in comps[:4]]  # (x, y)
     cen = np.array([bl.mean(0) for bl in blobs])
     mid = cen.mean(0)
     corners, order = {}, {}
     for bl, c in zip(blobs, cen):
         sx, sy = np.sign(c - mid)
         key = (int(sx > 0), int(sy > 0))
-        corners[key] = bl[np.argmax(bl @ np.array([sx, sy]))]     # outer corner = screen corner
+        corners[key] = bl[np.argmax(bl @ np.array([sx, sy]))]  # outer corner = screen corner
         order[key] = bl
     if len(corners) < 4:
         return None
@@ -185,7 +235,7 @@ def read_cells(lum, Hm, aspect, nrows, row_h, band, sync):
         v = []
         for x, y in pts:
             xi, yi = int(round(x)), int(round(y))
-            v.append(lum[max(0, yi - rad):yi + rad + 1, max(0, xi - rad):xi + rad + 1].mean())
+            v.append(lum[max(0, yi - rad) : yi + rad + 1, max(0, xi - rad) : xi + rad + 1].mean())
         v = np.array(v)
         hi, lo = v[hi_i].mean(), min(v[lo_i].mean(), v.min())
         rows.append((v - lo) / max(hi - lo, 1e-6))
@@ -204,7 +254,7 @@ def ungray(g):
     return n
 
 
-GREY = (0.25, 0.75)     # normalised levels between these are cells caught mid-refresh
+GREY = (0.25, 0.75)  # normalised levels between these are cells caught mid-refresh
 
 
 def decode(lum, Hm, aspect):
@@ -233,17 +283,33 @@ def _decode(rows, bits, sync, band):
         if num(1 - A[24:29]) != rep or num(1 - A[29:32]) != sc:
             return []
         xq, yq, sq, eye = ungray(num(B[4:14])), ungray(num(B[14:24])), ungray(num(B[24:31])), int(B[31])
-        d = dict(rep=rep, scen=sc, t_ms=(tq - 2048) * 4, bx=xq / 1023, by=yq / 1023, bs=sq / 254,
-                 eye=eye, fmt=2, band=band)
+        d = dict(
+            rep=rep, scen=sc, t_ms=(tq - 2048) * 4, bx=xq / 1023, by=yq / 1023, bs=sq / 254, eye=eye, fmt=2, band=band
+        )
         if sync in SIM2:
             Cb = bits[2]
-            d.update(fmt=5, mirror=int(sync == SIM2[1]), face=1 if Cb[4] else -1, held=ungray(num(Cb[5:12])),
-                     hold_mode=int(Cb[12]), occ=ungray(num(Cb[13:16])) / 7, hover=int(Cb[16]), turning=int(Cb[17]))
+            d.update(
+                fmt=5,
+                mirror=int(sync == SIM2[1]),
+                face=1 if Cb[4] else -1,
+                held=ungray(num(Cb[5:12])),
+                hold_mode=int(Cb[12]),
+                occ=ungray(num(Cb[13:16])) / 7,
+                hover=int(Cb[16]),
+                turning=int(Cb[17]),
+            )
         elif len(bits) == 3:
             Cb = bits[2]
-            d.update(fmt=4 if sync in ((1, 1, 0, 0), (1, 0, 0, 1)) else 3, mirror=int(sync == (1, 0, 0, 1)), x2=ungray(num(Cb[4:13])) / 511, y2=ungray(num(Cb[13:22])) / 511,
-                     occ=ungray(num(Cb[22:25])) / 7, vis2=int(Cb[25]), face2=1 if Cb[26] else -1,
-                     s2=ungray(num(Cb[27:32])) / 80)
+            d.update(
+                fmt=4 if sync in ((1, 1, 0, 0), (1, 0, 0, 1)) else 3,
+                mirror=int(sync == (1, 0, 0, 1)),
+                x2=ungray(num(Cb[4:13])) / 511,
+                y2=ungray(num(Cb[13:22])) / 511,
+                occ=ungray(num(Cb[22:25])) / 7,
+                vis2=int(Cb[25]),
+                face2=1 if Cb[26] else -1,
+                s2=ungray(num(Cb[27:32])) / 80,
+            )
         return [d]
     cells = np.concatenate(rows)
     grey = [k for k in range(64) if GREY[0] < cells[k] < GREY[1] and k % 32 >= 4]
@@ -259,8 +325,20 @@ def _decode(rows, bits, sync, band):
         rep, sc, tq, chk = num(A[4:9]), num(A[9:12]), num(A[12:24]), num(A[24:32])
         xq, yq, sq, eye = num(B[4:14]), num(B[14:24]), num(B[24:31]), int(B[31])
         if (rep + sc + tq + xq + yq + sq + eye) & 255 == chk and 1 <= sc <= 5:
-            out.append(dict(rep=rep, scen=sc, t_ms=(tq - 2048) * 4, bx=xq / 1023, by=yq / 1023,
-                            bs=sq / 254, eye=eye, fmt=1, ngrey=len(grey), band=band))
+            out.append(
+                dict(
+                    rep=rep,
+                    scen=sc,
+                    t_ms=(tq - 2048) * 4,
+                    bx=xq / 1023,
+                    by=yq / 1023,
+                    bs=sq / 254,
+                    eye=eye,
+                    fmt=1,
+                    ngrey=len(grey),
+                    band=band,
+                )
+            )
     return out
 
 
@@ -272,7 +350,7 @@ def sharp(lum, box):
         return float('nan')
     p = lum[y0:y1, x0:x1].astype(float)
     lap = p[1:-1, 1:-1] * 4 - p[:-2, 1:-1] - p[2:, 1:-1] - p[1:-1, :-2] - p[1:-1, 2:]
-    return float(np.sqrt((lap ** 2).mean()) / max(p.std(), 1))
+    return float(np.sqrt((lap**2).mean()) / max(p.std(), 1))
 
 
 def ruler_profile(lum, Hm, aspect):
@@ -287,8 +365,12 @@ def ruler_profile(lum, Hm, aspect):
     out = []
     for u0, u1 in zip(edges[:-1], edges[1:]):
         q = apply(Hm, [(u0, y0), (u1, y0), (u0, y1), (u1, y1)])
-        box = (max(q[0, 0], q[2, 0]), max(q[0, 1], q[1, 1]),
-               min(q[1, 0], q[3, 0]), min(q[2, 1], q[3, 1]))         # inscribed box
+        box = (
+            max(q[0, 0], q[2, 0]),
+            max(q[0, 1], q[1, 1]),
+            min(q[1, 0], q[3, 0]),
+            min(q[2, 1], q[3, 1]),
+        )  # inscribed box
         out.append(((u0 + u1) / 2, dot_sharp(lum, box) * (box[2] - box[0])))
     return out
 
@@ -302,7 +384,7 @@ def dot_sharp(lum, box):
     if p.shape[0] < 8 or p.shape[1] < 8:
         return float('nan')
     lap = p[1:-1, 1:-1] * 4 - p[:-2, 1:-1] - p[2:, 1:-1] - p[1:-1, :-2] - p[1:-1, 2:]
-    return float(np.sqrt((lap ** 2).mean()) / max(p.mean(), 1))
+    return float(np.sqrt((lap**2).mean()) / max(p.mean(), 1))
 
 
 def screen_depth(Hm, img_w, img_h, fl, aspect, screen_mm):
@@ -329,11 +411,11 @@ def focus_on_ruler(prof):
     v = np.convolve(v, np.ones(3) / 3, mode='same')
     v[0], v[-1] = v[1], v[-2]
     k = int(np.argmax(v))
-    if v[k] < 1.4 * np.median(v):              # no clear peak: all sharp (monitor square on) or all soft
+    if v[k] < 1.4 * np.median(v):  # no clear peak: all sharp (monitor square on) or all soft
         return None, 'flat'
     if k in (0, len(v) - 1):
         return float(u[k]), 'edge'
-    l0, l1, l2 = np.log(v[k - 1:k + 2])
+    l0, l1, l2 = np.log(v[k - 1 : k + 2])
     den = l0 - 2 * l1 + l2
     off = 0.5 * (l0 - l2) / den if den < 0 else 0
     return float(u[k] + off * (u[1] - u[0])), 'ok'
@@ -349,9 +431,18 @@ def analyse_one(args):
 def analyse_image(full, e, name):
     k = 4
     small = full[::k, ::k]
-    row = dict(file=name, setting=settings_key(e), time=e.get('SubSecDateTimeOriginal'),
-               n_af=int(e.get('ValidAFPoints') or 0), fd_lo=e.get('FocusDistanceLower'), fd_hi=e.get('FocusDistanceUpper'),
-               fl=e.get('FocalLength'), fnum=e.get('FNumber'), img_w=full.shape[1], img_h=full.shape[0])
+    row = dict(
+        file=name,
+        setting=settings_key(e),
+        time=e.get('SubSecDateTimeOriginal'),
+        n_af=int(e.get('ValidAFPoints') or 0),
+        fd_lo=e.get('FocusDistanceLower'),
+        fd_hi=e.get('FocusDistanceUpper'),
+        fl=e.get('FocalLength'),
+        fnum=e.get('FNumber'),
+        img_w=full.shape[1],
+        img_h=full.shape[0],
+    )
     row.update({k: e.get(k) for k in SETTING_TAGS})
     boxes = af_boxes(e)
     row['af_boxes'] = ';'.join('%d,%d,%d,%d' % tuple(map(round, b)) for b in boxes)
@@ -367,7 +458,7 @@ def analyse_image(full, e, name):
     bh = cands[0]['band'] if cands else 0.10
     q = apply(Hm, [(0.1, 1 - bh + 0.003), (0.9, 1 - bh + 0.003), (0.1, 0.997), (0.9, 0.997)])
     band = (max(q[0, 0], q[2, 0]), max(q[0, 1], q[1, 1]), min(q[1, 0], q[3, 0]), min(q[2, 1], q[3, 1]))
-    row['sharp_screen'] = sharp(lum, band)    # barcode edges = focus on the screen plane
+    row['sharp_screen'] = sharp(lum, band)  # barcode edges = focus on the screen plane
     row['_H'] = Hm.tolist()
     row['_aspect'] = aspect
     row['_boxes'] = boxes
@@ -396,13 +487,28 @@ def finish(row, d):
     """Fill in ground truth and AF-vs-bird fields from a chosen decode."""
     Hm, aspect, boxes = np.array(row['_H']), row['_aspect'], row['_boxes']
     row['_d'] = d
-    row.update(status='ok', rep=d['rep'], scen=d['scen'], t_ms=d['t_ms'], eye_visible=d['eye'],
-               aspect=round(aspect, 3), code_fmt=d['fmt'], occl=round(d.get('occ', 0), 2), bird2=d.get('vis2', 0),
-               mirror=d.get('mirror', 0))
+    row.update(
+        status='ok',
+        rep=d['rep'],
+        scen=d['scen'],
+        t_ms=d['t_ms'],
+        eye_visible=d['eye'],
+        aspect=round(aspect, 3),
+        code_fmt=d['fmt'],
+        occl=round(d.get('occ', 0), 2),
+        bird2=d.get('vis2', 0),
+        mirror=d.get('mirror', 0),
+    )
     if d['fmt'] == 5:
-        row.update(scen=10 + d['scen'], face=d['face'], held_s=d['held'], hold_mode=d['hold_mode'],
-                   hover=d['hover'], turning=d['turning'])
-    bb2 = None                                      # second bird
+        row.update(
+            scen=10 + d['scen'],
+            face=d['face'],
+            held_s=d['held'],
+            hold_mode=d['hold_mode'],
+            hover=d['hover'],
+            turning=d['turning'],
+        )
+    bb2 = None  # second bird
     if d.get('vis2'):
         s2x, s2y = d['s2'] / aspect, d['s2']
         xa, xb = (BOX[0], BOX[1]) if d['face2'] > 0 else (-BOX[1], -BOX[0])
@@ -414,7 +520,7 @@ def finish(row, d):
         row['bird'] = 0
         return
     row['bird'] = 1
-    s_x, s_y = d['bs'] / aspect, d['bs']            # body height in canvas-normalised x / y
+    s_x, s_y = d['bs'] / aspect, d['bs']  # body height in canvas-normalised x / y
     m = face(d)
     xa, xb = sorted((m * BOX[0], m * BOX[1]))
     c0 = (d['bx'] + xa * s_x, d['by'] + BOX[2] * s_y)
@@ -423,15 +529,19 @@ def finish(row, d):
     eye = apply(Hm, [(d['bx'] + m * EYE[0] * s_x, d['by'] + EYE[1] * s_y)])[0]
     bb = apply(Hm, [c0, c1])
     s_px = np.hypot(*(apply(Hm, [(d['bx'], d['by'] + s_y)])[0] - apply(Hm, [(d['bx'], d['by'])])[0]))
-    row.update(eye_x=round(eye[0]), eye_y=round(eye[1]), bird_px=round(s_px),
-               bird_box='%d,%d,%d,%d' % (*map(round, bb[0]), *map(round, bb[1])))
+    row.update(
+        eye_x=round(eye[0]),
+        eye_y=round(eye[1]),
+        bird_px=round(s_px),
+        bird_box='%d,%d,%d,%d' % (*map(round, bb[0]), *map(round, bb[1])),
+    )
     if boxes:
         cs = np.array([((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) for b in boxes])
         inb = (cs[:, 0] >= bb[0][0]) & (cs[:, 0] <= bb[1][0]) & (cs[:, 1] >= bb[0][1]) & (cs[:, 1] <= bb[1][1])
         row['af_on_bird'] = float(inb.mean())
-        row['af_overlap'] = overlap(boxes[0], bb)          # share of the box on the bird
+        row['af_overlap'] = overlap(boxes[0], bb)  # share of the box on the bird
         near = min(np.hypot(*(c - eye)) for c in cs)
-        row['af_eye_dist'] = round(near / s_px, 2)          # in body heights
+        row['af_eye_dist'] = round(near / s_px, 2)  # in body heights
         b0 = boxes[0]
         row['af_box_rel'] = round(max(b0[2] - b0[0], b0[3] - b0[1]) / s_px, 2)
     depth(row, d, Hm, aspect, boxes)
@@ -461,7 +571,7 @@ def depth(row, d, Hm, aspect, boxes):
     fl, n = float(row['fl']), float(row.get('fnum') or 0)
     row.update(focus_u=round(u, 3), z_focus_mm=round(zf), focus_err_mm=round(zf - zh, 1))
     if n:
-        dof = 2 * n * COC_MM * zh ** 2 / fl ** 2
+        dof = 2 * n * COC_MM * zh**2 / fl**2
         row['dof_mm'] = round(dof, 1)
         row['focus_err_dof'] = round((zf - zh) / (dof / 2), 2)
 
@@ -474,6 +584,7 @@ def overlap(b, bb):
 
 def when(r):
     from datetime import datetime
+
     return datetime.strptime(r['time'][:22], '%Y:%m:%d %H:%M:%S.%f').timestamp() if r.get('time') else 0
 
 
@@ -484,12 +595,13 @@ def resolve(rows):
     bursts, cur = [], []
     for r in rows:
         if cur and when(r) - when(cur[-1]) > 0.2:
-            bursts.append(cur); cur = []
+            bursts.append(cur)
+            cur = []
         cur.append(r)
     if cur:
         bursts.append(cur)
     for b in bursts:
-        for _ in range(3):                           # propagate outwards from resolved frames
+        for _ in range(3):  # propagate outwards from resolved frames
             done = [r for r in b if r['status'] == 'ok']
             if not done:
                 break
@@ -498,8 +610,11 @@ def resolve(rows):
                     continue
                 ref = min(done, key=lambda d: abs(when(d) - when(r)))
                 pred = ref['t_ms'] + 1000 * (when(r) - when(ref))
-                ok = [c for c in r['_cands'] if c['rep'] == ref['rep'] and c['scen'] == ref['scen']
-                      and abs(c['t_ms'] - pred) <= 16]
+                ok = [
+                    c
+                    for c in r['_cands']
+                    if c['rep'] == ref['rep'] and c['scen'] == ref['scen'] and abs(c['t_ms'] - pred) <= 16
+                ]
                 if ok:
                     finish(r, min(ok, key=lambda c: abs(c['t_ms'] - pred)))
     for r in rows:
@@ -529,6 +644,7 @@ def refine(rows, tol=0.01):
     crouch). A frame caught mid-refresh can mix position bits of two refreshes,
     so positions that stray from the fitted path are replaced by the fit."""
     from collections import defaultdict
+
     by = defaultdict(list)
     for r in rows:
         if r.get('status') == 'ok' and r.get('bird') and r['t_ms'] > 90:
@@ -537,7 +653,7 @@ def refine(rows, tol=0.01):
         if len(seq) < 4:
             continue
         if seq[0]['_d']['fmt'] == 5 and seq[0]['scen'] != 16:
-            continue                                 # free flight: refine_free
+            continue  # free flight: refine_free
         t = np.array([r['t_ms'] for r in seq], float)
         fits = {k: np.polyfit(t, [r['_d'][k] for r in seq], 2) for k in ('bx', 'by', 'bs')}
         # on-screen speed setting: distance flown vs. the page's path at speed k
@@ -557,7 +673,8 @@ def refine(rows, tol=0.01):
             for k, f in fits.items():
                 v = np.polyval(f, r['t_ms'])
                 if abs(d[k] - v) > tol * (3 if k == 'bs' else 1):
-                    d[k] = float(v); fixed = True
+                    d[k] = float(v)
+                    fixed = True
             if fixed:
                 finish(r, d)
                 r['pos_fitted'] = 1
@@ -599,6 +716,7 @@ def refine_free(rows):
     = how long ago the head was at the focused distance (the smallest lag that
     fits, since the distance goes back and forth)."""
     from collections import defaultdict
+
     by = defaultdict(list)
     for r in rows:
         if r.get('status') == 'ok' and r.get('bird') and r.get('code_fmt') == 5 and r.get('scen') != 16:
@@ -610,8 +728,10 @@ def refine_free(rows):
         t = np.array([r['t_ms'] for r in seq], float)
         P = {k: np.array([r['_d'][k] for r in seq], float) for k in ('bx', 'by', 'bs')}
         F = np.array([face(r['_d']) for r in seq], float)
-        at = lambda tt: [np.interp(tt, t, P[k]) for k in ('bx', 'by', 'bs')] + \
-            [F[np.clip(np.searchsorted(t, tt, side='right') - 1, 0, len(t) - 1)]]
+        at = lambda tt: (
+            [np.interp(tt, t, P[k]) for k in ('bx', 'by', 'bs')]
+            + [F[np.clip(np.searchsorted(t, tt, side='right') - 1, 0, len(t) - 1)]]
+        )
         for r in seq:
             if r['t_ms'] <= 90:
                 continue
@@ -636,7 +756,7 @@ def refine_free(rows):
                 dz = np.abs(z - r['z_focus_mm'])
                 ok = dz < max(0.5 * r.get('dof_mm', 0), 5)
                 if ok.any():
-                    k = int(np.argmax(ok))           # smallest lag that fits
+                    k = int(np.argmax(ok))  # smallest lag that fits
                     if 0 < k < len(taus) - 1:
                         r['focus_lag_ms'] = float(taus[k])
 
@@ -648,13 +768,14 @@ def mark_frozen(rows):
     the box where it last had it (this looks like ever-growing lag). A box that
     is merely a frame late (the first stills of the flight) doesn't count."""
     from collections import defaultdict
+
     by = defaultdict(list)
     for r in rows:
         if r.get('status') == 'ok' and r.get('takeoff'):
             by[r['takeoff']].append(r)
     for seq in by.values():
         seq.sort(key=lambda r: r['t_ms'])
-        run, anchor = [], None                  # stills sharing the current box; bird position when it last moved
+        run, anchor = [], None  # stills sharing the current box; bird position when it last moved
         for r in seq + [None]:
             same = r is not None and run and len(r['_boxes']) == 1 and r['_boxes'] == run[-1]['_boxes']
             if same:
@@ -662,8 +783,11 @@ def mark_frozen(rows):
                 continue
             if len(run) >= 3 and anchor is not None:
                 for q in run[1:]:
-                    if q['t_ms'] > 90 and q.get('bird') and \
-                            np.hypot(q['_d']['bx'] - anchor['bx'], q['_d']['by'] - anchor['by']) > 0.5 * q['_d']['bs']:
+                    if (
+                        q['t_ms'] > 90
+                        and q.get('bird')
+                        and np.hypot(q['_d']['bx'] - anchor['bx'], q['_d']['by'] - anchor['by']) > 0.5 * q['_d']['bs']
+                    ):
                         q['af_frozen'] = 1
                         q.pop('af_lag_ms', None)
             if r is None:
@@ -708,12 +832,16 @@ def summary(rows):
     out = []
     ok = [r for r in rows if r.get('status') == 'ok']
     out.append(f'{len(rows)} stills, {len(ok)} decoded, {len(rows) - len(ok)} without screen code')
-    out.append('cells: % of stills with the AF box on the bird (>= 25% of the box on it) / % of those with a '
-               'head/eye-sized box / % with the box on the second bird')
+    out.append(
+        'cells: % of stills with the AF box on the bird (>= 25% of the box on it) / % of those with a '
+        'head/eye-sized box / % with the box on the second bird'
+    )
     out.append('only stills with the whole bird on screen count')
-    out.append('held: takeoffs where the box never left the bird. First departure: -> frozen = box stopped moving where '
-               'the camera lost the bird; -> trailing = box still following the flight path but too far behind to '
-               'overlap it; -> other = second bird; -> off = elsewhere')
+    out.append(
+        'held: takeoffs where the box never left the bird. First departure: -> frozen = box stopped moving where '
+        'the camera lost the bird; -> trailing = box still following the flight path but too far behind to '
+        'overlap it; -> other = second bird; -> off = elsewhere'
+    )
     out.append('lag: median ms by which the box trails the head along the flight path')
     for st in sorted({r['setting'] for r in ok}):
         rs = [r for r in ok if r['setting'] == st]
@@ -726,7 +854,9 @@ def summary(rows):
                 b = [r for r in rsc if lo <= r['t_ms'] < hi and r.get('bird_in')]
                 ob = [r for r in b if on_bird(r)]
                 f = lambda v: pct(np.mean(v) if len(v) else None)
-                cells.append(f"{f([on_bird(r) for r in b])}/{f([on_eye(r) for r in ob])}/{f([on_other(r) for r in b])}".rjust(14))
+                cells.append(
+                    f"{f([on_bird(r) for r in b])}/{f([on_eye(r) for r in ob])}/{f([on_other(r) for r in b])}".rjust(14)
+                )
             res = []
             for tk in sorted({r['takeoff'] for r in rsc}):
                 seq = sorted((r for r in rsc if r['takeoff'] == tk), key=lambda r: r['t_ms'])
@@ -734,21 +864,26 @@ def summary(rows):
                 res.append(None if lost is None else (lost['t_ms'], outcome(lost)))
             ntk = len(res)
             sp = [r['speed'] for r in rsc if r.get('speed')]
-            out.append(f"{SCEN.get(sc, sc):>18} {ntk:3d} " + ' '.join(cells) +
-                       (f"   speed {np.median(sp):.2f}" if sp else ''))
+            out.append(
+                f"{SCEN.get(sc, sc):>18} {ntk:3d} " + ' '.join(cells) + (f"   speed {np.median(sp):.2f}" if sp else '')
+            )
             held = sum(x is None for x in res)
             parts = [f'held {held}/{ntk}']
             for kind in ('frozen', 'trailing', 'other', 'off'):
                 ts = sorted(x[0] for x in res if x and x[1] == kind)
                 if ts:
                     parts.append(f'-> {kind} {len(ts)} (median {ts[len(ts) // 2]} ms)')
-            lags = [r['af_lag_ms'] for r in rsc if r.get('af_lag_ms') is not None and r['t_ms'] >= 100 and r.get('bird_in')]
+            lags = [
+                r['af_lag_ms'] for r in rsc if r.get('af_lag_ms') is not None and r['t_ms'] >= 100 and r.get('bird_in')
+            ]
             if lags:
                 parts.append(f'lag {np.median(lags):.0f} ms')
             occ = [r for r in rsc if r.get('occl', 0) >= 0.4 and r.get('bird_in')]
             if occ:
-                parts.append(f'behind twigs {len(occ)} stills: bird {np.mean([on_bird(r) for r in occ]):.0%} '
-                             f'other {np.mean([on_other(r) for r in occ]):.0%}')
+                parts.append(
+                    f'behind twigs {len(occ)} stills: bird {np.mean([on_bird(r) for r in occ]):.0%} '
+                    f'other {np.mean([on_other(r) for r in occ]):.0%}'
+                )
             out.append(' ' * 23 + ';  '.join(parts))
         fz = [r for r in rs if r.get('focus_err_dof') is not None and r.get('bird_in')]
         if fz:
@@ -757,32 +892,47 @@ def summary(rows):
             for lo, hi in BINS:
                 b = [r['focus_err_dof'] for r in fz if lo <= r['t_ms'] < hi]
                 cells.append((f"{np.mean(np.abs(b) <= 1):4.0%} {np.median(b):+5.1f}" if b else '-').rjust(14))
-            out.append(f"  focus (screen turned {np.median(turns):+.0f} deg, depth of field "
-                       f"{np.median([r['dof_mm'] for r in fz]):.0f} mm): % in focus / median error in DOF units "
-                       f"(+ = focused behind the bird)")
+            out.append(
+                f"  focus (screen turned {np.median(turns):+.0f} deg, depth of field "
+                f"{np.median([r['dof_mm'] for r in fz]):.0f} mm): % in focus / median error in DOF units "
+                f"(+ = focused behind the bird)"
+            )
             out.append(' ' * 23 + ' '.join(cells))
             fl = [r['focus_lag_ms'] for r in fz if r.get('focus_lag_ms') is not None and r['t_ms'] >= 100]
             nof = sum(r.get('focus_state') != 'ok' for r in rs if r.get('screen_turn') is not None)
-            out.append(' ' * 23 + (f'focus lag {np.median(fl):.0f} ms (100 ms on)  ' if fl else '') +
-                       f'no focus point on the strip in {nof} stills')
+            out.append(
+                ' ' * 23
+                + (f'focus lag {np.median(fl):.0f} ms (100 ms on)  ' if fl else '')
+                + f'no focus point on the strip in {nof} stills'
+            )
         base = np.nanmedian([r['sharp_screen'] for r in rs if r['t_ms'] < 0] or [np.nan])
         after = np.nanmedian([r['sharp_screen'] for r in rs if r['t_ms'] >= 0] or [np.nan])
         fda = sorted({r['fd_lo'] for r in rs if r.get('fd_lo') is not None})
-        out.append(f'  screen sharpness after/before takeoff: {after / base:.2f}   focus distances seen (lower) {fda[:8]}')
+        out.append(
+            f'  screen sharpness after/before takeoff: {after / base:.2f}   focus distances seen (lower) {fda[:8]}'
+        )
     return '\n'.join(out)
 
 
 def plot(rows, path):
     import matplotlib
+
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
+
     ok = [r for r in rows if r.get('status') == 'ok' and r.get('bird')]
     sets = sorted({r['setting'] for r in ok})
     if not sets:
         return
     heights = [len({r['takeoff'] for r in ok if r['setting'] == st}) for st in sets]
-    fig, axs = plt.subplots(len(sets), 1, figsize=(11, 1.2 + 0.25 * sum(heights) + 0.6 * len(sets)),
-                            sharex=True, squeeze=False, gridspec_kw=dict(height_ratios=[max(h, 2) for h in heights]))
+    fig, axs = plt.subplots(
+        len(sets),
+        1,
+        figsize=(11, 1.2 + 0.25 * sum(heights) + 0.6 * len(sets)),
+        sharex=True,
+        squeeze=False,
+        gridspec_kw=dict(height_ratios=[max(h, 2) for h in heights]),
+    )
     for ax, st in zip(axs[:, 0], sets):
         rs = [r for r in ok if r['setting'] == st]
         tks = sorted({r['takeoff'] for r in rs}, key=lambda t: (next(r['scen'] for r in rs if r['takeoff'] == t), t))
@@ -791,8 +941,17 @@ def plot(rows, path):
             seq = [r for r in rs if r['takeoff'] == tk]
             labels.append(SCEN.get(seq[0]['scen'], '?'))
             for r in seq:
-                c = 'tab:green' if on_eye(r) else 'tab:blue' if on_bird(r) else 'tab:purple' if on_other(r) else \
-                    'tab:orange' if r['af_mode'] == 'multi' else 'tab:red'
+                c = (
+                    'tab:green'
+                    if on_eye(r)
+                    else 'tab:blue'
+                    if on_bird(r)
+                    else 'tab:purple'
+                    if on_other(r)
+                    else 'tab:orange'
+                    if r['af_mode'] == 'multi'
+                    else 'tab:red'
+                )
                 if r.get('occl', 0) >= 0.4:
                     ax.plot(r['t_ms'], i, 'x', color='k', ms=9, mew=1)
                 ax.plot(r['t_ms'], i, 's' if r.get('eye_visible') else 'o', color=c, ms=5)
@@ -800,8 +959,10 @@ def plot(rows, path):
         ax.set_yticks(range(len(tks)), labels, fontsize=7)
         ax.set_title(st, fontsize=8, loc='left')
         ax.invert_yaxis()
-    axs[-1, 0].set_xlabel('ms since takeoff   green: head/eye box on bird, blue: body box on bird, purple: on the second bird, '
-                          'orange: multi-point, red: single box elsewhere;  circle = eye hidden, x = behind twigs')
+    axs[-1, 0].set_xlabel(
+        'ms since takeoff   green: head/eye box on bird, blue: body box on bird, purple: on the second bird, '
+        'orange: multi-point, red: single box elsewhere;  circle = eye hidden, x = behind twigs'
+    )
     fig.tight_layout()
     fig.savefig(path, dpi=110)
 
@@ -838,7 +999,7 @@ def main():
                 cache[sig(p)] = r
         json.dump(cache, open(cache_path, 'w'))
     rows = [json.loads(json.dumps(cache[sig(p)])) for p in paths]
-    for r in rows:                     # geometry is cheap: always recompute from the cached decode
+    for r in rows:  # geometry is cheap: always recompute from the cached decode
         if r.get('_d'):
             finish(r, r['_d'])
     resolve(rows)

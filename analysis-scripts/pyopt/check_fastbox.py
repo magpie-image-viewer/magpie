@@ -8,17 +8,21 @@ For each manifest frame with a single AF box: the crop decoded as frame.analyse 
 and, with --detail, tile_values, outline_points (all arrays) and noise_sigma one by one.
 Prints the number of frames with identical values and the largest differences per key.
 """
+
 import argparse, os, sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np, pandas as pd
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 sys.path.insert(0, ROOT)
-from core import af_bird                                   # noqa: E402
-from field import fastbox, focus_abs as fa, sharp, tjdec   # noqa: E402
+from core import af_bird  # noqa: E402
+from field import fastbox, focus_abs as fa, sharp, tjdec  # noqa: E402
+
 try:
-    from field import fastsharp                            # noqa: E402
+    from field import fastsharp  # noqa: E402
 except ImportError:
     fastsharp = None
+
 
 def crop_of(p, ab):
     _, jpg = af_bird.read_cr3(p)
@@ -49,8 +53,9 @@ def one(args):
             out['tv_same'] = fa.tile_values(y, b) == fastbox.tile_values(y, b)
             sn = fa.noise_sigma(y)
             P, Q = fa.outline_points(y, b, sn), fastbox.outline_points(y, b, sn)
-            out['ob_same'] = (P is None and Q is None) or (P is not None and Q is not None and
-                                                           all(np.array_equal(P[k], Q[k]) for k in P))
+            out['ob_same'] = (P is None and Q is None) or (
+                P is not None and Q is not None and all(np.array_equal(P[k], Q[k]) for k in P)
+            )
             h1, h2 = fa.hf_snr(y[y0:y1, x0:x1], sn), fastbox.hf_snr(y[y0:y1, x0:x1], sn)
             out['hf_same'] = h1 == h2 or (np.isnan(h1) and np.isnan(h2))
     return out
@@ -58,8 +63,11 @@ def one(args):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('manifest'); ap.add_argument('--n', type=int, default=0); ap.add_argument('-j', type=int, default=4)
-    ap.add_argument('--detail', action='store_true'); ap.add_argument('--out', default='')
+    ap.add_argument('manifest')
+    ap.add_argument('--n', type=int, default=0)
+    ap.add_argument('-j', type=int, default=4)
+    ap.add_argument('--detail', action='store_true')
+    ap.add_argument('--out', default='')
     a = ap.parse_args()
     print('fastbox:', fastbox.available, fastbox.reason)
     d = pd.read_csv(a.manifest)
@@ -75,15 +83,17 @@ def main():
     for c in [c[4:] for c in df.columns if c.startswith('ref_')]:
         r, g = df['ref_' + c], df['got_' + c]
         if r.dtype == object or g.dtype == object:
-            same = (r.astype(str) == g.astype(str))
+            same = r.astype(str) == g.astype(str)
             print(f'  {c:14s} identical {same.sum()}/{len(df)}')
             continue
         r, g = r.astype(float), g.astype(float)
         both_nan = r.isna() & g.isna()
         same = (r == g) | both_nan
         rel = ((r - g).abs() / r.abs().clip(lower=1e-12)).where(~both_nan, 0)
-        print(f'  {c:14s} identical {same.sum()}/{len(df)}  max rel diff {rel.max():.3g}  '
-              f'nan mismatch {(r.isna() != g.isna()).sum()}')
+        print(
+            f'  {c:14s} identical {same.sum()}/{len(df)}  max rel diff {rel.max():.3g}  '
+            f'nan mismatch {(r.isna() != g.isna()).sum()}'
+        )
     for c in ('tv_same', 'ob_same', 'hf_same'):
         if c in df:
             print(f'  {c}: {int(df[c].sum())}/{df[c].notna().sum()}')

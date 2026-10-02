@@ -17,7 +17,9 @@ from the rung's ISO equivalent); per rung the pass agreement with the clean rung
 change. Per feature: median shift against the clean crop and the spread of the shift, both in units
 of the feature's between-frame standard deviation on the clean rung.
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, os, sys
@@ -25,7 +27,7 @@ import numpy as np, pandas as pd
 
 SL = os.environ.get('SHARPLIB_TOOLS') or os.path.join(PATHS.SHARPLIB, 'tools')
 sys.path.insert(0, SL)
-import evaluate as ev                                    # noqa: E402
+import evaluate as ev  # noqa: E402
 
 W = f'{PATHS.DATA}/sharplib_work'
 BINS = ((0, 1600), (1600, 6400), (6400, 12800), (12800, 1e9))
@@ -90,18 +92,28 @@ def main():
     groups = r.grp.to_numpy()
     hi = iso >= 6400
     print(f'{len(r)} rated frames (user ratings), {len(np.unique(groups))} bursts')
-    print('per bin: n / share sharp (= accuracy of calling everything a fail):  ' + '  '.join(
-        f'[{lo},{hi_ if hi_ < 1e8 else "inf"}) {k.sum()} / {y[k].mean():.3f}' for (lo, hi_), k in zip(BINS, bins_of(iso))))
+    print(
+        'per bin: n / share sharp (= accuracy of calling everything a fail):  '
+        + '  '.join(
+            f'[{lo},{hi_ if hi_ < 1e8 else "inf"}) {k.sum()} / {y[k].mean():.3f}'
+            for (lo, hi_), k in zip(BINS, bins_of(iso))
+        )
+    )
     hdr = ' '.join(f'{f"[{lo},{int(b) if b < 1e8 else "inf"})":>17s}' for lo, b in BINS)
-    print(f'\n{"model":34s} {"LOBO acc [CI]":22s} {"kf20":5s} {"AUC":5s}  per-bin acc / AUC / bal.acc: {hdr}   ISO>=6400 acc [CI]')
+    print(
+        f'\n{"model":34s} {"LOBO acc [CI]":22s} {"kf20":5s} {"AUC":5s}  per-bin acc / AUC / bal.acc: {hdr}   ISO>=6400 acc [CI]'
+    )
     for name, col in (('ref: fa2 band (fixed coef.)', 'fa_band_box'), ('ref: fa4 band (fixed coef.)', 'fa4_band')):
         pred = r[col].isin(ev.PASS).to_numpy(int)
         pp = pred.astype(float)
         acc, auc, ba = per_bin(pred, pp, y, iso)
         ci = ev.boot_ci(ev.acc_of(pred, y), groups, 1000)
         cih = ev.boot_ci(ev.acc_of(pred[hi], y[hi]), groups[hi], 1000)
-        print(f'{name:34s} {ev.fmt_ci((pred == y).mean(), ci):22s} {"":5s} {"":5s}  ' + ' '.join(
-            f'{u:5.3f}/  -  /{w:5.3f}' for u, w in zip(acc, ba)) + f'   {ev.fmt_ci((pred[hi] == y[hi]).mean(), cih)}')
+        print(
+            f'{name:34s} {ev.fmt_ci((pred == y).mean(), ci):22s} {"":5s} {"":5s}  '
+            + ' '.join(f'{u:5.3f}/  -  /{w:5.3f}' for u, w in zip(acc, ba))
+            + f'   {ev.fmt_ci((pred[hi] == y[hi]).mean(), cih)}'
+        )
     fitted = {}
     for name, cols in SPECS:
         sp = ev.Spec(name, cols)
@@ -115,9 +127,11 @@ def main():
         cih = ev.boot_ci(ev.acc_of(pred[hi], y[hi]), groups[hi], 1000)
         fin = np.isfinite(p)
         acc, auc, ba = per_bin(pred, p, y, iso)
-        print(f'{name:34s} {ev.fmt_ci((pred == y).mean(), ci):22s} {np.mean(kf):.3f} {ev.auc(p[fin], y[fin]):.3f}  '
-              + ' '.join(f'{u:5.3f}/{v:5.3f}/{w:5.3f}' for u, v, w in zip(acc, auc, ba))
-              + f'   {ev.fmt_ci((pred[hi] == y[hi]).mean(), cih)}')
+        print(
+            f'{name:34s} {ev.fmt_ci((pred == y).mean(), ci):22s} {np.mean(kf):.3f} {ev.auc(p[fin], y[fin]):.3f}  '
+            + ' '.join(f'{u:5.3f}/{v:5.3f}/{w:5.3f}' for u, v, w in zip(acc, auc, ba))
+            + f'   {ev.fmt_ci((pred[hi] == y[hi]).mean(), cih)}'
+        )
         # full fit for the ladder (rows with every column finite)
         X = r[cols].to_numpy(float)
         ok = np.isfinite(X).all(1)
@@ -126,13 +140,19 @@ def main():
 
     # ---- ladder invariance
     L = pd.read_csv(a.ladder_feat)
-    L = L.rename(columns={c: 'p_' + c for c in L.columns if c in FEATS or c.startswith(('fa_', 't75_', 'hf_', 'ob', 'n_', 'tiles'))})
+    L = L.rename(
+        columns={
+            c: 'p_' + c for c in L.columns if c in FEATS or c.startswith(('fa_', 't75_', 'hf_', 'ob', 'n_', 'tiles'))
+        }
+    )
     L['iso_l2'] = np.log2(L.iso_equiv / 1600.0)
     rungs = ['clean', '3200', '6400', '12800', '25600']
     L['rung'] = L.rung.astype(str)
     P = L.pivot(index='idx', columns='rung')
     print(f'\nISO ladder: {L.idx.nunique()} low-ISO crops x {len(rungs)} rungs (synthetic Canon-like grain)')
-    print('feature shift against the clean crop, in SDs of the feature across clean crops: median shift / spread (IQR/1.35)')
+    print(
+        'feature shift against the clean crop, in SDs of the feature across clean crops: median shift / spread (IQR/1.35)'
+    )
     print(f'{"feature":12s} ' + ' '.join(f'{x:>15s}' for x in rungs[1:]))
     for c in FEATS:
         cc = 'p_' + c

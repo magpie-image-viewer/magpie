@@ -18,7 +18,9 @@ Cache (external SSD, never in a raw folder): CACHE/crops/<id>.npy = uint8 grey o
 decode region (field/sharp.region: box + ring margin), CACHE/set.pkl = metadata with the box in
 crop pixels (cbox).
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, hashlib, os, sys
@@ -28,10 +30,10 @@ import pandas as pd
 
 REPO = PATHS.REPO
 sys.path.insert(0, REPO)
-sys.path.insert(0, REPO + '/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
-from core import af_bird                                   # noqa: E402
-from field import sharp, tjdec                   # noqa: E402
-import validate_screen as vs                     # noqa: E402
+sys.path.insert(0, REPO + '/analysis-scripts/fieldlib')  # research modules (sharp2, validate_screen)
+from core import af_bird  # noqa: E402
+from field import sharp, tjdec  # noqa: E402
+import validate_screen as vs  # noqa: E402
 
 SSD = PATHS.DATA
 CACHE = os.path.join(SSD, '_sharp2_cache')
@@ -65,7 +67,9 @@ def main():
     ap.add_argument('-j', type=int, default=max(1, os.cpu_count() - 2))
     a = ap.parse_args()
     d = vs.load(VALDIR, BATCHES)
-    s = d[(d.gt_status == 'ok') & (d.gt_focus_state == 'ok') & (d.af_mode == 'single') & (d.gt_af_overlap >= 0.25)].copy()
+    s = d[
+        (d.gt_status == 'ok') & (d.gt_focus_state == 'ok') & (d.af_mode == 'single') & (d.gt_af_overlap >= 0.25)
+    ].copy()
     s['aerr'] = s.err_box_dof.abs()
     s['bin'] = pd.cut(s.aerr, BINS, labels=False, include_lowest=True)
     s = s[s.bin.notna()]
@@ -77,12 +81,42 @@ def main():
     t['split'] = ['dev' if int(hashlib.md5(k.encode()).hexdigest(), 16) % 2 == 0 else 'test' for k in t.takeoff]
     t['group'] = np.where(t.batch == 'batch15', 'jpg15', 'cr3')
     t['id'] = np.arange(len(t))
-    keep = ['id', 'batch', 'file', 'takeoff', 'split', 'group', 'mbox', 'box_kind', 'box_w', 'box_h', 'iso', 'fnum',
-            'err_box_dof', 'aerr', 'bin', 'gt_focus_err_dof', 'gt_focus_err_mm', 'gt_z_box_mm', 'gt_z_focus_mm', 'gt_dof_mm',
-            'gt_t_ms', 'gt_scen', 'box_es25', 'box_es40', 'box_es60']
+    keep = [
+        'id',
+        'batch',
+        'file',
+        'takeoff',
+        'split',
+        'group',
+        'mbox',
+        'box_kind',
+        'box_w',
+        'box_h',
+        'iso',
+        'fnum',
+        'err_box_dof',
+        'aerr',
+        'bin',
+        'gt_focus_err_dof',
+        'gt_focus_err_mm',
+        'gt_z_box_mm',
+        'gt_z_focus_mm',
+        'gt_dof_mm',
+        'gt_t_ms',
+        'gt_scen',
+        'box_es25',
+        'box_es40',
+        'box_es60',
+    ]
     t = t[keep]
-    print(t.groupby(['group', 'split']).agg(stills=('id', 'size'), takeoffs=('takeoff', 'nunique'),
-                                            n_in=('aerr', lambda v: int((v <= 1).sum())), n_out=('aerr', lambda v: int((v > 2).sum()))))
+    print(
+        t.groupby(['group', 'split']).agg(
+            stills=('id', 'size'),
+            takeoffs=('takeoff', 'nunique'),
+            n_in=('aerr', lambda v: int((v <= 1).sum())),
+            n_out=('aerr', lambda v: int((v > 2).sum())),
+        )
+    )
     print(t.groupby('bin').size())
     os.makedirs(os.path.join(CACHE, 'crops'), exist_ok=True)
     with ProcessPoolExecutor(a.j) as ex:

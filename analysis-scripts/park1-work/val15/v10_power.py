@@ -2,13 +2,14 @@
 Scenarios: (1) the analyst's (rates centred on pooled per-type rates, clipped); (2) TS -2 fixed at the observed per-type
 rate and TS +2 lower by delta (a TS +2 penalty, no clipping at 1); (3) batch-7-shaped: TS +2 collapses in slow only;
 (4) constant odds ratio."""
+
 import numpy as np
 from vlib import exact_strat
 
 rng = np.random.default_rng(1510)
 N = [(20, 20), (18, 22)]
 P0 = [35 / 40, 18 / 40]
-OBS2 = [18 / 20, 9 / 18]          # observed TS -2 rates
+OBS2 = [18 / 20, 9 / 18]  # observed TS -2 rates
 
 
 def power(q1s, q2s, B=5000):

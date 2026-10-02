@@ -19,6 +19,7 @@ No numpy fallback: the library view needs libsharp anyway, and a numpy copy of t
 Threads: THREADS per call (at most 4) and at most CONCURRENT calls at once, so a busy viewer does not take every
 core. The output is bit-identical at every thread count.
 """
+
 import ctypes, io, os, threading, time
 
 import numpy as np
@@ -43,17 +44,31 @@ class Unavailable(Exception):
 
 class DnInfo(ctypes.Structure):
     """sharp_dn_info of include/sharp.h, SHARP_DENOISE_VERSION 1"""
+
     _fields_ = [
-        ('version', ctypes.c_int), ('width', ctypes.c_int), ('height', ctypes.c_int),
-        ('tiles_x', ctypes.c_int), ('tiles_y', ctypes.c_int), ('threads', ctypes.c_int),
-        ('kappa', _d), ('kappa_used', _d), ('ring_p', _d * 16), ('ring_c', _d * 16), ('ring_c12', _d * 16),
-        ('ring_w', _d * 16), ('a', _d), ('stats_ms', _d), ('filter_ms', _d), ('total_ms', _d), ('reserved', _d * 8),
+        ('version', ctypes.c_int),
+        ('width', ctypes.c_int),
+        ('height', ctypes.c_int),
+        ('tiles_x', ctypes.c_int),
+        ('tiles_y', ctypes.c_int),
+        ('threads', ctypes.c_int),
+        ('kappa', _d),
+        ('kappa_used', _d),
+        ('ring_p', _d * 16),
+        ('ring_c', _d * 16),
+        ('ring_c12', _d * 16),
+        ('ring_w', _d * 16),
+        ('a', _d),
+        ('stats_ms', _d),
+        ('filter_ms', _d),
+        ('total_ms', _d),
+        ('reserved', _d * 8),
     ]
 
 
 _lib = None
 _tried = False
-reason = ''              # why the panel is off ('' when it is on)
+reason = ''  # why the panel is off ('' when it is on)
 
 
 def _load():
@@ -63,8 +78,9 @@ def _load():
     _tried = True
     try:
         from field import cppbox
+
         lib = cppbox.load()
-    except Exception as e:          # noqa: BLE001 - any loader failure means: no panel
+    except Exception as e:  # noqa: BLE001 - any loader failure means: no panel
         lib, cppbox = None, None
         reason = f'libsharp load failed: {e}'
     if lib is None:
@@ -82,9 +98,22 @@ def _load():
         d4 = _d * 4
         lib.sharp_raw_denoise_grey.restype = ctypes.c_int
         lib.sharp_raw_denoise_grey.argtypes = [
-            ctypes.POINTER(ctypes.c_uint16), ctypes.c_int, ctypes.c_int, ctypes.c_ssize_t, ctypes.c_int,
-            d4, d4, d4, _d, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int,
-            ctypes.POINTER(ctypes.c_float), ctypes.c_ssize_t, ctypes.POINTER(DnInfo)]
+            ctypes.POINTER(ctypes.c_uint16),
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_ssize_t,
+            ctypes.c_int,
+            d4,
+            d4,
+            d4,
+            _d,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.c_int,
+            ctypes.POINTER(ctypes.c_float),
+            ctypes.c_ssize_t,
+            ctypes.POINTER(DnInfo),
+        ]
     except (OSError, AttributeError) as e:
         reason = f'libsharp: {e}'
         return None
@@ -120,26 +149,36 @@ def window(path, region):
     cx0, cy0 = max(ex0, cl), max(ey0, ct)
     cx1, cy1 = min(ex0 + Lx, cl + cw, W), min(ey0 + Ly, ct + chh, H)
     if inf['ob'] is None:
-        raise Unavailable('RAW decode: no optical-black strip (' + (inf['ob_note'] or 'the RAW reports no usable left margin') + ')')
+        raise Unavailable(
+            'RAW decode: no optical-black strip (' + (inf['ob_note'] or 'the RAW reports no usable left margin') + ')'
+        )
     o0, o1 = inf['ob']
     X0, X1 = min(cx0, o0), max(cx1, o1)
     try:
         m = rawcrop.sensor(path, X0, cy0, X1, cy1)
     except rawcrop.Unavailable as e:
         raise Unavailable(f'RAW decode: {e}')
-    blk = m[:, cx0 - X0:cx1 - X0]
+    blk = m[:, cx0 - X0 : cx1 - X0]
     pad = ((cy0 - ey0, ey0 + Ly - cy1), (cx0 - ex0, ex0 + Lx - cx1))
     if any(p for pp in pad for p in pp):
         blk = np.pad(blk, pad, mode='reflect')
     blk = np.ascontiguousarray(blk, np.uint16)
-    obv = rawfeat_cpp.ob_variances(m[:, o0 - X0:o1 - X0], ph, (o0, cy0))
+    obv = rawfeat_cpp.ob_variances(m[:, o0 - X0 : o1 - X0], ph, (o0, cy0))
     rr = [(r, c) for r in range(2) for c in range(2) if ph[(ey0 + r) % 2, (ex0 + c) % 2] == 0][0]
     wb = np.asarray(inf['wb'], np.float64)[:3]
     wb = wb / wb[1]
-    return dict(win=blk, cfa=(rr[0] << 1) | rr[1], black=tuple(float(v) for v in inf['black']),
-                gain=(float(wb[0]), 1.0, 1.0, float(wb[2])), ob=tuple(float(v) for v in obv), iso=float(inf['iso']),
-                sl=(slice(my, my + h), slice(mx, mx + w)), origin=(ex0, ey0), backend=inf['backend'],
-                decode_ms=1e3 * (time.perf_counter() - t0))
+    return dict(
+        win=blk,
+        cfa=(rr[0] << 1) | rr[1],
+        black=tuple(float(v) for v in inf['black']),
+        gain=(float(wb[0]), 1.0, 1.0, float(wb[2])),
+        ob=tuple(float(v) for v in obv),
+        iso=float(inf['iso']),
+        sl=(slice(my, my + h), slice(mx, mx + w)),
+        origin=(ex0, ey0),
+        backend=inf['backend'],
+        decode_ms=1e3 * (time.perf_counter() - t0),
+    )
 
 
 def grey(wd, threads=THREADS):
@@ -153,10 +192,23 @@ def grey(wd, threads=THREADS):
     info = DnInfo()
     d4 = _d * 4
     with _sem:
-        rc = lib.sharp_raw_denoise_grey(a.ctypes.data_as(ctypes.POINTER(ctypes.c_uint16)), w, h, w, wd['cfa'],
-                                        d4(*wd['black']), d4(*wd['gain']), d4(*wd['ob']), wd['iso'], None, None,
-                                        int(threads), out.ctypes.data_as(ctypes.POINTER(ctypes.c_float)), w,
-                                        ctypes.byref(info))
+        rc = lib.sharp_raw_denoise_grey(
+            a.ctypes.data_as(ctypes.POINTER(ctypes.c_uint16)),
+            w,
+            h,
+            w,
+            wd['cfa'],
+            d4(*wd['black']),
+            d4(*wd['gain']),
+            d4(*wd['ob']),
+            wd['iso'],
+            None,
+            None,
+            int(threads),
+            out.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+            w,
+            ctypes.byref(info),
+        )
     if rc == E_SMALL:
         raise Unavailable('the RAW window is too small for the denoiser')
     if rc != 0:
@@ -182,8 +234,14 @@ def panel(path, region, ref, threads=THREADS):
         raise Unavailable(str(e))
     g = np.clip(np.rint(np.interp(y, xp, fp)), 0, 255).astype(np.uint8)
     t3 = time.perf_counter()
-    return g, dict(decode=1e3 * (t1 - t0), denoise=1e3 * (t2 - t1), tone=1e3 * (t3 - t2), total=1e3 * (t3 - t0),
-                   threads=info.threads, kappa=info.kappa)
+    return g, dict(
+        decode=1e3 * (t1 - t0),
+        denoise=1e3 * (t2 - t1),
+        tone=1e3 * (t3 - t2),
+        total=1e3 * (t3 - t0),
+        threads=info.threads,
+        kappa=info.kappa,
+    )
 
 
 def render(res, path):

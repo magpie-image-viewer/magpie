@@ -12,10 +12,12 @@ usage: analyse_forced_box.py FOLDER --box cx,cy,w,h --cache-out cache.json [--ti
   --box  centre and size as fractions of the image width and height (the same box for every frame)
 Set MAGPIE_ORF_CACHE to a scratch folder and MAGPIE_SHARPLIB to the sharplib build.
 """
+
 import argparse, json, os, sys
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-from field import boxbackend, orf   # noqa: E402
-import af_field                      # noqa: E402
+from field import boxbackend, orf  # noqa: E402
+import af_field  # noqa: E402
 
 
 def main():
@@ -35,8 +37,9 @@ def main():
             e['AFImageWidth'], e['AFImageHeight'] = W, H
             e['ValidAFPoints'] = e['NumAFPoints'] = 1
             e['AFAreaWidths'], e['AFAreaHeights'] = str(round(bw * W)), str(round(bh * H))
-            e['AFAreaXPositions'], e['AFAreaYPositions'] = str(round((cx - .5) * W)), str(round((.5 - cy) * H))
+            e['AFAreaXPositions'], e['AFAreaYPositions'] = str(round((cx - 0.5) * W)), str(round((0.5 - cy) * H))
         return e
+
     orf.read = read
     paths = af_field.find([a.folder])
     tiles = a.tiles or os.path.join(os.path.dirname(os.path.abspath(a.cache_out)), 'tiles')

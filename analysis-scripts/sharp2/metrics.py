@@ -18,7 +18,9 @@ Per (variant, noise level):
 Mixed-ISO AUC ('mix'): each still is assigned one level at random (fixed seed), in vs out pooled:
 the absolute-scale test (a noisy soft still must not outrank a clean sharp one).
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, re, sys
@@ -37,7 +39,7 @@ def auc(pos, neg):
     if not len(pos) or not len(neg):
         return np.nan
     r = pd.Series(np.r_[pos, neg]).rank().values
-    return (r[:len(pos)].sum() - len(pos) * (len(pos) + 1) / 2) / (len(pos) * len(neg))
+    return (r[: len(pos)].sum() - len(pos) * (len(pos) + 1) / 2) / (len(pos) * len(neg))
 
 
 def variants(r):
@@ -72,14 +74,19 @@ def boot_ids(ids, B, seed=0):
 
 def metr(d, col, B=400, seed=0):
     """d: one level; returns dict of metrics with bootstrap CIs"""
-    s = -d[col].fillna(np.inf).values           # NaN = least sharp
+    s = -d[col].fillna(np.inf).values  # NaN = least sharp
     fin = np.isfinite(d[col].values)
-    pos = (d.aerr <= 1).values; neg = (d.aerr > 2).values
+    pos = (d.aerr <= 1).values
+    neg = (d.aerr > 2).values
     tk = d.takeoff.values
-    res = dict(auc=auc(s[pos], s[neg]), auc_fin=auc(s[pos & fin], s[neg & fin]),
-               nan_in=float((~fin[pos]).mean()), nan_out=float((~fin[neg]).mean()),
-               w_in=float(np.nanmedian(d[col].values[pos])) if (pos & fin).any() else np.nan,
-               w_out=float(np.nanmedian(d[col].values[neg])) if (neg & fin).any() else np.nan)
+    res = dict(
+        auc=auc(s[pos], s[neg]),
+        auc_fin=auc(s[pos & fin], s[neg & fin]),
+        nan_in=float((~fin[pos]).mean()),
+        nan_out=float((~fin[neg]).mean()),
+        w_in=float(np.nanmedian(d[col].values[pos])) if (pos & fin).any() else np.nan,
+        w_out=float(np.nanmedian(d[col].values[neg])) if (neg & fin).any() else np.nan,
+    )
     if B:
         ids = np.unique(tk)
         idx = {k: np.flatnonzero(tk == k) for k in ids}
@@ -102,14 +109,16 @@ def metr(d, col, B=400, seed=0):
 def shift_ci(d0, d1, col, B=400, seed=0, out=False):
     """ratio of median widths level1/level0 - 1 over the in-focus stills (out=True: the > 2 DOF stills),
     cluster bootstrap over takeoffs (paired stills)"""
-    a = d0.set_index('id'); b = d1.set_index('id')
+    a = d0.set_index('id')
+    b = d1.set_index('id')
     ids = a.index.intersection(b.index)
     a, b = a.loc[ids], b.loc[ids]
     pos = (a.aerr > 2).values if out else (a.aerr <= 1).values
     wa, wb, tk = a[col].values, b[col].values, a.takeoff.values
     f = lambda m: np.nanmedian(wb[m]) / np.nanmedian(wa[m]) - 1
     est = f(pos)
-    u = np.unique(tk[pos]); idx = {k: np.flatnonzero((tk == k) & pos) for k in u}
+    u = np.unique(tk[pos])
+    idx = {k: np.flatnonzero((tk == k) & pos) for k in u}
     bs = []
     for smp in boot_ids(u, B, seed):
         ii = np.concatenate([idx[k] for k in smp])
@@ -144,9 +153,13 @@ def main():
         d = d[d.group == a.group]
     if a.split:
         d = d[d.split == a.split]
-    cols = [c for c in d.columns if (c.startswith('old_es') or re.search(r':(w|w25|wamp)$', c)) and re.search(a.cands, c)]
-    print(f'{d.id.nunique()} stills, {d.takeoff.nunique()} takeoffs, in {int((d[d.level == 0].aerr <= 1).sum())}, '
-          f'out {int((d[d.level == 0].aerr > 2).sum())}; group {a.group}')
+    cols = [
+        c for c in d.columns if (c.startswith('old_es') or re.search(r':(w|w25|wamp)$', c)) and re.search(a.cands, c)
+    ]
+    print(
+        f'{d.id.nunique()} stills, {d.takeoff.nunique()} takeoffs, in {int((d[d.level == 0].aerr <= 1).sum())}, '
+        f'out {int((d[d.level == 0].aerr > 2).sum())}; group {a.group}'
+    )
     rows = []
     have = sorted(d.level.unique())
     for c in cols:
@@ -176,12 +189,15 @@ def main():
             row.update(mixc=mm['auc'], mixc_lo=mm.get('auc_lo'), mixc_hi=mm.get('auc_hi'))
         rows.append(row)
         g = lambda k, f='.3f': format(row.get(k, np.nan), f)
-        print(f"{c:30s} AUC0 {g('auc@0')} [{g('auc_lo@0')},{g('auc_hi@0')}] AUC12800 {g('auc@12800')} AUClc12800 {g('auc@112800')} "
-              f"mix {g('mix')} [{g('mix_lo')},{g('mix_hi')}] mixc {g('mixc')} | w_in0 {g('w_in@0', '.2f')} w_out0 {g('w_out@0', '.2f')} "
-              f"shift_in 12800 {g('shift@12800', '+.3f')} [{g('shift_lo@12800', '+.3f')},{g('shift_hi@12800', '+.3f')}] "
-              f"shift_out 12800 {g('shiftout@12800', '+.3f')} [{g('shiftout_lo@12800', '+.3f')},{g('shiftout_hi@12800', '+.3f')}] "
-              f"lc: in {g('shiftc@112800', '+.3f')} out {g('shiftcout@112800', '+.3f')} | nan_in {g('nan_in@0')}/{g('nan_in@12800')}/{g('nan_in@112800')} "
-              f"wtk {g('wtk@0')}/{g('wtk@12800')}", flush=True)
+        print(
+            f"{c:30s} AUC0 {g('auc@0')} [{g('auc_lo@0')},{g('auc_hi@0')}] AUC12800 {g('auc@12800')} AUClc12800 {g('auc@112800')} "
+            f"mix {g('mix')} [{g('mix_lo')},{g('mix_hi')}] mixc {g('mixc')} | w_in0 {g('w_in@0', '.2f')} w_out0 {g('w_out@0', '.2f')} "
+            f"shift_in 12800 {g('shift@12800', '+.3f')} [{g('shift_lo@12800', '+.3f')},{g('shift_hi@12800', '+.3f')}] "
+            f"shift_out 12800 {g('shiftout@12800', '+.3f')} [{g('shiftout_lo@12800', '+.3f')},{g('shiftout_hi@12800', '+.3f')}] "
+            f"lc: in {g('shiftc@112800', '+.3f')} out {g('shiftcout@112800', '+.3f')} | nan_in {g('nan_in@0')}/{g('nan_in@12800')}/{g('nan_in@112800')} "
+            f"wtk {g('wtk@0')}/{g('wtk@12800')}",
+            flush=True,
+        )
     t = pd.DataFrame(rows)
     if a.csv:
         t.to_csv(a.csv, index=False)
@@ -189,9 +205,12 @@ def main():
         d['bin'] = pd.cut(d.aerr, BINS, labels=BLAB, include_lowest=True)
         for c in cols:
             p = d.pivot_table(index='level', columns='bin', values=c, aggfunc='median', observed=True)
-            nn = d.assign(isn=d[c].isna()).pivot_table(index='level', columns='bin', values='isn', aggfunc='mean', observed=True)
+            nn = d.assign(isn=d[c].isna()).pivot_table(
+                index='level', columns='bin', values='isn', aggfunc='mean', observed=True
+            )
             print(f'\n{c}: median width by |err| bin (rows = noise level); NaN share below')
-            print(p.round(2).to_string()); print(nn.round(2).to_string())
+            print(p.round(2).to_string())
+            print(nn.round(2).to_string())
 
 
 if __name__ == '__main__':

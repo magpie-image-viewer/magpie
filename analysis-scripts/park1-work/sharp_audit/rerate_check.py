@@ -4,19 +4,23 @@ text in the folder, JPEG metadata (exiftool: only File/JFIF/Composite groups), s
 constant mtimes, key integrity, pixel match of every rated image against a fresh 1:1 crop of the keyed raw (Pearson r),
 sha256 of key and assignment.
 Usage: python3 rerate_check.py > rerate_check.txt"""
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import hashlib, json, os, re, subprocess, sys
+
 os.environ.setdefault('PYTHONDONTWRITEBYTECODE', '1')
 sys.dont_write_bytecode = True
 import numpy as np, pandas as pd
 from PIL import Image
+
 sys.path.insert(0, PATHS.REPO)
 sys.path.insert(0, f'{PATHS.RAWS}/park1-work/park/an')
-from core import af_bird              # noqa: E402
-from field import tjdec     # noqa: E402
-import blind as BL          # noqa: E402
+from core import af_bird  # noqa: E402
+from field import tjdec  # noqa: E402
+import blind as BL  # noqa: E402
 
 OUT = f'{PATHS.RAWS}/park1-work/park_blind3/'
 KEY = f'{PATHS.RAWS}/park1-blindkey/ref_rerate_key.csv'
@@ -42,18 +46,26 @@ def main():
     full = all(sorted(v) == sorted(k.id) and len(v) == len(k) for v in ords.values())
     distinct = len(set(ords.values())) == len(ords)
     pos = pd.DataFrame({r: pd.Series(range(len(v)), index=list(v)) for r, v in ords.items()})
-    print(f'ASSIGNMENT: every rater has all {len(k)} items once: {full}; orders pairwise different: {distinct}; '
-          f'Spearman r of positions between raters: {pos.corr(method="spearman").where(~np.eye(len(ords), dtype=bool)).stack().round(3).tolist()}')
+    print(
+        f'ASSIGNMENT: every rater has all {len(k)} items once: {full}; orders pairwise different: {distinct}; '
+        f'Spearman r of positions between raters: {pos.corr(method="spearman").where(~np.eye(len(ords), dtype=bool)).stack().round(3).tolist()}'
+    )
     ok &= full and distinct
     old = f'{PATHS.SCRATCH}/old_rerate_ids.csv'
     if os.path.exists(old):
         reused = set(pd.read_csv(old, dtype=str).id) & set(k.id)
         print('IDs reused from the first (discarded) build:', len(reused))
         ok &= not reused
-    print('INSTRUCTIONS names the rating files ratings_T1/T2/T3.csv:',
-          all(f'ratings_{r}.csv' in open(OUT + 'INSTRUCTIONS.md').read() for r in ords))
+    print(
+        'INSTRUCTIONS names the rating files ratings_T1/T2/T3.csv:',
+        all(f'ratings_{r}.csv' in open(OUT + 'INSTRUCTIONS.md').read() for r in ords),
+    )
     txt = open(OUT + 'INSTRUCTIONS.md').read() + open(OUT + 'ASSIGNMENT.csv').read()
-    leaks = [p for p in ['R52_', '100EOSR5', '101EOSR5', 'ref_esrel', 'control', 'TS-2', 'TS+2', 'AD+', 'iso_band'] if p in txt]
+    leaks = [
+        p
+        for p in ['R52_', '100EOSR5', '101EOSR5', 'ref_esrel', 'control', 'TS-2', 'TS+2', 'AD+', 'iso_band']
+        if p in txt
+    ]
     leaks += [f for f in k.file if f in txt]
     print('text leaks in INSTRUCTIONS/ASSIGNMENT:', leaks)
     ok &= not leaks
@@ -80,8 +92,10 @@ def main():
         b = np.asarray(Image.open(OUT + f'{r.id}.jpg').convert('L'), float)[20:]
         rs.append(np.corrcoef(a.ravel(), b.ravel())[0, 1])
     rs = np.array(rs)
-    print(f'pixel check (all {len(rs)} rated images vs fresh raw crops at the keyed rect): r min {rs.min():.4f}, '
-          f'median {np.median(rs):.4f}')
+    print(
+        f'pixel check (all {len(rs)} rated images vs fresh raw crops at the keyed rect): r min {rs.min():.4f}, '
+        f'median {np.median(rs):.4f}'
+    )
     ok &= rs.min() > 0.99
     # shuffled check: wrong key rows must not match
     rng = np.random.default_rng(1)
@@ -94,10 +108,19 @@ def main():
         b = np.asarray(Image.open(OUT + f'{r.id}.jpg').convert('L'), float)[20:]
         rw.append(np.corrcoef(a.ravel(), b.ravel())[0, 1])
     print(f'negative control (10 mismatched key rows): r max {max(rw):.3f}')
-    print('key: rows', len(k), 'unique ids', k.id.nunique(), 'kinds', k.kind.value_counts().to_dict(),
-          'unique frames', k.drop_duplicates(['dir', 'file']).shape[0])
+    print(
+        'key: rows',
+        len(k),
+        'unique ids',
+        k.id.nunique(),
+        'kinds',
+        k.kind.value_counts().to_dict(),
+        'unique frames',
+        k.drop_duplicates(['dir', 'file']).shape[0],
+    )
     ok &= len(k) == 97 and k.id.nunique() == 97
-    print('sha256 key', sha(KEY)); print('sha256 ASSIGNMENT', sha(OUT + 'ASSIGNMENT.csv'))
+    print('sha256 key', sha(KEY))
+    print('sha256 ASSIGNMENT', sha(OUT + 'ASSIGNMENT.csv'))
     print('sha256 INSTRUCTIONS', sha(OUT + 'INSTRUCTIONS.md'))
     print('ALL CHECKS PASS' if ok else 'CHECK FAILED')
 

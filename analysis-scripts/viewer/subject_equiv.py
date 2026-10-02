@@ -25,7 +25,9 @@
 
 Exit status 1 when a check fails.
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, json, math, os, subprocess, sys
@@ -59,21 +61,33 @@ def diff_keys(a, b, keys):
 
 def frames(n):
     meta = [json.loads(l) for l in open(f'{SET}/meta.jsonl')]
-    meta = meta[::max(1, len(meta) // n)][:n]
-    return [dict(path=m['path'], dir=m['dir'], file=m['file'], box=m['box'], prev=m['prev'], frozen=m['frozen'],
-                 iso=float('nan')) for m in meta]
+    meta = meta[:: max(1, len(meta) // n)][:n]
+    return [
+        dict(
+            path=m['path'],
+            dir=m['dir'],
+            file=m['file'],
+            box=m['box'],
+            prev=m['prev'],
+            frozen=m['frozen'],
+            iso=float('nan'),
+        )
+        for m in meta
+    ]
 
 
 def sources_only(n):
     """child process (MAGPIE_SUBJECT=0): the sources list of each frame, as JSON on stdout"""
     import af_field
     from field import focus_abs
+
     print(json.dumps([af_field.subject_work(f, sources=focus_abs.SOURCES).get('sources') for f in frames(n)]))
 
 
 def offline(n):
     import af_field
     from field import cr3, focus_abs, frame, subject, subject_cpu, tjdec
+
     if not subject.available():
         sys.exit('no detector: run with the detector venv')
     if not subject_cpu.available():
@@ -82,10 +96,14 @@ def offline(n):
     yk = ['subj_box'] + list(focus_abs.SUBJECT_KEYS)
     bad_y, bad_det, bad_sm, bad_src, bad_work, n_fb = [], [], [], [], [], 0
     bad_hc, bad_ho, bad_yo, n_how = [], [], [], 0
-    ycols = list(focus_abs.src_cols('yolo').values()) + [v for k, v in focus_abs.sm_cols('yolo').items()
-                                                         if not k.endswith('ms')]
-    hcols = list(focus_abs.src_cols('hybrid').values()) + [v for k, v in focus_abs.sm_cols('hybrid').items()
-                                                           if not k.endswith('ms')] + ['hs_fallback', 'hs_fconf']
+    ycols = list(focus_abs.src_cols('yolo').values()) + [
+        v for k, v in focus_abs.sm_cols('yolo').items() if not k.endswith('ms')
+    ]
+    hcols = (
+        list(focus_abs.src_cols('hybrid').values())
+        + [v for k, v in focus_abs.sm_cols('hybrid').items() if not k.endswith('ms')]
+        + ['hs_fallback', 'hs_fconf']
+    )
     for f in fs:
         head, jpg = cr3.read_cr3(f['path'])
         W, H, _ = tjdec.header(jpg)
@@ -106,8 +124,8 @@ def offline(n):
             if u is None:
                 continue
             c = subject_cpu.sm_region(u, W, H)
-            y = tjdec.decode_gray(jpg, c)           # own decode of the crop: the union decode's slice must equal it
-            xm = subject_cpu.source_exclusion(s, u, a['masks'].get('camera'))     # as the library view does
+            y = tjdec.decode_gray(jpg, c)  # own decode of the crop: the union decode's slice must equal it
+            xm = subject_cpu.source_exclusion(s, u, a['masks'].get('camera'))  # as the library view does
             sm = subject_cpu.mask_features(y, c[:2], u, float('nan'), exclude=xm)
             cols = focus_abs.sm_cols(s)
             d = [k for k in subject_cpu.SM_KEYS if k != 'sm_ms' and not same(sm[k], a[cols[k]])]
@@ -120,24 +138,33 @@ def offline(n):
         if y is not None:
             c = subject_cpu.camera(rgb, R, sc, f['box'])
             ym = subject_cpu.yolo_region_mask(y, R, sc, rgb.shape)
-            hy = subject_cpu.hybrid(rgb, R, sc, y['box'], ym, y['conf'], c['mask'] if c['conf'] > 0 else None) \
-                if ym.any() else None
+            hy = (
+                subject_cpu.hybrid(rgb, R, sc, y['box'], ym, y['conf'], c['mask'] if c['conf'] > 0 else None)
+                if ym.any()
+                else None
+            )
             n_how += hy['how'] if hy else 0
             sub = hy['sub'] if hy and hy['sub'] is not None else y
             fm = subject_cpu.full_mask(sub)
             if (subject_cpu.pack_mask(fm[4], fm[0], fm[1]) if fm is not None else '') != a['masks']['hybrid']:
                 bad_hc.append(f['file'])
         ho = frame.subject_sources(jpg, f['box'], f['prev'], W, H, f['frozen'], sources=('hybrid',))
-        d = diff_keys(a, ho, hcols) + (['mask'] if ho['masks'].get('hybrid') != a['masks']['hybrid'] else []) \
+        d = (
+            diff_keys(a, ho, hcols)
+            + (['mask'] if ho['masks'].get('hybrid') != a['masks']['hybrid'] else [])
             + (['src_v'] if ho['src_v'].get('hybrid') != a['src_v']['hybrid'] else [])
+        )
         if ho['sources'] != ['hybrid'] or d:
             bad_ho.append((f['file'], ho['sources'], d[:4]))
         # YOLO only: the Camera finder runs for the exclusion reference; with the journal's Camera mask (cam_mask,
         # as the viewer's detector worker gets it) it does not run, and the columns must be the same
         for cm in (None, a['masks'].get('camera', '')):
             yo = frame.subject_sources(jpg, f['box'], f['prev'], W, H, f['frozen'], sources=('yolo',), cam_mask=cm)
-            d = diff_keys(a, yo, ycols) + (['mask'] if yo['masks'].get('yolo') != a['masks']['yolo'] else []) \
+            d = (
+                diff_keys(a, yo, ycols)
+                + (['mask'] if yo['masks'].get('yolo') != a['masks']['yolo'] else [])
                 + (['src_v'] if yo['src_v'].get('yolo') != a['src_v']['yolo'] else [])
+            )
             if yo['sources'] != ['yolo'] or d:
                 bad_yo.append((f['file'], 'cam_mask' if cm is not None else 'own', d[:4]))
         w = af_field.subject_work(f, sources=focus_abs.SOURCES)
@@ -152,18 +179,28 @@ def offline(n):
     check(not bad_work, f'af_field.subject_work(f, sources) returns the same row {bad_work[:3]}')
     check(not bad_hc, f'Hybrid mask equals subject_cpu.hybrid with the Camera mask (used on {n_how}) {bad_hc[:3]}')
     check(not bad_ho, f'a Hybrid-only run equals the Hybrid columns of the full run {bad_ho[:3]}')
-    check(not bad_yo, f'a YOLO-only run (own Camera finder, or the Camera mask passed in) equals the YOLO columns of '
-          f'the full run {bad_yo[:3]}')
+    check(
+        not bad_yo,
+        f'a YOLO-only run (own Camera finder, or the Camera mask passed in) equals the YOLO columns of '
+        f'the full run {bad_yo[:3]}',
+    )
     env = dict(os.environ, MAGPIE_SUBJECT='0')
-    p = subprocess.run([sys.executable, __file__, '--sources-only', '--n', str(n)], env=env, capture_output=True,
-                       text=True, timeout=1800)
+    p = subprocess.run(
+        [sys.executable, __file__, '--sources-only', '--n', str(n)],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=1800,
+    )
     try:
         lists = json.loads(p.stdout.strip().splitlines()[-1])
     except (ValueError, IndexError):
         lists = None
         print(p.stderr[-2000:])
-    check(lists is not None and all(x == ['camera'] for x in lists),
-          f'without the detector (MAGPIE_SUBJECT=0) only Camera runs ({None if lists is None else lists[:3]})')
+    check(
+        lists is not None and all(x == ['camera'] for x in lists),
+        f'without the detector (MAGPIE_SUBJECT=0) only Camera runs ({None if lists is None else lists[:3]})',
+    )
 
 
 def journal(jpath, cpath, n, save=None, rows_path=None):
@@ -174,12 +211,13 @@ def journal(jpath, cpath, n, save=None, rows_path=None):
     import pandas as pd
     import af_field
     from field import burst as B, focus_abs
+
     cache = json.load(open(cpath))
     jr = {}
     for line in open(jpath):
         e = json.loads(line)
         cur = jr.setdefault(e['sig'], {})
-        for k, v in e.items():            # later values win; sources and the per-source dicts merge
+        for k, v in e.items():  # later values win; sources and the per-source dicts merge
             if k == 'sources':
                 cur[k] = sorted(set(cur.get(k, [])) | set(v))
             elif k in ('src_v', 'masks', 'ms') and isinstance(v, dict):
@@ -194,13 +232,16 @@ def journal(jpath, cpath, n, save=None, rows_path=None):
     geo = {g['path']: g for g in af_field.det_geometry(B.analyse(df, B.GAP))}
     by_path = {r['path']: s for s, r in cache.items()}
     paths = sorted(p for p in geo if by_path.get(p) in jr)
-    paths = paths[::max(1, len(paths) // n)][:n]
+    paths = paths[:: max(1, len(paths) // n)][:n]
     saved = json.load(open(rows_path)) if rows_path else None
     if saved is not None:
         paths = [p for p in sorted(saved) if by_path.get(p) in jr]
     bad, n_cmp, out = [], dict.fromkeys(focus_abs.SOURCES, 0), {}
-    SRC_COLS = {x: list(focus_abs.src_cols(x).values()) + [focus_abs.sm_cols(x)[k] for k in focus_abs.sm_cols(x)
-                                                            if not k.endswith('ms')] for x in focus_abs.SOURCES}
+    SRC_COLS = {
+        x: list(focus_abs.src_cols(x).values())
+        + [focus_abs.sm_cols(x)[k] for k in focus_abs.sm_cols(x) if not k.endswith('ms')]
+        for x in focus_abs.SOURCES
+    }
     SRC_COLS['hybrid'] += ['hs_fallback', 'hs_fconf']
     for p in paths:
         e = jr[by_path[p]]

@@ -3,6 +3,7 @@
 prints, per outcome, effect [CI], within-run / run-level permutation p and Holm p for each covariate, plus a flag where
 a conclusion would change: CI excludes 0 in one version but not another, or p_holm crosses 0.05, or p crosses 0.05.
 Usage: python3 lens_sens.py > sens.txt"""
+
 import numpy as np, pandas as pd
 from lens_load import OUT
 

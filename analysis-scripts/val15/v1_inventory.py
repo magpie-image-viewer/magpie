@@ -1,4 +1,5 @@
 """Inventory: own takeoff segmentation vs af_bird's takeoff ids, TS from exif TSV vs CSV, order, runs, QC."""
+
 import collections, csv
 import numpy as np
 from vlib import *
@@ -39,8 +40,21 @@ for i, fl in enumerate(fls):
     gaps = np.diff(T) if len(T) > 1 else [0]
     npre = sum(d['t_ms'] < 0 for d in fl)
     nfl = len(flight_stills(fl))
-    seqinfo.append((i + 1, fl[0]['TS'], int(fl[0]['rep']), int(fl[0]['scen']), len(fl), npre, nfl,
-                    int(min(d['t_ms'] for d in fl)), int(max(d['t_ms'] for d in fl)), max(gaps), fl[0]['time'][11:22]))
+    seqinfo.append(
+        (
+            i + 1,
+            fl[0]['TS'],
+            int(fl[0]['rep']),
+            int(fl[0]['scen']),
+            len(fl),
+            npre,
+            nfl,
+            int(min(d['t_ms'] for d in fl)),
+            int(max(d['t_ms'] for d in fl)),
+            max(gaps),
+            fl[0]['time'][11:22],
+        )
+    )
 for s in seqinfo:
     print('%3d  %+d  %2d  %d  %3d  %3d  %3d  %6d %6d  %6.2f  %s' % s)
 
@@ -49,7 +63,10 @@ reps = [s[2] for s in seqinfo]
 sc = [s[3] for s in seqinfo]
 print('\nrep sequence:', reps)
 print('scen sequence:', ''.join(map(str, sc)))
-print('rep steps != +1 (mod 32):', [(k + 1, reps[k], reps[k + 1]) for k in range(len(reps) - 1) if (reps[k + 1] - reps[k]) % 32 != 1])
+print(
+    'rep steps != +1 (mod 32):',
+    [(k + 1, reps[k], reps[k + 1]) for k in range(len(reps) - 1) if (reps[k + 1] - reps[k]) % 32 != 1],
+)
 print('scen alternates every flight:', all(sc[k] != sc[k + 1] for k in range(len(sc) - 1)))
 tsq = [s[1] for s in seqinfo]
 runs = [(k, len(list(g))) for k, g in itertools.groupby(tsq)]
@@ -71,7 +88,8 @@ for fl in fls:
     fs = [d for d in fl if d['t_ms'] >= 0]
     if len(fs) < 3:
         continue
-    T = np.array([d['T'] for d in fs]); t = np.array([d['t_ms'] for d in fs])
+    T = np.array([d['T'] for d in fs])
+    t = np.array([d['t_ms'] for d in fs])
     off = np.median(t - 1000 * (T - T[0]))
     res += list(np.abs(t - 1000 * (T - T[0]) - off))
 print('|t_ms - camera time| median %.1f p95 %.1f max %.1f' % (np.median(res), np.percentile(res, 95), max(res)))
@@ -81,4 +99,6 @@ for fl in fls:
     fs = sorted([d for d in fl if d['t_ms'] >= 0], key=lambda d: d['T'])
     dts += list(np.diff([d['T'] for d in fs]) * 1000)
 print('flight still interval ms: median', np.median(dts), 'p5/p95', np.percentile(dts, [5, 95]))
-csv.writer(open('flights15.csv', 'w')).writerows([('flight', 'TS', 'rep', 'scen', 'n', 'npre', 'nflight', 'tmin', 'tmax', 'maxgap', 'time')] + seqinfo)
+csv.writer(open('flights15.csv', 'w')).writerows(
+    [('flight', 'TS', 'rep', 'scen', 'n', 'npre', 'nflight', 'tmin', 'tmax', 'maxgap', 'time')] + seqinfo
+)

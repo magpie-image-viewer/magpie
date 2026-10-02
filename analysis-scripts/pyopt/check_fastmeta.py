@@ -8,13 +8,14 @@ header bytes; every key/value exiftool returns (SourceFile excluded) must be equ
 1e-9 relative). Prints the mismatching tags, the fallbacks (Unsupported) and the timing of both.
 The exiftool results are cached (--cache) so re-checks after a fastmeta change are fast.
 """
+
 import argparse, json, os, sys, time
 from concurrent.futures import ProcessPoolExecutor
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 sys.path.insert(0, ROOT)
-from core import af_bird                     # noqa: E402
-from field import fastmeta, meta             # noqa: E402
+from core import af_bird  # noqa: E402
+from field import fastmeta, meta  # noqa: E402
 
 _ET = None
 
@@ -78,11 +79,15 @@ def main():
                 bad.setdefault(k + ' (extra)', []).append((p, None, f[k]))
                 wrong = True
         nbad += wrong
-    print(f'{len(paths)} files: {len(paths) - len(fall) - nbad} identical, {nbad} with differences, '
-          f'{len(fall)} fallbacks to exiftool')
+    print(
+        f'{len(paths)} files: {len(paths) - len(fall) - nbad} identical, {nbad} with differences, '
+        f'{len(fall)} fallbacks to exiftool'
+    )
     if te:
-        print(f'exiftool {1000 * sum(te) / len(te):.1f} ms/file (parallel -j {a.j}); '
-              f'fastmeta {1000 * sum(tf) / max(len(tf), 1):.3f} ms/file')
+        print(
+            f'exiftool {1000 * sum(te) / len(te):.1f} ms/file (parallel -j {a.j}); '
+            f'fastmeta {1000 * sum(tf) / max(len(tf), 1):.3f} ms/file'
+        )
     elif tf:
         print(f'fastmeta {1000 * sum(tf) / len(tf):.3f} ms/file')
     for k, v in sorted(bad.items()):

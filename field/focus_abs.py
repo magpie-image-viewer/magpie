@@ -67,6 +67,7 @@ that the bird mask does not cover, box_off_subject); a crisp box with p_bird < 0
 on 217 user ratings: accuracy 0.843, AUC 0.900 (fa3 0.742 / 0.782, box only 0.682 / 0.743).
 Without the detector, a bird or a mask the band is the box-only band above.
 """
+
 import numpy as np
 from . import native, sharp
 
@@ -82,14 +83,14 @@ OB_SF, OB_SC, OB_AMIN, OB_RSTEP = 2.0, 4.0, 50.0, 2.1
 OB_SOFT, OB_MIN_N = 3.0, 50
 # subject context (field/subject.py): best-zone cluster size (tiles per side), tiles it needs
 ZONE, ZONE_MIN_TILES = 2, 3
-HF_MASK_FILL = 0.9          # hf_snr on a mask: share of a 128 px tile that must be bird
-MASK_ERODE, MASK_ERODE_REL = 8, 0.015   # bird interior: mask eroded by max(px, share of the bird's size)
-OBZ_CELL, OBZ_MIN = 320, 30             # best outline cell on the bird: cell size (px), points it needs
-BB_COS = 0.8                            # boundary points: |cos| between edge normal and mask normal
+HF_MASK_FILL = 0.9  # hf_snr on a mask: share of a 128 px tile that must be bird
+MASK_ERODE, MASK_ERODE_REL = 8, 0.015  # bird interior: mask eroded by max(px, share of the bird's size)
+OBZ_CELL, OBZ_MIN = 320, 30  # best outline cell on the bird: cell size (px), points it needs
+BB_COS = 0.8  # boundary points: |cos| between edge normal and mask normal
 # subject rule (fitted on 175 rated frames, leave-one-burst-out; analysis-scripts/focus_abs/refit.py):
 # bird boundary blur >= S_SOFT px demotes a sharp/likely box to 'wrongpart' unless >= S_COV of the
 # box lies on the bird; <= S_SHARP px promotes any other band except 'nodata' to 'likely'
-S_SOFT, S_SHARP, S_COV = 1.7, 1.5, 0.9   # fa3 rule; kept for refit.py's comparison, classify no longer uses it
+S_SOFT, S_SHARP, S_COV = 1.7, 1.5, 0.9  # fa3 rule; kept for refit.py's comparison, classify no longer uses it
 # fa4 boundary edge fit (boundary_fit): erf step templates, blur sigma grid (px) x centre offsets (px)
 # along the mask normal, profile half length BF_L px, mask contour sampled every BF_Q px (at most
 # BF_MAXN points); a point counts when its step is >= max(BF_AMIN, BF_ASN * noise sigma) grey levels
@@ -117,8 +118,8 @@ P_COEF = {
 # covers at most BOX_OFF_COV of it: the subject lies outside the box, so the subject stage does not rate the
 # box (fa4c). Before, p_bird's no-box-p submodel gave such a box the band of a bird elsewhere in the frame.
 BOX_OFF_COV = 0.0
-MODEL_V = 'fa4c'      # bump when the coefficients or bands change (stored with the user's viewer ratings)
-                      # fa4c: the subject stage skips an unmeasured AF box that lies off the subject
+MODEL_V = 'fa4c'  # bump when the coefficients or bands change (stored with the user's viewer ratings)
+# fa4c: the subject stage skips an unmeasured AF box that lies off the subject
 
 
 def box_off_subject(b, s_cov):
@@ -149,12 +150,13 @@ def _gblur(a, s):
 def _gblur_np(a, s):
     k, r = _gkernel(s)
     p = np.pad(a, r, mode='edge')
-    t = sum(k[i] * p[:, i:i + a.shape[1]] for i in range(2 * r + 1))
-    return sum(k[i] * t[i:i + a.shape[0]] for i in range(2 * r + 1))
+    t = sum(k[i] * p[:, i : i + a.shape[1]] for i in range(2 * r + 1))
+    return sum(k[i] * t[i : i + a.shape[0]] for i in range(2 * r + 1))
 
 
 def _grads(y):
-    gx = np.zeros_like(y); gy = np.zeros_like(y)
+    gx = np.zeros_like(y)
+    gy = np.zeros_like(y)
     gx[:, 1:-1] = 0.5 * (y[:, 2:] - y[:, :-2])
     gy[1:-1, :] = 0.5 * (y[2:, :] - y[:-2, :])
     return gx, gy
@@ -185,7 +187,7 @@ def noise_sigma(y):
     rb = sharp.local_range(y)[:H, :W].reshape(H // 16, 16, W // 16, 16).mean((1, 3))
     hb = h[:H, :W].reshape(H // 16, 16, W // 16, 16).std((1, 3))
     q = ok & (rb <= np.quantile(rb[ok], 0.25))
-    s = float(np.median(hb[q]) / 0.62)          # the residual keeps ~62 % of white-noise sigma
+    s = float(np.median(hb[q]) / 0.62)  # the residual keeps ~62 % of white-noise sigma
     return s if s > 0 else float('nan')
 
 
@@ -203,17 +205,17 @@ def hf_snr(yb, sn, mb=None):
     P, n = 0.0, 0
     for i in range(0, H - t + 1, t):
         for j in range(0, W - t + 1, t):
-            if mb is not None and mb[i:i + t, j:j + t].mean() < HF_MASK_FILL:
+            if mb is not None and mb[i : i + t, j : j + t].mean() < HF_MASK_FILL:
                 continue
-            a = yb[i:i + t, j:j + t]
+            a = yb[i : i + t, j : j + t]
             P += float((np.abs(np.fft.fft2((a - a.mean()) * win)) ** 2)[band].mean())
             n += 1
     if n == 0:
         return float('nan')
-    return float(np.log((P / n) / (sn ** 2 * (np.hanning(t) ** 2).sum() ** 2)))
+    return float(np.log((P / n) / (sn**2 * (np.hanning(t) ** 2).sum() ** 2)))
 
 
-WIN_MARGIN = 32     # tile_values / outline_points look this far (px) beyond the box at most (even)
+WIN_MARGIN = 32  # tile_values / outline_points look this far (px) beyond the box at most (even)
 
 
 def _window(y, box, sel=None):
@@ -228,8 +230,7 @@ def _window(y, box, sel=None):
     ex, ey = min(W, x1 + WIN_MARGIN), min(H, y1 + WIN_MARGIN)
     if ox == 0 and oy == 0 and ex == W and ey == H:
         return y, box, sel, (0, 0)
-    return (y[oy:ey, ox:ex], (x0 - ox, y0 - oy, x1 - ox, y1 - oy), None if sel is None else sel[oy:ey, ox:ex],
-            (ox, oy))
+    return (y[oy:ey, ox:ex], (x0 - ox, y0 - oy, x1 - ox, y1 - oy), None if sel is None else sel[oy:ey, ox:ex], (ox, oy))
 
 
 def tile_values(y, box, sel=None):
@@ -250,7 +251,7 @@ def _tile_values(y, box, sel=None):
         r0, c0, B = 0, 0, (slice(None), slice(None))
     m = np.hypot(gx[B], gy[B])
     a, b, c = jxx[B], jyy[B], jxy[B]
-    keep = np.sqrt((a - b) ** 2 + 4 * c ** 2) / (a + b + 1e-6) >= COH
+    keep = np.sqrt((a - b) ** 2 + 4 * c**2) / (a + b + 1e-6) >= COH
     r = sharp.local_range(y)
     vals = []
     for ty in range(y0, max(y0 + 1, y1 - TILE // 2), TILE):
@@ -294,10 +295,11 @@ def _outline_points(y, box, sn):
     if not np.isfinite(sn):
         return None
     H, W = y.shape
-    rows, cols = np.arange(H)[y0:y1], np.arange(W)[x0:x1]        # the box as slicing y clips it
+    rows, cols = np.arange(H)[y0:y1], np.arange(W)[x0:x1]  # the box as slicing y clips it
     if rows.size == 0 or cols.size == 0:
         return None
-    fx, fy = _grads(_gblur(y, OB_SF)); cx, cy = _grads(_gblur(y, OB_SC))
+    fx, fy = _grads(_gblur(y, OB_SF))
+    cx, cy = _grads(_gblur(y, OB_SC))
     jxx, jyy, jxy = _gblur(cx * cx, 3), _gblur(cy * cy, 3), _gblur(cx * cy, 3)
     # The rest is element-wise, so each value is computed only where it is used: the coarse
     # gradient over the box + 1 px (NMS neighbours, edge-replicated at y's border), the angle over
@@ -305,18 +307,22 @@ def _outline_points(y, box, sn):
     r0, r1, c0, c1 = int(rows[0]), int(rows[-1]) + 1, int(cols[0]), int(cols[-1]) + 1
     e0, e1, f0, f1 = max(r0 - 1, 0), min(r1 + 1, H), max(c0 - 1, 0), min(c1 + 1, W)
     p = np.hypot(cx[e0:e1, f0:f1], cy[e0:e1, f0:f1])
-    if (e0, e1, f0, f1) != (r0 - 1, r1 + 1, c0 - 1, c1 + 1):      # the box touches y's border
+    if (e0, e1, f0, f1) != (r0 - 1, r1 + 1, c0 - 1, c1 + 1):  # the box touches y's border
         p = np.pad(p, ((1 - r0 + e0, 1 - e1 + r1), (1 - c0 + f0, 1 - f1 + c1)), mode='edge')
     bh, bw = r1 - r0, c1 - c0
-    gc = p[1:1 + bh, 1:1 + bw]
+    gc = p[1 : 1 + bh, 1 : 1 + bw]
     ang = (np.round(np.arctan2(cy[r0:r1, c0:c1], cx[r0:r1, c0:c1]) / (np.pi / 4)) % 4).astype(int)
     nms = np.zeros_like(gc, bool)
     for a, (dy, dx) in enumerate(((0, 1), (1, 1), (1, 0), (1, -1))):
-        nms |= (ang == a) & (gc >= p[1 + dy:1 + dy + bh, 1 + dx:1 + dx + bw]) & (gc >= p[1 - dy:1 - dy + bh, 1 - dx:1 - dx + bw])
-    iy, ix = np.nonzero(nms)                   # row-major, as np.nonzero over the whole array
+        nms |= (
+            (ang == a)
+            & (gc >= p[1 + dy : 1 + dy + bh, 1 + dx : 1 + dx + bw])
+            & (gc >= p[1 - dy : 1 - dy + bh, 1 - dx : 1 - dx + bw])
+        )
+    iy, ix = np.nonzero(nms)  # row-major, as np.nonzero over the whole array
     ey, ex = iy + r0, ix + c0
     a, b, c = jxx[ey, ex], jyy[ey, ex], jxy[ey, ex]
-    keep = np.sqrt((a - b) ** 2 + 4 * c ** 2) / (a + b + 1e-9) >= 0.5
+    keep = np.sqrt((a - b) ** 2 + 4 * c**2) / (a + b + 1e-9) >= 0.5
     iy, ix, ey, ex = iy[keep], ix[keep], ey[keep], ex[keep]
     if ey.size < OB_MIN_N:
         return None
@@ -324,12 +330,15 @@ def _outline_points(y, box, sn):
     nx, ny = cx[ey, ex] / (w + 1e-9), cy[ey, ex] / (w + 1e-9)
     gfm = np.hypot(fx[ey, ex], fy[ey, ex])
     for t in (-3, -2, -1, 1, 2, 3):
-        py, px = np.clip(np.round(ey + t * ny).astype(int), 0, H - 1), np.clip(np.round(ex + t * nx).astype(int), 0, W - 1)
+        py, px = (
+            np.clip(np.round(ey + t * ny).astype(int), 0, H - 1),
+            np.clip(np.round(ex + t * nx).astype(int), 0, W - 1),
+        )
         gfm = np.maximum(gfm, np.hypot(fx[py, px], fy[py, px]))
-    gfc = np.sqrt(np.maximum(gfm ** 2 - 2 * sn ** 2 / (4 * np.pi * OB_SF ** 4), 0))
+    gfc = np.sqrt(np.maximum(gfm**2 - 2 * sn**2 / (4 * np.pi * OB_SF**4), 0))
     r = np.clip(gfc / (w + 1e-9), 1.0005, None)
-    sb = np.sqrt(np.clip((OB_SC ** 2 - r ** 2 * OB_SF ** 2) / (r ** 2 - 1), 0.25, 100))
-    k = (w * np.sqrt(2 * np.pi * (sb ** 2 + OB_SC ** 2)) >= max(OB_AMIN, 8 * sn)) & (r <= OB_RSTEP)
+    sb = np.sqrt(np.clip((OB_SC**2 - r**2 * OB_SF**2) / (r**2 - 1), 0.25, 100))
+    k = (w * np.sqrt(2 * np.pi * (sb**2 + OB_SC**2)) >= max(OB_AMIN, 8 * sn)) & (r <= OB_RSTEP)
     return dict(ey=ey, ex=ex, nx=nx, ny=ny, sb=sb, w=w, k=k)
 
 
@@ -403,8 +412,21 @@ def p_bird(p_box, s_ob25, s_bf25, s_bb, coef=None):
     return float(1 / (1 + np.exp(-z)))
 
 
-def classify(t75, tiles, hf, iso, ob=float('nan'), obn=0, s_bb=float('nan'), s_bbn=0, s_cov=float('nan'),
-             s_ob25=float('nan'), s_bf25=float('nan'), s_conf=float('nan'), coef=None):
+def classify(
+    t75,
+    tiles,
+    hf,
+    iso,
+    ob=float('nan'),
+    obn=0,
+    s_bb=float('nan'),
+    s_bbn=0,
+    s_cov=float('nan'),
+    s_ob25=float('nan'),
+    s_bf25=float('nan'),
+    s_conf=float('nan'),
+    coef=None,
+):
     """(p, band) from the stored features: lets cached rows be rescored after a refit. coef: p_bird's
     coefficients (None: P_COEF, the YOLO masks; field/cppmodel.P_COEF_SRC for the other subject sources)
 
@@ -441,16 +463,25 @@ def measure(y, box, iso):
     y = np.asarray(y, np.float32)
     x0, y0, x1, y1 = (int(round(v)) for v in box)
     x0, y0, x1, y1 = max(2, x0), max(2, y0), min(y.shape[1] - 2, x1), min(y.shape[0] - 2, y1)
-    out = dict(fa_tile75=float('nan'), fa_tiles=0, fa_sn=float('nan'), fa_hf=float('nan'),
-               fa_ob=float('nan'), fa_obn=0, fa_p=float('nan'), fa_band='nodata')
+    out = dict(
+        fa_tile75=float('nan'),
+        fa_tiles=0,
+        fa_sn=float('nan'),
+        fa_hf=float('nan'),
+        fa_ob=float('nan'),
+        fa_obn=0,
+        fa_p=float('nan'),
+        fa_band='nodata',
+    )
     if x1 - x0 < 32 or y1 - y0 < 32:
         return out
     out['fa_tile75'], out['fa_tiles'] = tile75(y, (x0, y0, x1, y1))
     out['fa_sn'] = noise_sigma(y)
     out['fa_hf'] = hf_snr(y[y0:y1, x0:x1], out['fa_sn'])
     out['fa_ob'], out['fa_obn'] = outline_blur(y, (x0, y0, x1, y1), out['fa_sn'])
-    out['fa_p'], out['fa_band'] = classify(out['fa_tile75'], out['fa_tiles'], out['fa_hf'], iso,
-                                           out['fa_ob'], out['fa_obn'])
+    out['fa_p'], out['fa_band'] = classify(
+        out['fa_tile75'], out['fa_tiles'], out['fa_hf'], iso, out['fa_ob'], out['fa_obn']
+    )
     return out
 
 
@@ -460,10 +491,12 @@ def best_zone(y, box, tv, sn, sel=None):
     x0, y0 = box[0], box[1]
     g = {((ty - y0) // TILE, (tx - x0) // TILE): (tx, ty, v) for tx, ty, v in tv}
     best, key = None, -1.0
-    for (i, j) in g:
+    for i, j in g:
         for di in range(-ZONE + 1, 1):
             for dj in range(-ZONE + 1, 1):
-                cell = [g[(i + a, j + b)] for a in range(di, di + ZONE) for b in range(dj, dj + ZONE) if (i + a, j + b) in g]
+                cell = [
+                    g[(i + a, j + b)] for a in range(di, di + ZONE) for b in range(dj, dj + ZONE) if (i + a, j + b) in g
+                ]
                 if len(cell) < ZONE_MIN_TILES:
                     continue
                 v = float(np.quantile([c[2] for c in cell], 0.75))
@@ -471,9 +504,18 @@ def best_zone(y, box, tv, sn, sel=None):
                     key, best = v, cell
     if best is None:
         return None, float('nan'), 0, float('nan')
-    zb = (min(c[0] for c in best), min(c[1] for c in best),
-          min(box[2], max(c[0] for c in best) + TILE), min(box[3], max(c[1] for c in best) + TILE))
-    return zb, key, len(best), hf_snr(y[zb[1]:zb[3], zb[0]:zb[2]], sn, None if sel is None else sel[zb[1]:zb[3], zb[0]:zb[2]])
+    zb = (
+        min(c[0] for c in best),
+        min(c[1] for c in best),
+        min(box[2], max(c[0] for c in best) + TILE),
+        min(box[3], max(c[1] for c in best) + TILE),
+    )
+    return (
+        zb,
+        key,
+        len(best),
+        hf_snr(y[zb[1] : zb[3], zb[0] : zb[2]], sn, None if sel is None else sel[zb[1] : zb[3], zb[0] : zb[2]]),
+    )
 
 
 def _iou(a, b):
@@ -482,9 +524,27 @@ def _iou(a, b):
     return float(ix / u) if u > 0 else 0.0
 
 
-SUBJECT_KEYS = ('fa_s_conf', 'fa_s_iou', 'fa_s_off', 'fa_s_cov', 'fa_s_mask', 'fa_s_tile75', 'fa_s_tiles', 'fa_s_hf',
-                'fa_s_ob', 'fa_s_obn', 'fa_s_ob25', 'fa_s_obz', 'fa_s_bb', 'fa_s_bbn', 'fa_z_tile75', 'fa_z_tiles', 'fa_z_hf',
-                'fa_s_bf25', 'fa_s_bfn')
+SUBJECT_KEYS = (
+    'fa_s_conf',
+    'fa_s_iou',
+    'fa_s_off',
+    'fa_s_cov',
+    'fa_s_mask',
+    'fa_s_tile75',
+    'fa_s_tiles',
+    'fa_s_hf',
+    'fa_s_ob',
+    'fa_s_obn',
+    'fa_s_ob25',
+    'fa_s_obz',
+    'fa_s_bb',
+    'fa_s_bbn',
+    'fa_z_tile75',
+    'fa_z_tiles',
+    'fa_z_hf',
+    'fa_s_bf25',
+    'fa_s_bfn',
+)
 
 
 # The subject the user selects in a burst (field/frame.py subject_sources on the tracked box, field/subject.py
@@ -507,6 +567,7 @@ def src_cols(src):
 def sm_cols(src):
     """{field/subject_cpu.SM_KEYS name ('sm_...'): that source's Subject-mode column}"""
     from field import subject_cpu
+
     p = SRC_PREFIX[src][3]
     return {k: p + k[3:] for k in subject_cpu.SM_KEYS}
 
@@ -515,8 +576,16 @@ def subject_empty(ran=True):
     """features of a frame without a subject: fa_s_conf 0 when the detector ran and found no bird,
     NaN when it did not run"""
     d = {k: float('nan') for k in SUBJECT_KEYS}
-    d.update(subj_box='', fa_s_conf=0.0 if ran else float('nan'), fa_s_tiles=0, fa_s_obn=0, fa_s_bbn=0, fa_z_tiles=0,
-             fa_s_mask=0, fa_s_bfn=0)
+    d.update(
+        subj_box='',
+        fa_s_conf=0.0 if ran else float('nan'),
+        fa_s_tiles=0,
+        fa_s_obn=0,
+        fa_s_bbn=0,
+        fa_z_tiles=0,
+        fa_s_mask=0,
+        fa_s_bfn=0,
+    )
     return d
 
 
@@ -541,6 +610,7 @@ def subject_mask(sub, shape, origin):
     if sub.get('mask') is None:
         return None
     from PIL import Image
+
     x0, y0, x1, y1 = sub['box']
     w, h = x1 - x0, y1 - y0
     if w < 2 or h < 2:
@@ -551,7 +621,7 @@ def subject_mask(sub, shape, origin):
     ya, yb = max(0, b0), min(shape[0], b0 + h)
     xa, xb = max(0, a0), min(shape[1], a0 + w)
     if ya < yb and xa < xb:
-        out[ya:yb, xa:xb] = mm[ya - b0:yb - b0, xa - a0:xb - a0]
+        out[ya:yb, xa:xb] = mm[ya - b0 : yb - b0, xa - a0 : xb - a0]
     return out
 
 
@@ -563,20 +633,27 @@ def _bf_templates():
     global _BF_T
     if _BF_T is None:
         from math import erf, sqrt
+
         x = np.arange(-BF_L, BF_L + 1, dtype=float)
         T = np.array([[erf((v - c) / (s * sqrt(2))) for v in x] for s in BF_SIG for c in BF_CEN])
         T -= T.mean(1, keepdims=True)
-        _BF_T = (T, (T ** 2).sum(1), np.repeat(np.asarray(BF_SIG, float), len(BF_CEN)))
+        _BF_T = (T, (T**2).sum(1), np.repeat(np.asarray(BF_SIG, float), len(BF_CEN)))
     return _BF_T
 
 
 def _bilinear(y, py, px):
     H, W = y.shape
-    px = np.clip(px, 0, W - 1.001); py = np.clip(py, 0, H - 1.001)
-    x0 = px.astype(int); y0 = py.astype(int)
+    px = np.clip(px, 0, W - 1.001)
+    py = np.clip(py, 0, H - 1.001)
+    x0 = px.astype(int)
+    y0 = py.astype(int)
     fx, fy = px - x0, py - y0
-    return (y[y0, x0] * (1 - fx) * (1 - fy) + y[y0, x0 + 1] * fx * (1 - fy) + y[y0 + 1, x0] * (1 - fx) * fy
-            + y[y0 + 1, x0 + 1] * fx * fy)
+    return (
+        y[y0, x0] * (1 - fx) * (1 - fy)
+        + y[y0, x0 + 1] * fx * (1 - fy)
+        + y[y0 + 1, x0] * (1 - fx) * fy
+        + y[y0 + 1, x0 + 1] * fx * fy
+    )
 
 
 def edge_fit(y, py, px, ny, nx):
@@ -586,9 +663,9 @@ def edge_fit(y, py, px, ny, nx):
     t = np.arange(-BF_L, BF_L + 1, dtype=np.float32)
     P = _bilinear(y, py[:, None] + ny[:, None] * t, px[:, None] + nx[:, None] * t)
     P = P - P.mean(1, keepdims=True)
-    Pv = (P ** 2).sum(1)
+    Pv = (P**2).sum(1)
     C = P @ T.T.astype(P.dtype)
-    r2 = C ** 2 / (Tv[None] * Pv[:, None] + 1e-9)
+    r2 = C**2 / (Tv[None] * Pv[:, None] + 1e-9)
     k = np.argmax(r2, 1)
     i = np.arange(len(k))
     return ts[k], np.abs(2 * C[i, k] / Tv[k]), r2[i, k]
@@ -644,7 +721,9 @@ def measure_subject(y, origin, sub, afbox):
     out['fa_s_conf'] = float(sub['conf'])
     out['fa_s_iou'] = _iou(fb, afbox)
     s = max(afbox[2] - afbox[0], afbox[3] - afbox[1], 1)
-    out['fa_s_off'] = float(np.hypot((fb[0] + fb[2] - afbox[0] - afbox[2]) / 2, (fb[1] + fb[3] - afbox[1] - afbox[3]) / 2) / s)
+    out['fa_s_off'] = float(
+        np.hypot((fb[0] + fb[2] - afbox[0] - afbox[2]) / 2, (fb[1] + fb[3] - afbox[1] - afbox[3]) / 2) / s
+    )
     ox, oy = origin
     x0, y0 = max(2, fb[0] - ox), max(2, fb[1] - oy)
     x1, y1 = min(y.shape[1] - 2, fb[2] - ox), min(y.shape[0] - 2, fb[3] - oy)

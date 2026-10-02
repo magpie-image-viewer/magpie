@@ -39,7 +39,9 @@ Spec: notes/superpowers/specs/2026-09-26-subject-mode-design.md (Evaluation). nu
             masks first (smgrid with the library's defaults, zone 3 / cover 0.5) and pass that CSV as --sm; the
             SUBJECT_COEF snippet it prints goes into field/cppmodel.py.
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, json, math, os, sys, time
@@ -51,25 +53,32 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, REPO)
 sys.path.insert(0, HERE)
-import numpy as np                                      # noqa: E402
-import pandas as pd                                     # noqa: E402
-from field import cppmodel, focus_abs                   # noqa: E402
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+from field import cppmodel, focus_abs  # noqa: E402
 
 SSD = PATHS.DATA
 SET = f'{SSD}/subject_cpu/set'
 EXTRA = f'{SSD}/subject_cpu/extra'
 OUTD = f'{SSD}/subject_mode'
 FRAMES = f'{SSD}/sharplib_work/frames.csv'
-LAGGED = ('park1_100EOSR5__R52_7011', 'park1_100EOSR5__R52_7017', 'park1_100EOSR5__R52_7033',
-          'park1_100EOSR5__R52_7038', 'park1_100EOSR5__R52_7304', 'park1_100EOSR5__R52_7310',
-          'field0925_100EOSR5__R52_7217', 'park1_100EOSR5__R52_6582')
+LAGGED = (
+    'park1_100EOSR5__R52_7011',
+    'park1_100EOSR5__R52_7017',
+    'park1_100EOSR5__R52_7033',
+    'park1_100EOSR5__R52_7038',
+    'park1_100EOSR5__R52_7304',
+    'park1_100EOSR5__R52_7310',
+    'field0925_100EOSR5__R52_7217',
+    'park1_100EOSR5__R52_6582',
+)
 SRCS = focus_abs.SOURCES
-BX = {'yolo': 'fa_bx_', 'camera': 'cs_bx_', 'hybrid': 'hs_bx_'}      # bbox baseline columns
+BX = {'yolo': 'fa_bx_', 'camera': 'cs_bx_', 'hybrid': 'hs_bx_'}  # bbox baseline columns
 BX_KEYS = ('es_c50', 'es_n50', 'ob_q25', 'ob_med', 'ob_n', 'tiles_c', 'p_sharp')
 PASS = ('sharp', 'likely')
 T_SHARP, T_LIKELY, T_UNSURE = 0.8, 0.5, 0.2
-MODEL_VARIANT = 'all'                                   # the shipped Subject model (cppmodel.classify_subject)
-LAM = 1e-2                                              # ridge of the library's fits (cpp_model.LAM_BOX)
+MODEL_VARIANT = 'all'  # the shipped Subject model (cppmodel.classify_subject)
+LAM = 1e-2  # ridge of the library's fits (cpp_model.LAM_BOX)
 
 
 def sm_col(src, k):
@@ -98,6 +107,7 @@ def _frames(set_dir, extra_dir):
 
 def _measure_box(jpg, b, W, H, iso):
     from field import cppbox, tjdec
+
     b = [int(round(v)) for v in b]
     R = (max(0, b[0] - 64), max(0, b[1] - 64), min(W, b[2] + 64), min(H, b[3] + 64))
     g = tjdec.decode_gray(jpg, R)
@@ -106,6 +116,7 @@ def _measure_box(jpg, b, W, H, iso):
 
 def _feat_work(m):
     from field import cr3, fastmeta, frame, tjdec
+
     row = dict(id=m['id'], dir=m['dir'], file=m['file'], path=m['path'], set=m['set'], error='')
     try:
         head, jpg = cr3.read_cr3(m['path'])
@@ -146,6 +157,7 @@ def cmd_features(a):
     import af_field
     from concurrent.futures import ProcessPoolExecutor
     from field import det_backend, frame, subject
+
     sess = af_field.det_open('exact')
     if sess is None:
         sys.exit('no detector: run with the detector venv')
@@ -176,6 +188,7 @@ def _sm_init(zone, cover):
 
 def _sm_work(r):
     from field import cr3, subject_cpu, tjdec
+
     out = dict(id=r['id'])
     masks = json.loads(r['masks'])
     head, jpg = cr3.read_cr3(r['path'])
@@ -195,12 +208,14 @@ def _sm_work(r):
 def cmd_smgrid(a):
     import multiprocessing as mp
     from concurrent.futures import ProcessPoolExecutor
+
     df = pd.read_csv(a.csv, keep_default_na=False, na_values=[''])
     df = df[df.error.isna()] if 'error' in df else df
     recs = df[['id', 'path', 'iso', 'masks']].to_dict('records')
     t0 = time.time()
-    with ProcessPoolExecutor(a.j, mp_context=mp.get_context('spawn'), initializer=_sm_init,
-                             initargs=(a.zone, a.cover)) as ex:
+    with ProcessPoolExecutor(
+        a.j, mp_context=mp.get_context('spawn'), initializer=_sm_init, initargs=(a.zone, a.cover)
+    ) as ex:
         rows = list(ex.map(_sm_work, recs, chunksize=4))
     pd.DataFrame(rows).to_csv(a.out, index=False)
     print(f'{len(rows)} frames, zone {a.zone} cover {a.cover}, {time.time() - t0:.0f} s -> {a.out}')
@@ -252,12 +267,16 @@ def subject_classify(c, n, ob, has, tiles, coef):
         if not has[i]:
             B[i] = 'nosubject'
         elif not tiles[i] > 0 or not (np.isfinite(c[i]) and np.isfinite(n[i])):
-            B[i] = 'noedge'                 # no qualifying tile, or too few for the sharpest zone
+            B[i] = 'noedge'  # no qualifying tile, or too few for the sharpest zone
         elif not np.isfinite(coef['b0']):
             B[i] = 'nodata'
         else:
-            z = coef['b0'] + coef['b_c'] * c[i] + coef['b_n'] * n[i] + (
-                coef['b_ob'] * ob[i] if np.isfinite(ob[i]) else coef['b_miss'])
+            z = (
+                coef['b0']
+                + coef['b_c'] * c[i]
+                + coef['b_n'] * n[i]
+                + (coef['b_ob'] * ob[i] if np.isfinite(ob[i]) else coef['b_miss'])
+            )
             P[i] = 1 / (1 + math.exp(-max(-60.0, min(60.0, z))))
             B[i] = subject_band(P[i])
     return P, B
@@ -274,10 +293,18 @@ def sub_arrays(d, src, variant):
         return num(p + 'es_c50'), num(p + 'es_n50'), num(p + 'ob_q25'), has, num(p + 'tiles_c')
     v = '_' + variant
     # raw: any qualifying tile before rejection counts (sm_tiles_meas, over the 16 grids; older CSVs: sm_tiles_q)
-    tq = num(sm_col(src, 'sm_tiles_meas')) if variant == 'raw' and sm_col(src, 'sm_tiles_meas') in d else \
-        num(sm_col(src, 'sm_tiles_q'))
-    return (num(sm_col(src, 'sm_es_c50' + v)), num(sm_col(src, 'sm_es_n50' + v)), num(sm_col(src, 'sm_ob_q25' + v)),
-            has, tq)
+    tq = (
+        num(sm_col(src, 'sm_tiles_meas'))
+        if variant == 'raw' and sm_col(src, 'sm_tiles_meas') in d
+        else num(sm_col(src, 'sm_tiles_q'))
+    )
+    return (
+        num(sm_col(src, 'sm_es_c50' + v)),
+        num(sm_col(src, 'sm_es_n50' + v)),
+        num(sm_col(src, 'sm_ob_q25' + v)),
+        has,
+        tq,
+    )
 
 
 def auc(p, y):
@@ -306,6 +333,7 @@ def src_view(d, src):
 def on_subject(d, src):
     """bool array: the AF box sits on source src's subject (box centre inside its mask, cov >= 0.5, off <= 0.5)"""
     from field import subject_cpu
+
     out = np.zeros(len(d), bool)
     cov = pd.to_numeric(d[s_col(src, 'fa_s_cov')], errors='coerce').to_numpy(float)
     off = pd.to_numeric(d[s_col(src, 'fa_s_off')], errors='coerce').to_numpy(float)
@@ -381,7 +409,7 @@ def cmd_select(a):
         dd = d.drop(columns=[x for x in d.columns if '_sm_' in x]).merge(g, on='id', how='left')
         for variant in ('best', 'all'):
             if variant == 'all' and z != 2:
-                continue            # the all-tiles features do not depend on the zone size
+                continue  # the all-tiles features do not depend on the zone size
             for s in SRCS:
                 on, y = lab[s]
                 cc, nn, ob, has, tiles = sub_arrays(dd, s, variant)
@@ -391,11 +419,22 @@ def cmd_select(a):
                     continue
                 gs, ys = dd.grp.to_numpy()[idx], y[idx]
                 cs_, ns_, os_, hs_, ts_ = cc[idx], nn[idx], ob[idx], has[idx], tiles[idx]
-                P, B = lobo(gs, lambda tr, te: subject_classify(cs_, ns_, os_, hs_, ts_,
-                                                                subject_coef(cs_, ns_, os_, ys, tr)))
+                P, B = lobo(
+                    gs, lambda tr, te: subject_classify(cs_, ns_, os_, hs_, ts_, subject_coef(cs_, ns_, os_, ys, tr))
+                )
                 pred = np.isin(B, PASS).astype(int)
-                res.append(dict(zone=z, cover=c, variant=variant, source=s, n=len(idx), agree=float((pred == ys).mean()),
-                                auc=auc(p_for_auc(P, B), ys), tiles_med=float(np.nanmedian(ts_))))
+                res.append(
+                    dict(
+                        zone=z,
+                        cover=c,
+                        variant=variant,
+                        source=s,
+                        n=len(idx),
+                        agree=float((pred == ys).mean()),
+                        auc=auc(p_for_auc(P, B), ys),
+                        tiles_med=float(np.nanmedian(ts_)),
+                    )
+                )
     r = pd.DataFrame(res)
     pd.set_option('display.width', 200)
     print('\nagreement with the AF-box mode (LOBO over unrated bursts) and AUC, per configuration and source:')
@@ -417,13 +456,15 @@ def _load_rated(a, df):
     from --det under fa_s_*), plus this run's columns: Camera / Hybrid under their prefixes, this run's YOLO
     AF-box columns under my_fa_s_* / my_fa_z_* / my_subj_box, every Subject-mode and bbox column, masks"""
     mp = pd.read_csv(a.map)[['link', 'path']].rename(columns={'link': 'path', 'path': 'orig'})
-    if a.dry:       # code-path test with random labels on the frames of rated.txt; the ratings file is not read
+    if a.dry:  # code-path test with random labels on the frames of rated.txt; the ratings file is not read
         ids = {l.strip() for l in open(f'{SET}/rated.txt') if l.strip()}
         meta = [json.loads(l) for l in open(f'{SET}/meta.jsonl')]
         links = [m['path'] for m in meta if m['id'] in ids]
         rr = np.random.default_rng(1)
         rt = mp[mp.path.isin(links)][['orig']].copy()
-        rt['rating'] = rr.choice(['sharp', 'slight', 'soft', 'wrongpart', 'nobird'], len(rt), p=[.45, .2, .2, .1, .05])
+        rt['rating'] = rr.choice(
+            ['sharp', 'slight', 'soft', 'wrongpart', 'nobird'], len(rt), p=[0.45, 0.2, 0.2, 0.1, 0.05]
+        )
     else:
         rt = pd.read_csv(a.ratings, dtype={'rating': str}).fillna({'rating': ''})
         rt = rt.groupby('path').tail(1)
@@ -437,14 +478,17 @@ def _load_rated(a, df):
     d = f.merge(mp, on='path', how='left').merge(rt, on='orig', how='left')
     d = d.merge(b[['path'] + [c for c in b.columns if c in cppmodel.LIB_COLS]], on='path', how='left')
     d = d.drop(columns=[c for c in list(focus_abs.SUBJECT_KEYS) + ['subj_box'] if c in d]).merge(
-        det[['dir', 'file'] + [k for k in focus_abs.SUBJECT_KEYS if k in det]], on=['dir', 'file'], how='left')
+        det[['dir', 'file'] + [k for k in focus_abs.SUBJECT_KEYS if k in det]], on=['dir', 'file'], how='left'
+    )
     for k in focus_abs.SUBJECT_KEYS:
         d[k] = pd.to_numeric(d.get(k), errors='coerce')
     d['grp'] = d.dir.astype(str) + '/' + d.burst.astype(str)
     mine = df.rename(columns={c: 'my_' + c for c in focus_abs.src_cols('yolo').values() if c in df})
     drop = [c for c in mine.columns if c.startswith(cppmodel.PREFIX)] + [
-        c for c in ('fa_tile75', 'fa_tiles', 'fa_hf', 'fa_sn', 'fa_ob', 'fa_obn', 'iso', 'dir', 'file', 'error', 'set')
-        if c in mine]
+        c
+        for c in ('fa_tile75', 'fa_tiles', 'fa_hf', 'fa_sn', 'fa_ob', 'fa_obn', 'iso', 'dir', 'file', 'error', 'set')
+        if c in mine
+    ]
     d = d.merge(mine.drop(columns=drop), on='path', how='left')
     return d[d.rating.notna()].reset_index(drop=True)
 
@@ -464,6 +508,7 @@ def rated_view(r, src):
 
 def cmd_eval(a):
     import cpp_model as CM
+
     CM.rng = np.random.default_rng(20260926)
     df = _load_features(a.csv)
     if a.sm:
@@ -479,8 +524,12 @@ def cmd_eval(a):
     def say(s=''):
         print(s, flush=True)
         out.append(s)
-    say(f'{n} rated frames ({y.sum()} sharp, {wp.sum()} wrongpart) in {len(np.unique(g))} bursts; features {a.csv}'
-        + (f' + {a.sm}' if a.sm else '') + f'; box {a.box}; det {a.det}')
+
+    say(
+        f'{n} rated frames ({y.sum()} sharp, {wp.sum()} wrongpart) in {len(np.unique(g))} bursts; features {a.csv}'
+        + (f' + {a.sm}' if a.sm else '')
+        + f'; box {a.box}; det {a.det}'
+    )
     say(f"rated frames without this run's features: {int(r['sources'].isna().sum())}")
     # box stage of every AF-box row (cpp_model.py 'fa4 + legacy p, contrast band'): contrast band refitted per
     # fold, p_bird from the legacy-lib box p
@@ -497,6 +546,7 @@ def cmd_eval(a):
             pc, bc = CM.contrast_stage(r, CM.contrast_coef(r, y, tr))
             P = CM.p_sets(CM.fit_sets(lp, ob, bf, bb, y, tr & has), lp, ob, bf, bb)
             return CM.det_bands(v, pc, bc, P)
+
         return lobo(g, fn)
 
     ship, ref = 'YOLO AF box (shipped, det_ncnn32)', 'YOLO AF box LOBO (det_ncnn32)'
@@ -522,6 +572,7 @@ def cmd_eval(a):
             rr.append(row)
         q = [cppmodel.classify_row(x) for x in rr]
         return np.array([p for p, _ in q], float), np.array([b for _, b in q], object)
+
     ship_run = f'yolo AF box shipped coef [{a.tag}]'
     res[ship_run] = shipped_on(views['yolo'])
     s1_rows = []
@@ -529,11 +580,16 @@ def cmd_eval(a):
         # the YOLO AF-box columns of a second features run (the bird-only detector, subject model s1)
         s1 = _load_features(a.s1)
         yc = [c for c in focus_abs.src_cols('yolo').values() if c in s1]
-        r1 = r[['path']].merge(s1[['path'] + yc].rename(columns={c: 's1_' + c for c in yc}), on='path', how='left',
-                               indicator=True)
+        r1 = r[['path']].merge(
+            s1[['path'] + yc].rename(columns={c: 's1_' + c for c in yc}), on='path', how='left', indicator=True
+        )
         v1 = r.copy()
         for k, col in focus_abs.src_cols('yolo').items():
-            v1[k] = r1['s1_' + col].to_numpy() if k == 'subj_box' else pd.to_numeric(r1['s1_' + col], errors='coerce').to_numpy()
+            v1[k] = (
+                r1['s1_' + col].to_numpy()
+                if k == 'subj_box'
+                else pd.to_numeric(r1['s1_' + col], errors='coerce').to_numpy()
+            )
         say(f'second YOLO run {a.s1}: rated frames without it {int((r1["_merge"] != "both").sum())}')
         s1_rows = [f'yolo AF box LOBO [{a.s1_tag}]', f'yolo AF box shipped coef [{a.s1_tag}]']
         res[s1_rows[0]] = afbox_oof(v1)
@@ -543,7 +599,8 @@ def cmd_eval(a):
         for variant in (MODEL_VARIANT, 'raw', 'best', 'bbox'):
             cc, nn, ob, has, tiles = sub_arrays(views[s], s, variant)
             res[f'{s} Subject' + ('' if variant == MODEL_VARIANT else f' [{variant}]')] = lobo(
-                g, lambda tr, te: subject_classify(cc, nn, ob, has, tiles, subject_coef(cc, nn, ob, y, tr)))
+                g, lambda tr, te: subject_classify(cc, nn, ob, has, tiles, subject_coef(cc, nn, ob, y, tr))
+            )
             if variant == MODEL_VARIANT:
                 coefs_full[s] = subject_coef(cc, nn, ob, y, np.ones(n, bool))
 
@@ -554,8 +611,10 @@ def cmd_eval(a):
         ci = CM.boot(lambda i: (pred[i] == y[i]).mean(), g, a.boot)
         kept = float(pred[y == 1].mean())
         caught = float((pred[wp] == 0).mean()) if wp.any() else float('nan')
-        s = (f'{name:32s} {acc:.3f} [{ci[0]:.3f}, {ci[1]:.3f}]  AUC {auc(p_for_auc(P, B), y):.3f}  kept {kept:.3f}  '
-             f'wrongpart caught {caught:.3f}  pass {pred.mean():.3f}')
+        s = (
+            f'{name:32s} {acc:.3f} [{ci[0]:.3f}, {ci[1]:.3f}]  AUC {auc(p_for_auc(P, B), y):.3f}  kept {kept:.3f}  '
+            f'wrongpart caught {caught:.3f}  pass {pred.mean():.3f}'
+        )
         for rn in (ship, ref):
             if name == rn:
                 continue
@@ -565,10 +624,12 @@ def cmd_eval(a):
             s += f'  vs {"shipped" if rn == ship else "ref"} {dd:+.3f} [{dci[0]:+.3f}, {dci[1]:+.3f}]'
         return s
 
-    say(f'\nall-fail classifier {1 - y.mean():.3f}. Columns: accuracy [95 % CI, {a.boot} cluster-bootstrap '
+    say(
+        f'\nall-fail classifier {1 - y.mean():.3f}. Columns: accuracy [95 % CI, {a.boot} cluster-bootstrap '
         f'resamples over bursts], AUC of the final p (rule bands at the bottom), kept = sharp-rated frames passed, '
         f'wrongpart caught = wrongpart-rated frames failed, pass rate; paired accuracy differences [CI] against the '
-        f'shipped YOLO AF-box row (in sample) and its LOBO twin (ref).')
+        f'shipped YOLO AF-box row (in sample) and its LOBO twin (ref).'
+    )
     say('\n== AF-box mode (fa4 + legacy p, contrast band; P_COEF refitted per fold on each source\'s masks)')
     for k in [ship, ref] + [f'{s} AF box LOBO' for s in SRCS] + [ship_run] + s1_rows:
         say(metrics(k))
@@ -579,14 +640,17 @@ def cmd_eval(a):
         dci = CM.boot(lambda i: (pa[i] == y[i]).mean() - (pb[i] == y[i]).mean(), g, a.boot)
         nd = int((pa != pb).sum())
         return f'  {na} vs {nb}: {dd:+.3f} [{dci[0]:+.3f}, {dci[1]:+.3f}], {nd} frames change band pass/fail'
+
     if s1_rows:
         say(f'\n== YOLO subject model {a.tag} against {a.s1_tag} (paired, same frames)')
         say(paired('yolo AF box LOBO', s1_rows[0]))
         say(paired(ship_run, s1_rows[1]))
         say(paired(ship_run, ship))
-    say('\n== Subject mode: all qualifying tiles after occluder rejection (the model), [raw] all tiles before it, '
+    say(
+        '\n== Subject mode: all qualifying tiles after occluder rejection (the model), [raw] all tiles before it, '
         '[best] the sharpest zone, [bbox] baseline (sharp_measure_u8 on the mask\'s bounding box); logistic '
-        'refitted per fold')
+        'refitted per fold'
+    )
     for s in SRCS:
         for k in (f'{s} Subject', f'{s} Subject [raw]', f'{s} Subject [best]', f'{s} Subject [bbox]'):
             say(metrics(k))
@@ -611,7 +675,10 @@ def cmd_eval(a):
         has = (v.fa_s_bbn >= focus_abs.OB_MIN_N).to_numpy()
         ob, bf, bb = (v[k].to_numpy(float) for k in ('fa_s_ob25', 'fa_s_bf25', 'fa_s_bb'))
         pc_full[s] = CM.fit_sets(lp, ob, bf, bb, y, has)
-    snip = ['# fitted by analysis-scripts/focus_abs/subject_mode.py eval on the rated frames (full data)', 'P_COEF_FIT = {']
+    snip = [
+        '# fitted by analysis-scripts/focus_abs/subject_mode.py eval on the rated frames (full data)',
+        'P_COEF_FIT = {',
+    ]
     for s in SRCS:
         snip.append(f"    '{s}': {{")
         snip += [f"        {k!r}: ({', '.join(f'{x:.4f}' for x in c)})," for k, c in pc_full[s].items()]
@@ -623,8 +690,10 @@ def cmd_eval(a):
         say(l)
     if a.snippet:
         open(a.snippet, 'w').write('\n'.join(snip) + '\n')
-    say('\n== extra frames (park1 R52_6464-6467; R52_6465 must not rate sharp with Camera or Hybrid), full-data '
-        'coefficients')
+    say(
+        '\n== extra frames (park1 R52_6464-6467; R52_6465 must not rate sharp with Camera or Hybrid), full-data '
+        'coefficients'
+    )
     ex = df[df.set == 'extra'].reset_index(drop=True)
     for i in range(len(ex)):
         e1 = ex.iloc[[i]].reset_index(drop=True)
@@ -678,10 +747,16 @@ def main():
     p.add_argument('--report', default=f'{OUTD}/eval_report.txt')
     p.add_argument('--snippet', default=f'{OUTD}/coef_snippet.py')
     p.add_argument('--tag', default='this run', help='name of the features run in the report (e.g. s2)')
-    p.add_argument('--s1', help='a second features CSV whose YOLO AF-box columns are compared (e.g. the bird-only s1 run)')
+    p.add_argument(
+        '--s1', help='a second features CSV whose YOLO AF-box columns are compared (e.g. the bird-only s1 run)'
+    )
     p.add_argument('--s1-tag', default='s1')
-    p.add_argument('--dry', action='store_true', help='random labels instead of the ratings (tests the code paths '
-                   'without looking at the ratings); writes nothing unless --report / --snippet are given')
+    p.add_argument(
+        '--dry',
+        action='store_true',
+        help='random labels instead of the ratings (tests the code paths '
+        'without looking at the ratings); writes nothing unless --report / --snippet are given',
+    )
     a = ap.parse_args()
     if a.cmd == 'eval' and a.dry:
         a.report = a.report if a.report != f'{OUTD}/eval_report.txt' else None

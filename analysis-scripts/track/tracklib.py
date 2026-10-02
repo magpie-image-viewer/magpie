@@ -4,6 +4,7 @@
 Frames are read with field/cr3.py (read only) and decoded with field/tjdec.py. Boxes are (x0, y0, x1, y1) in
 full-resolution image pixels (8192 x 5464 on the R5 Mark II).
 """
+
 import os
 import sys
 import time
@@ -16,8 +17,16 @@ if REPO not in sys.path:
 
 from field import cr3, tjdec  # noqa: E402
 
-COLORS = dict(track=(255, 40, 200), af=(255, 200, 0), yolo=(0, 220, 255), cam=(80, 255, 80), seed=(255, 255, 255),
-              cand=(255, 120, 40), ncc=(255, 40, 200), assoc=(0, 150, 255))
+COLORS = dict(
+    track=(255, 40, 200),
+    af=(255, 200, 0),
+    yolo=(0, 220, 255),
+    cam=(80, 255, 80),
+    seed=(255, 255, 255),
+    cand=(255, 120, 40),
+    ncc=(255, 40, 200),
+    assoc=(0, 150, 255),
+)
 
 
 def burst_files(first, last, folder):
@@ -62,6 +71,7 @@ def parse_box(s):
 def draw(img, boxes, scale, width=3):
     """draw [(box full-res, rgb, label)] on a PIL image shown at 1/scale"""
     from PIL import ImageDraw
+
     d = ImageDraw.Draw(img)
     for b, col, lab in boxes:
         if b is None:

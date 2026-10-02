@@ -1,8 +1,11 @@
 """Shared loaders for the wobble / outlier analysis (numpy + pandas only)."""
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import json, os, numpy as np, pandas as pd
+
 R = f'{PATHS.REPO}/'
 SSD = f'{PATHS.DATA}/'
 W = os.path.dirname(os.path.abspath(__file__))
@@ -47,7 +50,8 @@ def cache_rows(b, keys=('_H', '_aspect', '_boxes')):
 
 
 def boot_ci(x, f=np.mean, n=4000, seed=1, alpha=0.05):
-    x = np.asarray(x, float); x = x[np.isfinite(x)]
+    x = np.asarray(x, float)
+    x = x[np.isfinite(x)]
     if len(x) == 0:
         return np.nan, np.nan, np.nan
     rng = np.random.default_rng(seed)
@@ -58,17 +62,23 @@ def boot_ci(x, f=np.mean, n=4000, seed=1, alpha=0.05):
 def wilson(k, n, z=1.96):
     if n == 0:
         return np.nan, np.nan
-    p = k / n; d = 1 + z * z / n
-    c = (p + z * z / (2 * n)) / d; h = z * np.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
+    p = k / n
+    d = 1 + z * z / n
+    c = (p + z * z / (2 * n)) / d
+    h = z * np.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
     return c - h, c + h
 
 
 def fisher_p(a, b, c, d):
     """two-sided Fisher exact test for [[a, b], [c, d]] (no scipy)."""
     from math import comb
+
     n1, n2, m1 = a + b, c + d, a + c
     N = n1 + n2
+
     def pr(x):
         return comb(n1, x) * comb(n2, m1 - x) / comb(N, m1)
-    p0 = pr(a); lo, hi = max(0, m1 - n2), min(n1, m1)
+
+    p0 = pr(a)
+    lo, hi = max(0, m1 - n2), min(n1, m1)
     return min(1.0, sum(pr(x) for x in range(lo, hi + 1) if pr(x) <= p0 * (1 + 1e-9)))

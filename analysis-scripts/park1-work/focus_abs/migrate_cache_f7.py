@@ -24,7 +24,9 @@ viewer's own rows). Stop the viewer first; it rewrites field/_viewer/cache.json.
 Runs under the system Python (no onnxruntime needed). MAGPIE_REPO: the checkout whose
 field/ code to use (default <repo>; it must have CACHE_V f7).
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, json, os, shutil, sys
@@ -32,8 +34,8 @@ import numpy as np, pandas as pd
 
 REPO = os.environ.get('MAGPIE_REPO', PATHS.REPO)
 sys.path.insert(0, REPO)
-import af_field                                  # noqa: E402
-from field import focus_abs                      # noqa: E402
+import af_field  # noqa: E402
+from field import focus_abs  # noqa: E402
 
 CACHES = [os.path.join(REPO, 'field', 'park1', 'cache.json'), os.path.join(REPO, 'field', '_viewer', 'cache.json')]
 BACKUP_DIR = f'{PATHS.DATA}/cache_backup'
@@ -81,7 +83,7 @@ def migrate(cache, sub, backup_dir, tag):
     out, n_new, n_keep, before, after = {}, 0, 0, {}, {}
     for k, r in c.items():
         v, rest = k.split(':', 1)
-        if v not in ('f5', 'f6', 'f7'):       # f7: rows migrated earlier without --csv get the CSV's features now
+        if v not in ('f5', 'f6', 'f7'):  # f7: rows migrated earlier without --csv get the CSV's features now
             out[k] = r
             continue
         path = rest.rsplit(':', 2)[0]
@@ -98,20 +100,37 @@ def migrate(cache, sub, backup_dir, tag):
                 n_keep += 1
             if r.get('af_mode') == 'single' and r.get('fa_hf') is not None:
                 before[r.get('fa_band')] = before.get(r.get('fa_band'), 0) + 1
-                p, band = focus_abs.classify(num(r.get('fa_tile75')), int(r.get('fa_tiles') or 0), num(r.get('fa_hf')),
-                                             num(r.get('iso')), num(r.get('fa_ob')), int(r.get('fa_obn') or 0),
-                                             r.get('fa_s_bb'), r.get('fa_s_bbn', 0), r.get('fa_s_cov'),
-                                             r.get('fa_s_ob25'), r.get('fa_s_bf25'), r.get('fa_s_conf'))
+                p, band = focus_abs.classify(
+                    num(r.get('fa_tile75')),
+                    int(r.get('fa_tiles') or 0),
+                    num(r.get('fa_hf')),
+                    num(r.get('iso')),
+                    num(r.get('fa_ob')),
+                    int(r.get('fa_obn') or 0),
+                    r.get('fa_s_bb'),
+                    r.get('fa_s_bbn', 0),
+                    r.get('fa_s_cov'),
+                    r.get('fa_s_ob25'),
+                    r.get('fa_s_bf25'),
+                    r.get('fa_s_conf'),
+                )
                 r.update(fa_p=p, fa_band=band)
                 after[band] = after.get(band, 0) + 1
         out['f7:' + rest] = r
     tmp = cache + '.tmp'
     with open(tmp, 'w') as fh:
-        json.dump({k: {kk: (None if isinstance(vv, float) and not np.isfinite(vv) else vv) for kk, vv in r.items()}
-                   for k, r in out.items()}, fh)
+        json.dump(
+            {
+                k: {kk: (None if isinstance(vv, float) and not np.isfinite(vv) else vv) for kk, vv in r.items()}
+                for k, r in out.items()
+            },
+            fh,
+        )
     os.replace(tmp, cache)
-    print(f'{cache}: {len(out)} rows, {n_new} with fa4 subject features from the CSV, '
-          f'{n_keep} keep their f6 features (fa_s_bf25 NaN: fallback model)')
+    print(
+        f'{cache}: {len(out)} rows, {n_new} with fa4 subject features from the CSV, '
+        f'{n_keep} keep their f6 features (fa_s_bf25 NaN: fallback model)'
+    )
     print('  bands before:', dict(sorted(before.items(), key=lambda x: str(x[0]))))
     print('  bands f7:', dict(sorted(after.items(), key=lambda x: str(x[0]))))
 

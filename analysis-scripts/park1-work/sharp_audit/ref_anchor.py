@@ -6,7 +6,9 @@ images by non-instrument raters, frames t0-2 .. t0+14 as shown. Groups from ref_
 Also split: es_rel REF vs stage-1 REF. Difference of burst means; 95 % bootstrap CI over bursts; permutation p with
 labels shuffled within arm (TS-2 / TS+0 / TS+2) and within ISO half (< 6400 / >= 6400), 20000 draws.
 Usage: python3 ref_anchor.py > ref_anchor.txt"""
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import numpy as np, pandas as pd
@@ -29,8 +31,10 @@ def run(d, col, lab):
         for ii in idx:
             p[ii] = rng.permutation(p[ii])
         cnt += abs(s[p == 1].mean() - s[p == 0].mean()) >= abs(obs) - 1e-12
-    print(f'{lab}: {len(x)} bursts {x.mean():.3f} vs {len(y)} bursts {y.mean():.3f}; diff {obs:+.3f} '
-          f'[{np.percentile(bs, 2.5):+.3f}, {np.percentile(bs, 97.5):+.3f}]; stratified permutation p {(cnt + 1) / 20001:.3f}')
+    print(
+        f'{lab}: {len(x)} bursts {x.mean():.3f} vs {len(y)} bursts {y.mean():.3f}; diff {obs:+.3f} '
+        f'[{np.percentile(bs, 2.5):+.3f}, {np.percentile(bs, 97.5):+.3f}]; stratified permutation p {(cnt + 1) / 20001:.3f}'
+    )
 
 
 def main():
@@ -45,8 +49,10 @@ def main():
     run(d, 'esrel', 'es_rel REF vs stage-1 REF')
     for arm in ('TS-2', 'TS+2'):
         q = d[d.arm == arm]
-        print(f'  {arm}: unverified {q[q.ref_unverified == 1].share.mean():.3f} (n {int(q.ref_unverified.sum())}), '
-              f'verified {q[q.ref_unverified == 0].share.mean():.3f} (n {int((1 - q.ref_unverified).sum())})')
+        print(
+            f'  {arm}: unverified {q[q.ref_unverified == 1].share.mean():.3f} (n {int(q.ref_unverified.sum())}), '
+            f'verified {q[q.ref_unverified == 0].share.mean():.3f} (n {int((1 - q.ref_unverified).sum())})'
+        )
 
 
 if __name__ == '__main__':

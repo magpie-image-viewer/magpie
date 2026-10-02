@@ -46,6 +46,7 @@ Environment:
                       (default: SUBJECT_CLASSES; 'bird' gives the bird-only detector of s1)
   MAGPIE_SUBJECT=0       disables the detector.
 """
+
 import os
 from pathlib import Path
 
@@ -57,19 +58,98 @@ from . import det_backend, paths, tjdec
 # $MAGPIE_DATA/_models when MAGPIE_DATA is set, else <repo>/models (field/paths.py); MAGPIE_MODELS overrides it
 DEFAULT_MODEL_DIR = paths.models()
 DEFAULT_MODELS = ('yolo11m-seg.onnx', 'yolo11m_dyn640.onnx', 'yolo11m.onnx')
-PREFERRED_PROVIDERS = ('CUDAExecutionProvider', 'ROCMExecutionProvider', 'MIGraphXExecutionProvider',
-                       'DmlExecutionProvider', 'OpenVINOExecutionProvider', 'WebGpuExecutionProvider',
-                       'CPUExecutionProvider')
-BIRD = 14                  # COCO class id
-COCO = ('person', 'bicycle', 'car', 'motorcycle', 'airplane', 'bus', 'train', 'truck', 'boat', 'traffic light',
-        'fire hydrant', 'stop sign', 'parking meter', 'bench', 'bird', 'cat', 'dog', 'horse', 'sheep', 'cow',
-        'elephant', 'bear', 'zebra', 'giraffe', 'backpack', 'umbrella', 'handbag', 'tie', 'suitcase', 'frisbee',
-        'skis', 'snowboard', 'sports ball', 'kite', 'baseball bat', 'baseball glove', 'skateboard', 'surfboard',
-        'tennis racket', 'bottle', 'wine glass', 'cup', 'fork', 'knife', 'spoon', 'bowl', 'banana', 'apple',
-        'sandwich', 'orange', 'broccoli', 'carrot', 'hot dog', 'pizza', 'donut', 'cake', 'chair', 'couch',
-        'potted plant', 'bed', 'dining table', 'toilet', 'tv', 'laptop', 'mouse', 'remote', 'keyboard',
-        'cell phone', 'microwave', 'oven', 'toaster', 'sink', 'refrigerator', 'book', 'clock', 'vase', 'scissors',
-        'teddy bear', 'hair drier', 'toothbrush')
+PREFERRED_PROVIDERS = (
+    'CUDAExecutionProvider',
+    'ROCMExecutionProvider',
+    'MIGraphXExecutionProvider',
+    'DmlExecutionProvider',
+    'OpenVINOExecutionProvider',
+    'WebGpuExecutionProvider',
+    'CPUExecutionProvider',
+)
+BIRD = 14  # COCO class id
+COCO = (
+    'person',
+    'bicycle',
+    'car',
+    'motorcycle',
+    'airplane',
+    'bus',
+    'train',
+    'truck',
+    'boat',
+    'traffic light',
+    'fire hydrant',
+    'stop sign',
+    'parking meter',
+    'bench',
+    'bird',
+    'cat',
+    'dog',
+    'horse',
+    'sheep',
+    'cow',
+    'elephant',
+    'bear',
+    'zebra',
+    'giraffe',
+    'backpack',
+    'umbrella',
+    'handbag',
+    'tie',
+    'suitcase',
+    'frisbee',
+    'skis',
+    'snowboard',
+    'sports ball',
+    'kite',
+    'baseball bat',
+    'baseball glove',
+    'skateboard',
+    'surfboard',
+    'tennis racket',
+    'bottle',
+    'wine glass',
+    'cup',
+    'fork',
+    'knife',
+    'spoon',
+    'bowl',
+    'banana',
+    'apple',
+    'sandwich',
+    'orange',
+    'broccoli',
+    'carrot',
+    'hot dog',
+    'pizza',
+    'donut',
+    'cake',
+    'chair',
+    'couch',
+    'potted plant',
+    'bed',
+    'dining table',
+    'toilet',
+    'tv',
+    'laptop',
+    'mouse',
+    'remote',
+    'keyboard',
+    'cell phone',
+    'microwave',
+    'oven',
+    'toaster',
+    'sink',
+    'refrigerator',
+    'book',
+    'clock',
+    'vase',
+    'scissors',
+    'teddy bear',
+    'hair drier',
+    'toothbrush',
+)
 # the camera's subject types: people (0), vehicles (1-8: bicycle to boat) and animals (14-23: bird to giraffe)
 SUBJECT_CLASSES = (0,) + tuple(range(1, 9)) + tuple(range(14, 24))
 
@@ -87,15 +167,17 @@ def _classes(env='MAGPIE_SUBJECT_CLASSES'):
 
 
 CLASSES = _classes()
-DET_LONG = int(os.environ.get('MAGPIE_DET_LONG') or 640)        # pass-1 detector input, long side (px)
+DET_LONG = int(os.environ.get('MAGPIE_DET_LONG') or 640)  # pass-1 detector input, long side (px)
 REFINE_LONG = int(os.environ.get('MAGPIE_REFINE_LONG') or 640)  # pass-2 (refine) input, long side (px)
-SEARCH_GROW = 1.5          # search region: box + SEARCH_GROW x box size on every side ...
-SHIFT_MAX = 1.0            # ... shifted along the box motion by up to SHIFT_MAX box sizes
-FROZEN_GROW = 2.5          # no motion (frozen / held box, no previous box): wider, unbiased
-CONF_MIN = 0.20            # lowest detector confidence kept
+SEARCH_GROW = 1.5  # search region: box + SEARCH_GROW x box size on every side ...
+SHIFT_MAX = 1.0  # ... shifted along the box motion by up to SHIFT_MAX box sizes
+FROZEN_GROW = 2.5  # no motion (frozen / held box, no previous box): wider, unbiased
+CONF_MIN = 0.20  # lowest detector confidence kept
 NMS_IOU = 0.5
-REFINE_GROW = 0.15         # segmentation: second pass on the picked bird grown by this share per side
-MODEL_V = 's3' if CLASSES != (BIRD,) else 's1'   # bump when the search or the detector changes (s3: NMS per class, segment_box prefers the seed class; a bird-only model is unchanged)
+REFINE_GROW = 0.15  # segmentation: second pass on the picked bird grown by this share per side
+MODEL_V = (
+    's3' if CLASSES != (BIRD,) else 's1'
+)  # bump when the search or the detector changes (s3: NMS per class, segment_box prefers the seed class; a bird-only model is unchanged)
 
 # models that need no version tag: the default and fast mode's own CPU model (af_field.FAST_CPU_MODEL); any
 # other MAGPIE_SUBJECT_MODEL file (the viewer's Detector model setting) gives the subject features and the
@@ -109,9 +191,9 @@ def model_tag():
     return '' if not n or n in UNTAGGED_MODELS else '+' + Path(n).stem
 
 
-_sess = None               # lazily created onnxruntime session of the main model (one per process)
-_sess1 = None              # pass-1 session when MAGPIE_SUBJECT_MODEL1 names another model, else _sess
-_failed = False            # onnxruntime or model missing: do not retry in this process
+_sess = None  # lazily created onnxruntime session of the main model (one per process)
+_sess1 = None  # pass-1 session when MAGPIE_SUBJECT_MODEL1 names another model, else _sess
+_failed = False  # onnxruntime or model missing: do not retry in this process
 _info = {}
 
 
@@ -146,7 +228,7 @@ def _open(ort, mp):
     for plist in (_providers(ort), ['CPUExecutionProvider']):
         try:
             return ort.InferenceSession(str(mp), sess_options=so, providers=plist)
-        except Exception:                      # provider failed to initialise: try CPU only
+        except Exception:  # provider failed to initialise: try CPU only
             pass
     return None
 
@@ -168,7 +250,7 @@ def session():
     if mp is None:
         _failed = True
         return None
-    _sess = det_backend.open_gpu(mp)           # ncnn on a Vulkan GPU (MAGPIE_DET_BACKEND), else None
+    _sess = det_backend.open_gpu(mp)  # ncnn on a Vulkan GPU (MAGPIE_DET_BACKEND), else None
     if _sess is not None:
         _sess1 = _sess
         _info.update(model=mp.name, providers=_sess.get_providers(), fixed=None)
@@ -188,8 +270,15 @@ def session():
         s1 = _open(ort, p1) if p1 is not None and p1 != mp else None
         if s1 is not None:
             _sess1, mp1 = s1, p1
-    _info.update(model=mp.name, model1=mp1.name, providers=_sess.get_providers(), fixed=_fixed(_sess),
-                 fixed1=_fixed(_sess1), det_long=DET_LONG, refine_long=REFINE_LONG)
+    _info.update(
+        model=mp.name,
+        model1=mp1.name,
+        providers=_sess.get_providers(),
+        fixed=_fixed(_sess),
+        fixed1=_fixed(_sess1),
+        det_long=DET_LONG,
+        refine_long=REFINE_LONG,
+    )
     return _sess
 
 
@@ -205,6 +294,7 @@ def installed():
     if _sess is not None:
         return True
     import importlib.util as iu
+
     return any(iu.find_spec(m) is not None for m in ('onnxruntime', 'ncnn'))
 
 
@@ -241,8 +331,10 @@ def _nms(b, s, thr):
     while o.size:
         i = o[0]
         keep.append(i)
-        xx0 = np.maximum(b[i, 0], b[o[1:], 0]); yy0 = np.maximum(b[i, 1], b[o[1:], 1])
-        xx1 = np.minimum(b[i, 2], b[o[1:], 2]); yy1 = np.minimum(b[i, 3], b[o[1:], 3])
+        xx0 = np.maximum(b[i, 0], b[o[1:], 0])
+        yy0 = np.maximum(b[i, 1], b[o[1:], 1])
+        xx1 = np.minimum(b[i, 2], b[o[1:], 2])
+        yy1 = np.minimum(b[i, 3], b[o[1:], 3])
         inter = np.clip(xx1 - xx0, 0, None) * np.clip(yy1 - yy0, 0, None)
         a = (b[:, 2] - b[:, 0]) * (b[:, 3] - b[:, 1])
         o = o[1:][inter / (a[i] + a[o[1:]] - inter + 1e-9) < thr]
@@ -280,7 +372,7 @@ def detect(rgb, long_=None, first=False):
     h0, w0 = rgb.shape[:2]
     x, k, (nw, nh) = _letterbox(rgb, long_, _fixed(sess))
     outs = _infer(sess, x)
-    out = outs[0][0]                    # (4 + 80 [+ 32 mask coefficients], N): cx, cy, w, h, class scores
+    out = outs[0][0]  # (4 + 80 [+ 32 mask coefficients], N): cx, cy, w, h, class scores
     proto = outs[1][0] if len(outs) > 1 and out.shape[0] >= 84 + 32 else None
     cs = out[[4 + c for c in CLASSES]]
     sc, ci = cs.max(0), cs.argmax(0)
@@ -288,19 +380,23 @@ def detect(rgb, long_=None, first=False):
     if not m.any():
         return []
     cx, cy, bw, bh = out[0, m], out[1, m], out[2, m], out[3, m]
-    bi = np.c_[cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2]          # input px
+    bi = np.c_[cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2]  # input px
     s, cls = sc[m], np.asarray(CLASSES)[ci[m]]
-    coef = out[84:84 + 32, m].T if proto is not None else None
+    coef = out[84 : 84 + 32, m].T if proto is not None else None
     res = []
     # suppress only within a class (standard YOLO): boxes of different classes are moved apart by a class offset
     off = (cls.astype(np.float64) * (float(bi.max() - bi.min()) + 1.0))[:, None]
     for i in _nms(bi + off, s, NMS_IOU):
         b = bi[i]
-        d = dict(box=(float(max(0, b[0] / k)), float(max(0, b[1] / k)), float(min(w0, b[2] / k)), float(min(h0, b[3] / k))),
-                 conf=float(s[i]), cls=int(cls[i]), mask=None)
+        d = dict(
+            box=(float(max(0, b[0] / k)), float(max(0, b[1] / k)), float(min(w0, b[2] / k)), float(min(h0, b[3] / k))),
+            conf=float(s[i]),
+            cls=int(cls[i]),
+            mask=None,
+        )
         if proto is not None:
             d['mask'] = _mask(proto, coef[i], b, x.shape[2:], (nw, nh))
-            d['mask_k'] = k                 # rgb px -> mask (input) px
+            d['mask_k'] = k  # rgb px -> mask (input) px
         res.append(d)
     return res
 
@@ -367,8 +463,8 @@ def _iou(a, b):
     return ix / u if u > 0 else 0.0
 
 
-SEG_GROW = 0.25            # segment_box: crop the tracked box grown by this share per side (a tracker box is loose)
-SEG_IOU = 0.30             # segment_box: least overlap of the picked detection with the tracked box
+SEG_GROW = 0.25  # segment_box: crop the tracked box grown by this share per side (a tracker box is loose)
+SEG_IOU = 0.30  # segment_box: least overlap of the picked detection with the tracked box
 
 
 def segment_box(jpg, box, W, H, cls=None):
@@ -394,7 +490,7 @@ def segment_box(jpg, box, W, H, cls=None):
     return dict(box=tuple(int(round(v)) for v in r['box']), conf=float(r['conf']), cls=r.get('cls'), mask=r['mask'])
 
 
-ANCHOR_R = 0.125           # mask_covers: radius of the check window, as a share of the anchor box's short side
+ANCHOR_R = 0.125  # mask_covers: radius of the check window, as a share of the anchor box's short side
 
 
 def mask_covers(seg, anchor):
@@ -418,7 +514,7 @@ def mask_covers(seg, anchor):
     return bool(ca < cb and ra < rb and m[ra:rb, ca:cb].any())
 
 
-ELLIPSE_N = 96             # box_ellipse: mask side in px (the mask is resized to the box on use)
+ELLIPSE_N = 96  # box_ellipse: mask side in px (the mask is resized to the box on use)
 
 
 def box_ellipse(box, W, H):
@@ -464,8 +560,12 @@ def find_subject(jpg, box, prev_box, W, H, frozen=False, return_all=False):
                 best = dict(r, conf=max(r['conf'], best['conf']))
     res = None
     if best is not None:
-        res = dict(box=tuple(int(round(v)) for v in best['box']), conf=float(best['conf']), cls=best.get('cls'),
-                   mask=best['mask'])
+        res = dict(
+            box=tuple(int(round(v)) for v in best['box']),
+            conf=float(best['conf']),
+            cls=best.get('cls'),
+            mask=best['mask'],
+        )
     if return_all:
         return res, R, dets
     return res

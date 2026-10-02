@@ -22,6 +22,7 @@ once per frame, so their time is the encode time.
 
 Exit status 0 when every frame agrees.
 """
+
 import argparse, json, math, os, sys, time, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -54,18 +55,24 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--url', default='http://127.0.0.1:8099')
     ap.add_argument('--dir', required=True, help='folder (under a viewer root) analysed with the cpp backend')
-    ap.add_argument('--sharplib', default=os.path.join(os.path.dirname(ROOT), 'sharplib', 'python'),
-                    help='folder of the library\'s sharplib.py (SHARP_LIB names the library file)')
+    ap.add_argument(
+        '--sharplib',
+        default=os.path.join(os.path.dirname(ROOT), 'sharplib', 'python'),
+        help='folder of the library\'s sharplib.py (SHARP_LIB names the library file)',
+    )
     ap.add_argument('--no-layers', action='store_true', help='skip the PNG layer timing')
     a = ap.parse_args()
     sys.path.insert(0, a.sharplib)
     import sharplib
+
     sharplib.load()
     q = lambda s: urllib.parse.quote(s, safe='')
     folder = json.loads(get(f'{a.url}/api/folder?d={q(a.dir)}')[0])
     frames = [f for f in folder['frames'] if f.get('af_mode') == 'single']
-    print(f'{len(folder["frames"])} frames, {len(frames)} single-box; library {sharplib.version()} '
-          f'debug {sharplib.debug_version()} ({sharplib.get_isa()})')
+    print(
+        f'{len(folder["frames"])} frames, {len(frames)} single-box; library {sharplib.version()} '
+        f'debug {sharplib.debug_version()} ({sharplib.get_isa()})'
+    )
     bad, t_first, t_again, t_layers, t_dec, t_meas, sizes = 0, [], [], [], [], [], []
     for fr in frames:
         p = os.path.join(a.dir, fr['file'])
@@ -97,8 +104,11 @@ def main():
         if v['stored'].get('compared') != len(FEAT) or v['stored'].get('differ'):
             errs.append(f'server comparison differs in {v["stored"]["differ"]}')
         lib = sharplib.measure_cr3(p, v['af_box'], fr.get('iso') or 0.0).as_dict()
-        d_lib = [k for k, x in lib.items() if k not in ('ms', 'band_name')
-                 and not (tuple(x) == tuple(f[k]) if k == 'box' else same32(x, f[k]))]
+        d_lib = [
+            k
+            for k, x in lib.items()
+            if k not in ('ms', 'band_name') and not (tuple(x) == tuple(f[k]) if k == 'box' else same32(x, f[k]))
+        ]
         if d_lib:
             errs.append(f'measure_cr3 differs in {d_lib}')
         pb = cppmodel.box_band(fr)
@@ -112,13 +122,17 @@ def main():
             print(f'{fr["file"]}: ' + '; '.join(errs))
     pct = lambda x, k: np.percentile(x, k) if x else float('nan')
     print(f'{len(frames) - bad} of {len(frames)} frames agree (row lib_* columns, measure_cr3, band, p)')
-    print(f'first request (not cached): median {pct(t_first, 50):.1f} ms, p90 {pct(t_first, 90):.1f}, '
-          f'max {max(t_first or [float("nan")]):.1f} ({len(t_first)} frames); decode median {pct(t_dec, 50):.1f} ms, '
-          f'debug measure median {pct(t_meas, 50):.1f} ms')
+    print(
+        f'first request (not cached): median {pct(t_first, 50):.1f} ms, p90 {pct(t_first, 90):.1f}, '
+        f'max {max(t_first or [float("nan")]):.1f} ({len(t_first)} frames); decode median {pct(t_dec, 50):.1f} ms, '
+        f'debug measure median {pct(t_meas, 50):.1f} ms'
+    )
     print(f'repeat (cached): median {pct(t_again, 50):.1f} ms, max {max(t_again or [float("nan")]):.1f}')
     if t_layers:
-        print(f'5 PNG layers: median {pct(t_layers, 50):.1f} ms, p90 {pct(t_layers, 90):.1f}, '
-              f'max {max(t_layers):.1f}; median {pct(sizes, 50) / 1e3:.0f} kB')
+        print(
+            f'5 PNG layers: median {pct(t_layers, 50):.1f} ms, p90 {pct(t_layers, 90):.1f}, '
+            f'max {max(t_layers):.1f}; median {pct(sizes, 50) / 1e3:.0f} kB'
+        )
     return 1 if bad else 0
 
 

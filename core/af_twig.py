@@ -41,6 +41,7 @@ Usage
 Reproduce the batch 15 primary:
   python3 core/af_twig.py cr3/batch15/bird_frames.csv --arms -2,2 --power --list
 """
+
 import argparse
 import sys
 from pathlib import Path
@@ -52,8 +53,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from af_stats import exact_or_ci, exact_strat, mh_rd, strat_boot_rd  # noqa: E402
 
 SHORT = {'AFTrackingSensitivity': 'TS', 'AFAccelDecelTracking': 'AD'}
-TYPE = {1: 'slow', 2: 'medium', 3: 'fast', 4: 'looks-away', 5: 'fast+turn',
-        11: 'wander', 12: 'zigzag', 13: 'stop-go', 14: 'dart', 15: 'hover', 16: 'straight'}
+TYPE = {
+    1: 'slow',
+    2: 'medium',
+    3: 'fast',
+    4: 'looks-away',
+    5: 'fast+turn',
+    11: 'wander',
+    12: 'zigzag',
+    13: 'stop-go',
+    14: 'dart',
+    15: 'hover',
+    16: 'straight',
+}
 
 
 def load(path, by):
@@ -76,7 +88,7 @@ def takeoff_table(d):
     t = t.sort_values('t0').reset_index()
     t['flight'] = np.arange(1, len(t) + 1)
     t['tmin'] = (t.t0 - t.t0.iloc[0]).dt.total_seconds() / 60
-    t['run'] = (t.arm != t.arm.shift()).cumsum()      # runs of consecutive flights at the same setting
+    t['run'] = (t.arm != t.arm.shift()).cumsum()  # runs of consecutive flights at the same setting
     t['type'] = t.scen.map(TYPE)
     return t
 
@@ -96,12 +108,18 @@ def crossings(seq, thr=0.0, on='on_s'):
         j = i
         while j < n and occ[j]:
             j += 1
-        rec = dict(k=k, t_start=int(t[i]), t_clear=int(t[j]) if j < n else np.nan, n_occ=j - i,
-                   max_occl=float(s.occl.values[i:j].max()),
-                   pre_on=bool(i > 0 and onv[i - 1]), has_clear=j < n,
-                   held=bool(onv[j]) if j < n else np.nan,
-                   file_pre=s.file.values[i - 1] if i > 0 else None,
-                   file_clear=s.file.values[j] if j < n else None)
+        rec = dict(
+            k=k,
+            t_start=int(t[i]),
+            t_clear=int(t[j]) if j < n else np.nan,
+            n_occ=j - i,
+            max_occl=float(s.occl.values[i:j].max()),
+            pre_on=bool(i > 0 and onv[i - 1]),
+            has_clear=j < n,
+            held=bool(onv[j]) if j < n else np.nan,
+            file_pre=s.file.values[i - 1] if i > 0 else None,
+            file_clear=s.file.values[j] if j < n else None,
+        )
         rec['eligible'] = rec['pre_on'] and rec['has_clear']
         out.append(rec)
         k += 1
@@ -122,12 +140,29 @@ def per_takeoff(d, t, thr, on):
                 why = 'box off before every crossing'
             else:
                 why = 'no clear still after'
-        rows.append(dict(flight=r.flight, takeoff=r.takeoff, arm=r.arm, scen=r.scen, type=r.type, run=r.run,
-                         tmin=r.tmin, zh=r.zh, ncross=len(cs), elig=c is not None, why=why,
-                         cross_k=c['k'] if c else np.nan, t_start=c['t_start'] if c else np.nan,
-                         t_clear=c['t_clear'] if c else np.nan, n_occ=c['n_occ'] if c else np.nan,
-                         max_occl=c['max_occl'] if c else np.nan, held=float(c['held']) if c else np.nan,
-                         file_pre=c['file_pre'] if c else None, file_clear=c['file_clear'] if c else None))
+        rows.append(
+            dict(
+                flight=r.flight,
+                takeoff=r.takeoff,
+                arm=r.arm,
+                scen=r.scen,
+                type=r.type,
+                run=r.run,
+                tmin=r.tmin,
+                zh=r.zh,
+                ncross=len(cs),
+                elig=c is not None,
+                why=why,
+                cross_k=c['k'] if c else np.nan,
+                t_start=c['t_start'] if c else np.nan,
+                t_clear=c['t_clear'] if c else np.nan,
+                n_occ=c['n_occ'] if c else np.nan,
+                max_occl=c['max_occl'] if c else np.nan,
+                held=float(c['held']) if c else np.nan,
+                file_pre=c['file_pre'] if c else None,
+                file_clear=c['file_clear'] if c else None,
+            )
+        )
     return pd.DataFrame(rows)
 
 
@@ -138,8 +173,10 @@ def report(Q, label, a1, a2, B, seed, pre=''):
     print(f'\n=== {label}: {len(Q)} takeoffs, {len(E)} with an eligible crossing ===')
     ne = Q[~Q.elig]
     if len(ne):
-        print('  not counted (no eligible crossing): ' + '; '.join(
-            f'flight {x.flight} arm {x.arm:+.0f} {x.type} ({x.why})' for x in ne.itertuples()))
+        print(
+            '  not counted (no eligible crossing): '
+            + '; '.join(f'flight {x.flight} arm {x.arm:+.0f} {x.type} ({x.why})' for x in ne.itertuples())
+        )
     tabs = []
     print(f"  {'type':7} {P1 + ' held':>12} {(pre + ' ' + L2).strip() + ' held':>12}   RD ({L1} minus {L2})")
     for sc in sorted(E.scen.unique()):
@@ -147,23 +184,36 @@ def report(Q, label, a1, a2, B, seed, pre=''):
         b = E[(E.scen == sc) & (E.arm == a2)].held
         tabs.append((int(a.sum()), len(a), int(b.sum()), len(b)))
         fz = exact_strat([tabs[-1]])
-        print(f'  {TYPE.get(sc, sc):7} {int(a.sum()):4d}/{len(a):<3d} {a.mean():4.0%} {int(b.sum()):4d}/{len(b):<3d} {b.mean():4.0%}   '
-              f'{a.mean() - b.mean():+.3f}   Fisher p = {fz["p_two"]:.3f}')
+        print(
+            f'  {TYPE.get(sc, sc):7} {int(a.sum()):4d}/{len(a):<3d} {a.mean():4.0%} {int(b.sum()):4d}/{len(b):<3d} {b.mean():4.0%}   '
+            f'{a.mean() - b.mean():+.3f}   Fisher p = {fz["p_two"]:.3f}'
+        )
     a = E[E.arm == a1].held
     b = E[E.arm == a2].held
-    print(f'  {"pooled":7} {int(a.sum()):4d}/{len(a):<3d} {a.mean():4.0%} {int(b.sum()):4d}/{len(b):<3d} {b.mean():4.0%}   crude {a.mean() - b.mean():+.3f}')
+    print(
+        f'  {"pooled":7} {int(a.sum()):4d}/{len(a):<3d} {a.mean():4.0%} {int(b.sum()):4d}/{len(b):<3d} {b.mean():4.0%}   crude {a.mean() - b.mean():+.3f}'
+    )
     ex = exact_strat(tabs)
     mle, lo, hi = exact_or_ci(tabs)
     rd, rlo, rhi = mh_rd(tabs)
-    cells = {s: (E[(E.scen == s) & (E.arm == a1)].held.values.astype(float),
-                 E[(E.scen == s) & (E.arm != a1)].held.values.astype(float)) for s in sorted(E.scen.unique())}
+    cells = {
+        s: (
+            E[(E.scen == s) & (E.arm == a1)].held.values.astype(float),
+            E[(E.scen == s) & (E.arm != a1)].held.values.astype(float),
+        )
+        for s in sorted(E.scen.unique())
+    }
     cells = {s: (x if len(x) else None, y if len(y) else None) for s, (x, y) in cells.items()}
     brd, blo, bhi = strat_boot_rd(cells, np.random.default_rng(seed), B=B)
-    print(f'  exact conditional test stratified by type: S = {ex["S"]} held at {P1} (E0 = {ex["ES"]:.2f}),'
-          f' two-sided p = {ex["p_two"]:.3f} (mid-p {ex["p_mid_two"]:.3f}); one-sided P(S >= obs) = {ex["p_ge"]:.3f}, P(S <= obs) = {ex["p_le"]:.3f}')
+    print(
+        f'  exact conditional test stratified by type: S = {ex["S"]} held at {P1} (E0 = {ex["ES"]:.2f}),'
+        f' two-sided p = {ex["p_two"]:.3f} (mid-p {ex["p_mid_two"]:.3f}); one-sided P(S >= obs) = {ex["p_ge"]:.3f}, P(S <= obs) = {ex["p_le"]:.3f}'
+    )
     print(f'  common odds ratio ({P1} vs {L2}), conditional MLE {mle:.2f}, exact 95% CI [{lo:.2f}, {hi:.2f}]')
-    print(f'  MH risk difference {L1} minus {L2}: {rd * 100:+.1f} pts, 95% CI (Sato) [{rlo * 100:+.1f}, {rhi * 100:+.1f}];'
-          f' stratified bootstrap ({B // 1000}k, takeoffs within type x arm) [{blo * 100:+.1f}, {bhi * 100:+.1f}]')
+    print(
+        f'  MH risk difference {L1} minus {L2}: {rd * 100:+.1f} pts, 95% CI (Sato) [{rlo * 100:+.1f}, {rhi * 100:+.1f}];'
+        f' stratified bootstrap ({B // 1000}k, takeoffs within type x arm) [{blo * 100:+.1f}, {bhi * 100:+.1f}]'
+    )
     return tabs
 
 
@@ -182,18 +232,27 @@ def power_section(tab, seed, a1, a2):
                 tabs.append((rng.binomial(n1, q1), n1, rng.binomial(n0, q0), n0))
             rej += exact_strat(tabs)['p_two'] < 0.05
         return rej / B
-    print(f'\n=== power of the primary test at this n (per type n({a1:+g})/n({a2:+g}) = {ns}, null held rates per type {[round(x, 2) for x in p0]}) ===')
-    print(f'  true RD ({a1:+g} minus {a2:+g}, same in every type, rates centred on the pooled rate)  ->  power at two-sided alpha 0.05')
+
+    print(
+        f'\n=== power of the primary test at this n (per type n({a1:+g})/n({a2:+g}) = {ns}, null held rates per type {[round(x, 2) for x in p0]}) ==='
+    )
+    print(
+        f'  true RD ({a1:+g} minus {a2:+g}, same in every type, rates centred on the pooled rate)  ->  power at two-sided alpha 0.05'
+    )
     for g in [-0.40, -0.30, -0.25, -0.20, -0.15, -0.10, 0.10, 0.15, 0.20, 0.25, 0.30, 0.40]:
         print(f'  RD {g * 100:+4.0f} pts: power {power(g):.2f}')
     print('  (MDE at 80% power = smallest |RD| in the grid with power >= 0.80, read in each direction above)')
     obs_rd = mh_rd(tab)[0]
-    print(f'  power at the observed RD ({obs_rd * 100:+.1f} pts): {power(obs_rd):.2f}  (post-hoc; only a restatement of p)')
+    print(
+        f'  power at the observed RD ({obs_rd * 100:+.1f} pts): {power(obs_rd):.2f}  (post-hoc; only a restatement of p)'
+    )
     print(f'  power for the batch 7 effect size (+38 pts): {power(0.38):.2f}')
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0], formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__.split('\n\n')[0], formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument('csv', help='one af_bird.py *_frames.csv (one session)')
     ap.add_argument('--by', default='AFTrackingSensitivity')
     ap.add_argument('--arms', help='two arm values, arm 1 first')
@@ -218,18 +277,31 @@ def main(argv=None):
     P = P[P.arm.isin(arms)]
     pre = SHORT.get(a.by, a.by)
     report(P, f'all {len(P)} flights', a1, a2, a.boot, a.seed, pre)
-    tab = report(P[~P.warm], f'PRIMARY: flights {a.warmup + 1}+ (first {a.warmup} flights = warm-up, excluded)',
-                 a1, a2, a.boot, a.seed, pre)
+    tab = report(
+        P[~P.warm],
+        f'PRIMARY: flights {a.warmup + 1}+ (first {a.warmup} flights = warm-up, excluded)',
+        a1,
+        a2,
+        a.boot,
+        a.seed,
+        pre,
+    )
     if a.power:
         power_section(tab, a.seed, a1, a2)
     if a.list:
         print('\n=== per-takeoff listing (primary crossing) ===')
-        print(f"{'flt':>3} {'tk':>3} {'arm':>3} {'type':>6} {'run':>3} {'z_head':>6} {'#cr':>3} {'elig':>4} {'k':>2} {'t_start':>7} {'t_clear':>7} {'n_occ':>5} {'maxocc':>6} {'held':>4} file_pre / file_clear")
+        print(
+            f"{'flt':>3} {'tk':>3} {'arm':>3} {'type':>6} {'run':>3} {'z_head':>6} {'#cr':>3} {'elig':>4} {'k':>2} {'t_start':>7} {'t_clear':>7} {'n_occ':>5} {'maxocc':>6} {'held':>4} file_pre / file_clear"
+        )
         for x in P.itertuples():
-            print(f'{x.flight:3d} {x.takeoff:3d} {x.arm:+3.0f} {x.type:>6} {x.run:3d} {x.zh:6.0f} {x.ncross:3d} {str(x.elig)[0]:>4} '
-                  f'{x.cross_k if x.elig else "-":>2} {x.t_start if x.elig else "":>7} {x.t_clear if x.elig else "":>7} '
-                  f'{x.n_occ if x.elig else "":>5} {x.max_occl if x.elig else "":>6} {("" if not x.elig else int(x.held)):>4} '
-                  f'{x.file_pre or ""} / {x.file_clear or ""}' + ('   warm-up' if x.warm else '') + (f'   ({x.why})' if not x.elig else ''))
+            print(
+                f'{x.flight:3d} {x.takeoff:3d} {x.arm:+3.0f} {x.type:>6} {x.run:3d} {x.zh:6.0f} {x.ncross:3d} {str(x.elig)[0]:>4} '
+                f'{x.cross_k if x.elig else "-":>2} {x.t_start if x.elig else "":>7} {x.t_clear if x.elig else "":>7} '
+                f'{x.n_occ if x.elig else "":>5} {x.max_occl if x.elig else "":>6} {("" if not x.elig else int(x.held)):>4} '
+                f'{x.file_pre or ""} / {x.file_clear or ""}'
+                + ('   warm-up' if x.warm else '')
+                + (f'   ({x.why})' if not x.elig else '')
+            )
     if a.out_csv:
         P.to_csv(a.out_csv, index=False)
 

@@ -18,12 +18,14 @@ previous frame exceeds --gap-stack seconds (default 10), or ISO, f-number or foc
 
 usage: score_stacks.py --set NAME=cache.json [--set ...] --out frames_scored.csv [--gap 0.3] [--gap-stack 10]
 """
+
 import argparse, json, math, os, sys
 import numpy as np
 import pandas as pd
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-from field import burst as B, cppmodel, focus_abs, merged, rawgate   # noqa: E402
-import af_field                                                       # noqa: E402
+from field import burst as B, cppmodel, focus_abs, merged, rawgate  # noqa: E402
+import af_field  # noqa: E402
 
 
 def j5_p(r):
@@ -65,14 +67,33 @@ def main():
         fr = fr.sort_values('ts', kind='stable').reset_index(drop=True)
         fr['stack'] = split_stacks(fr, a.gap_stack)
         recs = fr.to_dict('records')
-        o = pd.DataFrame(dict(
-            set=name, stack=fr['stack'], file=fr['file'], time=fr['time'], iso=fr['iso'], fnum=fr['fnum'], fl=fr['fl'],
-            box=fr['af_boxes'], img_w=fr['img_w'], img_h=fr['img_h'], mg_p=fr['mg_p'], mg_model=fr['mg_model'],
-            raw_gate=fr.get('raw_gate'), raw_why=fr.get('raw_why'),
-            j5_p=[j5_p(r) if math.isfinite(cppmodel.lib_band(r)[0]) else math.nan for r in recs],
-            dc_p=[cppmodel.lib_band(r)[0] for r in recs],
-            fa2_p=[focus_abs.p_sharp(r.get('fa_tile75', math.nan), r.get('fa_hf', math.nan), r.get('iso')) for r in recs],
-            es=fr['es'], es_rel=fr['es_rel'], fa_sn=fr.get('fa_sn')))
+        o = pd.DataFrame(
+            dict(
+                set=name,
+                stack=fr['stack'],
+                file=fr['file'],
+                time=fr['time'],
+                iso=fr['iso'],
+                fnum=fr['fnum'],
+                fl=fr['fl'],
+                box=fr['af_boxes'],
+                img_w=fr['img_w'],
+                img_h=fr['img_h'],
+                mg_p=fr['mg_p'],
+                mg_model=fr['mg_model'],
+                raw_gate=fr.get('raw_gate'),
+                raw_why=fr.get('raw_why'),
+                j5_p=[j5_p(r) if math.isfinite(cppmodel.lib_band(r)[0]) else math.nan for r in recs],
+                dc_p=[cppmodel.lib_band(r)[0] for r in recs],
+                fa2_p=[
+                    focus_abs.p_sharp(r.get('fa_tile75', math.nan), r.get('fa_hf', math.nan), r.get('iso'))
+                    for r in recs
+                ],
+                es=fr['es'],
+                es_rel=fr['es_rel'],
+                fa_sn=fr.get('fa_sn'),
+            )
+        )
         o['idx'] = o.groupby('stack').cumcount()
         out.append(o)
     res = pd.concat(out, ignore_index=True)

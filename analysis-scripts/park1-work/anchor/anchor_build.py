@@ -13,7 +13,9 @@ context view with the crop outlined; no AF box, no names, no EXIF):
 Key (ID -> file, kind, crop) goes to park1-blindkey/anchor/anchor_key.csv.
 Images go to park1-work/anchor_items/ with random IDs only.
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import os, sys, random, string, csv
@@ -75,11 +77,19 @@ def main():
     d = d[[(a, b) not in refset for a, b in zip(d.dir, d.file)]]
     d['grp'] = np.where(d.phase == 'perched', 'perched', 'takeoff')
     for (band, grp), g in d.groupby(['iso_band', 'grp']):
-        take = g.sample(min(15, len(g)), random_state=rng.randrange(2 ** 31))
+        take = g.sample(min(15, len(g)), random_state=rng.randrange(2**31))
         for r in take.itertuples():
             b = [float(v) for v in r.af_boxes.split(',')]
-            items.append(dict(kind='sample_' + grp, dir=r.dir, file=r.file, cx=(b[0] + b[2]) / 2,
-                              cy=(b[1] + b[3]) / 2, iso=int(r.iso)))
+            items.append(
+                dict(
+                    kind='sample_' + grp,
+                    dir=r.dir,
+                    file=r.file,
+                    cx=(b[0] + b[2]) / 2,
+                    cy=(b[1] + b[3]) / 2,
+                    iso=int(r.iso),
+                )
+            )
     for it in rng.sample(items, 12):
         items.append(dict(it, kind='repeat:' + it['kind']))
     ids = set()

@@ -27,6 +27,7 @@ bootstrap resamples (same resamples for every model, paired differences against 
 Usage: fit_noise_term.py --table merged_v2.csv --ref ref.csv --out result.json [--stack cache.json]
        fit_noise_term.py --table merged_v2.csv --ref ref.csv --measure
 """
+
 import argparse
 import csv
 import json
@@ -39,8 +40,8 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 
-LAM = 5.0                   # L2 on the standardised weights
-B_BOOT = 2000               # burst-level bootstrap resamples
+LAM = 5.0  # L2 on the standardised weights
+B_BOOT = 2000  # burst-level bootstrap resamples
 JPEG = ('fa_p', 'es', 'fa_tile75', 'fa_hf', 'fa_ob')
 RAW = ('lum_r2post', 'lum_z2_log10')
 FEATS = JPEG + RAW
@@ -124,7 +125,7 @@ class Model:
             return self.raw_term(t)[:, None]
         if self.name == 'M2':
             return np.clip(self.raw_term(t), self.lo, self.hi)[:, None]
-        return np.c_[L, np.log2(t['fa_sn'] / self.s0)]     # M4
+        return np.c_[L, np.log2(t['fa_sn'] / self.s0)]  # M4
 
     def logit(self, X, t):
         return np.c_[np.ones(len(X)), design(self.st(X), self.terms(t))] @ self.w
@@ -238,8 +239,11 @@ def effective_weights(models, name, x, iso_L=None, ln=None):
     p = len(FEATS)
     w = md.w
     t = x
-    return dict(term=float(t), bias=float(w[0] + w[1 + 2 * p] * t),
-                weights={f: float(w[1 + i] + w[1 + p + i] * t) for i, f in enumerate(FEATS)})
+    return dict(
+        term=float(t),
+        bias=float(w[0] + w[1 + 2 * p] * t),
+        weights={f: float(w[1 + i] + w[1 + p + i] * t) for i, f in enumerate(FEATS)},
+    )
 
 
 def load(args):
@@ -254,6 +258,7 @@ def load(args):
             except (KeyError, ValueError):
                 o.append(np.nan)
         return np.array(o)
+
     return rows, ref, col
 
 
@@ -261,6 +266,7 @@ def measure(rows, out):
     """write path,fa_sn,lib_noise_ref for the table's frames with the runtime's cpp measurement (CR3s read only)"""
     from multiprocessing import Pool
     from field import boxbackend as bb
+
     with Pool(6, initializer=bb.worker_init, initargs=('cpp',)) as pl:
         res = pl.map(_one, [r['path'] for r in rows], chunksize=8)
     with open(out, 'w', newline='') as f:
@@ -271,6 +277,7 @@ def measure(rows, out):
 
 def _one(p):
     from field import boxbackend as bb, cppmodel, fastframe
+
     try:
         r = fastframe.analyse(p, None, box_measure=bb.cpp_box_measure, classify=cppmodel.classify_row)
         return p, r.get('fa_sn'), r.get('lib_noise_ref')
@@ -285,34 +292,67 @@ def main():
     ap.add_argument('--out')
     ap.add_argument('--stack', help='viewer cache.json holding the case-check rows (R52_9900..9908)')
     ap.add_argument('--measure', action='store_true')
-    ap.add_argument('--sn', choices=('table', 'remeasured'), default='table',
-                    help='fa_sn from the study table (default) or the --ref remeasurement (same measurement as noise_ref)')
+    ap.add_argument(
+        '--sn',
+        choices=('table', 'remeasured'),
+        default='table',
+        help='fa_sn from the study table (default) or the --ref remeasurement (same measurement as noise_ref)',
+    )
     args = ap.parse_args()
     rows, ref, col = load(args)
     if args.measure:
         measure(rows, args.ref)
         return
     from field import merged
+
     iso_all, y_all = col('iso'), col('y').astype(int)
     lg = lambda v: np.log10(np.maximum(v, 0.3))
-    Xall = np.stack([col('fa_p'), col('es'), col('fa_tile75'), col('fa_hf'), col('fa_ob'), col('n_lum_r2post'),
-                     lg(col('n_lum_z2'))], 1)
+    Xall = np.stack(
+        [
+            col('fa_p'),
+            col('es'),
+            col('fa_tile75'),
+            col('fa_hf'),
+            col('fa_ob'),
+            col('n_lum_r2post'),
+            lg(col('n_lum_z2')),
+        ],
+        1,
+    )
     sn_all = col('fa_sn')
-    rf = np.array([float(ref[r['path']]['lib_noise_ref']) if r['path'] in ref and ref[r['path']]['lib_noise_ref'] not in ('', 'None') else np.nan
-                   for r in rows])
-    rsn = np.array([float(ref[r['path']]['fa_sn']) if r['path'] in ref and ref[r['path']]['fa_sn'] not in ('', 'None') else np.nan
-                    for r in rows])
+    rf = np.array(
+        [
+            float(ref[r['path']]['lib_noise_ref'])
+            if r['path'] in ref and ref[r['path']]['lib_noise_ref'] not in ('', 'None')
+            else np.nan
+            for r in rows
+        ]
+    )
+    rsn = np.array(
+        [
+            float(ref[r['path']]['fa_sn'])
+            if r['path'] in ref and ref[r['path']]['fa_sn'] not in ('', 'None')
+            else np.nan
+            for r in rows
+        ]
+    )
     n_diff = int((np.abs(sn_all - rsn) > 1e-4).sum()) if np.isfinite(rsn).any() else None
     mx_diff = float(np.nanmax(np.abs(sn_all - rsn))) if np.isfinite(rsn).any() else None
     if args.sn == 'remeasured':
         sn_all = np.where(np.isfinite(rsn), rsn, sn_all)
-    report = dict(sn_source=args.sn, rows_fa_sn_differs_table_vs_remeasured=n_diff, rows_table=len(rows), missing_ref=int(np.isnan(rf).sum()),
-                  fa_sn_table_vs_remeasured_max_abs=mx_diff)
+    report = dict(
+        sn_source=args.sn,
+        rows_fa_sn_differs_table_vs_remeasured=n_diff,
+        rows_table=len(rows),
+        missing_ref=int(np.isnan(rf).sum()),
+        fa_sn_table_vs_remeasured_max_abs=mx_diff,
+    )
     # the main model's rows: ISO >= 1600 with both RAW features and a noise value
     has_raw = np.isfinite(Xall[:, 5]) & np.isfinite(Xall[:, 6])
     keep = (iso_all >= 1600) & has_raw & np.isfinite(sn_all) & np.isfinite(rf)
-    report.update(rows_main=int(keep.sum()), rows_below_1600=int((iso_all < 1600).sum()),
-                  rows_missing_raw=int((~has_raw).sum()))
+    report.update(
+        rows_main=int(keep.sum()), rows_below_1600=int((iso_all < 1600).sum()), rows_missing_raw=int((~has_raw).sum())
+    )
     X, y, iso = Xall[keep], y_all[keep], iso_all[keep]
     groups = np.array([r['group'] for r in rows])[keep]
     d = dict(iso=iso, fa_sn=sn_all[keep], ref=rf[keep])
@@ -327,8 +367,12 @@ def main():
     idx = np.flatnonzero(keep)
     frozen = np.array([merged.logit(dict(feats(i), lum_z2_log10=Xall[i, 6]), iso_all[i]) for i in idx])
     allfz = np.array([merged.logit(feats(i), iso_all[i]) for i in range(len(rows))])
-    report['frozen_merged2'] = dict(auc_main_rows=auc(frozen, y), auc_all_854=auc(allfz, y_all), n_all=len(y_all),
-                                    note='merged.logit; ISO < 1600 rows use J5, as in the runtime')
+    report['frozen_merged2'] = dict(
+        auc_main_rows=auc(frozen, y),
+        auc_all_854=auc(allfz, y_all),
+        n_all=len(y_all),
+        note='merged.logit; ISO < 1600 rows use J5, as in the runtime',
+    )
 
     oof = lobo(X, y, d, groups, consts)
     boots = boot_indices(groups, B_BOOT)
@@ -341,13 +385,29 @@ def main():
     for m in MODELS:
         s = oof[m]
         p = 1 / (1 + np.exp(-np.clip(s, -30, 30)))
-        bands = [('sharp', p >= merged.BANDS[0]), ('likely', (p >= merged.BANDS[1]) & (p < merged.BANDS[0])),
-                 ('unsure', (p >= merged.BANDS[2]) & (p < merged.BANDS[1])), ('soft', p < merged.BANDS[2])]
+        bands = [
+            ('sharp', p >= merged.BANDS[0]),
+            ('likely', (p >= merged.BANDS[1]) & (p < merged.BANDS[0])),
+            ('unsure', (p >= merged.BANDS[2]) & (p < merged.BANDS[1])),
+            ('soft', p < merged.BANDS[2]),
+        ]
         models_out[m] = dict(
-            auc=tab[m], pair_accuracy=within_burst(s, y, groups), logloss=logloss(s, y),
-            terciles={k: dict(auc=auc(s[mk], y[mk]), n=int(mk.sum()), n_sharp=int(y[mk].sum()), diff_vs_M0=auc(s[mk], y[mk]) - auc(oof['M0'][mk], y[mk]))
-                      for k, mk in terc.items()},
-            calibration={k: dict(n=int(mk.sum()), share_sharp=float(y[mk].mean()) if mk.any() else None) for k, mk in bands})
+            auc=tab[m],
+            pair_accuracy=within_burst(s, y, groups),
+            logloss=logloss(s, y),
+            terciles={
+                k: dict(
+                    auc=auc(s[mk], y[mk]),
+                    n=int(mk.sum()),
+                    n_sharp=int(y[mk].sum()),
+                    diff_vs_M0=auc(s[mk], y[mk]) - auc(oof['M0'][mk], y[mk]),
+                )
+                for k, mk in terc.items()
+            },
+            calibration={
+                k: dict(n=int(mk.sum()), share_sharp=float(y[mk].mean()) if mk.any() else None) for k, mk in bands
+            },
+        )
     # paired pair-accuracy difference CI
     pa = {m: [] for m in MODELS}
     for b in boots[:B_BOOT]:
@@ -363,19 +423,32 @@ def main():
     L = np.log2(iso / 1600.0)
     Ln = np.log2(d['fa_sn'] / s0_sn)
     Lr = np.log2(d['ref'] / s0_ref)
-    report['corr'] = dict(L_vs_Ln=float(np.corrcoef(L, Ln)[0, 1]), L_vs_Ln_ref=float(np.corrcoef(L, Lr)[0, 1]),
-                          Ln_vs_Ln_ref=float(np.corrcoef(Ln, Lr)[0, 1]))
+    report['corr'] = dict(
+        L_vs_Ln=float(np.corrcoef(L, Ln)[0, 1]),
+        L_vs_Ln_ref=float(np.corrcoef(L, Lr)[0, 1]),
+        Ln_vs_Ln_ref=float(np.corrcoef(Ln, Lr)[0, 1]),
+    )
     spread = {}
     for v in np.unique(iso):
         m = iso == v
         q = np.percentile(d['fa_sn'][m], [10, 50, 90])
-        spread[int(v)] = dict(n=int(m.sum()), n_sharp=int(y[m].sum()), bursts=int(len(np.unique(groups[m]))), fa_sn_p10=float(q[0]), fa_sn_med=float(q[1]),
-                              fa_sn_p90=float(q[2]), p90_over_p10=float(q[2] / q[0]), cv=float(d['fa_sn'][m].std() / d['fa_sn'][m].mean()),
-                              ref_med=float(np.median(d['ref'][m])))
+        spread[int(v)] = dict(
+            n=int(m.sum()),
+            n_sharp=int(y[m].sum()),
+            bursts=int(len(np.unique(groups[m]))),
+            fa_sn_p10=float(q[0]),
+            fa_sn_med=float(q[1]),
+            fa_sn_p90=float(q[2]),
+            p90_over_p10=float(q[2] / q[0]),
+            cv=float(d['fa_sn'][m].std() / d['fa_sn'][m].mean()),
+            ref_med=float(np.median(d['ref'][m])),
+        )
     report['spread_by_iso'] = spread
     # log2(fa_sn) against log2(ISO): slope of the noise law on these rows
-    report['noise_law'] = dict(slope_log2_fa_sn_vs_log2_iso=float(np.polyfit(L, np.log2(d['fa_sn']), 1)[0]),
-                               slope_log2_ref_vs_log2_iso=float(np.polyfit(L, np.log2(d['ref']), 1)[0]))
+    report['noise_law'] = dict(
+        slope_log2_fa_sn_vs_log2_iso=float(np.polyfit(L, np.log2(d['fa_sn']), 1)[0]),
+        slope_log2_ref_vs_log2_iso=float(np.polyfit(L, np.log2(d['ref']), 1)[0]),
+    )
 
     # (b) leave one ISO out, and a high block (fit on <= 5000, predict >= 6400)
     isos = [int(v) for v in np.unique(iso)]
@@ -389,13 +462,23 @@ def main():
             s = o[m][mk]
             per = {}
             for v in isos:
-                mm = (iso[mk] == v)
+                mm = iso[mk] == v
                 if mm.any() and (nm == 'leave_one_iso_out' or v >= 6400):
                     a = auc(s[mm], y[mk][mm])
-                    per[v] = dict(n=int(mm.sum()), n_sharp=int(y[mk][mm].sum()), auc=None if math.isnan(a) else a, logloss=logloss(s[mm], y[mk][mm]))
+                    per[v] = dict(
+                        n=int(mm.sum()),
+                        n_sharp=int(y[mk][mm].sum()),
+                        auc=None if math.isnan(a) else a,
+                        logloss=logloss(s[mm], y[mk][mm]),
+                    )
             ok = [per[v]['auc'] for v in per if per[v]['auc'] is not None]
-            res[m] = dict(pooled_auc=auc(s, y[mk]), logloss=logloss(s, y[mk]), mean_within_iso_auc=float(np.mean(ok)) if ok else None, per_iso=per,
-                          mean_abs_calibration_error=float(abs((1 / (1 + np.exp(-s))).mean() - y[mk].mean())))
+            res[m] = dict(
+                pooled_auc=auc(s, y[mk]),
+                logloss=logloss(s, y[mk]),
+                mean_within_iso_auc=float(np.mean(ok)) if ok else None,
+                per_iso=per,
+                mean_abs_calibration_error=float(abs((1 / (1 + np.exp(-s))).mean() - y[mk].mean())),
+            )
         # paired pooled differences vs M0 over bursts
         for m in ('M1', 'M2', 'M3', 'M4'):
             dv = []
@@ -412,7 +495,9 @@ def main():
     # (c) effective weights of the full fits
     full = fit_models(X, y, d, consts)
     m2 = full['M2']
-    report['clip_limits_full_fit'] = dict(lo=float(m2.lo), hi=float(m2.hi), lo_fa_sn=float(s0_sn * 2 ** m2.lo), hi_fa_sn=float(s0_sn * 2 ** m2.hi))
+    report['clip_limits_full_fit'] = dict(
+        lo=float(m2.lo), hi=float(m2.hi), lo_fa_sn=float(s0_sn * 2**m2.lo), hi_fa_sn=float(s0_sn * 2**m2.hi)
+    )
     med12800 = float(np.median(d['fa_sn'][iso == 12800]))
     ln12800 = math.log2(med12800 / s0_sn)
     eff = dict(iso12800_median_fa_sn=med12800)
@@ -435,16 +520,39 @@ def main():
                 cases.append(v)
         cases.sort(key=lambda v: v['file'])
         cm = {k: [] for k in ('file', 'iso', 'fa_sn', 'ref')}
-        Xc = np.array([[c.get(k) if c.get(k) is not None else np.nan for k in FEATS[:5]] + [c.get('lum_r2post') if c.get('lum_r2post') is not None else np.nan,
-                        c.get('lum_z2_log10') if c.get('lum_z2_log10') is not None else np.nan] for c in cases], float)
-        dc = dict(iso=np.array([c['iso'] for c in cases], float), fa_sn=np.array([c['fa_sn'] for c in cases], float),
-                  ref=np.array([c['lib_noise_ref'] for c in cases], float))
+        Xc = np.array(
+            [
+                [c.get(k) if c.get(k) is not None else np.nan for k in FEATS[:5]]
+                + [
+                    c.get('lum_r2post') if c.get('lum_r2post') is not None else np.nan,
+                    c.get('lum_z2_log10') if c.get('lum_z2_log10') is not None else np.nan,
+                ]
+                for c in cases
+            ],
+            float,
+        )
+        dc = dict(
+            iso=np.array([c['iso'] for c in cases], float),
+            fa_sn=np.array([c['fa_sn'] for c in cases], float),
+            ref=np.array([c['lib_noise_ref'] for c in cases], float),
+        )
         sc = predict(full, Xc, dc)
         report['case_check'] = dict(
             note='R52_9900..9908 are not among the 854 table rows; scored with each full fit from the stored row inputs of a scratch analysis (no burst pass, so es is missing and takes the median)',
-            frames=[dict(file=c['file'], iso=c['iso'], fa_sn=c['fa_sn'], noise_ref=c['lib_noise_ref'],
-                         **{m: float(1 / (1 + math.exp(-sc[m][i]))) for m in MODELS},
-                         frozen_merged2=float(merged.score({k: (c.get(k) if c.get(k) is not None else None) for k in FEATS}, c['iso']))) for i, c in enumerate(cases)])
+            frames=[
+                dict(
+                    file=c['file'],
+                    iso=c['iso'],
+                    fa_sn=c['fa_sn'],
+                    noise_ref=c['lib_noise_ref'],
+                    **{m: float(1 / (1 + math.exp(-sc[m][i]))) for m in MODELS},
+                    frozen_merged2=float(
+                        merged.score({k: (c.get(k) if c.get(k) is not None else None) for k in FEATS}, c['iso'])
+                    ),
+                )
+                for i, c in enumerate(cases)
+            ],
+        )
     if args.out:
         json.dump(report, open(args.out, 'w'), indent=1)
     print(json.dumps(report, indent=1)[:200000])

@@ -8,6 +8,7 @@ are sharp.py's own code on them, so the es / mb values are identical. box_lapn /
 the squared Laplacian in float64 where numpy sums float32 pairwise: equal to ~1e-7 relative.
 Without the library (fastbox.available False) this is sharp.measures.
 """
+
 import ctypes
 import numpy as np
 from . import fastbox, sharp
@@ -28,8 +29,16 @@ def measures(y, box, budget=600_000):
     x0, y0, x1, y1 = max(1, x0), max(1, y0), min(W - 1, x1), min(H - 1, y1)
     nan = float('nan')
     out = {f'{r}_es{f}': nan for r in ('box', 'ring') for f in FLOORS}
-    out.update(box_mb=nan, box_mb_dir=nan, box_es_dirs='', box_lapn=nan, ring_lapn=nan, box_mean=nan, box_std=nan,
-               box_px=max(0, x1 - x0) * max(0, y1 - y0))
+    out.update(
+        box_mb=nan,
+        box_mb_dir=nan,
+        box_es_dirs='',
+        box_lapn=nan,
+        ring_lapn=nan,
+        box_mean=nan,
+        box_std=nan,
+        box_px=max(0, x1 - x0) * max(0, y1 - y0),
+    )
     if x1 - x0 < 16 or y1 - y0 < 16 or min(H, W) < 24:
         return out
     y = fastbox._f32(y)
@@ -38,26 +47,55 @@ def measures(y, box, budget=600_000):
     m2, r, gx, gy = (np.empty(cap, np.float32) for _ in range(4))
     inb = np.empty(cap, np.uint8)
     lap = np.zeros(4, np.float64)
-    n = lib.bk_sharp_pass(_P(y, fastbox._F), H, W, y.strides[0] // 4, _P(st, fastbox._IP), len(st) // 2,
-                             x0, y0, x1, y1, K_RANGE // 2 + 3, float(FLOORS[0]), K_RANGE,
-                             _P(m2, fastbox._F), _P(r, fastbox._F), _P(inb, fastbox._U), _P(gx, fastbox._F),
-                             _P(gy, fastbox._F), cap, _P(lap, fastbox._D))
+    n = lib.bk_sharp_pass(
+        _P(y, fastbox._F),
+        H,
+        W,
+        y.strides[0] // 4,
+        _P(st, fastbox._IP),
+        len(st) // 2,
+        x0,
+        y0,
+        x1,
+        y1,
+        K_RANGE // 2 + 3,
+        float(FLOORS[0]),
+        K_RANGE,
+        _P(m2, fastbox._F),
+        _P(r, fastbox._F),
+        _P(inb, fastbox._U),
+        _P(gx, fastbox._F),
+        _P(gy, fastbox._F),
+        cap,
+        _P(lap, fastbox._D),
+    )
     if n < 0:
         raise RuntimeError(f'bk_sharp_pass failed ({n})')
     fl = np.asarray(FLOORS, np.float32)
     es = np.empty(2 * len(FLOORS), np.float64)
     idx = np.empty(max(n, 1), np.int32)
     nidx = ctypes.c_int(0)
-    rc = lib.bk_top_ratios(_P(m2, fastbox._F), _P(r, fastbox._F), _P(inb, fastbox._U), n, _P(fl, fastbox._F),
-                              len(FLOORS), FLOORS.index(40), float(sharp.MIN_EDGES / sharp.TOP), float(1 - sharp.TOP),
-                              _P(es, fastbox._D), _P(idx, fastbox._IP), ctypes.byref(nidx))
+    rc = lib.bk_top_ratios(
+        _P(m2, fastbox._F),
+        _P(r, fastbox._F),
+        _P(inb, fastbox._U),
+        n,
+        _P(fl, fastbox._F),
+        len(FLOORS),
+        FLOORS.index(40),
+        float(sharp.MIN_EDGES / sharp.TOP),
+        float(1 - sharp.TOP),
+        _P(es, fastbox._D),
+        _P(idx, fastbox._IP),
+        ctypes.byref(nidx),
+    )
     if rc:
         raise RuntimeError(f'bk_top_ratios failed ({rc})')
     for j, f in enumerate(FLOORS):
         out[f'box_es{f}'], out[f'ring_es{f}'] = float(es[2 * j]), float(es[2 * j + 1])
     if np.isfinite(es[2 * FLOORS.index(40)]):
         # direction bins exactly as sharp._top_ratio, on the selected box edges at floor 40
-        i = idx[:nidx.value]
+        i = idx[: nidx.value]
         ratio = np.sqrt(m2[i]) / r[i]
         g = np.stack([gx[i], gy[i]], 1)
         bins = ((np.degrees(np.arctan2(g[:, 1], g[:, 0])) % 180 + 22.5) // 45).astype(int) % 4
@@ -70,7 +108,7 @@ def measures(y, box, budget=600_000):
     yb = y[y0:y1, x0:x1]
     out['box_mean'], out['box_std'] = float(yb.mean()), float(yb.std())
     n_all, n_b = y.size, yb.size
-    if integral:        # integer grey levels: float64 sums are exact, any order gives numpy's value
+    if integral:  # integer grey levels: float64 sums are exact, any order gives numpy's value
         S = np.empty(4, np.float64)
         lib.bk_sums(_P(y, fastbox._F), H, W, y.strides[0] // 4, x0, y0, x1, y1, _P(S, fastbox._D))
         s1, s2, b1, b2 = (float(v) for v in S)

@@ -6,6 +6,7 @@ Ellipse of the tracked box are each measured as af_viewer.track_subject does (fr
 -> track.measure_zone -> Fusion Score p). The row is the cache row of the frame with the viewer's lens floor left unset
 (the stored p is re-measured the same way first, so the three are comparable; a difference to the stored p is the floor).
 Needs MAGPIE_SHARPLIB. Prints p, zone and the zone's share on the AF box per variant."""
+
 import json
 import os
 import sys
@@ -13,7 +14,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-from field import cr3, frame, subject, subject_cpu, track, tjdec   # noqa: E402
+from field import cr3, frame, subject, subject_cpu, track, tjdec  # noqa: E402
 
 st, burst, raws = sys.argv[1:4]
 d = list(json.load(open(os.path.join(st, 'tracked.json'))).values())[0][burst]['frames']
@@ -31,7 +32,7 @@ for n in (int(a) for a in sys.argv[4:]):
     x0, y0, x1, y1, M = subject_cpu.unpack_mask(s['mask'])
     # intersection with the tracked box
     bx0, by0, bx1, by1 = max(x0, tb[0]), max(y0, tb[1]), min(x1, tb[2]), min(y1, tb[3])
-    Mi = M[by0 - y0:by1 - y0, bx0 - x0:bx1 - x0]
+    Mi = M[by0 - y0 : by1 - y0, bx0 - x0 : bx1 - x0]
     variants = {
         'stored': dict(box=(x0, y0, x1, y1), conf=s['conf'], cls=s['cls'], mask=M),
         'clipped': dict(box=(bx0, by0, bx1, by1), conf=s['conf'], cls=s['cls'], mask=Mi),
@@ -47,5 +48,13 @@ for n in (int(a) for a in sys.argv[4:]):
         if zz:
             ix = max(0, min(af[2], zz[2]) - max(af[0], zz[0])) * max(0, min(af[3], zz[3]) - max(af[1], zz[1]))
             ov = ix / ((af[2] - af[0]) * (af[3] - af[1]))
-        print(k, '%-8s' % name, 'p', None if fu['fa_sm_mg_p'] is None else round(fu['fa_sm_mg_p'], 4), 'zone', z,
-              'AFbox overlap %.2f' % ov, '(stored p %.4f)' % (e[0] or 0) if name == 'stored' else '')
+        print(
+            k,
+            '%-8s' % name,
+            'p',
+            None if fu['fa_sm_mg_p'] is None else round(fu['fa_sm_mg_p'], 4),
+            'zone',
+            z,
+            'AFbox overlap %.2f' % ov,
+            '(stored p %.4f)' % (e[0] or 0) if name == 'stored' else '',
+        )

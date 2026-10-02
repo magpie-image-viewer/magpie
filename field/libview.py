@@ -29,6 +29,7 @@ the luma decode of the embedded JPEG does not depend on the decoded region, and 
 the library sees the same pixels and returns the same features as for the stored row (checked by
 analysis-scripts/viewer/libview_equiv.py).
 """
+
 import hashlib, io, math, threading, time
 from collections import OrderedDict
 
@@ -37,14 +38,19 @@ from PIL import Image
 
 from field import cppbox, cppmodel, merged, rawcrop, rawfeat_cpp, rawgate, tjdec
 
-MARGIN = 32                     # the library's margin around the box (boxbackend.cpp_box_measure.margin)
-CACHE_N = 6                     # results kept (a few frames around the current one)
-RAW_THREADS = 0                 # rawfeat_cpp threads of the on-demand RAW features (0: up to 4, large boxes only)
+MARGIN = 32  # the library's margin around the box (boxbackend.cpp_box_measure.margin)
+CACHE_N = 6  # results kept (a few frames around the current one)
+RAW_THREADS = 0  # rawfeat_cpp threads of the on-demand RAW features (0: up to 4, large boxes only)
 AFSUB_PAD = 160
-CENTRE_SIDE = 1024          # side (px) of the centre square the view falls back to when nothing else can be shown                 # AF+Subject mode: the subject mask kept within this many px of the AF box (one tile)
+CENTRE_SIDE = 1024  # side (px) of the centre square the view falls back to when nothing else can be shown                 # AF+Subject mode: the subject mask kept within this many px of the AF box (one tile)
 LAYERS = ('crop', 'grain', 'edges_c', 'edges_n', 'points', 'band', 'tex2', 'tex3')
-SIGMA_STOPS = ((0.5, (63, 185, 80)), (1.0, (163, 214, 92)), (1.5, (227, 195, 65)), (2.5, (229, 83, 75)),
-               (4.0, (255, 111, 181)))      # blur sigma (px) -> colour of a passing outline point
+SIGMA_STOPS = (
+    (0.5, (63, 185, 80)),
+    (1.0, (163, 214, 92)),
+    (1.5, (227, 195, 65)),
+    (2.5, (229, 83, 75)),
+    (4.0, (255, 111, 181)),
+)  # blur sigma (px) -> colour of a passing outline point
 
 
 class Unavailable(Exception):
@@ -56,8 +62,10 @@ def library_status():
     if cppbox.load() is None:
         return False, f'the C++ library is not available ({cppbox.error})'
     if not cppbox.has_debug():
-        return False, (f'the C++ library at {cppbox.path} has no debug API (sharp_debug_version '
-                       f'{cppbox.DEBUG_VERSION}); rebuild sharplib')
+        return False, (
+            f'the C++ library at {cppbox.path} has no debug API (sharp_debug_version '
+            f'{cppbox.DEBUG_VERSION}); rebuild sharplib'
+        )
     return True, f'{cppbox.path} ({cppbox.isa()})'
 
 
@@ -94,7 +102,7 @@ def af_box(row, points=False):
         b = []
     if len(b) != 4:
         raise Unavailable('the row has no AF box')
-    if b[2] <= b[0] or b[3] <= b[1]:                # Canon writes a 0 x 0 area when it had no AF area on the frame
+    if b[2] <= b[0] or b[3] <= b[1]:  # Canon writes a 0 x 0 area when it had no AF area on the frame
         raise Unavailable('the camera recorded no AF area on this frame (its AF box is 0 x 0 px)')
     return tuple(b)
 
@@ -102,8 +110,12 @@ def af_box(row, points=False):
 def region(box, W, H):
     """decode region (x0, y0, x1, y1) that holds the library's region for box in a W x H image: box +- MARGIN,
     clipped, origin rounded down to even"""
-    return ((max(0, box[0] - MARGIN)) & ~1, (max(0, box[1] - MARGIN)) & ~1,
-            min(W, box[2] + MARGIN), min(H, box[3] + MARGIN))
+    return (
+        (max(0, box[0] - MARGIN)) & ~1,
+        (max(0, box[1] - MARGIN)) & ~1,
+        min(W, box[2] + MARGIN),
+        min(H, box[3] + MARGIN),
+    )
 
 
 def _f(v):
@@ -155,26 +167,59 @@ def _score(d, feat):
     p, z = _f(feat.get('p_sharp')), _f(d['z'])
     terms = [dict(name='intercept', term=_f(d['t_b0']))]
     if m['b_es']:
-        terms.append(dict(name='es_c50', label='fine-detail steepness', value=_f(d['es']), coef=_f(m['b_es']),
-                          term=_f(d['t_es'])))
+        terms.append(
+            dict(
+                name='es_c50', label='fine-detail steepness', value=_f(d['es']), coef=_f(m['b_es']), term=_f(d['t_es'])
+            )
+        )
     if m['b_es2']:
-        terms.append(dict(name='es_n50', label='outline steepness', value=_f(d['es2']), coef=_f(m['b_es2']),
-                          term=_f(d['t_es2'])))
+        terms.append(
+            dict(name='es_n50', label='outline steepness', value=_f(d['es2']), coef=_f(m['b_es2']), term=_f(d['t_es2']))
+        )
     if m['b_ob']:
-        terms.append(dict(name='ob_q25', label='outline blur sigma, 25th percentile (px)', value=_f(feat.get('ob_q25')),
-                          coef=_f(m['b_ob']), term=_f(d['t_ob']), imputed=bool(d['ob_imputed'])))
-    for k, lab, fv in (('b_hf', 'band-pass detail over grain', 'hf'), ('b_hp', 'high-pass detail over grain', 'hp'),
-                       ('b_iso', 'ISO', None)):
+        terms.append(
+            dict(
+                name='ob_q25',
+                label='outline blur sigma, 25th percentile (px)',
+                value=_f(feat.get('ob_q25')),
+                coef=_f(m['b_ob']),
+                term=_f(d['t_ob']),
+                imputed=bool(d['ob_imputed']),
+            )
+        )
+    for k, lab, fv in (
+        ('b_hf', 'band-pass detail over grain', 'hf'),
+        ('b_hp', 'high-pass detail over grain', 'hp'),
+        ('b_iso', 'ISO', None),
+    ):
         if m[k]:
-            terms.append(dict(name=k[2:], label=lab, value=_f(d[fv]) if fv else _f(d['iso']), coef=_f(m[k]),
-                              term=_f(d['t_' + k[2:]])))
+            terms.append(
+                dict(
+                    name=k[2:],
+                    label=lab,
+                    value=_f(d[fv]) if fv else _f(d['iso']),
+                    coef=_f(m[k]),
+                    term=_f(d['t_' + k[2:]]),
+                )
+            )
     lg = lambda t: math.log(t / (1 - t))
     thr = dict(sharp=_f(m['t_sharp']), likely=_f(m['t_likely']), unsure=_f(m['t_unsure']))
     zthr = {k: lg(v) for k, v in thr.items() if v is not None and 0 < v < 1}
-    out = dict(kind=m['kind'], band=band, p=p, z=z, terms=terms, tex_fallback=bool(d['tex_fallback']),
-               tx=_f(feat.get('tx')), p_tex=_f(feat.get('p_tex')), thresholds=thr, z_thresholds=zthr,
-               wrongpart_rule=dict(ob_min_n=m['ob_min_n'], ob_soft=_f(m['ob_soft']), ob_n=feat.get('ob_n'),
-                                   ob_med=_f(feat.get('ob_med'))))
+    out = dict(
+        kind=m['kind'],
+        band=band,
+        p=p,
+        z=z,
+        terms=terms,
+        tex_fallback=bool(d['tex_fallback']),
+        tx=_f(feat.get('tx')),
+        p_tex=_f(feat.get('p_tex')),
+        thresholds=thr,
+        z_thresholds=zthr,
+        wrongpart_rule=dict(
+            ob_min_n=m['ob_min_n'], ob_soft=_f(m['ob_soft']), ob_n=feat.get('ob_n'), ob_med=_f(feat.get('ob_med'))
+        ),
+    )
     # the pass line (p >= t_likely) in fine-detail steepness, the other terms fixed
     if z is not None and m['b_es'] and d['es'] == d['es'] and 'likely' in zthr:
         rest = z - d['t_es']
@@ -212,22 +257,22 @@ def _sigma_rgb(s):
     return st[-1][1]
 
 
-SIGMA_BINS = np.linspace(0.5, 4.0, 36)          # palette entries 2.. for passing points
+SIGMA_BINS = np.linspace(0.5, 4.0, 36)  # palette entries 2.. for passing points
 
 
 # --- display-only detail maps (band detail, texture): the viewer's own per-block computation, numpy only ---------
 # The library gives the box one number per band (hf_n: band energy minus the grain's energy, floored, ln; tx: the
 # texture bands minus 1.1 x expected grain). These maps show the same quantities block by block over the analysed
 # crop, from the debug crop and grain map. They change no score.
-BAND_BLOCK = 16                 # band detail: block side (px), the blocks tile the AF box from its corner
-TEX_BLOCK = 32                  # texture: block side (px); the wide bands need bigger blocks to be steady
-HF_FLOOR = 0.05                 # the library's floor of hf_n (grey levels^2)
-TEX_MARGIN = 1.1                # the library's grain margin of the texture bands (1 + tx_m)
+BAND_BLOCK = 16  # band detail: block side (px), the blocks tile the AF box from its corner
+TEX_BLOCK = 32  # texture: block side (px); the wide bands need bigger blocks to be steady
+HF_FLOOR = 0.05  # the library's floor of hf_n (grey levels^2)
+TEX_MARGIN = 1.1  # the library's grain margin of the texture bands (1 + tx_m)
 # a block reads "grain dominates" when its excess energy is under K x the expected grain energy; K comes from the
 # block-to-block scatter of grain-only images (98th percentile of white grain: about 0.21 / 0.19 / 0.39 at these
 # block sizes), roughly doubled for the correlated grain of real images
 GRAIN_K = dict(band=0.4, tex2=0.5, tex3=1.0)
-MAP_LN = (math.log(HF_FLOOR), math.log(2000.0))    # colour ramp span of ln(excess)
+MAP_LN = (math.log(HF_FLOOR), math.log(2000.0))  # colour ramp span of ln(excess)
 MAP_STEPS = 32
 
 
@@ -250,7 +295,7 @@ def gauss_blur(a, sigma):
         p = np.pad(a, [(r, r) if i == ax else (0, 0) for i in (0, 1)], mode='reflect')
         o = np.zeros_like(a)
         for i, kv in enumerate(k):
-            o += kv * (p[i:i + n] if ax == 0 else p[:, i:i + n])
+            o += kv * (p[i : i + n] if ax == 0 else p[:, i : i + n])
         a = o
     return a
 
@@ -268,7 +313,7 @@ def block_mean(a, x0, y0, b):
     ny, nx = a.shape[0] // b, a.shape[1] // b
     if ny < 1 or nx < 1:
         return np.zeros((0, 0), np.float32)
-    return a[:ny * b, :nx * b].reshape(ny, b, nx, b).mean((1, 3))
+    return a[: ny * b, : nx * b].reshape(ny, b, nx, b).mean((1, 3))
 
 
 def _nlf2(dbg):
@@ -325,13 +370,15 @@ def texture_map(dbg, s=1.0, block=TEX_BLOCK):
     yb = bin2(y)
     b3 = gauss_blur(yb, 1.0) - gauss_blur(yb, 2.0)
     x0, y0, x1, y1 = _crop_box(dbg)
-    hb = n[y0 // 2:y1 // 2, x0 // 2:x1 // 2]
+    hb = n[y0 // 2 : y1 // 2, x0 // 2 : x1 // 2]
     ref = float(hb.mean()) if hb.size else float(n.mean())
     if not ref > 0:
         return None
     out = {}
-    for name, e, k, src, org, b in (('tex2', b2 * b2, tg[0], nf, (x0, y0), block),
-                                    ('tex3', b3 * b3, tg[1], n, (x0 // 2, y0 // 2), block // 2)):
+    for name, e, k, src, org, b in (
+        ('tex2', b2 * b2, tg[0], nf, (x0, y0), block),
+        ('tex3', b3 * b3, tg[1], n, (x0 // 2, y0 // 2), block // 2),
+    ):
         eb = block_mean(e, org[0], org[1], b)
         nb = block_mean(src, org[0], org[1], b)
         ny, nx = min(eb.shape[0], nb.shape[0]), min(eb.shape[1], nb.shape[1])
@@ -351,8 +398,10 @@ def detail_index(m, k):
 
 
 def _detail_pal():
-    ramp = [(int(70 + 185 * t), int(30 + 40 * t + 185 * t ** 3), int(150 + 80 * t - 110 * t ** 2))
-            for t in np.linspace(0, 1, MAP_STEPS)]
+    ramp = [
+        (int(70 + 185 * t), int(30 + 40 * t + 185 * t**3), int(150 + 80 * t - 110 * t**2))
+        for t in np.linspace(0, 1, MAP_STEPS)
+    ]
     return [(0, 0, 0, 0), (150, 150, 150, 120)] + [c + (190,) for c in ramp]
 
 
@@ -364,7 +413,7 @@ def _detail_png(m, k, shape):
         b = m['block']
         bi = np.repeat(np.repeat(detail_index(m, k), b, 0), b, 1)
         y1, x1 = min(h, m['y0'] + bi.shape[0]), min(w, m['x0'] + bi.shape[1])
-        idx[m['y0']:y1, m['x0']:x1] = bi[:y1 - m['y0'], :x1 - m['x0']]
+        idx[m['y0'] : y1, m['x0'] : x1] = bi[: y1 - m['y0'], : x1 - m['x0']]
     return _palette_png(idx, _detail_pal())
 
 
@@ -390,10 +439,11 @@ def render_layer(res, name):
             if not (ref == ref and ref > 0) or g.size == 0:
                 idx = np.zeros(g.shape if g.size else (1, 1), np.uint8)
             else:
-                r = np.clip((g / ref - 0.4) / 1.2, 0, 1)            # 0.4 .. 1.6 x noise_ref
+                r = np.clip((g / ref - 0.4) / 1.2, 0, 1)  # 0.4 .. 1.6 x noise_ref
                 idx = np.where(np.isfinite(g), 1 + np.round(r * 31), 0).astype(np.uint8)
-            pal = [(0, 0, 0, 0)] + [(int(40 + 215 * t), int(90 + 140 * t), int(230 - 200 * t), 140)
-                                    for t in np.linspace(0, 1, 32)]
+            pal = [(0, 0, 0, 0)] + [
+                (int(40 + 215 * t), int(90 + 140 * t), int(230 - 200 * t), 140) for t in np.linspace(0, 1, 32)
+            ]
             png = _palette_png(idx, pal)
         elif name in ('edges_c', 'edges_n'):
             e = d['edge_' + name[-1]]
@@ -407,11 +457,11 @@ def render_layer(res, name):
             idx = np.zeros((h, w), np.uint8)
             pts = d['points']
             if len(pts):
-                x0 = pts[:, 0].astype(np.int64) - 1        # the 2 x 2 pixels of the half-resolution sample
+                x0 = pts[:, 0].astype(np.int64) - 1  # the 2 x 2 pixels of the half-resolution sample
                 y0 = pts[:, 1].astype(np.int64) - 1
                 ok = pts[:, 6] > 0
                 v = np.where(ok, 2 + np.clip(np.searchsorted(SIGMA_BINS, pts[:, 2]), 0, len(SIGMA_BINS) - 1), 1)
-                order = np.argsort(ok, kind='stable')      # passing points drawn last (on top)
+                order = np.argsort(ok, kind='stable')  # passing points drawn last (on top)
                 for dy in (0, 1):
                     for dx in (0, 1):
                         yy, xx = np.clip(y0 + dy, 0, h - 1), np.clip(x0 + dx, 0, w - 1)
@@ -473,15 +523,29 @@ def analyse(row, jpg, centre=False, raw=None):
     rc, f, d = cppbox.measure_debug_u8(crop, lb, row.get('iso'))
     t2 = time.perf_counter()
     if rc != 0:
-        raise Unavailable('the box is too small for the library (under 32 px a side after clipping)'
-                          if rc == cppbox.E_SMALL else f'library error: {cppbox.ERRORS.get(rc, rc)}')
+        raise Unavailable(
+            'the box is too small for the library (under 32 px a side after clipping)'
+            if rc == cppbox.E_SMALL
+            else f'library error: {cppbox.ERRORS.get(rc, rc)}'
+        )
     feat = f.as_dict()
     feat.pop('ms', None)
-    fb = feat['box']                                # measured box: decode-region pixels -> image pixels
+    fb = feat['box']  # measured box: decode-region pixels -> image pixels
     feat['box'] = (fb[0] + R[0], fb[1] + R[1], fb[2] + R[0], fb[3] + R[1])
-    return dict(dbg=d, feat=feat, af_box=box, R=R, img=(W, H), lock=threading.Lock(), png={},
-                ms=dict(decode=1e3 * (t1 - t0), measure=1e3 * (t2 - t1)), row=row,
-                points=not centre and row.get('af_mode') == 'multi', centre=centre, dec='raw' if raw else 'jpeg')
+    return dict(
+        dbg=d,
+        feat=feat,
+        af_box=box,
+        R=R,
+        img=(W, H),
+        lock=threading.Lock(),
+        png={},
+        ms=dict(decode=1e3 * (t1 - t0), measure=1e3 * (t2 - t1)),
+        row=row,
+        points=not centre and row.get('af_mode') == 'multi',
+        centre=centre,
+        dec='raw' if raw else 'jpeg',
+    )
 
 
 def raw_features(path, row):
@@ -544,7 +608,7 @@ def clip_mask(u, box, pad=AFSUB_PAD):
     X1, Y1 = min(x1, box[2] + pad), min(y1, box[3] + pad)
     if X1 - X0 < 2 or Y1 - Y0 < 2:
         return None
-    S = M[Y0 - y0:Y1 - y0, X0 - x0:X1 - x0]
+    S = M[Y0 - y0 : Y1 - y0, X0 - x0 : X1 - x0]
     return (X0, Y0, X1, Y1, S) if S.any() else None
 
 
@@ -556,6 +620,7 @@ def analyse_subject(row, jpg, src, afsub=False, raw=None):
     so the score reads the subject where the camera aimed and not the background inside the box. raw: as analyse().
     -> result dict as analyse(), with 'subject' (source, zone, outline, the Subject-mode features)"""
     from field import focus_abs, subject_cpu
+
     ok, why = library_status()
     if not ok:
         raise Unavailable(why)
@@ -564,8 +629,11 @@ def analyse_subject(row, jpg, src, afsub=False, raw=None):
     pm = (row.get('masks') or {}).get(src)
     if not pm:
         c = row.get(focus_abs.src_cols(src)['fa_s_conf'])
-        raise Unavailable('this source found no subject in the frame' if c is not None and c == c and float(c) == 0
-                          else 'this source has not run on the frame yet')
+        raise Unavailable(
+            'this source found no subject in the frame'
+            if c is not None and c == c and float(c) == 0
+            else 'this source has not run on the frame yet'
+        )
     t0 = time.perf_counter()
     W, H, _ = tjdec.header(jpg)
     u0 = u = subject_cpu.unpack_mask(pm)
@@ -584,18 +652,46 @@ def analyse_subject(row, jpg, src, afsub=False, raw=None):
         raise Unavailable('the subject is too small for the library (no qualifying tile)')
     if afsub and not sm['sm_tiles_q'] > 0:
         raise Unavailable('the part of the subject at the AF box is too small for the library (no qualifying tile)')
-    feat = dict(es_c50=sm['sm_es_c50_all'], es_n50=sm['sm_es_n50_all'], ob_q25=sm['sm_ob_q25_all'], ob_med=None,
-                ob_n=int((d['points'][:, 6] > 0).sum()) if len(d['points']) else 0, tiles_c=sm['sm_tiles_q'],
-                tiles_n=sm['sm_tiles_total'], es_c50_best=sm['sm_es_c50_best'], es_n50_best=sm['sm_es_n50_best'],
-                ob_q25_best=sm['sm_ob_q25_best'], zone=sm['sm_zone'], tiles_rej=sm['sm_tiles_rej'],
-                tiles_meas=sm['sm_tiles_meas'], es_c50_raw=sm['sm_es_c50_raw'], es_n50_raw=sm['sm_es_n50_raw'],
-                ob_q25_raw=sm['sm_ob_q25_raw'], box=(u[0], u[1], u[2], u[3]))
-    return dict(dbg=d, feat=feat, af_box=(u[0], u[1], u[2], u[3]), R=R, img=(W, H), lock=threading.Lock(), png={},
-                ms=dict(decode=1e3 * (t1 - t0), measure=1e3 * (t2 - t1)), row=row, dec='raw' if raw else 'jpeg',
-                subject=dict(source=src, zone=[int(v) for v in sm['sm_zone'].split(',')] if sm['sm_zone'] else None,
-                             outline=subject_cpu.mask_outline(pm), tiles_rej=sm['sm_tiles_rej'],
-                             tiles_meas=sm['sm_tiles_meas'],
-                             afsub=list(ab) if ab else None, clip=list(u[:4]) if ab else None))
+    feat = dict(
+        es_c50=sm['sm_es_c50_all'],
+        es_n50=sm['sm_es_n50_all'],
+        ob_q25=sm['sm_ob_q25_all'],
+        ob_med=None,
+        ob_n=int((d['points'][:, 6] > 0).sum()) if len(d['points']) else 0,
+        tiles_c=sm['sm_tiles_q'],
+        tiles_n=sm['sm_tiles_total'],
+        es_c50_best=sm['sm_es_c50_best'],
+        es_n50_best=sm['sm_es_n50_best'],
+        ob_q25_best=sm['sm_ob_q25_best'],
+        zone=sm['sm_zone'],
+        tiles_rej=sm['sm_tiles_rej'],
+        tiles_meas=sm['sm_tiles_meas'],
+        es_c50_raw=sm['sm_es_c50_raw'],
+        es_n50_raw=sm['sm_es_n50_raw'],
+        ob_q25_raw=sm['sm_ob_q25_raw'],
+        box=(u[0], u[1], u[2], u[3]),
+    )
+    return dict(
+        dbg=d,
+        feat=feat,
+        af_box=(u[0], u[1], u[2], u[3]),
+        R=R,
+        img=(W, H),
+        lock=threading.Lock(),
+        png={},
+        ms=dict(decode=1e3 * (t1 - t0), measure=1e3 * (t2 - t1)),
+        row=row,
+        dec='raw' if raw else 'jpeg',
+        subject=dict(
+            source=src,
+            zone=[int(v) for v in sm['sm_zone'].split(',')] if sm['sm_zone'] else None,
+            outline=subject_cpu.mask_outline(pm),
+            tiles_rej=sm['sm_tiles_rej'],
+            tiles_meas=sm['sm_tiles_meas'],
+            afsub=list(ab) if ab else None,
+            clip=list(u[:4]) if ab else None,
+        ),
+    )
 
 
 def _score_subject(res):
@@ -605,26 +701,59 @@ def _score_subject(res):
     k = cppmodel.SUBJECT_COEF.get(src)
     if not k:
         return None
-    v = '' if cppmodel.SUBJECT_VARIANT == 'all' else '_' + cppmodel.SUBJECT_VARIANT    # feat: es_c50 = *_all
-    row = {cppmodel._PREFIX[src][3] + n + '_' + cppmodel.SUBJECT_VARIANT: f[n + v] for n in ('es_c50', 'es_n50', 'ob_q25')}
-    row.update({cppmodel._PREFIX[src][0] + 'conf': 1.0, cppmodel._PREFIX[src][2]: 'x',
-                cppmodel._PREFIX[src][3] + 'tiles_q': f['tiles_c']})
+    v = '' if cppmodel.SUBJECT_VARIANT == 'all' else '_' + cppmodel.SUBJECT_VARIANT  # feat: es_c50 = *_all
+    row = {
+        cppmodel._PREFIX[src][3] + n + '_' + cppmodel.SUBJECT_VARIANT: f[n + v] for n in ('es_c50', 'es_n50', 'ob_q25')
+    }
+    row.update(
+        {
+            cppmodel._PREFIX[src][0] + 'conf': 1.0,
+            cppmodel._PREFIX[src][2]: 'x',
+            cppmodel._PREFIX[src][3] + 'tiles_q': f['tiles_c'],
+        }
+    )
     p, band = cppmodel.classify_subject(row, src)
     c, n, ob = (_f(f[x + v]) for x in ('es_c50', 'es_n50', 'ob_q25'))
     of = 'of the sharpest zone' if cppmodel.SUBJECT_VARIANT == 'best' else 'of the subject\'s kept tiles'
-    terms = [dict(name='intercept', term=_f(k['b0'])),
-             dict(name='es_c50', label=f'fine-detail steepness {of}', value=c, coef=_f(k['b_c']),
-                  term=_f(k['b_c'] * c) if c is not None else None),
-             dict(name='es_n50', label=f'outline steepness {of}', value=n, coef=_f(k['b_n']),
-                  term=_f(k['b_n'] * n) if n is not None else None),
-             dict(name='ob_q25', label=f'outline blur sigma {of}, 25th percentile (px)', value=ob,
-                  coef=_f(k['b_ob']), term=_f(k['b_ob'] * ob) if ob is not None else _f(k['b_miss']),
-                  imputed=ob is None)]
+    terms = [
+        dict(name='intercept', term=_f(k['b0'])),
+        dict(
+            name='es_c50',
+            label=f'fine-detail steepness {of}',
+            value=c,
+            coef=_f(k['b_c']),
+            term=_f(k['b_c'] * c) if c is not None else None,
+        ),
+        dict(
+            name='es_n50',
+            label=f'outline steepness {of}',
+            value=n,
+            coef=_f(k['b_n']),
+            term=_f(k['b_n'] * n) if n is not None else None,
+        ),
+        dict(
+            name='ob_q25',
+            label=f'outline blur sigma {of}, 25th percentile (px)',
+            value=ob,
+            coef=_f(k['b_ob']),
+            term=_f(k['b_ob'] * ob) if ob is not None else _f(k['b_miss']),
+            imputed=ob is None,
+        ),
+    ]
     z = sum(t['term'] for t in terms if t['term'] is not None) if c is not None and n is not None else None
     lg = lambda t: math.log(t / (1 - t))
     thr = dict(sharp=cppmodel.T_SHARP, likely=cppmodel.T_LIKELY, unsure=cppmodel.T_UNSURE)
-    out = dict(kind='subject', band=band, p=_f(p), z=_f(z), terms=terms, tex_fallback=False, thresholds=thr,
-               z_thresholds={x: lg(v) for x, v in thr.items()}, provisional=bool(cppmodel.SUBJECT_COEF_PROVISIONAL))
+    out = dict(
+        kind='subject',
+        band=band,
+        p=_f(p),
+        z=_f(z),
+        terms=terms,
+        tex_fallback=False,
+        thresholds=thr,
+        z_thresholds={x: lg(v) for x, v in thr.items()},
+        provisional=bool(cppmodel.SUBJECT_COEF_PROVISIONAL),
+    )
     if z is not None and k['b_c']:
         out['pass_es_c50'] = _f((lg(cppmodel.T_LIKELY) - (z - k['b_c'] * c)) / k['b_c'])
     return out
@@ -633,42 +762,100 @@ def _score_subject(res):
 def info(res, blind=False):
     """JSON body of a result (without the image layers); blind drops the decision and the stored band"""
     d, feat, R = res['dbg'], res['feat'], res['R']
-    x0, y0 = R[0] + d['x0'], R[1] + d['y0']        # analysed region in image pixels
+    x0, y0 = R[0] + d['x0'], R[1] + d['y0']  # analysed region in image pixels
     used = np.argwhere(d['block_used'] > 0)
-    blocks = [[int(bx), int(by), round(float(d['block_sigma'][by, bx]), 3), round(float(d['block_grey'][by, bx]), 1)]
-              for by, bx in used]
-    tiles = [[t['offset'], t['x0'], t['y0'], t['x1'], t['y1'], t['cand_c'], t['cand_n'],
-              _f(round(t['es_c'], 5)) if t['es_c'] == t['es_c'] else None,
-              _f(round(t['es_n'], 5)) if t['es_n'] == t['es_n'] else None] for t in d['tiles']]
-    if 'mask_tiles' in d:           # Subject mode: 10th field 1 = rejected (something else crosses the subject)
+    blocks = [
+        [int(bx), int(by), round(float(d['block_sigma'][by, bx]), 3), round(float(d['block_grey'][by, bx]), 1)]
+        for by, bx in used
+    ]
+    tiles = [
+        [
+            t['offset'],
+            t['x0'],
+            t['y0'],
+            t['x1'],
+            t['y1'],
+            t['cand_c'],
+            t['cand_n'],
+            _f(round(t['es_c'], 5)) if t['es_c'] == t['es_c'] else None,
+            _f(round(t['es_n'], 5)) if t['es_n'] == t['es_n'] else None,
+        ]
+        for t in d['tiles']
+    ]
+    if 'mask_tiles' in d:  # Subject mode: 10th field 1 = rejected (something else crosses the subject)
         rj = {tuple(m['box']) for m in d['mask_tiles'] if m['rejected']}
         for t in tiles:
             t.append(int((t[1] + x0, t[2] + y0, t[3] + x0, t[4] + y0) in rj))
     pts = d['points']
     npass = int((pts[:, 6] > 0).sum()) if len(pts) else 0
     out = dict(
-        isa=cppbox.isa(), library=cppbox.path, img=list(res['img']), af_box=list(res['af_box']),
-        region=dict(x0=x0, y0=y0, w=d['w'], h=d['h']), box=list(d['box']),
-        noise=dict(noise_ref=d['noise_ref'], noise_sigma=d['noise_sigma'], grain_energy=d['grain_energy'],
-                   block=d['block'] or 16, blocks_x=d['blocks_x'], blocks_y=d['blocks_y'],
-                   range_thr=d['block_range_thr'], used=blocks, n_used=len(blocks),
-                   grain_w=d['grain_w'], grain_h=d['grain_h'], grain_measured=d['grain_measured'],
-                   grain_limit=d['grain_limit'], tex_grain=d['tex_grain'], tex_energy=d['tex_energy'],
-                   tex_fallback=d['tex_fallback']),
-        steep=dict(tile=d['tile'], cell=d['cell'], n_off=d['n_off'], offsets=d['offsets'],
-                   es_c50_off=d['es_c50_off'], es_n50_off=d['es_n50_off'], tiles_c_off=d['tiles_c_off'],
-                   tiles_n_off=d['tiles_n_off'], tiles=tiles, n_grid=d['n_grid'],
-                   grids=[[d['grid_x'][g], d['grid_y'][g], d['grid_es_c50'][g], d['grid_es_n50'][g],
-                           d['grid_tiles_c'][g], d['grid_tiles_n'][g]] for g in range(d['n_grid'])],
-                   selected_c=int(np.maximum(d['edge_c'].astype(np.int32) - 1, 0).sum()),
-                   selected_n=int(np.maximum(d['edge_n'].astype(np.int32) - 1, 0).sum()),
-                   cand_c=int((d['edge_c'] > 0).sum()), cand_n=int((d['edge_n'] > 0).sum())),
-        ob=dict(n_points=len(pts), n_pass=npass, amin=d['ob_amin'], rstep=d['ob_rstep'],
-                sigma_stops=[s for s, _ in SIGMA_STOPS], sigma_colours=['#%02x%02x%02x' % c for _, c in SIGMA_STOPS]),
-        features=feat, ms=res['ms'], layers=list(LAYERS), dec=res.get('dec', 'jpeg'))
+        isa=cppbox.isa(),
+        library=cppbox.path,
+        img=list(res['img']),
+        af_box=list(res['af_box']),
+        region=dict(x0=x0, y0=y0, w=d['w'], h=d['h']),
+        box=list(d['box']),
+        noise=dict(
+            noise_ref=d['noise_ref'],
+            noise_sigma=d['noise_sigma'],
+            grain_energy=d['grain_energy'],
+            block=d['block'] or 16,
+            blocks_x=d['blocks_x'],
+            blocks_y=d['blocks_y'],
+            range_thr=d['block_range_thr'],
+            used=blocks,
+            n_used=len(blocks),
+            grain_w=d['grain_w'],
+            grain_h=d['grain_h'],
+            grain_measured=d['grain_measured'],
+            grain_limit=d['grain_limit'],
+            tex_grain=d['tex_grain'],
+            tex_energy=d['tex_energy'],
+            tex_fallback=d['tex_fallback'],
+        ),
+        steep=dict(
+            tile=d['tile'],
+            cell=d['cell'],
+            n_off=d['n_off'],
+            offsets=d['offsets'],
+            es_c50_off=d['es_c50_off'],
+            es_n50_off=d['es_n50_off'],
+            tiles_c_off=d['tiles_c_off'],
+            tiles_n_off=d['tiles_n_off'],
+            tiles=tiles,
+            n_grid=d['n_grid'],
+            grids=[
+                [
+                    d['grid_x'][g],
+                    d['grid_y'][g],
+                    d['grid_es_c50'][g],
+                    d['grid_es_n50'][g],
+                    d['grid_tiles_c'][g],
+                    d['grid_tiles_n'][g],
+                ]
+                for g in range(d['n_grid'])
+            ],
+            selected_c=int(np.maximum(d['edge_c'].astype(np.int32) - 1, 0).sum()),
+            selected_n=int(np.maximum(d['edge_n'].astype(np.int32) - 1, 0).sum()),
+            cand_c=int((d['edge_c'] > 0).sum()),
+            cand_n=int((d['edge_n'] > 0).sum()),
+        ),
+        ob=dict(
+            n_points=len(pts),
+            n_pass=npass,
+            amin=d['ob_amin'],
+            rstep=d['ob_rstep'],
+            sigma_stops=[s for s, _ in SIGMA_STOPS],
+            sigma_colours=['#%02x%02x%02x' % c for _, c in SIGMA_STOPS],
+        ),
+        features=feat,
+        ms=res['ms'],
+        layers=list(LAYERS),
+        dec=res.get('dec', 'jpeg'),
+    )
     # per grid 75th percentile of the tile values (the Median / 75th switch of the steepness table; the
     # library's headline es_c75 / es_n75 is its own pooled value)
-    for g, row in enumerate(out['steep']['grids']):         # a tile's 'offset' is the index of its grid
+    for g, row in enumerate(out['steep']['grids']):  # a tile's 'offset' is the index of its grid
         tc = [t['es_c'] for t in d['tiles'] if t['offset'] == g and t['es_c'] == t['es_c']]
         tn = [t['es_n'] for t in d['tiles'] if t['offset'] == g and t['es_n'] == t['es_n']]
         row += [float(np.quantile(tc, 0.75)) if tc else None, float(np.quantile(tn, 0.75)) if tn else None]
@@ -684,17 +871,30 @@ def info(res, blind=False):
             row[7] = float(np.quantile(kn, 0.75)) if kn else None
     tgo = d['tex_grain']
     out['maps'] = dict(
-        band=dict(block=BAND_BLOCK, k=GRAIN_K['band'], ok=math.isfinite(d['grain_energy'][1]) and d['noise_ref'] == d['noise_ref'],
-                  floor=HF_FLOOR, ln_lo=MAP_LN[0], ln_hi=MAP_LN[1]),
-        tex=dict(block=TEX_BLOCK, k2=GRAIN_K['tex2'], k3=GRAIN_K['tex3'], margin=TEX_MARGIN,
-                 ok=bool(math.isfinite(tgo[0]) and math.isfinite(tgo[1]) and d['noise_ref'] == d['noise_ref']),
-                 ln_lo=MAP_LN[0], ln_hi=MAP_LN[1]))
+        band=dict(
+            block=BAND_BLOCK,
+            k=GRAIN_K['band'],
+            ok=math.isfinite(d['grain_energy'][1]) and d['noise_ref'] == d['noise_ref'],
+            floor=HF_FLOOR,
+            ln_lo=MAP_LN[0],
+            ln_hi=MAP_LN[1],
+        ),
+        tex=dict(
+            block=TEX_BLOCK,
+            k2=GRAIN_K['tex2'],
+            k3=GRAIN_K['tex3'],
+            margin=TEX_MARGIN,
+            ok=bool(math.isfinite(tgo[0]) and math.isfinite(tgo[1]) and d['noise_ref'] == d['noise_ref']),
+            ln_lo=MAP_LN[0],
+            ln_hi=MAP_LN[1],
+        ),
+    )
     if res.get('subject'):
         sj = res['subject']
         out['subject'] = dict(sj, zone=list(sj['zone']) if sj['zone'] else None)
         src = sj['source']
         _, sb = cppmodel.classify_subject(res['row'], src)
-        st = dict(backend='cpp', band=None if sj.get('afsub') else sb)   # no stored AF+Subject band yet
+        st = dict(backend='cpp', band=None if sj.get('afsub') else sb)  # no stored AF+Subject band yet
         if blind:
             out['blind'] = True
             out['stored'] = dict(backend='cpp')
@@ -704,9 +904,9 @@ def info(res, blind=False):
         return clean(out)
     st = _stored(res['row'], feat)
     if res.get('points'):
-        out['points'] = True            # multi-point frame: measured on its in-focus points' bounding box
+        out['points'] = True  # multi-point frame: measured on its in-focus points' bounding box
     if res.get('centre'):
-        out['centre'] = True            # the image centre, not the AF box: the stored band is not about it
+        out['centre'] = True  # the image centre, not the AF box: the stored band is not about it
         st = dict(backend='cpp', band=None)
     if blind:
         out['blind'] = True
@@ -732,7 +932,7 @@ class Cache:
             ev = self.busy.get(key)
             if ev is None:
                 self.busy[key] = threading.Event()
-        if ev is not None:              # another request computes it: wait, then take its result
+        if ev is not None:  # another request computes it: wait, then take its result
             ev.wait(30)
             with self.lock:
                 if key in self.d:

@@ -23,13 +23,14 @@ data sheet is used: macro lenses that shorten their focal length at close focus 
 No magnification tag is known in the Canon or Olympus maker notes read here.
 Standard library only.
 """
+
 import math
 import struct
 
 FF_DIAG = math.hypot(36.0, 24.0)
-COC_FF_MM = 0.03                 # circle of confusion of a full-frame sensor
-COC_SNAP = 0.01                  # a diagonal within 1 % of full frame gives exactly COC_FF_MM
-UNIT_MM = {2: 25.4, 3: 10.0, 4: 1.0}     # EXIF FocalPlaneResolutionUnit: inch, centimetre, millimetre
+COC_FF_MM = 0.03  # circle of confusion of a full-frame sensor
+COC_SNAP = 0.01  # a diagonal within 1 % of full frame gives exactly COC_FF_MM
+UNIT_MM = {2: 25.4, 3: 10.0, 4: 1.0}  # EXIF FocalPlaneResolutionUnit: inch, centimetre, millimetre
 SRC_TAGS = 'sensor size tags of the file (maker note FocalPlaneDiagonal or EXIF focal-plane resolution)'
 
 
@@ -67,13 +68,14 @@ def diag_from_head(head, w=None, h=None):
         return None
     try:
         from . import fastmeta
+
         _, bo, ex = fastmeta._tiff(head, b'CMT2')
-        if 0xa20e not in ex or 0xa20f not in ex:
+        if 0xA20E not in ex or 0xA20F not in ex:
             return None
-        unit = struct.unpack_from(bo + 'H', ex[0xa210][2], 0)[0] if 0xa210 in ex else None
-        ew = _int(ex[0xa002], bo) if 0xa002 in ex else w
-        eh = _int(ex[0xa003], bo) if 0xa003 in ex else h
-        return diag_from_resolution(_rat(ex[0xa20e][2], bo), _rat(ex[0xa20f][2], bo), unit, ew, eh)
+        unit = struct.unpack_from(bo + 'H', ex[0xA210][2], 0)[0] if 0xA210 in ex else None
+        ew = _int(ex[0xA002], bo) if 0xA002 in ex else w
+        eh = _int(ex[0xA003], bo) if 0xA003 in ex else h
+        return diag_from_resolution(_rat(ex[0xA20E][2], bo), _rat(ex[0xA20F][2], bo), unit, ew, eh)
     except Exception:
         return None
 
@@ -83,10 +85,13 @@ def diag_from_jpeg(jpg, w=None, h=None):
     try:
         import io
         from PIL import Image
+
         ex = Image.open(io.BytesIO(jpg)).getexif().get_ifd(0x8769)
-        if not (ex.get(0xa20e) and ex.get(0xa20f)):
+        if not (ex.get(0xA20E) and ex.get(0xA20F)):
             return None
-        return diag_from_resolution(float(ex[0xa20e]), float(ex[0xa20f]), ex.get(0xa210), ex.get(0xa002) or w, ex.get(0xa003) or h)
+        return diag_from_resolution(
+            float(ex[0xA20E]), float(ex[0xA20F]), ex.get(0xA210), ex.get(0xA002) or w, ex.get(0xA003) or h
+        )
     except Exception:
         return None
 

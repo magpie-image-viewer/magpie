@@ -4,7 +4,9 @@ re-decoding 7,389 CR3s: f4 rows are f3 rows plus the focus_abs features, which
 rate_park1.py already computed with the same field/focus_abs.measure on the same
 AF-box crop (park1_focus_abs.csv). p and band are recomputed from the features with
 the current coefficients. A copy of the f3 file goes to the SSD first."""
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import json, os, shutil, sys
@@ -36,9 +38,11 @@ for k, r in c.items():
     if r.get('af_mode') == 'single' and 'error' not in r:
         if path not in fa.index:
             n_miss += 1
-            continue                          # no features: leave it out, the viewer recomputes it
+            continue  # no features: leave it out, the viewer recomputes it
         f = fa.loc[path]
-        t75, tiles, hf, sn = (float(f[x]) if pd.notna(f[x]) else float('nan') for x in ('fa_tile75', 'fa_tiles', 'fa_hf', 'fa_sn'))
+        t75, tiles, hf, sn = (
+            float(f[x]) if pd.notna(f[x]) else float('nan') for x in ('fa_tile75', 'fa_tiles', 'fa_hf', 'fa_sn')
+        )
         tiles = 0 if not np.isfinite(tiles) else int(tiles)
         p, band = focus_abs.classify(t75, tiles, hf, float(r.get('iso') or 'nan'))
         r.update(fa_tile75=t75, fa_tiles=tiles, fa_sn=sn, fa_hf=hf, fa_p=p, fa_band=band)
@@ -46,7 +50,14 @@ for k, r in c.items():
     out['f4:' + rest] = r
 tmp = CACHE + '.tmp'
 with open(tmp, 'w') as fh:
-    json.dump({k: {kk: (None if isinstance(vv, float) and not np.isfinite(vv) else vv) for kk, vv in r.items()}
-               for k, r in out.items()}, fh)
+    json.dump(
+        {
+            k: {kk: (None if isinstance(vv, float) and not np.isfinite(vv) else vv) for kk, vv in r.items()}
+            for k, r in out.items()
+        },
+        fh,
+    )
 os.replace(tmp, CACHE)
-print(f'{len(out)} rows written as f4, {n_fa} with focus_abs features, {n_miss} single-box rows without features dropped')
+print(
+    f'{len(out)} rows written as f4, {n_fa} with focus_abs features, {n_miss} single-box rows without features dropped'
+)

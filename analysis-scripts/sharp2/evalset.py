@@ -11,7 +11,9 @@ Level 0 = the crop as shot (ISO 800-2000 on the screen). The same field is used 
 candidate, so candidates are compared on identical pixels.
 Output: long table, one row per (id, level, cand) with every value the candidate returns.
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, os, sys, time
@@ -20,7 +22,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import cands as C                                # noqa: E402
+import cands as C  # noqa: E402
 
 CACHE = f'{PATHS.DATA}/_sharp2_cache'
 T = 256
@@ -41,10 +43,13 @@ def noise_field(shape, level, seed):
     for yy in range(0, out.shape[0], T):
         for xx in range(0, out.shape[1], T):
             t = P[rng.integers(len(P))]
-            if rng.random() < 0.5: t = t[::-1]
-            if rng.random() < 0.5: t = t[:, ::-1]
-            if rng.random() < 0.5: t = t.T
-            out[yy:yy + T, xx:xx + T] = t
+            if rng.random() < 0.5:
+                t = t[::-1]
+            if rng.random() < 0.5:
+                t = t[:, ::-1]
+            if rng.random() < 0.5:
+                t = t.T
+            out[yy : yy + T, xx : xx + T] = t
     return out[:H, :W]
 
 
@@ -101,11 +106,17 @@ def grid(name):
         g.append(('ratio_s1.5_g3', C.ratio, dict(ss=1.5, gate=3)))
         g.append(('scale_a', C.scale, dict(ladder=(1.0, 1.5, 2.0, 3.0, 4.0))))
         base = dict(sp=1.0, sref=(2.0, 4.0), gate=4, r2min=0.95, R=14)
-        for nm, kw in (('fitt_t4_m24_R14', dict(tang=4)), ('fitt_t6_m24_R14', dict(tang=6)),
-                       ('fitt_t6_m24_R14_q0.9', dict(tang=6, r2min=0.9)), ('fitt_t6_m24_R14_p0.7', dict(tang=6, sp=0.7)),
-                       ('fitt_t6_m246_R14', dict(tang=6, sref=(2.0, 4.0, 6.0))), ('fitt_t6_r2.5_R14', dict(tang=6, sref=2.5)),
-                       ('fitt_t6_m24_R14_g3', dict(tang=6, gate=3)), ('fitt_t8_m24_R14', dict(tang=8)),
-                       ('fitt_t6_m24_R10', dict(tang=6, R=10))):
+        for nm, kw in (
+            ('fitt_t4_m24_R14', dict(tang=4)),
+            ('fitt_t6_m24_R14', dict(tang=6)),
+            ('fitt_t6_m24_R14_q0.9', dict(tang=6, r2min=0.9)),
+            ('fitt_t6_m24_R14_p0.7', dict(tang=6, sp=0.7)),
+            ('fitt_t6_m246_R14', dict(tang=6, sref=(2.0, 4.0, 6.0))),
+            ('fitt_t6_r2.5_R14', dict(tang=6, sref=2.5)),
+            ('fitt_t6_m24_R14_g3', dict(tang=6, gate=3)),
+            ('fitt_t8_m24_R14', dict(tang=8)),
+            ('fitt_t6_m24_R10', dict(tang=6, R=10)),
+        ):
             g.append((nm, C.fit, {**base, **kw}))
     return g
 
@@ -123,8 +134,9 @@ def work(a):
     y8 = np.load(os.path.join(CACHE, 'crops', f'{sid}.npy'))
     rows = []
     for L in levels:
-        if L >= 200000:                      # clutter stress, see evalpts.py
+        if L >= 200000:  # clutter stress, see evalpts.py
             import evalpts
+
             y = evalpts.stressed(y8, cbox, L, sid)
         else:
             y = noisy(y8, L, sid)

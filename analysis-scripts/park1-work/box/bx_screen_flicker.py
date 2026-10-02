@@ -6,10 +6,13 @@ Perched = t_ms < 0 (pre-capture stills before the drawn takeoff); flight = t_ms 
 Pairs = consecutive stills of one takeoff (file order), both single-box, gap <= 45 ms.
 Rates per takeoff (flips / pair-seconds); medians over takeoffs with >= 0.2 s of pairs; pooled rate = sum / sum.
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import numpy as np, pandas as pd
+
 R = f'{PATHS.REPO}/cr3/'
 out = []
 for b in ['batch10', 'batch11', 'batch12', 'batch13', 'batch14', 'batch15']:
@@ -27,15 +30,34 @@ for b in ['batch10', 'batch11', 'batch12', 'batch13', 'batch14', 'batch15']:
     f['ph'] = np.where(f.t_ms < 0, 'perched', np.where((f.t_ms > 0) & (f.af_on_bird == 1), 'flight_on', 'other'))
     for ph in ['perched', 'flight_on']:
         g = f[f.ph == ph]
-        tk = g.groupby('takeoff').agg(pairs=('pair', 'sum'), flips=('flip', 'sum'), n=('file', 'size'),
-                                      single=('single', 'mean'), head=('head', 'sum'), sing=('single', 'sum'))
+        tk = g.groupby('takeoff').agg(
+            pairs=('pair', 'sum'),
+            flips=('flip', 'sum'),
+            n=('file', 'size'),
+            single=('single', 'mean'),
+            head=('head', 'sum'),
+            sing=('single', 'sum'),
+        )
         tk = tk[tk.pairs >= 6]
         rate = tk.flips / (tk.pairs / 30)
-        out.append(dict(batch=b, phase=ph, takeoffs=len(tk), pooled=tk.flips.sum() / (tk.pairs.sum() / 30),
-                        median=rate.median(), p_single=g.single.mean(), head_share=g['head'].sum() / max(1, g.single.sum()),
-                        flip_per_pair=tk.flips.sum() / tk.pairs.sum()))
+        out.append(
+            dict(
+                batch=b,
+                phase=ph,
+                takeoffs=len(tk),
+                pooled=tk.flips.sum() / (tk.pairs.sum() / 30),
+                median=rate.median(),
+                p_single=g.single.mean(),
+                head_share=g['head'].sum() / max(1, g.single.sum()),
+                flip_per_pair=tk.flips.sum() / tk.pairs.sum(),
+            )
+        )
 o = pd.DataFrame(out)
 print(o.round(3).to_string(index=False))
 for ph in ['perched', 'flight_on']:
     g = o[o.phase == ph]
-    print(ph, 'range pooled flips/s %.2f-%.2f; head share %.2f-%.2f' % (g.pooled.min(), g.pooled.max(), g.head_share.min(), g.head_share.max()))
+    print(
+        ph,
+        'range pooled flips/s %.2f-%.2f; head share %.2f-%.2f'
+        % (g.pooled.min(), g.pooled.max(), g.head_share.min(), g.head_share.max()),
+    )

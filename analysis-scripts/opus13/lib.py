@@ -1,8 +1,11 @@
 """Shared loaders / per-takeoff metrics for batch13 A/D analysis (bird-sim2, code_fmt 5)."""
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import csv, collections, numpy as np, warnings
+
 warnings.filterwarnings('ignore')
 CR3DIR = f'{PATHS.REPO}/cr3'
 TYPES = {11: 'wander', 12: 'zigzag', 13: 'stop-go', 14: 'dart', 15: 'hover', 16: 'straight'}
@@ -65,24 +68,38 @@ def fill(t, z):
 
 
 def reversals(t, zh, dof):
-    d = 0; ext = 0; out = []
+    d = 0
+    ext = 0
+    out = []
     for i in range(1, len(zh)):
         if d == 0:
             if abs(zh[i] - zh[0]) >= dof:
-                d = 1 if zh[i] > zh[0] else -1; ext = i
+                d = 1 if zh[i] > zh[0] else -1
+                ext = i
         elif d * (zh[i] - zh[ext]) > 0:
             ext = i
         elif d * (zh[ext] - zh[i]) >= dof:
-            out.append((t[ext], -d)); d = -d; ext = i
+            out.append((t[ext], -d))
+            d = -d
+            ext = i
     return out
 
 
 def takeoff_metrics(seq):
     """Per-takeoff metrics (erratic mode). Returns dict and list of stop events."""
     r0 = seq[0]
-    x = dict(ad=int(r0['AFAccelDecelTracking']), ts=int(r0['AFTrackingSensitivity']), sc=int(r0['scen']),
-             fnum=r0['fnum'], hold=r0.get('hold_mode') == '1', mirror=r0.get('mirror'),
-             file0=r0['file'], time0=min(r['time'] for r in seq), b=r0['_b'], tk=r0['takeoff'])
+    x = dict(
+        ad=int(r0['AFAccelDecelTracking']),
+        ts=int(r0['AFTrackingSensitivity']),
+        sc=int(r0['scen']),
+        fnum=r0['fnum'],
+        hold=r0.get('hold_mode') == '1',
+        mirror=r0.get('mirror'),
+        file0=r0['file'],
+        time0=min(r['time'] for r in seq),
+        b=r0['_b'],
+        tk=r0['takeoff'],
+    )
     fly = [r for r in seq if int(r['t_ms']) >= 0 and r.get('bird_in') == '1']
     # capture order by camera time; drop stills whose screen time does not advance (mis-decoded / duplicate
     # t_ms, e.g. a frame caught mid-refresh), which would give infinite speeds in np.gradient
@@ -90,23 +107,31 @@ def takeoff_metrics(seq):
     keep, last = [], -1
     for r in fly:
         if int(r['t_ms']) > last:
-            keep.append(r); last = int(r['t_ms'])
+            keep.append(r)
+            last = int(r['t_ms'])
     x['ndrop'] = len(fly) - len(keep)
     fly = keep
     x['n'] = len(fly)
     if len(fly) < 8:
         return x, []
     t = arr(fly, 't_ms') / 1000
-    zh = arr(fly, 'z_head_mm'); zb = arr(fly, 'z_box_mm'); zf = arr(fly, 'z_focus_mm')
-    dofa = arr(fly, 'dof_mm'); err = arr(fly, 'focus_err_mm'); errd = arr(fly, 'focus_err_dof')
-    onb = np.array([on(r) for r in fly]); frz = np.array([r.get('af_frozen') == '1' for r in fly])
+    zh = arr(fly, 'z_head_mm')
+    zb = arr(fly, 'z_box_mm')
+    zf = arr(fly, 'z_focus_mm')
+    dofa = arr(fly, 'dof_mm')
+    err = arr(fly, 'focus_err_mm')
+    errd = arr(fly, 'focus_err_dof')
+    onb = np.array([on(r) for r in fly])
+    frz = np.array([r.get('af_frozen') == '1' for r in fly])
     good = onb & ~frz
     hv = np.array([r.get('hover') == '1' for r in fly])
-    x['zhead'] = np.nanmedian(zh); x['dof'] = np.nanmedian(dofa)
+    x['zhead'] = np.nanmedian(zh)
+    x['dof'] = np.nanmedian(dofa)
     x['on'] = onb.mean()
     x['first'] = next((1000 * tt for tt, o in zip(t, onb) if not o), 4000.0)
     x['froze'] = float(frz.any())
-    lg = arr(fly, 'af_lag_ms'); lg = lg[(t >= 0.1) & np.isfinite(lg) & ~frz]
+    lg = arr(fly, 'af_lag_ms')
+    lg = lg[(t >= 0.1) & np.isfinite(lg) & ~frz]
     x['boxlag'] = np.median(lg) if len(lg) else np.nan
     fe = np.isfinite(errd)
     x['if_all'] = np.mean(np.abs(errd[fe]) <= 1) if fe.sum() else np.nan
@@ -115,13 +140,14 @@ def takeoff_metrics(seq):
     x['if15'] = np.mean(np.abs(err[g]) <= 15) if g.sum() else np.nan
     x['abserr'] = np.mean(np.abs(err[g])) if g.sum() else np.nan
     fb = (zf - zb)[g & np.isfinite(zb)]
-    x['exc30'] = np.mean(np.abs(fb) > 30) if len(fb) else np.nan     # box on bird, lens >30 mm off the box
+    x['exc30'] = np.mean(np.abs(fb) > 30) if len(fb) else np.nan  # box on bird, lens >30 mm off the box
     x['exc30_any'] = float((np.abs(fb) > 30).sum() >= 3) if len(fb) else np.nan
     x['foc_box'] = np.nanmedian((zf - zb)[g]) if g.sum() else np.nan
     zhf = fill(t, zh)
     if zhf is None:
         return x, []
-    vz = np.gradient(zhf, t); az = np.gradient(vz, t)
+    vz = np.gradient(zhf, t)
+    az = np.gradient(vz, t)
     # signed depth lag along travel, mm (focus - head, + = ahead of bird)
     mv = g & (np.abs(vz) > 50)
     e_al = np.sign(vz) * (zf - zhf)
@@ -177,17 +203,30 @@ def takeoff_metrics(seq):
         for s in segs:
             if len(s) < 3:
                 continue
-            t0 = t[s[0]]; pre = (t > t0 - 0.25) & (t < t0)
+            t0 = t[s[0]]
+            pre = (t > t0 - 0.25) & (t < t0)
             if pre.sum() < 3:
                 continue
             dz = zhf[s[0]] - zhf[pre][0]
             if abs(dz) < 15:
                 continue
-            d = np.sign(dz); vin = np.nanmax(np.abs(vz[pre]))
+            d = np.sign(dz)
+            vin = np.nanmax(np.abs(vz[pre]))
             dwell = 1000 * (t[s[-1]] - t0 + 0.033)
-            e = d * (zf - zhf); tt = (t - t0) * 1000
-            ev = dict(ad=x['ad'], sc=x['sc'], b=x['b'], tk=x['tk'], vin=vin, dwell=dwell, zhead=x['zhead'],
-                      dof=dof, time0=x['time0'], fnum=x['fnum'])
+            e = d * (zf - zhf)
+            tt = (t - t0) * 1000
+            ev = dict(
+                ad=x['ad'],
+                sc=x['sc'],
+                b=x['b'],
+                tk=x['tk'],
+                vin=vin,
+                dwell=dwell,
+                zhead=x['zhead'],
+                dof=dof,
+                time0=x['time0'],
+                fnum=x['fnum'],
+            )
             for lo, hi, nm in ((-100, 0, 'pre'), (0, 200, 's0'), (200, 400, 's1')):
                 mm = (tt >= lo) & (tt < hi) & good & np.isfinite(e)
                 ev[nm] = e[mm].mean() if mm.sum() else np.nan
@@ -217,7 +256,8 @@ rng = np.random.default_rng(13)
 
 
 def bootm(v, n=4000):
-    v = np.array(v, float); v = v[np.isfinite(v)]
+    v = np.array(v, float)
+    v = v[np.isfinite(v)]
     if len(v) < 2:
         return (np.nan,) * 3
     m = rng.choice(v, (n, len(v))).mean(1)
@@ -228,14 +268,19 @@ def strat_diff(A, B, key, strata, n=4000):
     """Stratified (by strata fn) difference B-A, weights = combined stratum size. A,B lists of dicts.
     Bootstrap within strata. Returns est, lo, hi, n_a, n_b."""
     ss = sorted({strata(d) for d in A + B})
+
     def est(Ad, Bd):
-        num = 0; w = 0
+        num = 0
+        w = 0
         for s in ss:
             a = [d[key] for d in Ad[s] if np.isfinite(d.get(key, np.nan))]
             b = [d[key] for d in Bd[s] if np.isfinite(d.get(key, np.nan))]
             if a and b:
-                ww = len(a) + len(b); num += ww * (np.mean(b) - np.mean(a)); w += ww
+                ww = len(a) + len(b)
+                num += ww * (np.mean(b) - np.mean(a))
+                w += ww
         return num / w if w else np.nan
+
     Ad = {s: [d for d in A if strata(d) == s] for s in ss}
     Bd = {s: [d for d in B if strata(d) == s] for s in ss}
     e0 = est(Ad, Bd)
@@ -243,26 +288,37 @@ def strat_diff(A, B, key, strata, n=4000):
     # vary as in a fresh experiment; tiny strata no longer make the CI too narrow
     bs = []
     for _ in range(n):
-        Ar = [A[i] for i in rng.integers(0, len(A), len(A))]; Br = [B[i] for i in rng.integers(0, len(B), len(B))]
-        bs.append(est({s: [d for d in Ar if strata(d) == s] for s in ss}, {s: [d for d in Br if strata(d) == s] for s in ss}))
-    bs = np.array(bs); bs = bs[np.isfinite(bs)]
-    na = sum(np.isfinite(d.get(key, np.nan)) for d in A); nb = sum(np.isfinite(d.get(key, np.nan)) for d in B)
+        Ar = [A[i] for i in rng.integers(0, len(A), len(A))]
+        Br = [B[i] for i in rng.integers(0, len(B), len(B))]
+        bs.append(
+            est({s: [d for d in Ar if strata(d) == s] for s in ss}, {s: [d for d in Br if strata(d) == s] for s in ss})
+        )
+    bs = np.array(bs)
+    bs = bs[np.isfinite(bs)]
+    na = sum(np.isfinite(d.get(key, np.nan)) for d in A)
+    nb = sum(np.isfinite(d.get(key, np.nan)) for d in B)
     return e0, np.percentile(bs, 2.5), np.percentile(bs, 97.5), na, nb
 
 
 def strat_perm(A, B, key, strata, n=4000):
     """Two-sided permutation p for stratified mean difference; labels shuffled within strata."""
-    D = [(strata(d), d[key], 1) for d in A if np.isfinite(d.get(key, np.nan))] + \
-        [(strata(d), d[key], 0) for d in B if np.isfinite(d.get(key, np.nan))]
+    D = [(strata(d), d[key], 1) for d in A if np.isfinite(d.get(key, np.nan))] + [
+        (strata(d), d[key], 0) for d in B if np.isfinite(d.get(key, np.nan))
+    ]
     ss = sorted({s for s, _, _ in D})
     groups = {s: (np.array([v for s2, v, _ in D if s2 == s]), np.array([l for s2, _, l in D if s2 == s])) for s in ss}
+
     def stat(lab):
-        num = 0; w = 0
+        num = 0
+        w = 0
         for s in ss:
-            v, _ = groups[s]; l = lab[s]
+            v, _ = groups[s]
+            l = lab[s]
             if l.sum() and (1 - l).sum():
-                num += len(v) * (v[l == 0].mean() - v[l == 1].mean()); w += len(v)
+                num += len(v) * (v[l == 0].mean() - v[l == 1].mean())
+                w += len(v)
         return num / w if w else np.nan
+
     obs = stat({s: groups[s][1] for s in ss})
     cnt = 0
     for _ in range(n):

@@ -7,7 +7,9 @@ Written independently of park/phaseB/common.py. Reads only:
   * park/blind_key.csv, park/blind_key_frames.csv, park/stage2_key.csv (keys; used only to map id -> order/B).
 Never writes into park_blind/ or park_blind2/. Outputs keyed by blind ID go to val-phaseB/keyed/ (not rsynced).
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import itertools, math, os
@@ -38,10 +40,19 @@ def inventory():
     f['sett'] = ['TS%+d AD%+d' % (a, b) for a, b in zip(f.AFTrackingSensitivity, f.AFAccelDecelTracking)]
     f['ext14'] = f.LensModel.str.contains('1.4x')
     g = f.groupby('Bm')
-    bur = pd.DataFrame(dict(n=g.size(), wat_off=g.WholeAreaTracking.agg(lambda v: (v == 'Off').sum()),
-                            nset=g.sett.nunique(), sett=g.sett.first(), ext=g.ext14.mean(),
-                            t_start=g.tsec.min(), first=g.file.first(), dir0=g.dir.first(),
-                            fd_med=g.fd_mm.median() / 1000)).reset_index()
+    bur = pd.DataFrame(
+        dict(
+            n=g.size(),
+            wat_off=g.WholeAreaTracking.agg(lambda v: (v == 'Off').sum()),
+            nset=g.sett.nunique(),
+            sett=g.sett.first(),
+            ext=g.ext14.mean(),
+            t_start=g.tsec.min(),
+            first=g.file.first(),
+            dir0=g.dir.first(),
+            fd_med=g.fd_mm.median() / 1000,
+        )
+    ).reset_index()
     cand = bur[(bur.n >= 10) & (bur.wat_off == 0)].copy().sort_values('t_start')
     cand['run'] = (cand.sett != cand.sett.shift()).cumsum()
     return f, bur, cand
@@ -55,15 +66,21 @@ def stage1():
     for lo, hi, r in MAIN:
         b = pd.read_csv(PB + f'ratings_bursts_{r}.csv', dtype={'id': str, 't0': str})
         fr = pd.read_csv(PB + f'ratings_frames_{r}.csv', dtype={'id': str})
-        b = b[(b.order >= lo) & (b.order <= hi)].copy()     # main range only
+        b = b[(b.order >= lo) & (b.order <= hi)].copy()  # main range only
         b['r1'] = r
         fr = fr[fr.id.isin(b.id)].copy()
         fr['r1'] = r
-        bs.append(b); fs.append(fr)
-    b = pd.concat(bs, ignore_index=True); fr = pd.concat(fs, ignore_index=True)
+        bs.append(b)
+        fs.append(fr)
+    b = pd.concat(bs, ignore_index=True)
+    fr = pd.concat(fs, ignore_index=True)
     assert len(b) == 238 and b.order.is_unique and b.id.is_unique
-    b = b.merge(key[['order', 'id', 'B', 'set', 'run', 'ext', 'fd_m', 'dof_mm', 'n']], on=['order', 'id'],
-                how='left', validate='1:1')
+    b = b.merge(
+        key[['order', 'id', 'B', 'set', 'run', 'ext', 'fd_m', 'dof_mm', 'n']],
+        on=['order', 'id'],
+        how='left',
+        validate='1:1',
+    )
     assert b.B.notna().all()
     b['t0i'] = pd.to_numeric(b.t0, errors='coerce')
     return b, fr
@@ -73,8 +90,9 @@ def stage1():
 def stage2():
     asg = pd.read_csv(S2D + 'ASSIGNMENT.csv', dtype={'id': str})
     man = pd.read_csv(S2D + 'manifest_stage2.csv', dtype={'id': str})
-    r = pd.concat([pd.read_csv(S2D + f'stage2_ratings_S{s}.csv', dtype={'id': str}) for s in range(1, 5)],
-                  ignore_index=True)
+    r = pd.concat(
+        [pd.read_csv(S2D + f'stage2_ratings_S{s}.csv', dtype={'id': str}) for s in range(1, 5)], ignore_index=True
+    )
     k2 = pd.read_csv(KEY + 'stage2_key.csv', dtype={'id': str})
     return r, asg, man, k2
 
@@ -99,7 +117,8 @@ def perm_mc(y, g, n=200000, seed=11, strata=None):
         keys = rng.random((n, len(ix)))
         order = np.argsort(keys, axis=1)
         G[:, ix] = g[ix][order]
-    n1 = G.sum(1); n0 = len(y) - n1
+    n1 = G.sum(1)
+    n0 = len(y) - n1
     d = (G * y).sum(1) / n1 - ((~G) * y).sum(1) / n0
     p = (np.sum(np.abs(d) >= abs(obs) - 1e-12) + 1) / (n + 1)
     return obs, p, d
@@ -126,7 +145,8 @@ def boot(y, g, n=50000, seed=12, clusters=None):
     rng = np.random.default_rng(seed)
     if clusters is None:
         a, b = y[g], y[~g]
-        ia = rng.integers(0, len(a), (n, len(a))); ib = rng.integers(0, len(b), (n, len(b)))
+        ia = rng.integers(0, len(a), (n, len(a)))
+        ib = rng.integers(0, len(b), (n, len(b)))
         d = a[ia].mean(1) - b[ib].mean(1)
     else:
         clusters = np.asarray(clusters)
@@ -165,7 +185,8 @@ def mde_sim(y, g, deltas=np.arange(0.0, 0.81, 0.02), nsim=2000, nperm=2000, seed
         for s in range(nsim):
             a = np.clip(base + dl / 2 + rng.choice(res, n1), 0, 1)
             b = np.clip(base - dl / 2 + rng.choice(res, n0), 0, 1)
-            yy = np.concatenate([a, b]); gg = np.r_[np.ones(n1, bool), np.zeros(n0, bool)]
+            yy = np.concatenate([a, b])
+            gg = np.r_[np.ones(n1, bool), np.zeros(n0, bool)]
             obs = a.mean() - b.mean()
             P = np.argsort(rng.random((nperm, len(yy))), 1)
             G = gg[P]
@@ -183,7 +204,8 @@ def exact_runs(yr, gr):
     obs = mdiff(yr, gr)
     ds = []
     for c in itertools.combinations(range(len(yr)), int(gr.sum())):
-        m = np.zeros(len(yr), bool); m[list(c)] = True
+        m = np.zeros(len(yr), bool)
+        m[list(c)] = True
         ds.append(mdiff(yr, m))
     ds = np.array(ds)
     return obs, np.mean(np.abs(ds) >= abs(obs) - 1e-12), len(ds), ds

@@ -19,11 +19,14 @@ Set label per burst (`cls`):
 Lens trace: fd2 = tag 0x4058 two stills later inside a gap-free segment (load.py; integer lag 2), DOF = dof2
 (2 N c s^2 / f^2 at s = fd2, c = 0.03 mm). Box state per frame: kind = head / body / lost (multi-point frame, or the
 degenerate 0,0,0,0 box)."""
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import sys
 import numpy as np, pandas as pd
+
 sys.path.insert(0, f'{PATHS.REPO}/analysis-scripts/park1')
 from load import load  # noqa: E402
 
@@ -39,9 +42,13 @@ def ratings():
     L, F = [], []
     for k, (a, b) in MAIN.items():
         r = pd.read_csv(SP + f'park_blind/ratings_bursts_R{k}.csv')
-        r = r[r.order.between(a, b)].copy(); r['rater'] = k; L.append(r)
+        r = r[r.order.between(a, b)].copy()
+        r['rater'] = k
+        L.append(r)
         fr = pd.read_csv(SP + f'park_blind/ratings_frames_R{k}.csv')
-        fr = fr[fr.id.isin(r.id)].copy(); fr['rater'] = k; F.append(fr)
+        fr = fr[fr.id.isin(r.id)].copy()
+        fr['rater'] = k
+        F.append(fr)
     r = pd.concat(L, ignore_index=True)
     key = pd.read_csv(SP + 'park/blind_key.csv')[['order', 'id', 'B']]
     r = r.merge(key, on=['order', 'id'], how='left')
@@ -65,14 +72,27 @@ def frames():
     f['kind'] = np.where(f.af_mode == 'single', f.box_kind, 'lost')
     f.loc[f.af_boxes.astype(str) == '0,0,0,0', 'kind'] = 'lost'
     b0 = pd.read_csv(REPO + 'analysis-scripts/park1/phaseA/bursts_ge10.csv')
-    bt = f.groupby('B').agg(n=('file', 'size'), ts0=('ts', 'min'), set=('set', 'first'), watoff=('watoff', 'first'),
-                            first=('file', 'first'), last=('file', 'last'), dir0=('dir', 'first'), dir1=('dir', 'last'),
-                            start=('time', 'first')).reset_index()
+    bt = (
+        f.groupby('B')
+        .agg(
+            n=('file', 'size'),
+            ts0=('ts', 'min'),
+            set=('set', 'first'),
+            watoff=('watoff', 'first'),
+            first=('file', 'first'),
+            last=('file', 'last'),
+            dir0=('dir', 'first'),
+            dir1=('dir', 'last'),
+            start=('time', 'first'),
+        )
+        .reset_index()
+    )
     bt = bt.merge(b0[['B', 'run']], on='B', how='left')
     cand = bt[bt.run.notna()].sort_values('ts0')
     for i, r in bt[bt.run.isna()].iterrows():
         if r.B in JAY:
-            bt.loc[i, 'run'] = 11; continue
+            bt.loc[i, 'run'] = 11
+            continue
         c = cand[cand.set == r.set].copy()
         c['d'] = (c.ts0 - r.ts0).abs()
         c = c.sort_values('d')
@@ -89,11 +109,12 @@ def frames():
         m = bt.B == q.B
         for c in ('takeoff', 't0', 'scene', 'clutter'):
             bt.loc[m, c] = q[c]
-        bt.loc[m, 'in_air_at_start'] = 0; bt.loc[m, 'bird_judgeable'] = 'yes'
+        bt.loc[m, 'in_air_at_start'] = 0
+        bt.loc[m, 'bird_judgeable'] = 'yes'
         bt.loc[m, 'af_on_bird_pre'] = 'yes' if q.takeoff == 'yes' else 'na'
     cls = np.where(bt.n < 10, 'SHORT', '')
     cls = np.where(bt.B.isin(JAY), 'JAY', cls)
-    rated = (cls == '')
+    rated = cls == ''
     cls = np.where(rated & (bt.takeoff == 'no') & (bt.bird_judgeable == 'yes'), 'NT', cls)
     cls = np.where(rated & (bt.takeoff == 'no') & (bt.bird_judgeable == 'no'), 'NTnj', cls)
     cls = np.where(rated & (bt.takeoff == 'yes') & (bt.in_air_at_start == 1), 'TOair', cls)
@@ -104,24 +125,65 @@ def frames():
     # species / tone
     sp = pd.read_csv(REPO + 'analysis-scripts/park1/phaseA2/species.csv')[['B', 'species', 'tone']]
     bt = bt.merge(sp, on='B', how='left')
-    f = f.merge(bt[['B', 'run', 'cls', 't0', 'takeoff', 'takeoff_type', 'scene', 'clutter', 'af_on_bird_pre',
-                    'bird_judgeable', 'tone', 'species']], on='B', how='left')
-    f['phase'] = np.where(f.cls.isin(['TO', 'JAY']) & f.t0.notna(), np.where(f.j < f.t0, 'pre', 'post'),
-                          np.where(f.cls.isin(['NT', 'JAY']), 'perch', f.cls.str.lower()))
+    f = f.merge(
+        bt[
+            [
+                'B',
+                'run',
+                'cls',
+                't0',
+                'takeoff',
+                'takeoff_type',
+                'scene',
+                'clutter',
+                'af_on_bird_pre',
+                'bird_judgeable',
+                'tone',
+                'species',
+            ]
+        ],
+        on='B',
+        how='left',
+    )
+    f['phase'] = np.where(
+        f.cls.isin(['TO', 'JAY']) & f.t0.notna(),
+        np.where(f.j < f.t0, 'pre', 'post'),
+        np.where(f.cls.isin(['NT', 'JAY']), 'perch', f.cls.str.lower()),
+    )
     # box_on_bird from the main rater (TO bursts, t0-2 .. t0+14)
     fr = fr.rename(columns={'frame': 'j'})[['B', 'j', 'box_on_bird', 'rating', 'source']]
     f = f.merge(fr, on=['B', 'j'], how='left')
-    ex = pd.read_csv(SP + 'park/h3/exif_h3.tsv', sep='\t', header=None, dtype=str,
-                     names=['dir', 'file', 'lensdrive', 'autoiso', 'baseiso', 'mev', 'mev2', 'expcomp', 'cameraiso',
-                            'metering', 'targetexp', 'expmode', 'assist', 'eye', 'subj'])
+    ex = pd.read_csv(
+        SP + 'park/h3/exif_h3.tsv',
+        sep='\t',
+        header=None,
+        dtype=str,
+        names=[
+            'dir',
+            'file',
+            'lensdrive',
+            'autoiso',
+            'baseiso',
+            'mev',
+            'mev2',
+            'expcomp',
+            'cameraiso',
+            'metering',
+            'targetexp',
+            'expmode',
+            'assist',
+            'eye',
+            'subj',
+        ],
+    )
     ex['dir'] = ex.dir.str.replace('./', '', regex=False)
     ex['mev'] = pd.to_numeric(ex.mev, errors='coerce')
     lum = pd.read_csv(SP + 'park/h3/frame_lum.csv')[['dir', 'file', 'frame_mean']]
     f = f.merge(ex[['dir', 'file', 'mev', 'lensdrive', 'expmode']], on=['dir', 'file'], how='left')
     f = f.merge(lum, on=['dir', 'file'], how='left')
     f['iso'] = pd.to_numeric(f.iso, errors='coerce')
-    f['D'] = 1000.0 / f.fd2                       # dioptres (1/m) at the image
-    f['dofD'] = f.dof2 / f.fd2 ** 2 * 1000.0      # DOF in dioptres = 2 N c / f^2 (x1000 for 1/m)
+    f['D'] = 1000.0 / f.fd2  # dioptres (1/m) at the image
+    f['dofD'] = f.dof2 / f.fd2**2 * 1000.0  # DOF in dioptres = 2 N c / f^2 (x1000 for 1/m)
     f = f.sort_values(['B', 'j']).reset_index(drop=True)
     return f, bt
 

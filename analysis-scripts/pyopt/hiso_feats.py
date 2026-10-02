@@ -28,13 +28,15 @@ and the variants:
   ob_nlf     outline blur with the fine-gradient noise bias taken from n_f2 instead of
              2 sn^2 / (4 pi SF^4) (white noise); obn_nlf its point count
 """
+
 import argparse, csv, os, sys
 from concurrent.futures import ProcessPoolExecutor
+
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 sys.path.insert(0, ROOT)
-import numpy as np                                     # noqa: E402
-from field import fastbox, focus_abs as fa, sharp, tjdec   # noqa: E402
+import numpy as np  # noqa: E402
+from field import fastbox, focus_abs as fa, sharp, tjdec  # noqa: E402
 
 NAN = float('nan')
 
@@ -55,6 +57,7 @@ def noise_stats(y):
         # interior blocks only would be cleaner; the gradients are zero on the outer 1 px ring, which
         # the flattest blocks rarely touch
         return float(np.median(a[:H, :W].reshape(H // 16, 16, W // 16, 16).var((1, 3))[q]))
+
     out['n_gx2'], out['n_gy2'] = bvar(gx), bvar(gy)
     out['n_f2'] = bvar(fx) + bvar(fy)
     out['n_rng'] = float(np.median(rb[q]))
@@ -68,15 +71,21 @@ def noise_stats(y):
         tiles = []
         for i in range(0, y.shape[0] - t + 1, t // 2):
             for j in range(0, y.shape[1] - t + 1, t // 2):
-                a = y[i:i + t, j:j + t]
+                a = y[i : i + t, j : j + t]
                 mu = float(a.mean())
                 if 16 <= mu <= 240:
-                    tiles.append((float(lr[i:i + t, j:j + t].mean()), i, j))
+                    tiles.append((float(lr[i : i + t, j : j + t].mean()), i, j))
         if len(tiles) >= 3:
             tiles.sort()
-            sel = tiles[:max(3, len(tiles) // 5)]
-            P = [float((np.abs(np.fft.fft2((y[i:i + t, j:j + t] - y[i:i + t, j:j + t].mean()) * win)) ** 2)[band].mean())
-                 for _, i, j in sel]
+            sel = tiles[: max(3, len(tiles) // 5)]
+            P = [
+                float(
+                    (np.abs(np.fft.fft2((y[i : i + t, j : j + t] - y[i : i + t, j : j + t].mean()) * win)) ** 2)[
+                        band
+                    ].mean()
+                )
+                for _, i, j in sel
+            ]
             out['n_pband'] = float(np.median(P))
     return out
 
@@ -90,7 +99,7 @@ def tile_values_nc(y, box, ns, mode):
     a = np.maximum(jxx[B] - ns['n_gx2'], 0)
     b = np.maximum(jyy[B] - ns['n_gy2'], 0)
     c = jxy[B]
-    keep = np.sqrt((a - b) ** 2 + 4 * c ** 2) / (a + b + 1e-6) >= fa.COH
+    keep = np.sqrt((a - b) ** 2 + 4 * c**2) / (a + b + 1e-6) >= fa.COH
     m = np.hypot(gx[B], gy[B])
     if mode in ('nm', 'nmr'):
         m = np.sqrt(np.maximum(m * m - ns['n_gx2'] - ns['n_gy2'], 0))
@@ -120,10 +129,11 @@ def _outline_points_bias(y, box, sn, bias):
     if not np.isfinite(sn):
         return None
     H, W = y.shape
-    rows, cols = np.arange(H)[y0:y1], np.arange(W)[x0:x1]        # the box as slicing y clips it
+    rows, cols = np.arange(H)[y0:y1], np.arange(W)[x0:x1]  # the box as slicing y clips it
     if rows.size == 0 or cols.size == 0:
         return None
-    fx, fy = fa._grads(fa._gblur(y, fa.OB_SF)); cx, cy = fa._grads(fa._gblur(y, fa.OB_SC))
+    fx, fy = fa._grads(fa._gblur(y, fa.OB_SF))
+    cx, cy = fa._grads(fa._gblur(y, fa.OB_SC))
     jxx, jyy, jxy = fa._gblur(cx * cx, 3), fa._gblur(cy * cy, 3), fa._gblur(cx * cy, 3)
     # The rest is element-wise, so each value is computed only where it is used: the coarse
     # gradient over the box + 1 px (NMS neighbours, edge-replicated at y's border), the angle over
@@ -131,18 +141,22 @@ def _outline_points_bias(y, box, sn, bias):
     r0, r1, c0, c1 = int(rows[0]), int(rows[-1]) + 1, int(cols[0]), int(cols[-1]) + 1
     e0, e1, f0, f1 = max(r0 - 1, 0), min(r1 + 1, H), max(c0 - 1, 0), min(c1 + 1, W)
     p = np.hypot(cx[e0:e1, f0:f1], cy[e0:e1, f0:f1])
-    if (e0, e1, f0, f1) != (r0 - 1, r1 + 1, c0 - 1, c1 + 1):      # the box touches y's border
+    if (e0, e1, f0, f1) != (r0 - 1, r1 + 1, c0 - 1, c1 + 1):  # the box touches y's border
         p = np.pad(p, ((1 - r0 + e0, 1 - e1 + r1), (1 - c0 + f0, 1 - f1 + c1)), mode='edge')
     bh, bw = r1 - r0, c1 - c0
-    gc = p[1:1 + bh, 1:1 + bw]
+    gc = p[1 : 1 + bh, 1 : 1 + bw]
     ang = (np.round(np.arctan2(cy[r0:r1, c0:c1], cx[r0:r1, c0:c1]) / (np.pi / 4)) % 4).astype(int)
     nms = np.zeros_like(gc, bool)
     for a, (dy, dx) in enumerate(((0, 1), (1, 1), (1, 0), (1, -1))):
-        nms |= (ang == a) & (gc >= p[1 + dy:1 + dy + bh, 1 + dx:1 + dx + bw]) & (gc >= p[1 - dy:1 - dy + bh, 1 - dx:1 - dx + bw])
-    iy, ix = np.nonzero(nms)                   # row-major, as np.nonzero over the whole array
+        nms |= (
+            (ang == a)
+            & (gc >= p[1 + dy : 1 + dy + bh, 1 + dx : 1 + dx + bw])
+            & (gc >= p[1 - dy : 1 - dy + bh, 1 - dx : 1 - dx + bw])
+        )
+    iy, ix = np.nonzero(nms)  # row-major, as np.nonzero over the whole array
     ey, ex = iy + r0, ix + c0
     a, b, c = jxx[ey, ex], jyy[ey, ex], jxy[ey, ex]
-    keep = np.sqrt((a - b) ** 2 + 4 * c ** 2) / (a + b + 1e-9) >= 0.5
+    keep = np.sqrt((a - b) ** 2 + 4 * c**2) / (a + b + 1e-9) >= 0.5
     iy, ix, ey, ex = iy[keep], ix[keep], ey[keep], ex[keep]
     if ey.size < fa.OB_MIN_N:
         return None
@@ -150,14 +164,16 @@ def _outline_points_bias(y, box, sn, bias):
     nx, ny = cx[ey, ex] / (w + 1e-9), cy[ey, ex] / (w + 1e-9)
     gfm = np.hypot(fx[ey, ex], fy[ey, ex])
     for t in (-3, -2, -1, 1, 2, 3):
-        py, px = np.clip(np.round(ey + t * ny).astype(int), 0, H - 1), np.clip(np.round(ex + t * nx).astype(int), 0, W - 1)
+        py, px = (
+            np.clip(np.round(ey + t * ny).astype(int), 0, H - 1),
+            np.clip(np.round(ex + t * nx).astype(int), 0, W - 1),
+        )
         gfm = np.maximum(gfm, np.hypot(fx[py, px], fy[py, px]))
-    gfc = np.sqrt(np.maximum(gfm ** 2 - bias, 0))
+    gfc = np.sqrt(np.maximum(gfm**2 - bias, 0))
     r = np.clip(gfc / (w + 1e-9), 1.0005, None)
-    sb = np.sqrt(np.clip((fa.OB_SC ** 2 - r ** 2 * fa.OB_SF ** 2) / (r ** 2 - 1), 0.25, 100))
-    k = (w * np.sqrt(2 * np.pi * (sb ** 2 + fa.OB_SC ** 2)) >= max(fa.OB_AMIN, 8 * sn)) & (r <= fa.OB_RSTEP)
+    sb = np.sqrt(np.clip((fa.OB_SC**2 - r**2 * fa.OB_SF**2) / (r**2 - 1), 0.25, 100))
+    k = (w * np.sqrt(2 * np.pi * (sb**2 + fa.OB_SC**2)) >= max(fa.OB_AMIN, 8 * sn)) & (r <= fa.OB_RSTEP)
     return dict(ey=ey, ex=ex, nx=nx, ny=ny, sb=sb, w=w, k=k)
-
 
 
 def outline_nlf(y, box, sn, nf2):
@@ -174,7 +190,8 @@ def features(y, box, iso):
     x0, y0, x1, y1 = (int(round(v)) for v in box)
     x0, y0, x1, y1 = max(2, x0), max(2, y0), min(y.shape[1] - 2, x1), min(y.shape[0] - 2, y1)
     o = fastbox.measure(y, (x0, y0, x1, y1), iso)
-    o.pop('fa_p', None); o.pop('fa_band', None)
+    o.pop('fa_p', None)
+    o.pop('fa_band', None)
     keys = ('t75_nc', 't75_nm', 't75_nmr', 'hf_sub', 'hf_meas', 'ob_nlf', 'obn_nlf')
     o.update({k: NAN for k in keys})
     o.update(noise_stats(y))
@@ -183,11 +200,11 @@ def features(y, box, iso):
     for mode in ('nc', 'nm', 'nmr'):
         o['t75_' + mode], o['tiles_' + mode] = tile_values_nc(y, (x0, y0, x1, y1), o, mode)
     if np.isfinite(o['fa_hf']):
-        P = np.exp(o['fa_hf'])                     # box band power / white-noise power
+        P = np.exp(o['fa_hf'])  # box band power / white-noise power
         o['hf_sub'] = float(np.log(max(P - 1, 0.05)))
         if np.isfinite(o['n_pband']) and np.isfinite(o['fa_sn']):
             Pn_white = o['fa_sn'] ** 2 * (np.hanning(128) ** 2).sum() ** 2
-            Pm = o['n_pband'] / Pn_white           # measured grain power, same unit
+            Pm = o['n_pband'] / Pn_white  # measured grain power, same unit
             o['hf_meas'] = float(np.log(max(P - Pm, 0.05 * Pm) / Pm))
     o['ob_nlf'], o['obn_nlf'] = outline_nlf(y, (x0, y0, x1, y1), o['fa_sn'], o['n_f2'])
     return o
@@ -198,6 +215,7 @@ def job(a):
     try:
         if kind == 'manifest':
             from core import af_bird
+
             _, jpg = af_bird.read_cr3(row['path'])
             W, H, _ = tjdec.header(jpg)
             b = [float(v) for v in row['af_box'].split(',')]
@@ -216,8 +234,11 @@ def job(a):
         o = features(y, box, iso)
         return {**key, 'rc': 0, **o}
     except Exception as e:
-        return {**(dict(path=row.get('path')) if kind == 'manifest' else dict(idx=row['idx'], rung=row['rung'])),
-                'rc': -1, 'err': f'{type(e).__name__}: {e}'}
+        return {
+            **(dict(path=row.get('path')) if kind == 'manifest' else dict(idx=row['idx'], rung=row['rung'])),
+            'rc': -1,
+            'err': f'{type(e).__name__}: {e}',
+        }
 
 
 def main():
@@ -230,7 +251,7 @@ def main():
     a = ap.parse_args()
     rows = list(csv.DictReader(open(a.csv)))
     if a.n:
-        rows = rows[:a.n]
+        rows = rows[: a.n]
     with ProcessPoolExecutor(a.j) as ex:
         res = list(ex.map(job, [(a.kind, r) for r in rows], chunksize=4))
     keys = []

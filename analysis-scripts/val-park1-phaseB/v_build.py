@@ -7,6 +7,7 @@ Declared rules (§4.1 + §4 + FIELD-TEST-1 §1-2):
   outcome    = sharp / (sharp + soft) over stage-2 'frame' images with t0 <= frame <= t0+14 (main-rater t0)
   >= 5 judged; calibration bursts -> mean of the four raters' shares
 """
+
 import numpy as np, pandas as pd
 from vcommon import *
 
@@ -18,12 +19,21 @@ for r_ in range(1, 20):
 def frame_level():
     f, bur, cand = inventory()
     f = f[f.Bm.isin(cand.Bm)]
-    f['dof'] = 2 * f.fnum * COC * (f.fd_mm) ** 2 / f.fl ** 2
+    f['dof'] = 2 * f.fnum * COC * (f.fd_mm) ** 2 / f.fl**2
     return f
 
 
-def build(takeoffs=('yes',), first2='session', first2_pool=('yes',), min_j=5, cal='mean_n',
-          drop_second=False, frame_mask=None, sets=(A, B), return_all=False):
+def build(
+    takeoffs=('yes',),
+    first2='session',
+    first2_pool=('yes',),
+    min_j=5,
+    cal='mean_n',
+    drop_second=False,
+    frame_mask=None,
+    sets=(A, B),
+    return_all=False,
+):
     b, fr = stage1()
     r, asg, man, k2 = stage2()
     b = b.sort_values('B').reset_index(drop=True)
@@ -59,13 +69,18 @@ def build(takeoffs=('yes',), first2='session', first2_pool=('yes',), min_j=5, ca
     for i, g in pr.groupby('id'):
         if g.cal.iloc[0] == 1:
             if cal == 'mean_n':
-                nj = g.nj.mean(); share = g.sh.mean()          # mean over raters with >=1 judged
+                nj = g.nj.mean()
+                share = g.sh.mean()  # mean over raters with >=1 judged
             elif cal == 'each':
-                q = g[g.nj >= min_j]; nj = q.nj.mean() if len(q) else 0; share = q.sh.mean() if len(q) else np.nan
+                q = g[g.nj >= min_j]
+                nj = q.nj.mean() if len(q) else 0
+                share = q.sh.mean() if len(q) else np.nan
             elif cal == 'max':
-                nj = g.nj.max(); share = g.sh.mean()
+                nj = g.nj.max()
+                share = g.sh.mean()
             elif cal == 'pooled':
-                nj = g.nj.mean(); share = g.ns.sum() / g.nj.sum() if g.nj.sum() else np.nan
+                nj = g.nj.mean()
+                share = g.ns.sum() / g.nj.sum() if g.nj.sum() else np.nan
             rows.append(dict(id=i, share=share, nj=nj, nraters=len(g), s2rater='cal', ns=g.ns.mean()))
         else:
             g = g.iloc[0]
@@ -73,7 +88,7 @@ def build(takeoffs=('yes',), first2='session', first2_pool=('yes',), min_j=5, ca
     o = pd.DataFrame(rows)
     s = s.merge(o, on='id', how='left')
     s['nj'] = s.nj.fillna(0)
-    s['arm'] = (s.set == B)
+    s['arm'] = s.set == B
     s['in_primary'] = (s.nj >= min_j) & s.share.notna()
     if return_all:
         return s, x, pr
@@ -91,5 +106,10 @@ def box_table(takeoffs=('yes',), first2='session', min_calls=5, sets=(A, B)):
     g = y.groupby('id').agg(calls=('on', 'size'), on=('on', 'sum'))
     s['calls'] = s.id.map(g.calls).fillna(0).astype(int)
     s['box_share'] = s.id.map(g.on) / s.calls.where(s.calls > 0)
-    s['unclear_calls'] = s.id.map(fr.merge(s[['id', 't0i']], on='id').query('frame>=t0i and frame<=t0i+14 and box_on_bird=="unclear"').groupby('id').size()).fillna(0)
+    s['unclear_calls'] = s.id.map(
+        fr.merge(s[['id', 't0i']], on='id')
+        .query('frame>=t0i and frame<=t0i+14 and box_on_bird=="unclear"')
+        .groupby('id')
+        .size()
+    ).fillna(0)
     return s[s.calls >= min_calls].copy(), s

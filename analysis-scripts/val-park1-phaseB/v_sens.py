@@ -1,5 +1,6 @@
 """Pre-declared sensitivities (§4.1 items 2, 4, 5) plus distance/extender/selection probes, validator's own code.
 Also: test-inversion (shift-model) permutation CIs at takeoff and run level."""
+
 import numpy as np, pandas as pd
 from vcommon import *
 from v_build import *
@@ -9,14 +10,16 @@ r, asg, man, k2 = stage2()
 
 
 def strat(y, g, s, wtype='n'):
-    y, g, s = map(np.asarray, (y, g, s)); g = g.astype(bool)
+    y, g, s = map(np.asarray, (y, g, s))
+    g = g.astype(bool)
     num = den = 0.0
     for h in np.unique(s):
         m = s == h
         if g[m].any() and (~g[m]).any():
             n1, n0 = (g & m).sum(), (~g & m).sum()
             w = m.sum() if wtype == 'n' else n1 * n0 / (n1 + n0)
-            num += w * (y[m & g].mean() - y[m & ~g].mean()); den += w
+            num += w * (y[m & g].mean() - y[m & ~g].mean())
+            den += w
     return num / den if den else np.nan, den
 
 
@@ -49,7 +52,9 @@ def line(name, q, strata=None, wtype='n', col='share'):
         s = q[strata].values if isinstance(strata, str) else strata
         d0, p0, _ = perm_mc(y, g, n=50000, seed=504, strata=s)
         d1, p1, used = strat_perm(y, g, s, wtype)
-        print(f'{name:52s} n {int((~g).sum()):2d}/{int(g.sum()):2d} plain {d0:+.3f} p {p0:.3f}; weighted({wtype}) {d1:+.3f} p {p1:.3f} (bursts in mixed strata {used:.0f})')
+        print(
+            f'{name:52s} n {int((~g).sum()):2d}/{int(g.sum()):2d} plain {d0:+.3f} p {p0:.3f}; weighted({wtype}) {d1:+.3f} p {p1:.3f} (bursts in mixed strata {used:.0f})'
+        )
 
 
 print('=== pre-declared ===')
@@ -98,23 +103,37 @@ line('calibration share = pooled frames (>=3)', build(min_j=3, cal='pooled'))
 
 # regression: share ~ arm + log(dist) + ext + clutter, Freedman-Lane
 q = p.copy()
-X0 = np.column_stack([np.ones(len(q)), np.log(q.fd_m), (q.ext == '1.4x').astype(float),
-                      (q.clutter == 'some').astype(float), (q.clutter == 'dense').astype(float)])
+X0 = np.column_stack(
+    [
+        np.ones(len(q)),
+        np.log(q.fd_m),
+        (q.ext == '1.4x').astype(float),
+        (q.clutter == 'some').astype(float),
+        (q.clutter == 'dense').astype(float),
+    ]
+)
 X = np.column_stack([X0, q.arm.astype(float)])
 yv = q.share.values
 beta = np.linalg.lstsq(X, yv, rcond=None)[0]
 b0 = np.linalg.lstsq(X0, yv, rcond=None)[0]
-fit0 = X0 @ b0; res0 = yv - fit0
-rng = np.random.default_rng(505); cnt = 0; N = 20000
+fit0 = X0 @ b0
+res0 = yv - fit0
+rng = np.random.default_rng(505)
+cnt = 0
+N = 20000
 for _ in range(N):
     ys = fit0 + rng.permutation(res0)
     bb = np.linalg.lstsq(X, ys, rcond=None)[0]
     cnt += abs(bb[-1]) >= abs(beta[-1])
-print(f'regression share ~ log dist + ext + clutter + arm: arm {beta[-1]:+.3f}, Freedman-Lane p {(cnt + 1) / (N + 1):.3f}; '
-      f'log-dist coef {beta[1]:+.3f}')
-X0b = X0[:, :2]; Xb = np.column_stack([X0b, q.arm.astype(float)])
+print(
+    f'regression share ~ log dist + ext + clutter + arm: arm {beta[-1]:+.3f}, Freedman-Lane p {(cnt + 1) / (N + 1):.3f}; '
+    f'log-dist coef {beta[1]:+.3f}'
+)
+X0b = X0[:, :2]
+Xb = np.column_stack([X0b, q.arm.astype(float)])
 beta2 = np.linalg.lstsq(Xb, yv, rcond=None)[0]
 print(f'regression share ~ log dist + arm: arm {beta2[-1]:+.3f}')
+
 
 # test-inversion CIs (shift model)
 def inv_ci(y, g, exact=True, grid=np.arange(-0.70, 0.701, 0.005)):
@@ -131,10 +150,15 @@ def inv_ci(y, g, exact=True, grid=np.arange(-0.70, 0.701, 0.005)):
 
 
 y, g = p.share.values, p.arm.values.astype(bool)
-print('takeoff-level exact-permutation test-inversion 95% CI:', ['%+.3f' % v for v in inv_ci(y, g, grid=np.arange(-0.5, 0.501, 0.01))])
+print(
+    'takeoff-level exact-permutation test-inversion 95% CI:',
+    ['%+.3f' % v for v in inv_ci(y, g, grid=np.arange(-0.5, 0.501, 0.01))],
+)
 rl = p.groupby('run').agg(y=('share', 'mean'), arm=('arm', 'first')).reset_index()
-print('run-level exact-permutation test-inversion 95% CI (3 vs 7 runs):',
-      ['%+.3f' % v for v in inv_ci(rl.y.values, rl.arm.values.astype(bool), exact=False)])
+print(
+    'run-level exact-permutation test-inversion 95% CI (3 vs 7 runs):',
+    ['%+.3f' % v for v in inv_ci(rl.y.values, rl.arm.values.astype(bool), exact=False)],
+)
 # t-based run-level CI
 sdr = pooled_sd(rl.y, rl.arm)
 d_r = mdiff(rl.y, rl.arm)

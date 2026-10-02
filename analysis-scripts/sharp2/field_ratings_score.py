@@ -16,7 +16,9 @@ usage: python3 analysis-scripts/sharp2/field_ratings_score.py --out SCORES.csv [
                                                                [--set main|all] [-j N] [--limit N]
 then:  python3 analysis-scripts/sharp2/field_ratings_eval.py --scores SCORES.csv --cols old.box_es60,sharp2.w --flip sharp2.w
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, os, re, sys
@@ -26,10 +28,11 @@ import pandas as pd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = PATHS.REPO
-sys.path.insert(0, HERE); sys.path.insert(0, REPO)
-sys.path.insert(0, f'{PATHS.REPO}/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
-from core import af_bird                          # noqa: E402
-from field import sharp, tjdec          # noqa: E402
+sys.path.insert(0, HERE)
+sys.path.insert(0, REPO)
+sys.path.insert(0, f'{PATHS.REPO}/analysis-scripts/fieldlib')  # research modules (sharp2, validate_screen)
+from core import af_bird  # noqa: E402
+from field import sharp, tjdec  # noqa: E402
 
 FR = f'{PATHS.RAWS}/park1-work/sharp_audit/frames_rated.csv'
 RAW = f'{PATHS.RAWS}/park1'
@@ -42,11 +45,13 @@ def cand_list(rx, grid):
         g.append(('old', lambda y, b: sharp.measures(y, b), {}))
     try:
         import evalset
+
         g += [c for c in evalset.grid(grid) if re.search(rx, c[0]) and c[0] != 'old']
-    except Exception as e:          # the candidate module is another analyst's work in progress
+    except Exception as e:  # the candidate module is another analyst's work in progress
         print('evalset.grid unavailable:', repr(e), file=sys.stderr)
     if os.path.exists(os.path.join(REPO, 'field', 'sharp2.py')) and re.search(rx, 'sharp2'):
         import sharp2 as S2
+
         g.append(('sharp2', S2.focus, {}))
     return g
 
@@ -72,7 +77,11 @@ def work(a):
             row[f'{name}.error'] = repr(e)[:80]
             continue
         for k, v in o.items():
-            if not k.startswith('_') and isinstance(v, (int, float, np.floating, np.integer)) and not isinstance(v, bool):
+            if (
+                not k.startswith('_')
+                and isinstance(v, (int, float, np.floating, np.integer))
+                and not isinstance(v, bool)
+            ):
                 row[f'{name}.{k}'] = float(v)
     return row
 
@@ -102,8 +111,11 @@ def main():
         m = out.merge(F[['dir', 'file', 'box_es60']].astype({'dir': str}), on=['dir', 'file'])
         ok = np.isfinite(m.box_es60) & np.isfinite(m['old.box_es60'])
         dev = np.abs(m['old.box_es60'][ok] - m.box_es60[ok])
-        print(f'sanity: old.box_es60 vs frames.csv box_es60: n {int(ok.sum())}, max |diff| {dev.max():.2e}, '
-              f'finite mismatch {int((np.isfinite(m.box_es60) != np.isfinite(m["old.box_es60"])).sum())}', file=sys.stderr)
+        print(
+            f'sanity: old.box_es60 vs frames.csv box_es60: n {int(ok.sum())}, max |diff| {dev.max():.2e}, '
+            f'finite mismatch {int((np.isfinite(m.box_es60) != np.isfinite(m["old.box_es60"])).sum())}',
+            file=sys.stderr,
+        )
     print(f'{len(out)} frames -> {a.out}', file=sys.stderr)
 
 

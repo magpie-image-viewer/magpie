@@ -48,6 +48,7 @@ Reproduce F24 (numbers in notes/AF-FINDINGS.md):
         cr3/batch11/bird_edgefix_frames.csv --metric lens
         --lens LENS14.csv LENS13.csv LENS11.csv
 """
+
 import argparse
 import sys
 from pathlib import Path
@@ -80,10 +81,12 @@ def events(df, prom=40, win=300, accept_edge=False):
             continue
         t = g.t_ms.values.astype(float)
         zh = g.z_head_mm.values.astype(float)
-        zf = np.where(np.isin(g.focus_state.values, strip_states(accept_edge)), g.z_focus_mm.values, np.nan).astype(float)
-        on = ((g.af_overlap.values >= 0.25) & (g.af_frozen.values != 1) & (g.af_mode.values == 'single'))
+        zf = np.where(np.isin(g.focus_state.values, strip_states(accept_edge)), g.z_focus_mm.values, np.nan).astype(
+            float
+        )
+        on = (g.af_overlap.values >= 0.25) & (g.af_frozen.values != 1) & (g.af_mode.values == 'single')
         for i in range(2, len(g) - 2):
-            for sgn in (+1, -1):   # +1: near-side turn (local min z), -1: far-side (local max)
+            for sgn in (+1, -1):  # +1: near-side turn (local min z), -1: far-side (local max)
                 s = sgn * zh
                 lo = (t >= t[i] - win) & (t < t[i])
                 hi = (t > t[i]) & (t <= t[i] + win)
@@ -98,8 +101,19 @@ def events(df, prom=40, win=300, accept_edge=False):
                     continue
                 pre = (t >= t[i] - 150) & (t < t[i])
                 vpre = abs(np.polyfit(t[pre] / 1000, zh[pre], 1)[0]) if pre.sum() >= 3 else np.nan
-                out.append(dict(batch=g.batch.iloc[0], takeoff=tk, file0=g.file.iloc[0], scen=g.scen.iloc[0],
-                                arm=g.arm.iloc[0], t_turn=t[i], kind='near' if sgn > 0 else 'far', vpre=vpre, zh=zh[i]))
+                out.append(
+                    dict(
+                        batch=g.batch.iloc[0],
+                        takeoff=tk,
+                        file0=g.file.iloc[0],
+                        scen=g.scen.iloc[0],
+                        arm=g.arm.iloc[0],
+                        t_turn=t[i],
+                        kind='near' if sgn > 0 else 'far',
+                        vpre=vpre,
+                        zh=zh[i],
+                    )
+                )
     return pd.DataFrame(out)
 
 
@@ -126,8 +140,19 @@ def strip_metric(df, E, accept_edge):
         def m(a, lo, hi):
             k = on & (dt >= lo) & (dt < hi)
             return np.nanmean(a[k]) if k.any() else np.nan
-        out.append(dict(takeoff=e.takeoff, arm=e.arm, scen=e.scen, fb_pre=m(fb, -100, 0), fb_0_300=m(fb, 0, 300),
-                        fh_100_400=m(fh, 100, 400), vpre=e.vpre, zh=e.zh))
+
+        out.append(
+            dict(
+                takeoff=e.takeoff,
+                arm=e.arm,
+                scen=e.scen,
+                fb_pre=m(fb, -100, 0),
+                fb_0_300=m(fb, 0, 300),
+                fh_100_400=m(fh, 100, 400),
+                vpre=e.vpre,
+                zh=e.zh,
+            )
+        )
     return pd.DataFrame(out)
 
 
@@ -168,7 +193,9 @@ def lens_metric(df, E):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0], formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__.split('\n\n')[0], formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument('csv', nargs='+')
     ap.add_argument('--metric', choices=('strip', 'lens'), default='strip')
     ap.add_argument('--lens', nargs='*', default=[])
@@ -187,10 +214,21 @@ def main(argv=None):
         if a.metric == 'strip':
             E = events(df, a.prom, a.win, a.accept_edge)
             M = strip_metric(df, E, a.accept_edge)
-            T = M.groupby('takeoff').agg(arm=('arm', 'first'), **{c: (c, 'mean') for c in ['fb_pre', 'fb_0_300', 'fh_100_400', 'vpre', 'zh']})
+            T = M.groupby('takeoff').agg(
+                arm=('arm', 'first'), **{c: (c, 'mean') for c in ['fb_pre', 'fb_0_300', 'fh_100_400', 'vpre', 'zh']}
+            )
             arms = sorted(T.arm.unique())
-            print(b, 'near turns', len(M), 'takeoffs', T.groupby('arm').size().to_dict(), 'vpre',
-                  T.groupby('arm').vpre.median().round(0).to_dict(), 'zh', T.groupby('arm').zh.median().round(0).to_dict())
+            print(
+                b,
+                'near turns',
+                len(M),
+                'takeoffs',
+                T.groupby('arm').size().to_dict(),
+                'vpre',
+                T.groupby('arm').vpre.median().round(0).to_dict(),
+                'zh',
+                T.groupby('arm').zh.median().round(0).to_dict(),
+            )
             for c in ['fb_pre', 'fb_0_300', 'fh_100_400']:
                 s = ' '.join(f'arm{x:+d} {T[T.arm == x][c].mean():6.1f}' for x in arms)
                 if len(arms) >= 2:

@@ -1,20 +1,22 @@
 """Summary statistics of the per-edge-point widths returned by analysis-scripts/fieldlib/sharp2.focus(return_points=True).
 
-  med       median width (= focus()['w'])
-  p10, p25  10th / 25th percentile width
-  strongQ   median width of the strongest Q share of edge points by visible amplitude (es analogue)
-  atL       width reached by the sharpest L box sides of edge length: sort widths ascending and take
-            the width at edge length L x side (points scaled by per_fit); NaN if the box has less
-            edge than that. Absolute in edge length, so background clutter elsewhere in the box does
-            not move it.
+med       median width (= focus()['w'])
+p10, p25  10th / 25th percentile width
+strongQ   median width of the strongest Q share of edge points by visible amplitude (es analogue)
+atL       width reached by the sharpest L box sides of edge length: sort widths ascending and take
+          the width at edge length L x side (points scaled by per_fit); NaN if the box has less
+          edge than that. Absolute in edge length, so background clutter elsewhere in the box does
+          not move it.
 """
+
 import numpy as np
 
 MIN_PTS = 15
 
 
 def summarise(w, a, per_fit, side):
-    w = np.asarray(w, np.float64); a = np.asarray(a, np.float64)
+    w = np.asarray(w, np.float64)
+    a = np.asarray(a, np.float64)
     out = {}
     n = w.size
     ok = n >= MIN_PTS

@@ -21,6 +21,7 @@ eval.md (pooled tables, spider, cats), printed too.
 usage: evalstacks.py --table merged_v2.csv --feats feats_full.csv --frames frames_in.csv --frames-b frames_in_b.csv
                      --head feats_head.csv --curves curves.csv --out DIR [--stk]
 """
+
 import argparse
 import os
 
@@ -31,7 +32,16 @@ import flatlib as L
 
 F = L.F
 N_BOOT = 2000
-GROUPS = ('all 18 (cats a)', 'all 18 (cats b)', 'non-cats 12', 'cats a', 'cats b', 'olympus', 'canon_new', 'canon_0929 2-8')
+GROUPS = (
+    'all 18 (cats a)',
+    'all 18 (cats b)',
+    'non-cats 12',
+    'cats a',
+    'cats b',
+    'olympus',
+    'canon_new',
+    'canon_0929 2-8',
+)
 
 
 def fit_stk(spec, dr, y, extra):
@@ -68,8 +78,16 @@ def spearman(a, b):
 
 def stack_row(g, s, scorer, cond):
     """metric dict of one stack g (sorted by idx) for one score vector s"""
-    out = dict(cond=cond, set=g['set'].iloc[0], stack=int(g['stack'].iloc[0]), scorer=scorer, n=len(g), iso=g['iso'].iloc[0],
-               excluded=bool(g['excluded'].iloc[0]), cov=float(np.isfinite(s).mean()))
+    out = dict(
+        cond=cond,
+        set=g['set'].iloc[0],
+        stack=int(g['stack'].iloc[0]),
+        scorer=scorer,
+        n=len(g),
+        iso=g['iso'].iloc[0],
+        excluded=bool(g['excluded'].iloc[0]),
+        cov=float(np.isfinite(s).mean()),
+    )
     sl = fill_low(s)
     out['pick'] = int(np.argmax(sl)) if np.isfinite(s).any() else -1
     for lab in ('cp', 'ce'):
@@ -80,7 +98,9 @@ def stack_row(g, s, scorer, cond):
         out['err_' + nm] = abs(out['pick'] - out['peak_' + nm]) if out['pick'] >= 0 else np.nan
         for pol in ('low', 'drop'):
             ss, yy = (sl, y) if pol == 'low' else (s[np.isfinite(s)], y[np.isfinite(s)])
-            out['auc_%s_%s' % (nm, pol)] = F.auc(ss, yy.astype(int)) if len(ss) and yy.any() and not yy.all() else np.nan
+            out['auc_%s_%s' % (nm, pol)] = (
+                F.auc(ss, yy.astype(int)) if len(ss) and yy.any() and not yy.all() else np.nan
+            )
         out['rho_' + nm] = spearman(sl, c)
     return out
 
@@ -107,10 +127,16 @@ def fmt(t, sign=False):
 def group_masks(T):
     ok = ~T['excluded']
     a, b, nc = T['cond'] == 'a', T['cond'] == 'b', T['set'] != 'cats'
-    return {'all 18 (cats a)': ok & (nc | (a & (T['set'] == 'cats'))), 'all 18 (cats b)': ok & (nc & a | (b & (T['set'] == 'cats'))),
-            'non-cats 12': ok & nc & a, 'cats a': ok & a & (T['set'] == 'cats'), 'cats b': ok & b,
-            'olympus': ok & a & (T['set'] == 'olympus'), 'canon_new': ok & a & (T['set'] == 'canon_new'),
-            'canon_0929 2-8': ok & a & (T['set'] == 'canon_0929')}
+    return {
+        'all 18 (cats a)': ok & (nc | (a & (T['set'] == 'cats'))),
+        'all 18 (cats b)': ok & (nc & a | (b & (T['set'] == 'cats'))),
+        'non-cats 12': ok & nc & a,
+        'cats a': ok & a & (T['set'] == 'cats'),
+        'cats b': ok & b,
+        'olympus': ok & a & (T['set'] == 'olympus'),
+        'canon_new': ok & a & (T['set'] == 'canon_new'),
+        'canon_0929 2-8': ok & a & (T['set'] == 'canon_0929'),
+    }
 
 
 def pooled(T, col, base, scorers, lines):
@@ -169,8 +195,10 @@ def main():
         D = stk[cond]
         for (s, k), g in D.groupby(['set', 'stack'], sort=False):
             g = g.sort_values('idx').reset_index(drop=True)
-            sc = {'M3pub': g['mg_p'].to_numpy(float),
-                  'J5pub': np.where(np.isfinite(g['fa_p']), L.sig(L.published(g, np.zeros(len(g), bool))), np.nan)}
+            sc = {
+                'M3pub': g['mg_p'].to_numpy(float),
+                'J5pub': np.where(np.isfinite(g['fa_p']), L.sig(L.published(g, np.zeros(len(g), bool))), np.nan),
+            }
             for n in ['M3r'] + list(L.CANDS):
                 sc[n] = p_of(pairs[n], g)
             if a.stk:
@@ -179,15 +207,31 @@ def main():
                     sc[n + '+stk(loso)'] = p_of(loso.get((n, (s, k)), pairs[n + '+stk(in)']), g)
             for n in names:
                 rows.append(stack_row(g, sc[n], n, cond))
-            fp.append(pd.DataFrame(dict(cond=cond, set=s, stack=k, idx=g['idx'], file=g['file'], cp=g['cp'], ce=g['ce'],
-                                        **{n: sc[n] for n in names})))
+            fp.append(
+                pd.DataFrame(
+                    dict(
+                        cond=cond,
+                        set=s,
+                        stack=k,
+                        idx=g['idx'],
+                        file=g['file'],
+                        cp=g['cp'],
+                        ce=g['ce'],
+                        **{n: sc[n] for n in names},
+                    )
+                )
+            )
     T = pd.DataFrame(rows)
     T.to_csv(os.path.join(a.out, 'stacks_long.csv'), index=False)
     pd.concat(fp).to_csv(os.path.join(a.out, 'frames_p.csv'), index=False)
     lines = ['# Candidates on the focus stacks (AGENT LABELS of the RAW band-pass curves; not human ratings)', '']
     for lab in ('area', 'mean'):
         for pol in ('low', 'drop'):
-            lines += ['', '## mean within-stack AUC, label = %s curve c >= %.1f, missing score: %s' % (lab, L.THR, pol), '']
+            lines += [
+                '',
+                '## mean within-stack AUC, label = %s curve c >= %.1f, missing score: %s' % (lab, L.THR, pol),
+                '',
+            ]
             pooled(T, 'auc_%s_%s' % (lab, pol), 'M3pub', names, lines)
     for lab in ('area', 'mean'):
         lines += ['', '## mean peak-frame error (frames) vs the %s curve' % lab, '']

@@ -109,7 +109,8 @@ KERN_API int fk_gblur_f64(const double *src, int H, int W, const double *k, int 
     double *t = (double *)malloc(sizeof(double) * (size_t)H * W);
     double *p = (double *)malloc(sizeof(double) * (size_t)(W + 2 * r));
     if (!t || !p) {
-        free(t); free(p);
+        free(t);
+        free(p);
         return -2;
     }
     for (int y = 0; y < H; y++) {
@@ -122,7 +123,8 @@ KERN_API int fk_gblur_f64(const double *src, int H, int W, const double *k, int 
         hpass(p, W, k, r, t + (size_t)y * W);
     }
     int rc = vpass(t, H, W, k, r, dst);
-    free(t); free(p);
+    free(t);
+    free(p);
     return rc;
 }
 
@@ -134,7 +136,8 @@ KERN_API int fk_gblur_f32(const float *src, int H, int W, const double *k, int r
     double *t = (double *)malloc(sizeof(double) * (size_t)H * W);
     double *p = (double *)malloc(sizeof(double) * (size_t)(W + 2 * r));
     if (!t || !p) {
-        free(t); free(p);
+        free(t);
+        free(p);
         return -2;
     }
     for (int y = 0; y < H; y++) {
@@ -148,7 +151,8 @@ KERN_API int fk_gblur_f32(const float *src, int H, int W, const double *k, int r
         hpass(p, W, k, r, t + (size_t)y * W);
     }
     int rc = vpass(t, H, W, k, r, dst);
-    free(t); free(p);
+    free(t);
+    free(p);
     return rc;
 }
 

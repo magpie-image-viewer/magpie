@@ -7,6 +7,7 @@ standardised continuous covariates; CIs from a two-stage run-cluster bootstrap o
 Every covariate is confounded with scene/run (FIELD-PARK1-ANALYSIS.md §2.3, §7.1); results are associations.
 Tests counted for multiplicity: 6 outcomes x ~9 covariates ~ 54; Bonferroni 0.05/54 ~ 0.001.
 """
+
 import numpy as np, pandas as pd
 from bx_load import OUT
 from bx_stats import boot, mean_of, pooled, fmt, _cl_index, _draw
@@ -28,6 +29,7 @@ def ols_boot(d, y, xs, n=2000, w=None):
         sw = np.sqrt(W[ix])
         beta, *_ = np.linalg.lstsq(X[ix] * sw[:, None], Y[ix] * sw, rcond=None)
         return beta
+
     est = fit(np.arange(len(d)))
     cls = _cl_index(d, 'run')
     B = np.array([fit(_draw(cls, RNG)) for _ in range(n)])
@@ -62,22 +64,51 @@ P['jump_rate'] = P.jumps / P.t_ss
 print('== perched phase: head (eye) share of single-box frames vs estimated bird size / distance / tone / clutter')
 for col, bins in [('bird_px', [0, 800, 1200, 1600, 2000, 3000, 20000]), ('fd_m', [0, 8, 12, 16, 25, 40, 200])]:
     P['bin'] = pd.cut(P[col], bins)
-    g = P[P.n_single > 0].groupby('bin', observed=True).agg(bursts=('p_head', 'size'), runs=('run', 'nunique'),
-                                                            head=('p_head', 'mean'), multi=('p_multi', 'mean'),
-                                                            head_px=('head_px', 'median'), body_px=('body_px', 'median'))
-    print('  by', col); print(g.round(2).to_string())
+    g = (
+        P[P.n_single > 0]
+        .groupby('bin', observed=True)
+        .agg(
+            bursts=('p_head', 'size'),
+            runs=('run', 'nunique'),
+            head=('p_head', 'mean'),
+            multi=('p_multi', 'mean'),
+            head_px=('head_px', 'median'),
+            body_px=('body_px', 'median'),
+        )
+    )
+    print('  by', col)
+    print(g.round(2).to_string())
 for col in ['tone', 'clutter', 'scene', 'ext', 'area', 'bset']:
-    print('  by %-8s' % col, '; '.join('%s head %.2f multi %.3f flips/s %.2f jumps/s %.2f (n=%d, runs %d)' % (
-        k, g.p_head.mean(), g.p_multi.mean(), g.flips.sum() / g.t_ss.sum(), g.jumps.sum() / g.t_ss.sum(), len(g), g.run.nunique())
-        for k, g in P.groupby(col)))
+    print(
+        '  by %-8s' % col,
+        '; '.join(
+            '%s head %.2f multi %.3f flips/s %.2f jumps/s %.2f (n=%d, runs %d)'
+            % (
+                k,
+                g.p_head.mean(),
+                g.p_multi.mean(),
+                g.flips.sum() / g.t_ss.sum(),
+                g.jumps.sum() / g.t_ss.sum(),
+                len(g),
+                g.run.nunique(),
+            )
+            for k, g in P.groupby(col)
+        ),
+    )
 
-print('\n== perched phase, multivariable OLS (coef per 1 SD for lpx, lfd, liso; 0/1 otherwise); run-cluster bootstrap CIs')
+print(
+    '\n== perched phase, multivariable OLS (coef per 1 SD for lpx, lfd, liso; 0/1 otherwise); run-cluster bootstrap CIs'
+)
 xs = ['pre', 'dark', 'bwjay', 'dense', 'some', 'lpx', 'lfd', 'liso', 'ext14', 'spot', 'ts']
 PP = P.copy()
 for c in ['lpx', 'lfd', 'liso']:
     PP[c] = z(PP[c])
-for y, w, dd in [('p_head', None, PP[PP.n_single > 0]), ('p_multi', None, PP), ('flip_rate', 't_ss', PP[PP.t_ss >= 0.2]),
-                 ('jump_rate', 't_ss', PP[PP.t_ss >= 0.2])]:
+for y, w, dd in [
+    ('p_head', None, PP[PP.n_single > 0]),
+    ('p_multi', None, PP),
+    ('flip_rate', 't_ss', PP[PP.t_ss >= 0.2]),
+    ('jump_rate', 't_ss', PP[PP.t_ss >= 0.2]),
+]:
     o, n, r = ols_boot(dd, y, xs, w=w)
     print('  --', y, '(n=%d bursts, %d runs%s)' % (n, r, ', weighted by pair time' if w else ''))
     print(o.round(3).to_string())
@@ -90,7 +121,9 @@ T['dense'] = (T.clutter == 'dense').astype(float)
 T['clear'] = (T.clutter == 'clear').astype(float)
 T['ext14'] = (T.ext == '1.4x').astype(float)
 T['spot'] = (T.area == 'Spot AF').astype(float)
-T['lpx'] = z(np.log(T.bird_px)); T['lfd'] = z(np.log(T.fd_m)); T['liso'] = z(np.log(T.iso))
+T['lpx'] = z(np.log(T.bird_px))
+T['lfd'] = z(np.log(T.fd_m))
+T['liso'] = z(np.log(T.iso))
 T['ts'] = T.TS.astype(float) / 2
 T['ground'] = (T.scene == 'ground').astype(float)
 T['lost'] = (T.fate != 'followed').astype(float)
@@ -106,13 +139,19 @@ for col in ['ttype', 'tone', 'clutter', 'scene', 'ext', 'area', 'set']:
             parts.append('%s %.2f n=%d' % (k, g.share_on.mean(), len(g)))
     print('  by %-8s' % col, '; '.join(parts))
 T['pxbin'] = pd.qcut(T.bird_px, 4)
-print('  by est. bird size quartile:', T.groupby('pxbin', observed=True).share_on.agg(['mean', 'size']).round(2).to_dict('index'))
+print(
+    '  by est. bird size quartile:',
+    T.groupby('pxbin', observed=True).share_on.agg(['mean', 'size']).round(2).to_dict('index'),
+)
 T['fdbin'] = pd.cut(T.fd_m, [0, 8, 12, 20, 200])
 print('  by distance:', T.groupby('fdbin', observed=True).share_on.agg(['mean', 'size']).round(2).to_dict('index'))
 print('  tone x type:', T.groupby(['tone', 'ttype']).share_on.agg(['mean', 'size']).round(2).to_dict('index'))
 print('  clutter x type:', T.groupby(['clutter', 'ttype']).share_on.agg(['mean', 'size']).round(2).to_dict('index'))
 for y in ['share_on', 'lost']:
-    for xs in [['fly', 'dark', 'dense', 'clear', 'lpx', 'lfd'], ['fly', 'dark', 'dense', 'clear', 'lpx', 'lfd', 'ext14', 'spot', 'liso', 'ts']]:
+    for xs in [
+        ['fly', 'dark', 'dense', 'clear', 'lpx', 'lfd'],
+        ['fly', 'dark', 'dense', 'clear', 'lpx', 'lfd', 'ext14', 'spot', 'liso', 'ts'],
+    ]:
         o, n, r = ols_boot(T, y, xs)
         print('\n  -- OLS %s (n=%d takeoffs, %d runs)' % (y, n, r))
         print(o.round(3).to_string())
@@ -130,5 +169,7 @@ for name, m in [('post, box on bird', post), ('pre-t0 (t0-8..t0-1)', pre & (t.re
     per = g.groupby('B').agg(fl=('flip', 'sum'), n=('flip', 'size'))
     per = per.join(b.run)
     e = boot(per.reset_index(), pooled('fl', 'n'), n=2000)
-    print('  %-22s pairs %d, flips %d -> %.2f /s [%.2f, %.2f] (%d takeoffs)' % (name, len(g), int(g.flip.sum()),
-          30 * e[0], 30 * e[1], 30 * e[2], per.shape[0]))
+    print(
+        '  %-22s pairs %d, flips %d -> %.2f /s [%.2f, %.2f] (%d takeoffs)'
+        % (name, len(g), int(g.flip.sum()), 30 * e[0], 30 * e[1], 30 * e[2], per.shape[0])
+    )

@@ -19,6 +19,7 @@ library everything falls back to frame.py's code (fastbox.available False).
 tune_malloc() (glibc mallopt) is kept as an opt-in experiment: at equal machine load it made no
 measurable difference, because glibc's dynamic mmap threshold already adapts.
 """
+
 import ctypes, ctypes.util, os, sys
 import numpy as np
 from PIL import Image
@@ -80,14 +81,32 @@ def analyse(path, tile_dir=None, box_measure=None, classify=None):
     W, H, _ = tjdec.header(jpg)
     boxes = meta.af_boxes(e, W, H)
     fd, fd_src = meta.focus_mm(e)
-    row = dict(file=name, dir=os.path.basename(os.path.dirname(os.path.abspath(path))), path=os.path.abspath(path),
-               time=e.get('SubSecDateTimeOriginal'), img_w=W, img_h=H, n_af=int(e.get('ValidAFPoints') or 0),
-               fd_mm=fd, fd_src=fd_src, fd_lo=e.get('FocusDistanceLower'), fd_hi=e.get('FocusDistanceUpper'),
-               fl=e.get('FocalLength'), fnum=e.get('FNumber'), sensor_diag=e.get('FocalPlaneDiagonal') or optics.sensor_diag_of(head, jpg if is_jpg else None, W, H), exp_s=e.get('ExposureTime'), iso=e.get('ISO'),
-               expcomp=e.get('ExposureCompensation'),
-               roll=e.get('RollAngle'), pitch=e.get('PitchAngle'), ev=e.get('MeasuredEV'),
-               seq=e.get('SequenceNumber'), rawburst=e.get('RawBurstImageNum'),
-               setting=meta.settings_key(e), servo=meta.servo_label(e))
+    row = dict(
+        file=name,
+        dir=os.path.basename(os.path.dirname(os.path.abspath(path))),
+        path=os.path.abspath(path),
+        time=e.get('SubSecDateTimeOriginal'),
+        img_w=W,
+        img_h=H,
+        n_af=int(e.get('ValidAFPoints') or 0),
+        fd_mm=fd,
+        fd_src=fd_src,
+        fd_lo=e.get('FocusDistanceLower'),
+        fd_hi=e.get('FocusDistanceUpper'),
+        fl=e.get('FocalLength'),
+        fnum=e.get('FNumber'),
+        sensor_diag=e.get('FocalPlaneDiagonal') or optics.sensor_diag_of(head, jpg if is_jpg else None, W, H),
+        exp_s=e.get('ExposureTime'),
+        iso=e.get('ISO'),
+        expcomp=e.get('ExposureCompensation'),
+        roll=e.get('RollAngle'),
+        pitch=e.get('PitchAngle'),
+        ev=e.get('MeasuredEV'),
+        seq=e.get('SequenceNumber'),
+        rawburst=e.get('RawBurstImageNum'),
+        setting=meta.settings_key(e),
+        servo=meta.servo_label(e),
+    )
     for k in meta.TEXT_TAGS[1:]:
         if k != 'AFPointsInFocus':
             row[k] = e.get(k)
@@ -115,14 +134,18 @@ def analyse(path, tile_dir=None, box_measure=None, classify=None):
         margin = getattr(box_measure, 'margin', None) if mode == 'single' else None
         if margin is None:
             crop = tjdec.decode_gray(jpg, R)
-        else:                   # box_measure's own region too (box + margin), one decode for both
+        else:  # box_measure's own region too (box + margin), one decode for both
             # the origin stays even: the library rounds its region's origin down to an even pixel of the
             # image it gets, so an even crop origin gives it the same region as in the full frame
             ib = tuple(int(round(v)) for v in boxes[0])
-            Rd = (max(0, min(R[0], ib[0] - margin)) & ~1, max(0, min(R[1], ib[1] - margin)) & ~1,
-                  min(W, max(R[2], ib[2] + margin)), min(H, max(R[3], ib[3] + margin)))
+            Rd = (
+                max(0, min(R[0], ib[0] - margin)) & ~1,
+                max(0, min(R[1], ib[1] - margin)) & ~1,
+                min(W, max(R[2], ib[2] + margin)),
+                min(H, max(R[3], ib[3] + margin)),
+            )
             crop_d = tjdec.decode_gray(jpg, Rd)
-            crop = crop_d[R[1] - Rd[1]:R[3] - Rd[1], R[0] - Rd[0]:R[2] - Rd[0]]
+            crop = crop_d[R[1] - Rd[1] : R[3] - Rd[1], R[0] - Rd[0] : R[2] - Rd[0]]
         lb = (b[0] - R[0], b[1] - R[1], b[2] - R[0], b[3] - R[1])
         m = fastsharp.measures(crop, lb)
         if mode == 'multi':
@@ -142,10 +165,10 @@ def analyse(path, tile_dir=None, box_measure=None, classify=None):
             row.update(focus_abs.subject_empty(ran=False))
             if classify is not None:
                 row['fa_p'], row['fa_band'] = classify(row)
-    if tile_dir or prv is None:     # RGB preview needed (tile) or no PRVW: frame.py's path
+    if tile_dir or prv is None:  # RGB preview needed (tile) or no PRVW: frame.py's path
         pg = tjdec.decode(prv, gray=False) if prv is not None else tjdec.decode(jpg, scale=4, gray=False)
         grey = Image.fromarray(pg).convert('L').convert('F')
-    else:                           # luma plane only: <= 0.2 grey levels from PIL's RGB->L
+    else:  # luma plane only: <= 0.2 grey levels from PIL's RGB->L
         pg = None
         grey = Image.fromarray(tjdec.decode(prv, gray=True)).convert('F')
     pw, ph = grey.size
@@ -155,5 +178,7 @@ def analyse(path, tile_dir=None, box_measure=None, classify=None):
         pb = (mbox[0] * sx, mbox[1] * sy, mbox[2] * sx, mbox[3] * sy)
         row['bdesc'] = frame._resample(grey, pb, frame.DESC).round(1).ravel().tolist()
     if tile_dir:
-        row['tile'] = frame._tiles(tile_dir, row, pg, crop, mbox, (sx, sy), use if mode == 'multi' else boxes, W, H, jpg)
+        row['tile'] = frame._tiles(
+            tile_dir, row, pg, crop, mbox, (sx, sy), use if mode == 'multi' else boxes, W, H, jpg
+        )
     return row

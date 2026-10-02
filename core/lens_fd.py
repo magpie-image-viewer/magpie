@@ -28,6 +28,7 @@ Usage
   Reads *.CR3 / *.JPG files (read-only). Requires exiftool on PATH
   (exiftool.exe on Windows). -j runs that many exiftool processes in parallel.
 """
+
 import argparse
 import concurrent.futures
 import csv
@@ -41,12 +42,22 @@ import tempfile
 from pathlib import Path
 
 EXTS = {'.cr3', '.jpg', '.jpeg'}
-ARGS = ['-j', '-q', '-u', '-fast', '-charset', 'filename=utf8',
-        '-Canon_0x4058#', '-FocusDistanceLower#', '-FocusDistanceUpper#', '-SubSecDateTimeOriginal']
+ARGS = [
+    '-j',
+    '-q',
+    '-u',
+    '-fast',
+    '-charset',
+    'filename=utf8',
+    '-Canon_0x4058#',
+    '-FocusDistanceLower#',
+    '-FocusDistanceUpper#',
+    '-SubSecDateTimeOriginal',
+]
 
 
 def f32(word):
-    return struct.unpack('<f', struct.pack('<I', int(word) & 0xffffffff))[0]
+    return struct.unpack('<f', struct.pack('<I', int(word) & 0xFFFFFFFF))[0]
 
 
 def focus_mm(e):
@@ -98,7 +109,9 @@ def run_chunk(files):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0], formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__.split('\n\n')[0], formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument('paths', nargs='+', help='folders or files (*.CR3, *.JPG)')
     ap.add_argument('--out', required=True, help='output CSV')
     ap.add_argument('--from', dest='lo', help='first file stem, e.g. R52_1000')
@@ -112,22 +125,31 @@ def main(argv=None):
         sys.exit('no CR3 / JPG files found')
     n = max(1, min(a.j, len(files)))
     size = -(-len(files) // (n * 4))
-    chunks = [files[i:i + size] for i in range(0, len(files), size)]
+    chunks = [files[i : i + size] for i in range(0, len(files), size)]
     rows = []
     with concurrent.futures.ThreadPoolExecutor(n) as ex:
         for res in ex.map(run_chunk, chunks):
             for e in res:
                 fdm, src = focus_mm(e)
-                rows.append(dict(file=Path(e['SourceFile']).name, time=e.get('SubSecDateTimeOriginal', ''),
-                                 fd_mm=fdm, fd_src=src, fd_lo=e.get('FocusDistanceLower', ''),
-                                 fd_hi=e.get('FocusDistanceUpper', '')))
+                rows.append(
+                    dict(
+                        file=Path(e['SourceFile']).name,
+                        time=e.get('SubSecDateTimeOriginal', ''),
+                        fd_mm=fdm,
+                        fd_src=src,
+                        fd_lo=e.get('FocusDistanceLower', ''),
+                        fd_hi=e.get('FocusDistanceUpper', ''),
+                    )
+                )
     rows.sort(key=lambda r: r['file'])
     with open(a.out, 'w', newline='', encoding='utf-8') as fh:
         w = csv.DictWriter(fh, ['file', 'time', 'fd_mm', 'fd_src', 'fd_lo', 'fd_hi'])
         w.writeheader()
         w.writerows(rows)
-    print(f'{len(rows)} of {len(files)} files -> {a.out}; sources: '
-          + ', '.join(f"{s} {sum(r['fd_src'] == s for r in rows)}" for s in ('0x4058', 'bracket', 'none')))
+    print(
+        f'{len(rows)} of {len(files)} files -> {a.out}; sources: '
+        + ', '.join(f"{s} {sum(r['fd_src'] == s for r in rows)}" for s in ('0x4058', 'bracket', 'none'))
+    )
 
 
 if __name__ == '__main__':

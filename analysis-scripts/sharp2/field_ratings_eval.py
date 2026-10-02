@@ -32,7 +32,9 @@ usage:
       (scores CSV: column `file` (R52_xxxx.CR3) and optionally `dir`, plus one column per score)
   --out-csv PATH writes every table row (score, table, stratum, n, auc, lo, hi, ...) to a CSV.
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, sys
@@ -95,7 +97,9 @@ def overall(d, col, boot, strat=None):
     a = auc(s, y)
     bs = [auc(s[r], y[r]) for r in boot.rows(b)]
     lo, hi = boot.ci(bs)
-    return dict(n=len(d), bursts=len(np.unique(b)), sharp=int(y.sum()), soft=int(len(y) - y.sum()), auc=a, lo=lo, hi=hi), np.array(bs)
+    return dict(
+        n=len(d), bursts=len(np.unique(b)), sharp=int(y.sum()), soft=int(len(y) - y.sum()), auc=a, lo=lo, hi=hi
+    ), np.array(bs)
 
 
 def within(d, col, boot):
@@ -104,7 +108,8 @@ def within(d, col, boot):
     if not c:
         return dict(bursts=0, pairs=0, auc=np.nan, lo=np.nan, hi=np.nan)
     keys = np.array(list(c))
-    conc = np.array([c[k][0] for k in keys]); npr = np.array([c[k][1] for k in keys])
+    conc = np.array([c[k][0] for k in keys])
+    npr = np.array([c[k][1] for k in keys])
     a = conc.sum() / npr.sum()
     pos = {k: i for i, k in enumerate(keys)}
     bs = []
@@ -127,6 +132,7 @@ def binary(d, col, val, boot):
         ppv = tp / (tp + fp) if tp + fp else np.nan
         npv = tn / (tn + fn) if tn + fn else np.nan
         return dict(sens=sens, spec=spec, ppv=ppv, npv=npv, bacc=(sens + spec) / 2, tp=tp, fn=fn, tn=tn, fp=fp)
+
     o = st(call, y)
     bs = [st(call[r], y[r]) for r in boot.rows(b)]
     for k in ('sens', 'spec', 'ppv', 'npv', 'bacc'):
@@ -162,8 +168,10 @@ def main():
         S = S[on + [c for c in cols if c in S.columns]].drop_duplicates(on)
         clash = [c for c in cols if c in S.columns and c in F.columns]
         F = F.drop(columns=clash).merge(S, on=on, how='left', validate='1:1')
-        print(f'scores: {a.scores}: {len(S)} rows; matched to rated frames: '
-              f'{int(F[[c for c in cols if c in F.columns]].notna().any(axis=1).sum())} of {len(F)}')
+        print(
+            f'scores: {a.scores}: {len(S)} rows; matched to rated frames: '
+            f'{int(F[[c for c in cols if c in F.columns]].notna().any(axis=1).sum())} of {len(F)}'
+        )
     miss = [c for c in cols if c not in F.columns]
     if miss:
         sys.exit(f'missing score columns: {miss}')
@@ -178,8 +186,10 @@ def main():
         D = D[np.isfinite(D[cols]).all(axis=1)]
     boot = Boot(D.B.values, a.boot, a.seed)
     rows = []
-    print(f'label set: {a.set}; frames with a sharp/soft label: {len(D)} ({D.y.sum()} sharp, {len(D) - D.y.sum()} soft), '
-          f'bursts {D.B.nunique()}; ties dropped: {int((F[lab] == "tie").sum())}; bootstrap {a.boot} over bursts, seed {a.seed}')
+    print(
+        f'label set: {a.set}; frames with a sharp/soft label: {len(D)} ({D.y.sum()} sharp, {len(D) - D.y.sum()} soft), '
+        f'bursts {D.B.nunique()}; ties dropped: {int((F[lab] == "tie").sum())}; bootstrap {a.boot} over bursts, seed {a.seed}'
+    )
     print('flipped (lower = sharper):', sorted(flip) or 'none')
 
     print('\n## 1. Overall AUC for rated sharp (cluster bootstrap over bursts)\n')
@@ -198,7 +208,8 @@ def main():
         for bd in BANDS:
             q = d[d.band == bd]
             if len(q) < 10 or q.y.nunique() < 2:
-                cells.append('-'); continue
+                cells.append('-')
+                continue
             o, _ = overall(q, c, boot)
             rows.append(dict(score=c, table='iso_band', stratum=bd, **o))
             cells.append(f'{fmt(o["auc"], o["lo"], o["hi"])} (n {o["n"]}, {o["sharp"]}/{o["soft"]}, {o["bursts"]} b)')
@@ -222,14 +233,29 @@ def main():
         for bd in ['all'] + BANDS:
             q = d if bd == 'all' else d[d.bband == bd]
             o = within(q, c, boot)
-            rows.append(dict(score=c, table='within', stratum=bd, n=o['pairs'], bursts=o['bursts'], auc=o['auc'], lo=o['lo'], hi=o['hi']))
-            cells.append(f'{fmt(o["auc"], o["lo"], o["hi"])} ({o["pairs"]} pairs, {o["bursts"]} b)' if o['bursts'] else '-')
+            rows.append(
+                dict(
+                    score=c,
+                    table='within',
+                    stratum=bd,
+                    n=o['pairs'],
+                    bursts=o['bursts'],
+                    auc=o['auc'],
+                    lo=o['lo'],
+                    hi=o['hi'],
+                )
+            )
+            cells.append(
+                f'{fmt(o["auc"], o["lo"], o["hi"])} ({o["pairs"]} pairs, {o["bursts"]} b)' if o['bursts'] else '-'
+            )
         print(f'| {c} | ' + ' | '.join(cells) + ' |')
 
     for spec in a.binary:
         col, val = spec.split('=', 1)
         print(f'\n## 4. Binary call "{col} == {val}" as sharp\n')
-        print('| stratum | frames | TP / FN / TN / FP | sensitivity | specificity | PPV | NPV | balanced acc. |\n|---|---|---|---|---|---|---|---|')
+        print(
+            '| stratum | frames | TP / FN / TN / FP | sensitivity | specificity | PPV | NPV | balanced acc. |\n|---|---|---|---|---|---|---|---|'
+        )
         for bd in ['all'] + BANDS:
             q = D if bd == 'all' else D[D.band == bd]
             if len(q) < 10:
@@ -237,8 +263,10 @@ def main():
             o = binary(q, col, val, boot)
             rows.append(dict(score=spec, table='binary', stratum=bd, n=len(q), **o))
             f = lambda k: fmt(o[k], o[k + '_lo'], o[k + '_hi'])
-            print(f'| {bd} | {len(q)} | {o["tp"]} / {o["fn"]} / {o["tn"]} / {o["fp"]} | {f("sens")} | {f("spec")} | {f("ppv")} | '
-                  f'{f("npv")} | {f("bacc")} |')
+            print(
+                f'| {bd} | {len(q)} | {o["tp"]} / {o["fn"]} / {o["tn"]} / {o["fp"]} | {f("sens")} | {f("spec")} | {f("ppv")} | '
+                f'{f("npv")} | {f("bacc")} |'
+            )
 
     for by in a.by:
         print(f'\n## 5. Overall AUC by {by}\n')
@@ -250,7 +278,9 @@ def main():
                     continue
                 o, _ = overall(q, c, boot)
                 rows.append(dict(score=c, table=f'by_{by}', stratum=str(v), **o))
-                print(f'| {c} | {v} | {o["n"]} | {o["bursts"]} | {o["sharp"]} / {o["soft"]} | {fmt(o["auc"], o["lo"], o["hi"])} |')
+                print(
+                    f'| {c} | {v} | {o["n"]} | {o["bursts"]} | {o["sharp"]} / {o["soft"]} | {fmt(o["auc"], o["lo"], o["hi"])} |'
+                )
     if a.out_csv:
         pd.DataFrame(rows).to_csv(a.out_csv, index=False)
         print(f'\ntable rows -> {a.out_csv}')

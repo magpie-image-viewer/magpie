@@ -18,6 +18,7 @@ within-burst pair accuracy (sharp-vs-not pairs inside one burst) with its paired
 usage: fitcand.py --table merged_v2.csv --feats feats_full.csv --frames frames_in.csv --frames-b frames_in_b.csv
                   --head feats_head.csv --curves curves.csv --out DIR [--src table|current] [--stk]
 """
+
 import argparse
 import json
 import os
@@ -67,7 +68,12 @@ def evaluate(oofs, base, y, iso, groups):
     idx = {g: np.flatnonzero(groups == g) for g in ug}
     draws = [rng.choice(ug, len(ug), replace=True) for _ in range(B_BOOT)]
     boots = [np.concatenate([idx[g] for g in dr]) for dr in draws]
-    bands = {'pooled': np.ones(len(y), bool), '<1600': iso < 1600, '1600-5000': (iso >= 1600) & (iso <= 5000), '>=6400': iso >= 6400}
+    bands = {
+        'pooled': np.ones(len(y), bool),
+        '<1600': iso < 1600,
+        '1600-5000': (iso >= 1600) & (iso <= 5000),
+        '>=6400': iso >= 6400,
+    }
     pc = {m: pair_counts(s, y, groups) for m, s in oofs.items()}
     res = {m: {} for m in oofs}
     for nm, mk in bands.items():
@@ -83,7 +89,9 @@ def evaluate(oofs, base, y, iso, groups):
         for m, s in oofs.items():
             a = F.auc(s[mk], y[mk])
             dv = np.array(v[m]) - np.array(v[base])
-            res[m][nm] = dict(auc=a, ci=F.ci(v[m]), n=int(mk.sum()), diff=a - F.auc(oofs[base][mk], y[mk]), diff_ci=F.ci(dv))
+            res[m][nm] = dict(
+                auc=a, ci=F.ci(v[m]), n=int(mk.sum()), diff=a - F.auc(oofs[base][mk], y[mk]), diff_ci=F.ci(dv)
+            )
     for m in oofs:
         c = sum(v[0] for v in pc[m].values())
         t = sum(v[1] for v in pc[m].values())
@@ -104,7 +112,15 @@ def evaluate(oofs, base, y, iso, groups):
 
 def line(m, r):
     p = r['pooled']
-    s = '%-9s AUC %.4f [%.4f, %.4f]  diff %+.4f [%+.4f, %+.4f]' % (m, p['auc'], p['ci'][0], p['ci'][1], p['diff'], p['diff_ci'][0], p['diff_ci'][1])
+    s = '%-9s AUC %.4f [%.4f, %.4f]  diff %+.4f [%+.4f, %+.4f]' % (
+        m,
+        p['auc'],
+        p['ci'][0],
+        p['ci'][1],
+        p['diff'],
+        p['diff_ci'][0],
+        p['diff_ci'][1],
+    )
     for nm in ('<1600', '1600-5000', '>=6400'):
         if nm in r:
             s += ' | %s %.3f [%+.3f]' % (nm, r[nm]['auc'], r[nm]['diff'])
@@ -123,7 +139,9 @@ def main():
     dr = L.load_rated(a.table, a.feats, a.src)
     y_all = dr['y'].to_numpy()
     mo = L.main_ok(dr)
-    print('rated rows', len(dr), 'sharp', int(y_all.sum()), 'bursts', dr['group'].nunique(), '| main rows', int(mo.sum()))
+    print(
+        'rated rows', len(dr), 'sharp', int(y_all.sum()), 'bursts', dr['group'].nunique(), '| main rows', int(mo.sum())
+    )
     extra_all = None
     if a.stk:
         stk = L.load_stacks(a.frames, a.feats, a.curves, a.frames_b, a.head)

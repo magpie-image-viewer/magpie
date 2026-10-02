@@ -19,14 +19,17 @@ can fail in other ways. For those files this module gives the viewer what it can
 
 Nothing here writes to the CR3 files: they are opened read-only.
 """
+
 import io, math, os, shutil, struct, subprocess
 import numpy as np
 
 from field.cr3 import read_head
 
 PRVW_UUID = bytes.fromhex('eaf42b5e1c984b88b9fbb7dc406e4d16')
-HDR_REASON = ('HDR PQ CR3: the camera stored the embedded images as HEVC (10-bit PQ), not JPEG, so there is '
-              'no image for the sharpness analysis')
+HDR_REASON = (
+    'HDR PQ CR3: the camera stored the embedded images as HEVC (10-bit PQ), not JPEG, so there is '
+    'no image for the sharpness analysis'
+)
 
 
 def _kids(buf, a, b):
@@ -67,13 +70,13 @@ def probe(head):
     try:
         top = list(_kids(head, 0, len(head)))
         if top and top[0][0] == b'ftyp':
-            out['ftyp'] = head[top[0][1]:top[0][1] + 4].decode('latin1')
+            out['ftyp'] = head[top[0][1] : top[0][1] + 4].decode('latin1')
         moov = next(((x, y) for t, x, y in top if t == b'moov'), None)
         trak = _child(head, moov, b'trak')
         stbl = _child(head, _child(head, _child(head, trak, b'mdia'), b'minf'), b'stbl')
         stsd = _child(head, stbl, b'stsd')
         if stsd is not None:
-            ent = head[stsd[0]:stsd[1]]
+            ent = head[stsd[0] : stsd[1]]
             out['full'] = 'HEVC' if (b'HEVC' in ent or b'hvcC' in ent) else 'JPEG' if b'JPEG' in ent else '?'
         i = head.find(b'PRVW')
         if i >= 4:
@@ -104,12 +107,35 @@ def reason(err, head=None):
 
 # ---- metadata of a frame that cannot be analysed ----
 
-META_KEYS = ('Model', 'LensModel', 'FocusMode', 'ShutterMode', 'AFAreaMode', 'SubjectToDetect', 'EyeDetection',
-             'WholeAreaTracking', 'ServoAFCharacteristics', 'CaseAutoSetting', 'AFTrackingSensitivity',
-             'AFAccelDecelTracking', 'SubjectSwitching', 'AIServoFirstImage', 'AIServoSecondImage',
-             'ActionPriority', 'InitialAFPointInServo', 'ImageStabilization', 'Orientation', 'PictureStyle',
-             'Sharpness', 'HighISONoiseReduction', 'ContinuousDrive', 'CanonExposureMode', 'MeteringMode',
-             'WhiteBalance', 'Quality')
+META_KEYS = (
+    'Model',
+    'LensModel',
+    'FocusMode',
+    'ShutterMode',
+    'AFAreaMode',
+    'SubjectToDetect',
+    'EyeDetection',
+    'WholeAreaTracking',
+    'ServoAFCharacteristics',
+    'CaseAutoSetting',
+    'AFTrackingSensitivity',
+    'AFAccelDecelTracking',
+    'SubjectSwitching',
+    'AIServoFirstImage',
+    'AIServoSecondImage',
+    'ActionPriority',
+    'InitialAFPointInServo',
+    'ImageStabilization',
+    'Orientation',
+    'PictureStyle',
+    'Sharpness',
+    'HighISONoiseReduction',
+    'ContinuousDrive',
+    'CanonExposureMode',
+    'MeteringMode',
+    'WhiteBalance',
+    'Quality',
+)
 
 
 def meta_row(path, err):
@@ -118,6 +144,7 @@ def meta_row(path, err):
     is the full-size image size on every body checked), focus distance, 'note' (the reason for the page) and
     'meta_src' ('fast', 'exiftool', 'fast-partial' or '' when the metadata could not be read either)"""
     from field import fastmeta, frame, meta, optics
+
     row = dict(err)
     head = None
     try:
@@ -143,12 +170,24 @@ def meta_row(path, err):
         if e.get(k) is not None:
             row[k] = e[k]
     fd, fd_src = meta.focus_mm(e)
-    row.update(time=e.get('SubSecDateTimeOriginal'), fl=e.get('FocalLength'), fnum=e.get('FNumber'),
-               exp_s=e.get('ExposureTime'), iso=e.get('ISO'), expcomp=e.get('ExposureCompensation'),
-               roll=e.get('RollAngle'), pitch=e.get('PitchAngle'),
-               n_af=int(e.get('ValidAFPoints') or 0), fd_mm=None if math.isnan(fd) else fd, fd_src=fd_src,
-               fd_lo=e.get('FocusDistanceLower'), fd_hi=e.get('FocusDistanceUpper'),
-               setting=meta.settings_key(e), servo=meta.servo_label(e), sensor_diag=optics.sensor_diag_of(head))
+    row.update(
+        time=e.get('SubSecDateTimeOriginal'),
+        fl=e.get('FocalLength'),
+        fnum=e.get('FNumber'),
+        exp_s=e.get('ExposureTime'),
+        iso=e.get('ISO'),
+        expcomp=e.get('ExposureCompensation'),
+        roll=e.get('RollAngle'),
+        pitch=e.get('PitchAngle'),
+        n_af=int(e.get('ValidAFPoints') or 0),
+        fd_mm=None if math.isnan(fd) else fd,
+        fd_src=fd_src,
+        fd_lo=e.get('FocusDistanceLower'),
+        fd_hi=e.get('FocusDistanceUpper'),
+        setting=meta.settings_key(e),
+        servo=meta.servo_label(e),
+        sensor_diag=optics.sensor_diag_of(head),
+    )
     W, H = e.get('AFImageWidth'), e.get('AFImageHeight')
     try:
         boxes = meta.af_boxes(e) if W and H else []
@@ -190,6 +229,7 @@ def af_note(r):
 
 # ---- images ----
 
+
 def _ffmpeg():
     exe = os.environ.get('MAGPIE_FFMPEG', '').strip()
     if exe == '0':
@@ -205,7 +245,7 @@ def _hevc_annexb(data):
         bs, bt = struct.unpack_from('>I4s', data, q)
         if bs < 8:
             break
-        boxes[bt] = data[q + 8:q + bs]
+        boxes[bt] = data[q + 8 : q + bs]
         q += bs
         if bt == b'IMGD':
             break
@@ -219,12 +259,12 @@ def _hevc_annexb(data):
         r += 3
         for _ in range(n):
             ln = struct.unpack_from('>H', hv, r)[0]
-            out.append(b'\0\0\0\1' + hv[r + 2:r + 2 + ln])
+            out.append(b'\0\0\0\1' + hv[r + 2 : r + 2 + ln])
             r += 2 + ln
-    img, r = img[4:], 0                              # IMGD: its own 4-byte length, then the NAL units
+    img, r = img[4:], 0  # IMGD: its own 4-byte length, then the NAL units
     while r + lsm <= len(img):
-        ln = int.from_bytes(img[r:r + lsm], 'big')
-        out.append(b'\0\0\0\1' + img[r + lsm:r + lsm + ln])
+        ln = int.from_bytes(img[r : r + lsm], 'big')
+        out.append(b'\0\0\0\1' + img[r + lsm : r + lsm + ln])
         r += lsm + ln
     cw, ch = struct.unpack_from('>II', cisz, 4) if cisz is not None and len(cisz) >= 12 else (0, 0)
     return b''.join(out), cw, ch
@@ -255,11 +295,29 @@ def hevc_image(head, box=b'PRVW', timeout=20):
     try:
         w, h = struct.unpack_from('>HH', head, p + 6)
         sz = struct.unpack_from('>I', head, p + 12)[0]
-        stream, cw, ch = _hevc_annexb(head[p + 16:p + 16 + sz])
+        stream, cw, ch = _hevc_annexb(head[p + 16 : p + 16 + sz])
         cw, ch = cw or w, ch or h
-        r = subprocess.run([exe, '-v', 'error', '-f', 'hevc', '-i', '-', '-frames:v', '1', '-vf',
-                            'scale=in_color_matrix=bt2020:in_range=pc,format=rgb48le', '-f', 'rawvideo', '-'],
-                           input=stream, capture_output=True, timeout=timeout)
+        r = subprocess.run(
+            [
+                exe,
+                '-v',
+                'error',
+                '-f',
+                'hevc',
+                '-i',
+                '-',
+                '-frames:v',
+                '1',
+                '-vf',
+                'scale=in_color_matrix=bt2020:in_range=pc,format=rgb48le',
+                '-f',
+                'rawvideo',
+                '-',
+            ],
+            input=stream,
+            capture_output=True,
+            timeout=timeout,
+        )
     except (struct.error, ValueError, OSError, subprocess.SubprocessError):
         return None
     if r.returncode != 0 or not r.stdout:
@@ -271,12 +329,13 @@ def hevc_image(head, box=b'PRVW', timeout=20):
         if cw is None:
             return None
         ch = n // cw
-    a = np.frombuffer(r.stdout[:6 * cw * ch], '<u2').reshape(ch, cw, 3)[:h, :w]
+    a = np.frombuffer(r.stdout[: 6 * cw * ch], '<u2').reshape(ch, cw, 3)[:h, :w]
     return _pq_to_srgb(a)
 
 
 def _jpeg(rgb, quality=85):
     from PIL import Image
+
     out = io.BytesIO()
     Image.fromarray(rgb).save(out, 'JPEG', quality=quality)
     return out.getvalue()
@@ -296,11 +355,12 @@ def preview_jpeg(head):
 def placeholder_jpeg(lines, w=1620, h=1080):
     """a dark grey JPEG with the text lines centred, for a frame without a decodable image"""
     from PIL import Image, ImageDraw, ImageFont
+
     im = Image.new('RGB', (w, h), (38, 39, 43))
     d = ImageDraw.Draw(im)
     try:
         font = ImageFont.load_default(size=max(12, h // 30))
-    except TypeError:                                   # Pillow < 10.1: fixed-size bitmap font
+    except TypeError:  # Pillow < 10.1: fixed-size bitmap font
         font = ImageFont.load_default()
     y = h // 2 - len(lines) * h // 50
     for s in lines:
@@ -323,8 +383,11 @@ def image_or_placeholder(path, head=None):
     if jpg is not None:
         return jpg, True
     if head and probe(head)['hdr']:
-        lines = [os.path.basename(path), 'HDR PQ CR3: the images in this file are HEVC, not JPEG.',
-                 'Install ffmpeg (on PATH, or set MAGPIE_FFMPEG) to see the preview.']
+        lines = [
+            os.path.basename(path),
+            'HDR PQ CR3: the images in this file are HEVC, not JPEG.',
+            'Install ffmpeg (on PATH, or set MAGPIE_FFMPEG) to see the preview.',
+        ]
     else:
         lines = [os.path.basename(path), 'No image this viewer can decode in this file.']
     return placeholder_jpeg(lines), False
@@ -334,18 +397,43 @@ def work(p):
     """pool worker for the viewer: af_field._work, and for a CR3 it could not analyse the error row enriched
     by meta_row (still an error row: cached as such, never scored)"""
     import af_field
+
     r = af_field._work(p)
     if 'error' in r and p.lower().endswith('.cr3'):
         try:
             r = meta_row(p, r)
-        except Exception as e:                          # never lose the original error row
+        except Exception as e:  # never lose the original error row
             r['note'] = f"Analysis not available: {r.get('error')} (metadata: {type(e).__name__}: {e})"
     return r
 
 
-FRAME_KEYS = ('note', 'hdr', 'meta_src', 'time', 'af_mode', 'af_boxes', 'focus_pts', 'af_in_focus', 'n_af', 'img_w',
-              'img_h', 'fl', 'fnum', 'exp_s', 'iso', 'expcomp', 'roll', 'pitch', 'fd_mm', 'fd_src', 'fd_lo', 'fd_hi', 'setting',
-              'servo', 'sensor_diag') + META_KEYS
+FRAME_KEYS = (
+    'note',
+    'hdr',
+    'meta_src',
+    'time',
+    'af_mode',
+    'af_boxes',
+    'focus_pts',
+    'af_in_focus',
+    'n_af',
+    'img_w',
+    'img_h',
+    'fl',
+    'fnum',
+    'exp_s',
+    'iso',
+    'expcomp',
+    'roll',
+    'pitch',
+    'fd_mm',
+    'fd_src',
+    'fd_lo',
+    'fd_hi',
+    'setting',
+    'servo',
+    'sensor_diag',
+) + META_KEYS
 
 
 def error_frame(r):

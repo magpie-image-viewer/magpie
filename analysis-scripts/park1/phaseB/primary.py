@@ -4,35 +4,59 @@ Difference = TS +2 / A/D +2 minus TS -2 / A/D +2 (positive = TS +2 sharper).
 Outputs: primary.txt (stdout), bursts_primary.csv, bursts_box.csv, locatable_bursts.csv (keyed by B, no blind IDs);
          ../phaseB_keyed/bursts_primary_keyed.csv (with IDs; stays outside the repo).
 Usage: python3 primary.py > primary.txt"""
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import os
 import numpy as np, pandas as pd
-from common import (A, Bs, OUT, KEYED, stage1, stage2, burst_table, perm_test, strat_perm, boot_ci, exact_run_perm,
-                    mde, perm_mde, icc_runs, fmt_ci, diff)
+from common import (
+    A,
+    Bs,
+    OUT,
+    KEYED,
+    stage1,
+    stage2,
+    burst_table,
+    perm_test,
+    strat_perm,
+    boot_ci,
+    exact_run_perm,
+    mde,
+    perm_mde,
+    icc_runs,
+    fmt_ci,
+    diff,
+)
 
 NP = 50000
-pd.set_option('display.width', 250); pd.set_option('display.max_rows', 300)
+pd.set_option('display.width', 250)
+pd.set_option('display.max_rows', 300)
 os.makedirs(KEYED, exist_ok=True)
 
 
 def summary(o, label, y='share', strata=None, strat_stat=False, extra=''):
     """one line: n per arm, means, diff, bootstrap CI, permutation p (optionally stratified)."""
     if o is None or not len(o) or o.arm.nunique() < 2:
-        print(f'{label:58s} n/a (one arm empty)'); return None
+        print(f'{label:58s} n/a (one arm empty)')
+        return None
     yy, g = o[y].values, o.arm.values
     n1, n0 = int(g.sum()), int((1 - g).sum())
     if strata is not None and strat_stat:
         d, p, nused, null = strat_perm(yy, g, o[strata].values, n=NP)
         ci = [np.nan, np.nan]
-        print(f'{label:58s} n {n0}/{n1}  TS-2 {yy[g == 0].mean():.3f}  TS+2 {yy[g == 1].mean():.3f}  '
-              f'stratum-weighted diff {d:+.3f} (strata with both arms hold {int(nused)} bursts)  perm p {p:.3f} {extra}')
+        print(
+            f'{label:58s} n {n0}/{n1}  TS-2 {yy[g == 0].mean():.3f}  TS+2 {yy[g == 1].mean():.3f}  '
+            f'stratum-weighted diff {d:+.3f} (strata with both arms hold {int(nused)} bursts)  perm p {p:.3f} {extra}'
+        )
         return d, p
     d, p, null = perm_test(yy, g, None if strata is None else o[strata].values, n=NP)
     ci = boot_ci(yy, g)
-    print(f'{label:58s} n {n0}/{n1}  TS-2 {yy[g == 0].mean():.3f}  TS+2 {yy[g == 1].mean():.3f}  diff {d:+.3f} '
-          f'{fmt_ci(ci)}  perm p {p:.3f} {extra}')
+    print(
+        f'{label:58s} n {n0}/{n1}  TS-2 {yy[g == 0].mean():.3f}  TS+2 {yy[g == 1].mean():.3f}  diff {d:+.3f} '
+        f'{fmt_ci(ci)}  perm p {p:.3f} {extra}'
+    )
     return d, p
 
 
@@ -43,11 +67,15 @@ def run_level(o, y='share', label=''):
     ci_r = boot_ci(r.y.values, r.arm.values)
     icc, icc_raw, mbar = icc_runs(o[y].values, o.run.values)
     deff = 1 + (mbar - 1) * icc
-    print(f'{label} run-level: runs TS-2 {int((r.arm == 0).sum())} / TS+2 {int((r.arm == 1).sum())}; mean of run means '
-          f'TS-2 {r.y[r.arm == 0].mean():.3f} TS+2 {r.y[r.arm == 1].mean():.3f} diff {d:+.3f} '
-          f'(bootstrap over runs {fmt_ci(ci_r)}); exact run permutation p {p:.3f} ({nperm} splits)')
-    print(f'{label} burst-level diff with cluster bootstrap (runs within arm) {fmt_ci(ci)}; ICC(run) {icc_raw:+.2f} '
-          f'(clipped {icc:.2f}), mean bursts/run {mbar:.1f}, design effect {deff:.2f}')
+    print(
+        f'{label} run-level: runs TS-2 {int((r.arm == 0).sum())} / TS+2 {int((r.arm == 1).sum())}; mean of run means '
+        f'TS-2 {r.y[r.arm == 0].mean():.3f} TS+2 {r.y[r.arm == 1].mean():.3f} diff {d:+.3f} '
+        f'(bootstrap over runs {fmt_ci(ci_r)}); exact run permutation p {p:.3f} ({nperm} splits)'
+    )
+    print(
+        f'{label} burst-level diff with cluster bootstrap (runs within arm) {fmt_ci(ci)}; ICC(run) {icc_raw:+.2f} '
+        f'(clipped {icc:.2f}), mean bursts/run {mbar:.1f}, design effect {deff:.2f}'
+    )
     print(r.to_string(index=False))
     return r, deff
 
@@ -77,46 +105,81 @@ def main():
     fl = []
     for st in (A, Bs):
         q = b[b.set == st]
-        row = dict(set=st, candidates=len(q), takeoff_yes=int((q.takeoff == 'yes').sum()),
-                   unclear=int((q.takeoff == 'unclear').sum()),
-                   yes_with_t0=int(((q.takeoff == 'yes') & q.t0.notna()).sum()),
-                   t0_is_0=int(((q.takeoff == 'yes') & (q.t0 == 0)).sum()),
-                   af_pre_yes=int(((q.takeoff == 'yes') & (q.af_on_bird_pre == 'yes')).sum()),
-                   af_pre_no_or_unclear=int(((q.takeoff == 'yes') & q.af_on_bird_pre.isin(['no', 'unclear'])).sum()),
-                   first2=int((q.first2 & (q.takeoff == 'yes') & (q.af_on_bird_pre == 'yes')).sum()),
-                   runs=q.run.nunique())
+        row = dict(
+            set=st,
+            candidates=len(q),
+            takeoff_yes=int((q.takeoff == 'yes').sum()),
+            unclear=int((q.takeoff == 'unclear').sum()),
+            yes_with_t0=int(((q.takeoff == 'yes') & q.t0.notna()).sum()),
+            t0_is_0=int(((q.takeoff == 'yes') & (q.t0 == 0)).sum()),
+            af_pre_yes=int(((q.takeoff == 'yes') & (q.af_on_bird_pre == 'yes')).sum()),
+            af_pre_no_or_unclear=int(((q.takeoff == 'yes') & q.af_on_bird_pre.isin(['no', 'unclear'])).sum()),
+            first2=int((q.first2 & (q.takeoff == 'yes') & (q.af_on_bird_pre == 'yes')).sum()),
+            runs=q.run.nunique(),
+        )
         fl.append(row)
     print(pd.DataFrame(fl).to_string(index=False))
     first2 = b[b.first2][['B', 'set', 'run', 'takeoff', 't0', 'af_on_bird_pre']]
-    print('first 2 takeoffs of the session (dropped):'); print(first2.to_string(index=False))
+    print('first 2 takeoffs of the session (dropped):')
+    print(first2.to_string(index=False))
     o, pr, s = burst_table()
-    print(f'\nsample before the judged-frame rule (TS+-2, takeoff yes, af_pre yes, first 2 dropped): '
-          f'TS-2 {int((s.set == A).sum())}, TS+2 {int((s.set == Bs).sum())}')
-    print(f'with >= 5 judged frames: TS-2 {int((o.arm == 0).sum())}, TS+2 {int((o.arm == 1).sum())} '
-          f'(calibration bursts among them: {int(o.cal.sum())})')
+    print(
+        f'\nsample before the judged-frame rule (TS+-2, takeoff yes, af_pre yes, first 2 dropped): '
+        f'TS-2 {int((s.set == A).sum())}, TS+2 {int((s.set == Bs).sum())}'
+    )
+    print(
+        f'with >= 5 judged frames: TS-2 {int((o.arm == 0).sum())}, TS+2 {int((o.arm == 1).sum())} '
+        f'(calibration bursts among them: {int(o.cal.sum())})'
+    )
     yy, g = o.share.values, o.arm.values
     d, p, null = perm_test(yy, g, n=NP)
     ci = boot_ci(yy, g)
     m_norm, sd = mde(yy, g)
     m_perm = perm_mde(null)
-    print(f'\nTS-2: n {int((g == 0).sum())}, mean {yy[g == 0].mean():.3f}, median {np.median(yy[g == 0]):.3f}, SD {yy[g == 0].std(ddof=1):.3f}')
-    print(f'TS+2: n {int((g == 1).sum())}, mean {yy[g == 1].mean():.3f}, median {np.median(yy[g == 1]):.3f}, SD {yy[g == 1].std(ddof=1):.3f}')
-    print(f'DIFF (TS+2 - TS-2) {d:+.3f}, bootstrap 95% CI {fmt_ci(ci)}, two-sided permutation p {p:.3f} ({NP} permutations, '
-          f'MC SE {np.sqrt(p * (1 - p) / NP):.4f})')
-    print(f'MDE (alpha 0.05 two-sided, power 0.80): normal approx {m_norm:.3f} (pooled SD {sd:.3f}); from permutation null {m_perm:.3f}')
+    print(
+        f'\nTS-2: n {int((g == 0).sum())}, mean {yy[g == 0].mean():.3f}, median {np.median(yy[g == 0]):.3f}, SD {yy[g == 0].std(ddof=1):.3f}'
+    )
+    print(
+        f'TS+2: n {int((g == 1).sum())}, mean {yy[g == 1].mean():.3f}, median {np.median(yy[g == 1]):.3f}, SD {yy[g == 1].std(ddof=1):.3f}'
+    )
+    print(
+        f'DIFF (TS+2 - TS-2) {d:+.3f}, bootstrap 95% CI {fmt_ci(ci)}, two-sided permutation p {p:.3f} ({NP} permutations, '
+        f'MC SE {np.sqrt(p * (1 - p) / NP):.4f})'
+    )
+    print(
+        f'MDE (alpha 0.05 two-sided, power 0.80): normal approx {m_norm:.3f} (pooled SD {sd:.3f}); from permutation null {m_perm:.3f}'
+    )
     rl, deff = run_level(o, label='primary')
     print(f'MDE with the run design effect {deff:.2f}: {mde(yy, g, deff=deff)[0]:.3f}')
     mr, sdr = mde(rl.y.values, rl.arm.values)
     n1r, n0r = int(rl.arm.sum()), int((rl.arm == 0).sum())
-    print(f'run-level MDE ({n0r} vs {n1r} runs, SD of run means {sdr:.3f}): normal {mr:.3f}; '
-          f't(8 df) multipliers 2.306 + 0.889: {(2.306 + 0.889) * sdr * np.sqrt(1 / n1r + 1 / n0r):.3f}')
+    print(
+        f'run-level MDE ({n0r} vs {n1r} runs, SD of run means {sdr:.3f}): normal {mr:.3f}; '
+        f't(8 df) multipliers 2.306 + 0.889: {(2.306 + 0.889) * sdr * np.sqrt(1 / n1r + 1 / n0r):.3f}'
+    )
     print('\nper time block (runs 1-4 / 5-10 / 11-14 / 15-19):')
     for k, q in o.groupby('block'):
         a0, a1 = q[q.arm == 0].share, q[q.arm == 1].share
-        print(f'  block {k}: TS-2 n {len(a0)} mean {a0.mean():.3f} | TS+2 n {len(a1)} mean {a1.mean() if len(a1) else float("nan"):.3f} | '
-              f'diff {a1.mean() - a0.mean() if len(a1) and len(a0) else float("nan"):+.3f}')
+        print(
+            f'  block {k}: TS-2 n {len(a0)} mean {a0.mean():.3f} | TS+2 n {len(a1)} mean {a1.mean() if len(a1) else float("nan"):.3f} | '
+            f'diff {a1.mean() - a0.mean() if len(a1) and len(a0) else float("nan"):+.3f}'
+        )
     print('\nper-burst table (B order):')
-    cols = ['B', 'set', 'run', 'block', 'rater', 'cal', 'n_judged', 'share', 'takeoff_type', 'scene', 'clutter', 'fd_m', 'ext']
+    cols = [
+        'B',
+        'set',
+        'run',
+        'block',
+        'rater',
+        'cal',
+        'n_judged',
+        'share',
+        'takeoff_type',
+        'scene',
+        'clutter',
+        'fd_m',
+        'ext',
+    ]
     print(o[cols].round(3).to_string(index=False))
     o[cols + ['n_img', 'bird_judgeable', 'dof_mm', 'fl', 'fnum', 'iso']].to_csv(OUT + 'bursts_primary.csv', index=False)
     o[['id'] + cols].to_csv(KEYED + 'bursts_primary_keyed.csv', index=False)
@@ -132,11 +195,17 @@ def main():
     _, prall, _ = burst_table(min_judged=0, sets=tuple(b.set.unique()), takeoff_ok=('yes', 'unclear'), first2='none')
     prall = prall[prall.n_judged > 0]
     rmean = prall.groupby('rater').share.mean()
-    print('   rater mean share over all their stage-2 bursts (t0..t0+14, >=1 judged):',
-          {k: round(v, 3) for k, v in rmean.items()}, ' n bursts', prall.groupby('rater').size().to_dict())
-    pc = pr.copy(); pc['c'] = pc.share - pc.rater.map(rmean)
+    print(
+        '   rater mean share over all their stage-2 bursts (t0..t0+14, >=1 judged):',
+        {k: round(v, 3) for k, v in rmean.items()},
+        ' n bursts',
+        prall.groupby('rater').size().to_dict(),
+    )
+    pc = pr.copy()
+    pc['c'] = pc.share - pc.rater.map(rmean)
     cen = pc.groupby('id').c.mean()
-    oc = o.copy(); oc['share_c'] = oc.id.map(cen)
+    oc = o.copy()
+    oc['share_c'] = oc.id.map(cen)
     summary(oc, '4b rater-centred outcome (rater mean over all stage-2 bursts)', y='share_c')
     rmean2 = pr[pr.id.isin(o.id)].groupby('rater').share.mean()
     pc['c2'] = pc.share - pc.rater.map(rmean2)
@@ -161,7 +230,8 @@ def main():
     summary(o[o.fd_m.between(6, 25)], '5d distance matched: 6-25 m only')
     # Freedman-Lane permutation for the arm coefficient in share ~ arm + log(fd) + ext + clutter
     X0 = pd.get_dummies(o[['ext', 'clutter']], drop_first=True).astype(float)
-    X0.insert(0, 'logfd', np.log(o.fd_m)); X0.insert(0, 'c', 1.0)
+    X0.insert(0, 'logfd', np.log(o.fd_m))
+    X0.insert(0, 'c', 1.0)
     X0 = X0.values
     Xf = np.column_stack([o.arm.values.astype(float), X0])
     yv = o.share.values
@@ -171,8 +241,10 @@ def main():
     rng = np.random.default_rng(7)
     nb = np.array([np.linalg.lstsq(Xf, fit + rng.permutation(res), rcond=None)[0][0] for _ in range(20000)])
     pfl = (np.sum(np.abs(nb) >= abs(beta)) + 1) / 20001
-    print(f'{"5d regression share ~ arm + log(fd) + ext + clutter":58s} arm coef {beta:+.3f}, Freedman-Lane perm p {pfl:.3f} '
-          f'(n {len(o)}, {Xf.shape[1]} params)')
+    print(
+        f'{"5d regression share ~ arm + log(fd) + ext + clutter":58s} arm coef {beta:+.3f}, Freedman-Lane perm p {pfl:.3f} '
+        f'(n {len(o)}, {Xf.shape[1]} params)'
+    )
     print('--- run-level cluster analysis (5e) is printed above under PRIMARY')
     ou, _, _ = burst_table(takeoff_ok=('yes', 'unclear'))
     summary(ou, 'item 2: takeoff yes + unclear')
@@ -200,22 +272,32 @@ def main():
     print('SECONDARY (§4.1 item 6): share of frames t0..t0+14 with box_on_bird = yes (stage-1 main rater), >= 5 calls')
     print('=' * 110)
     bx = box_endpoint()
-    print(f'sample before the >= 5 calls rule: TS-2 {int((bx.arm == 0).sum())}, TS+2 {int((bx.arm == 1).sum())}; '
-          f'bursts with < 5 calls: {int((bx.n_call < 5).sum())}')
+    print(
+        f'sample before the >= 5 calls rule: TS-2 {int((bx.arm == 0).sum())}, TS+2 {int((bx.arm == 1).sum())}; '
+        f'bursts with < 5 calls: {int((bx.n_call < 5).sum())}'
+    )
     bb = bx[bx.n_call >= 5].copy()
     y, g = bb.box.values, bb.arm.values
     d, p, null = perm_test(y, g, n=NP)
     ci = boot_ci(y, g)
-    print(f'TS-2: n {int((g == 0).sum())} mean {y[g == 0].mean():.3f}; TS+2: n {int((g == 1).sum())} mean {y[g == 1].mean():.3f}; '
-          f'diff {d:+.3f} {fmt_ci(ci)}, perm p {p:.3f}; MDE normal {mde(y, g)[0]:.3f}, perm {perm_mde(null):.3f}')
+    print(
+        f'TS-2: n {int((g == 0).sum())} mean {y[g == 0].mean():.3f}; TS+2: n {int((g == 1).sum())} mean {y[g == 1].mean():.3f}; '
+        f'diff {d:+.3f} {fmt_ci(ci)}, perm p {p:.3f}; MDE normal {mde(y, g)[0]:.3f}, perm {perm_mde(null):.3f}'
+    )
     rlb, deffb = run_level(bb, y='box', label='box')
     mrb, sdrb = mde(rlb.y.values, rlb.arm.values)
-    print(f'box MDE with design effect {deffb:.2f}: {mde(y, g, deff=deffb)[0]:.3f}; run-level MDE normal {mrb:.3f} (SD of run means {sdrb:.3f})')
+    print(
+        f'box MDE with design effect {deffb:.2f}: {mde(y, g, deff=deffb)[0]:.3f}; run-level MDE normal {mrb:.3f} (SD of run means {sdrb:.3f})'
+    )
     for k, q in bb.groupby('block'):
         a0, a1 = q[q.arm == 0].box, q[q.arm == 1].box
-        print(f'  box block {k}: TS-2 n {len(a0)} mean {a0.mean():.3f} | TS+2 n {len(a1)} mean {a1.mean() if len(a1) else float("nan"):.3f}')
+        print(
+            f'  box block {k}: TS-2 n {len(a0)} mean {a0.mean():.3f} | TS+2 n {len(a1)} mean {a1.mean() if len(a1) else float("nan"):.3f}'
+        )
     for e, q in bb.groupby('ext'):
-        print(f'  box {e}: TS-2 n {int((q.arm == 0).sum())} mean {q[q.arm == 0].box.mean():.3f} | TS+2 n {int(q.arm.sum())} mean {q[q.arm == 1].box.mean():.3f} | runs {sorted(q.run.unique())}')
+        print(
+            f'  box {e}: TS-2 n {int((q.arm == 0).sum())} mean {q[q.arm == 0].box.mean():.3f} | TS+2 n {int(q.arm.sum())} mean {q[q.arm == 1].box.mean():.3f} | runs {sorted(q.run.unique())}'
+        )
     summary(bb, 'box: time-block stratum, stratum-weighted', y='box', strata='block', strat_stat=True)
     summary(bb, 'box: stage-1 rater stratum (R1-R4), stratum-weighted', y='box', strata='s1rater', strat_stat=True)
     summary(bb[bb.takeoff_type == 'fly'], 'box: fly-only', y='box')
@@ -224,11 +306,15 @@ def main():
     summary(bb[bb.ext == 'bare'], 'box: bare lens only', y='box')
     summary(bb, 'box: clutter stratum-weighted', y='box', strata='clutter', strat_stat=True)
     summary(bb[bb.id.isin(o.id)], 'box: restricted to the 26 primary bursts', y='box')
-    bb[['B', 'set', 'run', 'block', 'n_call', 'box', 'takeoff_type', 'clutter', 'fd_m', 'ext']].to_csv(OUT + 'bursts_box.csv', index=False)
+    bb[['B', 'set', 'run', 'block', 'n_call', 'box', 'takeoff_type', 'clutter', 'fd_m', 'ext']].to_csv(
+        OUT + 'bursts_box.csv', index=False
+    )
 
     # ------------------------------------------------------------ locatable frames
     print('\n' + '=' * 110)
-    print('LOCATABLE FRAMES (coordinator decision §4.1): per setting and per burst, sample before the judged-frame rule')
+    print(
+        'LOCATABLE FRAMES (coordinator decision §4.1): per setting and per burst, sample before the judged-frame rule'
+    )
     print('=' * 110)
     man = pd.read_csv(f'{PATHS.RAWS}/park1-work/park_blind/stage2/manifest_stage2.csv', dtype={'id': str})
     man = man[man.kind == 'frame']
@@ -239,9 +325,16 @@ def main():
     L['n_judged'] = L.id.map(nj).fillna(0)
     L = L.merge(bx[['id', 'n_call', 'box']], on='id', how='left')
     L['arm'] = (L.set == Bs).astype(int)
-    agg = L.groupby('set').agg(bursts=('B', 'size'), win_frames=('n_win', 'sum'), locatable=('n_loc', 'sum'),
-                               judged=('n_judged', 'sum'), med_win=('n_win', 'median'), med_loc=('n_loc', 'median'),
-                               ge5_loc=('n_loc', lambda v: int((v >= 5).sum())), ge5_judged=('n_judged', lambda v: int((v >= 5).sum())))
+    agg = L.groupby('set').agg(
+        bursts=('B', 'size'),
+        win_frames=('n_win', 'sum'),
+        locatable=('n_loc', 'sum'),
+        judged=('n_judged', 'sum'),
+        med_win=('n_win', 'median'),
+        med_loc=('n_loc', 'median'),
+        ge5_loc=('n_loc', lambda v: int((v >= 5).sum())),
+        ge5_judged=('n_judged', lambda v: int((v >= 5).sum())),
+    )
     agg['loc_share'] = (agg.locatable / agg.win_frames).round(3)
     print(agg.to_string())
     L['loc_share'] = L.n_loc / L.n_win
@@ -254,8 +347,12 @@ def main():
     dd, pp, npp = exact_run_perm(rl2.y.values, rl2.arm.values)
     print(f'locatable share, run level: diff {dd:+.3f}, exact run permutation p {pp:.3f} ({npp} splits)')
     print('\nper burst:')
-    print(L[['B', 'set', 'run', 'n', 't0', 'n_win', 'n_loc', 'n_judged', 'n_call', 'box']].round(2).to_string(index=False))
-    L[['B', 'set', 'run', 'block', 'n', 't0', 'n_win', 'n_loc', 'n_judged', 'n_call', 'box']].to_csv(OUT + 'locatable_bursts.csv', index=False)
+    print(
+        L[['B', 'set', 'run', 'n', 't0', 'n_win', 'n_loc', 'n_judged', 'n_call', 'box']].round(2).to_string(index=False)
+    )
+    L[['B', 'set', 'run', 'block', 'n', 't0', 'n_win', 'n_loc', 'n_judged', 'n_call', 'box']].to_csv(
+        OUT + 'locatable_bursts.csv', index=False
+    )
 
 
 if __name__ == '__main__':

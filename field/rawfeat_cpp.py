@@ -15,6 +15,7 @@ module falls back to numpy.
 Inputs the C++ path does not take (a mosaic that is not integer, an argument the library rejects) go to the
 numpy reference as well, so results never depend on which path ran except for rounding.
 """
+
 import ctypes, math
 
 import numpy as np
@@ -34,17 +35,33 @@ _d = ctypes.c_double
 
 class RawFeat(ctypes.Structure):
     """sharp_rawfeat of include/sharp.h, SHARP_RAWFEAT_VERSION 1"""
+
     _fields_ = [
-        ('version', ctypes.c_int), ('width', ctypes.c_int), ('height', ctypes.c_int),
-        ('lum_r2post', _d), ('lum_z2_log10', _d), ('z_b2', _d), ('z_ref', _d), ('s_b2', _d), ('s_ref', _d),
-        ('r2', _d), ('n_b2', _d), ('n_ref', _d), ('mean', _d * 4), ('noise', _d * 4), ('a', _d), ('w2', _d),
-        ('fft_ms', _d), ('total_ms', _d), ('reserved', _d * 8),
+        ('version', ctypes.c_int),
+        ('width', ctypes.c_int),
+        ('height', ctypes.c_int),
+        ('lum_r2post', _d),
+        ('lum_z2_log10', _d),
+        ('z_b2', _d),
+        ('z_ref', _d),
+        ('s_b2', _d),
+        ('s_ref', _d),
+        ('r2', _d),
+        ('n_b2', _d),
+        ('n_ref', _d),
+        ('mean', _d * 4),
+        ('noise', _d * 4),
+        ('a', _d),
+        ('w2', _d),
+        ('fft_ms', _d),
+        ('total_ms', _d),
+        ('reserved', _d * 8),
     ]
 
 
 _lib = None
 _tried = False
-reason = ''              # why the C++ path is off ('' when it is on)
+reason = ''  # why the C++ path is off ('' when it is on)
 
 
 def _load():
@@ -54,8 +71,9 @@ def _load():
     _tried = True
     try:
         from field import cppbox
+
         lib = cppbox.load()
-    except Exception as e:          # noqa: BLE001 - any loader failure means: use numpy
+    except Exception as e:  # noqa: BLE001 - any loader failure means: use numpy
         lib, cppbox = None, None
         reason = f'libsharp load failed: {e}'
     if lib is None:
@@ -72,8 +90,19 @@ def _load():
             return None
         u16p, d4 = ctypes.POINTER(ctypes.c_uint16), _d * 4
         lib.sharp_raw_lum_features.restype = ctypes.c_int
-        lib.sharp_raw_lum_features.argtypes = [u16p, ctypes.c_int, ctypes.c_int, ctypes.c_ssize_t, ctypes.c_int,
-                                               d4, d4, _d, ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(RawFeat)]
+        lib.sharp_raw_lum_features.argtypes = [
+            u16p,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_ssize_t,
+            ctypes.c_int,
+            d4,
+            d4,
+            _d,
+            ctypes.c_void_p,
+            ctypes.c_int,
+            ctypes.POINTER(RawFeat),
+        ]
         lib.sharp_raw_ob_variance.restype = ctypes.c_int
         lib.sharp_raw_ob_variance.argtypes = [u16p, ctypes.c_int, ctypes.c_int, ctypes.c_ssize_t, ctypes.c_int, d4]
     except (OSError, AttributeError) as e:
@@ -143,20 +172,41 @@ def lum_features(win, ph, black, ob, iso, origin=(0, 0), threads=1):
     except (TypeError, ValueError):
         isof = math.nan
     f = RawFeat()
-    rc = lib.sharp_raw_lum_features(ptr, a.shape[1], a.shape[0], stride, cfa, (_d * 4)(*blk),
-                                    (_d * 4)(*(float(x) for x in obv)), isof, None, int(threads), ctypes.byref(f))
+    rc = lib.sharp_raw_lum_features(
+        ptr,
+        a.shape[1],
+        a.shape[0],
+        stride,
+        cfa,
+        (_d * 4)(*blk),
+        (_d * 4)(*(float(x) for x in obv)),
+        isof,
+        None,
+        int(threads),
+        ctypes.byref(f),
+    )
     if rc == E_SMALL:
         return _nan(f.height, f.width)
     if rc != 0:
         return _ref.lum_features(win, ph, black, obv, iso, origin)
-    return dict(lum_r2post=f.lum_r2post, lum_z2_log10=f.lum_z2_log10, z_B2=f.z_b2, z_REF=f.z_ref,
-                S_B2=f.s_b2, S_REF=f.s_ref, r2=f.r2, H=f.height, W=f.width)
+    return dict(
+        lum_r2post=f.lum_r2post,
+        lum_z2_log10=f.lum_z2_log10,
+        z_B2=f.z_b2,
+        z_REF=f.z_ref,
+        S_B2=f.s_b2,
+        S_REF=f.s_ref,
+        r2=f.r2,
+        H=f.height,
+        W=f.width,
+    )
 
 
 def raw_features(path, box, iso, threads=1):
     """lum_features of a CR3's AF box (x0, y0, x1, y1 in embedded-JPEG px), read with rawpy (optional
     dependency); same as field/rawfeat.raw_features with the C++ path when available"""
     import rawpy
+
     with rawpy.imread(path) as r:
         s = r.sizes
         pat = np.asarray(r.raw_pattern)
@@ -166,14 +216,22 @@ def raw_features(path, box, iso, threads=1):
             for x in range(2):
                 ph[(y + s.top_margin) % 2, (x + s.left_margin) % 2] = 'RGBG'.index(desc[pat[y, x]])
         raw = r.raw_image
-        oc, blk, note, _ = _ref.measure_frame(lambda a, b, c, d: raw[b:d, a:c], path, s.left_margin, s.top_margin,
-                                              s.raw_height, ph, [float(v) for v in r.black_level_per_channel])
-        (sx0, sy0, sx1, sy1), (oy0, oy1) = box_window(box, s.crop_left_margin, s.crop_top_margin,
-                                                      s.raw_width, s.raw_height)
+        oc, blk, note, _ = _ref.measure_frame(
+            lambda a, b, c, d: raw[b:d, a:c],
+            path,
+            s.left_margin,
+            s.top_margin,
+            s.raw_height,
+            ph,
+            [float(v) for v in r.black_level_per_channel],
+        )
+        (sx0, sy0, sx1, sy1), (oy0, oy1) = box_window(
+            box, s.crop_left_margin, s.crop_top_margin, s.raw_width, s.raw_height
+        )
         win = raw[sy0:sy1, sx0:sx1].copy()
         if oc is None:
             raise ValueError(f'no optical-black strip: {note}')
-        ob = raw[oy0:oy1, oc[0]:oc[1]].copy()
-    black = (blk[0], blk[1], blk[3], blk[2])                    # measure_frame: R, G, B, G2 -> R, G1, G2, B
+        ob = raw[oy0:oy1, oc[0] : oc[1]].copy()
+    black = (blk[0], blk[1], blk[3], blk[2])  # measure_frame: R, G, B, G2 -> R, G1, G2, B
     obv = ob_variances(ob, ph, (oc[0], oy0))
     return lum_features(win, ph, black, obv, iso, origin=(sx0, sy0), threads=threads)

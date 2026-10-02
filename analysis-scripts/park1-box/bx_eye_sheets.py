@@ -3,13 +3,16 @@
 usage: python3 bx_eye_sheets.py [-j 12]   -> box/eye/S{1..4}_NN.jpg, box/eye/key_S{1..4}.csv
 Raws are only read (af_bird.read_cr3 -> embedded full-size JPEG). Panels carry random IDs only.
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import sys, json, os, secrets, argparse
 from multiprocessing import Pool
 import numpy as np, pandas as pd
 from PIL import Image, ImageDraw, ImageFont
+
 sys.path.insert(0, PATHS.REPO)
 from core import af_bird  # noqa: E402
 from bx_load import OUT
@@ -27,6 +30,7 @@ except Exception:
 def img(d, fn):
     _, jpg = af_bird.read_cr3(RAW + d + '/' + fn)
     import io
+
     return Image.open(io.BytesIO(jpg)).convert('RGB')
 
 
@@ -40,7 +44,8 @@ def parse(s):
 def crop_scaled(im, cx, cy, size, out):
     W, H = im.size
     size = min(size, H)
-    x0 = int(min(max(0, cx - size / 2), W - size)); y0 = int(min(max(0, cy - size / 2), H - size))
+    x0 = int(min(max(0, cx - size / 2), W - size))
+    y0 = int(min(max(0, cy - size / 2), H - size))
     c = im.crop((x0, y0, x0 + int(size), y0 + int(size))).resize((out, out), Image.LANCZOS)
     return c, x0, y0, out / size
 
@@ -52,10 +57,24 @@ def draw_box(dr, b, x0, y0, s, col, w=2, dash=False):
     if not dash:
         dr.rectangle(r, outline=col, width=w)
     else:
-        for (xa, ya, xb, yb) in [(r[0], r[1], r[2], r[1]), (r[0], r[3], r[2], r[3]), (r[0], r[1], r[0], r[3]), (r[2], r[1], r[2], r[3])]:
+        for xa, ya, xb, yb in [
+            (r[0], r[1], r[2], r[1]),
+            (r[0], r[3], r[2], r[3]),
+            (r[0], r[1], r[0], r[3]),
+            (r[2], r[1], r[2], r[3]),
+        ]:
             n = 12
             for k in range(0, n, 2):
-                dr.line([xa + (xb - xa) * k / n, ya + (yb - ya) * k / n, xa + (xb - xa) * (k + 1) / n, ya + (yb - ya) * (k + 1) / n], fill=col, width=w)
+                dr.line(
+                    [
+                        xa + (xb - xa) * k / n,
+                        ya + (yb - ya) * k / n,
+                        xa + (xb - xa) * (k + 1) / n,
+                        ya + (yb - ya) * (k + 1) / n,
+                    ],
+                    fill=col,
+                    width=w,
+                )
 
 
 def label(im, text):
@@ -73,7 +92,9 @@ def p_s1(r):
     draw_box(ImageDraw.Draw(wide), b, x0, y0, sc, (255, 0, 0), 2)
     tight, x1, y1, sc1 = crop_scaled(im, cx, cy, max(1.25 * s, 180), 360)
     draw_box(ImageDraw.Draw(tight), b, x1, y1, sc1, (255, 0, 0), 1)
-    p = Image.new('RGB', (724, 364), (40, 40, 40)); p.paste(wide, (0, 2)); p.paste(tight, (364, 2))
+    p = Image.new('RGB', (724, 364), (40, 40, 40))
+    p.paste(wide, (0, 2))
+    p.paste(tight, (364, 2))
     label(p, r['pid'])
     return p
 
@@ -81,7 +102,8 @@ def p_s1(r):
 def p_s2(r):
     a, c = img(r['dir'], r['file_prev']), img(r['dir'], r['file'])
     bp, bc = parse(r['boxes_prev']), parse(r['af_boxes'])
-    xs = [bp[0], bp[2], bc[0], bc[2]]; ys = [bp[1], bp[3], bc[1], bc[3]]
+    xs = [bp[0], bp[2], bc[0], bc[2]]
+    ys = [bp[1], bp[3], bc[1], bc[3]]
     cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
     size = max(1500, 1.3 * (max(xs) - min(xs)), 1.3 * (max(ys) - min(ys)))
     out = []
@@ -95,7 +117,10 @@ def p_s2(r):
     s = max(bc[2] - bc[0], bc[3] - bc[1])
     t, x1, y1, sc1 = crop_scaled(c, (bc[0] + bc[2]) / 2, (bc[1] + bc[3]) / 2, max(1.3 * s, 200), 200)
     draw_box(ImageDraw.Draw(t), bc, x1, y1, sc1, (255, 0, 0), 1)
-    p = Image.new('RGB', (812, 304), (40, 40, 40)); p.paste(out[0], (0, 2)); p.paste(out[1], (304, 2)); p.paste(t, (608, 2))
+    p = Image.new('RGB', (812, 304), (40, 40, 40))
+    p.paste(out[0], (0, 2))
+    p.paste(out[1], (304, 2))
+    p.paste(t, (608, 2))
     label(p, r['pid'])
     return p
 
@@ -103,7 +128,8 @@ def p_s2(r):
 def p_s3(r):
     ref, cur = img(r['dir0'], r['file0']), img(r['dir'], r['file'])
     b0, b1 = parse(r['boxes0']), parse(r['af_boxes'])
-    xs = [b0[0], b0[2], b1[0], b1[2]]; ys = [b0[1], b0[3], b1[1], b1[3]]
+    xs = [b0[0], b0[2], b1[0], b1[2]]
+    ys = [b0[1], b0[3], b1[1], b1[3]]
     cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
     size = max(2500, 1.6 * (max(xs) - min(xs)), 1.6 * (max(ys) - min(ys)))
     pans = []
@@ -139,9 +165,11 @@ def p_s3(r):
 
 def p_s4(r):
     im = img(r['dir'], r['file'])
-    mb = parse(r['mbox']); lb = parse(r['last_box'])
+    mb = parse(r['mbox'])
+    lb = parse(r['last_box'])
     pts = [parse(q) for q in (r['fpts'] or '').split(';') if parse(q)]
-    xs = [mb[0], mb[2]] + ([lb[0], lb[2]] if lb else []); ys = [mb[1], mb[3]] + ([lb[1], lb[3]] if lb else [])
+    xs = [mb[0], mb[2]] + ([lb[0], lb[2]] if lb else [])
+    ys = [mb[1], mb[3]] + ([lb[1], lb[3]] if lb else [])
     cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
     size = max(2000, 1.4 * (max(xs) - min(xs)), 1.4 * (max(ys) - min(ys)))
     w, x0, y0, sc = crop_scaled(im, cx, cy, size, 420)
@@ -154,7 +182,9 @@ def p_s4(r):
     d2 = ImageDraw.Draw(t)
     for q in pts:
         draw_box(d2, q, x1, y1, sc1, (255, 140, 0), 1)
-    p = Image.new('RGB', (728, 424), (40, 40, 40)); p.paste(w, (0, 2)); p.paste(t, (424, 2))
+    p = Image.new('RGB', (728, 424), (40, 40, 40))
+    p.paste(w, (0, 2))
+    p.paste(t, (424, 2))
     label(p, r['pid'])
     return p
 
@@ -176,7 +206,7 @@ def sheets(name, rows, panels, cols, per):
     ims = [panels[p] for p in order if panels.get(p) is not None]
     pw, phh = ims[0].size
     for s in range(0, len(ims), per):
-        chunk = ims[s:s + per]
+        chunk = ims[s : s + per]
         nr = (len(chunk) + cols - 1) // cols
         sh = Image.new('RGB', (cols * pw, nr * phh), (20, 20, 20))
         for k, im in enumerate(chunk):
@@ -189,7 +219,9 @@ def pid():
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('-j', type=int, default=12); a = ap.parse_args()
+    ap = argparse.ArgumentParser()
+    ap.add_argument('-j', type=int, default=12)
+    a = ap.parse_args()
     f = pd.read_pickle(OUT + 'frames_box2.pkl')
     per = f[(f.bset == 'no_takeoff') | ((f.bset == 'takeoff') & (f.phase == 'pre'))]
     todo, keys = [], {}
@@ -211,8 +243,20 @@ def main():
     rows2 = []
     for i, r in J.iterrows():
         pr = prev.loc[i]
-        rows2.append(dict(pid=pid(), B=int(r.B), j=int(r.j), dir=r.dir, file=r.file, af_boxes=r.af_boxes,
-                          file_prev=pr.file, boxes_prev=pr.af_boxes, kind_prev=pr.bs, kind=r.bs))
+        rows2.append(
+            dict(
+                pid=pid(),
+                B=int(r.B),
+                j=int(r.j),
+                dir=r.dir,
+                file=r.file,
+                af_boxes=r.af_boxes,
+                file_prev=pr.file,
+                boxes_prev=pr.af_boxes,
+                kind_prev=pr.bs,
+                kind=r.bs,
+            )
+        )
     rows2 = [rows2[i] for i in rng.permutation(len(rows2))]
     keys['S2'] = rows2
     # S3: first-loss frames with a single box
@@ -224,8 +268,22 @@ def main():
         g = ft[ft.B == B].set_index('rel')
         k = t.first_off
         r0, r1 = g.loc[-1], g.loc[k]
-        d = dict(pid=pid(), B=int(B), rel=int(k), fate=t.fate, dir0=r0.dir, file0=r0.file, boxes0=r0.af_boxes,
-                 dir=r1.dir, file=r1.file, af_boxes=r1.af_boxes, file3=None, dir3=None, boxes3=None, fpts3=None)
+        d = dict(
+            pid=pid(),
+            B=int(B),
+            rel=int(k),
+            fate=t.fate,
+            dir0=r0.dir,
+            file0=r0.file,
+            boxes0=r0.af_boxes,
+            dir=r1.dir,
+            file=r1.file,
+            af_boxes=r1.af_boxes,
+            file3=None,
+            dir3=None,
+            boxes3=None,
+            fpts3=None,
+        )
         if (k + 3) in g.index:
             r3 = g.loc[k + 3]
             d.update(file3=r3.file, dir3=r3.dir, boxes3=r3.af_boxes if r3.single else None, bs3=r3.bs, rel3=int(k + 3))
@@ -237,8 +295,15 @@ def main():
     fp = {(v['dir'], v['file']): v.get('focus_pts') for v in cache.values()}
     del cache
     m = fs[fs.bs == 'multi'].copy()
-    m['grp'] = np.where(m.bset == 'no_takeoff', 'NT', np.where((m.bset == 'takeoff') & (m.phase.isin(['pre', 'post'])), 'T',
-                        np.where((m.bset == 'takeoff') & (m.phase == 'late'), 'late', None)))
+    m['grp'] = np.where(
+        m.bset == 'no_takeoff',
+        'NT',
+        np.where(
+            (m.bset == 'takeoff') & (m.phase.isin(['pre', 'post'])),
+            'T',
+            np.where((m.bset == 'takeoff') & (m.phase == 'late'), 'late', None),
+        ),
+    )
     # last single box before each multi frame in the same B
     last = fs.where(fs.single).groupby(fs.B).af_boxes.ffill()
     m['last_box'] = last.reindex(m.index).where(fs.loc[m.index].B == fs.B.loc[m.index])
@@ -251,14 +316,26 @@ def main():
             B = c.at[i, 'B']
             if per_b.get(B, 0) >= 2:
                 continue
-            per_b[B] = per_b.get(B, 0) + 1; pick.append(i)
+            per_b[B] = per_b.get(B, 0) + 1
+            pick.append(i)
             if len(pick) == nn:
                 break
         for i in pick:
             r = c.loc[i]
-            rows4.append(dict(pid=pid(), B=int(r.B), j=int(r.j), dir=r.dir, file=r.file, mbox=r.mbox, grp=grp,
-                              last_box=r.last_box if isinstance(r.last_box, str) else None, fpts=fp.get((r.dir, r.file)),
-                              n_in_focus=int(r.af_in_focus)))
+            rows4.append(
+                dict(
+                    pid=pid(),
+                    B=int(r.B),
+                    j=int(r.j),
+                    dir=r.dir,
+                    file=r.file,
+                    mbox=r.mbox,
+                    grp=grp,
+                    last_box=r.last_box if isinstance(r.last_box, str) else None,
+                    fpts=fp.get((r.dir, r.file)),
+                    n_in_focus=int(r.af_in_focus),
+                )
+            )
     rows4 = [rows4[i] for i in rng.permutation(len(rows4))]
     keys['S4'] = rows4
     # S3 needs focus points for the +3 frame when it is multi
