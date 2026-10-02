@@ -44,7 +44,8 @@ af_viewer.py  ThreadingHTTPServer, handler H (HTTP/1.1)
    |-- Cull      copy-folder list, copies, culls.csv, config.json
    |-- LIBVIEW   library-view results of the last 6 frames (field/libview.py, the library's debug call)
    |-- RAWFEAT   RAW features computed on demand for rows the analysis pass did not gate (libview.raw_for_view), last 64
-   '-- LRU       THUMBS (6000 thumbnails), PRVWS (300 previews)
+   |-- LRU       THUMBS (6000 thumbnails), PRVWS (300 previews)
+   '-- FULLS     /api/full response bytes of the last 6 frames (LRUOnce: a second request waits for the first instead of running read_cr3 again)
 ```
 
 - **Server.** The Python standard-library `ThreadingHTTPServer` with the request handler `H`. Each request runs in its own thread (`daemon_threads = True`). The access log is switched off (`log_message`). `HEAD` is answered like `GET` without the body.
@@ -440,7 +441,7 @@ Main functions:
 - `lvToggle`, `lvUpdate` (debounced: it asks 120 ms after the last frame change, so fast navigation sends one request), `lvFetchLayers`, `lvRender`, `lvSide`, `lvFitSide`, `lvDraw`, `lvLayers`, `lvDrawOn` and `lvHover` run the library view. `lvLayers` draws in region pixels; `lvDraw` puts it under the panel's transform (100 % or scaled down to fit, rotated like the frame), and `lvDrawOn` under `drawFrame`'s image transform (`opts.lib`), so the layers stay registered through zoom, pan and rotation. `lvHelp` fills the help card (`LV_HELP`, the *?* button, `LV.help`, not remembered) once and fits it like the column: a smaller font, never a scroll bar. `lvFitSide` turns the explanation column into two columns, then a smaller font, when it is taller than the window (in a view narrower than 900 px the smaller font comes first). Side by side, `lvLayout` sets the stage's `--lvw` (the view's width, `clamp(360px, w, 100% − 240px)`) and its `lvsplit` class, which narrows `#vcanvas` to the rest; `lvRelaid` refits the main image when the split turns on or off or the divider moves.
 - `onKey` handles the keyboard.
 
-Images are fetched as blobs through `fetchBlob`, with an in-page LRU per kind (120 previews, 6 full images), and decoded with `createImageBitmap`. `present` increments `V.tok`, so a late response for a frame you have already left is dropped. Preferences are kept in `localStorage` under the `afv.` prefix: `dir`, `scores`, `ov`, `tsize`, `info`, `fdtrace`, `bscale`, and for the library view `lvmode`, `lvw`, `lvside`, `lvgate`, `lvlay` (an older `lvimg` = true is read as `lvmode` = `img`). Every access is wrapped in `try`.
+Images are fetched as blobs through `fetchBlob`, with an in-page LRU per kind (`blobCache`: one Map per endpoint, evicted in insertion order: 120 previews, 6 full images). `bmpGet` decodes them with `createImageBitmap` into `BMC`, the bitmap cache (7 previews, 3 full images, least recently used first; the frames at the selection ±1 and the one on screen are never evicted). `BMC` owns every bitmap including `V.bmp` and is the only code that closes one (`bmcTrim` after each commit, `bmcClear` when the viewer closes). `prefetch` and `prefetchFull` decode the previews of the next and previous frame, and when zoomed their full images (next first); `present` aborts the prefetches (`PF`, one `AbortController` per frame) of frames outside the selection ±1. While a zoomed switch waits for the subject (`SJP`), the preview and full-size loads already run. `present` increments `V.tok`, so a late response for a frame you have already left is dropped. Preferences are kept in `localStorage` under the `afv.` prefix: `dir`, `scores`, `ov`, `tsize`, `info`, `fdtrace`, `bscale`, and for the library view `lvmode`, `lvw`, `lvside`, `lvgate`, `lvlay` (an older `lvimg` = true is read as `lvmode` = `img`). Every access is wrapped in `try`.
 
 ## Security model
 
@@ -471,7 +472,8 @@ What it does not protect against:
   - The grid uses `loading="lazy"` images.
   - The filmstrip builds only the items near the visible window.
   - Arrow-key browsing in the viewer shows the preview first and fetches full-size JPEGs only after a 180 ms dwell.
-  - The next frame's full image is prefetched after a full load.
+  - The next and previous frames' full images are fetched and decoded after a zoomed commit (bitmap cache); the grid-hidden preview canvas is not drawn in the viewer.
+  - `/api/full` responses are kept in the server's `FULLS` LRU (6 entries, single-flight), so a prefetch and the request that follows it read the CR3 once.
   - HTTP caching with ETags makes revisits free.
 - **Memory.** The server keeps every analysed folder's frames in memory, plus up to 6000 thumbnails and 300 previews.
 

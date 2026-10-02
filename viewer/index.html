@@ -4688,20 +4688,71 @@
     }
 
     // ---------- image loading ----------
-    const blobCache = new Map();   // url -> Promise<Blob>, small LRU
+    const blobCache = new Map();   // endpoint -> Map(url -> Promise<Blob>), one LRU per endpoint in insertion order
     function fetchBlob(u, max, signal) {
-      if (blobCache.has(u)) { const p = blobCache.get(u); blobCache.delete(u); blobCache.set(u, p); return p; }
-      const p = fetch(u, { signal }).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); });
-      p.catch(() => blobCache.delete(u));
-      blobCache.set(u, p);
       // one LRU bucket per endpoint (/api/prvw vs /api/full: a full image is ~8 MB, so few are kept)
-      const lim = max || 400, ep = u.split('?')[0];
-      let n = 0;
-      for (const k of blobCache.keys()) if (k.split('?')[0] === ep) n++;
-      for (const k of blobCache.keys()) { if (n <= lim) break; if (k.split('?')[0] === ep && k !== u) { blobCache.delete(k); n--; } }
+      const ep = u.split('?')[0];
+      let m = blobCache.get(ep);
+      if (!m) blobCache.set(ep, m = new Map());
+      if (m.has(u)) { const p = m.get(u); m.delete(u); m.set(u, p); return p; }
+      const p = fetch(u, { signal }).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); });
+      p.catch(() => { if (m.get(u) === p) m.delete(u); });
+      m.set(u, p);
+      const lim = max || 400;
+      while (m.size > lim) m.delete(m.keys().next().value);   // the oldest entry is first: O(1) per eviction
       return p;
     }
     const decode = b => createImageBitmap(b, { imageOrientation: 'none' });
+    // Decoded-bitmap cache: url -> { p: Promise<ImageBitmap>, bmp }, in LRU order. The cache owns every bitmap the viewer
+    // draws (V.bmp included) and is the only place that closes one, so a switch to a cached frame needs no decode.
+    const BMC = new Map();
+    const BMC_PRVW = 7;            // preview bitmaps kept (~7 MB each)
+    const BMC_FULL = 3;            // full-size bitmaps kept (~180 MB each for 45 MP): previous, current and next frame
+    function bmpGet(u, max, signal) {
+      const e = BMC.get(u);
+      if (e) { BMC.delete(u); BMC.set(u, e); return e.p; }
+      const n = { p: null, bmp: null };
+      n.p = fetchBlob(u, max, signal).then(decode).then(b => {
+        if (BMC.get(u) !== n) { b.close(); throw new Error('evicted'); }
+        n.bmp = b; return b;
+      });
+      n.p.catch(() => { if (BMC.get(u) === n) BMC.delete(u); });
+      BMC.set(u, n);
+      return n.p;
+    }
+    function bmcKeep() {           // urls of the frames the viewer is using or about to use: never evicted
+      const ks = new Set();
+      for (const k of [V.bmpKey, ...[-1, 0, 1].map(d => S.view[S.sel + d]?.file)]) if (k) { ks.add(url('prvw', k)); ks.add(url('full', k)); }
+      return ks;
+    }
+    function bmcTrim() {           // evict the least recently used bitmaps beyond the per-kind limits
+      const keep = bmcKeep();
+      for (const [kind, lim] of [['/api/prvw', BMC_PRVW], ['/api/full', BMC_FULL]]) {
+        const ks = [...BMC.keys()].filter(k => k.split('?')[0] === kind);
+        for (const k of [...ks]) {
+          if (ks.length <= lim) break;
+          const e = BMC.get(k);
+          if (keep.has(k) || !e.bmp || e.bmp === V.bmp) continue;
+          e.bmp.close(); BMC.delete(k); ks.splice(ks.indexOf(k), 1);
+        }
+      }
+    }
+    const PF = new Map();          // frame file -> AbortController of its prefetches
+    function bmcClear() {          // drop every bitmap (the viewer closed)
+      for (const e of BMC.values()) e.bmp?.close();
+      BMC.clear();
+      for (const c of PF.values()) c.abort();
+      PF.clear();
+    }
+    function prefetchSignal(file) {
+      let c = PF.get(file);
+      if (!c) PF.set(file, c = new AbortController());
+      return c.signal;
+    }
+    function prefetchCull() {      // fast key repeat: abort the prefetches of frames no longer next to the selection
+      const near = new Set([-1, 0, 1].map(d => S.view[S.sel + d]?.file));
+      for (const [f, c] of PF) if (!near.has(f)) { c.abort(); PF.delete(f); }
+    }
 
     let prevTok = 0, prevBmp = null;
     async function drawPreview() {
@@ -4711,6 +4762,7 @@
       renderInfo(fr);
       if (!fr) { prevTok++; drawFrame(cv, null, null, { z: 1, cx: 0, cy: 0 }, { bg: '#111' }); return; }
       const tok = ++prevTok;
+      if (S.mode === 'view') return;      // the viewer covers the grid: closeViewer() redraws it
       subjFetch(fr);
       try {
         const bmp = await decode(await fetchBlob(url('prvw', fr.file), 120));
@@ -5197,7 +5249,10 @@
     // ---------- viewer ----------
     // view: the committed view; sw: the file whose subject is still loading (the view is held, then re-centred); req: the
     // requested view ({view, manual}) until commit(); fullJob: the full-size fetch and decode in flight; waitRow: the file whose analysis row present() awaits
-    const V = { view: null, bmp: null, bmpKey: null, full: false, tok: 0, ft: ['af', 'subj'].includes(store.get('ftarget', '')) ? store.get('ftarget', '') : '', sw: null, req: null, fullJob: null, waitRow: null, busyT: 0, drag: null };
+    const V = {
+      view: null, bmp: null, bmpKey: null, full: false, tok: 0, ft: ['af', 'subj'].includes(store.get('ftarget', '')) ? store.get('ftarget', '') : '', sw: null, req: null, fullJob: null, waitRow: null, busyT: 0, drag: null,
+      zpct: (z => fin(z) && z >= 0.05 && z <= 8 ? z : null)(store.get('zpct', null))
+    };   // zpct: the zoom the user last chose (device px per sensor px), kept in localStorage
     function openViewer() {
       if (S.sel < 0) return;
       S.mode = 'view';
@@ -5217,7 +5272,9 @@
       V.tok++;                              // cancels present()'s pending load and dwell timer
       V.fullJob?.ctl.abort(); V.fullJob = null; V.req = null; V.waitRow = null;
       busyOff();
-      V.bmp?.close(); V.bmp = null; V.bmpKey = null; V.full = false;
+      V.bmp = null; V.bmpKey = null; V.full = false;
+      bmcClear();
+      drawPreview();
       cellEl(S.sel)?.scrollIntoView({ block: 'nearest' });
       $('#grid').focus();
       bsUpdate();
@@ -5307,7 +5364,7 @@
       return b ? rotBox(b, W, H, rot(fr)) : null;
     }
     // L (dir 1) or Shift+L (dir -1): move to the next follow target that exists on this frame and re-zoom onto it. At
-    // fit the view zooms in to 100 % first; when zoomed it keeps its zoom level. Any zoom anchor is dropped.
+    // fit the view zooms in to the default zoom (defaultZoom) first; when zoomed it keeps its zoom level. Any zoom anchor is dropped.
     function ftCycle(dir) {
       const fr = curFrame(); if (!fr || S.mode !== 'view' || !baseView()) return;
       const av = ftAvail(fr), cur = ftEff(fr).t;
@@ -5318,7 +5375,7 @@
       const c = zoomTarget(fr);
       V.sw = subjPending(fr) && nx === 'subj' ? fr.file : null;
       if (c) {
-        if (baseView().fit) zoomCenter(1, c);
+        if (baseView().fit) zoomCenter(defaultZoom(fr), c);
         else setView({ ...baseView(), anchor: null, cx: c[0], cy: c[1] });
       }
       toast(order.length > 1 ? `Follow: ${FT_NAME[nx]} (${order.map(t => FT_NAME[t]).join(', ')})`
@@ -5334,7 +5391,7 @@
     function ftHud(fr) {
       if (!V.view || V.view.fit) return '';
       const a = V.view.anchor;
-      if (a) return a.k === 'subj' ? '  ·  follow zoomed subject' : '  ·  zoom point held';
+      if (a) return a.k === 'subj' ? '  ·  follow zoomed subject' : a.k === 'box' ? `  ·  follow ${FT_NAME[ftEff(fr).t]} · box offset` : '  ·  zoom point held';
       const e = ftEff(fr), w = ftWant(), held = !e.b && (e.hold || !boxesOf(fr).box);
       const note = e.note || (held ? 'no AF box' : '');
       return `  ·  follow ${FT_NAME[e.t]}${note ? ` <span style="color:var(--mid)">(${w === 'trk' && e.note ? 'track: ' : ''}${esc(note)}${held ? '; view held' : ''})</span>` : ''}`;
@@ -5355,12 +5412,19 @@
       for (const b of parseBoxes(fr.subj_box)) if (ok(b)) out.push({ src: 'row', box: rotBox(b, W, H, r), z: null });
       return out;
     }
+    const BOX_CENTRE = 0.03;       // a view centre within this fraction of the box size from the box centre counts as centred (no offset kept)
+    const ZOOM_FILL = 0.8;         // the default zoom-in makes the target box fill this share of the view
+    const ZOOM_DEF_MAX = 2;        // ... and never zooms beyond 200 %
     const inBox = (q, x, y, m) => x >= q[0] - m && x <= q[2] + m && y >= q[1] - m && y <= q[3] + m;
     const boxC = b => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
     // the first YOLO box of the row, rotated as shown (known before GET /api/subject answers)
     function rowBox(fr) { return subjects(fr).find(s => s.src === 'row')?.box || null; }
     // What follow (L) keeps after the user zooms (wheel, click) or pans to the view point (x, y), V.view.anchor:
-    // - null: the point is on the zoom target (its box plus 32 px), so follow re-centres on each frame's target;
+    // - null: the point is on the zoom target (its box plus 32 px) and the view centre is at the box centre, so
+    //   follow re-centres on each frame's target;
+    // - {k: 'box', fx, fy}: the point is on the zoom target but the view centre is off the box centre: follow keeps
+    //   the centre's offset from the box origin as a fraction of the box width and height, so a view of a big
+    //   bird's head stays on the head as the box moves and resizes. It works for a tracked, a subject and an AF box;
     // - {k: 'subj', ...}: the point is on a subject (the smallest subject box holding it), so follow keeps the
     //   point's offset from that subject in each frame: a punch-in on a bird next to an AF box on a leaf stays on the
     //   bird. The offset is taken from the source's Subject zone (d, from the zone centre z; src the source), which
@@ -5368,9 +5432,13 @@
     //   (yd, from its centre yc) for frames whose subjects are still loading; w is the subject's larger side;
     // - {k: 'pt'}: anywhere else, follow keeps the image position.
     // The zoom level stays in every case. F, Z, fit and a rating-mode switch go back to following the target.
-    function anchorAt(fr, x, y) {
+    // (x, y) is the view point that decides the kind; c, the view centre (default: the point), gives the box offset.
+    function anchorAt(fr, x, y, c = [x, y]) {
       const q = zoomBox(fr);
-      if (q && inBox(q, x, y, 32)) return null;
+      if (q && inBox(q, x, y, 32)) {
+        const fx = (c[0] - q[0]) / (q[2] - q[0]), fy = (c[1] - q[1]) / (q[3] - q[1]);
+        return !(fx > 0 || fx < 0) || !(fy > 0 || fy < 0) || (Math.abs(fx - 0.5) < BOX_CENTRE && Math.abs(fy - 0.5) < BOX_CENTRE) ? null : { k: 'box', fx, fy };
+      }
       const area = b => (b[2] - b[0]) * (b[3] - b[1]);
       const s = subjects(fr).filter(o => inBox(o.box, x, y, 0)).sort((a, b) => area(a.box) - area(b.box) || !a.z - !b.z)[0];
       if (!s) return { k: 'pt' };
@@ -5400,11 +5468,19 @@
     }
     // when zoomed, re-centre on the frame's followed target (a new frame, a rating-mode switch), or follow the
     // subject the user zoomed onto (anchorAt): by its Subject zone, else by the row's YOLO box while the frame's
-    // subjects load (V.sw then re-applies the zone when they arrive); without either the view stays
+    // subjects load (V.sw then re-applies the zone when they arrive); without either the view stays. A box anchor
+    // puts the centre at the frame's box origin plus (fx, fy) times its size; a frame without a box centres on its target.
     function followTarget(fr, v = V.view) {
       if (!fr || !v || v.fit) return;
       const a = v.anchor;
       if (!a) { centreOn(fr, v); return; }
+      if (a.k === 'box') {
+        const q = zoomBox(fr);
+        if (!q) { centreOn(fr, v); return; }
+        V.sw = null;
+        v.cx = q[0] + a.fx * (q[2] - q[0]); v.cy = q[1] + a.fy * (q[3] - q[1]);
+        return;
+      }
       if (a.k !== 'subj') return;
       const loaded = !!SJ.get(S.dir + '/' + fr.file), subs = subjects(fr).filter(o => o.z), yb = rowBox(fr);
       let p = null, byZone = false;
@@ -5455,28 +5531,35 @@
       // centre (scaled by the frame size ratio), then follows the frame's target (followTarget) on a new frame
       const fit = fitView($('#vcanvas'), fr, bmp || null);
       if (!v || v.fit) return fit;
-      const f = fit.dw / (v.dw || fit.dw), o = { ...v, z: v.z / f, cx: v.cx * f, cy: v.cy * f, dw: fit.dw, fit: false, anchor: v.anchor ? { ...v.anchor } : null };
+      const f = fit.dw / (v.dw || fit.dw), o = { ...v, z: recentre && V.zpct ? V.zpct : v.z / f, cx: v.cx * f, cy: v.cy * f, dw: fit.dw, fit: false, anchor: v.anchor ? { ...v.anchor } : null };
       if (recentre) { V.sw = null; followTarget(fr, o); }
       return o;
     }
     function commit(fr, bmp, full, view) {
-      const old = V.bmp;
       if (view.fit) view = fitView($('#vcanvas'), fr, bmp);     // the window may have been resized while waiting
       V.bmp = bmp; V.bmpKey = fr.file; V.full = full; V.view = view; V.req = null;
       if (full && V.fullJob && V.fullJob.key === fr.file) V.fullJob = null;
       busyOff();
       render();
-      if (old && old !== bmp) old.close();
+      bmcTrim();
       afPanel(fr);
       exifUpdate();
       lvUpdate();
     }
-    function loadBmp(u, max, signal) { return fetchBlob(u, max, signal).then(decode); }
+    const loadBmp = bmpGet;
+    function ensureFull(key) {     // the full-size load of a frame, shared by present() and the prefetch
+      if (!V.fullJob) {
+        const ctl = new AbortController();
+        V.fullJob = { key, ctl, p: bmpGet(url('full', key), 6, ctl.signal) };
+        V.fullJob.p.catch(() => { });
+      }
+      return V.fullJob;
+    }
     async function present() {
       const fr = curFrame(); if (!fr || S.mode !== 'view') return;
       const tok = ++V.tok, key = fr.file;
+      prefetchCull();
       if (V.fullJob && V.fullJob.key !== key) { V.fullJob.ctl.abort(); V.fullJob = null; }
-      const drop = b => { if (b && b !== V.bmp) b.close(); };
       if (!fr.img_w) {
         if (S.state === 'running' && !fr.error) {     // not analysed yet: size and rotation unknown, so nothing moves; applyDelta calls present() again
           V.waitRow = key;
@@ -5486,7 +5569,7 @@
         V.waitRow = null;                // no analysis will come: show the picture at its own size
         try {
           const b0 = await loadBmp(url('prvw', key), 120);
-          if (tok !== V.tok) return drop(b0);
+          if (tok !== V.tok) return;
           commit(fr, b0, false, adaptView(null, fr, false, b0));
         } catch (e) { if (tok === V.tok) { busyOff(); V.req = null; toast(`Could not load ${key}.`, true); } }
         return;
@@ -5498,6 +5581,9 @@
         const sp = b && !b.fit && subjPending(fr) ? SJP.get(S.dir + '/' + key) : null;
         if (sp) {                        // zoomed and following the subject: the view waits for the new frame's subject
           busyOn(`${key}: waiting for its subject`);
+          // the image loads while the subject is awaited: start them now (present() below finds them in the caches)
+          bmpGet(url('prvw', key), 120).catch(() => { });
+          if (needFull(fr, adaptView(b, fr, V.bmpKey !== key).z)) ensureFull(key);
           await Promise.race([sp, sleep(SUBJ_WAIT_MS)]);
           if (tok !== V.tok) return;
         }
@@ -5512,27 +5598,22 @@
         const prvP = same ? Promise.resolve(V.bmp) : loadBmp(url('prvw', key), 120);
         prvP.catch(() => { });
         if (want) {
-          if (!V.fullJob) {
-            const ctl = new AbortController();
-            V.fullJob = { key, ctl, p: loadBmp(url('full', key), 6, ctl.signal) };
-            V.fullJob.p.catch(() => { });
-          }
-          job = V.fullJob;
+          job = ensureFull(key);
           // a zoom-in on the shown frame waits for the full size; a frame switch shows the preview after FULL_WAIT_MS
           const b = await (same ? job.p.catch(() => null)
             : Promise.race([job.p.catch(() => null), sleep(FULL_WAIT_MS).then(() => undefined)]));
-          if (tok !== V.tok) { if (b && V.fullJob?.key !== job.key) drop(b); return; }
+          if (tok !== V.tok) { return; }
           if (b) { bmp = b; full = true; }
         }
-        if (!bmp) { bmp = await prvP; if (tok !== V.tok) { if (!same) drop(bmp); return; } }
+        if (!bmp) { bmp = await prvP; if (tok !== V.tok) return; }
       } catch (e) { if (tok === V.tok) { busyOff(); V.req = null; toast(`Could not load ${key}.`, true); } return; }
       commit(fr, bmp, full, view);
       if (job && !full && V.fullJob === job) {      // the preview committed first: the full size swaps in at the same geometry
         job.p.then(b => {
           if (!b || b === V.bmp) return;
-          if (V.fullJob !== job || V.bmpKey !== key || V.full || S.mode !== 'view') return b.close();
+          if (V.fullJob !== job || V.bmpKey !== key || V.full || S.mode !== 'view') return;
           V.fullJob = null;
-          const old = V.bmp; V.bmp = b; V.full = true; render(); old?.close();
+          V.bmp = b; V.full = true; render(); bmcTrim();
         }).catch(() => { });
       }
       if (!want) {
@@ -5540,8 +5621,9 @@
         // the full-size blob ahead of a later zoom-in (no 45 MP decode until a view needs it)
         setTimeout(() => { if (tok === V.tok && S.mode === 'view') fetchBlob(url('full', key), 6).catch(() => { }); }, 180);
       } else {
-        const nx = S.view[S.sel + 1];
-        if (nx) fetchBlob(url('full', nx.file), 6).catch(() => { });
+        // zoomed: the full images of the next and then the previous frame are fetched and decoded ahead, one after the other
+        prefetchFull(S.sel + 1).then(() => tok === V.tok && S.mode === 'view' ? prefetchFull(S.sel - 1) : null);
+        prefetch(S.sel + 1); prefetch(S.sel - 1);
       }
     }
     function showFrame() {         // the selected frame changed (or the viewer opened): the new frame commits when it is ready
@@ -5566,7 +5648,11 @@
       followTarget(fr, v);
       setView(v);
     }
-    function prefetch(k) { const f = S.view[k]; if (f) fetchBlob(url('prvw', f.file), 120).catch(() => { }); }
+    function prefetch(k) { const f = S.view[k]; if (f) bmpGet(url('prvw', f.file), 120, prefetchSignal(f.file)).catch(() => { }); }
+    function prefetchFull(k) {     // resolves when the full-size bitmap of view row k is decoded (or the prefetch failed)
+      const f = S.view[k];
+      return f ? bmpGet(url('full', f.file), 6, prefetchSignal(f.file)).then(() => bmcTrim(), () => { }) : Promise.resolve();
+    }
     function render() {
       const fr = shownFrame(); if (!fr || !V.view) return;
       syncView(fr);
@@ -5594,19 +5680,36 @@
         `  ·  <span style="color:${SRC_COL[S.src]}">${esc(ratingName())}</span>` + fmHud(fr) + dfHud(fr) + tkHud(fr) + (asHud() ? `  ·  <span style="color:#889">${asHud()}</span>` : '') +
         `${copiedTo(fr.file) ? `  ·  <span class="cpd">copied → ${esc(copiedTo(fr.file))}</span>` : ''}`;
     }
-    function zoomAt(z, sx, sy, user) {
+    // The zoom the user chose (wheel, x) is kept in V.zpct and localStorage; fit and the default zoom-in leave it alone.
+    function saveZoom(z) { V.zpct = z; store.set('zpct', z); }
+    // The zoom a zoom-in from fit uses: the saved one, else the one that makes the target box fill ZOOM_FILL of the view
+    // (between fit and ZOOM_DEF_MAX), else 100 % for a frame without a box.
+    function defaultZoom(fr) {
+      const cv = $('#vcanvas'), fit = fitView(cv, fr, V.bmp);
+      if (V.zpct) return Math.max(fit.z, V.zpct);
+      const q = zoomBox(fr), bw = q ? q[2] - q[0] : 0, bh = q ? q[3] - q[1] : 0;
+      if (!(bw > 0 && bh > 0)) return 1;
+      return Math.min(ZOOM_DEF_MAX, Math.max(fit.z, ZOOM_FILL * Math.min(cv.width / bw, cv.height / bh)));
+    }
+    // F, Z at fit and a click at fit without a saved zoom: zoom onto the target at the default zoom; false: no target
+    function zoomToTarget(fr) {
+      const c = fr && zoomTarget(fr); if (!c) return false;
+      zoomCenter(defaultZoom(fr), c); V.sw = subjPending(fr) ? fr.file : null;
+      return true;
+    }
+    function zoomAt(z, sx, sy, user, save) {
       // keep the display point under (sx, sy) in device px fixed; user = a zoom at the mouse, which
-      // decides what follow keeps from that point (anchorAt), else keeps the current anchor
+      // decides what follow keeps from that point (anchorAt), else keeps the current anchor; save: the zoom is the
+      // user's choice (V.zpct)
       const cv = $('#vcanvas'), v = baseView(), fr = viewFrame();
       if (!v || !fr) return;
       V.sw = null;
       const px = (sx - cv.width / 2) / v.z + v.cx, py = (sy - cv.height / 2) / v.z + v.cy;
       const fit = fitView(cv, fr, V.bmp);
       if (z <= fit.z * 1.001) return setView(fit);
-      setView({
-        z, cx: px - (sx - cv.width / 2) / z, cy: py - (sy - cv.height / 2) / z, fit: false, dw: fit.dw,
-        anchor: user ? anchorAt(fr, px, py) : v.fit ? null : v.anchor || null
-      });
+      const cx = px - (sx - cv.width / 2) / z, cy = py - (sy - cv.height / 2) / z;
+      if (save) saveZoom(z);
+      setView({ z, cx, cy, fit: false, dw: fit.dw, anchor: user ? anchorAt(fr, px, py, [cx, cy]) : v.fit ? null : v.anchor || null });
     }
     function zoomCenter(z, c) {    // c: a point of the selected frame (zoomTarget): the zoom commits on that frame
       const fr = curFrame(); if (!fr) return;
@@ -5669,7 +5772,10 @@
         const bv = baseView();
         if (d.moved && bv && !bv.fit) { bv.anchor = anchorAt(viewFrame(), bv.cx, bv.cy); if (!V.req) render(); }
         if (d.moved || !bv || S.mode !== 'view') return;
-        if (bv.fit) { const [x, y] = canvasPt({ target: cv, clientX: e.clientX, clientY: e.clientY }); zoomAt(1, x, y, true); }
+        if (bv.fit) {         // no saved zoom and a target: zoom onto the target; else the saved zoom (100 %) at the cursor
+          const [x, y] = canvasPt({ target: cv, clientX: e.clientX, clientY: e.clientY }), fr = curFrame();
+          if (!(!V.zpct && zoomBox(fr) && zoomToTarget(fr))) zoomAt(V.zpct || 1, x, y, true);
+        }
         else zoomFit();
       });
       cv.addEventListener('wheel', e => {
@@ -5677,7 +5783,7 @@
         const bv = baseView();
         if (!bv) return;
         const [x, y] = canvasPt(e);
-        zoomAt(Math.min(8, bv.z * Math.pow(1.0015, -e.deltaY)), x, y, true);
+        zoomAt(Math.min(8, bv.z * Math.pow(1.0015, -e.deltaY)), x, y, true, true);
       }, { passive: false });
       setupStrip();
     }
@@ -8314,9 +8420,9 @@
           ArrowRight: next, ' ': next, ArrowDown: next, ArrowLeft: prev, Backspace: prev, ArrowUp: prev,
           Escape: () => isNarrow() && INFO.ov ? toggleInfo() : TK.sel ? tkCancel() : closeViewer(), Enter: closeViewer,
           i: toggleInfo,
-          f: () => { const fr = curFrame(), c = zoomTarget(fr); if (c) { zoomCenter(1, c); V.sw = subjPending(fr) ? fr.file : null; } else { const e = ftEff(fr); toast(e.hold ? `Follow ${FT_NAME[e.t]}: ${e.note}; nothing to zoom onto yet.` : 'No target on this frame to zoom onto.'); } },
-          z: () => { if (baseView()?.fit) { const fr = curFrame(), c = zoomTarget(fr); if (c) { zoomCenter(1, c); V.sw = subjPending(fr) ? fr.file : null; } else zoomAt(1, cv.width / 2, cv.height / 2); } else zoomFit(); },
-          x: () => zoomAt(2, cv.width / 2, cv.height / 2),
+          f: () => { const fr = curFrame(); if (!zoomToTarget(fr)) { const e = ftEff(fr); toast(e.hold ? `Follow ${FT_NAME[e.t]}: ${e.note}; nothing to zoom onto yet.` : 'No target on this frame to zoom onto.'); } },
+          z: () => { if (baseView()?.fit) { if (!zoomToTarget(curFrame())) zoomAt(V.zpct || 1, cv.width / 2, cv.height / 2); } else zoomFit(); },
+          x: () => zoomAt(2, cv.width / 2, cv.height / 2, false, true),
           '0': viewFit,
           l: () => ftCycle(1), L: () => ftCycle(-1),
         }[k] || common[k];
