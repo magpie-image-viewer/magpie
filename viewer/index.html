@@ -3373,7 +3373,7 @@
               <td>k</td>
               <td>burst tracker to use: automatic (the first tracker left on), then Detector Tracker, Template Tracker,
                 Nano
-                Tracker, Crawl Tracker (WIP). Only the trackers switched on under Burst tracker in the settings take
+                Tracker. Only the trackers switched on under Burst tracker in the settings take
                 part</td>
             </tr>
             <tr>
@@ -6228,14 +6228,14 @@
       kind: store.get('tracker', '')
     };
     const TK_COL = '#ff4fd8';
-    const TK_NAME = { combined: 'Detector Tracker', classic: 'Template Tracker', crawl: 'Crawl Tracker (WIP)', nano: 'Nano Tracker' };
-    // the trackers in cycle order, with what each does and costs (settings, Burst tracker card)
-    const TK_ORDER = ['combined', 'classic', 'nano', 'crawl'];
+    const TK_NAME = { combined: 'Detector Tracker', classic: 'Template Tracker', crawl: 'Crawl Tracker (deprecated)', nano: 'Nano Tracker' };   // crawl: only to name an old stored track
+    // the trackers in cycle order, with what each does and costs (settings, Burst tracker card); the Crawl Tracker is
+    // deprecated and hidden (its code stays in field/track.py; a stored 'crawl' choice maps to Automatic below)
+    const TK_ORDER = ['combined', 'classic', 'nano'];
     const TK_TIP = {
       combined: 'Runs the subject detector on every frame and keeps the detection that matches the chain. Gives a subject mask. The slowest, about 185 ms per frame; the most reliable through occlusion and crossing subjects',
       classic: 'Follows the subject box by template matching on a small grey image. A box only, no mask. The fastest, about 23 ms per frame; drifts when the subject changes shape',
       nano: 'A small neural tracker (NanoTrack) that follows the box. A box only, no mask. About 63 ms per frame; needs the neural networks on',
-      crawl: 'Work in progress. Grows the subject mask from frame to frame without a detector run, drawn as its own outline. About 62 ms per frame; follows fewer frames than the Detector Tracker on the test bursts',
     };
     // the trackers switched off in the settings (kept in this browser); K and the dropdown skip them, at least one stays on
     TK.off = new Set((() => { const a = store.get('tkoff', []); return Array.isArray(a) ? a.filter(k => TK_ORDER.includes(k)) : []; })());
@@ -6246,7 +6246,7 @@
     }
     const tkOn = k => !TK.off.has(k);
     const tkUsable = k => tkOn(k) && tkAvail(k);
-    // what Automatic picks among the trackers left on: the Detector Tracker, the Template Tracker, the Nano Tracker, the Crawl Tracker
+    // what Automatic picks among the trackers left on: the Detector Tracker, the Template Tracker, the Nano Tracker
     const tkAuto = () => TK_ORDER.find(tkUsable) || '';
     // the tracker a track request names: the choice, or what Automatic picks when a tracker is switched off (else the server decides)
     const tkSend = () => TK.kind || (TK.off.size ? tkAuto() : '');
@@ -6258,7 +6258,7 @@
       if (TK.kind && !tkOn(TK.kind)) { TK.kind = ''; store.set('tracker', ''); }
       return true;
     }
-    if (TK.kind && TK.off.has(TK.kind)) { TK.kind = ''; store.set('tracker', ''); }
+    if (TK.kind && (TK.off.has(TK.kind) || !TK_ORDER.includes(TK.kind))) { TK.kind = ''; store.set('tracker', ''); }   // off, or the hidden Crawl Tracker: Automatic
     const tkAutoText = () => { const k = tkAuto(); return 'automatic' + (k ? ' (' + TK_NAME[k] + ')' : ''); };
     function tkKind() {
       const ks = tkKinds();
@@ -7998,7 +7998,7 @@
       for (const k of TK_ORDER) {
         const av = tkAvail(k), e = EN.list.find(v => v.id === 'tracker'), o = e && e.options.find(v => v.v === k);
         const why = av ? '' : (o && o.why) || 'not available in this viewer';
-        const cost = { combined: '185 ms', classic: '23 ms', nano: '63 ms', crawl: '62 ms' }[k];
+        const cost = { combined: '185 ms', classic: '23 ms', nano: '63 ms' }[k];
         const tip = TK_TIP[k] + (why ? `\n\nUnavailable here: ${why}` : '');
         const on = tkOn(k);
         h += `<div class="srow" title="${esc(tip)}"><span>${esc(TK_NAME[k])}<span class="k">${cost}/frame</span>${why ? `<span class="xp blk" title="${esc(why)}">${esc(why.split(';')[0].replace(/ in \/\S+/, ' in the models folder'))}</span>` : `<span class="cd">${esc(TK_TIP[k].split('. ')[0])}</span>`}</span>` +
