@@ -1647,6 +1647,7 @@
       margin: 8px 0;
     }
 
+    #settings .srow .cd,
     #settings .crow .cd {
       display: block;
       color: var(--dim);
@@ -3148,9 +3149,9 @@
           aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             <path d="M2.5 2.5h6l5 5.5-5.5 5.5-5.5-5.5z" />
             <circle cx="5.7" cy="5.7" r=".9" />
-          </svg></button><button id="lt-osub" data-tipt="Subject box"
-          data-tip="Subject box: show or hide the subject box (the tracked box or the detector's dashed box)"
-          aria-label="Subject box" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16"
+          </svg></button><button id="lt-osub" data-tipt="Subject outline"
+          data-tip="Subject outline: show or hide the subject mask outline, or its box when the mask is not available (the tracked box or the detector's dashed box)"
+          aria-label="Subject outline" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16"
             aria-hidden="true">
             <rect x="2.5" y="2.5" width="11" height="11" rx="1" stroke-dasharray="2 2" />
             <ellipse cx="7.5" cy="9" rx="3" ry="1.8" style="fill:currentColor" />
@@ -3370,9 +3371,10 @@
             </tr>
             <tr>
               <td>k</td>
-              <td>burst tracker to use: automatic (Detector Tracker with neural networks on, else Template Tracker) →
-                Detector Tracker → Template Tracker → Nano Tracker (→ Crawl Tracker, parked: only with the Crawl Tracker
-                option under Experimental in the settings)</td>
+              <td>burst tracker to use: automatic (the first tracker left on), then Detector Tracker, Template Tracker,
+                Nano
+                Tracker, Crawl Tracker (WIP). Only the trackers switched on under Burst tracker in the settings take
+                part</td>
             </tr>
             <tr>
               <td>g</td>
@@ -3532,8 +3534,8 @@
       nn: { on: true, setting: true, forced: '', state: '', loaded: false },
       // the experimental denoised RAW panel of the library view (display only, kept in this browser)
       dn: !!store0('denoise', false),
-      // experimental options: the section is hidden until shown (settings, kept in this browser); the Crawl Tracker (parked) joins the K cycle only when its option is on
-      xshow: !!store0('xshow', false), xcrawl: !!store0('xcrawl', false),
+      // experimental options: the section is hidden until shown (settings, kept in this browser)
+      xshow: !!store0('xshow', false),
       // rating mode: 'box' (AF box) or 'sub' (Subject); a stored 'mix' (the retired AF+Subject mode) reads as 'box'
       rmode: store0('rmode', 'box') === 'sub' ? 'sub' : 'box',
       src: 'yolo',
@@ -6226,15 +6228,43 @@
       kind: store.get('tracker', '')
     };
     const TK_COL = '#ff4fd8';
-    if (TK.kind === 'crawl' && !S.xcrawl) { TK.kind = ''; store.set('tracker', ''); }
-    const TK_NAME = { combined: 'Detector Tracker', classic: 'Template Tracker', crawl: 'Crawl Tracker', nano: 'Nano Tracker' };
-    // the Crawl Tracker is parked: selectable only while the experimental option is on
-    const tkKinds = () => S.xcrawl ? ['', 'combined', 'classic', 'nano', 'crawl'] : ['', 'combined', 'classic', 'nano'];
+    const TK_NAME = { combined: 'Detector Tracker', classic: 'Template Tracker', crawl: 'Crawl Tracker (WIP)', nano: 'Nano Tracker' };
+    // the trackers in cycle order, with what each does and costs (settings, Burst tracker card)
+    const TK_ORDER = ['combined', 'classic', 'nano', 'crawl'];
+    const TK_TIP = {
+      combined: 'Runs the subject detector on every frame and keeps the detection that matches the chain. Gives a subject mask. The slowest, about 185 ms per frame; the most reliable through occlusion and crossing subjects',
+      classic: 'Follows the subject box by template matching on a small grey image. A box only, no mask. The fastest, about 23 ms per frame; drifts when the subject changes shape',
+      nano: 'A small neural tracker (NanoTrack) that follows the box. A box only, no mask. About 63 ms per frame; needs the neural networks on',
+      crawl: 'Work in progress. Grows the subject mask from frame to frame without a detector run, drawn as its own outline. About 62 ms per frame; follows fewer frames than the Detector Tracker on the test bursts',
+    };
+    // the trackers switched off in the settings (kept in this browser); K and the dropdown skip them, at least one stays on
+    TK.off = new Set((() => { const a = store.get('tkoff', []); return Array.isArray(a) ? a.filter(k => TK_ORDER.includes(k)) : []; })());
+    // a tracker this viewer can run (GET /api/engines; true until that has loaded)
+    function tkAvail(k) {
+      const e = EN.list.find(v => v.id === 'tracker'), o = e && e.options.find(v => v.v === k);
+      return !EN.ok || !e || !!(o && o.ok);
+    }
+    const tkOn = k => !TK.off.has(k);
+    const tkUsable = k => tkOn(k) && tkAvail(k);
+    // what Automatic picks among the trackers left on: the Detector Tracker, the Template Tracker, the Nano Tracker, the Crawl Tracker
+    const tkAuto = () => TK_ORDER.find(tkUsable) || '';
+    // the tracker a track request names: the choice, or what Automatic picks when a tracker is switched off (else the server decides)
+    const tkSend = () => TK.kind || (TK.off.size ? tkAuto() : '');
+    const tkKinds = () => [''].concat(TK_ORDER.filter(tkUsable));
+    function tkSetOff(k, off) {
+      if (off && TK_ORDER.filter(tkUsable).every(v => v === k)) { toast('At least one tracker stays on.', true); return false; }
+      if (off) TK.off.add(k); else TK.off.delete(k);
+      store.set('tkoff', [...TK.off]);
+      if (TK.kind && !tkOn(TK.kind)) { TK.kind = ''; store.set('tracker', ''); }
+      return true;
+    }
+    if (TK.kind && TK.off.has(TK.kind)) { TK.kind = ''; store.set('tracker', ''); }
+    const tkAutoText = () => { const k = tkAuto(); return 'automatic' + (k ? ' (' + TK_NAME[k] + ')' : ''); };
     function tkKind() {
       const ks = tkKinds();
       TK.kind = ks[(ks.indexOf(TK.kind) + 1) % ks.length];
       store.set('tracker', TK.kind);
-      toast(`Burst tracker: ${TK.kind ? TK_NAME[TK.kind] : 'automatic (Detector Tracker with neural networks on, else Template Tracker)'}. T starts a track.`);
+      toast(`Burst tracker: ${TK.kind ? TK_NAME[TK.kind] : tkAutoText()}. T starts a track.`);
       render();
       setRender();
     }
@@ -6329,7 +6359,7 @@
           TA.dir = dir; TA.b[String(burst)] = mine; taRefresh(burst); render(); afPanel(vFrame());
         }
       } catch (e) { /* the burst track still runs */ }
-      try { [st, j] = await postJSON('/api/track', Object.assign({ p: dir + '/' + fr.file, box: TK.box }, TK.kind ? { tracker: TK.kind } : {})); }
+      try { [st, j] = await postJSON('/api/track', Object.assign({ p: dir + '/' + fr.file, box: TK.box }, tkSend() ? { tracker: tkSend() } : {})); }
       catch (e) { st = 0; j = { error: e.message }; }
       if (tok !== TK.tok || S.dir !== dir) return;
       TK.busy = false;
@@ -6446,7 +6476,7 @@
         TA.dir = dir; TA.b[String(b)] = mine; taRefresh(b);
       }
       let t2, k;
-      try { [t2, k] = await postJSON('/api/track', Object.assign({ p: dir + '/' + j.file, box: j.pick.box, auto: true }, TK.kind ? { tracker: TK.kind } : {})); }
+      try { [t2, k] = await postJSON('/api/track', Object.assign({ p: dir + '/' + j.file, box: j.pick.box, auto: true }, tkSend() ? { tracker: tkSend() } : {})); }
       catch (e) { t2 = 0; k = { error: e.message }; }
       if (tok !== AS.tok || S.dir !== dir) return;
       const now = TA.b[String(b)];
@@ -6513,8 +6543,20 @@
 
       const so = scoresOn() ? subjOf(fr) : null;
       const hasOutline = !!(so && so.outline && so.outline.length);
-      const drawBox = S.ov.outline && (S.subjStyle === 'box' || !hasOutline);
+      // a Crawl Tracker track carries the tracker's own mask (crawl_outline, image pixels): drawn in the track colour
+      const cro = so && so.crawl_outline && so.crawl_outline.length ? so.crawl_outline : null;
+      const drawBox = S.ov.outline && (S.subjStyle === 'box' || !(hasOutline || cro));
       const [x0, y0, w, h] = scr(t.box), sc = scoresOn();
+      if (cro && S.ov.outline && S.subjStyle !== 'box') {
+        ctx.beginPath();
+        for (const e of cro) {
+          const a = rotPt(e[0], e[1], W, H, r), b = rotPt(e[2], e[3], W, H, r);
+          ctx.moveTo(tx(a[0]), ty(a[1]));
+          ctx.lineTo(tx(b[0]), ty(b[1]));
+        }
+        ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = Math.max(1, 3.5 * dpr); ctx.stroke();
+        ctx.strokeStyle = TK_COL; ctx.lineWidth = Math.max(1, 1.8 * dpr); ctx.stroke();
+      }
 
       if (drawBox) {
         ctx.setLineDash(t.how === 'coast' ? [4 * dpr, 4 * dpr] : []);
@@ -7878,11 +7920,19 @@
       b += '<h4>Browser</h4>';
       const ts = store.get('tsize', 170);
       b += row('Thumbnail size', '', `<input id="tsize" type="range" min="110" max="360" value="${ts}"><span class="val">${ts}</span>`, '');
-      b += '<h4>Analysis</h4>';
+      // Subject detector: the YOLO network (on/off, model, mode); Burst tracker: which tracker T uses and which are on;
+      // Performance: what runs it (backends, provider, threads), shut by default
+      b += '<h4>Subject detector</h4>';
       const nt = S.nn.forced ? `The subject detector is turned off (${S.nn.forced}), which wins over this setting. Neural networks stay off`
         : 'The neural networks: the YOLO subject detector, used only when you press T (candidates on the whole frame, the subject mask of every frame of the tracked burst). Off: no model is loaded; T follows a dragged box with the Template Tracker and measures the box only, without a subject mask';
-      b += row('Neural networks', '', `<button class="sw${S.nn.on ? ' on' : ''}" data-nn="${S.nn.setting ? 0 : 1}" title="${esc(nt)}"${S.nn.forced ? ' disabled' : ''}>${S.nn.on ? 'On' : 'Off'}</button>`, nt);
-      b += engRows(['det_mode', 'det_backend', 'det_model', 'ort_provider', 'ort_threads', 'box_backend', 'tracker']);
+      b += row('Detector' + (S.nn.forced ? `<span class="xp blk">forced off by ${esc(S.nn.forced)}</span>` : '') + '<span class="cd">YOLO subject masks for T. Off: boxes only, nothing loaded</span>', '',
+        `<button class="sw${S.nn.on ? ' on' : ''}" data-nn="${S.nn.setting ? 0 : 1}" title="${esc(nt)}"${S.nn.forced ? ' disabled' : ''}>${S.nn.on ? 'On' : 'Off'}</button>`, nt);
+      b += engRows(['det_mode', 'det_model'], 'det');
+      b += '<h4>Burst tracker</h4>';
+      b += engRows(['tracker', 'nano_variant'], 'trk');
+      b += trackerRows();
+      b += '<h4>Performance</h4>';
+      b += engRows(['det_backend', 'ort_provider', 'ort_threads', 'box_backend'], 'det');
       b += '<h4>Caches</h4>' + cachesRows();
       b += '<h4>Experimental</h4>';
       const xt = 'Options that are unfinished or unproven: each is off by default. Hiding the list keeps the options as they are set';
@@ -7892,16 +7942,13 @@
         b += row('Occluder Rejection · tiles<span class="xp">experimental</span>', '', sw(`data-occ="${S.occ.on ? 0 : 1}"`, S.occ.on, ot), ot);
         const dt = 'Library view, RAW decode: a second panel under the crop shows the same region denoised by the library\u2019s cross-channel Wiener filter. It removes most of the sensor noise but softens fine detail, so it does not show the true sharpness; it feeds no score. Kept in this browser';
         b += row('Bayer Denoiser · RAW panel<span class="xp">experimental</span>', '', sw(`data-dn="${S.dn ? 0 : 1}"`, S.dn, dt), dt);
-        const ct = 'Parked. Adds the Crawl Tracker to the burst tracker choice (K): it follows the subject without a neural network by growing its mask from frame to frame, but on the test bursts it follows fewer frames than the Detector Tracker. Kept in this browser';
-        b += row('Crawl Tracker · K cycle<span class="xp">parked</span>', '', sw(`data-xcrawl="${S.xcrawl ? 0 : 1}"`, S.xcrawl, ct), ct);
-        b += engRows(['nano_variant'], true);
       }
       el.querySelector('.sc1').innerHTML = setFold(a);
       el.querySelector('.sc2').innerHTML = setFold(b);
     }
     // Collapsible settings: each <h4> section becomes a <details> whose state is kept in ui.open (key "set:<title>");
-    // Analysis and Caches start closed
-    const setSecOpen = id => id in UI.open ? !!UI.open[id] : id !== 'set:Analysis' && id !== 'set:Caches';
+    // Performance and Caches start closed
+    const setSecOpen = id => id in UI.open ? !!UI.open[id] : id !== 'set:Performance' && id !== 'set:Caches';
     function setFold(html) {
       if (!UI.sfold) return html;
       return html.split('<h4>').map((t, i) => {
@@ -7918,24 +7965,44 @@
       try { EN.list = (await getJSON('/api/engines')).engines || []; EN.ok = true; } catch (e) { EN.ok = false; }
       setRender();
     }
-    function engRows(ids, x) {
+    // grp 'det': the setting only matters while the subject detector is on; 'trk': the Nano model matters to the Nano Tracker.
+    // The reason a control is shut shows under its label
+    function engRows(ids, grp) {
       if (!EN.ok) return '';
       let h = '';
       for (const id of ids) {
         const e = EN.list.find(v => v.id === id);
         if (!e) continue;
         const tk = id === 'tracker';
-        const opts = e.options.filter(o => !(tk && o.v === 'crawl' && !S.xcrawl));
         const val = tk ? TK.kind : e.value;
+        const nn0 = grp === 'det' && !S.nn.on ? 'the subject detector is off' : id === 'nano_variant' && !S.nn.on ? 'the neural networks are off' : '';
+        const why = e.forced ? `forced by ${e.forced}` : nn0 ? 'no effect: ' + nn0 : e.inert ? 'no effect now: ' + e.inert : '';
         const dis = !!e.forced;
         const note = e.forced ? `Set by ${e.forced}, which wins over this setting. Unset the variable to choose here`
-          : e.inert ? `No effect now: ${e.inert}` : '';
+          : nn0 ? `No effect now: ${nn0}` : e.inert ? `No effect now: ${e.inert}` : '';
+        const opts = e.options.map(o => tk && o.v && !tkOn(o.v) ? Object.assign({}, o, { ok: false, why: 'switched off below' }) : o);
         const cant = opts.filter(o => !o.ok).map(o => `${o.label}: ${o.why}`);
         const tip = (note || e.help) + (cant.length ? '\n\nUnavailable here:\n' + cant.join('\n') : '');
+        const lab = o => tk && !o.v ? 'Automatic → ' + (tkAuto() ? TK_NAME[tkAuto()] : '…') : o.label;
         const sel = `<select data-eng="${id}"${dis ? ' disabled' : ''} title="${esc(tip)}">` + opts.map(o =>
-          `<option value="${esc(o.v)}"${o.v === val ? ' selected' : ''}${o.ok || o.v === val ? '' : ' disabled'} title="${esc(o.ok ? '' : o.why)}">${esc(o.label)}${o.ok ? '' : ' (unavailable)'}</option>`).join('') + '</select>';
-        const tag = e.forced ? `<span class="xp blk">forced by ${esc(e.forced)}</span>` : e.inert ? '<span class="xp blk">no effect now</span>' : '';
-        h += `<div class="srow" title="${esc(e.help)}"><span>${esc(e.label)}${tk ? '<span class="k">K</span>' : ''}${tag}</span>${sel}</div>`;
+          `<option value="${esc(o.v)}"${o.v === val ? ' selected' : ''}${o.ok || o.v === val ? '' : ' disabled'} title="${esc(o.ok ? o.tip || '' : o.why)}">${esc(lab(o))}${o.ok ? '' : o.why === 'switched off below' ? ' (off)' : ' (unavailable)'}</option>`).join('') + '</select>';
+        const cur = opts.find(o => o.v === val), d1 = cur && cur.tip ? cur.tip : '';
+        const tag = why ? `<span class="xp blk">${esc(why)}</span>` : '';
+        h += `<div class="srow" title="${esc(tip)}"><span>${esc(e.label)}${tk ? '<span class="k">K</span>' : ''}${tag}${d1 && !why ? `<span class="cd">${esc(d1.split('. ')[0])}</span>` : ''}</span>${sel}</div>`;
+      }
+      return h;
+    }
+    // one on/off switch per tracker: K and the dropdown use only the ones left on (at least one stays on)
+    function trackerRows() {
+      let h = '';
+      for (const k of TK_ORDER) {
+        const av = tkAvail(k), e = EN.list.find(v => v.id === 'tracker'), o = e && e.options.find(v => v.v === k);
+        const why = av ? '' : (o && o.why) || 'not available in this viewer';
+        const cost = { combined: '185 ms', classic: '23 ms', nano: '63 ms', crawl: '62 ms' }[k];
+        const tip = TK_TIP[k] + (why ? `\n\nUnavailable here: ${why}` : '');
+        const on = tkOn(k);
+        h += `<div class="srow" title="${esc(tip)}"><span>${esc(TK_NAME[k])}<span class="k">${cost}/frame</span>${why ? `<span class="xp blk" title="${esc(why)}">${esc(why.split(';')[0].replace(/ in \/\S+/, ' in the models folder'))}</span>` : `<span class="cd">${esc(TK_TIP[k].split('. ')[0])}</span>`}</span>` +
+          `<button class="sw${on ? ' on' : ''}" data-tkon="${k}" title="${esc(tip)}"${av ? '' : ' disabled'}>${on ? 'On' : 'Off'}</button></div>`;
       }
       return h;
     }
@@ -7943,7 +8010,7 @@
       const id = sel.dataset.eng, value = sel.value;
       if (id === 'tracker') {
         TK.kind = value; store.set('tracker', value);
-        toast(`Burst tracker: ${value ? TK_NAME[value] : 'automatic (Detector Tracker with neural networks on, else Template Tracker)'}. T starts a track.`);
+        toast(`Burst tracker: ${value ? TK_NAME[value] : tkAutoText()}. T starts a track.`);
         if (S.mode === 'view') render();
         return setRender();
       }
@@ -8042,9 +8109,9 @@
           refresh();
           return setRender();
         }
-        if (d.xcrawl) {
-          S.xcrawl = d.xcrawl === '1'; store.set('xcrawl', S.xcrawl);
-          if (!S.xcrawl && TK.kind === 'crawl') { TK.kind = ''; store.set('tracker', ''); render(); }
+        if (d.tkon) {
+          const k = d.tkon;
+          if (tkSetOff(k, tkOn(k))) { toast(`${TK_NAME[k]}: ${tkOn(k) ? 'on' : 'off'}. K cycles ${tkKinds().slice(1).map(v => TK_NAME[v]).join(', ')}.`); if (S.mode === 'view') render(); }
           return setRender();
         }
         if (d.dn) { S.dn = d.dn === '1'; store.set('denoise', S.dn); if (!S.dn) LV.dnWhy = ''; lvRender(); lvFetchLayers(LV.tok); return setRender(); }
