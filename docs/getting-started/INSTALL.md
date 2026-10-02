@@ -54,6 +54,8 @@ Without the launcher, in the environment from section 2:
 python af_viewer.py /path/to/cr3s --host 127.0.0.1 --detector off
 ```
 
+Give it a folder on a local disk or a card reader. A camera connected as a PTP or MTP mount (the camera shown in the file manager, a `gvfs` folder under `/run/user/<uid>`) is refused as too slow to browse; copy the files off the camera first.
+
 Open the URL it prints. The first load of a folder analyses every frame in the background; later loads come from the cache in `field/_viewer/`. See [USER-GUIDE: Starting the viewer](../viewer/USER-GUIDE.md#starting-the-viewer).
 
 To run it in the background with a log (Linux and macOS):

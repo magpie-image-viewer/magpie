@@ -74,7 +74,10 @@ MIN_SIDE = 32  # smallest seed box side, full-res px (4 px at the 1/SC tracking 
 AHEAD = 4  # frames read and grey-decoded ahead of the tracker on worker threads (0: none)
 VEL_UNKNOWN_COAST = 1  # no motion estimate yet (first step after the seed or a re-acquisition): a detector search that
 # finds nothing is repeated with the region and gate of this many more coasted frames
-VERSION = 't9'  # t9: Mask Check, a detector mask that does not cover the anchor (single AF box, else tracked box) gives way to the Box Ellipse; t8: Box Ellipse, the tracked box's ellipse stands in for a missing detector mask in the Subject Score, and the 'best' Subject variant with refitted coefficients; t7: Seed Merge, and the detector gate widened while the velocity is unknown; t6: the subject network's mask and Subject Score (af_viewer.track_subject)
+VERSION = 't9'  # t9: Mask Check, a detector mask that does not cover the anchor (single AF box, else tracked box)
+# gives way to the Box Ellipse; t8: Box Ellipse, the tracked box's ellipse stands in for a missing detector mask in
+# the Subject Score, and the 'best' Subject variant with refitted coefficients; t7: Seed Merge, and the detector gate
+# widened while the velocity is unknown; t6: the subject network's mask and Subject Score (af_viewer.track_subject)
 TRACKERS = ('combined', 'classic', 'crawl', 'nano')
 
 _lib = None
@@ -1064,7 +1067,8 @@ DF_USE = ('seed', 'step', 'reacq')  # the crawls that get the cue: the seed fram
 DF_W = None  # the cue's weight (None: the library's default)
 # Defocus Cue in the crawls: off by default, MAGPIE_CRAWL_DFX=1 turns it on (it then follows the Defocus Cue
 # setting). Measured on the six track bursts it lowered the hits (93 against 102) and held bird-free frames as the
-# subject on the synthetic check: the cue pulls a crawl to the in-focus plane, not to the subject (notes/defocus-wire.md)
+# subject on the synthetic check: the cue pulls a crawl to the in-focus plane, not to the subject
+# (notes/defocus-wire.md)
 DEFOCUS_CUE = os.environ.get('MAGPIE_CRAWL_DFX', '0').strip().lower() in ('1', 'on', 'true', 'yes')
 
 
@@ -1483,15 +1487,11 @@ def _crawl_step(tr, rgb, g, W, H, ms, bg=None, dfx=None):
         tr.col = CR_COL_KEEP * tr.col + (1 - CR_COL_KEEP) * best['lab']
         res['mask'] = best['mask']
         res['crawl_box'] = tuple(int(round(v)) for v in best['box'])
-    elif new is not None:
+    else:  # 'ncc': the template match stands in for the crawl; the mask is the last crawl's
         res['mask'] = tr.prior
         res['crawl_box'] = tuple(int(round(v)) for v in new)
-    else:
-        res['mask'] = tr.prior
-        res['crawl_box'] = tuple(int(round(v)) for v in _clip(pred, W, H))
-    box_target = new if new is not None else pred
-    tr.box = tuple(float(v) for v in box_target)
-    res.update(box=tuple(int(round(v)) for v in (new if new is not None else _clip(pred, W, H))), how=how)
+    tr.box = tuple(float(v) for v in new)
+    res.update(box=tuple(int(round(v)) for v in new), how=how)
     return res
 
 

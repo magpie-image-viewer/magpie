@@ -116,3 +116,27 @@ def models():
         return env
     d = _env('MAGPIE_DATA')
     return d / '_models' if d is not None else repo_root() / 'models'
+
+
+CAMERA_MOUNT_MSG = 'Camera mounts (PTP/MTP) are too slow to browse. Copy the files to a local folder or use a card reader.'  # shown when a folder lies on a camera mount
+
+
+def camera_mount(path):
+    """True when path lies on a camera mount that is too slow to browse (Linux only; other systems: False).
+    The path is resolved with os.path.realpath, so a symbolic link into a mount counts. A mount is a path under
+    <runtime>/gvfs (the runtime folder is $XDG_RUNTIME_DIR, else /run/user/<uid>) or ~/.gvfs, or a path with a
+    component that starts with mtp:host= or gphoto2:host= (a GVFS mount name). A plain text test would also
+    match a folder that only has "mtp:" in its name, so only whole components and folder prefixes are compared."""
+    if not sys.platform.startswith('linux') or not path or not isinstance(path, (str, os.PathLike)):
+        return False
+    try:
+        raw = os.path.abspath(os.fspath(path))
+        resolved = os.path.realpath(raw)
+    except (OSError, ValueError):
+        return False
+    run = os.environ.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}'
+    for base in (os.path.join(run, 'gvfs'), os.path.expanduser('~/.gvfs')):
+        for b in {os.path.abspath(base), os.path.realpath(base)}:
+            if resolved == b or resolved.startswith(b.rstrip(os.sep) + os.sep):
+                return True
+    return any(part.startswith(('mtp:host=', 'gphoto2:host=')) for p in (raw, resolved) for part in Path(p).parts)

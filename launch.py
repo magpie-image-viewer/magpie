@@ -95,6 +95,7 @@ PREFER_PY = ((3, 14), (3, 13), (3, 12), (3, 11))  # the tested version first
 STAMP = '.magpie-stamp.json'  # in the virtual environment: what the launcher installed there
 CMAKE = 'cmake'  # the cmake to run; find_cmake() may set a full path (Windows)
 GEN_ARGS = []  # extra cmake configure arguments (a generator on Windows)
+BUILD_ENV = None  # environment for the cmake subprocesses (Windows: the Visual Studio one); None: os.environ
 
 # Exit codes. 0 = set up (the last line says OK); a failure has one code per class and one last line
 # "MAGPIE-LAUNCHER: FAILED (exit N, class): reason" that an installer can read.
@@ -342,24 +343,29 @@ def vswhere():
 
 
 def find_vs():
-    """-> installation folder of the newest Visual Studio (or Build Tools) with the C++ tools, or None (Windows only)"""
+    """-> installation folder of the newest Visual Studio (or Build Tools) with the C++ tools, or None (Windows only).
+    vswhere runs once; the answer is kept."""
+    if 'vs' in _VS_CACHE:
+        return _VS_CACHE['vs']
     vw = vswhere() if WINDOWS else None
-    if vw is None:
-        return None
-    out = capture(
-        [
-            vw,
-            '-latest',
-            '-products',
-            '*',
-            '-requires',
-            'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
-            '-property',
-            'installationPath',
-            '-utf8',
-        ]
-    )
-    return (out or '').strip().splitlines()[0].strip() if (out or '').strip() else None
+    out = None
+    if vw is not None:
+        out = capture(
+            [
+                vw,
+                '-latest',
+                '-products',
+                '*',
+                '-requires',
+                'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+                '-property',
+                'installationPath',
+                '-utf8',
+            ]
+        )
+    lines = (out or '').strip().splitlines()
+    _VS_CACHE['vs'] = lines[0].strip() if lines else None
+    return _VS_CACHE['vs']
 
 
 def find_cmake():
@@ -384,7 +390,8 @@ def find_cmake():
 
 
 def find_ninja():
-    """-> path to a working ninja binary, or None. Verifies execution."""
+    """-> path to a working ninja binary, or None. Verifies execution. Windows also looks in WinGet's links folder,
+    Program Files and the Ninja that Visual Studio bundles with its CMake component."""
     exe = shutil.which('ninja')
     if exe and capture([exe, '--version']):
         return exe
@@ -399,6 +406,9 @@ def find_ninja():
         base = os.environ.get(var)
         if base:
             cands.append(Path(base, 'Ninja', 'ninja.exe'))
+    vs = find_vs()
+    if vs:
+        cands.append(Path(vs, 'Common7', 'IDE', 'CommonExtensions', 'Microsoft', 'CMake', 'Ninja', 'ninja.exe'))
 
     for c in cands:
         if c.is_file() and capture([str(c), '--version']):
@@ -407,53 +417,105 @@ def find_ninja():
     return None
 
 
-def setup_msvc_env():
-    """Windows: activate Visual Studio environment variables for Ninja if cl is missing"""
-    if not WINDOWS or shutil.which('cl'):
-        return
-    vs = find_vs()
-    if not vs:
-        return
-    vcvars = Path(vs, 'VC', 'Auxiliary', 'Build', 'vcvars64.bat')
-    if not vcvars.is_file():
-        vcvars = Path(vs, 'VC', 'Auxiliary', 'Build', 'vcvarsall.bat')
-        cmd = f'"{vcvars}" x64 && set'
-    else:
-        cmd = f'"{vcvars}" && set'
+def host_arch():
+    """-> the Visual Studio target name for the machine this Python runs on: 'x64', 'arm64' or 'x86'"""
+    m = platform.machine().lower()
+    if m in ('arm64', 'aarch64'):
+        return 'arm64'
+    if m in ('amd64', 'x86_64', 'x64'):
+        return 'x64'
+    return 'x86'
 
+
+def vcvars_command(vs, arch):
+    """-> the command line that sets up the Visual Studio environment for arch: vcvarsall.bat with the architecture,
+    else the single-architecture script (vcvars64.bat, vcvarsarm64.bat); None when neither exists. Pure apart from the
+    file checks, so it can be tested with a fake folder."""
+    build = Path(vs, 'VC', 'Auxiliary', 'Build')
+    allbat = build / 'vcvarsall.bat'
+    if allbat.is_file():
+        return f'call "{allbat}" {arch}'
+    one = build / {'x64': 'vcvars64.bat', 'arm64': 'vcvarsarm64.bat', 'x86': 'vcvars32.bat'}.get(arch, 'vcvars64.bat')
+    if one.is_file():
+        return f'call "{one}"'
+    return None
+
+
+def parse_env_set(text):
+    """-> dict of the NAME=value lines of the output of the cmd.exe command "set". Lines without a name or without '='
+    (the hidden =C: entries, a continued value, an error message) are skipped."""
+    env = {}
+    for line in text.splitlines():
+        k, eq, v = line.partition('=')
+        if eq and k and not k.startswith('='):
+            env[k] = v
+    return env
+
+
+def cl_fits_arch(env, arch):
+    """True when the environment (a mapping) carries a Visual Studio setup that targets arch (VSCMD_ARG_TGT_ARCH)"""
+    return env.get('VSCMD_ARG_TGT_ARCH', '').strip().lower() == arch
+
+
+MSVC_ENV = {}  # setup_msvc_env() answer kept for the run, under the key 'env'
+_VS_CACHE = {}  # find_vs() answer kept for the run
+
+
+def setup_msvc_env():
+    """Windows: -> the environment (a dict) that makes cl and the Windows SDK usable, None when os.environ already
+    does (a Developer Command Prompt that targets this machine's architecture), or {} when it cannot be made (a note
+    says why). The answer, a failure too, is kept for the run, so the vcvars call (up to 90 s) is not repeated for each
+    build. The caller passes the dict as env= to the cmake subprocesses only; os.environ stays unchanged.
+    Decoding: the command runs "chcp 65001" first, so cmd.exe prints "set" in UTF-8 on any Windows language; the bytes
+    are decoded as UTF-8 with errors='replace'. The OEM code page would need a lookup and differs per console."""
+    if 'env' in MSVC_ENV:
+        return MSVC_ENV['env']
+    MSVC_ENV['env'] = {}
+    if not WINDOWS:
+        return MSVC_ENV['env']
+    arch = host_arch()
+    if shutil.which('cl') and cl_fits_arch(os.environ, arch):
+        MSVC_ENV['env'] = None  # a matching Developer Command Prompt: nothing to import
+        return None
+    vs = find_vs()
+    vc = vcvars_command(vs, arch) if vs else None
+    if not vc:
+        note(f'Visual Studio environment: no vcvars script for {arch} found, so the Visual Studio generator is used')
+        return MSVC_ENV['env']
     try:
-        # Pass as a single string so CreateProcessW does not escape the quotes
+        # one string, so CreateProcessW does not escape the quotes
         p = subprocess.run(
-            f'cmd.exe /s /c "{cmd}"',
+            f'cmd.exe /s /c "chcp 65001>nul && {vc} && set"',
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            text=True,
-            timeout=30,
+            stderr=subprocess.PIPE,
+            timeout=90,
         )
-    except (OSError, subprocess.TimeoutExpired):
-        return
-
-    if p.returncode != 0 or not p.stdout:
-        return
-
-    for line in p.stdout.splitlines():
-        if '=' in line:
-            k, v = line.split('=', 1)
-            os.environ[k] = v
+    except subprocess.TimeoutExpired:
+        note('Visual Studio environment: vcvars did not finish within 90 s, so the Visual Studio generator is used')
+        return MSVC_ENV['env']
+    except OSError as e:
+        note(f'Visual Studio environment: could not run cmd.exe ({e}), so the Visual Studio generator is used')
+        return MSVC_ENV['env']
+    env = parse_env_set(p.stdout.decode('utf-8', errors='replace'))
+    if p.returncode != 0 or not env:
+        err = p.stderr.decode('utf-8', errors='replace').strip()[-300:]
+        note(
+            f'Visual Studio environment: vcvars failed (exit {p.returncode}); the Visual Studio generator is used. {err}'
+        )
+        return MSVC_ENV['env']
+    MSVC_ENV['env'] = env
+    return env
 
 
 def has_compiler():
-    """a compiler cmake can use. Windows: Visual Studio with the C++ tools (found with vswhere), else MinGW or clang with a generator"""
+    """a compiler cmake can use. Windows: Visual Studio with the C++ tools (found with vswhere), else MinGW or clang with a generator.
+    The Visual Studio environment itself is set up later, when a build starts (prepare_toolchain)."""
     global GEN_ARGS
     GEN_ARGS = []
     if WINDOWS:
         ninja = find_ninja()
         if find_vs():
-            if ninja:
-                setup_msvc_env()
-                if shutil.which('cl'):
-                    GEN_ARGS = ['-G', 'Ninja']
             return True
         if shutil.which('gcc') or shutil.which('clang'):
             if ninja:
@@ -464,6 +526,24 @@ def has_compiler():
                 return True
         return False
     return bool(shutil.which('cc') or shutil.which('gcc') or shutil.which('clang'))
+
+
+def prepare_toolchain():
+    """call before a build. On Windows with Visual Studio and Ninja this sets GEN_ARGS to Ninja with cl named as the
+    compiler (a MinGW gcc on PATH must not win) and BUILD_ENV to the vcvars environment. Without Ninja, or when vcvars
+    fails, GEN_ARGS stays empty (the Visual Studio generator) and BUILD_ENV None. Other systems: nothing changes."""
+    global GEN_ARGS, BUILD_ENV
+    BUILD_ENV = None
+    if not WINDOWS or not find_vs():
+        return
+    GEN_ARGS = []
+    if not find_ninja():
+        return
+    env = setup_msvc_env()
+    if env == {}:
+        return
+    GEN_ARGS = ['-G', 'Ninja', '-DCMAKE_C_COMPILER=cl', '-DCMAKE_CXX_COMPILER=cl']
+    BUILD_ENV = env
 
 
 def add_to_path(folder):
@@ -793,7 +873,10 @@ def prepare_venv(v, get_base, modify, may_recreate):
         olds = moved_from(v)
         if olds:
             if WINDOWS:
-                reason = f'its folder was moved or renamed (it was made in {olds[0]}), and its Scripts\\*.exe launchers name the old folder'
+                reason = (
+                    f'its folder was moved or renamed (it was made in {olds[0]}), '
+                    f'and its Scripts\\*.exe launchers name the old folder'
+                )
             elif modify:
                 repair_venv(v, olds)
                 reason = venv_problem(v)  # verify with pip --version; a rewrite that did not work means recreate
@@ -1174,18 +1257,25 @@ def _same_path(a, b):
     return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
 
 
-def cache_paths(build):
-    """-> (CMAKE_HOME_DIRECTORY, CMAKE_CACHEFILE_DIR) from build/CMakeCache.txt, or None when it is missing or has neither"""
+def cache_values(build, keys):
+    """-> dict of the first value of each name in keys (CMAKE_HOME_DIRECTORY, CMAKE_GENERATOR, ...) found in
+    build/CMakeCache.txt; None when the file is missing or holds none of them"""
     try:
         text = (Path(build) / 'CMakeCache.txt').read_text(errors='replace')
     except OSError:
         return None
     vals = {}
     for line in text.splitlines():
-        for k in ('CMAKE_HOME_DIRECTORY', 'CMAKE_CACHEFILE_DIR'):
-            if line.startswith(k + ':'):
+        for k in keys:
+            if line.startswith(k + ':') and k not in vals:
                 vals[k] = line.split('=', 1)[1].strip()
-    if not vals:
+    return vals or None
+
+
+def cache_paths(build):
+    """-> (CMAKE_HOME_DIRECTORY, CMAKE_CACHEFILE_DIR) from build/CMakeCache.txt, or None when it is missing or has neither"""
+    vals = cache_values(build, ('CMAKE_HOME_DIRECTORY', 'CMAKE_CACHEFILE_DIR'))
+    if vals is None:
         return None
     return vals.get('CMAKE_HOME_DIRECTORY'), vals.get('CMAKE_CACHEFILE_DIR')
 
@@ -1201,31 +1291,66 @@ def stale_cache(src, build):
     return None
 
 
+def wanted_generator(gen_args):
+    """-> the generator named in a cmake argument list ('-G', name), or None when it names none"""
+    for i, a in enumerate(gen_args):
+        if a == '-G' and i + 1 < len(gen_args):
+            return gen_args[i + 1]
+        if a.startswith('-G') and len(a) > 2:
+            return a[2:]
+    return None
+
+
+def generator_switched(cached, gen_args, windows):
+    """True when a build folder made with the generator cached cannot serve a configure with gen_args. Only Windows
+    switches between Ninja, MinGW Makefiles and Visual Studio; elsewhere an existing cache is left to cmake. Without
+    -G on Windows the Visual Studio generator is the default."""
+    if not windows or not cached:
+        return False
+    want = wanted_generator(gen_args)
+    if want is None:
+        return not cached.startswith('Visual Studio')
+    return cached != want
+
+
 def clean_build_dir(build):
-    """remove a CMake build folder; only one that holds a CMakeCache.txt. -> True when removed"""
+    """remove a CMake build folder; only one that holds a CMakeCache.txt. Read-only files and long paths are handled
+    by rmtree(). -> True when the folder holds no CMakeCache.txt afterwards (also when there was none to remove)"""
     if cache_paths(build) is None:
         note(f'{build}: no CMake cache, nothing to clean')
+        return True
+    rmtree(build)
+    if (Path(build) / 'CMakeCache.txt').exists():
+        note(
+            f'{build}: could not remove the old CMake build folder (a program may hold files in it); '
+            f'close it, or delete the folder by hand'
+        )
         return False
-    shutil.rmtree(build, ignore_errors=True)
     return True
 
 
 def cmake_build(src, build, defs, what, clean=False):
     """configure and build src into build (Release); -> True when both steps succeed.
-    A build folder made for another path (folder renamed or moved) is cleaned first; clean forces it."""
+    A build folder made for another path (folder renamed or moved) or with another generator (Windows: Ninja and
+    Visual Studio leave their libraries in different places) is cleaned first; clean forces it. When the old folder
+    cannot be removed the build fails with a note."""
     old = stale_cache(src, build)
+    gen = (cache_values(build, ('CMAKE_GENERATOR',)) or {}).get('CMAKE_GENERATOR')
     if old:
         note(f'{what}: the CMake cache in {build} was made for {old}, so the build folder is cleaned')
-        clean_build_dir(build)
+        if not clean_build_dir(build):
+            return False
+    elif generator_switched(gen, GEN_ARGS, WINDOWS):
+        note(f'{what}: {build} was made with the {gen} generator, so the build folder is cleaned')
+        if not clean_build_dir(build):
+            return False
     elif clean:
         note(f'{what}: cleaning {build} (--clean-build)')
-        clean_build_dir(build)
-    cfg = (
-        [CMAKE, '-S', src, '-B', build, '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON']
-        + GEN_ARGS
-        + [f'-D{d}' for d in defs]
-    )
-    rc = run(cfg, quiet=True)
+        if not clean_build_dir(build):
+            return False
+    cfg = [CMAKE, '-S', src, '-B', build, '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON']
+    cfg += GEN_ARGS + [f'-D{d}' for d in defs]
+    rc = run(cfg, env=BUILD_ENV, quiet=True)
     if rc != 0 and any(
         m in getattr(run, 'out', '')
         for m in (
@@ -1238,12 +1363,14 @@ def cmake_build(src, build, defs, what, clean=False):
         note(
             f'{what}: the CMake cache does not fit this folder, so the build folder is cleaned once and configured again'
         )
-        clean_build_dir(build)
-        rc = run(cfg, quiet=True)
+        if not clean_build_dir(build):
+            return False
+        rc = run(cfg, env=BUILD_ENV, quiet=True)
     if rc != 0:
         note(f'cmake could not configure {what} (a missing compiler or library; the fallback is named below)')
         return False
-    if run([CMAKE, '--build', build, '--config', 'Release', '-j', str(os.cpu_count() or 2)], quiet=True) != 0:
+    jobs = str(os.cpu_count() or 2)
+    if run([CMAKE, '--build', build, '--config', 'Release', '-j', jobs], env=BUILD_ENV, quiet=True) != 0:
         note(f'the build of {what} failed')
         return False
     return True
@@ -1305,6 +1432,7 @@ def build_all(args, tools):
         note(f'{" and ".join(missing)} not found: nothing is built, the viewer uses what is already there')
         return problems
 
+    prepare_toolchain()
     if os.environ.get('MAGPIE_NATIVE'):
         note(f'field/native: MAGPIE_NATIVE={os.environ["MAGPIE_NATIVE"]} is set, so the kernels are not built here')
     else:
@@ -1760,6 +1888,19 @@ def absolute(args):
     args.venv, args.state_dir, args.command_file = ab(args.venv), ab(args.state_dir), ab(args.command_file)
 
 
+def want_ninja_install(args):
+    """-> whether to install Ninja with winget now: only when the launcher runs on a terminal and the answer is yes.
+    Unattended runs, --non-interactive and --no-system-install never install it; the Visual Studio generator
+    builds without Ninja."""
+    if getattr(args, 'no_system_install', False) or getattr(args, 'non_interactive', False) or not _interactive():
+        return False
+    try:
+        ans = input('   Install Ninja (a faster CMake generator) with winget now? [y/N] ')
+    except (EOFError, OSError):
+        return False
+    return ans.strip().lower() in ('y', 'yes')
+
+
 def ensure_tools(args, modify):
     """step 2: find, and where allowed install, libjpeg-turbo, exiftool, cmake and a compiler; -> the tools dict"""
     if WINDOWS:
@@ -1777,8 +1918,14 @@ def ensure_tools(args, modify):
 
     have_ninja = bool(find_ninja())
     if WINDOWS and building and not have_ninja:
-        if system_install('ninja', args):
-            have_ninja = bool(find_ninja())
+        if want_ninja_install(args):
+            if system_install('ninja', args):
+                have_ninja = bool(find_ninja())
+        else:
+            note(
+                f'ninja not installed (the Visual Studio generator is used without it); '
+                f'to install it: {install_hint("ninja")}'
+            )
 
     compiler = has_compiler()
     if building and not compiler and system_install('compiler', args):
@@ -1933,7 +2080,6 @@ def _main():
     host = '0.0.0.0' if args.lan else args.host
     modify = not (args.no_install or args.check_only)
     os.environ.setdefault('PIP_NO_INPUT', '1')  # nothing may ask a question
-    os.environ.setdefault('CMAKE_EXPORT_COMPILE_COMMANDS', '1')
     os.environ.setdefault('PIP_DISABLE_PIP_VERSION_CHECK', '1')
     os.environ.setdefault('GIT_TERMINAL_PROMPT', '0')
     os.chdir(REPO)  # the launcher runs from any folder
