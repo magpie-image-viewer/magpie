@@ -29,11 +29,14 @@ Burst-start convergence (perch and pre phases starting at j = 0): ref_late = med
   -2 / -1, before the first saved image); conv_j = first j with |o| < 0.5 at j, j+1, j+2; start_off = |o0| >= 1.
 Outputs: lens/phases.csv (one row per phase), lens/episodes.csv, lens/frames_lens.pkl (per frame o, step, flags).
 Usage: python3 lens_metrics.py"""
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import sys
 import numpy as np, pandas as pd
+
 sys.path.insert(0, f'{PATHS.REPO}/analysis-scripts/park1')
 from h2_metrics import turning_points  # noqa: E402  (af_field / H2 reversal rule)
 from lens_load import frames, OUT  # noqa: E402
@@ -42,7 +45,7 @@ COC = 0.03
 
 
 def dof_at(s, N, fl):
-    return 2 * N * COC * s ** 2 / fl ** 2
+    return 2 * N * COC * s**2 / fl**2
 
 
 def episodes(o, seg, thr):
@@ -51,9 +54,16 @@ def episodes(o, seg, thr):
     while i < n:
         if np.isfinite(o[i]) and abs(o[i]) >= thr:
             k = i
-            while k + 1 < n and seg[k + 1] == seg[i] and np.isfinite(o[k + 1]) and abs(o[k + 1]) >= thr and np.sign(o[k + 1]) == np.sign(o[i]):
+            while (
+                k + 1 < n
+                and seg[k + 1] == seg[i]
+                and np.isfinite(o[k + 1])
+                and abs(o[k + 1]) >= thr
+                and np.sign(o[k + 1]) == np.sign(o[i])
+            ):
                 k += 1
-            out.append((i, k)); i = k + 1
+            out.append((i, k))
+            i = k + 1
         else:
             i += 1
     return out
@@ -68,9 +78,19 @@ def main():
     single = f.kind.isin(['head', 'body'])
     shift = np.hypot(f.box_cx - pcx, f.box_cy - pcy) / f.box_size
     ratio = f.box_size / psz
-    f['box_still'] = single & g.kind.shift().isin(['head', 'body']).values & (shift <= 0.35) & ratio.between(0.8, 1.25) & (f.jump == 0)
+    f['box_still'] = (
+        single
+        & g.kind.shift().isin(['head', 'body']).values
+        & (shift <= 0.35)
+        & ratio.between(0.8, 1.25)
+        & (f.jump == 0)
+    )
     f['single'] = single
-    f['o'] = np.nan; f['o_roll'] = np.nan; f['ref'] = np.nan; f['dofref'] = np.nan; f['step'] = np.nan
+    f['o'] = np.nan
+    f['o_roll'] = np.nan
+    f['ref'] = np.nan
+    f['dofref'] = np.nan
+    f['step'] = np.nan
     ph_rows, ep_rows = [], []
     pre_ref = {}
     order = f.phase.map({'pre': 0, 'perch': 1, 'post': 2}).fillna(1)
@@ -78,18 +98,45 @@ def main():
     for (B, phase), d in f.sort_values(['B', '_po', 'j']).groupby(['B', 'phase'], sort=False):
         d = d.sort_values('j')
         L = d[d.fd2.notna()]
-        row = dict(B=B, phase=phase, cls=d.cls.iloc[0], run=d.run.iloc[0], set=d.set.iloc[0], n=len(d), n_fd=len(L),
-                   ext=d.ext.iloc[0], area=d.AFAreaMode.iloc[0], fl=d.fl.median(), fnum=d.fnum.median(), iso=d.iso.median(),
-                   mev=d.mev.median(), tone=d.tone.iloc[0], species=d.species.iloc[0], scene=d.scene.iloc[0],
-                   clutter=d.clutter.iloc[0], t0=d.t0.iloc[0], takeoff_type=d.takeoff_type.iloc[0],
-                   af_on_bird_pre=d.af_on_bird_pre.iloc[0], judgeable=d.bird_judgeable.iloc[0], watoff=bool(d.watoff.iloc[0]),
-                   head=(d.kind == 'head').mean(), body=(d.kind == 'body').mean(), lost=(d.kind == 'lost').mean(),
-                   box_still=d.box_still.mean(), box_px=d[d.single].box_size.median(),
-                   head_px=d[d.kind == 'head'].box_size.median(), body_px=d[d.kind == 'body'].box_size.median(),
-                   frame_mean=d.frame_mean.median(), box_mean=d[d.single].box_mean.median(), box_std=d[d.single].box_std.median(),
-                   jumps=int(d.jump.sum()), frozen=d.frozen.mean(),
-                   bob=(d.box_on_bird == 'yes').sum() / max(1, d.box_on_bird.isin(['yes', 'no', 'none']).sum())
-                   if d.box_on_bird.notna().any() else np.nan)
+        row = dict(
+            B=B,
+            phase=phase,
+            cls=d.cls.iloc[0],
+            run=d.run.iloc[0],
+            set=d.set.iloc[0],
+            n=len(d),
+            n_fd=len(L),
+            ext=d.ext.iloc[0],
+            area=d.AFAreaMode.iloc[0],
+            fl=d.fl.median(),
+            fnum=d.fnum.median(),
+            iso=d.iso.median(),
+            mev=d.mev.median(),
+            tone=d.tone.iloc[0],
+            species=d.species.iloc[0],
+            scene=d.scene.iloc[0],
+            clutter=d.clutter.iloc[0],
+            t0=d.t0.iloc[0],
+            takeoff_type=d.takeoff_type.iloc[0],
+            af_on_bird_pre=d.af_on_bird_pre.iloc[0],
+            judgeable=d.bird_judgeable.iloc[0],
+            watoff=bool(d.watoff.iloc[0]),
+            head=(d.kind == 'head').mean(),
+            body=(d.kind == 'body').mean(),
+            lost=(d.kind == 'lost').mean(),
+            box_still=d.box_still.mean(),
+            box_px=d[d.single].box_size.median(),
+            head_px=d[d.kind == 'head'].box_size.median(),
+            body_px=d[d.kind == 'body'].box_size.median(),
+            frame_mean=d.frame_mean.median(),
+            box_mean=d[d.single].box_mean.median(),
+            box_std=d[d.single].box_std.median(),
+            jumps=int(d.jump.sum()),
+            frozen=d.frozen.mean(),
+            bob=(d.box_on_bird == 'yes').sum() / max(1, d.box_on_bird.isin(['yes', 'no', 'none']).sum())
+            if d.box_on_bird.notna().any()
+            else np.nan,
+        )
         if phase == 'post':
             ref = pre_ref.get(B, np.nan)
         else:
@@ -102,28 +149,37 @@ def main():
         dref = dof_at(ref, N, fl) if np.isfinite(ref) else (dof_at(L.fd2.median(), N, fl) if len(L) else np.nan)
         row['dof_mm'] = dref
         if len(L) < 3:
-            ph_rows.append(row); continue
+            ph_rows.append(row)
+            continue
         idx = L.index
         o = ((L.fd2 - ref) / dref).values if np.isfinite(ref) else np.full(len(L), np.nan)
-        f.loc[idx, 'o'] = o; f.loc[idx, 'ref'] = ref; f.loc[idx, 'dofref'] = dref
-        seg = L.seg.values; jj = L.j.values
+        f.loc[idx, 'o'] = o
+        f.loc[idx, 'ref'] = ref
+        f.loc[idx, 'dofref'] = dref
+        seg = L.seg.values
+        jj = L.j.values
         consec = np.r_[False, (seg[1:] == seg[:-1]) & (np.diff(jj) == 1)]
         st = np.r_[np.nan, np.diff(L.fd2.values)] / dref
         st[~consec] = np.nan
         f.loc[idx, 'step'] = st
         # rolling-median reference
-        roll = L.groupby('seg').fd2.transform(lambda v: v.rolling(15, center=True, min_periods=5).median())   # within segment
+        roll = L.groupby('seg').fd2.transform(
+            lambda v: v.rolling(15, center=True, min_periods=5).median()
+        )  # within segment
         orl = ((L.fd2 - roll) / dref).values
         f.loc[idx, 'o_roll'] = orl
         dur = len(L) / 30.0
         row['dur_s'] = dur
         s_ok = st[np.isfinite(st)]
-        row.update(med_step=np.median(np.abs(s_ok)) if len(s_ok) else np.nan,
-                   p90_step=np.quantile(np.abs(s_ok), .9) if len(s_ok) else np.nan,
-                   max_step=np.max(np.abs(s_ok)) if len(s_ok) else np.nan,
-                   sh_step05=np.mean(np.abs(s_ok) >= 0.5) if len(s_ok) else np.nan,
-                   travel=np.sum(np.abs(s_ok)) / dur, n_steps=len(s_ok),
-                   max_step_mm=np.max(np.abs(np.diff(L.fd2.values)[consec[1:]])) if consec.any() else np.nan)
+        row.update(
+            med_step=np.median(np.abs(s_ok)) if len(s_ok) else np.nan,
+            p90_step=np.quantile(np.abs(s_ok), 0.9) if len(s_ok) else np.nan,
+            max_step=np.max(np.abs(s_ok)) if len(s_ok) else np.nan,
+            sh_step05=np.mean(np.abs(s_ok) >= 0.5) if len(s_ok) else np.nan,
+            travel=np.sum(np.abs(s_ok)) / dur,
+            n_steps=len(s_ok),
+            max_step_mm=np.max(np.abs(np.diff(L.fd2.values)[consec[1:]])) if consec.any() else np.nan,
+        )
         # reversals per segment, constant DOF
         nrev = {0.5: 0, 1.0: 0}
         amps = []
@@ -136,48 +192,91 @@ def main():
                 nrev[REV] += len(tp)
                 if REV == 0.5:
                     amps += [min(a, b) / dref for (_, a, b) in tp]
-        row['rev05'] = nrev[0.5] / dur; row['rev10'] = nrev[1.0] / dur; row['n_rev05'] = nrev[0.5]; row['n_rev10'] = nrev[1.0]
+        row['rev05'] = nrev[0.5] / dur
+        row['rev10'] = nrev[1.0] / dur
+        row['n_rev05'] = nrev[0.5]
+        row['n_rev10'] = nrev[1.0]
         row['rev_amp'] = np.median(amps) if amps else np.nan
         if np.isfinite(ref):
             tt = L.tB.values / 1000
-            row.update(sd=np.std(o, ddof=1), mad=np.median(np.abs(o - np.median(o))), rng=o.max() - o.min(),
-                       drift=abs(np.polyfit(tt, o, 1)[0]) if np.ptp(tt) > 0 else np.nan,
-                       off05=np.mean(np.abs(o) >= 0.5), off1=np.mean(np.abs(o) >= 1), off2=np.mean(np.abs(o) >= 2),
-                       omax=o[np.argmax(np.abs(o))])
+            row.update(
+                sd=np.std(o, ddof=1),
+                mad=np.median(np.abs(o - np.median(o))),
+                rng=o.max() - o.min(),
+                drift=abs(np.polyfit(tt, o, 1)[0]) if np.ptp(tt) > 0 else np.nan,
+                off05=np.mean(np.abs(o) >= 0.5),
+                off1=np.mean(np.abs(o) >= 1),
+                off2=np.mean(np.abs(o) >= 2),
+                omax=o[np.argmax(np.abs(o))],
+            )
             # image evidence reference frames
             near = L[(np.abs(o) < 0.5) & L.single.values]
-            es_ref = near.es.median(); ring_ref = near.ring_es.median(); bg_ref = near.bg_ratio.median()
+            es_ref = near.es.median()
+            ring_ref = near.ring_es.median()
+            bg_ref = near.bg_ratio.median()
             for name, oo, thr in (('exc1', o, 1.0), ('exc05', o, 0.5), ('fast1', orl, 1.0)):
                 eps = episodes(oo, seg, thr)
                 row[f'n_{name}'] = len(eps)
                 row[f'{name}_rate'] = len(eps) / dur
-                for (i0, i1) in eps:
-                    pk = i0 + int(np.nanargmax(np.abs(oo[i0:i1 + 1])))
+                for i0, i1 in eps:
+                    pk = i0 + int(np.nanargmax(np.abs(oo[i0 : i1 + 1])))
                     nxt = i1 + 1
                     if nxt < len(L) and seg[nxt] == seg[i1]:
-                        ret = 'return' if abs(oo[nxt]) < 0.5 * thr else 'partial'     # back within half the threshold
+                        ret = 'return' if abs(oo[nxt]) < 0.5 * thr else 'partial'  # back within half the threshold
                     else:
                         ret = 'censored'
-                    fr_e = L.iloc[i0:i1 + 1]
+                    fr_e = L.iloc[i0 : i1 + 1]
                     # box held: frame before onset (any frame, not only lens frames) and all episode frames
                     jb = L.j.values[i0] - 1
                     prev = d[d.j == jb]
                     held = False
-                    if len(prev) and prev.single.iloc[0] and prev.jump.iloc[0] == 0 and fr_e.single.all() and (fr_e.jump == 0).all():
+                    if (
+                        len(prev)
+                        and prev.single.iloc[0]
+                        and prev.jump.iloc[0] == 0
+                        and fr_e.single.all()
+                        and (fr_e.jump == 0).all()
+                    ):
                         c0 = prev.iloc[0]
                         dd = np.hypot(fr_e.box_cx - c0.box_cx, fr_e.box_cy - c0.box_cy) / c0.box_size
                         held = bool((dd <= 0.5).all())
                     P = L.iloc[pk]
-                    ep_rows.append(dict(kind=name, B=B, phase=phase, cls=row['cls'], run=row['run'], set=row['set'],
-                                        j0=int(L.j.values[i0]), j1=int(L.j.values[i1]), jpk=int(P.j), file_pk=P.file, dir_pk=P.dir,
-                                        file0=L.file.values[i0], dur_fr=i1 - i0 + 1, peak=float(oo[pk]),
-                                        peak_mm=float(oo[pk] * dref), ret=ret, at_start=bool(i0 == 0), held=held,
-                                        box_pk=P.kind, t_ms=float(P.tB), t_from_t0=float(P.j - row['t0']) if np.isfinite(row['t0']) else np.nan,
-                                        es_ratio=P.es / es_ref if es_ref > 0 else np.nan,
-                                        ring_ratio=P.ring_es / ring_ref if ring_ref > 0 else np.nan,
-                                        bg_rel=P.bg_ratio / bg_ref if bg_ref > 0 else np.nan, n_ref_frames=len(near),
-                                        dof_mm=dref, ref_m=ref / 1000, tone=row['tone'], clutter=row['clutter'],
-                                        scene=row['scene'], area=row['area'], watoff=row['watoff']))
+                    ep_rows.append(
+                        dict(
+                            kind=name,
+                            B=B,
+                            phase=phase,
+                            cls=row['cls'],
+                            run=row['run'],
+                            set=row['set'],
+                            j0=int(L.j.values[i0]),
+                            j1=int(L.j.values[i1]),
+                            jpk=int(P.j),
+                            file_pk=P.file,
+                            dir_pk=P.dir,
+                            file0=L.file.values[i0],
+                            dur_fr=i1 - i0 + 1,
+                            peak=float(oo[pk]),
+                            peak_mm=float(oo[pk] * dref),
+                            ret=ret,
+                            at_start=bool(i0 == 0),
+                            held=held,
+                            box_pk=P.kind,
+                            t_ms=float(P.tB),
+                            t_from_t0=float(P.j - row['t0']) if np.isfinite(row['t0']) else np.nan,
+                            es_ratio=P.es / es_ref if es_ref > 0 else np.nan,
+                            ring_ratio=P.ring_es / ring_ref if ring_ref > 0 else np.nan,
+                            bg_rel=P.bg_ratio / bg_ref if bg_ref > 0 else np.nan,
+                            n_ref_frames=len(near),
+                            dof_mm=dref,
+                            ref_m=ref / 1000,
+                            tone=row['tone'],
+                            clutter=row['clutter'],
+                            scene=row['scene'],
+                            area=row['area'],
+                            watoff=row['watoff'],
+                        )
+                    )
             # convergence at burst start
             if phase in ('perch', 'pre') and L.j.values[0] == 0:
                 late = L[L.j >= 4]
@@ -186,12 +285,15 @@ def main():
                     ol = (L.fd2.values - rl) / dref
                     row['o0'] = ol[0]
                     tag = d.sort_values('j').fd_mm.values
-                    row['otag0'] = (tag[0] - rl) / dref; row['otag1'] = (tag[1] - rl) / dref if len(tag) > 1 else np.nan
+                    row['otag0'] = (tag[0] - rl) / dref
+                    row['otag1'] = (tag[1] - rl) / dref if len(tag) > 1 else np.nan
                     cj = np.nan
                     for k in range(len(ol) - 2):
-                        if np.all(np.abs(ol[k:k + 3]) < 0.5) and np.all(consec[k + 1:k + 3]):
-                            cj = L.j.values[k]; break
-                    row['conv_j'] = cj; row['start_off'] = abs(ol[0]) >= 1
+                        if np.all(np.abs(ol[k : k + 3]) < 0.5) and np.all(consec[k + 1 : k + 3]):
+                            cj = L.j.values[k]
+                            break
+                    row['conv_j'] = cj
+                    row['start_off'] = abs(ol[0]) >= 1
                     row['box0'] = d.kind.iloc[0]
                     f.loc[idx, 'o_late'] = ol
         ph_rows.append(row)

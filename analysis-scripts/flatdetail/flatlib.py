@@ -21,6 +21,7 @@ the noise term Ln = clip(log2(fa_sn / s0), lo, hi) as main effect and in an inte
 (merged3); the J5 form has none. L2 penalty lambda 5 on the standardised weights (bias unpenalised), optionally
 multiplied per feature, optional sample weights.
 """
+
 import math
 import os
 import sys
@@ -31,18 +32,18 @@ import pandas as pd
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..'))
 sys.path.insert(0, os.path.join(HERE, '..', 'merged'))
-import fit_noise_term as F   # noqa: E402
-from field import merged     # noqa: E402
+import fit_noise_term as F  # noqa: E402
+from field import merged  # noqa: E402
 
-LAM = 5.0                    # L2 on the standardised weights
-EPS = 1e-6                   # floor of the energy percentiles before the logarithm
+LAM = 5.0  # L2 on the standardised weights
+EPS = 1e-6  # floor of the energy percentiles before the logarithm
 JPEG = ('fa_p', 'es', 'fa_tile75', 'fa_hf', 'fa_ob')
 RAW = ('lum_r2post', 'lum_z2_log10')
 AREA = ('a_lp25', 'a_lp50', 'a_cov', 'a_flat', 'a_lp50b')
-PEAKY = ('es', 'fa_hf', 'fa_ob')          # the peak-edge features candidate B drops
-PEAKY4 = PEAKY + ('fa_tile75',)           # the ones candidate B2 penalises harder
-PEN = 8.0                                 # B2 penalty multiplier on PEAKY4 (lambda 40)
-S0 = merged.MAIN['s0']                    # noise reference of merged3
+PEAKY = ('es', 'fa_hf', 'fa_ob')  # the peak-edge features candidate B drops
+PEAKY4 = PEAKY + ('fa_tile75',)  # the ones candidate B2 penalises harder
+PEN = 8.0  # B2 penalty multiplier on PEAKY4 (lambda 40)
+S0 = merged.MAIN['s0']  # noise reference of merged3
 
 # candidate -> (main features or None, J5 features, penalty multipliers)
 CANDS = {
@@ -52,14 +53,22 @@ CANDS = {
     'C': (None, JPEG + AREA, {}),
     'C2': (None, tuple(f for f in JPEG + AREA if f not in PEAKY), {}),
 }
-BASE = {'M3': (JPEG + RAW, JPEG, {})}     # the merged3 form refitted in the same loop
+BASE = {'M3': (JPEG + RAW, JPEG, {})}  # the merged3 form refitted in the same loop
 
 
 def area_cols(d):
     """the AREA columns from the featpass columns j1_p25, j1_p50, j1_cov, j1_flat, j2_p50 of DataFrame d"""
     lg = lambda v: np.log10(np.maximum(v.astype(float), EPS))
-    return pd.DataFrame(dict(a_lp25=lg(d['j1_p25']), a_lp50=lg(d['j1_p50']), a_cov=d['j1_cov'].astype(float),
-                             a_flat=d['j1_flat'].astype(float), a_lp50b=lg(d['j2_p50'])), index=d.index)
+    return pd.DataFrame(
+        dict(
+            a_lp25=lg(d['j1_p25']),
+            a_lp50=lg(d['j1_p50']),
+            a_cov=d['j1_cov'].astype(float),
+            a_flat=d['j1_flat'].astype(float),
+            a_lp50b=lg(d['j2_p50']),
+        ),
+        index=d.index,
+    )
 
 
 def load_rated(table, feats, src='table'):
@@ -82,7 +91,9 @@ def load_rated(table, feats, src='table'):
 
 def main_ok(d):
     """rows the main model scores: ISO >= 1600 (its fitted range), both RAW features and the noise present"""
-    return ((d['iso'] >= 1600) & np.isfinite(d['lum_r2post']) & np.isfinite(d['lum_z2_log10']) & np.isfinite(d['fa_sn'])).to_numpy()
+    return (
+        (d['iso'] >= 1600) & np.isfinite(d['lum_r2post']) & np.isfinite(d['lum_z2_log10']) & np.isfinite(d['fa_sn'])
+    ).to_numpy()
 
 
 def ln_term(sn, lo=None, hi=None):
@@ -137,10 +148,10 @@ class Cand:
         """(names, weights) for the note: bias, then main effects, then (main) interactions and the noise term"""
         p = len(self.feats)
         names = ['bias'] + list(self.feats)
-        w = list(self.w[:1 + p])
+        w = list(self.w[: 1 + p])
         if self.main:
             names += [f + '*Ln' for f in self.feats] + ['Ln']
-            w += list(self.w[1 + p:])
+            w += list(self.w[1 + p :])
         return names, [float(v) for v in w]
 
 
@@ -173,7 +184,9 @@ def published(d, route_main):
         if route_main[i]:
             out[i] = merged.logit(r)
         else:
-            out[i] = merged.J5['bias'] + sum(w * merged._z(r.get(k), med, mu, sd) for k, w, med, mu, sd in merged.J5['terms'])
+            out[i] = merged.J5['bias'] + sum(
+                w * merged._z(r.get(k), med, mu, sd) for k, w, med, mu, sd in merged.J5['terms']
+            )
     return out
 
 
@@ -181,11 +194,11 @@ def sig(s):
     return 1 / (1 + np.exp(-np.clip(s, -30, 30)))
 
 
-STACK_W = 0.05               # weight of one stack frame in the with-stack variants
-PAIR_W = 1.0                 # weight of each frame of the spider pair (the user's pairwise statement)
-SPIDER = ('olympus', 1)      # (set, stack) of the spider stack; frame 14 is to rank above frame 25 (0-based frame numbers)
+STACK_W = 0.05  # weight of one stack frame in the with-stack variants
+PAIR_W = 1.0  # weight of each frame of the spider pair (the user's pairwise statement)
+SPIDER = ('olympus', 1)  # (set, stack) of the spider stack; frame 14 is to rank above frame 25 (0-based frame numbers)
 SPIDER_PAIR = (14, 25)
-THR = 0.7                    # agent label: curve c >= THR (as analysis-scripts/stacks/eval_stacks.py)
+THR = 0.7  # agent label: curve c >= THR (as analysis-scripts/stacks/eval_stacks.py)
 
 
 def load_stacks(frames, feats, curves, frames_b, head):
@@ -202,12 +215,15 @@ def load_stacks(frames, feats, curves, frames_b, head):
     cv = cv.drop_duplicates(['set', 'stack', 'file'])[['set', 'stack', 'file', 'cp', 'ce']]
 
     def build(fr, ft):
-        d = fr.merge(ft[['set', 'file', 'j1_p25', 'j1_p50', 'j1_cov', 'j1_flat', 'j2_p50']], on=['set', 'file'], how='left')
+        d = fr.merge(
+            ft[['set', 'file', 'j1_p25', 'j1_p50', 'j1_cov', 'j1_flat', 'j2_p50']], on=['set', 'file'], how='left'
+        )
         d = pd.concat([d, area_cols(d)], axis=1)
         d = d.merge(cv, on=['set', 'stack', 'file'], how='left')
         d['route_main'] = (d['mg_model'] == 'main').to_numpy()
         d['excluded'] = (d['set'] == 'canon_0929') & (d['stack'] == 1)
         return d.sort_values(['set', 'stack', 'idx']).reset_index(drop=True)
+
     a = build(fr, ft)
     hd = pd.read_csv(head)
     hd['set'] = 'cats'

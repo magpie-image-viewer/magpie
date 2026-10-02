@@ -24,6 +24,7 @@ Hold mode (AF 'saturation'), per series and hold time (s perched before takeoff)
 Series are the Servo settings plus 'mirrored' for flipped pages. Series means average
 over takeoffs; the types are listed separately so a lopsided mix can be spotted.
 """
+
 import argparse, collections, csv
 import numpy as np
 
@@ -103,7 +104,7 @@ def takeoff_stats(seq):
             continue
         dz = f(zs[i + 1], 'z_head_mm') - f(zs[i - 1], 'z_head_mm')
         dt = (t(zs[i + 1]) - t(zs[i - 1])) / 1000
-        if dt > 0 and abs(dz / dt) > 50:              # moving in depth faster than 50 mm/s
+        if dt > 0 and abs(dz / dt) > 50:  # moving in depth faster than 50 mm/s
             dl.append(np.sign(dz) * f(r, 'focus_err_dof'))
     x['dlag'] = float(np.median(dl)) if dl else None
     # reversals in depth
@@ -155,8 +156,12 @@ def main():
     ap.add_argument('--from', dest='first')
     ap.add_argument('--to', dest='last')
     a = ap.parse_args()
-    rows = [dict(r, _src=p) for p in a.csv for r in csv.DictReader(open(p, encoding='utf-8'))
-            if r.get('status') == 'ok' and r.get('code_fmt') == '5']
+    rows = [
+        dict(r, _src=p)
+        for p in a.csv
+        for r in csv.DictReader(open(p, encoding='utf-8'))
+        if r.get('status') == 'ok' and r.get('code_fmt') == '5'
+    ]
     stem = lambda r: r['file'].split('.')[0]
     rows = [r for r in rows if (not a.first or stem(r) >= a.first) and (not a.last or stem(r) <= a.last)]
     if not rows:
@@ -172,25 +177,33 @@ def main():
     er = {s: v for (hm, s), v in stats.items() if hm == '0'}
     if er:
         print('ERRATIC FLIGHT (per takeoff means, 95% bootstrap)')
-        print(f"{'series':34} {'n':>3} {'types':>16} {'box on bird':>16} {'first loss ms':>16} {'frozen':>7} {'at ms':>6} {'box lag':>7}")
+        print(
+            f"{'series':34} {'n':>3} {'types':>16} {'box on bird':>16} {'first loss ms':>16} {'frozen':>7} {'at ms':>6} {'box lag':>7}"
+        )
         for s in sorted(er):
             v = er[s]
             ty = collections.Counter(TYPES.get(x['sc'], x['sc'])[0] for x in v)
             fz = [x['frz'] for x in v if x['frz'] is not None]
-            print(f"{s:34} {len(v):3d} {' '.join(f'{k}{n}' for k, n in sorted(ty.items())):>16} {ci([x['on'] for x in v], True)} "
-                  f"{ci([x['first'] for x in v])} {len(fz) / len(v):7.0%} {fmt(np.median(fz) if fz else None)} "
-                  f"{fmt(np.median([x['lag'] for x in v if x['lag'] is not None] or [np.nan]), w=7)}")
-        print(f"\n{'focus':34} {'in focus, all':>16} {'box on bird':>16} {'depth lag':>9} {'rev':>4} "
-              f"{'0-150':>6} {'150-300':>7} {'300-500':>7} {'back ms':>7} {'hover':>6}")
+            print(
+                f"{s:34} {len(v):3d} {' '.join(f'{k}{n}' for k, n in sorted(ty.items())):>16} {ci([x['on'] for x in v], True)} "
+                f"{ci([x['first'] for x in v])} {len(fz) / len(v):7.0%} {fmt(np.median(fz) if fz else None)} "
+                f"{fmt(np.median([x['lag'] for x in v if x['lag'] is not None] or [np.nan]), w=7)}"
+            )
+        print(
+            f"\n{'focus':34} {'in focus, all':>16} {'box on bird':>16} {'depth lag':>9} {'rev':>4} "
+            f"{'0-150':>6} {'150-300':>7} {'300-500':>7} {'back ms':>7} {'hover':>6}"
+        )
         for s in sorted(er):
             v = er[s]
             dl = [x['dlag'] for x in v if x['dlag'] is not None]
-            print(f"{s:34} {ci([x['if_all'] for x in v], True)} {ci([x['if_on'] for x in v], True)} "
-                  f"{(f'{np.median(dl):+.2f}' if dl else '-'):>9} {sum(x['nrev'] for x in v):4d} "
-                  f"{fmt(mean([x['r0'] for x in v]), True)} {fmt(mean([x['r1'] for x in v]), True, 7)} "
-                  f"{fmt(mean([x['r2'] for x in v]), True, 7)} "
-                  f"{fmt(np.median([x['rec'] for x in v if x['rec'] is not None] or [np.nan]), w=7)} "
-                  f"{fmt(mean([x['if_hover'] for x in v]), True)}")
+            print(
+                f"{s:34} {ci([x['if_all'] for x in v], True)} {ci([x['if_on'] for x in v], True)} "
+                f"{(f'{np.median(dl):+.2f}' if dl else '-'):>9} {sum(x['nrev'] for x in v):4d} "
+                f"{fmt(mean([x['r0'] for x in v]), True)} {fmt(mean([x['r1'] for x in v]), True, 7)} "
+                f"{fmt(mean([x['r2'] for x in v]), True, 7)} "
+                f"{fmt(np.median([x['rec'] for x in v if x['rec'] is not None] or [np.nan]), w=7)} "
+                f"{fmt(mean([x['if_hover'] for x in v]), True)}"
+            )
         print('\nin focus (box on bird) by flight type')
         tys = sorted({x['sc'] for v in er.values() for x in v})
         print(f"{'':34} " + ' '.join(f'{TYPES.get(t, t):>9}' for t in tys))
@@ -200,18 +213,22 @@ def main():
     ho = {s: v for (hm, s), v in stats.items() if hm == '1'}
     if ho:
         print('\nHOLD MODE (s perched before takeoff)')
-        print(f"{'series':34} {'held s':>6} {'n':>3} {'perched: on bird':>16} {'in focus':>9} {'first loss ms':>16} "
-              f"{'lag 100-200':>11} {'in focus 0-300':>16} {'first soft ms':>16}")
+        print(
+            f"{'series':34} {'held s':>6} {'n':>3} {'perched: on bird':>16} {'in focus':>9} {'first loss ms':>16} "
+            f"{'lag 100-200':>11} {'in focus 0-300':>16} {'first soft ms':>16}"
+        )
         for s in sorted(ho):
             groups = collections.defaultdict(list)
             for x in ho[s]:
                 groups[5 * round((x['held'] or 0) / 5)].append(x)
             for h in sorted(groups):
                 v = groups[h]
-                print(f"{s:34} {h:6d} {len(v):3d} {fmt(mean([x['pre_on'] for x in v]), True, 16)} "
-                      f"{fmt(mean([x['pre_if'] for x in v]), True, 9)} {ci([x['first'] for x in v])} "
-                      f"{fmt(np.median([x['lag12'] for x in v if x['lag12'] is not None] or [np.nan]), w=11)} "
-                      f"{ci([x['if03'] for x in v], True)} {ci([x['soft'] for x in v])}")
+                print(
+                    f"{s:34} {h:6d} {len(v):3d} {fmt(mean([x['pre_on'] for x in v]), True, 16)} "
+                    f"{fmt(mean([x['pre_if'] for x in v]), True, 9)} {ci([x['first'] for x in v])} "
+                    f"{fmt(np.median([x['lag12'] for x in v if x['lag12'] is not None] or [np.nan]), w=11)} "
+                    f"{ci([x['if03'] for x in v], True)} {ci([x['soft'] for x in v])}"
+                )
 
 
 if __name__ == '__main__':

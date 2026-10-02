@@ -16,6 +16,7 @@ and the optics of field/optics.py:
 
 Display and analysis only: nothing here is stored in a row or changes a score. Standard library and numpy.
 """
+
 import math
 import statistics
 
@@ -23,9 +24,9 @@ import numpy as np
 
 from . import fitutil, focusmap, optics
 
-SHOT_TOL_MM = 0.5            # frames whose focus distances differ by less than this are one shot
-MIN_CHUNK = 128              # smallest chunk (px)
-REF_W = 8192                 # width at which focusmap.CHUNK is defined
+SHOT_TOL_MM = 0.5  # frames whose focus distances differ by less than this are one shot
+MIN_CHUNK = 128  # smallest chunk (px)
+REF_W = 8192  # width at which focusmap.CHUNK is defined
 
 
 def chunk_for(w):
@@ -71,8 +72,13 @@ def shots(rows):
         n = _f(r.get('fnum'))
         m = mo['m']
         dof = optics.dof_mm(n, c, m)
-        s.update(m=math.nan if m is None else m, src=mo['src'], s_obj=mo['s_obj'], f_eff=mo['f_eff'],
-                 dof=math.nan if dof is None else dof)
+        s.update(
+            m=math.nan if m is None else m,
+            src=mo['src'],
+            s_obj=mo['s_obj'],
+            f_eff=mo['f_eff'],
+            dof=math.nan if dof is None else dof,
+        )
     return out
 
 
@@ -85,8 +91,16 @@ def steps(sh):
         st = abs(b['s_obj'] - a['s_obj'])
         dof = statistics.fmean([a['dof'], b['dof']]) if math.isfinite(a['dof'] + b['dof']) else math.nan
         cov = math.inf if st == 0 else dof / st
-        out.append(dict(a=sh.index(a), b=sh.index(b), step=st, dof=dof, coverage=cov,
-                        gap=math.nan if math.isnan(cov) else 0.0 if not math.isfinite(cov) or cov >= 1 else st - dof))
+        out.append(
+            dict(
+                a=sh.index(a),
+                b=sh.index(b),
+                step=st,
+                dof=dof,
+                coverage=cov,
+                gap=math.nan if math.isnan(cov) else 0.0 if not math.isfinite(cov) or cov >= 1 else st - dof,
+            )
+        )
     return out
 
 
@@ -107,8 +121,14 @@ def shot_p(sh, maps):
     """-> array (shots, chunks) of the highest map p over the frames of each shot (frame to frame jitter is large, so the best frame counts) (NaN where a chunk has no p)"""
     out = []
     for s in sh:
-        a = np.array([[np.nan if v is None else v for v in maps[i]['p']] for i in s['frames'] if maps[i] is not None], float)
-        out.append(np.nanmax(a, axis=0) if a.size and not np.all(np.isnan(a)) else np.full(len(maps[s['frames'][0]]['p']), np.nan))
+        a = np.array(
+            [[np.nan if v is None else v for v in maps[i]['p']] for i in s['frames'] if maps[i] is not None], float
+        )
+        out.append(
+            np.nanmax(a, axis=0)
+            if a.size and not np.all(np.isnan(a))
+            else np.full(len(maps[s['frames'][0]]['p']), np.nan)
+        )
     return np.array(out)
 
 
@@ -127,8 +147,13 @@ def evidence(P, thr=None):
     for k in range(len(P) - 1):
         n = min(S[k].sum(), S[k + 1].sum())
         ov.append(float((S[k] & S[k + 1]).sum() / n) if n else math.nan)
-    return dict(best=best.tolist(), pmax=[round(float(v), 3) for v in pmax], sharp=S.sum(axis=1).astype(int).tolist(),
-                overlap=ov, covered=float(S.any(axis=0).mean()) if S.size else math.nan)
+    return dict(
+        best=best.tolist(),
+        pmax=[round(float(v), 3) for v in pmax],
+        sharp=S.sum(axis=1).astype(int).tolist(),
+        overlap=ov,
+        covered=float(S.any(axis=0).mean()) if S.size else math.nan,
+    )
 
 
 def summary(rows, maps, thr=None):
@@ -148,8 +173,21 @@ def summary(rows, maps, thr=None):
     # gap should show fewer; report both means, the caller judges
     ocov = [o for o, s in zip(ov, st) if math.isfinite(o) and s['coverage'] >= 1]
     ogap = [o for o, s in zip(ov, st) if math.isfinite(o) and s['coverage'] < 1]
-    return dict(chunk=ref['chunk'], cols=ref['cols'], rows=ref['rows'],
-                shots=[dict(k=k, fd=s['fd'], s_obj=s['s_obj'], m=s['m'], dof=s['dof'], frames=s['frames'], src=s['src']) for k, s in enumerate(sh)],
-                steps=st, fit=dict(step_mm=step, dof_mm=dof, coverage=cov), evidence=ev,
-                agree=dict(overlap_covered=statistics.fmean(ocov) if ocov else math.nan, n_covered=len(ocov),
-                           overlap_gap=statistics.fmean(ogap) if ogap else math.nan, n_gap=len(ogap)))
+    return dict(
+        chunk=ref['chunk'],
+        cols=ref['cols'],
+        rows=ref['rows'],
+        shots=[
+            dict(k=k, fd=s['fd'], s_obj=s['s_obj'], m=s['m'], dof=s['dof'], frames=s['frames'], src=s['src'])
+            for k, s in enumerate(sh)
+        ],
+        steps=st,
+        fit=dict(step_mm=step, dof_mm=dof, coverage=cov),
+        evidence=ev,
+        agree=dict(
+            overlap_covered=statistics.fmean(ocov) if ocov else math.nan,
+            n_covered=len(ocov),
+            overlap_gap=statistics.fmean(ogap) if ogap else math.nan,
+            n_gap=len(ogap),
+        ),
+    )

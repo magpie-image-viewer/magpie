@@ -16,7 +16,9 @@ For every CR3 it checks, read-only:
 Prints one line per file and a table per body (image, metadata, AF box, focus distance). Exit status 1
 when a check fails.
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, glob, io, math, os, sys
@@ -39,12 +41,15 @@ def main():
     a = ap.parse_args()
     files = [] if not a.samples else sorted(glob.glob(os.path.join(a.samples, '*', '*.[cC][rR]3')))
     if not files:
-        print(f'no CR3 samples{' under ' + a.samples if a.samples else ''}: nothing to check (set MAGPIE_CANON_CR3_SAMPLES or pass the folder)')
+        print(
+            f'no CR3 samples{" under " + a.samples if a.samples else ""}: nothing to check (set MAGPIE_CANON_CR3_SAMPLES or pass the folder)'
+        )
         return 0
     os.environ.setdefault('MAGPIE_SUBJECT', '0')
     from PIL import Image
     import af_field, af_viewer
     from field import boxbackend, cr3, cr3compat, fastmeta, meta
+
     be = boxbackend.resolve(a.backend)
     print(boxbackend.describe(be))
     af_field._init(None, be['name'])
@@ -89,8 +94,10 @@ def main():
         fd = r.get('fd_mm')
         fd = 'n/a' if fd is None or (isinstance(fd, float) and math.isnan(fd)) else f'{fd:.0f} mm ({r.get("fd_src")})'
         af = r.get('af_mode') or 'none'
-        print(f'{body[:24]:24s} {name[:44]:44s} {img:14s} {"analysed" if "error" not in r else "not analysed":13s} '
-              f'af={af:6s} fd={fd:22s} {"; ".join(msg)} {note or ""}' + (' FAIL: ' + '; '.join(bad) if bad else ''))
+        print(
+            f'{body[:24]:24s} {name[:44]:44s} {img:14s} {"analysed" if "error" not in r else "not analysed":13s} '
+            f'af={af:6s} fd={fd:22s} {"; ".join(msg)} {note or ""}' + (' FAIL: ' + '; '.join(bad) if bad else '')
+        )
         fails += bool(bad)
         b = bodies.setdefault(r.get('Model') or body, dict(img=set(), meta=set(), af=set(), fd=set()))
         b['img'].add(img)

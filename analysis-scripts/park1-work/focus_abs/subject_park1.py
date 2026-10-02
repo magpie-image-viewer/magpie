@@ -20,11 +20,14 @@ MAGPIE_SUBJECT_MODEL, MAGPIE_ORT_PROVIDERS, MAGPIE_ORT_THREADS (see field/subjec
 MAGPIE_DET_BACKEND, MAGPIE_DET_SHARE for the ncnn GPU backend (see field/det_backend.py and
 docs/INSTALL.md section 6). With ncnn the workers share the main process's GPU session.
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, csv, glob, json, os, sys, time
 from concurrent.futures import ProcessPoolExecutor, as_completed
+
 # numpy's BLAS (OpenBLAS / MKL) starts one busy-waiting thread per core in every process. The only BLAS
 # call on the per-frame path, the small mask product in field/subject.py, gains nothing from them, and in
 # a process pool they oversubscribe the CPU (about 2 s of CPU per frame). One thread gives the same results.
@@ -33,15 +36,15 @@ for _v in ('OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS'):
 
 REPO = os.environ.get('MAGPIE_REPO', PATHS.REPO)
 sys.path.insert(0, REPO)
-import numpy as np                              # noqa: E402
-import pandas as pd                             # noqa: E402
-import af_field                                 # noqa: E402
-from field import burst, focus_abs, subject      # noqa: E402
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+import af_field  # noqa: E402
+from field import burst, focus_abs, subject  # noqa: E402
 
 RAW = f'{PATHS.RAWS}/park1'
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'park1_subject.csv')
-CACHE = f'{PATHS.REPO}/field/park1/cache.json'      # read only
+CACHE = f'{PATHS.REPO}/field/park1/cache.json'  # read only
 COLS = ['dir', 'file', 'subj_box'] + list(focus_abs.SUBJECT_KEYS) + ['s_model', 'error']
 
 
@@ -67,15 +70,20 @@ def main():
     ap.add_argument('--out', default=OUT)
     ap.add_argument('--limit', type=int)
     ap.add_argument('--cache', default=CACHE, help='frame cache with the box geometry (read only)')
-    ap.add_argument('--raw', default=RAW, help='root folder of the frames to run (default park1); another shoot '
-                    'needs its own --cache and --out, and migrate_cache_f7.py the same --raw')
+    ap.add_argument(
+        '--raw',
+        default=RAW,
+        help='root folder of the frames to run (default park1); another shoot '
+        'needs its own --cache and --out, and migrate_cache_f7.py the same --raw',
+    )
     a = ap.parse_args()
     if not subject.available():
         sys.exit('no detector: onnxruntime or the model is missing (see field/subject.py)')
-    try:                                        # ncnn GPU session: the workers share this one
+    try:  # ncnn GPU session: the workers share this one
         from field import det_backend
+
         det_backend.serve_in_thread(subject.session())
-    except ImportError:                         # MAGPIE_REPO checkout without det_backend
+    except ImportError:  # MAGPIE_REPO checkout without det_backend
         pass
     print(f'detector {subject._info}', flush=True)
     t0 = time.time()
@@ -88,10 +96,10 @@ def main():
     if os.path.exists(a.out):
         with open(a.out, newline='') as fh:
             rd = csv.DictReader(fh)
-            if rd.fieldnames != COLS:     # e.g. a pre-fa4 CSV without fa_s_bf25: appending would misalign columns
+            if rd.fieldnames != COLS:  # e.g. a pre-fa4 CSV without fa_s_bf25: appending would misalign columns
                 sys.exit(f'{a.out} has other columns than this version writes; use a new --out')
             done = {(r['dir'], r['file']) for r in rd if not r.get('error')}
-    todo = [f for f in frames if (f['dir'], f['file']) not in done][:a.limit]
+    todo = [f for f in frames if (f['dir'], f['file']) not in done][: a.limit]
     print(f'{len(frames)} frames, {len(done)} done, {len(todo)} to go, -j {a.j}', flush=True)
     new = not os.path.exists(a.out)
     t0 = time.time()
@@ -105,8 +113,10 @@ def main():
             if n % 50 == 0 or n == len(todo):
                 fh.flush()
                 el = time.time() - t0
-                print(f'{n}/{len(todo)}  {el / 60:.1f} min  {el / n:.2f} s/frame  eta {el / n * (len(todo) - n) / 60:.1f} min',
-                      flush=True)
+                print(
+                    f'{n}/{len(todo)}  {el / 60:.1f} min  {el / n:.2f} s/frame  eta {el / n * (len(todo) - n) / 60:.1f} min',
+                    flush=True,
+                )
     print('DONE', flush=True)
 
 

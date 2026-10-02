@@ -2,7 +2,9 @@
 """Add focus_abs.outline_blur (fa_ob, fa_obn) to every single-box park1 frame, for the
 f4 -> f5 viewer cache migration (migrate_cache_f5.py). Same region and box as
 rate_park1.py. Appends to park1_ob.csv as frames finish, so a restart resumes."""
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import os, sys, json, time, csv
@@ -39,6 +41,7 @@ def job(f):
 
 def main():
     import pandas as pd
+
     fa = pd.read_csv(os.path.join(HERE, 'park1_focus_abs.csv'))
     fa = fa[fa.fa_band != 'lost']
     frames = fa[['dir', 'file', 'af_boxes']].to_dict('records')

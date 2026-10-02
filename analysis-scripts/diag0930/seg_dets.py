@@ -4,13 +4,14 @@ Usage: MAGPIE_MODELS=<models dir> python seg_dets.py <CR3 dir> <box x0,y0,x1,y1>
 Re-runs the crop of field/subject.py:segment_box (tracked box grown by SEG_GROW) and prints every detection at or
 above CONF_MIN (class, confidence, IoU with the tracked box, box, mask share over the box), marking the one
 segment_box picks for the tracked class 0 and for no class. Saves nothing."""
+
 import os
 import sys
 
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-from field import cr3, subject   # noqa: E402
+from field import cr3, subject  # noqa: E402
 
 raws, box = sys.argv[1], [int(v) for v in sys.argv[2].split(',')]
 W, H = 8192, 5464
@@ -24,9 +25,18 @@ for n in sys.argv[3:]:
     print('R52_%04d' % int(n), len(dets), 'detections')
     for d in sorted(dets, key=lambda d: -d['conf']):
         m = d['mask']
-        print('  cls %s %-10s conf %.3f iou %.2f box %s mask %s share %.2f' % (
-            d.get('cls'), subject.COCO[d['cls']], d['conf'], subject._iou(d['box'], box),
-            [int(v) for v in d['box']], None if m is None else m.shape, 0 if m is None else float(np.mean(m))))
+        print(
+            '  cls %s %-10s conf %.3f iou %.2f box %s mask %s share %.2f'
+            % (
+                d.get('cls'),
+                subject.COCO[d['cls']],
+                d['conf'],
+                subject._iou(d['box'], box),
+                [int(v) for v in d['box']],
+                None if m is None else m.shape,
+                0 if m is None else float(np.mean(m)),
+            )
+        )
     for c in (0, None):
         r = subject.segment_box(jpg, tuple(box), W, H, c)
         print('  segment_box cls=%s ->' % c, None if r is None else (r['cls'], round(r['conf'], 3), r['box']))

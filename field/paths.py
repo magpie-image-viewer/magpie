@@ -20,6 +20,7 @@ is relative to the repository (or the system temp folder) where a sensible one e
 Folders without a default raise MissingPathError, which names the variable to set, when a caller asks for
 them with required=True. The functions only resolve paths; they never create or write anything.
 """
+
 import os
 import sys
 import tempfile
@@ -72,8 +73,9 @@ def sharplib(required=False):
     default = env if env is not None and env.is_dir() else repo_root().parent / 'sharplib'
     if default.is_dir() or not required:
         return default
-    raise MissingPathError(f'sharplib checkout: {default} is not a folder '
-                           '(clone it next to this repository or set MAGPIE_SHARPLIB)')
+    raise MissingPathError(
+        f'sharplib checkout: {default} is not a folder (clone it next to this repository or set MAGPIE_SHARPLIB)'
+    )
 
 
 def _crxfast_names():

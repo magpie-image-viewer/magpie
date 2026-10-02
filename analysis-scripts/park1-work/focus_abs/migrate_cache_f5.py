@@ -4,7 +4,9 @@ re-decoding the CR3s: f5 rows are f4 rows plus focus_abs.outline_blur (fa_ob,
 fa_obn), which ob_park1.py computed with the same function on the same AF-box crop
 (park1_ob.csv). p and band are recomputed with the current classify. A copy of the
 f4 file goes to the SSD first."""
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import json, os, shutil, sys
@@ -38,7 +40,7 @@ for k, r in c.items():
     if r.get('af_mode') == 'single' and 'error' not in r and r.get('fa_hf') is not None:
         if path not in ob.index or not str(ob.loc[path, 'fa_obn']).lstrip('-').isdigit():
             n_miss += 1
-            continue                          # no outline feature: leave it out, the viewer recomputes it
+            continue  # no outline feature: leave it out, the viewer recomputes it
         f = ob.loc[path]
         o, n = (float(f.fa_ob) if pd.notna(f.fa_ob) else nan), int(f.fa_obn)
         tiles = r.get('fa_tiles') or 0
@@ -49,8 +51,13 @@ for k, r in c.items():
     out['f5:' + rest] = r
 tmp = CACHE + '.tmp'
 with open(tmp, 'w') as fh:
-    json.dump({k: {kk: (None if isinstance(vv, float) and not np.isfinite(vv) else vv) for kk, vv in r.items()}
-               for k, r in out.items()}, fh)
+    json.dump(
+        {
+            k: {kk: (None if isinstance(vv, float) and not np.isfinite(vv) else vv) for kk, vv in r.items()}
+            for k, r in out.items()
+        },
+        fh,
+    )
 os.replace(tmp, CACHE)
 print(f'{len(out)} rows written as f5, {n_ob} with outline blur, {n_miss} single-box rows without it dropped')
 print('bands:', bands)

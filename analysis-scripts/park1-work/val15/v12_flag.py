@@ -1,13 +1,24 @@
 """Focus-lag lead: does it survive restricting to head-box stills (box mix), and per half? Slow and medium."""
+
 import numpy as np
 from vlib import *
-rows = load('batch15'); fls = flights_by_time(rows)
+
+rows = load('batch15')
+fls = flights_by_time(rows)
 main = [dict(n=k + 1, TS=fl[0]['TS'], scen=int(fl[0]['scen']), fl=fl) for k, fl in enumerate(fls) if k >= 4]
+
+
 def pre(f):
-    s = flight_stills(f['fl'], 'T'); i = crossings(s)[0][0]
+    s = flight_stills(f['fl'], 'T')
+    i = crossings(s)[0][0]
     return [d for d in s[:i] if d['t_ms'] >= 100]
-for lab, sel in (('all pre stills', lambda d: True), ('head-box stills only (box_rel<0.8)', lambda d: (d['af_box_rel'] or 9) < 0.8),
-                 ('body-box stills only', lambda d: (d['af_box_rel'] or 0) >= 0.8)):
+
+
+for lab, sel in (
+    ('all pre stills', lambda d: True),
+    ('head-box stills only (box_rel<0.8)', lambda d: (d['af_box_rel'] or 9) < 0.8),
+    ('body-box stills only', lambda d: (d['af_box_rel'] or 0) >= 0.8),
+):
     v = []
     for f in main:
         x = [d['focus_lag_ms'] for d in pre(f) if sel(d) and d['focus_lag_ms'] is not None]
@@ -17,7 +28,8 @@ for lab, sel in (('all pre stills', lambda d: True), ('head-box stills only (box
 for lo, hi in ((5, 44), (45, 84)):
     v = []
     for f in main:
-        if not lo <= f['n'] <= hi: continue
+        if not lo <= f['n'] <= hi:
+            continue
         x = [d['focus_lag_ms'] for d in pre(f) if d['focus_lag_ms'] is not None]
         v.append((f['TS'], f['scen'], np.median(x) if x else np.nan))
     o, p, ci = strat_perm(v)

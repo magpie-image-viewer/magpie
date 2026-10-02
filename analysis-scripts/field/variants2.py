@@ -4,9 +4,12 @@ from concurrent.futures import ProcessPoolExecutor
 from auc_dev import auc
 from variants import maxf, minf
 
+
 def es_feats(g, b, k=21, mr_abs=40, mr_rel=None, top=0.1):
-    gx = np.zeros_like(g); gy = np.zeros_like(g)
-    gx[:, 1:-1] = 0.5 * (g[:, 2:] - g[:, :-2]); gy[1:-1, :] = 0.5 * (g[2:, :] - g[:-2, :])
+    gx = np.zeros_like(g)
+    gy = np.zeros_like(g)
+    gx[:, 1:-1] = 0.5 * (g[:, 2:] - g[:, :-2])
+    gy[1:-1, :] = 0.5 * (g[2:, :] - g[:-2, :])
     mag = np.hypot(gx, gy)
     rng = maxf(g, k) - minf(g, k)
     yb = g[b]
@@ -21,10 +24,11 @@ def es_feats(g, b, k=21, mr_abs=40, mr_rel=None, top=0.1):
     thr = np.quantile(v, 1 - top)
     s = m & (mag[b] >= thr)
     ratio = mag[b][s] / rng[b][s]
-    ang = np.degrees(np.arctan2(gy[b][s], gx[b][s])) % 180          # gradient direction
-    bins = ((ang + 22.5) // 45).astype(int) % 4                      # 0: grad along x (vertical edge), 1: 45, 2: 90, 3: 135
+    ang = np.degrees(np.arctan2(gy[b][s], gx[b][s])) % 180  # gradient direction
+    bins = ((ang + 22.5) // 45).astype(int) % 4  # 0: grad along x (vertical edge), 1: 45, 2: 90, 3: 135
     per = [float(np.median(ratio[bins == j])) if (bins == j).sum() >= 15 else np.nan for j in range(4)]
     return float(np.median(ratio)), per, int(s.sum())
+
 
 def feats(a):
     i, box = a
@@ -37,14 +41,17 @@ def feats(a):
     t0 = time.perf_counter()
     e, per, n = es_feats(g, b)
     out['t'] = time.perf_counter() - t0
-    out['es'] = e; out['n'] = n
-    for j in range(4): out[f'es_d{j}'] = per[j]
+    out['es'] = e
+    out['n'] = n
+    for j in range(4):
+        out[f'es_d{j}'] = per[j]
     out['es_rel35'] = es_feats(g, b, mr_rel=0.35)[0]
     out['es_rel25'] = es_feats(g, b, mr_rel=0.25)[0]
     out['es_top05'] = es_feats(g, b, top=0.05)[0]
     out['es_top20'] = es_feats(g, b, top=0.2)[0]
     out['es_mr60'] = es_feats(g, b, mr_abs=60)[0]
     return out
+
 
 if __name__ == '__main__':
     s = pd.read_pickle('crops_meta.pkl')
@@ -55,7 +62,13 @@ if __name__ == '__main__':
     a = s.err_box_dof.abs()
     print('es time ms median', F.t.median() * 1000)
     for c in [c for c in F.columns if c.startswith('es') and '_d' not in c]:
-        print(f'{c:10s}', '  '.join(f"{b} {auc(s['w_'+c][(s.batch==b)&(a<=1)], s['w_'+c][(s.batch==b)&(a>2)]):.3f} nan {s['w_'+c][s.batch==b].isna().mean():.3f}" for b in ('batch12', 'batch14')))
+        print(
+            f'{c:10s}',
+            '  '.join(
+                f"{b} {auc(s['w_' + c][(s.batch == b) & (a <= 1)], s['w_' + c][(s.batch == b) & (a > 2)]):.3f} nan {s['w_' + c][s.batch == b].isna().mean():.3f}"
+                for b in ('batch12', 'batch14')
+            ),
+        )
     d = s[[f'w_es_d{j}' for j in range(4)]]
     s['mb'] = 1 - d.min(1) / d.max(1)
     print('direction-es anisotropy (screen, no motion) median by bin:')

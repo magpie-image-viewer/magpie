@@ -55,6 +55,7 @@ With ROOT given, the server binds to 0.0.0.0 by default, which makes the files u
 readable from the whole LAN; use --host 127.0.0.1 to keep it local. Without ROOT (folders are picked in the
 page) it binds to 127.0.0.1 unless --host says otherwise.
 """
+
 import argparse, base64, csv, glob, hashlib, io, json, math, os, signal, socket, sys, threading, time, traceback, warnings
 from collections import OrderedDict, deque
 from concurrent.futures import CancelledError, ProcessPoolExecutor, ThreadPoolExecutor
@@ -75,14 +76,27 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import af_field                                  # noqa: E402
-from field import boxbackend, burst as B, cachematch, cppmodel, cr3, cr3compat, engines, focus_abs, frame, optics, orf, tjdec  # noqa: E402
-from field import blurscale                                 # noqa: E402
-from field import denoise, libview, rawcrop, rawgate        # noqa: E402
-from field import lensfloor                                  # noqa: E402
-from field import stackmap                                   # noqa: E402
-from field import subject, subject_cpu                       # noqa: E402
-from field import merged                                     # noqa: E402
+import af_field  # noqa: E402
+from field import (
+    boxbackend,
+    burst as B,
+    cachematch,
+    cppmodel,
+    cr3,
+    cr3compat,
+    engines,
+    focus_abs,
+    frame,
+    optics,
+    orf,
+    tjdec,
+)  # noqa: E402
+from field import blurscale  # noqa: E402
+from field import denoise, libview, rawcrop, rawgate  # noqa: E402
+from field import lensfloor  # noqa: E402
+from field import stackmap  # noqa: E402
+from field import subject, subject_cpu  # noqa: E402
+from field import merged  # noqa: E402
 
 EXT = ('.cr3', '.orf', '.jpg', '.jpeg')
 CACHE_DIR = os.path.join(HERE, 'field', '_viewer')
@@ -91,33 +105,166 @@ STATIC = os.path.join(HERE, 'viewer')
 DESC_KEYS = ('gdesc', 'bdesc')
 RATINGS_PATH = os.path.join(CACHE_DIR, 'ratings_user.csv')
 RATINGS_PATH_DEFAULT = RATINGS_PATH
-RATINGS = blurscale.LABELS    # scale v2 `rating` values; v1 (rows without scale) had sharp, slight, soft, motion, nobird, wrongpart
-RATE_COLS = ['t', 'path', 'dir', 'file', 'rating', 'shown', 'band', 'fa_p', 'fa_tile75', 'fa_tiles', 'fa_hf', 'fa_sn',
-             'fa_ob', 'fa_obn', 'iso', 'box_kind', 'af_boxes', 'es', 'es_rel', 'verdict', 'burst', 'model']
+RATINGS = (
+    blurscale.LABELS
+)  # scale v2 `rating` values; v1 (rows without scale) had sharp, slight, soft, motion, nobird, wrongpart
+RATE_COLS = [
+    't',
+    'path',
+    'dir',
+    'file',
+    'rating',
+    'shown',
+    'band',
+    'fa_p',
+    'fa_tile75',
+    'fa_tiles',
+    'fa_hf',
+    'fa_sn',
+    'fa_ob',
+    'fa_obn',
+    'iso',
+    'box_kind',
+    'af_boxes',
+    'es',
+    'es_rel',
+    'verdict',
+    'burst',
+    'model',
+]
 
-FRAME_COLS = ['file', 'burst', 'i', 't_ms', 'dt_ms', 'time', 'af_mode', 'af_boxes', 'focus_pts', 'af_in_focus',
-              'box_kind', 'box_kind_s', 'box_size', 'box_size_img', 'kind_flip', 'jump', 'frozen', 'box_same',
-              'box_run', 'box_speed', 'out_change', 'fd_mm', 'fd_src', 'fd_img', 'fd_lo', 'fd_hi', 'dof_mm', 'mag', 'coc_mm', 'sensor_mm', 'sensor_diag', 'fd_rev',
-              'fd_vel', 'floor', 'es', 'ring_es', 'es_ref', 'ref_scope', 'es_rel', 'bg_ratio', 'ring_rel', 'bg_rel',
-              'box_mb', 'mb_ex', 'smear_px', 'verdict', 'band', 'fa_p', 'fa_tile75', 'fa_tiles', 'fa_hf', 'fa_sn', 'fa_ob', 'fa_obn', 'img_w', 'img_h', 'fl', 'fnum', 'exp_s', 'iso', 'roll',
-              'pitch', 'ev', 'setting', 'servo', 'LensModel', 'Model', 'FocusMode', 'ShutterMode',
-              'SubjectSwitching', 'AIServoFirstImage', 'AIServoSecondImage', 'ActionPriority',
-              'InitialAFPointInServo', 'ImageStabilization', 'Orientation', 'PictureStyle', 'Sharpness',
-              'HighISONoiseReduction', 'ServoAFCharacteristics', 'CaseAutoSetting', 'AFTrackingSensitivity',
-              'AFAccelDecelTracking', 'AFAreaMode', 'SubjectToDetect', 'EyeDetection', 'WholeAreaTracking',
-              'ContinuousDrive', 'expcomp', 'CanonExposureMode', 'MeteringMode', 'WhiteBalance', 'Quality',
-              'mg_p', 'mg_model', 'mg_why', 'raw_gate', 'raw_why']   # merged model (field/rawgate.py score_frames)
-SUBJ_COLS = ['subj_box', *focus_abs.SUBJECT_KEYS]   # subject context (field/subject.py), NaN without the detector
+FRAME_COLS = [
+    'file',
+    'burst',
+    'i',
+    't_ms',
+    'dt_ms',
+    'time',
+    'af_mode',
+    'af_boxes',
+    'focus_pts',
+    'af_in_focus',
+    'box_kind',
+    'box_kind_s',
+    'box_size',
+    'box_size_img',
+    'kind_flip',
+    'jump',
+    'frozen',
+    'box_same',
+    'box_run',
+    'box_speed',
+    'out_change',
+    'fd_mm',
+    'fd_src',
+    'fd_img',
+    'fd_lo',
+    'fd_hi',
+    'dof_mm',
+    'mag',
+    'coc_mm',
+    'sensor_mm',
+    'sensor_diag',
+    'fd_rev',
+    'fd_vel',
+    'floor',
+    'es',
+    'ring_es',
+    'es_ref',
+    'ref_scope',
+    'es_rel',
+    'bg_ratio',
+    'ring_rel',
+    'bg_rel',
+    'box_mb',
+    'mb_ex',
+    'smear_px',
+    'verdict',
+    'band',
+    'fa_p',
+    'fa_tile75',
+    'fa_tiles',
+    'fa_hf',
+    'fa_sn',
+    'fa_ob',
+    'fa_obn',
+    'img_w',
+    'img_h',
+    'fl',
+    'fnum',
+    'exp_s',
+    'iso',
+    'roll',
+    'pitch',
+    'ev',
+    'setting',
+    'servo',
+    'LensModel',
+    'Model',
+    'FocusMode',
+    'ShutterMode',
+    'SubjectSwitching',
+    'AIServoFirstImage',
+    'AIServoSecondImage',
+    'ActionPriority',
+    'InitialAFPointInServo',
+    'ImageStabilization',
+    'Orientation',
+    'PictureStyle',
+    'Sharpness',
+    'HighISONoiseReduction',
+    'ServoAFCharacteristics',
+    'CaseAutoSetting',
+    'AFTrackingSensitivity',
+    'AFAccelDecelTracking',
+    'AFAreaMode',
+    'SubjectToDetect',
+    'EyeDetection',
+    'WholeAreaTracking',
+    'ContinuousDrive',
+    'expcomp',
+    'CanonExposureMode',
+    'MeteringMode',
+    'WhiteBalance',
+    'Quality',
+    'mg_p',
+    'mg_model',
+    'mg_why',
+    'raw_gate',
+    'raw_why',
+]  # merged model (field/rawgate.py score_frames)
+SUBJ_COLS = ['subj_box', *focus_abs.SUBJECT_KEYS]  # subject context (field/subject.py), NaN without the detector
 RATE_COLS += SUBJ_COLS
-FRAME_COLS += SUBJ_COLS + ['s_mode', 'box_backend', 'af_note']   # s_mode: detector mode of the subject features (the detector mode of the subject NN);
-                                                      # box_backend: field/boxbackend.py backend of the box features
+FRAME_COLS += SUBJ_COLS + [
+    's_mode',
+    'box_backend',
+    'af_note',
+]  # s_mode: detector mode of the subject features (the detector mode of the subject NN);
+# box_backend: field/boxbackend.py backend of the box features
 # box feature columns that burst.analyse / rescore read and a frame without an AF box does not have: added (empty)
 # only when no frame of the folder has them
-NOBOX_COLS = dict(mbox='', **{k: np.nan for k in ('box_es25', 'box_es40', 'box_es60', 'ring_es25', 'ring_es40',
-                                                   'ring_es60', 'box_mb', 'box_lapn', 'ring_lapn')})
+NOBOX_COLS = dict(
+    mbox='',
+    **{
+        k: np.nan
+        for k in (
+            'box_es25',
+            'box_es40',
+            'box_es60',
+            'ring_es25',
+            'ring_es40',
+            'ring_es60',
+            'box_mb',
+            'box_lapn',
+            'ring_lapn',
+        )
+    },
+)
 # the library features the AF panel shows for cpp rows (field/cppmodel.py; NaN on rows of other backends)
-LIB_COLS = [cppmodel.PREFIX + k for k in ('es_c50', 'es_n50', 'tiles_c', 'tiles_total', 'ob_med', 'ob_q25', 'ob_n',
-                                          'noise_ref', 'tx_ok', 'p_tex')]
+LIB_COLS = [
+    cppmodel.PREFIX + k
+    for k in ('es_c50', 'es_n50', 'tiles_c', 'tiles_total', 'ob_med', 'ob_q25', 'ob_n', 'noise_ref', 'tx_ok', 'p_tex')
+]
 FRAME_COLS += LIB_COLS
 # subject source (YOLO11m-seg mask of the selected subject; the burst tracker fills it, never the first pass): the
 # columns the page reads (subject box, confidence, box offset, sharpest zone, qualifying tiles) and the three
@@ -128,8 +275,17 @@ SRC_NAME = {'yolo': 'YOLO'}
 PAGE_SRC_COLS = []
 for _s in SOURCES:
     _c, _m = focus_abs.src_cols(_s), focus_abs.sm_cols(_s)
-    PAGE_SRC_COLS += [_c['subj_box'], _c['fa_s_conf'], _c['fa_s_off'], _c['fa_s_iou'], _m['sm_zone'], _m['sm_tiles_q'],
-                      _m['sm_rej'], _m['sm_tiles_rej'], _m['sm_tiles_meas']]
+    PAGE_SRC_COLS += [
+        _c['subj_box'],
+        _c['fa_s_conf'],
+        _c['fa_s_off'],
+        _c['fa_s_iou'],
+        _m['sm_zone'],
+        _m['sm_tiles_q'],
+        _m['sm_rej'],
+        _m['sm_tiles_rej'],
+        _m['sm_tiles_meas'],
+    ]
 PAGE_SRC_COLS = [c for c in dict.fromkeys(PAGE_SRC_COLS) if c not in FRAME_COLS]
 FRAME_COLS += PAGE_SRC_COLS
 
@@ -146,29 +302,92 @@ RATE_SRC_COLS = list(focus_abs.sm_cols('yolo').values())
 
 
 RATE_COLS_SUBJECT = ['mode', 'source'] + [f'{x}_{k}' for k in BAND_KEYS for x in ('band', 'p')] + RATE_SRC_COLS
-BURST_COLS = ['burst', 'first_file', 'last_file', 'start', 'n', 'dur_ms', 'fps', 'servo', 'case', 'ts', 'ad', 'area',
-              'subject', 'eye', 'drive', 'shutter', 'lens', 'fl', 'fnum', 'exp_s', 'iso', 'floor', 'es_ref',
-              'ref_scope', 'single', 'head_share', 'sharp', 'sharp_of_tracked', 'band_sharp', 'band_likely', 'band_wrong', 'soft', 'motion', 'bg', 'lost',
-              'first_lost_ms', 'first_drop_ms', 'frozen', 'first_frozen_ms', 'jumps', 'kind_flips',
-              'kind_flips_per_s', 'fd_start_m', 'fd_end_m', 'fd_slope_mm_s', 'fd_rev', 'dof_mm', 'smear_med_px',
-              'mb_med', 'ref_vs_folder', 'ref_low']
+BURST_COLS = [
+    'burst',
+    'first_file',
+    'last_file',
+    'start',
+    'n',
+    'dur_ms',
+    'fps',
+    'servo',
+    'case',
+    'ts',
+    'ad',
+    'area',
+    'subject',
+    'eye',
+    'drive',
+    'shutter',
+    'lens',
+    'fl',
+    'fnum',
+    'exp_s',
+    'iso',
+    'floor',
+    'es_ref',
+    'ref_scope',
+    'single',
+    'head_share',
+    'sharp',
+    'sharp_of_tracked',
+    'band_sharp',
+    'band_likely',
+    'band_wrong',
+    'soft',
+    'motion',
+    'bg',
+    'lost',
+    'first_lost_ms',
+    'first_drop_ms',
+    'frozen',
+    'first_frozen_ms',
+    'jumps',
+    'kind_flips',
+    'kind_flips_per_s',
+    'fd_start_m',
+    'fd_end_m',
+    'fd_slope_mm_s',
+    'fd_rev',
+    'dof_mm',
+    'smear_med_px',
+    'mb_med',
+    'ref_vs_folder',
+    'ref_low',
+]
 
 # culling (FastStone-style "C C" copy): copies of loaded frames into folders picked in the C dialog
 CONFIG_PATH = os.path.join(CACHE_DIR, 'config.json')
 CULLS_PATH = os.path.join(CACHE_DIR, 'culls.csv')
 CULL_COLS = ['time', 'path', 'dest', 'status']
-CULL_MARGIN = 256 * 1024 * 1024         # free space kept on the destination drive after a copy
-CULL_RECENT = 20                        # copy folders kept in the C dialog's list (config.json cull_recent)
+CULL_MARGIN = 256 * 1024 * 1024  # free space kept on the destination drive after a copy
+CULL_RECENT = 20  # copy folders kept in the C dialog's list (config.json cull_recent)
 
-TRACKED_PATH = os.path.join(CACHE_DIR, 'tracked.json')   # burst tracks applied to their bursts (POST /api/track)
-SCORE_EVERY = 2.0                       # s between burst re-scorings of a folder while its frames change
-SAVE_EVERY = 60.0                       # s between cache saves during a long box-only pass
+TRACKED_PATH = os.path.join(CACHE_DIR, 'tracked.json')  # burst tracks applied to their bursts (POST /api/track)
+SCORE_EVERY = 2.0  # s between burst re-scorings of a folder while its frames change
+SAVE_EVERY = 60.0  # s between cache saves during a long box-only pass
 
 # rating scale v2: what the blur-scale panel showed with each rating (field/blurscale.py snapshot), appended
 # after the older columns so an existing ratings file only gets a longer header line
-SCALE_COLS = ['scale', 'bs_limits', 'bs_sharp_eff', 'bs_airy_px', 'bs_pitch_um', 'bs_pitch_src', 'bs_fl', 'bs_fnum',
-              'bs_fd_m', 'bs_fd_src', 'bs_ref', 'miss_sharp_front_mm', 'miss_sharp_back_mm', 'miss_slight_front_mm',
-              'miss_slight_back_mm', 'miss_soft_front_mm', 'miss_soft_back_mm']
+SCALE_COLS = [
+    'scale',
+    'bs_limits',
+    'bs_sharp_eff',
+    'bs_airy_px',
+    'bs_pitch_um',
+    'bs_pitch_src',
+    'bs_fl',
+    'bs_fnum',
+    'bs_fd_m',
+    'bs_fd_src',
+    'bs_ref',
+    'miss_sharp_front_mm',
+    'miss_sharp_back_mm',
+    'miss_slight_front_mm',
+    'miss_slight_back_mm',
+    'miss_soft_front_mm',
+    'miss_soft_back_mm',
+]
 RATE_COLS += ['box_backend'] + SCALE_COLS
 # combined ratings (blurscale.RATING_COLS): grade, tags (semicolon-joined, blurscale.TAGS order) and the optional
 # focus point in image pixels; appended last, so a file from before only gets a longer header line again
@@ -219,19 +438,44 @@ def clean(d):
 def rescore(df):
     """p_sharp and band from the stored features with the current coefficients: focus_abs for python / numpy
     rows, field/cppmodel.py for cpp rows (box_backend)"""
-    for c in ('fa_tile75', 'fa_tiles', 'fa_hf', 'fa_ob', 'fa_obn', 'fa_s_bb', 'fa_s_bbn', 'fa_s_cov', 'fa_s_ob25',
-              'fa_s_bf25', 'fa_s_conf'):
+    for c in (
+        'fa_tile75',
+        'fa_tiles',
+        'fa_hf',
+        'fa_ob',
+        'fa_obn',
+        'fa_s_bb',
+        'fa_s_bbn',
+        'fa_s_cov',
+        'fa_s_ob25',
+        'fa_s_bf25',
+        'fa_s_conf',
+    ):
         if c not in df:
             df[c] = np.nan
     iso = pd.to_numeric(df.get('iso'), errors='coerce')
     num = lambda c: pd.to_numeric(df[c], errors='coerce')
-    pb = [focus_abs.classify(t, n, h, i, ob, 0 if np.isnan(obn) else obn, sbb, sbn, scov, sob, sbf, sc)
-          if m == 'single' and np.isfinite(h if h is not None else np.nan) else (np.nan, 'nodata')
-          for t, n, h, i, ob, obn, sbb, sbn, scov, sob, sbf, sc, m in zip(
-              num('fa_tile75'), num('fa_tiles'), num('fa_hf'), iso, num('fa_ob'), num('fa_obn'),
-              num('fa_s_bb'), num('fa_s_bbn'), num('fa_s_cov'), num('fa_s_ob25'), num('fa_s_bf25'),
-              num('fa_s_conf'), df.af_mode)]
-    if 'box_backend' in df:                     # cpp rows: their own model (field/cppmodel.py) on the lib_* features
+    pb = [
+        focus_abs.classify(t, n, h, i, ob, 0 if np.isnan(obn) else obn, sbb, sbn, scov, sob, sbf, sc)
+        if m == 'single' and np.isfinite(h if h is not None else np.nan)
+        else (np.nan, 'nodata')
+        for t, n, h, i, ob, obn, sbb, sbn, scov, sob, sbf, sc, m in zip(
+            num('fa_tile75'),
+            num('fa_tiles'),
+            num('fa_hf'),
+            iso,
+            num('fa_ob'),
+            num('fa_obn'),
+            num('fa_s_bb'),
+            num('fa_s_bbn'),
+            num('fa_s_cov'),
+            num('fa_s_ob25'),
+            num('fa_s_bf25'),
+            num('fa_s_conf'),
+            df.af_mode,
+        )
+    ]
+    if 'box_backend' in df:  # cpp rows: their own model (field/cppmodel.py) on the lib_* features
         cpp = ((df['box_backend'] == 'cpp') & (df.af_mode == 'single')).to_numpy()
         if cpp.any():
             cols = [c for c in df.columns if c.startswith((cppmodel.PREFIX, 'fa_', 'mg_')) or c == 'iso']
@@ -251,8 +495,14 @@ def source_bands(df, pb_yolo):
     n = len(df)
     single = (df.af_mode == 'single').to_numpy()
     cpp = ((df['box_backend'] == 'cpp').to_numpy() if 'box_backend' in df else np.zeros(n, bool)) & single
-    need = [c for c in df.columns if c.startswith(cppmodel.PREFIX) or c.startswith(('fa_', 'mg_'))
-            or c in ('iso', 'af_mode') or c in SRC_COLS['yolo']]
+    need = [
+        c
+        for c in df.columns
+        if c.startswith(cppmodel.PREFIX)
+        or c.startswith(('fa_', 'mg_'))
+        or c in ('iso', 'af_mode')
+        or c in SRC_COLS['yolo']
+    ]
     recs = df[need].to_dict('records')
     out = {k: ([math.nan] * n, ['nodata'] * n) for k in BAND_KEYS}
     out['box.yolo'] = ([p for p, _ in pb_yolo], [b for _, b in pb_yolo])
@@ -260,11 +510,16 @@ def source_bands(df, pb_yolo):
     for i, r in enumerate(recs):
         if not single[i]:
             continue
-        box = cppmodel.box_band(r) if cpp[i] else None     # the AF box alone, for the AF+Subject mode
+        box = cppmodel.box_band(r) if cpp[i] else None  # the AF box alone, for the AF+Subject mode
         out['sub.yolo'][0][i], out['sub.yolo'][1][i] = cppmodel.classify_subject(r, 'yolo')
         bx = box or (out['box.yolo'][0][i], out['box.yolo'][1][i])
-        m = cppmodel.combine(r, bx, (out['sub.yolo'][0][i], out['sub.yolo'][1][i]), 'yolo',
-                             (out['box.yolo'][0][i], out['box.yolo'][1][i]))
+        m = cppmodel.combine(
+            r,
+            bx,
+            (out['sub.yolo'][0][i], out['sub.yolo'][1][i]),
+            'yolo',
+            (out['box.yolo'][0][i], out['box.yolo'][1][i]),
+        )
         out['mix.yolo'][0][i], out['mix.yolo'][1][i], case[i] = m
     for k, (P, Bd) in out.items():
         df['p_' + k] = P
@@ -293,7 +548,7 @@ class Ratings:
             with open(path, newline='') as f:
                 rd = csv.DictReader(f)
                 rows = list(rd)
-                have = list(rd.fieldnames or [])     # read while open: an empty file has no header line to cache
+                have = list(rd.fieldnames or [])  # read while open: an empty file has no header line to cache
             for r in rows:
                 self.cur[r['path']] = r
             missing = [c for c in RATE_COLS if c not in have]
@@ -305,7 +560,7 @@ class Ratings:
         with open(self.path, 'rb') as f:
             data = f.read()
         i = data.find(b'\n')
-        first, rest = (data, b'') if i < 0 else (data[:i + 1], data[i + 1:])
+        first, rest = (data, b'') if i < 0 else (data[: i + 1], data[i + 1 :])
         eol = '\r\n' if first.endswith(b'\r\n') else '\n'
         buf = io.StringIO()
         csv.writer(buf, lineterminator=eol).writerow(cols)
@@ -320,13 +575,23 @@ class Ratings:
         """the page's view of a row: the label, and for scale v2 the grade, tags and focus point (rows from before
         combined ratings get them from the label, blurscale.row_rating)"""
         g, tags, fp = blurscale.row_rating(r)
-        return dict(rating=r['rating'], grade=g, tags=list(tags), focus=list(fp) if fp else None, t=r['t'],
-                    shown=r['shown'], scale=r.get('scale') or 'v1')
+        return dict(
+            rating=r['rating'],
+            grade=g,
+            tags=list(tags),
+            focus=list(fp) if fp else None,
+            t=r['t'],
+            shown=r['shown'],
+            scale=r.get('scale') or 'v1',
+        )
 
     def folder(self, d):
         with self.lock:
-            return {os.path.basename(p): self.public(r) for p, r in self.cur.items()
-                    if os.path.dirname(p) == d and r['rating']}
+            return {
+                os.path.basename(p): self.public(r)
+                for p, r in self.cur.items()
+                if os.path.dirname(p) == d and r['rating']
+            }
 
     def rated(self):
         """how many frames of the ratings file hold a rating (last row per path, a cleared rating not counted)"""
@@ -350,13 +615,20 @@ class Ratings:
         tags = tuple(tags or ())
         rating = blurscale.rating_label(grade, tags)
         own = ('t', 'path', 'dir', 'file', 'rating', 'shown', 'model') + blurscale.RATING_COLS
-        row = dict(t=time.strftime('%Y-%m-%d %H:%M:%S'), path=path, dir=os.path.basename(os.path.dirname(path)),
-                   file=os.path.basename(path), rating=rating, shown=int(bool(shown)), model=focus_abs.MODEL_V,
-                   grade=grade if rating else '', tags=';'.join(tags) if rating else '',
-                   focus_x=int(round(focus[0])) if rating and focus else '',
-                   focus_y=int(round(focus[1])) if rating and focus else '',
-                   **{k: '' if fr.get(k) is None else fr.get(k) for k in RATE_COLS
-                      if k not in own and k not in SCALE_COLS})
+        row = dict(
+            t=time.strftime('%Y-%m-%d %H:%M:%S'),
+            path=path,
+            dir=os.path.basename(os.path.dirname(path)),
+            file=os.path.basename(path),
+            rating=rating,
+            shown=int(bool(shown)),
+            model=focus_abs.MODEL_V,
+            grade=grade if rating else '',
+            tags=';'.join(tags) if rating else '',
+            focus_x=int(round(focus[0])) if rating and focus else '',
+            focus_y=int(round(focus[1])) if rating and focus else '',
+            **{k: '' if fr.get(k) is None else fr.get(k) for k in RATE_COLS if k not in own and k not in SCALE_COLS},
+        )
         row.update({k: v for k, v in (extra or {}).items() if k in SCALE_COLS})
         row['scale'] = blurscale.SCALE_V
         with self.lock:
@@ -365,7 +637,7 @@ class Ratings:
             if self.extend and not new:
                 self._extend_header(self.cols)
             self.extend = False
-            with open(self.path, 'a+b') as fb:          # a file whose last line lacks its newline gets one first
+            with open(self.path, 'a+b') as fb:  # a file whose last line lacks its newline gets one first
                 if not new:
                     fb.seek(-1, 2)
                     if fb.read(1) != b'\n':
@@ -397,8 +669,11 @@ def parse_rating(q, fr=None):
         return 'unknown tag'
     fp = q.get('focus')
     if fp is not None:
-        if not isinstance(fp, (list, tuple)) or len(fp) != 2 or \
-                not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in fp):
+        if (
+            not isinstance(fp, (list, tuple))
+            or len(fp) != 2
+            or not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in fp)
+        ):
             return 'bad focus point'
         fr = fr or {}
         w, h = fnum(fr.get('img_w')), fnum(fr.get('img_h'))
@@ -439,18 +714,23 @@ class BlurScale:
 
     def __init__(self):
         self.lock = threading.Lock()
-        self.refs = LRU(24)             # (ref key, size) -> padded linear crop or pattern
-        self.pngs = LRU(400)            # (ref key, size, blur, target sig) -> PNG bytes
-        self.models = LRU(64)           # frame sig -> blurscale.frame_noise() model or None
-        self.whites = LRU(16)           # (frame sig, size) -> white noise of the frame's grain
-        self.pitches = {}               # path -> (pitch um, source)
+        self.refs = LRU(24)  # (ref key, size) -> padded linear crop or pattern
+        self.pngs = LRU(400)  # (ref key, size, blur, target sig) -> PNG bytes
+        self.models = LRU(64)  # frame sig -> blurscale.frame_noise() model or None
+        self.whites = LRU(16)  # (frame sig, size) -> white noise of the frame's grain
+        self.pitches = {}  # path -> (pitch um, source)
 
     def settings(self):
         c = load_config()
         pat = c.get('blur_pattern') if c.get('blur_pattern') in blurscale.PATTERN_NAMES else 'star'
         ov = c.get('blur_ref') if isinstance(c.get('blur_ref'), dict) else {}
-        return dict(limits=blurscale.limits(c), source='pattern' if c.get('blur_source') == 'pattern' else 'auto',
-                    pattern=pat, override=ov, noise='clean' if c.get('blur_noise') == 'clean' else 'matched')
+        return dict(
+            limits=blurscale.limits(c),
+            source='pattern' if c.get('blur_source') == 'pattern' else 'auto',
+            pattern=pat,
+            override=ov,
+            noise='clean' if c.get('blur_noise') == 'clean' else 'matched',
+        )
 
     def save(self, **kw):
         update_config(**kw)
@@ -492,8 +772,11 @@ class BlurScale:
         except Exception:
             diag = None
         pitch = optics.pitch_from_diag(diag, w, h) if diag else math.nan
-        v = (pitch, f'sensor diagonal {diag:.3f} mm from the file tags over {w} x {h} px') if math.isfinite(pitch) \
+        v = (
+            (pitch, f'sensor diagonal {diag:.3f} mm from the file tags over {w} x {h} px')
+            if math.isfinite(pitch)
             else (math.nan, 'unknown (no sensor size in the file)')
+        )
         self.pitches[path] = v
         return v
 
@@ -519,8 +802,13 @@ class BlurScale:
         with RATES.lock:
             # rated Sharp with no situation tag (a Sharp wrong-part rating describes a part outside the AF box);
             # v1 rows have no tags, their 'sharp' counts as before
-            rated = {os.path.basename(p) for p, r in RATES.cur.items() if os.path.dirname(p) == d and r.get('rating') == 'sharp'
-                     and ((r.get('scale') or 'v1') == 'v1' or blurscale.focus_pass(r))}
+            rated = {
+                os.path.basename(p)
+                for p, r in RATES.cur.items()
+                if os.path.dirname(p) == d
+                and r.get('rating') == 'sharp'
+                and ((r.get('scale') or 'v1') == 'v1' or blurscale.focus_pass(r))
+            }
         fl0 = fnum(cur.get('fl'))
         best, bkey = None, None
         for f in st.get('frames') or []:
@@ -536,8 +824,17 @@ class BlurScale:
                 best, bkey = f, key
         if best is None:
             return dict(pat, why='no frame in this folder is rated Sharp or in band sharp yet')
-        why = ('rated Sharp by you' if bkey[1] else 'in band sharp' if blind else f"sharpest in band sharp (p {bkey[3]:.2f})") + \
-              (', this burst' if bkey[0] else ', another burst (none in this one)') + (', similar focal length' if bkey[2] else '')
+        why = (
+            (
+                'rated Sharp by you'
+                if bkey[1]
+                else 'in band sharp'
+                if blind
+                else f"sharpest in band sharp (p {bkey[3]:.2f})"
+            )
+            + (', this burst' if bkey[0] else ', another burst (none in this one)')
+            + (', similar focal length' if bkey[2] else '')
+        )
         return dict(kind='crop', path=os.path.join(d, best['file']), file=best['file'], why=why)
 
     @staticmethod
@@ -561,13 +858,26 @@ class BlurScale:
                 best, bkey = fn, key
         if best is None:
             return None
-        why = ('the selected subject' + ('' if blind else f", its sharpest frame (p {bkey[1]:.2f})")
-               + ', ' + ('its sharpest part' if (_ent_subj(ov['frames'][best]).get('mask')) else 'the most detailed part of its box'))
+        why = (
+            'the selected subject'
+            + ('' if blind else f", its sharpest frame (p {bkey[1]:.2f})")
+            + ', '
+            + (
+                'its sharpest part'
+                if (_ent_subj(ov['frames'][best]).get('mask'))
+                else 'the most detailed part of its box'
+            )
+        )
         return dict(kind='crop', subject=True, path=os.path.join(d, best), file=best, why=why)
 
     def ref_key(self, ref):
-        return 'pattern:' + ref['pattern'] if ref['kind'] == 'pattern' else \
-            'subject:' + ref['path'] if ref.get('subject') else ref['path']
+        return (
+            'pattern:' + ref['pattern']
+            if ref['kind'] == 'pattern'
+            else 'subject:' + ref['path']
+            if ref.get('subject')
+            else ref['path']
+        )
 
     def info(self, path, blind, size):
         """the panel's JSON for frame path"""
@@ -583,29 +893,66 @@ class BlurScale:
         ref = self.choose(d, st, name, blind, cfg)
         key = self.ref_key(ref)
         nz = cfg['noise'] == 'matched'
-        tag = hashlib.sha1(f"{key}:{self.crop_tag(key) if ref['kind'] == 'crop' else ''}:{sig(path) if nz else ''}".encode()).hexdigest()[:12]
+        tag = hashlib.sha1(
+            f"{key}:{self.crop_tag(key) if ref['kind'] == 'crop' else ''}:{sig(path) if nz else ''}".encode()
+        ).hexdigest()[:12]
         tq = f"&n={quote(path)}" if nz else ''
         reps = blurscale.rep_sizes(lim)
-        num = lambda v: None if v is None or (isinstance(v, float) and math.isnan(v)) else ('inf' if v == math.inf else round(float(v), 3))
-        grades = [dict(key=k, name=n, lo=lo, hi=None if hi == math.inf else hi, rep=round(r, 3),
-                       swatch=f"/api/scale/swatch?ref={quote(key)}&s={size}&d={r:.3f}{tq}&k={tag}")
-                  for (k, n), (lo, hi), r in zip(blurscale.GRADES, blurscale.grade_ranges(lim), reps)]
+        num = lambda v: (
+            None
+            if v is None or (isinstance(v, float) and math.isnan(v))
+            else ('inf' if v == math.inf else round(float(v), 3))
+        )
+        grades = [
+            dict(
+                key=k,
+                name=n,
+                lo=lo,
+                hi=None if hi == math.inf else hi,
+                rep=round(r, 3),
+                swatch=f"/api/scale/swatch?ref={quote(key)}&s={size}&d={r:.3f}{tq}&k={tag}",
+            )
+            for (k, n), (lo, hi), r in zip(blurscale.GRADES, blurscale.grade_ranges(lim), reps)
+        ]
         if ref['kind'] == 'pattern':
             ref['name'] = blurscale.PATTERN_NAMES[ref['pattern']]
         elif blind and not ref['why'].startswith(('your', 'rated')):
-            ref = dict(ref, file=None, path=None)   # rating blind: do not name a frame by its band
-        return dict(scale=blurscale.SCALE_V, limits=list(lim), grades=grades, size=size,
-                    categories=[dict(key=k, name=n) for k, n in blurscale.CATEGORIES],
-                    pitch_um=num(pitch), pitch_src=psrc,
-                    optics=dict(fl=num(op['fl']), fnum=num(op['fnum']), fd_m=num(op['fd_mm'] / 1000), fd_src=op['fd_src'],
-                                airy_px=num(op['airy_px']), diffraction=op['diffraction'], sharp_eff=num(op['eff_px'][0]),
-                                miss=[[num(a), num(b)] for a, b in op['miss']] if op['miss'] else None, reason=op['reason'],
-                                mag=None if op['mag'] is None else round(op['mag'], 4), mag_src=op['mag_src'],
-                                n_eff=num(op['n_eff']), sensor_diag_mm=None if sd is None else round(sd, 3), sensor_src=ssrc,
-                                coc_mm=None if coc is None else round(coc, 5), dof_mm=num(optics.dof_mm(op['fnum'], coc, op['mag']))),
-                    ref=ref, source=cfg['source'], pattern=cfg['pattern'], noise=cfg['noise'],
-                    patterns=[list(p) for p in blurscale.PATTERNS],
-                    override=(lambda o: o and os.path.basename(o))(self.pin_for(cfg['override'], d, st.get('fmap') or {}, name)))
+            ref = dict(ref, file=None, path=None)  # rating blind: do not name a frame by its band
+        return dict(
+            scale=blurscale.SCALE_V,
+            limits=list(lim),
+            grades=grades,
+            size=size,
+            categories=[dict(key=k, name=n) for k, n in blurscale.CATEGORIES],
+            pitch_um=num(pitch),
+            pitch_src=psrc,
+            optics=dict(
+                fl=num(op['fl']),
+                fnum=num(op['fnum']),
+                fd_m=num(op['fd_mm'] / 1000),
+                fd_src=op['fd_src'],
+                airy_px=num(op['airy_px']),
+                diffraction=op['diffraction'],
+                sharp_eff=num(op['eff_px'][0]),
+                miss=[[num(a), num(b)] for a, b in op['miss']] if op['miss'] else None,
+                reason=op['reason'],
+                mag=None if op['mag'] is None else round(op['mag'], 4),
+                mag_src=op['mag_src'],
+                n_eff=num(op['n_eff']),
+                sensor_diag_mm=None if sd is None else round(sd, 3),
+                sensor_src=ssrc,
+                coc_mm=None if coc is None else round(coc, 5),
+                dof_mm=num(optics.dof_mm(op['fnum'], coc, op['mag'])),
+            ),
+            ref=ref,
+            source=cfg['source'],
+            pattern=cfg['pattern'],
+            noise=cfg['noise'],
+            patterns=[list(p) for p in blurscale.PATTERNS],
+            override=(lambda o: o and os.path.basename(o))(
+                self.pin_for(cfg['override'], d, st.get('fmap') or {}, name)
+            ),
+        )
 
     def record(self, path, fr, blind):
         """ratings CSV columns (SCALE_COLS) of what the panel shows for frame path"""
@@ -616,22 +963,33 @@ class BlurScale:
         pitch, psrc = self.pitch(path, fr)
         op = blurscale.optics(fr, cfg['limits'], pitch)
         ref = self.choose(d, st, name, blind, cfg)
-        rs = 'pattern:' + ref['pattern'] if ref['kind'] == 'pattern' else ('subject:' if ref.get('subject') else 'crop:') + ref['file']
+        rs = (
+            'pattern:' + ref['pattern']
+            if ref['kind'] == 'pattern'
+            else ('subject:' if ref.get('subject') else 'crop:') + ref['file']
+        )
         return blurscale.snapshot(cfg['limits'], pitch, psrc, op, rs)
 
     def noise_model(self, path):
         """blurscale.frame_noise() of frame path around its AF box (None when it cannot be measured)"""
+
         def make():
             d, name = os.path.dirname(path), os.path.basename(path)
             fr = (STORE.loaded(d).get('fmap') or {}).get(name) or {}
             dec = (lambda j, r: tjdec.decode(j, r, 1, gray=False)) if tjdec.available else None
             sn = fnum(fr.get('fa_sn'))
             try:
-                return blurscale.frame_noise(full_bytes(path), parse_box(fr.get('af_boxes')), fr.get('Orientation'), dec,
-                                             sn if math.isfinite(sn) and sn > 0 else None)
+                return blurscale.frame_noise(
+                    full_bytes(path),
+                    parse_box(fr.get('af_boxes')),
+                    fr.get('Orientation'),
+                    dec,
+                    sn if math.isfinite(sn) and sn > 0 else None,
+                )
             except Exception as e:
                 print(f'[scale] noise model of {name} failed: {e}', flush=True)
                 return None
+
         return self.models.get(sig(path), make)
 
     @staticmethod
@@ -645,6 +1003,7 @@ class BlurScale:
     def swatch(self, key, size, dia, target=None):
         """one swatch PNG of reference key (pattern:NAME, subject:PATH or a frame path); target: the frame on
         screen, whose noise the swatch gets (None: clean)"""
+
         def make_ref():
             if key.startswith('pattern:'):
                 return blurscale.pattern(key[8:], size)
@@ -666,6 +1025,7 @@ class BlurScale:
                 raise LookupError(f'{name} has no AF box')
             dec = (lambda j, r: tjdec.decode(j, r, 1, gray=False)) if tjdec.available else None
             return blurscale.crop_reference(full_bytes(path), boxes, size, fr.get('Orientation'), dec, mask)
+
         tag = key if key.startswith('pattern:') else self.crop_tag(key)
         lin = self.refs.get((tag, size), make_ref)
         ts = sig(target) if target else ''
@@ -674,10 +1034,14 @@ class BlurScale:
             mt = self.noise_model(target) if target else None
             if mt is None:
                 return blurscale.swatch_png(lin, dia, size)
-            white = self.whites.get((ts, size), lambda: blurscale.white_noise(
-                size, int(hashlib.sha1(ts.encode()).hexdigest()[:8], 16)))
-            mr = None if key.startswith('pattern:') else self.noise_model(key[8:] if key.startswith('subject:') else key)
+            white = self.whites.get(
+                (ts, size), lambda: blurscale.white_noise(size, int(hashlib.sha1(ts.encode()).hexdigest()[:8], 16))
+            )
+            mr = (
+                None if key.startswith('pattern:') else self.noise_model(key[8:] if key.startswith('subject:') else key)
+            )
             return blurscale.swatch_png(lin, dia, size, dict(white=white, target=mt, ref=mr))
+
         return self.pngs.get((tag, size, round(dia, 3), ts), make_png)
 
 
@@ -718,16 +1082,17 @@ def update_config(**kw):
         save_config(c)
 
 
-RECENT_ROOTS = 4                    # folders picked with "Open folder…" that are reopened at the next start
-PICK_LOCK = threading.Lock()        # one folder dialog at a time
+RECENT_ROOTS = 4  # folders picked with "Open folder…" that are reopened at the next start
+PICK_LOCK = threading.Lock()  # one folder dialog at a time
 PICK_TITLE = 'Open folder (Magpie viewer)'
 
 
 def _pick_run(cmd, env=None):
     """-> (exit code, stdout as a path string) of one dialog program; None when it cannot run"""
     try:
-        p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
-                           timeout=1800, env=env)
+        p = subprocess.run(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, timeout=1800, env=env
+        )
     except (OSError, subprocess.SubprocessError):
         return None
     out = p.stdout.decode('utf-8', 'replace') if os.name == 'nt' else os.fsdecode(p.stdout)
@@ -740,28 +1105,53 @@ def pick_folder(start):
     start = start if start and os.path.isdir(start) else os.path.expanduser('~')
     tries = []
     if sys.platform == 'darwin':
-        tries.append(['osascript', '-e', 'on run argv', '-e',
-                      f'POSIX path of (choose folder with prompt "{PICK_TITLE}" default location (POSIX file (item 1 of argv)))',
-                      '-e', 'end run', start])
+        tries.append(
+            [
+                'osascript',
+                '-e',
+                'on run argv',
+                '-e',
+                f'POSIX path of (choose folder with prompt "{PICK_TITLE}" default location (POSIX file (item 1 of argv)))',
+                '-e',
+                'end run',
+                start,
+            ]
+        )
     elif os.name == 'nt':
-        ps = ('[Console]::OutputEncoding = [Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; '
-              '$o = New-Object System.Windows.Forms.Form -Property @{TopMost = $true}; '
-              '$d = New-Object System.Windows.Forms.FolderBrowserDialog; '
-              f"$d.Description = '{PICK_TITLE}'; $d.SelectedPath = $env:MAGPIE_PICK_START; "
-              "if ($d.ShowDialog($o) -eq 'OK') { $d.SelectedPath } else { exit 1 }")
+        ps = (
+            '[Console]::OutputEncoding = [Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; '
+            '$o = New-Object System.Windows.Forms.Form -Property @{TopMost = $true}; '
+            '$d = New-Object System.Windows.Forms.FolderBrowserDialog; '
+            f"$d.Description = '{PICK_TITLE}'; $d.SelectedPath = $env:MAGPIE_PICK_START; "
+            "if ($d.ShowDialog($o) -eq 'OK') { $d.SelectedPath } else { exit 1 }"
+        )
         tries.append((['powershell', '-NoProfile', '-STA', '-Command', ps], dict(os.environ, MAGPIE_PICK_START=start)))
     elif os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY'):
-        tries.append(['zenity', '--file-selection', '--directory', f'--title={PICK_TITLE}',
-                      '--filename=' + os.path.join(start, '')])
+        tries.append(
+            [
+                'zenity',
+                '--file-selection',
+                '--directory',
+                f'--title={PICK_TITLE}',
+                '--filename=' + os.path.join(start, ''),
+            ]
+        )
         tries.append(['kdialog', '--getexistingdirectory', start, '--title', PICK_TITLE])
     else:
-        return None                             # no desktop session: Tk cannot open a window either
+        return None  # no desktop session: Tk cannot open a window either
     # the fallback on every platform: Tk's folder dialog (Python's tkinter) in a child process
-    tries.append([sys.executable, '-c',
-                  'import sys, tkinter, tkinter.filedialog as fd\n'
-                  'r = tkinter.Tk(); r.withdraw(); r.attributes("-topmost", True)\n'
-                  'print(fd.askdirectory(initialdir=sys.argv[1], title=sys.argv[2], mustexist=True) or "")\n'
-                  'sys.exit(3)', start, PICK_TITLE])
+    tries.append(
+        [
+            sys.executable,
+            '-c',
+            'import sys, tkinter, tkinter.filedialog as fd\n'
+            'r = tkinter.Tk(); r.withdraw(); r.attributes("-topmost", True)\n'
+            'print(fd.askdirectory(initialdir=sys.argv[1], title=sys.argv[2], mustexist=True) or "")\n'
+            'sys.exit(3)',
+            start,
+            PICK_TITLE,
+        ]
+    )
     for t in tries:
         cmd, env = t if isinstance(t, tuple) else (t, None)
         if not shutil.which(cmd[0]) and not os.path.isabs(cmd[0]):
@@ -770,13 +1160,13 @@ def pick_folder(start):
         if r is None:
             continue
         code, out = r
-        if cmd[0] == sys.executable:            # the Tk child exits 3 after printing; anything else failed
+        if cmd[0] == sys.executable:  # the Tk child exits 3 after printing; anything else failed
             if code == 3:
                 return out
             continue
         if code == 0 and out:
             return out
-        if code == 1:                           # zenity, kdialog, osascript and the PowerShell dialog: cancelled
+        if code == 1:  # zenity, kdialog, osascript and the PowerShell dialog: cancelled
             return ''
     return None
 
@@ -820,8 +1210,8 @@ class Cull:
     def __init__(self, csv_path, src_roots, recent=None, legacy_root=None):
         self.csv_path, self.lock = csv_path, threading.Lock()
         self.src_roots = [os.path.realpath(r) for r in src_roots]
-        self.by_path = {}                   # source path -> {dest folder: time} (copied or already there)
-        self.used = {}                      # dest folder -> time of the last copy into it
+        self.by_path = {}  # source path -> {dest folder: time} (copied or already there)
+        self.used = {}  # dest folder -> time of the last copy into it
         if os.path.exists(csv_path):
             with open(csv_path, newline='') as f:
                 for r in csv.DictReader(f):
@@ -855,8 +1245,16 @@ class Cull:
     def folders(self):
         out = []
         for p in self.recent:
-            f = dict(path=p, name=os.path.basename(p.rstrip('/\\')) or p, parent=os.path.dirname(p.rstrip('/\\')),
-                     exists=os.path.isdir(p), n=0, free=None, used=self.used.get(p, ''), blocked='')
+            f = dict(
+                path=p,
+                name=os.path.basename(p.rstrip('/\\')) or p,
+                parent=os.path.dirname(p.rstrip('/\\')),
+                exists=os.path.isdir(p),
+                n=0,
+                free=None,
+                used=self.used.get(p, ''),
+                blocked='',
+            )
             if f['exists']:
                 try:
                     f['n'] = sum(1 for x in os.scandir(p) if x.is_file())
@@ -886,8 +1284,11 @@ class Cull:
             elif safe_name(s) == s:
                 raise CullError(400, 'type a full path: there is no folder in the list to put a new one next to')
             else:
-                raise CullError(400, 'type a full path, or one plain folder name (no / \\ : * ? " < > |, '
-                                     'no leading dot) to put it next to the selected folder')
+                raise CullError(
+                    400,
+                    'type a full path, or one plain folder name (no / \\ : * ? " < > |, '
+                    'no leading dot) to put it next to the selected folder',
+                )
         if not os.path.isdir(p):
             if not new:
                 raise CullError(404, f'folder not found: {p} (drive not mounted?)')
@@ -895,8 +1296,11 @@ class Cull:
             if safe_name(name) != name:
                 raise CullError(400, f'bad folder name {name!r} (no / \\ : * ? " < > |, no leading dot)')
             if not os.path.isdir(parent):
-                raise CullError(404, f'parent folder not found: {parent} (drive not mounted?); only the last '
-                                     'folder of the path is created')
+                raise CullError(
+                    404,
+                    f'parent folder not found: {parent} (drive not mounted?); only the last '
+                    'folder of the path is created',
+                )
             why = self.blocked(os.path.realpath(parent))
             if why:
                 raise CullError(403, f'{p}: {why}')
@@ -909,7 +1313,7 @@ class Cull:
 
     def remember(self, p):
         """put folder p first in the list and save the list (lock held)"""
-        self.recent = [p] + [x for x in self.recent if x != p][:CULL_RECENT - 1]
+        self.recent = [p] + [x for x in self.recent if x != p][: CULL_RECENT - 1]
         update_config(cull_recent=self.recent)
 
     def forget(self, dest):
@@ -985,26 +1389,40 @@ class Cull:
             return out
 
 
-read_head = cr3.read_head        # CR3 header bytes up to mdat, without the full JPEG
+read_head = cr3.read_head  # CR3 header bytes up to mdat, without the full JPEG
 
 
 # the EXIF readout fields of a frame (viewer/index.html, key E) that older cache rows (before f7 + expcomp) lack:
 # GET /api/exif?p=FILE reads them from the CR3 header (field/fastmeta, under a millisecond) or through exiftool
 # for a JPEG; the page asks once per frame and only when the frame's row does not carry them
-EXIF_KEYS = {'expcomp': 'ExposureCompensation', 'CanonExposureMode': 'CanonExposureMode', 'MeteringMode': 'MeteringMode',
-             'WhiteBalance': 'WhiteBalance', 'Quality': 'Quality', 'time': 'SubSecDateTimeOriginal',
-             'fl': 'FocalLength', 'fnum': 'FNumber', 'exp_s': 'ExposureTime', 'iso': 'ISO', 'LensModel': 'LensModel',
-             'Model': 'Model', 'ShutterMode': 'ShutterMode', 'ContinuousDrive': 'ContinuousDrive',
-             'ImageStabilization': 'ImageStabilization', 'PictureStyle': 'PictureStyle',
-             'HighISONoiseReduction': 'HighISONoiseReduction'}
+EXIF_KEYS = {
+    'expcomp': 'ExposureCompensation',
+    'CanonExposureMode': 'CanonExposureMode',
+    'MeteringMode': 'MeteringMode',
+    'WhiteBalance': 'WhiteBalance',
+    'Quality': 'Quality',
+    'time': 'SubSecDateTimeOriginal',
+    'fl': 'FocalLength',
+    'fnum': 'FNumber',
+    'exp_s': 'ExposureTime',
+    'iso': 'ISO',
+    'LensModel': 'LensModel',
+    'Model': 'Model',
+    'ShutterMode': 'ShutterMode',
+    'ContinuousDrive': 'ContinuousDrive',
+    'ImageStabilization': 'ImageStabilization',
+    'PictureStyle': 'PictureStyle',
+    'HighISONoiseReduction': 'HighISONoiseReduction',
+}
 
 
 def exif_fields(path):
     """the EXIF_KEYS of one frame as the frame rows name them (missing tags left out)"""
     from field import fastmeta, meta
+
     if path.lower().endswith(('.jpg', '.jpeg')):
         if frame._ET is None:
-            frame._ET = meta.ExifTool()             # OSError without exiftool: the handler answers 500
+            frame._ET = meta.ExifTool()  # OSError without exiftool: the handler answers 500
         e = frame._ET.meta_file(path)
     elif orf.is_orf(path):
         e = orf.read(path)
@@ -1066,24 +1484,24 @@ def jpeg_upright_tag(jpg):
     i, n = 2, len(jpg)
     while i + 4 <= n and jpg[i] == 0xFF:
         m = jpg[i + 1]
-        if m == 0xDA or m == 0xD9:                      # scan data or end: no EXIF after this
+        if m == 0xDA or m == 0xD9:  # scan data or end: no EXIF after this
             break
-        ln = int.from_bytes(jpg[i + 2:i + 4], 'big')
-        if m == 0xE1 and jpg[i + 4:i + 10] == b'Exif\0\0':
-            t = i + 10                                  # the TIFF header
-            bo = 'little' if jpg[t:t + 2] == b'II' else 'big' if jpg[t:t + 2] == b'MM' else None
+        ln = int.from_bytes(jpg[i + 2 : i + 4], 'big')
+        if m == 0xE1 and jpg[i + 4 : i + 10] == b'Exif\0\0':
+            t = i + 10  # the TIFF header
+            bo = 'little' if jpg[t : t + 2] == b'II' else 'big' if jpg[t : t + 2] == b'MM' else None
             if bo is None:
                 return jpg
-            ifd = t + int.from_bytes(jpg[t + 4:t + 8], bo)
+            ifd = t + int.from_bytes(jpg[t + 4 : t + 8], bo)
             if ifd + 2 > n:
                 return jpg
-            for k in range(int.from_bytes(jpg[ifd:ifd + 2], bo)):
+            for k in range(int.from_bytes(jpg[ifd : ifd + 2], bo)):
                 e = ifd + 2 + 12 * k
-                if e + 12 <= n and int.from_bytes(jpg[e:e + 2], bo) == 0x0112:
-                    if int.from_bytes(jpg[e + 8:e + 10], bo) == 1:
+                if e + 12 <= n and int.from_bytes(jpg[e : e + 2], bo) == 0x0112:
+                    if int.from_bytes(jpg[e + 8 : e + 10], bo) == 1:
                         return jpg
                     out = bytearray(jpg)
-                    out[e + 8:e + 10] = (1).to_bytes(2, bo)
+                    out[e + 8 : e + 10] = (1).to_bytes(2, bo)
                     return bytes(out)
             return jpg
         i += 2 + ln
@@ -1096,9 +1514,9 @@ def full_bytes(path):
     if path.lower().endswith('.cr3'):
         try:
             return jpeg_upright_tag(cr3.read_cr3(path)[1])
-        except ValueError:                  # no full-size JPEG (HDR PQ): the preview, as /api/prvw serves it
+        except ValueError:  # no full-size JPEG (HDR PQ): the preview, as /api/prvw serves it
             return preview_bytes(path)
-    if orf.is_orf(path):                    # the image the analysis measures (developed RAW, or the preview)
+    if orf.is_orf(path):  # the image the analysis measures (developed RAW, or the preview)
         return jpeg_upright_tag(orf.image_jpeg(path))
     return jpeg_upright_tag(open(path, 'rb').read())
 
@@ -1111,7 +1529,7 @@ def display_bytes(path):
     return full_bytes(path)
 
 
-IMAGE_V = 'img3'     # img3: full JPEGs upright-tagged (jpeg_upright_tag). Bump when what /api/thumb, /api/prvw or /api/full serve changes; it goes into the image URLs, so browsers fetch the new image instead of their day-long cached copy
+IMAGE_V = 'img3'  # img3: full JPEGs upright-tagged (jpeg_upright_tag). Bump when what /api/thumb, /api/prvw or /api/full serve changes; it goes into the image URLs, so browsers fetch the new image instead of their day-long cached copy
 
 
 class LRU:
@@ -1149,23 +1567,23 @@ class Store:
         self.jobs = jobs
         self.lock = threading.RLock()
         self.cache = {}
-        self.index = cachematch.Index()     # name + size + mtime index of every cached row, moved folders reuse rows
-        self.own = {}                       # rows computed by the viewer (saved to CACHE_PATH)
-        self.folders = {}                   # dir -> state dict
+        self.index = cachematch.Index()  # name + size + mtime index of every cached row, moved folders reuse rows
+        self.own = {}  # rows computed by the viewer (saved to CACHE_PATH)
+        self.folders = {}  # dir -> state dict
         self.pool = None
         self.save_lock = threading.Lock()
         self.det_mode = det_mode
-        self.det_off = det_off                  # why the subject networks cannot run ('' when they can): 'disabled'
-                                                # (--detector off, MAGPIE_DETECTOR=off, MAGPIE_SUBJECT=0), 'unavailable'
-                                                # (no onnxruntime / ncnn or no model file), 'nn' (the Neural networks
-                                                # setting is off: switchable)
+        self.det_off = det_off  # why the subject networks cannot run ('' when they can): 'disabled'
+        # (--detector off, MAGPIE_DETECTOR=off, MAGPIE_SUBJECT=0), 'unavailable'
+        # (no onnxruntime / ncnn or no model file), 'nn' (the Neural networks
+        # setting is off: switchable)
         # the Neural networks setting (config.json neural_networks, POST /api/nn); forced: why the networks are
         # off whatever the setting says (--detector off, MAGPIE_DETECTOR=off, MAGPIE_SUBJECT=0), '' when it is not
         self.nn_on, self.nn_forced = bool(nn_on), forced if det_off == 'disabled' else ''
-        self.eng_forced = {}                    # settings an environment variable forces: id -> 'NAME=value' (main)
-        self.box = box or boxbackend.resolve('numpy')     # the box backend (boxbackend.resolve's dict)
-        self.refreshing = set()                 # sigs being re-analysed with the active box backend
-        self.closing = False                # set at exit
+        self.eng_forced = {}  # settings an environment variable forces: id -> 'NAME=value' (main)
+        self.box = box or boxbackend.resolve('numpy')  # the box backend (boxbackend.resolve's dict)
+        self.refreshing = set()  # sigs being re-analysed with the active box backend
+        self.closing = False  # set at exit
         # occluder tile rejection in the Subject mode: experimental, so off until switched on in the settings page
         # (config.json occluder_reject, POST /api/occluder)
         set_occ_reject(bool(load_config().get('occluder_reject', False)))
@@ -1173,8 +1591,10 @@ class Store:
         cache, own, nseeds, self.index = self._seed_rows(self.roots)
         self.cache.update(cache)
         self.own.update(own)
-        print(f'cache: {len(self.cache)} rows under the roots from {nseeds} files '
-              f'({time.time() - t0:.1f} s)', file=sys.stderr)
+        print(
+            f'cache: {len(self.cache)} rows under the roots from {nseeds} files ({time.time() - t0:.1f} s)',
+            file=sys.stderr,
+        )
         threading.Thread(target=self._score_loop, daemon=True).start()
 
     @property
@@ -1191,8 +1611,9 @@ class Store:
         """the Neural networks setting for /api/folder and /api/status: on (in effect), setting (the saved
         switch), forced (why the networks are off whatever the setting, '' when switchable), state (det_off),
         loaded (nn_loaded)"""
-        return dict(on=not self.nn_hide, setting=self.nn_on, forced=self.nn_forced, state=self.det_off,
-                    loaded=self.nn_loaded())
+        return dict(
+            on=not self.nn_hide, setting=self.nn_on, forced=self.nn_forced, state=self.det_off, loaded=self.nn_loaded()
+        )
 
     @staticmethod
     def free_session():
@@ -1205,6 +1626,7 @@ class Store:
             sub._failed = False
             sub._info.clear()
         import gc
+
         gc.collect()
 
     def set_nn(self, on):
@@ -1228,11 +1650,13 @@ class Store:
     def eng_ctx(self):
         """what engines.catalog needs from this viewer"""
         from field import track
+
         nn = self.nn_on and not self.nn_forced
         ok = track.trackers(nn)
         why = {}
         if 'nano' not in ok:
             from field import nanotrack
+
             why['nano'] = 'the neural networks are off' if not nn else f'NanoTrack: {nanotrack.status()}'
         if 'combined' not in ok:
             why['combined'] = 'the neural networks are off' if not nn else 'the sharpness library is not available'
@@ -1243,14 +1667,23 @@ class Store:
         if off:
             for k in engines.DET_RESTART:
                 inert[k] = off
-        return dict(forced=self.eng_forced, values=dict(det_mode=self.det_mode, box_backend=self.box['requested']),
-                    inert=inert, box=self.box, trackers=ok, tracker_why=why, nn_on=nn,
-                    xcrawl=True)                      # the page hides the parked Crawl Tracker itself
+        return dict(
+            forced=self.eng_forced,
+            values=dict(det_mode=self.det_mode, box_backend=self.box['requested']),
+            inert=inert,
+            box=self.box,
+            trackers=ok,
+            tracker_why=why,
+            nn_on=nn,
+            xcrawl=True,
+        )  # the page hides the parked Crawl Tracker itself
 
     def engines_state(self):
-        return dict(engines=engines.catalog(load_config(), self.eng_ctx()), det=dict(mode=self.det_mode,
-                    backend=str(subject._info.get('providers', [''])[0]), state=self.det_off), box=dict(name=self.box['name'],
-                    requested=self.box['requested'], reason=self.box['reason']))
+        return dict(
+            engines=engines.catalog(load_config(), self.eng_ctx()),
+            det=dict(mode=self.det_mode, backend=str(subject._info.get('providers', [''])[0]), state=self.det_off),
+            box=dict(name=self.box['name'], requested=self.box['requested'], reason=self.box['reason']),
+        )
 
     def set_engine(self, sid, value):
         """apply a model or backend selection and keep it in config.json -> (error text or '', HTTP status).
@@ -1260,7 +1693,10 @@ class Store:
         if sid not in engines.SPEC or engines.SPEC[sid][engines.WHERE] != 'server':
             return 'unknown selection', 400
         if self.eng_forced.get(sid) or engines.env_forced(sid):
-            return f'{sid} is forced by {self.eng_forced.get(sid) or engines.env_forced(sid)}, which wins over the setting', 409
+            return (
+                f'{sid} is forced by {self.eng_forced.get(sid) or engines.env_forced(sid)}, which wins over the setting',
+                409,
+            )
         if not isinstance(value, str):
             return 'value must be a string', 400
         err = engines.check(sid, value, self.eng_ctx())
@@ -1286,15 +1722,20 @@ class Store:
         """switch the box backend at run time: the cached rows of the other family (boxbackend.compatible) are
         re-analysed in the background, folder by folder (pass A2). Not while a folder is being analysed."""
         with self.lock:
-            if any(st['state'] == 'running' or (st.get('box') or {}).get('state') == 'running'
-                   for st in self.folders.values()) or self.refreshing:
+            if (
+                any(
+                    st['state'] == 'running' or (st.get('box') or {}).get('state') == 'running'
+                    for st in self.folders.values()
+                )
+                or self.refreshing
+            ):
                 return 'folders are being analysed; wait for them to finish, then switch the box backend'
             info = boxbackend.resolve(boxbackend.requested(req))
             update_config(box_backend=req)
             print(boxbackend.describe(info), file=sys.stderr)
             old, self.box = self.box, info
             if info['name'] != old['name'] and self.pool is not None:
-                pool, self.pool = self.pool, None       # its workers hold the old backend
+                pool, self.pool = self.pool, None  # its workers hold the old backend
                 pool.shutdown(wait=False, cancel_futures=True)
             todo = [(d, st) for d, st in self.folders.items() if st['sigs_now'] and st['state'] == 'done']
         threading.Thread(target=self._box_refresh_all, args=(todo,), daemon=True).start()
@@ -1314,7 +1755,7 @@ class Store:
         of the cached rows under roots; the index also holds the rows of other folders (cachematch)"""
         seeds = sorted(glob.glob(os.path.join(HERE, 'field', '*', 'cache.json')))
         if CACHE_PATH not in seeds and os.path.isfile(CACHE_PATH):
-            seeds.insert(0, CACHE_PATH)             # --state-dir outside field/: the viewer's own rows first
+            seeds.insert(0, CACHE_PATH)  # --state-dir outside field/: the viewer's own rows first
         pre = tuple(f'{af_field.CACHE_V}:{root}' for root in roots)
         cache, own, index, cur = {}, {}, cachematch.Index(), af_field.CACHE_V + ':'
         for s in seeds:
@@ -1342,7 +1783,7 @@ class Store:
         with self.lock:
             known = set(self.cache)
         cache, own, _, index = self._seed_rows([ap])
-        cache = {k: r for k, r in cache.items() if k not in known}    # rows of a folder inside an old root
+        cache = {k: r for k, r in cache.items() if k not in known}  # rows of a folder inside an old root
         with self.lock:
             for k, r in cache.items():
                 self.cache.setdefault(k, r)
@@ -1429,16 +1870,18 @@ class Store:
                     subs, more = [x for x in subs if x in force], True
                 rows[d] = dict(n=n, more=more)
                 q.extend(subs)
-            for d in reversed(order):                   # frames in the scanned subtree, bottom up
+            for d in reversed(order):  # frames in the scanned subtree, bottom up
                 r = rows[d]
                 r['sub'] = r.get('sub', 0) + (r['n'] or 0)
                 if d != t:
                     par = rows.get(os.path.dirname(d))
                     if par is not None:
                         par['sub'] = par.get('sub', 0) + r['sub']
+
             def key(d):
                 rel = os.path.relpath(d, t)
                 return () if rel == '.' else tuple((x.lower(), x) for x in rel.split(os.sep))
+
             for d in sorted(order, key=key):
                 k = key(d)
                 out.append(dict(rows[d], path=d, name=d if not k else os.path.basename(d), depth=len(k)))
@@ -1452,11 +1895,30 @@ class Store:
             if st and st['state'] == 'running':
                 return st
             if st and st['state'] == 'done' and st['paths'] == paths and st['sigs'] == self.sigs(paths):
-                return st                           # else: files added, removed or changed on disk, rebuild
-            st = dict(state='running', paths=paths, sigs=None, sigs_now=[], done=0, total=len(paths),
-                      t0=time.time(), frames=[], bursts=[], fmap={}, frev={}, rev=0, forder=[], orev=0, geo={}, err=None, analysed=0,
-                      dirty=False, t_score=0.0, score_lock=threading.Lock(),
-                      box=dict(state='waiting', done=0, total=0))
+                return st  # else: files added, removed or changed on disk, rebuild
+            st = dict(
+                state='running',
+                paths=paths,
+                sigs=None,
+                sigs_now=[],
+                done=0,
+                total=len(paths),
+                t0=time.time(),
+                frames=[],
+                bursts=[],
+                fmap={},
+                frev={},
+                rev=0,
+                forder=[],
+                orev=0,
+                geo={},
+                err=None,
+                analysed=0,
+                dirty=False,
+                t_score=0.0,
+                score_lock=threading.Lock(),
+                box=dict(state='waiting', done=0, total=0),
+            )
             self.folders[d] = st
         st['thread'] = threading.Thread(target=self._run, args=(d, st), daemon=True)
         st['thread'].start()
@@ -1496,15 +1958,19 @@ class Store:
                     n += 1
         if n:
             st['reused'] = n
-            print(f"{d}: {n} cached rows reused from another folder ({(time.time() - t0) * 1e3:.0f} ms)",
-                  file=sys.stderr)
+            print(
+                f"{d}: {n} cached rows reused from another folder ({(time.time() - t0) * 1e3:.0f} ms)", file=sys.stderr
+            )
             self.save()
 
     def _box_pool(self):
         with self.lock:
             if self.pool is None:
-                self.pool = ProcessPoolExecutor(self.jobs, initializer=af_field.init_no_sigint,
-                                                initargs=(af_field._init_box, None, self.box['name']))
+                self.pool = ProcessPoolExecutor(
+                    self.jobs,
+                    initializer=af_field.init_no_sigint,
+                    initargs=(af_field._init_box, None, self.box['name']),
+                )
             return self.pool
 
     def _calibrate(self, d, st, paths):
@@ -1515,12 +1981,15 @@ class Store:
             pool = self._box_pool()
             st['gate'] = rawgate.calibrate(paths, lambda f, xs: pool.map(f, xs, chunksize=4), d)
             if st['gate'] is not None:
-                print(f"{d}: noise gate calibration, {st['gate']['headers']} headers, {st['gate']['measured']} "
-                      f"frames measured, {st['gate']['ms'] / 1e3:.1f} s", file=sys.stderr)
+                print(
+                    f"{d}: noise gate calibration, {st['gate']['headers']} headers, {st['gate']['measured']} "
+                    f"frames measured, {st['gate']['ms'] / 1e3:.1f} s",
+                    file=sys.stderr,
+                )
             for line in rawgate.describe_calibration(st['gate']):
                 print(f'  {line}', file=sys.stderr)
-        except Exception as e:                      # the anchor threshold and ISO rule still gate the frames
-            if st.get('cancel'):                    # a cache reset shut the pool down; _run sees the flag next
+        except Exception as e:  # the anchor threshold and ISO rule still gate the frames
+            if st.get('cancel'):  # a cache reset shut the pool down; _run sees the flag next
                 st['phase'] = ''
                 return
             traceback.print_exc()
@@ -1536,9 +2005,12 @@ class Store:
             st['sigs_now'] = sigs
             self._adopt_moved(d, st, sigs)
             # uncached files, and cached CR3 error rows from before cr3compat (no 'note'): those are re-read once
-            todo = [(p, s) for p, s in zip(st['paths'], sigs)
-                    if s not in self.cache or ('error' in self.cache[s] and 'note' not in self.cache[s]
-                                               and p.lower().endswith('.cr3'))]
+            todo = [
+                (p, s)
+                for p, s in zip(st['paths'], sigs)
+                if s not in self.cache
+                or ('error' in self.cache[s] and 'note' not in self.cache[s] and p.lower().endswith('.cr3'))
+            ]
             st['done'] = len(st['paths']) - len(todo)
             st['dirty'] = True
             if todo and self.box['name'] == 'cpp':
@@ -1548,13 +2020,13 @@ class Store:
                     raise CancelledError
                 pool, t_save = self._box_pool(), time.time()
                 for (p, s), r in zip(todo, pool.map(cr3compat.work, [p for p, _ in todo], chunksize=2)):
-                    if st.get('cancel'):            # reset_focus: the rows and this state are dropped
+                    if st.get('cancel'):  # reset_focus: the rows and this state are dropped
                         raise CancelledError
                     with self.lock:
                         r = compact(r)
                         self.cache[s] = r
                         self.own[s] = r
-                        self.index.add(s, r)        # a copy of this frame under another folder reuses the row
+                        self.index.add(s, r)  # a copy of this frame under another folder reuses the row
                     st['done'] += 1
                     st['analysed'] += 1
                     st['dirty'] = True
@@ -1568,8 +2040,11 @@ class Store:
             st['sigs'] = sigs
             st['state'] = 'done'
             st['secs'] = round(time.time() - st['t0'], 1)
-            print(f"{d}: {len(sigs)} files, {st['analysed']} analysed, {sum('error' in f for f in st['frames'])} "
-                  f"errors, {st['secs']} s", file=sys.stderr)
+            print(
+                f"{d}: {len(sigs)} files, {st['analysed']} analysed, {sum('error' in f for f in st['frames'])} "
+                f"errors, {st['secs']} s",
+                file=sys.stderr,
+            )
         except Exception as e:
             if st.get('cancel'):
                 st['state'] = 'cancelled'
@@ -1585,8 +2060,11 @@ class Store:
         (boxbackend.compatible), in name order, leaving out rows already being re-analysed"""
         name = self.box['name']
         with self.lock:
-            return [(p, s) for p, s in zip(st['paths'], st['sigs_now'])
-                    if s in self.cache and s not in self.refreshing and not boxbackend.compatible(self.cache[s], name)]
+            return [
+                (p, s)
+                for p, s in zip(st['paths'], st['sigs_now'])
+                if s in self.cache and s not in self.refreshing and not boxbackend.compatible(self.cache[s], name)
+            ]
 
     def _refresh(self, d, st, todo):
         """pass A2: re-analyse the stale rows with the active box backend. Until its new row arrives, a frame
@@ -1615,8 +2093,11 @@ class Store:
                     self.save()
                     t_save = time.time()
             self.save()
-            print(f"{d}: {box['done']} frames re-analysed with the {self.box['name']} box backend in "
-                  f"{time.time() - t0:.1f} s", file=sys.stderr)
+            print(
+                f"{d}: {box['done']} frames re-analysed with the {self.box['name']} box backend in "
+                f"{time.time() - t0:.1f} s",
+                file=sys.stderr,
+            )
         except Exception:
             traceback.print_exc()
         finally:
@@ -1630,7 +2111,7 @@ class Store:
         t0 = time.time()
         with st['score_lock']:
             st['dirty'] = False
-            with self.lock:                     # copies: the detector pass updates rows meanwhile
+            with self.lock:  # copies: the detector pass updates rows meanwhile
                 rows = [dict(self.cache[s]) for s in st['sigs_now'] if s in self.cache]
             good = [r for r in rows if 'error' not in r]
             errs = {r['file']: r for r in rows if 'error' in r}
@@ -1643,7 +2124,7 @@ class Store:
                 for n in changed:
                     st['frev'][n] = rev
                 forder = [f['file'] for f in frames]
-                if forder != st['forder']:          # frames added or regrouped: the page needs the new order
+                if forder != st['forder']:  # frames added or regrouped: the page needs the new order
                     st['forder'], st['orev'] = forder, rev
                     changed = changed or forder
                 if changed or bursts != st['bursts']:
@@ -1661,8 +2142,13 @@ class Store:
             loading = any(st['state'] == 'running' for st in sts)
             for st in sts:
                 running = st['state'] == 'running'
-                if st['dirty'] and st['sigs_now'] and time.time() - st['t_score'] >= SCORE_EVERY \
-                        and (running or not loading) and not st['score_lock'].locked():
+                if (
+                    st['dirty']
+                    and st['sigs_now']
+                    and time.time() - st['t_score'] >= SCORE_EVERY
+                    and (running or not loading)
+                    and not st['score_lock'].locked()
+                ):
                     try:
                         self._score(st)
                     except Exception:
@@ -1680,19 +2166,21 @@ class Store:
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
             df = pd.DataFrame(rows)
-            for c, v in NOBOX_COLS.items():     # a folder where no frame has an AF box (manual focus, bodies
-                if c not in df.columns:         # that record no AF area) lacks the box feature columns
+            for c, v in NOBOX_COLS.items():  # a folder where no frame has an AF box (manual focus, bodies
+                if c not in df.columns:  # that record no AF area) lacks the box feature columns
                     df[c] = v
             fr = B.analyse(df)
-            rawgate.score_frames(fr)            # the merged p needs the burst focus score (es) of B.analyse
-            rescore(fr)                         # bands from the merged p (cpp rows) or the backend's own model
-            B.verdicts(fr)                      # band = fa_band
+            rawgate.score_frames(fr)  # the merged p needs the burst focus score (es) of B.analyse
+            rescore(fr)  # bands from the merged p (cpp rows) or the backend's own model
+            B.verdicts(fr)  # band = fa_band
             bu = B.summarise(fr)
-        miss = [c for c in FRAME_COLS if c not in fr.columns]   # same keys before and after the first detector
+        miss = [c for c in FRAME_COLS if c not in fr.columns]  # same keys before and after the first detector
         fr = pd.concat([fr, pd.DataFrame(np.nan, index=fr.index, columns=miss)], axis=1).copy()  # result, so that
         # result does not change every frame's output dict; one concat plus a copy keeps the frame unfragmented
-        fr['af_note'] = [cr3compat.af_note(r) for r in fr[['af_mode', 'focus_pts', 'AFAreaMode', 'FocusMode',
-                                                              'Model']].to_dict('records')]
+        fr['af_note'] = [
+            cr3compat.af_note(r)
+            for r in fr[['af_mode', 'focus_pts', 'AFAreaMode', 'FocusMode', 'Model']].to_dict('records')
+        ]
         fr['n'] = fr.groupby('burst').file.transform('size')
         # best of burst = highest absolute p_sharp among the frames with a single AF box; 'wrongpart' frames
         # (crisp grass or leaf, soft bird) rank below every other frame
@@ -1716,16 +2204,25 @@ class Store:
             kb[k] = (pk.to_numpy(), bk.to_numpy(), rk.to_numpy(), nk.to_numpy())
             kbest[k] = fr[rk == 1].set_index('burst').file
             kcnt[k] = pd.DataFrame(dict(burst=fr.burst, b=bk)).groupby('burst').b.value_counts().unstack(fill_value=0)
-        cmix = {s: (fr['c_mix.' + s].fillna('').astype(str).to_numpy() if 'c_mix.' + s in fr
-                    else np.full(len(fr), '', object)) for s in SOURCES}
+        cmix = {
+            s: (
+                fr['c_mix.' + s].fillna('').astype(str).to_numpy()
+                if 'c_mix.' + s in fr
+                else np.full(len(fr), '', object)
+            )
+            for s in SOURCES
+        }
         frames = []
-        for i, r in enumerate(fr[FRAME_COLS + ['n', 'rank', 'n_ranked', 'sources']].to_dict('records')
-                              if 'sources' in fr else fr[FRAME_COLS + ['n', 'rank', 'n_ranked']].to_dict('records')):
+        for i, r in enumerate(
+            fr[FRAME_COLS + ['n', 'rank', 'n_ranked', 'sources']].to_dict('records')
+            if 'sources' in fr
+            else fr[FRAME_COLS + ['n', 'rank', 'n_ranked']].to_dict('records')
+        ):
             r = clean(r)
             if not isinstance(r.get('sources'), list):
                 r['sources'] = []
             r['bands'] = {k: [jsonable(v[0][i]), v[1][i], jsonable(v[2][i]), int(v[3][i])] for k, v in kb.items()}
-            for src in SOURCES:                 # AF+Subject: the case that decided the band (cppmodel.combine)
+            for src in SOURCES:  # AF+Subject: the case that decided the band (cppmodel.combine)
                 r['bands']['mix.' + src].append(cmix[src][i])
             frames.append(r)
         frames = self.merge_errors(frames, errs)
@@ -1736,8 +2233,12 @@ class Store:
             bb = {}
             for k in BAND_KEYS:
                 c = kcnt[k].loc[b['burst']] if b['burst'] in kcnt[k].index else {}
-                bb[k] = dict(best=kbest[k].get(b['burst']), sharp=int(c.get('sharp', 0)), likely=int(c.get('likely', 0)),
-                             wrong=int(c.get('wrongpart', 0)))
+                bb[k] = dict(
+                    best=kbest[k].get(b['burst']),
+                    sharp=int(c.get('sharp', 0)),
+                    likely=int(c.get('likely', 0)),
+                    wrong=int(c.get('wrongpart', 0)),
+                )
             b['bands'] = bb
             bursts.append(b)
         return frames, bursts, {}
@@ -1748,6 +2249,7 @@ class Store:
         that could be read), each error frame placed before the first scored frame taken after it, so a CR3 that
         cannot be analysed (HDR PQ, an unknown layout) shows in time order; error frames without a time go last"""
         import bisect
+
         ts = lambda f: B._ts(f.get('time'))
         # scored frames by time, with the smallest list index among the frames at or after each time
         fin = sorted((t, i) for i, t in enumerate(ts(f) for f in frames) if math.isfinite(t))
@@ -1798,9 +2300,10 @@ class Store:
             th = st.get('thread')
             if th is not None and th.is_alive():
                 th.join(max(0.0, t_end - time.time()))
-            while (st.get('box') or {}).get('state') == 'running' and st['state'] != 'cancelled' \
-                    and time.time() < t_end:
-                time.sleep(0.05)                    # a box re-analysis on another thread stops at its next frame
+            while (
+                (st.get('box') or {}).get('state') == 'running' and st['state'] != 'cancelled' and time.time() < t_end
+            ):
+                time.sleep(0.05)  # a box re-analysis on another thread stops at its next frame
         with self.save_lock:
             with self.lock:
                 self.cache.clear()
@@ -1838,28 +2341,27 @@ STORE = None
 RATES = None
 CULL = None
 SCALE = BlurScale()
-TREE_DIRS = 3000                    # folder tree: folders scanned per request,
-TREE_SECONDS = 0.8                  # time spent scanning per request,
-TREE_ROWS = 20000                   # rows listed per request; the rest loads when a folder is expanded
+TREE_DIRS = 3000  # folder tree: folders scanned per request,
+TREE_SECONDS = 0.8  # time spent scanning per request,
+TREE_ROWS = 20000  # rows listed per request; the rest loads when a folder is expanded
 THUMBS = LRU(6000)
 PRVWS = LRU(300)
-EXIFS = LRU(2000)                   # EXIF readout fields of frames whose cache rows predate them (GET /api/exif)
-LIBVIEW = libview.Cache()           # library-view results of the last few frames (GET /api/libview)
-FOCUSMAPS = LRU(16)                 # whole-frame focus maps of the last frames (GET /api/focusmap; display only)
-STACKS = LRU(8)                     # Stack Map summaries of the last bursts (GET /api/focusmap on a no-AF frame; display only)
-STACKMAPS = LRU(128)                # the per-frame focus maps a Stack Map is made of
-DEFOCUSVIEWS = LRU(12)              # Defocus map layers of the last frames (GET /api/defocus; display only), and
-DV_V = 'dv4'                        # on disk under <state>/defocus_view (at most DV_FILES files, oldest removed)
+EXIFS = LRU(2000)  # EXIF readout fields of frames whose cache rows predate them (GET /api/exif)
+LIBVIEW = libview.Cache()  # library-view results of the last few frames (GET /api/libview)
+FOCUSMAPS = LRU(16)  # whole-frame focus maps of the last frames (GET /api/focusmap; display only)
+STACKS = LRU(8)  # Stack Map summaries of the last bursts (GET /api/focusmap on a no-AF frame; display only)
+STACKMAPS = LRU(128)  # the per-frame focus maps a Stack Map is made of
+DEFOCUSVIEWS = LRU(12)  # Defocus map layers of the last frames (GET /api/defocus; display only), and
+DV_V = 'dv4'  # on disk under <state>/defocus_view (at most DV_FILES files, oldest removed)
 DV_FILES = 64
-TRACKS = LRU(8)                     # burst subject tracks and their measurements (POST /api/track; display only)
-TRACK_LOCK = threading.Lock()       # one track at a time (the detector session and the CPU are shared)
-TRACKED_LOCK = threading.Lock()     # tracked.json: the applied tracks
-SEG_LOCK = threading.Lock()         # the subject network's session: one mask at a time
-SUBJ_BANDS = ('sharp', 'likely', 'unsure', 'soft')   # the Subject Score bands that replace the box band
+TRACKS = LRU(8)  # burst subject tracks and their measurements (POST /api/track; display only)
+TRACK_LOCK = threading.Lock()  # one track at a time (the detector session and the CPU are shared)
+TRACKED_LOCK = threading.Lock()  # tracked.json: the applied tracks
+SEG_LOCK = threading.Lock()  # the subject network's session: one mask at a time
+SUBJ_BANDS = ('sharp', 'likely', 'unsure', 'soft')  # the Subject Score bands that replace the box band
 TRACK_MEASURE_JOBS = max(1, min(8, (os.cpu_count() or 2) // 2))  # threads measuring a track's frames
-TRACKED_JOBS = {}                   # (folder, stored key) -> 'queued' | 'running' | 'failed: why' (tracked_remeasure)
-RAWFEAT = libview.Cache(64)         # the merged score's RAW features of the last frames (dict, or dict(error=why))
-
+TRACKED_JOBS = {}  # (folder, stored key) -> 'queued' | 'running' | 'failed: why' (tracked_remeasure)
+RAWFEAT = libview.Cache(64)  # the merged score's RAW features of the last frames (dict, or dict(error=why))
 
 
 def track_nn():
@@ -1896,9 +2398,15 @@ def track_pick(track, want, nn):
         return dflt, ''
     if want in ok:
         return want, ''
-    why = 'the neural networks are off' if want == 'combined' else 'the library has no sharp_crawl_at' \
-        if want == 'crawl' else 'the neural networks are off or the NanoTrack models are missing' \
-        if want == 'nano' else 'unknown tracker'
+    why = (
+        'the neural networks are off'
+        if want == 'combined'
+        else 'the library has no sharp_crawl_at'
+        if want == 'crawl'
+        else 'the neural networks are off or the NanoTrack models are missing'
+        if want == 'nano'
+        else 'unknown tracker'
+    )
     return dflt, f'{want} cannot run ({why}): {dflt} ran instead'
 
 
@@ -1924,12 +2432,26 @@ def tracked_stamp():
     stored boxes (tracked_remeasure), so a change of any of them needs no hand-made bump for the selections"""
     try:
         from field import merged, track
+
         mods = (track.VERSION, merged.MODEL_V)
-    except Exception as e:                      # a broken module must not take the viewer down
+    except Exception as e:  # a broken module must not take the viewer down
         mods = (f'{type(e).__name__}', '')
-    coef = json.dumps([cppmodel.SUBJECT_COEF, cppmodel.SUBJECT_VARIANT, cppmodel.T_SHARP, cppmodel.T_LIKELY,
-                       cppmodel.T_UNSURE], sort_keys=True)
-    return '|'.join((mods[0], subject.MODEL_V, subject_cpu.sm_version(), cppmodel.MODEL_V, mods[1], rawgate.GATE_V, str(STORE.box.get('name')), hashlib.sha1(coef.encode()).hexdigest()[:8]))
+    coef = json.dumps(
+        [cppmodel.SUBJECT_COEF, cppmodel.SUBJECT_VARIANT, cppmodel.T_SHARP, cppmodel.T_LIKELY, cppmodel.T_UNSURE],
+        sort_keys=True,
+    )
+    return '|'.join(
+        (
+            mods[0],
+            subject.MODEL_V,
+            subject_cpu.sm_version(),
+            cppmodel.MODEL_V,
+            mods[1],
+            rawgate.GATE_V,
+            str(STORE.box.get('name')),
+            hashlib.sha1(coef.encode()).hexdigest()[:8],
+        )
+    )
 
 
 def frame_id(f):
@@ -1953,8 +2475,7 @@ def tracked_folder(t, d):
         if not isinstance(ov, dict) or not isinstance(ov.get('frames'), dict):
             continue
         ids = ov.get('ids') or {}
-        fr = {n: e for n, e in ov['frames'].items()
-              if n in fmap and (n not in ids or frame_id(fmap[n]) == ids[n])}
+        fr = {n: e for n, e in ov['frames'].items() if n in fmap and (n not in ids or frame_id(fmap[n]) == ids[n])}
         cnt = {}
         for n in fr:
             b = fmap[n].get('burst')
@@ -1964,8 +2485,7 @@ def tracked_folder(t, d):
             continue
         b = max(cnt, key=lambda x: (cnt[x], -x))
         fr = {n: e for n, e in fr.items() if fmap[n].get('burst') == b}
-        o = dict(ov, burst=b, frames=fr, key=k,
-                 stale=len(fr) != len(ov['frames']) or ov.get('stamp') != stamp)
+        o = dict(ov, burst=b, frames=fr, key=k, stale=len(fr) != len(ov['frames']) or ov.get('stamp') != stamp)
         prev = out.get(str(b))
         if prev is None or str(o.get('time') or '') > str(prev.get('time') or ''):
             out[str(b)] = o
@@ -1988,6 +2508,7 @@ def tracked_remeasure(d, key):
     the tracker and the time of the selection. It is written only when the stored selection is still the same one"""
     try:
         from field import track
+
         st = STORE.folders.get(d) or {}
         fmap = st.get('fmap') or {}
         with TRACKED_LOCK:
@@ -1997,8 +2518,9 @@ def tracked_remeasure(d, key):
             TRACKED_JOBS.pop((d, key), None)
             return
         names = [n for n in ov['frames']]
-        nn = bool(ov['nn'] if 'nn' in ov else
-                  any(_ent_subj(e).get('mask') for e in ov['frames'].values() if e[5] is not None))
+        nn = bool(
+            ov['nn'] if 'nn' in ov else any(_ent_subj(e).get('mask') for e in ov['frames'].values() if e[5] is not None)
+        )
         if nn and not track_nn():
             TRACKED_JOBS[(d, key)] = 'failed: the selection used the neural networks, which are off now'
             return
@@ -2006,11 +2528,11 @@ def tracked_remeasure(d, key):
         res = [dict(box=e[5], how=e[4], cls=_ent_subj(e).get('cls')) for e in ov['frames'].values()]
         seed = ov.get('seed_file')
         seed_i = names.index(seed) if seed in names else 0
-        tk = ('remeasure', tuple(sig(x) for x in paths), tuple(tuple(r['box'] or ()) for r in res), nn,
-              tracked_stamp())
+        tk = ('remeasure', tuple(sig(x) for x in paths), tuple(tuple(r['box'] or ()) for r in res), nn, tracked_stamp())
         with TRACK_LOCK:
-            out = track_burst(track, tk, paths, names, seed_i, ov.get('seed') or [0, 0, 0, 0], nn, fmap,
-                              ov.get('tracker'), res=res)
+            out = track_burst(
+                track, tk, paths, names, seed_i, ov.get('seed') or [0, 0, 0, 0], nn, fmap, ov.get('tracker'), res=res
+            )
         out.update(file=seed or out.get('file'), seed=ov.get('seed'), tracker=ov.get('tracker'))
         new = tracked_overlay(out, ov['burst'], fmap)
         new.update(time=ov.get('time'), auto=ov.get('auto'), remeasured=time.strftime('%Y-%m-%d %H:%M:%S'))
@@ -2044,7 +2566,7 @@ _TRACKED_RUN = threading.Lock()
 
 
 def _tracked_job(d, key):
-    with _TRACKED_RUN:                          # one re-measurement at a time
+    with _TRACKED_RUN:  # one re-measurement at a time
         if TRACKED_JOBS.get((d, key)) == 'queued':
             TRACKED_JOBS[(d, key)] = 'running'
             tracked_remeasure(d, key)
@@ -2060,7 +2582,7 @@ def tracked_save(t):
 
 # ---- Settings, Caches: what the viewer keeps, how big it is, and a reset per section (GET /api/caches,
 # POST /api/caches/reset). Never touched: the ratings file, culls.csv, config.json and the browser's settings ----
-CACHES_LOCK = threading.Lock()      # one reset at a time
+CACHES_LOCK = threading.Lock()  # one reset at a time
 
 
 def _clear_lru(c):
@@ -2098,7 +2620,7 @@ def tracked_counts():
     """-> (selections in tracked.json, of them picked by Auto Seed (ov['auto'], set by POST /api/track auto:true))"""
     n = auto = 0
     for bursts in tracked_load().values():
-        for ov in (bursts.values() if isinstance(bursts, dict) else ()):
+        for ov in bursts.values() if isinstance(bursts, dict) else ():
             if isinstance(ov, dict):
                 n += 1
                 auto += bool(ov.get('auto'))
@@ -2128,46 +2650,91 @@ def caches_info():
             cal.append((path, 0, None))
     mem = lambda *c: sum(len(x.d) for x in c)
     return [
-        dict(id='focus', name='Focus results',
-             what='The analysis of every frame (AF box measurement, Detail Contrast features, metadata). Reset: the rows are '
-                  'dropped and the first pass of the open folders runs again',
-             where=f'{_state_rel(CACHE_PATH)} and memory', entries=f'{rows} rows in memory, {own} saved', bytes=cb,
-             buttons=[dict(id='focus', label='Reset', tip='Drop the analysed rows and analyse the open folders again',
-                           confirm='Reset focus results?\n\nEvery analysed frame is dropped (memory and cache.json) and the '
-                                   'open folders are analysed again from the start. A pass that runs now is cancelled.')]),
-        dict(id='previews', name='Previews',
-             what='Thumbnails, preview images and EXIF readouts of the frames shown; rebuilt when a frame is shown again',
-             where='memory', entries=f'{len(THUMBS.d)} thumbnails, {len(PRVWS.d)} previews, {len(EXIFS.d)} EXIF', bytes=None,
-             buttons=[dict(id='previews', label='Reset', tip='Drop the thumbnails, previews and EXIF readouts', confirm='')]),
-        dict(id='views', name='Image views',
-             what='Library view, focus map, Defocus map and RAW feature results of the last frames; the Defocus map layers '
-                  'also sit on disk',
-             where='defocus_view/ and memory',
-             entries=f'{mem(LIBVIEW, FOCUSMAPS, DEFOCUSVIEWS, RAWFEAT)} in memory, {len(dvf)} files', bytes=dvb,
-             buttons=[dict(id='views', label='Reset', tip='Drop the image view results and the Defocus map files',
-                           confirm='')]),
-        dict(id='tracks', name='Subject tracks',
-             what='Selected subjects per burst (T and Auto Seed) with their measurements. Reset: Auto Seed runs again on the '
-                  'bursts it had filled',
-             where=f'{_state_rel(TRACKED_PATH)} and memory',
-             entries=f'{nt} selections ({na} Auto Seed, {nt - na} by hand), {len(TRACKS.d)} in memory', bytes=tb,
-             buttons=[dict(id='tracks_auto', label='Automatic tracks',
-                           tip='Drop the selections Auto Seed made; your own T selections stay',
-                           confirm=f'Remove the {na} selections made by Auto Seed?\n\nYour own T selections stay. Auto Seed '
-                                   'selects the subject of those bursts again.'),
-                      dict(id='tracks_all', label='All tracks',
-                           tip='Drop every selection, also the ones you made with T',
-                           confirm=f'Remove all {nt} subject selections?\n\nAll tracks also removes your manual T '
-                                   'selections. They cannot be brought back.')]),
-        dict(id='calib', name='Calibrations',
-             what='Noise Anchor (noise gate per camera setting) and Lens Floor (sharpest measurable blur per lens setting); '
-                  'measured again when a folder is analysed',
-             where=' and '.join(_state_rel(p) if p else 'off' for _, p in calib_files()),
-             entries=', '.join(f'{n} settings' for _, n, _ in cal), bytes=sum(b or 0 for _, _, b in cal),
-             buttons=[dict(id='calib', label='Reset', tip='Delete the calibration files so that they are measured again',
-                           confirm='Reset the calibrations?\n\nNoise Anchor and Lens Floor are deleted and measured again '
-                                   'from the next folder pass. Frames analysed with the old gate keep their values until '
-                                   'they are analysed again (Reset all or Focus results).')]),
+        dict(
+            id='focus',
+            name='Focus results',
+            what='The analysis of every frame (AF box measurement, Detail Contrast features, metadata). Reset: the rows are '
+            'dropped and the first pass of the open folders runs again',
+            where=f'{_state_rel(CACHE_PATH)} and memory',
+            entries=f'{rows} rows in memory, {own} saved',
+            bytes=cb,
+            buttons=[
+                dict(
+                    id='focus',
+                    label='Reset',
+                    tip='Drop the analysed rows and analyse the open folders again',
+                    confirm='Reset focus results?\n\nEvery analysed frame is dropped (memory and cache.json) and the '
+                    'open folders are analysed again from the start. A pass that runs now is cancelled.',
+                )
+            ],
+        ),
+        dict(
+            id='previews',
+            name='Previews',
+            what='Thumbnails, preview images and EXIF readouts of the frames shown; rebuilt when a frame is shown again',
+            where='memory',
+            entries=f'{len(THUMBS.d)} thumbnails, {len(PRVWS.d)} previews, {len(EXIFS.d)} EXIF',
+            bytes=None,
+            buttons=[
+                dict(id='previews', label='Reset', tip='Drop the thumbnails, previews and EXIF readouts', confirm='')
+            ],
+        ),
+        dict(
+            id='views',
+            name='Image views',
+            what='Library view, focus map, Defocus map and RAW feature results of the last frames; the Defocus map layers '
+            'also sit on disk',
+            where='defocus_view/ and memory',
+            entries=f'{mem(LIBVIEW, FOCUSMAPS, DEFOCUSVIEWS, RAWFEAT)} in memory, {len(dvf)} files',
+            bytes=dvb,
+            buttons=[
+                dict(id='views', label='Reset', tip='Drop the image view results and the Defocus map files', confirm='')
+            ],
+        ),
+        dict(
+            id='tracks',
+            name='Subject tracks',
+            what='Selected subjects per burst (T and Auto Seed) with their measurements. Reset: Auto Seed runs again on the '
+            'bursts it had filled',
+            where=f'{_state_rel(TRACKED_PATH)} and memory',
+            entries=f'{nt} selections ({na} Auto Seed, {nt - na} by hand), {len(TRACKS.d)} in memory',
+            bytes=tb,
+            buttons=[
+                dict(
+                    id='tracks_auto',
+                    label='Automatic tracks',
+                    tip='Drop the selections Auto Seed made; your own T selections stay',
+                    confirm=f'Remove the {na} selections made by Auto Seed?\n\nYour own T selections stay. Auto Seed '
+                    'selects the subject of those bursts again.',
+                ),
+                dict(
+                    id='tracks_all',
+                    label='All tracks',
+                    tip='Drop every selection, also the ones you made with T',
+                    confirm=f'Remove all {nt} subject selections?\n\nAll tracks also removes your manual T '
+                    'selections. They cannot be brought back.',
+                ),
+            ],
+        ),
+        dict(
+            id='calib',
+            name='Calibrations',
+            what='Noise Anchor (noise gate per camera setting) and Lens Floor (sharpest measurable blur per lens setting); '
+            'measured again when a folder is analysed',
+            where=' and '.join(_state_rel(p) if p else 'off' for _, p in calib_files()),
+            entries=', '.join(f'{n} settings' for _, n, _ in cal),
+            bytes=sum(b or 0 for _, _, b in cal),
+            buttons=[
+                dict(
+                    id='calib',
+                    label='Reset',
+                    tip='Delete the calibration files so that they are measured again',
+                    confirm='Reset the calibrations?\n\nNoise Anchor and Lens Floor are deleted and measured again '
+                    'from the next folder pass. Frames analysed with the old gate keep their values until '
+                    'they are analysed again (Reset all or Focus results).',
+                )
+            ],
+        ),
     ]
 
 
@@ -2197,12 +2764,12 @@ def caches_reset(what, d=None):
     if what in ('tracks_auto', 'tracks_all'):
         auto = what == 'tracks_auto'
         gone = set()
-        with TRACKED_LOCK:                          # a remeasure job writes only under it, and only a selection still stored
+        with TRACKED_LOCK:  # a remeasure job writes only under it, and only a selection still stored
             t = tracked_load()
             keep = {}
             for fd, bursts in t.items():
                 kept = {}
-                for k, ov in (bursts.items() if isinstance(bursts, dict) else ()):
+                for k, ov in bursts.items() if isinstance(bursts, dict) else ():
                     if auto and not (isinstance(ov, dict) and ov.get('auto')):
                         kept[k] = ov
                     else:
@@ -2234,7 +2801,7 @@ def mask_cover(mask, box, k, af, scale=4):
     detection's box in decoded px (its origin gives the mask's origin); k: decoded px -> input px; scale: image px per
     decoded px. AF box points outside the mask's box count as not covered"""
     ox, oy = int(max(0, math.floor(box[0] * k))), int(max(0, math.floor(box[1] * k)))
-    s = scale / k                                   # image px per mask px
+    s = scale / k  # image px per mask px
     xs = np.linspace(af[0], af[2], 48)
     ys = np.linspace(af[1], af[3], 48)
     j = np.floor(xs / s).astype(int) - ox
@@ -2255,11 +2822,18 @@ def track_candidates(p, nn, af=None):
     def add(src, box, conf=None, cls='', cover=None):
         if not box or any(track_iou(c['box'], box) > 0.7 for c in cands):
             return
-        cands.append(dict(id=len(cands) + 1, src=src, box=[int(round(v)) for v in box],
-                          conf=None if conf is None or not math.isfinite(float(conf)) else round(float(conf), 3),
-                          cls=cls))
+        cands.append(
+            dict(
+                id=len(cands) + 1,
+                src=src,
+                box=[int(round(v)) for v in box],
+                conf=None if conf is None or not math.isfinite(float(conf)) else round(float(conf), 3),
+                cls=cls,
+            )
+        )
         if cover is not None:
             cands[-1]['cover'] = round(cover, 3)
+
     err = ''
     if nn:
         try:
@@ -2268,17 +2842,20 @@ def track_candidates(p, nn, af=None):
                 with TRACK_LOCK:
                     dets = subject.detect(rgb, 1280)
                 for d in dets:
-                    cover = (mask_cover(d['mask'], d['box'], d['mask_k'], af)
-                             if af is not None and d.get('mask') is not None else None)
+                    cover = (
+                        mask_cover(d['mask'], d['box'], d['mask_k'], af)
+                        if af is not None and d.get('mask') is not None
+                        else None
+                    )
                     add('detector', [v * 4 for v in d['box']], d['conf'], subject.COCO[d['cls']], cover)
-        except Exception as e:                      # the user can still drag a box
+        except Exception as e:  # the user can still drag a box
             err = f'detector: {type(e).__name__}: {e}'
     return cands, err
 
 
-AUTOSEED_NEST = 0.8         # a smaller box counts as nested in a larger one when this share of its area lies inside it
-AUTOSEED_COVER_MIN = 0.25   # a mask counts under the AF box when it covers at least this share of the AF box
-AUTOSEED_COVER_TIE = 0.1    # masks within this share of the best coverage tie, and the box rule decides among them
+AUTOSEED_NEST = 0.8  # a smaller box counts as nested in a larger one when this share of its area lies inside it
+AUTOSEED_COVER_MIN = 0.25  # a mask counts under the AF box when it covers at least this share of the AF box
+AUTOSEED_COVER_TIE = 0.1  # masks within this share of the best coverage tie, and the box rule decides among them
 
 
 def _box_area(b):
@@ -2296,8 +2873,13 @@ def _nested_in(small, big):
 def _box_rule(pool):
     """the box rule of autoseed_pick among the candidates in pool: drop every candidate that has a smaller one
     nested in it (AUTOSEED_NEST), then the most confident of the rest (ties: the smaller box, the lower id)"""
-    inner = [c for c in pool if not any(o is not c and _box_area(o['box']) < _box_area(c['box'])
-                                        and _nested_in(o['box'], c['box']) for o in pool)]
+    inner = [
+        c
+        for c in pool
+        if not any(
+            o is not c and _box_area(o['box']) < _box_area(c['box']) and _nested_in(o['box'], c['box']) for o in pool
+        )
+    ]
     return min(inner, key=lambda c: (-(c.get('conf') or 0.0), _box_area(c['box']), c['id']))
 
 
@@ -2330,6 +2912,7 @@ def autoseed_pick(cands, af):
     def dist(c):
         b = c['box']
         return math.hypot((b[0] + b[2]) / 2 - cx, (b[1] + b[3]) / 2 - cy) / max(b[2] - b[0], b[3] - b[1], 1)
+
     return dict(min(cands, key=dist), how='nearest to AF centre')
 
 
@@ -2347,7 +2930,7 @@ def autoseed_order(n, start=0, share=0.3):
             j = round(i * (n - 1) / (k - 1))
             if len(out) < k and j not in out:
                 out.append(j)
-        for j in range(n):                          # rounding collisions: fill from the front
+        for j in range(n):  # rounding collisions: fill from the front
             if len(out) >= k:
                 break
             if j not in out:
@@ -2373,20 +2956,50 @@ def tracked_overlay(out, burst, fmap):
         else:
             p = f.get('p')
             b = f.get('band') or 'nodata'
-        subj = None if f.get('box') is None else dict(src=f.get('src') or 'box', mask=f.get('subj_mask') or '',
-                                                      box=f.get('subj_box'), conf=f.get('subj_conf'),
-                                                      cls=f.get('subj_cls'), how_p=f.get('how_p'), sp=f.get('sub_p'),
-                                                      sband=f.get('sub_band'), fusion=f.get('fusion'))
-        frames[f['file']] = [p, b, rank.get(f['file']), len(ok), f.get('how'), f.get('box'), f.get('af_band'),
-                             f.get('af_p'), subj]
+        subj = (
+            None
+            if f.get('box') is None
+            else dict(
+                src=f.get('src') or 'box',
+                mask=f.get('subj_mask') or '',
+                box=f.get('subj_box'),
+                conf=f.get('subj_conf'),
+                cls=f.get('subj_cls'),
+                how_p=f.get('how_p'),
+                sp=f.get('sub_p'),
+                sband=f.get('sub_band'),
+                fusion=f.get('fusion'),
+            )
+        )
+        frames[f['file']] = [
+            p,
+            b,
+            rank.get(f['file']),
+            len(ok),
+            f.get('how'),
+            f.get('box'),
+            f.get('af_band'),
+            f.get('af_p'),
+            subj,
+        ]
         cnt['sharp'] += b == 'sharp'
         cnt['likely'] += b == 'likely'
         cnt['wrong'] += b == 'wrongpart'
-    return dict(burst=burst, tracker=out.get('tracker'), version=out.get('version'), subject_v=subject.MODEL_V,
-                stamp=tracked_stamp(), nn=bool(out.get('nn')),
-                seed_file=out.get('file'), seed=out.get('seed'), time=time.strftime('%Y-%m-%d %H:%M:%S'), frames=frames,
-                ids={n: frame_id(fmap.get(n)) for n in frames},
-                best=order[0]['file'] if order else None, **cnt)
+    return dict(
+        burst=burst,
+        tracker=out.get('tracker'),
+        version=out.get('version'),
+        subject_v=subject.MODEL_V,
+        stamp=tracked_stamp(),
+        nn=bool(out.get('nn')),
+        seed_file=out.get('file'),
+        seed=out.get('seed'),
+        time=time.strftime('%Y-%m-%d %H:%M:%S'),
+        frames=frames,
+        ids={n: frame_id(fmap.get(n)) for n in frames},
+        best=order[0]['file'] if order else None,
+        **cnt,
+    )
 
 
 def selected_frame(p, auto=True):
@@ -2444,8 +3057,13 @@ def track_subject(jpg, W, H, box, iso, cls=None, anchor=None):
             return dict(src='box')
     cols = frame.subject_sources(jpg, box, seg, W, H, iso, anchor=anchor[0] if anchor and anchor[1] else None)
     p, band = cppmodel.classify_subject(cols, 'yolo')
-    keep = dict(mask=cols['masks']['yolo'], sbox=list(seg['box']), conf=seg['conf'], cls=seg.get('cls'),
-                zone=cols.get('fa_sm_zone') or '')
+    keep = dict(
+        mask=cols['masks']['yolo'],
+        sbox=list(seg['box']),
+        conf=seg['conf'],
+        cls=seg.get('cls'),
+        zone=cols.get('fa_sm_zone') or '',
+    )
     if band not in SUBJ_BANDS:
         return dict(src='box', why=band, **keep)
     return dict(src=src, p=p, band=band, **keep)
@@ -2462,7 +3080,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
     a stored selection measured again), in place of the track. merge: Seed Merge (track.track; Auto Seed's picks only)"""
     t0 = time.perf_counter()
 
-    def read(i):                                # read on use: a burst's JPEGs are not all held in memory
+    def read(i):  # read on use: a burst's JPEGs are not all held in memory
         j = full_bytes(paths[i])
         W, H, _ = tjdec.header(j)
         return j, W, H
@@ -2470,12 +3088,15 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
     def run():
         r = res if res is not None else track.track(read, len(paths), seed_i, box, nn=nn, tracker=tracker, merge=merge)
         return dict(res=r, meas={}, ms=1e3 * (time.perf_counter() - t0))
+
     ent = TRACKS.get(key, run)
     t1 = time.perf_counter()
 
-    scls = next((c for c in [ent['res'][seed_i].get('cls')] + [r.get('cls') for r in ent['res']] if c is not None), None)
+    scls = next(
+        (c for c in [ent['res'][seed_i].get('cls')] + [r.get('cls') for r in ent['res']] if c is not None), None
+    )
 
-    def meas(i):                                # one frame's measurement; errors become the frame's error
+    def meas(i):  # one frame's measurement; errors become the frame's error
         fr = fmap.get(names[i]) or {}
         try:
             jpg, W, H = read(i)
@@ -2483,8 +3104,10 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
             m = track.measure(paths[i], jpg, fr, box_i, fr.get('floor'))
             if nn and 'error' not in m:
                 try:
-                    m['subj'] = track_subject(jpg, W, H, box_i, float(fr.get('iso') or math.nan), scls, anchor_of(fr, box_i))
-                except Exception as e:      # the box measurement still stands
+                    m['subj'] = track_subject(
+                        jpg, W, H, box_i, float(fr.get('iso') or math.nan), scls, anchor_of(fr, box_i)
+                    )
+                except Exception as e:  # the box measurement still stands
                     m['subj'] = dict(src='box', why=f'{type(e).__name__}: {e}')
                 sj = m['subj']
                 if sj.get('src') in ('mask', 'ellipse'):
@@ -2493,12 +3116,17 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
                     try:
                         sj['fusion'] = track.measure_zone(paths[i], jpg, fr, sj.get('zone'), fr.get('floor'))
                     except Exception as e:
-                        sj['fusion'] = dict(fa_sm_zone=sj.get('zone') or '', fa_sm_mg_p=None, fa_sm_mg_model=None,
-                                            fa_sm_mg_why=f'{type(e).__name__}: {e}')
+                        sj['fusion'] = dict(
+                            fa_sm_zone=sj.get('zone') or '',
+                            fa_sm_mg_p=None,
+                            fa_sm_mg_model=None,
+                            fa_sm_mg_why=f'{type(e).__name__}: {e}',
+                        )
             return m
         except Exception as e:
             return dict(error=f'{type(e).__name__}: {e}')
-    todo = {}                                   # frame -> its measurement key, for the frames measured anew
+
+    todo = {}  # frame -> its measurement key, for the frames measured anew
     for i, (n, r) in enumerate(zip(names, ent['res'])):
         if r['box'] is not None:
             fr = fmap.get(n) or {}
@@ -2506,7 +3134,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
             got = ent['meas'].get(i)
             if got is None or got[0] != mk:
                 todo[i] = mk
-    if todo:                                    # the frames are independent: measured on a few threads
+    if todo:  # the frames are independent: measured on a few threads
         with ThreadPoolExecutor(min(TRACK_MEASURE_JOBS, len(todo)), thread_name_prefix='track-measure') as ex:
             for i, m in zip(todo, ex.map(meas, todo)):
                 ent['meas'][i] = (todo[i], m)
@@ -2526,22 +3154,51 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
         onmask = sj.get('src') in ('mask', 'ellipse')
         fu = (sj.get('fusion') or {}) if onmask else {}
         zp = fu.get('fa_sm_mg_p')
-        zfu = isinstance(zp, (int, float)) and math.isfinite(zp)        # the zone's Fusion Score is the headline
-        rows.append(dict(file=n, box=r['box'], how=r['how'], ncc=r.get('ncc'), nano=r.get('nano'), conf=r.get('conf'),
-                         p=zp if zfu else sj['p'] if onmask else m.get('p'),
-                         band=merged.band(zp) if zfu else sj['band'] if onmask else m.get('band'),
-                         src=sj['src'] if onmask else 'box', box_p=m.get('p'), box_band=m.get('band'),
-                         sub_p=sj.get('p') if onmask else None, sub_band=sj.get('band') if onmask else None,
-                         fusion=fu or None, how_p='fusion' if zfu else 'subject' if onmask else 'box',
-                         subj_mask=sj.get('mask'), subj_box=sj.get('sbox'), subj_conf=sj.get('conf'), subj_cls=sj.get('cls'),
-                         lib_p=m.get('lib_p'), lib_band=m.get('lib_band'),
-                         model=m.get('model'), error=m.get('error'), af_box=af, af_p=fr.get('mg_p'),
-                         af_band=fr.get('band'), af_on_subject=ov,
-                         iou_af=None if ov is None else track_iou(af, r['box'])))
+        zfu = isinstance(zp, (int, float)) and math.isfinite(zp)  # the zone's Fusion Score is the headline
+        rows.append(
+            dict(
+                file=n,
+                box=r['box'],
+                how=r['how'],
+                ncc=r.get('ncc'),
+                nano=r.get('nano'),
+                conf=r.get('conf'),
+                p=zp if zfu else sj['p'] if onmask else m.get('p'),
+                band=merged.band(zp) if zfu else sj['band'] if onmask else m.get('band'),
+                src=sj['src'] if onmask else 'box',
+                box_p=m.get('p'),
+                box_band=m.get('band'),
+                sub_p=sj.get('p') if onmask else None,
+                sub_band=sj.get('band') if onmask else None,
+                fusion=fu or None,
+                how_p='fusion' if zfu else 'subject' if onmask else 'box',
+                subj_mask=sj.get('mask'),
+                subj_box=sj.get('sbox'),
+                subj_conf=sj.get('conf'),
+                subj_cls=sj.get('cls'),
+                lib_p=m.get('lib_p'),
+                lib_band=m.get('lib_band'),
+                model=m.get('model'),
+                error=m.get('error'),
+                af_box=af,
+                af_p=fr.get('mg_p'),
+                af_band=fr.get('band'),
+                af_on_subject=ov,
+                iou_af=None if ov is None else track_iou(af, r['box']),
+            )
+        )
     t2 = time.perf_counter()
-    return track_clean(dict(file=names[seed_i], seed=[int(round(v)) for v in box], nn=nn,
-                            tracker=tracker or ('combined' if nn else 'classic'), version=track.VERSION, frames=rows,
-                            ms=dict(track=ent['ms'], measure=1e3 * (t2 - t1), n=len(paths))))
+    return track_clean(
+        dict(
+            file=names[seed_i],
+            seed=[int(round(v)) for v in box],
+            nn=nn,
+            tracker=tracker or ('combined' if nn else 'classic'),
+            version=track.VERSION,
+            frames=rows,
+            ms=dict(track=ent['ms'], measure=1e3 * (t2 - t1), n=len(paths)),
+        )
+    )
 
 
 class H(BaseHTTPRequestHandler):
@@ -2590,14 +3247,24 @@ class H(BaseHTTPRequestHandler):
             u = urlparse(self.path)
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
             if u.path in ('/', '/index.html'):
-                return self.send(200, open(os.path.join(STATIC, 'index.html'), 'rb').read().replace(b'__IMAGE_V__', IMAGE_V.encode()),
-                                 'text/html; charset=utf-8', 'no-cache')
+                return self.send(
+                    200,
+                    open(os.path.join(STATIC, 'index.html'), 'rb').read().replace(b'__IMAGE_V__', IMAGE_V.encode()),
+                    'text/html; charset=utf-8',
+                    'no-cache',
+                )
             if u.path.startswith('/icons/'):
                 # only files that sit directly in viewer/icons/ (the name may not contain a path separator)
-                name = u.path[len('/icons/'):]
+                name = u.path[len('/icons/') :]
                 fp = os.path.join(STATIC, 'icons', name)
-                if not name or '/' in name or '\\' in name or name.startswith('.') or not name.endswith('.png') \
-                        or not os.path.isfile(fp):
+                if (
+                    not name
+                    or '/' in name
+                    or '\\' in name
+                    or name.startswith('.')
+                    or not name.endswith('.png')
+                    or not os.path.isfile(fp)
+                ):
                     return self.send(404, b'not found', 'text/plain')
                 return self.send(200, open(fp, 'rb').read(), 'image/png', 'public, max-age=86400')
             if u.path == '/api/tree':
@@ -2608,8 +3275,7 @@ class H(BaseHTTPRequestHandler):
                         return self.json(dict(error='not under a root'), 403)
                 if q.get('open'):
                     want = STORE.allowed(q['open'], want_dir=True)
-                return self.json(dict(roots=STORE.roots, top=top, dirs=STORE.tree(top, want),
-                                      pick=self.local()))
+                return self.json(dict(roots=STORE.roots, top=top, dirs=STORE.tree(top, want), pick=self.local()))
             if u.path == '/api/engines':
                 return self.json(STORE.engines_state())
             if u.path in ('/api/folder', '/api/status'):
@@ -2618,29 +3284,47 @@ class H(BaseHTTPRequestHandler):
                     return self.json(dict(error='not under a root'), 403)
                 st = STORE.folder(d) if u.path == '/api/folder' else STORE.folders.get(d) or STORE.folder(d)
                 bx = STORE.box
-                out = dict(dir=d, state=st['state'], done=st['done'], total=st['total'], err=st['err'], rev=st['rev'],
-                           det=dict(mode=STORE.det_mode, reason=STORE.det_off),
-                           box=dict(st['box'], backend=bx['name'], requested=bx['requested'], reason=bx['reason']))
+                out = dict(
+                    dir=d,
+                    state=st['state'],
+                    done=st['done'],
+                    total=st['total'],
+                    err=st['err'],
+                    rev=st['rev'],
+                    det=dict(mode=STORE.det_mode, reason=STORE.det_off),
+                    box=dict(st['box'], backend=bx['name'], requested=bx['requested'], reason=bx['reason']),
+                )
                 out['occ'] = dict(on=subject_cpu.REJECT)
                 out['gate'] = rawgate.api_state(st.get('gate'))
                 out['phase'] = st.get('phase') or ''
                 if any(orf.is_orf(p) for p in st['paths']):
-                    out['orf'] = dict(source=orf.source_used(), note=orf.source_note(),
-                                      tip=orf.source_note() or f'ORF: display: camera JPEG; analysis: {orf.source_used() == "raw" and "developed RAW" or "camera preview JPEG"} (MAGPIE_ORF_SOURCE).')
+                    out['orf'] = dict(
+                        source=orf.source_used(),
+                        note=orf.source_note(),
+                        tip=orf.source_note()
+                        or f'ORF: display: camera JPEG; analysis: {orf.source_used() == "raw" and "developed RAW" or "camera preview JPEG"} (MAGPIE_ORF_SOURCE).',
+                    )
                 out['nn'] = STORE.nn_state()
                 if u.path == '/api/folder':
                     # the frames analysed so far; with since=R only those whose output changed after rev R
                     since = q.get('since')
                     with STORE.lock:
                         if since is not None and since.isdigit():
-                            frames = [st['fmap'][n] for n, r in st['frev'].items() if r > int(since) and n in st['fmap']]
+                            frames = [
+                                st['fmap'][n] for n, r in st['frev'].items() if r > int(since) and n in st['fmap']
+                            ]
                             if st['orev'] > int(since):
                                 out['order'] = st['forder']
                         else:
                             since = None
                             frames = list(st['frames'])
-                        out.update(files=[os.path.basename(p) for p in st['paths']], frames=frames,
-                                   bursts=st['bursts'], rev=st['rev'], delta=since is not None)
+                        out.update(
+                            files=[os.path.basename(p) for p in st['paths']],
+                            frames=frames,
+                            bursts=st['bursts'],
+                            rev=st['rev'],
+                            delta=since is not None,
+                        )
                 return self.json(out)
             if u.path.startswith('/api/scale'):
                 return self.get_scale(u.path, q)
@@ -2664,8 +3348,12 @@ class H(BaseHTTPRequestHandler):
                     cur = tracked_folder(t, d)
                 # while the folder loads, its bursts may still change: the page asks again (pending)
                 busy = tracked_queue(d, cur) if st['state'] == 'done' else bool(t.get(d))
-                fail = {ov['burst']: v for ov in cur.values() for (fd, k), v in list(TRACKED_JOBS.items())
-                        if fd == d and k == ov['key'] and v.startswith('failed')}
+                fail = {
+                    ov['burst']: v
+                    for ov in cur.values()
+                    for (fd, k), v in list(TRACKED_JOBS.items())
+                    if fd == d and k == ov['key'] and v.startswith('failed')
+                }
                 return self.json(dict(dir=d, bursts=cur, pending=busy, failed=fail))
             if u.path == '/api/caches':
                 return self.json(dict(state=CACHE_DIR, sections=caches_info()))
@@ -2693,7 +3381,7 @@ class H(BaseHTTPRequestHandler):
                 if not p:
                     return self.send(403, 'not under a root', 'text/plain')
                 s = sig(p)
-                etag = '"%s"' % hashlib.sha1((s + u.path + IMAGE_V).encode()).hexdigest()[:16]   # stable across restarts
+                etag = '"%s"' % hashlib.sha1((s + u.path + IMAGE_V).encode()).hexdigest()[:16]  # stable across restarts
                 if etag in (self.headers.get('If-None-Match') or ''):
                     self.send_response(304)
                     self.send_header('ETag', etag)
@@ -2715,7 +3403,6 @@ class H(BaseHTTPRequestHandler):
                 self.send(500, f'{type(e).__name__}: {e}', 'text/plain')
             except Exception:
                 pass
-
 
     def cross_site(self):
         """-> an error message when a POST did not come from this viewer's own page: a JSON Content-Type is
@@ -2774,11 +3461,23 @@ class H(BaseHTTPRequestHandler):
             rt = parse_rating(q, fr)
             if isinstance(rt, str):
                 return self.json(dict(error='bad path or rating: ' + rt), 400)
-            row = RATES.add(p, *rt, q.get('shown'), rate_snapshot(fr, STORE.cache.get(sig(p)), q),
-                            SCALE.record(p, fr, not q.get('shown')))
-            return self.json(dict(ok=True, file=os.path.basename(p), rating=row['rating'], grade=row['grade'],
-                                  tags=[t for t in row['tags'].split(';') if t],
-                                  focus=[int(row['focus_x']), int(row['focus_y'])] if row['focus_x'] != '' else None))
+            row = RATES.add(
+                p,
+                *rt,
+                q.get('shown'),
+                rate_snapshot(fr, STORE.cache.get(sig(p)), q),
+                SCALE.record(p, fr, not q.get('shown')),
+            )
+            return self.json(
+                dict(
+                    ok=True,
+                    file=os.path.basename(p),
+                    rating=row['rating'],
+                    grade=row['grade'],
+                    tags=[t for t in row['tags'].split(';') if t],
+                    focus=[int(row['focus_x']), int(row['focus_y'])] if row['focus_x'] != '' else None,
+                )
+            )
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception as e:
@@ -2797,7 +3496,7 @@ class H(BaseHTTPRequestHandler):
         p = STORE.allowed(q.get('p'))
         if not p:
             return self.json(dict(error='not under a root'), 403)
-        sel, _ = selected_frame(p, q.get('mode') != 'box')       # mode=box: an automatic selection counts as none
+        sel, _ = selected_frame(p, q.get('mode') != 'box')  # mode=box: an automatic selection counts as none
         if not sel:
             return self.json(dict(file=os.path.basename(p), sources={}))
         sj = _ent_subj(sel)
@@ -2806,8 +3505,16 @@ class H(BaseHTTPRequestHandler):
             outline = subject_cpu.mask_outline(sj.get('mask') or '')
         except Exception:
             outline = []
-        return self.json(dict(file=os.path.basename(p), sources={'yolo': dict(
-            box=box, conf=sj.get('conf'), outline=outline, src=sj.get('src'), p=sel[0], band=sel[1])}))
+        return self.json(
+            dict(
+                file=os.path.basename(p),
+                sources={
+                    'yolo': dict(
+                        box=box, conf=sj.get('conf'), outline=outline, src=sj.get('src'), p=sel[0], band=sel[1]
+                    )
+                },
+            )
+        )
 
     def get_focusmap(self, q):
         """GET /api/focusmap?p=FILE[&chunk=PX]: the whole-frame focus map of one frame (field/focusmap.py): the
@@ -2818,7 +3525,7 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='not under a root'), 403)
         try:
             from field import focusmap
-        except Exception as e:                      # a broken module must not take the viewer down
+        except Exception as e:  # a broken module must not take the viewer down
             return self.json(dict(error=f'focus map unavailable ({type(e).__name__}: {e})'), 503)
         r = STORE.cache.get(sig(p)) or {}
         try:
@@ -2827,7 +3534,9 @@ class H(BaseHTTPRequestHandler):
             chunk = stackmap.chunk_for(r.get('img_w'))
         chunk = min(2048, max(stackmap.MIN_CHUNK, chunk))
         iso = fnum(r.get('iso'))
-        iso = iso if math.isfinite(iso) else None   # in the key: a map made before the frame's row existed (no ISO) is redone
+        iso = (
+            iso if math.isfinite(iso) else None
+        )  # in the key: a map made before the frame's row existed (no ISO) is redone
         try:
             fm = FOCUSMAPS.get((sig(p), chunk, iso), lambda: focusmap.compute(full_bytes(p), iso, chunk))
         except Exception as e:
@@ -2835,9 +3544,10 @@ class H(BaseHTTPRequestHandler):
         af = parse_box(r.get('mbox') or '') or parse_box(r.get('af_boxes') or '')
         subs = {x: parse_box(r.get(focus_abs.src_cols(x)['subj_box']) or '') for x in SOURCES}
         out = focusmap.as_json(fm, focusmap.features(fm, af, {x: b for x, b in subs.items() if b}))
-        out.update(file=os.path.basename(p), af=af, subjects={x: b for x, b in subs.items() if b},
-                   sharp_p=focusmap.SHARP_P)
-        if r.get('af_mode') == 'none':              # no AF box (manual focus): the Stack Map of the frame's burst
+        out.update(
+            file=os.path.basename(p), af=af, subjects={x: b for x, b in subs.items() if b}, sharp_p=focusmap.SHARP_P
+        )
+        if r.get('af_mode') == 'none':  # no AF box (manual focus): the Stack Map of the frame's burst
             try:
                 out['stack'] = self.stack_of(p, chunk)
             except Exception as e:
@@ -2849,6 +3559,7 @@ class H(BaseHTTPRequestHandler):
         frame: its shot and depth index, the shift to the neighbouring shots against the depth of field, the chunks
         where this shot is the sharpest of the stack, and the stack totals. None when the burst has one shot"""
         from field import focusmap
+
         d, name = os.path.dirname(p), os.path.basename(p)
         fmap = STORE.loaded(d).get('fmap') or {}
         me = fmap.get(name)
@@ -2873,17 +3584,27 @@ class H(BaseHTTPRequestHandler):
         if k is None:
             return None
         num = lambda v: None if v is None or not math.isfinite(v) else round(float(v), 4)
-        cnum = lambda v: 'inf' if v == math.inf else num(v)     # coverage inf (zero step) is not unknown (null)
+        cnum = lambda v: 'inf' if v == math.inf else num(v)  # coverage inf (zero step) is not unknown (null)
         sh = sm['shots']
         st = sm['steps']
         ev = sm['evidence']
-        return dict(k=k, n=len(sh), fd=num(sh[k]['fd']), s_obj=num(sh[k]['s_obj']), m=num(sh[k]['m']), dof=num(sh[k]['dof']),
-                    prev=None if k == 0 else {x: cnum(st[k - 1][x]) for x in ('step', 'coverage', 'gap')},
-                    next=None if k == len(st) else {x: cnum(st[k][x]) for x in ('step', 'coverage', 'gap')},
-                    here=[int(b == k) for b in ev['best']], sharp_shot=ev['sharp'][k], chunks=len(ev['best']),
-                    covered=num(ev['covered']), depth=ev['best'],
-                    fit={x: num(v) for x, v in sm['fit'].items()},
-                    agree={x: num(v) if isinstance(v, float) else v for x, v in sm['agree'].items()})
+        return dict(
+            k=k,
+            n=len(sh),
+            fd=num(sh[k]['fd']),
+            s_obj=num(sh[k]['s_obj']),
+            m=num(sh[k]['m']),
+            dof=num(sh[k]['dof']),
+            prev=None if k == 0 else {x: cnum(st[k - 1][x]) for x in ('step', 'coverage', 'gap')},
+            next=None if k == len(st) else {x: cnum(st[k][x]) for x in ('step', 'coverage', 'gap')},
+            here=[int(b == k) for b in ev['best']],
+            sharp_shot=ev['sharp'][k],
+            chunks=len(ev['best']),
+            covered=num(ev['covered']),
+            depth=ev['best'],
+            fit={x: num(v) for x, v in sm['fit'].items()},
+            agree={x: num(v) if isinstance(v, float) else v for x, v in sm['agree'].items()},
+        )
 
     def get_defocus(self, q):
         """GET /api/defocus?p=FILE[&mode=box]: the Defocus map layer of one frame (field/defocusview.py): the Defocus Map of the
@@ -2896,14 +3617,14 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='not under a root'), 403)
         try:
             from field import defocus, defocusview
-        except Exception as e:                      # a broken module must not take the viewer down
+        except Exception as e:  # a broken module must not take the viewer down
             return self.json(dict(error=f'Defocus map unavailable ({type(e).__name__}: {e})'), 503)
         d, name = os.path.dirname(p), os.path.basename(p)
         st = STORE.folders.get(d) or {}
         fr = dict((st.get('fmap') or {}).get(name) or {})
         r = STORE.cache.get(sig(p)) or {}
         box = parse_box(r.get('mbox') or '') or parse_box(r.get('af_boxes') or fr.get('af_boxes') or '')
-        sel, _ = selected_frame(p, q.get('mode') != 'box')       # mode=box: an automatic selection counts as none
+        sel, _ = selected_frame(p, q.get('mode') != 'box')  # mode=box: an automatic selection counts as none
         margin = defocusview.MARGIN
         if sel:
             box, margin = [float(v) for v in (_ent_subj(sel).get('box') or sel[5])], defocusview.MARGIN_SUBJECT
@@ -2926,25 +3647,39 @@ class H(BaseHTTPRequestHandler):
         if ent is None and lensfloor.calib_path() is not None and fr:
             ent, why = self._lens_floor(d, st, fr)
         ne = optics.n_eff(fr.get('fnum') or r.get('fnum'), optics.magnification(fr or r)['m'])
-        airy = lensfloor.airy_px(ne, pitch) if ne is not None else math.nan     # no magnification: no diffraction floor
-        out['floor'] = dict(key=lensfloor.key(fr or r), airy_px=jsonable(round(airy, 4)) if math.isfinite(airy) else None,
-                            pitch_um=round(pitch, 4) if math.isfinite(pitch) else None, pitch_src=psrc)
+        airy = lensfloor.airy_px(ne, pitch) if ne is not None else math.nan  # no magnification: no diffraction floor
+        out['floor'] = dict(
+            key=lensfloor.key(fr or r),
+            airy_px=jsonable(round(airy, 4)) if math.isfinite(airy) else None,
+            pitch_um=round(pitch, 4) if math.isfinite(pitch) else None,
+            pitch_src=psrc,
+        )
         if ent is None:
             out['floor'].update(state='none', why=why)
             out['mm'], out['mm_why'] = None, why
         else:
-            out['floor'].update(state='ok', floor_px=ent['floor_px'], n=ent['n'], median_px=ent.get('median_px'),
-                                folders=ent.get('folders'))
+            out['floor'].update(
+                state='ok',
+                floor_px=ent['floor_px'],
+                n=ent['n'],
+                median_px=ent.get('median_px'),
+                folders=ent.get('folders'),
+            )
             mm, why = defocusview.mm_params(fr or r, ent['floor_px'], pitch)
             out['mm'], out['mm_why'] = mm, (None if mm else why)
             if mm and out.get('box_p50') is not None and out['box_p50'] < defocusview.RANGE_PX:
-                out['box_mm'] = round(float(defocus.to_mm(out['box_p50'], mm['floor_px'], mm['f_mm'], mm['n'],
-                                                          mm['s_mm'], mm['pitch_mm'])), 1)
+                out['box_mm'] = round(
+                    float(
+                        defocus.to_mm(out['box_p50'], mm['floor_px'], mm['f_mm'], mm['n'], mm['s_mm'], mm['pitch_mm'])
+                    ),
+                    1,
+                )
         return self.json(out)
 
     def _defocus_layer(self, p, box, margin):
         """the Defocus map layer of p (defocusview.compute), from <state>/defocus_view when it is there"""
         from field import defocusview
+
         k = hashlib.sha1(f'{DV_V}:{sig(p)}:{",".join(f"{v:.1f}" for v in box)}:{margin}'.encode()).hexdigest()[:20]
         dd = os.path.join(CACHE_DIR, 'defocus_view')
         fp = os.path.join(dd, k + '.json')
@@ -2955,7 +3690,7 @@ class H(BaseHTTPRequestHandler):
             return lay
         except (OSError, ValueError, KeyError):
             pass
-        full = margin == defocusview.MARGIN_SUBJECT     # a subject's map at full size (defocusview.MAX_PX)
+        full = margin == defocusview.MARGIN_SUBJECT  # a subject's map at full size (defocusview.MAX_PX)
         lay = defocusview.compute(full_bytes(p), box, margin, None if full else defocusview.MAX_PX)
         if 'error' in lay:
             return lay
@@ -2963,11 +3698,17 @@ class H(BaseHTTPRequestHandler):
             os.makedirs(dd, exist_ok=True)
             tmp = f'{fp}.tmp{os.getpid()}.{threading.get_ident()}'
             with open(tmp, 'w', encoding='utf-8') as f:
-                json.dump(dict(lay, png=base64.b64encode(lay['png']).decode('ascii'),
-                               sigma=base64.b64encode(lay['sigma']).decode('ascii')), f)
+                json.dump(
+                    dict(
+                        lay,
+                        png=base64.b64encode(lay['png']).decode('ascii'),
+                        sigma=base64.b64encode(lay['sigma']).decode('ascii'),
+                    ),
+                    f,
+                )
             os.replace(tmp, fp)
             fs = sorted((e.stat().st_mtime, e.path) for e in os.scandir(dd) if e.name.endswith('.json'))
-            for _, x in fs[:max(0, len(fs) - DV_FILES)]:
+            for _, x in fs[: max(0, len(fs) - DV_FILES)]:
                 os.remove(x)
         except OSError:
             pass
@@ -2977,9 +3718,10 @@ class H(BaseHTTPRequestHandler):
         """calibrate the Lens Floor of fr's setting from the folder's frames that the analysis rates sharp with one
         AF box (their measured boxes) -> (entry, None) or (None, why there is no floor)"""
         from concurrent.futures import ThreadPoolExecutor
+
         k = lensfloor.key(fr)
         cands = []
-        for f in (st.get('frames') or []):
+        for f in st.get('frames') or []:
             if f.get('band') != 'sharp' or f.get('af_mode') != 'single' or lensfloor.key(f) != k:
                 continue
             pth = os.path.join(d, f['file'])
@@ -2992,8 +3734,11 @@ class H(BaseHTTPRequestHandler):
         with ThreadPoolExecutor(4) as ex:
             ent = lensfloor.calibrate(k, cands, ex.map, d)
         if ent is not None and ent.get('state') == 'ok':
-            print(f'{d}: Lens Floor {k}: {ent["floor_px"]:.3f} px from {ent["n"]} frames (Airy '
-                  f'{ent.get("airy_px")} px), {ent["ms"] / 1e3:.1f} s', file=sys.stderr)
+            print(
+                f'{d}: Lens Floor {k}: {ent["floor_px"]:.3f} px from {ent["n"]} frames (Airy '
+                f'{ent.get("airy_px")} px), {ent["ms"] / 1e3:.1f} s',
+                file=sys.stderr,
+            )
         return lensfloor.lookup(fr)
 
     def get_trackcands(self, q):
@@ -3007,8 +3752,9 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='not under a root'), 403)
         nn = track_nn()
         cands, err = track_candidates(p, nn)
-        return self.json(dict(file=os.path.basename(p), nn=nn, mask=bool(nn and subject.available()), candidates=cands,
-                              error=err))
+        return self.json(
+            dict(file=os.path.basename(p), nn=nn, mask=bool(nn and subject.available()), candidates=cands, error=err)
+        )
 
     def post_autoseed(self):
         """POST /api/autoseed {p}: seed a subject selection for the burst of frame p without a click (the page's
@@ -3049,7 +3795,7 @@ class H(BaseHTTPRequestHandler):
         single = lambda f: f.get('af_mode') == 'single' and parse_box(f.get('af_boxes')) is not None
         first = fr if single(fr) else next((f for f in burst if single(f)), burst[0] if burst else fr)
         mine = q.get('box') is not None
-        if mine:                                    # the user's own box (T): measured on frame p, no detection
+        if mine:  # the user's own box (T): measured on frame p, no detection
             try:
                 ubox = [float(v) for v in q['box']]
                 if len(ubox) != 4 or not all(math.isfinite(v) for v in ubox):
@@ -3058,13 +3804,23 @@ class H(BaseHTTPRequestHandler):
                 return self.json(dict(error='box must be [x0, y0, x1, y1]'), 400)
             ubox = [min(ubox[0], ubox[2]), min(ubox[1], ubox[3]), max(ubox[0], ubox[2]), max(ubox[1], ubox[3])]
             seeds = [fr]
-        else:                                       # the AF-box frame first, then frames spread through the burst
+        else:  # the AF-box frame first, then frames spread through the burst
             names = [f.get('file') for f in burst] or [name]
             at = names.index(first.get('file')) if first.get('file') in names else 0
             seeds = [(burst or [fr])[i] for i in autoseed_order(len(names), at)]
         nn = track_nn()
-        out = dict(file=seeds[0].get('file') or name, burst=b, af_box=None, nn=nn, candidates=[], pick=None, seed=None,
-                   error='', tried=0, budget=len(seeds))
+        out = dict(
+            file=seeds[0].get('file') or name,
+            burst=b,
+            af_box=None,
+            nn=nn,
+            candidates=[],
+            pick=None,
+            seed=None,
+            error='',
+            tried=0,
+            budget=len(seeds),
+        )
         pick, sp, sname, seed = None, None, None, seeds[0]
         for seed in seeds:
             sname = seed.get('file') or name
@@ -3077,23 +3833,39 @@ class H(BaseHTTPRequestHandler):
             cands, err = track_candidates(sp, nn, af)
             out.update(candidates=cands, error=err)
             pick = autoseed_pick(cands, af)
-            if pick is not None or err or not nn:   # found, or the detector cannot run: more frames would fail alike
+            if pick is not None or err or not nn:  # found, or the detector cannot run: more frames would fail alike
                 break
         if pick is None:
             return self.json(out)
         out['pick'] = pick
         try:
             from field import track
+
             if not track.available():
                 raise RuntimeError(f'tracker unavailable ({track.status()})')
             box = pick['box']
             key = ('autoseed', sig(sp), tuple(box), nn, track.VERSION, subject.MODEL_V, cppmodel.MODEL_V)
             with TRACK_LOCK:
-                r = track_burst(track, key, [sp], [sname], 0, box, nn, fmap, 'classic',
-                                res=[dict(box=[float(v) for v in box], how='seed',
-                                         cls=subject.COCO.index(pick['cls']) if pick.get('cls') in subject.COCO else None)])
-            out['seed'] = r['frames'][0]            # keeps subj_mask: the page draws the mask at once
-        except Exception as e:                      # the burst track still runs from the pick
+                r = track_burst(
+                    track,
+                    key,
+                    [sp],
+                    [sname],
+                    0,
+                    box,
+                    nn,
+                    fmap,
+                    'classic',
+                    res=[
+                        dict(
+                            box=[float(v) for v in box],
+                            how='seed',
+                            cls=subject.COCO.index(pick['cls']) if pick.get('cls') in subject.COCO else None,
+                        )
+                    ],
+                )
+            out['seed'] = r['frames'][0]  # keeps subj_mask: the page draws the mask at once
+        except Exception as e:  # the burst track still runs from the pick
             traceback.print_exc()
             out['error'] = (out['error'] + '; ' if out['error'] else '') + f'seed measure: {type(e).__name__}: {e}'
         return self.json(out)
@@ -3137,7 +3909,7 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='the box is under 32 px a side'), 400)
         try:
             from field import track
-        except Exception as e:                      # a broken module must not take the viewer down
+        except Exception as e:  # a broken module must not take the viewer down
             return self.json(dict(error=f'tracker unavailable ({type(e).__name__}: {e})'), 503)
         if not track.available():
             return self.json(dict(error=f'tracker unavailable ({track.status()})'), 503)
@@ -3156,9 +3928,17 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error=f'tracker must be one of {", ".join(track.TRACKERS)}'), 400)
         tracker, note = track_pick(track, want, nn)
         paths = [os.path.join(d, x) for x in names]
-        merge = bool(q.get('auto')) and tracker == 'combined'      # Seed Merge: Auto Seed's picks only
-        key = (tuple(sig(x) for x in paths), tuple(int(round(v)) for v in box), nn, tracker, track.VERSION,
-               subject.MODEL_V, cppmodel.MODEL_V, merge)
+        merge = bool(q.get('auto')) and tracker == 'combined'  # Seed Merge: Auto Seed's picks only
+        key = (
+            tuple(sig(x) for x in paths),
+            tuple(int(round(v)) for v in box),
+            nn,
+            tracker,
+            track.VERSION,
+            subject.MODEL_V,
+            cppmodel.MODEL_V,
+            merge,
+        )
         try:
             with TRACK_LOCK:
                 out = track_burst(track, key, paths, names, names.index(name), box, nn, fmap, tracker, merge=merge)
@@ -3175,7 +3955,7 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='the frame has no burst yet'), 409)
         ov = tracked_overlay(out, b, fmap)
         if q.get('auto'):
-            ov['auto'] = True                       # picked by Auto Seed, not by the user
+            ov['auto'] = True  # picked by Auto Seed, not by the user
         with TRACKED_LOCK:
             t = tracked_load()
             cur = tracked_folder(t, d)
@@ -3183,7 +3963,7 @@ class H(BaseHTTPRequestHandler):
             tracked_put(t, d, cur)
             tracked_save(t)
         out['applied'] = ov
-        for f in out['frames']:                     # the reply's frames keep their masks in the overlay only
+        for f in out['frames']:  # the reply's frames keep their masks in the overlay only
             f.pop('subj_mask', None)
         return self.json(out)
 
@@ -3276,8 +4056,9 @@ class H(BaseHTTPRequestHandler):
         backend = (row or {}).get('box_backend') or ('numpy' if row else STORE.box['name'])
         if path == '/api/libview' and q.get('blind') == '1':
             # the layers and features hint at the band, so the view stays closed while scores are hidden
-            return self.json(dict(unavailable='hidden while scores are hidden (blind rating)', blind=True,
-                                  backend=backend))
+            return self.json(
+                dict(unavailable='hidden while scores are hidden (blind rating)', blind=True, backend=backend)
+            )
         if row is None or 'error' in row:
             msg = 'not analysed yet' if row is None else 'the analysis could not read this frame'
             return self.json(dict(unavailable=msg, backend=backend, retry=row is None))
@@ -3287,26 +4068,35 @@ class H(BaseHTTPRequestHandler):
             # a selected subject: the view shows its measurement (the mask, or the tracked box when the network
             # gave none) in place of the AF box's; the merged AF-box headline gives way to the Subject Score
             tb = tuple(int(round(v)) for v in sel[5])
-            row = dict(row, af_mode='single', af_boxes='%d,%d,%d,%d' % tb, masks={'yolo': sj['mask']} if sj.get('mask') else {})
+            row = dict(
+                row, af_mode='single', af_boxes='%d,%d,%d,%d' % tb, masks={'yolo': sj['mask']} if sj.get('mask') else {}
+            )
             if path == '/api/libview':
                 asked = 'subject' if sj.get('mask') else 'box'
             src = 'yolo' if asked in ('subject', 'afsub') else None
         if raw:
             ok, why = rawcrop.available()
-            why = ('RAW decode: this file is not a CR3' if not p.lower().endswith('.cr3')
-                   else None if ok else 'RAW decode: ' + why)
+            why = (
+                'RAW decode: this file is not a CR3'
+                if not p.lower().endswith('.cr3')
+                else None
+                if ok
+                else 'RAW decode: ' + why
+            )
             if why:
                 if path == '/api/libview/img':
                     return self.send(404, why, 'text/plain')
-                mg, mg_why = self.merged_of(p, s, row)      # the headline does not need the RAW view
+                mg, mg_why = self.merged_of(p, s, row)  # the headline does not need the RAW view
                 return self.json(dict(unavailable=why, backend=backend, dec='raw', merged=mg, merged_why=mg_why))
         mk = libview.key_of((row.get('masks') or {}).get(src, '')) if src else ''
-        make = {'box': lambda: libview.analyse(row, full_bytes(p), raw=raw),   # one cache entry per frame, mode,
-                'subject': lambda: libview.analyse_subject(row, full_bytes(p), src, raw=raw),   # mask and decode
-                'afsub': lambda: libview.analyse_subject(row, full_bytes(p), src, afsub=True, raw=raw),
-                'centre': lambda: libview.analyse(row, full_bytes(p), centre=True, raw=raw)}
+        make = {
+            'box': lambda: libview.analyse(row, full_bytes(p), raw=raw),  # one cache entry per frame, mode,
+            'subject': lambda: libview.analyse_subject(row, full_bytes(p), src, raw=raw),  # mask and decode
+            'afsub': lambda: libview.analyse_subject(row, full_bytes(p), src, afsub=True, raw=raw),
+            'centre': lambda: libview.analyse(row, full_bytes(p), centre=True, raw=raw),
+        }
         if path == '/api/libview/img' or asked == 'centre':
-            chain = [asked]                 # the layers of the mode the JSON reply named, never a fallback
+            chain = [asked]  # the layers of the mode the JSON reply named, never a fallback
         elif asked == 'box':
             chain = ['box', 'subject'] if src else ['box']
         elif asked == 'subject':
@@ -3314,21 +4104,29 @@ class H(BaseHTTPRequestHandler):
         else:
             chain = ['afsub', 'subject', 'box'] if (row.get('masks') or {}).get(src) else ['afsub', 'box', 'subject']
         if path != '/api/libview/img' and asked != 'centre':
-            chain.append('centre')          # last: the image centre, so the view is never empty
+            chain.append('centre')  # last: the image centre, so the view is never empty
         res = first = None
         for m in chain:
             try:
-                ck = (s + ('|sel|' + row['af_boxes'] if sel else '')) if m == 'box' else f'{s}|centre' if m == 'centre' \
+                ck = (
+                    (s + ('|sel|' + row['af_boxes'] if sel else ''))
+                    if m == 'box'
+                    else f'{s}|centre'
+                    if m == 'centre'
                     else f'{s}|{m}|{src}|{mk}'
-                res, cached = LIBVIEW.get(ck + ('|raw' if raw else '') + ('' if subject_cpu.REJECT else '|norej'), make[m])
+                )
+                res, cached = LIBVIEW.get(
+                    ck + ('|raw' if raw else '') + ('' if subject_cpu.REJECT else '|norej'), make[m]
+                )
                 break
             except libview.Unavailable as e:
                 first = first or e
         if res is None:
             if path == '/api/libview/img':
                 return self.send(404, str(first), 'text/plain')
-            return self.json(dict(unavailable=str(first), backend=backend, asked=asked,
-                                  library=libview.library_status()[0]))
+            return self.json(
+                dict(unavailable=str(first), backend=backend, asked=asked, library=libview.library_status()[0])
+            )
         if path == '/api/libview/img':
             if q['l'] == 'denoise':
                 try:
@@ -3338,20 +4136,44 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, libview.render_layer(res, q['l']), 'image/png', 'private, max-age=3600')
         out = libview.info(res, q.get('blind') == '1')
         if sel:
-            out['merged'], out['merged_why'] = None, ('the selected subject has its own Fusion Score on its zone (Subject Fusion)' if sj.get('how_p') == 'fusion' else
-                                                  'the selected subject has its own Subject Score' if sj.get('src') != 'ellipse' else
-                                                  'the selected subject has its own Subject Score (Box Ellipse: no detector mask, the ellipse in its tracked box)')
-            out['selected'] = dict(p=sel[0], band=sel[1], rank=sel[2], n=sel[3], src=sj.get('src'),
-                                   tracker=sov.get('tracker'), seed_file=sov.get('seed_file'), box=sel[5],
-                                   how_p=sj.get('how_p'), sp=sj.get('sp'), sband=sj.get('sband'),
-                                   fusion=sj.get('fusion'))
+            out['merged'], out['merged_why'] = (
+                None,
+                (
+                    'the selected subject has its own Fusion Score on its zone (Subject Fusion)'
+                    if sj.get('how_p') == 'fusion'
+                    else 'the selected subject has its own Subject Score'
+                    if sj.get('src') != 'ellipse'
+                    else 'the selected subject has its own Subject Score (Box Ellipse: no detector mask, the ellipse in its tracked box)'
+                ),
+            )
+            out['selected'] = dict(
+                p=sel[0],
+                band=sel[1],
+                rank=sel[2],
+                n=sel[3],
+                src=sj.get('src'),
+                tracker=sov.get('tracker'),
+                seed_file=sov.get('seed_file'),
+                box=sel[5],
+                how_p=sj.get('how_p'),
+                sp=sj.get('sp'),
+                sband=sj.get('sband'),
+                fusion=sj.get('fusion'),
+            )
         elif not out.get('blind'):
             out['merged'], out['merged_why'] = self.merged_of(p, s, row)
         ms = '' if m == 'box' else '&mode=centre' if m == 'centre' else f'&mode={m}&src={src}'
         ms += '&dec=raw' if raw else ''
-        out.update(file=os.path.basename(p), key=key, backend=backend, cached=cached, asked=asked,
-                   urls={n: f'/api/libview/img?p={quote(p)}&l={n}&k={key}{ms}' for n in libview.LAYERS}, mode=m,
-                   src=src if m in ('subject', 'afsub') else None)
+        out.update(
+            file=os.path.basename(p),
+            key=key,
+            backend=backend,
+            cached=cached,
+            asked=asked,
+            urls={n: f'/api/libview/img?p={quote(p)}&l={n}&k={key}{ms}' for n in libview.LAYERS},
+            mode=m,
+            src=src if m in ('subject', 'afsub') else None,
+        )
         if raw and not out.get('blind'):
             if denoise.available():
                 out['urls']['denoise'] = f'/api/libview/img?p={quote(p)}&l=denoise&k={key}{ms}'
@@ -3382,10 +4204,15 @@ class H(BaseHTTPRequestHandler):
             def make():
                 f, w = libview.raw_for_view(p, row)
                 return f if f else dict(error=w)
+
             got, _ = RAWFEAT.get(s, make)
             rawf, why = (None, got['error']) if 'error' in got else (got, None)
         m = libview.merged_view(fr, row, rawf, why)
-        return (libview.clean(m), None) if m else (None, 'the frame has no library p or no measurable edge tile in its AF box')
+        return (
+            (libview.clean(m), None)
+            if m
+            else (None, 'the frame has no library p or no measurable edge tile in its AF box')
+        )
 
     def get_scale(self, path, q):
         """GET /api/scale?p=FILE&s=SIZE&blind=0|1: the blur-scale panel for a frame;
@@ -3423,8 +4250,16 @@ class H(BaseHTTPRequestHandler):
         if q.get('n') and not tgt:
             return self.send(403, 'not under a root', 'text/plain')
         try:
-            body = SCALE.swatch(ref if ref.startswith('pattern:') else 'subject:' + STORE.allowed(ref[8:])
-                                if ref.startswith('subject:') else STORE.allowed(ref), size, dia, tgt)
+            body = SCALE.swatch(
+                ref
+                if ref.startswith('pattern:')
+                else 'subject:' + STORE.allowed(ref[8:])
+                if ref.startswith('subject:')
+                else STORE.allowed(ref),
+                size,
+                dia,
+                tgt,
+            )
         except LookupError as e:
             return self.send(404, str(e), 'text/plain')
         return self.send(200, body, 'image/png', 'private, max-age=3600')
@@ -3447,11 +4282,15 @@ class H(BaseHTTPRequestHandler):
             d = STORE.allowed(q.get('d'), want_dir=True)
             p = STORE.allowed(q.get('p')) if q.get('p') else None
             cur = STORE.allowed(q.get('cur')) if q.get('cur') else None
-            if not d or (q.get('p') and (not p or os.path.dirname(p) != d)) or (not p and (not cur or os.path.dirname(cur) != d)):
+            if (
+                not d
+                or (q.get('p') and (not p or os.path.dirname(p) != d))
+                or (not p and (not cur or os.path.dirname(cur) != d))
+            ):
                 return self.json(dict(error='bad folder or frame'), 400)
             ov = dict(SCALE.settings()['override'])
             fmap = STORE.loaded(d).get('fmap') or {}
-            old = SCALE.pin_for(ov, d, fmap, os.path.basename(p or cur))     # this burst's earlier choice goes
+            old = SCALE.pin_for(ov, d, fmap, os.path.basename(p or cur))  # this burst's earlier choice goes
             pins = [x for x in SCALE.pins(ov, d) if x != old and x != p] + ([p] if p else [])
             if pins:
                 ov[d] = pins
@@ -3461,8 +4300,11 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(ok=True, ref=os.path.basename(p) if p else None))
         if path == '/api/scale/config':
             src, pat, nz = q.get('source'), q.get('pattern'), q.get('noise')
-            if src not in (None, 'auto', 'pattern') or (pat is not None and pat not in blurscale.PATTERN_NAMES) \
-                    or nz not in (None, 'matched', 'clean'):
+            if (
+                src not in (None, 'auto', 'pattern')
+                or (pat is not None and pat not in blurscale.PATTERN_NAMES)
+                or nz not in (None, 'matched', 'clean')
+            ):
                 return self.json(dict(error='bad source, pattern or noise'), 400)
             kw = {}
             if src:
@@ -3472,7 +4314,9 @@ class H(BaseHTTPRequestHandler):
             if nz:
                 kw['blur_noise'] = nz
             SCALE.save(**kw)
-            return self.json(dict(ok=True, **{k: v for k, v in SCALE.settings().items() if k in ('source', 'pattern', 'noise')}))
+            return self.json(
+                dict(ok=True, **{k: v for k, v in SCALE.settings().items() if k in ('source', 'pattern', 'noise')})
+            )
         return self.send(404, 'not found', 'text/plain')
 
     def post_ratetools(self):
@@ -3535,8 +4379,13 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='on must be true or false'), 400)
         STORE.set_nn(q['on'])
         if q['on'] and STORE.nn_forced:
-            return self.json(dict(error=f'the detector is turned off ({STORE.nn_forced}), which wins over the '
-                                        'setting', **STORE.nn_state()), 409)
+            return self.json(
+                dict(
+                    error=f'the detector is turned off ({STORE.nn_forced}), which wins over the setting',
+                    **STORE.nn_state(),
+                ),
+                409,
+            )
         return self.json(dict(ok=True, **STORE.nn_state()))
 
     def local(self):
@@ -3568,8 +4417,13 @@ class H(BaseHTTPRequestHandler):
             finally:
                 PICK_LOCK.release()
             if p is None:
-                return self.json(dict(error='no folder dialog on this computer (install zenity or kdialog, '
-                                            'or Python\'s tkinter); type the path instead'), 501)
+                return self.json(
+                    dict(
+                        error='no folder dialog on this computer (install zenity or kdialog, '
+                        'or Python\'s tkinter); type the path instead'
+                    ),
+                    501,
+                )
             if not p:
                 return self.json(dict(ok=False, cancelled=True))
         else:
@@ -3584,12 +4438,12 @@ class H(BaseHTTPRequestHandler):
         rp = os.path.realpath(p)
         with CULL.lock:
             if rp not in CULL.src_roots:
-                CULL.src_roots.append(rp)       # copy folders inside it are refused from now on (raws are read-only)
+                CULL.src_roots.append(rp)  # copy folders inside it are refused from now on (raws are read-only)
         ap = STORE.add_root(p)
         with CONFIG_LOCK:
             c = load_config()
             old = c.get('roots_recent') if isinstance(c.get('roots_recent'), list) else []
-            c['roots_recent'] = [ap] + [r for r in old if r != ap][:RECENT_ROOTS - 1]
+            c['roots_recent'] = [ap] + [r for r in old if r != ap][: RECENT_ROOTS - 1]
             save_config(c)
         return self.json(dict(ok=True, root=ap, roots=STORE.roots, open=STORE.first_frames(ap) or ap))
 
@@ -3613,8 +4467,9 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/cull/pick' or q.get('new'):
                 # a folder outside the list can be anywhere on this computer: only its own browser may name one
                 if not self.local():
-                    return self.json(dict(error='new copy folders can be chosen only from a browser on the '
-                                                'viewer\'s computer'), 403)
+                    return self.json(
+                        dict(error='new copy folders can be chosen only from a browser on the viewer\'s computer'), 403
+                    )
             if path == '/api/cull/pick':
                 if not PICK_LOCK.acquire(blocking=False):
                     return self.json(dict(error='a folder dialog is already open'), 409)
@@ -3624,11 +4479,20 @@ class H(BaseHTTPRequestHandler):
                 finally:
                     PICK_LOCK.release()
                 if p is None:
-                    return self.json(dict(error='no folder dialog on this computer (install zenity or kdialog, '
-                                                'or Python\'s tkinter); type the path instead'), 501)
+                    return self.json(
+                        dict(
+                            error='no folder dialog on this computer (install zenity or kdialog, '
+                            'or Python\'s tkinter); type the path instead'
+                        ),
+                        501,
+                    )
                 return self.json(dict(ok=bool(p), cancelled=not p, path=p or None))
             src = q.get('path')
-            ap = os.path.abspath(src) if isinstance(src, str) and src and '\0' not in src and os.path.isabs(src) else None
+            ap = (
+                os.path.abspath(src)
+                if isinstance(src, str) and src and '\0' not in src and os.path.isabs(src)
+                else None
+            )
             d = STORE.allowed(os.path.dirname(ap), want_dir=True) if ap else None
             st = STORE.loaded(d) if d else None
             # only a frame of a folder the viewer has loaded, matched exactly against its file list
@@ -3658,29 +4522,48 @@ def main():
     global STORE, RATES, CULL
     warnings.filterwarnings('ignore', category=RuntimeWarning)
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('roots', nargs='*', help='folders to browse (read-only); default: the last '
-                    f'{RECENT_ROOTS} folders opened with "Open folder…" (the page asks for one when there are none)')
-    ap.add_argument('--host', help='bind address (default 0.0.0.0 = whole LAN when ROOT is given, '
-                    'else 127.0.0.1)')
+    ap.add_argument(
+        'roots',
+        nargs='*',
+        help='folders to browse (read-only); default: the last '
+        f'{RECENT_ROOTS} folders opened with "Open folder…" (the page asks for one when there are none)',
+    )
+    ap.add_argument('--host', help='bind address (default 0.0.0.0 = whole LAN when ROOT is given, else 127.0.0.1)')
     ap.add_argument('--port', type=int, default=8052)
-    ap.add_argument('--ratings', default=RATINGS_PATH_DEFAULT,
-                    help='CSV the user\'s frame ratings are appended to (default %(default)s)')
+    ap.add_argument(
+        '--ratings',
+        default=RATINGS_PATH_DEFAULT,
+        help='CSV the user\'s frame ratings are appended to (default %(default)s)',
+    )
     ap.add_argument('-j', type=int, default=max(1, (os.cpu_count() or 2) - 2), help='analysis worker processes')
-    ap.add_argument('--det-mode', choices=af_field.DET_MODES,
-                    help="subject detector: 'exact' (fp32) or 'fast' "
-                         "(ncnn fp16 on the GPU, else the INT8 model on the CPU); saved in config.json, "
-                         "default fast (env MAGPIE_DET_MODE overrides the saved value)")
-    ap.add_argument('--box-backend', choices=boxbackend.BACKENDS,
-                    help='box features: auto (cpp when libsharp loads, else python when the compiled boxkern '
-                         'library loads, else numpy), cpp (the C++ sharpness library and its contrast model), '
-                         'python (fastframe + boxkern), numpy (frame.analyse, runs everywhere); saved in config.json, '
-                         'default auto (env MAGPIE_BOX_BACKEND overrides the saved value)')
-    ap.add_argument('--detector', choices=af_field.DETECTOR,
-                    help='subject networks: on (default, when ncnn or onnxruntime and the model are there) or off '
-                         '(the subject selection T then tracks with the Template Tracker and a box only); env '
-                         'MAGPIE_DETECTOR, MAGPIE_SUBJECT=0 also turns it off')
-    ap.add_argument('--state-dir', default=CACHE_DIR, help='folder for the viewer\'s cache, config, culls, tracks '
-                    'and ratings (default %(default)s); tests use a scratch folder')
+    ap.add_argument(
+        '--det-mode',
+        choices=af_field.DET_MODES,
+        help="subject detector: 'exact' (fp32) or 'fast' "
+        "(ncnn fp16 on the GPU, else the INT8 model on the CPU); saved in config.json, "
+        "default fast (env MAGPIE_DET_MODE overrides the saved value)",
+    )
+    ap.add_argument(
+        '--box-backend',
+        choices=boxbackend.BACKENDS,
+        help='box features: auto (cpp when libsharp loads, else python when the compiled boxkern '
+        'library loads, else numpy), cpp (the C++ sharpness library and its contrast model), '
+        'python (fastframe + boxkern), numpy (frame.analyse, runs everywhere); saved in config.json, '
+        'default auto (env MAGPIE_BOX_BACKEND overrides the saved value)',
+    )
+    ap.add_argument(
+        '--detector',
+        choices=af_field.DETECTOR,
+        help='subject networks: on (default, when ncnn or onnxruntime and the model are there) or off '
+        '(the subject selection T then tracks with the Template Tracker and a box only); env '
+        'MAGPIE_DETECTOR, MAGPIE_SUBJECT=0 also turns it off',
+    )
+    ap.add_argument(
+        '--state-dir',
+        default=CACHE_DIR,
+        help='folder for the viewer\'s cache, config, culls, tracks '
+        'and ratings (default %(default)s); tests use a scratch folder',
+    )
     a = ap.parse_args()
     for r in a.roots:
         if not os.path.isdir(r):
@@ -3692,8 +4575,8 @@ def main():
     # the noise gate's calibration file (field/rawgate.py, Noise Anchor), inherited by the pool workers; the
     # environment variable, when set, names another file or turns the calibration off
     os.environ.setdefault(rawgate.CAL_ENV, os.path.join(CACHE_DIR, 'gate_calib.json'))
-    os.environ.setdefault('MAGPIE_ORF_CACHE', os.path.join(CACHE_DIR, 'orf'))      # developed ORF images (field/orf.py)
-    os.environ.setdefault(lensfloor.CAL_ENV, os.path.join(CACHE_DIR, 'lens_floor.json'))   # Lens Floor
+    os.environ.setdefault('MAGPIE_ORF_CACHE', os.path.join(CACHE_DIR, 'orf'))  # developed ORF images (field/orf.py)
+    os.environ.setdefault(lensfloor.CAL_ENV, os.path.join(CACHE_DIR, 'lens_floor.json'))  # Lens Floor
     cfg = load_config()
     if orf.source_note():
         print(orf.source_note(), flush=True)
@@ -3704,15 +4587,20 @@ def main():
         rec = cfg.get('roots_recent') if isinstance(cfg.get('roots_recent'), list) else []
         roots = [r for r in rec[:RECENT_ROOTS] if isinstance(r, str) and os.path.isabs(r) and os.path.isdir(r)]
         if a.host is None:
-            a.host = '127.0.0.1'                # folders picked in the page are not served to the LAN by default
+            a.host = '127.0.0.1'  # folders picked in the page are not served to the LAN by default
     roots = list(dict.fromkeys(os.path.abspath(r) for r in roots))
-    roots = [r for r in roots if not any(s != r and inside(r, s) for s in roots)]    # no root inside another
+    roots = [r for r in roots if not any(s != r and inside(r, s) for s in roots)]  # no root inside another
     if a.host is None:
         a.host = '0.0.0.0'
     mode = a.det_mode or os.environ.get('MAGPIE_DET_MODE') or cfg.get('det_mode') or 'fast'
-    forced = {k: f'{v}={os.environ[v]}' for k, v, cli in (('det_mode', 'MAGPIE_DET_MODE', a.det_mode),
-                                                         ('box_backend', 'MAGPIE_BOX_BACKEND', a.box_backend))
-              if os.environ.get(v) and not cli}       # the environment wins over the saved setting (not over the CLI)
+    forced = {
+        k: f'{v}={os.environ[v]}'
+        for k, v, cli in (
+            ('det_mode', 'MAGPIE_DET_MODE', a.det_mode),
+            ('box_backend', 'MAGPIE_BOX_BACKEND', a.box_backend),
+        )
+        if os.environ.get(v) and not cli
+    }  # the environment wins over the saved setting (not over the CLI)
     if mode not in af_field.DET_MODES:
         sys.exit(f'unknown detector mode {mode!r} (one of {", ".join(af_field.DET_MODES)})')
     if a.det_mode and cfg.get('det_mode') != a.det_mode:
@@ -3726,41 +4614,57 @@ def main():
     if a.box_backend and cfg.get('box_backend') != a.box_backend:
         save_config(dict(cfg, box_backend=a.box_backend))
     print(boxbackend.describe(box), file=sys.stderr)
-    engines.apply_env(load_config())            # detector / pose model and backend settings (field/engines.py)
+    engines.apply_env(load_config())  # detector / pose model and backend settings (field/engines.py)
     engines.nano_apply(load_config())
     det_off = ''
-    nn_on = cfg.get('neural_networks', True) is not False       # the Neural networks setting, default on
+    nn_on = cfg.get('neural_networks', True) is not False  # the Neural networks setting, default on
     if not det_on:
         os.environ['MAGPIE_SUBJECT'] = '0'
         det_off = 'disabled'
         print(f'subject networks: off ({det_why}): T tracks with the Template Tracker and a box', file=sys.stderr)
     elif not nn_on:
-        print('subject networks: off (Neural networks off in the settings): T tracks with the Template Tracker '
-              'and a box', file=sys.stderr)
+        print(
+            'subject networks: off (Neural networks off in the settings): T tracks with the Template Tracker and a box',
+            file=sys.stderr,
+        )
     elif not subject.installed():
         det_off = 'unavailable'
-        print('subject networks: no onnxruntime / ncnn or no model file in this Python (see docs/getting-started/'
-              'INSTALL.md): T tracks with the Template Tracker and a box', file=sys.stderr)
+        print(
+            'subject networks: no onnxruntime / ncnn or no model file in this Python (see docs/getting-started/'
+            'INSTALL.md): T tracks with the Template Tracker and a box',
+            file=sys.stderr,
+        )
     else:
         print(f'subject networks: on demand ({mode}), opened at the first subject selection', file=sys.stderr)
     STORE = Store(roots, a.j, mode, box, det_off, nn_on, det_why if not det_on else '')
     STORE.eng_forced = forced
     RATES = Ratings(os.path.abspath(a.ratings))
     cfg = load_config()
-    CULL = Cull(CULLS_PATH, STORE.roots, cfg.get('cull_recent') if isinstance(cfg.get('cull_recent'), list) else None,
-                cfg.get('cull_root'))
+    CULL = Cull(
+        CULLS_PATH,
+        STORE.roots,
+        cfg.get('cull_recent') if isinstance(cfg.get('cull_recent'), list) else None,
+        cfg.get('cull_root'),
+    )
     last = CULL.last()
-    print(f"copy folders (C): {len(CULL.recent)} in the list, last used: {last or 'none yet'}"
-          f"{'  (NOT FOUND: drive not mounted?)' if last and not os.path.isdir(last) else ''}", file=sys.stderr)
+    print(
+        f"copy folders (C): {len(CULL.recent)} in the list, last used: {last or 'none yet'}"
+        f"{'  (NOT FOUND: drive not mounted?)' if last and not os.path.isdir(last) else ''}",
+        file=sys.stderr,
+    )
     srv = ThreadingHTTPServer((a.host, a.port), H)
     srv.daemon_threads = True
     host = lan_ip() if a.host in ('0.0.0.0', '') else a.host
-    print(f'Magpie: http://{host}:{a.port}/   (roots: {", ".join(STORE.roots) or "none yet, pick one in the page"})',
-          file=sys.stderr)
+    print(
+        f'Magpie: http://{host}:{a.port}/   (roots: {", ".join(STORE.roots) or "none yet, pick one in the page"})',
+        file=sys.stderr,
+    )
     if a.host in ('0.0.0.0', ''):
         print('note: bound to all interfaces, the files under the roots are readable from the LAN', file=sys.stderr)
-    def on_term(*_):                                # kill PID: shut the worker pool down
+
+    def on_term(*_):  # kill PID: shut the worker pool down
         raise KeyboardInterrupt
+
     signal.signal(signal.SIGTERM, on_term)
     try:
         srv.serve_forever()

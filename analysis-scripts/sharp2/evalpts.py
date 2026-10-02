@@ -13,7 +13,9 @@ Gaussian of sigma CLUT_S px (soft mask, sigma 2 px), then noise of ISO level - 2
 in-focus label (focus error at the box centre) stays valid: part of the box is still sharp, which is the
 field question 'is any part of the bird in the AF box sharp'.
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, json, os, pickle, sys, time
@@ -22,10 +24,11 @@ import numpy as np
 import pandas as pd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE); sys.path.insert(0, PATHS.REPO)
-sys.path.insert(0, f'{PATHS.REPO}/analysis-scripts/fieldlib')   # research modules (sharp2, validate_screen)
-import evalset as E                               # noqa: E402
-import sharp2 as S2                    # noqa: E402
+sys.path.insert(0, HERE)
+sys.path.insert(0, PATHS.REPO)
+sys.path.insert(0, f'{PATHS.REPO}/analysis-scripts/fieldlib')  # research modules (sharp2, validate_screen)
+import evalset as E  # noqa: E402
+import sharp2 as S2  # noqa: E402
 
 KW = {}
 CLUT_S = 4.0
@@ -36,7 +39,7 @@ def clutter(y8, cbox):
     x0, y0, x1, y1 = cbox
     cx, cy, hw, hh = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 4, (y1 - y0) / 4
     m = np.zeros(y.shape, np.float32)
-    m[max(0, int(round(cy - hh))):int(round(cy + hh)), max(0, int(round(cx - hw))):int(round(cx + hw))] = 1
+    m[max(0, int(round(cy - hh))) : int(round(cy + hh)), max(0, int(round(cx - hw))) : int(round(cx + hw))] = 1
     m = S2.gblur(m, 2.0)
     return m * y + (1 - m) * S2.gblur(y, CLUT_S)
 
@@ -61,8 +64,19 @@ def work(a):
     out = []
     for L in levels:
         o = S2.focus(stressed(y8, cbox, L, sid), cbox, return_points=True, **KW)
-        out.append(dict(id=sid, level=L, w=o.get('_w', np.zeros(0)).astype(np.float16), a=o.get('_a', np.zeros(0)).astype(np.float16),
-                        per_fit=o.get('_per_fit', np.nan), side=o.get('_side', np.nan), sn=o['sn'], n=o['n'], cov=o['cov']))
+        out.append(
+            dict(
+                id=sid,
+                level=L,
+                w=o.get('_w', np.zeros(0)).astype(np.float16),
+                a=o.get('_a', np.zeros(0)).astype(np.float16),
+                per_fit=o.get('_per_fit', np.nan),
+                side=o.get('_side', np.nan),
+                sn=o['sn'],
+                n=o['n'],
+                cov=o['cov'],
+            )
+        )
     return out
 
 

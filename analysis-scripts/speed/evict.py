@@ -1,4 +1,5 @@
 import os, sys, glob
+
 # drop files from page cache (no root needed): posix_fadvise DONTNEED
 for p in sys.argv[1:]:
     fd = os.open(p, os.O_RDONLY)

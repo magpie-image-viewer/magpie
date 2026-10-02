@@ -12,7 +12,9 @@ Definitions follow the pre-declaration in FIELD-PARK1-ANALYSIS.md §4.1 items 1-
 Statistics: unit = takeoff (burst); permutation of setting labels over bursts (optionally within strata); bootstrap
 over bursts (percentile) for CIs; run-level versions aggregate bursts to runs first.
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import itertools, os
@@ -23,12 +25,16 @@ PB = W + 'park_blind/'
 S2 = PB + 'stage2/'
 KEY = W + 'park/'
 OUT = W + 'park/phaseB/'
-KEYED = W + 'park/phaseB_keyed/'           # outputs that carry blind IDs next to settings: never copied to the repo
-A, Bs = 'TS-2 AD+2', 'TS+2 AD+2'            # arm A = TS -2, arm B = TS +2 (difference reported as B - A = TS+2 - TS-2)
+KEYED = W + 'park/phaseB_keyed/'  # outputs that carry blind IDs next to settings: never copied to the repo
+A, Bs = 'TS-2 AD+2', 'TS+2 AD+2'  # arm A = TS -2, arm B = TS +2 (difference reported as B - A = TS+2 - TS-2)
 RANGES = {'R1': (1, 62), 'R2': (63, 124), 'R3': (125, 185), 'R4': (186, 238)}
-BLOCK = {**{r: 1 for r in range(1, 5)}, **{r: 2 for r in range(5, 11)}, **{r: 3 for r in range(11, 15)},
-         **{r: 4 for r in range(15, 20)}}
-SECOND_SESSION = {('S1', 29), ('S2', 24), ('S2', 25), ('S2', 26), ('S2', 27), ('S2', 28)}   # (rater, order)
+BLOCK = {
+    **{r: 1 for r in range(1, 5)},
+    **{r: 2 for r in range(5, 11)},
+    **{r: 3 for r in range(11, 15)},
+    **{r: 4 for r in range(15, 20)},
+}
+SECOND_SESSION = {('S1', 29), ('S2', 24), ('S2', 25), ('S2', 26), ('S2', 27), ('S2', 28)}  # (rater, order)
 
 
 def stage1():
@@ -36,26 +42,36 @@ def stage1():
     key = pd.read_csv(KEY + 'blind_key.csv', dtype={'id': str})
     b, f = [], []
     for r in range(1, 5):
-        x = pd.read_csv(PB + f'ratings_bursts_R{r}.csv', dtype={'id': str}); x['s1rater'] = f'R{r}'; b.append(x)
-        y = pd.read_csv(PB + f'ratings_frames_R{r}.csv', dtype={'id': str}); y['s1rater'] = f'R{r}'; f.append(y)
+        x = pd.read_csv(PB + f'ratings_bursts_R{r}.csv', dtype={'id': str})
+        x['s1rater'] = f'R{r}'
+        b.append(x)
+        y = pd.read_csv(PB + f'ratings_frames_R{r}.csv', dtype={'id': str})
+        y['s1rater'] = f'R{r}'
+        f.append(y)
     b, f = pd.concat(b, ignore_index=True), pd.concat(f, ignore_index=True)
     for r, (lo, hi) in RANGES.items():
         assert b[b.s1rater == r].order.between(lo, hi).all()
-    b = b.merge(key[['order', 'id', 'B', 'set', 'run', 'start', 'ext', 'fd_m', 'dof_mm', 'n', 'fl', 'fnum', 'iso', 'area']],
-                on=['order', 'id'], how='left', validate='1:1')
+    b = b.merge(
+        key[['order', 'id', 'B', 'set', 'run', 'start', 'ext', 'fd_m', 'dof_mm', 'n', 'fl', 'fnum', 'iso', 'area']],
+        on=['order', 'id'],
+        how='left',
+        validate='1:1',
+    )
     assert b.B.notna().all() and len(b) == 238
     b['block'] = b.run.map(BLOCK)
     b = b.sort_values('B').reset_index(drop=True)
     tk = b[b.takeoff == 'yes'].B.tolist()
     b['first2'] = b.B.isin(tk[:2])
-    f = f.merge(b[['id', 's1rater']], on=['id', 's1rater'])          # main-rater frame rows only
+    f = f.merge(b[['id', 's1rater']], on=['id', 's1rater'])  # main-rater frame rows only
     return b, f
 
 
 def stage2():
     """long table of stage-2 ratings (one row per rater x image), with assignment info."""
     asg = pd.read_csv(S2 + 'ASSIGNMENT.csv', dtype={'id': str})
-    r = pd.concat([pd.read_csv(S2 + f'stage2_ratings_S{s}.csv', dtype={'id': str}) for s in range(1, 5)], ignore_index=True)
+    r = pd.concat(
+        [pd.read_csv(S2 + f'stage2_ratings_S{s}.csv', dtype={'id': str}) for s in range(1, 5)], ignore_index=True
+    )
     r = r.merge(asg[['rater', 'order', 'id', 'calibration']], on=['rater', 'order', 'id'], how='left', validate='m:1')
     assert r.calibration.notna().all()
     r['second'] = [(a, o) in SECOND_SESSION for a, o in zip(r.rater, r.order)]
@@ -63,8 +79,15 @@ def stage2():
     return r, asg, k2
 
 
-def burst_table(min_judged=5, drop_second=False, takeoff_ok=('yes',), first2='session', cal_rule='mean_n',
-                sets=(A, Bs), frame_filter=None):
+def burst_table(
+    min_judged=5,
+    drop_second=False,
+    takeoff_ok=('yes',),
+    first2='session',
+    cal_rule='mean_n',
+    sets=(A, Bs),
+    frame_filter=None,
+):
     """one row per burst in the analysis sample with outcome 'share', n_judged, covariates.
     first2: 'session' (declared: first 2 takeoffs of the session) | 'eligible' (first 2 eligible) | 'none'.
     cal_rule: 'mean_n' (burst in if the raters' mean judged count >= min_judged, share = mean of raters' shares over
@@ -85,8 +108,16 @@ def burst_table(min_judged=5, drop_second=False, takeoff_ok=('yes',), first2='se
     if frame_filter is not None:
         x = x[frame_filter(x)]
     x = x.assign(sharp=(x.rating == 'sharp').astype(int), judged=x.rating.isin(['sharp', 'soft']).astype(int))
-    pr = x.groupby(['id', 'rater']).agg(n_sharp=('sharp', 'sum'), n_judged=('judged', 'sum'), n_img=('frame', 'size'),
-                                        calibration=('calibration', 'first')).reset_index()
+    pr = (
+        x.groupby(['id', 'rater'])
+        .agg(
+            n_sharp=('sharp', 'sum'),
+            n_judged=('judged', 'sum'),
+            n_img=('frame', 'size'),
+            calibration=('calibration', 'first'),
+        )
+        .reset_index()
+    )
     pr['share'] = pr.n_sharp / pr.n_judged.replace(0, np.nan)
     rows = []
     for i, g in pr.groupby('id'):
@@ -102,14 +133,34 @@ def burst_table(min_judged=5, drop_second=False, takeoff_ok=('yes',), first2='se
                 if nj < min_judged or g.share.notna().sum() == 0:
                     continue
                 share = g.share.mean()
-            rows.append(dict(id=i, share=share, n_judged=nj, n_img=g.n_img.mean(), rater='all', n_raters=len(g),
-                             cal=1, rater_list=';'.join(sorted(g.rater))))
+            rows.append(
+                dict(
+                    id=i,
+                    share=share,
+                    n_judged=nj,
+                    n_img=g.n_img.mean(),
+                    rater='all',
+                    n_raters=len(g),
+                    cal=1,
+                    rater_list=';'.join(sorted(g.rater)),
+                )
+            )
         else:
             g = g.iloc[0]
             if g.n_judged < min_judged:
                 continue
-            rows.append(dict(id=i, share=g.share, n_judged=g.n_judged, n_img=g.n_img, rater=g.rater, n_raters=1, cal=0,
-                             rater_list=g.rater))
+            rows.append(
+                dict(
+                    id=i,
+                    share=g.share,
+                    n_judged=g.n_judged,
+                    n_img=g.n_img,
+                    rater=g.rater,
+                    n_raters=1,
+                    cal=0,
+                    rater_list=g.rater,
+                )
+            )
     o = pd.DataFrame(rows)
     if not len(o):
         return o, pr, s
@@ -151,7 +202,8 @@ def strat_diff(y, g, strata):
         m = strata == s
         if (g[m] == 1).any() and (g[m] == 0).any():
             w = m.sum()
-            num += w * (y[m & (g == 1)].mean() - y[m & (g == 0)].mean()); den += w
+            num += w * (y[m & (g == 1)].mean() - y[m & (g == 0)].mean())
+            den += w
     return (num / den if den else np.nan), den
 
 
@@ -198,7 +250,8 @@ def exact_run_perm(yr, gr):
     n1 = gr.sum()
     null = []
     for c in itertools.combinations(range(len(yr)), n1):
-        gg = np.zeros(len(yr), int); gg[list(c)] = 1
+        gg = np.zeros(len(yr), int)
+        gg[list(c)] = 1
         null.append(diff(yr, gg))
     null = np.array(null)
     return obs, (np.sum(np.abs(null) >= abs(obs) - 1e-12)) / len(null), len(null)
@@ -222,7 +275,7 @@ def icc_runs(y, run):
     d = pd.DataFrame(dict(y=y, run=run))
     k = d.groupby('run').size()
     n, a = len(d), len(k)
-    m0 = (n - (k ** 2).sum() / n) / (a - 1)
+    m0 = (n - (k**2).sum() / n) / (a - 1)
     msb = (k * (d.groupby('run').y.mean() - d.y.mean()) ** 2).sum() / (a - 1)
     msw = ((d.y - d.groupby('run').y.transform('mean')) ** 2).sum() / (n - a)
     icc = (msb - msw) / (msb + (m0 - 1) * msw)
@@ -235,8 +288,8 @@ def fleiss(tab):
     n = tab.sum(1)[0]
     assert (tab.sum(1) == n).all()
     p = tab.sum(0) / tab.sum()
-    P = ((tab ** 2).sum(1) - n) / (n * (n - 1))
-    Pe = (p ** 2).sum()
+    P = ((tab**2).sum(1) - n) / (n * (n - 1))
+    Pe = (p**2).sum()
     return (P.mean() - Pe) / (1 - Pe) if Pe < 1 else np.nan
 
 

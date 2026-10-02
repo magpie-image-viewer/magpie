@@ -33,6 +33,7 @@ Two trackers, chosen by the nn flag (the viewer's Neural networks setting):
 No GPU is needed: the classic tracker is CPU C++, the detector uses field/subject.py's backends with their CPU
 fallback. Display only: nothing here changes a stored row, a band or a cache.
 """
+
 import ctypes
 import math
 import os
@@ -43,37 +44,37 @@ import numpy as np
 
 from field import tjdec
 
-SC = 8                      # tracking decode scale (DCT-domain 1/8: 1024 x 683 px for an 8192 px frame)
-SCALES_ALT = (0.94, 1.06)   # other template scales tried per frame ...
-SIZE_LIM = (0.33, 3.0)      # box size (sqrt area) limits against the seed box
-K_PEAKS = 6                 # NCC peaks scored per frame
-D_PEN = 1.0                 # peak prior: minus D_PEN x (distance from the prediction / box side)^2 ...
-SCALE_PEN = 0.03            # ... minus this for a scale other than 1 ...
-BG_PEN = 0.25               # ... minus this when it moves with the background (within BG_EPS x box side of the
-BG_EPS = 0.15               # background motion, when that is at least BG_MIN x box side) while the subject has
-BG_MIN = 0.2                # moved against the background by REL_MIN x box side a frame (running mean)
+SC = 8  # tracking decode scale (DCT-domain 1/8: 1024 x 683 px for an 8192 px frame)
+SCALES_ALT = (0.94, 1.06)  # other template scales tried per frame ...
+SIZE_LIM = (0.33, 3.0)  # box size (sqrt area) limits against the seed box
+K_PEAKS = 6  # NCC peaks scored per frame
+D_PEN = 1.0  # peak prior: minus D_PEN x (distance from the prediction / box side)^2 ...
+SCALE_PEN = 0.03  # ... minus this for a scale other than 1 ...
+BG_PEN = 0.25  # ... minus this when it moves with the background (within BG_EPS x box side of the
+BG_EPS = 0.15  # background motion, when that is at least BG_MIN x box side) while the subject has
+BG_MIN = 0.2  # moved against the background by REL_MIN x box side a frame (running mean)
 REL_MIN = 0.1
-DET_GROW = 0.75             # detector region: the predicted and classic boxes + this x box side
-NCC_OK = 0.45               # NCC score from which the classic box is trusted
-NCC_LOST = 0.30             # below this (and no matching detection) the frame is coasted
-MAX_COAST = 5               # coasted frames in a row before the track stops
-BG_W = 0.05                 # template weight of box pixels outside the subject mask
-ALPHA = 0.5                 # template update: share of the new patch ...
-SEED_W = 0.1                # ... and of the seed patch (the rest: the previous template)
-WIN_GROW = 0.3              # search window: box + WIN_GROW x box side + the last motion, on every side
-V_KEEP = 0.5                # velocity update: share of the old velocity kept
-DET_GATE = 0.25             # detection accepted with IoU >= this against the reference box ...
-DET_DIST = 0.6              # ... or its centre within this share of the reference box's long side
-DET_SIZE = (0.4, 2.5)       # ... and its area within these ratios of the previous box's area
-VIS_OUT = 0.5               # prediction with less than this share inside the frame: the subject is leaving it ...
-NCC_STAY = 0.8              # ... unless a detection or an NCC match at least this strong still holds it
-REACQ_CONF = 0.65           # a lost subject is taken up again by a detection of its class at least this sure,
-REACQ_GROW = 2              # in a region around its last box grown by DET_GROW x box side x (this + frames lost)
-MIN_SIDE = 32               # smallest seed box side, full-res px (4 px at the 1/SC tracking scale)
-AHEAD = 4                   # frames read and grey-decoded ahead of the tracker on worker threads (0: none)
-VEL_UNKNOWN_COAST = 1       # no motion estimate yet (first step after the seed or a re-acquisition): a detector search that
-                            # finds nothing is repeated with the region and gate of this many more coasted frames
-VERSION = 't9'   # t9: Mask Check, a detector mask that does not cover the anchor (single AF box, else tracked box) gives way to the Box Ellipse; t8: Box Ellipse, the tracked box's ellipse stands in for a missing detector mask in the Subject Score, and the 'best' Subject variant with refitted coefficients; t7: Seed Merge, and the detector gate widened while the velocity is unknown; t6: the subject network's mask and Subject Score (af_viewer.track_subject)
+DET_GROW = 0.75  # detector region: the predicted and classic boxes + this x box side
+NCC_OK = 0.45  # NCC score from which the classic box is trusted
+NCC_LOST = 0.30  # below this (and no matching detection) the frame is coasted
+MAX_COAST = 5  # coasted frames in a row before the track stops
+BG_W = 0.05  # template weight of box pixels outside the subject mask
+ALPHA = 0.5  # template update: share of the new patch ...
+SEED_W = 0.1  # ... and of the seed patch (the rest: the previous template)
+WIN_GROW = 0.3  # search window: box + WIN_GROW x box side + the last motion, on every side
+V_KEEP = 0.5  # velocity update: share of the old velocity kept
+DET_GATE = 0.25  # detection accepted with IoU >= this against the reference box ...
+DET_DIST = 0.6  # ... or its centre within this share of the reference box's long side
+DET_SIZE = (0.4, 2.5)  # ... and its area within these ratios of the previous box's area
+VIS_OUT = 0.5  # prediction with less than this share inside the frame: the subject is leaving it ...
+NCC_STAY = 0.8  # ... unless a detection or an NCC match at least this strong still holds it
+REACQ_CONF = 0.65  # a lost subject is taken up again by a detection of its class at least this sure,
+REACQ_GROW = 2  # in a region around its last box grown by DET_GROW x box side x (this + frames lost)
+MIN_SIDE = 32  # smallest seed box side, full-res px (4 px at the 1/SC tracking scale)
+AHEAD = 4  # frames read and grey-decoded ahead of the tracker on worker threads (0: none)
+VEL_UNKNOWN_COAST = 1  # no motion estimate yet (first step after the seed or a re-acquisition): a detector search that
+# finds nothing is repeated with the region and gate of this many more coasted frames
+VERSION = 't9'  # t9: Mask Check, a detector mask that does not cover the anchor (single AF box, else tracked box) gives way to the Box Ellipse; t8: Box Ellipse, the tracked box's ellipse stands in for a missing detector mask in the Subject Score, and the 'best' Subject variant with refitted coefficients; t7: Seed Merge, and the detector gate widened while the velocity is unknown; t6: the subject network's mask and Subject Score (af_viewer.track_subject)
 TRACKERS = ('combined', 'classic', 'crawl', 'nano')
 
 _lib = None
@@ -89,6 +90,7 @@ def _load():
     if _state is not None:
         return _lib
     from field import cppbox
+
     lib = cppbox.load()
     if lib is None:
         _state = cppbox.error or 'libsharp not found'
@@ -101,10 +103,10 @@ def _load():
     lib.sharp_track_match.argtypes = [vp, i, i, st, vp, i, i, st, vp, st, f, f, f, f, vp, i, vp]
     lib.sharp_track_peaks.restype = i
     lib.sharp_track_peaks.argtypes = [vp, i, i, st, vp, i, i, st, vp, st, f, f, f, f, vp, i, i, vp]
-    if hasattr(lib, 'sharp_crawl_at'):              # the Crawl Tracker's step (optional: newer libraries)
+    if hasattr(lib, 'sharp_crawl_at'):  # the Crawl Tracker's step (optional: newer libraries)
         lib.sharp_crawl_at.restype = i
         lib.sharp_crawl_at.argtypes = [vp, i, i, st, vp, i, i, vp, f, f, i, vp, vp, i, i]
-    if hasattr(lib, 'sharp_crawl_at_dfx'):          # the crawl step with the Defocus Cue (field/defocus.py)
+    if hasattr(lib, 'sharp_crawl_at_dfx'):  # the crawl step with the Defocus Cue (field/defocus.py)
         lib.sharp_crawl_at_dfx.restype = i
         lib.sharp_crawl_at_dfx.argtypes = [vp, i, i, st, vp, i, i, vp, f, f, i, vp, vp, vp, i, i]
     _lib, _state = lib, ''
@@ -122,6 +124,7 @@ def status():
 
 def _nano_ok():
     from field import nanotrack
+
     return nanotrack.available()
 
 
@@ -130,11 +133,17 @@ def trackers(nn=True):
     library with sharp_crawl_at)"""
     if _load() is None:
         return []
-    return [t for t in TRACKERS if (t != 'combined' or nn) and (t != 'crawl' or hasattr(_lib, 'sharp_crawl_at'))
-            and (t != 'nano' or (nn and _nano_ok()))]
+    return [
+        t
+        for t in TRACKERS
+        if (t != 'combined' or nn)
+        and (t != 'crawl' or hasattr(_lib, 'sharp_crawl_at'))
+        and (t != 'nano' or (nn and _nano_ok()))
+    ]
 
 
 # ---- geometry ---------------------------------------------------------------------------------------------
+
 
 def iou(a, b):
     ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0])) * max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
@@ -165,6 +174,7 @@ def _vis(b, W, H):
 
 def _resize(a, w, h, mode='bilinear'):
     from PIL import Image
+
     if a.shape[1] == w and a.shape[0] == h:
         return a
     m = Image.BILINEAR if mode == 'bilinear' else Image.NEAREST
@@ -185,6 +195,7 @@ def _patch(g, box):
 
 # ---- the C++ match ----------------------------------------------------------------------------------------
 
+
 def match(g, tpl, wgt, cx, cy, rx, ry, scales=(1.0,)):
     """sharp_track_match: -> dict(cx, cy (scaled px), scale, score, second) or None"""
     lib = _load()
@@ -195,9 +206,25 @@ def match(g, tpl, wgt, cx, cy, rx, ry, scales=(1.0,)):
     w = np.ascontiguousarray(wgt, np.uint8)
     sc = np.asarray(scales, np.float32)
     out = np.zeros(8, np.float32)
-    rc = lib.sharp_track_match(g.ctypes.data, g.shape[1], g.shape[0], g.strides[0], t.ctypes.data, t.shape[1],
-                               t.shape[0], t.strides[0], w.ctypes.data, w.strides[0], cx, cy, rx, ry,
-                               sc.ctypes.data, len(sc), out.ctypes.data)
+    rc = lib.sharp_track_match(
+        g.ctypes.data,
+        g.shape[1],
+        g.shape[0],
+        g.strides[0],
+        t.ctypes.data,
+        t.shape[1],
+        t.shape[0],
+        t.strides[0],
+        w.ctypes.data,
+        w.strides[0],
+        cx,
+        cy,
+        rx,
+        ry,
+        sc.ctypes.data,
+        len(sc),
+        out.ctypes.data,
+    )
     if rc != 0:
         return None
     return dict(cx=float(out[0]), cy=float(out[1]), scale=float(out[2]), score=float(out[3]), second=float(out[4]))
@@ -213,21 +240,42 @@ def peaks(g, tpl, wgt, cx, cy, rx, ry, scales=(1.0,), k=6):
     w = np.ascontiguousarray(wgt, np.uint8)
     sc = np.asarray(scales, np.float32)
     out = np.zeros(4 * k, np.float32)
-    n = lib.sharp_track_peaks(g.ctypes.data, g.shape[1], g.shape[0], g.strides[0], t.ctypes.data, t.shape[1],
-                              t.shape[0], t.strides[0], w.ctypes.data, w.strides[0], cx, cy, rx, ry,
-                              sc.ctypes.data, len(sc), k, out.ctypes.data)
-    return [dict(cx=float(out[4 * j]), cy=float(out[4 * j + 1]), scale=float(out[4 * j + 2]),
-                 score=float(out[4 * j + 3])) for j in range(max(0, n))]
+    n = lib.sharp_track_peaks(
+        g.ctypes.data,
+        g.shape[1],
+        g.shape[0],
+        g.strides[0],
+        t.ctypes.data,
+        t.shape[1],
+        t.shape[0],
+        t.strides[0],
+        w.ctypes.data,
+        w.strides[0],
+        cx,
+        cy,
+        rx,
+        ry,
+        sc.ctypes.data,
+        len(sc),
+        k,
+        out.ctypes.data,
+    )
+    return [
+        dict(cx=float(out[4 * j]), cy=float(out[4 * j + 1]), scale=float(out[4 * j + 2]), score=float(out[4 * j + 3]))
+        for j in range(max(0, n))
+    ]
 
 
 def bg_shift(a, b):
     """the dominant (background) image motion from grey frame a to grey frame b (both 1/SC), full-res px:
     phase correlation of 2x-reduced, Hann-windowed frames (numpy FFT); (dx, dy, peak strength)"""
+
     def red(x):
-        x = x[:x.shape[0] // 2 * 2, :x.shape[1] // 2 * 2].astype(np.float32)
+        x = x[: x.shape[0] // 2 * 2, : x.shape[1] // 2 * 2].astype(np.float32)
         x = 0.25 * (x[0::2, 0::2] + x[1::2, 0::2] + x[0::2, 1::2] + x[1::2, 1::2])
         x -= x.mean()
         return x * np.outer(np.hanning(x.shape[0]), np.hanning(x.shape[1])).astype(np.float32)
+
     A, B = np.fft.rfft2(red(a)), np.fft.rfft2(red(b))
     R = B * np.conj(A)
     R /= np.abs(R) + 1e-6
@@ -239,6 +287,7 @@ def bg_shift(a, b):
 
 
 # ---- masks ------------------------------------------------------------------------------------------------
+
 
 def _weights(mask, shape):
     """template weights (uint8) of a patch of shape (h, w) from a bool mask covering the box (any size, or None)"""
@@ -254,6 +303,7 @@ def _weights(mask, shape):
 def finder_mask(jpg, box, W, H):
     """the CPU subject finder's mask of box (bool, covering box) or None: subject_cpu.finder seeded with box"""
     from field import subject_cpu
+
     if not subject_cpu.available():
         return None
     b = tuple(int(round(v)) for v in box)
@@ -262,22 +312,24 @@ def finder_mask(jpg, box, W, H):
     c = subject_cpu.finder(rgb, R, sc, b)
     if c['mask'] is None:
         return None
-    m = c['mask']                                    # region grid; cut out the box
+    m = c['mask']  # region grid; cut out the box
     x0, y0 = int((b[0] - R[0]) / sc), int((b[1] - R[1]) / sc)
     x1, y1 = int(math.ceil((b[2] - R[0]) / sc)), int(math.ceil((b[3] - R[1]) / sc))
-    m = m[max(0, y0):y1, max(0, x0):x1]
+    m = m[max(0, y0) : y1, max(0, x0) : x1]
     return m if m.size and m.any() else None
 
 
 def detections(jpg, R):
     """YOLO detections (field/subject.py) in full-res region R: [dict(box, conf, cls, mask)]"""
     from field import subject
+
     if not subject.available():
         return []
     return subject._run_region(jpg, tuple(int(round(v)) for v in R), subject.DET_LONG, True)
 
 
 # ---- tracking ---------------------------------------------------------------------------------------------
+
 
 class _Track:
     def __init__(self, g, box, mask, cls=None):
@@ -289,10 +341,10 @@ class _Track:
         self.cls = cls
         self.area0 = max(1.0, (self.box[2] - self.box[0]) * (self.box[3] - self.box[1]))
         self.coast = 0
-        self.vfresh = True              # no motion estimate yet: until a frame is matched, the detector gate is wider
-        self.rel = 1.0                  # running mean of |subject motion - background motion| / box side
-        self.state = None               # None while tracking; 'out' (left the frame) or 'lost' (not found)
-        self.gone = 0                   # frames since the track went out or lost
+        self.vfresh = True  # no motion estimate yet: until a frame is matched, the detector gate is wider
+        self.rel = 1.0  # running mean of |subject motion - background motion| / box side
+        self.state = None  # None while tracking; 'out' (left the frame) or 'lost' (not found)
+        self.gone = 0  # frames since the track went out or lost
 
     def restart(self, g, box, mask):
         """take the subject up again at box (a re-acquiring detection): new template, no motion"""
@@ -320,8 +372,17 @@ def _ncc(tr, g, pcx, pcy, bw, bh, bg):
     box from shrinking frame by frame and from sliding onto the background a panning camera sweeps past."""
     vx, vy = abs(tr.v[0]), abs(tr.v[1])
     side = max(bw, bh, 1.0)
-    ps = peaks(g, tr.tpl, tr.wgt, pcx / SC, pcy / SC, (WIN_GROW * bw + vx) / SC, (WIN_GROW * bh + vy) / SC,
-               (1.0,) + SCALES_ALT, K_PEAKS)
+    ps = peaks(
+        g,
+        tr.tpl,
+        tr.wgt,
+        pcx / SC,
+        pcy / SC,
+        (WIN_GROW * bw + vx) / SC,
+        (WIN_GROW * bh + vy) / SC,
+        (1.0,) + SCALES_ALT,
+        K_PEAKS,
+    )
     if not ps:
         return None
     ox, oy = _c(tr.box)
@@ -368,10 +429,18 @@ def _det_search(tr, jpg, refs, bw, bh, W, H, ms):
     frames were coasted: a subject that moved most of a box side since the seed is not in the seed-sized region.
     The wide search comes second, so a frame the narrow one matched is unchanged (a wider crop also changes what the
     detector reports) -> the detection dict or None"""
-    for ce in ((tr.coast, tr.coast + VEL_UNKNOWN_COAST) if tr.vfresh else (tr.coast,)):
+    for ce in (tr.coast, tr.coast + VEL_UNKNOWN_COAST) if tr.vfresh else (tr.coast,):
         g_ = DET_GROW * (1 + ce) * max(bw, bh)
-        R = _clip((min(r[0] for r in refs) - g_, min(r[1] for r in refs) - g_, max(r[2] for r in refs) + g_,
-                   max(r[3] for r in refs) + g_), W, H)
+        R = _clip(
+            (
+                min(r[0] for r in refs) - g_,
+                min(r[1] for r in refs) - g_,
+                max(r[2] for r in refs) + g_,
+                max(r[3] for r in refs) + g_,
+            ),
+            W,
+            H,
+        )
         t0 = time.perf_counter()
         dets = detections(jpg, R)
         ms['det'] = ms.get('det', 0) + 1e3 * (time.perf_counter() - t0)
@@ -401,9 +470,16 @@ def _step(tr, g, jpg, W, H, nn, ms, bg=None):
         cx, cy = m['cx'] * SC, m['cy'] * SC
         ncc_box = _clip((cx - nw / 2, cy - nh / 2, cx + nw / 2, cy + nh / 2), W, H)
     score = m['score'] if m else -2.0
-    res = dict(ncc=score, second=m['second'] if m else -2.0, ncc_box=ncc_box, conf=None, cls=None,
-               with_bg=bool(m and m['with_bg']), bg=None if bg is None else (round(bg[0]), round(bg[1])),
-               vis=round(vis, 3))
+    res = dict(
+        ncc=score,
+        second=m['second'] if m else -2.0,
+        ncc_box=ncc_box,
+        conf=None,
+        cls=None,
+        with_bg=bool(m and m['with_bg']),
+        bg=None if bg is None else (round(bg[0]), round(bg[1])),
+        vis=round(vis, 3),
+    )
     new, how, mask = None, None, None
     if nn:
         refs = [pred] + ([ncc_box] if ncc_box is not None and score >= NCC_OK else [])
@@ -421,12 +497,15 @@ def _step(tr, g, jpg, W, H, nn, ms, bg=None):
         # the NCC fallback: with the detector on it must be a strong match that does not move with the
         # background (else coast and search wider next frame); alone, a weak match is taken unless it
         # moves with the background
-        ok = (score >= NCC_OK and not res['with_bg']) if nn else \
-            (score >= NCC_LOST and not (res['with_bg'] and score < NCC_OK))
+        ok = (
+            (score >= NCC_OK and not res['with_bg'])
+            if nn
+            else (score >= NCC_LOST and not (res['with_bg'] and score < NCC_OK))
+        )
         if ok:
             new, how = ncc_box, 'ncc'
     if new is None:
-        if vis < VIS_OUT:                       # nothing to coast on inside the frame
+        if vis < VIS_OUT:  # nothing to coast on inside the frame
             tr.state = 'out'
             res.update(box=None, how='out')
             return res
@@ -465,8 +544,13 @@ def _reacquire(tr, jpg, W, H, ms):
     dets = detections(jpg, R) if R[2] > R[0] and R[3] > R[1] else []
     ms['det'] = ms.get('det', 0) + 1e3 * (time.perf_counter() - t0)
     a0 = max(1.0, (b[2] - b[0]) * (b[3] - b[1]))
-    ok = [d for d in dets if d['conf'] >= REACQ_CONF and (tr.cls is None or int(d['cls']) == tr.cls)
-          and DET_SIZE[0] <= (d['box'][2] - d['box'][0]) * (d['box'][3] - d['box'][1]) / a0 <= DET_SIZE[1]]
+    ok = [
+        d
+        for d in dets
+        if d['conf'] >= REACQ_CONF
+        and (tr.cls is None or int(d['cls']) == tr.cls)
+        and DET_SIZE[0] <= (d['box'][2] - d['box'][0]) * (d['box'][3] - d['box'][1]) / a0 <= DET_SIZE[1]
+    ]
     return max(ok, key=lambda d: d['conf']) if ok else None
 
 
@@ -503,7 +587,7 @@ class _Ahead:
 
     def get(self, i):
         f = self.fut.pop(i, None)
-        if f is None:                            # not scheduled: no worker threads, or asked out of order
+        if f is None:  # not scheduled: no worker threads, or asked out of order
             if i in self.todo:
                 self.todo.remove(i)
             r = self._job(i)
@@ -548,6 +632,7 @@ def track(read, n, seed_i, seed_box, nn=True, seed_mask=None, seed_cls=None, tra
         raise Unavailable('the library has no sharp_crawl_at; rebuild sharplib')
     if tracker == 'nano' and not _nano_ok():
         from field import nanotrack
+
         raise Unavailable(f'NanoTrack: {nanotrack.status()}')
     nn = tracker == 'combined'
     out = [None] * n
@@ -565,13 +650,13 @@ def track(read, n, seed_i, seed_box, nn=True, seed_mask=None, seed_cls=None, tra
     ah = None
     try:
         if tracker == 'nano':
-            ah = _Ahead(read, order, decode=lambda j: None)   # the frames' reads only: the crop follows the subject
+            ah = _Ahead(read, order, decode=lambda j: None)  # the frames' reads only: the crop follows the subject
             _nano_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, seed_mask, seed_cls, t0, t1)
         elif tracker == 'crawl':
             ah = _Ahead(read, order, decode=_crawl_decode)
             _crawl_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, seed_mask, t0, t1)
         else:
-            ah = _Ahead(read, order)             # the next frames decode during the seed's work
+            ah = _Ahead(read, order)  # the next frames decode during the seed's work
             _seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, nn, seed_mask, seed_cls, t0, t1)
     finally:
         if ah is not None:
@@ -581,7 +666,13 @@ def track(read, n, seed_i, seed_box, nn=True, seed_mask=None, seed_cls=None, tra
     return out
 
 
-HOW_RANK = {'seed': 4, 'yolo': 3, 'reacquired': 3, 'ncc': 2, 'coast': 1}   # Seed Merge: a detection link beats NCC beats a coast
+HOW_RANK = {
+    'seed': 4,
+    'yolo': 3,
+    'reacquired': 3,
+    'ncc': 2,
+    'coast': 1,
+}  # Seed Merge: a detection link beats NCC beats a coast
 
 
 def _merge_ends(read, n, seed_i, out):
@@ -610,20 +701,32 @@ def _merge_ends(read, n, seed_i, out):
     R = _clip((ref[0] - g_, ref[1] - g_, ref[2] + g_, ref[3] + g_), W, H)
     dets = detections(jpg, R) if R[2] > R[0] and R[3] > R[1] else []
     a0 = max(1.0, (ref[2] - ref[0]) * (ref[3] - ref[1]))
-    dets = [d for d in dets if d['conf'] >= REACQ_CONF and (cls is None or int(d['cls']) == cls)
-            and DET_SIZE[0] <= (d['box'][2] - d['box'][0]) * (d['box'][3] - d['box'][1]) / a0 <= DET_SIZE[1]]
+    dets = [
+        d
+        for d in dets
+        if d['conf'] >= REACQ_CONF
+        and (cls is None or int(d['cls']) == cls)
+        and DET_SIZE[0] <= (d['box'][2] - d['box'][0]) * (d['box'][3] - d['box'][1]) / a0 <= DET_SIZE[1]
+    ]
     d = _pick_det(dets, [ref], ref[2] - ref[0], ref[3] - ref[1], gap, cls)
     if d is None:
         return out
-    step = -1 if e > seed_i else 1                  # from the far end towards the seed frame
+    step = -1 if e > seed_i else 1  # from the far end towards the seed frame
     rng = range(e + step, seed_i, step)
     box = tuple(float(v) for v in d['box'])
     out2 = [None] * n
     ah = _Ahead(read, list(rng))
     try:
         g0 = _grey(jpg)
-        out2[e] = dict(box=tuple(int(round(v)) for v in box), how='yolo', ncc=None, second=None, conf=float(d['conf']),
-                       cls=int(d['cls']), ms={})
+        out2[e] = dict(
+            box=tuple(int(round(v)) for v in box),
+            how='yolo',
+            ncc=None,
+            second=None,
+            conf=float(d['conf']),
+            cls=int(d['cls']),
+            ms={},
+        )
         _follow(ah, rng, out2, g0, box, d.get('mask'), int(d['cls']), True)
     finally:
         ah.close()
@@ -651,7 +754,7 @@ def _seed_mask(jpg, W, H, seed_box, seed_mask, seed_cls, det):
             if ds:
                 d = max(ds, key=lambda d: iou(d['box'], b))
                 seed_mask, seed_cls = d.get('mask'), int(d['cls'])
-                if seed_mask is not None:            # the detection's mask covers its box: move it onto seed_box
+                if seed_mask is not None:  # the detection's mask covers its box: move it onto seed_box
                     seed_mask = _remap_mask(seed_mask, d['box'], b)
         if seed_mask is None:
             seed_mask = finder_mask(jpg, seed_box, W, H)
@@ -664,8 +767,15 @@ def _seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, nn, seed_mask, seed_cls,
     t2 = time.perf_counter()
     seed_mask, seed_cls = _seed_mask(jpg, W, H, seed_box, seed_mask, seed_cls, nn)
     t3 = time.perf_counter()
-    out[seed_i] = dict(box=tuple(int(round(v)) for v in seed_box), how='seed', ncc=1.0, second=None, conf=None,
-                       cls=seed_cls, ms=dict(read=1e3 * (t1 - t0), decode=1e3 * (t2 - t1), seed=1e3 * (t3 - t2)))
+    out[seed_i] = dict(
+        box=tuple(int(round(v)) for v in seed_box),
+        how='seed',
+        ncc=1.0,
+        second=None,
+        conf=None,
+        cls=seed_cls,
+        ms=dict(read=1e3 * (t1 - t0), decode=1e3 * (t2 - t1), seed=1e3 * (t3 - t2)),
+    )
     for rng in dirs:
         _follow(ah, rng, out, g0, seed_box, seed_mask, seed_cls, nn)
 
@@ -675,8 +785,8 @@ def _follow(ah, rng, out, g0, seed_box, seed_mask, seed_cls, nn):
     tr = _Track(g0, seed_box, seed_mask, seed_cls)
     gp = g0
     for i in rng:
-        if tr.state is not None and not nn:         # the classic tracker does not take a subject up again
-            for j in rng[rng.index(i):]:
+        if tr.state is not None and not nn:  # the classic tracker does not take a subject up again
+            for j in rng[rng.index(i) :]:
                 ah.drop(j)
                 out[j] = dict(box=None, how=tr.state, ncc=None, second=None, conf=None, cls=None, ms={})
             return
@@ -690,8 +800,15 @@ def _follow(ah, rng, out, g0, seed_box, seed_mask, seed_cls, nn):
                 continue
             tr.restart(g, d['box'], d.get('mask'))
             gp = g
-            out[i] = dict(box=tuple(int(round(v)) for v in d['box']), how='reacquired', ncc=None, second=None,
-                          conf=float(d['conf']), cls=int(d['cls']), ms=ms)
+            out[i] = dict(
+                box=tuple(int(round(v)) for v in d['box']),
+                how='reacquired',
+                ncc=None,
+                second=None,
+                conf=float(d['conf']),
+                cls=int(d['cls']),
+                ms=ms,
+            )
             continue
         t0 = time.perf_counter()
         bg = bg_shift(gp, g)
@@ -717,7 +834,7 @@ def _remap_mask(mask, mbox, box):
     xs0, ys0 = max(0, ox), max(0, oy)
     xs1, ys1 = min(mw, ox + w), min(mh, oy + h)
     if xs1 > xs0 and ys1 > ys0:
-        out[ys0 - oy:ys1 - oy, xs0 - ox:xs1 - ox] = mask[ys0:ys1, xs0:xs1]
+        out[ys0 - oy : ys1 - oy, xs0 - ox : xs1 - ox] = mask[ys0:ys1, xs0:xs1]
     return out
 
 
@@ -731,9 +848,11 @@ def _remap_mask(mask, mbox, box):
 # other trackers; a lost subject is taken up again by the detector (REACQ_*) when it can run. The tracker needs
 # the Neural networks setting on (it is a model); with it off the classic tracker runs.
 
-NANO_OK = 0.95              # NanoTrack score from which its box is taken (0.95 to 0.99 are alike; below, it follows the wrong thing)
-NANO_REF = 0.2              # from this score its box also serves as a reference for the detector association
-NANO_VEL = 0.5              # the search is centred on the last centre + this x the last motion
+NANO_OK = (
+    0.95  # NanoTrack score from which its box is taken (0.95 to 0.99 are alike; below, it follows the wrong thing)
+)
+NANO_REF = 0.2  # from this score its box also serves as a reference for the detector association
+NANO_VEL = 0.5  # the search is centred on the last centre + this x the last motion
 
 
 class _NanoTrack:
@@ -743,8 +862,8 @@ class _NanoTrack:
         self.v = (0.0, 0.0)
         self.area0 = max(1.0, (self.box[2] - self.box[0]) * (self.box[3] - self.box[1]))
         self.coast, self.state, self.gone = 0, None, 0
-        self.vfresh = True               # as _Track.vfresh
-        self.seed = seed                 # (jpg, seed box, seed mask) for the Template Tracker fallback
+        self.vfresh = True  # as _Track.vfresh
+        self.seed = seed  # (jpg, seed box, seed mask) for the Template Tracker fallback
         self.cl = None
 
     def classic(self):
@@ -777,7 +896,7 @@ def _nano_step(tr, jpg, W, H, det, ms):
     res = dict(nano=score, ncc=None, second=None, conf=None, cls=None, vis=round(vis, 3))
     nbox = _clip(r['box'], W, H)
     a = math.sqrt(max(1e-9, (nbox[2] - nbox[0]) * (nbox[3] - nbox[1]) / tr.area0))
-    if not SIZE_LIM[0] <= a <= SIZE_LIM[1]:         # the box stays within SIZE_LIM of the seed's size
+    if not SIZE_LIM[0] <= a <= SIZE_LIM[1]:  # the box stays within SIZE_LIM of the seed's size
         k = min(max(a, SIZE_LIM[0]), SIZE_LIM[1]) / a
         cx, cy = _c(nbox)
         nw, nh = (nbox[2] - nbox[0]) * k, (nbox[3] - nbox[1]) * k
@@ -792,7 +911,7 @@ def _nano_step(tr, jpg, W, H, det, ms):
             if best is not None:
                 new, how, fresh = tuple(best['box']), 'yolo', True
                 res.update(conf=float(best['conf']), cls=int(best['cls']))
-        if new is None:                              # the Template Tracker's match with the seed's template
+        if new is None:  # the Template Tracker's match with the seed's template
             t0 = time.perf_counter()
             cl = tr.classic()
             cl.box, cl.v = tr.box, tr.v
@@ -804,8 +923,11 @@ def _nano_step(tr, jpg, W, H, det, ms):
                 if m['score'] >= NCC_OK:
                     s_ = m['scale']
                     cx, cy = m['cx'] * SC, m['cy'] * SC
-                    new, how = _clip((cx - bw * s_ / 2, cy - bh * s_ / 2, cx + bw * s_ / 2, cy + bh * s_ / 2), W, H), 'ncc'
-    if new is None and vis < VIS_OUT and score < NCC_STAY:      # it has left the frame (as in _step)
+                    new, how = (
+                        _clip((cx - bw * s_ / 2, cy - bh * s_ / 2, cx + bw * s_ / 2, cy + bh * s_ / 2), W, H),
+                        'ncc',
+                    )
+    if new is None and vis < VIS_OUT and score < NCC_STAY:  # it has left the frame (as in _step)
         tr.state = 'out'
         res.update(box=None, how='out')
         return res
@@ -831,6 +953,7 @@ def _nano_step(tr, jpg, W, H, det, ms):
 def _nano_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, seed_mask, seed_cls, t0, t1):
     """track() for the Nano Tracker from its seed frame on: the template, then both directions"""
     from field import nanotrack, subject
+
     det = subject.available()
     nano = nanotrack.Nano()
     nano.init(jpg, W, H, seed_box)
@@ -838,10 +961,21 @@ def _nano_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, seed_mask, seed_cls
     t2 = time.perf_counter()
     seed_mask, seed_cls = _seed_mask(jpg, W, H, seed_box, seed_mask, seed_cls, det)
     t3 = time.perf_counter()
-    out[seed_i] = dict(box=tuple(int(round(v)) for v in seed_box), how='seed', nano=1.0, ncc=None, second=None,
-                       conf=None, cls=seed_cls,
-                       ms=dict(read=1e3 * (t1 - t0), decode=seed_ms.get('decode', 0.0), model=seed_ms.get('model', 0.0),
-                               seed=1e3 * (t3 - t2)))
+    out[seed_i] = dict(
+        box=tuple(int(round(v)) for v in seed_box),
+        how='seed',
+        nano=1.0,
+        ncc=None,
+        second=None,
+        conf=None,
+        cls=seed_cls,
+        ms=dict(
+            read=1e3 * (t1 - t0),
+            decode=seed_ms.get('decode', 0.0),
+            model=seed_ms.get('model', 0.0),
+            seed=1e3 * (t3 - t2),
+        ),
+    )
     for rng in dirs:
         nano.move(*_c(seed_box), seed_box[2] - seed_box[0], seed_box[3] - seed_box[1])
         tr = _NanoTrack(nano, seed_box, seed_cls, (jpg, seed_box, seed_mask))
@@ -850,7 +984,7 @@ def _nano_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, seed_mask, seed_cls
             jpg_i, W_, H_, _, ms = ah.get(i)
             ms['wait'] = 1e3 * (time.perf_counter() - ta)
             if tr.state is not None:
-                if not det:                          # nothing takes a lost subject up again
+                if not det:  # nothing takes a lost subject up again
                     out[i] = dict(box=None, how=tr.state, nano=None, ncc=None, second=None, conf=None, cls=None, ms=ms)
                     continue
                 d = _reacquire(tr, jpg_i, W_, H_, ms)
@@ -862,8 +996,16 @@ def _nano_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, seed_mask, seed_cls
                 tr.place(d['box'], jpg_i, W_, H_, True)
                 for k, v in tr.nano.ms.items():
                     ms[k] = ms.get(k, 0.0) + v
-                out[i] = dict(box=tuple(int(round(v)) for v in d['box']), how='reacquired', nano=None, ncc=None,
-                              second=None, conf=float(d['conf']), cls=int(d['cls']), ms=ms)
+                out[i] = dict(
+                    box=tuple(int(round(v)) for v in d['box']),
+                    how='reacquired',
+                    nano=None,
+                    ncc=None,
+                    second=None,
+                    conf=float(d['conf']),
+                    cls=int(d['cls']),
+                    ms=ms,
+                )
                 continue
             r = _nano_step(tr, jpg_i, W_, H_, det, ms)
             r['ms'] = ms
@@ -879,47 +1021,47 @@ def _nano_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, seed_mask, seed_cls
 # stands, else the frame is coasted. After the track ends (out / lost), NCC peaks of the last good template
 # in a growing region around the last box are crawled with strict limits to take the subject up again.
 
-CS = 4                      # crawl decode scale: 1/4 RGB (2048 x 1366 px for an 8192 px frame)
-CR_GROW = 0.5               # crawled region: the candidate box + this x its long side on every side
-CR_DIL = 0.15               # the prior mask is dilated by this x the box's long side to form the finder's seed
-CR_SIDE = 320               # the crawled region is box-averaged to at most this long side
-CR_M = 64                   # the prior mask is kept at CR_M x CR_M over its box
-CR_AREA = (0.6, 1.3)        # a crawl holds the subject when its area is within these ratios of the median of the
-                            # last CR_HIST good ones (and within SIZE_LIM of the seed's),
+CS = 4  # crawl decode scale: 1/4 RGB (2048 x 1366 px for an 8192 px frame)
+CR_GROW = 0.5  # crawled region: the candidate box + this x its long side on every side
+CR_DIL = 0.15  # the prior mask is dilated by this x the box's long side to form the finder's seed
+CR_SIDE = 320  # the crawled region is box-averaged to at most this long side
+CR_M = 64  # the prior mask is kept at CR_M x CR_M over its box
+CR_AREA = (0.6, 1.3)  # a crawl holds the subject when its area is within these ratios of the median of the
+# last CR_HIST good ones (and within SIZE_LIM of the seed's),
 CR_HIST = 5
-CR_CONF = 0.3               # a crawl the finder separates at least this clearly may change size more (wings opening):
-CR_AREA_C = (0.33, 3.0)     #   area and
-CR_STEP_C = (0.55, 1.8)     #   long-side step limits then (a mask leaking onto the ground separates weakly)
+CR_CONF = 0.3  # a crawl the finder separates at least this clearly may change size more (wings opening):
+CR_AREA_C = (0.33, 3.0)  #   area and
+CR_STEP_C = (0.55, 1.8)  #   long-side step limits then (a mask leaking onto the ground separates weakly)
 RQ_AREA_C = (0.4, 3.0)
-CR_STEP = (0.7, 1.25)       # its box's long side within these ratios of the current box's,
-CR_COVER = 0.4              # it covers at least this share of the prior placed at the candidate,
-CR_COL = 25.0               # and its mean colour lies within this Lab distance of the subject's colour model
-CR_COL_KEEP = 0.8           # colour model update: share of the old colour kept
-RQ_NCC = 0.5                # re-acquisition: NCC peak at least this strong,
-RQ_COVER = 0.6              # crawl covering at least this share of the placed prior,
-RQ_IOU = 0.5                # overlapping it by at least this IoU,
-RQ_AREA = (0.6, 1.6)        # its area within these ratios of the last good one,
-RQ_COL = 15.0               # and its colour within this Lab distance of the model
+CR_STEP = (0.7, 1.25)  # its box's long side within these ratios of the current box's,
+CR_COVER = 0.4  # it covers at least this share of the prior placed at the candidate,
+CR_COL = 25.0  # and its mean colour lies within this Lab distance of the subject's colour model
+CR_COL_KEEP = 0.8  # colour model update: share of the old colour kept
+RQ_NCC = 0.5  # re-acquisition: NCC peak at least this strong,
+RQ_COVER = 0.6  # crawl covering at least this share of the placed prior,
+RQ_IOU = 0.5  # overlapping it by at least this IoU,
+RQ_AREA = (0.6, 1.6)  # its area within these ratios of the last good one,
+RQ_COL = 15.0  # and its colour within this Lab distance of the model
 RQ_SCALES = (1.0, 0.8, 1.25)
-CR_RETRY = (1.0, 0.05)      # a crawl that separates nothing is retried with this grow and dilation
-CH_KEEP = 0.7               # colour model update: share of the old subject / background histograms kept
-CH_WIN = 1.5                # colour search: the prediction +- (CH_WIN + 0.5 x frames coasted) x the box's long side
-CH_PEN = 0.1                # colour peak prior: minus CH_PEN x distance from the prediction / box side
-CR_COAST_STRICT = 2         # after this many coasted frames a crawl must pass the re-acquisition limits (RQ_*)
-RQ_CONF = 0.3               # a re-acquisition crawl must separate the subject clearly (finder conf) ...
-RQ_LIK = 0.5                # ... and its mask must match the subject's colour model
-CH_LIK = 0.3                # a crawl holds the subject only when its mask's mean colour likelihood is at least this
-CH_MIN = 0.15               # a colour peak counts when its likelihood contrast (box against ring) is at least this
-RQ_GONE_MAX = 2             # re-acquisition: the search region stops growing after this many frames gone
-RQ_TPL = 24                 # re-acquisition: templates longer than this (1/SC px) are searched on a reduced frame
-RQ_CRAWLS = 3               # re-acquisition: at most this many NCC peaks (the strongest) crawled per frame gone
-DF_SC = 2                   # Defocus Cue: the map is measured on a grey decode of this DCT scale (<= defocus.CUE_SC_MAX)
-DF_GROW = 0.75              #   over the candidate box + this x its long side on every side,
-DF_MAX_PX = 1.5e6           #   at most this many decoded px (larger regions crawl on colour alone),
-DF_MAPS = 2                 #   and at most this many maps per frame; a crawl reuses a map that covers its box +
-                            #   CR_GROW x its long side
+CR_RETRY = (1.0, 0.05)  # a crawl that separates nothing is retried with this grow and dilation
+CH_KEEP = 0.7  # colour model update: share of the old subject / background histograms kept
+CH_WIN = 1.5  # colour search: the prediction +- (CH_WIN + 0.5 x frames coasted) x the box's long side
+CH_PEN = 0.1  # colour peak prior: minus CH_PEN x distance from the prediction / box side
+CR_COAST_STRICT = 2  # after this many coasted frames a crawl must pass the re-acquisition limits (RQ_*)
+RQ_CONF = 0.3  # a re-acquisition crawl must separate the subject clearly (finder conf) ...
+RQ_LIK = 0.5  # ... and its mask must match the subject's colour model
+CH_LIK = 0.3  # a crawl holds the subject only when its mask's mean colour likelihood is at least this
+CH_MIN = 0.15  # a colour peak counts when its likelihood contrast (box against ring) is at least this
+RQ_GONE_MAX = 2  # re-acquisition: the search region stops growing after this many frames gone
+RQ_TPL = 24  # re-acquisition: templates longer than this (1/SC px) are searched on a reduced frame
+RQ_CRAWLS = 3  # re-acquisition: at most this many NCC peaks (the strongest) crawled per frame gone
+DF_SC = 2  # Defocus Cue: the map is measured on a grey decode of this DCT scale (<= defocus.CUE_SC_MAX)
+DF_GROW = 0.75  #   over the candidate box + this x its long side on every side,
+DF_MAX_PX = 1.5e6  #   at most this many decoded px (larger regions crawl on colour alone),
+DF_MAPS = 2  #   and at most this many maps per frame; a crawl reuses a map that covers its box +
+#   CR_GROW x its long side
 DF_USE = ('seed', 'step', 'reacq')  # the crawls that get the cue: the seed frame's, the frame steps', re-acquisition's
-DF_W = None                 # the cue's weight (None: the library's default)
+DF_W = None  # the cue's weight (None: the library's default)
 # Defocus Cue in the crawls: off by default, MAGPIE_CRAWL_DFX=1 turns it on (it then follows the Defocus Cue
 # setting). Measured on the six track bursts it lowered the hits (93 against 102) and held bird-free frames as the
 # subject on the synthetic check: the cue pulls a crawl to the in-focus plane, not to the subject (notes/defocus-wire.md)
@@ -932,6 +1074,7 @@ def cue_live():
     if _load() is None or not hasattr(_lib, 'sharp_crawl_at_dfx'):
         return False
     from field import subject_cpu
+
     return bool(DEFOCUS_CUE) and subject_cpu.cue_live()
 
 
@@ -955,9 +1098,10 @@ class _Dfx:
         self.n += 1
         g = DF_GROW * side
         R = _clip((box[0] - g, box[1] - g, box[2] + g, box[3] + g), self.W, self.H)
-        if not (R[2] > R[0] and R[3] > R[1]) or (R[2] - R[0]) * (R[3] - R[1]) / DF_SC ** 2 > DF_MAX_PX:
+        if not (R[2] > R[0] and R[3] > R[1]) or (R[2] - R[0]) * (R[3] - R[1]) / DF_SC**2 > DF_MAX_PX:
             return None
         from field import defocus
+
         t0 = time.perf_counter()
         x1, y0, y1 = int(math.ceil(R[2] / DF_SC)), int(R[1] // DF_SC), int(math.ceil(R[3] / DF_SC))
         gray = tjdec.decode(self.jpg, (int(R[0] // DF_SC), y0, x1, y1), scale=DF_SC, gray=True)
@@ -1070,7 +1214,7 @@ def _csearch(tr, rgb, pred, win=None):
     X1, Y1 = min(Ww // 2, int(cx + w + bw) + 1), min(Hh // 2, int(cy + w + bh) + 1)
     if X1 - X0 < bw + 2 or Y1 - Y0 < bh + 2:
         return None
-    L = lut[_cidx(rgb[2 * Y0:2 * Y1:2, 2 * X0:2 * X1:2])]
+    L = lut[_cidx(rgb[2 * Y0 : 2 * Y1 : 2, 2 * X0 : 2 * X1 : 2])]
     I = np.zeros((L.shape[0] + 1, L.shape[1] + 1), np.float64)
     I[1:, 1:] = L.cumsum(0).cumsum(1)
     hw, hh = max(1, int(round(bw / 2))), max(1, int(round(bh / 2)))
@@ -1078,11 +1222,14 @@ def _csearch(tr, rgb, pred, win=None):
     ys, xs = np.arange(L.shape[0]), np.arange(L.shape[1])
 
     def bsum(ax, ay):
-        x0 = np.clip(xs - ax, 0, L.shape[1]); x1 = np.clip(xs + ax, 0, L.shape[1])
-        y0 = np.clip(ys - ay, 0, L.shape[0]); y1 = np.clip(ys + ay, 0, L.shape[0])
+        x0 = np.clip(xs - ax, 0, L.shape[1])
+        x1 = np.clip(xs + ax, 0, L.shape[1])
+        y0 = np.clip(ys - ay, 0, L.shape[0])
+        y1 = np.clip(ys + ay, 0, L.shape[0])
         a = (y1 - y0)[:, None] * (x1 - x0)[None, :]
         t = I[y1][:, x1] - I[y0][:, x1] - I[y1][:, x0] + I[y0][:, x0]
         return t, a
+
     si, ai = bsum(hw, hh)
     so, ao = bsum(rw, rh)
     inner = si / np.maximum(ai, 1)
@@ -1091,7 +1238,7 @@ def _csearch(tr, rgb, pred, win=None):
     gx, gy = xs + X0 + 0.5, ys + Y0 + 0.5
     d = np.hypot((gx[None, :] - cx), (gy[:, None] - cy)) / side
     sc = con - CH_PEN * d
-    full = (ai >= 0.8 * (2 * hw) * (2 * hh))
+    full = ai >= 0.8 * (2 * hw) * (2 * hh)
     sc = np.where(full, sc, -9.0)
     j = int(np.argmax(sc))
     y, x = divmod(j, sc.shape[1])
@@ -1122,9 +1269,17 @@ def _lab(c):
 
 
 class _CrawlRes(ctypes.Structure):
-    _fields_ = [('box', ctypes.c_float * 4), ('conf', ctypes.c_float), ('area', ctypes.c_float),
-                ('seed_area', ctypes.c_float), ('iou', ctypes.c_float), ('cover', ctypes.c_float),
-                ('rgb', ctypes.c_float * 3), ('ring', ctypes.c_float * 3), ('ms', ctypes.c_float)]
+    _fields_ = [
+        ('box', ctypes.c_float * 4),
+        ('conf', ctypes.c_float),
+        ('area', ctypes.c_float),
+        ('seed_area', ctypes.c_float),
+        ('iou', ctypes.c_float),
+        ('cover', ctypes.c_float),
+        ('rgb', ctypes.c_float * 3),
+        ('ring', ctypes.c_float * 3),
+        ('ms', ctypes.c_float),
+    ]
 
 
 def crawl(rgb, prior, box, grow=None, dil=None, cue=None):
@@ -1141,18 +1296,36 @@ def crawl(rgb, prior, box, grow=None, dil=None, cue=None):
     p = None if prior is None else np.ascontiguousarray(prior, np.uint8)
     r = _CrawlRes()
     m = np.zeros((CR_M, CR_M), np.uint8)
-    args = (rgb.ctypes.data, rgb.shape[1], rgb.shape[0], rgb.strides[0], None if p is None else p.ctypes.data,
-            0 if p is None else p.shape[1], 0 if p is None else p.shape[0], ctypes.byref(b),
-            CR_GROW if grow is None else grow, CR_DIL if dil is None else dil, CR_SIDE)
+    args = (
+        rgb.ctypes.data,
+        rgb.shape[1],
+        rgb.shape[0],
+        rgb.strides[0],
+        None if p is None else p.ctypes.data,
+        0 if p is None else p.shape[1],
+        0 if p is None else p.shape[0],
+        ctypes.byref(b),
+        CR_GROW if grow is None else grow,
+        CR_DIL if dil is None else dil,
+        CR_SIDE,
+    )
     if cue is not None:
         rc = lib.sharp_crawl_at_dfx(*args, ctypes.byref(cue[0]), ctypes.byref(r), m.ctypes.data, CR_M, CR_M)
     else:
         rc = lib.sharp_crawl_at(*args, ctypes.byref(r), m.ctypes.data, CR_M, CR_M)
     if rc != 0 or not r.conf > 0:
         return None
-    return dict(box=tuple(v * CS for v in r.box), conf=float(r.conf), area=float(r.area) * CS * CS,
-                iou=float(r.iou), cover=float(r.cover), lab=_lab(list(r.rgb)), ring=_lab(list(r.ring)),
-                mask=m > 0, ms=float(r.ms))
+    return dict(
+        box=tuple(v * CS for v in r.box),
+        conf=float(r.conf),
+        area=float(r.area) * CS * CS,
+        iou=float(r.iou),
+        cover=float(r.cover),
+        lab=_lab(list(r.rgb)),
+        ring=_lab(list(r.ring)),
+        mask=m > 0,
+        ms=float(r.ms),
+    )
 
 
 class _CTrack(_Track):
@@ -1201,9 +1374,15 @@ def _crawl_q(tr, c, strict=False):
     b, o = c['box'], tr.box
     st = max(b[2] - b[0], b[3] - b[1]) / max(1.0, o[2] - o[0], o[3] - o[1])
     sa = math.sqrt(c['area'] / max(tr.seed_area, 1.0))
-    if not (lo <= ar <= hi) or not (SIZE_LIM[0] <= sa <= SIZE_LIM[1]) or \
-            (not strict and not s0 <= st <= s1) or c['cover'] < (RQ_COVER if strict else CR_COVER) or \
-            dc > (RQ_COL if strict else CR_COL) or (c.get('lik') is not None and c['lik'] < CH_LIK) or (strict and (c['iou'] < RQ_IOU or c['conf'] < RQ_CONF or (c.get('lik') or 0.0) < RQ_LIK)):
+    if (
+        not (lo <= ar <= hi)
+        or not (SIZE_LIM[0] <= sa <= SIZE_LIM[1])
+        or (not strict and not s0 <= st <= s1)
+        or c['cover'] < (RQ_COVER if strict else CR_COVER)
+        or dc > (RQ_COL if strict else CR_COL)
+        or (c.get('lik') is not None and c['lik'] < CH_LIK)
+        or (strict and (c['iou'] < RQ_IOU or c['conf'] < RQ_CONF or (c.get('lik') or 0.0) < RQ_LIK))
+    ):
         return None
     return c['conf'] + c['iou'] - 0.5 * dc / CR_COL - 0.5 * abs(math.log(ar))
 
@@ -1225,10 +1404,16 @@ def _crawl_step(tr, rgb, g, W, H, ms, bg=None, dfx=None):
     if m is not None:
         ncc_box = _cand_box(tr, m['cx'] * SC, m['cy'] * SC, m['scale'])
     score = m['score'] if m else -2.0
-    res = dict(ncc=score, second=m['second'] if m else -2.0, ncc_box=None if ncc_box is None else
-               tuple(int(round(v)) for v in _clip(ncc_box, W, H)), conf=None, cls=None,
-               with_bg=bool(m and m['with_bg']), bg=None if bg is None else (round(bg[0]), round(bg[1])),
-               vis=round(vis, 3))
+    res = dict(
+        ncc=score,
+        second=m['second'] if m else -2.0,
+        ncc_box=None if ncc_box is None else tuple(int(round(v)) for v in _clip(ncc_box, W, H)),
+        conf=None,
+        cls=None,
+        with_bg=bool(m and m['with_bg']),
+        bg=None if bg is None else (round(bg[0]), round(bg[1])),
+        vis=round(vis, 3),
+    )
     cands = []
     if ncc_box is not None and score >= NCC_LOST:
         cands.append((ncc_box, res['with_bg']))
@@ -1255,13 +1440,18 @@ def _crawl_step(tr, rgb, g, W, H, ms, bg=None, dfx=None):
         if q > bq:
             best, bq = c, q
         if best is not None and not wbg:
-            break                                # the first candidate held: no second crawl
+            break  # the first candidate held: no second crawl
     ms['crawl'] = ms.get('crawl', 0) + 1e3 * (time.perf_counter() - t0)
     new, how = None, None
     if best is not None:
         new, how = best['box'], 'crawl'
-        res.update(conf=round(best['conf'], 3), crawl_iou=round(best['iou'], 3), cover=round(best['cover'], 3),
-                   col=round(float(np.linalg.norm(best['lab'] - tr.col)), 1), mask=best['mask'])
+        res.update(
+            conf=round(best['conf'], 3),
+            crawl_iou=round(best['iou'], 3),
+            cover=round(best['cover'], 3),
+            col=round(float(np.linalg.norm(best['lab'] - tr.col)), 1),
+            mask=best['mask'],
+        )
     if new is None and vis < VIS_OUT and score < NCC_STAY:
         tr.state = 'out'
         res.update(box=None, how='out')
@@ -1323,14 +1513,17 @@ def _crawl_reacquire(tr, rgb, g, W, H, ms, dfx=None):
     # places the box precisely
     k = max(1, int(max(tr.tpl.shape) // RQ_TPL))
     if k > 1:
+
         def red(a):
             h, w = a.shape[0] // k * k, a.shape[1] // k * k
             return np.round(a[:h, :w].astype(np.float32).reshape(h // k, k, w // k, k).mean((1, 3))).astype(np.uint8)
+
         gs, ts, ws = red(g), red(tr.tpl), red(tr.wgt)
     else:
         gs, ts, ws = g, tr.tpl, tr.wgt
-    ps = peaks(gs, ts, ws, cx / SC / k, cy / SC / k, (R[2] - R[0]) / 2 / SC / k, (R[3] - R[1]) / 2 / SC / k,
-               RQ_SCALES, K_PEAKS)
+    ps = peaks(
+        gs, ts, ws, cx / SC / k, cy / SC / k, (R[2] - R[0]) / 2 / SC / k, (R[3] - R[1]) / 2 / SC / k, RQ_SCALES, K_PEAKS
+    )
     ps = [dict(p, cx=p['cx'] * k, cy=p['cy'] * k) for p in ps]
     ms['ncc'] = ms.get('ncc', 0) + 1e3 * (time.perf_counter() - t0)
     t0 = time.perf_counter()
@@ -1364,21 +1557,32 @@ def _crawl_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, seed_mask, t0, t1)
         # the seed box is the user's: the crawl is clipped to it (a mask leaking onto the ground stays outside)
         ys, xs = np.nonzero(pm)
         sw, sh = (seed_box[2] - seed_box[0]) / CR_M, (seed_box[3] - seed_box[1]) / CR_M
-        box = (seed_box[0] + xs.min() * sw, seed_box[1] + ys.min() * sh, seed_box[0] + (xs.max() + 1) * sw,
-               seed_box[1] + (ys.max() + 1) * sh)
+        box = (
+            seed_box[0] + xs.min() * sw,
+            seed_box[1] + ys.min() * sh,
+            seed_box[0] + (xs.max() + 1) * sw,
+            seed_box[1] + (ys.max() + 1) * sh,
+        )
         prior = _remap(pm, seed_box, box)
         area, col = float(pm.mean()) * (seed_box[2] - seed_box[0]) * (seed_box[3] - seed_box[1]), c['lab']
     else:
         x0, y0, x1, y1 = (int(round(v / CS)) for v in seed_box)
-        col = _lab(rgb[max(0, y0):y1, max(0, x0):x1].reshape(-1, 3).mean(0))
+        col = _lab(rgb[max(0, y0) : y1, max(0, x0) : x1].reshape(-1, 3).mean(0))
         if prior is None:
             yy, xx = np.mgrid[0:CR_M, 0:CR_M]
             prior = ((xx + 0.5 - CR_M / 2) / (CR_M / 2)) ** 2 + ((yy + 0.5 - CR_M / 2) / (CR_M / 2)) ** 2 <= 1
     t3 = time.perf_counter()
-    out[seed_i] = dict(box=tuple(int(round(v)) for v in seed_box), how='seed', ncc=1.0, second=None, conf=None,
-                       cls=None, mask=c['mask'] if c is not None else prior,
-                       crawl_box=tuple(int(round(v)) for v in c['box']) if c is not None else tuple(int(round(v)) for v in seed_box),
-                       ms=dict(read=1e3 * (t1 - t0), decode=1e3 * (t2 - t1), seed=1e3 * (t3 - t2)))
+    out[seed_i] = dict(
+        box=tuple(int(round(v)) for v in seed_box),
+        how='seed',
+        ncc=1.0,
+        second=None,
+        conf=None,
+        cls=None,
+        mask=c['mask'] if c is not None else prior,
+        crawl_box=tuple(int(round(v)) for v in c['box']) if c is not None else tuple(int(round(v)) for v in seed_box),
+        ms=dict(read=1e3 * (t1 - t0), decode=1e3 * (t2 - t1), seed=1e3 * (t3 - t2)),
+    )
     for rng in dirs:
         tr = _CTrack(g0, box, prior, col, area)
         tr.colour_update(rgb, box, prior)
@@ -1403,9 +1607,17 @@ def _crawl_follow(ah, rng, out, tr, g0, cue=False):
             tr.add_area(c['area'])
             tr.colour_update(rgb, c['box'], c['mask'])
             gp = g
-            out[i] = dict(box=tuple(int(round(v)) for v in c['box']), how='reacquired', ncc=round(c['ncc'], 3),
-                          second=None, conf=round(c['conf'], 3), cls=None, mask=c['mask'],
-                          crawl_box=tuple(int(round(v)) for v in c['box']), ms=ms)
+            out[i] = dict(
+                box=tuple(int(round(v)) for v in c['box']),
+                how='reacquired',
+                ncc=round(c['ncc'], 3),
+                second=None,
+                conf=round(c['conf'], 3),
+                cls=None,
+                mask=c['mask'],
+                crawl_box=tuple(int(round(v)) for v in c['box']),
+                ms=ms,
+            )
             continue
         t0 = time.perf_counter()
         bg = bg_shift(gp, g)
@@ -1434,9 +1646,15 @@ def measure(path, jpg, row, box, floor=None):
     this box; None: the first floor with a value. Display only: nothing is stored.
     -> dict(box, lib_p, lib_band, p, band, model, es, fa_sn, raw_gate, raw_why, ms) or dict(box, error)"""
     from field import boxbackend, burst, cppmodel, fastsharp, merged, rawgate, sharp
+
     t0 = time.perf_counter()
     W, H, _ = tjdec.header(jpg)
-    ib = (max(0, int(round(box[0]))), max(0, int(round(box[1]))), min(W, int(round(box[2]))), min(H, int(round(box[3]))))
+    ib = (
+        max(0, int(round(box[0]))),
+        max(0, int(round(box[1]))),
+        min(W, int(round(box[2]))),
+        min(H, int(round(box[3]))),
+    )
     if ib[2] - ib[0] < 32 or ib[3] - ib[1] < 32:
         return dict(box=ib, error='the box is under 32 px a side')
     try:
@@ -1445,35 +1663,48 @@ def measure(path, jpg, row, box, floor=None):
         iso = float('nan')
     R, b = sharp.region(ib, W, H)
     mg = boxbackend.cpp_box_measure.margin
-    Rd = (max(0, min(R[0], ib[0] - mg)) & ~1, max(0, min(R[1], ib[1] - mg)) & ~1,
-          min(W, max(R[2], ib[2] + mg)), min(H, max(R[3], ib[3] + mg)))
+    Rd = (
+        max(0, min(R[0], ib[0] - mg)) & ~1,
+        max(0, min(R[1], ib[1] - mg)) & ~1,
+        min(W, max(R[2], ib[2] + mg)),
+        min(H, max(R[3], ib[3] + mg)),
+    )
     crop_d = tjdec.decode_gray(jpg, Rd)
-    crop = crop_d[R[1] - Rd[1]:R[3] - Rd[1], R[0] - Rd[0]:R[2] - Rd[0]]
+    crop = crop_d[R[1] - Rd[1] : R[3] - Rd[1], R[0] - Rd[0] : R[2] - Rd[0]]
     t1 = time.perf_counter()
     r = {k: row.get(k) for k in ROW_KEYS}
     r.update(af_mode='single', af_boxes='%d,%d,%d,%d' % ib, iso=iso)
     r.update(fastsharp.measures(crop, (b[0] - R[0], b[1] - R[1], b[2] - R[0], b[3] - R[1])))
     r.update(boxbackend.cpp_box_measure(crop_d, (ib[0] - Rd[0], ib[1] - Rd[1], ib[2] - Rd[0], ib[3] - Rd[1]), iso))
     t2 = time.perf_counter()
-    rawgate.add_to_row(path, r) if str(path).lower().endswith('.cr3') else r.update(raw_gate='off',
-                                                                                    raw_why='not a CR3')
+    rawgate.add_to_row(path, r) if str(path).lower().endswith('.cr3') else r.update(raw_gate='off', raw_why='not a CR3')
     t3 = time.perf_counter()
     fl = floor
     try:
         fl = int(fl)
     except (TypeError, ValueError):
         fl = next((f for f in burst.FLOORS if np.isfinite(float(r.get(f'box_es{f}', np.nan)))), burst.FLOORS[0])
-    feats = {k: r.get(k) for k in merged.JPEG + merged.NOISE}     # fa_sn: this box's own noise sigma
+    feats = {k: r.get(k) for k in merged.JPEG + merged.NOISE}  # fa_sn: this box's own noise sigma
     feats['es'] = r.get(f'box_es{fl}')
     lp, lb = cppmodel.lib_band(r) if cppmodel.has_features(r) else (float('nan'), 'nodata')
     feats['fa_p'] = lp
     feats.update({k: r.get(k) for k in merged.RAW})
     num = lambda v: float(v) if v is not None and np.isfinite(float(v)) else None
-    out = dict(box=ib, lib_p=num(lp), lib_band=lb, es=num(feats['es']), floor=fl, raw_gate=r.get('raw_gate'),
-               raw_why=r.get('raw_why'), fa_sn=num(r.get('fa_sn')), lum_r2post=num(r.get('lum_r2post')), lum_z2_log10=num(r.get('lum_z2_log10')))
+    out = dict(
+        box=ib,
+        lib_p=num(lp),
+        lib_band=lb,
+        es=num(feats['es']),
+        floor=fl,
+        raw_gate=r.get('raw_gate'),
+        raw_why=r.get('raw_why'),
+        fa_sn=num(r.get('fa_sn')),
+        lum_r2post=num(r.get('lum_r2post')),
+        lum_z2_log10=num(r.get('lum_z2_log10')),
+    )
     if num(lp) is None:
         out.update(p=None, band='nodata', model=None)
-    elif merged.no_edge(feats):             # no edge tile: no p, the noedge band (No-Edge Rule)
+    elif merged.no_edge(feats):  # no edge tile: no p, the noedge band (No-Edge Rule)
         out.update(p=None, band='noedge', model=None, why=merged.NOEDGE_WHY)
     else:
         ex = merged.explain(feats)
@@ -1492,6 +1723,7 @@ def measure_zone(path, jpg, row, zone, floor=None):
     fa_sm_mg_why (why J5, or why there is no p), fa_sm_fa_p, fa_sm_es, fa_sm_raw_gate, fa_sm_lum_r2post,
     fa_sm_lum_z2_log10, fa_sm_ms"""
     from field import merged
+
     out = dict(fa_sm_zone=zone or '', fa_sm_mg_p=None, fa_sm_mg_model=None, fa_sm_mg_why='')
     try:
         z = [float(v) for v in str(zone).split(',')]
@@ -1504,8 +1736,14 @@ def measure_zone(path, jpg, row, zone, floor=None):
     if 'error' in m:
         out['fa_sm_mg_why'] = 'the zone is under 32 px a side'
         return out
-    out.update(fa_sm_fa_p=m['lib_p'], fa_sm_es=m['es'], fa_sm_raw_gate=m['raw_gate'], fa_sm_lum_r2post=m['lum_r2post'],
-               fa_sm_lum_z2_log10=m['lum_z2_log10'], fa_sm_ms=m['ms'])
+    out.update(
+        fa_sm_fa_p=m['lib_p'],
+        fa_sm_es=m['es'],
+        fa_sm_raw_gate=m['raw_gate'],
+        fa_sm_lum_r2post=m['lum_r2post'],
+        fa_sm_lum_z2_log10=m['lum_z2_log10'],
+        fa_sm_ms=m['ms'],
+    )
     if m['p'] is None:
         out['fa_sm_mg_why'] = m.get('why') or 'the zone has no library features'
         return out

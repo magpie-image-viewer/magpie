@@ -28,6 +28,7 @@ numpy. None of the removed layers holds weights, so the .bin is used as pnnx wro
 Layer names below (cat_22 ...) are those pnnx 20260526 emits for YOLO11 heads; the
 script checks the graph and stops if they do not match.
 """
+
 import argparse
 import importlib
 import shutil
@@ -35,9 +36,22 @@ import tempfile
 from pathlib import Path
 
 DROP_TYPES = ('pnnx.', 'torch.', 'aten::', 'prim::', 'Tensor.type_as')
-WEIGHTED = {'Convolution', 'ConvolutionDepthWise', 'Deconvolution', 'DeconvolutionDepthWise', 'InnerProduct',
-            'MemoryData', 'BatchNorm', 'Scale', 'Embed', 'LayerNorm', 'GroupNorm', 'MultiHeadAttention', 'Gemm'}
-PNNX = 'pnnx==20260526'                   # the layer names below are checked against this version's output
+WEIGHTED = {
+    'Convolution',
+    'ConvolutionDepthWise',
+    'Deconvolution',
+    'DeconvolutionDepthWise',
+    'InnerProduct',
+    'MemoryData',
+    'BatchNorm',
+    'Scale',
+    'Embed',
+    'LayerNorm',
+    'GroupNorm',
+    'MultiHeadAttention',
+    'Gemm',
+}
+PNNX = 'pnnx==20260526'  # the layer names below are checked against this version's output
 
 
 def need_pnnx():
@@ -48,6 +62,7 @@ def need_pnnx():
         # ultralytics installs pnnx only inside its own ncnn export, but export_dynamic must patch
         # pnnx.export before that export starts
         from ultralytics.utils.checks import check_requirements
+
         check_requirements(['ncnn', PNNX])
         importlib.invalidate_caches()
         import pnnx
@@ -58,13 +73,14 @@ def export_dynamic(pt, work):
     """pnnx ncnn export of pt with a dynamic input size -> (param path, bin path) in work"""
     import torch
     from ultralytics import YOLO
+
     pnnx = need_pnnx()
     orig = pnnx.export
 
     def export2(model, inputs=None, **kw):
         for m in model.modules():
             if hasattr(m, 'dynamic'):
-                m.dynamic = True          # head recomputes the anchors from the traced shape
+                m.dynamic = True  # head recomputes the anchors from the traced shape
         kw['inputs2'] = torch.zeros(1, 3, 384, 512, dtype=inputs.dtype)
         return orig(model, inputs=inputs, **kw)
 
@@ -73,7 +89,7 @@ def export_dynamic(pt, work):
     shutil.copy2(pt, local)
     try:
         YOLO(str(local)).export(format='ncnn', imgsz=640)
-    except Exception as e:               # ultralytics then imports pnnx's python output, which fails; the ncnn files are written
+    except Exception as e:  # ultralytics then imports pnnx's python output, which fails; the ncnn files are written
         print(f'(ultralytics post-export step failed as expected: {type(e).__name__})')
     finally:
         pnnx.export = orig
@@ -93,7 +109,7 @@ def _layers(param):
         if not t:
             continue
         ni, no = int(t[2]), int(t[3])
-        out.append(dict(typ=t[0], name=t[1], ins=t[4:4 + ni], outs=t[4 + ni:4 + ni + no], tok=t))
+        out.append(dict(typ=t[0], name=t[1], ins=t[4 : 4 + ni], outs=t[4 + ni : 4 + ni + no], tok=t))
     return out
 
 
@@ -125,7 +141,7 @@ def prune(param, dst):
         c = by_name.get(cat)
         if c is None or c['typ'] != 'Concat' or len(c['ins']) != 3:
             if key == 'coef':
-                continue               # detection-only model
+                continue  # detection-only model
             raise SystemExit(f'unexpected graph: no 3-input Concat {cat}')
         for i, blob in enumerate(c['ins']):
             rename[blob] = f'{key}{i}'

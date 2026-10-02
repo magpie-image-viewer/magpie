@@ -18,6 +18,7 @@ tools/nanotrack_models.py. Weights are not tracked in git. Licence: code Apache-
 separate licence text; the repository's training configuration lists GOT-10k, LaSOT, YouTube-BB, VID, DET
 and COCO, whose terms are research / non-commercial in part, so treat them as not cleared for commercial use (docs/getting-started/DETECTOR.md).
 """
+
 import math
 import os
 import threading
@@ -31,11 +32,11 @@ from field import paths, tjdec
 BACKBONE = os.environ.get('MAGPIE_NANO_BACKBONE') or 'nanotrack_backbone.onnx'
 HEAD = os.environ.get('MAGPIE_NANO_HEAD') or 'nanotrack_head.onnx'
 EXEMPLAR, INSTANCE = 127, 255
-CONTEXT = 0.5               # template crop: box + this x (w + h) of context
+CONTEXT = 0.5  # template crop: box + this x (w + h) of context
 STRIDE = 16
 # the tracker's constants for NanoTrackV3 (configv3.yaml)
 WINDOW_INFLUENCE, PENALTY_K, LR = 0.455, 0.138, 0.348
-MIN_SIDE = 10.0             # smallest box side, full-res px
+MIN_SIDE = 10.0  # smallest box side, full-res px
 THREADS = int(os.environ.get('MAGPIE_NANO_THREADS') or 2)
 
 _lock = threading.Lock()
@@ -48,7 +49,7 @@ def variants():
     nanotrack_backbone<suffix>.onnx with a nanotrack_head<suffix>.onnx beside it ('' is the default pair)"""
     d, out = Path(paths.models()), {}
     for b in sorted(d.glob('nanotrack_backbone*.onnx')) if d.is_dir() else []:
-        suf = b.name[len('nanotrack_backbone'):-len('.onnx')]
+        suf = b.name[len('nanotrack_backbone') : -len('.onnx')]
         h = d / f'nanotrack_head{suf}.onnx'
         if h.is_file():
             out[suf] = (b.name, h.name)
@@ -94,9 +95,10 @@ def _open():
         so.intra_op_num_threads = THREADS
         so.log_severity_level = 3
         try:
-            _sess = tuple(ort.InferenceSession(str(p), sess_options=so, providers=['CPUExecutionProvider'])
-                          for p in (bp, hp))
-        except Exception as e:                        # a broken model file
+            _sess = tuple(
+                ort.InferenceSession(str(p), sess_options=so, providers=['CPUExecutionProvider']) for p in (bp, hp)
+            )
+        except Exception as e:  # a broken model file
             _failed = f'{type(e).__name__}: {e}'
             return None
         return _sess
@@ -130,6 +132,7 @@ def get_crop(jpg, W, H, cx, cy, side, out, mean=None):
     out x out; outside the frame it is filled with mean (3 values, default the crop's own mean)
     -> (float32 1 x 3 x out x out in BGR order, 0..255; mean)"""
     from PIL import Image
+
     side = max(2.0, float(side))
     sc = crop_scale(side, out)
     x0, y0 = math.floor(cx - side / 2 + 0.5), math.floor(cy - side / 2 + 0.5)
@@ -147,11 +150,11 @@ def get_crop(jpg, W, H, cx, cy, side, out, mean=None):
         canvas = np.empty((n, n, 3), np.float32)
         canvas[:] = mean
         if rgb is not None and rgb.size:
-            canvas[iy0 - sy0:iy0 - sy0 + rgb.shape[0], ix0 - sx0:ix0 - sx0 + rgb.shape[1]] = rgb
+            canvas[iy0 - sy0 : iy0 - sy0 + rgb.shape[0], ix0 - sx0 : ix0 - sx0 + rgb.shape[1]] = rgb
         canvas = np.clip(canvas, 0, 255).astype(np.uint8)
     if n != out:
         canvas = np.asarray(Image.fromarray(canvas).resize((out, out), Image.BILINEAR))
-    x = canvas[:, :, ::-1].transpose(2, 0, 1)[None].astype(np.float32)      # RGB to BGR, HWC to NCHW
+    x = canvas[:, :, ::-1].transpose(2, 0, 1)[None].astype(np.float32)  # RGB to BGR, HWC to NCHW
     return np.ascontiguousarray(x), mean
 
 
@@ -233,6 +236,7 @@ class Nano:
         def sz(a, b):
             pad = (a + b) * 0.5
             return np.sqrt((a + pad) * (b + pad))
+
         s_c = change(sz(pw, ph) / sz(w * scale_z, h * scale_z))
         r_c = change((w / h) / (pw / ph))
         penalty = np.exp(-(r_c * s_c - 1) * PENALTY_K)
@@ -245,8 +249,15 @@ class Nano:
         nw, nh = max(MIN_SIDE, min(nw, W)), max(MIN_SIDE, min(nh, H))
         ncx, ncy = max(0.0, min(ncx, W)), max(0.0, min(ncy, H))
         self._t('post', t0)
-        return dict(box=_box_out((ncx, ncy, nw, nh)), score=float(score[k]), cx=ncx, cy=ncy, w=nw, h=nh,
-                    raw=(float(cx + pcx[k] / scale_z), float(cy + pcy[k] / scale_z)))
+        return dict(
+            box=_box_out((ncx, ncy, nw, nh)),
+            score=float(score[k]),
+            cx=ncx,
+            cy=ncy,
+            w=nw,
+            h=nh,
+            raw=(float(cx + pcx[k] / scale_z), float(cy + pcy[k] / scale_z)),
+        )
 
     def accept(self, r):
         """continue from step()'s result r"""

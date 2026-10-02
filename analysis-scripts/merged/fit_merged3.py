@@ -12,6 +12,7 @@ study table (a scratch copy); the live ratings file is never read.
 
 Usage: fit_merged3.py --table merged_v2.csv --ref ref.csv [--out result.json]
 """
+
 import argparse
 import json
 import os
@@ -33,10 +34,26 @@ def main():
     rows, ref, col = F.load(args)
     iso_all, y_all = col('iso'), col('y').astype(int)
     lg = lambda v: np.log10(np.maximum(v, 0.3))
-    Xall = np.stack([col('fa_p'), col('es'), col('fa_tile75'), col('fa_hf'), col('fa_ob'), col('n_lum_r2post'),
-                     lg(col('n_lum_z2'))], 1)
-    sn_all = np.array([float(ref[r['path']]['fa_sn']) if r['path'] in ref and ref[r['path']]['fa_sn'] not in ('', 'None')
-                       else np.nan for r in rows])
+    Xall = np.stack(
+        [
+            col('fa_p'),
+            col('es'),
+            col('fa_tile75'),
+            col('fa_hf'),
+            col('fa_ob'),
+            col('n_lum_r2post'),
+            lg(col('n_lum_z2')),
+        ],
+        1,
+    )
+    sn_all = np.array(
+        [
+            float(ref[r['path']]['fa_sn'])
+            if r['path'] in ref and ref[r['path']]['fa_sn'] not in ('', 'None')
+            else np.nan
+            for r in rows
+        ]
+    )
     keep = (iso_all >= 1600) & np.isfinite(Xall[:, 5]) & np.isfinite(Xall[:, 6]) & np.isfinite(sn_all)
     X, y, iso, sn = Xall[keep], y_all[keep], iso_all[keep], sn_all[keep]
     groups = np.array([r['group'] for r in rows])[keep]
@@ -47,16 +64,20 @@ def main():
     m = F.Model('M2', X, y, F.tdict(iso, sn, sn, 'M2'), s0)
     p = X.shape[1]
     w, st = m.w, m.st
-    out.update(lo=float(m.lo), hi=float(m.hi), fa_sn_lo=float(s0 * 2 ** m.lo), fa_sn_hi=float(s0 * 2 ** m.hi))
+    out.update(lo=float(m.lo), hi=float(m.hi), fa_sn_lo=float(s0 * 2**m.lo), fa_sn_hi=float(s0 * 2**m.hi))
     out['bias'], out['w_noise'] = float(w[0]), float(w[1 + 2 * p])
-    out['terms'] = [(f, float(w[1 + i]), float(w[1 + p + i]), float(st.med[i]), float(st.mu[i]), float(st.sd[i]))
-                    for i, f in enumerate(F.FEATS)]
+    out['terms'] = [
+        (f, float(w[1 + i]), float(w[1 + p + i]), float(st.med[i]), float(st.mu[i]), float(st.sd[i]))
+        for i, f in enumerate(F.FEATS)
+    ]
     out['auc_in_sample'] = F.auc(m.logit(X, F.tdict(iso, sn, sn, 'M2')), y)
     oof = F.lobo(X, y, d, groups, consts)
     tab = F.auc_table({k: oof[k] for k in ('M0', 'M2')}, y, iso, F.boot_indices(groups, F.B_BOOT))
     out['lobo'] = tab
-    print('MAIN = dict(bias=%r, w_noise=%r, s0=%r, lo=%r, hi=%r, terms=(' % (out['bias'], out['w_noise'], s0, out['lo'],
-                                                                           out['hi']))
+    print(
+        'MAIN = dict(bias=%r, w_noise=%r, s0=%r, lo=%r, hi=%r, terms=('
+        % (out['bias'], out['w_noise'], s0, out['lo'], out['hi'])
+    )
     for t in out['terms']:
         print('    %r,' % (t,))
     print('))')

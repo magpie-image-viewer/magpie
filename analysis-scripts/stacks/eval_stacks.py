@@ -19,6 +19,7 @@ curve|, ties first, missing lowest), band counts of mg_p. Pooled: mean over stac
 
 usage: eval_stacks.py --scored frames_scored.csv --curves curves.csv --out DIR [--thr 0.7]
 """
+
 import argparse, os
 import numpy as np
 import pandas as pd
@@ -93,15 +94,22 @@ def stack_metrics(g, thr, policy, rng):
             out['rho_' + k] = spearman(vv, ee) if len(vv) > 2 else np.nan
             out['peak_err_' + k] = abs(int(np.argmax(fill_low(v))) - out['peak_curve']) if fin.any() else np.nan
     mg = g['mg_p'].to_numpy(float)
-    out['sharp_ge90'] = int((y & (mg >= .9)).sum())
-    out['sharp_70_90'] = int((y & (mg >= .7) & (mg < .9)).sum())
-    out['sharp_lt70'] = int((y & (mg < .7)).sum())
+    out['sharp_ge90'] = int((y & (mg >= 0.9)).sum())
+    out['sharp_70_90'] = int((y & (mg >= 0.7) & (mg < 0.9)).sum())
+    out['sharp_lt70'] = int((y & (mg < 0.7)).sum())
     out['sharp_nop'] = int((y & ~np.isfinite(mg)).sum())
-    out['soft_ge70'] = int((~y & (mg >= .7)).sum())
+    out['soft_ge70'] = int((~y & (mg >= 0.7)).sum())
     mm = g['mg_model'].fillna('')
     out['n_main'], out['n_j5'] = int((mm == 'main').sum()), int((mm == 'J5').sum())
-    out['mix'] = 'all J5' if out['n_main'] == 0 and out['n_j5'] > 0 else 'main' if out['n_j5'] == 0 and out['n_main'] > 0 else \
-        'mixed' if out['n_main'] and out['n_j5'] else 'none'
+    out['mix'] = (
+        'all J5'
+        if out['n_main'] == 0 and out['n_j5'] > 0
+        else 'main'
+        if out['n_j5'] == 0 and out['n_main'] > 0
+        else 'mixed'
+        if out['n_main'] and out['n_j5']
+        else 'none'
+    )
     # AUC of mg_p restricted to the frames of one model (circularity split); only scored frames
     for m in ('main', 'J5'):
         sel = (mm == m).to_numpy()
@@ -115,10 +123,12 @@ def stack_metrics(g, thr, policy, rng):
 def groups_of(T):
     """name -> boolean mask over the stack table T (excluded stack 1 of canon_0929 is in no pooled group)"""
     ok = ~T['excluded']
-    G = {'all (excluding canon_0929 stack 1)': ok,
-         'Olympus': (T['set'] == 'olympus').to_numpy(),
-         'Canon new stacks': (T['set'] == 'canon_new').to_numpy(),
-         'Canon stack0929 (2-8)': ((T['set'] == 'canon_0929') & ok).to_numpy()}
+    G = {
+        'all (excluding canon_0929 stack 1)': ok,
+        'Olympus': (T['set'] == 'olympus').to_numpy(),
+        'Canon new stacks': (T['set'] == 'canon_new').to_numpy(),
+        'Canon stack0929 (2-8)': ((T['set'] == 'canon_0929') & ok).to_numpy(),
+    }
     for name, lo, hi in ISO_BANDS:
         G[name] = (ok & (T['iso'] >= lo) & (T['iso'] < hi)).to_numpy()
     G['stacks all J5'] = (ok & (T['mix'] == 'all J5')).to_numpy()
@@ -144,14 +154,18 @@ def pooled_lines(T, title):
         L.append(f'- {name}: ' + '; '.join(parts))
     L += ['', 'AUC of mg_p on the frames of one model only (mean over stacks with both classes):', '']
     for name, m in G.items():
-        L.append(f'- {name}: main rows {fmt(boot_mean(T.loc[m, "auc_mg_main"], rng))}; J5 rows {fmt(boot_mean(T.loc[m, "auc_mg_J5"], rng))}')
+        L.append(
+            f'- {name}: main rows {fmt(boot_mean(T.loc[m, "auc_mg_main"], rng))}; J5 rows {fmt(boot_mean(T.loc[m, "auc_mg_J5"], rng))}'
+        )
     return L
 
 
 def plot_stack(g, m, path, thr):
     import matplotlib
+
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
+
     e = g['e'].to_numpy(float)
     c = (e - e.min()) / max(e.max() - e.min(), 1e-300)
     x = g['idx'].to_numpy()
@@ -164,8 +178,11 @@ def plot_stack(g, m, path, thr):
     ax.set_ylim(-0.03, 1.05)
     ax.set_xlabel('frame in stack')
     ax.set_ylabel('c and P(sharp)')
-    ax.set_title(f"{m['set']} stack {m['stack']}: n={m['n']} ISO {m['iso']:.0f} f/{m['fnum']} {m['fl']:.0f} mm; "
-                 f"agent labels (RAW band-pass curve), sharp = c >= {thr}", fontsize=8)
+    ax.set_title(
+        f"{m['set']} stack {m['stack']}: n={m['n']} ISO {m['iso']:.0f} f/{m['fnum']} {m['fl']:.0f} mm; "
+        f"agent labels (RAW band-pass curve), sharp = c >= {thr}",
+        fontsize=8,
+    )
     ax.legend(fontsize=7, loc='upper right')
     fig.tight_layout()
     fig.savefig(path, dpi=110)
@@ -198,14 +215,40 @@ def main():
             T.to_csv(os.path.join(a.out, f'stacks_thr{thr}_{policy}.csv'), index=False)
             if thr == a.thr and policy == 'low':
                 for (s, k), g in D.groupby(['set', 'stack']):
-                    plot_stack(g, T[(T['set'] == s) & (T['stack'] == k)].iloc[0], os.path.join(a.out, 'plots', f'{s}_{k}.png'), thr)
-            lines += pooled_lines(T, f'threshold c >= {thr}, missing score = {"lowest" if policy == "low" else "dropped"}') + ['']
+                    plot_stack(
+                        g,
+                        T[(T['set'] == s) & (T['stack'] == k)].iloc[0],
+                        os.path.join(a.out, 'plots', f'{s}_{k}.png'),
+                        thr,
+                    )
+            lines += pooled_lines(
+                T, f'threshold c >= {thr}, missing score = {"lowest" if policy == "low" else "dropped"}'
+            ) + ['']
     T = tables[(a.thr, 'low')]
-    cols = ['set', 'stack', 'first', 'last', 'n', 'iso', 'fnum', 'fl', 'mix', 'n_main', 'n_j5', 'n_sharp', 'box_moves', 'peak_curve']
+    cols = [
+        'set',
+        'stack',
+        'first',
+        'last',
+        'n',
+        'iso',
+        'fnum',
+        'fl',
+        'mix',
+        'n_main',
+        'n_j5',
+        'n_sharp',
+        'box_moves',
+        'peak_curve',
+    ]
     lines += [f'## Per stack (threshold {a.thr}, missing lowest)', '', T[cols].to_string(index=False), '']
-    for blk in (['cov_mg_p', 'cov_fa2_p', 'cov_es'],
-                ['auc_' + k for k in SCORES + WEAK], ['rho_' + k for k in SCORES], ['peak_err_' + k for k in SCORES],
-                ['sharp_ge90', 'sharp_70_90', 'sharp_lt70', 'sharp_nop', 'soft_ge70', 'auc_mg_main', 'auc_mg_J5']):
+    for blk in (
+        ['cov_mg_p', 'cov_fa2_p', 'cov_es'],
+        ['auc_' + k for k in SCORES + WEAK],
+        ['rho_' + k for k in SCORES],
+        ['peak_err_' + k for k in SCORES],
+        ['sharp_ge90', 'sharp_70_90', 'sharp_lt70', 'sharp_nop', 'soft_ge70', 'auc_mg_main', 'auc_mg_J5'],
+    ):
         lines += [T[['set', 'stack'] + blk].round(3).to_string(index=False), '']
     open(os.path.join(a.out, 'eval.md'), 'w').write('\n'.join(lines))
     print('\n'.join(lines))

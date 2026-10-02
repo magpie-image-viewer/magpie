@@ -3,12 +3,14 @@
 and stress level, screen cr3, with the takeoff count per bin and a monotonicity flag.
 usage: python3 analysis-scripts/sharp2/calib.py --split dev|test
 """
+
 import argparse, os, pickle, sys
 import numpy as np
 import pandas as pd
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import stats, rule_eval as R                  # noqa: E402
+import stats, rule_eval as R  # noqa: E402
 
 BINS = [0, 0.5, 1, 1.5, 2, 3, 5, 1e9]
 BLAB = ['0-0.5', '0.5-1', '1-1.5', '1.5-2', '2-3', '3-5', '>5']
@@ -36,6 +38,10 @@ for c, sgn in (('es', -1), ('at25', 1)):
     p = d.pivot_table(index='level', columns='bin', values=c, aggfunc='median', observed=True)
     mono = p.apply(lambda r: bool(np.all(np.diff(sgn * r.values) >= 0)), axis=1)
     p['monotonic'] = mono
-    print(f'\n{c}: median by |err| bin'); print(p.round(3).to_string())
-    nn = d.assign(isn=d[c].isna()).pivot_table(index='level', columns='bin', values='isn', aggfunc='mean', observed=True)
-    print('NaN share'); print(nn.round(3).to_string())
+    print(f'\n{c}: median by |err| bin')
+    print(p.round(3).to_string())
+    nn = d.assign(isn=d[c].isna()).pivot_table(
+        index='level', columns='bin', values='isn', aggfunc='mean', observed=True
+    )
+    print('NaN share')
+    print(nn.round(3).to_string())

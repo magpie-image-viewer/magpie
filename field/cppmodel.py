@@ -36,26 +36,61 @@ mapping of the library's README (legacy_fa): fa_tile75 = es_q75, fa_tiles = tile
 + 0.75, fa_sn = noise_sigma, fa_ob = ob_med, fa_obn = round(ob_n / 0.45). They are the inputs of the
 detector stage's legacy box p and of the ratings snapshot; the box-only band does not use them.
 """
+
 import math, os
 import numpy as np
 
 PREFIX = 'lib_'
-MODEL_V = 'lib3g16c'    # the library's version-3 contrast model on 16 tile grids (bump when the library's
-                        # features, DEFAULT or the rules change: cached rows with another value are re-analysed);
-                        # c: the noise and grain estimates leave clipped 16 px blocks out (sharplib clip-noise)
+MODEL_V = 'lib3g16c'  # the library's version-3 contrast model on 16 tile grids (bump when the library's
+# features, DEFAULT or the rules change: cached rows with another value are re-analysed);
+# c: the noise and grain estimates leave clipped 16 px blocks out (sharplib clip-noise)
 
 # src/sharp.cpp model_default() (library version 3, 16 tile grids, 14682c5)
-DEFAULT = dict(b0=-0.76648, b_es=122.11794, b_es2=-127.61960, b_ob=-0.81939, ob_missing=-0.96942,
-               t_sharp=0.80, t_likely=0.50, t_unsure=0.20, ob_soft=3.0, ob_min_n=22)
+DEFAULT = dict(
+    b0=-0.76648,
+    b_es=122.11794,
+    b_es2=-127.61960,
+    b_ob=-0.81939,
+    ob_missing=-0.96942,
+    t_sharp=0.80,
+    t_likely=0.50,
+    t_unsure=0.20,
+    ob_soft=3.0,
+    ob_min_n=22,
+)
 CPP_MODEL = dict(DEFAULT)
 
 # library feature columns kept in a cpp row (with PREFIX); KEYS are the ones classify() reads
-LIB_COLS = ('noise_sigma', 'es_q50', 'es_q75', 'tiles', 'tiles_total', 'hf_snr', 'hp_snr', 'ob_med', 'ob_q25',
-            'ob_q75', 'ob_n', 'noise_ref', 'es_n50', 'es_n75', 'tiles_n', 'hf_n', 'hp_n', 'es_c50', 'es_c75',
-            'tiles_c', 'ms', 'tx', 'tx_ok', 'tx_s', 'p_tex')
+LIB_COLS = (
+    'noise_sigma',
+    'es_q50',
+    'es_q75',
+    'tiles',
+    'tiles_total',
+    'hf_snr',
+    'hp_snr',
+    'ob_med',
+    'ob_q25',
+    'ob_q75',
+    'ob_n',
+    'noise_ref',
+    'es_n50',
+    'es_n75',
+    'tiles_n',
+    'hf_n',
+    'hp_n',
+    'es_c50',
+    'es_c75',
+    'tiles_c',
+    'ms',
+    'tx',
+    'tx_ok',
+    'tx_s',
+    'p_tex',
+)
 KEYS = ('es_c50', 'es_n50', 'ob_q25', 'ob_med', 'ob_n', 'tiles_c', 'hf_n', 'tx_ok', 'p_tex')
 LIB_INT = ('tiles', 'tiles_total', 'ob_n', 'tiles_n', 'tiles_c', 'tx_ok')
-TEX_FALLBACK = os.environ.get('SHARP_TEX', '1')[:1] != '0'     # the library's SHARP_TEX switch
+TEX_FALLBACK = os.environ.get('SHARP_TEX', '1')[:1] != '0'  # the library's SHARP_TEX switch
 
 PASS = ('sharp', 'likely')
 
@@ -70,8 +105,15 @@ def _f(v):
 
 def _band(p, m):
     f32 = np.float32
-    return 'sharp' if p >= f32(m['t_sharp']) else 'likely' if p >= f32(m['t_likely']) else \
-        'unsure' if p >= f32(m['t_unsure']) else 'soft'
+    return (
+        'sharp'
+        if p >= f32(m['t_sharp'])
+        else 'likely'
+        if p >= f32(m['t_likely'])
+        else 'unsure'
+        if p >= f32(m['t_unsure'])
+        else 'soft'
+    )
 
 
 def classify(r, coef=None, prefix=''):
@@ -84,7 +126,7 @@ def classify(r, coef=None, prefix=''):
     tiles, ob_n = g('tiles_c'), g('ob_n')
     if tiles == 0 and np.isfinite(hf):
         pt = f32(g('p_tex'))
-        if TEX_FALLBACK and g('tx_ok') == 1 and np.isfinite(pt):      # texture fallback
+        if TEX_FALLBACK and g('tx_ok') == 1 and np.isfinite(pt):  # texture fallback
             return float(pt), _band(pt, m)
         return math.nan, 'noedge'
     if not np.isfinite(es) or (m['b_es2'] != 0 and not np.isfinite(es2)):
@@ -111,12 +153,24 @@ def legacy_fa(f, prefix=''):
     g = lambda k: f[prefix + k]
     if hasattr(f, 'columns'):
         num = lambda k: np.asarray(g(k), float)
-        return dict(fa_tile75=num('es_q75'), fa_tiles=num('tiles'), fa_hf=1.5 * num('hf_snr') + 0.75,
-                    fa_sn=num('noise_sigma'), fa_ob=num('ob_med'), fa_obn=np.round(num('ob_n') / 0.45))
+        return dict(
+            fa_tile75=num('es_q75'),
+            fa_tiles=num('tiles'),
+            fa_hf=1.5 * num('hf_snr') + 0.75,
+            fa_sn=num('noise_sigma'),
+            fa_ob=num('ob_med'),
+            fa_obn=np.round(num('ob_n') / 0.45),
+        )
     hf = _f(g('hf_snr'))
     obn = _f(g('ob_n'))
-    return dict(fa_tile75=_f(g('es_q75')), fa_tiles=int(_f(g('tiles')) or 0), fa_hf=1.5 * hf + 0.75,
-                fa_sn=_f(g('noise_sigma')), fa_ob=_f(g('ob_med')), fa_obn=int(round(obn / 0.45)) if obn == obn else 0)
+    return dict(
+        fa_tile75=_f(g('es_q75')),
+        fa_tiles=int(_f(g('tiles')) or 0),
+        fa_hf=1.5 * hf + 0.75,
+        fa_sn=_f(g('noise_sigma')),
+        fa_ob=_f(g('ob_med')),
+        fa_obn=int(round(obn / 0.45)) if obn == obn else 0,
+    )
 
 
 def row_features(feat):
@@ -161,10 +215,11 @@ def box_band(r):
     p, b = lib_band(r)
     mp = _f(r.get('mg_p'))
     if not math.isfinite(_f(r.get('fa_tile75'))) and b not in ('noedge', 'nodata'):
-        return math.nan, 'noedge'       # texture fallback without an edge tile: no p (merged.no_edge)
+        return math.nan, 'noedge'  # texture fallback without an edge tile: no p (merged.no_edge)
     if not math.isfinite(mp) or b in ('noedge', 'nodata'):
         return p, b
     from field import merged
+
     nb = merged.band(mp)
     if nb in PASS and _wrongpart(r):
         nb = 'wrongpart'
@@ -181,7 +236,7 @@ def _num(r, k, default=math.nan):
 # (classify_row) and the Subject mode (classify_subject) for each subject source. The coefficients below come
 # from analysis-scripts/focus_abs/subject_mode.py eval (full data, the user's rated frames); the evaluation
 # report is quoted in docs/viewer/FOCUS-MODEL.md ("Subject mode").
-SOURCES = ('yolo',)          # focus_abs.SOURCES (kept here so importing this module stays light)
+SOURCES = ('yolo',)  # focus_abs.SOURCES (kept here so importing this module stays light)
 MODES = ('box', 'sub', 'mix')
 BAND_KEYS = tuple(f'{m}.{s}' for m in MODES for s in SOURCES)
 T_SHARP, T_LIKELY, T_UNSURE = 0.80, 0.50, 0.20
@@ -204,7 +259,7 @@ SUBJECT_COEF = {
     # shift from the rated-frames-only fit stays small. notes/2026-09-30-subject-ellipse.md has the numbers.
     'yolo': dict(b0=0.13937, b_c=63.52479, b_n=-63.25354, b_ob=-1.85621, b_miss=-4.14743),
 }
-SUBJECT_COEF_PROVISIONAL = False    # True while the coefficients are not fitted on the rated frames
+SUBJECT_COEF_PROVISIONAL = False  # True while the coefficients are not fitted on the rated frames
 
 # column prefixes per source (focus_abs.SRC_PREFIX): subject features, zone features, subject box, Subject mode
 _PREFIX = {'yolo': ('fa_s_', 'fa_z_', 'subj_box', 'fa_sm_')}
@@ -216,6 +271,7 @@ def src_row(r, src):
     if src == 'yolo':
         return r
     from field import focus_abs
+
     out = dict(r)
     for k, col in focus_abs.src_cols(src).items():
         out[k] = r.get(col, '' if k == 'subj_box' else math.nan)
@@ -232,16 +288,18 @@ def classify_row(r, src='yolo'):
     merged p (p_bird is fitted on the older fa4 box p and cannot use the RAW features). A box without a
     measurement (noedge / nodata) that lies off the subject (focus_abs.box_off_subject) keeps its band."""
     from field import focus_abs
+
     p, b = box_band(r)
     if src != 'yolo':
         r = src_row(r, src)
     s_bbn, s_conf = _num(r, 'fa_s_bbn', 0), _num(r, 'fa_s_conf')
     if s_bbn >= focus_abs.OB_MIN_N and not focus_abs.box_off_subject(b, _num(r, 'fa_s_cov')):
         p_leg = focus_abs.p_sharp(_num(r, 'fa_tile75'), _num(r, 'fa_hf'), _num(r, 'iso'))
-        pb = focus_abs.p_bird(p_leg, _num(r, 'fa_s_ob25'), _num(r, 'fa_s_bf25'), _num(r, 'fa_s_bb'),
-                              coef=P_COEF_SRC.get(src))
+        pb = focus_abs.p_bird(
+            p_leg, _num(r, 'fa_s_ob25'), _num(r, 'fa_s_bf25'), _num(r, 'fa_s_bb'), coef=P_COEF_SRC.get(src)
+        )
         if math.isfinite(pb):
-            if math.isfinite(_f(r.get('mg_p'))):     # merged p: the subject stage only vetoes a passing band
+            if math.isfinite(_f(r.get('mg_p'))):  # merged p: the subject stage only vetoes a passing band
                 return p, 'wrongpart' if pb < 0.5 and b in PASS else b
             if pb >= 0.5:
                 return pb, focus_abs.band(pb)
@@ -271,7 +329,7 @@ def classify_subject(r, src, coef=None):
     v = '_' + SUBJECT_VARIANT
     c, n, ob = _num(r, m + 'es_c50' + v), _num(r, m + 'es_n50' + v), _num(r, m + 'ob_q25' + v)
     if not (math.isfinite(c) and math.isfinite(n)):
-        return math.nan, 'noedge'       # every tile rejected (or too few for the sharpest zone)
+        return math.nan, 'noedge'  # every tile rejected (or too few for the sharpest zone)
     k = coef or SUBJECT_COEF.get(src)
     if k is None:
         return math.nan, 'nodata'
@@ -300,11 +358,15 @@ def bands(r):
 # subject-box centre to AF-box centre over the AF-box size, when there is no mask). Where the two disagree and
 # the box lies on the subject, the AF-box mode's band decides. The rule table is the one agreed for the
 # prototype (docs/viewer/FOCUS-MODEL.md, "AF+Subject mode"); ON_COV / ON_OFF are not fitted yet.
-MIX_PROVISIONAL = True      # True while the rule and its thresholds are not checked on the user's ratings
+MIX_PROVISIONAL = True  # True while the rule and its thresholds are not checked on the user's ratings
 ON_COV, ON_OFF = 0.25, 0.5  # box on the subject: >= ON_COV of it on the mask, or (no mask) centres <= ON_OFF apart
 MIX_CASES = ('agree', 'lag', 'onsub', 'offsub', 'nosub', 'nobox', 'none')
-_BAND_P = {'sharp': (T_SHARP, 1.0), 'likely': (T_LIKELY, T_SHARP), 'unsure': (T_UNSURE, T_LIKELY),
-           'soft': (0.0, T_UNSURE)}
+_BAND_P = {
+    'sharp': (T_SHARP, 1.0),
+    'likely': (T_LIKELY, T_SHARP),
+    'unsure': (T_UNSURE, T_LIKELY),
+    'soft': (0.0, T_UNSURE),
+}
 
 
 def _state(b):

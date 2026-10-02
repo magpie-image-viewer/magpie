@@ -17,19 +17,31 @@ Outputs: park_blind2/passB/<ID>_b<m>.jpg, park_blind2/passB/ASSIGNMENT_B.csv (ra
 key perched/key_passB.csv.
 Usage: python3 build_b.py [-j 12]
        python3 build_b.py --ratings DIR --out DIR --key-out FILE   (test on fake ratings; nothing written to park_blind2)"""
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, os, secrets, sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np, pandas as pd
 from PIL import Image, ImageDraw
-sys.path.insert(0, f'{PATHS.RAWS}/park1-work/perched')
-import build as Bd                   # noqa: E402
-from field import tjdec              # noqa: E402
-from core import af_bird                       # noqa: E402
 
-ZONES = {'TL': (-1, -1), 'T': (0, -1), 'TR': (1, -1), 'L': (-1, 0), 'R': (1, 0), 'BL': (-1, 1), 'B': (0, 1), 'BR': (1, 1)}
+sys.path.insert(0, f'{PATHS.RAWS}/park1-work/perched')
+import build as Bd  # noqa: E402
+from field import tjdec  # noqa: E402
+from core import af_bird  # noqa: E402
+
+ZONES = {
+    'TL': (-1, -1),
+    'T': (0, -1),
+    'TR': (1, -1),
+    'L': (-1, 0),
+    'R': (1, 0),
+    'BL': (-1, 1),
+    'B': (0, 1),
+    'BR': (1, 1),
+}
 RESC = {'not_in_crop': 1.0, 'other_bird': 1.0, 'which_bird': 1.0, 'cut_off': 0.5}
 PUBLIC_SEED_B = 20260926
 RATERS = ['Q1', 'Q2', 'Q3', 'Q4']
@@ -44,7 +56,9 @@ def read(dirn):
         q = pd.read_csv(p, dtype=str).fillna('')
         for c in q.columns:
             q[c] = q[c].str.strip()
-        q['rating'] = q.rating.str.lower(); q['reason'] = q.reason.str.lower(); q['target_zone'] = q.target_zone.str.upper()
+        q['rating'] = q.rating.str.lower()
+        q['reason'] = q.reason.str.lower()
+        q['target_zone'] = q.target_zone.str.upper()
         q['image'] = q.image.astype(int)
         R.append(q)
     return pd.concat(R, ignore_index=True)
@@ -94,8 +108,9 @@ def main():
         else:
             z = z[z.rater == lst[aid]]
             if len(z):
-                cand.append(dict(id=aid, src_image=img, zone=z.target_zone.iloc[0], reason=z.reason.iloc[0],
-                                 passA=lst[aid]))
+                cand.append(
+                    dict(id=aid, src_image=img, zone=z.target_zone.iloc[0], reason=z.reason.iloc[0], passA=lst[aid])
+                )
     C = pd.DataFrame(cand, columns=['id', 'src_image', 'zone', 'reason', 'passA'])
     print('rescue candidates:', len(C), ' by reason:', C.reason.value_counts().to_dict() if len(C) else {})
     if not len(C):
@@ -116,16 +131,33 @@ def main():
         if c.cal:
             rb = min(RATERS, key=lambda r: (nB[r], r))
         else:
-            k = int(lst[c.id][1]); rb = f'Q{k % 4 + 1}'
+            k = int(lst[c.id][1])
+            rb = f'Q{k % 4 + 1}'
         e = ki[(ki.id == c.id) & (ki.image == c.src_image)].iloc[0]
         side = e.side
         dx, dy = ZONES[c.zone]
         s = RESC[c.reason]
         cx, cy = (e.x0 + e.x1) / 2 + s * side * dx, (e.y0 + e.y1) / 2 + s * side * dy
         Rr = Bd.clamp_rect(cx, cy, Bd.CMAX, Bd.CMAX)
-        rows.append(dict(id=c.id, kind='rescue', src_image=int(c.src_image), frame=int(e.frame), dir=e.dir, file=e.file,
-                         box_state=e.box_state, zone=c.zone, reason=c.reason, passA=c.passA, passB=rb,
-                         x0=Rr[0], y0=Rr[1], x1=Rr[2], y1=Rr[3]))
+        rows.append(
+            dict(
+                id=c.id,
+                kind='rescue',
+                src_image=int(c.src_image),
+                frame=int(e.frame),
+                dir=e.dir,
+                file=e.file,
+                box_state=e.box_state,
+                zone=c.zone,
+                reason=c.reason,
+                passA=c.passA,
+                passB=rb,
+                x0=Rr[0],
+                y0=Rr[1],
+                x1=Rr[2],
+                y1=Rr[3],
+            )
+        )
         nB[rb] += 1
         # control
         pool = [k for k in judged if k[0] == c.id and k not in used]
@@ -138,9 +170,25 @@ def main():
         e2 = ki[(ki.id == ck[0]) & (ki.image == ck[1])].iloc[0]
         ox, oy = rng.uniform(-0.3, 0.3, 2) * e2.side
         Rc = Bd.clamp_rect((e2.x0 + e2.x1) / 2 + ox, (e2.y0 + e2.y1) / 2 + oy, Bd.CMAX, Bd.CMAX)
-        rows.append(dict(id=ck[0], kind='control', src_image=int(ck[1]), frame=int(e2.frame), dir=e2.dir, file=e2.file,
-                         box_state=e2.box_state, zone='', reason='', passA=lst[ck[0]] if ck[0] not in cal else 'all',
-                         passB=rb, x0=Rc[0], y0=Rc[1], x1=Rc[2], y1=Rc[3]))
+        rows.append(
+            dict(
+                id=ck[0],
+                kind='control',
+                src_image=int(ck[1]),
+                frame=int(e2.frame),
+                dir=e2.dir,
+                file=e2.file,
+                box_state=e2.box_state,
+                zone='',
+                reason='',
+                passA=lst[ck[0]] if ck[0] not in cal else 'all',
+                passB=rb,
+                x0=Rc[0],
+                y0=Rc[1],
+                x1=Rc[2],
+                y1=Rc[3],
+            )
+        )
         nB[rb] += 1
     K = pd.DataFrame(rows)
     seed = secrets.randbits(63)
@@ -159,11 +207,11 @@ def main():
     A = pd.DataFrame(A)
     os.makedirs(out, exist_ok=True)
     tasks = [(q.id, q.image, q.dir, q.file, (q.x0, q.y0, q.x1, q.y1), out) for q in K.itertuples()]
-    tasks = [tasks[i] for i in srng.permutation(len(tasks))]      # write order random: inode order must not
-    with ProcessPoolExecutor(1) as pool:                         # reveal rescue/control pairs (one writer keeps it)
+    tasks = [tasks[i] for i in srng.permutation(len(tasks))]  # write order random: inode order must not
+    with ProcessPoolExecutor(1) as pool:  # reveal rescue/control pairs (one writer keeps it)
         list(pool.map(crop, tasks))
     A.to_csv(out + 'ASSIGNMENT_B.csv', index=False)
-    for f in os.listdir(out):                                    # constant mtimes (no write-order information)
+    for f in os.listdir(out):  # constant mtimes (no write-order information)
         os.utime(out + f, (1790240400, 1790240400))
     os.utime(out, (1790240400, 1790240400))
     K.to_csv(a.key_out, index=False)

@@ -41,20 +41,40 @@ the AFAreas: kept as they are when the point lies inside one of them, otherwise 
 on the point and clamped to the image; else AF_BOX_FRAC. Without AFPointSelected the AFAreas are the boxes.
 Manual focus, or no area and no point: no box (the viewer says 'manual focus').
 """
+
 import hashlib, io, os, struct, threading
 import numpy as np
 from collections import OrderedDict
 
 DEV_V = 'orfdev3'
 JPEG_Q = 93
-ORIENT = {1: 'Horizontal (normal)', 2: 'Mirror horizontal', 3: 'Rotate 180', 4: 'Mirror vertical',
-          5: 'Mirror horizontal and rotate 270 CW', 6: 'Rotate 90 CW', 7: 'Mirror horizontal and rotate 90 CW',
-          8: 'Rotate 270 CW'}
-FOCUS_MODE = {0: 'Single AF', 1: 'Sequential shooting AF', 2: 'Continuous AF', 3: 'Multi AF', 4: 'Face Detect',
-              10: 'MF'}
-DRIVE = {0: 'Single Shot', 1: 'Continuous Shooting', 2: 'Exposure Bracketing', 3: 'White Balance Bracketing',
-         4: 'Exposure+WB Bracketing', 5: 'Focus Bracketing'}
-AF_BOX_FRAC = 0.06         # last fallback only: box side as a fraction of the image height, when the file has an AFPointSelected but no size (no rectangle in it, no AFAreas)
+ORIENT = {
+    1: 'Horizontal (normal)',
+    2: 'Mirror horizontal',
+    3: 'Rotate 180',
+    4: 'Mirror vertical',
+    5: 'Mirror horizontal and rotate 270 CW',
+    6: 'Rotate 90 CW',
+    7: 'Mirror horizontal and rotate 90 CW',
+    8: 'Rotate 270 CW',
+}
+FOCUS_MODE = {
+    0: 'Single AF',
+    1: 'Sequential shooting AF',
+    2: 'Continuous AF',
+    3: 'Multi AF',
+    4: 'Face Detect',
+    10: 'MF',
+}
+DRIVE = {
+    0: 'Single Shot',
+    1: 'Continuous Shooting',
+    2: 'Exposure Bracketing',
+    3: 'White Balance Bracketing',
+    4: 'Exposure+WB Bracketing',
+    5: 'Focus Bracketing',
+}
+AF_BOX_FRAC = 0.06  # last fallback only: box side as a fraction of the image height, when the file has an AFPointSelected but no size (no rectangle in it, no AFAreas)
 _TSIZE = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 13: 4}
 _FMT = {1: 'B', 3: 'H', 4: 'I', 6: 'b', 7: 'B', 8: 'h', 9: 'i', 11: 'f', 12: 'd', 13: 'I'}
 HEAD_MAX = 1 << 20
@@ -70,6 +90,7 @@ def is_orf(path):
 
 class _Tiff:
     """random-access TIFF directory reader over an open file (little or big endian)"""
+
     def __init__(self, f, size):
         self.f, self.size = f, size
         h = self._at(0, 8)
@@ -98,12 +119,12 @@ class _Tiff:
             tag, typ, cnt = struct.unpack_from(self.bo + 'HHI', ent, 12 * i)
             size = _TSIZE.get(typ, 1) * cnt
             if size <= 4:
-                v = ent[12 * i + 8:12 * i + 8 + size]
+                v = ent[12 * i + 8 : 12 * i + 8 + size]
             else:
                 p = struct.unpack_from(self.bo + 'I', ent, 12 * i + 8)[0] + base
                 if p + size > self.size:
                     continue
-                v = self._at(p, size) if size <= HEAD_MAX else b''      # the maker note can hold the preview
+                v = self._at(p, size) if size <= HEAD_MAX else b''  # the maker note can hold the preview
             out[tag] = (typ, cnt, v)
         return out
 
@@ -137,27 +158,27 @@ def read(path):
         ifd0 = t.ifd(t.first)
         e = {}
         g = lambda d, k: t.vals(d[k]) if k in d else None
-        e['Make'] = g(ifd0, 0x010f)
+        e['Make'] = g(ifd0, 0x010F)
         e['Model'] = g(ifd0, 0x0110)
         o = _one(g(ifd0, 0x0112))
         e['Orientation'] = ORIENT.get(o, 'Horizontal (normal)')
         e['RawImageWidth'], e['RawImageHeight'] = _one(g(ifd0, 0x0100)), _one(g(ifd0, 0x0101))
         exif = t.ifd(_one(g(ifd0, 0x8769))) if 0x8769 in ifd0 else {}
-        x = _one(g(exif, 0x829a))
+        x = _one(g(exif, 0x829A))
         e['ExposureTime'] = x
-        e['FNumber'] = _one(g(exif, 0x829d))
+        e['FNumber'] = _one(g(exif, 0x829D))
         e['ISO'] = _one(g(exif, 0x8827))
         e['ExposureCompensation'] = _one(g(exif, 0x9204))
-        e['FocalLength'] = _one(g(exif, 0x920a))
-        e['LensModel'] = g(exif, 0xa434)
+        e['FocalLength'] = _one(g(exif, 0x920A))
+        e['LensModel'] = g(exif, 0xA434)
         dt = g(exif, 0x9003)
         e['DateTimeOriginal'] = dt
         sub = g(exif, 0x9291)
         e['SubSecDateTimeOriginal'] = dt if not sub else '%s.%s' % (dt, str(sub).strip())
-        if 0x927c not in exif:
+        if 0x927C not in exif:
             return e
         # maker note: 'OLYMPUS\0II\3\0' + IFD, offsets relative to the start of the maker note
-        mpos, _ = _raw_entry(t, _one(g(ifd0, 0x8769)), 0x927c)
+        mpos, _ = _raw_entry(t, _one(g(ifd0, 0x8769)), 0x927C)
         head = t._at(mpos, 12)
         if not head.startswith(b'OLYMPUS'):
             raise NotOrf('no Olympus maker note')
@@ -175,7 +196,7 @@ def read(path):
         if 0x103 in eq:
             e['FocalPlaneDiagonal'] = _one(mt.vals(eq[0x103]))
         if 0x101 in cs and 0x102 in cs:
-            e['PreviewImageStart'] = mpos + _one(mt.vals(cs[0x101]))     # relative to the maker note
+            e['PreviewImageStart'] = mpos + _one(mt.vals(cs[0x101]))  # relative to the maker note
             e['PreviewImageLength'] = _one(mt.vals(cs[0x102]))
         fm = mt.vals(cs[0x301]) if 0x301 in cs else []
         e['FocusMode'] = FOCUS_MODE.get(fm[0], 'Unknown (%s)' % fm[0]) if fm else None
@@ -200,8 +221,8 @@ def read(path):
         if 0x304 in fi:
             e['FocusStepNear'] = _one(mt.vals(fi[0x304]))
         if 0x305 in fi and len(fi[0x305][2]) >= 8:
-            v = struct.unpack(mt.bo + 'I', fi[0x305][2][:4])[0]      # numerator of the rational: millimetres
-            if v not in (0, 0xffffffff):
+            v = struct.unpack(mt.bo + 'I', fi[0x305][2][:4])[0]  # numerator of the rational: millimetres
+            if v not in (0, 0xFFFFFFFF):
                 e['FocusDistanceMM'] = float(v)
         _af_keys(e, af_used, path)
     return e
@@ -231,13 +252,13 @@ def _preview_size(path, e):
         return None
     i = 2
     while b[:2] == b'\xff\xd8' and i + 9 <= len(b):
-        if b[i] != 0xff:
+        if b[i] != 0xFF:
             return None
         m = b[i + 1]
-        if 0xc0 <= m <= 0xcf and m not in (0xc4, 0xc8, 0xcc):
-            h, w = struct.unpack('>HH', b[i + 5:i + 9])
+        if 0xC0 <= m <= 0xCF and m not in (0xC4, 0xC8, 0xCC):
+            h, w = struct.unpack('>HH', b[i + 5 : i + 9])
             return (w, h) if w and h else None
-        i += 2 + struct.unpack('>H', b[i + 2:i + 4])[0]
+        i += 2 + struct.unpack('>H', b[i + 2 : i + 4])[0]
     return None
 
 
@@ -323,6 +344,7 @@ _LOGGED = set()
 def rawpy_ok():
     try:
         import rawpy  # noqa: F401
+
         return True
     except Exception:
         return False
@@ -345,16 +367,17 @@ def source_note():
     return ''
 
 
-_TONE_BINS = 96        # log-spaced bins of linear develop value, per colour channel
-_TONE_MIN = 3          # samples a bin needs before its median counts
-_TONE_ASPECT = 0.01    # the fit needs the preview and the develop to have the same aspect within this fraction
-_TONE_DIV = 8          # the preview is decoded at 1/_TONE_DIV of its size for the fit
+_TONE_BINS = 96  # log-spaced bins of linear develop value, per colour channel
+_TONE_MIN = 3  # samples a bin needs before its median counts
+_TONE_ASPECT = 0.01  # the fit needs the preview and the develop to have the same aspect within this fraction
+_TONE_DIV = 8  # the preview is decoded at 1/_TONE_DIV of its size for the fit
 
 
 def _preview_small(path):
     """the embedded preview decoded at 1/_TONE_DIV as sRGB uint8 (h, w, 3), or None without a usable one"""
     try:
         from PIL import Image
+
         im = Image.open(io.BytesIO(preview_jpeg(path)))
         im.draft('RGB', (im.width // _TONE_DIV, im.height // _TONE_DIV))
         return np.asarray(im.convert('RGB'))
@@ -365,6 +388,7 @@ def _preview_small(path):
 def _box_down(a16, w, h):
     """uint16 (H, W, 3) -> float32 (h, w, 3), area average"""
     from PIL import Image
+
     out = np.empty((h, w, 3), 'float32')
     for c in range(3):
         out[..., c] = np.asarray(Image.fromarray(a16[..., c]).resize((w, h), Image.BOX))
@@ -402,23 +426,30 @@ def _tone_map(lin16, pv):
 def develop(path):
     """the RAW of an ORF developed to an RGB uint8 array at the crop size (module docstring: the rule)"""
     import rawpy
+
     with rawpy.imread(str(path)) as r:
         z = r.sizes
         pv = _preview_small(path)
         cw, ch = (z.crop_width, z.crop_height) if z.crop_width and z.crop_height else (z.width, z.height)
         if pv is not None and abs((pv.shape[1] / pv.shape[0]) / (cw / ch) - 1.0) > _TONE_ASPECT:
-            pv = None       # another aspect setting: the preview does not cover the develop's frame, no fit
-        kw = dict(use_camera_wb=True, no_auto_bright=True, bright=1.0,
-                  output_color=rawpy.ColorSpace.sRGB,
-                  demosaic_algorithm=rawpy.DemosaicAlgorithm.AHD, user_flip=0,
-                  half_size=False, fbdd_noise_reduction=rawpy.FBDDNoiseReductionMode.Off)
+            pv = None  # another aspect setting: the preview does not cover the develop's frame, no fit
+        kw = dict(
+            use_camera_wb=True,
+            no_auto_bright=True,
+            bright=1.0,
+            output_color=rawpy.ColorSpace.sRGB,
+            demosaic_algorithm=rawpy.DemosaicAlgorithm.AHD,
+            user_flip=0,
+            half_size=False,
+            fbdd_noise_reduction=rawpy.FBDDNoiseReductionMode.Off,
+        )
         if pv is None:
             rgb = r.postprocess(output_bps=8, gamma=(2.222, 4.5), **kw)
         else:
             rgb = r.postprocess(output_bps=16, gamma=(1, 1), **kw)
         if (z.crop_width, z.crop_height) != (rgb.shape[1], rgb.shape[0]) and z.crop_width and z.crop_height:
             x, y = z.crop_left_margin, z.crop_top_margin
-            rgb = rgb[y:y + z.crop_height, x:x + z.crop_width]
+            rgb = rgb[y : y + z.crop_height, x : x + z.crop_width]
         if pv is not None:
             rgb = _tone_map(rgb, pv)
         return rgb
@@ -440,8 +471,9 @@ def preview_jpeg(path, e=None):
 def _key(path, src):
     st = os.stat(path)
     # file name, size and time, not the folder: an ORF that moved (or a disk mounted elsewhere) keeps its JPEG
-    return hashlib.sha1(('%s|%d|%d|%s|%s' % (os.path.basename(path), st.st_size, int(st.st_mtime), src, DEV_V))
-                        .encode()).hexdigest()
+    return hashlib.sha1(
+        ('%s|%d|%d|%s|%s' % (os.path.basename(path), st.st_size, int(st.st_mtime), src, DEV_V)).encode()
+    ).hexdigest()
 
 
 def image_jpeg(path, e=None):
@@ -465,6 +497,7 @@ def image_jpeg(path, e=None):
             b = None
     if not b:
         from PIL import Image
+
         out = io.BytesIO()
         Image.fromarray(develop(path)).save(out, 'JPEG', quality=JPEG_Q, subsampling=0)
         b = out.getvalue()

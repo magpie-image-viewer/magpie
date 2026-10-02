@@ -9,7 +9,9 @@ Stages: read_cr3, exiftool, jpeg header, crop decode (grey), float32, sharp.meas
 focus_abs.measure parts (tile75, noise_sigma, hf_snr, outline_blur), preview decode + grey +
 descriptors, and frame.analyse end to end for comparison.
 """
+
 import argparse, os, sys, time
+
 os.environ.setdefault('MAGPIE_SUBJECT', '0')
 os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 import numpy as np
@@ -17,35 +19,56 @@ import pandas as pd
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 sys.path.insert(0, ROOT)
-from PIL import Image                                  # noqa: E402
-from core import af_bird                               # noqa: E402
+from PIL import Image  # noqa: E402
+from core import af_bird  # noqa: E402
 from field import focus_abs, frame, meta, sharp, tjdec, native  # noqa: E402
 
 
 def stages(path, et):
     T = {}
     t = time.perf_counter
-    t0 = t(); head, jpg = af_bird.read_cr3(path); T['read_cr3'] = t() - t0
-    t0 = t(); e = et.meta(os.path.basename(path), head); T['exiftool'] = t() - t0
-    t0 = t(); W, H, _ = tjdec.header(jpg); boxes = meta.af_boxes(e, W, H); T['header+boxes'] = t() - t0
+    t0 = t()
+    head, jpg = af_bird.read_cr3(path)
+    T['read_cr3'] = t() - t0
+    t0 = t()
+    e = et.meta(os.path.basename(path), head)
+    T['exiftool'] = t() - t0
+    t0 = t()
+    W, H, _ = tjdec.header(jpg)
+    boxes = meta.af_boxes(e, W, H)
+    T['header+boxes'] = t() - t0
     if len(boxes) != 1:
         return T, None
     b0 = boxes[0]
     mbox = (max(0, b0[0]), max(0, b0[1]), min(W, b0[2]), min(H, b0[3]))
     R, b = sharp.region(mbox, W, H)
-    t0 = t(); crop = tjdec.decode_gray(jpg, R); T['decode_crop'] = t() - t0
+    t0 = t()
+    crop = tjdec.decode_gray(jpg, R)
+    T['decode_crop'] = t() - t0
     bx = (b[0] - R[0], b[1] - R[1], b[2] - R[0], b[3] - R[1])
-    t0 = t(); m = sharp.measures(crop, bx); T['sharp.measures'] = t() - t0
-    t0 = t(); y = np.asarray(crop, np.float32); T['to_f32'] = t() - t0
+    t0 = t()
+    m = sharp.measures(crop, bx)
+    T['sharp.measures'] = t() - t0
+    t0 = t()
+    y = np.asarray(crop, np.float32)
+    T['to_f32'] = t() - t0
     x0, y0, x1, y1 = (int(round(v)) for v in bx)
     x0, y0, x1, y1 = max(2, x0), max(2, y0), min(y.shape[1] - 2, x1), min(y.shape[0] - 2, y1)
     feats = {}
     if x1 - x0 >= 32 and y1 - y0 >= 32:
         box = (x0, y0, x1, y1)
-        t0 = t(); feats['fa_tile75'], feats['fa_tiles'] = focus_abs.tile75(y, box); T['fa.tile75'] = t() - t0
-        t0 = t(); sn = feats['fa_sn'] = focus_abs.noise_sigma(y); T['fa.noise_sigma'] = t() - t0
-        t0 = t(); feats['fa_hf'] = focus_abs.hf_snr(y[y0:y1, x0:x1], sn); T['fa.hf_snr'] = t() - t0
-        t0 = t(); feats['fa_ob'], feats['fa_obn'] = focus_abs.outline_blur(y, box, sn); T['fa.outline_blur'] = t() - t0
+        t0 = t()
+        feats['fa_tile75'], feats['fa_tiles'] = focus_abs.tile75(y, box)
+        T['fa.tile75'] = t() - t0
+        t0 = t()
+        sn = feats['fa_sn'] = focus_abs.noise_sigma(y)
+        T['fa.noise_sigma'] = t() - t0
+        t0 = t()
+        feats['fa_hf'] = focus_abs.hf_snr(y[y0:y1, x0:x1], sn)
+        T['fa.hf_snr'] = t() - t0
+        t0 = t()
+        feats['fa_ob'], feats['fa_obn'] = focus_abs.outline_blur(y, box, sn)
+        T['fa.outline_blur'] = t() - t0
     t0 = t()
     prv = frame._prvw(head)
     pg = tjdec.decode(prv, gray=False) if prv is not None else tjdec.decode(jpg, scale=4, gray=False)
@@ -71,12 +94,15 @@ def main():
     ap.add_argument('--out', default='')
     ap.add_argument('--mallopt', action='store_true', help='keep freed memory in the heap (fastframe.tune_malloc)')
     a = ap.parse_args()
-    import warnings; warnings.filterwarnings('ignore')
+    import warnings
+
+    warnings.filterwarnings('ignore')
     d = pd.read_csv(a.manifest)
     if a.n:
         d = d.iloc[np.linspace(0, len(d) - 1, a.n).astype(int)]
     if a.mallopt:
         from field import fastframe
+
         print('tune_malloc:', fastframe.tune_malloc(), file=sys.stderr)
     native.check()
     print('native:', native.available, native.reason, file=sys.stderr)
@@ -89,9 +115,13 @@ def main():
             T, f = stages(p, et)
             best = T if best is None else {s: min(best[s], T.get(s, np.inf)) for s in best}
             feats = f
-        t0 = time.perf_counter(); frame.analyse(p, None); tot = time.perf_counter() - t0
+        t0 = time.perf_counter()
+        frame.analyse(p, None)
+        tot = time.perf_counter() - t0
         for k in range(a.rep - 1):
-            t0 = time.perf_counter(); frame.analyse(p, None); tot = min(tot, time.perf_counter() - t0)
+            t0 = time.perf_counter()
+            frame.analyse(p, None)
+            tot = min(tot, time.perf_counter() - t0)
         best['analyse_total'] = tot
         rows.append(dict(path=p, **{k: v * 1000 for k, v in best.items()}, **(feats or {})))
     df = pd.DataFrame(rows)

@@ -3,6 +3,7 @@
 1. subject.box_ellipse: the ellipse inscribed in the box, clipped to the image.
 2. af_viewer.track_subject with no detector mask (segment_box patched to None): the Subject Score comes from the
    ellipse (src 'ellipse'), and a detector mask, when the network gives one, wins (src 'mask')."""
+
 import io
 import os
 import sys
@@ -29,7 +30,7 @@ def main():
     m = e['mask']
     assert e['box'] == (100, 200, 500, 600) and e['conf'] == 1.0 and e['cls'] is None
     assert m.dtype == bool and m[m.shape[0] // 2, m.shape[1] // 2] and not m[0, 0] and not m[-1, -1]
-    assert 0.74 < m.mean() < 0.83, m.mean()                       # pi / 4 of the box
+    assert 0.74 < m.mean() < 0.83, m.mean()  # pi / 4 of the box
     c = subject.box_ellipse((-50, -50, 300, 3000), 1600, 1200)
     assert c['box'] == (0, 0, 300, 1200)
     assert subject.box_ellipse((10, 10, 14, 14), 1600, 1200) is None

@@ -25,6 +25,7 @@ analysis-scripts/):
     import _paths as PATHS
     frames = f"{PATHS.RAWS}/park1/100EOSR5"
 """
+
 import os
 import tempfile
 
@@ -43,8 +44,7 @@ def _clean(value):
 def _required(var, what):
     value = os.environ.get(var)
     if not value:
-        raise PathError(
-            f"environment variable {var} is not set; set it to {what}")
+        raise PathError(f"environment variable {var} is not set; set it to {what}")
     return _clean(value)
 
 
@@ -63,22 +63,19 @@ def _sharplib():
     if not os.path.isdir(default):
         raise PathError(
             "environment variable MAGPIE_SHARPLIB is not set and the default "
-            f"{default} does not exist; set MAGPIE_SHARPLIB to the sharplib checkout")
+            f"{default} does not exist; set MAGPIE_SHARPLIB to the sharplib checkout"
+        )
     return default
 
 
 _ROOTS = {
     "REPO": _repo,
     "SHARPLIB": _sharplib,
-    "RAWS": lambda: _required(
-        "MAGPIE_RAWS", "the CR3 root (the directory holding park1/, park1-work/, ...)"),
-    "DATA": lambda: _required(
-        "MAGPIE_DATA", "the bulk work-data directory (batches, caches, models)"),
-    "BATCHES": lambda: _required(
-        "MAGPIE_BATCHES", "the directory holding the newer CR3 batches"),
+    "RAWS": lambda: _required("MAGPIE_RAWS", "the CR3 root (the directory holding park1/, park1-work/, ...)"),
+    "DATA": lambda: _required("MAGPIE_DATA", "the bulk work-data directory (batches, caches, models)"),
+    "BATCHES": lambda: _required("MAGPIE_BATCHES", "the directory holding the newer CR3 batches"),
     "SCRATCH": lambda: _clean(os.environ.get("MAGPIE_SCRATCH") or tempfile.gettempdir()),
-    "TRANSCRIPTS": lambda: _required(
-        "MAGPIE_TRANSCRIPTS", "the directory of agent session transcripts (JSONL)"),
+    "TRANSCRIPTS": lambda: _required("MAGPIE_TRANSCRIPTS", "the directory of agent session transcripts (JSONL)"),
 }
 
 

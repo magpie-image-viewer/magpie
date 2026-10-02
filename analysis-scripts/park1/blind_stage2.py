@@ -7,20 +7,34 @@ Output (blind, same rules as blind.py): park_blind/stage2/<ID>_s2_<k>.jpg, 9 cro
 labelled 'fr NN'; park_blind/stage2/manifest_stage2.csv (id, sheet, frames).
 The key (park/blind_key_frames.csv) is read here and never written into park_blind.
 Usage: python3 blind_stage2.py [--ratings park_blind/ratings_frames.csv] [--out park_blind/stage2]"""
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, os, sys
 import numpy as np, pandas as pd
 from PIL import Image, ImageDraw
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import blind as BL                  # centres(), clampbox(), constants, FONT
-from load import load, P
-sys.path.insert(0, PATHS.REPO)
-from core import af_bird                      # noqa: E402
-from field import tjdec             # noqa: E402
 
-ZONES = {'TL': (0, 0), 'T': (1, 0), 'TR': (2, 0), 'L': (0, 1), 'C': (1, 1), 'R': (2, 1), 'BL': (0, 2), 'B': (1, 2), 'BR': (2, 2)}
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blind as BL  # centres(), clampbox(), constants, FONT
+from load import load, P
+
+sys.path.insert(0, PATHS.REPO)
+from core import af_bird  # noqa: E402
+from field import tjdec  # noqa: E402
+
+ZONES = {
+    'TL': (0, 0),
+    'T': (1, 0),
+    'TR': (2, 0),
+    'L': (0, 1),
+    'C': (1, 1),
+    'R': (2, 1),
+    'BL': (0, 2),
+    'B': (1, 2),
+    'BR': (2, 2),
+}
 S2 = 512
 
 
@@ -59,11 +73,16 @@ def main():
             BL.draw_box(ImageDraw.Draw(im), b, kind, R, 1.0)
             crops.append((k, q.head_zone, im))
         for s in range(0, len(crops), 9):
-            part = crops[s:s + 9]
+            part = crops[s : s + 9]
             rows = (len(part) + 2) // 3
             sheet = Image.new('RGB', (3 * (S2 + 8), 14 + rows * (S2 + BL.LAB + 4)), (40, 40, 40))
             d = ImageDraw.Draw(sheet)
-            d.text((4, 1), f'burst {aid}   stage 2: 1:1 pixels (512 x 512) at the head position you marked', fill=(255, 255, 255), font=BL.FONT)
+            d.text(
+                (4, 1),
+                f'burst {aid}   stage 2: 1:1 pixels (512 x 512) at the head position you marked',
+                fill=(255, 255, 255),
+                font=BL.FONT,
+            )
             for i, (k, z, im) in enumerate(part):
                 x, y = (i % 3) * (S2 + 8) + 4, 14 + (i // 3) * (S2 + BL.LAB + 4)
                 sheet.paste(im, (x, y))

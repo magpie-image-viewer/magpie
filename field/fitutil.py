@@ -5,6 +5,7 @@ np.polyfit divides each column of its design matrix by the column norm. When eve
 whose frames carry one timestamp), the zero column gives NaN, LAPACK reports an illegal value through xerbla and
 the whole process exits, so no try/except can catch it. slope() checks the input first.
 """
+
 import math
 
 import numpy as np

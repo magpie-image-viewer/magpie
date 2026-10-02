@@ -15,15 +15,16 @@ Masks travel between the analysis and the viewer as short strings (pack_mask / u
 full-res bounding box and a grid of at most MASK_CELLS cells on its long side, so the library view can
 redo the Subject-mode run on exactly the mask the features came from.
 """
+
 import base64, ctypes, math, os, warnings, zlib
 
 import numpy as np
 
-LONG_MIN = 512          # the search region is decoded at the largest DCT scale keeping >= this long side
-MASK_CELLS = 256        # packed masks: at most this many cells on the long side ...
-MASK_CELL_MIN = 2       # ... each at least this many full-res px
-SM_MARGIN = 40          # grey crop for the mask features: the mask's box + this (band 8 + margin 32), clipped to the image
-SM_V = 'm6'             # bump when the Subject-mode features (packing, crop, library zone / coverage / rejection) change; m4: no 2048 px cap on the crop (the whole subject is measured); m5: Subject Fusion, the Fusion Score on the zone is the Subject-mode headline; m6: Anchor Zone, the zone of a frame with an anchor box is the sharpest one that overlaps it
+LONG_MIN = 512  # the search region is decoded at the largest DCT scale keeping >= this long side
+MASK_CELLS = 256  # packed masks: at most this many cells on the long side ...
+MASK_CELL_MIN = 2  # ... each at least this many full-res px
+SM_MARGIN = 40  # grey crop for the mask features: the mask's box + this (band 8 + margin 32), clipped to the image
+SM_V = 'm6'  # bump when the Subject-mode features (packing, crop, library zone / coverage / rejection) change; m4: no 2048 px cap on the crop (the whole subject is measured); m5: Subject Fusion, the Fusion Score on the zone is the Subject-mode headline; m6: Anchor Zone, the zone of a frame with an anchor box is the sharpest one that overlaps it
 # occluder tile rejection (SHARP_MASK_REJECT) in the Subject mode: experimental and off by default; the viewer
 # sets it from its config (occluder_reject). Off: *_all / *_best are the features of every qualifying tile
 # (they equal *_raw), sm_tiles_rej 0 and sm_rej ''. The Subject-mode version (sm_version) carries it, so rows
@@ -32,9 +33,24 @@ REJECT = False
 # Defocus Cue (proposed; field/defocus.py) in the Crawl Tracker: off by default, MAGPIE_DEFOCUS_CUE=1 turns it on,
 #
 DEFOCUS_CUE = os.environ.get('MAGPIE_DEFOCUS_CUE', '0').strip().lower() in ('1', 'on', 'true', 'yes')
-SM_KEYS = ('sm_es_c50_best', 'sm_es_n50_best', 'sm_ob_q25_best', 'sm_es_c50_all', 'sm_es_n50_all',
-           'sm_ob_q25_all', 'sm_tiles_q', 'sm_tiles_total', 'sm_zone', 'sm_ms',
-           'sm_es_c50_raw', 'sm_es_n50_raw', 'sm_ob_q25_raw', 'sm_tiles_meas', 'sm_tiles_rej', 'sm_rej')
+SM_KEYS = (
+    'sm_es_c50_best',
+    'sm_es_n50_best',
+    'sm_ob_q25_best',
+    'sm_es_c50_all',
+    'sm_es_n50_all',
+    'sm_ob_q25_all',
+    'sm_tiles_q',
+    'sm_tiles_total',
+    'sm_zone',
+    'sm_ms',
+    'sm_es_c50_raw',
+    'sm_es_n50_raw',
+    'sm_ob_q25_raw',
+    'sm_tiles_meas',
+    'sm_tiles_rej',
+    'sm_rej',
+)
 # the *_all / *_best features are measured after occluder rejection (sharp_measure_mask_ex_u8 with
 # SHARP_MASK_REJECT: tiles crossed by a sharp foreground object are dropped); *_raw: all tiles before it;
 # sm_tiles_meas / sm_tiles_rej: qualifying tiles over all grids, and how many of them were rejected;
@@ -44,33 +60,61 @@ _i, _f = ctypes.c_int, ctypes.c_float
 
 class Subject(ctypes.Structure):
     """sharp_subject (include/sharp.h)"""
+
     _fields_ = [('box', _i * 4), ('conf', _f), ('area', _i), ('ms', _f)]
 
 
 class SubjectFeatures(ctypes.Structure):
     """sharp_subject_features (include/sharp.h)"""
-    _fields_ = [('es_c50_best', _f), ('es_n50_best', _f), ('ob_q25_best', _f),
-                ('es_c50_all', _f), ('es_n50_all', _f), ('ob_q25_all', _f),
-                ('tiles_q', _i), ('tiles_total', _i), ('zone', _i * 4), ('ms', _f)]
+
+    _fields_ = [
+        ('es_c50_best', _f),
+        ('es_n50_best', _f),
+        ('ob_q25_best', _f),
+        ('es_c50_all', _f),
+        ('es_n50_all', _f),
+        ('ob_q25_all', _f),
+        ('tiles_q', _i),
+        ('tiles_total', _i),
+        ('zone', _i * 4),
+        ('ms', _f),
+    ]
 
 
 class SubjectFeaturesEx(ctypes.Structure):
     """sharp_subject_features_ex (include/sharp.h)"""
-    _fields_ = [('es_c50_all_raw', _f), ('es_n50_all_raw', _f), ('ob_q25_all_raw', _f), ('tiles_q_raw', _i),
-                ('tiles_measured', _i), ('tiles_rejected', _i), ('n_tiles', _i), ('reject_ms', _f),
-                ('reserved', _i * 8)]
+
+    _fields_ = [
+        ('es_c50_all_raw', _f),
+        ('es_n50_all_raw', _f),
+        ('ob_q25_all_raw', _f),
+        ('tiles_q_raw', _i),
+        ('tiles_measured', _i),
+        ('tiles_rejected', _i),
+        ('n_tiles', _i),
+        ('reject_ms', _f),
+        ('reserved', _i * 8),
+    ]
 
 
 class MaskTile(ctypes.Structure):
     """sharp_mask_tile (include/sharp.h)"""
-    _fields_ = [('grid', _i), ('box', _i * 4), ('es_c', _f), ('es_n', _f), ('cover', _f), ('occ_frac', _f),
-                ('rejected', _i)]
+
+    _fields_ = [
+        ('grid', _i),
+        ('box', _i * 4),
+        ('es_c', _f),
+        ('es_n', _f),
+        ('cover', _f),
+        ('occ_frac', _f),
+        ('rejected', _i),
+    ]
 
 
-MASK_REJECT, MASK_KEEP_ALL = 1, 2       # sharp_measure_mask_ex_u8 flags
-SM_ZONE = 3             # the zone is a SM_ZONE x SM_ZONE block of tiles (the library's mask_zone); anchor_zone mirrors it
-TILE_STEP = 160         # the tile lattice step of one grid, px (the library's mask tile)
-TILES_CAP = 4096        # minimum size of the tile array; mask_features sizes it to the crop (16 grids of 160 px tiles)
+MASK_REJECT, MASK_KEEP_ALL = 1, 2  # sharp_measure_mask_ex_u8 flags
+SM_ZONE = 3  # the zone is a SM_ZONE x SM_ZONE block of tiles (the library's mask_zone); anchor_zone mirrors it
+TILE_STEP = 160  # the tile lattice step of one grid, px (the library's mask tile)
+TILES_CAP = 4096  # minimum size of the tile array; mask_features sizes it to the crop (16 grids of 160 px tiles)
 
 
 def _tiles_cap(w, h):
@@ -79,7 +123,7 @@ def _tiles_cap(w, h):
 
 
 _lib = None
-_state = None           # None: not probed; '' ok; else the reason the calls are missing
+_state = None  # None: not probed; '' ok; else the reason the calls are missing
 
 
 def _load():
@@ -88,14 +132,21 @@ def _load():
     if _state is not None:
         return _lib
     from field import cppbox
+
     lib = cppbox.load()
     if lib is None:
         _state = cppbox.error or 'libsharp not found'
         return None
-    if not all(hasattr(lib, n) for n in ('sharp_subject_rgb', 'sharp_measure_mask_u8', 'sharp_measure_mask_debug_u8',
-                                         'sharp_measure_mask_ex_u8')):
-        _state = (f'{cppbox.path} has no Subject-mode calls (sharp_measure_mask_ex_u8); '
-                  'rebuild sharplib')
+    if not all(
+        hasattr(lib, n)
+        for n in (
+            'sharp_subject_rgb',
+            'sharp_measure_mask_u8',
+            'sharp_measure_mask_debug_u8',
+            'sharp_measure_mask_ex_u8',
+        )
+    ):
+        _state = f'{cppbox.path} has no Subject-mode calls (sharp_measure_mask_ex_u8); rebuild sharplib'
         return None
     P, vp, st = ctypes.POINTER, ctypes.c_void_p, ctypes.c_ssize_t
     lib.sharp_subject_rgb.restype = _i
@@ -105,8 +156,21 @@ def _load():
     lib.sharp_measure_mask_debug_u8.restype = _i
     lib.sharp_measure_mask_debug_u8.argtypes = [vp, _i, _i, st, vp, _f, P(SubjectFeatures), P(cppbox.Debug)]
     lib.sharp_measure_mask_ex_u8.restype = _i
-    lib.sharp_measure_mask_ex_u8.argtypes = [vp, _i, _i, st, vp, vp, _f, _i, P(SubjectFeatures), P(SubjectFeaturesEx),
-                                             vp, _i, vp]
+    lib.sharp_measure_mask_ex_u8.argtypes = [
+        vp,
+        _i,
+        _i,
+        st,
+        vp,
+        vp,
+        _f,
+        _i,
+        P(SubjectFeatures),
+        P(SubjectFeaturesEx),
+        vp,
+        _i,
+        vp,
+    ]
     _lib, _state = lib, ''
     return lib
 
@@ -124,12 +188,14 @@ def library_status():
 
 # ---- geometry ---------------------------------------------------------------------------------------------
 
+
 def region_grid(box, prev, W, H, frozen=False):
     """(R, sc, Rs): the detector's search region (field/subject.search_region, full-res px), the DCT scale
     sc (8, 4, 2 or 1) that keeps its long side >= LONG_MIN, and the region on that scale's grid (Rs, for
     tjdec.decode(jpg, Rs, scale=sc, gray=False)). R is returned snapped to the grid: R = Rs * sc, clipped to
     the image, so region px (x, y) is full-res (R[0] + x * sc, R[1] + y * sc)."""
     from field import subject
+
     R = subject.search_region(box, prev, W, H, frozen)
     long_ = max(R[2] - R[0], R[3] - R[1])
     sc = 1
@@ -144,8 +210,12 @@ def region_grid(box, prev, W, H, frozen=False):
 
 
 def _to_region(b, R, sc):
-    return (int(round((b[0] - R[0]) / sc)), int(round((b[1] - R[1]) / sc)),
-            int(round((b[2] - R[0]) / sc)), int(round((b[3] - R[1]) / sc)))
+    return (
+        int(round((b[0] - R[0]) / sc)),
+        int(round((b[1] - R[1]) / sc)),
+        int(round((b[2] - R[0]) / sc)),
+        int(round((b[3] - R[1]) / sc)),
+    )
 
 
 def _sub_from_region(mask, conf, R, sc):
@@ -159,6 +229,7 @@ def _sub_from_region(mask, conf, R, sc):
 
 
 # ---- the CPU subject finder --------------------------------------------------------------------------------------
+
 
 def _finder(rgb, rbox):
     """(rc, sharp_subject, region-grid bool mask): the library's plain finder seeded from the box rbox"""
@@ -180,6 +251,7 @@ def cue_live():
     if not DEFOCUS_CUE:
         return False
     from field import defocus
+
     return defocus.available()
 
 
@@ -198,10 +270,12 @@ def finder(rgb, R, sc, box):
 
 # ---- packed masks -----------------------------------------------------------------------------------------
 
+
 def full_mask(sub):
     """(x0, y0, x1, y1, bool array (y1-y0, x1-x0)) the subject's mask at full res over its box (the mask of a
     find_subject-style dict resized as focus_abs.subject_mask does), or None"""
     from field import focus_abs
+
     x0, y0, x1, y1 = (int(v) for v in sub['box'])
     if x1 - x0 < 2 or y1 - y0 < 2:
         return None
@@ -241,7 +315,7 @@ def unpack_mask(s):
         return None
     p = s.split(',', 6)
     x0, y0, x1, y1, gw, gh = (int(v) for v in p[:6])
-    g = np.unpackbits(np.frombuffer(zlib.decompress(base64.b64decode(p[6])), np.uint8))[:gw * gh]
+    g = np.unpackbits(np.frombuffer(zlib.decompress(base64.b64decode(p[6])), np.uint8))[: gw * gh]
     g = g.reshape(gh, gw).astype(bool)
     w, h = x1 - x0, y1 - y0
     ix, iy = (np.arange(w) * gw) // w, (np.arange(h) * gh) // h
@@ -255,19 +329,20 @@ def mask_outline(s):
         return []
     p = s.split(',', 6)
     x0, y0, x1, y1, gw, gh = (int(v) for v in p[:6])
-    g = np.unpackbits(np.frombuffer(zlib.decompress(base64.b64decode(p[6])), np.uint8))[:gw * gh]
+    g = np.unpackbits(np.frombuffer(zlib.decompress(base64.b64decode(p[6])), np.uint8))[: gw * gh]
     g = np.pad(g.reshape(gh, gw).astype(bool), 1)
-    xs = np.append(x0 + _cells(x1 - x0, gw), x1)          # pixel edge of each cell column (gw + 1 values)
+    xs = np.append(x0 + _cells(x1 - x0, gw), x1)  # pixel edge of each cell column (gw + 1 values)
     ys = np.append(y0 + _cells(y1 - y0, gh), y1)
     out = []
 
     def runs(v):
         d = np.diff(np.r_[0, v.astype(np.int8), 0])
         return zip(np.nonzero(d == 1)[0], np.nonzero(d == -1)[0])
-    for j in range(gh + 1):                                 # horizontal edges above cell row j
+
+    for j in range(gh + 1):  # horizontal edges above cell row j
         for a, b in runs(g[j, 1:-1] != g[j + 1, 1:-1]):
             out.append([int(xs[a]), int(ys[j]), int(xs[b]), int(ys[j])])
-    for i in range(gw + 1):                                 # vertical edges left of cell column i
+    for i in range(gw + 1):  # vertical edges left of cell column i
         for a, b in runs(g[1:-1, i] != g[1:-1, i + 1]):
             out.append([int(xs[i]), int(ys[a]), int(xs[i]), int(ys[b])])
     return out
@@ -299,7 +374,7 @@ def rejected_cells(tiles):
     rj = np.array([r for _, _, r in tiles], bool)
     cx = (np.array(xs[:-1]) + np.array(xs[1:])) / 2
     cy = (np.array(ys[:-1]) + np.array(ys[1:])) / 2
-    inx = (B[:, 0, None] <= cx[None]) & (cx[None] < B[:, 2, None])        # tiles x cells along x
+    inx = (B[:, 0, None] <= cx[None]) & (cx[None] < B[:, 2, None])  # tiles x cells along x
     iny = (B[:, 1, None] <= cy[None]) & (cy[None] < B[:, 3, None])
     n = np.einsum('ty,tx->yx', iny.astype(np.int32), inx.astype(np.int32))
     k = np.einsum('ty,tx->yx', (iny & rj[:, None]).astype(np.int32), inx.astype(np.int32))
@@ -326,7 +401,7 @@ def _crop_mask(mask_full, R0, shape):
         ax, ay = x0 - R0[0], y0 - R0[1]
         xa, xb, ya, yb = max(0, ax), min(w, ax + M.shape[1]), max(0, ay), min(h, ay + M.shape[0])
         if xa < xb and ya < yb:
-            m[ya:yb, xa:xb] = M[ya - ay:yb - ay, xa - ax:xb - ax]
+            m[ya:yb, xa:xb] = M[ya - ay : yb - ay, xa - ax : xb - ax]
     return m
 
 
@@ -346,7 +421,7 @@ def anchor_zone(tiles, anchor, R0=(0, 0), z=SM_ZONE):
     by = {}
     for g, b, es, rj in tiles:
         by.setdefault(g, []).append((b, es, rj))
-    best = {True: (-math.inf, None), False: (-math.inf, None)}    # anchored candidates, all candidates
+    best = {True: (-math.inf, None), False: (-math.inf, None)}  # anchored candidates, all candidates
     for g in sorted(by):
         t = by[g]
         B = np.array([v[0] for v in t], np.int64)
@@ -361,21 +436,33 @@ def anchor_zone(tiles, anchor, R0=(0, 0), z=SM_ZONE):
         es[iy[ok], ix[ok]] = np.array([v[1] for v in t], np.float32)[ok]
         big = np.iinfo(np.int64).max
         rect = np.zeros((4, ny, nx), np.int64)
-        rect[:2], rect[2:] = big, -big                  # tiles that are absent or rejected do not extend the block
+        rect[:2], rect[2:] = big, -big  # tiles that are absent or rejected do not extend the block
         for c in range(4):
             rect[c][iy[keep], ix[keep]] = B[keep, c]
         sw = np.lib.stride_tricks.sliding_window_view
         W = sw(es, (zy, zx)).reshape(ny - zy + 1, nx - zx + 1, -1)
         cnt = np.isfinite(W).sum(-1)
-        with warnings.catch_warnings(), np.errstate(all='ignore'):      # blocks without a finite tile warn
+        with warnings.catch_warnings(), np.errstate(all='ignore'):  # blocks without a finite tile warn
             warnings.simplefilter('ignore', RuntimeWarning)
             med = np.where(cnt >= need, np.nanmedian(W, axis=-1), -np.inf)
-        r = np.stack([sw(rect[c], (zy, zx)).reshape(ny - zy + 1, nx - zx + 1, -1).min(-1) if c < 2 else
-                      sw(rect[c], (zy, zx)).reshape(ny - zy + 1, nx - zx + 1, -1).max(-1) for c in range(4)])
-        for key, sel in ((False, np.ones_like(med, bool)),
-                         (True, None if anchor is None else
-                          (np.minimum(r[2] + R0[0], anchor[2]) > np.maximum(r[0] + R0[0], anchor[0])) &
-                          (np.minimum(r[3] + R0[1], anchor[3]) > np.maximum(r[1] + R0[1], anchor[1])))):
+        r = np.stack(
+            [
+                sw(rect[c], (zy, zx)).reshape(ny - zy + 1, nx - zx + 1, -1).min(-1)
+                if c < 2
+                else sw(rect[c], (zy, zx)).reshape(ny - zy + 1, nx - zx + 1, -1).max(-1)
+                for c in range(4)
+            ]
+        )
+        for key, sel in (
+            (False, np.ones_like(med, bool)),
+            (
+                True,
+                None
+                if anchor is None
+                else (np.minimum(r[2] + R0[0], anchor[2]) > np.maximum(r[0] + R0[0], anchor[0]))
+                & (np.minimum(r[3] + R0[1], anchor[3]) > np.maximum(r[1] + R0[1], anchor[1])),
+            ),
+        ):
             if sel is None:
                 continue
             m = np.where(sel, med, -np.inf)
@@ -387,7 +474,12 @@ def anchor_zone(tiles, anchor, R0=(0, 0), z=SM_ZONE):
     for key in (True, False):
         if best[key][1] is not None:
             zr = best[key][1]
-            return '%d,%d,%d,%d' % (zr[0] + R0[0], zr[1] + R0[1], zr[2] + R0[0], zr[3] + R0[1]), key and anchor is not None
+            return '%d,%d,%d,%d' % (
+                zr[0] + R0[0],
+                zr[1] + R0[1],
+                zr[2] + R0[0],
+                zr[3] + R0[1],
+            ), key and anchor is not None
     return '', False
 
 
@@ -426,24 +518,60 @@ def mask_features(gray, R0, mask_full, iso, debug=False, reject=None, keep_all=F
     xp = None
     if debug:
         from field import cppbox
+
         d = cppbox.Debug()
-        rc = lib.sharp_measure_mask_ex_u8(g.ctypes.data, w, h, g.strides[0], m.ctypes.data, xp, iso, flags,
-                                          ctypes.byref(f), ctypes.byref(fx), ctypes.cast(tiles, ctypes.c_void_p),
-                                          cap, ctypes.byref(d))
+        rc = lib.sharp_measure_mask_ex_u8(
+            g.ctypes.data,
+            w,
+            h,
+            g.strides[0],
+            m.ctypes.data,
+            xp,
+            iso,
+            flags,
+            ctypes.byref(f),
+            ctypes.byref(fx),
+            ctypes.cast(tiles, ctypes.c_void_p),
+            cap,
+            ctypes.byref(d),
+        )
         try:
             if rc == 0:
                 dbg = cppbox.debug_dict(d)
-                dbg['mask_tiles'] = [dict(grid=int(t.grid), box=[int(t.box[0]) + R0[0], int(t.box[1]) + R0[1],
-                                                                 int(t.box[2]) + R0[0], int(t.box[3]) + R0[1]],
-                                          es_c=float(t.es_c), es_n=float(t.es_n), occ_frac=float(t.occ_frac),
-                                          rejected=bool(t.rejected))
-                                     for t in tiles[:min(int(fx.n_tiles), cap)]]
+                dbg['mask_tiles'] = [
+                    dict(
+                        grid=int(t.grid),
+                        box=[
+                            int(t.box[0]) + R0[0],
+                            int(t.box[1]) + R0[1],
+                            int(t.box[2]) + R0[0],
+                            int(t.box[3]) + R0[1],
+                        ],
+                        es_c=float(t.es_c),
+                        es_n=float(t.es_n),
+                        occ_frac=float(t.occ_frac),
+                        rejected=bool(t.rejected),
+                    )
+                    for t in tiles[: min(int(fx.n_tiles), cap)]
+                ]
         finally:
             lib.sharp_debug_free(ctypes.byref(d))
     else:
-        rc = lib.sharp_measure_mask_ex_u8(g.ctypes.data, w, h, g.strides[0], m.ctypes.data, xp, iso, flags,
-                                          ctypes.byref(f), ctypes.byref(fx), ctypes.cast(tiles, ctypes.c_void_p),
-                                          cap, None)
+        rc = lib.sharp_measure_mask_ex_u8(
+            g.ctypes.data,
+            w,
+            h,
+            g.strides[0],
+            m.ctypes.data,
+            xp,
+            iso,
+            flags,
+            ctypes.byref(f),
+            ctypes.byref(fx),
+            ctypes.cast(tiles, ctypes.c_void_p),
+            cap,
+            None,
+        )
     out['sm_ms'] = float(f.ms)
     if rc == 0:
         for k in ('es_c50_best', 'es_n50_best', 'ob_q25_best', 'es_c50_all', 'es_n50_all', 'ob_q25_all'):
@@ -453,15 +581,24 @@ def mask_features(gray, R0, mask_full, iso, debug=False, reject=None, keep_all=F
         out['sm_tiles_q'], out['sm_tiles_total'] = int(f.tiles_q), int(f.tiles_total)
         out['sm_tiles_meas'], out['sm_tiles_rej'] = int(fx.tiles_measured), int(fx.tiles_rejected)
         if fx.tiles_rejected:
-            tl = tiles[:min(int(fx.n_tiles), cap)]
-            cells = rejected_cells([((t.box[0] + R0[0], t.box[1] + R0[1], t.box[2] + R0[0], t.box[3] + R0[1]),
-                                     math.isfinite(t.es_c), bool(t.rejected)) for t in tl])
+            tl = tiles[: min(int(fx.n_tiles), cap)]
+            cells = rejected_cells(
+                [
+                    (
+                        (t.box[0] + R0[0], t.box[1] + R0[1], t.box[2] + R0[0], t.box[3] + R0[1]),
+                        math.isfinite(t.es_c),
+                        bool(t.rejected),
+                    )
+                    for t in tl
+                ]
+            )
             out['sm_rej'] = ';'.join('%d,%d,%d,%d' % tuple(c) for c in cells)
         z = tuple(f.zone)
         if z[0] >= 0:
             out['sm_zone'] = '%d,%d,%d,%d' % (z[0] + R0[0], z[1] + R0[1], z[2] + R0[0], z[3] + R0[1])
         if anchor is not None and z[0] >= 0 and not keep_all:
-            tl = tiles[:min(int(fx.n_tiles), cap)]
+            tl = tiles[: min(int(fx.n_tiles), cap)]
             out['sm_zone'], out['sm_zone_anchored'] = anchor_zone(
-                [(int(t.grid), tuple(int(v) for v in t.box), float(t.es_c), bool(t.rejected)) for t in tl], anchor, R0)
+                [(int(t.grid), tuple(int(v) for v in t.box), float(t.es_c), bool(t.rejected)) for t in tl], anchor, R0
+            )
     return (out, dbg) if debug else out

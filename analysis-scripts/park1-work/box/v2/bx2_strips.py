@@ -3,15 +3,19 @@
 usage: python3 bx2_strips.py [-j 8] > strips/strips.txt   -> v2/strips/strip_{A..F}_B<B>.jpg
 Raws only read (af_bird.read_cr3 -> embedded full-size JPEG).
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import sys, io, json, argparse
 from multiprocessing import Pool
 import numpy as np, pandas as pd
 from PIL import Image, ImageDraw, ImageFont
+
 sys.path.insert(0, PATHS.REPO)
 from core import af_bird
+
 BOX = f'{PATHS.RAWS}/park1-work/box/'
 OUTD = BOX + 'v2/strips/'
 RAW = f'{PATHS.RAWS}/park1/'
@@ -32,7 +36,8 @@ def parse(s):
 def crop(im, cx, cy, size, out):
     W, H = im.size
     size = min(size, H)
-    x0 = int(min(max(0, cx - size / 2), W - size)); y0 = int(min(max(0, cy - size / 2), H - size))
+    x0 = int(min(max(0, cx - size / 2), W - size))
+    y0 = int(min(max(0, cy - size / 2), H - size))
     return im.crop((x0, y0, x0 + int(size), y0 + int(size))).resize((out, out), Image.LANCZOS), x0, y0, out / size
 
 
@@ -41,10 +46,25 @@ def rect(d, b, x0, y0, s, col, w=2, dash=False):
         return
     r = [(b[0] - x0) * s, (b[1] - y0) * s, (b[2] - x0) * s, (b[3] - y0) * s]
     if not dash:
-        d.rectangle(r, outline=col, width=w); return
-    for (xa, ya, xb, yb) in [(r[0], r[1], r[2], r[1]), (r[0], r[3], r[2], r[3]), (r[0], r[1], r[0], r[3]), (r[2], r[1], r[2], r[3])]:
+        d.rectangle(r, outline=col, width=w)
+        return
+    for xa, ya, xb, yb in [
+        (r[0], r[1], r[2], r[1]),
+        (r[0], r[3], r[2], r[3]),
+        (r[0], r[1], r[0], r[3]),
+        (r[2], r[1], r[2], r[3]),
+    ]:
         for k in range(0, 10, 2):
-            d.line([xa + (xb - xa) * k / 10, ya + (yb - ya) * k / 10, xa + (xb - xa) * (k + 1) / 10, ya + (yb - ya) * (k + 1) / 10], fill=col, width=w)
+            d.line(
+                [
+                    xa + (xb - xa) * k / 10,
+                    ya + (yb - ya) * k / 10,
+                    xa + (xb - xa) * (k + 1) / 10,
+                    ya + (yb - ya) * (k + 1) / 10,
+                ],
+                fill=col,
+                width=w,
+            )
 
 
 def panel(a):
@@ -71,7 +91,8 @@ def panel(a):
     for q in pts:
         rect(d1, q, x1, y1, s1, (255, 140, 0), 1)
     p = Image.new('RGB', (PW, 2 * PW + 44), (25, 25, 25))
-    p.paste(w, (0, 22)); p.paste(t, (0, PW + 44))
+    p.paste(w, (0, 22))
+    p.paste(t, (0, PW + 44))
     dd = ImageDraw.Draw(p)
     dd.text((3, 2), r['file'][:-4] + '  ' + r['lab'], fill=(255, 255, 255), font=FONT)
     dd.text((3, PW + 24), '1:1  ' + r['bs'], fill=(200, 200, 200), font=FONT)
@@ -79,7 +100,9 @@ def panel(a):
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('-j', type=int, default=8); a = ap.parse_args()
+    ap = argparse.ArgumentParser()
+    ap.add_argument('-j', type=int, default=8)
+    a = ap.parse_args()
     rng = np.random.default_rng(20260926)
     f = pd.read_pickle(BOX + 'frames_box2.pkl').sort_values(['B', 'j'])
     b = pd.read_csv(BOX + 'bursts_box.csv', index_col=0)
@@ -94,19 +117,26 @@ def main():
     # A
     ntb = b[(b.bset == 'no_takeoff') & (b.n >= 20) & (b.flips / b.t_ss >= 3)]
     B = int(rng.choice(sorted(ntb.index)))
-    g = f[f.B == B]; j0 = int(rng.integers(0, len(g) - 11))
+    g = f[f.B == B]
+    j0 = int(rng.integers(0, len(g) - 11))
     picks.append(('A', B, g[(g.j >= j0) & (g.j < j0 + 12)], None, len(ntb)))
-    for nm, sel in [('B', tk[(tk.ttype == 'fly') & (tk.cls == 'perch')]), ('C', tk[tk.cls == 'near_clutter']),
-                    ('D', tk[(tk.ttype == 'hop') & (tk.cls == 'followed')])]:
+    for nm, sel in [
+        ('B', tk[(tk.ttype == 'fly') & (tk.cls == 'perch')]),
+        ('C', tk[tk.cls == 'near_clutter']),
+        ('D', tk[(tk.ttype == 'hop') & (tk.cls == 'followed')]),
+    ]:
         B = int(rng.choice(sorted(sel.index)))
-        g = f[f.B == B]; t0 = int(b.at[B, 't0'])
+        g = f[f.B == B]
+        t0 = int(b.at[B, 't0'])
         picks.append((nm, B, g[(g.j >= t0 - 2) & (g.j <= t0 + 9)], t0, len(sel)))
     # E
     per = f[(f.bset == 'no_takeoff') | ((f.bset == 'takeoff') & (f.phase == 'pre'))]
     nm_ = per[per.bs == 'multi'].groupby('B').size()
     cand = sorted(nm_[nm_ >= 3].index)
-    B = int(rng.choice(cand)); g = f[f.B == B]
-    jm = int(g[g.bs == 'multi'].j.min()); ja = max(0, jm - 6)
+    B = int(rng.choice(cand))
+    g = f[f.B == B]
+    jm = int(g[g.bs == 'multi'].j.min())
+    ja = max(0, jm - 6)
     picks.append(('E', B, g[(g.j >= ja) & (g.j < ja + 12)], None, len(cand)))
     picks.append(('F', 190, f[f.B == 190], None, 1))
     jobs, layout = [], []
@@ -119,7 +149,11 @@ def main():
         size = max(1500, 5 * s0)
         rows = []
         for _, r in g.iterrows():
-            bob = {'yes': 'Y', 'no': 'N', 'none': 'N(none)', 'unclear': '?'}.get(r.box_on_bird, '-') if isinstance(r.box_on_bird, str) else '-'
+            bob = (
+                {'yes': 'Y', 'no': 'N', 'none': 'N(none)', 'unclear': '?'}.get(r.box_on_bird, '-')
+                if isinstance(r.box_on_bird, str)
+                else '-'
+            )
             lab = ('rel %+d' % (r.j - t0) if t0 is not None else 'j %d' % r.j) + '  box on bird: ' + bob
             rr = dict(dir=r.dir, file=r.file, af_boxes=r.af_boxes, single=bool(r.single), bs=r.bs, lab=lab)
             jobs.append((rr, ref, cx, cy, size, fp.get((r.dir, r.file)) if r.bs == 'multi' else None))
@@ -128,7 +162,8 @@ def main():
     with Pool(a.j) as pool:
         ims = pool.map(panel, jobs, chunksize=1)
     for nm, B, rows, g, ncand in layout:
-        n = len(rows); cols = min(n, 13)
+        n = len(rows)
+        cols = min(n, 13)
         nr = (n + cols - 1) // cols
         sh = Image.new('RGB', (cols * (PW + 4), nr * (2 * PW + 48)), (10, 10, 10))
         for k, ix in enumerate(rows):
@@ -136,9 +171,24 @@ def main():
         fn = OUTD + 'strip_%s_B%d.jpg' % (nm, B)
         sh.save(fn, quality=85)
         bb = b.loc[B]
-        print('%s  B%d  %s/%s .. %s  (%d frames)  %s  %s  %s  %s  %.1f m  eligible %d  -> %s' % (
-            nm, B, g.dir.iloc[0], g.file.iloc[0][:-4], g.file.iloc[-1][:-4], len(g), bb.set, bb.species, bb.clutter,
-            bb.area, bb.fd_m, ncand, fn.split('/')[-1]))
+        print(
+            '%s  B%d  %s/%s .. %s  (%d frames)  %s  %s  %s  %s  %.1f m  eligible %d  -> %s'
+            % (
+                nm,
+                B,
+                g.dir.iloc[0],
+                g.file.iloc[0][:-4],
+                g.file.iloc[-1][:-4],
+                len(g),
+                bb.set,
+                bb.species,
+                bb.clutter,
+                bb.area,
+                bb.fd_m,
+                ncand,
+                fn.split('/')[-1],
+            )
+        )
 
 
 if __name__ == '__main__':

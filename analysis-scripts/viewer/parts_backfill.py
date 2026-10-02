@@ -20,6 +20,7 @@ more on the subject box (parts.subject_class), through one shared GPU session wh
 
 Exit status 1 when no frame could be processed.
 """
+
 import argparse
 import collections
 import json
@@ -35,11 +36,12 @@ sys.path.insert(0, ROOT)
 
 
 def _init():
-    os.environ.setdefault('MAGPIE_ORT_THREADS', '1')     # one onnxruntime thread per worker: the pool fills the cores
+    os.environ.setdefault('MAGPIE_ORT_THREADS', '1')  # one onnxruntime thread per worker: the pool fills the cores
 
 
 def _work(f):
     import af_field
+
     t0 = time.perf_counter()
     r = af_field.subject_work(f, False, ('parts',))
     r['_wall'] = (time.perf_counter() - t0) * 1e3
@@ -81,13 +83,17 @@ def main():
     ap.add_argument('--jobs', type=int, default=os.cpu_count() or 4)
     ap.add_argument('--limit', type=int, default=0)
     ap.add_argument('--all', action='store_true', help='also frames whose parts are current')
-    ap.add_argument('--redo-class', action='store_true',
-                    help='ignore the stored class (pt_coco) and run the detector for it again (benchmark)')
+    ap.add_argument(
+        '--redo-class',
+        action='store_true',
+        help='ignore the stored class (pt_coco) and run the detector for it again (benchmark)',
+    )
     ap.add_argument('--dry-run', action='store_true', help='compute and report, do not append to the journal')
     ap.add_argument('--out', default='', help='also write the computed rows (pt_* columns, timings) as JSON')
     a = ap.parse_args()
 
     from field import frame, parts
+
     if not parts.can_run():
         sys.exit(f'parts stage cannot run: onnxruntime or the pose models missing ({parts.status()})')
     jpath = os.path.join(a.state_dir, 'subject.jsonl')
@@ -112,20 +118,34 @@ def main():
             box = [float(v) for v in box.split(',')] if isinstance(box, str) and box else None
         except ValueError:
             box = None
-        sm = {k: e.get('fa_' + k) for k in ('sm_es_c50_all', 'sm_es_n50_all', 'sm_ob_q25_all', 'sm_tiles_q',
-                                          'sm_tiles_meas', 'sm_tiles_rej')}
+        sm = {
+            k: e.get('fa_' + k)
+            for k in ('sm_es_c50_all', 'sm_es_n50_all', 'sm_ob_q25_all', 'sm_tiles_q', 'sm_tiles_meas', 'sm_tiles_rej')
+        }
         sm = {k: (math.nan if v is None else v) for k, v in sm.items()}
         c = None if a.redo_class else e.get('pt_coco')
         iso = (cache.get(s) or {}).get('iso')
-        todo.append(dict(sig=s, path=path, dir=os.path.basename(os.path.dirname(path)), file=os.path.basename(path),
-                         box=box, prev=None, frozen=False,
-                         iso=float(iso) if isinstance(iso, (int, float)) else math.nan,
-                         cam_mask=(e.get('masks') or {}).get('camera') if sv.get('camera') == cv else None,
-                         yolo_prior=dict(box=box, mask=(e.get('masks') or {}).get('yolo', ''),
-                                         cls=int(c) if isinstance(c, (int, float)) else None,
-                                         sm=sm if math.isfinite(sm['sm_tiles_q']) else None)))
+        todo.append(
+            dict(
+                sig=s,
+                path=path,
+                dir=os.path.basename(os.path.dirname(path)),
+                file=os.path.basename(path),
+                box=box,
+                prev=None,
+                frozen=False,
+                iso=float(iso) if isinstance(iso, (int, float)) else math.nan,
+                cam_mask=(e.get('masks') or {}).get('camera') if sv.get('camera') == cv else None,
+                yolo_prior=dict(
+                    box=box,
+                    mask=(e.get('masks') or {}).get('yolo', ''),
+                    cls=int(c) if isinstance(c, (int, float)) else None,
+                    sm=sm if math.isfinite(sm['sm_tiles_q']) else None,
+                ),
+            )
+        )
     if a.limit:
-        todo = todo[:a.limit]
+        todo = todo[: a.limit]
     print(f'{len(todo)} frames to do ({len(cur)} journal entries; parts version {pv})', flush=True)
     if not todo:
         return
@@ -134,6 +154,7 @@ def main():
         # the subject box (parts.subject_class); share one GPU session between them, as the viewer does
         import af_field
         from field import det_backend, subject
+
         if af_field.det_open('fast') is not None and str(subject._info.get('providers', [''])[0]).startswith('ncnn'):
             subject._sess = subject._sess1 = None
             det_backend.serve_in_process()
@@ -144,8 +165,13 @@ def main():
         for k, r in enumerate(pool.map(_work, todo, chunksize=4)):
             rows.append(r)
             if fh is not None and 'parts' in (r.get('src_v') or {}):
-                e = dict(sig=r['_sig'], t=time.strftime('%Y-%m-%d %H:%M:%S'), sources=[],
-                         src_v={'parts': r['src_v']['parts']}, ms={'parts': r['ms'].get('parts')})
+                e = dict(
+                    sig=r['_sig'],
+                    t=time.strftime('%Y-%m-%d %H:%M:%S'),
+                    sources=[],
+                    src_v={'parts': r['src_v']['parts']},
+                    ms={'parts': r['ms'].get('parts')},
+                )
                 e.update({c: r.get(c) for c in list(parts.COLS) + ['pt_coco']})
                 fh.write(json.dumps({kk: _jsonable(v) for kk, v in e.items()}, allow_nan=False) + '\n')
             if k % 500 == 0:
@@ -154,21 +180,35 @@ def main():
         fh.close()
     wall = time.time() - t0
     ok = [r for r in rows if 'parts' in (r.get('src_v') or {})]
-    print(f'wall {wall:.1f} s for {len(rows)} frames, {1e3 * wall / len(rows):.1f} ms/frame wall with {a.jobs} jobs; '
-          f'{len(rows) - len(ok)} without a result', flush=True)
+    print(
+        f'wall {wall:.1f} s for {len(rows)} frames, {1e3 * wall / len(rows):.1f} ms/frame wall with {a.jobs} jobs; '
+        f'{len(rows) - len(ok)} without a result',
+        flush=True,
+    )
 
     def med(xs):
         xs = sorted(x for x in xs if isinstance(x, (int, float)) and math.isfinite(x))
         return (xs[len(xs) // 2], xs[int(0.9 * (len(xs) - 1))], len(xs)) if xs else (math.nan, math.nan, 0)
-    for name, key in (('worker total', '_wall'), ('parts stage (ms[parts])', None),
-                      ('class recovery (detector)', '_t_cls'), ('pose model', '_t_pose'),
-                      ('part measurement', '_t_meas')):
+
+    for name, key in (
+        ('worker total', '_wall'),
+        ('parts stage (ms[parts])', None),
+        ('class recovery (detector)', '_t_cls'),
+        ('pose model', '_t_pose'),
+        ('part measurement', '_t_meas'),
+    ):
         vals = [r['ms'].get('parts') for r in ok] if key is None else [r.get(key) for r in ok]
         m, p90, n = med(vals)
         print(f'  {name:26s} median {m:7.1f} ms  p90 {p90:7.1f} ms  (n {n})')
     import field.subject as S
-    cnt = collections.Counter((r.get('pt_cls') or '-', S.COCO[r['pt_coco']] if isinstance(r.get('pt_coco'), int)
-                               and 0 <= r['pt_coco'] < len(S.COCO) else 'none') for r in ok)
+
+    cnt = collections.Counter(
+        (
+            r.get('pt_cls') or '-',
+            S.COCO[r['pt_coco']] if isinstance(r.get('pt_coco'), int) and 0 <= r['pt_coco'] < len(S.COCO) else 'none',
+        )
+        for r in ok
+    )
     print('class (parts kind, detector class):', dict(cnt.most_common()))
     lv = collections.Counter(parts.part_verdict(r)[0] or parts.part_verdict(r)[2] for r in ok)
     print('verdict level:', dict(lv.most_common()))

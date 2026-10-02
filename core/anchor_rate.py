@@ -11,12 +11,13 @@ the random IDs: no file names, settings or scores. Every key press appends a row
 (id, rating, ts) to RATINGS_CSV; the last row of an ID wins, so going back and
 re-rating overrides the earlier answer.
 """
+
 import argparse, csv, json, os, re, threading, time
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 ID = re.compile(r'^[A-Z]{5}$')
-HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # repo root (this file lives in core/)
-DEFAULT_CONFIG = {                  # round 1: the bird's head
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # repo root (this file lives in core/)
+DEFAULT_CONFIG = {  # round 1: the bird's head
     'title': 'Head Sharpness Rating',
     'store': 'anchor',
     'what': 'Rate the <b>HEAD</b>: eye, eye rim, crown. Not the body.',

@@ -9,6 +9,7 @@ the JPEG (tags 0x405e and 0x405f, not decoded by ExifTool 13.55). See README.md 
 
 Read-only: files are opened for reading only.
 """
+
 import struct
 import sys
 
@@ -17,24 +18,24 @@ SZ = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8,
 
 def ifd(buf, base, off, bo):
     """Entries of one IFD as {tag: (type, count, raw bytes)}; offsets are relative to base."""
-    n = struct.unpack(bo + 'H', buf[base + off:base + off + 2])[0]
+    n = struct.unpack(bo + 'H', buf[base + off : base + off + 2])[0]
     out = {}
     for i in range(n):
         e = base + off + 2 + 12 * i
-        tag, typ, cnt = struct.unpack(bo + 'HHI', buf[e:e + 8])
+        tag, typ, cnt = struct.unpack(bo + 'HHI', buf[e : e + 8])
         ln = SZ.get(typ, 1) * cnt
         if ln <= 4:
-            d = buf[e + 8:e + 8 + ln]
+            d = buf[e + 8 : e + 8 + ln]
         else:
-            vo = struct.unpack(bo + 'I', buf[e + 8:e + 12])[0]
-            d = buf[base + vo:base + vo + ln]
+            vo = struct.unpack(bo + 'I', buf[e + 8 : e + 12])[0]
+            d = buf[base + vo : base + vo + ln]
         out[tag] = (typ, cnt, bytes(d))
     return out
 
 
 def tiff(buf, base):
-    bo = '<' if buf[base:base + 2] == b'II' else '>'
-    return bo, struct.unpack(bo + 'I', buf[base + 4:base + 8])[0]
+    bo = '<' if buf[base : base + 2] == b'II' else '>'
+    return bo, struct.unpack(bo + 'I', buf[base + 4 : base + 8])[0]
 
 
 def jpg_mn(path):
@@ -45,11 +46,11 @@ def jpg_mn(path):
     bo, o = tiff(b, i)
     d0 = ifd(b, i, o, bo)
     ex = struct.unpack(bo + 'I', d0[0x8769][2])[0]
-    n = struct.unpack(bo + 'H', b[i + ex:i + ex + 2])[0]
+    n = struct.unpack(bo + 'H', b[i + ex : i + ex + 2])[0]
     for k in range(n):
         e = i + ex + 2 + 12 * k
-        if struct.unpack(bo + 'H', b[e:e + 2])[0] == 0x927c:
-            mo = struct.unpack(bo + 'I', b[e + 8:e + 12])[0]
+        if struct.unpack(bo + 'H', b[e : e + 2])[0] == 0x927C:
+            mo = struct.unpack(bo + 'I', b[e + 8 : e + 12])[0]
             return ifd(b, i, mo, bo)
     return {}
 
@@ -66,9 +67,9 @@ def cr3_mn(path):
 def blur(path):
     """(0x405e as 15 int32, 0x405f as 13 int16) of a JPEG, or None when absent."""
     m = jpg_mn(path)
-    if 0x405e not in m or 0x405f not in m:
+    if 0x405E not in m or 0x405F not in m:
         return None
-    return struct.unpack('<15i', m[0x405e][2]), struct.unpack('<13h', m[0x405f][2])
+    return struct.unpack('<15i', m[0x405E][2]), struct.unpack('<13h', m[0x405F][2])
 
 
 if __name__ == '__main__':

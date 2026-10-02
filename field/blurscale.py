@@ -26,6 +26,7 @@ This module has no viewer state. It provides:
 
 numpy and Pillow only (no scipy), so it runs on Windows and Linux alike.
 """
+
 import io, math
 
 import numpy as np
@@ -35,14 +36,18 @@ from . import optics as optics_mod
 
 # ---- the scale ----
 SCALE_V = 'v2'
-LIMITS_PX = (1.5, 3.0, 6.0)      # upper limits of Sharp, Slight, Soft: blur disc diameter in px at 100 %
+LIMITS_PX = (1.5, 3.0, 6.0)  # upper limits of Sharp, Slight, Soft: blur disc diameter in px at 100 %
 GRADES = (('sharp', 'Sharp'), ('slight', 'Slight'), ('soft', 'Soft'), ('verysoft', 'Very soft'))
 CATEGORIES = (('motion', 'Motion'), ('wrongpart', 'Wrong part in focus'), ('nosubject', 'No subject'))
 LABELS = tuple(k for k, _ in GRADES + CATEGORIES)
-LAMBDA_UM = 0.55                 # wavelength for the diffraction floor (green)
-PAD = 16                         # margin around a swatch for the blur (covers discs up to about 28 px)
-PATTERNS = (('star', 'Siemens star'), ('text', 'Small print'), ('lines', 'Line pairs / fine checker'),
-            ('texture', 'Natural texture'))
+LAMBDA_UM = 0.55  # wavelength for the diffraction floor (green)
+PAD = 16  # margin around a swatch for the blur (covers discs up to about 28 px)
+PATTERNS = (
+    ('star', 'Siemens star'),
+    ('text', 'Small print'),
+    ('lines', 'Line pairs / fine checker'),
+    ('texture', 'Natural texture'),
+)
 PATTERN_NAMES = dict(PATTERNS)
 
 # ---- combined ratings ----
@@ -58,10 +63,10 @@ PATTERN_NAMES = dict(PATTERNS)
 # from it, so both kinds read the same.
 GRADE_KEYS = tuple(k for k, _ in GRADES)
 TAGS = tuple(k for k, _ in CATEGORIES)
-RATING_COLS = ('grade', 'tags', 'focus_x', 'focus_y')    # ratings CSV columns of combined ratings (af_viewer)
+RATING_COLS = ('grade', 'tags', 'focus_x', 'focus_y')  # ratings CSV columns of combined ratings (af_viewer)
 
 
-LABEL_TAG_ORDER = ('nosubject', 'wrongpart', 'motion')   # which tag answers the focus question first
+LABEL_TAG_ORDER = ('nosubject', 'wrongpart', 'motion')  # which tag answers the focus question first
 
 
 def rating_label(grade, tags):
@@ -93,7 +98,7 @@ def row_rating(row):
     if (row.get('scale') or 'v1') == 'v1':
         return '', (), None
     grade, tags = row.get('grade') or '', norm_tags(row.get('tags') or '') or ()
-    if not grade and not tags:                  # written before combined ratings: only the single label
+    if not grade and not tags:  # written before combined ratings: only the single label
         r = row.get('rating') or ''
         grade, tags = (r, ()) if r in GRADE_KEYS else ('', (r,)) if r in TAGS else ('', ())
     fx, fy = _f(row.get('focus_x')), _f(row.get('focus_y'))
@@ -111,7 +116,7 @@ def limits(cfg=None):
     v = (cfg or {}).get('blur_limits')
     try:
         a, b, c = (float(x) for x in v)
-        if 0 < a < b < c <= 2 * PAD - 4:           # the swatch margin limits the largest disc
+        if 0 < a < b < c <= 2 * PAD - 4:  # the swatch margin limits the largest disc
             return (a, b, c)
     except (TypeError, ValueError):
         pass
@@ -165,8 +170,20 @@ def optics(fr, lim, pitch_um):
     dl = bool(math.isfinite(airy) and airy > lim[0])
     if dl:
         eff = [max(x, airy) for x in lim]
-    out = dict(fl=f, fnum=N, airy_px=airy, diffraction=dl, eff_px=eff, fd_mm=math.nan, fd_src='', miss=None,
-               reason='', mag=m, mag_src=mo['src'], n_eff=ne)
+    out = dict(
+        fl=f,
+        fnum=N,
+        airy_px=airy,
+        diffraction=dl,
+        eff_px=eff,
+        fd_mm=math.nan,
+        fd_src='',
+        miss=None,
+        reason='',
+        mag=m,
+        mag_src=mo['src'],
+        n_eff=ne,
+    )
     s, src = _f(fr.get('fd_img')), 'lag-corrected'
     if not math.isfinite(s):
         s, src = _f(fr.get('fd_mm')), 'focus-distance tag (not lag-corrected)'
@@ -199,10 +216,19 @@ def _f(v):
 def snapshot(lim, pitch_um, pitch_src, op, ref):
     """ratings CSV columns that record what the scale panel showed (af_viewer.SCALE_COLS)"""
     g = lambda v, d=3: 'inf' if v == math.inf else '' if v is None or not math.isfinite(v) else round(v, d)
-    row = dict(scale=SCALE_V, bs_limits=';'.join(f'{x:g}' for x in lim), bs_pitch_um=g(pitch_um, 4),
-               bs_pitch_src=pitch_src, bs_airy_px=g(op['airy_px']), bs_sharp_eff=g(op['eff_px'][0]),
-               bs_fl=g(op['fl'], 1), bs_fnum=g(op['fnum'], 1), bs_fd_m=g(op['fd_mm'] / 1000, 4),
-               bs_fd_src=op['fd_src'] or op['reason'], bs_ref=ref)
+    row = dict(
+        scale=SCALE_V,
+        bs_limits=';'.join(f'{x:g}' for x in lim),
+        bs_pitch_um=g(pitch_um, 4),
+        bs_pitch_src=pitch_src,
+        bs_airy_px=g(op['airy_px']),
+        bs_sharp_eff=g(op['eff_px'][0]),
+        bs_fl=g(op['fl'], 1),
+        bs_fnum=g(op['fnum'], 1),
+        bs_fd_m=g(op['fd_mm'] / 1000, 4),
+        bs_fd_src=op['fd_src'] or op['reason'],
+        bs_ref=ref,
+    )
     for (k, _), m in zip(GRADES[:3], op['miss'] or [(math.nan, math.nan)] * 3):
         row[f'miss_{k}_front_mm'] = g(m[0], 1)
         row[f'miss_{k}_back_mm'] = g(m[1], 1)
@@ -233,7 +259,7 @@ def disc_kernel(d, ss=8):
     h = int(math.ceil(r + 0.5))
     o = (np.arange(ss) + 0.5) / ss - 0.5
     ax = np.arange(-h, h + 1)
-    x = (ax[:, None] + o[None, :]).ravel()                # sample x positions along one axis
+    x = (ax[:, None] + o[None, :]).ravel()  # sample x positions along one axis
     inside = (x[:, None] ** 2 + x[None, :] ** 2) <= r * r
     k = inside.reshape(2 * h + 1, ss, 2 * h + 1, ss).mean(axis=(1, 3)).astype(np.float32)
     return k / k.sum()
@@ -253,7 +279,7 @@ def blur(lin, d):
     H, W = lin.shape[:2]
     kp = np.zeros((H, W), np.float32)
     h = k.shape[0] // 2
-    kp[:k.shape[0], :k.shape[1]] = k
+    kp[: k.shape[0], : k.shape[1]] = k
     kp = np.roll(kp, (-h, -h), axis=(0, 1))
     K = np.fft.rfft2(kp)
     out = np.empty_like(lin)
@@ -268,7 +294,7 @@ def swatch_rgb(lin_padded, d, size, noise=None):
     b = blur(lin_padded, d)
     p = (b.shape[0] - size) // 2
     q = (b.shape[1] - size) // 2
-    c = b[p:p + size, q:q + size]
+    c = b[p : p + size, q : q + size]
     if noise is None:
         return lin_to_srgb(c)
     return np.clip(add_noise(lin_to_srgb_f(c), d, noise) + 0.5, 0, 255).astype(np.uint8)
@@ -282,7 +308,7 @@ def swatch_png(lin_padded, d, size, noise=None):
     return out.getvalue()
 
 
-ROT = {90: -1, 180: 2, 270: 1}   # np.rot90 k for the display rotation of af_viewer / the page (CW degrees)
+ROT = {90: -1, 180: 2, 270: 1}  # np.rot90 k for the display rotation of af_viewer / the page (CW degrees)
 
 
 def rotation(orientation):
@@ -302,14 +328,16 @@ def pick_window(rgb, size, box, on=None):
     if on is not None:
         e = np.where(on, e, 0)
     ii = np.pad(e.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
-    s = ii[size:, size:] - ii[:-size, size:] - ii[size:, :-size] + ii[:-size, :-size]   # window sums, (H-size+1, W-size+1)
+    s = (
+        ii[size:, size:] - ii[:-size, size:] - ii[size:, :-size] + ii[:-size, :-size]
+    )  # window sums, (H-size+1, W-size+1)
     H, W = s.shape
     ys, xs = np.arange(H) + size / 2, np.arange(W) + size / 2
     x0, y0, x1, y1 = box
     m = ((ys >= y0) & (ys <= y1))[:, None] & ((xs >= x0) & (xs <= x1))[None, :]
     if on is not None:
         c = size // 2
-        mo = m & on[c:c + H, c:c + W]
+        mo = m & on[c : c + H, c : c + W]
         if mo.any():
             m = mo
         else:
@@ -342,9 +370,9 @@ def crop_reference(jpg, box, size, orientation=None, decode=None, mask=None):
         H, W = on.shape
         ax0, ay0, ax1, ay1 = max(mx0, rx0), max(my0, ry0), min(mx1, rx0 + W), min(my1, ry0 + H)
         if ax1 > ax0 and ay1 > ay0:
-            on[ay0 - ry0:ay1 - ry0, ax0 - rx0:ax1 - rx0] = mu[ay0 - my0:ay1 - my0, ax0 - mx0:ax1 - mx0]
+            on[ay0 - ry0 : ay1 - ry0, ax0 - rx0 : ax1 - rx0] = mu[ay0 - my0 : ay1 - my0, ax0 - mx0 : ax1 - mx0]
     y, x = pick_window(rgb, n, bx, on)
-    win = rgb[y:y + n, x:x + n]
+    win = rgb[y : y + n, x : x + n]
     k = ROT.get(rotation(orientation))
     if k:
         win = np.rot90(win, k)
@@ -382,6 +410,7 @@ def _region(jpg, box, n, decode=None, half_max=640):
 def _jpeg_size(jpg):
     try:
         from . import tjdec
+
         if tjdec.available:
             w, h, _ = tjdec.header(jpg)
             return w, h
@@ -406,12 +435,12 @@ def _jpeg_size(jpg):
 #              off the power that is added, per frequency, so the Sharp swatch (no blur) of a noisy reference
 #              gets little or nothing on top and the larger discs get nearly the target's full noise.
 # The stored focus values and bands do not use any of this.
-NOISE_T = 32                    # tile of the grain spectrum, px
-NOISE_REGION = 512              # decoded square around the AF box's centre for the noise model, px
-NOISE_LEVELS = (0, 40, 80, 130, 180, 230, 256)   # luma bins of the level curve (8-bit)
-NOISE_MIN_BLOCKS = 12           # flat 16 px blocks a luma bin needs for its own level
-NOISE_FLAT_Q = 0.35             # flat blocks: local range in the lowest 35 % of the region's unclipped blocks
-YCC = np.array([[0.299, 0.587, 0.114], [-0.168736, -0.331264, 0.5], [0.5, -0.418688, -0.081312]])   # JPEG YCbCr
+NOISE_T = 32  # tile of the grain spectrum, px
+NOISE_REGION = 512  # decoded square around the AF box's centre for the noise model, px
+NOISE_LEVELS = (0, 40, 80, 130, 180, 230, 256)  # luma bins of the level curve (8-bit)
+NOISE_MIN_BLOCKS = 12  # flat 16 px blocks a luma bin needs for its own level
+NOISE_FLAT_Q = 0.35  # flat blocks: local range in the lowest 35 % of the region's unclipped blocks
+YCC = np.array([[0.299, 0.587, 0.114], [-0.168736, -0.331264, 0.5], [0.5, -0.418688, -0.081312]])  # JPEG YCbCr
 YCC_INV = np.linalg.inv(YCC)
 
 
@@ -426,6 +455,7 @@ def _plane_pinv(t):
 def _gain_hp():
     """|1 - G|^2 on the NOISE_T grid: G the sigma-1 Gaussian of focus_abs.noise_sigma's high-pass residual"""
     from . import focus_abs
+
     k, r = focus_abs._gkernel(1.0)
     f = np.fft.fftfreq(NOISE_T)
     g = (k[None, :] * np.cos(2 * np.pi * f[:, None] * (np.arange(len(k)) - r)[None, :])).sum(1)
@@ -439,6 +469,7 @@ def noise_model(rgb, box=None, sn=None, orientation=None):
     variance, xs, sig: true noise sigma of Y (8-bit) against luma, sn: the sigma used for the AF box), or None
     when rgb is too small or has no unclipped blocks"""
     from . import focus_abs, sharp
+
     ycc = rgb.astype(np.float32) @ YCC.T.astype(np.float32)
     y = ycc[..., 0]
     H, W = (y.shape[0] // NOISE_T) * NOISE_T, (y.shape[1] // NOISE_T) * NOISE_T
@@ -455,7 +486,7 @@ def noise_model(rgb, box=None, sn=None, orientation=None):
     def flat(m):
         return m & (rb <= np.quantile(rb[m], 0.25))
 
-    gflat = ok & (rb <= np.quantile(rb[ok], NOISE_FLAT_Q))   # flat for the whole region: the level curve's blocks
+    gflat = ok & (rb <= np.quantile(rb[ok], NOISE_FLAT_Q))  # flat for the whole region: the level curve's blocks
 
     bm = np.ones_like(ok)
     if box is not None:
@@ -485,24 +516,24 @@ def noise_model(rgb, box=None, sn=None, orientation=None):
     cand = np.flatnonzero(okt)
     psd = np.zeros((3, T, T))
     if len(cand) >= 4:
-        pick = cand[np.argsort(rt[cand])[:int(np.clip(len(cand) // 4, 4, 64))]]
+        pick = cand[np.argsort(rt[cand])[: int(np.clip(len(cand) // 4, 4, 64))]]
         a, pa = _plane_pinv(T)
         win = np.outer(np.hanning(T), np.hanning(T))
-        w2 = (win ** 2).mean()
+        w2 = (win**2).mean()
         ps = []
         for i in pick:
             ty, tx = divmod(int(i), ntx)
-            t = ycc[ty * T:(ty + 1) * T, tx * T:(tx + 1) * T].reshape(T * T, 3)
+            t = ycc[ty * T : (ty + 1) * T, tx * T : (tx + 1) * T].reshape(T * T, 3)
             r = (t - a @ (pa @ t)).reshape(T, T, 3)
             p = (np.abs(np.fft.fft2(r * win[..., None], axes=(0, 1))) ** 2 / (T * T * w2)).transpose(2, 0, 1)
             if p[0].mean() > 0:
                 ps.append(p / p[0].mean())
         if ps:
-            psd = np.median(np.stack(ps), 0)     # per frequency: robust to a tile that still holds detail
+            psd = np.median(np.stack(ps), 0)  # per frequency: robust to a tile that still holds detail
         psd[:, 0, 0] = 0
     if not psd[0].mean() > 0:
         psd[:] = 0
-        psd[0] = 1                       # no flat tile: white luma noise, no chroma noise
+        psd[0] = 1  # no flat tile: white luma noise, no chroma noise
     psd /= psd[0].mean()
     if rotation(orientation) in (90, 270):
         psd = psd.transpose(0, 2, 1)
@@ -533,11 +564,11 @@ def _disc_otf(d, T):
     if d2 <= 0:
         return np.ones((T, T))
     k = disc_kernel(math.sqrt(d2)).astype(np.float64)
-    if k.shape[0] > T:                  # not reached for d <= 2 PAD - 4; a disc this large keeps almost nothing
+    if k.shape[0] > T:  # not reached for d <= 2 PAD - 4; a disc this large keeps almost nothing
         return np.zeros((T, T))
     kp = np.zeros((T, T))
     h = k.shape[0] // 2
-    kp[:k.shape[0], :k.shape[1]] = k
+    kp[: k.shape[0], : k.shape[1]] = k
     kp = np.roll(kp, (-h, -h), axis=(0, 1))
     return np.abs(np.fft.fft2(kp)) ** 2
 
@@ -552,12 +583,12 @@ def _shape(white, psd):
     """white (n x n) filtered to the power spectrum psd (T x T, frequency grid of a T-px tile): zero-phase
     filter, so the grain keeps the amplitude spectrum and has random phase"""
     n, T = white.shape[0], psd.shape[0]
-    h = np.fft.fftshift(np.real(np.fft.ifft2(np.sqrt(np.maximum(psd, 0)))))   # centre at T // 2
+    h = np.fft.fftshift(np.real(np.fft.ifft2(np.sqrt(np.maximum(psd, 0)))))  # centre at T // 2
     if n < T:
         o = (T - n) // 2
-        h = h[o:o + n, o:o + n]
+        h = h[o : o + n, o : o + n]
     hp = np.zeros((n, n))
-    hp[:h.shape[0], :h.shape[1]] = h
+    hp[: h.shape[0], : h.shape[1]] = h
     hp = np.roll(hp, (-(h.shape[0] // 2), -(h.shape[1] // 2)), axis=(0, 1))
     return np.fft.irfft2(np.fft.rfft2(white) * np.fft.rfft2(hp), s=(n, n))
 
@@ -595,7 +626,7 @@ def pattern(name, size):
 
 def _star(n, spokes=36, ss=4):
     c = (n - 1) / 2
-    y, x = np.mgrid[0:n * ss, 0:n * ss] / ss - c + (0.5 / ss - 0.5)
+    y, x = np.mgrid[0 : n * ss, 0 : n * ss] / ss - c + (0.5 / ss - 0.5)
     a = np.arctan2(y, x)
     v = (np.floor(a / (2 * np.pi) * spokes * 2) % 2).astype(np.float32)
     r = np.hypot(x, y)
@@ -607,15 +638,17 @@ def _star(n, spokes=36, ss=4):
 def _font(px):
     try:
         return ImageFont.load_default(px)
-    except TypeError:                           # Pillow < 10.1: fixed bitmap font only
+    except TypeError:  # Pillow < 10.1: fixed bitmap font only
         return ImageFont.load_default()
 
 
 def _text(n):
     im = Image.new('L', (n, n), 235)
     d = ImageDraw.Draw(im)
-    words = ('focus depth field blur disc aperture 0123456789 sharp detail edge pixel plane lens shutter '
-             'subject miss front behind grain noise contrast').split()
+    words = (
+        'focus depth field blur disc aperture 0123456789 sharp detail edge pixel plane lens shutter '
+        'subject miss front behind grain noise contrast'
+    ).split()
     rng = np.random.default_rng(7)
     y, size = 1, 8
     while y < n:
@@ -633,12 +666,12 @@ def _lines(n):
     y, x = np.mgrid[0:n, 0:n]
     lo, hi = 35, 220
     q = [(y < h) & (x < h), (y < h) & (x >= h), (y >= h) & (x < h), (y >= h) & (x >= h)]
-    a[q[0]] = np.where((x[q[0]] + y[q[0]]) % 2, hi, lo)            # 1-px checker
-    a[q[1]] = np.where((y[q[1]] // 2) % 2, hi, lo)                 # horizontal 2-px line pairs
-    a[q[2]] = np.where((x[q[2]] // 4) % 2, hi, lo)                 # vertical 4-px line pairs
-    a[q[3]] = np.where((y[q[3]] // 6) % 2, hi, lo)                 # horizontal 6-px line pairs
-    a[h - 1:h + 1, :] = 128
-    a[:, h - 1:h + 1] = 128
+    a[q[0]] = np.where((x[q[0]] + y[q[0]]) % 2, hi, lo)  # 1-px checker
+    a[q[1]] = np.where((y[q[1]] // 2) % 2, hi, lo)  # horizontal 2-px line pairs
+    a[q[2]] = np.where((x[q[2]] // 4) % 2, hi, lo)  # vertical 4-px line pairs
+    a[q[3]] = np.where((y[q[3]] // 6) % 2, hi, lo)  # horizontal 6-px line pairs
+    a[h - 1 : h + 1, :] = 128
+    a[:, h - 1 : h + 1] = 128
     return a.astype(np.uint8)
 
 
@@ -651,11 +684,11 @@ def _texture(n, seed=3):
         z = rng.standard_normal((m, m)).astype(np.float32)
         acc += amp * np.asarray(Image.fromarray(z, 'F').resize((n, n), Image.BICUBIC))
     low = np.asarray(Image.fromarray(rng.standard_normal((6, 6)).astype(np.float32), 'F').resize((n, n), Image.BICUBIC))
-    base = 0.45 + 0.12 * acc + 0.18 * (low > 0.1)                   # patches with hard borders
+    base = 0.45 + 0.12 * acc + 0.18 * (low > 0.1)  # patches with hard borders
     im = Image.fromarray(np.clip(base * 255, 0, 255).astype(np.uint8))
     d = ImageDraw.Draw(im)
     ang = rng.uniform(0, np.pi)
-    for _ in range(int(n * n / 40)):                               # strands along a flow direction
+    for _ in range(int(n * n / 40)):  # strands along a flow direction
         x, y = rng.uniform(0, n, 2)
         a = ang + 0.5 * math.sin(x / n * 6) + rng.normal(0, 0.15)
         L = rng.uniform(3, 10)

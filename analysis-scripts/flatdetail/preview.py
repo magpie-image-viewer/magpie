@@ -8,6 +8,7 @@ usage: preview.py --out out.png [--width 1600] [--label TEXT] FILE[@x0,y0,x1,y1[
   the camera AF box is read from the maker notes; each @box adds a named box (image px). The raw files are opened
   read only.
 """
+
 import argparse
 import os
 import sys
@@ -20,6 +21,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 
 def panel(spec, width, names=('#00ff00', '#ffff00')):
     from field import fastframe, meta, tjdec
+
     path, *boxes = spec.split('@')
     e, head, jpg = fastframe._meta(path, os.path.basename(path), False)
     W, H, _ = tjdec.header(jpg)

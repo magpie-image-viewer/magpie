@@ -48,14 +48,15 @@ against 0.87, unsure 0.58 against 0.62, soft 0.12 against 0.33) and the sharp sh
 + likely) the same (0.898 against 0.892, difference +0.006 [-0.041, +0.051]), while they pass 0.77 of the sharp
 frames instead of 0.41 (+0.35 [+0.19, +0.52]); docs/viewer/FOCUS-MODEL.md, "Merged model: bands".
 """
+
 import math
 
-MODEL_V = 'merged4'   # merged4: no-edge frames get no p (No-Edge Rule); merged3: measured-noise term Ln in place of log2(ISO / 1600), no ISO floor; merged2: the noise gate and BANDS
-BANDS = (0.90, 0.70, 0.40)      # sharp, likely, unsure
+MODEL_V = 'merged4'  # merged4: no-edge frames get no p (No-Edge Rule); merged3: measured-noise term Ln in place of log2(ISO / 1600), no ISO floor; merged2: the noise gate and BANDS
+BANDS = (0.90, 0.70, 0.40)  # sharp, likely, unsure
 
 JPEG = ('fa_p', 'es', 'fa_tile75', 'fa_hf', 'fa_ob')
 RAW = ('lum_r2post', 'lum_z2_log10')
-NOISE = ('fa_sn',)              # the noise input of the main model: the JPEG noise sigma of the measured region
+NOISE = ('fa_sn',)  # the noise input of the main model: the JPEG noise sigma of the measured region
 
 # (feature, w_main, w_x_noise, median, mu, sd) of the main model J5+N2 x noise: fitted by
 # analysis-scripts/merged/fit_merged3.py on the 804 main-model rows of the study table, fa_sn re-measured with the
@@ -69,11 +70,32 @@ MAIN = dict(
     terms=(
         ('fa_p', 0.063777258912489, -0.5262996430223275, 0.5842864033180718, 0.5296700959635384, 0.3327233809738296),
         ('es', 0.17190130444793106, -0.376750409708331, 0.20142201334238052, 0.1989219243642851, 0.034776798297192324),
-        ('fa_tile75', 1.028949403800868, -0.19408942162918, 0.24530892074108124, 0.24057907856240943, 0.05142263766020782),
+        (
+            'fa_tile75',
+            1.028949403800868,
+            -0.19408942162918,
+            0.24530892074108124,
+            0.24057907856240943,
+            0.05142263766020782,
+        ),
         ('fa_hf', 0.12041203506699966, -0.09127720907687445, 2.039458394050598, 2.14264608809214, 0.9722912231243388),
         ('fa_ob', 0.07520946361439418, 0.23909807773627315, 1.7294455170631409, 1.8792448391577607, 0.8148204874161072),
-        ('lum_r2post', 1.2290121900582451, 0.5471431704608918, -0.8476530669836554, -0.9349386901241008, 0.3855871339680222),
-        ('lum_z2_log10', 0.21452827165876048, 0.7129631005844381, 2.0527812325176775, 1.834107220609002, 0.8003998389501707),
+        (
+            'lum_r2post',
+            1.2290121900582451,
+            0.5471431704608918,
+            -0.8476530669836554,
+            -0.9349386901241008,
+            0.3855871339680222,
+        ),
+        (
+            'lum_z2_log10',
+            0.21452827165876048,
+            0.7129631005844381,
+            2.0527812325176775,
+            1.834107220609002,
+            0.8003998389501707,
+        ),
     ),
 )
 
@@ -105,7 +127,7 @@ def _z(v, med, mu, sd):
     return min(6.0, max(-6.0, (x - mu) / sd))
 
 
-NOEDGE_WHY = 'no measurable edge tile in the box'     # why a no-edge frame has no p
+NOEDGE_WHY = 'no measurable edge tile in the box'  # why a no-edge frame has no p
 
 
 def no_edge(features):
@@ -165,11 +187,17 @@ def explain(features):
     else:
         L = noise_term(features)
         raw = math.log2(float(features['fa_sn']) / MAIN['s0'])
-        noise = dict(value=_num(features.get('fa_sn')), ln=L, clipped='low' if raw < MAIN['lo'] else 'high' if raw > MAIN['hi'] else None)
+        noise = dict(
+            value=_num(features.get('fa_sn')),
+            ln=L,
+            clipped='low' if raw < MAIN['lo'] else 'high' if raw > MAIN['hi'] else None,
+        )
         bias = MAIN['bias'] + MAIN['w_noise'] * L
         terms = [(k, w + wl * L, med, mu, sd) for k, w, wl, med, mu, sd in MAIN['terms']]
-    out = [dict(name=k, value=_num(features.get(k)), term=w * _z(features.get(k), med, mu, sd))
-           for k, w, med, mu, sd in terms]
+    out = [
+        dict(name=k, value=_num(features.get(k)), term=w * _z(features.get(k), med, mu, sd))
+        for k, w, med, mu, sd in terms
+    ]
     s = bias + sum(t['term'] for t in out)
     return dict(model=m, p=1.0 / (1.0 + math.exp(-s)) if s > -700 else 0.0, logit=s, bias=bias, terms=out, noise=noise)
 

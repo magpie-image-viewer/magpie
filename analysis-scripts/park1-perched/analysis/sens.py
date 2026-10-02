@@ -8,16 +8,20 @@ Variants (rules fixed in rules.py before any outcome by group; rater notes from 
   S-fb1/S-fb2  judged heads seen from behind (strict / broad note patterns) become cant_judge
 Usage: python3 sens.py > sens.txt
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import sys
 import numpy as np, pandas as pd
+
 sys.path.insert(0, f'{PATHS.RAWS}/park1-work/perched/analysis')
 import common as C
 import ctests as T
 
-pd.set_option('display.width', 250); pd.set_option('display.max_columns', 40)
+pd.set_option('display.width', 250)
+pd.set_option('display.max_columns', 40)
 L0, kb = C.load()
 V = {
     'declared': (L0, 'mean_n'),
@@ -35,12 +39,29 @@ for lab, (L, rule) in V.items():
     ba = C.burst_p(L[L['all']], kb, cal_rule=rule)
     S1, Soff = C.image_s(L[L.e1]), C.image_s(L[L.off])
     R = T.tests(b)
-    rows.append({'variant': lab, 'bursts': len(b), 'runs': b.run.nunique(), 'E1 mean p_b': b.p.mean(),
-                 'E1 CI': C.ci0(C.boot_mean(b.p)), 'E1 pooled': S1.s.mean(), 'E1-all mean': ba.p.mean(),
-                 'E3 off-on': Soff.s.mean() - S1.s.mean(), 'E3 CI': C.ci(C.boot_pooled_diff(Soff, S1, paired=True)),
-                 'C2 est': R['C2']['est'], 'C2 p': R['C2']['p'], 'C3 rho': R['C3']['est'], 'C3 p': R['C3']['p'],
-                 'C4 rho': R['C4']['est'], 'C4 p': R['C4']['p'], 'C5 run': R['C5']['run_diff'], 'C5 p': R['C5']['p'],
-                 'C5 burst': R['C5']['est'], 'Holm min': min(R[k]['holm'] for k in ('C2', 'C3', 'C4', 'C5'))})
+    rows.append(
+        {
+            'variant': lab,
+            'bursts': len(b),
+            'runs': b.run.nunique(),
+            'E1 mean p_b': b.p.mean(),
+            'E1 CI': C.ci0(C.boot_mean(b.p)),
+            'E1 pooled': S1.s.mean(),
+            'E1-all mean': ba.p.mean(),
+            'E3 off-on': Soff.s.mean() - S1.s.mean(),
+            'E3 CI': C.ci(C.boot_pooled_diff(Soff, S1, paired=True)),
+            'C2 est': R['C2']['est'],
+            'C2 p': R['C2']['p'],
+            'C3 rho': R['C3']['est'],
+            'C3 p': R['C3']['p'],
+            'C4 rho': R['C4']['est'],
+            'C4 p': R['C4']['p'],
+            'C5 run': R['C5']['run_diff'],
+            'C5 p': R['C5']['p'],
+            'C5 burst': R['C5']['est'],
+            'Holm min': min(R[k]['holm'] for k in ('C2', 'C3', 'C4', 'C5')),
+        }
+    )
     print(f'done {lab}', file=sys.stderr)
 Tt = pd.DataFrame(rows).set_index('variant')
 print('Sensitivities (E1 = pass-A subject-box images; tests on E1 per-burst shares; p = declared tests)')
@@ -49,16 +70,25 @@ print(Tt.round(3).to_string())
 # what the from-behind reclassification removes, by rater
 print('\nJudged pass-A E1 rows flagged as seen from behind, by rater (share of that rater\'s judged E1 rows):')
 e = L0[L0.e1 & L0.judged]
-t = e.groupby('rater').agg(judged=('id', 'size'), fb1=('fb1', 'sum'), fb2=('fb2', 'sum'),
-                           sharp_fb1=('sharp', lambda v: v[e.loc[v.index, 'fb1']].mean()),
-                           sharp_fb2=('sharp', lambda v: v[e.loc[v.index, 'fb2']].mean()),
-                           sharp_rest=('sharp', lambda v: v[~e.loc[v.index, 'fb2']].mean()))
-t['fb1 share'] = t.fb1 / t.judged; t['fb2 share'] = t.fb2 / t.judged
+t = e.groupby('rater').agg(
+    judged=('id', 'size'),
+    fb1=('fb1', 'sum'),
+    fb2=('fb2', 'sum'),
+    sharp_fb1=('sharp', lambda v: v[e.loc[v.index, 'fb1']].mean()),
+    sharp_fb2=('sharp', lambda v: v[e.loc[v.index, 'fb2']].mean()),
+    sharp_rest=('sharp', lambda v: v[~e.loc[v.index, 'fb2']].mean()),
+)
+t['fb1 share'] = t.fb1 / t.judged
+t['fb2 share'] = t.fb2 / t.judged
 print(t.round(3).to_string())
-print(f'all raters: FB1 {int(e.fb1.sum())} rows sharp {e[e.fb1].sharp.mean():.3f}; FB2 {int(e.fb2.sum())} rows sharp '
-      f'{e[e.fb2].sharp.mean():.3f}; unflagged sharp {e[~e.fb2].sharp.mean():.3f}')
-print('pass-A cant_judge/from_behind rows by rater (E1 rows):',
-      L0[L0.e1 & (L0.reason == 'from_behind')].groupby('rater').size().to_dict())
+print(
+    f'all raters: FB1 {int(e.fb1.sum())} rows sharp {e[e.fb1].sharp.mean():.3f}; FB2 {int(e.fb2.sum())} rows sharp '
+    f'{e[e.fb2].sharp.mean():.3f}; unflagged sharp {e[~e.fb2].sharp.mean():.3f}'
+)
+print(
+    'pass-A cant_judge/from_behind rows by rater (E1 rows):',
+    L0[L0.e1 & (L0.reason == 'from_behind')].groupby('rater').size().to_dict(),
+)
 # E1 by rater under the from-behind variants (non-calibration bursts)
 for lab in ['declared', 'S-fb1 (strict)', 'S-fb2 (broad)']:
     L, _ = V[lab]
@@ -67,10 +97,14 @@ for lab in ['declared', 'S-fb1 (strict)', 'S-fb2 (broad)']:
 # ambiguity: what the 4 bursts contribute (no per-burst values printed)
 b = C.burst_p(L0[L0.e1], kb, keep_all=True)
 q = b[b.id.isin(C.AMBIG)]
-print(f'\nS-amb: the 4 flagged bursts: {int(q.ok.sum())} enter E1 main (>= 2 judged), '
-      f'{int(C.image_s(L0[L0.e1 & L0.ambig]).shape[0])} judged E1 images; pass-B rescues among them: '
-      f'{int(((L0.kind == "rescue") & L0.ambig).sum())}')
+print(
+    f'\nS-amb: the 4 flagged bursts: {int(q.ok.sum())} enter E1 main (>= 2 judged), '
+    f'{int(C.image_s(L0[L0.e1 & L0.ambig]).shape[0])} judged E1 images; pass-B rescues among them: '
+    f'{int(((L0.kind == "rescue") & L0.ambig).sum())}'
+)
 # rater sessions: which bursts are order 1 (non-calibration?)
 o1 = L0[(L0.ps == 'A') & (L0.order == 1)]
-print(f'S-sess: order-1 bursts {o1.id.nunique()} (calibration among them: {int(o1.drop_duplicates("id").cal.sum())}); '
-      f'their E1 judged images {int(C.image_s(o1[o1.e1]).shape[0])}')
+print(
+    f'S-sess: order-1 bursts {o1.id.nunique()} (calibration among them: {int(o1.drop_duplicates("id").cal.sum())}); '
+    f'their E1 judged images {int(C.image_s(o1[o1.e1]).shape[0])}'
+)

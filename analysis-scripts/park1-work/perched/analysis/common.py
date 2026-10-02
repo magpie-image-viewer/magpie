@@ -19,7 +19,9 @@ Definitions (FIELD-PARK1-PERCHED.md §1.5 as amended in §1.7):
                   second session under the same code (coordinator, 2026-09-25).
 Statistics: unit = burst; bootstrap 10,000 resamples (percentile), bursts or runs as declared; permutations 20,000.
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import itertools, os, re, sys
@@ -29,14 +31,19 @@ W = f'{PATHS.RAWS}/park1-work/'
 P2 = W + 'park_blind2/'
 PER = W + 'perched/'
 OUT = PER + 'analysis/'
-KEYED = PER + 'analysis_keyed/'     # anything with blind IDs next to bursts/settings: never copied to the repo
+KEYED = PER + 'analysis_keyed/'  # anything with blind IDs next to bursts/settings: never copied to the repo
 RATERS = ['Q1', 'Q2', 'Q3', 'Q4']
 TSm, TSp = 'TS-2 AD+2', 'TS+2 AD+2'
 NB, NP = 10000, 20000
-AMBIG = set(__import__('json').load(open(KEYED + 'rules_ids.json'))['AMBIG'])   # rules.py rule 1 (UXJHE, VNNRU, LLRWR, ENKQC)
+AMBIG = set(
+    __import__('json').load(open(KEYED + 'rules_ids.json'))['AMBIG']
+)  # rules.py rule 1 (UXJHE, VNNRU, LLRWR, ENKQC)
 FB1 = re.compile(r'from behind|rear view|rear three-quarter|3/4 rear|back to camera|above-behind', re.I)
-FB2 = re.compile(FB1.pattern + r'|turned away|facing away|angled away|tilted up away|away and down|no eye|'
-                 r'eye not visible|eye barely visible', re.I)
+FB2 = re.compile(
+    FB1.pattern + r'|turned away|facing away|angled away|tilted up away|away and down|no eye|'
+    r'eye not visible|eye barely visible',
+    re.I,
+)
 BANDS4 = [0, 8, 16, 40, 1e9]
 BAND4_LAB = ['<8', '8-16', '16-40', '>40']
 CLUT = {'clear': 0, 'some': 1, 'dense': 2}
@@ -73,21 +80,59 @@ def load():
     # box is exactly square (w == h), per the box validation (coordinator note 2026-09-25): 13 near-square body boxes
     # (462-1492 px) are 'head' in the material and 'body' in box_sq
     wh = ki.af_boxes.astype(str).str.split(',', expand=True).apply(pd.to_numeric, errors='coerce')
-    ki = ki.assign(box_sq=np.where(ki.box_state == 'none', 'none', np.where((wh[2] - wh[0]) == (wh[3] - wh[1]), 'head', 'body')))
-    A = A.merge(ki[['id', 'image', 'frame', 'box_state', 'box_sq', 'crop_rule']], on=['id', 'image'], how='left', validate='m:1')
+    ki = ki.assign(
+        box_sq=np.where(ki.box_state == 'none', 'none', np.where((wh[2] - wh[0]) == (wh[3] - wh[1]), 'head', 'body'))
+    )
+    A = A.merge(
+        ki[['id', 'image', 'frame', 'box_state', 'box_sq', 'crop_rule']], on=['id', 'image'], how='left', validate='m:1'
+    )
     A['kind'] = 'A'
     A['img'] = 'A' + A.image.astype(str)
     Bq = R[R.ps == 'B'].copy()
-    Bq = Bq.merge(kp[['id', 'image', 'kind', 'src_image', 'frame', 'box_state', 'zone', 'reason', 'passA']]
-                  .rename(columns={'reason': 'reasonA'}), on=['id', 'image'], how='left', validate='1:1')
-    Bq = Bq.merge(ki[['id', 'image', 'box_sq']].rename(columns={'image': 'src_image'}), on=['id', 'src_image'], how='left',
-                  validate='m:1')
+    Bq = Bq.merge(
+        kp[['id', 'image', 'kind', 'src_image', 'frame', 'box_state', 'zone', 'reason', 'passA']].rename(
+            columns={'reason': 'reasonA'}
+        ),
+        on=['id', 'image'],
+        how='left',
+        validate='1:1',
+    )
+    Bq = Bq.merge(
+        ki[['id', 'image', 'box_sq']].rename(columns={'image': 'src_image'}),
+        on=['id', 'src_image'],
+        how='left',
+        validate='m:1',
+    )
     Bq['img'] = 'B' + Bq.image.astype(str)
     Bq['crop_rule'] = 'passB'
     L = pd.concat([A, Bq], ignore_index=True)
     assert L.box_state.notna().all() and L.kind.notna().all() and L.box_sq.notna().all()
-    L = L.merge(kb[['id', 'B', 'set', 'run', 'block', 'fd_m', 'dof_mm', 'ext', 'species', 'tone', 'scene', 'clutter',
-                    'clut', 'band', 'logd', 'cal', 'lrater']], on='id', how='left', validate='m:1')
+    L = L.merge(
+        kb[
+            [
+                'id',
+                'B',
+                'set',
+                'run',
+                'block',
+                'fd_m',
+                'dof_mm',
+                'ext',
+                'species',
+                'tone',
+                'scene',
+                'clutter',
+                'clut',
+                'band',
+                'logd',
+                'cal',
+                'lrater',
+            ]
+        ],
+        on='id',
+        how='left',
+        validate='m:1',
+    )
     L['judged'] = L.rating.isin(['sharp', 'soft'])
     L['sharp'] = (L.rating == 'sharp').astype(float)
     L['soft'] = (L.rating == 'soft').astype(float)
@@ -106,8 +151,10 @@ def as_cant(L, col):
     """rows flagged in `col` become cant_judge / from_behind (sensitivity S-fb)."""
     L = L.copy()
     m = L[col]
-    L.loc[m, 'rating'] = 'cant_judge'; L.loc[m, 'reason'] = 'from_behind'
-    L.loc[m, 'judged'] = False; L.loc[m, ['sharp', 'soft', 'cs']] = 0.0
+    L.loc[m, 'rating'] = 'cant_judge'
+    L.loc[m, 'reason'] = 'from_behind'
+    L.loc[m, 'judged'] = False
+    L.loc[m, ['sharp', 'soft', 'cs']] = 0.0
     return L
 
 
@@ -118,7 +165,8 @@ def burst_p(L, kb, min_j=2, cal_rule='mean_n', val='sharp', den='judged', keep_a
         cal = int(g.cal.iloc[0])
         dm = g.judged if den == 'judged' else (g.rating == 'soft')
         if not cal:
-            nj = int(dm.sum()); ns = float(g.loc[dm, val].sum())
+            nj = int(dm.sum())
+            ns = float(g.loc[dm, val].sum())
             p = ns / nj if nj else np.nan
             ok = nj >= min_j
             nr = 1
@@ -128,42 +176,85 @@ def burst_p(L, kb, min_j=2, cal_rule='mean_n', val='sharp', den='judged', keep_a
             nj_r, p_r = [], []
             for s in slots:
                 d = s.judged if den == 'judged' else (s.rating == 'soft')
-                nj_r.append(int(d.sum())); p_r.append(float(s.loc[d, val].sum()) / d.sum() if d.sum() else np.nan)
+                nj_r.append(int(d.sum()))
+                p_r.append(float(s.loc[d, val].sum()) / d.sum() if d.sum() else np.nan)
             nj_r, p_r = np.array(nj_r, float), np.array(p_r, float)
             if cal_rule == 'each':
                 m = nj_r >= min_j
-                ok = m.any(); p = np.nanmean(p_r[m]) if ok else np.nan; nj = nj_r[m].mean() if ok else 0
+                ok = m.any()
+                p = np.nanmean(p_r[m]) if ok else np.nan
+                nj = nj_r[m].mean() if ok else 0
             else:
-                nj = nj_r.mean(); p = np.nanmean(p_r) if np.isfinite(p_r).any() else np.nan
+                nj = nj_r.mean()
+                p = np.nanmean(p_r) if np.isfinite(p_r).any() else np.nan
                 ok = nj >= min_j and np.isfinite(p)
-            ns = np.nan; nr = len(slots)
+            ns = np.nan
+            nr = len(slots)
         if ok or keep_all:
             out.append(dict(id=aid, p=p, n_judged=nj, n_raters=nr, ok=ok))
     o = pd.DataFrame(out, columns=['id', 'p', 'n_judged', 'n_raters', 'ok'])
-    return o.merge(kb[['id', 'B', 'set', 'run', 'block', 'fd_m', 'dof_mm', 'logd', 'band', 'ext', 'species', 'tone',
-                       'scene', 'clutter', 'clut', 'cal', 'lrater']], on='id', how='left')
+    return o.merge(
+        kb[
+            [
+                'id',
+                'B',
+                'set',
+                'run',
+                'block',
+                'fd_m',
+                'dof_mm',
+                'logd',
+                'band',
+                'ext',
+                'species',
+                'tone',
+                'scene',
+                'clutter',
+                'clut',
+                'cal',
+                'lrater',
+            ]
+        ],
+        on='id',
+        how='left',
+    )
 
 
 def image_s(L):
     """image-level table over judged rows: s = mean sharp indicator of the judging raters (cs = clutter-sharp soft)."""
     J = L[L.judged]
-    return J.groupby(['id', 'img']).agg(s=('sharp', 'mean'), cs=('cs', 'mean'), soft=('soft', 'mean'),
-                                        n_r=('rater', 'nunique'), B=('B', 'first'), run=('run', 'first'),
-                                        box_state=('box_state', 'first'), box_sq=('box_sq', 'first'), kind=('kind', 'first'),
-                                        clutter=('clutter', 'first')).reset_index()
+    return (
+        J.groupby(['id', 'img'])
+        .agg(
+            s=('sharp', 'mean'),
+            cs=('cs', 'mean'),
+            soft=('soft', 'mean'),
+            n_r=('rater', 'nunique'),
+            B=('B', 'first'),
+            run=('run', 'first'),
+            box_state=('box_state', 'first'),
+            box_sq=('box_sq', 'first'),
+            kind=('kind', 'first'),
+            clutter=('clutter', 'first'),
+        )
+        .reset_index()
+    )
 
 
 # ---------------------------------------------------------------- statistics
 def boot_mean(y, n=NB, seed=11):
-    y = np.asarray(y, float); rng = np.random.default_rng(seed)
+    y = np.asarray(y, float)
+    rng = np.random.default_rng(seed)
     return np.percentile(y[rng.integers(0, len(y), (n, len(y)))].mean(1), [2.5, 97.5])
 
 
 def boot_cluster_mean(y, cl, n=NB, seed=12):
     """resample clusters (runs) with replacement, keep all their units, mean over units."""
     y, cl = np.asarray(y, float), np.asarray(cl)
-    u = np.unique(cl); idx = [np.where(cl == c)[0] for c in u]
-    sums = np.array([y[i].sum() for i in idx]); cnt = np.array([len(i) for i in idx])
+    u = np.unique(cl)
+    idx = [np.where(cl == c)[0] for c in u]
+    sums = np.array([y[i].sum() for i in idx])
+    cnt = np.array([len(i) for i in idx])
     rng = np.random.default_rng(seed)
     k = rng.integers(0, len(u), (n, len(u)))
     return np.percentile(sums[k].sum(1) / cnt[k].sum(1), [2.5, 97.5])
@@ -199,7 +290,8 @@ def boot_pooled_diff(Sx, Sy, col='s', n=NB, seed=14, paired=False):
     else:
         ax = Sx.groupby('B')[col].agg(['sum', 'size']).values
         ay = Sy.groupby('B')[col].agg(['sum', 'size']).values
-        kx = rng.integers(0, len(ax), (n, len(ax))); ky = rng.integers(0, len(ay), (n, len(ay)))
+        kx = rng.integers(0, len(ax), (n, len(ax)))
+        ky = rng.integers(0, len(ay), (n, len(ay)))
         d = ax[kx, 0].sum(1) / ax[kx, 1].sum(1) - ay[ky, 0].sum(1) / ay[ky, 1].sum(1)
     return np.nanpercentile(d, [2.5, 97.5])
 
@@ -215,7 +307,9 @@ def strat_diff(y, g, st):
     for s in np.unique(st):
         m = st == s
         if (g[m] == 1).any() and (g[m] == 0).any():
-            w = m.sum(); num += w * (y[m & (g == 1)].mean() - y[m & (g == 0)].mean()); den += w
+            w = m.sum()
+            num += w * (y[m & (g == 1)].mean() - y[m & (g == 0)].mean())
+            den += w
     return (num / den if den else np.nan), int(den)
 
 
@@ -256,7 +350,8 @@ def wspearman(x, y, st, min_n=3):
         if m.sum() >= min_n:
             r = spearman(x[m], y[m])
             if np.isfinite(r):
-                num += m.sum() * r; den += m.sum()
+                num += m.sum() * r
+                den += m.sum()
     return num / den if den else np.nan
 
 
@@ -284,20 +379,27 @@ def boot_spearman(x, y, cl=None, n=NB, seed=23):
     out = []
     if cl is None:
         for _ in range(n):
-            i = rng.integers(0, len(x), len(x)); out.append(spearman(x[i], y[i]))
+            i = rng.integers(0, len(x), len(x))
+            out.append(spearman(x[i], y[i]))
     else:
-        cl = np.asarray(cl); u = np.unique(cl); idx = [np.where(cl == c)[0] for c in u]
+        cl = np.asarray(cl)
+        u = np.unique(cl)
+        idx = [np.where(cl == c)[0] for c in u]
         for _ in range(n):
-            i = np.concatenate([idx[j] for j in rng.integers(0, len(u), len(u))]); out.append(spearman(x[i], y[i]))
+            i = np.concatenate([idx[j] for j in rng.integers(0, len(u), len(u))])
+            out.append(spearman(x[i], y[i]))
     return np.nanpercentile(out, [2.5, 97.5])
 
 
 def exact_run_perm(yr, gr):
     yr, gr = np.asarray(yr, float), np.asarray(gr, int)
-    obs = diff(yr, gr); n1 = gr.sum()
+    obs = diff(yr, gr)
+    n1 = gr.sum()
     null = []
     for c in itertools.combinations(range(len(yr)), n1):
-        gg = np.zeros(len(yr), int); gg[list(c)] = 1; null.append(diff(yr, gg))
+        gg = np.zeros(len(yr), int)
+        gg[list(c)] = 1
+        null.append(diff(yr, gg))
     null = np.array(null)
     return obs, np.sum(np.abs(null) >= abs(obs) - 1e-12) / len(null), len(null)
 
@@ -325,7 +427,8 @@ def boot_diff(y, g, cl=None, n=NB, seed=24):
 def boot_strat_diff_runs(y, g, st, run, n=NB, seed=25):
     """CI of the stratum-weighted difference, resampling runs (all their bursts) with replacement."""
     y, g, st, run = map(np.asarray, (y, g, st, run))
-    u = np.unique(run); idx = [np.where(run == c)[0] for c in u]
+    u = np.unique(run)
+    idx = [np.where(run == c)[0] for c in u]
     rng = np.random.default_rng(seed)
     out = []
     for _ in range(n):
@@ -335,10 +438,14 @@ def boot_strat_diff_runs(y, g, st, run, n=NB, seed=25):
 
 
 def holm(ps):
-    ps = np.asarray(ps, float); o = np.argsort(ps); m = len(ps)
-    adj = np.empty(m); run = 0
+    ps = np.asarray(ps, float)
+    o = np.argsort(ps)
+    m = len(ps)
+    adj = np.empty(m)
+    run = 0
     for r, i in enumerate(o):
-        run = max(run, min(1.0, (m - r) * ps[i])); adj[i] = run
+        run = max(run, min(1.0, (m - r) * ps[i]))
+        adj[i] = run
     return adj
 
 
@@ -348,18 +455,21 @@ def mde(sd, n1, n0, deff=1.0):
 
 def icc(y, cl):
     d = pd.DataFrame(dict(y=np.asarray(y, float), c=np.asarray(cl)))
-    k = d.groupby('c').size(); n, a = len(d), len(k)
-    m0 = (n - (k ** 2).sum() / n) / (a - 1)
+    k = d.groupby('c').size()
+    n, a = len(d), len(k)
+    m0 = (n - (k**2).sum() / n) / (a - 1)
     msb = (k * (d.groupby('c').y.mean() - d.y.mean()) ** 2).sum() / (a - 1)
     msw = ((d.y - d.groupby('c').y.transform('mean')) ** 2).sum() / (n - a)
     return (msb - msw) / (msb + (m0 - 1) * msw), k.mean(), m0
 
 
 def fleiss(tab):
-    tab = np.asarray(tab, float); n = tab.sum(1)[0]
+    tab = np.asarray(tab, float)
+    n = tab.sum(1)[0]
     assert (tab.sum(1) == n).all()
     p = tab.sum(0) / tab.sum()
-    P = ((tab ** 2).sum(1) - n) / (n * (n - 1)); Pe = (p ** 2).sum()
+    P = ((tab**2).sum(1) - n) / (n * (n - 1))
+    Pe = (p**2).sum()
     return (P.mean() - Pe) / (1 - Pe) if Pe < 1 else np.nan
 
 

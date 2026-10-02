@@ -12,6 +12,7 @@ the runtime computes it). The caches may be older than the model; only the store
 
 usage: stackfeat.py --set NAME=cache.json [--set ...] --out frames_in.csv [--gap-stack 10]
 """
+
 import argparse
 import json
 import math
@@ -24,12 +25,29 @@ import pandas as pd
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..'))
 sys.path.insert(0, os.path.join(HERE, '..', 'stacks'))
-from field import burst as B, cppmodel, focus_abs, merged   # noqa: E402
-import af_field                                               # noqa: E402
-import score_stacks as SS                                     # noqa: E402
+from field import burst as B, cppmodel, focus_abs, merged  # noqa: E402
+import af_field  # noqa: E402
+import score_stacks as SS  # noqa: E402
 
-KEEP = ('lum_r2post', 'lum_z2_log10', 'raw_gate', 'raw_why', 'fa_tile75', 'fa_hf', 'fa_ob', 'fa_sn', 'fa_tiles',
-        'lib_es_c50', 'lib_es_n50', 'lib_tiles_c', 'lib_tiles_total', 'lib_hf_n', 'lib_ob_med', 'lib_ob_n', 'lib_noise_sigma')
+KEEP = (
+    'lum_r2post',
+    'lum_z2_log10',
+    'raw_gate',
+    'raw_why',
+    'fa_tile75',
+    'fa_hf',
+    'fa_ob',
+    'fa_sn',
+    'fa_tiles',
+    'lib_es_c50',
+    'lib_es_n50',
+    'lib_tiles_c',
+    'lib_tiles_total',
+    'lib_hf_n',
+    'lib_ob_med',
+    'lib_ob_n',
+    'lib_noise_sigma',
+)
 
 
 def main():
@@ -52,12 +70,25 @@ def main():
         fr = fr.sort_values('ts', kind='stable').reset_index(drop=True)
         fr['stack'] = SS.split_stacks(fr, a.gap_stack)
         recs = fr.to_dict('records')
-        o = pd.DataFrame(dict(set=name, stack=fr['stack'], file=fr['file'], iso=fr['iso'], fnum=fr['fnum'], fl=fr['fl'],
-                              box=fr['af_boxes'], img_w=fr['img_w'], img_h=fr['img_h'], mg_p=fr['mg_p'],
-                              mg_model=fr['mg_model'], es=fr['es'],
-                              fa_p=[cppmodel.lib_band(r)[0] for r in recs],
-                              j5_p=[SS.j5_p(r) if math.isfinite(cppmodel.lib_band(r)[0]) else math.nan for r in recs],
-                              dc_p=[cppmodel.lib_band(r)[0] for r in recs]))
+        o = pd.DataFrame(
+            dict(
+                set=name,
+                stack=fr['stack'],
+                file=fr['file'],
+                iso=fr['iso'],
+                fnum=fr['fnum'],
+                fl=fr['fl'],
+                box=fr['af_boxes'],
+                img_w=fr['img_w'],
+                img_h=fr['img_h'],
+                mg_p=fr['mg_p'],
+                mg_model=fr['mg_model'],
+                es=fr['es'],
+                fa_p=[cppmodel.lib_band(r)[0] for r in recs],
+                j5_p=[SS.j5_p(r) if math.isfinite(cppmodel.lib_band(r)[0]) else math.nan for r in recs],
+                dc_p=[cppmodel.lib_band(r)[0] for r in recs],
+            )
+        )
         for k in KEEP:
             o[k] = fr[k] if k in fr else np.nan
         o['idx'] = o.groupby('stack').cumcount()
@@ -65,8 +96,17 @@ def main():
     res = pd.concat(out, ignore_index=True)
     res.to_csv(a.out, index=False)
     print(len(res), 'frames,', res.groupby(['set', 'stack']).ngroups, 'stacks ->', a.out)
-    print(res.groupby(['set', 'stack']).agg(n=('file', 'size'), iso=('iso', 'first'), first=('file', 'first'), last=('file', 'last'),
-                                            main=('mg_model', lambda s: int((s == 'main').sum()))).to_string())
+    print(
+        res.groupby(['set', 'stack'])
+        .agg(
+            n=('file', 'size'),
+            iso=('iso', 'first'),
+            first=('file', 'first'),
+            last=('file', 'last'),
+            main=('mg_model', lambda s: int((s == 'main').sum())),
+        )
+        .to_string()
+    )
 
 
 if __name__ == '__main__':

@@ -5,6 +5,7 @@ Needs MAGPIE_SHARPLIB only for imports; runs from the repository root with the r
 Draws on the landscape JPEG (the coordinates the viewer stores), crops to the region around the mask and rotates the
 crop 90 degrees clockwise so a portrait (Rotate 270 CW) shot reads upright. Blue: tracked box, red: mask outline
 (cells set), yellow: the zone, green: the detector's own box (subj_box)."""
+
 import io
 import json
 import os
@@ -14,7 +15,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-from field import cr3, subject_cpu   # noqa: E402
+from field import cr3, subject_cpu  # noqa: E402
 
 trk, burst, out, raws = sys.argv[1:5]
 nums = [int(a) for a in sys.argv[5:]]
@@ -34,13 +35,14 @@ for n in nums:
         mx0, my0, mx1, my1, M = mk
         full = np.zeros(a.shape[:2], bool)
         ax, ay = mx0 - x0, my0 - y0
-        full[ay:ay + M.shape[0], ax:ax + M.shape[1]] = M
+        full[ay : ay + M.shape[0], ax : ax + M.shape[1]] = M
         a[full] = a[full] * 0.6 + np.array([255, 0, 0]) * 0.4
     c = Image.fromarray(a.astype(np.uint8))
     dr = ImageDraw.Draw(c)
 
     def rect(b, col, w=10):
         dr.rectangle([b[0] - x0, b[1] - y0, b[2] - x0, b[3] - y0], outline=col, width=w)
+
     rect(e[5], (0, 90, 255))
     if s.get('box'):
         rect(s['box'], (0, 255, 0), 6)

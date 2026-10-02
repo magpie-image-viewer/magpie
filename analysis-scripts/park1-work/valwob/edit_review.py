@@ -1,36 +1,65 @@
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
-p = f'{PATHS.REPO}/AF-WOBBLE-VALIDATION.md'; s = open(p).read()
+
+p = f'{PATHS.REPO}/AF-WOBBLE-VALIDATION.md'
+s = open(p).read()
 R = []
-R.append(("""- **Pipeline code I did use:** from the repo's `af_bird.py`, only `read_cr3` (to read the embedded JPEG) and `apply`
+R.append(
+    (
+        """- **Pipeline code I did use:** from the repo's `af_bird.py`, only `read_cr3` (to read the embedded JPEG) and `apply`
   (the homography).""",
-"""- **Pipeline code I did use:** from the repo's `af_bird.py`, only `read_cr3` (to read the embedded JPEG and the CR3
+        """- **Pipeline code I did use:** from the repo's `af_bird.py`, only `read_cr3` (to read the embedded JPEG and the CR3
   header) and `apply` (the homography). The undocumented float tag 0x4058 was read the way `field/meta.py` reads it
-  (word 1 as float32); `field/` was not edited."""))
-R.append(("""Strip-artefact share ≤ 7 %. Caveats: 53 % is 31–62 % over thresholds of 20–8 mm, and F1/F2 overlap, so there are 0.36 distinct events/s (`claim2.txt`, `claim2b.txt`, `artbound.txt`, `misc.txt`) |""",
-"""Strip-artefact share ≤ 7 % from the bracket, and about 0 from the fine float tag 0x4058, whose own values alternate in 63 % of F1 windows vs 11 % elsewhere (section 8.1). Caveats: 53 % is 31–62 % over thresholds of 20–8 mm, and F1/F2 overlap, so there are 0.36 distinct events/s (`claim2.txt`, `claim2b.txt`, `artbound.txt`, `misc.txt`, `tagalt.txt`) |"""))
-R.append(("""| 6 | EXIF FocusDistance lags the image by ~2 stills in CR3 (1 in batch 7, 0 in batch-15 JPEG); stall EXIF checks unaffected | 2-still lag **CONFIRMED**; batch-7/15 exceptions **REFUTED**; stall checks **CONFIRMED** | The lag is 2 stills in *every* batch, CR3 and JPEG M alike. The exceptions come from `exiflag.py` scoring all lags with a lag-0 fit. With the lag applied, the stall EXIF agreement stays at a median of 100 % (`lag.txt`, `samebin.txt`, `stall.txt`) |""",
-"""| 6 | EXIF FocusDistance lags the image by ~2 stills in CR3 (1 in batch 7, 0 in batch-15 JPEG); stall EXIF checks unaffected | 2-still lag **CONFIRMED**; batch-7/15 exceptions **REFUTED**; stall checks **CONFIRMED** | The lag is the same in *every* batch, CR3 and JPEG M alike: 2.0 stills for the FocusDistanceLower/Upper bracket and 2.5 for the float tag 0x4058, which is sampled about half a frame later. The exceptions come from `exiflag.py` scoring all lags with a lag-0 fit. With the lag applied, the stall EXIF agreement stays at a median of 100 %; with the float tag every stall run agrees in ≥ 90 % of its stills (`lag.txt`, `samebin.txt`, `stall.txt`, `taglag.txt`, `taggain.txt`) |"""))
-R.append(("""| – | Lead: EXIF timing differs between in-camera JPEG and CR3 | **REFUTED** | Same 2-still lag (`lag.txt`, `samebin.txt`) |""",
-"""| – | Lead: EXIF timing differs between in-camera JPEG and CR3 | **REFUTED** | Same lag for both tags in CR3 and JPEG M (`lag.txt`, `samebin.txt`, `taglag.txt`) |
-| – | 9 "demonstrable strip artefacts" (bracket FLAT although a reversal was predicted); ex3 "strip hopping" | **REFUTED** | The float tag moves 17–37 mm in every one of the 9 and alternates in 8. Ex3 zig-zags in the float by 10–14 mm; the strip roughly doubles it (`tagart.txt`) |"""))
-R.append(("""  - The lens really steps back and forth on erratic flights. The lens-reported distance moves with the zig-zags
+  (word 1 as float32); `field/` was not edited.""",
+    )
+)
+R.append(
+    (
+        """Strip-artefact share ≤ 7 %. Caveats: 53 % is 31–62 % over thresholds of 20–8 mm, and F1/F2 overlap, so there are 0.36 distinct events/s (`claim2.txt`, `claim2b.txt`, `artbound.txt`, `misc.txt`) |""",
+        """Strip-artefact share ≤ 7 % from the bracket, and about 0 from the fine float tag 0x4058, whose own values alternate in 63 % of F1 windows vs 11 % elsewhere (section 8.1). Caveats: 53 % is 31–62 % over thresholds of 20–8 mm, and F1/F2 overlap, so there are 0.36 distinct events/s (`claim2.txt`, `claim2b.txt`, `artbound.txt`, `misc.txt`, `tagalt.txt`) |""",
+    )
+)
+R.append(
+    (
+        """| 6 | EXIF FocusDistance lags the image by ~2 stills in CR3 (1 in batch 7, 0 in batch-15 JPEG); stall EXIF checks unaffected | 2-still lag **CONFIRMED**; batch-7/15 exceptions **REFUTED**; stall checks **CONFIRMED** | The lag is 2 stills in *every* batch, CR3 and JPEG M alike. The exceptions come from `exiflag.py` scoring all lags with a lag-0 fit. With the lag applied, the stall EXIF agreement stays at a median of 100 % (`lag.txt`, `samebin.txt`, `stall.txt`) |""",
+        """| 6 | EXIF FocusDistance lags the image by ~2 stills in CR3 (1 in batch 7, 0 in batch-15 JPEG); stall EXIF checks unaffected | 2-still lag **CONFIRMED**; batch-7/15 exceptions **REFUTED**; stall checks **CONFIRMED** | The lag is the same in *every* batch, CR3 and JPEG M alike: 2.0 stills for the FocusDistanceLower/Upper bracket and 2.5 for the float tag 0x4058, which is sampled about half a frame later. The exceptions come from `exiflag.py` scoring all lags with a lag-0 fit. With the lag applied, the stall EXIF agreement stays at a median of 100 %; with the float tag every stall run agrees in ≥ 90 % of its stills (`lag.txt`, `samebin.txt`, `stall.txt`, `taglag.txt`, `taggain.txt`) |""",
+    )
+)
+R.append(
+    (
+        """| – | Lead: EXIF timing differs between in-camera JPEG and CR3 | **REFUTED** | Same 2-still lag (`lag.txt`, `samebin.txt`) |""",
+        """| – | Lead: EXIF timing differs between in-camera JPEG and CR3 | **REFUTED** | Same lag for both tags in CR3 and JPEG M (`lag.txt`, `samebin.txt`, `taglag.txt`) |
+| – | 9 "demonstrable strip artefacts" (bracket FLAT although a reversal was predicted); ex3 "strip hopping" | **REFUTED** | The float tag moves 17–37 mm in every one of the 9 and alternates in 8. Ex3 zig-zags in the float by 10–14 mm; the strip roughly doubles it (`tagart.txt`) |""",
+    )
+)
+R.append(
+    (
+        """  - The lens really steps back and forth on erratic flights. The lens-reported distance moves with the zig-zags
     every time it moves at all.""",
-"""  - The lens really steps back and forth on erratic flights. The lens-reported distance moves with the zig-zags
+        """  - The lens really steps back and forth on erratic flights. The lens-reported distance moves with the zig-zags
     every time it moves at all.
   - A finer, undocumented lens-distance tag (0x4058) shows the same back-and-forth, at about the size of an ordinary
-    tracking step."""))
-R.append(("""- **The two zig-zags:** (batch7, R52_1225…) and (batch7, R52_1482…). Their EXIF bin is constant over the whole perched
+    tracking step.""",
+    )
+)
+R.append(
+    (
+        """- **The two zig-zags:** (batch7, R52_1225…) and (batch7, R52_1482…). Their EXIF bin is constant over the whole perched
   sequence at either lag, so they are strip-only, as claimed.""",
-"""- **The two zig-zags:** (batch7, R52_1225…) and (batch7, R52_1482…). Their EXIF bin is constant over the whole perched
+        """- **The two zig-zags:** (batch7, R52_1225…) and (batch7, R52_1482…). Their EXIF bin is constant over the whole perched
   sequence at either lag, so they are strip-only, as claimed. The fine float tag agrees: at the lag its steps (−1, −2,
   +7, −5 mm) don't follow the strip's −11/+11/−12/+11 mm (`taggain.txt` (e)).
 - **The float tag while perched:** SD 0.9–3.1 mm per sequence (median by batch), below the strip's 2.5–3.8 mm. The lens
-  moves by 1–3 mm while perched, and part of the strip's SD is strip noise (`taglag.txt` (3))."""))
-R.append(("""**Ruling: CONFIRMED.** The in-flight zig-zags are lens motion, with ≤ 7 % strip artefacts. Quote the rates with their
+  moves by 1–3 mm while perched, and part of the strip's SD is strip noise (`taglag.txt` (3)).""",
+    )
+)
+R.append(
+    (
+        """**Ruling: CONFIRMED.** The in-flight zig-zags are lens motion, with ≤ 7 % strip artefacts. Quote the rates with their
 threshold.""",
-"""**The fine float tag agrees** (section 8.1):
+        """**The fine float tag agrees** (section 8.1):
 - Its own values alternate (≥ 2 alternations of ≥ 3 mm) in 63 % [56, 72] of F1 episode windows, against 11 % in other
   box-on flight windows and 11 % perched.
 - Its step size inside F1 windows is 0.57 × the strip's (median 11 vs 18 mm), the same ratio as for all 10–30 mm strip
@@ -39,10 +68,14 @@ threshold.""",
 
 **Ruling: CONFIRMED.** The in-flight zig-zags are lens motion. The strip-artefact share is ≤ 7 % from the bracket and
 about 0 from the float tag. The strip does exaggerate small zig-zags on flat plateaus (ex3: about 2×). Quote the rates
-with their threshold."""))
-R.append(("""- AF-BATCH13-VALIDATION §6 and AF-BATCH14-ANALYSIS §5 stand.
+with their threshold.""",
+    )
+)
+R.append(
+    (
+        """- AF-BATCH13-VALIDATION §6 and AF-BATCH14-ANALYSIS §5 stand.
 """,
-"""- AF-BATCH13-VALIDATION §6 and AF-BATCH14-ANALYSIS §5 stand.
+        """- AF-BATCH13-VALIDATION §6 and AF-BATCH14-ANALYSIS §5 stand.
 
 ### 8.1 The undocumented float tag 0x4058 (coordinator's check)
 
@@ -116,24 +149,38 @@ measured; residual SD and 3-still-change correlation agree.
     direction.
   - The field tools' `fd_img` (the tag interpolated 2.5 frames later) will under-report frame-rate zig-zag for the
     same reason.
-"""))
-R.append(("""  5. F1 and F2 double-count 15 events.
+""",
+    )
+)
+R.append(
+    (
+        """  5. F1 and F2 double-count 15 events.
   6. Wrong perched-window length in the report's "Not testable" list.""",
-"""  5. F1 and F2 double-count 15 events.
+        """  5. F1 and F2 double-count 15 events.
   6. Wrong perched-window length in the report's "Not testable" list.
   7. "EXIF FLAT although a reversal was predicted" is taken as proof of a strip artefact. The fine float tag shows real
      17–37 mm lens moves in all 9 such episodes (section 8.1).
   8. Outside this report: the field tools' `fd_img` interpolates the float tag at 2.5 frames. That averages two stills
-     and hides frame-rate zig-zag (section 8.1)."""))
-R.append(("""  - EXIF bin reversals at the 2-still lag;""",
-"""  - lens reversals in the float tag 0x4058 (lag 2.5 for drift, integer lag 2 or phase-free alternation counts for
+     and hides frame-rate zig-zag (section 8.1).""",
+    )
+)
+R.append(
+    (
+        """  - EXIF bin reversals at the 2-still lag;""",
+        """  - lens reversals in the float tag 0x4058 (lag 2.5 for drift, integer lag 2 or phase-free alternation counts for
     zig-zag), with the EXIF bracket at lag 2 as a cross-check. While perched the float's SD is 0.9–3.1 mm, so it can
-    see a few-mm hunt that the bracket can't;"""))
-R.append(("""python3 settings.py > settings.txt; python3 misc.py > misc.txt       # settings, old-page gain, cost, thresholds""",
-"""python3 settings.py > settings.txt; python3 misc.py > misc.txt       # settings, old-page gain, cost, thresholds
+    see a few-mm hunt that the bracket can't;""",
+    )
+)
+R.append(
+    (
+        """python3 settings.py > settings.txt; python3 misc.py > misc.txt       # settings, old-page gain, cost, thresholds""",
+        """python3 settings.py > settings.txt; python3 misc.py > misc.txt       # settings, old-page gain, cost, thresholds
 python3 tag4058.py -j 4                          # float tag 0x4058 + bracket for every raw (CR3 header bytes), ~2.5 min
 python3 -W ignore taglag.py > taglag.txt; python3 -W ignore taggain.py 2.5 > taggain.txt   # section 8.1
-python3 -W ignore tagalt.py > tagalt.txt; python3 tagart.py > tagart.txt; python3 showtag.py BATCH FILE [before after]"""))
+python3 -W ignore tagalt.py > tagalt.txt; python3 tagart.py > tagart.txt; python3 showtag.py BATCH FILE [before after]""",
+    )
+)
 for a, b in R:
     assert s.count(a) == 1, a[:60]
     s = s.replace(a, b)

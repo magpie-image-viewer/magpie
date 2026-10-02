@@ -19,17 +19,20 @@ Labels (lens_eyecheck_labels.py), per E<k>: sharper = A / B / same / cant (bird'
   at another distance in the frame where the bird is blurrier: FG (in front) / BG (behind) / none / cant; move = the bird
   visibly changed position / posture between A and B (y / n).
 Usage: python3 lens_eyecheck.py [-j 8]   -> lens/eyecheck/sheet_<k>.jpg, eyecheck_key.csv, eyecheck_rule.txt"""
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import os, sys, time
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np, pandas as pd
 from PIL import Image, ImageDraw, ImageFont
+
 sys.path.insert(0, PATHS.REPO)
-from core import af_bird                     # noqa: E402
-from field import tjdec            # noqa: E402
-from lens_load import OUT, RAW     # noqa: E402
+from core import af_bird  # noqa: E402
+from field import tjdec  # noqa: E402
+from lens_load import OUT, RAW  # noqa: E402
 
 W, H = 8192, 5464
 FONT = ImageFont.truetype('/usr/share/fonts/TTF/DejaVuSans-Bold.ttf', 16)
@@ -37,7 +40,8 @@ D = OUT + 'eyecheck/'
 
 
 def clampbox(cx, cy, w, h):
-    x0 = min(max(0, cx - w / 2), W - w); y0 = min(max(0, cy - h / 2), H - h)
+    x0 = min(max(0, cx - w / 2), W - w)
+    y0 = min(max(0, cy - h / 2), H - h)
     return int(x0), int(y0), int(x0 + w), int(y0 + h)
 
 
@@ -47,12 +51,18 @@ def crops(args):
     R1 = clampbox(cx, cy, 400, 400)
     a = Image.fromarray(np.ascontiguousarray(tjdec.decode(jpg, R1, 1, gray=False)))
     R3 = clampbox(cx, cy, 1200, 1200)
-    b = Image.fromarray(np.ascontiguousarray(tjdec.decode(jpg, (R3[0] // 2, R3[1] // 2, R3[2] // 2, R3[3] // 2), 2, gray=False)))
+    b = Image.fromarray(
+        np.ascontiguousarray(tjdec.decode(jpg, (R3[0] // 2, R3[1] // 2, R3[2] // 2, R3[3] // 2), 2, gray=False))
+    )
     b = b.resize((400, 400), Image.LANCZOS)
     if box is not None:
-        x, y, w, h = box; s = 400 / 1200
-        ImageDraw.Draw(b).rectangle([(x - w / 2 - R3[0]) * s, (y - h / 2 - R3[1]) * s, (x + w / 2 - R3[0]) * s,
-                                     (y + h / 2 - R3[1]) * s], outline=(255, 40, 40), width=2)
+        x, y, w, h = box
+        s = 400 / 1200
+        ImageDraw.Draw(b).rectangle(
+            [(x - w / 2 - R3[0]) * s, (y - h / 2 - R3[1]) * s, (x + w / 2 - R3[0]) * s, (y + h / 2 - R3[1]) * s],
+            outline=(255, 40, 40),
+            width=2,
+        )
     return a, b
 
 
@@ -66,9 +76,11 @@ def main():
     fr = pd.read_pickle(OUT + 'frames_lens.pkl')
     perched = ep.cls.isin(['NT', 'JAY']) | ((ep.cls == 'TO') & (ep.phase == 'pre'))
     S0 = ep[perched & (ep.kind == 'exc1') & (ep.peak.abs() >= 3)]
-    pools = [('S1', ep[perched & (ep.kind == 'exc1') & (ep.peak.abs() < 3)], 20),
-             ('S2', ep[perched & (ep.kind == 'exc05') & (ep.peak.abs() < 1)], 12),
-             ('S3', ep[(ep.cls == 'TO') & (ep.phase == 'post') & (ep.kind == 'exc1')], 8)]
+    pools = [
+        ('S1', ep[perched & (ep.kind == 'exc1') & (ep.peak.abs() < 3)], 20),
+        ('S2', ep[perched & (ep.kind == 'exc05') & (ep.peak.abs() < 1)], 12),
+        ('S3', ep[(ep.cls == 'TO') & (ep.phase == 'post') & (ep.kind == 'exc1')], 8),
+    ]
     rng = np.random.default_rng(24092026)
 
     def ref_frame(e):
@@ -89,15 +101,17 @@ def main():
     for _, e in S0.iterrows():
         sel.append(('S0', e))
     for name, pool, k in pools:
-        order = rng.permutation(len(pool)); got = 0
+        order = rng.permutation(len(pool))
+        got = 0
         for i in order:
             if got >= k:
                 break
             e = pool.iloc[i]
             if ref_frame(e) is None:
                 continue
-            sel.append((name, e)); got += 1
-    sel = [sel[i] for i in rng.permutation(len(sel))]      # display order shuffled: E number does not reveal the stratum
+            sel.append((name, e))
+            got += 1
+    sel = [sel[i] for i in rng.permutation(len(sel))]  # display order shuffled: E number does not reveal the stratum
     rows, jobs = [], []
     for k, (st, e) in enumerate(sel):
         r = ref_frame(e)
@@ -113,20 +127,46 @@ def main():
             if other.kind in ('head', 'body') and np.isfinite(other.box_cx):
                 return other.box_cx, other.box_cy, None
             return W / 2, H / 2, None
+
         ca, cb = ctr(A, Bf), ctr(Bf, A)
         jobs += [(A.dir, A.file, ca[0], ca[1], ca[2]), (Bf.dir, Bf.file, cb[0], cb[1], cb[2])]
-        rows.append(dict(E=f'E{len(rows) + 1}', stratum=st, B=e.B, phase=e.phase, cls=e.cls, kind=e.kind, j0=e.j0, jpk=e.jpk,
-                         peak=e.peak, peak_mm=e.peak_mm, held=e.held, ret=e.ret, es_ratio=e.es_ratio, ring_ratio=e.ring_ratio,
-                         bg_rel=e.bg_rel, A_file=f'{A.dir}/{A.file}', B_file=f'{Bf.dir}/{Bf.file}', peak_is='A' if flip else 'B',
-                         ref_j=int(r.j), dof_mm=e.dof_mm, species=fr[fr.B == e.B].species.iloc[0],
-                         clutter=e.clutter, scene=e.scene, set=e.set, area=e.area))
+        rows.append(
+            dict(
+                E=f'E{len(rows) + 1}',
+                stratum=st,
+                B=e.B,
+                phase=e.phase,
+                cls=e.cls,
+                kind=e.kind,
+                j0=e.j0,
+                jpk=e.jpk,
+                peak=e.peak,
+                peak_mm=e.peak_mm,
+                held=e.held,
+                ret=e.ret,
+                es_ratio=e.es_ratio,
+                ring_ratio=e.ring_ratio,
+                bg_rel=e.bg_rel,
+                A_file=f'{A.dir}/{A.file}',
+                B_file=f'{Bf.dir}/{Bf.file}',
+                peak_is='A' if flip else 'B',
+                ref_j=int(r.j),
+                dof_mm=e.dof_mm,
+                species=fr[fr.B == e.B].species.iloc[0],
+                clutter=e.clutter,
+                scene=e.scene,
+                set=e.set,
+                area=e.area,
+            )
+        )
     with ProcessPoolExecutor(nj) as ex:
         ims = list(ex.map(crops, jobs))
     key = pd.DataFrame(rows)
     key.to_csv(OUT + 'eyecheck_key.csv', index=False)
     per = 4
     for s0 in range(0, len(rows), per):
-        sh = Image.new('RGB', (1606, per * 426), (30, 30, 30)); dr = ImageDraw.Draw(sh)
+        sh = Image.new('RGB', (1606, per * 426), (30, 30, 30))
+        dr = ImageDraw.Draw(sh)
         for i in range(s0, min(s0 + per, len(rows))):
             Y = (i - s0) * 426
             (a1, a3), (b1, b3) = ims[2 * i], ims[2 * i + 1]

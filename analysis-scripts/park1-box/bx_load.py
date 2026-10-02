@@ -19,10 +19,13 @@ Frame-level box state `bs`:
   'none'  no AF data, or the degenerate 0,0,0,0 box (9 frames; af_field calls them 'head')
 Degenerate boxes are also removed from box geometry, jump and flip columns.
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import sys, numpy as np, pandas as pd
+
 sys.path.insert(0, f'{PATHS.REPO}/analysis-scripts/park1')
 from load import load  # noqa: E402
 
@@ -32,13 +35,28 @@ BLIND = SP + 'park_blind/'
 KEY = SP + 'park/'
 OUT = SP + 'box/'
 JAY = (190, 191)
-PITCH_MM = 36.0 / 8192          # R5 II pixel pitch at the 8192 px embedded JPEG
+PITCH_MM = 36.0 / 8192  # R5 II pixel pitch at the 8192 px embedded JPEG
 
 # typical body length (bill to tail, mm), field-guide values; only used for an approximate bird size in px
-LEN_MM = {'blue tit': 115, 'great tit': 140, 'white wagtail': 180, 'hooded crow': 480, 'rook / carrion crow': 460,
-          'rook': 450, 'crow': 470, 'corvid': 460, 'great spotted woodpecker': 230, 'jay': 340, 'tree sparrow': 140,
-          'leaf warbler': 110, 'feral pigeon': 320, 'robin': 140, 'magpie': 450, 'wood pigeon': 410,
-          'brown thrush-sized bird': 220}
+LEN_MM = {
+    'blue tit': 115,
+    'great tit': 140,
+    'white wagtail': 180,
+    'hooded crow': 480,
+    'rook / carrion crow': 460,
+    'rook': 450,
+    'crow': 470,
+    'corvid': 460,
+    'great spotted woodpecker': 230,
+    'jay': 340,
+    'tree sparrow': 140,
+    'leaf warbler': 110,
+    'feral pigeon': 320,
+    'robin': 140,
+    'magpie': 450,
+    'wood pigeon': 410,
+    'brown thrush-sized bird': 220,
+}
 
 
 def species_len(s):
@@ -58,8 +76,12 @@ def ratings():
     kb = pd.read_csv(KEY + 'blind_key.csv')[['order', 'id', 'B']]
     rb, rf = [], []
     for k in range(1, 5):
-        b = pd.read_csv(BLIND + f'ratings_bursts_R{k}.csv'); b['rater'] = k; rb.append(b)
-        f = pd.read_csv(BLIND + f'ratings_frames_R{k}.csv'); f['rater'] = k; rf.append(f)
+        b = pd.read_csv(BLIND + f'ratings_bursts_R{k}.csv')
+        b['rater'] = k
+        rb.append(b)
+        f = pd.read_csv(BLIND + f'ratings_frames_R{k}.csv')
+        f['rater'] = k
+        rf.append(f)
     rb, rf = pd.concat(rb), pd.concat(rf)
     rb['main'] = rb.order.map(main_rater)
     rb = rb[rb.rater == rb.main].drop(columns=['main'])
@@ -67,7 +89,7 @@ def ratings():
     rb = rb.merge(kb, on=['order', 'id'], how='left')
     assert rb.B.notna().all()
     idr = rb.set_index('id').rater
-    rf = rf[rf.id.map(idr) == rf.rater]           # main rater's frame calls only
+    rf = rf[rf.id.map(idr) == rf.rater]  # main rater's frame calls only
     rf = rf.drop_duplicates(['id', 'frame'], keep='last')
     rf = rf.merge(rb[['id', 'B']], on='id')
     return rb, rf
@@ -78,8 +100,15 @@ def build(save=True):
     f['jay_watoff'] = f.B.isin(JAY)
     deg = (f.af_mode == 'single') & (f.af_boxes.astype(str) == '0,0,0,0')
     f['degenerate'] = deg
-    f['bs'] = np.where(deg, 'none', np.where(f.af_mode == 'multi', 'multi', np.where(f.af_mode == 'single',
-                       np.where(f.box_kind == 'head', 'head', 'body'), 'none')))
+    f['bs'] = np.where(
+        deg,
+        'none',
+        np.where(
+            f.af_mode == 'multi',
+            'multi',
+            np.where(f.af_mode == 'single', np.where(f.box_kind == 'head', 'head', 'body'), 'none'),
+        ),
+    )
     for c in ['box_cx', 'box_cy', 'box_w', 'box_h', 'box_size']:
         f.loc[deg, c] = np.nan
     f.loc[deg, ['jump', 'kind_flip', 'frozen']] = 0
@@ -88,22 +117,45 @@ def build(save=True):
     bt = pd.read_csv(REPO + 'analysis-scripts/park1/phaseA/bursts_ge10.csv')[['B', 'run']]
     sp = pd.read_csv(REPO + 'analysis-scripts/park1/phaseA2/species.csv')[['B', 'species', 'tone', 'flight_sky']]
     f = f.merge(bt, on='B', how='left').merge(sp, on='B', how='left')
-    f.loc[f.B.isin(JAY), 'run'] = 11          # the jay bursts sit inside run 11 in time (15:14, TS-2 AD+2)
+    f.loc[f.B.isin(JAY), 'run'] = 11  # the jay bursts sit inside run 11 in time (15:14, TS-2 AD+2)
     rb, rf = ratings()
-    rbc = rb[['B', 'order', 'id', 'rater', 'takeoff', 'takeoff_type', 't0', 'in_air_at_start', 'af_on_bird_pre',
-              'bird_judgeable', 'scene', 'clutter', 'notes']].rename(columns={'notes': 'bnotes'})
+    rbc = rb[
+        [
+            'B',
+            'order',
+            'id',
+            'rater',
+            'takeoff',
+            'takeoff_type',
+            't0',
+            'in_air_at_start',
+            'af_on_bird_pre',
+            'bird_judgeable',
+            'scene',
+            'clutter',
+            'notes',
+        ]
+    ].rename(columns={'notes': 'bnotes'})
     f = f.merge(rbc, on='B', how='left')
     rfc = rf[['B', 'frame', 'rating', 'reason', 'source', 'head_zone', 'box_on_bird', 'notes']].rename(
-        columns={'frame': 'j', 'notes': 'fnotes'})
+        columns={'frame': 'j', 'notes': 'fnotes'}
+    )
     f = f.merge(rfc, on=['B', 'j'], how='left')
     f['rel'] = f.j - f.t0
     f['len_mm'] = f.species.map(species_len)
-    f['bird_px'] = f.fl * f.len_mm / f.fd_mm / PITCH_MM          # approximate bird length in px (8192 wide)
+    f['bird_px'] = f.fl * f.len_mm / f.fd_mm / PITCH_MM  # approximate bird length in px (8192 wide)
     f = f.sort_values(['B', 'j']).reset_index(drop=True)
     # burst sets
     nB = f.groupby('B').file.transform('size')
-    f['bset'] = np.where(f.B.isin(JAY), 'jay_watoff', np.where(nB < 10, 'short',
-                np.where(f.takeoff == 'yes', 'takeoff', np.where(f.takeoff == 'no', 'no_takeoff', 'unclear'))))
+    f['bset'] = np.where(
+        f.B.isin(JAY),
+        'jay_watoff',
+        np.where(
+            nB < 10,
+            'short',
+            np.where(f.takeoff == 'yes', 'takeoff', np.where(f.takeoff == 'no', 'no_takeoff', 'unclear')),
+        ),
+    )
     if save:
         f.to_pickle(OUT + 'frames_box.pkl')
     return f

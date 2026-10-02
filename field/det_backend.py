@@ -30,6 +30,7 @@ Other environment:
   MAGPIE_DET_SHARE=0   serve_in_thread() does nothing: every worker opens its own GPU session
   MAGPIE_DET_SERVER    set by serve_in_thread() for the workers (socket of the shared session)
 """
+
 import os
 import sys
 from pathlib import Path
@@ -70,7 +71,9 @@ def decode_raw(dist, cls, coef, proto, hw):
     for s in STRIDES:
         h, w = -(-H // s), -(-W // s)
         gy, gx = np.meshgrid(np.arange(h, dtype=np.float32) + 0.5, np.arange(w, dtype=np.float32) + 0.5, indexing='ij')
-        ax.append(gx.ravel()); ay.append(gy.ravel()); st.append(np.full(h * w, s, np.float32))
+        ax.append(gx.ravel())
+        ay.append(gy.ravel())
+        st.append(np.full(h * w, s, np.float32))
     ax, ay, st = np.concatenate(ax), np.concatenate(ay), np.concatenate(st)
     lt_x, lt_y, rb_x, rb_y = dist
     x0, y0, x1, y1 = ax - lt_x, ay - lt_y, ax + rb_x, ay + rb_y
@@ -88,6 +91,7 @@ class NcnnSession:
 
     def __init__(self, param, bin_, fp16=False, gpu=None, threads=1):
         import ncnn
+
         self._ncnn = ncnn
         if ncnn.get_gpu_count() < 1:
             raise RuntimeError('ncnn: no Vulkan GPU')
@@ -145,11 +149,13 @@ class NcnnSession:
 # (RemoteSession) instead of opening its own GPU session. Workers send the letterboxed
 # input, the server runs the network, and the worker decodes the raw blobs itself.
 
+
 class RemoteSession:
     """client of serve_in_thread(): the onnxruntime session interface, inference in the server"""
 
     def __init__(self, address, authkey):
         from multiprocessing.connection import Client
+
         self._conn = Client(address, family='AF_UNIX', authkey=authkey)
         self._conn.send(('hello', None))
         self.providers = list(self._conn.recv()) + ['shared']
@@ -178,9 +184,10 @@ def serve_in_thread(sess):
     address, or None (nothing served) when sess is not an NcnnSession or MAGPIE_DET_SHARE=0."""
     import secrets
     from multiprocessing.connection import Listener
+
     if not isinstance(sess, NcnnSession) or os.environ.get('MAGPIE_DET_SHARE', '1') == '0':
         return None
-    if sys.platform == 'win32':     # no AF_UNIX listener in multiprocessing: each worker opens its own
+    if sys.platform == 'win32':  # no AF_UNIX listener in multiprocessing: each worker opens its own
         return None
     key = secrets.token_bytes(16)
     addr = _sock_path()
@@ -193,13 +200,14 @@ def serve_in_thread(sess):
 def _sock_path():
     """a fresh socket path in a private temporary folder, removed when this process exits"""
     import atexit, shutil, tempfile
+
     d = tempfile.mkdtemp(prefix='magpiedet_')
     atexit.register(shutil.rmtree, d, True)
     return os.path.join(d, 'sock')
 
 
-_SERVED = []            # this process's shared sessions: (listener, stop event) of serve_in_thread,
-                        # (process, None) of serve_in_process; stop_serving() ends them
+_SERVED = []  # this process's shared sessions: (listener, stop event) of serve_in_thread,
+# (process, None) of serve_in_process; stop_serving() ends them
 
 
 def stop_serving():
@@ -225,6 +233,7 @@ def _serve(sess, lst, served=None):
     """answer the clients of Listener lst with sess, one daemon thread per connection; with served (a list),
     append (lst, stop event) to it, so stop_serving() can end the listener"""
     import threading
+
     stop = threading.Event()
     if served is not None:
         served.append((lst, stop))
@@ -239,7 +248,7 @@ def _serve(sess, lst, served=None):
                 if op == 'hello':
                     conn.send(sess.get_providers())
                     continue
-                try:            # one extractor per request: ncnn runs them concurrently on one Net
+                try:  # one extractor per request: ncnn runs them concurrently on one Net
                     conn.send((True, sess.raw(x)))
                 except Exception as e:
                     conn.send((False, f'{type(e).__name__}: {e}'))
@@ -268,11 +277,12 @@ def serve_in_process(timeout=120):
     MAGPIE_DET_SHARE=0, Windows). The child is a daemon: it ends with this process, and it also
     exits on its own when this process is killed."""
     import multiprocessing as mp, secrets
+
     if os.environ.get('MAGPIE_DET_SHARE', '1') == '0' or sys.platform == 'win32':
         return None
     key = secrets.token_bytes(16)
     addr = _sock_path()
-    ctx = mp.get_context('spawn')   # not the forkserver: it would capture the environment too early
+    ctx = mp.get_context('spawn')  # not the forkserver: it would capture the environment too early
     rd, wr = ctx.Pipe(duplex=False)
     proc = ctx.Process(target=_serve_main, args=(addr, key, wr, os.getpid()), daemon=True, name='magpie-det-server')
     proc.start()
@@ -295,11 +305,14 @@ def _serve_main(addr, key, ready, ppid):
     """serve_in_process's child: open the session, report its providers (None: no ncnn session), serve.
     It ignores SIGINT: Ctrl-C in a terminal reaches the whole process group, and this daemon ends with its parent"""
     import signal, threading, time
+
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     from multiprocessing.connection import Listener
+
     for k in ('MAGPIE_DET_SERVER', 'MAGPIE_DET_AUTHKEY'):
-        os.environ.pop(k, None)     # this process is the server, not a client
+        os.environ.pop(k, None)  # this process is the server, not a client
     from field import subject
+
     sess = subject.session()
     if not isinstance(sess, NcnnSession):
         ready.send(None)
@@ -307,7 +320,7 @@ def _serve_main(addr, key, ready, ppid):
     _serve(sess, Listener(addr, family='AF_UNIX', authkey=key))
     ready.send(sess.get_providers())
     ready.close()
-    while os.getppid() == ppid:     # the parent is gone (killed): stop serving
+    while os.getppid() == ppid:  # the parent is gone (killed): stop serving
         time.sleep(1)
     try:
         os.unlink(addr)
@@ -326,10 +339,10 @@ def open_gpu(onnx_path):
         try:
             return RemoteSession(srv, bytes.fromhex(os.environ.get('MAGPIE_DET_AUTHKEY', '')))
         except Exception:
-            pass                    # server gone: open a session of our own
+            pass  # server gone: open a session of our own
 
     def fail(why):
-        if be == 'ncnn':            # asked for explicitly: say why it falls back
+        if be == 'ncnn':  # asked for explicitly: say why it falls back
             print(f'det_backend: ncnn unavailable ({why}); using onnxruntime', file=sys.stderr)
         return None
 
@@ -343,8 +356,11 @@ def open_gpu(onnx_path):
     gpu = os.environ.get('MAGPIE_NCNN_GPU')
     th = os.environ.get('MAGPIE_NCNN_THREADS', '1')
     try:
-        return NcnnSession(*files, fp16=os.environ.get('MAGPIE_NCNN_FP16', '0') == '1',
-                           gpu=int(gpu) if gpu and gpu.isdigit() else None,
-                           threads=int(th) if th.isdigit() else 1)
+        return NcnnSession(
+            *files,
+            fp16=os.environ.get('MAGPIE_NCNN_FP16', '0') == '1',
+            gpu=int(gpu) if gpu and gpu.isdigit() else None,
+            threads=int(th) if th.isdigit() else 1,
+        )
     except Exception as e:
         return fail(f'{type(e).__name__}: {e}')

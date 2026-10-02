@@ -20,6 +20,7 @@ features(fm, afbox, subjects) derives the summary numbers the viewer shows with 
 the AF box centre falls in, the sharpest chunk's p and its distance from the AF box, and which share of the
 sharp chunks (p >= SHARP_P) lies on the AF box or on a subject box.
 """
+
 import math, os, threading, time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -27,9 +28,9 @@ import numpy as np
 
 from field import tjdec
 
-CHUNK = 512                 # chunk side, px of the full-size frame
-MIN_TILES = 1               # a chunk needs this many qualifying 160 px tiles (tiles_c) for a p
-SHARP_P = 0.5               # a chunk with p >= SHARP_P counts as sharp
+CHUNK = 512  # chunk side, px of the full-size frame
+MIN_TILES = 1  # a chunk needs this many qualifying 160 px tiles (tiles_c) for a p
+SHARP_P = 0.5  # a chunk with p >= SHARP_P counts as sharp
 THREADS = min(8, os.cpu_count() or 1)
 _pool = None
 _pool_lock = threading.Lock()
@@ -46,6 +47,7 @@ def _executor():
 def backend():
     """(name, reason): 'cpp' when the C++ library loads, else 'numpy'"""
     from field import boxbackend, cppbox
+
     if os.environ.get('MAGPIE_SHARPLIB', '').strip() == '0':
         return 'numpy', 'C++ library disabled (MAGPIE_SHARPLIB=0); numpy fallback'
     if cppbox.load(boxbackend.sharplib_candidates() if cppbox._lib is None else None) is not None:
@@ -56,7 +58,7 @@ def backend():
 def grid(W, H, chunk=CHUNK):
     """chunk boxes (x0, y0, x1, y1) row by row, and (cols, rows); the last row / column holds the remainder"""
     xs, ys = list(range(0, W, chunk)), list(range(0, H, chunk))
-    if len(xs) > 1 and W - xs[-1] < chunk // 2:       # a thin remainder joins its neighbour
+    if len(xs) > 1 and W - xs[-1] < chunk // 2:  # a thin remainder joins its neighbour
         xs.pop()
     if len(ys) > 1 and H - ys[-1] < chunk // 2:
         ys.pop()
@@ -72,11 +74,13 @@ def _measure_cpp(img, boxes, iso):
         if rc != 0:
             return (math.nan, math.nan, math.nan, 0)
         return (f.p_sharp, f.es_c50, f.es_n50, f.tiles_c)
+
     return list(_executor().map(one, boxes))
 
 
 def _measure_numpy(img, boxes, iso):
     from field import focus_abs
+
     y = img.astype(np.float32)
     H, W = y.shape
     m = 32
@@ -84,13 +88,14 @@ def _measure_numpy(img, boxes, iso):
     def one(b):
         x0, y0, x1, y1 = b
         ox, oy = max(0, x0 - m) & ~1, max(0, y0 - m) & ~1
-        c = y[oy:min(H, y1 + m), ox:min(W, x1 + m)]
+        c = y[oy : min(H, y1 + m), ox : min(W, x1 + m)]
         lb = (x0 - ox, y0 - oy, x1 - ox, y1 - oy)
         t75, n = focus_abs.tile75(c, lb)
         sn = focus_abs.noise_sigma(c)
-        hf = focus_abs.hf_snr(c[lb[1]:lb[3], lb[0]:lb[2]], sn)
+        hf = focus_abs.hf_snr(c[lb[1] : lb[3], lb[0] : lb[2]], sn)
         p = focus_abs.p_sharp(t75, hf, iso) if n else math.nan
         return (p, t75, math.nan, n)
+
     return list(_executor().map(one, boxes))
 
 
@@ -100,6 +105,7 @@ def decode(jpg):
         return tjdec.decode_gray(jpg)
     import io
     from PIL import Image
+
     return np.asarray(Image.open(io.BytesIO(jpg)).convert('L'))
 
 
@@ -126,9 +132,22 @@ def compute(jpg, iso, chunk=CHUNK, name=None, img=None):
     t2 = time.perf_counter()
     fin = lambda v: None if v is None or not math.isfinite(v) else float(v)
     p = [fin(v[0]) if v[3] >= MIN_TILES else None for v in vals]
-    return dict(W=W, H=H, chunk=chunk, cols=cols, rows=rows, boxes=boxes, p=p,
-                es_c=[fin(v[1]) for v in vals], es_n=[fin(v[2]) for v in vals], tiles=[int(v[3]) for v in vals],
-                backend=name, reason=reason, decode_ms=round((t1 - t0) * 1e3, 1), measure_ms=round((t2 - t1) * 1e3, 1))
+    return dict(
+        W=W,
+        H=H,
+        chunk=chunk,
+        cols=cols,
+        rows=rows,
+        boxes=boxes,
+        p=p,
+        es_c=[fin(v[1]) for v in vals],
+        es_n=[fin(v[2]) for v in vals],
+        tiles=[int(v[3]) for v in vals],
+        backend=name,
+        reason=reason,
+        decode_ms=round((t1 - t0) * 1e3, 1),
+        measure_ms=round((t2 - t1) * 1e3, 1),
+    )
 
 
 def _overlap(a, b):
@@ -150,8 +169,9 @@ def features(fm, afbox=None, subjects=None, win=None):
     nan = math.nan
     p = np.array([nan if v is None else v for v in fm['p']], float)
     boxes = fm['boxes']
-    out = dict(p_max=nan, i_max=-1, d_max=nan, d_rel=nan, p_af=nan, gap=nan, n_sharp=int(np.sum(p >= SHARP_P)),
-               f_af=nan)
+    out = dict(
+        p_max=nan, i_max=-1, d_max=nan, d_rel=nan, p_af=nan, gap=nan, n_sharp=int(np.sum(p >= SHARP_P)), f_af=nan
+    )
     if np.isfinite(p).any():
         i = int(np.nanargmax(p))
         out.update(p_max=float(p[i]), i_max=i)
@@ -179,15 +199,30 @@ def features(fm, afbox=None, subjects=None, win=None):
         for name, sb in (subjects or {}).items():
             out['f_' + name] = sum(_overlap(b, sb) for b in sharp) / area if sb is not None else nan
     else:
-        for name in (subjects or {}):
+        for name in subjects or {}:
             out['f_' + name] = nan
     return out
 
 
 def as_json(fm, feats=None):
     """the reply of GET /api/focusmap: the grid without the chunk boxes (the page rebuilds them)"""
-    out = {k: fm[k] for k in ('W', 'H', 'chunk', 'cols', 'rows', 'p', 'es_c', 'tiles', 'backend', 'reason',
-                              'decode_ms', 'measure_ms')}
+    out = {
+        k: fm[k]
+        for k in (
+            'W',
+            'H',
+            'chunk',
+            'cols',
+            'rows',
+            'p',
+            'es_c',
+            'tiles',
+            'backend',
+            'reason',
+            'decode_ms',
+            'measure_ms',
+        )
+    }
     out['xs'] = sorted({b[0] for b in fm['boxes']}) + [fm['W']]
     out['ys'] = sorted({b[1] for b in fm['boxes']}) + [fm['H']]
     if feats is not None:

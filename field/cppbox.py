@@ -10,25 +10,59 @@ version. The debug API ("what the library sees", sharp_measure_debug_u8, debug v
 libraries built before it have no sharp_debug_version symbol, and has_debug() is then False. Search order: boxbackend.sharplib_candidates() (MAGPIE_SHARPLIB, else ../sharplib/build and
 build/Release next to this repository).
 """
+
 import ctypes, math, os
 
 VERSION = 3
 BANDS = ('nodata', 'soft', 'unsure', 'likely', 'sharp', 'noedge', 'wrongpart')
-ERRORS = {-1: 'bad argument', -2: 'out of memory', -3: 'box too small', -4: 'jpeg decode failed',
-          -5: 'file read failed', -6: 'not a CR3 with an embedded JPEG'}
+ERRORS = {
+    -1: 'bad argument',
+    -2: 'out of memory',
+    -3: 'box too small',
+    -4: 'jpeg decode failed',
+    -5: 'file read failed',
+    -6: 'not a CR3 with an embedded JPEG',
+}
 E_SMALL = -3
 
 _i, _f = ctypes.c_int, ctypes.c_float
 _FIELDS = [
-    ('version', _i), ('crop_w', _i), ('crop_h', _i), ('box', _i * 4),
-    ('noise_sigma', _f), ('es_q50', _f), ('es_q75', _f), ('es_max', _f),
-    ('tiles', _i), ('tiles_total', _i), ('edge_px', _i),
-    ('hf_snr', _f), ('hp_snr', _f), ('band_energy', _f), ('hp_energy', _f),
-    ('ob_med', _f), ('ob_q25', _f), ('ob_q75', _f), ('ob_n', _i), ('ob_cand', _i),
-    ('p_sharp', _f), ('band', _i), ('ms', _f),
-    ('noise_ref', _f), ('es_n50', _f), ('es_n75', _f), ('tiles_n', _i), ('hf_n', _f), ('hp_n', _f),
-    ('es_c50', _f), ('es_c75', _f), ('tiles_c', _i),
-    ('tx', _f), ('tx_ok', _i), ('tx_s', _f), ('p_tex', _f),
+    ('version', _i),
+    ('crop_w', _i),
+    ('crop_h', _i),
+    ('box', _i * 4),
+    ('noise_sigma', _f),
+    ('es_q50', _f),
+    ('es_q75', _f),
+    ('es_max', _f),
+    ('tiles', _i),
+    ('tiles_total', _i),
+    ('edge_px', _i),
+    ('hf_snr', _f),
+    ('hp_snr', _f),
+    ('band_energy', _f),
+    ('hp_energy', _f),
+    ('ob_med', _f),
+    ('ob_q25', _f),
+    ('ob_q75', _f),
+    ('ob_n', _i),
+    ('ob_cand', _i),
+    ('p_sharp', _f),
+    ('band', _i),
+    ('ms', _f),
+    ('noise_ref', _f),
+    ('es_n50', _f),
+    ('es_n75', _f),
+    ('tiles_n', _i),
+    ('hf_n', _f),
+    ('hp_n', _f),
+    ('es_c50', _f),
+    ('es_c75', _f),
+    ('tiles_c', _i),
+    ('tx', _f),
+    ('tx_ok', _i),
+    ('tx_s', _f),
+    ('p_tex', _f),
 ]
 
 
@@ -42,9 +76,22 @@ class Features(ctypes.Structure):
 
 
 class Model(ctypes.Structure):
-    _fields_ = [('b0', _f), ('b_es', _f), ('b_hf', _f), ('b_hp', _f), ('b_ob', _f), ('b_iso', _f), ('ob_missing', _f),
-                ('t_sharp', _f), ('t_likely', _f), ('t_unsure', _f), ('ob_soft', _f), ('ob_min_n', _i), ('kind', _i),
-                ('b_es2', _f)]
+    _fields_ = [
+        ('b0', _f),
+        ('b_es', _f),
+        ('b_hf', _f),
+        ('b_hp', _f),
+        ('b_ob', _f),
+        ('b_iso', _f),
+        ('ob_missing', _f),
+        ('t_sharp', _f),
+        ('t_likely', _f),
+        ('t_unsure', _f),
+        ('ob_soft', _f),
+        ('ob_min_n', _i),
+        ('kind', _i),
+        ('b_es2', _f),
+    ]
 
 
 DEBUG_VERSION = 3
@@ -52,8 +99,17 @@ MAX_GRIDS = 16
 
 
 class DebugTile(ctypes.Structure):
-    _fields_ = [('offset', _i), ('x0', _i), ('y0', _i), ('x1', _i), ('y1', _i), ('cand_c', _i), ('cand_n', _i),
-                ('es_c', _f), ('es_n', _f)]
+    _fields_ = [
+        ('offset', _i),
+        ('x0', _i),
+        ('y0', _i),
+        ('x1', _i),
+        ('y1', _i),
+        ('cand_c', _i),
+        ('cand_n', _i),
+        ('es_c', _f),
+        ('es_n', _f),
+    ]
 
 
 class DebugPoint(ctypes.Structure):
@@ -65,29 +121,81 @@ _P = ctypes.POINTER
 
 class Debug(ctypes.Structure):
     """sharp_debug of the library (include/sharp.h, debug version 3); the buffers belong to the library"""
+
     _fields_ = [
-        ('version', _i), ('isa', _i), ('x0', _i), ('y0', _i), ('w', _i), ('h', _i), ('box', _i * 4), ('crop', _P(_f)),
-        ('noise_ref', _f), ('noise_sigma', _f), ('grain_energy', _f * 5), ('grain_measured', _f * 5),
-        ('grain_limit', _f * 5), ('block', _i), ('blocks_x', _i),
-        ('blocks_y', _i), ('block_sigma', _P(_f)), ('block_range', _P(_f)), ('block_grey', _P(_f)),
-        ('block_used', _P(ctypes.c_uint8)), ('block_range_thr', _f), ('grain_w', _i), ('grain_h', _i),
-        ('grain_sigma', _P(_f)), ('tile', _i), ('cell', _i), ('n_off', _i), ('offsets', _i * 8),
-        ('es_c50_off', _f * 8), ('es_n50_off', _f * 8), ('tiles_c_off', _i * 8), ('tiles_n_off', _i * 8),
-        ('n_tiles', _i), ('tiles', _P(DebugTile)), ('edge_c', _P(ctypes.c_uint8)), ('edge_n', _P(ctypes.c_uint8)),
-        ('n_points', _i), ('points', _P(DebugPoint)), ('ob_amin', _f), ('ob_rstep', _f),
-        ('tex_energy', _f * 3), ('tex_grain', _f * 3), ('tex_fallback', _i),
-        ('model', Model), ('iso', _f), ('z', _f), ('t_b0', _f), ('t_es', _f), ('t_es2', _f), ('t_hf', _f),
-        ('t_hp', _f), ('t_ob', _f), ('t_iso', _f), ('ob_imputed', _i), ('es', _f), ('es2', _f), ('hf', _f),
-        ('hp', _f), ('features', Features),
-        ('n_grid', _i), ('grid_x', _i * MAX_GRIDS), ('grid_y', _i * MAX_GRIDS), ('grid_es_c50', _f * MAX_GRIDS),
-        ('grid_es_n50', _f * MAX_GRIDS), ('grid_tiles_c', _i * MAX_GRIDS), ('grid_tiles_n', _i * MAX_GRIDS),
+        ('version', _i),
+        ('isa', _i),
+        ('x0', _i),
+        ('y0', _i),
+        ('w', _i),
+        ('h', _i),
+        ('box', _i * 4),
+        ('crop', _P(_f)),
+        ('noise_ref', _f),
+        ('noise_sigma', _f),
+        ('grain_energy', _f * 5),
+        ('grain_measured', _f * 5),
+        ('grain_limit', _f * 5),
+        ('block', _i),
+        ('blocks_x', _i),
+        ('blocks_y', _i),
+        ('block_sigma', _P(_f)),
+        ('block_range', _P(_f)),
+        ('block_grey', _P(_f)),
+        ('block_used', _P(ctypes.c_uint8)),
+        ('block_range_thr', _f),
+        ('grain_w', _i),
+        ('grain_h', _i),
+        ('grain_sigma', _P(_f)),
+        ('tile', _i),
+        ('cell', _i),
+        ('n_off', _i),
+        ('offsets', _i * 8),
+        ('es_c50_off', _f * 8),
+        ('es_n50_off', _f * 8),
+        ('tiles_c_off', _i * 8),
+        ('tiles_n_off', _i * 8),
+        ('n_tiles', _i),
+        ('tiles', _P(DebugTile)),
+        ('edge_c', _P(ctypes.c_uint8)),
+        ('edge_n', _P(ctypes.c_uint8)),
+        ('n_points', _i),
+        ('points', _P(DebugPoint)),
+        ('ob_amin', _f),
+        ('ob_rstep', _f),
+        ('tex_energy', _f * 3),
+        ('tex_grain', _f * 3),
+        ('tex_fallback', _i),
+        ('model', Model),
+        ('iso', _f),
+        ('z', _f),
+        ('t_b0', _f),
+        ('t_es', _f),
+        ('t_es2', _f),
+        ('t_hf', _f),
+        ('t_hp', _f),
+        ('t_ob', _f),
+        ('t_iso', _f),
+        ('ob_imputed', _i),
+        ('es', _f),
+        ('es2', _f),
+        ('hf', _f),
+        ('hp', _f),
+        ('features', Features),
+        ('n_grid', _i),
+        ('grid_x', _i * MAX_GRIDS),
+        ('grid_y', _i * MAX_GRIDS),
+        ('grid_es_c50', _f * MAX_GRIDS),
+        ('grid_es_n50', _f * MAX_GRIDS),
+        ('grid_tiles_c', _i * MAX_GRIDS),
+        ('grid_tiles_n', _i * MAX_GRIDS),
     ]
 
 
 _lib = None
 path = None
 error = ''
-debug = False           # the loaded library has the debug API
+debug = False  # the loaded library has the debug API
 
 
 def load(candidates=None):
@@ -98,6 +206,7 @@ def load(candidates=None):
         return _lib
     if candidates is None:
         from field import boxbackend
+
         candidates = boxbackend.sharplib_candidates()
     tried = []
     for p in candidates:
@@ -112,8 +221,15 @@ def load(candidates=None):
                 error = f'{p} is libsharp version {v}; this viewer needs version {VERSION}'
                 return None
             lib.sharp_measure_u8.restype = ctypes.c_int
-            lib.sharp_measure_u8.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_ssize_t,
-                                             ctypes.c_int * 4, ctypes.c_float, ctypes.POINTER(Features)]
+            lib.sharp_measure_u8.argtypes = [
+                ctypes.c_void_p,
+                ctypes.c_int,
+                ctypes.c_int,
+                ctypes.c_ssize_t,
+                ctypes.c_int * 4,
+                ctypes.c_float,
+                ctypes.POINTER(Features),
+            ]
             lib.sharp_get_isa.restype = ctypes.c_int
             lib.sharp_isa_name.restype = ctypes.c_char_p
             lib.sharp_isa_name.argtypes = [ctypes.c_int]
@@ -174,6 +290,7 @@ def has_debug():
 
 def _arr(ptr, shape, dt):
     import numpy as np
+
     n = 1
     for v in shape:
         n *= int(v)
@@ -203,8 +320,9 @@ def measure_debug_u8(img, box, iso):
     f, d = Features(), Debug()
     b = (ctypes.c_int * 4)(*(int(v) for v in box))
     iso = float(iso) if iso is not None and math.isfinite(float(iso)) else 0.0
-    rc = lib.sharp_measure_debug_u8(ai['data'][0], w, h, w if st is None else st[0], b, iso, ctypes.byref(f),
-                                    ctypes.byref(d))
+    rc = lib.sharp_measure_debug_u8(
+        ai['data'][0], w, h, w if st is None else st[0], b, iso, ctypes.byref(f), ctypes.byref(d)
+    )
     try:
         if rc != 0:
             return rc, f, None
@@ -218,11 +336,47 @@ def debug_dict(d):
     block_grey, block_used, grain_sigma, edge_c, edge_n, points (n x 7: x, y, sigma, weight, ratio, amp, pass),
     tiles (list of dicts), and the scalar fields of sharp_debug (include/sharp.h). The caller frees d."""
     import numpy as np
-    out = {k: getattr(d, k) for k in (
-        'version', 'isa', 'x0', 'y0', 'w', 'h', 'noise_ref', 'noise_sigma', 'block', 'blocks_x', 'blocks_y',
-        'block_range_thr', 'grain_w', 'grain_h', 'tile', 'cell', 'n_off', 'n_tiles', 'n_points', 'ob_amin',
-        'ob_rstep', 'iso', 'z', 't_b0', 't_es', 't_es2', 't_hf', 't_hp', 't_ob', 't_iso', 'ob_imputed', 'es',
-        'es2', 'hf', 'hp')}
+
+    out = {
+        k: getattr(d, k)
+        for k in (
+            'version',
+            'isa',
+            'x0',
+            'y0',
+            'w',
+            'h',
+            'noise_ref',
+            'noise_sigma',
+            'block',
+            'blocks_x',
+            'blocks_y',
+            'block_range_thr',
+            'grain_w',
+            'grain_h',
+            'tile',
+            'cell',
+            'n_off',
+            'n_tiles',
+            'n_points',
+            'ob_amin',
+            'ob_rstep',
+            'iso',
+            'z',
+            't_b0',
+            't_es',
+            't_es2',
+            't_hf',
+            't_hp',
+            't_ob',
+            't_iso',
+            'ob_imputed',
+            'es',
+            'es2',
+            'hf',
+            'hp',
+        )
+    }
     n = d.n_off
     out['box'] = tuple(d.box)
     for k in ('grain_energy', 'grain_measured', 'grain_limit', 'tex_energy', 'tex_grain'):

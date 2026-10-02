@@ -5,6 +5,7 @@ Both run box-only (MAGPIE_SUBJECT=0, as the viewer's first pass). Every key of t
 compared: numbers must be identical except the stated tolerances (box_lapn / ring_lapn 1e-6
 relative, fa_sn / fa_hf / fa_ob / fa_p 1e-12 relative, gdesc / bdesc 1.0 grey level absolute).
 """
+
 import argparse, csv, math, os, sys
 from concurrent.futures import ProcessPoolExecutor
 
@@ -17,6 +18,7 @@ TOL_ABS = {'gdesc': 1.0, 'bdesc': 1.0}
 def _pair(p):
     os.environ['MAGPIE_SUBJECT'] = '0'
     from field import frame, fastframe
+
     try:
         a = frame.analyse(p)
         b = fastframe.analyse(p)
@@ -53,7 +55,7 @@ def main():
     else:
         paths = [l.strip() for l in open(a.frames) if l.strip()]
     if a.n:
-        paths = paths[:a.n]
+        paths = paths[: a.n]
     stats, errors, keydiff = {}, [], 0
     with ProcessPoolExecutor(a.j) as ex:
         for p, x, y, err in ex.map(_pair, paths, chunksize=4):
@@ -71,7 +73,12 @@ def main():
                 if d != float('inf'):
                     s[2] = max(s[2], d)
                 if not ok and s[0] - s[1] <= 3:
-                    print('MISMATCH', k, os.path.basename(p), *((f'max dev {d:.3g}',) if isinstance(x.get(k), list) else (x.get(k), y.get(k))))
+                    print(
+                        'MISMATCH',
+                        k,
+                        os.path.basename(p),
+                        *((f'max dev {d:.3g}',) if isinstance(x.get(k), list) else (x.get(k), y.get(k))),
+                    )
     print(f'{len(paths)} frames, {len(errors)} errors, {keydiff} rows with different key sets')
     for p, e in errors[:10]:
         print('  error', p, e)

@@ -7,13 +7,17 @@ zone points (thin grey, from field/park1/cache.json focus points / mbox of the m
 ones, so the zone outline is the union x 3502-4882, y 2358-3298 of FIELD-PARK1-ANALYSIS 7.5), the jay body box
 (red), the in-focus point(s) (orange). Prints the per-frame box, lens (lag 2) and DOF.
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import sys, io, numpy as np, pandas as pd
 from PIL import Image, ImageDraw, ImageFont
+
 sys.path.insert(0, PATHS.REPO)
 from core import af_bird
+
 BOX = f'{PATHS.RAWS}/park1-work/box/'
 RAW = f'{PATHS.RAWS}/park1/101EOSR5/'
 f = pd.read_pickle(BOX + 'frames_box2.pkl')
@@ -42,19 +46,30 @@ for fn in ['R52_1176.CR3', 'R52_1181.CR3', 'R52_1182.CR3']:
         d.rectangle([b[0] - x0, b[1] - y0, b[2] - x0, b[3] - y0], outline=(255, 140, 0), width=5)
     d.rectangle([0, 0, 520, 34], fill=(0, 0, 0))
     lens = r.fd2 if np.isfinite(r.fd2) else np.nan
-    d.text((6, 4), '%s  %s  lens(lag2) %s' % (fn[:-4], r.bs, '%.1f m' % (lens / 1000) if np.isfinite(lens) else 'n/a'),
-           fill=(255, 255, 255), font=FONT)
+    d.text(
+        (6, 4),
+        '%s  %s  lens(lag2) %s' % (fn[:-4], r.bs, '%.1f m' % (lens / 1000) if np.isfinite(lens) else 'n/a'),
+        fill=(255, 255, 255),
+        font=FONT,
+    )
     pans.append(c.resize((c.width // 2, c.height // 2), Image.LANCZOS))
 W = sum(p.width for p in pans) + 8 * (len(pans) - 1)
 out = Image.new('RGB', (W, pans[0].height), (30, 30, 30))
 x = 0
 for p in pans:
-    out.paste(p, (x, 0)); x += p.width + 8
+    out.paste(p, (x, 0))
+    x += p.width + 8
 out.save(BOX + 'v2/img/jay_B190_zone.jpg', quality=90)
 # 1:1 crops of the in-focus points and of the jay box centre in R52_1176
 for fn, box in [('R52_1181.CR3', None), ('R52_1182.CR3', None)]:
     r = g[g.file == fn].iloc[0]
     print(fn, 'in-focus point(s):', r.mbox, '| zone x %d-%d y %d-%d' % (ZONE[0], ZONE[2], ZONE[1], ZONE[3]))
-print('jay body box R52_1170-1180 union: x %d-%d, y %d-%d' % (
-    min(float(s.split(',')[0]) for s in g.af_boxes.dropna()), max(float(s.split(',')[2]) for s in g.af_boxes.dropna()),
-    min(float(s.split(',')[1]) for s in g.af_boxes.dropna()), max(float(s.split(',')[3]) for s in g.af_boxes.dropna())))
+print(
+    'jay body box R52_1170-1180 union: x %d-%d, y %d-%d'
+    % (
+        min(float(s.split(',')[0]) for s in g.af_boxes.dropna()),
+        max(float(s.split(',')[2]) for s in g.af_boxes.dropna()),
+        min(float(s.split(',')[1]) for s in g.af_boxes.dropna()),
+        max(float(s.split(',')[3]) for s in g.af_boxes.dropna()),
+    )
+)

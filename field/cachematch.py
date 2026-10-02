@@ -8,6 +8,7 @@ copied with its path fields rewritten to the new place and stored under the new 
 One dict is built when the cache loads (Index.add per key, no scan per frame). Two rows with the same name, size
 and time: the one whose folder name equals the new folder's name wins, else the first one added.
 """
+
 import os
 
 
@@ -36,7 +37,7 @@ def relocate(row, path):
             if v == old:
                 r[k] = path
             elif old_dir and v.startswith(old_dir + os.sep):
-                r[k] = new_dir + v[len(old_dir):]
+                r[k] = new_dir + v[len(old_dir) :]
     r['path'] = path
     r['dir'] = os.path.basename(new_dir)
     return r
@@ -46,7 +47,7 @@ class Index:
     """name + size + mtime index of cache keys: add() while the cache loads, adopt() on a miss"""
 
     def __init__(self):
-        self.by_alt = {}                # (version, name, size, mtime) -> [(parent folder name, row), ...]
+        self.by_alt = {}  # (version, name, size, mtime) -> [(parent folder name, row), ...]
 
     def __len__(self):
         return len(self.by_alt)
@@ -56,7 +57,8 @@ class Index:
         if k is None:
             return
         self.by_alt.setdefault((k[0], os.path.basename(k[1]), k[2], k[3]), []).append(
-            (os.path.basename(os.path.dirname(k[1])), row))
+            (os.path.basename(os.path.dirname(k[1])), row)
+        )
 
     def find(self, key):
         """-> the stored row of the frame of `key` under another folder (not relocated), or None"""

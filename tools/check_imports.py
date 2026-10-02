@@ -9,6 +9,7 @@ followed through the repository's own modules, must not resolve to a file under 
 Dynamic part: after importing af_viewer and af_field in a fresh interpreter, no loaded module may come from
 those folders. Exit status 1 when either part finds one.
 """
+
 import ast, os, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -45,7 +46,7 @@ def imports(path):
             f = resolve(n.module or '', d, n.level)
             if f:
                 yield f
-            for a in n.names:            # from pkg import module
+            for a in n.names:  # from pkg import module
                 g = resolve(((n.module + '.') if n.module else '') + a.name, d, n.level)
                 if g:
                     yield g
@@ -67,10 +68,13 @@ def static():
 
 
 def dynamic():
-    code = ('import sys; sys.path.insert(0, %r); import af_viewer, af_field; '
-            'print("\\n".join(sorted(getattr(m, "__file__", None) or "" for m in list(sys.modules.values()))))' % ROOT)
-    r = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, cwd=ROOT,
-                       env=dict(os.environ, MAGPIE_SUBJECT='0'))
+    code = (
+        'import sys; sys.path.insert(0, %r); import af_viewer, af_field; '
+        'print("\\n".join(sorted(getattr(m, "__file__", None) or "" for m in list(sys.modules.values()))))' % ROOT
+    )
+    r = subprocess.run(
+        [sys.executable, '-c', code], capture_output=True, text=True, cwd=ROOT, env=dict(os.environ, MAGPIE_SUBJECT='0')
+    )
     if r.returncode:
         return None, r.stderr.strip().splitlines()[-1:]
     files = [os.path.abspath(f) for f in r.stdout.split('\n') if f]

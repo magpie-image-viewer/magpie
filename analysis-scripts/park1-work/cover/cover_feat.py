@@ -13,12 +13,15 @@ Contrast-free, and noise-robust enough with SF = 2 (noise bias removed in quadra
 Ridge share: of the fine sharp-edge pixels (focus_abs selection), the share with an
 opposite-sign gradient partner 2-9 px along the normal = thin line (grass, twig, stem).
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import os, sys
 import numpy as np, pandas as pd
 from concurrent.futures import ProcessPoolExecutor
+
 sys.path.insert(0, PATHS.REPO)
 from core import af_bird
 from field import tjdec, sharp, focus_abs as F
@@ -38,19 +41,20 @@ def dgrad(y, s):
 def edge_blur(y, box, sn):
     """-> dict of box-level blur features + per-cell blur grid"""
     x0, y0, x1, y1 = box
-    fx, fy = dgrad(y, SF); cx, cy = dgrad(y, SC)
+    fx, fy = dgrad(y, SF)
+    cx, cy = dgrad(y, SC)
     gf, gc = np.hypot(fx, fy), np.hypot(cx, cy)
     # coarse coherence
     jxx, jyy, jxy = F._gblur(cx * cx, 3), F._gblur(cy * cy, 3), F._gblur(cx * cy, 3)
-    coh = np.sqrt((jxx - jyy) ** 2 + 4 * jxy ** 2) / (jxx + jyy + 1e-9)
+    coh = np.sqrt((jxx - jyy) ** 2 + 4 * jxy**2) / (jxx + jyy + 1e-9)
     # non-max suppression of gc along the gradient direction (4 directions)
     ang = (np.round(np.arctan2(cy, cx) / (np.pi / 4)) % 4).astype(int)
     H, W = y.shape
     nms = np.zeros_like(gc, bool)
     for a, (dy, dx) in enumerate(((0, 1), (1, 1), (1, 0), (1, -1))):
         p = np.pad(gc, 1, mode='edge')
-        f1 = p[1 + dy:1 + dy + H, 1 + dx:1 + dx + W]
-        f2 = p[1 - dy:1 - dy + H, 1 - dx:1 - dx + W]
+        f1 = p[1 + dy : 1 + dy + H, 1 + dx : 1 + dx + W]
+        f2 = p[1 - dy : 1 - dy + H, 1 - dx : 1 - dx + W]
         nms |= (ang == a) & (gc >= f1) & (gc >= f2)
     # fine peak near the coarse centre: max of gf over +-3 px along the normal
     nx, ny = cx / (gc + 1e-9), cy / (gc + 1e-9)
@@ -61,21 +65,23 @@ def edge_blur(y, box, sn):
         sy = np.clip(np.round(yy + t * ny).astype(int), 0, H - 1)
         gfm = np.maximum(gfm, gf[sy, sx])
     # noise: white-noise gradient magnitude^2 at scale s ~ sn^2 / (4 pi s^4) (x2 for the max over 7)
-    nf2 = 2 * sn ** 2 / (4 * np.pi * SF ** 4)
-    nc = sn / np.sqrt(4 * np.pi * SC ** 4)
-    gfc = np.sqrt(np.maximum(gfm ** 2 - nf2, 0))
-    ib = np.zeros_like(gc, bool); ib[y0:y1, x0:x1] = True
-    thr = max(8 * nc, 0.8)                       # coarse edge must stand well above noise (A >~ 8 grey levels)
+    nf2 = 2 * sn**2 / (4 * np.pi * SF**4)
+    nc = sn / np.sqrt(4 * np.pi * SC**4)
+    gfc = np.sqrt(np.maximum(gfm**2 - nf2, 0))
+    ib = np.zeros_like(gc, bool)
+    ib[y0:y1, x0:x1] = True
+    thr = max(8 * nc, 0.8)  # coarse edge must stand well above noise (A >~ 8 grey levels)
     e = ib & nms & (coh >= 0.5) & (gc >= thr)
     r = gfc[e] / gc[e]
     r = np.clip(r, 1.0005, None)
-    sb2 = (SC ** 2 - r ** 2 * SF ** 2) / (r ** 2 - 1)
+    sb2 = (SC**2 - r**2 * SF**2) / (r**2 - 1)
     sb = np.sqrt(np.clip(sb2, 0.25, 100))
     w = gc[e]
     out = dict(n_edge=int(e.sum()))
     if e.sum() < 20:
         return out, None
-    o = np.argsort(sb); cw = np.cumsum(w[o]) / w.sum()
+    o = np.argsort(sb)
+    cw = np.cumsum(w[o]) / w.sum()
     out['maj_blur'] = float(sb[o][np.searchsorted(cw, 0.5)])
     out['maj_blur25'] = float(sb[o][np.searchsorted(cw, 0.25)])
     out['sharp_w'] = float(w[sb < SHARP_SB].sum() / w.sum())
@@ -101,11 +107,13 @@ def edge_blur(y, box, sn):
 def ridge_share(y, box):
     """share of fine sharp-edge pixels (focus_abs selection) that sit on a thin line"""
     x0, y0, x1, y1 = box
-    gx, gy = F._grads(y); m = np.hypot(gx, gy)
+    gx, gy = F._grads(y)
+    m = np.hypot(gx, gy)
     jxx, jyy, jxy = F._gblur(gx * gx, 1.5), F._gblur(gy * gy, 1.5), F._gblur(gx * gy, 1.5)
-    coh = np.sqrt((jxx - jyy) ** 2 + 4 * jxy ** 2) / (jxx + jyy + 1e-6)
+    coh = np.sqrt((jxx - jyy) ** 2 + 4 * jxy**2) / (jxx + jyy + 1e-6)
     rng = sharp.local_range(y)
-    cand = np.zeros_like(m, bool); cand[y0:y1, x0:x1] = True
+    cand = np.zeros_like(m, bool)
+    cand[y0:y1, x0:x1] = True
     cand &= (coh >= F.COH) & (rng >= F.FLOOR)
     if cand.sum() < 100:
         return dict(ridge=np.nan, n_sel=int(cand.sum()))
@@ -120,8 +128,8 @@ def ridge_share(y, box):
         for sgn in (1, -1):
             px = np.clip(np.round(sx_ + sgn * t * ux).astype(int), 0, W - 1)
             py = np.clip(np.round(sy_ + sgn * t * uy).astype(int), 0, H - 1)
-            dot = (gx[py, px] * ux + gy[py, px] * uy)
-            part |= (dot < -0.5 * m[sel])        # strong gradient pointing the other way: the far side of a line
+            dot = gx[py, px] * ux + gy[py, px] * uy
+            part |= dot < -0.5 * m[sel]  # strong gradient pointing the other way: the far side of a line
     return dict(ridge=float(part.mean()), n_sel=int(len(sy_)))
 
 
@@ -147,10 +155,34 @@ def main():
     b = fa[(fa.dir == '100EOSR5') & fa.file.between('R52_6464.CR3', 'R52_6484.CR3')].copy()
     bb = b.af_boxes.str.split(',', expand=True).astype(float)
     b['bx0'], b['by0'], b['bx1'], b['by1'] = bb[0], bb[1], bb[2], bb[3]
-    b['key'] = 'burst:' + b.file; b['rating'] = ''; b['round'] = 0
+    b['key'] = 'burst:' + b.file
+    b['rating'] = ''
+    b['round'] = 0
     b = b.rename(columns={'fa_p': 'p_oof'})
-    rows = pd.concat([d, b[['key', 'dir', 'file', 'iso', 'rating', 'round', 'bx0', 'by0', 'bx1', 'by1', 'fa_tile75', 'fa_tiles', 'fa_hf', 'p_oof']]],
-                     ignore_index=True)
+    rows = pd.concat(
+        [
+            d,
+            b[
+                [
+                    'key',
+                    'dir',
+                    'file',
+                    'iso',
+                    'rating',
+                    'round',
+                    'bx0',
+                    'by0',
+                    'bx1',
+                    'by1',
+                    'fa_tile75',
+                    'fa_tiles',
+                    'fa_hf',
+                    'p_oof',
+                ]
+            ],
+        ],
+        ignore_index=True,
+    )
     with ProcessPoolExecutor(max(1, os.cpu_count() - 2)) as ex:
         m = pd.DataFrame(list(ex.map(job, rows.to_dict('records'), chunksize=2)))
     rows = rows.merge(m, on='key')

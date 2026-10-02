@@ -17,17 +17,18 @@ setting needs CAL_MIN measurable frames; until then there is no floor and no mm 
 so. Once set, a floor stays (delete the calibration file to measure again). There is no generic fallback: another lens or aperture gets its own
 calibration or none.
 """
+
 import json, math, os, threading, time
 
 LAMBDA_UM = 0.55
-AIRY_K = 0.42                   # Airy sigma = AIRY_K x LAMBDA_UM x N / pitch
-CAL_V = 'lf2'                   # the calibration method; an entry of another version is measured again
-                                # (lf2: the Airy term uses the effective f-number N (1 + m) of the measured frames)
-CAL_FRAMES = 24                 # frames measured per setting
-CAL_MIN = 6                     # fewer measured frames: no floor for the setting
-CELLS_MIN = 20                  # a frame counts when its AF box holds at least this many measured cells
-MARGIN = 16                     # decode margin around the AF box (px)
-CAL_ENV = 'MAGPIE_LENS_FLOOR'      # the calibration file; '0' or 'off': no floor, no mm readout
+AIRY_K = 0.42  # Airy sigma = AIRY_K x LAMBDA_UM x N / pitch
+CAL_V = 'lf2'  # the calibration method; an entry of another version is measured again
+# (lf2: the Airy term uses the effective f-number N (1 + m) of the measured frames)
+CAL_FRAMES = 24  # frames measured per setting
+CAL_MIN = 6  # fewer measured frames: no floor for the setting
+CELLS_MIN = 20  # a frame counts when its AF box holds at least this many measured cells
+MARGIN = 16  # decode margin around the AF box (px)
+CAL_ENV = 'MAGPIE_LENS_FLOOR'  # the calibration file; '0' or 'off': no floor, no mm readout
 _LOCK = threading.Lock()
 _CAL = dict(path=None, mtime=None, data={})
 
@@ -52,8 +53,10 @@ def key(row):
     """the setting a floor belongs to: camera model, lens, f-number, picture style and its sharpness strength"""
     n = _f(row.get('fnum', row.get('FNumber')))
     fn = f'f/{n:.1f}' if math.isfinite(n) and n > 0 else 'f/?'
-    return (f"{_s(row.get('Model')) or 'unknown camera'} / {_s(row.get('LensModel')) or 'unknown lens'} / {fn} / "
-            f"{_s(row.get('PictureStyle')) or '?'} / sharpness {_s(row.get('Sharpness')) or '?'}")
+    return (
+        f"{_s(row.get('Model')) or 'unknown camera'} / {_s(row.get('LensModel')) or 'unknown lens'} / {fn} / "
+        f"{_s(row.get('PictureStyle')) or '?'} / sharpness {_s(row.get('Sharpness')) or '?'}"
+    )
 
 
 def airy_px(neff, pitch_um):
@@ -124,18 +127,21 @@ def measure(path, box):
     try:
         import numpy as np
         from field import cr3, defocus, tjdec
+
         diag = None
         if str(path).lower().endswith('.cr3'):
             head, jpg = cr3.read_cr3(path)
         elif str(path).lower().endswith('.orf'):
             from field import orf
+
             e = orf.read(path)
             head, jpg, diag = None, orf.image_jpeg(path, e), e.get('FocalPlaneDiagonal')
         else:
             head, jpg = None, open(path, 'rb').read()
         W, H, _ = tjdec.header(jpg)
         from field import optics
-        if not diag:                     # Canon: the EXIF focal-plane resolution of the CR3 header or the JPEG
+
+        if not diag:  # Canon: the EXIF focal-plane resolution of the CR3 header or the JPEG
             diag = optics.sensor_diag_of(head, None if head else jpg, W, H)
         pitch = optics.pitch_from_diag(float(diag), W, H) if diag else math.nan
         x0, y0, x1, y1 = (int(round(v)) for v in box)
@@ -147,7 +153,9 @@ def measure(path, box):
             return math.nan, 0, pitch
         sig = r[0]
         st = defocus.STEP
-        v = sig[max(0, (y0 - R[1]) // st):max(0, (y1 - R[1]) // st), max(0, (x0 - R[0]) // st):max(0, (x1 - R[0]) // st)]
+        v = sig[
+            max(0, (y0 - R[1]) // st) : max(0, (y1 - R[1]) // st), max(0, (x0 - R[0]) // st) : max(0, (x1 - R[0]) // st)
+        ]
         v = v[np.isfinite(v) & (v > 0)]
         if v.size < CELLS_MIN:
             return math.nan, int(v.size), pitch
@@ -160,6 +168,7 @@ def frame_id(path):
     """a frame's identity in the calibration file: its name, size and time, not its folder (the same raw reached
     through another folder or a link counts once)"""
     import hashlib
+
     try:
         st = os.stat(path)
         t = f'{os.path.basename(str(path))}:{st.st_size}:{int(st.st_mtime)}'
@@ -203,7 +212,7 @@ def calibrate(k, cands, mapper=map, folder=''):
         if c and c.get('state') == 'ok':
             return c
         samples = dict((c or {}).get('samples') or {})
-        neffs = dict((c or {}).get('neffs') or {})     # effective f-number of the frames whose m is known
+        neffs = dict((c or {}).get('neffs') or {})  # effective f-number of the frames whose m is known
         folders = list((c or {}).get('folders') or [])
         new = [(x, frame_id(x[0])) for x in cands]
         new = [(x, i) for x, i in new if i not in samples]
@@ -215,6 +224,7 @@ def calibrate(k, cands, mapper=map, folder=''):
         res = list(mapper(lambda x: measure(x[0][0], x[0][1]), pick))
         pitch = math.nan
         from field import optics
+
         for (x, i), (s, _, pt) in zip(pick, res):
             samples[i] = round(s, 4) if math.isfinite(s) and s > 0 else None
             ne = optics.n_eff(x[2], x[3] if len(x) > 3 else None)
@@ -229,29 +239,54 @@ def calibrate(k, cands, mapper=map, folder=''):
         fnum = next((x[0][2] for x in pick), None) if pick else (c or {}).get('fnum')
         if not math.isfinite(pitch):
             pitch = _f((c or {}).get('pitch_um'))
-        ent = dict(v=CAL_V, n=len(ok), tried=len(samples), folders=folders, fnum=fnum,
-                   pitch_um=None if not math.isfinite(pitch) else round(pitch, 4), samples=samples, neffs=neffs,
-                   date=time.strftime('%Y-%m-%d %H:%M:%S'), ms=round(1e3 * (time.perf_counter() - t0), 1))
+        ent = dict(
+            v=CAL_V,
+            n=len(ok),
+            tried=len(samples),
+            folders=folders,
+            fnum=fnum,
+            pitch_um=None if not math.isfinite(pitch) else round(pitch, 4),
+            samples=samples,
+            neffs=neffs,
+            date=time.strftime('%Y-%m-%d %H:%M:%S'),
+            ms=round(1e3 * (time.perf_counter() - t0), 1),
+        )
         if len(ok) < CAL_MIN:
-            ent.update(state='failed', why=f'{len(ok)} measurable in-focus frames so far ({len(samples)} measured of '
-                                           f'those the analysis rates sharp with one AF box, in the folders opened), '
-                                           f'{CAL_MIN} needed')
+            ent.update(
+                state='failed',
+                why=f'{len(ok)} measurable in-focus frames so far ({len(samples)} measured of '
+                f'those the analysis rates sharp with one AF box, in the folders opened), '
+                f'{CAL_MIN} needed',
+            )
         else:
             ss = sorted(ok)
             med = _median(ss)
             ne = [v for i, v in neffs.items() if samples.get(i) is not None]
-            airy = airy_px(_median(ne), pitch) if ne else math.nan     # no magnification known: no Airy term
+            airy = airy_px(_median(ne), pitch) if ne else math.nan  # no magnification known: no Airy term
             fl = max(med, airy) if math.isfinite(airy) else med
-            ent.update(state='ok', floor_px=round(fl, 4), median_px=round(med, 4),
-                       airy_px=None if not math.isfinite(airy) else round(airy, 4),
-                       q25=round(ss[len(ss) // 4], 4), q75=round(ss[(3 * len(ss)) // 4], 4))
+            ent.update(
+                state='ok',
+                floor_px=round(fl, 4),
+                median_px=round(med, 4),
+                airy_px=None if not math.isfinite(airy) else round(airy, 4),
+                q25=round(ss[len(ss) // 4], 4),
+                q75=round(ss[(3 * len(ss)) // 4], 4),
+            )
         have[k] = ent
         tmp = f'{p}.tmp{os.getpid()}'
         try:
             os.makedirs(os.path.dirname(os.path.abspath(p)), exist_ok=True)
             with open(tmp, 'w', encoding='utf-8') as f:
-                json.dump(dict(method='Lens Floor (field/lensfloor.py calibrate)', airy_k=AIRY_K, lambda_um=LAMBDA_UM,
-                               keys=have), f, indent=1)
+                json.dump(
+                    dict(
+                        method='Lens Floor (field/lensfloor.py calibrate)',
+                        airy_k=AIRY_K,
+                        lambda_um=LAMBDA_UM,
+                        keys=have,
+                    ),
+                    f,
+                    indent=1,
+                )
             os.replace(tmp, p)
         except OSError:
             try:

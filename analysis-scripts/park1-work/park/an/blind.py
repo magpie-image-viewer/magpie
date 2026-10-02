@@ -23,24 +23,27 @@ Order: the TS -2 / A/D +2 and TS +2 / A/D +2 bursts (primary) first, randomly an
 (every prefix holds the two groups in about their overall 103 : 82 ratio); then the other bursts in random order.
 The rater is not told this.
 Usage: python3 blind.py [-j 16]   (refuses to run again once park/blind_key.csv exists; --force overrides)"""
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, os, secrets, sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np, pandas as pd
 from PIL import Image, ImageDraw, ImageFont
+
 sys.path.insert(0, PATHS.REPO)
-from core import af_bird                     # noqa: E402
-from field import tjdec            # noqa: E402
-from load import load, P           # noqa: E402
+from core import af_bird  # noqa: E402
+from field import tjdec  # noqa: E402
+from load import load, P  # noqa: E402
 
 OUT = f'{PATHS.RAWS}/park1-work/park_blind/'
 RAW = f'{PATHS.RAWS}/park1/'
 W, H = 8192, 5464
-SC, SR = 256, 171                  # sequence cell
+SC, SR = 256, 171  # sequence cell
 SEQ_COLS, SEQ_ROWS = 6, 8
-FP, FR_COLS, FR_ROWS = 256, 6, 3   # per-frame panel
+FP, FR_COLS, FR_ROWS = 256, 6, 3  # per-frame panel
 LAB = 12
 try:
     FONT = ImageFont.truetype('/usr/share/fonts/TTF/DejaVuSans-Bold.ttf', 11)
@@ -69,7 +72,11 @@ def centres(g):
         if b is None and r.af_mode == 'multi':
             b = box(r.mbox)
             kind = 'pts' if b else None
-        sq = b is not None and kind == 'subj' and abs((b[2] - b[0]) - (b[3] - b[1])) <= 0.02 * max(b[2] - b[0], b[3] - b[1])
+        sq = (
+            b is not None
+            and kind == 'subj'
+            and abs((b[2] - b[0]) - (b[3] - b[1])) <= 0.02 * max(b[2] - b[0], b[3] - b[1])
+        )
         bx.append((b, kind, sq))
     heads = [k for k, (b, kind, sq) in enumerate(bx) if sq]
     bodies = [k for k, (b, kind, sq) in enumerate(bx) if kind == 'subj' and not sq]
@@ -95,7 +102,8 @@ def centres(g):
 
 def clampbox(cx, cy, w, h):
     w, h = min(w, W), min(h, H)
-    x0 = min(max(0, cx - w / 2), W - w); y0 = min(max(0, cy - h / 2), H - h)
+    x0 = min(max(0, cx - w / 2), W - w)
+    y0 = min(max(0, cy - h / 2), H - h)
     return int(x0), int(y0), int(x0 + w), int(y0 + h)
 
 
@@ -114,12 +122,13 @@ def work(task):
     g = pd.DataFrame(rows)
     n = len(g)
     cs = centres(g)
-    tr = [c for c in cs[:max(5, 1)] if c[4] == 'subj'] or [c for c in cs if c[4] == 'subj'][:5]
+    tr = [c for c in cs[: max(5, 1)] if c[4] == 'subj'] or [c for c in cs if c[4] == 'subj'][:5]
     if tr:
         pcx, pcy, psz = np.median([c[0] for c in tr]), np.median([c[1] for c in tr]), np.median([c[2] for c in tr])
     else:
         pcx, pcy, psz = W / 2, H / 2, 400
-    rw = float(np.clip(8 * psz, 1536, W)); rh = rw * 2 / 3
+    rw = float(np.clip(8 * psz, 1536, W))
+    rh = rw * 2 / 3
     RS = clampbox(pcx, pcy, rw, rh)
     seq_cells, fr_cells = [], []
     for k, (_, r) in enumerate(g.iterrows()):
@@ -132,7 +141,8 @@ def work(task):
         draw_box(ImageDraw.Draw(im), b, kind, RS, SC / (RS[2] - RS[0]))
         seq_cells.append(im)
         # per-frame: 1:1 and wide
-        wide = int(max(3 * FP, 1.3 * sz)); wide = min(wide, H)
+        wide = int(max(3 * FP, 1.3 * sz))
+        wide = min(wide, H)
         RW_ = clampbox(bcx, bcy, wide, wide)
         R1 = clampbox(cx, cy, FP, FP)
         if wide <= 1024 and RW_[0] <= R1[0] and RW_[1] <= R1[1] and R1[2] <= RW_[2] and R1[3] <= RW_[3]:
@@ -164,12 +174,16 @@ def compose(aid, n, seq_cells, fr_cells, gap):
     per = SEQ_COLS * SEQ_ROWS
     nseq = (n + per - 1) // per
     for s in range(nseq):
-        cells = seq_cells[s * per:(s + 1) * per]
+        cells = seq_cells[s * per : (s + 1) * per]
         rows = (len(cells) + SEQ_COLS - 1) // SEQ_COLS
         im = Image.new('RGB', (SEQ_COLS * (SC + 4), 20 + rows * (SR + LAB + 4)), (40, 40, 40))
         d = ImageDraw.Draw(im)
-        d.text((4, 3), f'burst {aid}   sequence {s + 1}/{nseq}   frames {s * per}-{s * per + len(cells) - 1} of 0-{n - 1}',
-               fill=(255, 255, 255), font=FONT)
+        d.text(
+            (4, 3),
+            f'burst {aid}   sequence {s + 1}/{nseq}   frames {s * per}-{s * per + len(cells) - 1} of 0-{n - 1}',
+            fill=(255, 255, 255),
+            font=FONT,
+        )
         for i, c in enumerate(cells):
             k = s * per + i
             x, y = (i % SEQ_COLS) * (SC + 4) + 2, 20 + (i // SEQ_COLS) * (SR + LAB + 4)
@@ -180,17 +194,22 @@ def compose(aid, n, seq_cells, fr_cells, gap):
         names_s.append(nm)
     per = FR_COLS * FR_ROWS
     for s in range(0, n, per):
-        cells = fr_cells[s:s + per]
+        cells = fr_cells[s : s + per]
         rows = (len(cells) + FR_COLS - 1) // FR_COLS
         ph = FP + FP + LAB
         im = Image.new('RGB', (FR_COLS * (FP + 4), 16 + rows * (ph + 2)), (40, 40, 40))
         d = ImageDraw.Draw(im)
-        d.text((4, 2), f'burst {aid}   frames {s}-{s + len(cells) - 1} of 0-{n - 1}   top: 1:1 pixels   bottom: wider area (scale shown)',
-               fill=(255, 255, 255), font=FONT)
+        d.text(
+            (4, 2),
+            f'burst {aid}   frames {s}-{s + len(cells) - 1} of 0-{n - 1}   top: 1:1 pixels   bottom: wider area (scale shown)',
+            fill=(255, 255, 255),
+            font=FONT,
+        )
         for i, (one, wim, scale) in enumerate(cells):
             k = s + i
             x, y = (i % FR_COLS) * (FP + 4) + 2, 16 + (i // FR_COLS) * (ph + 2)
-            im.paste(one, (x, y)); im.paste(wim, (x, y + FP))
+            im.paste(one, (x, y))
+            im.paste(wim, (x, y + FP))
             d.line([x, y + FP, x + FP - 1, y + FP], fill=(255, 255, 255), width=1)
             label(d, x, y + 2 * FP, f'fr {k:02d}  wide {scale}' + ('  gap' if k in gap else ''), FP)
         nm = f'frames/{aid}_f{s:03d}-{s + len(cells) - 1:03d}.jpg'
@@ -210,11 +229,15 @@ def main():
     ap.add_argument('--test', type=int, default=0, help='only the first N bursts, into --out (no key written)')
     ap.add_argument('--out', default=None)
     ap.add_argument('--only', default='', help='comma list of burst ids B (with --test)')
-    ap.add_argument('--force', action='store_true', help='overwrite an existing key (new random IDs: invalidates ratings!)')
+    ap.add_argument(
+        '--force', action='store_true', help='overwrite an existing key (new random IDs: invalidates ratings!)'
+    )
     a = ap.parse_args()
     if not a.test and os.path.exists(P + 'blind_key.csv') and not a.force:
-        sys.exit('park/blind_key.csv exists: the material is already generated. Re-running would create new random IDs '
-                 'and invalidate any ratings. Use --force only if no rating has started (and empty park_blind first).')
+        sys.exit(
+            'park/blind_key.csv exists: the material is already generated. Re-running would create new random IDs '
+            'and invalidate any ratings. Use --force only if no rating has started (and empty park_blind first).'
+        )
     global OUT
     if a.out:
         OUT = a.out.rstrip('/') + '/'
@@ -231,7 +254,8 @@ def main():
         c = ''.join(rng.choice(alpha, 4))
         if 'AD' not in c:
             ids.add(c)
-    ids = sorted(ids); rng.shuffle(ids)
+    ids = sorted(ids)
+    rng.shuffle(ids)
     # primary bursts first, proportionally interleaved (every prefix balanced to within ~1 burst per group):
     # key = (random rank within group + U(0,1)) / group size; then the other bursts in random order
     prim = b[b.set.isin(['TS-2 AD+2', 'TS+2 AD+2'])].copy()
@@ -242,7 +266,8 @@ def main():
     order = list(prim.sort_values('k').B.values)
     order += list(rng.permutation(b[~b.set.isin(['TS-2 AD+2', 'TS+2 AD+2'])].B.values))
     key = b.set_index('B').loc[order].reset_index()
-    key.insert(0, 'id', ids[:len(key)]); key.insert(0, 'order', range(1, len(key) + 1))
+    key.insert(0, 'id', ids[: len(key)])
+    key.insert(0, 'order', range(1, len(key) + 1))
     key['primary'] = key.set.isin(['TS-2 AD+2', 'TS+2 AD+2']).astype(int)
     key['seed'] = seed
     kf = f.merge(key[['B', 'id']], on='B')[['id', 'B', 'j', 'dir', 'file', 'set']].rename(columns={'j': 'frame'})
@@ -251,21 +276,32 @@ def main():
         key.to_csv(P + 'blind_key.csv', index=False)
         kf.to_csv(P + 'blind_key_frames.csv', index=False)
     else:
-        order = [int(x) for x in a.only.split(',')] if a.only else order[:a.test]
-    os.makedirs(OUT + 'seq', exist_ok=True); os.makedirs(OUT + 'frames', exist_ok=True)
+        order = [int(x) for x in a.only.split(',')] if a.only else order[: a.test]
+    os.makedirs(OUT + 'seq', exist_ok=True)
+    os.makedirs(OUT + 'frames', exist_ok=True)
     cols = ['dir', 'file', 'af_mode', 'af_boxes', 'mbox', 'dtB', 'j']
     idmap = dict(zip(key.B, key.id))
     tasks = [(B, idmap[B], f[f.B == B].sort_values('j')[cols].to_dict('records')) for B in order]
     man = []
     with ProcessPoolExecutor(a.j, initializer=_init, initargs=(OUT,)) as pool:
         for k, (bid, aid, n, ns, nf, gap) in enumerate(pool.map(work, tasks)):
-            man.append(dict(order=k + 1, id=aid, n_frames=n, seq_sheets=';'.join(ns), frame_sheets=';'.join(nf),
-                            gap_frames=';'.join(map(str, gap))))
+            man.append(
+                dict(
+                    order=k + 1,
+                    id=aid,
+                    n_frames=n,
+                    seq_sheets=';'.join(ns),
+                    frame_sheets=';'.join(nf),
+                    gap_frames=';'.join(map(str, gap)),
+                )
+            )
             if (k + 1) % 20 == 0:
                 print(f'{k + 1}/{len(tasks)}', file=sys.stderr)
     pd.DataFrame(man).to_csv(OUT + 'manifest.csv', index=False)
-    print(f'{len(man)} bursts, {sum(len(m["seq_sheets"].split(";")) for m in man)} sequence sheets, '
-          f'{sum(len(m["frame_sheets"].split(";")) for m in man)} per-frame sheets')
+    print(
+        f'{len(man)} bursts, {sum(len(m["seq_sheets"].split(";")) for m in man)} sequence sheets, '
+        f'{sum(len(m["frame_sheets"].split(";")) for m in man)} per-frame sheets'
+    )
 
 
 if __name__ == '__main__':

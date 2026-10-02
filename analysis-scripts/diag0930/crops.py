@@ -3,6 +3,7 @@
 Usage: python crops.py <state dir copy> <burst> <CR3 dir> <out.png> <frame number> [<frame number> ...]
 Each panel: the tracked box grown by 15 %, the tracked box (blue), the AF box (cyan), labelled with the frame number,
 the stored p and band, and the stored subject source. Decoded gray from the embedded JPEG, like the viewer. Saves one sheet."""
+
 import json
 import os
 import sys
@@ -10,7 +11,7 @@ import sys
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-from field import cr3, tjdec   # noqa: E402
+from field import cr3, tjdec  # noqa: E402
 
 st, burst, raws, out = sys.argv[1:5]
 d = list(json.load(open(os.path.join(st, 'tracked.json'))).values())[0][burst]['frames']
@@ -31,7 +32,9 @@ for n in (int(a) for a in sys.argv[5:]):
         dr.rectangle([bx[0] - c[0], bx[1] - c[1], bx[2] - c[0], bx[3] - c[1]], outline=col, width=8)
     im = im.rotate(90, expand=True)
     im = im.resize((im.width // 4, im.height // 4))
-    ImageDraw.Draw(im).text((8, 8), '%s p=%s %s src=%s' % (k[4:8], e[0], e[1], (e[8] or {}).get('src')), fill=(255, 255, 0))
+    ImageDraw.Draw(im).text(
+        (8, 8), '%s p=%s %s src=%s' % (k[4:8], e[0], e[1], (e[8] or {}).get('src')), fill=(255, 255, 0)
+    )
     panels.append(im)
 sheet = Image.new('RGB', (sum(p.width for p in panels), max(p.height for p in panels)))
 x = 0

@@ -20,14 +20,15 @@ stack summary of eval_stacks.py says whether it moved.
 usage: rawcurve.py --scored frames_scored.csv --root SET=FOLDER [--root ...] --out curves.csv [-j 12]
 The raw files are opened read only.
 """
+
 import argparse, os, sys
 import numpy as np
 import pandas as pd
 
-SIG = (1.0, 2.0)        # sigma of the two Gaussians, half-resolution px
-CELL = 16               # flat-reference cell size, half-resolution px
-FLAT_Q = 0.10           # share of lowest-energy cells used as the flat reference
-MARGIN = 12             # read margin around the ROI, half-resolution px (6 sigma of the wide Gaussian)
+SIG = (1.0, 2.0)  # sigma of the two Gaussians, half-resolution px
+CELL = 16  # flat-reference cell size, half-resolution px
+FLAT_Q = 0.10  # share of lowest-energy cells used as the flat reference
+MARGIN = 12  # read margin around the ROI, half-resolution px (6 sigma of the wide Gaussian)
 
 
 def gauss(a, s):
@@ -40,7 +41,7 @@ def gauss(a, s):
         n = a.shape[ax]
         out = np.zeros_like(a)
         for i, w in enumerate(k):
-            out += w * (p[i:i + n] if ax == 0 else p[:, i:i + n])
+            out += w * (p[i : i + n] if ax == 0 else p[:, i : i + n])
         a = out
     return a
 
@@ -49,6 +50,7 @@ def green_plane(raw, x0, y0, x1, y1):
     """half-resolution green of the visible raw region [x0, x1) x [y0, y1) (even origin), black subtracted;
     raw = an open rawpy handle. Returns float32 array and the region origin."""
     import rawpy  # noqa: F401
+
     vis = raw.raw_image_visible
     col = raw.raw_colors_visible
     bl = np.asarray(raw.black_level_per_channel, np.float32)
@@ -66,6 +68,7 @@ def green_plane(raw, x0, y0, x1, y1):
 def band_energy(path, box, crop_shift):
     """(e, e_raw, noise_var, level) of one frame; box = (x0, y0, x1, y1) in full-size image px"""
     import rawpy
+
     with rawpy.imread(path) as raw:
         sz = raw.sizes
         dx = sz.crop_left_margin - sz.left_margin
@@ -85,13 +88,13 @@ def band_energy(path, box, crop_shift):
     if dr.size < CELL * CELL or lev <= 0:
         return np.nan, np.nan, np.nan, lev
     ch, cw = dr.shape[0] // CELL, dr.shape[1] // CELL
-    cells = dr[:ch * CELL, :cw * CELL].reshape(ch, CELL, cw, CELL).transpose(0, 2, 1, 3).reshape(ch * cw, CELL * CELL)
-    ce = (cells ** 2).mean(1)
-    lo = np.argsort(ce)[:max(1, int(round(FLAT_Q * len(ce))))]
+    cells = dr[: ch * CELL, : cw * CELL].reshape(ch, CELL, cw, CELL).transpose(0, 2, 1, 3).reshape(ch * cw, CELL * CELL)
+    ce = (cells**2).mean(1)
+    lo = np.argsort(ce)[: max(1, int(round(FLAT_Q * len(ce))))]
     flat = cells[lo].ravel()
     nv = (1.4826 * np.median(np.abs(flat - np.median(flat)))) ** 2
-    en = float((dr ** 2).mean())
-    return max(0.0, en - nv) / lev ** 2, en / lev ** 2, float(nv), lev
+    en = float((dr**2).mean())
+    return max(0.0, en - nv) / lev**2, en / lev**2, float(nv), lev
 
 
 def _work(a):
@@ -113,9 +116,12 @@ def main():
     roots = dict(s.split('=', 1) for s in a.root)
     d = pd.read_csv(a.scored)
     d = d[d['set'].isin(roots)].reset_index(drop=True)
-    jobs = [(os.path.join(roots[r['set']], r['file']), [float(v) for v in str(r['box']).split(',')])
-            for _, r in d.iterrows()]
+    jobs = [
+        (os.path.join(roots[r['set']], r['file']), [float(v) for v in str(r['box']).split(',')])
+        for _, r in d.iterrows()
+    ]
     from multiprocessing import Pool
+
     with Pool(a.j) as p:
         res = p.map(_work, jobs, chunksize=2)
     res = np.array(res)

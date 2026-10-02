@@ -24,19 +24,22 @@ Outputs: park_blind2/<ID>/<ID>_wide.jpg, <ID>_i1..5.jpg, park_blind2/ASSIGNMENT.
 n_images). Key (outside park_blind2): perched/key_bursts.csv, perched/key_images.csv.
 Usage: python3 build.py [-j 12]           (refuses to run once perched/key_bursts.csv exists; --force overrides)
        python3 build.py --test 4 --out DIR  (first N bursts of the sample into DIR, no key, no assignment)"""
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, os, secrets, sys
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np, pandas as pd
 from PIL import Image, ImageDraw, ImageFont
+
 sys.path.insert(0, f'{PATHS.REPO}/analysis-scripts/park1')
 sys.path.insert(0, PATHS.REPO)
-from core import af_bird                     # noqa: E402  (read_cr3 only)
-from field import tjdec            # noqa: E402
-import blind as BL                 # noqa: E402  (box(), clampbox(), RAW, W, H)
-from load import load, P           # noqa: E402
+from core import af_bird  # noqa: E402  (read_cr3 only)
+from field import tjdec  # noqa: E402
+import blind as BL  # noqa: E402  (box(), clampbox(), RAW, W, H)
+from load import load, P  # noqa: E402
 
 SP = f'{PATHS.RAWS}/park1-work/'
 HERE = SP + 'perched/'
@@ -48,18 +51,24 @@ PUBLIC_SEED = 20260925
 W, H = BL.W, BL.H
 CMIN, CMAX = 768, 1024
 LAB = 20
-TW, TH = 1076, 380          # target panel
-PW = 300                    # per-image panel (2 rows of 3 cells)
+TW, TH = 1076, 380  # target panel
+PW = 300  # per-image panel (2 rows of 3 cells)
 SHEET_W = 1080
 FONT = ImageFont.truetype('/usr/share/fonts/TTF/DejaVuSans-Bold.ttf', 14)
 FONT_S = ImageFont.truetype('/usr/share/fonts/TTF/DejaVuSans-Bold.ttf', 12)
 # Deviation (FIELD-PARK1-PERCHED.md §3): two bursts have no subject box in any frame, so no 'last box position' exists.
 # The analyst located the wagtail / blue tit head by eye on 1/8-scale full frames (perched/locate/, position only;
 # frames between two located ones of B91 interpolated linearly): image px (x, y) per sampled frame; crop side 1024.
-MANUAL = {31: {0: (4784, 2840), 5: (4720, 2880), 10: (4320, 2840), 15: (4176, 2864), 20: (4120, 2880)},
-          91: {0: (3960, 3056), 2: (4001, 3029), 5: (4096, 2976), 7: (4120, 2955), 9: (4144, 2936)}}
-BLOCK = {**{r: 1 for r in range(1, 5)}, **{r: 2 for r in range(5, 11)}, **{r: 3 for r in range(11, 15)},
-         **{r: 4 for r in range(15, 20)}}
+MANUAL = {
+    31: {0: (4784, 2840), 5: (4720, 2880), 10: (4320, 2840), 15: (4176, 2864), 20: (4120, 2880)},
+    91: {0: (3960, 3056), 2: (4001, 3029), 5: (4096, 2976), 7: (4120, 2955), 9: (4144, 2936)},
+}
+BLOCK = {
+    **{r: 1 for r in range(1, 5)},
+    **{r: 2 for r in range(5, 11)},
+    **{r: 3 for r in range(11, 15)},
+    **{r: 4 for r in range(15, 20)},
+}
 
 
 def sample_idx(n, k=K):
@@ -148,7 +157,7 @@ def work(task):
 
     os.makedirs(out + aid, exist_ok=True)
     panels = []
-    for im in imgs:                                   # im: dict(image, j, R, ...)
+    for im in imgs:  # im: dict(image, j, R, ...)
         jpg = jpg_of(im['j'])
         R = im['R']
         a = tjdec.decode(jpg, R, scale=1, gray=False)
@@ -170,14 +179,17 @@ def work(task):
             yv = (R[1] + t * side - RP[1]) * sc
             dp.line([xv, 0, xv, PW], fill=(150, 150, 150), width=1)
             dp.line([0, yv, PW, yv], fill=(150, 150, 150), width=1)
-        dp.rectangle([(R[0] - RP[0]) * sc, (R[1] - RP[1]) * sc, (R[2] - RP[0]) * sc - 1,
-                      (R[3] - RP[1]) * sc - 1], outline=(255, 230, 0), width=2)
+        dp.rectangle(
+            [(R[0] - RP[0]) * sc, (R[1] - RP[1]) * sc, (R[2] - RP[0]) * sc - 1, (R[3] - RP[1]) * sc - 1],
+            outline=(255, 230, 0),
+            width=2,
+        )
         panels.append((im['image'], p))
     # target panel
     jpg = jpg_of(tgt['j'])
     b = tgt['box']
     bw = max(b[2] - b[0], b[3] - b[1])
-    tw = float(np.clip((24 if tgt['state'] == 'head' else 6) * bw, 4096, W))     # amendment A4: wide, context over detail
+    tw = float(np.clip((24 if tgt['state'] == 'head' else 6) * bw, 4096, W))  # amendment A4: wide, context over detail
     tcx, tcy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
     RT = clamp_rect(tcx, tcy, tw, tw * TH / TW)
     tp = region_decode(jpg, RT, TW).resize((TW, TH), Image.LANCZOS)
@@ -189,8 +201,12 @@ def work(task):
     ncol = 3
     sheet = Image.new('RGB', (SHEET_W, hdr + TH + gap + 2 * (PW + lab + gap)), (40, 40, 40))
     d = ImageDraw.Draw(sheet)
-    d.text((4, 4), f'{aid}   wide view (not rated).  Cyan ring = the target bird.  Yellow = where each 1:1 image is cut.',
-           fill=(255, 255, 255), font=FONT_S)
+    d.text(
+        (4, 4),
+        f'{aid}   wide view (not rated).  Cyan ring = the target bird.  Yellow = where each 1:1 image is cut.',
+        fill=(255, 255, 255),
+        font=FONT_S,
+    )
     sheet.paste(tp, (2, hdr))
     y0 = hdr + TH + gap
     gapx = (SHEET_W - ncol * PW) // (ncol + 1)
@@ -198,13 +214,16 @@ def work(task):
     for i, (k, p) in enumerate(cells):
         x0 = gapx + (i % ncol) * (PW + gapx)
         yy = y0 + (i // ncol) * (PW + lab + gap)
-        if p is None:                                     # zone legend
+        if p is None:  # zone legend
             c = PW // 3
             for zy, row in enumerate((('TL', 'T', 'TR'), ('L', 'C', 'R'), ('BL', 'B', 'BR'))):
                 for zx, z in enumerate(row):
                     rx, ry = x0 + zx * c, yy + zy * c
-                    d.rectangle([rx, ry, rx + c - 1, ry + c - 1], outline=(255, 230, 0) if z == 'C' else (150, 150, 150),
-                                width=2 if z == 'C' else 1)
+                    d.rectangle(
+                        [rx, ry, rx + c - 1, ry + c - 1],
+                        outline=(255, 230, 0) if z == 'C' else (150, 150, 150),
+                        width=2 if z == 'C' else 1,
+                    )
                     d.text((rx + c // 2 - 8, ry + c // 2 - 7), z, fill=(255, 255, 255), font=FONT)
             d.text((x0 + 4, yy + PW + 2), 'zones (target_zone)', fill=(255, 255, 255), font=FONT_S)
             continue
@@ -217,11 +236,17 @@ def work(task):
 
 def select():
     """the 124 bursts: stage-1 main rater takeoff = no, bird_judgeable = yes"""
-    B = pd.concat([pd.read_csv(STAGE1 + f'ratings_bursts_R{r}.csv', dtype={'id': str}).assign(stage1_rater=f'R{r}')
-                   for r in range(1, 5)], ignore_index=True)
+    B = pd.concat(
+        [
+            pd.read_csv(STAGE1 + f'ratings_bursts_R{r}.csv', dtype={'id': str}).assign(stage1_rater=f'R{r}')
+            for r in range(1, 5)
+        ],
+        ignore_index=True,
+    )
     key = pd.read_csv(P + 'blind_key.csv')
     s = B[(B.takeoff == 'no') & (B.bird_judgeable == 'yes')].merge(
-        key[['id', 'B', 'set', 'run', 'n', 'fd_m', 'dof_mm', 'ext', 'fl', 'fnum', 'iso']], on='id')
+        key[['id', 'B', 'set', 'run', 'n', 'fd_m', 'dof_mm', 'ext', 'fl', 'fnum', 'iso']], on='id'
+    )
     sp = pd.read_csv(SPECIES)[['B', 'species', 'tone']]
     s = s.merge(sp, on='B', how='left').rename(columns={'id': 'stage1_id'})
     s['block'] = s.run.map(BLOCK)
@@ -238,7 +263,8 @@ def assign(s):
         for _ in range(m):
             pool = s[s.set.isin(sts) & ~s.run.isin(used_runs) & ~s.B.isin(cal)]
             q = pool.iloc[int(rng.integers(len(pool)))]
-            cal.append(int(q.B)); used_runs.add(int(q.run))
+            cal.append(int(q.B))
+            used_runs.add(int(q.run))
     who = {b: 'all' for b in cal}
     raters = ['Q1', 'Q2', 'Q3', 'Q4']
     nb = {r: 0 for r in raters}
@@ -252,7 +278,9 @@ def assign(s):
         for _, q in part.iterrows():
             tie = dict(zip(raters, rng.permutation(len(raters))))
             r = min(raters, key=lambda r: (nrun[r], r[1] == q.stage1_rater[1], nb[r], tie[r]))
-            who[int(q.B)] = r; nb[r] += 1; nrun[r] += 1
+            who[int(q.B)] = r
+            nb[r] += 1
+            nrun[r] += 1
     return who, cal
 
 
@@ -267,8 +295,10 @@ def main():
     if a.j > 12:
         sys.exit('-j <= 12 (coordinator constraint)')
     if not a.test and os.path.exists(HERE + 'key_bursts.csv') and not a.force:
-        sys.exit('perched/key_bursts.csv exists: material already built; a re-run would mint new IDs. --force only '
-                 'if no rating has started (and empty park_blind2/ first).')
+        sys.exit(
+            'perched/key_bursts.csv exists: material already built; a re-run would mint new IDs. --force only '
+            'if no rating has started (and empty park_blind2/ first).'
+        )
     if not a.test:
         assert out == OUT and not HERE.startswith(out)
         if os.path.exists(OUT) and os.listdir(OUT):
@@ -281,7 +311,7 @@ def main():
     secret_seed = secrets.randbits(63)
     srng = np.random.default_rng(secret_seed)
     alpha = np.array(list('ACDEFGHJKLMNPQRTUVWXY'))
-    old_ids = set(pd.read_csv(P + 'blind_key.csv').id)      # stage-1 IDs: never a substring of a new ID
+    old_ids = set(pd.read_csv(P + 'blind_key.csv').id)  # stage-1 IDs: never a substring of a new ID
     ids = set()
     while len(ids) < len(s):
         c = ''.join(srng.choice(alpha, 5))
@@ -301,29 +331,47 @@ def main():
             assert all(e['state'] == 'none' for e in gm) and sorted(MANUAL[q.B]) == js
             for j, (x, y) in MANUAL[q.B].items():
                 gm[j] = dict(state='none', box=None, cx=x, cy=y, side=CMAX, rule='manual')
-        perm = srng.permutation(K) + 1                   # image number of each sampled frame (time order -> random)
+        perm = srng.permutation(K) + 1  # image number of each sampled frame (time order -> random)
         imgs = []
         for j, im in zip(js, perm):
             e = gm[j]
             R = clamp_rect(e['cx'], e['cy'], e['side'], e['side'])
             imgs.append(dict(image=int(im), j=int(j), R=R))
-            kimg.append(dict(id=q.id, image=int(im), B=int(q.B), frame=int(j), dir=g.dir[j], file=g.file[j],
-                             box_state=e['state'], crop_rule=e['rule'],
-                             af_boxes=g.af_boxes[j] if e['state'] != 'none' else '', af_mode=g.af_mode[j],
-                             x0=R[0], y0=R[1], x1=R[2], y1=R[3], side=R[2] - R[0]))
+            kimg.append(
+                dict(
+                    id=q.id,
+                    image=int(im),
+                    B=int(q.B),
+                    frame=int(j),
+                    dir=g.dir[j],
+                    file=g.file[j],
+                    box_state=e['state'],
+                    crop_rule=e['rule'],
+                    af_boxes=g.af_boxes[j] if e['state'] != 'none' else '',
+                    af_mode=g.af_mode[j],
+                    x0=R[0],
+                    y0=R[1],
+                    x1=R[2],
+                    y1=R[3],
+                    side=R[2] - R[0],
+                )
+            )
         if q.B in MANUAL:
-            tj = js[0]; x, y = MANUAL[q.B][tj]
+            tj = js[0]
+            x, y = MANUAL[q.B][tj]
             tgt = dict(j=tj, box=[x - 125, y - 125, x + 125, y + 125], state='head')
         else:
             tj = next(k for k in range(n) if gm[k]['state'] != 'none')
             tgt = dict(j=tj, box=gm[tj]['box'], state=gm[tj]['state'])
-        kb.append(dict(id=q.id, B=int(q.B), target_frame=int(tj), target_state='manual' if q.B in MANUAL else gm[tj]['state']))
+        kb.append(
+            dict(id=q.id, B=int(q.B), target_frame=int(tj), target_state='manual' if q.B in MANUAL else gm[tj]['state'])
+        )
         cols = ['dir', 'file', 'j']
         tasks.append((q.id, g[cols].to_dict('records'), imgs, tgt, out))
     kb = s.merge(pd.DataFrame(kb), on=['id', 'B'])
     kimg = pd.DataFrame(kimg).sort_values(['B', 'frame'])
     if a.test:
-        tasks = tasks[:a.test]
+        tasks = tasks[: a.test]
     else:
         who, cal = assign(s)
         kb['rater'] = kb.B.map(who)
@@ -336,8 +384,9 @@ def main():
             lst = list(kb[(kb.rater == r) | (kb.calibration == 1)].id)
             lst = list(srng.permutation(lst))
             for o, i in enumerate(lst, 1):
-                rows.append(dict(rater=r, order=o, id=i, calibration=int(i in set(kb[kb.calibration == 1].id)),
-                                 n_images=K + 1))
+                rows.append(
+                    dict(rater=r, order=o, id=i, calibration=int(i in set(kb[kb.calibration == 1].id)), n_images=K + 1)
+                )
         A = pd.DataFrame(rows)
         os.makedirs(OUT, exist_ok=True)
         kb.to_csv(HERE + 'key_bursts.csv', index=False)
@@ -348,7 +397,7 @@ def main():
         done = list(pool.map(work, tasks))
     print(f'{len(done)} bursts built into {out}')
     if a.test:
-        print('test id -> B:', dict(zip(done, s.B[:len(done)].tolist())))
+        print('test id -> B:', dict(zip(done, s.B[: len(done)].tolist())))
     if not a.test:
         print(A.groupby('rater').agg(bursts=('id', 'size'), images=('n_images', 'sum')).to_string())
 

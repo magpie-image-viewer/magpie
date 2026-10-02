@@ -18,7 +18,9 @@ hf_snr (high-band power over the flat noise power), ring es / box es.
 
 Output: hiso_features.csv next to this script.
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import os, sys, json
@@ -42,12 +44,13 @@ def gblur(a, s):
     k = np.exp(-0.5 * (np.arange(-r, r + 1) / s) ** 2)
     k /= k.sum()
     p = np.pad(a, r, mode='edge')
-    t = sum(k[i] * p[:, i:i + a.shape[1]] for i in range(2 * r + 1))
-    return sum(k[i] * t[i:i + a.shape[0]] for i in range(2 * r + 1))
+    t = sum(k[i] * p[:, i : i + a.shape[1]] for i in range(2 * r + 1))
+    return sum(k[i] * t[i : i + a.shape[0]] for i in range(2 * r + 1))
 
 
 def grads(y):
-    gx = np.zeros_like(y); gy = np.zeros_like(y)
+    gx = np.zeros_like(y)
+    gy = np.zeros_like(y)
     gx[:, 1:-1] = 0.5 * (y[:, 2:] - y[:, :-2])
     gy[1:-1, :] = 0.5 * (y[2:, :] - y[:-2, :])
     return gx, gy
@@ -74,7 +77,7 @@ def es_of(y, inb, floor=40, top=0.10, keep=None, k_range=sharp.K_RANGE):
 def coherence(y, s=1.5):
     gx, gy = grads(y)
     jxx, jyy, jxy = gblur(gx * gx, s), gblur(gy * gy, s), gblur(gx * gy, s)
-    return np.sqrt((jxx - jyy) ** 2 + 4 * jxy ** 2) / (jxx + jyy + 1e-6)
+    return np.sqrt((jxx - jyy) ** 2 + 4 * jxy**2) / (jxx + jyy + 1e-6)
 
 
 def noise_sigma(y):
@@ -84,7 +87,7 @@ def noise_sigma(y):
     rb = sharp.local_range(y)[:H, :W].reshape(H // 16, 16, W // 16, 16).mean((1, 3))
     hb = h[:H, :W].reshape(H // 16, 16, W // 16, 16).std((1, 3))
     q = rb <= np.quantile(rb, 0.25)
-    return float(np.median(hb[q]) / 0.62)       # residual of sigma-1 blur keeps ~62 % of white-noise sigma
+    return float(np.median(hb[q]) / 0.62)  # residual of sigma-1 blur keeps ~62 % of white-noise sigma
 
 
 def bands(yb):
@@ -96,10 +99,11 @@ def bands(yb):
     win = np.outer(np.hanning(t), np.hanning(t))
     f = np.fft.fftfreq(t)
     rad = np.hypot(f[:, None], f[None, :])
-    P = np.zeros((t, t)); n = 0
+    P = np.zeros((t, t))
+    n = 0
     for i in range(0, H - t + 1, t):
         for j in range(0, W - t + 1, t):
-            a = yb[i:i + t, j:j + t]
+            a = yb[i : i + t, j : j + t]
             P += np.abs(np.fft.fft2((a - a.mean()) * win)) ** 2
             n += 1
     P /= n
@@ -115,7 +119,8 @@ def feats(r):
     R, b = sharp.region((r['bx0'], r['by0'], r['bx1'], r['by1']), W, H)
     y = tjdec.decode_gray(jpg, R).astype(np.float32)
     x0, y0, x1, y1 = (int(round(v)) for v in (b[0] - R[0], b[1] - R[1], b[2] - R[0], b[3] - R[1]))
-    rows = np.arange(y.shape[0])[:, None]; cols = np.arange(y.shape[1])[None, :]
+    rows = np.arange(y.shape[0])[:, None]
+    cols = np.arange(y.shape[1])[None, :]
     inb = (rows >= y0) & (rows < y1) & (cols >= x0) & (cols < x1)
     o = dict(key=r['key'])
     for f in (25, 40, 60):
@@ -127,7 +132,7 @@ def feats(r):
         ys[s] = gblur(y, s)
         o[f'es40_g{s}'] = es_of(ys[s], inb, 40)
     yb2 = sharp._bin2(y)
-    inb2 = inb[:yb2.shape[0] * 2:2, :yb2.shape[1] * 2:2]
+    inb2 = inb[: yb2.shape[0] * 2 : 2, : yb2.shape[1] * 2 : 2]
     o['es40_b2'] = es_of(yb2, inb2, 40, k_range=11)
     coh = coherence(y)
     for c in (0.3, 0.5, 0.7):
@@ -138,7 +143,7 @@ def feats(r):
     o['sn'] = noise_sigma(y)
     o.update(bands(y[y0:y1, x0:x1]))
     if 'p_hi' in o:
-        noise_p = o['sn'] ** 2 * (np.hanning(128) ** 2).sum() ** 2   # white noise power per bin under the window
+        noise_p = o['sn'] ** 2 * (np.hanning(128) ** 2).sum() ** 2  # white noise power per bin under the window
         o['hf_snr'] = o['p_hi'] / noise_p
         o['hf_mid'] = (o['p_hi'] - noise_p) / o['p_mid']
     return o
@@ -156,7 +161,8 @@ def main():
     fr = frames()
     r2 = pd.read_csv(R2)
     r2 = r2.assign(round=2, bx0=r2.x0, by0=r2.y0, bx1=r2.x1, by1=r2.y1)[
-        ['round', 'dir', 'file', 'iso', 'rating', 'bx0', 'by0', 'bx1', 'by1']]
+        ['round', 'dir', 'file', 'iso', 'rating', 'bx0', 'by0', 'bx1', 'by1']
+    ]
     r1 = pd.read_csv(R1)
     r1 = r1[~r1.kind.str.startswith('repeat')].copy()
     rows = []
@@ -165,8 +171,9 @@ def main():
         if not f or f['af_mode'] != 'single' or not f['af_boxes']:
             continue
         b = [float(v) for v in f['af_boxes'].split(',')]
-        rows.append(dict(round=1, dir=x.dir, file=x.file, iso=x.iso, rating=x.rating,
-                         bx0=b[0], by0=b[1], bx1=b[2], by1=b[3]))
+        rows.append(
+            dict(round=1, dir=x.dir, file=x.file, iso=x.iso, rating=x.rating, bx0=b[0], by0=b[1], bx1=b[2], by1=b[3])
+        )
     d = pd.concat([r2, pd.DataFrame(rows)], ignore_index=True)
     d['key'] = d['round'].astype(str) + ':' + d.dir + '/' + d.file
     d['kind'] = [fr[(a, b)]['box_kind'] for a, b in zip(d.dir, d.file)]

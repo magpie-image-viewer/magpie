@@ -21,7 +21,9 @@ may round differently), and that the stored fa_band (box only) equals it too.
 Exit status 0 when every frame agrees. Writes the viewer rows (lib_* columns) to --out for
 analysis-scripts/focus_abs/cpp_model.py --box.
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, math, os, sys
@@ -43,6 +45,7 @@ FEAT = [c for c in cppmodel.LIB_COLS if c != 'ms']
 def _sharplib():
     sys.path.insert(0, os.path.join(os.path.dirname(ROOT), 'sharplib', 'python'))
     import sharplib
+
     sharplib.load()
     return sharplib
 
@@ -109,7 +112,7 @@ def main():
             if not math.isnan(float(r.get('lib_es_c50', np.nan))):
                 fail('library failed, viewer measured', p)
             continue
-        for k in FEAT:                                  # in-memory library features: exact (float32 -> float)
+        for k in FEAT:  # in-memory library features: exact (float32 -> float)
             x, y = r.get('lib_' + k), f[k]
             if not ((x == y) or (isinstance(x, float) and isinstance(y, float) and math.isnan(x) and math.isnan(y))):
                 fail(f'lib_{k} differs from the library', p)
@@ -121,7 +124,7 @@ def main():
         if not (pc == f['p_sharp'] or (math.isnan(pc) and math.isnan(f['p_sharp']))):
             ulp = abs(pc - f['p_sharp']) / float(np.spacing(np.float32(f['p_sharp'])))
             p_ulp.append(ulp)
-            if not ulp <= 2:                            # expf of the C library vs Python's exp, rounded
+            if not ulp <= 2:  # expf of the C library vs Python's exp, rounded
                 fail('cppmodel.classify p != library p (more than 2 ulp)', p)
         else:
             p_exact += 1
@@ -137,10 +140,12 @@ def main():
                     continue
                 rel = abs(x - y) / max(abs(y), 1e-3)
                 maxrel[k] = max(maxrel[k], rel)
-                if not rel <= 6e-5:                     # %.5g: half a unit in the 5th digit
+                if not rel <= 6e-5:  # %.5g: half a unit in the 5th digit
                     fail(f'lib_{k} differs from the CLI CSV', p)
-    print(f'p of cppmodel.classify: {p_exact} frames bit-identical to the library, {len(p_ulp)} differ'
-          + (f' by at most {max(p_ulp):.0f} ulp (float32)' if p_ulp else ''))
+    print(
+        f'p of cppmodel.classify: {p_exact} frames bit-identical to the library, {len(p_ulp)} differ'
+        + (f' by at most {max(p_ulp):.0f} ulp (float32)' if p_ulp else '')
+    )
     print('library bands:', ', '.join(f'{k} {v}' for k, v in sorted(band_ct.items())))
     if cli is not None:
         print('max relative difference to the CLI CSV:', ', '.join(f'{k} {v:.1e}' for k, v in maxrel.items()))
@@ -148,8 +153,10 @@ def main():
         for k, v in bad.items():
             print(f'FAIL {k}: {len(v)} frames, e.g. {v[0]}')
         sys.exit(1)
-    print(f'OK: all {len(res)} frames equal the library (features exact, bands identical, p within 2 ulp)'
-          + (' and the CLI CSV within its printed precision' if cli is not None else ''))
+    print(
+        f'OK: all {len(res)} frames equal the library (features exact, bands identical, p within 2 ulp)'
+        + (' and the CLI CSV within its printed precision' if cli is not None else '')
+    )
 
 
 if __name__ == '__main__':

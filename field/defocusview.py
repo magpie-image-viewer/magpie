@@ -7,30 +7,37 @@ grid for the page's readout, which converts sigma to a distance from the focus p
 (defocus.to_mm) when the Lens Floor (field/lensfloor.py) has a floor for the frame's setting. Display only:
 nothing here feeds a band or a row.
 """
+
 import io, math, warnings
 
 import numpy as np
 
-MARGIN = 0.5            # the region: the AF box + this x its long side on every side
-MARGIN_SUBJECT = 0.05   # the same around a selected subject's box, which the library view shows with little margin
-MAX_PX = 6.0e6          # larger AF-box regions are decoded at DCT scale 2 (sigma scaled back to full-size px). A
-                        # selected subject's region is always decoded at full size: on a 45 MP frame the median
-                        # sigma read 2.78 px at full size, 3.08 px at scale 2 and 4.56 px at scale 4 (2.2 s vs 0.3 s)
-RANGE_PX = 28.0         # the Defocus Map measures blur up to about 31 px (its coarsest level; a step edge blurred with sigma 30 reads
-                        # 30.5, one blurred with 35 reads nothing), and cells near the limit read at it whatever the true blur. From
-                        # here up a cell is "beyond range": its mm is a lower bound, not a distance. (Measured on synthetic edges
-                        # with the library's default parameters; R52_9205 has 595 cells at 28-31 px in its AF box)
-BLOCKS_ACROSS = 16      # the block size aims at this many blocks across the region's long side ...
-BLOCK_MIN_PX, BLOCK_MAX_PX = 16, 48    # ... within these full-size px (a 192 px AF box + margin: 24 px blocks, 16 across; a full-frame
-                        # box: 48 px). Measured on R52_9205/9265/9217/9247/9259: the block-to-block spread of the median does not fall with block size
-                        # (about 0.2 in ln sigma from 16 to 48 px), but a block under 24 px holds few cells and over 32 px hides the eye-sized detail
-BLOCK_MIN_CELLS = 3     # a block needs this many gated cells ...
-BLOCK_MIN_FRAC = 0.10   # ... and this fraction of its cells (whichever is more), else it has no evidence
-LO, HI = 0.5, 16.0      # colour scale: log sigma from LO (sharp, blue) to HI px (blurred, red)
+MARGIN = 0.5  # the region: the AF box + this x its long side on every side
+MARGIN_SUBJECT = 0.05  # the same around a selected subject's box, which the library view shows with little margin
+MAX_PX = 6.0e6  # larger AF-box regions are decoded at DCT scale 2 (sigma scaled back to full-size px). A
+# selected subject's region is always decoded at full size: on a 45 MP frame the median
+# sigma read 2.78 px at full size, 3.08 px at scale 2 and 4.56 px at scale 4 (2.2 s vs 0.3 s)
+RANGE_PX = (
+    28.0  # the Defocus Map measures blur up to about 31 px (its coarsest level; a step edge blurred with sigma 30 reads
+)
+# 30.5, one blurred with 35 reads nothing), and cells near the limit read at it whatever the true blur. From
+# here up a cell is "beyond range": its mm is a lower bound, not a distance. (Measured on synthetic edges
+# with the library's default parameters; R52_9205 has 595 cells at 28-31 px in its AF box)
+BLOCKS_ACROSS = 16  # the block size aims at this many blocks across the region's long side ...
+BLOCK_MIN_PX, BLOCK_MAX_PX = (
+    16,
+    48,
+)  # ... within these full-size px (a 192 px AF box + margin: 24 px blocks, 16 across; a full-frame
+# box: 48 px). Measured on R52_9205/9265/9217/9247/9259: the block-to-block spread of the median does not fall with block size
+# (about 0.2 in ln sigma from 16 to 48 px), but a block under 24 px holds few cells and over 32 px hides the eye-sized detail
+BLOCK_MIN_CELLS = 3  # a block needs this many gated cells ...
+BLOCK_MIN_FRAC = 0.10  # ... and this fraction of its cells (whichever is more), else it has no evidence
+LO, HI = 0.5, 16.0  # colour scale: log sigma from LO (sharp, blue) to HI px (blurred, red)
 ALPHA = 200
 # colour stops (blue, cyan, green, yellow, red) along log sigma
-_STOPS = np.array([[0.0, 40, 70, 220], [0.25, 0, 190, 230], [0.5, 40, 200, 60], [0.75, 250, 220, 30],
-                   [1.0, 230, 40, 30]], np.float64)
+_STOPS = np.array(
+    [[0.0, 40, 70, 220], [0.25, 0, 190, 230], [0.5, 40, 200, 60], [0.75, 250, 220, 30], [1.0, 230, 40, 30]], np.float64
+)
 
 
 def _lut():
@@ -41,18 +48,20 @@ def _lut():
 LUT = _lut()
 
 
-GATE_RATIO = 1.35        # a cell keeps its sigma only when the blur measured again inside a window sized to that sigma agrees within this factor
-GATE_SNR2 = 10.0        # ... and that window holds an edge: its steepest gradient^2 exceeds this x the measured noise (the library's own gate: 1 + gsnr^2)
-_SMOOTH2 = 1.0833       # variance the library's sigma-1 smoothing adds to a blur measured on the smoothed image (its constant)
+GATE_RATIO = 1.35  # a cell keeps its sigma only when the blur measured again inside a window sized to that sigma agrees within this factor
+GATE_SNR2 = 10.0  # ... and that window holds an edge: its steepest gradient^2 exceeds this x the measured noise (the library's own gate: 1 + gsnr^2)
+_SMOOTH2 = (
+    1.0833  # variance the library's sigma-1 smoothing adds to a blur measured on the smoothed image (its constant)
+)
 _SQ2PI = math.sqrt(2.0 * math.pi)
 
 
 def _smooth(a):
-    k = np.array([1, 4, 6, 4, 1], np.float32) / 16.0        # close to a sigma-1 Gaussian
+    k = np.array([1, 4, 6, 4, 1], np.float32) / 16.0  # close to a sigma-1 Gaussian
     p = np.pad(a, 2, mode='edge')
-    a = sum(k[i] * p[:, i:i + a.shape[1]] for i in range(5))
+    a = sum(k[i] * p[:, i : i + a.shape[1]] for i in range(5))
     p = np.pad(a, ((2, 2), (0, 0)), mode='edge')
-    return sum(k[i] * p[i:i + a.shape[0]] for i in range(5))
+    return sum(k[i] * p[i : i + a.shape[0]] for i in range(5))
 
 
 def _levels(g, n):
@@ -61,7 +70,7 @@ def _levels(g, n):
     for _ in range(n - 1):
         a = out[-1]
         h, w = (a.shape[0] // 2) * 2, (a.shape[1] // 2) * 2
-        out.append(a[:h:2, :w:2] * .25 + a[1:h:2, :w:2] * .25 + a[:h:2, 1:w:2] * .25 + a[1:h:2, 1:w:2] * .25)
+        out.append(a[:h:2, :w:2] * 0.25 + a[1:h:2, :w:2] * 0.25 + a[:h:2, 1:w:2] * 0.25 + a[1:h:2, 1:w:2] * 0.25)
     return out
 
 
@@ -90,8 +99,8 @@ def verify(g, sig, step):
         g2 = gx * gx + gy * gy
         if min(a.shape) < 8:
             continue
-        gn2 = float(np.percentile(g2, 25)) / math.log(4.0 / 3.0)         # exponential tail: p25 = mean * ln(4/3)
-        sl = s[sel] / (1 << l)                                           # sigma in level px
+        gn2 = float(np.percentile(g2, 25)) / math.log(4.0 / 3.0)  # exponential tail: p25 = mean * ln(4/3)
+        sl = s[sel] / (1 << l)  # sigma in level px
         sc2 = sl * sl + _SMOOTH2
         w = np.ceil(3.0 * np.maximum(sl, 1.0)).astype(int) + 1
         cy = ((ii[sel] + 0.5) * step) / (1 << l)
@@ -107,7 +116,7 @@ def verify(g, sig, step):
             edge = (pg.max((1, 2)) > GATE_SNR2 * gn2) & (G > 0)
             sm = np.where(edge, A / (_SQ2PI * np.maximum(G, 1e-9)), 0.0)  # blur on the smoothed image, level px
             r = (sm * sm) / sc2[m]
-            keep[sel[np.nonzero(m)[0]]] = edge & (r < GATE_RATIO ** 2) & (r > 1.0 / GATE_RATIO ** 2)
+            keep[sel[np.nonzero(m)[0]]] = edge & (r < GATE_RATIO**2) & (r > 1.0 / GATE_RATIO**2)
     out = np.full(sig.shape, np.nan, sig.dtype)
     out[ii[keep], jj[keep]] = sig[ii[keep], jj[keep]]
     return out, int(keep.sum()), int(ii.size)
@@ -141,13 +150,18 @@ def block_map(sig, b):
 def region(box, W, H, margin=MARGIN):
     x0, y0, x1, y1 = box
     m = margin * max(x1 - x0, y1 - y0)
-    return (int(max(0, math.floor(x0 - m))), int(max(0, math.floor(y0 - m))),
-            int(min(W, math.ceil(x1 + m))), int(min(H, math.ceil(y1 + m))))
+    return (
+        int(max(0, math.floor(x0 - m))),
+        int(max(0, math.floor(y0 - m))),
+        int(min(W, math.ceil(x1 + m))),
+        int(min(H, math.ceil(y1 + m))),
+    )
 
 
 def colour_png(sig):
     """RGBA PNG (one px per block) of sigma (NaN: clear)"""
     from PIL import Image
+
     ok = np.isfinite(sig) & (sig > 0)
     t = np.zeros(sig.shape, np.float64)
     t[ok] = (np.log(np.clip(sig[ok], LO, HI)) - math.log(LO)) / (math.log(HI) - math.log(LO))
@@ -167,6 +181,7 @@ def compute(jpg, box, margin=MARGIN, max_px=MAX_PX):
     larger regions are decoded at scale 2 (None: always at full size)"""
     import time
     from field import defocus, tjdec
+
     if not defocus.available():
         return dict(error=f'Defocus Map unavailable: {defocus.library_status()}')
     t0 = time.perf_counter()
@@ -180,27 +195,41 @@ def compute(jpg, box, margin=MARGIN, max_px=MAX_PX):
     if r is None:
         return dict(error='region too small for the Defocus Map')
     sig, info = r
-    sig, kept, checked = verify(g, sig, defocus.STEP)   # cells without a real edge of that blur around them: no evidence
+    sig, kept, checked = verify(g, sig, defocus.STEP)  # cells without a real edge of that blur around them: no evidence
     if sc != 1:
         sig = sig * np.float32(sc)
     b = block_size(max(R[2] - R[0], R[3] - R[1]), defocus.STEP * sc)
-    sig = block_map(sig, b)                         # coarse blocks: the median of the gated cells in each
-    step = defocus.STEP * sc * b                    # block size in full-size px
+    sig = block_map(sig, b)  # coarse blocks: the median of the gated cells in each
+    step = defocus.STEP * sc * b  # block size in full-size px
     gh, gw = sig.shape
     x0, y0, x1, y1 = box
-    ci = R[1] + (np.arange(gh) + 0.5) * step        # block centres in image px
+    ci = R[1] + (np.arange(gh) + 0.5) * step  # block centres in image px
     cj = R[0] + (np.arange(gw) + 0.5) * step
     sel = ((ci >= y0) & (ci <= y1))[:, None] & ((cj >= x0) & (cj <= x1))[None, :]
     inner = sig[sel]
     blocks = int(sel.sum())
     inner = inner[np.isfinite(inner) & (inner > 0)]
     ok = np.isfinite(sig) & (sig > 0)
-    q = np.zeros(sig.shape, '<u2')                  # sigma in 0.01 px, 0 = no evidence
+    q = np.zeros(sig.shape, '<u2')  # sigma in 0.01 px, 0 = no evidence
     q[ok] = np.clip(np.round(sig[ok] * 100.0), 1, 65535).astype('<u2')
-    return dict(rect=[R[0], R[1], R[0] + gw * step, R[1] + gh * step], step=step, sc=sc, gw=gw, gh=gh, sigma=q.tobytes(),
-                png=colour_png(sig), box_p50=round(float(np.median(inner)), 3) if inner.size else None,
-                cells=int(inner.size), blocks=blocks, cell_px=defocus.STEP * sc, dropped=checked - kept, noise=round(float(info['noise_sigma']), 3), lo=LO, hi=HI,
-                ms=round(1e3 * (time.perf_counter() - t0), 1))
+    return dict(
+        rect=[R[0], R[1], R[0] + gw * step, R[1] + gh * step],
+        step=step,
+        sc=sc,
+        gw=gw,
+        gh=gh,
+        sigma=q.tobytes(),
+        png=colour_png(sig),
+        box_p50=round(float(np.median(inner)), 3) if inner.size else None,
+        cells=int(inner.size),
+        blocks=blocks,
+        cell_px=defocus.STEP * sc,
+        dropped=checked - kept,
+        noise=round(float(info['noise_sigma']), 3),
+        lo=LO,
+        hi=HI,
+        ms=round(1e3 * (time.perf_counter() - t0), 1),
+    )
 
 
 def mm_params(fr, floor_px, pitch_um):
@@ -224,11 +253,20 @@ def mm_params(fr, floor_px, pitch_um):
     if not math.isfinite(s):
         return None, 'no focus distance in the file'
     from . import optics
+
     mo = optics.magnification(dict(fr, fd_img=math.nan if src == 'fd_mm' else fr.get('fd_img')))
     if mo['m'] is None:
         return None, mo['src']
     if not (pitch_um and pitch_um > 0):
         return None, 'no pixel pitch'
     # the thin lens sits at the focus distance (the tag is measured from the focal plane); f is the nominal focal length
-    return dict(f_mm=mo['f_eff'], n=n, s_mm=mo['s_obj'], pitch_mm=pitch_um / 1000.0, floor_px=floor_px, fd_src=src,
-                mag=mo['m'], mag_src=mo['src']), None
+    return dict(
+        f_mm=mo['f_eff'],
+        n=n,
+        s_mm=mo['s_obj'],
+        pitch_mm=pitch_um / 1000.0,
+        floor_px=floor_px,
+        fd_src=src,
+        mag=mo['m'],
+        mag_src=mo['src'],
+    ), None

@@ -1,8 +1,11 @@
 """Validator's own loader (independent of analysis-scripts/wobble)."""
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import numpy as np, pandas as pd
+
 R = f'{PATHS.REPO}/'
 SSD = f'{PATHS.DATA}/'
 BATCHES = ['batch7', 'batch10', 'batch11', 'batch12', 'batch13', 'batch14', 'batch15']
@@ -37,16 +40,19 @@ def load_all(bs=BATCHES):
 
 def flight_keep(h):
     """validator drop rule: in camera order keep flight stills whose t_ms advances."""
-    keep = []; last = -1e9
+    keep = []
+    last = -1e9
     for i, t in zip(h.index, h.t_ms.values):
         if t > last:
-            keep.append(i); last = t
+            keep.append(i)
+            last = t
     return h.loc[keep]
 
 
 def fisher(a, b, c, d):
     """two-sided Fisher exact p for [[a, b], [c, d]]"""
     from math import comb
+
     n1, n2, m = a + b, c + d, a + c
     pr = lambda x: comb(n1, x) * comb(n2, m - x) / comb(n1 + n2, m)
     p0 = pr(a)
@@ -54,7 +60,8 @@ def fisher(a, b, c, d):
 
 
 def spearman(x, y):
-    x = pd.Series(x).rank().values; y = pd.Series(y).rank().values
+    x = pd.Series(x).rank().values
+    y = pd.Series(y).rank().values
     return np.corrcoef(x, y)[0, 1]
 
 
@@ -73,9 +80,12 @@ def boot_tk(df, stat, n=2000, seed=11, strata=None):
 def interp_at(y, pos):
     """y sampled at integer positions; linear interpolation at fractional positions (NaN outside)"""
     out = np.full(len(pos), np.nan)
-    lo = np.floor(pos).astype(int); fr = pos - lo
+    lo = np.floor(pos).astype(int)
+    fr = pos - lo
     m = (lo >= 0) & (lo + 1 < len(y)) | ((fr == 0) & (lo >= 0) & (lo < len(y)))
     for i in np.where(m)[0]:
-        if fr[i] == 0: out[i] = y[lo[i]]
-        else: out[i] = y[lo[i]] * (1 - fr[i]) + y[lo[i] + 1] * fr[i]
+        if fr[i] == 0:
+            out[i] = y[lo[i]]
+        else:
+            out[i] = y[lo[i]] * (1 - fr[i]) + y[lo[i] + 1] * fr[i]
     return out

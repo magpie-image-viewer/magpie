@@ -8,6 +8,7 @@ and again with the No-Edge Rule (merged4: a row with no fa_tile75 gets no p, ran
 Prints pooled AUC before and after with a burst bootstrap 95 % CI (2000 draws, seed 0), the paired difference, and
 the rows the rule touches with their ratings. Fixes 1 and 3 act on the tracked subject box only, so they do not touch
 these rows (they are AF-box rows)."""
+
 import math
 import os
 import sys
@@ -16,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-from field import merged   # noqa: E402
+from field import merged  # noqa: E402
 
 
 def auc(s, y):
@@ -63,6 +64,9 @@ print('rows %d, rated sharp %d, bursts %d' % (len(t), y.sum(), len(bursts)))
 print('pooled AUC before (merged3 form) %.4f  CI %s' % (a0, q(b0)))
 print('pooled AUC after  (No-Edge Rule) %.4f  CI %s' % (a1, q(b1)))
 print('paired difference %.4f  burst bootstrap 95%% CI %s' % (a1 - a0, q(d)))
-print('rows touched (no fa_tile75): %d, of them rated sharp %d, not sharp %d' % (noedge.sum(), (noedge & y).sum(), (noedge & ~y).sum()))
+print(
+    'rows touched (no fa_tile75): %d, of them rated sharp %d, not sharp %d'
+    % (noedge.sum(), (noedge & y).sum(), (noedge & ~y).sum())
+)
 for i in np.where(noedge)[0]:
     print('  %s %s grade=%s iso=%s before p=%.3f' % (t['dir'][i], t['file'][i], t['grade'][i], t['iso'][i], p0[i]))

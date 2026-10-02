@@ -104,8 +104,8 @@ static void vconv(const double **rows, int n, const double *k, int taps, double 
  * (x0 may be negative / n may run past W: the callee clamps). */
 typedef void (*rowfn)(const void *ctx, int y, int x0, int n, double *out);
 
-static int blur_rect(rowfn src_row, const void *ctx, int H, int W, const double *k, int r,
-                     int r0, int r1, int c0, int c1, double *dst)
+static int blur_rect(rowfn src_row, const void *ctx, int H, int W, const double *k, int r, int r0, int r1, int c0,
+                     int c1, double *dst)
 {
     int taps = 2 * r + 1, bw = c1 - c0;
     if (r1 <= r0 || bw <= 0)
@@ -115,7 +115,8 @@ static int blur_rect(rowfn src_row, const void *ctx, int H, int W, const double 
     double *t = (double *)malloc(sizeof(double) * ((size_t)ns * bw + bw + 2 * r));
     const double **rows = (const double **)malloc(sizeof(double *) * (size_t)taps);
     if (!t || !rows) {
-        free(t); free((void *)rows);
+        free(t);
+        free((void *)rows);
         return -2;
     }
     double *p = t + (size_t)ns * bw;
@@ -129,13 +130,17 @@ static int blur_rect(rowfn src_row, const void *ctx, int H, int W, const double 
             rows[i] = t + (size_t)(clampi(y + i - r, 0, H - 1) - s0) * bw;
         vconv(rows, bw, k, taps, dst + (size_t)(y - r0) * bw);
     }
-    free(t); free((void *)rows);
+    free(t);
+    free((void *)rows);
     return 0;
 }
 
 /* ---- sources for blur_rect ------------------------------------------------------------ */
 
-typedef struct { const float *y; int H, W, stride; } img32;
+typedef struct {
+    const float *y;
+    int H, W, stride;
+} img32;
 
 static void row_img32(const void *c, int y, int x0, int n, double *out)
 {
@@ -154,7 +159,10 @@ static void row_img32(const void *c, int y, int x0, int n, double *out)
 /* a float64 image known over the rectangle rows [oy, oy+h) x cols [ox, ox+w) of the H x W image.
  * Clamping a column into the rectangle equals clamping it into the image for every index the blur
  * reads, as long as the rectangle holds the output range grown by the radius (clipped to the image). */
-typedef struct { const double *b; int oy, ox, h, w; } rectd;
+typedef struct {
+    const double *b;
+    int oy, ox, h, w;
+} rectd;
 
 static void row_rectd(const void *c, int y, int x0, int n, double *out)
 {
@@ -191,7 +199,10 @@ static float gy32(const img32 *m, int y, int x)
 
 /* float64 gradients of a float64 image stored over a rectangle (origin oy, ox, size h x w, within
  * an H x W image): gx = 0.5 * (b[x+1] - b[x-1]), 0 at the image's first/last column */
-typedef struct { const double *b; int oy, ox, h, w, H, W; } rect64;
+typedef struct {
+    const double *b;
+    int oy, ox, h, w, H, W;
+} rect64;
 
 static double rgx(const rect64 *R, int y, int x)
 {
@@ -205,7 +216,8 @@ static double rgy(const rect64 *R, int y, int x)
 {
     if (y <= 0 || y >= R->H - 1)
         return 0.0;
-    return 0.5 * (R->b[(size_t)(y + 1 - R->oy) * R->w + (x - R->ox)] - R->b[(size_t)(y - 1 - R->oy) * R->w + (x - R->ox)]);
+    return 0.5 *
+           (R->b[(size_t)(y + 1 - R->oy) * R->w + (x - R->ox)] - R->b[(size_t)(y - 1 - R->oy) * R->w + (x - R->ox)]);
 }
 
 /* ---- np.quantile(v, q) and np.median(v) of float32 data, exactly ---------------------- */
@@ -218,16 +230,24 @@ static void select_k(float *v, int n, int k)
         float piv = v[lo + (hi - lo) / 2];
         int i = lo, j = hi;
         while (i <= j) {
-            while (v[i] < piv) i++;
-            while (v[j] > piv) j--;
+            while (v[i] < piv)
+                i++;
+            while (v[j] > piv)
+                j--;
             if (i <= j) {
-                float t = v[i]; v[i] = v[j]; v[j] = t;
-                i++; j--;
+                float t = v[i];
+                v[i] = v[j];
+                v[j] = t;
+                i++;
+                j--;
             }
         }
-        if (k <= j) hi = j;
-        else if (k >= i) lo = i;
-        else return;
+        if (k <= j)
+            hi = j;
+        else if (k >= i)
+            lo = i;
+        else
+            return;
     }
 }
 
@@ -235,7 +255,8 @@ static float min_from(const float *v, int a, int n)
 {
     float m = v[a];
     for (int i = a + 1; i < n; i++)
-        if (v[i] < m) m = v[i];
+        if (v[i] < m)
+            m = v[i];
     return m;
 }
 
@@ -245,9 +266,12 @@ static float quantile32(float *v, int n, double q)
     double vi = (double)(n - 1) * q;
     double pf = floor(vi);
     int p = (int)pf, nx = p + 1;
-    if (p < 0) p = 0;
-    if (p > n - 1) p = n - 1;
-    if (nx > n - 1) nx = n - 1;
+    if (p < 0)
+        p = 0;
+    if (p > n - 1)
+        p = n - 1;
+    if (nx > n - 1)
+        nx = n - 1;
     double g = vi - pf;
     select_k(v, n, p);
     float a = v[p];
@@ -267,7 +291,8 @@ static float median32(float *v, int n)
         return v[h];
     float lo = v[0];
     for (int i = 1; i < h; i++)
-        if (v[i] > lo) lo = v[i];
+        if (v[i] > lo)
+            lo = v[i];
     float s = lo + v[h];
     return s / 2.0f;
 }
@@ -278,10 +303,9 @@ static float median32(float *v, int n)
  * k / r: the sigma-1.5 Gaussian taps, lr: sharp.local_range(y) (H x W, contiguous), sel: optional
  * mask (H x W, contiguous, 0/1) or NULL. out: 3 doubles per tile (tx, ty, value), at most maxout
  * tiles. -> number of tiles written, < 0 on error. */
-KERN_API int bk_tile_values(const float *y, int H, int W, int stride, int x0, int y0, int x1, int y1,
-                              const double *k, int r, const float *lr, const unsigned char *sel,
-                              int tile, double coh, float floor_, int minpx, int min_edge,
-                              double *out, int maxout)
+KERN_API int bk_tile_values(const float *y, int H, int W, int stride, int x0, int y0, int x1, int y1, const double *k,
+                            int r, const float *lr, const unsigned char *sel, int tile, double coh, float floor_,
+                            int minpx, int min_edge, double *out, int maxout)
 {
     if (x0 < 0 || y0 < 0 || x1 > W || y1 > H || x1 <= x0 || y1 <= y0)
         return -1;
@@ -306,7 +330,8 @@ KERN_API int bk_tile_values(const float *y, int H, int W, int stride, int x0, in
         double *PR = (double *)malloc(sizeof(double) * pn * 3);
         float *gxr = (float *)malloc(sizeof(float) * (size_t)pw_ * 2);
         if (!PR || !gxr) {
-            free(PR); free(gxr);
+            free(PR);
+            free(gxr);
             rc = -2;
             goto done;
         }
@@ -336,7 +361,8 @@ KERN_API int bk_tile_values(const float *y, int H, int W, int stride, int x0, in
             rectd R = { PR + (size_t)w * pn, s0, cs0, ph, pw_ };
             rc = blur_rect(row_rectd, &R, H, W, k, r, y0, y1, x0, x1, J + (size_t)w * nb);
         }
-        free(PR); free(gxr);
+        free(PR);
+        free(gxr);
         if (rc)
             goto done;
     }
@@ -394,7 +420,10 @@ KERN_API int bk_tile_values(const float *y, int H, int W, int stride, int x0, in
         }
     }
 done:
-    free(J); free(mag); free(keep); free(buf);
+    free(J);
+    free(mag);
+    free(keep);
+    free(buf);
     return rc ? rc : nout;
 }
 
@@ -433,11 +462,10 @@ static int ge_mag(const double *S, double *P, const int *PI, const double *CX, c
  * sf2 = OB_SF ** 2, sc2 = OB_SC ** 2, rstep = OB_RSTEP. Outputs per point (row-major order, after
  * the coherence gate): ey, ex, nx, ny, sb, w, k. -> number of points (may exceed maxn: then only
  * the count is valid and nothing past the gate is computed), < 0 on error. */
-KERN_API int bk_outline(const float *y, int H, int W, int stride, int x0, int y0, int x1, int y1,
-                          const double *kf, int rf, const double *kc, int rc_, const double *kt, int rt,
-                          double noise_c, double amp_thr, double sf2, double sc2, double rstep,
-                          int *ey_o, int *ex_o, double *nx_o, double *ny_o, double *sb_o, double *w_o,
-                          unsigned char *k_o, int maxn)
+KERN_API int bk_outline(const float *y, int H, int W, int stride, int x0, int y0, int x1, int y1, const double *kf,
+                        int rf, const double *kc, int rc_, const double *kt, int rt, double noise_c, double amp_thr,
+                        double sf2, double sc2, double rstep, int *ey_o, int *ex_o, double *nx_o, double *ny_o,
+                        double *sb_o, double *w_o, unsigned char *k_o, int maxn)
 {
     if (x1 <= x0 || y1 <= y0 || x0 < 0 || y0 < 0 || x1 > W || y1 > H)
         return 0;
@@ -447,10 +475,12 @@ KERN_API int bk_outline(const float *y, int H, int W, int stride, int x0, int y0
     int g = rt > 1 ? rt : 1;
     int gr0 = clampi(y0 - g, 0, H), gr1 = clampi(y1 + g, 0, H), gc0 = clampi(x0 - g, 0, W), gc1 = clampi(x1 + g, 0, W);
     /* coarse blur over G grown by 1 (gradients) */
-    int br0 = clampi(gr0 - 1, 0, H), br1 = clampi(gr1 + 1, 0, H), bc0 = clampi(gc0 - 1, 0, W), bc1 = clampi(gc1 + 1, 0, W);
+    int br0 = clampi(gr0 - 1, 0, H), br1 = clampi(gr1 + 1, 0, H), bc0 = clampi(gc0 - 1, 0, W),
+        bc1 = clampi(gc1 + 1, 0, W);
     /* fine gradients: box grown by 3 (points +- 3 px along the normal, clipped), fine blur by 1 more */
     int fr0 = clampi(y0 - 3, 0, H), fr1 = clampi(y1 + 3, 0, H), fc0 = clampi(x0 - 3, 0, W), fc1 = clampi(x1 + 3, 0, W);
-    int hr0 = clampi(fr0 - 1, 0, H), hr1 = clampi(fr1 + 1, 0, H), hc0 = clampi(fc0 - 1, 0, W), hc1 = clampi(fc1 + 1, 0, W);
+    int hr0 = clampi(fr0 - 1, 0, H), hr1 = clampi(fr1 + 1, 0, H), hc0 = clampi(fc0 - 1, 0, W),
+        hc1 = clampi(fc1 + 1, 0, W);
     int gh = gr1 - gr0, gw = gc1 - gc0, bh = y1 - y0, bw = x1 - x0;
     int fh = fr1 - fr0, fw = fc1 - fc0;
     double *B = (double *)malloc(sizeof(double) * (size_t)(br1 - br0) * (bc1 - bc0));
@@ -524,7 +554,8 @@ KERN_API int bk_outline(const float *y, int H, int W, int stride, int x0, int y0
             else {
                 double a = nearbyint(atan2(cy, cx) / q);
                 double md = fmod(a, 4.0);
-                if (md < 0) md += 4.0;
+                if (md < 0)
+                    md += 4.0;
                 an = (int)md;
             }
             size_t o = (size_t)(yy + 1) * pw + (xx + 1);
@@ -555,11 +586,14 @@ KERN_API int bk_outline(const float *y, int H, int W, int stride, int x0, int y0
             for (int sy = s0; sy <= s1; sy++) {
                 const double *cx = CX + (size_t)(sy - gr0) * gw, *cy = CY + (size_t)(sy - gr0) * gw;
                 if (w == 0)
-                    for (int i = 0; i < gw; i++) prow[i] = cx[i] * cx[i];
+                    for (int i = 0; i < gw; i++)
+                        prow[i] = cx[i] * cx[i];
                 else if (w == 1)
-                    for (int i = 0; i < gw; i++) prow[i] = cy[i] * cy[i];
+                    for (int i = 0; i < gw; i++)
+                        prow[i] = cy[i] * cy[i];
                 else
-                    for (int i = 0; i < gw; i++) prow[i] = cx[i] * cy[i];
+                    for (int i = 0; i < gw; i++)
+                        prow[i] = cx[i] * cy[i];
                 rectd R = { prow - (size_t)(sy - gr0) * 0, sy, gc0, 1, gw };
                 row_rectd(&R, sy, x0 - rt, bw + 2 * rt, p);
                 hconv(p, bw, kt, taps, T + (size_t)w * n + (size_t)(sy - s0) * bw);
@@ -600,16 +634,30 @@ KERN_API int bk_outline(const float *y, int H, int W, int stride, int x0, int y0
         double gg = gfm * gfm - noise_c;
         double gfc = sqrt(gg > 0 ? gg : 0.0);
         double r = gfc / (w + 1e-9);
-        if (r < 1.0005) r = 1.0005;
+        if (r < 1.0005)
+            r = 1.0005;
         double r2 = r * r;
         double s = (sc2 - r2 * sf2) / (r2 - 1);
         s = s < 0.25 ? 0.25 : (s > 100 ? 100 : s);
         double sb = sqrt(s);
-        ey_o[j] = ey; ex_o[j] = ex; nx_o[j] = nx; ny_o[j] = ny; sb_o[j] = sb; w_o[j] = w;
+        ey_o[j] = ey;
+        ex_o[j] = ex;
+        nx_o[j] = nx;
+        ny_o[j] = ny;
+        sb_o[j] = sb;
+        w_o[j] = w;
         k_o[j] = (w * sqrt(2.0 * M_PI * (sb * sb + sc2)) >= amp_thr) && (r <= rstep);
     }
 done:
-    free(B); free(F); free(CX); free(FM); free(P); free(S); free(PI); free(pts); free(T);
+    free(B);
+    free(F);
+    free(CX);
+    free(FM);
+    free(P);
+    free(S);
+    free(PI);
+    free(pts);
+    free(T);
     return rc ? rc : np_;
 }
 
@@ -618,8 +666,8 @@ done:
 /* y: float32 region (H x W, stride); k1 / r1: sigma-1 taps; pick: (H/16) x (W/16) bytes, 1 = the
  * block is used; hb: (H/16) x (W/16) doubles, the std of h = y - gblur(y, 1) over each picked
  * block (others untouched). 0 = ok. */
-KERN_API int bk_noise_hb(const float *y, int H, int W, int stride, const double *k1, int r1,
-                           const unsigned char *pick, double *hb)
+KERN_API int bk_noise_hb(const float *y, int H, int W, int stride, const double *k1, int r1, const unsigned char *pick,
+                         double *hb)
 {
     int nby = H / 16, nbx = W / 16;
     img32 m = { y, H, W, stride };
@@ -732,10 +780,9 @@ KERN_API int bk_local_range_f32(const float *y, int H, int W, int stride, int k,
  * gy (float32, in numpy's order), and the Laplacian energy of box / ring pixels: lap[0..3] = box
  * sum, box count, ring sum, ring count (sums in float64: numpy sums float32 pairwise, so these
  * agree to float32 rounding, ~1e-7 relative). -> number of candidates, < 0 on error. */
-KERN_API int bk_sharp_pass(const float *y, int H, int W, int stride, const int *stripes, int ns,
-                             int x0, int y0, int x1, int y1, int ctx, float floor0, int krange,
-                             float *m2, float *rr, unsigned char *inb, float *gxo, float *gyo, int cap,
-                             double *lap)
+KERN_API int bk_sharp_pass(const float *y, int H, int W, int stride, const int *stripes, int ns, int x0, int y0, int x1,
+                           int y1, int ctx, float floor0, int krange, float *m2, float *rr, unsigned char *inb,
+                           float *gxo, float *gyo, int cap, double *lap)
 {
     int n = 0;
     float *lr = NULL;
@@ -746,8 +793,10 @@ KERN_API int bk_sharp_pass(const float *y, int H, int W, int stride, const int *
         int sh = b0 - a0;
         int lo = a - a0 > 2 ? a - a0 : 2;
         int hi = b - a0;
-        if (b0 - a0 - 2 < hi) hi = b0 - a0 - 2;
-        if (H - 2 - a0 < hi) hi = H - 2 - a0;
+        if (b0 - a0 - 2 < hi)
+            hi = b0 - a0 - 2;
+        if (H - 2 - a0 < hi)
+            hi = H - 2 - a0;
         if (hi <= lo)
             continue;
         free(lr);
@@ -796,8 +845,10 @@ KERN_API int bk_sharp_pass(const float *y, int H, int W, int stride, const int *
                 } else
                     sr += (double)l2;
             }
-            lap[0] += sb; lap[1] += (double)nbx;
-            lap[2] += sr; lap[3] += (double)(W - 2 - nbx);
+            lap[0] += sb;
+            lap[1] += (double)nbx;
+            lap[2] += sr;
+            lap[3] += (double)(W - 2 - nbx);
         }
     }
     free(lr);
@@ -810,9 +861,8 @@ KERN_API int bk_sharp_pass(const float *y, int H, int W, int stride, const int *
  * es: 6 doubles (box f0, ring f0, box f1, ring f1, box f2, ring f2). For the box at floors[dirf]
  * the candidate indexes of that selection go to idx (count in *nidx) for the direction bins,
  * which Python computes with numpy's arctan2 as sharp._top_ratio does. 0 = ok. */
-KERN_API int bk_top_ratios(const float *m2, const float *r, const unsigned char *inb, int n,
-                             const float *floors, int nf, int dirf, double min_n, double topf,
-                             double *es, int *idx, int *nidx)
+KERN_API int bk_top_ratios(const float *m2, const float *r, const unsigned char *inb, int n, const float *floors,
+                           int nf, int dirf, double min_n, double topf, double *es, int *idx, int *nidx)
 {
     float *v = (float *)malloc(sizeof(float) * (size_t)(n > 0 ? n : 1));
     if (!v)
@@ -860,7 +910,8 @@ KERN_API void bk_sums(const float *y, int H, int W, int stride, int x0, int y0, 
             ra += v;
             rb += v * v;
         }
-        a += ra; b += rb;
+        a += ra;
+        b += rb;
         if (yy >= y0 && yy < y1)
             for (int xx = x0; xx < x1; xx++) {
                 double v = (double)row[xx];
@@ -868,5 +919,8 @@ KERN_API void bk_sums(const float *y, int H, int W, int stride, int x0, int y0, 
                 d += v * v;
             }
     }
-    s[0] = a; s[1] = b; s[2] = c; s[3] = d;
+    s[0] = a;
+    s[1] = b;
+    s[2] = c;
+    s[3] = d;
 }

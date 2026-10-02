@@ -9,12 +9,13 @@ matrix and the 10 largest |p change| frames as 'set:stack:idx' specs for crops.p
 
 usage: bands.py --frames-p frames_p.csv --scorers B,C2 --out-prefix PATH [--cond a]
 """
+
 import argparse
 
 import numpy as np
 import pandas as pd
 
-CUTS = (0.90, 0.70, 0.40)   # merged.BANDS: band 3 above the first cut ... band 0 below the last
+CUTS = (0.90, 0.70, 0.40)  # merged.BANDS: band 3 above the first cut ... band 0 below the last
 
 
 def band(p):
@@ -39,17 +40,25 @@ def main():
         ch = f[ok & (f['b0'] != f['b1'])].copy()
         ch['dp'] = ch[s] - ch['M3pub']
         ch = ch.reindex(ch['dp'].abs().sort_values(ascending=False).index)
-        ch[['set', 'stack', 'idx', 'file', 'M3pub', s, 'b0', 'b1', 'dp', 'cp', 'ce']].to_csv('%s_%s_%s.csv' % (a.out_prefix, a.cond, s), index=False)
-        print('\n%s vs M3pub: %d of %d scored frames change band (%d up, %d down)' % (
-            s, len(ch), int(ok.sum()), int((ch['b1'] > ch['b0']).sum()), int((ch['b1'] < ch['b0']).sum())))
+        ch[['set', 'stack', 'idx', 'file', 'M3pub', s, 'b0', 'b1', 'dp', 'cp', 'ce']].to_csv(
+            '%s_%s_%s.csv' % (a.out_prefix, a.cond, s), index=False
+        )
+        print(
+            '\n%s vs M3pub: %d of %d scored frames change band (%d up, %d down)'
+            % (s, len(ch), int(ok.sum()), int((ch['b1'] > ch['b0']).sum()), int((ch['b1'] < ch['b0']).sum()))
+        )
         print('band matrix (rows M3pub band 0..3, columns %s band 0..3):' % s)
         m = pd.crosstab(f.loc[ok, 'b0'], f.loc[ok, 'b1']).reindex(index=range(4), columns=range(4), fill_value=0)
         print(m.to_string())
         print('per stack changed frames:', ch.groupby('stack').size().to_dict())
-        print('10 largest |p change|:', ' '.join('cats:%d:%d' % (r['stack'], r['idx']) for i, r in ch.head(10).iterrows()))
+        print(
+            '10 largest |p change|:', ' '.join('cats:%d:%d' % (r['stack'], r['idx']) for i, r in ch.head(10).iterrows())
+        )
         for i, r in ch.head(10).iterrows():
-            print('  stack %d idx %d %s  M3pub %.3f (band %d) -> %s %.3f (band %d)  head-label (AGENT LABEL) %.2f' % (
-                r['stack'], r['idx'], r['file'], r['M3pub'], r['b0'], s, r[s], r['b1'], r['cp']))
+            print(
+                '  stack %d idx %d %s  M3pub %.3f (band %d) -> %s %.3f (band %d)  head-label (AGENT LABEL) %.2f'
+                % (r['stack'], r['idx'], r['file'], r['M3pub'], r['b0'], s, r[s], r['b1'], r['cp'])
+            )
 
 
 if __name__ == '__main__':

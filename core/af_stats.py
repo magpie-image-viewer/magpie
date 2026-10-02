@@ -24,6 +24,7 @@ Contents
 Usage (library only):
   import sys; sys.path.insert(0, 'core'); import af_stats
 """
+
 import math
 
 import numpy as np
@@ -58,6 +59,7 @@ def fisher_exact(table):
 
     def P(x):
         return math.comb(c1, x) * math.comb(n - c1, r1 - x) / math.comb(n, r1)
+
     p0 = P(a)
     return None, sum(P(x) for x in range(max(0, r1 - (n - c1)), min(r1, c1) + 1) if P(x) <= p0 * (1 + 1e-9))
 
@@ -91,8 +93,15 @@ def exact_strat(tables):
     ge = sum(p for s, p in dist.items() if s >= s_obs)
     le = sum(p for s, p in dist.items() if s <= s_obs)
     mid_two = min(1.0, 2 * min(ge - 0.5 * p_obs, le - 0.5 * p_obs))
-    return dict(S=s_obs, p_two=min(1.0, two), p_ge=ge, p_le=le, p_mid_two=mid_two, dist=dist,
-                ES=sum(s * p for s, p in dist.items()))
+    return dict(
+        S=s_obs,
+        p_two=min(1.0, two),
+        p_ge=ge,
+        p_le=le,
+        p_mid_two=mid_two,
+        dist=dist,
+        ES=sum(s * p for s, p in dist.items()),
+    )
 
 
 def exact_or_ci(tables, alpha=0.05):
@@ -109,10 +118,10 @@ def exact_or_ci(tables, alpha=0.05):
         dd = {0: 1.0}
         for lo, hi, w in supports:
             nd = {}
-            z = sum(c * psi ** a for a, c in w.items())
+            z = sum(c * psi**a for a, c in w.items())
             for s, p in dd.items():
                 for a, c in w.items():
-                    nd[s + a] = nd.get(s + a, 0) + p * c * psi ** a / z
+                    nd[s + a] = nd.get(s + a, 0) + p * c * psi**a / z
             dd = nd
         return dd
 
@@ -131,6 +140,7 @@ def exact_or_ci(tables, alpha=0.05):
             else:
                 a = m
         return math.exp((a + b) / 2)
+
     smin = sum(t[0] for t in supports)
     smax = sum(t[1] for t in supports)
     lo_ci = 0.0 if s_obs == smin else solve(upper_tail, alpha / 2)
@@ -154,10 +164,10 @@ def mh_rd(tables):
         w = n1 * n0 / N
         num += (x1 * n0 - x0 * n1) / N
         den += w
-        P += (n1 ** 2 * x0 - n0 ** 2 * x1 + n1 * n0 * (n0 - n1) / 2) / N ** 2
+        P += (n1**2 * x0 - n0**2 * x1 + n1 * n0 * (n0 - n1) / 2) / N**2
         Q += (x1 * (n0 - x0) + x0 * (n1 - x1)) / (2 * N)
     rd = num / den
-    var = (rd * P + Q) / den ** 2
+    var = (rd * P + Q) / den**2
     se = math.sqrt(max(var, 0))
     return rd, rd - 1.96 * se, rd + 1.96 * se
 
@@ -231,6 +241,7 @@ def strat_diff(A, B, key, strata, rng, n=4000):
                 num += ww * (np.mean(b) - np.mean(a))
                 w += ww
         return num / w if w else np.nan
+
     Ad = {s: [d for d in A if strata(d) == s] for s in ss}
     Bd = {s: [d for d in B if strata(d) == s] for s in ss}
     e0 = est(Ad, Bd)
@@ -238,8 +249,9 @@ def strat_diff(A, B, key, strata, rng, n=4000):
     for _ in range(n):
         Ar = [A[i] for i in rng.integers(0, len(A), len(A))]
         Br = [B[i] for i in rng.integers(0, len(B), len(B))]
-        bs.append(est({s: [d for d in Ar if strata(d) == s] for s in ss},
-                      {s: [d for d in Br if strata(d) == s] for s in ss}))
+        bs.append(
+            est({s: [d for d in Ar if strata(d) == s] for s in ss}, {s: [d for d in Br if strata(d) == s] for s in ss})
+        )
     bs = np.array(bs)
     bs = bs[np.isfinite(bs)]
     na = sum(np.isfinite(d.get(key, np.nan)) for d in A)
@@ -250,8 +262,9 @@ def strat_diff(A, B, key, strata, rng, n=4000):
 def strat_perm(A, B, key, strata, rng, n=4000):
     """Two-sided permutation p for the stratified mean difference (labels
     shuffled within strata); (count + 1) / (n + 1)."""
-    D = [(strata(d), d[key], 1) for d in A if np.isfinite(d.get(key, np.nan))] + \
-        [(strata(d), d[key], 0) for d in B if np.isfinite(d.get(key, np.nan))]
+    D = [(strata(d), d[key], 1) for d in A if np.isfinite(d.get(key, np.nan))] + [
+        (strata(d), d[key], 0) for d in B if np.isfinite(d.get(key, np.nan))
+    ]
     ss = sorted({s for s, _, _ in D})
     groups = {s: (np.array([v for s2, v, _ in D if s2 == s]), np.array([l for s2, _, l in D if s2 == s])) for s in ss}
 
@@ -265,6 +278,7 @@ def strat_perm(A, B, key, strata, rng, n=4000):
                 num += len(v) * (v[l == 0].mean() - v[l == 1].mean())
                 w += len(v)
         return num / w if w else np.nan
+
     obs = stat({s: groups[s][1] for s in ss})
     cnt = 0
     for _ in range(n):

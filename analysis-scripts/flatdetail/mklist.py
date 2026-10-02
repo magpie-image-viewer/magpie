@@ -8,6 +8,7 @@ usage: mklist.py --out list.csv [--table merged_v2.csv] [--folder SET=DIR ...]
   --folder  SET=DIR: every .CR3 / .ORF of DIR (not recursive), sorted; set SET
 The raw files are not opened.
 """
+
 import argparse
 import csv
 import os

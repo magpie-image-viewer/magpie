@@ -72,25 +72,30 @@ needing no burst reference; 'lost' for multi-point frames, 'nodata' for rows
 without fa_* features (older caches). The viewer shows the band; the es_rel
 verdict above is kept for the screen analyses.
 """
+
 from datetime import datetime
 import numpy as np
 import pandas as pd
 from . import fitutil
 
 GAP = 0.3
-ORF_GAP = 1.5      # an ORF stamps whole seconds only (no sub-second tag): a step of 1 s is the same burst
-SHARP = 0.75                       # es_rel threshold (best balanced accuracy, all screen batches)
-REF_Q = 0.75                       # reference = 75th percentile of es over the burst's tracked frames
+ORF_GAP = 1.5  # an ORF stamps whole seconds only (no sub-second tag): a step of 1 s is the same burst
+SHARP = 0.75  # es_rel threshold (best balanced accuracy, all screen batches)
+REF_Q = 0.75  # reference = 75th percentile of es over the burst's tracked frames
 MB_EX, SMEAR_PX = 0.15, 6.0
-BG = 1.25                          # bg_rel: ring/box ratio vs the burst's sharp frames
+BG = 1.25  # bg_rel: ring/box ratio vs the burst's sharp frames
 REV_DOF, REV_NOISE = 0.5, 0.25
-FREEZE_RUN, FREEZE_OUT = 2, 0.025   # box identical >= 3 frames and > 2.5 % of the frame outside it changed
+FREEZE_RUN, FREEZE_OUT = 2, 0.025  # box identical >= 3 frames and > 2.5 % of the frame outside it changed
 FLOORS = (60, 40, 25)
 COC = 0.03
-FD_LAG = {'cr3': 2.5, 'jpg': 2.5, 'orf': 0.0}  # stills by which the focus-distance tag lags the image (fractional = interpolated; measured, AF-FIELD-TOOLS.md)
-KIND_WIN = 5                       # frames in the head/body smoothing window
-MIN_REF = 5                        # tracked frames a burst needs for its own reference
-MIN_GROUP = 8                      # frames a fallback group (optics / style / folder) needs
+FD_LAG = {
+    'cr3': 2.5,
+    'jpg': 2.5,
+    'orf': 0.0,
+}  # stills by which the focus-distance tag lags the image (fractional = interpolated; measured, AF-FIELD-TOOLS.md)
+KIND_WIN = 5  # frames in the head/body smoothing window
+MIN_REF = 5  # tracked frames a burst needs for its own reference
+MIN_GROUP = 8  # frames a fallback group (optics / style / folder) needs
 
 
 def _ts(s):
@@ -132,12 +137,18 @@ def box_geometry(df):
         b = _boxes(s) or _boxes(m)
         if len(b) == 1:
             x0, y0, x1, y1 = b[0]
-            cx.append((x0 + x1) / 2); cy.append((y0 + y1) / 2); bw.append(x1 - x0); bh.append(y1 - y0)
+            cx.append((x0 + x1) / 2)
+            cy.append((y0 + y1) / 2)
+            bw.append(x1 - x0)
+            bh.append(y1 - y0)
         else:
-            cx.append(np.nan); cy.append(np.nan); bw.append(np.nan); bh.append(np.nan)
+            cx.append(np.nan)
+            cy.append(np.nan)
+            bw.append(np.nan)
+            bh.append(np.nan)
     df['box_cx'], df['box_cy'], df['box_w'], df['box_h'] = cx, cy, bw, bh
     single = df.af_mode == 'single'
-    sq = (np.abs(df.box_w - df.box_h) <= 0.02 * np.maximum(df.box_w, df.box_h))
+    sq = np.abs(df.box_w - df.box_h) <= 0.02 * np.maximum(df.box_w, df.box_h)
     df['box_kind'] = np.where(~single, 'lost', np.where(sq, 'head', 'body'))
     df['box_size'] = np.maximum(df.box_w, df.box_h)
     df['box_size_img'] = df.box_size / df.img_w
@@ -164,7 +175,7 @@ def box_behaviour(df):
     df['content_mad'] = np.nan
     df['out_change'] = np.nan
     for _, g in df.groupby('burst'):
-        anchor, run, prev = None, 0, None                # anchor = the frame where the box last moved
+        anchor, run, prev = None, 0, None  # anchor = the frame where the box last moved
         for b in g.index:
             r = df.loc[b]
             if r.af_mode != 'single':
@@ -205,7 +216,7 @@ def _outside_change(a, r, thr=6.0):
     x0, y0, x1, y1 = (float(v) for v in r.af_boxes.split(','))
     cw, ch = r.img_w / gw, r.img_h / gh
     m = np.ones((gh, gw), bool)
-    m[max(0, int(y0 // ch) - 1):int(y1 // ch) + 2, max(0, int(x0 // cw) - 1):int(x1 // cw) + 2] = False
+    m[max(0, int(y0 // ch) - 1) : int(y1 // ch) + 2, max(0, int(x0 // cw) - 1) : int(x1 // cw) + 2] = False
     return float((np.abs(C - A)[m] > thr).mean()) if m.any() else np.nan
 
 
@@ -217,7 +228,7 @@ def _content_change(d0, d1):
         return np.nan, np.nan
     mad = float(np.abs(a - b).mean())
     sa, sb = a.std(), b.std()
-    if sa < 2 or sb < 2:                             # flat content (sky): correlation is meaningless
+    if sa < 2 or sb < 2:  # flat content (sky): correlation is meaningless
         return np.nan, mad
     return float(np.corrcoef(a, b)[0, 1]), mad
 
@@ -228,6 +239,7 @@ def _dof_series(df, s, n, fl):
     where unknown). Rows without a magnification (no focal length or focus distance, focus closer than 4 f) or
     without a sensor size in the file give NaN"""
     from . import optics
+
     nan = np.nan
     sd = df['sensor_diag'].values if 'sensor_diag' in df else [None] * len(df)
     mag, coc, dof, smm = [], [], [], []
@@ -261,7 +273,7 @@ def focus_distance(df):
         lo, f = int(np.floor(lag)), lag - np.floor(lag)
         a = df[m].groupby('burst').fd_mm.shift(-lo)
         df.loc[m, 'fd_img'] = a if f == 0 else (1 - f) * a + f * df[m].groupby('burst').fd_mm.shift(-lo - 1)
-    s = df.fd_img.fillna(df.fd_mm)                  # last frames of a burst / single frames: the recorded value
+    s = df.fd_img.fillna(df.fd_mm)  # last frames of a burst / single frames: the recorded value
     df['dof_mm'] = _dof_series(df, s, n, fl)
     df['fd_rev'] = 0
     df['fd_vel'] = np.nan
@@ -274,18 +286,20 @@ def focus_distance(df):
         df.loc[g.index, 'fd_vel'] = v
         # turning points of the focus distance with significant swings
         x, dof = g.fd_img.values, np.nanmedian(g.dof_mm.values)
-        ext = [0]                                     # indices of alternating extrema
+        ext = [0]  # indices of alternating extrema
         direction = 0
         for k in range(1, len(x)):
             step = x[k] - x[ext[-1]]
             if direction == 0:
                 if abs(step) >= REV_NOISE * dof:
-                    direction = np.sign(step); ext.append(k)
+                    direction = np.sign(step)
+                    ext.append(k)
                 continue
             if np.sign(x[k] - x[ext[-1]]) == direction:
-                ext[-1] = k                           # still moving the same way: extend the swing
+                ext[-1] = k  # still moving the same way: extend the swing
             elif abs(x[k] - x[ext[-1]]) >= REV_NOISE * dof:
-                direction = -direction; ext.append(k)
+                direction = -direction
+                ext.append(k)
         # a reversal = an interior extremum with swings >= REV_DOF DOF on both sides
         for j in range(1, len(ext) - 1):
             if abs(x[ext[j]] - x[ext[j - 1]]) >= REV_DOF * dof and abs(x[ext[j + 1]] - x[ext[j]]) >= REV_DOF * dof:
@@ -313,12 +327,14 @@ def focus_scores(df):
     # else the same rendering, else the whole folder - whichever first has >= MIN_GROUP frames
     fn = pd.to_numeric(df.fnum, errors='coerce')
     df['_optics'] = df.get('RFLensType', df.get('LensModel')).astype(str) + ' f/' + fn.round(1).astype(str)
-    df['_style'] = df.get('PictureStyle', pd.Series('', index=df.index)).astype(str) + ' ' + \
-        df.get('Sharpness', pd.Series('', index=df.index)).astype(str)
+    df['_style'] = (
+        df.get('PictureStyle', pd.Series('', index=df.index)).astype(str)
+        + ' '
+        + df.get('Sharpness', pd.Series('', index=df.index)).astype(str)
+    )
     tracked = df[(df.af_mode == 'single') & np.isfinite(df.es)]
     levels = [('optics', ['dir', '_optics', '_style']), ('style', ['dir', '_style']), ('folder', ['dir'])]
-    refs = {name: (keys, tracked.groupby(keys).es.agg(['size', lambda v: v.quantile(REF_Q)]))
-            for name, keys in levels}
+    refs = {name: (keys, tracked.groupby(keys).es.agg(['size', lambda v: v.quantile(REF_Q)])) for name, keys in levels}
     for bid, g in df.groupby('burst'):
         s = g[(g.af_mode == 'single') & np.isfinite(g.es)]
         if len(s) >= MIN_REF:
@@ -339,7 +355,7 @@ def focus_scores(df):
     df['mb_ex'] = np.nan
     for bid, g in df.groupby('burst'):
         sharp = g[(g.es_rel >= SHARP) & (g.af_mode == 'single')]
-        if len(sharp) >= 3:                           # ring / ratio references need >= 3 sharp frames of the burst
+        if len(sharp) >= 3:  # ring / ratio references need >= 3 sharp frames of the burst
             df.loc[g.index, 'ring_rel'] = g.ring_es / sharp.ring_es.median()
             df.loc[g.index, 'bg_rel'] = g.bg_ratio / sharp.bg_ratio.median()
         mb0 = sharp.box_mb.median() if len(sharp) >= 3 else g.box_mb.median()
@@ -351,8 +367,8 @@ def verdicts(df):
     v = np.full(len(df), 'soft', dtype=object)
     lost = (df.af_mode != 'single').values
     sharp = (df.es_rel >= SHARP).values
-    motion = (df.mb_ex >= MB_EX).values          # smear_px alone fires on the screen (stepped display), so image evidence only
-    bg = ((df.bg_rel >= BG) & (df.ring_rel >= 1.0)).values        # NaN (no burst reference) -> False
+    motion = (df.mb_ex >= MB_EX).values  # smear_px alone fires on the screen (stepped display), so image evidence only
+    bg = ((df.bg_rel >= BG) & (df.ring_rel >= 1.0)).values  # NaN (no burst reference) -> False
     na = ~np.isfinite(df.es_rel.values)
     v[bg] = 'bg'
     v[motion] = 'motion'
@@ -401,26 +417,60 @@ def summarise(df):
         fd = fd[np.isfinite(fd)]
         slope = fitutil.slope(g.ts[fd.index] - g.ts.iloc[0], fd) if len(fd) >= 3 else np.nan
         r0 = g.iloc[0]
-        out.append(dict(
-            burst=bid, dir=r0.dir, first_file=r0.file, last_file=g.file.iloc[-1], start=r0.time, n=len(g),
-            dur_ms=g.t_ms.iloc[-1], fps=(len(g) - 1) / max(g.t_ms.iloc[-1] / 1000, 1e-3),
-            servo=r0.servo, case=r0.ServoAFCharacteristics, ts=r0.AFTrackingSensitivity, ad=r0.AFAccelDecelTracking,
-            area=r0.AFAreaMode, subject=r0.SubjectToDetect, eye=r0.EyeDetection, drive=r0.ContinuousDrive,
-            shutter=r0.ShutterMode, lens=r0.LensModel, fl=r0.fl, fnum=r0.fnum, exp_s=r0.exp_s, iso=r0.iso,
-            floor=r0.floor, es_ref=float(r0.es_ref), ref_scope=r0.ref_scope,
-            single=float((g.af_mode == 'single').mean()), head_share=float((s.box_kind == 'head').mean()) if len(s) else np.nan,
-            sharp=float((g.verdict == 'sharp').mean()), sharp_of_tracked=float((s.verdict == 'sharp').mean()) if len(s) else np.nan,
-            band_sharp=int((s.band == 'sharp').sum()), band_likely=int((s.band == 'likely').sum()),
-            band_wrong=int((s.band == 'wrongpart').sum()),
-            soft=int((g.verdict == 'soft').sum()), motion=int((g.verdict == 'motion').sum()), bg=int((g.verdict == 'bg').sum()),
-            lost=int((g.af_mode != 'single').sum()), first_lost_ms=_first(g, g.af_mode != 'single'),
-            first_drop_ms=float(g.t_ms.iloc[k]) if k is not None else np.nan,
-            frozen=int(g.frozen.sum()), first_frozen_ms=_first(g, g.frozen == 1), jumps=int(g.jump.sum()),
-            kind_flips=int(g.kind_flip.sum()),
-            kind_flips_per_s=float(g.kind_flip.sum() / max(g.t_ms.iloc[-1] / 1000, 1e-3)) if len(g) > 1 else np.nan,
-            fd_start_m=float(fd.iloc[0] / 1000) if len(fd) else np.nan, fd_end_m=float(fd.iloc[-1] / 1000) if len(fd) else np.nan,
-            fd_slope_mm_s=slope, fd_rev=int(g.fd_rev.sum()), dof_mm=float(g.dof_mm.median()),
-            smear_med_px=float(g.smear_px.median()), mb_med=float(g.box_mb.median())))
+        out.append(
+            dict(
+                burst=bid,
+                dir=r0.dir,
+                first_file=r0.file,
+                last_file=g.file.iloc[-1],
+                start=r0.time,
+                n=len(g),
+                dur_ms=g.t_ms.iloc[-1],
+                fps=(len(g) - 1) / max(g.t_ms.iloc[-1] / 1000, 1e-3),
+                servo=r0.servo,
+                case=r0.ServoAFCharacteristics,
+                ts=r0.AFTrackingSensitivity,
+                ad=r0.AFAccelDecelTracking,
+                area=r0.AFAreaMode,
+                subject=r0.SubjectToDetect,
+                eye=r0.EyeDetection,
+                drive=r0.ContinuousDrive,
+                shutter=r0.ShutterMode,
+                lens=r0.LensModel,
+                fl=r0.fl,
+                fnum=r0.fnum,
+                exp_s=r0.exp_s,
+                iso=r0.iso,
+                floor=r0.floor,
+                es_ref=float(r0.es_ref),
+                ref_scope=r0.ref_scope,
+                single=float((g.af_mode == 'single').mean()),
+                head_share=float((s.box_kind == 'head').mean()) if len(s) else np.nan,
+                sharp=float((g.verdict == 'sharp').mean()),
+                sharp_of_tracked=float((s.verdict == 'sharp').mean()) if len(s) else np.nan,
+                band_sharp=int((s.band == 'sharp').sum()),
+                band_likely=int((s.band == 'likely').sum()),
+                band_wrong=int((s.band == 'wrongpart').sum()),
+                soft=int((g.verdict == 'soft').sum()),
+                motion=int((g.verdict == 'motion').sum()),
+                bg=int((g.verdict == 'bg').sum()),
+                lost=int((g.af_mode != 'single').sum()),
+                first_lost_ms=_first(g, g.af_mode != 'single'),
+                first_drop_ms=float(g.t_ms.iloc[k]) if k is not None else np.nan,
+                frozen=int(g.frozen.sum()),
+                first_frozen_ms=_first(g, g.frozen == 1),
+                jumps=int(g.jump.sum()),
+                kind_flips=int(g.kind_flip.sum()),
+                kind_flips_per_s=float(g.kind_flip.sum() / max(g.t_ms.iloc[-1] / 1000, 1e-3)) if len(g) > 1 else np.nan,
+                fd_start_m=float(fd.iloc[0] / 1000) if len(fd) else np.nan,
+                fd_end_m=float(fd.iloc[-1] / 1000) if len(fd) else np.nan,
+                fd_slope_mm_s=slope,
+                fd_rev=int(g.fd_rev.sum()),
+                dof_mm=float(g.dof_mm.median()),
+                smear_med_px=float(g.smear_px.median()),
+                mb_med=float(g.box_mb.median()),
+            )
+        )
     out = pd.DataFrame(out)
     if len(out):
         # a burst whose own reference is much softer than the folder's typical burst may be soft throughout

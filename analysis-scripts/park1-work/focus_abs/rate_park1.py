@@ -7,7 +7,9 @@ the subject) get band 'lost'. Rows are appended to park1_focus_abs.csv as they
 finish, so a restart resumes where it stopped. Progress goes to stdout every 200
 frames (run with nohup; tail the log).
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import os, sys, json, time, csv

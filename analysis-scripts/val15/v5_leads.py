@@ -1,5 +1,6 @@
 """The two secondary leads, re-derived: twig B held (TS +2 better?) and pre-twig focus lag (TS -2 shorter?).
 Also the launch metrics (box lag, focus error before twig A)."""
+
 import collections
 import numpy as np
 from vlib import *
@@ -23,7 +24,14 @@ for f in main:
         if not (i > 0 and on_bird(s[i - 1]) and j < len(s)):
             continue
         resB.append(dict(TS=f['TS'], scen=f['scen'], held=on_bird(s[j]), flight=f['flight']))
-        resB2.append(dict(TS=f['TS'], scen=f['scen'], held=on_bird(s[j]) or (j + 1 < len(s) and on_bird(s[j + 1])), flight=f['flight']))
+        resB2.append(
+            dict(
+                TS=f['TS'],
+                scen=f['scen'],
+                held=on_bird(s[j]) or (j + 1 < len(s) and on_bird(s[j + 1])),
+                flight=f['flight'],
+            )
+        )
         resB_any.append(dict(TS=f['TS'], scen=f['scen'], held=any(on_bird(d) for d in s[j:]), flight=f['flight']))
 report(resB, 'twig B held (1st clear still)')
 report(resB2, 'twig B held (1st or 2nd clear still)')
@@ -56,7 +64,9 @@ for f in main:
     mets['signed_err_mm'].append((*k, np.mean([d['focus_err_mm'] for d in ok]) if ok else np.nan))
     mets['abs_err_mm'].append((*k, np.mean([abs(d['focus_err_mm']) for d in ok]) if ok else np.nan))
     mets['box_lag_ms'].append((*k, np.median(lag) if lag else np.nan))
-    mets['focus_minus_box_mm'].append((*k, np.mean([d['z_focus_mm'] - d['z_box_mm'] for d in ok if d['z_box_mm'] is not None]) if ok else np.nan))
+    mets['focus_minus_box_mm'].append(
+        (*k, np.mean([d['z_focus_mm'] - d['z_box_mm'] for d in ok if d['z_box_mm'] is not None]) if ok else np.nan)
+    )
 for m, v in mets.items():
     per = []
     for sc in (1, 2):

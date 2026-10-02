@@ -4,8 +4,10 @@ is visible in either 1:1 crop, noted), other (in the frame where the bird is blu
 bird is sharp, BG = something behind it is sharp, none = nothing in the 1200 px context is sharper, cant), move (y = the
 bird visibly moved / changed posture / left between A and B), note. 'slight' = a small difference, low confidence.
 Usage: python3 lens_eyecheck_labels.py  -> lens/eyecheck_labels.csv"""
+
 import pandas as pd
 from lens_load import OUT
+
 L = """E1|cant|cant|n|no bird in either crop, no subject box
 E2|same|none|y|head turned; both sharp
 E3|A|BG|n|B: bird and near grass soft, grass at the top of the context (behind) sharper

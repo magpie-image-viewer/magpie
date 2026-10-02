@@ -7,16 +7,19 @@ over bursts. anchor2 is not used to set anything here.
 
 usage: python3 analysis-scripts/sharp2/thresh_transfer.py [--boot 1000]
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, os, pickle, sys
 import numpy as np
 import pandas as pd
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import stats                                  # noqa: E402
-from anchor_eval import A2                    # noqa: E402
+import stats  # noqa: E402
+from anchor_eval import A2  # noqa: E402
 
 C = f'{PATHS.DATA}/_sharp2_cache'
 
@@ -50,7 +53,8 @@ def youden(s, y, sign):
 def rates(s, y, cut, sign):
     v = np.where(np.isfinite(s), sign * s, -np.inf)
     pred = v >= sign * cut
-    se = pred[y == 1].mean(); sp = (~pred[y == 0]).mean()
+    se = pred[y == 1].mean()
+    sp = (~pred[y == 0]).mean()
     return se, sp, (se + sp) / 2
 
 
@@ -81,12 +85,16 @@ def main():
             se, sp, ba = rates(f[col].values, yf, cut, sign)
             bb = np.array([rates(f[col].values[i], yf[i], cut, sign) for i in fb])
             lo, hi = np.nanpercentile(bb, [2.5, 97.5], axis=0)
-            print(f'{col:5s} screen cut ({nm:10s}) {cut:.3f} [{np.percentile(cb, 2.5):.3f},{np.percentile(cb, 97.5):.3f}]  '
-                  f'screen se {se0:.2f} sp {sp0:.2f} | anchor2 se {se:.2f} [{lo[0]:.2f},{hi[0]:.2f}] sp {sp:.2f} [{lo[1]:.2f},{hi[1]:.2f}] '
-                  f'bal.acc {ba:.2f} [{lo[2]:.2f},{hi[2]:.2f}]')
+            print(
+                f'{col:5s} screen cut ({nm:10s}) {cut:.3f} [{np.percentile(cb, 2.5):.3f},{np.percentile(cb, 97.5):.3f}]  '
+                f'screen se {se0:.2f} sp {sp0:.2f} | anchor2 se {se:.2f} [{lo[0]:.2f},{hi[0]:.2f}] sp {sp:.2f} [{lo[1]:.2f},{hi[1]:.2f}] '
+                f'bal.acc {ba:.2f} [{lo[2]:.2f},{hi[2]:.2f}]'
+            )
     for cut in (0.20,):
         se, sp, ba = rates(f['es'].values, yf, cut, 1)
-        print(f'es fixed cut {cut} (suggested by the coordinator from anchor2 itself, in-sample): se {se:.2f} sp {sp:.2f} bal.acc {ba:.2f}')
+        print(
+            f'es fixed cut {cut} (suggested by the coordinator from anchor2 itself, in-sample): se {se:.2f} sp {sp:.2f} bal.acc {ba:.2f}'
+        )
 
 
 if __name__ == '__main__':

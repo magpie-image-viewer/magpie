@@ -39,7 +39,9 @@ Reported: accuracy [95 % cluster-bootstrap CI over bursts], AUC of the final p, 
 ISO >= 6400 accuracy, and the paired accuracy difference against a reference model with its CI.
 numpy and pandas only (no scipy, no sklearn).
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, os, sys
@@ -54,8 +56,8 @@ from field import cppmodel, focus_abs  # noqa: E402
 SSD = PATHS.DATA
 W = f'{SSD}/sharplib_work'
 PASS = ('sharp', 'likely')
-LAM_BOX = 1e-2            # the library's fit (tools/hiso/fit_model.py): ridge on standardised features
-LAM_BIRD = 1.0            # refit.py's fa4 combiner
+LAM_BOX = 1e-2  # the library's fit (tools/hiso/fit_model.py): ridge on standardised features
+LAM_BIRD = 1.0  # refit.py's fa4 combiner
 rng = np.random.default_rng(20260926)
 
 
@@ -131,8 +133,9 @@ def contrast_coef(d, y, tr):
     X = d[['es_c50', 'es_n50', 'ob_q25']].to_numpy(float)
     m = tr & np.isfinite(X).all(1)
     b0, b = fit(X[m], y[m], LAM_BOX)
-    return dict(cppmodel.DEFAULT, b0=b0, b_es=b[0], b_es2=b[1], b_ob=b[2],
-                ob_missing=b[2] * float(np.nanmedian(d.ob_q25[tr])))
+    return dict(
+        cppmodel.DEFAULT, b0=b0, b_es=b[0], b_es2=b[1], b_ob=b[2], ob_missing=b[2] * float(np.nanmedian(d.ob_q25[tr]))
+    )
 
 
 def contrast_stage(d, coef=None):
@@ -175,8 +178,11 @@ def det_bands(d, p_box, band_box, pbird):
     for i in range(len(d)):
         if has[i] and np.isfinite(pbird[i]):
             P[i] = pbird[i]
-            Bd[i] = focus_abs.band(pbird[i]) if pbird[i] >= 0.5 else (
-                'wrongpart' if band_box[i] in PASS else focus_abs.band(pbird[i]))
+            Bd[i] = (
+                focus_abs.band(pbird[i])
+                if pbird[i] >= 0.5
+                else ('wrongpart' if band_box[i] in PASS else focus_abs.band(pbird[i]))
+            )
         elif nodet[i] and band_box[i] in PASS:
             Bd[i] = 'unsure'
     return P, Bd
@@ -197,7 +203,8 @@ def load(a):
     d = f.merge(mp, on='path', how='left').merge(rt, on='orig', how='left')
     d = d.merge(b[['path'] + [c for c in b.columns if c in cppmodel.LIB_COLS]], on='path', how='left')
     d = d.drop(columns=[c for c in focus_abs.SUBJECT_KEYS if c in d]).merge(
-        det[['dir', 'file'] + [k for k in focus_abs.SUBJECT_KEYS if k in det]], on=['dir', 'file'], how='left')
+        det[['dir', 'file'] + [k for k in focus_abs.SUBJECT_KEYS if k in det]], on=['dir', 'file'], how='left'
+    )
     for k in focus_abs.SUBJECT_KEYS:
         d[k] = pd.to_numeric(d.get(k), errors='coerce')
     d['grp'] = d.dir.astype(str) + '/' + d.burst.astype(str)
@@ -230,8 +237,10 @@ def main():
     y = (r.rating == 'sharp').to_numpy(int)
     g = r.grp.to_numpy()
     hi = (r.iso >= 6400).to_numpy()
-    print(f'{len(d)} frames in the manifest, {len(r)} rated by the user ({y.sum()} sharp) in {len(np.unique(g))} bursts; '
-          f'ratings {r.rating.value_counts().to_dict()}')
+    print(
+        f'{len(d)} frames in the manifest, {len(r)} rated by the user ({y.sum()} sharp) in {len(np.unique(g))} bursts; '
+        f'ratings {r.rating.value_counts().to_dict()}'
+    )
     print(f'library features: {a.box} ({int(r.es_c50.notna().sum())} rated frames with es_c50)')
     py, lg = views(r)
     folds = [np.nonzero(g == k)[0] for k in np.unique(g)]
@@ -240,13 +249,15 @@ def main():
     lpo = lambda p: np.where(np.isfinite(p), logit(p), np.nan)
     ob, bf, bb = (r[k].to_numpy(float) for k in ('fa_s_ob25', 'fa_s_bf25', 'fa_s_bb'))
 
-    res = {}                                    # name -> (final p, final band)
+    res = {}  # name -> (final p, final band)
     res['fa2'] = fa2_stage(py)
     res['legacy lib'] = fa2_stage(lg)
     res['contrast (shipped)'] = contrast_stage(r)
     # out of fold
-    oof = {k: (np.full(n, np.nan), np.empty(n, object)) for k in
-           ('fa2 refit', 'contrast', 'fa4', 'fa4 + legacy lib', 'fa4 + contrast', 'fa4 + legacy p, contrast band')}
+    oof = {
+        k: (np.full(n, np.nan), np.empty(n, object))
+        for k in ('fa2 refit', 'contrast', 'fa4', 'fa4 + legacy lib', 'fa4 + contrast', 'fa4 + legacy p, contrast band')
+    }
 
     def put(name, te, pb):
         oof[name][0][te], oof[name][1][te] = pb[0][te], pb[1][te]
@@ -259,18 +270,46 @@ def main():
         put('fa2 refit', te, fa2_refit(py, y, tr))
         pc, bc = contrast_stage(r, contrast_coef(r, y, tr))
         put('contrast', te, (pc, bc))
-        for name, (pbx, bbx, pin) in {'fa4': (p_fa2, b_fa2, p_fa2), 'fa4 + legacy lib': (p_lg, b_lg, p_lg),
-                                      'fa4 + contrast': (pc, bc, pc),
-                                      'fa4 + legacy p, contrast band': (pc, bc, p_lg)}.items():
+        for name, (pbx, bbx, pin) in {
+            'fa4': (p_fa2, b_fa2, p_fa2),
+            'fa4 + legacy lib': (p_lg, b_lg, p_lg),
+            'fa4 + contrast': (pc, bc, pc),
+            'fa4 + legacy p, contrast band': (pc, bc, p_lg),
+        }.items():
             lp = lpo(pin)
             P = p_sets(fit_sets(lp, ob, bf, bb, y, tr & has), lp, ob, bf, bb)
             put(name, te, det_bands(r, pbx, bbx, P))
     # in sample: fa4b as shipped
-    pb4 = [focus_abs.classify(t, 0 if not np.isfinite(k) else int(k), h, i, o, 0 if not np.isfinite(on) else int(on),
-                              sbb, sbn, sc, so, sf, cf)
-           for t, k, h, i, o, on, sbb, sbn, sc, so, sf, cf in zip(
-               r.fa_tile75, r.fa_tiles, r.fa_hf, r.iso, r.fa_ob, r.fa_obn, r.fa_s_bb, r.fa_s_bbn, r.fa_s_cov,
-               r.fa_s_ob25, r.fa_s_bf25, r.fa_s_conf)]
+    pb4 = [
+        focus_abs.classify(
+            t,
+            0 if not np.isfinite(k) else int(k),
+            h,
+            i,
+            o,
+            0 if not np.isfinite(on) else int(on),
+            sbb,
+            sbn,
+            sc,
+            so,
+            sf,
+            cf,
+        )
+        for t, k, h, i, o, on, sbb, sbn, sc, so, sf, cf in zip(
+            r.fa_tile75,
+            r.fa_tiles,
+            r.fa_hf,
+            r.iso,
+            r.fa_ob,
+            r.fa_obn,
+            r.fa_s_bb,
+            r.fa_s_bbn,
+            r.fa_s_cov,
+            r.fa_s_ob25,
+            r.fa_s_bf25,
+            r.fa_s_conf,
+        )
+    ]
     res['fa4b (shipped)'] = (np.array([p for p, _ in pb4], float), np.array([b for _, b in pb4], object))
     res.update(oof)
     # the cpp model as shipped (cppmodel.classify_row: contrast band, focus_abs.P_COEF on the legacy-lib box p);
@@ -293,8 +332,10 @@ def main():
         ci = boot(lambda i: (pred[i] == y[i]).mean(), g, a.boot)
         tp, tn = ((pred == 1) & (y == 1)).sum() / y.sum(), ((pred == 0) & (y == 0)).sum() / (1 - y).sum()
         acch = (pred[hi] == y[hi]).mean()
-        s = (f'{name:32s} {acc:.3f} [{ci[0]:.3f}, {ci[1]:.3f}]  AUC {auc(p, y):.3f}  bal {0.5 * (tp + tn):.3f}  '
-             f'ISO>=6400 {acch:.3f}  pass {pred.mean():.3f}')
+        s = (
+            f'{name:32s} {acc:.3f} [{ci[0]:.3f}, {ci[1]:.3f}]  AUC {auc(p, y):.3f}  bal {0.5 * (tp + tn):.3f}  '
+            f'ISO>=6400 {acch:.3f}  pass {pred.mean():.3f}'
+        )
         if ref:
             pr = np.isin(res[ref][1], PASS).astype(int)
             dd = acc - (pr == y).mean()
@@ -303,20 +344,45 @@ def main():
         print(s)
 
     print(f'\nall-fail classifier: {1 - y.mean():.3f}; ISO >= 6400: {hi.sum()} rated, all-fail {1 - y[hi].mean():.3f}')
-    print(f'{int(has.sum())} rated frames have a subject boundary (>= {focus_abs.OB_MIN_N} points), '
-          f'{int((r.fa_s_conf == 0).sum())} no subject near the box')
+    print(
+        f'{int(has.sum())} rated frames have a subject boundary (>= {focus_abs.OB_MIN_N} points), '
+        f'{int((r.fa_s_conf == 0).sum())} no subject near the box'
+    )
     print('\n== box only (pass = sharp/likely against rating sharp)')
-    for name, ref in (('fa2', None), ('fa2 refit', None), ('legacy lib', 'fa2'), ('contrast', 'fa2 refit'),
-                      ('contrast (shipped)', None), ('cpp box only (shipped)', 'contrast (shipped)')):
+    for name, ref in (
+        ('fa2', None),
+        ('fa2 refit', None),
+        ('legacy lib', 'fa2'),
+        ('contrast', 'fa2 refit'),
+        ('contrast (shipped)', None),
+        ('cpp box only (shipped)', 'contrast (shipped)'),
+    ):
         line(name, ref)
     print('\n== with the detector (fa4 structure, p_bird refitted per fold)')
-    for name, ref in (('fa4b (shipped)', None), ('fa4', None), ('fa4 + legacy lib', 'fa4'), ('fa4 + contrast', 'fa4'),
-                      ('fa4 + legacy p, contrast band', 'fa4'), ('cpp with detector (shipped)', 'fa4b (shipped)')):
+    for name, ref in (
+        ('fa4b (shipped)', None),
+        ('fa4', None),
+        ('fa4 + legacy lib', 'fa4'),
+        ('fa4 + contrast', 'fa4'),
+        ('fa4 + legacy p, contrast band', 'fa4'),
+        ('cpp with detector (shipped)', 'fa4b (shipped)'),
+    ):
         line(name, ref)
     ns = (r.rating != 'nobird').to_numpy()
-    print(f'\nwithout the {int((~ns).sum())} nobird ratings (refit.py part 3 leaves them out), LOBO accuracy: ' + ', '.join(
-        f'{k} {(np.isin(res[k][1][ns], PASS).astype(int) == y[ns]).mean():.3f}' for k in
-        ('fa2 refit', 'contrast', 'fa4', 'fa4 + legacy lib', 'fa4 + contrast', 'fa4 + legacy p, contrast band')))
+    print(
+        f'\nwithout the {int((~ns).sum())} nobird ratings (refit.py part 3 leaves them out), LOBO accuracy: '
+        + ', '.join(
+            f'{k} {(np.isin(res[k][1][ns], PASS).astype(int) == y[ns]).mean():.3f}'
+            for k in (
+                'fa2 refit',
+                'contrast',
+                'fa4',
+                'fa4 + legacy lib',
+                'fa4 + contrast',
+                'fa4 + legacy p, contrast band',
+            )
+        )
+    )
     # full-data fits for the shipped cpp model
     full = np.ones(n, bool)
     cf = contrast_coef(r, y, full)

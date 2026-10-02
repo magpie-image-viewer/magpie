@@ -13,6 +13,7 @@ at --width px, contrast stretched by percentiles (display only).
                  area-vs-mean peak gap: the two peak frames of each side by side)
   --cond a|b picks the condition of frames_p rows (default a); --feats2 names a second csv (head-box features)
 """
+
 import argparse
 import os
 import sys
@@ -29,6 +30,7 @@ sys.path.insert(0, HERE)
 def region(path, box):
     """(display crop luma uint8 array, dbg crop, dbg box) of one frame's box"""
     from field import cppbox, fastframe, tjdec
+
     e, head, jpg = fastframe._meta(path, os.path.basename(path), False)
     W, H, _ = tjdec.header(jpg)
     ib = tuple(int(v) for v in box)
@@ -60,7 +62,7 @@ def tohot(a, lo, hi):
 
 
 def gray_panel(crop, lb, width, lines):
-    a = crop[lb[1]:lb[3], lb[0]:lb[2]].astype(np.float32)
+    a = crop[lb[1] : lb[3], lb[0] : lb[2]].astype(np.float32)
     lo, hi = np.percentile(a, [1, 99.5])
     a = np.clip((a - lo) / max(hi - lo, 1e-6), 0, 1) * 255
     im = Image.fromarray(a.astype(np.uint8)).convert('RGB')
@@ -94,7 +96,10 @@ def parse(fr):
 def frame_lines(fp, cond, fr, cols, curves=True):
     s, k, i = parse(fr)
     r = fp[(fp['cond'] == cond) & (fp['set'] == s) & (fp['stack'] == k) & (fp['idx'] == i)].iloc[0]
-    lines = ['%s idx %d  %s' % (s, i, r['file']), 'area curve %.2f  mean curve %.2f (AGENT LABELS)' % (r['cp'], r['ce'])]
+    lines = [
+        '%s idx %d  %s' % (s, i, r['file']),
+        'area curve %.2f  mean curve %.2f (AGENT LABELS)' % (r['cp'], r['ce']),
+    ]
     lines.append('  '.join('%s %s' % (c, 'n/a' if not np.isfinite(r[c]) else '%.3f' % r[c]) for c in cols))
     return r['file'], lines
 
@@ -114,6 +119,7 @@ def main():
     ap.add_argument('frames', nargs='*')
     a = ap.parse_args()
     import featpass
+
     featpass._init({'olympus': (0.5, 0.3, 0.14, 0.12)}, {}, False, {})
     lk = lookup(a.feats)
     cols = a.cols.split(',')
@@ -125,19 +131,24 @@ def main():
         gaps = []
         for k, g in cv.groupby('stack'):
             g = g.sort_values('idx')
-            pa, pm = int(g['idx'].iloc[int(np.argmax(g['cp'].to_numpy()))]), int(g['idx'].iloc[int(np.argmax(g['ce'].to_numpy()))])
+            pa, pm = (
+                int(g['idx'].iloc[int(np.argmax(g['cp'].to_numpy()))]),
+                int(g['idx'].iloc[int(np.argmax(g['ce'].to_numpy()))]),
+            )
             gaps.append((abs(pa - pm), k, pa, pm))
         gaps.sort(reverse=True)
         print('canon_new stacks by area-vs-mean peak gap:', gaps)
         frames = []
-        for gap, k, pa, pm in gaps[:a.n]:
+        for gap, k, pa, pm in gaps[: a.n]:
             frames += ['canon_new:%d:%d' % (k, pa), 'canon_new:%d:%d' % (k, pm)]
     panels = []
     if a.mode == 'heat':
         maps = []
         for fr in frames:
             s, k, i = parse(fr)
-            file = fp[(fp['set'] == s) & (fp['stack'] == k) & (fp['idx'] == i)]['file'].iloc[0] if fp is not None else None
+            file = (
+                fp[(fp['set'] == s) & (fp['stack'] == k) & (fp['idx'] == i)]['file'].iloc[0] if fp is not None else None
+            )
             path, box = lk[(s, file)]
             crop, lb, dbg = region(path, box)
             ja = featpass.jpeg_area(dbg['crop'], dbg['box'])
@@ -147,9 +158,15 @@ def main():
             lo, hi = float(np.percentile(allv, 2)), float(np.percentile(allv, 99))
             for fr, file, ja in maps:
                 q = np.log10(np.maximum(ja['maps'][sc], 1e-6))
-                im = Image.fromarray(tohot(q, lo, hi)).resize((a.width, int(a.width * q.shape[0] / q.shape[1])), Image.NEAREST)
-                ln = ['%s %s  DoG %s' % (fr, file, sc), 'p50 %.2e  p25 %.2e  p95 %.2e  cov %.2f' % (ja[sc + '_p50'], ja[sc + '_p25'], ja[sc + '_p95'], ja[sc + '_cov']),
-                      'log10 net energy per 16 px cell, scale %.1f..%.1f' % (lo, hi)]
+                im = Image.fromarray(tohot(q, lo, hi)).resize(
+                    (a.width, int(a.width * q.shape[0] / q.shape[1])), Image.NEAREST
+                )
+                ln = [
+                    '%s %s  DoG %s' % (fr, file, sc),
+                    'p50 %.2e  p25 %.2e  p95 %.2e  cov %.2f'
+                    % (ja[sc + '_p50'], ja[sc + '_p25'], ja[sc + '_p95'], ja[sc + '_cov']),
+                    'log10 net energy per 16 px cell, scale %.1f..%.1f' % (lo, hi),
+                ]
                 out = Image.new('RGB', (a.width, im.size[1] + 48), (30, 30, 30))
                 out.paste(im, (0, 48))
                 d = ImageDraw.Draw(out)

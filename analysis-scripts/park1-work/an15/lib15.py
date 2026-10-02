@@ -13,13 +13,15 @@ Definitions (primary, stated to the user before shooting):
   primary unit   first eligible crossing per takeoff; warm-up = first 4 flights of the session excluded
 The af_compare variant ('loose') uses af_overlap >= 0.25 only, for both 'pre' and 'held'.
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import numpy as np, pandas as pd, itertools, math
 
 BASE = PATHS.REPO
-SP = __import__('os').path.dirname(__import__('os').path.abspath(__file__))   # inputs / outputs next to the scripts
+SP = __import__('os').path.dirname(__import__('os').path.abspath(__file__))  # inputs / outputs next to the scripts
 SSD = PATHS.DATA
 TYPE = {1: 'slow', 2: 'medium', 3: 'fast', 4: 'looks-away', 5: 'fast+turn'}
 
@@ -36,21 +38,38 @@ def load(batch='batch15'):
     d['occl'] = d['occl'].fillna(0)
     d['on_s'] = (d.af_mode == 'single') & (d.af_overlap >= 0.25) & (d.af_frozen != 1)
     d['on_l'] = d.af_overlap >= 0.25
-    d['head'] = d.on_s & (d.af_box_rel < 0.8)          # head/eye-sized box on the bird (HEAD_BOX = 0.8)
+    d['head'] = d.on_s & (d.af_box_rel < 0.8)  # head/eye-sized box on the bird (HEAD_BOX = 0.8)
     return d
 
 
 def takeoff_table(d):
     """one row per takeoff, in capture-time order; flight = 1-based order in the session"""
     g = d.groupby('takeoff')
-    t = pd.DataFrame(dict(TS=g.TS.first(), AD=g.AD.first(), scen=g.scen.first(), rep=g.rep.first(),
-                          nrep=g.rep.nunique(), nscen=g.scen.nunique(), n=g.size(), t0=g.ts.min(), t1=g.ts.max(),
-                          f0=g.file.min(), f1=g.file.max(),
-                          zh=g.z_head_mm.median(), dof=g.dof_mm.median(), turn=g.screen_turn.median(),
-                          asp=g.aspect.median(), speed=g.speed.max(), mirror=g.mirror.first(),
-                          fnum=g.fnum.first(), nocc=g.occl.apply(lambda x: int((x > 0).sum())),
-                          npre=g.t_ms.apply(lambda x: int((x < 0).sum())),
-                          tmax=g.t_ms.max()))
+    t = pd.DataFrame(
+        dict(
+            TS=g.TS.first(),
+            AD=g.AD.first(),
+            scen=g.scen.first(),
+            rep=g.rep.first(),
+            nrep=g.rep.nunique(),
+            nscen=g.scen.nunique(),
+            n=g.size(),
+            t0=g.ts.min(),
+            t1=g.ts.max(),
+            f0=g.file.min(),
+            f1=g.file.max(),
+            zh=g.z_head_mm.median(),
+            dof=g.dof_mm.median(),
+            turn=g.screen_turn.median(),
+            asp=g.aspect.median(),
+            speed=g.speed.max(),
+            mirror=g.mirror.first(),
+            fnum=g.fnum.first(),
+            nocc=g.occl.apply(lambda x: int((x > 0).sum())),
+            npre=g.t_ms.apply(lambda x: int((x < 0).sum())),
+            tmax=g.t_ms.max(),
+        )
+    )
     t = t.sort_values('t0').reset_index()
     t['flight'] = np.arange(1, len(t) + 1)
     t['tmin'] = (t.t0 - t.t0.iloc[0]).dt.total_seconds() / 60
@@ -70,7 +89,7 @@ def flight(seq):
 def crossings(seq, thr=0.0, on='on_s'):
     """all twig crossings of one takeoff (flight stills only), with eligibility and outcome"""
     s = flight(seq)
-    occ = (s.occl.values > thr)
+    occ = s.occl.values > thr
     onv = s[on].values
     t = s.t_ms.values
     out = []
@@ -83,14 +102,23 @@ def crossings(seq, thr=0.0, on='on_s'):
         j = i
         while j < n and occ[j]:
             j += 1
-        rec = dict(k=k, i=i, j=j, t_start=int(t[i]), t_last=int(t[j - 1]),
-                   t_clear=int(t[j]) if j < n else np.nan, n_occ=j - i,
-                   max_occl=float(s.occl.values[i:j].max()), mean_occl=float(s.occl.values[i:j].mean()),
-                   pre_on=bool(i > 0 and onv[i - 1]), has_clear=j < n,
-                   during_on=float(onv[i:j].mean()),
-                   held=bool(onv[j]) if j < n else np.nan,
-                   file_pre=s.file.values[i - 1] if i > 0 else None,
-                   file_clear=s.file.values[j] if j < n else None)
+        rec = dict(
+            k=k,
+            i=i,
+            j=j,
+            t_start=int(t[i]),
+            t_last=int(t[j - 1]),
+            t_clear=int(t[j]) if j < n else np.nan,
+            n_occ=j - i,
+            max_occl=float(s.occl.values[i:j].max()),
+            mean_occl=float(s.occl.values[i:j].mean()),
+            pre_on=bool(i > 0 and onv[i - 1]),
+            has_clear=j < n,
+            during_on=float(onv[i:j].mean()),
+            held=bool(onv[j]) if j < n else np.nan,
+            file_pre=s.file.values[i - 1] if i > 0 else None,
+            file_clear=s.file.values[j] if j < n else None,
+        )
         rec['eligible'] = rec['pre_on'] and rec['has_clear']
         out.append(rec)
         k += 1
@@ -133,8 +161,15 @@ def exact_strat(tables):
     ge = sum(p for s, p in dist.items() if s >= s_obs)
     le = sum(p for s, p in dist.items() if s <= s_obs)
     mid_two = min(1.0, 2 * min(ge - 0.5 * p_obs, le - 0.5 * p_obs))
-    return dict(S=s_obs, p_two=min(1.0, two), p_ge=ge, p_le=le, p_mid_two=mid_two, dist=dist,
-                ES=sum(s * p for s, p in dist.items()))
+    return dict(
+        S=s_obs,
+        p_two=min(1.0, two),
+        p_ge=ge,
+        p_le=le,
+        p_mid_two=mid_two,
+        dist=dist,
+        ES=sum(s * p for s, p in dist.items()),
+    )
 
 
 def exact_or_ci(tables, alpha=0.05):
@@ -150,14 +185,14 @@ def exact_or_ci(tables, alpha=0.05):
         dd = {0: 1.0}
         for lo, hi, w in supports:
             nd = {}
-            z = sum(c * psi ** a for a, c in w.items())
+            z = sum(c * psi**a for a, c in w.items())
             for s, p in dd.items():
                 for a, c in w.items():
-                    nd[s + a] = nd.get(s + a, 0) + p * c * psi ** a / z
+                    nd[s + a] = nd.get(s + a, 0) + p * c * psi**a / z
             dd = nd
         return dd
 
-    def upper_tail(psi):   # P(S >= s_obs; psi)
+    def upper_tail(psi):  # P(S >= s_obs; psi)
         return sum(p for s, p in dist(psi).items() if s >= s_obs)
 
     def lower_tail(psi):
@@ -172,8 +207,10 @@ def exact_or_ci(tables, alpha=0.05):
             else:
                 a = m
         return math.exp((a + b) / 2)
-    smin = sum(t[0] for t in supports); smax = sum(t[1] for t in supports)
-    lo_ci = 0.0 if s_obs == smin else solve(upper_tail, alpha / 2)          # upper_tail increasing in psi
+
+    smin = sum(t[0] for t in supports)
+    smax = sum(t[1] for t in supports)
+    lo_ci = 0.0 if s_obs == smin else solve(upper_tail, alpha / 2)  # upper_tail increasing in psi
     hi_ci = math.inf if s_obs == smax else solve(lambda p: -lower_tail(p), -alpha / 2)
     # conditional MLE: E[S; psi] = s_obs
     if s_obs in (smin, smax):
@@ -194,10 +231,10 @@ def mh_rd(tables):
         w = n1 * n0 / N
         num += (x1 * n0 - x0 * n1) / N
         den += w
-        P += (n1 ** 2 * x0 - n0 ** 2 * x1 + n1 * n0 * (n0 - n1) / 2) / N ** 2
+        P += (n1**2 * x0 - n0**2 * x1 + n1 * n0 * (n0 - n1) / 2) / N**2
         Q += (x1 * (n0 - x0) + x0 * (n1 - x1)) / (2 * N)
     rd = num / den
-    var = (rd * P + Q) / den ** 2
+    var = (rd * P + Q) / den**2
     se = math.sqrt(max(var, 0))
     return rd, rd - 1.96 * se, rd + 1.96 * se
 
@@ -218,9 +255,11 @@ def strat_boot_rd(df, y='held', g='TS', g1=-2, strata='scen', B=20000, seed=15, 
             if a is None or c is None:
                 continue
             if b:
-                a = rng.choice(a, len(a)); c = rng.choice(c, len(c))
+                a = rng.choice(a, len(a))
+                c = rng.choice(c, len(c))
             w = len(a) * len(c) / (len(a) + len(c))
-            num += w * (a.mean() - c.mean()); den += w
+            num += w * (a.mean() - c.mean())
+            den += w
         est.append(num / den)
     est = np.array(est)
     return est[0], np.percentile(est[1:], 2.5), np.percentile(est[1:], 97.5)
@@ -260,9 +299,12 @@ def strat_diff(values, groups, strata, g1=-2):
     num = den = 0.0
     for s in np.unique(strata):
         m = strata == s
-        a = values[m & (groups == g1)]; c = values[m & (groups != g1)]
-        a = a[~np.isnan(a)]; c = c[~np.isnan(c)]
+        a = values[m & (groups == g1)]
+        c = values[m & (groups != g1)]
+        a = a[~np.isnan(a)]
+        c = c[~np.isnan(c)]
         if len(a) and len(c):
             w = len(a) * len(c) / (len(a) + len(c))
-            num += w * (a.mean() - c.mean()); den += w
+            num += w * (a.mean() - c.mean())
+            den += w
     return num / den if den else np.nan

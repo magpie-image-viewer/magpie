@@ -25,6 +25,7 @@ usage: featpass.py --list list.csv --out feats.csv [--force-box SET=cx,cy,w,h] [
   (manual focus) needs --force-box SET=cx,cy,w,h (fractions of the image, as analyse_forced_box.py).
 Set MAGPIE_SHARPLIB to the sharplib build and MAGPIE_ORF_CACHE to a scratch folder.
 """
+
 import argparse
 import csv
 import os
@@ -37,14 +38,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..'))
 sys.path.insert(0, os.path.join(HERE, '..', 'stacks'))
 
-CELL = 16               # cell size, px (JPEG px for the j* features, half-resolution green px for r_*)
-FLAT_Q = 0.10           # share of lowest-energy cells = the noise reference
-COV_K = 3.0             # coverage: cell energy above COV_K * nv
-EPS = 1e-7              # floor of the flatness ratio
-MARGIN = 32             # the library's region around the box (cppbox / boxbackend.cpp_box_measure.margin)
+CELL = 16  # cell size, px (JPEG px for the j* features, half-resolution green px for r_*)
+FLAT_Q = 0.10  # share of lowest-energy cells = the noise reference
+COV_K = 3.0  # coverage: cell energy above COV_K * nv
+EPS = 1e-7  # floor of the flatness ratio
+MARGIN = 32  # the library's region around the box (cppbox / boxbackend.cpp_box_measure.margin)
 SCALES = {'j1': (1.0, 2.0), 'j2': (2.0, 4.0)}
-_FORCE = {}             # set -> (cx, cy, w, h), filled in the workers
-_SETS = {}              # path -> set
+_FORCE = {}  # set -> (cx, cy, w, h), filled in the workers
+_SETS = {}  # path -> set
 
 
 def gauss(a, s):
@@ -57,7 +58,7 @@ def gauss(a, s):
         n = a.shape[ax]
         out = np.zeros_like(a)
         for i, w in enumerate(k):
-            out += w * (p[i:i + n] if ax == 0 else p[:, i:i + n])
+            out += w * (p[i : i + n] if ax == 0 else p[:, i : i + n])
         a = out
     return a
 
@@ -66,20 +67,40 @@ def cell_stats(dr, lev, cell=CELL):
     """area statistics of a band-pass (DoG) array dr over its cells (cell x cell px, the remainder is cut); lev = mean
     level of the region. Returns dict p25, p50, p75, p95, mean, cov, flat, ncell, nv, and the per-cell net energy
     array under 'q' (shape ch x cw) for a heat map; NaN values when the region holds no full cell or lev <= 0"""
-    nan = dict(p25=np.nan, p50=np.nan, p75=np.nan, p95=np.nan, mean=np.nan, cov=np.nan, flat=np.nan, ncell=0, nv=np.nan,
-               q=np.zeros((0, 0)))
+    nan = dict(
+        p25=np.nan,
+        p50=np.nan,
+        p75=np.nan,
+        p95=np.nan,
+        mean=np.nan,
+        cov=np.nan,
+        flat=np.nan,
+        ncell=0,
+        nv=np.nan,
+        q=np.zeros((0, 0)),
+    )
     if dr.shape[0] < cell or dr.shape[1] < cell or lev <= 0:
         return nan
     ch, cw = dr.shape[0] // cell, dr.shape[1] // cell
-    cells = dr[:ch * cell, :cw * cell].reshape(ch, cell, cw, cell).transpose(0, 2, 1, 3).reshape(ch * cw, cell * cell)
+    cells = dr[: ch * cell, : cw * cell].reshape(ch, cell, cw, cell).transpose(0, 2, 1, 3).reshape(ch * cw, cell * cell)
     ce = (cells.astype(np.float64) ** 2).mean(1)
-    lo = np.argsort(ce)[:max(1, int(round(FLAT_Q * len(ce))))]
+    lo = np.argsort(ce)[: max(1, int(round(FLAT_Q * len(ce))))]
     flat = cells[lo].astype(np.float64).ravel()
     nv = (1.4826 * np.median(np.abs(flat - np.median(flat)))) ** 2
-    q = np.maximum(0.0, ce - nv) / lev ** 2
+    q = np.maximum(0.0, ce - nv) / lev**2
     p25, p50, p75, p95 = np.percentile(q, [25, 50, 75, 95])
-    return dict(p25=p25, p50=p50, p75=p75, p95=p95, mean=float(q.mean()), cov=float((ce > COV_K * nv).mean()),
-                flat=float(np.log10((p50 + EPS) / (p95 + EPS))), ncell=len(ce), nv=nv, q=q.reshape(ch, cw))
+    return dict(
+        p25=p25,
+        p50=p50,
+        p75=p75,
+        p95=p95,
+        mean=float(q.mean()),
+        cov=float((ce > COV_K * nv).mean()),
+        flat=float(np.log10((p50 + EPS) / (p95 + EPS))),
+        ncell=len(ce),
+        nv=nv,
+        q=q.reshape(ch, cw),
+    )
 
 
 def jpeg_area(crop, box):
@@ -106,6 +127,7 @@ def raw_area(path, box):
     of cell_stats. Also r_e (rawcurve's e) and r_level. box = (x0, y0, x1, y1) in image px"""
     import rawpy
     import rawcurve as rc
+
     with rawpy.imread(path) as raw:
         sz = raw.sizes
         dx = sz.crop_left_margin - sz.left_margin
@@ -122,8 +144,8 @@ def raw_area(path, box):
     st = cell_stats(dr, lev)
     st.pop('q')
     out = {'r_' + k: v for k, v in st.items()}
-    if dr.size >= rc.CELL * rc.CELL and lev > 0:       # rawcurve.band_energy's e: mean energy minus the noise
-        out['r_e'] = max(0.0, float((dr.astype(np.float64) ** 2).mean()) - st['nv']) / lev ** 2
+    if dr.size >= rc.CELL * rc.CELL and lev > 0:  # rawcurve.band_energy's e: mean energy minus the noise
+        out['r_e'] = max(0.0, float((dr.astype(np.float64) ** 2).mean()) - st['nv']) / lev**2
     else:
         out['r_e'] = np.nan
     out['r_level'] = lev
@@ -133,6 +155,7 @@ def raw_area(path, box):
 def _patch_orf():
     """inject the forced box into orf.read for a file without an AF box (analyse_forced_box.py, in this process only)"""
     from field import orf
+
     orig = orf.read
 
     def read(path, *a, **kw):
@@ -144,8 +167,9 @@ def _patch_orf():
             e['AFImageWidth'], e['AFImageHeight'] = W, H
             e['ValidAFPoints'] = e['NumAFPoints'] = 1
             e['AFAreaWidths'], e['AFAreaHeights'] = str(round(bw * W)), str(round(bh * H))
-            e['AFAreaXPositions'], e['AFAreaYPositions'] = str(round((cx - .5) * W)), str(round((.5 - cy) * H))
+            e['AFAreaXPositions'], e['AFAreaYPositions'] = str(round((cx - 0.5) * W)), str(round((0.5 - cy) * H))
         return e
+
     orf.read = read
 
 
@@ -153,6 +177,7 @@ def _init(force, sets, do_raw, ovr=None):
     global _FORCE, _SETS, _RAW, _OVR
     _FORCE, _SETS, _RAW, _OVR = force, sets, do_raw, ovr or {}
     from field import cppbox
+
     cppbox.load()
     _patch_orf()
 
@@ -160,6 +185,7 @@ def _init(force, sets, do_raw, ovr=None):
 def one(path):
     """feature dict of one frame (see the module docstring); 'error' on a failure"""
     from field import cppbox, cppmodel, fastframe, meta, tjdec
+
     out = dict(path=path)
     try:
         name = os.path.basename(path)
@@ -167,10 +193,18 @@ def one(path):
         W, H, _ = tjdec.header(jpg)
         boxes = meta.af_boxes(e, W, H)
         ov = _OVR.get(_SETS.get(os.path.abspath(path)))
-        if ov:                                          # a named region instead of the camera's box (agent labels on a user-named region)
+        if ov:  # a named region instead of the camera's box (agent labels on a user-named region)
             boxes = [ov]
-        out.update(file=name, img_w=W, img_h=H, n_af=len(boxes), iso=e.get('ISO'), fl=e.get('FocalLength'),
-                   fnum=e.get('FNumber'), time=e.get('SubSecDateTimeOriginal'))
+        out.update(
+            file=name,
+            img_w=W,
+            img_h=H,
+            n_af=len(boxes),
+            iso=e.get('ISO'),
+            fl=e.get('FocalLength'),
+            fnum=e.get('FNumber'),
+            time=e.get('SubSecDateTimeOriginal'),
+        )
         if len(boxes) != 1:
             out['error'] = 'not a single AF box (%d)' % len(boxes)
             return out
@@ -211,7 +245,12 @@ def main():
     ap.add_argument('--out', required=True)
     ap.add_argument('--force-box', action='append', default=[], help='SET=cx,cy,w,h')
     ap.add_argument('-j', type=int, default=12)
-    ap.add_argument('--box-override', action='append', default=[], help='SET=x0,y0,x1,y1 (image px): measure this region instead of the AF box')
+    ap.add_argument(
+        '--box-override',
+        action='append',
+        default=[],
+        help='SET=x0,y0,x1,y1 (image px): measure this region instead of the AF box',
+    )
     ap.add_argument('--no-raw', action='store_true')
     a = ap.parse_args()
     rows = list(csv.DictReader(open(a.list)))
@@ -220,6 +259,7 @@ def main():
     sets = {os.path.abspath(r['path']): r.get('set', '') for r in rows}
     paths = [r['path'] for r in rows]
     from multiprocessing import Pool
+
     with Pool(a.j, initializer=_init, initargs=(force, sets, not a.no_raw, ovr)) as pl:
         res = pl.map(one, paths, chunksize=2)
     keys = []

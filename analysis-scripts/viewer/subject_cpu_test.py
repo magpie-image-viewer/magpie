@@ -14,7 +14,9 @@
    sharp_measure_u8 (the band adds 8 px, so small differences are expected); zone inside the crop.
 Exit status 1 when a check fails. Reads the raws of the set (read only).
 """
+
 import os as _os, sys as _sys
+
 _sys.path.append(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), ".."))
 import _paths as PATHS  # path roots from MAGPIE_* environment variables
 import argparse, json, os, sys
@@ -23,7 +25,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-from field import cppbox, cr3, subject_cpu, tjdec   # noqa: E402
+from field import cppbox, cr3, subject_cpu, tjdec  # noqa: E402
 
 SSD = PATHS.DATA
 SET = f'{SSD}/subject_cpu/set'
@@ -41,7 +43,7 @@ def blob(rng, h, w):
     m = np.zeros((h, w), bool)
     for _ in range(rng.integers(1, 5)):
         cy, cx = rng.uniform(0, h), rng.uniform(0, w)
-        r0 = max(3.0, 0.05 * min(h, w))          # subject-like blobs, no hair-thin ellipses
+        r0 = max(3.0, 0.05 * min(h, w))  # subject-like blobs, no hair-thin ellipses
         ry, rx = rng.uniform(r0, h / 2 + r0), rng.uniform(r0, w / 2 + r0)
         m |= ((yy - cy) / ry) ** 2 + ((xx - cx) / rx) ** 2 <= 1
     return m
@@ -66,7 +68,7 @@ def test_pack():
         u = subject_cpu.unpack_mask(s)
         ok_shape &= u[:4] == (x0, y0, x0 + w, y0 + h) and u[4].shape == (h, w)
         ok_idem &= subject_cpu.pack_mask(u[4], x0, y0) == s
-        if h * w <= 400 * 400:     # brute-force reference: majority per cell, cell of x = x * gw // w
+        if h * w <= 400 * 400:  # brute-force reference: majority per cell, cell of x = x * gw // w
             ix, iy = (np.arange(w) * gw) // w, (np.arange(h) * gh) // h
             ref = np.zeros((gh, gw), bool)
             for cy in range(gh):
@@ -90,10 +92,16 @@ def test_pack():
         u = np.pad(subject_cpu.unpack_mask(s)[4], 1)
         per = int((u[1:, :] != u[:-1, :]).sum() + (u[:, 1:] != u[:, :-1]).sum())
         seg = subject_cpu.mask_outline(s)
-        ok_len &= all(a == c or b == d for a, b, c, d in seg) and sum(abs(c - a) + abs(d - b) for a, b, c, d in seg) == per
+        ok_len &= (
+            all(a == c or b == d for a, b, c, d in seg) and sum(abs(c - a) + abs(d - b) for a, b, c, d in seg) == per
+        )
     r = subject_cpu.mask_outline(subject_cpu.pack_mask(np.ones((50, 80), bool), 10, 20))
-    check(ok_len and sorted(r) == sorted([[10, 20, 90, 20], [10, 70, 90, 70], [10, 20, 10, 70], [90, 20, 90, 70]])
-          and subject_cpu.mask_outline('') == [], 'mask_outline traces the unpacked mask (length = perimeter)')
+    check(
+        ok_len
+        and sorted(r) == sorted([[10, 20, 90, 20], [10, 70, 90, 70], [10, 20, 10, 70], [90, 20, 90, 70]])
+        and subject_cpu.mask_outline('') == [],
+        'mask_outline traces the unpacked mask (length = perimeter)',
+    )
     check(subject_cpu.SM_V == 'm3', "SM_V is 'm3' (all tiles after occluder rejection)")
     check(subject_cpu.HYBRID_V == 'h2', "HYBRID_V is 'h2' (Hybrid checked against the Camera mask)")
 
@@ -139,21 +147,33 @@ def test_sources(meta):
                 bad_h += 1
             h2 = subject_cpu.hybrid(rgb, R, sc, m['yolo']['box'], ym, m['yolo']['conf'], got)
             n_how += h2['how']
-            if h2['fallback'] or h2['fconf'] != hy['fconf'] or (h2['mask'] & ~want).any() \
-                    or (h2['how'] == 0 and not np.array_equal(h2['mask'], want)) or (got is None and h2['how']):
+            if (
+                h2['fallback']
+                or h2['fconf'] != hy['fconf']
+                or (h2['mask'] & ~want).any()
+                or (h2['how'] == 0 and not np.array_equal(h2['mask'], want))
+                or (got is None and h2['how'])
+            ):
                 bad_h2 += 1
             n_chg += not np.array_equal(h2['mask'], want)
     if sizes:
-        print(f'     packed Camera masks: {np.median(sizes):.0f} chars median, max {max(sizes)}; IoU with the '
-              f'full-res mask median {np.median(iou):.4f}, min {min(iou):.4f}')
+        print(
+            f'     packed Camera masks: {np.median(sizes):.0f} chars median, max {max(sizes)}; IoU with the '
+            f'full-res mask median {np.median(iou):.4f}, min {min(iou):.4f}'
+        )
         check(min(iou) > 0.95, 'packed real masks keep IoU > 0.95')
     check(bad_r == 0, f'region_grid and the region decode equal prep.py ({len(meta)} frames, {bad_r} differ)')
     check(bad_c == 0, f'camera() equals run.py masks ({n_c} frames, {bad_c} differ)')
-    check(n_h > 0 and bad_h == 0, f'hybrid() without a Camera mask equals run.py --seed yolo masks ({n_h} frames, '
-                                  f'{bad_h} differ)')
-    check(n_how > 0 and bad_h2 == 0, f'hybrid() with the Camera mask: Camera mask used on {n_how} of {n_h}, mask '
-                                     f'changed on {n_chg}; only removes pixels, how 0 equals the seeded mask '
-                                     f'({bad_h2} violate)')
+    check(
+        n_h > 0 and bad_h == 0,
+        f'hybrid() without a Camera mask equals run.py --seed yolo masks ({n_h} frames, {bad_h} differ)',
+    )
+    check(
+        n_how > 0 and bad_h2 == 0,
+        f'hybrid() with the Camera mask: Camera mask used on {n_how} of {n_h}, mask '
+        f'changed on {n_chg}; only removes pixels, how 0 equals the seeded mask '
+        f'({bad_h2} violate)',
+    )
 
 
 def test_features(meta):
@@ -176,8 +196,10 @@ def test_features(meta):
             rel_n.append(abs(d['sm_es_n50_raw'] - f.es_n50) / max(f.es_n50, 1e-3))
         d0 = subject_cpu.mask_features(g, Rg[:2], (b[0], b[1], b[2], b[3], M), 0.0, reject=False)
         same = lambda a, b: a == b or (a != a and b != b)
-        rej_ok &= all(same(d0['sm_' + k + '_all'], d['sm_' + k + '_raw']) and same(d0['sm_' + k + '_raw'], d0['sm_' + k + '_all'])
-                      for k in ('es_c50', 'es_n50', 'ob_q25'))
+        rej_ok &= all(
+            same(d0['sm_' + k + '_all'], d['sm_' + k + '_raw']) and same(d0['sm_' + k + '_raw'], d0['sm_' + k + '_all'])
+            for k in ('es_c50', 'es_n50', 'ob_q25')
+        )
         rej_ok &= d0['sm_tiles_rej'] == 0 and d0['sm_rej'] == '' and 0 <= d['sm_tiles_rej'] <= d['sm_tiles_meas']
         rej_ok &= (d['sm_tiles_rej'] == 0) == (d['sm_rej'] == '') or d['sm_tiles_rej'] > 0
         n_rej += d['sm_tiles_rej'] > 0
@@ -188,15 +210,22 @@ def test_features(meta):
         zone_ok &= all(d2[k] == d[k] or (d2[k] != d2[k] and d[k] != d[k]) for k in subject_cpu.SM_KEYS if k != 'sm_ms')
         zone_ok &= dbg is not None and dbg['n_tiles'] > 0
     mc, mn = float(np.median(rel_c)), float(np.median(rel_n)) if rel_n else float('nan')
-    print(f'     box mask vs box features on {n} frames: |rel diff| es_c50 median {mc:.3f} p90 '
-          f'{np.percentile(rel_c, 90):.3f}; es_n50 median {mn:.3f}')
+    print(
+        f'     box mask vs box features on {n} frames: |rel diff| es_c50 median {mc:.3f} p90 '
+        f'{np.percentile(rel_c, 90):.3f}; es_n50 median {mn:.3f}'
+    )
     check(n > 0 and mc < 0.05, 'mask_features on the AF box close to sharp_measure_u8 (median |rel diff| < 0.05)')
     check(zone_ok, 'zone inside the crop, debug call equals the plain call, debug has tiles')
-    check(rej_ok, f'reject=False equals the raw features, no rejection then; rejected <= measured '
-          f'({n_rej} of {n} AF-box masks had rejected tiles)')
+    check(
+        rej_ok,
+        f'reject=False equals the raw features, no rejection then; rejected <= measured '
+        f'({n_rej} of {n} AF-box masks had rejected tiles)',
+    )
     e = subject_cpu.mask_features(np.zeros((100, 100), np.uint8), (0, 0), None, 0.0)
-    check(e['sm_tiles_q'] == 0 and e['sm_zone'] == '' and e['sm_es_c50_best'] != e['sm_es_c50_best'],
-          'empty mask gives NaN features')
+    check(
+        e['sm_tiles_q'] == 0 and e['sm_zone'] == '' and e['sm_es_c50_best'] != e['sm_es_c50_best'],
+        'empty mask gives NaN features',
+    )
 
 
 def test_reject_helpers():
@@ -206,9 +235,13 @@ def test_reject_helpers():
     tiles += [((x, y, x + 160, y + 160), True, (x, y) == (80, 80)) for x in (80,) for y in (80,)]
     cells = subject_cpu.rejected_cells(tiles)
     inside = lambda px, py: any(c[0] <= px < c[2] and c[1] <= py < c[3] for c in cells)
-    check(inside(100, 100) and inside(20, 20) and not inside(250, 250) and not inside(20, 250),
-          f'rejected_cells marks cells where >= half the covering tiles were rejected ({cells})')
-    check(subject_cpu.rejected_cells([t[:2] + (False,) for t in tiles]) == [], 'rejected_cells: none rejected, no cells')
+    check(
+        inside(100, 100) and inside(20, 20) and not inside(250, 250) and not inside(20, 250),
+        f'rejected_cells marks cells where >= half the covering tiles were rejected ({cells})',
+    )
+    check(
+        subject_cpu.rejected_cells([t[:2] + (False,) for t in tiles]) == [], 'rejected_cells: none rejected, no cells'
+    )
     # source_exclusion: YOLO mask = a square, Camera mask = its left half: the right half next to it is excluded
     # (within EXCLUDE_NEAR px), the far part not; the Camera source gets none
     M = np.ones((100, 200), bool)
@@ -216,14 +249,19 @@ def test_reject_helpers():
     u = (1000, 500, 1200, 600, M)
     cu = subject_cpu.unpack_mask(pc)
     x = subject_cpu.source_exclusion('yolo', u, pc)
-    check(subject_cpu.source_exclusion('camera', u, pc) is None and subject_cpu.source_exclusion('yolo', u, '') is None,
-          'source_exclusion: none for the Camera source or without a Camera mask')
+    check(
+        subject_cpu.source_exclusion('camera', u, pc) is None and subject_cpu.source_exclusion('yolo', u, '') is None,
+        'source_exclusion: none for the Camera source or without a Camera mask',
+    )
     if x is not None:
         E = x[4]
-        cx1 = cu[0] + int(np.nonzero(cu[4].any(0))[0].max()) + 1 - 1000     # Camera mask's right edge in u's px
-        check(E[:, :cx1 - 2].sum() == 0 and E[:, cx1 + 2:cx1 + subject_cpu.EXCLUDE_NEAR - 2].all()
-              and not E[:, cx1 + subject_cpu.EXCLUDE_NEAR + 2:].any(),
-              'source_exclusion: the YOLO pixels outside the Camera mask within EXCLUDE_NEAR px, nothing else')
+        cx1 = cu[0] + int(np.nonzero(cu[4].any(0))[0].max()) + 1 - 1000  # Camera mask's right edge in u's px
+        check(
+            E[:, : cx1 - 2].sum() == 0
+            and E[:, cx1 + 2 : cx1 + subject_cpu.EXCLUDE_NEAR - 2].all()
+            and not E[:, cx1 + subject_cpu.EXCLUDE_NEAR + 2 :].any(),
+            'source_exclusion: the YOLO pixels outside the Camera mask within EXCLUDE_NEAR px, nothing else',
+        )
     else:
         check(False, 'source_exclusion returned None for a mask that sticks out of the Camera mask')
 
@@ -242,7 +280,7 @@ def main():
         print('FAILED: ' + '; '.join(fails) if fails else 'all passed (checks 2-4 skipped)')
         sys.exit(1 if fails else 0)
     meta = [json.loads(l) for l in open(f'{SET}/meta.jsonl')]
-    meta = meta[::max(1, len(meta) // a.n)][:a.n]
+    meta = meta[:: max(1, len(meta) // a.n)][: a.n]
     test_sources(meta)
     test_features(meta)
     print('FAILED: ' + '; '.join(fails) if fails else 'all passed')

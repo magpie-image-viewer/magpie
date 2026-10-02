@@ -19,14 +19,15 @@ For each CR3 / JPG:
      frozen box (content under an unchanged box changes) from a still subject.
 Nothing screen-specific (markers, barcode, focus strip) is read.
 """
+
 import os, re
 import numpy as np
 from PIL import Image, ImageDraw
 from field import cr3, focus_abs, meta, optics, orf, sharp, subject, tjdec
 
-DESC = 12            # box descriptor: DESC x DESC grey samples of the box area
-GDESC = (32, 22)     # whole-frame descriptor
-TILE = 220           # contact-sheet tile size (px)
+DESC = 12  # box descriptor: DESC x DESC grey samples of the box area
+GDESC = (32, 22)  # whole-frame descriptor
+TILE = 220  # contact-sheet tile size (px)
 
 _ET = None
 
@@ -79,14 +80,32 @@ def analyse(path, tile_dir=None):
     W, H, _ = tjdec.header(jpg)
     boxes = meta.af_boxes(e, W, H)
     fd, fd_src = meta.focus_mm(e)
-    row = dict(file=name, dir=os.path.basename(os.path.dirname(os.path.abspath(path))), path=os.path.abspath(path),
-               time=e.get('SubSecDateTimeOriginal'), img_w=W, img_h=H, n_af=int(e.get('ValidAFPoints') or 0),
-               fd_mm=fd, fd_src=fd_src, fd_lo=e.get('FocusDistanceLower'), fd_hi=e.get('FocusDistanceUpper'),
-               fl=e.get('FocalLength'), fnum=e.get('FNumber'), sensor_diag=e.get('FocalPlaneDiagonal') or optics.sensor_diag_of(head, jpg if is_jpg else None, W, H), exp_s=e.get('ExposureTime'), iso=e.get('ISO'),
-               expcomp=e.get('ExposureCompensation'),
-               roll=e.get('RollAngle'), pitch=e.get('PitchAngle'), ev=e.get('MeasuredEV'),
-               seq=e.get('SequenceNumber'), rawburst=e.get('RawBurstImageNum'),
-               setting=meta.settings_key(e), servo=meta.servo_label(e))
+    row = dict(
+        file=name,
+        dir=os.path.basename(os.path.dirname(os.path.abspath(path))),
+        path=os.path.abspath(path),
+        time=e.get('SubSecDateTimeOriginal'),
+        img_w=W,
+        img_h=H,
+        n_af=int(e.get('ValidAFPoints') or 0),
+        fd_mm=fd,
+        fd_src=fd_src,
+        fd_lo=e.get('FocusDistanceLower'),
+        fd_hi=e.get('FocusDistanceUpper'),
+        fl=e.get('FocalLength'),
+        fnum=e.get('FNumber'),
+        sensor_diag=e.get('FocalPlaneDiagonal') or optics.sensor_diag_of(head, jpg if is_jpg else None, W, H),
+        exp_s=e.get('ExposureTime'),
+        iso=e.get('ISO'),
+        expcomp=e.get('ExposureCompensation'),
+        roll=e.get('RollAngle'),
+        pitch=e.get('PitchAngle'),
+        ev=e.get('MeasuredEV'),
+        seq=e.get('SequenceNumber'),
+        rawburst=e.get('RawBurstImageNum'),
+        setting=meta.settings_key(e),
+        servo=meta.servo_label(e),
+    )
     for k in meta.TEXT_TAGS[1:]:
         if k != 'AFPointsInFocus':
             row[k] = e.get(k)
@@ -114,11 +133,11 @@ def analyse(path, tile_dir=None):
         R, b = sharp.region(mbox, W, H)
         crop = tjdec.decode_gray(jpg, R)
         m = sharp.measures(crop, (b[0] - R[0], b[1] - R[1], b[2] - R[0], b[3] - R[1]))
-        if mode == 'multi':                     # the points' bounding box is not a subject: no ring
+        if mode == 'multi':  # the points' bounding box is not a subject: no ring
             m = {k: (v if not k.startswith('ring') else float('nan')) for k, v in m.items()}
         row.update(m)
         row['mbox'] = '%d,%d,%d,%d' % tuple(map(round, mbox))
-        if mode == 'single':                    # absolute focus rating of the tracked subject (focus_abs.py)
+        if mode == 'single':  # absolute focus rating of the tracked subject (focus_abs.py)
             try:
                 iso = float(e.get('ISO'))
             except (TypeError, ValueError):
@@ -144,7 +163,7 @@ def analyse(path, tile_dir=None):
     return row
 
 
-SUBJ_MARGIN, SUBJ_MAX = 32, 1600   # subject crop: its box + margin (px), at most SUBJ_MAX px per side (centred)
+SUBJ_MARGIN, SUBJ_MAX = 32, 1600  # subject crop: its box + margin (px), at most SUBJ_MAX px per side (centred)
 
 
 def _subj_crop(sbox, W, H):
@@ -160,6 +179,7 @@ def source_versions():
     """{source: version string} of the subject source's current code (YOLO11m-seg mask and the Subject-mode
     measurement)"""
     from field import subject_cpu
+
     return {'yolo': f'{subject.MODEL_V}{subject.model_tag()}.{subject_cpu.sm_version()}'}
 
 
@@ -185,6 +205,7 @@ def subject_sources(jpg, box, sub, W, H, iso=float('nan'), context=False, anchor
     it (subject_cpu.anchor_zone), not the library's global one."""
     import time
     from field import subject_cpu
+
     t0 = time.perf_counter()
     out = dict(masks={}, sources=['yolo'], src_v=source_versions(), ms={})
     cols, smc = focus_abs.src_cols('yolo'), focus_abs.sm_cols('yolo')
@@ -206,7 +227,8 @@ def subject_sources(jpg, box, sub, W, H, iso=float('nan'), context=False, anchor
         def cut(c):
             if gray is None or c[2] <= c[0] or c[3] <= c[1]:
                 return np.zeros((0, 0), np.uint8)
-            return gray[c[1] - origin[1]:c[3] - origin[1], c[0] - origin[0]:c[2] - origin[0]]
+            return gray[c[1] - origin[1] : c[3] - origin[1], c[0] - origin[0] : c[2] - origin[0]]
+
         c = crops[0]
         d = focus_abs.measure_subject(cut(c), c[:2], sub, box)
         if full is not None:
@@ -258,22 +280,28 @@ def _tiles(tile_dir, row, pg, crop, mbox, s, boxes, W, H, jpg):
     k = ctx.size[0] / W
     d = ImageDraw.Draw(ctx)
     for b in boxes[:60]:
-        d.rectangle([b[0] * k, b[1] * k, b[2] * k, b[3] * k], outline=(255, 40, 40) if len(boxes) == 1 else (255, 170, 0),
-                    width=2 if len(boxes) == 1 else 1)
+        d.rectangle(
+            [b[0] * k, b[1] * k, b[2] * k, b[3] * k],
+            outline=(255, 40, 40) if len(boxes) == 1 else (255, 170, 0),
+            width=2 if len(boxes) == 1 else 1,
+        )
     ctx.save(os.path.join(tile_dir, stem + '_ctx.jpg'), quality=85)
     if crop is not None and mbox is not None:
         R, _ = sharp.region(mbox, W, H)
-        m = 0.25 * max(mbox[2] - mbox[0], mbox[3] - mbox[1])           # tile = box + 25 % margin
+        m = 0.25 * max(mbox[2] - mbox[0], mbox[3] - mbox[1])  # tile = box + 25 % margin
         a0, b0 = int(max(0, mbox[0] - m - R[0])), int(max(0, mbox[1] - m - R[1]))
         a1, b1 = int(min(crop.shape[1], mbox[2] + m - R[0])), int(min(crop.shape[0], mbox[3] + m - R[1]))
         im = Image.fromarray(np.ascontiguousarray(crop[b0:b1, a0:a1])).convert('RGB')
         d = ImageDraw.Draw(im)
-        d.rectangle([mbox[0] - R[0] - a0, mbox[1] - R[1] - b0, mbox[2] - R[0] - a0, mbox[3] - R[1] - b0],
-                    outline=(255, 40, 40), width=max(1, im.size[0] // 200))
+        d.rectangle(
+            [mbox[0] - R[0] - a0, mbox[1] - R[1] - b0, mbox[2] - R[0] - a0, mbox[3] - R[1] - b0],
+            outline=(255, 40, 40),
+            width=max(1, im.size[0] // 200),
+        )
         im.thumbnail((TILE, TILE), Image.LANCZOS)
         im.save(os.path.join(tile_dir, stem + '_crop.jpg'), quality=88)
         # 1:1 pixels where the box has the most edge detail (the box centre can be a flat silhouette)
         a0, b0 = _detail_window(crop, (mbox[0] - R[0], mbox[1] - R[1], mbox[2] - R[0], mbox[3] - R[1]), TILE)
-        px = Image.fromarray(np.ascontiguousarray(crop[b0:b0 + TILE, a0:a0 + TILE]))
+        px = Image.fromarray(np.ascontiguousarray(crop[b0 : b0 + TILE, a0 : a0 + TILE]))
         px.save(os.path.join(tile_dir, stem + '_px.jpg'), quality=92)
     return stem
