@@ -16,7 +16,7 @@ Magpie builds on the work of many people. This file lists the software, data and
 | [ONNX Runtime](https://onnxruntime.ai/) | Optional: runs the subject detector. | MIT |
 | [ncnn](https://github.com/Tencent/ncnn) | Optional: runs the subject detector on a Vulkan GPU. | BSD-3-Clause |
 | [FFmpeg](https://ffmpeg.org/) | Optional: decodes the HEVC preview of HDR (HEIF) CR3 files, run as a separate program. | LGPL-2.1-or-later or GPL-2.0-or-later, depending on the build |
-| sharplib | Optional C++ sharpness library (box backend, Subject-mode measurement) and CPU subject finder (Template Tracker), by the same author (separate repository). | GPL-3.0-or-later |
+| sharplib | C++ sharpness library, required (box features, Subject-mode measurement) and CPU subject finder (Template Tracker), by the same author (separate repository). | GPL-3.0-or-later |
 
 ## Software used only for setup
 

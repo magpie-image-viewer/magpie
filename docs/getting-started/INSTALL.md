@@ -12,7 +12,7 @@ In the commands below, `<repo>` is your clone of this repository and `$MAGPIE_DA
 | libjpeg-turbo 3 | `libjpeg-turbo` | `libturbojpeg0` | the viewer and `af_field.py` (effectively required) |
 | exiftool | `perl-image-exiftool` | `libimage-exiftool-perl` | the research tools; recommended for the viewer |
 | ffmpeg | `ffmpeg` | `ffmpeg` | optional: HDR PQ (HEVC) previews, `core/evf_analyze.py` |
-| CMake, a C/C++ compiler | `cmake gcc` | `cmake build-essential` | optional: compiled kernels, sharplib |
+| CMake, a C/C++ compiler | `cmake gcc` | `cmake build-essential` | sharplib (required); optional: compiled kernels |
 
 Tested versions: Python 3.14.7, libjpeg-turbo 3.2.0, exiftool 13.55, ffmpeg n9.0.1.
 
@@ -70,7 +70,7 @@ export MAGPIE_RAWS=/path/to/cr3s
 
 ## 4. Optional: compiled kernels (`field/native`)
 
-C versions of the slowest numpy steps. The results are the same as numpy's; the focus measurement runs about 3 to 5 times faster. `boxkern` also enables the `python` box backend.
+C versions of the slowest numpy steps. The results are the same as numpy's; the focus measurement runs about 3 to 5 times faster. `boxkern` speeds up the preview pass; the box features themselves come from sharplib.
 
 ```sh
 cmake -S field/native -B field/native/build -DCMAKE_BUILD_TYPE=Release
@@ -94,9 +94,9 @@ python -c "from field import boxbackend as b; print(b.describe(b.resolve('auto')
 
 Details: [docs/INSTALL.md section 6a](../INSTALL.md#6a-optional-compiled-focus-kernels-fieldnative).
 
-## Optional: C++ sharpness library (sharplib)
+## C++ sharpness library (sharplib, required)
 
-sharplib provides the fastest box backend (`cpp`) and the Subject-mode measurement of a selected subject (T in the viewer). Clone it next to this repository, so that `<repo>/../sharplib` exists, then build it in Release mode:
+sharplib is required: it measures the box features of every frame (the `cpp` box backend, the only one) and the Subject-mode measurement of a selected subject (T in the viewer). `af_viewer.py` and `af_field.py` exit at start with these build commands when it is missing or not version 3; there is no Python or numpy fallback. `launch.py` builds it for you and stops with the same commands when it cannot. Clone it next to this repository, so that `<repo>/../sharplib` exists, then build it in Release mode:
 
 ```sh
 cd ../sharplib
@@ -108,7 +108,7 @@ cd <repo>
 
 - It needs CMake 3.16 or later, a C++17 compiler and libjpeg-turbo 3. The viewer does not use the library's own JPEG decoder, so `-DSHARP_WITH_TURBOJPEG=OFF` also works.
 - The library picks its SIMD path at run time, so one build runs on any x86-64 CPU.
-- If the library is somewhere else, set `MAGPIE_SHARPLIB` to the library file or its build folder. `MAGPIE_SHARPLIB=0` turns it off.
+- If the library is somewhere else, set `MAGPIE_SHARPLIB` to the library file or its build folder. `MAGPIE_SHARPLIB=0` is an error, not "off".
 - The library must report version 3 (`sharp_version()`). The Subject-mode measurement also needs the exports `sharp_subject_rgb`, `sharp_measure_mask_u8`, `sharp_measure_mask_debug_u8` and `sharp_measure_mask_ex_u8`.
 
 Check:
@@ -118,7 +118,7 @@ python -c "from field import boxbackend as b; print(b.describe(b.resolve('auto')
 python -c "from field import subject_cpu as s; print(s.available(), s.library_status())"
 ```
 
-Details: [docs/INSTALL.md section 6b](../INSTALL.md#6b-optional-c-sharpness-library-libsharp).
+Details: [docs/INSTALL.md section 6b](../INSTALL.md#6b-c-sharpness-library-libsharp-required).
 
 ## Optional: fast CR3 decoder (crxfast)
 

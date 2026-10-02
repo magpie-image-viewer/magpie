@@ -14,7 +14,7 @@ The commands are for PowerShell, run from the repository root. `C:\path\to\magpi
 | libjpeg-turbo 3 (64-bit) | the libjpeg-turbo release page (`libjpeg-turbo-*-vc-x64.exe`) | Put the folder that holds `turbojpeg.dll` (for example `C:\libjpeg-turbo64\bin`) on `PATH`. Effectively required. |
 | exiftool | exiftool.org, Windows executable | Rename `exiftool(-k).exe` to `exiftool.exe` and put it on `PATH`, or set `MAGPIE_EXIFTOOL` to its full path. Recommended for the viewer; required by the research tools. |
 | ffmpeg | optional | On `PATH`, or set `MAGPIE_FFMPEG`. HDR PQ (HEVC) previews only. |
-| Visual Studio 2022 (or 2019 16.10+) with the C++ workload, CMake | optional | For the compiled kernels and sharplib. |
+| Visual Studio 2022 (or 2019 16.10+) with the C++ workload, CMake | required for sharplib, optional for the compiled kernels | sharplib (libsharp) is required; the kernels are optional. |
 
 ## 2. Python environment
 
@@ -63,7 +63,7 @@ cl /O2 /fp:precise /LD field\native\boxkern.c /Fe:field\native\boxkern.dll
 
 Keep `/fp:precise`: it stops the compiler from fusing a multiply and an add, which keeps the results identical to numpy. The DLLs must be 64-bit for a 64-bit Python. The loader looks in `field\native\`, `field\native\build\` and `field\native\build\Release\`.
 
-## 5. Optional: sharplib
+## 5. sharplib (required)
 
 Clone sharplib next to this repository (`..\sharplib`), then:
 

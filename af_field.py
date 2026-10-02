@@ -4,15 +4,16 @@
 
 usage: python3 af_field.py DIR_OR_FILE... --out field/<set> [-j N] [--jpg] [--gap 0.3]
                           [--fd-lag-cr3 K] [--fd-lag-jpg K] [--no-sheets] [--no-plots]
-                          [--box-backend auto|cpp|python|numpy]
+                          [--box-backend auto|cpp]
 
 Input: CR3 raws (the full-size JPEG embedded in each is analysed) or in-camera
 JPEGs; folders are searched recursively for CR3s (or JPGs with --jpg / when a
 folder has no CR3). Raw files are only read.
 Per-file results are cached in OUT/cache.json (key: path, size, mtime), so a
 re-run only processes new files; burst grouping and verdicts are recomputed.
-The box features come from the backend chosen with --box-backend (field/boxbackend.py; each row
-records it in box_backend); cached rows of an incompatible backend are processed again.
+The box features come from the C++ sharpness library (field/boxbackend.py; libsharp is required, the program
+exits with the build instructions when it is missing; each row records cpp in box_backend); cached rows of the
+removed python / numpy backends, or of an older library model, are processed again.
 The bands are box-only and work for any subject; the subject of a burst is selected in the viewer.
 
 Per frame (OUT/frames.csv): capture time, burst id, ms since the burst's first
@@ -103,7 +104,7 @@ def find(inputs, jpg=False):
 
 
 _TILES = None
-_BACKEND = 'numpy'  # box backend of this worker process (resolved once in the main process)
+_BACKEND = 'cpp'  # box backend of this worker process (resolved once in the main process)
 
 
 def _init(tiles, backend=None):
@@ -132,7 +133,8 @@ def rescore_merged(fr):
     """the merged model's P(sharp) of the cpp rows (field/rawgate.py score_frames, after B.analyse: it needs the
     burst focus score es) and the bands from it: fa_p / fa_band of every cpp single-box row again through
     cppmodel.classify_row (the merged band, the subject stage as a veto), then B.verdicts (band). Rows of the
-    python / numpy backends keep their fa4 band; mg_why says why they have no merged p."""
+    rows of the removed python / numpy backends (old caches, until they are re-analysed) keep their fa4 band; mg_why
+    says why they have no merged p."""
     from field import cppmodel, rawgate
 
     rawgate.score_frames(fr)
@@ -229,19 +231,14 @@ def main():
     ap.add_argument('--no-plots', action='store_true')
     ap.add_argument(
         '--box-backend',
-        choices=boxbackend.BACKENDS,
-        help='box features: auto (default: cpp when libsharp loads, else python when the boxkern '
-        'library loads, else numpy), cpp (the C++ sharpness library and its contrast model), '
-        'python (fastframe + boxkern), numpy (frame.analyse, runs everywhere); env MAGPIE_BOX_BACKEND',
+        help='box features: auto or cpp (the C++ sharpness library, required); python and numpy were removed '
+        'and mean cpp with a warning; env MAGPIE_BOX_BACKEND',
     )
     a = ap.parse_args()
     for p in a.inputs:
         if mounts.camera_mount(p):
             sys.exit(f'error: {p}: {mounts.CAMERA_MOUNT_MSG}')
-    try:
-        box = boxbackend.resolve(boxbackend.requested(a.box_backend))
-    except ValueError as e:
-        sys.exit(str(e))
+    box = boxbackend.require(a.box_backend)
     print(boxbackend.describe(box), file=sys.stderr)
     B.FD_LAG.update(cr3=a.fd_lag_cr3, jpg=a.fd_lag_jpg)
     paths = find(a.inputs, a.jpg)
@@ -272,7 +269,7 @@ def main():
     if moved:
         print(f'{moved} cached rows reused from another folder (same name, size and time)', file=sys.stderr)
     todo = [p for p in paths if sig(p) not in cache]
-    stale = [p for p in paths if sig(p) in cache and not boxbackend.compatible(cache[sig(p)], box['name'])]
+    stale = [p for p in paths if sig(p) in cache and not boxbackend.compatible(cache[sig(p)])]
     todo += stale
     t0 = time.time()
     from field import rawgate
@@ -282,7 +279,7 @@ def main():
     os.environ.setdefault(rawgate.CAL_ENV, os.path.join(a.out, 'gate_calib.json'))
     if todo:
         print(
-            f'processing {len(todo) - len(stale)} new files and {len(stale)} rows of another box backend again '
+            f'processing {len(todo) - len(stale)} new files and {len(stale)} rows of a removed box backend or an older library model again '
             f'({len(paths) - len(todo)} cached) with -j {a.j}',
             file=sys.stderr,
         )

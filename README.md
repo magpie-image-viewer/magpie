@@ -26,7 +26,7 @@ Raw files are only ever read. Nothing in this repository writes, renames or move
 - **Library view.** It shows what the sharpness library measured: tiles, masks and the subject outline.
 - **EXIF readout** (key E).
 - **Culling** (FastStone-style). C opens a list of the folders you copied into last, where you can also create a new folder anywhere; C C within half a second copies the frame straight into the last used folder.
-- **Fast analysis.** Analysis runs in worker processes, with optional compiled C kernels and an optional C++ sharpness library ([sharplib](#relation-to-sharplib)).
+- **Fast analysis.** Analysis runs in worker processes, with the C++ sharpness library ([sharplib](#relation-to-sharplib), required) and optional compiled C kernels.
 
 | Browse grid | Library view |
 |---|---|
@@ -45,7 +45,7 @@ Raw files are only ever read. Nothing in this repository writes, renames or move
 | ffmpeg | optional | Previews of HDR PQ (HEVC) CR3 files in the viewer; required by `core/evf_analyze.py`. |
 | onnxruntime or ncnn, YOLO11 model files | optional | The subject candidates and masks after key T. See [docs/getting-started/DETECTOR.md](docs/getting-started/DETECTOR.md). |
 | C compiler, CMake | optional | The compiled kernels in `field/native/`. |
-| sharplib (`libsharp`) | optional | The fastest box backend, and the CPU subject finder of the Crawl Tracker. |
+| sharplib (`libsharp`) | required | Measures the box features of every frame, and is the CPU subject finder. `launch.py` builds it. |
 
 No GPU is needed. scipy and scikit-learn are not used.
 
@@ -113,7 +113,7 @@ It writes `frames.csv`, `bursts.csv`, `summary.txt` and plots under the `--out` 
 | `-j` | CPU count minus 2 | Analysis worker processes. |
 | `--det-mode` | `fast` | Detector mode for the run after key T: `fast` or `exact`. Saved. |
 | `--detector` | `on` | `off`: no detector; key T then tracks a dragged box with the Template Tracker, box only. |
-| `--box-backend` | `auto` | `auto`, `cpp`, `python` or `numpy`. Saved. |
+| `--box-backend` | `auto` | `auto` or `cpp` (the same). `python` and `numpy` are removed: they give a warning and `cpp`. |
 | `--state-dir` | `field/_viewer` | Folder for the cache, journal, config and cull log. |
 
 `af_field.py` takes the same `--box-backend` and `--detector` options. Every script prints its options with `-h`.
@@ -135,7 +135,7 @@ Nothing is tied to one machine. Data folders come from environment variables, wh
 | `MAGPIE_ROOTS` | `launch.py`, `viewer.sh`: folders to browse, separated by `:` (`;` on Windows) | `$MAGPIE_RAWS`, else none (the page asks for a folder) |
 | `MAGPIE_PY` | `launch.py`, `viewer.sh`: Python to run | a venv under `$MAGPIE_DATA`, else `<repo>/.venv` (created when missing) |
 | `MAGPIE_HOST`, `MAGPIE_PORT`, `MAGPIE_STATE` | `launch.py`, `viewer.sh`: bind address, port, state folder | `127.0.0.1`, `8052`, `field/_viewer` |
-| `MAGPIE_BOX_BACKEND` | box backend when `--box-backend` is not given | the saved setting, else `auto` |
+| `MAGPIE_BOX_BACKEND` | `auto` or `cpp`, when `--box-backend` is not given | the saved setting, else `auto` |
 | `MAGPIE_DETECTOR` | `on` or `off` when `--detector` is not given | `on` |
 | `MAGPIE_EXIFTOOL`, `MAGPIE_FFMPEG` | exiftool or ffmpeg to run (`MAGPIE_FFMPEG=0` turns HEVC decoding off) | found on `PATH` |
 
@@ -197,7 +197,7 @@ The runtime (`af_viewer.py`, `af_field.py`, `field/`, `viewer/`) must not import
 
 ## Relation to sharplib
 
-sharplib is the companion C++17 library, with a C ABI and a Python ctypes binding. It provides the sharpness features of the `cpp` box backend and the CPU region finder of the Crawl Tracker. Clone it next to this repository, so that `../sharplib` exists, and build it in Release mode. Or point `MAGPIE_SHARPLIB` at the library file or its build folder. Without it, the viewer picks the `python` or `numpy` backend and turns off the Crawl Tracker. See [docs/getting-started/INSTALL.md](docs/getting-started/INSTALL.md#optional-c-sharpness-library-sharplib).
+sharplib is the companion C++17 library, with a C ABI and a Python ctypes binding. It provides the box features of every frame and the CPU region finder. It is required: without it (or with another library version) `af_viewer.py` and `af_field.py` stop at start and print the build commands. Clone it next to this repository, so that `../sharplib` exists, and build it in Release mode, or run `launch.py`, which builds it. Or point `MAGPIE_SHARPLIB` at the library file or its build folder. See [docs/getting-started/INSTALL.md](docs/getting-started/INSTALL.md#c-sharpness-library-sharplib-required).
 
 ## Contributing
 

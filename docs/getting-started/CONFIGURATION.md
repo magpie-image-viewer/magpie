@@ -2,13 +2,13 @@
 
 Magpie has no configuration file you need to write. Folders, optional libraries and detector settings come from environment variables and command-line options. Nothing in the code is tied to one machine: every folder has either a default relative to the repository or no default at all, in which case the tool that needs it says which variable to set.
 
-The viewer also keeps a few of its own settings (the list of copy folders, the detector mode, the box backend, the recently opened folders, the Neural networks switch `neural_networks` and the experimental occluder tile rejection switch `occluder_reject`, the Rating tools switch `rating_tools`, and the model and backend choices `det_mode`, `det_backend`, `det_model`, `ort_provider`, `ort_threads`, `box_backend` and `nano_variant`, all set in the settings page) in `field/_viewer/config.json`. That file is written by the viewer and is not tracked by git.
+The viewer also keeps a few of its own settings (the list of copy folders, the detector mode, the recently opened folders, the Neural networks switch `neural_networks` and the experimental occluder tile rejection switch `occluder_reject`, the Rating tools switch `rating_tools`, and the model and backend choices `det_mode`, `det_backend`, `det_model`, `ort_provider`, `ort_threads` and `nano_variant`, all set in the settings page) in `field/_viewer/config.json`. That file is written by the viewer and is not tracked by git.
 
 `rating_tools` shows or hides the page's tools for rating frames yourself (grade buttons, keys 1 to 7 and Delete, the in-focus mark, the *My ratings* filters and rating chips). Without the key it is `true` when the ratings file (`--ratings`) already holds a rating and `false` otherwise; a saved `true` or `false` wins. The ratings file and the rating API are not changed by it.
 
 `neural_networks` (default `true`) turns every neural network of the viewer on or off: the YOLO subject detector. The detector never runs in the default pass: it runs only after `t`, to list the candidates on the whole frame and to cut the subject mask of each tracked frame. Off, no model is loaded: `t` takes a dragged box, tracks it with the Template Tracker and measures the box without a mask. It can be switched while the viewer runs. `--detector off`, `MAGPIE_DETECTOR=off` and `MAGPIE_SUBJECT=0` win over it: with any of them the detector stays off whatever the setting says.
 
-**Settings page and environment.** The viewer's Settings page has a dropdown for each of `MAGPIE_DET_MODE`, `MAGPIE_DET_BACKEND`, `MAGPIE_SUBJECT_MODEL` (Detector model), `MAGPIE_ORT_PROVIDERS`, `MAGPIE_ORT_THREADS`, `MAGPIE_BOX_BACKEND` and `MAGPIE_NANO_BACKBONE` / `MAGPIE_NANO_HEAD` (NanoTrack model). A choice is saved in `field/_viewer/config.json`. A variable that is set when the viewer starts wins over the saved choice: its dropdown is disabled and names the variable (`--det-mode` and `--box-backend` win over the variables and are saved). `MAGPIE_SUBJECT_MODEL` with several names, or a path, is shown as set by the variable. Only the first model name of the variable counts for the results' version.
+**Settings page and environment.** The viewer's Settings page has a dropdown for each of `MAGPIE_DET_MODE`, `MAGPIE_DET_BACKEND`, `MAGPIE_SUBJECT_MODEL` (Detector model), `MAGPIE_ORT_PROVIDERS`, `MAGPIE_ORT_THREADS` and `MAGPIE_NANO_BACKBONE` / `MAGPIE_NANO_HEAD` (NanoTrack model). A choice is saved in `field/_viewer/config.json`. A variable that is set when the viewer starts wins over the saved choice: its dropdown is disabled and names the variable (`--det-mode` wins over the variable and is saved). `MAGPIE_SUBJECT_MODEL` with several names, or a path, is shown as set by the variable. Only the first model name of the variable counts for the results' version.
 
 **Renamed variables.** Every environment variable now starts with `MAGPIE_`. The old `R52_*` names (from when the project was called r52) are no longer read. If you set one of them in a shell profile or a service file, rename it.
 
@@ -36,7 +36,7 @@ Windows, permanently for your user: `setx MAGPIE_DATA D:\magpie-data` (takes eff
 | `MAGPIE_RAWS` | Root folder of your CR3 raws. The tools only read it. | None. `launch.py` and `viewer.sh` use it when no folder is given (or `MAGPIE_ROOTS`). Without either, the viewer shows the folders opened last time, or the page asks for one. |
 | `MAGPIE_DATA` | Bulk working data: model files, large caches, virtual environments. Keep it outside the repository, on a data drive. | None. |
 | `MAGPIE_BATCHES` | Folder of new CR3 batches, for the research tools. Read only. | None. |
-| `MAGPIE_SHARPLIB` | The sharplib checkout, its build folder or the library file. `0` turns the library off. | `<repo>/../sharplib` |
+| `MAGPIE_SHARPLIB` | The sharplib checkout, its build folder or the library file. Required: `0` is an error (the program stops with the build commands). | `<repo>/../sharplib` |
 | `MAGPIE_CANON_CRXFAST` | The fast CR3 decoder of the crxfast checkout: the library file, a folder holding it, or the checkout (its `build` and `build/Release` folders are searched). `0` turns it off and the library view's *RAW* switch uses rawpy. `launch.py` builds the checkout when this names one, or the sibling `../crxfast`. | `<repo>/../crxfast/build` |
 | `MAGPIE_SCRATCH` | Scratch folder for temporary output. | The system temp folder. |
 | `MAGPIE_MODELS` | Folder with the detector model files. | `$MAGPIE_DATA/_models` when `MAGPIE_DATA` is set, else `<repo>/models`. |
@@ -67,15 +67,14 @@ Options after `--` go to `af_viewer.py` unchanged, for example `./viewer.sh star
 
 libjpeg-turbo is found through the normal library search: `libturbojpeg.so.0` on Linux, `turbojpeg.dll` on `PATH` on Windows.
 
-## Compiled code and box backend
+## Compiled code and the box backend
 
 | Variable | Meaning | Default |
 |---|---|---|
-| `MAGPIE_BOX_BACKEND` | Box backend: `auto`, `cpp`, `python` or `numpy`. Order of precedence: the `--box-backend` option, this variable, the viewer's saved setting, then `auto`. | `auto` (the fastest one available) |
-| `MAGPIE_BOX_SHARE` | `0` gives every worker process its own box backend instead of a shared one. | `1` |
+| `MAGPIE_BOX_BACKEND` | `auto` or `cpp`: both use the C++ library, the only box backend. The removed values `python` and `numpy` (here, in `--box-backend` or in a saved setting) print a warning and mean `cpp`. Order of precedence: the `--box-backend` option, this variable, the viewer's saved setting, then `auto`. | `auto` |
 | `MAGPIE_NATIVE` | Path of the `focuskern` kernel library, or `0` to use numpy. | Looked up in `field/native/`, `field/native/build/`, `field/native/build/Release/` |
 | `MAGPIE_FASTBOX` | Path of the `boxkern` kernel library, or `0`. | Same folders as `MAGPIE_NATIVE` |
-| `MAGPIE_SHARPLIB` | See the folder table above. The library must report `sharp_version()` 3. | |
+| `MAGPIE_SHARPLIB` | See the folder table above. The library is required and must report `sharp_version()` 3. | |
 | `MAGPIE_ORF_SOURCE` | Image the analysis measures for an Olympus ORF: `raw` (the RAW developed with rawpy to the full crop size, neutral and deterministic) or `preview` (the 3200 x 2400 JPEG embedded in the file). Without rawpy, `raw` falls back to `preview` and the viewer says so in the activity area tip and the log. | `raw` |
 | `MAGPIE_ORF_CACHE` | Folder for the developed ORF images (JPEG, quality 93). The viewer sets it to `<state-dir>/orf`; `af_field.py` keeps them in memory unless it is set. | |
 | `MAGPIE_CANON_CRXFAST` | See the folder table above. The library must report `crxfast_abi_version()` 1. | |

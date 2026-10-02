@@ -29,7 +29,7 @@ Every algorithm has a two-word name. New algorithms are marked *(proposed)* unti
 | Name | Code name | What it does | Output goes to |
 |---|---|---|---|
 | Edge Steepness | `es`, `field/sharp.py` (`measures`) | Steepness of the strongest edges in the box (gradient over local grey range, about 1 / edge width in px), at the burst's contrast floor. | Burst Normalisation (`es_rel`), Fusion Score (`es`), the AF panel's "Old" rows. |
-| Absolute Focus | `field/focus_abs.py`: box model `fa2` (`p_sharp` from `tile75` and `hf_snr` with an ISO term), bird model `fa4` (`p_bird`) on top when a subject was found; `MODEL_V` `fa4c` | Absolute, noise-robust P(sharp) of the AF box without a burst reference. | `fa_p`, `fa_band` of rows from the `python` and `numpy` box backends; the band and `p_sharp` shown for those rows; the `numpy` Focus Map. |
+| Absolute Focus | `field/focus_abs.py`: box model `fa2` (`p_sharp` from `tile75` and `hf_snr` with an ISO term), bird model `fa4` (`p_bird`) on top when a subject was found; `MODEL_V` `fa4c` | Absolute, noise-robust P(sharp) of the AF box without a burst reference. | The subject stage that Detail Contrast puts on top of its band (`cppmodel.classify_row` calls `focus_abs.classify`); the band of stale cached rows of the removed `python` and `numpy` box backends until they are analysed again; the `numpy` Focus Map. No longer a box backend of its own. |
 | Detail Contrast | `field/cppmodel.py` (`classify`, `lib_band`): the library's `SHARP_MODEL_CONTRAST` on the `lib_*` features of the `cpp` box backend; `MODEL_V` `lib3g16c` | P(sharp) from how much steeper the fine detail (`es_c50`) is than the outlines (`es_n50`), plus the outline blur (`ob_q25`). No ISO term (the features are noise-corrected). This is what the code and the page call the "library p". | The box band of `cpp` rows when no Fusion Score exists; the `fa_p` input of the Fusion Score; the `cpp` Focus Map; the Library view's "Library score"; the tracked frames' "Library p". |
 | Texture Fallback | `cppmodel.lib_band`, `lib_p_tex`, `lib_tx_ok` (library `SHARP_TEX`) | When a box has no edge tile but holds texture above the grain, scores the texture instead of giving *no edge*. | The Detail Contrast band. |
 | RAW Detail | `field/rawfeat_cpp.py` (C++), `field/rawfeat.py` (numpy reference): `lum_r2post`, `lum_z2_log10` | Fine-detail features of the AF box from the RAW Bayer mosaic, measured against the sensor's noise model. | The Fusion Score. |
@@ -104,10 +104,10 @@ These change speed, not the meaning of a score. The `cpp` backend changes which 
 
 | Name | Code name | What it does | Output goes to |
 |---|---|---|---|
-| Box Backend | `field/boxbackend.py` (`resolve`): `cpp`, `python`, `numpy` | Picks the code that measures the AF box. `cpp`: the C++ library (`field/cppbox.py`), rows scored by Detail Contrast and Fusion Score. `python`: `field/fastframe.py` with the `boxkern` kernels. `numpy`: `field/frame.py`. `python` and `numpy` rows are scored by Absolute Focus and share one cache family. | `box_backend` of every row. |
+| Box Backend | `field/boxbackend.py` (`resolve`, `require`): `cpp`, the only one | Runs the code that measures the AF box: the C++ library `libsharp` (`field/cppbox.py`) through `field/fastframe.py`, rows scored by Detail Contrast and Fusion Score. Required: without the library the programs exit at start with the build commands. The `python` backend (`boxkern` box features) and the `numpy` backend (`field/frame.py`) were removed. | `box_backend` of every row (`cpp`); a cached row of another value is stale and analysed again. |
 | Detector Engine | Settings dropdowns (saved in `config.json`): `det_mode`, `det_backend`, `det_model`, `ort_provider`, `ort_threads`, `nano_variant`; each is overridden by its `MAGPIE_*` variable (`MAGPIE_DET_MODE`, `MAGPIE_DET_BACKEND`, `MAGPIE_SUBJECT_MODEL`, `MAGPIE_ORT_PROVIDERS`, `MAGPIE_ORT_THREADS`, `MAGPIE_NANO_BACKBONE` / `MAGPIE_NANO_HEAD`). | Options that cannot run are greyed with the reason. A detector model other than the default is part of the YOLO version (`frame.source_versions`), so its results are found again and never mixed with another model’s; mode, backend, provider and threads do not change them (the mode rules of `det_complete` apply). |
 | Exact Kernels | `field/native.py`, `field/native/focuskern.c` | Compiled Gaussian blur, local range and run kernels for `focus_abs` and `sharp.py`, bit-identical to numpy (self-tested on load). | Speed of the `numpy` path. |
-| Fast Kernels | `field/fastbox.py`, `field/fastsharp.py`, `field/native/boxkern.c` | Whole-feature compiled passes for the `fa_*` and `es` features of the `python` backend. | Speed of the `python` path. |
+| Fast Kernels | `field/fastbox.py`, `field/fastsharp.py`, `field/native/boxkern.c` | Whole-feature compiled passes for the `fa_*` and `es` features of the preview and the contact-sheet path (the box features themselves come from the library). | Speed of those passes. |
 
 ## What feeds into what
 
@@ -128,7 +128,7 @@ flowchart LR
   JPEG --> RD["Region Decode"]
   AFBOX --> RD
   RD --> ES["Edge Steepness"]
-  RD --> AF["Absolute Focus<br/>python / numpy rows"]
+  RD --> AF["Absolute Focus<br/>subject stage, stale rows"]
   RD --> DC["Detail Contrast<br/>cpp rows"]
   ISO --> AF
   DC --> NG["Noise Gate"]
@@ -249,14 +249,14 @@ Nothing downstream reads Pan Vectors: the tracker, the focus values and the band
 
 | Algorithm | What turns it on, off or changes it | When it is off or unavailable |
 |---|---|---|
-| Maker-note Reader | Automatic: `fastmeta` is used on the fast paths; `MAGPIE_EXIFTOOL` names exiftool. | exiftool answers for JPG files, the `numpy` backend and any tag `fastmeta` is unsure of. |
+| Maker-note Reader | Automatic: `fastmeta` is used on the fast paths; `MAGPIE_EXIFTOOL` names exiftool. | exiftool answers for JPG files and any tag `fastmeta` is unsure of. |
 | Region Decode | Automatic: needs the system libjpeg-turbo 3. | PIL decodes instead (slower, same pixels). |
 | RAW Decode | `MAGPIE_CANON_CRXFAST` (library or build folder; `0` turns crxfast off). | rawpy (LibRaw) decodes the whole frame (slower). Without either, RAW Detail, Tone Match and the Bayer Denoiser are unavailable. |
 | ORF Reader | Automatic for `.orf` files. `MAGPIE_ORF_SOURCE` `raw` (default) or `preview`; `MAGPIE_ORF_CACHE` for the developed images. | Without rawpy, `raw` falls back to the embedded preview and the activity area says so. |
 | Sensor Optics *(proposed)* | Automatic, from EXIF and maker-note tags only. | No sensor size tag: pitch and circle of confusion are unknown. No focal length or focus distance, or a distance below 4 f (outside the thin-lens limit): magnification and depth of field are unknown, the Airy floor is skipped (non-diffractive sharpness measures only), and the info panel says "unknown" or "unknown (closer than thin-lens limit)". | No sensor diagonal and no known model: 36 mm width assumed (the info panel says so). No magnification (no focal length or focus distance, or a distance below the thin-lens limit): the depth of field and the Blur Scale mm readout are unavailable and the reason is given. |
 | Edge Steepness | Always on. | – |
-| Absolute Focus | Used when the Box Backend is `python` or `numpy` (`--box-backend`, `MAGPIE_BOX_BACKEND`, or `auto` without the C++ library). | With the `cpp` backend, Detail Contrast and the Fusion Score score the box instead. |
-| Detail Contrast | Used when the Box Backend is `cpp`: `auto` (default) or `cpp` with sharplib loaded (`MAGPIE_SHARPLIB`; `MAGPIE_SHARPLIB=0` turns the library off). | `auto` and `cpp` fall back to `python` (boxkern built) or `numpy`, scored by Absolute Focus; the log says why. |
+| Absolute Focus | Always the subject stage of `cppmodel.classify_row` when a subject is selected; also the band of stale `python` / `numpy` rows until they are analysed again. | It no longer scores new box rows: Detail Contrast and the Fusion Score do. |
+| Detail Contrast | Always: the box rating of every new row. Needs sharplib (`MAGPIE_SHARPLIB`; `MAGPIE_SHARPLIB=0` is an error). | None: without sharplib `af_viewer.py` and `af_field.py` exit at start. |
 | Texture Fallback | Library environment variable `SHARP_TEX=0` turns it off (library and `cppmodel`). | Boxes without an edge tile get *no edge*. |
 | Noise Gate | Automatic; only on `cpp` rows. The threshold comes from Noise Anchor; else `fa_sn` ≥ `ANCHOR_T` (`raw_why`: *uncalibrated: anchor threshold*); else, with no `fa_sn`, off and J5 scores the frame (*no JPEG noise measurement (fa_sn)*). No ISO floor. | – |
 | Noise Anchor *(proposed)* | Automatic with the `cpp` box backend, before the analysis pass of a folder with uncached frames. `MAGPIE_GATE_CALIB` names the calibration file (default `gate_calib.json` in the state folder, or in `--out` for `af_field.py`); `MAGPIE_GATE_CALIB=0` turns it off. Delete the file to calibrate again. | Off, or fewer than 8 measurable frames at ISO ≥ 1600 for a setting: the anchor threshold, and `raw_why` says why. The partial measurements stay in the calibration file and later folders add to them until 8 are reached. |
@@ -300,9 +300,9 @@ Nothing downstream reads Pan Vectors: the tracker, the focus values and the band
 | Nano Tracker *(proposed)* | Burst tracker (T), picked with K (`tracker: nano`); never the default. Needs *Neural networks* on, onnxruntime and the two NanoTrack files in the models folder (`launch.py --get-models`, or `python tools/nanotrack_models.py --out <models folder>`). `MAGPIE_NANO=0` turns it off. | *Neural networks* off, the files missing or `MAGPIE_NANO=0`: the server runs the default tracker instead, and the reply's note (shown in the page) says so. No NanoTrack model is loaded while *Neural networks* is off. |
 | Seed Merge *(proposed)* | Automatic for Auto Seed's picks with the Detector Tracker (`auto` in `POST /api/track`); no setting. | A seed the user drew, another tracker or *Neural networks* off: the single track from the seed. |
 | Tracked Bands *(proposed)* | T selects the subject and applies at once; Shift+T removes it. Needs the neural network for the mask; without it the Template Tracker's box is measured. Off until selected. | – |
-| Box Backend | `--box-backend auto/cpp/python/numpy`, else `MAGPIE_BOX_BACKEND`, else the saved `box_backend`, else `auto`. `MAGPIE_BOX_SHARE=0` gives each worker its own backend state. | `auto` picks `cpp`, then `python`, then `numpy`. The Settings dropdown switches it at run time (refused while a folder is being analysed; disabled when `MAGPIE_BOX_BACKEND` or `--box-backend` is set). Switching between the `cpp` family and the `python` / `numpy` family re-analyses cached rows in the background. |
+| Box Backend | `--box-backend auto/cpp` (both mean `cpp`), else `MAGPIE_BOX_BACKEND`. `python` and `numpy` (CLI, variable or an old saved `box_backend`) print a warning and mean `cpp`. | No switch: sharplib is required. The Settings dropdown and the saved `box_backend` are gone. |
 | Exact Kernels | `MAGPIE_NATIVE` (library path; `0` turns them off). | numpy code, same results, slower. A kernel that fails its self-test disables the library. |
-| Fast Kernels | `MAGPIE_FASTBOX` (library path; `0` turns them off). | The `python` backend is unavailable and falls back to `numpy`. |
+| Fast Kernels | `MAGPIE_FASTBOX` (library path; `0` turns them off). | The preview passes run in numpy; `cpp` rows are unchanged. |
 
 ## Keeping this page current
 

@@ -8,7 +8,7 @@ the RAW feature API (sharp_rawfeat_version() == RAWFEAT_VERSION), the transforms
 The two agree to float32 precision of the numpy reference (about 1e-6).
 
 The library is loaded through field/cppbox.py (search order boxbackend.sharplib_candidates(): MAGPIE_SHARPLIB,
-else ../sharplib/build next to this repository; MAGPIE_SHARPLIB=0 turns it off). A library of the right
+else ../sharplib/build next to this repository; MAGPIE_SHARPLIB=0 is an error). A library of the right
 sharp_version() without the RAW exports (built before them) is used for the box backend as before and this
 module falls back to numpy.
 

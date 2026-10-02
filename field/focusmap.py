@@ -48,8 +48,6 @@ def backend():
     """(name, reason): 'cpp' when the C++ library loads, else 'numpy'"""
     from field import boxbackend, cppbox
 
-    if os.environ.get('MAGPIE_SHARPLIB', '').strip() == '0':
-        return 'numpy', 'C++ library disabled (MAGPIE_SHARPLIB=0); numpy fallback'
     if cppbox.load(boxbackend.sharplib_candidates() if cppbox._lib is None else None) is not None:
         return 'cpp', f'C++ library {cppbox.path}'
     return 'numpy', f'C++ library not available ({cppbox.error}); numpy fallback'

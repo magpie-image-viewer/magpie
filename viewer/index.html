@@ -4102,7 +4102,7 @@
     // analysis runs in two passes on the server: pass 1 (box-only band, bursts) streams frames in name order,
     // pass 2 (subject detector) refines the bands from the current frame forward. The page polls the status and
     // fetches the frames that changed since its revision (at most every 2 s), so analysed frames are usable at once.
-    // a change of the box backend adds a background re-analysis of the cached frames of the other backend (st.box)
+    // a background re-analysis of cached frames of a removed box backend or an older library model (st.box)
     const reboxing = st => !!(st.box && st.box.state === 'running');
     // holdPoll: after a setting that re-scores the folder, keep polling until the new rev arrives
     // ---------- the activity area (toolbar): one spinner, one short line, the other jobs in its tip ----------
@@ -5389,7 +5389,7 @@
         ['Subject Detector (YOLO)', fr.subj_box ? `found ${fmt(fr.fa_s_conf, 2)} (dashed) · outline edge fit σ<sub>25</sub> ${fmt(fr.fa_s_bf25, 2, ' px')} (${fr.fa_s_bfn ?? 0} pts) · boundary σ ${fmt(fr.fa_s_bb, 2, ' px')} · interior σ<sub>25</sub> ${fmt(fr.fa_s_ob25, 2, ' px')} · ${fmt(fin(fr.fa_s_cov) ? 100 * fr.fa_s_cov : NaN, 0, " %")} of box on subject${fin(fr.fa_s_bbn) && fr.fa_s_bbn >= 50 ? ' · p shown is p<sub>subject</sub>' : ''}` : fr.fa_s_conf === 0 ? 'no subject found near the box' : 'detector not run'],
       ];
       const rest = [
-        ['Box features', fr.box_backend === 'cpp' ? 'cpp (C++ sharpness library, contrast model)' : fr.box_backend ? esc(fr.box_backend) : 'numpy (older cache row)'],
+        ['Box features', fr.box_backend === 'cpp' ? 'cpp (C++ sharpness library, contrast model)' : fr.box_backend ? esc(fr.box_backend) : 'numpy (older cache row, analysed again)'],
         ['Old: es / reference', `${fmt(fr.es, 3)} / ${fmt(fr.es_ref, 3)} (floor ${fmt(fr.floor, 0)})`],
         ['Old: es_rel', fmt(fr.es_rel, 3) + (fr.ref_scope ? ` · ref ${esc(fr.ref_scope)}` : ' · no reference') + ` · ${esc(fr.verdict)}`],
         ['Ring vs box (bg_rel)', fmt(fr.bg_rel, 2)],
@@ -8427,7 +8427,7 @@
       b += engRows(['tracker', 'nano_variant'], 'trk');
       b += trackerRows();
       b += '<h4>Performance</h4>';
-      b += engRows(['det_backend', 'ort_provider', 'ort_threads', 'box_backend'], 'det');
+      b += engRows(['det_backend', 'ort_provider', 'ort_threads'], 'det');
       b += '<h4>Caches</h4>' + cachesRows();
       b += '<h4>Experimental</h4>';
       const xt = 'Options that are unfinished or unproven: each is off by default. Hiding the list keeps the options as they are set';
@@ -8517,7 +8517,6 @@
         det_mode: 'The next subject selection (T) uses it.',
         det_backend: 'The next subject selection (T) uses it.', ort_provider: 'The next subject selection (T) uses it.', ort_threads: 'The next subject selection (T) uses it.',
         det_model: 'The next subject selection (T) uses this model.',
-        box_backend: 'Cached frames of the other backend family are analysed again in the background.',
         nano_variant: 'Used by the next Nano Tracker run.'
       }[id] || ''));
       setRender();
