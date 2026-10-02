@@ -7,7 +7,7 @@ GET /api/engines, applies a choice with POST /api/engine and calls apply_env() a
 
 Precedence: an environment variable that was set when the viewer started wins over the saved setting; the
 selection is then reported as `forced` (the page shows the select disabled, with the reason). The command-line
-options --det-mode and --box-backend are saved into config.json by the viewer, so they are settings, not forces.
+option --det-mode is saved into config.json by the viewer, so they are settings, not forces.
 
 apply_env() writes the settings into os.environ, where field/subject.py and field/det_backend.py
 read them (also in the worker processes, which inherit or receive the environment when a pool starts). It first
@@ -34,7 +34,6 @@ ENV0 = {
         'MAGPIE_NANO_BACKBONE',
         'MAGPIE_NANO_HEAD',
         'MAGPIE_DET_MODE',
-        'MAGPIE_BOX_BACKEND',
         'MAGPIE_DETECTOR',
         'MAGPIE_SUBJECT',
     )
@@ -110,19 +109,6 @@ SPECS = (
         AUTO,
         'Threads per onnxruntime session of the detector. Automatic: onnxruntime’s choice. A speed '
         'choice: stored results stay valid. The next subject selection (T) opens it. Saved in the viewer config',
-    ),
-    (
-        'box_backend',
-        'Box backend',
-        'box_backend',
-        'MAGPIE_BOX_BACKEND',
-        'server',
-        'models',
-        AUTO,
-        'How the AF-box features are computed: Automatic (C++ library when it loads, else python, else numpy), C++, '
-        'python (compiled kernels) or numpy. python and numpy share their rows; switching to or from C++ analyses the '
-        'stored frames of every analysed folder again in the background (folders being analysed must finish first). '
-        'Saved in the viewer config',
     ),
     (
         'nano_variant',
@@ -325,43 +311,6 @@ def _opts_ort_threads(ctx):
     return [_o(AUTO, 'Automatic')] + [_o(t, t) for t in ORT_THREADS]
 
 
-def _opts_box_backend(ctx):
-    info = ctx.get('box') or {}
-    sl = info.get('sharplib') or {}
-    fb = info.get('fastbox') or {}
-    try:
-        from . import boxbackend
-
-        if not sl:
-            sl = boxbackend.probe_sharplib()
-        if not fb or fb.get('available') is None:
-            ok, why = boxbackend.fastbox_status()
-            fb = dict(available=ok, reason=why)
-        cpp_ok = bool(sl.get('available')) and boxbackend.cpp_enabled()
-    except Exception as e:
-        cpp_ok, fb = False, dict(available=False, reason=str(e))
-    now = info.get('name') if info.get('requested') == 'auto' else ''
-    try:
-        from . import boxbackend
-
-        now = now or boxbackend.resolve('auto')['name']
-    except Exception:
-        pass
-    return [
-        _o(AUTO, _auto({'cpp': 'C++', 'python': 'python', 'numpy': 'numpy'}.get(now, now))),
-        _o(
-            'cpp', 'C++ (sharplib)', cpp_ok, 'the C++ library is not available: ' + str(sl.get('reason') or 'not found')
-        ),
-        _o(
-            'python',
-            'python (boxkern kernels)',
-            fb.get('available'),
-            'boxkern is not available: ' + str(fb.get('reason') or 'not built'),
-        ),
-        _o('numpy', 'numpy'),
-    ]
-
-
 def _opts_nano(ctx):
     from . import nanotrack
 
@@ -433,7 +382,6 @@ _OPTS = dict(
     det_model=_opts_det_model,
     ort_provider=_opts_ort_provider,
     ort_threads=_opts_ort_threads,
-    box_backend=_opts_box_backend,
     nano_variant=_opts_nano,
     det_mode=lambda c: [
         _o(
@@ -460,8 +408,8 @@ def options(sid, ctx):
 
 def catalog(cfg, ctx):
     """-> list of dict(id, label, help, where, group, options, value, default, forced, inert). cfg: config.json;
-    ctx: dict(forced={id: reason} for the mode and the box backend, values={id: value} for the ones the viewer holds
-    (det_mode, box_backend), inert={id: reason} selections that do nothing now, box, trackers, tracker_why, nn_on)"""
+    ctx: dict(forced={id: reason} for the mode, values={id: value} for the ones the viewer holds
+    (det_mode), inert={id: reason} selections that do nothing now, box, trackers, tracker_why, nn_on)"""
     out = []
     forced_x, values, inert = ctx.get('forced') or {}, ctx.get('values') or {}, ctx.get('inert') or {}
     for s in SPECS:

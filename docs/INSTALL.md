@@ -34,12 +34,12 @@ Each run goes through these steps. A step that is already done costs next to not
    - **Base Python.** It looks for Python 3.11 or newer: the Python that runs the launcher, `MAGPIE_PY`, then (Windows) the `py` launcher and the python.org folders, then `PATH`. It skips the Microsoft Store stub and 32-bit Python. When none is found, it stops with exit code 10 and a message.
    - **Repair.** An environment that was moved or renamed, whose base Python is gone or has another minor version, that is half made, or that has no pip, is repaired without a question. On Linux and macOS the old folder is first rewritten in place (`bin/` shebang lines, `activate` scripts, `pyvenv.cfg`) and checked with `pip --version`. On Windows the `Scripts\*.exe` launchers embed the path, so the launcher recreates the environment: it renames the old folder to `.venv.old-<time>`, creates a new one, installs the requirements, and then deletes the old folder. When the new one fails, the old folder is put back. A missing pip is added with `ensurepip`. Only the environment the launcher owns is recreated; a hand-made one (for example a GPU one) is rewritten in place at most, and is skipped when it stays broken.
    - **Idempotent.** A stamp file `.magpie-stamp.json` in the environment holds the hash of `requirements-viewer.txt`, the Python version and the folder path. When they match and numpy, PIL and pandas import, the next run does not call pip. A failed pip download is tried once more after 10 seconds. A package with no wheel for your system (for example ncnn) is noted in the stamp and not tried again.
-2. **System tools.** It checks libjpeg-turbo (required, section 3), exiftool (recommended, section 2), cmake and a C/C++ compiler. A missing one is installed without a prompt when the system allows it: `winget` on Windows, `brew` on macOS, the system package manager on Linux as root or with passwordless `sudo`. `--no-system-install` turns this off; the launcher then prints the install command. On Windows it finds Visual Studio with `vswhere`, and cmake, libjpeg-turbo and exiftool in their usual folders, and adds them to `PATH` for the run. Without cmake or a compiler nothing compiled is built, and the Python fallbacks stay (this is a note, not an error).
+2. **System tools.** It checks libjpeg-turbo (required, section 3), exiftool (recommended, section 2), cmake and a C/C++ compiler. A missing one is installed without a prompt when the system allows it: `winget` on Windows, `brew` on macOS, the system package manager on Linux as root or with passwordless `sudo`. `--no-system-install` turns this off; the launcher then prints the install command. On Windows it finds Visual Studio with `vswhere`, and cmake, libjpeg-turbo and exiftool in their usual folders, and adds them to `PATH` for the run. Without cmake or a compiler nothing compiled is built. The compiled kernels are optional, but sharplib (step 4) is required, so the launcher then needs a libsharp that is already built.
 3. **Compiled kernels.** It builds `field/native` (`libfocuskern`, `libboxkern`; section 6a) with cmake. When the build folder's CMake cache was made for another path (the project folder was renamed or moved), it cleans that build folder first.
-4. **C++ sharpness library.** It builds `sharplib` (section 6b) from `MAGPIE_SHARPLIB` or the sibling checkout `../sharplib`. `--get-sharplib` clones that checkout first when it is missing. It also builds `crxfast` (the fast CR3 decoder, section 6c) from the sibling checkout `../crxfast`, or from the checkout `MAGPIE_CANON_CRXFAST` names. A missing checkout is only a note: CR3 files then use rawpy. A `MAGPIE_CANON_CRXFAST` that names a library file is used as it is, and `0` turns crxfast off.
+4. **C++ sharpness library (required).** It builds `sharplib` (section 6b) from `MAGPIE_SHARPLIB` or the sibling checkout `../sharplib`. `--get-sharplib` clones that checkout first when it is missing. A missing checkout, a failed build or `MAGPIE_SHARPLIB=0` stops the launcher with exit code 13 and prints the commands that fix it; the viewer has no Python or numpy fallback. It also builds `crxfast` (the fast CR3 decoder, section 6c) from the sibling checkout `../crxfast`, or from the checkout `MAGPIE_CANON_CRXFAST` names. A missing checkout is only a note: CR3 files then use rawpy. A `MAGPIE_CANON_CRXFAST` that names a library file is used as it is, and `0` turns crxfast off.
 5. **Subject detector.** It looks for the model files (section 6) and opens a session the way the viewer does. When no model is found, it asks whether to get one; `--get-models` gets it without asking. Getting the models downloads the YOLO11 weights and exports the ONNX and ncnn files. The export tools (ultralytics and CPU torch, about 1–2 GB) go into their own environment, `$MAGPIE_DATA/_venv_yolo_export` or `<repo>/.venv-yolo-export`, so the viewer's environment stays small. The launcher keeps that environment for later exports.
 6. It prints which backend the viewer will use for each part (including the CR3 decoder, crxfast or rawpy, and whether rawpy imports), and what to do to get a faster one.
-7. It starts `af_viewer.py` with `--box-backend auto --det-mode fast`.
+7. It starts `af_viewer.py` with `--det-mode fast`.
 
 **Options**
 - `--setup-only` does the whole setup without a prompt and without starting the viewer. Use it from an installer. It implies `--non-interactive` (no question is asked, so the detector models are only fetched with `--get-models`).
@@ -49,7 +49,7 @@ Each run goes through these steps. A step that is already done costs next to not
 - `--no-install` and `--no-build` skip the package install and the builds.
 - `--clean-build` deletes the CMake build folders of `field/native`, `sharplib` and `crxfast` before building. Only a folder that holds a `CMakeCache.txt` is removed.
 - `--portable` builds `field/native` without `-march=native`, for a copy that runs on other CPUs.
-- `--get-sharplib` clones `sharplib` when the checkout is missing.
+- `--get-sharplib` clones `sharplib` when the checkout is missing (the library is required).
 - `--get-models` gets the detector models and the NanoTrack models without asking (step 5). `--export-models` is an older name for it.
 - `--no-detector` skips the detector: no install, and the viewer starts with `--detector off`.
 - `--venv DIR` uses or creates that virtual environment.
@@ -62,7 +62,7 @@ Each run goes through these steps. A step that is already done costs next to not
 - 10: no usable Python.
 - 11: virtual environment could not be made or repaired.
 - 12: packages could not be installed.
-- 13: no box backend works.
+- 13: libsharp is missing, does not build or is not version 3 (it is required).
 - 14: libjpeg-turbo is missing and could not be installed.
 - 15: the detector probe failed.
 - 17: the port is in use.
@@ -178,7 +178,7 @@ Then open `http://<host>:8052/` in a browser. The analysis rates every frame on 
 - `--ratings` sets the CSV that the user's frame ratings go to. The default is `field/_viewer/ratings_user.csv`.
 - `--det-mode fast|exact` picks the detector's precision for the subject selection: `fast` (the default: ncnn fp16 on the GPU, else the INT8 model on the CPU) or `exact` (fp32). It is saved in `field/_viewer/config.json`.
 - `--detector on|off` turns the subject networks on (the default, when they are installed) or off (T then tracks a dragged box with the Template Tracker, with no subject mask). `MAGPIE_DETECTOR=off` and `MAGPIE_SUBJECT=0` do the same.
-- `--box-backend auto|cpp|python|numpy` picks the implementation of the box features: `cpp` needs the C++ sharpness library `libsharp` (section 6b), `python` needs the compiled `boxkern` library (section 6a), `numpy` runs everywhere. `auto`, the default, takes the fastest one that loads (`cpp`, then `python`, then `numpy`) and prints why. It is saved in `field/_viewer/config.json`; `MAGPIE_BOX_BACKEND` overrides the saved value. `af_field.py` takes the same `--box-backend` and `--detector` options.
+- `--box-backend auto|cpp` is kept for old command lines: both mean the C++ sharpness library `libsharp` (section 6b), the only box backend. `python` and `numpy` were removed; they print a warning and mean `cpp`. The viewer exits at start with the build commands when `libsharp` is missing. `af_field.py` takes the same `--box-backend` and `--detector` options.
 - `--state-dir DIR` moves the viewer's own files (cache, config, cull log, tracks, ratings) to `DIR`. Use a scratch folder for tests.
 
 **LAN exposure.** `af_viewer.py` binds to `0.0.0.0` by default. With it, **every file under the given roots can be read by anyone on the local network** (the server is read-only, but not access-controlled). Use `--host 127.0.0.1` to keep the viewer on this computer. `launch.py` and `viewer.sh` default to `127.0.0.1`; pass `--lan` or set `MAGPIE_HOST=0.0.0.0` to serve the network. The same applies to `core/anchor_rate.py`, which also defaults to `0.0.0.0`.
@@ -319,9 +319,9 @@ python -c "from field import native; print(native.check(), native.reason)"
 
 The built files are not tracked by git (`.gitignore`). Rebuild after changing `focuskern.c`.
 
-### boxkern: the `python` box backend
+### boxkern: the sharpness pass of the preview
 
-`field/native/boxkern.c` holds the per-pixel passes of `field/fastbox.py` and `field/fastsharp.py`, which `field/fastframe.py` uses for the `python` box backend (`--box-backend`, see [USER-GUIDE.md](viewer/USER-GUIDE.md#box-backend)). Without it, the `numpy` backend (`field/frame.py`) runs, which gives the same rows (within about 1e-8 relative) at roughly half the speed.
+`field/native/boxkern.c` holds the per-pixel passes of `field/fastbox.py` and `field/fastsharp.py`. `field/fastframe.py` uses them for the sharpness pass of the preview, next to the C++ library (the `python` box backend that used them for the box features was removed). Without it the same passes run in numpy, which gives the same values (within about 1e-8 relative) at roughly half the speed.
 
 The CMake build above builds both libraries. By hand, on Linux / macOS:
 ```
@@ -333,17 +333,17 @@ cl /O2 /fp:precise /LD field\native\boxkern.c /Fe:field\native\boxkern.dll
 ```
 The same rules apply as for `focuskern`: keep `-ffp-contract=off` (or `/fp:precise`), and match the Python's bitness.
 
-`field/fastbox.py` looks for `libboxkern.so`, `libboxkern.dylib` or `boxkern.dll` in `field/native/`, `field/native/build/` and `field/native/build/Release/`. `MAGPIE_FASTBOX=/path/to/lib` loads that file, and `MAGPIE_FASTBOX=0` turns it off (the `auto` backend then falls back to `numpy`).
+`field/fastbox.py` looks for `libboxkern.so`, `libboxkern.dylib` or `boxkern.dll` in `field/native/`, `field/native/build/` and `field/native/build/Release/`. `MAGPIE_FASTBOX=/path/to/lib` loads that file, and `MAGPIE_FASTBOX=0` turns it off (the preview passes then run in numpy).
 
 **Check** (from the repository root):
 ```
-python -c "from field import boxbackend as b; print(b.describe(b.resolve('auto')))"
+python -c "from field import fastbox; print(fastbox.available)"
 ```
-It prints the backend `auto` picks and why, for example `box backend: python (requested auto): boxkern loaded from .../libboxkern.so; C++ library not found (...)`.
+It prints `True` when `libboxkern` loaded.
 
-## 6b. Optional: C++ sharpness library (`libsharp`)
+## 6b. C++ sharpness library (`libsharp`, required)
 
-The `cpp` box backend measures the AF box with `libsharp` from the `sharplib` repository (library version 3) and rates it with its own focus model (`field/cppmodel.py`; see [viewer/FOCUS-MODEL.md](viewer/FOCUS-MODEL.md#cpp-box-backend)). It is the fastest backend. It is optional: without the library, `auto` picks `python` or `numpy` and says why at startup.
+The `cpp` box backend measures the AF box with `libsharp` from the `sharplib` repository (library version 3) and rates it with its own focus model (`field/cppmodel.py`; see [viewer/FOCUS-MODEL.md](viewer/FOCUS-MODEL.md#cpp-box-backend)). It is the only box backend and it is required: `af_viewer.py` and `af_field.py` exit at start, with the build commands, when the library is missing or is not version 3. There is no Python or numpy fallback. `MAGPIE_SHARPLIB=0` is an error, not "off".
 
 **Build** (the library's README has the details). `launch.py` builds it when the checkout is there, and `launch.py --get-sharplib` clones it first. By hand: check the repository out next to this one, so that `../sharplib` exists, and build it in Release mode. It needs CMake 3.16+, a C++17 compiler and libjpeg-turbo 3 (for its own JPEG and CR3 front ends; the viewer only calls `sharp_measure_u8` on pixels it decoded itself, so a build with `-DSHARP_WITH_TURBOJPEG=OFF` also works).
 
@@ -368,7 +368,7 @@ The library picks its SIMD path (AVX-512, AVX2 or scalar) at run time, so one bu
 
 **Where it is found** (`field/boxbackend.py`, `sharplib_candidates`), first match wins:
 
-1. `MAGPIE_SHARPLIB`: the library file, or the folder that holds it. `MAGPIE_SHARPLIB=0` turns the `cpp` backend off.
+1. `MAGPIE_SHARPLIB`: the library file, or the folder that holds it. `MAGPIE_SHARPLIB=0` is an error (the library is required).
 2. `../sharplib/build/` and `../sharplib/build/Release/` next to this repository.
 
 The file name is `libsharp.so` on Linux, `sharp.dll` (or `libsharp.dll`) on Windows and `libsharp.dylib` on macOS. A library whose `sharp_version()` is not 3 is refused with a message. After the library changes, cached cpp rows from the older library are re-analysed when their folder opens (`cppmodel.MODEL_V`, stored as `lib_model`).
@@ -379,7 +379,7 @@ python -c "from field import boxbackend as b; print(b.describe(b.resolve('auto')
 ```
 With the library it prints, for example, `box backend: cpp (requested auto): found .../sharplib/build/libsharp.so (version 3, avx512)`. `analysis-scripts/viewer/cpp_equiv.py` compares the viewer's cpp rows with the library's own measurement on the evaluation manifest.
 
-**Subject-mode measurement.** The Subject Score of a selected subject (T) and the library view of its mask need a library build that also exports the Subject-mode calls (`sharp_subject_rgb`, `sharp_measure_mask_u8`, `sharp_measure_mask_debug_u8`, `sharp_measure_mask_ex_u8`; current `sharplib` builds do, still library version 3). The Template Tracker uses `sharp_subject_rgb` for the mask that weights its template. They run on the CPU and need neither a GPU nor onnxruntime. With an older build, the `cpp` backend works as before, and a selected subject keeps the tracked box's band. Check:
+**Subject-mode measurement.** The Subject Score of a selected subject (T) and the library view of its mask need a library build that also exports the Subject-mode calls (`sharp_subject_rgb`, `sharp_measure_mask_u8`, `sharp_measure_mask_debug_u8`, `sharp_measure_mask_ex_u8`; current `sharplib` builds do, still library version 3). The Template Tracker uses `sharp_subject_rgb` for the mask that weights its template. They run on the CPU and need neither a GPU nor onnxruntime. With an older build, the box features work as before, and a selected subject keeps the tracked box's band. Check:
 ```
 python -c "from field import subject_cpu as s; print(s.available(), s.library_status())"
 ```

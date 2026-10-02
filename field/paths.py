@@ -10,7 +10,7 @@ is relative to the repository (or the system temp folder) where a sensible one e
   MAGPIE_DATA       bulk working data: caches, model files, virtual environments (no default)
   MAGPIE_BATCHES    folder of new CR3 batches (read only; no default)
   MAGPIE_SHARPLIB   the sharplib checkout (default: <repo>/../sharplib). field/boxbackend.py also
-                 accepts a library file or build folder here, and '0' to turn the library off.
+                 accepts a library file or build folder here. libsharp is required; '0' is an error.
   MAGPIE_CANON_CRXFAST    the fast CR3 decoder library of the crxfast checkout, used by field/rawcrop.py: the library
                  file, a folder holding it, or the checkout; '0' turns it off (default: the build folder of
                  <repo>/../crxfast)

@@ -3,7 +3,7 @@
 """Browser CR3 viewer with the Canon AF overlay (FastStone-style).
 
     python3 af_viewer.py [ROOT ...] [--port 8052] [--host 0.0.0.0] [-j N]
-                         [--box-backend auto|cpp|python|numpy] [--detector on|off] [--det-mode fast|exact]
+                         [--box-backend auto|cpp] [--detector on|off] [--det-mode fast|exact]
 
 Serves a static page plus a small JSON API on the given host/port and prints
 the URL to open. Only CR3 / JPG files under the given roots are served; raw
@@ -15,9 +15,9 @@ tkinter) and adds the chosen folder as a root. Picking works only for a browser 
 folder tree is scanned breadth-first under a budget, so a large tree answers quickly; deeper folders load
 when they are expanded (GET /api/tree?d=DIR).
 
-Per folder, every file goes through the box backend (field/boxbackend.py: the C++ sharpness library
-libsharp through fastframe.analyse, fastframe.analyse with the compiled boxkern kernels, or the original
-frame.analyse; AF boxes, in-focus points, focus distance, settings, edge sharpness in the box)
+Per folder, every file goes through the box features (field/boxbackend.py: the C++ sharpness library
+libsharp, required, through fastframe.analyse; AF boxes, in-focus points, focus distance, settings, edge
+sharpness in the box)
 in a process pool, then field/burst.analyse groups the frames into bursts and scores them
 (es_rel, verdict, frozen box, head/body, focus-distance lag). Results are
 cached: all field/*/cache.json files are read as seeds (same key format as
@@ -1622,7 +1622,7 @@ class Store:
         # off whatever the setting says (--detector off, MAGPIE_DETECTOR=off, MAGPIE_SUBJECT=0), '' when it is not
         self.nn_on, self.nn_forced = bool(nn_on), forced if det_off == 'disabled' else ''
         self.eng_forced = {}  # settings an environment variable forces: id -> 'NAME=value' (main)
-        self.box = box or boxbackend.resolve('numpy')  # the box backend (boxbackend.resolve's dict)
+        self.box = box or boxbackend.require()  # the box backend (boxbackend.resolve's dict)
         self.refreshing = set()  # sigs being re-analysed with the active box backend
         self.closing = False  # set at exit
         # occluder tile rejection in the Subject mode: experimental, so off until switched on in the settings page
@@ -1710,7 +1710,7 @@ class Store:
                 inert[k] = off
         return dict(
             forced=self.eng_forced,
-            values=dict(det_mode=self.det_mode, box_backend=self.box['requested']),
+            values=dict(det_mode=self.det_mode),
             inert=inert,
             box=self.box,
             trackers=ok,
@@ -1729,7 +1729,7 @@ class Store:
         """apply a model or backend selection and keep it in config.json -> (error text or '', HTTP status).
         Detector mode / backend / model / provider / threads: the session is freed, the next subject selection
         opens it again with the new choice; the subject version carries the model file, so a track made with the
-        old one is out of date and found again, never mixed. Box backend: _set_box. NanoTrack: display only."""
+        old one is out of date and found again, never mixed. NanoTrack: display only."""
         if sid not in engines.SPEC or engines.SPEC[sid][engines.WHERE] != 'server':
             return 'unknown selection', 400
         if self.eng_forced.get(sid) or engines.env_forced(sid):
@@ -1742,9 +1742,6 @@ class Store:
         err = engines.check(sid, value, self.eng_ctx())
         if err:
             return err, 409
-        if sid == 'box_backend':
-            err = self._set_box(value)
-            return (err, 409) if err else ('', 200)
         with self.lock:
             update_config(**{engines.SPEC[sid][engines.CFG]: value})
             if sid == 'nano_variant':
@@ -1757,38 +1754,6 @@ class Store:
             if sid in engines.DET_RESTART or sid == 'det_mode':
                 self.free_session()
         return '', 200
-
-    def _set_box(self, req):
-        """switch the box backend at run time: the cached rows of the other family (boxbackend.compatible) are
-        re-analysed in the background, folder by folder (pass A2). Not while a folder is being analysed."""
-        with self.lock:
-            if (
-                any(
-                    st['state'] == 'running' or (st.get('box') or {}).get('state') == 'running'
-                    for st in self.folders.values()
-                )
-                or self.refreshing
-            ):
-                return 'folders are being analysed; wait for them to finish, then switch the box backend'
-            info = boxbackend.resolve(boxbackend.requested(req))
-            update_config(box_backend=req)
-            print(boxbackend.describe(info), file=sys.stderr)
-            old, self.box = self.box, info
-            if info['name'] != old['name'] and self.pool is not None:
-                pool, self.pool = self.pool, None  # its workers hold the old backend
-                pool.shutdown(wait=False, cancel_futures=True)
-            todo = [(d, st) for d, st in self.folders.items() if st['sigs_now'] and st['state'] == 'done']
-        threading.Thread(target=self._box_refresh_all, args=(todo,), daemon=True).start()
-        return ''
-
-    def _box_refresh_all(self, todo):
-        for d, st in todo:
-            if self.closing:
-                return
-            stale = self._stale(st)
-            if stale:
-                st['box'] = dict(state='running', done=0, total=len(stale))
-                self._refresh(d, st, stale)
 
     def _seed_rows(self, roots):
         """-> (compacted rows, the viewer's own full rows, number of seed files, name index of all current rows)
@@ -2098,16 +2063,16 @@ class Store:
             return
         self._refresh(d, st, stale)
 
-    # ---- box backend switch: re-analyse cached rows of another backend family in the background ----
+    # ---- re-analyse cached rows of a removed box backend or an older library model in the background ----
     def _stale(self, st):
-        """(path, sig) of the folder's cached rows that the active box backend does not accept
-        (boxbackend.compatible), in name order, leaving out rows already being re-analysed"""
-        name = self.box['name']
+        """(path, sig) of the folder's cached rows that the box features do not accept (boxbackend.compatible:
+        rows of the removed python / numpy backends, an older library model), in name order, leaving out rows
+        already being re-analysed"""
         with self.lock:
             return [
                 (p, s)
                 for p, s in zip(st['paths'], st['sigs_now'])
-                if s in self.cache and s not in self.refreshing and not boxbackend.compatible(self.cache[s], name)
+                if s in self.cache and s not in self.refreshing and not boxbackend.compatible(self.cache[s])
             ]
 
     def _refresh(self, d, st, todo):
@@ -2119,7 +2084,7 @@ class Store:
         with self.lock:
             self.refreshing.update(s for _, s in todo)
         t0, t_save = time.time(), time.time()
-        print(f"{d}: re-analysing {len(todo)} cached frames with the {self.box['name']} box backend", file=sys.stderr)
+        print(f"{d}: re-analysing {len(todo)} cached frames with the {self.box['name']} box features", file=sys.stderr)
         try:
             pool = self._box_pool()
             for (p, s), r in zip(todo, pool.map(cr3compat.work, [p for p, _ in todo], chunksize=2)):
@@ -2138,7 +2103,7 @@ class Store:
                     t_save = time.time()
             self.save()
             print(
-                f"{d}: {box['done']} frames re-analysed with the {self.box['name']} box backend in "
+                f"{d}: {box['done']} frames re-analysed with the {self.box['name']} box features in "
                 f"{time.time() - t0:.1f} s",
                 file=sys.stderr,
             )
@@ -4666,11 +4631,8 @@ def main():
     )
     ap.add_argument(
         '--box-backend',
-        choices=boxbackend.BACKENDS,
-        help='box features: auto (cpp when libsharp loads, else python when the compiled boxkern '
-        'library loads, else numpy), cpp (the C++ sharpness library and its contrast model), '
-        'python (fastframe + boxkern), numpy (frame.analyse, runs everywhere); saved in config.json, '
-        'default auto (env MAGPIE_BOX_BACKEND overrides the saved value)',
+        help='box features: auto or cpp (the C++ sharpness library, required); python and numpy were removed '
+        'and mean cpp with a warning; env MAGPIE_BOX_BACKEND',
     )
     ap.add_argument(
         '--detector',
@@ -4724,10 +4686,7 @@ def main():
     mode = a.det_mode or os.environ.get('MAGPIE_DET_MODE') or cfg.get('det_mode') or 'fast'
     forced = {
         k: f'{v}={os.environ[v]}'
-        for k, v, cli in (
-            ('det_mode', 'MAGPIE_DET_MODE', a.det_mode),
-            ('box_backend', 'MAGPIE_BOX_BACKEND', a.box_backend),
-        )
+        for k, v, cli in (('det_mode', 'MAGPIE_DET_MODE', a.det_mode),)
         if os.environ.get(v) and not cli
     }  # the environment wins over the saved setting (not over the CLI)
     if mode not in af_field.DET_MODES:
@@ -4735,13 +4694,14 @@ def main():
     if a.det_mode and cfg.get('det_mode') != a.det_mode:
         cfg = dict(cfg, det_mode=a.det_mode)
         save_config(cfg)
+    box = boxbackend.require(a.box_backend, cfg.get('box_backend'))  # exits when libsharp is missing
+    if 'box_backend' in cfg:  # the setting is gone (a saved python / numpy warned above and meant cpp)
+        cfg = {k: v for k, v in cfg.items() if k != 'box_backend'}
+        save_config(cfg)
     try:
-        box = boxbackend.resolve(boxbackend.requested(a.box_backend, cfg.get('box_backend')))
         det_on, det_why = af_field.detector_setting(a.detector)
     except ValueError as e:
         sys.exit(str(e))
-    if a.box_backend and cfg.get('box_backend') != a.box_backend:
-        save_config(dict(cfg, box_backend=a.box_backend))
     print(boxbackend.describe(box), file=sys.stderr)
     engines.apply_env(load_config())  # detector model, backend, provider and thread settings (field/engines.py)
     engines.nano_apply(load_config())

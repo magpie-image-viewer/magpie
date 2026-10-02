@@ -26,8 +26,7 @@ Notes for changing `af_viewer.py`, `viewer/index.html` and the `field/` modules 
 |---|---|---|
 | New or changed per-frame measurement in `field/frame.py`, `field/sharp.py`, `field/meta.py` or the `focus_abs` feature functions (`tile75`, `hf_snr`, `noise_sigma`, `outline_blur`, `measure`) | `CACHE_V` in `af_field.py` | Cached rows hold the old values or lack the column. The new key forces every frame to be analysed again. |
 | Change in how AF boxes are decoded or scaled | `CACHE_V` | `af_boxes` is stored in the row. |
-| Change in `field/fastframe.py`, `field/fastmeta.py`, `field/fastsharp.py`, `field/fastbox.py` or `field/native/boxkern.c` (the `python` box backend) that keeps its rows within the tolerances of `numpy` | none | The two backends share cache rows (`field/boxbackend.py`). Check the tolerances on test frames first (see [Box backend checks](#box-backend-checks)). |
-| A change that makes one box backend's rows differ from another's beyond those tolerances | move the backend to its own family in `boxbackend.FAMILY` | Rows of the other family are analysed again in the background (pass 1b), and only for the folders the user opens; no `CACHE_V` bump, so the other backends' rows stay valid. A backend with its own features, like `cpp`, gets its own family from the start. |
+| Change in `field/fastframe.py`, `field/fastmeta.py`, `field/fastsharp.py`, `field/fastbox.py`, `field/boxbackend.py`, `field/cppbox.py` or `field/native/boxkern.c` that changes `cpp` rows | `CACHE_V` in `af_field.py` for a changed value or column; a new library model: `MODEL_V` in `field/cppmodel.py` | `boxbackend.compatible` accepts a `cpp` row only with `lib_model == cppmodel.MODEL_V`; rows of another model, and rows of the removed `python` / `numpy` backends, are analysed again in the background (pass 1b), only for the folders the user opens. A change that keeps every `cpp` value bit for bit needs no bump: show it with `af_field.py` before and after (see [Box backend checks](#box-backend-checks)). |
 | Coefficients, fallback rules or `BANDS` of the merged model (`field/merged.py`) | `MODEL_V` in `field/merged.py` | The analysis pass stores only the model's inputs (the RAW features, `rawgate.RAW_COLS`); `rawgate.score_frames` computes the merged p (`mg_p`) and `classify_row` its band on every folder build, so a restart is enough and no `CACHE_V` bump is needed. The value is returned in `merged.version`. |
 | The noise gate (`field/rawgate.py`: `ANCHOR_T`, `gate`) or how the RAW features are computed (`rawgate.features`, `field/rawfeat_cpp.py`, `field/rawcrop.py` windows) | `CACHE_V` in `af_field.py`, and `GATE_V` in `field/rawgate.py` for a gate change | The gate decides in the worker which rows get RAW features, and the features are stored in the row, so existing rows must be analysed again. `GATE_V` is stored in each row (`raw_gv`). |
 | `focus_abs` coefficients (`B0`, `B_TILE`, `B_HF`, `B_ISO`), `BANDS` thresholds, `OB_SOFT`, `OB_MIN_N`, or the logic of `classify` | `MODEL_V` in `field/focus_abs.py` | `rescore` recomputes `fa_p` and the band from the stored features on every folder build, so no re-analysis is needed. `MODEL_V` is stored with each new rating, so `refit.py` and later analyses can tell which model the user saw. |
@@ -95,25 +94,17 @@ Stop it with `kill PID` (SIGTERM): the server shuts its worker pool down and exi
 
 ### Box backend checks
 
-`--box-backend` (or `MAGPIE_BOX_BACKEND`) selects the implementation of the box features, and the server logs which one it uses and why (`box backend: ...`). Useful switches for tests:
+The box features come from the C++ library only (`field/boxbackend.py`); the server logs `box backend: cpp (requested auto): found ...` at start. Useful switches for tests:
 
-- `MAGPIE_FASTBOX=0` hides `libboxkern`, so `auto` and `python` fall back to `numpy`. The same happens when `field/native/build` is empty.
-- `MAGPIE_SHARPLIB=0` turns the C++ library off (`auto` then picks `python`); `MAGPIE_SHARPLIB=DIR` or `=FILE` points it at another build, and a path that does not exist shows the not-found fallback.
-- Switching between `cpp` and `python` / `numpy` re-analyses the folder in pass 1b without any switch, because `cpp` is its own family.
+- `MAGPIE_SHARPLIB=DIR` or `=FILE` points the program at another build. A path that does not exist, a library that is not version 3 and `MAGPIE_SHARPLIB=0` all make `af_viewer.py` and `af_field.py` exit at start (exit code 1) with the reason and the build commands; test that message with `MAGPIE_SHARPLIB=/nonexistent`.
+- `MAGPIE_BOX_BACKEND=numpy` (or `python`, or `--box-backend numpy`) prints `warning: the numpy box backend is removed; using cpp` and goes on with `cpp`; a saved `box_backend` in `config.json` does the same once and is then removed from the file.
+- `MAGPIE_FASTBOX=0` hides `libboxkern`; the preview passes then run in numpy and the `cpp` rows stay the same.
 - `analysis-scripts/viewer/cpp_equiv.py` checks the cpp rows against the library's own measurement on the evaluation manifest; run it after a change to `fastframe`'s decode region, `field/cppbox.py` or `field/cppmodel.py`, and after rebuilding the library.
-- `MAGPIE_BOX_SHARE=0` gives every backend its own cache family. Switching between `numpy` and `python` then re-analyses the folder in the background, which exercises pass 1b (`box.state` `running` in `/api/folder`, "re-analysing N/M" in the toolbar) without a second real backend.
+- To prove that a change leaves the `cpp` values alone (rule 9): run `af_field.py <30 frames> --out A --no-plots` on the old code and `--out B` on the new, then compare `frames.csv` and `bursts.csv`. Only the timing columns `lib_ms` and `raw_ms` may differ.
+- The first rows a viewer shows of an old cache come from `python` / `numpy` and are replaced in pass 1b (`box.state` `running` in `/api/folder`, "re-analysing N/M" in the toolbar).
 - `--detector off` (or `MAGPIE_DETECTOR=off`, or `MAGPIE_SUBJECT=0`) gives the same bands as `--detector on`, because the default pass never runs the subject network; it only changes what T offers (see [Subject selection checks](#subject-selection-checks)).
 
-Checks done on 2026-09-26 (branch `box-backend`, scratch state, 48 park1 frames and a 400-frame folder, symbolic links only):
-
-- `python` against `numpy` on the same frames: largest differences `bdesc` 0.3, `gdesc` 0.1, `fa_hf` 5.6e-16, `fa_p` 4.5e-16; no band change. `af_field.py` `frames.csv` from both backends agrees within 1e-6 relative in every column.
-- `numpy` then `python` on the same state: no re-analysis. With `MAGPIE_BOX_SHARE=0`: all 48 rows re-analysed in the background and marked `python`, bands unchanged.
-- `MAGPIE_FASTBOX=0` with `auto`: `numpy`. `--box-backend cpp` without the library: falls back to `python` with the reason in the log and in the toolbar tooltip.
-- (Branch `cpp-backend`, 24 park1 frames, port 8095.) `cpp`, `python`, `auto`, `numpy`, `cpp` in turn on one state: each switch across families re-analysed all 24 rows in pass 1b and the published rows came from the new backend; `MAGPIE_SHARPLIB=0`, a missing library and `MAGPIE_FASTBOX=0` fell back with the reason in the log. Headless Chrome (CDP port 9336): the AF panel shows the library features for a cpp row and the `fa_*` features for a python row.
-- SIGTERM during pass 1b: clean stop, no leftover processes. The rows re-analysed since the last save (every 60 s) are analysed again on the next start.
-- First-pass time at `-j 8` for 400 frames: `python` 8 to 11 s, `numpy` 18.5 to 20 s (machine load 3 to 10).
-
-**Reusing the analysis.** A fresh worktree has no cache, so every folder would be analysed from scratch. The server reads every `field/*/cache.json` as a read-only seed. To reuse the main checkout's field-tool cache, create an ignored folder in the worktree whose `cache.json` is a symbolic link to it, for example `field/park1/cache.json` pointing at `<repo>/field/park1/cache.json`. The server never writes seed files; its own rows go to the worktree's `field/_viewer/cache.json`. Remove the link when you are done.
+Removal of the `python` and `numpy` backends (branch `nopy`): `af_field.py` on 30 park frames with `--box-backend cpp` gives `frames.csv` and `bursts.csv` identical to the code before the removal except the columns `lib_ms` and `raw_ms` (timings); no `CACHE_V` or `MODEL_V` bump.
 
 ### Blur scale checks
 

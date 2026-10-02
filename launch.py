@@ -26,15 +26,17 @@ Each run goes through these steps. Every step can be repeated at no cost: done w
      (winget on Windows, brew on macOS, the package manager as root or with passwordless sudo on Linux;
      --no-system-install turns it off), else the install command is printed. On Windows it finds Visual
      Studio with vswhere, cmake in the Kitware or Visual Studio folders, and libjpeg-turbo and exiftool in
-     their usual folders, and puts them on PATH for the run. Without cmake or a compiler nothing is built and
-     the Python fallbacks stay (numpy kernels, rawpy for CR3).
+     their usual folders, and puts them on PATH for the run. Without cmake or a compiler nothing is built: the
+     viewer then needs a libsharp that is already built (step 4), and the launcher stops when there is none.
   3. Compiled kernels. It builds field/native (libfocuskern, libboxkern) with cmake. The build runs
      incrementally, so an up-to-date build costs about a second. When the build folder's CMake cache
      was made for another path (the project folder was renamed or moved), the launcher cleans that
      build folder first, and does the same once if configuring fails with that error. --clean-build
      forces the clean for both build folders (step 4 too); only a folder with a CMakeCache.txt is removed.
-  4. C++ sharpness library. It builds sharplib (libsharp) in MAGPIE_SHARPLIB, or in the sibling
-     checkout ../sharplib. With --get-sharplib it clones that checkout first when missing.
+  4. C++ sharpness library (required). It builds sharplib (libsharp) in MAGPIE_SHARPLIB, or in the sibling
+     checkout ../sharplib. With --get-sharplib it clones that checkout first when missing. The viewer has no
+     Python or numpy fallback for it: a missing checkout, a failed build, MAGPIE_SHARPLIB=0 or a library that is
+     not version 3 stops the launcher (exit 13) with the commands that fix it.
      It also builds crxfast (the fast CR3 decoder) in the sibling checkout ../crxfast, or in the
      checkout MAGPIE_CANON_CRXFAST names. A missing checkout is only a note: CR3 files then use
      rawpy. MAGPIE_CANON_CRXFAST naming a library file is used as it is; 0 turns crxfast off.
@@ -49,7 +51,7 @@ Each run goes through these steps. Every step can be repeated at no cost: done w
      unattended, --non-interactive, --no-install and --check-only runs never download them and
      only print a note. MAGPIE_NANO=0 skips them.
   6. It prints a summary of the backends the viewer will use, including the CR3 decoder (crxfast or rawpy).
-  7. It starts af_viewer.py in the foreground with --box-backend auto and --det-mode fast.
+  7. It starts af_viewer.py in the foreground with --det-mode fast.
      Ctrl-C stops it.
 
 Roots: the folders given on the command line, else MAGPIE_ROOTS (separated by os.pathsep:
@@ -1369,7 +1371,7 @@ def cmake_build(src, build, defs, what, clean=False):
             return False
         rc = run(cfg, env=BUILD_ENV, quiet=True)
     if rc != 0:
-        note(f'cmake could not configure {what} (a missing compiler or library; the fallback is named below)')
+        note(f'cmake could not configure {what} (a missing compiler or library)')
         return False
     jobs = str(os.cpu_count() or 2)
     if run([CMAKE, '--build', build, '--config', 'Release', '-j', jobs], env=BUILD_ENV, quiet=True) != 0:
@@ -1382,13 +1384,22 @@ def sharplib_checkout():
     """-> (checkout folder or None, why). None with a reason when MAGPIE_SHARPLIB names a library, not a checkout"""
     v = os.environ.get('MAGPIE_SHARPLIB', '').strip()
     if v == '0':
-        return None, 'turned off (MAGPIE_SHARPLIB=0)'
+        return None, 'MAGPIE_SHARPLIB=0 is not supported any more: libsharp is required'
     if v:
         p = Path(v).expanduser()
         if p.is_dir() and (p / 'CMakeLists.txt').exists():
             return p, 'MAGPIE_SHARPLIB'
         return None, f'MAGPIE_SHARPLIB={v} names a library or build folder; the launcher uses it as it is'
     return REPO.parent / 'sharplib', 'the sibling checkout'
+
+
+SHARPLIB_HELP = (
+    'libsharp (repository sharplib, version 3) is required, there is no Python fallback. Fix: clone sharplib '
+    f'next to this repository ({SHARPLIB_URL}) or run launch.py with --get-sharplib, then build it: '
+    'cmake -S ../sharplib -B ../sharplib/build -DCMAKE_BUILD_TYPE=Release and '
+    'cmake --build ../sharplib/build --config Release. For a checkout or build elsewhere set MAGPIE_SHARPLIB '
+    'to its folder (MAGPIE_SHARPLIB=0 is not supported). A compiler and cmake are needed (step 2).'
+)
 
 
 def crxfast_checkout():
@@ -1431,7 +1442,9 @@ def build_all(args, tools):
         return problems
     if not tools['cmake'] or not tools['compiler']:
         missing = [t for t in ('cmake', 'compiler') if not tools[t]]
-        note(f'{" and ".join(missing)} not found: nothing is built, the viewer uses what is already there')
+        note(
+            f'{" and ".join(missing)} not found: nothing is built, so libsharp must already be built (the summary checks it)'
+        )
         return problems
 
     prepare_toolchain()
@@ -1443,7 +1456,7 @@ def build_all(args, tools):
         if not cmake_build(
             REPO / 'field' / 'native', REPO / 'field' / 'native' / 'build', defs, 'field/native', args.clean_build
         ):
-            problems.append('field/native did not build: the box backend falls back to numpy')
+            problems.append('field/native did not build: the optional compiled kernels are off, numpy kernels are used')
 
     problems += build_sharplib(args)
     problems += build_crxfast(args)
@@ -1451,23 +1464,25 @@ def build_all(args, tools):
 
 
 def build_sharplib(args):
-    """step 4; -> list of problems"""
+    """step 4, required: libsharp. -> list of problems; raises Fail(EXIT_NATIVE) with the fix when the library
+    cannot be built (a missing checkout, a failed build) or MAGPIE_SHARPLIB=0. A MAGPIE_SHARPLIB that names a
+    library or build folder is used as it is (the probe in the summary checks it)."""
     problems = []
     sl, why = sharplib_checkout()
     if sl is None:
+        if os.environ.get('MAGPIE_SHARPLIB', '').strip() == '0':
+            raise Fail(EXIT_NATIVE, f'sharplib: {why}. {SHARPLIB_HELP}')
         note(f'sharplib: {why}')
         return problems
     if not sl.exists() and args.get_sharplib:
         if not shutil.which('git'):
-            problems.append(f'git is needed to clone sharplib: {install_hint("git")}')
-            return problems
+            raise Fail(EXIT_NATIVE, f'git is needed to clone sharplib: {install_hint("git")}. {SHARPLIB_HELP}')
         run(['git', 'clone', SHARPLIB_URL, sl])
     if not (sl / 'CMakeLists.txt').exists():
-        note(f'sharplib: no checkout at {sl}. Clone it with --get-sharplib, or set MAGPIE_SHARPLIB to a checkout.')
-        return problems
+        raise Fail(EXIT_NATIVE, f'sharplib: no checkout at {sl}. {SHARPLIB_HELP}')
     note(f'sharplib at {sl} ({why})')
     if not cmake_build(sl, sl / 'build', ['SHARP_BUILD_TESTS=OFF'], 'sharplib', args.clean_build):
-        problems.append('sharplib did not build: the box backend uses the Python kernels instead of libsharp')
+        raise Fail(EXIT_NATIVE, f'sharplib did not build (see the lines above). {SHARPLIB_HELP}')
     return problems
 
 
@@ -1627,7 +1642,7 @@ def native():
     return {'available': bool(native.check()), 'reason': native.reason}
 def box():
     from field import boxbackend
-    info = boxbackend.resolve('auto')
+    info = boxbackend.resolve('auto')  # raises SharplibMissing (with the build commands) when libsharp is unusable
     return {'name': info['name'], 'reason': info['reason'], 'line': boxbackend.describe(info),
             'sharplib': info['sharplib']}
 def subj():
@@ -1711,8 +1726,8 @@ def summary(res, tools, args, mdir):
     say(f'   [{ok(nat.get("available"))}] compiled kernels libfocuskern: {nat.get("reason") or nat.get("error", "")}')
     box = res['box']
     if 'error' in box:
-        say(f'   [NO ] box backend: {box["error"]}')
-        blocking.append((EXIT_NATIVE, f'the box backend failed to load: {box["error"]}'))
+        say(f'   [NO ] C++ sharpness library libsharp (required): {box["error"]}')
+        blocking.append((EXIT_NATIVE, f'libsharp is required and does not load: {box["error"]}'))
     else:
         sl = box['sharplib'] or {}
         say(f'   [{ok(sl.get("available"))}] C++ sharpness library libsharp: {sl.get("reason", "")}')
@@ -1960,7 +1975,7 @@ def ensure_tools(args, modify):
     )
     note('libjpeg-turbo: ' + ('found' if have_turbojpeg() else f'missing ({install_hint("turbojpeg")})'))
     for t in ('cmake', 'compiler'):
-        note(f'{t}: ' + ('found' if tools[t] else f'missing ({install_hint(t)}); its fallback is used'))
+        note(f'{t}: ' + ('found' if tools[t] else f'missing ({install_hint(t)}); needed to build libsharp'))
     if WINDOWS:
         note('ninja: ' + ('found' if tools['ninja'] else f'missing ({install_hint("ninja")})'))
     note('exiftool: ' + ('found' if tools['exiftool'] else f'missing, recommended ({install_hint("exiftool")})'))
@@ -2050,8 +2065,6 @@ def start_viewer(args, py, host):
         host,
         '--port',
         str(args.port),
-        '--box-backend',
-        'auto',
         '--det-mode',
         'fast',
     ]

@@ -73,7 +73,7 @@ There is no unit-test suite. Before you commit:
 1. `python -m py_compile` on every Python file you changed.
 2. `python tools/check_imports.py`.
 3. For runtime changes, a headless viewer check: start a test server on a spare port with a scratch `--state-dir` and `--ratings`, on a small folder of CR3s (a folder of symbolic links is fine), wait for the first pass to finish, and query the API with curl, for example `curl -s http://127.0.0.1:8073/api/tree`. Then stop the server by PID and delete the scratch state. `docs/viewer/DEVELOPMENT.md` lists more checks (box backends, blur scale, culling, headless Chrome).
-4. For changes to `field/native/` or sharplib, check that the self-tests pass: `native.check()` and the box backend report in the log.
+4. For changes to `field/native/` or sharplib, check that the self-tests pass: `native.check()` and the `box backend: cpp ...` line in the log.
 
 ## Environment variables
 
@@ -87,11 +87,11 @@ The full list is in `docs/getting-started/CONFIGURATION.md`. The most common:
 | `MAGPIE_SHARPLIB` | sharplib checkout, build folder or library file; `0` turns it off. |
 | `MAGPIE_SCRATCH` | Scratch folder (default: the system temp folder). |
 | `MAGPIE_DETECTOR`, `MAGPIE_DET_MODE` | Detector on or off; `fast` or `exact`. |
-| `MAGPIE_BOX_BACKEND` | `auto`, `cpp`, `python` or `numpy`. |
+| `MAGPIE_BOX_BACKEND` | `auto` or `cpp` (both mean the C++ library; `python` and `numpy` are removed and give a warning and `cpp`). |
 
 ## Relation to sharplib
 
-sharplib is a separate repository by the same author: a C++17 library with a C ABI. The runtime loads it through ctypes (`field/boxbackend.py`, `field/subject_cpu.py`) from `../sharplib/build` or `MAGPIE_SHARPLIB`. It must report `sharp_version()` 3. It provides the `cpp` box backend and the CPU subject finder used by the Camera and Hybrid subject sources. Changes that need a new library export belong in both repositories; keep the Python side working when the library is missing (the viewer then falls back to the `python` or `numpy` backend).
+sharplib is a separate repository by the same author: a C++17 library with a C ABI. The runtime loads it through ctypes (`field/boxbackend.py`, `field/subject_cpu.py`) from `../sharplib/build` or `MAGPIE_SHARPLIB`. It must report `sharp_version()` 3. It provides the box features of every frame and the CPU subject finder used by the Camera and Hybrid subject sources. sharplib is required: there is no Python or numpy fallback. `af_viewer.py` and `af_field.py` exit at startup with the build commands when the library is missing or has another version, and `MAGPIE_SHARPLIB=0` is an error, not "off". Newer exports are probed with `hasattr`, so an older build of version 3 still starts and only the feature that needs the export is greyed out. Changes that need a new library export belong in both repositories.
 
 ## Commits
 
