@@ -1801,6 +1801,169 @@
       color: var(--mid);
     }
 
+    /* Motion view (key N): the Pan Vectors of the burst's frame pairs, one column per method */
+    #motionview {
+      position: fixed;
+      inset: var(--tbh) 0 22px 0;
+      z-index: 12;
+      display: none;
+      grid-template-rows: auto auto 1fr;
+      background: #0c0c0d;
+      min-height: 0;
+    }
+
+    #motionview.on {
+      display: grid;
+    }
+
+    #motionview .mvh,
+    #motionview .mvl {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 10px;
+      padding: 5px 10px;
+      background: rgba(33, 34, 37, .96);
+      border-bottom: 1px solid var(--edge);
+    }
+
+    #motionview .mvh b {
+      color: #9cc3ff;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: .05em;
+    }
+
+    #motionview .mvl {
+      font-size: 11px;
+      color: var(--dim);
+      background: #131416;
+    }
+
+    #motionview .mvl i {
+      display: inline-block;
+      width: 12px;
+      height: 0;
+      border-top: 2px solid;
+      vertical-align: middle;
+      margin-right: 4px;
+    }
+
+    #motionview .mvl i.bx {
+      height: 8px;
+      border: 2px solid;
+    }
+
+    #motionview .mvl i.ds {
+      border-top-style: dashed;
+    }
+
+    #motionview .mvseg {
+      display: inline-flex;
+    }
+
+    #motionview .mvseg button {
+      border-radius: 0;
+      margin-left: -1px;
+      padding: 2px 9px;
+    }
+
+    #motionview .mvseg button:first-child {
+      border-radius: 3px 0 0 3px;
+      margin-left: 0;
+    }
+
+    #motionview .mvseg button:last-child {
+      border-radius: 0 3px 3px 0;
+    }
+
+    #motionview .mvseg button.on {
+      background: var(--accent, #2f5d9e);
+      color: #fff;
+    }
+
+    #motionview .mvseg button:disabled {
+      opacity: .38;
+      cursor: not-allowed;
+      text-decoration: line-through;
+    }
+
+    #motionview .mvx {
+      margin-left: auto;
+    }
+
+    #mvbody {
+      overflow: auto;
+      padding: 10px 12px 40px;
+      min-height: 0;
+    }
+
+    #mvbody .mvmsg {
+      color: var(--dim);
+      padding: 30px 10px;
+      text-align: center;
+    }
+
+    #mvbody .mvmsg.bad {
+      color: #e5534b;
+    }
+
+    #mvbody .mvrow {
+      display: grid;
+      grid-template-columns: repeat(var(--mvn, 2), minmax(0, 1fr));
+      gap: 8px;
+      margin: 0 auto 14px;
+    }
+
+    #mvbody .mvrow.one {
+      max-width: 1100px;
+    }
+
+    #mvbody .mvrt {
+      grid-column: 1 / -1;
+      color: var(--dim);
+      font-size: 11px;
+    }
+
+    #mvbody .mvrt b {
+      color: var(--text);
+    }
+
+    #mvbody .mvt {
+      min-width: 0;
+      background: #000;
+      border: 1px solid var(--edge);
+      border-radius: 3px;
+      cursor: pointer;
+    }
+
+    #mvbody .mvt:hover {
+      border-color: #9cc3ff;
+    }
+
+    #mvbody .mvt canvas {
+      display: block;
+      width: 100%;
+      aspect-ratio: 3 / 2;
+    }
+
+    #mvbody .mvcap {
+      padding: 4px 8px 5px;
+      font-size: 11px;
+      line-height: 1.45;
+      color: var(--text);
+      border-top: 1px solid var(--edge);
+      background: #131416;
+    }
+
+    #mvbody .mvcap .d {
+      color: var(--dim);
+    }
+
+    #mvbody .mvcap .bad {
+      color: #e5534b;
+    }
+
     /* library view: what the C++ sharpness library analysed in the AF box and which pixels decide its score */
     #libview {
       position: absolute;
@@ -3060,6 +3223,8 @@
         title="Track (T): select a subject and follow it through the burst. Shift+T clears the selection.">Track</button>
       <button id="t-lv" class="vonly"
         title="Library view (V): what the C++ sharpness library analysed in the AF box">Library</button>
+      <button id="t-mv"
+        title="Motion view (N): the motion between the frames of the burst, DIS and MH side by side">Motion</button>
       <button id="t-bs" title="Blur scale (R): the blur-scale panel of the frame">Blur scale</button>
       <button id="t-exif" title="EXIF readout (E): cycle the settings shown on the image">EXIF</button>
       <span id="sep-view" class="sep vonly"></span>
@@ -3198,6 +3363,7 @@
   <div id="fpanel"></div>
   <div id="tmore"></div>
   <div id="tip" role="tooltip"></div>
+  <div id="motionview" role="dialog" aria-label="Motion view"></div>
   <div id="settings">
     <div>
       <div class="shead">
@@ -3249,6 +3415,10 @@
             <tr>
               <td>g</td>
               <td>focus map (see the Viewer table)</td>
+            </tr>
+            <tr>
+              <td>n</td>
+              <td>motion view: how the camera and the subject moved between neighbouring frames (DIS and MH)</td>
             </tr>
             <tr>
               <td>Filter button</td>
@@ -7951,6 +8121,7 @@
       const fe = fr ? ftEff(fr) : null, ftb = document.getElementById('lt-ft');
       if (ftb && fe) { on('lt-ft', fe.t !== 'af'); ftb.dataset.tipt = 'Follow target: ' + FT_NAME[fe.t]; }
       for (const b of document.querySelectorAll('#ltools button[aria-pressed]')) b.setAttribute('aria-pressed', b.classList.contains('on'));
+      on('t-mv', MV.on); mvSync();
       on('t-lv', LV.on); on('t-bs', BS.on); on('t-exif', EX.level > 0); on('t-fmap', FM.on);
       on('t-info', isNarrow() ? INFO.ov : store.get('info', true));
       on('t-strip', store.get('strip', true)); on('t-fd', FS.fd);
@@ -7976,6 +8147,223 @@
       infoApply(); relayoutViewer(); setRender();
     }
     function toggleStrip() { const on = !store.get('strip', true); store.set('strip', on); $('#viewer').classList.toggle('nostrip', !on); relayoutViewer(); setRender(); }
+
+    // ---------- Motion view (key N) ----------
+    // Pan Vectors (field/motion.py, GET /api/motion): the motion between each pair of consecutive frames of the burst on
+    // screen, split into the background (the pan) and the clusters that move against it. One tile per pair and method:
+    // the first frame dimmed, a quiver (background blue, clusters in their own colours), the cluster boxes, the AF box
+    // and the tracked box. View only: it changes no band and no rating. The pairs are requested when their row
+    // scrolls near the screen, three at a time, and the results are kept while the folder stays open.
+    const MV = { on: false, key: '', info: null, res: new Map(), tiles: [], q: [], run: 0, job: { active: 0 }, done: 0, total: 0, imgs: new Map(), obs: null, dir: '' };
+    const MV_COLS = ['#ffa31a', '#ffe14d', '#c77dff', '#2ee6a6', '#ff5d5d', '#4dd2ff', '#e8e8e8', '#9be564'];
+    const MV_BG = '#5b8cff';
+    const MV_NAME = { dis: 'DIS', mh: 'MH' };
+    const MV_LONG = { dis: 'Flow Vectors (DIS)', mh: 'Block Vectors (MH)' };
+    const mvWant = () => { const m = store.get('mvm', 'both'); return m === 'dis' || m === 'mh' ? m : 'both'; };
+    const mvWhy = m => MV.info?.methods?.[m] && !MV.info.methods[m].ok ? MV.info.methods[m].why || 'not available' : '';
+    function mvMethods() {
+      const w = mvWant(), ms = w === 'both' ? ['dis', 'mh'] : [w];
+      return MV.info?.methods ? ms.filter(m => MV.info.methods[m]?.ok) : ms;
+    }
+    // the segmented control (header and settings): a method that cannot run is greyed out and its title says why
+    function mvSeg(attr) {
+      const w = mvWant();
+      return ['dis', 'mh', 'both'].map(m => {
+        const why = m === 'both' ? '' : mvWhy(m);
+        const tip = why ? `${MV_NAME[m]} is not available: ${why}` : m === 'both' ? 'Both methods side by side' : MV_LONG[m] + ' only';
+        return `<button ${attr}="${m}" class="${w === m ? 'on' : ''}"${why ? ' disabled' : ''} title="${esc(tip)}">${m === 'both' ? 'Both' : MV_NAME[m]}</button>`;
+      }).join('');
+    }
+    function mvSet(m) {
+      store.set('mvm', m);
+      if (MV.on) mvBuild();
+      setRender();
+    }
+    async function mvInfoLoad() {
+      if (MV.info) return;
+      try { MV.info = await getJSON('/api/motion?info=1'); } catch (e) { MV.info = null; }
+    }
+    function mvToggle(open) {
+      const on = open ?? !MV.on;
+      if (on === MV.on) return;
+      if (on && S.sel < 0) { if (!S.view.length) return toast('No frame to show: open a folder first', true); select(0, true); }
+      MV.on = on;
+      $('#motionview').classList.toggle('on', on);
+      if (!on) { MV.run++; MV.q = []; act.clear('motion'); MV.key = ''; mvTilesDrop(); return; }
+      MV.key = '';
+      if (MV.info) return mvBuild();
+      act.set('motion', 'Motion view: checking the methods', null, 4);
+      mvInfoLoad().then(() => { act.clear('motion'); if (MV.on) { MV.key = ''; mvBuild(); } setRender(); });
+    }
+    function mvTilesDrop() { MV.obs?.disconnect(); MV.obs = null; MV.tiles = []; $('#motionview').innerHTML = ''; }
+    // called after every key and click (tbSync): follow the selection to another burst
+    function mvSync() {
+      if (!MV.on) return;
+      const fr = curFrame(), k = fr ? S.dir + '|' + fr.burst : '';
+      if (k !== MV.key) mvBuild();
+    }
+    function mvImg(fr) {
+      const k = S.dir + '/' + fr.file;
+      if (!MV.imgs.has(k)) {
+        MV.imgs.set(k, new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = url('prvw', fr.file); }));
+        if (MV.imgs.size > 120) MV.imgs.delete(MV.imgs.keys().next().value);
+      }
+      return MV.imgs.get(k);
+    }
+    function mvBuild() {
+      const root = $('#motionview'), cur = curFrame();
+      MV.run++; MV.q = []; MV.job = { active: 0 }; MV.done = 0; MV.total = 0; act.clear('motion');
+      MV.obs?.disconnect(); MV.obs = null; MV.tiles = [];
+      if (MV.dir !== S.dir) { MV.dir = S.dir; MV.res.clear(); MV.imgs.clear(); }
+      MV.key = cur ? S.dir + '|' + cur.burst : '';
+      const frames = cur ? [...S.frames.values()].filter(f => f.burst === cur.burst).sort((a, b) => a.file < b.file ? -1 : 1) : [];
+      const ms = mvMethods(), want = mvWant();
+      const lg = (cls, col, t) => `<span><i class="${cls}" style="border-color:${col}"></i>${t}</span>`;
+      root.innerHTML = `<div class="mvh"><b>Motion view</b><span class="mvseg" role="group" aria-label="Method">${mvSeg('data-mvm')}</span>` +
+        `<span class="d" style="color:var(--dim)">${cur ? `burst ${esc(cur.burst)} · ${frames.length} frames · ${Math.max(0, frames.length - 1)} pairs` : ''}</span>` +
+        `<button class="mvx" data-mvclose="1" title="Close the Motion view (N or Esc)">Close</button></div>` +
+        `<div class="mvl"><span>Each tile: frame A of the pair, dimmed, and where its content went in frame B</span>` +
+        lg('', MV_BG, 'background arrows (the pan)') + lg('', MV_COLS[0], 'moving against it: arrows and box, one colour per cluster') +
+        lg('bx', '#fff', 'AF box of frame A' + (S.showScores ? ' (band colour)' : '')) + lg('bx ds', TK_COL, 'tracked box') +
+        `<span>arrow length is scaled (the gain is in each caption); numbers are real pixels of the full image</span></div><div id="mvbody"></div>`;
+      const body = $('#mvbody');
+      if (!cur) { body.innerHTML = '<div class="mvmsg">No frame selected.</div>'; return; }
+      if (frames.length < 2) { body.innerHTML = '<div class="mvmsg">This burst has one frame: there is no pair to compare.</div>'; return; }
+      if (!ms.length) { body.innerHTML = `<div class="mvmsg bad">${esc(MV_NAME[want] || 'The motion methods')} ${want === 'both' ? 'are' : 'is'} not available: ${esc(mvWhy(want === 'both' ? 'dis' : want) || mvWhy('mh') || 'loading…')}</div>`; return; }
+      const sk = want === 'both' && ms.length === 1 ? `<div class="mvmsg bad" style="padding:6px">${esc(MV_NAME[ms[0] === 'mh' ? 'dis' : 'mh'])} is not available: ${esc(mvWhy(ms[0] === 'mh' ? 'dis' : 'mh'))}</div>` : '';
+      let h = sk;
+      for (let i = 0; i + 1 < frames.length; i++) {
+        h += `<div class="mvrow${ms.length === 1 ? ' one' : ''}" style="--mvn:${ms.length}" data-i="${i}"><div class="mvrt"><b>${esc(frames[i].file)}</b> → ${esc(frames[i + 1].file)}</div>` +
+          ms.map(m => `<div class="mvt" data-m="${m}" data-i="${i}" title="Open ${esc(frames[i].file)} in the viewer"><canvas></canvas><div class="mvcap"><span class="d">${MV_NAME[m]}: waiting…</span></div></div>`).join('') + '</div>';
+      }
+      body.innerHTML = h;
+      const run = MV.run;
+      MV.obs = new IntersectionObserver(es => {
+        for (const e of es) {
+          if (!e.isIntersecting) continue;
+          MV.obs?.unobserve(e.target);
+          for (const el of e.target.querySelectorAll('.mvt')) mvQueue(run, frames, +el.dataset.i, el);
+        }
+        mvPump(run);
+      }, { root: body, rootMargin: '700px 0px' });
+      for (const row of body.querySelectorAll('.mvrow')) MV.obs.observe(row);
+    }
+    function mvQueue(run, frames, i, el) {
+      const m = el.dataset.m, a = frames[i], b = frames[i + 1];
+      const t = { el, cv: el.querySelector('canvas'), cap: el.querySelector('.mvcap'), fa: a, fb: b, m, key: `${m}|${S.dir}/${a.file}|${b.file}`, img: null, err: '' };
+      MV.tiles.push(t);
+      el.onclick = () => mvOpenFrame(a);
+      mvImg(a).then(im => { t.img = im; if (run === MV.run) mvDraw(t); });
+      if (MV.res.has(t.key)) { mvDraw(t); return; }
+      MV.q.push(t);
+      MV.total++;
+      mvProgress();
+    }
+    function mvProgress() {
+      if (MV.done >= MV.total) act.clear('motion');
+      else act.set('motion', `Motion view: ${MV.done} of ${MV.total} pairs`, MV.done / MV.total, 4);
+    }
+    function mvPump(run) {
+      const J = MV.job;
+      while (run === MV.run && J.active < 3 && MV.q.length) {
+        const t = MV.q.shift();
+        J.active++;
+        const u = `/api/motion?p=${encodeURIComponent(S.dir + '/' + t.fa.file)}&to=${encodeURIComponent(S.dir + '/' + t.fb.file)}&method=${t.m}`;
+        fetch(u).then(async r => { const j = await r.json().catch(() => ({ error: 'bad answer' })); return r.ok ? j : { error: j.error || r.statusText }; })
+          .catch(e => ({ error: String(e.message || e) }))
+          .then(j => {
+            J.active--;
+            if (run !== MV.run) return;
+            if (j.error) t.err = j.error; else MV.res.set(t.key, j);
+            MV.done++;
+            mvProgress();
+            mvDraw(t);
+            mvPump(run);
+          });
+      }
+    }
+    function mvOpenFrame(fr) {
+      const k = S.view.findIndex(f => f.file === fr.file);
+      if (k < 0) return toast(`${fr.file} is hidden by the filter`, true);
+      mvToggle(false);
+      select(k, true);
+      if (S.mode !== 'view') openViewer();
+    }
+    function mvDraw(t) {
+      const cv = t.cv, fr = t.fa, r = MV.res.get(t.key), dpr = window.devicePixelRatio || 1, cssW = cv.clientWidth;
+      if (!cssW) return;
+      const im = t.img, rr = rot(fr);
+      const W = r?.w || fr.img_w || im?.naturalWidth || 3, H = r?.h || fr.img_h || im?.naturalHeight || 2;
+      const Dw = rr % 180 ? H : W, Dh = rr % 180 ? W : H;
+      cv.style.aspectRatio = `${Dw} / ${Dh}`;
+      cv.width = Math.round(cssW * dpr); cv.height = Math.round(cv.width * Dh / Dw);
+      const ctx = cv.getContext('2d'), s = cv.width / Dw;
+      ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);
+      if (im) {
+        const iw = im.naturalWidth, ih = im.naturalHeight, k = cv.width / (rr % 180 ? ih : iw);
+        ctx.save();
+        ctx.globalAlpha = .5;
+        ctx.setTransform(...(rr === 90 ? [0, k, -k, 0, ih * k, 0] : rr === 180 ? [-k, 0, 0, -k, iw * k, ih * k] : rr === 270 ? [0, -k, k, 0, 0, iw * k] : [k, 0, 0, k, 0, 0]));
+        ctx.drawImage(im, 0, 0);
+        ctx.restore();
+      }
+      const P = (x, y) => { const q = rotPt(x, y, W, H, rr); return [q[0] * s, q[1] * s]; };
+      const box = (b, col, w, dash) => {
+        const q = rotBox(b, W, H, rr);
+        ctx.setLineDash(dash ? [7 * dpr, 4 * dpr] : []);
+        ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.lineWidth = (w + 2) * dpr; ctx.strokeRect(q[0] * s, q[1] * s, (q[2] - q[0]) * s, (q[3] - q[1]) * s);
+        ctx.strokeStyle = col; ctx.lineWidth = w * dpr; ctx.strokeRect(q[0] * s, q[1] * s, (q[2] - q[0]) * s, (q[3] - q[1]) * s);
+        ctx.setLineDash([]);
+      };
+      let cap = '';
+      if (r) {
+        const bgL = Math.hypot(r.bg[0], r.bg[1]), g = 0.9 * r.step / Math.max(bgL, 0.25 * r.step);   // arrows: the background vector is about one grid pitch long
+        const thin = Math.max(1, Math.ceil(14 * dpr / (r.step * s)));
+        const at = (ix, iy) => { const k = iy * r.nx + ix, x = r.x0 + ix * r.step, y = r.y0 + iy * r.step, p = P(x, y), q = P(x + r.vx[k] * g, y + r.vy[k] * g); return [p[0], p[1], q[0] - p[0], q[1] - p[1], r.cls[k]]; };
+        const paths = new Map();
+        for (let iy = 0; iy < r.ny; iy++) for (let ix = 0; ix < r.nx; ix++) {
+          const c = r.cls[iy * r.nx + ix];
+          if (c < 0 || (c === 0 && (ix % thin || iy % thin))) continue;
+          const [x, y, ux, uy] = at(ix, iy);
+          if (!paths.has(c)) paths.set(c, new Path2D());
+          const pa = paths.get(c);
+          if (c > 0) { pa.moveTo(x + 2 * dpr, y); pa.arc(x, y, 2 * dpr, 0, 6.3); }
+          pa.moveTo(x, y); pa.lineTo(x + ux, y + uy);
+          const L = Math.hypot(ux, uy);
+          if (L > 4 * dpr) { const a = Math.atan2(uy, ux), cc = Math.min(5 * dpr, L * .4); pa.moveTo(x + ux, y + uy); pa.lineTo(x + ux - cc * Math.cos(a - .45), y + uy - cc * Math.sin(a - .45)); pa.moveTo(x + ux, y + uy); pa.lineTo(x + ux - cc * Math.cos(a + .45), y + uy - cc * Math.sin(a + .45)); }
+        }
+        ctx.lineCap = 'round';
+        for (const [c, pa] of paths) {
+          ctx.strokeStyle = c === 0 ? MV_BG : MV_COLS[(c - 1) % MV_COLS.length];
+          ctx.globalAlpha = c === 0 ? .8 : 1; ctx.lineWidth = (c === 0 ? 1.2 : 1.8) * dpr;
+          ctx.stroke(pa);
+        }
+        ctx.globalAlpha = 1;
+        r.clusters.forEach((c, i) => {
+          const col = MV_COLS[i % MV_COLS.length];
+          box(c.box, col, 2);
+          const q = rotBox(c.box, W, H, rr);
+          ctx.font = `600 ${11 * dpr}px Segoe UI, Tahoma, sans-serif`; ctx.fillStyle = col; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.lineWidth = 3 * dpr;
+          ctx.strokeText(String(i + 1), q[0] * s + 3 * dpr, q[1] * s + 12 * dpr); ctx.fillText(String(i + 1), q[0] * s + 3 * dpr, q[1] * s + 12 * dpr);
+        });
+        const sg = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1);
+        cap = `<b>${MV_NAME[t.m]}</b> background ${sg(r.bg[0])}, ${sg(r.bg[1])} px · ${Math.round(100 * r.share)} % inliers · ${r.clusters.length} cluster${r.clusters.length === 1 ? '' : 's'} · ${r.ms.toFixed(0)} ms · arrows ×${g.toFixed(g < 1 ? 2 : 1)}`;
+        if (r.clusters.length) cap += '<br>' + r.clusters.map((c, i) => `<span style="color:${MV_COLS[i % MV_COLS.length]}">■ ${i + 1}</span> <span class="d">${c.cells} cells, ${c.res.toFixed(0)} px off the pan</span>`).join(' · ');
+      } else if (t.err) cap = `<span class="bad">${MV_NAME[t.m]}: ${esc(t.err)}</span>`;
+      else cap = `<span class="d">${MV_NAME[t.m]}: computing…</span>`;
+      const ab = boxesOf(fr).box;
+      if (ab) box(ab, scoresOn() && fr.band ? VCOL[fr.band] : '#fff', 2);
+      const tk = tkShown(fr);
+      if (tk?.box) box(tk.box, TK_COL, 2, true);
+      t.cap.innerHTML = cap;
+    }
+    window.addEventListener('resize', () => { if (!MV.on) return; clearTimeout(MV.rs); MV.rs = setTimeout(() => { for (const t of MV.tiles) mvDraw(t); }, 120); });
+    $('#motionview').addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.mvclose) return mvToggle(false);
+      if (b.dataset.mvm && !b.disabled) { b.blur(); mvSet(b.dataset.mvm); }
+    });
 
     // ---------- settings (key O) ----------
     // every display option in one place; each control applies at once and is kept in localStorage. The rows are rebuilt
@@ -8014,6 +8402,7 @@
       b += row('AF panel', 'I', sw('data-lay="info"', isNarrow() ? INFO.ov : store.get('info', true), 'The panel on the right with the scores and the rating buttons'), '');
       b += row('Filmstrip', '', sw('data-lay="strip"', store.get('strip', true), 'The thumbnail strip under the image'), '');
       b += row('Follow target when zoomed', 'L', `<span class="seg">${['af', 'subj', 'trk'].map(t => `<button data-ft="${t}" class="${ftEff(curFrame()).t === t ? 'on' : ''}${ftWant() === t && ftEff(curFrame()).t !== t ? ' want' : ''}"${ftWant() === t && ftEff(curFrame()).t !== t ? ' title="Wanted target: not available on this frame, so the view follows the highlighted one"' : ''}${t === 'af' && !S.ov.box && hasSubj(curFrame()) ? ' disabled title="Off while the AF box switch (A) is off and a subject is found or selected"' : ''}>${{ af: 'AF box', subj: 'Subject', trk: U('Track', 'Tracked') }[t]}</button>`).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame: the AF box, the subject of the source in use, or the box of the burst tracker (T). L cycles and re-zooms onto the next one. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until F, Z, fit or a zoom back onto the box. While the subject or track loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box). With the AF box switch (A) off and a subject found or selected, the AF box is not followed (its button is disabled): F, L and follow go to the subject, and this also turns off the zoom onto the AF box')
+      b += row('Motion view', 'N', `<span class="seg">${mvSeg('data-mvs')}</span>`, 'The Motion view shows the motion between the frames of the burst: DIS (OpenCV optical flow), MH (block matching in sharplib) or both side by side. A greyed-out method cannot run here; its tip says why');
       b += `<h4>${U('Focus bands', 'Scores')}</h4>`;
       b += row(U('Show bands', 'Focus bands'), 'H', sw('data-set="scores"', S.showScores, 'Show the focus bands and P(sharp); hide them to rate blind'), '');
       b += row(U('Rating', 'Rating mode'), 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, 'Which measurement sets the band: the AF box or the subject');
@@ -8201,6 +8590,7 @@
         if (d.afdash) { S.afs.dash = d.afdash === '1'; store.set('afs', S.afs); afsApply(); refresh(); return setRender(); }
         if (d.exif) { EX.level = +d.exif; store.set('exif', EX.level); exifUpdate(); return setRender(); }
         if (d.ft) { ftSet(d.ft); return setRender(); }
+        if (d.mvs) return mvSet(d.mvs);
         if (d.lay) return { info: toggleInfo, strip: toggleStrip }[d.lay]();
         if (d.set === 'scores') { toggleScores(); return setRender(); }
         if (d.rmode) { if (d.rmode !== S.rmode) setRating(d.rmode); return setRender(); }
@@ -8314,6 +8704,7 @@
       $('#t-fmap').onclick = e => { e.currentTarget.blur(); fmToggle(); };
       $('#t-trk').onclick = e => { e.currentTarget.blur(); if (TK.sel) tkCancel(); else tkStart(); };
       $('#t-lv').onclick = e => { e.currentTarget.blur(); lvToggle(); tbSync(); };
+      $('#t-mv').onclick = e => { e.currentTarget.blur(); mvToggle(); tbSync(); };
       $('#t-bs').onclick = e => { e.currentTarget.blur(); bsToggle(); tbSync(); };
       $('#t-exif').onclick = e => { e.currentTarget.blur(); exifCycle(); tbSync(); };
       $('#t-info').onclick = e => { e.currentTarget.blur(); toggleInfo(); tbSync(); };
@@ -8392,6 +8783,7 @@
       if ($('#help').classList.contains('open') && k === 'Escape') { $('#help').classList.remove('open'); return; }
       if ($('#settings').classList.contains('open') && k === 'Escape') { setOpen(false); return; }
       if (RX.edit && k === 'Escape') { rxOpen(false); return e.preventDefault(); }
+      if (MV.on && k === 'Escape' && !$('#settings').classList.contains('open')) { mvToggle(false); return e.preventDefault(); }
       if (k === 'o') { setOpen(); return e.preventDefault(); }
       if (!RT.on && /^([1-7]|Delete)$/.test(k)) return e.preventDefault();   // Rating tools off: the rating keys do nothing
       const common = {
@@ -8400,7 +8792,7 @@
         a: () => toggleOv('box'), h: toggleScores,
         '1': () => rateGrade('sharp'), '2': () => rateGrade('slight'), '3': () => rateGrade('soft'), '4': () => rateGrade('verysoft'),
         '5': () => rateTag('motion'), '6': () => rateTag('wrongpart'), '7': () => rateTag('nosubject'),
-        r: bsToggle, R: bsUseThis, v: lvToggle, V: lvMatch, e: exifCycle, E: () => rxOpen(!RX.edit), g: fmToggle, t: tkStart, T: tkClear,
+        n: () => mvToggle(), r: bsToggle, R: bsUseThis, v: lvToggle, V: lvMatch, e: exifCycle, E: () => rxOpen(!RX.edit), g: fmToggle, t: tkStart, T: tkClear,
         k: tkKind,
         m: () => setRating(S.rmode === 'sub' ? 'box' : 'sub'),
         Delete: rateClear,

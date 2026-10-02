@@ -30,6 +30,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | `Shift+E` | Edit the EXIF readout: reorder, hide, set levels, add line breaks (needs *Reorder shooting info*). Done or Esc closes it. See [USER-GUIDE.md](USER-GUIDE.md#edit-the-readout). |
 | `h` | Show or hide the focus scores (blind rating). |
 | `m` | Rating mode: switch between *AF box* and *Subject* (remembered; zoom and follow go to the AF box or the selected subject with it; switching to the Subject mode selects a subject in every burst by itself (*Auto Seed*); see [USER-GUIDE.md](USER-GUIDE.md#rating-mode-and-subject-source)). |
+| `n` | Motion view: the motion between neighbouring frames of the burst, by two methods (DIS and MH). View only. Same as the *Motion* button. See [USER-GUIDE.md](USER-GUIDE.md#the-motion-view). Escape closes it. |
 | `1` | Grade *Sharp*: blur at most 1.5 px at 100 % (scale v2; see [USER-GUIDE.md](USER-GUIDE.md#rating-frames)). |
 | `2` | Grade *Slight*: blur 1.5–3 px. |
 | `3` | Grade *Soft*: blur 3–6 px. |
@@ -125,6 +126,7 @@ In the viewer, a vertical bar at the left edge of the image area holds these con
 | *Labels*, *Subject outline* | No key; same switches as in Settings. |
 | *Fit* | Same as `0`. |
 | *Focus map* | Same as `g`. |
+| *Motion* | Same as `n`. |
 | *Bands* | Same as `h`. |
 
 ## Toolbar

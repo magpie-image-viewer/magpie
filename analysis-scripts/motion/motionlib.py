@@ -305,7 +305,7 @@ def iou(a, b):
     return ix / u if u > 0 else 0.0
 
 
-# ---- multi-hypothesis block matching ('mh') ------------------------------------------------------------
+# ---- global phase-correlation peaks ---------------------------------------------------------------------
 
 
 def pc_peaks(a, b, k=4, sep=6):
@@ -332,94 +332,3 @@ def pc_peaks(a, b, k=4, sep=6):
             for dx in range(-sep, sep + 1):
                 c[(y + dy) % h, (x + dx) % w] = -1
     return out
-
-
-def _box(cs, y0, x0, bs):
-    """block sums from the zero-padded cumulative sum cs, blocks of bs x bs at (y0, x0) arrays"""
-    return cs[y0 + bs, x0 + bs] - cs[y0, x0 + bs] - cs[y0 + bs, x0] + cs[y0, x0]
-
-
-def mh_field(a, b, bs=24, step=12, k=3, jit=1, ncc_min=0.5, margin=0.15):
-    """multi-hypothesis block matching on the 1/(2 QS) frames (a, b are 1/QS; reduced 2x here). Hypotheses: the top k
-    global phase correlation peaks and the zero shift (the subject held still by the pan). Per block of bs px at stride
-    step: the best normalised cross-correlation over each hypothesis +- jit px (a cross of offsets). The dominant
-    hypothesis is the one that wins most blocks (the background); a block is foreground when another hypothesis beats
-    it by margin with ncc >= ncc_min. -> (X, Y, vx, vy, fg bool, ok bool) on the block lattice (px at 1/QS), ms"""
-    t = time.perf_counter()
-    A = a[: a.shape[0] // 2 * 2, : a.shape[1] // 2 * 2].astype(np.float32)
-    A = 0.25 * (A[0::2, 0::2] + A[1::2, 0::2] + A[0::2, 1::2] + A[1::2, 1::2])
-    Bm = b[: b.shape[0] // 2 * 2, : b.shape[1] // 2 * 2].astype(np.float32)
-    Bm = 0.25 * (Bm[0::2, 0::2] + Bm[1::2, 0::2] + Bm[0::2, 1::2] + Bm[1::2, 1::2])
-    h, w = A.shape
-    hyps = [(int(round(dx)), int(round(dy))) for dx, dy, _ in pc_peaks(a, b, k)]
-    if (0, 0) not in hyps:
-        hyps.append((0, 0))
-    ny, nx = (h - bs) // step + 1, (w - bs) // step + 1
-    y0 = (np.arange(ny) * step)[:, None] * np.ones((1, nx), int)
-    x0 = (np.arange(nx) * step)[None, :] * np.ones((ny, 1), int)
-    cz = lambda m: np.pad(m.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
-    n = bs * bs
-    sa, saa = _box(cz(A), y0, x0, bs), _box(cz(A * A), y0, x0, bs)
-    va = saa - sa * sa / n
-    csb, csbb = cz(Bm), cz(Bm * Bm)
-    best = []  # per hypothesis: (ncc, sx, sy) arrays
-    for hx, hy in hyps:
-        bn = np.full((ny, nx), -1.0, np.float32)
-        bsx, bsy = np.zeros((ny, nx), np.float32), np.zeros((ny, nx), np.float32)
-        for ox, oy in ((0, 0), (jit, 0), (-jit, 0), (0, jit), (0, -jit)):
-            sx, sy = hx + ox, hy + oy
-            xs0, ys0 = x0 + sx, y0 + sy
-            ins = (xs0 >= 0) & (ys0 >= 0) & (xs0 + bs <= w) & (ys0 + bs <= h)
-            xc, yc = np.clip(xs0, 0, w - bs), np.clip(ys0, 0, h - bs)
-            sb, sbb = _box(csb, yc, xc, bs), _box(csbb, yc, xc, bs)
-            # cross term: shifted product image, cumulative sums, box sums
-            Bs = np.zeros_like(A)
-            ya0, ya1, xa0, xa1 = max(0, -sy), min(h, h - sy), max(0, -sx), min(w, w - sx)
-            Bs[ya0:ya1, xa0:xa1] = Bm[ya0 + sy : ya1 + sy, xa0 + sx : xa1 + sx]
-            sab = _box(cz(A * Bs), y0, x0, bs)
-            sb2 = _box(cz(Bs), y0, x0, bs)
-            sbb2 = _box(cz(Bs * Bs), y0, x0, bs)
-            vb = sbb2 - sb2 * sb2 / n
-            cov = sab - sa * sb2 / n
-            ncc = cov / np.sqrt(np.maximum(va * vb, 1e-3))
-            ncc = np.where(ins & (va > 4 * n) & (vb > 4 * n), ncc, -1.0)
-            up = ncc > bn
-            bn, bsx, bsy = np.where(up, ncc, bn), np.where(up, sx, bsx), np.where(up, sy, bsy)
-        best.append((bn, bsx, bsy))
-    N = np.stack([b_[0] for b_ in best])  # nh, ny, nx
-    win = N.argmax(0)
-    good = N.max(0) >= ncc_min
-    votes = [int(((win == i) & good).sum()) for i in range(len(hyps))]
-    dom = int(np.argmax(votes))
-    ok = N.max(0) > 0
-    fg = (
-        (win != dom) & good & (N[dom] > -0.99) & ((N.max(0) - N[dom]) >= margin)
-    )  # the background hypothesis must be testable
-    vx = np.where(fg, np.take_along_axis(np.stack([b_[1] for b_ in best]), win[None], 0)[0], best[dom][1]) * 2.0
-    vy = np.where(fg, np.take_along_axis(np.stack([b_[2] for b_ in best]), win[None], 0)[0], best[dom][2]) * 2.0
-    ok &= (N[dom] > 0) | fg
-    xs = (np.arange(nx) * step + bs / 2) * 2.0
-    ys = (np.arange(ny) * step + bs / 2) * 2.0
-    X, Y = np.meshgrid(xs, ys)
-    return (
-        X.astype(np.float32),
-        Y.astype(np.float32),
-        vx.astype(np.float32),
-        vy.astype(np.float32),
-        fg,
-        ok,
-        1e3 * (time.perf_counter() - t),
-        hyps,
-        dom,
-    )
-
-
-def mh_split(a, b, min_cells=6, **kw):
-    """mh_field -> the same dict as split() (bg, inl, ok, rx, ry, share) so clusters() applies; the grid step is 2 x step px.
-    -> (sp, X, Y, vx, vy, ms)"""
-    X, Y, vx, vy, fg, ok, ms, hyps, dom = mh_field(a, b, **kw)
-    bx, by = hyps[dom][0] * 2.0, hyps[dom][1] * 2.0
-    sp = dict(
-        bg=(bx, by), inl=ok & ~fg, ok=ok, rx=vx - bx, ry=vy - by, share=float((ok & ~fg).sum() / max(1, ok.sum()))
-    )
-    return sp, X, Y, vx, vy, ms

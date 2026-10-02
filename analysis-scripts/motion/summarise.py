@@ -14,7 +14,7 @@ S = sys.argv[1]
 res = pickle.load(open(os.path.join(S, 'results.pkl'), 'rb'))
 META = json.load(open(os.path.join(S, 'burst_meta.json')))
 Q = M.QS
-METH = ['bpc', 'dis4', 'dis8', 'dis16', 'disf8', 'fb8', 'mh']
+METH = ['bpc', 'dis4', 'dis8', 'dis16', 'disf8', 'fb8']
 INFL = 16  # px at 1/4: half a grid cell, the cluster box inflation for the hold test
 
 
