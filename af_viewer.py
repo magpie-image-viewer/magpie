@@ -1553,6 +1553,44 @@ class LRU:
             self.d.clear()
 
 
+class LRUOnce(LRU):
+    """an LRU whose get computes a missing key once: a second request for a key that is being computed waits for the
+    first one and takes its result (a failed computation is retried by the waiter). hits and misses count the gets
+    that found the value (or waited for it) and those that ran make()"""
+
+    def __init__(self, n):
+        super().__init__(n)
+        self.busy, self.hits, self.misses = {}, 0, 0
+
+    def get(self, k, make):
+        while True:
+            with self.lock:
+                if k in self.d:
+                    self.d.move_to_end(k)
+                    self.hits += 1
+                    return self.d[k]
+                ev = self.busy.get(k)
+                if ev is None:
+                    ev = self.busy[k] = threading.Event()
+                    self.misses += 1
+                    break
+            ev.wait()
+        try:
+            v = make()
+        except BaseException:
+            with self.lock:
+                self.busy.pop(k, None)
+            ev.set()
+            raise
+        with self.lock:
+            self.d[k] = v
+            while len(self.d) > self.n:
+                self.d.popitem(last=False)
+            self.busy.pop(k, None)
+        ev.set()
+        return v
+
+
 class Store:
     """cache of frame.analyse rows + per-folder burst analysis.
 
@@ -2346,6 +2384,9 @@ TREE_SECONDS = 0.8  # time spent scanning per request,
 TREE_ROWS = 20000  # rows listed per request; the rest loads when a folder is expanded
 THUMBS = LRU(6000)
 PRVWS = LRU(300)
+FULLS = LRUOnce(
+    6
+)  # the full-size JPEGs sent by GET /api/full (about 10 MB each): a zoom-in, a prefetch and a repeat reuse one read_cr3
 EXIFS = LRU(2000)  # EXIF readout fields of frames whose cache rows predate them (GET /api/exif)
 LIBVIEW = libview.Cache()  # library-view results of the last few frames (GET /api/libview)
 FOCUSMAPS = LRU(16)  # whole-frame focus maps of the last frames (GET /api/focusmap; display only)
@@ -2673,7 +2714,7 @@ def caches_info():
             name='Previews',
             what='Thumbnails, preview images and EXIF readouts of the frames shown; rebuilt when a frame is shown again',
             where='memory',
-            entries=f'{len(THUMBS.d)} thumbnails, {len(PRVWS.d)} previews, {len(EXIFS.d)} EXIF',
+            entries=f'{len(THUMBS.d)} thumbnails, {len(PRVWS.d)} previews, {len(FULLS.d)} full images ({FULLS.hits} reused), {len(EXIFS.d)} EXIF',
             bytes=None,
             buttons=[
                 dict(id='previews', label='Reset', tip='Drop the thumbnails, previews and EXIF readouts', confirm='')
@@ -2747,7 +2788,7 @@ def caches_reset(what, d=None):
         n = STORE.reset_focus(d)
         return f'focus results dropped, {len(n)} folder(s) analysed again' if n else 'focus results dropped'
     if what == 'previews':
-        for c in (THUMBS, PRVWS, EXIFS):
+        for c in (THUMBS, PRVWS, FULLS, EXIFS):
             _clear_lru(c)
         return 'previews dropped'
     if what == 'views':
@@ -3392,7 +3433,7 @@ class H(BaseHTTPRequestHandler):
                 elif u.path == '/api/prvw':
                     body = PRVWS.get(s, lambda: preview_bytes(p))
                 else:
-                    body = display_bytes(p)
+                    body = FULLS.get(s, lambda: display_bytes(p))
                 return self.send(200, body, 'image/jpeg', 'private, max-age=86400', etag)
             self.send(404, 'not found', 'text/plain')
         except (BrokenPipeError, ConnectionResetError):
