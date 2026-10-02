@@ -97,6 +97,7 @@ from field import lensfloor  # noqa: E402
 from field import stackmap  # noqa: E402
 from field import subject, subject_cpu  # noqa: E402
 from field import merged  # noqa: E402
+from field import paths as mounts  # noqa: E402  (camera mount check)
 
 EXT = ('.cr3', '.orf', '.jpg', '.jpeg')
 CACHE_DIR = os.path.join(HERE, 'field', '_viewer')
@@ -1234,6 +1235,8 @@ class Cull:
 
     def blocked(self, rp):
         """-> why folder rp (resolved) cannot take copies, or ''"""
+        if mounts.camera_mount(rp):
+            return 'a camera mount (PTP/MTP) cannot take copies'
         if any(inside(rp, r) for r in self.src_roots):
             return 'inside a folder the viewer browses (raws are read-only)'
         return ''
@@ -1778,6 +1781,8 @@ class Store:
         A folder inside a root is browsed already and adds nothing; roots inside the new folder are dropped
         (it covers them)."""
         ap = os.path.abspath(path)
+        if mounts.camera_mount(ap):
+            raise ValueError(mounts.CAMERA_MOUNT_MSG)
         if any(inside(ap, r) for r in self.roots):
             return ap
         with self.lock:
@@ -1815,6 +1820,8 @@ class Store:
             return None
         ap = os.path.abspath(p)
         if not any(ap == r or ap.startswith(r.rstrip(os.sep) + os.sep) for r in self.roots):
+            return None
+        if mounts.camera_mount(ap):
             return None
         if want_dir:
             return ap if os.path.isdir(ap) else None
@@ -4433,6 +4440,8 @@ class H(BaseHTTPRequestHandler):
         p = os.path.expanduser(p.strip())
         if not os.path.isabs(p):
             return self.json(dict(error='the folder must be an absolute path'), 400)
+        if mounts.camera_mount(p):
+            return self.json(dict(error=mounts.CAMERA_MOUNT_MSG), 400)
         if not os.path.isdir(p):
             return self.json(dict(error=f'not a folder: {p}'), 404)
         rp = os.path.realpath(p)
@@ -4566,6 +4575,8 @@ def main():
     )
     a = ap.parse_args()
     for r in a.roots:
+        if mounts.camera_mount(r):
+            sys.exit(f'error: {r}: {mounts.CAMERA_MOUNT_MSG}')
         if not os.path.isdir(r):
             sys.exit(f'not a folder: {r}')
     if os.path.abspath(a.state_dir) != os.path.abspath(CACHE_DIR):
@@ -4585,6 +4596,12 @@ def main():
         # the folders picked recently; one that is gone (an unmounted drive) is dropped; with none left, the
         # page asks for a folder
         rec = cfg.get('roots_recent') if isinstance(cfg.get('roots_recent'), list) else []
+        dropped = [r for r in rec if isinstance(r, str) and mounts.camera_mount(r)]
+        for r in dropped:
+            print(f'recent folder dropped, it is a camera mount (PTP/MTP): {r}', flush=True)
+        if dropped:
+            rec = [r for r in rec if r not in dropped]
+            update_config(roots_recent=rec)
         roots = [r for r in rec[:RECENT_ROOTS] if isinstance(r, str) and os.path.isabs(r) and os.path.isdir(r)]
         if a.host is None:
             a.host = '127.0.0.1'  # folders picked in the page are not served to the LAN by default

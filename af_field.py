@@ -49,6 +49,7 @@ import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from field import boxbackend, burst as B, report  # noqa: E402
+from field import paths as mounts  # noqa: E402  (camera mount check)
 
 CACHE_V = 'f18'  # f4: frame rows carry the focus_abs features (fa_*); f5: + outline blur fa_ob, fa_obn;
 # f6: + subject context (subj_box, fa_s_*, fa_z_*; NaN without the detector);
@@ -234,6 +235,9 @@ def main():
         'python (fastframe + boxkern), numpy (frame.analyse, runs everywhere); env MAGPIE_BOX_BACKEND',
     )
     a = ap.parse_args()
+    for p in a.inputs:
+        if mounts.camera_mount(p):
+            sys.exit(f'error: {p}: {mounts.CAMERA_MOUNT_MSG}')
     try:
         box = boxbackend.resolve(boxbackend.requested(a.box_backend))
     except ValueError as e:
