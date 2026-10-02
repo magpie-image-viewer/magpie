@@ -1291,8 +1291,17 @@ def _crawl_step(tr, rgb, g, W, H, ms, bg=None, dfx=None):
         tr.add_area(best['area'])
         tr.colour_update(rgb, new, best['mask'])
         tr.col = CR_COL_KEEP * tr.col + (1 - CR_COL_KEEP) * best['lab']
-    tr.box = tuple(float(v) for v in new)
-    res.update(box=tuple(int(round(v)) for v in new), how=how)
+        res['mask'] = best['mask']
+        res['crawl_box'] = tuple(int(round(v)) for v in best['box'])
+    elif new is not None:
+        res['mask'] = tr.prior
+        res['crawl_box'] = tuple(int(round(v)) for v in new)
+    else:
+        res['mask'] = tr.prior
+        res['crawl_box'] = tuple(int(round(v)) for v in _clip(pred, W, H))
+    box_target = new if new is not None else pred
+    tr.box = tuple(float(v) for v in box_target)
+    res.update(box=tuple(int(round(v)) for v in (new if new is not None else _clip(pred, W, H))), how=how)
     return res
 
 
@@ -1367,8 +1376,8 @@ def _crawl_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, seed_mask, t0, t1)
             prior = ((xx + 0.5 - CR_M / 2) / (CR_M / 2)) ** 2 + ((yy + 0.5 - CR_M / 2) / (CR_M / 2)) ** 2 <= 1
     t3 = time.perf_counter()
     out[seed_i] = dict(box=tuple(int(round(v)) for v in seed_box), how='seed', ncc=1.0, second=None, conf=None,
-                       cls=None, mask=None if c is None else c['mask'], crawl_box=None if c is None else
-                       tuple(int(round(v)) for v in c['box']),
+                       cls=None, mask=c['mask'] if c is not None else prior,
+                       crawl_box=tuple(int(round(v)) for v in c['box']) if c is not None else tuple(int(round(v)) for v in seed_box),
                        ms=dict(read=1e3 * (t1 - t0), decode=1e3 * (t2 - t1), seed=1e3 * (t3 - t2)))
     for rng in dirs:
         tr = _CTrack(g0, box, prior, col, area)
@@ -1395,7 +1404,8 @@ def _crawl_follow(ah, rng, out, tr, g0, cue=False):
             tr.colour_update(rgb, c['box'], c['mask'])
             gp = g
             out[i] = dict(box=tuple(int(round(v)) for v in c['box']), how='reacquired', ncc=round(c['ncc'], 3),
-                          second=None, conf=round(c['conf'], 3), cls=None, mask=c['mask'], ms=ms)
+                          second=None, conf=round(c['conf'], 3), cls=None, mask=c['mask'],
+                          crawl_box=tuple(int(round(v)) for v in c['box']), ms=ms)
             continue
         t0 = time.perf_counter()
         bg = bg_shift(gp, g)
