@@ -28,7 +28,6 @@ python -m pip install -r requirements-viewer.txt
 ```
 
 - `requirements-research.txt` holds the packages: numpy, Pillow, matplotlib and pandas. `requirements-viewer.txt` includes it.
-- `opencv-python-headless` is optional. It gives the Motion view its DIS method: `python -m pip install opencv-python-headless`. Without it that method is greyed out and the sharplib method still works.
 - `simplejpeg` is optional. It makes `core/af_bird.py` about 15 % faster: `python -m pip install simplejpeg`.
 - Do not install scipy or scikit-learn. The code does not use them.
 - A viewer environment with the detector is large. You can put it under `$MAGPIE_DATA` instead of `.venv`; `launch.py` (and `viewer.sh`, which runs it) looks for `$MAGPIE_DATA/_venv_gpu`, `$MAGPIE_DATA/_venv_det` and `$MAGPIE_DATA/_venv_viewer` first.

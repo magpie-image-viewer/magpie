@@ -2361,7 +2361,9 @@ FULLS = LRUOnce(
 EXIFS = LRU(2000)  # EXIF readout fields of frames whose cache rows predate them (GET /api/exif)
 LIBVIEW = libview.Cache()  # library-view results of the last few frames (GET /api/libview)
 FOCUSMAPS = LRU(16)  # whole-frame focus maps of the last frames (GET /api/focusmap; display only)
-MOTIONS = LRU(96)  # Pan Vectors of the last frame pairs (GET /api/motion; display only; also stored under motion/)
+MOTIONS = LRU(6)  # Point Trails windows of the last bursts (GET /api/motion; display only; also stored under motion/)
+MOTION_JOBS = {}  # windows being tracked: key -> {done, total, error}
+MOTION_JOBS_LOCK = threading.Lock()
 STACKS = LRU(8)  # Stack Map summaries of the last bursts (GET /api/focusmap on a no-AF frame; display only)
 STACKMAPS = LRU(128)  # the per-frame focus maps a Stack Map is made of
 DEFOCUSVIEWS = LRU(12)  # Defocus map layers of the last frames (GET /api/defocus; display only), and
@@ -3596,46 +3598,80 @@ class H(BaseHTTPRequestHandler):
         return self.json(out)
 
     def get_motion(self, q):
-        """GET /api/motion?info=1: which Pan Vectors methods can run here (field/motion.py available(): ok and why not).
-        GET /api/motion?p=FILE&to=FILE&method=dis|mh: the motion from frame p to frame to (one pair, both under a root):
-        the vector field on a grid, the background shift, the foreground clusters and the time (see motion.pair).
-        Display only: nothing feeds a focus value or the tracker. A pair is computed on the request thread (a few
-        tens of ms), kept in a small in-memory LRU and stored under motion/ in the state folder (MOTION_V in the key)"""
+        """GET /api/motion?info=1: whether the Point Trails tracker can run here (field/motion.py available(): ok and why
+        not). GET /api/motion?p=FILE: the Point Trails and Motion Blobs of the burst that holds frame FILE (under a
+        root). A burst of up to motion.WHOLE frames is tracked whole, a longer one in aligned blocks with context
+        (motion.window), so a walk through a long burst reuses the stored block. The answer is the window result of
+        motion.track (steps, blobs, tracks) plus files (the window's file names in order), start (index of its first
+        frame in the burst), core (the frames it answers for) and state 'ready'. A window that is not stored is
+        computed by a background thread and the answer is state 'run' with done / total frames until it is ready (the
+        page polls and shows the progress in the activity area); an error answers state 'error' with the text. Display
+        only: nothing feeds a focus value or the tracker. Stored under motion/ in the state folder (MOTION_V in key)"""
         try:
             from field import motion
         except Exception as e:  # a broken module must not take the viewer down
             return self.json(dict(error=f'motion unavailable ({type(e).__name__}: {e})'), 503)
         if q.get('info'):
-            return self.json(dict(methods=motion.available(), v=motion.MOTION_V))
-        pa, pb = STORE.allowed(q.get('p')), STORE.allowed(q.get('to'))
-        if not pa or not pb:
+            return self.json(dict(motion.available(), v=motion.MOTION_V))
+        p = STORE.allowed(q.get('p'))
+        if not p:
             return self.json(dict(error='not under a root'), 403)
-        method = q.get('method') or ''
-        if method not in motion.METHODS:
-            return self.json(dict(error='method must be dis or mh'), 400)
+        av = motion.available()
+        if not av['ok']:
+            return self.json(dict(state='error', error=av['why']))
+        d, name = os.path.dirname(p), os.path.basename(p)
+        fmap = STORE.loaded(d).get('fmap') or {}
+        me = fmap.get(name)
+        if not me or me.get('burst') is None:
+            return self.json(dict(state='error', error='the frame is not in a scored burst yet'))
+        rows = sorted((f for f in fmap.values() if f.get('burst') == me['burst']), key=lambda f: f.get('i') or 0)
+        files = [f['file'] for f in rows]
+        if len(files) < 2:
+            return self.json(dict(state='error', error='a burst of one frame has no motion'))
+        (s0, s1), core = motion.window(files.index(name), len(files))
+        paths = [os.path.join(d, f) for f in files[s0:s1]]
         try:
-            ka, kb = motion.file_key(pa), motion.file_key(pb)
+            keys = tuple(motion.file_key(x) for x in paths)
         except OSError as e:
-            return self.json(dict(error=f'cannot read the frames ({e})'), 404)
+            return self.json(dict(state='error', error=f'cannot read the frames ({e})'))
+        meta = dict(files=files[s0:s1], start=s0, core=list(core), burst_n=len(files))
+        r = MOTIONS.d.get(keys) or motion.stored(CACHE_DIR, list(keys))
+        if r is not None:
+            return self.json(dict(r, **meta, state='ready'))
+        with MOTION_JOBS_LOCK:
+            job = MOTION_JOBS.get(keys)
+            if job is not None and job['error'] is not None:  # a failed run is told once, then forgotten
+                del MOTION_JOBS[keys]
+                return self.json(dict(meta, state='error', error=job['error']))
+            r = MOTIONS.d.get(keys)
+            if r is not None:  # finished between the first look and the lock
+                return self.json(dict(r, **meta, state='ready'))
+            if job is None:
+                job = MOTION_JOBS[keys] = dict(done=0, total=2 * len(paths), error=None)
+                threading.Thread(
+                    target=self.motion_run, args=(motion, job, keys, paths), daemon=True, name='motion-klt'
+                ).start()
+        return self.json(dict(meta, state='run', done=job['done'], total=job['total']))
 
-        def make():
-            r = motion.stored(CACHE_DIR, method, ka, kb)
-            if r is None:
-                r = motion.pair(
-                    method,
-                    motion.grey_of(ka, lambda: full_bytes(pa)),
-                    motion.grey_of(kb, lambda: full_bytes(pb)),
-                )
-                motion.store(CACHE_DIR, method, ka, kb, r)
-            return r
-
+    @staticmethod
+    def motion_run(motion, job, keys, paths):
+        """thread of get_motion: decode the window's frames (the grey cache), track them, store and keep the result"""
         try:
-            r = MOTIONS.get((method, ka, kb), make)
+            greys = []
+            for k, x in enumerate(paths):
+                g, w, h = motion.grey_of(keys[k], lambda x=x: full_bytes(x))
+                greys.append(g)
+                job['done'] = k + 1
+            r = motion.track(greys, w, h, progress=lambda k: job.update(done=len(paths) + k))
+            motion.store(CACHE_DIR, list(keys), r)
+            with MOTIONS.lock:
+                MOTIONS.d[keys] = r
+                while len(MOTIONS.d) > MOTIONS.n:
+                    MOTIONS.d.popitem(last=False)
+            with MOTION_JOBS_LOCK:
+                MOTION_JOBS.pop(keys, None)
         except Exception as e:
-            return self.json(dict(error=f'motion failed ({type(e).__name__}: {e})'), 500)
-        if 'error' in r:
-            MOTIONS.d.pop((method, ka, kb), None)  # an error is not kept: the cause may go away (a library appears)
-        return self.json(dict(r, file=os.path.basename(pa), to=os.path.basename(pb)))
+            job['error'] = f'{type(e).__name__}: {e}'
 
     def stack_of(self, p, chunk):
         """the Stack Map (field/stackmap.py) of the burst that holds frame p, reduced to what the page draws for that
