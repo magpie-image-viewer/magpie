@@ -3,9 +3,11 @@
 every vector of one method as a short line (grey: background inlier, yellow: residual outlier), residual cluster
 boxes (red; the largest thicker), AF box (green), tracker box (blue, when it has one). Usage:
 python viz.py <scratch> <burst> <pair index> [method] [split]   -> <scratch>/png/<burst>_<pair>_<method>_<split>.png"""
+
 import os, sys, json, pickle
 import numpy as np
 from PIL import Image, ImageDraw
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import motionlib as M
 
@@ -44,7 +46,7 @@ if __name__ == '__main__':
     g = np.load(os.path.join(S, f'frames_{key}.npz'))['g']
     ent = res[key][pi][meth]
     s = ent[sm]
-    lab = f'{key} {pi}->{pi+1} {meth}/{sm} bg=({s["bg"][0]:.0f},{s["bg"][1]:.0f}) share={s["share"]:.2f} clusters={len(s["clusters"])} ms={ent["ms"]:.0f}'
+    lab = f'{key} {pi}->{pi + 1} {meth}/{sm} bg=({s["bg"][0]:.0f},{s["bg"][1]:.0f}) share={s["share"]:.2f} clusters={len(s["clusters"])} ms={ent["ms"]:.0f}'
     im = draw(g[pi], ent, sm, meta[pi]['af'], trk[pi], label=lab)
     os.makedirs(os.path.join(S, 'png'), exist_ok=True)
     out = os.path.join(S, 'png', f'{key}_{pi:02d}_{meth}_{sm}.png')

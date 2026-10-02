@@ -9,15 +9,16 @@ the embedded JPEG, the AF box of a frame from the maker notes, and the motion es
   split        robust split of a vector field: dominant background (median, RANSAC affine) vs residual cluster
 Raws are read only. Run with the scratch venv's python from the repository root.
 """
+
 import os, sys, time, math
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-from field import cr3, tjdec, fastmeta, meta, track          # noqa: E402
-from field import burst as fburst                            # noqa: E402
+from field import cr3, tjdec, fastmeta, meta, track  # noqa: E402
+from field import burst as fburst  # noqa: E402
 
-RAWS = os.environ.get('MOTION_RAWS', '<raws>')               # folder of the CR3 files (set the variable)
-QS = 4                                                       # grey decode scale: 1/4 (2048 x 1366 px for 8192 px)
+RAWS = os.environ.get('MOTION_RAWS', '<raws>')  # folder of the CR3 files (set the variable)
+QS = 4  # grey decode scale: 1/4 (2048 x 1366 px for 8192 px)
 
 
 def meta_of(path):
@@ -33,7 +34,9 @@ def stamp(e):
 def af_box_of(e):
     """AF box (x0, y0, x1, y1) in full-size px when the frame has exactly one AF area, else None"""
     try:
-        bs = meta.af_boxes(e, e.get('ImageWidth') or e.get('ExifImageWidth'), e.get('ImageHeight') or e.get('ExifImageHeight'))
+        bs = meta.af_boxes(
+            e, e.get('ImageWidth') or e.get('ExifImageWidth'), e.get('ImageHeight') or e.get('ExifImageHeight')
+        )
     except (KeyError, ValueError, TypeError):
         return None
     return tuple(bs[0]) if len(bs) == 1 and bs[0][2] > bs[0][0] else None
@@ -49,6 +52,7 @@ def frame_grey(path):
 
 
 # ---- estimators -----------------------------------------------------------------------------------------
+
 
 def bg_shift_full(a, b):
     """track.bg_shift on 1/QS grey frames; track.SC is 8 there, so the result is rescaled to full-size px:
@@ -73,7 +77,7 @@ def block_pc(a, b, bs=64, step=32, up=True):
     ny, nx = (h - bs) // step + 1, (w - bs) // step + 1
     iy = (np.arange(ny) * step)[:, None] + np.arange(bs)[None, :]
     ix = (np.arange(nx) * step)[:, None] + np.arange(bs)[None, :]
-    A = a.astype(np.float32)[iy[:, None, :, None], ix[None, :, None, :]]     # ny, nx, bs, bs
+    A = a.astype(np.float32)[iy[:, None, :, None], ix[None, :, None, :]]  # ny, nx, bs, bs
     B = b.astype(np.float32)[iy[:, None, :, None], ix[None, :, None, :]]
     A = A - A.mean(axis=(2, 3), keepdims=True)
     B = B - B.mean(axis=(2, 3), keepdims=True)
@@ -89,9 +93,11 @@ def block_pc(a, b, bs=64, step=32, up=True):
     vy = np.where(py > bs // 2, py - bs, py).astype(np.float32)
     vx = np.where(px > bs // 2, px - bs, px).astype(np.float32)
     if up:
+
         def sub(dm, d0, dp):
             den = dm - 2 * d0 + dp
             return np.where(np.abs(den) > 1e-6, 0.5 * (dm - dp) / den, 0.0)
+
         gy, gx = np.indices((ny, nx))
         cy = lambda d: c[gy, gx, (py + d) % bs, px]
         cx = lambda d: c[gy, gx, py, (px + d) % bs]
@@ -105,6 +111,7 @@ def block_pc(a, b, bs=64, step=32, up=True):
 
 def _cv():
     import cv2
+
     cv2.setNumThreads(1)
     return cv2
 
@@ -120,7 +127,9 @@ def flow_dis(a, b, s=1, preset='medium', cell=32):
     cv2 = _cv()
     t = time.perf_counter()
     A, B = _down(a, s), _down(b, s)
-    d = cv2.DISOpticalFlow_create({'fast': cv2.DISOPTICAL_FLOW_PRESET_ULTRAFAST, 'medium': cv2.DISOPTICAL_FLOW_PRESET_MEDIUM}[preset])
+    d = cv2.DISOpticalFlow_create(
+        {'fast': cv2.DISOPTICAL_FLOW_PRESET_ULTRAFAST, 'medium': cv2.DISOPTICAL_FLOW_PRESET_MEDIUM}[preset]
+    )
     f = d.calc(A, B, None)
     ms = 1e3 * (time.perf_counter() - t)
     return _sample(f, cell // s, s) + (ms,)
@@ -148,20 +157,21 @@ def block_pc_init(a, b, bs=64, step=32):
     would leave b are skipped: NaN vectors). -> (X, Y, vx, vy, peak, ms, (sx, sy) the global shift in px at 1/QS)"""
     t = time.perf_counter()
     dx, dy, st, _ = bg_shift_full(a, b)
-    sx, sy = int(round(dx / QS)), int(round(dy / QS))      # px at 1/QS
+    sx, sy = int(round(dx / QS)), int(round(dy / QS))  # px at 1/QS
     h, w = a.shape
     ax0, ax1 = max(0, -sx), min(w, w - sx)
     ay0, ay1 = max(0, -sy), min(h, h - sy)
     if ax1 - ax0 < 2 * bs or ay1 - ay0 < 2 * bs:
-        X, Y, vx, vy, pk, _ = block_pc(a[:2 * bs, :2 * bs], b[:2 * bs, :2 * bs], bs, step)
+        X, Y, vx, vy, pk, _ = block_pc(a[: 2 * bs, : 2 * bs], b[: 2 * bs, : 2 * bs], bs, step)
         nan = np.full_like(vx, np.nan)
         return X, Y, nan, nan, pk, 1e3 * (time.perf_counter() - t), (sx, sy)
-    X, Y, vx, vy, pk, _ = block_pc(a[ay0:ay1, ax0:ax1], b[ay0 + sy:ay1 + sy, ax0 + sx:ax1 + sx], bs, step)
+    X, Y, vx, vy, pk, _ = block_pc(a[ay0:ay1, ax0:ax1], b[ay0 + sy : ay1 + sy, ax0 + sx : ax1 + sx], bs, step)
     X, Y = X + ax0, Y + ay0
     return X, Y, vx + sx, vy + sy, pk, 1e3 * (time.perf_counter() - t), (sx, sy)
 
 
 # ---- the split -------------------------------------------------------------------------------------------
+
 
 def _affine_fit(x, y, vx, vy, w=None):
     M = np.stack([np.ones_like(x), x, y], 1)
@@ -234,8 +244,14 @@ def split(X, Y, vx, vy, wt=None, model='affine', tau=1.5, seed=0, iters=200, rel
         inl = ok & (np.hypot(rx, ry) < tau)
         cx, cy = x[ok].mean(), y[ok].mean()
         bg = tuple(float(v) for v in _affine_pred(p, np.array(cx), np.array(cy)))
-    return dict(bg=bg, inl=inl.reshape(X.shape), ok=ok.reshape(X.shape), rx=rx.reshape(X.shape), ry=ry.reshape(X.shape),
-                share=float(inl.sum() / ok.sum()))
+    return dict(
+        bg=bg,
+        inl=inl.reshape(X.shape),
+        ok=ok.reshape(X.shape),
+        rx=rx.reshape(X.shape),
+        ry=ry.reshape(X.shape),
+        share=float(inl.sum() / ok.sum()),
+    )
 
 
 def clusters(X, Y, sp, tau=1.5, min_cells=3, step=None):
@@ -266,10 +282,19 @@ def clusters(X, Y, sp, tau=1.5, min_cells=3, step=None):
                 continue
             c = np.array(cells)
             xs, ys = X[c[:, 0], c[:, 1]], Y[c[:, 0], c[:, 1]]
-            res.append(dict(cells=len(cells), box=(float(xs.min() - step / 2), float(ys.min() - step / 2),
-                                                   float(xs.max() + step / 2), float(ys.max() + step / 2)),
-                            v=(float(sp['rx'][c[:, 0], c[:, 1]].mean()), float(sp['ry'][c[:, 0], c[:, 1]].mean())),
-                            mean_res=float(np.hypot(sp['rx'][c[:, 0], c[:, 1]], sp['ry'][c[:, 0], c[:, 1]]).mean())))
+            res.append(
+                dict(
+                    cells=len(cells),
+                    box=(
+                        float(xs.min() - step / 2),
+                        float(ys.min() - step / 2),
+                        float(xs.max() + step / 2),
+                        float(ys.max() + step / 2),
+                    ),
+                    v=(float(sp['rx'][c[:, 0], c[:, 1]].mean()), float(sp['ry'][c[:, 0], c[:, 1]].mean())),
+                    mean_res=float(np.hypot(sp['rx'][c[:, 0], c[:, 1]], sp['ry'][c[:, 0], c[:, 1]]).mean()),
+                )
+            )
     res.sort(key=lambda r: -r['cells'])
     return res
 
@@ -282,14 +307,17 @@ def iou(a, b):
 
 # ---- multi-hypothesis block matching ('mh') ------------------------------------------------------------
 
+
 def pc_peaks(a, b, k=4, sep=6):
     """top-k separated peaks of the global phase correlation of a, b reduced 2x (the track.bg_shift recipe).
     -> list of (dx, dy, strength) in px of the reduced frames"""
+
     def red(x):
-        x = x[:x.shape[0] // 2 * 2, :x.shape[1] // 2 * 2].astype(np.float32)
+        x = x[: x.shape[0] // 2 * 2, : x.shape[1] // 2 * 2].astype(np.float32)
         x = 0.25 * (x[0::2, 0::2] + x[1::2, 0::2] + x[0::2, 1::2] + x[1::2, 1::2])
         x -= x.mean()
         return x * np.outer(np.hanning(x.shape[0]), np.hanning(x.shape[1])).astype(np.float32)
+
     ra, rb = red(a), red(b)
     R = np.fft.rfft2(rb) * np.conj(np.fft.rfft2(ra))
     R /= np.abs(R) + 1e-6
@@ -318,9 +346,9 @@ def mh_field(a, b, bs=24, step=12, k=3, jit=1, ncc_min=0.5, margin=0.15):
     hypothesis is the one that wins most blocks (the background); a block is foreground when another hypothesis beats
     it by margin with ncc >= ncc_min. -> (X, Y, vx, vy, fg bool, ok bool) on the block lattice (px at 1/QS), ms"""
     t = time.perf_counter()
-    A = a[:a.shape[0] // 2 * 2, :a.shape[1] // 2 * 2].astype(np.float32)
+    A = a[: a.shape[0] // 2 * 2, : a.shape[1] // 2 * 2].astype(np.float32)
     A = 0.25 * (A[0::2, 0::2] + A[1::2, 0::2] + A[0::2, 1::2] + A[1::2, 1::2])
-    Bm = b[:b.shape[0] // 2 * 2, :b.shape[1] // 2 * 2].astype(np.float32)
+    Bm = b[: b.shape[0] // 2 * 2, : b.shape[1] // 2 * 2].astype(np.float32)
     Bm = 0.25 * (Bm[0::2, 0::2] + Bm[1::2, 0::2] + Bm[0::2, 1::2] + Bm[1::2, 1::2])
     h, w = A.shape
     hyps = [(int(round(dx)), int(round(dy))) for dx, dy, _ in pc_peaks(a, b, k)]
@@ -334,7 +362,7 @@ def mh_field(a, b, bs=24, step=12, k=3, jit=1, ncc_min=0.5, margin=0.15):
     sa, saa = _box(cz(A), y0, x0, bs), _box(cz(A * A), y0, x0, bs)
     va = saa - sa * sa / n
     csb, csbb = cz(Bm), cz(Bm * Bm)
-    best = []                                                  # per hypothesis: (ncc, sx, sy) arrays
+    best = []  # per hypothesis: (ncc, sx, sy) arrays
     for hx, hy in hyps:
         bn = np.full((ny, nx), -1.0, np.float32)
         bsx, bsy = np.zeros((ny, nx), np.float32), np.zeros((ny, nx), np.float32)
@@ -347,7 +375,7 @@ def mh_field(a, b, bs=24, step=12, k=3, jit=1, ncc_min=0.5, margin=0.15):
             # cross term: shifted product image, cumulative sums, box sums
             Bs = np.zeros_like(A)
             ya0, ya1, xa0, xa1 = max(0, -sy), min(h, h - sy), max(0, -sx), min(w, w - sx)
-            Bs[ya0:ya1, xa0:xa1] = Bm[ya0 + sy:ya1 + sy, xa0 + sx:xa1 + sx]
+            Bs[ya0:ya1, xa0:xa1] = Bm[ya0 + sy : ya1 + sy, xa0 + sx : xa1 + sx]
             sab = _box(cz(A * Bs), y0, x0, bs)
             sb2 = _box(cz(Bs), y0, x0, bs)
             sbb2 = _box(cz(Bs * Bs), y0, x0, bs)
@@ -358,20 +386,32 @@ def mh_field(a, b, bs=24, step=12, k=3, jit=1, ncc_min=0.5, margin=0.15):
             up = ncc > bn
             bn, bsx, bsy = np.where(up, ncc, bn), np.where(up, sx, bsx), np.where(up, sy, bsy)
         best.append((bn, bsx, bsy))
-    N = np.stack([b_[0] for b_ in best])                       # nh, ny, nx
+    N = np.stack([b_[0] for b_ in best])  # nh, ny, nx
     win = N.argmax(0)
     good = N.max(0) >= ncc_min
     votes = [int(((win == i) & good).sum()) for i in range(len(hyps))]
     dom = int(np.argmax(votes))
     ok = N.max(0) > 0
-    fg = (win != dom) & good & (N[dom] > -0.99) & ((N.max(0) - N[dom]) >= margin)   # the background hypothesis must be testable
+    fg = (
+        (win != dom) & good & (N[dom] > -0.99) & ((N.max(0) - N[dom]) >= margin)
+    )  # the background hypothesis must be testable
     vx = np.where(fg, np.take_along_axis(np.stack([b_[1] for b_ in best]), win[None], 0)[0], best[dom][1]) * 2.0
     vy = np.where(fg, np.take_along_axis(np.stack([b_[2] for b_ in best]), win[None], 0)[0], best[dom][2]) * 2.0
     ok &= (N[dom] > 0) | fg
     xs = (np.arange(nx) * step + bs / 2) * 2.0
     ys = (np.arange(ny) * step + bs / 2) * 2.0
     X, Y = np.meshgrid(xs, ys)
-    return X.astype(np.float32), Y.astype(np.float32), vx.astype(np.float32), vy.astype(np.float32), fg, ok, 1e3 * (time.perf_counter() - t), hyps, dom
+    return (
+        X.astype(np.float32),
+        Y.astype(np.float32),
+        vx.astype(np.float32),
+        vy.astype(np.float32),
+        fg,
+        ok,
+        1e3 * (time.perf_counter() - t),
+        hyps,
+        dom,
+    )
 
 
 def mh_split(a, b, min_cells=6, **kw):
@@ -379,5 +419,7 @@ def mh_split(a, b, min_cells=6, **kw):
     -> (sp, X, Y, vx, vy, ms)"""
     X, Y, vx, vy, fg, ok, ms, hyps, dom = mh_field(a, b, **kw)
     bx, by = hyps[dom][0] * 2.0, hyps[dom][1] * 2.0
-    sp = dict(bg=(bx, by), inl=ok & ~fg, ok=ok, rx=vx - bx, ry=vy - by, share=float((ok & ~fg).sum() / max(1, ok.sum())))
+    sp = dict(
+        bg=(bx, by), inl=ok & ~fg, ok=ok, rx=vx - bx, ry=vy - by, share=float((ok & ~fg).sum() / max(1, ok.sum()))
+    )
     return sp, X, Y, vx, vy, ms
