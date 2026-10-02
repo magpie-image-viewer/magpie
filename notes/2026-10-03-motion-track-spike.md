@@ -105,3 +105,9 @@ PNGs in `<scratch>/motion-spike/png/` (grey = inlier, yellow = outlier vectors, 
 ## Files
 
 `analysis-scripts/motion/`: `motionlib.py` (helpers, methods, split, clusters, mh), `find_bursts.py`, `cache_frames.py`, `run_tracker.py`, `evaluate.py`, `summarise.py`, `viz.py`, `mh_bench.cpp`. Order: find_bursts, cache_frames, run_tracker, evaluate, summarise (tables), viz. The scratch folder is the first argument; `MOTION_RAWS` names the raws folder.
+
+## Update: the multi-hypothesis matcher moved to sharplib
+
+The numpy `mh_field` / `mh_split` and the C++ prototype `mh_bench.cpp` in `analysis-scripts/motion` are gone. The matcher is now `sharp_motion_mh` in sharplib (`src/motion.cpp`, 28.8 ms median at 2048x1366 with GCC, against 36 ms for the prototype) and the runtime uses it through `field/motion.py` for the Motion view (Block Vectors; DIS is Flow Vectors, with the optional OpenCV). `evaluate.py` no longer produces the `mh` entry; the numbers above stay as the record of the spike.
+
+Cross-check in the Motion view (four spike bursts, agreement of the Block Vectors background with the Flow Vectors one, tolerance max(8 px, 3 % of the shift) of the full image, since the Block Vectors step in 8 px): 95 % (42 pairs), 77 % (22), 67 % (24), 96 % (27). Per pair through the API: Flow Vectors about 50 ms, Block Vectors about 38 ms. Agent-free: no ratings are involved.

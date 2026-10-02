@@ -2349,6 +2349,7 @@ PRVWS = LRU(300)
 EXIFS = LRU(2000)  # EXIF readout fields of frames whose cache rows predate them (GET /api/exif)
 LIBVIEW = libview.Cache()  # library-view results of the last few frames (GET /api/libview)
 FOCUSMAPS = LRU(16)  # whole-frame focus maps of the last frames (GET /api/focusmap; display only)
+MOTIONS = LRU(96)  # Pan Vectors of the last frame pairs (GET /api/motion; display only; also stored under motion/)
 STACKS = LRU(8)  # Stack Map summaries of the last bursts (GET /api/focusmap on a no-AF frame; display only)
 STACKMAPS = LRU(128)  # the per-frame focus maps a Stack Map is made of
 DEFOCUSVIEWS = LRU(12)  # Defocus map layers of the last frames (GET /api/defocus; display only), and
@@ -2751,7 +2752,7 @@ def caches_reset(what, d=None):
             _clear_lru(c)
         return 'previews dropped'
     if what == 'views':
-        for c in (LIBVIEW, FOCUSMAPS, DEFOCUSVIEWS, RAWFEAT):
+        for c in (LIBVIEW, FOCUSMAPS, DEFOCUSVIEWS, RAWFEAT, MOTIONS):
             _clear_lru(c)
         gone = 0
         for f in _dv_files():
@@ -3334,6 +3335,8 @@ class H(BaseHTTPRequestHandler):
                 return self.get_subject(q)
             if u.path == '/api/focusmap':
                 return self.get_focusmap(q)
+            if u.path == '/api/motion':
+                return self.get_motion(q)
             if u.path == '/api/defocus':
                 return self.get_defocus(q)
             if u.path == '/api/trackcands':
@@ -3553,6 +3556,48 @@ class H(BaseHTTPRequestHandler):
             except Exception as e:
                 out['stack'] = dict(error=f'{type(e).__name__}: {e}')
         return self.json(out)
+
+    def get_motion(self, q):
+        """GET /api/motion?info=1: which Pan Vectors methods can run here (field/motion.py available(): ok and why not).
+        GET /api/motion?p=FILE&to=FILE&method=dis|mh: the motion from frame p to frame to (one pair, both under a root):
+        the vector field on a grid, the background shift, the foreground clusters and the time (see motion.pair).
+        Display only: nothing feeds a focus value or the tracker. A pair is computed on the request thread (a few
+        tens of ms), kept in a small in-memory LRU and stored under motion/ in the state folder (MOTION_V in the key)"""
+        try:
+            from field import motion
+        except Exception as e:  # a broken module must not take the viewer down
+            return self.json(dict(error=f'motion unavailable ({type(e).__name__}: {e})'), 503)
+        if q.get('info'):
+            return self.json(dict(methods=motion.available(), v=motion.MOTION_V))
+        pa, pb = STORE.allowed(q.get('p')), STORE.allowed(q.get('to'))
+        if not pa or not pb:
+            return self.json(dict(error='not under a root'), 403)
+        method = q.get('method') or ''
+        if method not in motion.METHODS:
+            return self.json(dict(error='method must be dis or mh'), 400)
+        try:
+            ka, kb = motion.file_key(pa), motion.file_key(pb)
+        except OSError as e:
+            return self.json(dict(error=f'cannot read the frames ({e})'), 404)
+
+        def make():
+            r = motion.stored(CACHE_DIR, method, ka, kb)
+            if r is None:
+                r = motion.pair(
+                    method,
+                    motion.grey_of(ka, lambda: full_bytes(pa)),
+                    motion.grey_of(kb, lambda: full_bytes(pb)),
+                )
+                motion.store(CACHE_DIR, method, ka, kb, r)
+            return r
+
+        try:
+            r = MOTIONS.get((method, ka, kb), make)
+        except Exception as e:
+            return self.json(dict(error=f'motion failed ({type(e).__name__}: {e})'), 500)
+        if 'error' in r:
+            MOTIONS.d.pop((method, ka, kb), None)  # an error is not kept: the cause may go away (a library appears)
+        return self.json(dict(r, file=os.path.basename(pa), to=os.path.basename(pb)))
 
     def stack_of(self, p, chunk):
         """the Stack Map (field/stackmap.py) of the burst that holds frame p, reduced to what the page draws for that

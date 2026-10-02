@@ -21,6 +21,7 @@ This guide covers everyday use of `af_viewer.py`. Every behaviour described here
 - [The image-control bar](#the-image-control-bar)
 - [The top bar](#the-top-bar)
 - [The library view](#the-library-view)
+- [The motion view](#the-motion-view)
 - [Culling (C and C C)](#culling-c-and-c-c)
 - [LAN access](#lan-access)
 
@@ -777,6 +778,23 @@ Some frames have an AF box of 0 x 0 px: Canon writes one when it had no AF area 
 **Hidden scores.** While scores are hidden (H), the view shows only a note and the server returns no measurements: the layers would hint at the band (steep, well-covered tiles suggest a sharp frame). Show scores (H) to open it.
 
 **When there is no view.** The view explains why it has nothing to show: the frame is not analysed yet (the view appears when the analysis reaches it), the frame has no subject box (for example in-focus points only), or the C++ library or its debug API is missing. The last message names the backend that computed the frame's box features instead.
+
+## The motion view
+
+Press N, or click *Motion* in the top bar (or the *Motion view* row in Settings), to see how the camera and the subject moved between neighbouring frames of the current burst. One row per pair of consecutive frames; each tile shows frame A of the pair, dimmed, with the motion on top. It is a view only: it does not change the tracker, any focus value or any band.
+
+Two methods run side by side, so you can judge which one reads the pictures better. The *DIS* / *MH* / *Both* buttons in the header choose which are shown (remembered in the browser).
+
+- *DIS* (Flow Vectors): OpenCV's DIS optical flow. Needs the optional `opencv-python-headless`; without it the button is greyed out and its tooltip says why.
+- *MH* (Block Vectors): block matching in sharplib. Needs sharplib with `sharp_motion_mh`.
+
+**Reading a tile.**
+
+- Blue arrows: the background, that is the pan. The arrows are drawn longer or shorter by a gain (shown in the caption) so that the pan is about one arrow spacing long; the caption gives the real background shift in pixels of the full image, the share of cells that follow it and the time.
+- A dot with a short line, one colour per cluster, in a box with a number: cells that do not follow the pan. When the camera follows a subject, the subject sits nearly still in the frame and shows up this way. The caption lists each cluster with its cell count and how far it is, in full-size pixels, from the pan.
+- The AF box of frame A in its band colour (white in blind mode, where scores are hidden) and the tracked box, dashed, when a track exists.
+
+Tiles load as you scroll; the activity area in the top bar shows the progress. Click a tile to leave the view and open that frame. Escape or *Close* leaves the view. Results are cached, so a second look is quick.
 
 ## Culling (C and C C)
 

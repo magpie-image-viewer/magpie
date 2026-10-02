@@ -61,18 +61,6 @@ for key in META:
                     ok=sp['ok'],
                 )
             rec[name] = ent
-        sp, X, Y, vx, vy, ms = M.mh_split(a, b)
-        t = time.perf_counter()
-        cl = M.clusters(X, Y, sp, TAU, 6, step=24.0)
-        cl = [
-            c for c in cl if (c['box'][2] - c['box'][0]) * (c['box'][3] - c['box'][1]) < 0.4 * a.shape[0] * a.shape[1]
-        ]
-        # 'mh' has no median/affine split: both entries hold the same result
-        ent = dict(ms=ms, X=X, Y=Y, vx=vx, vy=vy, wt=None)
-        ent['med'] = ent['aff'] = dict(
-            bg=sp['bg'], share=sp['share'], clusters=cl, ms=1e3 * (time.perf_counter() - t), inl=sp['inl'], ok=sp['ok']
-        )
-        rec['mh'] = ent
         pairs.append(rec)
     res[key] = pairs
     print(key, len(pairs), 'pairs done', flush=True)
