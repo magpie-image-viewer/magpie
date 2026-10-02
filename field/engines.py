@@ -390,11 +390,6 @@ TRACKER_INFO = {
         'Follows the subject box by template matching on a small grey image. A box only, no mask. '
         'The fastest, about 23 ms per frame; drifts when the subject changes shape.',
     ),
-    'crawl': (
-        'Crawl Tracker (WIP)',
-        'Grows a mask outward from the last one frame to frame, so it follows the outline. Work in progress. '
-        'About 62 ms per frame; needs a first mask from the detector.',
-    ),
     'nano': (
         'Nano Tracker',
         'A small neural tracker (NanoTrack) that follows the box. A box only, no mask. About 63 ms per frame; '
@@ -416,7 +411,7 @@ def _opts_tracker(ctx):
             'Picks the Detector Tracker with the neural networks on, else the Template Tracker.',
         )
     ]
-    for k in ('combined', 'classic', 'nano', 'crawl'):
+    for k in ('combined', 'classic', 'nano'):
         name, tip = TRACKER_INFO[k]
         w = (
             ''
