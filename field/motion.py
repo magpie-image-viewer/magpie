@@ -728,9 +728,22 @@ def _with_user(ch, user, cum, bl, pan, w, h):
     an ok box stays when the two overlap (_ov: the same thing) and goes when they do not (another object). On a frame
     where the track holds nothing the box stays when its world centre is within JUMP_K box sides per frame of the
     nearest kept box. So with the anchor on the bird the chain stays, and with the anchor on a leaf the bird's boxes,
-    which the leaf track does not overlap, go."""
+    which the leaf track does not overlap, go. An anchor confirms the chain when the chain box on its frame (else the
+    nearest chain box within CHAIN_GAP frames, moved by the cumulative pan to the anchor frame) overlaps it (_ov). If
+    any anchor confirms the chain, every chain box stays (on an anchor frame the anchor's box wins) and the anchor
+    track does not veto; the other anchors are hard entries on their own frames. Only when no anchor confirms the
+    chain does the filter above run."""
     acc = {f: [float(v) for v in b[:4]] for f, b in user}
     fr = sorted(acc)
+    cd = dict(ch or [])
+    for f in fr:
+        near = [g for g in cd if abs(g - f) <= CHAIN_GAP]
+        if near:
+            g = min(near, key=lambda q: abs(q - f))
+            d = cum[f] - cum[g]
+            bx = cd[g]
+            if _ov([bx[0] + d[0], bx[1] + d[1], bx[2] + d[0], bx[3] + d[1]], acc[f]):
+                return sorted({**{g: b for g, b in cd.items() if g not in acc}, **acc}.items())
     trk = {}
     for j, f in enumerate(fr):
         for step, stop in ((1, fr[j + 1] if j + 1 < len(fr) else len(bl)), (-1, fr[j - 1] if j > 0 else -1)):
