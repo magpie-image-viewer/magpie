@@ -8146,7 +8146,7 @@
         ctx.moveTo(ex, ey); ctx.lineTo(ex - ux * 8 * dpr - uy * 5 * dpr, ey - uy * 8 * dpr + ux * 5 * dpr); ctx.lineTo(ex - ux * 8 * dpr + uy * 5 * dpr, ey - uy * 8 * dpr - ux * 5 * dpr); ctx.closePath(); ctx.fill();
         ctx.fillStyle = '#e8e8e8'; ctx.fillText(`pan ${Math.round(m)} px/fr${k > 0 ? '' : ' (to next)'}  z ${Math.round(st.z)}  ${st.nb} blobs`, bx + 52 * dpr, by);
       } else ctx.fillText(st ? 'pan not measured' : 'single frame', bx + 4 * dpr, by);
-      const t0 = R.targets[0], seed = R.seed === 'subject' ? 'subject' : R.seed === 'auto' ? 'auto' : 'none';
+      const t0 = R.targets[0], seed = R.seed === 'detector' ? 'detector (' + R.anchor.source + ')' : R.seed === 'subject' ? 'subject' : R.seed === 'auto' ? 'auto' : 'none';
       ctx.fillStyle = '#e8e8e8';
       ctx.fillText(`seed ${seed}${t0 ? `  T1 ${t0.st[k]} #${t0.id[k]}` : '  blobs only'}${R.targets.length > 1 ? `  +${R.targets.length - 1} more` : ''}  ${R.ms.frame} ms/fr`, bx + 4 * dpr, by + 26 * dpr);
       ctx.restore();

@@ -2362,6 +2362,7 @@ EXIFS = LRU(2000)  # EXIF readout fields of frames whose cache rows predate them
 LIBVIEW = libview.Cache()  # library-view results of the last few frames (GET /api/libview)
 FOCUSMAPS = LRU(16)  # whole-frame focus maps of the last frames (GET /api/focusmap; display only)
 MOTIONS = LRU(6)  # Pan Diff windows of the last bursts (GET /api/motion; display only; also stored under motion/)
+MOTION_ANCHORED = LRU(24)  # Detector Anchor answers (targets, info) of windows: (frame keys, seed key, chain hash)
 MOTION_JOBS = {}  # windows being tracked: (frame keys, seed key) -> {done, total, error}
 MOTION_JOBS_LOCK = threading.Lock()
 STACKS = LRU(8)  # Stack Map summaries of the last bursts (GET /api/focusmap on a no-AF frame; display only)
@@ -3658,7 +3659,9 @@ class H(BaseHTTPRequestHandler):
         meta = dict(files=files[s0:s1], start=s0, core=list(core), burst_n=len(files))
         r = MOTIONS.d.get((keys, sk)) or motion.stored(CACHE_DIR, list(keys), sk)
         if r is not None:
-            return self.json(dict(r, **meta, state='ready'))
+            return self.json(
+                dict(self.motion_anchored(motion, r, d, fmap, files[s0:s1], keys, sk), **meta, state='ready')
+            )
         with MOTION_JOBS_LOCK:
             job = MOTION_JOBS.get((keys, sk))
             if job is not None and job['error'] is not None:  # a failed run is told once, then forgotten
@@ -3666,13 +3669,56 @@ class H(BaseHTTPRequestHandler):
                 return self.json(dict(meta, state='error', error=job['error']))
             r = MOTIONS.d.get((keys, sk))
             if r is not None:  # finished between the first look and the lock
-                return self.json(dict(r, **meta, state='ready'))
+                return self.json(
+                    dict(self.motion_anchored(motion, r, d, fmap, files[s0:s1], keys, sk), **meta, state='ready')
+                )
             if job is None:
                 job = MOTION_JOBS[(keys, sk)] = dict(done=0, total=2 * len(paths), error=None)
                 threading.Thread(
                     target=self.motion_run, args=(motion, job, keys, paths, seeds), daemon=True, name='motion-pdiff'
                 ).start()
         return self.json(dict(meta, state='run', done=job['done'], total=job['total']))
+
+    @staticmethod
+    def motion_anchored(motion, r, d, fmap, names, keys, sk):
+        """the window result r with its target replaced by the Detector Anchor (motion.anchor) when the window has a
+        subject chain: the per-frame subject boxes the viewer already has (the selection of the frame's burst, T or
+        Auto Seed, else the frame's subj_box column), never a new detection run. -> r unchanged when the anchor is off
+        or no chain was found; else a copy with targets = [the anchored target], seed 'detector' and anchor = {source
+        'selection' | 'subject', chain, motion, held, lost: frame counts, ms}. Memoised on the window, the seeds and the
+        chain boxes, so a walk through the burst computes it once"""
+        if not motion.anchor_on():
+            return r
+        cands, src = [], ''
+        for nm in names:
+            sel, _ = selected_frame(os.path.join(d, nm), True)
+            b = [float(v) for v in (_ent_subj(sel).get('box') or sel[5])] if sel else None
+            if b is not None:
+                src = 'selection'
+            else:
+                for part in str((fmap.get(nm) or {}).get('subj_box') or '').split(';'):
+                    c = parse_box(part)
+                    if c and c[2] > c[0] and c[3] > c[1]:
+                        b = [float(v) for v in c]
+                        src = src or 'subject'
+                        break
+            cands.append([b] if b else [])
+        if not any(cands):
+            return r
+        key = (keys, sk, hash(repr(cands)))
+        hit = MOTION_ANCHORED.d.get(key)
+        if hit is None:
+            t0 = time.perf_counter()
+            a = motion.anchor(r, cands)
+            ms = round(1e3 * (time.perf_counter() - t0), 1)
+            hit = (None,) if a is None else (a['targets'], dict(a['anchor'], source=src, ms=ms))
+            with MOTION_ANCHORED.lock:
+                MOTION_ANCHORED.d[key] = hit
+                while len(MOTION_ANCHORED.d) > MOTION_ANCHORED.n:
+                    MOTION_ANCHORED.d.popitem(last=False)
+        if hit[0] is None:
+            return r
+        return dict(r, targets=hit[0], seed='detector', anchor=hit[1])
 
     @staticmethod
     def motion_run(motion, job, keys, paths, seeds):

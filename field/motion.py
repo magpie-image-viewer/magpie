@@ -34,7 +34,7 @@ from collections import OrderedDict
 
 import numpy as np
 
-MOTION_V = 4  # bump when a pan, a blob or a target track can change (cache key of the stored windows)
+MOTION_V = 5  # bump when a pan, a blob or a target track can change (cache key of the stored windows)
 QS = 4  # grey decode scale: 1/4 of the full size (2048 x 1366 px for 8192 px)
 WHOLE = 48  # a burst of up to this many frames is tracked whole; a longer one in blocks (see window())
 BLOCK = 32  # frames of a block of a long burst (aligned: the block of frame i starts at i // BLOCK * BLOCK)
@@ -409,6 +409,396 @@ def track(greys, w, h, seeds=None, progress=None, params=None):
         map=[int(mw), int(mh)],
         ms={k: round(v, 1) for k, v in ms.items()},
     )
+
+
+# ---- Detector Anchor ----------------------------------------------------------------------------------------
+
+ANCHOR = os.environ.get('MAGPIE_MOTION_ANCHOR', '1') != '0'  # 0: the target is the library's own track (Pan Diff v2)
+CHAIN_BY_MOTION = True  # the chain is picked by the best blob track (see _chain_tracks), not by box linking alone
+JUMP_K = 1.0  # a chain box farther than this many box sides from its neighbours' world median is a jump and dropped
+MINCHAIN = 3  # least chain frames of a window for the anchor to apply ...
+CHAIN_SHARE = 0.25  # ... and least share of the window's frames: a thin chain is on a wrong object more often than not
+CHAIN_GAP = 4  # chain links join boxes up to this many frames apart ...
+CHAIN_K = 1.5  # ... whose world centres are within this many box sides (sqrt of the area) of each other
+DOMDIAG = 1.0  # a motion box is accepted while its centre is within this many chain-box diagonals of the chain position
+LOST_N = 2  # frames without a chain or motion box that are held; the next ones are lost
+VIS_MIN = 0.65  # a held box whose visible share of the inset frame is below this is lost
+EDGE_TOL = 150.0  # the frame is inset by this many full px for the visible share and the edge exit
+SIZE_CHAIN = os.environ.get('MAGPIE_MOTION_ANCHOR_SIZE', '0') != '0'  # motion boxes take the chain's size (see anchor)
+# the Pan Diff v2 target rules of sharplib used between chain frames (min3 is the library's own filter, in the blobs)
+T3_NEIGH, T3_STR, T3_NMIN, T3_CAP, T3_EXIT = 0.3, 0.5, 0.25, 3.0, 0.65
+
+
+def anchor_on():
+    """-> whether the Detector Anchor is switched on (MAGPIE_MOTION_ANCHOR, default on)"""
+    return ANCHOR
+
+
+def _ctr(b):
+    return np.array([(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0])
+
+
+def _vis(box, w, h, t=0.0):
+    """-> the share of the box that lies inside the frame inset by t px on every side"""
+    a = max(0.0, box[2] - box[0]) * max(0.0, box[3] - box[1])
+    v = max(0.0, min(box[2], w - t) - max(box[0], t)) * max(0.0, min(box[3], h - t) - max(box[1], t))
+    return v / a if a > 0 else 0.0
+
+
+def _gap(a, b):
+    """-> the distance in px between two boxes (0 when they overlap)"""
+    return float(np.hypot(max(0.0, max(a[0], b[0]) - min(a[2], b[2])), max(0.0, max(a[1], b[1]) - min(a[3], b[3]))))
+
+
+class _Track:
+    """One target followed by the Pan Diff v2 rules (the library's neighbour pick, strength gate, size cap and edge exit)
+    on the blobs of a window, in Python so that it can start from any box on any frame and run in either direction.
+    step(blobs, pan) takes the frame's blobs ([dict(box, area, mres)]) and the pan from the previous frame in the
+    direction of the run, and returns (box or None, state, why): state 'ok' | 'held' | 'lost', why 'exit' when the edge
+    exit made it lost."""
+
+    def __init__(self, seed, mres, w, h):
+        self.box, self.size, self.mres = list(seed), np.array([seed[2] - seed[0], seed[3] - seed[1]], float), mres
+        self.seed_size, self.w, self.h = self.size.copy(), w, h
+        self.v, self.misses = np.zeros(2), 0
+
+    def step(self, blobs, pan):
+        c, sz = _ctr(self.box), self.size
+        pc = c + np.asarray(pan, float) + self.v
+        gw = sz * 1.5 * (1 + 0.5 * self.misses)
+        cand = [b for b in blobs if abs(_ctr(b['box'])[0] - pc[0]) <= gw[0] and abs(_ctr(b['box'])[1] - pc[1]) <= gw[1]]
+        diag = float(np.hypot(*sz))
+        meas = best = None
+        if cand:
+            best = max(
+                cand, key=lambda g: g['area'] * g['mres'] / (1.0 + float(np.hypot(*(_ctr(g['box']) - pc))) / diag)
+            )
+            bm = best['area'] * best['mres']
+            grp = [
+                g
+                for g in cand
+                if g is best
+                or (_gap(g['box'], best['box']) <= T3_NEIGH * diag and g['area'] * g['mres'] >= T3_NMIN * bm)
+            ]
+            u = [
+                min(g['box'][0] for g in grp),
+                min(g['box'][1] for g in grp),
+                max(g['box'][2] for g in grp),
+                max(g['box'][3] for g in grp),
+            ]
+            lo, hi = (0.3, 2.5) if self.misses > LOST_N else (0.05, 9.0)
+            ar = (u[2] - u[0]) * (u[3] - u[1]) / (sz[0] * sz[1])
+            gm = sum(g['area'] * g['mres'] for g in grp) / sum(g['area'] for g in grp)
+            if lo <= ar <= hi and not (self.mres is not None and gm < T3_STR * self.mres):
+                meas = u
+        if meas is None:
+            self.misses += 1
+            self.v = self.v * 0.5
+            self.box = [pc[0] - sz[0] / 2, pc[1] - sz[1] / 2, pc[0] + sz[0] / 2, pc[1] + sz[1] / 2]
+            return (None, 'lost', '') if self.misses > LOST_N else (list(self.box), 'held', '')
+        bb = best['box']
+        msz = np.array([meas[2] - meas[0], meas[3] - meas[1]], float)
+        msz = np.minimum(msz, np.maximum(T3_CAP * self.seed_size, [bb[2] - bb[0], bb[3] - bb[1]]))
+        self.size = 0.5 * sz + 0.5 * np.clip(msz, 0.8 * sz, 1.25 * sz)
+        self.misses = 0
+        r = _ctr(meas) - pc
+        self.v = self.v + 0.5 * r
+        self.mres = gm if self.mres is None else 0.7 * self.mres + 0.3 * gm
+        nc, s = pc + r, self.size
+        self.box = [nc[0] - s[0] / 2, nc[1] - s[1] / 2, nc[0] + s[0] / 2, nc[1] + s[1] / 2]
+        d, b, t = pc - c, self.box, EDGE_TOL
+        out = (b[0] < t and d[0] < 0) or (b[2] > self.w - t and d[0] > 0)
+        out = out or (b[1] < t and d[1] < 0) or (b[3] > self.h - t and d[1] > 0)
+        if out and _vis(b, self.w, self.h, t) < T3_EXIT:
+            self.misses = LOST_N + 1  # the edge exit: lost now; a re-acquisition needs a fitting blob
+            return None, 'lost', 'exit'
+        return list(self.box), 'ok', ''
+
+
+def _chain(cands, cum):
+    """-> the chain of a window, [(frame, [x0, y0, x1, y1])] in frame order, or None. cands: per frame the candidate
+    boxes (full px; a frame without a subject has []); cum: the cumulative pan per frame. Candidates are linked when
+    they are up to CHAIN_GAP frames apart and their world centres (the centre less the cumulative pan) are within
+    CHAIN_K box sides; the linked set with the most frames is the chain, which drops the boxes that jump in world
+    coordinates; of several candidates in one frame the one nearest the chain's world path at that frame stays. A chain
+    of fewer than MINCHAIN frames is none."""
+    nodes = [(f, [float(v) for v in b[:4]], _ctr(b) - cum[f]) for f, bs in enumerate(cands) for b in bs]
+    if not nodes:
+        return None
+    par = list(range(len(nodes)))
+
+    def find(a):
+        while par[a] != a:
+            par[a] = par[par[a]]
+            a = par[a]
+        return a
+
+    side = [float(np.sqrt(max(1.0, (nd[1][2] - nd[1][0]) * (nd[1][3] - nd[1][1])))) for nd in nodes]
+    for i, a in enumerate(nodes):
+        for j in range(i + 1, len(nodes)):
+            b = nodes[j]
+            if 0 < b[0] - a[0] <= CHAIN_GAP and float(np.hypot(*(a[2] - b[2]))) <= CHAIN_K * max(side[i], side[j]):
+                par[find(i)] = find(j)
+    groups = {}
+    for i in range(len(nodes)):
+        groups.setdefault(find(i), []).append(i)
+    best = max(groups.values(), key=lambda g: (len({nodes[i][0] for i in g}), -min(nodes[i][0] for i in g)))
+    frames = sorted({nodes[i][0] for i in best})
+    if len(frames) < MINCHAIN:
+        return None
+    pick = {}
+    for f in frames:  # the frames with one candidate first, then the others by the nearest world path
+        at = [i for i in best if nodes[i][0] == f]
+        if len(at) == 1:
+            pick[f] = at[0]
+    for f in frames:
+        if f in pick:
+            continue
+        at = [i for i in best if nodes[i][0] == f]
+        if pick:
+            ks = sorted(pick)
+            px = np.interp(f, ks, [nodes[pick[k]][2][0] for k in ks])
+            py = np.interp(f, ks, [nodes[pick[k]][2][1] for k in ks])
+            pick[f] = min(at, key=lambda i: float(np.hypot(nodes[i][2][0] - px, nodes[i][2][1] - py)))
+        else:
+            pick[f] = at[0]
+    return [(f, nodes[pick[f]][1]) for f in frames]
+
+
+def _iou(a, b):
+    iw, ih = min(a[2], b[2]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[1], b[1])
+    if iw <= 0 or ih <= 0:
+        return 0.0
+    i = iw * ih
+    return i / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - i)
+
+
+def _ov(a, b):
+    """-> whether two boxes overlap enough to be the same thing: IoU of 0.1, or one centre inside the other box"""
+    ca, cb = _ctr(a), _ctr(b)
+    ina = b[0] <= ca[0] <= b[2] and b[1] <= ca[1] <= b[3]
+    inb = a[0] <= cb[0] <= a[2] and a[1] <= cb[1] <= a[3]
+    return _iou(a, b) >= 0.1 or ina or inb
+
+
+def _tracks(blobs, cum, w, h, n):
+    """-> the blob-id tracks of a window as dicts(fr, box, w, res, score): fr the frame numbers, box (k x 4), w the world
+    centres (centre less the cumulative pan), res the mean residual per frame, score the S2path score (world path
+    length x straightness x share of the window x share of frames off the frame edge); tracks of fewer than 3 frames
+    are dropped."""
+    b = np.asarray(blobs, float).reshape(-1, 11)
+    out = []
+    for i in np.unique(b[:, 1]):
+        rr = b[b[:, 1] == i]
+        rr = rr[np.argsort(rr[:, 0], kind='stable')]
+        fr = rr[:, 0].astype(int)
+        if len(fr) >= 3:
+            out.append(dict(fr=fr, box=rr[:, 2:6], res=rr[:, 7], w=None))
+    for t in out:
+        bx = t['box']
+        t['w'] = np.stack([(bx[:, 0] + bx[:, 2]) / 2, (bx[:, 1] + bx[:, 3]) / 2], 1) - cum[t['fr']]
+    return out
+
+
+def _score(t, w, h, n):
+    ww = t['w']
+    st = np.hypot(*np.diff(ww, axis=0).T)
+    path = float(st.sum()) / w * 1000
+    net = float(np.hypot(*(ww[-1] - ww[0]))) / w * 1000
+    bx, m = t['box'], 0.01 * w
+    edge = float(np.mean((bx[:, 0] <= m) | (bx[:, 1] <= m) | (bx[:, 2] >= w - m) | (bx[:, 3] >= h - m)))
+    return path * (net / path if path > 0 else 0.0) * (len(t['fr']) / n) * (1 - edge)
+
+
+def _chain_tracks(r, cands, cum):
+    """-> the chain of a window picked by motion, [(frame, box)] or None. The subject boxes are linked into detection
+    chains as in _chain (world centres within CHAIN_K box sides, up to CHAIN_GAP frames apart); blob tracks whose boxes
+    overlap boxes of one chain are merged (a frame seen by two fragments keeps the stronger residual); the best merged
+    track by S2path score that overlaps boxes on at least MINCHAIN frames gives the chain: on each of those frames the
+    overlapping box with the best IoU. The motion decides which boxes belong together, which a linking of the boxes alone
+    does not (a wrong object that sits still in the world joins the real one)."""
+    n, w, h = r['n'], r['w'], r['h']
+    tr = _tracks(r['blobs'], cum, w, h, n)
+    if not tr:
+        return None
+    nodes = [(f, [float(v) for v in b[:4]], _ctr(b) - cum[f]) for f, bs in enumerate(cands) for b in bs]
+    side = [float(np.sqrt(max(1.0, (nd[1][2] - nd[1][0]) * (nd[1][3] - nd[1][1])))) for nd in nodes]
+    par = list(range(len(nodes)))
+
+    def find(p, a):
+        while p[a] != a:
+            p[a] = p[p[a]]
+            a = p[a]
+        return a
+
+    for i, a in enumerate(nodes):
+        for j in range(i + 1, len(nodes)):
+            b = nodes[j]
+            if 0 < b[0] - a[0] <= CHAIN_GAP and float(np.hypot(*(a[2] - b[2]))) <= CHAIN_K * max(side[i], side[j]):
+                par[find(par, i)] = find(par, j)
+    tp, owner = list(range(len(tr))), {}
+    for ti, t in enumerate(tr):
+        for f, bx in zip(t['fr'], t['box']):
+            for ni, nd in enumerate(nodes):
+                if nd[0] == f and _ov(bx, nd[1]):
+                    g = find(par, ni)
+                    if g in owner:
+                        tp[find(tp, ti)] = find(tp, owner[g])
+                    else:
+                        owner[g] = ti
+    groups = {}
+    for ti in range(len(tr)):
+        groups.setdefault(find(tp, ti), []).append(ti)
+    merged = []
+    for g in groups.values():
+        ts = [tr[i] for i in g]
+        fr, res = np.concatenate([t['fr'] for t in ts]), np.concatenate([t['res'] for t in ts])
+        box, ww = np.concatenate([t['box'] for t in ts]), np.concatenate([t['w'] for t in ts])
+        o = np.lexsort((-res, fr))  # frame, then the strongest residual first
+        fr, res, box, ww = fr[o], res[o], box[o], ww[o]
+        k = np.r_[True, np.diff(fr) > 0]
+        merged.append(dict(fr=fr[k], box=box[k], res=res[k], w=ww[k]))
+    merged = [t for t in merged if len(t['fr']) >= 3]
+    merged.sort(key=lambda t: -_score(t, w, h, n))
+    for t in merged:
+        ch = []
+        for f, bx in zip(t['fr'], t['box']):
+            c = [b for b in cands[f] if _ov(bx, b)]
+            if c:
+                ch.append((int(f), [float(v) for v in max(c, key=lambda b: _iou(bx, b))[:4]]))
+        ch = _drop_jumps(ch, cum)
+        if len(ch) >= MINCHAIN:
+            return ch
+    return None
+
+
+def _drop_jumps(ch, cum):
+    """-> the chain without its jumps: repeatedly the box whose world centre is farthest from the median world centre of
+    its (up to) four nearest chain neighbours in frame order, while that distance exceeds JUMP_K box sides"""
+    ch = list(ch)
+    while len(ch) > MINCHAIN:
+        wc = np.array([_ctr(b) - cum[f] for f, b in ch])
+        fr = np.array([f for f, _ in ch])
+        worst, wd = -1, 0.0
+        for i, (f, b) in enumerate(ch):
+            o = np.argsort(np.abs(fr - f) + (np.arange(len(ch)) == i) * 1e6, kind='stable')[:4]
+            d = float(np.hypot(*(wc[i] - np.median(wc[o], axis=0)))) / float(
+                np.sqrt(max(1.0, (b[2] - b[0]) * (b[3] - b[1])))
+            )
+            if d > wd:
+                worst, wd = i, d
+        if wd <= JUMP_K:
+            break
+        del ch[worst]
+    return ch
+
+
+def _blobs_by_frame(r):
+    out = [[] for _ in range(r['n'])]
+    for b in r['blobs']:
+        out[b[0]].append(dict(box=[b[2], b[3], b[4], b[5]], area=float(b[6]), mres=float(b[7])))
+    return out
+
+
+def _run(bl, pan, w, h, f0, box, step, stop):
+    """-> {frame: (box or None, state, why)} of a _Track started with box on frame f0 and run toward stop (exclusive)
+    in direction step (+1 or -1). pan[k] is the shift from frame k - 1 to k; a backward step uses the negated pan."""
+    g = [x['mres'] for x in bl[f0] if box[0] <= _ctr(x['box'])[0] <= box[2] and box[1] <= _ctr(x['box'])[1] <= box[3]]
+    tr = _Track(box, float(np.mean(g)) if g else None, w, h)
+    out, i = {}, f0 + step
+    while i != stop and 0 <= i < len(bl):
+        out[i] = tr.step(bl[i], pan[i] if step > 0 else -pan[i - step])
+        i += step
+    return out
+
+
+def anchor(r, cands):
+    """The Detector Anchor target of a window result r (see track()) from the per-frame subject boxes cands (see _chain)
+    -> dict(targets, anchor) or None when the window has no chain. The chain frames carry the subject box as it is.
+    Between them the Pan Diff blobs carry it: a _Track run from the nearest chain frame, forward and backward, whose
+    box is accepted while its state is ok and its centre is within DOMDIAG chain-box diagonals of the chain position
+    interpolated in world coordinates; else the nearest chain box is held, moved with the pan. Frames with neither a
+    chain nor an accepted box are misses: the first LOST_N in a row are held (when the held box keeps VIS_MIN of the
+    inset frame in view), the next ones and the edge exit of the run are lost. The first ok frame after lost frames is
+    'reacq' with the next target id. targets: one target in the shape of track() (box0 is the first chain box);
+    anchor: {chain, motion, held, lost: the number of frames of each kind}."""
+    n, w, h = r['n'], r['w'], r['h']
+    pan = np.array([s['pan'] for s in r['steps']], float)
+    cum = np.cumsum(pan, axis=0)
+    ch = _chain_tracks(r, cands, cum) if CHAIN_BY_MOTION else _chain(cands, cum)
+    if ch is None or len(ch) < CHAIN_SHARE * n:
+        return None
+    bl = _blobs_by_frame(r)
+    cf = np.array([c[0] for c in ch])
+    cw = np.array([_ctr(c[1]) - cum[c[0]] for c in ch])
+    runs = []
+    for j, (fi, bx) in enumerate(ch):
+        nxt = ch[j + 1][0] if j + 1 < len(ch) else n
+        prv = ch[j - 1][0] if j > 0 else -1
+        runs.append((_run(bl, pan, w, h, fi, bx, 1, nxt), _run(bl, pan, w, h, fi, bx, -1, prv)))
+    # per frame: the chain or accepted motion box, else a miss (exit: the run's edge exit fired on this frame)
+    got, exit_at, near = [None] * n, set(), [0] * n
+    for f in range(n):
+        j = near[f] = int(np.argmin(np.abs(cf - f)))
+        fi, bx = ch[j]
+        if f == fi:
+            got[f] = ('chain', bx)
+            continue
+        run = runs[j][0 if f > fi else 1].get(f)
+        if run is None:
+            continue
+        if run[2] == 'exit':
+            exit_at.add(f)
+        wx = np.array([np.interp(f, cf, cw[:, 0]), np.interp(f, cf, cw[:, 1])]) + cum[f]
+        if run[1] == 'ok' and float(np.hypot(*(_ctr(run[0]) - wx))) <= DOMDIAG * float(
+            np.hypot(bx[2] - bx[0], bx[3] - bx[1])
+        ):
+            box = run[0]
+            if SIZE_CHAIN:  # the centre from the motion, the size interpolated between the chain boxes
+                sw = [
+                    np.interp(f, cf, [c[1][2] - c[1][0] for c in ch]),
+                    np.interp(f, cf, [c[1][3] - c[1][1] for c in ch]),
+                ]
+                c = _ctr(box)
+                box = [c[0] - sw[0] / 2, c[1] - sw[1] / 2, c[0] + sw[0] / 2, c[1] + sw[1] / 2]
+            got[f] = ('motion', box)
+    first = next(f for f in range(n) if got[f] is not None)
+    st, ids, boxes = [], [], []
+    cnt = dict(chain=0, motion=0, held=0, lost=0)
+    tid, misses, was_lost = 1, 0, False
+    for f in range(n):
+        kind, box = got[f] or ('', None)
+        if not kind:
+            misses = LOST_N + 1 if f in exit_at else misses + 1
+            if f < first:  # before the first box the hold counts from the first box backward
+                miss_f = first - f
+            else:
+                miss_f = misses
+            if miss_f <= LOST_N and f not in exit_at:
+                fi, bx = ch[near[f]]
+                d = cum[f] - cum[fi]
+                hb = [bx[0] + d[0], bx[1] + d[1], bx[2] + d[0], bx[3] + d[1]]
+                if _vis(hb, w, h, EDGE_TOL) >= VIS_MIN:
+                    kind, box = 'held', hb
+        else:
+            misses = 0
+        if not kind:
+            st.append('lost')
+            ids.append(tid)
+            boxes.append([0, 0, 0, 0])
+            cnt['lost'] += 1
+            was_lost = f > first
+            continue
+        if was_lost and kind != 'held':
+            tid, was_lost = tid + 1, False
+            st.append('reacq')
+        else:
+            st.append('held' if kind == 'held' else 'ok')
+        ids.append(tid)
+        boxes.append([int(round(v)) for v in box])
+        cnt[kind] += 1
+    t = dict(box0=[int(round(v)) for v in ch[0][1]], st=st, id=ids, b=boxes)
+    return dict(targets=[t], anchor=cnt)
 
 
 # ---- the stored windows ------------------------------------------------------------------------------------
