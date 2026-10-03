@@ -781,16 +781,18 @@ Some frames have an AF box of 0 x 0 px: Canon writes one when it had no AF area 
 
 Press N, or click *Motion* in the top bar (or the *Motion overlay* row in Settings), to draw how the camera and the subject moved over the current burst on top of the main image. It is a view only: it does not change the tracker, the subject finder, any focus value or any band. Press N again to turn it off. It follows pan, zoom and rotation, and stays on when you go to another frame (the burst is computed once and reused).
 
-The viewer follows about 1000 corner points through the whole burst, frame after frame, with a Lucas-Kanade tracker in sharplib (no OpenCV needed). Huge pans of more than 1000 px per frame are handled. The pan is the background: what is left after removing it is each point's own motion. Points that move together form a blob.
+The viewer compares each frame with the one before it after undoing the pan of the camera (sharplib, no OpenCV needed). What does not match is motion in the scene: it is grouped into blobs, and a target is followed from a seed box through the burst.
 
 **Reading the overlay.**
 
-- Short trails behind each point, over the last few frames. Dim grey: background. A colour per blob: points that move on their own, for example a bird in flight. When the camera follows the subject, the subject sits nearly still in the frame and its blob has a small velocity.
-- A box per blob, with `#id`, the number of frames it has lived and its point count (`#3 · 7 fr · 12 pts`). The id stays the same from frame to frame while the blob is tracked. A dashed box marks a blob that is held still in the frame by the pan. A blob with few points has a thin edge.
-- Top left of the image, a small arrow with the pan in pixels per frame of the full image (`pan 1120 px/fr`).
+- A faint box with `#id` per moving blob. The id stays the same from frame to frame while the blob is tracked; a blob that has lived 3 frames or more is a little brighter.
+- The target: a box with `T1 #id state`, coloured by its state. Green: ok. Cyan: held (no blob matched: the box is the prediction, shifted by the pan). Grey and dashed: lost (the box of its last position). Orange: reacquired (a blob of a fitting size found the target again, under a new id). A trail of the last 8 box centres follows it.
+- The seed of the target is the subject you tracked (T) on the first frame of the window, if there is one; otherwise the library picks the most moving blob (`auto`); with neither, only blobs are drawn (`none`). The bottom left HUD shows the seed, the target state, id and the time in ms per frame.
+- Bottom left, an arrow with the pan of the step into this frame in pixels per frame of the full image (`pan 1120 px/fr`), the pan quality `z` and the blob count. On the first frame it shows the step to the next one.
+- Shift+N adds the residual map of the frame as an inset at the bottom right: bright is what moved against the pan.
 - In blind mode no band colour appears: the overlay uses its own colours only.
 
-**Progress and limits.** The first look at a burst takes a moment (about 1 s per 10 frames on one CPU thread); the activity area in the top bar shows `Motion: X of Y steps`. Results are cached. A burst longer than 48 frames is tracked in blocks of 32 frames. Frames are decoded at 1/4 scale. If sharplib is older than the `motion-klt` branch, the overlay says so and the rest of the viewer works as usual.
+**Progress and limits.** The first look at a burst takes a moment; the activity area in the top bar shows `Motion: X of Y steps`. Results are cached. A burst longer than 48 frames is processed in blocks of 32 frames. Frames are decoded at 1/4 scale. If sharplib has no Pan Diff (`sharp_pdiff_open`), the overlay says "rebuild sharplib" and the rest of the viewer works as usual. Only one subject seed is cached per frame, so the overlay follows one target at a time; the code takes up to 4 seed boxes when the cache holds them.
 
 ## Culling (C and C C)
 
