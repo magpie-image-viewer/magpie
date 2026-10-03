@@ -18,6 +18,15 @@ one cppbox loads (MAGPIE_SHARPLIB); a library without sharp_pdiff_open reports t
 message and nothing else changes. The tuned library defaults are used; chroma planes are not passed (the appearance
 feature is off).
 
+Anchors (anchor(), used by the viewer's /api/motion): the target track is not left to the library's seed. The viewer
+hands over the burst's chain of boxes (the tracked selection, else the per-frame subject boxes: the Detector Anchor) and
+the boxes the user placed (the User Anchor, Ctrl+click or Ctrl+drag in the overlay). The best blob-id track of the
+window picks the chain boxes that are consistent with each other; a user box is a hard entry that is kept as it is and
+makes the chain thin or thick regardless of CHAIN_SHARE; a chain box that disagrees with the track that starts from the
+user boxes is dropped. Between chain frames the box is carried by the Pan Diff blobs, else held, then lost. Precedence:
+user anchors, detector chain, tracked selection or subject box seed (library track), the library's automatic seed.
+MAGPIE_MOTION_ANCHOR=0 gives the library track only.
+
 Vectors and boxes are in full-size pixels of the unrotated frame (the page rotates the picture by the EXIF
 orientation and turns the overlay with it).
 """
@@ -712,7 +721,38 @@ def _run(bl, pan, w, h, f0, box, step, stop):
     return out
 
 
-def anchor(r, cands):
+def _with_user(ch, user, cum, bl, pan, w, h):
+    """-> the chain with the user's anchors in it, [(frame, box)] in frame order. user: [(frame, box)], hard entries
+    (the box on its frame as given). The detector chain boxes stay only where they continue the anchors. The anchors
+    are tracked on their own, both ways (_run, up to the next anchor); a chain box on a frame where that track holds
+    an ok box stays when the two overlap (_ov: the same thing) and goes when they do not (another object). On a frame
+    where the track holds nothing the box stays when its world centre is within JUMP_K box sides per frame of the
+    nearest kept box. So with the anchor on the bird the chain stays, and with the anchor on a leaf the bird's boxes,
+    which the leaf track does not overlap, go."""
+    acc = {f: [float(v) for v in b[:4]] for f, b in user}
+    fr = sorted(acc)
+    trk = {}
+    for j, f in enumerate(fr):
+        for step, stop in ((1, fr[j + 1] if j + 1 < len(fr) else len(bl)), (-1, fr[j - 1] if j > 0 else -1)):
+            for g, (bx, st, _) in _run(bl, pan, w, h, f, acc[f], step, stop).items():
+                if st == 'ok' and bx is not None:
+                    trk[g] = bx
+    rest = {f: b for f, b in (ch or []) if f not in acc}
+    while rest:
+        f = min(rest, key=lambda q: min(abs(q - a) for a in acc))
+        a = min(acc, key=lambda q: abs(q - f))
+        b = rest.pop(f)
+        side = float(np.sqrt(max(1.0, (b[2] - b[0]) * (b[3] - b[1]))))
+        if f in trk:
+            keep = _ov(b, trk[f])
+        else:
+            keep = float(np.hypot(*((_ctr(b) - cum[f]) - (_ctr(acc[a]) - cum[a])))) <= JUMP_K * side * abs(f - a)
+        if keep:
+            acc[f] = b
+    return sorted(acc.items())
+
+
+def anchor(r, cands, user=None):
     """The Detector Anchor target of a window result r (see track()) from the per-frame subject boxes cands (see _chain)
     -> dict(targets, anchor) or None when the window has no chain. The chain frames carry the subject box as it is.
     Between them the Pan Diff blobs carry it: a _Track run from the nearest chain frame, forward and backward, whose
@@ -721,14 +761,21 @@ def anchor(r, cands):
     chain nor an accepted box are misses: the first LOST_N in a row are held (when the held box keeps VIS_MIN of the
     inset frame in view), the next ones and the edge exit of the run are lost. The first ok frame after lost frames is
     'reacq' with the next target id. targets: one target in the shape of track() (box0 is the first chain box);
-    anchor: {chain, motion, held, lost: the number of frames of each kind}."""
+    anchor: {chain, motion, held, lost: the number of frames of each kind, user: the frames of the user's anchors}.
+    user: [(frame, box)], the User Anchor: each is a hard chain entry (ok, the box as given) from which the track runs
+    both ways; the detector chain stays only where it continues them (_with_user), and MINCHAIN and CHAIN_SHARE do not
+    apply (one anchor is enough, with or without a detector chain)."""
     n, w, h = r['n'], r['w'], r['h']
     pan = np.array([s['pan'] for s in r['steps']], float)
-    cum = np.cumsum(pan, axis=0)
-    ch = _chain_tracks(r, cands, cum) if CHAIN_BY_MOTION else _chain(cands, cum)
-    if ch is None or len(ch) < CHAIN_SHARE * n:
-        return None
     bl = _blobs_by_frame(r)
+    cum = np.cumsum(pan, axis=0)
+    ch = (_chain_tracks(r, cands, cum) if CHAIN_BY_MOTION else _chain(cands, cum)) if any(cands) else None
+    if ch is not None and len(ch) < CHAIN_SHARE * n:
+        ch = None
+    if user:
+        ch = _with_user(ch, user, cum, bl, pan, w, h)
+    elif ch is None:
+        return None
     cf = np.array([c[0] for c in ch])
     cw = np.array([_ctr(c[1]) - cum[c[0]] for c in ch])
     runs = []
@@ -798,7 +845,7 @@ def anchor(r, cands):
         boxes.append([int(round(v)) for v in box])
         cnt[kind] += 1
     t = dict(box0=[int(round(v)) for v in ch[0][1]], st=st, id=ids, b=boxes)
-    return dict(targets=[t], anchor=cnt)
+    return dict(targets=[t], anchor=dict(cnt, user=[f for f, _ in user or []]))
 
 
 # ---- the stored windows ------------------------------------------------------------------------------------

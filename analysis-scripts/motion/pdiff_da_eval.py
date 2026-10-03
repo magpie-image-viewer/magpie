@@ -11,7 +11,8 @@ DA_OUT the output folder, DA_URL the scratch viewer, DA_DIR the symlink folder o
   api <tag> <set>...    GET /api/motion for every frame of the sets from the running viewer, keep the target of the
                         window that answers for each frame in $DA_OUT/api_<tag>_<set>.json
   score <tag> <set>...  score the api_<tag>_<set>.json files
-  sheet <set> <tagA> <tagB>  contact sheet of two tags (A coloured by state, B baseline) with the reference
+  sheet <set> <out.png> <tag>...  contact sheet (one grid per tag, target boxes by state, reference white)
+  user <tag> <set> <frame> ref|leaf|point X Y|box X0 Y0 X1 Y1|clear  place a User Anchor, then api + score
 
 Sets: name, first frame, last frame, burst frames in the viewer folder, reference pickle.
 """
@@ -197,6 +198,90 @@ def cmd_score(tag, names):
         print('%s %-5s %s | %s' % (tag, nm, fmt(score(nm, rows)), ''.join(s[1][0] for _, s in sorted(rows.items()))))
 
 
+STATE_COL = {'ok': (60, 255, 60), 'held': (255, 200, 0), 'reacq': (0, 200, 255), 'lost': (255, 60, 60)}
+
+
+def cmd_sheet(nm, out, tags):
+    """contact sheet $DA_OUT/<out>: one grid of the grey frames per tag (target boxes by state colour: ok green, held
+    amber, reacq cyan; detector reference white), the grids stacked top to bottom in the order of the tags"""
+    from PIL import Image, ImageDraw
+
+    with open(os.path.join(SCR, SETS[nm][3]), 'rb') as f:
+        pre = pickle.load(f)
+    ref, grids = load_ref(nm), []
+    gh, gw = pre['grey'][0].shape
+    cols, cell = 8, 300
+    ch = int(round(cell * pre['H'] / pre['W']))
+    sc = cell / pre['W']
+    for tag in tags:
+        rows, _ = load_rows(tag, nm)
+        n = len(pre['frames'])
+        im = Image.new('RGB', (cols * cell, ((n + cols - 1) // cols) * ch), (20, 20, 20))
+        for k, fn in enumerate(pre['frames']):
+            g = Image.fromarray(pre['grey'][k]).resize((cell, ch)).convert('RGB')
+            d = ImageDraw.Draw(g)
+            r = ref.get(fn)
+            if r is not None:
+                d.rectangle([r[0] * sc, r[1] * sc, r[2] * sc, r[3] * sc], outline=(255, 255, 255), width=1)
+            b, s = rows.get(fn, ([0, 0, 0, 0], 'lost'))
+            if s != 'lost' and any(b):
+                d.rectangle([b[0] * sc, b[1] * sc, b[2] * sc, b[3] * sc], outline=STATE_COL[s], width=2)
+            d.text((4, 2), '%d %s' % (fn, tag), fill=(255, 255, 0))
+            im.paste(g, ((k % cols) * cell, (k // cols) * ch))
+        grids.append(im)
+    sheet = Image.new('RGB', (grids[0].width, sum(g.height for g in grids)))
+    y = 0
+    for g in grids:
+        sheet.paste(g, (0, y))
+        y += g.height
+    sheet.save(os.path.join(OUT, out))
+    print('sheet', os.path.join(OUT, out), sheet.size)
+
+
+def post(path, o):
+    rq = urllib.request.Request(URL + path, json.dumps(o).encode(), {'Content-Type': 'application/json'})
+    try:
+        with urllib.request.urlopen(rq, timeout=120) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return json.loads(e.read() or b'{}')
+
+
+def cmd_user(tag, nm, frame, mode, rest):
+    """place a User Anchor on one frame of set nm, then run api + score under tag. mode: ref (the detector reference box
+    of the frame), leaf (the largest Pan Diff blob of the frame that is far from the reference: a non-subject),
+    point X Y, box X0 Y0 X1 Y1, clear (all anchors of the burst)"""
+    p = '%s/R52_%04d.CR3' % (DIR, int(frame))
+    if mode == 'clear':
+        print(post('/api/motion/anchor', dict(p=p, clear_all=True)))
+    else:
+        ref = load_ref(nm)[int(frame)]
+        if mode == 'ref':
+            o = dict(p=p, box=[float(v) for v in ref])
+        elif mode == 'point':
+            o = dict(p=p, point=[float(v) for v in rest])
+        elif mode == 'box':
+            o = dict(p=p, box=[float(v) for v in rest])
+        else:  # leaf
+            j = get('/api/motion?p=' + p)
+            k = [int(x[4:8]) for x in j['files']].index(int(frame))
+            side = math.sqrt((ref[2] - ref[0]) * (ref[3] - ref[1]))
+            cr = ((ref[0] + ref[2]) / 2, (ref[1] + ref[3]) / 2)
+            c = [
+                b
+                for b in j['blobs']
+                if b[0] == k
+                and math.hypot((b[2] + b[4]) / 2 - cr[0], (b[3] + b[5]) / 2 - cr[1]) > 1.5 * side
+                and 0.1 * side**2 < (b[4] - b[2]) * (b[5] - b[3])
+            ]
+            b = max(c, key=lambda q: (q[4] - q[2]) * (q[5] - q[3]))
+            o = dict(p=p, box=[float(v) for v in b[2:6]])
+            print('leaf blob', b)
+        print(post('/api/motion/anchor', o))
+    cmd_api(tag, [nm])
+    cmd_score(tag, [nm])
+
+
 if __name__ == '__main__':
     c = sys.argv[1]
     if c == 'port':
@@ -204,5 +289,9 @@ if __name__ == '__main__':
             cmd_port(x)
     elif c == 'api':
         cmd_api(sys.argv[2], sys.argv[3:])
+    elif c == 'sheet':
+        cmd_sheet(sys.argv[2], sys.argv[3], sys.argv[4:])
+    elif c == 'user':
+        cmd_user(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6:])
     elif c == 'score':
         cmd_score(sys.argv[2], sys.argv[3:])

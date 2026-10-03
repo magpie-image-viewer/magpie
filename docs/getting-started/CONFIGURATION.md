@@ -94,6 +94,8 @@ See [DETECTOR.md](DETECTOR.md) for the setup.
 | `MAGPIE_SUBJECT` | `0` turns the detector off. | |
 
 `--detector off`, `MAGPIE_DETECTOR=off` and `MAGPIE_SUBJECT=0` override the viewer's *Neural networks* setting (`neural_networks` in `config.json`); `--detector on` does not switch the setting on.
+| `MAGPIE_MOTION_ANCHOR` | `0` turns the Detector Anchor of the Motion overlay off: the target is the library's own track. User Anchors still apply. | `1` |
+| `MAGPIE_MOTION_ANCHOR_SIZE` | `1`: boxes carried by Pan Diff motion take the size of the chain's detector boxes. | `0` |
 | `MAGPIE_DET_MODE` | `fast` or `exact`. Overrides the viewer's saved setting (the *Detector mode* dropdown is then disabled). | `fast` |
 | `MAGPIE_DET_BACKEND` | `auto`, `ncnn` or `ort` (onnxruntime). | `auto`: ncnn on a Vulkan GPU when the ncnn package, a GPU and the ncnn model files are there, else onnxruntime |
 | `MAGPIE_DET_SHARE` | `0` gives every worker its own detector session instead of one shared session. | `1` |

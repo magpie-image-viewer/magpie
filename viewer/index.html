@@ -3061,7 +3061,7 @@
       <button id="t-lv" class="vonly"
         title="Library view (V): what the C++ sharpness library analysed in the AF box">Library</button>
       <button id="t-mv"
-        title="Motion overlay (N): Pan Diff, the pan, the moving blobs and a seeded target track of the burst, drawn on the image. Shift+N adds the residual map">Motion</button>
+        title="Motion overlay (N): Pan Diff, the pan, the moving blobs and a seeded target track of the burst, drawn on the image. Shift+N adds the residual map. Ctrl+click or Ctrl+drag on the image sets a User Anchor for the track; u removes the anchor of the frame, Shift+U all of the burst">Motion</button>
       <button id="t-bs" title="Blur scale (R): the blur-scale panel of the frame">Blur scale</button>
       <button id="t-exif" title="EXIF readout (E): cycle the settings shown on the image">EXIF</button>
       <span id="sep-view" class="sep vonly"></span>
@@ -3256,6 +3256,15 @@
               <td>n</td>
               <td>motion overlay (Pan Diff): the pan, moving blobs with their id and the target track, over the image;
                 Shift+N adds the residual map</td>
+            </tr>
+            <tr>
+              <td>Ctrl+click, Ctrl+drag</td>
+              <td>with the motion overlay on: set a User Anchor (a point, or a box) for the target track on the frame
+                shown</td>
+            </tr>
+            <tr>
+              <td>u, Shift+U</td>
+              <td>with the motion overlay on: remove the User Anchor of the frame, or all of the burst</td>
             </tr>
             <tr>
               <td>Filter button</td>
@@ -5735,6 +5744,12 @@
           TK.drag = { x, y, a: p, b: p, moved: false };
           return;
         }
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && S.mode === 'view' && V.view && mvAnchorWin()) {   // Motion overlay: User Anchor
+          e.preventDefault();
+          const p = imagePt(shownFrame(), V.view, cv, x, y, true);
+          MV.drag = { x, y, a: p, b: p, moved: false };
+          return;
+        }
         if (e.shiftKey || e.altKey) {         // mark the in-focus part (Shift+click; Alt+click where the desktop allows it)
           e.preventDefault();
           const fr = shownFrame();
@@ -5754,6 +5769,14 @@
         st.classList.add('drag');
       });
       window.addEventListener('mousemove', e => {
+        if (MV.drag && V.view) {
+          const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+          const x = (e.clientX - r.left) * d, y = (e.clientY - r.top) * d;
+          if (Math.abs(x - MV.drag.x) + Math.abs(y - MV.drag.y) > 5 * d) MV.drag.moved = true;
+          MV.drag.b = imagePt(shownFrame(), V.view, cv, x, y, true);
+          render();
+          return;
+        }
         if (TK.drag && V.view) {
           const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
           const x = (e.clientX - r.left) * d, y = (e.clientY - r.top) * d;
@@ -5773,6 +5796,7 @@
         }
       });
       window.addEventListener('mouseup', e => {
+        if (MV.drag) { const d = MV.drag; MV.drag = null; render(); mvAnchorPick(d); return; }
         if (TK.drag) { const d = TK.drag; TK.drag = null; tkPick(d); return; }
         if (!V.drag) return;
         const d = V.drag; V.drag = null; st.classList.remove('drag');
@@ -7993,7 +8017,9 @@
     // pan of the step is an arrow with px per frame. Shift+N adds the residual map of the frame as an inset. View
     // only: it changes no band, no rating and no tracker. The burst is requested once; the server answers state run
     // with done / total until its window is ready (shown in the activity area), and the page keeps the last few windows.
-    const MV = { on: false, map: store.get('mvmap', false), res: [], key: '', run: 0, err: '', timer: 0 };
+    // User Anchors: Ctrl+click or Ctrl+drag on a frame posts a box or point to /api/motion/anchor (the server snaps a click
+    // to a blob or subject box); the window is then asked again and the target follows the anchors both ways. u / Shift+U clear.
+    const MV = { on: false, map: store.get('mvmap', false), res: [], key: '', run: 0, err: '', timer: 0, drag: null };
     const MV_STATE = { ok: '#2ee06a', held: '#35d4f0', lost: '#9aa0a8', reacq: '#ff9a2e' };
     const MV_TRAIL = 8;   // frames of the target's trail (centres of its box)
     // the stored window that answers for frame fr: {R, k (index of fr in R.files)}, or null
@@ -8052,6 +8078,44 @@
         mvSync();
       } else MV.err = r.error || 'motion failed';
       render();
+    }
+    // ---------- User Anchor (Ctrl+click / Ctrl+drag on the image while the overlay is on; u and Shift+U remove) ----------
+    // Ctrl+click (Cmd+click on a Mac) sets a point anchor, Ctrl+drag a box: the target track of the burst starts from it
+    // (server: POST /api/motion/anchor, kept in motion_anchors.json, wins over the Detector Anchor). A point snaps to
+    // the blob under it, else to the subject box under it, else it is a default box. u removes the anchor of the frame,
+    // Shift+U all anchors of the burst. The overlay reloads the burst's window with the anchor.
+    function mvAnchorWin() {     // the window of the frame on screen when an anchor can be placed on it, else null
+      const fr = curFrame(), sf = shownFrame();
+      if (!MV.on || !fr || !sf || sf.file !== fr.file || !fr.img_w) return null;
+      const h = mvFor(fr);
+      return h ? { fr, R: h.R, k: h.k } : null;
+    }
+    async function mvAnchorPost(body, what) {
+      const fr = curFrame();
+      if (!fr || !S.dir) return;
+      act.set('motion-anchor', 'Motion anchor: ' + what + '…', null, 3);
+      let st, j;
+      try { [st, j] = await postJSON('/api/motion/anchor', Object.assign({ p: S.dir + '/' + fr.file }, body)); }
+      catch (e) { st = 0; j = { error: e.message }; }
+      act.clear('motion-anchor');
+      if (st !== 200 || !j || j.error) { toast('Motion anchor: ' + ((j && j.error) || 'HTTP ' + st), true); return; }
+      MV.res = MV.res.filter(x => x.dir !== S.dir); MV.key = '';   // the windows of the folder are asked again, with the anchor
+      mvSync();
+      const n = j.n ? ` · ${j.n} anchor${j.n > 1 ? 's' : ''} in this burst` : ' · no anchor left in this burst';
+      toast(j.box ? 'Anchor set on ' + ({ blob: 'the blob', subject: 'the subject box', default: 'a default box', box: 'your box' }[j.snap] || 'the frame') + n : 'Anchor removed' + n);
+    }
+    function mvAnchorPick(d) {   // the end of a Ctrl+click or Ctrl+drag; d.a and d.b are image px of the shown frame
+      const w = mvAnchorWin();
+      if (!w) return;
+      const sc = w.fr.img_w / w.R.w;
+      if (!d.moved) return mvAnchorPost({ point: [d.a[0] / sc, d.a[1] / sc] }, 'point');
+      const x0 = Math.min(d.a[0], d.b[0]) / sc, x1 = Math.max(d.a[0], d.b[0]) / sc, y0 = Math.min(d.a[1], d.b[1]) / sc, y1 = Math.max(d.a[1], d.b[1]) / sc;
+      if (x1 - x0 < 16 || y1 - y0 < 16) return toast('Motion anchor: the box is too small', true);
+      mvAnchorPost({ box: [x0, y0, x1, y1] }, 'box');
+    }
+    function mvAnchorClear(all) {   // key u (this frame) and Shift+U (the whole burst)
+      if (!mvAnchorWin()) return;
+      mvAnchorPost(all ? { clear_all: true } : { clear: true }, all ? 'removing the anchors' : 'removing the anchor');
     }
     function mvNote(ctx, g, text) {
       ctx.save();
@@ -8127,7 +8191,9 @@
         ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.lineWidth = 5 * dpr; ctx.strokeRect(x0, y0, w, hh);
         ctx.strokeStyle = col; ctx.lineWidth = 2.6 * dpr; ctx.strokeRect(x0, y0, w, hh);
         ctx.setLineDash([]);
-        const txt = `T${ti + 1} #${t.id[k]} ${t.st[k]}`, tw = ctx.measureText(txt).width + 8 * dpr, ty0 = y0 - 19 * dpr >= 0 ? y0 - 19 * dpr : y0 + hh + 2 * dpr;
+        const usr = ti === 0 && R.anchor && R.anchor.user && R.anchor.user.includes(k);   // the box is the user's anchor
+        if (usr) { ctx.strokeStyle = '#ff3df0'; ctx.lineWidth = 2 * dpr; ctx.setLineDash([3 * dpr, 3 * dpr]); ctx.strokeRect(x0 - 6 * dpr, y0 - 6 * dpr, w + 12 * dpr, hh + 12 * dpr); ctx.setLineDash([]); }
+        const txt = `T${ti + 1} #${t.id[k]} ${t.st[k]}${usr ? ' · user anchor' : ''}`, tw = ctx.measureText(txt).width + 8 * dpr, ty0 = y0 - 19 * dpr >= 0 ? y0 - 19 * dpr : y0 + hh + 2 * dpr;
         ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(x0, ty0, tw, 17 * dpr);
         ctx.fillStyle = col; ctx.textBaseline = 'top'; ctx.fillText(txt, x0 + 4 * dpr, ty0 + 2.5 * dpr);
       });
@@ -8146,9 +8212,13 @@
         ctx.moveTo(ex, ey); ctx.lineTo(ex - ux * 8 * dpr - uy * 5 * dpr, ey - uy * 8 * dpr + ux * 5 * dpr); ctx.lineTo(ex - ux * 8 * dpr + uy * 5 * dpr, ey - uy * 8 * dpr - ux * 5 * dpr); ctx.closePath(); ctx.fill();
         ctx.fillStyle = '#e8e8e8'; ctx.fillText(`pan ${Math.round(m)} px/fr${k > 0 ? '' : ' (to next)'}  z ${Math.round(st.z)}  ${st.nb} blobs`, bx + 52 * dpr, by);
       } else ctx.fillText(st ? 'pan not measured' : 'single frame', bx + 4 * dpr, by);
-      const t0 = R.targets[0], seed = R.seed === 'detector' ? 'detector (' + R.anchor.source + ')' : R.seed === 'subject' ? 'subject' : R.seed === 'auto' ? 'auto' : 'none';
+      const t0 = R.targets[0], seed = R.seed === 'user' ? `user × ${R.anchor.user.length}` : R.seed === 'detector' ? `detector (${R.anchor.source})` : `motion (seed ${R.seed === 'subject' ? 'subject' : R.seed === 'auto' ? 'auto' : 'none'})`;
       ctx.fillStyle = '#e8e8e8';
-      ctx.fillText(`seed ${seed}${t0 ? `  T1 ${t0.st[k]} #${t0.id[k]}` : '  blobs only'}${R.targets.length > 1 ? `  +${R.targets.length - 1} more` : ''}  ${R.ms.frame} ms/fr`, bx + 4 * dpr, by + 26 * dpr);
+      ctx.fillText(`anchor: ${seed}${t0 ? `  T1 ${t0.st[k]} #${t0.id[k]}` : '  blobs only'}${R.targets.length > 1 ? `  +${R.targets.length - 1} more` : ''}  ${R.ms.frame} ms/fr`, bx + 4 * dpr, by + 26 * dpr);
+      if (MV.drag && MV.drag.moved) {   // the box of a Ctrl+drag in progress (User Anchor)
+        const [x0, y0, w, hh] = rect([MV.drag.a[0] / sc, MV.drag.a[1] / sc, MV.drag.b[0] / sc, MV.drag.b[1] / sc]);
+        ctx.setLineDash([6 * dpr, 4 * dpr]); ctx.strokeStyle = '#ff3df0'; ctx.lineWidth = 2.2 * dpr; ctx.strokeRect(x0, y0, w, hh); ctx.setLineDash([]);
+      }
       ctx.restore();
       if (MV.map) mvMapInset(ctx, g, R, k);
     }
@@ -8190,7 +8260,7 @@
       b += row('AF panel', 'I', sw('data-lay="info"', isNarrow() ? INFO.ov : store.get('info', true), 'The panel on the right with the scores and the rating buttons'), '');
       b += row('Filmstrip', '', sw('data-lay="strip"', store.get('strip', true), 'The thumbnail strip under the image'), '');
       b += row('Follow target when zoomed', 'L', `<span class="seg">${['af', 'subj', 'trk'].map(t => `<button data-ft="${t}" class="${ftEff(curFrame()).t === t ? 'on' : ''}${ftWant() === t && ftEff(curFrame()).t !== t ? ' want' : ''}"${ftWant() === t && ftEff(curFrame()).t !== t ? ' title="Wanted target: not available on this frame, so the view follows the highlighted one"' : ''}${t === 'af' && !S.ov.box && hasSubj(curFrame()) ? ' disabled title="Off while the AF box switch (A) is off and a subject is found or selected"' : ''}>${{ af: 'AF box', subj: 'Subject', trk: U('Track', 'Tracked') }[t]}</button>`).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame: the AF box, the subject of the source in use, or the box of the burst tracker (T). L cycles and re-zooms onto the next one. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until F, Z, fit or a zoom back onto the box. While the subject or track loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box). With the AF box switch (A) off and a subject found or selected, the AF box is not followed (its button is disabled): F, L and follow go to the subject, and this also turns off the zoom onto the AF box')
-      b += row('Motion overlay', 'N', sw('data-mvs="1"', MV.on, 'Pan Diff: the pan of the burst, the blobs that move against it and the track of the subject, over the image (key N). Shift+N adds the residual map. View only.'), 'Pan Diff: the pan of the burst, the blobs that move against it and the track of the subject, over the image (key N). Shift+N adds the residual map. View only.');
+      b += row('Motion overlay', 'N', sw('data-mvs="1"', MV.on, 'Pan Diff: the pan of the burst, the blobs that move against it and the track of the subject, over the image (key N). Shift+N adds the residual map. Ctrl+click or Ctrl+drag on the image sets a User Anchor for the track; u removes the anchor of the frame, Shift+U all of the burst. View only.'), 'Pan Diff: the pan of the burst, the blobs that move against it and the track of the subject, over the image (key N). Shift+N adds the residual map. Ctrl+click or Ctrl+drag on the image sets a User Anchor for the track; u removes the anchor of the frame, Shift+U all of the burst. View only.');
       b += `<h4>${U('Focus bands', 'Scores')}</h4>`;
       b += row(U('Show bands', 'Focus bands'), 'H', sw('data-set="scores"', S.showScores, 'Show the focus bands and P(sharp); hide them to rate blind'), '');
       b += row(U('Rating', 'Rating mode'), 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, 'Which measurement sets the band: the AF box or the subject');
@@ -8597,7 +8667,7 @@
         fn = {
           ArrowRight: next, ' ': next, ArrowDown: next, ArrowLeft: prev, Backspace: prev, ArrowUp: prev,
           Escape: () => isNarrow() && INFO.ov ? toggleInfo() : TK.sel ? tkCancel() : closeViewer(), Enter: closeViewer,
-          i: toggleInfo,
+          i: toggleInfo, u: () => mvAnchorClear(false), U: () => mvAnchorClear(true),
           f: () => { const fr = curFrame(); if (!zoomToTarget(fr)) { const e = ftEff(fr); toast(e.hold ? `Follow ${FT_NAME[e.t]}: ${e.note}; nothing to zoom onto yet.` : 'No target on this frame to zoom onto.'); } },
           z: () => { if (baseView()?.fit) { if (!zoomToTarget(curFrame())) zoomAt(V.zpct || 1, cv.width / 2, cv.height / 2); } else zoomFit(); },
           x: () => zoomAt(2, cv.width / 2, cv.height / 2, false, true),
