@@ -2,6 +2,8 @@
 
 Status: parked on 2026-10-03. Main at 0660533 keeps what is merged (Pan Diff overlay, Detector Anchor, User Anchors, `MOTION_V` 5). Nothing below is merged. Reason: the no-selection path has no seed that passes the bar, and the automatic Auto Seed fallback fails the user's cost rule.
 
+Update (2026-10-03): the user accepted the 0340 trade-off, and the whole-burst seed (B2-BT-box, the Task 2 section below) shipped as the Motion Seed on branch `pdiff-wbseed` (c75161c, `MOTION_V` 6, switch `MAGPIE_MOTION_WBSEED`). It replaces the frame-0 auto seed only when there is no user anchor, detector chain or selection/subject seed. The runtime matches the spike row for row on all sets (hits against the detector reference, not human ground truth: b2 9/16, 0340 1/12, held-out 48/106). The automatic Auto Seed (Task 3) stays parked.
+
 Labels: "detector reference" means the detector's box per frame, not human ground truth. Only the 0730 eye points are human labels. Hit = IoU >= 0.3 with the reference, or the reference centre inside the box.
 
 ## What works (merged)
@@ -15,7 +17,7 @@ Further findings from the burst 246 spike (branch `pdiff-wbseed-spike`, commits 
 - The User Anchor gate was clamped beyond the chain ends (DOMDIAG variants outside the chain span were tried in c3a9adc; none fixed b2 without a seed).
 - `JUMP_K` 2.0 instead of 1.0 is a small free gain; not adopted.
 
-## Whole-burst seed spike (Task 2, failed the bar)
+## Whole-burst seed spike (Task 2, failed the bar; shipped later as the Motion Seed)
 Idea (user): pick the object that stands out against a background that barely moves or drifts steadily in one direction; leaf flicker is background. Bar: b2 better than 0/16, no regression vs main (A = the current frame-0 seed) on 0489, 0730, 0687, 0142, 0340.
 
 Round 4 (4ea3fac), coherent translation scores C1..C3 on blob-id tracks: best C2-box total 149 vs A 139, but b3 (R52_2264..2282) 0/19 vs A 10/19 (the bird track oscillates: oscillation 0.50, straightness 0.55). Chain mode was worse everywhere.
