@@ -365,6 +365,7 @@ CULL_MARGIN = 256 * 1024 * 1024  # free space kept on the destination drive afte
 CULL_RECENT = 20  # copy folders kept in the C dialog's list (config.json cull_recent)
 
 TRACKED_PATH = os.path.join(CACHE_DIR, 'tracked.json')  # burst tracks applied to their bursts (POST /api/track)
+MANCHORS_PATH = os.path.join(CACHE_DIR, 'motion_anchors.json')  # the user's motion anchors (POST /api/motion/anchor)
 SCORE_EVERY = 2.0  # s between burst re-scorings of a folder while its frames change
 SAVE_EVERY = 60.0  # s between cache saves during a long box-only pass
 
@@ -399,13 +400,14 @@ RATE_COLS += [c for c in RATE_COLS_SUBJECT if c not in RATE_COLS]
 
 def set_state_dir(d):
     """put the viewer's own files (cache, config, culls, default ratings) in folder d"""
-    global CACHE_DIR, CACHE_PATH, RATINGS_PATH, CONFIG_PATH, CULLS_PATH, TRACKED_PATH
+    global CACHE_DIR, CACHE_PATH, RATINGS_PATH, CONFIG_PATH, CULLS_PATH, TRACKED_PATH, MANCHORS_PATH
     CACHE_DIR = os.path.abspath(d)
     CACHE_PATH = os.path.join(CACHE_DIR, 'cache.json')
     RATINGS_PATH = os.path.join(CACHE_DIR, 'ratings_user.csv')
     CONFIG_PATH = os.path.join(CACHE_DIR, 'config.json')
     CULLS_PATH = os.path.join(CACHE_DIR, 'culls.csv')
     TRACKED_PATH = os.path.join(CACHE_DIR, 'tracked.json')
+    MANCHORS_PATH = os.path.join(CACHE_DIR, 'motion_anchors.json')
 
 
 def sig(p):
@@ -2362,6 +2364,7 @@ EXIFS = LRU(2000)  # EXIF readout fields of frames whose cache rows predate them
 LIBVIEW = libview.Cache()  # library-view results of the last few frames (GET /api/libview)
 FOCUSMAPS = LRU(16)  # whole-frame focus maps of the last frames (GET /api/focusmap; display only)
 MOTIONS = LRU(6)  # Pan Diff windows of the last bursts (GET /api/motion; display only; also stored under motion/)
+MOTION_ANCHORED = LRU(24)  # Detector Anchor answers (targets, info) of windows: (frame keys, seed key, chain hash)
 MOTION_JOBS = {}  # windows being tracked: (frame keys, seed key) -> {done, total, error}
 MOTION_JOBS_LOCK = threading.Lock()
 STACKS = LRU(8)  # Stack Map summaries of the last bursts (GET /api/focusmap on a no-AF frame; display only)
@@ -2372,6 +2375,7 @@ DV_FILES = 64
 TRACKS = LRU(8)  # burst subject tracks and their measurements (POST /api/track; display only)
 TRACK_LOCK = threading.Lock()  # one track at a time (the detector session and the CPU are shared)
 TRACKED_LOCK = threading.Lock()  # tracked.json: the applied tracks
+MANCHORS_LOCK = threading.Lock()  # motion_anchors.json: the user's motion anchors
 SEG_LOCK = threading.Lock()  # the subject network's session: one mask at a time
 SUBJ_BANDS = ('sharp', 'likely', 'unsure', 'soft')  # the Subject Score bands that replace the box band
 TRACK_MEASURE_JOBS = max(1, min(8, (os.cpu_count() or 2) // 2))  # threads measuring a track's frames
@@ -2599,6 +2603,40 @@ def _tracked_job(d, key):
         if TRACKED_JOBS.get((d, key)) == 'queued':
             TRACKED_JOBS[(d, key)] = 'running'
             tracked_remeasure(d, key)
+
+
+def manchors_load():
+    """motion_anchors.json: {folder: [{file, id (the frame's capture id), box (full px), kind 'point' | 'box'}]},
+    the user's Pan Diff anchors (POST /api/motion/anchor), one per frame; a missing or broken file is empty"""
+    try:
+        with open(MANCHORS_PATH, encoding='utf-8') as f:
+            t = json.load(f)
+        return t if isinstance(t, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def manchors_save(t):
+    """write motion_anchors.json atomically (a temporary file, then a rename)"""
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    tmp = MANCHORS_PATH + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(t, f, indent=1)
+    os.replace(tmp, MANCHORS_PATH)
+
+
+def manchors_of(d, fmap, names):
+    """-> [(index in names, [x0, y0, x1, y1])] the user's anchors of folder d on the frames `names` (a window of one
+    burst), in frame order; an entry counts when its file is in the folder with the capture id stored for it"""
+    with MANCHORS_LOCK:
+        ents = manchors_load().get(d) or []
+    at = {e['file']: e for e in ents if isinstance(e, dict) and e.get('file') and e.get('box')}
+    out = []
+    for k, nm in enumerate(names):
+        e = at.get(nm)
+        if e and nm in fmap and (not e.get('id') or frame_id(fmap[nm]) == e['id']):
+            out.append((k, [float(v) for v in e['box']]))
+    return out
 
 
 def tracked_save(t):
@@ -3032,17 +3070,20 @@ def tracked_overlay(out, burst, fmap):
     )
 
 
-def selected_frame(p, auto=True):
+def selected_frame(p, auto=True, tracked=None):
     """(the frame's entry of its burst's applied subject selection [p, band, rank, n, how, box, af_band, af_p,
     subject], the whole overlay) or (None, None): the burst has none, or the subject is out of this frame or lost.
     auto=False: an automatic selection (Auto Seed) counts as none, for the AF box mode, where only a selection
-    made with T replaces the AF box"""
+    made with T replaces the AF box. tracked: the already loaded tracked.json (tracked_load()) of a caller that
+    asks for many frames, so that the file is read once; None reads it"""
     d, name = os.path.dirname(p), os.path.basename(p)
     b = ((STORE.folders.get(d) or {}).get('fmap') or {}).get(name, {}).get('burst')
     if b is None:
         return None, None
-    with TRACKED_LOCK:
-        ov = tracked_folder(tracked_load(), d).get(str(b))
+    if tracked is None:
+        with TRACKED_LOCK:
+            tracked = tracked_load()
+    ov = tracked_folder(tracked, d).get(str(b))
     ent = ov and (auto or not ov.get('auto')) and (ov.get('frames') or {}).get(name)
     return (ent, ov) if ent and ent[5] is not None else (None, None)
 
@@ -3469,6 +3510,8 @@ class H(BaseHTTPRequestHandler):
                 return self.post_caches_reset()
             if urlparse(self.path).path == '/api/track':
                 return self.post_track()
+            if urlparse(self.path).path == '/api/motion/anchor':
+                return self.post_motion_anchor()
             if urlparse(self.path).path == '/api/autoseed':
                 return self.post_autoseed()
             if urlparse(self.path).path == '/api/track/undo':
@@ -3658,7 +3701,9 @@ class H(BaseHTTPRequestHandler):
         meta = dict(files=files[s0:s1], start=s0, core=list(core), burst_n=len(files))
         r = MOTIONS.d.get((keys, sk)) or motion.stored(CACHE_DIR, list(keys), sk)
         if r is not None:
-            return self.json(dict(r, **meta, state='ready'))
+            return self.json(
+                dict(self.motion_anchored(motion, r, d, fmap, files[s0:s1], keys, sk), **meta, state='ready')
+            )
         with MOTION_JOBS_LOCK:
             job = MOTION_JOBS.get((keys, sk))
             if job is not None and job['error'] is not None:  # a failed run is told once, then forgotten
@@ -3666,13 +3711,66 @@ class H(BaseHTTPRequestHandler):
                 return self.json(dict(meta, state='error', error=job['error']))
             r = MOTIONS.d.get((keys, sk))
             if r is not None:  # finished between the first look and the lock
-                return self.json(dict(r, **meta, state='ready'))
+                return self.json(
+                    dict(self.motion_anchored(motion, r, d, fmap, files[s0:s1], keys, sk), **meta, state='ready')
+                )
             if job is None:
                 job = MOTION_JOBS[(keys, sk)] = dict(done=0, total=2 * len(paths), error=None)
                 threading.Thread(
                     target=self.motion_run, args=(motion, job, keys, paths, seeds), daemon=True, name='motion-pdiff'
                 ).start()
         return self.json(dict(meta, state='run', done=job['done'], total=job['total']))
+
+    @staticmethod
+    def motion_anchored(motion, r, d, fmap, names, keys, sk):
+        """the window result r with its target replaced by the anchored one (motion.anchor): the user's anchors
+        (manchors_of, motion_anchors.json) and the Detector Anchor chain from the per-frame subject boxes the viewer
+        already has (motion_cands). -> r unchanged when there is no anchor (no user anchor, and the detector anchor
+        off or no chain found); else a copy with targets = [the anchored target], seed 'user' | 'detector' and anchor =
+        {source 'user' | 'selection' | 'subject', chain, motion, held, lost: frame counts, user: the window frame
+        indices of the user's anchors, ms}. Memoised on the window, the seeds, the chain boxes and the user's anchors,
+        so a walk through the burst computes it once and a changed anchor recomputes only its window"""
+        user = manchors_of(d, fmap, names)
+        cands, src = H.motion_cands(d, fmap, names) if motion.anchor_on() else ([], '')
+        if not user and not any(cands):
+            return r
+        key = (keys, sk, hash(repr((cands, user))))
+        hit = MOTION_ANCHORED.d.get(key)
+        if hit is None:
+            t0 = time.perf_counter()
+            a = motion.anchor(r, cands, user)
+            ms = round(1e3 * (time.perf_counter() - t0), 1)
+            hit = (None,) if a is None else (a['targets'], dict(a['anchor'], source='user' if user else src, ms=ms))
+            with MOTION_ANCHORED.lock:
+                MOTION_ANCHORED.d[key] = hit
+                while len(MOTION_ANCHORED.d) > MOTION_ANCHORED.n:
+                    MOTION_ANCHORED.d.popitem(last=False)
+        if hit[0] is None:
+            return r
+        return dict(r, targets=hit[0], seed='user' if user else 'detector', anchor=hit[1])
+
+    @staticmethod
+    def motion_cands(d, fmap, names):
+        """-> (cands, source): per frame of names [] or [[x0, y0, x1, y1]] in full px, the viewer's own subject box:
+        the selection of the frame's burst (T or Auto Seed, tracked.json), else the first valid box of the frame's
+        subj_box column; never a new detection run. source: 'selection' | 'subject' | ''"""
+        cands, src = [], ''
+        with TRACKED_LOCK:
+            tracked = tracked_load()  # once for all frames of the window
+        for nm in names:
+            sel, _ = selected_frame(os.path.join(d, nm), True, tracked)
+            b = [float(v) for v in (_ent_subj(sel).get('box') or sel[5])] if sel else None
+            if b is not None:
+                src = 'selection'
+            else:
+                for part in str((fmap.get(nm) or {}).get('subj_box') or '').split(';'):
+                    c = parse_box(part)
+                    if c and c[2] > c[0] and c[3] > c[1]:
+                        b = [float(v) for v in c]
+                        src = src or 'subject'
+                        break
+            cands.append([b] if b else [])
+        return cands, src
 
     @staticmethod
     def motion_run(motion, job, keys, paths, seeds):
@@ -4136,6 +4234,101 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(ok=True, msg=msg, sections=caches_info()))
         finally:
             CACHES_LOCK.release()
+
+    def post_motion_anchor(self):
+        """POST /api/motion/anchor {p, box | point | clear | clear_all}: the User Anchor of the Pan Diff target track
+        (motion_anchors.json in the state folder, one per frame). box: [x0, y0, x1, y1] in full px, stored as given.
+        point: [x, y] in full px, snapped to the Pan Diff blob of frame p that contains it (the smallest), else to the
+        frame's subj_box under it, else a box of 1/12 of the frame width centred on it; the window result of frame p
+        must be ready (the overlay open) for a point. clear: drop the anchor of frame p; clear_all: drop all anchors of
+        p's burst. -> {ok, box, kind, snap 'blob' | 'subject' | 'default' | 'box', n (anchors left in the burst)}"""
+        n = self.clen(4096)
+        if n is None:
+            return
+        try:
+            q = json.loads(self.rfile.read(n) or b'{}')
+        except ValueError:
+            return self.json(dict(error='bad JSON'), 400)
+        if not isinstance(q, dict):
+            return self.json(dict(error='bad JSON'), 400)
+        p = STORE.allowed(q.get('p'))
+        if not p:
+            return self.json(dict(error='not under a root'), 403)
+        d, name = os.path.dirname(p), os.path.basename(p)
+        fmap = STORE.loaded(d).get('fmap') or {}
+        me = fmap.get(name)
+        if not me or me.get('burst') is None:
+            return self.json(dict(error='the frame is not in a scored burst yet'), 400)
+        rows = sorted((f for f in fmap.values() if f.get('burst') == me['burst']), key=lambda f: f.get('i') or 0)
+        files = [f['file'] for f in rows]
+        box, snap = None, 'box'
+        if q.get('box') is not None:
+            try:
+                box = [float(v) for v in q['box']]
+            except (TypeError, ValueError):
+                box = None
+            if box is None or len(box) != 4 or not all(np.isfinite(box)) or box[2] - box[0] < 4 or box[3] - box[1] < 4:
+                return self.json(dict(error='bad box'), 400)
+        elif q.get('point') is not None:
+            try:
+                x, y = (float(v) for v in q['point'])
+            except (TypeError, ValueError):
+                return self.json(dict(error='bad point'), 400)
+            try:
+                from field import motion
+            except Exception as e:
+                return self.json(dict(error=f'motion unavailable ({type(e).__name__}: {e})'), 503)
+            (s0, s1), _ = motion.window(files.index(name), len(files))
+            try:
+                keys = tuple(motion.file_key(os.path.join(d, f)) for f in files[s0:s1])
+            except OSError as e:
+                return self.json(dict(error=f'cannot read the frames ({e})'), 400)
+            sk = motion.seeds_key(self.motion_seeds(d, fmap, files[s0]))
+            r = MOTIONS.d.get((keys, sk)) or motion.stored(CACHE_DIR, list(keys), sk)
+            if r is None:
+                return self.json(dict(error='open the Pan Diff overlay first (n), then place the anchor'), 409)
+            k = files.index(name) - s0
+            snap, hit = 'default', None
+            for b in r['blobs']:  # the smallest blob of this frame that holds the point
+                if b[0] == k and b[2] <= x <= b[4] and b[3] <= y <= b[5]:
+                    if hit is None or b[6] < hit[6]:
+                        hit = b
+            if hit is not None:
+                box, snap = [float(hit[2]), float(hit[3]), float(hit[4]), float(hit[5])], 'blob'
+            else:
+                for part in str(me.get('subj_box') or '').split(';'):
+                    c = parse_box(part)
+                    if c and c[0] <= x <= c[2] and c[1] <= y <= c[3]:
+                        box, snap = [float(v) for v in c], 'subject'
+                        break
+            if box is None:
+                s = r['w'] / 12.0
+                box = [x - s / 2, y - s / 2, x + s / 2, y + s / 2]
+        elif not (q.get('clear') or q.get('clear_all')):
+            return self.json(dict(error='nothing to do'), 400)
+        with MANCHORS_LOCK:
+            t = manchors_load()
+            cur = [e for e in (t.get(d) or []) if isinstance(e, dict)]
+            gone = set(files) if q.get('clear_all') else {name}
+            cur = [e for e in cur if e.get('file') not in gone]
+            if box is not None:
+                cur.append(
+                    dict(
+                        file=name,
+                        id=frame_id(me),
+                        box=[round(v, 1) for v in box],
+                        kind='point' if q.get('point') is not None else 'box',
+                    )
+                )
+            if cur:
+                t[d] = cur
+            else:
+                t.pop(d, None)
+            manchors_save(t)
+        left = sum(1 for e in cur if e.get('file') in set(files))
+        return self.json(
+            dict(ok=True, box=box, kind='point' if q.get('point') is not None else 'box', snap=snap, n=left)
+        )
 
     def post_track_undo(self):
         """POST /api/track/undo {d, burst}: drop the track applied to burst of folder d (tracked.json); the page

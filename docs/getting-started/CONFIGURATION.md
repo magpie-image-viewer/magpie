@@ -114,6 +114,15 @@ See [DETECTOR.md](DETECTOR.md) for the setup.
 
 `MAGPIE_DET_SERVER` and `MAGPIE_DET_AUTHKEY` are set by the program itself for its worker processes. Do not set them.
 
+## Motion overlay
+
+The Pan Diff overlay (key N). See [USER-GUIDE.md](../viewer/USER-GUIDE.md#the-motion-overlay).
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `MAGPIE_MOTION_ANCHOR` | `0` turns the Detector Anchor of the Motion overlay off: the target is the library's own track. User Anchors still apply. | `1` |
+| `MAGPIE_MOTION_ANCHOR_SIZE` | `1`: boxes carried by Pan Diff motion take the size of the chain's detector boxes. | `0` |
+
 ## Command-line options
 
 The main options of `af_viewer.py` are in the [README](../../README.md#viewer-options) and in `python af_viewer.py -h`. For `af_field.py`, run `python af_field.py -h`.
