@@ -34,7 +34,7 @@ from collections import OrderedDict
 
 import numpy as np
 
-MOTION_V = 3  # bump when a pan, a blob or a target track can change (cache key of the stored windows)
+MOTION_V = 4  # bump when a pan, a blob or a target track can change (cache key of the stored windows)
 QS = 4  # grey decode scale: 1/4 of the full size (2048 x 1366 px for 8192 px)
 WHOLE = 48  # a burst of up to this many frames is tracked whole; a longer one in blocks (see window())
 BLOCK = 32  # frames of a block of a long burst (aligned: the block of frame i starts at i // BLOCK * BLOCK)
@@ -47,7 +47,11 @@ STATES = ('ok', 'held', 'lost', 'reacq')  # SHARP_PDIFF_OK .. SHARP_PDIFF_REACQ
 
 _lock = threading.Lock()
 _grey = OrderedDict()
-_lib = [None, '']  # the sharplib handle with sharp_pdiff_* bound (None when unavailable), the reason
+_lib = [
+    None,
+    '',
+    1,
+]  # the sharplib handle with sharp_pdiff_* bound (None when unavailable), the reason, sharp_pdiff_version()
 
 _i, _f = ctypes.c_int, ctypes.c_float
 _HYP = 4  # SHARP_PDIFF_MAX_HYP
@@ -85,6 +89,19 @@ class _Params(ctypes.Structure):
         ('vel_smooth', _f),
         ('keep_maps', _i),
         ('map_div', _i),
+    ]
+
+
+class _ParamsV2(_Params):
+    # sharp_pdiff_version() >= 2: the fields appended to the end of the struct (min3 residual, neighbour gate, size
+    # cap, edge exit); the defaults of sharp_pdiff_params_default are the new behaviour
+    _fields_ = [
+        ('min3', _i),
+        ('nmin', _f),
+        ('size_cap', _f),
+        ('exit_x', _f),
+        ('exit_tol', _f),
+        ('exit_reacq', _f),
     ]
 
 
@@ -169,10 +186,15 @@ def _sharp():
                 P = ctypes.POINTER
                 lib.sharp_pdiff_version.restype = i
                 lib.sharp_pdiff_version.argtypes = []
+                ver = lib.sharp_pdiff_version()
+                pt = _ParamsV2 if ver >= 2 else _Params  # the struct layout of the library's version
                 lib.sharp_pdiff_params_default.restype = None
-                lib.sharp_pdiff_params_default.argtypes = [P(_Params)]
+                lib.sharp_pdiff_params_default.argtypes = [P(pt)]
                 lib.sharp_pdiff_open.restype = i
-                lib.sharp_pdiff_open.argtypes = [i, i, P(_Params), P(vp)]
+                lib.sharp_pdiff_open.argtypes = [i, i, P(pt), P(vp)]
+                if hasattr(lib, 'sharp_pdiff_threads'):
+                    lib.sharp_pdiff_threads.restype = i
+                    lib.sharp_pdiff_threads.argtypes = [vp, i]
                 lib.sharp_pdiff_push.restype = i
                 lib.sharp_pdiff_push.argtypes = [vp, vp, st, vp, vp, i, i, st]
                 lib.sharp_pdiff_seed.restype = i
@@ -187,7 +209,7 @@ def _sharp():
                 lib.sharp_pdiff_map.argtypes = [vp, i, vp, st]
                 lib.sharp_pdiff_close.restype = None
                 lib.sharp_pdiff_close.argtypes = [vp]
-                _lib[0], _lib[1] = lib, ''
+                _lib[0], _lib[1], _lib[2] = lib, '', ver
         return _lib[0]
 
 
@@ -278,7 +300,7 @@ def track(greys, w, h, seeds=None, progress=None, params=None):
         raise RuntimeError(_lib[1])
     gh, gw = greys[0].shape
     sx, sy = w / gw, h / gh  # full px per grey px (QS, to the exact size)
-    p = _Params()
+    p = (_ParamsV2 if _lib[2] >= 2 else _Params)()
     lib.sharp_pdiff_params_default(ctypes.byref(p))
     p.keep_maps = 1 if MAP_DIV else 0
     p.map_div = MAP_DIV or 4
@@ -289,6 +311,8 @@ def track(greys, w, h, seeds=None, progress=None, params=None):
     if rc:
         raise RuntimeError(f'sharp_pdiff_open failed ({rc})')
     try:
+        if hasattr(lib, 'sharp_pdiff_threads'):
+            lib.sharp_pdiff_threads(hd, 0)  # auto: the smaller of 8 and the hardware threads
         for k, g in enumerate(greys):
             g = np.ascontiguousarray(g, dtype=np.uint8)
             rc = lib.sharp_pdiff_push(hd, g.ctypes.data, g.strides[0], None, None, 0, 0, 0)
