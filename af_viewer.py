@@ -3667,7 +3667,8 @@ class H(BaseHTTPRequestHandler):
         'subject' | 'auto' | 'none', seeds, steps with the pan, blobs, targets, maps, ms) plus files (the window's file
         names in order), start (index of its first frame in the burst), core (the frames it answers for) and state
         'ready'. The target is seeded from the cached subject of the window's first frame (motion_seeds), else by the
-        Motion Seed (motion_seeded; seed 'motion', wbseed {track, frame, ms}), else by the library's automatic seed. A window that is not stored is computed by a background thread and the answer is
+        Motion Seed (motion_seeded; seed 'motion', wbseed {track, frame, ms}), else by the library's automatic seed.
+        A window that is not stored is computed by a background thread and the answer is
         state 'run' with done / total frames until it is ready (the page polls and shows the progress in the activity
         area); an error answers state 'error' with the text. Display only: nothing feeds a focus value, a band or the
         burst tracker. Stored under motion/ in the state folder (MOTION_V and the seed boxes in the key)"""
@@ -3731,8 +3732,8 @@ class H(BaseHTTPRequestHandler):
         off or no chain found); else a copy with targets = [the anchored target], seed 'user' | 'detector' and anchor =
         {source 'user' | 'selection' | 'subject', chain, motion, held, lost: frame counts, user: the window frame
         indices of the user's anchors, ms}. Memoised on the window, the seeds, the chain boxes and the user's anchors,
-        so a walk through the burst computes it once and a changed anchor recomputes only its window. Without any of them
-        the Motion Seed (motion_seeded) applies unless the window was seeded from a selection or subject box"""
+        so a walk through the burst computes it once and a changed anchor recomputes only its window. Without any of
+        them the Motion Seed (motion_seeded) applies unless the window was seeded from a selection or subject box"""
         user = manchors_of(d, fmap, names)
         cands, src = H.motion_cands(d, fmap, names) if motion.anchor_on() else ([], '')
         if not user and not any(cands):
