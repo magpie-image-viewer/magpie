@@ -24,8 +24,12 @@ the boxes the user placed (the User Anchor, Ctrl+click or Ctrl+drag in the overl
 window picks the chain boxes that are consistent with each other; a user box is a hard entry that is kept as it is and
 makes the chain thin or thick regardless of CHAIN_SHARE; a chain box that disagrees with the track that starts from the
 user boxes is dropped. Between chain frames the box is carried by the Pan Diff blobs, else held, then lost. Precedence:
-user anchors, detector chain, tracked selection or subject box seed (library track), the library's automatic seed.
+user anchors, detector chain, tracked selection or subject box seed (library track), the Motion Seed, nothing.
 MAGPIE_MOTION_ANCHOR=0 gives the library track only.
+
+Motion Seed (motion_seed(), used when the window has no selection, subject seed, user anchor or chain): the target is the
+blob track that moves most against the background of the whole window, seeded at its largest box, instead of the
+library's automatic seed (the largest blob of the first frames). MAGPIE_MOTION_WBSEED=0 gives the library's seed.
 
 Vectors and boxes are in full-size pixels of the unrotated frame (the page rotates the picture by the EXIF
 orientation and turns the overlay with it).
@@ -38,12 +42,13 @@ import json
 import os
 import struct
 import threading
+import time
 import zlib
 from collections import OrderedDict
 
 import numpy as np
 
-MOTION_V = 5  # bump when a pan, a blob or a target track can change (cache key of the stored windows)
+MOTION_V = 6  # bump when a pan, a blob or a target track can change (cache key of the stored windows)
 QS = 4  # grey decode scale: 1/4 of the full size (2048 x 1366 px for 8192 px)
 WHOLE = 48  # a burst of up to this many frames is tracked whole; a longer one in blocks (see window())
 BLOCK = 32  # frames of a block of a long burst (aligned: the block of frame i starts at i // BLOCK * BLOCK)
@@ -865,6 +870,100 @@ def anchor(r, cands, user=None):
         cnt[kind] += 1
     t = dict(box0=[int(round(v)) for v in ch[0][1]], st=st, id=ids, b=boxes)
     return dict(targets=[t], anchor=dict(cnt, user=[f for f, _ in user or []]))
+
+
+# ---- Motion Seed --------------------------------------------------------------------------------------------
+
+BG_R = 0.125  # Motion Seed: the background step of a track step is the median step of the other tracks within this share of W
+BG_MIN = 3  # ... and needs at least this many other tracks on the same frame pair (else (0, 0))
+
+
+def _track_steps(tr):
+    """-> [(track index, frame f, world centre at f, world step f -> f + 1)] of every consecutive-frame step of every
+    track of _tracks"""
+    out = []
+    for i, t in enumerate(tr):
+        fr = t['fr']
+        for j in range(len(fr) - 1):
+            if fr[j + 1] == fr[j] + 1:
+                out.append((i, int(fr[j]), t['w'][j], t['w'][j + 1] - t['w'][j]))
+    return out
+
+
+def _bg_steps(steps, rad):
+    """-> (len(steps), 2) the background step of each step: the median world step of the OTHER tracks that step on the
+    same frame pair with their centre within rad of this step's centre; (0, 0) with fewer than BG_MIN such tracks"""
+    bg = np.zeros((len(steps), 2))
+    by = {}
+    for k, s in enumerate(steps):
+        by.setdefault(s[1], []).append(k)
+    for ks in by.values():
+        c = np.array([steps[k][2] for k in ks])
+        v = np.array([steps[k][3] for k in ks])
+        ti = np.array([steps[k][0] for k in ks])
+        for a, k in enumerate(ks):
+            m = (np.hypot(*(c - c[a]).T) <= rad) & (ti != ti[a])
+            if m.sum() >= BG_MIN:
+                bg[k] = np.median(v[m], axis=0)
+    return bg
+
+
+def motion_seed(r):
+    """The Motion Seed target of a window result r (see track()) -> dict(targets, info) or None when the window has no
+    blob track of 3 frames. The score of a track of k frames: with s_t its world step and b_t the background step of
+    that step (_bg_steps), D = |sum (s_t - b_t)| / W x 1000, Dst = D / (sum |s_t - b_t| / W x 1000), dur = k / n,
+    sizecons = 1 - min(1, std / mean of the box side sqrt(w h)), edge = share of the boxes within 1 % of W of the
+    frame border, ashare = mean box area / frame area; B2 = D x Dst x dur x sizecons x (1 - edge) x sqrt(ashare). The
+    track with the highest B2 (the first of the blob ids on a tie) is the target. It is seeded at its largest box (the
+    first on a tie) and run by _run to the last frame and back to the first; the seed frame is ok with that box, a
+    frame of a held box keeps it, a frame without a box has [0, 0, 0, 0]. Target ids start at 1 and grow by 1 at each
+    'reacq' frame. targets: one target in the shape of track(); info: {track: the blob id, frame: the seed frame index,
+    ms}."""
+    t0 = time.perf_counter()
+    n, w, h = r['n'], r['w'], r['h']
+    pan = np.array([s['pan'] for s in r['steps']], float)
+    cum = np.cumsum(pan, axis=0)
+    tr = _tracks(r['blobs'], cum, w, h, n)
+    if not tr:
+        return None
+    b = np.asarray(r['blobs'], float).reshape(-1, 11)
+    ids = [int(i) for i in np.unique(b[:, 1]) if int((b[:, 1] == i).sum()) >= 3]
+    steps = _track_steps(tr)
+    bg = _bg_steps(steps, BG_R * w)
+    sv = np.array([s[3] for s in steps]).reshape(-1, 2)
+    ti = np.array([s[0] for s in steps], int)
+    m = 0.01 * w
+    best, best_b2 = 0, None
+    for i, t in enumerate(tr):
+        bx = t['box']
+        area = (bx[:, 2] - bx[:, 0]) * (bx[:, 3] - bx[:, 1])
+        side = np.sqrt(np.maximum(1.0, area))
+        sizecons = 1 - min(1.0, float(side.std() / side.mean()))
+        edge = float(np.mean((bx[:, 0] <= m) | (bx[:, 1] <= m) | (bx[:, 2] >= w - m) | (bx[:, 3] >= h - m)))
+        sel = ti == i
+        rel = sv[sel] - bg[sel]
+        d = float(np.hypot(*rel.sum(0))) / w * 1000 if sel.any() else 0.0
+        den = float(np.hypot(*rel.T).sum()) / w * 1000 if sel.any() else 0.0
+        dst = d / den if den > 0 else 0.0
+        ashare = float(np.mean(area) / (w * h))
+        b2 = d * dst * (len(t['fr']) / n) * sizecons * (1 - edge) * float(np.sqrt(ashare))
+        if best_b2 is None or b2 > best_b2:
+            best, best_b2 = i, b2
+    t = tr[best]
+    k = int(np.argmax((t['box'][:, 2] - t['box'][:, 0]) * (t['box'][:, 3] - t['box'][:, 1])))
+    f0, box = int(t['fr'][k]), [float(v) for v in t['box'][k]]
+    bl = _blobs_by_frame(r)
+    st, bs = ['lost'] * n, [[0, 0, 0, 0]] * n
+    st[f0], bs[f0] = 'ok', [int(round(v)) for v in box]
+    for step, stop in ((1, n), (-1, -1)):
+        for f, (bx, s, _) in _run(bl, pan, w, h, f0, box, step, stop).items():
+            st[f], bs[f] = s, [int(round(v)) for v in bx] if bx is not None else [0, 0, 0, 0]
+    tid, ident = 1, []
+    for s in st:
+        tid += s == 'reacq'
+        ident.append(tid)
+    tg = dict(box0=bs[f0], st=st, id=ident, b=bs)
+    return dict(targets=[tg], info=dict(track=ids[best], frame=f0, ms=round(1e3 * (time.perf_counter() - t0), 1)))
 
 
 # ---- the stored windows ------------------------------------------------------------------------------------

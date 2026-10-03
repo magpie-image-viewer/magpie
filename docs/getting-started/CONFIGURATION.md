@@ -121,6 +121,7 @@ The Pan Diff overlay (key N). See [USER-GUIDE.md](../viewer/USER-GUIDE.md#the-mo
 | Variable | Meaning | Default |
 |---|---|---|
 | `MAGPIE_MOTION_ANCHOR` | `0` turns the Detector Anchor of the Motion overlay off: the target is the library's own track. User Anchors still apply. | `1` |
+| `MAGPIE_MOTION_WBSEED` | `0` turns the Motion Seed of the Motion overlay off: a burst with no selection, subject seed, user anchor or detector chain gets the library's automatic seed (the largest blob of the first frames) instead of the blob that moves most against the background over the whole burst. | `1` |
 | `MAGPIE_MOTION_ANCHOR_SIZE` | `1`: boxes carried by Pan Diff motion take the size of the chain's detector boxes. | `0` |
 
 ## Command-line options

@@ -2364,6 +2364,8 @@ EXIFS = LRU(2000)  # EXIF readout fields of frames whose cache rows predate them
 LIBVIEW = libview.Cache()  # library-view results of the last few frames (GET /api/libview)
 FOCUSMAPS = LRU(16)  # whole-frame focus maps of the last frames (GET /api/focusmap; display only)
 MOTIONS = LRU(6)  # Pan Diff windows of the last bursts (GET /api/motion; display only; also stored under motion/)
+MOTION_WBSEED = os.environ.get('MAGPIE_MOTION_WBSEED', '1') != '0'  # 0: no Motion Seed, the library's automatic seed
+MOTION_SEEDED = LRU(24)  # Motion Seed answers (targets, info) of windows: (frame keys, seed key)
 MOTION_ANCHORED = LRU(24)  # Detector Anchor answers (targets, info) of windows: (frame keys, seed key, chain hash)
 MOTION_JOBS = {}  # windows being tracked: (frame keys, seed key) -> {done, total, error}
 MOTION_JOBS_LOCK = threading.Lock()
@@ -3665,7 +3667,7 @@ class H(BaseHTTPRequestHandler):
         'subject' | 'auto' | 'none', seeds, steps with the pan, blobs, targets, maps, ms) plus files (the window's file
         names in order), start (index of its first frame in the burst), core (the frames it answers for) and state
         'ready'. The target is seeded from the cached subject of the window's first frame (motion_seeds), else by the
-        library's automatic seed. A window that is not stored is computed by a background thread and the answer is
+        Motion Seed (motion_seeded; seed 'motion', wbseed {track, frame, ms}), else by the library's automatic seed. A window that is not stored is computed by a background thread and the answer is
         state 'run' with done / total frames until it is ready (the page polls and shows the progress in the activity
         area); an error answers state 'error' with the text. Display only: nothing feeds a focus value, a band or the
         burst tracker. Stored under motion/ in the state folder (MOTION_V and the seed boxes in the key)"""
@@ -3729,11 +3731,12 @@ class H(BaseHTTPRequestHandler):
         off or no chain found); else a copy with targets = [the anchored target], seed 'user' | 'detector' and anchor =
         {source 'user' | 'selection' | 'subject', chain, motion, held, lost: frame counts, user: the window frame
         indices of the user's anchors, ms}. Memoised on the window, the seeds, the chain boxes and the user's anchors,
-        so a walk through the burst computes it once and a changed anchor recomputes only its window"""
+        so a walk through the burst computes it once and a changed anchor recomputes only its window. Without any of them
+        the Motion Seed (motion_seeded) applies unless the window was seeded from a selection or subject box"""
         user = manchors_of(d, fmap, names)
         cands, src = H.motion_cands(d, fmap, names) if motion.anchor_on() else ([], '')
         if not user and not any(cands):
-            return r
+            return H.motion_seeded(motion, r, keys, sk)
         key = (keys, sk, hash(repr((cands, user))))
         hit = MOTION_ANCHORED.d.get(key)
         if hit is None:
@@ -3746,8 +3749,29 @@ class H(BaseHTTPRequestHandler):
                 while len(MOTION_ANCHORED.d) > MOTION_ANCHORED.n:
                     MOTION_ANCHORED.d.popitem(last=False)
         if hit[0] is None:
-            return r
+            return H.motion_seeded(motion, r, keys, sk)
         return dict(r, targets=hit[0], seed='user' if user else 'detector', anchor=hit[1])
+
+    @staticmethod
+    def motion_seeded(motion, r, keys, sk):
+        """the window result r with its target replaced by the Motion Seed (motion.motion_seed) -> r unchanged when the
+        switch MAGPIE_MOTION_WBSEED is 0, when the window was seeded from a selection or subject box (seed 'subject') or
+        when it has no blob track; else a copy with targets = [the Motion Seed target], seed 'motion' and wbseed =
+        {track, frame, ms}. Memoised on the window and the seeds"""
+        if not MOTION_WBSEED or r.get('seed') == 'subject':
+            return r
+        key = (keys, sk)
+        hit = MOTION_SEEDED.d.get(key)
+        if hit is None:
+            a = motion.motion_seed(r)
+            hit = (None,) if a is None else (a['targets'], a['info'])
+            with MOTION_SEEDED.lock:
+                MOTION_SEEDED.d[key] = hit
+                while len(MOTION_SEEDED.d) > MOTION_SEEDED.n:
+                    MOTION_SEEDED.d.popitem(last=False)
+        if hit[0] is None:
+            return r
+        return dict(r, targets=hit[0], seed='motion', wbseed=hit[1])
 
     @staticmethod
     def motion_cands(d, fmap, names):
