@@ -3070,17 +3070,20 @@ def tracked_overlay(out, burst, fmap):
     )
 
 
-def selected_frame(p, auto=True):
+def selected_frame(p, auto=True, tracked=None):
     """(the frame's entry of its burst's applied subject selection [p, band, rank, n, how, box, af_band, af_p,
     subject], the whole overlay) or (None, None): the burst has none, or the subject is out of this frame or lost.
     auto=False: an automatic selection (Auto Seed) counts as none, for the AF box mode, where only a selection
-    made with T replaces the AF box"""
+    made with T replaces the AF box. tracked: the already loaded tracked.json (tracked_load()) of a caller that
+    asks for many frames, so that the file is read once; None reads it"""
     d, name = os.path.dirname(p), os.path.basename(p)
     b = ((STORE.folders.get(d) or {}).get('fmap') or {}).get(name, {}).get('burst')
     if b is None:
         return None, None
-    with TRACKED_LOCK:
-        ov = tracked_folder(tracked_load(), d).get(str(b))
+    if tracked is None:
+        with TRACKED_LOCK:
+            tracked = tracked_load()
+    ov = tracked_folder(tracked, d).get(str(b))
     ent = ov and (auto or not ov.get('auto')) and (ov.get('frames') or {}).get(name)
     return (ent, ov) if ent and ent[5] is not None else (None, None)
 
@@ -3752,8 +3755,10 @@ class H(BaseHTTPRequestHandler):
         the selection of the frame's burst (T or Auto Seed, tracked.json), else the first valid box of the frame's
         subj_box column; never a new detection run. source: 'selection' | 'subject' | ''"""
         cands, src = [], ''
+        with TRACKED_LOCK:
+            tracked = tracked_load()  # once for all frames of the window
         for nm in names:
-            sel, _ = selected_frame(os.path.join(d, nm), True)
+            sel, _ = selected_frame(os.path.join(d, nm), True, tracked)
             b = [float(v) for v in (_ent_subj(sel).get('box') or sel[5])] if sel else None
             if b is not None:
                 src = 'selection'
