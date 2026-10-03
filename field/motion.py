@@ -1,94 +1,121 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Point Trails and Motion Blobs: the motion of a burst of frames, split into the background and what moves against it.
+"""Pan Diff: what moves against the background of a panned burst, and the track of a seeded target through it.
 
-View-only. Nothing here feeds a focus value, a band or the tracker; the motion overlay of the page (key N, GET
-/api/motion) draws the result over the main image so a person can see which things moved against the background
-of a panned burst. The result is a candidate list, not a decision: a later step may hand the blobs to the subject
-detection as candidate boxes.
+View-only. Nothing here feeds a focus value, a band or the burst tracker; the motion overlay of the page (key N, GET
+/api/motion) draws the result over the main image so a person can see the pan of the camera, the things that move
+against the background and the path of a chosen subject. The result is a candidate list, not a decision.
 
-The work is done by the multi-frame KLT point tracker in sharplib (sharp_klt_*, src/klt.cpp), on the 1/4-scale
-grey decode of the embedded full-size JPEGs (2048 x 1366 px for 8192 px; the tracker reduces them once more): corners
-in every bucket of a grid are followed from frame to frame by pyramidal Lucas-Kanade with a forward-backward check;
-every step is seeded with the global shift hypotheses (the phase-correlation peaks of the pair and the zero shift),
-so a pan of more than a thousand full-size px per frame is followed; a RANSAC affine fit per step is the
-background; the points whose residual motion against it is consistent over several frames are grouped into blobs
-with ids that hold across frames. A subject the photographer holds still while the background moves is a blob like
-any other. The library is the one cppbox loads (MAGPIE_SHARPLIB); a library without sharp_klt_open reports the
-method unavailable with a rebuild message and nothing else changes.
+The work is done by the pan-compensated differencing tracker in sharplib (sharp_pdiff_*, src/pdiff.cpp and
+src/pdiff_assoc.cpp), on the 1/4-scale grey decode of the embedded full-size JPEGs (2048 x 1366 px for 8192 px).
+Per frame step the global pan is found by phase correlation; the residual is the absolute difference of the frame and
+the pan-warped previous frame, divided by the local gradient; a median + MAD level cuts it into a mask; cells and
+connected components give the blobs of the frame, which keep ids from frame to frame. A target track starts from a
+seed box and follows the best blob near its prediction; it is held while no blob fits, lost after a few held frames
+and re-acquired when a blob of a fitting size shows up again. The seed is, in this order, the subject the viewer
+already has cached for the window's first frame (a selection of the burst, else the frame's own subject box),
+sharp_pdiff_seed_auto (the largest blob that persists over the first frames), or none (blobs only). The library is the
+one cppbox loads (MAGPIE_SHARPLIB); a library without sharp_pdiff_open reports the method unavailable with a rebuild
+message and nothing else changes. The tuned library defaults are used; chroma planes are not passed (the appearance
+feature is off).
 
 Vectors and boxes are in full-size pixels of the unrotated frame (the page rotates the picture by the EXIF
 orientation and turns the overlay with it).
 """
 
+import base64
 import ctypes
 import hashlib
 import json
 import os
+import struct
 import threading
+import zlib
 from collections import OrderedDict
 
 import numpy as np
 
-MOTION_V = 2  # bump when a track, the background model or a blob can change (cache key of the stored windows)
+MOTION_V = 3  # bump when a pan, a blob or a target track can change (cache key of the stored windows)
 QS = 4  # grey decode scale: 1/4 of the full size (2048 x 1366 px for 8192 px)
 WHOLE = 48  # a burst of up to this many frames is tracked whole; a longer one in blocks (see window())
 BLOCK = 32  # frames of a block of a long burst (aligned: the block of frame i starts at i // BLOCK * BLOCK)
 CONTEXT = 8  # frames tracked beyond each side of a block, so a blob has its past and future at the block's edge
-BG_TRACKS = 150  # background point tracks sent to the page per window (blob tracks are all sent)
+MAP_DIV = 8  # the residual map thumbnail is the residual averaged over MAP_DIV x MAP_DIV grey px (0: no maps)
+MAX_SEEDS = 4  # target tracks of one window (the library takes 16)
 GREYS = 8  # decoded 1/4 grey frames kept in memory (a block run reuses frames across neighbouring windows)
 SOFT_CAP = 400  # entries of the stored-window folder that trigger a trim of the oldest files
+STATES = ('ok', 'held', 'lost', 'reacq')  # SHARP_PDIFF_OK .. SHARP_PDIFF_REACQ
 
 _lock = threading.Lock()
 _grey = OrderedDict()
-_lib = [None, '']  # the sharplib handle with sharp_klt_* bound (None when unavailable), the reason
+_lib = [None, '']  # the sharplib handle with sharp_pdiff_* bound (None when unavailable), the reason
 
 _i, _f = ctypes.c_int, ctypes.c_float
-MAX_SEEDS = 4  # SHARP_KLT_MAX_SEEDS
+_HYP = 4  # SHARP_PDIFF_MAX_HYP
 
 
 class _Params(ctypes.Structure):
     _fields_ = [
-        ('reduce', _i),
+        ('pan_reduce', _i),
+        ('hyps', _i),
+        ('pan_min_z', _f),
+        ('eps', _f),
+        ('k_sig', _f),
+        ('r_floor', _f),
         ('cell', _i),
-        ('win', _i),
-        ('levels', _i),
-        ('min_eig', _f),
-        ('fb_max', _f),
-        ('res_max', _f),
-        ('seeds', _i),
-        ('try_all', _i),
-        ('ransac', _i),
-        ('tau0', _f),
-        ('tau_rel', _f),
-        ('edge', _i),
-        ('hwin', _i),
-        ('min_steps', _i),
-        ('vmin', _f),
-        ('outfrac', _f),
-        ('link', _f),
-        ('link_dv', _f),
-        ('min_pts', _i),
-        ('max_area', _f),
-        ('gap', _i),
+        ('cell_frac', _f),
+        ('min_cells', _i),
+        ('blob_gate', _f),
+        ('blob_gap', _i),
+        ('feat_gate', _f),
+        ('gate', _f),
+        ('gate_grow', _f),
+        ('pick', _i),
+        ('neigh', _f),
+        ('str_frac', _f),
+        ('str_ema', _f),
+        ('lost_n', _i),
+        ('size_smooth', _f),
+        ('size_lo', _f),
+        ('size_hi', _f),
+        ('merge_max', _f),
+        ('area_lo', _f),
+        ('area_hi', _f),
+        ('reacq_lo', _f),
+        ('reacq_hi', _f),
+        ('vel_smooth', _f),
+        ('keep_maps', _i),
+        ('map_div', _i),
     ]
 
 
 class _Info(ctypes.Structure):
-    _fields_ = [('frames', _i), ('tracks', _i), ('blobs', _i), ('ms_track', _f), ('ms_blobs', _f)]
-
-
-class _Step(ctypes.Structure):
     _fields_ = [
-        ('a', _f * 6),
-        ('bgx', _f),
-        ('bgy', _f),
-        ('ok', _i),
-        ('npts', _i),
-        ('ninl', _i),
-        ('nseed', _i),
-        ('seed_x', _f * MAX_SEEDS),
-        ('seed_y', _f * MAX_SEEDS),
-        ('ms', _f),
+        ('frames', _i),
+        ('blobs', _i),
+        ('targets', _i),
+        ('map_w', _i),
+        ('map_h', _i),
+        ('ms_pan', _f),
+        ('ms_resid', _f),
+        ('ms_blobs', _f),
+        ('ms_assoc', _f),
+    ]
+
+
+class _Frame(ctypes.Structure):
+    _fields_ = [
+        ('pan_x', _f),
+        ('pan_y', _f),
+        ('pan_z', _f),
+        ('nhyp', _i),
+        ('hyp', _i),
+        ('hyp_x', _f * _HYP),
+        ('hyp_y', _f * _HYP),
+        ('hyp_res', _f * _HYP),
+        ('level', _f),
+        ('med', _f),
+        ('mad', _f),
+        ('nblobs', _i),
     ]
 
 
@@ -100,19 +127,34 @@ class _Blob(ctypes.Structure):
         ('y0', _f),
         ('x1', _f),
         ('y1', _f),
-        ('npts', _i),
+        ('area', _i),
+        ('mean_res', _f),
+        ('cx', _f),
+        ('cy', _f),
         ('vx', _f),
         ('vy', _f),
-        ('ax', _f),
-        ('ay', _f),
         ('age', _i),
-        ('life', _i),
-        ('held', _i),
+        ('has_feat', _i),
+        ('feat', _f * 2),
+    ]
+
+
+class _Target(ctypes.Structure):
+    _fields_ = [
+        ('track', _i),
+        ('frame', _i),
+        ('state', _i),
+        ('id', _i),
+        ('x0', _f),
+        ('y0', _f),
+        ('x1', _f),
+        ('y1', _f),
+        ('nmerge', _i),
     ]
 
 
 def _sharp():
-    """-> the sharplib handle with sharp_klt_* bound, or None; the reason is kept in _lib[1]"""
+    """-> the sharplib handle with sharp_pdiff_* bound, or None; the reason is kept in _lib[1]"""
     with _lock:
         if _lib[0] is None:
             from field import cppbox
@@ -120,25 +162,31 @@ def _sharp():
             lib = cppbox.load()
             if lib is None:
                 _lib[1] = f'sharplib is not available: {cppbox.error or "not found"}'
-            elif not hasattr(lib, 'sharp_klt_open'):
-                _lib[1] = f'{cppbox.path} has no sharp_klt_open; rebuild sharplib (branch motion-klt)'
+            elif not hasattr(lib, 'sharp_pdiff_open'):
+                _lib[1] = f'{cppbox.path} has no sharp_pdiff_open; rebuild sharplib (main, Pan Diff Blobs)'
             else:
                 vp, st, i = ctypes.c_void_p, ctypes.c_ssize_t, ctypes.c_int
                 P = ctypes.POINTER
-                lib.sharp_klt_version.restype = i
-                lib.sharp_klt_version.argtypes = []
-                lib.sharp_klt_params_default.restype = None
-                lib.sharp_klt_params_default.argtypes = [P(_Params)]
-                lib.sharp_klt_open.restype = i
-                lib.sharp_klt_open.argtypes = [i, i, P(_Params), P(vp)]
-                lib.sharp_klt_push.restype = i
-                lib.sharp_klt_push.argtypes = [vp, vp, st]
-                lib.sharp_klt_finish.restype = i
-                lib.sharp_klt_finish.argtypes = [vp, P(_Info)]
-                lib.sharp_klt_get.restype = i
-                lib.sharp_klt_get.argtypes = [vp, vp, vp, vp, vp, vp, vp]
-                lib.sharp_klt_close.restype = None
-                lib.sharp_klt_close.argtypes = [vp]
+                lib.sharp_pdiff_version.restype = i
+                lib.sharp_pdiff_version.argtypes = []
+                lib.sharp_pdiff_params_default.restype = None
+                lib.sharp_pdiff_params_default.argtypes = [P(_Params)]
+                lib.sharp_pdiff_open.restype = i
+                lib.sharp_pdiff_open.argtypes = [i, i, P(_Params), P(vp)]
+                lib.sharp_pdiff_push.restype = i
+                lib.sharp_pdiff_push.argtypes = [vp, vp, st, vp, vp, i, i, st]
+                lib.sharp_pdiff_seed.restype = i
+                lib.sharp_pdiff_seed.argtypes = [vp, i, P(_f)]
+                lib.sharp_pdiff_seed_auto.restype = i
+                lib.sharp_pdiff_seed_auto.argtypes = [vp, P(_f)]
+                lib.sharp_pdiff_finish.restype = i
+                lib.sharp_pdiff_finish.argtypes = [vp, P(_Info)]
+                lib.sharp_pdiff_get.restype = i
+                lib.sharp_pdiff_get.argtypes = [vp, vp, vp, vp]
+                lib.sharp_pdiff_map.restype = i
+                lib.sharp_pdiff_map.argtypes = [vp, i, vp, st]
+                lib.sharp_pdiff_close.restype = None
+                lib.sharp_pdiff_close.argtypes = [vp]
                 _lib[0], _lib[1] = lib, ''
         return _lib[0]
 
@@ -188,150 +236,182 @@ def window(i, n):
     return (max(0, c0 - CONTEXT), min(n, c1 + CONTEXT)), (c0, c1)
 
 
-def track(greys, w, h, progress=None, params=None):
+def seeds_key(seeds):
+    """-> a hashable form of a seed list (boxes in full px, rounded), for the cache keys"""
+    return tuple(tuple(int(round(v)) for v in b) for b in (seeds or [])[:MAX_SEEDS])
+
+
+def _png(a):
+    """-> the base64 text of an 8-bit grey PNG of the uint8 array a (standard library only; the page shows it as a data
+    URL). Values are cut to 16 levels first: the map is a picture for the eye and the coarser grey compresses better."""
+    a = (np.ascontiguousarray(a, dtype=np.uint8) >> 4) * 17
+    h, w = a.shape
+
+    def chunk(t, d):
+        c = struct.pack('>I', len(d)) + t + d
+        return c + struct.pack('>I', zlib.crc32(t + d) & 0xFFFFFFFF)
+
+    raw = b''.join(b'\x00' + a[r].tobytes() for r in range(h))
+    png = (
+        b'\x89PNG\r\n\x1a\n'
+        + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 0, 0, 0, 0))
+        + chunk(b'IDAT', zlib.compress(raw, 9))
+        + chunk(b'IEND', b'')
+    )
+    return base64.b64encode(png).decode('ascii')
+
+
+def track(greys, w, h, seeds=None, progress=None, params=None):
     """Run the tracker on the grey frames (list of uint8 2-D arrays of one shape, 1/QS of the full size w x h) and
-    return the window result: n frames, per step {bg: [dx, dy] (full px at the frame centre), ok, np, ni, seeds:
-    [[dx, dy] ...], ms}, blobs [[frame, id, x0, y0, x1, y1, points, vx, vy, age, life, held] ...] (full px, residual
-    velocity v in px per step), tracks [[f0, [x ...], [y ...], [label ...]] ...] (a track exists for the frames f0 ..
-    f0 + len - 1; label: 0 background, -2 moving but in no blob, k > 0 the blob id) with every blob point and a
-    BG_TRACKS-strong subsample of the others, and ms {track, blobs, frame} (sharplib time, per frame). progress(k) is
-    called after each pushed frame. params is a dict of _Params field overrides (the evaluation scripts use it).
-    Raises RuntimeError with the library's code when it fails."""
+    return the window result, all lengths in full px of the unrotated frame: n frames, seed ('subject' when seeds, a
+    list of boxes [x0, y0, x1, y1] on frame 0, were given; 'auto' when the library picked one (sharp_pdiff_seed_auto);
+    else 'none'), seeds (the boxes used), steps (per frame k: {pan: [dx, dy] the shift of the background from frame
+    k - 1 to k, 0 for frame 0, z: its phase-correlation peak z-score, level: the residual level of the blob mask, nb:
+    blobs of the frame}), blobs [[frame, id, x0, y0, x1, y1, area (cells), mean_res, vx, vy, age] ...] (v: px per frame
+    step, pan included), targets (one per seed: {box0: the seed box, st: [state per frame 'ok' | 'held' | 'lost' |
+    'reacq'], id: [target id per frame], b: [[x0, y0, x1, y1] per frame, all 0 when lost]}), maps (a base64 PNG of the
+    residual per frame, [] when MAP_DIV is 0), map ([width, height] of the PNG), ms {pan, resid, blobs, assoc: library
+    time per frame, frame: their sum}. progress(k) is called after each pushed frame. params is a dict of _Params field
+    overrides (the evaluation scripts use it). Raises RuntimeError with the library's code when it fails."""
     lib = _sharp()
     if lib is None:
         raise RuntimeError(_lib[1])
     gh, gw = greys[0].shape
+    sx, sy = w / gw, h / gh  # full px per grey px (QS, to the exact size)
     p = _Params()
-    lib.sharp_klt_params_default(ctypes.byref(p))
+    lib.sharp_pdiff_params_default(ctypes.byref(p))
+    p.keep_maps = 1 if MAP_DIV else 0
+    p.map_div = MAP_DIV or 4
     for k, v in (params or {}).items():
         setattr(p, k, v)
     hd = ctypes.c_void_p()
-    rc = lib.sharp_klt_open(gw, gh, ctypes.byref(p), ctypes.byref(hd))
+    rc = lib.sharp_pdiff_open(gw, gh, ctypes.byref(p), ctypes.byref(hd))
     if rc:
-        raise RuntimeError(f'sharp_klt_open failed ({rc})')
+        raise RuntimeError(f'sharp_pdiff_open failed ({rc})')
     try:
         for k, g in enumerate(greys):
             g = np.ascontiguousarray(g, dtype=np.uint8)
-            rc = lib.sharp_klt_push(hd, g.ctypes.data, g.strides[0])
+            rc = lib.sharp_pdiff_push(hd, g.ctypes.data, g.strides[0], None, None, 0, 0, 0)
             if rc:
-                raise RuntimeError(f'sharp_klt_push failed ({rc})')
+                raise RuntimeError(f'sharp_pdiff_push failed ({rc})')
             if progress:
                 progress(k + 1)
+        used, kind = [], 'none'
+        for b in (seeds or [])[:MAX_SEEDS]:
+            gb = (_f * 4)(b[0] / sx, b[1] / sy, b[2] / sx, b[3] / sy)
+            if lib.sharp_pdiff_seed(hd, 0, gb) == 0:
+                used.append([int(round(v)) for v in b[:4]])
+                kind = 'subject'
+        if not used and len(greys) >= 3:
+            gb = (_f * 4)()
+            if lib.sharp_pdiff_seed_auto(hd, gb) == 0:
+                used.append(
+                    [int(round(gb[0] * sx)), int(round(gb[1] * sy)), int(round(gb[2] * sx)), int(round(gb[3] * sy))]
+                )
+                kind = 'auto'
         info = _Info()
-        rc = lib.sharp_klt_finish(hd, ctypes.byref(info))
+        rc = lib.sharp_pdiff_finish(hd, ctypes.byref(info))
         if rc:
-            raise RuntimeError(f'sharp_klt_finish failed ({rc})')
-        n, nt = info.frames, info.tracks
-        x, y = np.empty((nt, n), np.float32), np.empty((nt, n), np.float32)
-        lab = np.empty((nt, n), np.int32)
-        steps = (_Step * max(1, n - 1))()
-        blobs = (_Blob * max(1, info.blobs))()
-        rc = lib.sharp_klt_get(
-            hd, x.ctypes.data, y.ctypes.data, None, lab.ctypes.data, ctypes.addressof(steps), ctypes.addressof(blobs)
-        )
+            raise RuntimeError(f'sharp_pdiff_finish failed ({rc})')
+        n = info.frames
+        fr = (_Frame * n)()
+        bl = (_Blob * max(1, info.blobs))()
+        tg = (_Target * max(1, info.targets * n))()
+        rc = lib.sharp_pdiff_get(hd, ctypes.addressof(fr), ctypes.addressof(bl), ctypes.addressof(tg))
         if rc:
-            raise RuntimeError(f'sharp_klt_get failed ({rc})')
+            raise RuntimeError(f'sharp_pdiff_get failed ({rc})')
+        maps = []
+        if p.keep_maps and info.map_w:
+            m = np.zeros((info.map_h, info.map_w), np.uint8)
+            for k in range(n):
+                if lib.sharp_pdiff_map(hd, k, m.ctypes.data, m.strides[0]):
+                    raise RuntimeError('sharp_pdiff_map failed')
+                maps.append(_png(m))
+        mw, mh = info.map_w, info.map_h
     finally:
-        lib.sharp_klt_close(hd)
-    return _shape(info, x, y, lab, steps, blobs, w, h, gw)
-
-
-def _r(v):
-    return int(round(float(v)))
-
-
-def _shape(info, x, y, lab, steps, blobs, w, h, gw):
-    """the window result of track(): grey-px arrays and library records into full-px plain numbers"""
-    n, s = info.frames, w / gw  # s: full px per grey px (QS, to the exact width)
-    st = []
-    for k in range(n - 1):
-        r = steps[k]
-        st.append(
+        lib.sharp_pdiff_close(hd)
+    steps = [
+        dict(
+            pan=[round(f.pan_x * sx, 1), round(f.pan_y * sy, 1)],
+            z=round(f.pan_z, 1),
+            level=round(f.level, 2),
+            nb=int(f.nblobs),
+        )
+        for f in fr
+    ]
+    blobs = [
+        [
+            int(b.frame),
+            int(b.id),
+            int(round(b.x0 * sx)),
+            int(round(b.y0 * sy)),
+            int(round(b.x1 * sx)),
+            int(round(b.y1 * sy)),
+            int(b.area),
+            round(b.mean_res, 2),
+            round(b.vx * sx, 1),
+            round(b.vy * sy, 1),
+            int(b.age),
+        ]
+        for b in bl[: info.blobs]
+    ]
+    targets = []
+    for t in range(info.targets):
+        rows = tg[t * n : (t + 1) * n]
+        targets.append(
             dict(
-                bg=[round(r.bgx * s, 1), round(r.bgy * s, 1)],
-                ok=int(r.ok),
-                np=int(r.npts),
-                ni=int(r.ninl),
-                seeds=[[_r(r.seed_x[j] * s), _r(r.seed_y[j] * s)] for j in range(r.nseed)],
-                ms=round(r.ms, 1),
+                box0=used[t] if t < len(used) else None,
+                st=[STATES[min(r.state, 3)] for r in rows],
+                id=[int(r.id) for r in rows],
+                b=[
+                    [int(round(r.x0 * sx)), int(round(r.y0 * sy)), int(round(r.x1 * sx)), int(round(r.y1 * sy))]
+                    for r in rows
+                ],
             )
         )
-    bl = []
-    for k in range(info.blobs):
-        b = blobs[k]
-        bl.append(
-            [
-                int(b.frame),
-                int(b.id),
-                _r(b.x0 * s),
-                _r(b.y0 * s),
-                _r(b.x1 * s),
-                _r(b.y1 * s),
-                int(b.npts),
-                round(b.vx * s, 1),
-                round(b.vy * s, 1),
-                int(b.age),
-                int(b.life),
-                int(b.held),
-            ]
-        )
-    # tracks: every one that is in a blob in some frame, plus an even subsample of the others that live at least 3 frames
-    live = ~np.isnan(x)
-    ln = live.sum(1)
-    inblob = (lab > 0).any(1)
-    rest = np.flatnonzero(~inblob & (ln >= 3))
-    if len(rest) > BG_TRACKS:
-        rest = rest[np.linspace(0, len(rest) - 1, BG_TRACKS).astype(int)]
-    tr = []
-    for t in np.concatenate([np.flatnonzero(inblob), rest]):
-        f = np.flatnonzero(live[t])
-        if len(f) < 2:
-            continue
-        a, z = int(f[0]), int(f[-1]) + 1
-        tr.append(
-            [
-                a,
-                [_r(v * s) for v in x[t, a:z]],
-                [_r(v * s) for v in y[t, a:z]],
-                [int(v) for v in lab[t, a:z]],
-            ]
-        )
+    ms = dict(pan=info.ms_pan / n, resid=info.ms_resid / n, blobs=info.ms_blobs / n, assoc=info.ms_assoc / n)
+    ms['frame'] = sum(ms.values())
     return dict(
         v=MOTION_V,
         n=int(n),
         w=int(w),
         h=int(h),
-        steps=st,
-        blobs=bl,
-        tracks=tr,
-        ms=dict(track=round(info.ms_track, 1), blobs=round(info.ms_blobs, 1), frame=round(info.ms_track / n, 1)),
+        seed=kind,
+        seeds=used,
+        steps=steps,
+        blobs=blobs,
+        targets=targets,
+        maps=maps,
+        map=[int(mw), int(mh)],
+        ms={k: round(v, 1) for k, v in ms.items()},
     )
 
 
 # ---- the stored windows ------------------------------------------------------------------------------------
 
 
-def _path(cache_dir, keys):
-    h = hashlib.sha1(f'{MOTION_V}|{"|".join(keys)}'.encode()).hexdigest()[:24]
+def _path(cache_dir, keys, seeds=()):
+    h = hashlib.sha1(f'{MOTION_V}|{"|".join(keys)}|{seeds}'.encode()).hexdigest()[:24]
     return os.path.join(cache_dir, 'motion', f'{h}.json')
 
 
-def stored(cache_dir, keys):
-    """-> the stored result of the window of frames (their file_key list), or None (also when the file is unreadable)"""
+def stored(cache_dir, keys, seeds=()):
+    """-> the stored result of the window of frames (their file_key list) with the seed boxes seeds_key(seeds), or None
+    (also when the file is unreadable)"""
     try:
-        with open(_path(cache_dir, keys), encoding='utf-8') as f:
+        with open(_path(cache_dir, keys, seeds), encoding='utf-8') as f:
             r = json.load(f)
         return r if r.get('v') == MOTION_V else None
     except (OSError, ValueError):
         return None
 
 
-def store(cache_dir, keys, r):
+def store(cache_dir, keys, r, seeds=()):
     """keep a successful result in the state folder (atomic write); an error result is never stored. The folder keeps
     about SOFT_CAP files: the oldest are removed when it grows past that."""
     if 'error' in r:
         return
-    p = _path(cache_dir, keys)
+    p = _path(cache_dir, keys, seeds)
     try:
         os.makedirs(os.path.dirname(p), exist_ok=True)
         tmp = f'{p}.{os.getpid()}.{threading.get_ident()}.tmp'

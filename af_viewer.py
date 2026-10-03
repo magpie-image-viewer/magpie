@@ -2361,8 +2361,8 @@ FULLS = LRUOnce(
 EXIFS = LRU(2000)  # EXIF readout fields of frames whose cache rows predate them (GET /api/exif)
 LIBVIEW = libview.Cache()  # library-view results of the last few frames (GET /api/libview)
 FOCUSMAPS = LRU(16)  # whole-frame focus maps of the last frames (GET /api/focusmap; display only)
-MOTIONS = LRU(6)  # Point Trails windows of the last bursts (GET /api/motion; display only; also stored under motion/)
-MOTION_JOBS = {}  # windows being tracked: key -> {done, total, error}
+MOTIONS = LRU(6)  # Pan Diff windows of the last bursts (GET /api/motion; display only; also stored under motion/)
+MOTION_JOBS = {}  # windows being tracked: (frame keys, seed key) -> {done, total, error}
 MOTION_JOBS_LOCK = threading.Lock()
 STACKS = LRU(8)  # Stack Map summaries of the last bursts (GET /api/focusmap on a no-AF frame; display only)
 STACKMAPS = LRU(128)  # the per-frame focus maps a Stack Map is made of
@@ -3597,16 +3597,35 @@ class H(BaseHTTPRequestHandler):
                 out['stack'] = dict(error=f'{type(e).__name__}: {e}')
         return self.json(out)
 
+    @staticmethod
+    def motion_seeds(d, fmap, name):
+        """the seed boxes (full px, up to motion.MAX_SEEDS) of the Pan Diff target tracks of a window whose first frame
+        is `name` in folder d, from what the viewer already has cached, never from a new detection run: the subject
+        selected in the frame's burst (T or Auto Seed, tracked.json), else the boxes of the frame's own subject
+        column (the subject stage of the AF-box mode; a ';'-joined list when the cache holds several). [] when there
+        is none: the library then picks its own seed (motion.track)"""
+        sel, _ = selected_frame(os.path.join(d, name), True)
+        if sel:
+            return [[float(v) for v in (_ent_subj(sel).get('box') or sel[5])]]
+        out = []
+        for part in str((fmap.get(name) or {}).get('subj_box') or '').split(';'):
+            b = parse_box(part)
+            if b and b[2] > b[0] and b[3] > b[1]:
+                out.append(b)
+        return out[:4]
+
     def get_motion(self, q):
-        """GET /api/motion?info=1: whether the Point Trails tracker can run here (field/motion.py available(): ok and why
-        not). GET /api/motion?p=FILE: the Point Trails and Motion Blobs of the burst that holds frame FILE (under a
-        root). A burst of up to motion.WHOLE frames is tracked whole, a longer one in aligned blocks with context
-        (motion.window), so a walk through a long burst reuses the stored block. The answer is the window result of
-        motion.track (steps, blobs, tracks) plus files (the window's file names in order), start (index of its first
-        frame in the burst), core (the frames it answers for) and state 'ready'. A window that is not stored is
-        computed by a background thread and the answer is state 'run' with done / total frames until it is ready (the
-        page polls and shows the progress in the activity area); an error answers state 'error' with the text. Display
-        only: nothing feeds a focus value or the tracker. Stored under motion/ in the state folder (MOTION_V in key)"""
+        """GET /api/motion?info=1: whether the Pan Diff tracker can run here (field/motion.py available(): ok and why
+        not). GET /api/motion?p=FILE: the Pan Diff result of the burst that holds frame FILE (under a root). A burst of
+        up to motion.WHOLE frames is tracked whole, a longer one in aligned blocks with context (motion.window), so a
+        walk through a long burst reuses the stored block. The answer is the window result of motion.track (seed
+        'subject' | 'auto' | 'none', seeds, steps with the pan, blobs, targets, maps, ms) plus files (the window's file
+        names in order), start (index of its first frame in the burst), core (the frames it answers for) and state
+        'ready'. The target is seeded from the cached subject of the window's first frame (motion_seeds), else by the
+        library's automatic seed. A window that is not stored is computed by a background thread and the answer is
+        state 'run' with done / total frames until it is ready (the page polls and shows the progress in the activity
+        area); an error answers state 'error' with the text. Display only: nothing feeds a focus value, a band or the
+        burst tracker. Stored under motion/ in the state folder (MOTION_V and the seed boxes in the key)"""
         try:
             from field import motion
         except Exception as e:  # a broken module must not take the viewer down
@@ -3634,42 +3653,47 @@ class H(BaseHTTPRequestHandler):
             keys = tuple(motion.file_key(x) for x in paths)
         except OSError as e:
             return self.json(dict(state='error', error=f'cannot read the frames ({e})'))
+        seeds = self.motion_seeds(d, fmap, files[s0])
+        sk = motion.seeds_key(seeds)
         meta = dict(files=files[s0:s1], start=s0, core=list(core), burst_n=len(files))
-        r = MOTIONS.d.get(keys) or motion.stored(CACHE_DIR, list(keys))
+        r = MOTIONS.d.get((keys, sk)) or motion.stored(CACHE_DIR, list(keys), sk)
         if r is not None:
             return self.json(dict(r, **meta, state='ready'))
         with MOTION_JOBS_LOCK:
-            job = MOTION_JOBS.get(keys)
+            job = MOTION_JOBS.get((keys, sk))
             if job is not None and job['error'] is not None:  # a failed run is told once, then forgotten
-                del MOTION_JOBS[keys]
+                del MOTION_JOBS[(keys, sk)]
                 return self.json(dict(meta, state='error', error=job['error']))
-            r = MOTIONS.d.get(keys)
+            r = MOTIONS.d.get((keys, sk))
             if r is not None:  # finished between the first look and the lock
                 return self.json(dict(r, **meta, state='ready'))
             if job is None:
-                job = MOTION_JOBS[keys] = dict(done=0, total=2 * len(paths), error=None)
+                job = MOTION_JOBS[(keys, sk)] = dict(done=0, total=2 * len(paths), error=None)
                 threading.Thread(
-                    target=self.motion_run, args=(motion, job, keys, paths), daemon=True, name='motion-klt'
+                    target=self.motion_run, args=(motion, job, keys, paths, seeds), daemon=True, name='motion-pdiff'
                 ).start()
         return self.json(dict(meta, state='run', done=job['done'], total=job['total']))
 
     @staticmethod
-    def motion_run(motion, job, keys, paths):
-        """thread of get_motion: decode the window's frames (the grey cache), track them, store and keep the result"""
+    def motion_run(motion, job, keys, paths, seeds):
+        """thread of get_motion: decode the window's frames (the grey cache), track them from the seed boxes, store and
+        keep the result"""
+        sk = motion.seeds_key(seeds)
+        key = (keys, sk)
         try:
             greys = []
             for k, x in enumerate(paths):
                 g, w, h = motion.grey_of(keys[k], lambda x=x: full_bytes(x))
                 greys.append(g)
                 job['done'] = k + 1
-            r = motion.track(greys, w, h, progress=lambda k: job.update(done=len(paths) + k))
-            motion.store(CACHE_DIR, list(keys), r)
+            r = motion.track(greys, w, h, seeds, progress=lambda k: job.update(done=len(paths) + k))
+            motion.store(CACHE_DIR, list(keys), r, sk)
             with MOTIONS.lock:
-                MOTIONS.d[keys] = r
+                MOTIONS.d[key] = r
                 while len(MOTIONS.d) > MOTIONS.n:
                     MOTIONS.d.popitem(last=False)
             with MOTION_JOBS_LOCK:
-                MOTION_JOBS.pop(keys, None)
+                MOTION_JOBS.pop(key, None)
         except Exception as e:
             job['error'] = f'{type(e).__name__}: {e}'
 

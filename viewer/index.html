@@ -3061,7 +3061,7 @@
       <button id="t-lv" class="vonly"
         title="Library view (V): what the C++ sharpness library analysed in the AF box">Library</button>
       <button id="t-mv"
-        title="Motion overlay (N): point trails, moving blobs and the pan of the burst, drawn on the image">Motion</button>
+        title="Motion overlay (N): Pan Diff, the pan, the moving blobs and a seeded target track of the burst, drawn on the image. Shift+N adds the residual map">Motion</button>
       <button id="t-bs" title="Blur scale (R): the blur-scale panel of the frame">Blur scale</button>
       <button id="t-exif" title="EXIF readout (E): cycle the settings shown on the image">EXIF</button>
       <span id="sep-view" class="sep vonly"></span>
@@ -3254,7 +3254,8 @@
             </tr>
             <tr>
               <td>n</td>
-              <td>motion overlay: point trails, moving blobs with their id and the pan, over the image</td>
+              <td>motion overlay (Pan Diff): the pan, moving blobs with their id and the target track, over the image;
+                Shift+N adds the residual map</td>
             </tr>
             <tr>
               <td>Filter button</td>
@@ -7985,16 +7986,16 @@
     function toggleStrip() { const on = !store.get('strip', true); store.set('strip', on); $('#viewer').classList.toggle('nostrip', !on); relayoutViewer(); setRender(); }
 
     // ---------- Motion overlay (key N) ----------
-    // Point Trails and Motion Blobs (field/motion.py, GET /api/motion): points tracked through the burst of the frame on
-    // screen, drawn over the main image (in image pixels, so pan, zoom and rotation follow). Background points are dim
-    // dots; the points that move against the background (the pan) get a colour per blob and a short trail, each blob a
-    // box with its id and how many frames it has lived, and the pan is an arrow with px per frame. View only: it
-    // changes no band, no rating and no tracker. The burst is requested once; the server answers state run with
-    // done / total until its window is ready (shown in the activity area), and the page keeps the last few windows.
-    const MV = { on: false, res: [], key: '', run: 0, err: '', timer: 0 };
-    const MV_COLS = ['#ffa31a', '#ffe14d', '#c77dff', '#2ee6a6', '#ff5d5d', '#4dd2ff', '#e8e8e8', '#9be564'];
-    const MV_TRAIL = 3;   // frames of trail behind a blob point
-    const mvCol = id => MV_COLS[(id - 1) % MV_COLS.length];
+    // Pan Diff (field/motion.py, GET /api/motion): the pan of the camera, the blobs that move against it and the track
+    // of a seeded target through the burst of the frame on screen, drawn over the main image (in image pixels, so pan,
+    // zoom and rotation follow). Every blob is a faint box with its id; the target is a box coloured by its state (ok
+    // green, held cyan, lost grey dashed, reacq orange) with a short trail of its centres over the last frames; the
+    // pan of the step is an arrow with px per frame. Shift+N adds the residual map of the frame as an inset. View
+    // only: it changes no band, no rating and no tracker. The burst is requested once; the server answers state run
+    // with done / total until its window is ready (shown in the activity area), and the page keeps the last few windows.
+    const MV = { on: false, map: store.get('mvmap', false), res: [], key: '', run: 0, err: '', timer: 0 };
+    const MV_STATE = { ok: '#2ee06a', held: '#35d4f0', lost: '#9aa0a8', reacq: '#ff9a2e' };
+    const MV_TRAIL = 8;   // frames of the target's trail (centres of its box)
     // the stored window that answers for frame fr: {R, k (index of fr in R.files)}, or null
     function mvFor(fr) {
       if (!fr) return null;
@@ -8014,6 +8015,11 @@
       else MV.key = '';
       mvSync();
       render();
+    }
+    function mvMapToggle(open) {
+      MV.map = open ?? !MV.map;
+      store.set('mvmap', MV.map);
+      if (!MV.on) mvToggle(true); else render();
     }
     // called after every key and click (tbSync): ask for the window of the frame on screen when we have none
     function mvSync() {
@@ -8039,7 +8045,7 @@
       act.clear('motion');
       if (r.state === 'ready') {
         MV.res = MV.res.filter(x => !(x.dir === dir && x.start === r.start && x.files.length === r.files.length && x.files[0] === r.files[0]));
-        MV.res.unshift(Object.assign(r, { dir }));
+        MV.res.unshift(Object.assign(r, { dir, imgs: [] }));
         MV.res.length = Math.min(MV.res.length, 4);
         MV.err = '';
         if (curFrame() && !mvFor(curFrame())) MV.key = '';   // the selection moved on while this ran
@@ -8055,74 +8061,96 @@
       ctx.fillStyle = '#e8e8e8'; ctx.textBaseline = 'middle'; ctx.fillText(text, x + 7 * g.dpr, y + h / 2);
       ctx.restore();
     }
+    // the residual map of frame k of window R (a PNG data URL, decoded once): the Image, or null while it loads
+    function mvMapImg(R, k) {
+      if (!R.maps || !R.maps[k]) return null;
+      let im = R.imgs[k];
+      if (!im) {
+        im = R.imgs[k] = new Image();
+        im.onload = () => { if (MV.on && MV.map) render(); };
+        im.src = 'data:image/png;base64,' + R.maps[k];
+      }
+      return im.complete && im.naturalWidth ? im : null;
+    }
+    // the residual-map inset at the bottom right: the map turned like the picture (EXIF rotation r)
+    function mvMapInset(ctx, g, R, k) {
+      const im = mvMapImg(R, k);
+      if (!im) return;
+      const { r, dpr } = g, quarter = r === 90 || r === 270;
+      const mw = im.naturalWidth, mh = im.naturalHeight, s = 300 * dpr / Math.max(mw, mh);
+      const bw = (quarter ? mh : mw) * s, bh = (quarter ? mw : mh) * s, x = g.cw - bw - 14 * dpr, y = g.ch - bh - 14 * dpr;
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.fillRect(x - 4 * dpr, y - 4 * dpr, bw + 8 * dpr, bh + 8 * dpr);
+      ctx.imageSmoothingEnabled = false;
+      ctx.translate(x + bw / 2, y + bh / 2); ctx.rotate(r * Math.PI / 180);
+      ctx.drawImage(im, -mw * s / 2, -mh * s / 2, mw * s, mh * s);
+      ctx.restore();
+    }
     // the overlay of frame fr, in device pixels (g: the drawFrame geometry)
     function mvDrawOver(ctx, g, fr) {
       if (!MV.on || !fr) return;
       const h = mvFor(fr);
       if (!h) { if (MV.err) mvNote(ctx, g, 'Motion: ' + MV.err); return; }
-      const { R, k } = h, { W, H, r, z, dpr, tx, ty } = g, sc = W / R.w, jump = 0.1 * Math.min(R.w, R.h);   // a longer step is not drawn as a trail
+      const { R, k } = h, { W, H, r, z, dpr, tx, ty } = g, sc = W / R.w;
       const P = (x, y) => { const q = rotPt(x * sc, y * sc, W, H, r); return [tx(q[0]), ty(q[1])]; };
+      const rect = b => { const a = P(b[0], b[1]), c = P(b[2], b[3]); return [Math.min(a[0], c[0]), Math.min(a[1], c[1]), Math.abs(c[0] - a[0]), Math.abs(c[1] - a[1])]; };
       ctx.save();
-      ctx.lineCap = 'round';
-      // background points: dim dots
-      ctx.fillStyle = 'rgba(200,210,225,.6)';
-      ctx.beginPath();
-      for (const t of R.tracks) {
-        const j = k - t[0];
-        if (j < 0 || j >= t[1].length || t[3][j] !== 0) continue;
-        const [x, y] = P(t[1][j], t[2][j]);
-        ctx.moveTo(x + 1.9 * dpr, y); ctx.arc(x, y, 1.9 * dpr, 0, 6.2832);
-      }
-      ctx.fill();
-      // points that move on their own: a trail of MV_TRAIL frames behind them and a dot
-      for (const t of R.tracks) {
-        const j = k - t[0];
-        if (j < 0 || j >= t[1].length) continue;
-        const lab = t[3][j];
-        if (lab === 0 || lab === -1) continue;
-        const col = lab > 0 ? mvCol(lab) : 'rgba(255,255,255,.75)';
-        const [x, y] = P(t[1][j], t[2][j]);
-        for (let q = 1; lab > 0 && q <= MV_TRAIL && j - q >= 0; q++) {
-          if (t[3][j - q] === -1 || Math.hypot(t[1][j - q + 1] - t[1][j - q], t[2][j - q + 1] - t[2][j - q]) > jump) break;
-          const [x0, y0] = P(t[1][j - q], t[2][j - q]), [x1, y1] = P(t[1][j - q + 1], t[2][j - q + 1]);
-          ctx.globalAlpha = 0.85 * (1 - (q - 1) / MV_TRAIL);
-          ctx.strokeStyle = col; ctx.lineWidth = 1.6 * dpr;
-          ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-        }
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = col; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = dpr;
-        ctx.beginPath(); ctx.arc(x, y, 2.6 * dpr, 0, 6.2832); ctx.fill(); ctx.stroke();
-      }
-      // blob boxes: id and persistence; dashed when the blob is held still in the frame by the pan
-      ctx.font = `${Math.round(12 * dpr)}px system-ui, sans-serif`; ctx.textBaseline = 'top';
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      // every blob of the frame: a faint box with its id (a blob that kept its id over frames is a little brighter)
+      ctx.font = `${Math.round(10 * dpr)}px system-ui, sans-serif`; ctx.textBaseline = 'top';
       for (const b of R.blobs) {
         if (b[0] !== k) continue;
-        const a = P(b[2], b[3]), c = P(b[4], b[5]);
-        const x0 = Math.min(a[0], c[0]), y0 = Math.min(a[1], c[1]), w = Math.abs(c[0] - a[0]), hh = Math.abs(c[1] - a[1]), col = mvCol(b[1]);
-        ctx.setLineDash(b[11] ? [6 * dpr, 4 * dpr] : []);
-        ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 3.5 * dpr; ctx.strokeRect(x0, y0, w, hh);
-        ctx.strokeStyle = col; ctx.lineWidth = 1.8 * dpr; ctx.strokeRect(x0, y0, w, hh);
-        ctx.setLineDash([]);
-        const txt = `#${b[1]} · ${b[10]} fr · ${b[6]} pts`, tw = ctx.measureText(txt).width + 8 * dpr, ty0 = y0 - 17 * dpr >= 0 ? y0 - 17 * dpr : y0 + hh + 2 * dpr;
-        ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.fillRect(x0, ty0, tw, 16 * dpr);
-        ctx.fillStyle = col; ctx.fillText(txt, x0 + 4 * dpr, ty0 + 2 * dpr);
+        const [x0, y0, w, hh] = rect(b.slice(2, 6)), old = b[10] >= 3;
+        ctx.strokeStyle = old ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.28)'; ctx.lineWidth = dpr;
+        ctx.strokeRect(x0, y0, w, hh);
+        if (w > 18 * dpr) { ctx.fillStyle = old ? 'rgba(255,255,255,.75)' : 'rgba(255,255,255,.45)'; ctx.fillText('#' + b[1], x0 + 2 * dpr, y0 + 2 * dpr); }
       }
-      // pan HUD: the background step from this frame to the next (the last frame: from the one before it)
-      const st = R.steps[Math.min(k, R.steps.length - 1)], bx = 18 * dpr, by = g.ch - 52 * dpr;
-      ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(bx - 10 * dpr, by - 24 * dpr, 220 * dpr, 48 * dpr);
+      // the targets: the trail of the box centres over the last frames, then the box coloured by its state
+      ctx.font = `${Math.round(12 * dpr)}px system-ui, sans-serif`;
+      R.targets.forEach((t, ti) => {
+        const pts = [];
+        for (let j = Math.max(0, k - MV_TRAIL); j <= k; j++) if (t.st[j] !== 'lost') pts.push([j, P((t.b[j][0] + t.b[j][2]) / 2, (t.b[j][1] + t.b[j][3]) / 2)]);
+        for (let q = 1; q < pts.length; q++) {
+          if (pts[q][0] - pts[q - 1][0] > 1) continue;
+          ctx.globalAlpha = 0.25 + 0.65 * (pts[q][0] - (k - MV_TRAIL)) / MV_TRAIL;
+          ctx.strokeStyle = '#2ee06a'; ctx.lineWidth = 2.2 * dpr;
+          ctx.beginPath(); ctx.moveTo(pts[q - 1][1][0], pts[q - 1][1][1]); ctx.lineTo(pts[q][1][0], pts[q][1][1]); ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+        const lost = t.st[k] === 'lost';
+        let j = k;
+        while (lost && j > 0 && t.st[j] === 'lost') j--;   // a lost target shows the last box it had, dashed
+        const box = t.b[j];
+        if (!box || (lost && t.st[j] === 'lost')) return;
+        const [x0, y0, w, hh] = rect(box), col = MV_STATE[t.st[k]] || MV_STATE.ok;
+        ctx.setLineDash(lost ? [7 * dpr, 5 * dpr] : []);
+        ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.lineWidth = 5 * dpr; ctx.strokeRect(x0, y0, w, hh);
+        ctx.strokeStyle = col; ctx.lineWidth = 2.6 * dpr; ctx.strokeRect(x0, y0, w, hh);
+        ctx.setLineDash([]);
+        const txt = `T${ti + 1} #${t.id[k]} ${t.st[k]}`, tw = ctx.measureText(txt).width + 8 * dpr, ty0 = y0 - 19 * dpr >= 0 ? y0 - 19 * dpr : y0 + hh + 2 * dpr;
+        ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(x0, ty0, tw, 17 * dpr);
+        ctx.fillStyle = col; ctx.textBaseline = 'top'; ctx.fillText(txt, x0 + 4 * dpr, ty0 + 2.5 * dpr);
+      });
+      // HUD: the pan of the step into this frame (frame 0 has no step: the one to the next), the seed and the target
+      const si = k > 0 ? k : Math.min(1, R.steps.length - 1), st = R.steps[si], bx = 18 * dpr, by = g.ch - 62 * dpr;
+      ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(bx - 10 * dpr, by - 24 * dpr, 330 * dpr, 62 * dpr);
       ctx.textBaseline = 'middle'; ctx.fillStyle = '#e8e8e8';
-      if (st && st.ok) {
-        const dx = r === 90 ? -st.bg[1] : r === 270 ? st.bg[1] : r === 180 ? -st.bg[0] : st.bg[0];
-        const dy = r === 90 ? st.bg[0] : r === 270 ? -st.bg[0] : r === 180 ? -st.bg[1] : st.bg[1];
+      if (st && st.z > 0) {
+        const dx = r === 90 ? -st.pan[1] : r === 270 ? st.pan[1] : r === 180 ? -st.pan[0] : st.pan[0];
+        const dy = r === 90 ? st.pan[0] : r === 270 ? -st.pan[0] : r === 180 ? -st.pan[1] : st.pan[1];
         const m = Math.hypot(dx, dy), L = Math.min(36 * dpr, m > 0 ? 8 * dpr + 6 * dpr * Math.log2(1 + m) : 0), ux = m ? dx / m : 0, uy = m ? dy / m : 0;
         const cx = bx + 22 * dpr, cy = by;
         ctx.strokeStyle = '#5b8cff'; ctx.fillStyle = '#5b8cff'; ctx.lineWidth = 2.5 * dpr;
         ctx.beginPath(); ctx.moveTo(cx - ux * L / 2, cy - uy * L / 2); ctx.lineTo(cx + ux * L / 2, cy + uy * L / 2); ctx.stroke();
         ctx.beginPath(); const ex = cx + ux * L / 2, ey = cy + uy * L / 2;
         ctx.moveTo(ex, ey); ctx.lineTo(ex - ux * 8 * dpr - uy * 5 * dpr, ey - uy * 8 * dpr + ux * 5 * dpr); ctx.lineTo(ex - ux * 8 * dpr + uy * 5 * dpr, ey - uy * 8 * dpr - ux * 5 * dpr); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#e8e8e8'; ctx.fillText(`pan ${Math.round(m)} px/fr`, bx + 52 * dpr, by);
-      } else ctx.fillText(st ? 'pan not measured' : 'last frame', bx + 4 * dpr, by);
+        ctx.fillStyle = '#e8e8e8'; ctx.fillText(`pan ${Math.round(m)} px/fr${k > 0 ? '' : ' (to next)'}  z ${Math.round(st.z)}  ${st.nb} blobs`, bx + 52 * dpr, by);
+      } else ctx.fillText(st ? 'pan not measured' : 'single frame', bx + 4 * dpr, by);
+      const t0 = R.targets[0], seed = R.seed === 'subject' ? 'subject' : R.seed === 'auto' ? 'auto' : 'none';
+      ctx.fillStyle = '#e8e8e8';
+      ctx.fillText(`seed ${seed}${t0 ? `  T1 ${t0.st[k]} #${t0.id[k]}` : '  blobs only'}${R.targets.length > 1 ? `  +${R.targets.length - 1} more` : ''}  ${R.ms.frame} ms/fr`, bx + 4 * dpr, by + 26 * dpr);
       ctx.restore();
+      if (MV.map) mvMapInset(ctx, g, R, k);
     }
 
     // ---------- settings (key O) ----------
@@ -8162,7 +8190,7 @@
       b += row('AF panel', 'I', sw('data-lay="info"', isNarrow() ? INFO.ov : store.get('info', true), 'The panel on the right with the scores and the rating buttons'), '');
       b += row('Filmstrip', '', sw('data-lay="strip"', store.get('strip', true), 'The thumbnail strip under the image'), '');
       b += row('Follow target when zoomed', 'L', `<span class="seg">${['af', 'subj', 'trk'].map(t => `<button data-ft="${t}" class="${ftEff(curFrame()).t === t ? 'on' : ''}${ftWant() === t && ftEff(curFrame()).t !== t ? ' want' : ''}"${ftWant() === t && ftEff(curFrame()).t !== t ? ' title="Wanted target: not available on this frame, so the view follows the highlighted one"' : ''}${t === 'af' && !S.ov.box && hasSubj(curFrame()) ? ' disabled title="Off while the AF box switch (A) is off and a subject is found or selected"' : ''}>${{ af: 'AF box', subj: 'Subject', trk: U('Track', 'Tracked') }[t]}</button>`).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame: the AF box, the subject of the source in use, or the box of the burst tracker (T). L cycles and re-zooms onto the next one. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until F, Z, fit or a zoom back onto the box. While the subject or track loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box). With the AF box switch (A) off and a subject found or selected, the AF box is not followed (its button is disabled): F, L and follow go to the subject, and this also turns off the zoom onto the AF box')
-      b += row('Motion overlay', 'N', sw('data-mvs="1"', MV.on, 'Point trails, the blobs that move against the background and the pan of the burst, over the image (key N). View only.'), 'Point trails, the blobs that move against the background and the pan of the burst, over the image (key N). View only.');
+      b += row('Motion overlay', 'N', sw('data-mvs="1"', MV.on, 'Pan Diff: the pan of the burst, the blobs that move against it and the track of the subject, over the image (key N). Shift+N adds the residual map. View only.'), 'Pan Diff: the pan of the burst, the blobs that move against it and the track of the subject, over the image (key N). Shift+N adds the residual map. View only.');
       b += `<h4>${U('Focus bands', 'Scores')}</h4>`;
       b += row(U('Show bands', 'Focus bands'), 'H', sw('data-set="scores"', S.showScores, 'Show the focus bands and P(sharp); hide them to rate blind'), '');
       b += row(U('Rating', 'Rating mode'), 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, 'Which measurement sets the band: the AF box or the subject');
@@ -8550,7 +8578,7 @@
         a: () => toggleOv('box'), h: toggleScores,
         '1': () => rateGrade('sharp'), '2': () => rateGrade('slight'), '3': () => rateGrade('soft'), '4': () => rateGrade('verysoft'),
         '5': () => rateTag('motion'), '6': () => rateTag('wrongpart'), '7': () => rateTag('nosubject'),
-        n: () => mvToggle(), r: bsToggle, R: bsUseThis, v: lvToggle, V: lvMatch, e: exifCycle, E: () => rxOpen(!RX.edit), g: fmToggle, t: tkStart, T: tkClear,
+        n: () => mvToggle(), N: () => mvMapToggle(), r: bsToggle, R: bsUseThis, v: lvToggle, V: lvMatch, e: exifCycle, E: () => rxOpen(!RX.edit), g: fmToggle, t: tkStart, T: tkClear,
         k: tkKind,
         m: () => setRating(S.rmode === 'sub' ? 'box' : 'sub'),
         Delete: rateClear,
