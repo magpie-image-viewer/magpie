@@ -757,9 +757,10 @@ def anchor(r, cands, user=None):
     -> dict(targets, anchor) or None when the window has no chain. The chain frames carry the subject box as it is.
     Between them the Pan Diff blobs carry it: a _Track run from the nearest chain frame, forward and backward, whose
     box is accepted while its state is ok and its centre is within DOMDIAG chain-box diagonals of the chain position
-    interpolated in world coordinates; else the nearest chain box is held, moved with the pan. Frames with neither a
-    chain nor an accepted box are misses: the first LOST_N in a row are held (when the held box keeps VIS_MIN of the
-    inset frame in view), the next ones and the edge exit of the run are lost. The first ok frame after lost frames is
+    interpolated in world coordinates. Frames with neither a chain nor an accepted box are misses: the first LOST_N in
+    a row are held (when the held box keeps VIS_MIN of the inset frame in view), the next ones and the edge exit of the
+    run are lost. A held box is the last emitted chain or motion box before it, moved by the cumulative pan between
+    the two frames (before the first box: the first box, moved back). The first ok frame after lost frames is
     'reacq' with the next target id. targets: one target in the shape of track() (box0 is the first chain box);
     anchor: {chain, motion, held, lost: the number of frames of each kind, user: the frames of the user's anchors}.
     user: [(frame, box)], the User Anchor: each is a hard chain entry (ok, the box as given) from which the track runs
@@ -784,9 +785,9 @@ def anchor(r, cands, user=None):
         prv = ch[j - 1][0] if j > 0 else -1
         runs.append((_run(bl, pan, w, h, fi, bx, 1, nxt), _run(bl, pan, w, h, fi, bx, -1, prv)))
     # per frame: the chain or accepted motion box, else a miss (exit: the run's edge exit fired on this frame)
-    got, exit_at, near = [None] * n, set(), [0] * n
+    got, exit_at = [None] * n, set()
     for f in range(n):
-        j = near[f] = int(np.argmin(np.abs(cf - f)))
+        j = int(np.argmin(np.abs(cf - f)))
         fi, bx = ch[j]
         if f == fi:
             got[f] = ('chain', bx)
@@ -813,6 +814,7 @@ def anchor(r, cands, user=None):
     st, ids, boxes = [], [], []
     cnt = dict(chain=0, motion=0, held=0, lost=0)
     tid, misses, was_lost = 1, 0, False
+    last = (first, got[first][1])  # the nearest previous chain or motion box in time
     for f in range(n):
         kind, box = got[f] or ('', None)
         if not kind:
@@ -822,13 +824,17 @@ def anchor(r, cands, user=None):
             else:
                 miss_f = misses
             if miss_f <= LOST_N and f not in exit_at:
-                fi, bx = ch[near[f]]
+                if f < first:
+                    fi, bx = first, got[first][1]
+                else:
+                    fi, bx = last
                 d = cum[f] - cum[fi]
                 hb = [bx[0] + d[0], bx[1] + d[1], bx[2] + d[0], bx[3] + d[1]]
                 if _vis(hb, w, h, EDGE_TOL) >= VIS_MIN:
                     kind, box = 'held', hb
         else:
             misses = 0
+            last = (f, box)
         if not kind:
             st.append('lost')
             ids.append(tid)
