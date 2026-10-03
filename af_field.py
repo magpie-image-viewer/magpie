@@ -59,7 +59,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from field import boxbackend, burst as B, cpus, report  # noqa: E402
 from field import paths as mounts  # noqa: E402  (camera mount check)
 
-CACHE_V = 'f21'  # f4: frame rows carry the focus_abs features (fa_*); f5: + outline blur fa_ob, fa_obn;
+CACHE_V = 'f22'  # f4: frame rows carry the focus_abs features (fa_*); f5: + outline blur fa_ob, fa_obn;
 # f6: + subject context (subj_box, fa_s_*, fa_z_*; NaN without the detector);
 # f7: + bird boundary edge fit fa_s_bf25, fa_s_bfn (fa4);
 # f8: focus_abs.noise_sigma leaves clipped 16 px blocks out (fa_sn and everything scaled by it);
@@ -76,6 +76,7 @@ CACHE_V = 'f21'  # f4: frame rows carry the focus_abs features (fa_*); f5: + out
 # f19: frame rows carry the Blur Meter columns blur_* (field/blurmeter.py; display only, no band or focus value changes)
 # f20: the Blur Meter tile follows the box size, falls back to the ring crop, rates multi-box frames, and adds blur_max and blur_region
 # f21: the Blur Meter value is capped at the exposure time x V_MAX; blur_meas keeps the raw measurement, blur_cap the limit
+# f22: CR3 frame rows carry pc_on (pre-capture on / off) and pm_gap (press marker counter gap) for the Press Mark (field/precap.py)
 DROP = ('gdesc', 'bdesc', 'focus_pts', 'path', 'box_es_dirs')
 
 # box feature columns that burst.analyse reads and a frame without an AF box does not have: added (empty) only

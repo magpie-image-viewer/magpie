@@ -762,6 +762,42 @@
       color: #9cc3ff;
     }
 
+    /* pre-capture indicator (Press Mark): the PRE icon above the score block; buffered = muted amber, press frame = bright, after = dim */
+    .pcap {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin: 3px 0;
+      line-height: 14px;
+      color: #c8a24f;
+    }
+
+    .pcap svg {
+      display: block;
+    }
+
+    .pcap.press {
+      color: #ffd25e;
+    }
+
+    .pcap.after {
+      color: #7c7e86;
+    }
+
+    .pcap .ptag {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 0 5px;
+      border-radius: 8px;
+      background: #ffd25e;
+      color: #111;
+    }
+
+    .pcap .pnote {
+      font-size: 10px;
+      color: #8d8f96;
+    }
+
     .v-sharp {
       background: var(--sharp);
     }
@@ -5033,6 +5069,24 @@
       if (j && j.how_p === 'subject') return ` <span class="note" title="${esc(lvSelTitle(j))}">Subject Score${j.fusion && j.fusion.fa_sm_mg_why ? ' · no Fusion Score: ' + esc(j.fusion.fa_sm_mg_why) : ''}</span>`;
       return ' <span class="note">tracked box</span>';
     }
+    // pre-capture indicator (field/precap.py, the Press Mark): the Canon PRE icon (bold PRE and a stopwatch with a curved arrow
+    // pointing back) above the score block of a frame taken with pre-capture on; muted amber before the press frame, bright with a
+    // "press" tag on it, dim after it. fr.precap = {on, press_idx, idx_in_press, n_buffer, press, drive} or null.
+    const PRE_ICON = '<svg width="44" height="16" viewBox="0 0 44 16" aria-hidden="true">' +
+      '<text x="0" y="12.5" font-size="12" font-weight="800" font-family="Arial,Helvetica,sans-serif" fill="currentColor">PRE</text>' +
+      '<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+      '<circle cx="35" cy="9.6" r="5.2"/><path d="M35 9.6V6.7M33.3 2h3.4"/>' +
+      '<path d="M28.9 4.2A7.6 7.6 0 0 0 27.4 8.4"/><path d="M26.6 6.3l.8 2.3 2.3-.9"/></g></svg>';
+    function precapLine(fr) {
+      const p = fr && fr.precap;
+      if (!p || !p.on) return '';
+      const rule = 'The camera keeps ~15 frames from before the full press; the Press Mark finds the first frame taken after the press from the maker-note press counter (3 frames before its first rise at High and High+, 1 at Low; \u00b11 frame)';
+      if (!fin(p.press_idx)) return `<div class="pcap" title="${esc('Pre-capture on. No press frame found: this press ended inside the buffer or was too short. ' + rule)}">${PRE_ICON}</div>`;
+      const k = p.idx_in_press - p.press_idx;
+      if (k < 0) return `<div class="pcap" title="${esc(`Pre-capture buffer: ${p.n_buffer} frames before the full press (\u00b11 frame). This is buffered frame ${p.idx_in_press + 1} of ${p.n_buffer}, taken ${-k} frame${k === -1 ? '' : 's'} before the press. ` + rule)}">${PRE_ICON}</div>`;
+      if (k === 0) return `<div class="pcap press" title="${esc('Press frame: the first frame taken after the full press (\u00b11 frame). ' + rule)}">${PRE_ICON}<span class="ptag">press</span></div>`;
+      return `<div class="pcap after" title="${esc(`Pre-capture on. Taken ${k} frame${k === 1 ? '' : 's'} after the full press (press frame: ${p.press_idx + 1} of this press). ` + rule)}">${PRE_ICON}</div>`;
+    }
     function scoreBlock(fr, big) {
       // a frame the analysis could not read: the reason (cr3compat.meta_row) as a note, the raw error only without one
       if (!fr || fr.error) return !fr?.error ? '' : fr.note
@@ -5081,7 +5135,7 @@
       const el = $('#pinfo');
       if (!fr) { el.innerHTML = ''; return; }
       const b = S.bursts.get(fr.burst);
-      el.innerHTML = `<div style="color:#fff;font-weight:600">${esc(fr.file)}</div>` + scoreBlock(fr, false) + kv([
+      el.innerHTML = `<div style="color:#fff;font-weight:600">${esc(fr.file)}</div>` + precapLine(fr) + scoreBlock(fr, false) + kv([
         ['AF', servoText(fr)],
         ['Area / subject', `${esc(fr.AFAreaMode ?? '–')} · ${esc(fr.SubjectToDetect ?? '')}`],
         ['Box', `${kindLabel(fr)}${fin(fr.box_size_img) ? ' · ' + fmt(100 * fr.box_size_img, 1) + ' % wide' : ''}${fr.frozen === 1 ? ' · <b>frozen</b>' : ''}${fr.jump === 1 ? ' · jump' : ''}`],
@@ -5404,7 +5458,7 @@
       const b = S.bursts.get(fr.burst), sc = scoresOn();
       const sgn = v => fin(v) ? (v > 0 ? '+' + v : '' + v) : esc(v ?? '–');
       el.innerHTML = `<div style="color:#fff;font-weight:600;font-size:13px">${esc(fr.file)}</div>` +
-        `<div class="note">${esc(S.dir)}</div>` + scoreBlock(fr, true) +
+        `<div class="note">${esc(S.dir)}</div>` + precapLine(fr) + scoreBlock(fr, true) +
         (S.rmode === 'sub' && asCleared(fr.burst) && !taBurst(fr.burst) ? '<div class="note">Subject: ' + ASCLR_TIP + '</div>' : '') +
         (S.rmode === 'sub' && asNoSubj(fr.burst) && !taBurst(fr.burst) ? '<div class="note">Subject: no subject found in this burst (Auto Seed tried several frames). Press T to select one.</div>' : '') +
         `<button class="lvbtn${LV.on ? ' on' : ''}" data-lv="toggle" title="Library view (V): what the C++ sharpness library analysed in the AF box and which pixels decide its score">${U('Library view', 'What the library sees')}</button>` +

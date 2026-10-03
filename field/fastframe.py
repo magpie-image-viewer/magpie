@@ -34,6 +34,7 @@ from field import (
     frame,
     meta,
     optics,
+    precap,
     sharp,
     subject_cpu,
     tjdec,
@@ -221,6 +222,8 @@ def analyse(path, tile_dir=None, box_measure=None, classify=None):
         if k != 'AFPointsInFocus':
             row[k] = e.get(k)
     row.update((k, e.get(k)) for k in meta.EXTRA_TAGS)  # R5 Mark II tags (field/r5m2tags.py); None elsewhere
+    if head is not None:  # a CR3: pre-capture on/off and the press marker counter gap (field/precap.py)
+        row.update(precap.read(path, head))
     focus_pts = frame._in_focus_points(e)
     row['af_in_focus'] = len(focus_pts)
     mode, use, mbox = _use_box(boxes, focus_pts, W, H)

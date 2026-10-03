@@ -101,7 +101,7 @@ from field import (
 )  # noqa: E402
 from field import blurscale  # noqa: E402
 from field import fastframe  # noqa: E402
-from field import cpus, denoise, libview, rawcrop, rawgate  # noqa: E402
+from field import cpus, denoise, libview, precap, rawcrop, rawgate  # noqa: E402
 from field import lensfloor  # noqa: E402
 from field import stackmap  # noqa: E402
 from field import subject, subject_cpu  # noqa: E402
@@ -2322,6 +2322,7 @@ class Store:
             )
             for s in SOURCES
         }
+        pcs = precap.annotate(fr)  # pre-capture state and press frame of each CR3 frame (field/precap.py)
         frames = []
         for i, r in enumerate(
             fr[FRAME_COLS + ['n', 'rank', 'n_ranked', 'sources']].to_dict('records')
@@ -2332,6 +2333,7 @@ class Store:
             if not isinstance(r.get('sources'), list):
                 r['sources'] = []
             r['bands'] = {k: [jsonable(v[0][i]), v[1][i], jsonable(v[2][i]), int(v[3][i])] for k, v in kb.items()}
+            r['precap'] = pcs[i]
             for src in SOURCES:  # AF+Subject: the case that decided the band (cppmodel.combine)
                 r['bands']['mix.' + src].append(cmix[src][i])
             frames.append(r)
