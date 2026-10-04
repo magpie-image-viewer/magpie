@@ -256,7 +256,7 @@ def main():
     except (OSError, ValueError):
         cache = {}
     sig = lambda p: f'{CACHE_V}:{os.path.abspath(p)}:{os.path.getsize(p)}:{int(os.path.getmtime(p))}'
-    from field import cachematch
+    from field import cachematch, fastmeta
 
     idx = cachematch.Index()  # a moved or remounted folder is matched by name, size and time
     for k, r in cache.items():
@@ -271,6 +271,20 @@ def main():
                 moved += 1
     if moved:
         print(f'{moved} cached rows reused from another folder (same name, size and time)', file=sys.stderr)
+    # rows cached before the R5 Mark II tags existed: add the tags from the metadata head (no re-analysis)
+    t_bf, nbf = time.time(), 0
+    for p in paths:
+        r = cache.get(sig(p))
+        if r is not None and fastmeta.lacks_extra(r) and p.lower().endswith('.cr3'):
+            x = fastmeta.extra_values(p)
+            if x is not None:
+                r.update(x)
+                nbf += 1
+    if nbf:
+        print(
+            f'{nbf} cached rows got the R5 Mark II tags ({(time.time() - t_bf) * 1e3 / nbf:.1f} ms per frame)',
+            file=sys.stderr,
+        )
     todo = [p for p in paths if sig(p) not in cache]
     stale = [p for p in paths if sig(p) in cache and not boxbackend.compatible(cache[sig(p)])]
     todo += stale
@@ -305,7 +319,7 @@ def main():
             f'decoded {len(todo)} files in {time.time() - t0:.1f} s ({len(todo) / (time.time() - t0):.1f} files/s)',
             file=sys.stderr,
         )
-    if todo or moved:
+    if todo or moved or nbf:
         tmp = cache_path + '.tmp'
         json.dump(cache, open(tmp, 'w'))
         os.replace(tmp, cache_path)

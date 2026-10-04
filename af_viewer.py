@@ -2023,6 +2023,49 @@ class Store:
             )
             self.save()
 
+    def _backfill(self, d, st):
+        """pass A1: rows cached before the R5 Mark II tags existed (same CACHE_V) lack the r5m2tags.KEYS columns, so
+        the shot counter never reaches burst grouping. For each cached CR3 row of this folder with a key absent
+        (not a value None), read the metadata head only (fastmeta.get, extra=True: header plus one ~17 KB read of the
+        CTMD CameraInfo of an R5 Mark II) and add the values; a body without the tags gets None, so the row
+        is not read again. The row goes to the viewer's own cache like a new row; the folder is re-scored
+        (bursts regroup by the shot counter) while the rows arrive."""
+        from field import fastmeta
+
+        with self.lock:
+            todo = [
+                (p, s)
+                for p, s in zip(st['paths'], st['sigs_now'])
+                if p.lower().endswith('.cr3')
+                and isinstance(self.cache.get(s), dict)
+                and fastmeta.lacks_extra(self.cache[s])
+            ]
+        if not todo:
+            return
+        t0, t_save, n = time.time(), time.time(), 0
+
+        with ThreadPoolExecutor(min(4, self.jobs)) as ex:
+            for (p, s), x in zip(todo, ex.map(fastmeta.extra_values, [p for p, _ in todo])):
+                if self.closing or st.get('cancel'):
+                    break
+                if x is None:
+                    continue
+                with self.lock:
+                    r = self.cache.get(s)
+                    if r is None:
+                        continue
+                    r.update(x)
+                    self.own[s] = r
+                n += 1
+                st['dirty'] = True
+                if time.time() - t_save > SAVE_EVERY:
+                    self.save()
+                    t_save = time.time()
+        if n:
+            self.save()
+            ms = (time.time() - t0) * 1e3 / n
+            print(f'{d}: {n} cached rows got the R5 Mark II tags ({ms:.1f} ms per frame)', file=sys.stderr)
+
     def _box_pool(self):
         with self.lock:
             if self.pool is None:
@@ -2112,6 +2155,10 @@ class Store:
             traceback.print_exc()
             st['state'], st['err'] = 'error', f'{type(e).__name__}: {e}'
             return
+        try:
+            self._backfill(d, st)
+        except Exception:
+            traceback.print_exc()
         self._refresh(d, st, stale)
 
     # ---- re-analyse cached rows of a removed box backend or an older library model in the background ----
