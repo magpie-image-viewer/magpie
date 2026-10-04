@@ -644,6 +644,10 @@
       background: rgba(0, 0, 0, .72);
     }
 
+    .cell .badge.bl {
+      top: 19px;
+    }
+
     .cell .star {
       position: absolute;
       left: 3px;
@@ -3505,6 +3509,10 @@
     const VCOL = { sharp: '#3fb950', likely: '#a3d65c', unsure: '#e3c341', soft: '#e5534b', noedge: '#d9822b', wrongpart: '#ff6fb5', nosubject: '#a58fd6', lost: '#8d8f96', nodata: '#6b6d73' };
     const VNAME = { sharp: 'sharp', likely: 'likely sharp', unsure: 'unsure', soft: 'soft', noedge: 'no crisp edge', wrongpart: 'wrong part sharp', nosubject: 'no subject found', lost: 'lost (no box)', nodata: 'no data' };
     const VSHORT = { sharp: 'sharp', likely: 'likely', unsure: 'unsure', soft: 'soft', noedge: 'no edge', wrongpart: 'wrong part', nosubject: 'no subject' };
+    // Blur Meter (field/blurmeter.py): the motion blur of the selected subject, next to the AF band; a distinct colour scale
+    const BCOL = { none: '#6fb7c9', slight: '#8fa0ff', visible: '#c98bff', heavy: '#ff7a3d' };
+    const blurOf = f => { const t = f && typeof taOf === 'function' ? taOf(f) : null, b = t && t[8] && t[8].blur; return b ? { px: b[0], dir: b[1], lvl: b[2] } : null; };
+    const blurTip = b => `Motion blur ${b.lvl}: about ${fmt(b.px, 0)} px along ${fmt(b.dir, 0)}° (0° = horizontal, 90° = vertical), measured on the selected subject at full resolution (Blur Meter)`;
     // rating modes and subject sources (notes/superpowers/specs/2026-09-26-subject-mode-design.md): the server sends
     // every frame's nine bands, bands[mode.source] = [p, band, rank, n_ranked] (the page uses the box and sub keys), and every burst's counts per key; the
     // page projects the chosen key into the frame's band / fa_p / rank / n_ranked (the originals, AF box + YOLO,
@@ -4351,6 +4359,8 @@
       if (S.ov.box && box) over += place(box, 'box', col);
       if (S.ov.box) for (const p of pts) over += place(p, 'pt', '#ffffff');
       const badge = sc && VSHORT[f.band] ? `<div class="badge" style="color:${VCOL[f.band]}" title="p_sharp ${fmt(f.fa_p, 2)}${f._trk ? ' · from the selected subject (Shift+T clears)' : ''}">${VSHORT[f.band]}${f._trk ? ' <span style="color:' + TK_COL + '">T</span>' : ''}</div>` : '';
+      const bm = sc ? blurOf(f) : null;
+      const bbadge = bm ? `<div class="badge bl" style="color:${BCOL[bm.lvl] || '#fff'}" title="${esc(blurTip(bm))}">${bm.lvl === 'none' ? 'no blur' : fmt(bm.px, 0) + ' px'}</div>` : '';
       const mr = myRate(f), ro = rateOf(f), ur = mr ? `<div class="ur rc" title="your rating: ${esc(ro.label)}">${ro.html}</div>` : '';
       const star = starOf(f) ? `<div class="star">${starOf(f)}</div>` : '';
       const fz = f.frozen === 1 ? '<div class="fz">frozen</div>' : f.error ? `<div class="fz" title="${esc(f.note || f.error)}">${f.hdr ? 'HDR' : f.note ? 'n/a' : 'error'}</div>` : '';
@@ -4358,7 +4368,7 @@
       const bcol = sc && f.band ? VCOL[f.band] : '#4a4b50';
       return `<div class="cell" data-k="${k}" data-f="${esc(f.file)}" title="${esc(f.file)}"><div class="im" style="border-bottom-color:${bcol}">` +
         `<img loading="lazy" decoding="async"${tr.img ? ` style="${tr.img}"` : ''} src="${url('thumb', f.file)}" alt="">` +
-        (over && r % 180 ? `<div class="ov" style="left:${50 * (1 - tr.wf)}%;width:${100 * tr.wf}%;top:${50 * (1 - tr.hf)}%;height:${100 * tr.hf}%">${over}</div>` : over) + `${badge}${star}${fz}${ur}${cp}</div>` +
+        (over && r % 180 ? `<div class="ov" style="left:${50 * (1 - tr.wf)}%;width:${100 * tr.wf}%;top:${50 * (1 - tr.hf)}%;height:${100 * tr.hf}%">${over}</div>` : over) + `${badge}${bbadge}${star}${fz}${ur}${cp}</div>` +
         `<div class="name">${esc(f.file)}</div></div>`;
     }
     function renderGrid() { patchGrid(null); $('#grid').scrollTop = 0; }
@@ -5216,6 +5226,7 @@
     function sharpSects(fr) {
       const head = [
         ['Band / p_sharp', `${esc(VNAME[bandOf(fr)])} · ${fmt(fr.fa_p, 3)} (${esc(modeName())})`],
+        (b => b ? ['Motion blur (Blur Meter)', `<b style="color:${BCOL[b.lvl] || '#fff'}">${esc(b.lvl)}</b> · ${fmt(b.px, 0, ' px')} along ${fmt(b.dir, 0, '°')} (0° = horizontal)`] : undefined)(blurOf(fr)),
         ['Fusion Score', fin(fr.mg_p) ? `P(sharp) ${fmt(fr.mg_p, 3)} · ${fr.mg_model === 'main' ? 'JPEG + RAW' : 'JPEG only'}${fr.mg_why ? ` (${esc(fr.mg_why)})` : ''}` : (fr.mg_why ? `– (${esc(fr.mg_why)})` : undefined)],
         ['RAW Detail · Noise Gate', fr.raw_gate ? `${{ on: 'computed', off: 'skipped', fail: 'failed' }[fr.raw_gate] || esc(fr.raw_gate)}: ${esc(fr.raw_why || '')}` : undefined],
       ];

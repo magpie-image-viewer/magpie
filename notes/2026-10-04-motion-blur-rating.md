@@ -53,3 +53,12 @@ Side-by-side 100 % crops with the estimate written on each and a drawn line of t
 ## Brief mismatch
 
 The brief says the rating runs in the same background pass and fills cached columns. The subject mask and zone exist only in the track pass (`track_burst`), which is display only (LRU and `tracked.json`), not in the default CSV pass. The Blur Meter therefore runs there, per track row, and is not cached: no `CACHE_V` change. The existing `smear_px` (E3) in the burst table is unchanged.
+
+## Runtime check (scratch viewer, bursts 22-24, auto seed then track)
+
+Agent output, not human ratings. Numbers from `POST /api/track` rows (`blur_px`, `blur_dir`, `blur_lvl`), tracked box and detector mask of the track pass.
+
+- Burst 23 (1/250, rook): 0094 54 px heavy (152 deg), 0095 64 px heavy (12 deg), 0096 148 px heavy (136 deg, a tracked box that includes much background, so a high read), 0097 81 px heavy.
+- Burst 24 (1/3200, crow): 0098 13 px slight, 0099 11 slight, 0100 24 visible (AF band soft, defocused foliage: false positive), 0101 5 none, 0102 5 none, 0103 2.4 none, 0104 5.2 none (subject band soft, isotropic defocus reads none: the defocus-versus-motion test passes here), 0105-0107 no subject, no rating.
+- Cost: `rate_subject` single thread, decode included: 33-56 ms per frame at crops up to 1400 px (10-25 ms of it the JPEG region decode), measured with `time.perf_counter` over 5 runs; inside the viewer's four measure threads the per-frame wall time reads 59-84 ms for burst 23. Above the 30 ms target; the rating runs in the track pass next to the mask network (seconds per frame), so the share is small.
+- `track.VERSION` t10: stored selections carry `blur` in the subject slot, so selections applied before are measured again once. No CACHE_V change.

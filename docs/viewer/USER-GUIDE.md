@@ -363,6 +363,7 @@ This section appears only when scores are shown. The first four rows are the abs
 | Row | Unit | Meaning |
 |---|---|---|
 | Band / p_sharp | 0 to 1 | The band in the active rating mode and source, and the model probability that the subject is sharp. |
+| Motion blur (Blur Meter) | level, px, degrees | The motion blur of the selected subject: *none*, *slight*, *visible* or *heavy*, the blur length in full-resolution px and its direction (0° horizontal, 90° vertical). Only on a frame of a selected subject (T or Auto Seed). See [Motion blur badge](#motion-blur-badge). |
 | Tile edge steepness | ratio, 0 to about 1 | `fa_tile75`: the 75th percentile, over 160 px tiles of the box, of the steepness of coherent edges (gradient divided by the local grey-level range). In brackets: the number of tiles with enough edges. |
 | Detail over grain | natural log | `fa_hf`: log of the fine-detail power in the box over the power that sensor noise alone would give. In brackets: the noise sigma in grey levels. |
 | Box features | name | The box backend that computed this frame's features (`cpp`; `numpy (older cache row)` for a row from before the backend was recorded, which the background re-analysis replaces). |
@@ -374,6 +375,10 @@ This section appears only when scores are shown. The first four rows are the abs
 | Smear estimate | px | Predicted motion smear: box speed times exposure time. |
 
 The "Old" rows, ring, motion and smear rows come from `field/sharp.py` and `field/burst.py`. They are not part of the band.
+
+#### Motion blur badge
+
+On a frame of a selected subject (T or Auto Seed) a second badge sits under the band badge on the thumbnail: the blur length in px (*no blur* when it is below 8 px), in a colour scale of its own (blue-green none, blue slight, violet visible, orange heavy) so that it is not mistaken for a band. Hover it for the level, the length and the direction. The Sharpness section of the panel has the same in its *Motion blur* row. The Blur Meter measures the subject's mask (else its box) at full resolution, finding along which direction the image is smooth and for how long. It is a display aid: it does not change a band, P(sharp) or any stored value, and the levels (8, 20 and 50 px) were set against shutter-speed proxies, not against human ratings. A subject that is out of focus or smoothly shaded can read as blur too, so read it next to the band: a soft band with *none* blur is defocus, a sharp or likely band with a long blur is a subject that moved. With scores hidden (H) the badge and the row are hidden. Selections applied before this version are measured again in the background once.
 
 ### Exposure & lens
 
