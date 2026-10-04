@@ -74,7 +74,7 @@ These names are fixed here so every task uses the same ones.
   `$MAGPIE_DATA/build/ref/crxfast` (crxfast main `509a3d3`, after the `r5m2-burst-shot-number` merge).
 - Parity store: `$MAGPIE_DATA/parity/<lib>/<case>.npz` plus `$MAGPIE_DATA/parity/<lib>/manifest.json`.
 - Library builds made by agents: `$MAGPIE_DATA/build/<branch>/<lib>`.
-- Pinned imgcore commit: CMake cache variable `IMGCORE_GIT_TAG` in each library's `CMakeLists.txt`.
+- imgcore version: CMake cache variable `IMGCORE_GIT_TAG` in each library's `CMakeLists.txt`, default `main` (unpinned until the project goes public, user decision 2026-10-05).
 
 ---
 
@@ -1085,7 +1085,7 @@ merge and shift the ranges. Its CTMD CameraInfo section becomes an extra module 
 
 ```cmake
 include(FetchContent)
-set(IMGCORE_GIT_TAG "<40-hex commit from the handoff note>" CACHE STRING "imgcore commit to build against")
+set(IMGCORE_GIT_TAG "main" CACHE STRING "imgcore branch or commit to build against")
 FetchContent_Declare(imgcore
   GIT_REPOSITORY https://github.com/magpie-image-viewer/imgcore.git
   GIT_TAG ${IMGCORE_GIT_TAG})

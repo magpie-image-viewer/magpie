@@ -25,8 +25,8 @@ Repositories sit side by side under one parent folder (`<root>`).
 - crxfast: `main` at `509a3d3` (ABI 1): `r5m2-burst-shot-number` merged on 2026-10-05 (adds
   `crxfast_get_camera_info`, `get_r5m2_meta`, `r5m2_meta_size`, `camera_info_path`, `r5m2_meta_path`); the branch
   and `r5m2-meta` are deleted. The checkout is on `main`. The crxfast reference build (Task 0.2) uses `509a3d3`.
-- imgcore: created (Phase 1 done and reviewed), `main` at `bec5728`, 8 commits, local only. Waits for the user's
-  push (open question 2). Test builds: `$MAGPIE_DATA/build/imgcore/{plain,asan,tsan,lead}`, all pass.
+- imgcore: created (Phase 1 done and reviewed), `main` at `bec5728`, 8 commits, local only. Pushed to GitHub;
+  consumers track `main` unpinned (open question 2). Test builds: `$MAGPIE_DATA/build/imgcore/{plain,asan,tsan,lead}`, all pass.
 - Phase 2 progress (2026-10-05):
   - Task 2.1 done: sharplib main `c6109de` has `tools/parity.py` and `tools/parity_cases.py` (41 cases, every export
     except `sharp_profile_ms`; `layout --include <dir>` checks every struct of `sharp.h` against the ctypes DSL,
@@ -107,9 +107,10 @@ the user should confirm on a real Auto Seed run.
 
 (Question 1, the licence, is answered above.)
 
-2. **GitHub repository for imgcore** (after Task 1.5). Agents never push. The user creates
-   `github.com/magpie-image-viewer/imgcore` and pushes `main`; then the commit to pin goes into this note and every
-   consumer's `IMGCORE_GIT_TAG`. Until then builds use `-DFETCHCONTENT_SOURCE_DIR_IMGCORE=<root>/imgcore`.
+2. **GitHub repository for imgcore: answered.** The user created `github.com/magpie-image-viewer/imgcore` and pushed
+   `main` (`bec5728`). "Lets not pin any commits for now - we will do that once we go public": consumers set
+   `IMGCORE_GIT_TAG` to `main` (a cache string, so a hash can be pinned later). Local builds still pass
+   `-DFETCHCONTENT_SOURCE_DIR_IMGCORE=<root>/imgcore`.
 3. **`cam_xyz` without LibRaw** (Task 3.4). LibRaw takes `cam_xyz` from its per-model `adobe_coeff` table, not from
    the file. Dropping LibRaw means copying those rows for the supported Canon models (LGPL notice kept). The go/no-go
    is field-by-field parity of `crxfast_info`; if it fails, or if the open-time microbenchmark shows LibRaw costs
