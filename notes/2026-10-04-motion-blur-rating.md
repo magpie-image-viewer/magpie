@@ -62,3 +62,74 @@ Agent output, not human ratings. Numbers from `POST /api/track` rows (`blur_px`,
 - Burst 24 (1/3200, crow): 0098 13 px slight, 0099 11 slight, 0100 24 visible (AF band soft, defocused foliage: false positive), 0101 5 none, 0102 5 none, 0103 2.4 none, 0104 5.2 none (subject band soft, isotropic defocus reads none: the defocus-versus-motion test passes here), 0105-0107 no subject, no rating.
 - Cost: `rate_subject` single thread, decode included: 33-56 ms per frame at crops up to 1400 px (10-25 ms of it the JPEG region decode), measured with `time.perf_counter` over 5 runs; inside the viewer's four measure threads the per-frame wall time reads 59-84 ms for burst 23. Above the 30 ms target; the rating runs in the track pass next to the mask network (seconds per frame), so the share is small.
 - `track.VERSION` t10: stored selections carry `blur` in the subject slot, so selections applied before are measured again once. No CACHE_V change.
+
+# Round 2: every frame in the default pass, defocus split from motion
+
+Everything above is round 1 (track pass, subject mask, L from the 0.9 quantile). Round 2 supersedes its runtime parts. Agent output on proxy labels; no number here is a human rating.
+
+## What changed
+
+- Region: the AF box of every frame with exactly one AF box, cut from the crop the default pass already decodes (`fastframe.analyse`, `blurmeter.rate_crop`). No extra decode. The columns `blur_px`, `blur_dir`, `blur_lvl`, `blur_la`, `blur_lc`, `blur_tiles` are cached with the frame row: `CACHE_V` f18 to f19. Display only: a before and after `af_field.py` run on 890 frames (101EOSR5 slow and fast sets) changed no band, es or p value; only the timing columns `lib_ms` and `raw_ms` differ.
+- Track-pass path dropped (`rate_subject`, the `blur` slot of the track rows; `track.VERSION` t10 back to t9). Reason: on the rook, the mask path and the AF-box path both read 4 of 4 frames as positive, so the mask gave no gain and cost one more decode per frame. The region priority "tracked selection, else `subj_box`, else AF box" was therefore not built; only the AF box is rated.
+- Defocus split from motion: per tile the four crossovers are fitted as c² = m + b cos 2θ + c sin 2θ. With R = hypot(b, c): La² = m + R along the blur direction, Lc² = m − R across it. Motion = La − Lc (anisotropic excess). Frame value = median over tiles (better than sqrt(La² − Lc²) and than the 0.9 quantile). Lc is reported (how soft, whatever the cause). A tile whose four crossovers misfit the ellipse by more than 0.3 (relative) is dropped.
+- Working scale: the box is binned (1, 2 or 4) to at most 700 px on its long side. `CAL` is {1: 7.2, 2: 5.5, 4: 5.5}, set so a synthetic line-PSF smear of L = 32 reads about 32. Scale 4 was not measured and is copied from scale 2. Check, median score over true L: 1.15 / 1.34 at L = 16 (scale 1 / 2), 1.00 / 1.01 at L = 32, 0.79 / 0.88 at L = 64.
+- Levels: none < 15, slight 15 to 30, visible 30 to 60, heavy from 60 px. Badge: grey *blur ?* with no level when fewer than 3 tiles were rated; no badge without a rating; blind mode hides it. The tooltip shows La, Lc and the tile count.
+
+## Coverage
+
+- 890 frames of the 101EOSR5 set: 816 single-box, 74 multi-box, 0 no-box. Multi-box frames (their crop is the union box) get no blur columns and no badge for now: rating them would need another crop, and the brief allowed at most about 10 ms extra. Frames with no box would get none either.
+- Of the 816 single-box frames, 678 had at least one rated tile (137 had none at TILE 192; TILE 128 would cut that to 88, not adopted). About 17 % of single-box frames therefore show no badge.
+
+## Cost
+
+Median 4.6 ms, p90 about 11 ms, max 24 ms per frame (`time.perf_counter` inside `rate`, Python, one thread), under the 30 ms target and with no decode of its own.
+
+## Test set (proxy labels, not human)
+
+`analysis-scripts/blur/evalset.py` reproduces the table from cached box crops (`boxcache.py` builds them; `r2_probe.py` is a probe tool). Groups, by shutter speed and AF band, labelled by an agent:
+
+- sharp: 1/2000 s or faster, AF band sharp.
+- defocus: 1/2000 s or faster, band soft or unsure. The bird itself is not verified.
+- rook: R52_0094 to 0097, 1/250, the only real flying slow-shutter burst found. Only 2 of the 4 frames are single-box.
+- synthetic smear 16 / 32 / 64 px put on the sharp crops.
+- The external SSD folder 100EOSR5 holds 107 frames at 1/30 that are monitor screen-test footage; the other slow frames of 101EOSR5 are perched or feeding birds. The planned "20 frames from 5 flying slow bursts" group cannot be built, so synthetic smears stand in.
+
+Per group (rated frames out of frames, at most 150 per group; px of the median-score tile):
+
+- sharp: 94 / 118, median 7.7 (p10 1.5, p90 19.4)
+- defocus: 123 / 150, median 14.4 (p10 2.6, p90 35.5)
+- rook: 2 / 2, about 98
+- smear 16: 93 / 118, median 20.4; smear 32: 82 / 118, 32.2; smear 64: 83 / 118, 53.1
+- Lc medians: sharp 2.1, defocus 3.5, rook 8.2.
+
+AUC of the median-tile score, burst-level bootstrap 95 % CI:
+
+- rook vs sharp 0.995 (0.982 to 1.000); rook vs defocus 0.947 (0.910 to 0.978). Only 2 rook frames, so a weak test.
+- smear 16 vs sharp 0.804 (0.757 to 0.851); vs defocus 0.620 (0.539 to 0.701).
+- smear 32 vs sharp 0.900 (0.859 to 0.938); vs defocus 0.754 (0.674 to 0.829).
+- smear 64 vs sharp 0.955 (0.927 to 0.977); vs defocus 0.854 (0.805 to 0.901).
+
+The synthetic AUCs are optimistic: the smear is exact and linear, and it is put on the same crops that form the sharp group. They say nothing about real subject motion. The estimator is noisy below about 20 px: the sharp group p90 is 19 px.
+
+## Defocus still reads as motion
+
+The four round-1 false positives, before (round 1: mask, 0.9 quantile, CAL 2.3) and after (round 2: AF box, median excess):
+
+- R52_0100: 24 px, now about 8.5 (none). Fixed.
+- R52_0135: 40 px, now about 20 (slight). On the mask path with the new score it still reads 96 px. Not fixed.
+- R52_2293: 79.5 px, now 43 to 47 (visible). Not fixed.
+- R52_2299: 146.7 px, now about 22 (slight). Partly.
+
+Defocus still reads as motion on 0135, 2293 and 2299: large, heavily defocused subjects and straight sharp background edges give an anisotropic crossover that looks like a smear. Tile direction coherence and a crossover-spread filter did not separate them from the rook. The before and after numbers come from the cached-crop probe (`r2_probe.py`), not from a viewer run.
+
+## Limits to remember
+
+- The labels are proxies (shutter speed and AF band) made by an agent. They are not human ratings. There is no human ground truth for motion blur.
+- Only one real flying slow-shutter burst exists (the rook, 0094 to 0097). The thresholds rest on it and on synthetic smears.
+- `CAL` at scale 4 is unmeasured.
+
+## Next work
+
+- E3 (physical prediction from the box displacement between frames) was skipped this round. It is the independent check that the rook reads right, and the next thing to run.
+- Rate multi-box frames (one crop per box) if it fits in about 10 ms.
+- A better split of large defocus from motion (0135, 2293), and more real slow-shutter flying bursts as data.

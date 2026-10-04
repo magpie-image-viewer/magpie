@@ -53,7 +53,7 @@ def main():
             dr.line([cx - dx, cy - dy, cx + dx, cy + dy], fill=(60, 160, 255), width=2)
         txt = f"{n[4:]} 1/{round(1 / d['exp_s'])} {est} L={L:.1f}px th={th:.0f} p90={Lh:.1f}@{thh:.0f} {r['ms']:.0f}ms"
         if 'lvl' in r:
-            txt = f"{n[4:]} 1/{round(1 / d['exp_s'])} {r['lvl']} {L:.0f}px dir {th:.0f} raw {Lh:.1f} {r['ms']:.0f}ms"
+            txt = f"{n[4:]} 1/{round(1 / d['exp_s'])} {r['lvl']} {L:.0f}px dir {th:.0f} La {r['la']:.0f} Lc {r['lc']:.0f} t{r['tiles']} {r['ms']:.0f}ms"
         dr.rectangle([0, 0, im.width, 14], fill=(0, 0, 0))
         dr.text((3, 1), txt, fill=(255, 255, 0))
         tiles.append(im)

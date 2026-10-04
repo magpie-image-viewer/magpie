@@ -3,29 +3,32 @@
 direction and a level (none / slight / visible / heavy), next to the AF band.
 
 A linear smear of length L along a direction u makes the image smooth over about L px along u and only over the
-lens and sensor blur w0 across it. Along a direction the variance of the pixel increments D(d) at lag d grows like d^2
+lens and sensor blur across it. Along a direction the variance of the pixel increments D(d) at lag d grows like d^2
 (log-log slope 2) while d is inside the smooth range and like d (slope 1: the edges dominate) beyond it, so the lag c
-where the slope falls through SLOPE_X marks the smooth length. c(theta)^2 = w0^2 + L^2 cos^2(theta - u) over four
-directions (0, 45, 90, 135 deg, integer steps) is fitted by least squares: L from its cos 2 theta amplitude, u from
-its phase. Natural anisotropy (one long edge) moves the level of D, not its slope, so it is not read as blur; a sharp
-scene has c ~ 1 step in every direction, an isotropically defocused one a large c in every direction (cos 2 theta
-amplitude 0, so L ~ 0).
+where the slope falls through SLOPE_X marks the smooth length. Over four directions (0, 45, 90, 135 deg, integer
+steps) c(theta)^2 = m + b cos 2 theta + c sin 2 theta is fitted by least squares. With R = hypot(b, c) the smooth
+length along the blur direction is La^2 = m + R, across it Lc^2 = m - R, and the direction u is half the phase. The
+motion length is the anisotropic excess La - Lc: a smear has La >> Lc, an isotropically defocused or smooth tile has
+La ~ Lc and reads ~ 0. Lc alone says how soft the tile is, whatever the cause. A tile whose four crossovers do not fit
+the ellipse (relative misfit above FIT_TOL) is dropped: it holds a mix of directions, not one smear.
 
-The measure is made per tile of TILE px on the subject region (the mask, else the whole crop); a tile counts when it
-lies in the region, holds EDGE_MIN pixels of strong gradient (smooth shading and sky have no edges and would read as
-blur) and has a noise-subtracted increment variance above D_MIN. At most MAX_TILES tiles, the ones with most edge
-pixels, are measured: that bounds the cost. The frame's value is the tile at the TOP_Q quantile of L: the subject's
-blurred parts (a wing, a head) cover a few tiles only, and the body of a moving subject can be sharp when the camera
-panned. Lags up to LAG_FULL steps are measured at full resolution (a binned image has a smooth range of its own that
-would hide a short smear), longer ones on the 2x-binned tile.
+The measure is made per tile of TILE px on the region; a tile counts when it lies in the region, holds EDGE_MIN
+pixels of strong gradient (smooth shading and sky have no edges and would read as blur) and has a noise-subtracted
+increment variance above D_MIN. At most MAX_TILES tiles, the ones with most edge pixels, are measured: that bounds the
+cost. The frame's value is the median over the rated tiles (TOP_Q) of the excess. The region is cut out and binned
+to a working scale of at most WORK_MAX px (work_scale), so the cost does not grow with the box. Lags up to LAG_FULL
+steps are measured at the working resolution, longer ones on the 2x-binned tile. CAL turns the excess into full-res px
+(calibrated on synthetic line-PSF smears, L = 32).
 
-Display only: nothing here changes an AF band or a focus value, and nothing is cached by this module."""
+The default pass calls rate_crop on the AF-box crop it has decoded already (field/fastframe.py), so the meter adds no
+decode. A frame with more than one AF box gets no rating for now. Known limit: a large, heavily defocused subject or
+a long straight sharp edge can still give an anisotropic crossover and read as motion.
+
+Display only: nothing here changes an AF band or a focus value. The result is cached with the frame row (CACHE_V)."""
 
 import time
 
 import numpy as np
-
-from . import subject_cpu, tjdec
 
 TILE = 192  # tile side, full-res px
 KS = (1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48, 64)  # lags in steps; above LAG_FULL on the binned tile
@@ -34,16 +37,25 @@ STEPS = ((1, 0), (1, 1), (0, 1), (-1, 1))  # (dx, dy) of one step per direction
 SLOPE_X = 1.5  # log-log slope of D that marks the end of the smooth range
 GATE_G = 4.0  # gradient (grey levels per px of the 2x-binned crop) of a strong edge pixel
 EDGE_MIN = 150  # strong edge pixels a tile needs
+NOISE_K = 3.0  # an increment variance counts as signal from NOISE_K times the noise floor on
 D_MIN = 8.0  # grey^2: a tile whose largest noise-subtracted increment variance at lag 4 is below it is flat
 MIN_FRAC = 0.2  # share of a tile that must lie in the region
+FIT_TOL = 0.3  # largest relative misfit of the four crossovers to the ellipse for a tile to count
 MAX_TILES = 12  # tiles measured per frame
-TOP_Q = 0.9  # tile quantile that is the frame's value
-CAL = 2.3  # the crossover reads about 1/2.3 of the true smear length on synthetic line-PSF blur (notes)
-LEVELS = ((8.0, 'none'), (20.0, 'slight'), (50.0, 'visible'))  # blur_px upper limits; heavy above the last
+TOP_Q = 0.5  # tile quantile that is the frame's value (the median: one spurious tile cannot set it)
+CAL = {
+    1: 7.2,
+    2: 5.5,
+    4: 5.5,
+}  # per working scale: full-res px of smear per px of anisotropic excess (synthetic line PSF, L = 32; scale 4 not measured, as 2)
+WORK_MAX = 700  # longest side of the rated region at the working scale, px
+LEVELS = (
+    (15.0, 'none'),
+    (30.0, 'slight'),
+    (60.0, 'visible'),
+)  # blur_px upper limits: none < 15, slight < 30, visible < 60, heavy from 60 on
 LEVEL_NAMES = ('none', 'slight', 'visible', 'heavy')
 PAD = 8  # px by which the mask is dilated
-CROP_PAD = 48  # margin around the subject box of the decoded crop, px
-CROP_MAX = 1400  # longest side of the decoded crop (centred on the box), px
 
 
 def level(px):
@@ -79,10 +91,14 @@ def _tile_sums(a, t):
     return a[:h, :w].reshape(h // t, t, w // t, t).sum((1, 3))
 
 
-def _crossover(d, lags):
+def _crossover(d, lags, lo=0):
     """lag of the first downward crossing of SLOPE_X by the log-log slope of d(lag), linear between segment
-    mid-lags; lags[0] when the curve starts below it, lags[-1] when it never crosses"""
-    d = np.maximum(d, 1e-3)
+    mid-lags, from lag index lo on (the shorter lags are in the noise: the smooth range is at least as long);
+    lags[lo] when the curve starts below it, lags[-1] when it never crosses"""
+    d = np.maximum(d[lo:], 1e-3)
+    lags = lags[lo:]
+    if len(lags) < 3:
+        return float(lags[0])
     s = np.diff(np.log(d)) / np.diff(np.log(lags))
     if s[0] < SLOPE_X:
         return float(lags[0])
@@ -96,10 +112,15 @@ def _crossover(d, lags):
 
 
 def _fit(c, A):
-    """(L, u deg) of c(theta)^2 = w0^2 + L^2 cos^2(theta - u) from the crossovers c of the four directions"""
+    """(La, Lc, u deg) of c(theta)^2 = Lc^2 + (La^2 - Lc^2) cos^2(theta - u) from the crossovers c of the four directions:
+    La the smooth length along the blur direction u, Lc across it (both in steps of the tile's grid; the model's
+    c^2 = m + R cos 2(theta - u) gives La^2 = m + R, Lc^2 = m - R)"""
     sol = np.linalg.lstsq(A, c**2, rcond=None)[0]
     R = np.hypot(sol[1], sol[2])
-    return float(np.sqrt(max(2 * R, 0.0))), float(np.degrees(0.5 * np.arctan2(sol[2], sol[1])) % 180)
+    u = float(np.degrees(0.5 * np.arctan2(sol[2], sol[1])) % 180)
+    c2 = c**2
+    res = abs(c2[0] + c2[2] - c2[1] - c2[3]) / max(c2.sum(), 1e-6)  # the one degree of freedom the model leaves
+    return float(np.sqrt(max(sol[0] + R, 0.0))), float(np.sqrt(max(sol[0] - R, 0.0))), u, float(res)
 
 
 def _incr(S, Wt, ox, oy, t):
@@ -112,17 +133,52 @@ def _incr(S, Wt, ox, oy, t):
     return (d * d * w).sum((1, 2)) / np.maximum(w.sum((1, 2)), 1e-6)
 
 
-def rate(gray, mask=None):
-    """the blur of the subject in gray, the full-resolution grey crop around it (uint8 or float); mask: bool array of
-    the subject on the same grid (None or empty: the whole crop). The region is the mask dilated by PAD px. Tiles
-    that lie to MIN_FRAC in the region, hold EDGE_MIN strong edge pixels and are not flat are rated (module docstring).
-    -> dict(blur_px, blur_dir, blur_lvl, raw_px, tiles, tile_L, tile_u, ms): blur_px the CAL-corrected length in
-    full-res px at the TOP_Q quantile of the tiles' L (raw_px: before CAL), blur_dir its direction in deg (0 = along
-    x, 90 = along y, y down; mod 180), blur_lvl the level, tiles how many were rated; NaN / NaN / '' when none was"""
+def work_scale(w, h):
+    """binning factor 1, 2 or 4 that brings the longest side of a w x h region to WORK_MAX px or less (4 at most)"""
+    s = 1
+    while max(w, h) / s > WORK_MAX and s < 4:
+        s *= 2
+    return s
+
+
+def bin_to(a, s):
+    """a (grey or bool-as-float) binned s times 2x2 (s = 1, 2 or 4)"""
+    while s > 1:
+        a = _bin2(a)
+        s //= 2
+    return a
+
+
+def motion_of(la, lc):
+    """the motion length of a tile from its smooth lengths along (la) and across (lc) the blur direction: the
+    anisotropic excess la - lc. A defocused or smooth tile has la ~ lc and reads ~ 0; a smear has la >> lc"""
+    return np.maximum(la - lc, 0.0)
+
+
+def rate(gray, mask=None, scale=1):
+    """the blur of the subject in gray, a grey crop around it (uint8 or float) at the working scale (full resolution
+    binned scale times 2x2 steps; the lags and tiles are in its pixels); mask: bool array of the subject on the same
+    grid (None or empty: the whole crop). The region is the mask dilated by PAD px. Tiles that lie to MIN_FRAC in the
+    region, hold EDGE_MIN strong edge pixels and are not flat are rated (module docstring).
+    -> dict(blur_px, blur_dir, blur_lvl, blur_la, blur_lc, tiles, tile_la, tile_lc, tile_u, ms): blur_px the motion
+    length in full-res px (CAL[scale] times the anisotropic excess la - lc of the tile at the TOP_Q quantile of that
+    excess, times scale), blur_dir its direction in deg (0 = along x, 90 = along y, y down; mod 180), blur_lvl the
+    level, blur_la and blur_lc the smooth lengths along and across the blur direction in full-res px (uncorrected
+    crossovers; lc is the median over the tiles: how soft the subject is, whatever the cause), tiles how many tiles
+    were rated and tile_* their values in working px; NaN / NaN / '' when none was"""
     t0 = time.perf_counter()
     y = np.asarray(gray, np.float32)
+    nan = float('nan')
     out = dict(
-        blur_px=float('nan'), blur_dir=float('nan'), blur_lvl='', raw_px=float('nan'), tiles=0, tile_L=[], tile_u=[]
+        blur_px=nan,
+        blur_dir=nan,
+        blur_lvl='',
+        blur_la=nan,
+        blur_lc=nan,
+        tiles=0,
+        tile_la=[],
+        tile_lc=[],
+        tile_u=[],
     )
     H, W = y.shape
     t = TILE
@@ -170,51 +226,63 @@ def rate(gray, mask=None):
                 D[:, ia, il] = _incr(S, Wt, sx * k, sy * k, t)
             else:
                 D[:, ia, il] = _incr(Sb, Wb, sx * k // 2, sy * k // 2, t // 2)
+    Draw = D
     D = np.maximum(D - nz[:, None, None], 0.0)
     th = np.arange(len(STEPS)) * np.pi / len(STEPS)
     A = np.stack([np.ones(len(STEPS)), np.cos(2 * th), np.sin(2 * th)], 1)
     dist = np.array([np.array(KS, float) * np.hypot(*st) for st in STEPS])  # px, per direction and lag
     i4 = KS.index(4)
-    Ls, Us = [], []
+    La, Lc, Us, Cs = [], [], [], []
     for i in range(n):
         if D[i, :, i4].max() < D_MIN:
             continue
-        c = np.array([_crossover(D[i, a], dist[a]) for a in range(len(STEPS))])
-        L, u = _fit(c, A)
-        Ls.append(L)
+        # first lag whose increment variance stands NOISE_K times above the noise floor, per direction
+        lo = [
+            int(np.argmax(Draw[i, a] >= NOISE_K * nz[i])) if (Draw[i, a] >= NOISE_K * nz[i]).any() else 0
+            for a in range(len(STEPS))
+        ]
+        c = np.array([_crossover(D[i, a], dist[a], lo[a]) for a in range(len(STEPS))])
+        la, lc, u, res = _fit(c, A)
+        if res > FIT_TOL:  # the four crossovers do not follow one ellipse: one is spurious, the tile is not trusted
+            continue
+        Cs.append(c)
+        La.append(la)
+        Lc.append(lc)
         Us.append(u)
-    out['tiles'] = len(Ls)
-    if Ls:
-        Ls, Us = np.array(Ls), np.array(Us)
-        o = np.argsort(Ls)
+    out['tiles'] = len(La)
+    if La:
+        La, Lc, Us = np.array(La), np.array(Lc), np.array(Us)
+        M = motion_of(La, Lc)
+        o = np.argsort(M)
         i = o[min(len(o) - 1, int(np.ceil(TOP_Q * len(o))) - 1)]
-        out['raw_px'] = float(Ls[i])
-        out['blur_px'] = float(CAL * Ls[i])
+        out['blur_px'] = float(CAL[scale] * M[i] * scale)
         out['blur_dir'] = float(Us[i])
         out['blur_lvl'] = level(out['blur_px'])
-        out['tile_L'], out['tile_u'] = Ls.tolist(), Us.tolist()
+        out['blur_la'] = float(La[i] * scale)
+        out['blur_lc'] = float(np.median(Lc) * scale)
+        out['tile_la'], out['tile_lc'], out['tile_u'] = La.tolist(), Lc.tolist(), Us.tolist()
+        out['tile_c'] = np.array(Cs).tolist()
     out['ms'] = 1e3 * (time.perf_counter() - t0)
     return out
 
 
-def rate_subject(jpg, box, mask, W, H):
-    """rate() on the subject of one frame: jpg the embedded JPEG, box the subject box (x0, y0, x1, y1) in JPEG px,
-    mask its packed mask (subject_cpu.pack_mask string, '' or None: no mask, the whole crop counts), W and H the
-    JPEG size. The grey crop is the box plus CROP_PAD px on every side, at most CROP_MAX px on a side, centred on the
-    box, decoded at full resolution (only that region) -> rate()'s dict, with blur_px NaN when nothing was rated"""
-    x0, y0, x1, y1 = box
-    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-    X0, X1 = max(0, max(x0 - CROP_PAD, cx - CROP_MAX / 2)), min(W, min(x1 + CROP_PAD, cx + CROP_MAX / 2))
-    Y0, Y1 = max(0, max(y0 - CROP_PAD, cy - CROP_MAX / 2)), min(H, min(y1 + CROP_PAD, cy + CROP_MAX / 2))
-    R = (int(X0), int(Y0), int(np.ceil(X1)), int(np.ceil(Y1)))
-    g = tjdec.decode_gray(jpg, R)
-    m = np.zeros(g.shape, bool)
-    up = subject_cpu.unpack_mask(mask) if mask else None
-    if up is not None:
-        mx0, my0, mx1, my1, mm = up
-        ya, xa = my0 - R[1], mx0 - R[0]
-        ys0, xs0 = max(0, ya), max(0, xa)
-        ys1, xs1 = min(g.shape[0], ya + mm.shape[0]), min(g.shape[1], xa + mm.shape[1])
-        if ys1 > ys0 and xs1 > xs0:
-            m[ys0:ys1, xs0:xs1] = mm[ys0 - ya : ys1 - ya, xs0 - xa : xs1 - xa]
-    return rate(g, m if m.any() else None)
+def rate_crop(crop, box):
+    """rate() on the AF box of a frame: crop the full-resolution grey crop of the frame's decode region, box
+    (x0, y0, x1, y1) the AF box in crop pixels. The box is cut out, binned to the working scale (work_scale: the
+    longest side at most WORK_MAX px, so the cost does not grow with the box) and rated without a mask: the edge gate
+    keeps the tiles of plain background out -> rate()'s dict; nothing but the box is read, and nothing is decoded"""
+    x0, y0, x1, y1 = (int(round(v)) for v in box)
+    g = crop[max(0, y0) : y1, max(0, x0) : x1]
+    s = work_scale(g.shape[1], g.shape[0])
+    return rate(bin_to(g.astype(np.float32), s), None, s)
+
+
+def row_cols(r):
+    """the frame-row columns of a rate() result r: blur_px, blur_dir, blur_lvl, blur_la, blur_lc (the page's and the CSV's
+    names; px rounded to 0.1, the level '' when nothing was rated) and blur_tiles, the number of tiles rated"""
+    out = {
+        k: (round(r[k], 1) if isinstance(r[k], float) else r[k])
+        for k in ('blur_px', 'blur_dir', 'blur_lvl', 'blur_la', 'blur_lc')
+    }
+    out['blur_tiles'] = r['tiles']
+    return out

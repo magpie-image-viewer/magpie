@@ -402,9 +402,11 @@ def run(name, g, m):
     elif name == 'bm':  # the runtime Blur Meter (field/blurmeter.py), calibrated px
         from field import blurmeter
 
-        r = blurmeter.rate(g, m if m.any() else None)
-        o = dict(L=r['blur_px'], th=r['blur_dir'], L_hi=r['raw_px'], th_hi=float('nan'))
-        o['lvl'] = r['blur_lvl']
+        sc = blurmeter.work_scale(g.shape[1], g.shape[0])
+        mb = blurmeter.bin_to(m.astype(np.float32), sc) > 0.5 if m.any() else None
+        r = blurmeter.rate(blurmeter.bin_to(g.astype(np.float32), sc), mb, sc)
+        o = dict(L=r['blur_px'], th=r['blur_dir'], L_hi=r['blur_la'], th_hi=r['blur_dir'])
+        o['lvl'], o['la'], o['lc'], o['tiles'] = r['blur_lvl'], r['blur_la'], r['blur_lc'], r['tiles']
     else:
         raise ValueError(name)
     o['ms'] = (time.perf_counter() - t0) * 1e3

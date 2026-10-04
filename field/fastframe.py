@@ -23,7 +23,7 @@ measurable difference, because glibc's dynamic mmap threshold already adapts.
 import ctypes, ctypes.util, os, sys
 import numpy as np
 from PIL import Image
-from field import cr3, orf, fastbox, fastmeta, fastsharp, focus_abs, frame, meta, optics, sharp, tjdec
+from field import blurmeter, cr3, orf, fastbox, fastmeta, fastsharp, focus_abs, frame, meta, optics, sharp, tjdec
 
 _TUNED = None
 
@@ -161,6 +161,8 @@ def analyse(path, tile_dir=None, box_measure=None, classify=None):
                 row.update((box_measure or fastbox.measure)(crop, lb, iso))
             else:
                 row.update(box_measure(crop_d, (ib[0] - Rd[0], ib[1] - Rd[1], ib[2] - Rd[0], ib[3] - Rd[1]), iso))
+            # Blur Meter on the AF box of the crop already decoded: no extra decode, display only
+            row.update(blurmeter.row_cols(blurmeter.rate_crop(crop, lb)))
             # the first pass rates on the AF box alone (no subject stage); a selected subject comes later
             row.update(focus_abs.subject_empty(ran=False))
             if classify is not None:

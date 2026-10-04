@@ -91,7 +91,7 @@ from field import (
     orf,
     tjdec,
 )  # noqa: E402
-from field import blurmeter, blurscale  # noqa: E402
+from field import blurscale  # noqa: E402
 from field import denoise, libview, rawcrop, rawgate  # noqa: E402
 from field import lensfloor  # noqa: E402
 from field import stackmap  # noqa: E402
@@ -267,6 +267,9 @@ LIB_COLS = [
     for k in ('es_c50', 'es_n50', 'tiles_c', 'tiles_total', 'ob_med', 'ob_q25', 'ob_n', 'noise_ref', 'tx_ok', 'p_tex')
 ]
 FRAME_COLS += LIB_COLS
+# Blur Meter columns of the first pass (field/blurmeter.py row_cols; NaN / empty on frames without a single AF box)
+BLUR_COLS = ['blur_px', 'blur_dir', 'blur_lvl', 'blur_la', 'blur_lc', 'blur_tiles']
+FRAME_COLS += BLUR_COLS
 # subject source (YOLO11m-seg mask of the selected subject; the burst tracker fills it, never the first pass): the
 # columns the page reads (subject box, confidence, box offset, sharpest zone, qualifying tiles) and the three
 # bands (cppmodel.BAND_KEYS). Frame rows of the first pass carry NaN in all of them.
@@ -3007,15 +3010,6 @@ def autoseed_order(n, start=0, share=0.3):
     return out
 
 
-def blur_of(f):
-    """the Blur Meter's result of a track row as [blur_px, blur_dir, blur_lvl] (px and deg rounded to 0.1), or None
-    when the row has none (no tile could be rated, or the frame has no tracked box)"""
-    px, lv = f.get('blur_px'), f.get('blur_lvl')
-    if not isinstance(px, (int, float)) or not math.isfinite(px) or not lv:
-        return None
-    return [round(px, 1), round(f.get('blur_dir') or 0.0, 1), lv]
-
-
 def tracked_overlay(out, burst, fmap):
     """the band overlay of a track reply (track_burst) for its burst: every frame's P(sharp) and band of the
     tracked box, ranked within the burst as the AF-box bands are ('wrongpart' below every other frame); a frame
@@ -3048,7 +3042,6 @@ def tracked_overlay(out, burst, fmap):
                 sp=f.get('sub_p'),
                 sband=f.get('sub_band'),
                 fusion=f.get('fusion'),
-                blur=blur_of(f),
             )
         )
         frames[f['file']] = [
@@ -3205,14 +3198,6 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
                             fa_sm_mg_model=None,
                             fa_sm_mg_why=f'{type(e).__name__}: {e}',
                         )
-            if 'error' not in m:
-                # Blur Meter: the motion blur of the subject (its mask, else its box, else the tracked box); display
-                # only, nothing here changes a band or a focus value
-                sj = m.get('subj') or {}
-                try:
-                    m['blur'] = blurmeter.rate_subject(jpg, sj.get('sbox') or box_i, sj.get('mask'), W, H)
-                except Exception as e:
-                    m['blur'] = dict(blur_px=math.nan, blur_dir=math.nan, blur_lvl='', why=f'{type(e).__name__}: {e}')
             return m
         except Exception as e:
             return dict(error=f'{type(e).__name__}: {e}')
@@ -3242,7 +3227,6 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
             ov = ix / a if a > 0 else None
         m = m or {}
         sj = m.get('subj') or {}
-        bl = m.get('blur') or {}
         onmask = sj.get('src') in ('mask', 'ellipse')
         fu = (sj.get('fusion') or {}) if onmask else {}
         zp = fu.get('fa_sm_mg_p')
@@ -3269,10 +3253,6 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
                 subj_box=sj.get('sbox'),
                 subj_conf=sj.get('conf'),
                 subj_cls=sj.get('cls'),
-                blur_px=bl.get('blur_px'),
-                blur_dir=bl.get('blur_dir'),
-                blur_lvl=bl.get('blur_lvl') or None,
-                blur_ms=bl.get('ms'),
                 lib_p=m.get('lib_p'),
                 lib_band=m.get('lib_band'),
                 model=m.get('model'),
