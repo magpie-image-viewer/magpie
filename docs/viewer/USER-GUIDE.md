@@ -541,7 +541,7 @@ Press H or click *Scores* in the toolbar to hide the focus model's output (`togg
 - boxes and thumbnail edges are drawn without band colours;
 - badges, stars, `p_sharp`, the band dot and the motion blur row and the *Sharpness* section of the panel are hidden;
 - the burst header and panel leave out the band counts and the best frame;
-- the filmstrip bars become plain grey stubs, and the motion-blur bar, the direction stroke and the Motion view are hidden;
+- the filmstrip focus bar becomes plain grey without its label, and the motion-blur bar, the direction stroke and the Motion view are hidden;
 - every rating you give is stored with `shown = 0`.
 
 ![Score block with scores hidden](img/scores-hidden-panel.png)
@@ -559,8 +559,7 @@ The filmstrip (`stripRender`) runs along the bottom of viewer mode. It shows eve
 Each frame shows:
 
 - the thumbnail and the frame number (the digits at the end of the file name);
-- a thin motion-blur bar under it (the Blur Meter): its width is the blur in px on a 0 to 90 px axis (ticks at 15, 30 and 60 px), in the level colour (blue-green none, blue slight, violet visible, orange heavy), grey hatching for a frame that is unrated or has too few tiles; the tooltip gives the px, the level and *limited by 1/N s* when the exposure caps it. On the thumbnail, from *slight* up, a short stroke in the bottom right corner points along the blur direction (turned with the frame's rotation) and is longer for more blur, so a burst reads at a glance: one direction and a growing length means a pan, a changing direction means the subject turned;
-- a bar whose height is `p_sharp` (at least 6 %), in the band colour, with dashed guide lines at 0.8 (green) and 0.5 (yellow). A *no edge* frame gets a 30 % orange stub. Frames without a score, and all frames while scores are hidden, get a 20 % grey stub (lighter grey for single-box frames);
+- one row of two bars under it, each half the frame width with a small gap, both at a fixed height. Only the colour carries the value. The left bar, labelled *focus*, is in the band colour (a grey bar for a frame without a score, lighter grey for single-box frames; the tooltip gives the band and `p_sharp`). The right bar, labelled *blur* (the Blur Meter), is in the level colour (blue-green none, blue slight, violet visible, orange heavy), or grey hatching for a frame that is unrated or has too few tiles; the tooltip gives the px, the level and *limited by 1/N s* when the exposure caps it. The labels are dropped when the thumbnail is narrower than 80 px. On the thumbnail, from *slight* up, a short stroke in the bottom right corner points along the blur direction (turned with the frame's rotation) and is longer for more blur, so a burst reads at a glance: one direction and a growing length means a pan, a changing direction means the subject turned;
 - ★ or ☆, your rating as the same coloured letter chips as in the grid (the grade, then each tag, each in its own colour; tags alone when there is no grade), and `C` if copied;
 - a tick for a frozen box and `×` for a frame without a subject box.
 
@@ -569,7 +568,7 @@ Each burst has a label (`Burst N · k/n fr · duration · fps`), a separator lin
 - Click a frame to go to it.
 - Scroll with the mouse wheel.
 - Click a burst label to go to the burst's best frame (when scores are shown) or to its first frame.
-- The blue line over the `p_sharp` bars is the focus distance of each burst, each burst on its own scale: farther up, nearer down, with the range in metres at the burst's first frame. The line is solid where the lag-corrected distance is known and dashed where only the camera's focus-distance tag is (usually the last frames of a burst, which have no later frames to correct from). Hover over the line for the range. The *fd* button at the right turns it on or off; it is on by default and the setting is remembered.
+- The blue line under the bars is the focus distance of each burst, each burst on its own scale: farther up, nearer down, with the range in metres at the burst's first frame. The line is solid where the lag-corrected distance is known and dashed where only the camera's focus-distance tag is (usually the last frames of a burst, which have no later frames to correct from). Hover over the line for the range. The *fd* button at the right turns it on or off; it is on by default and the setting is remembered.
 
 The strip keeps the current frame centred.
 

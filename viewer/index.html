@@ -840,7 +840,7 @@
       background: #0c0c0d;
       display: none;
       grid-template-columns: 1fr 320px;
-      grid-template-rows: 1fr 144px;
+      grid-template-rows: 1fr 132px;
       z-index: 10;
       overflow: hidden;
     }
@@ -1031,7 +1031,7 @@
       position: absolute;
       top: 16px;
       width: 120px;
-      height: 125px;
+      height: 114px;
       cursor: pointer;
     }
 
@@ -1054,10 +1054,6 @@
     .si.cur .ti {
       outline: 3px solid var(--sel);
       outline-offset: -1px;
-    }
-
-    .si.cur .sb {
-      background-color: rgba(47, 111, 214, .35);
     }
 
     .si .so {
@@ -1118,60 +1114,49 @@
       text-shadow: 0 0 2px #000, 0 0 2px #000;
     }
 
+    /* one row of two fixed-height bars under the thumbnail: left = focus (AF band colour), right = motion blur (level colour,
+       grey hatching = unrated or too few tiles). Only the colour carries the value; the number is in the tooltip. */
     .si .sb {
       position: absolute;
       left: 0;
-      top: 82px;
+      top: 83px;
       width: 120px;
-      height: 20px;
-      background: #1d1e21;
+      height: 14px;
+      display: flex;
+      gap: 3px;
     }
 
-    .sc .si .sb::before,
-    .sc .si .sb::after {
-      content: '';
-      position: absolute;
-      left: 0;
-      right: 0;
-      border-top: 1px dashed rgba(63, 185, 80, .55);
-      bottom: 80%;
-    }
-
-    .sc .si .sb::after {
-      border-top-color: rgba(227, 195, 65, .45);
-      bottom: 50%;
-    }
-
-    /* motion-blur bar under the AF-band bar: fill width ~ blur px on a 0-90 px axis, level colour; grey hatching = unrated or too few tiles */
-    .si .sbl {
-      position: absolute;
-      left: 0;
-      top: 103px;
-      width: 120px;
-      height: 8px;
-      background: #1d1e21;
+    .si .sb>div {
+      position: relative;
+      flex: 1 1 0;
+      min-width: 0;
       overflow: hidden;
+      border-radius: 2px;
+      background: #1d1e21;
     }
 
-    .si .sbl i {
+    .si .sb i {
       position: absolute;
-      left: 0;
-      top: 0;
-      bottom: 0;
+      inset: 0;
     }
 
-    .si .sbl.un i {
-      width: 100%;
+    .si .sb i.un {
       background: repeating-linear-gradient(135deg, #55575d 0 2px, #26272b 2px 5px);
     }
 
-    .si .sbl::after {
-      content: '';
+    .si .sb b {
       position: absolute;
       inset: 0;
-      background: linear-gradient(90deg, transparent calc(16.7% - 1px), rgba(0, 0, 0, .55) calc(16.7% - 1px) 16.7%, transparent 16.7%,
-          transparent calc(33.3% - 1px), rgba(0, 0, 0, .55) calc(33.3% - 1px) 33.3%, transparent 33.3%,
-          transparent calc(66.7% - 1px), rgba(0, 0, 0, .55) calc(66.7% - 1px) 66.7%, transparent 66.7%);
+      line-height: 14px;
+      text-align: center;
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: .02em;
+      color: #fff;
+      text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 3px #000;
+      white-space: nowrap;
+      overflow: hidden;
+      pointer-events: none;
     }
 
     .si .bd {
@@ -1184,18 +1169,11 @@
       overflow: visible;
     }
 
-    .si .bar {
-      position: absolute;
-      left: 0;
-      right: 0;
-      bottom: 0;
-    }
-
     .si .fz {
       position: absolute;
       left: 35%;
       width: 30%;
-      top: 117px;
+      top: 106px;
       height: 3px;
       background: #9cc3ff;
     }
@@ -1204,7 +1182,7 @@
       position: absolute;
       left: 0;
       right: 0;
-      top: 113px;
+      top: 102px;
       line-height: 12px;
       text-align: center;
       font-size: 11px;
@@ -1250,8 +1228,8 @@
     .sfd {
       position: absolute;
       z-index: 1;
-      top: 98px;
-      height: 20px;
+      top: 115px;
+      height: 16px;
       pointer-events: none;
       overflow: visible;
     }
@@ -3597,6 +3575,7 @@
     const BCOL = { none: '#6fb7c9', slight: '#8fa0ff', visible: '#c98bff', heavy: '#ff7a3d' };
     const BLUR_MIN_TILES = 3; // fewer rated tiles: the value is too noisy to name a level
     const blurOf = f => { const px = f && f.blur_px, lvl = f && f.blur_lvl; return typeof px === 'number' && isFinite(px) && lvl ? { px, dir: f.blur_dir, lvl, la: f.blur_la, lc: f.blur_lc, tiles: f.blur_tiles | 0, weak: (f.blur_tiles | 0) < BLUR_MIN_TILES, max: f.blur_max, ring: f.blur_region === 'ring', capped: typeof f.blur_meas === 'number' && f.blur_meas > px, meas: f.blur_meas, exp: +f.exp_s > 0 ? Math.round(1 / f.exp_s) : 0, sat: !(typeof f.blur_meas === 'number' && f.blur_meas > px) && typeof f.blur_max === 'number' && px >= f.blur_max } : null; };
+    const STRIP_LABEL_MIN_W = 80;   // thumbnail width (px) below which the strip bars lose their "focus" / "blur" labels
     const BL_AXIS = 90;   // px at the right end of the strip blur bar; level edges 15 / 30 / 60 px are ticked
     // Motion-blur bar markup: fill width ~ px, level colour; grey hatching when there is no rating or too few tiles.
     const blurBarHTML = b => b && !b.weak ? `<i style="width:${Math.max(3, 100 * Math.min(1, b.px / BL_AXIS)).toFixed(1)}%;background:${BCOL[b.lvl] || '#fff'}"></i>` : '<i></i>';
@@ -5967,21 +5946,22 @@
     }
     function stripItemHTML(k) {
       const f0 = S.view[k], f = S.frames.get(f0.file) || f0, sc = scoresOn(), v = bandOf(f);
-      let bar;
-      if (sc && fin(f.fa_p)) bar = `<i class="bar" style="height:${Math.max(6, 100 * Math.min(1, f.fa_p)).toFixed(0)}%;background:${VCOL[v]}"></i>`;
-      else if (sc && v === 'noedge') bar = `<i class="bar" style="height:30%;background:${VCOL.noedge}"></i>`;
-      else bar = `<i class="bar" style="height:20%;background:${f.af_mode === 'single' ? '#55575d' : '#3a3b40'}"></i>`;
+      // focus bar colour: the band; grey when no score (single-point AF reads brighter than the rest)
+      const fcol = sc && (fin(f.fa_p) || v === 'noedge') ? VCOL[v] : f.af_mode === 'single' ? '#55575d' : '#3a3b40';
       const mr = myRate(f), st = starOf(f), cp = copiedTo(f.file);
       const so = (st ? `<i class="st">${st}</i>` : '') +
         (mr ? `<i class="rc" title="your rating: ${esc(rateOf(f).label)}">${rateOf(f).html}</i>` : '') +
         (cp ? `<i class="cp" title="copied to ${esc(cp)}">C</i>` : '') +
         `<i class="sn">${esc(((f.file || '').replace(/\.[^.]*$/, '').match(/\d+$/) || [f.file || ''])[0])}</i>`;
       const bm = sc ? blurOf(f) : null, bshow = bm && !bm.weak && bm.lvl !== 'none';
-      const bl = sc ? `<div class="sbl${bm && !bm.weak ? '' : ' un'}" title="${esc(bm ? blurTip(bm) : 'Motion blur not rated')}">${blurBarHTML(bm)}</div>` : '';
+      const lab = FS.IW >= STRIP_LABEL_MIN_W ? t => `<b>${t}</b>` : () => '';   // labels only when the bars are wide enough
+      const ftip = sc && VSHORT[f.band] ? `focus: ${VNAME[f.band]}, p ${fmt(f.fa_p, 2)}` : 'focus';
+      const fb = `<div title="${esc(ftip)}"><i style="background:${fcol}"></i>${sc ? lab('focus') : ''}</div>`;
+      const bl = sc ? `<div title="${esc(bm ? blurTip(bm) : 'Motion blur not rated')}">${bm && !bm.weak ? `<i style="background:${BCOL[bm.lvl] || '#fff'}"></i>` : '<i class="un"></i>'}${lab('blur')}</div>` : '';
       const bd = bshow ? `<svg class="bd" viewBox="0 0 120 80">${blurStrokeSVG(bm, rot(f), 103, 58, 26, 2.2)}</svg>` : '';
       const marks = (f.frozen === 1 ? '<i class="fz"></i>' : '') + (S.frames.has(f.file) && f.af_mode !== 'single' ? '<i class="mx">×</i>' : '');
       const tip = `${f.file}${sc && VSHORT[f.band] ? ` · ${VNAME[f.band]} p ${fmt(f.fa_p, 2)}` : ''}${f.frozen === 1 ? ' · frozen box' : ''}${cp ? ' · copied to ' + cp : ''}`;
-      return [so + bd, `<div class="sb">${bar}</div>${bl}${marks}`, tip + (bm ? ` · blur ${bm.weak ? '?' : bm.lvl + ' ' + (bm.sat ? '≥ ' : bm.capped ? '≤ ' : '') + fmt(bm.px, 0) + ' px' + (bm.capped ? ' (limited by 1/' + bm.exp + ' s)' : '')}` : '')];
+      return [so + bd, `<div class="sb">${fb}${bl}</div>${marks}`, tip + (bm ? ` · blur ${bm.weak ? '?' : bm.lvl + ' ' + (bm.sat ? '≥ ' : bm.capped ? '≤ ' : '') + fmt(bm.px, 0) + ' px' + (bm.capped ? ' (limited by 1/' + bm.exp + ' s)' : '')}` : '')];
     }
     function fillStripItem(e, k) {
       const [so, rest, tip] = stripItemHTML(k);
@@ -6006,7 +5986,7 @@
         (fin(b.fps) && b.n > 1 ? ` · ${fmt(b.fps, 0)} fps` : '');
     }
     function fdTrace(s) {
-      // focus distance at exposure over the burst, on the burst's own scale, drawn over the p_sharp bars (nearer at
+      // focus distance at exposure over the burst, on the burst's own scale, drawn under the focus and blur bars (nearer at
       // the bottom, farther at the top). Solid where the lag-corrected distance fd_img exists, dashed where only the
       // camera's focus-distance tag fd_mm is known; the burst's range in metres at its first frame.
       const pts = [];
@@ -6016,7 +5996,7 @@
       }
       if (pts.length < 2) return '';
       const lo = Math.min(...pts.map(p => p[1])), hi = Math.max(...pts.map(p => p[1])), span = Math.max(hi - lo, 1);
-      const xy = p => `${p[0].toFixed(1)},${(18 - 16 * (p[1] - lo) / span).toFixed(1)}`;
+      const xy = p => `${p[0].toFixed(1)},${(14 - 12 * (p[1] - lo) / span).toFixed(1)}`;
       // one polyline per run of segments with the same style; a segment is dashed when either end is tag-only
       let lines = '', run = [xy(pts[0])], dash = null;
       const flush = () => {
@@ -6032,9 +6012,9 @@
       }
       flush();
       const m = v => `${(v / 1000).toFixed(2)} m`, tag = pts.some(p => !p[2]);
-      return `<svg class="sfd" style="left:${s.x0}px;width:${s.x1 - s.x0}px" width="${s.x1 - s.x0}" height="20">` +
+      return `<svg class="sfd" style="left:${s.x0}px;width:${s.x1 - s.x0}px" width="${s.x1 - s.x0}" height="16">` +
         `<title>focus distance ${m(lo)}–${m(hi)}${tag ? ' (dashed: focus-distance tag, not lag-corrected)' : ''}</title>` + lines +
-        `<text x="3" y="7">${m(hi)}</text><text x="3" y="19">${m(lo)}</text></svg>`;
+        `<text x="3" y="7">${m(hi)}</text><text x="3" y="15">${m(lo)}</text></svg>`;
     }
     function stripRender(refresh) {
       cancelAnimationFrame(FS.raf); FS.raf = 0;
