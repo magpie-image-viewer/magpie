@@ -27,7 +27,7 @@ SPEC = {
     'BlackoutFreeShooting': ('Canon', 0),
     'LensFocusDriveCount': ('Canon', 1),
     'LensDriveCount2': ('Canon', 1),
-    'LensPowerOnCount': ('Canon', 1),
+    'LensInitializationCount': ('Canon', 1),
     'PowerOnTime': ('Track4', 0),
     'PowerOnFileNumber': ('Track4', 1),
     'WakeFileNumber': ('Track4', 1),

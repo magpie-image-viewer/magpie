@@ -33,7 +33,7 @@ KEYS = (
     'BlackoutFreeShooting',
     'LensFocusDriveCount',
     'LensDriveCount2',
-    'LensPowerOnCount',
+    'LensInitializationCount',
     'PowerOnTime',
     'PowerOnFileNumber',
     'WakeFileNumber',
@@ -98,7 +98,7 @@ def maker_note_tags(model, cs, fi, lens_info):
     if r5 and cs is not None and len(cs) > 69:
         out['BlackoutFreeShooting'] = _look(_BLACKOUT, cs[69])
     if r5 and lens_info is not None:
-        for i, k in ((6, 'LensFocusDriveCount'), (9, 'LensDriveCount2'), (12, 'LensPowerOnCount')):
+        for i, k in ((6, 'LensFocusDriveCount'), (9, 'LensDriveCount2'), (12, 'LensInitializationCount')):
             if len(lens_info) >= i + 3:
                 out[k] = int.from_bytes(lens_info[i : i + 3], 'big')
     return out

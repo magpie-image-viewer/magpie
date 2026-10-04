@@ -3790,7 +3790,7 @@
     // the R5 Mark II maker-note tags (field/r5m2tags.py): a row of an older cache carries null for them, so the page
     // asks GET /api/exif once per R5 Mark II frame whose burst-shot number is empty and marks the row (_r5)
     const R5K = ['Extender', 'ExitPupilCode', 'CameraTemperature2', 'CameraTemperature3', 'BlackoutFreeShooting', 'LensFocusDriveCount',
-      'LensDriveCount2', 'LensPowerOnCount', 'PowerOnTime', 'PowerOnFileNumber', 'WakeFileNumber', 'FormatFileNumber', 'PowerOnDirectoryNumber',
+      'LensDriveCount2', 'LensInitializationCount', 'PowerOnTime', 'PowerOnFileNumber', 'WakeFileNumber', 'FormatFileNumber', 'PowerOnDirectoryNumber',
       'BurstShotNumber', 'ImageStabilizationMode', 'AFSamplingRate', 'AFDetectedSubject', 'AFTrackingTarget', 'AFDetectedParts', 'AFTrackingArea', 'AFEyeUsed'];
     const rxHas5 = fr => fr._r5 || !/R5m2$/.test(fr.Model || '') || fr.BurstShotNumber != null;
     const rxNone = v => v == null || v === 'None' || v === 'n/a';
@@ -3869,7 +3869,7 @@
       },
       {
         id: 'lensdrive', label: 'Lens drive counts (R5 Mark II)', lv: 3, r5: true, r: fr => fin(fr.LensFocusDriveCount)
-          && rxD('lens drives', `${fr.LensFocusDriveCount} / ${fr.LensDriveCount2 ?? '–'} / ${fr.LensPowerOnCount ?? '–'}`)
+          && rxD('lens drives', `${fr.LensFocusDriveCount} / ${fr.LensDriveCount2 ?? '–'} / ${fr.LensInitializationCount ?? '–'}`)
       },
       { id: 'exitpupil', label: 'Exit pupil code (R5 Mark II)', lv: 3, r5: true, r: fr => fin(fr.ExitPupilCode) && rxD('exit pupil', fr.ExitPupilCode) },
       { id: 'blackout', label: 'Blackout-free shooting (R5 Mark II)', lv: 3, r5: true, r: fr => fr.BlackoutFreeShooting && rxD('blackout-free', esc(fr.BlackoutFreeShooting)) },
