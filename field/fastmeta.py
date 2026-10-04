@@ -27,7 +27,7 @@ information returns the other tags (no ValidAFPoints, so the frame has no AF box
 it, with source 'fast-partial', only when exiftool cannot be started.
 """
 
-import re, struct
+import os, re, struct
 from .fastmeta_tables import T
 from . import r5m2tags
 
@@ -328,6 +328,25 @@ def get(et, name, head, extra=False, path=None):
     if extra and path is not None:
         e.update(r5m2tags.tags(path, head, e.get('Model')))
     return e, src
+
+
+def lacks_extra(row):
+    """True when a cached CR3 frame row has none of the r5m2tags.KEYS columns yet (key absent; a value None counts as
+    present): the row was cached before those tags existed"""
+    return 'error' not in row and any(k not in row for k in r5m2tags.KEYS)
+
+
+def extra_values(path):
+    """-> {key: value or None} for every r5m2tags.KEYS of the CR3 at path, from the metadata head only (header plus,
+    on an R5 Mark II, one ~17 KB read of the CTMD CameraInfo; about 2 ms), or None when the head cannot be read.
+    Backfills rows cached before the tags existed (af_viewer.Store._backfill, af_field.py)."""
+    from . import cr3
+
+    try:
+        e, _ = get(None, os.path.basename(path), cr3.read_head(path), extra=True, path=path)
+    except Exception:
+        return None
+    return {k: e.get(k) for k in r5m2tags.KEYS}
 
 
 def add_extra(e, head, path=None):
