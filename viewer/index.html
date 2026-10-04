@@ -3060,8 +3060,8 @@
         title="Track (T): select a subject and follow it through the burst. Shift+T clears the selection.">Track</button>
       <button id="t-lv" class="vonly"
         title="Library view (V): what the C++ sharpness library analysed in the AF box">Library</button>
-      <button id="t-mv"
-        title="Motion overlay (N): Pan Diff, the pan, the moving blobs and a seeded target track of the burst, drawn on the image. Shift+N adds the residual map. Ctrl+click or Ctrl+drag on the image sets a User Anchor for the track; u removes the anchor of the frame, Shift+U all of the burst">Motion</button>
+      <button id="t-mv" hidden
+        title="Motion overlay, experimental (N): Pan Diff, the pan, the moving blobs and a seeded target track of the burst, drawn on the image. Shift+N adds the residual map. Ctrl+click or Ctrl+drag on the image sets a User Anchor for the track; u removes the anchor of the frame, Shift+U all of the burst">Motion</button>
       <button id="t-bs" title="Blur scale (R): the blur-scale panel of the frame">Blur scale</button>
       <button id="t-exif" title="EXIF readout (E): cycle the settings shown on the image">EXIF</button>
       <span id="sep-view" class="sep vonly"></span>
@@ -3254,17 +3254,17 @@
             </tr>
             <tr>
               <td>n</td>
-              <td>motion overlay (Pan Diff): the pan, moving blobs with their id and the target track, over the image;
+              <td>experimental, off by default (Settings, Experimental): motion overlay (Pan Diff): the pan, moving blobs with their id and the target track, over the image;
                 Shift+N adds the residual map</td>
             </tr>
             <tr>
               <td>Ctrl+click, Ctrl+drag</td>
-              <td>with the motion overlay on: set a User Anchor (a point, or a box) for the target track on the frame
+              <td>with the experimental motion overlay on: set a User Anchor (a point, or a box) for the target track on the frame
                 shown</td>
             </tr>
             <tr>
               <td>u, Shift+U</td>
-              <td>with the motion overlay on: remove the User Anchor of the frame, or all of the burst</td>
+              <td>with the experimental motion overlay on: remove the User Anchor of the frame, or all of the burst</td>
             </tr>
             <tr>
               <td>Filter button</td>
@@ -3552,6 +3552,8 @@
       dn: !!store0('denoise', false),
       // experimental options: the section is hidden until shown (settings, kept in this browser)
       xshow: !!store0('xshow', false),
+      // the experimental Motion overlay (Pan Diff, anchors, Motion Seed; key N): off by default, kept in this browser
+      mvx: !!store0('mvx', false),
       // rating mode: 'box' (AF box) or 'sub' (Subject); a stored 'mix' (the retired AF+Subject mode) reads as 'box'
       rmode: store0('rmode', 'box') === 'sub' ? 'sub' : 'box',
       src: 'yolo',
@@ -5744,7 +5746,7 @@
           TK.drag = { x, y, a: p, b: p, moved: false };
           return;
         }
-        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && S.mode === 'view' && V.view && mvAnchorWin()) {   // Motion overlay: User Anchor
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && S.mode === 'view' && V.view && S.mvx && mvAnchorWin()) {   // Motion overlay: User Anchor
           e.preventDefault();
           const p = imagePt(shownFrame(), V.view, cv, x, y, true);
           MV.drag = { x, y, a: p, b: p, moved: false };
@@ -7982,6 +7984,7 @@
       const fe = fr ? ftEff(fr) : null, ftb = document.getElementById('lt-ft');
       if (ftb && fe) { on('lt-ft', fe.t !== 'af'); ftb.dataset.tipt = 'Follow target: ' + FT_NAME[fe.t]; }
       for (const b of document.querySelectorAll('#ltools button[aria-pressed]')) b.setAttribute('aria-pressed', b.classList.contains('on'));
+      document.getElementById('t-mv').hidden = !S.mvx;
       on('t-mv', MV.on); mvSync();
       on('t-lv', LV.on); on('t-bs', BS.on); on('t-exif', EX.level > 0); on('t-fmap', FM.on);
       on('t-info', isNarrow() ? INFO.ov : store.get('info', true));
@@ -8033,6 +8036,7 @@
       return null;
     }
     function mvToggle(open) {
+      if (!S.mvx && open !== false) return;   // experimental, off by default: Settings > Experimental
       const on = open ?? !MV.on;
       if (on === MV.on) return;
       if (on && S.sel < 0) { if (!S.view.length) return toast('No frame to show: open a folder first', true); select(0, true); }
@@ -8043,13 +8047,14 @@
       render();
     }
     function mvMapToggle(open) {
+      if (!S.mvx) return;
       MV.map = open ?? !MV.map;
       store.set('mvmap', MV.map);
       if (!MV.on) mvToggle(true); else render();
     }
     // called after every key and click (tbSync): ask for the window of the frame on screen when we have none
     function mvSync() {
-      if (!MV.on) return;
+      if (!S.mvx || !MV.on) return;
       const fr = curFrame();
       if (!fr || fr.burst == null || mvFor(fr)) { if (fr && mvFor(fr)) { MV.err = ''; act.clear('motion'); } return; }
       const k = S.dir + '/' + fr.file;
@@ -8086,7 +8091,7 @@
     // Shift+U all anchors of the burst. The overlay reloads the burst's window with the anchor.
     function mvAnchorWin() {     // the window of the frame on screen when an anchor can be placed on it, else null
       const fr = curFrame(), sf = shownFrame();
-      if (!MV.on || !fr || !sf || sf.file !== fr.file || !fr.img_w) return null;
+      if (!S.mvx || !MV.on || !fr || !sf || sf.file !== fr.file || !fr.img_w) return null;
       const h = mvFor(fr);
       return h ? { fr, R: h.R, k: h.k } : null;
     }
@@ -8152,7 +8157,7 @@
     }
     // the overlay of frame fr, in device pixels (g: the drawFrame geometry)
     function mvDrawOver(ctx, g, fr) {
-      if (!MV.on || !fr) return;
+      if (!S.mvx || !MV.on || !fr) return;
       const h = mvFor(fr);
       if (!h) { if (MV.err) mvNote(ctx, g, 'Motion: ' + MV.err); return; }
       const { R, k } = h, { W, H, r, z, dpr, tx, ty } = g, sc = W / R.w;
@@ -8260,7 +8265,6 @@
       b += row('AF panel', 'I', sw('data-lay="info"', isNarrow() ? INFO.ov : store.get('info', true), 'The panel on the right with the scores and the rating buttons'), '');
       b += row('Filmstrip', '', sw('data-lay="strip"', store.get('strip', true), 'The thumbnail strip under the image'), '');
       b += row('Follow target when zoomed', 'L', `<span class="seg">${['af', 'subj', 'trk'].map(t => `<button data-ft="${t}" class="${ftEff(curFrame()).t === t ? 'on' : ''}${ftWant() === t && ftEff(curFrame()).t !== t ? ' want' : ''}"${ftWant() === t && ftEff(curFrame()).t !== t ? ' title="Wanted target: not available on this frame, so the view follows the highlighted one"' : ''}${t === 'af' && !S.ov.box && hasSubj(curFrame()) ? ' disabled title="Off while the AF box switch (A) is off and a subject is found or selected"' : ''}>${{ af: 'AF box', subj: 'Subject', trk: U('Track', 'Tracked') }[t]}</button>`).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame: the AF box, the subject of the source in use, or the box of the burst tracker (T). L cycles and re-zooms onto the next one. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until F, Z, fit or a zoom back onto the box. While the subject or track loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box). With the AF box switch (A) off and a subject found or selected, the AF box is not followed (its button is disabled): F, L and follow go to the subject, and this also turns off the zoom onto the AF box')
-      b += row('Motion overlay', 'N', sw('data-mvs="1"', MV.on, 'Pan Diff: the pan of the burst, the blobs that move against it and the track of the subject, over the image (key N). Shift+N adds the residual map. Ctrl+click or Ctrl+drag on the image sets a User Anchor for the track; u removes the anchor of the frame, Shift+U all of the burst. View only.'), 'Pan Diff: the pan of the burst, the blobs that move against it and the track of the subject, over the image (key N). Shift+N adds the residual map. Ctrl+click or Ctrl+drag on the image sets a User Anchor for the track; u removes the anchor of the frame, Shift+U all of the burst. View only.');
       b += `<h4>${U('Focus bands', 'Scores')}</h4>`;
       b += row(U('Show bands', 'Focus bands'), 'H', sw('data-set="scores"', S.showScores, 'Show the focus bands and P(sharp); hide them to rate blind'), '');
       b += row(U('Rating', 'Rating mode'), 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, 'Which measurement sets the band: the AF box or the subject');
@@ -8295,6 +8299,8 @@
         b += row('Occluder Rejection · tiles<span class="xp">experimental</span>', '', sw(`data-occ="${S.occ.on ? 0 : 1}"`, S.occ.on, ot), ot);
         const dt = 'Library view, RAW decode: a second panel under the crop shows the same region denoised by the library\u2019s cross-channel Wiener filter. It removes most of the sensor noise but softens fine detail, so it does not show the true sharpness; it feeds no score. Kept in this browser';
         b += row('Bayer Denoiser · RAW panel<span class="xp">experimental</span>', '', sw(`data-dn="${S.dn ? 0 : 1}"`, S.dn, dt), dt);
+        const mt = 'Pan Diff: the pan of the burst, the blobs that move against it and the track of the subject, over the image (key N). Shift+N adds the residual map. Ctrl+click or Ctrl+drag on the image sets a User Anchor for the track; u removes the anchor of the frame, Shift+U all of the burst. View only. Experimental: the tracking does not follow the subject reliably yet. Off: key N, the Motion button, Shift+N, Ctrl+click and u / Shift+U do nothing and the page asks for no motion data. Kept in this browser';
+        b += row('Motion overlay · Pan Diff<span class="xp">experimental</span>', 'N', sw(`data-mvx="${S.mvx ? 0 : 1}"`, S.mvx, mt), mt);
       }
       el.querySelector('.sc1').innerHTML = setFold(a);
       el.querySelector('.sc2').innerHTML = setFold(b);
@@ -8447,7 +8453,6 @@
         if (d.afdash) { S.afs.dash = d.afdash === '1'; store.set('afs', S.afs); afsApply(); refresh(); return setRender(); }
         if (d.exif) { EX.level = +d.exif; store.set('exif', EX.level); exifUpdate(); return setRender(); }
         if (d.ft) { ftSet(d.ft); return setRender(); }
-        if (d.mvs) { mvToggle(); return setRender(); }
         if (d.lay) return { info: toggleInfo, strip: toggleStrip }[d.lay]();
         if (d.set === 'scores') { toggleScores(); return setRender(); }
         if (d.rmode) { if (d.rmode !== S.rmode) setRating(d.rmode); return setRender(); }
@@ -8455,6 +8460,7 @@
         if (d.occ) return switchOcc(d.occ === '1');
         if (d.nn) return switchNN(d.nn === '1');
         if (d.rt) return switchRT(d.rt === '1');
+        if (d.mvx) { S.mvx = d.mvx === '1'; store.set('mvx', S.mvx); if (!S.mvx) mvToggle(false); tbSync(); return setRender(); }
         if (d.xshow) { S.xshow = d.xshow === '1'; store.set('xshow', S.xshow); return setRender(); }
         if (d.subjstyle) {
           S.subjStyle = d.subjstyle;
