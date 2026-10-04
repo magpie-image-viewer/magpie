@@ -252,7 +252,7 @@ Press O or click *Settings* in the toolbar to open the settings page (`setRender
 | Experimental | *Show experimental options* | Off by default. Shows or hides the experimental entries below; kept in the browser. |
 | Experimental | *Occluder Rejection · tiles* | Off by default. On: the Subject mode leaves out the tiles where a sharp twig, leaf or blade crosses the subject (they are hatched red, and the label under the subject counts them); off, every qualifying tile of the subject counts and nothing is hatched. A viewer setting saved in `field/_viewer/config.json` (`occluder_reject`). Switching it measures the Subject mode of the analysed frames again, in the background. |
 | Experimental | *Bayer Denoiser · RAW panel* | Off by default. On: the library view's RAW decode shows a second, denoised panel under the crop. It feeds no score. Kept in the browser. |
-| Experimental | *Motion overlay · Pan Diff* | Off by default. On: key N and the toolbar *Motion* button draw the [motion overlay](#the-motion-overlay); Ctrl+click, Ctrl+drag, u and Shift+U place and remove User Anchors. Off: the button is hidden and those keys do nothing. Kept in the browser. |
+| Experimental | *Pan Diff overlay* | Off by default. On: key N and the toolbar *Pan Diff* button draw the [Pan Diff overlay](#the-motion-overlay); Ctrl+click, Ctrl+drag, u and Shift+U place and remove User Anchors. Off: the button is hidden and those keys do nothing. Kept in the browser. |
 
 ### Caches
 
@@ -291,10 +291,10 @@ Pink marks the selected or tracked subject only (its box, its label and the stat
 
 The panel on the right in viewer mode (`afPanel`) starts with the file name, the folder, and the score block. The score block has:
 
-- a gauge with `p_sharp` in the band colour;
-- the band name;
+- one line with a small dot in the band colour, `p_sharp` as a small number, the band name and the rating mode (the former big ring is gone);
+- the motion blur of the frame: a bar in the level colour (on a 0 to 90 px axis), an arrow along the blur direction, the level and the length in px, and *limited by 1/N s* when the exposure caps it (a grey hatched bar and *blur ?* when too few tiles were rated);
 - `rank k of n in burst`;
-- the rating mode in use (*AF box* or *Subject*), or *tracked · <tracker>* on a frame whose band comes from the selected subject;
+- *tracked · <tracker>* on a frame whose band comes from the selected subject;
 - a note for the *wrong part*, *no edge*, *no data*, *no subject found* and *points* cases; in the Subject mode, a frame without a selection says *Press T to select the subject of this burst*;
 - on a single-box frame, the line *AF box: X · Subject: Y*, with the AF box's offset from the subject centre in box sizes, marked *box lagged* from 0.65 box sizes;
 - the rating buttons.
@@ -539,9 +539,9 @@ The *Filter* button next to *Show* opens a panel of chips, one section per prope
 Press H or click *Scores* in the toolbar to hide the focus model's output (`toggleScores`). While scores are hidden:
 
 - boxes and thumbnail edges are drawn without band colours;
-- badges, stars, `p_sharp`, the gauge and the *Sharpness* section of the panel are hidden;
+- badges, stars, `p_sharp`, the band dot and the motion blur row and the *Sharpness* section of the panel are hidden;
 - the burst header and panel leave out the band counts and the best frame;
-- the filmstrip bars become plain grey stubs;
+- the filmstrip bars become plain grey stubs, and the motion-blur bar, the direction stroke and the Motion view are hidden;
 - every rating you give is stored with `shown = 0`.
 
 ![Score block with scores hidden](img/scores-hidden-panel.png)
@@ -559,6 +559,7 @@ The filmstrip (`stripRender`) runs along the bottom of viewer mode. It shows eve
 Each frame shows:
 
 - the thumbnail and the frame number (the digits at the end of the file name);
+- a thin motion-blur bar under it (the Blur Meter): its width is the blur in px on a 0 to 90 px axis (ticks at 15, 30 and 60 px), in the level colour (blue-green none, blue slight, violet visible, orange heavy), grey hatching for a frame that is unrated or has too few tiles; the tooltip gives the px, the level and *limited by 1/N s* when the exposure caps it. On the thumbnail, from *slight* up, a short stroke in the bottom right corner points along the blur direction (turned with the frame's rotation) and is longer for more blur, so a burst reads at a glance: one direction and a growing length means a pan, a changing direction means the subject turned;
 - a bar whose height is `p_sharp` (at least 6 %), in the band colour, with dashed guide lines at 0.8 (green) and 0.5 (yellow). A *no edge* frame gets a 30 % orange stub. Frames without a score, and all frames while scores are hidden, get a 20 % grey stub (lighter grey for single-box frames);
 - ★ or ☆, your rating as the same coloured letter chips as in the grid (the grade, then each tag, each in its own colour; tags alone when there is no grade), and `C` if copied;
 - a tick for a frozen box and `×` for a frame without a subject box.
@@ -783,11 +784,15 @@ Some frames have an AF box of 0 x 0 px: Canon writes one when it had no AF area 
 
 **When there is no view.** The view explains why it has nothing to show: the frame is not analysed yet (the view appears when the analysis reaches it), the frame has no subject box (for example in-focus points only), or the C++ library or its debug API is missing. The last message names the backend that computed the frame's box features instead.
 
-## The motion overlay
+## The Motion view
 
-**Experimental, off by default.** Switch it on first: in Settings, turn on *Show experimental options*, then *Motion overlay · Pan Diff* (kept in the browser). Until then the *Motion* button is hidden, N, Shift+N, Ctrl+click and u / Shift+U do nothing and the page asks for no motion data. The tracking does not follow the subject reliably yet.
+The *Motion* button in the top bar, or key D, draws the Blur Meter's tiles on the main image: a thin rectangle for every tile it rated and, inside it, a stroke along the tile's measured motion direction whose length is the tile's blur in full-resolution pixels, drawn to scale (it grows and shrinks with the zoom like the image). The colour is the level (blue-green none, blue slight, violet visible, orange heavy); a tile that was dropped (flat, did not fit the model, or beyond the 12-tile cap) is a faint grey rectangle. The dashed rectangle is the AF box that was measured; the heavier outline marks the median tile that gives the frame's value. The legend at the top right gives the levels, the frame's number, *limited by 1/N s* when the exposure caps it, and a scale bar in px of the full-size image. The tiles are computed on demand from the file (about 50 ms the first time, then kept for a few frames) and are not stored; whether the view is on is remembered in the browser. It is a display aid, hidden with the scores (H), and changes no value. See [Motion blur badge](#motion-blur-badge).
 
-Press N, or click *Motion* in the top bar (or use the Settings row), to draw how the camera and the subject moved over the current burst on top of the main image. It is a view only: it does not change the tracker, the subject finder, any focus value or any band. Press N again to turn it off. It follows pan, zoom and rotation, and stays on when you go to another frame (the burst is computed once and reused).
+## The Pan Diff overlay
+
+**Experimental, off by default.** Switch it on first: in Settings, turn on *Show experimental options*, then *Pan Diff overlay* (kept in the browser). Until then the *Pan Diff* button is hidden, N, Shift+N, Ctrl+click and u / Shift+U do nothing and the page asks for no motion data. The tracking does not follow the subject reliably yet.
+
+Press N, or click *Pan Diff* in the top bar (or use the Settings row), to draw how the camera and the subject moved over the current burst on top of the main image. It is a view only: it does not change the tracker, the subject finder, any focus value or any band. Press N again to turn it off. It follows pan, zoom and rotation, and stays on when you go to another frame (the burst is computed once and reused).
 
 The viewer compares each frame with the one before it after undoing the pan of the camera (sharplib, no OpenCV needed). What does not match is motion in the scene: it is grouped into blobs, and a target is followed from a seed box through the burst.
 
