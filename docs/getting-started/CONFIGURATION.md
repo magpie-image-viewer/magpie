@@ -116,7 +116,7 @@ See [DETECTOR.md](DETECTOR.md) for the setup.
 
 ## Motion overlay
 
-The Pan Diff overlay (key N). See [USER-GUIDE.md](../viewer/USER-GUIDE.md#the-motion-overlay).
+The Pan Diff overlay (key N) is experimental and off by default: switch it on in the viewer's Settings, *Experimental*, *Motion overlay · Pan Diff*. The variables below act only once it is on. See [USER-GUIDE.md](../viewer/USER-GUIDE.md#the-motion-overlay).
 
 | Variable | Meaning | Default |
 |---|---|---|

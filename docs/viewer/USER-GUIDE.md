@@ -252,6 +252,7 @@ Press O or click *Settings* in the toolbar to open the settings page (`setRender
 | Experimental | *Show experimental options* | Off by default. Shows or hides the experimental entries below; kept in the browser. |
 | Experimental | *Occluder Rejection · tiles* | Off by default. On: the Subject mode leaves out the tiles where a sharp twig, leaf or blade crosses the subject (they are hatched red, and the label under the subject counts them); off, every qualifying tile of the subject counts and nothing is hatched. A viewer setting saved in `field/_viewer/config.json` (`occluder_reject`). Switching it measures the Subject mode of the analysed frames again, in the background. |
 | Experimental | *Bayer Denoiser · RAW panel* | Off by default. On: the library view's RAW decode shows a second, denoised panel under the crop. It feeds no score. Kept in the browser. |
+| Experimental | *Motion overlay · Pan Diff* | Off by default. On: key N and the toolbar *Motion* button draw the [motion overlay](#the-motion-overlay); Ctrl+click, Ctrl+drag, u and Shift+U place and remove User Anchors. Off: the button is hidden and those keys do nothing. Kept in the browser. |
 
 ### Caches
 
@@ -779,7 +780,9 @@ Some frames have an AF box of 0 x 0 px: Canon writes one when it had no AF area 
 
 ## The motion overlay
 
-Press N, or click *Motion* in the top bar (or the *Motion overlay* row in Settings), to draw how the camera and the subject moved over the current burst on top of the main image. It is a view only: it does not change the tracker, the subject finder, any focus value or any band. Press N again to turn it off. It follows pan, zoom and rotation, and stays on when you go to another frame (the burst is computed once and reused).
+**Experimental, off by default.** Switch it on first: in Settings, turn on *Show experimental options*, then *Motion overlay · Pan Diff* (kept in the browser). Until then the *Motion* button is hidden, N, Shift+N, Ctrl+click and u / Shift+U do nothing and the page asks for no motion data. The tracking does not follow the subject reliably yet.
+
+Press N, or click *Motion* in the top bar (or use the Settings row), to draw how the camera and the subject moved over the current burst on top of the main image. It is a view only: it does not change the tracker, the subject finder, any focus value or any band. Press N again to turn it off. It follows pan, zoom and rotation, and stays on when you go to another frame (the burst is computed once and reused).
 
 The viewer compares each frame with the one before it after undoing the pan of the camera (sharplib, no OpenCV needed). What does not match is motion in the scene: it is grouped into blobs, and a target is followed from a seed box through the burst.
 
