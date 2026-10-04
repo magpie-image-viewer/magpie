@@ -492,10 +492,23 @@ def pick(dets, box, prev_box, R, frozen=False):
     return best
 
 
+REGION_MEMO_N = 8  # _run_region: the detections of the last calls kept
+_region_memo = {}  # (len, hash of the JPEG, decoded region, scale, input size, session) -> detections, oldest first
+_region_memo_lock = threading.Lock()
+
+
+def _dets_copy(dets):
+    return [dict(d, mask=None if d.get('mask') is None else d['mask'].copy()) for d in dets]
+
+
 def _run_region(jpg, R, det_long=None, first=False):
     """detect in full-res region R: decoded at the largest DCT scale that keeps >= det_long px
     (default DET_LONG); boxes returned in full-res px (masks stay at their own resolution,
-    covering the box). first: pass 1 (MAGPIE_SUBJECT_MODEL1 when set)"""
+    covering the box). first: pass 1 (MAGPIE_SUBJECT_MODEL1 when set). The detections of the last
+    REGION_MEMO_N calls are kept, keyed by what they depend on (the JPEG bytes by length and hash, the decoded
+    region and scale, the input size and the session), and the same call again returns a copy of them: the model
+    call is deterministic, so the result is the same (a selection's seed frame is detected on the same crop by
+    Auto Seed's measurement and by the tracker)"""
     det_long = det_long or DET_LONG
     long_ = max(R[2] - R[0], R[3] - R[1])
     sc = 1
@@ -504,6 +517,13 @@ def _run_region(jpg, R, det_long=None, first=False):
             sc = s
             break
     Rs = (R[0] // sc, R[1] // sc, -(-R[2] // sc), -(-R[3] // sc))
+    key = None
+    if isinstance(jpg, bytes) and session() is not None:
+        key = (len(jpg), hash(jpg), Rs, sc, det_long, id(_sess1 if first else _sess))
+        with _region_memo_lock:
+            hit = _region_memo.get(key)
+        if hit is not None:
+            return _dets_copy(hit)
     rgb = tjdec.decode(jpg, Rs, scale=sc, gray=False)
     if rgb.size == 0:
         return []
@@ -511,6 +531,12 @@ def _run_region(jpg, R, det_long=None, first=False):
     for d in (dets := detect(rgb, det_long, first)):
         b = d['box']
         d['box'] = (ox + b[0] * sc, oy + b[1] * sc, ox + b[2] * sc, oy + b[3] * sc)
+    if key is not None:
+        with _region_memo_lock:
+            _region_memo.pop(key, None)
+            _region_memo[key] = _dets_copy(dets)
+            while len(_region_memo) > REGION_MEMO_N:
+                del _region_memo[next(iter(_region_memo))]
     return dets
 
 
