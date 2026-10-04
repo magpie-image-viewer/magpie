@@ -23,6 +23,7 @@
  * -ffp-contract=off matters for the same reason as in focuskern.c.
  */
 #include <math.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -861,8 +862,8 @@ KERN_API int bk_sharp_pass(const float *y, int H, int W, int stride, const int *
  * es: 6 doubles (box f0, ring f0, box f1, ring f1, box f2, ring f2). For the box at floors[dirf]
  * the candidate indexes of that selection go to idx (count in *nidx) for the direction bins,
  * which Python computes with numpy's arctan2 as sharp._top_ratio does. 0 = ok. */
-KERN_API int bk_top_ratios(const float *m2, const float *r, const unsigned char *inb, int n, const float *floors,
-                           int nf, int dirf, double min_n, double topf, double *es, int *idx, int *nidx)
+static int top_ratios_qs(const float *m2, const float *r, const unsigned char *inb, int n, const float *floors, int nf,
+                         int dirf, double min_n, double topf, double *es, int *idx, int *nidx)
 {
     float *v = (float *)malloc(sizeof(float) * (size_t)(n > 0 ? n : 1));
     if (!v)
@@ -896,6 +897,206 @@ KERN_API int bk_top_ratios(const float *m2, const float *r, const unsigned char 
     return 0;
 }
 
+static uint32_t fbits(float f)
+{
+    uint32_t u;
+    memcpy(&u, &f, sizeof u);
+    return u;
+}
+
+/* The same as top_ratios_qs, faster: the k-th smallest m2 of every selection (floor, box) comes
+ * from a three-pass radix select on the float bits (11, 12 and 8 bits; for floats >= +0 the bit
+ * patterns order as the values), all selections at once. Only the first pass reads every
+ * candidate; the later passes and the gathering of the ratios run on the candidates at or above
+ * the lowest first-pass bucket of any selection, in candidate order. The thresholds, the multisets
+ * of ratios and the order of idx are those of top_ratios_qs, so the results are identical. Inputs
+ * it does not cover (floors not strictly ascending, more than 4 floors, an m2 that is negative,
+ * -0 or NaN) go to top_ratios_qs. */
+#define TR_MAXF 4
+KERN_API int bk_top_ratios(const float *m2, const float *r, const unsigned char *inb, int n, const float *floors,
+                           int nf, int dirf, double min_n, double topf, double *es, int *idx, int *nidx)
+{
+    if (nf < 1 || nf > TR_MAXF)
+        return top_ratios_qs(m2, r, inb, n, floors, nf, dirf, min_n, topf, es, idx, nidx);
+    for (int f = 1; f < nf; f++)
+        if (!(floors[f] > floors[f - 1]))
+            return top_ratios_qs(m2, r, inb, n, floors, nf, dirf, min_n, topf, es, idx, nidx);
+    const int ns = 2 * nf; /* selection s = 2 * f + (box ? 0 : 1), the order of es */
+    float fl[TR_MAXF];     /* the floors, padded with NaN (r >= NaN is false) */
+    for (int f = 0; f < TR_MAXF; f++)
+        fl[f] = f < nf ? floors[f] : NAN;
+    /* code of a candidate: 2 * level + box, level = the number of floors it reaches (floors
+     * ascending: it is in the selections of floors 0 .. level - 1 with its own box flag) */
+    uint32_t *h1 = (uint32_t *)calloc((size_t)(nf + 1) * 2 * 2048, sizeof(uint32_t));
+    uint32_t *h2 = (uint32_t *)calloc((size_t)ns * 4096, sizeof(uint32_t));
+    uint32_t *h3 = (uint32_t *)calloc((size_t)ns * 256, sizeof(uint32_t));
+    unsigned char *code = (unsigned char *)malloc((size_t)(n > 0 ? n : 1));
+    int *cand = (int *)malloc(sizeof(int) * (size_t)(n > 0 ? n : 1));
+    float *v = NULL;
+    int rc = 0;
+    *nidx = 0;
+    if (!h1 || !h2 || !h3 || !code || !cand) {
+        rc = -2;
+        goto done;
+    }
+    /* pass 1: top 11 bits (sign 0, exponent, 3 mantissa bits) per code */
+    uint32_t umax = 0;
+    for (int i = 0; i < n; i++) {
+        const uint32_t u = fbits(m2[i]);
+        umax = u > umax ? u : umax;
+        const float ri = r[i];
+        const int lv = (ri >= fl[0]) + (ri >= fl[1]) + (ri >= fl[2]) + (ri >= fl[3]);
+        const int c = 2 * lv + (inb[i] != 0);
+        code[i] = (unsigned char)c;
+        h1[(size_t)c * 2048 + ((u >> 20) & 0x7ff)]++;
+    }
+    if (umax > 0x7f800000u) { /* an m2 that is negative, -0 or NaN */
+        rc = 1;
+        goto done;
+    }
+    long cnt[2 * TR_MAXF], kk[2 * TR_MAXF], below[2 * TR_MAXF];
+    uint32_t pre[2 * TR_MAXF], thr[2 * TR_MAXF], lo1 = 0xffffffffu;
+    int act[2 * TR_MAXF];
+    for (int s = 0; s < ns; s++) {
+        const int f = s / 2, box = !(s & 1);
+        long m = 0;
+        for (int l = f + 1; l <= nf; l++)
+            for (int b = 0; b < 2048; b++)
+                m += h1[((size_t)l * 2 + box) * 2048 + b];
+        cnt[s] = m;
+        act[s] = m > 0 && !((double)m < min_n);
+        if (!act[s]) {
+            es[s] = NAN;
+            continue;
+        }
+        const long k = (long)(int)(topf * (double)(m - 1));
+        long c = 0;
+        int b = 0;
+        for (;; b++) {
+            long hb = 0;
+            for (int l = f + 1; l <= nf; l++)
+                hb += h1[((size_t)l * 2 + box) * 2048 + b];
+            if (c + hb > k)
+                break;
+            c += hb;
+        }
+        pre[s] = (uint32_t)b;
+        kk[s] = k - c;
+        below[s] = c;
+        if ((uint32_t)b < lo1)
+            lo1 = (uint32_t)b;
+    }
+    if (lo1 == 0xffffffffu)
+        goto done; /* no selection has enough candidates */
+    /* the candidates at or above the lowest bucket, in order (every later pass needs only these) */
+    int nc = 0;
+    const uint32_t lob = lo1 << 20;
+    for (int i = 0; i < n; i++) {
+        cand[nc] = i;
+        nc += (fbits(m2[i]) >= lob) & (code[i] >= 2);
+    }
+    /* pass 2: the next 12 bits of the candidates in a selection's bucket */
+    for (int j = 0; j < nc; j++) {
+        const int i = cand[j], c = code[i], lv = c >> 1, box = c & 1;
+        const uint32_t u = fbits(m2[i]);
+        for (int f = 0; f < lv; f++) {
+            const int s = 2 * f + !box;
+            if (act[s] && (u >> 20) == pre[s])
+                h2[(size_t)s * 4096 + ((u >> 8) & 0xfff)]++;
+        }
+    }
+    for (int s = 0; s < ns; s++) {
+        if (!act[s])
+            continue;
+        long c = 0;
+        int b = 0;
+        while (c + (long)h2[(size_t)s * 4096 + b] <= kk[s])
+            c += h2[(size_t)s * 4096 + b++];
+        pre[s] = (pre[s] << 12) | (uint32_t)b;
+        kk[s] -= c;
+        below[s] += c;
+    }
+    /* pass 3: the last 8 bits */
+    for (int j = 0; j < nc; j++) {
+        const int i = cand[j], c = code[i], lv = c >> 1, box = c & 1;
+        const uint32_t u = fbits(m2[i]);
+        for (int f = 0; f < lv; f++) {
+            const int s = 2 * f + !box;
+            if (act[s] && (u >> 8) == pre[s])
+                h3[(size_t)s * 256 + (u & 0xff)]++;
+        }
+    }
+    long off[2 * TR_MAXF], fill[2 * TR_MAXF], tot = 0;
+    for (int s = 0; s < ns; s++) {
+        off[s] = fill[s] = tot;
+        thr[s] = 0xffffffffu; /* above every candidate: an inactive selection takes none */
+        if (!act[s])
+            continue;
+        long c = 0;
+        int b = 0;
+        while (c + (long)h3[(size_t)s * 256 + b] <= kk[s])
+            c += h3[(size_t)s * 256 + b++];
+        thr[s] = (pre[s] << 8) | (uint32_t)b;
+        below[s] += c;
+        tot += cnt[s] - below[s]; /* the candidates with m2 >= thr */
+        fill[s] = off[s];
+    }
+    v = (float *)malloc(sizeof(float) * (size_t)(tot > 0 ? tot : 1));
+    if (!v) {
+        rc = -2;
+        goto done;
+    }
+    /* the ratios of every selection and the box indexes at floor dirf, in candidate order */
+    for (int j = 0; j < nc; j++) {
+        const int i = cand[j], c = code[i], lv = c >> 1, box = c & 1;
+        const uint32_t u = fbits(m2[i]);
+        float ratio = 0.0f;
+        int have = 0;
+        for (int f = 0; f < lv; f++) {
+            const int s = 2 * f + !box;
+            if (u >= thr[s]) {
+                if (!have) {
+                    ratio = sqrtf(m2[i]) / r[i];
+                    have = 1;
+                }
+                v[fill[s]++] = ratio;
+                if (box && f == dirf)
+                    idx[(*nidx)++] = i;
+            }
+        }
+    }
+    for (int s = 0; s < ns; s++)
+        if (act[s])
+            es[s] = (double)median32(v + off[s], (int)(fill[s] - off[s]));
+done:
+    free(v), free(h1), free(h2), free(h3), free(code), free(cand);
+    if (rc == 1)
+        return top_ratios_qs(m2, r, inb, n, floors, nf, dirf, min_n, topf, es, idx, nidx);
+    return rc;
+}
+
+/* sum and sum of squares of n floats in float64, in 8 interleaved lanes the compiler can vectorise
+ * (no reassociation is needed; the order differs from a serial loop, which is exact for the
+ * integer grey levels bk_sums is for) */
+static void sums8(const float *p, int n, double *sa, double *sb)
+{
+    double a[8] = { 0 }, b[8] = { 0 };
+    int i = 0;
+    for (; i + 8 <= n; i += 8)
+        for (int j = 0; j < 8; j++) {
+            const double v = (double)p[i + j];
+            a[j] += v;
+            b[j] += v * v;
+        }
+    for (; i < n; i++) {
+        const double v = (double)p[i];
+        a[0] += v;
+        b[0] += v * v;
+    }
+    *sa += ((a[0] + a[1]) + (a[2] + a[3])) + ((a[4] + a[5]) + (a[6] + a[7]));
+    *sb += ((b[0] + b[1]) + (b[2] + b[3])) + ((b[4] + b[5]) + (b[6] + b[7]));
+}
+
 /* sums of y and y^2 over the region and over the box, float64 (exact for integer grey levels, so
  * equal to numpy's sums in any order): s[0..3] = region sum, region sum of squares, box sum, box
  * sum of squares */
@@ -904,20 +1105,9 @@ KERN_API void bk_sums(const float *y, int H, int W, int stride, int x0, int y0, 
     double a = 0, b = 0, c = 0, d = 0;
     for (int yy = 0; yy < H; yy++) {
         const float *row = y + (size_t)yy * stride;
-        double ra = 0, rb = 0;
-        for (int xx = 0; xx < W; xx++) {
-            double v = (double)row[xx];
-            ra += v;
-            rb += v * v;
-        }
-        a += ra;
-        b += rb;
-        if (yy >= y0 && yy < y1)
-            for (int xx = x0; xx < x1; xx++) {
-                double v = (double)row[xx];
-                c += v;
-                d += v * v;
-            }
+        sums8(row, W, &a, &b);
+        if (yy >= y0 && yy < y1 && x1 > x0)
+            sums8(row + x0, x1 - x0, &c, &d);
     }
     s[0] = a;
     s[1] = b;
