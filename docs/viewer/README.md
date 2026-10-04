@@ -12,7 +12,7 @@ What it does:
 - **Progressive analysis.** A folder is usable at once. A fast box-only pass streams bands, the AF overlay and bursts in file order (first results after about 3 s), then a background pass runs the subject detector from the frame you are looking at and upgrades bands in place. Two progress bars show both passes.
 - **Best of each burst.** Frames are grouped into bursts. The frame with the highest `p_sharp` in each burst gets a ★ (ranks 2 and 3 get a ☆), and the burst header links to it.
 - **Feedback ratings.** Keys 1 to 7 record your own verdict for a frame: four blur grades by size at 100 % (Sharp, Slight, Soft, Very soft), shown on a sharp frame of the shoot in the blur-scale panel (R), and three categories (Motion, Wrong part in focus, No subject). The ratings go to a CSV file that `analysis-scripts/focus_abs/refit.py` uses to check and refit the model.
-- **Filmstrip.** In viewer mode, a strip along the bottom shows every frame with a bar for its `p_sharp`, grouped by burst, with an optional focus-distance trace.
+- **Filmstrip.** In viewer mode, a strip along the bottom shows every frame with a focus bar (band colour) and a blur bar (level colour), grouped by burst, with an optional focus-distance trace.
 - **C C culling.** Press C to pick a folder, and C again to copy the frame there. It only copies: never a move, never an overwrite.
 
 ## Reading order
