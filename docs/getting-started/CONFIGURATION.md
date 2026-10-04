@@ -39,6 +39,7 @@ Windows, permanently for your user: `setx MAGPIE_DATA D:\magpie-data` (takes eff
 | `MAGPIE_SHARPLIB` | The sharplib checkout, its build folder or the library file. Required: `0` is an error (the program stops with the build commands). | `<repo>/../sharplib` |
 | `MAGPIE_CANON_CRXFAST` | The fast CR3 decoder of the crxfast checkout: the library file, a folder holding it, or the checkout (its `build` and `build/Release` folders are searched). `0` turns it off and the library view's *RAW* switch uses rawpy. `launch.py` builds the checkout when this names one, or the sibling `../crxfast`. | `<repo>/../crxfast/build` |
 | `MAGPIE_SCRATCH` | Scratch folder for temporary output. | The system temp folder. |
+| `MAGPIE_VIEWER_OWNER` | Default for the viewer's `--owner` (`user`, `agent` or `agent:<session>`). The registry of running viewers is `<scratch>/magpie-viewers/`. | `user` |
 | `MAGPIE_MODELS` | Folder with the detector model files. | `$MAGPIE_DATA/_models` when `MAGPIE_DATA` is set, else `<repo>/models`. |
 
 ## Viewer launcher (`launch.py`, and `viewer.sh` on Linux and macOS)
