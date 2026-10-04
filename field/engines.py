@@ -11,8 +11,9 @@ option --det-mode is saved into config.json by the viewer, so they are settings,
 
 apply_env() writes the settings into os.environ, where field/subject.py and field/det_backend.py
 read them (also in the worker processes, which inherit or receive the environment when a pool starts). It first
-restores the managed variables to their value at start, so a fast-mode default that af_field.det_open set (the
-INT8 CPU model, fp16) does not stick after the mode changes.
+restores the managed variables to their value at start. The detector mode is not one of them: the viewer writes
+MAGPIE_DET_MODE itself (at the start and on a change), and field/subject.py and field/det_backend.py derive fp16 and
+the INT8 CPU model from it when MAGPIE_NCNN_FP16 / MAGPIE_SUBJECT_MODEL are not set.
 
 The module reads no files and starts no session; the availability probes only look at the model folder and at
 installed packages.
@@ -24,7 +25,7 @@ from pathlib import Path
 
 from . import paths
 
-# variables the settings write (first entry of each spec's env), and the ones af_field.det_open sets for a mode
+# variables the settings write (first entry of each spec's env), and MAGPIE_NCNN_FP16, which wins over the mode
 _MODE_ENV = ('MAGPIE_NCNN_FP16',)
 ENV_MANAGED = ('MAGPIE_DET_BACKEND', 'MAGPIE_SUBJECT_MODEL', 'MAGPIE_ORT_PROVIDERS', 'MAGPIE_ORT_THREADS') + _MODE_ENV
 ENV0 = {
@@ -63,7 +64,8 @@ SPECS = (
         'models',
         'fast',
         'Fast: ncnn fp16 on the GPU, else the INT8 model on the CPU. Exact: fp32. '
-        'The next subject selection (T) uses it; a subject already selected keeps its result. Saved in the viewer config',
+        'The next subject selection (T) uses it. The mode is part of the subject version: a subject selected in the '
+        'other mode is measured again when its folder is next opened, never mixed. Saved in the viewer config',
     ),
     (
         'det_backend',

@@ -229,7 +229,7 @@ Backend selection, per process:
 - `MAGPIE_DET_BACKEND=auto` (the default) uses ncnn when the package, a Vulkan GPU and the `.ncnn` files are all present. Otherwise it uses onnxruntime with the providers above.
 - `MAGPIE_DET_BACKEND=ncnn` does the same, but prints on stderr why it fell back to onnxruntime.
 - `MAGPIE_DET_BACKEND=ort` uses onnxruntime only.
-- The detector runs in fp32 by default. `MAGPIE_NCNN_FP16=1` (fp16 on the GPU) is about 1.7 times faster, but it changed the final band of about 2 % of the frames in a rated test set, so do not use it for data that gets compared with ratings. The viewer's default `fast` mode uses it; `--det-mode exact` does not.
+- The viewer's default `fast` mode runs the detector in fp16 on the GPU; `--det-mode exact` runs fp32. Scripts that use `field/subject.py` directly run fp32 unless `MAGPIE_DET_MODE=fast` or `MAGPIE_NCNN_FP16=1` is set. fp16 is faster, but it changed the final band of about 2 % of the frames in a rated test set, so use `exact` for data that gets compared with ratings.
 - `subject._info['providers']` reports the backend in use: `['ncnn-vulkan']` or the onnxruntime providers.
 - Worker processes share one GPU session. A script with a process pool opens the ncnn session in the main process and serves it to its workers over a private local socket (`det_backend.serve_in_thread`). The workers send the prepared image and decode the result themselves; their providers read `['ncnn-vulkan', 'shared']`. Each ncnn session holds about 450 MiB of GPU memory, so sharing one roughly halves the GPU memory at 4 workers, at the same speed. `MAGPIE_DET_SHARE=0` gives every worker its own session instead. Other scripts with a process pool can do the same by calling `det_backend.serve_in_thread(subject.session())` before they create the pool. The ncnn binding holds the GIL during inference, so a script that does other Python work while its workers run the detector should call `det_backend.serve_in_process()` instead: it hosts the session in a child process. The viewer does this.
 
@@ -254,7 +254,7 @@ Other GPU options measured and not used:
 | `MAGPIE_ORT_THREADS` | threads per onnxruntime session; use 1–2 when many worker processes each hold a session |
 | `MAGPIE_DET_BACKEND` | `auto` (default), `ncnn` or `ort`, see *GPU backend* above |
 | `MAGPIE_NCNN_MODEL` | path of the `.ncnn.param` file (default: the ONNX model's name with `.ncnn.param`); the `.bin` must be next to it |
-| `MAGPIE_NCNN_FP16` | `1`: fp16 on the GPU (default `0`, fp32) |
+| `MAGPIE_NCNN_FP16` | `1`: fp16 on the GPU; `0`: fp32. Unset: fp16 when `MAGPIE_DET_MODE` is `fast` (the viewer's default), else fp32 |
 | `MAGPIE_NCNN_GPU` | Vulkan device index when there are several GPUs |
 | `MAGPIE_DET_SHARE=0` | every worker opens its own ncnn GPU session instead of sharing one |
 | `MAGPIE_DET_MODE` | the viewer's detector mode, `fast` or `exact`, when `--det-mode` is not given (overrides the saved one) |

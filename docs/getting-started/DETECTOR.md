@@ -98,7 +98,11 @@ python -c "from field import subject; print(subject.available())"
 | `fast` (default) | ncnn in fp16 on the GPU. Without an ncnn GPU: onnxruntime, with the INT8 model `yolo11m-seg_int8_mmx.onnx` when it is in the models folder. | A few subject masks, and so a few Subject Scores, differ from `exact`. |
 | `exact` | ncnn in fp32 on the GPU, or onnxruntime in fp32 on the CPU. | Use it for data you compare with ratings. |
 
-Choose the mode with `--det-mode fast|exact`, `MAGPIE_DET_MODE` or the Settings dialog. The viewer saves the choice. The next subject selection uses it; a subject selected before keeps its result. `MAGPIE_NCNN_FP16` and `MAGPIE_SUBJECT_MODEL`, when set, win over the mode.
+Choose the mode with `--det-mode fast|exact`, `MAGPIE_DET_MODE` or the Settings dialog. The viewer saves the choice. The next subject selection uses it. The mode is part of the subject version (`subject.version()`: `s4` in `exact`, `s4+fast` in `fast`), so the results of the two modes are never mixed: a selection made in the other mode is measured again from its stored boxes the next time its folder is opened. `MAGPIE_NCNN_FP16` (`1` or `0`) and `MAGPIE_SUBJECT_MODEL`, when set, win over the mode.
+
+The GPU session runs in a child process of the viewer, which inherits the mode. Its log line shows what it runs, for example `det server: ncnn-vulkan-fp16 on AMD Radeon 860M Graphics (RADV KRACKAN1), pid 12345, mode fast, use_fp16_packed/storage/arithmetic 1/1/1, threads 1`. `GET /api/engines` reports the backend as `det.backend` (`ncnn-vulkan-fp16` in `fast`, `ncnn-vulkan` in `exact`) once a subject selection has opened the session.
+
+Scripts that use `field/subject.py` directly, outside the viewer, run `exact` unless `MAGPIE_DET_MODE=fast` is set or they call `af_field.det_open('fast')`.
 
 This repository has no script that makes the INT8 model. Without it, `fast` mode on the CPU uses the fp32 model.
 

@@ -94,7 +94,7 @@ See [DETECTOR.md](DETECTOR.md) for the setup.
 | `MAGPIE_SUBJECT` | `0` turns the detector off. | |
 
 `--detector off`, `MAGPIE_DETECTOR=off` and `MAGPIE_SUBJECT=0` override the viewer's *Neural networks* setting (`neural_networks` in `config.json`); `--detector on` does not switch the setting on.
-| `MAGPIE_DET_MODE` | `fast` or `exact`. Overrides the viewer's saved setting (the *Detector mode* dropdown is then disabled). | `fast` |
+| `MAGPIE_DET_MODE` | `fast` or `exact`. Overrides the viewer's saved setting (the *Detector mode* dropdown is then disabled). Scripts that use `field/subject.py` outside the viewer run `exact` unless it is `fast`. | `fast` (viewer) |
 | `MAGPIE_DET_BACKEND` | `auto`, `ncnn` or `ort` (onnxruntime). | `auto`: ncnn on a Vulkan GPU when the ncnn package, a GPU and the ncnn model files are there, else onnxruntime |
 | `MAGPIE_DET_SHARE` | `0` gives every worker its own detector session instead of one shared session. | `1` |
 | `MAGPIE_SUBJECT_MODEL` | ONNX model file names or paths, comma-separated; the first that exists is used. | `yolo11m-seg.onnx`, `yolo11m_dyn640.onnx`, `yolo11m.onnx` in `MAGPIE_MODELS` |
@@ -110,7 +110,7 @@ See [DETECTOR.md](DETECTOR.md) for the setup.
 | `MAGPIE_NCNN_MODEL` | Path of the `.ncnn.param` file; the `.bin` file must be next to it. | the ONNX model's name with `.ncnn.param` / `.ncnn.bin`, in the same folder |
 | `MAGPIE_NCNN_GPU` | Vulkan device index for ncnn. | ncnn's default device |
 | `MAGPIE_NCNN_THREADS` | CPU threads per ncnn session. | `1` |
-| `MAGPIE_NCNN_FP16` | `1` runs ncnn in fp16. Fast mode sets it to `1` unless you set it. | `0` |
+| `MAGPIE_NCNN_FP16` | `1` runs ncnn in fp16, `0` in fp32; either wins over the detector mode. Unset: fp16 in `fast` mode, fp32 in `exact` mode. | unset |
 
 `MAGPIE_DET_SERVER` and `MAGPIE_DET_AUTHKEY` are set by the program itself for its worker processes. Do not set them.
 

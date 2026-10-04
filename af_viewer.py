@@ -1789,6 +1789,7 @@ class Store:
             engines.apply_env(load_config())
             if sid == 'det_mode':
                 self.det_mode = value
+                os.environ['MAGPIE_DET_MODE'] = value  # read by field/subject and det_backend (and the GPU child)
             print(f'settings: {sid} = {value}', file=sys.stderr)
             if sid in engines.DET_RESTART or sid == 'det_mode':
                 self.free_session()
@@ -2518,7 +2519,7 @@ def tracked_stamp():
     return '|'.join(
         (
             mods[0],
-            subject.MODEL_V,
+            subject.version(),
             subject_cpu.sm_version(),
             cppmodel.MODEL_V,
             mods[1],
@@ -3100,7 +3101,7 @@ def tracked_overlay(out, burst, fmap):
         burst=burst,
         tracker=out.get('tracker'),
         version=out.get('version'),
-        subject_v=subject.MODEL_V,
+        subject_v=subject.version(),
         stamp=tracked_stamp(),
         nn=bool(out.get('nn')),
         seed_file=out.get('file'),
@@ -4265,7 +4266,7 @@ class H(BaseHTTPRequestHandler):
             if not track.available():
                 raise RuntimeError(f'tracker unavailable ({track.status()})')
             box = pick['box']
-            key = ('autoseed', sig(sp), tuple(box), nn, track.VERSION, subject.MODEL_V, cppmodel.MODEL_V)
+            key = ('autoseed', sig(sp), tuple(box), nn, track.VERSION, subject.version(), cppmodel.MODEL_V)
             with TRACK_LOCK:
                 r = track_burst(
                     track,
@@ -4356,7 +4357,7 @@ class H(BaseHTTPRequestHandler):
             nn,
             tracker,
             track.VERSION,
-            subject.MODEL_V,
+            subject.version(),
             cppmodel.MODEL_V,
             merge,
         )
@@ -5136,6 +5137,9 @@ def main():
     except ValueError as e:
         sys.exit(str(e))
     print(boxbackend.describe(box), file=sys.stderr)
+    # the detector mode reaches field/subject and field/det_backend (fp16 / INT8 in fast mode) through the
+    # environment, also in the GPU session's child process (det_backend.serve_in_process)
+    os.environ['MAGPIE_DET_MODE'] = mode
     engines.apply_env(load_config())  # detector model, backend, provider and thread settings (field/engines.py)
     engines.nano_apply(load_config())
     det_off = ''

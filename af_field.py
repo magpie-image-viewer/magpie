@@ -183,34 +183,27 @@ def detector_setting(cli=None):
     return True, '--detector on' if cli else 'default' if not v else 'MAGPIE_DETECTOR=on'
 
 
-DET_MODES = ('exact', 'fast')
-FAST_CPU_MODEL = 'yolo11m-seg_int8_mmx.onnx'  # fast mode without an ncnn GPU: the INT8 QDQ model on the CPU
+DET_MODES = ('exact', 'fast')  # subject.DET_MODES
+FAST_CPU_MODEL = 'yolo11m-seg_int8_mmx.onnx'  # subject.FAST_CPU_MODEL: fast mode without an ncnn GPU, INT8 on the CPU
 
 
 def det_open(mode):
-    """open the process's detector session for mode ('exact': fp32, the backfill's results; 'fast': ncnn fp16
-    on the GPU, or the INT8 model on onnxruntime when there is no ncnn GPU) -> subject.session() or None.
-    Call it in the main process before any worker pool, so that serve_in_thread can share an ncnn session
-    and the workers inherit the environment. Explicit MAGPIE_NCNN_FP16 / MAGPIE_SUBJECT_MODEL settings win."""
-    from field import subject
+    """open the process's detector session for mode ('exact': fp32; 'fast': ncnn fp16 on the GPU, or the INT8
+    model on onnxruntime when there is no ncnn GPU) -> subject.session() or None. Sets MAGPIE_DET_MODE, which
+    field/subject.py and field/det_backend.py read (also in worker and server processes started afterwards, which
+    inherit the environment), and drops a session of another mode. Explicit MAGPIE_NCNN_FP16 / MAGPIE_SUBJECT_MODEL
+    settings win."""
+    from field import det_backend, subject
 
-    if mode == 'fast':
-        os.environ.setdefault('MAGPIE_NCNN_FP16', '1')
-    sess = subject.session()
-    if (
-        mode == 'fast'
-        and sess is not None
-        and not str(subject._info.get('providers', [''])[0]).startswith('ncnn')
-        and not os.environ.get('MAGPIE_SUBJECT_MODEL')
-    ):
-        d = os.environ.get('MAGPIE_MODELS') or str(subject.DEFAULT_MODEL_DIR)
-        if os.path.isfile(os.path.join(d, FAST_CPU_MODEL)):
-            os.environ['MAGPIE_SUBJECT_MODEL'] = FAST_CPU_MODEL
-            subject._sess = subject._sess1 = None
-            subject._failed = False
-            subject._info.clear()
-            sess = subject.session()
-    return sess
+    if mode not in DET_MODES:
+        raise ValueError(f'unknown detector mode {mode!r} (one of {", ".join(DET_MODES)})')
+    if os.environ.get('MAGPIE_DET_MODE') != mode:
+        os.environ['MAGPIE_DET_MODE'] = mode
+        det_backend.stop_serving()  # a shared session of the old mode
+        subject._sess = subject._sess1 = None
+        subject._failed = False
+        subject._info.clear()
+    return subject.session()
 
 
 def main():

@@ -23,8 +23,9 @@ model's output0 (cx, cy, w, h, 80 class scores, 32 mask coefficients per anchor)
 output1 (protos).
 
 Other environment:
-  MAGPIE_NCNN_FP16=1   fp16 storage and arithmetic on the GPU (default 0: fp32, closest
-                    to the CPU results)
+  MAGPIE_NCNN_FP16     1: fp16 storage and arithmetic on the GPU; 0: fp32, closest to the
+                    CPU results. Unset: fp16 when MAGPIE_DET_MODE=fast (the viewer's
+                    default), else fp32 (fp16_wanted())
   MAGPIE_NCNN_GPU      Vulkan device index (default: ncnn's default device)
   MAGPIE_NCNN_THREADS  CPU threads for layers ncnn runs on the CPU (default 1)
   MAGPIE_DET_SHARE=0   serve_in_thread() does nothing: every worker opens its own GPU session
@@ -40,6 +41,15 @@ import numpy as np
 
 STRIDES = (8, 16, 32)
 _RAW = ('dist', 'cls0', 'cls1', 'cls2', 'coef0', 'coef1', 'coef2', 'proto')
+
+
+def fp16_wanted():
+    """the ncnn session runs fp16: MAGPIE_NCNN_FP16 when it is set (1 / 0), else MAGPIE_DET_MODE=fast. A child
+    process (serve_in_process) inherits both from the environment of its parent at the time it starts"""
+    v = (os.environ.get('MAGPIE_NCNN_FP16') or '').strip()
+    if v:
+        return v == '1'
+    return (os.environ.get('MAGPIE_DET_MODE') or '').strip().lower() == 'fast'
 
 
 def backend_name():
@@ -341,6 +351,15 @@ def _serve_main(addr, key, ready, ppid):
         ready.send(None)
         return
     _serve(sess, lst)
+    op = sess._net.opt
+    print(
+        f'det server: {",".join(sess.get_providers())} on {sess.device}, pid {os.getpid()}, mode '
+        f'{os.environ.get("MAGPIE_DET_MODE") or "-"}, use_fp16_packed/storage/arithmetic '
+        f'{int(op.use_fp16_packed)}/{int(op.use_fp16_storage)}/{int(op.use_fp16_arithmetic)}, '
+        f'threads {op.num_threads}',
+        file=sys.stderr,
+        flush=True,
+    )
     ready.send(sess.get_providers())
     ready.close()
     while os.getppid() == ppid:  # the parent is gone (killed): stop serving
@@ -392,7 +411,7 @@ def open_gpu(onnx_path):
     try:
         return NcnnSession(
             *files,
-            fp16=os.environ.get('MAGPIE_NCNN_FP16', '0') == '1',
+            fp16=fp16_wanted(),
             gpu=int(gpu) if gpu and gpu.isdigit() else None,
             threads=int(th) if th.isdigit() else 1,
         )
