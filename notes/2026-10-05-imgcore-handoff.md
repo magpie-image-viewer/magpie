@@ -25,7 +25,19 @@ Repositories sit side by side under one parent folder (`<root>`).
 - crxfast: `main` at `509a3d3` (ABI 1): `r5m2-burst-shot-number` merged on 2026-10-05 (adds
   `crxfast_get_camera_info`, `get_r5m2_meta`, `r5m2_meta_size`, `camera_info_path`, `r5m2_meta_path`); the branch
   and `r5m2-meta` are deleted. The checkout is on `main`. The crxfast reference build (Task 0.2) uses `509a3d3`.
-- imgcore: does not exist yet. Task 1.1 creates `<root>/imgcore`.
+- imgcore: created (Phase 1 done and reviewed), `main` at `bec5728`, 8 commits, local only. Waits for the user's
+  push (open question 2). Test builds: `$MAGPIE_DATA/build/imgcore/{plain,asan,tsan,lead}`, all pass.
+- Phase 2 progress (2026-10-05):
+  - Task 2.1 done: sharplib main `c6109de` has `tools/parity.py` and `tools/parity_cases.py` (41 cases, every export
+    except `sharp_profile_ms`; `layout --include <dir>` checks every struct of `sharp.h` against the ctypes DSL,
+    28/28 OK). References recorded from `$MAGPIE_DATA/build/ref/sharplib`; `check --isa all` gives 123 OK.
+    Note: the commits landed on sharplib main directly (fast-forward), not through a merge commit.
+  - Task 2.2 done: crxfast main `218c26d` (merge of `0376f64`) has `tools/parity.py`; `--tag v3` and `--tag default`
+    pass. crxfast's CMake option is `CRXFAST_MARCH` (the plan said `CRXFAST_ARCH`; fixed).
+  - Task 2.3 done: `$MAGPIE_DATA/parity/magpie/frames_diff.py` (scratch). frames.csv has both `fa_band` and `band`
+    columns, so the Task 5.3 RENAME map needs both (`fa_band` to `fa_level`, `band` to `level`).
+  - Task 2.4 running: sharplib branch `fmt-check`, crxfast branch `fmt`. imgcore's hook file carries
+    `SPDX-License-Identifier: LGPL-2.1-or-later`; the byte-identical copies in sharplib and crxfast keep that line.
 - Other folders under `<root>` (`exiftool`, `r5m2dec`, `sharplib-klt`, `EXIF-DECODING-HANDOFF.md`) are not part of
   this programme. Do not modify the exiftool repository.
 - magpie worktrees:
@@ -105,6 +117,11 @@ the user should confirm on a real Auto Seed run.
 
 ## Known defects deferred (not part of this plan; do not lose them)
 
+- imgcore `pool.hpp`: the shared pool is a function-local static whose destructor joins the workers at process exit.
+  On Windows, a DLL unloaded or a process exiting under the loader lock can deadlock on that join. sharplib's old
+  `par.h` had no static pool. Fix before the Windows effort (for example leak the pool, or join from an explicit
+  shutdown call).
+
 - Detector in fp16 mode: `_box_pool` worker processes stay alive while idle.
 - `model_tag` shows `+fast` even when the INT8 model is missing (the fast path is not actually in use).
 
@@ -135,9 +152,7 @@ the user should confirm on a real Auto Seed run.
 
 ## Next steps, in order
 
-1. Confirm the imgcore licence (open question 1) with the user before Task 1.1. Merge crxfast's
-   `r5m2-burst-shot-number` into crxfast main (answered above) before Phase 2's crxfast tasks.
-2. Plan Phase 0 (environment, reference builds), Phase 1 (imgcore), Phase 2 (parity tools, reference outputs,
-   format commits).
+1. Done: licence, crxfast merge, Phase 0, Phase 1, Tasks 2.1 to 2.3.
+2. Review and merge Task 2.4 (`fmt-check`, `fmt`).
 3. Phases 3 and 4 in parallel (crxfast and sharplib), then Phase 5 (magpie), then 6 and 7.
 4. Execution: subagent-driven (one `sparrow` per task, review between tasks) is the recommended mode.

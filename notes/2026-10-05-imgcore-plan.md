@@ -996,8 +996,8 @@ if __name__ == '__main__':
     rounded to even), `plane_mask` 15 and 1, `threads` 1 and 4, `guard` 0; plus `last_rows` after each.
   - `full`: `decode_full` with plane_mask 15, threads 4, on 3 files.
   - `errors`: open of a missing path and of a non-CR3 file (a JPEG): the status code only.
-- [ ] **Step 2:** ISA levels for crxfast are build-time (`CRXFAST_ARCH`). Build the reference twice
-  (`-DCRXFAST_ARCH=x86-64-v3` and default) and record with `--tag v3` and `--tag default` instead of `--isa`.
+- [ ] **Step 2:** ISA levels for crxfast are build-time (`CRXFAST_MARCH`). Build the reference twice
+  (`-DCRXFAST_MARCH=x86-64-v3` and default) and record with `--tag v3` and `--tag default` instead of `--isa`.
 - [ ] **Step 3:** Record and self-check as in Task 2.1 Steps 3 and 4.
 - [ ] **Step 4: commit** "tools: parity check of the decoder against recorded reference outputs".
 
@@ -1093,7 +1093,7 @@ FetchContent_MakeAvailable(imgcore)
 ```
 
 - [ ] **Step 2:** On the `crxfast` target: `imgcore_library_defaults(crxfast)` and `imgcore_strict_fp(crxfast)`. Keep
-  `CRXFAST_ARCH` handling as it is.
+  `CRXFAST_MARCH` handling as it is.
 - [ ] **Step 3:** Configure with `-DFETCHCONTENT_SOURCE_DIR_IMGCORE=<root>/imgcore`, build, run parity. Expected: all
   OK. Commit "Build: pull imgcore with FetchContent".
 
