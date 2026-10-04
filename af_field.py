@@ -59,24 +59,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from field import boxbackend, burst as B, cpus, report  # noqa: E402
 from field import paths as mounts  # noqa: E402  (camera mount check)
 
-CACHE_V = 'f22'  # f4: frame rows carry the focus_abs features (fa_*); f5: + outline blur fa_ob, fa_obn;
-# f6: + subject context (subj_box, fa_s_*, fa_z_*; NaN without the detector);
-# f7: + bird boundary edge fit fa_s_bf25, fa_s_bfn (fa4);
-# f8: focus_abs.noise_sigma leaves clipped 16 px blocks out (fa_sn and everything scaled by it);
-# f9: cpp rows carry the merged model's RAW features and noise-gate result (rawgate.RAW_COLS,
-#     GATE_V g1); Subject-mode occluder rejection off by default
-# f10: the noise-gate threshold calibrated per camera setting (Noise Anchor, GATE_V g2)
-# f11: the first pass has no subject stage (fa_s_*, fa_sm_* and the parts are gone from the rows)
-# f12: frame rows carry sensor_diag for Canon files too (EXIF focal-plane resolution); the optics tables are gone
-# f13: the noise gate has no per-camera table (GATE_V g3): uncalibrated frames with fa_sn use the anchor threshold
-# f14: the dark strip and the black level of a RAW frame are measured on its left-margin pixels (GATE_V g4)
-# f15: an Olympus ORF frame's AF box is centred on AFPointSelected (AFAreas was one fixed centre box), so af_boxes and the box features change
-# f16: an Olympus ORF frame is developed with an exposure gain matched to its embedded preview (orf DEV_V orfdev2), so every measured feature of an ORF frame changes
-# f18: the noise gate has no ISO floor and no ISO rule (GATE_V g5): a frame below ISO 1600 gets RAW features when its fa_sn reaches the threshold
-# f19: frame rows carry the Blur Meter columns blur_* (field/blurmeter.py; display only, no band or focus value changes)
-# f20: the Blur Meter tile follows the box size, falls back to the ring crop, rates multi-box frames, and adds blur_max and blur_region
-# f21: the Blur Meter value is capped at the exposure time x V_MAX; blur_meas keeps the raw measurement, blur_cap the limit
-# f22: CR3 frame rows carry pc_on (pre-capture on / off) and pm_gap (press marker counter gap) for the Press Mark (field/precap.py)
+CACHE_V = 'c1'  # frame-row cache version: bump (c2, c3, ...) when a row's contents change. The 'c' series replaced
+# the 'f' series (f4 to f22) on 2026-10-05; the prefix differs so no old row can match a new key.
 DROP = ('gdesc', 'bdesc', 'focus_pts', 'path', 'box_es_dirs')
 
 # box feature columns that burst.analyse reads and a frame without an AF box does not have: added (empty) only

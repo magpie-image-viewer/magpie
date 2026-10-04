@@ -23,6 +23,9 @@ Out of scope: the RAW decode path in magpie and its gating (left as it is); algo
   (FFT, SIMD layer) may change values slightly; that is accepted, provided the difference is measured and reported
   (max abs / rel difference per output, band flips on the magpie test folders) and magpie bumps `CACHE_V` or
   `MODEL_V` per rule 9.
+- **Cache:** `CACHE_V` was reset to a new series (`c1`) on 2026-10-05; magpie is not public, so clearing and
+  rebuilding caches is fine. Each value change in this programme bumps it (`c2`, `c3`, ...); no cache migration
+  scripts are written.
 
 ## 1. imgcore: core types (approach 1, shared C types passed by pointer)
 
