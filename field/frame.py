@@ -182,7 +182,7 @@ def source_versions():
     measurement)"""
     from field import subject_cpu
 
-    return {'yolo': f'{subject.MODEL_V}{subject.model_tag()}.{subject_cpu.sm_version()}'}
+    return {'yolo': f'{subject.version()}.{subject_cpu.sm_version()}'}
 
 
 def available_sources():

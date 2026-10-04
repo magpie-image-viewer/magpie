@@ -40,8 +40,12 @@ Environment:
                       default: the available ones among CUDA, ROCm, MIGraphX, DirectML,
                       OpenVINO, WebGPU, then CPU. A provider that fails to initialise falls
                       back to CPU.
-  MAGPIE_ORT_THREADS     intra-op threads per session (default: onnxruntime's choice);
-                      set it to 1-2 when many worker processes each hold a session.
+  MAGPIE_ORT_THREADS     intra-op threads per session (default default_ort_threads(): one per CPU,
+                      at most 8); set it to 1-2 when many worker processes each hold a session.
+  MAGPIE_DET_MODE        exact (default here): fp32; fast: ncnn fp16 on the GPU, else the INT8
+                      model FAST_CPU_MODEL on onnxruntime when it is in the models folder and
+                      MAGPIE_SUBJECT_MODEL is not set. The viewer sets it (default fast); the
+                      mode is part of version(), so fast and exact results never mix.
   MAGPIE_SUBJECT_CLASSES COCO class ids or names the detector looks for, comma-separated
                       (default: SUBJECT_CLASSES; 'bird' gives the bird-only detector of s1)
   MAGPIE_SUBJECT=0       disables the detector.
@@ -54,7 +58,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import det_backend, paths, tjdec
+from . import cpus, det_backend, paths, tjdec
 
 # $MAGPIE_DATA/_models when MAGPIE_DATA is set, else <repo>/models (field/paths.py); MAGPIE_MODELS overrides it
 DEFAULT_MODEL_DIR = paths.models()
@@ -177,19 +181,37 @@ CONF_MIN = 0.20  # lowest detector confidence kept
 NMS_IOU = 0.5
 REFINE_GROW = 0.15  # segmentation: second pass on the picked bird grown by this share per side
 MODEL_V = (
-    's3' if CLASSES != (BIRD,) else 's1'
-)  # bump when the search or the detector changes (s3: NMS per class, segment_box prefers the seed class; a bird-only model is unchanged)
+    's4' if CLASSES != (BIRD,) else 's1'
+)  # bump when the search or the detector changes (s3: NMS per class, segment_box prefers the seed class; s4: the
+# viewer's default detector mode is fast again (ncnn fp16 / INT8), and version() carries the mode; a bird-only model
+# is unchanged)
 
-# models that need no version tag: the default and fast mode's own CPU model (af_field.FAST_CPU_MODEL); any
-# other MAGPIE_SUBJECT_MODEL file (the viewer's Detector model setting) gives the subject features and the
-# masks their own version, so rows of another model are found again, never mixed
-UNTAGGED_MODELS = ('yolo11m-seg.onnx', 'yolo11m-seg_int8_mmx.onnx')
+DET_MODES = ('exact', 'fast')
+FAST_CPU_MODEL = 'yolo11m-seg_int8_mmx.onnx'  # fast mode without an ncnn GPU: the INT8 QDQ model on the CPU
+
+# the model that needs no version tag: the default. Any other MAGPIE_SUBJECT_MODEL file (the viewer's Detector model
+# setting, also the INT8 model chosen by name) gives the subject features and the masks their own version, so rows of
+# another model are found again, never mixed. Fast mode's own INT8 model is covered by the mode tag.
+UNTAGGED_MODELS = ('yolo11m-seg.onnx',)
+
+
+def det_mode():
+    """the detector mode of this process: MAGPIE_DET_MODE ('exact' or 'fast'); 'exact' when unset or unknown"""
+    m = (os.environ.get('MAGPIE_DET_MODE') or '').strip().lower()
+    return m if m in DET_MODES else 'exact'
 
 
 def model_tag():
-    """'' for the default model, else '+<stem>' of the first MAGPIE_SUBJECT_MODEL entry (part of the YOLO version)"""
+    """'' for the default model in exact mode; '+<stem>' of the first MAGPIE_SUBJECT_MODEL entry for another
+    model, then '+fast' when the detector runs reduced precision (fast mode, or MAGPIE_NCNN_FP16=1)"""
     n = Path((os.environ.get('MAGPIE_SUBJECT_MODEL') or '').split(',')[0].strip()).name
-    return '' if not n or n in UNTAGGED_MODELS else '+' + Path(n).stem
+    tag = '' if not n or n in UNTAGGED_MODELS else '+' + Path(n).stem
+    return tag + ('+fast' if det_mode() == 'fast' or det_backend.fp16_wanted() else '')
+
+
+def version():
+    """the version string of the mask network's results: MODEL_V plus model_tag() (model file and mode)"""
+    return MODEL_V + model_tag()
 
 
 _sess = None  # lazily created onnxruntime session of the main model (one per process)
@@ -263,14 +285,22 @@ def _providers(ort):
     return [p for p in PREFERRED_PROVIDERS if p in avail] or ['CPUExecutionProvider']
 
 
+def default_ort_threads():
+    """intra-op threads of a session when MAGPIE_ORT_THREADS is not set: one per usable CPU, at most 8. On 8 cores
+    (16 threads) at 15 W, 8 threads without spinning ran the INT8 model in 83 ms per frame and 1.24 J; onnxruntime's
+    own default (a thread per core, spinning) took 87 ms, 2.0 J and three times the CPU time, and its INT8 detections
+    differed slightly from those of every fixed count from 1 to 8, which all agree"""
+    return min(8, cpus.usable())
+
+
 def _open(ort, mp):
     so = ort.SessionOptions()
     th = os.environ.get('MAGPIE_ORT_THREADS')
-    if th and th.isdigit() and int(th) > 0:
-        so.intra_op_num_threads = int(th)
-        so.inter_op_num_threads = 1
-        # many worker processes each with a few threads: idle threads must not spin on the cores
-        so.add_session_config_entry('session.intra_op.allow_spinning', '0')
+    so.intra_op_num_threads = int(th) if th and th.isdigit() and int(th) > 0 else default_ort_threads()
+    so.inter_op_num_threads = 1
+    # idle threads must not spin on the cores: a power-limited CPU loses the power to the cores that work, and many
+    # worker processes each with a few threads would steal each other's cores
+    so.add_session_config_entry('session.intra_op.allow_spinning', '0')
     so.log_severity_level = 3
     for plist in (_providers(ort), ['CPUExecutionProvider']):
         try:
@@ -307,8 +337,11 @@ def _session():
     _sess = det_backend.open_gpu(mp)  # ncnn on a Vulkan GPU (MAGPIE_DET_BACKEND), else None
     if _sess is not None:
         _sess1 = _sess
-        _info.update(model=mp.name, providers=_sess.get_providers(), fixed=None)
+        _info.update(model=mp.name, providers=_sess.get_providers(), fixed=None, mode=det_mode())
         return _sess
+    if det_mode() == 'fast' and not os.environ.get('MAGPIE_SUBJECT_MODEL'):
+        fast = _model_path(default=(FAST_CPU_MODEL,))  # fast mode on onnxruntime: the INT8 model when it is there
+        mp = fast or mp
     try:
         import onnxruntime as ort
     except ImportError:
@@ -332,6 +365,7 @@ def _session():
         fixed1=_fixed(_sess1),
         det_long=DET_LONG,
         refine_long=REFINE_LONG,
+        mode=det_mode(),
     )
     return _sess
 

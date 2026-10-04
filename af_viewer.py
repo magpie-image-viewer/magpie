@@ -101,7 +101,7 @@ from field import (
 )  # noqa: E402
 from field import blurscale  # noqa: E402
 from field import fastframe  # noqa: E402
-from field import denoise, libview, rawcrop, rawgate  # noqa: E402
+from field import cpus, denoise, libview, rawcrop, rawgate  # noqa: E402
 from field import lensfloor  # noqa: E402
 from field import stackmap  # noqa: E402
 from field import subject, subject_cpu  # noqa: E402
@@ -1800,6 +1800,7 @@ class Store:
             engines.apply_env(load_config())
             if sid == 'det_mode':
                 self.det_mode = value
+                os.environ['MAGPIE_DET_MODE'] = value  # read by field/subject and det_backend (and the GPU child)
             print(f'settings: {sid} = {value}', file=sys.stderr)
             if sid in engines.DET_RESTART or sid == 'det_mode':
                 self.free_session()
@@ -2431,8 +2432,9 @@ TRACK_LOCK = threading.Lock()  # one track at a time (the detector session and t
 TRACKED_LOCK = threading.Lock()  # tracked.json: the applied tracks
 MANCHORS_LOCK = threading.Lock()  # motion_anchors.json: the user's motion anchors
 SUBJ_BANDS = ('sharp', 'likely', 'unsure', 'soft')  # the Subject Score bands that replace the box band
-TRACK_MEASURE_JOBS = max(1, min(8, (os.cpu_count() or 2) // 2))  # threads measuring a track's frames
-MOTION_DECODE_JOBS = max(1, min(4, (os.cpu_count() or 2) // 2))  # threads decoding a Pan Diff window's frames
+# threads measuring a track's frames: 4 was the fastest and least energy per frame of 1-12 on 8 cores at 15 W
+TRACK_MEASURE_JOBS = max(1, min(4, cpus.usable()))
+MOTION_DECODE_JOBS = max(1, min(4, cpus.usable() // 2))  # threads decoding a Pan Diff window's frames
 TRACKED_JOBS = {}  # (folder, stored key) -> 'queued' | 'running' | 'failed: why' (tracked_remeasure)
 RAWFEAT = libview.Cache(64)  # the merged score's RAW features of the last frames (dict, or dict(error=why))
 
@@ -2530,7 +2532,7 @@ def tracked_stamp():
     return '|'.join(
         (
             mods[0],
-            subject.MODEL_V,
+            subject.version(),
             subject_cpu.sm_version(),
             cppmodel.MODEL_V,
             mods[1],
@@ -3112,7 +3114,7 @@ def tracked_overlay(out, burst, fmap):
         burst=burst,
         tracker=out.get('tracker'),
         version=out.get('version'),
-        subject_v=subject.MODEL_V,
+        subject_v=subject.version(),
         stamp=tracked_stamp(),
         nn=bool(out.get('nn')),
         seed_file=out.get('file'),
@@ -4284,7 +4286,7 @@ class H(BaseHTTPRequestHandler):
             if not track.available():
                 raise RuntimeError(f'tracker unavailable ({track.status()})')
             box = pick['box']
-            key = ('autoseed', sig(sp), tuple(box), nn, track.VERSION, subject.MODEL_V, cppmodel.MODEL_V)
+            key = ('autoseed', sig(sp), tuple(box), nn, track.VERSION, subject.version(), cppmodel.MODEL_V)
             with TRACK_LOCK:
                 r = track_burst(
                     track,
@@ -4375,7 +4377,7 @@ class H(BaseHTTPRequestHandler):
             nn,
             tracker,
             track.VERSION,
-            subject.MODEL_V,
+            subject.version(),
             cppmodel.MODEL_V,
             merge,
         )
@@ -5073,7 +5075,7 @@ def main():
         default=RATINGS_PATH_DEFAULT,
         help='CSV the user\'s frame ratings are appended to (default %(default)s)',
     )
-    ap.add_argument('-j', type=int, default=max(1, (os.cpu_count() or 2) - 2), help='analysis worker processes')
+    ap.add_argument('-j', type=int, default=max(1, cpus.usable() - 2), help='analysis worker processes')
     ap.add_argument(
         '--det-mode',
         choices=af_field.DET_MODES,
@@ -5155,6 +5157,9 @@ def main():
     except ValueError as e:
         sys.exit(str(e))
     print(boxbackend.describe(box), file=sys.stderr)
+    # the detector mode reaches field/subject and field/det_backend (fp16 / INT8 in fast mode) through the
+    # environment, also in the GPU session's child process (det_backend.serve_in_process)
+    os.environ['MAGPIE_DET_MODE'] = mode
     engines.apply_env(load_config())  # detector model, backend, provider and thread settings (field/engines.py)
     engines.nano_apply(load_config())
     det_off = ''

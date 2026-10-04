@@ -42,7 +42,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-from field import tjdec
+from field import cpus, tjdec
 
 SC = 8  # tracking decode scale (DCT-domain 1/8: 1024 x 683 px for an 8192 px frame)
 SCALES_ALT = (0.94, 1.06)  # other template scales tried per frame ...
@@ -71,7 +71,7 @@ NCC_STAY = 0.8  # ... unless a detection or an NCC match at least this strong st
 REACQ_CONF = 0.65  # a lost subject is taken up again by a detection of its class at least this sure,
 REACQ_GROW = 2  # in a region around its last box grown by DET_GROW x box side x (this + frames lost)
 MIN_SIDE = 32  # smallest seed box side, full-res px (4 px at the 1/SC tracking scale)
-AHEAD = 4  # frames read and grey-decoded ahead of the tracker on worker threads (0: none)
+AHEAD = 2  # frames read and grey-decoded ahead of the tracker on worker threads (0: none; 2 was as fast as 4)
 VEL_UNKNOWN_COAST = 1  # no motion estimate yet (first step after the seed or a re-acquisition): a detector search that
 # finds nothing is repeated with the region and gate of this many more coasted frames
 VERSION = 't9'  # t9: Mask Check, a detector mask that does not cover the anchor (single AF box, else tracked box)
@@ -571,7 +571,7 @@ class _Ahead:
     def __init__(self, read, order, ahead=AHEAD, decode=None):
         self.read, self.todo, self.fut, self.gone = read, list(order), {}, set()
         self.decode = decode or _grey
-        self.n = max(0, min(int(ahead), (os.cpu_count() or 2) - 1))
+        self.n = max(0, min(int(ahead), cpus.usable() - 1))
         self.ex = ThreadPoolExecutor(self.n, thread_name_prefix='track-ahead') if self.n else None
         self._fill()
 
