@@ -3205,19 +3205,28 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
             fk = None
         return mk, fk
 
+    def subj(jpg, W, H, fr, box_i, cls_):  # track_subject; its errors leave the box measurement standing
+        try:
+            return track_subject(jpg, W, H, box_i, float(fr.get('iso') or math.nan), cls_, anchor_of(fr, box_i))
+        except Exception as e:
+            return dict(src='box', why=f'{type(e).__name__}: {e}')
+
     def meas(i, box_i, cls_):  # frame i's measurement on box_i; errors become the frame's error
         fr = fmap.get(names[i]) or {}
         try:
             jpg, W, H = read(i)
-            m = track.measure(paths[i], jpg, fr, box_i, fr.get('floor'))
+            if nn and len(paths) == 1 and TRACK_MEASURE_JOBS > 1:
+                # one frame (Auto Seed's seed frame) has the pool to itself: the box measurement runs on a
+                # second thread next to the subject's (they are independent; the subject's is dropped when
+                # the box measurement fails, as if it never ran)
+                fm = ex.submit(track.measure, paths[i], jpg, fr, box_i, fr.get('floor'))
+                sj = subj(jpg, W, H, fr, box_i, cls_)
+                m = fm.result()
+            else:
+                m = track.measure(paths[i], jpg, fr, box_i, fr.get('floor'))
+                sj = subj(jpg, W, H, fr, box_i, cls_) if nn and 'error' not in m else None
             if nn and 'error' not in m:
-                try:
-                    m['subj'] = track_subject(
-                        jpg, W, H, box_i, float(fr.get('iso') or math.nan), cls_, anchor_of(fr, box_i)
-                    )
-                except Exception as e:  # the box measurement still stands
-                    m['subj'] = dict(src='box', why=f'{type(e).__name__}: {e}')
-                sj = m['subj']
+                m['subj'] = sj
                 if sj.get('src') in ('mask', 'ellipse'):
                     # Subject Fusion: the Fusion Score on the Subject-mode zone is the frame's P(sharp); the
                     # Subject Score stays next to it. Where the zone gives no p, the Subject Score stands
