@@ -108,6 +108,9 @@ from field import subject, subject_cpu  # noqa: E402
 from field import merged  # noqa: E402
 from field import r5m2tags  # noqa: E402
 from field import paths as mounts  # noqa: E402  (camera mount check)
+from field import viewer_registry  # noqa: E402
+
+OWNER = [viewer_registry.OWNER_DEFAULT]  # --owner of this process (one-element list: set in main)
 
 EXT = ('.cr3', '.orf', '.jpg', '.jpeg')
 CACHE_DIR = os.path.join(HERE, 'field', '_viewer')
@@ -3510,7 +3513,7 @@ class H(BaseHTTPRequestHandler):
                     want = STORE.allowed(q['open'], want_dir=True)
                 return self.json(dict(roots=STORE.roots, top=top, dirs=STORE.tree(top, want), pick=self.local()))
             if u.path == '/api/engines':
-                return self.json(STORE.engines_state())
+                return self.json(dict(STORE.engines_state(), owner=OWNER[0]))
             if u.path in ('/api/folder', '/api/status'):
                 d = STORE.allowed(q.get('d'), want_dir=True)
                 if not d:
@@ -5148,6 +5151,12 @@ def main():
         help='folder for the viewer\'s cache, config, culls, tracks '
         'and ratings (default %(default)s); tests use a scratch folder',
     )
+    ap.add_argument(
+        '--owner',
+        default=viewer_registry.default_owner(),
+        help='who started this viewer: user (default, env MAGPIE_VIEWER_OWNER), agent or agent:<session>; '
+        'recorded in the registry so tools/viewers.py can stop only an owner\'s viewers',
+    )
     a = ap.parse_args()
     for r in a.roots:
         if mounts.camera_mount(r):
@@ -5250,9 +5259,11 @@ def main():
     )
     srv = ThreadingHTTPServer((a.host, a.port), H)
     srv.daemon_threads = True
+    OWNER[0] = a.owner
+    viewer_registry.register(a.port, a.host, a.owner, a.state_dir, STORE.roots)
     host = lan_ip() if a.host in ('0.0.0.0', '') else a.host
     print(
-        f'Magpie: http://{host}:{a.port}/   (roots: {", ".join(STORE.roots) or "none yet, pick one in the page"})',
+        f'Magpie: http://{host}:{a.port}/   (owner: {a.owner}; roots: {", ".join(STORE.roots) or "none yet, pick one in the page"})',
         file=sys.stderr,
     )
     if a.host in ('0.0.0.0', ''):

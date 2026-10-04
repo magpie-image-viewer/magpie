@@ -30,7 +30,7 @@ This guide covers everyday use of `af_viewer.py`. Every behaviour described here
 ```sh
 PY=$MAGPIE_DATA/_venv_gpu/bin/python
 $PY af_viewer.py [ROOT ...] [--host HOST] [--port PORT] [--ratings CSV] [-j N] \
-    [--det-mode exact|fast] [--detector on|off] [--box-backend auto|cpp] [--state-dir DIR]
+    [--det-mode exact|fast] [--detector on|off] [--box-backend auto|cpp] [--state-dir DIR] [--owner NAME]
 ```
 
 `python3 launch.py [ROOT ...] [-- OPTIONS]` runs it in the foreground after setting up the backends: it picks or creates the Python environment, builds the compiled libraries and checks the detector (see [INSTALL.md section 0](../INSTALL.md#0-quick-start-launchpy)). It always passes `--det-mode fast` and listens on `127.0.0.1` unless `--lan` or `MAGPIE_HOST` says otherwise. On Linux and macOS, `./viewer.sh start [ROOT ...] [-- OPTIONS]` runs `launch.py` in the background with a log (`field/_viewer/viewer.log`) and a PID file; `./viewer.sh stop` stops it cleanly. The script's header lists its commands and environment variables (`MAGPIE_PY`, `MAGPIE_PORT`, `MAGPIE_HOST`, `MAGPIE_STATE`).
@@ -47,6 +47,7 @@ The viewer works for any subject. The box-based sharpness measurement is the cor
 | `--det-mode` | `fast` | The subject detector used by T: `fast` runs ncnn in fp16 on the GPU (without an ncnn GPU, the INT8 model on the CPU); `exact` runs fp32. The choice is saved in `config.json`. The environment variable `MAGPIE_DET_MODE` overrides the saved value; `--det-mode` overrides both. See [Detector mode](#detector-mode). |
 | `--detector` | `on` | The subject networks. `off`: no neural network is loaded, and T tracks with the Template Tracker and a box only. The environment variable `MAGPIE_DETECTOR=off` does the same, and so does the older `MAGPIE_SUBJECT=0`. Not saved in `config.json`. `on` only means the networks can be used: without ncnn or onnxruntime and the model they stay off. |
 | `--box-backend` | `auto` | `auto` or `cpp`, the same: the box features of the analysis pass come from the C++ sharpness library, the only implementation. `python` and `numpy` (here, in `MAGPIE_BOX_BACKEND` or in an old saved setting) were removed: they print a warning and mean `cpp`. See [Box backend](#box-backend). |
+| `--owner` | `user` | Who started this viewer: `user`, `agent` or `agent:<session>`. Environment variable `MAGPIE_VIEWER_OWNER` sets the default. Recorded in `<scratch>/magpie-viewers/<pid>.json` so `python tools/viewers.py` can list and stop viewers by owner. `launch.py` accepts and passes it on. |
 | `--state-dir` | `field/_viewer` | Folder for the viewer's own files: cache, config, cull log, subject selections (`tracked.json`) and (unless `--ratings` is given) ratings. Point it at a scratch folder for tests. |
 
 At startup the server prints to stderr:

@@ -1903,6 +1903,11 @@ def parse_args(argv):
         default=os.environ.get('MAGPIE_STATE'),
         help='the viewer\'s state folder (default MAGPIE_STATE, else field/_viewer)',
     )
+    ap.add_argument(
+        '--owner',
+        default=os.environ.get('MAGPIE_VIEWER_OWNER'),
+        help='who starts the viewer: user (default, env MAGPIE_VIEWER_OWNER), agent or agent:<session>',
+    )
     ap.add_argument('--command-file', help=argparse.SUPPRESS)  # used by viewer.sh: write the command, do not start
     args = ap.parse_args(argv)
     if args.setup_only and args.check_only:
@@ -2072,6 +2077,8 @@ def start_viewer(args, py, host):
         cmd += ['--detector', 'off']
     if args.state_dir:
         cmd += ['--state-dir', args.state_dir]
+    if args.owner:
+        cmd += ['--owner', args.owner]
     cmd += args.passthrough
     if args.command_file:  # viewer.sh start: it runs the command in the background itself
         Path(args.command_file).parent.mkdir(parents=True, exist_ok=True)

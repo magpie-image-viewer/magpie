@@ -78,6 +78,7 @@ echo $!                                                                 # note t
 
 - `--host 127.0.0.1` keeps the test server off the LAN.
 - `--port` must not be 8052.
+- `--owner agent` (or `agent:<session>`) marks a viewer an agent started; see [Viewer owners](#viewer-owners).
 - `--ratings` must point at a scratch copy, never the real file.
 
 **Scratch state instead of a worktree.** `--state-dir DIR` moves every file the viewer writes (cache, config, cull log, `tracked.json`, and the ratings unless `--ratings` is given) into `DIR`. The seed caches `field/*/cache.json` are still read, read-only. With it, a test server can run from the main checkout:
@@ -89,6 +90,19 @@ $PY af_viewer.py $MAGPIE_DATA/testsel \
 ```
 
 Stop it with `kill PID` (SIGTERM): the server shuts its worker pool down and exits.
+
+### Viewer owners
+
+Every viewer writes `<scratch>/magpie-viewers/<pid>.json` (pid, port, host, owner, state folder, roots, start time) once its port is bound and removes it at a clean exit. The scratch folder is `MAGPIE_SCRATCH`, else the system temp folder. The owner comes from `--owner` or the environment variable `MAGPIE_VIEWER_OWNER`, default `user`. The startup line and `GET /api/engines` (`owner`) show it too.
+
+Agents start test viewers with `--owner agent` (or `agent:<session>`) and stop them with the tool, which only touches registered viewers that still run `af_viewer.py`:
+
+```sh
+python tools/viewers.py list [--owner agent]
+python tools/viewers.py stop --owner agent        # or --port N, or --pid N; no selector is refused
+```
+
+`stop` sends SIGINT, waits up to 15 s, then sends SIGTERM. `list` deletes entries of dead processes. Stopping by PID with `kill` still works.
 
 **Test selection.** `analysis-scripts/viewer/make_testsel.py` builds a folder `<data>/testsel`: symbolic links to 914 frames from park1 and field0925 (every frame the user rated, with 3 frames of context on each side, plus a few whole short bursts per stratum), and a manifest `testsel_map.csv`. Use it instead of full folders for viewer tests.
 
