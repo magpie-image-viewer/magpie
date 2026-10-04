@@ -1147,26 +1147,22 @@
     .si .sb b {
       position: absolute;
       inset: 0;
-      line-height: 14px;
-      text-align: center;
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: .02em;
-      color: #fff;
-      text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 3px #000;
-      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       overflow: hidden;
       pointer-events: none;
     }
 
-    .si .bd {
-      position: absolute;
-      left: 0;
-      top: 0;
-      width: 120px;
-      height: 80px;
-      pointer-events: none;
-      overflow: visible;
+    .ico {
+      flex: 0 0 auto;
+      display: block;
+    }
+
+    .sblk .ico {
+      display: inline-block;
+      vertical-align: -2px;
+      margin-right: 4px;
     }
 
     .si .fz {
@@ -3575,7 +3571,22 @@
     const BCOL = { none: '#6fb7c9', slight: '#8fa0ff', visible: '#c98bff', heavy: '#ff7a3d' };
     const BLUR_MIN_TILES = 3; // fewer rated tiles: the value is too noisy to name a level
     const blurOf = f => { const px = f && f.blur_px, lvl = f && f.blur_lvl; return typeof px === 'number' && isFinite(px) && lvl ? { px, dir: f.blur_dir, lvl, la: f.blur_la, lc: f.blur_lc, tiles: f.blur_tiles | 0, weak: (f.blur_tiles | 0) < BLUR_MIN_TILES, max: f.blur_max, ring: f.blur_region === 'ring', capped: typeof f.blur_meas === 'number' && f.blur_meas > px, meas: f.blur_meas, exp: +f.exp_s > 0 ? Math.round(1 / f.exp_s) : 0, sat: !(typeof f.blur_meas === 'number' && f.blur_meas > px) && typeof f.blur_max === 'number' && px >= f.blur_max } : null; };
-    const STRIP_LABEL_MIN_W = 80;   // thumbnail width (px) below which the strip bars lose their "focus" / "blur" labels
+    const STRIP_ICON_MIN_W = 80;   // thumbnail width (px) below which the strip bars lose their icons
+    // Icons, white with a dark outline so they read on every bar colour. Focus: Canon's "Expand AF area: Around" (a centre AF
+    // point with 8 smaller points around it). Blur: a crash-test target (quartered, opposite quadrants filled) with
+    // horizontal motion streaks trailing behind it, like the Blur Busters UFO test targets.
+    const ICON_ATTR = 'fill="#fff" stroke="#000" stroke-width=".6" paint-order="stroke" stroke-linejoin="round"';
+    const iconFocus = h => {
+      let r = '';
+      for (const y of [0, 5, 10]) for (const x of [0, 5, 10]) if (x !== 5 || y !== 5) r += `<rect x="${x}" y="${y}" width="3" height="3"/>`;
+      return `<svg class="ico" width="${h}" height="${h}" viewBox="-.5 -.5 14 14" ${ICON_ATTR}>${r}<rect x="4.5" y="4.5" width="4" height="4"/></svg>`;
+    };
+    const iconBlur = h => {
+      const ln = [[3.5, 3, 8], [6.5, 0, 8], [9.5, 3, 8]].map(([y, a, b]) => `<line x1="${a}" y1="${y}" x2="${b}" y2="${y}"`);
+      const st = ln.map(l => `${l} stroke="#000" stroke-width="2.2" stroke-linecap="round"/>`).join('') + ln.map(l => `${l} stroke="#fff" stroke-width="1" stroke-linecap="round"/>`).join('');
+      const c = '<circle cx="14.5" cy="6.5" r="6" fill="#000"/><path d="M14.5 6.5V1.1A5.4 5.4 0 0 0 9.1 6.5ZM14.5 6.5V11.9A5.4 5.4 0 0 0 19.9 6.5Z" fill="#fff"/>';
+      return `<svg class="ico" width="${Math.round(h * 21.5 / 13)}" height="${h}" viewBox="-.5 -.5 21.5 14">${st}${c}</svg>`;
+    };
     const BL_AXIS = 90;   // px at the right end of the strip blur bar; level edges 15 / 30 / 60 px are ticked
     // Motion-blur bar markup: fill width ~ px, level colour; grey hatching when there is no rating or too few tiles.
     const blurBarHTML = b => b && !b.weak ? `<i style="width:${Math.max(3, 100 * Math.min(1, b.px / BL_AXIS)).toFixed(1)}%;background:${BCOL[b.lvl] || '#fff'}"></i>` : '<i></i>';
@@ -4881,11 +4892,11 @@
     // motion-blur row of the score block: level-coloured bar, px, level, direction arrow, and the exposure cap note
     function blurRow(fr) {
       const b = blurOf(fr);
-      if (!b) return '<div class="bmrow"><span class="bmbar un"><i></i></span><span class="note">motion blur not rated</span></div>';
+      if (!b) return `<div class="bmrow">${iconBlur(11)}<span class="bmbar un"><i></i></span><span class="note">motion blur not rated</span></div>`;
       const col = b.weak ? '#8a8a8a' : BCOL[b.lvl] || '#fff', st = b.weak || b.lvl === 'none' ? '' : blurStrokeSVG(b, rot(fr), 9, 9, 16, 2);
       const arrow = st ? `<svg width="18" height="18" viewBox="0 0 18 18" style="flex:0 0 auto">${st}</svg>` : '';
       const txt = b.weak ? 'blur ?' : `<b style="color:${col}">${esc(b.lvl)}</b> · ${b.sat ? '≥ ' : b.capped ? '≤ ' : ''}${fmt(b.px, 0)} px`;
-      return `<div class="bmrow" title="${esc(blurTip(b))}"><span class="bmbar${b.weak ? ' un' : ''}">${blurBarHTML(b)}</span>${arrow}<span>${txt}</span>` +
+      return `<div class="bmrow" title="${esc(blurTip(b))}">${iconBlur(11)}<span class="bmbar${b.weak ? ' un' : ''}">${blurBarHTML(b)}</span>${arrow}<span>${txt}</span>` +
         (b.capped ? ` <span class="note">limited by 1/${b.exp} s</span>` : '') + '</div>';
     }
     // the note beside p_sharp of a frame in a selected subject: which score the p is
@@ -4907,7 +4918,7 @@
       const ta = fr._trk ? taShown(fr.burst) : null;
       const how = ta ? `<span class="note" style="color:${TK_COL}" title="The selected subject replaces this burst's bands in every mode (Shift+T clears)">tracked · ${esc(TK_NAME[ta.tracker] || ta.tracker)}</span>`
         : `<span class="note" title="${U('Rating', 'Rating mode')} (M)">${esc(ratingName())}</span>`;
-      const pn = fin(fr.fa_p) ? `<span class="dot" style="background:${VCOL[v]}" title="band colour"></span><span class="note" title="P(sharp)">${fmt(fr.fa_p, 2)}</span> ` : '';
+      const pn = fin(fr.fa_p) ? `${iconFocus(11)}<span class="dot" style="background:${VCOL[v]}" title="band colour"></span><span class="note" title="P(sharp)">${fmt(fr.fa_p, 2)}</span> ` : '';
       let lines = [`<div>${pn}<span class="chip" style="background:${VCOL[v]}">${esc(VNAME[v] || v)}</span> ${how}</div>`];
       const pnote = fin(fr.fa_p) ? (ta ? trkNote(fr) : mergedTag(fr)).trim() : '';
       if (pnote) lines.push(`<div>${pnote}</div>`);
@@ -5953,15 +5964,14 @@
         (mr ? `<i class="rc" title="your rating: ${esc(rateOf(f).label)}">${rateOf(f).html}</i>` : '') +
         (cp ? `<i class="cp" title="copied to ${esc(cp)}">C</i>` : '') +
         `<i class="sn">${esc(((f.file || '').replace(/\.[^.]*$/, '').match(/\d+$/) || [f.file || ''])[0])}</i>`;
-      const bm = sc ? blurOf(f) : null, bshow = bm && !bm.weak && bm.lvl !== 'none';
-      const lab = FS.IW >= STRIP_LABEL_MIN_W ? t => `<b>${t}</b>` : () => '';   // labels only when the bars are wide enough
+      const bm = sc ? blurOf(f) : null;
+      const lab = FS.IW >= STRIP_ICON_MIN_W ? t => `<b>${t === 'focus' ? iconFocus(11) : iconBlur(11)}</b>` : () => '';   // icons only when the bars are wide enough
       const ftip = sc && VSHORT[f.band] ? `focus: ${VNAME[f.band]}, p ${fmt(f.fa_p, 2)}` : 'focus';
       const fb = `<div title="${esc(ftip)}"><i style="background:${fcol}"></i>${sc ? lab('focus') : ''}</div>`;
       const bl = sc ? `<div title="${esc(bm ? blurTip(bm) : 'Motion blur not rated')}">${bm && !bm.weak ? `<i style="background:${BCOL[bm.lvl] || '#fff'}"></i>` : '<i class="un"></i>'}${lab('blur')}</div>` : '';
-      const bd = bshow ? `<svg class="bd" viewBox="0 0 120 80">${blurStrokeSVG(bm, rot(f), 103, 58, 26, 2.2)}</svg>` : '';
       const marks = (f.frozen === 1 ? '<i class="fz"></i>' : '') + (S.frames.has(f.file) && f.af_mode !== 'single' ? '<i class="mx">×</i>' : '');
       const tip = `${f.file}${sc && VSHORT[f.band] ? ` · ${VNAME[f.band]} p ${fmt(f.fa_p, 2)}` : ''}${f.frozen === 1 ? ' · frozen box' : ''}${cp ? ' · copied to ' + cp : ''}`;
-      return [so + bd, `<div class="sb">${fb}${bl}</div>${marks}`, tip + (bm ? ` · blur ${bm.weak ? '?' : bm.lvl + ' ' + (bm.sat ? '≥ ' : bm.capped ? '≤ ' : '') + fmt(bm.px, 0) + ' px' + (bm.capped ? ' (limited by 1/' + bm.exp + ' s)' : '')}` : '')];
+      return [so, `<div class="sb">${fb}${bl}</div>${marks}`, tip + (bm ? ` · blur ${bm.weak ? '?' : bm.lvl + ' ' + (bm.sat ? '≥ ' : bm.capped ? '≤ ' : '') + fmt(bm.px, 0) + ' px' + (bm.capped ? ' (limited by 1/' + bm.exp + ' s)' : '')}` : '')];
     }
     function fillStripItem(e, k) {
       const [so, rest, tip] = stripItemHTML(k);

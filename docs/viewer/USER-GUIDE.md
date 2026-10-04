@@ -541,7 +541,7 @@ Press H or click *Scores* in the toolbar to hide the focus model's output (`togg
 - boxes and thumbnail edges are drawn without band colours;
 - badges, stars, `p_sharp`, the band dot and the motion blur row and the *Sharpness* section of the panel are hidden;
 - the burst header and panel leave out the band counts and the best frame;
-- the filmstrip focus bar becomes plain grey without its label, and the motion-blur bar, the direction stroke and the Motion view are hidden;
+- the filmstrip focus bar becomes plain grey without its icon, and the motion-blur bar and the Motion view are hidden;
 - every rating you give is stored with `shown = 0`.
 
 ![Score block with scores hidden](img/scores-hidden-panel.png)
@@ -559,7 +559,7 @@ The filmstrip (`stripRender`) runs along the bottom of viewer mode. It shows eve
 Each frame shows:
 
 - the thumbnail and the frame number (the digits at the end of the file name);
-- one row of two bars under it, each half the frame width with a small gap, both at a fixed height. Only the colour carries the value. The left bar, labelled *focus*, is in the band colour (a grey bar for a frame without a score, lighter grey for single-box frames; the tooltip gives the band and `p_sharp`). The right bar, labelled *blur* (the Blur Meter), is in the level colour (blue-green none, blue slight, violet visible, orange heavy), or grey hatching for a frame that is unrated or has too few tiles; the tooltip gives the px, the level and *limited by 1/N s* when the exposure caps it. The labels are dropped when the thumbnail is narrower than 80 px. On the thumbnail, from *slight* up, a short stroke in the bottom right corner points along the blur direction (turned with the frame's rotation) and is longer for more blur, so a burst reads at a glance: one direction and a growing length means a pan, a changing direction means the subject turned;
+- one row of two bars under it, each half the frame width with a small gap, both at a fixed height. Only the colour carries the value. The left bar, marked with the *Expand AF area: Around* icon (a centre AF point with eight smaller points around it), is in the band colour (a grey bar for a frame without a score, lighter grey for single-box frames; the tooltip gives the band and `p_sharp`). The right bar, marked with a crash-test target with motion streaks trailing behind it (the Blur Meter), is in the level colour (blue-green none, blue slight, violet visible, orange heavy), or grey hatching for a frame that is unrated or has too few tiles; the tooltip gives the px, the level and *limited by 1/N s* when the exposure caps it. The icons are white with a dark outline, and are dropped when the thumbnail is narrower than 80 px. The same two icons start the band line and the motion blur row of the AF panel; the blur row keeps its direction arrow;
 - ★ or ☆, your rating as the same coloured letter chips as in the grid (the grade, then each tag, each in its own colour; tags alone when there is no grade), and `C` if copied;
 - a tick for a frozen box and `×` for a frame without a subject box.
 
