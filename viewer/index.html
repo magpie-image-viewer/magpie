@@ -4179,14 +4179,21 @@
         if (S.dir !== d) return;
         const b = ta.bursts || {};
         if (JSON.stringify(b) !== JSON.stringify(TA.b)) {
-          const old = Object.keys(TA.b);
+          const old = TA.b;
           TA.dir = d; TA.b = b;
-          const ch = new Set();
-          for (const k of new Set([...old, ...Object.keys(b)]))
-            for (const f of S.frames.values()) if (String(f.burst) === k) ch.add(f.file);
-          SJ.clear(); bmReset(); lvUpdate(true); projectAll();
+          const ch = new Set(), bs = new Set();   // frames of the bursts whose selection changed, added or dropped
+          for (const k of new Set([...Object.keys(old), ...Object.keys(b)]))
+            if (JSON.stringify(old[k]) !== JSON.stringify(b[k])) bs.add(k);
+          for (const f of S.frames.values()) if (bs.has(String(f.burst))) ch.add(f.file);
+          const keep = subjStale(ch);                 // only the changed bursts' frames are stale; the open one keeps its subject on screen
+          lvUpdate(true); projectAll();
           const prevSel = viewRefresh();
           patchGrid(ch); viewSettle(prevSel); render(); afPanel(vFrame());
+          if (S.mode === 'view') {                    // the new subject re-centres the held view when it lands
+            const c = curFrame();
+            subjFetch(c, keep);
+            if (keep ? ch.has(c?.file) : subjPending(c) && !V.sw) V.sw = c.file;
+          }
           if (S.mode === 'view') stripRender(true);   // the strip items hold bands and P(sharp) of the old evaluation
         }
         TA.pending = !!ta.pending;
