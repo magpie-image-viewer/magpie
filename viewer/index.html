@@ -3512,8 +3512,8 @@
     // Blur Meter (field/blurmeter.py): the motion blur of the selected subject, next to the AF band; a distinct colour scale
     const BCOL = { none: '#6fb7c9', slight: '#8fa0ff', visible: '#c98bff', heavy: '#ff7a3d' };
     const BLUR_MIN_TILES = 3; // fewer rated tiles: the value is too noisy to name a level
-    const blurOf = f => { const px = f && f.blur_px, lvl = f && f.blur_lvl; return typeof px === 'number' && isFinite(px) && lvl ? { px, dir: f.blur_dir, lvl, la: f.blur_la, lc: f.blur_lc, tiles: f.blur_tiles | 0, weak: (f.blur_tiles | 0) < BLUR_MIN_TILES } : null; };
-    const blurTip = b => `Motion blur ${b.weak ? 'unsure' : b.lvl}: about ${fmt(b.px, 0)} px along ${fmt(b.dir, 0)}° (0° = horizontal, 90° = vertical). Smooth length along ${fmt(b.la, 0)} px, across ${fmt(b.lc, 0)} px (across = softness from any cause). ${b.tiles} tile${b.tiles === 1 ? '' : 's'} rated${b.weak ? ', too few for a level (needs ' + BLUR_MIN_TILES + ')' : ''}. Noisy below about 20 px; a strongly defocused subject can still read as motion. Blur Meter, AF box, display only`;
+    const blurOf = f => { const px = f && f.blur_px, lvl = f && f.blur_lvl; return typeof px === 'number' && isFinite(px) && lvl ? { px, dir: f.blur_dir, lvl, la: f.blur_la, lc: f.blur_lc, tiles: f.blur_tiles | 0, weak: (f.blur_tiles | 0) < BLUR_MIN_TILES, max: f.blur_max, ring: f.blur_region === 'ring', sat: typeof f.blur_max === 'number' && px >= f.blur_max } : null; };
+    const blurTip = b => `Motion blur ${b.weak ? 'unsure' : b.lvl}: ${b.sat ? 'at least ' : 'about '}${fmt(b.px, 0)} px (${b.sat ? 'the longest smear these tiles can read' : 'these tiles read up to ' + fmt(b.max, 0) + ' px'}) along ${fmt(b.dir, 0)}° (0° = horizontal, 90° = vertical). Smooth length along ${fmt(b.la, 0)} px, across ${fmt(b.lc, 0)} px (across = softness from any cause). ${b.tiles} tile${b.tiles === 1 ? '' : 's'} rated${b.weak ? ', too few for a level (needs ' + BLUR_MIN_TILES + ')' : ''}. Noisy below about 20 px; a strongly defocused subject can still read as motion. Blur Meter, ${b.ring ? 'AF box and its surroundings' : 'AF box'}, display only`;
     // rating modes and subject sources (notes/superpowers/specs/2026-09-26-subject-mode-design.md): the server sends
     // every frame's nine bands, bands[mode.source] = [p, band, rank, n_ranked] (the page uses the box and sub keys), and every burst's counts per key; the
     // page projects the chosen key into the frame's band / fa_p / rank / n_ranked (the originals, AF box + YOLO,
@@ -4361,7 +4361,7 @@
       if (S.ov.box) for (const p of pts) over += place(p, 'pt', '#ffffff');
       const badge = sc && VSHORT[f.band] ? `<div class="badge" style="color:${VCOL[f.band]}" title="p_sharp ${fmt(f.fa_p, 2)}${f._trk ? ' · from the selected subject (Shift+T clears)' : ''}">${VSHORT[f.band]}${f._trk ? ' <span style="color:' + TK_COL + '">T</span>' : ''}</div>` : '';
       const bm = sc ? blurOf(f) : null;
-      const bbadge = bm ? `<div class="badge bl" style="color:${bm.weak ? '#8a8a8a' : BCOL[bm.lvl] || '#fff'}" title="${esc(blurTip(bm))}">${bm.weak ? 'blur ?' : bm.lvl === 'none' ? 'no blur' : fmt(bm.px, 0) + ' px'}</div>` : '';
+      const bbadge = bm ? `<div class="badge bl" style="color:${bm.weak ? '#8a8a8a' : BCOL[bm.lvl] || '#fff'}" title="${esc(blurTip(bm))}">${bm.weak ? 'blur ?' : bm.lvl === 'none' ? 'no blur' : (bm.sat ? '≥ ' : '') + fmt(bm.px, 0) + ' px'}</div>` : '';
       const mr = myRate(f), ro = rateOf(f), ur = mr ? `<div class="ur rc" title="your rating: ${esc(ro.label)}">${ro.html}</div>` : '';
       const star = starOf(f) ? `<div class="star">${starOf(f)}</div>` : '';
       const fz = f.frozen === 1 ? '<div class="fz">frozen</div>' : f.error ? `<div class="fz" title="${esc(f.note || f.error)}">${f.hdr ? 'HDR' : f.note ? 'n/a' : 'error'}</div>` : '';
@@ -5227,7 +5227,7 @@
     function sharpSects(fr) {
       const head = [
         ['Band / p_sharp', `${esc(VNAME[bandOf(fr)])} · ${fmt(fr.fa_p, 3)} (${esc(modeName())})`],
-        (b => b ? ['Motion blur (Blur Meter)', `<b style="color:${b.weak ? '#8a8a8a' : BCOL[b.lvl] || '#fff'}">${b.weak ? 'unsure' : esc(b.lvl)}</b> · ${fmt(b.px, 0, ' px')} along ${fmt(b.dir, 0, '°')} (0° = horizontal) · smooth length ${fmt(b.la, 0, ' px')} along, ${fmt(b.lc, 0, ' px')} across · ${b.tiles} tile${b.tiles === 1 ? '' : 's'}`] : undefined)(blurOf(fr)),
+        (b => b ? ['Motion blur (Blur Meter)', `<b style="color:${b.weak ? '#8a8a8a' : BCOL[b.lvl] || '#fff'}">${b.weak ? 'unsure' : esc(b.lvl)}</b> · ${b.sat ? '≥ ' : ''}${fmt(b.px, 0, ' px')} along ${fmt(b.dir, 0, '°')} (0° = horizontal) · smooth length ${fmt(b.la, 0, ' px')} along, ${fmt(b.lc, 0, ' px')} across · ${b.tiles} tile${b.tiles === 1 ? '' : 's'}${b.ring ? ' (box and its surroundings)' : ''}`] : undefined)(blurOf(fr)),
         ['Fusion Score', fin(fr.mg_p) ? `P(sharp) ${fmt(fr.mg_p, 3)} · ${fr.mg_model === 'main' ? 'JPEG + RAW' : 'JPEG only'}${fr.mg_why ? ` (${esc(fr.mg_why)})` : ''}` : (fr.mg_why ? `– (${esc(fr.mg_why)})` : undefined)],
         ['RAW Detail · Noise Gate', fr.raw_gate ? `${{ on: 'computed', off: 'skipped', fail: 'failed' }[fr.raw_gate] || esc(fr.raw_gate)}: ${esc(fr.raw_why || '')}` : undefined],
       ];

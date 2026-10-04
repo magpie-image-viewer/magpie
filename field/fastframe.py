@@ -161,12 +161,13 @@ def analyse(path, tile_dir=None, box_measure=None, classify=None):
                 row.update((box_measure or fastbox.measure)(crop, lb, iso))
             else:
                 row.update(box_measure(crop_d, (ib[0] - Rd[0], ib[1] - Rd[1], ib[2] - Rd[0], ib[3] - Rd[1]), iso))
-            # Blur Meter on the AF box of the crop already decoded: no extra decode, display only
-            row.update(blurmeter.row_cols(blurmeter.rate_crop(crop, lb)))
             # the first pass rates on the AF box alone (no subject stage); a selected subject comes later
             row.update(focus_abs.subject_empty(ran=False))
             if classify is not None:
                 row['fa_p'], row['fa_band'] = classify(row)
+        # Blur Meter on the crop already decoded (the AF box, or the union box of a multi frame, and its ring): no extra
+        # decode, display only
+        row.update(blurmeter.row_cols(blurmeter.rate_crop(crop, lb)))
     if tile_dir or prv is None:  # RGB preview needed (tile) or no PRVW: frame.py's path
         pg = tjdec.decode(prv, gray=False) if prv is not None else tjdec.decode(jpg, scale=4, gray=False)
         grey = Image.fromarray(pg).convert('L').convert('F')

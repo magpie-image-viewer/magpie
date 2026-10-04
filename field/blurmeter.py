@@ -12,16 +12,22 @@ motion length is the anisotropic excess La - Lc: a smear has La >> Lc, an isotro
 La ~ Lc and reads ~ 0. Lc alone says how soft the tile is, whatever the cause. A tile whose four crossovers do not fit
 the ellipse (relative misfit above FIT_TOL) is dropped: it holds a mix of directions, not one smear.
 
-The measure is made per tile of TILE px on the region; a tile counts when it lies in the region, holds EDGE_MIN
+The measure is made per tile on the region; the tile side follows the region (tile_for: a third of its short side, from
+TILE_MIN to TILE px, so a 2 % eye box still gets tiles); a tile counts when it lies in the region, holds EDGE_MIN
 pixels of strong gradient (smooth shading and sky have no edges and would read as blur) and has a noise-subtracted
 increment variance above D_MIN. At most MAX_TILES tiles, the ones with most edge pixels, are measured: that bounds the
 cost. The frame's value is the median over the rated tiles (TOP_Q) of the excess. The region is cut out and binned
 to a working scale of at most WORK_MAX px (work_scale), so the cost does not grow with the box. Lags up to LAG_FULL
 steps are measured at the working resolution, longer ones on the 2x-binned tile. CAL turns the excess into full-res px
-(calibrated on synthetic line-PSF smears, L = 32).
+(calibrated on synthetic line-PSF smears, L = 32; the same CAL holds for every tile size, but a small tile has a higher
+floor: a sharp frame reads about 5 to 11 px on a 48 px tile). A tile cannot see a smear longer than the lags it holds:
+MAX_PX gives the longest L each tile size still reads (about 55 px at 48, 75 at 96, 85 at 192) and the page shows a
+value at that limit as "at least N px" (blur_max).
 
-The default pass calls rate_crop on the AF-box crop it has decoded already (field/fastframe.py), so the meter adds no
-decode. A frame with more than one AF box gets no rating for now. Known limit: a large, heavily defocused subject or
+The default pass calls rate_crop on the crop it has decoded already (field/fastframe.py), so the meter adds no decode:
+the AF box of a single-box frame, the union box of the in-focus points of a multi-box frame. When the box gives fewer
+than MIN_TILES tiles, the whole crop (box and its ring) is rated too and the one with more tiles wins (blur_region).
+Known limit: a large, heavily defocused subject or
 a long straight sharp edge can still give an anisotropic crossover and read as motion.
 
 Display only: nothing here changes an AF band or a focus value. The result is cached with the frame row (CACHE_V)."""
@@ -30,17 +36,25 @@ import time
 
 import numpy as np
 
-TILE = 192  # tile side, full-res px
+TILE = 192  # largest tile side, full-res px
+TILE_MIN = 48  # smallest tile side: a smaller tile holds too few edge pixels and lags
+MAX_PX = (
+    (48, 55.0),
+    (96, 75.0),
+    (192, 85.0),
+)  # (tile side, longest smear length that tile still reads, px): synthetic line PSF, tilecal.py
 KS = (1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48, 64)  # lags in steps; above LAG_FULL on the binned tile
 LAG_FULL = 8  # longest lag measured at full resolution
 STEPS = ((1, 0), (1, 1), (0, 1), (-1, 1))  # (dx, dy) of one step per direction
 SLOPE_X = 1.5  # log-log slope of D that marks the end of the smooth range
 GATE_G = 4.0  # gradient (grey levels per px of the 2x-binned crop) of a strong edge pixel
+EDGE_MIN_FLOOR = 24  # strong edge pixels a small tile needs at least
 EDGE_MIN = 150  # strong edge pixels a tile needs
 NOISE_K = 3.0  # an increment variance counts as signal from NOISE_K times the noise floor on
 D_MIN = 8.0  # grey^2: a tile whose largest noise-subtracted increment variance at lag 4 is below it is flat
 MIN_FRAC = 0.2  # share of a tile that must lie in the region
 FIT_TOL = 0.3  # largest relative misfit of the four crossovers to the ellipse for a tile to count
+MIN_TILES = 3  # tiles a frame value needs to name a level (the page shows fewer as unsure)
 MAX_TILES = 12  # tiles measured per frame
 TOP_Q = 0.5  # tile quantile that is the frame's value (the median: one spurious tile cannot set it)
 CAL = {
@@ -155,7 +169,7 @@ def motion_of(la, lc):
     return np.maximum(la - lc, 0.0)
 
 
-def rate(gray, mask=None, scale=1):
+def rate(gray, mask=None, scale=1, tile=None):
     """the blur of the subject in gray, a grey crop around it (uint8 or float) at the working scale (full resolution
     binned scale times 2x2 steps; the lags and tiles are in its pixels); mask: bool array of the subject on the same
     grid (None or empty: the whole crop). The region is the mask dilated by PAD px. Tiles that lie to MIN_FRAC in the
@@ -176,12 +190,19 @@ def rate(gray, mask=None, scale=1):
         blur_la=nan,
         blur_lc=nan,
         tiles=0,
+        tile=0,
+        scale=scale,
         tile_la=[],
         tile_lc=[],
         tile_u=[],
     )
     H, W = y.shape
-    t = TILE
+    t = int(tile or TILE) // 8 * 8
+    ks = [
+        k for k in KS if k <= max(LAG_FULL, t // 3)
+    ]  # a lag has to stay a third of the tile at most: enough pixel pairs
+    edge_min = max(EDGE_MIN_FLOOR, int(round(EDGE_MIN * (t / TILE) ** 2)))
+    out['tile'] = t * scale
     ny, nx = H // t, W // t
     if ny < 1 or nx < 1:  # smaller than a tile: no rating
         out['ms'] = 1e3 * (time.perf_counter() - t0)
@@ -202,7 +223,7 @@ def rate(gray, mask=None, scale=1):
     gx[:, 1:-1] = 0.5 * (yb[:, 2:] - yb[:, :-2])
     gy[1:-1] = 0.5 * (yb[2:] - yb[:-2])
     ne = _tile_sums(((gx * gx + gy * gy) >= GATE_G**2) * (_bin2(w) > 0.5), t // 2)
-    ok = (wt >= MIN_FRAC * t * t) & (ne >= EDGE_MIN)
+    ok = (wt >= MIN_FRAC * t * t) & (ne >= edge_min)
     if not ok.any():
         out['ms'] = 1e3 * (time.perf_counter() - t0)
         return out
@@ -219,9 +240,9 @@ def rate(gray, mask=None, scale=1):
     dx2 = np.where(Wt[:, :, :-1] > 0, (S[:, :, 1:] - S[:, :, :-1]) ** 2, np.nan).reshape(n, -1)
     with np.errstate(all='ignore'):
         nz = np.nan_to_num(np.nanpercentile(dx2, 25, axis=1) / 0.1015)
-    D = np.zeros((n, len(STEPS), len(KS)), np.float32)
+    D = np.zeros((n, len(STEPS), len(ks)), np.float32)
     for ia, (sx, sy) in enumerate(STEPS):
-        for il, k in enumerate(KS):
+        for il, k in enumerate(ks):
             if k <= LAG_FULL:
                 D[:, ia, il] = _incr(S, Wt, sx * k, sy * k, t)
             else:
@@ -230,8 +251,8 @@ def rate(gray, mask=None, scale=1):
     D = np.maximum(D - nz[:, None, None], 0.0)
     th = np.arange(len(STEPS)) * np.pi / len(STEPS)
     A = np.stack([np.ones(len(STEPS)), np.cos(2 * th), np.sin(2 * th)], 1)
-    dist = np.array([np.array(KS, float) * np.hypot(*st) for st in STEPS])  # px, per direction and lag
-    i4 = KS.index(4)
+    dist = np.array([np.array(ks, float) * np.hypot(*st) for st in STEPS])  # px, per direction and lag
+    i4 = ks.index(4)
     La, Lc, Us, Cs = [], [], [], []
     for i in range(n):
         if D[i, :, i4].max() < D_MIN:
@@ -266,15 +287,44 @@ def rate(gray, mask=None, scale=1):
     return out
 
 
-def rate_crop(crop, box):
-    """rate() on the AF box of a frame: crop the full-resolution grey crop of the frame's decode region, box
-    (x0, y0, x1, y1) the AF box in crop pixels. The box is cut out, binned to the working scale (work_scale: the
-    longest side at most WORK_MAX px, so the cost does not grow with the box) and rated without a mask: the edge gate
-    keeps the tiles of plain background out -> rate()'s dict; nothing but the box is read, and nothing is decoded"""
-    x0, y0, x1, y1 = (int(round(v)) for v in box)
-    g = crop[max(0, y0) : y1, max(0, x0) : x1]
+def tile_for(w, h):
+    """tile side for a region of w x h px (at the working scale): a third of its short side, between TILE_MIN and TILE,
+    a multiple of 8. A small AF box so gets tiles of its own size instead of none"""
+    return int(min(TILE, max(TILE_MIN, min(w, h) // 3)) // 8 * 8)
+
+
+def max_px(tile):
+    """the longest smear length in full-res px that a tile of this side (full-res px) still reads: the median reading
+    of synthetic line-PSF smears (tilecal.py) stops rising there, so a reading at or above it means "at least"."""
+    xs, ys = zip(*MAX_PX)
+    return float(np.interp(tile, xs, ys))
+
+
+def rate_region(g):
+    """rate() on a full-resolution grey region g (a box, or a box with its ring): binned to the working scale (work_scale:
+    the longest side at most WORK_MAX px, so the cost does not grow with the region), tile from tile_for, no mask: the
+    edge gate keeps the tiles of plain background out -> rate()'s dict"""
     s = work_scale(g.shape[1], g.shape[0])
-    return rate(bin_to(g.astype(np.float32), s), None, s)
+    gb = bin_to(g.astype(np.float32), s)
+    return rate(gb, None, s, tile=tile_for(gb.shape[1], gb.shape[0]))
+
+
+def rate_crop(crop, box, ring=True):
+    """the Blur Meter of a frame from the full-resolution grey crop the default pass decodes around the frame's box
+    (the box plus its ring margin), box (x0, y0, x1, y1) the box in crop pixels. The box is rated first; a box that
+    gives fewer than MIN_TILES tiles (a small one: an eye box) is rated again with its ring, the whole crop, when
+    that gives more -> rate()'s dict, 'region' 'box' or 'ring'. Nothing is decoded here"""
+    x0, y0, x1, y1 = (int(round(v)) for v in box)
+    r = rate_region(crop[max(0, y0) : y1, max(0, x0) : x1])
+    r['region'] = 'box'
+    if ring and r['tiles'] < MIN_TILES and crop.shape[0] * crop.shape[1] > (x1 - x0) * (y1 - y0):
+        r2 = rate_region(crop)
+        if r2['tiles'] > r['tiles']:
+            r2['ms'] += r['ms']
+            r2['region'] = 'ring'
+            return r2
+        r['ms'] += r2['ms']
+    return r
 
 
 def row_cols(r):
@@ -285,4 +335,6 @@ def row_cols(r):
         for k in ('blur_px', 'blur_dir', 'blur_lvl', 'blur_la', 'blur_lc')
     }
     out['blur_tiles'] = r['tiles']
+    out['blur_max'] = round(max_px(r['tile']), 0) if r['tiles'] else float('nan')
+    out['blur_region'] = r.get('region', '') if r['tiles'] else ''
     return out

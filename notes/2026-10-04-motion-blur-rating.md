@@ -133,3 +133,44 @@ Defocus still reads as motion on 0135, 2293 and 2299: large, heavily defocused s
 - E3 (physical prediction from the box displacement between frames) was skipped this round. It is the independent check that the rook reads right, and the next thing to run.
 - Rate multi-box frames (one crop per box) if it fits in about 10 ms.
 - A better split of large defocus from motion (0135, 2293), and more real slow-shutter flying bursts as data.
+
+## Round 3: small boxes and multi-box frames
+
+Problem: eye-detect boxes are about 2 % wide, so the 192 px tile found 0 or 1 tiles on them and the grid showed "blur ?" or nothing.
+
+What changed (`field/blurmeter.py`, `field/fastframe.py`, page badge):
+- The tile follows the box: `tile_for` = a third of the short side of the region at the working scale, clamped to 48..192 px, in steps of 8. `rate` takes `tile=`; lags above a third of the tile are dropped, and the strong-edge minimum scales with the tile area (floor 24).
+- `rate_crop(crop, box)`: rates the box; when it gives fewer than `MIN_TILES` (3) tiles and the crop is larger, rates the whole crop (box and ring) and keeps the one with more tiles (`blur_region` = `box` or `ring`). No extra decode: the crop is what the default pass decodes already.
+- Multi-box frames: the same call on the union box of the in-focus points (`mbox`), in the same crop.
+- New columns `blur_max` (longest smear the tile size reads, px) and `blur_region`. The page shows a value at `blur_max` as "at least N px".
+- Cache: bumped to `f20` (not an amend of `f19`): f19 rows exist in local caches and carry neither the new columns nor the new regions, so they must be measured again.
+
+Calibration by tile size (`analysis-scripts/blur/tilecal.py`, 40 sharp frames of the 101EOSR5 set smeared by a line PSF; proxy-labelled frames, not human ratings):
+- CAL stays {1: 7.2, 2: 5.5, 4: 5.5}: the ratio CAL x excess / L at L = 32 is 1.15 to 1.32 for tiles 48 to 192, within the sample-to-sample spread (the round-2 box sample gave 1.00).
+- Floor of a sharp frame (excess x 7.2): 10.8 px at tile 48, 9.4 at 64 and 96, 6.3 at 128, 4.7 at 192. All below the 15 px "none" limit but not by much at 48.
+- Saturation (longest smear still read): tile 48 flat at about 57 to 60 px, tile 96 about 75 to 80, tile 192 about 75 to 86 (noisy). `MAX_PX` = 55 / 75 / 85 (interpolated), shown as "at least N px".
+
+Bigger region options measured and not adopted:
+- A 3x wide extra decode costs about 13 ms median (p90 13.7), above the 10 ms budget, and adds only 23 frames over the box + ring.
+- The subject crop (`fa_s_*`) and zone crop (`fa_z_*`) are not decoded in the default pass (they belong to the later subject stage), so they cannot be used for free.
+
+Coverage on the 890 frames of 101EOSR5 (frames with a rating of at least 3 tiles / 1 to 2 tiles / none), real `af_field.py` runs, round 2 then round 3:
+- all: 328 / 350 / 212 then 848 / 30 / 12.
+- single box (816): 328 / 350 / 138 then 783 / 26 / 7.
+- multi box (74): 0 / 0 / 74 then 65 / 4 / 5.
+- region used: 809 box, 69 ring, 12 none. Levels (3+ tiles): none 528, slight 221, visible 66, heavy 33; 25 frames sit at `blur_max`.
+- Band diff round 2 vs round 3 (same folder set): 0 changes in band, es_*, p; only the blur columns and the timing columns differ.
+
+Groups and AUCs (`evalset.py --region auto` on the ring cache, 60 frames per group, burst-level bootstrap 95 % CI; proxy labels from shutter speed and band, agent-made, not human):
+- Frame values: sharp 9.1, defocus 16.1, rook 98.6 (2 frames), smear 16 / 32 / 64 px: 23.8 / 41.3 / 49.6. Sharp now includes small boxes, so its median is higher than round 2 (7.7).
+- AUC rook vs sharp 0.992 (0.975 to 1.000), vs defocus 0.949 (0.893 to 0.991).
+- AUC smear 16 vs sharp 0.839 (0.768 to 0.903), vs defocus 0.673 (0.566 to 0.775).
+- AUC smear 32 vs sharp 0.918 (0.866 to 0.959), vs defocus 0.801 (0.707 to 0.873).
+- AUC smear 64 vs sharp 0.954 (0.922 to 0.979), vs defocus 0.864 (0.790 to 0.929).
+- Round 2 for comparison: rook 0.995 / 0.947; smear 16 0.804 / 0.620; 32 0.900 / 0.754; 64 0.955 / 0.854.
+
+Defocus that reads as motion (real default-pass path, AF box): R52_0135 18.8 px slight (round 2: 0.0 none, 4 tiles), R52_2293 44.6 px visible (unchanged), R52_2299 82.5 px heavy with 7 tiles (round 2 style, box only, fixed tile: 67.9 heavy, 3 tiles), R52_0100 33.8 px visible with 11 tiles (round 2 style: no tile). Covering more frames also exposes more defocus-as-motion readings: the rating is still not a verdict, read it next to the band. A 3-tile value moves a lot with the box crop (R52_0135 reads 36 or 19 px depending on the exact crop), so "3 tiles" is the weakest rated state.
+
+Cost (`time.perf_counter` around `rate_crop` on the 888 cached crops, the box and, when needed, the ring): median 7.3 ms, p90 14.3 ms, max 36.7 ms. No extra decode.
+
+Remaining limits: a small box is rated on small tiles with a higher floor and a saturation near 55 px; frames with a box under 16 px or none stay unrated (12 of 890); the 3-tile state is noisy; no human labels, one flying slow-shutter burst.

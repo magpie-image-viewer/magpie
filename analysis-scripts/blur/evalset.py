@@ -1,7 +1,10 @@
-# THROWAWAY prototype (Blur Meter round 2): not part of the runtime.
+# THROWAWAY prototype (Blur Meter rounds 2 and 3): not part of the runtime.
 """Score the labelled groups with the runtime Blur Meter and compare candidate motion scores.
 
-usage: evalset.py <box-npz-dir> [--seed N] [--per-group N]
+usage: evalset.py <ring-npz-dir> [--seed N] [--per-group N] [--region box|ring|auto]
+
+The npz files are ringcache.py's (the decoded crop g and the box lb in it). --region picks what is rated: the box alone, the whole
+crop (box and ring), or auto = blurmeter.rate_crop (the box, its ring when the box gives fewer than MIN_TILES tiles).
 
 Groups (proxy labels from shutter speed and the focus band of af_field.py; agent-made, NOT human ratings):
   sharp    1/2000 s or faster, band sharp (negatives: still and in focus)
@@ -50,7 +53,7 @@ def scores(r):
     """candidate frame scores (full-res px, CAL applied) from a rate() dict; NaN when no tile was rated"""
     nan = float('nan')
     if not r['tiles']:
-        return dict(top=nan, med=nan, sq=nan, coh=nan, lc=nan, scale=r['scale'])
+        return dict(top=nan, med=nan, sq=nan, coh=nan, lc=nan, scale=r['scale'], tiles=0)
     s = r['scale']
     la, lc, u = np.array(r['tile_la']), np.array(r['tile_lc']), np.radians(r['tile_u'])
     k = bm.CAL[s] * s
@@ -59,15 +62,33 @@ def scores(r):
     sq = np.sqrt(np.maximum(la**2 - lc**2, 0)) * k
     coh = np.abs((m * np.exp(2j * u)).sum()) / len(m)
     return dict(
-        top=q, med=float(np.median(m)), sq=float(np.median(sq)), coh=float(coh), lc=float(np.median(lc) * s), scale=s
+        top=q,
+        med=float(np.median(m)),
+        sq=float(np.median(sq)),
+        coh=float(coh),
+        lc=float(np.median(lc) * s),
+        scale=s,
+        tiles=r['tiles'],
     )
 
 
-def rate_g(g):
-    s = bm.work_scale(g.shape[1], g.shape[0])
-    r = bm.rate(bm.bin_to(g.astype(np.float32), s), None, s)
-    r['scale'] = s
-    return r
+REGION = 'auto'
+
+
+def rate_g(g, lb=None):
+    """rate() dict of the crop g with the box lb (x0, y0, x1, y1 in crop px; None: the whole of g is the box) for REGION"""
+    if lb is None:
+        lb = (0, 0, g.shape[1], g.shape[0])
+    if REGION == 'ring':
+        return bm.rate_region(g)
+    return bm.rate_crop(g, lb, ring=REGION == 'auto')
+
+
+def load(z):
+    """(crop, box in it) of an npz: ringcache.py's g and lb, or the older boxcache.py's box-only g"""
+    if 'lb' in z.files:
+        return z['g'], np.round(z['lb']).astype(int)
+    return z['g'], None
 
 
 def auc(pos, neg):
@@ -99,6 +120,8 @@ def main():
     d = sys.argv[1]
     seed = int(sys.argv[sys.argv.index('--seed') + 1]) if '--seed' in sys.argv else 0
     per = int(sys.argv[sys.argv.index('--per-group') + 1]) if '--per-group' in sys.argv else 60
+    global REGION
+    REGION = sys.argv[sys.argv.index('--region') + 1] if '--region' in sys.argv else 'auto'
     rng = np.random.default_rng(seed)
     rows = {'sharp': [], 'defocus': [], 'rook': []}
     syn = {L: [] for L in LS}
@@ -109,7 +132,9 @@ def main():
         m = [str(v) for v in z['meta']]
         name, sh, band, burst = os.path.basename(f)[:-4], shutter(m[1]), m[3], m[4]
         if name in ('R52_0094', 'R52_0095', 'R52_0096', 'R52_0097'):
-            rows['rook'].append((burst, scores(rate_g(z['g'])), name))
+            rows['rook'].append((burst, scores(rate_g(*load(z))), name))
+        elif 'mode' in z.files and str(z['mode']) != 'single':
+            continue
         elif sh <= 1 / 2000 and band == 'sharp':
             sharp_files.append((f, burst))
         elif sh <= 1 / 2000 and band in ('soft', 'unsure'):
@@ -118,15 +143,15 @@ def main():
     rng.shuffle(sharp_files)
     for f, burst in sharp_files[:per]:
         z = np.load(f)
-        g = z['g']
-        rows['sharp'].append((burst, scores(rate_g(g)), os.path.basename(f)[:-4]))
+        g, lb = load(z)
+        rows['sharp'].append((burst, scores(rate_g(g, lb)), os.path.basename(f)[:-4]))
         for L in LS:
             th = float(rng.uniform(0, 180))
             gb = cv2.filter2D(g.astype(np.float32), -1, line_psf(L, th), borderType=cv2.BORDER_REFLECT)
-            syn[L].append((burst, scores(rate_g(gb)), os.path.basename(f)[:-4]))
+            syn[L].append((burst, scores(rate_g(gb, lb)), os.path.basename(f)[:-4]))
     rng.shuffle(rows['defocus'])
     rows['defocus'] = [
-        (b, scores(rate_g(np.load(f)['g'])), os.path.basename(f)[:-4]) for b, _, f in rows['defocus'][:per]
+        (b, scores(rate_g(*load(np.load(f)))), os.path.basename(f)[:-4]) for b, _, f in rows['defocus'][:per]
     ]
     groups = dict(rows)
     for L in LS:
