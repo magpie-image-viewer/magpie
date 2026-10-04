@@ -47,7 +47,7 @@ ruff, Python 3 with ctypes and numpy, libjpeg-turbo 3 (turbojpeg), candidates Go
   only.
 - **Strict FP:** GCC and Clang `-ffp-contract=off`, MSVC `/fp:precise`, on every target that computes values.
 - **Licences:** new dependencies must be compatible with GPL-3.0-or-later (magpie, sharplib) and, for anything
-  compiled into crxfast, with LGPL-2.1-only. imgcore's licence must fit both; the code blocks below say MIT as a placeholder until the user confirms (handoff, open question 1; LGPL-2.1-or-later recommended).
+  compiled into crxfast, with LGPL-2.1-only. imgcore's licence must fit both; it is **LGPL-2.1-or-later** (user choice, 2026-10-05).
 - **Data and paths:** raws and `$MAGPIE_DATA/testsets/*` are read only. Reference outputs and bulk output go to
   `$MAGPIE_DATA/parity/` or the scratch folder, never into a repository. No absolute paths, serial numbers, owner
   names or GPS positions in tracked files.
@@ -71,7 +71,7 @@ These names are fixed here so every task uses the same ones.
 - `$MAGPIE_DATA` = `~/magpie-data` on the development machine (set it in the shell; `field/paths.py` reads it).
 - Test sets: `$MAGPIE_DATA/testsets/f300` (300 CR3s), `$MAGPIE_DATA/testsets/f100` (relative links to the first 100).
 - Reference builds (built once, Task 0.2): `$MAGPIE_DATA/build/ref/sharplib` (sharplib main `e59bfbe`) and
-  `$MAGPIE_DATA/build/ref/crxfast` (crxfast main `001d3ba`).
+  `$MAGPIE_DATA/build/ref/crxfast` (crxfast main `509a3d3`, after the `r5m2-burst-shot-number` merge).
 - Parity store: `$MAGPIE_DATA/parity/<lib>/<case>.npz` plus `$MAGPIE_DATA/parity/<lib>/manifest.json`.
 - Library builds made by agents: `$MAGPIE_DATA/build/<branch>/<lib>`.
 - Pinned imgcore commit: CMake cache variable `IMGCORE_GIT_TAG` in each library's `CMakeLists.txt`.
@@ -109,11 +109,11 @@ ctest --test-dir $MAGPIE_DATA/build/ref/sharplib --output-on-failure
 
 Expected: every test passes (`100% tests passed`).
 
-- [ ] **Step 2: build crxfast main at 001d3ba the same way.**
+- [ ] **Step 2: build crxfast main at 509a3d3 the same way.**
 
 ```bash
 cd <root>/crxfast
-git worktree add $MAGPIE_DATA/build/ref/crxfast-src 001d3ba
+git worktree add $MAGPIE_DATA/build/ref/crxfast-src 509a3d3
 cmake -S $MAGPIE_DATA/build/ref/crxfast-src -B $MAGPIE_DATA/build/ref/crxfast -DCMAKE_BUILD_TYPE=Release
 cmake --build $MAGPIE_DATA/build/ref/crxfast -j
 ```
@@ -145,7 +145,7 @@ imgcore/
   tools/hooks/pre-commit         Python hook (from sharplib)
   tools/install_hooks.py         (from sharplib)
   requirements-dev.txt           pinned clang-format and ruff
-  README.md, CONTRIBUTING.md, LICENSE (MIT)
+  README.md, CONTRIBUTING.md, LICENSE (LGPL-2.1-or-later)
 ```
 
 ### Task 1.1: repository skeleton, C header, CMake target
@@ -167,7 +167,7 @@ mkdir <root>/imgcore && cd <root>/imgcore && git init -b main
 - [ ] **Step 2: write `include/imgcore/imgcore.h`.**
 
 ```c
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
 /* imgcore: the image types shared by sharplib and crxfast at their C ABI.
  * An ic_image is a view: it never owns its pixels. Strides are in elements (not bytes) and may be negative for
  * bottom-up images. Boxes are half-open: [x0, x1) x [y0, y1). Every export of a library built on imgcore returns an
@@ -230,7 +230,7 @@ static inline size_t ic_pixel_size(ic_pixel p)
 - [ ] **Step 3: write `cmake/imgcore_helpers.cmake`.**
 
 ```cmake
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: LGPL-2.1-or-later
 # imgcore_strict_fp(<target>): every product is rounded (no FMA contraction), so the scalar and vector paths and
 # the numpy references agree bit for bit.
 function(imgcore_strict_fp target)
@@ -258,7 +258,7 @@ endfunction()
 - [ ] **Step 4: write `CMakeLists.txt`.**
 
 ```cmake
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: LGPL-2.1-or-later
 cmake_minimum_required(VERSION 3.24)
 project(imgcore VERSION 1.0.0 LANGUAGES C CXX)
 
@@ -287,7 +287,7 @@ endif()
 - [ ] **Step 5: write `tests/c_header_test.c` (compile-only check that the header is valid C11).**
 
 ```c
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
 #include "imgcore/imgcore.h"
 
 _Static_assert(sizeof(ic_box) == 16, "ic_box is four int32");
@@ -311,7 +311,7 @@ cmake --build $MAGPIE_DATA/build/imgcore -j && ctest --test-dir $MAGPIE_DATA/bui
 
 Expected: builds; `imgcore_test` passes.
 
-- [ ] **Step 8: LICENSE** is the MIT text with `Copyright (c) 2026 the magpie-image-viewer authors`. README states the
+- [ ] **Step 8: LICENSE** is the full GNU LGPL v2.1 text; each source file carries `Copyright (c) 2026 the magpie-image-viewer authors` and the SPDX line. README states the
   purpose (one paragraph), the consumer snippet from Task 3.1 Step 2 and the formatting rule.
 - [ ] **Step 9: commit.**
 
@@ -336,7 +336,7 @@ git commit -m "imgcore: C image types, INTERFACE target and FP helpers"
 - [ ] **Step 1: write the failing tests in `tests/imgcore_test.cpp`.**
 
 ```cpp
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LGPL-2.1-or-later
 #include "imgcore/imgcore.hpp"
 #include <cstdio>
 #include <cstring>
@@ -417,7 +417,7 @@ int main()
 - [ ] **Step 3: write `include/imgcore/error.hpp`.**
 
 ```cpp
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LGPL-2.1-or-later
 // Errors at the C boundary. A library throws ic::error (or lets std::bad_alloc escape) inside api_guard; the guard
 // turns it into an ic_status and keeps the message for <lib>_last_error(). The slot is an inline function's
 // thread_local: with hidden visibility (imgcore_library_defaults) each shared library has its own.
@@ -484,7 +484,7 @@ template <class F> ic_status api_guard(F &&f) noexcept
 - [ ] **Step 4: write `include/imgcore/view.hpp`.**
 
 ```cpp
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LGPL-2.1-or-later
 // Box and ImageView: typed, non-owning views over ic_image. Bounds are checked by assert in debug builds only.
 #pragma once
 #include "imgcore/error.hpp"
@@ -563,7 +563,7 @@ template <class T> struct ImageView {
 - [ ] **Step 5: write `include/imgcore/imgcore.hpp`** (umbrella; `pool.hpp` and `isa.hpp` join it in Tasks 1.3, 1.4).
 
 ```cpp
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LGPL-2.1-or-later
 #pragma once
 #include "imgcore/error.hpp"
 #include "imgcore/imgcore.h"
@@ -641,7 +641,7 @@ static void test_pool()
 
 - [ ] **Step 2:** Build. Expected: compile errors (`ic::parallel_for` undeclared).
 - [ ] **Step 3: write `include/imgcore/pool.hpp`.** Start from a verbatim copy of `sharplib/src/par.h` (112 lines,
-  namespace `sharp_par` becomes `ic`, licence line becomes MIT, which the author of both files may do), then make
+  namespace `sharp_par` becomes `ic`, licence line becomes LGPL-2.1-or-later, which the author of both files may do), then make
   these changes:
 
 ```cpp
@@ -1729,7 +1729,7 @@ results merge with the measured difference in the commit body: per output max ab
   maxflow untouched); section 5 parity (2.1 to 2.3, used by every refactor task); section 6 migration (5.1 to 5.5);
   band to level (4.6 rule 10, 5.3); test data local (0.1); section 7 UI (7.1, 7.2; flicker on its own branch);
   section 8 rollout order (phases 1 to 7; 3 and 4 in parallel; magpie on old builds until Phase 5).
-- Deliberate deviations: imgcore is MIT (spec does not name a licence; crxfast is LGPL-2.1-only, see handoff);
+- Deliberate deviations: imgcore is LGPL-2.1-or-later (user choice 2026-10-05; fits crxfast LGPL-2.1-only and sharplib GPL-3.0-or-later);
   `subject.cpp` gets five modules if the seeded path is not separate code (Task 4.3); Pan Diff keeps a per-handle
   pool (Task 4.1).
 - Names used across tasks: `ic::parallel_for`, `ic::resolve_threads`, `ic::api_guard`, `ic::ImageView<T>::from`,

@@ -22,9 +22,9 @@ Repositories sit side by side under one parent folder (`<root>`).
   `R52_8968_library_edges_points_fine.png` (the user's) and, until committed, these two notes.
 - sharplib: `main` at `e59bfbe` (ABI 3, `sharp_version() == 3`). Untracked `.claude/` folder: leave it.
   `<root>/sharplib/build` is the build the user's running viewer loads. **Never rebuild or touch it.**
-- crxfast: `main` at `001d3ba` (ABI 1). The checkout is on branch **`r5m2-burst-shot-number`**, four commits ahead of
-  main and not merged (it adds `crxfast_get_camera_info`, `get_r5m2_meta`, `r5m2_meta_size`, `camera_info_path`,
-  `r5m2_meta_path`). See open question 2.
+- crxfast: `main` at `509a3d3` (ABI 1): `r5m2-burst-shot-number` merged on 2026-10-05 (adds
+  `crxfast_get_camera_info`, `get_r5m2_meta`, `r5m2_meta_size`, `camera_info_path`, `r5m2_meta_path`); the branch
+  and `r5m2-meta` are deleted. The checkout is on `main`. The crxfast reference build (Task 0.2) uses `509a3d3`.
 - imgcore: does not exist yet. Task 1.1 creates `<root>/imgcore`.
 - Other folders under `<root>` (`exiftool`, `r5m2dec`, `sharplib-klt`, `EXIF-DECODING-HANDOFF.md`) are not part of
   this programme. Do not modify the exiftool repository.
@@ -80,7 +80,11 @@ the user should confirm on a real Auto Seed run.
 
 ## Answered on 2026-10-05
 
-- **crxfast branch `r5m2-burst-shot-number`: merge it** into crxfast main before Phase 3 (check `git merge-base`
+- **imgcore licence: LGPL-2.1-or-later.** Copyleft, fits crxfast (LGPL-2.1-only) and sharplib (GPL-3.0-or-later).
+  The plan's SPDX lines and LICENSE step are updated. The pool code taken from sharplib's `par.h` is relicensed to
+  LGPL-2.1-or-later in imgcore by the same author.
+
+- **crxfast branch `r5m2-burst-shot-number`: merge it** (done: crxfast `509a3d3`) into crxfast main before Phase 3 (check `git merge-base`
   first). Task 3.2 then splits its CTMD CameraInfo code into a `ctmd` module (`src/ctmd.cpp`,
   `include/crxfast/ctmd.h`), and its exports (`crxfast_get_camera_info`, `get_r5m2_meta`, `r5m2_meta_size`,
   `camera_info_path`, `r5m2_meta_path`) move to ABI 2 with the rest. Its parity cases go into Task 2.2.
@@ -89,19 +93,8 @@ the user should confirm on a real Auto Seed run.
 
 ## Open questions (answer before the named task)
 
-1. **imgcore licence** (before Task 1.1). The user answered "same licences as before, GPL 3 or something", but that
-   has a catch, so confirm the exact choice first. imgcore code is compiled into both libraries: sharplib
-   (GPL-3.0-or-later) and crxfast (**LGPL-2.1-only**, because of the LibRaw-derived code). GPL-3.0 imgcore inside
-   crxfast would make crxfast's binary GPL-3.0 as a whole, and crxfast's own LGPL-2.1-only code cannot be relicensed
-   while it holds LibRaw-derived parts. Choices:
-   - **LGPL-2.1-or-later** (recommended, closest to "same as before"): copyleft like the existing libraries, goes into
-     crxfast unchanged and into sharplib (LGPL-2.1+ can be used in GPL-3.0 code).
-   - GPL-3.0-or-later: matches sharplib and magpie; only possible once Task 3.4 removes LibRaw from crxfast *and* the
-     LibRaw-derived wavelet code there is rewritten, which is out of scope. Not recommended.
-   - MIT: fits everything; not copyleft.
-   The plan's code blocks say `SPDX-License-Identifier: MIT`; replace that with the chosen identifier in every
-   imgcore file (Tasks 1.1 to 1.5) and in the plan's Global Constraints line.
-   The pool code comes from sharplib's `par.h` (GPL-3.0-or-later), which the same author may relicense.
+(Question 1, the licence, is answered above.)
+
 2. **GitHub repository for imgcore** (after Task 1.5). Agents never push. The user creates
    `github.com/magpie-image-viewer/imgcore` and pushes `main`; then the commit to pin goes into this note and every
    consumer's `IMGCORE_GIT_TAG`. Until then builds use `-DFETCHCONTENT_SOURCE_DIR_IMGCORE=<root>/imgcore`.
