@@ -23,6 +23,7 @@
  * -ffp-contract=off matters for the same reason as in focuskern.c.
  */
 #include <math.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1113,4 +1114,145 @@ KERN_API void bk_sums(const float *y, int H, int W, int stride, int x0, int y0, 
     s[1] = b;
     s[2] = c;
     s[3] = d;
+}
+
+/* ---- blurmeter.rate: noise floor and increment variances of the stacked tiles ------------- */
+
+/* numpy's float32 add.reduce of a contiguous run (pairwise_sum in umath's loops_utils: below 8
+ * values a serial loop, up to 128 eight accumulators combined as a tree, above that split in two
+ * halves at a multiple of 8). It reproduces ndarray.sum bit for bit; the 8-lane loop vectorises
+ * without reassociation */
+static float np_pairwise32(const float *a, ptrdiff_t n)
+{
+    if (n < 8) {
+        float res = -0.0f;
+        for (ptrdiff_t i = 0; i < n; i++)
+            res += a[i];
+        return res;
+    }
+    if (n <= 128) {
+        float r[8];
+        for (int j = 0; j < 8; j++)
+            r[j] = a[j];
+        ptrdiff_t i;
+        for (i = 8; i < n - (n % 8); i += 8)
+            for (int j = 0; j < 8; j++)
+                r[j] += a[i + j];
+        float res = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
+        for (; i < n; i++)
+            res += a[i];
+        return res;
+    }
+    ptrdiff_t n2 = n / 2;
+    n2 -= n2 % 8;
+    return np_pairwise32(a, n2) + np_pairwise32(a + n2, n - n2);
+}
+
+/* Python's a // 2 */
+static int floordiv2(int a) { return a >= 0 ? a / 2 : -((1 - a) / 2); }
+
+/* integral image of a t x t tile in float64: I[(y)(t+1) + x] = sum of w over rows < y, columns < x
+ * (exact for the 0/1 weights blurmeter passes, so equal to numpy's float32 sum in any order) */
+static void integral(const float *w, int t, double *I)
+{
+    for (int x = 0; x <= t; x++)
+        I[x] = 0;
+    for (int y = 0; y < t; y++) {
+        double s = 0;
+        I[(size_t)(y + 1) * (t + 1)] = 0;
+        for (int x = 0; x < t; x++) {
+            s += w[(size_t)y * t + x];
+            I[(size_t)(y + 1) * (t + 1) + x + 1] = I[(size_t)y * (t + 1) + x + 1] + s;
+        }
+    }
+}
+
+/* blurmeter._incr for one tile: (S(x + o) - S(x))^2 * W(x) summed over the pixels whose both ends
+ * lie in the t x t tile, over the sum of W there (at least 1e-6), all in float32 as numpy does it:
+ * d = a - b, p = d * d * w into a contiguous buffer, 0 + pairwise sum */
+static float incr_mean(const float *S, const float *W, const double *I, int t, int ox, int oy, float *buf)
+{
+    const int xa = ox < 0 ? -ox : 0, xb = t - (ox > 0 ? ox : 0);
+    const int ya = oy < 0 ? -oy : 0, yb = t - (oy > 0 ? oy : 0);
+    const int w = xb - xa, h = yb - ya;
+    if (w <= 0 || h <= 0)
+        return 0.0f; /* numpy: an empty sum 0 over 1e-6 */
+    float *q = buf;
+    for (int y = ya; y < yb; y++, q += w) {
+        const float *a = S + (size_t)(y + oy) * t + xa + ox, *b = S + (size_t)y * t + xa, *m = W + (size_t)y * t + xa;
+        for (int x = 0; x < w; x++) {
+            const float d = a[x] - b[x];
+            q[x] = d * d * m[x];
+        }
+    }
+    const float num = 0.0f + np_pairwise32(buf, (ptrdiff_t)w * h);
+    const size_t r0 = (size_t)ya * (t + 1), r1 = (size_t)yb * (t + 1);
+    float den = (float)(I[r1 + xb] - I[r1 + xa] - I[r0 + xb] + I[r0 + xa]);
+    if (den < 1e-6f)
+        den = 1e-6f;
+    return num / den;
+}
+
+/* blurmeter.rate's per-tile arrays from the n stacked t x t tiles S (grey, float32) and Wt (the
+ * region, 0/1), t even, contiguous:
+ *   nz[i]: np.nan_to_num(np.nanpercentile(dx2, 25) / 0.1015) of the squared x-differences dx2 whose
+ *          left pixel lies in the region (0 when none does)
+ *   D[i][a][l] (n x ns x nk): _incr at offset ks[l] * steps[a] on the tile for ks[l] <= lag_full, else
+ *          on the 2x2-binned tile (Sb = _bin2(S), Wb = _bin2(Wt) > 0.5) at offset ks[l] * steps[a] // 2
+ * steps holds ns (dx, dy) pairs. Bit-identical to the numpy code. -> 0, -1 on bad arguments or no
+ * memory (the caller then runs the numpy code) */
+KERN_API int bk_blur_incr(const float *S, const float *Wt, int n, int t, const int *steps, int ns, const int *ks,
+                          int nk, int lag_full, float *nz, float *D)
+{
+    if (n < 0 || t < 2 || t % 2 || ns < 0 || nk < 0)
+        return -1;
+    const int tb = t / 2;
+    const size_t tt = (size_t)t * t, bb = (size_t)tb * tb;
+    float *buf = (float *)malloc(sizeof(float) * (tt + 2 * bb));
+    double *I = (double *)malloc(sizeof(double) * ((size_t)(t + 1) * (t + 1) + (size_t)(tb + 1) * (tb + 1)));
+    if (!buf || !I) {
+        free(buf);
+        free(I);
+        return -1;
+    }
+    float *Sb = buf + tt, *Wb = Sb + bb;
+    double *Ib = I + (size_t)(t + 1) * (t + 1);
+    for (int i = 0; i < n; i++) {
+        const float *s = S + (size_t)i * tt, *w = Wt + (size_t)i * tt;
+        /* noise floor: the region's squared lag-1 x-differences */
+        int m = 0;
+        for (int y = 0; y < t; y++) {
+            const float *sr = s + (size_t)y * t, *wr = w + (size_t)y * t;
+            for (int x = 0; x + 1 < t; x++)
+                if (wr[x] > 0) {
+                    const float d = sr[x + 1] - sr[x];
+                    buf[m++] = d * d;
+                }
+        }
+        nz[i] = m ? quantile32(buf, m, 0.25) / 0.1015f : 0.0f;
+        /* 2x2-binned tile, as _bin2: ((a00 + a10) + a01) + a11, times 0.25 */
+        for (int y = 0; y < tb; y++)
+            for (int x = 0; x < tb; x++) {
+                const size_t o = (size_t)(2 * y) * t + 2 * x;
+                Sb[(size_t)y * tb + x] = 0.25f * (((s[o] + s[o + t]) + s[o + 1]) + s[o + t + 1]);
+                Wb[(size_t)y * tb + x] = 0.25f * (((w[o] + w[o + t]) + w[o + 1]) + w[o + t + 1]) > 0.5f ? 1.0f : 0.0f;
+            }
+        integral(w, t, I);
+        integral(Wb, tb, Ib);
+        for (int a = 0; a < ns; a++) {
+            const int sx = steps[2 * a], sy = steps[2 * a + 1];
+            for (int l = 0; l < nk; l++) {
+                const int k = ks[l];
+                float v;
+                if (k <= lag_full)
+                    v = incr_mean(s, w, I, t, sx * k, sy * k, buf);
+                else
+                    v = incr_mean(Sb, Wb, Ib, tb, floordiv2(sx * k), floordiv2(sy * k), buf);
+                D[((size_t)i * ns + a) * nk + l] = v;
+            }
+        }
+    }
+    free(buf);
+    free(I);
+    return 0;
 }
