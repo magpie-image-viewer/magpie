@@ -29,6 +29,7 @@ it, with source 'fast-partial', only when exiftool cannot be started.
 
 import re, struct
 from .fastmeta_tables import T
+from . import r5m2tags
 
 
 class Unsupported(Exception):
@@ -125,9 +126,12 @@ def _sharpness(v):
     return f'+{v}' if v > 0 else v
 
 
-def meta(head, strict=True):
+def meta(head, strict=True, extra=False):
     """the meta.exif_args() tags of a CR3 header (bytes up to mdat) as exiftool reports them.
-    strict=False: the partial reader (module docstring), for use without exiftool only"""
+    strict=False: the partial reader (module docstring), for use without exiftool only.
+    extra=True: also the R5 Mark II / RF tags of the exiftool fork that stock exiftool lacks and that the CMT3
+    maker notes hold (field/r5m2tags.py maker_note_tags: Extender, ExitPupilCode, CameraTemperature2/3,
+    BlackoutFreeShooting, the lens drive counts); the keys exiftool reports are unchanged"""
     head = memoryview(head).tobytes() if not isinstance(head, bytes) else head
     look = _look if strict else _look_partial
     _, bo0, ifd0 = _tiff(head, b'CMT1')
@@ -172,6 +176,7 @@ def meta(head, strict=True):
     # Canon maker notes: binary sub-directories, in tag order (a later priority-1 tag overrides an earlier
     # one; a Priority 0 tag is only stored when the tag is still absent)
     cs = _arr(mn[0x0001], bo, 'h') if _valid(mn, 0x0001, bo) else None
+    fi = None
     if cs is not None:
         if len(cs) > 3:
             out['Quality'] = look('Quality', cs[3])
@@ -297,6 +302,8 @@ def meta(head, strict=True):
             out['FocalLength'] = _num(lv[7] / 10)
     if 'ValidAFPoints' not in out and strict:
         raise Unsupported('no AF info')
+    if extra:
+        out.update(r5m2tags.maker_note_tags(model, cs, fi, mn[0x4019][2] if 0x4019 in mn else None))
     return out
 
 
@@ -310,13 +317,35 @@ def exiftool_error():
     return _ET_ERROR
 
 
-def get(et, name, head):
+def get(et, name, head, extra=False, path=None):
     """meta(head), or exiftool where meta() is unsure (et: a meta.ExifTool; when None, one per process
     is started on first need and reused); -> (dict, source) with source 'fast' or 'exiftool'.
-    When exiftool cannot be started (not installed), the partial reader: source 'fast-partial'."""
+    When exiftool cannot be started (not installed), the partial reader: source 'fast-partial'.
+    extra=True adds the tags of field/r5m2tags.py: the CMT3 ones from the header (also when exiftool answered,
+    from the partial reader), and, when path (the CR3 file) is given and the body is an R5 Mark II, the CTMD
+    CameraInfo ones (one more read of ~17 KB near the end of the file)."""
+    e, src = _get(et, name, head, extra)
+    if extra and path is not None:
+        e.update(r5m2tags.tags(path, head, e.get('Model')))
+    return e, src
+
+
+def add_extra(e, head, path=None):
+    """add the tags of field/r5m2tags.py to a metadata dict e that exiftool produced (exiftool's stock tables lack
+    them): the CMT3 ones from the header, and the CTMD CameraInfo ones when path is given"""
+    try:
+        x = meta(head, strict=False, extra=True)
+        e.update({k: x[k] for k in r5m2tags.KEYS if k in x})
+    except ERRORS:
+        pass
+    if path is not None:
+        e.update(r5m2tags.tags(path, head, e.get('Model')))
+
+
+def _get(et, name, head, extra):
     global _ET, _ET_ERROR
     try:
-        return meta(head), 'fast'
+        return meta(head, extra=extra), 'fast'
     except ERRORS:
         pass
     if et is None and _ET_ERROR is None:
@@ -330,10 +359,14 @@ def get(et, name, head):
         et = _ET
     if et is not None:
         try:
-            return et.meta(name, head), 'exiftool'
+            e = et.meta(name, head)
         except (OSError, RuntimeError) as x:  # exiftool died or its pipe broke
             if et is _ET:
                 _ET, _ET_ERROR = None, f'exiftool failed ({x})'
             else:
                 raise
-    return meta(head, strict=False), 'fast-partial'
+        else:
+            if extra:
+                add_extra(e, head)
+            return e, 'exiftool'
+    return meta(head, strict=False, extra=extra), 'fast-partial'

@@ -23,7 +23,7 @@ Nothing screen-specific (markers, barcode, focus strip) is read.
 import os, re
 import numpy as np
 from PIL import Image, ImageDraw
-from field import cr3, focus_abs, meta, optics, orf, sharp, subject, tjdec
+from field import cr3, fastmeta, focus_abs, meta, optics, orf, sharp, subject, tjdec
 
 DESC = 12  # box descriptor: DESC x DESC grey samples of the box area
 GDESC = (32, 22)  # whole-frame descriptor
@@ -76,6 +76,7 @@ def analyse(path, tile_dir=None):
     else:
         head, jpg = cr3.read_cr3(path)
         e = _ET.meta(name, head)
+        fastmeta.add_extra(e, head, path)
         prv = _prvw(head)
     W, H, _ = tjdec.header(jpg)
     boxes = meta.af_boxes(e, W, H)
@@ -109,6 +110,7 @@ def analyse(path, tile_dir=None):
     for k in meta.TEXT_TAGS[1:]:
         if k != 'AFPointsInFocus':
             row[k] = e.get(k)
+    row.update((k, e.get(k)) for k in meta.EXTRA_TAGS)  # R5 Mark II tags (field/r5m2tags.py); None elsewhere
     focus_pts = _in_focus_points(e)
     row['af_in_focus'] = len(focus_pts)
     if len(boxes) == 1:
