@@ -258,14 +258,18 @@ def _partial(c):
     return [list(m) for m in (c.get('meas') or []) if isinstance(m, (list, tuple)) and len(m) == 3]
 
 
-def calibrate(paths, mapper=map, folder=''):
-    """Noise Anchor for a folder before its analysis pass: the camera settings (key) of CAL_FILES header-read
-    files spread over paths, and for each setting without a valid entry in the calibration file, fa_sn of up to
-    CAL_FRAMES single-box frames at ISO >= CAL_ISO_MIN (the range of the reference curve), spread across ISO. A
-    setting with at least CAL_MIN measured frames gets its entry and keeps it (the threshold of cached rows must not move); a setting with
-    fewer keeps its measurements (entry state failed, meas) and adds to them with the next folder until CAL_MIN.
-    mapper: map-like (a process pool's map). -> summary dict(keys: {key: entry}, ms, measured, file) for the API
-    and the log; None when the calibration is off"""
+def cal_files(paths):
+    """the CAL_FILES CR3 files, spread over paths, whose headers calibrate_plan reads"""
+    return _spread(sorted(p_ for p_ in paths if str(p_).lower().endswith('.cr3')), CAL_FILES)
+
+
+def calibrate_plan(paths, mapper=map, folder='', heads=None):
+    """Noise Anchor, stage 1: the camera settings (key) of the cal_files header-read files, and for each setting
+    without a valid entry in the calibration file, the frames to measure (up to CAL_FRAMES single-box frames at
+    ISO >= CAL_ISO_MIN, the range of the reference curve, spread across ISO).
+    mapper: map-like (a process pool's map). heads: the cal_head results of the cal_files when the caller has
+    read them already. -> plan dict (for calibrate_finish; plan['frames'] lists the paths to measure), or None
+    when the calibration is off"""
     import json, time as _t
 
     p = calib_path()
@@ -278,7 +282,8 @@ def calibrate(paths, mapper=map, folder=''):
     except (OSError, ValueError):
         doc = {}
     have = doc.get('keys', {}) if isinstance(doc, dict) else {}
-    heads = list(mapper(cal_head, _spread(sorted(p_ for p_ in paths if str(p_).lower().endswith('.cr3')), CAL_FILES)))
+    if heads is None:
+        heads = list(mapper(cal_head, cal_files(paths)))
     by = {}
     for path, k, iso, single in heads:
         if k is not None:
@@ -294,11 +299,23 @@ def calibrate(paths, mapper=map, folder=''):
             (iso, path) for iso, single, path in lst if single and iso >= CAL_ISO_MIN and _fid(path) not in old
         )
         todo[k] = [path for _, path in _spread(cand, CAL_FRAMES)]
+    frames = [x for v in todo.values() for x in v]
+    return dict(path=p, t0=t0, have=have, heads=len(heads), todo=todo, seen=seen, frames=frames, folder=folder)
+
+
+def calibrate_finish(plan, res):
+    """Noise Anchor, stage 2: res maps each path of plan['frames'] to (ISO, fa_sn), the pair cal_measure or
+    row_measure gives (fa_sn NaN when it cannot be measured). A setting with at least CAL_MIN measured frames
+    gets its entry and keeps it (the threshold of cached rows must not move); a setting with fewer keeps its
+    measurements (entry state failed, meas) and adds to them with the next folder until CAL_MIN. The
+    calibration file is written. -> summary dict(keys: {key: entry}, ms, measured, headers) for the API and
+    the log"""
+    import json, time as _t
+
+    p, have, todo, seen, folder = plan['path'], plan['have'], plan['todo'], plan['seen'], plan['folder']
     measured = 0
     if todo:
-        flat = [x for v in todo.values() for x in v]
-        res = {path: (iso, sn) for path, iso, sn in mapper(cal_measure, flat)} if flat else {}
-        measured = len(flat)
+        measured = len(plan['frames'])
         for k, lst in todo.items():
             new = [
                 [res[x][0], res[x][1], _fid(x)]
@@ -348,7 +365,30 @@ def calibrate(paths, mapper=map, folder=''):
             except OSError:
                 pass
     keys = {k: dict(have[k], frames_in_sample=seen[k]) for k in seen if k in have}
-    return dict(keys=keys, measured=measured, headers=len(heads), ms=round(1e3 * (_t.perf_counter() - t0), 1))
+    ms = round(1e3 * (_t.perf_counter() - plan['t0']), 1)
+    return dict(keys=keys, measured=measured, headers=plan['heads'], ms=ms)
+
+
+def row_measure(row):
+    """(ISO, fa_sn) of a first-pass row without its RAW step: the pair cal_measure gives for the same frame. The
+    row's fa_sn is the library's noise sigma on the same box and pixels, bit-identical to cal_measure's; NaN for
+    a row without one (error row, no single AF box)"""
+    sn = _f(row.get('fa_sn')) if 'error' not in row else math.nan
+    return _f(row.get('iso')), sn
+
+
+def calibrate(paths, mapper=map, folder=''):
+    """Noise Anchor for a folder before its analysis pass: calibrate_plan, fa_sn of the planned frames through
+    mapper (cal_measure), then calibrate_finish. The viewer and af_field.py measure the planned frames inside
+    their first pass instead (af_field.first_pass, row_measure).
+    mapper: map-like (a process pool's map). -> summary dict(keys: {key: entry}, ms, measured, headers) for the
+    API and the log; None when the calibration is off"""
+    plan = calibrate_plan(paths, mapper, folder)
+    if plan is None:
+        return None
+    flat = plan['frames']
+    res = {path: (iso, sn) for path, iso, sn in mapper(cal_measure, flat)} if flat else {}
+    return calibrate_finish(plan, res)
 
 
 def describe_calibration(summary):

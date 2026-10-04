@@ -128,9 +128,9 @@ def _init(tiles, backend=None):
     os.environ.setdefault('MAGPIE_ORT_THREADS', '1')
 
 
-def _work(p):
+def _work(p, raw=True):
     try:
-        return boxbackend.analyse(p, _TILES, _BACKEND)
+        return boxbackend.analyse(p, _TILES, _BACKEND, raw)
     except Exception as e:  # keep going; the row records the error
         return dict(
             file=os.path.basename(p),
@@ -138,6 +138,131 @@ def _work(p):
             path=os.path.abspath(p),
             error=f'{type(e).__name__}: {e}',
         )
+
+
+def first_pass(pool, work, todo, folder, jobs, on_cal=None, cancelled=None):
+    """generator over the first pass of the files todo: yields (index into todo, finished row) in the order the
+    rows are done. work(path, raw) is the pool worker (_work, or cr3compat.work); pool the process pool; jobs its
+    worker count. The Noise Anchor calibration (rawgate.calibrate_plan / calibrate_finish) overlaps the analysis
+    instead of preceding it: the headers are read as pool tasks, the frames to measure go to the front of the
+    queue, and their fa_sn comes from their own analysis rows (rawgate.row_measure, bit-identical to the
+    separate measurement of rawgate.calibrate). The gate needs the threshold, so a frame analysed before the
+    calibration is done runs without its RAW step (raw False) and gets it as a second pool task
+    (rawgate.add_to_row) after the calibration; every later frame runs analysis and RAW step as one task. A row
+    equals the row of the one-task analysis. Only about jobs + 2 analyses are queued at a time, so the
+    calibration frames start at once and the first rows are finished early. on_cal(summary, error) is called
+    once, when the calibration is done (summary None: calibration off; error the exception when it failed, and
+    the anchor threshold gates). cancelled() true stops the pass (the queued tasks are dropped; CancelledError
+    is raised)."""
+    from collections import deque
+    from concurrent.futures import CancelledError, FIRST_COMPLETED, wait
+
+    from field import rawgate
+
+    n = len(todo)
+    window = max(2, jobs) + 2
+    queue = deque(range(n))  # indices not yet submitted; the calibration frames move to the front
+    sent = set()
+    futs = {}  # future -> (kind: 'h' header, 'a' analysis with its RAW step, 'b' analysis alone, 'r' RAW step alone; index)
+    files = rawgate.cal_files(todo) if rawgate.calib_path() is not None else []
+    heads, nheads = {}, 0
+    for k, f in enumerate(files):
+        futs[pool.submit(rawgate.cal_head, f)] = ('h', k)
+        nheads += 1
+    plan = need = None
+    meas = {}  # index -> (ISO, fa_sn) of every analysed row; the calibration frames' pairs are taken from it
+    calibrated = rawgate.calib_path() is None  # off: the anchor rule alone, the RAW steps may start at once
+    if calibrated and on_cal is not None:
+        on_cal(None, None)
+    held = []  # (index, row) of analysed single-box frames waiting for the calibration
+    path_of = {p: i for i, p in enumerate(todo)}
+    n_an = 0  # analysis tasks in flight
+
+    def calibrate_done(res_err):
+        nonlocal calibrated
+        calibrated = True
+        if on_cal is not None:
+            on_cal(*res_err)
+
+    def try_finish():
+        if need is None or calibrated or any(i not in meas for i in need):
+            return
+        try:
+            out = (rawgate.calibrate_finish(plan, {todo[i]: meas[i] for i in need}), None)
+        except Exception as e:
+            out = (None, e)
+        calibrate_done(out)
+
+    try:
+        while True:
+            if cancelled is not None and cancelled():
+                raise CancelledError
+            if plan is None and not calibrated and len(heads) == nheads:
+                try:
+                    plan = rawgate.calibrate_plan(todo, folder=folder, heads=[heads[k] for k in range(nheads)])
+                except Exception as e:
+                    plan = False
+                    calibrate_done((None, e))
+                if plan:
+                    need = [path_of[x] for x in plan['frames']]
+                    for i in reversed(need):
+                        if i not in sent:
+                            queue.appendleft(i)
+                    try_finish()
+            while queue and n_an < window and (calibrated or plan is not None):  # frames wait for the planned set
+                i = queue.popleft()
+                if i in sent:
+                    continue
+                sent.add(i)
+                futs[pool.submit(work, todo[i], calibrated)] = ('a' if calibrated else 'b', i)
+                n_an += 1
+            if calibrated and held:
+                for i, row in held:
+                    futs[pool.submit(rawgate.add_to_row, todo[i], row)] = ('r', i)
+                held = []
+            if not futs:
+                if queue:
+                    continue
+                break
+            done, _ = wait(list(futs), timeout=0.1, return_when=FIRST_COMPLETED)
+            for f in done:
+                kind, i = futs.pop(f)
+                r = f.result()
+                if kind == 'h':
+                    heads[i] = r
+                elif kind == 'r':
+                    yield i, r
+                else:
+                    n_an -= 1
+                    meas[i] = rawgate.row_measure(r)
+                    if kind == 'b' and r.get('af_mode') == 'single' and 'error' not in r:
+                        held.append((i, r))  # analysed before the calibration was done: the RAW step follows
+                    else:
+                        yield i, r
+            try_finish()
+    finally:
+        for f in futs:
+            f.cancel()
+
+
+def warm():
+    """pool task of the viewer's warm start: import in this worker what the first pass uses on its first frame
+    (the initializer loads only libsharp), so that the first folder opened does not pay for the imports"""
+    from field import (
+        blurmeter,
+        cppmodel,
+        cr3,
+        cr3compat,
+        fastframe,
+        fastmeta,
+        precap,
+        rawcrop,
+        rawfeat,
+        rawfeat_cpp,
+        rawgate,
+    )  # noqa: F401
+
+    return os.getpid()
 
 
 def rescore_merged(fr):
@@ -325,8 +450,10 @@ def main():
         )
         pool = ProcessPoolExecutor(a.j, initializer=_init, initargs=(tiles, box['name']))
         try:
-            if box['name'] == 'cpp':  # the RAW step runs on cpp rows only
-                cal = rawgate.calibrate(todo, lambda f, xs: pool.map(f, xs, chunksize=4), a.inputs[0])
+
+            def on_cal(cal, err):
+                if err is not None:  # the anchor threshold gates the frames
+                    print(f'noise gate calibration failed: {type(err).__name__}: {err}', file=sys.stderr)
                 if cal is not None:
                     print(
                         f"noise gate calibration: {cal['headers']} headers, {cal['measured']} frames measured, "
@@ -335,10 +462,14 @@ def main():
                     )
                 for line in rawgate.describe_calibration(cal):
                     print(f'  {line}', file=sys.stderr)
-            for k, (p, r) in enumerate(zip(todo, pool.map(_work, todo, chunksize=4))):
+
+            got = [None] * len(todo)
+            for n_done, (k, r) in enumerate(first_pass(pool, _work, todo, a.inputs[0], a.j, on_cal=on_cal), 1):
+                got[k] = r
+                if n_done % 500 == 0:
+                    print(f'  {n_done}/{len(todo)}  {n_done / (time.time() - t0):.1f} files/s', file=sys.stderr)
+            for p, r in zip(todo, got):
                 cache[sig(p)] = r
-                if (k + 1) % 500 == 0:
-                    print(f'  {k + 1}/{len(todo)}  {(k + 1) / (time.time() - t0):.1f} files/s', file=sys.stderr)
             pool.shutdown()
         except BaseException:  # Ctrl-C or an error: drop the queued frames and end the workers at once
             procs = list((getattr(pool, '_processes', None) or {}).values())
