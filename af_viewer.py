@@ -94,7 +94,7 @@ from field import (
 )  # noqa: E402
 from field import blurscale  # noqa: E402
 from field import fastframe  # noqa: E402
-from field import denoise, libview, rawcrop, rawgate  # noqa: E402
+from field import cpus, denoise, libview, rawcrop, rawgate  # noqa: E402
 from field import lensfloor  # noqa: E402
 from field import stackmap  # noqa: E402
 from field import subject, subject_cpu  # noqa: E402
@@ -2421,7 +2421,8 @@ TRACK_LOCK = threading.Lock()  # one track at a time (the detector session and t
 TRACKED_LOCK = threading.Lock()  # tracked.json: the applied tracks
 MANCHORS_LOCK = threading.Lock()  # motion_anchors.json: the user's motion anchors
 SUBJ_BANDS = ('sharp', 'likely', 'unsure', 'soft')  # the Subject Score bands that replace the box band
-TRACK_MEASURE_JOBS = max(1, min(8, (os.cpu_count() or 2) // 2))  # threads measuring a track's frames
+# threads measuring a track's frames: 4 was the fastest and least energy per frame of 1-12 on 8 cores at 15 W
+TRACK_MEASURE_JOBS = max(1, min(4, cpus.usable()))
 TRACKED_JOBS = {}  # (folder, stored key) -> 'queued' | 'running' | 'failed: why' (tracked_remeasure)
 RAWFEAT = libview.Cache(64)  # the merged score's RAW features of the last frames (dict, or dict(error=why))
 
@@ -5055,7 +5056,7 @@ def main():
         default=RATINGS_PATH_DEFAULT,
         help='CSV the user\'s frame ratings are appended to (default %(default)s)',
     )
-    ap.add_argument('-j', type=int, default=max(1, (os.cpu_count() or 2) - 2), help='analysis worker processes')
+    ap.add_argument('-j', type=int, default=max(1, cpus.usable() - 2), help='analysis worker processes')
     ap.add_argument(
         '--det-mode',
         choices=af_field.DET_MODES,

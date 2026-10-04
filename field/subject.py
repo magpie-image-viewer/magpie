@@ -40,8 +40,8 @@ Environment:
                       default: the available ones among CUDA, ROCm, MIGraphX, DirectML,
                       OpenVINO, WebGPU, then CPU. A provider that fails to initialise falls
                       back to CPU.
-  MAGPIE_ORT_THREADS     intra-op threads per session (default: onnxruntime's choice);
-                      set it to 1-2 when many worker processes each hold a session.
+  MAGPIE_ORT_THREADS     intra-op threads per session (default default_ort_threads(): one per CPU,
+                      at most 8); set it to 1-2 when many worker processes each hold a session.
   MAGPIE_DET_MODE        exact (default here): fp32; fast: ncnn fp16 on the GPU, else the INT8
                       model FAST_CPU_MODEL on onnxruntime when it is in the models folder and
                       MAGPIE_SUBJECT_MODEL is not set. The viewer sets it (default fast); the
@@ -58,7 +58,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import det_backend, paths, tjdec
+from . import cpus, det_backend, paths, tjdec
 
 # $MAGPIE_DATA/_models when MAGPIE_DATA is set, else <repo>/models (field/paths.py); MAGPIE_MODELS overrides it
 DEFAULT_MODEL_DIR = paths.models()
@@ -285,14 +285,22 @@ def _providers(ort):
     return [p for p in PREFERRED_PROVIDERS if p in avail] or ['CPUExecutionProvider']
 
 
+def default_ort_threads():
+    """intra-op threads of a session when MAGPIE_ORT_THREADS is not set: one per usable CPU, at most 8. On 8 cores
+    (16 threads) at 15 W, 8 threads without spinning ran the INT8 model in 83 ms per frame and 1.24 J; onnxruntime's
+    own default (a thread per core, spinning) took 87 ms, 2.0 J and three times the CPU time, and its INT8 detections
+    differed slightly from those of every fixed count from 1 to 8, which all agree"""
+    return min(8, cpus.usable())
+
+
 def _open(ort, mp):
     so = ort.SessionOptions()
     th = os.environ.get('MAGPIE_ORT_THREADS')
-    if th and th.isdigit() and int(th) > 0:
-        so.intra_op_num_threads = int(th)
-        so.inter_op_num_threads = 1
-        # many worker processes each with a few threads: idle threads must not spin on the cores
-        so.add_session_config_entry('session.intra_op.allow_spinning', '0')
+    so.intra_op_num_threads = int(th) if th and th.isdigit() and int(th) > 0 else default_ort_threads()
+    so.inter_op_num_threads = 1
+    # idle threads must not spin on the cores: a power-limited CPU loses the power to the cores that work, and many
+    # worker processes each with a few threads would steal each other's cores
+    so.add_session_config_entry('session.intra_op.allow_spinning', '0')
     so.log_severity_level = 3
     for plist in (_providers(ort), ['CPUExecutionProvider']):
         try:

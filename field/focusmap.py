@@ -21,17 +21,17 @@ the AF box centre falls in, the sharpest chunk's p and its distance from the AF 
 sharp chunks (p >= SHARP_P) lies on the AF box or on a subject box.
 """
 
-import math, os, threading, time
+import math, threading, time
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-from field import tjdec
+from field import cpus, tjdec
 
 CHUNK = 512  # chunk side, px of the full-size frame
 MIN_TILES = 1  # a chunk needs this many qualifying 160 px tiles (tiles_c) for a p
 SHARP_P = 0.5  # a chunk with p >= SHARP_P counts as sharp
-THREADS = min(8, os.cpu_count() or 1)
+THREADS = min(8, cpus.usable())
 _pool = None
 _pool_lock = threading.Lock()
 

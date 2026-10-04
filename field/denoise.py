@@ -20,16 +20,16 @@ Threads: THREADS per call (at most 4) and at most CONCURRENT calls at once, so a
 core. The output is bit-identical at every thread count.
 """
 
-import ctypes, io, os, threading, time
+import ctypes, io, threading, time
 
 import numpy as np
 from PIL import Image
 
-from field import rawcrop, rawfeat_cpp
+from field import cpus, rawcrop, rawfeat_cpp
 
 DENOISE_VERSION = 1
 TILE, HOP = 64, 32
-THREADS = max(1, min(4, os.cpu_count() or 1))
+THREADS = min(4, cpus.usable())
 CONCURRENT = 2
 LABEL = 'RAW · denoised (cross-channel Wiener, display only)'
 E_SMALL = -3

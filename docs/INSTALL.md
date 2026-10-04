@@ -251,7 +251,7 @@ Other GPU options measured and not used:
 | `MAGPIE_MODELS` | model folder (default: `$MAGPIE_DATA/_models` when `MAGPIE_DATA` is set, else `<repo>/models`) |
 | `MAGPIE_SUBJECT_MODEL` | model file name(s), comma-separated, first found wins |
 | `MAGPIE_ORT_PROVIDERS` | providers in order of preference, e.g. `DmlExecutionProvider,CPUExecutionProvider` |
-| `MAGPIE_ORT_THREADS` | threads per onnxruntime session; use 1–2 when many worker processes each hold a session |
+| `MAGPIE_ORT_THREADS` | threads per onnxruntime session (default one per usable CPU, at most 8); use 1–2 when many worker processes each hold a session |
 | `MAGPIE_DET_BACKEND` | `auto` (default), `ncnn` or `ort`, see *GPU backend* above |
 | `MAGPIE_NCNN_MODEL` | path of the `.ncnn.param` file (default: the ONNX model's name with `.ncnn.param`); the `.bin` must be next to it |
 | `MAGPIE_NCNN_FP16` | `1`: fp16 on the GPU; `0`: fp32. Unset: fp16 when `MAGPIE_DET_MODE` is `fast` (the viewer's default), else fp32 |

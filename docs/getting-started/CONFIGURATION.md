@@ -103,7 +103,7 @@ See [DETECTOR.md](DETECTOR.md) for the setup.
 | `MAGPIE_DET_LONG` | Long side of the first-pass input, in pixels. | `640` |
 | `MAGPIE_REFINE_LONG` | Long side of the refine-pass input, in pixels. | `640` |
 | `MAGPIE_ORT_PROVIDERS` | onnxruntime execution providers, comma-separated, in order of preference. | CUDA, ROCm, MIGraphX, DirectML, OpenVINO, WebGPU, then CPU, whichever are installed |
-| `MAGPIE_ORT_THREADS` | Threads per onnxruntime session. | onnxruntime's default |
+| `MAGPIE_ORT_THREADS` | Threads per onnxruntime session. Idle threads do not spin. | one per usable CPU, at most 8 (`af_field.py`: 1 per worker) |
 | `MAGPIE_NANO` | `0` turns off the Nano Tracker (`field/nanotrack.py`); `launch.py` then does not fetch its models. | on |
 | `MAGPIE_NANO_BACKBONE`, `MAGPIE_NANO_HEAD` | NanoTrack model file names in `MAGPIE_MODELS`. | `nanotrack_backbone.onnx`, `nanotrack_head.onnx` |
 | `MAGPIE_NANO_THREADS` | Threads of the NanoTrack sessions. | `2` |

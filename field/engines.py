@@ -109,7 +109,7 @@ SPECS = (
         'server',
         'models',
         AUTO,
-        'Threads per onnxruntime session of the detector. Automatic: onnxruntime’s choice. A speed '
+        'Threads per onnxruntime session of the detector. Automatic: one per CPU, at most 8. A speed '
         'choice: stored results stay valid. The next subject selection (T) opens it. Saved in the viewer config',
     ),
     (

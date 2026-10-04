@@ -51,7 +51,7 @@ from collections import OrderedDict
 
 import numpy as np
 
-from field import paths
+from field import cpus, paths
 
 try:
     import rawpy
@@ -61,7 +61,7 @@ except ImportError:  # optional: the switch then says why it cannot decode
 PAD = 2  # demosaic margin (the Malvar-He-Cutler filters are 5 x 5)
 BINS = 64  # tone-curve bins
 BLOCK = 4  # block size of the tone-curve fit
-THREADS = max(1, min(8, os.cpu_count() or 1))  # crxfast threads per window decode
+THREADS = min(8, cpus.usable())  # crxfast threads per window decode
 KEEP = 4  # open crxfast frames kept (a rawpy frame, a whole mosaic, is kept alone)
 CRX_ABI = 1  # crxfast_abi_version() this binding is written for
 

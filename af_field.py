@@ -49,7 +49,7 @@ for _v in ('OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS'):
 import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from field import boxbackend, burst as B, report  # noqa: E402
+from field import boxbackend, burst as B, cpus, report  # noqa: E402
 from field import paths as mounts  # noqa: E402  (camera mount check)
 
 CACHE_V = 'f21'  # f4: frame rows carry the focus_abs features (fa_*); f5: + outline blur fa_ob, fa_obn;
@@ -211,7 +211,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('inputs', nargs='+')
     ap.add_argument('--out', required=True, help='output folder, e.g. field/<set>')
-    ap.add_argument('-j', type=int, default=os.cpu_count())
+    ap.add_argument('-j', type=int, default=cpus.usable())
     ap.add_argument('--jpg', action='store_true', help='read JPGs even where there are CR3s (RAW+JPEG)')
     ap.add_argument('--gap', type=float, default=B.GAP, help='burst gap in s (default %(default)s)')
     ap.add_argument(
