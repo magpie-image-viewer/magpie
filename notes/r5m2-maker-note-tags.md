@@ -14,7 +14,7 @@ CMT3 maker notes (header, parsed by `fastmeta.meta(head, extra=True)`):
 - Extender: FileInfo word 26 (-1 None, 5 RF1.4x, 6 RF2x); any model matching `EOS R(P|\d+)?(m\d)?`.
 - CameraTemperature2 and 3: FileInfo words 87 and 88, value minus 128, degrees Celsius.
 - BlackoutFreeShooting: CameraSettings word 69 (0 On, 1 Off).
-- LensFocusDriveCount, LensDriveCount2, LensPowerOnCount: LensInfo (0x4019) bytes 6, 9, 12, 24-bit big-endian.
+- LensFocusDriveCount, LensDriveCount2, LensInitializationCount: LensInfo (0x4019) bytes 6, 9, 12, 24-bit big-endian. LensInitializationCount counts lens initialisations, one per power-on and one per IS switch flip; the camera reads it at power-on only.
 
 CameraInfo block (maker-note tag 0x000d, 4608 bytes). It is not in the CR3 header. It sits in the first sample of the CTMD timed-metadata track, in mdat near the end of the file. The sample is a list of records (12-byte little-endian header: u32 size, u16 type, 6 bytes); the type 8 record holds a little-endian TIFF maker-note IFD starting 20 bytes into the record. `r5m2tags.camera_info` finds the sample from the header (moov, stsd entry CTMD, stsz, co64/stco), preads about 12 KB of the sample and then the 4608 bytes. Offsets in the block:
 

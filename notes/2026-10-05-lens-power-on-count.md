@@ -1,9 +1,11 @@
-# LensPowerOnCount of 4608 is a real value
+# LensInitializationCount of 4608 is a real value
+
+(renamed from LensPowerOnCount on 2026-10-05)
 
 Agent note, taken from the unmerged branch `r5m2-crxfast` (`notes/crxfast-r5m2-meta.md`), which
 was not merged because the viewer keeps the Python reader for the R5 Mark II CTMD tags.
 
-- LensPowerOnCount, LensFocusDriveCount and LensDriveCount2 are CMT3 LensInfo values (3-byte
+- LensInitializationCount, LensFocusDriveCount and LensDriveCount2 are CMT3 LensInfo values (3-byte
   big-endian at bytes 6, 9 and 12 of tag 0x4019), not CTMD values.
 - 16 of about 41k frames show 4608 (0x1200), all from one session (one card, frames 1944 to 1959,
   RF100-500). The exiftool fork `canon-r5m2-makernotes` reads 4608 for the same files.

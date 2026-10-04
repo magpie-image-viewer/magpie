@@ -152,6 +152,6 @@ Nothing in the file is a JPEG. Here is what each part of the code does with such
 |---|---|
 | ExitPupilCode, Extender, CameraTemperature2 and 3 | FileInfo words 16, 26, 87, 88 (temperature is the word minus 128; Extender on every RF-mount body) |
 | BlackoutFreeShooting | CameraSettings word 69 |
-| LensFocusDriveCount, LensDriveCount2, LensPowerOnCount | LensInfo (0x4019) bytes 6, 9, 12, 24-bit big-endian |
+| LensFocusDriveCount, LensDriveCount2, LensInitializationCount | LensInfo (0x4019) bytes 6, 9, 12, 24-bit big-endian. LensInitializationCount counts lens initialisations, one per power-on and one per IS switch flip; the camera reads it at power-on only |
 | PowerOnTime, PowerOnFileNumber, WakeFileNumber, FormatFileNumber, PowerOnDirectoryNumber, BurstShotNumber, ImageStabilizationMode | CameraInfo offsets 0x084b, 0x0865, 0x0869, 0x0861, 0x0867, 0x0f70, 0x1122 (zero time and file numbers are left out, as ExifTool does) |
 | AFSamplingRate, AFDetectedSubject, AFTrackingTarget, AFDetectedParts, AFTrackingArea, AFEyeUsed | the 168-byte AF tracking record at CameraInfo offset 2 |
