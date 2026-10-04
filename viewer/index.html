@@ -3572,19 +3572,18 @@
     const BLUR_MIN_TILES = 3; // fewer rated tiles: the value is too noisy to name a level
     const blurOf = f => { const px = f && f.blur_px, lvl = f && f.blur_lvl; return typeof px === 'number' && isFinite(px) && lvl ? { px, dir: f.blur_dir, lvl, la: f.blur_la, lc: f.blur_lc, tiles: f.blur_tiles | 0, weak: (f.blur_tiles | 0) < BLUR_MIN_TILES, max: f.blur_max, ring: f.blur_region === 'ring', capped: typeof f.blur_meas === 'number' && f.blur_meas > px, meas: f.blur_meas, exp: +f.exp_s > 0 ? Math.round(1 / f.exp_s) : 0, sat: !(typeof f.blur_meas === 'number' && f.blur_meas > px) && typeof f.blur_max === 'number' && px >= f.blur_max } : null; };
     const STRIP_ICON_MIN_W = 80;   // thumbnail width (px) below which the strip bars lose their icons
-    // Icons, white with a dark outline so they read on every bar colour. Focus: Canon's "Expand AF area: Around" (a centre AF
-    // point with 8 smaller points around it). Blur: a crash-test target (quartered, opposite quadrants filled) with
-    // horizontal motion streaks trailing behind it, like the Blur Busters UFO test targets.
+    // Icons, white with a dark outline so they read on every bar colour. Focus: Canon's "Expand AF area" (a centre AF point
+    // with 4 small points above, below, left and right of it). Blur: a plain white disc with horizontal motion streaks
+    // trailing behind it, like the Blur Busters UFO test targets.
     const ICON_ATTR = 'fill="#fff" stroke="#000" stroke-width=".6" paint-order="stroke" stroke-linejoin="round"';
     const iconFocus = h => {
-      let r = '';
-      for (const y of [0, 5, 10]) for (const x of [0, 5, 10]) if (x !== 5 || y !== 5) r += `<rect x="${x}" y="${y}" width="3" height="3"/>`;
-      return `<svg class="ico" width="${h}" height="${h}" viewBox="-.5 -.5 14 14" ${ICON_ATTR}>${r}<rect x="4.5" y="4.5" width="4" height="4"/></svg>`;
+      const r = [[6, 0.5], [6, 11.5], [0.5, 6], [11.5, 6]].map(([x, y]) => `<rect x="${x}" y="${y}" width="2" height="2" stroke-width="1"/>`).join('');
+      return `<svg class="ico" width="${h}" height="${h}" viewBox="-1 -1 15 15" ${ICON_ATTR}>${r}<rect x="3.75" y="3.75" width="6.5" height="6.5"/></svg>`;
     };
     const iconBlur = h => {
       const ln = [[3.5, 3, 8], [6.5, 0, 8], [9.5, 3, 8]].map(([y, a, b]) => `<line x1="${a}" y1="${y}" x2="${b}" y2="${y}"`);
       const st = ln.map(l => `${l} stroke="#000" stroke-width="2.2" stroke-linecap="round"/>`).join('') + ln.map(l => `${l} stroke="#fff" stroke-width="1" stroke-linecap="round"/>`).join('');
-      const c = '<circle cx="14.5" cy="6.5" r="6" fill="#000"/><path d="M14.5 6.5V1.1A5.4 5.4 0 0 0 9.1 6.5ZM14.5 6.5V11.9A5.4 5.4 0 0 0 19.9 6.5Z" fill="#fff"/>';
+      const c = '<circle cx="14.5" cy="6.5" r="5.6" fill="#fff" stroke="#000" stroke-width=".8"/>';
       return `<svg class="ico" width="${Math.round(h * 21.5 / 13)}" height="${h}" viewBox="-.5 -.5 21.5 14">${st}${c}</svg>`;
     };
     const BL_AXIS = 90;   // px at the right end of the strip blur bar; level edges 15 / 30 / 60 px are ticked
