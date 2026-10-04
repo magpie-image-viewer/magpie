@@ -197,7 +197,51 @@ _sess1 = None  # pass-1 session when MAGPIE_SUBJECT_MODEL1 names another model, 
 _failed = False  # onnxruntime or model missing: do not retry in this process
 _info = {}
 _open_lock = threading.Lock()  # session(): one opening at a time (threads of one process share the session)
-_run_lock = threading.Lock()  # _infer(): one model call at a time; the decode, letterbox and masks run in parallel
+
+
+class _Gate:
+    """_infer()'s turn at the model: one call at a time; the decode, letterbox and masks run in parallel. A caller
+    inside background() waits while a foreground caller waits, so a burst's tracker (each frame's detection needs
+    the frame before) is not queued behind the measurements of frames it has already placed"""
+
+    def __init__(self):
+        self._c = threading.Condition()
+        self._busy = False
+        self._fore = 0  # foreground callers waiting
+
+    def __enter__(self):
+        bg = getattr(_local, 'background', 0) > 0
+        with self._c:
+            if bg:
+                while self._busy or self._fore:
+                    self._c.wait()
+            else:
+                self._fore += 1
+                try:
+                    while self._busy:
+                        self._c.wait()
+                finally:
+                    self._fore -= 1
+            self._busy = True
+
+    def __exit__(self, *exc):
+        with self._c:
+            self._busy = False
+            self._c.notify_all()
+
+
+_local = threading.local()
+_run_lock = _Gate()  # _infer(): one model call at a time, foreground callers first
+
+
+class background:
+    """with subject.background(): this thread's model calls give way to other threads' waiting calls"""
+
+    def __enter__(self):
+        _local.background = getattr(_local, 'background', 0) + 1
+
+    def __exit__(self, *exc):
+        _local.background -= 1
 
 
 def _model_path(env='MAGPIE_SUBJECT_MODEL', default=DEFAULT_MODELS):
@@ -369,7 +413,7 @@ def _letterbox(rgb, long_=None, fixed=None):
 def _infer(sess, x):
     """the model call: NCHW float32 input -> list of output arrays (output0 [, output1 protos]). One call at a
     time per process (_run_lock): the GPU, or onnxruntime's thread pool on the CPU, is busy with one input, and
-    callers on other threads do their decode and postprocessing meanwhile"""
+    callers on other threads do their decode and postprocessing meanwhile; callers in background() go last"""
     with _run_lock:
         return sess.run(None, {sess.get_inputs()[0].name: x})
 
