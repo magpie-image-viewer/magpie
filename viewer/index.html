@@ -715,6 +715,53 @@
       color: #111;
     }
 
+    /* R5 Mark II chips: in-camera shot position in the frame line (amber when frames of the burst are missing) and
+       what the autofocus saw in the AF panel */
+    .chip.shot {
+      background: #2a4a7c;
+      color: #dbe8ff;
+      font-weight: 500;
+    }
+
+    .chip.shot.miss {
+      color: var(--mid);
+    }
+
+    .chip.afs {
+      background: #3a3f4b;
+      color: #dfe6f3;
+      font-weight: 500;
+      margin-right: 2px;
+    }
+
+    .miss {
+      color: var(--mid);
+    }
+
+    .cell .name .sh {
+      color: #9cc3ff;
+    }
+
+    /* a frame with deleted frames of its camera burst just before it: an amber edge */
+    .cell.sg {
+      border-left-color: var(--mid);
+    }
+
+    .si.sg::before {
+      content: '';
+      position: absolute;
+      left: -2px;
+      top: 0;
+      width: 2px;
+      height: 80px;
+      background: var(--mid);
+    }
+
+    .si .sn u {
+      text-decoration: none;
+      color: #9cc3ff;
+    }
+
     .v-sharp {
       background: var(--sharp);
     }
@@ -3711,6 +3758,27 @@
       'BurstShotNumber', 'ImageStabilizationMode', 'AFSamplingRate', 'AFDetectedSubject', 'AFTrackingTarget', 'AFDetectedParts', 'AFTrackingArea', 'AFEyeUsed'];
     const rxHas5 = fr => fr._r5 || !/R5m2$/.test(fr.Model || '') || fr.BurstShotNumber != null;
     const rxNone = v => v == null || v === 'None' || v === 'n/a';
+    // The in-camera shot counter (R5 Mark II BurstShotNumber: 1 for a single shot and the first frame of a burst, then +1
+    // per frame; a deleted frame leaves a gap). The server adds the burst's first and last number and its missing positions
+    // (burst.shot_span: shot_first, shot_last, shot_missing) and per frame the positions missing before it (shot_gap).
+    // null for a single shot, a burst of another body, or a burst whose frames lack the number.
+    function shotInfo(fr) {
+      const b = fr && fr.burst != null ? S.bursts.get(fr.burst) : null, n = fr && fr.BurstShotNumber;
+      if (!b || !fin(n) || !fin(b.shot_last) || b.shot_last < 2) return null;
+      const miss = fin(b.shot_missing) ? b.shot_missing : 0;
+      return { n, last: b.shot_last, first: b.shot_first, miss, text: `${n}/${b.shot_last}${miss > 0 ? ` · ${miss} missing` : ''}` };
+    }
+    const shotTip = si => `Shot ${si.n} of the camera's burst, which ran to shot ${si.last}` +
+      (si.miss > 0 ? `; ${si.miss} of those ${si.last} frames are not in this folder (deleted, or never copied)` : '') + '. Frame counter of the R5 Mark II (BurstShotNumber).';
+    const shotGapOf = fr => fr && fin(fr.shot_gap) && fr.shot_gap > 0 ? fr.shot_gap : 0;
+    // what the R5 Mark II autofocus saw: the subject it detected, the part it tracked and the eye it used, as small chips
+    // (AFDetectedSubject, AFTrackingTarget, AFEyeUsed); '' when the frame has none of them
+    function afSeesChips(fr) {
+      const q = [[fr.AFDetectedSubject, 'subject the camera detected', v => v.replace(/\s*\(.*\)$/, '')],
+      [fr.AFTrackingTarget, 'part of the subject the camera tracked', v => v],
+      [fr.AFEyeUsed, 'eye the autofocus used', v => 'eye ' + v.toLowerCase()]];
+      return q.filter(([v]) => !rxNone(v)).map(([v, t, f]) => `<span class="chip afs" title="${esc(t + ': ' + v)}">${esc(f(String(v)))}</span>`).join(' ');
+    }
     const RXF = [
       { id: 'file', label: 'File name', lv: 1, r: fr => `<b>${esc(fr.file)}</b>` },
       { id: 'time', label: 'Capture time', lv: 1, r: fr => exifTime(fr.time) },
@@ -3747,7 +3815,7 @@
       { id: 'sharp', label: 'Sharpness', lv: 3, set: true, r: fr => fr.Sharpness != null && rxD('sharpness', esc(fr.Sharpness)) },
       { id: 'nr', label: 'Noise reduction', lv: 3, set: true, r: fr => fr.HighISONoiseReduction && rxD('NR', esc(fr.HighISONoiseReduction)) },
       // R5 Mark II maker-note tags (r5: needs R5K; empty on other bodies)
-      { id: 'camburst', label: 'Camera burst shot number (R5 Mark II)', lv: 3, r5: true, r: fr => fin(fr.BurstShotNumber) && rxD('camera burst', '#' + fr.BurstShotNumber) },
+      { id: 'camburst', label: 'Camera burst shot number (R5 Mark II)', lv: 3, r5: true, r: fr => fin(fr.BurstShotNumber) && rxD('camera burst', shotInfo(fr) ? shotInfo(fr).text : '#' + fr.BurstShotNumber) },
       { id: 'ext', label: 'Extender (R5 Mark II)', lv: 3, r5: true, r: fr => !rxNone(fr.Extender) && rxD('ext', esc(fr.Extender.replace(/^Extender /, ''))) },
       { id: 'ismode', label: 'IS mode (R5 Mark II)', lv: 3, r5: true, r: fr => !rxNone(fr.ImageStabilizationMode) && rxD('IS mode', esc(fr.ImageStabilizationMode)) },
       {
@@ -4471,6 +4539,7 @@
       const parts = [`<b>Burst ${b.burst}</b>`, `<span>${b.n} frames${shown !== b.n ? ` (${shown} shown)` : ''}</span>`,
       S.state === 'running' && b.burst === S.lastBurst ? '<span class="d">still analysing</span>' : '',
       `<span class="d">${fmt(b.fps, 1)} fps · ${fmt(b.dur_ms, 0)} ms</span>`,
+      fin(b.shot_last) && b.shot_last > 1 ? `<span class="${b.shot_missing > 0 ? 'miss' : 'd'}" title="Camera shot counter (BurstShotNumber, R5 Mark II): this folder holds ${b.n} of the ${b.shot_last} shots of the camera's burst">shots ${fmt(b.shot_first, 0)}–${fmt(b.shot_last, 0)}${b.shot_missing > 0 ? ` · ${fmt(b.shot_missing, 0)} missing` : ''}</span>` : '',
       `<span class="d">${esc((b.start || '').slice(11, 22))}</span>`];
       const nt = b.n - (b.lost || 0);
       if (sc && nt > 0) parts.push(`<span>sharp ${b.band_sharp ?? 0} · likely ${b.band_likely ?? 0}${b.band_wrong ? ` · wrong part ${b.band_wrong}` : ''} of ${nt} tracked</span>`);
@@ -4502,10 +4571,12 @@
       const fz = f.frozen === 1 ? '<div class="fz">frozen</div>' : f.error ? `<div class="fz" title="${esc(f.note || f.error)}">${f.hdr ? 'HDR' : f.note ? 'n/a' : 'error'}</div>` : '';
       const cp = copiedTo(f.file) ? `<div class="cp" title="copied to ${esc(copiedTo(f.file))}">C</div>` : '';
       const bcol = sc && f.band ? VCOL[f.band] : '#4a4b50';
-      return `<div class="cell" data-k="${k}" data-f="${esc(f.file)}" title="${esc(f.file)}"><div class="im" style="border-bottom-color:${bcol}">` +
+      const sgap = shotGapOf(f), ssi = shotInfo(f);
+      const stip = sgap ? ` · ${sgap} frame${sgap > 1 ? 's' : ''} missing before it (camera shot counter)` : '';
+      return `<div class="cell${sgap ? ' sg' : ''}" data-k="${k}" data-f="${esc(f.file)}" title="${esc(f.file + stip)}"><div class="im" style="border-bottom-color:${bcol}">` +
         `<img loading="lazy" decoding="async"${tr.img ? ` style="${tr.img}"` : ''} src="${url('thumb', f.file)}" alt="">` +
         (over && r % 180 ? `<div class="ov" style="left:${50 * (1 - tr.wf)}%;width:${100 * tr.wf}%;top:${50 * (1 - tr.hf)}%;height:${100 * tr.hf}%">${over}</div>` : over) + `${badge}${bbadge}${star}${fz}${ur}${cp}</div>` +
-        `<div class="name">${esc(f.file)}</div></div>`;
+        `<div class="name">${esc(f.file)}${ssi ? ` <span class="sh" title="${esc(shotTip(ssi))}">#${ssi.n}</span>` : ''}</div></div>`;
     }
     function renderGrid() { patchGrid(null); $('#grid').scrollTop = 0; }
     function htmlEl(h) { const t = document.createElement('template'); t.innerHTML = h; return t.content.firstElementChild; }
@@ -5014,9 +5085,10 @@
         ['AF', servoText(fr)],
         ['Area / subject', `${esc(fr.AFAreaMode ?? '–')} · ${esc(fr.SubjectToDetect ?? '')}`],
         ['Box', `${kindLabel(fr)}${fin(fr.box_size_img) ? ' · ' + fmt(100 * fr.box_size_img, 1) + ' % wide' : ''}${fr.frozen === 1 ? ' · <b>frozen</b>' : ''}${fr.jump === 1 ? ' · jump' : ''}`],
+        ['AF sees', afSeesChips(fr)],
         ['Focus distance', fin(fr.fd_img) ? fmt(fr.fd_img / 1000, 2, ' m') + ` · DOF ${fin(fr.dof_mm) ? fmt(fr.dof_mm, fr.dof_mm < 10 ? 2 : 0, ' mm') : unkOptics(fr)}` : undefined],
         ['Exposure', `${shutter(fr.exp_s)} · f/${fmt(fr.fnum, 1)} · ISO ${fr.iso ?? '–'} · ${fmt(fr.fl, 0, ' mm')}`],
-        ['Burst', b ? `${b.burst}: frame ${fr.i + 1}/${b.n} · ${fmt(fr.t_ms, 0, ' ms')}` : undefined],
+        ['Burst', b ? `${b.burst}: frame ${fr.i + 1}/${b.n} · ${fmt(fr.t_ms, 0, ' ms')}${shotInfo(fr) ? ` · shot ${shotInfo(fr).text}` : ''}` : undefined],
         ['Time', esc((fr.time || '').slice(0, 22))],
       ]);
     }
@@ -5126,8 +5198,8 @@
       ['actionprio', 'af', 'Action priority', fr => esc(fr.ActionPriority)],
       ['shutter', 'exp', 'Shutter', fr => `${shutter(fr.exp_s)} · ${esc(fr.ShutterMode)}`],
       ['apiso', 'exp', 'Aperture / ISO', fr => `f/${fmt(fr.fnum, 1)} · ISO ${fr.iso ?? '–'}`],
-      ['lens', 'exp', 'Lens', fr => `${esc(fr.LensModel)} @ ${fmt(fr.fl, 0, ' mm')}`],
-      ['is', 'exp', 'IS', fr => esc(fr.ImageStabilization)],
+      ['lens', 'exp', 'Lens', fr => `${esc(fr.LensModel)} @ ${fmt(fr.fl, 0, ' mm')}${rxNone(fr.Extender) ? '' : ` + ${esc(String(fr.Extender).replace(/^Extender /, ''))}`}`],
+      ['is', 'exp', 'IS', fr => `${esc(fr.ImageStabilization)}${rxNone(fr.ImageStabilizationMode) ? '' : ` · ${esc(String(fr.ImageStabilizationMode).toLowerCase())}`}`],
       ['drive', 'exp', 'Drive', fr => esc(fr.ContinuousDrive)],
       ['pstyle', 'exp', 'Picture style', fr => `${esc(fr.PictureStyle)} · sharpness ${esc(fr.Sharpness)}`],
       ['level', 'exp', 'Level (roll / pitch)', fr => `${fmt(fr.roll, 1)}° / ${fmt(fr.pitch, 1)}°`],
@@ -5338,6 +5410,7 @@
         `<button class="lvbtn${LV.on ? ' on' : ''}" data-lv="toggle" title="Library view (V): what the C++ sharpness library analysed in the AF box and which pixels decide its score">${U('Library view', 'What the library sees')}</button>` +
         sect('af', 'Autofocus', exfBlock('af', fr), esc(fr.ServoAFCharacteristics ?? '')) +
         sect('box', 'AF box', kv([
+          ['AF sees', afSeesChips(fr)],
           ['Mode', fr.af_mode === 'single' ? 'subject box' : fr.af_mode === 'multi' ? `${fr.af_in_focus} in-focus points` : fr.af_mode === 'none' ? 'none' : undefined],
           fr.af_note ? ['Note', esc(fr.af_note)] : null,
           ['Kind', `${kindLabel(fr)}${fr.box_kind_s && fr.box_kind_s !== fr.box_kind ? ` (smoothed: ${esc(fr.box_kind_s)})` : ''}`],
@@ -5358,6 +5431,7 @@
         sect('exp', 'Exposure & lens', exfBlock('exp', fr), `${shutter(fr.exp_s)} \u00b7 f/${fmt(fr.fnum, 1)} \u00b7 ISO ${fr.iso ?? '\u2013'}`) +
         (b ? sect('burst', 'Burst', kv([
           ['Burst', `${b.burst}: frame ${fr.i + 1} of ${b.n} · ${fmt(fr.t_ms, 0, ' ms')}`],
+          (si => si ? ['Camera shot', `<span title="${esc(shotTip(si))}">${esc(si.text)}</span>`] : null)(shotInfo(fr)),
           ['Length', `${fmt(b.dur_ms, 0, ' ms')} · ${fmt(b.fps, 1)} fps`],
           sc ? ['Sharp / likely (band)', `${b.band_sharp ?? 0} / ${b.band_likely ?? 0} of ${b.n - (b.lost || 0)} tracked`] : null,
           ['Head/eye box share', fin(b.head_share) ? fmt(100 * b.head_share, 0, ' %') : '–'],
@@ -5863,6 +5937,7 @@
       hud.innerHTML = `<div><b>${esc(fr.file)}</b>  <span class="z">${V.view.fit ? 'fit' : ''} ${pc}%</span>` +
         `${V.view.z > (V.bmp ? V.bmp.width / W : 1) * 1.05 && !V.full ? ' · preview res' : ''}` +
         `${idx >= 0 ? `  ·  ${idx + 1}/${S.view.length}` : ''}` +
+        `${(si => si ? `  ·  <span class="chip shot${si.miss > 0 ? ' miss' : ''}" title="${esc(shotTip(si))}">burst ${esc(si.text)}</span>` : '')(shotInfo(fr))}` +
         `${copiedTo(fr.file) ? `  ·  <span class="cpd">copied → ${esc(copiedTo(fr.file))}</span>` : ''}</div>` +
         `<div class="hsel">${sel}</div>` + extra.map(t => `<div class="hx">${t}</div>`).join('');
     }
@@ -6031,14 +6106,14 @@
       const so = (st ? `<i class="st">${st}</i>` : '') +
         (mr ? `<i class="rc" title="your rating: ${esc(rateOf(f).label)}">${rateOf(f).html}</i>` : '') +
         (cp ? `<i class="cp" title="copied to ${esc(cp)}">C</i>` : '') +
-        `<i class="sn">${esc(((f.file || '').replace(/\.[^.]*$/, '').match(/\d+$/) || [f.file || ''])[0])}</i>`;
+        `<i class="sn">${esc(((f.file || '').replace(/\.[^.]*$/, '').match(/\d+$/) || [f.file || ''])[0])}${shotInfo(f) ? ` <u>#${shotInfo(f).n}</u>` : ''}</i>`;
       const bm = sc ? blurOf(f) : null;
       const lab = FS.IW >= STRIP_ICON_MIN_W ? t => `<b>${t === 'focus' ? iconFocus(11) : iconBlur(11)}</b>` : () => '';   // icons only when the bars are wide enough
       const ftip = sc && VSHORT[f.band] ? `focus: ${VNAME[f.band]}, p ${fmt(f.fa_p, 2)}` : 'focus';
       const fb = `<div title="${esc(ftip)}"><i style="background:${fcol}"></i>${sc ? lab('focus') : ''}</div>`;
       const bl = sc ? `<div title="${esc(bm ? blurTip(bm) : 'Motion blur not rated')}">${bm && !bm.weak ? `<i style="background:${BCOL[bm.lvl] || '#fff'}"></i>` : '<i class="un"></i>'}${lab('blur')}</div>` : '';
       const marks = (f.frozen === 1 ? '<i class="fz"></i>' : '') + (S.frames.has(f.file) && f.af_mode !== 'single' ? '<i class="mx">×</i>' : '');
-      const tip = `${f.file}${sc && VSHORT[f.band] ? ` · ${VNAME[f.band]} p ${fmt(f.fa_p, 2)}` : ''}${f.frozen === 1 ? ' · frozen box' : ''}${cp ? ' · copied to ' + cp : ''}`;
+      const sgap = shotGapOf(f), tip = `${f.file}${shotInfo(f) ? ` · shot ${shotInfo(f).text}` : ''}${sgap ? ` · ${sgap} missing before it` : ''}${sc && VSHORT[f.band] ? ` · ${VNAME[f.band]} p ${fmt(f.fa_p, 2)}` : ''}${f.frozen === 1 ? ' · frozen box' : ''}${cp ? ' · copied to ' + cp : ''}`;
       return [so, `<div class="sb">${fb}${bl}</div>${marks}`, tip + (bm ? ` · blur ${bm.weak ? '?' : bm.lvl + ' ' + (bm.sat ? '≥ ' : bm.capped ? '≤ ' : '') + fmt(bm.px, 0) + ' px' + (bm.capped ? ' (limited by 1/' + bm.exp + ' s)' : '')}` : '')];
     }
     function fillStripItem(e, k) {
@@ -6046,6 +6121,7 @@
       e.querySelector('.so').innerHTML = so;
       e.querySelector('.rest').innerHTML = rest;
       e.title = tip;
+      e.classList.toggle('sg', shotGapOf(S.frames.get(S.view[k].file) || S.view[k]) > 0);
       const im = e.querySelector('img'), f0 = S.view[k], t = thumbRot(S.frames.get(f0.file) || f0).img;   // Orientation can arrive after the item was built
       if (im.getAttribute('style') !== (t || null)) t ? im.setAttribute('style', t) : im.removeAttribute('style');
     }
@@ -6061,7 +6137,8 @@
       if (isNarrow()) return s.b == null ? `<b>n/a</b> · ${shown}` : `<b>B${b ? b.burst : s.b}</b> · ${b && shown !== b.n ? `${shown}/` : ''}${b ? b.n : shown}`;
       if (!b) return s.b == null ? `<b>not analysed</b> · ${shown}` : `<b>Burst ${s.b}</b> · ${shown}`;
       return `<b>Burst ${b.burst}</b> · ${shown !== b.n ? `${shown}/` : ''}${b.n} fr${fin(b.dur_ms) && b.n > 1 ? ` · ${(b.dur_ms / 1000).toFixed(2)} s` : ''}` +
-        (fin(b.fps) && b.n > 1 ? ` · ${fmt(b.fps, 0)} fps` : '');
+        (fin(b.fps) && b.n > 1 ? ` · ${fmt(b.fps, 0)} fps` : '') +
+        (fin(b.shot_last) && b.shot_last > 1 ? ` · shots ${fmt(b.shot_first, 0)}–${fmt(b.shot_last, 0)}${b.shot_missing > 0 ? ` <span class="miss">${fmt(b.shot_missing, 0)} missing</span>` : ''}` : '');
     }
     function fdTrace(s) {
       // focus distance at exposure over the burst, on the burst's own scale, drawn under the focus and blur bars (nearer at

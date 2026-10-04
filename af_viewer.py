@@ -247,6 +247,7 @@ FRAME_COLS = [
 FRAME_COLS += [
     c for c in r5m2tags.KEYS if c not in FRAME_COLS
 ]  # R5 Mark II maker-note tags (field/r5m2tags.py), empty elsewhere
+FRAME_COLS += ['shot_gap']  # shots missing before the frame (burst.group); NaN without BurstShotNumber
 SUBJ_COLS = ['subj_box', *focus_abs.SUBJECT_KEYS]  # subject context (field/subject.py), NaN without the detector
 RATE_COLS += SUBJ_COLS
 FRAME_COLS += SUBJ_COLS + [
@@ -337,6 +338,9 @@ BURST_COLS = [
     'start',
     'n',
     'dur_ms',
+    'shot_first',
+    'shot_last',
+    'shot_missing',
     'fps',
     'servo',
     'case',

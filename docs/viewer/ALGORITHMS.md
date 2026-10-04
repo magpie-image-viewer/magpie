@@ -60,7 +60,7 @@ Every algorithm has a two-word name. New algorithms are marked *(proposed)* unti
 
 | Name | Code name | What it does | Output goes to |
 |---|---|---|---|
-| Burst Grouping | `field/burst.py` `group` | Splits a folder into bursts: a new burst after a gap over 0.3 s, a new folder, or a change of drive or Servo settings. | `burst`, `i`, `t_ms`; everything burst-wise below; burst headers and the filmstrip. |
+| Burst Grouping | `field/burst.py` `group` | Splits a folder into bursts. Where two neighbouring frames both carry the R5 Mark II shot counter (`BurstShotNumber`): a new burst when the counter does not increase, when `PowerOnTime` changes, when the step is over 2 s (`BSN_GAP`), or in a new folder; a settings change does not split them. Otherwise (other bodies, older cache rows): a gap over 0.3 s, a new folder, or a change of drive or Servo settings. The counter also gives each burst its first and last shot and its missing shots (`shot_first`, `shot_last`, `shot_missing`), and each frame the shots missing before it (`shot_gap`), shown as the HUD chip and the thumbnail marks. | `burst`, `i`, `t_ms`; everything burst-wise below; burst headers and the filmstrip. |
 | Burst Normalisation | `burst.focus_scores`, `burst.verdicts` | Edge Steepness at one contrast floor per burst, divided by the burst's 75th percentile (`es_rel`), with fallbacks to optics, style or folder references; the old burst-relative verdict. | `es`, `es_ref`, `es_rel`, `verdict`; the AF panel's "Old" rows; `es` feeds the Fusion Score. |
 | Box Behaviour | `burst.box_geometry`, `burst.box_behaviour` | Head or body box, jumps, head/body flips and frozen boxes along the burst. | `box_kind`, `jump`, `kind_flip`, `frozen`; the AF panel, the "Frozen box" filter. |
 | Focus Distance | `burst.focus_distance` | The lens focus distance that belongs to each image (the tag lags by 2.5 frames), depth of field (Sensor Optics: sensor-aware circle of confusion and magnification), and focus hunting. | `fd_img`, `dof_mm`, `fd_rev`; the focus-distance trace under the filmstrip bars (solid on `fd_img`, dashed where it falls back to the `fd_mm` tag). |
@@ -288,7 +288,7 @@ Nothing downstream reads Pan Diff: the tracker, the subject finder, the focus va
 | Anchor Zone *(proposed)* | On for every tracked frame with a selected subject and exactly one AF box (needs the Subject mode selection, T). No switch. | The zone is the library's sharpest block of all (`SM_V` `m5` behaviour). |
 | Subject Fusion *(proposed)* | Setting *Rating* Subject (M), with a selected subject; on whenever the zone has Fusion inputs. No switch. | The Subject Score is the headline and the row says *none: reason*. AF-box mode is unchanged. |
 | Mode Combiner | Not offered in the page. | – |
-| Burst Grouping | Always on (gap 0.3 s). | – |
+| Burst Grouping | Always on (gap 0.3 s; with the shot counter, counter reset or step over 2 s). | – |
 | Burst Normalisation | Always on. | – |
 | Box Behaviour, Focus Distance | Always on. | – |
 | Burst Ranking | Always on; follows the active rating mode and source. | – |

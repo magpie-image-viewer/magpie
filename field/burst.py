@@ -3,9 +3,16 @@
 
 Bursts: frames sorted by capture time (SubSecDateTimeOriginal, 10 ms steps);
 a new burst starts after a gap > `gap` s (default 0.3 s; 30 fps = 33 ms), in a
-new folder, or when the drive / Servo settings change. No R5 II tag marks
-pre-capture frames, so they cannot be flagged; t_ms counts from the first
-frame of the burst.
+new folder, or when the drive / Servo settings change. Frames that carry the
+R5 Mark II in-camera shot counter (BurstShotNumber: 1 for a single shot and
+the first frame of a continuous burst, then +1 per frame; a deleted frame
+leaves a gap) are grouped by it instead: a new burst starts where the number
+does not increase, where PowerOnTime changes, or after a gap > BSN_GAP s
+(frames deleted in between must not join two bursts minutes apart); a
+settings change does not cut such a pair. Pairs of frames without the number
+use the time gap. No R5 II tag marks pre-capture
+frames, so they cannot be flagged; t_ms counts from the first frame of the
+burst.
 
 Box behaviour (single box = subject tracked):
   box_kind  'head' for a square box (Canon's eye/head box; on the screen 100 %
@@ -79,6 +86,7 @@ import pandas as pd
 from . import fitutil
 
 GAP = 0.3
+BSN_GAP = 2.0  # s: longest step inside one burst when BurstShotNumber groups the frames
 ORF_GAP = 1.5  # an ORF stamps whole seconds only (no sub-second tag): a step of 1 s is the same burst
 SHARP = 0.75  # es_rel threshold (best balanced accuracy, all screen batches)
 REF_Q = 0.75  # reference = 75th percentile of es over the burst's tracked frames
@@ -116,16 +124,43 @@ def _boxes(s):
     return [tuple(map(float, b.split(','))) for b in s.split(';')]
 
 
+def shot_numbers(df):
+    """the in-camera shot counter (BurstShotNumber) of the frames of df as a float Series, NaN where a frame lacks it
+    (other cameras, rows of an older cache, a cleared tag); all NaN when the column is missing"""
+    if 'BurstShotNumber' not in df:
+        return pd.Series(np.nan, index=df.index)
+    return pd.to_numeric(df.BurstShotNumber, errors='coerce')
+
+
 def group(df, gap=GAP):
+    """df sorted by capture time with burst (1-based id), i (position in the burst), t_ms and dt_ms added. A frame
+    starts a new burst when its time step from the previous frame exceeds `gap` (1.5 s for ORF), or the folder or
+    the drive / Servo settings change, or the power-on time changes. Where both frames carry BurstShotNumber the
+    counter decides instead of the time step: a new burst when it does not increase (a single shot, or the next
+    release, restarts at 1) or the step exceeds BSN_GAP s. A pair without the counter keeps the time rule."""
     df = df.copy()
     df['ts'] = df.time.map(_ts)
     df = df.sort_values(['ts', 'dir', 'file'], kind='stable').reset_index(drop=True)
-    key = df.dir.astype(str) + '|' + df.setting.astype(str)
     thr = np.where(df.file.str.lower().str.endswith('.orf'), max(gap, ORF_GAP), gap)
-    new = (df.ts.diff().fillna(np.inf) > thr) | (key != key.shift())
+    dt = df.ts.diff()
+    new = dt.fillna(np.inf) > thr
+    n = shot_numbers(df)
+    has = (n.notna() & n.shift().notna()).to_numpy()
+    new = np.where(has, (n <= n.shift()) | (dt > BSN_GAP), new)
+    if 'PowerOnTime' in df:
+        p = df.PowerOnTime
+        new = new | (p.notna() & p.shift().notna() & (p != p.shift())).to_numpy()
+    # a new folder always starts a burst; a settings change only where the counter is missing (one release keeps its
+    # settings, and a tag that flickers inside a burst, such as the whole-area tracking flag, must not cut it)
+    dkey, skey = df.dir.astype(str), df.setting.astype(str)
+    new = pd.Series(new, index=df.index) | (dkey != dkey.shift()) | ((skey != skey.shift()) & ~has)
     df['burst'] = new.cumsum()
     g = df.groupby('burst')
     df['i'] = g.cumcount()
+    # shot_gap: positions of the in-camera counter that have no frame here between the previous frame of the burst
+    # (the start of the count for its first frame) and this one; NaN without the counter
+    n = shot_numbers(df)
+    df['shot_gap'] = n - n.groupby(df.burst).shift().where(df.i > 0, 0) - 1
     df['t_ms'] = ((df.ts - g.ts.transform('min')) * 1000).round()
     df['dt_ms'] = (g.ts.diff() * 1000).round()
     return df
@@ -405,6 +440,17 @@ def _first(g, mask, after=None):
     return float(t.iloc[0]) if len(t) else np.nan
 
 
+def shot_span(g):
+    """(first, last, missing) in-camera shot numbers of the frames g of one burst: the lowest and highest
+    BurstShotNumber, and how many positions up to the highest have no frame here (deleted frames, or frames of
+    the burst that are not in the folder; a burst that starts above 1 counts those before it). NaN each unless
+    every frame carries the number."""
+    n = shot_numbers(g)
+    if not len(n) or not n.notna().all():
+        return np.nan, np.nan, np.nan
+    return float(n.min()), float(n.max()), float(n.max() - len(n))
+
+
 def summarise(df):
     out = []
     for bid, g in df.groupby('burst'):
@@ -426,6 +472,7 @@ def summarise(df):
                 start=r0.time,
                 n=len(g),
                 dur_ms=g.t_ms.iloc[-1],
+                **dict(zip(('shot_first', 'shot_last', 'shot_missing'), shot_span(g))),
                 fps=(len(g) - 1) / max(g.t_ms.iloc[-1] / 1000, 1e-3),
                 servo=r0.servo,
                 case=r0.ServoAFCharacteristics,
