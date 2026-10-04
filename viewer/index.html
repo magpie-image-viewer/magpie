@@ -4294,7 +4294,8 @@
       // frames whose output changed since S.rev: update their cells, the burst headers and the current frame's panels
       // in place; scroll position, selection and the filmstrip position stay
       const changed = new Set();
-      for (const f of r.frames) { S.frames.set(f.file, f); changed.add(f.file); SJ.delete(S.dir + '/' + f.file); BM.cache.delete(S.dir + '/' + f.file + '|subject'); BM.cache.delete(S.dir + '/' + f.file + '|af'); }
+      for (const f of r.frames) { S.frames.set(f.file, f); changed.add(f.file); }
+      const keepSubj = subjStale(changed);        // the open frame keeps its subject on screen while the new one loads
       S.bursts = new Map(r.bursts.map(b => [b.burst, b]));
       if (r.order) S.order = r.order;
       S.rev = r.rev; S.state = r.state; S.det = r.det;
@@ -4323,6 +4324,7 @@
           }
         }
       }
+      if (keepSubj) subjFetch(curFrame(), true);
       hudRefresh();
       asKick();
     }
@@ -4752,13 +4754,20 @@
     const SJ = new Map();
     const SJP = new Map();   // key -> promise that settles when that frame's subject request ends (present() waits on it for a zoomed switch)
     function subjOf(fr) { const d = fr && fr.file ? SJ.get(S.dir + '/' + fr.file) : null; return d?.sources?.[S.src] || null; }
-    function subjFetch(fr) {
+    // refresh: the frame's data changed (a selection or a row): the old entry stays on screen until the new one lands, so the
+    // outline and box of the open frame never vanish in between; a stale request that lands later is dropped (SJV)
+    const SJV = new Map();   // key -> version of the newest /api/subject request of that frame
+    function subjFetch(fr, refresh) {
       if (!fr || !fr.file || !taShownOf(fr)) return;      // AF box mode: an automatic selection is not fetched
       const k = S.dir + '/' + fr.file, file = fr.file, rm = S.rmode;
-      if (SJ.has(k)) return;
-      SJ.set(k, null);
-      const done = () => SJP.delete(k);
-      SJP.set(k, getJSON('/api/subject?p=' + encodeURIComponent(k) + (rm === 'box' ? '&mode=box' : '')).then(d => {
+      if (SJ.has(k) && !refresh) return;
+      const v = (SJV.get(k) || 0) + 1;
+      SJV.set(k, v);
+      if (!SJ.has(k)) SJ.set(k, null);
+      let pr;
+      const done = () => { if (SJP.get(k) === pr) SJP.delete(k); if (SJV.get(k) === v) SJV.delete(k); };
+      pr = getJSON('/api/subject?p=' + encodeURIComponent(k) + (rm === 'box' ? '&mode=box' : '')).then(d => {
+        if (SJV.get(k) !== v) return;                      // a newer request owns this entry
         if (S.rmode !== rm) { SJ.delete(k); return; }      // the rating mode changed while it loaded
         SJ.set(k, d);
         while (SJ.size > 300) SJ.delete(SJ.keys().next().value);
@@ -4771,7 +4780,20 @@
           }
           else drawPreview();
         }
-      }).catch(() => SJ.delete(k)).finally(done));
+      }).catch(() => { if (SJV.get(k) === v && !SJ.get(k)) SJ.delete(k); }).finally(done);
+      SJP.set(k, pr);
+    }
+    // the subject data of these frames is stale (their selection or row changed): other frames drop theirs, the open one
+    // keeps it on screen and refetches; returns true when the open frame keeps its old data
+    function subjStale(files) {
+      const cur = curFrame()?.file;
+      let hit = false;
+      for (const f of files) {
+        const k = S.dir + '/' + f;
+        if (f === cur && SJ.get(k)) hit = true; else SJ.delete(k);
+        BM.cache.delete(k + '|subject'); BM.cache.delete(k + '|af'); BM.err.delete(k + '|subject'); BM.err.delete(k + '|af');
+      }
+      return hit;
     }
     // view: {z: device px per sensor px, cx, cy: display-space point at the canvas centre}
     // rejected-tile hatching (Subject mode): canvas rectangles [x, y, w, h], diagonal red lines clipped to their union
@@ -6724,11 +6746,16 @@
     }
     function taRefresh(burst) {
       const ch = new Set();
-      SJ.clear(); bmReset(); lvUpdate(true);
       for (const f of S.frames.values()) if (String(f.burst) === String(burst)) ch.add(f.file);
+      const keep = subjStale(ch);                 // only this burst's frames are stale; the open one keeps its subject on screen
+      lvUpdate(true);
       projectAll();
       const prevSel = viewRefresh();
-      if (S.mode === 'view') { const c = curFrame(); subjFetch(c); if (subjPending(c) && !V.sw) V.sw = c.file; }   // the cleared subject reloads and re-centres the held view
+      if (S.mode === 'view') {                    // the new subject re-centres the held view when it lands
+        const c = curFrame();
+        subjFetch(c, keep);
+        if (keep ? ch.has(c?.file) : subjPending(c) && !V.sw) V.sw = c.file;
+      }
       patchGrid(ch); viewSettle(prevSel); render();
       if (S.mode === 'view') stripRender(true);   // strip items are built once: refill them with the new bands and P(sharp)
     }
