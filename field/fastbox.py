@@ -144,6 +144,9 @@ def _load():
                 'bk_top_ratios',
             ):
                 getattr(lib, f).restype = _I
+            if hasattr(lib, 'bk_blur_incr'):  # newer export: an older build still loads without it
+                lib.bk_blur_incr.argtypes = [_F, _F, _I, _I, _IP, _I, _IP, _I, _I, _F, _F]
+                lib.bk_blur_incr.restype = _I
             _lib, reason = lib, p
             return
         except (OSError, AttributeError) as e:
@@ -158,6 +161,27 @@ available = _lib is not None
 
 def _p(a, t):
     return a.ctypes.data_as(t)
+
+
+def blur_incr(S, Wt, steps, ks, lag_full):
+    """blurmeter.rate's noise floor nz (n,) and increment variances D (n, len(steps), len(ks)), both float32 and
+    bit-identical to its numpy code, from the stacked tiles S and Wt (n, t, t) -> (nz, D), or None when the kernel
+    is missing (an older build) or refuses the input"""
+    if _lib is None or not hasattr(_lib, 'bk_blur_incr') or S.ndim != 3 or S.shape != Wt.shape:
+        return None
+    n, t = S.shape[0], S.shape[1]
+    if S.shape[2] != t:
+        return None
+    S = np.ascontiguousarray(S, np.float32)
+    Wt = np.ascontiguousarray(Wt, np.float32)
+    st = np.ascontiguousarray(steps, np.int32).reshape(-1)
+    kk = np.ascontiguousarray(ks, np.int32)
+    nz = np.empty(n, np.float32)
+    D = np.empty((n, len(steps), len(ks)), np.float32)
+    rc = _lib.bk_blur_incr(
+        _p(S, _F), _p(Wt, _F), n, t, _p(st, _IP), len(steps), _p(kk, _IP), len(ks), int(lag_full), _p(nz, _F), _p(D, _F)
+    )
+    return (nz, D) if rc == 0 else None
 
 
 def _f32(y):

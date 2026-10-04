@@ -247,19 +247,26 @@ def rate(gray, mask=None, scale=1, tile=None, detail=False, min_frac=MIN_FRAC):
     n = len(ty)
     S = np.stack([y[a * t : (a + 1) * t, b * t : (b + 1) * t] for a, b in zip(ty, tx)])
     Wt = np.stack([w[a * t : (a + 1) * t, b * t : (b + 1) * t] for a, b in zip(ty, tx)])
-    Sb, Wb = _bin2(S), (_bin2(Wt) > 0.5).astype(np.float32)
-    # noise floor of the lag-1 increment variance (2 sigma^2) per tile: lower quartile of the squared x-differences
-    # inside the region over the Gaussian value of that quartile (0.1015)
-    dx2 = np.where(Wt[:, :, :-1] > 0, (S[:, :, 1:] - S[:, :, :-1]) ** 2, np.nan).reshape(n, -1)
-    with np.errstate(all='ignore'):
-        nz = np.nan_to_num(np.nanpercentile(dx2, 25, axis=1) / 0.1015)
-    D = np.zeros((n, len(STEPS), len(ks)), np.float32)
-    for ia, (sx, sy) in enumerate(STEPS):
-        for il, k in enumerate(ks):
-            if k <= LAG_FULL:
-                D[:, ia, il] = _incr(S, Wt, sx * k, sy * k, t)
-            else:
-                D[:, ia, il] = _incr(Sb, Wb, sx * k // 2, sy * k // 2, t // 2)
+    # noise floor nz of the lag-1 increment variance (2 sigma^2) per tile: lower quartile of the squared x-differences
+    # inside the region over the Gaussian value of that quartile (0.1015); D the increment variances per tile,
+    # direction and lag. The compiled kernel (field/native/boxkern.c) gives the same bits as the numpy code below
+    from . import fastbox
+
+    nzD = fastbox.blur_incr(S, Wt, STEPS, ks, LAG_FULL)
+    if nzD is not None:
+        nz, D = nzD
+    else:
+        Sb, Wb = _bin2(S), (_bin2(Wt) > 0.5).astype(np.float32)
+        dx2 = np.where(Wt[:, :, :-1] > 0, (S[:, :, 1:] - S[:, :, :-1]) ** 2, np.nan).reshape(n, -1)
+        with np.errstate(all='ignore'):
+            nz = np.nan_to_num(np.nanpercentile(dx2, 25, axis=1) / 0.1015)
+        D = np.zeros((n, len(STEPS), len(ks)), np.float32)
+        for ia, (sx, sy) in enumerate(STEPS):
+            for il, k in enumerate(ks):
+                if k <= LAG_FULL:
+                    D[:, ia, il] = _incr(S, Wt, sx * k, sy * k, t)
+                else:
+                    D[:, ia, il] = _incr(Sb, Wb, sx * k // 2, sy * k // 2, t // 2)
     Draw = D
     D = np.maximum(D - nz[:, None, None], 0.0)
     th = np.arange(len(STEPS)) * np.pi / len(STEPS)

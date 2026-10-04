@@ -109,7 +109,7 @@ These change speed, not the meaning of a score. The `cpp` backend changes which 
 | Box Backend | `field/boxbackend.py` (`resolve`, `require`): `cpp`, the only one | Runs the code that measures the AF box: the C++ library `libsharp` (`field/cppbox.py`) through `field/fastframe.py`, rows scored by Detail Contrast and Fusion Score. Required: without the library the programs exit at start with the build commands. The `python` backend (`boxkern` box features) and the `numpy` backend (`field/frame.py`) were removed. | `box_backend` of every row (`cpp`); a cached row of another value is stale and analysed again. |
 | Detector Engine | Settings dropdowns (saved in `config.json`): `det_mode`, `det_backend`, `det_model`, `ort_provider`, `ort_threads`, `nano_variant`; each is overridden by its `MAGPIE_*` variable (`MAGPIE_DET_MODE`, `MAGPIE_DET_BACKEND`, `MAGPIE_SUBJECT_MODEL`, `MAGPIE_ORT_PROVIDERS`, `MAGPIE_ORT_THREADS`, `MAGPIE_NANO_BACKBONE` / `MAGPIE_NANO_HEAD`). | Options that cannot run are greyed with the reason. A detector model other than the default is part of the YOLO version (`frame.source_versions`), so its results are found again and never mixed with another model’s; mode, backend, provider and threads do not change them (the mode rules of `det_complete` apply). |
 | Exact Kernels | `field/native.py`, `field/native/focuskern.c` | Compiled Gaussian blur, local range and run kernels for `focus_abs` and `sharp.py`, bit-identical to numpy (self-tested on load). | Speed of the `numpy` path. |
-| Fast Kernels | `field/fastbox.py`, `field/fastsharp.py`, `field/native/boxkern.c` | Whole-feature compiled passes for the `fa_*` and `es` features of the preview and the contact-sheet path (the box features themselves come from the library). | Speed of those passes. |
+| Fast Kernels | `field/fastbox.py`, `field/fastsharp.py`, `field/native/boxkern.c` | Whole-feature compiled passes for the `fa_*` and `es` features of the preview and the contact-sheet path (the box features themselves come from the library), and Blur Meter's noise floor and increment variances (`bk_blur_incr`, bit for bit the numpy code). | Speed of those passes. |
 
 ## What feeds into what
 
@@ -315,7 +315,7 @@ Nothing downstream reads Pan Diff: the tracker, the subject finder, the focus va
 | Motion Seed | Experimental, off by default with the Motion overlay (Settings, *Experimental*, *Motion overlay · Pan Diff*). `MAGPIE_MOTION_WBSEED` (default `1`; `0` turns it off). No own setting; applies only to a window with no selection, subject seed, user anchor or usable detector chain. | The target is the library's automatic seed (largest blob of the first frames), as before. |
 | Box Backend | `--box-backend auto/cpp` (both mean `cpp`), else `MAGPIE_BOX_BACKEND`. `python` and `numpy` (CLI, variable or an old saved `box_backend`) print a warning and mean `cpp`. | No switch: sharplib is required. The Settings dropdown and the saved `box_backend` are gone. |
 | Exact Kernels | `MAGPIE_NATIVE` (library path; `0` turns them off). | numpy code, same results, slower. A kernel that fails its self-test disables the library. |
-| Fast Kernels | `MAGPIE_FASTBOX` (library path; `0` turns them off). | The preview passes run in numpy; `cpp` rows are unchanged. |
+| Fast Kernels | `MAGPIE_FASTBOX` (library path; `0` turns them off). | The preview passes and Blur Meter's increment variances run in numpy; `cpp` rows are unchanged. |
 
 ## Keeping this page current
 

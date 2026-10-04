@@ -11,6 +11,10 @@ decode_gray(jpg, region=None, scale=1) -> uint8 array of the luma (Y) plane only
     are entropy-decoded only. x0 is aligned down to the iMCU width; the
     returned array is cut back to exactly the requested region.
   - scale: DCT-domain downscale 1, 2, 4 or 8 (1/scale size), almost free.
+  - fast_gray: an optional exact grey crop decoder function(jpg, (x0, y0, x1, y1)) -> uint8 array or None, set by
+    field/cppbox.py when sharplib has sharp_jpeg_luma_u8 (it parses the rows above the crop 2-3x faster).
+    decode_gray uses it for a full-scale region of at most a quarter of the image; the pixels are the same
+    as turbojpeg's, and a None result (a stream it does not support) falls back to turbojpeg.
 Returns None if the library is missing (the caller falls back to PIL).
 """
 
@@ -60,6 +64,7 @@ if _lib is not None:
 
 available = _lib is not None
 _tls = threading.local()
+fast_gray = None  # see the module docstring
 
 
 def _handle():
@@ -90,6 +95,11 @@ def decode(jpg, region=None, scale=1, gray=True):
         x0, y0, x1, y1 = max(0, x0), max(0, y0), min(sw, x1), min(sh, y1)
         if x1 <= x0 or y1 <= y0:
             return np.zeros((0, 0), np.uint8)
+        # the faster exact decoder for small crops (large ones: turbojpeg's SIMD IDCT wins)
+        if gray and scale == 1 and fast_gray is not None and 4 * (x1 - x0) * (y1 - y0) <= W * H:
+            out = fast_gray(jpg, (x0, y0, x1, y1))
+            if out is not None:
+                return out
     mw = max(1, MCU_W.get(ss, 16) // scale)
     ax = x0 - x0 % mw
     cropped = (ax, y0, x1, y1) != (0, 0, sw, sh)
