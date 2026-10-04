@@ -28,7 +28,9 @@ The default pass calls rate_crop on the crop it has decoded already (field/fastf
 the AF box of a single-box frame, the union box of the in-focus points of a multi-box frame. When the box gives fewer
 than MIN_TILES tiles, the whole crop (box and its ring) is rated too and the one with more tiles wins (blur_region).
 Known limit: a large, heavily defocused subject or
-a long straight sharp edge can still give an anisotropic crossover and read as motion.
+a long straight sharp edge can still give an anisotropic crossover and read as motion. A smear cannot be longer than
+the image moves during the exposure, so row_cols caps the value at exp_s x V_MAX (V_MAX: the p99.9 of the AF-box
+speed over steady steps of several cards). blur_meas keeps the raw measurement, blur_px and blur_lvl the capped one.
 
 Display only: nothing here changes an AF band or a focus value. The result is cached with the frame row (CACHE_V)."""
 
@@ -70,6 +72,7 @@ LEVELS = (
 )  # blur_px upper limits: none < 15, slight < 30, visible < 60, heavy from 60 on
 LEVEL_NAMES = ('none', 'slight', 'visible', 'heavy')
 PAD = 8  # px by which the mask is dilated
+V_MAX = 30000.0  # px/s: the fastest plausible image speed (subject plus camera, full-res), the p99.9 (29,165) of 9,613 steady AF-box steps of four shoots; the rook sets a floor
 
 
 def level(px):
@@ -327,9 +330,11 @@ def rate_crop(crop, box, ring=True):
     return r
 
 
-def row_cols(r):
+def row_cols(r, exp_s=None):
     """the frame-row columns of a rate() result r: blur_px, blur_dir, blur_lvl, blur_la, blur_lc (the page's and the CSV's
-    names; px rounded to 0.1, the level '' when nothing was rated) and blur_tiles, the number of tiles rated"""
+    names; px rounded to 0.1, the level '' when nothing was rated) and blur_tiles, the number of tiles rated. exp_s is the
+    exposure time in s: blur_meas is the measured length, blur_cap = exp_s x V_MAX the longest smear the exposure allows
+    (NaN without an exposure), and blur_px is the smaller of the two, with blur_lvl taken from it."""
     out = {
         k: (round(r[k], 1) if isinstance(r[k], float) else r[k])
         for k in ('blur_px', 'blur_dir', 'blur_lvl', 'blur_la', 'blur_lc')
@@ -337,4 +342,16 @@ def row_cols(r):
     out['blur_tiles'] = r['tiles']
     out['blur_max'] = round(max_px(r['tile']), 0) if r['tiles'] else float('nan')
     out['blur_region'] = r.get('region', '') if r['tiles'] else ''
+    try:
+        cap = float(exp_s) * V_MAX
+    except (TypeError, ValueError):
+        cap = float('nan')
+    if not cap > 0:
+        cap = float('nan')
+    meas = out['blur_px']
+    out['blur_meas'] = meas
+    out['blur_cap'] = round(cap, 1) if np.isfinite(cap) else cap
+    if np.isfinite(meas) and np.isfinite(cap) and meas > cap:
+        out['blur_px'] = round(cap, 1)
+        out['blur_lvl'] = level(cap)
     return out

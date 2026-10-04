@@ -1,7 +1,7 @@
-# THROWAWAY prototype (Blur Meter rounds 2 and 3): not part of the runtime.
+# THROWAWAY prototype (Blur Meter rounds 2 to 4): not part of the runtime.
 """Score the labelled groups with the runtime Blur Meter and compare candidate motion scores.
 
-usage: evalset.py <ring-npz-dir> [--seed N] [--per-group N] [--region box|ring|auto]
+usage: evalset.py <ring-npz-dir> [--seed N] [--per-group N] [--region box|ring|auto] [--cap on|off]
 
 The npz files are ringcache.py's (the decoded crop g and the box lb in it). --region picks what is rated: the box alone, the whole
 crop (box and ring), or auto = blurmeter.rate_crop (the box, its ring when the box gives fewer than MIN_TILES tiles).
@@ -9,10 +9,15 @@ crop (box and ring), or auto = blurmeter.rate_crop (the box, its ring when the b
 Groups (proxy labels from shutter speed and the focus band of af_field.py; agent-made, NOT human ratings):
   sharp    1/2000 s or faster, band sharp (negatives: still and in focus)
   defocus  1/2000 s or faster, band soft or unsure (negatives for motion: soft because of focus, bird not verified here)
+  sharp-mid  1/500 to 1/1600 s, band sharp (the cap leaves room here: the group shows what the meter itself does)
   rook     R52_0094..0097, the flying rook at 1/250 s (the only flying-bird frames at 1/250 s or slower on the cards)
   smear-L  frames of the sharp group blurred with a line PSF of L px at a random angle (known truth, synthetic)
 Prints per group the median / p10 / p90 of each candidate score and the AUC against the sharp and the defocus groups with a
-burst-level bootstrap 95 % CI."""
+burst-level bootstrap 95 % CI.
+
+--cap on (default) limits the px scores of the real frames to exp_s x blurmeter.V_MAX, as the runtime does; off leaves the
+raw measurement. The synthetic smears are not capped in either case: they are drawn on frames of 1/2000 s or faster, where
+the exposure cannot make a smear of that length, so the cap would only test itself."""
 
 import glob
 import os
@@ -49,8 +54,12 @@ def line_psf(L, th):
     return k / k.sum()
 
 
-def scores(r):
-    """candidate frame scores (full-res px, CAL applied) from a rate() dict; NaN when no tile was rated"""
+CAP = True
+
+
+def scores(r, sh=None):
+    """candidate frame scores (full-res px, CAL applied) from a rate() dict; NaN when no tile was rated. With CAP and an
+    exposure sh (s), the px scores are limited to sh x V_MAX like the runtime's blur_px"""
     nan = float('nan')
     if not r['tiles']:
         return dict(top=nan, med=nan, sq=nan, coh=nan, lc=nan, scale=r['scale'], tiles=0)
@@ -61,10 +70,11 @@ def scores(r):
     q = np.sort(m)[min(len(m) - 1, int(np.ceil(bm.TOP_Q * len(m))) - 1)]
     sq = np.sqrt(np.maximum(la**2 - lc**2, 0)) * k
     coh = np.abs((m * np.exp(2j * u)).sum()) / len(m)
+    cap = sh * bm.V_MAX if (CAP and sh) else float('inf')
     return dict(
-        top=q,
-        med=float(np.median(m)),
-        sq=float(np.median(sq)),
+        top=min(q, cap),
+        med=min(float(np.median(m)), cap),
+        sq=min(float(np.median(sq)), cap),
         coh=float(coh),
         lc=float(np.median(lc) * s),
         scale=s,
@@ -120,10 +130,12 @@ def main():
     d = sys.argv[1]
     seed = int(sys.argv[sys.argv.index('--seed') + 1]) if '--seed' in sys.argv else 0
     per = int(sys.argv[sys.argv.index('--per-group') + 1]) if '--per-group' in sys.argv else 60
-    global REGION
+    global REGION, CAP
+    CAP = (sys.argv[sys.argv.index('--cap') + 1] if '--cap' in sys.argv else 'on') == 'on'
     REGION = sys.argv[sys.argv.index('--region') + 1] if '--region' in sys.argv else 'auto'
     rng = np.random.default_rng(seed)
-    rows = {'sharp': [], 'defocus': [], 'rook': []}
+    rows = {'sharp': [], 'sharp-mid': [], 'defocus': [], 'rook': []}
+    mid_files = []
     syn = {L: [] for L in LS}
     files = sorted(glob.glob(os.path.join(d, '*.npz')))
     sharp_files = []
@@ -132,26 +144,31 @@ def main():
         m = [str(v) for v in z['meta']]
         name, sh, band, burst = os.path.basename(f)[:-4], shutter(m[1]), m[3], m[4]
         if name in ('R52_0094', 'R52_0095', 'R52_0096', 'R52_0097'):
-            rows['rook'].append((burst, scores(rate_g(*load(z))), name))
+            rows['rook'].append((burst, scores(rate_g(*load(z)), sh), name))
         elif 'mode' in z.files and str(z['mode']) != 'single':
             continue
         elif sh <= 1 / 2000 and band == 'sharp':
-            sharp_files.append((f, burst))
+            sharp_files.append((f, burst, sh))
         elif sh <= 1 / 2000 and band in ('soft', 'unsure'):
-            rows['defocus'].append((burst, None, f))
+            rows['defocus'].append((burst, None, f, sh))
+        elif 1 / 1600 - 1e-9 <= sh <= 1 / 500 + 1e-9 and band == 'sharp':
+            mid_files.append((f, burst, sh))
     # subsample the big groups at random
     rng.shuffle(sharp_files)
-    for f, burst in sharp_files[:per]:
+    rng.shuffle(mid_files)
+    for f, burst, sh in mid_files[:per]:
+        rows['sharp-mid'].append((burst, scores(rate_g(*load(np.load(f))), sh), os.path.basename(f)[:-4]))
+    for f, burst, sh in sharp_files[:per]:
         z = np.load(f)
         g, lb = load(z)
-        rows['sharp'].append((burst, scores(rate_g(g, lb)), os.path.basename(f)[:-4]))
+        rows['sharp'].append((burst, scores(rate_g(g, lb), sh), os.path.basename(f)[:-4]))
         for L in LS:
             th = float(rng.uniform(0, 180))
             gb = cv2.filter2D(g.astype(np.float32), -1, line_psf(L, th), borderType=cv2.BORDER_REFLECT)
             syn[L].append((burst, scores(rate_g(gb, lb)), os.path.basename(f)[:-4]))
     rng.shuffle(rows['defocus'])
     rows['defocus'] = [
-        (b, scores(rate_g(*load(np.load(f)))), os.path.basename(f)[:-4]) for b, _, f in rows['defocus'][:per]
+        (b, scores(rate_g(*load(np.load(f))), sh), os.path.basename(f)[:-4]) for b, _, f, sh in rows['defocus'][:per]
     ]
     groups = dict(rows)
     for L in LS:
@@ -179,7 +196,7 @@ def main():
                 % (g, len(x), len(ok), n_bursts, np.median(ok), np.percentile(ok, 10), np.percentile(ok, 90))
             )
         for pg in ['rook'] + ['smear-%d' % L for L in LS]:
-            for ng in ('sharp', 'defocus'):
+            for ng in ('sharp', 'sharp-mid', 'defocus'):
                 pos = [(b, s[key]) for b, s, _ in groups[pg] if not np.isnan(s[key])]
                 neg = [(b, s[key]) for b, s, _ in groups[ng] if not np.isnan(s[key])]
                 a, ci = boot_auc(pos, neg)

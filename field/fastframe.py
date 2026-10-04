@@ -167,7 +167,7 @@ def analyse(path, tile_dir=None, box_measure=None, classify=None):
                 row['fa_p'], row['fa_band'] = classify(row)
         # Blur Meter on the crop already decoded (the AF box, or the union box of a multi frame, and its ring): no extra
         # decode, display only
-        row.update(blurmeter.row_cols(blurmeter.rate_crop(crop, lb)))
+        row.update(blurmeter.row_cols(blurmeter.rate_crop(crop, lb), exp_s=e.get('ExposureTime')))
     if tile_dir or prv is None:  # RGB preview needed (tile) or no PRVW: frame.py's path
         pg = tjdec.decode(prv, gray=False) if prv is not None else tjdec.decode(jpg, scale=4, gray=False)
         grey = Image.fromarray(pg).convert('L').convert('F')

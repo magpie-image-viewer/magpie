@@ -174,3 +174,31 @@ Defocus that reads as motion (real default-pass path, AF box): R52_0135 18.8 px 
 Cost (`time.perf_counter` around `rate_crop` on the 888 cached crops, the box and, when needed, the ring): median 7.3 ms, p90 14.3 ms, max 36.7 ms. No extra decode.
 
 Remaining limits: a small box is rated on small tiles with a higher floor and a saturation near 55 px; frames with a box under 16 px or none stay unrated (12 of 890); the 3-tile state is noisy; no human labels, one flying slow-shutter burst.
+
+## Round 4: the exposure cap
+
+A smear cannot be longer than the image moves while the shutter is open. R52_0098 and R52_0099 (sharp, 1/3200 s) read 15.6 and 38.1 px "visible", which would need an image speed of about 120,000 px/s. The meter now limits its value to `exp_s x V_MAX`.
+
+V_MAX from data: AF-box speed (`box_speed`, px/s, full resolution) over steady single-box steps (no `jump`, no `kind_flip`, a step of at most 100 ms) of four shoots (101EOSR5 card, park30sep, park1, cam0929-card1; 9,613 steps; read-only raws):
+- p50 425, p90 3,800, p95 6,188, p99 15,661, p99.5 19,714, p99.9 29,165, max 39,341 px/s.
+- p99 would cut the rook (R52_0095 to 63 px, R52_0096 to 63 px; the AF-box speed of the rook is 15,000 to 24,000 px/s and the AF box lags the bird). The rook is the only real fast-moving subject at a slow shutter, so it sets a floor. V_MAX = 30,000 px/s (about p99.9) cuts only R52_0096 (137.5 to 120 px, still heavy).
+- Cap per shutter at 30,000 px/s: 1/250 120 px, 1/500 60, 1/1000 30, 1/2000 15, 1/3200 9.4.
+
+Column changes: `blur_meas` (raw), `blur_cap` (the limit, NaN without an exposure), `blur_px` and `blur_lvl` capped. `CACHE_V` f21 (f20 rows lack the two columns; f20 was not merged but scratch viewer state holds f20 rows). Band, es_* and p diff: see the run below.
+
+Groups, real default-pass rows (proxy labels from shutter and band, agent-made, not human; single-box frames with 3 or more tiles; the four shoots):
+- sharp, 1/2000 or faster: n 906, 166 bursts. Raw median 8.7 px, 19.2 % at 15 px or more, 1.8 % at 30 or more. Capped median 7.7, 9.4 %, 0 %.
+- sharp, 1/500 to 1/1600: n 2134, 268 bursts. Raw median 6.8, 10.8 % at 15 or more, 0.4 % at 30 or more. Capped the same (the cap is 19 to 60 px there): the cap is not doing the work here.
+- defocus (band soft or unsure), 1/2000 or faster: n 1245, 186 bursts. Raw median 12.1, 39.4 % at 15 or more, 11.6 % at 30 or more. Capped median 9.4, 6.5 %, 0 %. This group becomes trivial with the cap: a cap of 9 to 15 px can never reach "visible". With the cap off the raw result is the one above (rook vs defocus AUC 0.974 raw, 1.000 capped).
+- defocus, 1/500 to 1/1600: n 2573, raw 36.8 % at 15 or more, 3.0 % at 30 or more; capped 36.8 %, 2.1 %.
+- AUC rook (4 frames, R52_0094 to 0097, one burst) vs sharp 1/2000+: 0.999 raw, 1.000 capped; vs sharp 1/500-1/1600: 1.000 and 1.000; vs defocus 1/2000+: 0.974 (0.961 to 0.984) raw, 1.000 capped; vs defocus 1/500-1/1600: 0.998 raw, 1.000 capped. Burst-level bootstrap CI.
+- Synthetic smears (16 / 32 / 64 px, drawn on frames of 1/2000 s or faster): the cap makes them unreadable by construction, since the exposure cannot make such a smear; the cap-off numbers of round 3 stay the honest test (AUC vs sharp 0.837 / 0.911 / 0.959, vs defocus 0.688 / 0.797 / 0.873, ring cache, 118 sharp and 233 defocus frames). The evalset cap-on run leaves the synthetic smears uncapped, so its smear AUCs (0.948 / 0.980 / 0.998 vs sharp) are inflated and not to be quoted.
+- The real false-positive tail that remains is 1/500 to 1/1600 sharp frames at 15 px and more (10.8 %), and slow shutters (1/250 and longer, any band) read 15 px or more in 39.9 % of frames, 30 or more in 13.7 %; the slow group is unlabelled for blur, so these are not errors per se.
+
+Burst evidence (E3 = `box_speed` x exposure, the AF-box smear of `burst.py`) as a per-frame cap `max(2 x E3, exp_s x V_MIN)`: not used. Over 10,831 steps of the four shoots:
+- the AF box is unchanged between neighbours in 23.1 % of steps, so E3 reads 0 although the subject can move (R52_0099: `box_speed` 0, same box as R52_0098);
+- 3.3 % of steps are flagged as a jump and 7.8 % as a head/body kind flip;
+- lag-1 correlation of the step speed inside steady runs 0.41 (8,550 pairs): the speed is not smooth from frame to frame;
+- 170 of 2,312 zero-speed steps are followed by a step above 3,000 px/s (the box froze, then caught up);
+- E3 itself: p99 10.1 px at 1/2000 or faster, 15.7 px at 1/500 to 1/1600, 82 px at 1/250 or slower. 2 x E3 + 5 px is below the measured blur_px in 66.7 % of frames with E3 above 0 (25.6 % when the measure is 15 px or more).
+The cap would cut true motion on the frozen boxes and hold noise on the others, so only the exposure cap ships. A small shake floor was therefore not needed either (the nonzero step speed has p5 80, p10 176, p25 333 px/s, far below any plausible shake bound).
