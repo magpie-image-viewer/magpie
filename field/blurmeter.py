@@ -172,7 +172,7 @@ def motion_of(la, lc):
     return np.maximum(la - lc, 0.0)
 
 
-def rate(gray, mask=None, scale=1, tile=None, detail=False):
+def rate(gray, mask=None, scale=1, tile=None, detail=False, min_frac=MIN_FRAC):
     """the blur of the subject in gray, a grey crop around it (uint8 or float) at the working scale (full resolution
     binned scale times 2x2 steps; the lags and tiles are in its pixels); mask: bool array of the subject on the same
     grid (None or empty: the whole crop). The region is the mask dilated by PAD px. Tiles that lie to MIN_FRAC in the
@@ -187,7 +187,9 @@ def rate(gray, mask=None, scale=1, tile=None, detail=False):
     rect (x, y, w, h in full-res px of the input), status ('kept', 'flat', 'misfit', 'cap': dropped because more than
     MAX_TILES candidates), and for a kept tile len (the motion length, full-res px, CAL applied), la, lc (smooth
     lengths, full-res px), dir (deg) and median (the tile that sets the frame value); 'grid' is how many tiles
-    the region holds, 'edge_poor' how many of them had too few edge pixels. It changes no number"""
+    the region holds, 'edge_poor' how many of them had too few edge pixels. min_frac: the share of a tile that must lie in the
+    region (default MIN_FRAC; the page's subject view passes 0.5: a tile counts when most of it is inside the mask).
+    It changes no number"""
     t0 = time.perf_counter()
     y = np.asarray(gray, np.float32)
     nan = float('nan')
@@ -231,7 +233,7 @@ def rate(gray, mask=None, scale=1, tile=None, detail=False):
     gx[:, 1:-1] = 0.5 * (yb[:, 2:] - yb[:, :-2])
     gy[1:-1] = 0.5 * (yb[2:] - yb[:-2])
     ne = _tile_sums(((gx * gx + gy * gy) >= GATE_G**2) * (_bin2(w) > 0.5), t // 2)
-    ok = (wt >= MIN_FRAC * t * t) & (ne >= edge_min)
+    ok = (wt >= min_frac * t * t) & (ne >= edge_min)
     if not ok.any():
         out['ms'] = 1e3 * (time.perf_counter() - t0)
         return out
@@ -340,13 +342,15 @@ def max_px(tile):
     return float(np.interp(tile, xs, ys))
 
 
-def rate_region(g, detail=False):
+def rate_region(g, detail=False, mask=None, min_frac=MIN_FRAC):
     """rate() on a full-resolution grey region g (a box, or a box with its ring): binned to the working scale (work_scale:
-    the longest side at most WORK_MAX px, so the cost does not grow with the region), tile from tile_for, no mask: the
-    edge gate keeps the tiles of plain background out -> rate()'s dict (detail: see rate)"""
+    the longest side at most WORK_MAX px, so the cost does not grow with the region), tile from tile_for. mask: bool array
+    of the subject on g's grid (None: no mask, the edge gate keeps the tiles of plain background out); it is binned the same
+    way (a binned cell is set when most of its pixels are). min_frac: see rate -> rate()'s dict (detail: see rate)"""
     s = work_scale(g.shape[1], g.shape[0])
     gb = bin_to(g.astype(np.float32), s)
-    return rate(gb, None, s, tile=tile_for(gb.shape[1], gb.shape[0]), detail=detail)
+    mb = None if mask is None else bin_to(np.asarray(mask, np.float32), s) > 0.5
+    return rate(gb, mb, s, tile=tile_for(gb.shape[1], gb.shape[0]), detail=detail, min_frac=min_frac)
 
 
 def rate_crop(crop, box, ring=True, detail=False):
