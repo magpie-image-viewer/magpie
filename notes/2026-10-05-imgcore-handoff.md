@@ -18,7 +18,7 @@ mimalloc) and a UI polish pass.
 
 Repositories sit side by side under one parent folder (`<root>`).
 
-- magpie: `main` at `cbf8c75` ("notes: imgcore spec, review changes"). Untracked and to be left alone:
+- magpie: `main` at `4e568a6` (flicker fix merged on top of the imgcore notes). Untracked and to be left alone:
   `R52_8968_library_edges_points_fine.png` (the user's) and, until committed, these two notes.
 - sharplib: `main` at `e59bfbe` (ABI 3, `sharp_version() == 3`). Untracked `.claude/` folder: leave it.
   `<root>/sharplib/build` is the build the user's running viewer loads. **Never rebuild or touch it.**
@@ -29,7 +29,6 @@ Repositories sit side by side under one parent folder (`<root>`).
 - Other folders under `<root>` (`exiftool`, `r5m2dec`, `sharplib-klt`, `EXIF-DECODING-HANDOFF.md`) are not part of
   this programme. Do not modify the exiftool repository.
 - magpie worktrees:
-  - `<root>/magpie-wt-noflicker` (branch `no-flicker`): the flicker fix, still in progress (see "Running work").
   - `magpie/.claude/worktrees/agent-aca7d3f2f2c47e8af` (branch `pdiff-seed`): keep it; the user wants it kept.
 
 ## Decisions (made by the user; do not reopen)
@@ -73,15 +72,11 @@ All read only. Never write, rename or touch anything in these folders.
 
 ## Running work
 
-- **Flicker fix** (agent id `a25b3ea95ab6cc253`, branch `no-flicker`, commit `6aee818`, owner `agent:flicker`,
-  ports 8102 to 8119). Root cause: the open frame's subject cache was wiped (`SJ.clear()` / `SJ.delete`) when a burst
-  refreshed or a delta arrived, so its box and outline disappeared for a round trip or for good. The first commit
-  fixes `taRefresh` and `applyDelta` with `subjStale()` and an in-place `subjFetch(fr, refresh)`. Review found a third
-  wipe site, `taPoll` (the `/api/tracked` poll during detection, about line 4187 of `viewer/index.html`), which is
-  probably the user's case; the agent was sent back to fix it the same way. When it reports: review, check
-  `git merge-base main no-flicker` (it is `7c38246`; main has only a notes commit on top, no conflict), run
-  `node --check` on the extracted script, `tools/htmlfmt` check, `tools/check_imports.py`, merge `--no-ff`, remove
-  the worktree. Not verified by the agent: a real detector run (onnxruntime is not installed in its environment).
+None. The flicker fix (branch `no-flicker`) is merged into main (`4e568a6`). The open frame's subject cache was wiped
+by `taRefresh`, `applyDelta` and `taPoll` (the `/api/tracked` poll during detection); now only the changed bursts'
+frames are marked stale (`subjStale()`), and the open frame keeps its subject on screen while `subjFetch(fr, true)`
+refetches in place. Not verified with a real detector run (onnxruntime was not installed in the agent's environment):
+the user should confirm on a real Auto Seed run.
 
 ## Open questions (answer before the named task)
 
@@ -137,10 +132,9 @@ All read only. Never write, rename or touch anything in these folders.
 
 ## Next steps, in order
 
-1. Finish and merge the flicker fix (above).
-2. Get answers to open questions 1 to 3 (defaults in the plan apply if there is no answer for 1 and 3; Phase 3 waits
+1. Get answers to open questions 1 to 3 (defaults in the plan apply if there is no answer for 1 and 3; Phase 3 waits
    for 2).
-3. Plan Phase 0 (environment, reference builds), Phase 1 (imgcore), Phase 2 (parity tools, reference outputs,
+2. Plan Phase 0 (environment, reference builds), Phase 1 (imgcore), Phase 2 (parity tools, reference outputs,
    format commits).
-4. Phases 3 and 4 in parallel (crxfast and sharplib), then Phase 5 (magpie), then 6 and 7.
-5. Execution: subagent-driven (one `sparrow` per task, review between tasks) is the recommended mode.
+3. Phases 3 and 4 in parallel (crxfast and sharplib), then Phase 5 (magpie), then 6 and 7.
+4. Execution: subagent-driven (one `sparrow` per task, review between tasks) is the recommended mode.
