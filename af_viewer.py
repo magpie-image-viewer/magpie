@@ -400,7 +400,8 @@ CULL_RECENT = 20  # copy folders kept in the C dialog's list (config.json cull_r
 
 TRACKED_PATH = os.path.join(CACHE_DIR, 'tracked.json')  # burst tracks applied to their bursts (POST /api/track)
 MANCHORS_PATH = os.path.join(CACHE_DIR, 'motion_anchors.json')  # the user's motion anchors (POST /api/motion/anchor)
-SCORE_EVERY = 2.0  # s between burst re-scorings of a folder while its frames change
+SCORE_EVERY = 2.0  # s between burst re-scorings of a folder while its frames change (at most)
+SCORE_FIRST = 0.3  # s: the least gap between two re-scorings; while a folder loads the gap is 3 x the last scoring time
 SAVE_EVERY = 60.0  # s between cache saves during a long box-only pass
 
 # rating scale v2: what the blur-scale panel showed with each rating (field/blurscale.py snapshot), appended
@@ -1651,7 +1652,7 @@ class Store:
     """cache of frame.analyse rows + per-folder burst analysis.
 
     A folder is analysed in one pass: the box-only analysis (about 40 ms per frame on 14 workers) streams, the
-    frames analysed so far are re-scored every SCORE_EVERY s and reach the page as deltas (rev). There is no
+    frames analysed so far are re-scored (every SCORE_FIRST to SCORE_EVERY s, longer for a big folder) and reach the page as deltas (rev). There is no
     subject stage in it: the subject networks run only when the user selects a subject in a burst (POST
     /api/track), for that burst's frames alone (track_burst)."""
 
@@ -1690,6 +1691,7 @@ class Store:
             file=sys.stderr,
         )
         threading.Thread(target=self._score_loop, daemon=True).start()
+        threading.Thread(target=self._warm_pool, daemon=True).start()
 
     @property
     def nn_hide(self):
@@ -2103,28 +2105,35 @@ class Store:
                 )
             return self.pool
 
-    def _calibrate(self, d, st, paths):
-        """Noise Anchor (field/rawgate.py calibrate) before pass A: the noise-gate threshold of each camera setting
-        of the folder that has none yet; the summary goes to st['gate'] (the API) and the log"""
-        st['phase'] = 'calibrating the noise gate'
+    def _warm_pool(self):
+        """start the box pool's workers at startup, each with its imports done (af_field.warm), so that the first
+        folder opened does not wait for them. Only the processes: no frame is read"""
         try:
             pool = self._box_pool()
-            st['gate'] = rawgate.calibrate(paths, lambda f, xs: pool.map(f, xs, chunksize=4), d)
-            if st['gate'] is not None:
-                print(
-                    f"{d}: noise gate calibration, {st['gate']['headers']} headers, {st['gate']['measured']} "
-                    f"frames measured, {st['gate']['ms'] / 1e3:.1f} s",
-                    file=sys.stderr,
-                )
-            for line in rawgate.describe_calibration(st['gate']):
-                print(f'  {line}', file=sys.stderr)
-        except Exception as e:  # the anchor threshold and ISO rule still gate the frames
-            if st.get('cancel'):  # a cache reset shut the pool down; _run sees the flag next
-                st['phase'] = ''
-                return
-            traceback.print_exc()
-            st['gate'] = dict(error=f'{type(e).__name__}: {e}')
+            for f in [pool.submit(af_field.warm) for _ in range(self.jobs)]:
+                f.result()
+        except Exception:
+            pass  # a shut-down pool (exit, cache reset): the next use makes a new one
+
+    def _calibrated(self, d, st, summary, err):
+        """first_pass callback: the Noise Anchor calibration (field/rawgate.py) of the folder is done. The
+        summary goes to st['gate'] (the API) and the log; on an error the anchor threshold gates the frames"""
         st['phase'] = ''
+        if err is not None:
+            if st.get('cancel'):  # a cache reset shut the pool down; _run sees the flag next
+                return
+            traceback.print_exception(err)
+            st['gate'] = dict(error=f'{type(err).__name__}: {err}')
+            return
+        st['gate'] = summary
+        if summary is not None:
+            print(
+                f"{d}: noise gate calibration, {summary['headers']} headers, {summary['measured']} "
+                f"frames measured, {summary['ms'] / 1e3:.1f} s",
+                file=sys.stderr,
+            )
+        for line in rawgate.describe_calibration(summary):
+            print(f'  {line}', file=sys.stderr)
 
     def _run(self, d, st):
         """box-only analysis of the uncached files in name order; the score loop publishes the frames analysed so far"""
@@ -2143,15 +2152,22 @@ class Store:
             ]
             st['done'] = len(st['paths']) - len(todo)
             st['dirty'] = True
-            if todo and self.box['name'] == 'cpp':
-                self._calibrate(d, st, [p for p, _ in todo])
             if todo:
                 if st.get('cancel'):
                     raise CancelledError
                 pool, t_save = self._box_pool(), time.time()
-                for (p, s), r in zip(todo, pool.map(cr3compat.work, [p for p, _ in todo], chunksize=2)):
-                    if st.get('cancel'):  # reset_focus: the rows and this state are dropped
-                        raise CancelledError
+                st['phase'] = 'calibrating the noise gate'  # until the calibration frames are analysed
+                rows = af_field.first_pass(
+                    pool,
+                    cr3compat.work,
+                    [p for p, _ in todo],
+                    d,
+                    self.jobs,
+                    on_cal=lambda summary, err: self._calibrated(d, st, summary, err),
+                    cancelled=lambda: st.get('cancel'),  # reset_focus: the rows and this state are dropped
+                )
+                for k, r in rows:
+                    p, s = todo[k]
                     with self.lock:
                         r = compact(r)
                         self.cache[s] = r
@@ -2163,6 +2179,7 @@ class Store:
                     if time.time() - t_save > SAVE_EVERY:
                         self.save()
                         t_save = time.time()
+                st['phase'] = ''
                 self.save()
             self._score(st)
             stale = self._stale(st)
@@ -2279,7 +2296,8 @@ class Store:
                 if (
                     st['dirty']
                     and st['sigs_now']
-                    and time.time() - st['t_score'] >= SCORE_EVERY
+                    and st['done'] > 0  # rows to show: an empty first scoring would only delay the first real one
+                    and time.time() - st['t_score'] >= min(SCORE_EVERY, max(SCORE_FIRST, 3 * st.get('score_secs', 0)))
                     and (running or not loading)
                     and not st['score_lock'].locked()
                 ):
