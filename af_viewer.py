@@ -69,6 +69,13 @@ from pathlib import Path
 # a process pool they oversubscribe the CPU (about 2 s of CPU per frame). One thread gives the same results.
 for _v in ('OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS'):
     os.environ.setdefault(_v, '1')
+# OpenMP (LibRaw in rawpy: the CR3 decode when crxfast is missing, the ORF demosaic) starts one thread per core in
+# each pool worker, so the pool ran up to cores x cores threads. The worker processes (this file imported as
+# __mp_main__ by the forkserver or by spawn, before any OpenMP library loads) get one thread, like BLAS above; this
+# process keeps its own default for the decodes it runs itself. Same results; on 300 R5 II frames without crxfast
+# (-j 14) it saves about 15 % of the CPU time at the same wall time. OMP_NUM_THREADS set by the user wins.
+if __name__ == '__mp_main__':
+    os.environ.setdefault('OMP_NUM_THREADS', '1')
 
 import numpy as np
 import pandas as pd
@@ -2421,6 +2428,7 @@ TRACKED_LOCK = threading.Lock()  # tracked.json: the applied tracks
 MANCHORS_LOCK = threading.Lock()  # motion_anchors.json: the user's motion anchors
 SUBJ_BANDS = ('sharp', 'likely', 'unsure', 'soft')  # the Subject Score bands that replace the box band
 TRACK_MEASURE_JOBS = max(1, min(8, (os.cpu_count() or 2) // 2))  # threads measuring a track's frames
+MOTION_DECODE_JOBS = max(1, min(4, (os.cpu_count() or 2) // 2))  # threads decoding a Pan Diff window's frames
 TRACKED_JOBS = {}  # (folder, stored key) -> 'queued' | 'running' | 'failed: why' (tracked_remeasure)
 RAWFEAT = libview.Cache(64)  # the merged score's RAW features of the last frames (dict, or dict(error=why))
 
@@ -3958,12 +3966,17 @@ class H(BaseHTTPRequestHandler):
         keep the result"""
         sk = motion.seeds_key(seeds)
         key = (keys, sk)
+        # the JPEG decodes (turbojpeg through ctypes, which lets go of the GIL) run on a few threads: about 60 ms a
+        # frame, most of a cold window's time; the greys come back in frame order, so the track is the same
+        ex = ThreadPoolExecutor(min(MOTION_DECODE_JOBS, len(paths)), thread_name_prefix='motion-grey')
         try:
             greys = []
-            for k, x in enumerate(paths):
-                g, w, h = motion.grey_of(keys[k], lambda x=x: full_bytes(x))
+            w = h = 0
+            decoded = ex.map(lambda k: motion.grey_of(keys[k], lambda: full_bytes(paths[k])), range(len(paths)))
+            for k, (g, w, h) in enumerate(decoded):
                 greys.append(g)
                 job['done'] = k + 1
+            ex.shutdown()
             r = motion.track(greys, w, h, seeds, progress=lambda k: job.update(done=len(paths) + k))
             motion.store(CACHE_DIR, list(keys), r, sk)
             with MOTIONS.lock:
@@ -3974,6 +3987,8 @@ class H(BaseHTTPRequestHandler):
                 MOTION_JOBS.pop(key, None)
         except Exception as e:
             job['error'] = f'{type(e).__name__}: {e}'
+        finally:
+            ex.shutdown(wait=False, cancel_futures=True)  # after an error: drop the decodes not started
 
     def stack_of(self, p, chunk):
         """the Stack Map (field/stackmap.py) of the burst that holds frame p, reduced to what the page draws for that

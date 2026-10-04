@@ -46,6 +46,13 @@ from concurrent.futures import ProcessPoolExecutor
 # a process pool they oversubscribe the CPU (about 2 s of CPU per frame). One thread gives the same results.
 for _v in ('OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS'):
     os.environ.setdefault(_v, '1')
+# OpenMP (LibRaw in rawpy: the CR3 decode when crxfast is missing, the ORF demosaic) starts one thread per core in
+# each pool worker, so the pool ran up to cores x cores threads. The worker processes (this file imported as
+# __mp_main__ by the forkserver or by spawn, before any OpenMP library loads) get one thread, like BLAS above; this
+# process keeps its own default for the decodes it runs itself. Same results; on 300 R5 II frames without crxfast
+# (-j 14) it saves about 15 % of the CPU time at the same wall time. OMP_NUM_THREADS set by the user wins.
+if __name__ == '__mp_main__':
+    os.environ.setdefault('OMP_NUM_THREADS', '1')
 import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
