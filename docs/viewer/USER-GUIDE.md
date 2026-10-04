@@ -302,6 +302,8 @@ The panel on the right in viewer mode (`afPanel`) starts with the file name, the
 
 With scores hidden, the score block only says that the bands are hidden and shows the rating buttons. Rows with no value are left out.
 
+**Pre-capture mark *(proposed: Press Mark)*.** On a CR3 shot with pre-capture on, a small *PRE* icon (the stopwatch with the arrow pointing back) sits above the score block, in this panel and in the left column. Muted amber: the frame was written from the camera's buffer, before the full press. Bright with a *press* tag: the first frame taken after the full press. Dim: taken after it. The tooltip gives the number of buffered frames; the press frame is found from a counter in the maker notes, with +-1 frame uncertainty. A press with no rise in the counter (it ended inside the buffer) shows the icon alone. Nothing shows with pre-capture off. The icon is display only: it changes no score, and `precap` in the frame data of `/api/folder` carries the same values.
+
 ### Burst track
 
 This section appears after you select a subject with T ([Selecting the subject (T)](#selecting-the-subject-t)):

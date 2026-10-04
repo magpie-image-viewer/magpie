@@ -65,6 +65,7 @@ Every algorithm has a two-word name. New algorithms are marked *(proposed)* unti
 | Box Behaviour | `burst.box_geometry`, `burst.box_behaviour` | Head or body box, jumps, head/body flips and frozen boxes along the burst. | `box_kind`, `jump`, `kind_flip`, `frozen`; the AF panel, the "Frozen box" filter. |
 | Focus Distance | `burst.focus_distance` | The lens focus distance that belongs to each image (the tag lags by 2.5 frames), depth of field (Sensor Optics: sensor-aware circle of confusion and magnification), and focus hunting. | `fd_img`, `dof_mm`, `fd_rev`; the focus-distance trace under the filmstrip bars (solid on `fd_img`, dashed where it falls back to the `fd_mm` tag). |
 | Burst Ranking | `af_viewer.py` scoring (`rank`, `n_ranked`) | Ranks frames by the active band's p within each burst; *wrong part sharp* frames rank last. | The ★ / ☆ marks, "Best of each burst" and "Top 3 of each burst" filters. |
+| Press Mark *(proposed)* | `field/precap.py` (`read`, `mark`, `press_index`, `split`, `annotate`); columns `pc_on`, `pm_gap` (`CACHE_V` `f22`) | With pre-capture on, the first frame of a burst's press that was taken after the full shutter press, not from the buffer. Two values from the CR3 read it: Custom Functions 2 record `0x010c` (fourth value 768 = pre-capture on, -3840 = off) and the gap between two u16 counters of the Canon CameraInfo block (`0x4` and `0x6`, read from the CTMD record after the header). Within a press the gap stays at its first value while buffered frames are written, then rises; the mark is the first frame from which it stays above that value, and the press frame lies 3 frames before the mark at High and High+ and 1 at Low (+-1 frame; long holds land at frame 16 of the press). A press ends where the frame gap exceeds 2.5 times the burst's median interval, or the drive or `0x010c` changes. | The PRE icon above the score block of the frame panels, and `precap` (`on`, `press_idx`, `idx_in_press`, `n_buffer`) in each frame of `/api/folder`. Display only: no score, band or rank reads it. |
 
 ### Display only
 
@@ -233,6 +234,21 @@ flowchart LR
   TM -.-> BD
 ```
 
+### Press Mark (view only)
+
+```mermaid
+flowchart LR
+  HEAD["CR3 header: Custom Functions 2 0x010c"] --> PC["pc_on: pre-capture on / off"]
+  CT["CTMD record: CameraInfo u16 at 0x4 and 0x6"] --> GAP["pm_gap per frame"]
+  PC --> AN["Press Mark: press split, first rise of the gap, minus 3 (High, High+) or 1 (Low)"]
+  GAP --> AN
+  BG["Burst Grouping: burst, time"] --> AN
+  DRV["ContinuousDrive"] --> AN
+  AN -.-> PI(["precap in the frame data, PRE icon"])
+```
+
+Nothing downstream reads the Press Mark: the focus values, the bands and the ranks are unaffected.
+
 ### Pan Diff (view only, experimental, off by default)
 
 ```mermaid
@@ -289,6 +305,7 @@ Nothing downstream reads Pan Diff: the tracker, the subject finder, the focus va
 | Subject Fusion *(proposed)* | Setting *Rating* Subject (M), with a selected subject; on whenever the zone has Fusion inputs. No switch. | The Subject Score is the headline and the row says *none: reason*. AF-box mode is unchanged. |
 | Mode Combiner | Not offered in the page. | – |
 | Burst Grouping | Always on (gap 0.3 s; with the shot counter, counter reset or step over 2 s). | – |
+| Press Mark *(proposed)* | Automatic for CR3 frames with pre-capture on; no setting. | Pre-capture off, an ORF or JPG frame or a file whose counters or Custom Functions 2 cannot be read: no icon. Pre-capture on but no rise of the gap in the press (the press ended inside the buffer, or was too short): the icon shows alone, without a press frame. A drive mode other than High+, High and Low: the icon alone. |
 | Burst Normalisation | Always on. | – |
 | Box Behaviour, Focus Distance | Always on. | – |
 | Burst Ranking | Always on; follows the active rating mode and source. | – |
