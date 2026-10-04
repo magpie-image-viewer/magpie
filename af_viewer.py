@@ -92,6 +92,7 @@ from field import (
     tjdec,
 )  # noqa: E402
 from field import blurscale  # noqa: E402
+from field import fastframe  # noqa: E402
 from field import denoise, libview, rawcrop, rawgate  # noqa: E402
 from field import lensfloor  # noqa: E402
 from field import stackmap  # noqa: E402
@@ -2376,6 +2377,7 @@ FULLS = LRUOnce(
 )  # the full-size JPEGs sent by GET /api/full (about 10 MB each): a zoom-in, a prefetch and a repeat reuse one read_cr3
 EXIFS = LRU(2000)  # EXIF readout fields of frames whose cache rows predate them (GET /api/exif)
 LIBVIEW = libview.Cache()  # library-view results of the last few frames (GET /api/libview)
+BLURS = LRU(32)  # Blur Meter tiles of the last frames (GET /api/blur; display only)
 FOCUSMAPS = LRU(16)  # whole-frame focus maps of the last frames (GET /api/focusmap; display only)
 MOTIONS = LRU(6)  # Pan Diff windows of the last bursts (GET /api/motion; display only; also stored under motion/)
 MOTION_WBSEED = os.environ.get('MAGPIE_MOTION_WBSEED', '1') != '0'  # 0: no Motion Seed, the library's automatic seed
@@ -3422,6 +3424,8 @@ class H(BaseHTTPRequestHandler):
                 return self.get_subject(q)
             if u.path == '/api/focusmap':
                 return self.get_focusmap(q)
+            if u.path == '/api/blur':
+                return self.get_blur(q)
             if u.path == '/api/motion':
                 return self.get_motion(q)
             if u.path == '/api/defocus':
@@ -3617,6 +3621,31 @@ class H(BaseHTTPRequestHandler):
                 },
             )
         )
+
+    def get_blur(self, q):
+        """GET /api/blur?p=FILE: the Blur Meter of one frame with its tiles, for the page's Motion overlay
+        (field/fastframe.blur_detail: the crop and box of the default pass, rated again with every tile kept). The
+        tiles are rects in full-resolution image pixels with the status, the motion length and the direction of
+        each; the frame's numbers are the cached row's (blur_px, blur_lvl, ...). Display only: computed on demand
+        from the file (read only), kept in a small in-memory LRU, never written to a row"""
+        p = STORE.allowed(q.get('p'))
+        if not p:
+            return self.json(dict(error='not under a root'), 403)
+        try:
+            d = BLURS.get(sig(p), lambda: fastframe.blur_detail(p))
+        except Exception as e:
+            return self.json(dict(error=f'blur tiles failed ({type(e).__name__}: {e})'), 500)
+
+        def clean(v):
+            if isinstance(v, float):
+                return v if math.isfinite(v) else None
+            if isinstance(v, dict):
+                return {k: clean(x) for k, x in v.items()}
+            if isinstance(v, (list, tuple)):
+                return [clean(x) for x in v]
+            return v
+
+        return self.json(dict(clean(d), file=os.path.basename(p), cap_px=clean(d.get('blur_cap'))))
 
     def get_focusmap(self, q):
         """GET /api/focusmap?p=FILE[&chunk=PX]: the whole-frame focus map of one frame (field/focusmap.py): the

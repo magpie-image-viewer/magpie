@@ -172,7 +172,7 @@ def motion_of(la, lc):
     return np.maximum(la - lc, 0.0)
 
 
-def rate(gray, mask=None, scale=1, tile=None):
+def rate(gray, mask=None, scale=1, tile=None, detail=False):
     """the blur of the subject in gray, a grey crop around it (uint8 or float) at the working scale (full resolution
     binned scale times 2x2 steps; the lags and tiles are in its pixels); mask: bool array of the subject on the same
     grid (None or empty: the whole crop). The region is the mask dilated by PAD px. Tiles that lie to MIN_FRAC in the
@@ -182,7 +182,12 @@ def rate(gray, mask=None, scale=1, tile=None):
     excess, times scale), blur_dir its direction in deg (0 = along x, 90 = along y, y down; mod 180), blur_lvl the
     level, blur_la and blur_lc the smooth lengths along and across the blur direction in full-res px (uncorrected
     crossovers; lc is the median over the tiles: how soft the subject is, whatever the cause), tiles how many tiles
-    were rated and tile_* their values in working px; NaN / NaN / '' when none was"""
+    were rated and tile_* their values in working px; NaN / NaN / '' when none was. detail=True adds 'detail', one
+    dict per candidate tile (a tile with enough strong edge pixels, rated or not) for the page's Motion overlay:
+    rect (x, y, w, h in full-res px of the input), status ('kept', 'flat', 'misfit', 'cap': dropped because more than
+    MAX_TILES candidates), and for a kept tile len (the motion length, full-res px, CAL applied), la, lc (smooth
+    lengths, full-res px), dir (deg) and median (the tile that sets the frame value); 'grid' is how many tiles
+    the region holds, 'edge_poor' how many of them had too few edge pixels. It changes no number"""
     t0 = time.perf_counter()
     y = np.asarray(gray, np.float32)
     nan = float('nan')
@@ -231,8 +236,11 @@ def rate(gray, mask=None, scale=1, tile=None):
         out['ms'] = 1e3 * (time.perf_counter() - t0)
         return out
     ty, tx = np.nonzero(ok)
+    capped = []
     if len(ty) > MAX_TILES:
-        keep = np.argsort(-ne[ty, tx], kind='stable')[:MAX_TILES]
+        order = np.argsort(-ne[ty, tx], kind='stable')
+        capped = [(int(ty[j]), int(tx[j])) for j in order[MAX_TILES:]]
+        keep = order[:MAX_TILES]
         ty, tx = ty[keep], tx[keep]
     n = len(ty)
     S = np.stack([y[a * t : (a + 1) * t, b * t : (b + 1) * t] for a, b in zip(ty, tx)])
@@ -256,9 +264,11 @@ def rate(gray, mask=None, scale=1, tile=None):
     A = np.stack([np.ones(len(STEPS)), np.cos(2 * th), np.sin(2 * th)], 1)
     dist = np.array([np.array(ks, float) * np.hypot(*st) for st in STEPS])  # px, per direction and lag
     i4 = ks.index(4)
-    La, Lc, Us, Cs = [], [], [], []
+    La, Lc, Us, Cs, Ix = [], [], [], [], []
+    why = {}  # candidate index -> 'flat' / 'misfit'
     for i in range(n):
         if D[i, :, i4].max() < D_MIN:
+            why[i] = 'flat'
             continue
         # first lag whose increment variance stands NOISE_K times above the noise floor, per direction
         lo = [
@@ -268,7 +278,9 @@ def rate(gray, mask=None, scale=1, tile=None):
         c = np.array([_crossover(D[i, a], dist[a], lo[a]) for a in range(len(STEPS))])
         la, lc, u, res = _fit(c, A)
         if res > FIT_TOL:  # the four crossovers do not follow one ellipse: one is spurious, the tile is not trusted
+            why[i] = 'misfit'
             continue
+        Ix.append(i)
         Cs.append(c)
         La.append(la)
         Lc.append(lc)
@@ -279,6 +291,7 @@ def rate(gray, mask=None, scale=1, tile=None):
         M = motion_of(La, Lc)
         o = np.argsort(M)
         i = o[min(len(o) - 1, int(np.ceil(TOP_Q * len(o))) - 1)]
+        med = int(i)
         out['blur_px'] = float(CAL[scale] * M[i] * scale)
         out['blur_dir'] = float(Us[i])
         out['blur_lvl'] = level(out['blur_px'])
@@ -286,6 +299,30 @@ def rate(gray, mask=None, scale=1, tile=None):
         out['blur_lc'] = float(np.median(Lc) * scale)
         out['tile_la'], out['tile_lc'], out['tile_u'] = La.tolist(), Lc.tolist(), Us.tolist()
         out['tile_c'] = np.array(Cs).tolist()
+    if detail:
+        det = []
+        for i in range(n):
+            a, b = int(ty[i]), int(tx[i])
+            d = dict(
+                rect=[(ox0 + b * t) * scale, (oy0 + a * t) * scale, t * scale, t * scale], status=why.get(i, 'kept')
+            )
+            if i in Ix:
+                j = Ix.index(i)
+                d.update(
+                    len=float(CAL[scale] * M[j] * scale),
+                    la=float(La[j] * scale),
+                    lc=float(Lc[j] * scale),
+                    dir=float(Us[j]),
+                    median=j == med,
+                )
+            det.append(d)
+        det += [
+            dict(rect=[(ox0 + b * t) * scale, (oy0 + a * t) * scale, t * scale, t * scale], status='cap')
+            for a, b in capped
+        ]
+        out['detail'] = det
+        out['grid'] = int(ny * nx)
+        out['edge_poor'] = int(ny * nx - n - len(capped))
     out['ms'] = 1e3 * (time.perf_counter() - t0)
     return out
 
@@ -303,28 +340,31 @@ def max_px(tile):
     return float(np.interp(tile, xs, ys))
 
 
-def rate_region(g):
+def rate_region(g, detail=False):
     """rate() on a full-resolution grey region g (a box, or a box with its ring): binned to the working scale (work_scale:
     the longest side at most WORK_MAX px, so the cost does not grow with the region), tile from tile_for, no mask: the
-    edge gate keeps the tiles of plain background out -> rate()'s dict"""
+    edge gate keeps the tiles of plain background out -> rate()'s dict (detail: see rate)"""
     s = work_scale(g.shape[1], g.shape[0])
     gb = bin_to(g.astype(np.float32), s)
-    return rate(gb, None, s, tile=tile_for(gb.shape[1], gb.shape[0]))
+    return rate(gb, None, s, tile=tile_for(gb.shape[1], gb.shape[0]), detail=detail)
 
 
-def rate_crop(crop, box, ring=True):
+def rate_crop(crop, box, ring=True, detail=False):
     """the Blur Meter of a frame from the full-resolution grey crop the default pass decodes around the frame's box
     (the box plus its ring margin), box (x0, y0, x1, y1) the box in crop pixels. The box is rated first; a box that
     gives fewer than MIN_TILES tiles (a small one: an eye box) is rated again with its ring, the whole crop, when
-    that gives more -> rate()'s dict, 'region' 'box' or 'ring'. Nothing is decoded here"""
+    that gives more -> rate()'s dict, 'region' 'box' or 'ring'. Nothing is decoded here. detail=True: rate()'s 'detail' rects
+    are in crop pixels and 'origin' is the rated region's origin there"""
     x0, y0, x1, y1 = (int(round(v)) for v in box)
-    r = rate_region(crop[max(0, y0) : y1, max(0, x0) : x1])
+    r = rate_region(crop[max(0, y0) : y1, max(0, x0) : x1], detail)
     r['region'] = 'box'
+    r['origin'] = (max(0, x0), max(0, y0))
     if ring and r['tiles'] < MIN_TILES and crop.shape[0] * crop.shape[1] > (x1 - x0) * (y1 - y0):
-        r2 = rate_region(crop)
+        r2 = rate_region(crop, detail)
         if r2['tiles'] > r['tiles']:
             r2['ms'] += r['ms']
             r2['region'] = 'ring'
+            r2['origin'] = (0, 0)
             return r2
         r['ms'] += r2['ms']
     return r
