@@ -74,7 +74,7 @@ def _meta(path, name, is_jpg):
         e = orf.read(path)
         return e, None, orf.image_jpeg(path, e)
     head, jpg = cr3.read_cr3(path)
-    e, _ = fastmeta.get(frame._ET, name, head)
+    e, _ = fastmeta.get(frame._ET, name, head, extra=True, path=path)
     return e, head, jpg
 
 
@@ -220,6 +220,7 @@ def analyse(path, tile_dir=None, box_measure=None, classify=None):
     for k in meta.TEXT_TAGS[1:]:
         if k != 'AFPointsInFocus':
             row[k] = e.get(k)
+    row.update((k, e.get(k)) for k in meta.EXTRA_TAGS)  # R5 Mark II tags (field/r5m2tags.py); None elsewhere
     focus_pts = frame._in_focus_points(e)
     row['af_in_focus'] = len(focus_pts)
     mode, use, mbox = _use_box(boxes, focus_pts, W, H)

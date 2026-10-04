@@ -3697,13 +3697,20 @@
       return m ? `${m[1]}-${m[2]}-${m[3]} ${m[4]}` : (t || '–');
     }
     // The readout's own field list: id, label, default level, render (fr, pre); flag `own`: the field draws its own
-    // separator (pre: ' · ' unless first on the line); `set`: needs the camera-settings tags. Line breaks (ids br1, br2 …)
+    // separator (pre: ' · ' unless first on the line); `set`: needs the camera-settings tags, `r5`: needs the R5 Mark II tags (R5K). Line breaks (ids br1, br2 …)
     // end a line. Order, hidden set and level overrides are the user's with Reorder shooting info on (keys ui.rorder,
     // ui.rhidden, ui.rlevel); off: RX_DEF, unchanged.
     const rxD = (t, v) => `<span class="d">${t}</span> ${v}`;
     const rxSgn = v => fin(v) ? (v > 0 ? '+' : '') + v.toFixed(2).replace(/\.?0+$/, '') : '–';   // +0.33, -1, 0
     const rxB = fr => fr.burst != null ? S.bursts.get(fr.burst) : null;
     const rxHas = fr => fr.Quality !== undefined || fr.CanonExposureMode !== undefined;
+    // the R5 Mark II maker-note tags (field/r5m2tags.py): a row of an older cache carries null for them, so the page
+    // asks GET /api/exif once per R5 Mark II frame whose burst-shot number is empty and marks the row (_r5)
+    const R5K = ['Extender', 'ExitPupilCode', 'CameraTemperature2', 'CameraTemperature3', 'BlackoutFreeShooting', 'LensFocusDriveCount',
+      'LensDriveCount2', 'LensPowerOnCount', 'PowerOnTime', 'PowerOnFileNumber', 'WakeFileNumber', 'FormatFileNumber', 'PowerOnDirectoryNumber',
+      'BurstShotNumber', 'ImageStabilizationMode', 'AFSamplingRate', 'AFDetectedSubject', 'AFTrackingTarget', 'AFDetectedParts', 'AFTrackingArea', 'AFEyeUsed'];
+    const rxHas5 = fr => fr._r5 || !/R5m2$/.test(fr.Model || '') || fr.BurstShotNumber != null;
+    const rxNone = v => v == null || v === 'None' || v === 'n/a';
     const RXF = [
       { id: 'file', label: 'File name', lv: 1, r: fr => `<b>${esc(fr.file)}</b>` },
       { id: 'time', label: 'Capture time', lv: 1, r: fr => exifTime(fr.time) },
@@ -3739,9 +3746,33 @@
       { id: 'pstyle', label: 'Picture style', lv: 3, set: true, r: fr => fr.PictureStyle && rxD('style', esc(fr.PictureStyle)) },
       { id: 'sharp', label: 'Sharpness', lv: 3, set: true, r: fr => fr.Sharpness != null && rxD('sharpness', esc(fr.Sharpness)) },
       { id: 'nr', label: 'Noise reduction', lv: 3, set: true, r: fr => fr.HighISONoiseReduction && rxD('NR', esc(fr.HighISONoiseReduction)) },
+      // R5 Mark II maker-note tags (r5: needs R5K; empty on other bodies)
+      { id: 'camburst', label: 'Camera burst shot number (R5 Mark II)', lv: 3, r5: true, r: fr => fin(fr.BurstShotNumber) && rxD('camera burst', '#' + fr.BurstShotNumber) },
+      { id: 'ext', label: 'Extender (R5 Mark II)', lv: 3, r5: true, r: fr => !rxNone(fr.Extender) && rxD('ext', esc(fr.Extender.replace(/^Extender /, ''))) },
+      { id: 'ismode', label: 'IS mode (R5 Mark II)', lv: 3, r5: true, r: fr => !rxNone(fr.ImageStabilizationMode) && rxD('IS mode', esc(fr.ImageStabilizationMode)) },
+      {
+        id: 'afsees', label: 'AF subject, target, eye (R5 Mark II)', lv: 3, r5: true, r: fr => {
+          const a = [fr.AFDetectedSubject, fr.AFTrackingTarget, fr.AFEyeUsed].filter(v => !rxNone(v));
+          return a.length ? rxD('AF sees', esc(a.join(' / '))) : '';
+        }
+      },
+      { id: 'temp', label: 'Camera temperature (R5 Mark II)', lv: 3, r5: true, r: fr => fin(fr.CameraTemperature2) && rxD('temp', `${fr.CameraTemperature2}${fin(fr.CameraTemperature3) ? ' / ' + fr.CameraTemperature3 : ''} °C`) },
+      {
+        id: 'poweron', label: 'Power-on time and file number (R5 Mark II)', lv: 3, r5: true, r: fr => {
+          const a = [fr.PowerOnTime ? exifTime(fr.PowerOnTime) : '', fin(fr.PowerOnFileNumber) ? 'file ' + fr.PowerOnFileNumber : ''].filter(Boolean);
+          return a.length ? rxD('power-on', esc(a.join(' · '))) : '';
+        }
+      },
+      {
+        id: 'lensdrive', label: 'Lens drive counts (R5 Mark II)', lv: 3, r5: true, r: fr => fin(fr.LensFocusDriveCount)
+          && rxD('lens drives', `${fr.LensFocusDriveCount} / ${fr.LensDriveCount2 ?? '–'} / ${fr.LensPowerOnCount ?? '–'}`)
+      },
+      { id: 'exitpupil', label: 'Exit pupil code (R5 Mark II)', lv: 3, r5: true, r: fr => fin(fr.ExitPupilCode) && rxD('exit pupil', fr.ExitPupilCode) },
+      { id: 'blackout', label: 'Blackout-free shooting (R5 Mark II)', lv: 3, r5: true, r: fr => fr.BlackoutFreeShooting && rxD('blackout-free', esc(fr.BlackoutFreeShooting)) },
     ];
     const RX_DEF = ['file', 'br1', 'time', 'burst', 'br2', 'fl', 'shutter', 'fnum', 'iso', 'ec', 'br3', 'lens', 'body', 'br4', 'mode', 'ecs', 'meter', 'wb',
-      'br5', 'drive', 'shutmode', 'is', 'quality', 'br6', 'focusmode', 'areamode', 'subj', 'servo', 'wat', 'br7', 'pstyle', 'sharp', 'nr'];
+      'br5', 'drive', 'shutmode', 'is', 'quality', 'br6', 'focusmode', 'areamode', 'subj', 'servo', 'wat', 'br7', 'pstyle', 'sharp', 'nr',
+      'br8', 'camburst', 'ext', 'ismode', 'afsees', 'br9', 'temp', 'poweron', 'lensdrive', 'exitpupil', 'blackout'];
     const RX = {
       order: [].concat(store.get('ui.rorder', [])), hidden: [].concat(store.get('ui.rhidden', [])), lvl: store.get('ui.rlevel', {}) || {},
       edit: false, prev: 0, dragId: null
@@ -3769,7 +3800,7 @@
     }
     function exifUpdate() {
       const fr = vFrame(), lvl = EX.level;
-      if (fr && !rxHas(fr) && RXF.some(f => f.set && rxShown(f, lvl))) exifFetch(fr);
+      if (fr && ((!rxHas(fr) && RXF.some(f => f.set && rxShown(f, lvl))) || (!rxHas5(fr) && RXF.some(f => f.r5 && rxShown(f, lvl))))) exifFetch(fr);
       for (const el of [$('#pexif'), $('#vexif')]) {
         el.classList.toggle('on', lvl > 0 && !!fr);
         el.innerHTML = lvl > 0 && fr ? exifLines(fr, lvl) : '';
@@ -3784,6 +3815,8 @@
         EX.pending.delete(key);
         const row = S.frames.get(fr.file) || fr;
         for (const k of EX.KEYS) if (row[k] === undefined) row[k] = e[k] !== undefined ? e[k] : null;
+        for (const k of R5K) if (row[k] == null && e[k] !== undefined) row[k] = e[k];
+        row._r5 = 1;
         if (vFrame() === row || vFrame()?.file === fr.file) exifUpdate();
       });
     }

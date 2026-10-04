@@ -19,6 +19,7 @@ No tag was found that marks pre-capture frames (checked on screen bursts).
 """
 
 import atexit, json, multiprocessing.util, os, shutil, struct, subprocess, tempfile
+from .r5m2tags import KEYS as EXTRA_TAGS  # R5 Mark II maker-note tags of the exiftool fork (field/r5m2tags.py)
 
 NUM_TAGS = [
     'ValidAFPoints',

@@ -143,3 +143,15 @@ Nothing in the file is a JPEG. Here is what each part of the code does with such
   - `core/lens_fd.focus_mm` still takes the midpoint of an open bracket.
   - Porting the checks from `field/cr3.py` and `field/meta.py` would fix these.
 - Only two bodies with HDR PQ files were available (R5 Mark II and R8). One JPEG-mode (CRAW) R8 file, from the user (2026-09-26, `IMG_1498.CR3`, checked in place in `~/Downloads` through a scratch symlink), passes every check: full-size JPEG, fastmeta identical to exiftool, single AF box on the subject's eye, 0x4058 focus distance, library analysis.
+
+## R5 Mark II maker-note tags
+
+`field/r5m2tags.py` decodes tags that stock ExifTool does not know, following the ExifTool fork branch `canon-r5m2-makernotes`. They are new row columns, shown in the EXIF readout (settings level) and written to `frames.csv`; they change no focus value or band. The CMT3 tags come from the header; the CameraInfo ones from the CTMD track (maker-note tag 0x000d, 4608 bytes), read only for a Model ending in `R5m2`.
+
+| Tag | Where |
+|---|---|
+| ExitPupilCode, Extender, CameraTemperature2 and 3 | FileInfo words 16, 26, 87, 88 (temperature is the word minus 128; Extender on every RF-mount body) |
+| BlackoutFreeShooting | CameraSettings word 69 |
+| LensFocusDriveCount, LensDriveCount2, LensPowerOnCount | LensInfo (0x4019) bytes 6, 9, 12, 24-bit big-endian |
+| PowerOnTime, PowerOnFileNumber, WakeFileNumber, FormatFileNumber, PowerOnDirectoryNumber, BurstShotNumber, ImageStabilizationMode | CameraInfo offsets 0x084b, 0x0865, 0x0869, 0x0861, 0x0867, 0x0f70, 0x1122 (zero time and file numbers are left out, as ExifTool does) |
+| AFSamplingRate, AFDetectedSubject, AFTrackingTarget, AFDetectedParts, AFTrackingArea, AFEyeUsed | the 168-byte AF tracking record at CameraInfo offset 2 |

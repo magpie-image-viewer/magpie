@@ -98,6 +98,7 @@ from field import lensfloor  # noqa: E402
 from field import stackmap  # noqa: E402
 from field import subject, subject_cpu  # noqa: E402
 from field import merged  # noqa: E402
+from field import r5m2tags  # noqa: E402
 from field import paths as mounts  # noqa: E402  (camera mount check)
 
 EXT = ('.cr3', '.orf', '.jpg', '.jpeg')
@@ -235,6 +236,9 @@ FRAME_COLS = [
     'raw_gate',
     'raw_why',
 ]  # merged model (field/rawgate.py score_frames)
+FRAME_COLS += [
+    c for c in r5m2tags.KEYS if c not in FRAME_COLS
+]  # R5 Mark II maker-note tags (field/r5m2tags.py), empty elsewhere
 SUBJ_COLS = ['subj_box', *focus_abs.SUBJECT_KEYS]  # subject context (field/subject.py), NaN without the detector
 RATE_COLS += SUBJ_COLS
 FRAME_COLS += SUBJ_COLS + [
@@ -1433,6 +1437,7 @@ EXIF_KEYS = {
     'ImageStabilization': 'ImageStabilization',
     'PictureStyle': 'PictureStyle',
     'HighISONoiseReduction': 'HighISONoiseReduction',
+    **{k: k for k in r5m2tags.KEYS},
 }
 
 
@@ -1447,7 +1452,8 @@ def exif_fields(path):
     elif orf.is_orf(path):
         e = orf.read(path)
     else:
-        e, _ = fastmeta.get(None, os.path.basename(path), cr3.read_head(path))
+        head = cr3.read_head(path)
+        e, _ = fastmeta.get(None, os.path.basename(path), head, extra=True, path=path)
     return {k: e[t] for k, t in EXIF_KEYS.items() if e.get(t) is not None}
 
 
