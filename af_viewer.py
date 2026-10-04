@@ -267,6 +267,20 @@ LIB_COLS = [
     for k in ('es_c50', 'es_n50', 'tiles_c', 'tiles_total', 'ob_med', 'ob_q25', 'ob_n', 'noise_ref', 'tx_ok', 'p_tex')
 ]
 FRAME_COLS += LIB_COLS
+# Blur Meter columns of the first pass (field/blurmeter.py row_cols; NaN / empty on frames without an AF box)
+BLUR_COLS = [
+    'blur_px',
+    'blur_dir',
+    'blur_lvl',
+    'blur_la',
+    'blur_lc',
+    'blur_tiles',
+    'blur_max',
+    'blur_region',
+    'blur_meas',
+    'blur_cap',
+]
+FRAME_COLS += BLUR_COLS
 # subject source (YOLO11m-seg mask of the selected subject; the burst tracker fills it, never the first pass): the
 # columns the page reads (subject box, confidence, box offset, sharpest zone, qualifying tiles) and the three
 # bands (cppmodel.BAND_KEYS). Frame rows of the first pass carry NaN in all of them.
