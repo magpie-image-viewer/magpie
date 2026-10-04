@@ -28,7 +28,8 @@ Other environment:
   MAGPIE_NCNN_GPU      Vulkan device index (default: ncnn's default device)
   MAGPIE_NCNN_THREADS  CPU threads for layers ncnn runs on the CPU (default 1)
   MAGPIE_DET_SHARE=0   serve_in_thread() does nothing: every worker opens its own GPU session
-  MAGPIE_DET_SERVER    set by serve_in_thread() for the workers (socket of the shared session)
+  MAGPIE_DET_SERVER    set by serve_in_thread() / serve_in_process() for the clients (socket of the shared
+                    session); open_gpu() connects to it (RemoteSession)
 """
 
 import os
@@ -151,11 +152,15 @@ class NcnnSession:
 
 
 class RemoteSession:
-    """client of serve_in_thread(): the onnxruntime session interface, inference in the server"""
+    """client of serve_in_thread() / serve_in_process(): the onnxruntime session interface, inference in the
+    server. One connection, so one request at a time: run() holds a lock from the send to the reply, and threads
+    of one process can share the session"""
 
     def __init__(self, address, authkey):
+        import threading
         from multiprocessing.connection import Client
 
+        self._lock = threading.Lock()
         self._conn = Client(address, family='AF_UNIX', authkey=authkey)
         self._conn.send(('hello', None))
         self.providers = list(self._conn.recv()) + ['shared']
@@ -168,12 +173,19 @@ class RemoteSession:
 
     def run(self, _names, feed):
         x = np.ascontiguousarray(next(iter(feed.values())), np.float32)
-        self._conn.send(('run', x))
-        ok, r = self._conn.recv()
+        with self._lock:
+            self._conn.send(('run', x))
+            ok, r = self._conn.recv()
         if not ok:
             raise RuntimeError(f'det server: {r}')
         o0, o1 = decode_raw(*r, x.shape[2:])
         return [o0] if o1 is None else [o0, o1]
+
+
+def _has_ncnn():
+    import importlib.util
+
+    return importlib.util.find_spec('ncnn') is not None
 
 
 def serve_in_thread(sess):
@@ -304,7 +316,7 @@ def serve_in_process(timeout=120):
 def _serve_main(addr, key, ready, ppid):
     """serve_in_process's child: open the session, report its providers (None: no ncnn session), serve.
     It ignores SIGINT: Ctrl-C in a terminal reaches the whole process group, and this daemon ends with its parent"""
-    import signal, threading, time
+    import signal, time
 
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     from multiprocessing.connection import Listener
@@ -328,13 +340,24 @@ def _serve_main(addr, key, ready, ppid):
         pass
 
 
+# serve_child: open_gpu() hosts the ncnn session in a child process (serve_in_process) and returns a client of it.
+# Set by a program that keeps doing Python work in other threads while the detector runs (the viewer): the ncnn
+# binding holds the GIL for the whole inference, which would stop those threads. A child process starts with the
+# default (False), so the server it runs opens its own session in-process.
+serve_child = False
+
+
 def open_gpu(onnx_path):
     """a GPU session for onnx_path per MAGPIE_DET_BACKEND, or None: use onnxruntime (backend 'ort',
-    ncnn not installed, no Vulkan GPU, no ncnn model files, or initialisation failed)"""
+    ncnn not installed, no Vulkan GPU, no ncnn model files, or initialisation failed). With serve_child
+    the session lives in a child process (serve_in_process) and this returns its client (RemoteSession),
+    or a session of this process when the child cannot serve one (Windows, MAGPIE_DET_SHARE=0, no ncnn GPU)"""
     be = backend_name()
     if be == 'ort':
         return None
     srv = os.environ.get('MAGPIE_DET_SERVER')
+    if serve_child and not srv and ncnn_model(onnx_path) is not None and _has_ncnn() and serve_in_process() is not None:
+        srv = os.environ.get('MAGPIE_DET_SERVER')
     if srv and os.path.exists(srv):
         try:
             return RemoteSession(srv, bytes.fromhex(os.environ.get('MAGPIE_DET_AUTHKEY', '')))

@@ -84,6 +84,7 @@ from field import (
     cppmodel,
     cr3,
     cr3compat,
+    det_backend,
     engines,
     focus_abs,
     frame,
@@ -2394,7 +2395,6 @@ TRACKS = LRU(8)  # burst subject tracks and their measurements (POST /api/track;
 TRACK_LOCK = threading.Lock()  # one track at a time (the detector session and the CPU are shared)
 TRACKED_LOCK = threading.Lock()  # tracked.json: the applied tracks
 MANCHORS_LOCK = threading.Lock()  # motion_anchors.json: the user's motion anchors
-SEG_LOCK = threading.Lock()  # the subject network's session: one mask at a time
 SUBJ_BANDS = ('sharp', 'likely', 'unsure', 'soft')  # the Subject Score bands that replace the box band
 TRACK_MEASURE_JOBS = max(1, min(8, (os.cpu_count() or 2) // 2))  # threads measuring a track's frames
 TRACKED_JOBS = {}  # (folder, stored key) -> 'queued' | 'running' | 'failed: why' (tracked_remeasure)
@@ -3134,9 +3134,8 @@ def track_subject(jpg, W, H, box, iso, cls=None, anchor=None):
     with single True the zone (the reply's zone) is the sharpest one that overlaps the anchor box
     (subject_cpu.anchor_zone), else the sharpest of all"""
     seg = None
-    if subject.available():
-        with SEG_LOCK:
-            seg = subject.segment_box(jpg, box, W, H, cls)
+    if subject.available():  # the measuring threads share the session; subject._infer runs one model call at a time
+        seg = subject.segment_box(jpg, box, W, H, cls)
     if seg is not None and anchor is not None and anchor[1] and not subject.mask_covers(seg, anchor[0]):
         seg = None
     src = 'mask'
@@ -5076,6 +5075,9 @@ def main():
         )
     else:
         print(f'subject networks: on demand ({mode}), opened at the first subject selection', file=sys.stderr)
+    # the ncnn binding holds the GIL during inference: the GPU session runs in a child process, so this process's
+    # HTTP and measuring threads keep running while a frame is on the GPU (field/det_backend.serve_in_process)
+    det_backend.serve_child = True
     STORE = Store(roots, a.j, mode, box, det_off, nn_on, det_why if not det_on else '')
     STORE.eng_forced = forced
     RATES = Ratings(os.path.abspath(a.ratings))

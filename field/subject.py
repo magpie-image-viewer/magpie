@@ -48,6 +48,7 @@ Environment:
 """
 
 import os
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -195,6 +196,8 @@ _sess = None  # lazily created onnxruntime session of the main model (one per pr
 _sess1 = None  # pass-1 session when MAGPIE_SUBJECT_MODEL1 names another model, else _sess
 _failed = False  # onnxruntime or model missing: do not retry in this process
 _info = {}
+_open_lock = threading.Lock()  # session(): one opening at a time (threads of one process share the session)
+_run_lock = threading.Lock()  # _infer(): one model call at a time; the decode, letterbox and masks run in parallel
 
 
 def _model_path(env='MAGPIE_SUBJECT_MODEL', default=DEFAULT_MODELS):
@@ -240,6 +243,13 @@ def _fixed(sess):
 
 def session():
     """the process's onnxruntime session, or None when onnxruntime / the model is missing"""
+    if _sess is not None or _failed:
+        return _sess
+    with _open_lock:
+        return _session()
+
+
+def _session():
     global _sess, _sess1, _failed
     if _sess is not None or _failed:
         return _sess
@@ -357,8 +367,11 @@ def _letterbox(rgb, long_=None, fixed=None):
 
 
 def _infer(sess, x):
-    """the model call: NCHW float32 input -> list of output arrays (output0 [, output1 protos])"""
-    return sess.run(None, {sess.get_inputs()[0].name: x})
+    """the model call: NCHW float32 input -> list of output arrays (output0 [, output1 protos]). One call at a
+    time per process (_run_lock): the GPU, or onnxruntime's thread pool on the CPU, is busy with one input, and
+    callers on other threads do their decode and postprocessing meanwhile"""
+    with _run_lock:
+        return sess.run(None, {sess.get_inputs()[0].name: x})
 
 
 def detect(rgb, long_=None, first=False):
