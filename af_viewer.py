@@ -3623,16 +3623,46 @@ class H(BaseHTTPRequestHandler):
         )
 
     def get_blur(self, q):
-        """GET /api/blur?p=FILE: the Blur Meter of one frame with its tiles, for the page's Motion overlay
+        """GET /api/blur?p=FILE[&src=af|subject]: the Blur Meter of one frame with its tiles, for the page's Motion overlay
         (field/fastframe.blur_detail: the crop and box of the default pass, rated again with every tile kept). The
         tiles are rects in full-resolution image pixels with the status, the motion length and the direction of
-        each; the frame's numbers are the cached row's (blur_px, blur_lvl, ...). Display only: computed on demand
-        from the file (read only), kept in a small in-memory LRU, never written to a row"""
+        each. src=af (default): the AF box, as the default pass. src=subject: the subject of the frame, the burst's
+        applied selection (tracked.json: its mask, else its box; label 'subject (tracked)'), else the frame's own
+        detector subject box (the cached subj_box; label 'subject (detector box)'); with neither the answer is
+        rated false, subject_none true, and no AF box stands in for it. The answer carries region_label, the name of
+        the rated region. Display only: computed on demand from the file (read only), kept in a small in-memory
+        LRU (keyed by the file and the region), never written to a row"""
         p = STORE.allowed(q.get('p'))
         if not p:
             return self.json(dict(error='not under a root'), 403)
+        want = 'subject' if q.get('src') == 'subject' else 'af'
+        region, label = None, 'AF box'
+        if want == 'subject':
+            sel, _ = selected_frame(p, True)
+            if sel:
+                sj = _ent_subj(sel)
+                region = dict(box=sj.get('box') or sel[5], mask=sj.get('mask') or '')
+                label = 'subject (tracked)'
+            else:
+                r = STORE.cache.get(sig(p)) or {}
+                for part in str(r.get(focus_abs.src_cols('yolo')['subj_box']) or '').split(';'):
+                    bx = parse_box(part)
+                    if bx and bx[2] > bx[0] and bx[3] > bx[1]:
+                        region, label = dict(box=bx, mask=''), 'subject (detector box)'
+                        break
+            if region is None:
+                return self.json(
+                    dict(
+                        rated=False,
+                        subject_none=True,
+                        region_label='subject',
+                        why='no subject in this frame (none tracked, none found by the detector)',
+                        file=os.path.basename(p),
+                    )
+                )
+        key = (sig(p), want, json.dumps(region, sort_keys=True) if region else '')
         try:
-            d = BLURS.get(sig(p), lambda: fastframe.blur_detail(p))
+            d = BLURS.get(key, lambda: dict(fastframe.blur_detail(p, region), region_label=label))
         except Exception as e:
             return self.json(dict(error=f'blur tiles failed ({type(e).__name__}: {e})'), 500)
 

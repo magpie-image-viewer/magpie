@@ -208,7 +208,7 @@
       gap: 0;
     }
 
-    #toolbar .seg .lbl {
+    #toolbar .seg .lbl:not(.keep) {
       color: var(--dim);
       margin-right: 4px;
     }
@@ -240,7 +240,7 @@
     @media (max-width: 1600px) {
 
       /* laptop widths: the toolbar stays on one line with the ? button visible */
-      #toolbar .seg .lbl {
+      #toolbar .seg .lbl:not(.keep) {
         display: none;
       }
 
@@ -944,6 +944,24 @@
 
     #hud .z {
       color: #9cc3ff;
+    }
+
+    #hud .hk {
+      color: #9cc3ff;
+    }
+
+    #hud .hsel {
+      margin-top: 2px;
+    }
+
+    #hud .hsep {
+      margin: 0 7px;
+      color: var(--mid);
+    }
+
+    #hud .hx {
+      margin-top: 2px;
+      color: var(--mid);
     }
 
     /* EXIF readout (key E): a small box in the top-left corner of the image, in the viewer and over the browse preview */
@@ -2975,7 +2993,7 @@
       font-size: 11px;
     }
 
-    html.ui-hud #viewer:not(.noinfo) #hud>b:first-child {
+    html.ui-hud #viewer:not(.noinfo) #hud>div:first-child>b:first-child {
       display: none;
     }
 
@@ -3099,7 +3117,7 @@
         title="Focus map (G): the sharpness library's p of every chunk of the whole frame, over the image (red soft, green sharp; white frame: the sharpest chunk). On a manual-focus frame of a stack it opens by itself and becomes the Stack Map: dN is the depth index of the shot that is sharpest in that chunk, a white outline marks the chunks where this frame's shot is the sharpest. Computed on demand, display only; it shows where the frame is sharp, so leave it off while rating blind.">Focus
         map</button>
       <span class="sep noview"></span>
-      <span class="seg"><span class="lbl">Rating</span><button id="t-mbox"
+      <span class="seg"><span class="lbl keep">Rating [M]</span><button id="t-mbox"
           data-uwt="Rating: AF box (M): is the subject sharp inside the camera's AF box? (the shipped rating)"
           title="AF-box mode (M): is the subject sharp inside the camera's AF box? (the shipped rating)">AF
           box</button><button id="t-msub"
@@ -3863,7 +3881,7 @@
       if (m) { S.rmode = m; store.set('rmode', m); V.ft = ''; store.set('ftarget', ''); }
       modeUI();
       projectAll();
-      if (m) SJ.clear();                               // an automatic selection is fetched in Subject mode only
+      if (m) { SJ.clear(); bmReset(); }                               // an automatic selection is fetched in Subject mode only
       buildView(S.view[S.sel]?.file);
       if (S.mode === 'view') { refollow(); afPanel(vFrame()); render(); drawStrip(); lvUpdate(); }
       toast(`Rating: ${modeName()}`);
@@ -3991,7 +4009,7 @@
       S.order = []; S.rev = 0; S.state = null; S.det = null; S.xf = {};
       // nothing of the old folder stays alive until the new list arrives: no file names, no view, no selections
       S.files = []; S.list = []; S.view = []; S.loading = true;
-      TA.dir = ''; TA.b = {}; TA.pending = false; SJ.clear();
+      TA.dir = ''; TA.b = {}; TA.pending = false; SJ.clear(); bmReset();
       patchGrid(null); stripLayout(); drawPreview(); updateStatus();
       await RT.ready;
       S.blind = RT.on && /blind/i.test(d); S.showScores = !S.blind && store.get('scores', true); S.rates = new Map(); syncFilter();
@@ -4029,7 +4047,7 @@
           const ch = new Set();
           for (const k of new Set([...old, ...Object.keys(b)]))
             for (const f of S.frames.values()) if (String(f.burst) === k) ch.add(f.file);
-          SJ.clear(); lvUpdate(true); projectAll();
+          SJ.clear(); bmReset(); lvUpdate(true); projectAll();
           const prevSel = viewRefresh();
           patchGrid(ch); viewSettle(prevSel); render(); afPanel(vFrame());
           if (S.mode === 'view') stripRender(true);   // the strip items hold bands and P(sharp) of the old evaluation
@@ -4139,7 +4157,7 @@
       // frames whose output changed since S.rev: update their cells, the burst headers and the current frame's panels
       // in place; scroll position, selection and the filmstrip position stay
       const changed = new Set();
-      for (const f of r.frames) { S.frames.set(f.file, f); changed.add(f.file); SJ.delete(S.dir + '/' + f.file); }
+      for (const f of r.frames) { S.frames.set(f.file, f); changed.add(f.file); SJ.delete(S.dir + '/' + f.file); BM.cache.delete(S.dir + '/' + f.file + '|subject'); BM.cache.delete(S.dir + '/' + f.file + '|af'); }
       S.bursts = new Map(r.bursts.map(b => [b.burst, b]));
       if (r.order) S.order = r.order;
       S.rev = r.rev; S.state = r.state; S.det = r.det;
@@ -4890,13 +4908,19 @@
     }
     // motion-blur row of the score block: level-coloured bar, px, level, direction arrow, and the exposure cap note
     function blurRow(fr) {
-      const b = blurOf(fr);
-      if (!b) return `<div class="bmrow">${iconBlur(11)}<span class="bmbar un"><i></i></span><span class="note">motion blur not rated</span></div>`;
+      let b = blurOf(fr), where = '';
+      if (S.rmode === 'sub') {     // Subject mode: the value of the region the Motion view rates (lazy GET /api/blur?src=subject)
+        const d = bmGet(fr, 'subject');
+        if (!d) return `<div class="bmrow">${iconBlur(11)}<span class="bmbar un"><i></i></span><span class="note">${BM.err.has(bmKey(fr, 'subject')) ? 'subject blur failed' : 'measuring the subject…'}</span></div>`;
+        if (d.subject_none) return `<div class="bmrow" title="${esc(d.why)}">${iconBlur(11)}<span class="bmbar un"><i></i></span><span class="note">no subject to rate</span></div>`;
+        b = blurOf(d); where = ` <span class="note" title="Blur Meter on this region (the Motion view's, key D)">${esc(d.region_label)}</span>`;
+      }
+      if (!b) return `<div class="bmrow">${iconBlur(11)}<span class="bmbar un"><i></i></span><span class="note">motion blur not rated${where ? ' ·' : ''}</span>${where}</div>`;
       const col = b.weak ? '#8a8a8a' : BCOL[b.lvl] || '#fff', st = b.weak || b.lvl === 'none' ? '' : blurStrokeSVG(b, rot(fr), 9, 9, 16, 2);
       const arrow = st ? `<svg width="18" height="18" viewBox="0 0 18 18" style="flex:0 0 auto">${st}</svg>` : '';
       const txt = b.weak ? 'blur ?' : `<b style="color:${col}">${esc(b.lvl)}</b> · ${b.sat ? '≥ ' : b.capped ? '≤ ' : ''}${fmt(b.px, 0)} px`;
       return `<div class="bmrow" title="${esc(blurTip(b))}">${iconBlur(11)}<span class="bmbar${b.weak ? ' un' : ''}">${blurBarHTML(b)}</span>${arrow}<span>${txt}</span>` +
-        (b.capped ? ` <span class="note">limited by 1/${b.exp} s</span>` : '') + '</div>';
+        (b.capped ? ` <span class="note">limited by 1/${b.exp} s</span>` : '') + where + '</div>';
     }
     // the note beside p_sharp of a frame in a selected subject: which score the p is
     function trkNote(fr) {
@@ -5505,13 +5529,15 @@
       if (S.mode === 'view') refollow();
     }
     // HUD part: what the view follows (zoomed only)
+    // the follow target of the frame line: {name, note} (name: the target the zoomed view follows, or the held zoom point;
+    // note: why it is held, in brackets); at fit nothing is followed, so only the wanted target is named
     function ftHud(fr) {
-      if (!V.view || V.view.fit) return '';
+      if (!V.view || V.view.fit) return { name: FT_NAME[ftEff(fr).t], note: '' };
       const a = V.view.anchor;
-      if (a) return a.k === 'subj' ? '  ·  follow zoomed subject' : a.k === 'box' ? `  ·  follow ${FT_NAME[ftEff(fr).t]} · box offset` : '  ·  zoom point held';
+      if (a) return { name: a.k === 'subj' ? 'zoomed subject' : a.k === 'box' ? FT_NAME[ftEff(fr).t] : 'zoom point held', note: a.k === 'box' ? 'box offset' : '' };
       const e = ftEff(fr), w = ftWant(), held = !e.b && (e.hold || !boxesOf(fr).box);
       const note = e.note || (held ? 'no AF box' : '');
-      return `  ·  follow ${FT_NAME[e.t]}${note ? ` <span style="color:var(--mid)">(${w === 'trk' && e.note ? 'track: ' : ''}${esc(note)}${held ? '; view held' : ''})</span>` : ''}`;
+      return { name: FT_NAME[e.t], note: note ? (w === 'trk' && e.note ? 'track: ' : '') + note + (held ? '; view held' : '') : '' };
     }
     // every subject known for the frame, rotated as shown: {src, box, z}, one per fetched source (z: the centre of
     // its Subject zone, a fixed-size square on the subject's core) plus the YOLO boxes of the row (z null)
@@ -5791,11 +5817,21 @@
       if (!fr || !V.view || S.mode !== 'view') { if (!fr) hud.innerHTML = ''; return; }
       const W = fr.img_w || V.bmp?.width || 1;
       const pc = Math.round(100 * V.view.z), idx = S.view.findIndex(f => f.file === fr.file);
-      hud.innerHTML = `<b>${esc(fr.file)}</b>  <span class="z">${V.view.fit ? 'fit' : ''} ${pc}%</span>` +
+      // two segments: the frame line, then the three selectors with their keys in brackets (follow target, rating
+      // mode, burst tracker); anything else that is going on (focus map, defocus, track, auto subject) stacks below
+      const ft = ftHud(fr), k = x => `<span class="hk">[${x}]</span>`;
+      const trk = TK.kind ? TK_NAME[TK.kind] : 'Automatic' + (tkAuto() ? ' → ' + TK_NAME[tkAuto()] : '');
+      const sel = [
+        `<span title="Follow target when zoomed: what the zoomed view stays centred on (L, Shift+L cycle)">Follow ${k('L')} <b>${esc(ft.name)}</b>${ft.note ? ` <span style="color:var(--mid)">(${esc(ft.note)})</span>` : ''}</span>`,
+        `<span title="${U('Rating', 'Rating mode')} (M)">Rating ${k('M')} <b style="color:${SRC_COL[S.src]}">${esc(modeName())}</b></span>`,
+        `<span title="Burst tracker for the next T (K cycles)">Tracker ${k('K')} <b>${esc(trk)}</b></span>`
+      ].join('<span class="hsep">|</span>');
+      const extra = [fmHud(fr), dfHud(fr), tkHud(fr), asHud() ? `  ·  <span style="color:#889">${asHud()}</span>` : ''].map(t => t.replace(/^\s*·\s*/, '')).filter(Boolean);
+      hud.innerHTML = `<div><b>${esc(fr.file)}</b>  <span class="z">${V.view.fit ? 'fit' : ''} ${pc}%</span>` +
         `${V.view.z > (V.bmp ? V.bmp.width / W : 1) * 1.05 && !V.full ? ' · preview res' : ''}` +
-        `${idx >= 0 ? `  ·  ${idx + 1}/${S.view.length}` : ''}${ftHud(fr)}` +
-        `  ·  <span style="color:${SRC_COL[S.src]}">${esc(ratingName())}</span>` + fmHud(fr) + dfHud(fr) + tkHud(fr) + (asHud() ? `  ·  <span style="color:#889">${asHud()}</span>` : '') +
-        `${copiedTo(fr.file) ? `  ·  <span class="cpd">copied → ${esc(copiedTo(fr.file))}</span>` : ''}`;
+        `${idx >= 0 ? `  ·  ${idx + 1}/${S.view.length}` : ''}` +
+        `${copiedTo(fr.file) ? `  ·  <span class="cpd">copied → ${esc(copiedTo(fr.file))}</span>` : ''}</div>` +
+        `<div class="hsel">${sel}</div>` + extra.map(t => `<div class="hx">${t}</div>`).join('');
     }
     // The zoom the user chose (wheel, x) is kept in V.zpct and localStorage; fit and the default zoom-in leave it alone.
     function saveZoom(z) { V.zpct = z; store.set('zpct', z); }
@@ -6524,7 +6560,7 @@
     }
     function taRefresh(burst) {
       const ch = new Set();
-      SJ.clear(); lvUpdate(true);
+      SJ.clear(); bmReset(); lvUpdate(true);
       for (const f of S.frames.values()) if (String(f.burst) === String(burst)) ch.add(f.file);
       projectAll();
       const prevSel = viewRefresh();
@@ -6842,7 +6878,7 @@
       const ap = fr && taShown(fr.burst);
       if (!ap && fr && S.rmode === 'sub' && asCleared(fr.burst) && !taBurst(fr.burst)) return `  ·  <span style="color:#889">${ASCLR_TIP}</span>`;
       if (!ap && fr && taBurst(fr.burst)) return `  ·  <span style="color:#889">auto subject kept for Subject mode</span>`;
-      if (ap && (!TK.res || !tkOf(fr))) return `  ·  ${c}bands from the selected subject (${esc(TK_NAME[ap.tracker] || ap.tracker)}; Shift+T clears)</span>`;
+      if (ap && (!TK.res || !tkOf(fr))) return '';   // the selector line names the tracker; no note is needed
       if (!TK.res) return '';
       const t = tkOf(fr);
       if (!t) return `  ·  ${c}track: not in this burst</span>`;
@@ -8238,26 +8274,38 @@
       if (on && S.sel < 0 && S.view.length) select(0, true);
       tbSync(); render();
     }
-    function bmGet(fr) {
-      const key = S.dir + '/' + fr.file;
+    // the region the Motion view and the info row rate follows the rating mode: Subject mode rates the subject (the
+    // tracked selection's mask, else the frame's detector box), AF box mode the AF box
+    const bmSrc = () => S.rmode === 'sub' ? 'subject' : 'af';
+    const bmKey = (fr, src) => S.dir + '/' + fr.file + '|' + (src || bmSrc());
+    function bmReset() { BM.cache.clear(); BM.err.clear(); }   // a selection or the rating mode changed: the subject tiles are stale
+    function bmRefresh(file) {
+      render();
+      if (curFrame()?.file !== file) return;
+      if (S.mode === 'view') afPanel(vFrame()); else renderInfo(curFrame());
+    }
+    function bmGet(fr, src) {
+      src = src || bmSrc();
+      const key = bmKey(fr, src);
       if (BM.cache.has(key) || BM.busy.has(key) || BM.err.has(key)) return BM.cache.get(key);
       BM.busy.add(key); act.set('blur', 'motion tiles', null, 3);
-      getJSON(url('blur', fr.file)).then(d => { BM.cache.set(key, d); if (BM.cache.size > 24) BM.cache.delete(BM.cache.keys().next().value); })
+      getJSON(url('blur', fr.file) + '&src=' + src).then(d => { BM.cache.set(key, d); if (BM.cache.size > 48) BM.cache.delete(BM.cache.keys().next().value); })
         .catch(e => BM.err.set(key, String(e.message || e).slice(0, 120)))
-        .finally(() => { BM.busy.delete(key); if (!BM.busy.size) act.clear('blur'); render(); });
+        .finally(() => { BM.busy.delete(key); if (!BM.busy.size) act.clear('blur'); bmRefresh(fr.file); });
       return undefined;
     }
     function bmDrawOver(ctx, g, fr) {
       if (!BM.on || !fr || !scoresOn()) return;
-      const key = S.dir + '/' + fr.file, d = bmGet(fr);
+      const key = bmKey(fr), d = bmGet(fr);
       if (!d) { mvNote(ctx, g, BM.err.has(key) ? 'Motion view: ' + BM.err.get(key) : 'Motion view: measuring the tiles…'); return; }
-      if (!d.tiles || !d.tiles.length) { mvNote(ctx, g, 'Motion view: no tile rated' + (d.why ? ' (' + d.why + ')' : '')); return; }
+      if (d.subject_none) { mvNote(ctx, g, 'Motion view: ' + d.why + ' (Subject mode does not fall back to the AF box)'); return; }
+      if (!d.tiles || !d.tiles.length) { mvNote(ctx, g, 'Motion view: ' + (d.region_label || 'AF box') + ': no tile rated' + (d.why ? ' (' + d.why + ')' : '')); return; }
       const { W, H, r, dpr, tx, ty } = g, sc = W / (d.img_w || W);
       const P = (x, y) => { const q = rotPt(x * sc, y * sc, W, H, r); return [tx(q[0]), ty(q[1])]; };
       const o = P(0, 0), e1 = P(1, 0), ppx = Math.hypot(e1[0] - o[0], e1[1] - o[1]) || 1;   // screen px per full-resolution px
       ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       const rect = t => { const a = P(t.rect[0], t.rect[1]), c = P(t.rect[0] + t.rect[2], t.rect[1] + t.rect[3]); return [Math.min(a[0], c[0]), Math.min(a[1], c[1]), Math.abs(c[0] - a[0]), Math.abs(c[1] - a[1])]; };
-      if (d.box) {   // the measured AF box
+      if (d.box) {   // the measured box (the AF box, or the subject's)
         const a = P(d.box[0], d.box[1]), c = P(d.box[2], d.box[3]);
         ctx.setLineDash([5 * dpr, 4 * dpr]); ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = dpr;
         ctx.strokeRect(Math.min(a[0], c[0]), Math.min(a[1], c[1]), Math.abs(c[0] - a[0]), Math.abs(c[1] - a[1])); ctx.setLineDash([]);
@@ -8274,23 +8322,24 @@
       }
       ctx.globalAlpha = 1;
       // legend (top right): levels, the frame's number, dropped tiles, and a scale bar in full-resolution px
-      const b = blurOf(fr), rows = [['none', '< 15 px'], ['slight', '15 – 30 px'], ['visible', '30 – 60 px'], ['heavy', '≥ 60 px']];
-      const lw = 212 * dpr, lh = (92 + (b && b.capped ? 15 : 0)) * dpr, lx = g.cw - lw - 10 * dpr, ly = 10 * dpr;
+      const b = blurOf(d.region_label === 'AF box' || !d.region_label ? fr : d), rows = [['none', '< 15 px'], ['slight', '15 – 30 px'], ['visible', '30 – 60 px'], ['heavy', '≥ 60 px']];
+      const lw = 212 * dpr, lh = (106 + (b && b.capped ? 15 : 0)) * dpr, lx = g.cw - lw - 10 * dpr, ly = 10 * dpr;
       ctx.fillStyle = 'rgba(0,0,0,.68)'; ctx.fillRect(lx, ly, lw, lh);
       ctx.font = `${Math.round(11 * dpr)}px system-ui, sans-serif`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
       ctx.fillStyle = '#fff'; ctx.fillText('Motion view · Blur Meter' + (b ? ` · ${b.weak ? '?' : fmt(b.px, 0) + ' px'}` : ''), lx + 8 * dpr, ly + 11 * dpr);
+      ctx.fillStyle = '#9fd8ff'; ctx.fillText('rated: ' + (d.region_label || 'AF box') + (d.region === 'ring' ? ' + ring' : ''), lx + 8 * dpr, ly + 25 * dpr);
       rows.forEach(([k, txt], i) => {
-        const x = lx + 8 * dpr + (i % 2) * 96 * dpr, y = ly + (28 + 14 * Math.floor(i / 2)) * dpr;
+        const x = lx + 8 * dpr + (i % 2) * 96 * dpr, y = ly + (42 + 14 * Math.floor(i / 2)) * dpr;
         ctx.fillStyle = BCOL[k]; ctx.fillRect(x, y - 3 * dpr, 14 * dpr, 6 * dpr); ctx.fillStyle = '#e8e8e8'; ctx.fillText(`${k} ${txt}`, x + 18 * dpr, y);
       });
-      ctx.fillStyle = '#9aa0a8'; ctx.fillText('faint box: tile dropped', lx + 8 * dpr, ly + 58 * dpr);
+      ctx.fillStyle = '#9aa0a8'; ctx.fillText('faint box: tile dropped', lx + 8 * dpr, ly + 72 * dpr);
       // scale bar: 30 px of the full-resolution image at the current zoom (shortened to fit the legend)
       let sb = 10; for (const n of [10, 30, 60, 100, 200, 500, 1000]) if (n * ppx <= 120 * dpr) { sb = n; if (n * ppx >= 40 * dpr) break; }
-      const sy = ly + 76 * dpr, sx = lx + 8 * dpr;
+      const sy = ly + 90 * dpr, sx = lx + 8 * dpr;
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * dpr; ctx.lineCap = 'butt';
       ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + sb * ppx, sy); ctx.moveTo(sx, sy - 3 * dpr); ctx.lineTo(sx, sy + 3 * dpr); ctx.moveTo(sx + sb * ppx, sy - 3 * dpr); ctx.lineTo(sx + sb * ppx, sy + 3 * dpr); ctx.stroke();
       ctx.fillStyle = '#e8e8e8'; ctx.fillText(`${sb} px (full size)`, sx + sb * ppx + 7 * dpr, sy);
-      if (b && b.capped) { ctx.fillStyle = BCOL.heavy; ctx.fillText(`limited by 1/${b.exp} s (tiles read ${fmt(b.meas, 0)} px)`, lx + 8 * dpr, ly + 100 * dpr); }
+      if (b && b.capped) { ctx.fillStyle = BCOL.heavy; ctx.fillText(`limited by 1/${b.exp} s (tiles read ${fmt(b.meas, 0)} px)`, lx + 8 * dpr, ly + 114 * dpr); }
       ctx.restore();
     }
     function mvNote(ctx, g, text) {

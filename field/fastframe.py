@@ -23,7 +23,21 @@ measurable difference, because glibc's dynamic mmap threshold already adapts.
 import ctypes, ctypes.util, os, sys
 import numpy as np
 from PIL import Image
-from field import blurmeter, cr3, orf, fastbox, fastmeta, fastsharp, focus_abs, frame, meta, optics, sharp, tjdec
+from field import (
+    blurmeter,
+    cr3,
+    orf,
+    fastbox,
+    fastmeta,
+    fastsharp,
+    focus_abs,
+    frame,
+    meta,
+    optics,
+    sharp,
+    subject_cpu,
+    tjdec,
+)
 
 _TUNED = None
 
@@ -64,6 +78,11 @@ def _meta(path, name, is_jpg):
     return e, head, jpg
 
 
+SUBJECT_FRAC = (
+    0.5  # share of a tile that must lie in the subject mask for the page's subject view (the default pass keeps 0.2)
+)
+
+
 def _use_box(boxes, focus_pts, W, H):
     """(mode, use, mbox) of a frame from its AF boxes and the indices of its in-focus points: mode 'single' (one box),
     'multi' (the in-focus boxes, use) or 'none'; mbox the box that is measured (the single box, or the union of the
@@ -84,10 +103,13 @@ def _use_box(boxes, focus_pts, W, H):
     return mode, use, mbox
 
 
-def blur_detail(path):
+def blur_detail(path, region=None):
     """the Blur Meter of one frame with its tiles, for the page's Motion overlay (GET /api/blur): the same crop and
     box as the default pass (analyse), decoded again from the file (read only), rated with blurmeter.rate_crop(detail=True).
-    -> dict(rated, why, img_w, img_h, exp_s, region ('box' or 'ring'), box (the measured box, image px), crop (the crop
+    region: None rates the AF box; a dict(box=[x0, y0, x1, y1] image px, mask=packed mask string or '', label=text) rates
+    that subject instead: the crop is the box, the mask (subject_cpu.unpack_mask) limits the tiles to those that lie to
+    SUBJECT_FRAC in it, no ring is added (a subject with few tiles stays 'unsure'; it does not borrow the background).
+    -> dict(rated, why, img_w, img_h, exp_s, region ('box', 'ring', 'mask' or 'subject box'), box (the measured box, image px), crop (the crop
     region, image px), tiles (rect x, y, w, h in image px, status, len (capped like blur_px), len_raw, lvl, la, lc, dir, median), grid, edge_poor, ms,
     and blurmeter.row_cols' blur_* values of the frame, so the page shows the number the grid shows). rated False
     with why when the frame has no AF box or the box is too small. Display only: a row is never written"""
@@ -95,20 +117,43 @@ def blur_detail(path):
     is_jpg = path.lower().endswith(('.jpg', '.jpeg'))
     e, head, jpg = _meta(path, name, is_jpg)
     W, H, _ = tjdec.header(jpg)
-    boxes = meta.af_boxes(e, W, H)
-    mode, use, mbox = _use_box(boxes, frame._in_focus_points(e), W, H)
-    out = dict(rated=False, why='', img_w=W, img_h=H, exp_s=e.get('ExposureTime'), af_mode=mode)
-    if mbox is None:
-        out['why'] = 'no AF box to rate' if not use else 'the AF box is too small'
-        return out
-    R, b = sharp.region(mbox, W, H)
-    crop = tjdec.decode_gray(jpg, R)
-    lb = (b[0] - R[0], b[1] - R[1], b[2] - R[0], b[3] - R[1])
-    r = blurmeter.rate_crop(crop, lb, detail=True)
-    ox, oy = r['origin'][0] + R[0], r['origin'][1] + R[1]
-    out.update(
-        rated=r['tiles'] > 0, region=r['region'], box=[round(v, 1) for v in b], crop=list(R), ms=round(r['ms'], 1)
-    )
+    out = dict(rated=False, why='', img_w=W, img_h=H, exp_s=e.get('ExposureTime'))
+    if region is None:
+        boxes = meta.af_boxes(e, W, H)
+        mode, use, mbox = _use_box(boxes, frame._in_focus_points(e), W, H)
+        out['af_mode'] = mode
+        if mbox is None:
+            out['why'] = 'no AF box to rate' if not use else 'the AF box is too small'
+            return out
+        R, b = sharp.region(mbox, W, H)
+        crop = tjdec.decode_gray(jpg, R)
+        lb = (b[0] - R[0], b[1] - R[1], b[2] - R[0], b[3] - R[1])
+        r = blurmeter.rate_crop(crop, lb, detail=True)
+        ox, oy = r['origin'][0] + R[0], r['origin'][1] + R[1]
+        out.update(region=r['region'])
+    else:
+        sbox = tuple(float(v) for v in region['box'])
+        sbox = (max(0, sbox[0]), max(0, sbox[1]), min(W, sbox[2]), min(H, sbox[3]))
+        if sbox[2] - sbox[0] < 16 or sbox[3] - sbox[1] < 16:
+            out['why'] = 'the subject box is too small'
+            return out
+        x0, y0, x1, y1 = (
+            int(round(v)) for v in sbox
+        )  # the whole subject box (no central cap: the rated size is binned)
+        R = (x0, y0, x1, y1)
+        b = R
+        crop = tjdec.decode_gray(jpg, R)
+        mask, um = None, subject_cpu.unpack_mask(region.get('mask') or '')
+        if um is not None:  # the packed mask over its own box, placed on the crop
+            mx0, my0, mx1, my1, M = um
+            mask = np.zeros(crop.shape, bool)
+            ax0, ay0, ax1, ay1 = max(mx0, x0), max(my0, y0), min(mx1, x1), min(my1, y1)
+            if ax1 > ax0 and ay1 > ay0:
+                mask[ay0 - y0 : ay1 - y0, ax0 - x0 : ax1 - x0] = M[ay0 - my0 : ay1 - my0, ax0 - mx0 : ax1 - mx0]
+        r = blurmeter.rate_region(crop, True, mask, SUBJECT_FRAC)
+        ox, oy = x0, y0
+        out.update(region='mask' if mask is not None and mask.any() else 'subject box')
+    out.update(rated=r['tiles'] > 0, box=[round(v, 1) for v in b], crop=list(R), ms=round(r['ms'], 1))
     out.update(grid=r.get('grid', 0), edge_poor=r.get('edge_poor', 0), tile=r['tile'])
     out.update(blurmeter.row_cols(r, exp_s=e.get('ExposureTime')))
     cap = out[
