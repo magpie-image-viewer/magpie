@@ -64,6 +64,71 @@ def _meta(path, name, is_jpg):
     return e, head, jpg
 
 
+def _use_box(boxes, focus_pts, W, H):
+    """(mode, use, mbox) of a frame from its AF boxes and the indices of its in-focus points: mode 'single' (one box),
+    'multi' (the in-focus boxes, use) or 'none'; mbox the box that is measured (the single box, or the union of the
+    in-focus boxes) clipped to the image, None when absent or smaller than 16 px"""
+    if len(boxes) == 1:
+        mode, use = 'single', boxes
+    elif boxes:
+        mode = 'multi'
+        use = [boxes[i] for i in focus_pts if i < len(boxes)]
+    else:
+        mode, use = 'none', []
+    mbox = None
+    if use:
+        mbox = (min(b[0] for b in use), min(b[1] for b in use), max(b[2] for b in use), max(b[3] for b in use))
+        mbox = (max(0, mbox[0]), max(0, mbox[1]), min(W, mbox[2]), min(H, mbox[3]))
+        if mbox[2] - mbox[0] < 16 or mbox[3] - mbox[1] < 16:
+            mbox = None
+    return mode, use, mbox
+
+
+def blur_detail(path):
+    """the Blur Meter of one frame with its tiles, for the page's Motion overlay (GET /api/blur): the same crop and
+    box as the default pass (analyse), decoded again from the file (read only), rated with blurmeter.rate_crop(detail=True).
+    -> dict(rated, why, img_w, img_h, exp_s, region ('box' or 'ring'), box (the measured box, image px), crop (the crop
+    region, image px), tiles (rect x, y, w, h in image px, status, len (capped like blur_px), len_raw, lvl, la, lc, dir, median), grid, edge_poor, ms,
+    and blurmeter.row_cols' blur_* values of the frame, so the page shows the number the grid shows). rated False
+    with why when the frame has no AF box or the box is too small. Display only: a row is never written"""
+    name = os.path.basename(path)
+    is_jpg = path.lower().endswith(('.jpg', '.jpeg'))
+    e, head, jpg = _meta(path, name, is_jpg)
+    W, H, _ = tjdec.header(jpg)
+    boxes = meta.af_boxes(e, W, H)
+    mode, use, mbox = _use_box(boxes, frame._in_focus_points(e), W, H)
+    out = dict(rated=False, why='', img_w=W, img_h=H, exp_s=e.get('ExposureTime'), af_mode=mode)
+    if mbox is None:
+        out['why'] = 'no AF box to rate' if not use else 'the AF box is too small'
+        return out
+    R, b = sharp.region(mbox, W, H)
+    crop = tjdec.decode_gray(jpg, R)
+    lb = (b[0] - R[0], b[1] - R[1], b[2] - R[0], b[3] - R[1])
+    r = blurmeter.rate_crop(crop, lb, detail=True)
+    ox, oy = r['origin'][0] + R[0], r['origin'][1] + R[1]
+    out.update(
+        rated=r['tiles'] > 0, region=r['region'], box=[round(v, 1) for v in b], crop=list(R), ms=round(r['ms'], 1)
+    )
+    out.update(grid=r.get('grid', 0), edge_poor=r.get('edge_poor', 0), tile=r['tile'])
+    out.update(blurmeter.row_cols(r, exp_s=e.get('ExposureTime')))
+    cap = out[
+        'blur_cap'
+    ]  # a smear cannot be longer than the image moves in the exposure: a tile's length is capped too
+    tiles = []
+    for t in r.get('detail', []):
+        t = dict(t, rect=[round(t['rect'][0] + ox, 1), round(t['rect'][1] + oy, 1), t['rect'][2], t['rect'][3]])
+        if 'len' in t:
+            t['len_raw'] = round(t['len'], 1)
+            t['len'] = round(min(t['len'], cap) if cap == cap else t['len'], 1)
+            t['lvl'] = blurmeter.level(t['len'])
+            t['dir'], t['la'], t['lc'] = round(t['dir'], 1), round(t['la'], 1), round(t['lc'], 1)
+        tiles.append(t)
+    out['tiles'] = tiles
+    if not out['rated']:
+        out['why'] = 'no tile of the box has enough crisp edges to measure'
+    return out
+
+
 def analyse(path, tile_dir=None, box_measure=None, classify=None):
     """frame.analyse(path, tile_dir): the same row keys, faster (module docstring).
     box_measure(crop, box, iso) -> dict replaces fastbox.measure (the fa_* box features) when given, e.g. the
@@ -112,22 +177,10 @@ def analyse(path, tile_dir=None, box_measure=None, classify=None):
             row[k] = e.get(k)
     focus_pts = frame._in_focus_points(e)
     row['af_in_focus'] = len(focus_pts)
-    if len(boxes) == 1:
-        mode, use = 'single', boxes
-    elif boxes:
-        mode = 'multi'
-        use = [boxes[i] for i in focus_pts if i < len(boxes)]
-    else:
-        mode, use = 'none', []
+    mode, use, mbox = _use_box(boxes, focus_pts, W, H)
     row['af_mode'] = mode
     row['af_boxes'] = ';'.join('%d,%d,%d,%d' % tuple(map(round, b)) for b in boxes) if mode == 'single' else ''
     row['focus_pts'] = ';'.join('%d,%d,%d,%d' % tuple(map(round, b)) for b in use) if mode == 'multi' else ''
-    mbox = None
-    if use:
-        mbox = (min(b[0] for b in use), min(b[1] for b in use), max(b[2] for b in use), max(b[3] for b in use))
-        mbox = (max(0, mbox[0]), max(0, mbox[1]), min(W, mbox[2]), min(H, mbox[3]))
-        if mbox[2] - mbox[0] < 16 or mbox[3] - mbox[1] < 16:
-            mbox = None
     crop = None
     if mbox is not None:
         R, b = sharp.region(mbox, W, H)
