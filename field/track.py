@@ -611,7 +611,24 @@ class _Ahead:
             self.ex.shutdown(wait=True, cancel_futures=True)
 
 
-def track(read, n, seed_i, seed_box, nn=True, seed_mask=None, seed_cls=None, tracker=None, merge=False):
+class _Out(list):
+    """track()'s result list: calls on_frame(i, row) as each frame's row is placed. A failing callback only loses
+    its notice (the caller measures what it missed afterwards); the track goes on"""
+
+    def __init__(self, n, on_frame):
+        super().__init__([None] * n)
+        self.on_frame = on_frame
+
+    def __setitem__(self, i, r):
+        super().__setitem__(i, r)
+        if isinstance(i, int) and r is not None:
+            try:
+                self.on_frame(i, r)
+            except Exception:
+                pass
+
+
+def track(read, n, seed_i, seed_box, nn=True, seed_mask=None, seed_cls=None, tracker=None, merge=False, on_frame=None):
     """follow seed_box (full-res px) on frame seed_i through frames 0 .. n-1 of a burst.
     read(i) -> (jpeg bytes, W, H): the frame's full-size embedded JPEG (field/cr3.read_cr3).
     nn: combined tracker (YOLO association, classic fallback); False: classic only.
@@ -625,7 +642,9 @@ def track(read, n, seed_i, seed_box, nn=True, seed_mask=None, seed_cls=None, tra
     is merged into the first frame by frame. Off for a seed the user drew: nothing vouches that a detection at the
     far end is the user's subject.
     -> list of n dicts: box (ints or None), how (seed / yolo / ncc / coast / out / lost / reacquired), ncc,
-    second, conf, cls, vis (share of the prediction inside the frame), ms"""
+    second, conf, cls, vis (share of the prediction inside the frame), ms
+    on_frame(i, row): called as the track places each frame's row, before Seed Merge, which may replace rows
+    (the returned list is the result; the calls only let the caller start work early)"""
     if _load() is None:
         raise Unavailable(_state)
     tracker = tracker or ('combined' if nn else 'classic')
@@ -638,7 +657,7 @@ def track(read, n, seed_i, seed_box, nn=True, seed_mask=None, seed_cls=None, tra
 
         raise Unavailable(f'NanoTrack: {nanotrack.status()}')
     nn = tracker == 'combined'
-    out = [None] * n
+    out = [None] * n if on_frame is None else _Out(n, on_frame)
     t0 = time.perf_counter()
     jpg, W, H = read(seed_i)
     t1 = time.perf_counter()
@@ -666,7 +685,7 @@ def track(read, n, seed_i, seed_box, nn=True, seed_mask=None, seed_cls=None, tra
             ah.close()
     if merge and tracker == 'combined':
         out = _merge_ends(read, n, seed_i, out)
-    return out
+    return list(out)
 
 
 HOW_RANK = {

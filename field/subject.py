@@ -48,6 +48,7 @@ Environment:
 """
 
 import os
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -195,6 +196,52 @@ _sess = None  # lazily created onnxruntime session of the main model (one per pr
 _sess1 = None  # pass-1 session when MAGPIE_SUBJECT_MODEL1 names another model, else _sess
 _failed = False  # onnxruntime or model missing: do not retry in this process
 _info = {}
+_open_lock = threading.Lock()  # session(): one opening at a time (threads of one process share the session)
+
+
+class _Gate:
+    """_infer()'s turn at the model: one call at a time; the decode, letterbox and masks run in parallel. A caller
+    inside background() waits while a foreground caller waits, so a burst's tracker (each frame's detection needs
+    the frame before) is not queued behind the measurements of frames it has already placed"""
+
+    def __init__(self):
+        self._c = threading.Condition()
+        self._busy = False
+        self._fore = 0  # foreground callers waiting
+
+    def __enter__(self):
+        bg = getattr(_local, 'background', 0) > 0
+        with self._c:
+            if bg:
+                while self._busy or self._fore:
+                    self._c.wait()
+            else:
+                self._fore += 1
+                try:
+                    while self._busy:
+                        self._c.wait()
+                finally:
+                    self._fore -= 1
+            self._busy = True
+
+    def __exit__(self, *exc):
+        with self._c:
+            self._busy = False
+            self._c.notify_all()
+
+
+_local = threading.local()
+_run_lock = _Gate()  # _infer(): one model call at a time, foreground callers first
+
+
+class background:
+    """with subject.background(): this thread's model calls give way to other threads' waiting calls"""
+
+    def __enter__(self):
+        _local.background = getattr(_local, 'background', 0) + 1
+
+    def __exit__(self, *exc):
+        _local.background -= 1
 
 
 def _model_path(env='MAGPIE_SUBJECT_MODEL', default=DEFAULT_MODELS):
@@ -240,6 +287,13 @@ def _fixed(sess):
 
 def session():
     """the process's onnxruntime session, or None when onnxruntime / the model is missing"""
+    if _sess is not None or _failed:
+        return _sess
+    with _open_lock:
+        return _session()
+
+
+def _session():
     global _sess, _sess1, _failed
     if _sess is not None or _failed:
         return _sess
@@ -357,8 +411,11 @@ def _letterbox(rgb, long_=None, fixed=None):
 
 
 def _infer(sess, x):
-    """the model call: NCHW float32 input -> list of output arrays (output0 [, output1 protos])"""
-    return sess.run(None, {sess.get_inputs()[0].name: x})
+    """the model call: NCHW float32 input -> list of output arrays (output0 [, output1 protos]). One call at a
+    time per process (_run_lock): the GPU, or onnxruntime's thread pool on the CPU, is busy with one input, and
+    callers on other threads do their decode and postprocessing meanwhile; callers in background() go last"""
+    with _run_lock:
+        return sess.run(None, {sess.get_inputs()[0].name: x})
 
 
 def detect(rgb, long_=None, first=False):
@@ -435,10 +492,23 @@ def pick(dets, box, prev_box, R, frozen=False):
     return best
 
 
+REGION_MEMO_N = 8  # _run_region: the detections of the last calls kept
+_region_memo = {}  # (len, hash of the JPEG, decoded region, scale, input size, session) -> detections, oldest first
+_region_memo_lock = threading.Lock()
+
+
+def _dets_copy(dets):
+    return [dict(d, mask=None if d.get('mask') is None else d['mask'].copy()) for d in dets]
+
+
 def _run_region(jpg, R, det_long=None, first=False):
     """detect in full-res region R: decoded at the largest DCT scale that keeps >= det_long px
     (default DET_LONG); boxes returned in full-res px (masks stay at their own resolution,
-    covering the box). first: pass 1 (MAGPIE_SUBJECT_MODEL1 when set)"""
+    covering the box). first: pass 1 (MAGPIE_SUBJECT_MODEL1 when set). The detections of the last
+    REGION_MEMO_N calls are kept, keyed by what they depend on (the JPEG bytes by length and hash, the decoded
+    region and scale, the input size and the session), and the same call again returns a copy of them: the model
+    call is deterministic, so the result is the same (a selection's seed frame is detected on the same crop by
+    Auto Seed's measurement and by the tracker)"""
     det_long = det_long or DET_LONG
     long_ = max(R[2] - R[0], R[3] - R[1])
     sc = 1
@@ -447,6 +517,13 @@ def _run_region(jpg, R, det_long=None, first=False):
             sc = s
             break
     Rs = (R[0] // sc, R[1] // sc, -(-R[2] // sc), -(-R[3] // sc))
+    key = None
+    if isinstance(jpg, bytes) and session() is not None:
+        key = (len(jpg), hash(jpg), Rs, sc, det_long, id(_sess1 if first else _sess))
+        with _region_memo_lock:
+            hit = _region_memo.get(key)
+        if hit is not None:
+            return _dets_copy(hit)
     rgb = tjdec.decode(jpg, Rs, scale=sc, gray=False)
     if rgb.size == 0:
         return []
@@ -454,6 +531,12 @@ def _run_region(jpg, R, det_long=None, first=False):
     for d in (dets := detect(rgb, det_long, first)):
         b = d['box']
         d['box'] = (ox + b[0] * sc, oy + b[1] * sc, ox + b[2] * sc, oy + b[3] * sc)
+    if key is not None:
+        with _region_memo_lock:
+            _region_memo.pop(key, None)
+            _region_memo[key] = _dets_copy(dets)
+            while len(_region_memo) > REGION_MEMO_N:
+                del _region_memo[next(iter(_region_memo))]
     return dets
 
 

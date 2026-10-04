@@ -56,7 +56,7 @@ readable from the whole LAN; use --host 127.0.0.1 to keep it local. Without ROOT
 page) it binds to 127.0.0.1 unless --host says otherwise.
 """
 
-import argparse, base64, csv, glob, hashlib, io, json, math, os, signal, socket, sys, threading, time, traceback, warnings
+import argparse, base64, copy, csv, glob, hashlib, io, json, math, os, signal, socket, sys, threading, time, traceback, warnings
 from collections import OrderedDict, deque
 from concurrent.futures import CancelledError, ProcessPoolExecutor, ThreadPoolExecutor
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -84,6 +84,7 @@ from field import (
     cppmodel,
     cr3,
     cr3compat,
+    det_backend,
     engines,
     focus_abs,
     frame,
@@ -1578,6 +1579,21 @@ class LRU:
         with self.lock:
             self.d.clear()
 
+    def peek(self, k):
+        """the value of k (now the most recent), or None; adds nothing"""
+        with self.lock:
+            if k not in self.d:
+                return None
+            self.d.move_to_end(k)
+            return self.d[k]
+
+    def put(self, k, v):
+        with self.lock:
+            self.d[k] = v
+            self.d.move_to_end(k)
+            while len(self.d) > self.n:
+                self.d.popitem(last=False)
+
 
 class LRUOnce(LRU):
     """an LRU whose get computes a missing key once: a second request for a key that is being computed waits for the
@@ -2397,10 +2413,12 @@ DEFOCUSVIEWS = LRU(12)  # Defocus map layers of the last frames (GET /api/defocu
 DV_V = 'dv4'  # on disk under <state>/defocus_view (at most DV_FILES files, oldest removed)
 DV_FILES = 64
 TRACKS = LRU(8)  # burst subject tracks and their measurements (POST /api/track; display only)
+# one frame's track measurement by everything it depends on (track_burst's frame_key): Auto Seed measures its seed
+# frame for the page at once, and the burst track that follows finds that frame here instead of measuring it again
+FRAME_MEAS = LRU(64)
 TRACK_LOCK = threading.Lock()  # one track at a time (the detector session and the CPU are shared)
 TRACKED_LOCK = threading.Lock()  # tracked.json: the applied tracks
 MANCHORS_LOCK = threading.Lock()  # motion_anchors.json: the user's motion anchors
-SEG_LOCK = threading.Lock()  # the subject network's session: one mask at a time
 SUBJ_BANDS = ('sharp', 'likely', 'unsure', 'soft')  # the Subject Score bands that replace the box band
 TRACK_MEASURE_JOBS = max(1, min(8, (os.cpu_count() or 2) // 2))  # threads measuring a track's frames
 TRACKED_JOBS = {}  # (folder, stored key) -> 'queued' | 'running' | 'failed: why' (tracked_remeasure)
@@ -2875,6 +2893,7 @@ def caches_reset(what, d=None):
                 except OSError:
                     pass
         _clear_lru(TRACKS)
+        _clear_lru(FRAME_MEAS)
         for k in list(TRACKED_JOBS):
             if k in gone or not auto:
                 TRACKED_JOBS.pop(k, None)
@@ -3140,9 +3159,8 @@ def track_subject(jpg, W, H, box, iso, cls=None, anchor=None):
     with single True the zone (the reply's zone) is the sharpest one that overlaps the anchor box
     (subject_cpu.anchor_zone), else the sharpest of all"""
     seg = None
-    if subject.available():
-        with SEG_LOCK:
-            seg = subject.segment_box(jpg, box, W, H, cls)
+    if subject.available():  # the measuring threads share the session; subject._infer runs one model call at a time
+        seg = subject.segment_box(jpg, box, W, H, cls)
     if seg is not None and anchor is not None and anchor[1] and not subject.mask_covers(seg, anchor[0]):
         seg = None
     src = 'mask'
@@ -3180,31 +3198,41 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
         W, H, _ = tjdec.header(j)
         return j, W, H
 
-    def run():
-        r = res if res is not None else track.track(read, len(paths), seed_i, box, nn=nn, tracker=tracker, merge=merge)
-        return dict(res=r, meas={}, ms=1e3 * (time.perf_counter() - t0))
+    stamp = (tracked_stamp(), bool(nn) and subject.available())  # and whether masks can be found at all
 
-    ent = TRACKS.get(key, run)
-    t1 = time.perf_counter()
+    def frame_key(i, bx, cls_):
+        """-> (mk, key): frame i's stored inputs to its measurement (the TRACKS entry's check), and the FRAME_MEAS
+        key of its measurement on box bx with class cls_ (None when the file cannot be read)"""
+        fr = fmap.get(names[i]) or {}
+        mk = tuple(str(fr.get(k)) for k in track.ROW_KEYS) + (str(fr.get('floor')),)
+        try:
+            fk = (sig(paths[i]), tuple(float(v) for v in bx), cls_, mk, anchor_of(fr, bx), stamp)
+        except (OSError, TypeError, ValueError):
+            fk = None
+        return mk, fk
 
-    scls = next(
-        (c for c in [ent['res'][seed_i].get('cls')] + [r.get('cls') for r in ent['res']] if c is not None), None
-    )
+    def subj(jpg, W, H, fr, box_i, cls_):  # track_subject; its errors leave the box measurement standing
+        try:
+            return track_subject(jpg, W, H, box_i, float(fr.get('iso') or math.nan), cls_, anchor_of(fr, box_i))
+        except Exception as e:
+            return dict(src='box', why=f'{type(e).__name__}: {e}')
 
-    def meas(i):  # one frame's measurement; errors become the frame's error
+    def meas(i, box_i, cls_):  # frame i's measurement on box_i; errors become the frame's error
         fr = fmap.get(names[i]) or {}
         try:
             jpg, W, H = read(i)
-            box_i = ent['res'][i]['box']
-            m = track.measure(paths[i], jpg, fr, box_i, fr.get('floor'))
+            if nn and len(paths) == 1 and TRACK_MEASURE_JOBS > 1:
+                # one frame (Auto Seed's seed frame) has the pool to itself: the box measurement runs on a
+                # second thread next to the subject's (they are independent; the subject's is dropped when
+                # the box measurement fails, as if it never ran)
+                fm = ex.submit(track.measure, paths[i], jpg, fr, box_i, fr.get('floor'))
+                sj = subj(jpg, W, H, fr, box_i, cls_)
+                m = fm.result()
+            else:
+                m = track.measure(paths[i], jpg, fr, box_i, fr.get('floor'))
+                sj = subj(jpg, W, H, fr, box_i, cls_) if nn and 'error' not in m else None
             if nn and 'error' not in m:
-                try:
-                    m['subj'] = track_subject(
-                        jpg, W, H, box_i, float(fr.get('iso') or math.nan), scls, anchor_of(fr, box_i)
-                    )
-                except Exception as e:  # the box measurement still stands
-                    m['subj'] = dict(src='box', why=f'{type(e).__name__}: {e}')
-                sj = m['subj']
+                m['subj'] = sj
                 if sj.get('src') in ('mask', 'ellipse'):
                     # Subject Fusion: the Fusion Score on the Subject-mode zone is the frame's P(sharp); the
                     # Subject Score stays next to it. Where the zone gives no p, the Subject Score stands
@@ -3221,18 +3249,66 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
         except Exception as e:
             return dict(error=f'{type(e).__name__}: {e}')
 
-    todo = {}  # frame -> its measurement key, for the frames measured anew
-    for i, (n, r) in enumerate(zip(names, ent['res'])):
-        if r['box'] is not None:
-            fr = fmap.get(n) or {}
-            mk = tuple(str(fr.get(k)) for k in track.ROW_KEYS) + (str(fr.get('floor')),)
+    def meas_bg(i, box_i, cls_):  # a measurement during the track: its model calls give way to the tracker's
+        with subject.background():
+            return meas(i, box_i, cls_)
+
+    # The frames are independent: measured on a few threads. A frame's measurement needs only its box and the
+    # subject's class, so while the tracker runs each frame is measured as soon as the tracker places it
+    # (track.track's on_frame), with the seed's class; a frame whose final box or class differs (Seed Merge
+    # replaced it, or the seed has no class) is measured again below. The results are the same as measuring after
+    # the track: only the measurements overlap the tracker's work.
+    ex = ThreadPoolExecutor(TRACK_MEASURE_JOBS, thread_name_prefix='track-measure')
+    spec = {}  # frame -> (FRAME_MEAS key, future) of the measurements started during the track
+    seed_cls = []
+
+    def on_frame(i, r):
+        if i == seed_i:
+            seed_cls.append(r.get('cls'))
+        if r.get('box') is None or not seed_cls or (nn and seed_cls[0] is None):
+            return
+        _, fk = frame_key(i, r['box'], seed_cls[0])
+        if fk is not None and i not in spec and FRAME_MEAS.peek(fk) is None:  # (Auto Seed measured the seed frame)
+            spec[i] = (fk, ex.submit(meas_bg, i, r['box'], seed_cls[0]))
+
+    def run():
+        r = res
+        if r is None:
+            r = track.track(read, len(paths), seed_i, box, nn=nn, tracker=tracker, merge=merge, on_frame=on_frame)
+        return dict(res=r, meas={}, ms=1e3 * (time.perf_counter() - t0))
+
+    try:
+        ent = TRACKS.get(key, run)
+        t1 = time.perf_counter()
+        scls = next(
+            (c for c in [ent['res'][seed_i].get('cls')] + [r.get('cls') for r in ent['res']] if c is not None), None
+        )
+        todo = {}  # frame -> (its stored inputs, FRAME_MEAS key, future) of the frames measured anew
+        for i, r in enumerate(ent['res']):
+            if r['box'] is None:
+                continue
+            mk, fk = frame_key(i, r['box'], scls)
             got = ent['meas'].get(i)
-            if got is None or got[0] != mk:
-                todo[i] = mk
-    if todo:  # the frames are independent: measured on a few threads
-        with ThreadPoolExecutor(min(TRACK_MEASURE_JOBS, len(todo)), thread_name_prefix='track-measure') as ex:
-            for i, m in zip(todo, ex.map(meas, todo)):
-                ent['meas'][i] = (todo[i], m)
+            if got is not None and got[0] == mk:
+                continue
+            sp = spec.pop(i, None)
+            if sp is not None and fk is not None and sp[0] == fk:
+                todo[i] = (mk, None, sp[1])
+                continue
+            if sp is not None:
+                sp[1].cancel()
+            hit = FRAME_MEAS.peek(fk) if fk is not None else None
+            if hit is not None:
+                ent['meas'][i] = (mk, copy.deepcopy(hit))
+                continue
+            todo[i] = (mk, fk, ex.submit(meas, i, r['box'], scls))
+        for i, (mk, fk, f) in todo.items():
+            m = f.result()
+            ent['meas'][i] = (mk, m)
+            if fk is not None and 'error' not in m:
+                FRAME_MEAS.put(fk, copy.deepcopy(m))
+    finally:
+        ex.shutdown(wait=True, cancel_futures=True)
     rows = []
     for i, (n, r) in enumerate(zip(names, ent['res'])):
         fr = fmap.get(n) or {}
@@ -5082,6 +5158,9 @@ def main():
         )
     else:
         print(f'subject networks: on demand ({mode}), opened at the first subject selection', file=sys.stderr)
+    # the ncnn binding holds the GIL during inference: the GPU session runs in a child process, so this process's
+    # HTTP and measuring threads keep running while a frame is on the GPU (field/det_backend.serve_in_process)
+    det_backend.serve_child = True
     STORE = Store(roots, a.j, mode, box, det_off, nn_on, det_why if not det_on else '')
     STORE.eng_forced = forced
     RATES = Ratings(os.path.abspath(a.ratings))
