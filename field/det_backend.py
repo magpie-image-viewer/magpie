@@ -210,10 +210,15 @@ def serve_in_thread(sess):
 
 
 def _sock_path():
-    """a fresh socket path in a private temporary folder, removed when this process exits"""
+    """a fresh socket path in a private temporary folder, removed when this process exits. An AF_UNIX path has at
+    most 107 bytes on Linux and 103 on macOS: when the temporary folder (TMPDIR) is deeper than that allows, the
+    folder goes to /tmp instead"""
     import atexit, shutil, tempfile
 
     d = tempfile.mkdtemp(prefix='magpiedet_')
+    if len(os.fsencode(os.path.join(d, 'sock'))) > 100 and os.path.isdir('/tmp'):
+        os.rmdir(d)
+        d = tempfile.mkdtemp(prefix='magpiedet_', dir='/tmp')
     atexit.register(shutil.rmtree, d, True)
     return os.path.join(d, 'sock')
 
@@ -329,7 +334,13 @@ def _serve_main(addr, key, ready, ppid):
     if not isinstance(sess, NcnnSession):
         ready.send(None)
         return
-    _serve(sess, Listener(addr, family='AF_UNIX', authkey=key))
+    try:
+        lst = Listener(addr, family='AF_UNIX', authkey=key)
+    except OSError as e:
+        print(f'det server: cannot listen on {addr} ({e}); the GPU session runs in the viewer process', file=sys.stderr)
+        ready.send(None)
+        return
+    _serve(sess, lst)
     ready.send(sess.get_providers())
     ready.close()
     while os.getppid() == ppid:  # the parent is gone (killed): stop serving
