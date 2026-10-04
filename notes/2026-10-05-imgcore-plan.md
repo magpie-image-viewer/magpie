@@ -47,7 +47,7 @@ ruff, Python 3 with ctypes and numpy, libjpeg-turbo 3 (turbojpeg), candidates Go
   only.
 - **Strict FP:** GCC and Clang `-ffp-contract=off`, MSVC `/fp:precise`, on every target that computes values.
 - **Licences:** new dependencies must be compatible with GPL-3.0-or-later (magpie, sharplib) and, for anything
-  compiled into crxfast, with LGPL-2.1-only. imgcore is MIT for that reason (see handoff, open question 1).
+  compiled into crxfast, with LGPL-2.1-only. imgcore's licence must fit both; the code blocks below say MIT as a placeholder until the user confirms (handoff, open question 1; LGPL-2.1-or-later recommended).
 - **Data and paths:** raws and `$MAGPIE_DATA/testsets/*` are read only. Reference outputs and bulk output go to
   `$MAGPIE_DATA/parity/` or the scratch folder, never into a repository. No absolute paths, serial numbers, owner
   names or GPS positions in tracked files.
@@ -89,7 +89,7 @@ These names are fixed here so every task uses the same ones.
 - [ ] **Step 2:** Confirm the test sets: `ls $MAGPIE_DATA/testsets/f300 | wc -l` prints `300`,
   `ls $MAGPIE_DATA/testsets/f100 | wc -l` prints `100`.
 - [ ] **Step 3:** Settle the open questions in the handoff note (imgcore licence, crxfast branch
-  `r5m2-burst-shot-number`, the band-to-level scope, the GitHub repository for imgcore). Record each answer in the
+  `r5m2-burst-shot-number`, the band-to-level scope, the GitHub repository for imgcore). Questions 2 and 3 are answered; record the licence answer in the
   handoff note's "Open questions" section before Phase 1 starts. Phase 1 can start with the recommended defaults if
   the user does not answer; Task 3.x waits for the crxfast branch answer.
 
@@ -1071,9 +1071,11 @@ sys.exit(1 if cols else 0)
 
 ## Phase 3: crxfast on imgcore (crxfast branch `imgcore`)
 
-Precondition: the crxfast branch question is answered (handoff, open question 2). The line numbers below are those of
-crxfast `main` (2867 lines). If `r5m2-burst-shot-number` is merged first, its CTMD CameraInfo section becomes an extra
-module `src/ctmd.cpp` with header `include/crxfast/ctmd.h`, and its exports follow the same ABI rules.
+Precondition: `r5m2-burst-shot-number` is merged into crxfast main (decided 2026-10-05; do it before Task 2.2 so the
+parity reference includes its exports). The line numbers below are those of crxfast `main` before that merge (2867
+lines); re-read the section banners (`grep -n "^// ===" src/crxfast.cpp` or the file's own banner style) after the
+merge and shift the ranges. Its CTMD CameraInfo section becomes an extra module `src/ctmd.cpp` with header
+`include/crxfast/ctmd.h`, and its exports follow the same ABI rules.
 
 ### Task 3.1: build on imgcore
 

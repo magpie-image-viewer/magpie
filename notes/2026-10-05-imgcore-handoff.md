@@ -78,24 +78,34 @@ frames are marked stale (`subjStale()`), and the open frame keeps its subject on
 refetches in place. Not verified with a real detector run (onnxruntime was not installed in the agent's environment):
 the user should confirm on a real Auto Seed run.
 
+## Answered on 2026-10-05
+
+- **crxfast branch `r5m2-burst-shot-number`: merge it** into crxfast main before Phase 3 (check `git merge-base`
+  first). Task 3.2 then splits its CTMD CameraInfo code into a `ctmd` module (`src/ctmd.cpp`,
+  `include/crxfast/ctmd.h`), and its exports (`crxfast_get_camera_info`, `get_r5m2_meta`, `r5m2_meta_size`,
+  `camera_info_path`, `r5m2_meta_path`) move to ABI 2 with the rest. Its parity cases go into Task 2.2.
+- **Band to level: rename only.** Same categories, same thresholds, same colours; the blur bar chip shows the level.
+  Plan Tasks 4.6 rule 10 and 5.3 apply as written.
+
 ## Open questions (answer before the named task)
 
-1. **imgcore licence** (before Task 1.1). Recommendation: **MIT**. imgcore code is compiled into crxfast, which is
-   **LGPL-2.1-only**, and into sharplib (GPL-3.0-or-later). GPL-3.0 code cannot go into an LGPL-2.1-only library without
-   making crxfast GPL-3.0 as a whole; MIT fits both. The pool code comes
-   from sharplib's `par.h`, which the same author may relicense.
-2. **crxfast branch `r5m2-burst-shot-number`** (before Phase 3). Merge it into crxfast main first, or leave it out?
-   Recommendation: merge first, so the split (Task 3.2) includes its CTMD CameraInfo code as a `ctmd` module and its
-   exports go to ABI 2 with the rest. Magpie reads CameraInfo itself today (`field/r5m2tags.py`), so nothing in magpie
-   depends on the branch.
-3. **Scope of "band to level"** (before Task 4.6 rule 10 and Task 5.3). The plan renames the name only (columns,
-   API keys, page, docs, library symbols); the categories and thresholds stay. If the user meant to drop the
-   categories in favour of a continuous level, the plan's Task 5.3 changes. Related: the blur bar chip in the page
-   shows the band; under the rename it shows the level with the same colours. Confirm.
-4. **GitHub repository for imgcore** (after Task 1.5). Agents never push. The user creates
+1. **imgcore licence** (before Task 1.1). The user answered "same licences as before, GPL 3 or something", but that
+   has a catch, so confirm the exact choice first. imgcore code is compiled into both libraries: sharplib
+   (GPL-3.0-or-later) and crxfast (**LGPL-2.1-only**, because of the LibRaw-derived code). GPL-3.0 imgcore inside
+   crxfast would make crxfast's binary GPL-3.0 as a whole, and crxfast's own LGPL-2.1-only code cannot be relicensed
+   while it holds LibRaw-derived parts. Choices:
+   - **LGPL-2.1-or-later** (recommended, closest to "same as before"): copyleft like the existing libraries, goes into
+     crxfast unchanged and into sharplib (LGPL-2.1+ can be used in GPL-3.0 code).
+   - GPL-3.0-or-later: matches sharplib and magpie; only possible once Task 3.4 removes LibRaw from crxfast *and* the
+     LibRaw-derived wavelet code there is rewritten, which is out of scope. Not recommended.
+   - MIT: fits everything; not copyleft.
+   The plan's code blocks say `SPDX-License-Identifier: MIT`; replace that with the chosen identifier in every
+   imgcore file (Tasks 1.1 to 1.5) and in the plan's Global Constraints line.
+   The pool code comes from sharplib's `par.h` (GPL-3.0-or-later), which the same author may relicense.
+2. **GitHub repository for imgcore** (after Task 1.5). Agents never push. The user creates
    `github.com/magpie-image-viewer/imgcore` and pushes `main`; then the commit to pin goes into this note and every
    consumer's `IMGCORE_GIT_TAG`. Until then builds use `-DFETCHCONTENT_SOURCE_DIR_IMGCORE=<root>/imgcore`.
-5. **`cam_xyz` without LibRaw** (Task 3.4). LibRaw takes `cam_xyz` from its per-model `adobe_coeff` table, not from
+3. **`cam_xyz` without LibRaw** (Task 3.4). LibRaw takes `cam_xyz` from its per-model `adobe_coeff` table, not from
    the file. Dropping LibRaw means copying those rows for the supported Canon models (LGPL notice kept). The go/no-go
    is field-by-field parity of `crxfast_info`; if it fails, or if the open-time microbenchmark shows LibRaw costs
    under 1 ms, Task 3.4 is dropped and LibRaw stays.
@@ -132,8 +142,8 @@ the user should confirm on a real Auto Seed run.
 
 ## Next steps, in order
 
-1. Get answers to open questions 1 to 3 (defaults in the plan apply if there is no answer for 1 and 3; Phase 3 waits
-   for 2).
+1. Confirm the imgcore licence (open question 1) with the user before Task 1.1. Merge crxfast's
+   `r5m2-burst-shot-number` into crxfast main (answered above) before Phase 2's crxfast tasks.
 2. Plan Phase 0 (environment, reference builds), Phase 1 (imgcore), Phase 2 (parity tools, reference outputs,
    format commits).
 3. Phases 3 and 4 in parallel (crxfast and sharplib), then Phase 5 (magpie), then 6 and 7.
