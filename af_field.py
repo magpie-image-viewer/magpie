@@ -168,6 +168,26 @@ def init_no_sigint(init, *args):
     init(*args)
 
 
+def end_processes(procs, grace=0.5):
+    """end the worker processes procs (multiprocessing.Process objects) of a pool that was shut down: SIGTERM, wait
+    up to grace seconds in total, SIGKILL for any that is left. Never raises. A worker in a long frame would
+    otherwise hold the exit until the frame is done"""
+    for p in procs:
+        try:
+            p.terminate()
+        except Exception:
+            pass
+    end = time.time() + grace
+    for p in procs:
+        try:
+            p.join(max(0.0, end - time.time()))
+            if p.is_alive():
+                p.kill()
+                p.join(1)
+        except Exception:
+            pass
+
+
 def _init_box(tiles, backend=None):
     """pool initializer of the viewer's first pass: the box backend's analyse (AF box only; the subject of a
     burst is measured later, on request, by the viewer's burst tracker)"""
@@ -216,6 +236,8 @@ def det_open(mode):
 
 def main():
     warnings.filterwarnings('ignore', category=RuntimeWarning)
+    if signal.getsignal(signal.SIGINT) == signal.SIG_IGN:  # started from a background job: Ctrl-C must still work
+        signal.signal(signal.SIGINT, signal.default_int_handler)
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('inputs', nargs='+')
     ap.add_argument('--out', required=True, help='output folder, e.g. field/<set>')
@@ -301,7 +323,8 @@ def main():
             f'({len(paths) - len(todo)} cached) with -j {a.j}',
             file=sys.stderr,
         )
-        with ProcessPoolExecutor(a.j, initializer=_init, initargs=(tiles, box['name'])) as pool:
+        pool = ProcessPoolExecutor(a.j, initializer=_init, initargs=(tiles, box['name']))
+        try:
             if box['name'] == 'cpp':  # the RAW step runs on cpp rows only
                 cal = rawgate.calibrate(todo, lambda f, xs: pool.map(f, xs, chunksize=4), a.inputs[0])
                 if cal is not None:
@@ -316,6 +339,12 @@ def main():
                 cache[sig(p)] = r
                 if (k + 1) % 500 == 0:
                     print(f'  {k + 1}/{len(todo)}  {(k + 1) / (time.time() - t0):.1f} files/s', file=sys.stderr)
+            pool.shutdown()
+        except BaseException:  # Ctrl-C or an error: drop the queued frames and end the workers at once
+            procs = list((getattr(pool, '_processes', None) or {}).values())
+            pool.shutdown(wait=False, cancel_futures=True)
+            end_processes(procs)
+            raise
         print(
             f'decoded {len(todo)} files in {time.time() - t0:.1f} s ({len(todo) / (time.time() - t0):.1f} files/s)',
             file=sys.stderr,

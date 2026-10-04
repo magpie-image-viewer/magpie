@@ -2069,6 +2069,30 @@ class Store:
             ms = (time.time() - t0) * 1e3 / n
             print(f'{d}: {n} cached rows got the R5 Mark II tags ({ms:.1f} ms per frame)', file=sys.stderr)
 
+    def close(self):
+        """stop every pass and free the worker processes at exit: mark the store closing, flag each folder's pass
+        cancelled, shut the box pool down without its queued frames and end its workers (SIGTERM, then SIGKILL after
+        0.5 s: a worker in a long frame would keep the exit waiting), end the shared GPU session child. Nothing
+        waits for a pass thread (they are daemons). Safe to call twice"""
+        self.closing = True
+        with self.lock:
+            for st in self.folders.values():
+                st['cancel'] = True
+            pool, self.pool = self.pool, None
+        if pool is not None:
+            procs = list((getattr(pool, '_processes', None) or {}).values())  # private, so guarded
+            try:
+                pool.shutdown(wait=False, cancel_futures=True)
+            except Exception:
+                pass
+            af_field.end_processes(procs)
+        dbk = sys.modules.get('field.det_backend')
+        if dbk is not None:
+            try:
+                dbk.stop_serving()
+            except Exception:
+                pass
+
     def _box_pool(self):
         with self.lock:
             if self.pool is None:
@@ -5271,18 +5295,44 @@ def main():
     if a.host in ('0.0.0.0', ''):
         print('note: bound to all interfaces, the files under the roots are readable from the LAN', file=sys.stderr)
 
-    def on_term(*_):  # kill PID: shut the worker pool down
+    stopping = []
+
+    def on_stop(signum, _frame):
+        """SIGINT, SIGTERM (Windows: SIGBREAK) stop the viewer: the first leaves serve_forever by an exception
+        raised in the main thread; the second exits at once, without cleanup"""
+        if stopping:
+            os._exit(130)
+        stopping.append(signum)
         raise KeyboardInterrupt
 
-    signal.signal(signal.SIGTERM, on_term)
+    # set explicitly: a viewer started from a background job of a non-interactive shell inherits SIGINT as
+    # ignored, and Python then leaves it ignored (kill -INT did nothing)
+    for name in ('SIGINT', 'SIGTERM', 'SIGBREAK'):
+        if hasattr(signal, name):
+            try:
+                signal.signal(getattr(signal, name), on_stop)
+            except (OSError, ValueError):
+                pass
     try:
-        srv.serve_forever()
+        srv.serve_forever(poll_interval=0.2)
     except KeyboardInterrupt:
         pass
     finally:
-        STORE.closing = True
-        if STORE.pool:
-            STORE.pool.shutdown(cancel_futures=True)
+        # backstop: a non-daemon thread (an executor of a running job) or a slow interpreter teardown (the GPU
+        # libraries) must not hold the exit for long
+        killer = threading.Timer(3.0, os._exit, (1,))
+        killer.daemon = True
+        killer.start()
+        print('stopping', file=sys.stderr, flush=True)
+        try:
+            STORE.close()
+            srv.server_close()
+        finally:
+            import atexit
+
+            atexit._run_exitfuncs()  # the registry file, the exiftool children, the det socket folder
+            sys.stderr.flush()
+            os._exit(0 if stopping else 1)  # an error out of serve_forever still exits 1
 
 
 if __name__ == '__main__':
