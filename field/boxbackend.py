@@ -19,8 +19,9 @@ variable or command line) print a warning and mean cpp, so an old configuration 
 
 Cache. Every row records the backend in row['box_backend']. Rows without it, or with 'python' or 'numpy',
 come from the removed backends (or from frame.analyse in older caches); compatible() rejects them, so the
-viewer re-analyses them in the background and af_field.py on its next run. A cpp row must also come from the
-current library model (lib_model == cppmodel.MODEL_V).
+viewer re-analyses them in the background and af_field.py on its next run. A cpp row of a single-box frame
+must also come from the current library model (lib_model == cppmodel.MODEL_V); a frame without a measured
+single AF box has no library features and no lib_model, so its cpp row is always current.
 
 The library is loaded once per process: probe_sharplib in the main process, worker_init in each pool worker
 (af_field._init).
@@ -206,11 +207,15 @@ def rescore_row(r):
 
 def compatible(r):
     """a cached row r is current: a cpp row from the current library model (lib_model == cppmodel.MODEL_V);
-    error rows always count as current. Rows of the removed python / numpy backends are not"""
+    error rows always count as current, and so do the cpp rows of frames without a measured single AF box
+    (multi-box, box-less, or a box under 16 px: the library measured nothing, the row carries no lib_model).
+    Rows of the removed python / numpy backends are not"""
     if not isinstance(r, dict) or 'error' in r:
         return True
     if row_backend(r) != 'cpp':
         return False
+    if r.get('af_mode') != 'single' or not r.get('mbox'):
+        return True
     from field import cppmodel
 
     return r.get('lib_model') == cppmodel.MODEL_V
