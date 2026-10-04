@@ -3577,8 +3577,8 @@
     // trailing behind it, like the Blur Busters UFO test targets.
     const ICON_ATTR = 'fill="#fff" stroke="#000" stroke-width=".6" paint-order="stroke" stroke-linejoin="round"';
     const iconFocus = h => {
-      const r = [[6, 0.5], [6, 11.5], [0.5, 6], [11.5, 6]].map(([x, y]) => `<rect x="${x}" y="${y}" width="2" height="2" stroke-width="1"/>`).join('');
-      return `<svg class="ico" width="${h}" height="${h}" viewBox="-1 -1 15 15" ${ICON_ATTR}>${r}<rect x="3.75" y="3.75" width="6.5" height="6.5"/></svg>`;
+      const r = [[6, 0.5], [6, 11.5], [0.5, 6], [11.5, 6]].map(([x, y]) => `<rect x="${x}" y="${y}" width="2" height="2" stroke-width="1.5"/>`).join('');
+      return `<svg class="ico" width="${h}" height="${h}" viewBox="-1 -1 15 15" ${ICON_ATTR}>${r}<rect x="3.75" y="3.75" width="6.5" height="6.5" stroke-width="1.5"/></svg>`;
     };
     const iconBlur = h => {
       const ln = [[3.5, 3, 8], [6.5, 0, 8], [9.5, 3, 8]].map(([y, a, b]) => `<line x1="${a}" y1="${y}" x2="${b}" y2="${y}"`);
