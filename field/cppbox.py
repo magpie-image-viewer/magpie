@@ -196,6 +196,7 @@ _lib = None
 path = None
 error = ''
 debug = False  # the loaded library has the debug API
+jpeg_luma = False  # the loaded library has sharp_jpeg_luma_u8
 
 
 def load(candidates=None):
@@ -233,6 +234,12 @@ def load(candidates=None):
             lib.sharp_get_isa.restype = ctypes.c_int
             lib.sharp_isa_name.restype = ctypes.c_char_p
             lib.sharp_isa_name.argtypes = [ctypes.c_int]
+            jl = hasattr(lib, 'sharp_jpeg_luma_u8')  # newer builds of version 3: the fast grey crop decode
+            if jl:
+                lib.sharp_jpeg_luma_u8.restype = ctypes.c_int
+                ci = ctypes.c_int
+                at = [ctypes.c_char_p, ctypes.c_size_t, ci, ci, ci, ci, ctypes.c_void_p, ctypes.c_ssize_t]
+                lib.sharp_jpeg_luma_u8.argtypes = at
             dbg = hasattr(lib, 'sharp_debug_version')
             if dbg:
                 lib.sharp_debug_version.restype = ctypes.c_int
@@ -247,6 +254,11 @@ def load(candidates=None):
             return None
         _lib, path, error = lib, p, ''
         globals()['debug'] = dbg
+        globals()['jpeg_luma'] = jl
+        if jl:
+            from field import tjdec
+
+            tjdec.fast_gray = jpeg_luma_u8
         return lib
     error = 'not found (' + (', '.join(tried) if tried else 'no candidate path') + '; set MAGPIE_SHARPLIB)'
     return None
@@ -281,6 +293,22 @@ def measure_u8(img, box, iso):
     iso = float(iso) if iso is not None and math.isfinite(float(iso)) else 0.0
     rc = lib.sharp_measure_u8(ai['data'][0], w, h, w if st is None else st[0], b, iso, ctypes.byref(f))
     return rc, f
+
+
+def jpeg_luma_u8(jpg, region):
+    """the grey plane of region (x0, y0, x1, y1, ints inside the image) of the JPEG bytes jpg as a 2-D uint8
+    array, the pixels of tjdec.decode_gray(jpg, region) exactly; None when the library lacks the export or
+    cannot decode the stream (the caller decodes with tjdec)"""
+    lib = _lib or load()
+    if lib is None or not jpeg_luma:
+        return None
+    import numpy as np
+
+    x0, y0, x1, y1 = region
+    out = np.empty((y1 - y0, x1 - x0), np.uint8)
+    if lib.sharp_jpeg_luma_u8(jpg, len(jpg), x0, y0, x1, y1, out.ctypes.data, out.shape[1]):
+        return None
+    return out
 
 
 def has_debug():
