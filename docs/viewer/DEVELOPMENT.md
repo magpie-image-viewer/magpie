@@ -110,7 +110,7 @@ python tools/viewers.py stop --owner agent        # or --port N, or --pid N; no 
 
 The box features come from the C++ library only (`field/boxbackend.py`); the server logs `box backend: cpp (requested auto): found ...` at start. Useful switches for tests:
 
-- `MAGPIE_SHARPLIB=DIR` or `=FILE` points the program at another build. A path that does not exist, a library that is not version 3 and `MAGPIE_SHARPLIB=0` all make `af_viewer.py` and `af_field.py` exit at start (exit code 1) with the reason and the build commands; test that message with `MAGPIE_SHARPLIB=/nonexistent`.
+- `MAGPIE_SHARPLIB=DIR` or `=FILE` points the program at another build. A path that does not exist, a library that is not ABI 4 and `MAGPIE_SHARPLIB=0` all make `af_viewer.py` and `af_field.py` exit at start (exit code 1) with the reason and the build commands; test that message with `MAGPIE_SHARPLIB=/nonexistent`.
 - `MAGPIE_BOX_BACKEND=numpy` (or `python`, or `--box-backend numpy`) prints `warning: the numpy box backend is removed; using cpp` and goes on with `cpp`; a saved `box_backend` in `config.json` does the same once and is then removed from the file.
 - `MAGPIE_FASTBOX=0` hides `libboxkern`; the preview passes then run in numpy and the `cpp` rows stay the same.
 - `analysis-scripts/viewer/cpp_equiv.py` checks the cpp rows against the library's own measurement on the evaluation manifest; run it after a change to `fastframe`'s decode region, `field/cppbox.py` or `field/cppmodel.py`, and after rebuilding the library.

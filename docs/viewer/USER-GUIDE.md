@@ -52,7 +52,7 @@ The viewer works for any subject. The box-based sharpness measurement is the cor
 
 At startup the server prints to stderr:
 
-- the box backend in use, the one requested, and why (for example `box backend: cpp (requested auto): found .../libsharp.so (version 3, avx512)`); without the library the server exits here with the build commands instead;
+- the box backend in use, the one requested, and why (for example `box backend: cpp (requested auto): found .../libsharp.so (ABI 4, avx512)`); without the library the server exits here with the build commands instead;
 - the subject networks: `subject networks: on demand (fast)`, opened at the first subject selection, or `off` with the reason, or that this Python has no onnxruntime / ncnn or no model file; when they cannot run, the line adds that T tracks with the Template Tracker and a box;
 - how many cached rows it found under the roots;
 - how many frames are rated in the ratings file;
@@ -86,7 +86,7 @@ The mode applies to the detector that T runs: the candidates and the subject mas
 
 ### Box backend
 
-The box features of the analysis pass (AF box, edge sharpness, the focus features) come from one implementation, the C++ sharpness library `libsharp` (repository sharplib, version 3), with its own focus model (`field/boxbackend.py`, `field/cppmodel.py`). The earlier `python` and `numpy` backends were removed, and so was the Box backend setting of the Settings page. The library is required: `af_viewer.py` and `af_field.py` exit at start, printing the build commands, when it is missing or is not version 3 ([INSTALL.md section 6b](../INSTALL.md#6b-c-sharpness-library-libsharp-required)). There is no fallback, and `MAGPIE_SHARPLIB=0` is an error, not "off".
+The box features of the analysis pass (AF box, edge sharpness, the focus features) come from one implementation, the C++ sharpness library `libsharp` (repository sharplib, ABI 4), with its own focus model (`field/boxbackend.py`, `field/cppmodel.py`). The earlier `python` and `numpy` backends were removed, and so was the Box backend setting of the Settings page. The library is required: `af_viewer.py` and `af_field.py` exit at start, printing the build commands, when it is missing or is not ABI 4 ([INSTALL.md section 6b](../INSTALL.md#6b-c-sharpness-library-libsharp-required)). There is no fallback, and `MAGPIE_SHARPLIB=0` is an error, not "off".
 
 The viewer looks for the library in the environment variable `MAGPIE_SHARPLIB` (the file, or the folder that holds it), else in `../sharplib/build` (and `build/Release` on Windows, where the file is `sharp.dll`) next to the repository. `--box-backend` and `MAGPIE_BOX_BACKEND` still accept `auto` and `cpp` so that old command lines work; `python` and `numpy` print a warning and mean `cpp`, and a saved `box_backend` of an older version is dropped from `config.json` at start. The analysis pass of 400 frames at `-j 8` takes 5 to 7 s.
 

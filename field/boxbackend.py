@@ -2,9 +2,9 @@
 """The per-frame box features (af_viewer.py, af_field.py): the C++ sharpness library, required.
 
 The box-based sharpness measurement (AF box, edge sharpness, the focus_abs fa_* features) is the core of
-every frame row. It runs in the C++ sharpness library (libsharp, repository sharplib, version 3) through
+every frame row. It runs in the C++ sharpness library (libsharp, repository sharplib, ABI 4) through
 fastframe.analyse(box_measure=cpp_box_measure, classify=cppmodel.classify_row): the crop that fastframe
-decodes anyway (with the library's 32 px margin) goes to sharp_measure_u8, so the JPEG is decoded once. Its
+decodes anyway (with the library's 32 px margin) goes to sharp_measure, so the JPEG is decoded once. Its
 rows keep the library's features (lib_*) plus the fa_* columns mapped from its version-1 features, and their
 level comes from field/cppmodel.py (the library's contrast model, with focus_abs's subject stage on top when
 the detector ran). The sharpness pass of the preview still uses the optional libboxkern kernels
@@ -12,7 +12,7 @@ the detector ran). The sharpness pass of the preview still uses the optional lib
 
 There is no Python or numpy fallback any more: the python and numpy box backends of earlier versions are
 gone. resolve() raises SharplibMissing, with the build instructions, when the library is missing, is not
-version 3, or field/cppmodel.py does not import; require() turns that into a process exit with the same
+ABI 4, or field/cppmodel.py does not import; require() turns that into a process exit with the same
 text (af_viewer.py and af_field.py call it at startup). MAGPIE_SHARPLIB=0 no longer turns the library off: it
 is an error. requested() still accepts 'auto' and 'cpp'; 'python' and 'numpy' (an old setting, environment
 variable or command line) print a warning and mean cpp, so an old configuration does not crash.
@@ -35,7 +35,7 @@ LEGACY = 'numpy'  # backend of a cached row without box_backend (frame.analyse)
 _HERE = os.path.dirname(os.path.abspath(__file__))
 
 BUILD_HELP = (
-    'libsharp (repository sharplib, version 3) is required. Build it next to this repository:\n'
+    'libsharp (repository sharplib, ABI 4, sharp_abi_version() 4) is required. Build it next to this repository:\n'
     '  cmake -S ../sharplib -B ../sharplib/build -DCMAKE_BUILD_TYPE=Release\n'
     '  cmake --build ../sharplib/build --config Release\n'
     'or run launch.py, which builds it. To keep the library elsewhere, set MAGPIE_SHARPLIB to its build folder '
@@ -89,7 +89,7 @@ def sharplib_candidates():
 
 
 def probe_sharplib():
-    """-> dict(available, path, version, isa, reason): whether libsharp is present and loadable (version 3);
+    """-> dict(available, path, version, isa, reason): whether libsharp is present and loadable (ABI 4);
     loads it into this process (field/cppbox.py)"""
     out = dict(available=False, path=None, version=None, isa=None, reason='')
     if os.environ.get('MAGPIE_SHARPLIB', '').strip() == '0':
@@ -102,7 +102,7 @@ def probe_sharplib():
         out['reason'] = cppbox.error
         return out
     out.update(available=True, path=cppbox.path, version=cppbox.VERSION, isa=cppbox.isa() or None)
-    out['reason'] = f'found {cppbox.path} (version {cppbox.VERSION}{", " + out["isa"] if out["isa"] else ""})'
+    out['reason'] = f'found {cppbox.path} (ABI {cppbox.VERSION}{", " + out["isa"] if out["isa"] else ""})'
     return out
 
 

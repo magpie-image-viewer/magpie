@@ -3,13 +3,13 @@
 
 Same functions, arguments and results as field/rawfeat.py (the numpy reference): noise_a, plane_offsets,
 ob_variances, lum_features, box_window, raw_features. When libsharp (repository sharplib) loads and exports
-the RAW feature API (sharp_rawfeat_version() == RAWFEAT_VERSION), the transforms and band sums run in C++
+the RAW feature API (sharp_raw_lum_features), the transforms and band sums run in C++
 (pocketfft on the half-resolution CFA planes, double precision); otherwise every call goes to field/rawfeat.py.
 The two agree to float32 precision of the numpy reference (about 1e-6).
 
 The library is loaded through field/cppbox.py (search order boxbackend.sharplib_candidates(): MAGPIE_SHARPLIB,
 else ../sharplib/build next to this repository; MAGPIE_SHARPLIB=0 is an error). A library of the right
-sharp_version() without the RAW exports (built before them) is used for the box backend as before and this
+ABI without the RAW exports (built before them) is used for the box backend as before and this
 module falls back to numpy.
 
 Inputs the C++ path does not take (a mosaic that is not integer, an argument the library rejects) go to the
@@ -20,10 +20,10 @@ import ctypes, math
 
 import numpy as np
 
+from field import imgapi
 from field import rawfeat as _ref
 
-RAWFEAT_VERSION = 1
-E_ARG, E_SMALL = -1, -3
+E_SMALL = imgapi.IC_E_SMALL
 
 MARGIN, OB_ROW_PAD, ob_cols = _ref.MARGIN, _ref.OB_ROW_PAD, _ref.ob_cols
 noise_a = _ref.noise_a
@@ -34,7 +34,7 @@ _d = ctypes.c_double
 
 
 class RawFeat(ctypes.Structure):
-    """sharp_rawfeat of include/sharp.h, SHARP_RAWFEAT_VERSION 1"""
+    """sharp_rawfeat of include/sharp/rawfeat.h (SHARP_RAWFEAT_VERSION 1)"""
 
     _fields_ = [
         ('version', ctypes.c_int),
@@ -79,33 +79,26 @@ def _load():
     if lib is None:
         reason = reason or f'libsharp not available: {cppbox.error if cppbox else "?"}'
         return None
-    if not hasattr(lib, 'sharp_rawfeat_version'):
-        reason = f'{cppbox.path} has no RAW feature API (built before sharp_raw_lum_features)'
+    if not hasattr(lib, 'sharp_raw_lum_features'):
+        reason = f'{cppbox.path} has no RAW feature API (sharp_raw_lum_features)'
         return None
     try:
-        lib.sharp_rawfeat_version.restype = ctypes.c_int
-        v = int(lib.sharp_rawfeat_version())
-        if v != RAWFEAT_VERSION:
-            reason = f'{cppbox.path} has RAW feature API version {v}; this code needs {RAWFEAT_VERSION}'
-            return None
-        u16p, d4 = ctypes.POINTER(ctypes.c_uint16), _d * 4
-        lib.sharp_raw_lum_features.restype = ctypes.c_int
+        imgapi.check_struct(lib, 'sharp', 20, RawFeat)  # RAWFEAT
+        P, d4, i32 = ctypes.POINTER, _d * 4, ctypes.c_int32
+        lib.sharp_raw_lum_features.restype = i32
         lib.sharp_raw_lum_features.argtypes = [
-            u16p,
-            ctypes.c_int,
-            ctypes.c_int,
-            ctypes.c_ssize_t,
-            ctypes.c_int,
+            P(imgapi.IcImage),
+            i32,
             d4,
             d4,
             _d,
             ctypes.c_void_p,
-            ctypes.c_int,
-            ctypes.POINTER(RawFeat),
+            i32,
+            P(RawFeat),
         ]
-        lib.sharp_raw_ob_variance.restype = ctypes.c_int
-        lib.sharp_raw_ob_variance.argtypes = [u16p, ctypes.c_int, ctypes.c_int, ctypes.c_ssize_t, ctypes.c_int, d4]
-    except (OSError, AttributeError) as e:
+        lib.sharp_raw_ob_variance.restype = i32
+        lib.sharp_raw_ob_variance.argtypes = [P(imgapi.IcImage), i32, d4]
+    except (OSError, AttributeError, imgapi.ImgError) as e:
         reason = f'{cppbox.path}: {e}'
         return None
     _lib, reason = lib, ''
@@ -128,13 +121,13 @@ def _cfa(ph, origin):
 
 
 def _u16_view(a):
-    """(array, pointer, row stride in elements) of a 2-D uint16 mosaic with unit column stride, or None"""
+    """(array, IcImage) of a 2-D uint16 mosaic with unit column stride, or None"""
     a = np.asarray(a)
     if a.ndim != 2 or a.dtype != np.uint16:
         return None
     if a.strides[1] != a.itemsize or a.strides[0] % a.itemsize:
         a = np.ascontiguousarray(a)
-    return a, a.ctypes.data_as(ctypes.POINTER(ctypes.c_uint16)), a.strides[0] // a.itemsize
+    return a, imgapi.view(a, imgapi.IC_CFA_RGGB)[0]
 
 
 def ob_variances(ob, ph, origin=(0, 0)):
@@ -142,9 +135,9 @@ def ob_variances(ob, ph, origin=(0, 0)):
     lib = _load()
     v = _u16_view(ob) if lib is not None else None
     if v is not None:
-        a, ptr, stride = v
+        a, im = v
         out = (_d * 4)()
-        rc = lib.sharp_raw_ob_variance(ptr, a.shape[1], a.shape[0], stride, _cfa(ph, origin), out)
+        rc = lib.sharp_raw_ob_variance(ctypes.byref(im), _cfa(ph, origin), out)
         if rc == 0:
             return [float(x) for x in out]
     return _ref.ob_variances(ob, ph, origin)
@@ -163,7 +156,7 @@ def lum_features(win, ph, black, ob, iso, origin=(0, 0), threads=1):
     v = _u16_view(win) if lib is not None else None
     if v is None:
         return _ref.lum_features(win, ph, black, ob, iso, origin)
-    a, ptr, stride = v
+    a, im = v
     cfa = _cfa(ph, origin)
     blk = np.broadcast_to(np.asarray(black, float), (4,))
     obv = list(ob) if np.ndim(ob) == 1 and len(ob) == 4 else ob_variances(ob, ph, origin)
@@ -173,10 +166,7 @@ def lum_features(win, ph, black, ob, iso, origin=(0, 0), threads=1):
         isof = math.nan
     f = RawFeat()
     rc = lib.sharp_raw_lum_features(
-        ptr,
-        a.shape[1],
-        a.shape[0],
-        stride,
+        ctypes.byref(im),
         cfa,
         (_d * 4)(*blk),
         (_d * 4)(*(float(x) for x in obv)),

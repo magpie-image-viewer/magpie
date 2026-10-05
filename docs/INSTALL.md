@@ -62,7 +62,7 @@ Each run goes through these steps. A step that is already done costs next to not
 - 10: no usable Python.
 - 11: virtual environment could not be made or repaired.
 - 12: packages could not be installed.
-- 13: libsharp is missing, does not build or is not version 3 (it is required).
+- 13: libsharp is missing, does not build or is not ABI 4 (it is required).
 - 14: libjpeg-turbo is missing and could not be installed.
 - 15: the detector probe failed.
 - 17: the port is in use.
@@ -343,7 +343,7 @@ It prints `True` when `libboxkern` loaded.
 
 ## 6b. C++ sharpness library (`libsharp`, required)
 
-The `cpp` box backend measures the AF box with `libsharp` from the `sharplib` repository (library version 3) and rates it with its own focus model (`field/cppmodel.py`; see [viewer/FOCUS-MODEL.md](viewer/FOCUS-MODEL.md#cpp-box-backend)). It is the only box backend and it is required: `af_viewer.py` and `af_field.py` exit at start, with the build commands, when the library is missing or is not version 3. There is no Python or numpy fallback. `MAGPIE_SHARPLIB=0` is an error, not "off".
+The `cpp` box backend measures the AF box with `libsharp` from the `sharplib` repository (library ABI 4) and rates it with its own focus model (`field/cppmodel.py`; see [viewer/FOCUS-MODEL.md](viewer/FOCUS-MODEL.md#cpp-box-backend)). It is the only box backend and it is required: `af_viewer.py` and `af_field.py` exit at start, with the build commands, when the library is missing or is not ABI 4. There is no Python or numpy fallback. `MAGPIE_SHARPLIB=0` is an error, not "off".
 
 **Build** (the library's README has the details). `launch.py` builds it when the checkout is there, and `launch.py --get-sharplib` clones it first. By hand: check the repository out next to this one, so that `../sharplib` exists, and build it in Release mode. It needs CMake 3.16+, a C++17 compiler and libjpeg-turbo 3 (for its own JPEG and CR3 front ends; the viewer only calls `sharp_measure_u8` on pixels it decoded itself, so a build with `-DSHARP_WITH_TURBOJPEG=OFF` also works).
 
@@ -371,15 +371,15 @@ The library picks its SIMD path (AVX-512, AVX2 or scalar) at run time, so one bu
 1. `MAGPIE_SHARPLIB`: the library file, or the folder that holds it. `MAGPIE_SHARPLIB=0` is an error (the library is required).
 2. `../sharplib/build/` and `../sharplib/build/Release/` next to this repository.
 
-The file name is `libsharp.so` on Linux, `sharp.dll` (or `libsharp.dll`) on Windows and `libsharp.dylib` on macOS. A library whose `sharp_version()` is not 3 is refused with a message. After the library changes, cached cpp rows from the older library are re-analysed when their folder opens (`cppmodel.MODEL_V`, stored as `lib_model`).
+The file name is `libsharp.so` on Linux, `sharp.dll` (or `libsharp.dll`) on Windows and `libsharp.dylib` on macOS. A library whose `sharp_abi_version()` is not 4 is refused with a message. After the library changes, cached cpp rows from the older library are re-analysed when their folder opens (`cppmodel.MODEL_V`, stored as `lib_model`).
 
 **Check** (from the repository root):
 ```
 python -c "from field import boxbackend as b; print(b.describe(b.resolve('auto')))"
 ```
-With the library it prints, for example, `box backend: cpp (requested auto): found .../sharplib/build/libsharp.so (version 3, avx512)`. `analysis-scripts/viewer/cpp_equiv.py` compares the viewer's cpp rows with the library's own measurement on the evaluation manifest.
+With the library it prints, for example, `box backend: cpp (requested auto): found .../sharplib/build/libsharp.so (ABI 4, avx512)`. `analysis-scripts/viewer/cpp_equiv.py` compares the viewer's cpp rows with the library's own measurement on the evaluation manifest.
 
-**Subject-mode measurement.** The Subject Score of a selected subject (T) and the library view of its mask need a library build that also exports the Subject-mode calls (`sharp_subject_rgb`, `sharp_measure_mask_u8`, `sharp_measure_mask_debug_u8`, `sharp_measure_mask_ex_u8`; current `sharplib` builds do, still library version 3). The Template Tracker uses `sharp_subject_rgb` for the mask that weights its template. They run on the CPU and need neither a GPU nor onnxruntime. With an older build, the box features work as before, and a selected subject keeps the tracked box's level. Check:
+**Subject-mode measurement.** The Subject Score of a selected subject (T) and the library view of its mask need a library build that also exports the Subject-mode calls (`sharp_subject_rgb`, `sharp_measure_mask`, `sharp_mask_debug`, `sharp_mask_ex`; current `sharplib` builds do, ABI 4). The Template Tracker uses `sharp_subject_rgb` for the mask that weights its template. They run on the CPU and need neither a GPU nor onnxruntime. With an older build, the box features work as before, and a selected subject keeps the tracked box's level. Check:
 ```
 python -c "from field import subject_cpu as s; print(s.available(), s.library_status())"
 ```

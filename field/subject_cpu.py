@@ -4,7 +4,7 @@
 Two things the viewer needs from the library, through the same library handle as the box backend
 (field/cppbox.py, so a machine with only the binary works, Windows .dll or Linux .so):
 
-- mask_features(): the Subject-mode features (sharp_measure_mask_ex_u8): the sharpness of the subject's
+- mask_features(): the Subject-mode features (sharp_mask_ex): the sharpness of the subject's
   tiles, wherever the AF box sits. The subject is the mask of the neural network's segmentation of the
   tracked subject (field/subject.py, field/frame.py subject_sources).
 - finder(): the CPU subject finder (sharp_subject_rgb) seeded from a box. Only the Template Tracker uses it,
@@ -19,6 +19,8 @@ redo the Subject-mode run on exactly the mask the features came from.
 import base64, ctypes, math, os, warnings, zlib
 
 import numpy as np
+
+from field import imgapi
 
 LONG_MIN = 512  # the search region is decoded at the largest DCT scale keeping >= this long side
 MASK_CELLS = 256  # packed masks: at most this many cells on the long side ...
@@ -51,7 +53,7 @@ SM_KEYS = (
     'sm_tiles_rej',
     'sm_rej',
 )
-# the *_all / *_best features are measured after occluder rejection (sharp_measure_mask_ex_u8 with
+# the *_all / *_best features are measured after occluder rejection (sharp_mask_ex with
 # SHARP_MASK_REJECT: tiles crossed by a sharp foreground object are dropped); *_raw: all tiles before it;
 # sm_tiles_meas / sm_tiles_rej: qualifying tiles over all grids, and how many of them were rejected;
 # sm_rej: where they were ('x0,y0,x1,y1;...' full-res px, rejected_cells), for the viewer's hatching
@@ -59,13 +61,13 @@ _i, _f = ctypes.c_int, ctypes.c_float
 
 
 class Subject(ctypes.Structure):
-    """sharp_subject (include/sharp.h)"""
+    """sharp_subject (include/sharp/subject.h)"""
 
     _fields_ = [('box', _i * 4), ('conf', _f), ('area', _i), ('ms', _f)]
 
 
 class SubjectFeatures(ctypes.Structure):
-    """sharp_subject_features (include/sharp.h)"""
+    """sharp_subject_features (include/sharp/mask.h)"""
 
     _fields_ = [
         ('es_c50_best', _f),
@@ -82,7 +84,7 @@ class SubjectFeatures(ctypes.Structure):
 
 
 class SubjectFeaturesEx(ctypes.Structure):
-    """sharp_subject_features_ex (include/sharp.h)"""
+    """sharp_subject_features_ex (include/sharp/mask.h)"""
 
     _fields_ = [
         ('es_c50_all_raw', _f),
@@ -98,7 +100,7 @@ class SubjectFeaturesEx(ctypes.Structure):
 
 
 class MaskTile(ctypes.Structure):
-    """sharp_mask_tile (include/sharp.h)"""
+    """sharp_mask_tile (include/sharp/mask.h)"""
 
     _fields_ = [
         ('grid', _i),
@@ -111,7 +113,7 @@ class MaskTile(ctypes.Structure):
     ]
 
 
-MASK_REJECT, MASK_KEEP_ALL = 1, 2  # sharp_measure_mask_ex_u8 flags
+MASK_REJECT, MASK_KEEP_ALL = 1, 2  # sharp_mask_ex flags
 SM_ZONE = 3  # the zone is a SM_ZONE x SM_ZONE block of tiles (the library's mask_zone); anchor_zone mirrors it
 TILE_STEP = 160  # the tile lattice step of one grid, px (the library's mask tile)
 TILES_CAP = 4096  # minimum size of the tile array; mask_features sizes it to the crop (16 grids of 160 px tiles)
@@ -138,39 +140,26 @@ def _load():
         _state = cppbox.error or 'libsharp not found'
         return None
     if not all(
-        hasattr(lib, n)
-        for n in (
-            'sharp_subject_rgb',
-            'sharp_measure_mask_u8',
-            'sharp_measure_mask_debug_u8',
-            'sharp_measure_mask_ex_u8',
-        )
+        hasattr(lib, n) for n in ('sharp_subject_rgb', 'sharp_measure_mask', 'sharp_mask_debug', 'sharp_mask_ex')
     ):
-        _state = f'{cppbox.path} has no Subject-mode calls (sharp_measure_mask_ex_u8); rebuild sharplib'
+        _state = f'{cppbox.path} has no Subject-mode calls (sharp_mask_ex); rebuild sharplib'
         return None
-    P, vp, st = ctypes.POINTER, ctypes.c_void_p, ctypes.c_ssize_t
-    lib.sharp_subject_rgb.restype = _i
-    lib.sharp_subject_rgb.argtypes = [vp, _i, _i, st, _i * 4, P(Subject), vp]
-    lib.sharp_measure_mask_u8.restype = _i
-    lib.sharp_measure_mask_u8.argtypes = [vp, _i, _i, st, vp, _f, P(SubjectFeatures)]
-    lib.sharp_measure_mask_debug_u8.restype = _i
-    lib.sharp_measure_mask_debug_u8.argtypes = [vp, _i, _i, st, vp, _f, P(SubjectFeatures), P(cppbox.Debug)]
-    lib.sharp_measure_mask_ex_u8.restype = _i
-    lib.sharp_measure_mask_ex_u8.argtypes = [
-        vp,
-        _i,
-        _i,
-        st,
-        vp,
-        vp,
-        _f,
-        _i,
-        P(SubjectFeatures),
-        P(SubjectFeaturesEx),
-        vp,
-        _i,
-        vp,
-    ]
+    try:
+        for sid, cls in ((3, SubjectFeaturesEx), (15, SubjectFeatures), (16, MaskTile), (17, Subject)):
+            imgapi.check_struct(lib, 'sharp', sid, cls)  # MASK_EX, SUBJECT_FEATURES, MASK_TILE, SUBJECT
+    except imgapi.ImgError as e:
+        _state = f'{cppbox.path}: {e}; rebuild sharplib'
+        return None
+    P, vp, im, bx = ctypes.POINTER, ctypes.c_void_p, ctypes.POINTER(imgapi.IcImage), ctypes.POINTER(imgapi.IcBox)
+    i32 = ctypes.c_int32
+    lib.sharp_subject_rgb.restype = i32
+    lib.sharp_subject_rgb.argtypes = [im, bx, P(Subject), vp]
+    lib.sharp_measure_mask.restype = i32
+    lib.sharp_measure_mask.argtypes = [im, vp, _f, P(SubjectFeatures)]
+    lib.sharp_mask_debug.restype = i32
+    lib.sharp_mask_debug.argtypes = [im, vp, _f, P(SubjectFeatures), P(cppbox.Debug)]
+    lib.sharp_mask_ex.restype = i32
+    lib.sharp_mask_ex.argtypes = [im, vp, vp, _f, i32, P(SubjectFeatures), P(SubjectFeaturesEx), vp, i32, vp]
     _lib, _state = lib, ''
     return lib
 
@@ -241,8 +230,8 @@ def _finder(rgb, rbox):
         raise ValueError('the subject finder needs an H x W x 3 uint8 array')
     h, w = a.shape[:2]
     out, mask = Subject(), np.zeros((h, w), np.uint8)
-    b = (_i * 4)(*rbox)
-    rc = lib.sharp_subject_rgb(a.ctypes.data, w, h, a.strides[0], b, ctypes.byref(out), mask.ctypes.data)
+    im, _keep = imgapi.view(a)
+    rc = lib.sharp_subject_rgb(ctypes.byref(im), ctypes.byref(imgapi.box_of(rbox)), ctypes.byref(out), mask.ctypes.data)
     return rc, out, mask > 0
 
 
@@ -484,14 +473,14 @@ def anchor_zone(tiles, anchor, R0=(0, 0), z=SM_ZONE):
 
 
 def mask_features(gray, R0, mask_full, iso, debug=False, reject=None, keep_all=False, anchor=None):
-    """Subject-mode features (sharp_measure_mask_ex_u8) of the subject mask_full ((x0, y0, x1, y1, full-res
+    """Subject-mode features (sharp_mask_ex) of the subject mask_full ((x0, y0, x1, y1, full-res
     bool array), as unpack_mask returns) on the grey full-res crop gray whose top-left is R0 (x, y) in
     full-res px -> dict of SM_KEYS: sm_es_c50_best, sm_es_n50_best, sm_ob_q25_best (the sharpest zone),
     sm_es_c50_all, sm_es_n50_all, sm_ob_q25_all (all tiles), sm_tiles_q, sm_tiles_total, sm_zone ('x0,y0,x1,y1'
     full-res px, '' when no zone), sm_ms, and sm_es_c50_raw, sm_es_n50_raw, sm_ob_q25_raw (all tiles before
     occluder rejection), sm_tiles_meas, sm_tiles_rej (qualifying tiles over the 16 grids, and how many were
     rejected). reject: occluder rejection (SHARP_MASK_REJECT; *_all / *_best after it; False = the features of
-    sharp_measure_mask_u8); None: the module setting REJECT. keep_all: when rejection drops every tile, keep them all (SHARP_MASK_KEEP_ALL)
+    sharp_measure_mask); None: the module setting REJECT. keep_all: when rejection drops every tile, keep them all (SHARP_MASK_KEEP_ALL)
     instead of NaN features. anchor: (x0, y0, x1, y1) full-res px or None; Anchor Zone: sm_zone (and
     sm_zone_anchored, True when it overlaps the anchor) comes from anchor_zone; the *_best features stay the library's
     (its sharpest zone). NaN features (tiles 0) when the mask is empty or too small. debug: returns
@@ -505,6 +494,7 @@ def mask_features(gray, R0, mask_full, iso, debug=False, reject=None, keep_all=F
     if g.dtype != np.uint8 or g.ndim != 2 or g.strides[1] != 1:
         g = np.ascontiguousarray(g, np.uint8)
     h, w = g.shape
+    gim, _keep = imgapi.view(g)
     out = _empty_sm()
     dbg = None
     m = _crop_mask(mask_full, R0, (h, w))
@@ -520,11 +510,8 @@ def mask_features(gray, R0, mask_full, iso, debug=False, reject=None, keep_all=F
         from field import cppbox
 
         d = cppbox.Debug()
-        rc = lib.sharp_measure_mask_ex_u8(
-            g.ctypes.data,
-            w,
-            h,
-            g.strides[0],
+        rc = lib.sharp_mask_ex(
+            ctypes.byref(gim),
             m.ctypes.data,
             xp,
             iso,
@@ -555,13 +542,10 @@ def mask_features(gray, R0, mask_full, iso, debug=False, reject=None, keep_all=F
                     for t in tiles[: min(int(fx.n_tiles), cap)]
                 ]
         finally:
-            lib.sharp_debug_free(ctypes.byref(d))
+            lib.sharp_free_debug(ctypes.byref(d))
     else:
-        rc = lib.sharp_measure_mask_ex_u8(
-            g.ctypes.data,
-            w,
-            h,
-            g.strides[0],
+        rc = lib.sharp_mask_ex(
+            ctypes.byref(gim),
             m.ctypes.data,
             xp,
             iso,

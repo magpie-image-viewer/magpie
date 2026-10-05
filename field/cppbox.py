@@ -2,28 +2,33 @@
 """ctypes binding to the C++ sharpness library (libsharp, repository sharplib) for the cpp box backend.
 
 Only what the backend needs: load the library once per process, and measure a box of a grey crop that
-the caller already decoded (sharp_measure_u8). The library's own ctypes wrapper (sharplib/python/
+the caller already decoded (sharp_measure). The library's own ctypes wrapper (sharplib/python/
 sharplib.py) is not imported, so a machine with only the binary (libsharp.so / sharp.dll) works.
 
-The Features layout below is the library's version 3 (include/sharp.h); load() refuses any other
-version. The debug API ("what the library sees", sharp_measure_debug_u8, debug version 3) is optional:
-libraries built before it have no sharp_debug_version symbol, and has_debug() is then False. Search order: boxbackend.sharplib_candidates() (MAGPIE_SHARPLIB, else ../sharplib/build and
-build/Release next to this repository).
+The library is ABI 4 (include/sharp/core.h, imgcore types): load() refuses any other sharp_abi_version() and a
+library whose sharp_struct_size() of a mirrored struct differs from the copy below (the other modules that
+mirror structs check theirs with imgapi.check_struct). Every export returns an ic_status; images and boxes are
+ic_image and ic_box (field/imgapi.py). The debug API ("what the library sees", sharp_measure_debug) is optional:
+has_debug() is False when the export is missing. Search order: boxbackend.sharplib_candidates() (MAGPIE_SHARPLIB,
+else ../sharplib/build and build/Release next to this repository).
 """
 
 import ctypes, math, os
 
-VERSION = 3
+from field import imgapi
+
+VERSION = 4  # sharp_abi_version() this binding is written for
 LEVELS = ('nodata', 'soft', 'unsure', 'likely', 'sharp', 'noedge', 'wrongpart')
 ERRORS = {
     -1: 'bad argument',
     -2: 'out of memory',
     -3: 'box too small',
-    -4: 'jpeg decode failed',
-    -5: 'file read failed',
-    -6: 'not a CR3 with an embedded JPEG',
+    -4: 'I/O error',
+    -5: 'bad format',
+    -6: 'decode error',
+    -7: 'internal error',
 }
-E_SMALL = -3
+E_SMALL = imgapi.IC_E_SMALL
 
 _i, _f = ctypes.c_int, ctypes.c_float
 _FIELDS = [
@@ -48,7 +53,7 @@ _FIELDS = [
     ('ob_n', _i),
     ('ob_cand', _i),
     ('p_sharp', _f),
-    ('band', _i),
+    ('level', _i),
     ('ms', _f),
     ('noise_ref', _f),
     ('es_n50', _f),
@@ -71,7 +76,7 @@ class Features(ctypes.Structure):
 
     def as_dict(self):
         d = {n: (tuple(getattr(self, n)) if n == 'box' else getattr(self, n)) for n, _ in _FIELDS}
-        d['level_name'] = LEVELS[self.band] if 0 <= self.band < len(LEVELS) else '?'
+        d['level_name'] = LEVELS[self.level] if 0 <= self.level < len(LEVELS) else '?'
         return d
 
 
@@ -120,7 +125,7 @@ _P = ctypes.POINTER
 
 
 class Debug(ctypes.Structure):
-    """sharp_debug of the library (include/sharp.h, debug version 3); the buffers belong to the library"""
+    """sharp_debug of the library (include/sharp/debug.h, debug version 3); the buffers belong to the library"""
 
     _fields_ = [
         ('version', _i),
@@ -196,7 +201,7 @@ _lib = None
 path = None
 error = ''
 debug = False  # the loaded library has the debug API
-jpeg_luma = False  # the loaded library has sharp_jpeg_luma_u8
+jpeg_luma = False  # the loaded library has sharp_jpeg_luma
 
 
 def load(candidates=None):
@@ -216,40 +221,35 @@ def load(candidates=None):
             continue
         try:
             lib = ctypes.CDLL(p)
-            lib.sharp_version.restype = ctypes.c_int
-            v = int(lib.sharp_version())
-            if v != VERSION:
-                error = f'{p} is libsharp version {v}; this viewer needs version {VERSION}'
+            if not hasattr(lib, 'sharp_abi_version'):
+                error = f'{p} is an older libsharp (no sharp_abi_version); this viewer needs ABI {VERSION}'
                 return None
-            lib.sharp_measure_u8.restype = ctypes.c_int
-            lib.sharp_measure_u8.argtypes = [
-                ctypes.c_void_p,
-                ctypes.c_int,
-                ctypes.c_int,
-                ctypes.c_ssize_t,
-                ctypes.c_int * 4,
-                ctypes.c_float,
-                ctypes.POINTER(Features),
-            ]
-            lib.sharp_get_isa.restype = ctypes.c_int
+            lib.sharp_abi_version.restype = ctypes.c_int32
+            v = int(lib.sharp_abi_version())
+            if v != VERSION:
+                error = f'{p} is libsharp ABI {v}; this viewer needs ABI {VERSION}'
+                return None
+            for sid, cls in ((1, Features), (2, Debug), (12, Model), (13, DebugTile), (14, DebugPoint)):
+                imgapi.check_struct(lib, 'sharp', sid, cls)
+            i32, vp, P = ctypes.c_int32, ctypes.c_void_p, ctypes.POINTER
+            lib.sharp_last_error.restype = ctypes.c_char_p
+            lib.sharp_measure.restype = i32
+            lib.sharp_measure.argtypes = [P(imgapi.IcImage), P(imgapi.IcBox), ctypes.c_float, P(Features)]
+            lib.sharp_get_isa.restype = i32
+            lib.sharp_get_isa.argtypes = [P(i32)]
             lib.sharp_isa_name.restype = ctypes.c_char_p
-            lib.sharp_isa_name.argtypes = [ctypes.c_int]
-            jl = hasattr(lib, 'sharp_jpeg_luma_u8')  # newer builds of version 3: the fast grey crop decode
+            lib.sharp_isa_name.argtypes = [i32]
+            jl = hasattr(lib, 'sharp_jpeg_luma')  # the fast grey crop decode
             if jl:
-                lib.sharp_jpeg_luma_u8.restype = ctypes.c_int
-                ci = ctypes.c_int
-                at = [ctypes.c_char_p, ctypes.c_size_t, ci, ci, ci, ci, ctypes.c_void_p, ctypes.c_ssize_t]
-                lib.sharp_jpeg_luma_u8.argtypes = at
-            dbg = hasattr(lib, 'sharp_debug_version')
+                lib.sharp_jpeg_luma.restype = i32
+                lib.sharp_jpeg_luma.argtypes = [vp, ctypes.c_size_t, P(imgapi.IcBox), P(imgapi.IcImage)]
+            dbg = hasattr(lib, 'sharp_measure_debug')
             if dbg:
-                lib.sharp_debug_version.restype = ctypes.c_int
-                dbg = int(lib.sharp_debug_version()) == DEBUG_VERSION
-            if dbg:
-                lib.sharp_measure_debug_u8.restype = ctypes.c_int
-                lib.sharp_measure_debug_u8.argtypes = lib.sharp_measure_u8.argtypes + [ctypes.POINTER(Debug)]
-                lib.sharp_debug_free.restype = None
-                lib.sharp_debug_free.argtypes = [ctypes.POINTER(Debug)]
-        except (OSError, AttributeError) as e:
+                lib.sharp_measure_debug.restype = i32
+                lib.sharp_measure_debug.argtypes = lib.sharp_measure.argtypes + [P(Debug)]
+                lib.sharp_free_debug.restype = None
+                lib.sharp_free_debug.argtypes = [P(Debug)]
+        except (OSError, AttributeError, imgapi.ImgError) as e:
             error = f'{p}: {e}'
             return None
         _lib, path, error = lib, p, ''
@@ -269,29 +269,35 @@ def isa():
     if _lib is None:
         return ''
     try:
-        return _lib.sharp_isa_name(_lib.sharp_get_isa()).decode()
+        n = ctypes.c_int32()
+        if _lib.sharp_get_isa(ctypes.byref(n)):
+            return ''
+        return _lib.sharp_isa_name(n.value).decode()
     except (OSError, AttributeError, UnicodeDecodeError):
         return ''
+
+
+def _grey_view(img, what):
+    """(IcImage, array) of the 2-D uint8 numpy array img (unit column stride, any row stride)"""
+    if img.dtype != 'uint8' or img.ndim != 2:
+        raise ValueError(f'{what} needs a 2-D uint8 array')
+    if img.strides[1] != 1:
+        raise ValueError(f'{what} needs unit column stride')
+    return imgapi.view(img)
 
 
 def measure_u8(img, box, iso):
     """(rc, Features) for box (x0, y0, x1, y1, ints, in img pixels; may exceed img, the library clips) of the
     2-D uint8 numpy array img (unit column stride, any row stride). The library analyses the box plus 32 px,
-    clipped to img, so img should hold that margin. rc 0 = measured, else a negative SHARP_E_* code."""
+    clipped to img, so img should hold that margin. rc 0 = measured, else a negative ic_status (E_SMALL: box
+    under 32 px a side after clipping)."""
     lib = _lib or load()
     if lib is None:
         raise RuntimeError(f'libsharp not available: {error}')
-    ai = img.__array_interface__
-    if ai['typestr'] != '|u1' or len(ai['shape']) != 2:
-        raise ValueError('measure_u8 needs a 2-D uint8 array')
-    h, w = ai['shape']
-    st = ai.get('strides')
-    if st is not None and st[1] != 1:
-        raise ValueError('measure_u8 needs unit column stride')
+    im, _keep = _grey_view(img, 'measure_u8')
     f = Features()
-    b = (ctypes.c_int * 4)(*(int(v) for v in box))
     iso = float(iso) if iso is not None and math.isfinite(float(iso)) else 0.0
-    rc = lib.sharp_measure_u8(ai['data'][0], w, h, w if st is None else st[0], b, iso, ctypes.byref(f))
+    rc = lib.sharp_measure(ctypes.byref(im), ctypes.byref(imgapi.box_of(box)), iso, ctypes.byref(f))
     return rc, f
 
 
@@ -306,13 +312,14 @@ def jpeg_luma_u8(jpg, region):
 
     x0, y0, x1, y1 = region
     out = np.empty((y1 - y0, x1 - x0), np.uint8)
-    if lib.sharp_jpeg_luma_u8(jpg, len(jpg), x0, y0, x1, y1, out.ctypes.data, out.shape[1]):
+    im, _keep = imgapi.view(out)
+    if lib.sharp_jpeg_luma(jpg, len(jpg), ctypes.byref(imgapi.box(x0, y0, x1, y1)), ctypes.byref(im)):
         return None
     return out
 
 
 def has_debug():
-    """the library loads and has the debug API of DEBUG_VERSION (sharp_measure_debug_u8)"""
+    """the library loads and has the debug API of DEBUG_VERSION (sharp_measure_debug)"""
     return (_lib or load()) is not None and debug
 
 
@@ -329,40 +336,33 @@ def _arr(ptr, shape, dt):
 
 def measure_debug_u8(img, box, iso):
     """(rc, Features, dbg) for the same arguments as measure_u8: the library's debug call, which measures exactly
-    like sharp_measure_u8 (Features bit-identical except ms) and returns what it looked at. dbg is None when rc
+    like sharp_measure (Features bit-identical except ms) and returns what it looked at. dbg is None when rc
     != 0, else a dict with numpy copies of the library's buffers (freed before this returns): crop, block_sigma,
     block_range, block_grey, block_used, grain_sigma, edge_c, edge_n, points (n x 7: x, y, sigma, weight, ratio,
-    amp, pass), tiles (list of dicts), and the scalar fields of sharp_debug (include/sharp.h)."""
+    amp, pass), tiles (list of dicts), and the scalar fields of sharp_debug (include/sharp/debug.h)."""
     lib = _lib or load()
     if lib is None:
         raise RuntimeError(f'libsharp not available: {error}')
     if not debug:
-        raise RuntimeError(f'{path} has no debug API (sharp_debug_version {DEBUG_VERSION}); rebuild sharplib')
-    ai = img.__array_interface__
-    if ai['typestr'] != '|u1' or len(ai['shape']) != 2:
-        raise ValueError('measure_debug_u8 needs a 2-D uint8 array')
-    h, w = ai['shape']
-    st = ai.get('strides')
-    if st is not None and st[1] != 1:
-        raise ValueError('measure_debug_u8 needs unit column stride')
+        raise RuntimeError(f'{path} has no debug API (sharp_measure_debug); rebuild sharplib')
+    im, _keep = _grey_view(img, 'measure_debug_u8')
     f, d = Features(), Debug()
-    b = (ctypes.c_int * 4)(*(int(v) for v in box))
     iso = float(iso) if iso is not None and math.isfinite(float(iso)) else 0.0
-    rc = lib.sharp_measure_debug_u8(
-        ai['data'][0], w, h, w if st is None else st[0], b, iso, ctypes.byref(f), ctypes.byref(d)
+    rc = lib.sharp_measure_debug(
+        ctypes.byref(im), ctypes.byref(imgapi.box_of(box)), iso, ctypes.byref(f), ctypes.byref(d)
     )
     try:
         if rc != 0:
             return rc, f, None
         return rc, f, debug_dict(d)
     finally:
-        lib.sharp_debug_free(ctypes.byref(d))
+        lib.sharp_free_debug(ctypes.byref(d))
 
 
 def debug_dict(d):
     """numpy / Python copies of a filled sharp_debug (Debug) of the library: crop, block_sigma, block_range,
     block_grey, block_used, grain_sigma, edge_c, edge_n, points (n x 7: x, y, sigma, weight, ratio, amp, pass),
-    tiles (list of dicts), and the scalar fields of sharp_debug (include/sharp.h). The caller frees d."""
+    tiles (list of dicts), and the scalar fields of sharp_debug (include/sharp/debug.h). The caller frees d."""
     import numpy as np
 
     out = {

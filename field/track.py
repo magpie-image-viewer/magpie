@@ -42,7 +42,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-from field import cpus, tjdec
+from field import cpus, imgapi, tjdec
 
 SC = 8  # tracking decode scale (DCT-domain 1/8: 1024 x 683 px for an 8192 px frame)
 SCALES_ALT = (0.94, 1.06)  # other template scales tried per frame ...
@@ -99,19 +99,25 @@ def _load():
         _state = cppbox.error or 'libsharp not found'
         return None
     if not hasattr(lib, 'sharp_track_peaks'):
-        _state = f'{cppbox.path} has no sharp_track_peaks; rebuild sharplib (branch burst-track)'
+        _state = f'{cppbox.path} has no sharp_track_peaks; rebuild sharplib'
         return None
-    vp, st, f, i = ctypes.c_void_p, ctypes.c_ssize_t, ctypes.c_float, ctypes.c_int
+    try:
+        imgapi.check_struct(lib, 'sharp', 11, _CrawlRes)  # CRAWL
+    except imgapi.ImgError as e:
+        _state = f'{cppbox.path}: {e}; rebuild sharplib'
+        return None
+    vp, f, i, P = ctypes.c_void_p, ctypes.c_float, ctypes.c_int32, ctypes.POINTER
+    im, bx = P(imgapi.IcImage), P(imgapi.IcBox)
     lib.sharp_track_match.restype = i
-    lib.sharp_track_match.argtypes = [vp, i, i, st, vp, i, i, st, vp, st, f, f, f, f, vp, i, vp]
+    lib.sharp_track_match.argtypes = [im, im, im, f, f, f, f, vp, i, vp]
     lib.sharp_track_peaks.restype = i
-    lib.sharp_track_peaks.argtypes = [vp, i, i, st, vp, i, i, st, vp, st, f, f, f, f, vp, i, i, vp]
-    if hasattr(lib, 'sharp_crawl_at'):  # the Crawl Tracker's step (optional: newer libraries)
+    lib.sharp_track_peaks.argtypes = [im, im, im, f, f, f, f, vp, i, i, vp, P(i)]
+    if hasattr(lib, 'sharp_crawl_at'):  # the Crawl Tracker's step (optional)
         lib.sharp_crawl_at.restype = i
-        lib.sharp_crawl_at.argtypes = [vp, i, i, st, vp, i, i, vp, f, f, i, vp, vp, i, i]
+        lib.sharp_crawl_at.argtypes = [im, im, vp, f, f, i, vp, im]
     if hasattr(lib, 'sharp_crawl_at_dfx'):  # the crawl step with the Defocus Cue (field/defocus.py)
         lib.sharp_crawl_at_dfx.restype = i
-        lib.sharp_crawl_at_dfx.argtypes = [vp, i, i, st, vp, i, i, vp, f, f, i, vp, vp, vp, i, i]
+        lib.sharp_crawl_at_dfx.argtypes = [im, im, vp, f, f, i, vp, vp, im]
     _lib, _state = lib, ''
     return lib
 
@@ -209,17 +215,11 @@ def match(g, tpl, wgt, cx, cy, rx, ry, scales=(1.0,)):
     w = np.ascontiguousarray(wgt, np.uint8)
     sc = np.asarray(scales, np.float32)
     out = np.zeros(8, np.float32)
+    gi, ti, wi = imgapi.view(g)[0], imgapi.view(t)[0], imgapi.view(w)[0]
     rc = lib.sharp_track_match(
-        g.ctypes.data,
-        g.shape[1],
-        g.shape[0],
-        g.strides[0],
-        t.ctypes.data,
-        t.shape[1],
-        t.shape[0],
-        t.strides[0],
-        w.ctypes.data,
-        w.strides[0],
+        ctypes.byref(gi),
+        ctypes.byref(ti),
+        ctypes.byref(wi),
         cx,
         cy,
         rx,
@@ -243,17 +243,12 @@ def peaks(g, tpl, wgt, cx, cy, rx, ry, scales=(1.0,), k=6):
     w = np.ascontiguousarray(wgt, np.uint8)
     sc = np.asarray(scales, np.float32)
     out = np.zeros(4 * k, np.float32)
-    n = lib.sharp_track_peaks(
-        g.ctypes.data,
-        g.shape[1],
-        g.shape[0],
-        g.strides[0],
-        t.ctypes.data,
-        t.shape[1],
-        t.shape[0],
-        t.strides[0],
-        w.ctypes.data,
-        w.strides[0],
+    gi, ti, wi = imgapi.view(g)[0], imgapi.view(t)[0], imgapi.view(w)[0]
+    n = ctypes.c_int32(0)
+    rc = lib.sharp_track_peaks(
+        ctypes.byref(gi),
+        ctypes.byref(ti),
+        ctypes.byref(wi),
         cx,
         cy,
         rx,
@@ -262,7 +257,9 @@ def peaks(g, tpl, wgt, cx, cy, rx, ry, scales=(1.0,), k=6):
         len(sc),
         k,
         out.ctypes.data,
+        ctypes.byref(n),
     )
+    n = n.value if rc == 0 else 0  # IC_E_SMALL: no template position fits
     return [
         dict(cx=float(out[4 * j]), cy=float(out[4 * j + 1]), scale=float(out[4 * j + 2]), score=float(out[4 * j + 3]))
         for j in range(max(0, n))
@@ -1319,23 +1316,21 @@ def crawl(rgb, prior, box, grow=None, dil=None, cue=None):
     p = None if prior is None else np.ascontiguousarray(prior, np.uint8)
     r = _CrawlRes()
     m = np.zeros((CR_M, CR_M), np.uint8)
+    rgb_im, _k1 = imgapi.view(rgb)
+    mask_im, _k2 = imgapi.view(m)
+    prior_im = None if p is None else imgapi.view(p)[0]
     args = (
-        rgb.ctypes.data,
-        rgb.shape[1],
-        rgb.shape[0],
-        rgb.strides[0],
-        None if p is None else p.ctypes.data,
-        0 if p is None else p.shape[1],
-        0 if p is None else p.shape[0],
+        ctypes.byref(rgb_im),
+        None if p is None else ctypes.byref(prior_im),
         ctypes.byref(b),
         CR_GROW if grow is None else grow,
         CR_DIL if dil is None else dil,
         CR_SIDE,
     )
     if cue is not None:
-        rc = lib.sharp_crawl_at_dfx(*args, ctypes.byref(cue[0]), ctypes.byref(r), m.ctypes.data, CR_M, CR_M)
+        rc = lib.sharp_crawl_at_dfx(*args, ctypes.byref(cue[0]), ctypes.byref(r), ctypes.byref(mask_im))
     else:
-        rc = lib.sharp_crawl_at(*args, ctypes.byref(r), m.ctypes.data, CR_M, CR_M)
+        rc = lib.sharp_crawl_at(*args, ctypes.byref(r), ctypes.byref(mask_im))
     if rc != 0 or not r.conf > 0:
         return None
     return dict(

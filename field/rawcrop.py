@@ -51,7 +51,7 @@ from collections import OrderedDict
 
 import numpy as np
 
-from field import cpus, paths
+from field import cpus, imgapi, paths
 
 try:
     import rawpy
@@ -63,7 +63,7 @@ BINS = 64  # tone-curve bins
 BLOCK = 4  # block size of the tone-curve fit
 THREADS = min(8, cpus.usable())  # crxfast threads per window decode
 KEEP = 4  # open crxfast frames kept (a rawpy frame, a whole mosaic, is kept alone)
-CRX_ABI = 1  # crxfast_abi_version() this binding is written for
+CRX_ABI = 2  # crxfast_abi_version() this binding is written for
 
 
 class Unavailable(Exception):
@@ -142,20 +142,30 @@ def _crxfast():
             try:
                 lib = C.CDLL(str(p))
                 lib.crxfast_abi_version.restype = C.c_int
-                lib.crxfast_info_size.restype = C.c_int
-                abi, size = lib.crxfast_abi_version(), lib.crxfast_info_size()
+                abi = lib.crxfast_abi_version()
             except (OSError, AttributeError) as e:
                 errs.append(f'{p}: {e}')
                 continue
-            if abi != CRX_ABI or size != C.sizeof(_CrxInfo):
-                errs.append(f'{p}: ABI {abi} (info size {size}), this viewer needs ABI {CRX_ABI}; rebuild crxfast')
+            if abi != CRX_ABI:
+                errs.append(f'{p}: crxfast ABI {abi}, this viewer needs ABI {CRX_ABI}; rebuild crxfast')
                 continue
-            lib.crxfast_open.restype = C.c_void_p
-            lib.crxfast_open.argtypes = [C.c_char_p]
+            try:
+                imgapi.check_struct(lib, 'crxfast', 1, _CrxInfo)  # CRXFAST_STRUCT_INFO
+            except imgapi.ImgError as e:
+                errs.append(f'{p}: {e}; rebuild crxfast')
+                continue
+            lib.crxfast_open.argtypes = [C.c_char_p, C.POINTER(C.c_void_p)]
             lib.crxfast_close.restype = None
             lib.crxfast_close.argtypes = [C.c_void_p]
             lib.crxfast_get_info.argtypes = [C.c_void_p, C.POINTER(_CrxInfo)]
-            lib.crxfast_decode_window.argtypes = [C.c_void_p] + [C.c_int] * 7 + [C.c_void_p, C.c_int]
+            lib.crxfast_decode_window.argtypes = [
+                C.c_void_p,
+                C.POINTER(imgapi.IcBox),
+                C.c_int32,
+                C.c_int32,
+                C.c_int32,
+                C.POINTER(imgapi.IcImage),
+            ]
             for name in ('crxfast_last_error', 'crxfast_version', 'crxfast_isa'):
                 getattr(lib, name).restype = C.c_char_p
             _crx.update(lib=lib, path=str(p))
@@ -257,10 +267,10 @@ class _CrxFrame:
 
     def __init__(self, lib, path):
         self.lib, self.h = lib, None
-        h = lib.crxfast_open(os.fsencode(path))
-        if not h:
+        hp = C.c_void_p()
+        if lib.crxfast_open(os.fsencode(path), C.byref(hp)):
             raise _CrxFail(_crx_err(lib))
-        self.h = h
+        self.h = h = hp.value
         i = _CrxInfo()
         if lib.crxfast_get_info(h, C.byref(i)):
             raise _CrxFail(_crx_err(lib))
@@ -298,8 +308,9 @@ class _CrxFrame:
         ex0, ey0, ex1, ey1 = sx0 & ~1, sy0 & ~1, (sx1 + 1) & ~1, (sy1 + 1) & ~1  # the decoder wants even edges
         out = np.empty((ey1 - ey0, ex1 - ex0), np.uint16)
         with self.dec:  # one decode per handle at a time
+            im, _ = imgapi.view(out, imgapi.IC_CFA_RGGB)
             r = self.lib.crxfast_decode_window(
-                self.h, ex0, ey0, ex1, ey1, 15, THREADS, 0, out.ctypes.data, out.shape[1]
+                self.h, C.byref(imgapi.box(ex0, ey0, ex1, ey1)), 15, THREADS, 0, C.byref(im)
             )
             if r:
                 raise _CrxFail(_crx_err(self.lib))

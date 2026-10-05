@@ -163,7 +163,7 @@ def _stored(row, feat):
 def _score(d, feat):
     """the model's decision with its terms, for the page's "why this score" block"""
     m = d['model']
-    level = cppbox.LEVELS[feat['band']] if 0 <= feat['band'] < len(cppbox.LEVELS) else '?'
+    level = cppbox.LEVELS[feat['level']] if 0 <= feat['level'] < len(cppbox.LEVELS) else '?'
     p, z = _f(feat.get('p_sharp')), _f(d['z'])
     terms = [dict(name='intercept', term=_f(d['t_b0']))]
     if m['b_es']:

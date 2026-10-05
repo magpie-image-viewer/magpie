@@ -75,7 +75,7 @@ libjpeg-turbo is found through the normal library search: `libturbojpeg.so.0` on
 | `MAGPIE_BOX_BACKEND` | `auto` or `cpp`: both use the C++ library, the only box backend. The removed values `python` and `numpy` (here, in `--box-backend` or in a saved setting) print a warning and mean `cpp`. Order of precedence: the `--box-backend` option, this variable, the viewer's saved setting, then `auto`. | `auto` |
 | `MAGPIE_NATIVE` | Path of the `focuskern` kernel library, or `0` to use numpy. | Looked up in `field/native/`, `field/native/build/`, `field/native/build/Release/` |
 | `MAGPIE_FASTBOX` | Path of the `boxkern` kernel library, or `0`. | Same folders as `MAGPIE_NATIVE` |
-| `MAGPIE_SHARPLIB` | See the folder table above. The library is required and must report `sharp_version()` 3. | |
+| `MAGPIE_SHARPLIB` | See the folder table above. The library is required and must report `sharp_abi_version()` 4. | |
 | `MAGPIE_ORF_SOURCE` | Image the analysis measures for an Olympus ORF: `raw` (the RAW developed with rawpy to the full crop size, neutral and deterministic) or `preview` (the 3200 x 2400 JPEG embedded in the file). Without rawpy, `raw` falls back to `preview` and the viewer says so in the activity area tip and the log. | `raw` |
 | `MAGPIE_ORF_CACHE` | Folder for the developed ORF images (JPEG, quality 93). The viewer sets it to `<state-dir>/orf`; `af_field.py` keeps them in memory unless it is set. | |
 | `MAGPIE_CANON_CRXFAST` | See the folder table above. The library must report `crxfast_abi_version()` 1. | |
