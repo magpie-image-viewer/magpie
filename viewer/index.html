@@ -3235,6 +3235,179 @@
       display: none;
     }
 
+    #afpanel details.fold[open]>summary .fh.keep {
+      display: block;
+    }
+
+    /* Rating section: three small sub-headings, each a compact key / value grid; the four-step indicator of the sharpness and motion rows */
+    #afpanel .rsub {
+      color: var(--dim);
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: .07em;
+      margin: 8px 0 3px;
+    }
+
+    #afpanel .rsub:first-child {
+      margin-top: 2px;
+    }
+
+    #afpanel .rkv {
+      display: grid;
+      grid-template-columns: max-content 1fr;
+      gap: 3px 8px;
+      align-items: center;
+    }
+
+    #afpanel .rkv>.k {
+      color: var(--dim);
+    }
+
+    #afpanel .rkv>.v {
+      min-width: 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 2px 6px;
+    }
+
+    #afpanel .ind {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    #afpanel .ind b {
+      font-weight: 600;
+    }
+
+    #afpanel .ind .num,
+    #afpanel .rkv .num {
+      font: 11.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: var(--dim);
+    }
+
+    #afpanel .segs {
+      display: inline-flex;
+      gap: 2px;
+      flex: 0 0 auto;
+    }
+
+    #afpanel .segs i {
+      width: 13px;
+      height: 6px;
+      border-radius: 2px;
+      background: #2c2e33;
+    }
+
+    /* the burst position bar of the head: ticks (grey before this frame, white on it, dim after; amber for the pre-capture buffer, a gap at the press) or, for long bursts, a fill bar with a notch at the press */
+    #afpanel .bpos {
+      display: grid;
+      gap: 3px;
+      margin: 4px 0;
+    }
+
+    #afpanel .bpos .lbl {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--dim);
+    }
+
+    #afpanel .bpos .lbl b {
+      color: #fff;
+      font: 600 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    #afpanel .ticks {
+      display: flex;
+      gap: 1px;
+      height: 7px;
+    }
+
+    #afpanel .ticks i {
+      flex: 1;
+      background: #2c2e33;
+      border-radius: 1px;
+    }
+
+    #afpanel .ticks i.on {
+      background: #9aa0ab;
+    }
+
+    #afpanel .ticks i.pb {
+      background: #c8a24f;
+      opacity: .5;
+    }
+
+    #afpanel .ticks i.pb.on {
+      opacity: 1;
+    }
+
+    #afpanel .ticks i.cur {
+      background: #fff;
+      opacity: 1;
+    }
+
+    #afpanel .ticks i.gap {
+      flex: 0 0 4px;
+      background: transparent;
+    }
+
+    #afpanel .btrack {
+      position: relative;
+      height: 5px;
+      border-radius: 3px;
+      background: #2c2e33;
+    }
+
+    #afpanel .btrack .fill,
+    #afpanel .btrack .pre {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      border-radius: 3px;
+    }
+
+    #afpanel .btrack .fill {
+      background: #9aa0ab;
+    }
+
+    #afpanel .btrack .pre {
+      background: #c8a24f;
+      opacity: .6;
+    }
+
+    #afpanel .btrack .notch {
+      position: absolute;
+      top: -3px;
+      bottom: -3px;
+      width: 2px;
+      margin-left: -1px;
+      background: #191a1d;
+    }
+
+    #afpanel .btrack .notch::after {
+      content: '';
+      position: absolute;
+      left: -3px;
+      top: -4px;
+      border: 4px solid transparent;
+      border-top-color: #c8a24f;
+    }
+
+    #afpanel .btrack .cur {
+      position: absolute;
+      top: -2px;
+      width: 3px;
+      height: 9px;
+      margin-left: -1.5px;
+      border-radius: 1px;
+      background: #fff;
+    }
+
     #afpanel details.fold>table.kv {
       margin-bottom: 4px;
     }
@@ -3670,7 +3843,7 @@
           <use href="#ic-tools-hidden" />
         </svg>Tools</button>
       <button id="t-info" class="vonly"
-        title="AF panel: cycles hidden, compact (a two-line card at the upper right of the image: level, P(sharp), motion blur) and extended (the full panel on the right). Hidden is the image alone; the other two bring the filmstrip back"><svg
+        title="AF panel: cycles hidden, compact (a two-line card at the upper right of the image: level, P(sharp), motion blur) and extended (the full panel on the right). Hidden is the image alone. The filmstrip is separate (W)"><svg
           class="tbi" aria-hidden="true">
           <use href="#ic-info-hidden" />
         </svg>Info</button>
@@ -3830,7 +4003,7 @@
       Diff</button>
     <button id="t-bm" class="vonly"
       title="Motion view (D): the Blur Meter's tiles on the image, each with a stroke along its measured motion direction, as long as the blur in full-size pixels, coloured by level; a legend and a scale bar in px. Hidden with the focus scores (H)">Motion</button>
-    <button id="t-strip" class="vonly" title="Filmstrip: show or hide the strip under the image">Strip</button>
+    <button id="t-strip" class="vonly" title="Filmstrip (W): show or hide the strip under the image">Strip</button>
     <button id="t-fd" class="vonly"
       title="Focus-distance trace (fd): per-burst trace in the strip, own scale per burst">fd</button>
     <button id="t-fit" class="vonly" title="Zoom (0): cycles fit, target fit and 100 %">Fit</button>
@@ -4060,8 +4233,8 @@
             </tr>
             <tr>
               <td>z / x / 0</td>
-              <td>z: at fit, 100 % on the followed target (AF box or Subject; L; with the AF box hidden
-                (A) and a subject selected, on the Subject), zoomed, back to fit; x: 200 %; 0: cycles fit, target fit
+              <td>z: at fit, 100 % on the followed target (AF box or Subject; L), zoomed, back to fit; x: 200 %; 0:
+                cycles fit, target fit
                 (the
                 followed target fills 80 % of the view) and 100 % on the target</td>
             </tr>
@@ -4076,8 +4249,7 @@
                 that image position. Z, fit or a zoom back onto the target follows the target again. A frame with no
                 single AF box (many points, no tracking) has no target: the view stays put. While the Subject is
                 loading, or missing on a frame of a burst that has one (selection, YOLO box or track),
-                the view stays put too, not on the AF box; a burst with no subject follows the AF box. With the AF box
-                hidden (A) and a subject selected, the AF box is skipped</td>
+                the view stays put too, not on the AF box; a burst with no subject follows the AF box</td>
             </tr>
             <tr>
               <td>a</td>
@@ -4091,8 +4263,12 @@
             </tr>
             <tr>
               <td>i</td>
-              <td>AF panel on the right (it also brings the filmstrip back and, until y is used, the image tools column;
+              <td>AF panel on the right (it also brings, until y is used, the image tools column;
                 an overlay with an Info button in a window under 900 px; O: settings)</td>
+            </tr>
+            <tr>
+              <td>w</td>
+              <td>filmstrip under the image: show / hide (on by default, remembered, separate from i)</td>
             </tr>
             <tr>
               <td>y</td>
@@ -4561,6 +4737,7 @@
       projectAll();
       if (m) { SJ.clear(); bmReset(); }                               // an automatic selection is fetched in Subject mode only
       buildView(S.view[S.sel]?.file);
+      if (S.mode !== 'view') renderInfo(curFrame());                  // the browse panel's score block follows the mode too
       if (S.mode === 'view') { refollow(); afPanel(vFrame()); render(); drawStrip(); lvUpdate(); }
       const held = S.mode === 'view' && S.rmode !== 'sub' && taShownOf(vFrame());
       toast(`Rating: ${modeName()}` + (held ? ' (this burst stays on its selected subject)' : ''));
@@ -5359,14 +5536,16 @@
     }
     // the subject data of these frames is stale (their selection or row changed): every frame that has data keeps it on
     // screen until the new data lands (the open one refetches at once, see SJS), a frame whose request is in flight or
-    // failed drops its entry; returns true when the open frame keeps its old data
+    // failed, or that no longer has a selection shown, drops its entry; returns true when the open frame keeps its old data
     function subjStale(files) {
       const cur = curFrame()?.file;
       let hit = false;
       for (const f of files) {
         const k = S.dir + '/' + f;
         SJX.delete(k);
-        if (SJ.get(k)) { if (f === cur) hit = true; else SJS.add(k); } else SJ.delete(k);
+        const fr = S.frames.get(f);
+        if (SJ.get(k) && fr && taShownOf(fr)) { if (f === cur) hit = true; else SJS.add(k); }
+        else { SJ.delete(k); SJS.delete(k); }          // no selection any more (Shift+T): nothing to keep drawing, subjFetch would not refetch
         BM.cache.delete(k + '|subject'); BM.cache.delete(k + '|af'); BM.err.delete(k + '|subject'); BM.err.delete(k + '|af');
       }
       return hit;
@@ -5746,52 +5925,24 @@
       if (levelKey(fr).startsWith('sub.') && !fr._afb) return { name: 'Subject Score', more: '' };
       return fin(fr.mg_p) ? { name: 'Fusion Score', more: fr.mg_model === 'main' ? 'JPEG + RAW' : 'JPEG only' } : { name: 'Detail Contrast', more: '' };
     }
-    function scoreBlock(fr, big) {
-      // a frame the analysis could not read: the reason (cr3compat.meta_row) as a note, the raw error only without one
+    // The states in which the score block has no levels to show: a frame the analysis could not read (the reason from
+    // cr3compat.meta_row as a note, the raw error only without one), a frame not analysed yet, levels hidden (H). Returns
+    // the HTML to show instead, or null when the levels can be shown. big: the viewer's panel (its rating buttons are in the
+    // dock under the image, so none here).
+    function scoreGate(fr, big) {
       if (!fr || fr.error) return !fr?.error ? '' : fr.note
         ? `<div class="note" title="${esc(fr.error)}">${esc(fr.note)}</div>${fr.af_note ? `<div class="note">${esc(fr.af_note)}</div>` : ''}`
         : `<div class="warn">Analysis error: ${esc(fr.error)}</div>`;
-      const rb = fr.file && !(big && S.mode === 'view') ? rateBar(fr) : '';   // the viewer's rating buttons are in the dock under the image
+      const rb = fr.file && !(big && S.mode === 'view') ? rateBar(fr) : '';
       if (!S.frames.has(fr.file)) return `<p class="note">${S.state === 'running' ? 'Not analysed yet: the analysis is running.' : 'No analysis data.'}</p>${rb}`;
       if (!scoresOn()) return `<div class="note">Focus levels hidden (H or toolbar → Levels)${RT.on ? ': your ratings are recorded as blind' : ''}.</div>${rb}`;
-      const v = levelOf(fr), sub = levelKey(fr).startsWith('sub.') && !fr._afb;
-      const ta = fr._trk ? taShown(fr.burst) : null;
-      const on = (name, tip, col) => `<span class="note"${col ? ` style="color:${col}"` : ''} title="${esc(tip)}">rated on: <b>${esc(name)}</b></span>`;
-      const how = fr._afb ? on('AF box (no subject)', 'No subject was measured on this frame, so the AF-box level stands in (Settings: Subject mode, AF box level when no subject). T selects the subject of this burst')
-        : ta ? on('Subject', "The selected subject replaces this burst's levels in every mode (Shift+T clears)", TK_COL)
-          : on(sub ? 'Subject' : 'AF box', 'Rating (M)');
-      const pn = fin(fr.fa_p) ? `${iconFocus(11)}<span class="dot" style="background:${VCOL[v]}" title="level colour"></span><span class="note" title="P(sharp)">${fmt(fr.fa_p, 2)}</span> ` : '';
-      let lines = [`<div>${pn}<span class="chip" style="background:${VCOL[v]}">${lvIco(v)}${esc(VNAME[v] || v)}</span> ${how}</div>`];
-      const pnote = !big && fin(fr.fa_p) ? (ta ? trkNote(fr) : mergedTag(fr)).trim() : '';
-      if (pnote) lines.push(`<div>${pnote}</div>`);
-      if (!big) {
-        lines.push(blurRow(fr));
-        if (fin(fr.rank) && fr.n_ranked >= 2) lines.push(`<div>${starOf(fr) || '#'} rank <b>${fr.rank}</b> of ${fr.n_ranked} in burst</div>`);
-      }
-      let bul = '';
-      if (big) {   // bullets: the other measurement's level, the subject's source or tracker, motion blur, rank. A level never appears twice.
-        const lv = (l, pp) => l && VNAME[l] ? `<b style="color:${VCOL[l] || '#fff'}">${esc(VSHORT[l] || VNAME[l])}</b>${fin(pp) ? ' ' + fmt(pp, 2) : ''}` : '';
-        const off = fr.fa_s_off, offTip = fin(off) ? ` title="${esc(`the AF box is ${off >= 0.65 ? 'lagged: ' : ''}${fmt(off, 1)} box sizes off the subject centre`)}"` : '';
-        const rows = [];
-        if (ta) {   // the headline is the Subject: the AF box level comes from the selection's own AF-box entry
-          const e = taShownOf(fr), j = e && e[8];
-          rows.push(['AF box', e ? lv(e[6], e[7]) : '']);
-          rows.push(['Subject', `${esc(TK_NAME[ta.tracker] || ta.tracker)}${e && typeof e[4] === 'string' && e[4] ? ` <span class="note">${esc(e[4])}</span>` : ''}`]);
-        } else if (sub && !fr._afb) {   // the headline is the finder's own Subject level
-          const bb = fr.levels && fr.levels['box.' + S.src];
-          rows.push(['AF box', bb ? lv(bb[1], bb[0]) : '']);
-          rows.push(['Subject', esc(SRC_NAME[S.src] || S.src)]);
-        } else {   // the headline is the AF box: show the Subject only when there is one
-          const sb = fr.levels && fr.levels['sub.' + S.src];
-          if (sb && VNAME[sb[1]] && !['nodata', 'nosubject', 'lost'].includes(sb[1])) rows.push(['Subject', `${lv(sb[1], sb[0])} <span class="note">${esc(SRC_NAME[S.src] || S.src)}</span>`]);
-        }
-        if (fin(off) && fr.af_mode === 'single') rows.push(['Box offset', `<span${offTip}>${off >= 0.65 ? 'lagged: ' : ''}${fmt(off, 1)} box sizes off the subject centre</span>`]);
-        rows.push(['Motion', blurRow(fr, true)]);
-        if (fin(fr.rank) && fr.n_ranked >= 2) rows.push(['Rank', `${starOf(fr) || '#'} <b>${fr.rank}</b> of ${fr.n_ranked} in burst`]);
-        bul = kv(rows).replace('<table class="kv">', '<table class="kv pbl">');
-      }
+      return null;
+    }
+    // the note under the levels that says why a level is what it is (no subject, no edge, wrong part, ...); v: the level, sub:
+    // the frame is rated on the finder's own Subject level. '' when there is nothing to add
+    function warnOf(fr, v, sub) {
       let warn = '';
-      if (fr._afb) warn = '<div class="note">No subject measured on this frame: the level is the AF box\u2019s. Press T to select the subject of this burst.</div>';
+      if (fr._afb) warn = '<div class="note">No subject measured on this frame: the level is the AF box’s. Press T to select the subject of this burst.</div>';
       else if (sub) {
         if (v === 'nosubject') warn = `<div class="note">${esc(SRC_NAME[S.src])} found no subject: no Subject rating. Press T and select one.</div>`;
         else if (v === 'noedge') warn = '<div class="note">No tile of the subject has enough crisp, coherent edges to measure, or something else crosses every tile: usually defocus, sometimes a featureless subject.</div>';
@@ -5807,7 +5958,128 @@
       else if (v === 'nodata' && fr.af_mode === 'single') warn = '<div class="note">Box too small, or the noise level could not be measured.</div>';
       else if (fr.af_mode === 'multi') warn = '<div class="note">No subject box (camera lost the subject): no focus rating.</div>';
       else if (fr.af_mode === 'none') warn = `<div class="note">${esc(fr.af_note || 'No AF data: no focus rating.')}</div>`;
-      return `<div class="sblk">${lines.join('')}${bul}</div>${warn}${rb}`;
+      return warn;
+    }
+    // The score block of the browse-mode info panel: the level chip with its source, the motion-blur row and the rank. The
+    // viewer's panel has the Rating section instead (ratingSect).
+    function scoreBlock(fr) {
+      const g = scoreGate(fr, false);
+      if (g !== null) return g;
+      const v = levelOf(fr), sub = levelKey(fr).startsWith('sub.') && !fr._afb;
+      const ta = fr._trk ? taShown(fr.burst) : null;
+      const on = (name, tip, col) => `<span class="note"${col ? ` style="color:${col}"` : ''} title="${esc(tip)}">rated on: <b>${esc(name)}</b></span>`;
+      const how = fr._afb ? on('AF box (no subject)', 'No subject was measured on this frame, so the AF-box level stands in (Settings: Subject mode, AF box level when no subject). T selects the subject of this burst')
+        : ta ? on('Subject', "The selected subject replaces this burst's levels in every mode (Shift+T clears)", TK_COL)
+          : on(sub ? 'Subject' : 'AF box', 'Rating (M)');
+      const pn = fin(fr.fa_p) ? `${iconFocus(11)}<span class="dot" style="background:${VCOL[v]}" title="level colour"></span><span class="note" title="P(sharp)">${fmt(fr.fa_p, 2)}</span> ` : '';
+      const lines = [`<div>${pn}<span class="chip" style="background:${VCOL[v]}">${lvIco(v)}${esc(VNAME[v] || v)}</span> ${how}</div>`];
+      const pnote = fin(fr.fa_p) ? (ta ? trkNote(fr) : mergedTag(fr)).trim() : '';
+      if (pnote) lines.push(`<div>${pnote}</div>`);
+      lines.push(blurRow(fr));
+      if (fin(fr.rank) && fr.n_ranked >= 2) lines.push(`<div>${starOf(fr) || '#'} sharpness rank <b>${fr.rank}</b> of ${fr.n_ranked} in burst</div>`);
+      return `<div class="sblk">${lines.join('')}</div>${warnOf(fr, v, sub)}${fr.file ? rateBar(fr) : ''}`;
+    }
+    // The four-step indicator shared by the sharpness and the motion rows of the Rating section: four segments, the best
+    // `filled` of them lit in the level colour (the best level lights all four), then the level word and a number.
+    function ind4(filled, col, word, num, tip) {
+      const segs = [0, 1, 2, 3].map(k => `<i${k < filled ? ` style="background:${col}"` : ''}></i>`).join('');
+      return `<span class="ind"${tip ? ` title="${esc(tip)}"` : ''}><span class="segs">${segs}</span><b style="color:${col}">${esc(word)}</b>${num ? `<span class="num">${num}</span>` : ''}</span>`;
+    }
+    const LSTEP = { sharp: 0, likely: 1, unsure: 2, soft: 3 }, MSTEP = { none: 0, slight: 1, visible: 2, heavy: 3 };   // level -> step, best first
+    const lvInd = (l, p, tip) => ind4(l in LSTEP ? 4 - LSTEP[l] : 0, VCOL[l] || '#fff', VSHORT[l] || VNAME[l] || l, fin(p) ? fmt(p, 2) : '', tip);
+    // the motion blur of the Rating section as a four-step indicator (none, slight, visible, heavy = 4, 3, 2, 1 segments lit),
+    // the pixels, the direction arrow and the exposure cap note. onSub: the region is the subject (the lazy GET /api/blur?src=subject,
+    // the same as the Motion view's), else the AF box. States without a value light no segment and say why.
+    function motionCell(fr, onSub) {
+      let b = blurOf(fr), where = '';
+      const un = (txt, tip) => `<span class="ind"${tip ? ` title="${esc(tip)}"` : ''}><span class="segs"><i></i><i></i><i></i><i></i></span><span class="note">${txt}</span></span>`;
+      if (onSub) {
+        const d = bmGet(fr, 'subject');
+        if (!d) return un(BM.err.has(bmKey(fr, 'subject')) ? 'subject blur failed' : 'measuring the subject…');
+        if (d.subject_none) return un('no subject to rate', d.why);
+        b = blurOf(d); where = d.region_label ? ` <span class="note" title="Blur Meter on this region (the Motion view's, key D)">${esc(d.region_label)}</span>` : '';
+      }
+      if (!b) return un('motion blur not rated');
+      const col = b.weak ? '#8a8a8a' : BCOL[b.lvl] || '#fff', st = b.weak || b.lvl === 'none' ? '' : blurStrokeSVG(b, rot(fr), 9, 9, 16, 2);
+      const arrow = st ? `<svg width="18" height="18" viewBox="0 0 18 18" style="flex:0 0 auto">${st}</svg>` : '';
+      const num = b.weak ? '' : `${b.sat ? '≥ ' : b.capped ? '≤ ' : ''}${fmt(b.px, 0)} px`;
+      return ind4(b.weak || !(b.lvl in MSTEP) ? 0 : 4 - MSTEP[b.lvl], col, b.weak ? 'blur ?' : b.lvl, num, blurTip(b)) + arrow +
+        (b.capped ? ` <span class="note">limited by 1/${b.exp} s</span>` : '') + where;
+    }
+    // A compact key / value grid of the Rating section's sub-headings (rows with no value are dropped).
+    function rkv(rows) {
+      return '<div class="rkv">' + rows.filter(r => r && r[1] !== undefined && r[1] !== null && r[1] !== '').map(([k, v]) => `<span class="k">${esc(k)}</span><span class="v">${v}</span>`).join('') + '</div>';
+    }
+    // The Rating section of the viewer's panel. Every value follows the rating mode (M): the level of the frame (levelOf,
+    // set by the AF box, the finder's Subject level or the selected subject, ta), the source it comes from, the motion region
+    // and the tracking. The summary line reads "<level> · <source>", in the level's colour. Returns the whole section.
+    function ratingSect(fr) {
+      const g = scoreGate(fr, true);
+      if (g !== null) return g ? sect('rate', 'Rating', g, '') : '';
+      const v = levelOf(fr), sub = levelKey(fr).startsWith('sub.') && !fr._afb, ta = fr._trk ? taShown(fr.burst) : null;
+      const onSub = (!!ta || sub) && !fr._afb;                       // the level (and the motion region) is the subject's
+      const src = onSub ? 'Subject' : 'AF box';
+      const tip = fr._afb ? 'No subject was measured on this frame, so the AF-box level stands in (Settings: Subject mode, AF box level when no subject). T selects the subject of this burst'
+        : ta ? "The selected subject replaces this burst's levels in every mode (Shift+T clears)" : 'Rating mode (M)';
+      const m = methodOf(fr);
+      const lv = (l, pp) => l && VNAME[l] ? `<b style="color:${VCOL[l] || '#fff'}">${esc(VSHORT[l] || VNAME[l])}</b>${fin(pp) ? ` <span class="num">${fmt(pp, 2)}</span>` : ''}` : '';
+      const off = fr.fa_s_off, offTip = fin(off) ? ` title="${esc(`the AF box is ${off >= 0.65 ? 'lagged: ' : ''}${fmt(off, 1)} box sizes off the subject centre`)}"` : '';
+      const sharp = [[src, lvInd(v, fr.fa_p, `${tip}. P(sharp) ${fmt(fr.fa_p, 3)} · ${m.name}${m.more ? ' (' + m.more + ')' : ''}`)]];
+      const trk = [];
+      if (ta) {   // the headline is the Subject: the AF box level comes from the selection's own AF-box entry
+        const e = taShownOf(fr);
+        sharp.push(['AF box', e ? lv(e[6], e[7]) : '']);
+        trk.push(['Tracker', `<span style="color:${TK_COL}">${esc(TK_NAME[ta.tracker] || ta.tracker)}</span>${e && typeof e[4] === 'string' && e[4] ? ` <span class="note">${esc(e[4])}</span>` : ''}`]);
+      } else if (sub) {   // the headline is the finder's own Subject level
+        const bb = fr.levels && fr.levels['box.' + S.src];
+        sharp.push(['AF box', bb ? lv(bb[1], bb[0]) : '']);
+        trk.push(['Subject', esc(SRC_NAME[S.src] || S.src)]);
+      } else {   // the headline is the AF box: show the Subject only when there is one
+        const sb = fr.levels && fr.levels['sub.' + S.src];
+        if (sb && VNAME[sb[1]] && !['nodata', 'nosubject', 'lost'].includes(sb[1])) {
+          sharp.push(['Subject', `${lv(sb[1], sb[0])} <span class="note">${esc(SRC_NAME[S.src] || S.src)}</span>`]);
+          trk.push(['Subject', esc(SRC_NAME[S.src] || S.src)]);
+        }
+      }
+      if (fin(off) && fr.af_mode === 'single') sharp.push(['Box offset', `<span${offTip}>${off >= 0.65 ? 'lagged: ' : ''}${fmt(off, 1)} box sizes off the subject centre</span>`]);
+      if (fin(fr.rank) && fr.n_ranked >= 2) sharp.push(['Sharpness rank', `${starOf(fr) || '#'} <b>${fr.rank}</b> of ${fr.n_ranked} in burst`]);
+      const free = S.rmode === 'sub' && !taBurst(fr.burst);
+      const noTrk = free && asCleared(fr.burst) ? `<div class="note">Subject: ${asClrTip()}</div>`
+        : free && asNoSubj(fr.burst) ? '<div class="note">Subject: no subject found in this burst (Auto Seed tried several frames). Press T to select one.</div>'
+          : '<div class="note">No subject selected · T selects one</div>';
+      const body = `<div class="rsub">Sharpness</div>${rkv(sharp)}` +
+        `<div class="rsub">Motion</div>${rkv([[src, motionCell(fr, onSub)]])}` +
+        `<div class="rsub">Tracking</div>${trk.length ? rkv(trk) : noTrk}` +
+        warnOf(fr, v, sub) +
+        `<button class="lvbtn${LV.on ? ' on' : ''}" data-lv="toggle" title="Library view (V): what the C++ sharpness library analysed in the AF box and which pixels decide its score">Library view</button>`;
+      const name = VNAME[v] || v;
+      return sect('rate', 'Rating', body, `<span style="color:${VCOL[v] || 'inherit'}">${esc(name.charAt(0).toUpperCase() + name.slice(1))} · ${src}</span>`, true);
+    }
+    // The burst position bar of the panel head: one tick per frame of the burst (ticks before this frame grey, this frame
+    // white, the rest dim), "frame k of lo…hi" and a short state. Bursts over BPOS_TICKS_MAX frames use a continuous fill bar
+    // (ticks get too thin). A pre-capture burst with a found press counts from the press: frame 0 is the first frame taken
+    // after the full press (precapLine), the buffer is negative and tinted amber, a gap in the bar marks the press; one press
+    // per burst is assumed (the press frame's burst position is fr.i - k). Without a press frame: plain numbering from 1.
+    const BPOS_TICKS_MAX = 60;   // frames; more get the fill bar
+    function burstPos(fr) {
+      const b = S.bursts.get(fr.burst);
+      if (!b || !(b.n >= 2)) return '';
+      const n = b.n, i = fr.i, p = fr.precap, has = !!(p && p.on && fin(p.press_idx) && fin(p.idx_in_press));
+      const j0 = has ? i - (p.idx_in_press - p.press_idx) : -1;   // the burst position of the press frame
+      const pc = has && j0 >= 0 && j0 < n, k = pc ? i - j0 : i + 1;
+      const sg = x => (pc && x > 0 ? '+' : '') + x;
+      const lo = pc ? -j0 : 1, hi = pc ? n - 1 - j0 : n;
+      const lbl = `<div class="lbl"><span>frame <b>${sg(k)}</b> of ${pc ? sg(lo) + '…' + sg(hi) : n}</span><span>${pc ? (k < 0 ? 'pre-capture buffer' : k === 0 ? 'full press' : 'after press') : `${fmt(b.fps, 1)} fps`}</span></div>`;
+      const tip = pc ? `Burst ${b.burst}: ${n} frames. Frame 0 is the first frame taken after the full press; the ${j0} frame${j0 === 1 ? '' : 's'} before it (amber) come from the pre-capture buffer` : `Burst ${b.burst}: frame ${i + 1} of ${n}`;
+      if (n <= BPOS_TICKS_MAX) {
+        let t = '';
+        for (let j = 0; j < n; j++) t += (pc && j === j0 ? '<i class="gap"></i>' : '') + `<i class="${pc && j < j0 ? 'pb ' : ''}${j < i ? 'on' : j === i ? 'cur' : ''}"></i>`;
+        return `<div class="bpos" title="${esc(tip)}">${lbl}<div class="ticks">${t}</div></div>`;
+      }
+      const at = j => 100 * j / (n - 1);
+      return `<div class="bpos" title="${esc(tip)}">${lbl}<div class="btrack"><span class="fill" style="width:${at(i)}%"></span>` +
+        (pc ? `<span class="pre" style="width:${at(Math.min(i, j0))}%"></span><span class="notch" style="left:${at(j0)}%"></span>` : '') +
+        `<span class="cur" style="left:${at(i)}%"></span></div></div>`;
     }
     function renderInfo(fr) {
       bsUpdate();
@@ -5815,7 +6087,7 @@
       const el = $('#pinfo');
       if (!fr) { el.innerHTML = ''; return; }
       const b = S.bursts.get(fr.burst);
-      el.innerHTML = `<div style="color:#fff;font-weight:600">${esc(fr.file)}</div>` + precapLine(fr) + scoreBlock(fr, false) + kv([
+      el.innerHTML = `<div style="color:#fff;font-weight:600">${esc(fr.file)}</div>` + precapLine(fr) + scoreBlock(fr) + kv([
         ['AF', servoText(fr)],
         ['Area / subject', `${esc(fr.AFAreaMode ?? '–')} · ${esc(fr.SubjectToDetect ?? '')}`],
         ['Box', `${kindLabel(fr)}${fin(fr.box_size_img) ? ' · ' + fmt(100 * fr.box_size_img, 1) + ' % wide' : ''}${fr.frozen === 1 ? ' · <b>frozen</b>' : ''}${fr.jump === 1 ? ' · jump' : ''}`],
@@ -6012,10 +6284,11 @@
       }).join('') + '</table>' +
         `<div class="uiedit"><button data-uied="">Done</button><button data-fmreset="1" title="Original order, all rows shown">Reset order</button></div>`;
     }
-    function uiOpen(id) { return id in UI.open ? !!UI.open[id] : id === 'exp'; }
+    function uiOpen(id) { return id in UI.open ? !!UI.open[id] : id === 'exp' || id === 'rate'; }
     // a titled section: a <details> with a heading, a one-line summary and its table
-    function sect(id, title, body, hint) {
-      return `<details class="fold" data-fold="${id}"${uiOpen(id) ? ' open' : ''}><summary>${title}${hint ? `<span class="fh">${hint}</span>` : ''}</summary>${body}</details>`;
+    // keep: the summary line stays when the section is open (the Rating section's title)
+    function sect(id, title, body, hint, keep) {
+      return `<details class="fold" data-fold="${id}"${uiOpen(id) ? ' open' : ''}><summary>${title}${hint ? `<span class="fh${keep ? ' keep' : ''}">${hint}</span>` : ''}</summary>${body}</details>`;
     }
     function setupUIPanel() {
       const el = $('#afpanel');
@@ -6077,10 +6350,9 @@
       const b = S.bursts.get(fr.burst), sc = scoresOn();
       const sgn = v => fin(v) ? (v > 0 ? '+' + v : '' + v) : esc(v ?? '–');
       el.innerHTML = `<div style="color:#fff;font-weight:600;font-size:13px">${esc(fr.file)}</div>` +
-        `<div class="note">${esc(S.dir)}</div>` + precapLine(fr) + scoreBlock(fr, true) +
-        (S.rmode === 'sub' && asCleared(fr.burst) && !taBurst(fr.burst) ? '<div class="note">Subject: ' + asClrTip() + '</div>' : '') +
-        (S.rmode === 'sub' && asNoSubj(fr.burst) && !taBurst(fr.burst) ? '<div class="note">Subject: no subject found in this burst (Auto Seed tried several frames). Press T to select one.</div>' : '') +
-        `<button class="lvbtn${LV.on ? ' on' : ''}" data-lv="toggle" title="Library view (V): what the C++ sharpness library analysed in the AF box and which pixels decide its score">Library view</button>` +
+        `<div class="note">${esc(S.dir)}</div>` + burstPos(fr) + precapLine(fr) +
+        sect('exp', 'Exposure & lens', exfBlock('exp', fr), `${shutter(fr.exp_s)} \u00b7 f/${fmt(fr.fnum, 1)} \u00b7 ISO ${fr.iso ?? '\u2013'}`) +
+        ratingSect(fr) +
         sect('af', 'Autofocus', exfBlock('af', fr), esc(fr.ServoAFCharacteristics ?? '')) +
         sect('box', 'AF box', kv([
           ['AF sees', afSeesChips(fr)],
@@ -6100,8 +6372,6 @@
           ['Focus speed', fin(fr.fd_vel) ? fmt(fr.fd_vel / 1000, 2, ' m/s') : undefined],
           ['Direction reversal', fr.fd_rev === 1 ? '<b>yes</b>' : 'no'],
         ]), fin(fr.fd_img) ? fmt(fr.fd_img / 1000, 2, ' m') : '\u2013') +
-        (sc ? sharpSects(fr) : '') + tkPanel(fr, sc) +
-        sect('exp', 'Exposure & lens', exfBlock('exp', fr), `${shutter(fr.exp_s)} \u00b7 f/${fmt(fr.fnum, 1)} \u00b7 ISO ${fr.iso ?? '\u2013'}`) +
         (b ? sect('burst', 'Burst', kv([
           ['Burst', `${b.burst}: frame ${fr.i + 1} of ${b.n} · ${fmt(fr.t_ms, 0, ' ms')}`],
           (si => si ? ['Camera shot', `<span title="${esc(shotTip(si))}">${esc(si.text)}</span>`] : null)(shotInfo(fr)),
@@ -6113,11 +6383,12 @@
           ['Head↔body flips', fin(b.kind_flips_per_s) ? fmt(b.kind_flips_per_s, 1, ' /s') : '–'],
           ['Focus distance', `${fmt(b.fd_start_m, 2)} → ${fmt(b.fd_end_m, 2)} m · ${b.fd_rev} reversals`],
           sc && b.best ? ['Best frame', '★ ' + esc(b.best)] : null,
-        ]), `frame ${fr.i + 1} of ${b.n}`) : '');
+        ]), `frame ${fr.i + 1} of ${b.n}`) : '') + tkPanel(fr, sc) + (sc ? libSect(fr) : '');
     }
-    // the Sharpness tables of the AF panel: the fusion inputs
-    // and detector in Sharpness and the library's numbers in Library numbers
-    function sharpSects(fr) {
+    // The Library numbers section of the AF panel: the fusion inputs and the detector (P(sharp) method, motion blur, Fusion
+    // Score, RAW detail, Subject Detector), then the library's own numbers and the old ones. These are the measurements of
+    // the AF box and the detector, whatever the rating mode; the Rating section follows the mode.
+    function libSect(fr) {
       const head = [
         ['P(sharp)', fin(fr.fa_p) ? `${fmt(fr.fa_p, 3)} · ${esc(methodOf(fr).name)}${methodOf(fr).more ? ' (' + esc(methodOf(fr).more) + ')' : ''}` : undefined],
         (b => b ? ['Motion blur (Blur Meter)', `<b style="color:${b.weak ? '#8a8a8a' : BCOL[b.lvl] || '#fff'}">${b.weak ? 'unsure' : esc(b.lvl)}</b> · ${b.sat ? '≥ ' : b.capped ? '≤ ' : ''}${fmt(b.px, 0, ' px')}${b.capped ? ' (limited by the 1/' + b.exp + ' s exposure; measured ' + fmt(b.meas, 0, ' px') + ')' : ''} along ${fmt(b.dir, 0, '°')} (0° = horizontal) · smooth length ${fmt(b.la, 0, ' px')} along, ${fmt(b.lc, 0, ' px')} across · ${b.tiles} tile${b.tiles === 1 ? '' : 's'}${b.ring ? ' (box and its surroundings)' : ''}`] : undefined)(blurOf(fr)),
@@ -6146,8 +6417,7 @@
         ['Motion blur excess', fmt(fr.mb_ex, 3)],
         ['Smear estimate', fin(fr.smear_px) ? fmt(fr.smear_px, 1, ' px') : undefined],
       ];
-      const hint = esc(methodOf(fr).name);
-      return sect('sharp', 'Sharpness', kv([...head, ...det]), hint) + sect('lib', 'Library numbers', kv([...lib, ...rest]),
+      return sect('lib', 'Library numbers', kv([...head, ...det, ...lib, ...rest]),
         fin(fr.lib_noise_ref) ? `noise \u03c3 ${fmt(fr.lib_noise_ref, 2)}` : '');
     }
     function updateStatus() {
@@ -6221,8 +6491,7 @@
     // the neighbouring frames' position is a better guess than the AF box, and the box arrives (V.sw, tkRun) or
     // the next frame has one. Only a burst with no subject at all falls back to its single AF box (ftNote says why,
     // shown in the top bar); a frame with no single AF box (the camera was not tracking: many points) then has no target
-    // and the zoom stays where it is. With the AF box switch (A) off and a subject or tracked box on the frame, the AF
-    // box is not a target: 'af' is redirected to the Subject, and the view is held the same way.
+    // and the zoom stays where it is. The AF box switch (A) only draws or hides the box; it does not change the target.
     const FT_NAME = { af: 'AF box', subj: 'Subject' };
     const ftWant = () => (V.ft === 'trk' ? 'subj' : V.ft) || (S.rmode === 'sub' ? 'subj' : 'af');
     function trkBox(fr) {
@@ -6231,15 +6500,11 @@
     }
     // the frame's burst has a subject at all: a selection (T), a YOLO box on this frame, or a track of this folder
     const burstSubj = fr => !!fr && !!(taShown(fr.burst) || subjBox(fr) || (TK.dir === S.dir && (TK.res || TK.busy)));
-    // a subject or tracked box exists (or is loading) on the frame
-    const hasSubj = fr => !!fr && !!(trkBox(fr) || subjBox(fr) || subjPending(fr));
     // the target in effect for this frame: {t: 'af'|'subj', b: sensor box or null, note: why not the wanted one,
     // hold: no target yet or on this frame and the burst has a subject (or the AF box is hidden): keep the view}
     function ftEff(fr) {
-      let w = ftWant();
-      const hid = !S.ov.box;
-      if (fr && hid && w === 'af' && hasSubj(fr)) w = 'subj';
-      const hold = (t, note, keep) => keep || hid ? { t, b: null, note: hid ? `${note}; AF box hidden` : note, hold: true } : { t: 'af', b: null, note };
+      const w = ftWant();
+      const hold = (t, note, keep) => keep ? { t, b: null, note, hold: true } : { t: 'af', b: null, note };
       if (fr && w === 'subj') {
         const b = trkBox(fr) || subjBox(fr);
         if (b) return { t: 'subj', b, note: '' };
@@ -6251,7 +6516,7 @@
     }
     // the targets that exist on this frame, in cycle order
     function ftAvail(fr) {
-      const o = !S.ov.box && hasSubj(fr) ? [] : ['af'];
+      const o = ['af'];
       if (fr && (trkBox(fr) || subjBox(fr) || subjPending(fr))) o.push('subj');
       return o;
     }
@@ -6546,7 +6811,7 @@
       const fr = shownFrame();
       if (V.view?.fit && fr) V.view = fitView($('#vcanvas'), fr, V.bmp);
     }
-    function refollow(keep) {      // re-centre a zoomed view on the current follow target (rating mode, target or AF box switch); keep: keep its zoom anchor
+    function refollow(keep) {      // re-centre a zoomed view on the current follow target (rating mode or target); keep: keep its zoom anchor
       const b = baseView(), fr = curFrame();
       if (!b || b.fit || !fr) return;
       const v = { ...b, anchor: keep && b.anchor ? { ...b.anchor } : null };
@@ -7719,7 +7984,6 @@
       const c = `<span style="color:${TK_COL}">`;
       if (TK.sel) return `  ·  <span style="color:var(--mid)">select the subject: drag a box or click a candidate${TK.cands ? ` (${TK.cands.length} candidates)` : ' …'}${TK.candErr ? ' · ' + esc(TK.candErr) : ''}, Esc cancels</span>` +
         (TK.cands && !TK.mask ? ` <span style="color:var(--mid)">· no neural network: Template Tracker, box only, no mask</span>` : '');
-      if (TK.busy) return `  ·  <span style="color:#889">following the subject through the burst …</span>`;
       if (TK.err) return `  ·  <span style="color:#f88">subject: ${esc(TK.err)}</span>`;
       const ap = fr && taShown(fr.burst);
       if (!ap && fr && S.rmode === 'sub' && asCleared(fr.burst) && !taBurst(fr.burst)) return `  ·  <span style="color:#889">${asClrTip()}</span>`;
@@ -8975,8 +9239,6 @@
     // ---------- events ----------
     function toggleOv(k) {
       S.ov[k] = !S.ov[k]; store.set('ov', S.ov); afsApply(); refresh(); setRender(); tbSync();
-      // the AF box switch changes the follow target: re-apply follow at once
-      if (k === 'box' && S.mode === 'view') refollow();
     }
     // the subject display (S, Settings): off, a thin lightly dashed subject box, or the mask outline with its hatching.
     // S and the rail button cycle off, box, outline, off.
@@ -9055,8 +9317,8 @@
     // narrow layout: under 900 px the extended AF panel is an overlay (INFO.ov, not remembered) and the remembered "AF panel" setting is left alone
     const INFO = { ov: false, nm: null };
     const isNarrow = () => window.innerWidth < 900;
-    // The default view is the image alone: the AF panel, the filmstrip and the image tools column are off. The AF panel (I)
-    // brings the filmstrip with it; the column (Y) follows the panel until the user has chosen it once. Each is remembered.
+    // The default view is the filmstrip under the image, with the AF panel and the image tools column off. The filmstrip (W) is its own
+    // switch; the column (Y) follows the panel (I) until the user has chosen it once. Each is remembered.
     // The AF panel (I) has three states: 'hidden', 'compact' (the two-line card at the upper right of the image, #scard) and 'extended' (the
     // full panel). It is stored as that string; an old stored true reads as extended, false as hidden. In the narrow layout the
     // state is kept for the session only (INFO.nm, starting from the stored one with extended turned into compact) and
@@ -9069,7 +9331,7 @@
       return INFO.nm;
     }
     const infoOn = () => infoMode() !== 'hidden';
-    const stripOn = () => { const v = store.get('strip', null); return v === null ? infoOn() : !!v; };
+    const stripOn = () => store.get('strip', true) !== false;   // the filmstrip is its own switch (W): on by default, not tied to I
     // The image tools column (Y) has three states: 'hidden', 'compact' (icons) and 'extended' (icons with names and keys).
     // It is stored as that string; an old stored true reads as compact, false as hidden, nothing stored follows the AF panel.
     const LT_MODES = ['hidden', 'compact', 'extended'];
@@ -9089,7 +9351,7 @@
         b.setAttribute('title', tip);
       };
       set('t-ltools', 'tools', lm, `Image tools (Y), now ${lm}: the column of image toggles at the left of the image (subject, follow, AF box, outline, labels, fit, focus map, motion). Each press goes to the next state: hidden, compact (icons), extended (icons with names and keys)`);
-      set('t-info', 'info', im, `AF panel (I), now ${im}: cycles hidden, compact (a two-line card at the upper right of the image: level, P(sharp), motion blur) and extended (the full panel on the right). Hidden is the image alone; the other two bring the filmstrip back`);
+      set('t-info', 'info', im, `AF panel (I), now ${im}: cycles hidden, compact (a two-line card at the upper right of the image: level, P(sharp), motion blur) and extended (the full panel on the right). Hidden is the image alone. The filmstrip is separate (W)`);
     }
     function infoApply() {
       const v = $('#viewer'), n = isNarrow();
@@ -9106,7 +9368,7 @@
     }
     function infoSet(m) {
       if (isNarrow()) { INFO.nm = m; INFO.ov = m === 'extended'; }
-      else { store.set('info', m); store.set('strip', m !== 'hidden'); }
+      else store.set('info', m);
       infoApply(); relayoutViewer(); setRender(); tbSync();
       toast('AF panel: ' + m + '. I cycles hidden, compact, extended.');
     }
@@ -9135,7 +9397,7 @@
       el.innerHTML = `<div><i class="pd" style="background:${VCOL[v]}"></i><b>${esc(VNAME[v] || v)}</b>${fin(fr.fa_p) ? ' ' + fmt(fr.fa_p, 2) : ''}</div>` +
         `<div>${mo} · <span class="ps">${esc(how)}</span></div>`;
     }
-    function toggleStrip() { store.set('strip', !stripOn()); infoApply(); relayoutViewer(); setRender(); }
+    function toggleStrip() { store.set('strip', !stripOn()); infoApply(); relayoutViewer(); setRender(); toast('Filmstrip: ' + (stripOn() ? 'on' : 'off') + '. W switches it.'); }
     function toggleLtools() {
       const m = LT_MODES[(LT_MODES.indexOf(ltoolsMode()) + 1) % LT_MODES.length];
       store.set('ltools', m); infoApply(); relayoutViewer(); setRender(); tbSync();
@@ -9487,10 +9749,9 @@
       b += row('Filmstrip', '', sw('data-lay="strip"', stripOn(), 'The thumbnail strip under the image'), '');
       b += row('Follow target when zoomed', 'L', `<span class="seg">${['af', 'subj'].map(t => {
         const fr = curFrame(), e = ftEff(fr), want = ftWant() === t && e.t !== t;
-        const off = t === 'subj' && !(ftAvail(fr).includes('subj') || burstSubj(fr)) ? ' disabled title="No subject on this frame: select one with T"'
-          : t === 'af' && !S.ov.box && hasSubj(fr) ? ' disabled title="Off while the AF box switch (A) is off and a subject is found or selected"' : '';
+        const off = t === 'subj' && !(ftAvail(fr).includes('subj') || burstSubj(fr)) ? ' disabled title="No subject on this frame: select one with T"' : '';
         return `<button data-ft="${t}" class="${e.t === t ? 'on' : ''}${want ? ' want' : ''}"${want ? ' title="Wanted target: not available on this frame, so the view follows the highlighted one"' : ''}${off}>${FT_NAME[t]}</button>`;
-      }).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame: the AF box or the Subject (the selected subject, T, else the detector box of the source in use). L switches and re-zooms onto it. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until Z, fit or a zoom back onto the box. While the Subject loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box). With the AF box switch (A) off and a subject found or selected, the AF box is not followed (its button is disabled): Z, L and follow go to the Subject')
+      }).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame: the AF box or the Subject (the selected subject, T, else the detector box of the source in use). L switches and re-zooms onto it. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until Z, fit or a zoom back onto the box. While the Subject loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box).')
       b += `<h4>Focus levels</h4>`;
       b += row('Show levels', 'H', sw('data-set="scores"', S.showScores, 'Show the focus levels and P(sharp); hide them to rate blind'), '');
       b += row('Rating', 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, 'Which measurement sets the level: the AF box or the subject');
@@ -9920,7 +10181,7 @@
         fn = {
           ArrowRight: next, ' ': next, ArrowDown: next, ArrowLeft: prev, Backspace: prev, ArrowUp: prev,
           Escape: () => isNarrow() && INFO.ov ? toggleInfo() : TK.sel ? tkCancel() : closeViewer(), Enter: closeViewer,
-          i: toggleInfo, y: toggleLtools, u: () => mvAnchorClear(false), U: () => mvAnchorClear(true),
+          i: toggleInfo, w: toggleStrip, y: toggleLtools, u: () => mvAnchorClear(false), U: () => mvAnchorClear(true),
           z: () => { if (baseView()?.fit) { if (!zoomToTarget(curFrame())) zoomAt(V.zpct || 1, cv.width / 2, cv.height / 2); } else zoomFit(); },
           x: () => zoomAt(2, cv.width / 2, cv.height / 2, false, true),
           '0': viewFit,
