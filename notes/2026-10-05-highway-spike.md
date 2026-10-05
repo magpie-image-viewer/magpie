@@ -34,4 +34,14 @@ Decision: stop after Step 2. sharplib keeps its hand-written per-ISA dispatch. T
 - The maintenance gain (one source instead of per-ISA files) does not outweigh a new dependency, slower builds and
   hand-tuning of the scalar target.
 
+## Code size
+
+- sharplib is already single-source per family: one `*_impl.inl` compiled once per ISA, per-ISA wrapper files of
+  5-30 lines, and its own vector layer `src/simd.h` (369 lines).
+- The vecops spike removed 478 lines (`vecops_impl.inl` 416, wrappers 48, `vecops.h` 14 net) and added 504
+  (`vecops_hwy.cpp`) plus 24 in CMake: about +50 lines net.
+- A full port touches about 2600 lines of family sources (kernels 1601, vecops 416, denoise 403, rawfeat 176). At
+  best it removes `simd.h`, the wrappers and the hand-written dispatch, about 400-500 lines; the kernels are
+  rewritten, not shrunk. Net saving estimate: 300-400 lines of about 3000 (10-15 %).
+
 Revisit if sharplib needs an ARM or SVE path with real users, or Highway gains a supported runtime target override.
