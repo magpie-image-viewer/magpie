@@ -3761,8 +3761,8 @@
           </svg><svg class="so-outline" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             <path d="M2.5 9.5c0-3 2.4-5.3 5.6-5.3 2.6 0 4.9 1.5 4.9 4 0 2.6-2.6 4.1-5.6 4.1-2.8 0-4.9-.8-4.9-2.8z" />
             <circle cx="10.2" cy="7" r=".9" style="fill:currentColor" />
-          </svg></button><span class="gsep"></span><button id="lt-fit" data-tipt="Fit"
-          data-tip="Fit: fit the whole frame to the image area" aria-label="Fit"><svg viewBox="0 0 16 16" width="16"
+          </svg></button><span class="gsep"></span><button id="lt-fit" data-tipt="Zoom: fit"
+          data-tip="Zoom (0): cycles fit, target fit and 100 %" aria-label="Zoom"><svg viewBox="0 0 16 16" width="16"
             height="16" aria-hidden="true">
             <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
           </svg></button><button id="lt-fmap" data-tipt="Focus map"
@@ -3833,7 +3833,7 @@
     <button id="t-strip" class="vonly" title="Filmstrip: show or hide the strip under the image">Strip</button>
     <button id="t-fd" class="vonly"
       title="Focus-distance trace (fd): per-burst trace in the strip, own scale per burst">fd</button>
-    <button id="t-fit" class="vonly" title="Fit to screen (0)">Fit</button>
+    <button id="t-fit" class="vonly" title="Zoom (0): cycles fit, target fit and 100 %">Fit</button>
   </div>
   <div id="tip" role="tooltip"></div>
   <div id="settings">
@@ -4062,7 +4062,9 @@
             <tr>
               <td>z / x / 0</td>
               <td>z: at fit, 100 % on the followed target (AF box or Subject; L; with the AF box hidden
-                (A) and a subject selected, on the Subject), zoomed, back to fit; x: 200 %; 0: fit</td>
+                (A) and a subject selected, on the Subject), zoomed, back to fit; x: 200 %; 0: cycles fit, target fit
+                (the
+                followed target fills 80 % of the view) and 100 % on the target</td>
             </tr>
             <tr>
               <td>l / Shift+L</td>
@@ -6270,7 +6272,8 @@
     function ftCycle(dir) {
       const fr = curFrame(); if (!fr || S.mode !== 'view' || !baseView()) return;
       const av = ftAvail(fr), cur = ftEff(fr).t;
-      const order = ['af', 'subj'].filter(t => av.includes(t));
+      // a burst with a subject lets the switch flip even where this frame is held outside the track (the same rule as the greyed state)
+      const order = ['af', 'subj'].filter(t => t === 'af' || av.includes(t) || burstSubj(fr));
       const i = order.indexOf(cur);
       const nx = order.length > 1 ? order[(i + dir + order.length) % order.length] : cur;
       if (order.length > 1) { V.ft = nx; store.set('ftarget', nx); }   // one target only: keep the wanted one
@@ -6557,7 +6560,7 @@
           lib: lvOn || fmOn ? (ctx, z) => { if (lvOn) lvDrawOn(ctx, z); if (fmOn) fmDrawOn(ctx, z); } : null,
           over: (ctx, g) => { mvDrawOver(ctx, g, fr); bmDrawOver(ctx, g, fr); tkDrawOver(ctx, g, fr); }
         });
-      hudRefresh(fr); tkInd();
+      hudRefresh(fr); tkInd(); fitPaint();
       $('#stage').classList.toggle('zoomed', !V.view.fit);
       $('#vcanvas').style.cursor = TK.sel ? 'crosshair' : '';
     }
@@ -6575,7 +6578,7 @@
       const cps = copiedTo(fr.file);
       const note = h => h ? chip('', h.replace(/^\s*·\s*/, ''), plain(h)) : '';   // loading text is in the activity area, not here
       box.innerHTML = [
-        chip('z', `${V.view.fit ? 'fit ' : ''}${pc}%${prvw ? ' · preview res' : ''}`, 'Zoom of the main image' + (prvw ? ': beyond the preview resolution, the full-size decode is not loaded' : '') + '. The wheel and X zoom, Z toggles fit and the zoom onto the target.'),
+        chip('z', `${zoomName(V.view) === '100%' ? '100%' : zoomName(V.view) ? zoomName(V.view) + ' ' + pc + '%' : pc + '%'}${prvw ? ' · preview res' : ''}`, 'Zoom of the main image' + (prvw ? ': beyond the preview resolution, the full-size decode is not loaded' : '') + '. 0 cycles fit, target fit and 100 %; the wheel and X zoom, Z toggles fit and the zoom onto the target.'),
         ...tkChips(fr), note(fmHud(fr)), note(dfHud(fr)),
         cps ? chip('cpd', `copied → ${esc(cps)}`, 'This frame was copied to: ' + cps + ' (C copies)') : ''
       ].join('');
@@ -6637,6 +6640,57 @@
       setView({ z, cx: c[0], cy: c[1], fit: false, dw: Math.max(...viewDims(fr, V.bmp)) });
     }
     function zoomFit() { const fr = curFrame(); if (fr) setView(fitView($('#vcanvas'), fr, V.bmp)); }
+    // The Fit button and 0 cycle three zooms: Fit, target fit (the followed target fills ZOOM_FILL of the view, whatever the
+    // saved zoom), 100 % centred on the target (the image centre without one), then Fit again. V.zs remembers the step the
+    // cycle put the view in ({s: 'tfit' | 'one', z, t: the target's name}); a wheel or x zoom changes z, so the view is
+    // no longer in the cycle and the next press goes to Fit. Z and the saved zoom (V.zpct) are not touched.
+    function zoomState(v) {
+      if (!v) return 'fit';
+      if (v.fit) return 'fit';
+      const c = V.zs;
+      return c && Math.abs(v.z - c.z) <= 1e-3 * c.z ? c.s : '';
+    }
+    // the zoom at which the target box fills ZOOM_FILL of the view, or 0 when there is no target box or it would not zoom in
+    function targetFitZoom(fr) {
+      const cv = $('#vcanvas'), fit = fitView(cv, fr, V.bmp), q = zoomBox(fr);
+      const bw = q ? q[2] - q[0] : 0, bh = q ? q[3] - q[1] : 0;
+      if (!(bw > 0 && bh > 0)) return 0;
+      const z = Math.min(8, ZOOM_FILL * Math.min(cv.width / bw, cv.height / bh));
+      return z > fit.z * 1.05 ? z : 0;
+    }
+    // the name of a zoom step for the rail label and the top-bar chip: fit, subject fit (or AF box fit), 100 %, else ''
+    function zoomName(v) {
+      const st = zoomState(v);
+      return st === 'fit' ? 'fit' : st === 'tfit' ? `${V.zs.t === 'subj' ? 'subject' : 'AF box'} fit` : st === 'one' ? '100%' : '';
+    }
+    // the Zoom button of the rail and the Fit button of the toolbar name the step the view is in and the step 0 goes to
+    function fitPaint() {
+      const v = V.view, st = zoomState(v), nm = zoomName(v) || `${Math.round(100 * (v ? v.z : 1))}%`, cur = curFrame();
+      const nx = st === 'fit' ? (cur && targetFitZoom(cur) && zoomTarget(cur) ? 'target fit' : '100%') : st === 'tfit' ? '100%' : 'fit';
+      const lt = document.getElementById('lt-fit'), tb = document.getElementById('t-fit');
+      if (lt) { lt.dataset.tipt = 'Zoom: ' + nm; lt.dataset.tip = `Zoom (0), now ${nm}: cycles fit, target fit (the ${cur && ftEff(cur).t === 'subj' ? 'subject' : 'AF box'} fills 80 % of the view) and 100 % on the target. Press for ${nx}.`; }
+      if (tb) { tb.textContent = 'Fit'; tb.title = `Zoom (0), now ${nm}: cycles fit, target fit and 100 %. Press for ${nx}.`; }
+      ltoolsLabels();
+    }
+    function viewFit() {
+      const fr = shownFrame(), cur = curFrame(); if (S.mode !== 'view' || !fr || !cur) return;
+      const cv = $('#vcanvas'), v = baseView(), st = zoomState(v);
+      const tz = st === 'fit' ? targetFitZoom(cur) : 0, c = zoomTarget(cur);
+      if (st === 'fit' && tz && c) {   // Fit -> target fit
+        V.zs = { s: 'tfit', z: tz, t: ftEff(cur).t };
+        zoomCenter(tz, c); V.sw = subjPending(cur) ? cur.file : null;
+      } else if (st === 'fit' || st === 'tfit') {   // Fit (no target) or target fit -> 100 % on the target, else on the image centre
+        const d = viewDims(cur, V.bmp), q = c || [d[0] / 2, d[1] / 2];
+        V.zs = { s: 'one', z: 1, t: ftEff(cur).t };
+        if (fitView(cv, cur, V.bmp).z >= 1) { V.zs = null; zoomFit(); } else zoomCenter(1, q);
+        V.sw = c && subjPending(cur) ? cur.file : null;
+      } else {   // 100 % or a zoom of your own -> Fit
+        V.zs = null; V.sw = null;
+        V.view = fitView(cv, fr, V.bmp);
+        if (V.req) V.req.view = fitView(cv, cur, V.bmp);
+        render();
+      }
+    }
     function canvasPt(e) { const r = e.target.getBoundingClientRect(), d = window.devicePixelRatio || 1; return [(e.clientX - r.left) * d, (e.clientY - r.top) * d]; }
     function setupStage() {
       const st = $('#stage'), cv = $('#vcanvas');
@@ -8942,12 +8996,6 @@
       r.style.setProperty('--afa', S.afs.alpha);
     }
     // viewer layout switches (settings, I): the AF panel and the filmstrip, kept in the browser
-    function viewFit() {
-      const fr = shownFrame(); if (S.mode !== 'view' || !fr) return;
-      V.view = fitView($('#vcanvas'), fr, V.bmp);
-      if (V.req) V.req.view = fitView($('#vcanvas'), curFrame(), V.bmp);
-      render();
-    }
     // Whether the subject display button (S) has anything to show on this frame: a track or applied selection, or a subject
     // from the subject finder (outline or box). The detector's dashed box alone does not count. False in the grid (no frame open).
     function subjDrawable(fr) {
