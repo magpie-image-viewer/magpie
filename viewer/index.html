@@ -652,6 +652,30 @@
       gap: 6px;
     }
 
+    /* short bursts (up to PACK_MAX shown frames) packed side by side: a wrapping row of outlined groups, one per burst */
+    .pack {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 14px;
+      align-items: flex-start;
+      margin: 10px 0 4px;
+    }
+
+    .grp {
+      border: 1px solid var(--edge);
+      border-radius: 4px;
+      padding: 3px;
+      cursor: pointer;
+    }
+
+    .grp.single {
+      border-style: dashed;
+    }
+
+    .grp .cells {
+      flex-wrap: nowrap;
+    }
+
     .cell {
       position: relative;
       width: var(--tw);
@@ -677,7 +701,7 @@
       aspect-ratio: 3 / 2;
       background: #151515;
       overflow: hidden;
-      border-bottom: 3px solid var(--nodata);
+      border-bottom: 3px solid #4a4b50;
     }
 
     .cell img {
@@ -710,25 +734,51 @@
       opacity: .85;
     }
 
-    .cell .badge {
-      position: absolute;
-      right: 3px;
-      top: 3px;
-      padding: 0 4px;
-      border-radius: 2px;
+    /* the indicator row under the thumbnail: sharpness (4-step bar or level word), motion (4-step bar), source mark */
+    .cell {
+      --sw: max(4px, calc((var(--tw) - 70px) / 8));
+    }
+
+    .cell .irow {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 3px;
+      font-size: 10px;
       font-weight: 700;
-      font-size: 11px;
-      background: rgba(0, 0, 0, .72);
+      white-space: nowrap;
+      overflow: hidden;
     }
 
-    .cell .badge .lvi {
-      width: 14px;
-      height: 14px;
-      vertical-align: -3px;
+    .cell .irow .ia {
+      flex: 1 1 0;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
-    .cell .badge.bl {
-      top: 19px;
+    .cell .irow .src {
+      flex: 0 0 auto;
+      margin-left: auto;
+    }
+
+    .cell .ib {
+      display: inline-flex;
+      gap: 2px;
+      vertical-align: middle;
+    }
+
+    .cell .ib i {
+      width: var(--sw);
+      height: 5px;
+      border-radius: 1px;
+      background: #3a3b40;
+    }
+
+    .cell .lvi {
+      width: 12px;
+      height: 12px;
+      vertical-align: -2px;
     }
 
     .cell .star {
@@ -5287,6 +5337,7 @@
     }
 
     // ---------- grid ----------
+    const PACK_MAX = 3;   // bursts of up to this many shown frames sit side by side in one wrapping row (patchGrid)
     function burstHeader(b, shown) {
       if (!b) return '';
       const sc = scoresOn();
@@ -5305,6 +5356,24 @@
       if (sc && b.best) parts.push(`<span class="best">★ ${esc(b.best)}</span>`);
       return `<div class="bh" data-b="${b.burst}">${parts.join('')}</div>`;
     }
+    // The indicator row of a cell: sharpness as a 4-step bar (sharp, likely, unsure, soft = 4..1 segments in the level colour)
+    // or, for a level with no sharpness step, its icon and word; motion as a 4-step bar (none, slight, visible, heavy = 4..1
+    // in the blur colour, empty when weak or not rated); the source mark (T subject, AF box) at the end. The numbers (P, px)
+    // are in the hover tips only.
+    function cellInd(f) {
+      const bar = (n, col) => `<span class="ib">${[0, 1, 2, 3].map(k => `<i${k < n ? ` style="background:${col}"` : ''}></i>`).join('')}</span>`;
+      const lv = f.level, sub = f._trk ? ' · from the selected subject (Shift+T clears)' : f._afb ? ' · AF box level (no subject measured)' : '';
+      const ltip = lv && VNAME[lv] ? `${VNAME[lv]} · p_sharp ${fmt(f.fa_p, 2)}${sub}` : 'no level yet';
+      const a = lv in LSTEP ? `<span class="ia" title="${esc(ltip)}">${bar(4 - LSTEP[lv], VCOL[lv])}</span>`
+        : lv && VCOL[lv] ? `<span class="ia" style="color:${VCOL[lv]}" title="${esc(ltip)}">${lvIco(lv)} ${esc(VSHORT[lv] || (lv === 'lost' ? 'lost' : VNAME[lv]))}</span>`
+          : `<span class="ia" title="${esc(ltip)}">${bar(0, '')}</span>`;
+      const bm = blurOf(f);
+      const m = bm ? `<span class="ia" title="${esc(blurTip(bm))}">${bar(bm.weak || !(bm.lvl in MSTEP) ? 0 : 4 - MSTEP[bm.lvl], BCOL[bm.lvl] || '#fff')}</span>`
+        : `<span class="ia" title="motion blur not rated">${bar(0, '')}</span>`;
+      const src = f._trk ? `<span class="src" style="color:${TK_COL}" title="from the selected subject (Shift+T clears)">T</span>`
+        : f._afb ? '<span class="src" style="color:#889" title="AF box level (no subject measured)">AF</span>' : '';
+      return `<div class="irow">${a}${m}${src}</div>`;
+    }
     function cellHTML(fr, k) {
       const sc = scoresOn();
       const f = S.frames.get(fr.file) || fr;
@@ -5318,19 +5387,16 @@
       const col = sc && f.level ? VCOL[f.level] : '#ffffff';
       if (S.ov.box && box) over += place(box, 'box', col);
       if (S.ov.box) for (const p of pts) over += place(p, 'pt', '#ffffff');
-      const badge = sc && VSHORT[f.level] ? `<div class="badge" style="color:${VCOL[f.level]}" title="${esc(VNAME[f.level])} · p_sharp ${fmt(f.fa_p, 2)}${f._trk ? ' · from the selected subject (Shift+T clears)' : f._afb ? ' · AF box level (no subject measured)' : ''}">${lvIco(f.level)} ${VSHORT[f.level]}${f._trk ? ' <span style="color:' + TK_COL + '">T</span>' : f._afb ? ' <span style="color:#889">AF</span>' : ''}</div>` : '';
-      const bm = sc ? blurOf(f) : null;
-      const bbadge = bm ? `<div class="badge bl" style="color:${bm.weak ? '#8a8a8a' : BCOL[bm.lvl] || '#fff'}" title="${esc(blurTip(bm))}">${bm.weak ? 'blur ?' : bm.lvl === 'none' ? 'no blur' : (bm.sat ? '≥ ' : '') + fmt(bm.px, 0) + ' px'}</div>` : '';
+      const irow = sc ? cellInd(f) : '';
       const mr = myRate(f), ro = rateOf(f), ur = mr ? `<div class="ur rc" title="your rating: ${esc(ro.label)}">${ro.html}</div>` : '';
       const star = starOf(f) ? `<div class="star">${starOf(f)}</div>` : '';
       const fz = f.frozen === 1 ? '<div class="fz">frozen</div>' : f.error ? `<div class="fz" title="${esc(f.note || f.error)}">${f.hdr ? 'HDR' : f.note ? 'n/a' : 'error'}</div>` : '';
       const cp = copiedTo(f.file) ? `<div class="cp" title="copied to ${esc(copiedTo(f.file))}">C</div>` : '';
-      const bcol = sc && f.level ? VCOL[f.level] : '#4a4b50';
       const sgap = shotGapOf(f), ssi = shotInfo(f);
       const stip = sgap ? ` · ${sgap} frame${sgap > 1 ? 's' : ''} missing before it (camera shot counter)` : '';
-      return `<div class="cell${sgap ? ' sg' : ''}" data-k="${k}" data-f="${esc(f.file)}" title="${esc(f.file + stip)}"><div class="im" style="border-bottom-color:${bcol}">` +
+      return `<div class="cell${sgap ? ' sg' : ''}" data-k="${k}" data-f="${esc(f.file)}" title="${esc(f.file + stip)}"><div class="im">` +
         `<img loading="lazy" decoding="async"${tr.img ? ` style="${tr.img}"` : ''} src="${url('thumb', f.file)}" alt="">` +
-        (over && r % 180 ? `<div class="ov" style="left:${50 * (1 - tr.wf)}%;width:${100 * tr.wf}%;top:${50 * (1 - tr.hf)}%;height:${100 * tr.hf}%">${over}</div>` : over) + `${badge}${bbadge}${star}${fz}${ur}${cp}</div>` +
+        (over && r % 180 ? `<div class="ov" style="left:${50 * (1 - tr.wf)}%;width:${100 * tr.wf}%;top:${50 * (1 - tr.hf)}%;height:${100 * tr.hf}%">${over}</div>` : over) + `${star}${fz}${ur}${cp}</div>${irow}` +
         `<div class="name">${esc(f.file)}${ssi ? ` <span class="sh" title="${esc(shotTip(ssi))}">#${ssi.n}</span>` : ''}</div></div>`;
     }
     function renderGrid() { patchGrid(null); $('#grid').scrollTop = 0; }
@@ -5355,18 +5421,36 @@
       for (const f of S.view) shownPer.set(f.burst, (shownPer.get(f.burst) || 0) + 1);
       S.lastBurst = S.order.length ? S.frames.get(S.order[S.order.length - 1])?.burst : null;
       const frag = document.createDocumentFragment();
-      let cur, cells = null;
+      // runs of consecutive frames of one burst; a run of 1..PACK_MAX frames of a known burst is packed
+      const runs = [];
       S.view.forEach((f, k) => {
-        if (!cells || f.burst !== cur) {
-          const b = f.burst != null && f.burst !== cur ? S.bursts.get(f.burst) : null;
-          if (b) frag.append(htmlEl(burstHeader(b, shownPer.get(f.burst))));
-          cur = f.burst; cells = document.createElement('div'); cells.className = 'cells'; frag.append(cells);
-        }
+        const r = runs[runs.length - 1];
+        if (r && r.burst === f.burst) r.ks.push(k); else runs.push({ burst: f.burst, ks: [k] });
+      });
+      const cellOf = k => {
+        const f = S.view[k];
         let el = old.get(f.file);
         if (!el || changed.has(f.file)) el = htmlEl(cellHTML(f, k));
         else { el.dataset.k = k; el.classList.remove('sel'); }
-        cells.append(el);
-      });
+        return el;
+      };
+      const cellsOf = ks => { const c = document.createElement('div'); c.className = 'cells'; c.append(...ks.map(cellOf)); return c; };
+      let pack = null;
+      for (const r of runs) {
+        const b = r.burst != null ? S.bursts.get(r.burst) : null;
+        if (b && r.ks.length <= PACK_MAX) {
+          if (!pack) { pack = document.createElement('div'); pack.className = 'pack'; frag.append(pack); }
+          const g1 = document.createElement('div');
+          g1.className = 'grp' + (b.n <= 1 ? ' single' : ''); g1.dataset.b = b.burst;
+          g1.title = b.n <= 1 ? `Single frame · ${(b.start || '').slice(11, 22)}`
+            : `Burst ${b.burst} · ${b.n} frames${r.ks.length !== b.n ? ` (${r.ks.length} shown)` : ''} · ${fmt(b.fps, 1)} fps · ${(b.start || '').slice(11, 22)}`;
+          g1.append(cellsOf(r.ks)); pack.append(g1);
+          continue;
+        }
+        pack = null;
+        if (b) frag.append(htmlEl(burstHeader(b, shownPer.get(r.burst))));
+        frag.append(cellsOf(r.ks));
+      }
       if (!S.view.length && S.loading) frag.append(htmlEl('<p class="note">Loading the folder…</p>'));
       else if (!S.view.length) {
         const row = S.dirs.find(d => d.path === S.dir), deeper = row ? (row.sub || 0) - (row.n || 0) : 0;
@@ -10121,7 +10205,7 @@
       grid.addEventListener('click', e => {
         const c = e.target.closest('.cell');
         if (c) return select(+c.dataset.k, false);
-        const h = e.target.closest('.bh');
+        const h = e.target.closest('.bh, .grp');      // a burst header, or the outline of a packed burst
         if (h) {
           const b = S.bursts.get(+h.dataset.b);
           let k = b && b.best && scoresOn() ? S.view.findIndex(f => f.file === b.best) : -1;
