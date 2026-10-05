@@ -32,7 +32,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | `Shift+E` | Edit the EXIF readout: reorder, hide, set levels, add line breaks (needs *Reorder shooting info*). Done or Esc closes it. See [USER-GUIDE.md](USER-GUIDE.md#edit-the-readout). |
 | `h` | Show or hide the focus scores (blind rating). |
 | `m` | Rating mode: switch between *AF box* and *Subject* (remembered; zoom and follow go to the AF box or the selected subject with it; with the *Auto Seed* setting on (default off), switching to the Subject mode selects a subject in every burst by itself; see [USER-GUIDE.md](USER-GUIDE.md#rating-mode-and-subject-source)). |
-| `d` | Motion view on or off (remembered): the Blur Meter's tiles on the image, each with a stroke along its motion direction as long as the blur in full-size pixels, coloured by level, with a legend and a scale bar. It rates the AF box, or the subject in Subject mode (`m`). Hidden with the scores (`h`). Same as the *Motion* button. See [USER-GUIDE.md](USER-GUIDE.md#the-motion-view). |
+| `d` | Motion view on or off (remembered): the Blur Meter's tiles on the image, each with a stroke along its motion direction as long as the blur in full-size pixels, coloured by level, with a legend and a scale bar. It rates the AF box, or the subject in Subject mode (`m`). Hidden with the scores (`h`). Same as the *Motion* button in the image-control bar (and in **⋯**). See [USER-GUIDE.md](USER-GUIDE.md#the-motion-view). |
 | `n` | Experimental, off by default (Settings, *Experimental*, *Pan Diff overlay*; with it off the key does nothing): Pan Diff overlay: the pan arrow, the moving blobs with their id and the track of a seeded target on the main image, for the burst of the frame. View only. Same as the *Pan Diff* button. See [USER-GUIDE.md](USER-GUIDE.md#the-pan-diff-overlay). |
 | `Ctrl+click`, `Ctrl+drag` | With the experimental Motion overlay on: place a User Anchor on this frame (click: the blob or subject box under it, else a default box; drag: your own box). The motion target then follows it both ways. `Cmd` works like `Ctrl` on macOS. Shift+click and Alt+click stay the in-focus mark. |
 | `u` | Remove the User Anchor of this frame. |
@@ -78,8 +78,8 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | → / Space / ↓ | Next frame. |
 | ← / Backspace / ↑ | Previous frame. |
 | Esc or Enter | Back to browse mode. While the burst tracker waits for a seed (`t`), Esc cancels the seed selection instead. |
-| `i` | AF panel on or off (remembered). The default view is the image alone; the panel brings the filmstrip back with it (the *Strip* button in **⋯** and the *Filmstrip* setting still change the strip alone), and, until you use `y`, the image tools column. In a window narrower than 900 px (Interface switch *Narrow layout*) it opens and closes the AF panel as an overlay instead, and `Esc` closes the overlay. |
-| `y` | The image tools column at the left of the image on or off (remembered). Its buttons' keys work either way. Also the *Tools* button in the top bar. |
+| `i` | AF panel: each press goes to the next state, hidden, compact, extended, then hidden again (remembered; an older setting of on reads as extended, off as hidden). Hidden is the image alone. Compact is a one-line semi-transparent readout at the bottom left of the image, above the filmstrip: the level colour and name, P(sharp), the motion blur (`≋ 14 px` and a stroke along its direction, `?` when weak) and the source of the level (AF box, Subject, tracked, AF box (no subject)); no level and no P with the levels hidden (H). Extended is the full panel on the right. Compact and extended bring the filmstrip back with them (the *Strip* button in **⋯** and the *Filmstrip* setting still change the strip alone), and, until you use `y`, the image tools column. In a window narrower than 900 px (Interface switch *Narrow layout*) it opens and closes the AF panel as an overlay instead, and `Esc` closes the overlay. |
+| `y` | The image tools column at the left of the image: each press goes to the next state, hidden, compact (icons), extended (icons with the name and the hotkey of each button; the column is about 190 px wide and the image area is that much narrower), then hidden again. The state is remembered. Its buttons' keys work in every state. Also the *Tools* button in the top bar. |
 | `z` | The only zoom key besides `x` and `0`. At fit: zoom onto the followed target (`l`), centred, and reset a box offset (see *Mouse wheel*). The zoom is your saved zoom if you have changed it, else the level at which the target box fills about 80 % of the view (at most 200 %, at least fit). The target is: by default the AF box (on a frame without a single AF box, such as one with many in-focus points, nothing moves); in the Subject mode the selected subject, or the AF box when the frame has none; with the tracked subject followed, the tracked box. With no target at all: your saved zoom (100 % if none) at the image centre. When zoomed: back to fit. |
 | `x` | 200 % at the image centre. |
 | `0` | Fit. |
@@ -134,7 +134,7 @@ In the viewer, a vertical bar at the left edge of the image area holds these con
 | *Labels* | No key; same switch as in Settings. |
 | *Fit* | Same as `0`. |
 | *Focus map* | Same as `g`. |
-| *Motion* | Same as `d`. |
+| *Motion* (image-control bar, and under **⋯**) | Same as `d`. |
 | *Pan Diff* | Same as `n`. Hidden until the experimental Pan Diff overlay is enabled in Settings. |
 | *Levels* | Same as `h`. |
 

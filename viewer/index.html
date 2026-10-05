@@ -995,6 +995,96 @@
       display: none;
     }
 
+    /* compact AF panel (I, second state): a one-line readout over the bottom left of the main image, above the filmstrip (it
+   stands inside the stage, so it moves down with the strip hidden); it takes no mouse clicks */
+    #infopill {
+      display: none;
+      position: absolute;
+      left: calc(var(--lbw) + 10px);
+      bottom: 10px;
+      z-index: 7;
+      max-width: calc(100% - var(--lbw) - 20px);
+      box-sizing: border-box;
+      padding: 3px 10px;
+      border-radius: 11px;
+      background: rgba(14, 15, 17, .62);
+      color: #e6e6ea;
+      font-size: 11px;
+      line-height: 16px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      pointer-events: none;
+    }
+
+    #viewer.infopill #infopill:not(:empty) {
+      display: block;
+    }
+
+    #infopill .pd {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      margin-right: 5px;
+      border-radius: 50%;
+      vertical-align: -0.5px;
+    }
+
+    #infopill .ps {
+      opacity: .6;
+    }
+
+    #infopill svg {
+      vertical-align: -3px;
+      margin-left: 3px;
+    }
+
+    #stage.lvsplit #infopill {
+      max-width: calc(100% - var(--lvw, 55%) - var(--lbw) - 20px);
+    }
+
+    #stage.lvon:not(.lvsplit) #infopill {
+      display: none !important;
+    }
+
+    @media (orientation: portrait) {
+      #stage.lvsplit #infopill {
+        max-width: calc(100% - var(--lbw) - 20px);
+        bottom: calc(var(--lvh) + 10px);
+      }
+    }
+
+    /* extended image tools (Y, third state): the column widens and each button shows its name and hotkey */
+    #viewer.ltext #stage {
+      --lbw: 190px;
+    }
+
+    #viewer.ltext #ltools button {
+      width: 100%;
+      justify-content: flex-start;
+      padding: 0 8px;
+    }
+
+    #viewer.ltext #ltools .lb {
+      display: block;
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-align: left;
+    }
+
+    #ltools .hk {
+      display: none;
+    }
+
+    #viewer.ltext #ltools .hk {
+      display: block;
+      flex: none;
+      opacity: .55;
+      font-size: 10px;
+    }
+
     /* narrow layout (Interface switch): below 900 px the AF panel is an overlay, opened with the button or I */
     #infobtn {
       display: none;
@@ -3509,12 +3599,12 @@
           <use href="#ic-levels" />
         </svg><span data-uw="Levels">Scores</span></button>
       <button id="t-ltools" class="vonly"
-        title="Image tools: show or hide the column of image toggles at the left of the image (tracker, follow, AF box, outline, labels, fit, focus map)"><svg
+        title="Image tools: the column of image toggles at the left of the image (tracker, follow, AF box, outline, labels, fit, focus map, motion). Each press goes to the next state: hidden, compact (icons), extended (icons with names and keys)"><svg
           class="tbi" aria-hidden="true">
           <use href="#ic-tools" />
         </svg>Tools</button>
       <button id="t-info" class="vonly"
-        title="AF panel: the panel with the autofocus data of the frame (it also brings the filmstrip back)"><svg
+        title="AF panel: cycles hidden, compact (one line over the bottom left of the image: level, P(sharp), motion blur) and extended (the full panel on the right). Hidden is the image alone; the other two bring the filmstrip back"><svg
           class="tbi" aria-hidden="true">
           <use href="#ic-info" />
         </svg>Info</button>
@@ -3556,6 +3646,7 @@
         <div id="vexif" class="exif"></div>
       </div>
       <div id="libview"></div>
+      <div id="infopill" aria-hidden="true"></div>
       <div id="ltools" role="toolbar" aria-label="Main image controls"><button id="lt-trk" data-tipt="Track"
           data-tip="Track: select a subject and follow it through the burst (on while selecting or tracked). Press again to cancel the selection."
           aria-label="Track" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -3620,6 +3711,14 @@
             <rect x="8.5" y="2.5" width="5" height="5" />
             <rect x="2.5" y="8.5" width="5" height="5" />
             <rect x="8.5" y="8.5" width="5" height="5" />
+          </svg></button><button id="lt-bm" data-tipt="Motion"
+          data-tip="Motion view: the Blur Meter's tiles on the image, each with a stroke along its measured motion direction, as long as the blur in full-size pixels, coloured by level; a legend and a scale bar in px. Hidden with the focus scores."
+          aria-label="Motion" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <rect x="2.5" y="2.5" width="5" height="5" />
+            <rect x="8.5" y="2.5" width="5" height="5" />
+            <rect x="2.5" y="8.5" width="5" height="5" />
+            <rect x="8.5" y="8.5" width="5" height="5" />
+            <path d="M3.8 6.2l2.4-2.4M9.8 6.2l2.4-2.4M3.8 12.2l2.4-2.4M9.8 12.2l2.4-2.4" />
           </svg></button><button id="lt-scores" data-tipt="Levels"
           data-tip="Levels: show or hide the focus levels. Hide them to rate blind." aria-label="Levels"
           aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -3627,7 +3726,8 @@
           </svg></button></div>
     </div>
     <div id="afpanel"></div>
-    <button id="infobtn" title="AF panel (I): the panel with the autofocus data of the frame">Info</button>
+    <button id="infobtn"
+      title="AF panel (I): cycles hidden, compact (one line on the image), extended (the panel with the autofocus data of the frame)">Info</button>
     <div id="strip">
       <div id="strack"></div>
     </div>
@@ -5899,6 +5999,7 @@
       const el = $('#afpanel'), dk = $('#dock');
       dk.innerHTML = fr && fr.file ? rateBar(fr) : '';
       dk.classList.toggle('on', !!dk.innerHTML);
+      infoPill(fr);
       if (!fr) { el.innerHTML = ''; return; }
       const b = S.bursts.get(fr.burst), sc = scoresOn();
       const sgn = v => fin(v) ? (v > 0 ? '+' + v : '' + v) : esc(v ?? '–');
@@ -8659,12 +8760,12 @@
     // also for buttons built later (a MutationObserver). A button without a hotkey is not listed and gets none.
     const HK = [
       ['#t-scores', 'H'], ['#t-bm', 'D'], ['#t-fmap', 'G'], ['#t-mbox', 'M'], ['#t-msub', 'M'], ['#t-set', 'O'], ['#t-help', '?'],
-      ['#t-trk', 'T'], ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-osub', 'S'], ['[data-subjstyle]', 'S'], ['#lt-mbox', 'M'], ['#lt-msub', 'M'], ['#lt-fit', '0'], ['#lt-fmap', 'G'], ['#lt-scores', 'H'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', '0'], ['#t-info', 'I'], ['#infobtn', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
+      ['#t-trk', 'T'], ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-osub', 'S'], ['[data-subjstyle]', 'S'], ['#lt-mbox', 'M'], ['#lt-msub', 'M'], ['#lt-fit', '0'], ['#lt-fmap', 'G'], ['#lt-bm', 'D'], ['#lt-scores', 'H'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', '0'], ['#t-info', 'I'], ['#infobtn', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
       ['#cull-browse', 'B'], ['.rate [data-clear]', 'Delete'],
       ['[data-lv="toggle"]', 'V'], ['[data-lv="close"]', 'V'], ['[data-lv="match"]', 'Shift+V'],
       ['[data-bs="close"]', 'R'], ['[data-bs="use"]', 'Shift+R'],
       ['[data-exif]', 'E'], ['[data-rxedit]', 'Shift+E'], ['[data-rmode]', 'M'], ['[data-ft]', 'L'],
-      ['[data-ov="box"]', 'A'], ['[data-lay="info"]', 'I'], ['[data-set="scores"]', 'H'],
+      ['[data-ov="box"]', 'A'], ['[data-infomode]', 'I'], ['[data-set="scores"]', 'H'],
     ];
     const HKRE = /\((?:Shift\+)?(?:[A-Za-z0-9?]|Delete|Space|Esc|Enter|PageUp|PageDown)\)/;
     function hkTip(el, key) {
@@ -8830,9 +8931,10 @@
       if (ftb && fe) { on('lt-ft', fe.t !== 'af'); ftb.dataset.tipt = 'Follow target: ' + FT_NAME[fe.t]; }
       for (const b of document.querySelectorAll('#ltools button[aria-pressed]')) b.setAttribute('aria-pressed', b.classList.contains('on'));
       document.getElementById('t-mv').hidden = !S.mvx;
-      on('t-mv', MV.on); on('t-bm', BM.on); mvSync();
+      on('t-mv', MV.on); on('t-bm', BM.on); on('lt-bm', BM.on); mvSync();
       on('t-lv', LV.on); on('t-bs', BS.on); on('t-exif', EX.level > 0); on('t-fmap', FM.on);
-      on('t-info', isNarrow() ? INFO.ov : infoOn()); on('t-ltools', ltoolsOn());
+      on('t-info', infoOn()); on('t-ltools', ltoolsOn());
+      ltoolsLabels();
       on('t-strip', stripOn()); on('t-fd', FS.fd);
       const ex = document.getElementById('t-exif'); if (ex) ex.textContent = EX.level ? 'EXIF: ' + EX.NAMES[EX.level] : 'EXIF';
     }
@@ -8840,30 +8942,92 @@
       bsPlace();
       if (S.mode === 'view') setTimeout(() => { refit(); render(); drawStrip(); lvDraw(); });
     }
-    // narrow layout: under 900 px the AF panel is an overlay (INFO.ov, not remembered) and the remembered "AF panel" setting is left alone
-    const INFO = { ov: false };
+    // narrow layout: under 900 px the extended AF panel is an overlay (INFO.ov, not remembered) and the remembered "AF panel" setting is left alone
+    const INFO = { ov: false, nm: null };
     const isNarrow = () => UI.nar && window.innerWidth < 900;
     // The default view is the image alone: the AF panel, the filmstrip and the image tools column are off. The AF panel (I)
     // brings the filmstrip with it; the column (Y) follows the panel until the user has chosen it once. Each is remembered.
-    const infoOn = () => !!store.get('info', false);
+    // The AF panel (I) has three states: 'hidden', 'compact' (the one-line readout on the image, #infopill) and 'extended' (the
+    // full panel). It is stored as that string; an old stored true reads as extended, false as hidden. In the narrow layout the
+    // state is kept for the session only (INFO.nm, starting from the stored one with extended turned into compact) and
+    // extended is the overlay.
+    const INFO_MODES = ['hidden', 'compact', 'extended'];
+    function infoMode() {
+      const v = store.get('info', null), m = INFO_MODES.includes(v) ? v : v === true ? 'extended' : 'hidden';
+      if (!isNarrow()) return m;
+      if (INFO.nm === null) INFO.nm = m === 'extended' ? 'compact' : m;
+      return INFO.nm;
+    }
+    const infoOn = () => infoMode() !== 'hidden';
     const stripOn = () => { const v = store.get('strip', null); return v === null ? infoOn() : !!v; };
-    const ltoolsOn = () => { const v = store.get('ltools', null); return v === null ? infoOn() : !!v; };
+    // The image tools column (Y) has three states: 'hidden', 'compact' (icons) and 'extended' (icons with names and keys).
+    // It is stored as that string; an old stored true reads as compact, false as hidden, nothing stored follows the AF panel.
+    const LT_MODES = ['hidden', 'compact', 'extended'];
+    const ltoolsMode = () => {
+      const v = store.get('ltools', null);
+      return LT_MODES.includes(v) ? v : v === true ? 'compact' : v === false ? 'hidden' : infoOn() ? 'compact' : 'hidden';
+    };
+    const ltoolsOn = () => ltoolsMode() !== 'hidden';
     function infoApply() {
       const v = $('#viewer'), n = isNarrow();
       v.classList.toggle('narrow', n);
-      v.classList.toggle('noinfo', n || !infoOn());
-      v.classList.toggle('infoov', n && INFO.ov);
+      const im = infoMode();
+      INFO.ov = n && im === 'extended';
+      v.classList.toggle('noinfo', n || im !== 'extended');
+      v.classList.toggle('infoov', INFO.ov);
+      v.classList.toggle('infopill', im === 'compact');
       v.classList.toggle('nostrip', !stripOn());
       v.classList.toggle('noltools', !ltoolsOn());
+      v.classList.toggle('ltext', ltoolsMode() === 'extended');
       $('#infobtn').classList.toggle('on', n && INFO.ov);
+      infoPill(S.mode === 'view' ? vFrame() : null);
     }
-    function toggleInfo() {
-      if (isNarrow()) INFO.ov = !INFO.ov;
-      else { const on = !infoOn(); store.set('info', on); store.set('strip', on); }
-      infoApply(); relayoutViewer(); setRender();
+    function infoSet(m) {
+      if (isNarrow()) { INFO.nm = m; INFO.ov = m === 'extended'; }
+      else { store.set('info', m); store.set('strip', m !== 'hidden'); }
+      infoApply(); relayoutViewer(); setRender(); tbSync();
+      toast('AF panel: ' + m + '. I cycles hidden, compact, extended.');
+    }
+    function toggleInfo() { infoSet(INFO_MODES[(INFO_MODES.indexOf(infoMode()) + 1) % INFO_MODES.length]); }
+    // The compact AF panel: the first lines of the panel's score block on one line over the image. Level colour, level name and
+    // P(sharp) with the source of the level (AF box, Subject, tracked, AF box (no subject)); then the Blur Meter value of the
+    // panel's motion row (≋ px and the stroke along the motion direction; ? for a weak reading, … while the Subject mode's lazy
+    // GET /api/blur is pending). No level and no p with the levels hidden (blind): then there is no line at all.
+    function infoPill(fr) {
+      const el = $('#infopill');
+      if (!el) return;
+      if (infoMode() !== 'compact' || S.mode !== 'view' || !fr || fr.error || !fr.file || !S.frames.has(fr.file) || !scoresOn()) { el.innerHTML = ''; return; }
+      const v = levelOf(fr), ta = fr._trk ? taShown(fr.burst) : null;
+      const how = fr._afb ? 'AF box (no subject)' : ta ? 'tracked' : modeName();
+      let b = blurOf(fr), pend = false;
+      if (S.rmode === 'sub') {   // the same lazy fetch as the panel's motion row
+        const d = bmGet(fr, 'subject');
+        pend = !d && !BM.err.has(bmKey(fr, 'subject'));
+        b = d && !d.subject_none ? blurOf(d) : null;
+      }
+      const st = b && !b.weak && b.lvl !== 'none' ? blurStrokeSVG(b, rot(fr), 7, 7, 11, 1.6) : '';
+      const mo = pend ? '≋ …' : !b ? '≋ –' : b.weak ? '≋ ?'
+        : `<span style="color:${BCOL[b.lvl] || '#fff'}">≋ ${b.sat ? '≥ ' : b.capped ? '≤ ' : ''}${fmt(b.px, 0)} px</span>${st ? `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">${st}</svg>` : ''}`;
+      el.innerHTML = `<i class="pd" style="background:${VCOL[v]}"></i><b>${esc(VNAME[v] || v)}</b>${fin(fr.fa_p) ? ' ' + fmt(fr.fa_p, 2) : ''} · ${mo} · <span class="ps">${esc(how)}</span>`;
     }
     function toggleStrip() { store.set('strip', !stripOn()); infoApply(); relayoutViewer(); setRender(); }
-    function toggleLtools() { store.set('ltools', !ltoolsOn()); infoApply(); relayoutViewer(); setRender(); }
+    function toggleLtools() {
+      const m = LT_MODES[(LT_MODES.indexOf(ltoolsMode()) + 1) % LT_MODES.length];
+      store.set('ltools', m); infoApply(); relayoutViewer(); setRender(); tbSync();
+      toast('Image tools: ' + m + '. Y cycles hidden, compact, extended.');
+    }
+    // the names and hotkeys shown beside the icons in the extended column: the name is each button's tip heading (it follows
+    // the live state, for example Follow target), the key comes from the hotkey table
+    function ltoolsLabels() {
+      for (const b of document.querySelectorAll('#ltools button')) {
+        let lb = b.querySelector('.lb'), hk = b.querySelector('.hk');
+        if (!lb) { lb = document.createElement('span'); lb.className = 'lb'; b.append(lb); }
+        if (!hk) { hk = document.createElement('span'); hk.className = 'hk'; b.append(hk); }
+        const name = b.dataset.tipt || b.getAttribute('aria-label') || '', k = (HK.find(h => h[0] === '#' + b.id) || [])[1] || '';
+        if (lb.textContent !== name) lb.textContent = name;
+        if (hk.textContent !== k) hk.textContent = k;
+      }
+    }
 
     // ---------- Motion overlay (key N) ----------
     // Pan Diff (field/motion.py, GET /api/motion): the pan of the camera, the blobs that move against it and the track
@@ -9197,7 +9361,7 @@
         `<button data-subjstyle="box"${on(S.subjStyle === 'box')}>Box</button></span>`,
         'The selected subject as a segmentation mask outline with hatching (when available), or as a thin, lightly dashed box. S switches');
       let b = '<h4>Viewer layout</h4>';
-      b += row('AF panel', 'I', sw('data-lay="info"', isNarrow() ? INFO.ov : infoOn(), 'The panel on the right with the scores and the rating buttons'), '');
+      b += row('AF panel', 'I', `<span class="seg">${[['hidden', 'Hidden', 'No panel and no readout on the image'], ['compact', 'Compact', 'A one-line readout over the bottom left of the image: level, P(sharp), motion blur, the source of the level'], ['extended', 'Extended', 'The panel on the right with the scores and the rating buttons']].map(([k, n, t]) => `<button data-infomode="${k}"${on(infoMode() === k)} title="${esc(t)}">${n}</button>`).join('')}</span>`, 'Hidden, compact (a one-line readout on the image) or extended (the panel on the right with the scores and the rating buttons)');
       b += row('Filmstrip', '', sw('data-lay="strip"', stripOn(), 'The thumbnail strip under the image'), '');
       b += row('Follow target when zoomed', 'L', `<span class="seg">${['af', 'subj', 'trk'].map(t => `<button data-ft="${t}" class="${ftEff(curFrame()).t === t ? 'on' : ''}${ftWant() === t && ftEff(curFrame()).t !== t ? ' want' : ''}"${ftWant() === t && ftEff(curFrame()).t !== t ? ' title="Wanted target: not available on this frame, so the view follows the highlighted one"' : ''}${t === 'af' && !S.ov.box && hasSubj(curFrame()) ? ' disabled title="Off while the AF box switch (A) is off and a subject is found or selected"' : ''}>${{ af: 'AF box', subj: 'Subject', trk: U('Track', 'Tracked') }[t]}</button>`).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame: the AF box, the subject of the source in use, or the box of the burst tracker (T). L cycles and re-zooms onto the next one. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until Z, fit or a zoom back onto the box. While the subject or track loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box). With the AF box switch (A) off and a subject found or selected, the AF box is not followed (its button is disabled): Z, L and follow go to the subject, and this also turns off the zoom onto the AF box')
       b += `<h4>${U('Focus levels', 'Scores')}</h4>`;
@@ -9392,7 +9556,8 @@
         if (d.afdash) { S.afs.dash = d.afdash === '1'; store.set('afs', S.afs); afsApply(); refresh(); return setRender(); }
         if (d.exif) { EX.level = +d.exif; store.set('exif', EX.level); exifUpdate(); return setRender(); }
         if (d.ft) { ftSet(d.ft); return setRender(); }
-        if (d.lay) return { info: toggleInfo, strip: toggleStrip }[d.lay]();
+        if (d.infomode) { if (d.infomode !== infoMode()) infoSet(d.infomode); return setRender(); }
+        if (d.lay) return { strip: toggleStrip }[d.lay]();
         if (d.set === 'scores') { toggleScores(); return setRender(); }
         if (d.rmode) { if (d.rmode !== S.rmode) setRating(d.rmode); return setRender(); }
         if (d.bnoise) return d.bnoise === BS.noise ? undefined : bsNoise(d.bnoise);
