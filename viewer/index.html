@@ -368,8 +368,65 @@
       font-weight: 600;
     }
 
+    /* the top bar chips of the image view: zoom, follow target, burst tracker, the track and AF box levels, notes; the long text
+       of each is in its hover tip */
+    #vchips {
+      display: inline-flex;
+      align-items: baseline;
+      min-width: 0;
+      flex: 0 1 auto;
+      overflow: hidden;
+      color: var(--dim);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    #vchips .vc {
+      flex: 0 1 auto;
+      min-width: 0;
+      max-width: 320px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      padding: 0 8px;
+      border-left: 1px solid var(--edge);
+    }
+
+    #vchips .vc b {
+      color: #e6e6ea;
+      font-weight: 600;
+    }
+
+    #vchips .vc.z {
+      color: #9cc3ff;
+    }
+
+    #vchips .vc.cpd {
+      color: #5fd3c9;
+    }
+
+    #vchips .vc.pill {
+      margin-left: 6px;
+      padding: 0 8px;
+      border: 0;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, .08);
+      color: #e6e6ea;
+    }
+
+    #vchips .vc.pill.trk {
+      color: var(--trk, #ff7ab8);
+    }
+
     html.inview #act {
       justify-content: center;
+    }
+
+    @media (max-width: 1250px) {
+
+      #vchips .vc.csel,
+      #vchips .vc.pill {
+        display: none;
+      }
     }
 
     @media (max-width: 1250px) {
@@ -995,33 +1052,34 @@
       display: none;
     }
 
-    /* compact AF panel (I, second state): a one-line readout over the bottom left of the main image, above the filmstrip (it
-   stands inside the stage, so it moves down with the strip hidden); it takes no mouse clicks */
-    #infopill {
+    /* compact AF panel (I, second state): a two-line sharpness card at the upper right of the main image (it stands inside the
+   stage, so it keeps clear of the image tools at the left and of the extended panel); it takes no mouse clicks. The EXIF
+   block at the upper left gives way to it (#viewer.scard narrows #tl). */
+    #scard {
       display: none;
       position: absolute;
-      left: calc(var(--lbw) + 10px);
-      bottom: 10px;
+      right: 10px;
+      top: 8px;
       z-index: 7;
-      max-width: calc(100% - var(--lbw) - 20px);
+      max-width: 230px;
       box-sizing: border-box;
-      padding: 3px 10px;
-      border-radius: 11px;
+      padding: 4px 10px;
+      border-radius: 8px;
       background: rgba(14, 15, 17, .62);
       color: #e6e6ea;
-      font-size: 11px;
-      line-height: 16px;
+      font-size: 12px;
+      line-height: 17px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
       pointer-events: none;
     }
 
-    #viewer.infopill #infopill:not(:empty) {
+    #scard:not(:empty) {
       display: block;
     }
 
-    #infopill .pd {
+    #scard .pd {
       display: inline-block;
       width: 8px;
       height: 8px;
@@ -1030,27 +1088,38 @@
       vertical-align: -0.5px;
     }
 
-    #infopill .ps {
+    #scard .ps {
       opacity: .6;
     }
 
-    #infopill svg {
+    #scard svg {
       vertical-align: -3px;
       margin-left: 3px;
     }
 
-    #stage.lvsplit #infopill {
-      max-width: calc(100% - var(--lvw, 55%) - var(--lbw) - 20px);
+    #viewer.scard #tl {
+      max-width: calc(100% - var(--lbw) - 260px);
     }
 
-    #stage.lvon:not(.lvsplit) #infopill {
+    #stage.lvsplit #scard {
+      right: calc(var(--lvw, 55%) + 10px);
+    }
+
+    #viewer.scard #stage.lvsplit #tl {
+      max-width: calc(100% - var(--lvw, 55%) - var(--lbw) - 260px);
+    }
+
+    #stage.lvon:not(.lvsplit) #scard {
       display: none !important;
     }
 
     @media (orientation: portrait) {
-      #stage.lvsplit #infopill {
-        max-width: calc(100% - var(--lbw) - 20px);
-        bottom: calc(var(--lvh) + 10px);
+      #stage.lvsplit #scard {
+        right: 10px;
+      }
+
+      #viewer.scard #stage.lvsplit #tl {
+        max-width: calc(100% - var(--lbw) - 260px);
       }
     }
 
@@ -1085,25 +1154,7 @@
       font-size: 10px;
     }
 
-    /* narrow layout: below 900 px the AF panel is an overlay, opened with the button or I */
-    #infobtn {
-      display: none;
-      position: absolute;
-      right: 10px;
-      top: 8px;
-      z-index: 7;
-      padding: 2px 10px;
-    }
-
-    #viewer.narrow #infobtn {
-      display: block;
-    }
-
-    #viewer.narrow #infobtn.on {
-      background: var(--sel);
-      color: #000;
-    }
-
+    /* narrow layout: below 900 px the AF panel is an overlay, opened with the Info button of the top bar or I */
     #viewer.noinfo.infoov #afpanel {
       display: block;
       position: absolute;
@@ -1112,38 +1163,12 @@
       bottom: 0;
       width: min(320px, 86vw);
       z-index: 6;
-      padding-top: 40px;
+      padding-top: 10px;
       box-shadow: -6px 0 18px rgba(0, 0, 0, .55);
     }
 
     #viewer.nostrip #strip {
       display: none;
-    }
-
-    /* the follow / rating / tracker selectors belong to the open panel (their keys L, M, K work all the time) */
-    #viewer.noinfo #hud .hsel {
-      display: none;
-    }
-
-    #lchip {
-      display: none;
-      align-items: center;
-      gap: 8px;
-      padding: 3px 8px;
-      background: rgba(0, 0, 0, .6);
-      border-radius: 3px;
-      pointer-events: none;
-      font-size: 12px;
-      color: #d7d8dc;
-    }
-
-    #lchip.on {
-      display: flex;
-    }
-
-    #lchip .chip {
-      font-size: 12px;
-      padding: 1px 9px;
     }
 
     #stage {
@@ -1180,37 +1205,7 @@
       max-width: calc(100% - 20px);
     }
 
-    #hud {
-      padding: 4px 8px;
-      background: rgba(0, 0, 0, .6);
-      border-radius: 3px;
-      pointer-events: none;
-      font-size: 12px;
-    }
-
-    #hud .z {
-      color: #9cc3ff;
-    }
-
-    #hud .hk {
-      color: #9cc3ff;
-    }
-
-    #hud .hsel {
-      margin-top: 2px;
-    }
-
-    #hud .hsep {
-      margin: 0 7px;
-      color: var(--mid);
-    }
-
-    #hud .hx {
-      margin-top: 2px;
-      color: var(--mid);
-    }
-
-    /* EXIF readout (key E): a small box in the top-left corner of the image, in the viewer and over the browse preview */
+    /* EXIF readout (key E): a small box in the upper left corner of the image, in the viewer and over the browse preview */
     .exif {
       padding: 4px 8px;
       background: rgba(0, 0, 0, .62);
@@ -1732,10 +1727,6 @@
 
     #rxed .rxh {
       margin-bottom: 4px;
-    }
-
-    #hud .cpd {
-      color: #5fd3c9;
     }
 
     /* score block: level dot + small P(sharp), level chip, then the motion-blur row */
@@ -3316,8 +3307,9 @@
       z-index: 31;
     }
 
-    /* the chip and the HUD sit below the floating top bar, so they show with the bars visible and hidden alike */
-    html.full #tl {
+    /* the EXIF block and the sharpness card sit below the floating top bar, so they show with the bars visible and hidden alike */
+    html.full #tl,
+    html.full #scard {
       top: calc(var(--tbh) + 8px);
     }
 
@@ -3565,6 +3557,7 @@
     <div id="toolbar">
       <button id="t-back" class="vonly" title="Back to the folder: close the image view">&lsaquo; Back</button>
       <span id="vtitle" class="vonly"></span>
+      <span id="vchips" class="vonly"></span>
       <span class="title noview">Magpie Image Viewer</span>
       <span class="sep noview"></span>
       <label class="noview">Show <select id="filter">
@@ -3608,7 +3601,7 @@
           <use href="#ic-tools" />
         </svg>Tools</button>
       <button id="t-info" class="vonly"
-        title="AF panel: cycles hidden, compact (one line over the bottom left of the image: level, P(sharp), motion blur) and extended (the full panel on the right). Hidden is the image alone; the other two bring the filmstrip back"><svg
+        title="AF panel: cycles hidden, compact (a two-line card at the upper right of the image: level, P(sharp), motion blur) and extended (the full panel on the right). Hidden is the image alone; the other two bring the filmstrip back"><svg
           class="tbi" aria-hidden="true">
           <use href="#ic-info" />
         </svg>Info</button>
@@ -3645,12 +3638,10 @@
   <div id="viewer">
     <div id="stage"><canvas id="vcanvas"></canvas>
       <div id="tl">
-        <div id="lchip"></div>
-        <div id="hud"></div>
         <div id="vexif" class="exif"></div>
       </div>
       <div id="libview"></div>
-      <div id="infopill" aria-hidden="true"></div>
+      <div id="scard" aria-hidden="true"></div>
       <div id="ltools" role="toolbar" aria-label="Main image controls"><button id="lt-trk" data-tipt="Track"
           data-tip="Track: select a subject and follow it through the burst (on while selecting or tracked). Press again to cancel the selection."
           aria-label="Track" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -3730,8 +3721,6 @@
           </svg></button></div>
     </div>
     <div id="afpanel"></div>
-    <button id="infobtn"
-      title="AF panel (I): cycles hidden, compact (one line on the image), extended (the panel with the autofocus data of the frame)">Info</button>
     <div id="strip">
       <div id="strack"></div>
     </div>
@@ -4012,7 +4001,8 @@
               <td>l / Shift+L</td>
               <td>cycle the follow target and re-zoom onto it: AF box, subject (source in use), tracked subject (burst
                 tracker, T); Shift+L goes backwards; targets missing on the frame are skipped. At fit it zooms to 100 %
-                first, else the zoom level stays. The HUD names the target followed while zoomed. A zoom or pan onto a
+                first, else the zoom level stays. The top bar (Follow chip) names the target followed while zoomed. A
+                zoom or pan onto a
                 subject away from the target follows that subject (the same spot on it); onto anything else it keeps
                 that image position. Z, fit or a zoom back onto the target follows the target again. A frame with no
                 single AF box (many points, no tracking) has no target: the view stays put. While the wanted subject or
@@ -4427,7 +4417,7 @@
     const shippedKey = f => levelKey(f) === 'box.yolo';
     const MODE_NAME = { box: 'AF box', sub: 'Subject' };
     const modeName = () => MODE_NAME[S.rmode];
-    const ratingName = () => 'Rating: ' + modeName();   // HUD and panel: one name for the switch
+    const ratingName = () => 'Rating: ' + modeName();   // the panel's name for the switch
     // an applied burst track (T, POST /api/track applies it, GET /api/tracked): the burst's levels, P(sharp) and ranking
     // from the tracked subject replace the projected key's in every mode, until Shift+T; f._trk marks such a frame
     const TA = { dir: '', b: {}, pending: false };
@@ -5155,7 +5145,7 @@
       S.sel = k;
       return prev;
     }
-    // after the grid was patched: sync the selection mark, the preview and the viewer with S.sel, refresh the HUD
+    // after the grid was patched: sync the selection mark, the preview and the viewer with S.sel, refresh the top bar
     function viewSettle(prev) {
       document.querySelectorAll('#grid .cell.sel').forEach(e => e.classList.remove('sel'));
       cellEl(S.sel)?.classList.add('sel');
@@ -5974,7 +5964,7 @@
       const el = $('#afpanel'), dk = $('#dock');
       dk.innerHTML = fr && fr.file ? rateBar(fr) : '';
       dk.classList.toggle('on', !!dk.innerHTML);
-      infoPill(fr);
+      infoCard(fr);
       if (!fr) { el.innerHTML = ''; return; }
       const b = S.bursts.get(fr.burst), sc = scoresOn();
       const sgn = v => fin(v) ? (v > 0 ? '+' + v : '' + v) : esc(v ?? '–');
@@ -6121,7 +6111,7 @@
     // of frame, not in the track) on a burst that has a subject selection, a subject box or a track, holds the view:
     // the neighbouring frames' position is a better guess than the AF box, and the box arrives (V.sw, tkRun) or
     // the next frame has one. Only a burst with no subject at all falls back to its single AF box (ftNote says why,
-    // shown in the HUD); a frame with no single AF box (the camera was not tracking: many points) then has no target
+    // shown in the top bar); a frame with no single AF box (the camera was not tracking: many points) then has no target
     // and the zoom stays where it is. With the AF box switch (A) off and a subject or tracked box on the frame, the AF
     // box is not a target: 'af' is redirected to the tracked box, else the subject, and the view is held the same way.
     const FT_NAME = { get af() { return 'AF box'; }, get subj() { return 'Subject'; }, get trk() { return 'Track'; } };
@@ -6207,8 +6197,8 @@
       V.ft = t; store.set('ftarget', t === 'trk' ? '' : t);
       if (S.mode === 'view') refollow();
     }
-    // HUD part: what the view follows (zoomed only)
-    // the follow target of the frame line: {name, note} (name: the target the zoomed view follows, or the held zoom point;
+    // top bar part: what the view follows (zoomed only)
+    // the follow target of the Follow chip: {name, note} (name: the target the zoomed view follows, or the held zoom point;
     // note: why it is held, in brackets); at fit nothing is followed, so only the wanted target is named
     function ftHud(fr) {
       if (!V.view || V.view.fit) return { name: FT_NAME[ftEff(fr).t], note: '' };
@@ -6491,40 +6481,33 @@
       $('#stage').classList.toggle('zoomed', !V.view.fit);
       $('#vcanvas').style.cursor = TK.sel ? 'crosshair' : '';
     }
-    // the frame line: written for the frame on the canvas (the selected one may still be loading)
+    // The top bar of the image view, written for the frame on the canvas (the selected one may still be loading): the file and
+    // its place in the burst, then chips: zoom (with the preview-resolution note), the follow target (L), the burst tracker (K),
+    // the track and AF box levels, the copied badge and the focus map and defocus readouts. Each chip's long text is its hover tip.
     function hudRefresh(fr = shownFrame()) {
-      const hud = $('#hud');
-      if (!fr || !V.view || S.mode !== 'view') { if (!fr) hud.innerHTML = ''; return; }
+      const box = $('#vchips');
+      if (!fr || !V.view || S.mode !== 'view') { if (!fr) box.innerHTML = ''; return; }
       const W = fr.img_w || V.bmp?.width || 1;
       const pc = Math.round(100 * V.view.z), idx = S.view.findIndex(f => f.file === fr.file);
-      // two segments: the frame line, then the three selectors with their keys in brackets (follow target, rating
-      // mode, burst tracker); anything else that is going on (focus map, defocus, track, auto subject) stacks below
-      const ft = ftHud(fr), k = x => `<span class="hk">[${x}]</span>`;
+      const ft = ftHud(fr);
       const trk = TK.kind ? TK_NAME[TK.kind] : 'Automatic' + (tkAuto() ? ' → ' + TK_NAME[tkAuto()] : '');
-      const sel = [
-        `<span title="Follow target when zoomed: what the zoomed view stays centred on (L, Shift+L cycle)">Follow ${k('L')} <b>${esc(ft.name)}</b>${ft.note ? ` <span style="color:var(--mid)">(${esc(ft.note)})</span>` : ''}</span>`,
-        `<span title="Rating (M)">Rating ${k('M')} <b style="color:${SRC_COL[S.src]}">${esc(modeName())}</b></span>`,
-        `<span title="Burst tracker for the next T (K cycles)">Tracker ${k('K')} <b>${esc(trk)}</b></span>`
-      ].join('<span class="hsep">|</span>');
-      const extra = [fmHud(fr), dfHud(fr), tkHud(fr)].map(t => t.replace(/^\s*·\s*/, '')).filter(Boolean);   // loading text is in the activity area (top bar), not here
+      const plain = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent.replace(/^\s*·\s*/, '').trim(); };
+      const chip = (cls, h, tip) => `<span class="vc ${cls}"${tip ? ` title="${esc(tip)}"` : ''}>${h}</span>`;
+      const prvw = V.view.z > (V.bmp ? V.bmp.width / W : 1) * 1.05 && !V.full;
+      const cps = copiedTo(fr.file);
+      const note = h => h ? chip('', h.replace(/^\s*·\s*/, ''), plain(h)) : '';   // loading text is in the activity area, not here
+      box.innerHTML = [
+        chip('z', `${V.view.fit ? 'fit ' : ''}${pc}%${prvw ? ' · preview res' : ''}`, 'Zoom of the main image' + (prvw ? ': beyond the preview resolution, the full-size decode is not loaded' : '') + '. The wheel and X zoom, Z toggles fit and the zoom onto the target.'),
+        chip('csel', `Follow:<b>${esc(ft.name)}</b>`, 'Follow target when zoomed: what the zoomed view stays centred on' + (ft.note ? ' (' + ft.note + ')' : '') + ' (L, Shift+L cycle)'),
+        chip('csel', `Trk:<b>${esc(TK.kind ? TK_NAME[TK.kind] : 'Auto')}</b>`, 'Burst tracker for the next T: ' + trk + ' (K cycles)'),
+        ...tkChips(fr), note(fmHud(fr)), note(dfHud(fr)),
+        cps ? chip('cpd', `copied → ${esc(cps)}`, 'This frame was copied to: ' + cps + ' (C copies)') : ''
+      ].join('');
+      // top bar: the file and its place in the burst
       const si = shotInfo(fr);
-      // top bar: the file and its place in the burst; image corner: the level chip and its plate; HUD: zoom, copied badge, notes
       $('#vtitle').innerHTML = `<b>${esc(fr.file)}</b>${idx >= 0 ? `<span>${idx + 1} / ${S.view.length}</span>` : ''}` +
         (si ? `<span class="chip shot${si.miss > 0 ? ' miss' : ''}" title="${esc(shotTip(si))}">burst ${esc(si.text)}</span>` : '');
-      lchipRefresh(fr);
-      hud.innerHTML = `<div><span class="z">${V.view.fit ? 'fit' : ''} ${pc}%</span>` +
-        `${V.view.z > (V.bmp ? V.bmp.width / W : 1) * 1.05 && !V.full ? ' · preview res' : ''}` +
-        `${copiedTo(fr.file) ? `  ·  <span class="cpd">copied → ${esc(copiedTo(fr.file))}</span>` : ''}</div>` +
-        `<div class="hsel">${sel}</div>` + extra.map(t => `<div class="hx">${t}</div>`).join('');
       ticksRefresh(fr);
-    }
-    // The level chip with its plate (p and the rating source) in the image's top-left corner. Hidden with the focus levels (H):
-    // blind mode shows no level anywhere, full screen included.
-    function lchipRefresh(fr) {
-      const el = $('#lchip'), f = S.frames.get(fr.file) || fr, on = scoresOn() && !!f.level && !!VNAME[f.level] && !f.error;
-      el.classList.toggle('on', on);
-      el.innerHTML = on ? `<span class="chip" style="background:${VCOL[f.level]}">${lvIco(f.level)}${esc(VNAME[f.level])}</span>` +
-        `<span>${fin(f.fa_p) ? 'p ' + fmt(f.fa_p, 2) + ' · ' : ''}${esc(f._trk ? 'tracked' : ratingName())}</span>` : '';
     }
     // The burst tick strip under the image (shown while the filmstrip is hidden): one tick per frame of the shown frame's burst,
     // in its level colour (neutral with the levels hidden), the shown frame outlined; a click goes to the frame.
@@ -7613,6 +7596,23 @@
       const n = v => fin(v) ? (+v).toFixed(2) : '–';
       return `  ·  ${c}track (${esc(TK.res.tracker)}, ${esc(t.how)}${ap ? ', applied' : ''}): ${esc(VSHORT[t.level] || t.level || '–')} ${n(t.p)} (library ${n(t.lib_p)})</span>` +
         ` · AF box ${esc(VSHORT[t.af_level] || t.af_level || '–')} ${n(t.af_p)}${fin(t.af_on_subject) ? `, ${Math.round(100 * t.af_on_subject)} % on the subject` : ''}`;
+    }
+    // The track state of the frame as top-bar chips: with levels shown, a track chip and an AF box chip (level and P(sharp), the
+    // full line in the hover tip); else one chip with the tkHud note, cut to the bar's width.
+    function tkChips(fr) {
+      const full = tkHud(fr);
+      if (!full) return [];
+      const plain = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent.replace(/^\s*·\s*/, '').trim(); };
+      const t = fr && TK.res && !TK.sel && !TK.busy && !TK.err ? tkOf(fr) : null;
+      if (t && t.box && scoresOn()) {
+        const n = v => fin(v) ? (+v).toFixed(2) : '–', ap = taShown(fr.burst);
+        const lv = x => esc(VSHORT[x] || x || '–');
+        return [
+          `<span class="vc pill trk" title="${esc(`track (${TK.res.tracker}, ${t.how}${ap ? ', applied' : ''}): ${VSHORT[t.level] || t.level || '–'} ${n(t.p)} (library ${n(t.lib_p)})`)}">track ${lv(t.level)} ${n(t.p)} ⓘ</span>`,
+          `<span class="vc pill" title="${esc(`AF box ${VSHORT[t.af_level] || t.af_level || '–'} ${n(t.af_p)}${fin(t.af_on_subject) ? `, ${Math.round(100 * t.af_on_subject)} % on the subject` : ''}`)}">AF box ${lv(t.af_level)} ${n(t.af_p)} ⓘ</span>`
+        ];
+      }
+      return [`<span class="vc" title="${esc(plain(full))}">${full.replace(/^\s*·\s*/, '')}</span>`];
     }
     function tkPanel(fr, sc) {
       const t = tkOf(fr), ap = fr && taShown(fr.burst), av = taShownOf(fr);
@@ -8731,7 +8731,7 @@
     // also for buttons built later (a MutationObserver). A button without a hotkey is not listed and gets none.
     const HK = [
       ['#t-scores', 'H'], ['#t-bm', 'D'], ['#t-fmap', 'G'], ['#t-mbox', 'M'], ['#t-msub', 'M'], ['#t-set', 'O'], ['#t-help', '?'],
-      ['#t-trk', 'T'], ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-osub', 'S'], ['[data-subjmode]', 'S'], ['#lt-rate', 'M'], ['#lt-fit', '0'], ['#lt-fmap', 'G'], ['#lt-bm', 'D'], ['#lt-scores', 'H'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', '0'], ['#t-info', 'I'], ['#infobtn', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
+      ['#t-trk', 'T'], ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-osub', 'S'], ['[data-subjmode]', 'S'], ['#lt-rate', 'M'], ['#lt-fit', '0'], ['#lt-fmap', 'G'], ['#lt-bm', 'D'], ['#lt-scores', 'H'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', '0'], ['#t-info', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
       ['#cull-browse', 'B'], ['.rate [data-clear]', 'Delete'],
       ['[data-lv="toggle"]', 'V'], ['[data-lv="close"]', 'V'], ['[data-lv="match"]', 'Shift+V'],
       ['[data-bs="close"]', 'R'], ['[data-bs="use"]', 'Shift+R'],
@@ -8919,7 +8919,7 @@
     const isNarrow = () => window.innerWidth < 900;
     // The default view is the image alone: the AF panel, the filmstrip and the image tools column are off. The AF panel (I)
     // brings the filmstrip with it; the column (Y) follows the panel until the user has chosen it once. Each is remembered.
-    // The AF panel (I) has three states: 'hidden', 'compact' (the one-line readout on the image, #infopill) and 'extended' (the
+    // The AF panel (I) has three states: 'hidden', 'compact' (the two-line card at the upper right of the image, #scard) and 'extended' (the
     // full panel). It is stored as that string; an old stored true reads as extended, false as hidden. In the narrow layout the
     // state is kept for the session only (INFO.nm, starting from the stored one with extended turned into compact) and
     // extended is the overlay.
@@ -8947,12 +8947,10 @@
       INFO.ov = n && im === 'extended';
       v.classList.toggle('noinfo', n || im !== 'extended');
       v.classList.toggle('infoov', INFO.ov);
-      v.classList.toggle('infopill', im === 'compact');
       v.classList.toggle('nostrip', !stripOn());
       v.classList.toggle('noltools', !ltoolsOn());
       v.classList.toggle('ltext', ltoolsMode() === 'extended');
-      $('#infobtn').classList.toggle('on', n && INFO.ov);
-      infoPill(S.mode === 'view' ? vFrame() : null);
+      infoCard(S.mode === 'view' ? vFrame() : null);
     }
     function infoSet(m) {
       if (isNarrow()) { INFO.nm = m; INFO.ov = m === 'extended'; }
@@ -8961,14 +8959,16 @@
       toast('AF panel: ' + m + '. I cycles hidden, compact, extended.');
     }
     function toggleInfo() { infoSet(INFO_MODES[(INFO_MODES.indexOf(infoMode()) + 1) % INFO_MODES.length]); }
-    // The compact AF panel: the first lines of the panel's score block on one line over the image. Level colour, level name and
-    // P(sharp) with the source of the level (AF box, Subject, tracked, AF box (no subject)); then the Blur Meter value of the
-    // panel's motion row (≋ px and the stroke along the motion direction; ? for a weak reading, … while the Subject mode's lazy
-    // GET /api/blur is pending). No level and no p with the levels hidden (blind): then there is no line at all.
-    function infoPill(fr) {
-      const el = $('#infopill');
+    // The compact AF panel: the first lines of the panel's score block as a two-line card at the upper right of the image. Line one:
+    // level colour, level name and P(sharp). Line two: the Blur Meter value of the panel's motion row (≋ px and the stroke along
+    // the motion direction; ? for a weak reading, … while the Subject mode's lazy GET /api/blur is pending) and the source of the
+    // level (AF box, Subject, tracked, AF box (no subject)). No card with the levels hidden (blind).
+    function infoCard(fr) {
+      const el = $('#scard');
       if (!el) return;
-      if (infoMode() !== 'compact' || S.mode !== 'view' || !fr || fr.error || !fr.file || !S.frames.has(fr.file) || !scoresOn()) { el.innerHTML = ''; return; }
+      const none = infoMode() !== 'compact' || S.mode !== 'view' || !fr || fr.error || !fr.file || !S.frames.has(fr.file) || !scoresOn();
+      $('#viewer').classList.toggle('scard', !none);
+      if (none) { el.innerHTML = ''; return; }
       const v = levelOf(fr), ta = fr._trk ? taShown(fr.burst) : null;
       const how = fr._afb ? 'AF box (no subject)' : ta ? 'tracked' : modeName();
       let b = blurOf(fr), pend = false;
@@ -8980,7 +8980,8 @@
       const st = b && !b.weak && b.lvl !== 'none' ? blurStrokeSVG(b, rot(fr), 7, 7, 11, 1.6) : '';
       const mo = pend ? '≋ …' : !b ? '≋ –' : b.weak ? '≋ ?'
         : `<span style="color:${BCOL[b.lvl] || '#fff'}">≋ ${b.sat ? '≥ ' : b.capped ? '≤ ' : ''}${fmt(b.px, 0)} px</span>${st ? `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">${st}</svg>` : ''}`;
-      el.innerHTML = `<i class="pd" style="background:${VCOL[v]}"></i><b>${esc(VNAME[v] || v)}</b>${fin(fr.fa_p) ? ' ' + fmt(fr.fa_p, 2) : ''} · ${mo} · <span class="ps">${esc(how)}</span>`;
+      el.innerHTML = `<div><i class="pd" style="background:${VCOL[v]}"></i><b>${esc(VNAME[v] || v)}</b>${fin(fr.fa_p) ? ' ' + fmt(fr.fa_p, 2) : ''}</div>` +
+        `<div>${mo} · <span class="ps">${esc(how)}</span></div>`;
     }
     function toggleStrip() { store.set('strip', !stripOn()); infoApply(); relayoutViewer(); setRender(); }
     function toggleLtools() {
@@ -9328,7 +9329,7 @@
       a += row('Shooting-info rows', '', '<button data-uireset="1">Reset order</button>', 'Back to the original order of the rows in the AF panel, all shown');
       a += row('EXIF readout order', 'Shift+E', `<button data-rxedit="1">Edit</button>`, 'Reorder, hide, set the level of every field of the E readout and add or remove line breaks');
       let b = '<h4>Viewer layout</h4>';
-      b += row('AF panel', 'I', `<span class="seg">${[['hidden', 'Hidden', 'No panel and no readout on the image'], ['compact', 'Compact', 'A one-line readout over the bottom left of the image: level, P(sharp), motion blur, the source of the level'], ['extended', 'Extended', 'The panel on the right with the scores and the rating buttons']].map(([k, n, t]) => `<button data-infomode="${k}"${on(infoMode() === k)} title="${esc(t)}">${n}</button>`).join('')}</span>`, 'Hidden, compact (a one-line readout on the image) or extended (the panel on the right with the scores and the rating buttons)');
+      b += row('AF panel', 'I', `<span class="seg">${[['hidden', 'Hidden', 'No panel and no readout on the image'], ['compact', 'Compact', 'A two-line card at the upper right of the image: level, P(sharp), motion blur, the source of the level'], ['extended', 'Extended', 'The panel on the right with the scores and the rating buttons']].map(([k, n, t]) => `<button data-infomode="${k}"${on(infoMode() === k)} title="${esc(t)}">${n}</button>`).join('')}</span>`, 'Hidden, compact (a two-line card on the image) or extended (the panel on the right with the scores and the rating buttons)');
       b += row('Filmstrip', '', sw('data-lay="strip"', stripOn(), 'The thumbnail strip under the image'), '');
       b += row('Follow target when zoomed', 'L', `<span class="seg">${['af', 'subj', 'trk'].map(t => `<button data-ft="${t}" class="${ftEff(curFrame()).t === t ? 'on' : ''}${ftWant() === t && ftEff(curFrame()).t !== t ? ' want' : ''}"${ftWant() === t && ftEff(curFrame()).t !== t ? ' title="Wanted target: not available on this frame, so the view follows the highlighted one"' : ''}${t === 'af' && !S.ov.box && hasSubj(curFrame()) ? ' disabled title="Off while the AF box switch (A) is off and a subject is found or selected"' : ''}>${{ af: 'AF box', subj: 'Subject', trk: 'Track' }[t]}</button>`).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame: the AF box, the subject of the source in use, or the box of the burst tracker (T). L cycles and re-zooms onto the next one. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until Z, fit or a zoom back onto the box. While the subject or track loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box). With the AF box switch (A) off and a subject found or selected, the AF box is not followed (its button is disabled): Z, L and follow go to the subject, and this also turns off the zoom onto the AF box')
       b += `<h4>Focus levels</h4>`;
@@ -9715,7 +9716,6 @@
       });
       grid.addEventListener('dblclick', e => { if (e.target.closest('.cell')) openViewer(); });
       $('#preview').addEventListener('click', openViewer);
-      $('#infobtn').addEventListener('click', toggleInfo);
       window.addEventListener('resize', () => { drawPreview(); bsUpdate(); if (S.mode === 'view') { infoApply(); refit(); render(); drawStrip(); lvDraw(); } });
       // keys change settings too (A, P, H, M, S, E, I, L): keep an open settings page in step
       window.addEventListener("keydown", e => { onKey(e); setRender(); tbSync(); });
