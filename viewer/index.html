@@ -3540,17 +3540,30 @@
       <path d="M1.2 8C3 4.6 5.4 3 8 3s5 1.6 6.8 5c-1.8 3.4-4.2 5-6.8 5s-5-1.6-6.8-5z" fill="none" stroke="currentColor"
         stroke-width="1.5" />
     </symbol>
-    <symbol id="ic-tools" viewBox="0 0 16 16">
-      <rect x="1.8" y="2" width="4" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.5" />
-      <rect x="8.5" y="2" width="5.7" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"
-        stroke-dasharray="2 1.6" />
+    <symbol id="ic-tools-hidden" viewBox="0 0 16 16">
+      <rect x="1.8" y="2" width="12.4" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+    </symbol>
+    <symbol id="ic-tools-compact" viewBox="0 0 16 16">
+      <rect x="1.8" y="2" width="12.4" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+      <rect x="2.55" y="2.75" width="2" height="10.5" fill="currentColor" />
+    </symbol>
+    <symbol id="ic-tools-extended" viewBox="0 0 16 16">
+      <rect x="1.8" y="2" width="12.4" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+      <rect x="2.55" y="2.75" width="4.6" height="10.5" fill="currentColor" />
+    </symbol>
+    <symbol id="ic-info-hidden" viewBox="0 0 16 16">
+      <rect x="1.8" y="2" width="12.4" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+    </symbol>
+    <symbol id="ic-info-compact" viewBox="0 0 16 16">
+      <rect x="1.8" y="2" width="12.4" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+      <rect x="9.1" y="4" width="4.1" height="3.2" fill="currentColor" />
+    </symbol>
+    <symbol id="ic-info-extended" viewBox="0 0 16 16">
+      <rect x="1.8" y="2" width="12.4" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+      <rect x="8.85" y="2.75" width="4.6" height="10.5" fill="currentColor" />
     </symbol>
     <symbol id="ic-full" viewBox="0 0 16 16">
       <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6" />
-    </symbol>
-    <symbol id="ic-info" viewBox="0 0 16 16">
-      <rect x="1.8" y="2" width="12.4" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.5" />
-      <path d="M10 2v12" stroke="currentColor" stroke-width="1.5" />
     </symbol>
   </svg>
   <div id="app">
@@ -3598,12 +3611,12 @@
       <button id="t-ltools" class="vonly"
         title="Image tools: the column of image toggles at the left of the image (tracker, follow, AF box, outline, labels, fit, focus map, motion). Each press goes to the next state: hidden, compact (icons), extended (icons with names and keys)"><svg
           class="tbi" aria-hidden="true">
-          <use href="#ic-tools" />
+          <use href="#ic-tools-hidden" />
         </svg>Tools</button>
       <button id="t-info" class="vonly"
         title="AF panel: cycles hidden, compact (a two-line card at the upper right of the image: level, P(sharp), motion blur) and extended (the full panel on the right). Hidden is the image alone; the other two bring the filmstrip back"><svg
           class="tbi" aria-hidden="true">
-          <use href="#ic-info" />
+          <use href="#ic-info-hidden" />
         </svg>Info</button>
       <button id="t-full"
         title="Full screen (F): the image fills the screen; the bars fade after 2 s and come back on a mouse move or a key"><svg
@@ -8906,7 +8919,7 @@
       on('t-mv', MV.on); on('t-bm', BM.on); on('lt-bm', BM.on); mvSync();
       on('t-lv', LV.on); on('t-bs', BS.on); on('t-exif', EX.level > 0); on('t-fmap', FM.on);
       on('t-info', infoOn()); on('t-ltools', ltoolsOn());
-      ltoolsLabels();
+      ltoolsLabels(); panelIcons();
       on('t-strip', stripOn()); on('t-fd', FS.fd);
       const ex = document.getElementById('t-exif'); if (ex) ex.textContent = EX.level ? 'EXIF: ' + EX.NAMES[EX.level] : 'EXIF';
     }
@@ -8940,6 +8953,19 @@
       return LT_MODES.includes(v) ? v : v === true ? 'compact' : v === false ? 'hidden' : infoOn() ? 'compact' : 'hidden';
     };
     const ltoolsOn = () => ltoolsMode() !== 'hidden';
+    // The Tools and Info buttons show their state: one window outline with a side strip (Tools: strip on the left, the image tools
+    // column; Info: strip on the right, the AF panel; compact Info is the corner card). The tip names the current state.
+    function panelIcons() {
+      const lm = ltoolsMode(), im = infoMode();
+      const set = (id, nm, m, tip) => {
+        const b = document.getElementById(id);
+        if (!b) return;
+        b.querySelector('use').setAttribute('href', '#ic-' + nm + '-' + m);
+        b.setAttribute('title', tip);
+      };
+      set('t-ltools', 'tools', lm, `Image tools (Y), now ${lm}: the column of image toggles at the left of the image (tracker, follow, AF box, outline, labels, fit, focus map, motion). Each press goes to the next state: hidden, compact (icons), extended (icons with names and keys)`);
+      set('t-info', 'info', im, `AF panel (I), now ${im}: cycles hidden, compact (a two-line card at the upper right of the image: level, P(sharp), motion blur) and extended (the full panel on the right). Hidden is the image alone; the other two bring the filmstrip back`);
+    }
     function infoApply() {
       const v = $('#viewer'), n = isNarrow();
       v.classList.toggle('narrow', n);
@@ -8951,6 +8977,7 @@
       v.classList.toggle('noltools', !ltoolsOn());
       v.classList.toggle('ltext', ltoolsMode() === 'extended');
       infoCard(S.mode === 'view' ? vFrame() : null);
+      panelIcons();
     }
     function infoSet(m) {
       if (isNarrow()) { INFO.nm = m; INFO.ov = m === 'extended'; }
