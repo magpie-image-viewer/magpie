@@ -125,12 +125,12 @@ In the viewer, a vertical bar at the left edge of the image area holds these con
 
 | Control | Action |
 |---|---|
-| *Track* | Same as `t` (on while the seed selection waits or the burst has a tracked subject). |
-| *Clear tracking* | Same as `T` (Shift+t). |
+| *Select subject* | Same as `t` (on while the seed selection waits or the burst has a selected subject). |
+| *Clear subject* | Same as `T` (Shift+t). |
 | *Follow target* | Same as `l`; highlighted while the target is not the AF box. |
 | *AF box* / *Subject* | Same as `m`. |
 | *AF box* (overlay) | Same as `a`. Same switch as *AF box* in Settings. |
-| *Subject display* | One button, off, box or outline; `s` cycles it. Greyed while the frame has no tracked or selected subject. |
+| *Subject display* | One button, off, box or outline; `s` cycles it. Greyed while the frame has no selected subject. |
 | *Labels* | No key; same switch as in Settings. |
 | *Fit* | Same as `0`. |
 | *Focus map* | Same as `g`. |

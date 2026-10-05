@@ -368,7 +368,7 @@
       font-weight: 600;
     }
 
-    /* the top bar chips of the image view: zoom, follow target, burst tracker, the track and AF box levels, notes; the long text
+    /* the top bar chips of the image view: zoom, the subject and AF box levels, notes; the long text
        of each is in its hover tip */
     #vchips {
       display: inline-flex;
@@ -423,7 +423,6 @@
 
     @media (max-width: 1250px) {
 
-      #vchips .vc.csel,
       #vchips .vc.pill {
         display: none;
       }
@@ -3599,7 +3598,8 @@
       <span class="sep noview"></span>
       <span class="sep noview"></span>
       <button id="t-trk"
-        title="Track (T): select a subject and follow it through the burst. Shift+T clears the selection.">Track</button>
+        title="Select subject (T): select a subject and follow it through the burst. Shift+T clears the selection.">Select
+        subject</button>
       <div id="act" role="status" aria-live="polite" data-tipt="Activity"><span class="spin"></span><span
           class="at"></span><span class="ab">
           <div></div>
@@ -3609,7 +3609,7 @@
           <use href="#ic-levels" />
         </svg><span>Levels</span></button>
       <button id="t-ltools" class="vonly"
-        title="Image tools: the column of image toggles at the left of the image (tracker, follow, AF box, outline, labels, fit, focus map, motion). Each press goes to the next state: hidden, compact (icons), extended (icons with names and keys)"><svg
+        title="Image tools: the column of image toggles at the left of the image (subject, follow, AF box, outline, labels, fit, focus map, motion). Each press goes to the next state: hidden, compact (icons), extended (icons with names and keys)"><svg
           class="tbi" aria-hidden="true">
           <use href="#ic-tools-hidden" />
         </svg>Tools</button>
@@ -3655,14 +3655,15 @@
       </div>
       <div id="libview"></div>
       <div id="scard" aria-hidden="true"></div>
-      <div id="ltools" role="toolbar" aria-label="Main image controls"><button id="lt-trk" data-tipt="Track"
-          data-tip="Track: select a subject and follow it through the burst (on while selecting or tracked). Press again to cancel the selection."
-          aria-label="Track" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+      <div id="ltools" role="toolbar" aria-label="Main image controls"><button id="lt-trk" data-tipt="Select subject"
+          data-tip="Select subject (T): select a subject and follow it through the burst (on while selecting or a subject is selected). Press again to cancel the selection."
+          aria-label="Select subject" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16"
+            aria-hidden="true">
             <rect x="2.5" y="3.5" width="11" height="9" rx="1" stroke-dasharray="2 2" />
             <circle cx="8" cy="8" r="1.5" />
-          </svg></button><button id="lt-clr" data-tipt="Clear tracking"
-          data-tip="Clear tracking: drop the selected subject of the burst (the burst goes back to the rating mode)"
-          aria-label="Clear tracking"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+          </svg></button><button id="lt-clr" data-tipt="Clear subject"
+          data-tip="Clear subject (Shift+T): drop the selected subject of the burst (the burst goes back to the rating mode)"
+          aria-label="Clear subject"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             <rect x="2.5" y="3.5" width="11" height="9" rx="1" stroke-dasharray="2 2" />
             <path d="M6 6l4 4M10 6l-4 4" />
           </svg></button><span class="gsep"></span><button id="lt-ft" data-tipt="Follow target"
@@ -5651,7 +5652,7 @@
       const e = taShownOf(fr), j = e && e[8];
       if (j && j.how_p === 'fusion') return ` <span class="note" title="${esc(lvSelTitle(j))}">Subject Fusion · zone · ${j.fusion.fa_sm_mg_model === 'main' ? 'JPEG + RAW' : 'JPEG only'}</span>`;
       if (j && j.how_p === 'subject') return ` <span class="note" title="${esc(lvSelTitle(j))}">Subject Score${j.fusion && j.fusion.fa_sm_mg_why ? ' · no Fusion Score: ' + esc(j.fusion.fa_sm_mg_why) : ''}</span>`;
-      return ' <span class="note">tracked box</span>';
+      return ' <span class="note">subject box</span>';
     }
     // pre-capture indicator (field/precap.py, the Press Mark): the Canon PRE icon (bold PRE and a stopwatch with a curved arrow
     // pointing back) above the score block of a frame taken with pre-capture on; muted amber before the press frame, bright with a
@@ -5682,7 +5683,7 @@
       const v = levelOf(fr), sub = levelKey(fr).startsWith('sub.') && !fr._afb;
       const ta = fr._trk ? taShown(fr.burst) : null;
       const how = fr._afb ? `<span class="note" title="No subject was measured on this frame, so the AF-box level stands in (Settings: Subject mode, AF box level when no subject). T selects the subject of this burst">AF box (no subject)</span>`
-        : ta ? `<span class="note" style="color:${TK_COL}" title="The selected subject replaces this burst's levels in every mode (Shift+T clears)">tracked · ${esc(TK_NAME[ta.tracker] || ta.tracker)}</span>`
+        : ta ? `<span class="note" style="color:${TK_COL}" title="The selected subject replaces this burst's levels in every mode (Shift+T clears)">Subject · ${esc(TK_NAME[ta.tracker] || ta.tracker)}</span>`
           : `<span class="note" title="Rating (M)">${esc(ratingName())}</span>`;
       const pn = fin(fr.fa_p) ? `${iconFocus(11)}<span class="dot" style="background:${VCOL[v]}" title="level colour"></span><span class="note" title="P(sharp)">${fmt(fr.fa_p, 2)}</span> ` : '';
       let lines = [`<div>${pn}<span class="chip" style="background:${VCOL[v]}">${lvIco(v)}${esc(VNAME[v] || v)}</span> ${how}</div>`];
@@ -6210,17 +6211,6 @@
       V.ft = t; store.set('ftarget', t === 'trk' ? '' : t);
       if (S.mode === 'view') refollow();
     }
-    // top bar part: what the view follows (zoomed only)
-    // the follow target of the Follow chip: {name, note} (name: the target the zoomed view follows, or the held zoom point;
-    // note: why it is held, in brackets); at fit nothing is followed, so only the wanted target is named
-    function ftHud(fr) {
-      if (!V.view || V.view.fit) return { name: FT_NAME[ftEff(fr).t], note: '' };
-      const a = V.view.anchor;
-      if (a) return { name: a.k === 'subj' ? 'zoomed subject' : a.k === 'box' ? FT_NAME[ftEff(fr).t] : 'zoom point held', note: a.k === 'box' ? 'box offset' : '' };
-      const e = ftEff(fr), w = ftWant(), held = !e.b && (e.hold || !boxesOf(fr).box);
-      const note = e.note || (held ? 'no AF box' : '');
-      return { name: FT_NAME[e.t], note: note ? (w === 'trk' && e.note ? 'track: ' : '') + note + (held ? '; view held' : '') : '' };
-    }
     // every subject known for the frame, rotated as shown: {src, box, z}, one per fetched source (z: the centre of
     // its Subject zone, a fixed-size square on the subject's core) plus the YOLO boxes of the row (z null)
     function subjects(fr) {
@@ -6495,15 +6485,13 @@
       $('#vcanvas').style.cursor = TK.sel ? 'crosshair' : '';
     }
     // The top bar of the image view, written for the frame on the canvas (the selected one may still be loading): the file and
-    // its place in the burst, then chips: zoom (with the preview-resolution note), the follow target (L), the burst tracker (K),
-    // the track and AF box levels, the copied badge and the focus map and defocus readouts. Each chip's long text is its hover tip.
+    // its place in the burst, then chips: zoom (with the preview-resolution note),
+    // the subject and AF box levels, the copied badge and the focus map and defocus readouts. Each chip's long text is its hover tip.
     function hudRefresh(fr = shownFrame()) {
       const box = $('#vchips');
       if (!fr || !V.view || S.mode !== 'view') { if (!fr) box.innerHTML = ''; return; }
       const W = fr.img_w || V.bmp?.width || 1;
       const pc = Math.round(100 * V.view.z), idx = S.view.findIndex(f => f.file === fr.file);
-      const ft = ftHud(fr);
-      const trk = TK.kind ? TK_NAME[TK.kind] : 'Automatic' + (tkAuto() ? ' → ' + TK_NAME[tkAuto()] : '');
       const plain = h => { const d = document.createElement('div'); d.innerHTML = h; return d.textContent.replace(/^\s*·\s*/, '').trim(); };
       const chip = (cls, h, tip) => `<span class="vc ${cls}"${tip ? ` title="${esc(tip)}"` : ''}>${h}</span>`;
       const prvw = V.view.z > (V.bmp ? V.bmp.width / W : 1) * 1.05 && !V.full;
@@ -6511,8 +6499,6 @@
       const note = h => h ? chip('', h.replace(/^\s*·\s*/, ''), plain(h)) : '';   // loading text is in the activity area, not here
       box.innerHTML = [
         chip('z', `${V.view.fit ? 'fit ' : ''}${pc}%${prvw ? ' · preview res' : ''}`, 'Zoom of the main image' + (prvw ? ': beyond the preview resolution, the full-size decode is not loaded' : '') + '. The wheel and X zoom, Z toggles fit and the zoom onto the target.'),
-        chip('csel', `Follow:<b>${esc(ft.name)}</b>`, 'Follow target when zoomed: what the zoomed view stays centred on' + (ft.note ? ' (' + ft.note + ')' : '') + ' (L, Shift+L cycle)'),
-        chip('csel', `Trk:<b>${esc(TK.kind ? TK_NAME[TK.kind] : 'Auto')}</b>`, 'Burst tracker for the next T: ' + trk + ' (K cycles)'),
         ...tkChips(fr), note(fmHud(fr)), note(dfHud(fr)),
         cps ? chip('cpd', `copied → ${esc(cps)}`, 'This frame was copied to: ' + cps + ' (C copies)') : ''
       ].join('');
@@ -7248,7 +7234,7 @@
       const ks = tkKinds();
       TK.kind = ks[(ks.indexOf(TK.kind) + 1) % ks.length];
       store.set('tracker', TK.kind);
-      toast(`Burst tracker: ${TK.kind ? TK_NAME[TK.kind] : tkAutoText()}. T starts a track.`);
+      toast(`Burst tracker: ${TK.kind ? TK_NAME[TK.kind] : tkAutoText()}. T selects a subject.`);
       render();
       setRender();
     }
@@ -7361,7 +7347,7 @@
       for (const f of j.frames || []) TK.map.set(f.file, f);
       if (j.applied) { TA.dir = dir; TA.b[String(j.applied.burst)] = j.applied; taRefresh(j.applied.burst); }
       const ms = j.ms || {};
-      toast(`Tracked ${(j.frames || []).length} frames (${TK_NAME[j.tracker] || j.tracker}) in ${(((ms.track || 0) + (ms.measure || 0)) / 1000).toFixed(1)} s.${j.note ? ' ' + j.note + '.' : ''} The burst now shows this subject (Shift+T undoes).`);
+      toast(`Subject followed through ${(j.frames || []).length} frames (${TK_NAME[j.tracker] || j.tracker}) in ${(((ms.track || 0) + (ms.measure || 0)) / 1000).toFixed(1)} s.${j.note ? ' ' + j.note + '.' : ''} The burst now shows this subject (Shift+T undoes).`);
       refollow(true); render(); afPanel(vFrame());
     }
     // ---------- Auto Seed: Subject mode selects a subject in every burst by itself ----------
@@ -7563,7 +7549,7 @@
         ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1.5, 2 * dpr); ctx.strokeRect(x0, y0, w, h);
         ctx.setLineDash([]);
       }
-      if (S.ov.lab && S.subjMode !== 'off') tkLabel(ctx, g, `TRACK ${t.how}${sc && VSHORT[t.level] ? '  ' + VSHORT[t.level] + ' ' + fmt(t.p, 2) : ''}`, x0, y0, h, '#ffffff', true);
+      if (S.ov.lab && S.subjMode !== 'off') tkLabel(ctx, g, `SUBJECT \u00b7 ${t.how}${sc && VSHORT[t.level] ? ' \u00b7 ' + VSHORT[t.level] + ' ' + fmt(t.p, 2) : ''}`, x0, y0, h, '#ffffff', true);
     }
     // a frame without a tracked box: why (the subject left the frame, or the tracker lost it)
     function tkGone(t) { return t.how === 'out' ? 'subject out of frame' : 'subject lost'; }
@@ -7576,7 +7562,7 @@
       D('tk-cand', !!fr && TK.sel && TK.cands === null && TK.file === tkKey(fr), 'finding candidates…', null, 1);
       const tb = TK.busy && TK.dir === S.dir;
       D('tk-seed', tb && TK.phase === 'seed', 'measuring the subject…', null, 1);
-      D('tk-track', tb && TK.phase !== 'seed', 'tracking the burst…', null, 1);
+      D('tk-track', tb && TK.phase !== 'seed', 'following the subject through the burst…', null, 1);
       D('autoseed', AS.run, AS.total > 1 ? `finding the subject ${Math.min(AS.done + 1, AS.total)}/${AS.total}` : 'finding the subject…', AS.total > 1 ? AS.done / AS.total : null, 3);
       D('fmap', !!fr && FM.on && !FM.err && !fmReady(fr), 'computing the focus map…', null, 3);
       D('defocus', dfWanted() && !!DF.key && !DF.d && !DF.err, 'computing the defocus map…', null, 3);
@@ -7595,22 +7581,22 @@
       const c = `<span style="color:${TK_COL}">`;
       if (TK.sel) return `  ·  <span style="color:var(--mid)">select the subject: drag a box or click a candidate${TK.cands ? ` (${TK.cands.length} candidates)` : ' …'}${TK.candErr ? ' · ' + esc(TK.candErr) : ''}, Esc cancels</span>` +
         (TK.cands && !TK.mask ? ` <span style="color:var(--mid)">· no neural network: Template Tracker, box only, no mask</span>` : '');
-      if (TK.busy) return `  ·  <span style="color:#889">tracking the burst …</span>`;
-      if (TK.err) return `  ·  <span style="color:#f88">track: ${esc(TK.err)}</span>`;
+      if (TK.busy) return `  ·  <span style="color:#889">following the subject through the burst …</span>`;
+      if (TK.err) return `  ·  <span style="color:#f88">subject: ${esc(TK.err)}</span>`;
       const ap = fr && taShown(fr.burst);
       if (!ap && fr && S.rmode === 'sub' && asCleared(fr.burst) && !taBurst(fr.burst)) return `  ·  <span style="color:#889">${asClrTip()}</span>`;
       if (!ap && fr && taBurst(fr.burst)) return `  ·  <span style="color:#889">auto subject kept for Subject mode</span>`;
       if (ap && (!TK.res || !tkOf(fr))) return '';   // the selector line names the tracker; no note is needed
       if (!TK.res) return '';
       const t = tkOf(fr);
-      if (!t) return `  ·  ${c}track: not in this burst</span>`;
-      if (!t.box) return `  ·  ${c}track: ${tkGone(t)}, no level</span>`;
-      if (!scoresOn()) return `  ·  ${c}track (${esc(TK.res.tracker)}, ${esc(t.how)})${ap ? ', applied' : ''}</span>`;
+      if (!t) return `  ·  ${c}subject: not in this burst</span>`;
+      if (!t.box) return `  ·  ${c}subject: ${tkGone(t)}, no level</span>`;
+      if (!scoresOn()) return `  ·  ${c}subject (${esc(TK.res.tracker)}, ${esc(t.how)})${ap ? ', applied' : ''}</span>`;
       const n = v => fin(v) ? (+v).toFixed(2) : '–';
-      return `  ·  ${c}track (${esc(TK.res.tracker)}, ${esc(t.how)}${ap ? ', applied' : ''}): ${esc(VSHORT[t.level] || t.level || '–')} ${n(t.p)} (library ${n(t.lib_p)})</span>` +
+      return `  ·  ${c}subject (${esc(TK.res.tracker)}, ${esc(t.how)}${ap ? ', applied' : ''}): ${esc(VSHORT[t.level] || t.level || '–')} ${n(t.p)} (library ${n(t.lib_p)})</span>` +
         ` · AF box ${esc(VSHORT[t.af_level] || t.af_level || '–')} ${n(t.af_p)}${fin(t.af_on_subject) ? `, ${Math.round(100 * t.af_on_subject)} % on the subject` : ''}`;
     }
-    // The track state of the frame as top-bar chips: with levels shown, a track chip and an AF box chip (level and P(sharp), the
+    // The subject state of the frame as top-bar chips: with levels shown, a subject chip and an AF box chip (level and P(sharp), the
     // full line in the hover tip); else one chip with the tkHud note, cut to the bar's width.
     function tkChips(fr) {
       const full = tkHud(fr);
@@ -7621,7 +7607,7 @@
         const n = v => fin(v) ? (+v).toFixed(2) : '–', ap = taShown(fr.burst);
         const lv = x => esc(VSHORT[x] || x || '–');
         return [
-          `<span class="vc pill trk" title="${esc(`track (${TK.res.tracker}, ${t.how}${ap ? ', applied' : ''}): ${VSHORT[t.level] || t.level || '–'} ${n(t.p)} (library ${n(t.lib_p)})`)}">track ${lv(t.level)} ${n(t.p)} ⓘ</span>`,
+          `<span class="vc pill trk" title="${esc(`subject (${TK.res.tracker}, ${t.how}${ap ? ', applied' : ''}): ${VSHORT[t.level] || t.level || '–'} ${n(t.p)} (library ${n(t.lib_p)})`)}">subject ${lv(t.level)} ${n(t.p)} ⓘ</span>`,
           `<span class="vc pill" title="${esc(`AF box ${VSHORT[t.af_level] || t.af_level || '–'} ${n(t.af_p)}${fin(t.af_on_subject) ? `, ${Math.round(100 * t.af_on_subject)} % on the subject` : ''}`)}">AF box ${lv(t.af_level)} ${n(t.af_p)} ⓘ</span>`
         ];
       }
@@ -7629,16 +7615,16 @@
     }
     function tkPanel(fr, sc) {
       const t = tkOf(fr), ap = fr && taShown(fr.burst), av = taShownOf(fr);
-      const apRow = ap ? ['Selected subject', (ap.auto ? 'automatic (Auto Seed: the detected subject closest to the AF box) · ' : '') + `${esc(TK_NAME[ap.tracker] || ap.tracker)} track from ${esc(ap.seed_file || '?')}, ${esc(ap.time || '')}` +
+      const apRow = ap ? ['Selected subject', (ap.auto ? 'automatic (Auto Seed: the detected subject closest to the AF box) · ' : '') + `${esc(TK_NAME[ap.tracker] || ap.tracker)}, seed ${esc(ap.seed_file || '?')}, ${esc(ap.time || '')}` +
         (sc && av ? ` · this frame ${esc(VSHORT[av[1]] || VNAME[av[1]] || av[1])}${fin(av[0]) ? ' ' + fmt(av[0], 3) : ''}${fin(av[2]) ? `, rank ${av[2]} of ${av[3]}` : ''} (AF box ${esc(VSHORT[av[6]] || av[6] || '–')})${av[8] && av[8].src === 'mask' ? ' · mask' : av[8] && av[8].src === 'ellipse' ? ' · Box Ellipse' : ' · box only'}` : '') + ' · Shift+T clears'] : null;
-      const hint = ap ? 'subject selected' : t ? 'tracked' : '';
+      const hint = t && !t.box ? 'lost' : t && t.how === 'seed' ? 'selected (seed)' : ap || t ? 'selected' : '';
       const n = v => fmt(v, 3);
       const fusRows = [
         sc && av && av[8] && av[8].how_p ? ['Subject Fusion', av[8].how_p === 'fusion' ? `${esc(VNAME[av[1]] || av[1])} · P(sharp) ${n(av[0])} on the zone (${esc(av[8].fusion.fa_sm_zone)}), ${av[8].fusion.fa_sm_mg_model === 'main' ? 'JPEG + RAW' : 'JPEG only' + (av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : '')} · Fusion Score as fitted on AF-box frames, not refitted on the zone` : `none${av[8].fusion && av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : ''}; the Subject Score is the headline`] : null,
         sc && av && av[8] && fin(av[8].sp) ? ['Subject Score (secondary)', `${esc(VNAME[(av[8].slevel ?? av[8].sband)] || (av[8].slevel ?? av[8].sband) || '–')} · P(sharp) ${n(av[8].sp)}`] : null
       ];
-      if (!t) return ap ? sect('trk', 'Burst track', kv([apRow, ...fusRows]), hint) : '';
-      return sect('trk', 'Burst track', kv([
+      if (!t) return ap ? sect('trk', 'Subject', kv([apRow, ...fusRows]), hint) : '';
+      return sect('trk', 'Subject', kv([
         apRow,
         ...fusRows,
         ['Tracker', `${esc(TK_NAME[TK.res.tracker] || TK.res.tracker)} · ${esc(t.how)}${fin(t.nano) ? ` · NanoTrack ${fmt(t.nano, 2)}` : ''}${fin(t.ncc) ? ` · NCC ${fmt(t.ncc, 2)}` : ''}${fin(t.conf) ? ` · detector ${fmt(t.conf, 2)}` : ''} · seed ${esc(TK.res.file)}`],
@@ -7896,7 +7882,7 @@
     }
     const LV_MODE = { box: 'AF box', subject: 'Subject', centre: 'Frame centre' };
     function lvModeName(d) {
-      if (d && d.selected) return d.selected.src === 'ellipse' ? 'Selected subject (Box Ellipse)' : d.mode === 'subject' ? 'Selected subject' : 'Selected subject (tracked box, no mask)';
+      if (d && d.selected) return d.selected.src === 'ellipse' ? 'Selected subject (Box Ellipse)' : d.mode === 'subject' ? 'Selected subject' : 'Selected subject (box, no mask)';
       if (!d || !d.mode) return MODE_NAME[S.rmode];
       return (d.mode === 'box' && d.points ? 'AF points' : LV_MODE[d.mode]) + (d.src ? ' ' + SRC_NAME[d.src] : '');
     }
@@ -8073,7 +8059,7 @@
     // The help card: plain descriptions of the view, filled once and fitted (smaller font, never a scroll bar).
     const LV_HELP = () => `
 <div class="sec"><h4>What you see</h4>
-<p>The C++ sharpness library measures only the AF box (<b>dashed white</b>) and a 32 px margin around it. After you select a subject (T) it measures that subject instead: its mask in the burst's frames, or the tracked box when no network is available. The picture is that region at 100 % (scaled down when it does not fit), upright like the frame.</p>
+<p>The C++ sharpness library measures only the AF box (<b>dashed white</b>) and a 32 px margin around it. After you select a subject (T) it measures that subject instead: its mask in the burst's frames, or its box when no network is available. The picture is that region at 100 % (scaled down when it does not fit), upright like the frame.</p>
 <p>The score comes from three numbers: how steep the <b>fine detail</b> is (es_c50), how steep the <b>outlines</b> are (es_n50), and how wide the blur of the outlines is (ob_q25). Grain is measured and subtracted first, so high ISO does not look sharper.</p></div>
 <div class="sec"><h4>Layout</h4>
 <p>The layer switches and JPEG / RAW are the chips at the top of the explanation column; the other buttons stand in a column beside the picture, each with an icon (and a short label when the window is big enough). Hover a button, or reach it with Tab, for a popup that says what it does. The <b>Details</b> section at the bottom of the column holds the tables and notes.</p>
@@ -8298,7 +8284,7 @@
       const rows = LV_FGROUPS.map(([g, fs]) => `<div><span class="dim">${g}</span> ${fs.map(one).filter(Boolean).join(' · ')}</div>`);
       rows.push(`<div><span class="dim">Time</span> <span class="ft" title="Time the server took for this region (the ms feature)">ms <b>${lvF(d.ms?.server, 0)}</b></span></div>`);
       return '<h4>Features</h4>' + rows.join('') +
-        `<div class="dim">${d.subject ? 'Subject mode: the values come from the subject mask\'s tiles and blocks where the mask path measures them, the rest from the tracked box. ' : ''}${d.dec === 'raw' ? 'RAW decode: measured on the RAW sensor data. ' : ''}Hover a name for what it is; a dotted underline means a click turns its layer on.</div>`;
+        `<div class="dim">${d.subject ? 'Subject mode: the values come from the subject mask\'s tiles and blocks where the mask path measures them, the rest from the subject box. ' : ''}${d.dec === 'raw' ? 'RAW decode: measured on the RAW sensor data. ' : ''}Hover a name for what it is; a dotted underline means a click turns its layer on.</div>`;
     }
     // The Grain budget: per operator the grain energy measured in the flat blocks, the limit set by the noise model, and
     // the energy the library subtracts (the measured one, capped at the limit)
@@ -8895,7 +8881,7 @@
       const so = subjOf(fr);
       return !!(so && ((so.outline && so.outline.length) || so.box));
     }
-    const OSUB_OFF = '. No subject is tracked in this burst: T selects one.';
+    const OSUB_OFF = '. No subject is selected in this burst: T selects one.';
     // the toolbar's on/off state follows the page state (called from the activity tick and after each switch)
     function tbSync() {
       const on = (id, v) => { const b = document.getElementById(id); if (b) b.classList.toggle('on', !!v); };
@@ -8963,7 +8949,7 @@
         b.querySelector('use').setAttribute('href', '#ic-' + nm + '-' + m);
         b.setAttribute('title', tip);
       };
-      set('t-ltools', 'tools', lm, `Image tools (Y), now ${lm}: the column of image toggles at the left of the image (tracker, follow, AF box, outline, labels, fit, focus map, motion). Each press goes to the next state: hidden, compact (icons), extended (icons with names and keys)`);
+      set('t-ltools', 'tools', lm, `Image tools (Y), now ${lm}: the column of image toggles at the left of the image (subject, follow, AF box, outline, labels, fit, focus map, motion). Each press goes to the next state: hidden, compact (icons), extended (icons with names and keys)`);
       set('t-info', 'info', im, `AF panel (I), now ${im}: cycles hidden, compact (a two-line card at the upper right of the image: level, P(sharp), motion blur) and extended (the full panel on the right). Hidden is the image alone; the other two bring the filmstrip back`);
     }
     function infoApply() {
@@ -8989,7 +8975,7 @@
     // The compact AF panel: the first lines of the panel's score block as a two-line card at the upper right of the image. Line one:
     // level colour, level name and P(sharp). Line two: the Blur Meter value of the panel's motion row (≋ px and the stroke along
     // the motion direction; ? for a weak reading, … while the Subject mode's lazy GET /api/blur is pending) and the source of the
-    // level (AF box, Subject, tracked, AF box (no subject)). No card with the levels hidden (blind).
+    // level (AF box, Subject, AF box (no subject)). No card with the levels hidden (blind).
     function infoCard(fr) {
       const el = $('#scard');
       if (!el) return;
@@ -8997,7 +8983,7 @@
       $('#viewer').classList.toggle('scard', !none);
       if (none) { el.innerHTML = ''; return; }
       const v = levelOf(fr), ta = fr._trk ? taShown(fr.burst) : null;
-      const how = fr._afb ? 'AF box (no subject)' : ta ? 'tracked' : modeName();
+      const how = fr._afb ? 'AF box (no subject)' : ta ? 'Subject' : modeName();
       let b = blurOf(fr), pend = false;
       if (S.rmode === 'sub') {   // the same lazy fetch as the panel's motion row
         const d = bmGet(fr, 'subject');
@@ -9364,7 +9350,7 @@
       b += row('Rating', 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, 'Which measurement sets the level: the AF box or the subject');
       const sft = 'Subject mode: a frame with no subject measurement (no subject selected in its burst yet: T has not been pressed, Auto Seed has not reached it, Auto Seed or the neural networks are off, or the selection was cleared) shows the level of its AF box, marked AF box, instead of no data. A subject selected with T or by Auto Seed replaces it. Off: such frames show no data. Saved in the viewer config';
       b += row('Subject mode · AF box level when no subject', '', sw(`data-sf="${SF.on ? 0 : 1}"`, SF.on, sft), sft);
-      const ast = 'Subject mode: select a subject in every burst by itself (the detector runs on a seed frame of each burst, then the burst is tracked), when you switch to the Subject mode, open a folder or new bursts arrive. Off (default): nothing looks for subjects until you press T, and bursts without a selection show the level of their AF box (see the setting above). Switching it off stops a running queue. Saved in the viewer config';
+      const ast = 'Subject mode: select a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst), when you switch to the Subject mode, open a folder or new bursts arrive. Off (default): nothing looks for subjects until you press T, and bursts without a selection show the level of their AF box (see the setting above). Switching it off stops a running queue. Saved in the viewer config';
       b += row('Subject mode · Auto Seed', '', sw(`data-as="${ASET.on ? 0 : 1}"`, ASET.on, ast), ast);
       b += '<h4>Rating</h4>';
       const rtt = 'For building a labelled set of your own ratings: the grade buttons in the AF panel (1–4 grade, 5–7 situation tags, Delete clears), Shift+click in-focus mark, blind folders, the My ratings filters and the rating chips on thumbnails. Off: all of that is hidden and the keys do nothing; the ratings file is kept. Default on when the ratings file already holds ratings. Saved in the viewer config';
@@ -9379,7 +9365,7 @@
       // Performance: what runs it (backends, provider, threads), shut by default
       b += '<h4>Subject detector</h4>';
       const nt = S.nn.forced ? `The subject detector is turned off (${S.nn.forced}), which wins over this setting. Neural networks stay off`
-        : 'The neural networks: the YOLO subject detector, used only when you press T (candidates on the whole frame, the subject mask of every frame of the tracked burst). Off: no model is loaded; T follows a dragged box with the Template Tracker and measures the box only, without a subject mask';
+        : 'The neural networks: the YOLO subject detector, used only when you press T (candidates on the whole frame, the subject mask of every frame of the burst). Off: no model is loaded; T follows a dragged box with the Template Tracker and measures the box only, without a subject mask';
       b += row('Detector' + (S.nn.forced ? `<span class="xp blk">forced off by ${esc(S.nn.forced)}</span>` : '') + '<span class="cd">YOLO subject masks for T. Off: boxes only, nothing loaded</span>', '',
         `<button class="sw${S.nn.on ? ' on' : ''}" data-nn="${S.nn.setting ? 0 : 1}" title="${esc(nt)}"${S.nn.forced ? ' disabled' : ''}>${S.nn.on ? 'On' : 'Off'}</button>`, nt);
       b += engRows(['det_mode', 'det_model'], 'det');
@@ -9466,7 +9452,7 @@
       const id = sel.dataset.eng, value = sel.value;
       if (id === 'tracker') {
         TK.kind = value; store.set('tracker', value);
-        toast(`Burst tracker: ${value ? TK_NAME[value] : tkAutoText()}. T starts a track.`);
+        toast(`Burst tracker: ${value ? TK_NAME[value] : tkAutoText()}. T selects a subject.`);
         if (S.mode === 'view') render();
         return setRender();
       }
