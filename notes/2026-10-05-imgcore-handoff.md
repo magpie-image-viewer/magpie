@@ -54,13 +54,30 @@ Repositories sit side by side under one parent folder (`<root>`).
     mapping (auto up to 8, explicit up to 64) instead of the plan's cap 8.
   - sharplib Tasks 4.2 `21990d5` (sharp.cpp split), 4.3 `b03f09a` (subject.cpp split), 4.4 `11d7bbf` (pdiff, klt,
     jpeg_luma split), 4.5 `c764d65` (16 public headers under `include/sharp/`, `sharp.h` is the umbrella; new ctest
-    `headers_alone`). Each: pure move checked, parity 123 OK, layout 28 OK, bench within 1 %. Task 4.6 (ABI 4) running.
+    `headers_alone`). Each: pure move checked, parity 123 OK, layout 28 OK, bench within 1 %.
+  - sharplib Task 4.6 (ABI 4) PARKED mid-way on 2026-10-05 (session restart). Done on branch `imgcore`: `b233a20`
+    (parity ABI 4 adapter skeleton), `b45e4d6` measure, `f09ae64` jpeg, `8ceb1cc` cr3, `b5dddb9` debug (complete
+    despite its "WIP" prefix; `sharp_debug_free` renamed `sharp_free_debug`). At `b5dddb9`: parity `--isa all` all
+    OK, ctest 26/26; layout not re-run. Tree clean.
+    Remaining domains, in order: subject, mask, rawfeat, denoise, track, motion, klt, pdiff, crawl, defocus; then the
+    last commit (`sharp_abi_version` = 4, `sharp_struct_size` and its enum, remove `sharp_version`, `SHARP_VERSION`,
+    the legacy defines in `tests/abi_compat.h` and the temporary `sharp_abi4_wip` export, `nm -D` list in the body);
+    then Step 5 (`python/sharplib.py`, `tools/*.py`, `README.md:185`, `docs/API.md:94-117`).
+    Per domain: convert `src/api_*.cpp` and `include/sharp/*.h`; add `SIGS4['<domain>']` and `Abi4` overrides in
+    `tools/parity_cases.py`; bump the `sharp_abi4_wip` bitmask in `src/api_measure.cpp` (15 now; 31 next); port
+    tests and `cli/sharp_cli.cpp`; build, ctest, `parity.py check --lib <B>/libsharp.so --isa all --case <prefix>`,
+    commit "ABI 4: <domain>". Build: `B=$MAGPIE_DATA/build/imgcore-sharp/sharplib`, configure with
+    `-DFETCHCONTENT_SOURCE_DIR_IMGCORE=<root>/imgcore`.
+    Open audits: mask tile `box[4]` (`src/measure_mask.cpp:420-423`) still unconverted, and mask debug
+    (`sharp_measure_mask_debug_u8`) still on the ABI 3 form; box half-open audit left for subject, mask tile and
+    crawl; threads meaning of 0 left for `raw_lum_features`, `raw_denoise_grey`, `sharp_pdiff_threads` (the batch
+    is unchanged). The final report needs the threads table and the boxes list with file:line.
 - Phase 5 progress (magpie branch `abi4`, worktree `magpie/.claude/worktrees/agent-a035a8df1a3b2e10b`):
   - Task 5.1 `2844137` (`field/imgapi.py`), Task 5.3 `a9bf4a8` (band to level in the runtime, page and docs; ratings
     file columns and frequency-band terms unchanged; old caches read through `cachematch` LEGACY_KEYS; f100
     frames_diff identical; headless Chrome grid and viewer checked), Task 5.4 `43837d0` (launch.py clones missing
     sharplib or crxfast from `MAGPIE_SHARPLIB_GIT` / `MAGPIE_CRXFAST_GIT`, passes imgcore FetchContent switches,
-    names a failed download). Task 5.2 (bindings) waits for Task 4.6; Task 5.5 (docs) after 5.2.
+    names a failed download). Task 5.2 (bindings) waits for Task 4.6; Task 5.5 (docs) after 5.2. The user paused the programme after Task 4.6 was parked: resume only when asked.
   - imgcore's hook file carries `SPDX-License-Identifier: LGPL-2.1-or-later`; the byte-identical copies in sharplib and crxfast
     keep that line.
 - Other folders under `<root>` (`exiftool`, `r5m2dec`, `sharplib-klt`, `EXIF-DECODING-HANDOFF.md`) are not part of
