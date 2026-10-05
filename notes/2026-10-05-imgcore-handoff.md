@@ -36,7 +36,16 @@ Repositories sit side by side under one parent folder (`<root>`).
     pass. crxfast's CMake option is `CRXFAST_MARCH` (the plan said `CRXFAST_ARCH`; fixed).
   - Task 2.3 done: `$MAGPIE_DATA/parity/magpie/frames_diff.py` (scratch). frames.csv has both `fa_band` and `band`
     columns, so the Task 5.3 RENAME map needs both (`fa_band` to `fa_level`, `band` to `level`).
-  - Task 2.4 running: sharplib branch `fmt-check`, crxfast branch `fmt`. imgcore's hook file carries
+  - Task 2.4 done: sharplib main `2bf371b` (merge of `fmt-check`), crxfast main `60e7089` (merge of `fmt`).
+- Phase 3 and 4 progress (branches `imgcore` in crxfast and sharplib, worktrees `.claude/worktrees/imgcore`; not
+  merged until Tasks 3.5 and 4.7; builds in `$MAGPIE_DATA/build/imgcore-crx/` and `imgcore-sharp/`):
+  - crxfast Task 3.1 `a5b7aa0` (FetchContent, pinned), Task 3.2 `274b46d` (split into 10 modules; pure move checked
+    by a normalized line diff; parity 8 OK per tag; crxbench within 1 %). Task 3.3 (ABI 2) running.
+  - sharplib Task 4.1 `d08c61c` (pool, FP helper, ISA from imgcore; `par.h` deleted; ctest 25/25, parity 123 OK;
+    1-thread bench +0.9 %, all-cores -24 %). Deviations: the batch is capped at 64 threads; Pan Diff keeps its old
+    mapping (auto up to 8, explicit up to 64) instead of the plan's cap 8. Task 4.2 (split sharp.cpp) running.
+  - Earlier text in this list:
+    Task 2.4 was running: sharplib branch `fmt-check`, crxfast branch `fmt`. imgcore's hook file carries
     `SPDX-License-Identifier: LGPL-2.1-or-later`; the byte-identical copies in sharplib and crxfast keep that line.
 - Other folders under `<root>` (`exiftool`, `r5m2dec`, `sharplib-klt`, `EXIF-DECODING-HANDOFF.md`) are not part of
   this programme. Do not modify the exiftool repository.
