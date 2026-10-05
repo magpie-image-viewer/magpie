@@ -45,7 +45,7 @@ MODEL_V = 'lib3g16c'  # the library's version-3 contrast model on 16 tile grids 
 # features, DEFAULT or the rules change: cached rows with another value are re-analysed);
 # c: the noise and grain estimates leave clipped 16 px blocks out (sharplib clip-noise)
 
-# src/sharp.cpp model_default() (library version 3, 16 tile grids, 14682c5)
+# src/sharp.cpp model_default() (library ABI 4, 16 tile grids, 14682c5)
 DEFAULT = dict(
     b0=-0.76648,
     b_es=122.11794,

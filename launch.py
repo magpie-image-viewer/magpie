@@ -36,7 +36,7 @@ Each run goes through these steps. Every step can be repeated at no cost: done w
   4. C++ sharpness library (required). It builds sharplib (libsharp) in MAGPIE_SHARPLIB, or in the sibling
      checkout ../sharplib. A missing sibling checkout is cloned first (remote: MAGPIE_SHARPLIB_GIT). The viewer has no
      Python or numpy fallback for it: a missing checkout, a failed build, MAGPIE_SHARPLIB=0 or a library that is
-     not version 3 stops the launcher (exit 13) with the commands that fix it.
+     not ABI 4 stops the launcher (exit 13) with the commands that fix it.
      It also builds crxfast (the fast CR3 decoder) in the sibling checkout ../crxfast, or in the
      checkout MAGPIE_CANON_CRXFAST names. A missing checkout is cloned (remote: MAGPIE_CRXFAST_GIT); when that fails it is only a note: CR3 files
      then use rawpy. Both libraries fetch imgcore with CMake FetchContent: MAGPIE_IMGCORE (a folder) or ../imgcore
@@ -1450,7 +1450,7 @@ def sharplib_checkout():
 
 
 SHARPLIB_HELP = (
-    'libsharp (repository sharplib, version 3) is required, there is no Python fallback. Fix: clone sharplib '
+    'libsharp (repository sharplib, ABI 4) is required, there is no Python fallback. Fix: clone sharplib '
     f'next to this repository ({SHARPLIB_URL}) or run launch.py, which clones it, then build it: '
     'cmake -S ../sharplib -B ../sharplib/build -DCMAKE_BUILD_TYPE=Release and '
     'cmake --build ../sharplib/build --config Release. For a checkout or build elsewhere set MAGPIE_SHARPLIB '

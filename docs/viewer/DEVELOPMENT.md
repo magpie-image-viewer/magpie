@@ -38,6 +38,7 @@ Notes for changing `af_viewer.py`, `viewer/index.html` and the `field/` modules 
 
 Notes:
 
+- A change that renames a stored column (the 2026-10 move of `band` to `level`) without a bump leaves old rows in `cache.json` that lack the new column. While `CACHE_V` stays `c1`, clear the caches by hand: reset *Focus results* in the *Caches* section of the settings page, or stop the viewer and delete `cache.json` in its state folder (`<state-dir>`, default `field/_viewer/`) and the `field/*/cache.json` files of the field tool. Never delete the ratings file.
 - A `CACHE_V` bump also invalidates the field tool's caches (`field/*/cache.json`), because they share the key format. The old rows stay in the files and are ignored. The first load of each folder after the bump takes as long as a first-time analysis.
 - Record each bump in the comment next to the constant: `CACHE_V = 'f5'     # f4: ...; f5: + outline blur fa_ob, fa_obn`.
 - After a `MODEL_V` bump, also update the level-purity comment next to `LEVELS` and the AUC figures in the docstring of `focus_abs.py` if they changed, and update [FOCUS-MODEL.md](FOCUS-MODEL.md).
@@ -119,6 +120,15 @@ The box features come from the C++ library only (`field/boxbackend.py`); the ser
 - `--detector off` (or `MAGPIE_DETECTOR=off`, or `MAGPIE_SUBJECT=0`) gives the same levels as `--detector on`, because the default pass never runs the subject network; it only changes what T offers (see [Subject selection checks](#subject-selection-checks)).
 
 Removal of the `python` and `numpy` backends (branch `nopy`): `af_field.py` on 30 park frames with `--box-backend cpp` gives `frames.csv` and `bursts.csv` identical to the code before the removal except the columns `lib_ms` and `raw_ms` (timings); no `CACHE_V` or `MODEL_V` bump.
+
+### Library parity checks
+
+A library change that must keep every value (a refactor, a new ABI, a build option) is proved in two steps, with reference data in `$MAGPIE_DATA/parity/` and builds in `<scratch>` or `$MAGPIE_DATA/build`, never in the repository:
+
+1. Library level, in the sharplib checkout: `python tools/parity.py record --lib <reference build>/libsharp.so --isa all` once, then `python tools/parity.py check --lib <new build>/libsharp.so --isa all`. It prints `OK <case> <isa>` or `DIFF <case> <isa> <field> ...` per case and exits 0 when all match. `python tools/parity.py layout --include <sharplib>/include` compares the struct layouts of the adapter with `sharp.h`.
+2. Program level, in this repository: run `af_field.py` on a fixed folder with the old code and libraries into `$MAGPIE_DATA/parity/magpie/<name>-base`, then with the new code into `<name>-new`, and compare the two `frames.csv` with a small script (standard library only) that drops the timing columns `raw_ms` and `lib_ms`, maps renamed columns and compares every cell as text; it must print `identical`. Float drifts of about 1e-8 in `box_lapn` and `ring_lapn` between machines or library builds are not a defect of the bindings: re-run the old code on the same machine to tell them apart.
+
+Check also that the log line `box backend: cpp (requested auto): found .../libsharp.so (ABI 4, ...)` names the build you meant.
 
 ### Blur scale checks
 
