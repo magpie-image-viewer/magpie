@@ -4319,7 +4319,7 @@
         crosses the subject are left out and hatched red.
         Levels in Subject mode: sharp / likely / unsure / soft, "no edge" (no measurable tile, or every tile rejected),
         "no subject" (none selected, none found, or out of frame in this frame). An automatic selection sets the levels
-        in Subject mode only; a selection made with T sets them in every mode.
+        in Subject mode only, a selection made with T as well; AF box mode rates on the AF box.
       </p>
       <p class="note rt">Your ratings (scale v2) grade the size of the blur at 100 %: Sharp ≤ 1.5 px, Slight 1.5–3 px,
         Soft 3–6 px, Very soft &gt; 6 px
@@ -4662,17 +4662,14 @@
     const shippedKey = f => levelKey(f) === 'box.yolo';
     const MODE_NAME = { box: 'AF box', sub: 'Subject' };
     const modeName = () => MODE_NAME[S.rmode];
-    // a selection made with T sets the levels of its burst in every mode, so a frame of such a burst is rated on the
-    // Subject whatever the mode switch says; rateOn(f) is the mode the frame is rated on
-    const rateOn = f => (f && taShownOf(f) ? 'sub' : S.rmode);
-    const ratingName = f => 'Rating: ' + MODE_NAME[rateOn(f)];   // the panel's name for the switch, for the frame shown
+    const ratingName = () => 'Rating: ' + MODE_NAME[S.rmode];   // the panel's name for the switch
     // an applied burst track (T, POST /api/track applies it, GET /api/tracked): the burst's levels, P(sharp) and ranking
-    // from the tracked subject replace the projected key's in every mode, until Shift+T; f._trk marks such a frame
+    // from the tracked subject replace the projected key's in Subject mode, until Shift+T; f._trk marks such a frame
     const TA = { dir: '', b: {}, pending: false };
     const taBurst = b => TA.dir === S.dir && b !== undefined && b !== null ? TA.b[String(b)] || null : null;
     const taOf = f => { const o = f && taBurst(f.burst); return o && o.frames ? o.frames[f.file] || null : null; };
-    // an automatic selection (Auto Seed) sets the levels in Subject mode only; a selection made with T sets them in every mode
-    const taShown = b => { const o = taBurst(b); return o && (S.rmode === 'sub' || !o.auto) ? o : null; };
+    // a selection (made with T or automatic by Auto Seed) sets the levels in Subject mode only; AF box mode rates on the AF box
+    const taShown = b => { const o = taBurst(b); return o && S.rmode === 'sub' ? o : null; };
     const taShownOf = f => { const o = f && taShown(f.burst); return o && o.frames ? o.frames[f.file] || null : null; };
     // the Subject mode setting "AF box level when no subject" (GET / POST /api/subjfallback, config.json
     // subject_af_fallback, default on): a frame the Subject mode has no data for shows its AF-box level
@@ -4716,20 +4713,15 @@
       ratePaint();
     }
     // the Rating button of the image tools (M): one button, its icon, name and tip follow the mode in use
-    // the frame on screen decides: in a burst with a selected subject the button reads Subject in every mode
-    function ratePaint(fr) {
+    function ratePaint() {
       const b = document.getElementById('lt-rate');
       if (!b) return;
-      if (fr === undefined) { try { fr = S.mode === 'view' ? vFrame() : null; } catch (e) { fr = null; } }
-      const forced = S.rmode !== 'sub' && !!fr && !!taShownOf(fr);
-      const sub = S.rmode === 'sub' || forced;
+      const sub = S.rmode === 'sub';
       b.classList.toggle('sub', sub);
       b.dataset.tipt = 'Rating: ' + (sub ? MODE_NAME.sub : MODE_NAME.box);
-      b.dataset.tip = forced
-        ? 'Rating: Subject (M): this burst has a selected subject, so it is rated on the subject in every mode (Shift+T clears). M sets the mode for other bursts; mode now: AF box.'
-        : sub
-          ? 'Rating mode, Subject (M): all of the subject, wherever the AF box is, without the tiles something else crosses. Press to switch to AF box.'
-          : "Rating mode, AF box (M): is the subject sharp inside the camera's AF box? (the shipped rating). Press to switch to Subject.";
+      b.dataset.tip = sub
+        ? 'Rating mode, Subject (M): all of the subject, wherever the AF box is, without the tiles something else crosses. Press to switch to AF box.'
+        : "Rating mode, AF box (M): is the subject sharp inside the camera's AF box? (the shipped rating), even when a subject is selected. Press to switch to Subject.";
     }
     function setRating(m) {
       if (m) { S.rmode = m; store.set('rmode', m); V.ft = ''; store.set('ftarget', ''); }
@@ -4739,8 +4731,7 @@
       buildView(S.view[S.sel]?.file);
       if (S.mode !== 'view') renderInfo(curFrame());                  // the browse panel's score block follows the mode too
       if (S.mode === 'view') { refollow(); afPanel(vFrame()); render(); drawStrip(); lvUpdate(); }
-      const held = S.mode === 'view' && S.rmode !== 'sub' && taShownOf(vFrame());
-      toast(`Rating: ${modeName()}` + (held ? ' (this burst stays on its selected subject)' : ''));
+      toast(`Rating: ${modeName()}`);
       if (m) asMode();
     }
     // ---------- tree ----------
@@ -5676,7 +5667,7 @@
         ctx.strokeRect(tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z);
         ctx.setLineDash([]);
       }
-      const sub = (S.rmode === 'sub' && !fr._afb) || (!!fr._trk && !!so);   // a selected subject sets the frame's level in every mode
+      const sub = (S.rmode === 'sub' && !fr._afb) || (!!fr._trk && !!so);   // a selected subject sets the frame's level in Subject mode
       // Subject mode rates every tile of the subject; the tiles it rejected because something else (a twig, a leaf,
       // a blade) crosses the subject there are hatched, and the level is written under the subject
       if (so && sub) {
@@ -5969,7 +5960,7 @@
       const ta = fr._trk ? taShown(fr.burst) : null;
       const on = (name, tip, col) => `<span class="note"${col ? ` style="color:${col}"` : ''} title="${esc(tip)}">rated on: <b>${esc(name)}</b></span>`;
       const how = fr._afb ? on('AF box (no subject)', 'No subject was measured on this frame, so the AF-box level stands in (Settings: Subject mode, AF box level when no subject). T selects the subject of this burst')
-        : ta ? on('Subject', "The selected subject replaces this burst's levels in every mode (Shift+T clears)", TK_COL)
+        : ta ? on('Subject', "The selected subject sets this burst's levels in Subject mode (Shift+T clears)", TK_COL)
           : on(sub ? 'Subject' : 'AF box', 'Rating (M)');
       const pn = fin(fr.fa_p) ? `${iconFocus(11)}<span class="dot" style="background:${VCOL[v]}" title="level colour"></span><span class="note" title="P(sharp)">${fmt(fr.fa_p, 2)}</span> ` : '';
       const lines = [`<div>${pn}<span class="chip" style="background:${VCOL[v]}">${lvIco(v)}${esc(VNAME[v] || v)}</span> ${how}</div>`];
@@ -6020,7 +6011,7 @@
       const onSub = (!!ta || sub) && !fr._afb;                       // the level (and the motion region) is the subject's
       const src = onSub ? 'Subject' : 'AF box';
       const tip = fr._afb ? 'No subject was measured on this frame, so the AF-box level stands in (Settings: Subject mode, AF box level when no subject). T selects the subject of this burst'
-        : ta ? "The selected subject replaces this burst's levels in every mode (Shift+T clears)" : 'Rating mode (M)';
+        : ta ? "The selected subject sets this burst's levels in Subject mode (Shift+T clears)" : 'Rating mode (M)';
       const m = methodOf(fr);
       const lv = (l, pp) => l && VNAME[l] ? `<b style="color:${VCOL[l] || '#fff'}">${esc(VSHORT[l] || VNAME[l])}</b>${fin(pp) ? ` <span class="num">${fmt(pp, 2)}</span>` : ''}` : '';
       const off = fr.fa_s_off, offTip = fin(off) ? ` title="${esc(`the AF box is ${off >= 0.65 ? 'lagged: ' : ''}${fmt(off, 1)} box sizes off the subject centre`)}"` : '';
@@ -6034,9 +6025,12 @@
         const bb = fr.levels && fr.levels['box.' + S.src];
         sharp.push(['AF box', bb ? lv(bb[1], bb[0]) : '']);
         trk.push(['Subject', esc(SRC_NAME[S.src] || S.src)]);
-      } else {   // the headline is the AF box: show the Subject only when there is one
-        const sb = fr.levels && fr.levels['sub.' + S.src];
-        if (sb && VNAME[sb[1]] && !['nodata', 'nosubject', 'lost'].includes(sb[1])) {
+      } else {   // the headline is the AF box: show the Subject only when there is one (the selection's own measurement, else the finder's)
+        const te = taOf(fr), sb = fr.levels && fr.levels['sub.' + S.src];
+        if (te && VNAME[te[1]] && !['nodata', 'nosubject', 'lost'].includes(te[1])) {
+          sharp.push(['Subject', `${lv(te[1], te[0])} <span class="note" style="color:${TK_COL}">selection</span>`]);
+          trk.push(['Tracker', `<span style="color:${TK_COL}">${esc(TK_NAME[taBurst(fr.burst).tracker] || taBurst(fr.burst).tracker)}</span>`]);
+        } else if (sb && VNAME[sb[1]] && !['nodata', 'nosubject', 'lost'].includes(sb[1])) {
           sharp.push(['Subject', `${lv(sb[1], sb[0])} <span class="note">${esc(SRC_NAME[S.src] || S.src)}</span>`]);
           trk.push(['Subject', esc(SRC_NAME[S.src] || S.src)]);
         }
@@ -7884,11 +7878,12 @@
     function tkOf(fr) { return fr && TK.res && TK.dir === S.dir ? TK.map.get(fr.file) || null : null; }
     // the tracked box of a frame as drawn: the last track's own row, else the frame's entry of the applied selection
     // (Auto Seed or T: it survives a reload and covers Auto Seed's seed-first partial result, where TK.res is empty or
-    // belongs to another burst). Only the fields the drawing needs.
+    // belongs to another burst). Only the fields the drawing needs. A selection made with T stays drawn in AF box mode (its
+    // box only: the rating there is the AF box's); an automatic one is drawn in Subject mode only.
     function tkShown(fr) {
       const t = tkOf(fr);
       if (t) return t;
-      const e = taShownOf(fr);
+      const o = fr && taBurst(fr.burst), e = o && !o.auto ? taOf(fr) : taShownOf(fr);
       return e && Array.isArray(e[5]) && e[5].length >= 4 ? { file: fr.file, box: e[5], how: e[4], level: e[1], p: e[0] } : null;
     }
     function tkLabel(ctx, g, t, x0, y0, h, col, below) {
@@ -7987,7 +7982,7 @@
       if (TK.err) return `  ·  <span style="color:#f88">subject: ${esc(TK.err)}</span>`;
       const ap = fr && taShown(fr.burst);
       if (!ap && fr && S.rmode === 'sub' && asCleared(fr.burst) && !taBurst(fr.burst)) return `  ·  <span style="color:#889">${asClrTip()}</span>`;
-      if (!ap && fr && taBurst(fr.burst)) return `  ·  <span style="color:#889">auto subject kept for Subject mode</span>`;
+      if (!ap && fr && taBurst(fr.burst)) return `  ·  <span style="color:#889">${taBurst(fr.burst).auto ? 'auto subject' : 'selected subject'} kept for Subject mode</span>`;
       if (ap && (!TK.res || !tkOf(fr))) return '';   // the selector line names the tracker; no note is needed
       if (!TK.res) return '';
       const t = tkOf(fr);

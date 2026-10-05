@@ -3799,11 +3799,12 @@ class H(BaseHTTPRequestHandler):
         sources.yolo = {box, conf, outline, src, p, level}: the subject's box in image pixels, the mask network's
         confidence, its mask outline (segments [x0, y0, x1, y1] in image pixels along the packed mask's cell
         edges; the ellipse of a Box Ellipse subject), src ('mask', 'ellipse' or 'box'), and the frame's P(sharp) and level from
-        the selection. sources is {} when the burst has no selection or the subject is out of this frame"""
+        the selection. sources is {} when the burst has no selection, the subject is out of this frame, or mode=box (the AF box
+        rating mode: a selection is not used)"""
         p = STORE.allowed(q.get('p'))
         if not p:
             return self.json(dict(error='not under a root'), 403)
-        sel, _ = selected_frame(p, q.get('mode') != 'box')  # mode=box: an automatic selection counts as none
+        sel = None if q.get('mode') == 'box' else selected_frame(p)[0]  # mode=box (AF box rating): no selection counts
         if not sel:
             return self.json(dict(file=os.path.basename(p), sources={}))
         sj = _ent_subj(sel)
@@ -4181,7 +4182,7 @@ class H(BaseHTTPRequestHandler):
         fr = dict((st.get('fmap') or {}).get(name) or {})
         r = STORE.cache.get(sig(p)) or {}
         box = parse_box(r.get('mbox') or '') or parse_box(r.get('af_boxes') or fr.get('af_boxes') or '')
-        sel, _ = selected_frame(p, q.get('mode') != 'box')  # mode=box: an automatic selection counts as none
+        sel = None if q.get('mode') == 'box' else selected_frame(p)[0]  # mode=box (AF box rating): no selection counts
         margin = defocusview.MARGIN
         if sel:
             box, margin = [float(v) for v in (_ent_subj(sel).get('box') or sel[5])], defocusview.MARGIN_SUBJECT
@@ -4696,7 +4697,9 @@ class H(BaseHTTPRequestHandler):
         asked = q.get('mode') if q.get('mode') in ('subject', 'afsub', 'centre') else 'box'
         src = 'yolo' if asked in ('subject', 'afsub') else None
         s = sig(p)
-        sel, sov = selected_frame(p, asked != 'box') if asked != 'centre' else (None, None)
+        sel, sov = (
+            selected_frame(p) if asked not in ('box', 'centre') else (None, None)
+        )  # AF box and centre: no selection counts
         # the layer URLs name the selected subject's box too: a box-only selection (no mask) is drawn in mode box,
         # and the browser would otherwise keep showing the AF box's cached layers under the same URL
         key = libview.key_of(s + ('|sel|%s' % (sel[5],) if sel else ''))
