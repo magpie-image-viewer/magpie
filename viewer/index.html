@@ -995,6 +995,37 @@
       display: none;
     }
 
+    /* extended image tools (Y, third state): the column widens and each button shows its name and hotkey */
+    #viewer.ltext #stage {
+      --lbw: 190px;
+    }
+
+    #viewer.ltext #ltools button {
+      width: 100%;
+      justify-content: flex-start;
+      padding: 0 8px;
+    }
+
+    #viewer.ltext #ltools .lb {
+      display: block;
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-align: left;
+    }
+
+    #ltools .hk {
+      display: none;
+    }
+
+    #viewer.ltext #ltools .hk {
+      display: block;
+      flex: none;
+      opacity: .55;
+      font-size: 10px;
+    }
+
     /* narrow layout (Interface switch): below 900 px the AF panel is an overlay, opened with the button or I */
     #infobtn {
       display: none;
@@ -3509,7 +3540,7 @@
           <use href="#ic-levels" />
         </svg><span data-uw="Levels">Scores</span></button>
       <button id="t-ltools" class="vonly"
-        title="Image tools: show or hide the column of image toggles at the left of the image (tracker, follow, AF box, outline, labels, fit, focus map)"><svg
+        title="Image tools: the column of image toggles at the left of the image (tracker, follow, AF box, outline, labels, fit, focus map, motion). Each press goes to the next state: hidden, compact (icons), extended (icons with names and keys)"><svg
           class="tbi" aria-hidden="true">
           <use href="#ic-tools" />
         </svg>Tools</button>
@@ -8841,6 +8872,7 @@
       on('t-mv', MV.on); on('t-bm', BM.on); on('lt-bm', BM.on); mvSync();
       on('t-lv', LV.on); on('t-bs', BS.on); on('t-exif', EX.level > 0); on('t-fmap', FM.on);
       on('t-info', isNarrow() ? INFO.ov : infoOn()); on('t-ltools', ltoolsOn());
+      ltoolsLabels();
       on('t-strip', stripOn()); on('t-fd', FS.fd);
       const ex = document.getElementById('t-exif'); if (ex) ex.textContent = EX.level ? 'EXIF: ' + EX.NAMES[EX.level] : 'EXIF';
     }
@@ -8855,7 +8887,14 @@
     // brings the filmstrip with it; the column (Y) follows the panel until the user has chosen it once. Each is remembered.
     const infoOn = () => !!store.get('info', false);
     const stripOn = () => { const v = store.get('strip', null); return v === null ? infoOn() : !!v; };
-    const ltoolsOn = () => { const v = store.get('ltools', null); return v === null ? infoOn() : !!v; };
+    // The image tools column (Y) has three states: 'hidden', 'compact' (icons) and 'extended' (icons with names and keys).
+    // It is stored as that string; an old stored true reads as compact, false as hidden, nothing stored follows the AF panel.
+    const LT_MODES = ['hidden', 'compact', 'extended'];
+    const ltoolsMode = () => {
+      const v = store.get('ltools', null);
+      return LT_MODES.includes(v) ? v : v === true ? 'compact' : v === false ? 'hidden' : infoOn() ? 'compact' : 'hidden';
+    };
+    const ltoolsOn = () => ltoolsMode() !== 'hidden';
     function infoApply() {
       const v = $('#viewer'), n = isNarrow();
       v.classList.toggle('narrow', n);
@@ -8863,6 +8902,7 @@
       v.classList.toggle('infoov', n && INFO.ov);
       v.classList.toggle('nostrip', !stripOn());
       v.classList.toggle('noltools', !ltoolsOn());
+      v.classList.toggle('ltext', ltoolsMode() === 'extended');
       $('#infobtn').classList.toggle('on', n && INFO.ov);
     }
     function toggleInfo() {
@@ -8871,7 +8911,23 @@
       infoApply(); relayoutViewer(); setRender();
     }
     function toggleStrip() { store.set('strip', !stripOn()); infoApply(); relayoutViewer(); setRender(); }
-    function toggleLtools() { store.set('ltools', !ltoolsOn()); infoApply(); relayoutViewer(); setRender(); }
+    function toggleLtools() {
+      const m = LT_MODES[(LT_MODES.indexOf(ltoolsMode()) + 1) % LT_MODES.length];
+      store.set('ltools', m); infoApply(); relayoutViewer(); setRender(); tbSync();
+      toast('Image tools: ' + m + '. Y cycles hidden, compact, extended.');
+    }
+    // the names and hotkeys shown beside the icons in the extended column: the name is each button's tip heading (it follows
+    // the live state, for example Follow target), the key comes from the hotkey table
+    function ltoolsLabels() {
+      for (const b of document.querySelectorAll('#ltools button')) {
+        let lb = b.querySelector('.lb'), hk = b.querySelector('.hk');
+        if (!lb) { lb = document.createElement('span'); lb.className = 'lb'; b.append(lb); }
+        if (!hk) { hk = document.createElement('span'); hk.className = 'hk'; b.append(hk); }
+        const name = b.dataset.tipt || b.getAttribute('aria-label') || '', k = (HK.find(h => h[0] === '#' + b.id) || [])[1] || '';
+        if (lb.textContent !== name) lb.textContent = name;
+        if (hk.textContent !== k) hk.textContent = k;
+      }
+    }
 
     // ---------- Motion overlay (key N) ----------
     // Pan Diff (field/motion.py, GET /api/motion): the pan of the camera, the blobs that move against it and the track

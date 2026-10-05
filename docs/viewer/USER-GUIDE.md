@@ -119,7 +119,7 @@ Arrow keys move the selection. Up and down move to the thumbnail visually above 
 
 ### The image-control bar
 
-In the viewer, a narrow vertical bar of icon buttons stands at the left edge of the image area, full height; the main image starts right of it. It holds the controls of the main image:
+In the viewer, a narrow vertical bar of icon buttons stands at the left edge of the image area, full height; the main image starts right of it. Y (or *Tools* in the top bar) cycles it through three states: hidden, compact (icons only) and extended, where the bar is about 190 px wide and shows the name of each button with its hotkey at the right (the name of *Follow target* shows the current target); the image area is that much narrower and the image is fitted again. The state is remembered; an older setting of on reads as compact, off as hidden. It holds the controls of the main image:
 
 - *Track* (T): on while the subject selection waits for a seed, or while the burst has a tracked subject. *Clear tracking* (Shift+T) removes the tracked subject of the burst.
 - *Follow target* (L): cycles AF box, Subject and Track. It is highlighted while the target is not the AF box, and its tip names the current target.
@@ -135,7 +135,7 @@ The top bar is one fixed line above the grid and above the viewer; the image vie
 
 **Activity area.** A single spinner and one short line replace the separate progress bars and busy badges. It shows the most important running job (first analysis pass with a percentage, re-analysis, loading the full-size image, the tracker stages after T, Auto Seed, the focus map, the library view, the blur scale, the EXIF read, the folder scan). When more jobs run, a `+N` badge counts them and the hover tip lists all of them. A job with a known share shows its percentage; the others show the seconds they have run. When nothing runs it shows the box backend (`box: cpp`), or the failure of the analysis in red; its tip has the backend and Noise Gate details. With reduced-motion set in the system, the spinner does not turn.
 
-The rarely used buttons are always under **⋯**: *Filter*, *Focus map* (G), *Blur scale* (R), *EXIF* (E), *Copy to folder…* (C), *Edit EXIF rows…* (Shift+E), and in the viewer *Library* (V), *Motion* (D), *Strip*, *fd*, *Fit* (0). Their hotkeys work as before. In viewer mode the bar shows *‹ Back* (Esc), the file name with its place in the list and the burst chip, the activity area in the middle, and at the right *Levels* (H), *Tools* (Y), *Info* (I), *Full* (F), **⋯**, *Settings* (O) and *?*.
+The rarely used buttons are always under **⋯**: *Filter*, *Focus map* (G), *Blur scale* (R), *EXIF* (E), *Copy to folder…* (C), *Edit EXIF rows…* (Shift+E), and in the viewer *Library* (V), *Motion* (D), *Strip*, *fd*, *Fit* (0). Their hotkeys work as before. In viewer mode the bar shows *‹ Back* (Esc), the file name with its place in the list and the burst chip, the activity area in the middle, and at the right *Levels* (H), *Tools* (Y; hidden, compact, extended), *Info* (I), *Full* (F), **⋯**, *Settings* (O) and *?*.
 
 **Full screen** (F or the *Full* button, in the browser and in the viewer) uses the browser's full screen. The top bar floats over the image, and after about 2 s without a mouse move or key every bar fades out; the next move or key brings them back, and the top bar stays while something is loading. The choice is remembered; after a reload the browser may ask for one click, shown as a hint under the top bar. In blind mode the level chip stays hidden, in full screen too.
 
