@@ -652,6 +652,30 @@
       gap: 6px;
     }
 
+    /* short bursts (up to PACK_MAX shown frames) packed side by side: a wrapping row of outlined groups, one per burst */
+    .pack {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 14px;
+      align-items: flex-start;
+      margin: 10px 0 4px;
+    }
+
+    .grp {
+      border: 1px solid var(--edge);
+      border-radius: 4px;
+      padding: 3px;
+      cursor: pointer;
+    }
+
+    .grp.single {
+      border-style: dashed;
+    }
+
+    .grp .cells {
+      flex-wrap: nowrap;
+    }
+
     .cell {
       position: relative;
       width: var(--tw);
@@ -677,7 +701,7 @@
       aspect-ratio: 3 / 2;
       background: #151515;
       overflow: hidden;
-      border-bottom: 3px solid var(--nodata);
+      border-bottom: 3px solid #4a4b50;
     }
 
     .cell img {
@@ -708,27 +732,6 @@
       border: 1px solid #fff;
       pointer-events: none;
       opacity: .85;
-    }
-
-    .cell .badge {
-      position: absolute;
-      right: 3px;
-      top: 3px;
-      padding: 0 4px;
-      border-radius: 2px;
-      font-weight: 700;
-      font-size: 11px;
-      background: rgba(0, 0, 0, .72);
-    }
-
-    .cell .badge .lvi {
-      width: 14px;
-      height: 14px;
-      vertical-align: -3px;
-    }
-
-    .cell .badge.bl {
-      top: 19px;
     }
 
     .cell .star {
@@ -1464,17 +1467,25 @@
 
     /* one row of two fixed-height bars under the thumbnail: left = focus (AF level colour), right = motion blur (level colour,
        grey hatching = unrated or too few tiles). Only the colour carries the value; the number is in the tooltip. */
-    .si .sb {
-      position: absolute;
-      left: 0;
-      top: 83px;
-      width: 120px;
+    .sb {
+      width: 100%;
       height: 14px;
       display: flex;
       gap: 3px;
     }
 
-    .si .sb>div {
+    .si .sb {
+      position: absolute;
+      left: 0;
+      top: 83px;
+      width: 120px;
+    }
+
+    .cell .sb {
+      margin-top: 3px;
+    }
+
+    .sb>div {
       position: relative;
       flex: 1 1 0;
       min-width: 0;
@@ -1483,16 +1494,16 @@
       background: #1d1e21;
     }
 
-    .si .sb i {
+    .sb i {
       position: absolute;
       inset: 0;
     }
 
-    .si .sb i.un {
+    .sb i.un {
       background: repeating-linear-gradient(135deg, #55575d 0 2px, #26272b 2px 5px);
     }
 
-    .si .sb b {
+    .sb b {
       position: absolute;
       inset: 0;
       display: flex;
@@ -5287,6 +5298,7 @@
     }
 
     // ---------- grid ----------
+    const PACK_MAX = 3;   // bursts of up to this many shown frames sit side by side in one wrapping row (patchGrid)
     function burstHeader(b, shown) {
       if (!b) return '';
       const sc = scoresOn();
@@ -5318,19 +5330,16 @@
       const col = sc && f.level ? VCOL[f.level] : '#ffffff';
       if (S.ov.box && box) over += place(box, 'box', col);
       if (S.ov.box) for (const p of pts) over += place(p, 'pt', '#ffffff');
-      const badge = sc && VSHORT[f.level] ? `<div class="badge" style="color:${VCOL[f.level]}" title="${esc(VNAME[f.level])} · p_sharp ${fmt(f.fa_p, 2)}${f._trk ? ' · from the selected subject (Shift+T clears)' : f._afb ? ' · AF box level (no subject measured)' : ''}">${lvIco(f.level)} ${VSHORT[f.level]}${f._trk ? ' <span style="color:' + TK_COL + '">T</span>' : f._afb ? ' <span style="color:#889">AF</span>' : ''}</div>` : '';
-      const bm = sc ? blurOf(f) : null;
-      const bbadge = bm ? `<div class="badge bl" style="color:${bm.weak ? '#8a8a8a' : BCOL[bm.lvl] || '#fff'}" title="${esc(blurTip(bm))}">${bm.weak ? 'blur ?' : bm.lvl === 'none' ? 'no blur' : (bm.sat ? '≥ ' : '') + fmt(bm.px, 0) + ' px'}</div>` : '';
+      const irow = sc ? sbBars(f, true) : '';
       const mr = myRate(f), ro = rateOf(f), ur = mr ? `<div class="ur rc" title="your rating: ${esc(ro.label)}">${ro.html}</div>` : '';
       const star = starOf(f) ? `<div class="star">${starOf(f)}</div>` : '';
       const fz = f.frozen === 1 ? '<div class="fz">frozen</div>' : f.error ? `<div class="fz" title="${esc(f.note || f.error)}">${f.hdr ? 'HDR' : f.note ? 'n/a' : 'error'}</div>` : '';
       const cp = copiedTo(f.file) ? `<div class="cp" title="copied to ${esc(copiedTo(f.file))}">C</div>` : '';
-      const bcol = sc && f.level ? VCOL[f.level] : '#4a4b50';
       const sgap = shotGapOf(f), ssi = shotInfo(f);
       const stip = sgap ? ` · ${sgap} frame${sgap > 1 ? 's' : ''} missing before it (camera shot counter)` : '';
-      return `<div class="cell${sgap ? ' sg' : ''}" data-k="${k}" data-f="${esc(f.file)}" title="${esc(f.file + stip)}"><div class="im" style="border-bottom-color:${bcol}">` +
+      return `<div class="cell${sgap ? ' sg' : ''}" data-k="${k}" data-f="${esc(f.file)}" title="${esc(f.file + stip)}"><div class="im">` +
         `<img loading="lazy" decoding="async"${tr.img ? ` style="${tr.img}"` : ''} src="${url('thumb', f.file)}" alt="">` +
-        (over && r % 180 ? `<div class="ov" style="left:${50 * (1 - tr.wf)}%;width:${100 * tr.wf}%;top:${50 * (1 - tr.hf)}%;height:${100 * tr.hf}%">${over}</div>` : over) + `${badge}${bbadge}${star}${fz}${ur}${cp}</div>` +
+        (over && r % 180 ? `<div class="ov" style="left:${50 * (1 - tr.wf)}%;width:${100 * tr.wf}%;top:${50 * (1 - tr.hf)}%;height:${100 * tr.hf}%">${over}</div>` : over) + `${star}${fz}${ur}${cp}</div>${irow}` +
         `<div class="name">${esc(f.file)}${ssi ? ` <span class="sh" title="${esc(shotTip(ssi))}">#${ssi.n}</span>` : ''}</div></div>`;
     }
     function renderGrid() { patchGrid(null); $('#grid').scrollTop = 0; }
@@ -5355,18 +5364,36 @@
       for (const f of S.view) shownPer.set(f.burst, (shownPer.get(f.burst) || 0) + 1);
       S.lastBurst = S.order.length ? S.frames.get(S.order[S.order.length - 1])?.burst : null;
       const frag = document.createDocumentFragment();
-      let cur, cells = null;
+      // runs of consecutive frames of one burst; a run of 1..PACK_MAX frames of a known burst is packed
+      const runs = [];
       S.view.forEach((f, k) => {
-        if (!cells || f.burst !== cur) {
-          const b = f.burst != null && f.burst !== cur ? S.bursts.get(f.burst) : null;
-          if (b) frag.append(htmlEl(burstHeader(b, shownPer.get(f.burst))));
-          cur = f.burst; cells = document.createElement('div'); cells.className = 'cells'; frag.append(cells);
-        }
+        const r = runs[runs.length - 1];
+        if (r && r.burst === f.burst) r.ks.push(k); else runs.push({ burst: f.burst, ks: [k] });
+      });
+      const cellOf = k => {
+        const f = S.view[k];
         let el = old.get(f.file);
         if (!el || changed.has(f.file)) el = htmlEl(cellHTML(f, k));
         else { el.dataset.k = k; el.classList.remove('sel'); }
-        cells.append(el);
-      });
+        return el;
+      };
+      const cellsOf = ks => { const c = document.createElement('div'); c.className = 'cells'; c.append(...ks.map(cellOf)); return c; };
+      let pack = null;
+      for (const r of runs) {
+        const b = r.burst != null ? S.bursts.get(r.burst) : null;
+        if (b && r.ks.length <= PACK_MAX) {
+          if (!pack) { pack = document.createElement('div'); pack.className = 'pack'; frag.append(pack); }
+          const g1 = document.createElement('div');
+          g1.className = 'grp' + (b.n <= 1 ? ' single' : ''); g1.dataset.b = b.burst;
+          g1.title = b.n <= 1 ? `Single frame · ${(b.start || '').slice(11, 22)}`
+            : `Burst ${b.burst} · ${b.n} frames${r.ks.length !== b.n ? ` (${r.ks.length} shown)` : ''} · ${fmt(b.fps, 1)} fps · ${(b.start || '').slice(11, 22)}`;
+          g1.append(cellsOf(r.ks)); pack.append(g1);
+          continue;
+        }
+        pack = null;
+        if (b) frag.append(htmlEl(burstHeader(b, shownPer.get(r.burst))));
+        frag.append(cellsOf(r.ks));
+      }
       if (!S.view.length && S.loading) frag.append(htmlEl('<p class="note">Loading the folder…</p>'));
       else if (!S.view.length) {
         const row = S.dirs.find(d => d.path === S.dir), deeper = row ? (row.sub || 0) - (row.n || 0) : 0;
@@ -7080,23 +7107,31 @@
       if (last) { last.k1 = n - 1; last.x1 = x - FS.GAP; }
       FS.xs = xs; FS.segs = segs; FS.total = x;
     }
+    // The two indicator bars shared by the filmstrip item and the folder-view cell (one row, `.sb`): left = focus (the level
+    // colour; grey when there is no score, single-point AF a little brighter), right = motion blur (the level colour, grey
+    // hatching when unrated or too few tiles). The values are in the tooltips. `icons`: draw the focus and blur icons on the bars.
+    // Hidden scores: grey stubs for the focus bar only.
+    function sbBars(f, icons) {
+      const sc = scoresOn(), v = levelOf(f), bm = sc ? blurOf(f) : null;
+      const fcol = sc && (fin(f.fa_p) || v === 'noedge') ? VCOL[v] : f.af_mode === 'single' ? '#55575d' : '#3a3b40';
+      const lab = t => icons ? `<b>${t === 'focus' ? iconFocus(11) : iconBlur(11)}</b>` : '';
+      const src = f._trk ? ' · from the selected subject (Shift+T clears)' : f._afb ? ' · AF box level (no subject measured)' : '';
+      const ftip = sc && VSHORT[f.level] ? `focus: ${VNAME[f.level]}, p ${fmt(f.fa_p, 2)}${src}` : 'focus';
+      const fb = `<div title="${esc(ftip)}"><i style="background:${fcol}"></i>${sc ? lab('focus') : ''}</div>`;
+      const bl = sc ? `<div title="${esc(bm ? blurTip(bm) : 'Motion blur not rated')}">${bm && !bm.weak ? `<i style="background:${BCOL[bm.lvl] || '#fff'}"></i>` : '<i class="un"></i>'}${lab('blur')}</div>` : '';
+      return `<div class="sb">${fb}${bl}</div>`;
+    }
     function stripItemHTML(k) {
       const f0 = S.view[k], f = S.frames.get(f0.file) || f0, sc = scoresOn(), v = levelOf(f);
-      // focus bar colour: the level; grey when no score (single-point AF reads brighter than the rest)
-      const fcol = sc && (fin(f.fa_p) || v === 'noedge') ? VCOL[v] : f.af_mode === 'single' ? '#55575d' : '#3a3b40';
       const mr = myRate(f), st = starOf(f), cp = copiedTo(f.file);
       const so = (st ? `<i class="st">${st}</i>` : '') +
         (mr ? `<i class="rc" title="your rating: ${esc(rateOf(f).label)}">${rateOf(f).html}</i>` : '') +
         (cp ? `<i class="cp" title="copied to ${esc(cp)}">C</i>` : '') +
         `<i class="sn">${esc(((f.file || '').replace(/\.[^.]*$/, '').match(/\d+$/) || [f.file || ''])[0])}${shotInfo(f) ? ` <u>#${shotInfo(f).n}</u>` : ''}</i>`;
       const bm = sc ? blurOf(f) : null;
-      const lab = FS.IW >= STRIP_ICON_MIN_W ? t => `<b>${t === 'focus' ? iconFocus(11) : iconBlur(11)}</b>` : () => '';   // icons only when the bars are wide enough
-      const ftip = sc && VSHORT[f.level] ? `focus: ${VNAME[f.level]}, p ${fmt(f.fa_p, 2)}` : 'focus';
-      const fb = `<div title="${esc(ftip)}"><i style="background:${fcol}"></i>${sc ? lab('focus') : ''}</div>`;
-      const bl = sc ? `<div title="${esc(bm ? blurTip(bm) : 'Motion blur not rated')}">${bm && !bm.weak ? `<i style="background:${BCOL[bm.lvl] || '#fff'}"></i>` : '<i class="un"></i>'}${lab('blur')}</div>` : '';
       const marks = (f.frozen === 1 ? '<i class="fz"></i>' : '') + (S.frames.has(f.file) && f.af_mode !== 'single' ? '<i class="mx">×</i>' : '');
       const sgap = shotGapOf(f), tip = `${f.file}${shotInfo(f) ? ` · shot ${shotInfo(f).text}` : ''}${sgap ? ` · ${sgap} missing before it` : ''}${sc && VSHORT[f.level] ? ` · ${VNAME[f.level]} p ${fmt(f.fa_p, 2)}` : ''}${f._afb ? ' · AF box level' : ''}${f.frozen === 1 ? ' · frozen box' : ''}${cp ? ' · copied to ' + cp : ''}`;
-      return [so, `<div class="sb">${fb}${bl}</div>${marks}`, tip + (bm ? ` · blur ${bm.weak ? '?' : bm.lvl + ' ' + (bm.sat ? '≥ ' : bm.capped ? '≤ ' : '') + fmt(bm.px, 0) + ' px' + (bm.capped ? ' (limited by 1/' + bm.exp + ' s)' : '')}` : '')];
+      return [so, `${sbBars(f, FS.IW >= STRIP_ICON_MIN_W)}${marks}`, tip + (bm ? ` · blur ${bm.weak ? '?' : bm.lvl + ' ' + (bm.sat ? '≥ ' : bm.capped ? '≤ ' : '') + fmt(bm.px, 0) + ' px' + (bm.capped ? ' (limited by 1/' + bm.exp + ' s)' : '')}` : '')];
     }
     function fillStripItem(e, k) {
       const [so, rest, tip] = stripItemHTML(k);
@@ -10121,7 +10156,7 @@
       grid.addEventListener('click', e => {
         const c = e.target.closest('.cell');
         if (c) return select(+c.dataset.k, false);
-        const h = e.target.closest('.bh');
+        const h = e.target.closest('.bh, .grp');      // a burst header, or the outline of a packed burst
         if (h) {
           const b = S.bursts.get(+h.dataset.b);
           let k = b && b.best && scoresOn() ? S.view.findIndex(f => f.file === b.best) : -1;
