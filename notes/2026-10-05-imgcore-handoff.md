@@ -40,7 +40,15 @@ Repositories sit side by side under one parent folder (`<root>`).
 - Phase 3 and 4 progress (branches `imgcore` in crxfast and sharplib, worktrees `.claude/worktrees/imgcore`; not
   merged until Tasks 3.5 and 4.7; builds in `$MAGPIE_DATA/build/imgcore-crx/` and `imgcore-sharp/`):
   - crxfast Task 3.1 `a5b7aa0` (FetchContent, pinned), Task 3.2 `274b46d` (split into 10 modules; pure move checked
-    by a normalized line diff; parity 8 OK per tag; crxbench within 1 %). Task 3.3 (ABI 2) running.
+    by a normalized line diff; parity 8 OK per tag; crxbench within 1 %), Task 3.3 `5dbd2a3` (ABI 2; parity 8 OK per tag at threads 1, 4 and auto; ctmd exports in
+    `include/crxfast/ctmd.h`; `crxfast_open` opens the file before LibRaw so a missing file is always `IC_E_IO`).
+    ABI 2 threads: 0 means all cores (ABI 1: one thread), so magpie's bindings pass explicit counts.
+  - Task 3.4 dropped by its gate: LibRaw's share of `crxfast_open` is about 0.14 ms of 3.8 ms per open. The other
+    3.1 ms is crxfast's own mdat header read and parse (`readImageHeaders`), about 3.7 % of a 100 ms window decode:
+    a lead for later, not part of this programme.
+  - Library merges (Tasks 3.5 and 4.7) are held until Phase 5 is ready: `launch.py` rebuilds `../crxfast/build` and
+    `../sharplib/build` incrementally on every start, so ABI 2 or 4 on main would break the user's viewer before
+    magpie's bindings move. Merge the three branches together at Task 5.6.
   - sharplib Task 4.1 `d08c61c` (pool, FP helper, ISA from imgcore; `par.h` deleted; ctest 25/25, parity 123 OK;
     1-thread bench +0.9 %, all-cores -24 %). Deviations: the batch is capped at 64 threads; Pan Diff keeps its old
     mapping (auto up to 8, explicit up to 64) instead of the plan's cap 8. Task 4.2 (split sharp.cpp) running.
