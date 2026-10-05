@@ -50,7 +50,7 @@ Each run goes through these steps. A step that is already done costs next to not
 - `--clean-build` deletes the CMake build folders of `field/native`, `sharplib` and `crxfast` before building. Only a folder that holds a `CMakeCache.txt` is removed.
 - `--portable` builds `field/native` without `-march=native`, for a copy that runs on other CPUs.
 - `--get-sharplib` is accepted and ignored: `launch.py` always clones a missing `sharplib` or `crxfast` checkout (remotes `MAGPIE_SHARPLIB_GIT`, `MAGPIE_CRXFAST_GIT`).
-- `--get-models` gets the detector models and the NanoTrack models without asking (step 5). `--export-models` is an older name for it.
+- `--get-models` gets the detector models without asking (step 5). `--export-models` is an older name for it.
 - `--no-detector` skips the detector: no install, and the viewer starts with `--detector off`.
 - `--venv DIR` uses or creates that virtual environment.
 - `--host`, `--port` and `--state-dir` are passed to the viewer. `--lan` serves the whole local network (`--host 0.0.0.0`); the default is `127.0.0.1`, this computer only.

@@ -74,13 +74,11 @@ MIN_SIDE = 32  # smallest seed box side, full-res px (4 px at the 1/SC tracking 
 AHEAD = 2  # frames read and grey-decoded ahead of the tracker on worker threads (0: none; 2 was as fast as 4)
 VEL_UNKNOWN_COAST = 1  # no motion estimate yet (first step after the seed or a re-acquisition): a detector search that
 # finds nothing is repeated with the region and gate of this many more coasted frames
-VERSION = 't10'  # t10: Nano Tracker anchor frames (YOLO every N-th frame, Anchor Reseed); t9: Mask Check, a detector mask that does not cover the anchor (single AF box, else tracked box)
+VERSION = 't9'  # t9: Mask Check, a detector mask that does not cover the anchor (single AF box, else tracked box)
 # gives way to the Box Ellipse; t8: Box Ellipse, the tracked box's ellipse stands in for a missing detector mask in
 # the Subject Score, and the 'best' Subject variant with refitted coefficients; t7: Seed Merge, and the detector gate
 # widened while the velocity is unknown; t6: the subject network's mask and Subject Score (af_viewer.track_subject)
-TRACKERS = ('combined', 'classic', 'crawl', 'nano')
-NANO_ANCHOR = 3  # Nano Tracker: the detector runs on every N-th frame from the seed (viewer setting, 1 to 5)
-NANO_ANCHOR_MAX = 5
+TRACKERS = ('combined', 'classic', 'crawl')
 
 _lib = None
 _state = None
@@ -133,24 +131,12 @@ def status():
     return _state or ''
 
 
-def _nano_ok():
-    from field import nanotrack
-
-    return nanotrack.available()
-
-
 def trackers(nn=True):
     """-> the trackers that can run here: combined (needs the neural networks, nn), classic, and crawl (needs a
     library with sharp_crawl_at)"""
     if _load() is None:
         return []
-    return [
-        t
-        for t in TRACKERS
-        if (t != 'combined' or nn)
-        and (t != 'crawl' or hasattr(_lib, 'sharp_crawl_at'))
-        and (t != 'nano' or (nn and _nano_ok()))
-    ]
+    return [t for t in TRACKERS if (t != 'combined' or nn) and (t != 'crawl' or hasattr(_lib, 'sharp_crawl_at'))]
 
 
 # ---- geometry ---------------------------------------------------------------------------------------------
@@ -638,7 +624,6 @@ def track(
     tracker=None,
     merge=False,
     on_frame=None,
-    anchor=NANO_ANCHOR,
 ):
     """follow seed_box (full-res px) on frame seed_i through frames 0 .. n-1 of a burst.
     read(i) -> (jpeg bytes, W, H): the frame's full-size embedded JPEG (field/cr3.read_cr3).
@@ -648,9 +633,7 @@ def track(
     and nothing inside holds the subject) or is not found for MAX_COAST frames in a row ('lost'); those frames
     have no box. The combined tracker takes the subject up again ('reacquired') when a whole-frame detection
     of its class is sure enough (REACQ_CONF) and about its last size; the classic tracker stays out or lost.
-    tracker 'nano': the Nano Tracker (field/nanotrack.py; the neural networks must be on), 'crawl': the Crawl Tracker.
-    anchor (Nano Tracker only; others ignore it): the detector runs on every anchor-th frame counted from the seed
-    (1 = every frame, 0 = never; clamped to 0 .. NANO_ANCHOR_MAX), see Anchor Reseed in _nano_step.
+    tracker 'crawl': the Crawl Tracker.
     merge (combined tracker only; Auto Seed): Seed Merge, see _merge_ends: a second track from the burst's far end
     is merged into the first frame by frame. Off for a seed the user drew: nothing vouches that a detection at the
     far end is the user's subject.
@@ -661,15 +644,10 @@ def track(
     if _load() is None:
         raise Unavailable(_state)
     tracker = tracker or ('combined' if nn else 'classic')
-    anchor = max(0, min(int(anchor), NANO_ANCHOR_MAX))
     if tracker not in TRACKERS:
         raise ValueError(f'unknown tracker {tracker!r}')
     if tracker == 'crawl' and not hasattr(_lib, 'sharp_crawl_at'):
         raise Unavailable('the library has no sharp_crawl_at; rebuild sharplib')
-    if tracker == 'nano' and not _nano_ok():
-        from field import nanotrack
-
-        raise Unavailable(f'NanoTrack: {nanotrack.status()}')
     nn = tracker == 'combined'
     out = [None] * n if on_frame is None else _Out(n, on_frame)
     t0 = time.perf_counter()
@@ -685,10 +663,7 @@ def track(
     order = [i for rng in dirs for i in rng]
     ah = None
     try:
-        if tracker == 'nano':
-            ah = _Ahead(read, order, decode=lambda j: None)  # the frames' reads only: the crop follows the subject
-            _nano_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, seed_mask, seed_cls, t0, t1, anchor)
-        elif tracker == 'crawl':
+        if tracker == 'crawl':
             ah = _Ahead(read, order, decode=_crawl_decode)
             _crawl_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, seed_mask, t0, t1)
         else:
@@ -872,195 +847,6 @@ def _remap_mask(mask, mbox, box):
     if xs1 > xs0 and ys1 > ys0:
         out[ys0 - oy : ys1 - oy, xs0 - ox : xs1 - ox] = mask[ys0:ys1, xs0:xs1]
     return out
-
-
-# ---- the Nano Tracker -------------------------------------------------------------------------------------
-# NanoTrack (field/nanotrack.py, a Siamese network on onnxruntime CPU) on every frame, on a search crop decoded
-# straight from the JPEG at a reduced DCT scale. Its score is the object probability of the best cell of its
-# response grid. While the score is at least NANO_OK its box is the tracked box. Below that the subject may have
-# jumped, been occluded or changed too much for the template, and the frame is re-detected: the detector when it
-# can run (association as in the Detector Tracker, then a fresh NanoTrack template from the detection), else the
-# Template Tracker's NCC match (1/8 grey, the seed's template). Nothing found: coast, out and lost as in the
-# other trackers; a lost subject is taken up again by the detector (REACQ_*) when it can run. The tracker needs
-# the Neural networks setting on (it is a model); with it off the classic tracker runs.
-
-NANO_OK = (
-    0.95  # NanoTrack score from which its box is taken (0.95 to 0.99 are alike; below, it follows the wrong thing)
-)
-NANO_REF = 0.2  # from this score its box also serves as a reference for the detector association
-NANO_VEL = 0.5  # the search is centred on the last centre + this x the last motion
-ANCHOR_AGREE = 0.5  # anchor frame: the Nano box stands when its IoU with the associated detection is at least this
-
-
-class _NanoTrack:
-    def __init__(self, nano, box, cls, seed):
-        self.nano, self.cls = nano, cls
-        self.box = tuple(float(v) for v in box)
-        self.v = (0.0, 0.0)
-        self.area0 = max(1.0, (self.box[2] - self.box[0]) * (self.box[3] - self.box[1]))
-        self.coast, self.state, self.gone = 0, None, 0
-        self.vfresh = True  # as _Track.vfresh
-        self.seed = seed  # (jpg, seed box, seed mask) for the Template Tracker fallback
-        self.cl = None
-
-    def classic(self):
-        """the Template Tracker's state on the seed frame (made on first use)"""
-        if self.cl is None:
-            jpg, box, mask = self.seed
-            self.cl = _Track(_grey(jpg), box, mask, self.cls)
-        return self.cl
-
-    def place(self, box, jpg, W, H, fresh=False):
-        """the subject is at box: the box, the search position and (fresh) the template follow"""
-        self.box = tuple(float(v) for v in box)
-        cx, cy = _c(self.box)
-        self.nano.move(cx, cy, self.box[2] - self.box[0], self.box[3] - self.box[1])
-        if fresh:
-            self.nano.init(jpg, W, H, self.box)
-
-
-def _nano_step(tr, jpg, W, H, det, ms, anchor=False):
-    """one frame of the Nano Tracker -> result dict (box, how, nano, ncc, conf, cls, vis). On an anchor frame (and
-    with the detector available) the detector runs and its association (_det_search) is compared with the Nano box:
-    IoU under ANCHOR_AGREE takes the detection and a fresh NanoTrack template (Anchor Reseed), else the Nano box
-    stands. No associable detection leaves the frame to the usual rules"""
-    bw, bh = tr.box[2] - tr.box[0], tr.box[3] - tr.box[1]
-    pred = _shift(tr.box, NANO_VEL * tr.v[0], NANO_VEL * tr.v[1])
-    full = _shift(tr.box, *tr.v)
-    vis = _vis(full, W, H)
-    tr.nano.ms = {}
-    r = tr.nano.step(jpg, W, H, centre=_c(pred))
-    for k, v in tr.nano.ms.items():
-        ms[k] = ms.get(k, 0.0) + v
-    score = r['score']
-    res = dict(nano=score, ncc=None, second=None, conf=None, cls=None, vis=round(vis, 3))
-    nbox = _clip(r['box'], W, H)
-    a = math.sqrt(max(1e-9, (nbox[2] - nbox[0]) * (nbox[3] - nbox[1]) / tr.area0))
-    if not SIZE_LIM[0] <= a <= SIZE_LIM[1]:  # the box stays within SIZE_LIM of the seed's size
-        k = min(max(a, SIZE_LIM[0]), SIZE_LIM[1]) / a
-        cx, cy = _c(nbox)
-        nw, nh = (nbox[2] - nbox[0]) * k, (nbox[3] - nbox[1]) * k
-        nbox = _clip((cx - nw / 2, cy - nh / 2, cx + nw / 2, cy + nh / 2), W, H)
-    new, how, fresh = None, None, False
-    searched = False
-    if anchor and det:
-        best = _det_search(tr, jpg, [full] + ([nbox] if score >= NANO_REF else []), bw, bh, W, H, ms)
-        searched = True
-        if best is not None:
-            res.update(conf=float(best['conf']), cls=int(best['cls']))
-            if iou(nbox, best['box']) < ANCHOR_AGREE:
-                new, how, fresh = tuple(best['box']), 'yolo', True
-            else:
-                new, how = nbox, 'nano'
-    if new is None and score >= NANO_OK:
-        new, how = nbox, 'nano'
-    if new is None:
-        if det and not searched:
-            refs = [full] + ([nbox] if score >= NANO_REF else [])
-            best = _det_search(tr, jpg, refs, bw, bh, W, H, ms)
-            if best is not None:
-                new, how, fresh = tuple(best['box']), 'yolo', True
-                res.update(conf=float(best['conf']), cls=int(best['cls']))
-        if new is None:  # the Template Tracker's match with the seed's template
-            t0 = time.perf_counter()
-            cl = tr.classic()
-            cl.box, cl.v = tr.box, tr.v
-            g = _grey(jpg)
-            m = _ncc(cl, g, *_c(full), bw, bh, None)
-            ms['ncc'] = ms.get('ncc', 0) + 1e3 * (time.perf_counter() - t0)
-            if m is not None:
-                res.update(ncc=m['score'], second=m['second'])
-                if m['score'] >= NCC_OK:
-                    s_ = m['scale']
-                    cx, cy = m['cx'] * SC, m['cy'] * SC
-                    new, how = (
-                        _clip((cx - bw * s_ / 2, cy - bh * s_ / 2, cx + bw * s_ / 2, cy + bh * s_ / 2), W, H),
-                        'ncc',
-                    )
-    if new is None and vis < VIS_OUT and score < NCC_STAY:  # it has left the frame (as in _step)
-        tr.state = 'out'
-        res.update(box=None, how='out')
-        return res
-    if new is None:
-        tr.coast += 1
-        if tr.coast > MAX_COAST:
-            tr.state = 'lost'
-            res.update(box=None, how='lost')
-            return res
-        tr.v = (tr.v[0] * 0.9, tr.v[1] * 0.9)
-        tr.place(full, jpg, W, H)
-        res.update(box=tuple(int(round(v)) for v in _clip(full, W, H)), how='coast')
-        return res
-    tr.coast = 0
-    tr.vfresh = False
-    (ox, oy), (nx, ny) = _c(tr.box), _c(new)
-    tr.v = (V_KEEP * tr.v[0] + (1 - V_KEEP) * (nx - ox), V_KEEP * tr.v[1] + (1 - V_KEEP) * (ny - oy))
-    tr.place(new, jpg, W, H, fresh)
-    res.update(box=tuple(int(round(v)) for v in new), how=how)
-    return res
-
-
-def _nano_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, seed_mask, seed_cls, t0, t1, anchor=0):
-    """track() for the Nano Tracker from its seed frame on: the template, then both directions. Every anchor-th
-    frame counted from the seed (both directions) is an anchor frame, see _nano_step; anchor 0: none"""
-    from field import nanotrack, subject
-
-    det = subject.available()
-    nano = nanotrack.Nano()
-    nano.init(jpg, W, H, seed_box)
-    seed_ms = dict(nano.ms)
-    t2 = time.perf_counter()
-    seed_mask, seed_cls = _seed_mask(jpg, W, H, seed_box, seed_mask, seed_cls, det)
-    t3 = time.perf_counter()
-    out[seed_i] = dict(
-        box=tuple(int(round(v)) for v in seed_box),
-        how='seed',
-        nano=1.0,
-        ncc=None,
-        second=None,
-        conf=None,
-        cls=seed_cls,
-        ms=dict(
-            read=1e3 * (t1 - t0),
-            decode=seed_ms.get('decode', 0.0),
-            model=seed_ms.get('model', 0.0),
-            seed=1e3 * (t3 - t2),
-        ),
-    )
-    for rng in dirs:
-        nano.move(*_c(seed_box), seed_box[2] - seed_box[0], seed_box[3] - seed_box[1])
-        tr = _NanoTrack(nano, seed_box, seed_cls, (jpg, seed_box, seed_mask))
-        for i in rng:
-            ta = time.perf_counter()
-            jpg_i, W_, H_, _, ms = ah.get(i)
-            ms['wait'] = 1e3 * (time.perf_counter() - ta)
-            if tr.state is not None:
-                if not det:  # nothing takes a lost subject up again
-                    out[i] = dict(box=None, how=tr.state, nano=None, ncc=None, second=None, conf=None, cls=None, ms=ms)
-                    continue
-                d = _reacquire(tr, jpg_i, W_, H_, ms)
-                if d is None:
-                    out[i] = dict(box=None, how=tr.state, nano=None, ncc=None, second=None, conf=None, cls=None, ms=ms)
-                    continue
-                tr.v, tr.coast, tr.state, tr.gone, tr.vfresh = (0.0, 0.0), 0, None, 0, True
-                tr.nano.ms = {}
-                tr.place(d['box'], jpg_i, W_, H_, True)
-                for k, v in tr.nano.ms.items():
-                    ms[k] = ms.get(k, 0.0) + v
-                out[i] = dict(
-                    box=tuple(int(round(v)) for v in d['box']),
-                    how='reacquired',
-                    nano=None,
-                    ncc=None,
-                    second=None,
-                    conf=float(d['conf']),
-                    cls=int(d['cls']),
-                    ms=ms,
-                )
-                continue
-            r = _nano_step(tr, jpg_i, W_, H_, det, ms, anchor > 0 and abs(i - seed_i) % anchor == 0)
-            r['ms'] = ms
-            out[i] = r
 
 
 # ---- the Crawl Tracker ------------------------------------------------------------------------------------
