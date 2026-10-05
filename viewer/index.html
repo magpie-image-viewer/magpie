@@ -8801,6 +8801,17 @@
       if (V.req) V.req.view = fitView($('#vcanvas'), curFrame(), V.bmp);
       render();
     }
+    // Whether the subject outline button (S) has anything to show on this frame: a track or applied selection, a subject
+    // from the subject finder (outline or box), or the detector's dashed box in the Subject Detector source. The same
+    // sources the drawing at the frame's overlay uses; false in the grid (no frame open).
+    function subjDrawable(fr) {
+      if (!fr) return false;
+      if (tkShown(fr)) return true;
+      const so = subjOf(fr);
+      if (so && ((so.outline && so.outline.length) || so.box)) return true;
+      return scoresOn() && S.src === 'yolo' && parseBoxes(fr.subj_box).length > 0;
+    }
+    const OSUB_OFF = '. No subject is tracked in this burst: T selects one.';
     // the toolbar's on/off state follows the page state (called from the activity tick and after each switch)
     function tbSync() {
       const on = (id, v) => { const b = document.getElementById(id); if (b) b.classList.toggle('on', !!v); };
@@ -8808,6 +8819,12 @@
       on('t-trk', TK.sel || (fr && taBurst(fr.burst))); on('lt-trk', TK.sel || (fr && taBurst(fr.burst)));
       on('t-scores', S.showScores); on('lt-scores', S.showScores); on('lt-fmap', FM.on);
       on('lt-obox', S.ov.box); on('lt-olab', S.ov.lab); on('lt-osub', S.ov.outline);
+      const ob = document.getElementById('lt-osub');   // greyed (still clickable, keeps its pressed look) while there is no subject to outline
+      if (ob) {
+        const off = !subjDrawable(fr), t = (ob.getAttribute('data-tip') || '').split(OSUB_OFF).join('');
+        ob.classList.toggle('dis', off);
+        ob.setAttribute('data-tip', off ? t + OSUB_OFF : t);
+      }
       on('lt-mbox', S.rmode === 'box'); on('lt-msub', S.rmode === 'sub'); on('t-mbox', S.rmode === 'box'); on('t-msub', S.rmode === 'sub');
       const fe = fr ? ftEff(fr) : null, ftb = document.getElementById('lt-ft');
       if (ftb && fe) { on('lt-ft', fe.t !== 'af'); ftb.dataset.tipt = 'Follow target: ' + FT_NAME[fe.t]; }
