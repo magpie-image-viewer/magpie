@@ -275,7 +275,7 @@ The *Caches* section of the settings page (closed at first) lists what the viewe
 These behaviours are fixed (earlier versions had a switch for each):
 
 - *Shooting-info rows*: *Edit rows* under the Autofocus and Exposure & lens sections of the AF panel opens an editor: drag a row by its handle (or use the arrow buttons), *Hide* or *Show* a field, *Done* to leave. This order applies to the AF panel only. *Reset order* (also in the settings) restores the original order with every field shown. The E overlay readout has its own editor, *EXIF readout order, Edit* (or Shift+E), see [Edit the readout](#edit-the-readout).
-- *Collapsible details*: the AF panel groups its tables into sections (*Autofocus*, *AF box*, *Focus distance*, *Sharpness*, *Library numbers*, *Burst track*, *Exposure & lens*, *Burst*). Each section shows a one-line summary and opens on a click. Only *Exposure & lens* is open at first; each section remembers open or closed. The score block at the top is always visible.
+- *Collapsible details*: the AF panel groups its tables into sections (*Autofocus*, *AF box*, *Focus distance*, *Sharpness*, *Library numbers*, *Subject*, *Exposure & lens*, *Burst*). Each section shows a one-line summary and opens on a click. Only *Exposure & lens* is open at first; each section remembers open or closed. The score block at the top is always visible.
 - Compact style: small toolbar and buttons, tight rows, a narrow AF panel.
 - One term per concept: *Levels* (toolbar), *Focus levels* (settings), *My in-focus mark*, *My ratings*, *Library view*. The rating switch is *Rating* everywhere, the follow switch is *AF box / Subject*, and the AF panel calls the tracker's rectangle *Subject box*.
 - Sticky burst headers: the burst header stays at the top of the thumbnail list while you scroll through its frames.
@@ -289,33 +289,37 @@ Pink marks the selected or tracked subject only (its box, its label and the stat
 
 I (or *Info*, or *Settings, Viewer layout, AF panel*) cycles three states. *Hidden*: the image alone. *Compact*: no panel, and a small semi-transparent two-line card at the upper right of the image (it stays in the image pane beside the library view, is left out under a full-size library view, and takes no mouse clicks). Line one: the level colour and name and `p_sharp`. Line two: the Blur Meter value (`≋ 14 px`, with a stroke along the motion direction; `≋ ?` when the reading is weak, `≋ …` while the Subject mode's blur is still being measured, `≋ –` without a subject), `·`, and where the level comes from (*AF box*, *Subject*, *tracked*, *AF box (no subject)*). With the levels hidden (H, blind mode) the card is not drawn. *Extended*: the full panel described below.
 
-The panel on the right in viewer mode (`afPanel`) starts with the file name, the folder, and the score block. The score block has:
+The panel on the right in viewer mode (`afPanel`) starts with the file name, the folder, the pre-capture mark (when there is one) and the score block. The score block has:
 
-- one line with a small dot in the level colour, `p_sharp` as a small number, the level name and the rating mode (the former big ring is gone);
-- the motion blur of the frame: a bar in the level colour (on a 0 to 90 px axis), an arrow along the blur direction, the level and the length in px, and *limited by 1/N s* when the exposure caps it (a grey hatched bar and *blur ?* when too few tiles were rated);
-- `rank k of n in burst`;
-- *tracked · <tracker>* on a frame whose level comes from the selected subject;
+- the headline: a small dot in the level colour, `p_sharp` as a small number, the level name and `rated on: AF box` or `rated on: Subject` (the measurement that set the level);
+- under it, aligned bullets, each left out when it has nothing to say, and no level appears twice:
+  - *AF box*: the AF box's own level and P(sharp), shown when the headline is the Subject;
+  - *Subject*: the tracker and how it placed the box (the level too, when the headline is the AF box and the subject finder measured one);
+  - *Box offset*: the AF box's distance from the subject centre in box sizes, marked *lagged* from 0.65 box sizes;
+  - *Motion*: the motion blur of the frame: a bar in the level colour (on a 0 to 90 px axis), an arrow along the blur direction, the level and the length in px, and *limited by 1/N s* when the exposure caps it (a grey hatched bar and *blur ?* when too few tiles were rated);
+  - *Rank*: `k of n in burst`;
 - a note for the *wrong part*, *no edge*, *no data*, *no subject found* and *points* cases; in the Subject mode, a frame without a selection says *Press T to select the subject of this burst*;
-- on a single-box frame, the line *AF box: X · Subject: Y*, with the AF box's offset from the subject centre in box sizes, marked *box lagged* from 0.65 box sizes;
 - the rating buttons.
+
+The headline and the bullets read the measurement the viewer applies to the frame. The *Subject* level of a frame whose burst has a selected subject is the selection's, not the level of the subject finder's own measurement, which can be absent (older versions showed `Subject: no data` next to a sharp headline for this reason).
+
+The sections below show a one-line summary on the right: *Sharpness* names the method behind P(sharp) (Detail Contrast, Fusion Score, Subject Score or Subject Fusion), *Subject* says selected, seed, lost or none.
 
 With scores hidden, the score block only says that the levels are hidden and shows the rating buttons. Rows with no value are left out.
 
 **Pre-capture mark *(proposed: Press Mark)*.** On a CR3 shot with pre-capture on, a small *PRE* icon (the stopwatch with the arrow pointing back) sits above the score block, in this panel and in the left column. Muted amber: the frame was written from the camera's buffer, before the full press. Bright with a *press* tag: the first frame taken after the full press. Dim: taken after it. The tooltip gives the number of buffered frames; the press frame is found from a counter in the maker notes, with +-1 frame uncertainty. A press with no rise in the counter (it ended inside the buffer) shows the icon alone. Nothing shows with pre-capture off. The icon is display only: it changes no score, and `precap` in the frame data of `/api/folder` carries the same values.
 
-### Burst track
+### Subject
 
 This section appears after you select a subject with T ([Selecting the subject (T)](#selecting-the-subject-t)):
 
 | Row | Meaning |
 |---|---|
-| Selected subject | The tracker, the frame you selected the subject on and the time; with scores shown, this frame's level, p and rank in the burst, its AF-box level, and whether the level came from the subject mask (*mask*) or the tracked box (*box only*). Shift+T clears the selection. |
+| Selected subject | The tracker, the frame you selected the subject on and the time, and whether the level came from the subject mask (*mask*), the Box Ellipse or the subject box (*box only*). This frame's level, p and rank are in the score block above. Shift+T clears the selection. |
 | Tracker | The tracker and how it placed this frame's box, with its confidence values (NanoTrack, NCC, detector) where it has them, and the seed frame. |
-| Tracked box | The box in sensor pixels, or *none* when the subject left the frame or the tracker lost it. |
-| Tracked box level | The merged model's level and P(sharp) of the tracked box (*JPEG + RAW* or *JPEG only*). Scores shown only. |
-| Detail Contrast · library p | The library's box-only p of the tracked box and its level. Scores shown only. |
-| AF box level | The frame's own AF-box level and P(sharp), for comparison. Scores shown only. |
-| AF box on the subject | How much of the AF box lies on the tracked box, with the IoU of the two. |
+| Subject box level | The merged model's level and P(sharp) of the subject box (*JPEG + RAW* or *JPEG only*). Scores shown only. |
+| Detail Contrast · library p | The library's box-only p of the subject box and its level. Scores shown only. |
+| AF box on the subject | How much of the AF box lies on the subject box, with the IoU of the two. |
 
 ### Autofocus
 
