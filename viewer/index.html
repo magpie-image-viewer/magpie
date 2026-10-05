@@ -3947,7 +3947,7 @@
             <rect x="2.5" y="8.5" width="5" height="5" />
             <rect x="8.5" y="8.5" width="5" height="5" />
           </svg></button><button id="lt-bm" data-tipt="Motion"
-          data-tip="Motion view: the Blur Meter's tiles on the image, each with a stroke along its measured motion direction, as long as the blur in full-size pixels, coloured by level; a legend and a scale bar in px. Hidden with the focus scores."
+          data-tip="Motion view (D): the Blur Meter's tiles on the image, each with a stroke along its measured motion direction, as long as the blur in full-size pixels, coloured by level; a legend and a scale bar in px. Hidden with the focus scores."
           aria-label="Motion" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             <rect x="2.5" y="2.5" width="5" height="5" />
             <rect x="8.5" y="2.5" width="5" height="5" />
@@ -10085,6 +10085,7 @@
       lt('rate', () => setRating(S.rmode === 'sub' ? 'box' : 'sub'));
       lt('obox', () => toggleOv('box')); lt('olab', () => toggleOv('lab')); lt('osub', subjModeCycle);
       lt('fit', viewFit); lt('fmap', fmToggle); lt('scores', toggleScores);
+      lt('bm', () => bmToggle());
       $('#vcanvas').addEventListener('mousemove', dfHover);
       $('#t-set').onclick = e => { e.currentTarget.blur(); setOpen(); };
       setupSettings();
