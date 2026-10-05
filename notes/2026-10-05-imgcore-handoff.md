@@ -44,9 +44,8 @@ Repositories sit side by side under one parent folder (`<root>`).
   - sharplib Task 4.1 `d08c61c` (pool, FP helper, ISA from imgcore; `par.h` deleted; ctest 25/25, parity 123 OK;
     1-thread bench +0.9 %, all-cores -24 %). Deviations: the batch is capped at 64 threads; Pan Diff keeps its old
     mapping (auto up to 8, explicit up to 64) instead of the plan's cap 8. Task 4.2 (split sharp.cpp) running.
-  - Earlier text in this list:
-    Task 2.4 was running: sharplib branch `fmt-check`, crxfast branch `fmt`. imgcore's hook file carries
-    `SPDX-License-Identifier: LGPL-2.1-or-later`; the byte-identical copies in sharplib and crxfast keep that line.
+  - imgcore's hook file carries `SPDX-License-Identifier: LGPL-2.1-or-later`; the byte-identical copies in sharplib and crxfast
+    keep that line.
 - Other folders under `<root>` (`exiftool`, `r5m2dec`, `sharplib-klt`, `EXIF-DECODING-HANDOFF.md`) are not part of
   this programme. Do not modify the exiftool repository.
 - magpie worktrees:
