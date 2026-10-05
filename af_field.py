@@ -14,7 +14,7 @@ re-run only processes new files; burst grouping and verdicts are recomputed.
 The box features come from the C++ sharpness library (field/boxbackend.py; libsharp is required, the program
 exits with the build instructions when it is missing; each row records cpp in box_backend); cached rows of the
 removed python / numpy backends, or of an older library model, are processed again.
-The bands are box-only and work for any subject; the subject of a burst is selected in the viewer.
+The levels are box-only and work for any subject; the subject of a burst is selected in the viewer.
 
 Per frame (OUT/frames.csv): capture time, burst id, ms since the burst's first
 frame; Servo settings (case / TS / A-D / Case Auto), AF area, subject, eye,
@@ -251,9 +251,9 @@ def warm():
 
 def rescore_merged(fr):
     """the merged model's P(sharp) of the cpp rows (field/rawgate.py score_frames, after B.analyse: it needs the
-    burst focus score es) and the bands from it: fa_p / fa_band of every cpp single-box row again through
-    cppmodel.classify_row (the merged band, the subject stage as a veto), then B.verdicts (band). Rows of the
-    rows of the removed python / numpy backends (old caches, until they are re-analysed) keep their fa4 band; mg_why
+    burst focus score es) and the levels from it: fa_p / fa_level of every cpp single-box row again through
+    cppmodel.classify_row (the merged level, the subject stage as a veto), then B.verdicts (level). Rows of the
+    rows of the removed python / numpy backends (old caches, until they are re-analysed) keep their fa4 level; mg_why
     says why they have no merged p."""
     from field import cppmodel, rawgate
 
@@ -264,7 +264,7 @@ def rescore_merged(fr):
             idx = fr.index[cpp]
             pb = [cppmodel.classify_row(r) for r in fr.loc[idx].to_dict('records')]
             fr.loc[idx, 'fa_p'] = [p for p, _ in pb]
-            fr.loc[idx, 'fa_band'] = [b for _, b in pb]
+            fr.loc[idx, 'fa_level'] = [b for _, b in pb]
     B.verdicts(fr)
     return fr
 
@@ -392,7 +392,7 @@ def main():
 
     idx = cachematch.Index()  # a moved or remounted folder is matched by name, size and time
     for k, r in cache.items():
-        idx.add(k, r)
+        idx.add(k, cachematch.upgrade_row(r))
     moved = 0
     for p in paths:
         s = sig(p)

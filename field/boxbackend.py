@@ -6,7 +6,7 @@ every frame row. It runs in the C++ sharpness library (libsharp, repository shar
 fastframe.analyse(box_measure=cpp_box_measure, classify=cppmodel.classify_row): the crop that fastframe
 decodes anyway (with the library's 32 px margin) goes to sharp_measure_u8, so the JPEG is decoded once. Its
 rows keep the library's features (lib_*) plus the fa_* columns mapped from its version-1 features, and their
-band comes from field/cppmodel.py (the library's contrast model, with focus_abs's subject stage on top when
+level comes from field/cppmodel.py (the library's contrast model, with focus_abs's subject stage on top when
 the detector ran). The sharpness pass of the preview still uses the optional libboxkern kernels
 (field/native/boxkern.c) and runs in numpy without them.
 
@@ -118,7 +118,7 @@ def cpp_enabled():
 def cpp_box_measure(crop, box, iso):
     """fastframe.analyse's box_measure hook for the C++ library: crop is the uint8 grey decode region, box the
     AF box (ints, crop pixels). -> row keys: lib_* (the library's features), the fa_* columns mapped from its
-    version-1 features, and the box-only fa_p / fa_band of the contrast model (field/cppmodel.py)"""
+    version-1 features, and the box-only fa_p / fa_level of the contrast model (field/cppmodel.py)"""
     from field import cppbox, cppmodel
 
     rc, f = cppbox.measure_u8(crop, box, iso)
@@ -129,7 +129,7 @@ def cpp_box_measure(crop, box, iso):
         row.update(fa_tiles=0, fa_obn=0)
         if rc != cppbox.E_SMALL:
             row['lib_error'] = cppbox.ERRORS.get(rc, f'error {rc}')
-    row['fa_p'], row['fa_band'] = cppmodel.lib_band(row)
+    row['fa_p'], row['fa_level'] = cppmodel.lib_level(row)
     return row
 
 
@@ -198,7 +198,7 @@ def row_backend(r):
 
 
 def rescore_row(r):
-    """(p, band) of a cached cpp row from its stored features with the current model, or None for older rows
+    """(p, level) of a cached cpp row from its stored features with the current model, or None for older rows
     that focus_abs rates (the caller keeps its own vectorised focus_abs path)"""
     if row_backend(r) == 'cpp':
         from field import cppmodel

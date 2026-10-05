@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Whole-frame focus map (display only): where in the frame the image is in focus, in rough chunks.
 
-The AF-box bands say how sharp the AF box (or the subject) is. The focus map answers a different question:
+The AF-box levels say how sharp the AF box (or the subject) is. The focus map answers a different question:
 is the sharpest part of the frame somewhere else? The full-size embedded JPEG is decoded (luma only) and cut
 into a grid of square chunks (CHUNK px of the full-size frame, default 512). Each chunk is measured on its
 own, like an AF box:
@@ -12,7 +12,7 @@ own, like an AF box:
   numpy   without the library: focus_abs's fa2 box p (tile75 and hf_snr of every chunk with the chunk's own
           noise sigma; no outline blur). Slower and a different scale, so the page says which backend ran.
 
-A chunk without a qualifying edge tile has no p (drawn as empty). Nothing here feeds a band, a cache or
+A chunk without a qualifying edge tile has no p (drawn as empty). Nothing here feeds a level, a cache or
 a rating: the map is computed on demand for one frame (GET /api/focusmap) and never stored in a row, so
 CACHE_V and MODEL_V do not change.
 

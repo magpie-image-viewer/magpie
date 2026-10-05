@@ -14,7 +14,7 @@ build/Release next to this repository).
 import ctypes, math, os
 
 VERSION = 3
-BANDS = ('nodata', 'soft', 'unsure', 'likely', 'sharp', 'noedge', 'wrongpart')
+LEVELS = ('nodata', 'soft', 'unsure', 'likely', 'sharp', 'noedge', 'wrongpart')
 ERRORS = {
     -1: 'bad argument',
     -2: 'out of memory',
@@ -71,7 +71,7 @@ class Features(ctypes.Structure):
 
     def as_dict(self):
         d = {n: (tuple(getattr(self, n)) if n == 'box' else getattr(self, n)) for n, _ in _FIELDS}
-        d['band_name'] = BANDS[self.band] if 0 <= self.band < len(BANDS) else '?'
+        d['level_name'] = LEVELS[self.band] if 0 <= self.band < len(LEVELS) else '?'
         return d
 
 

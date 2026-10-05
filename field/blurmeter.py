@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Blur Meter *(proposed)*: how much motion blur the subject of a frame has, as a length in full-resolution px, a
-direction and a level (none / slight / visible / heavy), next to the AF band.
+direction and a level (none / slight / visible / heavy), next to the AF level.
 
 A linear smear of length L along a direction u makes the image smooth over about L px along u and only over the
 lens and sensor blur across it. Along a direction the variance of the pixel increments D(d) at lag d grows like d^2
@@ -32,7 +32,7 @@ a long straight sharp edge can still give an anisotropic crossover and read as m
 the image moves during the exposure, so row_cols caps the value at exp_s x V_MAX (V_MAX: the p99.9 of the AF-box
 speed over steady steps of several cards). blur_meas keeps the raw measurement, blur_px and blur_lvl the capped one.
 
-Display only: nothing here changes an AF band or a focus value. The result is cached with the frame row (CACHE_V)."""
+Display only: nothing here changes an AF level or a focus value. The result is cached with the frame row (CACHE_V)."""
 
 import time
 

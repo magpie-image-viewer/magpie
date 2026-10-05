@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Pan Diff: what moves against the background of a panned burst, and the track of a seeded target through it.
 
-View-only. Nothing here feeds a focus value, a band or the burst tracker; the motion overlay of the page (key N, GET
+View-only. Nothing here feeds a focus value, a level or the burst tracker; the motion overlay of the page (key N, GET
 /api/motion) draws the result over the main image so a person can see the pan of the camera, the things that move
 against the background and the path of a chosen subject. The result is a candidate list, not a decision.
 

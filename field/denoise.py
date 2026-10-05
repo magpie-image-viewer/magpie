@@ -3,7 +3,7 @@
 repository sharplib) on the RAW Bayer window of the analysed region, on the grey levels of the RAW grey crop.
 
 Display only: the panel shows what the frame's fine detail looks like with the sensor noise taken out. Nothing
-here feeds a score, a band, a cache version or the stored rows.
+here feeds a score, a level, a cache version or the stored rows.
 
 The window follows the library view's analysed region (x0, y0, w, h in embedded-JPEG px, libview.info): the
 region plus 32 px each side (the denoiser reconstructs only pixels at least 32 px from its window edge), origin

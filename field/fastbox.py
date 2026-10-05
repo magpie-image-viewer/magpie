@@ -5,7 +5,7 @@ focus_abs.measure(y, box, iso) spends most of its time on numpy temporaries (ful
 blurs, masks, fancy indexing). field/native/boxkern.c computes the same per-pixel quantities only
 where they are used, with the same arithmetic; this module wraps it with the focus_abs API:
 
-  measure(y, box, iso)      same dict as focus_abs.measure (fa_tile75 ... fa_band)
+  measure(y, box, iso)      same dict as focus_abs.measure (fa_tile75 ... fa_level)
   tile_values(y, box, sel)  focus_abs.tile_values
   outline_points(y, box, sn), outline_blur(y, box, sn, sel)
   noise_sigma(y), hf_snr(yb, sn, mb)
@@ -423,7 +423,7 @@ def measure(y, box, iso):
         fa_ob=float('nan'),
         fa_obn=0,
         fa_p=float('nan'),
-        fa_band='nodata',
+        fa_level='nodata',
     )
     if x1 - x0 < 32 or y1 - y0 < 32:
         return out
@@ -432,7 +432,7 @@ def measure(y, box, iso):
     out['fa_sn'] = noise_sigma(y)
     out['fa_hf'] = hf_snr(y[y0:y1, x0:x1], out['fa_sn'])
     out['fa_ob'], out['fa_obn'] = outline_blur(y, b, out['fa_sn'])
-    out['fa_p'], out['fa_band'] = fa.classify(
+    out['fa_p'], out['fa_level'] = fa.classify(
         out['fa_tile75'], out['fa_tiles'], out['fa_hf'], iso, out['fa_ob'], out['fa_obn']
     )
     return out

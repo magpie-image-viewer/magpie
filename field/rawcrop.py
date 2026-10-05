@@ -41,7 +41,7 @@ luma(); rawgate.features instead calls info(measure=False) and rawfeat.measure_r
 (crxfast: Canon ChannelBlackLevel; LibRaw: the mean of its optical-black strip) is only the fallback, with a logged reason.
 Before that change the tags differed: On 765 R5 II frames the two agree on 701
 and differ by 1 DN in one or two channels on 64 (8 %); there grey() differs by at most 1 grey level on at most
-0.5 % of the pixels, and the library's p_sharp by at most 0.010 (band unchanged on all 765).
+0.5 % of the pixels, and the library's p_sharp by at most 0.010 (level unchanged on all 765).
 """
 
 import ctypes as C

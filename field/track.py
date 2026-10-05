@@ -31,7 +31,7 @@ Two trackers, chosen by the nn flag (the viewer's Neural networks setting):
                       from the burst's far end is merged into the first (Seed Merge, _merge_ends).
 
 No GPU is needed: the classic tracker is CPU C++, the detector uses field/subject.py's backends with their CPU
-fallback. Display only: nothing here changes a stored row, a band or a cache.
+fallback. Display only: nothing here changes a stored row, a level or a cache.
 """
 
 import ctypes
@@ -1659,11 +1659,11 @@ ROW_KEYS = ('iso', 'Model', 'img_w', 'img_h', 'file', 'dir', 'HighISONoiseReduct
 
 def measure(path, jpg, row, box, floor=None):
     """the AF analysis of the cpp box backend on box instead of the AF box: the library's box features and its
-    box-only p (cppmodel.lib_band), the merged model's RAW features (rawgate.add_to_row, when its noise gate is
-    on) and the merged P(sharp) with its band (field/merged.py). row: the frame's stored row (iso, Model);
+    box-only p (cppmodel.lib_level), the merged model's RAW features (rawgate.add_to_row, when its noise gate is
+    on) and the merged P(sharp) with its level (field/merged.py). row: the frame's stored row (iso, Model);
     floor: the burst's contrast floor (the scored row's 'floor'), so es is the burst's focus score measured on
     this box; None: the first floor with a value. Display only: nothing is stored.
-    -> dict(box, lib_p, lib_band, p, band, model, es, fa_sn, raw_gate, raw_why, ms) or dict(box, error)"""
+    -> dict(box, lib_p, lib_level, p, level, model, es, fa_sn, raw_gate, raw_why, ms) or dict(box, error)"""
     from field import boxbackend, burst, cppmodel, fastsharp, merged, rawgate, sharp
 
     t0 = time.perf_counter()
@@ -1705,14 +1705,14 @@ def measure(path, jpg, row, box, floor=None):
         fl = next((f for f in burst.FLOORS if np.isfinite(float(r.get(f'box_es{f}', np.nan)))), burst.FLOORS[0])
     feats = {k: r.get(k) for k in merged.JPEG + merged.NOISE}  # fa_sn: this box's own noise sigma
     feats['es'] = r.get(f'box_es{fl}')
-    lp, lb = cppmodel.lib_band(r) if cppmodel.has_features(r) else (float('nan'), 'nodata')
+    lp, lb = cppmodel.lib_level(r) if cppmodel.has_features(r) else (float('nan'), 'nodata')
     feats['fa_p'] = lp
     feats.update({k: r.get(k) for k in merged.RAW})
     num = lambda v: float(v) if v is not None and np.isfinite(float(v)) else None
     out = dict(
         box=ib,
         lib_p=num(lp),
-        lib_band=lb,
+        lib_level=lb,
         es=num(feats['es']),
         floor=fl,
         raw_gate=r.get('raw_gate'),
@@ -1722,12 +1722,12 @@ def measure(path, jpg, row, box, floor=None):
         lum_z2_log10=num(r.get('lum_z2_log10')),
     )
     if num(lp) is None:
-        out.update(p=None, band='nodata', model=None)
-    elif merged.no_edge(feats):  # no edge tile: no p, the noedge band (No-Edge Rule)
-        out.update(p=None, band='noedge', model=None, why=merged.NOEDGE_WHY)
+        out.update(p=None, level='nodata', model=None)
+    elif merged.no_edge(feats):  # no edge tile: no p, the noedge level (No-Edge Rule)
+        out.update(p=None, level='noedge', model=None, why=merged.NOEDGE_WHY)
     else:
         ex = merged.explain(feats)
-        out.update(p=ex['p'], band=merged.band(ex['p']), model=ex['model'])
+        out.update(p=ex['p'], level=merged.level(ex['p']), model=ex['model'])
     out['ms'] = dict(decode=1e3 * (t1 - t0), measure=1e3 * (t2 - t1), raw=1e3 * (t3 - t2))
     return out
 

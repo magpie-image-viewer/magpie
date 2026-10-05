@@ -87,7 +87,7 @@ def points_box(row):
 def af_box(row, points=False):
     """the AF box (ints, image pixels) the cpp backend measured for this row, or raise Unavailable. points: a
     multi-point frame gives the bounding box of its in-focus points instead (the library view's AF-point view;
-    the stored band does not come from it)"""
+    the stored level does not come from it)"""
     mode = row.get('af_mode')
     if mode == 'multi' and points:
         b = points_box(row)
@@ -149,21 +149,21 @@ def _same32(a, b):
 
 
 def _stored(row, feat):
-    """the stored row next to the library's result: its band, and whether its library features match"""
-    out = dict(backend=row.get('box_backend') or 'numpy', band=row.get('fa_band'), p=_f(row.get('fa_p')))
+    """the stored row next to the library's result: its level, and whether its library features match"""
+    out = dict(backend=row.get('box_backend') or 'numpy', level=row.get('fa_level'), p=_f(row.get('fa_p')))
     if cppmodel.has_features(row):
-        p, b = cppmodel.lib_band(row)
-        out.update(box_p=_f(p), box_band=b)
+        p, b = cppmodel.lib_level(row)
+        out.update(box_p=_f(p), box_level=b)
         diff = [k for k in cppmodel.LIB_COLS if k != 'ms' and not _same32(row.get(cppmodel.PREFIX + k), feat.get(k))]
         out.update(compared=len(cppmodel.LIB_COLS) - 1, differ=diff)
-        out['detector_changed'] = b != row.get('fa_band')
+        out['detector_changed'] = b != row.get('fa_level')
     return out
 
 
 def _score(d, feat):
     """the model's decision with its terms, for the page's "why this score" block"""
     m = d['model']
-    band = cppbox.BANDS[feat['band']] if 0 <= feat['band'] < len(cppbox.BANDS) else '?'
+    level = cppbox.LEVELS[feat['band']] if 0 <= feat['band'] < len(cppbox.LEVELS) else '?'
     p, z = _f(feat.get('p_sharp')), _f(d['z'])
     terms = [dict(name='intercept', term=_f(d['t_b0']))]
     if m['b_es']:
@@ -207,7 +207,7 @@ def _score(d, feat):
     zthr = {k: lg(v) for k, v in thr.items() if v is not None and 0 < v < 1}
     out = dict(
         kind=m['kind'],
-        band=band,
+        level=level,
         p=p,
         z=z,
         terms=terms,
@@ -580,7 +580,7 @@ def merged_view(fr, row, rawf, why_raw=None):
     """the library view's headline score: the merged model's P(sharp) of the frame's AF box (field/merged.py),
     the same whichever decode the view measures. fr: the frame's scored row (es, the burst focus score of
     field/burst.py focus_scores; iso; af_mode); row: its stored row (fa_tile75, fa_hf, fa_ob, and fa_p: the
-    library's box-only p of a cpp row, cppmodel.lib_band, so the detector's subject stage does not move it; the
+    library's box-only p of a cpp row, cppmodel.lib_level, so the detector's subject stage does not move it; the
     scored fa_p for other backends); rawf: raw_features() or None, with why_raw saying why not.
     -> dict(model 'main' / 'J5', p, logit, bias, terms, noise (the noise term of the main model), iso, fa_sn, why (J5 only), raw (the RAW features and their
     timings, or None), version); None when the frame has no single AF box, no library p or no measurable edge tile (merged.no_edge)"""
@@ -588,7 +588,7 @@ def merged_view(fr, row, rawf, why_raw=None):
         return None
     feats = {k: row.get(k, fr.get(k)) for k in merged.JPEG + merged.NOISE}
     feats['es'] = fr.get('es')
-    feats['fa_p'] = cppmodel.lib_band(row)[0] if cppmodel.has_features(row) else fr.get('fa_p')
+    feats['fa_p'] = cppmodel.lib_level(row)[0] if cppmodel.has_features(row) else fr.get('fa_p')
     if _f(feats['fa_p']) is None or merged.no_edge(feats):
         return None
     if rawf:
@@ -712,7 +712,7 @@ def _score_subject(res):
             cppmodel._PREFIX[src][3] + 'tiles_q': f['tiles_c'],
         }
     )
-    p, band = cppmodel.classify_subject(row, src)
+    p, level = cppmodel.classify_subject(row, src)
     c, n, ob = (_f(f[x + v]) for x in ('es_c50', 'es_n50', 'ob_q25'))
     of = 'of the sharpest zone' if cppmodel.SUBJECT_VARIANT == 'best' else 'of the subject\'s kept tiles'
     terms = [
@@ -745,7 +745,7 @@ def _score_subject(res):
     thr = dict(sharp=cppmodel.T_SHARP, likely=cppmodel.T_LIKELY, unsure=cppmodel.T_UNSURE)
     out = dict(
         kind='subject',
-        band=band,
+        level=level,
         p=_f(p),
         z=_f(z),
         terms=terms,
@@ -760,7 +760,7 @@ def _score_subject(res):
 
 
 def info(res, blind=False):
-    """JSON body of a result (without the image layers); blind drops the decision and the stored band"""
+    """JSON body of a result (without the image layers); blind drops the decision and the stored level"""
     d, feat, R = res['dbg'], res['feat'], res['R']
     x0, y0 = R[0] + d['x0'], R[1] + d['y0']  # analysed region in image pixels
     used = np.argwhere(d['block_used'] > 0)
@@ -894,7 +894,7 @@ def info(res, blind=False):
         out['subject'] = dict(sj, zone=list(sj['zone']) if sj['zone'] else None)
         src = sj['source']
         _, sb = cppmodel.classify_subject(res['row'], src)
-        st = dict(backend='cpp', band=None if sj.get('afsub') else sb)  # no stored AF+Subject band yet
+        st = dict(backend='cpp', level=None if sj.get('afsub') else sb)  # no stored AF+Subject level yet
         if blind:
             out['blind'] = True
             out['stored'] = dict(backend='cpp')
@@ -906,8 +906,8 @@ def info(res, blind=False):
     if res.get('points'):
         out['points'] = True  # multi-point frame: measured on its in-focus points' bounding box
     if res.get('centre'):
-        out['centre'] = True  # the image centre, not the AF box: the stored band is not about it
-        st = dict(backend='cpp', band=None)
+        out['centre'] = True  # the image centre, not the AF box: the stored level is not about it
+        st = dict(backend='cpp', level=None)
     if blind:
         out['blind'] = True
         out['stored'] = {k: v for k, v in st.items() if k in ('backend', 'compared', 'differ')}

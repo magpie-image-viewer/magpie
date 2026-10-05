@@ -73,10 +73,10 @@ smear_px is reported but not used) / bg (bg_rel >= BG and ring_rel >= 1: the
 ring kept its sharpness while the box went soft; bursts only) / soft.
 Thresholds were set on the screen raws with ground truth (AF-FIELD-TOOLS.md).
 
-band per frame: the absolute focus rating of focus_abs.py (sharp / likely / unsure /
+level per frame: the absolute focus rating of focus_abs.py (sharp / likely / unsure /
 soft / noedge / nodata), fitted on the user's own ratings of park1 frames and
 needing no burst reference; 'lost' for multi-point frames, 'nodata' for rows
-without fa_* features (older caches). The viewer shows the band; the es_rel
+without fa_* features (older caches). The viewer shows the level; the es_rel
 verdict above is kept for the screen analyses.
 """
 
@@ -411,8 +411,8 @@ def verdicts(df):
     v[na] = 'nodata'
     v[lost] = 'lost'
     df['verdict'] = v
-    b = df['fa_band'].fillna('nodata').astype(str) if 'fa_band' in df else pd.Series('nodata', index=df.index)
-    df['band'] = np.where(lost, 'lost', b.replace('', 'nodata'))
+    b = df['fa_level'].fillna('nodata').astype(str) if 'fa_level' in df else pd.Series('nodata', index=df.index)
+    df['level'] = np.where(lost, 'lost', b.replace('', 'nodata'))
 
 
 def _numeric_box_cols(df):
@@ -495,9 +495,9 @@ def summarise(df):
                 head_share=float((s.box_kind == 'head').mean()) if len(s) else np.nan,
                 sharp=float((g.verdict == 'sharp').mean()),
                 sharp_of_tracked=float((s.verdict == 'sharp').mean()) if len(s) else np.nan,
-                band_sharp=int((s.band == 'sharp').sum()),
-                band_likely=int((s.band == 'likely').sum()),
-                band_wrong=int((s.band == 'wrongpart').sum()),
+                level_sharp=int((s.level == 'sharp').sum()),
+                level_likely=int((s.level == 'likely').sum()),
+                level_wrong=int((s.level == 'wrongpart').sum()),
                 soft=int((g.verdict == 'soft').sum()),
                 motion=int((g.verdict == 'motion').sum()),
                 bg=int((g.verdict == 'bg').sum()),

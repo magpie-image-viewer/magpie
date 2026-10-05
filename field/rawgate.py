@@ -560,7 +560,7 @@ def stored(row):
 def score_frames(df):
     """the merged model's P(sharp) for the frames of a scored table (after burst.analyse: es is known), as
     columns mg_p, mg_model ('main' / 'J5' / ''), mg_why (why J5, or why no merged p). Only cpp rows of
-    single-box frames get one (fa_p is the library's box-only p, cppmodel.lib_band); the other rows keep the
+    single-box frames get one (fa_p is the library's box-only p, cppmodel.lib_level); the other rows keep the
     backend's own model (mg_p NaN, with mg_why saying why)."""
     import numpy as np
     from field import cppmodel, merged
@@ -583,7 +583,7 @@ def score_frames(df):
             WHY[i] = 'the merged model needs the C++ library\'s box features (cpp box backend)'
             continue
         r = recs[i]
-        lp = cppmodel.lib_band(r)[0]
+        lp = cppmodel.lib_level(r)[0]
         if not math.isfinite(_f(lp)):
             WHY[i] = 'no library p (no crisp edge in the AF box)'
             continue

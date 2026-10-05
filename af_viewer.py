@@ -23,7 +23,7 @@ in a process pool, then field/burst.analyse groups the frames into bursts and sc
 cached: all field/*/cache.json files are read as seeds (same key format as
 af_field.py, read-only), new rows go to field/_viewer/cache.json.
 
-The focus rating is the band of field/focus_abs.py (sharp / likely / unsure /
+The focus rating is the level of field/focus_abs.py (sharp / likely / unsure /
 soft / noedge, and wrongpart = missed focus target: sharp detail in the box but
 the subject's outline is soft): an absolute, noise-robust score of the tracked
 subject in the AF box, fitted on the user's own blind ratings of park1 frames, with no
@@ -38,7 +38,7 @@ the defocus blur at 100 % (Sharp <= 1.5 px, Slight 1.5-3, Soft 3-6, Very soft > 
 (the grade then describes the motion blur, the part that is in focus, or whatever is in focus; an optional
 focus point marks that part in image pixels). POST /api/rate appends one row per
 rating to --ratings (default field/_viewer/ratings_user.csv, last row per file wins, an empty rating
-clears) with a snapshot of the frame's features and band, whether the scores were visible when rating,
+clears) with a snapshot of the frame's features and level, whether the scores were visible when rating,
 and what the blur-scale panel showed (limits, reference, focus miss per grade; scale = v2, older rows are
 v1); GET /api/ratings?d=DIR returns the folder's current ratings. The page shows its rating tools only with the
 Rating tools setting on (GET/POST /api/ratetools, config.json rating_tools; without a saved choice on when the
@@ -194,7 +194,7 @@ FRAME_COLS = [
     'mb_ex',
     'smear_px',
     'verdict',
-    'band',
+    'level',
     'fa_p',
     'fa_tile75',
     'fa_tiles',
@@ -300,7 +300,7 @@ BLUR_COLS = [
 FRAME_COLS += BLUR_COLS
 # subject source (YOLO11m-seg mask of the selected subject; the burst tracker fills it, never the first pass): the
 # columns the page reads (subject box, confidence, box offset, sharpest zone, qualifying tiles) and the three
-# bands (cppmodel.BAND_KEYS). Frame rows of the first pass carry NaN in all of them.
+# levels (cppmodel.LEVEL_KEYS). Frame rows of the first pass carry NaN in all of them.
 SOURCES = focus_abs.SOURCES
 SRC_COLS = {s: list(focus_abs.src_cols(s).values()) + list(focus_abs.sm_cols(s).values()) for s in SOURCES}
 SRC_NAME = {'yolo': 'YOLO'}
@@ -328,12 +328,12 @@ def set_occ_reject(on):
     subject_cpu.REJECT = bool(on)
 
 
-BAND_KEYS = cppmodel.BAND_KEYS
-# ratings snapshot: the active mode and source, the three bands, and the Subject-mode features (appended last)
+LEVEL_KEYS = cppmodel.LEVEL_KEYS
+# ratings snapshot: the active mode and source, the three levels, and the Subject-mode features (appended last)
 RATE_SRC_COLS = list(focus_abs.sm_cols('yolo').values())
 
 
-RATE_COLS_SUBJECT = ['mode', 'source'] + [f'{x}_{k}' for k in BAND_KEYS for x in ('band', 'p')] + RATE_SRC_COLS
+RATE_COLS_SUBJECT = ['mode', 'source'] + [f'{x}_{k}' for k in LEVEL_KEYS for x in ('band', 'p')] + RATE_SRC_COLS
 BURST_COLS = [
     'burst',
     'first_file',
@@ -366,9 +366,9 @@ BURST_COLS = [
     'head_share',
     'sharp',
     'sharp_of_tracked',
-    'band_sharp',
-    'band_likely',
-    'band_wrong',
+    'level_sharp',
+    'level_likely',
+    'level_wrong',
     'soft',
     'motion',
     'bg',
@@ -474,7 +474,7 @@ def clean(d):
 
 
 def rescore(df):
-    """p_sharp and band from the stored features with the current coefficients: focus_abs for python / numpy
+    """p_sharp and level from the stored features with the current coefficients: focus_abs for python / numpy
     rows, field/cppmodel.py for cpp rows (box_backend)"""
     for c in (
         'fa_tile75',
@@ -520,15 +520,15 @@ def rescore(df):
             for i, r in zip(np.nonzero(cpp)[0], df.loc[cpp, cols].to_dict('records')):
                 pb[i] = boxbackend.rescore_row(dict(r, box_backend='cpp'))
     df['fa_p'] = [p for p, _ in pb]
-    df['fa_band'] = [b for _, b in pb]
-    source_bands(df, pb)
+    df['fa_level'] = [b for _, b in pb]
+    source_levels(df, pb)
 
 
-def source_bands(df, pb_yolo):
-    """the three bands (cppmodel.BAND_KEYS) as columns p_<key> / b_<key>: the AF-box mode (the band rescore just
+def source_levels(df, pb_yolo):
+    """the three levels (cppmodel.LEVEL_KEYS) as columns p_<key> / b_<key>: the AF-box mode (the level rescore just
     computed), the Subject mode (cppmodel.classify_subject) and the AF+Subject mode (cppmodel.combine, whose
     case goes to c_mix.yolo). Rows without subject columns (the first pass, a burst with no selected subject)
-    get the box-only band in the AF-box and AF+Subject modes and nodata in the Subject mode; frames without a
+    get the box-only level in the AF-box and AF+Subject modes and nodata in the Subject mode; frames without a
     single AF box get nodata in all three."""
     n = len(df)
     single = (df.af_mode == 'single').to_numpy()
@@ -542,13 +542,13 @@ def source_bands(df, pb_yolo):
         or c in SRC_COLS['yolo']
     ]
     recs = df[need].to_dict('records')
-    out = {k: ([math.nan] * n, ['nodata'] * n) for k in BAND_KEYS}
+    out = {k: ([math.nan] * n, ['nodata'] * n) for k in LEVEL_KEYS}
     out['box.yolo'] = ([p for p, _ in pb_yolo], [b for _, b in pb_yolo])
     case = [''] * n
     for i, r in enumerate(recs):
         if not single[i]:
             continue
-        box = cppmodel.box_band(r) if cpp[i] else None  # the AF box alone, for the AF+Subject mode
+        box = cppmodel.box_level(r) if cpp[i] else None  # the AF box alone, for the AF+Subject mode
         out['sub.yolo'][0][i], out['sub.yolo'][1][i] = cppmodel.classify_subject(r, 'yolo')
         bx = box or (out['box.yolo'][0][i], out['box.yolo'][1][i])
         m = cppmodel.combine(
@@ -728,12 +728,14 @@ def rate_snapshot(fr, row, q):
     if fr is None:
         return None
     out = dict(fr)
+    if out.get('level') is not None:
+        out['band'] = out['level']  # the ratings file keeps its column name band
     for k in RATE_SRC_COLS:
         if k not in out and row is not None:
             v = row.get(k)
             out[k] = v if isinstance(v, str) or v is None else jsonable(v)
-    for k, v in (fr.get('bands') or {}).items():
-        if k in BAND_KEYS and isinstance(v, list) and len(v) >= 2:
+    for k, v in (fr.get('levels') or {}).items():
+        if k in LEVEL_KEYS and isinstance(v, list) and len(v) >= 2:
             out['p_' + k], out['band_' + k] = v[0], v[1]
     m, src = q.get('mode'), q.get('source')
     out['mode'] = m if m in ('box', 'sub', 'mix') else ''
@@ -822,7 +824,7 @@ class BlurScale:
         """-> the reference for frame `name` of folder d: dict(kind='crop', path, file, why) or dict(kind='pattern',
         pattern, why). Order: patterns chosen in the settings; the user's choice for the frame's burst; the
         subject selected with T in the frame's burst (subject_ref: its sharpest frame, cropped on its mask); else a
-        frame rated Sharp or in band sharp, from the frame's own burst when it has one (so the reference follows
+        frame rated Sharp or in level sharp, from the frame's own burst when it has one (so the reference follows
         the burst), preferring a Sharp rating, a similar focal length (within about 20 %), then the highest
         p_sharp. In blind mode (scores hidden) the frame being rated is never its own reference."""
         pat = dict(kind='pattern', pattern=cfg['pattern'])
@@ -852,7 +854,7 @@ class BlurScale:
         for f in st.get('frames') or []:
             fn = f.get('file')
             rs = fn in rated
-            if not usable(f) or not (rs or f.get('band') == 'sharp') or (blind and fn == name):
+            if not usable(f) or not (rs or f.get('level') == 'sharp') or (blind and fn == name):
                 continue
             fl = fnum(f.get('fl'))
             sim = bool(math.isfinite(fl0) and math.isfinite(fl) and fl > 0 and abs(math.log(fl / fl0)) < 0.2)
@@ -861,14 +863,14 @@ class BlurScale:
             if bkey is None or key > bkey:
                 best, bkey = f, key
         if best is None:
-            return dict(pat, why='no frame in this folder is rated Sharp or in band sharp yet')
+            return dict(pat, why='no frame in this folder is rated Sharp or in level sharp yet')
         why = (
             (
                 'rated Sharp by you'
                 if bkey[1]
-                else 'in band sharp'
+                else 'in level sharp'
                 if blind
-                else f"sharpest in band sharp (p {bkey[3]:.2f})"
+                else f"sharpest in level sharp (p {bkey[3]:.2f})"
             )
             + (', this burst' if bkey[0] else ', another burst (none in this one)')
             + (', similar focal length' if bkey[2] else '')
@@ -878,7 +880,7 @@ class BlurScale:
     @staticmethod
     def subject_ref(d, fmap, name, blind):
         """the reference from the subject selected in the burst of frame `name` (tracked.json), or None: the
-        selection's frame with the highest Subject Score p in band sharp or likely (sharp first), cropped on the
+        selection's frame with the highest Subject Score p in level sharp or likely (sharp first), cropped on the
         sharpest part of the subject (its mask, else its tracked box). In blind mode never the frame being rated"""
         b = (fmap.get(name) or {}).get('burst')
         if b is None:
@@ -955,7 +957,7 @@ class BlurScale:
         if ref['kind'] == 'pattern':
             ref['name'] = blurscale.PATTERN_NAMES[ref['pattern']]
         elif blind and not ref['why'].startswith(('your', 'rated')):
-            ref = dict(ref, file=None, path=None)  # rating blind: do not name a frame by its band
+            ref = dict(ref, file=None, path=None)  # rating blind: do not name a frame by its level
         return dict(
             scale=blurscale.SCALE_V,
             limits=list(lim),
@@ -1826,6 +1828,7 @@ class Store:
                 print(f'skip seed {s}: {e}', file=sys.stderr)
                 continue
             for k, r in c.items():
+                cachematch.upgrade_row(r)  # a cache of the former key names still loads
                 if k.startswith(pre):
                     cache[k] = compact(r)
                     if s == CACHE_PATH:
@@ -2323,8 +2326,8 @@ class Store:
                     df[c] = v
             fr = B.analyse(df)
             rawgate.score_frames(fr)  # the merged p needs the burst focus score (es) of B.analyse
-            rescore(fr)  # bands from the merged p (cpp rows) or the backend's own model
-            B.verdicts(fr)  # band = fa_band
+            rescore(fr)  # levels from the merged p (cpp rows) or the backend's own model
+            B.verdicts(fr)  # level = fa_level
             bu = B.summarise(fr)
         miss = [c for c in FRAME_COLS if c not in fr.columns]  # same keys before and after the first detector
         fr = pd.concat([fr, pd.DataFrame(np.nan, index=fr.index, columns=miss)], axis=1).copy()  # result, so that
@@ -2338,15 +2341,15 @@ class Store:
         # (crisp grass or leaf, soft bird) rank below every other frame
         ok = (fr.af_mode == 'single') & fr.fa_p.notna()
         fr['rank'] = np.nan
-        key = fr.fa_p - (fr.band == 'wrongpart')
+        key = fr.fa_p - (fr.level == 'wrongpart')
         fr.loc[ok, 'rank'] = key[ok].groupby(fr.burst[ok]).rank(ascending=False, method='first')
         fr['n_ranked'] = fr.burst.map(fr[ok].groupby('burst').size()).fillna(0)
         best = fr[fr['rank'] == 1].set_index('burst').file
-        # the nine bands (source_bands): each ranked within its burst as above; frames without a single AF box are
-        # lost in every band, as in B.verdicts; the page projects the active key into band / fa_p / rank
+        # the nine levels (source_levels): each ranked within its burst as above; frames without a single AF box are
+        # lost in every level, as in B.verdicts; the page projects the active key into level / fa_p / rank
         lost = (fr.af_mode != 'single').to_numpy()
         kb, kbest, kcnt = {}, {}, {}
-        for k in BAND_KEYS:
+        for k in LEVEL_KEYS:
             pk = pd.to_numeric(fr['p_' + k], errors='coerce')
             bk = pd.Series(np.where(lost, 'lost', fr['b_' + k].fillna('nodata').astype(str)), index=fr.index)
             okk = (~lost) & pk.notna().to_numpy()
@@ -2374,10 +2377,10 @@ class Store:
             r = clean(r)
             if not isinstance(r.get('sources'), list):
                 r['sources'] = []
-            r['bands'] = {k: [jsonable(v[0][i]), v[1][i], jsonable(v[2][i]), int(v[3][i])] for k, v in kb.items()}
+            r['levels'] = {k: [jsonable(v[0][i]), v[1][i], jsonable(v[2][i]), int(v[3][i])] for k, v in kb.items()}
             r['precap'] = pcs[i]
-            for src in SOURCES:  # AF+Subject: the case that decided the band (cppmodel.combine)
-                r['bands']['mix.' + src].append(cmix[src][i])
+            for src in SOURCES:  # AF+Subject: the case that decided the level (cppmodel.combine)
+                r['levels']['mix.' + src].append(cmix[src][i])
             frames.append(r)
         frames = self.merge_errors(frames, errs)
         bursts = []
@@ -2385,7 +2388,7 @@ class Store:
             b = clean(b)
             b['best'] = best.get(b['burst'])
             bb = {}
-            for k in BAND_KEYS:
+            for k in LEVEL_KEYS:
                 c = kcnt[k].loc[b['burst']] if b['burst'] in kcnt[k].index else {}
                 bb[k] = dict(
                     best=kbest[k].get(b['burst']),
@@ -2393,7 +2396,7 @@ class Store:
                     likely=int(c.get('likely', 0)),
                     wrong=int(c.get('wrongpart', 0)),
                 )
-            b['bands'] = bb
+            b['levels'] = bb
             bursts.append(b)
         return frames, bursts, {}
 
@@ -2525,7 +2528,7 @@ FRAME_MEAS = LRU(64)
 TRACK_LOCK = threading.Lock()  # one track at a time (the detector session and the CPU are shared)
 TRACKED_LOCK = threading.Lock()  # tracked.json: the applied tracks
 MANCHORS_LOCK = threading.Lock()  # motion_anchors.json: the user's motion anchors
-SUBJ_BANDS = ('sharp', 'likely', 'unsure', 'soft')  # the Subject Score bands that replace the box band
+SUBJ_LEVELS = ('sharp', 'likely', 'unsure', 'soft')  # the Subject Score levels that replace the box level
 # threads measuring a track's frames: 4 was the fastest and least energy per frame of 1-12 on 8 cores at 15 W
 TRACK_MEASURE_JOBS = max(1, min(4, cpus.usable()))
 MOTION_DECODE_JOBS = max(1, min(4, cpus.usable() // 2))  # threads decoding a Pan Diff window's frames
@@ -2594,8 +2597,12 @@ def track_pick(track, want, nn):
 
 
 def _ent_subj(e):
-    """the subject slot of a stored selection entry: {} for entries written before the slot existed (8 elements)"""
-    return (e[8] if len(e) > 8 else None) or {}
+    """the subject slot of a stored selection entry: {} for entries written before the slot existed (8 elements);
+    the key sband of older entries is read as slevel"""
+    s = (e[8] if len(e) > 8 else None) or {}
+    if 'sband' in s and 'slevel' not in s:  # an entry written before the band became the level
+        s = dict(s, slevel=s['sband'])
+    return s
 
 
 def tracked_load():
@@ -3157,13 +3164,13 @@ def autoseed_order(n, start=0, share=0.3):
 
 
 def tracked_overlay(out, burst, fmap):
-    """the band overlay of a track reply (track_burst) for its burst: every frame's P(sharp) and band of the
-    tracked box, ranked within the burst as the AF-box bands are ('wrongpart' below every other frame); a frame
-    without a tracked box (subject out of frame or lost) gets band 'nosubject' and no rank. The stored rows and
-    caches are not touched: the page shows the overlay in place of the burst's bands until it is undone.
+    """the level overlay of a track reply (track_burst) for its burst: every frame's P(sharp) and level of the
+    tracked box, ranked within the burst as the AF-box levels are ('wrongpart' below every other frame); a frame
+    without a tracked box (subject out of frame or lost) gets level 'nosubject' and no rank. The stored rows and
+    caches are not touched: the page shows the overlay in place of the burst's levels until it is undone.
     ids: every frame's identity (frame_id, from fmap) for tracked_folder; stamp: tracked_stamp()"""
     fr = out.get('frames') or []
-    key = lambda f: f['p'] - (f.get('band') == 'wrongpart')
+    key = lambda f: f['p'] - (f.get('level') == 'wrongpart')
     ok = [f for f in fr if f.get('box') is not None and isinstance(f.get('p'), (int, float)) and math.isfinite(f['p'])]
     order = sorted(ok, key=key, reverse=True)
     rank = {f['file']: i + 1 for i, f in enumerate(order)}
@@ -3173,7 +3180,7 @@ def tracked_overlay(out, burst, fmap):
             b, p = 'nosubject', None
         else:
             p = f.get('p')
-            b = f.get('band') or 'nodata'
+            b = f.get('level') or 'nodata'
         subj = (
             None
             if f.get('box') is None
@@ -3186,7 +3193,7 @@ def tracked_overlay(out, burst, fmap):
                 cls=f.get('subj_cls'),
                 how_p=f.get('how_p'),
                 sp=f.get('sub_p'),
-                sband=f.get('sub_band'),
+                slevel=f.get('sub_level'),
                 fusion=f.get('fusion'),
             )
         )
@@ -3197,7 +3204,7 @@ def tracked_overlay(out, burst, fmap):
             len(ok),
             f.get('how'),
             f.get('box'),
-            f.get('af_band'),
+            f.get('af_level'),
             f.get('af_p'),
             subj,
         ]
@@ -3222,7 +3229,7 @@ def tracked_overlay(out, burst, fmap):
 
 
 def selected_frame(p, auto=True, tracked=None):
-    """(the frame's entry of its burst's applied subject selection [p, band, rank, n, how, box, af_band, af_p,
+    """(the frame's entry of its burst's applied subject selection [p, level, rank, n, how, box, af_level, af_p,
     subject], the whole overlay) or (None, None): the burst has none, or the subject is out of this frame or lost.
     auto=False: an automatic selection (Auto Seed) counts as none, for the AF box mode, where only a selection
     made with T replaces the AF box. tracked: the already loaded tracked.json (tracked_load()) of a caller that
@@ -3256,11 +3263,11 @@ def anchor_of(fr, box):
 def track_subject(jpg, W, H, box, iso, cls=None, anchor=None):
     """the subject inside a tracked box, measured as the Subject mode does: the network's mask on a tight crop
     around box (subject.segment_box), the Subject-mode features on it (frame.subject_sources) and their
-    Subject Score (cppmodel.classify_subject) -> dict(src, p, band, mask, sbox, conf). src: 'mask' (a mask was
-    found and gave a band), 'ellipse' (Box Ellipse: no network, no detection in the box or a detection without a
-    mask, so the ellipse inscribed in the box (subject.box_ellipse) stands in for the mask and gave a band),
-    'box' (the ellipse gave no band either, or the mask's band is not a Subject band: the frame keeps the box
-    measurement, p and band None). A detector mask is kept whenever one exists. cls: the selected subject's COCO
+    Subject Score (cppmodel.classify_subject) -> dict(src, p, level, mask, sbox, conf). src: 'mask' (a mask was
+    found and gave a level), 'ellipse' (Box Ellipse: no network, no detection in the box or a detection without a
+    mask, so the ellipse inscribed in the box (subject.box_ellipse) stands in for the mask and gave a level),
+    'box' (the ellipse gave no level either, or the mask's level is not a Subject level: the frame keeps the box
+    measurement, p and level None). A detector mask is kept whenever one exists. cls: the selected subject's COCO
     class (None: unknown), passed to subject.segment_box; the reply carries the class of the detection used.
     anchor: (anchor box, single) of anchor_of, or None; Mask Check: a detector mask that does not cover the anchor
     (subject.mask_covers) is dropped and the Box Ellipse stands in for it, but only when single is True; Anchor Zone:
@@ -3277,7 +3284,7 @@ def track_subject(jpg, W, H, box, iso, cls=None, anchor=None):
         if seg is None:
             return dict(src='box')
     cols = frame.subject_sources(jpg, box, seg, W, H, iso, anchor=anchor[0] if anchor and anchor[1] else None)
-    p, band = cppmodel.classify_subject(cols, 'yolo')
+    p, level = cppmodel.classify_subject(cols, 'yolo')
     keep = dict(
         mask=cols['masks']['yolo'],
         sbox=list(seg['box']),
@@ -3285,9 +3292,9 @@ def track_subject(jpg, W, H, box, iso, cls=None, anchor=None):
         cls=seg.get('cls'),
         zone=cols.get('fa_sm_zone') or '',
     )
-    if band not in SUBJ_BANDS:
-        return dict(src='box', why=band, **keep)
-    return dict(src=src, p=p, band=band, **keep)
+    if level not in SUBJ_LEVELS:
+        return dict(src='box', why=level, **keep)
+    return dict(src=src, p=p, level=level, **keep)
 
 
 def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, res=None, merge=False):
@@ -3443,12 +3450,12 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
                 nano=r.get('nano'),
                 conf=r.get('conf'),
                 p=zp if zfu else sj['p'] if onmask else m.get('p'),
-                band=merged.band(zp) if zfu else sj['band'] if onmask else m.get('band'),
+                level=merged.level(zp) if zfu else sj['level'] if onmask else m.get('level'),
                 src=sj['src'] if onmask else 'box',
                 box_p=m.get('p'),
-                box_band=m.get('band'),
+                box_level=m.get('level'),
                 sub_p=sj.get('p') if onmask else None,
-                sub_band=sj.get('band') if onmask else None,
+                sub_level=sj.get('level') if onmask else None,
                 fusion=fu or None,
                 how_p='fusion' if zfu else 'subject' if onmask else 'box',
                 subj_mask=sj.get('mask'),
@@ -3457,12 +3464,12 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
                 subj_conf=sj.get('conf'),
                 subj_cls=sj.get('cls'),
                 lib_p=m.get('lib_p'),
-                lib_band=m.get('lib_band'),
+                lib_level=m.get('lib_level'),
                 model=m.get('model'),
                 error=m.get('error'),
                 af_box=af,
                 af_p=fr.get('mg_p'),
-                af_band=fr.get('band'),
+                af_level=fr.get('level'),
                 af_on_subject=ov,
                 iou_af=None if ov is None else track_iou(af, r['box']),
             )
@@ -3775,9 +3782,9 @@ class H(BaseHTTPRequestHandler):
 
     def get_subject(self, q):
         """GET /api/subject?p=FILE[&mode=box]: the selected subject in the frame (the burst's applied track, tracked.json):
-        sources.yolo = {box, conf, outline, src, p, band}: the subject's box in image pixels, the mask network's
+        sources.yolo = {box, conf, outline, src, p, level}: the subject's box in image pixels, the mask network's
         confidence, its mask outline (segments [x0, y0, x1, y1] in image pixels along the packed mask's cell
-        edges; the ellipse of a Box Ellipse subject), src ('mask', 'ellipse' or 'box'), and the frame's P(sharp) and band from
+        edges; the ellipse of a Box Ellipse subject), src ('mask', 'ellipse' or 'box'), and the frame's P(sharp) and level from
         the selection. sources is {} when the burst has no selection or the subject is out of this frame"""
         p = STORE.allowed(q.get('p'))
         if not p:
@@ -3806,7 +3813,7 @@ class H(BaseHTTPRequestHandler):
                         crawl_outline=crawl_outline,
                         src=sj.get('src'),
                         p=sel[0],
-                        band=sel[1],
+                        level=sel[1],
                     )
                 },
             )
@@ -3933,7 +3940,7 @@ class H(BaseHTTPRequestHandler):
         Motion Seed (motion_seeded; seed 'motion', wbseed {track, frame, ms}), else by the library's automatic seed.
         A window that is not stored is computed by a background thread and the answer is
         state 'run' with done / total frames until it is ready (the page polls and shows the progress in the activity
-        area); an error answers state 'error' with the text. Display only: nothing feeds a focus value, a band or the
+        area); an error answers state 'error' with the text. Display only: nothing feeds a focus value, a level or the
         burst tracker. Stored under motion/ in the state folder (MOTION_V and the seed boxes in the key)"""
         try:
             from field import motion
@@ -4258,7 +4265,7 @@ class H(BaseHTTPRequestHandler):
         k = lensfloor.key(fr)
         cands = []
         for f in st.get('frames') or []:
-            if f.get('band') != 'sharp' or f.get('af_mode') != 'single' or lensfloor.key(f) != k:
+            if f.get('level') != 'sharp' or f.get('af_mode') != 'single' or lensfloor.key(f) != k:
                 continue
             pth = os.path.join(d, f['file'])
             row = STORE.cache.get(sig(pth)) or {}
@@ -4411,15 +4418,15 @@ class H(BaseHTTPRequestHandler):
         through the frame's burst, forward and backward (field/track.py; tracker 'combined': YOLO association
         with the classic NCC fallback, 'classic': NCC alone, 'crawl': the Crawl Tracker, 'nano': the Nano Tracker; default combined with
         neural networks on, classic with them off), and measure the sharpness of the tracked box on every frame
-        (track.measure: the library's box p and the merged P(sharp) with its band), next to the stored AF-box
+        (track.measure: the library's box p and the merged P(sharp) with its level), next to the stored AF-box
         result. auto (true from Auto Seed) marks the stored selection as picked automatically and, for the combined
-        tracker, turns on Seed Merge (a second track from the burst's far end, merged per frame; track._merge_ends). Display only: kept in a small in-memory LRU, never written to a row, a band or a cache.
+        tracker, turns on Seed Merge (a second track from the burst's far end, merged per frame; track._merge_ends). Display only: kept in a small in-memory LRU, never written to a row, a level or a cache.
         With the neural networks on, every tracked box also gets the subject network's mask on a tight crop and the
         Subject-mode measurement (track_subject): the zone of Subject Tiles is scored with the Fusion Score (Subject
-        Fusion, track.measure_zone) and the frame's p, band and rank are then the zone's, the Subject Score staying
-        beside them; where the zone has no Fusion inputs the Subject Score's p and band stand, and without a mask
-        they stay the tracked box's. The track's band overlay (tracked_overlay) is then kept for the burst
-        in tracked.json, replacing any earlier one, and the reply adds applied. The page shows the burst's bands,
+        Fusion, track.measure_zone) and the frame's p, level and rank are then the zone's, the Subject Score staying
+        beside them; where the zone has no Fusion inputs the Subject Score's p and level stand, and without a mask
+        they stay the tracked box's. The track's level overlay (tracked_overlay) is then kept for the burst
+        in tracked.json, replacing any earlier one, and the reply adds applied. The page shows the burst's levels,
         P(sharp), Burst Ranking and library view from the tracked subject, marked as tracked, until POST
         /api/track/undo. The measurement is not stored in any row or cache"""
         n = self.clen(4096)
@@ -4627,7 +4634,7 @@ class H(BaseHTTPRequestHandler):
 
     def post_track_undo(self):
         """POST /api/track/undo {d, burst}: drop the track applied to burst of folder d (tracked.json); the page
-        shows the burst's own bands again -> {ok, dir, burst, undone}"""
+        shows the burst's own levels again -> {ok, dir, burst, undone}"""
         n = self.clen(4096)
         if n is None:
             return
@@ -4687,7 +4694,7 @@ class H(BaseHTTPRequestHandler):
         row = STORE.cache.get(s)
         backend = (row or {}).get('box_backend') or ('numpy' if row else STORE.box['name'])
         if path == '/api/libview' and q.get('blind') == '1':
-            # the layers and features hint at the band, so the view stays closed while scores are hidden
+            # the layers and features hint at the level, so the view stays closed while scores are hidden
             return self.json(
                 dict(unavailable='hidden while scores are hidden (blind rating)', blind=True, backend=backend)
             )
@@ -4780,7 +4787,7 @@ class H(BaseHTTPRequestHandler):
             )
             out['selected'] = dict(
                 p=sel[0],
-                band=sel[1],
+                level=sel[1],
                 rank=sel[2],
                 n=sel[3],
                 src=sj.get('src'),
@@ -4789,7 +4796,7 @@ class H(BaseHTTPRequestHandler):
                 box=sel[5],
                 how_p=sj.get('how_p'),
                 sp=sj.get('sp'),
-                sband=sj.get('sband'),
+                slevel=sj.get('slevel'),
                 fusion=sj.get('fusion'),
             )
         elif not out.get('blind'):

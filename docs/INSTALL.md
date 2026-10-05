@@ -131,7 +131,7 @@ python -m pip install -r requirements-viewer.txt
 1. `libturbojpeg.so.0`;
 2. whatever `ctypes.util.find_library('turbojpeg')` returns.
 
-If neither loads, `tjdec.available` is `False`. Thumbnails then fall back to Pillow, but the per-frame analysis (`field/frame.py`: AF overlay, focus bands, bursts) has no fallback yet: every frame becomes an error row. **Treat libjpeg-turbo as required for the viewer and `af_field.py`.**
+If neither loads, `tjdec.available` is `False`. Thumbnails then fall back to Pillow, but the per-frame analysis (`field/frame.py`: AF overlay, focus levels, bursts) has no fallback yet: every frame becomes an error row. **Treat libjpeg-turbo as required for the viewer and `af_field.py`.**
 
 - **Linux:** install `libjpeg-turbo` (Arch) or `libturbojpeg0` (Debian and Ubuntu). Tested with 3.2.0, which provides `/usr/lib/libturbojpeg.so.0`.
 - **Windows** *(not yet tested on Windows)*:
@@ -188,7 +188,7 @@ Then open `http://<host>:8052/` in a browser. The analysis rates every frame on 
 ## 6. Optional: subject detector (onnxruntime)
 
 `field/subject.py` runs a YOLO11 segmentation model (people, animals and vehicles; see `MAGPIE_SUBJECT_CLASSES`) through onnxruntime or ncnn. The viewer uses it only for the subject selection (T): it offers numbered candidates on the frame at the T press, the Detector Tracker follows the subject through the burst, and `subject.segment_box` cuts out the subject's mask on a tight crop around every tracked box for the Subject Score. It never runs in the analysis of a folder, and the stored rows carry no subject features. It is optional:
-- Without onnxruntime or without a model file, T still works: you drag a box, the Template Tracker follows it, and the frames keep the tracked box's band (no mask).
+- Without onnxruntime or without a model file, T still works: you drag a box, the Template Tracker follows it, and the frames keep the tracked box's level (no mask).
 - The viewer opens the detector session at the first T press, when its Python has ncnn or onnxruntime and a model file.
 
 **Install** onnxruntime in a virtual environment (tested: onnxruntime 1.30.0, CPU provider, Python 3.14). `launch.py` does this for you. By hand:
@@ -229,11 +229,11 @@ Backend selection, per process:
 - `MAGPIE_DET_BACKEND=auto` (the default) uses ncnn when the package, a Vulkan GPU and the `.ncnn` files are all present. Otherwise it uses onnxruntime with the providers above.
 - `MAGPIE_DET_BACKEND=ncnn` does the same, but prints on stderr why it fell back to onnxruntime.
 - `MAGPIE_DET_BACKEND=ort` uses onnxruntime only.
-- The viewer's default `fast` mode runs the detector in fp16 on the GPU; `--det-mode exact` runs fp32. Scripts that use `field/subject.py` directly run fp32 unless `MAGPIE_DET_MODE=fast` or `MAGPIE_NCNN_FP16=1` is set. fp16 is faster, but it changed the final band of about 2 % of the frames in a rated test set, so use `exact` for data that gets compared with ratings.
+- The viewer's default `fast` mode runs the detector in fp16 on the GPU; `--det-mode exact` runs fp32. Scripts that use `field/subject.py` directly run fp32 unless `MAGPIE_DET_MODE=fast` or `MAGPIE_NCNN_FP16=1` is set. fp16 is faster, but it changed the final level of about 2 % of the frames in a rated test set, so use `exact` for data that gets compared with ratings.
 - `subject._info['providers']` reports the backend in use: `['ncnn-vulkan']` or the onnxruntime providers.
 - Worker processes share one GPU session. A script with a process pool opens the ncnn session in the main process and serves it to its workers over a private local socket (`det_backend.serve_in_thread`). The workers send the prepared image and decode the result themselves; their providers read `['ncnn-vulkan', 'shared']`. Each ncnn session holds about 450 MiB of GPU memory, so sharing one roughly halves the GPU memory at 4 workers, at the same speed. `MAGPIE_DET_SHARE=0` gives every worker its own session instead. Other scripts with a process pool can do the same by calling `det_backend.serve_in_thread(subject.session())` before they create the pool. The ncnn binding holds the GIL during inference, so a script that does other Python work while its workers run the detector should call `det_backend.serve_in_process()` instead: it hosts the session in a child process. The viewer does this.
 
-*Tested* with an AMD RDNA 3.5 integrated GPU on Linux (Mesa RADV), Python 3.14.7, ncnn 1.0.20260526, pnnx 20260526 and ultralytics 8.4.162. On a rated test set of 218 frames, ncnn fp32 found the same subjects as CPU onnxruntime 1.30 fp32; boxes, masks, `fa_s_bb` and the final bands were identical. With 4 workers the per-frame detector work ran at about 2.4 frames/s on ncnn and 1.0–1.6 frames/s on CPU onnxruntime (2 threads per worker). The shared session and one session per worker were equally fast. The shared session used about 1.1 GiB of GPU memory, against about 2.0 GiB for four sessions. Windows (Vulkan) and other GPUs (NVIDIA, Intel) are *not yet tested*; `ncnn` has Windows wheels, and the same steps should apply.
+*Tested* with an AMD RDNA 3.5 integrated GPU on Linux (Mesa RADV), Python 3.14.7, ncnn 1.0.20260526, pnnx 20260526 and ultralytics 8.4.162. On a rated test set of 218 frames, ncnn fp32 found the same subjects as CPU onnxruntime 1.30 fp32; boxes, masks, `fa_s_bb` and the final levels were identical. With 4 workers the per-frame detector work ran at about 2.4 frames/s on ncnn and 1.0–1.6 frames/s on CPU onnxruntime (2 threads per worker). The shared session and one session per worker were equally fast. The shared session used about 1.1 GiB of GPU memory, against about 2.0 GiB for four sessions. Windows (Vulkan) and other GPUs (NVIDIA, Intel) are *not yet tested*; `ncnn` has Windows wheels, and the same steps should apply.
 
 Other GPU options measured and not used:
 - `onnxruntime-webgpu` (WebGPU provider, Vulkan on Linux, D3D12 on Windows) works with the unchanged ONNX model. Every compute node runs on the GPU, but it took about 200 ms per 640 × 640 inference against about 165 ms for ncnn. `subject.py` picks the WebGPU provider automatically when that package replaces `onnxruntime` and ncnn is not in use.
@@ -379,7 +379,7 @@ python -c "from field import boxbackend as b; print(b.describe(b.resolve('auto')
 ```
 With the library it prints, for example, `box backend: cpp (requested auto): found .../sharplib/build/libsharp.so (version 3, avx512)`. `analysis-scripts/viewer/cpp_equiv.py` compares the viewer's cpp rows with the library's own measurement on the evaluation manifest.
 
-**Subject-mode measurement.** The Subject Score of a selected subject (T) and the library view of its mask need a library build that also exports the Subject-mode calls (`sharp_subject_rgb`, `sharp_measure_mask_u8`, `sharp_measure_mask_debug_u8`, `sharp_measure_mask_ex_u8`; current `sharplib` builds do, still library version 3). The Template Tracker uses `sharp_subject_rgb` for the mask that weights its template. They run on the CPU and need neither a GPU nor onnxruntime. With an older build, the box features work as before, and a selected subject keeps the tracked box's band. Check:
+**Subject-mode measurement.** The Subject Score of a selected subject (T) and the library view of its mask need a library build that also exports the Subject-mode calls (`sharp_subject_rgb`, `sharp_measure_mask_u8`, `sharp_measure_mask_debug_u8`, `sharp_measure_mask_ex_u8`; current `sharplib` builds do, still library version 3). The Template Tracker uses `sharp_subject_rgb` for the mask that weights its template. They run on the CPU and need neither a GPU nor onnxruntime. With an older build, the box features work as before, and a selected subject keeps the tracked box's level. Check:
 ```
 python -c "from field import subject_cpu as s; print(s.available(), s.library_status())"
 ```
@@ -413,7 +413,7 @@ The default build uses `-march=native` on GCC and Clang; `-DCRXFAST_MARCH=generi
 
 The file name is `libcrxfast.so` on Linux, `crxfast.dll` (or `libcrxfast.dll`) on Windows and `libcrxfast.dylib` on macOS. A library whose `crxfast_abi_version()` is not 1 is refused with a message, and rawpy is used.
 
-**Differences from rawpy.** The pixels, white balance, colour matrix, crop and white level are the same. The black level can differ: crxfast gives the camera's per-channel black level, LibRaw the mean of the optical-black strip. On 765 R5 II frames they agree on 701 and differ by 1 DN in one or two channels on 64; on those frames the RAW grey crop differs by at most 1 grey level on at most 0.5 % of its pixels and the library's `p_sharp` by at most 0.010, with the same band on all 765 frames. Multi-tile CRX files (not written by the R5 II) are read with rawpy.
+**Differences from rawpy.** The pixels, white balance, colour matrix, crop and white level are the same. The black level can differ: crxfast gives the camera's per-channel black level, LibRaw the mean of the optical-black strip. On 765 R5 II frames they agree on 701 and differ by 1 DN in one or two channels on 64; on those frames the RAW grey crop differs by at most 1 grey level on at most 0.5 % of its pixels and the library's `p_sharp` by at most 0.010, with the same level on all 765 frames. Multi-tile CRX files (not written by the R5 II) are read with rawpy.
 
 **Check** (from the repository root):
 ```
@@ -458,7 +458,7 @@ The tools only read raw files. They never rename, move or write them.
 | `FileNotFoundError: 'exiftool'`, or `lens_fd.py` says exiftool is missing | exiftool is not on `PATH`. Install it (section 2) and open a new terminal |
 | `af_bird.py` gives rows with empty settings columns, or `status` not `ok` for most stills | Empty settings: old exiftool, or files not from the R5 Mark II. Check `exiftool -ver` and `exiftool -AFTrackingSensitivity FILE`. Bad status: markers or barcode not visible (see `docs/research/DATA.md`, `status`) |
 | `ModuleNotFoundError: No module named 'core'` or `'field'` | A module was imported from outside the repository (for example `python -c` in another folder). Run from the repository root, or run the scripts as files |
-| Every frame shows an error, no bands or AF overlay | `tjdec.available` is `False`: libjpeg-turbo is not found (section 3). On Windows, check that the libjpeg-turbo `bin` folder is on `PATH` and that the DLL is 64-bit |
+| Every frame shows an error, no levels or AF overlay | `tjdec.available` is `False`: libjpeg-turbo is not found (section 3). On Windows, check that the libjpeg-turbo `bin` folder is on `PATH` and that the DLL is 64-bit |
 | `af_bird.py` on Windows with more than 61 CPUs | The worker pool is capped at 61 on Windows because of a Windows limit; this is expected |
 | `evf_analyze.py` fails immediately | `ffmpeg` is not on `PATH` (section 4) |
 | Numbers differ slightly from a report | Check the seed (`--seed`, default = the report's seed) and that you used the same CSV. For example, batch 13 has both `bird_frames.csv` and `bird_edgefix_frames.csv`. `docs/research/TOOLS.md` gives the reproduction commands |

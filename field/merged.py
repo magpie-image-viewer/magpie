@@ -40,19 +40,19 @@ Gate. Whether a frame gets RAW features at all is decided before the RAW decode 
 library's noise sigma of the AF box in the JPEG (fa_sn) against a threshold calibrated per camera setting when
 a folder is opened (Noise Anchor; 2.3 on the labelled R5 Mark II shoot). A frame gated off is scored with J5.
 
-Bands. BANDS are the merged p's band thresholds (sharp >= 0.90, likely >= 0.70, unsure >= 0.40, else soft). The
+Levels. LEVELS are the merged p's level thresholds (sharp >= 0.90, likely >= 0.70, unsure >= 0.40, else soft). The
 merged p is calibrated (out of fold, the share of sharp frames per p bin follows p), so the library's 0.8 / 0.5 /
-0.2 would pass many more frames than today's bands. These thresholds keep the share of sharp frames per band
-close to that of the library bands on the 854 labelled frames (out of fold: sharp 0.96 against 0.92, likely 0.83
-against 0.87, unsure 0.58 against 0.62, soft 0.12 against 0.33) and the sharp share of the passing bands (sharp
+0.2 would pass many more frames than today's levels. These thresholds keep the share of sharp frames per level
+close to that of the library levels on the 854 labelled frames (out of fold: sharp 0.96 against 0.92, likely 0.83
+against 0.87, unsure 0.58 against 0.62, soft 0.12 against 0.33) and the sharp share of the passing levels (sharp
 + likely) the same (0.898 against 0.892, difference +0.006 [-0.041, +0.051]), while they pass 0.77 of the sharp
-frames instead of 0.41 (+0.35 [+0.19, +0.52]); docs/viewer/FOCUS-MODEL.md, "Merged model: bands".
+frames instead of 0.41 (+0.35 [+0.19, +0.52]); docs/viewer/FOCUS-MODEL.md, "Merged model: levels".
 """
 
 import math
 
-MODEL_V = 'merged4'  # merged4: no-edge frames get no p (No-Edge Rule); merged3: measured-noise term Ln in place of log2(ISO / 1600), no ISO floor; merged2: the noise gate and BANDS
-BANDS = (0.90, 0.70, 0.40)  # sharp, likely, unsure
+MODEL_V = 'merged4'  # merged4: no-edge frames get no p (No-Edge Rule); merged3: measured-noise term Ln in place of log2(ISO / 1600), no ISO floor; merged2: the noise gate and LEVELS
+LEVELS = (0.90, 0.70, 0.40)  # sharp, likely, unsure
 
 JPEG = ('fa_p', 'es', 'fa_tile75', 'fa_hf', 'fa_ob')
 RAW = ('lum_r2post', 'lum_z2_log10')
@@ -133,7 +133,7 @@ NOEDGE_WHY = 'no measurable edge tile in the box'  # why a no-edge frame has no 
 def no_edge(features):
     """True when the box has no measurable edge tile (No-Edge Rule): fa_tile75, the steepness of its sharpest
     tiles, is missing. The median that _z() would put in its place is the typical frame's, so such a frame scored
-    near 0.45 and passed for unsure; it gets no p and the noedge band instead. Only this case: another missing
+    near 0.45 and passed for unsure; it gets no p and the noedge level instead. Only this case: another missing
     feature (the RAW pair, fa_hf, fa_ob) keeps the median or the J5 fallback"""
     return _num(features.get('fa_tile75')) is None
 
@@ -202,12 +202,12 @@ def explain(features):
     return dict(model=m, p=1.0 / (1.0 + math.exp(-s)) if s > -700 else 0.0, logit=s, bias=bias, terms=out, noise=noise)
 
 
-def band(p):
-    """band of a merged p (BANDS); nodata when p is missing"""
+def level(p):
+    """level of a merged p (LEVELS); nodata when p is missing"""
     p = _num(p)
     if p is None:
         return 'nodata'
-    return 'sharp' if p >= BANDS[0] else 'likely' if p >= BANDS[1] else 'unsure' if p >= BANDS[2] else 'soft'
+    return 'sharp' if p >= LEVELS[0] else 'likely' if p >= LEVELS[1] else 'unsure' if p >= LEVELS[2] else 'soft'
 
 
 def why_j5(features, rawf, why_raw=None):
