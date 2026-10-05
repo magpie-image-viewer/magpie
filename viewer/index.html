@@ -1775,9 +1775,23 @@
       border: 1px solid var(--edge);
       border-radius: 6px;
       padding: 12px 20px 14px;
-      width: min(760px, calc(100vw - 24px));
+      width: min(420px, calc(100vw - 24px));
       max-height: calc(100vh - 16px);
       overflow: auto;
+    }
+
+    /* the sections flow into one column on a narrow window, two on a medium one and three on a wide one; a section is
+       never split across columns. The panel scrolls inside itself when the sections do not fit its height. */
+    @media (min-width: 760px) {
+      #settings>div {
+        width: min(780px, calc(100vw - 24px));
+      }
+    }
+
+    @media (min-width: 1200px) {
+      #settings>div {
+        width: min(1140px, calc(100vw - 24px));
+      }
     }
 
     #settings .shead {
@@ -1794,14 +1808,29 @@
     }
 
     #settings .scols {
-      display: flex;
-      gap: 28px;
-      align-items: flex-start;
+      column-count: 1;
+      column-gap: 28px;
     }
 
-    #settings .scols>div {
-      flex: 1 1 0;
-      min-width: 0;
+    @media (min-width: 760px) {
+      #settings .scols {
+        column-count: 2;
+      }
+    }
+
+    @media (min-width: 1200px) {
+      #settings .scols {
+        column-count: 3;
+      }
+    }
+
+    #settings .ssec {
+      break-inside: avoid;
+      padding-top: 1px;
+    }
+
+    #settings .ssec>h4:first-child {
+      margin-top: 8px;
     }
 
     #settings details.fold>summary {
@@ -1962,13 +1991,6 @@
       flex-direction: column;
       gap: 4px;
       align-items: stretch;
-    }
-
-    @media (max-width: 700px) {
-      #settings .scols {
-        flex-direction: column;
-        gap: 0;
-      }
     }
 
     /* blur scale: reference swatches of the v2 grades at 100 % (1 image px = 1 screen px) and the focus miss per grade */
@@ -3154,7 +3176,7 @@
       box-shadow: inset 0 -2px 0 var(--sel);
     }
 
-    /* full screen (Shift+F, the Full button): the top bar floats over the image, every bar fades after about 2 s without
+    /* full screen (F, the Full button): the top bar floats over the image, every bar fades after about 2 s without
        a mouse move or key and comes back on the next one; the top bar stays while the activity area is busy */
     html.full #viewer {
       inset: 0;
@@ -3497,7 +3519,7 @@
           <use href="#ic-info" />
         </svg>Info</button>
       <button id="t-full"
-        title="Full screen (Shift+F): the image fills the screen; the bars fade after 2 s and come back on a mouse move or a key"><svg
+        title="Full screen (F): the image fills the screen; the bars fade after 2 s and come back on a mouse move or a key"><svg
           class="tbi" aria-hidden="true">
           <use href="#ic-full" />
         </svg>Full</button>
@@ -3580,7 +3602,7 @@
             <path d="M2.5 2.5h6l5 5.5-5.5 5.5-5.5-5.5z" />
             <circle cx="5.7" cy="5.7" r=".9" />
           </svg></button><button id="lt-osub" data-tipt="Subject outline"
-          data-tip="Subject outline: show or hide the subject mask outline, or its box when the mask is not available (the tracked box or the detector's dashed box)"
+          data-tip="Subject outline: show or hide the subject mask outline, or its box when the mask is not available (the tracked box or the detector's dashed box). S switches the display between the outline and a lightly dashed box"
           aria-label="Subject outline" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16"
             aria-hidden="true">
             <rect x="2.5" y="2.5" width="11" height="11" rx="1" stroke-dasharray="2 2" />
@@ -3660,10 +3682,7 @@
         <h3>Settings</h3><span class="note">kept in this browser · O or Esc closes</span><button
           data-set="close">Close</button>
       </div>
-      <div class="scols">
-        <div class="sc1"></div>
-        <div class="sc2"></div>
-      </div>
+      <div class="scols"></div>
     </div>
   </div>
   <div id="bscale"></div>
@@ -3776,6 +3795,14 @@
               </td>
             </tr>
             <tr>
+              <td>f</td>
+              <td>full screen on / off (both views; the bars fade after 2 s)</td>
+            </tr>
+            <tr>
+              <td>s</td>
+              <td>subject display: mask outline with hatching / thin dashed box (both views)</td>
+            </tr>
+            <tr>
               <td>m</td>
               <td><span data-uw="Rating: AF box / Subject">rating mode AF box / Subject</span> (zoom and follow go to
                 the AF box / the subject)</td>
@@ -3874,13 +3901,9 @@
               <td>zoom around the cursor, pan</td>
             </tr>
             <tr>
-              <td>f</td>
-              <td>100 % on the followed target (AF box, subject or tracked subject; L). With the AF box hidden (A) and a
-                subject tracked, it goes to the subject</td>
-            </tr>
-            <tr>
               <td>z / x / 0</td>
-              <td>toggle 100 % zoom, 200 %, fit</td>
+              <td>z: at fit, 100 % on the followed target (AF box, subject or tracked subject; L; with the AF box hidden
+                (A) and a subject tracked, on the subject), zoomed, back to fit; x: 200 %; 0: fit</td>
             </tr>
             <tr>
               <td>l / Shift+L</td>
@@ -3888,7 +3911,7 @@
                 tracker, T); Shift+L goes backwards; targets missing on the frame are skipped. At fit it zooms to 100 %
                 first, else the zoom level stays. The HUD names the target followed while zoomed. A zoom or pan onto a
                 subject away from the target follows that subject (the same spot on it); onto anything else it keeps
-                that image position. F, Z, fit or a zoom back onto the target follows the target again. A frame with no
+                that image position. Z, fit or a zoom back onto the target follows the target again. A frame with no
                 single AF box (many points, no tracking) has no target: the view stays put. While the wanted subject or
                 track is loading, or missing on a frame of a burst that has a subject (selection, YOLO box or track),
                 the view stays put too, not on the AF box; a burst with no subject follows the AF box. With the AF box
@@ -3915,7 +3938,7 @@
                 buttons work either way)</td>
             </tr>
             <tr>
-              <td>Shift+F</td>
+              <td>f</td>
               <td>full screen: the bars fade after 2 s and return on a mouse move or a key; the top bar stays while
                 something is loading (the choice is remembered; the browser may ask for one click to re-enter)</td>
             </tr>
@@ -5088,18 +5111,39 @@
     // refresh: the frame's data changed (a selection or a row): the old entry stays on screen until the new one lands, so the
     // outline and box of the open frame never vanish in between; a stale request that lands later is dropped (SJV)
     const SJV = new Map();   // key -> version of the newest /api/subject request of that frame
+    const SJX = new Set();   // keys whose last /api/subject request failed: nothing is pending for them, the fallback box is drawn
+    // The selected subject's outline of this frame has not arrived yet: its selection is known (the tracked box is, at
+    // once) but /api/subject has not answered. The outline style then draws nothing for the subject, so the white tracker
+    // box does not show for a moment and give way to the outline. A frame without a selection, with a failed request
+    // or in the box style is never pending.
+    function outlinePending(fr) {
+      return S.subjStyle !== 'box' && !!fr && !!fr.file && !!taShownOf(fr) && !SJ.get(S.dir + '/' + fr.file) && !SJX.has(S.dir + '/' + fr.file);
+    }
+    // the neighbours' subject data, fetched ahead so a step finds the outline ready (the image prefetch does the same):
+    // the two frames on each side, and never more than SUBJ_AHEAD_MAX requests in flight
+    const SUBJ_AHEAD = 2, SUBJ_AHEAD_MAX = 4;   // frames on each side; requests in flight
+    function subjAhead() {
+      for (let o = 1; o <= SUBJ_AHEAD; o++) {
+        for (const i of [S.sel + o, S.sel - o]) {
+          const f0 = S.view[i], fr = f0 ? (S.frames.get(f0.file) || f0) : null;
+          if (!fr || !fr.file || SJ.has(S.dir + '/' + fr.file) || SJP.has(S.dir + '/' + fr.file)) continue;
+          if (SJP.size >= SUBJ_AHEAD_MAX) return;
+          subjFetch(fr);
+        }
+      }
+    }
     function subjFetch(fr, refresh) {
       if (!fr || !fr.file || !taShownOf(fr)) return;      // AF box mode: an automatic selection is not fetched
       const k = S.dir + '/' + fr.file, file = fr.file, rm = S.rmode;
       if (SJ.has(k) && !refresh) return;
       const v = (SJV.get(k) || 0) + 1;
-      SJV.set(k, v);
+      SJV.set(k, v); SJX.delete(k);
       if (!SJ.has(k)) SJ.set(k, null);
       let pr;
       const done = () => { if (SJP.get(k) === pr) SJP.delete(k); if (SJV.get(k) === v) SJV.delete(k); };
       pr = getJSON('/api/subject?p=' + encodeURIComponent(k) + (rm === 'box' ? '&mode=box' : '')).then(d => {
         if (SJV.get(k) !== v) return;                      // a newer request owns this entry
-        if (S.rmode !== rm) { SJ.delete(k); return; }      // the rating mode changed while it loaded
+        if (S.rmode !== rm) { SJ.delete(k); SJX.add(k); return; }      // the rating mode changed while it loaded
         SJ.set(k, d);
         while (SJ.size > 300) SJ.delete(SJ.keys().next().value);
         if (curFrame()?.file === file) {
@@ -5111,7 +5155,7 @@
           }
           else drawPreview();
         }
-      }).catch(() => { if (SJV.get(k) === v && !SJ.get(k)) SJ.delete(k); }).finally(done);
+      }).catch(() => { if (SJV.get(k) === v) { if (!SJ.get(k)) SJ.delete(k); SJX.add(k); } }).finally(done);
       SJP.set(k, pr);
     }
     // the subject data of these frames is stale (their selection or row changed): other frames drop theirs, the open one
@@ -5121,6 +5165,7 @@
       let hit = false;
       for (const f of files) {
         const k = S.dir + '/' + f;
+        SJX.delete(k);
         if (f === cur && SJ.get(k)) hit = true; else SJ.delete(k);
         BM.cache.delete(k + '|subject'); BM.cache.delete(k + '|af'); BM.err.delete(k + '|subject'); BM.err.delete(k + '|af');
       }
@@ -5223,9 +5268,10 @@
       const wantOutline = S.subjStyle !== 'box';
       const drawOutline = S.ov.outline && wantOutline && hasOutline;
       const isTracked = !!tkShown(fr);
+      const pendingOutline = outlinePending(fr);   // the outline is on its way: no box in its place
 
       // Draw fallback box only if untracked to avoid colliding with tkDrawOver
-      const sb = !S.ov.outline ? null : (!wantOutline || !hasOutline) && !isTracked
+      const sb = !S.ov.outline || pendingOutline ? null : (!wantOutline || !hasOutline) && !isTracked
         ? (so ? so.box : sc && S.src === 'yolo' ? parseBoxes(fr.subj_box)[0] : null)
         : null;
 
@@ -5239,6 +5285,9 @@
         }
         ctx.lineWidth = Math.max(2, 4 * dpr); ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.stroke();   // halo, then the 2 px line
         ctx.lineWidth = Math.max(1.5, 2 * dpr); ctx.strokeStyle = scol; ctx.stroke();
+      } else if (sb && S.subjStyle === 'box') {
+        const q = rotBox(sb, W, H, r);
+        lightBox(ctx, dpr, tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z, scol);
       } else if (sb) {
         const q = rotBox(sb, W, H, r);
         ctx.setLineDash([5 * dpr, 4 * dpr]);
@@ -5252,7 +5301,7 @@
       // Subject mode rates every tile of the subject; the tiles it rejected because something else (a twig, a leaf,
       // a blade) crosses the subject there are hatched, and the level is written under the subject
       if (so && sub) {
-        if (S.occ.on && S.ov.hatch && so.rej && so.rej.length) hatchRects(ctx, dpr, so.rej.map(b => rotBox(b, W, H, r)).map(q => [tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z]));
+        if (S.subjStyle !== 'box' && S.occ.on && S.ov.hatch && so.rej && so.rej.length) hatchRects(ctx, dpr, so.rej.map(b => rotBox(b, W, H, r)).map(q => [tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z]));
         if (S.ov.lab && opts.labels !== false && so.box) {
           const q = rotBox(so.box, W, H, r), x0 = tx(q[0]), y0 = ty(q[1]), h = (q[3] - q[1]) * view.z;
           const t = `SUBJECT${VSHORT[fr.level] ? '  ' + VSHORT[fr.level] : ''}${S.occ.on && so.nrej > 0 ? `  ${so.nrej} TILES REJECTED` : ''}`;
@@ -5432,6 +5481,7 @@
       const tok = ++prevTok;
       if (S.mode === 'view') return;      // the viewer covers the grid: closeViewer() redraws it
       subjFetch(fr);
+      subjAhead();
       try {
         const bmp = await decode(await fetchBlob(url('prvw', fr.file), 120));
         if (tok !== prevTok) { bmp.close(); return; }
@@ -5981,7 +6031,7 @@
       const b = subjOf(fr)?.box || (S.src === 'yolo' ? parseBoxes(fr.subj_box)[0] : null);
       return b && b.length >= 4 && b[2] > b[0] && b[3] > b[1] ? b : null;
     }
-    // Follow target (L): what zoom (F, Z) and follow centre on. V.ft is 'af' (the AF box), 'subj' (the subject of the
+    // Follow target (L): what zoom (Z) and follow centre on. V.ft is 'af' (the AF box), 'subj' (the subject of the
     // active source) or 'trk' (the box of the burst tracker, T); '' follows the rating mode (M): AF box or subject.
     // A frame without the wanted box while that box is loading (subject fetch, tracker busy), or missing (subject out
     // of frame, not in the track) on a burst that has a subject selection, a subject box or a track, holds the view:
@@ -6119,7 +6169,7 @@
     //   stays on the subject's core when a box grows or shrinks with the wings or tail, and from the row's YOLO box
     //   (yd, from its centre yc) for frames whose subjects are still loading; w is the subject's larger side;
     // - {k: 'pt'}: anywhere else, follow keeps the image position.
-    // The zoom level stays in every case. F, Z, fit and a rating-mode switch go back to following the target.
+    // The zoom level stays in every case. Z, fit and a rating-mode switch go back to following the target.
     // (x, y) is the view point that decides the kind; c, the view centre (default: the point), gives the box offset.
     function anchorAt(fr, x, y, c = [x, y]) {
       const q = zoomBox(fr);
@@ -6316,6 +6366,7 @@
     }
     function showFrame() {         // the selected frame changed (or the viewer opened): the new frame commits when it is ready
       subjFetch(curFrame());
+      subjAhead();
       drawStrip();
       present();
     }
@@ -6418,7 +6469,7 @@
       if (!(bw > 0 && bh > 0)) return 1;
       return Math.min(ZOOM_DEF_MAX, Math.max(fit.z, ZOOM_FILL * Math.min(cv.width / bw, cv.height / bh)));
     }
-    // F, Z at fit and a click at fit without a saved zoom: zoom onto the target at the default zoom; false: no target
+    // Z at fit and a click at fit without a saved zoom: zoom onto the target at the default zoom; false: no target
     function zoomToTarget(fr) {
       const c = fr && zoomTarget(fr); if (!c) return false;
       zoomCenter(defaultZoom(fr), c); V.sw = subjPending(fr) ? fr.file : null;
@@ -7398,6 +7449,7 @@
       }
       const t = tkShown(fr);
       if (!t || !t.box) return;
+      if (outlinePending(fr)) return;   // the subject's outline is on its way: draw nothing in its place
 
       const so = scoresOn() ? subjOf(fr) : null;
       const hasOutline = !!(so && so.outline && so.outline.length);
@@ -7416,7 +7468,9 @@
         ctx.strokeStyle = TK_COL; ctx.lineWidth = Math.max(1, 1.8 * dpr); ctx.stroke();
       }
 
-      if (drawBox) {
+      if (drawBox && S.subjStyle === 'box') {
+        lightBox(ctx, dpr, x0, y0, w, h, '#ffffff');
+      } else if (drawBox) {
         // the tracker box is white and dashed (the AF bracket is white and solid, the subject outline cyan); a coasting
         // track (no fresh measurement) gets shorter dashes
         ctx.setLineDash(t.how === 'coast' ? [3 * dpr, 4 * dpr] : [8 * dpr, 5 * dpr]);
@@ -7902,7 +7956,7 @@
 <p>The layer switches and JPEG / RAW are the chips at the top of the explanation column; the other buttons stand in a column beside the picture, each with an icon (and a short label when the window is big enough). Hover a button, or reach it with Tab, for a popup that says what it does. The <b>Details</b> section at the bottom of the column holds the tables and notes.</p>
 <p><span class="k">Side by side</span> the image on the left, this view on the right. Drag the divider to resize.</p>
 <p><span class="k">Full</span> this view over the whole image area.</p>
-<p><span class="k">On image</span> the layers on the main image, so they follow zoom (wheel; F = 100 % on the AF box, or on the subject in Subject mode) and pan. <span class="k">Details</span> shows or hides the explanation column there.</p>
+<p><span class="k">On image</span> the layers on the main image, so they follow zoom (wheel; Z = 100 % on the AF box, or on the subject in Subject mode) and pan. <span class="k">Details</span> shows or hides the explanation column there.</p>
 <p><span class="k">JPEG</span> / <span class="k">RAW</span> which pixels the library measures: the camera\u2019s embedded JPEG (what the stored scores use), or the RAW sensor data of a CR3, demosaiced and put on the JPEG\u2019s grey levels. RAW has no JPEG compression and no in-camera noise reduction, so it shows more grain; the library model was fitted on JPEG, so its p is only indicative on RAW. The switch does not change the merged P(sharp). With RAW and the experimental Denoised RAW panel switched on in the settings, a second panel under the crop shows the same region denoised by the library\u2019s cross-channel Wiener filter, at the same scale and position: it takes most of the sensor noise out but softens fine detail, so judge sharpness on the crop above; it feeds no score. Flat dark areas can show faint streaks there.</p>
 <p><span class="k">?</span> this help. <span class="k">×</span> or V closes the view.</p></div>
 <div class="sec"><h4>Layers</h4>
@@ -8569,7 +8623,7 @@
     // also for buttons built later (a MutationObserver). A button without a hotkey is not listed and gets none.
     const HK = [
       ['#t-scores', 'H'], ['#t-bm', 'D'], ['#t-fmap', 'G'], ['#t-mbox', 'M'], ['#t-msub', 'M'], ['#t-set', 'O'], ['#t-help', '?'],
-      ['#t-trk', 'T'], ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-mbox', 'M'], ['#lt-msub', 'M'], ['#lt-fit', '0'], ['#lt-fmap', 'G'], ['#lt-scores', 'H'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', '0'], ['#t-info', 'I'], ['#infobtn', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'Shift+F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
+      ['#t-trk', 'T'], ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-osub', 'S'], ['[data-subjstyle]', 'S'], ['#lt-mbox', 'M'], ['#lt-msub', 'M'], ['#lt-fit', '0'], ['#lt-fmap', 'G'], ['#lt-scores', 'H'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', '0'], ['#t-info', 'I'], ['#infobtn', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
       ['#cull-browse', 'B'], ['.rate [data-clear]', 'Delete'],
       ['[data-lv="toggle"]', 'V'], ['[data-lv="close"]', 'V'], ['[data-lv="match"]', 'Shift+V'],
       ['[data-bs="close"]', 'R'], ['[data-bs="use"]', 'Shift+R'],
@@ -8679,6 +8733,23 @@
       S.ov[k] = !S.ov[k]; store.set('ov', S.ov); afsApply(); refresh(); setRender(); tbSync();
       // the AF box switch changes the follow target: re-apply follow at once
       if (k === 'box' && S.mode === 'view') refollow();
+    }
+    // the subject display (S, Settings): the mask outline with its hatching, or a thin lightly dashed subject box
+    function subjStyleSet(v) {
+      S.subjStyle = v === 'box' ? 'box' : 'outline';
+      store.set('subjstyle', S.subjStyle);
+      refresh(); setRender(); tbSync();
+    }
+    function subjStyleToggle() {
+      subjStyleSet(S.subjStyle === 'box' ? 'outline' : 'box');
+      toast(S.subjStyle === 'box' ? 'Subject display: dashed box. S switches back to the outline.' : 'Subject display: outline and hatching. S switches to the dashed box.');
+    }
+    // the box style of the subject display: thin light dashes, a faint dark line under them, no fill
+    function lightBox(ctx, dpr, x, y, w, h, col) {
+      ctx.setLineDash([6 * dpr, 5 * dpr]);
+      ctx.lineWidth = Math.max(1.5, 2.2 * dpr); ctx.strokeStyle = 'rgba(0,0,0,.3)'; ctx.strokeRect(x, y, w, h);
+      ctx.lineWidth = Math.max(1, 1.2 * dpr); ctx.strokeStyle = col; ctx.globalAlpha = 0.85; ctx.strokeRect(x, y, w, h);
+      ctx.globalAlpha = 1; ctx.setLineDash([]);
     }
     // the AF box style on the thumbnails (the canvases read S.afs when they draw) and the viewer's frame line
     function afsApply() {
@@ -9043,7 +9114,7 @@
     // every display option in one place; each control applies at once and is kept in localStorage. The rows are rebuilt
     // from the state on every change, so keys (A, H, M, S, E, I, L) and the toolbar stay in step with the page.
     const SET_OV = [
-      ['box', 'AF box', 'A', 'The camera\'s AF box, coloured by the focus level; on frames without tracking (many AF points) also the in-focus points. Off: while a subject is found or selected, the zoom no longer follows the AF box (F, L and follow go to the subject)'],
+      ['box', 'AF box', 'A', 'The camera\'s AF box, coloured by the focus level; on frames without tracking (many AF points) also the in-focus points. Off: while a subject is found or selected, the zoom no longer follows the AF box (Z, L and follow go to the subject)'],
       ['lab', 'Labels', '', 'The text next to the AF box and the subject: box kind, level, FROZEN, rank'],
       ['outline', 'Subject outline', '', 'The selected subject (T): its mask outline, else its box'],
       ['hatch', 'Rejected tiles', '', 'Subject mode: the tiles left out because something else crosses the subject there, hatched red'],
@@ -9068,14 +9139,14 @@
       for (const [k, label, tip] of UI_SW) a += row(label, '', sw(`data-ui="${k}"`, UI[k], tip), tip);
       a += row('Shooting-info rows', '', '<button data-uireset="1">Reset order</button>', 'Back to the original order of the rows in the AF panel, all shown');
       a += row('EXIF readout order', 'Shift+E', `<button data-rxedit="1"${UI.exo ? '' : ' disabled'}>Edit</button>`, 'Reorder, hide, set the level of every field of the E readout and add or remove line breaks. Needs Reorder shooting info');
-      a += row('Subject display', '',
+      a += row('Subject display', 'S',
         `<span class="seg"><button data-subjstyle="outline"${on(S.subjStyle === 'outline')}>Outline</button>` +
         `<button data-subjstyle="box"${on(S.subjStyle === 'box')}>Box</button></span>`,
-        'Display selected subject as a segmentation mask outline (when available) or as a bounding box');
+        'The selected subject as a segmentation mask outline with hatching (when available), or as a thin, lightly dashed box. S switches');
       let b = '<h4>Viewer layout</h4>';
       b += row('AF panel', 'I', sw('data-lay="info"', isNarrow() ? INFO.ov : infoOn(), 'The panel on the right with the scores and the rating buttons'), '');
       b += row('Filmstrip', '', sw('data-lay="strip"', stripOn(), 'The thumbnail strip under the image'), '');
-      b += row('Follow target when zoomed', 'L', `<span class="seg">${['af', 'subj', 'trk'].map(t => `<button data-ft="${t}" class="${ftEff(curFrame()).t === t ? 'on' : ''}${ftWant() === t && ftEff(curFrame()).t !== t ? ' want' : ''}"${ftWant() === t && ftEff(curFrame()).t !== t ? ' title="Wanted target: not available on this frame, so the view follows the highlighted one"' : ''}${t === 'af' && !S.ov.box && hasSubj(curFrame()) ? ' disabled title="Off while the AF box switch (A) is off and a subject is found or selected"' : ''}>${{ af: 'AF box', subj: 'Subject', trk: U('Track', 'Tracked') }[t]}</button>`).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame: the AF box, the subject of the source in use, or the box of the burst tracker (T). L cycles and re-zooms onto the next one. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until F, Z, fit or a zoom back onto the box. While the subject or track loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box). With the AF box switch (A) off and a subject found or selected, the AF box is not followed (its button is disabled): F, L and follow go to the subject, and this also turns off the zoom onto the AF box')
+      b += row('Follow target when zoomed', 'L', `<span class="seg">${['af', 'subj', 'trk'].map(t => `<button data-ft="${t}" class="${ftEff(curFrame()).t === t ? 'on' : ''}${ftWant() === t && ftEff(curFrame()).t !== t ? ' want' : ''}"${ftWant() === t && ftEff(curFrame()).t !== t ? ' title="Wanted target: not available on this frame, so the view follows the highlighted one"' : ''}${t === 'af' && !S.ov.box && hasSubj(curFrame()) ? ' disabled title="Off while the AF box switch (A) is off and a subject is found or selected"' : ''}>${{ af: 'AF box', subj: 'Subject', trk: U('Track', 'Tracked') }[t]}</button>`).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame: the AF box, the subject of the source in use, or the box of the burst tracker (T). L cycles and re-zooms onto the next one. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until Z, fit or a zoom back onto the box. While the subject or track loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box). With the AF box switch (A) off and a subject found or selected, the AF box is not followed (its button is disabled): Z, L and follow go to the subject, and this also turns off the zoom onto the AF box')
       b += `<h4>${U('Focus levels', 'Scores')}</h4>`;
       b += row(U('Show levels', 'Focus levels'), 'H', sw('data-set="scores"', S.showScores, 'Show the focus levels and P(sharp); hide them to rate blind'), '');
       b += row(U('Rating', 'Rating mode'), 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, 'Which measurement sets the level: the AF box or the subject');
@@ -9115,18 +9186,18 @@
         const mt = 'Pan Diff: the pan of the burst, the blobs that move against it and the track of the subject, over the image (key N). Shift+N adds the residual map. Ctrl+click or Ctrl+drag on the image sets a User Anchor for the track; u removes the anchor of the frame, Shift+U all of the burst. View only. Experimental: the tracking does not follow the subject reliably yet. Off: key N, the Motion button, Shift+N, Ctrl+click and u / Shift+U do nothing and the page asks for no motion data. Kept in this browser';
         b += row('Pan Diff overlay<span class="xp">experimental</span>', 'N', sw(`data-mvx="${S.mvx ? 0 : 1}"`, S.mvx, mt), mt);
       }
-      el.querySelector('.sc1').innerHTML = setFold(a);
-      el.querySelector('.sc2').innerHTML = setFold(b);
+      el.querySelector('.scols').innerHTML = setFold(a) + setFold(b);
     }
     // Collapsible settings: each <h4> section becomes a <details> whose state is kept in ui.open (key "set:<title>");
     // Performance and Caches start closed
     const setSecOpen = id => id in UI.open ? !!UI.open[id] : id !== 'set:Performance' && id !== 'set:Caches';
     function setFold(html) {
-      if (!UI.sfold) return html;
+      // every section is one block (a column never splits it); the collapsible form wraps it as a <details>
       return html.split('<h4>').map((t, i) => {
         if (!i) return t;
         const j = t.indexOf('</h4>'), title = t.slice(0, j), id = 'set:' + title.replace(/<[^>]*>/g, '');
-        return `<details class="fold" data-sfold="${esc(id)}"${setSecOpen(id) ? ' open' : ''}><summary>${title}</summary>${t.slice(j + 5)}</details>`;
+        if (!UI.sfold) return `<div class="ssec"><h4>${t}</div>`;
+        return `<div class="ssec"><details class="fold" data-sfold="${esc(id)}"${setSecOpen(id) ? ' open' : ''}><summary>${title}</summary>${t.slice(j + 5)}</details></div>`;
       }).join('');
     }
     // the model and backend selections (GET /api/engines, POST /api/engine; field/engines.py): one dropdown each. An
@@ -9276,12 +9347,7 @@
         if (d.sf) return switchSF(d.sf === '1');
         if (d.mvx) { S.mvx = d.mvx === '1'; store.set('mvx', S.mvx); if (!S.mvx) mvToggle(false); tbSync(); return setRender(); }
         if (d.xshow) { S.xshow = d.xshow === '1'; store.set('xshow', S.xshow); return setRender(); }
-        if (d.subjstyle) {
-          S.subjStyle = d.subjstyle;
-          store.set('subjstyle', S.subjStyle);
-          refresh();
-          return setRender();
-        }
+        if (d.subjstyle) return subjStyleSet(d.subjstyle);
         if (d.tkon) {
           const k = d.tkon;
           if (tkSetOff(k, tkOn(k))) { toast(`${TK_NAME[k]}: ${tkOn(k) ? 'on' : 'off'}. K cycles ${tkKinds().slice(1).map(v => TK_NAME[v]).join(', ')}.`); if (S.mode === 'view') render(); }
@@ -9482,8 +9548,8 @@
         a: () => toggleOv('box'), h: toggleScores,
         '1': () => rateGrade('sharp'), '2': () => rateGrade('slight'), '3': () => rateGrade('soft'), '4': () => rateGrade('verysoft'),
         '5': () => rateTag('motion'), '6': () => rateTag('wrongpart'), '7': () => rateTag('nosubject'),
-        d: () => bmToggle(), n: () => mvToggle(), N: () => mvMapToggle(), r: bsToggle, R: bsUseThis, v: lvToggle, V: lvMatch, e: exifCycle, E: () => rxOpen(!RX.edit), g: fmToggle, t: tkStart, T: tkClear, F: toggleFull,
-        k: tkKind,
+        d: () => bmToggle(), n: () => mvToggle(), N: () => mvMapToggle(), r: bsToggle, R: bsUseThis, v: lvToggle, V: lvMatch, e: exifCycle, E: () => rxOpen(!RX.edit), g: fmToggle, t: tkStart, T: tkClear, f: toggleFull,
+        k: tkKind, s: subjStyleToggle,
         m: () => setRating(S.rmode === 'sub' ? 'box' : 'sub'),
         Delete: rateClear,
         c: () => cullKeyC(e), C: () => cullKeyC(e),
@@ -9502,7 +9568,6 @@
           ArrowRight: next, ' ': next, ArrowDown: next, ArrowLeft: prev, Backspace: prev, ArrowUp: prev,
           Escape: () => isNarrow() && INFO.ov ? toggleInfo() : TK.sel ? tkCancel() : closeViewer(), Enter: closeViewer,
           i: toggleInfo, y: toggleLtools, u: () => mvAnchorClear(false), U: () => mvAnchorClear(true),
-          f: () => { const fr = curFrame(); if (!zoomToTarget(fr)) { const e = ftEff(fr); toast(e.hold ? `Follow ${FT_NAME[e.t]}: ${e.note}; nothing to zoom onto yet.` : 'No target on this frame to zoom onto.'); } },
           z: () => { if (baseView()?.fit) { if (!zoomToTarget(curFrame())) zoomAt(V.zpct || 1, cv.width / 2, cv.height / 2); } else zoomFit(); },
           x: () => zoomAt(2, cv.width / 2, cv.height / 2, false, true),
           '0': viewFit,
@@ -9512,7 +9577,7 @@
       if (fn) { e.preventDefault(); fn(); }
     }
 
-    // ---------- Full screen (Shift+F, the Full button) ----------
+    // ---------- Full screen (F, the Full button) ----------
     // The Fullscreen API on the whole page; html.full follows the browser's state (also when Esc leaves it). The choice is
     // remembered ('full'); at the next start one entry is tried, and when the browser wants a user gesture a one-click hint
     // is shown (no retry loop). Bars (html.idle) fade after FULL_IDLE_MS without a mouse move, press or key.
