@@ -3154,7 +3154,7 @@
       box-shadow: inset 0 -2px 0 var(--sel);
     }
 
-    /* full screen (Shift+F, the Full button): the top bar floats over the image, every bar fades after about 2 s without
+    /* full screen (F, the Full button): the top bar floats over the image, every bar fades after about 2 s without
        a mouse move or key and comes back on the next one; the top bar stays while the activity area is busy */
     html.full #viewer {
       inset: 0;
@@ -3497,7 +3497,7 @@
           <use href="#ic-info" />
         </svg>Info</button>
       <button id="t-full"
-        title="Full screen (Shift+F): the image fills the screen; the bars fade after 2 s and come back on a mouse move or a key"><svg
+        title="Full screen (F): the image fills the screen; the bars fade after 2 s and come back on a mouse move or a key"><svg
           class="tbi" aria-hidden="true">
           <use href="#ic-full" />
         </svg>Full</button>
@@ -3776,6 +3776,10 @@
               </td>
             </tr>
             <tr>
+              <td>f</td>
+              <td>full screen on / off (both views; the bars fade after 2 s)</td>
+            </tr>
+            <tr>
               <td>m</td>
               <td><span data-uw="Rating: AF box / Subject">rating mode AF box / Subject</span> (zoom and follow go to
                 the AF box / the subject)</td>
@@ -3874,13 +3878,9 @@
               <td>zoom around the cursor, pan</td>
             </tr>
             <tr>
-              <td>f</td>
-              <td>100 % on the followed target (AF box, subject or tracked subject; L). With the AF box hidden (A) and a
-                subject tracked, it goes to the subject</td>
-            </tr>
-            <tr>
               <td>z / x / 0</td>
-              <td>toggle 100 % zoom, 200 %, fit</td>
+              <td>z: at fit, 100 % on the followed target (AF box, subject or tracked subject; L; with the AF box hidden
+                (A) and a subject tracked, on the subject), zoomed, back to fit; x: 200 %; 0: fit</td>
             </tr>
             <tr>
               <td>l / Shift+L</td>
@@ -3888,7 +3888,7 @@
                 tracker, T); Shift+L goes backwards; targets missing on the frame are skipped. At fit it zooms to 100 %
                 first, else the zoom level stays. The HUD names the target followed while zoomed. A zoom or pan onto a
                 subject away from the target follows that subject (the same spot on it); onto anything else it keeps
-                that image position. F, Z, fit or a zoom back onto the target follows the target again. A frame with no
+                that image position. Z, fit or a zoom back onto the target follows the target again. A frame with no
                 single AF box (many points, no tracking) has no target: the view stays put. While the wanted subject or
                 track is loading, or missing on a frame of a burst that has a subject (selection, YOLO box or track),
                 the view stays put too, not on the AF box; a burst with no subject follows the AF box. With the AF box
@@ -3915,7 +3915,7 @@
                 buttons work either way)</td>
             </tr>
             <tr>
-              <td>Shift+F</td>
+              <td>f</td>
               <td>full screen: the bars fade after 2 s and return on a mouse move or a key; the top bar stays while
                 something is loading (the choice is remembered; the browser may ask for one click to re-enter)</td>
             </tr>
@@ -5981,7 +5981,7 @@
       const b = subjOf(fr)?.box || (S.src === 'yolo' ? parseBoxes(fr.subj_box)[0] : null);
       return b && b.length >= 4 && b[2] > b[0] && b[3] > b[1] ? b : null;
     }
-    // Follow target (L): what zoom (F, Z) and follow centre on. V.ft is 'af' (the AF box), 'subj' (the subject of the
+    // Follow target (L): what zoom (Z) and follow centre on. V.ft is 'af' (the AF box), 'subj' (the subject of the
     // active source) or 'trk' (the box of the burst tracker, T); '' follows the rating mode (M): AF box or subject.
     // A frame without the wanted box while that box is loading (subject fetch, tracker busy), or missing (subject out
     // of frame, not in the track) on a burst that has a subject selection, a subject box or a track, holds the view:
@@ -6119,7 +6119,7 @@
     //   stays on the subject's core when a box grows or shrinks with the wings or tail, and from the row's YOLO box
     //   (yd, from its centre yc) for frames whose subjects are still loading; w is the subject's larger side;
     // - {k: 'pt'}: anywhere else, follow keeps the image position.
-    // The zoom level stays in every case. F, Z, fit and a rating-mode switch go back to following the target.
+    // The zoom level stays in every case. Z, fit and a rating-mode switch go back to following the target.
     // (x, y) is the view point that decides the kind; c, the view centre (default: the point), gives the box offset.
     function anchorAt(fr, x, y, c = [x, y]) {
       const q = zoomBox(fr);
@@ -6418,7 +6418,7 @@
       if (!(bw > 0 && bh > 0)) return 1;
       return Math.min(ZOOM_DEF_MAX, Math.max(fit.z, ZOOM_FILL * Math.min(cv.width / bw, cv.height / bh)));
     }
-    // F, Z at fit and a click at fit without a saved zoom: zoom onto the target at the default zoom; false: no target
+    // Z at fit and a click at fit without a saved zoom: zoom onto the target at the default zoom; false: no target
     function zoomToTarget(fr) {
       const c = fr && zoomTarget(fr); if (!c) return false;
       zoomCenter(defaultZoom(fr), c); V.sw = subjPending(fr) ? fr.file : null;
@@ -7902,7 +7902,7 @@
 <p>The layer switches and JPEG / RAW are the chips at the top of the explanation column; the other buttons stand in a column beside the picture, each with an icon (and a short label when the window is big enough). Hover a button, or reach it with Tab, for a popup that says what it does. The <b>Details</b> section at the bottom of the column holds the tables and notes.</p>
 <p><span class="k">Side by side</span> the image on the left, this view on the right. Drag the divider to resize.</p>
 <p><span class="k">Full</span> this view over the whole image area.</p>
-<p><span class="k">On image</span> the layers on the main image, so they follow zoom (wheel; F = 100 % on the AF box, or on the subject in Subject mode) and pan. <span class="k">Details</span> shows or hides the explanation column there.</p>
+<p><span class="k">On image</span> the layers on the main image, so they follow zoom (wheel; Z = 100 % on the AF box, or on the subject in Subject mode) and pan. <span class="k">Details</span> shows or hides the explanation column there.</p>
 <p><span class="k">JPEG</span> / <span class="k">RAW</span> which pixels the library measures: the camera\u2019s embedded JPEG (what the stored scores use), or the RAW sensor data of a CR3, demosaiced and put on the JPEG\u2019s grey levels. RAW has no JPEG compression and no in-camera noise reduction, so it shows more grain; the library model was fitted on JPEG, so its p is only indicative on RAW. The switch does not change the merged P(sharp). With RAW and the experimental Denoised RAW panel switched on in the settings, a second panel under the crop shows the same region denoised by the library\u2019s cross-channel Wiener filter, at the same scale and position: it takes most of the sensor noise out but softens fine detail, so judge sharpness on the crop above; it feeds no score. Flat dark areas can show faint streaks there.</p>
 <p><span class="k">?</span> this help. <span class="k">×</span> or V closes the view.</p></div>
 <div class="sec"><h4>Layers</h4>
@@ -8569,7 +8569,7 @@
     // also for buttons built later (a MutationObserver). A button without a hotkey is not listed and gets none.
     const HK = [
       ['#t-scores', 'H'], ['#t-bm', 'D'], ['#t-fmap', 'G'], ['#t-mbox', 'M'], ['#t-msub', 'M'], ['#t-set', 'O'], ['#t-help', '?'],
-      ['#t-trk', 'T'], ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-mbox', 'M'], ['#lt-msub', 'M'], ['#lt-fit', '0'], ['#lt-fmap', 'G'], ['#lt-scores', 'H'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', '0'], ['#t-info', 'I'], ['#infobtn', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'Shift+F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
+      ['#t-trk', 'T'], ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-mbox', 'M'], ['#lt-msub', 'M'], ['#lt-fit', '0'], ['#lt-fmap', 'G'], ['#lt-scores', 'H'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', '0'], ['#t-info', 'I'], ['#infobtn', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
       ['#cull-browse', 'B'], ['.rate [data-clear]', 'Delete'],
       ['[data-lv="toggle"]', 'V'], ['[data-lv="close"]', 'V'], ['[data-lv="match"]', 'Shift+V'],
       ['[data-bs="close"]', 'R'], ['[data-bs="use"]', 'Shift+R'],
@@ -9043,7 +9043,7 @@
     // every display option in one place; each control applies at once and is kept in localStorage. The rows are rebuilt
     // from the state on every change, so keys (A, H, M, S, E, I, L) and the toolbar stay in step with the page.
     const SET_OV = [
-      ['box', 'AF box', 'A', 'The camera\'s AF box, coloured by the focus level; on frames without tracking (many AF points) also the in-focus points. Off: while a subject is found or selected, the zoom no longer follows the AF box (F, L and follow go to the subject)'],
+      ['box', 'AF box', 'A', 'The camera\'s AF box, coloured by the focus level; on frames without tracking (many AF points) also the in-focus points. Off: while a subject is found or selected, the zoom no longer follows the AF box (Z, L and follow go to the subject)'],
       ['lab', 'Labels', '', 'The text next to the AF box and the subject: box kind, level, FROZEN, rank'],
       ['outline', 'Subject outline', '', 'The selected subject (T): its mask outline, else its box'],
       ['hatch', 'Rejected tiles', '', 'Subject mode: the tiles left out because something else crosses the subject there, hatched red'],
@@ -9075,7 +9075,7 @@
       let b = '<h4>Viewer layout</h4>';
       b += row('AF panel', 'I', sw('data-lay="info"', isNarrow() ? INFO.ov : infoOn(), 'The panel on the right with the scores and the rating buttons'), '');
       b += row('Filmstrip', '', sw('data-lay="strip"', stripOn(), 'The thumbnail strip under the image'), '');
-      b += row('Follow target when zoomed', 'L', `<span class="seg">${['af', 'subj', 'trk'].map(t => `<button data-ft="${t}" class="${ftEff(curFrame()).t === t ? 'on' : ''}${ftWant() === t && ftEff(curFrame()).t !== t ? ' want' : ''}"${ftWant() === t && ftEff(curFrame()).t !== t ? ' title="Wanted target: not available on this frame, so the view follows the highlighted one"' : ''}${t === 'af' && !S.ov.box && hasSubj(curFrame()) ? ' disabled title="Off while the AF box switch (A) is off and a subject is found or selected"' : ''}>${{ af: 'AF box', subj: 'Subject', trk: U('Track', 'Tracked') }[t]}</button>`).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame: the AF box, the subject of the source in use, or the box of the burst tracker (T). L cycles and re-zooms onto the next one. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until F, Z, fit or a zoom back onto the box. While the subject or track loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box). With the AF box switch (A) off and a subject found or selected, the AF box is not followed (its button is disabled): F, L and follow go to the subject, and this also turns off the zoom onto the AF box')
+      b += row('Follow target when zoomed', 'L', `<span class="seg">${['af', 'subj', 'trk'].map(t => `<button data-ft="${t}" class="${ftEff(curFrame()).t === t ? 'on' : ''}${ftWant() === t && ftEff(curFrame()).t !== t ? ' want' : ''}"${ftWant() === t && ftEff(curFrame()).t !== t ? ' title="Wanted target: not available on this frame, so the view follows the highlighted one"' : ''}${t === 'af' && !S.ov.box && hasSubj(curFrame()) ? ' disabled title="Off while the AF box switch (A) is off and a subject is found or selected"' : ''}>${{ af: 'AF box', subj: 'Subject', trk: U('Track', 'Tracked') }[t]}</button>`).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame: the AF box, the subject of the source in use, or the box of the burst tracker (T). L cycles and re-zooms onto the next one. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until Z, fit or a zoom back onto the box. While the subject or track loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box). With the AF box switch (A) off and a subject found or selected, the AF box is not followed (its button is disabled): Z, L and follow go to the subject, and this also turns off the zoom onto the AF box')
       b += `<h4>${U('Focus levels', 'Scores')}</h4>`;
       b += row(U('Show levels', 'Focus levels'), 'H', sw('data-set="scores"', S.showScores, 'Show the focus levels and P(sharp); hide them to rate blind'), '');
       b += row(U('Rating', 'Rating mode'), 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, 'Which measurement sets the level: the AF box or the subject');
@@ -9482,7 +9482,7 @@
         a: () => toggleOv('box'), h: toggleScores,
         '1': () => rateGrade('sharp'), '2': () => rateGrade('slight'), '3': () => rateGrade('soft'), '4': () => rateGrade('verysoft'),
         '5': () => rateTag('motion'), '6': () => rateTag('wrongpart'), '7': () => rateTag('nosubject'),
-        d: () => bmToggle(), n: () => mvToggle(), N: () => mvMapToggle(), r: bsToggle, R: bsUseThis, v: lvToggle, V: lvMatch, e: exifCycle, E: () => rxOpen(!RX.edit), g: fmToggle, t: tkStart, T: tkClear, F: toggleFull,
+        d: () => bmToggle(), n: () => mvToggle(), N: () => mvMapToggle(), r: bsToggle, R: bsUseThis, v: lvToggle, V: lvMatch, e: exifCycle, E: () => rxOpen(!RX.edit), g: fmToggle, t: tkStart, T: tkClear, f: toggleFull,
         k: tkKind,
         m: () => setRating(S.rmode === 'sub' ? 'box' : 'sub'),
         Delete: rateClear,
@@ -9502,7 +9502,6 @@
           ArrowRight: next, ' ': next, ArrowDown: next, ArrowLeft: prev, Backspace: prev, ArrowUp: prev,
           Escape: () => isNarrow() && INFO.ov ? toggleInfo() : TK.sel ? tkCancel() : closeViewer(), Enter: closeViewer,
           i: toggleInfo, y: toggleLtools, u: () => mvAnchorClear(false), U: () => mvAnchorClear(true),
-          f: () => { const fr = curFrame(); if (!zoomToTarget(fr)) { const e = ftEff(fr); toast(e.hold ? `Follow ${FT_NAME[e.t]}: ${e.note}; nothing to zoom onto yet.` : 'No target on this frame to zoom onto.'); } },
           z: () => { if (baseView()?.fit) { if (!zoomToTarget(curFrame())) zoomAt(V.zpct || 1, cv.width / 2, cv.height / 2); } else zoomFit(); },
           x: () => zoomAt(2, cv.width / 2, cv.height / 2, false, true),
           '0': viewFit,
@@ -9512,7 +9511,7 @@
       if (fn) { e.preventDefault(); fn(); }
     }
 
-    // ---------- Full screen (Shift+F, the Full button) ----------
+    // ---------- Full screen (F, the Full button) ----------
     // The Fullscreen API on the whole page; html.full follows the browser's state (also when Esc leaves it). The choice is
     // remembered ('full'); at the next start one entry is tried, and when the browser wants a user gesture a one-click hint
     // is shown (no retry loop). Bars (html.idle) fade after FULL_IDLE_MS without a mouse move, press or key.
