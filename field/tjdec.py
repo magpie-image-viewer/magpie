@@ -15,6 +15,12 @@ decode_gray(jpg, region=None, scale=1) -> uint8 array of the luma (Y) plane only
     field/cppbox.py when sharplib has sharp_jpeg_luma_u8 (it parses the rows above the crop 2-3x faster).
     decode_gray uses it for a full-scale region of at most a quarter of the image; the pixels are the same
     as turbojpeg's, and a None result (a stream it does not support) falls back to turbojpeg.
+  - lib_decode: an optional decoder function(jpg, (x0, y0, x1, y1), scale, gray) -> uint8 array or None, set by
+    field/cppbox.py when sharplib has sharp_jpeg_decode. The region is in full-resolution pixels (the scaled
+    region times scale, clipped to the image). decode() tries it first, for grey and RGB, any scale and region;
+    the library does the iMCU snapping and the crop and uses its luma crop decoder for small grey crops, so it
+    covers what fast_gray does (cppbox still sets fast_gray, which then only serves a stream lib_decode refused).
+    The pixels are the same as the code below gives; a None result falls back to it.
 Returns None if the library is missing (the caller falls back to PIL).
 """
 
@@ -65,6 +71,7 @@ if _lib is not None:
 available = _lib is not None
 _tls = threading.local()
 fast_gray = None  # see the module docstring
+lib_decode = None  # see the module docstring
 
 
 def _handle():
@@ -85,8 +92,6 @@ def header(jpg):
 def decode(jpg, region=None, scale=1, gray=True):
     h = _handle()
     W, H, ss = header(jpg)
-    if _lib.tj3SetScalingFactor(h, _Scale(1, scale)):
-        raise ValueError(_lib.tj3GetErrorStr(h).decode())
     sw, sh = -(-W // scale), -(-H // scale)
     if region is None:
         x0, y0, x1, y1 = 0, 0, sw, sh
@@ -95,6 +100,13 @@ def decode(jpg, region=None, scale=1, gray=True):
         x0, y0, x1, y1 = max(0, x0), max(0, y0), min(sw, x1), min(sh, y1)
         if x1 <= x0 or y1 <= y0:
             return np.zeros((0, 0), np.uint8)
+    if lib_decode is not None:
+        out = lib_decode(jpg, (x0 * scale, y0 * scale, min(x1 * scale, W), min(y1 * scale, H)), scale, gray)
+        if out is not None:
+            return out
+    if _lib.tj3SetScalingFactor(h, _Scale(1, scale)):
+        raise ValueError(_lib.tj3GetErrorStr(h).decode())
+    if region is not None:
         # the faster exact decoder for small crops (large ones: turbojpeg's SIMD IDCT wins)
         if gray and scale == 1 and fast_gray is not None and 4 * (x1 - x0) * (y1 - y0) <= W * H:
             out = fast_gray(jpg, (x0, y0, x1, y1))
