@@ -1810,6 +1810,14 @@ class Store:
                 f'{sid} is forced by {self.eng_forced.get(sid) or engines.env_forced(sid)}, which wins over the setting',
                 409,
             )
+        if sid == 'nano_anchor':  # a whole number, clamped to 1 .. 5, kept as a number
+            try:
+                value = engines.clamp_anchor(value)
+            except (TypeError, ValueError):
+                return 'value must be a whole number', 400
+            update_config(nano_anchor=value)
+            print(f'settings: nano_anchor = {value}', file=sys.stderr)
+            return '', 200
         if not isinstance(value, str):
             return 'value must be a string', 400
         err = engines.check(sid, value, self.eng_ctx())
@@ -3313,7 +3321,7 @@ def track_subject(jpg, W, H, box, iso, cls=None, anchor=None):
     return dict(src=src, p=p, level=level, **keep)
 
 
-def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, res=None, merge=False):
+def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, res=None, merge=False, anchor=0):
     """POST /api/track's work: track.track over the burst's frames, then track.measure on every tracked box;
     -> the JSON reply (per frame: the tracked box and how it was found, its sharpness, the stored AF-box
     result, and how much of the AF box lies on the tracked subject). The track and each frame's measurement
@@ -3321,7 +3329,8 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
     the burst's contrast floor) change, and the stored AF-box result is read from fmap on every call, so a
     track asked for before the analysis passes finish does not keep their early values. Call under
     TRACK_LOCK (the entry's measurements are filled in place). res: the frames' boxes already known ([{box, how}],
-    a stored selection measured again), in place of the track. merge: Seed Merge (track.track; Auto Seed's picks only)"""
+    a stored selection measured again), in place of the track. merge: Seed Merge (track.track; Auto Seed's picks only).
+    anchor: the Nano Tracker's anchor spacing (track.track; the caller puts it in key)"""
     t0 = time.perf_counter()
 
     def read(i):  # read on use: a burst's JPEGs are not all held in memory
@@ -3405,7 +3414,9 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
     def run():
         r = res
         if r is None:
-            r = track.track(read, len(paths), seed_i, box, nn=nn, tracker=tracker, merge=merge, on_frame=on_frame)
+            r = track.track(
+                read, len(paths), seed_i, box, nn=nn, tracker=tracker, merge=merge, on_frame=on_frame, anchor=anchor
+            )
         return dict(res=r, meas={}, ms=1e3 * (time.perf_counter() - t0))
 
     try:
@@ -4496,6 +4507,7 @@ class H(BaseHTTPRequestHandler):
         tracker, note = track_pick(track, want, nn)
         paths = [os.path.join(d, x) for x in names]
         merge = bool(q.get('auto')) and tracker == 'combined'  # Seed Merge: Auto Seed's picks only
+        anchor = engines.nano_anchor(load_config()) if tracker == 'nano' else 0  # the Nano Tracker's YOLO spacing
         key = (
             tuple(sig(x) for x in paths),
             tuple(int(round(v)) for v in box),
@@ -4505,10 +4517,13 @@ class H(BaseHTTPRequestHandler):
             subject.version(),
             cppmodel.MODEL_V,
             merge,
+            anchor,
         )
         try:
             with TRACK_LOCK:
-                out = track_burst(track, key, paths, names, names.index(name), box, nn, fmap, tracker, merge=merge)
+                out = track_burst(
+                    track, key, paths, names, names.index(name), box, nn, fmap, tracker, merge=merge, anchor=anchor
+                )
         except track.Unavailable as e:
             return self.json(dict(error=f'tracker unavailable ({e})'), 503)
         except Exception as e:

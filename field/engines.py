@@ -122,12 +122,43 @@ SPECS = (
         AUTO,
         'The NanoTrack backbone and head pair of the Nano Tracker. Used when T runs with the Nano Tracker. Saved in the viewer config',
     ),
+    (
+        'nano_anchor',
+        'Nano Tracker: YOLO every N frames',
+        'nano_anchor',
+        None,
+        'server',
+        'models',
+        '3',
+        'How often the Nano Tracker asks the detector (YOLO) to check its box: on every N-th frame counted from the '
+        'seed, both ways. 1: every frame, the most accurate and the slowest (about the Detector Tracker\u2019s time). '
+        '5: every fifth frame, the fastest and the least accurate. A detection that disagrees with the Nano box '
+        '(IoU under 0.5) replaces it and restarts the Nano template. Used by the next T run with the Nano Tracker; '
+        'a track made with another N is found again, never mixed. Saved in the viewer config',
+    ),
 )
 SPEC = {s[0]: s for s in SPECS}
 ID, LABEL, CFG, ENV, WHERE, GROUP, DEFAULT, HELP = range(8)
 # settings that free the detector session (the next subject selection opens it again)
 DET_RESTART = ('det_mode', 'det_backend', 'det_model', 'ort_provider', 'ort_threads')
 ORT_THREADS = ('1', '2', '4', '8')
+ANCHOR_MIN, ANCHOR_MAX, ANCHOR_DEFAULT = 1, 5, 3  # Nano Tracker anchor spacing (track.NANO_ANCHOR_MAX)
+
+
+def clamp_anchor(v):
+    """v (int, float or numeric string) as a whole number clamped to ANCHOR_MIN .. ANCHOR_MAX; raises ValueError or
+    TypeError for anything else"""
+    if isinstance(v, bool):
+        raise TypeError('not a number')
+    return max(ANCHOR_MIN, min(ANCHOR_MAX, int(float(v))))
+
+
+def nano_anchor(cfg):
+    """the Nano Tracker's anchor spacing saved in cfg, ANCHOR_DEFAULT when missing or not a number"""
+    try:
+        return clamp_anchor(cfg.get('nano_anchor', ANCHOR_DEFAULT))
+    except (TypeError, ValueError, OverflowError):
+        return ANCHOR_DEFAULT
 
 
 def env_forced(sid):
@@ -343,8 +374,8 @@ TRACKER_INFO = {
     ),
     'nano': (
         'Nano Tracker',
-        'A small neural tracker (NanoTrack) that follows the box. A box only, no mask. About 63 ms per frame; '
-        'needs the neural networks on.',
+        'A small neural tracker (NanoTrack) that follows the box. A box only, no mask. About 130 ms per frame with the default YOLO anchor '
+        'every 3rd frame (77 ms without anchors); needs the neural networks on.',
     ),
 }
 
@@ -380,6 +411,16 @@ def _opts_tracker(ctx):
 
 _OPTS = dict(
     tracker=_opts_tracker,
+    nano_anchor=lambda c: [
+        _o(
+            str(n),
+            f'{n}' + (' (every frame)' if n == 1 else ' (fastest)' if n == ANCHOR_MAX else ''),
+            True,
+            '',
+            f'YOLO on every {n}th frame from the seed.' if n > 1 else 'YOLO on every frame.',
+        )
+        for n in range(ANCHOR_MIN, ANCHOR_MAX + 1)
+    ],
     det_backend=_opts_det_backend,
     det_model=_opts_det_model,
     ort_provider=_opts_ort_provider,
@@ -419,6 +460,8 @@ def catalog(cfg, ctx):
         opts = options(sid, ctx)
         forced = forced_x.get(sid) or (env_forced(sid) if s[WHERE] == 'server' else '')
         val = values.get(sid)
+        if sid == 'nano_anchor':
+            val = str(nano_anchor(cfg))
         if val is None:
             v = cfg.get(s[CFG])
             val = v if isinstance(v, str) and v else s[DEFAULT]
