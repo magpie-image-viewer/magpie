@@ -1122,6 +1122,14 @@ def subject_af_fallback():
     return v if isinstance(v, bool) else True
 
 
+def auto_seed_setting():
+    """the Subject mode setting 'Auto Seed' (config.json auto_seed, default off): on, the Subject mode selects a subject
+    in every burst by itself (detector on a seed frame, then the track); off, a subject is selected only with T. The
+    page runs the queue (index.html asKick); the server only keeps the choice"""
+    v = load_config().get('auto_seed')
+    return v if isinstance(v, bool) else False
+
+
 def update_config(**kw):
     """read config.json, set the given keys, write it back (one writer at a time)"""
     with CONFIG_LOCK:
@@ -3660,6 +3668,8 @@ class H(BaseHTTPRequestHandler):
                 return self.json(RATES.tools())
             if u.path == '/api/subjfallback':
                 return self.json(dict(on=subject_af_fallback()))
+            if u.path == '/api/autoseedset':
+                return self.json(dict(on=auto_seed_setting()))
             if u.path == '/api/ratings':
                 d = STORE.allowed(q.get('d'), want_dir=True)
                 if not d:
@@ -3735,6 +3745,8 @@ class H(BaseHTTPRequestHandler):
                 return self.post_ratetools()
             if urlparse(self.path).path == '/api/subjfallback':
                 return self.post_subjfallback()
+            if urlparse(self.path).path == '/api/autoseedset':
+                return self.post_autoseedset()
             if urlparse(self.path).path == '/api/caches/reset':
                 return self.post_caches_reset()
             if urlparse(self.path).path == '/api/track':
@@ -4999,6 +5011,21 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='on must be true or false'), 400)
         update_config(subject_af_fallback=q['on'])
         return self.json(dict(ok=True, on=subject_af_fallback()))
+
+    def post_autoseedset(self):
+        """POST /api/autoseedset {on}: switch Auto Seed (the Subject mode selecting a subject in every burst by itself) on or
+        off (config.json auto_seed). The page starts or cancels its queue; nothing cached changes"""
+        n = self.clen(4096)
+        if n is None:
+            return
+        try:
+            q = json.loads(self.rfile.read(n) or b'{}')
+        except ValueError:
+            return self.json(dict(error='bad JSON'), 400)
+        if not isinstance(q, dict) or not isinstance(q.get('on'), bool):
+            return self.json(dict(error='on must be true or false'), 400)
+        update_config(auto_seed=q['on'])
+        return self.json(dict(ok=True, on=auto_seed_setting()))
 
     def post_occluder(self):
         """POST /api/occluder {on}: switch the experimental occluder tile rejection of the Subject mode on or off"""
