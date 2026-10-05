@@ -4487,7 +4487,10 @@
     const shippedKey = f => levelKey(f) === 'box.yolo';
     const MODE_NAME = { box: 'AF box', sub: 'Subject' };
     const modeName = () => MODE_NAME[S.rmode];
-    const ratingName = () => 'Rating: ' + modeName();   // the panel's name for the switch
+    // a selection made with T sets the levels of its burst in every mode, so a frame of such a burst is rated on the
+    // Subject whatever the mode switch says; rateOn(f) is the mode the frame is rated on
+    const rateOn = f => (f && taShownOf(f) ? 'sub' : S.rmode);
+    const ratingName = f => 'Rating: ' + MODE_NAME[rateOn(f)];   // the panel's name for the switch, for the frame shown
     // an applied burst track (T, POST /api/track applies it, GET /api/tracked): the burst's levels, P(sharp) and ranking
     // from the tracked subject replace the projected key's in every mode, until Shift+T; f._trk marks such a frame
     const TA = { dir: '', b: {}, pending: false };
@@ -4532,21 +4535,26 @@
       b._afb = !!(SF.on && !t && S.rmode === 'sub' && v && !v.best && !v.sharp && !v.likely && !v.wrong);
       if (b._afb) Object.assign(b, b._o);
     }
-    function projectAll() { for (const f of S.frames.values()) projectFrame(f); for (const b of S.bursts.values()) projectBurst(b); }
+    function projectAll() { for (const f of S.frames.values()) projectFrame(f); for (const b of S.bursts.values()) projectBurst(b); ratePaint(); }
     function modeUI() {
       for (const m of ['box', 'sub']) $('#t-m' + m).classList.toggle('on', S.rmode === m);
       ratePaint();
     }
     // the Rating button of the image tools (M): one button, its icon, name and tip follow the mode in use
-    function ratePaint() {
+    // the frame on screen decides: in a burst with a selected subject the button reads Subject in every mode
+    function ratePaint(fr) {
       const b = document.getElementById('lt-rate');
       if (!b) return;
-      const sub = S.rmode === 'sub';
+      if (fr === undefined) { try { fr = S.mode === 'view' ? vFrame() : null; } catch (e) { fr = null; } }
+      const forced = S.rmode !== 'sub' && !!fr && !!taShownOf(fr);
+      const sub = S.rmode === 'sub' || forced;
       b.classList.toggle('sub', sub);
-      b.dataset.tipt = 'Rating: ' + modeName();
-      b.dataset.tip = sub
-        ? 'Rating mode, Subject (M): all of the subject, wherever the AF box is, without the tiles something else crosses. Press to switch to AF box.'
-        : "Rating mode, AF box (M): is the subject sharp inside the camera's AF box? (the shipped rating). Press to switch to Subject.";
+      b.dataset.tipt = 'Rating: ' + (sub ? MODE_NAME.sub : MODE_NAME.box);
+      b.dataset.tip = forced
+        ? 'Rating: Subject (M): this burst has a selected subject, so it is rated on the subject in every mode (Shift+T clears). M sets the mode for other bursts; mode now: AF box.'
+        : sub
+          ? 'Rating mode, Subject (M): all of the subject, wherever the AF box is, without the tiles something else crosses. Press to switch to AF box.'
+          : "Rating mode, AF box (M): is the subject sharp inside the camera's AF box? (the shipped rating). Press to switch to Subject.";
     }
     function setRating(m) {
       if (m) { S.rmode = m; store.set('rmode', m); V.ft = ''; store.set('ftarget', ''); }
@@ -4555,7 +4563,8 @@
       if (m) { SJ.clear(); bmReset(); }                               // an automatic selection is fetched in Subject mode only
       buildView(S.view[S.sel]?.file);
       if (S.mode === 'view') { refollow(); afPanel(vFrame()); render(); drawStrip(); lvUpdate(); }
-      toast(`Rating: ${modeName()}`);
+      const held = S.mode === 'view' && S.rmode !== 'sub' && taShownOf(vFrame());
+      toast(`Rating: ${modeName()}` + (held ? ' (this burst stays on its selected subject)' : ''));
       if (m) asMode();
     }
     // ---------- tree ----------
@@ -6061,6 +6070,7 @@
     }
     function afPanel(fr) {
       const el = $('#afpanel'), dk = $('#dock');
+      ratePaint(fr && fr.file ? fr : null);
       dk.innerHTML = fr && fr.file ? rateBar(fr) : '';
       dk.classList.toggle('on', !!dk.innerHTML);
       infoCard(fr);
@@ -6147,7 +6157,7 @@
       $('#status').innerHTML = [`<span><b>${S.view.length}</b> / ${S.files.length} files${S.ready ? ` · ${nb} bursts` : ''}</span>`,
       fr ? `<span><b>${esc(fr.file)}</b></span>` : '',
       fr && scoresOn() && VSHORT[fr.level] ? `<span>focus <b style="color:${VCOL[fr.level]}">${esc(VNAME[fr.level])}</b> p ${fmt(fr.fa_p, 2)}</span>` : '',
-      `<span title="Rating and subject source (M, S)">${esc(ratingName())}</span>`,
+      `<span title="Rating and subject source (M, S)">${esc(ratingName(fr))}</span>`,
       asHud() ? `<span style="color:#889" title="Auto Seed is selecting a subject in each burst">${asHud()}</span>` : '',
       fr && myRate(fr) ? `<span>you: <span class="rc">${rateOf(fr).html}</span> <b style="color:${rateOf(fr).col}">${esc(rateOf(fr).label)}</b></span>` : '',
       S.rates.size ? `<span>${S.rates.size} rated here</span>` : '',
