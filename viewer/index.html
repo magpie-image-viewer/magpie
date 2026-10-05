@@ -2598,6 +2598,16 @@
       display: none;
     }
 
+    /* the Rating button shows the icon of the mode in use */
+    #ltools #lt-rate .ri-sub,
+    #ltools #lt-rate.sub .ri-box {
+      display: none;
+    }
+
+    #ltools #lt-rate.sub .ri-sub {
+      display: block;
+    }
+
     #lvtools .gsep,
     #ltools .gsep {
       flex: none;
@@ -3646,10 +3656,10 @@
             aria-hidden="true">
             <circle cx="8" cy="8" r="3.5" />
             <path d="M8 1.5v3M8 11.5v3M1.5 8h3M11.5 8h3" />
-          </svg></button><span class="gsep"></span><button id="lt-mbox" data-tipt="Rating: AF box"
-          data-tip="Rating mode, AF box: is the subject sharp inside the camera's AF box? (the shipped rating)"
-          aria-label="Rating: AF box" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16"
-            aria-hidden="true" style="stroke-width:1">
+          </svg></button><span class="gsep"></span><button id="lt-rate" data-tipt="Rating: AF box"
+          data-tip="Rating mode, AF box (M): is the subject sharp inside the camera's AF box? (the shipped rating). Press to switch to Subject."
+          aria-label="Rating mode"><svg class="ri-box" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"
+            style="stroke-width:1">
             <rect x="6" y="6" width="4" height="4" style="fill:currentColor" />
             <rect x="1.5" y="1.5" width="3" height="3" />
             <rect x="6.5" y="1.5" width="3" height="3" />
@@ -3659,10 +3669,7 @@
             <rect x="1.5" y="11.5" width="3" height="3" />
             <rect x="6.5" y="11.5" width="3" height="3" />
             <rect x="11.5" y="11.5" width="3" height="3" />
-          </svg></button><button id="lt-msub" data-tipt="Rating: Subject"
-          data-tip="Rating mode, Subject: all of the subject, wherever the AF box is, without the tiles something else crosses"
-          aria-label="Rating: Subject" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16"
-            aria-hidden="true">
+          </svg><svg class="ri-sub" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             <circle cx="8" cy="5.5" r="2.4" />
             <path d="M3 14c0-3 2.2-4.6 5-4.6s5 1.6 5 4.6" />
           </svg></button><span class="gsep"></span><button id="lt-obox" data-tipt="AF box"
@@ -4445,7 +4452,19 @@
     }
     function projectAll() { for (const f of S.frames.values()) projectFrame(f); for (const b of S.bursts.values()) projectBurst(b); }
     function modeUI() {
-      for (const m of ['box', 'sub']) for (const id of ['#t-m', '#lt-m']) $(id + m).classList.toggle('on', S.rmode === m);
+      for (const m of ['box', 'sub']) $('#t-m' + m).classList.toggle('on', S.rmode === m);
+      ratePaint();
+    }
+    // the Rating button of the image tools (M): one button, its icon, name and tip follow the mode in use
+    function ratePaint() {
+      const b = document.getElementById('lt-rate');
+      if (!b) return;
+      const sub = S.rmode === 'sub';
+      b.classList.toggle('sub', sub);
+      b.dataset.tipt = 'Rating: ' + modeName();
+      b.dataset.tip = sub
+        ? 'Rating mode, Subject (M): all of the subject, wherever the AF box is, without the tiles something else crosses. Press to switch to AF box.'
+        : "Rating mode, AF box (M): is the subject sharp inside the camera's AF box? (the shipped rating). Press to switch to Subject.";
     }
     function setRating(m) {
       if (m) { S.rmode = m; store.set('rmode', m); V.ft = ''; store.set('ftarget', ''); }
@@ -8690,7 +8709,7 @@
     // also for buttons built later (a MutationObserver). A button without a hotkey is not listed and gets none.
     const HK = [
       ['#t-scores', 'H'], ['#t-bm', 'D'], ['#t-fmap', 'G'], ['#t-mbox', 'M'], ['#t-msub', 'M'], ['#t-set', 'O'], ['#t-help', '?'],
-      ['#t-trk', 'T'], ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-osub', 'S'], ['[data-subjstyle]', 'S'], ['#lt-mbox', 'M'], ['#lt-msub', 'M'], ['#lt-fit', '0'], ['#lt-fmap', 'G'], ['#lt-bm', 'D'], ['#lt-scores', 'H'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', '0'], ['#t-info', 'I'], ['#infobtn', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
+      ['#t-trk', 'T'], ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-osub', 'S'], ['[data-subjstyle]', 'S'], ['#lt-rate', 'M'], ['#lt-fit', '0'], ['#lt-fmap', 'G'], ['#lt-bm', 'D'], ['#lt-scores', 'H'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', '0'], ['#t-info', 'I'], ['#infobtn', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
       ['#cull-browse', 'B'], ['.rate [data-clear]', 'Delete'],
       ['[data-lv="toggle"]', 'V'], ['[data-lv="close"]', 'V'], ['[data-lv="match"]', 'Shift+V'],
       ['[data-bs="close"]', 'R'], ['[data-bs="use"]', 'Shift+R'],
@@ -8855,7 +8874,7 @@
         ob.classList.toggle('dis', off);
         ob.setAttribute('data-tip', off ? t + OSUB_OFF : t);
       }
-      on('lt-mbox', S.rmode === 'box'); on('lt-msub', S.rmode === 'sub'); on('t-mbox', S.rmode === 'box'); on('t-msub', S.rmode === 'sub');
+      ratePaint(); on('t-mbox', S.rmode === 'box'); on('t-msub', S.rmode === 'sub');
       const fe = fr ? ftEff(fr) : null, ftb = document.getElementById('lt-ft');
       if (ftb && fe) { on('lt-ft', fe.t !== 'af'); ftb.dataset.tipt = 'Follow target: ' + FT_NAME[fe.t]; }
       for (const b of document.querySelectorAll('#ltools button[aria-pressed]')) b.setAttribute('aria-pressed', b.classList.contains('on'));
@@ -9626,7 +9645,7 @@
       lt('trk', () => { if (TK.sel) tkCancel(); else tkStart(); });
       lt('clr', () => tkClear());
       lt('ft', () => ftCycle(1));
-      lt('mbox', () => setRating('box')); lt('msub', () => setRating('sub'));
+      lt('rate', () => setRating(S.rmode === 'sub' ? 'box' : 'sub'));
       lt('obox', () => toggleOv('box')); lt('olab', () => toggleOv('lab')); lt('osub', () => toggleOv('outline'));
       lt('fit', viewFit); lt('fmap', fmToggle); lt('scores', toggleScores);
       $('#vcanvas').addEventListener('mousemove', dfHover);
