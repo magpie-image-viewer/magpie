@@ -5111,6 +5111,9 @@
     // refresh: the frame's data changed (a selection or a row): the old entry stays on screen until the new one lands, so the
     // outline and box of the open frame never vanish in between; a stale request that lands later is dropped (SJV)
     const SJV = new Map();   // key -> version of the newest /api/subject request of that frame
+    // keys whose entry holds the previous data of a frame whose selection changed: it keeps drawing until the refetch lands
+    // (the open frame refetches at once, another frame when it is shown or prefetched)
+    const SJS = new Set();
     const SJX = new Set();   // keys whose last /api/subject request failed: nothing is pending for them, the fallback box is drawn
     // The selected subject's outline of this frame has not arrived yet: its selection is known (the tracked box is, at
     // once) but /api/subject has not answered. The outline style then draws nothing for the subject, so the white tracker
@@ -5126,7 +5129,7 @@
       for (let o = 1; o <= SUBJ_AHEAD; o++) {
         for (const i of [S.sel + o, S.sel - o]) {
           const f0 = S.view[i], fr = f0 ? (S.frames.get(f0.file) || f0) : null;
-          if (!fr || !fr.file || SJ.has(S.dir + '/' + fr.file) || SJP.has(S.dir + '/' + fr.file)) continue;
+          if (!fr || !fr.file || (SJ.has(S.dir + '/' + fr.file) && !SJS.has(S.dir + '/' + fr.file)) || SJP.has(S.dir + '/' + fr.file)) continue;
           if (SJP.size >= SUBJ_AHEAD_MAX) return;
           subjFetch(fr);
         }
@@ -5135,7 +5138,8 @@
     function subjFetch(fr, refresh) {
       if (!fr || !fr.file || !taShownOf(fr)) return;      // AF box mode: an automatic selection is not fetched
       const k = S.dir + '/' + fr.file, file = fr.file, rm = S.rmode;
-      if (SJ.has(k) && !refresh) return;
+      if (SJ.has(k) && !refresh && !SJS.has(k)) return;
+      if (SJS.delete(k) && SJ.has(k) && !refresh && S.mode === 'view' && curFrame()?.file === file) V.sw = file;   // the new subject re-centres a zoomed view
       const v = (SJV.get(k) || 0) + 1;
       SJV.set(k, v); SJX.delete(k);
       if (!SJ.has(k)) SJ.set(k, null);
@@ -5158,15 +5162,16 @@
       }).catch(() => { if (SJV.get(k) === v) { if (!SJ.get(k)) SJ.delete(k); SJX.add(k); } }).finally(done);
       SJP.set(k, pr);
     }
-    // the subject data of these frames is stale (their selection or row changed): other frames drop theirs, the open one
-    // keeps it on screen and refetches; returns true when the open frame keeps its old data
+    // the subject data of these frames is stale (their selection or row changed): every frame that has data keeps it on
+    // screen until the new data lands (the open one refetches at once, see SJS), a frame whose request is in flight or
+    // failed drops its entry; returns true when the open frame keeps its old data
     function subjStale(files) {
       const cur = curFrame()?.file;
       let hit = false;
       for (const f of files) {
         const k = S.dir + '/' + f;
         SJX.delete(k);
-        if (f === cur && SJ.get(k)) hit = true; else SJ.delete(k);
+        if (SJ.get(k)) { if (f === cur) hit = true; else SJS.add(k); } else SJ.delete(k);
         BM.cache.delete(k + '|subject'); BM.cache.delete(k + '|af'); BM.err.delete(k + '|subject'); BM.err.delete(k + '|af');
       }
       return hit;
@@ -7497,7 +7502,7 @@
       D('defocus', dfWanted() && !!DF.key && !DF.d && !DF.err, 'computing the defocus map…', null, 3);
       D('subject', !!fr && subjPending(fr), 'loading the subject…', null, 4);
       D('libview', lvShown() && !!LV.sw, 'loading the library view…', null, 4);
-      D('lvmaps', lvShown() && !!LV.data?.urls && lvNeeded().some(k => (k === 'band' || k === 'tex2' || k === 'tex3') && LV.want[k] && !LV.bmp[k]), 'computing the band detail / texture map…', null, 4);
+      D('lvmaps', lvShown() && !!(LV.nx || LV).data?.urls && lvNeeded((LV.nx || LV).data).some(k => (k === 'band' || k === 'tex2' || k === 'tex3') && (LV.nx || LV).want[k] && !(LV.nx || LV).bmp[k]), 'computing the band detail / texture map…', null, 4);
       D('bscale', S.mode === 'view' && BS.on && !BS.data && !!bsPath(), 'measuring the blur scale…', null, 4);
       D('exif', EX.pending.size > 0, 'reading settings…', null, 6);
       D('tapend', !!TA.pending, 'placing stored selections…', null, 6);
@@ -7746,7 +7751,7 @@
     // the denoised RAW panel under the crop (display only, field/denoise.py): RAW decode, side by side or full
     function lvDn(d) { return S.dn && LV.dec === 'raw' && LV.mode !== 'img' && !!d?.denoise; }
     function lvUpdate(force) {
-      if (!lvShown()) { clearTimeout(LV.t); LV.tok++; LV.sw = false; return lvRender(); }
+      if (!lvShown()) { clearTimeout(LV.t); LV.tok++; LV.sw = false; LV.nx = null; return lvRender(); }
       const p = bsPath(), blind = scoresOn() ? 0 : 1;
       if (!p) return;
       // the page asks for its mode; the server falls back to the next mode with something to show (fallback in the reply)
@@ -7756,6 +7761,7 @@
       LV.key = key;
       clearTimeout(LV.t);
       const tok = ++LV.tok;
+      LV.nx = null;
       lvMsg(LV.path && LV.path !== p ? 'loading…' : '');
       LV.sw = true;
       LV.t = setTimeout(async () => {
@@ -7763,14 +7769,31 @@
         try { d = await getJSON(`/api/libview?p=${encodeURIComponent(p)}&blind=${blind}${ms}`); }
         catch (e) { d = { error: e.message }; }
         if (tok !== LV.tok) return;
+        // A refresh of the frame on screen (Auto Seed or T changed its selection, or the mode changed): the drawing stays
+        // until the new layers are decoded, then data and bitmaps swap in one step, so the crop never goes blank in between.
+        // Another frame, or an answer without layers, replaces the view at once as before.
+        const held = LV.path === p && !!LV.data?.region && Object.keys(LV.bmp).length > 0;
+        if (held && d.retry) {          // the analysis of this frame is not stored yet: keep the drawing and ask again
+          LV.t = setTimeout(() => { if (tok === LV.tok) lvUpdate(true); }, 1500);
+          return;
+        }
+        let nx = null;
+        if (held && d.urls && !d.error && !d.unavailable) {
+          nx = LV.nx = { data: d, bmp: {}, want: {} };
+          await lvFetchLayers(tok, d, nx.bmp, nx.want);
+          if (tok !== LV.tok) { for (const b of Object.values(nx.bmp)) b?.close?.(); return; }
+          LV.nx = null;
+        }
         LV.sw = false;
         lvDrop();
+        if (nx) { LV.bmp = nx.bmp; LV.want = nx.want; }
         if (p !== LV.path || LV.ms !== ms) LV.off = -1;
         LV.data = d; LV.path = p; LV.ms = ms;
         if (d.steep) LV.off = Math.min(LV.off, Math.max(0, (d.steep.n_grid || d.steep.n_off) - 1));
         if (d.retry) LV.t = setTimeout(() => { if (tok === LV.tok) lvUpdate(true); }, 1500);
         lvFallback(d);
         lvRender();
+        if (nx && LV.mode === 'img') render();
         await lvFetchLayers(tok);
       }, force ? 0 : 120);
     }
@@ -7787,7 +7810,7 @@
       else if (!k && LV.fb && d && !d.unavailable && !d.error) toast(`Library view: back to ${lvModeName(d)}`);
       if (d && !d.retry) LV.fb = k;
     }
-    function lvNeeded() {
+    function lvNeeded(d = LV.data) {
       const L = LV.lay, n = [];
       if (LV.mode !== 'img') n.push('crop');
       if (L.grain) n.push('grain');
@@ -7795,16 +7818,18 @@
       if (L.points) n.push('points');
       if (L.band) n.push('band');
       if (L.tex) n.push(LV.tb === 'b3' ? 'tex3' : 'tex2');
-      if (lvDn(LV.data) && LV.data.urls?.denoise) n.push('denoise');
+      if (lvDn(d) && d.urls?.denoise) n.push('denoise');
       return n;
     }
-    async function lvFetchLayers(tok) {
+    // d, bmp, want: the data and the bitmap and request tables to fill; the shown view's own (LV.data, LV.bmp, LV.want) by
+    // default, a staged refresh's (LV.nx) when the new layers load next to the ones on screen
+    async function lvFetchLayers(tok, d = LV.data, bmp = LV.bmp, want = LV.want) {
       dfEnsure();
-      const d = LV.data;
       if (!d || !d.urls) return;
-      const todo = lvNeeded().filter(k => !LV.bmp[k] && !LV.want[k] && d.urls[k]);
+      const shown = bmp === LV.bmp;
+      const todo = lvNeeded(d).filter(k => !bmp[k] && !want[k] && d.urls[k]);
       if (!todo.length) return;
-      for (const k of todo) LV.want[k] = true;
+      for (const k of todo) want[k] = true;
       tkInd();
       await Promise.all(todo.map(async k => {
         try {
@@ -7812,15 +7837,16 @@
           if (!r.ok) throw new Error(await r.text());
           const b = await decode(await r.blob());
           if (tok !== LV.tok) return b.close();
-          LV.bmp[k] = b;
+          bmp[k] = b;
         } catch (e) {
           if (tok !== LV.tok) return;
-          if (k === 'denoise') LV.dnWhy = e.message || 'failed';   // said once, not asked again for this frame
-          else delete LV.want[k];
+          if (k === 'denoise') { if (shown) LV.dnWhy = e.message || 'failed'; }   // said once, not asked again for this frame
+          else delete want[k];
         }
       }));
       if (tok !== LV.tok) return;
       tkInd();
+      if (!shown) return;           // a staged refresh is drawn by the swap that follows
       lvDraw();
       if (LV.mode === 'img') render();
     }
