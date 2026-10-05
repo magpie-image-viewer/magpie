@@ -4301,6 +4301,10 @@
     // an automatic selection (Auto Seed) sets the levels in Subject mode only; a selection made with T sets them in every mode
     const taShown = b => { const o = taBurst(b); return o && (S.rmode === 'sub' || !o.auto) ? o : null; };
     const taShownOf = f => { const o = f && taShown(f.burst); return o && o.frames ? o.frames[f.file] || null : null; };
+    // the Subject mode setting "AF box level when no subject" (GET / POST /api/subjfallback, config.json
+    // subject_af_fallback, default on): a frame the Subject mode has no data for shows its AF-box level
+    const SF = { on: true };
+    getJSON('/api/subjfallback').then(j => { if (!!j.on !== SF.on) { SF.on = !!j.on; projectAll(); if (S.dir) refresh(); } }).catch(() => { });
     function projectFrame(f) {
       if (!f || !f.levels) return;
       if (!f._o) f._o = { level: f.level, fa_p: f.fa_p, rank: f.rank, n_ranked: f.n_ranked };
@@ -4310,6 +4314,10 @@
       const t = taShownOf(f);
       f._trk = !!t;
       if (t) { f.fa_p = t[0]; f.level = t[1]; f.rank = t[2]; f.n_ranked = t[3]; }
+      // Subject mode, no subject measurement on this frame (level nodata, no selection in the burst): the AF-box level
+      // stands in, when the setting is on; f._afb marks it so the panels and the box colour say where the level comes from
+      f._afb = !!(SF.on && !t && S.rmode === 'sub' && f.af_mode === 'single' && f.level === 'nodata' && f._o.level !== 'lost' && f._o.level !== 'nodata');
+      if (f._afb) { f.fa_p = f._o.fa_p; f.level = f._o.level; f.rank = f._o.rank; f.n_ranked = f._o.n_ranked; }
     }
     function projectBurst(b) {
       if (!b || !b.levels) return;
@@ -4321,6 +4329,9 @@
       const t = taShown(b.burst);
       b._trk = !!t;
       if (t) Object.assign(b, { best: t.best, level_sharp: t.sharp, level_likely: t.likely, level_wrong: t.wrong });
+      // Subject mode, nothing measured in this burst: the AF-box counts and best frame stand in (see projectFrame)
+      b._afb = !!(SF.on && !t && S.rmode === 'sub' && v && !v.best && !v.sharp && !v.likely && !v.wrong);
+      if (b._afb) Object.assign(b, b._o);
     }
     function projectAll() { for (const f of S.frames.values()) projectFrame(f); for (const b of S.bursts.values()) projectBurst(b); }
     function modeUI() {
@@ -4900,6 +4911,7 @@
       `<span class="d">${esc((b.start || '').slice(11, 22))}</span>`];
       const nt = b.n - (b.lost || 0);
       if (sc && nt > 0) parts.push(`<span>sharp ${b.level_sharp ?? 0} · likely ${b.level_likely ?? 0}${b.level_wrong ? ` · wrong part ${b.level_wrong}` : ''} of ${nt} tracked</span>`);
+      if (b._afb) parts.push('<span class="d" title="No subject is selected in this burst: its levels are the AF box\u2019s (Settings: Subject mode, AF box level when no subject)">AF box levels</span>');
       if (S.rmode === 'sub' && asCleared(b.burst) && !taBurst(b.burst)) parts.push('<span class="d" title="' + ASCLR_TIP + '">subject cleared</span>');
       else if (S.rmode === 'sub' && asNoSubj(b.burst) && !taBurst(b.burst)) parts.push('<span class="d" title="Auto Seed tried several frames of this burst and the detector found no subject. Press T to select one.">no subject found</span>');
       if (b.lost) parts.push(`<span class="d">lost ${b.lost}</span>`);
@@ -4920,7 +4932,7 @@
       const col = sc && f.level ? VCOL[f.level] : '#ffffff';
       if (S.ov.box && box) over += place(box, 'box', col);
       if (S.ov.box) for (const p of pts) over += place(p, 'pt', '#ffffff');
-      const badge = sc && VSHORT[f.level] ? `<div class="badge" style="color:${VCOL[f.level]}" title="${esc(VNAME[f.level])} · p_sharp ${fmt(f.fa_p, 2)}${f._trk ? ' · from the selected subject (Shift+T clears)' : ''}">${lvIco(f.level)} ${VSHORT[f.level]}${f._trk ? ' <span style="color:' + TK_COL + '">T</span>' : ''}</div>` : '';
+      const badge = sc && VSHORT[f.level] ? `<div class="badge" style="color:${VCOL[f.level]}" title="${esc(VNAME[f.level])} · p_sharp ${fmt(f.fa_p, 2)}${f._trk ? ' · from the selected subject (Shift+T clears)' : f._afb ? ' · AF box level (no subject measured)' : ''}">${lvIco(f.level)} ${VSHORT[f.level]}${f._trk ? ' <span style="color:' + TK_COL + '">T</span>' : f._afb ? ' <span style="color:#889">AF</span>' : ''}</div>` : '';
       const bm = sc ? blurOf(f) : null;
       const bbadge = bm ? `<div class="badge bl" style="color:${bm.weak ? '#8a8a8a' : BCOL[bm.lvl] || '#fff'}" title="${esc(blurTip(bm))}">${bm.weak ? 'blur ?' : bm.lvl === 'none' ? 'no blur' : (bm.sat ? '≥ ' : '') + fmt(bm.px, 0) + ' px'}</div>` : '';
       const mr = myRate(f), ro = rateOf(f), ur = mr ? `<div class="ur rc" title="your rating: ${esc(ro.label)}">${ro.html}</div>` : '';
@@ -5236,7 +5248,7 @@
         ctx.strokeRect(tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z);
         ctx.setLineDash([]);
       }
-      const sub = S.rmode === 'sub' || (!!fr._trk && !!so);   // a selected subject sets the frame's level in every mode
+      const sub = (S.rmode === 'sub' && !fr._afb) || (!!fr._trk && !!so);   // a selected subject sets the frame's level in every mode
       // Subject mode rates every tile of the subject; the tiles it rejected because something else (a twig, a leaf,
       // a blade) crosses the subject there are hatched, and the level is written under the subject
       if (so && sub) {
@@ -5482,9 +5494,10 @@
       const rb = fr.file && !(big && S.mode === 'view') ? rateBar(fr) : '';   // the viewer's rating buttons are in the dock under the image
       if (!S.frames.has(fr.file)) return `<p class="note">${S.state === 'running' ? 'Not analysed yet: the analysis is running.' : 'No analysis data.'}</p>${rb}`;
       if (!scoresOn()) return `<div class="note">Focus levels hidden (H or toolbar → ${U('Levels', 'Scores')})${RT.on ? ': your ratings are recorded as blind' : ''}.</div>${rb}`;
-      const v = levelOf(fr), sub = levelKey(fr).startsWith('sub.');
+      const v = levelOf(fr), sub = levelKey(fr).startsWith('sub.') && !fr._afb;
       const ta = fr._trk ? taShown(fr.burst) : null;
-      const how = ta ? `<span class="note" style="color:${TK_COL}" title="The selected subject replaces this burst's levels in every mode (Shift+T clears)">tracked · ${esc(TK_NAME[ta.tracker] || ta.tracker)}</span>`
+      const how = fr._afb ? `<span class="note" title="No subject was measured on this frame, so the AF-box level stands in (Settings: Subject mode, AF box level when no subject). T selects the subject of this burst">AF box (no subject)</span>`
+        : ta ? `<span class="note" style="color:${TK_COL}" title="The selected subject replaces this burst's levels in every mode (Shift+T clears)">tracked · ${esc(TK_NAME[ta.tracker] || ta.tracker)}</span>`
         : `<span class="note" title="${U('Rating', 'Rating mode')} (M)">${esc(ratingName())}</span>`;
       const pn = fin(fr.fa_p) ? `${iconFocus(11)}<span class="dot" style="background:${VCOL[v]}" title="level colour"></span><span class="note" title="P(sharp)">${fmt(fr.fa_p, 2)}</span> ` : '';
       let lines = [`<div>${pn}<span class="chip" style="background:${VCOL[v]}">${lvIco(v)}${esc(VNAME[v] || v)}</span> ${how}</div>`];
@@ -5499,7 +5512,8 @@
         lines.push(`<div>AF box: ${nm(bb)} · Subject: ${nm(sb)}${fin(off) ? ` <span class="note">(box ${off >= 0.65 ? 'lagged: ' : ''}${fmt(off, 1)} box sizes off the subject centre)</span>` : ''}</div>`);
       }
       let warn = '';
-      if (sub) {
+      if (fr._afb) warn = '<div class="note">No subject measured on this frame: the level is the AF box\u2019s. Press T to select the subject of this burst.</div>';
+      else if (sub) {
         if (v === 'nosubject') warn = `<div class="note">${esc(SRC_NAME[S.src])} found no subject: no Subject rating. Press T and select one.</div>`;
         else if (v === 'noedge') warn = '<div class="note">No tile of the subject has enough crisp, coherent edges to measure, or something else crosses every tile: usually defocus, sometimes a featureless subject.</div>';
         else if (v === 'nodata' && fr.af_mode === 'single') warn = '<div class="note">No Subject-mode data for this frame. Press T to select the subject of this burst.</div>';
@@ -6565,7 +6579,7 @@
       const fb = `<div title="${esc(ftip)}"><i style="background:${fcol}"></i>${sc ? lab('focus') : ''}</div>`;
       const bl = sc ? `<div title="${esc(bm ? blurTip(bm) : 'Motion blur not rated')}">${bm && !bm.weak ? `<i style="background:${BCOL[bm.lvl] || '#fff'}"></i>` : '<i class="un"></i>'}${lab('blur')}</div>` : '';
       const marks = (f.frozen === 1 ? '<i class="fz"></i>' : '') + (S.frames.has(f.file) && f.af_mode !== 'single' ? '<i class="mx">×</i>' : '');
-      const sgap = shotGapOf(f), tip = `${f.file}${shotInfo(f) ? ` · shot ${shotInfo(f).text}` : ''}${sgap ? ` · ${sgap} missing before it` : ''}${sc && VSHORT[f.level] ? ` · ${VNAME[f.level]} p ${fmt(f.fa_p, 2)}` : ''}${f.frozen === 1 ? ' · frozen box' : ''}${cp ? ' · copied to ' + cp : ''}`;
+      const sgap = shotGapOf(f), tip = `${f.file}${shotInfo(f) ? ` · shot ${shotInfo(f).text}` : ''}${sgap ? ` · ${sgap} missing before it` : ''}${sc && VSHORT[f.level] ? ` · ${VNAME[f.level]} p ${fmt(f.fa_p, 2)}` : ''}${f._afb ? ' · AF box level' : ''}${f.frozen === 1 ? ' · frozen box' : ''}${cp ? ' · copied to ' + cp : ''}`;
       return [so, `<div class="sb">${fb}${bl}</div>${marks}`, tip + (bm ? ` · blur ${bm.weak ? '?' : bm.lvl + ' ' + (bm.sat ? '≥ ' : bm.capped ? '≤ ' : '') + fmt(bm.px, 0) + ' px' + (bm.capped ? ' (limited by 1/' + bm.exp + ' s)' : '')}` : '')];
     }
     function fillStripItem(e, k) {
@@ -9065,6 +9079,8 @@
       b += `<h4>${U('Focus levels', 'Scores')}</h4>`;
       b += row(U('Show levels', 'Focus levels'), 'H', sw('data-set="scores"', S.showScores, 'Show the focus levels and P(sharp); hide them to rate blind'), '');
       b += row(U('Rating', 'Rating mode'), 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, 'Which measurement sets the level: the AF box or the subject');
+      const sft = 'Subject mode: a frame with no subject measurement (no subject selected in its burst yet: Auto Seed has not reached it, Auto Seed or the neural networks are off, or the selection was cleared) shows the level of its AF box, marked AF box, instead of no data. A subject selected with T or by Auto Seed replaces it. Off: such frames show no data. Saved in the viewer config';
+      b += row('Subject mode · AF box level when no subject', '', sw(`data-sf="${SF.on ? 0 : 1}"`, SF.on, sft), sft);
       b += '<h4>Rating</h4>';
       const rtt = 'For building a labelled set of your own ratings: the grade buttons in the AF panel (1–4 grade, 5–7 situation tags, Delete clears), Shift+click in-focus mark, blind folders, the My ratings filters and the rating chips on thumbnails. Off: all of that is hidden and the keys do nothing; the ratings file is kept. Default on when the ratings file already holds ratings. Saved in the viewer config';
       b += row(U('My ratings', 'Rating tools'), '', sw(`data-rt="${RT.on ? 0 : 1}"`, RT.on, rtt), rtt);
@@ -9257,6 +9273,7 @@
         if (d.occ) return switchOcc(d.occ === '1');
         if (d.nn) return switchNN(d.nn === '1');
         if (d.rt) return switchRT(d.rt === '1');
+        if (d.sf) return switchSF(d.sf === '1');
         if (d.mvx) { S.mvx = d.mvx === '1'; store.set('mvx', S.mvx); if (!S.mvx) mvToggle(false); tbSync(); return setRender(); }
         if (d.xshow) { S.xshow = d.xshow === '1'; store.set('xshow', S.xshow); return setRender(); }
         if (d.subjstyle) {
@@ -9327,6 +9344,14 @@
     function applyRT(j) {
       RT.on = !!j.on; RT.setting = j.setting ?? null; RT.rated = j.rated || 0;
       document.documentElement.classList.toggle('norate', !RT.on);
+    }
+    async function switchSF(on) {
+      const [code, j] = await postJSON('/api/subjfallback', { on });
+      if (code !== 200 || !j.ok) return toast(j.error || `AF box level when no subject: HTTP ${code}`, true);
+      SF.on = !!j.on;
+      projectAll();
+      if (S.dir) { buildView(S.view[S.sel]?.file); refresh(); }
+      toast(SF.on ? 'Subject mode: frames with no subject show their AF-box level' : 'Subject mode: frames with no subject show no data');
     }
     async function switchRT(on) {
       const [code, j] = await postJSON('/api/ratetools', { on });
