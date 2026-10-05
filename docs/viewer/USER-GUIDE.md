@@ -226,7 +226,7 @@ The exposure compensation appears twice in the default readout: on the shooting 
 
 ## Settings
 
-Press O or click *Settings* in the toolbar to open the settings page (`setRender`). Every change applies at once and is kept in the browser's local storage. The *Experimental* section at the bottom shows only its switch, *Show experimental options*, until you turn it on; every experimental option is off by default, and hiding the list keeps them as they are set. O, Esc, *Close* or a click outside the page closes it. The keys named next to an entry do the same thing without opening the page.
+Press O or click *Settings* in the toolbar to open the settings page (`setRender`). Every change applies at once and is kept in the browser's local storage. The *Experimental* section at the bottom shows only its switch, *Show experimental options*, until you turn it on; every experimental option is off by default, and hiding the list keeps them as they are set. O, Esc, *Close* or a click outside the page closes it. The keys named next to an entry do the same thing without opening the page. The sections flow into one column in a narrow window, two columns from a window 760 px wide and three from 1200 px; a section is never split across columns, and the page scrolls inside itself when the sections do not fit the window's height.
 
 | Section | Entry | What it does |
 |---|---|---|

@@ -1775,9 +1775,23 @@
       border: 1px solid var(--edge);
       border-radius: 6px;
       padding: 12px 20px 14px;
-      width: min(760px, calc(100vw - 24px));
+      width: min(420px, calc(100vw - 24px));
       max-height: calc(100vh - 16px);
       overflow: auto;
+    }
+
+    /* the sections flow into one column on a narrow window, two on a medium one and three on a wide one; a section is
+       never split across columns. The panel scrolls inside itself when the sections do not fit its height. */
+    @media (min-width: 760px) {
+      #settings>div {
+        width: min(780px, calc(100vw - 24px));
+      }
+    }
+
+    @media (min-width: 1200px) {
+      #settings>div {
+        width: min(1140px, calc(100vw - 24px));
+      }
     }
 
     #settings .shead {
@@ -1794,14 +1808,29 @@
     }
 
     #settings .scols {
-      display: flex;
-      gap: 28px;
-      align-items: flex-start;
+      column-count: 1;
+      column-gap: 28px;
     }
 
-    #settings .scols>div {
-      flex: 1 1 0;
-      min-width: 0;
+    @media (min-width: 760px) {
+      #settings .scols {
+        column-count: 2;
+      }
+    }
+
+    @media (min-width: 1200px) {
+      #settings .scols {
+        column-count: 3;
+      }
+    }
+
+    #settings .ssec {
+      break-inside: avoid;
+      padding-top: 1px;
+    }
+
+    #settings .ssec>h4:first-child {
+      margin-top: 8px;
     }
 
     #settings details.fold>summary {
@@ -1962,13 +1991,6 @@
       flex-direction: column;
       gap: 4px;
       align-items: stretch;
-    }
-
-    @media (max-width: 700px) {
-      #settings .scols {
-        flex-direction: column;
-        gap: 0;
-      }
     }
 
     /* blur scale: reference swatches of the v2 grades at 100 % (1 image px = 1 screen px) and the focus miss per grade */
@@ -3660,10 +3682,7 @@
         <h3>Settings</h3><span class="note">kept in this browser · O or Esc closes</span><button
           data-set="close">Close</button>
       </div>
-      <div class="scols">
-        <div class="sc1"></div>
-        <div class="sc2"></div>
-      </div>
+      <div class="scols"></div>
     </div>
   </div>
   <div id="bscale"></div>
@@ -9167,18 +9186,18 @@
         const mt = 'Pan Diff: the pan of the burst, the blobs that move against it and the track of the subject, over the image (key N). Shift+N adds the residual map. Ctrl+click or Ctrl+drag on the image sets a User Anchor for the track; u removes the anchor of the frame, Shift+U all of the burst. View only. Experimental: the tracking does not follow the subject reliably yet. Off: key N, the Motion button, Shift+N, Ctrl+click and u / Shift+U do nothing and the page asks for no motion data. Kept in this browser';
         b += row('Pan Diff overlay<span class="xp">experimental</span>', 'N', sw(`data-mvx="${S.mvx ? 0 : 1}"`, S.mvx, mt), mt);
       }
-      el.querySelector('.sc1').innerHTML = setFold(a);
-      el.querySelector('.sc2').innerHTML = setFold(b);
+      el.querySelector('.scols').innerHTML = setFold(a) + setFold(b);
     }
     // Collapsible settings: each <h4> section becomes a <details> whose state is kept in ui.open (key "set:<title>");
     // Performance and Caches start closed
     const setSecOpen = id => id in UI.open ? !!UI.open[id] : id !== 'set:Performance' && id !== 'set:Caches';
     function setFold(html) {
-      if (!UI.sfold) return html;
+      // every section is one block (a column never splits it); the collapsible form wraps it as a <details>
       return html.split('<h4>').map((t, i) => {
         if (!i) return t;
         const j = t.indexOf('</h4>'), title = t.slice(0, j), id = 'set:' + title.replace(/<[^>]*>/g, '');
-        return `<details class="fold" data-sfold="${esc(id)}"${setSecOpen(id) ? ' open' : ''}><summary>${title}</summary>${t.slice(j + 5)}</details>`;
+        if (!UI.sfold) return `<div class="ssec"><h4>${t}</div>`;
+        return `<div class="ssec"><details class="fold" data-sfold="${esc(id)}"${setSecOpen(id) ? ' open' : ''}><summary>${title}</summary>${t.slice(j + 5)}</details></div>`;
       }).join('');
     }
     // the model and backend selections (GET /api/engines, POST /api/engine; field/engines.py): one dropdown each. An
