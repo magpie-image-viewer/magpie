@@ -124,7 +124,7 @@ In the viewer, a narrow vertical bar of icon buttons stands at the left edge of 
 - *Track* (T): on while the subject selection waits for a seed, or while the burst has a tracked subject. *Clear tracking* (Shift+T) removes the tracked subject of the burst.
 - *Follow target* (L): cycles AF box, Subject and Track. It is highlighted while the target is not the AF box, and its tip names the current target.
 - *Rating mode*: the pair *AF box* and *Subject* (M). The *AF box* icon is Canon's surround symbol: a filled centre point with the eight points around it.
-- *AF box* (A), *Labels* and *Subject outline*: the three overlay switches, the same as the switches of the same name in Settings; the two sync both ways. *AF box* is a bracketed rectangle, *Labels* a tag, *Subject outline* the outline of the selected subject's mask (its box when there is no mask). *Labels* and *Subject outline* have no hotkey.
+- *AF box* (A), *Labels* and *Subject outline*: the three overlay switches, the same as the switches of the same name in Settings; the two sync both ways. *AF box* is a bracketed rectangle, *Labels* a tag, *Subject outline* the outline of the selected subject's mask (its box when there is no mask). *Labels* and the *Subject outline* switch have no hotkey; S switches the subject display between the outline and a dashed box.
 - *Fit* (0), *Focus map* (G) and *Levels* (H).
 
 Every button shows its hotkey in the hover tip, for example `Follow target (L)`. In the viewer these controls are not in the top bar. In browse mode (the grid) the top bar keeps *Levels*, *Focus map*, the *Rating* group and *Track*. The library view's own buttons stand right of its crop and are separate.
@@ -233,7 +233,7 @@ Press O or click *Settings* in the toolbar to open the settings page (`setRender
 | On the image | *AF box* (A) | The camera's AF box, and on frames without tracking the in-focus points. Off: while a subject is found or selected (the detector's box counts), the zoom no longer follows the AF box (Z, L and follow go to the subject). |
 | | *Labels* | The text next to the AF box and under the subject: box kind, level, `FROZEN`, the star, `SUBJECT <level>`. |
 | | *Subject outline* | The selected subject (T or Auto Seed): the outline of its mask, or its box when it has none or *Subject display* is *Box*; else the detector's dashed box on a frame without a selection. A Crawl Tracker track draws the tracker's own mask outline in the pink track colour. |
-| | *Subject display* | *Outline* (default) or *Box*: draw the selected subject as a mask outline when there is one, or as a box. |
+| | *Subject display* (S) | *Outline* (default) or *Box*: draw the selected subject as a mask outline with hatching when there is one, or as a thin, lightly dashed box without fill (the rejected-tile hatching is not drawn then). The S key switches between the two and a toast names the result. |
 | | *Rejected tiles* | The red hatching of the tiles the Subject level leaves out. Listed only while *Occluder Rejection* is on. |
 | | *Your in-focus mark* | The pink ring set with Shift+click (see [Rating frames](#rating-frames)). |
 | | *Frame line* | The viewer's top-left line (HUD). |

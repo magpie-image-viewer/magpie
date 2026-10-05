@@ -3580,7 +3580,7 @@
             <path d="M2.5 2.5h6l5 5.5-5.5 5.5-5.5-5.5z" />
             <circle cx="5.7" cy="5.7" r=".9" />
           </svg></button><button id="lt-osub" data-tipt="Subject outline"
-          data-tip="Subject outline: show or hide the subject mask outline, or its box when the mask is not available (the tracked box or the detector's dashed box)"
+          data-tip="Subject outline: show or hide the subject mask outline, or its box when the mask is not available (the tracked box or the detector's dashed box). S switches the display between the outline and a lightly dashed box"
           aria-label="Subject outline" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16"
             aria-hidden="true">
             <rect x="2.5" y="2.5" width="11" height="11" rx="1" stroke-dasharray="2 2" />
@@ -3778,6 +3778,10 @@
             <tr>
               <td>f</td>
               <td>full screen on / off (both views; the bars fade after 2 s)</td>
+            </tr>
+            <tr>
+              <td>s</td>
+              <td>subject display: mask outline with hatching / thin dashed box (both views)</td>
             </tr>
             <tr>
               <td>m</td>
@@ -5239,6 +5243,9 @@
         }
         ctx.lineWidth = Math.max(2, 4 * dpr); ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.stroke();   // halo, then the 2 px line
         ctx.lineWidth = Math.max(1.5, 2 * dpr); ctx.strokeStyle = scol; ctx.stroke();
+      } else if (sb && S.subjStyle === 'box') {
+        const q = rotBox(sb, W, H, r);
+        lightBox(ctx, dpr, tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z, scol);
       } else if (sb) {
         const q = rotBox(sb, W, H, r);
         ctx.setLineDash([5 * dpr, 4 * dpr]);
@@ -5252,7 +5259,7 @@
       // Subject mode rates every tile of the subject; the tiles it rejected because something else (a twig, a leaf,
       // a blade) crosses the subject there are hatched, and the level is written under the subject
       if (so && sub) {
-        if (S.occ.on && S.ov.hatch && so.rej && so.rej.length) hatchRects(ctx, dpr, so.rej.map(b => rotBox(b, W, H, r)).map(q => [tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z]));
+        if (S.subjStyle !== 'box' && S.occ.on && S.ov.hatch && so.rej && so.rej.length) hatchRects(ctx, dpr, so.rej.map(b => rotBox(b, W, H, r)).map(q => [tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z]));
         if (S.ov.lab && opts.labels !== false && so.box) {
           const q = rotBox(so.box, W, H, r), x0 = tx(q[0]), y0 = ty(q[1]), h = (q[3] - q[1]) * view.z;
           const t = `SUBJECT${VSHORT[fr.level] ? '  ' + VSHORT[fr.level] : ''}${S.occ.on && so.nrej > 0 ? `  ${so.nrej} TILES REJECTED` : ''}`;
@@ -7416,7 +7423,9 @@
         ctx.strokeStyle = TK_COL; ctx.lineWidth = Math.max(1, 1.8 * dpr); ctx.stroke();
       }
 
-      if (drawBox) {
+      if (drawBox && S.subjStyle === 'box') {
+        lightBox(ctx, dpr, x0, y0, w, h, '#ffffff');
+      } else if (drawBox) {
         // the tracker box is white and dashed (the AF bracket is white and solid, the subject outline cyan); a coasting
         // track (no fresh measurement) gets shorter dashes
         ctx.setLineDash(t.how === 'coast' ? [3 * dpr, 4 * dpr] : [8 * dpr, 5 * dpr]);
@@ -8569,7 +8578,7 @@
     // also for buttons built later (a MutationObserver). A button without a hotkey is not listed and gets none.
     const HK = [
       ['#t-scores', 'H'], ['#t-bm', 'D'], ['#t-fmap', 'G'], ['#t-mbox', 'M'], ['#t-msub', 'M'], ['#t-set', 'O'], ['#t-help', '?'],
-      ['#t-trk', 'T'], ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-mbox', 'M'], ['#lt-msub', 'M'], ['#lt-fit', '0'], ['#lt-fmap', 'G'], ['#lt-scores', 'H'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', '0'], ['#t-info', 'I'], ['#infobtn', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
+      ['#t-trk', 'T'], ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-osub', 'S'], ['[data-subjstyle]', 'S'], ['#lt-mbox', 'M'], ['#lt-msub', 'M'], ['#lt-fit', '0'], ['#lt-fmap', 'G'], ['#lt-scores', 'H'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', '0'], ['#t-info', 'I'], ['#infobtn', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
       ['#cull-browse', 'B'], ['.rate [data-clear]', 'Delete'],
       ['[data-lv="toggle"]', 'V'], ['[data-lv="close"]', 'V'], ['[data-lv="match"]', 'Shift+V'],
       ['[data-bs="close"]', 'R'], ['[data-bs="use"]', 'Shift+R'],
@@ -8679,6 +8688,23 @@
       S.ov[k] = !S.ov[k]; store.set('ov', S.ov); afsApply(); refresh(); setRender(); tbSync();
       // the AF box switch changes the follow target: re-apply follow at once
       if (k === 'box' && S.mode === 'view') refollow();
+    }
+    // the subject display (S, Settings): the mask outline with its hatching, or a thin lightly dashed subject box
+    function subjStyleSet(v) {
+      S.subjStyle = v === 'box' ? 'box' : 'outline';
+      store.set('subjstyle', S.subjStyle);
+      refresh(); setRender(); tbSync();
+    }
+    function subjStyleToggle() {
+      subjStyleSet(S.subjStyle === 'box' ? 'outline' : 'box');
+      toast(S.subjStyle === 'box' ? 'Subject display: dashed box. S switches back to the outline.' : 'Subject display: outline and hatching. S switches to the dashed box.');
+    }
+    // the box style of the subject display: thin light dashes, a faint dark line under them, no fill
+    function lightBox(ctx, dpr, x, y, w, h, col) {
+      ctx.setLineDash([6 * dpr, 5 * dpr]);
+      ctx.lineWidth = Math.max(1.5, 2.2 * dpr); ctx.strokeStyle = 'rgba(0,0,0,.3)'; ctx.strokeRect(x, y, w, h);
+      ctx.lineWidth = Math.max(1, 1.2 * dpr); ctx.strokeStyle = col; ctx.globalAlpha = 0.85; ctx.strokeRect(x, y, w, h);
+      ctx.globalAlpha = 1; ctx.setLineDash([]);
     }
     // the AF box style on the thumbnails (the canvases read S.afs when they draw) and the viewer's frame line
     function afsApply() {
@@ -9068,10 +9094,10 @@
       for (const [k, label, tip] of UI_SW) a += row(label, '', sw(`data-ui="${k}"`, UI[k], tip), tip);
       a += row('Shooting-info rows', '', '<button data-uireset="1">Reset order</button>', 'Back to the original order of the rows in the AF panel, all shown');
       a += row('EXIF readout order', 'Shift+E', `<button data-rxedit="1"${UI.exo ? '' : ' disabled'}>Edit</button>`, 'Reorder, hide, set the level of every field of the E readout and add or remove line breaks. Needs Reorder shooting info');
-      a += row('Subject display', '',
+      a += row('Subject display', 'S',
         `<span class="seg"><button data-subjstyle="outline"${on(S.subjStyle === 'outline')}>Outline</button>` +
         `<button data-subjstyle="box"${on(S.subjStyle === 'box')}>Box</button></span>`,
-        'Display selected subject as a segmentation mask outline (when available) or as a bounding box');
+        'The selected subject as a segmentation mask outline with hatching (when available), or as a thin, lightly dashed box. S switches');
       let b = '<h4>Viewer layout</h4>';
       b += row('AF panel', 'I', sw('data-lay="info"', isNarrow() ? INFO.ov : infoOn(), 'The panel on the right with the scores and the rating buttons'), '');
       b += row('Filmstrip', '', sw('data-lay="strip"', stripOn(), 'The thumbnail strip under the image'), '');
@@ -9276,12 +9302,7 @@
         if (d.sf) return switchSF(d.sf === '1');
         if (d.mvx) { S.mvx = d.mvx === '1'; store.set('mvx', S.mvx); if (!S.mvx) mvToggle(false); tbSync(); return setRender(); }
         if (d.xshow) { S.xshow = d.xshow === '1'; store.set('xshow', S.xshow); return setRender(); }
-        if (d.subjstyle) {
-          S.subjStyle = d.subjstyle;
-          store.set('subjstyle', S.subjStyle);
-          refresh();
-          return setRender();
-        }
+        if (d.subjstyle) return subjStyleSet(d.subjstyle);
         if (d.tkon) {
           const k = d.tkon;
           if (tkSetOff(k, tkOn(k))) { toast(`${TK_NAME[k]}: ${tkOn(k) ? 'on' : 'off'}. K cycles ${tkKinds().slice(1).map(v => TK_NAME[v]).join(', ')}.`); if (S.mode === 'view') render(); }
@@ -9483,7 +9504,7 @@
         '1': () => rateGrade('sharp'), '2': () => rateGrade('slight'), '3': () => rateGrade('soft'), '4': () => rateGrade('verysoft'),
         '5': () => rateTag('motion'), '6': () => rateTag('wrongpart'), '7': () => rateTag('nosubject'),
         d: () => bmToggle(), n: () => mvToggle(), N: () => mvMapToggle(), r: bsToggle, R: bsUseThis, v: lvToggle, V: lvMatch, e: exifCycle, E: () => rxOpen(!RX.edit), g: fmToggle, t: tkStart, T: tkClear, f: toggleFull,
-        k: tkKind,
+        k: tkKind, s: subjStyleToggle,
         m: () => setRating(S.rmode === 'sub' ? 'box' : 'sub'),
         Delete: rateClear,
         c: () => cullKeyC(e), C: () => cullKeyC(e),
