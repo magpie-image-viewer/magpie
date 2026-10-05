@@ -145,16 +145,19 @@ def klt_lib():
     return lib
 
 
-def klt_run(g4, extra=None):
+def klt_run(g4, extra=None, params=None):
     """-> (x, y, bg, ms) of the KLT tracker on the 1/4 greys g4 (n, h, w): x, y (tracks, n) in 1/4 grey px with NaN
     where a track is not alive, bg (n - 1, 2) the library's background shift per step in 1/4 grey px, ms per frame.
     extra (round 3 hook, default None = unchanged): a dict that receives the per-step RANSAC background affine 'a'
     (n - 1, 6) (x' = a0 x + a1 y + a2, y' = a3 x + a4 y + a5, 1/4 grey px, identity when not ok), 'ok', 'ninl', 'npts'
-    (n - 1,)"""
+    (n - 1,). params (round 4 hook, default None = library defaults): a dict of KParams fields to override (a denser
+    grid: cell, reduce, min_eig)"""
     lib = klt_lib()
     n, gh, gw = g4.shape
     p = KParams()
     lib.sharp_klt_params_default(ctypes.byref(p))
+    for key, val in (params or {}).items():
+        setattr(p, key, val)
     hd = ctypes.c_void_p()
     rc = lib.sharp_klt_open(gw, gh, ctypes.byref(p), ctypes.byref(hd))
     if rc:
