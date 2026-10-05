@@ -26,7 +26,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | `b` | Next best-of-burst frame (★). |
 | `B` (Shift+B) | Previous best-of-burst frame. |
 | Home / End | First / last frame. |
-| `s` | Subject display: switch between the mask outline with hatching (default) and a thin, lightly dashed box without fill. Remembered in the browser; a toast names the new state. Same choice as *Subject display* in Settings. |
+| `s` | Subject display: each press goes to the next state, off, box (a thin, lightly dashed box without fill), outline (the mask outline with hatching, the default), then off again. Remembered in the browser; a toast names the new state. Same choice as *Subject display* in Settings and the button in the image tools. |
 | `a` | AF box overlay on or off. It also shows or hides the in-focus points of frames without tracking. While a subject is found or selected (the detector's box counts), switching it off also stops the zoom from following the AF box: `z`, `l` and follow go to the tracked box or the subject, and a frame without one holds the view (HUD: `(no subject; AF box hidden; view held)`). With no subject or track the AF box is still followed. |
 | `e` | EXIF readout in the top-left corner of the image (viewer) and of the preview (browse mode). Cycles off → basic (file, capture time, frame in burst) → shooting (+ focal length, shutter, aperture, ISO, exposure compensation, lens, body) → settings (+ exposure mode, metering, white balance, drive, shutter type, IS, quality, AF mode, area, subject, Servo case, picture style, noise reduction; on an R5 Mark II also the camera burst number, extender, IS mode, AF subject, temperature, power-on, lens drive counts) → off. Remembered. See [USER-GUIDE.md](USER-GUIDE.md#the-exif-readout). |
 | `Shift+E` | Edit the EXIF readout: reorder, hide, set levels, add line breaks. Done or Esc closes it. See [USER-GUIDE.md](USER-GUIDE.md#edit-the-readout). |
@@ -130,7 +130,7 @@ In the viewer, a vertical bar at the left edge of the image area holds these con
 | *Follow target* | Same as `l`; highlighted while the target is not the AF box. |
 | *AF box* / *Subject* | Same as `m`. |
 | *AF box* (overlay) | Same as `a`. Same switch as *AF box* in Settings. |
-| *Subject outline* | Show or hide the subject outline or box; no key for the switch itself. `s` changes how the subject is drawn. |
+| *Subject display* | One button, off, box or outline; `s` cycles it. Greyed while the frame has no tracked or selected subject. |
 | *Labels* | No key; same switch as in Settings. |
 | *Fit* | Same as `0`. |
 | *Focus map* | Same as `g`. |
@@ -146,7 +146,7 @@ In the viewer, a vertical bar at the left edge of the image area holds these con
 | *Rating*: *AF box* / *Subject* | The rating switch (*Rating mode* with *One term per concept* off). Same as `m`. In browse mode only; the viewer has it in the image-control bar. |
 | *Scores* | Same as `h`. |
 | *Focus map* | Same as `g`. |
-| *Settings* | Same as `o`: the overlay parts (AF box with the in-focus points, labels, subject outline, rejected tiles, in-focus mark, frame line), the AF box line style and opacity, the EXIF readout, the AF panel, the filmstrip, follow (AF box or subject), the three analysis cards (*Subject detector*, *Burst tracker*, *Performance*), the rating controls and the thumbnail size. See [USER-GUIDE.md](USER-GUIDE.md#settings). |
+| *Settings* | Same as `o`: the overlay parts (AF box with the in-focus points, labels, subject display, rejected tiles, in-focus mark), the AF box line style and opacity, the EXIF readout, the AF panel, the filmstrip, follow (AF box or subject), the three analysis cards (*Subject detector*, *Burst tracker*, *Performance*), the rating controls and the thumbnail size. See [USER-GUIDE.md](USER-GUIDE.md#settings). |
 | *?* | Same as `?`. Click the help table to close it. |
 
 ## Differences from the built-in help

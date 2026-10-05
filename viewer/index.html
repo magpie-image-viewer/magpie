@@ -2608,6 +2608,17 @@
       display: block;
     }
 
+    /* the Subject display button shows the icon of its state (off, box, outline) */
+    #ltools #lt-osub svg {
+      display: none;
+    }
+
+    #ltools #lt-osub[data-st="off"] .so-off,
+    #ltools #lt-osub[data-st="box"] .so-box,
+    #ltools #lt-osub[data-st="outline"] .so-outline {
+      display: block;
+    }
+
     #lvtools .gsep,
     #ltools .gsep {
       flex: none;
@@ -3682,13 +3693,16 @@
           aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             <path d="M2.5 2.5h6l5 5.5-5.5 5.5-5.5-5.5z" />
             <circle cx="5.7" cy="5.7" r=".9" />
-          </svg></button><button id="lt-osub" data-tipt="Subject outline"
-          data-tip="Subject outline: show or hide the subject mask outline, or its box when the mask is not available (the tracked box or the detector's dashed box). S switches the display between the outline and a lightly dashed box"
-          aria-label="Subject outline" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16"
+          </svg></button><button id="lt-osub" data-tipt="Subject display" data-st="outline"
+          data-tip="Subject display (S): off, a box or the mask outline of the selected subject. Press for the next one."
+          aria-label="Subject display"><svg class="so-off" viewBox="0 0 16 16" width="16" height="16"
             aria-hidden="true">
-            <rect x="2.5" y="2.5" width="11" height="11" rx="1" stroke-dasharray="2 2" />
-            <ellipse cx="7.5" cy="9" rx="3" ry="1.8" style="fill:currentColor" />
-            <circle cx="10.6" cy="6.4" r="1.1" style="fill:currentColor" />
+            <circle cx="8" cy="8" r="4.8" stroke-dasharray="1 2.4" />
+          </svg><svg class="so-box" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <rect x="2.5" y="3.5" width="11" height="9" rx="1" stroke-dasharray="2.5 2" />
+          </svg><svg class="so-outline" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <path d="M2.5 9.5c0-3 2.4-5.3 5.6-5.3 2.6 0 4.9 1.5 4.9 4 0 2.6-2.6 4.1-5.6 4.1-2.8 0-4.9-.8-4.9-2.8z" />
+            <circle cx="10.2" cy="7" r=".9" style="fill:currentColor" />
           </svg></button><span class="gsep"></span><button id="lt-fit" data-tipt="Fit"
           data-tip="Fit: fit the whole frame to the image area" aria-label="Fit"><svg viewBox="0 0 16 16" width="16"
             height="16" aria-hidden="true">
@@ -3889,7 +3903,7 @@
             </tr>
             <tr>
               <td>s</td>
-              <td>subject display: mask outline with hatching / thin dashed box (both views)</td>
+              <td>subject display: off / thin dashed box / mask outline with hatching (both views)</td>
             </tr>
             <tr>
               <td>m</td>
@@ -4158,9 +4172,9 @@
       culls: new Map(),    // file -> [cull folders it was copied to]
       // overlay parts (settings, O): AF box, in-focus points, labels, subject outline, rejected tiles, your in-focus
       // mark, the viewer's frame line; afs: the AF box line, dashed or solid, and its opacity
-      ov: { box: true, lab: true, outline: true, parts: true, hatch: true, mark: true }, mode: 'browse', poll: null,
+      ov: { box: true, lab: true, parts: true, hatch: true, mark: true }, mode: 'browse', poll: null,
       afs: { dash: false, alpha: 0.6 },
-      subjStyle: store0('subjstyle', 'outline'), // 'outline' | 'box'
+      subjMode: subjModeInit(), // the subject display: 'off' | 'box' | 'outline'
       holdPoll: 0,
       // the experimental occluder tile rejection of the Subject mode (server, POST /api/occluder); off: no hatching
       occ: { on: false },
@@ -4175,6 +4189,14 @@
       rmode: store0('rmode', 'box') === 'sub' ? 'sub' : 'box',
       src: 'yolo',
     };
+    // the stored subject display: its own key, else the older pair (the Subject outline switch in the stored ov and the
+    // Outline / Box style in 'subjstyle') maps on: off stays off, on with the box style is box, else outline
+    function subjModeInit() {
+      const v = store0('subjmode', null);
+      if (v === 'off' || v === 'box' || v === 'outline') return v;
+      const ov = store0('ov', null) || {};
+      return ov.outline === false ? 'off' : store0('subjstyle', 'outline') === 'box' ? 'box' : 'outline';
+    }
     function store0(k, d) { try { const v = localStorage.getItem('afv.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
     const store = {
       get(k, d) { try { const v = localStorage.getItem('afv.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -5223,9 +5245,9 @@
     // The selected subject's outline of this frame has not arrived yet: its selection is known (the tracked box is, at
     // once) but /api/subject has not answered. The outline style then draws nothing for the subject, so the white tracker
     // box does not show for a moment and give way to the outline. A frame without a selection, with a failed request
-    // or in the box style is never pending.
+    // or with the display off or on the box is never pending.
     function outlinePending(fr) {
-      return S.subjStyle !== 'box' && !!fr && !!fr.file && !!taShownOf(fr) && !SJ.get(S.dir + '/' + fr.file) && !SJX.has(S.dir + '/' + fr.file);
+      return S.subjMode === 'outline' && !!fr && !!fr.file && !!taShownOf(fr) && !SJ.get(S.dir + '/' + fr.file) && !SJX.has(S.dir + '/' + fr.file);
     }
     // the neighbours' subject data, fetched ahead so a step finds the outline ready (the image prefetch does the same):
     // the two frames on each side, and never more than SUBJ_AHEAD_MAX requests in flight
@@ -5375,13 +5397,13 @@
       // the mask outline carries no level, so blind mode keeps it (neutral source colour)
       const mo = so || subjOf(fr);
       const hasOutline = !!(mo && mo.outline && mo.outline.length);
-      const wantOutline = S.subjStyle !== 'box';
-      const drawOutline = S.ov.outline && wantOutline && hasOutline;
+      const wantOutline = S.subjMode === 'outline';
+      const drawOutline = wantOutline && hasOutline;
       const isTracked = !!tkShown(fr);
       const pendingOutline = outlinePending(fr);   // the outline is on its way: no box in its place
 
       // Draw fallback box only if untracked to avoid colliding with tkDrawOver
-      const sb = !S.ov.outline || pendingOutline ? null : (!wantOutline || !hasOutline) && !isTracked
+      const sb = S.subjMode === 'off' || pendingOutline ? null : (!wantOutline || !hasOutline) && !isTracked
         ? (so ? so.box : sc && S.src === 'yolo' ? parseBoxes(fr.subj_box)[0] : null)
         : null;
 
@@ -5395,7 +5417,7 @@
         }
         ctx.lineWidth = Math.max(2, 4 * dpr); ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.stroke();   // halo, then the 2 px line
         ctx.lineWidth = Math.max(1.5, 2 * dpr); ctx.strokeStyle = scol; ctx.stroke();
-      } else if (sb && S.subjStyle === 'box') {
+      } else if (sb && S.subjMode === 'box') {
         const q = rotBox(sb, W, H, r);
         lightBox(ctx, dpr, tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z, scol);
       } else if (sb) {
@@ -5411,7 +5433,7 @@
       // Subject mode rates every tile of the subject; the tiles it rejected because something else (a twig, a leaf,
       // a blade) crosses the subject there are hatched, and the level is written under the subject
       if (so && sub) {
-        if (S.subjStyle !== 'box' && S.occ.on && S.ov.hatch && so.rej && so.rej.length) hatchRects(ctx, dpr, so.rej.map(b => rotBox(b, W, H, r)).map(q => [tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z]));
+        if (S.subjMode !== 'box' && S.occ.on && S.ov.hatch && so.rej && so.rej.length) hatchRects(ctx, dpr, so.rej.map(b => rotBox(b, W, H, r)).map(q => [tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z]));
         if (S.ov.lab && opts.labels !== false && so.box) {
           const q = rotBox(so.box, W, H, r), x0 = tx(q[0]), y0 = ty(q[1]), h = (q[3] - q[1]) * view.z;
           const t = `SUBJECT${VSHORT[fr.level] ? '  ' + VSHORT[fr.level] : ''}${S.occ.on && so.nrej > 0 ? `  ${so.nrej} TILES REJECTED` : ''}`;
@@ -7522,9 +7544,9 @@
       const hasOutline = !!(so && so.outline && so.outline.length);
       // a Crawl Tracker track carries the tracker's own mask (crawl_outline, image pixels): drawn in the track colour
       const cro = so && so.crawl_outline && so.crawl_outline.length ? so.crawl_outline : null;
-      const drawBox = S.ov.outline && (S.subjStyle === 'box' || !(hasOutline || cro));
+      const drawBox = S.subjMode !== 'off' && (S.subjMode === 'box' || !(hasOutline || cro));
       const [x0, y0, w, h] = scr(t.box), sc = scoresOn();
-      if (cro && S.ov.outline && S.subjStyle !== 'box') {
+      if (cro && S.subjMode === 'outline') {
         ctx.beginPath();
         for (const e of cro) {
           const a = rotPt(e[0], e[1], W, H, r), b = rotPt(e[2], e[3], W, H, r);
@@ -7535,7 +7557,7 @@
         ctx.strokeStyle = TK_COL; ctx.lineWidth = Math.max(1, 1.8 * dpr); ctx.stroke();
       }
 
-      if (drawBox && S.subjStyle === 'box') {
+      if (drawBox && S.subjMode === 'box') {
         lightBox(ctx, dpr, x0, y0, w, h, '#ffffff');
       } else if (drawBox) {
         // the tracker box is white and dashed (the AF bracket is white and solid, the subject outline cyan); a coasting
@@ -7545,7 +7567,7 @@
         ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1.5, 2 * dpr); ctx.strokeRect(x0, y0, w, h);
         ctx.setLineDash([]);
       }
-      if (S.ov.lab && S.ov.outline) tkLabel(ctx, g, `TRACK ${t.how}${sc && VSHORT[t.level] ? '  ' + VSHORT[t.level] + ' ' + fmt(t.p, 2) : ''}`, x0, y0, h, '#ffffff', true);
+      if (S.ov.lab && S.subjMode !== 'off') tkLabel(ctx, g, `TRACK ${t.how}${sc && VSHORT[t.level] ? '  ' + VSHORT[t.level] + ' ' + fmt(t.p, 2) : ''}`, x0, y0, h, '#ffffff', true);
     }
     // a frame without a tracked box: why (the subject left the frame, or the tracker lost it)
     function tkGone(t) { return t.how === 'out' ? 'subject out of frame' : 'subject lost'; }
@@ -8709,7 +8731,7 @@
     // also for buttons built later (a MutationObserver). A button without a hotkey is not listed and gets none.
     const HK = [
       ['#t-scores', 'H'], ['#t-bm', 'D'], ['#t-fmap', 'G'], ['#t-mbox', 'M'], ['#t-msub', 'M'], ['#t-set', 'O'], ['#t-help', '?'],
-      ['#t-trk', 'T'], ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-osub', 'S'], ['[data-subjstyle]', 'S'], ['#lt-rate', 'M'], ['#lt-fit', '0'], ['#lt-fmap', 'G'], ['#lt-bm', 'D'], ['#lt-scores', 'H'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', '0'], ['#t-info', 'I'], ['#infobtn', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
+      ['#t-trk', 'T'], ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-osub', 'S'], ['[data-subjmode]', 'S'], ['#lt-rate', 'M'], ['#lt-fit', '0'], ['#lt-fmap', 'G'], ['#lt-bm', 'D'], ['#lt-scores', 'H'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', '0'], ['#t-info', 'I'], ['#infobtn', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
       ['#cull-browse', 'B'], ['.rate [data-clear]', 'Delete'],
       ['[data-lv="toggle"]', 'V'], ['[data-lv="close"]', 'V'], ['[data-lv="match"]', 'Shift+V'],
       ['[data-bs="close"]', 'R'], ['[data-bs="use"]', 'Shift+R'],
@@ -8820,15 +8842,17 @@
       // the AF box switch changes the follow target: re-apply follow at once
       if (k === 'box' && S.mode === 'view') refollow();
     }
-    // the subject display (S, Settings): the mask outline with its hatching, or a thin lightly dashed subject box
-    function subjStyleSet(v) {
-      S.subjStyle = v === 'box' ? 'box' : 'outline';
-      store.set('subjstyle', S.subjStyle);
+    // the subject display (S, Settings): off, a thin lightly dashed subject box, or the mask outline with its hatching.
+    // S and the rail button cycle off, box, outline, off.
+    const SUBJ_MODES = ['off', 'box', 'outline'], SUBJ_NAME = { off: 'off', box: 'dashed box', outline: 'outline and hatching' };
+    function subjModeSet(v) {
+      S.subjMode = SUBJ_MODES.includes(v) ? v : 'outline';
+      store.set('subjmode', S.subjMode);
       refresh(); setRender(); tbSync();
     }
-    function subjStyleToggle() {
-      subjStyleSet(S.subjStyle === 'box' ? 'outline' : 'box');
-      toast(S.subjStyle === 'box' ? 'Subject display: dashed box. S switches back to the outline.' : 'Subject display: outline and hatching. S switches to the dashed box.');
+    function subjModeCycle() {
+      subjModeSet(SUBJ_MODES[(SUBJ_MODES.indexOf(S.subjMode) + 1) % SUBJ_MODES.length]);
+      toast(`Subject display: ${SUBJ_NAME[S.subjMode]}. S cycles off, box, outline.`);
     }
     // the box style of the subject display: thin light dashes, a faint dark line under them, no fill
     function lightBox(ctx, dpr, x, y, w, h, col) {
@@ -8850,15 +8874,13 @@
       if (V.req) V.req.view = fitView($('#vcanvas'), curFrame(), V.bmp);
       render();
     }
-    // Whether the subject outline button (S) has anything to show on this frame: a track or applied selection, a subject
-    // from the subject finder (outline or box), or the detector's dashed box in the Subject Detector source. The same
-    // sources the drawing at the frame's overlay uses; false in the grid (no frame open).
+    // Whether the subject display button (S) has anything to show on this frame: a track or applied selection, or a subject
+    // from the subject finder (outline or box). The detector's dashed box alone does not count. False in the grid (no frame open).
     function subjDrawable(fr) {
       if (!fr) return false;
       if (tkShown(fr)) return true;
       const so = subjOf(fr);
-      if (so && ((so.outline && so.outline.length) || so.box)) return true;
-      return scoresOn() && S.src === 'yolo' && parseBoxes(fr.subj_box).length > 0;
+      return !!(so && ((so.outline && so.outline.length) || so.box));
     }
     const OSUB_OFF = '. No subject is tracked in this burst: T selects one.';
     // the toolbar's on/off state follows the page state (called from the activity tick and after each switch)
@@ -8867,12 +8889,14 @@
       const fr = S.mode === 'view' ? curFrame() : null;
       on('t-trk', TK.sel || (fr && taBurst(fr.burst))); on('lt-trk', TK.sel || (fr && taBurst(fr.burst)));
       on('t-scores', S.showScores); on('lt-scores', S.showScores); on('lt-fmap', FM.on);
-      on('lt-obox', S.ov.box); on('lt-olab', S.ov.lab); on('lt-osub', S.ov.outline);
-      const ob = document.getElementById('lt-osub');   // greyed (still clickable, keeps its pressed look) while there is no subject to outline
+      on('lt-obox', S.ov.box); on('lt-olab', S.ov.lab); on('lt-osub', S.subjMode !== 'off');
+      const ob = document.getElementById('lt-osub');   // greyed (still clickable) while there is no subject to show
       if (ob) {
-        const off = !subjDrawable(fr), t = (ob.getAttribute('data-tip') || '').split(OSUB_OFF).join('');
-        ob.classList.toggle('dis', off);
-        ob.setAttribute('data-tip', off ? t + OSUB_OFF : t);
+        const none = !subjDrawable(fr), nx = SUBJ_MODES[(SUBJ_MODES.indexOf(S.subjMode) + 1) % SUBJ_MODES.length];
+        ob.classList.toggle('dis', none);
+        ob.dataset.st = S.subjMode;
+        ob.dataset.tipt = 'Subject display: ' + S.subjMode;
+        ob.dataset.tip = `Subject display, now ${SUBJ_NAME[S.subjMode]} (S): the selected subject as a mask outline with hatching, or as a lightly dashed box. Press for ${SUBJ_NAME[nx]}` + (none ? OSUB_OFF : '.');
       }
       ratePaint(); on('t-mbox', S.rmode === 'box'); on('t-msub', S.rmode === 'sub');
       const fe = fr ? ftEff(fr) : null, ftb = document.getElementById('lt-ft');
@@ -9281,7 +9305,6 @@
     const SET_OV = [
       ['box', 'AF box', 'A', 'The camera\'s AF box, coloured by the focus level; on frames without tracking (many AF points) also the in-focus points. Off: while a subject is found or selected, the zoom no longer follows the AF box (Z, L and follow go to the subject)'],
       ['lab', 'Labels', '', 'The text next to the AF box and the subject: box kind, level, FROZEN, rank'],
-      ['outline', 'Subject outline', '', 'The selected subject (T): its mask outline, else its box'],
       ['hatch', 'Rejected tiles', '', 'Subject mode: the tiles left out because something else crosses the subject there, hatched red'],
       ['mark', 'My in-focus mark', '', 'The pink ring set with Shift+click (or Alt+click) in the viewer'],
     ];
@@ -9294,6 +9317,9 @@
       const pc = Math.round(100 * S.afs.alpha);
       let a = '<h4>On the image</h4>';
       for (const [k, label, key, tip] of SET_OV) { if ((k !== 'hatch' || S.occ.on) && (k !== 'mark' || RT.on)) a += row(label, key, sw(`data-ov="${k}"`, S.ov[k], tip), tip); }
+      a += row('Subject display', 'S',
+        `<span class="seg">${SUBJ_MODES.map(m => `<button data-subjmode="${m}"${on(S.subjMode === m)}>${m[0].toUpperCase() + m.slice(1)}</button>`).join('')}</span>`,
+        'The selected subject (T): off, a thin lightly dashed box, or the segmentation mask outline with hatching (its box when there is no mask). S cycles');
       a += row('AF box line', '', `<span class="seg"><button data-afdash="1"${on(S.afs.dash)}>Dashed</button><button data-afdash="0"${on(!S.afs.dash)}>Solid</button></span>`,
         'Dashed: a thin broken frame that hides little of the subject. Solid: Canon-style corner brackets. A frozen box is dotted either way.');
       a += row('AF box opacity', '', `<input id="s-afa" type="range" min="15" max="100" step="5" value="${pc}"><span class="val">${pc} %</span>`, 'How strongly the AF box is drawn over the picture');
@@ -9301,10 +9327,6 @@
         'Top-left box: off / file, time, burst / + shooting info / + camera settings');
       a += row('Shooting-info rows', '', '<button data-uireset="1">Reset order</button>', 'Back to the original order of the rows in the AF panel, all shown');
       a += row('EXIF readout order', 'Shift+E', `<button data-rxedit="1">Edit</button>`, 'Reorder, hide, set the level of every field of the E readout and add or remove line breaks');
-      a += row('Subject display', 'S',
-        `<span class="seg"><button data-subjstyle="outline"${on(S.subjStyle === 'outline')}>Outline</button>` +
-        `<button data-subjstyle="box"${on(S.subjStyle === 'box')}>Box</button></span>`,
-        'The selected subject as a segmentation mask outline with hatching (when available), or as a thin, lightly dashed box. S switches');
       let b = '<h4>Viewer layout</h4>';
       b += row('AF panel', 'I', `<span class="seg">${[['hidden', 'Hidden', 'No panel and no readout on the image'], ['compact', 'Compact', 'A one-line readout over the bottom left of the image: level, P(sharp), motion blur, the source of the level'], ['extended', 'Extended', 'The panel on the right with the scores and the rating buttons']].map(([k, n, t]) => `<button data-infomode="${k}"${on(infoMode() === k)} title="${esc(t)}">${n}</button>`).join('')}</span>`, 'Hidden, compact (a one-line readout on the image) or extended (the panel on the right with the scores and the rating buttons)');
       b += row('Filmstrip', '', sw('data-lay="strip"', stripOn(), 'The thumbnail strip under the image'), '');
@@ -9511,7 +9533,7 @@
         if (d.as) return switchAS(d.as === '1');
         if (d.mvx) { S.mvx = d.mvx === '1'; store.set('mvx', S.mvx); if (!S.mvx) mvToggle(false); tbSync(); return setRender(); }
         if (d.xshow) { S.xshow = d.xshow === '1'; store.set('xshow', S.xshow); return setRender(); }
-        if (d.subjstyle) return subjStyleSet(d.subjstyle);
+        if (d.subjmode) return subjModeSet(d.subjmode);
         if (d.tkon) {
           const k = d.tkon;
           if (tkSetOff(k, tkOn(k))) { toast(`${TK_NAME[k]}: ${tkOn(k) ? 'on' : 'off'}. K cycles ${tkKinds().slice(1).map(v => TK_NAME[v]).join(', ')}.`); if (S.mode === 'view') render(); }
@@ -9616,7 +9638,7 @@
       if (S.mode === 'view') { render(); afPanel(vFrame()); drawStrip(); lvUpdate(); lvRender(); }
     }
     function setupUI() {
-      Object.assign(S.ov, store.get('ov', {}));
+      Object.assign(S.ov, store.get('ov', {})); delete S.ov.outline;   // the older Subject outline switch is S.subjMode now
       delete S.ov.pts;   // old saved setting of the removed points switch
       Object.assign(S.afs, store.get('afs', {}));
       S.afs.alpha = Math.min(1, Math.max(0.15, +S.afs.alpha || 0.6));
@@ -9646,7 +9668,7 @@
       lt('clr', () => tkClear());
       lt('ft', () => ftCycle(1));
       lt('rate', () => setRating(S.rmode === 'sub' ? 'box' : 'sub'));
-      lt('obox', () => toggleOv('box')); lt('olab', () => toggleOv('lab')); lt('osub', () => toggleOv('outline'));
+      lt('obox', () => toggleOv('box')); lt('olab', () => toggleOv('lab')); lt('osub', subjModeCycle);
       lt('fit', viewFit); lt('fmap', fmToggle); lt('scores', toggleScores);
       $('#vcanvas').addEventListener('mousemove', dfHover);
       $('#t-set').onclick = e => { e.currentTarget.blur(); setOpen(); };
@@ -9722,7 +9744,7 @@
         '1': () => rateGrade('sharp'), '2': () => rateGrade('slight'), '3': () => rateGrade('soft'), '4': () => rateGrade('verysoft'),
         '5': () => rateTag('motion'), '6': () => rateTag('wrongpart'), '7': () => rateTag('nosubject'),
         d: () => bmToggle(), n: () => mvToggle(), N: () => mvMapToggle(), r: bsToggle, R: bsUseThis, v: lvToggle, V: lvMatch, e: exifCycle, E: () => rxOpen(!RX.edit), g: fmToggle, t: tkStart, T: tkClear, f: toggleFull,
-        k: tkKind, s: subjStyleToggle,
+        k: tkKind, s: subjModeCycle,
         m: () => setRating(S.rmode === 'sub' ? 'box' : 'sub'),
         Delete: rateClear,
         c: () => cullKeyC(e), C: () => cullKeyC(e),
