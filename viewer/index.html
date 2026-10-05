@@ -2621,32 +2621,7 @@
       display: none;
     }
 
-    /* the Follow target switch: knob left = AF box, right = Subject; the extended column names both ends, the active one bold */
-    #ltools .ftsw {
-      flex: none;
-      position: relative;
-      width: 24px;
-      height: 12px;
-      border: 1.3px solid currentColor;
-      border-radius: 7px;
-      box-sizing: border-box;
-    }
-
-    #ltools .ftsw i {
-      position: absolute;
-      top: 1px;
-      left: 1px;
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: currentColor;
-      transition: left .12s;
-    }
-
-    #ltools #lt-ft.sub .ftsw i {
-      left: 13px;
-    }
-
+    /* the Follow button names both ends in the extended column, the active one bold */
     #ltools #lt-ft .lb span {
       opacity: .6;
     }
@@ -2656,11 +2631,7 @@
       font-weight: 700;
     }
 
-    #ltools #lt-ft.dis .ftsw {
-      border-style: dashed;
-    }
-
-    /* the Rating button is a two-icon segment: the AF box icon and the Subject icon, the mode in use lit */
+    /* the Rating and Follow buttons are two-icon segments: the AF box icon and the Subject icon, the one in use lit */
     #ltools .seg2 {
       display: inline-flex;
       flex: none;
@@ -2690,9 +2661,20 @@
     }
 
     #ltools #lt-rate:not(.sub) .seg2 .sg-af,
-    #ltools #lt-rate.sub .seg2 .sg-sub {
+    #ltools #lt-rate.sub .seg2 .sg-sub,
+    #ltools #lt-ft:not(.sub) .seg2 .sg-af,
+    #ltools #lt-ft.sub .seg2 .sg-sub {
       opacity: 1;
       background: #2f4f84;
+    }
+
+    /* Follow with no subject to follow: dashed outline, the Subject segment faint */
+    #ltools #lt-ft.dis .seg2 {
+      border-style: dashed;
+    }
+
+    #ltools #lt-ft.dis .seg2 .sg-sub {
+      opacity: .2;
     }
 
     /* the Subject display button shows the icon of its state (off, box, outline) */
@@ -4034,8 +4016,20 @@
             <path d="M6 6l4 4M10 6l-4 4" />
           </svg></button><div class="gr" role="presentation"><span class="gl">Follow</span><span class="gs">Follow</span></div><button id="lt-ft" data-tipt="Follow AF box"
           data-tip="Follow target (L): what the zoomed view stays centred on, the AF box or the Subject. Press to switch."
-          aria-label="Follow target" aria-pressed="false"><span class="ftsw" aria-hidden="true"><i></i></span>
-        </button><div class="gr" role="presentation"><span class="gl">Rating</span><span class="gs">Rate</span></div><button id="lt-rate" data-tipt="Rating: AF box"
+          aria-label="Follow target" aria-pressed="false"><span class="seg2" aria-hidden="true"><span class="sg-af"><svg viewBox="0 0 16 16" width="16" height="16" style="stroke-width:1">
+              <rect x="6" y="6" width="4" height="4" style="fill:currentColor" />
+              <rect x="1.5" y="1.5" width="3" height="3" />
+              <rect x="6.5" y="1.5" width="3" height="3" />
+              <rect x="11.5" y="1.5" width="3" height="3" />
+              <rect x="1.5" y="6.5" width="3" height="3" />
+              <rect x="11.5" y="6.5" width="3" height="3" />
+              <rect x="1.5" y="11.5" width="3" height="3" />
+              <rect x="6.5" y="11.5" width="3" height="3" />
+              <rect x="11.5" y="11.5" width="3" height="3" />
+            </svg></span><span class="sg-sub"><svg viewBox="0 0 16 16" width="16" height="16">
+              <circle cx="8" cy="5.5" r="2.4" />
+              <path d="M3 14c0-3 2.2-4.6 5-4.6s5 1.6 5 4.6" />
+            </svg></span></span></button><div class="gr" role="presentation"><span class="gl">Rating</span><span class="gs">Rate</span></div><button id="lt-rate" data-tipt="Rating: AF box"
           data-tip="Rating mode, AF box (M): is the subject sharp inside the camera's AF box? (the shipped rating). Press to switch to Subject."
           aria-label="Rating mode"><span class="seg2" aria-hidden="true"><span class="sg-af"><svg viewBox="0 0 16 16" width="16" height="16" style="stroke-width:1">
               <rect x="6" y="6" width="4" height="4" style="fill:currentColor" />
