@@ -185,11 +185,11 @@ The overlay is drawn from the AF data in the maker notes (`field/meta.py`, `af_b
 
 Box drawing (`drawFrame`):
 
-- With scores shown, the box is drawn in the level colour. With scores hidden, it is white.
-- The box is drawn semi-transparent (60 % by default) over a thin dark line, so the subject under it stays visible. By default it is a dashed rectangle. With the *Solid* line style, a box larger than 60 px on screen gets Canon-style corner brackets plus a faint outline, and a smaller box gets a plain rectangle. Both are set in [Settings](#settings); the thumbnails follow them too.
+- The box is always white, with a dark halo. With scores shown, a thin line in the level colour runs inside the white line; with scores hidden (blind mode) and in the Subject mode that line is neutral grey. The strokes keep the same width in screen pixels at every zoom.
+- The box is drawn semi-transparent (60 % by default), so the subject under it stays visible. By default it has Canon-style corner brackets. With the *Dashed* line style it is a dashed rectangle. A box larger than 60 px on screen gets Canon-style corner brackets plus a faint outline (the default *Solid* style), and a smaller box gets a plain rectangle. Both are set in [Settings](#settings); the thumbnails follow them too.
 - A frozen box (see below) is drawn dotted.
 - The label above the box gives the kind, the level (when scores are shown), `FROZEN` when frozen, and the star.
-- With scores shown and a subject selected (T), the outline of the selected subject's mask is drawn in cyan around it. Without a mask (no neural network, or none found in the tracked box), its box is drawn dashed.
+- With scores shown and a subject selected (T), the outline of the selected subject's mask is drawn in cyan (2 px, dark halo) around it. Without a mask (no neural network, or none found in the tracked box), its box is drawn dashed. The tracker's box is white and dashed.
 - When the selected subject sets the level (in the Subject mode, and in every mode on the frames of a burst with a selection), the subject is labelled `SUBJECT <level>` under its box, and the AF box is drawn white without the level in its label. With *Occluder Rejection* on (experimental), the tiles the level leaves out because something else crosses the subject (a leaf, a twig, a grass blade) are hatched in red, and the label adds `N TILES REJECTED`.
 
 Each part of the overlay can be switched off in [Settings](#settings): the AF box with the in-focus points (key A), the labels, the subject outline, the rejected tiles and your in-focus mark.
@@ -235,7 +235,7 @@ Press O or click *Settings* in the toolbar to open the settings page (`setRender
 | | *Rejected tiles* | The red hatching of the tiles the Subject level leaves out. Listed only while *Occluder Rejection* is on. |
 | | *Your in-focus mark* | The pink ring set with Shift+click (see [Rating frames](#rating-frames)). |
 | | *Frame line* | The viewer's top-left line (HUD). |
-| | *AF box line* | *Dashed* (default) or *Solid* (corner brackets on big boxes). A frozen box is dotted either way. |
+| | *AF box line* | *Solid* (default: corner brackets on big boxes) or *Dashed*. A frozen box is dotted either way. |
 | | *AF box opacity* | 15 to 100 %, default 60 %. The labels stay opaque. |
 | | *EXIF readout* (E) | See [The EXIF readout](#the-exif-readout). |
 | Viewer layout | *AF panel* (I) | The panel on the right. |

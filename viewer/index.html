@@ -3949,7 +3949,7 @@
       // overlay parts (settings, O): AF box, in-focus points, labels, subject outline, rejected tiles, your in-focus
       // mark, the viewer's frame line; afs: the AF box line, dashed or solid, and its opacity
       ov: { box: true, lab: true, outline: true, parts: true, hatch: true, mark: true, hud: true }, mode: 'browse', poll: null,
-      afs: { dash: true, alpha: 0.6 },
+      afs: { dash: false, alpha: 0.6 },
       subjStyle: store0('subjstyle', 'outline'), // 'outline' | 'box'
       holdPoll: 0,
       // the experimental occluder tile rejection of the Subject mode (server, POST /api/occluder); off: no hatching
@@ -5087,22 +5087,20 @@
         : null;
 
       if (drawOutline) {
-        ctx.lineWidth = Math.max(1, 1.5 * dpr);
-        ctx.strokeStyle = scol;
-        ctx.globalAlpha = 0.9;
         ctx.beginPath();
         for (const g of so.outline) {
           const a = rotPt(g[0], g[1], W, H, r), b = rotPt(g[2], g[3], W, H, r);
           ctx.moveTo(tx(a[0]), ty(a[1]));
           ctx.lineTo(tx(b[0]), ty(b[1]));
         }
-        ctx.stroke();
-        ctx.globalAlpha = 1;
+        ctx.lineWidth = Math.max(2, 4 * dpr); ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.stroke();   // halo, then the 2 px line
+        ctx.lineWidth = Math.max(1.5, 2 * dpr); ctx.strokeStyle = scol; ctx.stroke();
       } else if (sb) {
         const q = rotBox(sb, W, H, r);
-        ctx.lineWidth = Math.max(1, dpr);
-        ctx.strokeStyle = scol;
         ctx.setLineDash([5 * dpr, 4 * dpr]);
+        ctx.lineWidth = Math.max(2, 4 * dpr); ctx.strokeStyle = 'rgba(0,0,0,.55)';
+        ctx.strokeRect(tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z);
+        ctx.lineWidth = Math.max(1.5, 2 * dpr); ctx.strokeStyle = scol;
         ctx.strokeRect(tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z);
         ctx.setLineDash([]);
       }
@@ -5137,8 +5135,12 @@
         } else ctx.rect(x0, y0, w, h);
         ctx.setLineDash(fr.frozen === 1 ? [1.5 * dpr, 3.5 * dpr] : S.afs.dash ? [8 * dpr, 5 * dpr] : []);
         ctx.globalAlpha = a;
-        ctx.lineWidth = lw + 2 * dpr; ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.stroke();
-        ctx.lineWidth = lw; ctx.strokeStyle = col; ctx.stroke();
+        // the bracket is always white (it reads on every picture); the level is the thin line inside it, neutral grey with the
+        // levels hidden (blind mode) and in Subject mode (the subject carries the level there)
+        const bw = Math.max(2, 2.2 * dpr);
+        ctx.lineWidth = bw + 2.2 * dpr; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.stroke();
+        ctx.lineWidth = bw; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+        ctx.lineWidth = Math.max(1, 1.1 * dpr); ctx.strokeStyle = sc && fr.level && !sub ? VCOL[fr.level] : '#8d8f96'; ctx.stroke();
         if (brackets) { ctx.globalAlpha = 0.35 * a; ctx.strokeRect(x0, y0, w, h); }
         ctx.globalAlpha = 1;
         ctx.setLineDash([]);
@@ -7260,12 +7262,14 @@
       }
 
       if (drawBox) {
-        ctx.setLineDash(t.how === 'coast' ? [4 * dpr, 4 * dpr] : []);
-        ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 4.5 * dpr; ctx.strokeRect(x0, y0, w, h);
-        ctx.strokeStyle = TK_COL; ctx.lineWidth = 2.5 * dpr; ctx.strokeRect(x0, y0, w, h);
+        // the tracker box is white and dashed (the AF bracket is white and solid, the subject outline cyan); a coasting
+        // track (no fresh measurement) gets shorter dashes
+        ctx.setLineDash(t.how === 'coast' ? [3 * dpr, 4 * dpr] : [8 * dpr, 5 * dpr]);
+        ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = Math.max(2, 4 * dpr); ctx.strokeRect(x0, y0, w, h);
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1.5, 2 * dpr); ctx.strokeRect(x0, y0, w, h);
         ctx.setLineDash([]);
       }
-      if (S.ov.lab && S.ov.outline) tkLabel(ctx, g, `TRACK ${t.how}${sc && VSHORT[t.level] ? '  ' + VSHORT[t.level] + ' ' + fmt(t.p, 2) : ''}`, x0, y0, h, TK_COL, true);
+      if (S.ov.lab && S.ov.outline) tkLabel(ctx, g, `TRACK ${t.how}${sc && VSHORT[t.level] ? '  ' + VSHORT[t.level] + ' ' + fmt(t.p, 2) : ''}`, x0, y0, h, '#ffffff', true);
     }
     // a frame without a tracked box: why (the subject left the frame, or the tracker lost it)
     function tkGone(t) { return t.how === 'out' ? 'subject out of frame' : 'subject lost'; }
