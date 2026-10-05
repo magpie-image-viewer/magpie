@@ -734,53 +734,6 @@
       opacity: .85;
     }
 
-    /* the indicator row under the thumbnail: sharpness (4-step bar or level word), motion (4-step bar), source mark */
-    .cell {
-      --sw: max(4px, calc((var(--tw) - 70px) / 8));
-    }
-
-    .cell .irow {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      margin-top: 3px;
-      font-size: 10px;
-      font-weight: 700;
-      white-space: nowrap;
-      overflow: hidden;
-    }
-
-    .cell .irow .ia {
-      flex: 1 1 0;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .cell .irow .src {
-      flex: 0 0 auto;
-      margin-left: auto;
-    }
-
-    .cell .ib {
-      display: inline-flex;
-      gap: 2px;
-      vertical-align: middle;
-    }
-
-    .cell .ib i {
-      width: var(--sw);
-      height: 5px;
-      border-radius: 1px;
-      background: #3a3b40;
-    }
-
-    .cell .lvi {
-      width: 12px;
-      height: 12px;
-      vertical-align: -2px;
-    }
-
     .cell .star {
       position: absolute;
       left: 3px;
@@ -1514,17 +1467,25 @@
 
     /* one row of two fixed-height bars under the thumbnail: left = focus (AF level colour), right = motion blur (level colour,
        grey hatching = unrated or too few tiles). Only the colour carries the value; the number is in the tooltip. */
-    .si .sb {
-      position: absolute;
-      left: 0;
-      top: 83px;
-      width: 120px;
+    .sb {
+      width: 100%;
       height: 14px;
       display: flex;
       gap: 3px;
     }
 
-    .si .sb>div {
+    .si .sb {
+      position: absolute;
+      left: 0;
+      top: 83px;
+      width: 120px;
+    }
+
+    .cell .sb {
+      margin-top: 3px;
+    }
+
+    .sb>div {
       position: relative;
       flex: 1 1 0;
       min-width: 0;
@@ -1533,16 +1494,16 @@
       background: #1d1e21;
     }
 
-    .si .sb i {
+    .sb i {
       position: absolute;
       inset: 0;
     }
 
-    .si .sb i.un {
+    .sb i.un {
       background: repeating-linear-gradient(135deg, #55575d 0 2px, #26272b 2px 5px);
     }
 
-    .si .sb b {
+    .sb b {
       position: absolute;
       inset: 0;
       display: flex;
@@ -5356,24 +5317,6 @@
       if (sc && b.best) parts.push(`<span class="best">★ ${esc(b.best)}</span>`);
       return `<div class="bh" data-b="${b.burst}">${parts.join('')}</div>`;
     }
-    // The indicator row of a cell: sharpness as a 4-step bar (sharp, likely, unsure, soft = 4..1 segments in the level colour)
-    // or, for a level with no sharpness step, its icon and word; motion as a 4-step bar (none, slight, visible, heavy = 4..1
-    // in the blur colour, empty when weak or not rated); the source mark (T subject, AF box) at the end. The numbers (P, px)
-    // are in the hover tips only.
-    function cellInd(f) {
-      const bar = (n, col) => `<span class="ib">${[0, 1, 2, 3].map(k => `<i${k < n ? ` style="background:${col}"` : ''}></i>`).join('')}</span>`;
-      const lv = f.level, sub = f._trk ? ' · from the selected subject (Shift+T clears)' : f._afb ? ' · AF box level (no subject measured)' : '';
-      const ltip = lv && VNAME[lv] ? `${VNAME[lv]} · p_sharp ${fmt(f.fa_p, 2)}${sub}` : 'no level yet';
-      const a = lv in LSTEP ? `<span class="ia" title="${esc(ltip)}">${bar(4 - LSTEP[lv], VCOL[lv])}</span>`
-        : lv && VCOL[lv] ? `<span class="ia" style="color:${VCOL[lv]}" title="${esc(ltip)}">${lvIco(lv)} ${esc(VSHORT[lv] || (lv === 'lost' ? 'lost' : VNAME[lv]))}</span>`
-          : `<span class="ia" title="${esc(ltip)}">${bar(0, '')}</span>`;
-      const bm = blurOf(f);
-      const m = bm ? `<span class="ia" title="${esc(blurTip(bm))}">${bar(bm.weak || !(bm.lvl in MSTEP) ? 0 : 4 - MSTEP[bm.lvl], BCOL[bm.lvl] || '#fff')}</span>`
-        : `<span class="ia" title="motion blur not rated">${bar(0, '')}</span>`;
-      const src = f._trk ? `<span class="src" style="color:${TK_COL}" title="from the selected subject (Shift+T clears)">T</span>`
-        : f._afb ? '<span class="src" style="color:#889" title="AF box level (no subject measured)">AF</span>' : '';
-      return `<div class="irow">${a}${m}${src}</div>`;
-    }
     function cellHTML(fr, k) {
       const sc = scoresOn();
       const f = S.frames.get(fr.file) || fr;
@@ -5387,7 +5330,7 @@
       const col = sc && f.level ? VCOL[f.level] : '#ffffff';
       if (S.ov.box && box) over += place(box, 'box', col);
       if (S.ov.box) for (const p of pts) over += place(p, 'pt', '#ffffff');
-      const irow = sc ? cellInd(f) : '';
+      const irow = sc ? sbBars(f, true) : '';
       const mr = myRate(f), ro = rateOf(f), ur = mr ? `<div class="ur rc" title="your rating: ${esc(ro.label)}">${ro.html}</div>` : '';
       const star = starOf(f) ? `<div class="star">${starOf(f)}</div>` : '';
       const fz = f.frozen === 1 ? '<div class="fz">frozen</div>' : f.error ? `<div class="fz" title="${esc(f.note || f.error)}">${f.hdr ? 'HDR' : f.note ? 'n/a' : 'error'}</div>` : '';
@@ -7164,23 +7107,31 @@
       if (last) { last.k1 = n - 1; last.x1 = x - FS.GAP; }
       FS.xs = xs; FS.segs = segs; FS.total = x;
     }
+    // The two indicator bars shared by the filmstrip item and the folder-view cell (one row, `.sb`): left = focus (the level
+    // colour; grey when there is no score, single-point AF a little brighter), right = motion blur (the level colour, grey
+    // hatching when unrated or too few tiles). The values are in the tooltips. `icons`: draw the focus and blur icons on the bars.
+    // Hidden scores: grey stubs for the focus bar only.
+    function sbBars(f, icons) {
+      const sc = scoresOn(), v = levelOf(f), bm = sc ? blurOf(f) : null;
+      const fcol = sc && (fin(f.fa_p) || v === 'noedge') ? VCOL[v] : f.af_mode === 'single' ? '#55575d' : '#3a3b40';
+      const lab = t => icons ? `<b>${t === 'focus' ? iconFocus(11) : iconBlur(11)}</b>` : '';
+      const src = f._trk ? ' · from the selected subject (Shift+T clears)' : f._afb ? ' · AF box level (no subject measured)' : '';
+      const ftip = sc && VSHORT[f.level] ? `focus: ${VNAME[f.level]}, p ${fmt(f.fa_p, 2)}${src}` : 'focus';
+      const fb = `<div title="${esc(ftip)}"><i style="background:${fcol}"></i>${sc ? lab('focus') : ''}</div>`;
+      const bl = sc ? `<div title="${esc(bm ? blurTip(bm) : 'Motion blur not rated')}">${bm && !bm.weak ? `<i style="background:${BCOL[bm.lvl] || '#fff'}"></i>` : '<i class="un"></i>'}${lab('blur')}</div>` : '';
+      return `<div class="sb">${fb}${bl}</div>`;
+    }
     function stripItemHTML(k) {
       const f0 = S.view[k], f = S.frames.get(f0.file) || f0, sc = scoresOn(), v = levelOf(f);
-      // focus bar colour: the level; grey when no score (single-point AF reads brighter than the rest)
-      const fcol = sc && (fin(f.fa_p) || v === 'noedge') ? VCOL[v] : f.af_mode === 'single' ? '#55575d' : '#3a3b40';
       const mr = myRate(f), st = starOf(f), cp = copiedTo(f.file);
       const so = (st ? `<i class="st">${st}</i>` : '') +
         (mr ? `<i class="rc" title="your rating: ${esc(rateOf(f).label)}">${rateOf(f).html}</i>` : '') +
         (cp ? `<i class="cp" title="copied to ${esc(cp)}">C</i>` : '') +
         `<i class="sn">${esc(((f.file || '').replace(/\.[^.]*$/, '').match(/\d+$/) || [f.file || ''])[0])}${shotInfo(f) ? ` <u>#${shotInfo(f).n}</u>` : ''}</i>`;
       const bm = sc ? blurOf(f) : null;
-      const lab = FS.IW >= STRIP_ICON_MIN_W ? t => `<b>${t === 'focus' ? iconFocus(11) : iconBlur(11)}</b>` : () => '';   // icons only when the bars are wide enough
-      const ftip = sc && VSHORT[f.level] ? `focus: ${VNAME[f.level]}, p ${fmt(f.fa_p, 2)}` : 'focus';
-      const fb = `<div title="${esc(ftip)}"><i style="background:${fcol}"></i>${sc ? lab('focus') : ''}</div>`;
-      const bl = sc ? `<div title="${esc(bm ? blurTip(bm) : 'Motion blur not rated')}">${bm && !bm.weak ? `<i style="background:${BCOL[bm.lvl] || '#fff'}"></i>` : '<i class="un"></i>'}${lab('blur')}</div>` : '';
       const marks = (f.frozen === 1 ? '<i class="fz"></i>' : '') + (S.frames.has(f.file) && f.af_mode !== 'single' ? '<i class="mx">×</i>' : '');
       const sgap = shotGapOf(f), tip = `${f.file}${shotInfo(f) ? ` · shot ${shotInfo(f).text}` : ''}${sgap ? ` · ${sgap} missing before it` : ''}${sc && VSHORT[f.level] ? ` · ${VNAME[f.level]} p ${fmt(f.fa_p, 2)}` : ''}${f._afb ? ' · AF box level' : ''}${f.frozen === 1 ? ' · frozen box' : ''}${cp ? ' · copied to ' + cp : ''}`;
-      return [so, `<div class="sb">${fb}${bl}</div>${marks}`, tip + (bm ? ` · blur ${bm.weak ? '?' : bm.lvl + ' ' + (bm.sat ? '≥ ' : bm.capped ? '≤ ' : '') + fmt(bm.px, 0) + ' px' + (bm.capped ? ' (limited by 1/' + bm.exp + ' s)' : '')}` : '')];
+      return [so, `${sbBars(f, FS.IW >= STRIP_ICON_MIN_W)}${marks}`, tip + (bm ? ` · blur ${bm.weak ? '?' : bm.lvl + ' ' + (bm.sat ? '≥ ' : bm.capped ? '≤ ' : '') + fmt(bm.px, 0) + ' px' + (bm.capped ? ' (limited by 1/' + bm.exp + ' s)' : '')}` : '')];
     }
     function fillStripItem(e, k) {
       const [so, rest, tip] = stripItemHTML(k);
