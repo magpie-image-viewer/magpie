@@ -3164,8 +3164,15 @@
       display: none;
     }
 
-    html.full #app {
+    /* the second selector outranks html.ui-compact #app, which comes later in the sheet and would keep the tbh row for #main */
+    html.full #app,
+    html.full.ui-compact #app {
       grid-template-rows: 1fr;
+    }
+
+    /* the folder view starts below the floating top bar */
+    html.full #main {
+      padding-top: var(--tbh);
     }
 
     html.full #toolbar {
