@@ -1114,6 +1114,14 @@ def save_config(c):
 CONFIG_LOCK = threading.Lock()
 
 
+def subject_af_fallback():
+    """the Subject mode setting 'AF box level when no subject' (config.json subject_af_fallback, default on): a
+    frame with no subject measurement shows its AF-box level in the Subject mode instead of nodata. The page applies
+    it (index.html projectFrame); the server only keeps the choice"""
+    v = load_config().get('subject_af_fallback')
+    return v if isinstance(v, bool) else True
+
+
 def update_config(**kw):
     """read config.json, set the given keys, write it back (one writer at a time)"""
     with CONFIG_LOCK:
@@ -3650,6 +3658,8 @@ class H(BaseHTTPRequestHandler):
                 return self.json(dict(state=CACHE_DIR, sections=caches_info()))
             if u.path == '/api/ratetools':
                 return self.json(RATES.tools())
+            if u.path == '/api/subjfallback':
+                return self.json(dict(on=subject_af_fallback()))
             if u.path == '/api/ratings':
                 d = STORE.allowed(q.get('d'), want_dir=True)
                 if not d:
@@ -3723,6 +3733,8 @@ class H(BaseHTTPRequestHandler):
                 return self.post_engine()
             if urlparse(self.path).path == '/api/ratetools':
                 return self.post_ratetools()
+            if urlparse(self.path).path == '/api/subjfallback':
+                return self.post_subjfallback()
             if urlparse(self.path).path == '/api/caches/reset':
                 return self.post_caches_reset()
             if urlparse(self.path).path == '/api/track':
@@ -4972,6 +4984,21 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='on must be true or false'), 400)
         update_config(rating_tools=q['on'])
         return self.json(dict(ok=True, **RATES.tools()))
+
+    def post_subjfallback(self):
+        """POST /api/subjfallback {on}: switch the Subject mode's AF box level for frames with no subject measurement on
+        or off (config.json subject_af_fallback). Display only: the page picks the level, nothing cached changes"""
+        n = self.clen(4096)
+        if n is None:
+            return
+        try:
+            q = json.loads(self.rfile.read(n) or b'{}')
+        except ValueError:
+            return self.json(dict(error='bad JSON'), 400)
+        if not isinstance(q, dict) or not isinstance(q.get('on'), bool):
+            return self.json(dict(error='on must be true or false'), 400)
+        update_config(subject_af_fallback=q['on'])
+        return self.json(dict(ok=True, on=subject_af_fallback()))
 
     def post_occluder(self):
         """POST /api/occluder {on}: switch the experimental occluder tile rejection of the Subject mode on or off"""
