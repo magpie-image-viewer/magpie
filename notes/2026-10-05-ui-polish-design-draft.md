@@ -129,3 +129,16 @@ Cautions: the Fullscreen API needs a user gesture (key or click) and some browse
 - Pages: `a` default, `b` details, `c` icons, `d` boxes, `e` full screen, plus a variant of `e` with the bars shown. Built as static HTML with inline SVG and run in headless Chrome at 1920x1080 and 1280x800.
 - Colours and stroke values are taken from `viewer/index.html` (level colours, blur colours, overlay widths); see the inventory.
 - Not measured: touch use, high-DPI behaviour, real zoom and pan interaction, and the animation timing of the full-screen bars. These need a real implementation to judge.
+
+## Decisions (user, 2026-10-05)
+
+1. Filmstrip: hidden in the default view; shown when the panel opens (A1).
+2. Keys: `I` toggles the details panel, `T` toggles the left tool column (nearest free key if `T` is taken).
+3. Level colours: the current nine stay; the tracker box becomes white dashed; wrong-part pink stays.
+4. AF bracket: always white with a level-coloured inner line.
+5. Chips and tool column: icon plus short word, icon only in tight places, tooltips name the hotkey (C1).
+6. Full screen (`Shift+F`): remembered across frames and sessions; the top bar fades in while a job runs so the
+   activity area stays visible.
+7. Blur scale, copy and EXIF edit move into a "More" menu; their hotkeys stay.
+
+Everything else follows the recommended package (A1, B1, C1, D1, E1).
