@@ -209,6 +209,8 @@ the user should confirm on a real Auto Seed run.
    below 1.2 % in every module, no swap (`notes/2026-10-05-mimalloc-profile.md`). 6.3: `sharp_jpeg_decode` merged
    (sharplib `3b3d436`, magpie `9a8de2f`), pixels identical, no duplicate decodes found. 6.1 Highway: stopped after
    the spike (`notes/2026-10-05-highway-spike.md`, sharplib branch `highway`).
-3. Phase 7: Task 7.1 design pass (branch `ui-design`, notes and mockups only) needs the user's decisions before
-   Task 7.2.
+3. Done: Phase 7. Task 7.1 design pass and the user's decisions are in
+   `notes/2026-10-05-ui-polish-design-draft.md`. Task 7.2 UI polish merged (magpie `5b2c09b`). Unverified: full-screen
+   re-entry in a real (non-headless) browser, full screen on Windows and macOS, the mask hatching on bright subjects,
+   blind mode in full screen at 1280x800.
 4. Deferred: the Windows pool shutdown defect above, before the Windows effort.
