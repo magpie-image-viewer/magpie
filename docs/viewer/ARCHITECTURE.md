@@ -431,7 +431,7 @@ Main functions:
 
 - `loadTree`, `openDir`, `pollDir`, `applyFolder`, `applyDelta`, `rebuildList` and `buildView` load a folder, apply updates and build the filtered list.
 - `loadTree`, `toggleDir` and `expandDir` fetch the folder tree and load deeper folders on demand; `pickFolder` calls `POST /api/root/pick` (through `postJSON`) and, on 501, asks for a typed path and sends it to `/api/root/add`; it then opens the folder named by `open`. With no roots, `renderTree` shows a prompt with an *Open folder…* button (for a loopback client) instead of the tree.
-- `progress`, `bar` and `vprog` draw the pass 1 bar and the box re-analysis bar (`#progress`, `#bprogress`; toolbar, and under the HUD in viewer mode).
+- `progress`, `bar` and `vprog` draw the pass 1 bar and the box re-analysis bar (`#progress`, `#bprogress`; toolbar, and the activity area in viewer mode).
 - `renderGrid`, `patchGrid`, `burstHeader`, `cellHTML` and `select` handle browse mode.
 - `tkStart` (T), `tkClear` (Shift+T, through `tkUndo`), `tkKind` (K), `tkUpdate`, `tkPick` and `tkRun` run the subject selection (state in `TK`; `TK_NAME` gives the tracker names); `tkDrawOver`, `tkHud` and `tkPanel` draw the candidates, the track and its info rows. `TA` holds the folder's `tracked.json` overlays, and `projectFrame` and `projectBurst` apply them to the frames and bursts. See [Subject selection](#subject-selection).
 - `openViewer`, `showFrame`, `present`, `commit`, `setView`, `render`, `drawFrame`, `zoomAt`, `zoomCenter` and `zoomFit` handle viewer mode.
