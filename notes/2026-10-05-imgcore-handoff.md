@@ -51,7 +51,16 @@ Repositories sit side by side under one parent folder (`<root>`).
     magpie's bindings move. Merge the three branches together at Task 5.6.
   - sharplib Task 4.1 `d08c61c` (pool, FP helper, ISA from imgcore; `par.h` deleted; ctest 25/25, parity 123 OK;
     1-thread bench +0.9 %, all-cores -24 %). Deviations: the batch is capped at 64 threads; Pan Diff keeps its old
-    mapping (auto up to 8, explicit up to 64) instead of the plan's cap 8. Task 4.2 (split sharp.cpp) running.
+    mapping (auto up to 8, explicit up to 64) instead of the plan's cap 8.
+  - sharplib Tasks 4.2 `21990d5` (sharp.cpp split), 4.3 `b03f09a` (subject.cpp split), 4.4 `11d7bbf` (pdiff, klt,
+    jpeg_luma split), 4.5 `c764d65` (16 public headers under `include/sharp/`, `sharp.h` is the umbrella; new ctest
+    `headers_alone`). Each: pure move checked, parity 123 OK, layout 28 OK, bench within 1 %. Task 4.6 (ABI 4) running.
+- Phase 5 progress (magpie branch `abi4`, worktree `magpie/.claude/worktrees/agent-a035a8df1a3b2e10b`):
+  - Task 5.1 `2844137` (`field/imgapi.py`), Task 5.3 `a9bf4a8` (band to level in the runtime, page and docs; ratings
+    file columns and frequency-band terms unchanged; old caches read through `cachematch` LEGACY_KEYS; f100
+    frames_diff identical; headless Chrome grid and viewer checked), Task 5.4 `43837d0` (launch.py clones missing
+    sharplib or crxfast from `MAGPIE_SHARPLIB_GIT` / `MAGPIE_CRXFAST_GIT`, passes imgcore FetchContent switches,
+    names a failed download). Task 5.2 (bindings) waits for Task 4.6; Task 5.5 (docs) after 5.2.
   - imgcore's hook file carries `SPDX-License-Identifier: LGPL-2.1-or-later`; the byte-identical copies in sharplib and crxfast
     keep that line.
 - Other folders under `<root>` (`exiftool`, `r5m2dec`, `sharplib-klt`, `EXIF-DECODING-HANDOFF.md`) are not part of
