@@ -202,6 +202,7 @@ path = None
 error = ''
 debug = False  # the loaded library has the debug API
 jpeg_luma = False  # the loaded library has sharp_jpeg_luma
+jpeg_decode_ok = False  # the loaded library has sharp_jpeg_decode
 
 
 def load(candidates=None):
@@ -243,6 +244,10 @@ def load(candidates=None):
             if jl:
                 lib.sharp_jpeg_luma.restype = i32
                 lib.sharp_jpeg_luma.argtypes = [vp, ctypes.c_size_t, P(imgapi.IcBox), P(imgapi.IcImage)]
+            jd = hasattr(lib, 'sharp_jpeg_decode')  # the cropped, scaled grey or RGB decode
+            if jd:
+                lib.sharp_jpeg_decode.restype = i32
+                lib.sharp_jpeg_decode.argtypes = [vp, ctypes.c_size_t, P(imgapi.IcBox), i32, P(imgapi.IcImage)]
             dbg = hasattr(lib, 'sharp_measure_debug')
             if dbg:
                 lib.sharp_measure_debug.restype = i32
@@ -255,10 +260,14 @@ def load(candidates=None):
         _lib, path, error = lib, p, ''
         globals()['debug'] = dbg
         globals()['jpeg_luma'] = jl
-        if jl:
+        globals()['jpeg_decode_ok'] = jd
+        if jl or jd:
             from field import tjdec
 
-            tjdec.fast_gray = jpeg_luma_u8
+            if jl:
+                tjdec.fast_gray = jpeg_luma_u8
+            if jd:
+                tjdec.lib_decode = jpeg_decode
         return lib
     error = 'not found (' + (', '.join(tried) if tried else 'no candidate path') + '; set MAGPIE_SHARPLIB)'
     return None
@@ -314,6 +323,26 @@ def jpeg_luma_u8(jpg, region):
     out = np.empty((y1 - y0, x1 - x0), np.uint8)
     im, _keep = imgapi.view(out)
     if lib.sharp_jpeg_luma(jpg, len(jpg), ctypes.byref(imgapi.box(x0, y0, x1, y1)), ctypes.byref(im)):
+        return None
+    return out
+
+
+def jpeg_decode(jpg, region, scale, gray):
+    """the cropped, DCT-scaled decode of the JPEG bytes jpg through sharp_jpeg_decode: region (x0, y0, x1, y1, ints) in
+    full-resolution pixels inside the image (the whole image is (0, 0, width, height)); scale 1, 2, 4 or 8; gray: the luma plane as
+    a 2-D uint8 array, else an H x W x 3 RGB array. The scaled region covers region (x0 // scale to ceil(x1 / scale)),
+    the array is of that size and the pixels are those of tjdec's own turbojpeg path exactly. None when the library
+    lacks the export or cannot decode the stream (the caller decodes with tjdec)"""
+    lib = _lib or load()
+    if lib is None or not jpeg_decode_ok:
+        return None
+    import numpy as np
+
+    x0, y0, x1, y1 = region
+    sw, sh = -(-x1 // scale) - x0 // scale, -(-y1 // scale) - y0 // scale
+    out = np.empty((sh, sw) if gray else (sh, sw, 3), np.uint8)
+    im, _keep = imgapi.view(out)
+    if lib.sharp_jpeg_decode(jpg, len(jpg), ctypes.byref(imgapi.box(x0, y0, x1, y1)), scale, ctypes.byref(im)):
         return None
     return out
 
