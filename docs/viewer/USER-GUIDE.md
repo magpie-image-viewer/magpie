@@ -198,7 +198,7 @@ Each part of the overlay can be switched off in [Settings](#settings): the AF bo
 
 ## The EXIF readout
 
-E cycles a small readout in the top-left corner of the image, in the viewer and over the preview in browse mode. It has three levels, and E goes off → basic → shooting → settings → off. The level is remembered across reloads (`afv.exif` in the browser's local storage). With *Reorder shooting info* on (see [Interface](#interface)), you can reorder the readout field by field, see [Edit the readout](#edit-the-readout).
+E cycles a small readout in the top-left corner of the image, in the viewer and over the preview in browse mode. It has three levels, and E goes off → basic → shooting → settings → off. The level is remembered across reloads (`afv.exif` in the browser's local storage). You can reorder the readout field by field, see [Edit the readout](#edit-the-readout).
 
 | Level | Lines |
 |---|---|
@@ -214,7 +214,7 @@ The readout is semi-transparent, sits under the HUD, and long lines are cut with
 
 ### Edit the readout
 
-With *Reorder shooting info* on, *Settings, Interface, EXIF readout order, Edit* (or Shift+E) opens a list of the readout's fields. The readout stays visible next to the list, updates as you edit and shows the settings level meanwhile; *Done* (or Esc) restores the level you had. The list has its own order, independent of the AF panel:
+*Settings, EXIF readout order, Edit* (or Shift+E) opens a list of the readout's fields. The readout stays visible next to the list, updates as you edit and shows the settings level meanwhile; *Done* (or Esc) restores the level you had. The list has its own order, independent of the AF panel:
 
 - Drag a field by its handle, or use the arrow buttons, to move it.
 - *Hide* or *Show* a field.
@@ -271,23 +271,18 @@ The *Caches* section of the settings page (closed at first) lists what the viewe
 
 *Reset all* does all of the above. It never touches your ratings, the culled-copy log, the viewer config or the settings kept in the browser. The buttons that lose something ask first. The result shows in the activity area.
 
-### Interface
+### Page behaviour
 
-The *Interface* section of the settings page holds nine switches for the look of the page. They are kept in this browser. All are on by default. Turning one off brings the earlier behaviour back exactly.
+These behaviours are fixed (earlier versions had a switch for each):
 
-| Switch | On | Off |
-|---|---|---|
-| *Reorder shooting info* | *Edit rows* under the Autofocus and Exposure & lens sections opens an editor: drag a row by its handle (or use the arrow buttons), *Hide* or *Show* a field, *Done* to leave. This order applies to the AF panel only. *Reset order* (also in the settings) restores the original order with every field shown. The E overlay readout has its own editor, *EXIF readout order, Edit* (or Shift+E), see [Edit the readout](#edit-the-readout). | Fixed order, every field shown. |
-| *Collapsible details* | The AF panel groups its tables into sections (*Autofocus*, *AF box*, *Focus distance*, *Sharpness*, *Library numbers*, *Burst track*, *Exposure & lens*, *Burst*). Each section shows a one-line summary and opens on a click. Only *Exposure & lens* is open at first; each section remembers open or closed. The score block at the top is always visible. | One long list under plain headings. |
-| *Compact style* | Smaller toolbar and buttons, tighter rows, narrower AF panel. | The earlier sizes. |
-| *One term per concept* | One name for each concept in the toolbar, the settings, the help and the HUD: *Levels* (toolbar), *Focus levels* (settings), *HUD*, *My in-focus mark*, *My ratings*, *Library view*. The rating switch is *Rating* everywhere (the HUD reads *Rating: AF box* or *Rating: Subject*), the follow buttons are *AF box / Subject / Track*, and the AF panel calls the tracker's rectangle *Subject box*. | The earlier names (*Scores*, *Frame line*, *Your in-focus mark*, *Rating tools*, *What the library sees*, *Rating mode*, *Tracked*, *Tracked box*). |
-| *Compact HUD* | The top-left line in viewer mode is smaller, and the file name is left out while the AF panel shows it. | The full line. |
-| *Sticky burst headers* | The burst header stays at the top of the thumbnail list while you scroll through its frames. | Headers scroll away. |
-| *Collapsible settings* | Each section of this page (*On the image*, *Interface*, *Subject detector* and the others) has a title you click to open or close it. *Performance* and *Caches* start closed; every section remembers open or closed in this browser. | The flat panel with every section open. |
-| *Narrow layout* | In a window narrower than 900 px the AF panel leaves the side of the image and becomes an overlay: the **Info** button at the top right of the viewer or `i` cycles hidden, compact (the one-line readout stays) and extended (the overlay), `Esc` closes the overlay, and the *AF panel* setting is left alone; the state is kept for the session only and starts as compact when the setting is extended. The filmstrip burst labels are short (*B3 · 12*). | The same layout at every width. |
-| *Level legend* | The status bar shows the level colours (sharp, likely, unsure, soft, no edge, wrong part) while the focus levels are shown. | No legend. |
-
-The wording in the rest of this guide uses the earlier names.
+- *Shooting-info rows*: *Edit rows* under the Autofocus and Exposure & lens sections of the AF panel opens an editor: drag a row by its handle (or use the arrow buttons), *Hide* or *Show* a field, *Done* to leave. This order applies to the AF panel only. *Reset order* (also in the settings) restores the original order with every field shown. The E overlay readout has its own editor, *EXIF readout order, Edit* (or Shift+E), see [Edit the readout](#edit-the-readout).
+- *Collapsible details*: the AF panel groups its tables into sections (*Autofocus*, *AF box*, *Focus distance*, *Sharpness*, *Library numbers*, *Burst track*, *Exposure & lens*, *Burst*). Each section shows a one-line summary and opens on a click. Only *Exposure & lens* is open at first; each section remembers open or closed. The score block at the top is always visible.
+- Compact style: small toolbar and buttons, tight rows, a narrow AF panel.
+- One term per concept: *Levels* (toolbar), *Focus levels* (settings), *My in-focus mark*, *My ratings*, *Library view*. The rating switch is *Rating* everywhere, the follow buttons are *AF box / Subject / Track*, and the AF panel calls the tracker's rectangle *Subject box*.
+- Sticky burst headers: the burst header stays at the top of the thumbnail list while you scroll through its frames.
+- Collapsible settings: each section of the settings page has a title you click to open or close it. *Performance* and *Caches* start closed; every section remembers open or closed in this browser.
+- Narrow layout: in a window narrower than 900 px the AF panel leaves the side of the image and becomes an overlay: the **Info** button at the top right of the viewer or `i` cycles hidden, compact (the one-line readout stays) and extended (the overlay), `Esc` closes the overlay, and the *AF panel* setting is left alone; the state is kept for the session only and starts as compact when the setting is extended. The filmstrip burst labels are short (*B3 · 12*).
+- Level legend: the status bar shows the level colours (sharp, likely, unsure, soft, no edge, wrong part) while the focus levels are shown.
 
 Pink marks the selected or tracked subject only (its box, its label and the status text that says its levels come from it). Other status text uses the dim or the warning colour: the tracker prompts and the *no neural network* note, the Auto Seed progress and the follow note.
 

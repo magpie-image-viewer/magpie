@@ -79,7 +79,7 @@
       --tbh: 34px;
     }
 
-    html.ui-compact {
+    html:root {
       --tbh: 30px;
     }
 
@@ -1085,7 +1085,7 @@
       font-size: 10px;
     }
 
-    /* narrow layout (Interface switch): below 900 px the AF panel is an overlay, opened with the button or I */
+    /* narrow layout: below 900 px the AF panel is an overlay, opened with the button or I */
     #infobtn {
       display: none;
       position: absolute;
@@ -1117,10 +1117,6 @@
     }
 
     #viewer.nostrip #strip {
-      display: none;
-    }
-
-    #viewer.nohud #hud {
       display: none;
     }
 
@@ -1950,7 +1946,7 @@
       color: #fff;
     }
 
-    html.ui-compact #settings details.fold>summary {
+    html:root #settings details.fold>summary {
       margin: 8px 0 3px;
       font-size: 11px;
       text-transform: uppercase;
@@ -3120,8 +3116,6 @@
       padding: 1px 8px;
     }
 
-    /* Interface switches (Settings, Interface): each class below is set on <html> only while its switch is on, so with
-   the switch off the page is exactly as before. */
     #afpanel details.fold {
       border-bottom: 1px solid var(--edge);
     }
@@ -3276,9 +3270,9 @@
       display: none;
     }
 
-    /* the second selector outranks html.ui-compact #app, which comes later in the sheet and would keep the tbh row for #main */
+    /* the second selector outranks html:root #app, which comes later in the sheet and would keep the tbh row for #main */
     html.full #app,
-    html.full.ui-compact #app {
+    html.full:root #app {
       grid-template-rows: 1fr;
     }
 
@@ -3369,7 +3363,7 @@
       text-align: left;
     }
 
-    html.ui-sticky .bh {
+    html:root .bh {
       position: sticky;
       top: 0;
       z-index: 2;
@@ -3399,52 +3393,43 @@
       color: var(--c);
     }
 
-    html.ui-hud #hud {
-      padding: 2px 6px;
-      font-size: 11px;
-    }
-
-    html.ui-hud #viewer:not(.noinfo) #hud>div:first-child>b:first-child {
-      display: none;
-    }
-
     /* one compact style: one button size, tighter panels */
-    html.ui-compact #app {
+    html:root #app {
       grid-template-rows: var(--tbh) 1fr 20px;
     }
 
-    html.ui-compact button,
-    html.ui-compact select {
+    html:root button,
+    html:root select {
       border-radius: 3px;
       padding: 1px 7px;
       line-height: 18px;
       font-size: 12px;
     }
 
-    html.ui-compact #toolbar {
+    html:root #toolbar {
       gap: 5px;
     }
 
-    html.ui-compact #toolbar .seg button {
+    html:root #toolbar .seg button {
       padding: 1px 7px;
       border-radius: 0;
     }
 
-    html.ui-compact #toolbar .seg button:first-of-type {
+    html:root #toolbar .seg button:first-of-type {
       border-radius: 3px 0 0 3px;
     }
 
-    html.ui-compact #toolbar .seg button:last-of-type {
+    html:root #toolbar .seg button:last-of-type {
       border-radius: 0 3px 3px 0;
     }
 
-    html.ui-compact .rate button {
+    html:root .rate button {
       padding: 0 6px;
       font-size: 11px;
     }
 
-    html.ui-compact h4,
-    html.ui-compact #settings h4 {
+    html:root h4,
+    html:root #settings h4 {
       margin: 8px 0 3px;
       font-size: 11px;
       text-transform: uppercase;
@@ -3453,45 +3438,45 @@
       font-weight: 600;
     }
 
-    html.ui-compact #settings .srow {
+    html:root #settings .srow {
       margin: 2px 0;
       min-height: 22px;
     }
 
-    html.ui-compact #settings>div {
+    html:root #settings>div {
       padding: 10px 16px 12px;
     }
 
-    html.ui-compact table.kv td {
+    html:root table.kv td {
       padding: 0;
     }
 
-    html.ui-compact #afpanel {
+    html:root #afpanel {
       padding: 6px 10px 16px;
     }
 
-    html.ui-compact #viewer {
+    html:root #viewer {
       grid-template-columns: 1fr 292px;
     }
 
-    html.ui-compact #viewer.noinfo {
+    html:root #viewer.noinfo {
       grid-template-columns: 1fr 0;
     }
 
-    html.ui-compact .bh {
+    html:root .bh {
       margin: 6px 0 3px;
       padding: 2px 8px;
     }
 
-    html.ui-compact #status {
+    html:root #status {
       gap: 10px;
     }
 
-    html.ui-compact .note {
+    html:root .note {
       margin: 3px 0;
     }
 
-    html.ui-compact #pinfo {
+    html:root #pinfo {
       padding: 4px 8px;
     }
   </style>
@@ -3581,11 +3566,9 @@
         </select></label>
       <span class="sep noview"></span>
       <span class="seg"><span class="lbl keep">Rating [M]</span><button id="t-mbox"
-          data-uwt="Rating: AF box (M): is the subject sharp inside the camera's AF box? (the shipped rating)"
-          title="AF-box mode (M): is the subject sharp inside the camera's AF box? (the shipped rating)">AF
+          title="Rating: AF box (M): is the subject sharp inside the camera's AF box? (the shipped rating)">AF
           box</button><button id="t-msub"
-          data-uwt="Rating: Subject (M): all of the subject, wherever the AF box is, without the tiles something else crosses (catches frames the AF box lags behind)"
-          title="Subject mode (M): all of the subject, wherever the AF box is, without the tiles something else crosses (catches frames the AF box lags behind)">Subject</button></span>
+          title="Rating: Subject (M): all of the subject, wherever the AF box is, without the tiles something else crosses (catches frames the AF box lags behind)">Subject</button></span>
       <span class="sep noview"></span>
       <span class="sep noview"></span>
       <button id="t-trk"
@@ -3597,7 +3580,7 @@
       <button id="t-scores" title="Show / hide the focus levels (H). Hide them to rate blind."><svg class="tbi"
           aria-hidden="true">
           <use href="#ic-levels" />
-        </svg><span data-uw="Levels">Scores</span></button>
+        </svg><span>Levels</span></button>
       <button id="t-ltools" class="vonly"
         title="Image tools: the column of image toggles at the left of the image (tracker, follow, AF box, outline, labels, fit, focus map, motion). Each press goes to the next state: hidden, compact (icons), extended (icons with names and keys)"><svg
           class="tbi" aria-hidden="true">
@@ -3855,8 +3838,7 @@
             <tr>
               <td>o</td>
               <td>settings: what the image shows (AF box and its style, points, labels, subject box, …), viewer layout,
-                rating, thumbnail size, and the Interface switches (reorderable shooting info, collapsible details,
-                compact style, compact HUD, sticky burst headers, level legend)</td>
+                rating, thumbnail size, and the shooting-info order</td>
             </tr>
             <tr>
               <td>a</td>
@@ -3904,7 +3886,7 @@
             </tr>
             <tr>
               <td>m</td>
-              <td><span data-uw="Rating: AF box / Subject">rating mode AF box / Subject</span> (zoom and follow go to
+              <td><span>Rating: AF box / Subject</span> (zoom and follow go to
                 the AF box / the subject)</td>
             </tr>
             <tr>
@@ -3989,7 +3971,7 @@
             </tr>
             <tr>
               <td>m</td>
-              <td><span data-uw="Rating: AF box / Subject">rating mode</span> (in Subject mode the rejected tiles
+              <td><span>Rating: AF box / Subject</span> (in Subject mode the rejected tiles
                 hatched red); switching to Subject selects a subject in every burst by itself</td>
             </tr>
             <tr>
@@ -4072,7 +4054,7 @@
         Nothing finds the subject until you ask: press T, select the subject (click a candidate or drag a box) and the
         neural network follows it through its burst and rates it (levels, p, rank and best frame of that burst come from
         the subject; Shift+T clears it).</p>
-      <p class="note"><span data-uw="Rating (M)">Rating mode (M)</span>: <b>AF box</b> rates the subject inside the
+      <p class="note"><span>Rating (M)</span>: <b>AF box</b> rates the subject inside the
         camera's box;
         <b>Subject</b> rates all of the subject wherever the box is, so a frame whose box lagged behind can still pass.
         It needs a selected subject: T selects one by hand, and with the <i>Auto Seed</i> setting on the Subject mode
@@ -4169,7 +4151,7 @@
       culls: new Map(),    // file -> [cull folders it was copied to]
       // overlay parts (settings, O): AF box, in-focus points, labels, subject outline, rejected tiles, your in-focus
       // mark, the viewer's frame line; afs: the AF box line, dashed or solid, and its opacity
-      ov: { box: true, lab: true, outline: true, parts: true, hatch: true, mark: true, hud: true }, mode: 'browse', poll: null,
+      ov: { box: true, lab: true, outline: true, parts: true, hatch: true, mark: true }, mode: 'browse', poll: null,
       afs: { dash: false, alpha: 0.6 },
       subjStyle: store0('subjstyle', 'outline'), // 'outline' | 'box'
       holdPoll: 0,
@@ -4217,8 +4199,8 @@
     }
     // The readout's own field list: id, label, default level, render (fr, pre); flag `own`: the field draws its own
     // separator (pre: ' · ' unless first on the line); `set`: needs the camera-settings tags, `r5`: needs the R5 Mark II tags (R5K). Line breaks (ids br1, br2 …)
-    // end a line. Order, hidden set and level overrides are the user's with Reorder shooting info on (keys ui.rorder,
-    // ui.rhidden, ui.rlevel); off: RX_DEF, unchanged.
+    // end a line. Order, hidden set and level overrides are the user's (keys ui.rorder,
+    // ui.rhidden, ui.rlevel); with none set, RX_DEF.
     const rxD = (t, v) => `<span class="d">${t}</span> ${v}`;
     const rxSgn = v => fin(v) ? (v > 0 ? '+' : '') + v.toFixed(2).replace(/\.?0+$/, '') : '–';   // +0.33, -1, 0
     const rxB = fr => fr.burst != null ? S.bursts.get(fr.burst) : null;
@@ -4318,14 +4300,14 @@
       edit: false, prev: 0, dragId: null
     };
     const rxIsBr = id => /^br\d+$/.test(id), rxField = id => RXF.find(f => f.id === id);
-    const rxCustom = () => UI.exo && RX.order.length > 0;
+    const rxCustom = () => RX.order.length > 0;
     function rxIds() {   // the ids in use: the stored order (unknown ids dropped, new fields appended), else the default
       if (!rxCustom()) return RX_DEF;
       const ids = RX.order.filter(id => rxIsBr(id) || rxField(id));
       return ids.concat(RXF.map(f => f.id).filter(id => !ids.includes(id)));
     }
-    const rxLevel = f => UI.exo && RX.lvl[f.id] >= 1 && RX.lvl[f.id] <= 3 ? RX.lvl[f.id] : f.lv;
-    const rxShown = (f, level) => rxLevel(f) <= level && !(UI.exo && RX.hidden.includes(f.id));
+    const rxLevel = f => RX.lvl[f.id] >= 1 && RX.lvl[f.id] <= 3 ? RX.lvl[f.id] : f.lv;
+    const rxShown = (f, level) => rxLevel(f) <= level && !RX.hidden.includes(f.id);
     function exifLines(fr, level) {
       const lines = []; let cur = '';
       for (const id of rxIds()) {
@@ -4365,7 +4347,7 @@
       EX.level = (EX.level + 1) % EX.NAMES.length;
       store.set('exif', EX.level);
       exifUpdate();
-      toast(`EXIF readout: ${EX.NAMES[EX.level]}` + (UI.exo && EX.level ? ' (Shift+E edits it)' : ''));
+      toast(`EXIF readout: ${EX.NAMES[EX.level]}` + (EX.level ? ' (Shift+E edits it)' : ''));
     }
     function parseBoxes(s) { return (s || '').split(';').filter(Boolean).map(b => b.split(',').map(Number)); }
     function boxesOf(fr) {
@@ -4416,7 +4398,7 @@
     const shippedKey = f => levelKey(f) === 'box.yolo';
     const MODE_NAME = { box: 'AF box', sub: 'Subject' };
     const modeName = () => MODE_NAME[S.rmode];
-    const ratingName = () => U('Rating: ', '') + modeName();   // HUD and panel: one name for the switch (words)
+    const ratingName = () => 'Rating: ' + modeName();   // HUD and panel: one name for the switch
     // an applied burst track (T, POST /api/track applies it, GET /api/tracked): the burst's levels, P(sharp) and ranking
     // from the tracked subject replace the projected key's in every mode, until Shift+T; f._trk marks such a frame
     const TA = { dir: '', b: {}, pending: false };
@@ -5653,12 +5635,12 @@
         : `<div class="warn">Analysis error: ${esc(fr.error)}</div>`;
       const rb = fr.file && !(big && S.mode === 'view') ? rateBar(fr) : '';   // the viewer's rating buttons are in the dock under the image
       if (!S.frames.has(fr.file)) return `<p class="note">${S.state === 'running' ? 'Not analysed yet: the analysis is running.' : 'No analysis data.'}</p>${rb}`;
-      if (!scoresOn()) return `<div class="note">Focus levels hidden (H or toolbar → ${U('Levels', 'Scores')})${RT.on ? ': your ratings are recorded as blind' : ''}.</div>${rb}`;
+      if (!scoresOn()) return `<div class="note">Focus levels hidden (H or toolbar → Levels)${RT.on ? ': your ratings are recorded as blind' : ''}.</div>${rb}`;
       const v = levelOf(fr), sub = levelKey(fr).startsWith('sub.') && !fr._afb;
       const ta = fr._trk ? taShown(fr.burst) : null;
       const how = fr._afb ? `<span class="note" title="No subject was measured on this frame, so the AF-box level stands in (Settings: Subject mode, AF box level when no subject). T selects the subject of this burst">AF box (no subject)</span>`
         : ta ? `<span class="note" style="color:${TK_COL}" title="The selected subject replaces this burst's levels in every mode (Shift+T clears)">tracked · ${esc(TK_NAME[ta.tracker] || ta.tracker)}</span>`
-          : `<span class="note" title="${U('Rating', 'Rating mode')} (M)">${esc(ratingName())}</span>`;
+          : `<span class="note" title="Rating (M)">${esc(ratingName())}</span>`;
       const pn = fin(fr.fa_p) ? `${iconFocus(11)}<span class="dot" style="background:${VCOL[v]}" title="level colour"></span><span class="note" title="P(sharp)">${fmt(fr.fa_p, 2)}</span> ` : '';
       let lines = [`<div>${pn}<span class="chip" style="background:${VCOL[v]}">${lvIco(v)}${esc(VNAME[v] || v)}</span> ${how}</div>`];
       const pnote = fin(fr.fa_p) ? (ta ? trkNote(fr) : mergedTag(fr)).trim() : '';
@@ -5707,44 +5689,13 @@
         ['Time', esc((fr.time || '').slice(0, 22))],
       ]);
     }
-    // ---------- interface switches (Settings, Interface) ----------
-    // Ten independent switches, each kept in the browser (store keys ui.*), default on except menu. With a switch off the page
-    // behaves as before it existed. exo: drag-and-drop order and hide/show of the shooting-info rows (AF panel) and the
-    // E readout editor (its own field list); fold: collapsible sections in the AF panel; sty: one compact style; words: one term per concept;
-    // hud: compact frame line; sticky: burst headers stay on top;
-    // leg: level colours in the status line; sfold: collapsible settings sections; nar: narrow-window layout.
+    // ---------- panel state kept in the browser ----------
+    // edit: the shooting-info group being edited; dragId: the row being dragged; order, hidden: the user's order and hidden
+    // rows of the shooting-info tables; open: which AF panel and Settings sections are open (store keys ui.order, ui.hidden, ui.open)
     const UI = {
       edit: '', dragId: null,
-      exo: !!store.get('ui.exo', true), fold: !!store.get('ui.fold', true), sty: !!store.get('ui.sty', true),
-      words: !!store.get('ui.words', true), hud: !!store.get('ui.hud', true),
-      sticky: !!store.get('ui.sticky', true), leg: !!store.get('ui.leg', true), sfold: !!store.get('ui.sfold', true), nar: !!store.get('ui.nar', true),
       order: [].concat(store.get('ui.order', [])), hidden: [].concat(store.get('ui.hidden', [])), open: store.get('ui.open', {}) || {}
     };
-    const UI_SW = [   // key, label, tip
-      ['exo', 'Reorder shooting info', 'AF panel: drag the rows of Autofocus and Exposure & lens into your order and hide the ones you do not need (Edit rows under the table). E readout: its own editor (Edit under EXIF readout below, or Shift+E) for the order, hidden fields, levels and line breaks. Off: the fixed order'],
-      ['fold', 'Collapsible details', 'AF panel: the measurement tables sit in sections that are closed by default, with a one-line summary; the headline (level, P(sharp), reason) stays visible. Each section remembers whether it is open. Off: every table is open'],
-      ['sty', 'Compact style', 'One button size, tighter spacing and a narrower AF panel. Off: the earlier spacing'],
-      ['words', 'One term per concept', 'Use the same word for the same thing in the toolbar, settings and panels (HUD, focus levels, My ratings, Library view). Off: the earlier wording'],
-      ['hud', 'Compact HUD', 'Viewer, top left: smaller frame line, without the file name while the AF panel shows it. Off: the full line'],
-      ['sticky', 'Sticky burst headers', 'Browser: the header of the burst you are in stays at the top of the grid while you scroll. Off: headers scroll away'],
-      ['leg', 'Level legend', 'Status line: the colour of each focus level. Off: no legend'],
-      ['nar', 'Narrow layout', 'Windows narrower than 900 px: the AF panel becomes an overlay over the image (button at the top right, I), and the filmstrip burst labels are short. Off: the same layout at every width'],
-      ['sfold', 'Collapsible settings', 'This panel: each section can be opened and closed; Analysis starts closed and every section remembers its state. Off: the flat panel'],
-    ];
-    const U = (n, o) => UI.words ? n : o;
-    const UI_CLS = { sty: 'ui-compact', hud: 'ui-hud', sticky: 'ui-sticky', nar: 'ui-nar' };
-    function uiApply() {
-      const r = document.documentElement;
-      for (const [k, c] of Object.entries(UI_CLS)) r.classList.toggle(c, UI[k]);
-      for (const el of document.querySelectorAll('[data-uw]')) {
-        if (el.dataset.uwo === undefined) el.dataset.uwo = el.textContent;
-        el.textContent = UI.words ? el.dataset.uw : el.dataset.uwo;
-      }
-      for (const el of document.querySelectorAll('[data-uwt]')) {
-        if (el.dataset.uwto === undefined) el.dataset.uwto = el.title;
-        el.title = UI.words ? el.dataset.uwt : el.dataset.uwto;
-      }
-    }
     // one overlay at a time: Help (?), Settings (O), the copy dialog, the Filter panel and the ⋯ menu; opening one closes the others
     function overlayCloseOthers(except) {
       if (except !== 'help') $('#help').classList.remove('open');
@@ -5764,18 +5715,6 @@
       if (o) overlayCloseOthers('tmore');
       m.classList.toggle('open', o);
       if (o) { const r = $('#t-more').getBoundingClientRect(); m.style.top = (r.bottom + 2) + 'px'; m.style.left = Math.max(4, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 4)) + 'px'; }
-    }
-    function uiSet(k, on) {
-      UI[k] = on; store.set('ui.' + k, on);
-      UI.edit = '';
-      uiApply();
-      if (k === 'exo' && RX.edit) rxOpen(false);
-      if (k === 'exo' || k === 'fold' || k === 'words') { if (S.mode === 'view') afPanel(vFrame()); exifUpdate(); if (S.mode === 'browse') renderInfo(curFrame()); }
-      if (k === 'leg' || k === 'words') updateStatus();
-      if (k === 'words' && S.mode === 'view') hudRefresh();
-      if (k === 'nar' && S.mode === 'view') { infoApply(); setTimeout(() => { relayoutViewer(); render(); drawStrip(); }); }
-      if (k === 'sty' && S.mode === 'view') setTimeout(() => { relayoutViewer(); render(); });
-      setRender();
     }
     // --- shooting-info rows: id, group, label, value ---
     const sgnv = v => fin(v) ? (v > 0 ? '+' + v : '' + v) : esc(v ?? '–');
@@ -5824,7 +5763,7 @@
       exfSave(); exfRefresh();
     }
     function exfReset() { UI.order = []; UI.hidden = []; UI.edit = ''; exfSave(); exfRefresh(); setRender(); }
-    // --- EXIF readout editor (Settings, Interface: EXIF readout Edit; Shift+E): its own floating list, no backdrop, so the
+    // --- EXIF readout editor (Settings, EXIF readout order Edit; Shift+E): its own floating list, no backdrop, so the
     // readout beside it updates live; the readout shows level 3 while the editor is open, the earlier level returns on Done ---
     function rxSave() { store.set('ui.rorder', RX.order); store.set('ui.rhidden', RX.hidden); store.set('ui.rlevel', RX.lvl); }
     function rxRefresh() { exifUpdate(); rxRender(); }
@@ -5859,7 +5798,6 @@
     function rxOpen(on) {
       if (on === RX.edit) return;
       if (on) {
-        if (!UI.exo) return toast('Turn on Reorder shooting info (Settings, Interface) to edit the readout', true);
         overlayCloseOthers('rxed');
         RX.prev = EX.level; RX.edit = true; EX.level = 3;
       } else { RX.edit = false; EX.level = RX.prev; }
@@ -5920,10 +5858,9 @@
       });
       el.addEventListener('dragend', () => { RX.dragId = null; clr(); });
     }
-    // the rows of one group as HTML: the fixed table with the switch off; with it on, in the chosen order without the
+    // the rows of one group as HTML: in the chosen order without the
     // hidden rows and with an Edit rows button; in edit mode every row with a grip, arrows and Hide / Show
     function exfBlock(group, fr) {
-      if (!UI.exo) return kv(EXF.filter(e => e[1] === group).map(e => [e[2], e[3](fr)]));
       const rows = exfOrdered(group);
       if (UI.edit !== group) {
         return kv(rows.filter(e => !UI.hidden.includes(e[0])).map(e => [e[2], e[3](fr)])) +
@@ -5939,9 +5876,8 @@
         `<div class="uiedit"><button data-uied="">Done</button><button data-fmreset="1" title="Original order, all rows shown">Reset order</button></div>`;
     }
     function uiOpen(id) { return id in UI.open ? !!UI.open[id] : id === 'exp'; }
-    // a titled section: a heading and its table; with Collapsible details a <details> with a one-line summary
+    // a titled section: a <details> with a heading, a one-line summary and its table
     function sect(id, title, body, hint) {
-      if (!UI.fold) return `<h4>${title}</h4>` + body;
       return `<details class="fold" data-fold="${id}"${uiOpen(id) ? ' open' : ''}><summary>${title}${hint ? `<span class="fh">${hint}</span>` : ''}</summary>${body}</details>`;
     }
     function setupUIPanel() {
@@ -5990,7 +5926,6 @@
       $('#tmore').addEventListener('click', () => setTimeout(() => uiMenuToggle(false), 0));
       document.addEventListener('mousedown', e => { if (!e.target.closest('#tmore, #t-more')) $('#tmore').classList.remove('open'); });
       document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#tmore').classList.remove('open'); });
-      uiApply();
     }
     function legendHtml() {
       return '<span id="legend">' + ['sharp', 'likely', 'unsure', 'soft', 'noedge', 'wrongpart'].map(k => `<i style="--c:${VCOL[k]}">${lvIco(k)} ${esc(VSHORT[k])}</i>`).join('') + '</span>';
@@ -6007,7 +5942,7 @@
         `<div class="note">${esc(S.dir)}</div>` + precapLine(fr) + scoreBlock(fr, true) +
         (S.rmode === 'sub' && asCleared(fr.burst) && !taBurst(fr.burst) ? '<div class="note">Subject: ' + asClrTip() + '</div>' : '') +
         (S.rmode === 'sub' && asNoSubj(fr.burst) && !taBurst(fr.burst) ? '<div class="note">Subject: no subject found in this burst (Auto Seed tried several frames). Press T to select one.</div>' : '') +
-        `<button class="lvbtn${LV.on ? ' on' : ''}" data-lv="toggle" title="Library view (V): what the C++ sharpness library analysed in the AF box and which pixels decide its score">${U('Library view', 'What the library sees')}</button>` +
+        `<button class="lvbtn${LV.on ? ' on' : ''}" data-lv="toggle" title="Library view (V): what the C++ sharpness library analysed in the AF box and which pixels decide its score">Library view</button>` +
         sect('af', 'Autofocus', exfBlock('af', fr), esc(fr.ServoAFCharacteristics ?? '')) +
         sect('box', 'AF box', kv([
           ['AF sees', afSeesChips(fr)],
@@ -6042,7 +5977,7 @@
           sc && b.best ? ['Best frame', '★ ' + esc(b.best)] : null,
         ]), `frame ${fr.i + 1} of ${b.n}`) : '');
     }
-    // the Sharpness tables of the AF panel. With Collapsible details off one section as before; on, the fusion inputs
+    // the Sharpness tables of the AF panel: the fusion inputs
     // and detector in Sharpness and the library's numbers in Library numbers
     function sharpSects(fr) {
       const head = [
@@ -6075,7 +6010,6 @@
         ['Smear estimate', fin(fr.smear_px) ? fmt(fr.smear_px, 1, ' px') : undefined],
       ];
       const hint = `${esc(VSHORT[levelOf(fr)] || VNAME[levelOf(fr)])} \u00b7 ${fmt(fr.fa_p, 2)}`;
-      if (!UI.fold) return '<h4>Sharpness</h4>' + kv([...head, ...lib, ...det, ...rest]);
       return sect('sharp', 'Sharpness', kv([...head, ...det]), hint) + sect('lib', 'Library numbers', kv([...lib, ...rest]),
         fin(fr.lib_noise_ref) ? `noise \u03c3 ${fmt(fr.lib_noise_ref, 2)}` : '');
     }
@@ -6085,12 +6019,12 @@
       $('#status').innerHTML = [`<span><b>${S.view.length}</b> / ${S.files.length} files${S.ready ? ` · ${nb} bursts` : ''}</span>`,
       fr ? `<span><b>${esc(fr.file)}</b></span>` : '',
       fr && scoresOn() && VSHORT[fr.level] ? `<span>focus <b style="color:${VCOL[fr.level]}">${esc(VNAME[fr.level])}</b> p ${fmt(fr.fa_p, 2)}</span>` : '',
-      `<span title="${U('Rating', 'Rating mode')} and subject source (M, S)">${esc(ratingName())}</span>`,
+      `<span title="Rating and subject source (M, S)">${esc(ratingName())}</span>`,
       asHud() ? `<span style="color:#889" title="Auto Seed is selecting a subject in each burst">${asHud()}</span>` : '',
       fr && myRate(fr) ? `<span>you: <span class="rc">${rateOf(fr).html}</span> <b style="color:${rateOf(fr).col}">${esc(rateOf(fr).label)}</b></span>` : '',
       S.rates.size ? `<span>${S.rates.size} rated here</span>` : '',
       fr && fr.servo ? `<span>${esc(servoText(fr))}</span>` : '',
-      UI.leg && scoresOn() ? legendHtml() : '',
+      scoresOn() ? legendHtml() : '',
       `<span style="flex:1"></span><span>${esc(S.dir || '')}</span>`].join('');
     }
 
@@ -6151,7 +6085,7 @@
     // shown in the HUD); a frame with no single AF box (the camera was not tracking: many points) then has no target
     // and the zoom stays where it is. With the AF box switch (A) off and a subject or tracked box on the frame, the AF
     // box is not a target: 'af' is redirected to the tracked box, else the subject, and the view is held the same way.
-    const FT_NAME = { get af() { return 'AF box'; }, get subj() { return U('Subject', 'subject'); }, get trk() { return U('Track', 'tracked subject'); } };
+    const FT_NAME = { get af() { return 'AF box'; }, get subj() { return 'Subject'; }, get trk() { return 'Track'; } };
     const ftWant = () => V.ft || (S.rmode === 'sub' ? 'subj' : 'af');
     function trkBox(fr) {
       const t = tkShown(fr), b = t && t.box;
@@ -6530,7 +6464,7 @@
       const trk = TK.kind ? TK_NAME[TK.kind] : 'Automatic' + (tkAuto() ? ' → ' + TK_NAME[tkAuto()] : '');
       const sel = [
         `<span title="Follow target when zoomed: what the zoomed view stays centred on (L, Shift+L cycle)">Follow ${k('L')} <b>${esc(ft.name)}</b>${ft.note ? ` <span style="color:var(--mid)">(${esc(ft.note)})</span>` : ''}</span>`,
-        `<span title="${U('Rating', 'Rating mode')} (M)">Rating ${k('M')} <b style="color:${SRC_COL[S.src]}">${esc(modeName())}</b></span>`,
+        `<span title="Rating (M)">Rating ${k('M')} <b style="color:${SRC_COL[S.src]}">${esc(modeName())}</b></span>`,
         `<span title="Burst tracker for the next T (K cycles)">Tracker ${k('K')} <b>${esc(trk)}</b></span>`
       ].join('<span class="hsep">|</span>');
       const extra = [fmHud(fr), dfHud(fr), tkHud(fr)].map(t => t.replace(/^\s*·\s*/, '')).filter(Boolean);   // loading text is in the activity area (top bar), not here
@@ -7645,7 +7579,7 @@
       const t = tkOf(fr), ap = fr && taShown(fr.burst), av = taShownOf(fr);
       const apRow = ap ? ['Selected subject', (ap.auto ? 'automatic (Auto Seed: the detected subject closest to the AF box) · ' : '') + `${esc(TK_NAME[ap.tracker] || ap.tracker)} track from ${esc(ap.seed_file || '?')}, ${esc(ap.time || '')}` +
         (sc && av ? ` · this frame ${esc(VSHORT[av[1]] || VNAME[av[1]] || av[1])}${fin(av[0]) ? ' ' + fmt(av[0], 3) : ''}${fin(av[2]) ? `, rank ${av[2]} of ${av[3]}` : ''} (AF box ${esc(VSHORT[av[6]] || av[6] || '–')})${av[8] && av[8].src === 'mask' ? ' · mask' : av[8] && av[8].src === 'ellipse' ? ' · Box Ellipse' : ' · box only'}` : '') + ' · Shift+T clears'] : null;
-      const hint = ap ? U('subject selected', 'selected') : t ? 'tracked' : '';
+      const hint = ap ? 'subject selected' : t ? 'tracked' : '';
       const n = v => fmt(v, 3);
       const fusRows = [
         sc && av && av[8] && av[8].how_p ? ['Subject Fusion', av[8].how_p === 'fusion' ? `${esc(VNAME[av[1]] || av[1])} · P(sharp) ${n(av[0])} on the zone (${esc(av[8].fusion.fa_sm_zone)}), ${av[8].fusion.fa_sm_mg_model === 'main' ? 'JPEG + RAW' : 'JPEG only' + (av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : '')} · Fusion Score as fitted on AF-box frames, not refitted on the zone` : `none${av[8].fusion && av[8].fusion.fa_sm_mg_why ? ': ' + esc(av[8].fusion.fa_sm_mg_why) : ''}; the Subject Score is the headline`] : null,
@@ -7656,8 +7590,8 @@
         apRow,
         ...fusRows,
         ['Tracker', `${esc(TK_NAME[TK.res.tracker] || TK.res.tracker)} · ${esc(t.how)}${fin(t.nano) ? ` · NanoTrack ${fmt(t.nano, 2)}` : ''}${fin(t.ncc) ? ` · NCC ${fmt(t.ncc, 2)}` : ''}${fin(t.conf) ? ` · detector ${fmt(t.conf, 2)}` : ''} · seed ${esc(TK.res.file)}`],
-        [U('Subject box', 'Tracked box'), t.box ? t.box.map(v => Math.round(v)).join(', ') : `none: ${tkGone(t)}`],
-        sc ? [U('Subject box level', 'Tracked box level'), t.level ? `${esc(VNAME[t.level] || t.level)} · P(sharp) ${n(t.p)}${t.model ? ` (${t.model === 'main' ? 'JPEG + RAW' : 'JPEG only'})` : ''}` : (t.error ? esc(t.error) : '–')] : null,
+        ['Subject box', t.box ? t.box.map(v => Math.round(v)).join(', ') : `none: ${tkGone(t)}`],
+        sc ? ['Subject box level', t.level ? `${esc(VNAME[t.level] || t.level)} · P(sharp) ${n(t.p)}${t.model ? ` (${t.model === 'main' ? 'JPEG + RAW' : 'JPEG only'})` : ''}` : (t.error ? esc(t.error) : '–')] : null,
         sc ? ['Detail Contrast · library p', `${n(t.lib_p)}${t.lib_level ? ' · ' + esc(VSHORT[t.lib_level] || t.lib_level) : ''}`] : null,
         sc ? ['AF box level', `${esc(VNAME[t.af_level] || t.af_level || '–')} · P(sharp) ${n(t.af_p)}`] : null,
         ['AF box on the subject', fin(t.af_on_subject) ? `${Math.round(100 * t.af_on_subject)} % of the AF box (IoU ${fmt(t.iou_af, 2)})` : '–'],
@@ -8893,7 +8827,6 @@
       const r = document.documentElement;
       r.classList.toggle('afdash', S.afs.dash);
       r.style.setProperty('--afa', S.afs.alpha);
-      $('#viewer').classList.toggle('nohud', !S.ov.hud);
     }
     // viewer layout switches (settings, I): the AF panel and the filmstrip, kept in the browser
     function viewFit() {
@@ -8944,7 +8877,7 @@
     }
     // narrow layout: under 900 px the extended AF panel is an overlay (INFO.ov, not remembered) and the remembered "AF panel" setting is left alone
     const INFO = { ov: false, nm: null };
-    const isNarrow = () => UI.nar && window.innerWidth < 900;
+    const isNarrow = () => window.innerWidth < 900;
     // The default view is the image alone: the AF panel, the filmstrip and the image tools column are off. The AF panel (I)
     // brings the filmstrip with it; the column (Y) follows the panel until the user has chosen it once. Each is remembered.
     // The AF panel (I) has three states: 'hidden', 'compact' (the one-line readout on the image, #infopill) and 'extended' (the
@@ -9335,8 +9268,7 @@
       ['lab', 'Labels', '', 'The text next to the AF box and the subject: box kind, level, FROZEN, rank'],
       ['outline', 'Subject outline', '', 'The selected subject (T): its mask outline, else its box'],
       ['hatch', 'Rejected tiles', '', 'Subject mode: the tiles left out because something else crosses the subject there, hatched red'],
-      ['mark', 'Your in-focus mark', '', 'The pink ring set with Shift+click (or Alt+click) in the viewer'],
-      ['hud', 'Frame line', '', 'Viewer, top left: file name, zoom, frame number, rating mode'],   // shown as HUD with One term per concept
+      ['mark', 'My in-focus mark', '', 'The pink ring set with Shift+click (or Alt+click) in the viewer'],
     ];
     function setRender() {
       const el = $('#settings');
@@ -9346,16 +9278,14 @@
       const row = (label, key, ctl, tip) => `<div class="srow" title="${esc(tip || '')}"><span>${label}${key ? `<span class="k">${key}</span>` : ''}</span>${ctl}</div>`;
       const pc = Math.round(100 * S.afs.alpha);
       let a = '<h4>On the image</h4>';
-      for (const [k, label0, key, tip] of SET_OV) { const label = k === 'hud' ? U('HUD', label0) : k === 'mark' ? U('My in-focus mark', label0) : label0; if ((k !== 'hatch' || S.occ.on) && (k !== 'mark' || RT.on)) a += row(label, key, sw(`data-ov="${k}"`, S.ov[k], tip), tip); }
+      for (const [k, label, key, tip] of SET_OV) { if ((k !== 'hatch' || S.occ.on) && (k !== 'mark' || RT.on)) a += row(label, key, sw(`data-ov="${k}"`, S.ov[k], tip), tip); }
       a += row('AF box line', '', `<span class="seg"><button data-afdash="1"${on(S.afs.dash)}>Dashed</button><button data-afdash="0"${on(!S.afs.dash)}>Solid</button></span>`,
         'Dashed: a thin broken frame that hides little of the subject. Solid: Canon-style corner brackets. A frozen box is dotted either way.');
       a += row('AF box opacity', '', `<input id="s-afa" type="range" min="15" max="100" step="5" value="${pc}"><span class="val">${pc} %</span>`, 'How strongly the AF box is drawn over the picture');
       a += row('EXIF readout', 'E', `<span class="seg">${EX.NAMES.map((n, i) => `<button data-exif="${i}"${on(EX.level === i)}>${n}</button>`).join('')}</span>`,
         'Top-left box: off / file, time, burst / + shooting info / + camera settings');
-      a += '<h4>Interface</h4>';
-      for (const [k, label, tip] of UI_SW) a += row(label, '', sw(`data-ui="${k}"`, UI[k], tip), tip);
       a += row('Shooting-info rows', '', '<button data-uireset="1">Reset order</button>', 'Back to the original order of the rows in the AF panel, all shown');
-      a += row('EXIF readout order', 'Shift+E', `<button data-rxedit="1"${UI.exo ? '' : ' disabled'}>Edit</button>`, 'Reorder, hide, set the level of every field of the E readout and add or remove line breaks. Needs Reorder shooting info');
+      a += row('EXIF readout order', 'Shift+E', `<button data-rxedit="1">Edit</button>`, 'Reorder, hide, set the level of every field of the E readout and add or remove line breaks');
       a += row('Subject display', 'S',
         `<span class="seg"><button data-subjstyle="outline"${on(S.subjStyle === 'outline')}>Outline</button>` +
         `<button data-subjstyle="box"${on(S.subjStyle === 'box')}>Box</button></span>`,
@@ -9363,17 +9293,17 @@
       let b = '<h4>Viewer layout</h4>';
       b += row('AF panel', 'I', `<span class="seg">${[['hidden', 'Hidden', 'No panel and no readout on the image'], ['compact', 'Compact', 'A one-line readout over the bottom left of the image: level, P(sharp), motion blur, the source of the level'], ['extended', 'Extended', 'The panel on the right with the scores and the rating buttons']].map(([k, n, t]) => `<button data-infomode="${k}"${on(infoMode() === k)} title="${esc(t)}">${n}</button>`).join('')}</span>`, 'Hidden, compact (a one-line readout on the image) or extended (the panel on the right with the scores and the rating buttons)');
       b += row('Filmstrip', '', sw('data-lay="strip"', stripOn(), 'The thumbnail strip under the image'), '');
-      b += row('Follow target when zoomed', 'L', `<span class="seg">${['af', 'subj', 'trk'].map(t => `<button data-ft="${t}" class="${ftEff(curFrame()).t === t ? 'on' : ''}${ftWant() === t && ftEff(curFrame()).t !== t ? ' want' : ''}"${ftWant() === t && ftEff(curFrame()).t !== t ? ' title="Wanted target: not available on this frame, so the view follows the highlighted one"' : ''}${t === 'af' && !S.ov.box && hasSubj(curFrame()) ? ' disabled title="Off while the AF box switch (A) is off and a subject is found or selected"' : ''}>${{ af: 'AF box', subj: 'Subject', trk: U('Track', 'Tracked') }[t]}</button>`).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame: the AF box, the subject of the source in use, or the box of the burst tracker (T). L cycles and re-zooms onto the next one. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until Z, fit or a zoom back onto the box. While the subject or track loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box). With the AF box switch (A) off and a subject found or selected, the AF box is not followed (its button is disabled): Z, L and follow go to the subject, and this also turns off the zoom onto the AF box')
-      b += `<h4>${U('Focus levels', 'Scores')}</h4>`;
-      b += row(U('Show levels', 'Focus levels'), 'H', sw('data-set="scores"', S.showScores, 'Show the focus levels and P(sharp); hide them to rate blind'), '');
-      b += row(U('Rating', 'Rating mode'), 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, 'Which measurement sets the level: the AF box or the subject');
+      b += row('Follow target when zoomed', 'L', `<span class="seg">${['af', 'subj', 'trk'].map(t => `<button data-ft="${t}" class="${ftEff(curFrame()).t === t ? 'on' : ''}${ftWant() === t && ftEff(curFrame()).t !== t ? ' want' : ''}"${ftWant() === t && ftEff(curFrame()).t !== t ? ' title="Wanted target: not available on this frame, so the view follows the highlighted one"' : ''}${t === 'af' && !S.ov.box && hasSubj(curFrame()) ? ' disabled title="Off while the AF box switch (A) is off and a subject is found or selected"' : ''}>${{ af: 'AF box', subj: 'Subject', trk: 'Track' }[t]}</button>`).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame: the AF box, the subject of the source in use, or the box of the burst tracker (T). L cycles and re-zooms onto the next one. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until Z, fit or a zoom back onto the box. While the subject or track loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box). With the AF box switch (A) off and a subject found or selected, the AF box is not followed (its button is disabled): Z, L and follow go to the subject, and this also turns off the zoom onto the AF box')
+      b += `<h4>Focus levels</h4>`;
+      b += row('Show levels', 'H', sw('data-set="scores"', S.showScores, 'Show the focus levels and P(sharp); hide them to rate blind'), '');
+      b += row('Rating', 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, 'Which measurement sets the level: the AF box or the subject');
       const sft = 'Subject mode: a frame with no subject measurement (no subject selected in its burst yet: T has not been pressed, Auto Seed has not reached it, Auto Seed or the neural networks are off, or the selection was cleared) shows the level of its AF box, marked AF box, instead of no data. A subject selected with T or by Auto Seed replaces it. Off: such frames show no data. Saved in the viewer config';
       b += row('Subject mode · AF box level when no subject', '', sw(`data-sf="${SF.on ? 0 : 1}"`, SF.on, sft), sft);
       const ast = 'Subject mode: select a subject in every burst by itself (the detector runs on a seed frame of each burst, then the burst is tracked), when you switch to the Subject mode, open a folder or new bursts arrive. Off (default): nothing looks for subjects until you press T, and bursts without a selection show the level of their AF box (see the setting above). Switching it off stops a running queue. Saved in the viewer config';
       b += row('Subject mode · Auto Seed', '', sw(`data-as="${ASET.on ? 0 : 1}"`, ASET.on, ast), ast);
       b += '<h4>Rating</h4>';
       const rtt = 'For building a labelled set of your own ratings: the grade buttons in the AF panel (1–4 grade, 5–7 situation tags, Delete clears), Shift+click in-focus mark, blind folders, the My ratings filters and the rating chips on thumbnails. Off: all of that is hidden and the keys do nothing; the ratings file is kept. Default on when the ratings file already holds ratings. Saved in the viewer config';
-      b += row(U('My ratings', 'Rating tools'), '', sw(`data-rt="${RT.on ? 0 : 1}"`, RT.on, rtt), rtt);
+      b += row('My ratings', '', sw(`data-rt="${RT.on ? 0 : 1}"`, RT.on, rtt), rtt);
       if (!BS.noise) { BS.noise = 'matched'; bsNoise(); }
       const rn = 'Blur-scale swatches: Matched adds the noise of the frame on screen (its level, grain and brightness dependence) after the blur, so a blurred swatch looks as grainy as a real soft frame at the same ISO. Clean shows the blurred reference alone. Display only: no score changes. Saved in the viewer config';
       b += row('Reference noise', '', `<span class="seg"><button data-bnoise="matched"${on(BS.noise === 'matched')}>Matched</button><button data-bnoise="clean"${on(BS.noise === 'clean')}>Clean</button></span>`, rn);
@@ -9415,7 +9345,6 @@
       return html.split('<h4>').map((t, i) => {
         if (!i) return t;
         const j = t.indexOf('</h4>'), title = t.slice(0, j), id = 'set:' + title.replace(/<[^>]*>/g, '');
-        if (!UI.sfold) return `<div class="ssec"><h4>${t}</div>`;
         return `<div class="ssec"><details class="fold" data-sfold="${esc(id)}"${setSecOpen(id) ? ' open' : ''}><summary>${title}</summary>${t.slice(j + 5)}</details></div>`;
       }).join('');
     }
@@ -9549,7 +9478,6 @@
         const d = b.dataset;
         if (d.set === 'close') return setOpen(false);
         if (d.cache) return cacheReset(d.cache);
-        if (d.ui) return uiSet(d.ui, !UI[d.ui]);
         if (d.uireset) return exfReset();
         if (d.rxedit) return rxOpen(true);
         if (d.ov) return toggleOv(d.ov);
