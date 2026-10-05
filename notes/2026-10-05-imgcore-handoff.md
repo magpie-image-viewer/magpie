@@ -205,8 +205,10 @@ the user should confirm on a real Auto Seed run.
 ## Next steps, in order
 
 1. Done: Phases 0 to 5 (merged 2026-10-05).
-2. Phase 6 library candidates, one at a time (benchmarks on an 8-core laptop must not run in parallel): 6.2 FFT,
-   6.4 mimalloc profile, 6.3 tjdec into sharplib, 6.1 Highway spike.
+2. Done: Phase 6 library candidates. 6.2 FFT: no swap (`notes/2026-10-05-fft-spike.md`). 6.4 mimalloc: allocator
+   below 1.2 % in every module, no swap (`notes/2026-10-05-mimalloc-profile.md`). 6.3: `sharp_jpeg_decode` merged
+   (sharplib `3b3d436`, magpie `9a8de2f`), pixels identical, no duplicate decodes found. 6.1 Highway: stopped after
+   the spike (`notes/2026-10-05-highway-spike.md`, sharplib branch `highway`).
 3. Phase 7: Task 7.1 design pass (branch `ui-design`, notes and mockups only) needs the user's decisions before
    Task 7.2.
 4. Deferred: the Windows pool shutdown defect above, before the Windows effort.
