@@ -375,16 +375,20 @@ class M3:
         o = self.s // 2
         return dict(seed=_crop(ctx.g2[k0], c[0] - o, c[1] - o, self.s, self.s), seed_frac=pc - np.array(c))
 
+    def predict(self, ctx, st, k, p, dirn):
+        """-> the centre of the search window in 1/2 px: the KLT (M2_r2) prediction in mode k, else the pan prediction
+        (round 2 subclasses override this)"""
+        if self.mode == 'k':
+            return m2_step(ctx, k, p, dirn, 0.02 * ctx.w)[0] / ctx.s2
+        return p / ctx.s2 + ctx.pan_step(k, dirn) / ctx.s2
+
     def step(self, ctx, st, k, p, dirn):
         s, R, o = self.s, self.R, self.s // 2
         k1 = k + dirn
         pc = p / ctx.s2
         c = (int(round(pc[0])), int(round(pc[1])))
         T = _crop(ctx.g2[k], c[0] - o, c[1] - o, s, s)
-        if self.mode == 'k':
-            pred = m2_step(ctx, k, p, dirn, 0.02 * ctx.w)[0] / ctx.s2
-        else:
-            pred = pc + ctx.pan_step(k, dirn) / ctx.s2
+        pred = self.predict(ctx, st, k, p, dirn)
         q = (int(round(pred[0])), int(round(pred[1])))
         region = _crop(ctx.g2[k1], q[0] - R - o, q[1] - R - o, s + 2 * R, s + 2 * R)
         temps = [T, st['seed']] if self.drift else [T]
@@ -394,6 +398,10 @@ class M3:
             wgt = np.exp(-(yy * yy + xx * xx) / (2.0 * PRIOR_SIGMA**2))
             maps = [m_ * wgt for m_ in maps]
         ry, rx, sc = _peak(maps[0])  # row = y offset, column = x offset in the region
+        m_ = maps[0].copy()  # round 2: the peak ratio, the peak score over the best score outside 4 px of the peak
+        iy, ix = int(round(ry)), int(round(rx))
+        m_[max(0, iy - 4) : iy + 5, max(0, ix - 4) : ix + 5] = -1.0
+        st['ratio'] = sc / max(float(m_.max()), 0.01)
         newc = np.array([q[0] - R + rx, q[1] - R + ry], float)
         pn = pc + (newc - np.array(c, float))
         score = sc
