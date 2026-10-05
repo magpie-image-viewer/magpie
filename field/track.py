@@ -74,11 +74,13 @@ MIN_SIDE = 32  # smallest seed box side, full-res px (4 px at the 1/SC tracking 
 AHEAD = 2  # frames read and grey-decoded ahead of the tracker on worker threads (0: none; 2 was as fast as 4)
 VEL_UNKNOWN_COAST = 1  # no motion estimate yet (first step after the seed or a re-acquisition): a detector search that
 # finds nothing is repeated with the region and gate of this many more coasted frames
-VERSION = 't9'  # t9: Mask Check, a detector mask that does not cover the anchor (single AF box, else tracked box)
+VERSION = 't10'  # t10: Nano Tracker anchor frames (YOLO every N-th frame, Anchor Reseed); t9: Mask Check, a detector mask that does not cover the anchor (single AF box, else tracked box)
 # gives way to the Box Ellipse; t8: Box Ellipse, the tracked box's ellipse stands in for a missing detector mask in
 # the Subject Score, and the 'best' Subject variant with refitted coefficients; t7: Seed Merge, and the detector gate
 # widened while the velocity is unknown; t6: the subject network's mask and Subject Score (af_viewer.track_subject)
 TRACKERS = ('combined', 'classic', 'crawl', 'nano')
+NANO_ANCHOR = 3  # Nano Tracker: the detector runs on every N-th frame from the seed (viewer setting, 1 to 5)
+NANO_ANCHOR_MAX = 5
 
 _lib = None
 _state = None
@@ -625,7 +627,19 @@ class _Out(list):
                 pass
 
 
-def track(read, n, seed_i, seed_box, nn=True, seed_mask=None, seed_cls=None, tracker=None, merge=False, on_frame=None):
+def track(
+    read,
+    n,
+    seed_i,
+    seed_box,
+    nn=True,
+    seed_mask=None,
+    seed_cls=None,
+    tracker=None,
+    merge=False,
+    on_frame=None,
+    anchor=NANO_ANCHOR,
+):
     """follow seed_box (full-res px) on frame seed_i through frames 0 .. n-1 of a burst.
     read(i) -> (jpeg bytes, W, H): the frame's full-size embedded JPEG (field/cr3.read_cr3).
     nn: combined tracker (YOLO association, classic fallback); False: classic only.
@@ -635,6 +649,8 @@ def track(read, n, seed_i, seed_box, nn=True, seed_mask=None, seed_cls=None, tra
     have no box. The combined tracker takes the subject up again ('reacquired') when a whole-frame detection
     of its class is sure enough (REACQ_CONF) and about its last size; the classic tracker stays out or lost.
     tracker 'nano': the Nano Tracker (field/nanotrack.py; the neural networks must be on), 'crawl': the Crawl Tracker.
+    anchor (Nano Tracker only; others ignore it): the detector runs on every anchor-th frame counted from the seed
+    (1 = every frame, 0 = never; clamped to 0 .. NANO_ANCHOR_MAX), see Anchor Reseed in _nano_step.
     merge (combined tracker only; Auto Seed): Seed Merge, see _merge_ends: a second track from the burst's far end
     is merged into the first frame by frame. Off for a seed the user drew: nothing vouches that a detection at the
     far end is the user's subject.
@@ -645,6 +661,7 @@ def track(read, n, seed_i, seed_box, nn=True, seed_mask=None, seed_cls=None, tra
     if _load() is None:
         raise Unavailable(_state)
     tracker = tracker or ('combined' if nn else 'classic')
+    anchor = max(0, min(int(anchor), NANO_ANCHOR_MAX))
     if tracker not in TRACKERS:
         raise ValueError(f'unknown tracker {tracker!r}')
     if tracker == 'crawl' and not hasattr(_lib, 'sharp_crawl_at'):
@@ -670,7 +687,7 @@ def track(read, n, seed_i, seed_box, nn=True, seed_mask=None, seed_cls=None, tra
     try:
         if tracker == 'nano':
             ah = _Ahead(read, order, decode=lambda j: None)  # the frames' reads only: the crop follows the subject
-            _nano_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, seed_mask, seed_cls, t0, t1)
+            _nano_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, seed_mask, seed_cls, t0, t1, anchor)
         elif tracker == 'crawl':
             ah = _Ahead(read, order, decode=_crawl_decode)
             _crawl_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, seed_mask, t0, t1)
@@ -872,6 +889,7 @@ NANO_OK = (
 )
 NANO_REF = 0.2  # from this score its box also serves as a reference for the detector association
 NANO_VEL = 0.5  # the search is centred on the last centre + this x the last motion
+ANCHOR_AGREE = 0.5  # anchor frame: the Nano box stands when its IoU with the associated detection is at least this
 
 
 class _NanoTrack:
@@ -901,8 +919,11 @@ class _NanoTrack:
             self.nano.init(jpg, W, H, self.box)
 
 
-def _nano_step(tr, jpg, W, H, det, ms):
-    """one frame of the Nano Tracker -> result dict (box, how, nano, ncc, conf, cls, vis)"""
+def _nano_step(tr, jpg, W, H, det, ms, anchor=False):
+    """one frame of the Nano Tracker -> result dict (box, how, nano, ncc, conf, cls, vis). On an anchor frame (and
+    with the detector available) the detector runs and its association (_det_search) is compared with the Nano box:
+    IoU under ANCHOR_AGREE takes the detection and a fresh NanoTrack template (Anchor Reseed), else the Nano box
+    stands. No associable detection leaves the frame to the usual rules"""
     bw, bh = tr.box[2] - tr.box[0], tr.box[3] - tr.box[1]
     pred = _shift(tr.box, NANO_VEL * tr.v[0], NANO_VEL * tr.v[1])
     full = _shift(tr.box, *tr.v)
@@ -921,10 +942,20 @@ def _nano_step(tr, jpg, W, H, det, ms):
         nw, nh = (nbox[2] - nbox[0]) * k, (nbox[3] - nbox[1]) * k
         nbox = _clip((cx - nw / 2, cy - nh / 2, cx + nw / 2, cy + nh / 2), W, H)
     new, how, fresh = None, None, False
-    if score >= NANO_OK:
+    searched = False
+    if anchor and det:
+        best = _det_search(tr, jpg, [full] + ([nbox] if score >= NANO_REF else []), bw, bh, W, H, ms)
+        searched = True
+        if best is not None:
+            res.update(conf=float(best['conf']), cls=int(best['cls']))
+            if iou(nbox, best['box']) < ANCHOR_AGREE:
+                new, how, fresh = tuple(best['box']), 'yolo', True
+            else:
+                new, how = nbox, 'nano'
+    if new is None and score >= NANO_OK:
         new, how = nbox, 'nano'
-    else:
-        if det:
+    if new is None:
+        if det and not searched:
             refs = [full] + ([nbox] if score >= NANO_REF else [])
             best = _det_search(tr, jpg, refs, bw, bh, W, H, ms)
             if best is not None:
@@ -969,8 +1000,9 @@ def _nano_step(tr, jpg, W, H, det, ms):
     return res
 
 
-def _nano_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, seed_mask, seed_cls, t0, t1):
-    """track() for the Nano Tracker from its seed frame on: the template, then both directions"""
+def _nano_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, seed_mask, seed_cls, t0, t1, anchor=0):
+    """track() for the Nano Tracker from its seed frame on: the template, then both directions. Every anchor-th
+    frame counted from the seed (both directions) is an anchor frame, see _nano_step; anchor 0: none"""
     from field import nanotrack, subject
 
     det = subject.available()
@@ -1026,7 +1058,7 @@ def _nano_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, seed_mask, seed_cls
                     ms=ms,
                 )
                 continue
-            r = _nano_step(tr, jpg_i, W_, H_, det, ms)
+            r = _nano_step(tr, jpg_i, W_, H_, det, ms, anchor > 0 and abs(i - seed_i) % anchor == 0)
             r['ms'] = ms
             out[i] = r
 

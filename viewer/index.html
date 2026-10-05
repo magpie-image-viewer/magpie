@@ -7346,7 +7346,7 @@
     const TK_TIP = {
       combined: 'Runs the subject detector on every frame and keeps the detection that matches the chain. Gives a subject mask. The slowest, about 185 ms per frame; the most reliable through occlusion and crossing subjects',
       classic: 'Follows the subject box by template matching on a small grey image. A box only, no mask. The fastest, about 23 ms per frame; drifts when the subject changes shape',
-      nano: 'A small neural tracker (NanoTrack) that follows the box. A box only, no mask. About 63 ms per frame; needs the neural networks on',
+      nano: 'A small neural tracker (NanoTrack) that follows the box. A box only, no mask. About 130 ms per frame with the default YOLO anchor every 3rd frame (77 ms without anchors); needs the neural networks on',
     };
     // the trackers switched off in the settings (kept in this browser); K and the dropdown skip them, at least one stays on
     TK.off = new Set((() => { const a = store.get('tkoff', []); return Array.isArray(a) ? a.filter(k => TK_ORDER.includes(k)) : []; })());
@@ -9518,7 +9518,7 @@
         `<button class="sw${S.nn.on ? ' on' : ''}" data-nn="${S.nn.setting ? 0 : 1}" title="${esc(nt)}"${S.nn.forced ? ' disabled' : ''}>${S.nn.on ? 'On' : 'Off'}</button>`, nt);
       b += engRows(['det_mode', 'det_model'], 'det');
       b += '<h4>Burst tracker</h4>';
-      b += engRows(['tracker', 'nano_variant'], 'trk');
+      b += engRows(['tracker', 'nano_variant', 'nano_anchor'], 'trk');
       b += trackerRows();
       b += '<h4>Performance</h4>';
       b += engRows(['det_backend', 'ort_provider', 'ort_threads'], 'det');
@@ -9565,7 +9565,7 @@
         if (!e) continue;
         const tk = id === 'tracker';
         const val = tk ? TK.kind : e.value;
-        const nn0 = grp === 'det' && !S.nn.on ? 'the subject detector is off' : id === 'nano_variant' && !S.nn.on ? 'the neural networks are off' : '';
+        const nn0 = grp === 'det' && !S.nn.on ? 'the subject detector is off' : (id === 'nano_variant' || id === 'nano_anchor') && !S.nn.on ? 'the neural networks are off' : id === 'nano_anchor' && (TK.kind || tkAuto()) !== 'nano' ? 'the Nano Tracker is not the chosen tracker' : '';
         const why = e.forced ? `forced by ${e.forced}` : nn0 ? 'no effect: ' + nn0 : e.inert ? 'no effect now: ' + e.inert : '';
         const dis = !!e.forced;
         const note = e.forced ? `Set by ${e.forced}, which wins over this setting. Unset the variable to choose here`
@@ -9588,7 +9588,7 @@
       for (const k of TK_ORDER) {
         const av = tkAvail(k), e = EN.list.find(v => v.id === 'tracker'), o = e && e.options.find(v => v.v === k);
         const why = av ? '' : (o && o.why) || 'not available in this viewer';
-        const cost = { combined: '185 ms', classic: '23 ms', nano: '63 ms' }[k];
+        const cost = { combined: '185 ms', classic: '23 ms', nano: '130 ms' }[k];
         const tip = TK_TIP[k] + (why ? `\n\nUnavailable here: ${why}` : '');
         const on = tkOn(k);
         h += `<div class="srow" title="${esc(tip)}"><span>${esc(TK_NAME[k])}<span class="k">${cost}/frame</span>${why ? `<span class="xp blk" title="${esc(why)}">${esc(why.split(';')[0].replace(/ in \/\S+/, ' in the models folder'))}</span>` : `<span class="cd">${esc(TK_TIP[k].split('. ')[0])}</span>`}</span>` +
@@ -9612,7 +9612,7 @@
         det_mode: 'The next subject selection (T) uses it.',
         det_backend: 'The next subject selection (T) uses it.', ort_provider: 'The next subject selection (T) uses it.', ort_threads: 'The next subject selection (T) uses it.',
         det_model: 'The next subject selection (T) uses this model.',
-        nano_variant: 'Used by the next Nano Tracker run.'
+        nano_variant: 'Used by the next Nano Tracker run.', nano_anchor: 'Used by the next Nano Tracker run (T).'
       }[id] || ''));
       setRender();
       if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
