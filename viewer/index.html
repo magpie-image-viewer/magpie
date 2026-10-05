@@ -394,6 +394,7 @@
 
     #toolbar #t-more,
     #toolbar #t-set,
+    #toolbar #t-full,
     #toolbar #t-help {
       flex: none;
     }
@@ -3153,6 +3154,76 @@
       box-shadow: inset 0 -2px 0 var(--sel);
     }
 
+    /* full screen (Shift+F, the Full button): the top bar floats over the image, every bar fades after about 2 s without
+       a mouse move or key and comes back on the next one; the top bar stays while the activity area is busy */
+    html.full #viewer {
+      inset: 0;
+    }
+
+    html.full #status {
+      display: none;
+    }
+
+    html.full #app {
+      grid-template-rows: 1fr;
+    }
+
+    html.full #toolbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: var(--tbh);
+      z-index: 30;
+      background: rgba(24, 24, 26, .88);
+    }
+
+    html.full #tmore {
+      z-index: 31;
+    }
+
+    html.full #toolbar,
+    html.full #afpanel,
+    html.full #strip,
+    html.full #ticks,
+    html.full #dock,
+    html.full #ltools {
+      transition: opacity .35s;
+    }
+
+    html.full.idle #toolbar:not(:hover):not(:has(#act.busy)),
+    html.full.idle #afpanel,
+    html.full.idle #strip,
+    html.full.idle #ticks,
+    html.full.idle #dock,
+    html.full.idle #ltools {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    html.full.idle #stage {
+      cursor: none;
+    }
+
+    #fshint {
+      position: fixed;
+      top: calc(var(--tbh) + 10px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 40;
+      display: none;
+      padding: 8px 16px;
+      background: var(--accent, #3b82f6);
+      color: #fff;
+      border-radius: 4px;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, .5);
+    }
+
+    #fshint.on {
+      display: block;
+    }
+
     #tmore {
       position: fixed;
       z-index: 16;
@@ -3352,6 +3423,9 @@
       <rect x="8.5" y="2" width="5.7" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"
         stroke-dasharray="2 1.6" />
     </symbol>
+    <symbol id="ic-full" viewBox="0 0 16 16">
+      <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6" />
+    </symbol>
     <symbol id="ic-info" viewBox="0 0 16 16">
       <rect x="1.8" y="2" width="12.4" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.5" />
       <path d="M10 2v12" stroke="currentColor" stroke-width="1.5" />
@@ -3410,6 +3484,11 @@
           class="tbi" aria-hidden="true">
           <use href="#ic-info" />
         </svg>Info</button>
+      <button id="t-full"
+        title="Full screen (Shift+F): the image fills the screen; the bars fade after 2 s and come back on a mouse move or a key"><svg
+          class="tbi" aria-hidden="true">
+          <use href="#ic-full" />
+        </svg>Full</button>
       <button id="t-more"
         title="More: Filter, Focus map, Blur scale, EXIF, Library, Motion, Copy to folder, Edit EXIF rows">⋯</button>
       <button id="t-set"
@@ -3534,6 +3613,7 @@
         C C (twice within half a second) copies into the last used folder without this dialog.</div>
     </div>
   </div>
+  <div id="fshint">Click here to return to full screen (the browser needs a click)</div>
   <div id="toast"></div>
   <div id="rxed"></div>
   <div id="fpanel"></div>
@@ -3821,6 +3901,11 @@
               <td>y</td>
               <td>image tools column at the left of the image: show / hide (the choice is remembered; the keys of its
                 buttons work either way)</td>
+            </tr>
+            <tr>
+              <td>Shift+F</td>
+              <td>full screen: the bars fade after 2 s and return on a mouse move or a key; the top bar stays while
+                something is loading (the choice is remembered; the browser may ask for one click to re-enter)</td>
             </tr>
             <tr>
               <td>filmstrip</td>
@@ -8414,7 +8499,7 @@
     // also for buttons built later (a MutationObserver). A button without a hotkey is not listed and gets none.
     const HK = [
       ['#t-scores', 'H'], ['#t-bm', 'D'], ['#t-fmap', 'G'], ['#t-mbox', 'M'], ['#t-msub', 'M'], ['#t-set', 'O'], ['#t-help', '?'],
-      ['#t-trk', 'T'], ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-mbox', 'M'], ['#lt-msub', 'M'], ['#lt-fit', '0'], ['#lt-fmap', 'G'], ['#lt-scores', 'H'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', '0'], ['#t-info', 'I'], ['#infobtn', 'I'], ['#t-ltools', 'Y'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
+      ['#t-trk', 'T'], ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-mbox', 'M'], ['#lt-msub', 'M'], ['#lt-fit', '0'], ['#lt-fmap', 'G'], ['#lt-scores', 'H'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', '0'], ['#t-info', 'I'], ['#infobtn', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'Shift+F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
       ['#cull-browse', 'B'], ['.rate [data-clear]', 'Delete'],
       ['[data-lv="toggle"]', 'V'], ['[data-lv="close"]', 'V'], ['[data-lv="match"]', 'Shift+V'],
       ['[data-bs="close"]', 'R'], ['[data-bs="use"]', 'Shift+R'],
@@ -9316,7 +9401,7 @@
         a: () => toggleOv('box'), h: toggleScores,
         '1': () => rateGrade('sharp'), '2': () => rateGrade('slight'), '3': () => rateGrade('soft'), '4': () => rateGrade('verysoft'),
         '5': () => rateTag('motion'), '6': () => rateTag('wrongpart'), '7': () => rateTag('nosubject'),
-        d: () => bmToggle(), n: () => mvToggle(), N: () => mvMapToggle(), r: bsToggle, R: bsUseThis, v: lvToggle, V: lvMatch, e: exifCycle, E: () => rxOpen(!RX.edit), g: fmToggle, t: tkStart, T: tkClear,
+        d: () => bmToggle(), n: () => mvToggle(), N: () => mvMapToggle(), r: bsToggle, R: bsUseThis, v: lvToggle, V: lvMatch, e: exifCycle, E: () => rxOpen(!RX.edit), g: fmToggle, t: tkStart, T: tkClear, F: toggleFull,
         k: tkKind,
         m: () => setRating(S.rmode === 'sub' ? 'box' : 'sub'),
         Delete: rateClear,
@@ -9344,6 +9429,50 @@
         }[k] || common[k];
       }
       if (fn) { e.preventDefault(); fn(); }
+    }
+
+    // ---------- Full screen (Shift+F, the Full button) ----------
+    // The Fullscreen API on the whole page; html.full follows the browser's state (also when Esc leaves it). The choice is
+    // remembered ('full'); at the next start one entry is tried, and when the browser wants a user gesture a one-click hint
+    // is shown (no retry loop). Bars (html.idle) fade after FULL_IDLE_MS without a mouse move, press or key.
+    const FULL_IDLE_MS = 2000;   // quiet time before the bars fade in full screen
+    const FSC = { tm: 0, leaving: false };
+    const fullActive = () => !!document.fullscreenElement;
+    function fullWake() {
+      const h = document.documentElement;
+      h.classList.remove('idle'); clearTimeout(FSC.tm);
+      if (!h.classList.contains('full')) return;
+      FSC.tm = setTimeout(function again() {
+        // the menu stays while it is open; a busy activity area is kept by the CSS
+        if ($('#tmore').classList.contains('open')) FSC.tm = setTimeout(again, 500);
+        else document.documentElement.classList.add('idle');
+      }, FULL_IDLE_MS);
+    }
+    function fullHint(on) { $('#fshint').classList.toggle('on', !!on); }
+    function toggleFull() {
+      const h = document.documentElement;
+      if (!h.requestFullscreen) { toast('This browser has no full screen API.', true); return; }
+      if (fullActive()) { try { document.exitFullscreen(); } catch (e) { } return; }
+      fullHint(false);
+      h.requestFullscreen().catch(() => toast('The browser refused full screen.', true));
+    }
+    function fullSync() {
+      const on = fullActive(), h = document.documentElement;
+      h.classList.toggle('full', on); $('#t-full').classList.toggle('on', on);
+      if (!on) { clearTimeout(FSC.tm); h.classList.remove('idle'); }
+      else { fullHint(false); fullWake(); }
+      // a reload or a close leaves full screen too; that is not the user's choice and must not clear the remembered state
+      if (!FSC.leaving) try { store.set('full', on); } catch (e) { }
+      relayoutViewer();
+    }
+    document.addEventListener('fullscreenchange', fullSync);
+    window.addEventListener('beforeunload', () => { FSC.leaving = true; });
+    window.addEventListener('pagehide', () => { FSC.leaving = true; });
+    ['mousemove', 'mousedown', 'keydown', 'wheel'].forEach(t => document.addEventListener(t, fullWake, true));
+    $('#t-full').addEventListener('click', toggleFull);
+    $('#fshint').addEventListener('click', toggleFull);
+    if (store.get('full') && document.documentElement.requestFullscreen) {
+      try { document.documentElement.requestFullscreen().catch(() => fullHint(true)); } catch (e) { fullHint(true); }
     }
 
     setupUI();
