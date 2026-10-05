@@ -664,6 +664,12 @@
       background: rgba(0, 0, 0, .72);
     }
 
+    .cell .badge .lvi {
+      width: 14px;
+      height: 14px;
+      vertical-align: -3px;
+    }
+
     .cell .badge.bl {
       top: 19px;
     }
@@ -724,6 +730,25 @@
     #status b {
       color: var(--text);
       font-weight: 600;
+    }
+
+    /* level shape icon (lvIco): drawn in the text colour, so a chip shows it dark on its level colour */
+    .lvi {
+      width: 12px;
+      height: 12px;
+      vertical-align: -2px;
+      flex: none;
+    }
+
+    .chip .lvi {
+      margin-right: 4px;
+    }
+
+    .tbi {
+      width: 13px;
+      height: 13px;
+      vertical-align: -2px;
+      margin-right: 4px;
     }
 
     .chip {
@@ -1181,7 +1206,7 @@
       display: none;
       align-items: center;
       gap: 3px;
-      height: 22px;
+      height: 24px;
       padding: 0 12px;
       background: #151517;
       border-top: 1px solid var(--edge);
@@ -1195,12 +1220,23 @@
 
     #ticks i {
       flex: 0 1 28px;
-      height: 10px;
+      height: 14px;
       border-radius: 2px;
       background: var(--c, #4a4b50);
+      color: #111;
       opacity: .85;
       cursor: pointer;
-      min-width: 3px;
+      min-width: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    #ticks i .lvi {
+      width: 10px;
+      height: 10px;
+      vertical-align: 0;
     }
 
     #ticks i.cur {
@@ -3164,12 +3200,8 @@
       gap: 3px;
     }
 
-    #legend i::before {
-      content: '';
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--c);
+    #legend i {
+      color: var(--c);
     }
 
     html.ui-hud #hud {
@@ -3271,6 +3303,60 @@
 </head>
 
 <body>
+  <svg id="icons" width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <!-- level shapes: the nine levels differ by shape as well as colour (stroke and fill use currentColor) -->
+    <symbol id="lv-sharp" viewBox="0 0 16 16">
+      <path fill="currentColor" fill-rule="evenodd"
+        d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13zM4.2 8.2 5.6 6.8 7 8.2 10.4 4.8 11.8 6.2 7 11z" />
+    </symbol>
+    <symbol id="lv-likely" viewBox="0 0 16 16">
+      <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.7" />
+      <path d="M5 8.2l2.2 2.2L11 6" fill="none" stroke="currentColor" stroke-width="1.7" />
+    </symbol>
+    <symbol id="lv-unsure" viewBox="0 0 16 16">
+      <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.7" />
+      <path d="M8 2a6 6 0 0 0 0 12z" fill="currentColor" />
+    </symbol>
+    <symbol id="lv-soft" viewBox="0 0 16 16">
+      <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-dasharray="2.4 2" />
+      <circle cx="8" cy="8" r="1.9" fill="currentColor" />
+    </symbol>
+    <symbol id="lv-noedge" viewBox="0 0 16 16">
+      <rect x="2.5" y="2.5" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.7"
+        stroke-dasharray="2.6 2" />
+    </symbol>
+    <symbol id="lv-wrongpart" viewBox="0 0 16 16">
+      <circle cx="6" cy="6" r="3.8" fill="none" stroke="currentColor" stroke-width="1.7" />
+      <circle cx="11.5" cy="11.5" r="2.4" fill="currentColor" />
+    </symbol>
+    <symbol id="lv-nosubject" viewBox="0 0 16 16">
+      <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.7" />
+      <path d="M3.8 12.2 12.2 3.8" stroke="currentColor" stroke-width="1.7" />
+    </symbol>
+    <symbol id="lv-lost" viewBox="0 0 16 16">
+      <path d="M8 1.8 14.2 8 8 14.2 1.8 8z" fill="none" stroke="currentColor" stroke-width="1.7"
+        stroke-dasharray="2.6 2" />
+    </symbol>
+    <symbol id="lv-nodata" viewBox="0 0 16 16">
+      <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-dasharray="2.4 2" />
+      <path d="M5.2 8h5.6" stroke="currentColor" stroke-width="1.7" />
+    </symbol>
+    <!-- toolbar words -->
+    <symbol id="ic-levels" viewBox="0 0 16 16">
+      <circle cx="8" cy="8" r="2.4" fill="currentColor" />
+      <path d="M1.2 8C3 4.6 5.4 3 8 3s5 1.6 6.8 5c-1.8 3.4-4.2 5-6.8 5s-5-1.6-6.8-5z" fill="none" stroke="currentColor"
+        stroke-width="1.5" />
+    </symbol>
+    <symbol id="ic-tools" viewBox="0 0 16 16">
+      <rect x="1.8" y="2" width="4" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.5" />
+      <rect x="8.5" y="2" width="5.7" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"
+        stroke-dasharray="2 1.6" />
+    </symbol>
+    <symbol id="ic-info" viewBox="0 0 16 16">
+      <rect x="1.8" y="2" width="12.4" height="12" rx="1" fill="none" stroke="currentColor" stroke-width="1.5" />
+      <path d="M10 2v12" stroke="currentColor" stroke-width="1.5" />
+    </symbol>
+  </svg>
   <div id="app">
     <div id="toolbar">
       <button id="t-back" class="vonly" title="Back to the folder: close the image view">&lsaquo; Back</button>
@@ -3310,12 +3396,20 @@
           class="at"></span><span class="ab">
           <div></div>
         </span><span class="an"></span></div>
-      <button id="t-scores" title="Show / hide the focus levels (H). Hide them to rate blind."><span
-          data-uw="Levels">Scores</span></button>
+      <button id="t-scores" title="Show / hide the focus levels (H). Hide them to rate blind."><svg class="tbi"
+          aria-hidden="true">
+          <use href="#ic-levels" />
+        </svg><span data-uw="Levels">Scores</span></button>
       <button id="t-ltools" class="vonly"
-        title="Image tools: show or hide the column of image toggles at the left of the image (tracker, follow, AF box, outline, labels, fit, focus map)">Tools</button>
+        title="Image tools: show or hide the column of image toggles at the left of the image (tracker, follow, AF box, outline, labels, fit, focus map)"><svg
+          class="tbi" aria-hidden="true">
+          <use href="#ic-tools" />
+        </svg>Tools</button>
       <button id="t-info" class="vonly"
-        title="AF panel: the panel with the autofocus data of the frame (it also brings the filmstrip back)">Info</button>
+        title="AF panel: the panel with the autofocus data of the frame (it also brings the filmstrip back)"><svg
+          class="tbi" aria-hidden="true">
+          <use href="#ic-info" />
+        </svg>Info</button>
       <button id="t-more"
         title="More: Filter, Focus map, Blur scale, EXIF, Library, Motion, Copy to folder, Edit EXIF rows">⋯</button>
       <button id="t-set"
@@ -3786,6 +3880,8 @@
     const $ = s => document.querySelector(s);
     const VCOL = { sharp: '#3fb950', likely: '#a3d65c', unsure: '#e3c341', soft: '#e5534b', noedge: '#d9822b', wrongpart: '#ff6fb5', nosubject: '#a58fd6', lost: '#8d8f96', nodata: '#6b6d73' };
     const VNAME = { sharp: 'sharp', likely: 'likely sharp', unsure: 'unsure', soft: 'soft', noedge: 'no crisp edge', wrongpart: 'wrong part sharp', nosubject: 'no subject found', lost: 'lost (no box)', nodata: 'no data' };
+    // the shape of a level (sprite in the page head): sharp = filled check circle ... no data = dashed circle with a dash
+    const lvIco = (k, px) => VCOL[k] ? `<svg class="lvi"${px ? ` width="${px}" height="${px}"` : ''} aria-hidden="true"><use href="#lv-${k}"/></svg>` : '';
     const VSHORT = { sharp: 'sharp', likely: 'likely', unsure: 'unsure', soft: 'soft', noedge: 'no edge', wrongpart: 'wrong part', nosubject: 'no subject' };
     // Blur Meter (field/blurmeter.py): the motion blur of the selected subject, next to the AF level; a distinct colour scale
     const BCOL = { none: '#6fb7c9', slight: '#8fa0ff', visible: '#c98bff', heavy: '#ff7a3d' };
@@ -4727,7 +4823,7 @@
       const col = sc && f.level ? VCOL[f.level] : '#ffffff';
       if (S.ov.box && box) over += place(box, 'box', col);
       if (S.ov.box) for (const p of pts) over += place(p, 'pt', '#ffffff');
-      const badge = sc && VSHORT[f.level] ? `<div class="badge" style="color:${VCOL[f.level]}" title="p_sharp ${fmt(f.fa_p, 2)}${f._trk ? ' · from the selected subject (Shift+T clears)' : ''}">${VSHORT[f.level]}${f._trk ? ' <span style="color:' + TK_COL + '">T</span>' : ''}</div>` : '';
+      const badge = sc && VSHORT[f.level] ? `<div class="badge" style="color:${VCOL[f.level]}" title="${esc(VNAME[f.level])} · p_sharp ${fmt(f.fa_p, 2)}${f._trk ? ' · from the selected subject (Shift+T clears)' : ''}">${lvIco(f.level)} ${VSHORT[f.level]}${f._trk ? ' <span style="color:' + TK_COL + '">T</span>' : ''}</div>` : '';
       const bm = sc ? blurOf(f) : null;
       const bbadge = bm ? `<div class="badge bl" style="color:${bm.weak ? '#8a8a8a' : BCOL[bm.lvl] || '#fff'}" title="${esc(blurTip(bm))}">${bm.weak ? 'blur ?' : bm.lvl === 'none' ? 'no blur' : (bm.sat ? '≥ ' : '') + fmt(bm.px, 0) + ' px'}</div>` : '';
       const mr = myRate(f), ro = rateOf(f), ur = mr ? `<div class="ur rc" title="your rating: ${esc(ro.label)}">${ro.html}</div>` : '';
@@ -5248,7 +5344,7 @@
       const how = ta ? `<span class="note" style="color:${TK_COL}" title="The selected subject replaces this burst's levels in every mode (Shift+T clears)">tracked · ${esc(TK_NAME[ta.tracker] || ta.tracker)}</span>`
         : `<span class="note" title="${U('Rating', 'Rating mode')} (M)">${esc(ratingName())}</span>`;
       const pn = fin(fr.fa_p) ? `${iconFocus(11)}<span class="dot" style="background:${VCOL[v]}" title="level colour"></span><span class="note" title="P(sharp)">${fmt(fr.fa_p, 2)}</span> ` : '';
-      let lines = [`<div>${pn}<span class="chip" style="background:${VCOL[v]}">${esc(VNAME[v] || v)}</span> ${how}</div>`];
+      let lines = [`<div>${pn}<span class="chip" style="background:${VCOL[v]}">${lvIco(v)}${esc(VNAME[v] || v)}</span> ${how}</div>`];
       const pnote = fin(fr.fa_p) ? (ta ? trkNote(fr) : mergedTag(fr)).trim() : '';
       if (pnote) lines.push(`<div>${pnote}</div>`);
       lines.push(blurRow(fr));
@@ -5580,7 +5676,7 @@
       uiApply();
     }
     function legendHtml() {
-      return '<span id="legend">' + ['sharp', 'likely', 'unsure', 'soft', 'noedge', 'wrongpart'].map(k => `<i style="--c:${VCOL[k]}">${esc(VSHORT[k])}</i>`).join('') + '</span>';
+      return '<span id="legend">' + ['sharp', 'likely', 'unsure', 'soft', 'noedge', 'wrongpart'].map(k => `<i style="--c:${VCOL[k]}">${lvIco(k)} ${esc(VSHORT[k])}</i>`).join('') + '</span>';
     }
     function afPanel(fr) {
       const el = $('#afpanel'), dk = $('#dock');
@@ -6135,7 +6231,7 @@
     function lchipRefresh(fr) {
       const el = $('#lchip'), f = S.frames.get(fr.file) || fr, on = scoresOn() && !!f.level && !!VNAME[f.level] && !f.error;
       el.classList.toggle('on', on);
-      el.innerHTML = on ? `<span class="chip" style="background:${VCOL[f.level]}">${esc(VNAME[f.level])}</span>` +
+      el.innerHTML = on ? `<span class="chip" style="background:${VCOL[f.level]}">${lvIco(f.level)}${esc(VNAME[f.level])}</span>` +
         `<span>${fin(f.fa_p) ? 'p ' + fmt(f.fa_p, 2) + ' · ' : ''}${esc(f._trk ? 'tracked' : ratingName())}</span>` : '';
     }
     // The burst tick strip under the image (shown while the filmstrip is hidden): one tick per frame of the shown frame's burst,
@@ -6152,7 +6248,7 @@
       el.classList.add('on');
       if (key === TKS.key) return;
       TKS.key = key;
-      el.innerHTML = fs.map((f, i) => `<i data-k="${k0 + i}" class="${k0 + i === k ? 'cur' : ''}" style="--c:${sc && VCOL[f.level] ? VCOL[f.level] : '#4a4b50'}" title="${esc(f.file)}${sc && VNAME[f.level] ? ' · ' + esc(VNAME[f.level]) : ''}"></i>`).join('');
+      el.innerHTML = fs.map((f, i) => `<i data-k="${k0 + i}" class="${k0 + i === k ? 'cur' : ''}" style="--c:${sc && VCOL[f.level] ? VCOL[f.level] : '#4a4b50'}" title="${esc(f.file)}${sc && VNAME[f.level] ? ' · ' + esc(VNAME[f.level]) : ''}">${sc ? lvIco(f.level) : ''}</i>`).join('');
     }
     // The zoom the user chose (wheel, x) is kept in V.zpct and localStorage; fit and the default zoom-in leave it alone.
     function saveZoom(z) { V.zpct = z; store.set('zpct', z); }
@@ -7768,7 +7864,7 @@
     function lvLevelChip(p, t) {
       if (!fin(p)) return '';
       const b = p >= t[0] ? 'sharp' : p >= t[1] ? 'likely' : p >= t[2] ? 'unsure' : 'soft';
-      return `<span class="chip" style="background:${VCOL[b]}">${esc(VNAME[b])}</span>`;
+      return `<span class="chip" style="background:${VCOL[b]}">${lvIco(b)}${esc(VNAME[b])}</span>`;
     }
     // tile count: 0 = no tile qualified (L, the library's noedge); 4 = the median of the labelled frames
     function lvTiles(n) {
@@ -7995,7 +8091,7 @@
       const b = p >= th[0] ? 'sharp' : p >= th[1] ? 'likely' : p >= th[2] ? 'unsure' : 'soft';
       const stops = [['soft', 0, th[2]], ['unsure', th[2], th[1]], ['likely', th[1], th[0]], ['sharp', th[0], 1]]
         .map(([n, lo, hi]) => `${VCOL[n]} ${(100 * lo).toFixed(1)}% ${(100 * hi).toFixed(1)}%`).join(',');
-      return `<div class="lvv"><span class="chip" style="background:${VCOL[b]}">${esc(VNAME[b] || b)}</span><b>${lvF(p, 2)}</b><span class="dim">P(sharp)</span>${lvDecode()}</div>` +
+      return `<div class="lvv"><span class="chip" style="background:${VCOL[b]}">${lvIco(b)}${esc(VNAME[b] || b)}</span><b>${lvF(p, 2)}</b><span class="dim">P(sharp)</span>${lvDecode()}</div>` +
         lvBar(`linear-gradient(90deg,${stops})`, Math.max(0, Math.min(1, p)), false, true) +
         `<div class="lvsub"><span>soft</span><span>${esc(src)}</span><span>sharp</span></div>`;
     }
@@ -8048,7 +8144,7 @@
         const level = sc.level, col = VCOL[level] || '#888';
         h += lsh +
           `<table>${rows}<tr class="sum"><td>z</td><td></td><td></td><td class="r">${lvF(sc.z, 2)}</td><td></td></tr></table>` +
-          `<div><span class="chip" style="background:${col}">${esc(VNAME[level] || level)}</span>library p = 1 / (1 + e<sup>−z</sup>) = <b>${lvF(sc.p, 3)}</b></div>` +
+          `<div><span class="chip" style="background:${col}">${lvIco(level)}${esc(VNAME[level] || level)}</span>library p = 1 / (1 + e<sup>−z</sup>) = <b>${lvF(sc.p, 3)}</b></div>` +
           `<div class="dim">sharp p ≥ ${lvF(sc.thresholds.sharp, 1)} (z ≥ ${lvF(zt.sharp, 2)}) · likely ≥ ${lvF(sc.thresholds.likely, 1)} (z ≥ ${lvF(zt.likely, 2)}) · unsure ≥ ${lvF(sc.thresholds.unsure, 1)}</div>`;
         if (sc.provisional) h += `<div class="dim">Provisional coefficients: fitted on unrated frames against the AF-box level, not on your ratings yet.</div>`;
         if (sc.tex_fallback) h += `<div>No edge tile qualified, but the box holds texture above the grain: p is the texture score p<sub>tex</sub> = <b>${lvF(sc.p_tex, 3)}</b> (texture ratio ${lvF(sc.tx, 3)} ${W('tx', sc.tx)}), not the terms above.</div>`;

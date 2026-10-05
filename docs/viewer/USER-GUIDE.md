@@ -414,6 +414,8 @@ On every frame with an AF box a second badge sits under the level badge on the t
 
 The level is the main verdict for each frame. It is computed in `field/focus_abs.py` (`classify`) and `field/burst.py` (`analyse`). `p_sharp` is the model probability that the bird in the AF box is sharp; any part of the bird counts.
 
+Every level has a colour and a shape, so the levels can be told apart without colour: sharp is a filled circle with a check, likely a circle outline with a check, unsure a half-filled circle, soft a dashed ring around a dot, no crisp edge a dashed square, wrong part sharp a small circle with an offset dot, no subject found a circle with a slash, lost a dashed diamond, no data a dashed circle with a dash. The shape is on every level chip, grid badge, burst tick and legend entry; the filmstrip bars keep their colour and their hover tip names the level.
+
 | Level | Colour | Rule | Meaning |
 |---|---|---|---|
 | sharp | green `#3fb950` | `p_sharp ≥ 0.80` | Out of fold, you rated 89 % of the frames in this level sharp (85 to 96 % in every ISO level). |
