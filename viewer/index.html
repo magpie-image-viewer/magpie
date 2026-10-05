@@ -3975,8 +3975,9 @@
       <p class="note"><span data-uw="Rating (M)">Rating mode (M)</span>: <b>AF box</b> rates the subject inside the
         camera's box;
         <b>Subject</b> rates all of the subject wherever the box is, so a frame whose box lagged behind can still pass.
-        It needs a selected subject: in Subject mode <i>Auto Seed</i> selects one in every burst by itself (the detected
-        subject closest to the AF box), and T replaces it by hand. Tiles where something else (a twig, a leaf, a blade)
+        It needs a selected subject: T selects one by hand, and with the <i>Auto Seed</i> setting on the Subject mode
+        selects one in every burst by itself (the detected subject closest to the AF box). Without a selection a frame
+        shows the level of its AF box. Tiles where something else (a twig, a leaf, a blade)
         crosses the subject are left out and hatched red.
         Levels in Subject mode: sharp / likely / unsure / soft, "no edge" (no measurable tile, or every tile rejected),
         "no subject" (none selected, none found, or out of frame in this frame). An automatic selection sets the levels
@@ -4327,6 +4328,10 @@
     // the Subject mode setting "AF box level when no subject" (GET / POST /api/subjfallback, config.json
     // subject_af_fallback, default on): a frame the Subject mode has no data for shows its AF-box level
     const SF = { on: true };
+    // the Auto Seed setting (GET / POST /api/autoseedset, config.json auto_seed, default off): on, the Subject mode seeds
+    // every burst without a selection by itself (the AS queue below); off, nothing seeds but T
+    const ASET = { on: false };
+    getJSON('/api/autoseedset').then(j => { if (!!j.on !== ASET.on) { ASET.on = !!j.on; asSetting(); } }).catch(() => { });
     getJSON('/api/subjfallback').then(j => { if (!!j.on !== SF.on) { SF.on = !!j.on; projectAll(); if (S.dir) refresh(); } }).catch(() => { });
     function projectFrame(f) {
       if (!f || !f.levels) return;
@@ -4935,7 +4940,7 @@
       const nt = b.n - (b.lost || 0);
       if (sc && nt > 0) parts.push(`<span>sharp ${b.level_sharp ?? 0} · likely ${b.level_likely ?? 0}${b.level_wrong ? ` · wrong part ${b.level_wrong}` : ''} of ${nt} tracked</span>`);
       if (b._afb) parts.push('<span class="d" title="No subject is selected in this burst: its levels are the AF box\u2019s (Settings: Subject mode, AF box level when no subject)">AF box levels</span>');
-      if (S.rmode === 'sub' && asCleared(b.burst) && !taBurst(b.burst)) parts.push('<span class="d" title="' + ASCLR_TIP + '">subject cleared</span>');
+      if (S.rmode === 'sub' && asCleared(b.burst) && !taBurst(b.burst)) parts.push('<span class="d" title="' + asClrTip() + '">subject cleared</span>');
       else if (S.rmode === 'sub' && asNoSubj(b.burst) && !taBurst(b.burst)) parts.push('<span class="d" title="Auto Seed tried several frames of this burst and the detector found no subject. Press T to select one.">no subject found</span>');
       if (b.lost) parts.push(`<span class="d">lost ${b.lost}</span>`);
       if (b.frozen) parts.push(`<span class="d">frozen ${b.frozen}</span>`);
@@ -5553,7 +5558,7 @@
       const ta = fr._trk ? taShown(fr.burst) : null;
       const how = fr._afb ? `<span class="note" title="No subject was measured on this frame, so the AF-box level stands in (Settings: Subject mode, AF box level when no subject). T selects the subject of this burst">AF box (no subject)</span>`
         : ta ? `<span class="note" style="color:${TK_COL}" title="The selected subject replaces this burst's levels in every mode (Shift+T clears)">tracked · ${esc(TK_NAME[ta.tracker] || ta.tracker)}</span>`
-        : `<span class="note" title="${U('Rating', 'Rating mode')} (M)">${esc(ratingName())}</span>`;
+          : `<span class="note" title="${U('Rating', 'Rating mode')} (M)">${esc(ratingName())}</span>`;
       const pn = fin(fr.fa_p) ? `${iconFocus(11)}<span class="dot" style="background:${VCOL[v]}" title="level colour"></span><span class="note" title="P(sharp)">${fmt(fr.fa_p, 2)}</span> ` : '';
       let lines = [`<div>${pn}<span class="chip" style="background:${VCOL[v]}">${lvIco(v)}${esc(VNAME[v] || v)}</span> ${how}</div>`];
       const pnote = fin(fr.fa_p) ? (ta ? trkNote(fr) : mergedTag(fr)).trim() : '';
@@ -5899,7 +5904,7 @@
       const sgn = v => fin(v) ? (v > 0 ? '+' + v : '' + v) : esc(v ?? '–');
       el.innerHTML = `<div style="color:#fff;font-weight:600;font-size:13px">${esc(fr.file)}</div>` +
         `<div class="note">${esc(S.dir)}</div>` + precapLine(fr) + scoreBlock(fr, true) +
-        (S.rmode === 'sub' && asCleared(fr.burst) && !taBurst(fr.burst) ? '<div class="note">Subject: ' + ASCLR_TIP + '</div>' : '') +
+        (S.rmode === 'sub' && asCleared(fr.burst) && !taBurst(fr.burst) ? '<div class="note">Subject: ' + asClrTip() + '</div>' : '') +
         (S.rmode === 'sub' && asNoSubj(fr.burst) && !taBurst(fr.burst) ? '<div class="note">Subject: no subject found in this burst (Auto Seed tried several frames). Press T to select one.</div>' : '') +
         `<button class="lvbtn${LV.on ? ' on' : ''}" data-lv="toggle" title="Library view (V): what the C++ sharpness library analysed in the AF box and which pixels decide its score">${U('Library view', 'What the library sees')}</button>` +
         sect('af', 'Autofocus', exfBlock('af', fr), esc(fr.ServoAFCharacteristics ?? '')) +
@@ -7187,7 +7192,7 @@
       delete TA.b[String(fr.burst)];
       AS.cleared.add(asKey(fr.burst)); AS.tried.add(asKey(fr.burst));   // Auto Seed must not fill it again by itself
       taRefresh(fr.burst);
-      toast(S.rmode === 'sub' ? 'Subject cleared: T selects one; switching the rating mode re-seeds.' : 'Subject cleared: the burst shows the AF box levels again.');
+      toast(S.rmode === 'sub' ? 'Subject cleared: T selects one' + (ASET.on ? '; switching the rating mode re-seeds.' : '.') : 'Subject cleared: the burst shows the AF box levels again.');
       afPanel(fr);
     }
     function taRefresh(burst) {
@@ -7303,7 +7308,7 @@
     // cleared: bursts whose subject the user cleared with Shift+T. Auto Seed leaves them empty until T selects one or the
     // rating mode is switched to Subject again (asMode); the status line and the AF panel say so.
     const asCleared = b => AS.cleared.has(S.dir + '|' + b);
-    const ASCLR_TIP = 'subject cleared · T selects one · switching mode re-seeds';
+    const asClrTip = () => 'subject cleared · T selects one' + (ASET.on ? ' · switching mode re-seeds' : '');
     // Progress shows in the status bar and the viewer line, not in toasts, so bursts that arrive while the analysis
     // pass runs seed quietly. Only a run the user started (switching to Subject mode, opening a folder) ends with one
     // summary toast (loud); errors toast once.
@@ -7313,15 +7318,20 @@
       AS.tok++; AS.q = []; AS.cur = null; AS.run = false; AS.total = AS.done = AS.none = 0; AS.err = false; AS.loud = AS.want = false;
       if (reset) { AS.tried = new Set(); AS.nnNote = false; AS.cleared = new Set(); }
     }
-    function asMode() {
-      if (S.rmode === 'sub') { AS.tried = new Set(); AS.cleared = new Set(); AS.err = false; AS.nnNote = false; asKick(true); }   // a user switch re-seeds cleared bursts too
+    function asMode(off) {
+      if (S.rmode === 'sub' && !off) { AS.tried = new Set(); AS.cleared = new Set(); AS.err = false; AS.nnNote = false; asKick(true); }   // a user switch re-seeds cleared bursts too
       else {
         const part = Object.keys(TA.b).filter(k => TA.b[k].partial && TA.b[k].auto);
         asCancel(true);
         for (const k of part) { delete TA.b[k]; taRefresh(k); }
       }
     }
+    // the setting changed (or arrived at load): on in the Subject mode starts the queue as a mode switch does, off cancels it
+    function asSetting() {
+      if (ASET.on) { if (S.rmode === 'sub') asMode(); } else asMode(true);
+    }
     function asKick(user) {
+      if (!ASET.on) return;          // Auto Seed off: only T selects a subject
       if (user) AS.want = true;      // the user asked; the batch that starts next ends with one summary toast
       if (S.rmode !== 'sub' || !S.dir || S.state !== 'done' || TA.pending || TA.dir !== S.dir || !S.bursts.size) return;
       if (!S.nn.on) {
@@ -7518,7 +7528,7 @@
       if (TK.busy) return `  ·  <span style="color:#889">tracking the burst …</span>`;
       if (TK.err) return `  ·  <span style="color:#f88">track: ${esc(TK.err)}</span>`;
       const ap = fr && taShown(fr.burst);
-      if (!ap && fr && S.rmode === 'sub' && asCleared(fr.burst) && !taBurst(fr.burst)) return `  ·  <span style="color:#889">${ASCLR_TIP}</span>`;
+      if (!ap && fr && S.rmode === 'sub' && asCleared(fr.burst) && !taBurst(fr.burst)) return `  ·  <span style="color:#889">${asClrTip()}</span>`;
       if (!ap && fr && taBurst(fr.burst)) return `  ·  <span style="color:#889">auto subject kept for Subject mode</span>`;
       if (ap && (!TK.res || !tkOf(fr))) return '';   // the selector line names the tracker; no note is needed
       if (!TK.res) return '';
@@ -9176,8 +9186,10 @@
       b += `<h4>${U('Focus levels', 'Scores')}</h4>`;
       b += row(U('Show levels', 'Focus levels'), 'H', sw('data-set="scores"', S.showScores, 'Show the focus levels and P(sharp); hide them to rate blind'), '');
       b += row(U('Rating', 'Rating mode'), 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, 'Which measurement sets the level: the AF box or the subject');
-      const sft = 'Subject mode: a frame with no subject measurement (no subject selected in its burst yet: Auto Seed has not reached it, Auto Seed or the neural networks are off, or the selection was cleared) shows the level of its AF box, marked AF box, instead of no data. A subject selected with T or by Auto Seed replaces it. Off: such frames show no data. Saved in the viewer config';
+      const sft = 'Subject mode: a frame with no subject measurement (no subject selected in its burst yet: T has not been pressed, Auto Seed has not reached it, Auto Seed or the neural networks are off, or the selection was cleared) shows the level of its AF box, marked AF box, instead of no data. A subject selected with T or by Auto Seed replaces it. Off: such frames show no data. Saved in the viewer config';
       b += row('Subject mode · AF box level when no subject', '', sw(`data-sf="${SF.on ? 0 : 1}"`, SF.on, sft), sft);
+      const ast = 'Subject mode: select a subject in every burst by itself (the detector runs on a seed frame of each burst, then the burst is tracked), when you switch to the Subject mode, open a folder or new bursts arrive. Off (default): nothing looks for subjects until you press T, and bursts without a selection show the level of their AF box (see the setting above). Switching it off stops a running queue. Saved in the viewer config';
+      b += row('Subject mode · Auto Seed', '', sw(`data-as="${ASET.on ? 0 : 1}"`, ASET.on, ast), ast);
       b += '<h4>Rating</h4>';
       const rtt = 'For building a labelled set of your own ratings: the grade buttons in the AF panel (1–4 grade, 5–7 situation tags, Delete clears), Shift+click in-focus mark, blind folders, the My ratings filters and the rating chips on thumbnails. Off: all of that is hidden and the keys do nothing; the ratings file is kept. Default on when the ratings file already holds ratings. Saved in the viewer config';
       b += row(U('My ratings', 'Rating tools'), '', sw(`data-rt="${RT.on ? 0 : 1}"`, RT.on, rtt), rtt);
@@ -9371,6 +9383,7 @@
         if (d.nn) return switchNN(d.nn === '1');
         if (d.rt) return switchRT(d.rt === '1');
         if (d.sf) return switchSF(d.sf === '1');
+        if (d.as) return switchAS(d.as === '1');
         if (d.mvx) { S.mvx = d.mvx === '1'; store.set('mvx', S.mvx); if (!S.mvx) mvToggle(false); tbSync(); return setRender(); }
         if (d.xshow) { S.xshow = d.xshow === '1'; store.set('xshow', S.xshow); return setRender(); }
         if (d.subjstyle) return subjStyleSet(d.subjstyle);
@@ -9436,6 +9449,15 @@
     function applyRT(j) {
       RT.on = !!j.on; RT.setting = j.setting ?? null; RT.rated = j.rated || 0;
       document.documentElement.classList.toggle('norate', !RT.on);
+    }
+    async function switchAS(on) {
+      const [code, j] = await postJSON('/api/autoseedset', { on });
+      if (code !== 200 || !j.ok) return toast(j.error || `Auto Seed: HTTP ${code}`, true);
+      ASET.on = !!j.on;
+      asSetting();
+      toast(ASET.on ? (S.rmode === 'sub' ? 'Auto Seed on: the Subject mode selects a subject in every burst by itself' : 'Auto Seed on: it starts when you switch to the Subject mode')
+        : 'Auto Seed off: only T selects a subject');
+      if (S.dir) refresh();
     }
     async function switchSF(on) {
       const [code, j] = await postJSON('/api/subjfallback', { on });
