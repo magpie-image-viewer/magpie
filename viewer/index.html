@@ -4695,20 +4695,19 @@
         if (S.dir === d && busy(st)) pollDir(d); else if (S.dir === d) asKick();
       }, 700);
     }
-    // pass 1 and the backend re-run go straight into the activity area (act); the idle line shows the box backend
+    // pass 1 and the box re-run go straight into the activity area (act)
     function progress(st) {
       if (st.state === 'running') act.set('pass1', st.phase || `analysing ${st.done}/${st.total}`, st.done / Math.max(1, st.total), 2);
       else act.clear('pass1');
       const b = st.box || {};
-      if (reboxing(st) && b.total > 0) act.set('rebox', `re-analysing ${b.done}/${b.total} (${b.backend})`, b.done / Math.max(1, b.total), 7);
+      if (reboxing(st) && b.total > 0) act.set('rebox', `re-analysing ${b.done}/${b.total}`, b.done / Math.max(1, b.total), 7);
       else act.clear('rebox');
       const d = st.det || {};
       const dtip = d.reason === 'disabled' ? 'The subject detector is turned off (--detector off, MAGPIE_DETECTOR=off or MAGPIE_SUBJECT=0): T selects a subject by dragging a box and follows it with the Template Tracker (a box only, no mask).'
         : d.reason === 'nn' ? 'Neural networks are switched off in the settings: T selects a subject by dragging a box and follows it with the Template Tracker (a box only, no mask).'
           : d.reason ? 'The subject detector is not available (needs onnxruntime or ncnn and a model, docs/getting-started/DETECTOR.md): T selects a subject by dragging a box and follows it with the Template Tracker (a box only, no mask).' : '';
-      const btip = b.backend ? `Box features: ${b.backend} backend (requested: ${b.requested || '?'}). ${b.reason || ''}` +
-        (st.gate && st.gate.lines ? `\nNoise Gate (RAW Detail features of the Fusion Score):\n${st.gate.lines.join('\n')}` : '') : '';
-      act.idle = { text: st.state === 'error' ? 'analysis failed: ' + st.err : b.backend ? `box: ${b.backend}` : '', err: st.state === 'error', tip: [btip, dtip, st.orf ? st.orf.tip : ''].filter(Boolean).join('\n\n') };
+      const btip = st.gate && st.gate.lines ? `Noise Gate (RAW Detail features of the Fusion Score):\n${st.gate.lines.join('\n')}` : '';
+      act.idle = { text: st.state === 'error' ? 'analysis failed: ' + st.err : '', err: st.state === 'error', tip: [btip, dtip, st.orf ? st.orf.tip : ''].filter(Boolean).join('\n\n') };
       act.draw();
     }
     function rebuildList() {
@@ -6002,7 +6001,6 @@
         ['Subject Detector (YOLO)', fr.subj_box ? `found ${fmt(fr.fa_s_conf, 2)} (dashed) · outline edge fit σ<sub>25</sub> ${fmt(fr.fa_s_bf25, 2, ' px')} (${fr.fa_s_bfn ?? 0} pts) · boundary σ ${fmt(fr.fa_s_bb, 2, ' px')} · interior σ<sub>25</sub> ${fmt(fr.fa_s_ob25, 2, ' px')} · ${fmt(fin(fr.fa_s_cov) ? 100 * fr.fa_s_cov : NaN, 0, " %")} of box on subject${fin(fr.fa_s_bbn) && fr.fa_s_bbn >= 50 ? ' · p shown is p<sub>subject</sub>' : ''}` : fr.fa_s_conf === 0 ? 'no subject found near the box' : 'detector not run'],
       ];
       const rest = [
-        ['Box features', fr.box_backend === 'cpp' ? 'cpp (C++ sharpness library, contrast model)' : fr.box_backend ? esc(fr.box_backend) : 'numpy (older cache row, analysed again)'],
         ['Old: es / reference', `${fmt(fr.es, 3)} / ${fmt(fr.es_ref, 3)} (floor ${fmt(fr.floor, 0)})`],
         ['Old: es_rel', fmt(fr.es_rel, 3) + (fr.ref_scope ? ` · ref ${esc(fr.ref_scope)}` : ' · no reference') + ` · ${esc(fr.verdict)}`],
         ['Ring vs box (bg_rel)', fmt(fr.bg_rel, 2)],
@@ -7032,7 +7030,7 @@
           `, step to next ${st(sk.next)}, to previous ${st(sk.prev)}, ${sk.sharp_shot} sharp chunks here, ${Math.round(100 * (sk.covered || 0))} % of the frame sharp somewhere in the stack`;
       }
       if (sk && sk.error) return `  ·  <span style="color:#f88">Stack Map: ${esc(sk.error)}</span>`;
-      return `  ·  focus map (${esc(FM.d.backend)}, ${Math.round(FM.d.decode_ms + FM.d.measure_ms)} ms): sharpest ${n(f.p_max)}` +
+      return `  ·  focus map (${Math.round(FM.d.decode_ms + FM.d.measure_ms)} ms): sharpest ${n(f.p_max)}` +
         `${f.d_rel === null || f.d_rel === undefined ? '' : ` at ${(+f.d_rel).toFixed(1)} chunks from the AF box`}, AF chunk ${n(f.p_af)}`;
     }
     // ---------- Defocus layer of the library view: the Defocus Map of the AF box plus a margin (GET /api/defocus), display only ----------
@@ -8070,9 +8068,8 @@
     function lvWhy(d) {
       if (d.retry) return 'Not analysed yet: the view appears when the analysis reaches this frame.';
       if (d.blind) return 'Hidden while scores are hidden (blind rating): the layers would hint at the level. Show scores to open it.';
-      const src = `Box features here: ${d.backend || 'numpy'} backend.`;
-      if (d.library === false) return `Needs the C++ library: ${d.unavailable}. ${src}`;
-      return `No library view for this frame: ${d.unavailable}. ${src}`;
+      if (d.library === false) return `Needs the C++ library: ${d.unavailable}.`;
+      return `No library view for this frame: ${d.unavailable}.`;
     }
     function lvF(v, n = 3) { return fin(v) ? (+v).toFixed(n) : '–'; }
     // Plain words next to the library view's numbers (display only: no stored value, level or score depends on them).
@@ -8443,7 +8440,6 @@
       let sl = '';
       if (s.compared && d.dec !== 'raw') sl += s.differ?.length ? `<b>Differs from the stored row</b> in ${esc(s.differ.join(', '))}. ` : `Same as the stored row (${s.compared} library features). `;
       if (sc && s.level) sl += `Stored level: ${esc(VNAME[s.level] || s.level)}${s.detector_changed ? ` (box only: ${esc(VNAME[s.box_level] || s.box_level)}; the subject detector changed it)` : ''}. `;
-      if (s.backend && s.backend !== 'cpp') sl += `This folder's box features come from the ${esc(s.backend)} backend; this is what the library measures.`;
       if (sl) h += `<div class="dim">${sl}</div>`;
       const gr = lvGrids(d), xs = [...new Set(gr.map(g => g[0]))].sort((p, q) => p - q), ys = [...new Set(gr.map(g => g[1]))].sort((p, q) => p - q);
       const gn = LV.gate === 'n', q75 = LV.gq === 'q75', gv = g => g.length > 7 ? g[gn ? (q75 ? 7 : 3) : (q75 ? 6 : 2)] : g[gn ? 3 : 2];
