@@ -4026,20 +4026,21 @@
         <div class="gr" role="presentation"><span class="gl">Follow</span><span class="gs">Follow</span></div><button
           id="lt-ft" data-tipt="Follow AF box"
           data-tip="Follow target (L): what the zoomed view stays centred on, the AF box or the Subject. Press to switch."
-          aria-label="Follow target" aria-pressed="false"><span class="seg2" aria-hidden="true"><span class="sg-af"><svg viewBox="0 0 16 16" width="16" height="16" style="stroke-width:1">
-              <rect x="6" y="6" width="4" height="4" style="fill:currentColor" />
-              <rect x="1.5" y="1.5" width="3" height="3" />
-              <rect x="6.5" y="1.5" width="3" height="3" />
-              <rect x="11.5" y="1.5" width="3" height="3" />
-              <rect x="1.5" y="6.5" width="3" height="3" />
-              <rect x="11.5" y="6.5" width="3" height="3" />
-              <rect x="1.5" y="11.5" width="3" height="3" />
-              <rect x="6.5" y="11.5" width="3" height="3" />
-              <rect x="11.5" y="11.5" width="3" height="3" />
-            </svg></span><span class="sg-sub"><svg viewBox="0 0 16 16" width="16" height="16">
-              <circle cx="8" cy="5.5" r="2.4" />
-              <path d="M3 14c0-3 2.2-4.6 5-4.6s5 1.6 5 4.6" />
-            </svg></span></span></button>
+          aria-label="Follow target" aria-pressed="false"><span class="seg2" aria-hidden="true"><span class="sg-af"><svg
+                viewBox="0 0 16 16" width="16" height="16" style="stroke-width:1">
+                <rect x="6" y="6" width="4" height="4" style="fill:currentColor" />
+                <rect x="1.5" y="1.5" width="3" height="3" />
+                <rect x="6.5" y="1.5" width="3" height="3" />
+                <rect x="11.5" y="1.5" width="3" height="3" />
+                <rect x="1.5" y="6.5" width="3" height="3" />
+                <rect x="11.5" y="6.5" width="3" height="3" />
+                <rect x="1.5" y="11.5" width="3" height="3" />
+                <rect x="6.5" y="11.5" width="3" height="3" />
+                <rect x="11.5" y="11.5" width="3" height="3" />
+              </svg></span><span class="sg-sub"><svg viewBox="0 0 16 16" width="16" height="16">
+                <circle cx="8" cy="5.5" r="2.4" />
+                <path d="M3 14c0-3 2.2-4.6 5-4.6s5 1.6 5 4.6" />
+              </svg></span></span></button>
         <div class="gr" role="presentation"><span class="gl">Rating</span><span class="gs">Rate</span></div><button
           id="lt-rate" data-tipt="Rating: AF box"
           data-tip="Rating mode, AF box (M): is the subject sharp inside the camera's AF box? (the shipped rating). Press to switch to Subject."
@@ -4367,7 +4368,8 @@
             <tr>
               <td>m</td>
               <td><span>Rating: AF box / Subject</span> (in Subject mode the rejected tiles
-                hatched red); switching to Subject selects a subject in every burst by itself</td>
+                hatched red); with Auto Seed on (Settings, off by default), switching to Subject selects a subject in
+                every burst by itself</td>
             </tr>
             <tr>
               <td>click</td>
@@ -4388,8 +4390,10 @@
               <td>switch the follow target between the AF box and the Subject (the selected subject, T, else the
                 detector box of
                 the source in use) and re-zoom onto it; Shift+L does the same. With no subject the switch is greyed and
-                stays on the AF box. At fit it zooms to 100 % first, else the zoom level stays. The rail switch
-                (Follow, knob left AF box, right Subject) shows the target. A zoom or pan onto a
+                stays on the AF box. At fit it zooms onto the target at the saved zoom (else the target fills 80 % of
+                the view), else the zoom level stays. The rail
+                button Follow is a two-icon segment: the AF box or the Subject icon is lit for the target. A zoom or pan
+                onto a
                 subject away from the target follows that subject (the same spot on it); onto anything else it keeps
                 that image position. Z, fit or a zoom back onto the target follows the target again. A frame with no
                 single AF box (many points, no tracking) has no target: the view stays put. While the Subject is
@@ -4398,8 +4402,9 @@
             </tr>
             <tr>
               <td>a</td>
-              <td>AF box and in-focus points (O: settings, for the rest of the overlay). Off while a subject is found or
-                selected: the zoom no longer follows the AF box</td>
+              <td>AF box and in-focus points (O: settings, for the rest of the overlay). Only draws or hides them: the
+                follow
+                target is not affected</td>
             </tr>
             <tr>
               <td>e</td>
@@ -6654,7 +6659,9 @@
       return Array.isArray(b) && b.length >= 4 && b[2] > b[0] && b[3] > b[1] ? b : null;
     }
     // the frame's burst has a subject at all: a selection (T), a YOLO box on this frame, or a track of this folder
-    const burstSubj = fr => !!fr && !!(taShown(fr.burst) || subjBox(fr) || (TK.dir === S.dir && (TK.res || TK.busy)));
+    // the last track (or the one running) belongs to this frame's burst
+    const tkHere = fr => !!fr && TK.dir === S.dir && TK.burst === fr.burst;
+    const burstSubj = fr => !!fr && !!(taShown(fr.burst) || subjBox(fr) || (tkHere(fr) && (TK.res || TK.busy)));
     // the target in effect for this frame: {t: 'af'|'subj', b: sensor box or null, note: why not the wanted one,
     // hold: no target yet or on this frame and the burst has a subject (or the AF box is hidden): keep the view}
     function ftEff(fr) {
@@ -6663,7 +6670,7 @@
       if (fr && w === 'subj') {
         const b = trkBox(fr) || subjBox(fr);
         if (b) return { t: 'subj', b, note: '' };
-        const busy = TK.busy && TK.dir === S.dir, t = tkOf(fr), pend = subjPending(fr), trk = !!TK.res && TK.dir === S.dir;
+        const busy = TK.busy && tkHere(fr), t = tkOf(fr), pend = subjPending(fr), trk = !!TK.res && tkHere(fr);
         const note = busy ? 'tracking' : t && trk ? tkGone(t) : pend ? 'subject loading' : trk ? 'not in the track' : 'no subject';
         return hold('subj', note, busy || pend || burstSubj(fr));
       }
@@ -7762,7 +7769,7 @@
     // Subject Score), and applies the result to the burst: levels, P(sharp), ranking, best frame and the library
     // view come from the selected subject. Shift+T undoes it. Without a network the box alone is measured.
     const TK = {
-      mask: true, sel: false, file: '', cands: null, candErr: '', drag: null, res: null, map: new Map(), dir: '', busy: false, err: '', tok: 0, box: null,
+      mask: true, sel: false, file: '', cands: null, candErr: '', drag: null, res: null, map: new Map(), dir: '', burst: null, busy: false, err: '', tok: 0, box: null,
       kind: store.get('tracker', '')
     };
     const TK_COL = '#ff4fd8';
@@ -7884,7 +7891,7 @@
       asManual(fr.burst);
       const tok = ++TK.tok, dir = S.dir;             // the folder is fixed here: a folder switch bumps TK.tok
       TK.sel = false; TK.drag = null; TK.cands = null; TK.res = null; TK.map.clear(); TK.busy = true; TK.err = ''; TK.dir = dir; TK.phase = 'seed';
-      TK.box = box.map(v => Math.round(v));
+      TK.box = box.map(v => Math.round(v)); TK.burst = fr.burst;
       render();
       // phase 1: the seed frame's own measurement, shown at once (the same code as Auto Seed's seed frame), phase 2:
       // the burst track replaces it. A selection that was there before comes back if the track fails.
@@ -8037,14 +8044,19 @@
       TA.dir = dir; TA.b[String(b)] = k.applied;
       const fr = curFrame();
       if (fr && fr.burst === b && !TK.sel && !TK.busy) {       // the burst on screen shows the tracked box as after T
-        TK.dir = dir; TK.res = k; TK.box = j.pick.box.map(v => Math.round(v)); TK.map.clear(); TK.err = '';
+        TK.dir = dir; TK.burst = b; TK.res = k; TK.box = j.pick.box.map(v => Math.round(v)); TK.map.clear(); TK.err = '';
         for (const f of k.frames || []) TK.map.set(f.file, f);
       }
       taRefresh(b);
       const c = curFrame();
       if (c && c.burst === b) { refollow(true); render(); afPanel(vFrame()); }
     }
-    function tkOf(fr) { return fr && TK.res && TK.dir === S.dir ? TK.map.get(fr.file) || null : null; }
+    // An automatic (Auto Seed) track is not visible in AF box mode: tkOf gives nothing there and comes back with Subject.
+    function tkOf(fr) {
+      if (!fr || !TK.res || TK.dir !== S.dir) return null;
+      const o = taBurst(fr.burst);
+      return o && o.auto && S.rmode !== 'sub' ? null : TK.map.get(fr.file) || null;
+    }
     // the tracked box of a frame as drawn: the last track's own row, else the frame's entry of the applied selection
     // (Auto Seed or T: it survives a reload and covers Auto Seed's seed-first partial result, where TK.res is empty or
     // belongs to another burst). Only the fields the drawing needs. A selection made with T stays drawn in AF box mode (its
