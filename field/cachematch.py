@@ -11,6 +11,21 @@ and time: the one whose folder name equals the new folder's name wins, else the 
 
 import os
 
+LEGACY_KEYS = {
+    'fa_band': 'fa_level'
+}  # row keys older caches wrote under a former name (the focus band became the level)
+
+
+def upgrade_row(row):
+    """rename the former keys of a cached frame row in place (a new key already there wins), -> row; a cache written
+    before the focus band became the level still loads, and is saved back under the new key"""
+    if isinstance(row, dict):
+        for old, new in LEGACY_KEYS.items():
+            if old in row:
+                v = row.pop(old)
+                row.setdefault(new, v)
+    return row
+
 
 def split_key(key):
     """-> (version, path, size, mtime) of a cache key, or None when it does not have the shape"""

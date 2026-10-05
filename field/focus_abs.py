@@ -20,11 +20,11 @@ power above ISO 3200. Two features survived cross-validation:
 p_sharp = logistic(B0 + B_TILE * tile75 + B_HF * hf_snr + B_ISO * log2(ISO/1600)),
 fitted on 250 rated frames (park1-work/anchor/fit_focus_abs.py). The ISO term
 only recalibrates: grain lowers hf_snr even on sharp frames, so without it high-ISO
-sharp frames sank into the middle bands (ranking is unchanged). Out-of-fold AUC
+sharp frames sank into the middle levels (ranking is unchanged). Out-of-fold AUC
 (sharp vs slight/soft/motion): 0.81 overall, 0.82 above ISO 3200 (plain es 0.74 /
 0.72); round 2 alone above ISO 3200 0.91 (plain es 0.80).
 
-Rating bands: sharp / likely / unsure / soft; 'noedge' when no tile of the box
+Rating levels: sharp / likely / unsure / soft; 'noedge' when no tile of the box
 has enough crisp coherent edges (nothing in the box is sharp enough to measure:
 usually defocus, sometimes featureless plumage; R52_6464-6467, a soft ISO 12800
 head burst, land here); 'nodata' when the box is too small or the noise cannot be
@@ -60,12 +60,12 @@ fa4 (docs/viewer/FOCUS-MODEL.md, "Bird model (fa4)") replaces those thresholds w
 one logistic, p_bird(), on the box p_sharp, the interior blur fa_s_ob25 and
 boundary_fit(): erf step fits across the mask contour, normals from the smoothed
 mask, clean-step gates (amplitude, r2), q25 of sigma (fa_s_bf25). p_bird decides the
-band when the bird has >= OB_MIN_N boundary points (fa4c: not for a box without a measurement
+level when the bird has >= OB_MIN_N boundary points (fa4c: not for a box without a measurement
 that the bird mask does not cover, box_off_subject); a crisp box with p_bird < 0.5 is
 'wrongpart'; when the detector ran and found no bird, a passing box is capped at
 'unsure'. A missing box p or interior blur selects a submodel without it. Leave-one-burst-out
 on 217 user ratings: accuracy 0.843, AUC 0.900 (fa3 0.742 / 0.782, box only 0.682 / 0.743).
-Without the detector, a bird or a mask the band is the box-only band above.
+Without the detector, a bird or a mask the level is the box-only level above.
 """
 
 import numpy as np
@@ -77,7 +77,7 @@ HF_BAND = (0.16, 0.30)
 B0, B_TILE, B_HF, B_ISO = -6.2068, 19.9578, 0.6478, 0.2835
 # out-of-fold share of frames the user rated sharp: >= 0.8: 89 % (85-96 % in every
 # ISO band); 0.5-0.8: 68 %; 0.2-0.5: 40 %; < 0.2: 4 % (250 rated frames, both rounds)
-BANDS = ((0.80, 'sharp'), (0.50, 'likely'), (0.20, 'unsure'), (0.0, 'soft'))
+LEVELS = ((0.80, 'sharp'), (0.50, 'likely'), (0.20, 'unsure'), (0.0, 'soft'))
 # major-edge blur: scales, amplitude floor, step-edge ratio cap, wrongpart threshold
 OB_SF, OB_SC, OB_AMIN, OB_RSTEP = 2.0, 4.0, 50.0, 2.1
 OB_SOFT, OB_MIN_N = 3.0, 50
@@ -89,7 +89,7 @@ OBZ_CELL, OBZ_MIN = 320, 30  # best outline cell on the bird: cell size (px), po
 BB_COS = 0.8  # boundary points: |cos| between edge normal and mask normal
 # subject rule (fitted on 175 rated frames, leave-one-burst-out; analysis-scripts/focus_abs/refit.py):
 # bird boundary blur >= S_SOFT px demotes a sharp/likely box to 'wrongpart' unless >= S_COV of the
-# box lies on the bird; <= S_SHARP px promotes any other band except 'nodata' to 'likely'
+# box lies on the bird; <= S_SHARP px promotes any other level except 'nodata' to 'likely'
 S_SOFT, S_SHARP, S_COV = 1.7, 1.5, 0.9  # fa3 rule; kept for refit.py's comparison, classify no longer uses it
 # fa4 boundary edge fit (boundary_fit): erf step templates, blur sigma grid (px) x centre offsets (px)
 # along the mask normal, profile half length BF_L px, mask contour sampled every BF_Q px (at most
@@ -114,16 +114,16 @@ P_COEF = {
     ('bb', 0, 1): (5.9594, 0.0000, -2.3026, -1.7060),
     ('bb', 0, 0): (3.7004, 0.0000, 0.0000, -2.2572),
 }
-# AF box without a measurement of its own (band noedge / nodata: no crisp edge, no box p) whose subject mask
+# AF box without a measurement of its own (level noedge / nodata: no crisp edge, no box p) whose subject mask
 # covers at most BOX_OFF_COV of it: the subject lies outside the box, so the subject stage does not rate the
-# box (fa4c). Before, p_bird's no-box-p submodel gave such a box the band of a bird elsewhere in the frame.
+# box (fa4c). Before, p_bird's no-box-p submodel gave such a box the level of a bird elsewhere in the frame.
 BOX_OFF_COV = 0.0
-MODEL_V = 'fa4c'  # bump when the coefficients or bands change (stored with the user's viewer ratings)
+MODEL_V = 'fa4c'  # bump when the coefficients or levels change (stored with the user's viewer ratings)
 # fa4c: the subject stage skips an unmeasured AF box that lies off the subject
 
 
 def box_off_subject(b, s_cov):
-    """True when box band b carries no measurement (noedge / nodata) and the subject mask covers at most
+    """True when box level b carries no measurement (noedge / nodata) and the subject mask covers at most
     BOX_OFF_COV of the AF box (s_cov: fa_s_cov or a source's cov); a missing s_cov (no mask) is False"""
     s_cov = _num(s_cov)
     return b in ('noedge', 'nodata') and bool(np.isfinite(s_cov)) and s_cov <= BOX_OFF_COV
@@ -377,10 +377,10 @@ def p_sharp(t75, hf, iso):
     return float(1 / (1 + np.exp(-(B0 + B_TILE * t75 + B_HF * hf + B_ISO * np.log2(iso / 1600)))))
 
 
-def band(p):
+def level(p):
     if not np.isfinite(p):
         return 'nodata'
-    for lo, name in BANDS:
+    for lo, name in LEVELS:
         if p >= lo:
             return name
     return 'soft'
@@ -427,22 +427,22 @@ def classify(
     s_conf=float('nan'),
     coef=None,
 ):
-    """(p, band) from the stored features: lets cached rows be rescored after a refit. coef: p_bird's
+    """(p, level) from the stored features: lets cached rows be rescored after a refit. coef: p_bird's
     coefficients (None: P_COEF, the YOLO masks; field/cppmodel.P_COEF_SRC for the other subject sources)
 
-    Box only (no detector: s_* NaN / 0) this is the fa2 box band. With the bird's boundary
+    Box only (no detector: s_* NaN / 0) this is the fa2 box level. With the bird's boundary
     measured (fa_s_bbn >= OB_MIN_N) p is p_bird() and decides alone: >= 0.8 sharp, >= 0.5
     likely; below 0.5 a sharp/likely box becomes 'wrongpart' (crisp box, soft bird), any other
-    box takes band(p_bird). The detector ran and found no bird near the box (s_conf 0): a
+    box takes level(p_bird). The detector ran and found no bird near the box (s_conf 0): a
     sharp/likely box is capped at 'unsure' (on the rated frames every such pass was a hidden
-    or missed bird). A bird without enough boundary points keeps the box band. An AF box without
+    or missed bird). A bird without enough boundary points keeps the box level. An AF box without
     a measurement (noedge / nodata) that lies off the bird (s_cov <= BOX_OFF_COV, fa4c) keeps
-    its band: a bird elsewhere in the frame does not rate the box (box_off_subject)."""
+    its level: a bird elsewhere in the frame does not rate the box (box_off_subject)."""
     p = p_sharp(t75, hf, iso)
     if tiles == 0 and np.isfinite(hf):
         b = 'noedge'
     else:
-        b = band(p)
+        b = level(p)
         if b in ('sharp', 'likely') and obn >= OB_MIN_N and ob >= OB_SOFT:
             b = 'wrongpart'
     s_bb, s_bbn, s_conf = _num(s_bb), _num(s_bbn, 0), _num(s_conf)
@@ -450,8 +450,8 @@ def classify(
         pb = p_bird(p, _num(s_ob25), _num(s_bf25), s_bb, coef)
         if np.isfinite(pb):
             if pb >= 0.5:
-                return pb, band(pb)
-            return pb, 'wrongpart' if b in ('sharp', 'likely') else band(pb)
+                return pb, level(pb)
+            return pb, 'wrongpart' if b in ('sharp', 'likely') else level(pb)
     if s_conf == 0 and b in ('sharp', 'likely'):
         b = 'unsure'
     return p, b
@@ -459,7 +459,7 @@ def classify(
 
 def measure(y, box, iso):
     """y: grey decode region (sharp.region), box in its pixels, iso: the frame's ISO -> dict
-    fa_tile75, fa_tiles, fa_sn, fa_hf, fa_ob, fa_obn, fa_p, fa_band"""
+    fa_tile75, fa_tiles, fa_sn, fa_hf, fa_ob, fa_obn, fa_p, fa_level"""
     y = np.asarray(y, np.float32)
     x0, y0, x1, y1 = (int(round(v)) for v in box)
     x0, y0, x1, y1 = max(2, x0), max(2, y0), min(y.shape[1] - 2, x1), min(y.shape[0] - 2, y1)
@@ -471,7 +471,7 @@ def measure(y, box, iso):
         fa_ob=float('nan'),
         fa_obn=0,
         fa_p=float('nan'),
-        fa_band='nodata',
+        fa_level='nodata',
     )
     if x1 - x0 < 32 or y1 - y0 < 32:
         return out
@@ -479,7 +479,7 @@ def measure(y, box, iso):
     out['fa_sn'] = noise_sigma(y)
     out['fa_hf'] = hf_snr(y[y0:y1, x0:x1], out['fa_sn'])
     out['fa_ob'], out['fa_obn'] = outline_blur(y, (x0, y0, x1, y1), out['fa_sn'])
-    out['fa_p'], out['fa_band'] = classify(
+    out['fa_p'], out['fa_level'] = classify(
         out['fa_tile75'], out['fa_tiles'], out['fa_hf'], iso, out['fa_ob'], out['fa_obn']
     )
     return out

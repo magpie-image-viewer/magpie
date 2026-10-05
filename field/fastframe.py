@@ -181,7 +181,7 @@ def analyse(path, tile_dir=None, box_measure=None, classify=None):
     C++ sharp library's measure_u8 (field/boxbackend.cpp_box_measure; hybrid pipeline: the crop decoded here
     is measured, no second decode). Its crop is the decode region grown to hold the box plus
     box_measure.margin px (clipped to the image), its box the single AF box rounded to ints in crop pixels.
-    classify(row) -> (p, band) then rates the frame (box features only) instead of focus_abs.classify. With box_measure the compiled boxkern kernels are optional
+    classify(row) -> (p, level) then rates the frame (box features only) instead of focus_abs.classify. With box_measure the compiled boxkern kernels are optional
     (fastsharp falls back to sharp.measures)."""
     if not fastbox.available and box_measure is None:
         return frame.analyse(path, tile_dir)
@@ -266,7 +266,7 @@ def analyse(path, tile_dir=None, box_measure=None, classify=None):
             # the first pass rates on the AF box alone (no subject stage); a selected subject comes later
             row.update(focus_abs.subject_empty(ran=False))
             if classify is not None:
-                row['fa_p'], row['fa_band'] = classify(row)
+                row['fa_p'], row['fa_level'] = classify(row)
         # Blur Meter on the crop already decoded (the AF box, or the union box of a multi frame, and its ring): no extra
         # decode, display only
         row.update(blurmeter.row_cols(blurmeter.rate_crop(crop, lb), exp_s=e.get('ExposureTime')))

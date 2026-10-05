@@ -434,7 +434,7 @@ def _jpeg_size(jpg):
 #   reference  the reference's own noise that survives the blur (its power spectrum times the blur's) is taken
 #              off the power that is added, per frequency, so the Sharp swatch (no blur) of a noisy reference
 #              gets little or nothing on top and the larger discs get nearly the target's full noise.
-# The stored focus values and bands do not use any of this.
+# The stored focus values and levels do not use any of this.
 NOISE_T = 32  # tile of the grain spectrum, px
 NOISE_REGION = 512  # decoded square around the AF box's centre for the noise model, px
 NOISE_LEVELS = (0, 40, 80, 130, 180, 230, 256)  # luma bins of the level curve (8-bit)

@@ -9,7 +9,7 @@ sigma 0.42 x 0.55 um x N / pitch, which the calibration starts from and never go
 JPEGs sit 3 to 7 times above it (notes/defocus-map-spike.md), because demosaicing, noise reduction and
 sharpening set the floor.
 
-Calibration: the frames with one AF box that the analysis rates sharp (band 'sharp', an analysis band, not a
+Calibration: the frames with one AF box that the analysis rates sharp (level 'sharp', an analysis level, not a
 human rating), spread over each opened folder; frames of all folders opened so far pool per setting, and each
 frame is measured once, up to CAL_FRAMES per setting. Each frame gives the median cell sigma of the Defocus Map
 inside its AF box, decoded at full size; the floor is the median over the frames, at least the Airy sigma. A

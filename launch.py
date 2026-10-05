@@ -34,12 +34,13 @@ Each run goes through these steps. Every step can be repeated at no cost: done w
      build folder first, and does the same once if configuring fails with that error. --clean-build
      forces the clean for both build folders (step 4 too); only a folder with a CMakeCache.txt is removed.
   4. C++ sharpness library (required). It builds sharplib (libsharp) in MAGPIE_SHARPLIB, or in the sibling
-     checkout ../sharplib. With --get-sharplib it clones that checkout first when missing. The viewer has no
+     checkout ../sharplib. A missing sibling checkout is cloned first (remote: MAGPIE_SHARPLIB_GIT). The viewer has no
      Python or numpy fallback for it: a missing checkout, a failed build, MAGPIE_SHARPLIB=0 or a library that is
-     not version 3 stops the launcher (exit 13) with the commands that fix it.
+     not ABI 4 stops the launcher (exit 13) with the commands that fix it.
      It also builds crxfast (the fast CR3 decoder) in the sibling checkout ../crxfast, or in the
-     checkout MAGPIE_CANON_CRXFAST names. A missing checkout is only a note: CR3 files then use
-     rawpy. MAGPIE_CANON_CRXFAST naming a library file is used as it is; 0 turns crxfast off.
+     checkout MAGPIE_CANON_CRXFAST names. A missing checkout is cloned (remote: MAGPIE_CRXFAST_GIT); when that fails it is only a note: CR3 files
+     then use rawpy. Both libraries fetch imgcore with CMake FetchContent: MAGPIE_IMGCORE (a folder) or ../imgcore
+     replaces the download, and after the first fetch the configure runs offline. MAGPIE_CANON_CRXFAST naming a library file is used as it is; 0 turns crxfast off.
   5. Subject detector. It checks for the model files in the models folder (MAGPIE_MODELS, else
      $MAGPIE_DATA/_models, else <repo>/models) and opens a session the way the viewer does.
      When no model is there, it offers to get one (asked on a terminal; --get-models says yes).
@@ -92,6 +93,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent
 WINDOWS = os.name == 'nt'
 SHARPLIB_URL = 'https://github.com/magpie-image-viewer/sharplib.git'
+CRXFAST_URL = 'https://github.com/magpie-image-viewer/crxfast.git'
+FETCH_ERRORS = ('Failed to clone', 'HASH mismatch', 'Could not resolve host', 'fatal: unable to access')  # FetchContent
 DET_MODELS = ('yolo11m-seg.onnx', 'yolo11m_dyn640.onnx', 'yolo11m.onnx')
 EXPORT_PT = 'yolo11m-seg.pt'
 MIN_PY = (3, 11)
@@ -1333,11 +1336,12 @@ def clean_build_dir(build):
     return True
 
 
-def cmake_build(src, build, defs, what, clean=False):
+def cmake_build(src, build, defs, what, clean=False, imgcore=False):
     """configure and build src into build (Release); -> True when both steps succeed.
     A build folder made for another path (folder renamed or moved) or with another generator (Windows: Ninja and
     Visual Studio leave their libraries in different places) is cleaned first; clean forces it. When the old folder
-    cannot be removed the build fails with a note."""
+    cannot be removed the build fails with a note. imgcore=True passes the FetchContent switches for the imgcore
+    dependency (imgcore_defs)."""
     old = stale_cache(src, build)
     gen = (cache_values(build, ('CMAKE_GENERATOR',)) or {}).get('CMAKE_GENERATOR')
     if old:
@@ -1354,6 +1358,9 @@ def cmake_build(src, build, defs, what, clean=False):
             return False
     cfg = [CMAKE, '-S', src, '-B', build, '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON']
     cfg += GEN_ARGS + [f'-D{d}' for d in defs]
+    if imgcore:
+        # harmless for a project without FetchContent: the unused variables are not warned about
+        cfg += ['--no-warn-unused-cli'] + [f'-D{d}' for d in imgcore_defs(build)]
     rc = run(cfg, env=BUILD_ENV, quiet=True)
     if rc != 0 and any(
         m in getattr(run, 'out', '')
@@ -1371,13 +1378,62 @@ def cmake_build(src, build, defs, what, clean=False):
             return False
         rc = run(cfg, env=BUILD_ENV, quiet=True)
     if rc != 0:
-        note(f'cmake could not configure {what} (a missing compiler or library)')
+        if not report_fetch_failure(what, getattr(run, 'out', '')):
+            note(f'cmake could not configure {what} (a missing compiler or library)')
         return False
     jobs = str(os.cpu_count() or 2)
     if run([CMAKE, '--build', build, '--config', 'Release', '-j', jobs], env=BUILD_ENV, quiet=True) != 0:
         note(f'the build of {what} failed')
         return False
     return True
+
+
+def imgcore_defs(build):
+    """FetchContent switches for the imgcore dependency of a library; -> list of cache definitions without -D.
+    After the first fetch (<build>/_deps/imgcore-src exists) updates are off, so a later configure needs no network.
+    MAGPIE_IMGCORE (a folder), else the folder imgcore next to this repository, replaces the download."""
+    defs = []
+    if (Path(build) / '_deps' / 'imgcore-src').is_dir():
+        defs.append('FETCHCONTENT_UPDATES_DISCONNECTED=ON')
+    v = os.environ.get('MAGPIE_IMGCORE', '').strip()
+    local = Path(v).expanduser() if v else REPO.parent / 'imgcore'
+    if local.is_dir():
+        defs.append(f'FETCHCONTENT_SOURCE_DIR_IMGCORE={local.resolve()}')
+    elif v:
+        note(f'MAGPIE_IMGCORE={v} is not a folder, so imgcore is downloaded')
+    return defs
+
+
+def report_fetch_failure(what, out):
+    """True after printing a message when the CMake output shows a failed FetchContent download of a dependency of
+    what: it names the dependency (from the -populate target in the output, else unknown) and the retry command."""
+    if not any(m in out for m in FETCH_ERRORS):
+        return False
+    m = re.search(r'([A-Za-z0-9_]+)-populate', out)
+    dep = m.group(1) if m else 'a dependency'
+    note(
+        f'{what}: the download of {dep} failed (a network or proxy problem, or a wrong pinned tag). '
+        f'Check the connection, then retry with: python launch.py --setup-only'
+    )
+    return True
+
+
+def clone_sibling(name, url):
+    """clone repository name next to this repository when it is missing; -> (folder or None, why).
+    The remote comes from the caller (MAGPIE_SHARPLIB_GIT, MAGPIE_CRXFAST_GIT or the default URL)."""
+    dest = REPO.parent / name
+    if (dest / 'CMakeLists.txt').exists():
+        return dest, 'present'
+    git = shutil.which('git')
+    if not git:
+        return None, f'git is not installed; {install_hint("git")}'
+    step(f'Downloading {name} from {url}')
+    if run([git, 'clone', '--depth', '1', url, dest]) != 0:
+        return None, (
+            f'git clone {url} failed. Check the network and run launch.py again, or set '
+            f'MAGPIE_{name.upper()}_GIT to another remote.'
+        )
+    return dest, 'cloned'
 
 
 def sharplib_checkout():
@@ -1394,8 +1450,8 @@ def sharplib_checkout():
 
 
 SHARPLIB_HELP = (
-    'libsharp (repository sharplib, version 3) is required, there is no Python fallback. Fix: clone sharplib '
-    f'next to this repository ({SHARPLIB_URL}) or run launch.py with --get-sharplib, then build it: '
+    'libsharp (repository sharplib, ABI 4) is required, there is no Python fallback. Fix: clone sharplib '
+    f'next to this repository ({SHARPLIB_URL}) or run launch.py, which clones it, then build it: '
     'cmake -S ../sharplib -B ../sharplib/build -DCMAKE_BUILD_TYPE=Release and '
     'cmake --build ../sharplib/build --config Release. For a checkout or build elsewhere set MAGPIE_SHARPLIB '
     'to its folder (MAGPIE_SHARPLIB=0 is not supported). A compiler and cmake are needed (step 2).'
@@ -1422,6 +1478,11 @@ def build_crxfast(args):
     if cx is None:
         note(f'crxfast: {why}')
         return []
+    if not (cx / 'CMakeLists.txt').exists() and why == 'the sibling checkout':
+        got, reason = clone_sibling('crxfast', os.environ.get('MAGPIE_CRXFAST_GIT', '').strip() or CRXFAST_URL)
+        if got is None:
+            note(f'crxfast: {reason} CR3 files use rawpy until it is downloaded.')
+            return []
     if not (cx / 'CMakeLists.txt').exists():
         note(
             f'crxfast: no checkout at {cx}; CR3 files use rawpy (optional: clone crxfast next to this repository, '
@@ -1429,7 +1490,7 @@ def build_crxfast(args):
         )
         return []
     note(f'crxfast at {cx} ({why}); the first configure downloads LibRaw')
-    if not cmake_build(cx, cx / 'build', [], 'crxfast', args.clean_build):
+    if not cmake_build(cx, cx / 'build', [], 'crxfast', args.clean_build, imgcore=True):
         return ['crxfast did not build: CR3 files use rawpy instead of the fast decoder']
     return []
 
@@ -1474,14 +1535,14 @@ def build_sharplib(args):
             raise Fail(EXIT_NATIVE, f'sharplib: {why}. {SHARPLIB_HELP}')
         note(f'sharplib: {why}')
         return problems
-    if not sl.exists() and args.get_sharplib:
-        if not shutil.which('git'):
-            raise Fail(EXIT_NATIVE, f'git is needed to clone sharplib: {install_hint("git")}. {SHARPLIB_HELP}')
-        run(['git', 'clone', SHARPLIB_URL, sl])
+    if not (sl / 'CMakeLists.txt').exists() and why == 'the sibling checkout':
+        got, reason = clone_sibling('sharplib', os.environ.get('MAGPIE_SHARPLIB_GIT', '').strip() or SHARPLIB_URL)
+        if got is None:
+            raise Fail(EXIT_NATIVE, f'sharplib: {reason} {SHARPLIB_HELP}')
     if not (sl / 'CMakeLists.txt').exists():
         raise Fail(EXIT_NATIVE, f'sharplib: no checkout at {sl}. {SHARPLIB_HELP}')
     note(f'sharplib at {sl} ({why})')
-    if not cmake_build(sl, sl / 'build', ['SHARP_BUILD_TESTS=OFF'], 'sharplib', args.clean_build):
+    if not cmake_build(sl, sl / 'build', ['SHARP_BUILD_TESTS=OFF'], 'sharplib', args.clean_build, imgcore=True):
         raise Fail(EXIT_NATIVE, f'sharplib did not build (see the lines above). {SHARPLIB_HELP}')
     return problems
 
@@ -1873,7 +1934,11 @@ def parse_args(argv):
         action='store_true',
         help='build field/native without -march=native, for a copy that runs on other CPUs',
     )
-    ap.add_argument('--get-sharplib', action='store_true', help=f'clone {SHARPLIB_URL} when the checkout is missing')
+    ap.add_argument(
+        '--get-sharplib',
+        action='store_true',
+        help='accepted and ignored: a missing sharplib or crxfast checkout is always cloned',
+    )
     ap.add_argument(
         '--get-models',
         '--export-models',

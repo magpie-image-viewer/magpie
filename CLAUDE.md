@@ -6,7 +6,7 @@ Guidance for Claude Code and other coding agents working in this repository. Rea
 
 Magpie rates the focus of Canon CR3 files. It has two parts:
 
-- **Runtime**: a browser viewer (`af_viewer.py`, page in `viewer/`) and a field-shoot analysis CLI (`af_field.py`), both built on the `field/` package. They read the AF data from the CR3 maker notes, measure sharpness inside the AF box or on the subject, and place every frame in a focus band.
+- **Runtime**: a browser viewer (`af_viewer.py`, page in `viewer/`) and a field-shoot analysis CLI (`af_field.py`), both built on the `field/` package. They read the AF data from the CR3 maker notes, measure sharpness inside the AF box or on the subject, and place every frame in a focus level.
 - **Research**: `core/` is a standalone toolchain for screen tests of the camera's Servo AF (`af_bird.py`, `af_sim2.py`, `af_compare.py`, `evf_analyze.py`). `analysis-scripts/` holds research, testing and reproducer scripts, kept as a record.
 
 The tools work for any subject, not only birds.
@@ -61,7 +61,7 @@ These are hard rules. Do not break them to make a task easier.
 6. **Cross-platform.** The runtime must work on Linux and Windows (and should work on macOS). C code must build with GCC, Clang and MSVC. Use `pathlib` or `os.path`, not hard-coded separators. Nothing may require one GPU vendor: every GPU path has a CPU fallback.
 7. **No scipy, no scikit-learn.** Use numpy. New dependencies need a good reason and a license compatible with GPL-3.0-or-later.
 8. **Keep runtime and research apart.** `af_viewer.py`, `af_field.py`, `field/` and `viewer/` never import from `core/`, `analysis-scripts/` or `tools/`. `python tools/check_imports.py` must print `OK`.
-9. **Numeric changes are deliberate.** A change that alters focus values, bands or detector output must bump `CACHE_V` or `MODEL_V` as described in `docs/viewer/DEVELOPMENT.md`, and say so in the commit message. The C kernels must stay bit-identical to numpy: keep `-ffp-contract=off` (GCC, Clang) and `/fp:precise` (MSVC).
+9. **Numeric changes are deliberate.** A change that alters focus values, levels or detector output must bump `CACHE_V` or `MODEL_V` as described in `docs/viewer/DEVELOPMENT.md`, and say so in the commit message. The C kernels must stay bit-identical to numpy: keep `-ffp-contract=off` (GCC, Clang) and `/fp:precise` (MSVC).
 10. **Do not disturb a running viewer.** Test on another port with `--host 127.0.0.1` and a scratch `--state-dir`. Start test viewers with `--owner agent` (or `agent:<session>`); stop them with `python tools/viewers.py stop --owner agent` or by their PID. Never use `pkill -f`.
 11. **Keep the algorithm map current.** A change that adds, removes, renames, rewires, enables or disables an algorithm updates `docs/viewer/ALGORITHMS.md` in the same change: its glossary row, the diagrams and the switches table. New algorithms get a two-word name there, marked *(proposed)* until approved.
 
@@ -91,7 +91,7 @@ The full list is in `docs/getting-started/CONFIGURATION.md`. The most common:
 
 ## Relation to sharplib
 
-sharplib is a separate repository by the same author: a C++17 library with a C ABI. The runtime loads it through ctypes (`field/boxbackend.py`, `field/subject_cpu.py`) from `../sharplib/build` or `MAGPIE_SHARPLIB`. It must report `sharp_version()` 3. It provides the box features of every frame and the CPU subject finder used by the Camera and Hybrid subject sources. sharplib is required: there is no Python or numpy fallback. `af_viewer.py` and `af_field.py` exit at startup with the build commands when the library is missing or has another version, and `MAGPIE_SHARPLIB=0` is an error, not "off". Newer exports are probed with `hasattr`, so an older build of version 3 still starts and only the feature that needs the export is greyed out. Changes that need a new library export belong in both repositories.
+sharplib is a separate repository by the same author: a C++17 library with a C ABI. The runtime loads it through ctypes (`field/boxbackend.py`, `field/subject_cpu.py`) from `../sharplib/build` or `MAGPIE_SHARPLIB`. It must report `sharp_abi_version()` 4, and the crxfast library must report `crxfast_abi_version()` 2. Both are built on imgcore (image types and shared kernels), which their CMake builds fetch with FetchContent, pinned to one commit; after the first fetch the configure runs offline, and `-DFETCHCONTENT_SOURCE_DIR_IMGCORE=<imgcore checkout>` (or `MAGPIE_IMGCORE` for `launch.py`) uses a local imgcore. The bindings route every call through `field/imgapi.py` (`IcImage`, `IcBox`, `check`, `check_struct`). It provides the box features of every frame and the CPU subject finder used by the Camera and Hybrid subject sources. sharplib is required: there is no Python or numpy fallback. `af_viewer.py` and `af_field.py` exit at startup with the build commands when the library is missing or has another version, and `MAGPIE_SHARPLIB=0` is an error, not "off". Newer exports are probed with `hasattr`, so an older build of ABI 4 still starts and only the feature that needs the export is greyed out. Changes that need a new library export belong in both repositories.
 
 ## Commits
 

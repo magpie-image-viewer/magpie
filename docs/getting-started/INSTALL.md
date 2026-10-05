@@ -95,7 +95,7 @@ Details: [docs/INSTALL.md section 6a](../INSTALL.md#6a-optional-compiled-focus-k
 
 ## C++ sharpness library (sharplib, required)
 
-sharplib is required: it measures the box features of every frame (the `cpp` box backend, the only one) and the Subject-mode measurement of a selected subject (T in the viewer). `af_viewer.py` and `af_field.py` exit at start with these build commands when it is missing or not version 3; there is no Python or numpy fallback. `launch.py` builds it for you and stops with the same commands when it cannot. Clone it next to this repository, so that `<repo>/../sharplib` exists, then build it in Release mode:
+sharplib is required: it measures the box features of every frame (the `cpp` box backend, the only one) and the Subject-mode measurement of a selected subject (T in the viewer). `af_viewer.py` and `af_field.py` exit at start with these build commands when it is missing or not ABI 4; there is no Python or numpy fallback. `launch.py` builds it for you and stops with the same commands when it cannot. When `../sharplib` is missing, `launch.py` first clones it (`git clone --depth 1`; the remote is `MAGPIE_SHARPLIB_GIT`, default the project's sharplib repository). To do it by hand, clone it next to this repository, so that `<repo>/../sharplib` exists, then build it in Release mode:
 
 ```sh
 cd ../sharplib
@@ -106,9 +106,10 @@ cd <repo>
 ```
 
 - It needs CMake 3.16 or later, a C++17 compiler and libjpeg-turbo 3. The viewer does not use the library's own JPEG decoder, so `-DSHARP_WITH_TURBOJPEG=OFF` also works.
+- sharplib builds on imgcore. The first configure downloads imgcore with CMake FetchContent (a pinned commit) into `build/_deps`, so it needs `git` and a network once. A later configure in the same build folder runs offline when you add `-DFETCHCONTENT_UPDATES_DISCONNECTED=ON` (`launch.py` adds it for you once `build/_deps/imgcore-src` exists). To build against a local imgcore checkout instead, add `-DFETCHCONTENT_SOURCE_DIR_IMGCORE=<imgcore checkout>`; `launch.py` does this by itself for `MAGPIE_IMGCORE` or a folder `imgcore` next to this repository.
 - The library picks its SIMD path at run time, so one build runs on any x86-64 CPU.
 - If the library is somewhere else, set `MAGPIE_SHARPLIB` to the library file or its build folder. `MAGPIE_SHARPLIB=0` is an error, not "off".
-- The library must report version 3 (`sharp_version()`). The Subject-mode measurement also needs the exports `sharp_subject_rgb`, `sharp_measure_mask_u8`, `sharp_measure_mask_debug_u8` and `sharp_measure_mask_ex_u8`.
+- The library must report ABI 4 (`sharp_abi_version()`); the crxfast library must report ABI 2 (`crxfast_abi_version()`). The Subject-mode measurement also needs the exports `sharp_subject_rgb`, `sharp_measure_mask`, `sharp_mask_debug` and `sharp_mask_ex`.
 
 Check:
 
@@ -121,7 +122,7 @@ Details: [docs/INSTALL.md section 6b](../INSTALL.md#6b-c-sharpness-library-libsh
 
 ## Optional: fast CR3 decoder (crxfast)
 
-crxfast decodes a window of a CR3's sensor data, with the same pixels as LibRaw, several times faster than rawpy's whole-frame unpack. The library view's *RAW* switch uses it when it is there and falls back to rawpy when it is not. Clone it next to this repository, so that `<repo>/../crxfast` exists, then build it:
+crxfast decodes a window of a CR3's sensor data, with the same pixels as LibRaw, several times faster than rawpy's whole-frame unpack. The library view's *RAW* switch uses it when it is there and falls back to rawpy when it is not. Clone it next to this repository, so that `<repo>/../crxfast` exists (`launch.py` clones it when it is missing; the remote is `MAGPIE_CRXFAST_GIT`), then build it:
 
 ```sh
 cd ../crxfast
@@ -130,7 +131,7 @@ cmake --build build -j
 cd <repo>
 ```
 
-- It needs CMake 3.16 or later and a C++17 compiler. The first configure downloads the LibRaw 0.22.1 release (checked against its SHA-256 hash) and compiles it into the library; `-DLIBRAW_DIR=<LibRaw source tree>` uses a local LibRaw tree instead, and `-DFETCHCONTENT_BASE_DIR=<folder>` puts the download outside the checkout.
+- It needs CMake 3.16 or later and a C++17 compiler. Like sharplib it fetches imgcore with FetchContent (same switches as above). The first configure downloads the LibRaw 0.22.1 release (checked against its SHA-256 hash) and compiles it into the library; `-DLIBRAW_DIR=<LibRaw source tree>` uses a local LibRaw tree instead, and `-DFETCHCONTENT_BASE_DIR=<folder>` puts the download outside the checkout.
 - The default build is tuned for the CPU it is built on (`-march=native`). Use `-DCRXFAST_MARCH=generic` for a library that runs on any x86-64 CPU.
 - If the library is somewhere else, set `MAGPIE_CANON_CRXFAST` to the library file, its folder or the checkout. `MAGPIE_CANON_CRXFAST=0` turns it off.
 - crxfast is licensed under the LGPL 2.1 only; it contains LibRaw.
@@ -141,7 +142,7 @@ Check:
 python -c "from field import rawcrop; print(rawcrop.available())"
 ```
 
-With the library it prints, for example, `(True, 'crxfast 0.1.0 (znver5, 8 threads) from .../crxfast/build/libcrxfast.so')`; without it, the rawpy version and the reason.
+With the library it prints, for example, `(True, 'crxfast 0.3.0 (znver5, 8 threads) from .../crxfast/build/libcrxfast.so')`; without it, the rawpy version and the reason.
 
 ## 5. Optional: subject detector
 

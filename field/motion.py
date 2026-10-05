@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Pan Diff: what moves against the background of a panned burst, and the track of a seeded target through it.
 
-View-only. Nothing here feeds a focus value, a band or the burst tracker; the motion overlay of the page (key N, GET
+View-only. Nothing here feeds a focus value, a level or the burst tracker; the motion overlay of the page (key N, GET
 /api/motion) draws the result over the main image so a person can see the pan of the camera, the things that move
 against the background and the path of a chosen subject. The result is a candidate list, not a decision.
 
@@ -48,6 +48,8 @@ from collections import OrderedDict
 
 import numpy as np
 
+from field import imgapi
+
 MOTION_V = 6  # bump when a pan, a blob or a target track can change (cache key of the stored windows)
 QS = 4  # grey decode scale: 1/4 of the full size (2048 x 1366 px for 8192 px)
 WHOLE = 48  # a burst of up to this many frames is tracked whole; a longer one in blocks (see window())
@@ -61,11 +63,7 @@ STATES = ('ok', 'held', 'lost', 'reacq')  # SHARP_PDIFF_OK .. SHARP_PDIFF_REACQ
 
 _lock = threading.Lock()
 _grey = OrderedDict()
-_lib = [
-    None,
-    '',
-    1,
-]  # the sharplib handle with sharp_pdiff_* bound (None when unavailable), the reason, sharp_pdiff_version()
+_lib = [None, '']  # the sharplib handle with sharp_pdiff_* bound (None when unavailable), the reason
 
 _i, _f = ctypes.c_int, ctypes.c_float
 _HYP = 4  # SHARP_PDIFF_MAX_HYP
@@ -107,8 +105,7 @@ class _Params(ctypes.Structure):
 
 
 class _ParamsV2(_Params):
-    # sharp_pdiff_version() >= 2: the fields appended to the end of the struct (min3 residual, neighbour gate, size
-    # cap, edge exit); the defaults of sharp_pdiff_params_default are the new behaviour
+    # the fields appended to the end of the struct (min3 residual, neighbour gate, size cap, edge exit)
     _fields_ = [
         ('min3', _i),
         ('nmin', _f),
@@ -196,21 +193,22 @@ def _sharp():
             elif not hasattr(lib, 'sharp_pdiff_open'):
                 _lib[1] = f'{cppbox.path} has no sharp_pdiff_open; rebuild sharplib (main, Pan Diff Blobs)'
             else:
-                vp, st, i = ctypes.c_void_p, ctypes.c_ssize_t, ctypes.c_int
-                P = ctypes.POINTER
-                lib.sharp_pdiff_version.restype = i
-                lib.sharp_pdiff_version.argtypes = []
-                ver = lib.sharp_pdiff_version()
-                pt = _ParamsV2 if ver >= 2 else _Params  # the struct layout of the library's version
-                lib.sharp_pdiff_params_default.restype = None
-                lib.sharp_pdiff_params_default.argtypes = [P(pt)]
+                try:
+                    for sid, cls in ((8, _ParamsV2), (9, _Blob), (25, _Info), (26, _Frame), (27, _Target)):
+                        imgapi.check_struct(lib, 'sharp', sid, cls)  # PDIFF_PARAMS, _RESULT, _INFO, _FRAME, _TARGET
+                except imgapi.ImgError as e:
+                    _lib[1] = f'{cppbox.path}: {e}; rebuild sharplib'
+                    return None
+                vp, i = ctypes.c_void_p, ctypes.c_int32
+                P, im = ctypes.POINTER, ctypes.POINTER(imgapi.IcImage)
+                lib.sharp_pdiff_params_default.restype = i
+                lib.sharp_pdiff_params_default.argtypes = [P(_ParamsV2)]
                 lib.sharp_pdiff_open.restype = i
-                lib.sharp_pdiff_open.argtypes = [i, i, P(pt), P(vp)]
-                if hasattr(lib, 'sharp_pdiff_threads'):
-                    lib.sharp_pdiff_threads.restype = i
-                    lib.sharp_pdiff_threads.argtypes = [vp, i]
+                lib.sharp_pdiff_open.argtypes = [i, i, P(_ParamsV2), P(vp)]
+                lib.sharp_pdiff_threads.restype = i
+                lib.sharp_pdiff_threads.argtypes = [vp, i]
                 lib.sharp_pdiff_push.restype = i
-                lib.sharp_pdiff_push.argtypes = [vp, vp, st, vp, vp, i, i, st]
+                lib.sharp_pdiff_push.argtypes = [vp, im, im, im]
                 lib.sharp_pdiff_seed.restype = i
                 lib.sharp_pdiff_seed.argtypes = [vp, i, P(_f)]
                 lib.sharp_pdiff_seed_auto.restype = i
@@ -220,10 +218,10 @@ def _sharp():
                 lib.sharp_pdiff_get.restype = i
                 lib.sharp_pdiff_get.argtypes = [vp, vp, vp, vp]
                 lib.sharp_pdiff_map.restype = i
-                lib.sharp_pdiff_map.argtypes = [vp, i, vp, st]
+                lib.sharp_pdiff_map.argtypes = [vp, i, im]
                 lib.sharp_pdiff_close.restype = None
                 lib.sharp_pdiff_close.argtypes = [vp]
-                _lib[0], _lib[1], _lib[2] = lib, '', ver
+                _lib[0], _lib[1] = lib, ''
         return _lib[0]
 
 
@@ -318,24 +316,20 @@ def track(greys, w, h, seeds=None, progress=None, params=None):
         raise RuntimeError(_lib[1])
     gh, gw = greys[0].shape
     sx, sy = w / gw, h / gh  # full px per grey px (QS, to the exact size)
-    p = (_ParamsV2 if _lib[2] >= 2 else _Params)()
-    lib.sharp_pdiff_params_default(ctypes.byref(p))
+    p = _ParamsV2()
+    imgapi.check(lib, 'sharp', lib.sharp_pdiff_params_default(ctypes.byref(p)), 'sharp_pdiff_params_default')
     p.keep_maps = 1 if MAP_DIV else 0
     p.map_div = MAP_DIV or 4
     for k, v in (params or {}).items():
         setattr(p, k, v)
     hd = ctypes.c_void_p()
-    rc = lib.sharp_pdiff_open(gw, gh, ctypes.byref(p), ctypes.byref(hd))
-    if rc:
-        raise RuntimeError(f'sharp_pdiff_open failed ({rc})')
+    ck = lambda rc, what: imgapi.check(lib, 'sharp', rc, what)  # noqa: E731
+    ck(lib.sharp_pdiff_open(gw, gh, ctypes.byref(p), ctypes.byref(hd)), 'sharp_pdiff_open')
     try:
-        if hasattr(lib, 'sharp_pdiff_threads'):
-            lib.sharp_pdiff_threads(hd, 0)  # auto: the smaller of 8 and the hardware threads
+        ck(lib.sharp_pdiff_threads(hd, 0), 'sharp_pdiff_threads')  # 0: auto, the smaller of 8 and the hardware threads
         for k, g in enumerate(greys):
-            g = np.ascontiguousarray(g, dtype=np.uint8)
-            rc = lib.sharp_pdiff_push(hd, g.ctypes.data, g.strides[0], None, None, 0, 0, 0)
-            if rc:
-                raise RuntimeError(f'sharp_pdiff_push failed ({rc})')
+            im, g = imgapi.view(np.ascontiguousarray(g, dtype=np.uint8))
+            ck(lib.sharp_pdiff_push(hd, ctypes.byref(im), None, None), 'sharp_pdiff_push')
             if progress:
                 progress(k + 1)
         used, kind = [], 'none'
@@ -352,22 +346,18 @@ def track(greys, w, h, seeds=None, progress=None, params=None):
                 )
                 kind = 'auto'
         info = _Info()
-        rc = lib.sharp_pdiff_finish(hd, ctypes.byref(info))
-        if rc:
-            raise RuntimeError(f'sharp_pdiff_finish failed ({rc})')
+        ck(lib.sharp_pdiff_finish(hd, ctypes.byref(info)), 'sharp_pdiff_finish')
         n = info.frames
         fr = (_Frame * n)()
         bl = (_Blob * max(1, info.blobs))()
         tg = (_Target * max(1, info.targets * n))()
-        rc = lib.sharp_pdiff_get(hd, ctypes.addressof(fr), ctypes.addressof(bl), ctypes.addressof(tg))
-        if rc:
-            raise RuntimeError(f'sharp_pdiff_get failed ({rc})')
+        ck(lib.sharp_pdiff_get(hd, ctypes.addressof(fr), ctypes.addressof(bl), ctypes.addressof(tg)), 'sharp_pdiff_get')
         maps = []
         if p.keep_maps and info.map_w:
             m = np.zeros((info.map_h, info.map_w), np.uint8)
+            mim, m = imgapi.view(m)
             for k in range(n):
-                if lib.sharp_pdiff_map(hd, k, m.ctypes.data, m.strides[0]):
-                    raise RuntimeError('sharp_pdiff_map failed')
+                ck(lib.sharp_pdiff_map(hd, k, ctypes.byref(mim)), 'sharp_pdiff_map')
                 maps.append(_png(m))
         mw, mh = info.map_w, info.map_h
     finally:

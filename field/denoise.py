@@ -3,7 +3,7 @@
 repository sharplib) on the RAW Bayer window of the analysed region, on the grey levels of the RAW grey crop.
 
 Display only: the panel shows what the frame's fine detail looks like with the sensor noise taken out. Nothing
-here feeds a score, a band, a cache version or the stored rows.
+here feeds a score, a level, a cache version or the stored rows.
 
 The window follows the library view's analysed region (x0, y0, w, h in embedded-JPEG px, libview.info): the
 region plus 32 px each side (the denoiser reconstructs only pixels at least 32 px from its window edge), origin
@@ -25,14 +25,13 @@ import ctypes, io, threading, time
 import numpy as np
 from PIL import Image
 
-from field import cpus, rawcrop, rawfeat_cpp
+from field import cpus, imgapi, rawcrop, rawfeat_cpp
 
-DENOISE_VERSION = 1
 TILE, HOP = 64, 32
 THREADS = min(4, cpus.usable())
 CONCURRENT = 2
 LABEL = 'RAW · denoised (cross-channel Wiener, display only)'
-E_SMALL = -3
+E_SMALL = imgapi.IC_E_SMALL
 
 _d = ctypes.c_double
 _sem = threading.BoundedSemaphore(CONCURRENT)
@@ -43,7 +42,7 @@ class Unavailable(Exception):
 
 
 class DnInfo(ctypes.Structure):
-    """sharp_dn_info of include/sharp.h, SHARP_DENOISE_VERSION 1"""
+    """sharp_dn_info of include/sharp/denoise.h (SHARP_DENOISE_VERSION 1)"""
 
     _fields_ = [
         ('version', ctypes.c_int),
@@ -86,35 +85,27 @@ def _load():
     if lib is None:
         reason = reason or f'libsharp not available: {cppbox.error if cppbox else "?"}'
         return None
-    if not hasattr(lib, 'sharp_denoise_version'):
-        reason = 'this libsharp has no RAW denoiser (built before sharp_raw_denoise_grey)'
+    if not hasattr(lib, 'sharp_raw_denoise_grey'):
+        reason = 'this libsharp has no RAW denoiser (sharp_raw_denoise_grey)'
         return None
     try:
-        lib.sharp_denoise_version.restype = ctypes.c_int
-        v = int(lib.sharp_denoise_version())
-        if v != DENOISE_VERSION:
-            reason = f'this libsharp has RAW denoiser version {v}; the viewer needs {DENOISE_VERSION}'
-            return None
-        d4 = _d * 4
-        lib.sharp_raw_denoise_grey.restype = ctypes.c_int
+        imgapi.check_struct(lib, 'sharp', 21, DnInfo)  # DN_INFO
+        d4, P, i32 = _d * 4, ctypes.POINTER, ctypes.c_int32
+        lib.sharp_raw_denoise_grey.restype = i32
         lib.sharp_raw_denoise_grey.argtypes = [
-            ctypes.POINTER(ctypes.c_uint16),
-            ctypes.c_int,
-            ctypes.c_int,
-            ctypes.c_ssize_t,
-            ctypes.c_int,
+            P(imgapi.IcImage),
+            i32,
             d4,
             d4,
             d4,
             _d,
             ctypes.c_void_p,
             ctypes.c_void_p,
-            ctypes.c_int,
-            ctypes.POINTER(ctypes.c_float),
-            ctypes.c_ssize_t,
-            ctypes.POINTER(DnInfo),
+            i32,
+            P(imgapi.IcImage),
+            P(DnInfo),
         ]
-    except (OSError, AttributeError) as e:
+    except (OSError, AttributeError, imgapi.ImgError) as e:
         reason = f'libsharp: {e}'
         return None
     _lib, reason = lib, ''
@@ -122,7 +113,7 @@ def _load():
 
 
 def available():
-    """libsharp loaded with the RAW denoiser of DENOISE_VERSION"""
+    """libsharp loaded with the RAW denoiser"""
     return _load() is not None
 
 
@@ -191,12 +182,11 @@ def grey(wd, threads=THREADS):
     out = np.empty((h, w), np.float32)
     info = DnInfo()
     d4 = _d * 4
+    win, _k1 = imgapi.view(a, imgapi.IC_CFA_RGGB)
+    dst, _k2 = imgapi.view(out)
     with _sem:
         rc = lib.sharp_raw_denoise_grey(
-            a.ctypes.data_as(ctypes.POINTER(ctypes.c_uint16)),
-            w,
-            h,
-            w,
+            ctypes.byref(win),
             wd['cfa'],
             d4(*wd['black']),
             d4(*wd['gain']),
@@ -205,8 +195,7 @@ def grey(wd, threads=THREADS):
             None,
             None,
             int(threads),
-            out.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
-            w,
+            ctypes.byref(dst),
             ctypes.byref(info),
         )
     if rc == E_SMALL:

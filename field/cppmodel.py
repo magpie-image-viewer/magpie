@@ -3,27 +3,27 @@
 
 The C++ sharpness library (repository sharplib) measures the AF box with its own features. Rows
 produced by the cpp backend keep them under the prefix PREFIX ('lib_': lib_es_c50, lib_ob_q25, ...),
-and their focus band comes from this module, not from focus_abs.p_sharp:
+and their focus level comes from this module, not from focus_abs.p_sharp:
 
   box only   the library's default model (SHARP_MODEL_CONTRAST, src/sharp.cpp model_default):
              p = logistic(b0 + b_es * es_c50 + b_es2 * es_n50 + b_ob * ob_q25), with ob_missing in place
              of the ob term when ob_q25 was not measured, no ISO term. es_c50 is the noise-corrected
              steepness of the edges that are coherent at the fine scale (detail), es_n50 that of the edges
              coherent at the coarse scale (outlines); the fit weighs them almost exactly oppositely, so p
-             reads how much steeper the fine detail is than the outlines. Bands as the library:
+             reads how much steeper the fine detail is than the outlines. Levels as the library:
              p >= 0.8 sharp, >= 0.5 likely, >= 0.2 unsure, else soft; noedge when no tile qualified for
              es_c (tiles_c 0) while the noise-corrected energy is known, except that such a box with
-             texture above the grain (tx_ok) takes p = p_tex and its band (the library's texture fallback,
+             texture above the grain (tx_ok) takes p = p_tex and its level (the library's texture fallback,
              off with SHARP_TEX=0 as in the library); wrongpart when a sharp/likely box
              has >= 22 outline points with a median outline blur >= 3 px; nodata without es_c50.
-             classify() reproduces sharp_classify in float32, so the band equals the library's own band
+             classify() reproduces sharp_classify in float32, so the level equals the library's own level
              (checked on the 837 frames of the evaluation manifest, analysis-scripts/viewer/cpp_equiv.py).
-  detector   focus_abs.classify's subject stage on top of the contrast band (classify_row): when the
+  detector   focus_abs.classify's subject stage on top of the contrast level (classify_row): when the
              subject has >= 50 boundary points, focus_abs.p_bird decides, fed with the fa4 box p computed
              from the legacy fa_* columns below (focus_abs.p_sharp); p_bird < 0.5 turns a passing contrast
-             band into wrongpart; no subject near the box caps a passing contrast band at unsure; otherwise
-             the contrast band stands; a noedge / nodata box that the subject mask does not cover
-             (focus_abs.box_off_subject, fa4c) keeps its band instead of taking p_bird's. Out of fold (leave-one-burst-out, 249 user ratings) this matches fa4
+             level into wrongpart; no subject near the box caps a passing contrast level at unsure; otherwise
+             the contrast level stands; a noedge / nodata box that the subject mask does not cover
+             (focus_abs.box_off_subject, fa4c) keeps its level instead of taking p_bird's. Out of fold (leave-one-burst-out, 249 user ratings) this matches fa4
              on the python features (0.811 both) where feeding p_bird the contrast p scores 0.787;
              analysis-scripts/focus_abs/cpp_model.py and docs/viewer/FOCUS-MODEL.md ("cpp box backend").
 
@@ -34,7 +34,7 @@ is stale: boxbackend.compatible() rejects it and the viewer re-analyses it with 
 The cpp rows also carry the fa_* box columns, filled from the library's version-1 features with the
 mapping of the library's README (legacy_fa): fa_tile75 = es_q75, fa_tiles = tiles, fa_hf = 1.5 hf_snr
 + 0.75, fa_sn = noise_sigma, fa_ob = ob_med, fa_obn = round(ob_n / 0.45). They are the inputs of the
-detector stage's legacy box p and of the ratings snapshot; the box-only band does not use them.
+detector stage's legacy box p and of the ratings snapshot; the box-only level does not use them.
 """
 
 import math, os
@@ -45,7 +45,7 @@ MODEL_V = 'lib3g16c'  # the library's version-3 contrast model on 16 tile grids 
 # features, DEFAULT or the rules change: cached rows with another value are re-analysed);
 # c: the noise and grain estimates leave clipped 16 px blocks out (sharplib clip-noise)
 
-# src/sharp.cpp model_default() (library version 3, 16 tile grids, 14682c5)
+# src/sharp.cpp model_default() (library ABI 4, 16 tile grids, 14682c5)
 DEFAULT = dict(
     b0=-0.76648,
     b_es=122.11794,
@@ -103,7 +103,7 @@ def _f(v):
     return v
 
 
-def _band(p, m):
+def _level(p, m):
     f32 = np.float32
     return (
         'sharp'
@@ -117,8 +117,8 @@ def _band(p, m):
 
 
 def classify(r, coef=None, prefix=''):
-    """(p, band) of the contrast model from the library features in mapping r (keys prefix + KEYS);
-    float32 arithmetic in the order of src/sharp.cpp classify(), so p and band equal the library's"""
+    """(p, level) of the contrast model from the library features in mapping r (keys prefix + KEYS);
+    float32 arithmetic in the order of src/sharp.cpp classify(), so p and level equal the library's"""
     m = coef or CPP_MODEL
     g = lambda k: _f(r.get(prefix + k))
     f32 = np.float32
@@ -127,7 +127,7 @@ def classify(r, coef=None, prefix=''):
     if tiles == 0 and np.isfinite(hf):
         pt = f32(g('p_tex'))
         if TEX_FALLBACK and g('tx_ok') == 1 and np.isfinite(pt):  # texture fallback
-            return float(pt), _band(pt, m)
+            return float(pt), _level(pt, m)
         return math.nan, 'noedge'
     if not np.isfinite(es) or (m['b_es2'] != 0 and not np.isfinite(es2)):
         return math.nan, 'nodata'
@@ -141,7 +141,7 @@ def classify(r, coef=None, prefix=''):
         # 2 ulp off it); p then equals the library's on Linux, and within float32 rounding elsewhere
         e = f32(math.exp(-float(z))) if -float(z) < 88.7 else f32(np.inf)
         p = f32(1) / (f32(1) + e)
-    b = _band(p, m)
+    b = _level(p, m)
     if b in ('sharp', 'likely') and ob_n >= m['ob_min_n'] and np.isfinite(ob_med) and ob_med >= f32(m['ob_soft']):
         b = 'wrongpart'
     return float(p), b
@@ -194,8 +194,8 @@ def has_features(r):
     return (PREFIX + 'es_c50') in r
 
 
-def lib_band(r):
-    """(p, band) of the box-only contrast model for a cpp row (library features under PREFIX): the library's
+def lib_level(r):
+    """(p, level) of the box-only contrast model for a cpp row (library features under PREFIX): the library's
     own score, and the merged model's fa_p feature"""
     return classify(r, prefix=PREFIX)
 
@@ -207,12 +207,12 @@ def _wrongpart(r, m=None):
     return ob_n >= m['ob_min_n'] and np.isfinite(ob_med) and ob_med >= np.float32(m['ob_soft'])
 
 
-def box_band(r):
-    """(p, band) of the AF box alone for a cpp row: the merged model's P(sharp) and its band (field/merged.py
-    BANDS) when the scored row carries one (mg_p, field/rawgate.py score_frames), else the library's contrast
-    band (lib_band). noedge / nodata of the library stand (no library p, no merged p); the wrong-part rule
-    applies to a passing merged band as to the library's"""
-    p, b = lib_band(r)
+def box_level(r):
+    """(p, level) of the AF box alone for a cpp row: the merged model's P(sharp) and its level (field/merged.py
+    LEVELS) when the scored row carries one (mg_p, field/rawgate.py score_frames), else the library's contrast
+    level (lib_level). noedge / nodata of the library stand (no library p, no merged p); the wrong-part rule
+    applies to a passing merged level as to the library's"""
+    p, b = lib_level(r)
     mp = _f(r.get('mg_p'))
     if not math.isfinite(_f(r.get('fa_tile75'))) and b not in ('noedge', 'nodata'):
         return math.nan, 'noedge'  # texture fallback without an edge tile: no p (merged.no_edge)
@@ -220,7 +220,7 @@ def box_band(r):
         return p, b
     from field import merged
 
-    nb = merged.band(mp)
+    nb = merged.level(mp)
     if nb in PASS and _wrongpart(r):
         nb = 'wrongpart'
     return mp, nb
@@ -232,15 +232,15 @@ def _num(r, k, default=math.nan):
 
 
 # ---------------------------------------------------------------- subject sources and the Subject mode
-# notes/superpowers/specs/2026-09-26-subject-mode-design.md. Every frame gets six bands: the AF-box mode
+# notes/superpowers/specs/2026-09-26-subject-mode-design.md. Every frame gets six levels: the AF-box mode
 # (classify_row) and the Subject mode (classify_subject) for each subject source. The coefficients below come
 # from analysis-scripts/focus_abs/subject_mode.py eval (full data, the user's rated frames); the evaluation
 # report is quoted in docs/viewer/FOCUS-MODEL.md ("Subject mode").
 SOURCES = ('yolo',)  # focus_abs.SOURCES (kept here so importing this module stays light)
 MODES = ('box', 'sub', 'mix')
-BAND_KEYS = tuple(f'{m}.{s}' for m in MODES for s in SOURCES)
+LEVEL_KEYS = tuple(f'{m}.{s}' for m in MODES for s in SOURCES)
 T_SHARP, T_LIKELY, T_UNSURE = 0.80, 0.50, 0.20
-SUBJECT_BANDS = ('sharp', 'likely', 'unsure', 'soft', 'noedge', 'nosubject', 'nodata')
+SUBJECT_LEVELS = ('sharp', 'likely', 'unsure', 'soft', 'noedge', 'nosubject', 'nodata')
 
 # the AF-box mode's p_bird coefficients: focus_abs.P_COEF (the YOLO subject's), nothing per source any more
 P_COEF_SRC = {}
@@ -279,17 +279,17 @@ def src_row(r, src):
 
 
 def classify_row(r, src='yolo'):
-    """(p, band) of a cpp row in the AF-box mode: the contrast band (box only), with the subject stage of
+    """(p, level) of a cpp row in the AF-box mode: the contrast level (box only), with the subject stage of
     focus_abs.classify on top when the row has subject features of source src (YOLO: fa_s_*)
     and its p_bird coefficients. Rows without subject features, or with them blanked
-    (--detector off), get the box-only contrast band. Import of focus_abs is deferred (it pulls numpy
-    kernels in). With a merged p (mg_p) the box band is the merged band and the subject stage only vetoes it:
-    p_bird < 0.5 turns a passing band into wrongpart, no subject near the box caps it at unsure; p stays the
+    (--detector off), get the box-only contrast level. Import of focus_abs is deferred (it pulls numpy
+    kernels in). With a merged p (mg_p) the box level is the merged level and the subject stage only vetoes it:
+    p_bird < 0.5 turns a passing level into wrongpart, no subject near the box caps it at unsure; p stays the
     merged p (p_bird is fitted on the older fa4 box p and cannot use the RAW features). A box without a
-    measurement (noedge / nodata) that lies off the subject (focus_abs.box_off_subject) keeps its band."""
+    measurement (noedge / nodata) that lies off the subject (focus_abs.box_off_subject) keeps its level."""
     from field import focus_abs
 
-    p, b = box_band(r)
+    p, b = box_level(r)
     if src != 'yolo':
         r = src_row(r, src)
     s_bbn, s_conf = _num(r, 'fa_s_bbn', 0), _num(r, 'fa_s_conf')
@@ -299,25 +299,25 @@ def classify_row(r, src='yolo'):
             p_leg, _num(r, 'fa_s_ob25'), _num(r, 'fa_s_bf25'), _num(r, 'fa_s_bb'), coef=P_COEF_SRC.get(src)
         )
         if math.isfinite(pb):
-            if math.isfinite(_f(r.get('mg_p'))):  # merged p: the subject stage only vetoes a passing band
+            if math.isfinite(_f(r.get('mg_p'))):  # merged p: the subject stage only vetoes a passing level
                 return p, 'wrongpart' if pb < 0.5 and b in PASS else b
             if pb >= 0.5:
-                return pb, focus_abs.band(pb)
-            return pb, 'wrongpart' if b in PASS else focus_abs.band(pb)
+                return pb, focus_abs.level(pb)
+            return pb, 'wrongpart' if b in PASS else focus_abs.level(pb)
     if s_conf == 0 and b in PASS:
         b = 'unsure'
     return p, b
 
 
-def subject_band(p):
+def subject_level(p):
     return 'sharp' if p >= T_SHARP else 'likely' if p >= T_LIKELY else 'unsure' if p >= T_UNSURE else 'soft'
 
 
 def classify_subject(r, src, coef=None):
-    """(p, band) of the Subject mode for source src: every qualifying tile of the subject, wherever the AF box
+    """(p, level) of the Subject mode for source src: every qualifying tile of the subject, wherever the AF box
     is, without the tiles something else crosses (occluder rejection). nodata when the source was not computed
     (subject confidence missing); nosubject when it found no subject (confidence 0 or no mask); noedge when no
-    tile of the subject qualified or every one was rejected; else the logistic's band"""
+    tile of the subject qualified or every one was rejected; else the logistic's level"""
     s, _, bcol, m = _PREFIX[src]
     conf = _num(r, s + 'conf')
     if not math.isfinite(conf):
@@ -335,15 +335,15 @@ def classify_subject(r, src, coef=None):
         return math.nan, 'nodata'
     z = k['b0'] + k['b_c'] * c + k['b_n'] * n + (k['b_ob'] * ob if math.isfinite(ob) else k['b_miss'])
     p = 1 / (1 + math.exp(-max(-60.0, min(60.0, z))))
-    return p, subject_band(p)
+    return p, subject_level(p)
 
 
-def bands(r):
-    """{BAND_KEYS key: (p, band)} of row r: the three modes for every source; a source the row does not carry
-    gets nodata (the AF-box mode then falls back to the box-only contrast band, as a row without the detector,
-    and the AF+Subject mode to that box band)"""
+def levels(r):
+    """{LEVEL_KEYS key: (p, level)} of row r: the three modes for every source; a source the row does not carry
+    gets nodata (the AF-box mode then falls back to the box-only contrast level, as a row without the detector,
+    and the AF+Subject mode to that box level)"""
     out = {}
-    box = box_band(r)
+    box = box_level(r)
     for src in SOURCES:
         out['box.' + src] = classify_row(r, src)
         out['sub.' + src] = classify_subject(r, src)
@@ -351,17 +351,17 @@ def bands(r):
     return out
 
 
-# ---------------------------------------------------------------- the AF+Subject mode (combined band)
-# One band from the measurements the other two modes already have: the AF box alone (box_band: the library's
+# ---------------------------------------------------------------- the AF+Subject mode (combined level)
+# One level from the measurements the other two modes already have: the AF box alone (box_level: the library's
 # contrast model on the box, without the subject stage of classify_row), the whole subject (classify_subject)
 # and where the AF box sits on the subject (<prefix>cov: share of the AF box on the subject mask; <prefix>off:
 # subject-box centre to AF-box centre over the AF-box size, when there is no mask). Where the two disagree and
-# the box lies on the subject, the AF-box mode's band decides. The rule table is the one agreed for the
+# the box lies on the subject, the AF-box mode's level decides. The rule table is the one agreed for the
 # prototype (docs/viewer/FOCUS-MODEL.md, "AF+Subject mode"); ON_COV / ON_OFF are not fitted yet.
 MIX_PROVISIONAL = True  # True while the rule and its thresholds are not checked on the user's ratings
 ON_COV, ON_OFF = 0.25, 0.5  # box on the subject: >= ON_COV of it on the mask, or (no mask) centres <= ON_OFF apart
 MIX_CASES = ('agree', 'lag', 'onsub', 'offsub', 'nosub', 'nobox', 'none')
-_BAND_P = {
+_LEVEL_P = {
     'sharp': (T_SHARP, 1.0),
     'likely': (T_LIKELY, T_SHARP),
     'unsure': (T_UNSURE, T_LIKELY),
@@ -370,13 +370,13 @@ _BAND_P = {
 
 
 def _state(b):
-    """pass / fail / None (the measurement cannot tell) of a band"""
+    """pass / fail / None (the measurement cannot tell) of a level"""
     return 'pass' if b in PASS else 'fail' if b in ('unsure', 'soft', 'wrongpart') else None
 
 
-def _in_band(p, b):
-    """p moved into band b's range (T_SHARP / T_LIKELY / T_UNSURE), so p and band agree for the burst ranking"""
-    lo, hi = _BAND_P.get(b, (0.0, 1.0))
+def _in_level(p, b):
+    """p moved into level b's range (T_SHARP / T_LIKELY / T_UNSURE), so p and level agree for the burst ranking"""
+    lo, hi = _LEVEL_P.get(b, (0.0, 1.0))
     if not math.isfinite(p):
         return (lo + hi) / 2
     return min(max(p, lo), hi - 1e-6 if hi < 1 else hi)
@@ -395,18 +395,18 @@ def box_on_subject(r, src):
 
 
 def combine(r, box, sub, src, full=None):
-    """(p, band, case) of the AF+Subject mode for source src from box = box_band(r), sub =
-    classify_subject(r, src) and full = classify_row(r, src) (the AF-box mode's band, with the subject stage).
+    """(p, level, case) of the AF+Subject mode for source src from box = box_level(r), sub =
+    classify_subject(r, src) and full = classify_row(r, src) (the AF-box mode's level, with the subject stage).
     Cases (MIX_CASES):
       agree   box and subject both pass or both fail: sharp / likely (pass), unsure / soft (fail)
-      lag     box fails, subject passes, box off the subject (the AF box lagged): the subject's band
-      onsub   box and subject disagree with the box on the subject: the AF-box mode's band (full); without it, unsure (box fails) or likely
-              (box passes). On the 219 rated park1 / field0925 frames the AF-box mode's band was right on
+      lag     box fails, subject passes, box off the subject (the AF box lagged): the subject's level
+      onsub   box and subject disagree with the box on the subject: the AF-box mode's level (full); without it, unsure (box fails) or likely
+              (box passes). On the 219 rated park1 / field0925 frames the AF-box mode's level was right on
               0.61-0.76 of these frames, the box alone on 0.47-0.55 (in sample, 2026-09-27)
       offsub  box passes, subject fails, box off the subject: wrongpart
-      nosub   no subject, or the subject measurement cannot tell (no crisp edge): the box band
-      nobox   no box band (no crisp edge in the box, no box features): the subject band
-      none    neither: the box band"""
+      nosub   no subject, or the subject measurement cannot tell (no crisp edge): the box level
+      nobox   no box level (no crisp edge in the box, no box features): the subject level
+      none    neither: the box level"""
     (pb, bb), (ps, bs) = box, sub
     xb, xs = _state(bb), _state(bs)
     if xs is None:
@@ -420,7 +420,7 @@ def combine(r, box, sub, src, full=None):
             b = 'sharp' if bb == 'sharp' and bs == 'sharp' else 'likely'
         else:
             b = 'unsure' if bb != 'soft' and bs != 'soft' else 'soft'
-        return _in_band(pm, b), b, 'agree'
+        return _in_level(pm, b), b, 'agree'
     on = box_on_subject(r, src)
     if on is False:
         if xs == 'pass':
@@ -429,4 +429,4 @@ def combine(r, box, sub, src, full=None):
     if full is not None and _state(full[1]) is not None:
         return full[0], full[1], 'onsub'
     b = 'unsure' if xb == 'fail' else 'likely'
-    return _in_band(pm, b), b, 'onsub'
+    return _in_level(pm, b), b, 'onsub'

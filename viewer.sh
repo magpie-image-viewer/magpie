@@ -15,7 +15,7 @@
 # else the folders opened last time; with none, the page asks for a folder.
 #
 # Options after "--" go to af_viewer.py, for example: ./viewer.sh start -- --det-mode exact -j 8
-#   or: ./viewer.sh restart -- --detector off   (box-only bands, no subject networks)
+#   or: ./viewer.sh restart -- --detector off   (box-only levels, no subject networks)
 #
 # Environment: launch.py reads MAGPIE_PY, MAGPIE_DATA, MAGPIE_ROOTS, MAGPIE_RAWS, MAGPIE_PORT, MAGPIE_HOST (default 127.0.0.1,
 # this computer only; 0.0.0.0 or --lan serves the whole network) and MAGPIE_STATE (default field/_viewer; the

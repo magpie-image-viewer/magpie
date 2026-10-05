@@ -1,6 +1,6 @@
 # Subject detector (optional)
 
-The detector finds subjects (people, vehicles and animals) with a YOLO11 segmentation model. It runs only when you select a subject with T in the viewer: on the frame at the T press it offers numbered candidates, and on every tracked frame of the burst it cuts out the subject's mask for the Subject Score. It does not run during the analysis of a folder; the stored bands are the AF-box bands. See the [user guide](../viewer/USER-GUIDE.md).
+The detector finds subjects (people, vehicles and animals) with a YOLO11 segmentation model. It runs only when you select a subject with T in the viewer: on the frame at the T press it offers numbered candidates, and on every tracked frame of the burst it cuts out the subject's mask for the Subject Score. It does not run during the analysis of a folder; the stored levels are the AF-box levels. See the [user guide](../viewer/USER-GUIDE.md).
 
 The viewer works without it. Without a detector, T still selects a subject: you drag a box, and the Template Tracker follows it through the burst (a box only, no subject mask). To turn the detector off, use `--detector off` or `MAGPIE_DETECTOR=off`.
 

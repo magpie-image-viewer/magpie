@@ -38,6 +38,9 @@ Windows, permanently for your user: `setx MAGPIE_DATA D:\magpie-data` (takes eff
 | `MAGPIE_BATCHES` | Folder of new CR3 batches, for the research tools. Read only. | None. |
 | `MAGPIE_SHARPLIB` | The sharplib checkout, its build folder or the library file. Required: `0` is an error (the program stops with the build commands). | `<repo>/../sharplib` |
 | `MAGPIE_CANON_CRXFAST` | The fast CR3 decoder of the crxfast checkout: the library file, a folder holding it, or the checkout (its `build` and `build/Release` folders are searched). `0` turns it off and the library view's *RAW* switch uses rawpy. `launch.py` builds the checkout when this names one, or the sibling `../crxfast`. | `<repo>/../crxfast/build` |
+| `MAGPIE_SHARPLIB_GIT` | `launch.py` only: the git remote it clones sharplib from when `<repo>/../sharplib` is missing. | The project's sharplib repository. |
+| `MAGPIE_CRXFAST_GIT` | `launch.py` only: the git remote it clones crxfast from when `<repo>/../crxfast` is missing. A failed clone is a note; CR3 files then use rawpy. | The project's crxfast repository. |
+| `MAGPIE_IMGCORE` | `launch.py` only: a local imgcore checkout that replaces the FetchContent download in the sharplib and crxfast builds (it passes `-DFETCHCONTENT_SOURCE_DIR_IMGCORE`). A path that is not a folder is a note and imgcore is downloaded. | `<repo>/../imgcore` when that folder exists, else the download. |
 | `MAGPIE_SCRATCH` | Scratch folder for temporary output. | The system temp folder. |
 | `MAGPIE_VIEWER_OWNER` | Default for the viewer's `--owner` (`user`, `agent` or `agent:<session>`). The registry of running viewers is `<scratch>/magpie-viewers/`. | `user` |
 | `MAGPIE_MODELS` | Folder with the detector model files. | `$MAGPIE_DATA/_models` when `MAGPIE_DATA` is set, else `<repo>/models`. |
@@ -75,10 +78,10 @@ libjpeg-turbo is found through the normal library search: `libturbojpeg.so.0` on
 | `MAGPIE_BOX_BACKEND` | `auto` or `cpp`: both use the C++ library, the only box backend. The removed values `python` and `numpy` (here, in `--box-backend` or in a saved setting) print a warning and mean `cpp`. Order of precedence: the `--box-backend` option, this variable, the viewer's saved setting, then `auto`. | `auto` |
 | `MAGPIE_NATIVE` | Path of the `focuskern` kernel library, or `0` to use numpy. | Looked up in `field/native/`, `field/native/build/`, `field/native/build/Release/` |
 | `MAGPIE_FASTBOX` | Path of the `boxkern` kernel library, or `0`. | Same folders as `MAGPIE_NATIVE` |
-| `MAGPIE_SHARPLIB` | See the folder table above. The library is required and must report `sharp_version()` 3. | |
+| `MAGPIE_SHARPLIB` | See the folder table above. The library is required and must report `sharp_abi_version()` 4. | |
 | `MAGPIE_ORF_SOURCE` | Image the analysis measures for an Olympus ORF: `raw` (the RAW developed with rawpy to the full crop size, neutral and deterministic) or `preview` (the 3200 x 2400 JPEG embedded in the file). Without rawpy, `raw` falls back to `preview` and the viewer says so in the activity area tip and the log. | `raw` |
 | `MAGPIE_ORF_CACHE` | Folder for the developed ORF images (JPEG, quality 93). The viewer sets it to `<state-dir>/orf`; `af_field.py` keeps them in memory unless it is set. | |
-| `MAGPIE_CANON_CRXFAST` | See the folder table above. The library must report `crxfast_abi_version()` 1. | |
+| `MAGPIE_CANON_CRXFAST` | See the folder table above. The library must report `crxfast_abi_version()` 2. | |
 | `MAGPIE_GATE_CALIB` | The noise gate's calibration file (Noise Anchor, `field/rawgate.py`): one threshold per camera setting, measured when a folder is first analysed. `0` or `off` turns the calibration off and the anchor threshold gates every frame. Delete the file to calibrate again (cached rows keep their gate result until the cache is cleared). | `gate_calib.json` in the viewer's state folder; in `--out` for `af_field.py` |
 | `MAGPIE_LENS_FLOOR` | The Lens Floor calibration file (`field/lensfloor.py`): the in-focus blur floor of the Defocus map per camera, lens, f-number and picture style, measured from frames the analysis rates sharp in the folders opened. `0` or `off` turns it off; the Defocus map then shows no mm readout. Delete the file to calibrate again. | `lens_floor.json` in the viewer's state folder |
 | `MAGPIE_CANON_RAW_THREADS` | crxfast threads per RAW window decode in each analysis worker (the merged model's RAW features, `field/rawgate.py`). The worker pool already fills the cores, so more than 1 rarely helps. | `1` |

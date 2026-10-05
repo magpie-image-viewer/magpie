@@ -5,7 +5,7 @@ cell by cell (verify) and then grouped into coarse blocks (block_map: the median
 blocks with too little evidence stay clear), as a colour image of the blur sigma per block and the sigma
 grid for the page's readout, which converts sigma to a distance from the focus plane with the thin lens
 (defocus.to_mm) when the Lens Floor (field/lensfloor.py) has a floor for the frame's setting. Display only:
-nothing here feeds a band or a row.
+nothing here feeds a level or a row.
 """
 
 import io, math, warnings

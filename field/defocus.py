@@ -18,6 +18,8 @@ import ctypes, math
 
 import numpy as np
 
+from field import imgapi
+
 _i, _f = ctypes.c_int, ctypes.c_float
 STEP = 4  # the library's default cell size (px)
 CUE_SC_MAX = 2  # the cue runs on region decodes of DCT scale <= this (coarser: colour only)
@@ -59,7 +61,7 @@ class Info(ctypes.Structure):
 
 
 class Cue(ctypes.Structure):
-    """sharp_defocus_cue (include/sharp.h, SHARP_DEFOCUS_VERSION 2)"""
+    """sharp_defocus_cue (include/sharp/defocus.h)"""
 
     _fields_ = [
         ('map', ctypes.c_void_p),
@@ -88,30 +90,25 @@ def _load():
     from field import cppbox
 
     lib = cppbox.load()
-    need = (
-        'sharp_defocus_version',
-        'sharp_defocus_map_u8',
-        'sharp_defocus_cue_default',
-        'sharp_subject_dfx_rgb',
-        'sharp_crawl_at_dfx',
-    )
     if lib is None:
         _state = cppbox.error or 'libsharp not found'
         return None
+    need = ('sharp_defocus_map', 'sharp_defocus_cue_default', 'sharp_subject_dfx_rgb', 'sharp_crawl_at_dfx')
     if not all(hasattr(lib, n) for n in need):
         _state = f'{cppbox.path} has no Defocus Cue calls (sharp_defocus_cue_default); rebuild sharplib'
         return None
-    lib.sharp_defocus_version.restype = _i
-    lib.sharp_defocus_version.argtypes = []
-    if lib.sharp_defocus_version() < 2:
-        _state = f'{cppbox.path} has Defocus Map version {lib.sharp_defocus_version()}, needs 2; rebuild sharplib'
+    try:
+        for sid, cls in ((10, Params), (28, Info), (29, Cue)):  # DEFOCUS_PARAMS, DEFOCUS_INFO, DEFOCUS_CUE
+            imgapi.check_struct(lib, 'sharp', sid, cls)
+    except imgapi.ImgError as e:
+        _state = f'{cppbox.path}: {e}; rebuild sharplib'
         return None
-    P, vp, st = ctypes.POINTER, ctypes.c_void_p, ctypes.c_ssize_t
-    lib.sharp_defocus_params_default.restype = None
+    P, fp = ctypes.POINTER, ctypes.POINTER(_f)
+    lib.sharp_defocus_params_default.restype = _i
     lib.sharp_defocus_params_default.argtypes = [P(Params)]
-    lib.sharp_defocus_map_u8.restype = _i
-    lib.sharp_defocus_map_u8.argtypes = [vp, _i, _i, st, P(Params), vp, vp, vp, P(Info)]
-    lib.sharp_defocus_cue_default.restype = None
+    lib.sharp_defocus_map.restype = _i
+    lib.sharp_defocus_map.argtypes = [P(imgapi.IcImage), P(Params), fp, fp, fp, P(Info)]
+    lib.sharp_defocus_cue_default.restype = _i
     lib.sharp_defocus_cue_default.argtypes = [P(Cue)]
     _lib, _state = lib, ''
     return lib
@@ -136,7 +133,7 @@ def defocus_map(gray, dense=False, **kw):
     g = np.ascontiguousarray(gray, np.uint8)
     h, w = g.shape
     p = Params()
-    lib.sharp_defocus_params_default(ctypes.byref(p))
+    imgapi.check(lib, 'sharp', lib.sharp_defocus_params_default(ctypes.byref(p)), 'sharp_defocus_params_default')
     for k, v in kw.items():
         setattr(p, k, v)
     gw, gh = w, h
@@ -147,10 +144,12 @@ def defocus_map(gray, dense=False, **kw):
         return None
     out = np.full((gh, gw), np.nan, np.float32)
     inf = Info()
-    args = (out.ctypes.data, None, None) if dense else (None, None, out.ctypes.data)
-    rc = lib.sharp_defocus_map_u8(g.ctypes.data, w, h, g.strides[0], ctypes.byref(p), *args, ctypes.byref(inf))
-    if rc != 0:
-        return None
+    fp = ctypes.POINTER(_f)
+    op = out.ctypes.data_as(fp)
+    args = (op, None, None) if dense else (None, None, op)
+    im, _keep = imgapi.view(g)
+    if lib.sharp_defocus_map(ctypes.byref(im), ctypes.byref(p), *args, ctypes.byref(inf)) != 0:
+        return None  # region too small for the grid
     return out, dict(ms=inf.ms, noise_sigma=inf.noise_sigma, points=inf.points)
 
 
@@ -193,7 +192,7 @@ def make_cue(sigma, rect=None):
         return None
     s = np.ascontiguousarray(sigma, np.float32)
     c = Cue()
-    lib.sharp_defocus_cue_default(ctypes.byref(c))
+    imgapi.check(lib, 'sharp', lib.sharp_defocus_cue_default(ctypes.byref(c)), 'sharp_defocus_cue_default')
     c.map, c.dh, c.dw = s.ctypes.data, s.shape[0], s.shape[1]
     if rect is not None:
         c.rect = (_f * 4)(*[float(v) for v in rect])

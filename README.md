@@ -6,18 +6,18 @@ Focus rating and AF research for camera raw files.
 
 Magpie rates the focus and sharpness of Canon EOS R5 Mark II CR3 bursts, for any subject. It has three parts:
 
-- **A browser viewer** (`af_viewer.py`). It shows every CR3 with the camera's AF boxes drawn on it, a focus band for each frame, bursts, your ratings and culling.
+- **A browser viewer** (`af_viewer.py`). It shows every CR3 with the camera's AF boxes drawn on it, a focus level for each frame, bursts, your ratings and culling.
 - **A field tool** (`af_field.py`). It analyses folders of bursts on the command line and writes per-frame and per-burst tables and plots.
 - **AF research tools** (`core/`, `analysis-scripts/`). They measure Servo AF behaviour on on-screen test targets and on field shoots.
 
 Raw files are only ever read. Nothing in this repository writes, renames or moves a CR3.
 
-![Viewer mode: a frame with the AF box, the focus band and the AF panel](docs/viewer/img/viewer-mode.png)
+![Viewer mode: a frame with the AF box, the focus level and the AF panel](docs/viewer/img/viewer-mode.png)
 
 ## Features
 
 - **AF overlay.** The camera's AF area, AF points and subject boxes, read from the maker notes, drawn on the embedded full-size JPEG.
-- **Focus bands.** Each frame gets a band (*sharp*, *likely*, *unsure*, *soft*, *no edge*, *wrong part sharp*, *lost*, *no data*) from a no-reference, noise-robust focus measurement. It needs no reference image and works for any subject. See [docs/viewer/FOCUS-MODEL.md](docs/viewer/FOCUS-MODEL.md).
+- **Focus levels.** Each frame gets a level (*sharp*, *likely*, *unsure*, *soft*, *no edge*, *wrong part sharp*, *lost*, *no data*) from a no-reference, noise-robust focus measurement. It needs no reference image and works for any subject. See [docs/viewer/FOCUS-MODEL.md](docs/viewer/FOCUS-MODEL.md).
 - **Two rating modes and on-demand subject selection.** The *AF box* mode rates the subject inside the camera's AF box. The *Subject* mode rates the whole subject, wherever the box is. In Subject mode the subject is the one you select with key T (the detector lists candidates, or you drag a box): the viewer tracks it through the burst, cuts its mask on every frame and applies the result to the burst at once. The neural network never runs in the default pass. Key M switches the mode and Shift+T undoes a selection.
 - **Bursts.** Frames are grouped into bursts, and the best frame of each burst is marked with a star.
 - **Your own ratings.** Rate frames with keys 1 to 7 on a blur-size scale. The ratings go to a local CSV file (see [Ratings stay local](#ratings-stay-local)).
@@ -30,7 +30,7 @@ Raw files are only ever read. Nothing in this repository writes, renames or move
 
 | Browse grid | Library view |
 |---|---|
-| ![Browse grid with focus bands on the thumbnails](docs/viewer/img/browse-grid.png) | ![Library view with the measured tiles](docs/viewer/img/library-view.png) |
+| ![Browse grid with focus levels on the thumbnails](docs/viewer/img/browse-grid.png) | ![Library view with the measured tiles](docs/viewer/img/library-view.png) |
 | **Blur-scale panel** | **EXIF readout** |
 | ![Blur-scale panel with the grade swatches](docs/viewer/img/blur-scale.png) | ![EXIF readout of a frame](docs/viewer/img/viewer-exif-readout.png) |
 
@@ -76,7 +76,7 @@ Set up everything and browse a folder of CR3 files, on this computer only:
 python3 launch.py /path/to/cr3s
 ```
 
-`launch.py` creates a virtual environment and installs the packages when none exists, builds the compiled parts, checks the subject detector (used only after key T), prints which backends the viewer will use, and starts the viewer in its best mode. Open the URL it prints (`http://127.0.0.1:8052/` with the default port). Without a folder, the viewer shows the folders you opened last time, or asks you to choose one: the *Open folder…* button above the folder tree picks a folder with the file manager. Run the same command next time: finished steps are skipped. `python3 launch.py --check-only` runs the setup without starting the viewer, `--lan` serves the whole local network, and `--no-detector` skips the optional detector (the bands are then box-only). On Windows use `py -3.14 launch.py D:\path\to\cr3s`.
+`launch.py` creates a virtual environment and installs the packages when none exists, builds the compiled parts, checks the subject detector (used only after key T), prints which backends the viewer will use, and starts the viewer in its best mode. Open the URL it prints (`http://127.0.0.1:8052/` with the default port). Without a folder, the viewer shows the folders you opened last time, or asks you to choose one: the *Open folder…* button above the folder tree picks a folder with the file manager. Run the same command next time: finished steps are skipped. `python3 launch.py --check-only` runs the setup without starting the viewer, `--lan` serves the whole local network, and `--no-detector` skips the optional detector (the levels are then box-only). On Windows use `py -3.14 launch.py D:\path\to\cr3s`.
 
 On Linux and macOS, `viewer.sh` runs the same setup and keeps the viewer in the background, with a log and a PID file:
 
@@ -144,7 +144,7 @@ The full list, including the detector and kernel variables, is in [docs/getting-
 ## Rating modes and ratings
 
 - **Rating modes** (key M): *AF box* rates the subject inside the camera's AF box. *Subject* rates the whole subject. See [USER-GUIDE: Rating mode and subject source](docs/viewer/USER-GUIDE.md#rating-mode-and-subject-source) and [FOCUS-MODEL: Subject mode](docs/viewer/FOCUS-MODEL.md#subject-mode-and-subject-sources).
-- **Subject selection** (key T): with the detector, T lists the candidates in the frame; without it, drag a box and the Template Tracker follows it (box only, no mask). The selected subject replaces the AF zone in the bands and the Library View. Shift+T undoes it.
+- **Subject selection** (key T): with the detector, T lists the candidates in the frame; without it, drag a box and the Template Tracker follows it (box only, no mask). The selected subject replaces the AF zone in the levels and the Library View. Shift+T undoes it.
 - **Rating scale v2:** keys 1 to 4 set a grade by the blur size at 100 %: Sharp (at most 1.5 px), Slight (1.5 to 3 px), Soft (3 to 6 px), Very soft (more than 6 px). Keys 5 to 7 toggle the tags Motion, Wrong part in focus and No subject. Delete clears the rating. See [USER-GUIDE: Rating frames](docs/viewer/USER-GUIDE.md#rating-frames).
 - **Hidden scores** for blind rating: [USER-GUIDE: Hidden scores](docs/viewer/USER-GUIDE.md#hidden-scores-blind-rating).
 - **Culling** (C, C C): [USER-GUIDE: Culling](docs/viewer/USER-GUIDE.md#culling-c-and-c-c).
@@ -185,7 +185,7 @@ The runtime (`af_viewer.py`, `af_field.py`, `field/`, `viewer/`) must not import
 - [docs/viewer/README.md](docs/viewer/README.md): the viewer documentation index.
 - [docs/viewer/USER-GUIDE.md](docs/viewer/USER-GUIDE.md): how to use the viewer.
 - [docs/viewer/KEYS.md](docs/viewer/KEYS.md): keyboard reference.
-- [docs/viewer/FOCUS-MODEL.md](docs/viewer/FOCUS-MODEL.md): how the focus bands are computed, and how well they agree with ratings.
+- [docs/viewer/FOCUS-MODEL.md](docs/viewer/FOCUS-MODEL.md): how the focus levels are computed, and how well they agree with ratings.
 - [docs/viewer/ARCHITECTURE.md](docs/viewer/ARCHITECTURE.md) and [docs/viewer/DEVELOPMENT.md](docs/viewer/DEVELOPMENT.md): internals and development.
 - [docs/CR3-COMPATIBILITY.md](docs/CR3-COMPATIBILITY.md): CR3 files from other Canon bodies.
 - [docs/research/README.md](docs/research/README.md): the AF research (method, results, data, tools, runbook).

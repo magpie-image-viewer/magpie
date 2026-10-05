@@ -27,9 +27,9 @@ Notes for changing `af_viewer.py`, `viewer/index.html` and the `field/` modules 
 | New or changed per-frame measurement in `field/frame.py`, `field/sharp.py`, `field/meta.py` or the `focus_abs` feature functions (`tile75`, `hf_snr`, `noise_sigma`, `outline_blur`, `measure`) | `CACHE_V` in `af_field.py` | Cached rows hold the old values or lack the column. The new key forces every frame to be analysed again. |
 | Change in how AF boxes are decoded or scaled | `CACHE_V` | `af_boxes` is stored in the row. |
 | Change in `field/fastframe.py`, `field/fastmeta.py`, `field/fastsharp.py`, `field/fastbox.py`, `field/boxbackend.py`, `field/cppbox.py` or `field/native/boxkern.c` that changes `cpp` rows | `CACHE_V` in `af_field.py` for a changed value or column; a new library model: `MODEL_V` in `field/cppmodel.py` | `boxbackend.compatible` accepts a `cpp` row only with `lib_model == cppmodel.MODEL_V`; rows of another model, and rows of the removed `python` / `numpy` backends, are analysed again in the background (pass 1b), only for the folders the user opens. A change that keeps every `cpp` value bit for bit needs no bump: show it with `af_field.py` before and after (see [Box backend checks](#box-backend-checks)). |
-| Coefficients, fallback rules or `BANDS` of the merged model (`field/merged.py`) | `MODEL_V` in `field/merged.py` | The analysis pass stores only the model's inputs (the RAW features, `rawgate.RAW_COLS`); `rawgate.score_frames` computes the merged p (`mg_p`) and `classify_row` its band on every folder build, so a restart is enough and no `CACHE_V` bump is needed. The value is returned in `merged.version`. |
+| Coefficients, fallback rules or `LEVELS` of the merged model (`field/merged.py`) | `MODEL_V` in `field/merged.py` | The analysis pass stores only the model's inputs (the RAW features, `rawgate.RAW_COLS`); `rawgate.score_frames` computes the merged p (`mg_p`) and `classify_row` its level on every folder build, so a restart is enough and no `CACHE_V` bump is needed. The value is returned in `merged.version`. |
 | The noise gate (`field/rawgate.py`: `ANCHOR_T`, `gate`) or how the RAW features are computed (`rawgate.features`, `field/rawfeat_cpp.py`, `field/rawcrop.py` windows) | `CACHE_V` in `af_field.py`, and `GATE_V` in `field/rawgate.py` for a gate change | The gate decides in the worker which rows get RAW features, and the features are stored in the row, so existing rows must be analysed again. `GATE_V` is stored in each row (`raw_gv`). |
-| `focus_abs` coefficients (`B0`, `B_TILE`, `B_HF`, `B_ISO`), `BANDS` thresholds, `OB_SOFT`, `OB_MIN_N`, or the logic of `classify` | `MODEL_V` in `field/focus_abs.py` | `rescore` recomputes `fa_p` and the band from the stored features on every folder build, so no re-analysis is needed. `MODEL_V` is stored with each new rating, so `refit.py` and later analyses can tell which model the user saw. |
+| `focus_abs` coefficients (`B0`, `B_TILE`, `B_HF`, `B_ISO`), `LEVELS` thresholds, `OB_SOFT`, `OB_MIN_N`, or the logic of `classify` | `MODEL_V` in `field/focus_abs.py` | `rescore` recomputes `fa_p` and the level from the stored features on every folder build, so no re-analysis is needed. `MODEL_V` is stored with each new rating, so `refit.py` and later analyses can tell which model the user saw. |
 | A detector model or mode that the Settings dropdowns can choose (`field/engines.py`) | none | The file name and the mode are part of the subject version: `subject.version()` is `MODEL_V` plus `subject.model_tag()`, used in `frame.source_versions()`, the `TRACKS` keys and `tracked_stamp`. The default model in `exact` mode gives an empty tag; another model gives `+<stem>`, and `fast` mode (or `MAGPIE_NCNN_FP16=1`) adds `+fast`, which also covers fast mode's own INT8 CPU model. A new model that changes numeric output needs no bump, but a new default does need `MODEL_V` in `field/subject.py`. Backend, provider and thread choices are not part of a version. |
 | The subject selection (T): the trackers in `field/track.py`, `track.measure`, `subject.segment_box`, `frame.subject_sources`, the Subject-mode features (`field/subject_cpu.py`, `SM_V`) or the Subject Score (`cppmodel.classify_subject`) or Subject Fusion (`track.measure_zone`) | `VERSION` in `field/track.py` for a tracker or measurement change; `MODEL_V` in `field/subject.py` for a change of the mask network or its search; `SM_V` in `field/subject_cpu.py` for the Subject-mode features | No stored row holds a subject value: the default pass rates the AF box only, and `CACHE_V` is not involved. The in-memory track cache `TRACKS` is keyed on `track.VERSION`, `subject.version()` and `cppmodel.MODEL_V`, and the per-frame measurement cache `FRAME_MEAS` on the whole `tracked_stamp`, so a bump makes the next T run again. A selection already applied in `tracked.json` records the versions it was measured with (`stamp`, `tracked_stamp`: these three, `SM_V`, `merged.MODEL_V`, `rawgate.GATE_V`, the box backend and a hash of the Subject Score's coefficients and thresholds); when the stamp differs, the viewer measures it again from its stored boxes (`tracked_remeasure`) the next time the folder is opened. No hand-made bump is needed for the selections. |
 | Change in `field/burst.py` (bursts, box behaviour, focus distance, old verdict) | none | `B.analyse` runs on every folder build. Restart the server. |
@@ -38,9 +38,10 @@ Notes for changing `af_viewer.py`, `viewer/index.html` and the `field/` modules 
 
 Notes:
 
+- A change that renames a stored column (the 2026-10 move of `band` to `level`) without a bump leaves old rows in `cache.json` that lack the new column. While `CACHE_V` stays `c1`, clear the caches by hand: reset *Focus results* in the *Caches* section of the settings page, or stop the viewer and delete `cache.json` in its state folder (`<state-dir>`, default `field/_viewer/`) and the `field/*/cache.json` files of the field tool. Never delete the ratings file.
 - A `CACHE_V` bump also invalidates the field tool's caches (`field/*/cache.json`), because they share the key format. The old rows stay in the files and are ignored. The first load of each folder after the bump takes as long as a first-time analysis.
 - Record each bump in the comment next to the constant: `CACHE_V = 'f5'     # f4: ...; f5: + outline blur fa_ob, fa_obn`.
-- After a `MODEL_V` bump, also update the band-purity comment next to `BANDS` and the AUC figures in the docstring of `focus_abs.py` if they changed, and update [FOCUS-MODEL.md](FOCUS-MODEL.md).
+- After a `MODEL_V` bump, also update the level-purity comment next to `LEVELS` and the AUC figures in the docstring of `focus_abs.py` if they changed, and update [FOCUS-MODEL.md](FOCUS-MODEL.md).
 - The server holds each folder's analysis in memory until its files change. Every change above except the page needs a server restart to take effect.
 
 ## Adding a frame column
@@ -110,15 +111,24 @@ python tools/viewers.py stop --owner agent        # or --port N, or --pid N; no 
 
 The box features come from the C++ library only (`field/boxbackend.py`); the server logs `box backend: cpp (requested auto): found ...` at start. Useful switches for tests:
 
-- `MAGPIE_SHARPLIB=DIR` or `=FILE` points the program at another build. A path that does not exist, a library that is not version 3 and `MAGPIE_SHARPLIB=0` all make `af_viewer.py` and `af_field.py` exit at start (exit code 1) with the reason and the build commands; test that message with `MAGPIE_SHARPLIB=/nonexistent`.
+- `MAGPIE_SHARPLIB=DIR` or `=FILE` points the program at another build. A path that does not exist, a library that is not ABI 4 and `MAGPIE_SHARPLIB=0` all make `af_viewer.py` and `af_field.py` exit at start (exit code 1) with the reason and the build commands; test that message with `MAGPIE_SHARPLIB=/nonexistent`.
 - `MAGPIE_BOX_BACKEND=numpy` (or `python`, or `--box-backend numpy`) prints `warning: the numpy box backend is removed; using cpp` and goes on with `cpp`; a saved `box_backend` in `config.json` does the same once and is then removed from the file.
 - `MAGPIE_FASTBOX=0` hides `libboxkern`; the preview passes then run in numpy and the `cpp` rows stay the same.
 - `analysis-scripts/viewer/cpp_equiv.py` checks the cpp rows against the library's own measurement on the evaluation manifest; run it after a change to `fastframe`'s decode region, `field/cppbox.py` or `field/cppmodel.py`, and after rebuilding the library.
 - To prove that a change leaves the `cpp` values alone (rule 9): run `af_field.py <30 frames> --out A --no-plots` on the old code and `--out B` on the new, then compare `frames.csv` and `bursts.csv`. Only the timing columns `lib_ms` and `raw_ms` may differ.
 - The first rows a viewer shows of an old cache come from `python` / `numpy` and are replaced in pass 1b (`box.state` `running` in `/api/folder`, "re-analysing N/M" in the toolbar).
-- `--detector off` (or `MAGPIE_DETECTOR=off`, or `MAGPIE_SUBJECT=0`) gives the same bands as `--detector on`, because the default pass never runs the subject network; it only changes what T offers (see [Subject selection checks](#subject-selection-checks)).
+- `--detector off` (or `MAGPIE_DETECTOR=off`, or `MAGPIE_SUBJECT=0`) gives the same levels as `--detector on`, because the default pass never runs the subject network; it only changes what T offers (see [Subject selection checks](#subject-selection-checks)).
 
 Removal of the `python` and `numpy` backends (branch `nopy`): `af_field.py` on 30 park frames with `--box-backend cpp` gives `frames.csv` and `bursts.csv` identical to the code before the removal except the columns `lib_ms` and `raw_ms` (timings); no `CACHE_V` or `MODEL_V` bump.
+
+### Library parity checks
+
+A library change that must keep every value (a refactor, a new ABI, a build option) is proved in two steps, with reference data in `$MAGPIE_DATA/parity/` and builds in `<scratch>` or `$MAGPIE_DATA/build`, never in the repository:
+
+1. Library level, in the sharplib checkout: `python tools/parity.py record --lib <reference build>/libsharp.so --isa all` once, then `python tools/parity.py check --lib <new build>/libsharp.so --isa all`. It prints `OK <case> <isa>` or `DIFF <case> <isa> <field> ...` per case and exits 0 when all match. `python tools/parity.py layout --include <sharplib>/include` compares the struct layouts of the adapter with `sharp.h`.
+2. Program level, in this repository: run `af_field.py` on a fixed folder with the old code and libraries into `$MAGPIE_DATA/parity/magpie/<name>-base`, then with the new code into `<name>-new`, and compare the two `frames.csv` with a small script (standard library only) that drops the timing columns `raw_ms` and `lib_ms`, maps renamed columns and compares every cell as text; it must print `identical`. Float drifts of about 1e-8 in `box_lapn` and `ring_lapn` between machines or library builds are not a defect of the bindings: re-run the old code on the same machine to tell them apart.
+
+Check also that the log line `box backend: cpp (requested auto): found .../libsharp.so (ABI 4, ...)` names the build you meant.
 
 ### Blur scale checks
 
@@ -148,7 +158,7 @@ The default pass rates every frame on its AF box and never opens the subject net
 - The start-up log says `subject networks: on demand (...)`, and `/api/folder` reports `nn.loaded` false after the first pass has finished.
 - `GET /api/trackcands?p=FILE` runs the detector on that frame only and returns numbered candidates; `nn.loaded` is true afterwards.
 - `POST /api/track` on one frame of a burst tracks the whole burst, gives every tracked frame a mask and a Subject Score, and writes the overlay to the scratch `tracked.json` (the reply's `applied`). `GET /api/tracked?d=DIR` lists it.
-- `GET /api/libview` on a frame of that burst returns `selected` (`p`, `band`, `rank`, `tracker`, ...) and the subject mode; a frame of another burst still shows the AF box. `GET /api/subject` returns the selected subject's box and mask outline.
+- `GET /api/libview` on a frame of that burst returns `selected` (`p`, `level`, `rank`, `tracker`, ...) and the subject mode; a frame of another burst still shows the AF box. `GET /api/subject` returns the selected subject's box and mask outline.
 - `POST /api/track/undo` removes the overlay: `/api/tracked` is empty for that burst again, and `/api/libview` shows the AF box.
 - With `--detector off`, `/api/trackcands` returns no candidates, `POST /api/track` with a dragged box runs the Template Tracker (`classic`), and every tracked frame's subject entry in `applied.frames` (its ninth item, `{src, mask, box, conf}`) has `src` `box` and an empty mask.
 
@@ -176,7 +186,7 @@ curl -s -o /dev/null -w '%{http_code}\n' "$B/api/folder?d=/etc"                 
 curl -s -X POST -d '{"p":"/etc/passwd","rating":"sharp"}' "$B/api/rate"               # expect 400
 ```
 
-Once `state` is `done`, the frames can be checked directly, for example the band, `fa_p`, `fa_ob`, `fa_obn` and `rank` of R52_6469.
+Once `state` is `done`, the frames can be checked directly, for example the level, `fa_p`, `fa_ob`, `fa_obn` and `rank` of R52_6469.
 
 ### Culling checks
 
@@ -230,7 +240,7 @@ await cmd('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, devi
 await cmd('Page.navigate', { url: 'about:blank' }); await sleep(300);     // a hash-only change would not reload
 await cmd('Page.navigate', { url }); await sleep(6000);                  // wait for the folder to load
 await key('Enter'); await sleep(2500);                                   // open the viewer
-const r = await cmd('Runtime.evaluate', { expression: 'JSON.stringify({file: S.view[S.sel].file, band: S.view[S.sel].band})', returnByValue: true });
+const r = await cmd('Runtime.evaluate', { expression: 'JSON.stringify({file: S.view[S.sel].file, level: S.view[S.sel].level})', returnByValue: true });
 console.log(r.result.value);
 fs.writeFileSync(out, Buffer.from((await cmd('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 ws.close();
