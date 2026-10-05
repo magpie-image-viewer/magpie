@@ -16,6 +16,14 @@ mimalloc) and a UI polish pass.
 
 ## Repository state at handoff
 
+**Update, end of 2026-10-05: Phases 3, 4 and 5 are merged.** sharplib main `30deb74` (merge of `imgcore`, ABI 4,
+parity 123 OK, layout 29 OK, ctest 26/26), crxfast main `d5d3d3a` (merge of `imgcore`, ABI 2), magpie main `813cb2c`
+(merge of `abi4`: Tasks 5.1 to 5.5; f100 frames_diff identical; f300 identical to the old code on this machine, with
+`box_lapn` / `ring_lapn` 1.6e-8 relative off the stored baseline on the old code too; viewer, headless Chrome and a
+scratch `launch.py --setup-only` run with a real FetchContent fetch all pass). Branches and worktrees removed. The
+user must clear the viewer caches by hand and rebuild with `python launch.py`. The text below is the history up to
+the merge.
+
 Repositories sit side by side under one parent folder (`<root>`).
 
 - magpie: `main` at `4e568a6` (flicker fix merged on top of the imgcore notes). Untracked and to be left alone:
@@ -196,7 +204,9 @@ the user should confirm on a real Auto Seed run.
 
 ## Next steps, in order
 
-1. Done: licence, crxfast merge, Phase 0, Phase 1, Tasks 2.1 to 2.3.
-2. Review and merge Task 2.4 (`fmt-check`, `fmt`).
-3. Phases 3 and 4 in parallel (crxfast and sharplib), then Phase 5 (magpie), then 6 and 7.
-4. Execution: subagent-driven (one `sparrow` per task, review between tasks) is the recommended mode.
+1. Done: Phases 0 to 5 (merged 2026-10-05).
+2. Phase 6 library candidates, one at a time (benchmarks on an 8-core laptop must not run in parallel): 6.2 FFT,
+   6.4 mimalloc profile, 6.3 tjdec into sharplib, 6.1 Highway spike.
+3. Phase 7: Task 7.1 design pass (branch `ui-design`, notes and mockups only) needs the user's decisions before
+   Task 7.2.
+4. Deferred: the Windows pool shutdown defect above, before the Windows effort.
