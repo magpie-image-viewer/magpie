@@ -3182,6 +3182,11 @@
       z-index: 31;
     }
 
+    /* the chip and the HUD sit below the floating top bar, so they show with the bars visible and hidden alike */
+    html.full #tl {
+      top: calc(var(--tbh) + 8px);
+    }
+
     html.full #toolbar,
     html.full #afpanel,
     html.full #strip,
@@ -5121,6 +5126,38 @@
       ctx.restore();
     }
 
+    // the inside of a mask outline as rectangles (image px). The page gets the mask only as its outline: unordered
+    // axis-parallel segments along the cell edges. Between two neighbouring y values of the segments the vertical
+    // segments cut the row at its crossings; pairs of crossings (even-odd) are the spans inside. Cached per outline.
+    const MASK_RECTS = new WeakMap();
+    function maskRects(outline) {
+      let R = MASK_RECTS.get(outline);
+      if (R) return R;
+      R = [];
+      const ys = [...new Set(outline.flatMap(g => [g[1], g[3]]))].sort((a, b) => a - b);
+      const vert = outline.filter(g => g[0] === g[2]);
+      for (let i = 0; i + 1 < ys.length; i++) {
+        const ya = ys[i], yb = ys[i + 1], xs = vert.filter(g => g[1] <= ya && g[3] >= yb).map(g => g[0]).sort((a, b) => a - b);
+        for (let k = 0; k + 1 < xs.length; k += 2) if (xs[k + 1] > xs[k]) R.push([xs[k], ya, xs[k + 1], yb]);
+      }
+      MASK_RECTS.set(outline, R);
+      return R;
+    }
+    // hatched fill of the subject mask: thin diagonal lines in the outline colour, clipped to the mask's inside
+    function hatchMask(ctx, dpr, rects, col) {
+      if (!rects.length) return;
+      ctx.save();
+      ctx.beginPath();
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const [x, y, w, h] of rects) { ctx.rect(x, y, w, h); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + w); y1 = Math.max(y1, y + h); }
+      ctx.clip();
+      const st = 10 * dpr;
+      ctx.beginPath();
+      for (let k = Math.floor((x0 + y0) / st) * st; k < x1 + y1; k += st) { ctx.moveTo(k - y0, y0); ctx.lineTo(k - y1, y1); }
+      ctx.lineWidth = Math.max(1, dpr); ctx.strokeStyle = col; ctx.globalAlpha = 0.6; ctx.stroke();
+      ctx.restore();
+    }
+
     function drawFrame(cv, bmp, fr, view, opts = {}) {
       const ctx = cv.getContext('2d');
       const dpr = window.devicePixelRatio || 1;
@@ -5161,7 +5198,9 @@
       // the selected subject: its mask outline, else its subject
       // box dashed; in Subject mode also the rejected tiles, hatched, and the level under the subject
       const so = sc ? subjOf(fr) : null, scol = SRC_COL[S.src];
-      const hasOutline = !!(so && so.outline && so.outline.length);
+      // the mask outline carries no level, so blind mode keeps it (neutral source colour)
+      const mo = so || subjOf(fr);
+      const hasOutline = !!(mo && mo.outline && mo.outline.length);
       const wantOutline = S.subjStyle !== 'box';
       const drawOutline = S.ov.outline && wantOutline && hasOutline;
       const isTracked = !!tkShown(fr);
@@ -5172,8 +5211,9 @@
         : null;
 
       if (drawOutline) {
+        hatchMask(ctx, dpr, maskRects(mo.outline).map(q => rotBox(q, W, H, r)).map(q => [tx(q[0]), ty(q[1]), (q[2] - q[0]) * view.z, (q[3] - q[1]) * view.z]), scol);
         ctx.beginPath();
-        for (const g of so.outline) {
+        for (const g of mo.outline) {
           const a = rotPt(g[0], g[1], W, H, r), b = rotPt(g[2], g[3], W, H, r);
           ctx.moveTo(tx(a[0]), ty(a[1]));
           ctx.lineTo(tx(b[0]), ty(b[1]));
@@ -5219,14 +5259,23 @@
           }
         } else ctx.rect(x0, y0, w, h);
         ctx.setLineDash(fr.frozen === 1 ? [1.5 * dpr, 3.5 * dpr] : S.afs.dash ? [8 * dpr, 5 * dpr] : []);
-        ctx.globalAlpha = a;
-        // the bracket is always white (it reads on every picture); the level is the thin line inside it, neutral grey with the
-        // levels hidden (blind mode) and in Subject mode (the subject carries the level there)
-        const bw = Math.max(2, 2.2 * dpr);
-        ctx.lineWidth = bw + 2.2 * dpr; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.stroke();
+        // the bracket is always white at full opacity (it reads on every picture); the level is the thin line inside it,
+        // neutral grey with the levels hidden (blind mode). The opacity setting only fades the thin full-box rectangle drawn behind the corner brackets.
+        const bw = Math.max(2, 2 * dpr);
+        if (brackets) { ctx.save(); ctx.globalAlpha = 0.35 * a; ctx.setLineDash([]); ctx.lineWidth = Math.max(1, dpr); ctx.strokeStyle = '#ffffff'; ctx.strokeRect(x0, y0, w, h); ctx.restore(); }
+        ctx.lineWidth = bw + 2 * dpr; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.stroke();
         ctx.lineWidth = bw; ctx.strokeStyle = '#ffffff'; ctx.stroke();
-        ctx.lineWidth = Math.max(1, 1.1 * dpr); ctx.strokeStyle = sc && fr.level && !sub ? VCOL[fr.level] : '#8d8f96'; ctx.stroke();
-        if (brackets) { ctx.globalAlpha = 0.35 * a; ctx.strokeRect(x0, y0, w, h); }
+        // the level line runs parallel to the bracket, 3.5 px inside it, so the white stays white
+        const o = 3.5 * dpr;
+        ctx.beginPath();
+        if (brackets) {
+          const c = Math.min(w, h) * 0.22;
+          for (const [ax, ay, sx, sy] of [[x0, y0, 1, 1], [x0 + w, y0, -1, 1], [x0, y0 + h, 1, -1], [x0 + w, y0 + h, -1, -1]]) {
+            ctx.moveTo(ax + sx * c, ay + sy * o); ctx.lineTo(ax + sx * o, ay + sy * o); ctx.lineTo(ax + sx * o, ay + sy * c);
+          }
+        } else if (w > 2 * o && h > 2 * o) ctx.rect(x0 + o, y0 + o, w - 2 * o, h - 2 * o);
+        ctx.lineWidth = 2.4 * dpr; ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.stroke();
+        ctx.lineWidth = Math.max(1, dpr); ctx.strokeStyle = sc && fr.level ? VCOL[fr.level] : '#8d8f96'; ctx.stroke();
         ctx.globalAlpha = 1;
         ctx.setLineDash([]);
         if (S.ov.lab && opts.labels !== false) {
