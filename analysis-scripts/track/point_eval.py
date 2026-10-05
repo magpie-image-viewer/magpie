@@ -145,9 +145,12 @@ def klt_lib():
     return lib
 
 
-def klt_run(g4):
+def klt_run(g4, extra=None):
     """-> (x, y, bg, ms) of the KLT tracker on the 1/4 greys g4 (n, h, w): x, y (tracks, n) in 1/4 grey px with NaN
-    where a track is not alive, bg (n - 1, 2) the library's background shift per step in 1/4 grey px, ms per frame"""
+    where a track is not alive, bg (n - 1, 2) the library's background shift per step in 1/4 grey px, ms per frame.
+    extra (round 3 hook, default None = unchanged): a dict that receives the per-step RANSAC background affine 'a'
+    (n - 1, 6) (x' = a0 x + a1 y + a2, y' = a3 x + a4 y + a5, 1/4 grey px, identity when not ok), 'ok', 'ninl', 'npts'
+    (n - 1,)"""
     lib = klt_lib()
     n, gh, gw = g4.shape
     p = KParams()
@@ -179,6 +182,10 @@ def klt_run(g4):
     finally:
         lib.sharp_klt_close(hd)
     bg = np.array([[steps[k].bgx, steps[k].bgy] for k in range(n - 1)], np.float64).reshape(-1, 2)
+    if extra is not None:
+        extra['a'] = np.array([list(steps[k].a) for k in range(n - 1)], np.float64).reshape(-1, 6)
+        for key in ('ok', 'ninl', 'npts'):
+            extra[key] = np.array([getattr(steps[k], key) for k in range(n - 1)], np.int64)
     return x, y, bg, info.ms_track / n
 
 
