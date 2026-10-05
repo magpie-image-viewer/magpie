@@ -5092,18 +5092,39 @@
     // refresh: the frame's data changed (a selection or a row): the old entry stays on screen until the new one lands, so the
     // outline and box of the open frame never vanish in between; a stale request that lands later is dropped (SJV)
     const SJV = new Map();   // key -> version of the newest /api/subject request of that frame
+    const SJX = new Set();   // keys whose last /api/subject request failed: nothing is pending for them, the fallback box is drawn
+    // The selected subject's outline of this frame has not arrived yet: its selection is known (the tracked box is, at
+    // once) but /api/subject has not answered. The outline style then draws nothing for the subject, so the white tracker
+    // box does not show for a moment and give way to the outline. A frame without a selection, with a failed request
+    // or in the box style is never pending.
+    function outlinePending(fr) {
+      return S.subjStyle !== 'box' && !!fr && !!fr.file && !!taShownOf(fr) && !SJ.get(S.dir + '/' + fr.file) && !SJX.has(S.dir + '/' + fr.file);
+    }
+    // the neighbours' subject data, fetched ahead so a step finds the outline ready (the image prefetch does the same):
+    // the two frames on each side, and never more than SUBJ_AHEAD_MAX requests in flight
+    const SUBJ_AHEAD = 2, SUBJ_AHEAD_MAX = 4;   // frames on each side; requests in flight
+    function subjAhead() {
+      for (let o = 1; o <= SUBJ_AHEAD; o++) {
+        for (const i of [S.sel + o, S.sel - o]) {
+          const f0 = S.view[i], fr = f0 ? (S.frames.get(f0.file) || f0) : null;
+          if (!fr || !fr.file || SJ.has(S.dir + '/' + fr.file) || SJP.has(S.dir + '/' + fr.file)) continue;
+          if (SJP.size >= SUBJ_AHEAD_MAX) return;
+          subjFetch(fr);
+        }
+      }
+    }
     function subjFetch(fr, refresh) {
       if (!fr || !fr.file || !taShownOf(fr)) return;      // AF box mode: an automatic selection is not fetched
       const k = S.dir + '/' + fr.file, file = fr.file, rm = S.rmode;
       if (SJ.has(k) && !refresh) return;
       const v = (SJV.get(k) || 0) + 1;
-      SJV.set(k, v);
+      SJV.set(k, v); SJX.delete(k);
       if (!SJ.has(k)) SJ.set(k, null);
       let pr;
       const done = () => { if (SJP.get(k) === pr) SJP.delete(k); if (SJV.get(k) === v) SJV.delete(k); };
       pr = getJSON('/api/subject?p=' + encodeURIComponent(k) + (rm === 'box' ? '&mode=box' : '')).then(d => {
         if (SJV.get(k) !== v) return;                      // a newer request owns this entry
-        if (S.rmode !== rm) { SJ.delete(k); return; }      // the rating mode changed while it loaded
+        if (S.rmode !== rm) { SJ.delete(k); SJX.add(k); return; }      // the rating mode changed while it loaded
         SJ.set(k, d);
         while (SJ.size > 300) SJ.delete(SJ.keys().next().value);
         if (curFrame()?.file === file) {
@@ -5115,7 +5136,7 @@
           }
           else drawPreview();
         }
-      }).catch(() => { if (SJV.get(k) === v && !SJ.get(k)) SJ.delete(k); }).finally(done);
+      }).catch(() => { if (SJV.get(k) === v) { if (!SJ.get(k)) SJ.delete(k); SJX.add(k); } }).finally(done);
       SJP.set(k, pr);
     }
     // the subject data of these frames is stale (their selection or row changed): other frames drop theirs, the open one
@@ -5125,6 +5146,7 @@
       let hit = false;
       for (const f of files) {
         const k = S.dir + '/' + f;
+        SJX.delete(k);
         if (f === cur && SJ.get(k)) hit = true; else SJ.delete(k);
         BM.cache.delete(k + '|subject'); BM.cache.delete(k + '|af'); BM.err.delete(k + '|subject'); BM.err.delete(k + '|af');
       }
@@ -5227,9 +5249,10 @@
       const wantOutline = S.subjStyle !== 'box';
       const drawOutline = S.ov.outline && wantOutline && hasOutline;
       const isTracked = !!tkShown(fr);
+      const pendingOutline = outlinePending(fr);   // the outline is on its way: no box in its place
 
       // Draw fallback box only if untracked to avoid colliding with tkDrawOver
-      const sb = !S.ov.outline ? null : (!wantOutline || !hasOutline) && !isTracked
+      const sb = !S.ov.outline || pendingOutline ? null : (!wantOutline || !hasOutline) && !isTracked
         ? (so ? so.box : sc && S.src === 'yolo' ? parseBoxes(fr.subj_box)[0] : null)
         : null;
 
@@ -5439,6 +5462,7 @@
       const tok = ++prevTok;
       if (S.mode === 'view') return;      // the viewer covers the grid: closeViewer() redraws it
       subjFetch(fr);
+      subjAhead();
       try {
         const bmp = await decode(await fetchBlob(url('prvw', fr.file), 120));
         if (tok !== prevTok) { bmp.close(); return; }
@@ -6323,6 +6347,7 @@
     }
     function showFrame() {         // the selected frame changed (or the viewer opened): the new frame commits when it is ready
       subjFetch(curFrame());
+      subjAhead();
       drawStrip();
       present();
     }
@@ -7405,6 +7430,7 @@
       }
       const t = tkShown(fr);
       if (!t || !t.box) return;
+      if (outlinePending(fr)) return;   // the subject's outline is on its way: draw nothing in its place
 
       const so = scoresOn() ? subjOf(fr) : null;
       const hasOutline = !!(so && so.outline && so.outline.length);
