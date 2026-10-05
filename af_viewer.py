@@ -1768,10 +1768,6 @@ class Store:
         nn = self.nn_on and not self.nn_forced
         ok = track.trackers(nn)
         why = {}
-        if 'nano' not in ok:
-            from field import nanotrack
-
-            why['nano'] = 'the neural networks are off' if not nn else f'NanoTrack: {nanotrack.status()}'
         if 'combined' not in ok:
             why['combined'] = 'the neural networks are off' if not nn else 'the sharpness library is not available'
         if 'classic' not in ok:
@@ -1802,7 +1798,7 @@ class Store:
         """apply a model or backend selection and keep it in config.json -> (error text or '', HTTP status).
         Detector mode / backend / model / provider / threads: the session is freed, the next subject selection
         opens it again with the new choice; the subject version carries the model file, so a track made with the
-        old one is out of date and found again, never mixed. NanoTrack: display only."""
+        old one is out of date and found again, never mixed."""
         if sid not in engines.SPEC or engines.SPEC[sid][engines.WHERE] != 'server':
             return 'unknown selection', 400
         if self.eng_forced.get(sid) or engines.env_forced(sid):
@@ -1810,14 +1806,6 @@ class Store:
                 f'{sid} is forced by {self.eng_forced.get(sid) or engines.env_forced(sid)}, which wins over the setting',
                 409,
             )
-        if sid == 'nano_anchor':  # a whole number, clamped to 1 .. 5, kept as a number
-            try:
-                value = engines.clamp_anchor(value)
-            except (TypeError, ValueError):
-                return 'value must be a whole number', 400
-            update_config(nano_anchor=value)
-            print(f'settings: nano_anchor = {value}', file=sys.stderr)
-            return '', 200
         if not isinstance(value, str):
             return 'value must be a string', 400
         err = engines.check(sid, value, self.eng_ctx())
@@ -1825,9 +1813,6 @@ class Store:
             return err, 409
         with self.lock:
             update_config(**{engines.SPEC[sid][engines.CFG]: value})
-            if sid == 'nano_variant':
-                engines.nano_apply(load_config())
-                return '', 200
             engines.apply_env(load_config())
             if sid == 'det_mode':
                 self.det_mode = value
@@ -2600,7 +2585,7 @@ def track_clean(v):
 
 
 def track_pick(track, want, nn):
-    """the tracker a track request runs: want ('combined', 'classic', 'crawl' or 'nano') when it can run here, else the
+    """the tracker a track request runs: want ('combined', 'classic', 'crawl') when it can run here, else the
     default: combined with the neural networks on, classic with them off -> (tracker, note or '')"""
     ok = track.trackers(nn)
     dflt = 'combined' if nn else 'classic'
@@ -2613,8 +2598,6 @@ def track_pick(track, want, nn):
         if want == 'combined'
         else 'the library has no sharp_crawl_at'
         if want == 'crawl'
-        else 'the neural networks are off or the NanoTrack models are missing'
-        if want == 'nano'
         else 'unknown tracker'
     )
     return dflt, f'{want} cannot run ({why}): {dflt} ran instead'
@@ -3321,7 +3304,7 @@ def track_subject(jpg, W, H, box, iso, cls=None, anchor=None):
     return dict(src=src, p=p, level=level, **keep)
 
 
-def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, res=None, merge=False, anchor=0):
+def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, res=None, merge=False):
     """POST /api/track's work: track.track over the burst's frames, then track.measure on every tracked box;
     -> the JSON reply (per frame: the tracked box and how it was found, its sharpness, the stored AF-box
     result, and how much of the AF box lies on the tracked subject). The track and each frame's measurement
@@ -3329,8 +3312,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
     the burst's contrast floor) change, and the stored AF-box result is read from fmap on every call, so a
     track asked for before the analysis passes finish does not keep their early values. Call under
     TRACK_LOCK (the entry's measurements are filled in place). res: the frames' boxes already known ([{box, how}],
-    a stored selection measured again), in place of the track. merge: Seed Merge (track.track; Auto Seed's picks only).
-    anchor: the Nano Tracker's anchor spacing (track.track; the caller puts it in key)"""
+    a stored selection measured again), in place of the track. merge: Seed Merge (track.track; Auto Seed's picks only)."""
     t0 = time.perf_counter()
 
     def read(i):  # read on use: a burst's JPEGs are not all held in memory
@@ -3414,9 +3396,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
     def run():
         r = res
         if r is None:
-            r = track.track(
-                read, len(paths), seed_i, box, nn=nn, tracker=tracker, merge=merge, on_frame=on_frame, anchor=anchor
-            )
+            r = track.track(read, len(paths), seed_i, box, nn=nn, tracker=tracker, merge=merge, on_frame=on_frame)
         return dict(res=r, meas={}, ms=1e3 * (time.perf_counter() - t0))
 
     try:
@@ -3474,7 +3454,6 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
                 box=r['box'],
                 how=r['how'],
                 ncc=r.get('ncc'),
-                nano=r.get('nano'),
                 conf=r.get('conf'),
                 p=zp if zfu else sj['p'] if onmask else m.get('p'),
                 level=merged.level(zp) if zfu else sj['level'] if onmask else m.get('level'),
@@ -4451,7 +4430,7 @@ class H(BaseHTTPRequestHandler):
     def post_track(self):
         """POST /api/track {p, box: [x0, y0, x1, y1] image px, tracker, auto}: follow the subject in box on frame p
         through the frame's burst, forward and backward (field/track.py; tracker 'combined': YOLO association
-        with the classic NCC fallback, 'classic': NCC alone, 'crawl': the Crawl Tracker, 'nano': the Nano Tracker; default combined with
+        with the classic NCC fallback, 'classic': NCC alone, 'crawl': the Crawl Tracker; default combined with
         neural networks on, classic with them off), and measure the sharpness of the tracked box on every frame
         (track.measure: the library's box p and the merged P(sharp) with its level), next to the stored AF-box
         result. auto (true from Auto Seed) marks the stored selection as picked automatically and, for the combined
@@ -4507,7 +4486,6 @@ class H(BaseHTTPRequestHandler):
         tracker, note = track_pick(track, want, nn)
         paths = [os.path.join(d, x) for x in names]
         merge = bool(q.get('auto')) and tracker == 'combined'  # Seed Merge: Auto Seed's picks only
-        anchor = engines.nano_anchor(load_config()) if tracker == 'nano' else 0  # the Nano Tracker's YOLO spacing
         key = (
             tuple(sig(x) for x in paths),
             tuple(int(round(v)) for v in box),
@@ -4517,13 +4495,10 @@ class H(BaseHTTPRequestHandler):
             subject.version(),
             cppmodel.MODEL_V,
             merge,
-            anchor,
         )
         try:
             with TRACK_LOCK:
-                out = track_burst(
-                    track, key, paths, names, names.index(name), box, nn, fmap, tracker, merge=merge, anchor=anchor
-                )
+                out = track_burst(track, key, paths, names, names.index(name), box, nn, fmap, tracker, merge=merge)
         except track.Unavailable as e:
             return self.json(dict(error=f'tracker unavailable ({e})'), 503)
         except Exception as e:
@@ -5337,7 +5312,6 @@ def main():
     # environment, also in the GPU session's child process (det_backend.serve_in_process)
     os.environ['MAGPIE_DET_MODE'] = mode
     engines.apply_env(load_config())  # detector model, backend, provider and thread settings (field/engines.py)
-    engines.nano_apply(load_config())
     det_off = ''
     nn_on = cfg.get('neural_networks', True) is not False  # the Neural networks setting, default on
     if not det_on:

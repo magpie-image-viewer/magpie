@@ -47,10 +47,6 @@ Each run goes through these steps. Every step can be repeated at no cost: done w
      Getting the models downloads the YOLO11 weights and exports the ONNX and ncnn files. The
      export tools (ultralytics and CPU torch, about 1-2 GB) go into their own environment,
      $MAGPIE_DATA/_venv_yolo_export or <repo>/.venv-yolo-export, so the viewer's environment stays small.
-     The two small NanoTrack files of the Nano Tracker (1.8 MB, a checked download, no export
-     tools) are asked for the same way when missing (asked on a terminal; --get-models says yes);
-     unattended, --non-interactive, --no-install and --check-only runs never download them and
-     only print a note. MAGPIE_NANO=0 skips them.
   6. It prints a summary of the backends the viewer will use, including the CR3 decoder (crxfast or rawpy).
   7. It starts af_viewer.py in the foreground with --det-mode fast.
      Ctrl-C stops it.
@@ -1570,46 +1566,6 @@ def export_venv():
     return data / '_venv_yolo_export' if data else REPO / '.venv-yolo-export'
 
 
-NANO_FILES = ('nanotrack_backbone.onnx', 'nanotrack_head.onnx')  # field/nanotrack.py
-
-
-def missing_nano(d):
-    """NanoTrack files missing from d; none when the Nano Tracker is turned off (MAGPIE_NANO=0)"""
-    if os.environ.get('MAGPIE_NANO', '1') == '0':
-        return []
-    return [f for f in NANO_FILES if not (d / f).exists()]
-
-
-def fetch_nano(d):
-    """get the NanoTrack files into d with tools/nanotrack_models.py (standard library only); -> problems"""
-    if not missing_nano(d):
-        return []
-    note(
-        'Nano Tracker models: NanoTrackV3 from HonglinChu/SiamTrackers (code Apache-2.0; the weights carry no '
-        'licence of their own and are not cleared for commercial use); see NOTICE'
-    )
-    if run([Path(sys.executable), REPO / 'tools' / 'nanotrack_models.py', '--out', d]) != 0 or missing_nano(d):
-        return ['getting the NanoTrack models failed (the Nano Tracker is not available without them)']
-    return []
-
-
-def want_nano(args, d):
-    """-> whether to get the NanoTrack models into d: --get-models says yes; else it asks on a terminal. Never
-    asks (and never downloads) with --check-only, --no-install, --non-interactive, without a terminal, when the
-    files are there, or with MAGPIE_NANO=0."""
-    if not missing_nano(d):
-        return False
-    if args.get_models and not args.check_only:
-        return True
-    if args.no_install or args.check_only or args.non_interactive or not _interactive():
-        return False
-    try:
-        ans = input('   Get the NanoTrack models for the Nano Tracker now (1.8 MB, checked download)? [y/N] ')
-    except (EOFError, OSError):
-        return False
-    return ans.strip().lower() in ('y', 'yes')
-
-
 def _interactive():
     try:
         return sys.stdin is not None and sys.stdin.isatty()
@@ -1944,8 +1900,8 @@ def parse_args(argv):
         '--export-models',
         dest='get_models',
         action='store_true',
-        help='download and export the YOLO11 detector models, and the NanoTrack models '
-        'into the models folder when they are missing, without asking (otherwise both are asked on a terminal)',
+        help='download and export the YOLO11 detector models into the models folder when they are missing, '
+        'without asking (otherwise it is asked on a terminal)',
     )
     ap.add_argument(
         '--no-detector', action='store_true', help='skip the detector: no install, start with --detector off'
@@ -2087,10 +2043,6 @@ def setup(args, modify):
             problems += export_models(mdir, args)
         elif not have_model(mdir):
             note('no model found; --get-models downloads and exports it (see docs/getting-started/DETECTOR.md)')
-        if want_nano(args, mdir):
-            problems += fetch_nano(mdir)
-        elif missing_nano(mdir):
-            note('no NanoTrack models for the Nano Tracker; --get-models gets them')
 
     step('6. Summary')
     res = probe(py, 'off' if args.no_detector else 'on')

@@ -13,13 +13,12 @@ python3 launch.py --get-models
 The launcher does all the steps on this page:
 - It installs onnxruntime and ncnn into the viewer's environment.
 - It downloads the YOLO11 weights (`yolo11m-seg.pt`) and exports the ONNX and ncnn models into your models folder. It skips a file that already exists.
-- It gets the two NanoTrack files of the Nano Tracker (burst tracker, K) into the same folder with `tools/nanotrack_models.py`: `nanotrack_backbone.onnx` and `nanotrack_head.onnx`, a download checked by SHA-256 (1.8 MB together, standard library only, no export). The backbone's input shape is fixed to the search size in the published file; the script makes it accept the smaller template crop too. `MAGPIE_NANO=0` skips them.
 
 The export needs ultralytics and torch (CPU build, about 1–2 GB). The viewer does not need them, so the launcher installs them into a separate environment: `$MAGPIE_DATA/_venv_yolo_export`, or `<repo>/.venv-yolo-export` when `MAGPIE_DATA` is not set. The launcher keeps that environment for later exports. You can delete it when you have the models.
 
-Without `--get-models`, the launcher asks on a terminal whether to get the detector models when it finds none, and asks separately whether to get the NanoTrack models when they are missing ("Get the NanoTrack models for the Nano Tracker now (1.8 MB, checked download)? [y/N]"). Unattended runs, `--non-interactive`, `--no-install` and `--check-only` never download and only print a note.
+Without `--get-models`, the launcher asks on a terminal whether to get the detector models when it finds none. Unattended runs, `--non-interactive`, `--no-install` and `--check-only` never download and only print a note.
 
-The weights come from Ultralytics and are not part of this repository. Their license is AGPL-3.0 (or an Ultralytics enterprise license). The NanoTrack code (HonglinChu/SiamTrackers) is Apache-2.0, but its weights carry no licence text of their own and the training data sets listed in its repository are partly research or non-commercial only; treat them as not cleared for commercial use. See [NOTICE](../../NOTICE).
+The weights come from Ultralytics and are not part of this repository. Their license is AGPL-3.0 (or an Ultralytics enterprise license). See [NOTICE](../../NOTICE).
 
 The sections below do the same by hand.
 

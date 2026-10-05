@@ -1,3 +1,5 @@
+2026-10-05: the Nano Tracker was removed from the runtime (unreliable; YOLO anchors made it worse). This note and the script are the record.
+
 # Anchored Nano spike: NanoTrack with a YOLO detection every N frames, 2026-10-05
 
 Research only; `field/` is untouched. Script: `analysis-scripts/track/anchor_eval.py` (throwaway). No verdict is given here.

@@ -591,7 +591,7 @@ Design: `notes/superpowers/specs/2026-09-26-subject-mode-design.md`. The AF-box 
 
 ### Sources
 
-Algorithm map names: Subject Detector (YOLO), Template Tracker, Detector Tracker, Nano Tracker ([ALGORITHMS.md](ALGORITHMS.md)).
+Algorithm map names: Subject Detector (YOLO), Template Tracker, Detector Tracker ([ALGORITHMS.md](ALGORITHMS.md)).
 
 There is one source, the selected subject (`yolo` in the code). The subject is found only when you press T:
 
