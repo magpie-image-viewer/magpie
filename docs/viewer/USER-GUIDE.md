@@ -125,7 +125,7 @@ In the viewer, a narrow vertical bar of icon buttons stands at the left edge of 
 - *Follow target* (L): cycles AF box, Subject and Track. It is highlighted while the target is not the AF box, and its tip names the current target.
 - *Rating mode*: the pair *AF box* and *Subject* (M). The *AF box* icon is Canon's surround symbol: a filled centre point with the eight points around it.
 - *AF box* (A), *Labels* and *Subject outline*: the three overlay switches, the same as the switches of the same name in Settings; the two sync both ways. *AF box* is a bracketed rectangle, *Labels* a tag, *Subject outline* the outline of the selected subject's mask (its box when there is no mask). *Labels* and the *Subject outline* switch have no hotkey; S switches the subject display between the outline and a dashed box. The *Subject outline* button is greyed while there is no subject to outline on the frame (no tracked or selected subject, no detector box, or no frame open); it stays clickable and keeps its on or off state.
-- *Fit* (0), *Focus map* (G) and *Levels* (H).
+- *Fit* (0), *Focus map* (G), *Motion* (D) and *Levels* (H). *Motion* is the [Motion view](#the-motion-view) (the Blur Meter's tiles with their motion strokes); it stays in **⋯** as well.
 
 Every button shows its hotkey in the hover tip, for example `Follow target (L)`. In the viewer these controls are not in the top bar. In browse mode (the grid) the top bar keeps *Levels*, *Focus map*, the *Rating* group and *Track*. The library view's own buttons stand right of its crop and are separate.
 
