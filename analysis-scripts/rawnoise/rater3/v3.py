@@ -41,6 +41,7 @@ def window_bundle(M, rel, box):
         box, b['crop'][0], b['crop'][1], b['sensor'][0], b['sensor'][1]
     )
     sb = dict(b)
+    sb['box'] = tuple(box)  # the zone: n4's subtiles tile it (v3n.zone_starts); the cached bundle's box is the AF box
     sb.update(win=np.ascontiguousarray(rawcrop.sensor(p['path'], sx0, sy0, sx1, sy1)), origin=(sx0, sy0))
     # the Dark Strip rows of THIS window (the bundle's strip belongs to the AF box rows): same columns, the window's rows
     o0, w = b['strip_origin'][0], b['strip'].shape[1]
@@ -122,7 +123,7 @@ def cell_zr(M, rel, box, n=CELLS):
 
 
 def n4_subtiles(M, rel, box):
-    """the subtiles n4 reads (v3n.SUB px, hop SUB / 2 over the window of the zone plus margin) -> dict: boxes (k, 4) in zone
+    """the subtiles n4 reads (v3n.SUB px, hop SUB / 2, tiling the zone: v3n.zone_starts) -> dict: boxes (k, 4) in zone
     px (x0, y0, x1, y1, may reach outside the zone), zr, r2, post (each subtile's own posterior), passing (zr >= SUB_Z) and
     deciding (the one or two passing subtiles whose r2 the 0.75 quantile interpolates between), all arrays of k"""
     import math
@@ -130,7 +131,11 @@ def n4_subtiles(M, rel, box):
     sb, top = window_bundle(M, rel, box)
     ox, oy = sb['origin']
     cx, cy = sb['crop'][0], sb['crop'][1]
-    rd = _n4_reads(sb, top, v3n.SUB, v3n.SUB // 2)
+    import rawdetail_v2 as R
+
+    mos, _ = v3n.pattern_correct(sb, top)
+    a, nf, _ = v3n.noise_params(sb, 'n4')
+    rd = v3n.n4_reads(sb, mos, R.plane_offsets(sb['ph'], sb['origin']), a, nf)
     k = len(rd['r2'])
     x0 = ox + rd['tj'] - cx - box[0]
     y0 = oy + rd['ti'] - cy - box[1]

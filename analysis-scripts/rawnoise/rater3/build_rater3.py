@@ -263,6 +263,105 @@ def stage_v3(a):
     print('v3 reference done %.0f s' % (time.time() - t0))
 
 
+# ---------------------------------------------------------------- stage n4ref, n4items (n4 subtiles tiling the zone)
+def stage_n4ref(a):
+    """n4 of the content tiles of the reference frames with the subtiles that tile the zone (v3n.zone_starts): same jobs as
+    stage v3, checkpoints in work/v3ref_n4fix/<idx>.json; only the n4 value of every record is replaced in
+    work/ref_tiles_v3.json (the file as it was is kept once as ref_tiles_v3.pre_n4fix.json). n1 is recomputed with it and the
+    largest |old - new| of n1 over all tiles is printed (0 = bit-identical)"""
+    import shutil
+
+    import tilejob
+
+    work = os.path.join(a.out, 'work')
+    vdir = os.path.join(work, 'v3ref_n4fix')
+    os.makedirs(vdir, exist_ok=True)
+    items = json.load(open(os.path.join(work, 'items.json')))
+    rtp = os.path.join(work, 'ref_tiles_v3.json')
+    old = os.path.join(work, 'ref_tiles_v3.pre_n4fix.json')
+    if not os.path.isfile(old):
+        shutil.copyfile(rtp, old)
+    refd = json.load(open(old))
+    by = {}
+    for t in refd['tiles']:
+        if t['rec']['c']:
+            by.setdefault(t['idx'], []).append(t)
+    done = {int(f[:-5]) for f in os.listdir(vdir) if f[:-5].isdigit() and f.endswith('.json')}
+    jobs = [(items[i]['rel'], i, [t['box'] for t in ts]) for i, ts in by.items() if i not in done]
+    print('n4 reference frames todo', len(jobs), 'of', len(by), flush=True)
+    t0 = time.time()
+    with get_context('spawn').Pool(a.jobs, tilejob.init_worker, (work, BASE)) as P:
+        for k, res in enumerate(P.imap_unordered(tilejob.v3_job, jobs)):
+            tmp = os.path.join(vdir, '%d.json.tmp' % res['idx'])
+            json.dump(res, open(tmp, 'w'), default=_j)
+            os.replace(tmp, os.path.join(vdir, '%d.json' % res['idx']))
+            if k % 20 == 0:
+                print('n4 ref frames', k + 1, '%.0f s' % (time.time() - t0), flush=True)
+    dn1, dn4, n = 0.0, [], 0
+    for i, ts in by.items():
+        vals = json.load(open(os.path.join(vdir, '%d.json' % i)))['vals']
+        for t, v in zip(ts, vals):
+            o1, n1 = t['rec'].get('n1'), v.get('n1')
+            if o1 is not None and n1 is not None:
+                dn1 = max(dn1, abs(o1 - n1))
+            elif (o1 is None) != (n1 is None):
+                dn1 = float('inf')
+            if t['rec'].get('n4') is not None and v.get('n4') is not None:
+                dn4.append(abs(t['rec']['n4'] - v['n4']))
+            t['rec']['n4'] = v.get('n4')
+            n += 1
+    out = rtp
+    json.dump(refd, open(out + '.tmp', 'w'), default=_j)
+    os.replace(out + '.tmp', out)
+    print('n4 reference done %.0f s, tiles %d, max |old - new| n1 %g, n4 mean |diff| %.3f max %.3f'
+          % (time.time() - t0, n, dn1, np.mean(dn4), np.max(dn4)))  # fmt: skip
+
+
+def stage_n4items(a):
+    """n4 of the 119 items with the zone-tiling subtiles: value, rank, verdict (cards) and dj of n4 are replaced in items.json
+    (temporary file, then rename); every other field stays. Prints the n4 verdict changes and the n1 check"""
+    import readings as RD
+    import measure
+    import reference
+    import registry
+    import v3
+
+    work = os.path.join(a.out, 'work')
+    ids = [r['id'] for r in registry.READINGS]
+    ranker = reference.load(os.path.join(work, 'ref_tiles_v3.json'), ids)
+    path = os.path.join(a.out, 'items.json')
+    meta = json.load(open(path))
+    M = measure.Measurer(work, BASE)
+    ch, dn1 = [], 0.0
+    for it in meta['items']:
+        sc = v3.scores(M, it['rel'], it['box'])
+        if it['scores'].get('n1') is not None and sc['n1'] is not None:
+            dn1 = max(dn1, abs(it['scores']['n1'] - sc['n1']))
+        old = it['cards'].get('n4')
+        rk = ranker.rank(it['band'], 'n4', sc['n4'])
+        it['scores']['n4'] = None if sc['n4'] is None else round(sc['n4'], 5)
+        if rk is None:
+            it['cards'].pop('n4', None)
+            it['dj'].pop('n4', None)
+        else:
+            it['cards']['n4'] = [RD.verdict(rk), round(rk, 4)]
+            if it['cards'].get('jpeg'):
+                it['dj']['n4'] = round(it['cards']['jpeg'][1] - rk, 4)
+        new = it['cards'].get('n4')
+        if (old or [None])[0] != (new or [None])[0]:
+            ch.append((it['idx'], old, new))
+        if it['idx'] in (25, 31):
+            print('item', it['idx'], 'n4', it['scores']['n4'], 'old', old, 'new', new)
+    tmp = path + '.tmp'
+    json.dump(meta, open(tmp, 'w'), default=_j)
+    os.replace(tmp, path)
+    print('n1 max |diff| (items.json is rounded to 5 decimals) %g' % dn1)
+    print('n4 verdict changes %d of %d' % (len(ch), len(meta['items'])), [c[0] for c in ch])
+    from collections import Counter
+
+    print(Counter((c[1][0] if c[1] else None, c[2][0] if c[2] else None) for c in ch))
+
+
 # ---------------------------------------------------------------- stage items
 def choose_tile(g, ranker, band):
     """the zone of a frame grid -> dict(k, ranks, dj, which, both) or None. Content tiles only. ranks: {id: rank} of
@@ -420,7 +519,7 @@ def stage_cards(a):
         ctx = dict(M=M, rel=it['rel'], box=box, jpg=p['jpg'], crop=crop, iso=it['iso'], W=p['W'], H=p['H'], cells=cells,
                    nodetail=nd, n4sub=v3.n4_subtiles(M, it['rel'], box),
                    rank_cells=lambda rid, sc, b=it['band']: ranker.ranks(b, rid, sc))  # fmt: skip
-        for rid in ('v1', 'n1', 'n4'):
+        for rid in a.ids.split(','):
             path = os.path.join(img, f'{n}_{rid}.jpg')
             tmp = os.path.join(img, f'.{n}_{rid}.tmp.jpg')
             viz.save_jpg(registry.BY_ID[rid]['image'](ctx), tmp)
@@ -431,10 +530,11 @@ def stage_cards(a):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('stage', choices=['cand', 'v2', 'tiles', 'v3', 'items', 'cards'])
+    ap.add_argument('stage', choices=['cand', 'v2', 'tiles', 'v3', 'items', 'cards', 'n4ref', 'n4items'])
     ap.add_argument('--out', default=os.path.join(SCRATCH, 'rawnoise', 'rater3'))
     ap.add_argument('--jobs', type=int, default=10)
     ap.add_argument('--limit', type=int, default=0)
+    ap.add_argument('--ids', default='v1,n1,n4')  # stage cards: which card images to rewrite
     ap.add_argument('--only', default='')  # stage cards: comma-separated item indices
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)

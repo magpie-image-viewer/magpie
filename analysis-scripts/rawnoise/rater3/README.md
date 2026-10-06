@@ -32,6 +32,9 @@ Selection uses v1, v2 and JPEG only; v3 n1 and n4 are measured on the item tiles
 - v3 n1, v3 n4: RAW v3n variants (`analysis-scripts/rawnoise/v3n/v3n.py`; n1 = v1 with the v2 noise model, n4 = pattern
   removal and best-subtile form). The tile score is ranked against the same reference tiles; the 4x4 map takes each cell
   from the nearest 64 px tile of `v3n.cellmap_bundle`.
+- n4 subtiles tile the zone itself (`v3n.zone_starts`, from zone px 0, 64, 128 per axis for a 256 px zone). Picks of n4
+  made before the time in `n4fix.json` (next to `items.json`) refer to the earlier, misaligned n4 grid (window corner, so
+  the right and bottom 16 px of the zone were unmeasured) and are analysed separately.
 
 ## Run
 
@@ -43,6 +46,9 @@ All paths come from environment variables (`MAGPIE_SCRATCH`, `MAGPIE_RAWS`, `MAG
     python analysis-scripts/rawnoise/rater3/build_rater3.py tiles --jobs 10     # resumable
     python analysis-scripts/rawnoise/rater3/build_rater3.py v3 --jobs 10        # n1, n4 on the reference tiles
     python analysis-scripts/rawnoise/rater3/build_rater3.py items
+    python analysis-scripts/rawnoise/rater3/build_rater3.py n4ref --jobs 8      # n4 refit on the zone-tiling grid
+    python analysis-scripts/rawnoise/rater3/build_rater3.py n4items             # n4 fields of items.json only
+    python analysis-scripts/rawnoise/rater3/build_rater3.py cards --ids n4      # n4 card images only
     python analysis-scripts/rawnoise/rater3/rater_server.py --host <lan ip> --port 8121
 
 `picks.csv` (one row per item, re-picks overwrite) and `picks.log.csv` (every pick, appended) are written next to

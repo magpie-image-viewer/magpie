@@ -53,7 +53,7 @@ function render(){
   const p=picks[cur];
   for(const v of V){
     const c=it.cards[v.id]||['n/a',null];
-    $('i_'+v.id).src=`img/${cur}_${v.id}.jpg?v=2`;
+    $('i_'+v.id).src=`img/${cur}_${v.id}.jpg?v=3`;
     $('v_'+v.id).textContent=c[0];$('v_'+v.id).className='verdict '+c[0];
     $('r_'+v.id).textContent=c[1]==null?'':'rank '+c[1].toFixed(2);
     $('c_'+v.id).classList.toggle('on',p===v.id);

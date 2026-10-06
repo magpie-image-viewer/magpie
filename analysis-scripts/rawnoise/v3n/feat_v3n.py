@@ -25,7 +25,7 @@ for p in (HERE, os.path.join(HERE, '..'), os.path.join(HERE, '..', 'picker'), os
 RN = os.path.join(os.environ.get('MAGPIE_SCRATCH', '.'), 'rawnoise')
 V3 = os.environ.get('V3_OUT', os.path.join(RN, 'v3'))
 OUT = os.environ.get('V3N_OUT', os.path.join(RN, 'v3n'))
-VARS = ('n0', 'n1', 'n2', 'n3', 'n4')
+VARS = tuple(os.environ.get('V3N_VARS', 'n0,n1,n2,n3,n4').split(','))  # V3N_VARS=n4: only that variant
 
 
 def fnum(v):
@@ -54,7 +54,8 @@ def columns(b, o, ms):
     i = o.get('info', {})
     out['row_g'], out['col_g'], out['col_src'] = i.get('row_g'), i.get('col_g'), i.get('col_src')
     out['a_frame'], out['nf_frame'] = b['a_frame'], b['nf_frame']
-    out['a1'], out['nf1'] = o['n1']['a_used'], o['n1']['nf_used']
+    if 'n1' in o:
+        out['a1'], out['nf1'] = o['n1']['a_used'], o['n1']['nf_used']
     out['win_h'], out['win_w'] = b['win'].shape
     out.update(ms)
     return out
