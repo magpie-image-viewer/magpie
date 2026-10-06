@@ -3312,8 +3312,8 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
     """POST /api/track's work: track.track over the burst's frames, then track.measure on every tracked box;
     -> the JSON reply (per frame: the tracked box and how it was found, its sharpness, the stored AF-box
     result, and how much of the AF box lies on the tracked subject). The track and each frame's measurement
-    are kept in TRACKS under key; a measurement is redone when the frame's stored inputs to it (ISO, model,
-    the burst's contrast floor) change, and the stored AF-box result is read from fmap on every call, so a
+    are kept in TRACKS under key; a measurement is redone when the frame's stored inputs to it (ISO, model)
+    change, and the stored AF-box result is read from fmap on every call, so a
     track asked for before the analysis passes finish does not keep their early values. Call under
     TRACK_LOCK (the entry's measurements are filled in place). res: the frames' boxes already known ([{box, how}],
     a stored selection measured again), in place of the track. merge: Seed Merge (track.track; Auto Seed's picks only)."""
@@ -3330,7 +3330,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
         """-> (mk, key): frame i's stored inputs to its measurement (the TRACKS entry's check), and the FRAME_MEAS
         key of its measurement on box bx with class cls_ (None when the file cannot be read)"""
         fr = fmap.get(names[i]) or {}
-        mk = tuple(str(fr.get(k)) for k in track.ROW_KEYS) + (str(fr.get('floor')),)
+        mk = tuple(str(fr.get(k)) for k in track.ROW_KEYS)
         try:
             fk = (sig(paths[i]), tuple(float(v) for v in bx), cls_, mk, anchor_of(fr, bx), stamp)
         except (OSError, TypeError, ValueError):
@@ -3351,11 +3351,11 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
                 # one frame (Auto Seed's seed frame) has the pool to itself: the box measurement runs on a
                 # second thread next to the subject's (they are independent; the subject's is dropped when
                 # the box measurement fails, as if it never ran)
-                fm = ex.submit(track.measure, paths[i], jpg, fr, box_i, fr.get('floor'))
+                fm = ex.submit(track.measure, paths[i], jpg, fr, box_i)
                 sj = subj(jpg, W, H, fr, box_i, cls_)
                 m = fm.result()
             else:
-                m = track.measure(paths[i], jpg, fr, box_i, fr.get('floor'))
+                m = track.measure(paths[i], jpg, fr, box_i)
                 sj = subj(jpg, W, H, fr, box_i, cls_) if nn and 'error' not in m else None
             if nn and 'error' not in m:
                 m['subj'] = sj
@@ -3363,7 +3363,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
                     # Subject Fusion: the Fusion Score on the Subject-mode zone is the frame's P(sharp); the
                     # Subject Score stays next to it. Where the zone gives no p, the Subject Score stands
                     try:
-                        sj['fusion'] = track.measure_zone(paths[i], jpg, fr, sj.get('zone'), fr.get('floor'))
+                        sj['fusion'] = track.measure_zone(paths[i], jpg, fr, sj.get('zone'))
                     except Exception as e:
                         sj['fusion'] = dict(
                             fa_sm_zone=sj.get('zone') or '',
