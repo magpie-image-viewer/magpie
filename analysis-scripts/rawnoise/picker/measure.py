@@ -27,6 +27,7 @@ import math
 import os
 import sys
 import threading
+import zlib
 import time
 from collections import OrderedDict
 
@@ -103,6 +104,8 @@ class Measurer:
         for r in self.v2.values():
             if r['role_v2'] == 'ref' and r['r2post_v2'] not in ('', 'nan'):
                 self.dist_v2.setdefault(r['stratum'], []).append(float(r['r2post_v2']))
+        self.crop_dir = os.path.join(pick_dir, 'pcrops')
+        os.makedirs(self.crop_dir, exist_ok=True)
         self.prepared = OrderedDict()
         self.results = OrderedDict()
         self.lock = threading.Lock()
@@ -213,9 +216,33 @@ class Measurer:
         t['v2'] = time.perf_counter() - t1
         return dict(box=list(box), readings=[jr, rr, rv], ms={k: round(1e3 * v, 1) for k, v in t.items()})
 
+    def crops(self, rel, box):
+        """JPEG and RAW crops of the point box plus the AF view's relative margin, saved as PNGs in the pcrops folder
+        (name from the box, so a repeat is a file hit) -> dict(j, r, region, size). Same pixels and exposure rule as the
+        AF crops of build_picker.py: embedded JPEG colour decode, RAW demosaic matched to the JPEG's mean linear luma."""
+        import build_picker as BP
+        from PIL import Image
+        from field import rawcrop, tjdec
+
+        p = self.prep(rel)
+        info = rawcrop._measure(rawcrop._frame(p['path']))
+        cw, chh = info['crop'][2], info['crop'][3]
+        pad = rawcrop.PAD
+        bw, bh = box[2] - box[0], box[3] - box[1]
+        m = max(BP.MARGIN_MIN, int(BP.MARGIN_FRAC * max(bw, bh)))
+        R = (max(pad, box[0] - m), max(pad, box[1] - m), min(cw - pad, box[2] + m), min(chh - pad, box[3] + m))
+        name = f'{zlib.crc32(rel.encode())}_{box[0]}_{box[1]}_{bw}'
+        pj, pr = os.path.join(self.crop_dir, name + '_j.png'), os.path.join(self.crop_dir, name + '_r.png')
+        if not (os.path.isfile(pj) and os.path.isfile(pr)):
+            jc = np.ascontiguousarray(tjdec.decode(p['jpg'], R, gray=False))
+            target = float(BP.lin_luma(BP.srgb_dec(jc / 255.0)).mean())
+            Image.fromarray(jc).save(pj, compress_level=1)
+            Image.fromarray(BP.raw_rgb(p['path'], R, target)).save(pr, compress_level=1)
+        return dict(j=name + '_j.png', r=name + '_r.png', region=list(R), size=[R[2] - R[0], R[3] - R[1]])
+
     # ------------------------------------------------------------ API
     def measure(self, rel, x, y, size):
-        """point reading with a cache -> JSON-safe dict (cached: True when it came from the cache)"""
+        """point reading and crops with a cache -> JSON-safe dict (cached: True when it came from the cache)"""
         key = (rel, int(round(x)), int(round(y)), int(size))
         with self.lock:
             if key in self.results:
@@ -223,7 +250,11 @@ class Measurer:
                 return dict(self.results[key], cached=True)
         t0 = time.perf_counter()
         with self.mlock:  # the decoders and the library calls run one at a time
-            out = RD.clean(self.measure_box(rel, self.box_around(rel, x, y, size)))
+            box = self.box_around(rel, x, y, size)
+            out = RD.clean(self.measure_box(rel, box))
+            t1 = time.perf_counter()
+            out['crop'] = self.crops(rel, box)
+            out['ms']['crop'] = round(1e3 * (time.perf_counter() - t1), 1)
         out['total_ms'] = round(1e3 * (time.perf_counter() - t0), 1)
         with self.lock:
             self.results[key] = out

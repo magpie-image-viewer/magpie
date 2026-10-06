@@ -87,22 +87,22 @@ button.big { font-size: 14px; padding: 6px 18px; }
   <button id="bns" title="No sharp point / all soft: toggle the flag saved with the pick (key P)">P no sharp point</button>
   <button id="bsm" title="Halve the point box (key [)">[ smaller</button>
   <button id="bsb" title="Double the point box (key ])">] larger</button>
-  <button id="bab" title="Show or hide the AF box on the crops (key B)">B AF box</button>
+  <button id="bab" title="Zoom panels: AF box view instead of the point box view (key B)">B AF view</button>
   <span id="ptinfo" class="ln dim"></span>
 </div>
-<div id="foot">Verdict rule: rank &ge; 0.67 SHARP, &le; 0.33 SOFT, else MID. Rank = percentile among all frames of the same folder and ISO band (JPEG, RAW v1); RAW v2: among a random reference sample (80 frames) of that stratum. &asymp; = value reused from the AF box. Context: green = AF box, orange = YOLO box, magenta = point box, yellow cross = your point. Click the context view to set the sharpest point (click again to move it).</div>
+<div id="foot">Verdict rule: rank &ge; 0.67 SHARP, &le; 0.33 SOFT, else MID. Rank = percentile among all frames of the same folder and ISO band (JPEG, RAW v1); RAW v2: among a random reference sample (80 frames) of that stratum. &asymp; = value reused from the AF box. Context: green = AF box, orange = YOLO box, magenta = point box, yellow cross = your point. Click the context view to set the sharpest point (click again to move it); the zoom panels then show the point box, key B returns them to the AF box.</div>
 <div id="modal"><div class="cap" id="mcap"></div><div id="mpair"><div class="cell" id="mj"><img></div><div class="cell" id="mr"><img></div></div></div>
 
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-let items = [], cur = 0, picks = {}, showAF = false, seq = 0;
+let items = [], cur = 0, picks = {}, seq = 0;
 const S = {};  // per-rel session state: {pt: {x, y} | null, nosharp, size, meas}
 
 const f2 = (v, n = 2) => (v === null || v === undefined || !isFinite(v)) ? '-' : Number(v).toFixed(n);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 const dsize = it => Math.max(96, Math.min(it.af[2] - it.af[0], it.af[3] - it.af[1]));
-function st(it) { return S[it.rel] || (S[it.rel] = {pt: null, nosharp: false, size: dsize(it), meas: null}); }
+function st(it) { return S[it.rel] || (S[it.rel] = {pt: null, nosharp: false, size: dsize(it), meas: null, pc: null, af: false}); }
 const act = t => { $('act').textContent = t; };
 
 function fit(img, cell, w, h, integer) {
@@ -128,12 +128,9 @@ function render() {
   const pk = picks[it.rel] ? String(picks[it.rel].pick) : '';
   ['1', '2', '3'].forEach(k => $('b' + k).classList.toggle('on', pk === k));
   $('bns').classList.toggle('on', s.nosharp);
-  $('bab').classList.toggle('on', showAF);
-  const base = '/crops/' + c.idx;
-  $('jimg').src = base + '_j.png'; $('rimg').src = base + '_r.png';
-  $('cimg').src = base + '_c.jpg';
-  $('jcap').textContent = 'JPEG (embedded) · AF box + margin';
-  $('rcap').textContent = 'RAW (demosaic, no sharpening) · same region';
+  $('bab').classList.toggle('on', s.af);
+  $('cimg').src = '/crops/' + c.idx + '_c.jpg';
+  setPanels();
   $('ccap').textContent = 'Context · click = sharpest point';
   renderNb(it);
   layout();
@@ -141,6 +138,20 @@ function render() {
   $('ptinfo').textContent = s.pt ? `point ${s.pt.x},${s.pt.y} · box ${s.size}px` : (s.nosharp ? 'flag: no sharp point / all soft' : 'no point set (box ' + s.size + 'px)');
   prefetch(cur + 1);
 }
+
+// the JPEG and RAW zoom panels: the point box (+ the AF view's relative margin) when a point is measured and key B is
+// off, else the AF box + margin
+function panelView() {
+  const it = items[cur], s = st(it), pc = s.pt && !s.af ? s.pc : null;
+  if (pc) return {j: '/pcrops/' + pc.crop.j, r: '/pcrops/' + pc.crop.r, size: pc.crop.size, what: 'point box ' + (pc.box[2] - pc.box[0]) + 'px'};
+  return {j: '/crops/' + it.crop.idx + '_j.png', r: '/crops/' + it.crop.idx + '_r.png', size: it.crop.size, what: 'AF box + margin'};
+}
+function setPanels() {
+  const v = panelView();
+  if ($('jimg').getAttribute('src') !== v.j) $('jimg').src = v.j;
+  if ($('rimg').getAttribute('src') !== v.r) $('rimg').src = v.r;
+}
+function scaleTag(z) { return z >= 1 ? ' · ' + z + 'x' : ' · ' + z.toFixed(2) + 'x'; }
 
 function renderNb(it) {
   const nb = $('nb'); nb.innerHTML = '';
@@ -162,12 +173,14 @@ function layout() {
   const it = items[cur], c = it.crop;
   // width of the AF crop panels: the largest integer zoom (up to 4) of the crop that fits the row's height and leaves
   // room for the context view and the neighbours (min 340 px each)
-  const top = $('top'), availH = top.clientHeight - 34, vw = top.clientWidth;
+  const top = $('top'), availH = top.clientHeight - 34, vw = top.clientWidth, v = panelView(), ps = v.size;
+  const ctxMin = Math.round(0.25 * vw);  // the context view keeps at least a quarter of the width, so it stays clickable
   let Z = 0;  // 0: the crops do not fit at 1x, so the columns share the width and the crops scale down
-  for (let z = 4; z >= 1; z--) if (c.size[1] * z <= availH && 2 * (c.size[0] * z + 12) + 8 + 340 + 340 + 16 <= vw) { Z = z; break; }
-  top.style.gridTemplateColumns = Z ? `minmax(0, 1fr) ${2 * (c.size[0] * Z + 12) + 8}px minmax(340px, 0.5fr)` : 'minmax(0, 1fr) minmax(0, 1.3fr) minmax(340px, 0.5fr)';
-  fit($('jimg'), $('jcell'), c.size[0], c.size[1], true);
-  fit($('rimg'), $('rcell'), c.size[0], c.size[1], true);
+  for (let z = 16; z >= 1; z--) if (ps[1] * z <= availH && 2 * (ps[0] * z + 12) + 8 + ctxMin + 340 + 16 <= vw) { Z = z; break; }
+  top.style.gridTemplateColumns = Z ? `minmax(${ctxMin}px, 1fr) ${2 * (ps[0] * Z + 12) + 8}px minmax(340px, 0.5fr)` : `minmax(${ctxMin}px, 1fr) minmax(0, 1.3fr) minmax(340px, 0.5fr)`;
+  const zj = fit($('jimg'), $('jcell'), ps[0], ps[1], true), zr = fit($('rimg'), $('rcell'), ps[0], ps[1], true);
+  $('jcap').textContent = 'JPEG (embedded) · ' + v.what + scaleTag(zj);
+  $('rcap').textContent = 'RAW (demosaic) · ' + v.what + scaleTag(zr);
   document.querySelectorAll('#nb .th').forEach(d => {
     const im = d.querySelector('img'), cell = d.querySelector('.cell');
     if (im.getAttribute('src')) fit(im, cell, c.size[0], c.size[1], true);
@@ -199,18 +212,6 @@ function drawOverlays() {
     x.style.left = ((s.pt.x - r[0]) / (r[2] - r[0]) * 100) + '%'; x.style.top = ((s.pt.y - r[1]) / (r[3] - r[1]) * 100) + '%';
     w.appendChild(x);
   }
-  // AF box on the two AF crops (key B)
-  [['jcell', 'jimg'], ['rcell', 'rimg']].forEach(([cid, iid]) => {
-    const cell = $(cid); cell.querySelectorAll('.ov').forEach(e => e.remove());
-    if (!showAF) return;
-    const im = $(iid), R = it.crop.region, d = boxDiv('afdash', it.af, R);
-    const cr = cell.getBoundingClientRect(), ir = im.getBoundingClientRect();
-    d.style.left = (ir.left - cr.left + (it.af[0] - R[0]) / (R[2] - R[0]) * ir.width) + 'px';
-    d.style.top = (ir.top - cr.top + (it.af[1] - R[1]) / (R[3] - R[1]) * ir.height) + 'px';
-    d.style.width = ((it.af[2] - it.af[0]) / (R[2] - R[0]) * ir.width) + 'px';
-    d.style.height = ((it.af[3] - it.af[1]) / (R[3] - R[1]) * ir.height) + 'px';
-    cell.appendChild(d);
-  });
 }
 
 // ---- reading columns
@@ -260,10 +261,11 @@ async function measure() {
     const r = await fetch('/api/measure', {method: 'POST', body: JSON.stringify({rel: it.rel, x: s.pt.x, y: s.pt.y, size: s.size})});
     const j = await r.json();
     if (j.error) throw new Error(j.error);
-    s.meas = j; s.pending = false;
+    s.meas = j; s.pc = j; s.pending = false;
+    $('ptinfo').textContent = `point ${s.pt.x},${s.pt.y} · box ${s.size}px`;
     act(`point box ${j.box[2] - j.box[0]}px · ${Math.round(performance.now() - t0)} ms${j.cached ? ' (cached)' : ''}`);
   } catch (e) { s.pending = false; s.meas = null; act('measure failed: ' + e.message); }
-  if (items[cur] === it) { renderCols(); drawOverlays(); }
+  if (items[cur] === it) { renderCols(); drawOverlays(); setPanels(); layout(); }
   if (picks[it.rel] && ['1', '2', '3'].includes(String(picks[it.rel].pick))) savePick(picks[it.rel].pick);
 }
 
@@ -272,7 +274,7 @@ $('cwrap').addEventListener('click', e => {
   const W = it.crop.jpeg_size[0], H = it.crop.jpeg_size[1];
   s.pt = {x: Math.max(0, Math.min(W - 1, Math.round(r[0] + (e.clientX - b.left) / b.width * (r[2] - r[0])))),
           y: Math.max(0, Math.min(H - 1, Math.round(r[1] + (e.clientY - b.top) / b.height * (r[3] - r[1]))))};
-  s.nosharp = false; s.meas = null;
+  s.nosharp = false; s.meas = null; s.af = false;
   $('bns').classList.remove('on');
   $('ptinfo').textContent = `point ${s.pt.x},${s.pt.y} · box ${s.size}px`;
   drawOverlays(); measure();
@@ -317,9 +319,10 @@ function setSize(f) {
   const s = st(items[cur]); s.size = Math.max(32, Math.min(2048, Math.round(s.size * f)));
   s.meas = null; render(); if (s.pt) measure();
 }
+function toggleAF() { const s = st(items[cur]); s.af = !s.af; $('bab').classList.toggle('on', s.af); setPanels(); layout(); }
 function toggleNosharp() {
   const s = st(items[cur]); s.nosharp = !s.nosharp;
-  if (s.nosharp) { s.pt = null; s.meas = null; }
+  if (s.nosharp) { s.pt = null; s.meas = null; s.pc = null; }
   render();
   if (picks[items[cur].rel] && ['1', '2', '3'].includes(String(picks[items[cur].rel].pick))) savePick(picks[items[cur].rel].pick);
 }
@@ -346,7 +349,7 @@ document.addEventListener('keydown', e => {
   else if (k === 'p' || k === 'P') toggleNosharp();
   else if (k === '[') setSize(0.5);
   else if (k === ']') setSize(2);
-  else if (k === 'b' || k === 'B') { showAF = !showAF; render(); }
+  else if (k === 'b' || k === 'B') toggleAF();
   else return;
   e.preventDefault();
 });
@@ -354,7 +357,7 @@ document.addEventListener('keydown', e => {
 $('bprev').onclick = () => go(cur - 1); $('bnext').onclick = () => go(cur + 1);
 $('bclr').onclick = clearPick; $('bns').onclick = toggleNosharp;
 $('bsm').onclick = () => setSize(0.5); $('bsb').onclick = () => setSize(2);
-$('bab').onclick = () => { showAF = !showAF; render(); };
+$('bab').onclick = toggleAF;
 window.addEventListener('resize', layout);
 for (const id of ['jimg', 'rimg', 'cimg']) $(id).addEventListener('load', layout);
 

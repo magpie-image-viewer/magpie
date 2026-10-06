@@ -11,9 +11,11 @@ are served.
   GET  /                  the page
   GET  /items.json        the frames, in picking order
   GET  /crops/<file>      crops
+  GET  /pcrops/<file>     JPEG / RAW crops of a point box, made by /api/measure
   GET  /api/state         {n, picks: {rel: latest row}, resume: index to open}
   GET  /api/prep?rel=     prepare a frame for point measures (the page calls it when a frame is shown)
   POST /api/measure       {rel, x, y, size} -> the three readings of a square box (embedded-JPEG px) around (x, y)
+                          and its JPEG / RAW crops (crop.j, crop.r under /pcrops/)
   POST /api/pick          {rel, pick (1, 2, 3 or clear), idx, pt_x, pt_y, nosharp, yolo_cov, j5_p_pt, raw_proxy_pt,
                           r2post_v2_pt, v2_state_pt, pt_size} -> appended to picks.csv (the latest row of a rel wins)
 """
@@ -128,6 +130,8 @@ def make_handler(app):
                 if p.startswith('/crops/'):
                     name = os.path.basename(p)
                     return self.file(os.path.join(app.dir, 'crops', name))
+                if p.startswith('/pcrops/'):
+                    return self.file(os.path.join(app.dir, 'pcrops', os.path.basename(p)))
                 if p == '/api/state':
                     return self.js(app.state())
                 if p == '/api/prep':
