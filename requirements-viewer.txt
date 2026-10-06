@@ -10,6 +10,9 @@
 #                    Linux, turbojpeg.dll on Windows (tested: 3.2.0)
 -r requirements-research.txt
 
+# Converts the XFeat weights to ONNX for the Point Tracker (launch.py --get-models, tools/xfeat_onnx.py; tested: onnx 1.23.1).
+onnx
+
 # Optional in this file; launch.py installs it on its own (pip install rawpy). It powers the library
 # view's RAW decode switch (field/rawcrop.py, tested: rawpy 0.27.1, LibRaw 0.22.1). Without it the switch says that the RAW decode needs rawpy.
 # rawpy

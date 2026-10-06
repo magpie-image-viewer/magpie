@@ -1543,6 +1543,22 @@
       background: #9cc3ff;
     }
 
+    .si .pd {
+      position: absolute;
+      left: 4px;
+      bottom: 4px;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      border: 1px solid rgba(0, 0, 0, .75);
+      box-sizing: border-box;
+    }
+
+    .si .pd.sd {
+      outline: 2px solid #fff;
+      outline-offset: 1px;
+    }
+
     .si .mx {
       position: absolute;
       left: 0;
@@ -3952,7 +3968,7 @@
       <span class="sep noview"></span>
       <span class="sep noview"></span>
       <button id="t-trk"
-        title="Select subject (T): select a subject and follow it through the burst. Shift+T clears the selection.">Select
+        title="Select subject (T): click the point to follow or drag a box, and follow it through the burst. Shift+T clears the selection.">Select
         subject</button>
       <div id="act" role="status" aria-live="polite" data-tipt="Activity"><span class="spin"></span><span
           class="at"></span><span class="ab">
@@ -4012,7 +4028,7 @@
       <div id="ltools" role="toolbar" aria-label="Main image controls">
         <div class="gr" role="presentation"><span class="gl">Subject</span><span class="gs">Subj</span></div><button
           id="lt-trk" data-tipt="Select subject"
-          data-tip="Select subject (T): select a subject and follow it through the burst (on while selecting or a subject is selected). Press again to cancel the selection."
+          data-tip="Select subject (T): click the point to follow or drag a box, and follow it through the burst (on while selecting or a subject is selected). Press again to cancel the selection."
           aria-label="Select subject" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16"
             aria-hidden="true">
             <rect x="2.5" y="3.5" width="11" height="9" rx="1" stroke-dasharray="2 2" />
@@ -4349,14 +4365,14 @@
             </tr>
             <tr>
               <td>t / Shift+T</td>
-              <td>select the subject (drag a box or click a numbered candidate): it is followed through the burst and
-                rated, and the burst's levels, P(sharp), ranking and best frame come from it at once / clear the
-                selected
-                subject</td>
+              <td>select the subject: click the point to follow, or drag a box (its centre is the point). The
+                Point Tracker follows the point through the burst and the box chain rates it; the burst's levels,
+                P(sharp), ranking and best frame come from it at once / clear the selected subject</td>
             </tr>
             <tr>
               <td>k</td>
-              <td>burst tracker to use: automatic (the first tracker left on), then Detector Tracker, Template Tracker.
+              <td>burst tracker to use: automatic (the first tracker left on), then Point Tracker, Detector Tracker,
+                Template Tracker.
                 Only the trackers switched on under Burst tracker in the settings take
                 part</td>
             </tr>
@@ -4457,8 +4473,9 @@
         "wrong part" = missed focus target: something in the box is crisp (grass, leaf) but the subject's outline is
         soft.
         No burst reference, so single frames compare. Motion blur is not separated.
-        Nothing finds the subject until you ask: press T, select the subject (click a candidate or drag a box) and the
-        neural network follows it through its burst and rates it (levels, p, rank and best frame of that burst come from
+        Nothing finds the subject until you ask: press T, select the subject (click it, or drag a box) and the
+        Point Tracker follows the point through its burst while the box chain rates it (levels, p, rank and best frame
+        of that burst come from
         the subject; Shift+T clears it).</p>
       <p class="note"><span>Rating (M)</span>: <b>AF box</b> rates the subject inside the
         camera's box;
@@ -6170,6 +6187,16 @@
     // The Rating section of the viewer's panel. Every value follows the rating mode (M): the level of the frame (levelOf,
     // set by the AF box, the finder's Subject level or the selected subject, ta), the source it comes from, the motion region
     // and the tracking. The summary line reads "<level> · <source>", in the level's colour. Returns the whole section.
+    // the Point Tracker's rows of the Tracking part: this frame's point with its confidence, and the runner's mode with the
+    // reason when only the plain carry runs (no XFeat model)
+    function pointRows(fr, ta) {
+      if (!ta || ta.tracker !== 'point') return [];
+      const pt = tkPoint(fr), pi = ta.pinfo || {}, rows = [];
+      rows.push(['Point', pt ? `${Math.round(pt.x)}, ${Math.round(pt.y)} · <span style="color:${PT_COL[pt.c] || '#ccc'}">${pt.seed ? 'seed' : esc(PT_CONF[pt.c] || '–')}</span>` : 'none on this frame']);
+      const mode = { LF: 'Leapfrog Steering', M2: 'XFeat anchors', H3: 'H3 carry only' }[pi.mode] || pi.mode;
+      if (mode) rows.push(['Point mode', esc(mode) + (pi.why ? ` · ${esc(pi.why)}` : '')]);
+      return rows;
+    }
     function ratingSect(fr) {
       const g = scoreGate(fr, true);
       if (g !== null) return g ? sect('rate', 'Rating', g, '') : '';
@@ -6186,7 +6213,7 @@
       if (ta) {   // the headline is the Subject: the AF box level comes from the selection's own AF-box entry
         const e = taShownOf(fr);
         sharp.push(['AF box', e ? lv(e[6], e[7]) : '']);
-        trk.push(['Tracker', `<span style="color:${TK_COL}">${esc(TK_NAME[ta.tracker] || ta.tracker)}</span>${e && typeof e[4] === 'string' && e[4] ? ` <span class="note">${esc(e[4])}</span>` : ''}`]);
+        trk.push(['Tracker', `<span style="color:${TK_COL}">${esc(TK_NAME[ta.tracker] || ta.tracker)}</span>${e && typeof e[4] === 'string' && e[4] ? ` <span class="note">${esc(e[4])}</span>` : ''}`], ...pointRows(fr, ta));
       } else if (sub) {   // the headline is the finder's own Subject level
         const bb = fr.levels && fr.levels['box.' + S.src];
         sharp.push(['AF box', bb ? lv(bb[1], bb[0]) : '']);
@@ -6195,7 +6222,7 @@
         const te = taOf(fr), sb = fr.levels && fr.levels['sub.' + S.src];
         if (te && VNAME[te[1]] && !['nodata', 'nosubject', 'lost'].includes(te[1])) {
           sharp.push(['Subject', `${lv(te[1], te[0])} <span class="note" style="color:${TK_COL}">selection</span>`]);
-          trk.push(['Tracker', `<span style="color:${TK_COL}">${esc(TK_NAME[taBurst(fr.burst).tracker] || taBurst(fr.burst).tracker)}</span>`]);
+          trk.push(['Tracker', `<span style="color:${TK_COL}">${esc(TK_NAME[taBurst(fr.burst).tracker] || taBurst(fr.burst).tracker)}</span>`], ...pointRows(fr, taBurst(fr.burst)));
         } else if (sb && VNAME[sb[1]] && !['nodata', 'nosubject', 'lost'].includes(sb[1])) {
           sharp.push(['Subject', `${lv(sb[1], sb[0])} <span class="note">${esc(SRC_NAME[S.src] || S.src)}</span>`]);
           trk.push(['Subject', esc(SRC_NAME[S.src] || S.src)]);
@@ -7270,9 +7297,11 @@
         (cp ? `<i class="cp" title="copied to ${esc(cp)}">C</i>` : '') +
         `<i class="sn">${esc(((f.file || '').replace(/\.[^.]*$/, '').match(/\d+$/) || [f.file || ''])[0])}${shotInfo(f) ? ` <u>#${shotInfo(f).n}</u>` : ''}</i>`;
       const bm = sc ? blurOf(f) : null;
+      const pp = tkPoint(f), ptip = pp ? ` · point ${PT_CONF[pp.c] || '–'}${pp.seed ? ' (seed)' : ''}` : '';
+      const dot = pp ? `<i class="pd${pp.seed ? ' sd' : ''}" style="background:${PT_COL[pp.c] || '#ccc'}"></i>` : '';
       const marks = (f.frozen === 1 ? '<i class="fz"></i>' : '') + (S.frames.has(f.file) && f.af_mode !== 'single' ? '<i class="mx">×</i>' : '');
       const sgap = shotGapOf(f), tip = `${f.file}${shotInfo(f) ? ` · shot ${shotInfo(f).text}` : ''}${sgap ? ` · ${sgap} missing before it` : ''}${sc && VSHORT[f.level] ? ` · ${VNAME[f.level]} p ${fmt(f.fa_p, 2)}` : ''}${f._afb ? ' · AF box level' : ''}${f.frozen === 1 ? ' · frozen box' : ''}${cp ? ' · copied to ' + cp : ''}`;
-      return [so, `${sbBars(f, FS.IW >= STRIP_ICON_MIN_W)}${marks}`, tip + (bm ? ` · blur ${bm.weak ? '?' : bm.lvl + ' ' + (bm.sat ? '≥ ' : bm.capped ? '≤ ' : '') + fmt(bm.px, 0) + ' px' + (bm.capped ? ' (limited by 1/' + bm.exp + ' s)' : '')}` : '')];
+      return [so + dot, `${sbBars(f, FS.IW >= STRIP_ICON_MIN_W)}${marks}`, tip + ptip + (bm ? ` · blur ${bm.weak ? '?' : bm.lvl + ' ' + (bm.sat ? '≥ ' : bm.capped ? '≤ ' : '') + fmt(bm.px, 0) + ' px' + (bm.capped ? ' (limited by 1/' + bm.exp + ' s)' : '')}` : '')];
     }
     function fillStripItem(e, k) {
       const [so, rest, tip] = stripItemHTML(k);
@@ -7773,11 +7802,12 @@
       kind: store.get('tracker', '')
     };
     const TK_COL = '#ff4fd8';
-    const TK_NAME = { combined: 'Detector Tracker', classic: 'Template Tracker', crawl: 'Crawl Tracker (deprecated)' };   // crawl: only to name an old stored track
+    const TK_NAME = { point: 'Point Tracker', combined: 'Detector Tracker', classic: 'Template Tracker', crawl: 'Crawl Tracker (deprecated)' };   // crawl: only to name an old stored track
     // the trackers in cycle order, with what each does and costs (settings, Burst tracker card); the Crawl Tracker is
     // deprecated and hidden (its code stays in field/track.py; a stored 'crawl' choice maps to Automatic below)
-    const TK_ORDER = ['combined', 'classic'];
+    const TK_ORDER = ['point', 'combined', 'classic'];
     const TK_TIP = {
+      point: 'One click gives the clicked point on every frame of the burst, with the pan cancelled, next to the Detector Tracker\u2019s box. XFeat matches around the click steer the Point Runner. About 140 ms per frame; needs the XFeat model (launch.py --get-models), else the point follows a plain carry',
       combined: 'Runs the subject detector on every frame and keeps the detection that matches the chain. Gives a subject mask. The slowest, about 185 ms per frame; the most reliable through occlusion and crossing subjects',
       classic: 'Follows the subject box by template matching on a small grey image. A box only, no mask. The fastest, about 23 ms per frame; drifts when the subject changes shape',
     };
@@ -7790,7 +7820,7 @@
     }
     const tkOn = k => !TK.off.has(k);
     const tkUsable = k => tkOn(k) && tkAvail(k);
-    // what Automatic picks among the trackers left on: the Detector Tracker, the Template Tracker
+    // what Automatic picks among the trackers left on: the Point Tracker, the Detector Tracker, the Template Tracker
     const tkAuto = () => TK_ORDER.find(tkUsable) || '';
     // the tracker a track request names: the choice, or what Automatic picks when a tracker is switched off (else the server decides)
     const tkSend = () => TK.kind || (TK.off.size ? tkAuto() : '');
@@ -7843,7 +7873,7 @@
     function tkStart() {
       if (S.mode !== 'view') { if (S.sel < 0) select(0, true); if (S.sel < 0) return; openViewer(); }
       TK.sel = true; TK.file = ''; TK.drag = null;
-      toast('Select the subject: drag a box around it, or click a numbered candidate. Esc cancels.');
+      toast('Select the subject: click the point to follow, or drag a box around it. Esc cancels.');
       render();
     }
     // the folder changed: drop the tracker's selection mode, its running request (tok) and its result
@@ -7881,17 +7911,20 @@
         if (box[2] - box[0] < 32 || box[3] - box[1] < 32) { toast('The box is too small: drag at least 32 image pixels a side.', true); render(); return; }
         return tkRun(fr, box);
       }
-      // a click: the smallest candidate under the point
+      // a click: the point to follow. The smallest candidate under it gives the seed box (the server finds the same one);
+      // none: the server seeds a square round the point that the Template Tracker follows
       const [x, y] = d.a;
       const hit = (TK.cands || []).filter(c => c.box && x >= c.box[0] && x <= c.box[2] && y >= c.box[1] && y <= c.box[3])
         .sort((a, b) => (a.box[2] - a.box[0]) * (a.box[3] - a.box[1]) - (b.box[2] - b.box[0]) * (b.box[3] - b.box[1]))[0];
-      if (hit) tkRun(fr, hit.box); else { toast('Click inside a numbered candidate, or drag a box.'); render(); }
+      tkRun(fr, hit ? hit.box : null, [x, y]);
     }
-    async function tkRun(fr, box) {
+    // box: the seed box (a drag; the click's candidate; null: the server makes one), pt: the clicked point (full px) for the
+    // Point Tracker, null for a drag (the box centre)
+    async function tkRun(fr, box, pt) {
       asManual(fr.burst);
       const tok = ++TK.tok, dir = S.dir;             // the folder is fixed here: a folder switch bumps TK.tok
       TK.sel = false; TK.drag = null; TK.cands = null; TK.res = null; TK.map.clear(); TK.busy = true; TK.err = ''; TK.dir = dir; TK.phase = 'seed';
-      TK.box = box.map(v => Math.round(v)); TK.burst = fr.burst;
+      TK.box = box ? box.map(v => Math.round(v)) : null; TK.burst = fr.burst;
       render();
       // phase 1: the seed frame's own measurement, shown at once (the same code as Auto Seed's seed frame), phase 2:
       // the burst track replaces it. A selection that was there before comes back if the track fails.
@@ -7899,6 +7932,7 @@
       let mine = null, st, j;
       try {
         let s1, a;
+        if (!TK.box) { TK.phase = 'track'; tkInd(); throw new Error('no seed box yet'); }   // a click on no candidate: the burst track alone runs
         try { [s1, a] = await postJSON('/api/autoseed', { p: dir + '/' + fr.file, box: TK.box }); } catch (e) { s1 = 0; a = null; }
         if (tok !== TK.tok || S.dir !== dir) return;
         TK.phase = 'track'; tkInd();
@@ -7907,7 +7941,7 @@
           TA.dir = dir; TA.b[String(burst)] = mine; taRefresh(burst); render(); afPanel(vFrame());
         }
       } catch (e) { /* the burst track still runs */ }
-      try { [st, j] = await postJSON('/api/track', Object.assign({ p: dir + '/' + fr.file, box: TK.box }, tkSend() ? { tracker: tkSend() } : {})); }
+      try { [st, j] = await postJSON('/api/track', Object.assign({ p: dir + '/' + fr.file }, TK.box ? { box: TK.box } : {}, pt ? { pt: pt.map(v => Math.round(v * 10) / 10) } : {}, tkSend() ? { tracker: tkSend() } : {})); }
       catch (e) { st = 0; j = { error: e.message }; }
       if (tok !== TK.tok || S.dir !== dir) return;
       TK.busy = false;
@@ -7917,10 +7951,11 @@
         render(); return;
       }
       TK.res = j;
+      if (!TK.box && j.seed) TK.box = j.seed.map(v => Math.round(v));
       for (const f of j.frames || []) TK.map.set(f.file, f);
       if (j.applied) { TA.dir = dir; TA.b[String(j.applied.burst)] = j.applied; taRefresh(j.applied.burst); }
       const ms = j.ms || {};
-      toast(`Subject followed through ${(j.frames || []).length} frames (${TK_NAME[j.tracker] || j.tracker}) in ${(((ms.track || 0) + (ms.measure || 0)) / 1000).toFixed(1)} s.${j.note ? ' ' + j.note + '.' : ''} The burst now shows this subject (Shift+T undoes).`);
+      toast(`Subject followed through ${(j.frames || []).length} frames (${TK_NAME[j.tracker] || j.tracker}) in ${(((ms.track || 0) + (ms.measure || 0)) / 1000).toFixed(1)} s.${j.note ? ' ' + j.note + '.' : ''}${j.pinfo && j.pinfo.why ? ' ' + j.pinfo.why + '.' : ''} The burst now shows this subject (Shift+T undoes).`);
       refollow(true); render(); afPanel(vFrame());
     }
     // ---------- Auto Seed: Subject mode selects a subject in every burst by itself ----------
@@ -7933,6 +7968,8 @@
     const AS = { q: [], tok: 0, run: false, cur: null, tried: new Set(), total: 0, done: 0, none: 0, err: false, nnNote: false, loud: false, want: false, nosub: new Set(), cleared: new Set() };
     // nosub: bursts where the server tried its share of the frames and found no subject; not tried again until T, the
     // neural networks switching on, or the folder being opened again
+    // Auto Seed's picks are boxes, merged from both ends (Seed Merge): they use the box trackers, never the Point Tracker
+    const asTracker = () => { const k = tkSend(); return k && k !== 'point' ? k : ['combined', 'classic'].find(tkUsable) || ''; };
     const asNoSubj = b => AS.nosub.has(S.dir + '|' + b);
     // cleared: bursts whose subject the user cleared with Shift+T. Auto Seed leaves them empty until T selects one or the
     // rating mode is switched to Subject again (asMode); the status line and the AF panel say so.
@@ -8029,7 +8066,7 @@
         TA.dir = dir; TA.b[String(b)] = mine; taRefresh(b);
       }
       let t2, k;
-      try { [t2, k] = await postJSON('/api/track', Object.assign({ p: dir + '/' + j.file, box: j.pick.box, auto: true }, tkSend() ? { tracker: tkSend() } : {})); }
+      try { [t2, k] = await postJSON('/api/track', Object.assign({ p: dir + '/' + j.file, box: j.pick.box, auto: true }, { tracker: asTracker() })); }
       catch (e) { t2 = 0; k = { error: e.message }; }
       if (tok !== AS.tok || S.dir !== dir) return;
       const now = TA.b[String(b)];
@@ -8067,6 +8104,35 @@
       const o = fr && taBurst(fr.burst), e = o && !o.auto ? taOf(fr) : taShownOf(fr);
       return e && Array.isArray(e[5]) && e[5].length >= 4 ? { file: fr.file, box: e[5], how: e[4], level: e[1], p: e[0] } : null;
     }
+    // the Point Tracker's point of a frame: the last track's own row, else the applied selection's entry (element 9: x, y, pc)
+    const PT_CONF = ['carries disagree', 'between anchors', 'anchor'], PT_COL = ['#ff5a5a', '#ffd24d', '#3ddc84'];
+    function tkPoint(fr) {
+      if (!fr) return null;
+      const t = tkOf(fr);
+      if (t && Array.isArray(t.pt)) return { x: t.pt[0], y: t.pt[1], c: t.pc, seed: t.how === 'seed' };
+      const o = taBurst(fr.burst), e = o && !o.auto ? taOf(fr) : taShownOf(fr);
+      return e && Array.isArray(e[9]) ? { x: e[9][0], y: e[9][1], c: e[9][2], seed: e[4] === 'seed' } : null;
+    }
+    // the point: a ring and a cross in the confidence colour (green anchor, amber between anchors, red where the carries
+    // disagree); the seed frame's point has a second, dashed ring
+    function tkDrawPoint(ctx, g, fr) {
+      const { tx, ty, W, H, r, dpr } = g, pt = tkPoint(fr);
+      if (!pt || S.subjMode === 'off') return;
+      const q = rotPt(pt.x, pt.y, W, H, r), x = tx(q[0]), y = ty(q[1]), col = PT_COL[pt.c] || '#cccccc', R = 10 * dpr;
+      const path = () => {
+        ctx.beginPath(); ctx.arc(x, y, R, 0, 2 * Math.PI);
+        ctx.moveTo(x - R * 1.7, y); ctx.lineTo(x - R * .45, y); ctx.moveTo(x + R * .45, y); ctx.lineTo(x + R * 1.7, y);
+        ctx.moveTo(x, y - R * 1.7); ctx.lineTo(x, y - R * .45); ctx.moveTo(x, y + R * .45); ctx.lineTo(x, y + R * 1.7);
+      };
+      path(); ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 4.5 * dpr; ctx.stroke();
+      path(); ctx.strokeStyle = col; ctx.lineWidth = 2 * dpr; ctx.stroke();
+      if (pt.seed) {
+        ctx.setLineDash([4 * dpr, 3 * dpr]); ctx.beginPath(); ctx.arc(x, y, R * 1.6, 0, 2 * Math.PI);
+        ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 4 * dpr; ctx.stroke();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6 * dpr; ctx.stroke(); ctx.setLineDash([]);
+      }
+      if (S.ov.lab) tkLabel(ctx, g, `POINT \u00b7 ${pt.seed ? 'seed' : PT_CONF[pt.c] || '–'}`, x - R * 1.7, y, R * 1.7, col, true);
+    }
     function tkLabel(ctx, g, t, x0, y0, h, col, below) {
       const { dpr, cw, ch } = g;
       ctx.font = `600 ${11 * dpr}px Segoe UI, Tahoma, sans-serif`;
@@ -8097,6 +8163,7 @@
         }
         return;
       }
+      tkDrawPoint(ctx, g, fr);
       const t = tkShown(fr);
       if (!t || !t.box) return;
       if (outlinePending(fr)) return;   // the subject's outline is on its way: draw nothing in its place
@@ -8158,7 +8225,7 @@
     setInterval(tkInd, 250);
     function tkHud(fr) {
       const c = `<span style="color:${TK_COL}">`;
-      if (TK.sel) return `  ·  <span style="color:var(--mid)">select the subject: drag a box or click a candidate${TK.cands ? ` (${TK.cands.length} candidates)` : ' …'}${TK.candErr ? ' · ' + esc(TK.candErr) : ''}, Esc cancels</span>` +
+      if (TK.sel) return `  ·  <span style="color:var(--mid)">select the subject: click the point to follow or drag a box${TK.cands ? ` (${TK.cands.length} candidates)` : ' …'}${TK.candErr ? ' · ' + esc(TK.candErr) : ''}, Esc cancels</span>` +
         (TK.cands && !TK.mask ? ` <span style="color:var(--mid)">· no neural network: Template Tracker, box only, no mask</span>` : '');
       if (TK.err) return `  ·  <span style="color:#f88">subject: ${esc(TK.err)}</span>`;
       const ap = fr && taShown(fr.burst);
@@ -8206,6 +8273,7 @@
         apRow,
         ...fusRows,
         ['Tracker', `${esc(TK_NAME[TK.res.tracker] || TK.res.tracker)} · ${esc(t.how)}${fin(t.ncc) ? ` · NCC ${fmt(t.ncc, 2)}` : ''}${fin(t.conf) ? ` · detector ${fmt(t.conf, 2)}` : ''} · seed ${esc(TK.res.file)}`],
+        ...pointRows(fr, ap && ap.tracker === 'point' ? ap : TK.res.tracker === 'point' ? Object.assign({}, TK.res, { tracker: 'point' }) : null),
         ['Subject box', t.box ? t.box.map(v => Math.round(v)).join(', ') : `none: ${tkGone(t)}`],
         sc ? ['Subject box level', t.level ? `${esc(VNAME[t.level] || t.level)} · P(sharp) ${n(t.p)}${t.model ? ` (${t.model === 'main' ? 'JPEG + RAW' : 'JPEG only'})` : ''}` : (t.error ? esc(t.error) : '–')] : null,
         sc ? ['Detail Contrast · library p', `${n(t.lib_p)}${t.lib_level ? ' · ' + esc(VSHORT[t.lib_level] || t.lib_level) : ''}`] : null,
@@ -10023,7 +10091,7 @@
       for (const k of TK_ORDER) {
         const av = tkAvail(k), e = EN.list.find(v => v.id === 'tracker'), o = e && e.options.find(v => v.v === k);
         const why = av ? '' : (o && o.why) || 'not available in this viewer';
-        const cost = { combined: '185 ms', classic: '23 ms' }[k];
+        const cost = { point: '140 ms', combined: '185 ms', classic: '23 ms' }[k];
         const tip = TK_TIP[k] + (why ? `\n\nUnavailable here: ${why}` : '');
         const on = tkOn(k);
         h += `<div class="srow" title="${esc(tip)}"><span>${esc(TK_NAME[k])}<span class="k">${cost}/frame</span>${why ? `<span class="xp blk" title="${esc(why)}">${esc(why.split(';')[0].replace(/ in \/\S+/, ' in the models folder'))}</span>` : `<span class="cd">${esc(TK_TIP[k].split('. ')[0])}</span>`}</span>` +
