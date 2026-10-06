@@ -2626,14 +2626,32 @@
       display: none;
     }
 
-    /* the Follow button names both ends in the extended column, the active one bold */
-    #ltools #lt-ft .lb span {
-      opacity: .6;
+    /* Follow sits right under Rating: in Auto (no override) a small vertical tie joins the two buttons, an override breaks
+       the tie and gives Follow an amber border */
+    #ltools #lt-ft {
+      position: relative;
     }
 
-    #ltools #lt-ft .lb span.on {
-      opacity: 1;
-      font-weight: 700;
+    #ltools #lt-ft::before {
+      content: '';
+      position: absolute;
+      top: -4px;
+      left: 14px;
+      width: 2px;
+      height: 4px;
+      background: var(--sel);
+    }
+
+    #viewer.ltext #ltools #lt-ft::before {
+      left: 24px;
+    }
+
+    #ltools #lt-ft.ovr {
+      border-color: var(--motion);
+    }
+
+    #ltools #lt-ft.ovr::before {
+      display: none;
     }
 
     /* the Rating and Follow buttons are two-icon segments: the AF box icon and the Subject icon, the one in use lit */
@@ -4023,11 +4041,11 @@
             <rect x="2.5" y="3.5" width="11" height="9" rx="1" stroke-dasharray="2 2" />
             <path d="M6 6l4 4M10 6l-4 4" />
           </svg></button>
-        <div class="gr" role="presentation"><span class="gl">Follow</span><span class="gs">Follow</span></div><button
-          id="lt-ft" data-tipt="Follow AF box"
-          data-tip="Follow target (L): what the zoomed view stays centred on, the AF box or the Subject. Press to switch."
-          aria-label="Follow target" aria-pressed="false"><span class="seg2" aria-hidden="true"><span class="sg-af"><svg
-                viewBox="0 0 16 16" width="16" height="16" style="stroke-width:1">
+        <button
+          id="lt-rate" data-tipt="Rating: AF box"
+          data-tip="Rating mode, AF box (M): is the subject sharp inside the camera's AF box? (the shipped rating). Press to switch to Subject."
+          aria-label="Rating mode"><span class="seg2" aria-hidden="true"><span class="sg-af"><svg viewBox="0 0 16 16"
+                width="16" height="16" style="stroke-width:1">
                 <rect x="6" y="6" width="4" height="4" style="fill:currentColor" />
                 <rect x="1.5" y="1.5" width="3" height="3" />
                 <rect x="6.5" y="1.5" width="3" height="3" />
@@ -4040,12 +4058,11 @@
               </svg></span><span class="sg-sub"><svg viewBox="0 0 16 16" width="16" height="16">
                 <circle cx="8" cy="5.5" r="2.4" />
                 <path d="M3 14c0-3 2.2-4.6 5-4.6s5 1.6 5 4.6" />
-              </svg></span></span></button>
-        <div class="gr" role="presentation"><span class="gl">Rating</span><span class="gs">Rate</span></div><button
-          id="lt-rate" data-tipt="Rating: AF box"
-          data-tip="Rating mode, AF box (M): is the subject sharp inside the camera's AF box? (the shipped rating). Press to switch to Subject."
-          aria-label="Rating mode"><span class="seg2" aria-hidden="true"><span class="sg-af"><svg viewBox="0 0 16 16"
-                width="16" height="16" style="stroke-width:1">
+              </svg></span></span></button><button
+          id="lt-ft" data-tipt="Auto · AF box"
+          data-tip="Follow (L): Auto, the zoomed view follows what Rating uses. Press to follow the other target instead."
+          aria-label="Follow target"><span class="seg2" aria-hidden="true"><span class="sg-af"><svg
+                viewBox="0 0 16 16" width="16" height="16" style="stroke-width:1">
                 <rect x="6" y="6" width="4" height="4" style="fill:currentColor" />
                 <rect x="1.5" y="1.5" width="3" height="3" />
                 <rect x="6.5" y="1.5" width="3" height="3" />
@@ -4387,12 +4404,14 @@
             </tr>
             <tr>
               <td>l / Shift+L</td>
-              <td>switch the follow target between the AF box and the Subject (the selected subject, T, else the
-                detector box of
-                the source in use) and re-zoom onto it; Shift+L does the same. With no subject the switch is greyed and
-                stays on the AF box. At fit it zooms onto the target at the saved zoom (else the target fills 80 % of
+              <td>Follow has an Auto state: the zoomed view follows whatever Rating (M) uses. L sets an override to
+                the other target (the AF box or the Subject: the selected subject, T, else the detector box of the
+                source in use) and re-zooms onto it; L again goes back to Auto; Shift+L does the same, and M clears an
+                override. With no subject the Subject override is not offered (the button is greyed, Auto stays). At fit it zooms onto the target at the saved zoom (else the target fills 80 % of
                 the view), else the zoom level stays. The rail
-                button Follow is a two-icon segment: the AF box or the Subject icon is lit for the target. A zoom or pan
+                button Follow, under Rating in the Subject group, is a two-icon segment: the AF box or the Subject icon
+                is lit for the target. In Auto a small tie joins it to Rating; an override breaks the tie and gives it
+                an amber border. A zoom or pan
                 onto a
                 subject away from the target follows that subject (the same spot on it); onto anything else it keeps
                 that image position. Z, fit or a zoom back onto the target follows the target again. A frame with no
@@ -6644,8 +6663,8 @@
       return b && b.length >= 4 && b[2] > b[0] && b[3] > b[1] ? b : null;
     }
     // Follow target (L): what zoom (Z) and follow centre on. V.ft is 'af' (the AF box) or 'subj' (the Subject: the box
-    // of the selected subject, T, else the detector's box of the source in use); '' follows the rating mode (M): AF box or
-    // Subject. A stored 'trk' from an older version means 'subj'.
+    // of the selected subject, T, else the detector's box of the source in use) as an override; '' is Auto: it follows the
+    // rating mode (M), AF box or Subject, and M clears an override. A stored 'trk' from an older version means 'subj'.
     // A frame without the wanted box while that box is loading (subject fetch, tracker busy), or missing (subject out
     // of frame, not in the track) on a burst that has a subject selection, a subject box or a track, holds the view:
     // the neighbouring frames' position is a better guess than the AF box, and the box arrives (V.sw, tkRun) or
@@ -6703,27 +6722,33 @@
       }
       return b ? rotBox(b, W, H, rot(fr)) : null;
     }
-    // L or Shift+L (dir is 1 or -1, the same): switch between the AF box and the Subject and re-zoom onto it. At
-    // fit the view zooms in to the default zoom (defaultZoom) first; when zoomed it keeps its zoom level. Any zoom anchor is dropped.
-    function ftCycle(dir) {
+    // L or Shift+L (the same): in Auto (V.ft '') set the override to the target Rating does not use and re-zoom onto it;
+    // with an override set, go back to Auto. The Subject override is not offered while the burst has no subject (the
+    // toast says why and Follow stays Auto). At fit the view zooms in to the default zoom (defaultZoom) first; when
+    // zoomed it keeps its zoom level. Any zoom anchor is dropped.
+    function ftCycle() {
       const fr = curFrame(); if (!fr || S.mode !== 'view' || !baseView()) return;
-      const av = ftAvail(fr), cur = ftEff(fr).t;
-      // a burst with a subject lets the switch flip even where this frame is held outside the track (the same rule as the greyed state)
-      const order = ['af', 'subj'].filter(t => t === 'af' || av.includes(t) || burstSubj(fr));
-      const i = order.indexOf(cur);
-      const nx = order.length > 1 ? order[(i + dir + order.length) % order.length] : cur;
-      if (order.length > 1) { V.ft = nx; store.set('ftarget', nx); }   // one target only: keep the wanted one
+      let nx = '';
+      if (!V.ft) {
+        nx = S.rmode === 'sub' ? 'af' : 'subj';
+        if (nx === 'subj' && !(ftAvail(fr).includes('subj') || burstSubj(fr))) {
+          toast('Follow: Auto (AF box); no subject on this frame to follow instead. T selects one.');
+          return;
+        }
+      }
+      V.ft = nx; store.set('ftarget', nx);
       const c = zoomTarget(fr);
-      V.sw = subjPending(fr) && nx === 'subj' ? fr.file : null;
+      V.sw = subjPending(fr) && ftWant() === 'subj' ? fr.file : null;
       if (c) {
         if (baseView().fit) zoomCenter(defaultZoom(fr), c);
         else setView({ ...baseView(), anchor: null, cx: c[0], cy: c[1] });
       }
-      toast(order.length > 1 ? `Follow: ${FT_NAME[nx]}` : `Follow: ${FT_NAME[nx]}; no subject on this frame to switch to.`);
+      toast(nx ? `Follow: ${FT_NAME[nx]} (override)` : `Follow: Auto (${FT_NAME[ftEff(fr).t]})`);
       setRender();
     }
-    // the settings buttons: set the follow target without cycling; the zoomed view re-centres on it
+    // the settings buttons: set Auto ('auto'), the AF box or the Subject without cycling; the zoomed view re-centres on it
     function ftSet(t) {
+      if (t === 'auto') t = '';
       V.ft = t; store.set('ftarget', t);
       if (S.mode === 'view') refollow();
     }
@@ -9474,13 +9499,14 @@
       ratePaint(); on('t-mbox', S.rmode === 'box'); on('t-msub', S.rmode === 'sub');
       const fe = fr ? ftEff(fr) : null, ftb = document.getElementById('lt-ft');
       if (ftb && fe) {
-        const can = ftAvail(fr).includes('subj') || burstSubj(fr), sub = fe.t === 'subj';
-        ftb.classList.toggle('sub', sub); ftb.classList.toggle('dis', !can);
-        ftb.dataset.tipt = 'Follow ' + FT_NAME[fe.t];
-        ftb.dataset.tip = can ? `Follow target, now ${FT_NAME[fe.t]} (L): what the zoomed view stays centred on. Press to switch to ${sub ? 'the AF box' : 'the Subject'}.`
-          : 'Follow target (L): the AF box. Greyed because this frame has no subject to follow; press T to select one.';
+        const can = ftAvail(fr).includes('subj') || burstSubj(fr), sub = fe.t === 'subj', ovr = !!V.ft;
+        const rt = S.rmode === 'sub' ? 'subj' : 'af', other = rt === 'af' ? 'Subject' : 'AF box';
+        ftb.classList.toggle('sub', sub); ftb.classList.toggle('dis', !can); ftb.classList.toggle('ovr', ovr);
+        ftb.dataset.tipt = ovr ? `Follow: ${FT_NAME[fe.t]}` : `Auto · ${FT_NAME[fe.t]}`;
+        ftb.dataset.tip = ovr ? `Follow (L): your choice, the ${FT_NAME[V.ft]}${V.ft !== fe.t ? ` (not on this frame, so the view follows the ${FT_NAME[fe.t]})` : ''} (Rating uses the ${FT_NAME[rt]}). Press to go back to Auto.`
+          : can ? `Follow (L): Auto, the zoomed view follows what Rating uses, now the ${FT_NAME[fe.t]}. Press to follow the ${other} instead.`
+            : `Follow (L): Auto, the zoomed view follows what Rating uses, now the ${FT_NAME[fe.t]}. Greyed because this frame has no subject to follow instead; press T to select one.`;
         if (fe.hold) ftb.dataset.tip += ` View held: ${fe.note}.`;
-        for (const w of ftb.querySelectorAll('.lb span')) w.classList.toggle('on', w.dataset.w === fe.t);
       }
       for (const b of document.querySelectorAll('#ltools button[aria-pressed]')) b.setAttribute('aria-pressed', b.classList.contains('on'));
       document.getElementById('t-mv').hidden = !S.mvx;
@@ -9585,16 +9611,14 @@
       toast('Image tools: ' + m + '. Y cycles hidden, compact, extended.');
     }
     // the names and hotkeys shown beside the icons in the extended column: the name is each button's tip heading (it follows
-    // the live state, for example Follow target), the key comes from the hotkey table
+    // the live state, for example Auto · AF box on Follow), the key comes from the hotkey table
     function ltoolsLabels() {
       for (const b of document.querySelectorAll('#ltools button')) {
         let lb = b.querySelector('.lb'), hk = b.querySelector('.hk');
         if (!lb) { lb = document.createElement('span'); lb.className = 'lb'; b.append(lb); }
         if (!hk) { hk = document.createElement('span'); hk.className = 'hk'; b.append(hk); }
         const name = b.dataset.tipt || b.getAttribute('aria-label') || '', k = (HK.find(h => h[0] === '#' + b.id) || [])[1] || '';
-        if (b.id === 'lt-ft') {   // both ends of the switch are named, the active one is bold (tbSync)
-          if (!lb.firstElementChild) lb.innerHTML = '<span data-w="af">AF box</span> / <span data-w="subj">Subject</span>';
-        } else if (lb.textContent !== name) lb.textContent = name;
+        if (lb.textContent !== name) lb.textContent = name;
         if (hk.textContent !== k) hk.textContent = k;
       }
     }
@@ -9928,11 +9952,14 @@
       let b = '<h4>Viewer layout</h4>';
       b += row('AF panel', 'I', `<span class="seg">${[['hidden', 'Hidden', 'No panel and no readout on the image'], ['compact', 'Compact', 'A two-line card at the upper right of the image: level, P(sharp), motion blur, the source of the level'], ['extended', 'Extended', 'The panel on the right with the scores and the rating buttons']].map(([k, n, t]) => `<button data-infomode="${k}"${on(infoMode() === k)} title="${esc(t)}">${n}</button>`).join('')}</span>`, 'Hidden, compact (a two-line card on the image) or extended (the panel on the right with the scores and the rating buttons)');
       b += row('Filmstrip', '', sw('data-lay="strip"', stripOn(), 'The thumbnail strip under the image'), '');
-      b += row('Follow target when zoomed', 'L', `<span class="seg">${['af', 'subj'].map(t => {
-        const fr = curFrame(), e = ftEff(fr), want = ftWant() === t && e.t !== t;
-        const off = t === 'subj' && !(ftAvail(fr).includes('subj') || burstSubj(fr)) ? ' disabled title="No subject on this frame: select one with T"' : '';
-        return `<button data-ft="${t}" class="${e.t === t ? 'on' : ''}${want ? ' want' : ''}"${want ? ' title="Wanted target: not available on this frame, so the view follows the highlighted one"' : ''}${off}>${FT_NAME[t]}</button>`;
-      }).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame: the AF box or the Subject (the selected subject, T, else the detector box of the source in use). L switches and re-zooms onto it. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until Z, fit or a zoom back onto the box. While the Subject loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box).')
+      b += row('Follow target when zoomed', 'L', `<span class="seg">${['auto', 'af', 'subj'].map(t => {
+        const fr = curFrame(), e = ftEff(fr), v = t === 'auto' ? '' : t, isOn = V.ft === v;
+        const want = t === 'subj' && isOn && e.t !== 'subj';
+        const off = t === 'subj' && !isOn && !(ftAvail(fr).includes('subj') || burstSubj(fr)) ? ' disabled title="No subject on this frame: select one with T"' : '';
+        const nm = t === 'auto' ? `Auto` : FT_NAME[t];
+        const tt = t === 'auto' ? ' title="Auto: the view follows what Rating (M) uses"' : want ? ' title="Wanted target: not available on this frame, so the view follows the AF box"' : '';
+        return `<button data-ft="${t}" class="${isOn ? 'on' : ''}${want ? ' want' : ''}"${off || tt}>${nm}</button>`;
+      }).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame. Auto: whatever the Rating (M) uses, AF box or Subject. AF box or Subject: your choice, kept until you press M (back to Auto) or choose Auto. The Subject is the selected subject (T), else the detector box of the source in use. L switches between Auto and the other target and re-zooms onto it. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until Z, fit or a zoom back onto the box. While the Subject loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box).')
       b += `<h4>Focus levels</h4>`;
       b += row('Show levels', 'H', sw('data-set="scores"', S.showScores, 'Show the focus levels and P(sharp); hide them to rate blind'), '');
       b += row('Rating', 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, 'Which measurement sets the level: the AF box or the subject');
