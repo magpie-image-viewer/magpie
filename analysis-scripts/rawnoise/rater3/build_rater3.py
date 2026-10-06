@@ -357,7 +357,9 @@ def stage_items(a):
             c['ranks'][i] = rk3
             if rk3 is not None:
                 c['dj'][i] = c['ranks']['jpeg'] - rk3
+        cells['nodetail'] = viz.nodetail_mask(cells.pop('_v2state'), v3.cell_zr(M, it['rel'], box))
         ctx = dict(M=M, rel=it['rel'], box=box, jpg=p['jpg'], crop=crop, iso=it['iso'], W=p['W'], H=p['H'], cells=cells,
+                   nodetail=cells.pop('nodetail'), n4sub=v3.n4_subtiles(M, it['rel'], box),
                    rank_cells=lambda rid, sc, b=it['band']: ranker.ranks(b, rid, sc))  # fmt: skip
         viz.save_jpg(crop, os.path.join(img, f'{n}_c.jpg'), q=90)
         for r in registry.READINGS:
@@ -387,12 +389,53 @@ def stage_items(a):
     print('items', len(out), '|d| quantiles', np.round(np.quantile(ds, [0, 0.25, 0.5, 0.75, 1]), 3) if len(ds) else '-')
 
 
+def stage_cards(a):
+    """display-only regeneration of the v1, n1 and n4 card images (img/<idx>_v1|n1|n4.jpg) of the items already in
+    items.json: each file is written to a temporary name and renamed over the old one, so a running server never serves
+    a half-written image. items.json, the picks and the other images are not touched. --only limits the item indices."""
+    import measure
+    import reference
+    import registry
+    import v3
+    import viz
+
+    work = os.path.join(a.out, 'work')
+    meta = json.load(open(os.path.join(a.out, 'items.json')))
+    ids = [r['id'] for r in registry.READINGS]
+    ranker = reference.load(os.path.join(work, 'ref_tiles_v3.json'), ids)
+    M = measure.Measurer(work, BASE)
+    img = os.path.join(a.out, 'img')
+    only = {int(x) for x in a.only.split(',')} if a.only else None
+    t0 = time.time()
+    for it in meta['items']:
+        n = it['idx']
+        if only is not None and n not in only:
+            continue
+        p = M.prep(it['rel'])
+        box = it['box']
+        crop = viz.zone_crop(p['jpg'], box)
+        cells = viz.cell_scores(M, it['rel'], box, registry.READINGS)
+        cells.update(v3.cells(M, it['rel'], box))
+        nd = viz.nodetail_mask(cells.pop('_v2state'), v3.cell_zr(M, it['rel'], box))
+        ctx = dict(M=M, rel=it['rel'], box=box, jpg=p['jpg'], crop=crop, iso=it['iso'], W=p['W'], H=p['H'], cells=cells,
+                   nodetail=nd, n4sub=v3.n4_subtiles(M, it['rel'], box),
+                   rank_cells=lambda rid, sc, b=it['band']: ranker.ranks(b, rid, sc))  # fmt: skip
+        for rid in ('v1', 'n1', 'n4'):
+            path = os.path.join(img, f'{n}_{rid}.jpg')
+            tmp = os.path.join(img, f'.{n}_{rid}.tmp.jpg')
+            viz.save_jpg(registry.BY_ID[rid]['image'](ctx), tmp)
+            os.replace(tmp, path)
+        if n % 10 == 0:
+            print('cards', n, '%.0f s' % (time.time() - t0), flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('stage', choices=['cand', 'v2', 'tiles', 'v3', 'items'])
+    ap.add_argument('stage', choices=['cand', 'v2', 'tiles', 'v3', 'items', 'cards'])
     ap.add_argument('--out', default=os.path.join(SCRATCH, 'rawnoise', 'rater3'))
     ap.add_argument('--jobs', type=int, default=10)
     ap.add_argument('--limit', type=int, default=0)
+    ap.add_argument('--only', default='')  # stage cards: comma-separated item indices
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     globals()['stage_' + a.stage](a)

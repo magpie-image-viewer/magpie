@@ -22,6 +22,8 @@ ref_tiles_v3.json) and on the zone of every item (stage items). Another reading 
 
 import math
 
+import numpy as np
+
 import viz
 
 
@@ -71,11 +73,22 @@ def _cell_v2(res):
 
 
 def _image_cells(rid):
+    """the cell map of a reading; for v1 and n1 (nodetail True) the cells of the no-detail test (viz.py header) stay uncoloured"""
+
     def f(ctx):
         sc, k = ctx['cells'][rid]
-        return viz.tint_map(ctx['crop'], ctx['rank_cells'](rid, sc), k)
+        rk = ctx['rank_cells'](rid, sc)
+        if rid in ('v1', 'n1') and ctx.get('nodetail') is not None:
+            rk = np.where(ctx['nodetail'], np.nan, rk)
+        return viz.tint_map(ctx['crop'], rk, k)
 
     return f
+
+
+def _image_n4(ctx):
+    """n4 on its real 128 px subtiles (viz.n4_map)"""
+    sub = ctx['n4sub']
+    return viz.n4_map(ctx['crop'], sub, ctx['rank_cells']('n4', sub['post']))
 
 
 def _v3(i):
@@ -139,7 +152,7 @@ READINGS = [
         value=_v3('n4'),
         ok=_ok_any,
         cell=None,
-        image=_image_cells('n4'),
+        image=_image_n4,
     ),
 ]
 BY_ID = {r['id']: r for r in READINGS}

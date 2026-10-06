@@ -9,6 +9,10 @@ passed explicitly.
   cells(M, rel, box)   -> {variant: (scores, strength)}, 4 x 4 arrays over the zone: the cell (i, j) of the zone is the
                           64 px tile of v3n.cellmap_bundle (hop 32 of the window) that starts closest to the cell's
                           top-left corner (the window starts MARGIN px before the zone, so it is an exact tile)
+  cell_zr(M, rel, box) -> 4 x 4 array: the reference-band z (zr) of the same 64 px tiles, read with the n4 settings
+                          (pattern-corrected window, K_FLOOR); the card maps' no-detail test uses it (viz.py header)
+  n4_subtiles(M, rel, box) -> the 128 px subtiles of n4 (hop 64) with their box in zone px, zr, r2, posterior, whether they
+                          pass zr >= SUB_Z and whether they decide the 0.75 quantile; the n4 card draws them (viz.n4_map)
 """
 
 import os
@@ -84,3 +88,58 @@ def cells(M, rel, box, n=CELLS):
                     a[i, j] = m[ki, kj]
         out[v] = (a, np.ones((n, n)))
     return out
+
+
+def _n4_reads(sb, top, size, hop):
+    """tile_reads of the n4 settings (pattern-corrected window, the frame's measured gain and nf, K_FLOOR) at the given
+    tile size and hop -> the tile_reads dict"""
+    import rawdetail_v2 as R
+
+    mos, _ = v3n.pattern_correct(sb, top)
+    offs = R.plane_offsets(sb['ph'], sb['origin'])
+    a, nf, _ = v3n.noise_params(sb, 'n4')
+    return v3n.tile_reads(mos, offs, sb['black'], list(sb['obv']), a, size, hop, True, nf, v3n.K_FLOOR)
+
+
+def cell_zr(M, rel, box, n=CELLS):
+    """(n, n) array of the reference z (zr) of the zone's cells, from the 64 px tiles of the n4 map (same tile choice as
+    cells); nan where no tile covers the cell"""
+    sb, top = window_bundle(M, rel, box)
+    s = (box[2] - box[0]) // n
+    ox, oy = sb['origin']
+    cx, cy = sb['crop'][0], sb['crop'][1]
+    hop = v3n.MAP_TILE // 2
+    rd = _n4_reads(sb, top, v3n.MAP_TILE, hop)
+    m = rd['zr'].reshape(rd['ni'], rd['nj'])
+    a = np.full((n, n), np.nan)
+    for i in range(n):
+        for j in range(n):
+            ki = int(round((box[1] + cy + i * s - oy) / hop))
+            kj = int(round((box[0] + cx + j * s - ox) / hop))
+            if 0 <= ki < m.shape[0] and 0 <= kj < m.shape[1]:
+                a[i, j] = m[ki, kj]
+    return a
+
+
+def n4_subtiles(M, rel, box):
+    """the subtiles n4 reads (v3n.SUB px, hop SUB / 2 over the window of the zone plus margin) -> dict: boxes (k, 4) in zone
+    px (x0, y0, x1, y1, may reach outside the zone), zr, r2, post (each subtile's own posterior), passing (zr >= SUB_Z) and
+    deciding (the one or two passing subtiles whose r2 the 0.75 quantile interpolates between), all arrays of k"""
+    import math
+
+    sb, top = window_bundle(M, rel, box)
+    ox, oy = sb['origin']
+    cx, cy = sb['crop'][0], sb['crop'][1]
+    rd = _n4_reads(sb, top, v3n.SUB, v3n.SUB // 2)
+    k = len(rd['r2'])
+    x0 = ox + rd['tj'] - cx - box[0]
+    y0 = oy + rd['ti'] - cy - box[1]
+    boxes = np.stack([x0, y0, x0 + rd['size'], y0 + rd['size']], 1)
+    passing = rd['zr'] >= v3n.SUB_Z
+    deciding = np.zeros(k, bool)
+    idx = np.where(passing)[0]
+    if len(idx):
+        order = idx[np.argsort(rd['r2'][idx])]
+        pos = v3n.SUB_Q * (len(order) - 1)
+        deciding[[order[int(math.floor(pos))], order[int(math.ceil(pos))]]] = True
+    return dict(boxes=boxes, zr=rd['zr'], r2=rd['r2'], post=rd['post'], passing=passing, deciding=deciding)
