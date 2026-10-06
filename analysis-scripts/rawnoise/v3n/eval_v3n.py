@@ -33,7 +33,7 @@ import v3lib as L  # noqa: E402
 
 OUT = os.environ.get('V3N_OUT', os.path.join(L.RN, 'v3n'))
 NB = int(sys.argv[1]) if len(sys.argv) > 1 else 2000
-VARS = ('n0', 'n1', 'n2', 'n3', 'n4')
+VARS = tuple(os.environ.get('V3N_VARS', 'n0,n1,n2,n3,n4').split(','))  # V3N_VARS=n4: only that variant
 LAM = 5.0
 LINES = []
 
@@ -309,7 +309,8 @@ def main():
     say()
     r854 = part854()
     rt, ctx = part_tiles()
-    kill_check(ctx)
+    if 'n3' in VARS:
+        kill_check(ctx)
     part_tiles(True)
     ch = choose(r854, rt)
     os.makedirs(OUT, exist_ok=True)

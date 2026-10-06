@@ -18,7 +18,7 @@ field/rawfeat.lum_features (n0 reproduces it). The variants add one fix each:
   n3  n2 with a floor under the reference power: r2 = log10(max(S_B2, 1e-3 S_REF') / S_REF'), S_REF' = max(S_REF,
       K_FLOOR x sd_REF), sd_REF the Hann-corrected noise sd of S_REF. A window without significant reference signal
       reads as "no detail" and not as a ratio of two noise sums.
-  n4  n3 as the best-subtile form: r2 per SUB x SUB subtile (hop SUB / 2) with its own floor, the SUB_Q quantile over the subtiles whose
+  n4  n3 as the best-subtile form: r2 per SUB x SUB subtile (hop SUB / 2, tiling the zone, see zone_starts) with its own floor, the SUB_Q quantile over the subtiles whose
       reference z is at least SUB_Z, shrunk like a window; no significant subtile reads as the prior.
 
 Every constant below is frozen before any label is looked at. Entry points: prepare_v3n(path, box) (decode once),
@@ -227,9 +227,11 @@ def window_read(x, n, vpb, fac_ref=1.0, fac_b2=1.0, nf=1.0, k_floor=None):
     return dict(r2=r2, post=_post(r2, v), z2=z2, zr=zr, s2=s2, sr=sr, z2log=float(np.log10(max(z2, Z_FLOOR))))
 
 
-def tile_reads(mos, offs, black, var, a, size, hop, fac, nf, k_floor):
+def tile_reads(mos, offs, black, var, a, size, hop, fac, nf, k_floor, starts=None):
     """reads of every size x size tile (hop, even) of the mosaic mos (the window, float, black not yet removed) with its
-    own plane means and Hann window, batched -> dict of arrays (ti, tj of the tile origin in sensor px, r2, post, z2, zr)"""
+    own plane means and Hann window, batched -> dict of arrays (ti, tj of the tile origin in sensor px, r2, post, z2, zr).
+    starts: None for the regular grid from the window corner; or a list of (row, col) tile origins in the window (even
+    numbers, so the Bayer phase of offs holds), used by the n4 subtiles that tile the zone (zone_starts)"""
     from numpy.lib.stride_tricks import sliding_window_view as swv
 
     H, W = mos.shape
@@ -237,9 +239,13 @@ def tile_reads(mos, offs, black, var, a, size, hop, fac, nf, k_floor):
     W -= W % 2
     if min(H, W) < size:
         size = min(H, W) & ~1
-    V = swv(mos[:H, :W], (size, size))[::hop, ::hop]
-    ni, nj = V.shape[:2]
-    V = V.reshape(-1, size, size)
+    if starts is None:
+        V = swv(mos[:H, :W], (size, size))[::hop, ::hop]
+        ni, nj = V.shape[:2]
+        V = V.reshape(-1, size, size)
+    else:
+        V = np.stack([mos[i : i + size, j : j + size] for i, j in starts])
+        ni, nj = 1, len(starts)
     nt = len(V)
     blk = np.broadcast_to(np.asarray(black, np.float32), (4,))
     win = _hann(size, size)
@@ -266,10 +272,50 @@ def tile_reads(mos, offs, black, var, a, size, hop, fac, nf, k_floor):
     for i in range(nt):
         vpb = noise_vpb(means[i], var, a, w24)
         outs.append(window_read(X[i], n, vpb, fr, fb, nf, k_floor))
-    ti, tj = np.divmod(np.arange(nt), nj)
+    if starts is None:
+        ti, tj = np.divmod(np.arange(nt), nj)
+        ti, tj = ti * hop, tj * hop
+    else:
+        ti, tj = np.array([i for i, _ in starts]), np.array([j for _, j in starts])
     o = {k: np.array([r[k] for r in outs]) for k in ('r2', 'post', 'z2', 'zr', 'sr', 's2')}
-    o.update(ti=ti * hop, tj=tj * hop, size=size, ni=ni, nj=nj)
+    o.update(ti=ti, tj=tj, size=size, ni=ni, nj=nj)
     return o
+
+
+def _axis_starts(z0, n, size, hop):
+    """tile origins along one axis for a zone of n px that starts at window px z0: from the zone start (rounded down to even,
+    the Bayer phase) in steps of hop, plus one tile flush with the zone end when the steps leave a strip, so every zone px
+    lies in at least one tile and no tile reaches beyond the zone (at most the one px of the even rounding)"""
+    s0 = z0 & ~1
+    out = list(range(s0, z0 + n - size + 1, hop))
+    last = (z0 + n - size) & ~1
+    if not out or out[-1] < last:
+        out.append(max(last, s0))
+    return out
+
+
+def zone_starts(b, size=None, hop=None):
+    """origins (row, col in the window, sensor px) of the n4 subtiles of the prepared window b and their size. RULE: the subtiles
+    tile the ZONE, the box b['box'] (embedded-JPEG px, plus the decoder crop = sensor px), not the window: SUB px tiles at hop
+    SUB / 2 from the zone's top-left corner (a zone of 256 px: starts 0, 64, 128), a last tile flush with the far edge when
+    the steps do not reach it, a single tile of the zone's size when the zone is smaller than SUB. The window (zone plus
+    margin) is only the context for the pattern removal, the noise terms and the plane means; the margin is never measured.
+    Reference tiles and items use the same rule at any box size"""
+    size = SUB if size is None else size
+    hop = size // 2 if hop is None else hop
+    box, crop, origin = b['box'], b['crop'], b['origin']
+    zx0, zy0 = box[0] + crop[0] - origin[0], box[1] + crop[1] - origin[1]
+    nx, ny = box[2] - box[0], box[3] - box[1]
+    sx, sy = min(size, nx & ~1), min(size, ny & ~1)
+    size = min(sx, sy)
+    xs, ys = _axis_starts(zx0, nx, size, hop), _axis_starts(zy0, ny, size, hop)
+    return [(i, j) for i in ys for j in xs], size
+
+
+def n4_reads(b, mos, offs, a, nf):
+    """tile_reads of the n4 subtiles of the window b (zone_starts) on the pattern-corrected mosaic mos"""
+    starts, size = zone_starts(b)
+    return tile_reads(mos, offs, b['black'], list(b['obv']), a, size, size // 2, True, nf, K_FLOOR, starts=starts)
 
 
 def subtile_read(rd, quantile=SUB_Q, zsel=SUB_Z):
@@ -328,7 +374,7 @@ def compute_v3n(b, variants=('n0', 'n1', 'n2', 'n3', 'n4'), top=None):
         r = window_read(x, n, vpb, fr, fb, nf if fac else 1.0, kf)
         r.update(a_used=a, nf_used=nf if fac else 1.0)
         if v == 'n4':
-            rd = tile_reads(mos, offs, b['black'], obv, a, SUB, SUB // 2, True, nf, K_FLOOR)
+            rd = n4_reads(b, mos, offs, a, nf)
             r['post4'], r['n_sub_sel'], r['n_sub'] = (*subtile_read(rd), len(rd['r2']))
             r['post_window'] = r['post']
             r['post'] = r['post4']
@@ -368,25 +414,30 @@ def prepare_v3n(path, box):
     return b
 
 
-def reading(path, box):
-    """score of the chosen variant (CHOSEN) for the AF-box-like rectangle box (x0, y0, x1, y1 in embedded-JPEG px) of a CR3:
+def reading(path, box, variant=CHOSEN):
+    """score of a variant (default CHOSEN) for the AF-box-like rectangle box (x0, y0, x1, y1 in embedded-JPEG px) of a CR3:
     the posterior log10 ratio of fine to coarse detail power (larger = sharper); NaN when it cannot be read"""
     b = prepare_v3n(path, box)
-    return compute_v3n(b, (CHOSEN,), b['top'])[CHOSEN]['post']
+    return compute_v3n(b, (variant,), b['top'])[variant]['post']
 
 
-def cellmap(path, box):
-    """per-cell detail map of the chosen variant over box: the 2-D array of the reading (posterior r2) of each MAP_TILE x
-    MAP_TILE sensor-px tile at hop MAP_TILE / 2 of the window (the box plus its margin). Cell (i, j) is centred at window
-    px (MAP_TILE / 2 + i hop, MAP_TILE / 2 + j hop); with the window origin sensor px b['origin']."""
+def cellmap_bundle(b, variant=CHOSEN, top=None):
+    """per-cell detail map of a variant over the window of the prepared bundle b: the 2-D array of the reading (posterior
+    r2) of each MAP_TILE x MAP_TILE sensor-px tile at hop MAP_TILE / 2 of the window (the box plus its margin). Cell (i, j)
+    starts at window px (i hop, j hop); with the window origin sensor px b['origin']. top: masked top rows (read_top) or None"""
     import rawdetail_v2 as R
 
-    b = prepare_v3n(path, box)
-    a, nf, fac = noise_params(b, CHOSEN)
+    a, nf, fac = noise_params(b, variant)
     mos = b['win']
-    if CHOSEN in ('n2', 'n3', 'n4'):
-        mos, _ = pattern_correct(b, b['top'])
+    if variant in ('n2', 'n3', 'n4'):
+        mos, _ = pattern_correct(b, top)
     offs = R.plane_offsets(b['ph'], b['origin'])
-    kf = K_FLOOR if CHOSEN in ('n3', 'n4') else None
+    kf = K_FLOOR if variant in ('n3', 'n4') else None
     rd = tile_reads(mos, offs, b['black'], list(b['obv']), a, MAP_TILE, MAP_TILE // 2, fac, nf if fac else 1.0, kf)
     return rd['post'].reshape(rd['ni'], rd['nj'])
+
+
+def cellmap(path, box, variant=CHOSEN):
+    """per-cell detail map of a variant (default CHOSEN) over box (see cellmap_bundle)"""
+    b = prepare_v3n(path, box)
+    return cellmap_bundle(b, variant, b['top'])
