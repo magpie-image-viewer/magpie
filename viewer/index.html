@@ -6862,7 +6862,10 @@
       // centre (scaled by the frame size ratio), then follows the frame's target (followTarget) on a new frame
       const fit = fitView($('#vcanvas'), fr, bmp || null);
       if (!v || v.fit) return fit;
-      const f = fit.dw / (v.dw || fit.dw), o = { ...v, z: recentre && V.zpct ? V.zpct : v.z / f, cx: v.cx * f, cy: v.cy * f, dw: fit.dw, fit: false, anchor: v.anchor ? { ...v.anchor } : null };
+      // a view in a Z-cycle step keeps the step: target fit keeps its zoom (scaled by the frame size ratio, not re-fitted)
+      // and 100 % stays 1; only a zoom of the user's own goes back to the saved zoom (V.zpct) on a new frame
+      const f = fit.dw / (v.dw || fit.dw), st = zoomState(v);
+      const o = { ...v, z: st === 'one' && recentre ? 1 : recentre && V.zpct && !st ? V.zpct : v.z / f, cx: v.cx * f, cy: v.cy * f, dw: fit.dw, fit: false, anchor: v.anchor ? { ...v.anchor } : null };
       if (recentre) { V.sw = null; followTarget(fr, o); }
       return o;
     }
@@ -6919,7 +6922,9 @@
           if (tok !== V.tok) return;
         }
       }
-      const view = adaptView(req ? req.view : V.view, fr, !manual && V.bmpKey !== key);
+      const src = req ? req.view : V.view, tfit = zoomState(src) === 'tfit';
+      const view = adaptView(src, fr, !manual && V.bmpKey !== key);
+      if (tfit) V.zs = { ...V.zs, z: view.z };      // target fit keeps its step on the new frame's scale
       V.req = { view, manual };
       const want = needFull(fr, view.z), same = V.bmpKey === key && !!V.bmp;
       if (same && (V.full || !want)) return commit(fr, V.bmp, V.full, view);
