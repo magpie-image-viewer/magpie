@@ -4400,7 +4400,7 @@
               <td>z / x</td>
               <td>z: cycles fit, target fit
                 (the
-                followed target fills 80 % of the view) and 100 % on the target; x: 200 %</td>
+                followed target fills 80 % of the view, up to 250 %, re-fitted on each frame) and 100 % on the target; x: 200 %</td>
             </tr>
             <tr>
               <td>l / Shift+L</td>
@@ -5701,7 +5701,11 @@
         if (curFrame()?.file === file) {
           if (S.mode === 'view') {
             if (shownFrame()?.file === file) {             // only the frame on the canvas is re-centred or redrawn
-              if (V.sw === file && V.view && !V.view.fit) { if (V.view.anchor) followTarget(curFrame()); else centreOn(curFrame()); }
+              if (V.sw === file && V.view && !V.view.fit) {
+                if (V.view.anchor) followTarget(curFrame());
+                else if (zoomState(V.view) === 'tfit' && !V.req && targetFitZoom(curFrame())) refitTarget();   // the subject came late: target fit on it
+                else centreOn(curFrame());
+              }
               render(); afPanel(vFrame());
             }                                              // else present() is waiting on SJP and reads the subject itself
           }
@@ -6770,7 +6774,7 @@
     }
     const BOX_CENTRE = 0.03;       // a view centre within this fraction of the box size from the box centre counts as centred (no offset kept)
     const ZOOM_FILL = 0.8;         // the default zoom-in makes the target box fill this share of the view
-    const ZOOM_DEF_MAX = 2;        // ... and never zooms beyond 200 %
+    const ZOOM_TARGET_MAX = 2.5;   // ... and never zooms beyond 250 % (z: device px per full-size image px, so the same physical pixel size for the preview and the full bitmap)
     const inBox = (q, x, y, m) => x >= q[0] - m && x <= q[2] + m && y >= q[1] - m && y <= q[3] + m;
     const boxC = b => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
     // the first YOLO box of the row, rotated as shown (known before GET /api/subject answers)
@@ -6887,11 +6891,16 @@
       // centre (scaled by the frame size ratio), then follows the frame's target (followTarget) on a new frame
       const fit = fitView($('#vcanvas'), fr, bmp || null);
       if (!v || v.fit) return fit;
-      // a view in a Z-cycle step keeps the step: target fit keeps its zoom (scaled by the frame size ratio, not re-fitted)
-      // and 100 % stays 1; only a zoom of the user's own goes back to the saved zoom (V.zpct) on a new frame
+      // a view in a Z-cycle step keeps the step: target fit is re-fitted to the new frame's target on a new frame (the
+      // scaled old zoom stays while the frame has no target box) and 100 % stays 1; only a zoom of the user's own goes
+      // back to the saved zoom (V.zpct) on a new frame
       const f = fit.dw / (v.dw || fit.dw), st = zoomState(v);
       const o = { ...v, z: st === 'one' && recentre ? 1 : recentre && V.zpct && !st ? V.zpct : v.z / f, cx: v.cx * f, cy: v.cy * f, dw: fit.dw, fit: false, anchor: v.anchor ? { ...v.anchor } : null };
       if (recentre) { V.sw = null; followTarget(fr, o); }
+      if (recentre && st === 'tfit') {   // the new frame's target fills the view again, not the old frame's zoom
+        const tz = targetFitZoom(fr, bmp);
+        if (tz) o.z = tz;
+      }
       return o;
     }
     function commit(fr, bmp, full, view) {
@@ -6949,7 +6958,7 @@
       }
       const src = req ? req.view : V.view, tfit = zoomState(src) === 'tfit';
       const view = adaptView(src, fr, !manual && V.bmpKey !== key);
-      if (tfit) V.zs = { ...V.zs, z: view.z };      // target fit keeps its step on the new frame's scale
+      if (tfit) V.zs = { ...V.zs, z: view.z, t: ftEff(fr).hold ? V.zs.t : ftEff(fr).t };      // target fit keeps its step at the new frame's own target fit
       V.req = { view, manual };
       const want = needFull(fr, view.z), same = V.bmpKey === key && !!V.bmp;
       if (same && (V.full || !want)) return commit(fr, V.bmp, V.full, view);
@@ -7002,6 +7011,12 @@
     function refit() {             // a fitted view follows a canvas size change (window, panels)
       const fr = shownFrame();
       if (V.view?.fit && fr) V.view = fitView($('#vcanvas'), fr, V.bmp);
+    }
+    function refitTarget() {       // target-fit view of the selected frame: centre and zoom on its target, keep the step (V.zs)
+      const fr = curFrame(), z = targetFitZoom(fr), v = { ...V.view, z, anchor: null };
+      V.sw = null; centreOn(fr, v);
+      V.zs = { ...V.zs, z, t: ftEff(fr).t };
+      setView(v);
     }
     function refollow(keep) {      // re-centre a zoomed view on the current follow target (rating mode or target); keep: keep its zoom anchor
       const b = baseView(), fr = curFrame();
@@ -7073,13 +7088,13 @@
     // The zoom the user chose (wheel, x) is kept in V.zpct and localStorage; fit and the default zoom-in leave it alone.
     function saveZoom(z) { V.zpct = z; store.set('zpct', z); }
     // The zoom a zoom-in from fit uses: the saved one, else the one that makes the target box fill ZOOM_FILL of the view
-    // (between fit and ZOOM_DEF_MAX), else 100 % for a frame without a box.
+    // (between fit and ZOOM_TARGET_MAX), else 100 % for a frame without a box.
     function defaultZoom(fr) {
       const cv = $('#vcanvas'), fit = fitView(cv, fr, V.bmp);
       if (V.zpct) return Math.max(fit.z, V.zpct);
       const q = zoomBox(fr), bw = q ? q[2] - q[0] : 0, bh = q ? q[3] - q[1] : 0;
       if (!(bw > 0 && bh > 0)) return 1;
-      return Math.min(ZOOM_DEF_MAX, Math.max(fit.z, ZOOM_FILL * Math.min(cv.width / bw, cv.height / bh)));
+      return Math.min(ZOOM_TARGET_MAX, Math.max(fit.z, ZOOM_FILL * Math.min(cv.width / bw, cv.height / bh)));
     }
     // A click at fit without a saved zoom: zoom onto the target at the default zoom; false: no target
     function zoomToTarget(fr) {
@@ -7116,12 +7131,12 @@
       const c = V.zs;
       return c && Math.abs(v.z - c.z) <= 1e-3 * c.z ? c.s : '';
     }
-    // the zoom at which the target box fills ZOOM_FILL of the view, or 0 when there is no target box or it would not zoom in
-    function targetFitZoom(fr) {
-      const cv = $('#vcanvas'), fit = fitView(cv, fr, V.bmp), q = zoomBox(fr);
+    // the zoom at which the target box fills ZOOM_FILL of the view (at most ZOOM_TARGET_MAX), or 0 when there is no target box or it would not zoom in
+    function targetFitZoom(fr, bmp) {
+      const cv = $('#vcanvas'), fit = fitView(cv, fr, bmp || V.bmp), q = zoomBox(fr);
       const bw = q ? q[2] - q[0] : 0, bh = q ? q[3] - q[1] : 0;
       if (!(bw > 0 && bh > 0)) return 0;
-      const z = Math.min(8, ZOOM_FILL * Math.min(cv.width / bw, cv.height / bh));
+      const z = Math.min(ZOOM_TARGET_MAX, ZOOM_FILL * Math.min(cv.width / bw, cv.height / bh));
       return z > fit.z * 1.05 ? z : 0;
     }
     // the name of a zoom step for the rail label and the top-bar chip: fit, subject fit (or AF box fit), 100 %, else ''
@@ -7134,7 +7149,7 @@
       const v = V.view, st = zoomState(v), nm = zoomName(v) || `${Math.round(100 * (v ? v.z : 1))}%`, cur = curFrame();
       const nx = st === 'fit' ? (cur && targetFitZoom(cur) && zoomTarget(cur) ? 'target fit' : '100%') : st === 'tfit' ? '100%' : 'fit';
       const lt = document.getElementById('lt-fit'), tb = document.getElementById('t-fit');
-      if (lt) { lt.dataset.tipt = 'Zoom: ' + nm; lt.dataset.tip = `Zoom (Z), now ${nm}: cycles fit, target fit (the ${cur && ftEff(cur).t === 'subj' ? 'subject' : 'AF box'} fills 80 % of the view) and 100 % on the target. Press for ${nx}.`; }
+      if (lt) { lt.dataset.tipt = 'Zoom: ' + nm; lt.dataset.tip = `Zoom (Z), now ${nm}: cycles fit, target fit (the ${cur && ftEff(cur).t === 'subj' ? 'subject' : 'AF box'} fills 80 % of the view, up to 250 %) and 100 % on the target. Press for ${nx}.`; }
       if (tb) { tb.textContent = 'Fit'; tb.title = `Zoom (Z), now ${nm}: cycles fit, target fit and 100 %. Press for ${nx}.`; }
       ltoolsLabels();
     }
