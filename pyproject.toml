@@ -3,7 +3,6 @@
 line-length = 120
 target-version = "py39"
 extend-exclude = [
-    "field/fastmeta_tables.py",  # generated data tables
     "field/_viewer",             # local viewer state
     "models",                    # local model files
     "cr3",                       # local raw links

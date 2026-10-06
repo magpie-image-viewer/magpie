@@ -3,8 +3,8 @@
 
 usage: check_crxmeta.py --lib <libcrxfast.so> [--exiftool] [--list files.txt | files or folders ...]
 
-Needs the old Python parser (field/fastmeta.py before its removal): run it on a checkout that still has it, with
-PYTHONPATH pointing there (--py-root), or from the commit before the removal. For every CR3:
+Needs the old Python parser (field/fastmeta.py, fastmeta_tables.py, r5m2tags.py before their removal): run it on a
+checkout that still has it (the parent of the commit that removed them), passing it as --py-root. For every CR3:
   1. strict: C++ (flags 0) against fastmeta.meta(head); same keys, same values (floats exactly), or both unsupported.
   2. partial: C++ (PARTIAL) against fastmeta.meta(head, strict=False).
   3. extra: C++ (PARTIAL | MORE) against fastmeta.meta(extra=True) plus r5m2tags.tags(path, ...); every key of the
@@ -25,7 +25,7 @@ ap.add_argument('--exiftool-cmd', default='exiftool')
 ap.add_argument('paths', nargs='*')
 a = ap.parse_args()
 sys.path.insert(0, a.py_root)
-from field import cr3, fastmeta, r5m2tags  # noqa: E402
+from field import cr3, fastmeta, optics, precap, r5m2tags  # noqa: E402
 
 lib = ctypes.CDLL(os.path.abspath(a.lib))
 for n, sig in (
@@ -162,6 +162,23 @@ for path in paths:
     if {k: v for k, v in c.items() if k in cb} != cb:
         bad_lines.append(f'{path}: buffer form differs from path form')
         stats['buf/path MISMATCH'] += 1
+    # the two other Python readers of the header: the pre-capture records and the sensor diagonal
+    if precap._custom2(head) != c.get('Canon_0x0099_010c'):
+        bad_lines.append(f'{path}: Canon_0x0099_010c differs from precap._custom2')
+        stats['custom2 MISMATCH'] += 1
+    if 'FocalPlaneXResolution' in c:
+        d2 = optics.diag_from_resolution(
+            c['FocalPlaneXResolution'],
+            c['FocalPlaneYResolution'],
+            c.get('FocalPlaneResolutionUnit'),
+            c.get('ExifImageWidth', 1),
+            c.get('ExifImageHeight', 1),
+        )
+    else:
+        d2 = None
+    if optics.diag_from_head(head, 1, 1) != d2:
+        bad_lines.append(f'{path}: sensor diagonal differs from optics.diag_from_head')
+        stats['diag MISMATCH'] += 1
     bodies[c.get('Model', '?')].append((path, c))
 
 print('files', stats.pop('files', 0))

@@ -56,7 +56,7 @@ if __name__ == '__mp_main__':
 import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from field import boxbackend, burst as B, cpus, report  # noqa: E402
+from field import boxbackend, burst as B, cpus, fastmeta, report  # noqa: E402
 from field import paths as mounts  # noqa: E402  (camera mount check)
 
 CACHE_V = 'c1'  # frame-row cache version: bump (c2, c3, ...) when a row's contents change. The 'c' series replaced
@@ -374,6 +374,7 @@ def main():
         if mounts.camera_mount(p):
             sys.exit(f'error: {p}: {mounts.CAMERA_MOUNT_MSG}')
     box = boxbackend.require(a.box_backend)
+    fastmeta.require()  # exits when crxfast (the CR3 metadata reader and decoder) is missing
     print(boxbackend.describe(box), file=sys.stderr)
     B.FD_LAG.update(cr3=a.fd_lag_cr3, jpg=a.fd_lag_jpg)
     paths = find(a.inputs, a.jpg)
@@ -388,7 +389,7 @@ def main():
     except (OSError, ValueError):
         cache = {}
     sig = lambda p: f'{CACHE_V}:{os.path.abspath(p)}:{os.path.getsize(p)}:{int(os.path.getmtime(p))}'
-    from field import cachematch, fastmeta
+    from field import cachematch
 
     idx = cachematch.Index()  # a moved or remounted folder is matched by name, size and time
     for k, r in cache.items():

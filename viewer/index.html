@@ -4638,7 +4638,7 @@
     const rxSgn = v => fin(v) ? (v > 0 ? '+' : '') + v.toFixed(2).replace(/\.?0+$/, '') : '–';   // +0.33, -1, 0
     const rxB = fr => fr.burst != null ? S.bursts.get(fr.burst) : null;
     const rxHas = fr => fr.Quality !== undefined || fr.CanonExposureMode !== undefined;
-    // the R5 Mark II maker-note tags (field/r5m2tags.py): a row of an older cache carries null for them, so the page
+    // the R5 Mark II maker-note tags (crxfast CTMD reader, field/fastmeta.py): a row of an older cache carries null for them, so the page
     // asks GET /api/exif once per R5 Mark II frame whose burst-shot number is empty and marks the row (_r5)
     const R5K = ['Extender', 'ExitPupilCode', 'CameraTemperature2', 'CameraTemperature3', 'BlackoutFreeShooting', 'LensFocusDriveCount',
       'LensDriveCount2', 'LensInitializationCount', 'PowerOnTime', 'PowerOnFileNumber', 'WakeFileNumber', 'FormatFileNumber', 'PowerOnDirectoryNumber',

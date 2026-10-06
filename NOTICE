@@ -55,14 +55,14 @@ External programs (run as separate processes)
 Data derived from ExifTool
 --------------------------
 
-field/fastmeta_tables.py holds value-to-text lookup tables (PrintConv) that
-were generated from the Image::ExifTool::Canon module of ExifTool 13.59 by
-analysis-scripts/pyopt/fastmeta_tables.pl. ExifTool is free software; you can
+The CR3 metadata reader is part of the separate crxfast library (src/meta_tables.cpp
+there), which holds value-to-text lookup tables (PrintConv) and tag layouts
+generated from the Image::ExifTool::Canon module of ExifTool 13.59 by
+crxfast/tools/gen_meta_tables.pl. ExifTool is free software; you can
 redistribute it and/or modify it under the same terms as Perl itself, which
-includes the GNU General Public License, version 1 or any later version. The
-tables are used here under that GPL option, and are distributed as part of
-this program under GPL-3.0-or-later. ExifTool is Copyright 2003-2026 Phil
-Harvey.
+includes the GNU General Public License, version 1 or any later version. crxfast
+credits ExifTool in its NOTICE.md and uses the tables under that option.
+ExifTool is Copyright 2003-2026 Phil Harvey.
 
 COCO class names
 ----------------

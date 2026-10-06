@@ -37,17 +37,19 @@ Each run goes through these steps. Every step can be repeated at no cost: done w
      checkout ../sharplib. A missing sibling checkout is cloned first (remote: MAGPIE_SHARPLIB_GIT). The viewer has no
      Python or numpy fallback for it: a missing checkout, a failed build, MAGPIE_SHARPLIB=0 or a library that is
      not ABI 4 stops the launcher (exit 13) with the commands that fix it.
-     It also builds crxfast (the fast CR3 decoder) in the sibling checkout ../crxfast, or in the
-     checkout MAGPIE_CANON_CRXFAST names. A missing checkout is cloned (remote: MAGPIE_CRXFAST_GIT); when that fails it is only a note: CR3 files
-     then use rawpy. Both libraries fetch imgcore with CMake FetchContent: MAGPIE_IMGCORE (a folder) or ../imgcore
-     replaces the download, and after the first fetch the configure runs offline. MAGPIE_CANON_CRXFAST naming a library file is used as it is; 0 turns crxfast off.
+     It also builds crxfast (the CR3 metadata reader and fast CR3 decoder, required) in the sibling checkout
+     ../crxfast, or in the checkout MAGPIE_CANON_CRXFAST names. A missing checkout is cloned (remote:
+     MAGPIE_CRXFAST_GIT); a missing checkout, a failed build or MAGPIE_CANON_CRXFAST=0 stops the launcher (exit 13)
+     with the commands that fix it. Both libraries fetch imgcore with CMake FetchContent: MAGPIE_IMGCORE (a folder)
+     or ../imgcore replaces the download, and after the first fetch the configure runs offline.
+     MAGPIE_CANON_CRXFAST naming a library file is used as it is.
   5. Subject detector. It checks for the model files in the models folder (MAGPIE_MODELS, else
      $MAGPIE_DATA/_models, else <repo>/models) and opens a session the way the viewer does.
      When no model is there, it offers to get one (asked on a terminal; --get-models says yes).
      Getting the models downloads the YOLO11 weights and exports the ONNX and ncnn files. The
      export tools (ultralytics and CPU torch, about 1-2 GB) go into their own environment,
      $MAGPIE_DATA/_venv_yolo_export or <repo>/.venv-yolo-export, so the viewer's environment stays small.
-  6. It prints a summary of the backends the viewer will use, including the CR3 decoder (crxfast or rawpy).
+  6. It prints a summary of the backends the viewer will use, including crxfast (CR3 metadata and decoder) and rawpy.
   7. It starts af_viewer.py in the foreground with --det-mode fast.
      Ctrl-C stops it.
 
@@ -1454,12 +1456,21 @@ SHARPLIB_HELP = (
 )
 
 
+CRXFAST_HELP = (
+    'crxfast (CR3 metadata reader and fast decoder, ABI 2 with crxfast_read_meta) is required, there is no Python '
+    f'fallback. Fix: clone crxfast next to this repository ({CRXFAST_URL}) or run launch.py, which clones it, then '
+    'build it: cmake -S ../crxfast -B ../crxfast/build -DCMAKE_BUILD_TYPE=Release and '
+    'cmake --build ../crxfast/build --config Release. For a checkout or build elsewhere set MAGPIE_CANON_CRXFAST '
+    'to its folder (MAGPIE_CANON_CRXFAST=0 is not supported). A compiler and cmake are needed (step 2).'
+)
+
+
 def crxfast_checkout():
     """-> (checkout folder or None, why). None with a reason when MAGPIE_CANON_CRXFAST names a library or is 0; a folder
     of it with a CMakeLists.txt is a checkout to build"""
     v = os.environ.get('MAGPIE_CANON_CRXFAST', '').strip()
     if v == '0':
-        return None, 'turned off (MAGPIE_CANON_CRXFAST=0), CR3 files use rawpy'
+        return None, 'MAGPIE_CANON_CRXFAST=0 is not supported (crxfast reads the CR3 metadata)'
     if v:
         p = Path(v).expanduser()
         if p.is_dir() and (p / 'CMakeLists.txt').exists():
@@ -1469,25 +1480,24 @@ def crxfast_checkout():
 
 
 def build_crxfast(args):
-    """step 4, the fast CR3 decoder; -> list of problems. A missing checkout is a note: CR3 files then use rawpy."""
+    """step 4, required: crxfast. -> list of problems; raises Fail(EXIT_NATIVE) with the fix when the library cannot be
+    built (a missing checkout, a failed build) or MAGPIE_CANON_CRXFAST=0. A MAGPIE_CANON_CRXFAST that names a library
+    or build folder is used as it is (the probe in the summary checks it)."""
     cx, why = crxfast_checkout()
     if cx is None:
+        if os.environ.get('MAGPIE_CANON_CRXFAST', '').strip() == '0':
+            raise Fail(EXIT_NATIVE, f'crxfast: {why}. {CRXFAST_HELP}')
         note(f'crxfast: {why}')
         return []
     if not (cx / 'CMakeLists.txt').exists() and why == 'the sibling checkout':
         got, reason = clone_sibling('crxfast', os.environ.get('MAGPIE_CRXFAST_GIT', '').strip() or CRXFAST_URL)
         if got is None:
-            note(f'crxfast: {reason} CR3 files use rawpy until it is downloaded.')
-            return []
+            raise Fail(EXIT_NATIVE, f'crxfast: {reason} {CRXFAST_HELP}')
     if not (cx / 'CMakeLists.txt').exists():
-        note(
-            f'crxfast: no checkout at {cx}; CR3 files use rawpy (optional: clone crxfast next to this repository, '
-            f'or set MAGPIE_CANON_CRXFAST to a checkout)'
-        )
-        return []
+        raise Fail(EXIT_NATIVE, f'crxfast: no checkout at {cx}. {CRXFAST_HELP}')
     note(f'crxfast at {cx} ({why}); the first configure downloads LibRaw')
     if not cmake_build(cx, cx / 'build', [], 'crxfast', args.clean_build, imgcore=True):
-        return ['crxfast did not build: CR3 files use rawpy instead of the fast decoder']
+        raise Fail(EXIT_NATIVE, f'crxfast did not build (see the lines above). {CRXFAST_HELP}')
     return []
 
 
@@ -1688,7 +1698,14 @@ def raw():
         rp = rawpy.__version__
     except ImportError:
         rp = None
-    return {'available': bool(ok), 'reason': msg, 'crxfast': rawcrop._crx.get('lib') is not None, 'rawpy': rp}
+    from field import fastmeta
+    try:
+        fastmeta._lib()
+        meta = None
+    except fastmeta.CrxfastMissing as e:
+        meta = str(e).splitlines()[0]
+    return {'available': bool(ok), 'reason': msg, 'crxfast': rawcrop._crx.get('lib') is not None, 'rawpy': rp,
+            'meta_error': meta}
 grab('turbojpeg', tj)
 grab('raw', raw)
 grab('native', native)
@@ -1752,7 +1769,15 @@ def summary(res, tools, args, mdir):
     raw = res.get('raw') or {}
     if 'error' in raw:
         say(f'   [NO ] CR3 decoder for the RAW switch: {raw["error"]}')
+        blocking.append((EXIT_NATIVE, f'crxfast is required and the probe failed: {raw["error"]}\n{CRXFAST_HELP}'))
     else:
+        if raw.get('meta_error'):
+            say(f'   [NO ] CR3 metadata reader crxfast (required): {raw["meta_error"]}')
+            blocking.append(
+                (EXIT_NATIVE, f'crxfast is required and does not load: {raw["meta_error"]}\n{CRXFAST_HELP}')
+            )
+        else:
+            say('   [yes] CR3 metadata reader crxfast (required)')
         dec = (
             'crxfast (fast)'
             if raw.get('crxfast')

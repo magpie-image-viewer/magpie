@@ -7,7 +7,7 @@ frames before the frames taken after the full press. No tag names the first fram
 Two values of the maker notes show it, measured on about 700 frames of three cards (notes/2026-10-04-precapture-press-mark.md):
 
   pc_on   Custom Functions 2 (maker-note tag 0x0099), record 0x010c, fourth value: 768 = pre-capture on,
-          -3840 = off. (field/fastmeta.py does not read this tag; the page's exiftool name is
+          -3840 = off. (read by the crxfast metadata reader as Canon_0x0099_010c, extra=True; the page's exiftool name is
           CanonCustom_Functions2_0x010c.)
   pm_gap  Canon CameraInfo block (tag 0x000d, 4608 bytes, in the CTMD timed-metadata record of the CR3, after
           the header that field/cr3.py reads): u16 at byte 6 minus u16 at byte 4, modulo 65536 as a signed
@@ -38,31 +38,13 @@ _CTMD_BUF = 16384  # first bytes of the CTMD sample: the record headers and the 
 
 
 def _custom2(head):
-    """values of record 0x010c of Custom Functions 2 in the CMT3 block of head, or None"""
+    """values of record 0x010c of Custom Functions 2 in the CMT3 block of head (crxfast's Canon_0x0099_010c key), or None"""
     from . import fastmeta as fm
 
     try:
-        _, bo, mn = fm._tiff(head, b'CMT3')
+        return fm.meta(head, strict=False, extra=True).get('Canon_0x0099_010c')
     except fm.ERRORS:
         return None
-    e = mn.get(0x0099)
-    if not e or bo != '<' or len(e[2]) < 8:
-        return None
-    w = struct.unpack_from('<%dI' % (len(e[2]) // 4), e[2])
-    p, n = 2, w[1]  # w[0] = size in bytes, w[1] = number of groups; a group = id, size in bytes, record count
-    for _ in range(min(n, 16)):
-        if p + 3 > len(w):
-            return None
-        cnt = w[p + 2]
-        p += 3
-        for _ in range(min(cnt, 256)):
-            if p + 2 > len(w):
-                return None
-            tag, k = w[p], w[p + 1]
-            if tag == 0x010C:
-                return list(w[p + 2 : p + 2 + k])
-            p += 2 + k
-    return None
 
 
 def _ctmd(head):

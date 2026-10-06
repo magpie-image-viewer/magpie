@@ -36,9 +36,9 @@ Each run goes through these steps. A step that is already done costs next to not
    - **Idempotent.** A stamp file `.magpie-stamp.json` in the environment holds the hash of `requirements-viewer.txt`, the Python version and the folder path. When they match and numpy, PIL and pandas import, the next run does not call pip. A failed pip download is tried once more after 10 seconds. A package with no wheel for your system (for example ncnn) is noted in the stamp and not tried again.
 2. **System tools.** It checks libjpeg-turbo (required, section 3), exiftool (recommended, section 2), cmake and a C/C++ compiler. A missing one is installed without a prompt when the system allows it: `winget` on Windows, `brew` on macOS, the system package manager on Linux as root or with passwordless `sudo`. `--no-system-install` turns this off; the launcher then prints the install command. On Windows it finds Visual Studio with `vswhere`, and cmake, libjpeg-turbo and exiftool in their usual folders, and adds them to `PATH` for the run. Without cmake or a compiler nothing compiled is built. The compiled kernels are optional, but sharplib (step 4) is required, so the launcher then needs a libsharp that is already built.
 3. **Compiled kernels.** It builds `field/native` (`libfocuskern`, `libboxkern`; section 6a) with cmake. When the build folder's CMake cache was made for another path (the project folder was renamed or moved), it cleans that build folder first.
-4. **C++ sharpness library (required).** It builds `sharplib` (section 6b) from `MAGPIE_SHARPLIB` or the sibling checkout `../sharplib`. A missing checkout is cloned first. A missing checkout, a failed build or `MAGPIE_SHARPLIB=0` stops the launcher with exit code 13 and prints the commands that fix it; the viewer has no Python or numpy fallback. It also builds `crxfast` (the fast CR3 decoder, section 6c) from the sibling checkout `../crxfast`, or from the checkout `MAGPIE_CANON_CRXFAST` names. A missing checkout is only a note: CR3 files then use rawpy. A `MAGPIE_CANON_CRXFAST` that names a library file is used as it is, and `0` turns crxfast off.
+4. **C++ sharpness library (required).** It builds `sharplib` (section 6b) from `MAGPIE_SHARPLIB` or the sibling checkout `../sharplib`. A missing checkout is cloned first. A missing checkout, a failed build or `MAGPIE_SHARPLIB=0` stops the launcher with exit code 13 and prints the commands that fix it; the viewer has no Python or numpy fallback. It also builds `crxfast` (the CR3 metadata reader and fast decoder, required, section 6c) from the sibling checkout `../crxfast`, or from the checkout `MAGPIE_CANON_CRXFAST` names. A missing checkout, a failed build or `MAGPIE_CANON_CRXFAST=0` stops the launcher with exit code 13 and the commands that fix it. A `MAGPIE_CANON_CRXFAST` that names a library file is used as it is.
 5. **Subject detector.** It looks for the model files (section 6) and opens a session the way the viewer does. When no model is found, it asks whether to get one; `--get-models` gets it without asking. Getting the models downloads the YOLO11 weights and exports the ONNX and ncnn files. The export tools (ultralytics and CPU torch, about 1–2 GB) go into their own environment, `$MAGPIE_DATA/_venv_yolo_export` or `<repo>/.venv-yolo-export`, so the viewer's environment stays small. The launcher keeps that environment for later exports.
-6. It prints which backend the viewer will use for each part (including the CR3 decoder, crxfast or rawpy, and whether rawpy imports), and what to do to get a faster one.
+6. It prints which backend the viewer will use for each part (including crxfast, which is required, and whether rawpy imports), and what to do to get a faster one.
 7. It starts `af_viewer.py` with `--det-mode fast`.
 
 **Options**
@@ -123,7 +123,7 @@ python -m pip install -r requirements-viewer.txt
   - Python finds `exiftool.exe` on `PATH` under the plain name `exiftool`.
   - `af_bird.py` passes file names to exiftool as UTF-8 on Windows (`-charset filename=utf8`), so non-ASCII folder names should work.
 - **Another exiftool:** the viewer and field tool (`field/meta.py`) run the exiftool named in `MAGPIE_EXIFTOOL` when it is set, for example a newer version than the system's. On Windows a Perl script given there is run through `perl`.
-- **Without exiftool:** the viewer still reads every CR3. `field/fastmeta.py` reads the maker notes itself and needs exiftool only for values it does not model (PowerShot shutter modes, for example). When exiftool is missing, it reads those files in a partial mode. See [CR3-COMPATIBILITY.md](CR3-COMPATIBILITY.md).
+- **Without exiftool:** the viewer still reads every CR3. crxfast (`field/fastmeta.py` is its binding) reads the maker notes itself and needs exiftool only for values it does not model (PowerShot shutter modes, for example). When exiftool is missing, it reads those files in a partial mode. See [CR3-COMPATIBILITY.md](CR3-COMPATIBILITY.md).
 
 ## 3. libjpeg-turbo (viewer and field tool only)
 
@@ -384,9 +384,9 @@ With the library it prints, for example, `box backend: cpp (requested auto): fou
 python -c "from field import subject_cpu as s; print(s.available(), s.library_status())"
 ```
 
-## 6c. Optional: fast CR3 decoder (`libcrxfast`)
+## 6c. CR3 metadata reader and fast decoder (`libcrxfast`, required)
 
-The library view's *RAW* switch (`field/rawcrop.py`) decodes the sensor window of the analysed region with `libcrxfast` from the `crxfast` repository (LGPL-2.1-only). It decodes only the rows down to the bottom of the window, on up to 8 threads, and gives the same pixels as LibRaw. Without it, `rawcrop` uses rawpy, which unpacks the whole frame. On a Zen 5, the first RAW request of a frame (`/api/libview?...&dec=raw`, AF-box view) took a median 89 ms with crxfast against 348 ms with rawpy (20 park1 frames).
+`libcrxfast` from the `crxfast` repository (LGPL-2.1-only) reads the CR3 maker notes of every frame (`field/fastmeta.py`, the exports `crxfast_read_meta_buf` and `crxfast_read_meta_path`; the Python parser is gone) and is required: `af_viewer.py` and `af_field.py` exit at startup with the build commands when it is missing, has another ABI or lacks those exports. The library view's *RAW* switch (`field/rawcrop.py`) decodes the sensor window of the analysed region with `libcrxfast` from the `crxfast` repository (LGPL-2.1-only). It decodes only the rows down to the bottom of the window, on up to 8 threads, and gives the same pixels as LibRaw. Where crxfast cannot decode a file, `rawcrop` uses rawpy, which unpacks the whole frame. On a Zen 5, the first RAW request of a frame (`/api/libview?...&dec=raw`, AF-box view) took a median 89 ms with crxfast against 348 ms with rawpy (20 park1 frames).
 
 **Build.** Check the repository out next to this one, so that `../crxfast` exists. It needs CMake 3.16+ and a C++17 compiler; the first configure downloads LibRaw 0.22.1 (SHA-256 checked) and links it in statically, or `-DLIBRAW_DIR=...` compiles a local LibRaw tree.
 
@@ -408,10 +408,10 @@ The default build uses `-march=native` on GCC and Clang; `-DCRXFAST_MARCH=generi
 
 **Where it is found** (`field/paths.py`, `crxfast_candidates`), first match wins:
 
-1. `MAGPIE_CANON_CRXFAST`: the library file, or a folder (searched itself and in `build/` and `build/Release/`). `MAGPIE_CANON_CRXFAST=0` turns it off.
+1. `MAGPIE_CANON_CRXFAST`: the library file, or a folder (searched itself and in `build/` and `build/Release/`). `MAGPIE_CANON_CRXFAST=0` is an error.
 2. `../crxfast/build/` and `../crxfast/build/Release/` next to this repository.
 
-The file name is `libcrxfast.so` on Linux, `crxfast.dll` (or `libcrxfast.dll`) on Windows and `libcrxfast.dylib` on macOS. A library whose `crxfast_abi_version()` is not 1 is refused with a message, and rawpy is used.
+The file name is `libcrxfast.so` on Linux, `crxfast.dll` (or `libcrxfast.dll`) on Windows and `libcrxfast.dylib` on macOS. A library whose `crxfast_abi_version()` is not 2 is refused with a message and the program exits.
 
 **Differences from rawpy.** The pixels, white balance, colour matrix, crop and white level are the same. The black level can differ: crxfast gives the camera's per-channel black level, LibRaw the mean of the optical-black strip. On 765 R5 II frames they agree on 701 and differ by 1 DN in one or two channels on 64; on those frames the RAW grey crop differs by at most 1 grey level on at most 0.5 % of its pixels and the library's `p_sharp` by at most 0.010, with the same level on all 765 frames. Multi-tile CRX files (not written by the R5 II) are read with rawpy.
 
