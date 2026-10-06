@@ -6743,7 +6743,7 @@
         if (baseView().fit) zoomCenter(defaultZoom(fr), c);
         else setView({ ...baseView(), anchor: null, cx: c[0], cy: c[1] });
       }
-      toast(nx ? `Follow: ${FT_NAME[nx]} (override)` : `Follow: Auto (${FT_NAME[ftWant()]})`);
+      toast(nx ? `Follow: ${FT_NAME[nx]} (override)` : `Follow: Auto (${FT_NAME[ftEff(fr).t]})`);
       setRender();
     }
     // the settings buttons: set Auto ('auto'), the AF box or the Subject without cycling; the zoomed view re-centres on it
@@ -9503,7 +9503,7 @@
         const rt = S.rmode === 'sub' ? 'subj' : 'af', other = rt === 'af' ? 'Subject' : 'AF box';
         ftb.classList.toggle('sub', sub); ftb.classList.toggle('dis', !can); ftb.classList.toggle('ovr', ovr);
         ftb.dataset.tipt = ovr ? `Follow: ${FT_NAME[fe.t]}` : `Auto · ${FT_NAME[fe.t]}`;
-        ftb.dataset.tip = ovr ? `Follow (L): your choice, the ${FT_NAME[fe.t]} (Rating uses the ${FT_NAME[rt]}). Press to go back to Auto.`
+        ftb.dataset.tip = ovr ? `Follow (L): your choice, the ${FT_NAME[V.ft]}${V.ft !== fe.t ? ` (not on this frame, so the view follows the ${FT_NAME[fe.t]})` : ''} (Rating uses the ${FT_NAME[rt]}). Press to go back to Auto.`
           : can ? `Follow (L): Auto, the zoomed view follows what Rating uses, now the ${FT_NAME[fe.t]}. Press to follow the ${other} instead.`
             : `Follow (L): Auto, the zoomed view follows what Rating uses, now the ${FT_NAME[fe.t]}. Greyed because this frame has no subject to follow instead; press T to select one.`;
         if (fe.hold) ftb.dataset.tip += ` View held: ${fe.note}.`;
