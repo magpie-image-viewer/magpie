@@ -21,7 +21,6 @@ installed packages.
 
 import importlib.util
 import os
-import re
 from pathlib import Path
 
 from . import paths
@@ -292,12 +291,6 @@ def _opts_ort_threads(ctx):
 
 # tracker id -> (label, one-line tip with the cost per frame); the cost is the measured time on the reference machine
 TRACKER_INFO = {
-    'point': (
-        'Point Tracker',
-        'One click gives the clicked point on every frame of the burst, with the pan cancelled, next to the Detector '
-        "Tracker's box. XFeat matches around the click steer the Point Runner. About 100 ms per frame (6 s for 62 frames on 16 threads); needs the XFeat "
-        'model (launch.py --get-models), else the point follows a plain carry.',
-    ),
     'combined': (
         'Detector Tracker',
         'Runs the subject detector on every frame and keeps the detection that matches the chain. Gives a subject mask. '
@@ -318,36 +311,21 @@ def _opts_tracker(ctx):
     opts = [
         _o(
             '',
-            _auto(
-                'Point Tracker'
-                if 'point' in ok
-                else 'Detector Tracker'
-                if 'combined' in ok
-                else 'Template Tracker'
-                if 'classic' in ok
-                else ''
-            ),
+            _auto('Detector Tracker' if 'combined' in ok else 'Template Tracker' if 'classic' in ok else ''),
             True,
             '',
-            'Picks the Point Tracker, else the Detector Tracker with the neural networks on, else the Template Tracker.',
+            'Picks the Detector Tracker with the neural networks on, else the Template Tracker.',
         )
     ]
-    for k in ('point', 'combined', 'classic'):
+    for k in ('combined', 'classic'):
         name, tip = TRACKER_INFO[k]
-        note = ''
-        if k == 'point' and ctx.get('point_note'):
-            tip += f' Right now: {ctx["point_note"]}; the point follows a plain carry.'
-            note = 'H3 carry only: ' + re.split(r'[;(]', ctx['point_note'])[0].strip()
         w = (
             ''
             if k in ok
             else why.get(k)
             or ('the neural networks are off' if not nn and k == 'combined' else 'not available in this viewer')
         )
-        o = _o(k, name, k in ok, w, tip)
-        if note:
-            o['note'] = note  # the short reason: the Burst tracker card shows it beside the switch
-        opts.append(o)
+        opts.append(_o(k, name, k in ok, w, tip))
     return opts
 
 
