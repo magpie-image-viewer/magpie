@@ -22,3 +22,7 @@ The NanoTrack code had already been removed before this change; nothing of it is
 - The sharplib `sharp_ptrack_*` exports stay in the sharplib repository, unused. sharplib was not touched.
 - The research record: `analysis-scripts/track/` (`point_eval*.py`, `bt_*.py`, `tapir_*`, `label_points.py`, `bt_f_parity.py`) and the notes `2026-10-05-point-track-spike*.md`.
 - The local XFeat model files are not in the repository; the orchestrator deletes them.
+
+## Follow-up (2026-10-06)
+
+- The user: "Delete the model, keep the code but mark it deprecated." The sharplib `sharp_ptrack_*` exports are marked deprecated in `include/sharp/ptrack.h` and `src/api_ptrack.cpp` (comments only, no ABI change). The unused `yolo11s-pose.onnx` was deleted from the local models folder.
