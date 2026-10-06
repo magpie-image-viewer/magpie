@@ -1,0 +1,490 @@
+<!doctype html>
+<!-- THROWAWAY research page (RAW noise spike, reading picker, 2026-10-06). Not part of the viewer. Served by picker_server.py. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reading picker</title>
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #15171a; color: #d8dbe0; font: 13px/1.25 system-ui, sans-serif; }
+body { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto auto; gap: 6px; padding: 6px 8px; }
+#hdr { display: flex; gap: 14px; align-items: baseline; white-space: nowrap; overflow: hidden; }
+#hdr b { font-size: 15px; }
+#hdr .sp { flex: 1; }
+#act { color: #8ab4f8; }
+#yolo.no { color: #c98; }
+#top { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 2.55fr) minmax(0, 0.9fr); gap: 8px; min-height: 0; }
+.pan { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; min-width: 0; background: #1d2024; border-radius: 4px; padding: 4px; }
+.cap { color: #9aa0a6; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-bottom: 3px; }
+.cell { position: relative; min-height: 0; min-width: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.cell img { display: block; }
+.px { image-rendering: pixelated; }
+#af { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-height: 0; }
+#nb { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 6px; min-height: 0; }
+.th { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; min-width: 0; background: #1d2024; border-radius: 4px; padding: 3px; cursor: zoom-in; }
+.th.none { cursor: default; opacity: .35; }
+.ov { position: absolute; pointer-events: none; }
+.bAF { border: 2px solid #3f3; }
+.bYO { border: 2px solid #fa0; }
+.bPT { border: 2px dashed #f5f; }
+.afdash { border: 1px dashed #3f3; }
+.xh { width: 26px; height: 26px; transform: translate(-50%, -50%); }
+.xh::before, .xh::after { content: ''; position: absolute; background: #ff0; box-shadow: 0 0 2px #000; }
+.xh::before { left: 12px; top: 0; width: 2px; height: 26px; }
+.xh::after { top: 12px; left: 0; height: 2px; width: 26px; }
+#cwrap { position: relative; cursor: crosshair; }
+#gmap { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+#gtip { position: fixed; z-index: 4; display: none; pointer-events: none; background: rgba(10, 12, 16, .92); border: 1px solid #555; border-radius: 3px; padding: 3px 6px; font: 12px ui-monospace, monospace; white-space: nowrap; }
+#gprog { color: #9aa0a6; }
+#cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.col { background: #1d2024; border-radius: 4px; padding: 5px 7px; min-width: 0; }
+.col h3 { margin: 0 0 2px; font-size: 14px; display: flex; gap: 8px; align-items: baseline; }
+.col.sel { outline: 2px solid #8ab4f8; }
+.ln { font-family: ui-monospace, monospace; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ln.pt { color: #e6c1f2; }
+.ln.dim { color: #777; }
+.SHARP { color: #5ddc6a; font-weight: 600; } .SOFT { color: #ff7a6b; font-weight: 600; } .MID { color: #e0c35a; font-weight: 600; } .na { color: #888; }
+table { border-collapse: collapse; width: 100%; table-layout: fixed; font-family: ui-monospace, monospace; font-size: 12px; margin-top: 3px; }
+td { padding: 0 3px; height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+td.k { color: #b8bec6; } td.v { text-align: right; }
+th { font-weight: 400; color: #777; text-align: left; font-size: 11px; padding: 0 3px; }
+.bar { display: inline-block; height: 8px; vertical-align: middle; margin-right: 4px; }
+.pos { background: #3d9b4a; } .neg { background: #b4493e; }
+.ap { color: #d9a35b; }
+#keys { display: flex; gap: 8px; align-items: center; }
+button { background: #2a2f36; color: #d8dbe0; border: 1px solid #454c56; border-radius: 4px; padding: 5px 12px; font: inherit; cursor: pointer; }
+button:hover { background: #343b44; }
+button.on { background: #1f4e8c; border-color: #8ab4f8; }
+button.big { font-size: 14px; padding: 6px 18px; }
+#foot { color: #8b9097; font-size: 11px; }
+#modal { position: fixed; inset: 0; background: rgba(0, 0, 0, .88); display: none; z-index: 5; padding: 14px; grid-template-rows: auto minmax(0, 1fr); gap: 6px; }
+#modal.open { display: grid; }
+#mpair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-height: 0; }
+</style>
+</head>
+<body>
+<div id="hdr">
+  <b id="file"></b><span id="iso"></span><span id="boxw"></span><span id="yolo"></span>
+  <span class="sp"></span><span id="gprog"></span><span id="act"></span><span id="prog"></span>
+</div>
+<div id="top">
+  <div class="pan">
+    <div class="cap" id="ccap"></div>
+    <div class="cell" id="ccell"><div id="cwrap"><img id="cimg" alt="context"><canvas id="gmap"></canvas></div></div>
+  </div>
+  <div id="af">
+    <div class="pan"><div class="cap" id="jcap"></div><div class="cell" id="jcell"><img id="jimg" alt="JPEG AF crop"></div></div>
+    <div class="pan"><div class="cap" id="rcap"></div><div class="cell" id="rcell"><img id="rimg" alt="RAW AF crop"></div></div>
+  </div>
+  <div id="nb"></div>
+</div>
+<div id="cols"><div class="col"></div><div class="col"></div><div class="col"></div></div>
+<div id="keys">
+  <button class="big" id="b1" title="Pick the JPEG reading (key 1)">1 JPEG</button>
+  <button class="big" id="b2" title="Pick the RAW v1 reading (key 2)">2 RAW v1</button>
+  <button class="big" id="b3" title="Pick the RAW v2 reading (key 3)">3 RAW v2</button>
+  <span style="width:14px"></span>
+  <button id="bprev" title="Previous frame (key Left arrow)">&larr;</button>
+  <button id="bnext" title="Next frame (key Right arrow)">&rarr;</button>
+  <button id="bclr" title="Clear the pick of this frame (key Backspace)">Clear pick</button>
+  <button id="bns" title="No sharp point / all soft: flag the frame, save it and move on; press again to remove the flag (key P)">P no sharp point</button>
+  <button id="bsm" title="Halve the point box (key [)">[ smaller</button>
+  <button id="bsb" title="Double the point box (key ])">] larger</button>
+  <button id="bun" title="Jump to the next frame with no pick and no P flag (key U)">U next unpicked</button>
+  <button id="bgm" class="on" title="Disagreement map on the whole frame, click a tile to set the point there (key G)">G disagreement map</button>
+  <button id="bab" title="Zoom panels: AF box view instead of the point box view (key B)">B AF view</button>
+  <span id="ptinfo" class="ln dim"></span>
+</div>
+<div id="foot">Verdict rule: rank &ge; 0.67 SHARP, &le; 0.33 SOFT, else MID. Rank = percentile among all frames of the same folder and ISO band (JPEG, RAW v1); RAW v2: among a random reference sample (80 frames) of that stratum. &asymp; = value reused from the AF box. Context: green = AF box, orange = YOLO box, magenta = point box, yellow cross = your point. Click the context view to set the sharpest point (click again to move it); the zoom panels then show the point box, key B returns them to the AF box. P flags the frame "no sharp point" and moves on (saved at once); U jumps to the next frame with no pick and no flag. G toggles the disagreement map: the whole frame in 256 px tiles, red = the RAW reading ranks the tile sharper than the JPEG reading, blue = the JPEG reading ranks it sharper, opacity = |rank JPEG - rank RAW v1|, hatched grey = no detail to compare, yellow outlines = the three largest differences; hover a tile for its numbers, click a tile to set the point at its centre (box 256 px). With the map off a click sets a free point.</div>
+<div id="gtip"></div>
+<div id="modal"><div class="cap" id="mcap"></div><div id="mpair"><div class="cell" id="mj"><img></div><div class="cell" id="mr"><img></div></div></div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+let items = [], cur = 0, picks = {}, seq = 0;
+const S = {};  // per-rel session state: {pt: {x, y} | null, nosharp, size, meas, grid: tile numbers of a tile click | null}
+let gridOn = true, gdone = 0, gtotal = 0, gfailed = 0, hoverK = -1;
+const G = {};  // per frame index: the grid reply ({state: 'ready', ...}) or {state: 'pending'}
+
+const f2 = (v, n = 2) => (v === null || v === undefined || !isFinite(v)) ? '-' : Number(v).toFixed(n);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const dsize = it => Math.max(96, Math.min(it.af[2] - it.af[0], it.af[3] - it.af[1]));
+function st(it) { return S[it.rel] || (S[it.rel] = {pt: null, nosharp: false, size: dsize(it), meas: null, pc: null, af: false}); }
+const act = t => { $('act').textContent = t; };
+
+function fit(img, cell, w, h, integer) {
+  // display size of a w x h image in the cell: integer zoom when it is at least 1 (crisp pixels), else shrink to fit
+  const cw = cell.clientWidth, ch = cell.clientHeight;
+  let s = Math.min(cw / w, ch / h);
+  if (integer && s >= 1) s = Math.floor(s);
+  img.style.width = Math.round(w * s) + 'px'; img.style.height = Math.round(h * s) + 'px';
+  img.classList.toggle('px', s >= 1);
+  return s;
+}
+
+function render() {
+  const it = items[cur], s = st(it), c = it.crop;
+  $('file').textContent = it.folder + ' · ' + it.file.replace('.CR3', '');
+  $('iso').textContent = 'ISO ' + it.iso;
+  $('boxw').textContent = 'box ' + (it.af[2] - it.af[0]) + 'px';
+  const y = it.yolo;
+  $('yolo').className = y.found ? '' : 'no';
+  $('yolo').textContent = y.found ? `YOLO ${y.cls} ${f2(y.conf)} · AF in subject ${Math.round(100 * y.cov)} %` + (y.centre_in ? '' : ' (AF centre outside)') : 'no subject found';
+  const nPicked = Object.values(picks).filter(r => ['1', '2', '3'].includes(String(r.pick))).length;
+  const nP = Object.values(picks).filter(r => String(r.nosharp) === '1' && String(r.pick) !== 'clear').length;
+  const before = items.slice(0, cur).filter(x => !recorded(x.rel)).length;
+  $('prog').textContent = `${cur + 1}/${items.length} · picked ${nPicked} · P ${nP} · unpicked before here ${before}`;
+  const pk = picks[it.rel] ? String(picks[it.rel].pick) : '';
+  ['1', '2', '3'].forEach(k => $('b' + k).classList.toggle('on', pk === k));
+  $('bns').classList.toggle('on', s.nosharp);
+  $('bab').classList.toggle('on', s.af);
+  const cv = ctxv(it);
+  if ($('cimg').getAttribute('src') !== cv.src) $('cimg').src = cv.src;
+  setPanels();
+  $('ccap').textContent = cv.whole ? 'Whole frame · red: RAW ranks it sharper, blue: JPEG ranks it sharper · click a tile = point' : 'Context · click = sharpest point' + (gridOn ? ' · grid pending' : '');
+  $('bgm').classList.toggle('on', gridOn);
+  ensureGrid();
+  renderNb(it);
+  layout();
+  renderCols();
+  $('ptinfo').textContent = s.pt ? `point ${s.pt.x},${s.pt.y} · box ${s.size}px` + (s.grid ? ' · tile' : '') : (s.nosharp ? 'flag: no sharp point / all soft' : 'no point set (box ' + s.size + 'px)');
+  prefetch(cur + 1);
+}
+
+// the JPEG and RAW zoom panels: the point box (+ the AF view's relative margin) when a point is measured and key B is
+// off, else the AF box + margin
+function panelView() {
+  const it = items[cur], s = st(it), pc = s.pt && !s.af ? s.pc : null;
+  if (pc) return {j: '/pcrops/' + pc.crop.j, r: '/pcrops/' + pc.crop.r, size: pc.crop.size, what: 'point box ' + (pc.box[2] - pc.box[0]) + 'px'};
+  return {j: '/crops/' + it.crop.idx + '_j.png', r: '/crops/' + it.crop.idx + '_r.png', size: it.crop.size, what: 'AF box + margin'};
+}
+function setPanels() {
+  const v = panelView();
+  if ($('jimg').getAttribute('src') !== v.j) $('jimg').src = v.j;
+  if ($('rimg').getAttribute('src') !== v.r) $('rimg').src = v.r;
+}
+function scaleTag(z) { return z >= 1 ? ' · ' + z + 'x' : ' · ' + z.toFixed(2) + 'x'; }
+
+// the context view: the whole-frame overview with the map once the frame's grid is ready (and the map is on), else the
+// context crop; region = the embedded-JPEG px rectangle the image shows
+function ctxv(it) {
+  const g = G[cur];
+  if (gridOn && g && g.state === 'ready' && items[cur] === it) {
+    const sc = g.ov / Math.max(g.W, g.H);
+    return {src: '/grid/' + cur + '_w.jpg', region: [0, 0, g.W, g.H], size: [Math.round(g.W * sc), Math.round(g.H * sc)], whole: true};
+  }
+  return {src: '/crops/' + it.crop.idx + '_c.jpg', region: it.crop.ctx.region, size: it.crop.ctx.size, whole: false};
+}
+
+// ---- disagreement grid: computed by the server in the background; the page asks for the current frame
+function gridText() { $('gprog').textContent = gridOn || gdone < gtotal ? 'grid ' + gdone + '/' + gtotal + (gfailed ? ' (' + gfailed + ' failed)' : '') : ''; }
+function gridCounts(j) { if (j.total) { gdone = j.done; gtotal = j.total; gfailed = j.failed || 0; gridText(); } }
+async function ensureGrid() {
+  const i = cur;
+  if (!gridOn || (G[i] && (G[i].state === 'ready' || G[i].busy))) return;
+  G[i] = {state: 'pending', busy: true};
+  let j = null;
+  try { j = await (await fetch('/api/grid?idx=' + i)).json(); } catch (e) { j = null; }
+  if (j && j.state === 'ready') { G[i] = j; gridCounts(j); if (cur === i) render(); }
+  else { G[i] = {state: 'pending'}; if (j) gridCounts(j); }
+}
+setInterval(async () => {  // pending frame: ask again; counter: refresh while the background run is going
+  if (!gridOn) return;
+  if (!G[cur] || G[cur].state !== 'ready') ensureGrid();
+  else if (gdone < gtotal) { try { gridCounts(await (await fetch('/api/grid?meta=1&idx=' + cur)).json()); } catch (e) {} }
+}, 1500);
+function toggleGrid() { gridOn = !gridOn; hoverK = -1; gridTip(null); gridText(); render(); }
+function tileAt(e) {
+  const g = G[cur];
+  if (!gridOn || !g || g.state !== 'ready') return null;
+  const r = ctxv(items[cur]).region, b = $('cwrap').getBoundingClientRect();
+  const X = r[0] + (e.clientX - b.left) / b.width * (r[2] - r[0]), Y = r[1] + (e.clientY - b.top) / b.height * (r[3] - r[1]);
+  const col = Math.floor((X - g.x0) / g.tile), row = Math.floor((Y - g.y0) / g.tile);
+  if (col < 0 || row < 0 || col >= g.nx || row >= g.ny) return null;
+  return {k: row * g.nx + col, col, row};
+}
+function gridTip(e, t) {
+  const el = $('gtip'), g = G[cur];
+  if (!e || !t || !g) { el.style.display = 'none'; return; }
+  const k = t.k, sg = v => v === null ? '-' : (v > 0 ? '+' : '') + f2(v);
+  el.textContent = 'tile ' + t.col + ',' + t.row + ' · d ' + sg(g.d[k]) + ' · JPEG ' + f2(g.rj[k]) + ' · RAW v1 ' + f2(g.r1[k]) + ' · RAW v2 ' + f2(g.r2[k]) + (g.c[k] ? '' : ' · no detail (' + (g.st[k] || 'no state') + ')');
+  el.style.display = 'block';
+  el.style.left = Math.min(window.innerWidth - el.offsetWidth - 6, e.clientX + 14) + 'px'; el.style.top = (e.clientY + 16) + 'px';
+}
+let hatch = null;
+function drawMap() {
+  const cv = $('gmap'), g = G[cur], w = $('cwrap').clientWidth, h = $('cwrap').clientHeight, dpr = window.devicePixelRatio || 1;
+  cv.width = Math.max(1, Math.round(w * dpr)); cv.height = Math.max(1, Math.round(h * dpr));
+  const x = cv.getContext('2d');
+  x.clearRect(0, 0, cv.width, cv.height);
+  if (!gridOn || !g || g.state !== 'ready' || !ctxv(items[cur]).whole) return;
+  if (!hatch) {
+    const p = document.createElement('canvas'); p.width = p.height = 8;
+    const c = p.getContext('2d'); c.strokeStyle = 'rgba(190,190,190,.55)'; c.lineWidth = 1.2;
+    c.beginPath(); c.moveTo(0, 8); c.lineTo(8, 0); c.moveTo(-2, 2); c.lineTo(2, -2); c.moveTo(6, 10); c.lineTo(10, 6); c.stroke();
+    hatch = x.createPattern(p, 'repeat');
+  }
+  const sx = cv.width / g.W, sy = cv.height / g.H, T = g.tile;
+  const rect = k => [(g.x0 + (k % g.nx) * T) * sx, (g.y0 + Math.floor(k / g.nx) * T) * sy, T * sx, T * sy];
+  for (let k = 0; k < g.nx * g.ny; k++) {
+    const [a, b, tw, th] = rect(k), d = g.d[k];
+    if (d === null) { x.fillStyle = 'rgba(120,120,120,.22)'; x.fillRect(a, b, tw, th); x.fillStyle = hatch; x.fillRect(a, b, tw, th); }
+    else { x.fillStyle = (d > 0 ? 'rgba(60,120,255,' : 'rgba(255,70,60,') + (Math.min(1, Math.abs(d)) * 0.62).toFixed(3) + ')'; x.fillRect(a, b, tw, th); }
+  }
+  x.strokeStyle = 'rgba(0,0,0,.18)'; x.lineWidth = 1;
+  for (let k = 0; k < g.nx * g.ny; k++) { const [a, b, tw, th] = rect(k); x.strokeRect(a + .5, b + .5, tw - 1, th - 1); }
+  if (!g.top) g.top = g.d.map((d, k) => [d === null ? -1 : Math.abs(d), k]).sort((p, q) => q[0] - p[0]).filter(p => p[0] >= 0).slice(0, 3).map(p => p[1]);
+  x.lineWidth = 2.5 * dpr; x.strokeStyle = '#ffe600'; x.fillStyle = '#ffe600'; x.font = 'bold ' + Math.round(12 * dpr) + 'px system-ui';
+  g.top.forEach((k, n) => { const [a, b, tw, th] = rect(k); x.strokeRect(a + 1, b + 1, tw - 2, th - 2); x.fillText(String(n + 1), a + 3 * dpr, b + 13 * dpr); });
+  if (hoverK >= 0) { const [a, b, tw, th] = rect(hoverK); x.lineWidth = 1.5 * dpr; x.strokeStyle = '#fff'; x.strokeRect(a + 1, b + 1, tw - 2, th - 2); }
+}
+
+// a frame is recorded when its latest row is a 1/2/3 pick or a P flag
+const recorded = rel => picks[rel] && ['1', '2', '3', 'P'].includes(String(picks[rel].pick));
+const realPick = rel => picks[rel] && ['1', '2', '3'].includes(String(picks[rel].pick)) ? String(picks[rel].pick) : '';
+function nextUnpicked() {
+  for (let k = 1; k <= items.length; k++) { const i = (cur + k) % items.length; if (!recorded(items[i].rel)) { go(i); return; } }
+  act('every frame has a row');
+}
+
+function renderNb(it) {
+  const nb = $('nb'); nb.innerHTML = '';
+  const by = {}; (it.crop.neighbours || []).forEach(n => by[n.off] = n);
+  [-2, -1, 1, 2].forEach(off => {
+    const n = by[off], d = document.createElement('div');
+    d.className = 'th' + (n && !n.err ? '' : ' none');
+    d.innerHTML = `<div class="cap">${off > 0 ? '+' : ''}${off}${n ? ' · ' + esc(n.file.replace('.CR3', '')) : ' · none'}</div><div class="cell"><img></div>`;
+    if (n && !n.err) {
+      d.querySelector('img').src = `/crops/n${it.crop.idx}_${n.tag}_j.png`;
+      d.title = 'Click to enlarge (Esc closes)';
+      d.onclick = () => openModal(n, off);
+    }
+    nb.appendChild(d);
+  });
+}
+
+function layout() {
+  const it = items[cur], c = it.crop;
+  // width of the AF crop panels: the largest integer zoom (up to 4) of the crop that fits the row's height and leaves
+  // room for the context view and the neighbours (min 340 px each)
+  const top = $('top'), availH = top.clientHeight - 34, vw = top.clientWidth, v = panelView(), ps = v.size;
+  const ctxMin = Math.round(0.25 * vw);  // the context view keeps at least a quarter of the width, so it stays clickable
+  let Z = 0;  // 0: the crops do not fit at 1x, so the columns share the width and the crops scale down
+  for (let z = 16; z >= 1; z--) if (ps[1] * z <= availH && 2 * (ps[0] * z + 12) + 8 + ctxMin + 340 + 16 <= vw) { Z = z; break; }
+  top.style.gridTemplateColumns = Z ? `minmax(${ctxMin}px, 1fr) ${2 * (ps[0] * Z + 12) + 8}px minmax(340px, 0.5fr)` : `minmax(${ctxMin}px, 1fr) minmax(0, 1.3fr) minmax(340px, 0.5fr)`;
+  const zj = fit($('jimg'), $('jcell'), ps[0], ps[1], true), zr = fit($('rimg'), $('rcell'), ps[0], ps[1], true);
+  $('jcap').textContent = 'JPEG (embedded) · ' + v.what + scaleTag(zj);
+  $('rcap').textContent = 'RAW (demosaic) · ' + v.what + scaleTag(zr);
+  document.querySelectorAll('#nb .th').forEach(d => {
+    const im = d.querySelector('img'), cell = d.querySelector('.cell');
+    if (im.getAttribute('src')) fit(im, cell, c.size[0], c.size[1], true);
+  });
+  const k = ctxv(it), s = fit($('cimg'), $('ccell'), k.size[0], k.size[1], false);
+  const w = $('cimg').style.width, h = $('cimg').style.height;
+  $('cwrap').style.width = w; $('cwrap').style.height = h;
+  drawOverlays();
+}
+
+function pc(x, y, r, vis) { return {left: (x - r[0]) / (r[2] - r[0]) * 100, top: (y - r[1]) / (r[3] - r[1]) * 100}; }
+function boxDiv(cls, b, r, extra) {
+  const d = document.createElement('div'); d.className = 'ov ' + cls;
+  const w = r[2] - r[0], h = r[3] - r[1];
+  d.style.left = ((b[0] - r[0]) / w * 100) + '%'; d.style.top = ((b[1] - r[1]) / h * 100) + '%';
+  d.style.width = ((b[2] - b[0]) / w * 100) + '%'; d.style.height = ((b[3] - b[1]) / h * 100) + '%';
+  if (extra) d.title = extra;
+  return d;
+}
+function drawOverlays() {
+  const it = items[cur], s = st(it), r = ctxv(it).region, w = $('cwrap');
+  w.querySelectorAll('.ov').forEach(e => e.remove());
+  drawMap();
+  w.appendChild(boxDiv('bAF', it.af, r));
+  if (it.yolo.found) w.appendChild(boxDiv('bYO', it.yolo.box, r));
+  if (s.pt) {
+    const m = s.meas && s.meas.box;
+    if (m) w.appendChild(boxDiv('bPT', m, r));
+    const x = document.createElement('div'); x.className = 'ov xh';
+    x.style.left = ((s.pt.x - r[0]) / (r[2] - r[0]) * 100) + '%'; x.style.top = ((s.pt.y - r[1]) / (r[3] - r[1]) * 100) + '%';
+    w.appendChild(x);
+  }
+}
+
+// ---- reading columns
+function bar(c) {
+  const w = Math.min(34, Math.abs(c) * 14);
+  return `<span class="bar ${c >= 0 ? 'pos' : 'neg'}" style="width:${w}px"></span>${c >= 0 ? '+' : ''}${f2(c)}`;
+}
+function vtxt(r) { return `<span class="${r.verdict === 'n/a' ? 'na' : r.verdict}">${r.verdict}</span> r=${f2(r.rank)}`; }
+function renderCols() {
+  const it = items[cur], s = st(it), cols = document.querySelectorAll('#cols .col');
+  const pk = picks[it.rel] ? String(picks[it.rel].pick) : '';
+  it.readings.forEach((r, i) => {
+    const p = s.meas ? s.meas.readings[i] : null;
+    let h = `<h3>${i + 1} ${esc(r.name)} <span class="ln">score ${f2(r.score)}${r.p != null ? ' · p ' + f2(r.p) : ''}${r.state ? ' · state ' + esc(r.state) : ''}</span></h3>`;
+    h += `<div class="ln">AF&nbsp;&nbsp;&nbsp;&nbsp;${vtxt(r)}</div>`;
+    if (p) h += `<div class="ln pt">point ${vtxt(p)} score ${f2(p.score)}${p.p != null ? ' · p ' + f2(p.p) : ''}${p.state ? ' · ' + esc(p.state) : ''}</div>`;
+    else h += `<div class="ln dim">point ${s.pending ? 'measuring...' : (s.nosharp ? 'flag: no sharp point' : 'click the context view')}</div>`;
+    h += '<table><colgroup><col style="width:34%"><col style="width:17%"><col style="width:17%"><col style="width:16%"><col style="width:16%"></colgroup><tr><th>term</th><th style="text-align:right">AF value</th><th>AF contrib</th>' + (p ? '<th style="text-align:right">point value</th><th>point</th>' : '<th></th><th></th>') + '</tr>';
+    const pr = p ? Object.fromEntries(p.rows.map(x => [x.k, x])) : {};
+    r.rows.forEach(x => {
+      const q = pr[x.k];
+      h += `<tr><td class="k">${esc(x.k)}</td><td class="v">${esc(x.v)}</td><td class="c">${bar(x.c)}</td>`;
+      if (p) h += `<td class="v ${q && q.ap ? 'ap' : ''}">${q ? (q.ap ? '≈ ' : '') + esc(q.v) : ''}</td><td class="c ${q && q.ap ? 'ap' : ''}">${q ? bar(q.c) : ''}</td>`;
+      h += '</tr>';
+    });
+    r.info.forEach((x, j) => {
+      const q = p ? p.info[j] : null;
+      h += `<tr><td class="k" title="${esc(x.k)}">${esc(x.k)}</td><td colspan="2" title="${esc(x.v)}">${esc(x.v)}</td>`;
+      if (p) h += `<td colspan="2" class="${q && q.ap ? 'ap' : ''}" title="${q ? esc(q.v) : ''}">${q ? (q.ap ? '≈ ' : '') + esc(q.v) : ''}</td>`;
+      h += '</tr>';
+    });
+    if (p) p.info.slice(r.info.length).forEach(q => {
+      h += `<tr><td class="k ap" title="${esc(q.k)}">${esc(q.k)}</td><td colspan="2"></td><td colspan="2" class="ap" title="${esc(q.v)}">≈ ${esc(q.v)}</td></tr>`;
+    });
+    cols[i].innerHTML = h + '</table>';
+    cols[i].classList.toggle('sel', pk === String(i + 1));
+  });
+}
+
+// ---- point measure
+async function measure() {
+  const it = items[cur], s = st(it);
+  if (!s.pt) { s.meas = null; renderCols(); drawOverlays(); return; }
+  const my = ++seq; s.pending = true; act('measuring point...'); renderCols();
+  const t0 = performance.now();
+  try {
+    const r = await fetch('/api/measure', {method: 'POST', body: JSON.stringify({rel: it.rel, x: s.pt.x, y: s.pt.y, size: s.size})});
+    const j = await r.json();
+    if (j.error) throw new Error(j.error);
+    s.meas = j; s.pc = j; s.pending = false;
+    $('ptinfo').textContent = `point ${s.pt.x},${s.pt.y} · box ${s.size}px`;
+    act(`point box ${j.box[2] - j.box[0]}px · ${Math.round(performance.now() - t0)} ms${j.cached ? ' (cached)' : ''}`);
+  } catch (e) { s.pending = false; s.meas = null; act('measure failed: ' + e.message); }
+  if (items[cur] === it) { renderCols(); drawOverlays(); setPanels(); layout(); }
+  if (picks[it.rel] && ['1', '2', '3'].includes(String(picks[it.rel].pick))) savePick(picks[it.rel].pick);
+}
+
+$('cwrap').addEventListener('mousemove', e => {
+  const t = tileAt(e), k = t ? t.k : -1;
+  if (k !== hoverK) { hoverK = k; drawMap(); }
+  gridTip(e, t);
+});
+$('cwrap').addEventListener('mouseleave', () => { if (hoverK >= 0) { hoverK = -1; drawMap(); } gridTip(null); });
+$('cwrap').addEventListener('click', e => {
+  const it = items[cur], s = st(it), r = ctxv(it).region, b = $('cwrap').getBoundingClientRect();
+  const W = it.crop.jpeg_size[0], H = it.crop.jpeg_size[1], t = tileAt(e), g = G[cur];
+  if (t) {  // map on: snap to the tile centre with the tile's box
+    s.pt = {x: g.x0 + t.col * g.tile + g.tile / 2, y: g.y0 + t.row * g.tile + g.tile / 2}; s.size = g.tile;
+    s.grid = {d: g.d[t.k], rj: g.rj[t.k], r1: g.r1[t.k], r2: g.r2[t.k]};
+  } else {
+    s.pt = {x: Math.max(0, Math.min(W - 1, Math.round(r[0] + (e.clientX - b.left) / b.width * (r[2] - r[0])))),
+            y: Math.max(0, Math.min(H - 1, Math.round(r[1] + (e.clientY - b.top) / b.height * (r[3] - r[1]))))};
+    s.grid = null;
+  }
+  s.nosharp = false; s.meas = null; s.af = false;
+  $('bns').classList.remove('on');
+  $('ptinfo').textContent = `point ${s.pt.x},${s.pt.y} · box ${s.size}px`;
+  drawOverlays(); measure();
+});
+
+// ---- picks
+const nv = v => v === null || v === undefined ? '' : v;
+const tileCols = g => ({tile_d: g ? nv(g.d) : '', tile_rank_j: g ? nv(g.rj) : '', tile_rank_v1: g ? nv(g.r1) : '', tile_rank_v2: g ? nv(g.r2) : ''});
+async function savePick(pick) {
+  const it = items[cur], s = st(it), m = s.meas;
+  const row = {rel: it.rel, pick, idx: cur, pt_x: s.pt ? s.pt.x : '', pt_y: s.pt ? s.pt.y : '', nosharp: s.nosharp ? 1 : 0,
+    yolo_cov: it.yolo.found ? it.yolo.cov : '', j5_p_pt: m ? m.readings[0].p : '', raw_proxy_pt: m ? m.readings[1].score : '',
+    r2post_v2_pt: m ? m.readings[2].score : '', v2_state_pt: m ? (m.readings[2].state || '') : '', pt_size: s.pt ? (m ? m.box[2] - m.box[0] : s.size) : '',
+    grid: s.pt && s.grid ? 1 : 0, ...tileCols(s.pt ? s.grid : null)};
+  const r = await fetch('/api/pick', {method: 'POST', body: JSON.stringify(row)});
+  const j = await r.json();
+  if (j.error) { act('save failed: ' + j.error); return; }
+  picks[it.rel] = j.row;
+}
+async function pick(k) {
+  const it = items[cur];
+  if (st(it).pending) await new Promise(res => { const t = setInterval(() => { if (!st(it).pending) { clearInterval(t); res(); } }, 20); });
+  await savePick(String(k));
+  act(`picked ${k} · ${it.file}`);
+  if (cur < items.length - 1) go(cur + 1); else render();
+}
+async function clearPick() { if (picks[items[cur].rel]) { if (String(picks[items[cur].rel].pick) === 'P') st(items[cur]).nosharp = false; await savePick('clear'); act('pick cleared'); render(); } }
+function go(i) { cur = Math.max(0, Math.min(items.length - 1, i)); render(); restore(); }
+function restore() {
+  const it = items[cur], s = st(it), r = picks[it.rel];
+  if (r && !s.restored) {
+    s.restored = true;
+    if (r.pt_x !== '' && r.pt_x !== undefined) { s.pt = {x: +r.pt_x, y: +r.pt_y}; if (r.pt_size) s.size = +r.pt_size; }
+    s.nosharp = String(r.nosharp) === '1';
+    if (String(r.grid) === '1' && s.pt) { const n = v => v === '' || v === undefined ? null : +v; s.grid = {d: n(r.tile_d), rj: n(r.tile_rank_j), r1: n(r.tile_rank_v1), r2: n(r.tile_rank_v2)}; }
+    render();
+  }
+  if (s.pt && !s.meas && !s.pending) measure();
+}
+function prefetch(i) {
+  if (i >= items.length) return;
+  const c = items[i].crop; ['_j.png', '_r.png', '_c.jpg'].forEach(x => { new Image().src = '/crops/' + c.idx + x; });
+  fetch('/api/prep?rel=' + encodeURIComponent(items[i].rel)).catch(() => {});
+}
+function setSize(f) {
+  const s = st(items[cur]); s.size = Math.max(32, Math.min(2048, Math.round(s.size * f)));
+  s.meas = null; render(); if (s.pt) measure();
+}
+function toggleAF() { const s = st(items[cur]); s.af = !s.af; $('bab').classList.toggle('on', s.af); setPanels(); layout(); }
+async function toggleNosharp() {
+  const it = items[cur], s = st(it); s.nosharp = !s.nosharp;
+  if (s.nosharp) { s.pt = null; s.meas = null; s.pc = null; s.grid = null; }
+  $('bns').classList.toggle('on', s.nosharp);
+  // the flag is saved at once: with the frame's 1/2/3 pick when it has one, else as a P row (a clear row when un-flagging)
+  await savePick(realPick(it.rel) || (s.nosharp ? 'P' : 'clear'));
+  act(s.nosharp ? `flagged no sharp point · ${it.file}` : `flag removed · ${it.file}`);
+  if (s.nosharp && cur < items.length - 1) go(cur + 1); else render();
+}
+
+// ---- enlarged neighbour
+function openModal(n, off) {
+  const it = items[cur], c = it.crop;
+  $('mcap').textContent = `neighbour ${off > 0 ? '+' : ''}${off} · ${n.file} · left JPEG, right RAW, same region as the AF crops · Esc closes`;
+  $('mj').firstChild.src = `/crops/n${c.idx}_${n.tag}_j.png`; $('mr').firstChild.src = `/crops/n${c.idx}_${n.tag}_r.png`;
+  $('modal').classList.add('open');
+  fit($('mj').firstChild, $('mj'), c.size[0], c.size[1], true); fit($('mr').firstChild, $('mr'), c.size[0], c.size[1], true);
+}
+const closeModal = () => $('modal').classList.remove('open');
+$('modal').addEventListener('click', closeModal);
+
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if ($('modal').classList.contains('open')) { if (e.key === 'Escape') closeModal(); return; }
+  const k = e.key;
+  if (k === '1' || k === '2' || k === '3') pick(k);
+  else if (k === 'ArrowLeft') go(cur - 1);
+  else if (k === 'ArrowRight') go(cur + 1);
+  else if (k === 'Backspace') { e.preventDefault(); clearPick(); }
+  else if (k === 'p' || k === 'P') toggleNosharp();
+  else if (k === '[') setSize(0.5);
+  else if (k === ']') setSize(2);
+  else if (k === 'b' || k === 'B') toggleAF();
+  else if (k === 'u' || k === 'U') nextUnpicked();
+  else if (k === 'g' || k === 'G') toggleGrid();
+  else return;
+  e.preventDefault();
+});
+['1', '2', '3'].forEach(k => $('b' + k).onclick = () => pick(k));
+$('bprev').onclick = () => go(cur - 1); $('bnext').onclick = () => go(cur + 1);
+$('bclr').onclick = clearPick; $('bns').onclick = toggleNosharp;
+$('bsm').onclick = () => setSize(0.5); $('bsb').onclick = () => setSize(2);
+$('bab').onclick = toggleAF; $('bun').onclick = nextUnpicked; $('bgm').onclick = toggleGrid;
+window.addEventListener('resize', layout);
+for (const id of ['jimg', 'rimg', 'cimg']) $(id).addEventListener('load', layout);
+
+(async () => {
+  act('loading frames...');
+  items = await (await fetch('/items.json')).json();
+  const s = await (await fetch('/api/state')).json();
+  picks = s.picks; cur = s.resume;
+  act(''); render(); restore();
+})();
+</script>
+</body>
+</html>
