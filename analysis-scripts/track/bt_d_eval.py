@@ -200,6 +200,9 @@ class ZRoi:
         self.nk = np.zeros(n, np.int64)
         self.ms = []
 
+    def __getitem__(self, key):  # Bank reads Z['kp'], Z['ds'], Z['nk']
+        return getattr(self, key)
+
     def roi(self, k, ctr):
         gh, gw = self.g.shape[1:]
         side = max(64, int(round(2 * self.c['half'] / 100 * self.ctx.w / self.s / 32)) * 32)
@@ -439,7 +442,7 @@ def stage_run(a):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('stage', choices=['run', 'report', 'strips'])
+    ap.add_argument('stage', choices=['run', 'report', 'strips', 'speed'])
     ap.add_argument('--root', required=True)
     ap.add_argument('--root3', required=True)
     ap.add_argument('--labels', required=True)
@@ -458,7 +461,7 @@ def main():
     else:
         import bt_d_report as rp
 
-        {'report': rp.stage_report, 'strips': rp.stage_strips}[a.stage](a)
+        {'report': rp.stage_report, 'strips': rp.stage_strips, 'speed': rp.stage_speed}[a.stage](a)
 
 
 if __name__ == '__main__':

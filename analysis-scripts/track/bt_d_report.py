@@ -181,6 +181,8 @@ def speed_acc(a, cfgs):
     lines = []
     for p in sorted(glob.glob(os.path.join(a.out, 'res_d_*.pkl'))):
         tag = os.path.basename(p)[6:-4]
+        if 'xro' in tag or tag.startswith(('tit', 'crow', 'reeds', 'sky', 'soccer', 'tern', 'wagtail')):
+            continue  # the XRO family run and smoke tests, not speed variants
         var = _pk(p)
         for c in cfgs:
             E0 = ev.errors(runs, rows, lambda r: base.get((r['burst'], r['target']), {}).get(c))
@@ -196,6 +198,25 @@ def speed_acc(a, cfgs):
                 f' d hit@1 {bp["hit1"][0]:+5.1f} [{bp["hit1"][1]:+.1f}, {bp["hit1"][2]:+.1f}]'
             )
     return lines
+
+
+SPEED_CFGS = (  # the in-sample picks of the first run (and the XLF source pass)
+    'XON_ch3_l0.15_cb1_t1_med',
+    'XON_none_cb0_t0_near',
+    'XON_none_cb0_t0_med',
+    'XLF_ch3_G10_l0.5_A3',
+    'XLF_h3_G10_l0.5_A3',
+)
+
+
+def stage_speed(a):
+    lines = speed_acc(a, SPEED_CFGS)
+    txt = '\n'.join(
+        ['paired vs the same config on agent B torch cache (res_d.pkl); visible rows, burst bootstrap'] + lines
+    )
+    print(txt)
+    with open(os.path.join(a.out, 'speed_acc.txt'), 'w') as f:
+        f.write(txt + '\n')
 
 
 def stage_strips(a):

@@ -177,6 +177,19 @@ def backend(a):
     return XTorch(a.threads, a.topk)
 
 
+def _decode1(path):
+    """-> as point_eval._decode, but one decode (the 1/2 grey) with the 1/4 grey its rounded 2 x 2 box mean"""
+    from field import tjdec
+
+    jpg = pe.cr3.read_cr3(path)[1]
+    w, h, _ = tjdec.header(jpg)
+    g2 = np.ascontiguousarray(tjdec.decode_gray(jpg, None, scale=pe.HALF))
+    hh, ww = g2.shape[0] // 2 * 2, g2.shape[1] // 2 * 2
+    v = g2[:hh, :ww].astype(np.uint16)
+    g4 = ((v[0::2, 0::2] + v[1::2, 0::2] + v[0::2, 1::2] + v[1::2, 1::2] + 2) >> 2).astype(np.uint8)
+    return np.ascontiguousarray(g4), g2, int(w), int(h)
+
+
 def shrink(g, xs):
     """the grey for XFeat: the 1/4 grey itself (xs 4) or its 2 x 2 box mean (xs 8)"""
     if xs == 4:
@@ -246,7 +259,7 @@ def stage_cold(a):
     n = len(paths)
     t0 = time.perf_counter()
     with ThreadPoolExecutor(DEC) as ex:
-        dec = list(ex.map(pe._decode, paths))
+        dec = list(ex.map(_decode1 if a.dec1 else pe._decode, paths))
     g4 = np.stack([x[0] for x in dec])
     g2 = np.stack([x[1] for x in dec])
     w, h = dec[0][2], dec[0][3]
@@ -259,30 +272,41 @@ def stage_cold(a):
     exk = {}
     kx, ky, _, _ = pe.klt_run(g4, exk)
     T['klt'] = time.perf_counter() - t0
+    rc = de.xro_grid()[[de.xroname(x) for x in de.xro_grid()].index(a.roi)] if a.roi else None
     t0 = time.perf_counter()
     sc = w / g4.shape[2] * (a.xs // 4)
     KP = np.zeros((n, a.topk, 2), np.float32)
     DS = np.zeros((n, a.topk, 64), np.float16)
     NK = np.zeros(n, np.int32)
-    for k in range(n):
-        kp, ds = xf(shrink(g4[k], a.xs))
-        m = len(kp)
-        KP[k, :m], DS[k, :m], NK[k] = kp * sc, ds, m
-    T['xfeat'] = time.perf_counter() - t0
+    if not rc or rc['un']:
+        for k in range(n):
+            kp, ds = xf(shrink(g4[k], a.xs))
+            m = len(kp)
+            KP[k, :m], DS[k, :m], NK[k] = kp * sc, ds, m
+        T['xfeat'] = time.perf_counter() - t0
     ctx = MemCtx(a.burst, w, h, g4, g2, pd, kx, ky, exk)
     Z = dict(kp=KP, ds=DS, nk=NK)
     runs = [r for r in ev.load_runs(a.root3) if r['burst'] == a.burst]
     with open(os.path.join(de.ADIR, 'res_chain.pkl'), 'rb') as f:
         ch = pickle.load(f)
-    c = parse_cfg(a.cfg)
+    c = parse_cfg(rc['base'] if rc else a.cfg)
     out = {}
     t0 = time.perf_counter()
+    xo = XOnnx(os.path.join(a.out, 'onnx', 'xfeat.onnx'), a.threads, de.ROI_K) if rc else None
+    T['model load'] += time.perf_counter() - t0
+    t0 = time.perf_counter()
     nfr = 0
+    roims = 0.0
     for r in runs:
         key = (r['burst'], r['target'])
-        out[key] = de.run_xon(ctx, Z, r, {de.CH: ch[key][de.CH]}, c)[0]
+        zz = de.ZRoi(ctx, g4, Z, rc, xo) if rc else Z
+        out[key] = de.run_xon(ctx, zz, r, {de.CH: ch[key][de.CH]}, c)[0]
+        if rc:
+            roims += sum(zz.ms) / 1e3
         nfr += len(r['frames']) - 1
-    T['track'] = time.perf_counter() - t0
+    T['track'] = time.perf_counter() - t0 - roims
+    if rc:
+        T['xfeat ROI'] = roims
     if a.fr:
         t0 = time.perf_counter()
         frc = parse_fr(a.fr)
@@ -291,11 +315,16 @@ def stage_cold(a):
             out[key] = de.fine_recentre(ctx, r, out[key], frc)
         T['fr'] = time.perf_counter() - t0
     load2 = os.getloadavg()
-    tag = f'{a.burst}_{a.xf}_s{a.xs}_k{a.topk}_t{a.threads}' + a.sfx
+    tag = (
+        f'{a.burst}_{a.xf}_s{a.xs}_k{a.topk}_t{a.threads}'
+        + ('_' + a.roi if a.roi else '')
+        + ('_dec1' if a.dec1 else '')
+        + a.sfx
+    )
     with open(os.path.join(a.out, 'cold_%s.pkl' % tag), 'wb') as f:
         pickle.dump(dict(T=T, n=n, targets=len(runs), track_frames=nfr, out=out, load=(load1, load2)), f)
     lines = [
-        f'cold run {tag}: {n} frames, {len(runs)} targets ({nfr} tracked target-frames), cfg {a.cfg} {a.fr}, '
+        f'cold run {tag}: {n} frames, {len(runs)} targets ({nfr} tracked target-frames), cfg {a.roi or a.cfg} {a.fr}, '
         f'xfeat {a.xf} 1/{a.xs} top {a.topk} threads {a.threads}; load average before {load1[0]:.2f}, after {load2[0]:.2f}'
     ]
     tot = 0.0
@@ -303,12 +332,18 @@ def stage_cold(a):
         if k == 'model load':
             lines.append(f'  {k:16s} {v * 1e3:8.0f} ms once')
             continue
-        per = v / (nfr / len(runs) if k in ('track', 'fr') else n) * 1e3
-        if k in ('track', 'fr'):
+        per = v / n * 1e3
+        if k in ('track', 'fr', 'xfeat ROI'):
             per = v / nfr * 1e3  # per target-frame (one target tracked)
         tot += per
         lines.append(f'  {k:16s} {per:8.1f} ms/frame   ({v:.2f} s total)')
     lines.append(f'  {"sum":16s} {tot:8.1f} ms/frame -> {tot * 60 / 1e3:.2f} s for 60 frames (one target)')
+    pr = os.path.join(a.out, 'res_d.pkl')
+    if os.path.exists(pr) and not a.fr and not a.roi:  # sanity: the same config of the eval run on the cached inputs
+        with open(pr, 'rb') as f:
+            rd = pickle.load(f)
+        dmax = max(float(np.nanmax(np.abs(out[k] - rd[k][a.cfg]))) for k in out)
+        lines.append(f'  sanity: max |cold - eval on cached inputs| = {dmax:.3g} full px over {len(out)} targets')
     txt = '\n'.join(lines)
     print(txt)
     with open(os.path.join(a.out, 'timing_cold.txt'), 'a') as f:
@@ -414,6 +449,46 @@ def stage_pprof(a):
     pstats.Stats(pr).sort_stats('tottime').print_stats(14)
 
 
+def stage_dectime(a):
+    """decode microbenchmark, one thread, median ms per frame over the burst: the embedded JPEG read, the full 1/4 grey,
+    the full 1/2 grey, the 1/2 grey of a crop (half side 10 % width, frame centre), and the 1/2 decode plus a 2 x 2
+    mean for the 1/4 grey"""
+    from field import tjdec
+
+    paths = pe.burst_paths(a.bursts, a.burst)
+    R = {k: [] for k in ('read', 'g4', 'g2', 'g2 crop 10%', 'g2 + mean -> g4')}
+    for p in paths:
+        t0 = time.perf_counter()
+        jpg = pe.cr3.read_cr3(p)[1]
+        R['read'].append(time.perf_counter() - t0)
+        w, h, _ = tjdec.header(jpg)
+        t0 = time.perf_counter()
+        tjdec.decode_gray(jpg, None, scale=4)
+        R['g4'].append(time.perf_counter() - t0)
+        t0 = time.perf_counter()
+        tjdec.decode_gray(jpg, None, scale=2)
+        R['g2'].append(time.perf_counter() - t0)
+        hs = int(0.1 * w) // 16 * 16
+        x0, y0 = (w // 2 - hs) // 16 * 16, (h // 2 - hs) // 16 * 16
+        t0 = time.perf_counter()
+        tjdec.decode_gray(jpg, (x0, y0, x0 + 2 * hs, y0 + 2 * hs), scale=2)
+        R['g2 crop 10%'].append(time.perf_counter() - t0)
+        t0 = time.perf_counter()
+        _decode1(p)
+        R['g2 + mean -> g4'].append(time.perf_counter() - t0 + 0.0)
+    lines = [
+        f'decode microbenchmark {a.burst} ({len(paths)} frames, {w}x{h}, one thread, perf_counter, median; load {os.getloadavg()[0]:.2f})'
+    ]
+    for k, v in R.items():
+        lines.append(
+            f'  {k:18s} {np.median(v) * 1e3:7.1f} ms/frame' + ('  (includes the read)' if k.startswith('g2 +') else '')
+        )
+    txt = '\n'.join(lines)
+    print(txt)
+    with open(os.path.join(a.out, 'timing_decode.txt'), 'a') as f:
+        f.write(txt + '\n')
+
+
 def stage_tcheck(a):
     """torch XFeat ms per frame at several thread counts (median after a warm-up, perf_counter)"""
     g4 = np.load(os.path.join(a.root, 'cache', a.burst, 'g4.npy'), mmap_mode='r')
@@ -464,7 +539,7 @@ def stage_cache(a):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('stage', choices=['cold', 'onnxexp', 'check', 'tcheck', 'cache', 'pprof'])
+    ap.add_argument('stage', choices=['cold', 'onnxexp', 'check', 'tcheck', 'cache', 'pprof', 'dectime'])
     ap.add_argument('--root', required=True)
     ap.add_argument('--root3', required=True)
     ap.add_argument('--labels', required=True)
@@ -480,6 +555,8 @@ def main():
     ap.add_argument('--tag', default='')
     ap.add_argument('--sfx', default='')
     ap.add_argument('--profile', action='store_true')
+    ap.add_argument('--roi', default='', help='cold: an XRO config (keypoints on the crop around the prediction)')
+    ap.add_argument('--dec1', action='store_true', help='cold: one decode (1/2 grey), the 1/4 grey its 2 x 2 mean')
     a = ap.parse_args()
     fn = {
         'cold': stage_cold,
@@ -487,6 +564,7 @@ def main():
         'check': stage_check,
         'tcheck': stage_tcheck,
         'pprof': stage_pprof,
+        'dectime': stage_dectime,
         'cache': stage_cache,
     }[a.stage]
     if a.profile:
