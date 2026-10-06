@@ -214,7 +214,7 @@ class Measurer:
         r2v = float(r2post) if r2post is not None else float('nan')
         rv = RD.reading('RAW v2', pct_rank_in(self.dist_v2.get(st, []), r2v), r2v, [], info3, state=o.get('state'))
         t['v2'] = time.perf_counter() - t1
-        return dict(box=list(box), readings=[jr, rr, rv], ms={k: round(1e3 * v, 1) for k, v in t.items()})
+        return dict(box=list(box), readings=[jr, rr, rv], fa_tile75=row['fa_tile75'], ms={k: round(1e3 * v, 1) for k, v in t.items()})  # fmt: skip
 
     def crops(self, rel, box):
         """JPEG and RAW crops of the point box plus the AF view's relative margin, saved as PNGs in the pcrops folder
