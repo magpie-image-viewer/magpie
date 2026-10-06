@@ -11,7 +11,9 @@ candidates from XFeat:
   XFeat       the keypoints and 64-dimension descriptors of the preview grey (ONNX on the CPU, xfeat.onnx in the models
               folder; the sparse step stays here in numpy: top-k, bicubic descriptor sampling)
   Seed Bank   the descriptors of the keypoints near the click (and near accepted points) are matched mutually against
-              each frame's descriptors; the proposed points are clustered; a cluster is a candidate scored n / (n + 8)
+              each frame's descriptors; the proposed points are clustered; a cluster is a candidate scored n / (n + 8).
+              Each frame's candidates are made as soon as its XFeat result is in, in frame order from the seed, while
+              the pool still decodes and runs XFeat on the later frames
   Point Runner  Leapfrog Steering over the candidates, steered by the box chain of the combined tracker
               (field/track.py) where it holds a detection, with the H3 carry between the anchors
 
@@ -49,7 +51,8 @@ RUN = dict(mode=2, prior=2, gap=5, lam=0.5, agree=3.0, tau=TAU, pan_src=1, threa
 RUN_H3 = dict(mode=0, pan_src=1, threads=1)  # the fallback: the H3 carry from the click
 G2_BYTES = 4e9  # the 1/2 and 1/4 greys of the burst held at once; a longer burst is refused
 WORKERS = 4  # frames prepared at once (decode and XFeat)
-ORT_THREADS = 2  # onnxruntime threads of one XFeat call
+ORT_THREADS = 4  # onnxruntime threads of one XFeat call (WORKERS calls run at once)
+GREY_SRC = 2  # the grey the runner reads as g2: 2 the full JPEG at DCT scale 1/2 (the shipped, parity-tested input); 0 the preview grey or 4 the full JPEG at 1/4 are faster but lose about 9 points of in-burst hit@1 and hit@3 on the crow and tit bursts (rejected)
 
 _PTRACK = (30, 31, 32, 33)  # SHARP_STRUCT_PTRACK_PARAMS, _CAND, _INPUT, _TIMES
 
@@ -472,14 +475,18 @@ def confidence(flags):
 # ---- one burst ------------------------------------------------------------------------------------------------
 
 
-def _grey_half(jpg):
-    """-> (the 1/2 grey (contiguous uint8), the 1/4 grey as its 2 x 2 box mean, full width, full height)"""
-    W, H, _ = tjdec.header(jpg)
-    g2 = np.ascontiguousarray(tjdec.decode_gray(jpg, None, scale=2))
+def _mean4(g2):
+    """the 2 x 2 box mean of a grey (an odd last row or column dropped) -> uint8"""
     hh, ww = g2.shape[0] // 2 * 2, g2.shape[1] // 2 * 2
     v = g2[:hh, :ww].astype(np.uint16)
-    g4 = ((v[0::2, 0::2] + v[1::2, 0::2] + v[0::2, 1::2] + v[1::2, 1::2] + 2) >> 2).astype(np.uint8)
-    return g4, g2, int(W), int(H)
+    return ((v[0::2, 0::2] + v[1::2, 0::2] + v[0::2, 1::2] + v[1::2, 1::2] + 2) >> 2).astype(np.uint8)
+
+
+def _grey_half(jpg, scale=2):
+    """-> (the grey of the JPEG at DCT scale 1/scale (contiguous uint8), its 2 x 2 box mean, full width, full height)"""
+    W, H, _ = tjdec.header(jpg)
+    g2 = np.ascontiguousarray(tjdec.decode_gray(jpg, None, scale=scale))
+    return _mean4(g2), g2, int(W), int(H)
 
 
 def _mem(n, W, H):
@@ -509,24 +516,42 @@ def follow(read, prvw, n, seed_i, pt, boxes=None, dets=None, xf=True):
     T = dict(read=[], g2=[], prvw=[], net=[], post=[], cands=[])
     sizes = []
 
+    # the greys are held for the whole burst (the runner reads them on every call): refuse a burst that does not fit
+    jpg, W0, H0 = read(seed_i)
+    pj0 = prvw(seed_i) if GREY_SRC == 0 else None
+    from_prvw = pj0 is not None  # g2 is the preview grey: no frame but the seed is read in full, all share its size
+    if _mem(n, W0, H0) > G2_BYTES:
+        raise Unavailable(f'{n} frames of {W0} x {H0} px do not fit in memory for the Point Tracker')
+
     def prep(i):
         t0 = time.perf_counter()
-        jpg, W, H = read(i)
-        t1 = time.perf_counter()
-        g4, g2, W, H = _grey_half(jpg)
-        t2 = time.perf_counter()
-        T['read'].append(t1 - t0)
-        T['g2'].append(t2 - t1)
+        pj = prvw(i) if sess is not None or from_prvw else None
+        pg = None
+        if from_prvw:
+            if pj is None:
+                raise Unavailable(f'frame {i} has no preview')
+            W, H = W0, H0
+            t1 = time.perf_counter()
+            pg = np.ascontiguousarray(tjdec.decode_gray(pj, None, scale=1))
+            g2, g4 = pg, _mean4(pg)
+            T['prvw'].append(time.perf_counter() - t1)
+            T['g2'].append(0.0)
+        else:
+            jpg, W, H = read(i)
+            t1 = time.perf_counter()
+            g4, g2, W, H = _grey_half(jpg, GREY_SRC or 2)
+            T['read'].append(t1 - t0)
+            T['g2'].append(time.perf_counter() - t1)
         kp = ds = None
         if sess is not None:
-            pj = prvw(i)
-            if pj is not None:
-                t3 = time.perf_counter()
-                pg = np.ascontiguousarray(tjdec.decode_gray(pj, None, scale=1))
-                T['prvw'].append(time.perf_counter() - t3)
-                sx, sy = W / pg.shape[1], H / pg.shape[0]
-            else:  # no preview: the 1/4 grey
-                pg, sx, sy = g4, W / g4.shape[1], H / g4.shape[0]
+            if pg is None:
+                if pj is not None:
+                    t3 = time.perf_counter()
+                    pg = np.ascontiguousarray(tjdec.decode_gray(pj, None, scale=1))
+                    T['prvw'].append(time.perf_counter() - t3)
+                else:  # no preview: the 1/4 grey
+                    pg = g4
+            sx, sy = W / pg.shape[1], H / pg.shape[0]
             t4 = time.perf_counter()
             kp, ds, dt = xfeat(sess, pg)
             T['net'].append(dt)
@@ -534,10 +559,6 @@ def follow(read, prvw, n, seed_i, pt, boxes=None, dets=None, xf=True):
             kp = kp * np.array([sx, sy], np.float32)
         return g4, g2, W, H, kp, ds
 
-    # the greys are held for the whole burst (the runner reads them on every call): refuse a burst that does not fit
-    jpg, W0, H0 = read(seed_i)
-    if _mem(n, W0, H0) > G2_BYTES:
-        raise Unavailable(f'{n} frames of {W0} x {H0} px do not fit in memory for the Point Tracker')
     fwd = list(range(seed_i, n))
     rev = list(range(seed_i, -1, -1))
     order = [seed_i]
@@ -556,32 +577,41 @@ def follow(read, prvw, n, seed_i, pt, boxes=None, dets=None, xf=True):
         if m < 2:
             fl[0] = 1
             return pts, fl, 0, None, 0.0
-        res = [futs[i].result() for i in idx]
-        g4, g2 = [r[0] for r in res], [r[1] for r in res]
-        if any(a.shape != g4[0].shape for a in g4) or any(a.shape != g2[0].shape for a in g2):
-            raise Unavailable('the frames of the burst differ in size')
+        res = [futs[idx[0]].result()]
         W = res[0][2]
         cands = src = coast = None
         bank0 = 0
-        if sess is not None:
-            kps, dss = [r[4] for r in res], [r[5] for r in res]
-            bank = Bank(kps, dss, W)
+        if (
+            sess is not None
+        ):  # the candidates of a frame as soon as its XFeat result is in: they hide behind the others' decode and net
+            bank = Bank([res[0][4]], [res[0][5]], W)
             bank.grow(0, np.asarray(pt, np.float64))
             bank0 = len(bank.d)
             cands = [[] for _ in range(m)]
             src = np.full((m, 2), np.nan)
             coast = np.ones(m, np.uint8)
+        t_c = 0.0
+        for j in range(1, m):
+            r = futs[idx[j]].result()
+            res.append(r)
+            if sess is None:
+                continue
             t0 = time.perf_counter()
-            for j in range(1, m):
-                cs = bank.candidates(j)
-                if not cs:
-                    continue
+            bank.kp.append(r[4])
+            bank.ds.append(r[5])
+            cs = bank.candidates(j)
+            if cs:
                 cs.sort(key=lambda c: -c[2])
                 cands[j] = [(float(c[0][0]), float(c[0][1]), float(c[2])) for c in cs]
                 src[j], coast[j] = cs[0][0], 0
                 if cs[0][1] >= BANK_GROW:
                     bank.grow(j, cs[0][0])
-            T['cands'].append(time.perf_counter() - t0)
+            t_c += time.perf_counter() - t0
+        if sess is not None:
+            T['cands'].append(t_c)
+        g4, g2 = [r[0] for r in res], [r[1] for r in res]
+        if any(a.shape != g4[0].shape for a in g4) or any(a.shape != g2[0].shape for a in g2):
+            raise Unavailable('the frames of the burst differ in size')
         box = np.nan_to_num(np.array([boxes[i] if boxes[i] is not None else (0, 0, 0, 0) for i in idx], np.float64))
         det = np.array([bool(dets[i]) and boxes[i] is not None for i in idx], np.uint8)
         R = Runner(g4, g2, W, RUN if sess is not None else RUN_H3)

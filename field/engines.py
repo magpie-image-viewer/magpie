@@ -21,6 +21,7 @@ installed packages.
 
 import importlib.util
 import os
+import re
 from pathlib import Path
 
 from . import paths
@@ -294,7 +295,7 @@ TRACKER_INFO = {
     'point': (
         'Point Tracker',
         'One click gives the clicked point on every frame of the burst, with the pan cancelled, next to the Detector '
-        "Tracker's box. XFeat matches around the click steer the Point Runner. About 140 ms per frame; needs the XFeat "
+        "Tracker's box. XFeat matches around the click steer the Point Runner. About 100 ms per frame (6 s for 62 frames on 16 threads); needs the XFeat "
         'model (launch.py --get-models), else the point follows a plain carry.',
     ),
     'combined': (
@@ -333,15 +334,20 @@ def _opts_tracker(ctx):
     ]
     for k in ('point', 'combined', 'classic'):
         name, tip = TRACKER_INFO[k]
+        note = ''
         if k == 'point' and ctx.get('point_note'):
             tip += f' Right now: {ctx["point_note"]}; the point follows a plain carry.'
+            note = 'H3 carry only: ' + re.split(r'[;(]', ctx['point_note'])[0].strip()
         w = (
             ''
             if k in ok
             else why.get(k)
             or ('the neural networks are off' if not nn and k == 'combined' else 'not available in this viewer')
         )
-        opts.append(_o(k, name, k in ok, w, tip))
+        o = _o(k, name, k in ok, w, tip)
+        if note:
+            o['note'] = note  # the short reason: the Burst tracker card shows it beside the switch
+        opts.append(o)
     return opts
 
 
