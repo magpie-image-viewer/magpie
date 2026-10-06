@@ -1,0 +1,203 @@
+# eagle knowledge base: RAW and JPEG sharpness, noise, SNR
+
+Condensed digest of the Magpie noise and sharpness record. Facts, numbers with protocol and row counts, causes, open
+questions. Every result is labelled with its label source: **human** (the user's own grades or picks) or **agent**
+(Claude agents acting as raters, or automatic proxies). First built 2026-10-07.
+
+Units: "sensor px" = full-resolution photosite pitch; "half px" = one Bayer-plane sample (2 sensor px); frequencies in
+cycles per half px unless stated.
+
+## 1. Task and evaluation protocol
+
+- Goal: rate the focus of the subject inside the AF zone of a Canon CR3 frame (sharp vs soft), from the RAW and/or the
+  embedded JPEG; the reading feeds the Fusion Score and the focus levels.
+- Main test set ("854 set"): 854 frames graded by the user (**human**), 839 usable; target `a` = sharp (515) vs soft
+  (324). Bodies mostly R5 Mark II; ISO up to 12800+.
+- Metric: univariate AUC, burst-bootstrap 95 % CI (resample bursts, not frames, because frames in a burst are
+  correlated). New readings are reported as the paired AUC difference against v1 on the same rows, with its
+  burst-bootstrap CI.
+- ISO bands: < 1600 / 1600-5000 / >= 6400. Caution: in the 854 set the < 1600 band has 50 rows, all sharp, so the 854
+  test cannot see a low-ISO false-sharp failure (round 3 does, below).
+- Fusion test: add the reading to the Fusion Score fit (merged5 protocol, `field/merged.py`) and compare the
+  cross-validated AUC with and without it. Reference numbers below; in-sample fits read higher (0.924 seen) and must
+  not be compared with cross-validated ones.
+- Zone picks (**human**): the user picks, on a zone where readings disagree, which reading is right.
+  - Round 2: picks against the JPEG reading on disputed zones.
+  - Round 3: phone rater (`rater3`), crop on top, reading cards as pick buttons. Data: `$MAGPIE_DATA/_scratch/rawnoise/rater3/`
+    (`picks.csv`, `items.json`), analysis `rater3/analysis/picks3.py`.
+  - Agreement rule (the user's): a reading counts as right when it agrees with the picked one ("If JPEG says 0.01 and
+    v3n4 says 0.05 - they're essentially equal"). Strict rule: within 0.15 of the picked reading's rank.
+  - Selection bias: items are chosen where readings disagree, so about 0.5 accuracy is the expected baseline, and an
+    accuracy here is not an AUC.
+
+## 2. Readings
+
+Numbers: AUC on the 854 set (839 rows, target a, **human** labels), burst-bootstrap CI, unless stated.
+
+### JPEG
+- Library View JPEG edge measure (`field/libview.py`, sharplib box features): local steepest gradients relative to
+  contrast in tiles. Strong because it is local (no area dilution) and contrast-normalised.
+- J5 shipped 0.834 (in-sample fit); J5 refit 0.797; ISO >= 6400: J5 0.601, refit 0.540. JPEG-only Fusion 0.869 (the
+  "JPEG about 0.87" quoted in notes is this Fusion number, not a univariate one).
+- Failure modes: in-camera NR erases low-contrast texture at high ISO; sharpening halos; demosaic. Round 3: best
+  reading at ISO < 1600 (0.93 agreement), worst at ISO >= 6400 (0.47).
+
+### v1 (`lum_r2post`, RAW spectral)
+- RAW luminance spectrum in the AF zone, ratio of a high band to a reference band, noise-floor corrected with the
+  per-frame noise model, Bayesian posterior shrinkage (r2post). Code: `field/rawfeat.py`.
+- AUC 0.879 [0.847, 0.908]. ISO 1600-5000: 0.889. ISO >= 6400: 0.877 (univariate, v3n note). "v1 total" (with the Ln
+  term) 0.882, ISO >= 6400 0.906 (v3 note): two different quantities, both called v1 in notes.
+- Fusion with v1: 0.909 (cross-validated); M_v1 variant 0.903.
+- Failure modes: area dilution (a thin sharp structure in a flat zone reads soft); textured soft zones read sharp (energy
+  is not width). Round 3 ISO < 1600: the user says soft on 11 of 14, v1 calls 10 of them sharp (agreement 0.07).
+- `field/rawfeat.py:75-90` NOISE_A table: a(ISO) fitted from auto-minus-cross green power in 0.175-0.25 cyc/px on the
+  854 frames; non-monotone in ISO (e.g. 2500: 18.5, 3200: 14.5, 6400: 14.5, 8000: 22.2). The spikes (v2, v3n) measure a
+  per frame instead. Open: whether the table's non-monotonicity costs v1 anything.
+
+### v2 (rawdetail-v2: G1xG2 cross spectrum)
+- Per-frame noise (quincunx G1 residual, q25 per mean bin, fit through the Dark Strip b), then the G1xG2 cross
+  spectrum per band with a z score and a state (detail / lowsnr / nodetail at z = 3).
+- AUC 0.856, paired vs v1 -0.023 [-0.052, -0.002]; ISO >= 6400 0.821. In Fusion M_v2 - M_v1 at ISO >= 6400 = -0.121.
+- Synthetic white noise: v1 called sharp 5-20 %, v2 0 % (no false sharp). Real stacks: v2 mostly nodetail (303 of 380
+  frames nodetail, 21 detail): too conservative.
+- Round 2 (J-picked accuracy, **human** picks): v2 0.843 vs v1 0.396.
+
+### v3 / v3n (n1-n4)
+- v3: decomposition of v1 terms. n1 0.880 (same as v1), n2 and n3 the same.
+- n4: zone subtiles. Old n4 0.839, -0.040 vs v1, ISO >= 6400 0.778. It had a grid bug (subtiles tiled the 288 px
+  window, not the zone). Fixed (v3n.zone_starts, on main via the `rater3` merge): AUC 0.842 [0.787, 0.887], vs v1
+  -0.037 [-0.070, -0.010], ISO >= 6400 0.776. The fix did not change the 854 verdict.
+- Round 2: n1 0.415, n4 0.673 (J-picked accuracy).
+
+### Edge readings (rawedge spike, `notes/2026-10-07-rawedge.md`)
+- e0 0.765, e0p 0.796, e1 0.826 (ISO 1600-5000 0.871), e1p 0.786, e2k4/k6/k8 0.638/0.632/0.620, e2q6 0.665, e3 0.607,
+  e3q 0.640. Library-side ed_w_med 0.416, flat_share 0.447. In Fusion every edge reading sits at the JPEG-only floor
+  (about 0.868): no add-on value measured.
+- Round 2: e1 0.881 J-picked accuracy (highest), FB tiles read sharp: v1 30/77, n4 51, e1 77.
+- e2 (erf fit on L = (G1+G2)/2) flaws found 2026-10-07 (derived, checked on synthetic data, proto check 7):
+  - Averaging G1 and G2 at the same index mixes samples one sensor px apart along the diagonal: noise-free true
+    sigma 0.8 sensor px reads 0.95 for axis-aligned normals, 0.80 at 45 deg, 1.08 at 135 deg. The split-plane fit at
+    true positions reads 0.79-0.80 at all four.
+  - Detection and fit share the same noise (selection bias: edges chosen where noise steepened them).
+  - Median pooling over the zone is dominated by bokeh edges (R52_1761: median 6.4, q25 3.5).
+  - A MODEL_FLOOR clamp hides fits that run into the grid floor.
+- e3 is a gradient/contrast ratio, the same form as the Defocus Map range ratio; 0.607.
+
+### Fusion Score (`field/merged.py`, `docs/viewer/FOCUS-MODEL.md`)
+- merged5: v1 + JPEG + priors. Cross-validated 0.909; JPEG-only 0.869.
+
+### Other algorithms (map: `docs/viewer/ALGORITHMS.md`)
+- Noise Gate (`field/rawgate.py`): fa_sn >= 2.3 or the Noise Anchor threshold; GATE_V g5.
+- Noise Anchor: threshold 2.3 x clamp(ratio, 0.4, 1.0); reference ln fa_sn = 0.7733 + 0.3821 ln(ISO/1600).
+- Bayer Denoiser (`field/denoise.py`): cross-channel Wiener.
+- Defocus Map (sharplib): range ratio per 4 px cell. Subject vs background proxy AUC 0.76 (**agent**/YOLO proxy labels,
+  not human). The RAW defocus map was negative (0.65).
+- Lens Floor (`field/lensfloor.py`): median Defocus Map sigma in the AF box of up to 24 frames rated sharp by the
+  analysis, with an Airy floor 0.42 * 0.55 um * N (1 + m) / pitch; CAL_V lf2.
+- FIELD-SHARPNESS-GT raters are Claude agents (**agent** labels). Motion-blur labels in the motion-blur note are
+  agent proxies.
+
+## 3. Round-3 zone picks (**human**, the user's own picks on disputed zones)
+
+- n = 119. Picked reading: n4 52, jpeg 48, n1 9, v2 7, v1 3. The user's side is sharp on 68 of 119.
+- Agreement rule, burst-bootstrap CI: jpeg 0.57 [0.48, 0.66]; v1 0.50 [0.41, 0.60]; v2 0.44 [0.34, 0.53]; n1 0.50
+  (identical to v1); n4 as shown 0.60 [0.50, 0.69]; n4 fixed 0.55.
+- Per ISO band (agreement):
+  - < 1600 (n 14): jpeg 0.93; v1, v2, n1 0.07; n4 0.14. User says soft on 11 of 14; v1 calls 10 sharp. **The RAW
+    spectral readings call low-ISO soft zones sharp.** Small n.
+  - 1600-5000 (n 52): jpeg 0.58, v1 0.50, n4 0.60.
+  - >= 6400 (n 53): jpeg 0.47, v1 0.62, n4 0.72 (fixed 0.66).
+- Strict rule: jpeg 0.50, v1 0.39, v2 0.33, n4 0.51 (fixed 0.45).
+- Picks made after the n4 fix (65 rows): jpeg 0.45, v1/v2/n1 0.57, n4 0.63. Earlier picks lean toward the n4 card the
+  user saw (presentation bias).
+- Paired: v1 vs fixed n4, only-v1-right 8 vs only-n4-right 14; v1 vs jpeg 48 vs 56.
+- Reading: JPEG wins at low ISO, RAW wins at high ISO; the crossover is in 1600-5000. Any new RAW reading must fix the
+  low-ISO false-sharp (texture energy) without losing the high-ISO advantage.
+
+## 4. Noise model per body
+
+- Model: var(DN) = a * m + b, m = signal above black (DN). b from the Dark Strip (masked optical-black columns), a per
+  frame (quincunx residual fit, v2 spike).
+- R5 Mark II: a / (ISO/1000) = 2.5-2.7 for ISO >= 500 (median 2.633, sd 0.190 over 159 frames); ISO 100-320 give 2.8-3.6
+  (n 1-2 per key). Per-frame vs pooled a: relative sd 0.042; using pooled a changes no state (0 of 172). b grows from
+  19 (ISO 100) to 7930 DN^2 (ISO 12800).
+- R1: a / (ISO/1000) 1.36-1.81 (median 1.44, r1 probe) vs 1.29-1.62 (v2 spike): the two notes disagree on the range.
+  R1/R5II gain ratio 0.55 vs pixel-area ratio (6.00/4.39)^-2 = 0.535 (derived; consistent).
+- R5: 2.76-3.33 (r1 probe) vs 2.61-3.69 (v2 spike). Any gain prior or sanity range must be per body.
+- Pattern: R5 Mark II Dark Strip shows a GxRB coherence floor 0.50-0.85 (not at the null); R1 G1xG2 and GxRB at the null.
+  G1/G2 gain difference -0.26 to +0.39 % (R1 and controls), mostly an additive black offset that does not carry over from
+  the strip to the image.
+- EFC vs electronic (R5 Mark II ISO 12800, n 6 vs 8): a equal, b +10 %. Mechanical shutter untested locally.
+- Prototype assumption (not measured): b = (2.5 a)^2 + 19 for synthetic data.
+
+## 5. Refuted or failed ideas
+
+- Global zone spectra as a width measure: energy is not width (area dilution, texture energy). v1 remains best on the
+  854 AUC but fails low-ISO textured soft zones (round 3).
+- G1xG2 cross spectrum as the main reading (v2): removes false sharp on noise but goes nodetail on most real frames;
+  -0.023 vs v1.
+- Zone subtiles (n4): -0.037 vs v1 on 854 after the grid fix; wins round-3 picks at ISO >= 6400.
+- Gradient/contrast ratio estimators (e3, Defocus Map range ratio, the Gemini CCST acutance): 0.607-0.640; the ratio
+  saturates for sharp edges (proto check 8: true 0.2-0.5 half px all read 0.8-1.2).
+- L-averaged erf fits with median pooling (e2): 0.62-0.67 (causes above).
+- RAW Defocus Map: 0.65.
+- Edge readings as Fusion add-ons: none above the JPEG-only floor so far.
+
+## 5a. Edge-width limits (synthetic, eagle prototype 2026-10-07, derived and checked numerically)
+
+- A split-green parametric edge fit (detect on one green plane, fit on the other at true sensor positions) recovers
+  s 0.7-4.0 sensor px within about 5 % for C = 800 DN edges from ISO 100 to 12800, with sd near the Cramer-Rao bound;
+  pure noise gives nodetail at every ISO. Prototype: `notes/eagle/proto/2026-10-07-split-green-edge.py`.
+- Information limit: sd(log2 s) scales as sigma_n / C and 1 / sqrt(edge length). At ISO 6400 a C = 200 edge on 1000 DN
+  (1.5 sigma_n) is detected (t 13-28) but its width has sd 0.7-1.5: no reading. A width to +-20 % at s 0.7 needs C about
+  2 sigma_n over a 256 px edge, about 3 sigma_n over 100 px. Lowering detection thresholds does not help.
+- Fitting R and B with shared position and width (own levels) cuts sd by about 30 % and extends C = 800 edges to ISO 25600.
+- Pooling by the sharpest credible contour (smallest log2 s + 1 sd) reads a mixed zone (sharp 0.8 + bokeh 4) as 0.67-0.98
+  up to ISO 12800, where the median reads 3.4-4.1; it fails at 25600.
+
+## 6. Open questions
+
+- Does an edge-width reading that is honest about precision (split-plane fit, sharpest-credible pooling) beat e2 and add
+  to Fusion? Proposal: `notes/eagle/2026-10-07-raw-edge-proposal.md`.
+- Low-ISO false sharp in v1 (round 3, n 14): is it texture energy, sharpening-free RAW detail on soft subjects, or a
+  zone-vs-subject mismatch?
+- Motion blur: any width pooled over orientations hides anisotropy; a per-orientation output is needed.
+- NOISE_A table vs per-frame a in the runtime v1.
+- Per-body a ranges disagree between the r1 probe and the v2 spike.
+- Problem statement quotes an edge sigma of about 0.4 half px; e2 measured about 1.9 sensor px on R52_9726. Physical
+  floor (below) is 0.7-0.8 sensor px = 0.35-0.4 half px, so 0.4 half px is the in-focus floor, not a typical value.
+
+## 7. Optics and Canon facts
+
+Derived (not measured):
+- Airy PSF Gaussian sigma about 0.42 lambda N (lambda 0.55 um): f/2.8 0.65 um, f/8 1.85 um.
+- Pixel aperture (100 % fill box) sigma = pitch / sqrt(12) = 0.29 sensor px.
+- OLPF: 4-spot birefringent filter, spot spacing about one pitch; Gaussian-equivalent sigma about 0.5 sensor px
+  (inferred; Canon does not publish the strength).
+- Sum in quadrature: in-focus floor about 0.7-0.8 sensor px on the R5 Mark II at f/2.8-f/5.6. Discrimination needed:
+  sharp 0.7-0.8 vs slightly soft 1.0-1.5 sensor px.
+- Thin-lens defocus blur: circle of confusion c = A |s - s_f| / s * f / (s_f - f) (A aperture diameter); sigma about
+  c / 4 for a disc.
+
+Cited (Canon specifications and reviews; checked 2026-10-07):
+- EOS R5 Mark II: 45 MP stacked back-illuminated CMOS, pitch 4.39 um, low-pass filter fitted.
+- EOS R1: 24.2 MP stacked BSI, pitch 6.00 um, low-pass filter, cross-type dual-pixel AF.
+- EOS R6 Mark III: 32.5 MP, pitch 5.16 um, low-pass filter; 12-bit RAW at 40 fps electronic shutter.
+- EOS R5: 45 MP front-illuminated, 4.39 um. EOS R8 5.98 um, RP 5.76 um, EOS R 5.36 um.
+- C-RAW is lossy (CRX wavelet quantisation); published comparisons show noise-spectrum differences only at ISO >= 25600.
+- Local CR3 files checked (9,401 files, `notes/2026-10-06-raw-bit-depth.md`): all 14-bit.
+- LibRaw R6 Mark III: black level issue, true black 512 (`notes/libraw-r6-mark-iii.md`).
+- Dual pixel: the CR3 main image is the sum of the two photodiodes; no DPAF trace in the R1 summed RAW (r1 probe:
+  per-site gain difference < 0.010 % at ISO 100, direction response inside the control spread).
+- R1 masked areas: 128 columns left and 120 rows top; Dark Strip columns 8-118 (r1 probe).
+
+## 8. Contradictions in the record (to resolve, not to quote blindly)
+
+- v1 0.879 (lum_r2post) vs 0.882 ("v1 total" with Ln); ISO >= 6400 0.877 vs 0.906 for the same two.
+- Fusion 0.909 / 0.903 (cross-validated variants) vs 0.924 (in-sample).
+- JPEG "about 0.87" (= JPEG-only Fusion) vs J5 0.834 / refit 0.797 univariate.
+- n4 numbers before and after the grid fix are both in notes.
+- M1 band comments in code vs the bands the code uses (REF 0.0625-0.1125, B2 0.1625-0.25 cyc/px in code).
+- The v2 spike says "no human labels locally"; the 854 set and the round picks are human.
+- The problem statement asks for "a few ms" per zone; the user dropped the CPU budget on 2026-10-07 (results first,
+  optimisation later).
