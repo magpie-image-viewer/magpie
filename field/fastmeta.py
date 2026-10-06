@@ -42,7 +42,7 @@ BUILD_HELP = (
 )
 
 # R5 Mark II and RF maker-note tags that stock exiftool lacks (the exiftool fork branch canon-r5m2-makernotes) and that
-# become row columns; the last 13 need the CTMD read of an R5 Mark II (the file path)
+# become row columns; the 13 before RawBitDepth need the CTMD read of an R5 Mark II (the file path)
 KEYS = (
     'Extender',
     'ExitPupilCode',
@@ -65,6 +65,7 @@ KEYS = (
     'AFDetectedParts',
     'AFTrackingArea',
     'AFEyeUsed',
+    'RawBitDepth',  # bits per sample of the coded RAW (CMP1 box); any CRX body
 )
 
 

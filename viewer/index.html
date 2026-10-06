@@ -4693,6 +4693,7 @@
       { id: 'shutmode', label: 'Shutter mode', lv: 3, set: true, r: fr => fr.ShutterMode && rxD('shutter', esc(fr.ShutterMode)) },
       { id: 'is', label: 'IS', lv: 3, set: true, r: fr => fr.ImageStabilization && rxD('IS', esc(fr.ImageStabilization)) },
       { id: 'quality', label: 'Quality', lv: 3, set: true, r: fr => fr.Quality && esc(fr.Quality) },
+      { id: 'rawbits', label: 'RAW bit depth', lv: 3, r: fr => fin(fr.RawBitDepth) && rxD('RAW', `${fr.RawBitDepth}-bit`) },   // CMP1 box; null on a row from an older cache until the server fills it
       { id: 'focusmode', label: 'Focus mode', lv: 3, set: true, r: fr => fr.FocusMode && esc(fr.FocusMode) },
       { id: 'areamode', label: 'AF area', lv: 3, set: true, r: fr => fr.AFAreaMode && esc(fr.AFAreaMode) },
       { id: 'subj', label: 'Subject to detect', lv: 3, set: true, r: fr => fr.SubjectToDetect && rxD('subject', esc(fr.SubjectToDetect)) },
@@ -4726,7 +4727,7 @@
       { id: 'blackout', label: 'Blackout-free shooting (R5 Mark II)', lv: 3, r5: true, r: fr => fr.BlackoutFreeShooting && rxD('blackout-free', esc(fr.BlackoutFreeShooting)) },
     ];
     const RX_DEF = ['file', 'br1', 'time', 'burst', 'br2', 'fl', 'shutter', 'fnum', 'iso', 'ec', 'br3', 'lens', 'body', 'br4', 'mode', 'ecs', 'meter', 'wb',
-      'br5', 'drive', 'shutmode', 'is', 'quality', 'br6', 'focusmode', 'areamode', 'subj', 'servo', 'wat', 'br7', 'pstyle', 'sharp', 'nr',
+      'br5', 'drive', 'shutmode', 'is', 'quality', 'rawbits', 'br6', 'focusmode', 'areamode', 'subj', 'servo', 'wat', 'br7', 'pstyle', 'sharp', 'nr',
       'br8', 'camburst', 'ext', 'ismode', 'afsees', 'br9', 'temp', 'poweron', 'lensdrive', 'exitpupil', 'blackout'];
     const RX = {
       order: [].concat(store.get('ui.rorder', [])), hidden: [].concat(store.get('ui.rhidden', [])), lvl: store.get('ui.rlevel', {}) || {},
