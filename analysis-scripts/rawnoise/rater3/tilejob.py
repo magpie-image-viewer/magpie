@@ -31,3 +31,12 @@ def box_job(job):
     """(rel, idx, boxes) -> dict(idx, boxes, tiles): the records of the listed boxes of one frame"""
     rel, idx, boxes = job
     return dict(idx=idx, boxes=boxes, tiles=[registry.tile_record(grid._M.measure_box(rel, tuple(b))) for b in boxes])
+
+
+def v3_job(job):
+    """(rel, idx, boxes) -> dict(idx, vals): the RAW v3 scores {variant: value or None} of the listed boxes of one frame; the
+    frame's bundle is built once (Measurer cache)"""
+    import v3
+
+    rel, idx, boxes = job
+    return dict(idx=idx, vals=[v3.scores(grid._M, rel, tuple(b)) for b in boxes])

@@ -368,25 +368,30 @@ def prepare_v3n(path, box):
     return b
 
 
-def reading(path, box):
-    """score of the chosen variant (CHOSEN) for the AF-box-like rectangle box (x0, y0, x1, y1 in embedded-JPEG px) of a CR3:
+def reading(path, box, variant=CHOSEN):
+    """score of a variant (default CHOSEN) for the AF-box-like rectangle box (x0, y0, x1, y1 in embedded-JPEG px) of a CR3:
     the posterior log10 ratio of fine to coarse detail power (larger = sharper); NaN when it cannot be read"""
     b = prepare_v3n(path, box)
-    return compute_v3n(b, (CHOSEN,), b['top'])[CHOSEN]['post']
+    return compute_v3n(b, (variant,), b['top'])[variant]['post']
 
 
-def cellmap(path, box):
-    """per-cell detail map of the chosen variant over box: the 2-D array of the reading (posterior r2) of each MAP_TILE x
-    MAP_TILE sensor-px tile at hop MAP_TILE / 2 of the window (the box plus its margin). Cell (i, j) is centred at window
-    px (MAP_TILE / 2 + i hop, MAP_TILE / 2 + j hop); with the window origin sensor px b['origin']."""
+def cellmap_bundle(b, variant=CHOSEN, top=None):
+    """per-cell detail map of a variant over the window of the prepared bundle b: the 2-D array of the reading (posterior
+    r2) of each MAP_TILE x MAP_TILE sensor-px tile at hop MAP_TILE / 2 of the window (the box plus its margin). Cell (i, j)
+    starts at window px (i hop, j hop); with the window origin sensor px b['origin']. top: masked top rows (read_top) or None"""
     import rawdetail_v2 as R
 
-    b = prepare_v3n(path, box)
-    a, nf, fac = noise_params(b, CHOSEN)
+    a, nf, fac = noise_params(b, variant)
     mos = b['win']
-    if CHOSEN in ('n2', 'n3', 'n4'):
-        mos, _ = pattern_correct(b, b['top'])
+    if variant in ('n2', 'n3', 'n4'):
+        mos, _ = pattern_correct(b, top)
     offs = R.plane_offsets(b['ph'], b['origin'])
-    kf = K_FLOOR if CHOSEN in ('n3', 'n4') else None
+    kf = K_FLOOR if variant in ('n3', 'n4') else None
     rd = tile_reads(mos, offs, b['black'], list(b['obv']), a, MAP_TILE, MAP_TILE // 2, fac, nf if fac else 1.0, kf)
     return rd['post'].reshape(rd['ni'], rd['nj'])
+
+
+def cellmap(path, box, variant=CHOSEN):
+    """per-cell detail map of a variant (default CHOSEN) over box (see cellmap_bundle)"""
+    b = prepare_v3n(path, box)
+    return cellmap_bundle(b, variant, b['top'])

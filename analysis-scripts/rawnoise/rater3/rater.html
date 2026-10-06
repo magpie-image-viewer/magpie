@@ -24,7 +24,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:14px/1.
 #crop{max-width:100%;max-height:100%;aspect-ratio:1;object-fit:contain;border-radius:6px;border:2px solid var(--accent)}
 #status{min-height:18px;text-align:center;font-size:13px;color:var(--accent);padding-top:4px}
 #btns{display:grid;gap:6px;padding:4px 0 10px}
-#btns button{font:700 16px system-ui;padding:16px 0;border-radius:8px;border:1px solid var(--line);background:#24262b;color:var(--fg);touch-action:manipulation}
+#btns button{font:700 14px system-ui;padding:16px 0;border-radius:8px;border:1px solid var(--line);background:#24262b;color:var(--fg);touch-action:manipulation}
 #btns button.on{background:var(--fg);color:var(--bg)}
 @media (orientation:landscape){#views{max-width:60vw;margin:0 auto}}
 </style></head>
@@ -41,7 +41,8 @@ const $=id=>document.getElementById(id);
 const label=id=>V.find(v=>v.id===id)?.name||id;
 function build(){
   const n=V.length;
-  $('views').style.gridTemplateColumns=`repeat(${n},1fr)`;$('btns').style.gridTemplateColumns=`repeat(${n},1fr)`;
+  $('views').style.gridTemplateColumns=`repeat(${Math.min(n,3)},1fr)`;  // 3 cards per row: two rows from four readings up
+  $('btns').style.gridTemplateColumns=`repeat(${n},1fr)`;
   $('views').innerHTML=V.map(v=>`<div class="card" id="c_${v.id}"><div class="name">${v.name}</div><img id="i_${v.id}" alt=""><div id="v_${v.id}" class="verdict"></div><div id="r_${v.id}" class="rank"></div></div>`).join('');
   $('btns').innerHTML=V.map((v,k)=>`<button id="b_${v.id}" data-id="${v.id}">${v.name}</button>`).join('');
   document.querySelectorAll('#btns button').forEach(b=>b.onclick=()=>pick(b.dataset.id));

@@ -82,6 +82,7 @@ def cell_scores(M, rel, box, readings, cells=CELLS):
     value) and the tint strength (1, 0.5 for a weak cell, as the reading's cell() says)"""
     n = box[2] - box[0]
     s = n // cells
+    readings = [r for r in readings if r['cell'] is not None]  # RAW v3 cells come from v3.cells
     out = {r['id']: (np.full((cells, cells), np.nan), np.ones((cells, cells))) for r in readings}
     for i in range(cells):
         for j in range(cells):

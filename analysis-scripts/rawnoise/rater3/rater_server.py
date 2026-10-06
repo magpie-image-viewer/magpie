@@ -14,7 +14,8 @@ this folder), items.json and img/ only.
   POST /api/pick        {idx, pick}  pick is a variant id of items.json; one row per item in picks.csv, a new pick
                         of the same item overwrites it; every pick is also appended to picks.log.csv
 
-picks.csv columns: idx, rel, tile_box, iso, d, which, both, <id>_verdict and <id>_rank for every variant, pick, t.
+picks.csv columns: idx, rel, tile_box, iso, d, which, both, <id>_verdict, <id>_rank and <id>_score (the raw reading) for
+every variant, pick, t.
 An existing picks.csv is never reset: when its header differs from the current columns the server writes a backup
 copy picks.csv.bak-<time>, then rewrites the rows under the new header (new columns empty).
 """
@@ -44,7 +45,7 @@ class App:
         self.log = os.path.join(self.dir, 'picks.log.csv')
         self.cols = ['idx', 'rel', 'tile_box', 'iso', 'd', 'which', 'both']
         for v in self.variants:
-            self.cols += [v + '_verdict', v + '_rank']
+            self.cols += [v + '_verdict', v + '_rank', v + '_score']
         self.cols += ['pick', 't']
         self.lock = threading.Lock()
         self.rows = {}
@@ -83,6 +84,8 @@ class App:
         for v in self.variants:
             c = it['cards'].get(v) or ['', '']
             row[v + '_verdict'], row[v + '_rank'] = c[0], '' if c[1] is None else c[1]
+            x = it.get('scores', {}).get(v)
+            row[v + '_score'] = '' if x is None else x
         with self.lock:
             self.rows[idx] = row
             self.write([self.rows[i] for i in sorted(self.rows)])

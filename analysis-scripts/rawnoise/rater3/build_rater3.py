@@ -219,25 +219,70 @@ def stage_tiles(a):
     print('tiles done', n, 'frames in %.0f s' % (time.time() - t0))
 
 
+# ---------------------------------------------------------------- stage v3
+def stage_v3(a):
+    """RAW v3 (n1, n4) of the content tiles of the reference frames, one decode of each frame, one checkpoint file per
+    frame (work/v3ref/<idx>.json) -> work/ref_tiles_v3.json (ref_tiles.json with the v3 values in the records)"""
+    import tilejob
+
+    work = os.path.join(a.out, 'work')
+    vdir = os.path.join(work, 'v3ref')
+    os.makedirs(vdir, exist_ok=True)
+    items = json.load(open(os.path.join(work, 'items.json')))
+    refd = json.load(open(os.path.join(work, 'ref_tiles.json')))
+    by = {}
+    for t in refd['tiles']:
+        if t['rec']['c']:
+            by.setdefault(t['idx'], []).append(t)
+    done = {int(f[:-5]) for f in os.listdir(vdir) if f[:-5].isdigit() and f.endswith('.json')}
+    jobs = [(items[i]['rel'], i, [t['box'] for t in ts]) for i, ts in by.items() if i not in done]
+    print(
+        'v3 reference frames todo',
+        len(jobs),
+        'of',
+        len(by),
+        'content tiles',
+        sum(len(v) for v in by.values()),
+        flush=True,
+    )
+    t0 = time.time()
+    with get_context('spawn').Pool(a.jobs, tilejob.init_worker, (work, BASE)) as P:
+        for k, res in enumerate(P.imap_unordered(tilejob.v3_job, jobs)):
+            tmp = os.path.join(vdir, '%d.json.tmp' % res['idx'])
+            json.dump(res, open(tmp, 'w'), default=_j)
+            os.replace(tmp, os.path.join(vdir, '%d.json' % res['idx']))
+            if k % 20 == 0:
+                print('v3 ref frames', k + 1, '%.0f s' % (time.time() - t0), flush=True)
+    for i, ts in by.items():
+        vals = json.load(open(os.path.join(vdir, '%d.json' % i)))['vals']
+        for t, v in zip(ts, vals):
+            t['rec'].update(v)
+    out = os.path.join(work, 'ref_tiles_v3.json')
+    json.dump(refd, open(out + '.tmp', 'w'), default=_j)
+    os.replace(out + '.tmp', out)
+    print('v3 reference done %.0f s' % (time.time() - t0))
+
+
 # ---------------------------------------------------------------- stage items
 def choose_tile(g, ranker, band):
     """the zone of a frame grid -> dict(k, ranks, dj, which, both) or None. Content tiles only. ranks: {id: rank} of
-    every reading, dj: {raw id: rank_JPEG - rank_id}, which: the raw id of largest |d|, d its value. A tile is 'both'
-    when every raw reading differs from the JPEG by >= MIN_D, all on the same side."""
+    the readings of the zone choice (JPEG and the RAW readings with select True; RAW v3 is not measured on the grid),
+    dj: {raw id: rank_JPEG - rank_id}, which: the raw id of largest |d|, d its value. A tile is 'both' when every selecting
+    raw reading (v1 and v2) differs from the JPEG by >= MIN_D, all on the same side."""
     import registry
 
-    raw = [r['id'] for r in registry.READINGS if r['kind'] == 'raw']
+    raw = [r['id'] for r in registry.READINGS if r['kind'] == 'raw' and r['select']]
     best = bestboth = None
     for k, t in enumerate(g['tiles']):
         if not t['c']:
             continue
-        rk = {r['id']: ranker.rank(band, r['id'], t[r['id']]) for r in registry.READINGS}
+        rk = {i: ranker.rank(band, i, t[i]) for i in raw + ['jpeg']}
         if any(v is None for v in rk.values()):
             continue
         dj = {i: rk['jpeg'] - rk[i] for i in raw}
         which = max(raw, key=lambda i: abs(dj[i]))
         both = all(abs(dj[i]) >= MIN_D for i in raw) and len({dj[i] > 0 for i in raw}) == 1
-        c = dict(k=k, ranks=rk, dj=dj, which=which, d=dj[which], both=both)
+        c = dict(k=k, ranks=rk, dj=dj, which=which, d=dj[which], both=both, rec=t)
         if best is None or abs(c['d']) > abs(best['d']):
             best = c
         if both and (
@@ -252,13 +297,15 @@ def stage_items(a):
     import measure
     import reference
     import registry
+    import v3
     import viz
 
     work = os.path.join(a.out, 'work')
     items = json.load(open(os.path.join(work, 'items.json')))
     ids = [r['id'] for r in registry.READINGS]
-    ranker = reference.load(os.path.join(work, 'ref_tiles.json'), ids)
-    refd = json.load(open(os.path.join(work, 'ref_tiles.json')))
+    rtp = os.path.join(work, 'ref_tiles_v3.json')  # ref_tiles.json with the RAW v3 values (stage v3)
+    ranker = reference.load(rtp, ids)
+    refd = json.load(open(rtp))
     counts = {b: {i: ranker.count(b, i) for i in ids} for b in BANDS}
     print('reference content tiles per band and reading', counts)
     gdir = os.path.join(work, 'grid')
@@ -301,15 +348,28 @@ def stage_items(a):
         box = c['box']
         crop = viz.zone_crop(p['jpg'], box)
         cells = viz.cell_scores(M, it['rel'], box, registry.READINGS)
+        cells.update(v3.cells(M, it['rel'], box))  # RAW v3 maps: the 64 px tiles of the v3n map, one decode
+        sc3 = v3.scores(M, it['rel'], box)
+        scores = {i: c['rec'][i] for i in c['ranks']}
+        scores.update(sc3)
+        for i, x in sc3.items():
+            rk3 = ranker.rank(it['band'], i, x)
+            c['ranks'][i] = rk3
+            if rk3 is not None:
+                c['dj'][i] = c['ranks']['jpeg'] - rk3
         ctx = dict(M=M, rel=it['rel'], box=box, jpg=p['jpg'], crop=crop, iso=it['iso'], W=p['W'], H=p['H'], cells=cells,
                    rank_cells=lambda rid, sc, b=it['band']: ranker.ranks(b, rid, sc))  # fmt: skip
         viz.save_jpg(crop, os.path.join(img, f'{n}_c.jpg'), q=90)
         for r in registry.READINGS:
             viz.save_jpg(r['image'](ctx), os.path.join(img, f'{n}_{r["id"]}.jpg'))
-        cards = {i: [RD.verdict(rk), round(rk, 4)] for i, rk in c['ranks'].items()}
+        order = [r['id'] for r in registry.READINGS]
+        cards = {
+            i: [RD.verdict(c['ranks'][i]), round(c['ranks'][i], 4)] for i in order if c['ranks'].get(i) is not None
+        }
         out.append(dict(idx=n, rel=it['rel'], file=it['file'], folder=it['folder'], burst=it['burst'], iso=it['iso'],
                         band=it['band'], box=box, d=round(c['d'], 4), which=c['which'], both=c['both'],
-                        dj={i: round(v, 4) for i, v in c['dj'].items()}, tier=it['tier'], cards=cards))  # fmt: skip
+                        dj={i: round(v, 4) for i, v in c['dj'].items()}, tier=it['tier'], cards=cards,
+                        scores={i: None if v is None else round(v, 5) for i, v in scores.items()}))  # fmt: skip
         if n % 10 == 0:
             print('items', n, '%.0f s' % (time.time() - t0), flush=True)
     meta = dict(variants=[dict(id=r['id'], name=r['name'], kind=r['kind']) for r in registry.READINGS], items=out)
@@ -318,13 +378,18 @@ def stage_items(a):
     os.replace(tmp, os.path.join(a.out, 'items.json'))
     ref = dict(frames=refd['frames'], counts=counts, tiles=[dict(rel=t['rel'], band=t['band'], box=t['box'], content=t['rec']['c']) for t in refd['tiles']])  # fmt: skip
     json.dump(ref, open(os.path.join(a.out, 'reference.json'), 'w'), default=_j)
+    for i in ('n1', 'n4'):
+        dv = sum(1 for o in out if i in o['cards'] and o['cards'][i][0] != o['cards']['v1'][0])
+        dr = [abs(o['cards'][i][1] - o['cards']['v1'][1]) for o in out if i in o['cards']]
+        print('%s differs from v1 in verdict on %d of %d items, mean |rank diff| %.3f, |rank diff| >= 0.5 on %d'
+              % (i, dv, len(out), np.mean(dr) if dr else float('nan'), sum(1 for x in dr if x >= 0.5)))  # fmt: skip
     ds = np.array([abs(o['d']) for o in out])
     print('items', len(out), '|d| quantiles', np.round(np.quantile(ds, [0, 0.25, 0.5, 0.75, 1]), 3) if len(ds) else '-')
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('stage', choices=['cand', 'v2', 'tiles', 'items'])
+    ap.add_argument('stage', choices=['cand', 'v2', 'tiles', 'v3', 'items'])
     ap.add_argument('--out', default=os.path.join(SCRATCH, 'rawnoise', 'rater3'))
     ap.add_argument('--jobs', type=int, default=10)
     ap.add_argument('--limit', type=int, default=0)
