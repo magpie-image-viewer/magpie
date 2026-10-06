@@ -74,12 +74,14 @@ MIN_SIDE = 32  # smallest seed box side, full-res px (4 px at the 1/SC tracking 
 AHEAD = 2  # frames read and grey-decoded ahead of the tracker on worker threads (0: none; 2 was as fast as 4)
 VEL_UNKNOWN_COAST = 1  # no motion estimate yet (first step after the seed or a re-acquisition): a detector search that
 # finds nothing is repeated with the region and gate of this many more coasted frames
-VERSION = 't10'  # t10: Point Tracker (field/pointtrack.py), the default tracker: one click gives a point per frame next to the
-# Detector Tracker's box chain; t9: Mask Check, a detector mask that does not cover the anchor (single AF box, else tracked box)
+VERSION = (
+    't11'  # t11: the Point Tracker is gone, a stored Point-Tracker selection is measured again from its stored boxes;
+)
+# t9: Mask Check, a detector mask that does not cover the anchor (single AF box, else tracked box)
 # gives way to the Box Ellipse; t8: Box Ellipse, the tracked box's ellipse stands in for a missing detector mask in
 # the Subject Score, and the 'best' Subject variant with refitted coefficients; t7: Seed Merge, and the detector gate
 # widened while the velocity is unknown; t6: the subject network's mask and Subject Score (af_viewer.track_subject)
-TRACKERS = ('point', 'combined', 'classic', 'crawl')
+TRACKERS = ('combined', 'classic', 'crawl')
 
 _lib = None
 _state = None
@@ -133,20 +135,11 @@ def status():
 
 
 def trackers(nn=True):
-    """-> the trackers that can run here: point (the Point Tracker: needs a library with sharp_ptrack_open; its box chain
-    is the combined tracker's with the neural networks on, else the classic one's), combined (needs the neural networks,
-    nn), classic, and crawl (needs a library with sharp_crawl_at)"""
+    """-> the trackers that can run here: combined (needs the neural networks, nn), classic, and crawl (needs a
+    library with sharp_crawl_at)"""
     if _load() is None:
         return []
-    from field import pointtrack
-
-    return [
-        t
-        for t in TRACKERS
-        if (t != 'combined' or nn)
-        and (t != 'crawl' or hasattr(_lib, 'sharp_crawl_at'))
-        and (t != 'point' or pointtrack.available())
-    ]
+    return [t for t in TRACKERS if (t != 'combined' or nn) and (t != 'crawl' or hasattr(_lib, 'sharp_crawl_at'))]
 
 
 # ---- geometry ---------------------------------------------------------------------------------------------
@@ -634,9 +627,6 @@ def track(
     tracker=None,
     merge=False,
     on_frame=None,
-    pt=None,
-    prvw=None,
-    chain=None,
 ):
     """follow seed_box (full-res px) on frame seed_i through frames 0 .. n-1 of a burst.
     read(i) -> (jpeg bytes, W, H): the frame's full-size embedded JPEG (field/cr3.read_cr3).
@@ -647,12 +637,6 @@ def track(
     have no box. The combined tracker takes the subject up again ('reacquired') when a whole-frame detection
     of its class is sure enough (REACQ_CONF) and about its last size; the classic tracker stays out or lost.
     tracker 'crawl': the Crawl Tracker.
-    tracker 'point': the Point Tracker (field/pointtrack.py): the box chain is the combined tracker's (the classic one's
-    with nn False), and every row gains pt [x, y] (the clicked point pt, x y full px, on every frame), pf (the runner's
-    flags) and pc (confidence 0 .. 2); the seed frame's row also carries pinfo (mode, why, bank, anchors, ms). prvw(i) ->
-    the frame's preview JPEG bytes or None. chain 'classic' puts the box chain
-    on the template tracker alone (a click on no detection). A burst the Point Tracker cannot run on leaves pt None and
-    says why in pinfo.
     merge (combined tracker only; Auto Seed): Seed Merge, see _merge_ends: a second track from the burst's far end
     is merged into the first frame by frame. Off for a seed the user drew: nothing vouches that a detection at the
     far end is the user's subject.
@@ -665,11 +649,6 @@ def track(
     tracker = tracker or ('combined' if nn else 'classic')
     if tracker not in TRACKERS:
         raise ValueError(f'unknown tracker {tracker!r}')
-    point = tracker == 'point'
-    if point:
-        if pt is None or not all(math.isfinite(float(v)) for v in pt):
-            raise ValueError('the Point Tracker needs the point pt')
-        tracker = 'classic' if chain == 'classic' or not nn else 'combined'  # its box chain
     if tracker == 'crawl' and not hasattr(_lib, 'sharp_crawl_at'):
         raise Unavailable('the library has no sharp_crawl_at; rebuild sharplib')
     nn = tracker == 'combined'
@@ -698,36 +677,7 @@ def track(
             ah.close()
     if merge and tracker == 'combined':
         out = _merge_ends(read, n, seed_i, out)
-    out = list(out)
-    if point:
-        _add_points(out, read, prvw, n, seed_i, pt)
-    return out
-
-
-def _add_points(out, read, prvw, n, seed_i, pt):
-    """the Point Tracker's pass over a burst whose box chain is in out: pt, pf and pc on every row, pinfo on the seed's
-    (see track()). An Unavailable from the Point Tracker (a burst too long for memory, frames of other sizes) gives rows
-    without a point and its reason"""
-    from field import pointtrack
-
-    try:
-        rows, info = pointtrack.follow(
-            read,
-            prvw or (lambda i: None),
-            n,
-            seed_i,
-            pt,
-            [r.get('box') for r in out],
-            [r.get('how') == 'yolo' for r in out],
-        )
-    except pointtrack.Unavailable as e:
-        for r in out:
-            r.update(pt=None, pf=0, pc=0)
-        out[seed_i]['pinfo'] = dict(mode='none', why=str(e))
-        return
-    for r, q in zip(out, rows):
-        r.update(q)
-    out[seed_i]['pinfo'] = info
+    return list(out)
 
 
 HOW_RANK = {

@@ -1768,10 +1768,6 @@ class Store:
         nn = self.nn_on and not self.nn_forced
         ok = track.trackers(nn)
         why = {}
-        if 'point' not in ok:
-            from field import pointtrack
-
-            why['point'] = pointtrack.status() or 'the sharpness library is not available'
         if 'combined' not in ok:
             why['combined'] = 'the neural networks are off' if not nn else 'the sharpness library is not available'
         if 'classic' not in ok:
@@ -1788,7 +1784,6 @@ class Store:
             box=self.box,
             trackers=ok,
             tracker_why=why,
-            point_note=pointtrack_note(),
             nn_on=nn,
         )
 
@@ -2550,16 +2545,6 @@ TRACKED_JOBS = {}  # (folder, stored key) -> 'queued' | 'running' | 'failed: why
 RAWFEAT = libview.Cache(64)  # the merged score's RAW features of the last frames (dict, or dict(error=why))
 
 
-def pointtrack_note():
-    """why the Point Tracker runs on its plain-carry fallback here (the XFeat model or onnxruntime is missing), else ''"""
-    try:
-        from field import pointtrack
-
-        return pointtrack.xfeat_why() if pointtrack.available() else ''
-    except Exception:
-        return ''
-
-
 def track_nn():
     """the Neural networks setting as the burst tracker reads it: on unless the viewer hides the networks
     (read defensively: a store without the setting counts as on)"""
@@ -2600,11 +2585,10 @@ def track_clean(v):
 
 
 def track_pick(track, want, nn):
-    """the tracker a track request runs: want ('point', 'combined', 'classic', 'crawl') when it can run here, else the
-    default: the Point Tracker when the library has it, else combined with the neural networks on, classic with them
-    off -> (tracker, note or '')"""
+    """the tracker a track request runs: want ('combined', 'classic', 'crawl') when it can run here, else the
+    default: combined with the neural networks on, classic with them off -> (tracker, note or '')"""
     ok = track.trackers(nn)
-    dflt = 'point' if 'point' in ok else 'combined' if nn else 'classic'
+    dflt = 'combined' if nn else 'classic'
     if not want:
         return dflt, ''
     if want in ok:
@@ -2614,8 +2598,6 @@ def track_pick(track, want, nn):
         if want == 'combined'
         else 'the library has no sharp_crawl_at'
         if want == 'crawl'
-        else 'the library has no sharp_ptrack_open'
-        if want == 'point'
         else 'unknown tracker'
     )
     return dflt, f'{want} cannot run ({why}): {dflt} ran instead'
@@ -2741,30 +2723,18 @@ def tracked_remeasure(d, key):
             return
         paths = [os.path.join(d, n) for n in names]
         res = [dict(box=e[5], how=e[4], cls=_ent_subj(e).get('cls')) for e in ov['frames'].values()]
-        for r, e in zip(res, ov['frames'].values()):  # the Point Tracker's points are stored, not measured
-            if len(e) > 9 and e[9]:
-                r.update(pt=[e[9][0], e[9][1]], pc=e[9][2])
-        seed_pt = ov.get('seed_pt')
         seed = ov.get('seed_file')
         seed_i = names.index(seed) if seed in names else 0
-        if ov.get('pinfo'):
-            res[seed_i]['pinfo'] = ov['pinfo']
+        old_tk = ov.get('tracker')
+        old_tk = (
+            old_tk if old_tk in track.TRACKERS else None
+        )  # a tracker that is gone (the removed Point Tracker): the default
         tk = ('remeasure', tuple(sig(x) for x in paths), tuple(tuple(r['box'] or ()) for r in res), nn, tracked_stamp())
         with TRACK_LOCK:
             out = track_burst(
-                track,
-                tk,
-                paths,
-                names,
-                seed_i,
-                ov.get('seed') or [0, 0, 0, 0],
-                nn,
-                fmap,
-                ov.get('tracker'),
-                res=res,
-                pt=seed_pt,
+                track, tk, paths, names, seed_i, ov.get('seed') or [0, 0, 0, 0], nn, fmap, old_tk, res=res
             )
-        out.update(file=seed or out.get('file'), seed=ov.get('seed'), tracker=ov.get('tracker'))
+        out.update(file=seed or out.get('file'), seed=ov.get('seed'), tracker=out.get('tracker') or old_tk)
         new = tracked_overlay(out, ov['burst'], fmap)
         new.update(time=ov.get('time'), auto=ov.get('auto'), remeasured=time.strftime('%Y-%m-%d %H:%M:%S'))
         with TRACKED_LOCK:
@@ -3248,7 +3218,6 @@ def tracked_overlay(out, burst, fmap):
             f.get('af_level'),
             f.get('af_p'),
             subj,
-            None if f.get('pt') is None else [round(f['pt'][0], 1), round(f['pt'][1], 1), f.get('pc')],
         ]
         cnt['sharp'] += b == 'sharp'
         cnt['likely'] += b == 'likely'
@@ -3262,8 +3231,6 @@ def tracked_overlay(out, burst, fmap):
         nn=bool(out.get('nn')),
         seed_file=out.get('file'),
         seed=out.get('seed'),
-        seed_pt=out.get('seed_pt'),
-        pinfo=out.get('pinfo'),
         time=time.strftime('%Y-%m-%d %H:%M:%S'),
         frames=frames,
         ids={n: frame_id(fmap.get(n)) for n in frames},
@@ -3341,28 +3308,7 @@ def track_subject(jpg, W, H, box, iso, cls=None, anchor=None):
     return dict(src=src, p=p, level=level, **keep)
 
 
-TRACK_CLICK_SQUARE = 0.06  # a click on no detection seeds a square of this share of the frame width
-
-
-def track_click_box(p, pt, nn):
-    """the seed box of a click pt [x, y] (full px) on frame p: the smallest detection of track_candidates that holds it
-    (with the neural networks on and a detector installed), else a square of TRACK_CLICK_SQUARE of the frame width
-    centred on it, clipped to the frame, that the template tracker alone follows -> (box, chain 'classic' or None,
-    note or ''). The chain is None when a detection gave the box"""
-    cands, err = track_candidates(p, nn)
-    hit = [c for c in cands if c['box'][0] <= pt[0] <= c['box'][2] and c['box'][1] <= pt[1] <= c['box'][3]]
-    if hit:
-        c = min(hit, key=lambda c: _box_area(c['box']))
-        return [float(v) for v in c['box']], None, ''
-    W, H, _ = tjdec.header(full_bytes(p))
-    s = TRACK_CLICK_SQUARE * W / 2
-    box = [max(pt[0] - s, 0.0), max(pt[1] - s, 0.0), min(pt[0] + s, float(W)), min(pt[1] + s, float(H))]
-    return box, 'classic', (err or 'no detection holds the click') if nn else ''
-
-
-def track_burst(
-    track, key, paths, names, seed_i, box, nn, fmap, tracker=None, res=None, merge=False, pt=None, chain=None
-):
+def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, res=None, merge=False):
     """POST /api/track's work: track.track over the burst's frames, then track.measure on every tracked box;
     -> the JSON reply (per frame: the tracked box and how it was found, its sharpness, the stored AF-box
     result, and how much of the AF box lies on the tracked subject). The track and each frame's measurement
@@ -3370,9 +3316,7 @@ def track_burst(
     the burst's contrast floor) change, and the stored AF-box result is read from fmap on every call, so a
     track asked for before the analysis passes finish does not keep their early values. Call under
     TRACK_LOCK (the entry's measurements are filled in place). res: the frames' boxes already known ([{box, how}],
-    a stored selection measured again), in place of the track. merge: Seed Merge (track.track; Auto Seed's picks only).
-    pt: the Point Tracker's clicked point [x, y] (full px; tracker 'point'), chain: 'classic' to run its box chain
-    on the template tracker alone. Every row then has pt, pf and pc, and the reply pinfo and seed_pt."""
+    a stored selection measured again), in place of the track. merge: Seed Merge (track.track; Auto Seed's picks only)."""
     t0 = time.perf_counter()
 
     def read(i):  # read on use: a burst's JPEGs are not all held in memory
@@ -3456,19 +3400,7 @@ def track_burst(
     def run():
         r = res
         if r is None:
-            r = track.track(
-                read,
-                len(paths),
-                seed_i,
-                box,
-                nn=nn,
-                tracker=tracker,
-                merge=merge,
-                on_frame=on_frame,
-                pt=pt,
-                prvw=lambda i: frame._prvw(read_head(paths[i])),
-                chain=chain,
-            )
+            r = track.track(read, len(paths), seed_i, box, nn=nn, tracker=tracker, merge=merge, on_frame=on_frame)
         return dict(res=r, meas={}, ms=1e3 * (time.perf_counter() - t0))
 
     try:
@@ -3545,9 +3477,6 @@ def track_burst(
                 lib_level=m.get('lib_level'),
                 model=m.get('model'),
                 error=m.get('error'),
-                pt=r.get('pt'),
-                pf=r.get('pf'),
-                pc=r.get('pc'),
                 af_box=af,
                 af_p=fr.get('mg_p'),
                 af_level=fr.get('level'),
@@ -3560,8 +3489,6 @@ def track_burst(
         dict(
             file=names[seed_i],
             seed=[int(round(v)) for v in box],
-            seed_pt=None if pt is None else [round(float(v), 1) for v in pt],
-            pinfo=ent['res'][seed_i].get('pinfo'),
             nn=nn,
             tracker=tracker or ('combined' if nn else 'classic'),
             version=track.VERSION,
@@ -4506,15 +4433,10 @@ class H(BaseHTTPRequestHandler):
         return self.json(out)
 
     def post_track(self):
-        """POST /api/track {p, box: [x0, y0, x1, y1] image px, pt: [x, y] image px, tracker, auto}: follow the subject
-        in box on frame p through the frame's burst, forward and backward (field/track.py; tracker 'point': the Point
-        Tracker, the default, which follows the clicked point pt next to the box chain of the combined tracker;
-        'combined': YOLO association with the classic NCC fallback, 'classic': NCC alone, 'crawl': the Crawl Tracker;
-        without the Point Tracker the default is combined with neural networks on, classic with them off). A click
-        sends pt alone: the seed box is the smallest detection that holds it, else a square of 6 % of the frame width
-        round it that the template tracker alone follows (rows then have how 'seed' or 'ncc'); a drag sends box (and
-        pt, else the box centre is the point). The reply's rows carry pt, pf and pc (0 .. 2: the point's confidence)
-        and the seed row's pinfo (mode, why, bank, anchors, ms); seed_pt is the point used. Measure the sharpness of the tracked box on every frame
+        """POST /api/track {p, box: [x0, y0, x1, y1] image px, tracker, auto}: follow the subject in box on frame p
+        through the frame's burst, forward and backward (field/track.py; tracker 'combined': YOLO association
+        with the classic NCC fallback, 'classic': NCC alone, 'crawl': the Crawl Tracker; default combined with
+        neural networks on, classic with them off), and measure the sharpness of the tracked box on every frame
         (track.measure: the library's box p and the merged P(sharp) with its level), next to the stored AF-box
         result. auto (true from Auto Seed) marks the stored selection as picked automatically and, for the combined
         tracker, turns on Seed Merge (a second track from the burst's far end, merged per frame; track._merge_ends). Display only: kept in a small in-memory LRU, never written to a row, a level or a cache.
@@ -4538,25 +4460,15 @@ class H(BaseHTTPRequestHandler):
         p = STORE.allowed(q.get('p'))
         if not p:
             return self.json(dict(error='not under a root'), 403)
-        pt = None
-        if q.get('pt') is not None:
-            try:
-                pt = [float(v) for v in q['pt']]
-                if len(pt) != 2 or not all(math.isfinite(v) for v in pt):
-                    raise ValueError
-            except (TypeError, ValueError):
-                return self.json(dict(error='pt must be [x, y]'), 400)
-        box = None
-        if q.get('box') is not None or pt is None:
-            try:
-                box = [float(v) for v in q.get('box')]
-                if len(box) != 4 or not all(math.isfinite(v) for v in box):
-                    raise ValueError
-            except (TypeError, ValueError):
-                return self.json(dict(error='box must be [x0, y0, x1, y1]'), 400)
-            box = [min(box[0], box[2]), min(box[1], box[3]), max(box[0], box[2]), max(box[1], box[3])]
-            if box[2] - box[0] < 32 or box[3] - box[1] < 32:
-                return self.json(dict(error='the box is under 32 px a side'), 400)
+        try:
+            box = [float(v) for v in q.get('box')]
+            if len(box) != 4 or not all(math.isfinite(v) for v in box):
+                raise ValueError
+        except (TypeError, ValueError):
+            return self.json(dict(error='box must be [x0, y0, x1, y1]'), 400)
+        box = [min(box[0], box[2]), min(box[1], box[3]), max(box[0], box[2]), max(box[1], box[3])]
+        if box[2] - box[0] < 32 or box[3] - box[1] < 32:
+            return self.json(dict(error='the box is under 32 px a side'), 400)
         try:
             from field import track
         except Exception as e:  # a broken module must not take the viewer down
@@ -4578,25 +4490,10 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error=f'tracker must be one of {", ".join(track.TRACKERS)}'), 400)
         tracker, note = track_pick(track, want, nn)
         paths = [os.path.join(d, x) for x in names]
-        chain = None
-        if (
-            box is None
-        ):  # a click: the seed box is the smallest detection that holds it, else a square the template follows
-            box, chain, why = track_click_box(p, pt, nn and tracker in ('point', 'combined'))
-            if why:
-                note = (note + '; ' if note else '') + why
-            if tracker != 'point':
-                chain = None
-        if pt is None:
-            pt = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2]
-        if tracker != 'point':
-            pt = None
         merge = bool(q.get('auto')) and tracker == 'combined'  # Seed Merge: Auto Seed's picks only
         key = (
             tuple(sig(x) for x in paths),
             tuple(int(round(v)) for v in box),
-            None if pt is None else tuple(int(round(v)) for v in pt),
-            chain,
             nn,
             tracker,
             track.VERSION,
@@ -4606,9 +4503,7 @@ class H(BaseHTTPRequestHandler):
         )
         try:
             with TRACK_LOCK:
-                out = track_burst(
-                    track, key, paths, names, names.index(name), box, nn, fmap, tracker, merge=merge, pt=pt, chain=chain
-                )
+                out = track_burst(track, key, paths, names, names.index(name), box, nn, fmap, tracker, merge=merge)
         except track.Unavailable as e:
             return self.json(dict(error=f'tracker unavailable ({e})'), 503)
         except Exception as e:

@@ -94,17 +94,6 @@ for this project. It reads the output of an exported model; it does not
 contain Ultralytics code.
 
 
-XFeat (Point Tracker)
-=====================
-
-The Point Tracker matches the seed point with XFeat, "XFeat: Accelerated
-Features for Lightweight Image Matching" (Potje et al., CVPR 2024), from
-https://github.com/verlab/accelerated_features, licensed under the Apache
-License 2.0. launch.py --get-models downloads the official weights (pinned
-commit, sha256 checked) and tools/xfeat_onnx.py converts them to ONNX on the
-user's machine; no XFeat weights are distributed with this project.
-
-
 Trademarks
 ==========
 
