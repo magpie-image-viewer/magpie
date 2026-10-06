@@ -140,6 +140,13 @@ def stage_v2(a):
 
 
 # ---------------------------------------------------------------- stage tiles
+def _j(o):
+    """json default: numpy scalars to python numbers"""
+    if isinstance(o, np.generic):
+        return o.item()
+    raise TypeError(type(o).__name__)
+
+
 def stage_tiles(a):
     import grid
     import tilejob
@@ -150,35 +157,40 @@ def stage_tiles(a):
     items = json.load(open(os.path.join(work, 'items.json')))
     cands = [it for it in items if it['role'] == 'cand']
     refs = [it for it in items if it['role'] == 'ref']
-    if a.limit:
+    if a.limit:  # smoke test: few candidates and few reference frames per band
         cands = cands[: a.limit]
+        refs = [r for b in BANDS for r in [x for x in refs if x['band'] == b][: a.limit * 3]]
     t0 = time.time()
     with get_context('spawn').Pool(a.jobs, tilejob.init_worker, (work, BASE)) as P:
         rp = os.path.join(work, 'ref_tiles.json')
-        if not os.path.isfile(rp):
-            rng = np.random.default_rng(SEED + 1)
-            jobs = []
-            for it in refs:
-                W, H = it['crop']['jpeg_size']
-                nx, ny, x0, y0 = grid.geometry(W, H)
-                ks = rng.permutation(nx * ny)[:REF_TILES]
-                boxes = [[x0 + (k % nx) * grid.TILE, y0 + (k // nx) * grid.TILE, x0 + (k % nx + 1) * grid.TILE,
-                          y0 + (k // nx + 1) * grid.TILE] for k in ks]  # fmt: skip
-                jobs.append((it['rel'], it['idx'], boxes))
-            tiles = []
-            for res in P.imap_unordered(tilejob.box_job, jobs):
-                it = items[res['idx']]
-                for b, rec in zip(res['boxes'], res['tiles']):
-                    tiles.append(dict(idx=res['idx'], rel=it['rel'], band=it['band'], box=b, rec=rec))
-            json.dump(dict(frames=[it['rel'] for it in refs], tiles=tiles), open(rp, 'w'))
-            print(
-                'reference tiles',
-                len(tiles),
-                'content',
-                sum(t['rec']['c'] for t in tiles),
-                '%.0f s' % (time.time() - t0),
-                flush=True,
-            )
+        rdir = os.path.join(work, 'ref')  # one file per reference frame: a late crash loses nothing
+        os.makedirs(rdir, exist_ok=True)
+        rdone = {int(f[:-5]) for f in os.listdir(rdir) if f[:-5].isdigit() and f.endswith('.json')}
+        rng = np.random.default_rng(SEED + 1)
+        jobs = []
+        for it in refs:
+            W, H = it['crop']['jpeg_size']
+            nx, ny, x0, y0 = grid.geometry(W, H)
+            ks = rng.permutation(nx * ny)[:REF_TILES]  # drawn for every frame so a rerun gets the same tiles
+            if it['idx'] in rdone:
+                continue
+            boxes = [[x0 + (k % nx) * grid.TILE, y0 + (k // nx) * grid.TILE, x0 + (k % nx + 1) * grid.TILE,
+                      y0 + (k // nx + 1) * grid.TILE] for k in ks]  # fmt: skip
+            jobs.append((it['rel'], it['idx'], boxes))
+        print('reference frames todo', len(jobs), 'of', len(refs), flush=True)
+        for res in P.imap_unordered(tilejob.box_job, jobs):
+            tmp = os.path.join(rdir, '%d.json.tmp' % res['idx'])
+            json.dump(res, open(tmp, 'w'), default=_j)
+            os.replace(tmp, os.path.join(rdir, '%d.json' % res['idx']))
+        tiles = []
+        for it in refs:
+            res = json.load(open(os.path.join(rdir, '%d.json' % it['idx'])))
+            for b, rec in zip(res['boxes'], res['tiles']):
+                tiles.append(dict(idx=it['idx'], rel=it['rel'], band=it['band'], box=b, rec=rec))
+        json.dump(dict(frames=[it['rel'] for it in refs], tiles=tiles), open(rp + '.tmp', 'w'), default=_j)
+        os.replace(rp + '.tmp', rp)
+        print('reference tiles', len(tiles), 'content', sum(t['rec']['c'] for t in tiles),
+              '%.0f s' % (time.time() - t0), flush=True)  # fmt: skip
         done = {int(f[:-5]) for f in os.listdir(gdir) if f[:-5].isdigit() and f.endswith('.json')}
         jobs = []
         for it in cands:
@@ -198,7 +210,7 @@ def stage_tiles(a):
                 tl = [t for r in range(ny) for t in rows[i][r]]
                 out = dict(idx=i, W=W, H=H, tile=grid.TILE, nx=nx, ny=ny, x0=x0, y0=y0, tiles=tl)
                 tmp = os.path.join(gdir, f'{i}.json.tmp')
-                json.dump(out, open(tmp, 'w'), separators=(',', ':'))
+                json.dump(out, open(tmp, 'w'), separators=(',', ':'), default=_j)
                 os.replace(tmp, os.path.join(gdir, f'{i}.json'))
                 del rows[i]
                 n += 1
@@ -302,10 +314,10 @@ def stage_items(a):
             print('items', n, '%.0f s' % (time.time() - t0), flush=True)
     meta = dict(variants=[dict(id=r['id'], name=r['name'], kind=r['kind']) for r in registry.READINGS], items=out)
     tmp = os.path.join(a.out, 'items.json.tmp')
-    json.dump(meta, open(tmp, 'w'))
+    json.dump(meta, open(tmp, 'w'), default=_j)
     os.replace(tmp, os.path.join(a.out, 'items.json'))
     ref = dict(frames=refd['frames'], counts=counts, tiles=[dict(rel=t['rel'], band=t['band'], box=t['box'], content=t['rec']['c']) for t in refd['tiles']])  # fmt: skip
-    json.dump(ref, open(os.path.join(a.out, 'reference.json'), 'w'))
+    json.dump(ref, open(os.path.join(a.out, 'reference.json'), 'w'), default=_j)
     ds = np.array([abs(o['d']) for o in out])
     print('items', len(out), '|d| quantiles', np.round(np.quantile(ds, [0, 0.25, 0.5, 0.75, 1]), 3) if len(ds) else '-')
 
