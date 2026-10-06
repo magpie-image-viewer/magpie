@@ -578,8 +578,8 @@ def raw_for_view(path, row):
 
 def merged_view(fr, row, rawf, why_raw=None):
     """the library view's headline score: the merged model's P(sharp) of the frame's AF box (field/merged.py),
-    the same whichever decode the view measures. fr: the frame's scored row (es, the burst focus score of
-    field/burst.py focus_scores; iso; af_mode); row: its stored row (fa_tile75, fa_hf, fa_ob, and fa_p: the
+    the same whichever decode the view measures. fr: the frame's scored row (iso; af_mode; fa_p for
+    other backends); row: its stored row (fa_tile75, fa_sn, and fa_p: the
     library's box-only p of a cpp row, cppmodel.lib_level, so the detector's subject stage does not move it; the
     scored fa_p for other backends); rawf: raw_features() or None, with why_raw saying why not.
     -> dict(model 'main' / 'J5', p, logit, bias, terms, noise (the noise term of the main model), iso, fa_sn, why (J5 only), raw (the RAW features and their
@@ -587,7 +587,6 @@ def merged_view(fr, row, rawf, why_raw=None):
     if not fr or fr.get('af_mode') != 'single':
         return None
     feats = {k: row.get(k, fr.get(k)) for k in merged.JPEG + merged.NOISE}
-    feats['es'] = fr.get('es')
     feats['fa_p'] = cppmodel.lib_level(row)[0] if cppmodel.has_features(row) else fr.get('fa_p')
     if _f(feats['fa_p']) is None or merged.no_edge(feats):
         return None

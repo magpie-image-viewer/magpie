@@ -74,7 +74,7 @@ MIN_SIDE = 32  # smallest seed box side, full-res px (4 px at the 1/SC tracking 
 AHEAD = 2  # frames read and grey-decoded ahead of the tracker on worker threads (0: none; 2 was as fast as 4)
 VEL_UNKNOWN_COAST = 1  # no motion estimate yet (first step after the seed or a re-acquisition): a detector search that
 # finds nothing is repeated with the region and gate of this many more coasted frames
-VERSION = 't11'  # t11: the Point Tracker is removed; its stored selections are measured again from their boxes;
+VERSION = 't12'  # t12: the Fusion Score has two JPEG inputs, track.measure no longer measures es; t11: the Point Tracker is removed; its stored selections are measured again from their boxes;
 # t9: Mask Check, a detector mask that does not cover the anchor (single AF box, else tracked box)
 # gives way to the Box Ellipse; t8: Box Ellipse, the tracked box's ellipse stands in for a missing detector mask in
 # the Subject Score, and the 'best' Subject variant with refitted coefficients; t7: Seed Merge, and the detector gate
@@ -1471,14 +1471,13 @@ def _crawl_follow(ah, rng, out, tr, g0, cue=False):
 ROW_KEYS = ('iso', 'Model', 'img_w', 'img_h', 'file', 'dir', 'HighISONoiseReduction', 'PictureStyle', 'Sharpness')
 
 
-def measure(path, jpg, row, box, floor=None):
+def measure(path, jpg, row, box):
     """the AF analysis of the cpp box backend on box instead of the AF box: the library's box features and its
     box-only p (cppmodel.lib_level), the merged model's RAW features (rawgate.add_to_row, when its noise gate is
-    on) and the merged P(sharp) with its level (field/merged.py). row: the frame's stored row (iso, Model);
-    floor: the burst's contrast floor (the scored row's 'floor'), so es is the burst's focus score measured on
-    this box; None: the first floor with a value. Display only: nothing is stored.
-    -> dict(box, lib_p, lib_level, p, level, model, es, fa_sn, raw_gate, raw_why, ms) or dict(box, error)"""
-    from field import boxbackend, burst, cppmodel, fastsharp, merged, rawgate, sharp
+    on) and the merged P(sharp) with its level (field/merged.py). row: the frame's stored row (iso, Model).
+    Display only: nothing is stored.
+    -> dict(box, lib_p, lib_level, p, level, model, fa_sn, raw_gate, raw_why, ms) or dict(box, error)"""
+    from field import boxbackend, cppmodel, merged, rawgate, sharp
 
     t0 = time.perf_counter()
     W, H, _ = tjdec.header(jpg)
@@ -1494,7 +1493,7 @@ def measure(path, jpg, row, box, floor=None):
         iso = float(row.get('iso'))
     except (TypeError, ValueError):
         iso = float('nan')
-    R, b = sharp.region(ib, W, H)
+    R, _ = sharp.region(ib, W, H)
     mg = boxbackend.cpp_box_measure.margin
     Rd = (
         max(0, min(R[0], ib[0] - mg)) & ~1,
@@ -1503,22 +1502,14 @@ def measure(path, jpg, row, box, floor=None):
         min(H, max(R[3], ib[3] + mg)),
     )
     crop_d = tjdec.decode_gray(jpg, Rd)
-    crop = crop_d[R[1] - Rd[1] : R[3] - Rd[1], R[0] - Rd[0] : R[2] - Rd[0]]
     t1 = time.perf_counter()
     r = {k: row.get(k) for k in ROW_KEYS}
     r.update(af_mode='single', af_boxes='%d,%d,%d,%d' % ib, iso=iso)
-    r.update(fastsharp.measures(crop, (b[0] - R[0], b[1] - R[1], b[2] - R[0], b[3] - R[1])))
     r.update(boxbackend.cpp_box_measure(crop_d, (ib[0] - Rd[0], ib[1] - Rd[1], ib[2] - Rd[0], ib[3] - Rd[1]), iso))
     t2 = time.perf_counter()
     rawgate.add_to_row(path, r) if str(path).lower().endswith('.cr3') else r.update(raw_gate='off', raw_why='not a CR3')
     t3 = time.perf_counter()
-    fl = floor
-    try:
-        fl = int(fl)
-    except (TypeError, ValueError):
-        fl = next((f for f in burst.FLOORS if np.isfinite(float(r.get(f'box_es{f}', np.nan)))), burst.FLOORS[0])
     feats = {k: r.get(k) for k in merged.JPEG + merged.NOISE}  # fa_sn: this box's own noise sigma
-    feats['es'] = r.get(f'box_es{fl}')
     lp, lb = cppmodel.lib_level(r) if cppmodel.has_features(r) else (float('nan'), 'nodata')
     feats['fa_p'] = lp
     feats.update({k: r.get(k) for k in merged.RAW})
@@ -1527,8 +1518,6 @@ def measure(path, jpg, row, box, floor=None):
         box=ib,
         lib_p=num(lp),
         lib_level=lb,
-        es=num(feats['es']),
-        floor=fl,
         raw_gate=r.get('raw_gate'),
         raw_why=r.get('raw_why'),
         fa_sn=num(r.get('fa_sn')),
@@ -1546,14 +1535,14 @@ def measure(path, jpg, row, box, floor=None):
     return out
 
 
-def measure_zone(path, jpg, row, zone, floor=None):
+def measure_zone(path, jpg, row, zone):
     """the Fusion Score of the Subject-mode zone (Subject Fusion): measure() on the zone rectangle in place of the
     AF box, with the same inputs, the same noise gate (the JPEG noise sigma of the zone decides whether its RAW
     features are taken) and the same J5 fallback. zone: the Subject-mode zone 'x0,y0,x1,y1' in full-image px
-    (subject_cpu sm_zone; '' or None: no zone); floor, row as in measure(). The RAW window of the zone is decoded
+    (subject_cpu sm_zone; '' or None: no zone); row as in measure(). The RAW window of the zone is decoded
     on its own (the box measurement of the tracked box does not share it). Display only: nothing is stored here.
     -> dict of the fa_sm_ columns: fa_sm_zone, fa_sm_mg_p (None: no Fusion inputs), fa_sm_mg_model ('main' or 'J5'),
-    fa_sm_mg_why (why J5, or why there is no p), fa_sm_fa_p, fa_sm_es, fa_sm_raw_gate, fa_sm_lum_r2post,
+    fa_sm_mg_why (why J5, or why there is no p), fa_sm_fa_p, fa_sm_raw_gate, fa_sm_lum_r2post,
     fa_sm_lum_z2_log10, fa_sm_ms"""
     from field import merged
 
@@ -1565,13 +1554,12 @@ def measure_zone(path, jpg, row, zone, floor=None):
     except ValueError:
         out['fa_sm_mg_why'] = 'the subject has no measurable zone'
         return out
-    m = measure(path, jpg, row, z, floor)
+    m = measure(path, jpg, row, z)
     if 'error' in m:
         out['fa_sm_mg_why'] = 'the zone is under 32 px a side'
         return out
     out.update(
         fa_sm_fa_p=m['lib_p'],
-        fa_sm_es=m['es'],
         fa_sm_raw_gate=m['raw_gate'],
         fa_sm_lum_r2post=m['lum_r2post'],
         fa_sm_lum_z2_log10=m['lum_z2_log10'],

@@ -577,9 +577,7 @@ def score_frames(df):
     cpp = (df['box_backend'] == 'cpp').to_numpy() if 'box_backend' in df else np.zeros(n, bool)
     single = (df['af_mode'] == 'single').to_numpy() if 'af_mode' in df else np.zeros(n, bool)
     cols = [
-        c
-        for c in df.columns
-        if c.startswith(cppmodel.PREFIX) or c in merged.JPEG or c in RAW_COLS or c in merged.NOISE or c == 'es'
+        c for c in df.columns if c.startswith(cppmodel.PREFIX) or c in merged.JPEG or c in RAW_COLS or c in merged.NOISE
     ]
     recs = df[cols].to_dict('records')
     for i in range(n):

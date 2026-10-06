@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Merged sharpness model: P(sharp) of a frame from the embedded JPEG and the RAW (J5+N2 x JPEG noise).
 
-Model. A logistic regression on seven features of the measured region (the AF box, or another box the caller
+Model. A logistic regression on four features of the measured region (the AF box, or another box the caller
 measured):
 
-  JPEG (J5)  fa_p, es, fa_tile75, fa_hf, fa_ob   the C++ library's box features and the burst focus score, as
-                                                 stored in the frame's row (field/cppmodel.py legacy_fa,
-                                                 field/burst.py focus_scores)
+  JPEG (J5)  fa_p, fa_tile75   the C++ library's box p and its steepness of the sharpest tiles, as stored in the
+                               frame's row (field/cppmodel.py legacy_fa). Until merged4 three more inputs entered
+                               (es, fa_hf, fa_ob); the 854 graded frames showed no loss without them
+                               (notes/2026-10-06-rawnoise-v3.md, step 3)
   RAW  (N2)  lum_r2post, lum_z2_log10            noise-free fine-detail features of the Bayer mosaic
                                                  (field/rawfeat.py)
 
@@ -26,13 +27,15 @@ edge of the labelled set instead of extrapolating the line.
 Fit. L2 logistic (lambda 5 on the standardised weights, bias unpenalised) on the 804 human-labelled frames of the
 study table that the main model scores (ISO >= 1600, both RAW features; 43 bursts; positive = graded sharp; frames
 tagged no subject / wrong part dropped), fa_sn as the current runtime library measures it
-(analysis-scripts/merged/fit_merged3.py, which prints MAIN). Leave-one-burst-out AUC 0.888 [0.855, 0.917]
+(analysis-scripts/jpegslim/refit_slim.py, which prints MAIN and J5; its --full run reproduces the merged4 five-input
+fit exactly). merged3 form with five JPEG inputs: leave-one-burst-out AUC 0.888 [0.855, 0.917]
 against 0.901 [0.870, 0.928] for the same fit with the ISO term, paired difference -0.0125 [-0.0302, +0.0034]; in-sample
-AUC 0.914. One body only: nothing here shows that the noise term carries over to another camera or JPEG engine
+AUC 0.914. merged5, two JPEG inputs: in-sample AUC 0.912; on the 854 graded frames (leave-one-burst-out, target
+a) 0.909 against 0.903 for five inputs, paired +0.006 [0.001, 0.011], ISO >= 6400 +0.025 [0.003, 0.055]. One body only: nothing here shows that the noise term carries over to another camera or JPEG engine
 (docs/viewer/FOCUS-MODEL.md, "Merged model").
 
-Fallback. The JPEG-only model J5 (the same five JPEG features, no noise term, refitted exactly as the study's
-gating did: lambda 5, all 854 frames; its leave-one-burst-out AUC is 0.797) scores a frame when the RAW features are
+Fallback. The JPEG-only model J5 (the same two JPEG features, no noise term, refitted as the study's gating
+did: lambda 5, all 854 frames; its leave-one-burst-out AUC is 0.802, 0.797 with five inputs) scores a frame when the RAW features are
 missing (the Noise Gate is off for it, it is not a CR3, the decode failed or the box is too small) or fa_sn is
 unknown. There is no ISO floor: the ISO does not enter the model or the gate.
 
@@ -51,47 +54,45 @@ frames instead of 0.41 (+0.35 [+0.19, +0.52]); docs/viewer/FOCUS-MODEL.md, "Merg
 
 import math
 
-MODEL_V = 'merged4'  # merged4: no-edge frames get no p (No-Edge Rule); merged3: measured-noise term Ln in place of log2(ISO / 1600), no ISO floor; merged2: the noise gate and LEVELS
+MODEL_V = 'merged5'  # merged5: two JPEG inputs fa_p and fa_tile75 (es, fa_hf, fa_ob dropped); merged4: no-edge frames get no p (No-Edge Rule); merged3: measured-noise term Ln in place of log2(ISO / 1600), no ISO floor; merged2: the noise gate and LEVELS
 LEVELS = (0.90, 0.70, 0.40)  # sharp, likely, unsure
 
-JPEG = ('fa_p', 'es', 'fa_tile75', 'fa_hf', 'fa_ob')
+JPEG = ('fa_p', 'fa_tile75')
 RAW = ('lum_r2post', 'lum_z2_log10')
 NOISE = ('fa_sn',)  # the noise input of the main model: the JPEG noise sigma of the measured region
 
 # (feature, w_main, w_x_noise, median, mu, sd) of the main model J5+N2 x noise: fitted by
-# analysis-scripts/merged/fit_merged3.py on the 804 main-model rows of the study table, fa_sn re-measured with the
+# analysis-scripts/jpegslim/refit_slim.py (merged5: two JPEG inputs, fa_p and fa_tile75; the procedure of
+# analysis-scripts/merged/fit_merged3.py) on the 804 main-model rows of the study table, fa_sn re-measured with the
 # runtime library; s0 = median fa_sn of the 247 ISO 1600 rows, lo / hi = p2 / p98 of Ln on the 804 rows
 MAIN = dict(
-    bias=0.09169573127806255,
-    w_noise=0.4917094909111494,
+    bias=0.12997646500464277,
+    w_noise=0.38838468939712334,
     s0=2.658925771713257,
     lo=-0.3949097835889463,
     hi=1.3192532084901671,
     terms=(
-        ('fa_p', 0.063777258912489, -0.5262996430223275, 0.5842864033180718, 0.5296700959635384, 0.3327233809738296),
-        ('es', 0.17190130444793106, -0.376750409708331, 0.20142201334238052, 0.1989219243642851, 0.034776798297192324),
+        ('fa_p', 0.09795815318914536, -0.7098969964158016, 0.5842864033180718, 0.5296700959635384, 0.3327233809738296),
         (
             'fa_tile75',
-            1.028949403800868,
-            -0.19408942162918,
+            1.0991392661701953,
+            -0.3824148227680533,
             0.24530892074108124,
             0.24057907856240943,
             0.05142263766020782,
         ),
-        ('fa_hf', 0.12041203506699966, -0.09127720907687445, 2.039458394050598, 2.14264608809214, 0.9722912231243388),
-        ('fa_ob', 0.07520946361439418, 0.23909807773627315, 1.7294455170631409, 1.8792448391577607, 0.8148204874161072),
         (
             'lum_r2post',
-            1.2290121900582451,
-            0.5471431704608918,
+            1.2594923069819624,
+            0.5147761688705527,
             -0.8476530669836554,
             -0.9349386901241008,
             0.3855871339680222,
         ),
         (
             'lum_z2_log10',
-            0.21452827165876048,
-            0.7129631005844381,
+            0.266066171783479,
+            0.6612372755480598,
             2.0527812325176775,
             1.834107220609002,
             0.8003998389501707,
@@ -101,13 +102,10 @@ MAIN = dict(
 
 # (feature, w, median, mu, sd) of the JPEG-only fallback J5
 J5 = dict(
-    bias=0.643026195648224,
+    bias=0.6373714004698584,
     terms=(
-        ('fa_p', 0.3595960505435223, 0.6306270168165563, 0.5555126971126488, 0.3387575018542601),
-        ('es', -0.1310239203997837, 0.20499445497989655, 0.20592187539580556, 0.045177425968745),
-        ('fa_tile75', 1.199052325312567, 0.2510221004486084, 0.2491321812058849, 0.06118594969170661),
-        ('fa_hf', 0.2546826472743849, 2.0922521684894257, 2.2253838477500008, 1.0545589613845199),
-        ('fa_ob', -0.06596275134309304, 1.69504976272583, 1.813690769105783, 0.8373884501177136),
+        ('fa_p', 0.500094056499563, 0.6306270168165563, 0.555512697112649, 0.33875750185425996),
+        ('fa_tile75', 1.122098881064105, 0.2510221004486084, 0.2491321812058849, 0.06118594969170665),
     ),
 )
 
@@ -134,7 +132,7 @@ def no_edge(features):
     """True when the box has no measurable edge tile (No-Edge Rule): fa_tile75, the steepness of its sharpest
     tiles, is missing. The median that _z() would put in its place is the typical frame's, so such a frame scored
     near 0.45 and passed for unsure; it gets no p and the noedge level instead. Only this case: another missing
-    feature (the RAW pair, fa_hf, fa_ob) keeps the median or the J5 fallback"""
+    feature (the RAW pair) keeps the median or the J5 fallback"""
     return _num(features.get('fa_tile75')) is None
 
 
@@ -170,7 +168,7 @@ def logit(features):
 
 
 def score(features):
-    """P(sharp) in [0, 1] of a frame: features = dict of fa_p, es, fa_tile75, fa_hf, fa_ob (the frame row),
+    """P(sharp) in [0, 1] of a frame: features = dict of fa_p, fa_tile75 (the frame row),
     lum_r2post, lum_z2_log10 (field/rawfeat.py) and fa_sn (the JPEG noise sigma of the same region)"""
     s = logit(features)
     return 1.0 / (1.0 + math.exp(-s)) if s > -700 else 0.0
