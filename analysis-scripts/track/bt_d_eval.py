@@ -25,6 +25,11 @@ Families (every grid fixed in this file before any of its results was seen; coun
   by NCC within FR_RAD % width of each output point, and the point moves to the sub-pixel peak when the score is at
   least FR_TAU. Picked by a nested LOBO (base config first, then the FR config including off).
 
+- XRO "ROI Keypoints" (added after the first results, pre-registered before its own run): XON with the keypoints of
+  each frame taken from an XFeat run (ONNX, bt_d_pipe.XOnnx) on a crop around the H3 prediction (the click on the
+  seed frame): half side ROI_H % width, on the 1/2 or the 1/4 grey, at most ROI_K keypoints, alone or together with
+  the global 1/4 keypoints (union). Two base configs (the chain-free and the in-sample XON picks).
+
 Chain-free subfamilies (XON-nc, XLF-nc: prior none / h3 and cb 0) answer the Detection Chain question, since the
 viewer does not compute detections per frame (see the note).
 
@@ -62,6 +67,9 @@ CB_LAM = 0.1  # cb: score penalty per % width outside the widened chain box
 TRUST_N, TRUST_X = 16, 3.0  # trust: raw top cluster members, and times the next cluster
 NEAR = 5  # est near: proposals with the smallest offsets
 XLF_TAU = ACC  # XLF: bc.TAU_A replaced by this (the candidate score is n / (n + SN), not a DINO similarity)
+SKIP = 1  # speed variant skip<k>: XFeat matching only on every k-th frame of the run, H3 carries the others
+ROI_K = 1024  # XRO: keypoints of the crop
+XRO_BASE = ('XON_none_cb0_t0_near', 'XON_ch3_l0.15_cb1_t1_med')  # XRO: the base configs (picks of the first run)
 XLF_SRC = 'XON_none_cb0_t0_med'  # the XON pass whose candidates XLF steers
 
 
@@ -87,6 +95,20 @@ def xlf_grid():
                 for A in (1.5, 3.0):
                     out.append(dict(fam='LF', prior=prior, G=G, lam=lam, A=A))
     return out  # 4 + 8 + 8 = 20
+
+
+def xro_grid():
+    out = []
+    for base in XRO_BASE:
+        for half in (5.0, 10.0):
+            for sc in (2, 4):
+                for un in (0, 1):
+                    out.append(dict(base=base, half=half, sc=sc, un=un))
+    return out  # 2 x 2 x 2 x 2 = 16
+
+
+def xroname(c):
+    return 'XRO_%s_h%g_s%d_u%d' % (c['base'][4:], c['half'], c['sc'], c['un'])
 
 
 def fr_grid():
@@ -163,6 +185,41 @@ class Bank:
         return out
 
 
+class ZRoi:
+    """keypoints computed online on a crop around a given centre (frame by frame), in the arrays Bank reads; with un
+    the global keypoints of the frame (Zg) are appended"""
+
+    def __init__(self, ctx, g4, Zg, c, xo):
+        self.ctx, self.Zg, self.c, self.xo = ctx, Zg, c, xo
+        self.g = ctx.g2 if c['sc'] == 2 else g4
+        self.s = ctx.w / self.g.shape[2]  # full px per crop px
+        cap = ROI_K + (Zg['kp'].shape[1] if c['un'] else 0)
+        n = ctx.n
+        self.kp = np.zeros((n, cap, 2), np.float32)
+        self.ds = np.zeros((n, cap, 64), np.float32)
+        self.nk = np.zeros(n, np.int64)
+        self.ms = []
+
+    def roi(self, k, ctr):
+        gh, gw = self.g.shape[1:]
+        side = max(64, int(round(2 * self.c['half'] / 100 * self.ctx.w / self.s / 32)) * 32)
+        side_y, side_x = min(side, gh // 32 * 32), min(side, gw // 32 * 32)
+        x0 = int(np.clip(round(ctr[0] / self.s - side_x / 2), 0, gw - side_x))
+        y0 = int(np.clip(round(ctr[1] / self.s - side_y / 2), 0, gh - side_y))
+        t0 = time.perf_counter()
+        kp, ds = self.xo(np.asarray(self.g[k, y0 : y0 + side_y, x0 : x0 + side_x], np.float32))
+        self.ms.append((time.perf_counter() - t0) * 1e3)
+        m = len(kp)
+        self.kp[k, :m] = (kp + [x0, y0]) * self.s
+        self.ds[k, :m] = ds
+        if self.c['un']:
+            mg = int(self.Zg['nk'][k])
+            self.kp[k, m : m + mg] = self.Zg['kp'][k, :mg]
+            self.ds[k, m : m + mg] = self.Zg['ds'][k, :mg]
+            m += mg
+        self.nk[k] = m
+
+
 class Chain:
     """agent A's Detection Chain of one target (box, link state per frame), with C's widened box helpers"""
 
@@ -179,6 +236,9 @@ def run_xon(ctx, Z, r, chain, c, tk=None):
     """-> (P (m, 2) indexed from k0, aux dict: src per frame (0 accepted match, 1 trust, 2 H3), members, candidates)"""
     k0, m, W = r['k0'], len(r['frames']), r['w']
     p0 = np.array(r['truth'][0], float)
+    roi = isinstance(Z, ZRoi)
+    if roi:
+        Z.roi(k0, p0)
     bank = Bank(Z, k0, p0, W)
     ch = Chain(chain, W)
     tk = tk or pe3.build3(H3)
@@ -193,7 +253,9 @@ def run_xon(ctx, Z, r, chain, c, tk=None):
         k = k0 + j
         h, _, _ = tk.step(ctx, st, k - 1, last, 1)
         since += 1
-        cands = bank.candidates(k, c['est'])
+        if roi and j % SKIP == 0:
+            Z.roi(k, h)
+        cands = bank.candidates(k, c['est']) if j % SKIP == 0 else []
         CANDS[j] = cands
         best, bsc = None, -np.inf
         if c['prior'] != 'none':
@@ -289,6 +351,8 @@ def run_burst(args):
     Z = kp_cache(a, b)
     res, tm = {}, {}
     bc.TAU_A = XLF_TAU
+    global SKIP
+    SKIP = a.skip
     fam = a.fam.split(',')
     for r in runs:
         key = (r['burst'], r['target'])
@@ -313,6 +377,21 @@ def run_burst(args):
                 tm.setdefault(cname(c), []).append((time.perf_counter() - t0) / max(len(P) - 1, 1) * 1e3)
                 res[key][cname(c)] = P
                 res[key][cname(c) + '#an'] = an
+        if 'XRO' in fam:
+            from bt_d_pipe import XOnnx
+
+            xo = XOnnx(os.path.join(a.out, 'onnx', 'xfeat.onnx'), 2, ROI_K)
+            g4 = np.load(os.path.join(a.root, 'cache', b, 'g4.npy'), mmap_mode='r')
+            base = {cname(c): c for c in xon_grid()}
+            for c in xro_grid():
+                zr = ZRoi(ctx, g4, Z, c, xo)
+                t0 = time.perf_counter()
+                P, aux = run_xon(ctx, zr, r, chain[key], base[c['base']])
+                nm = xroname(c)
+                tm.setdefault(nm, []).append((time.perf_counter() - t0) / max(len(P) - 1, 1) * 1e3)
+                tm.setdefault(nm + ' xfeat', []).append(float(np.median(zr.ms)))
+                res[key][nm] = P
+                res[key][nm + '#src'] = aux['src']
         if 'FR' in fam:
             for nm in [n for n in list(res[key]) if '#' not in n]:
                 for c in fr_grid():
@@ -343,7 +422,12 @@ def stage_run(a):
             for k, v in tm.items():
                 tms.setdefault(k, []).extend(v)
             print(f'{b}: done ({time.perf_counter() - t0:.0f} s)', flush=True)
-    sfx = ('_' + a.kp if a.kp else '') + ('_' + a.only if a.only else '') + a.sfx
+    sfx = (
+        ('_' + a.kp if a.kp else '')
+        + ('_skip%d' % a.skip if a.skip > 1 else '')
+        + ('_' + a.only if a.only else '')
+        + a.sfx
+    )
     with open(os.path.join(a.out, 'res_d%s.pkl' % sfx), 'wb') as f:
         pickle.dump(res, f)
     with open(os.path.join(a.out, 'timing_d%s.txt' % sfx), 'w') as f:
@@ -366,6 +450,7 @@ def main():
     ap.add_argument('--kp', default='', help='XFeat cache variant tag (speed variants); empty: agent B cache')
     ap.add_argument('--only', default='', help='smoke test: bursts whose name starts with this')
     ap.add_argument('--sfx', default='')
+    ap.add_argument('--skip', type=int, default=1, help='speed variant: XFeat matching on every k-th frame only')
     ap.add_argument('--best', default='')
     a = ap.parse_args()
     if a.stage == 'run':

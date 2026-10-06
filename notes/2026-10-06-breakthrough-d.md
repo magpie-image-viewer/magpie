@@ -27,6 +27,20 @@ Speed variants (each re-runs the XON and XLF grids on a new keypoint cache, comp
 B's cache): XFeat input 1/8 (`s8`), top-k 2048 (`k2048`) and 1024 (`k1024`) on the 1/4 grey; ONNX backbone (`onnx`,
 outputs checked against torch first); matching every 2nd frame with H3 between (`skip2`, runtime option).
 
+Correction: XON-nc has 10 configs, not 20 (prior none x est (2), plus prior h3 x lam x trust x est with cb 0 (8));
+the code was right, the count above was a slip.
+
+### Second pre-registration (after the first results of XON, XLF and FR were seen; committed before its run)
+
+- XRO "ROI Keypoints", 16 configs: XON with the keypoints of every frame from XFeat (ONNX export, checked against
+  torch) on a square crop around the H3 prediction (the click on the seed frame). Base config {XON_none_cb0_t0_near
+  (chain-free in-sample pick), XON_ch3_l0.15_cb1_t1_med (in-sample pick)} x crop half side {5, 10} % width x crop
+  grey {1/2, 1/4} x union with the global 1/4 keypoints {no, yes}. At most 1024 crop keypoints; crop side a multiple
+  of 32. Its own LOBO family (XRO, chain-free XRO-nc); it is post hoc relative to the XON results (the base configs
+  were picked on all bursts), so its in-sample number is optimistic and only its LOBO number goes beside the others.
+- Speed variants now run as: `onnx`, `s8` (ONNX on the 1/8 grey = 2 x 2 box mean of the 1/4 grey), `k2048`,
+  `k1024` (ONNX, 1/4 grey) and `skip2` (B's cache); XON and XLF grids, no FR.
+
 ## Results
 
 (pending)

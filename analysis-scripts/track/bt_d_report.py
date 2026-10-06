@@ -45,8 +45,14 @@ def load_all(a, sfx=''):
     ra = _pk(os.path.join(bdir, 'res_anchor.pkl'))
     ch = _pk(os.path.join(base, 'a', 'res_chain.pkl'))
     xf = _pk(os.path.join(bdir, 'res_xfeat.pkl'))
+    px = os.path.join(a.out, 'res_d_xro%s.pkl' % sfx)  # the XRO family's own run (added after the first results)
+    if os.path.exists(px):
+        for k, v in _pk(px).items():
+            rd.setdefault(k, {}).update({c: x for c, x in v.items() if c.startswith('XRO_')})
     plain = _sub(rd, lambda c: '#' not in c and '+' not in c)
     fams = {
+        'XRO': _sub(plain, lambda c: c.startswith('XRO_')),
+        'XRO-nc': _sub(plain, lambda c: c.startswith('XRO_') and de.chain_free(c)),
         'XON': _sub(plain, lambda c: c.startswith('XON_')),
         'XON-nc': _sub(plain, lambda c: c.startswith('XON_') and de.chain_free(c)),
         'XLF': _sub(plain, lambda c: c.startswith('XLF_')),
