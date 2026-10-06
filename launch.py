@@ -47,7 +47,8 @@ Each run goes through these steps. Every step can be repeated at no cost: done w
      Getting the models downloads the YOLO11 weights and exports the ONNX and ncnn files. --get-models also
      downloads the official XFeat weights (a pinned revision, checked by SHA-256), converts them to xfeat.onnx
      with tools/xfeat_onnx.py and checks the result with onnxruntime; this needs the onnx package (installed once)
-     but no torch. The
+     but no torch. The default tracker needs xfeat.onnx (6 MB), so every launch fetches it when it is missing, with
+     or without --get-models and with or without --no-detector; --no-install and --check-only download nothing. The
      export tools (ultralytics and CPU torch, about 1-2 GB) go into their own environment,
      $MAGPIE_DATA/_venv_yolo_export or <repo>/.venv-yolo-export, so the viewer's environment stays small.
   6. It prints a summary of the backends the viewer will use, including the CR3 decoder (crxfast or rawpy).
@@ -2090,10 +2091,16 @@ def setup(args, modify):
             problems += export_models(mdir, args)
         elif not have_model(mdir):
             note('no model found; --get-models downloads and exports it (see docs/getting-started/DETECTOR.md)')
-        if args.get_models:
-            problems += get_xfeat(mdir, py, args)
-        elif not (mdir / XFEAT_ONNX).exists():
-            note('no XFeat model; the Point Tracker follows a plain H3 carry. --get-models downloads and converts it')
+    # XFeat belongs to the default tracker, so a launch without the file fetches it (no flag, no question; 6 MB)
+    if (mdir / XFEAT_ONNX).exists():
+        pass
+    elif args.no_install or args.check_only or not (in_venv(py) or args.get_models):
+        note(
+            'no XFeat model; the Point Tracker follows a plain H3 carry. A launch without --no-install and '
+            '--check-only (in a virtual environment) downloads and converts it'
+        )
+    else:
+        problems += get_xfeat(mdir, py, args)
 
     step('6. Summary')
     res = probe(py, 'off' if args.no_detector else 'on')

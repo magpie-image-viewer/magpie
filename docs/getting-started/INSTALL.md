@@ -148,7 +148,7 @@ With the library it prints, for example, `(True, 'crxfast 0.3.0 (znver5, 8 threa
 
 The subject selection (T in the viewer) uses onnxruntime (or ncnn) and a YOLO11 segmentation model to offer candidates and to cut out the subject's mask. Without them T still works with a dragged box. See [DETECTOR.md](DETECTOR.md).
 
-The Point Tracker (the default burst tracker) matches the seed with XFeat (Apache-2.0). `python launch.py --get-models` downloads the official `xfeat.pt` (pinned commit, sha256 checked) and converts it to `xfeat.onnx` in the models folder with `tools/xfeat_onnx.py` (needs `onnx`, installed from `requirements-viewer.txt`; no torch). Without the model the Point Tracker still runs with its carry only and says so.
+The Point Tracker (the default burst tracker) matches the seed with XFeat (Apache-2.0). Every normal launch fetches the model when `xfeat.onnx` is missing from the models folder (6 MB, no flag and no question; `--no-install` and `--check-only` download nothing, and `--get-models` fetches it too). The launcher downloads the official `xfeat.pt` (pinned commit, sha256 checked) and converts it to `xfeat.onnx` in the models folder with `tools/xfeat_onnx.py` (needs `onnx`, installed from `requirements-viewer.txt`; no torch). Without the model the Point Tracker still runs with its carry only and says so.
 
 ## 6. Check the install
 
