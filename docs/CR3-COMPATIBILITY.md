@@ -10,7 +10,7 @@ The viewer (`af_viewer.py`) and the field tool (`af_field.py`) were written for 
   - The viewer still shows such a frame with an `HDR` badge. The preview is decoded from HEVC when ffmpeg is installed, else a placeholder image is shown. The frame also shows its metadata and AF points, and a note: "Analysis not available for <body>: HDR PQ CR3 ...".
   - Such a frame is not scored and cannot be the blur reference.
 - A frame without a usable AF box gets a note instead of a score: "AF data not available for <body>: manual focus", "... the camera recorded no AF area for this frame" or "... AF area mode not recognised".
-- The metadata reader (`field/fastmeta.py`) reads every body tested.
+- The metadata reader (the C++ reader of crxfast, `crxfast_read_meta*`, bound by `field/fastmeta.py`) reads every body tested.
   - On 63 of the 71 sample files it gives exactly the same values as exiftool.
   - On the other 8 files (all from the 4 PowerShots) it meets a value it does not model and hands over to exiftool.
   - When exiftool is not installed, it keeps going in a partial mode that prints unknown values the way exiftool does (`Unknown (3)`). On the samples, partial mode gave no value that differs from exiftool.
@@ -30,7 +30,7 @@ They come from 29 bodies, as RAW and C-RAW, full frame and crop, landscape and p
 Column meanings:
 
 - **Image**: whether the file holds a full-size JPEG (JPEG) or is an HDR PQ file (no JPEG).
-- **Metadata**: `fast` means fastmeta matches exiftool exactly. `exiftool` means fastmeta hands over to exiftool, for the reason given.
+- **Metadata**: `fast` means the crxfast reader matches exiftool exactly. `exiftool` means it hands over to exiftool, for the reason given.
 - **AF box**: the AF areas that the maker notes give. `single` is one box (the one the analysis measures). `multi` is AF points, where the in-focus ones are shown.
 - **Focus distance**: the source of `fd_mm`, where `0x4058` is the per-frame lens distance.
   - `bracket` is the midpoint of FocusDistanceLower and FocusDistanceUpper.
@@ -81,13 +81,13 @@ This table lists the tags the viewer reads, the bodies where they differ from th
 | FocusDistanceLower/Upper (FileInfo) | fallback only | Missing on the R6 Mark II and Rebel SL3 samples | `fd_mm` NaN, `fd_src` `none` |
 | AFConfig (0x4028): ServoAFCharacteristics, CaseAutoSetting | present | Only on the R5 Mark II, R6 Mark III, R50 V and PowerShot V1 samples | The settings label shows `?` for missing parts |
 | AFConfig: AFTrackingSensitivity, SubjectToDetect, EyeDetection, WholeAreaTracking, AIServo priorities | present | Missing on the DSLRs except the 1D X Mark III, on the M-series, the RP, the R100 and the PowerShots except the V1. The EOS R has no SubjectToDetect or EyeDetection | Missing keys are empty |
-| AFConfig[19] InitialAFPointInServo | present | ExifTool shows it only for models matching `EOS-1D X` or `EOS R` | fastmeta applies the same model condition |
+| AFConfig[19] InitialAFPointInServo | present | ExifTool shows it only for models matching `EOS-1D X` or `EOS R` | the reader applies the same model condition |
 | LevelInfo RollAngle / PitchAngle | present | Only on the R5 Mark II, R6 Mark III and R50 V samples | NaN, shown as empty |
 | Exif FocalPlaneXResolution (pixel pitch for the blur-scale optics) | present | Present on every sample except the PowerShot SX70 HS. The G5 X Mark II value gives 1.6 um where the sensor implies about 2.4 um | SX70 HS falls back to a 36 mm sensor width (6.9 um instead of about 1.2 um), so its diffraction floor in the blur-scale panel is wrong; display only, not fixed |
-| CameraSettings ShutterMode | 0 to 2 | Every PowerShot writes 3, which ExifTool prints as `Unknown (3)` | fastmeta hands over to exiftool; in partial mode the value is `Unknown (3)` |
+| CameraSettings ShutterMode | 0 to 2 | Every PowerShot writes 3, which ExifTool prints as `Unknown (3)` | the reader hands over to exiftool; in partial mode the value is `Unknown (3)` |
 | CameraSettings ImageStabilization | a named value | -1 means undefined | Treated as absent, as ExifTool does |
-| Sharpness | CameraSettings[15] | ExifTool's precedence is CameraSettings[15] (0x7fff undefined), then Processing[2], then LogInfo[6] (0x7fffffff undefined) | fastmeta follows the same order |
-| Binary directories (CameraSettings, ShotInfo, AFInfo2, AFConfig, ...) | always valid | ExifTool skips a directory whose first int16u is not its byte size (Canon::Validate) | fastmeta applies the same check |
+| Sharpness | CameraSettings[15] | ExifTool's precedence is CameraSettings[15] (0x7fff undefined), then Processing[2], then LogInfo[6] (0x7fffffff undefined) | the reader follows the same order |
+| Binary directories (CameraSettings, ShotInfo, AFInfo2, AFConfig, ...) | always valid | ExifTool skips a directory whose first int16u is not its byte size (Canon::Validate) | the reader applies the same check |
 | RFLensType | 13.55 table | ExifTool 13.59 adds 329 "Canon RF 20-50mm F4 L IS USM PZ" | Table regenerated from 13.59 |
 
 ## HDR PQ files
@@ -117,7 +117,7 @@ Nothing in the file is a JPEG. Here is what each part of the code does with such
 | truncated track header | `Unsupported` | same | `SHARP_E_FORMAT` |
 | box of size 0 or corrupt size | box walk ends, no loop | same | walk ends; past 64 MB before `mdat`: `SHARP_E_FORMAT` |
 | sample is not a JPEG | `ValueError('bad embedded JPEG')` | "the full-size JPEG embedded in the CR3 is missing or damaged" | `SHARP_E_FORMAT` |
-| maker-note value fastmeta does not model | falls back to exiftool; partial mode without exiftool | as usual | n/a |
+| maker-note value the reader does not model | falls back to exiftool; partial mode without exiftool | as usual | n/a |
 
 ## Settings
 
@@ -126,11 +126,12 @@ Nothing in the file is a JPEG. Here is what each part of the code does with such
 
 ## Checks
 
-- `analysis-scripts/cr3compat/check_samples.py [SAMPLES_DIR]` runs the sample checks: reader, fastmeta against exiftool (strict and partial), the viewer's pool worker and the preview. It prints the per-body table. Without samples it exits 0 with a message.
+- `analysis-scripts/cr3compat/check_samples.py [SAMPLES_DIR]` runs the sample checks: reader, the metadata reader against exiftool (strict and partial), the viewer's pool worker and the preview. It prints the per-body table. Without samples it exits 0 with a message.
 - `tools/check_imports.py` checks that the viewer's import closure contains nothing from `core/` or `analysis-scripts/`.
 - The R5 Mark II test set (914 frames) was also checked:
   - `analysis-scripts/pyopt/check_fastmeta.py` with ExifTool 13.59: 914 identical, 0 fallbacks.
   - `read_cr3` output and the numpy, python and cpp box backends: identical rows before and after these changes.
+- `analysis-scripts/pyopt/check_crxmeta.py --lib <libcrxfast> [--exiftool]` compares the C++ reader with the Python parser it replaced (run it on a checkout from before the removal, `--py-root`) and, with `--exiftool`, the new keys with `exiftool -j -n`. On 9,381 frames of the field sets it gives strict 9,381 equal, partial 9,381 equal, extra 9,381 equal (every key of the Python result equal, floats exact), 0 mismatches; the reader takes 0.15 ms per frame and mode against 0.35 ms for the Python parser (`time.perf_counter`, in-process, same files). On the sample bodies the new keys equal exiftool's (R1, R5 Mark II: all; R5: `FocusBracketing` only in exiftool, whose tag of that name is another one on R5 and RP). The reader is clean under ASan and UBSan and survives a fuzz run of 450 truncated or corrupted headers (three flag sets) per sample file.
 - The library's `sharp_test` builds synthetic CR3 containers for the error codes.
 
 ## Not covered
@@ -146,7 +147,7 @@ Nothing in the file is a JPEG. Here is what each part of the code does with such
 
 ## R5 Mark II maker-note tags
 
-`field/r5m2tags.py` decodes tags that stock ExifTool does not know, following the ExifTool fork branch `canon-r5m2-makernotes`. They are new row columns, shown in the EXIF readout (settings level) and written to `frames.csv`; they change no focus value or band. The CMT3 tags come from the header; the CameraInfo ones from the CTMD track (maker-note tag 0x000d, 4608 bytes), read only for a Model ending in `R5m2`.
+The metadata reader of crxfast (`src/meta.cpp`, with the CTMD part of `ctmd.h`) decodes tags that stock ExifTool does not know, following the ExifTool fork branch `canon-r5m2-makernotes`. They are new row columns, shown in the EXIF readout (settings level) and written to `frames.csv`; they change no focus value or band. The CMT3 tags come from the header; the CameraInfo ones from the CTMD track (maker-note tag 0x000d, 4608 bytes), read only for a Model ending in `R5m2`.
 
 | Tag | Where |
 |---|---|
@@ -155,3 +156,5 @@ Nothing in the file is a JPEG. Here is what each part of the code does with such
 | LensFocusDriveCount, LensDriveCount2, LensInitializationCount | LensInfo (0x4019) bytes 6, 9, 12, 24-bit big-endian. LensInitializationCount counts lens initialisations, one per power-on and one per IS switch flip; the camera reads it at power-on only |
 | PowerOnTime, PowerOnFileNumber, WakeFileNumber, FormatFileNumber, PowerOnDirectoryNumber, BurstShotNumber, ImageStabilizationMode | CameraInfo offsets 0x084b, 0x0865, 0x0869, 0x0861, 0x0867, 0x0f70, 0x1122 (zero time and file numbers are left out, as ExifTool does) |
 | AFSamplingRate, AFDetectedSubject, AFTrackingTarget, AFDetectedParts, AFTrackingArea, AFEyeUsed | the 168-byte AF tracking record at CameraInfo offset 2 |
+
+Second-tier keys of the C++ reader (`crxfast_read_meta*` with `CRXFAST_META_MORE`; `fastmeta.meta(extra=True)`), not yet shown in the viewer: `LensType` (as stored), `MaxAperture` and `MinAperture` (f-numbers), `MinFocalLength` and `MaxFocalLength` (mm) from CameraSettings; `FocusBracketing`, `FocusBracketingImageCount` and `FocusBracketingFocusIncrement` from the Canon FocusBracketingInfo directory (emitted only when that directory is valid; the image count is the per-burst total, there is no per-shot index in the file); `RawBitDepth` (bits per sample of the CRX codec header, no ExifTool name); `FocalPlaneXResolution`, `FocalPlaneYResolution`, `FocalPlaneResolutionUnit`, `ExifImageWidth` and `ExifImageHeight` from the Exif IFD; `Canon_0x0099_010c` (the Custom Functions 2 record). Names and conversions follow ExifTool 13.59.

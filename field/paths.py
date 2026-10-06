@@ -11,9 +11,9 @@ is relative to the repository (or the system temp folder) where a sensible one e
   MAGPIE_BATCHES    folder of new CR3 batches (read only; no default)
   MAGPIE_SHARPLIB   the sharplib checkout (default: <repo>/../sharplib). field/boxbackend.py also
                  accepts a library file or build folder here. libsharp is required; '0' is an error.
-  MAGPIE_CANON_CRXFAST    the fast CR3 decoder library of the crxfast checkout, used by field/rawcrop.py: the library
-                 file, a folder holding it, or the checkout; '0' turns it off (default: the build folder of
-                 <repo>/../crxfast)
+  MAGPIE_CANON_CRXFAST    the crxfast library (CR3 metadata reader, field/fastmeta.py, and fast CR3 decoder,
+                 field/rawcrop.py): the library file, a folder holding it, or the checkout; crxfast is required, '0'
+                 is an error (default: the build folder of <repo>/../crxfast)
   MAGPIE_SCRATCH    scratch folder for temporary output (default: the system temp folder)
   MAGPIE_MODELS     detector model folder (default: $MAGPIE_DATA/_models when MAGPIE_DATA is set, else <repo>/models)
 
@@ -88,11 +88,12 @@ def _crxfast_names():
 
 def crxfast_candidates():
     """library files of the fast CR3 decoder to try, in order: MAGPIE_CANON_CRXFAST (a library file; or a folder, which
-    is searched itself and in its build and build/Release subfolders; '0' gives no candidates), else the build
-    folder of the crxfast checkout next to this repository. The files need not exist."""
+    is searched itself and in its build and build/Release subfolders), else the build folder of the crxfast checkout
+    next to this repository. The files need not exist. Raises ValueError for MAGPIE_CANON_CRXFAST=0: crxfast reads the
+    CR3 metadata, so it cannot be turned off."""
     v = os.environ.get('MAGPIE_CANON_CRXFAST', '').strip()
     if v == '0':
-        return []
+        raise ValueError('MAGPIE_CANON_CRXFAST=0 is not supported: crxfast reads the CR3 metadata and is required')
     if v:
         p = Path(v).expanduser()
         if not p.is_dir():

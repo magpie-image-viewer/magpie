@@ -106,7 +106,7 @@ from field import lensfloor  # noqa: E402
 from field import stackmap  # noqa: E402
 from field import subject, subject_cpu  # noqa: E402
 from field import merged  # noqa: E402
-from field import r5m2tags  # noqa: E402
+from field import fastmeta  # noqa: E402
 from field import paths as mounts  # noqa: E402  (camera mount check)
 from field import viewer_registry  # noqa: E402
 
@@ -248,8 +248,8 @@ FRAME_COLS = [
     'raw_why',
 ]  # merged model (field/rawgate.py score_frames)
 FRAME_COLS += [
-    c for c in r5m2tags.KEYS if c not in FRAME_COLS
-]  # R5 Mark II maker-note tags (field/r5m2tags.py), empty elsewhere
+    c for c in fastmeta.KEYS if c not in FRAME_COLS
+]  # R5 Mark II maker-note tags (field/fastmeta.py KEYS), empty elsewhere
 FRAME_COLS += ['shot_gap']  # shots missing before the frame (burst.group); NaN without BurstShotNumber
 SUBJ_COLS = ['subj_box', *focus_abs.SUBJECT_KEYS]  # subject context (field/subject.py), NaN without the detector
 RATE_COLS += SUBJ_COLS
@@ -1471,7 +1471,7 @@ EXIF_KEYS = {
     'ImageStabilization': 'ImageStabilization',
     'PictureStyle': 'PictureStyle',
     'HighISONoiseReduction': 'HighISONoiseReduction',
-    **{k: k for k in r5m2tags.KEYS},
+    **{k: k for k in fastmeta.KEYS},
 }
 
 
@@ -2041,7 +2041,7 @@ class Store:
             self.save()
 
     def _backfill(self, d, st):
-        """pass A1: rows cached before the R5 Mark II tags existed (same CACHE_V) lack the r5m2tags.KEYS columns, so
+        """pass A1: rows cached before the R5 Mark II tags existed (same CACHE_V) lack the fastmeta.KEYS columns, so
         the shot counter never reaches burst grouping. For each cached CR3 row of this folder with a key absent
         (not a value None), read the metadata head only (fastmeta.get, extra=True: header plus one ~17 KB read of the
         CTMD CameraInfo of an R5 Mark II) and add the values; a body without the tags gets None, so the row
@@ -5307,6 +5307,7 @@ def main():
         cfg = dict(cfg, det_mode=a.det_mode)
         save_config(cfg)
     box = boxbackend.require(a.box_backend, cfg.get('box_backend'))  # exits when libsharp is missing
+    fastmeta.require()  # exits when crxfast (the CR3 metadata reader and decoder) is missing
     if 'box_backend' in cfg:  # the setting is gone (a saved python / numpy warned above and meant cpp)
         cfg = {k: v for k, v in cfg.items() if k != 'box_backend'}
         save_config(cfg)

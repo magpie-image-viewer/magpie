@@ -110,7 +110,7 @@ def analyse(path, tile_dir=None):
     for k in meta.TEXT_TAGS[1:]:
         if k != 'AFPointsInFocus':
             row[k] = e.get(k)
-    row.update((k, e.get(k)) for k in meta.EXTRA_TAGS)  # R5 Mark II tags (field/r5m2tags.py); None elsewhere
+    row.update((k, e.get(k)) for k in meta.EXTRA_TAGS)  # R5 Mark II tags (field/fastmeta.py KEYS); None elsewhere
     if head is not None:  # a CR3: pre-capture on/off and the press marker counter gap (field/precap.py)
         row.update(precap.read(path, head))
     focus_pts = _in_focus_points(e)

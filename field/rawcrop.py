@@ -131,9 +131,10 @@ def _crxfast():
         if _crx['tried']:
             return _crx['lib']
         _crx['tried'] = True
-        cands = paths.crxfast_candidates()
-        if not cands:
-            _crx['why'] = 'crxfast disabled (MAGPIE_CANON_CRXFAST=0)'
+        try:
+            cands = paths.crxfast_candidates()
+        except ValueError as e:  # MAGPIE_CANON_CRXFAST=0
+            _crx['why'] = str(e)
             return None
         errs = []
         for p in cands:

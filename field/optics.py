@@ -25,7 +25,6 @@ Standard library only.
 """
 
 import math
-import struct
 
 FF_DIAG = math.hypot(36.0, 24.0)
 COC_FF_MM = 0.03  # circle of confusion of a full-frame sensor
@@ -52,30 +51,26 @@ def diag_from_resolution(xres, yres, unit, w, h):
     return math.hypot(w * mm / xres, h * mm / yres)
 
 
-def _rat(buf, bo):
-    n, d = struct.unpack_from(bo + 'II', buf, 0)
-    return n / d if d else math.nan
-
-
-def _int(entry, bo):
-    typ, _, v = entry
-    return struct.unpack_from(bo + ('H' if typ == 3 else 'I'), v, 0)[0]
-
-
 def diag_from_head(head, w=None, h=None):
-    """sensor diagonal (mm) from the Exif IFD (CMT2 box) of a CR3 header; w, h: image size used when the IFD has none"""
+    """sensor diagonal (mm) from the Exif IFD (CMT2 box) of a CR3 header, read by the crxfast metadata reader; w, h: image
+    size used when the IFD has none"""
     if not head:
         return None
-    try:
-        from . import fastmeta
+    from . import fastmeta
 
-        _, bo, ex = fastmeta._tiff(head, b'CMT2')
-        if 0xA20E not in ex or 0xA20F not in ex:
+    try:
+        e = fastmeta.meta(head, strict=False, extra=True)
+        if 'FocalPlaneXResolution' not in e or 'FocalPlaneYResolution' not in e:
             return None
-        unit = struct.unpack_from(bo + 'H', ex[0xA210][2], 0)[0] if 0xA210 in ex else None
-        ew = _int(ex[0xA002], bo) if 0xA002 in ex else w
-        eh = _int(ex[0xA003], bo) if 0xA003 in ex else h
-        return diag_from_resolution(_rat(ex[0xA20E][2], bo), _rat(ex[0xA20F][2], bo), unit, ew, eh)
+        return diag_from_resolution(
+            e['FocalPlaneXResolution'],
+            e['FocalPlaneYResolution'],
+            e.get('FocalPlaneResolutionUnit'),
+            e.get('ExifImageWidth', w),
+            e.get('ExifImageHeight', h),
+        )
+    except fastmeta.CrxfastMissing:
+        raise
     except Exception:
         return None
 

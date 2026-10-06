@@ -56,7 +56,7 @@ files you stage and blocks the commit when one is not formatted.
 | C (`field/native/*.c`) | `clang-format`: 4 spaces, function braces on their own line, 120 columns | `.clang-format` |
 | Viewer pages (`viewer/*.html`) | `tools/htmlfmt`: js-beautify for markup and CSS, the TypeScript formatter for the script (what the VS Code HTML formatter writes) | `tools/htmlfmt/` |
 
-`.editorconfig` makes editors agree with them. `field/fastmeta_tables.py` (generated data tables) is excluded from ruff.
+`.editorconfig` makes editors agree with them.
 
 Set up once per clone:
 

@@ -46,7 +46,7 @@ It must print `True`.
 python3 launch.py /path/to/cr3s
 ```
 
-`launch.py` does the setup of this page for you: it finds or creates the virtual environment, installs the packages, repairs or recreates a virtual environment whose folder was moved or renamed (or whose Python is gone), installs missing system tools when it can without a prompt, builds the compiled parts in `field/native` and, when it finds them, sharplib and crxfast (the fast CR3 decoder), checks the subject detector, prints which backends the viewer will use, and starts the viewer on `127.0.0.1`. `--setup-only` does the setup without a prompt and exits (for an installer; the last line is `MAGPIE-LAUNCHER: OK` or `FAILED (exit N, class)`), `--check-only` only reports and changes nothing, `--no-detector` skips the detector, `--lan` serves the local network. [INSTALL.md section 0](../INSTALL.md#0-quick-start-launchpy) lists every option.
+`launch.py` does the setup of this page for you: it finds or creates the virtual environment, installs the packages, repairs or recreates a virtual environment whose folder was moved or renamed (or whose Python is gone), installs missing system tools when it can without a prompt, builds the compiled parts in `field/native`, sharplib and crxfast (the CR3 metadata reader and fast decoder; both required), checks the subject detector, prints which backends the viewer will use, and starts the viewer on `127.0.0.1`. `--setup-only` does the setup without a prompt and exits (for an installer; the last line is `MAGPIE-LAUNCHER: OK` or `FAILED (exit N, class)`), `--check-only` only reports and changes nothing, `--no-detector` skips the detector, `--lan` serves the local network. [INSTALL.md section 0](../INSTALL.md#0-quick-start-launchpy) lists every option.
 
 Without the launcher, in the environment from section 2:
 
@@ -120,9 +120,9 @@ python -c "from field import subject_cpu as s; print(s.available(), s.library_st
 
 Details: [docs/INSTALL.md section 6b](../INSTALL.md#6b-c-sharpness-library-libsharp-required).
 
-## Optional: fast CR3 decoder (crxfast)
+## Required: CR3 metadata reader and fast decoder (crxfast)
 
-crxfast decodes a window of a CR3's sensor data, with the same pixels as LibRaw, several times faster than rawpy's whole-frame unpack. The library view's *RAW* switch uses it when it is there and falls back to rawpy when it is not. Clone it next to this repository, so that `<repo>/../crxfast` exists (`launch.py` clones it when it is missing; the remote is `MAGPIE_CRXFAST_GIT`), then build it:
+crxfast reads the CR3 maker notes (the `crxfast_read_meta` exports, about 0.1 ms per frame; there is no Python parser) and decodes a window of a CR3's sensor data, with the same pixels as LibRaw, several times faster than rawpy's whole-frame unpack. The viewer and `af_field.py` exit at startup with the build commands when it is missing or lacks the metadata exports; only the library view's *RAW* switch keeps a rawpy fallback. Clone it next to this repository, so that `<repo>/../crxfast` exists (`launch.py` clones it when it is missing; the remote is `MAGPIE_CRXFAST_GIT`), then build it:
 
 ```sh
 cd ../crxfast
@@ -133,7 +133,7 @@ cd <repo>
 
 - It needs CMake 3.16 or later and a C++17 compiler. Like sharplib it fetches imgcore with FetchContent (same switches as above). The first configure downloads the LibRaw 0.22.1 release (checked against its SHA-256 hash) and compiles it into the library; `-DLIBRAW_DIR=<LibRaw source tree>` uses a local LibRaw tree instead, and `-DFETCHCONTENT_BASE_DIR=<folder>` puts the download outside the checkout.
 - The default build is tuned for the CPU it is built on (`-march=native`). Use `-DCRXFAST_MARCH=generic` for a library that runs on any x86-64 CPU.
-- If the library is somewhere else, set `MAGPIE_CANON_CRXFAST` to the library file, its folder or the checkout. `MAGPIE_CANON_CRXFAST=0` turns it off.
+- If the library is somewhere else, set `MAGPIE_CANON_CRXFAST` to the library file, its folder or the checkout. `MAGPIE_CANON_CRXFAST=0` is an error.
 - crxfast is licensed under the LGPL 2.1 only; it contains LibRaw.
 
 Check:
@@ -142,7 +142,7 @@ Check:
 python -c "from field import rawcrop; print(rawcrop.available())"
 ```
 
-With the library it prints, for example, `(True, 'crxfast 0.3.0 (znver5, 8 threads) from .../crxfast/build/libcrxfast.so')`; without it, the rawpy version and the reason.
+With the library it prints, for example, `(True, 'crxfast 0.3.0 (znver5, 8 threads) from .../crxfast/build/libcrxfast.so')`; without it, the reason (the viewer does not start).
 
 ## 5. Optional: subject detector
 
