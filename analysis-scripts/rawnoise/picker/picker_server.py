@@ -16,7 +16,7 @@ are served.
   GET  /api/prep?rel=     prepare a frame for point measures (the page calls it when a frame is shown)
   POST /api/measure       {rel, x, y, size} -> the three readings of a square box (embedded-JPEG px) around (x, y)
                           and its JPEG / RAW crops (crop.j, crop.r under /pcrops/)
-  POST /api/pick          {rel, pick (1, 2, 3 or clear), idx, pt_x, pt_y, nosharp, yolo_cov, j5_p_pt, raw_proxy_pt,
+  POST /api/pick          {rel, pick (1, 2, 3, P or clear), idx, pt_x, pt_y, nosharp, yolo_cov, j5_p_pt, raw_proxy_pt,
                           r2post_v2_pt, v2_state_pt, pt_size} -> appended to picks.csv (the latest row of a rel wins)
 """
 
@@ -34,14 +34,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SCRATCH = os.environ.get('MAGPIE_SCRATCH', '.')
 COLS = ['t', 'rel', 'file', 'pick', 'idx', 'pt_x', 'pt_y', 'nosharp', 'yolo_cov', 'j5_p_pt', 'raw_proxy_pt',
         'r2post_v2_pt', 'v2_state_pt', 'pt_size']  # fmt: skip
-PICKS = ('1', '2', '3')
+PICKS = ('1', '2', '3', 'P')  # P: the user flagged the frame 'no sharp point' without picking a reading
 TYPES = {'.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json', '.html': 'text/html; charset=utf-8'}
 
 
 class App:
     def __init__(self, a):
         self.dir = os.path.abspath(a.dir)
-        self.csv = os.path.join(self.dir, 'picks.csv')
+        self.csv = os.path.abspath(a.picks) if a.picks else os.path.join(self.dir, 'picks.csv')
         self.lock = threading.Lock()
         self.items = json.load(open(os.path.join(self.dir, 'items.json')))
         self.index = {it['rel']: i for i, it in enumerate(self.items)}
@@ -167,6 +167,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--host', default='127.0.0.1')
     ap.add_argument('--port', type=int, default=8102)
+    ap.add_argument('--picks', default='', help='picks.csv to append to and resume from (default: <dir>/picks.csv)')
     ap.add_argument('--dir', default=os.path.join(SCRATCH, 'rawnoise', 'pick'))
     ap.add_argument('--base', default=os.path.join(SCRATCH, 'rawnoise', 'base'))
     a = ap.parse_args()

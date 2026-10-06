@@ -84,13 +84,14 @@ button.big { font-size: 14px; padding: 6px 18px; }
   <button id="bprev" title="Previous frame (key Left arrow)">&larr;</button>
   <button id="bnext" title="Next frame (key Right arrow)">&rarr;</button>
   <button id="bclr" title="Clear the pick of this frame (key Backspace)">Clear pick</button>
-  <button id="bns" title="No sharp point / all soft: toggle the flag saved with the pick (key P)">P no sharp point</button>
+  <button id="bns" title="No sharp point / all soft: flag the frame, save it and move on; press again to remove the flag (key P)">P no sharp point</button>
   <button id="bsm" title="Halve the point box (key [)">[ smaller</button>
   <button id="bsb" title="Double the point box (key ])">] larger</button>
+  <button id="bun" title="Jump to the next frame with no pick and no P flag (key U)">U next unpicked</button>
   <button id="bab" title="Zoom panels: AF box view instead of the point box view (key B)">B AF view</button>
   <span id="ptinfo" class="ln dim"></span>
 </div>
-<div id="foot">Verdict rule: rank &ge; 0.67 SHARP, &le; 0.33 SOFT, else MID. Rank = percentile among all frames of the same folder and ISO band (JPEG, RAW v1); RAW v2: among a random reference sample (80 frames) of that stratum. &asymp; = value reused from the AF box. Context: green = AF box, orange = YOLO box, magenta = point box, yellow cross = your point. Click the context view to set the sharpest point (click again to move it); the zoom panels then show the point box, key B returns them to the AF box.</div>
+<div id="foot">Verdict rule: rank &ge; 0.67 SHARP, &le; 0.33 SOFT, else MID. Rank = percentile among all frames of the same folder and ISO band (JPEG, RAW v1); RAW v2: among a random reference sample (80 frames) of that stratum. &asymp; = value reused from the AF box. Context: green = AF box, orange = YOLO box, magenta = point box, yellow cross = your point. Click the context view to set the sharpest point (click again to move it); the zoom panels then show the point box, key B returns them to the AF box. P flags the frame "no sharp point" and moves on (saved at once); U jumps to the next frame with no pick and no flag.</div>
 <div id="modal"><div class="cap" id="mcap"></div><div id="mpair"><div class="cell" id="mj"><img></div><div class="cell" id="mr"><img></div></div></div>
 
 <script>
@@ -124,7 +125,9 @@ function render() {
   $('yolo').className = y.found ? '' : 'no';
   $('yolo').textContent = y.found ? `YOLO ${y.cls} ${f2(y.conf)} · AF in subject ${Math.round(100 * y.cov)} %` + (y.centre_in ? '' : ' (AF centre outside)') : 'no subject found';
   const nPicked = Object.values(picks).filter(r => ['1', '2', '3'].includes(String(r.pick))).length;
-  $('prog').textContent = `${cur + 1}/${items.length} · picked ${nPicked}`;
+  const nP = Object.values(picks).filter(r => String(r.nosharp) === '1' && String(r.pick) !== 'clear').length;
+  const before = items.slice(0, cur).filter(x => !recorded(x.rel)).length;
+  $('prog').textContent = `${cur + 1}/${items.length} · picked ${nPicked} · P ${nP} · unpicked before here ${before}`;
   const pk = picks[it.rel] ? String(picks[it.rel].pick) : '';
   ['1', '2', '3'].forEach(k => $('b' + k).classList.toggle('on', pk === k));
   $('bns').classList.toggle('on', s.nosharp);
@@ -152,6 +155,14 @@ function setPanels() {
   if ($('rimg').getAttribute('src') !== v.r) $('rimg').src = v.r;
 }
 function scaleTag(z) { return z >= 1 ? ' · ' + z + 'x' : ' · ' + z.toFixed(2) + 'x'; }
+
+// a frame is recorded when its latest row is a 1/2/3 pick or a P flag
+const recorded = rel => picks[rel] && ['1', '2', '3', 'P'].includes(String(picks[rel].pick));
+const realPick = rel => picks[rel] && ['1', '2', '3'].includes(String(picks[rel].pick)) ? String(picks[rel].pick) : '';
+function nextUnpicked() {
+  for (let k = 1; k <= items.length; k++) { const i = (cur + k) % items.length; if (!recorded(items[i].rel)) { go(i); return; } }
+  act('every frame has a row');
+}
 
 function renderNb(it) {
   const nb = $('nb'); nb.innerHTML = '';
@@ -298,14 +309,14 @@ async function pick(k) {
   act(`picked ${k} · ${it.file}`);
   if (cur < items.length - 1) go(cur + 1); else render();
 }
-async function clearPick() { if (picks[items[cur].rel]) { await savePick('clear'); act('pick cleared'); render(); } }
+async function clearPick() { if (picks[items[cur].rel]) { if (String(picks[items[cur].rel].pick) === 'P') st(items[cur]).nosharp = false; await savePick('clear'); act('pick cleared'); render(); } }
 function go(i) { cur = Math.max(0, Math.min(items.length - 1, i)); render(); restore(); }
 function restore() {
   const it = items[cur], s = st(it), r = picks[it.rel];
   if (r && !s.restored) {
     s.restored = true;
     if (r.pt_x !== '' && r.pt_x !== undefined) { s.pt = {x: +r.pt_x, y: +r.pt_y}; if (r.pt_size) s.size = +r.pt_size; }
-    s.nosharp = r.nosharp === '1';
+    s.nosharp = String(r.nosharp) === '1';
     render();
   }
   if (s.pt && !s.meas && !s.pending) measure();
@@ -320,11 +331,14 @@ function setSize(f) {
   s.meas = null; render(); if (s.pt) measure();
 }
 function toggleAF() { const s = st(items[cur]); s.af = !s.af; $('bab').classList.toggle('on', s.af); setPanels(); layout(); }
-function toggleNosharp() {
-  const s = st(items[cur]); s.nosharp = !s.nosharp;
+async function toggleNosharp() {
+  const it = items[cur], s = st(it); s.nosharp = !s.nosharp;
   if (s.nosharp) { s.pt = null; s.meas = null; s.pc = null; }
-  render();
-  if (picks[items[cur].rel] && ['1', '2', '3'].includes(String(picks[items[cur].rel].pick))) savePick(picks[items[cur].rel].pick);
+  $('bns').classList.toggle('on', s.nosharp);
+  // the flag is saved at once: with the frame's 1/2/3 pick when it has one, else as a P row (a clear row when un-flagging)
+  await savePick(realPick(it.rel) || (s.nosharp ? 'P' : 'clear'));
+  act(s.nosharp ? `flagged no sharp point · ${it.file}` : `flag removed · ${it.file}`);
+  if (s.nosharp && cur < items.length - 1) go(cur + 1); else render();
 }
 
 // ---- enlarged neighbour
@@ -350,6 +364,7 @@ document.addEventListener('keydown', e => {
   else if (k === '[') setSize(0.5);
   else if (k === ']') setSize(2);
   else if (k === 'b' || k === 'B') toggleAF();
+  else if (k === 'u' || k === 'U') nextUnpicked();
   else return;
   e.preventDefault();
 });
@@ -357,7 +372,7 @@ document.addEventListener('keydown', e => {
 $('bprev').onclick = () => go(cur - 1); $('bnext').onclick = () => go(cur + 1);
 $('bclr').onclick = clearPick; $('bns').onclick = toggleNosharp;
 $('bsm').onclick = () => setSize(0.5); $('bsb').onclick = () => setSize(2);
-$('bab').onclick = toggleAF;
+$('bab').onclick = toggleAF; $('bun').onclick = nextUnpicked;
 window.addEventListener('resize', layout);
 for (const id of ['jimg', 'rimg', 'cimg']) $(id).addEventListener('load', layout);
 
