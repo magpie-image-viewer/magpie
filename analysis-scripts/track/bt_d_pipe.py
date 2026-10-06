@@ -190,6 +190,20 @@ def _decode1(path):
     return np.ascontiguousarray(g4), g2, int(w), int(h)
 
 
+def prvw_grey(path):
+    """-> the grey of the CR3's embedded preview JPEG (PRVW uuid box, 1620 x 1080 on the R5 II), decoded at full
+    size; None when the header has no PRVW box"""
+    from field import tjdec
+
+    head = pe.cr3.read_head(path)
+    q = head.find(b'PRVW')
+    if q < 4:
+        return None
+    end = q - 4 + int.from_bytes(head[q - 4 : q], 'big')
+    s0 = head.find(b'\xff\xd8', q)
+    return np.ascontiguousarray(tjdec.decode_gray(head[s0:end], None, scale=1))
+
+
 def shrink(g, xs):
     """the grey for XFeat: the 1/4 grey itself (xs 4) or its 2 x 2 box mean (xs 8)"""
     if xs == 4:
@@ -456,7 +470,8 @@ def stage_dectime(a):
     from field import tjdec
 
     paths = pe.burst_paths(a.bursts, a.burst)
-    R = {k: [] for k in ('read', 'g4', 'g2', 'g2 crop 10%', 'g2 + mean -> g4')}
+    R = {k: [] for k in ('read', 'g4', 'g2', 'g2 crop 10%', 'g2 + mean -> g4', 'PRVW grey')}
+    pw = None
     for p in paths:
         t0 = time.perf_counter()
         jpg = pe.cr3.read_cr3(p)[1]
@@ -476,10 +491,23 @@ def stage_dectime(a):
         t0 = time.perf_counter()
         _decode1(p)
         R['g2 + mean -> g4'].append(time.perf_counter() - t0 + 0.0)
+        head = pe.cr3.read_cr3(p)[0]
+        t0 = time.perf_counter()
+        q = head.find(b'PRVW')
+        if q >= 4:
+            end = q - 4 + int.from_bytes(head[q - 4 : q], 'big')
+            s0 = head.find(b'\xff\xd8', q)
+            pv = head[s0:end]
+            pw = tjdec.header(pv)[:2]
+            tjdec.decode_gray(pv, None, scale=1)
+            R['PRVW grey'].append(time.perf_counter() - t0)
     lines = [
         f'decode microbenchmark {a.burst} ({len(paths)} frames, {w}x{h}, one thread, perf_counter, median; load {os.getloadavg()[0]:.2f})'
     ]
+    lines.append(f'  PRVW size {pw}')
     for k, v in R.items():
+        if not v:
+            continue
         lines.append(
             f'  {k:18s} {np.median(v) * 1e3:7.1f} ms/frame' + ('  (includes the read)' if k.startswith('g2 +') else '')
         )
@@ -510,10 +538,26 @@ def stage_tcheck(a):
         f.write(f'load average {os.getloadavg()[0]:.2f}\n' + '\n'.join(lines) + '\n')
 
 
+def _prvw_check(pv, g4):
+    """-> (dx, dy, mean abs diff) of the best integer shift (PRVW px, -3..3) between the PRVW grey and the 1/4 grey
+    resized to the PRVW size: checks that the preview has the field of view of the full image"""
+    r = _resize_bilinear(g4.astype(np.float32), pv.shape[0], pv.shape[1])
+    v = pv.astype(np.float32)
+    best = None
+    for dy in range(-3, 4):
+        for dx in range(-3, 4):
+            a_ = v[8 + dy : -8 + dy, 8 + dx : -8 + dx]
+            e = float(np.abs(a_ - r[8:-8, 8:-8]).mean())
+            if best is None or e < best[2]:
+                best = (dx, dy, round(e, 2))
+    return best
+
+
 def stage_cache(a):
     """keypoint caches of a speed variant for every burst (from the round 2 1/4 grey cache)"""
     xf = backend(a)
     tag = a.tag or f'{a.xf}_s{a.xs}_k{a.topk}'
+    paths = None
     bursts = sorted({r['burst'] for r in ev.load_runs(a.root3)})
     for b in bursts:
         p = os.path.join(a.out, 'cache', b, 'xfeat_%s.npz' % tag)
@@ -524,12 +568,19 @@ def stage_cache(a):
             w = json.load(f)['w']
         n = len(g4)
         sc = w / g4.shape[2] * (a.xs // 4)
+        if a.prvw:
+            paths = pe.burst_paths(a.bursts, b)
+            assert len(paths) == n, (b, len(paths), n)
+            pv0 = prvw_grey(paths[0])
+            sc = np.array([w / pv0.shape[1], g4.shape[1] * w / g4.shape[2] / pv0.shape[0]], np.float32)
+            chk = _prvw_check(pv0, np.asarray(g4[0]))
+            print(f'{b}: PRVW {pv0.shape[1]}x{pv0.shape[0]}, scale {sc}, alignment vs 1/4 grey {chk}', flush=True)
         KP = np.zeros((n, a.topk, 2), np.float32)
         DS = np.zeros((n, a.topk, 64), np.float16)
         NK = np.zeros(n, np.int32)
         t0 = time.perf_counter()
         for k in range(n):
-            kp, ds = xf(shrink(np.asarray(g4[k]), a.xs))
+            kp, ds = xf(prvw_grey(paths[k]).astype(np.float32) if a.prvw else shrink(np.asarray(g4[k]), a.xs))
             m = len(kp)
             KP[k, :m], DS[k, :m], NK[k] = kp * sc, ds, m
         os.makedirs(os.path.dirname(p), exist_ok=True)
@@ -549,6 +600,7 @@ def main():
     ap.add_argument('--xf', default='torch', choices=['torch', 'onnx'])
     ap.add_argument('--xs', type=int, default=4, choices=[4, 8])
     ap.add_argument('--topk', type=int, default=4096)
+    ap.add_argument('--prvw', action='store_true', help='cache: XFeat on the embedded PRVW preview grey')
     ap.add_argument('--threads', type=int, default=4)
     ap.add_argument('--cfg', default='XON_none_cb0_t0_med')
     ap.add_argument('--fr', default='')

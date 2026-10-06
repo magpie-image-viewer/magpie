@@ -41,6 +41,13 @@ the code was right, the count above was a slip.
 - Speed variants now run as: `onnx`, `s8` (ONNX on the 1/8 grey = 2 x 2 box mean of the 1/4 grey), `k2048`,
   `k1024` (ONNX, 1/4 grey) and `skip2` (B's cache); XON and XLF grids, no FR.
 
+### Third pre-registration (speed variant, after the decode benchmark; committed before its run)
+
+- `prvw`: XFeat (ONNX, top-k 4096) on the grey of the CR3's embedded preview JPEG (PRVW uuid box, 1620 x 1080),
+  keypoints scaled to full pixels per axis; XON and XLF grids, no FR, paired against the same config on B's cache.
+  Reason: decoding the preview takes about 5 ms against about 90 ms for the 1/4 grey of the full JPEG. The rest of the
+  pipeline (pan, KLT, H3, NCC) keeps the 1/4 grey in this test.
+
 ## Results
 
 (pending)
