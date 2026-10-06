@@ -90,12 +90,13 @@ def lobo_fr(rows, ECb, ECall, vis, frs):
 def stage_report(a):
     import bt_d_eval as de
 
-    runs, fams, singles, rd = load_all(a)
+    sfx = '_' + a.kp if a.kp else ''  # --kp <tag>: the report of a speed-variant cache (res_d_<tag>.pkl)
+    runs, fams, singles, rd = load_all(a, sfx)
     rows = ev.rows_of(runs)
     B, RI, FI, T, W, D, V = rows
     vis = V
     eps = ev.episodes(runs, rows)
-    path = os.path.join(a.out, 'report_d.txt')
+    path = os.path.join(a.out, 'report_d%s.txt' % sfx)
     out = open(path, 'w')
 
     def pr(s=''):
@@ -121,7 +122,7 @@ def stage_report(a):
     frs = [de.frname(c) for c in de.fr_grid()]
     allres = _sub(rd, lambda c: '#' not in c)
     for f in ('XON', 'XON-nc', 'XLF', 'XLF-nc'):
-        if f not in every:
+        if f not in every or sfx:
             continue
         ECb = every[f]
         ECall = dict(ECb)
@@ -197,6 +198,22 @@ def speed_acc(a, cfgs):
                 f'{s0["hit3"]:5.1f}) | d hit@3 {bp["hit3"][0]:+5.1f} [{bp["hit3"][1]:+.1f}, {bp["hit3"][2]:+.1f}] {sg};'
                 f' d hit@1 {bp["hit1"][0]:+5.1f} [{bp["hit1"][1]:+.1f}, {bp["hit1"][2]:+.1f}]'
             )
+    xro = os.path.join(a.out, 'res_d_xro.pkl')
+    if os.path.exists(xro):  # ROI keypoints against the base XON config on the global keypoints
+        var = _pk(xro)
+        names = sorted({n for d in var.values() for n in d if n.startswith('XRO_') and '#' not in n})
+        for n in names:
+            c = 'XON_' + n[4:].rsplit('_h', 1)[0]
+            E0 = ev.errors(runs, rows, lambda r: base.get((r['burst'], r['target']), {}).get(c))
+            E1 = ev.errors(runs, rows, lambda r: var.get((r['burst'], r['target']), {}).get(n))
+            s0, s1 = ev.stats(E0, rows, vis), ev.stats(E1, rows, vis)
+            bp = ev.boot_pairs(rows, E1, E0, vis)
+            sg, _ = ev.signs(rows, E1, E0, vis)
+            lines.append(
+                f'{n:55s} hit@1 {s1["hit1"]:5.1f} (base {s0["hit1"]:5.1f}) hit@3 {s1["hit3"]:5.1f} (base '
+                f'{s0["hit3"]:5.1f}) | d hit@3 {bp["hit3"][0]:+5.1f} [{bp["hit3"][1]:+.1f}, {bp["hit3"][2]:+.1f}] {sg};'
+                f' d hit@1 {bp["hit1"][0]:+5.1f} [{bp["hit1"][1]:+.1f}, {bp["hit1"][2]:+.1f}]'
+            )
     return lines
 
 
@@ -209,8 +226,43 @@ SPEED_CFGS = (  # the in-sample picks of the first run (and the XLF source pass)
 )
 
 
+def speed_lobo(a):
+    """family LOBO (XON, XLF) on each speed-variant cache, paired against the family LOBO on agent B's cache"""
+    runs = ev.load_runs(a.root3)
+    rows = ev.rows_of(runs)
+    vis = rows[6]
+    base = _pk(os.path.join(a.out, 'res_d.pkl'))
+    lines = []
+    for fam in ('XON_', 'XLF_'):
+        E0, _, _ = ev.lobo(
+            rows,
+            _EC(runs, rows, _sub(base, lambda c, fam=fam: c.startswith(fam) and '+' not in c and '#' not in c)),
+            vis,
+        )
+        for tag in ('onnx', 'prvw', 's8', 'k2048', 'k1024', 'skip2'):
+            var = _pk(os.path.join(a.out, 'res_d_%s.pkl' % tag))
+            EC = _EC(runs, rows, _sub(var, lambda c, fam=fam: c.startswith(fam) and '+' not in c and '#' not in c))
+            if not EC:
+                continue
+            E1, pk, ins = ev.lobo(rows, EC, vis)
+            s0, s1 = ev.stats(E0, rows, vis), ev.stats(E1, rows, vis)
+            bp = ev.boot_pairs(rows, E1, E0, vis)
+            sg, _ = ev.signs(rows, E1, E0, vis)
+            lines.append(
+                f'{tag:6s} {fam[:-1]}[L] ({len(EC)} configs) hit@1 {s1["hit1"]:5.1f} (base {s0["hit1"]:5.1f}) hit@3 '
+                f'{s1["hit3"]:5.1f} (base {s0["hit3"]:5.1f}) med {s1["med"]:.2f} | d hit@3 {bp["hit3"][0]:+5.1f} '
+                f'[{bp["hit3"][1]:+.1f}, {bp["hit3"][2]:+.1f}] {sg}; d hit@1 {bp["hit1"][0]:+5.1f} '
+                f'[{bp["hit1"][1]:+.1f}, {bp["hit1"][2]:+.1f}]; in-sample {ins} {ev.stats(EC[ins], rows, vis)["hit3"]:.1f}'
+            )
+    return lines
+
+
 def stage_speed(a):
-    lines = speed_acc(a, SPEED_CFGS)
+    lines = (
+        speed_acc(a, SPEED_CFGS)
+        + ['', 'family LOBO per cache, paired vs the family LOBO on agent B cache']
+        + speed_lobo(a)
+    )
     txt = '\n'.join(
         ['paired vs the same config on agent B torch cache (res_d.pkl); visible rows, burst bootstrap'] + lines
     )

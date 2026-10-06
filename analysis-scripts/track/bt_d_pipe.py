@@ -292,9 +292,15 @@ def stage_cold(a):
     KP = np.zeros((n, a.topk, 2), np.float32)
     DS = np.zeros((n, a.topk, 64), np.float16)
     NK = np.zeros(n, np.int32)
+    if a.prvw:  # XFeat on the embedded preview grey; its own decode is timed apart
+        with ThreadPoolExecutor(DEC) as ex:
+            pv = list(ex.map(prvw_grey, paths))
+        T['decode PRVW'] = time.perf_counter() - t0
+        sc = np.array([w / pv[0].shape[1], h / pv[0].shape[0]], np.float32)
+        t0 = time.perf_counter()
     if not rc or rc['un']:
         for k in range(n):
-            kp, ds = xf(shrink(g4[k], a.xs))
+            kp, ds = xf(pv[k].astype(np.float32) if a.prvw else shrink(g4[k], a.xs))
             m = len(kp)
             KP[k, :m], DS[k, :m], NK[k] = kp * sc, ds, m
         T['xfeat'] = time.perf_counter() - t0
@@ -303,7 +309,10 @@ def stage_cold(a):
     runs = [r for r in ev.load_runs(a.root3) if r['burst'] == a.burst]
     with open(os.path.join(de.ADIR, 'res_chain.pkl'), 'rb') as f:
         ch = pickle.load(f)
-    c = parse_cfg(rc['base'] if rc else a.cfg)
+    xlf = None
+    if a.cfg.startswith('XLF_'):  # XFeat Leapfrog: the XON source pass, then the steering on its candidates
+        xlf = [x for x in de.xlf_grid() if de.cname(x) == a.cfg][0]
+    c = parse_cfg(rc['base'] if rc else (de.XLF_SRC if xlf else a.cfg))
     out = {}
     t0 = time.perf_counter()
     xo = XOnnx(os.path.join(a.out, 'onnx', 'xfeat.onnx'), a.threads, de.ROI_K) if rc else None
@@ -314,7 +323,10 @@ def stage_cold(a):
     for r in runs:
         key = (r['burst'], r['target'])
         zz = de.ZRoi(ctx, g4, Z, rc, xo) if rc else Z
-        out[key] = de.run_xon(ctx, zz, r, {de.CH: ch[key][de.CH]}, c)[0]
+        P, aux = de.run_xon(ctx, zz, r, {de.CH: ch[key][de.CH]}, c)
+        if xlf:
+            P = de.bc.run_lf(de.XT(ctx, r, aux['cands'], P, {de.CH: ch[key][de.CH]}), xlf)[0]
+        out[key] = P
         if rc:
             roims += sum(zz.ms) / 1e3
         nfr += len(r['frames']) - 1
@@ -333,6 +345,7 @@ def stage_cold(a):
         f'{a.burst}_{a.xf}_s{a.xs}_k{a.topk}_t{a.threads}'
         + ('_' + a.roi if a.roi else '')
         + ('_dec1' if a.dec1 else '')
+        + ('_prvw' if a.prvw else '')
         + a.sfx
     )
     with open(os.path.join(a.out, 'cold_%s.pkl' % tag), 'wb') as f:
@@ -352,12 +365,23 @@ def stage_cold(a):
         tot += per
         lines.append(f'  {k:16s} {per:8.1f} ms/frame   ({v:.2f} s total)')
     lines.append(f'  {"sum":16s} {tot:8.1f} ms/frame -> {tot * 60 / 1e3:.2f} s for 60 frames (one target)')
-    pr = os.path.join(a.out, 'res_d.pkl')
-    if os.path.exists(pr) and not a.fr and not a.roi:  # sanity: the same config of the eval run on the cached inputs
+    ref = 'res_d.pkl'  # sanity: the same config of the eval run on the cached inputs of the same XFeat variant
+    if a.prvw:
+        ref = 'res_d_prvw.pkl' if a.xf == 'onnx' and a.topk == 4096 else ''
+    elif a.xf == 'onnx':
+        ref = {(4, 4096): 'res_d_onnx.pkl', (8, 4096): 'res_d_s8.pkl', (4, 2048): 'res_d_k2048.pkl'}
+        ref = ref.get((a.xs, a.topk), '') if not a.dec1 else ''
+        ref = {(4, 1024): 'res_d_k1024.pkl'}.get((a.xs, a.topk), ref) if not a.dec1 else ''
+    elif a.xs != 4 or a.topk != 4096 or a.dec1:
+        ref = ''
+    pr = os.path.join(a.out, ref)
+    if ref and os.path.exists(pr) and not a.fr and not a.roi:
         with open(pr, 'rb') as f:
             rd = pickle.load(f)
         dmax = max(float(np.nanmax(np.abs(out[k] - rd[k][a.cfg]))) for k in out)
-        lines.append(f'  sanity: max |cold - eval on cached inputs| = {dmax:.3g} full px over {len(out)} targets')
+        lines.append(
+            f'  sanity vs {ref}: max |cold - eval on cached inputs| = {dmax:.3g} full px over {len(out)} targets'
+        )
     txt = '\n'.join(lines)
     print(txt)
     with open(os.path.join(a.out, 'timing_cold.txt'), 'a') as f:
