@@ -91,9 +91,44 @@ _ISO = np.array(sorted(NOISE_A), float)
 _A = np.array([NOISE_A[k] for k in sorted(NOISE_A)], float)
 
 
-def noise_a(iso):
-    """a(ISO) of the noise model (DN^2 per DN)"""
-    return float(np.interp(float(iso), _ISO, _A))
+BITS_REF = 14  # bits per sample of the frames NOISE_A was fitted on (R5 Mark II, 14-bit)
+BITS_RANGE = (10, 16)  # bit depths the noise terms are scaled for; others skip the RAW path
+_logged = set()
+
+
+def noise_a(iso, scale=1.0):
+    """a(ISO) of the noise model (DN^2 per DN), times scale (bit_scale of the frame; 1.0 for a 14-bit frame)"""
+    return float(np.interp(float(iso), _ISO, _A)) * scale
+
+
+def bit_scale(nbits):
+    """(proposed, unvalidated: no 12-bit labelled frame exists) factor of the shot-noise coefficient a for a frame
+    of nbits bits per sample: 2 ** (nbits - BITS_REF), since the gain in DN per electron scales with the
+    sample range. Exactly 1.0 for 14 bits (the results stay bit-identical), None when nbits is missing or
+    outside BITS_RANGE (the caller skips the RAW path). The read-noise term (ob_var) is measured on the
+    frame's own dark strip and takes no scale."""
+    try:
+        n = int(nbits)
+    except (TypeError, ValueError):
+        return None
+    if not BITS_RANGE[0] <= n <= BITS_RANGE[1]:
+        return None
+    return 1.0 if n == BITS_REF else 2.0 ** (n - BITS_REF)
+
+
+def log_depth_once(path, nbits, scale):
+    """print one line per folder and bit depth when a frame is not 14-bit: the scale applied (scale not None), or
+    the reason the RAW path is skipped (scale None). Never raises."""
+    key = (os.path.dirname(os.path.abspath(str(path))), nbits, scale is None)
+    if key in _logged:
+        return
+    _logged.add(key)
+    if scale is None:
+        log.warning('RAW bit depth %s outside %d..%d: RAW features skipped in %s', nbits, *BITS_RANGE, key[0])
+    else:
+        log.warning(
+            'RAW bit depth %s (model fitted on %d-bit); noise terms scaled by %g in %s', nbits, BITS_REF, scale, key[0]
+        )
 
 
 def plane_offsets(ph, origin=(0, 0)):
@@ -151,7 +186,7 @@ def _bins(H, W):
     return m
 
 
-def lum_features(win, ph, black, ob, iso, origin=(0, 0)):
+def lum_features(win, ph, black, ob, iso, origin=(0, 0), a_scale=1.0):
     """lum_r2post, lum_z2_log10 and diagnostics of one RAW window.
 
     win     uint16 (or float) Bayer mosaic, H x W sensor px, the AF box plus MARGIN (see box_window)
@@ -161,6 +196,7 @@ def lum_features(win, ph, black, ob, iso, origin=(0, 0)):
             same sensor-column parity as the window) or its per-plane variances (R, G1, G2, B)
     iso     ISO speed of the frame
     origin  sensor (x, y) of win[0, 0] and of the strip's first pixel; only the parity is used
+    a_scale factor of a(ISO) for a frame that is not 14-bit (bit_scale); 1.0 leaves the result unchanged
 
     Returns dict: lum_r2post, lum_z2_log10, z_B2, z_REF (signal against noise), S_B2, S_REF (cross-spectrum
     band sums), r2 (raw log10 ratio, NaN when S_REF <= 0), H, W. A window too small for the bands (under
@@ -205,7 +241,7 @@ def lum_features(win, ph, black, ob, iso, origin=(0, 0)):
     x = np.bincount(idx, weights=cross * wt, minlength=nb)
     n = np.bincount(idx, weights=wt, minlength=nb)
 
-    a = noise_a(iso)
+    a = noise_a(iso, a_scale)
     nR, nG1, nG2, nB = ((a * max(m, 0.0) + v) * w24 for m, v in zip(means, obv))
     vpb = (nG1 + nG2) * (nR + nB)  # noise variance of the cross-spectrum per cell
 

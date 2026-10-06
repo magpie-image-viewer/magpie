@@ -25,7 +25,7 @@ import ctypes, io, threading, time
 import numpy as np
 from PIL import Image
 
-from field import cpus, imgapi, rawcrop, rawfeat_cpp
+from field import cpus, imgapi, rawcrop, rawfeat, rawfeat_cpp
 
 TILE, HOP = 64, 32
 THREADS = min(4, cpus.usable())
@@ -119,12 +119,17 @@ def available():
 
 def window(path, region):
     """the denoiser's input for the JPEG-pixel region (x0, y0, x1, y1) of a CR3: dict(win (uint16, contiguous),
-    cfa, black, gain, ob, iso, sl (the region inside the output), origin (sensor px), backend, decode_ms)"""
+    cfa, black, gain, ob, iso, a_scale (shot-noise scale of the frame's bit depth, 1.0 for 14-bit), sl (the region inside the output), origin (sensor px), backend, decode_ms)"""
     t0 = time.perf_counter()
     try:
         inf = rawcrop.info(path)
     except rawcrop.Unavailable as e:
         raise Unavailable(f'RAW decode: {e}')
+    scale = rawfeat.bit_scale(inf['nbits'])  # (proposed, unvalidated) shot-noise scale of a non-14-bit frame
+    if scale != 1.0:
+        rawfeat.log_depth_once(path, inf['nbits'], scale)
+    if scale is None:
+        raise Unavailable(f'RAW bit depth {inf["nbits"]} outside {rawfeat.BITS_RANGE[0]}..{rawfeat.BITS_RANGE[1]}')
     cl, ct, cw, chh = inf['crop']
     W, H = inf['sensor']
     ph = inf['ph']
@@ -165,6 +170,7 @@ def window(path, region):
         gain=(float(wb[0]), 1.0, 1.0, float(wb[2])),
         ob=tuple(float(v) for v in obv),
         iso=float(inf['iso']),
+        a_scale=scale,
         sl=(slice(my, my + h), slice(mx, mx + w)),
         origin=(ex0, ey0),
         backend=inf['backend'],
@@ -182,6 +188,7 @@ def grey(wd, threads=THREADS):
     out = np.empty((h, w), np.float32)
     info = DnInfo()
     d4 = _d * 4
+    tab, _keep = rawfeat_cpp.noise_table(wd['a_scale'])
     win, _k1 = imgapi.view(a, imgapi.IC_CFA_RGGB)
     dst, _k2 = imgapi.view(out)
     with _sem:
@@ -192,7 +199,7 @@ def grey(wd, threads=THREADS):
             d4(*wd['gain']),
             d4(*wd['ob']),
             wd['iso'],
-            None,
+            None if tab is None else ctypes.byref(tab),
             None,
             int(threads),
             ctypes.byref(dst),

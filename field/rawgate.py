@@ -458,6 +458,11 @@ def features(path, row, threads=0):
     t0 = time.perf_counter()
     try:
         inf = rawcrop.info(path, measure=False)
+        scale = rawfeat.bit_scale(inf['nbits'])  # (proposed, unvalidated) shot-noise scale of a non-14-bit frame
+        if scale != 1.0:
+            rawfeat.log_depth_once(path, inf['nbits'], scale)
+        if scale is None:  # unknown or unsupported bit depth: no RAW features, the merged model uses J5
+            raise Unavailable(f'RAW bit depth {inf["nbits"]} outside {rawfeat.BITS_RANGE[0]}..{rawfeat.BITS_RANGE[1]}')
         W, H = inf['sensor']
         (sx0, sy0, sx1, sy1), (oy0, oy1) = rawfeat_cpp.box_window(box, inf['crop'][0], inf['crop'][1], W, H)
         if sx1 - sx0 < 2 or sy1 - sy0 < 2:
@@ -481,7 +486,9 @@ def features(path, row, threads=0):
     win = m[sy0 - oy0 : sy1 - oy0, sx0 - X0 : sx1 - X0]
     ob = m[:, o0 - X0 : o1 - X0]
     obv = rawfeat_cpp.ob_variances(ob, inf['ph'], (o0, oy0))
-    f = rawfeat_cpp.lum_features(win, inf['ph'], inf['black'], obv, row.get('iso'), origin=(sx0, sy0), threads=threads)
+    f = rawfeat_cpp.lum_features(
+        win, inf['ph'], inf['black'], obv, row.get('iso'), origin=(sx0, sy0), threads=threads, a_scale=scale
+    )
     t2 = time.perf_counter()
     num = lambda v: float(v) if v is not None and math.isfinite(float(v)) else math.nan
     return dict(

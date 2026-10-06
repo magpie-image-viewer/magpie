@@ -17,7 +17,7 @@ noise model read it on the same scale while the detail, and the grain, come from
 
 The lower-level calls:
   info(path) -> dict: iso; black (4 floats, per CFA plane R, G1, G2, B, where G1 is the green of the red rows);
-      white; ph (2 x 2 colour index 0 R, 1 G, 2 B of the sensor pixel (x, y) at ph[y % 2, x % 2]); crop (left, top,
+      white; nbits (bits per sample of the coded RAW: crxfast's decoder field; with rawpy int(white_level).bit_length()); ph (2 x 2 colour index 0 R, 1 G, 2 B of the sensor pixel (x, y) at ph[y % 2, x % 2]); crop (left, top,
       width, height of the JPEG's area on the sensor); ob (x0, x1: columns of the left dark strip, measured by rawfeat.measure_frame on the first rows below the top margin,
       or None when the strip is narrower than rawfeat.OB_MIN_W); ob_note (why the measurement fell back to the tags, '' when it
       succeeded); ob_extra (edge: first lit column; tag_dev: measured minus tag black; black_cols: columns the black comes from);
@@ -222,9 +222,12 @@ def _measure_ob(read, path, lm, tm, raw_h, ph, tag):
     return rawfeat.measure_frame(read, path, lm, tm, raw_h, ph, tag)
 
 
-def _meta(backend, iso, black, white, ph, crop, left_margin, wb, cam_xyz, size, ob=None, note='', extra=None):
+def _meta(
+    backend, iso, black, white, ph, crop, left_margin, wb, cam_xyz, size, ob=None, note='', extra=None, nbits=None
+):
     """the frame metadata both backends share. black: 4 values in LibRaw colour order R, G, B, G2 (the luma
-    formula indexes it by colour 0..2); wb: 4 camera multipliers; ob, note, extra: _measure_ob"""
+    formula indexes it by colour 0..2); wb: 4 camera multipliers; ob, note, extra: _measure_ob; nbits: bits per sample of the coded RAW
+    (None when unknown)"""
     wb = np.asarray(wb, np.float32)
     if not np.all(wb[:3] > 0):
         wb = np.array([2.0, 1.0, 1.5, 1.0], np.float32)
@@ -233,6 +236,7 @@ def _meta(backend, iso, black, white, ph, crop, left_margin, wb, cam_xyz, size, 
         iso=iso,
         black=np.asarray(black, np.float32),
         white=float(white),
+        nbits=None if nbits is None else int(nbits),
         ph=ph,
         crop=tuple(int(v) for v in crop),
         ob=ob,
@@ -302,6 +306,7 @@ class _CrxFrame:
             None,
             'not measured yet',
             dict(tag_black=self.tag, margins=(self.tm, self.lm)),
+            nbits=i.nbits,
         )
         self.measured = False
 
@@ -375,6 +380,7 @@ class _RawpyFrame:
             None,
             'not measured yet',
             dict(tag_black=self.tag, margins=(self.tm, self.lm)),
+            nbits=int(white).bit_length(),
         )
         self.measured = False
 
@@ -427,6 +433,7 @@ def info(path, measure=True):
         iso=m['iso'],
         black=(float(b[0]), float(b[1]), float(b[3]), float(b[2])),
         white=m['white'],
+        nbits=m['nbits'],
         ph=m['ph'].copy(),
         crop=m['crop'],
         ob=m['ob'],

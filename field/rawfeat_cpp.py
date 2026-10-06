@@ -143,19 +143,37 @@ def ob_variances(ob, ph, origin=(0, 0)):
     return _ref.ob_variances(ob, ph, origin)
 
 
+class _Noise(ctypes.Structure):
+    """sharp_raw_noise of include/sharp/rawfeat.h: n entries of iso (strictly increasing) and a"""
+
+    _fields_ = [('n', ctypes.c_int), ('iso', ctypes.POINTER(_d)), ('a', ctypes.POINTER(_d))]
+
+
+def noise_table(scale):
+    """(sharp_raw_noise, keepalive) of the NOISE_A table times scale, for the library's noise argument; (None, None)
+    for scale 1.0, where the library's built-in table (the same numbers) applies and nothing changes"""
+    if scale == 1.0:
+        return None, None
+    iso = (_d * len(_ref._ISO))(*_ref._ISO)
+    a = (_d * len(_ref._A))(*(_ref._A * scale))
+    t = _Noise(len(_ref._ISO), ctypes.cast(iso, ctypes.POINTER(_d)), ctypes.cast(a, ctypes.POINTER(_d)))
+    return t, (iso, a)
+
+
 def _nan(H, W):
     nan = float('nan')
     return dict(lum_r2post=nan, lum_z2_log10=nan, z_B2=nan, z_REF=nan, S_B2=nan, S_REF=nan, r2=nan, H=H, W=W)
 
 
-def lum_features(win, ph, black, ob, iso, origin=(0, 0), threads=1):
+def lum_features(win, ph, black, ob, iso, origin=(0, 0), threads=1, a_scale=1.0):
     """lum_r2post, lum_z2_log10 and diagnostics of one RAW window; arguments and result as
     field/rawfeat.lum_features. threads: 1 = the calling thread, 0 = up to 4 (one per CFA plane, large
-    windows only), n = up to min(n, 4); ignored by the numpy fallback."""
+    windows only), n = up to min(n, 4); ignored by the numpy fallback. a_scale: factor of a(ISO) for a frame that
+    is not 14-bit (rawfeat.bit_scale); 1.0 changes nothing."""
     lib = _load()
     v = _u16_view(win) if lib is not None else None
     if v is None:
-        return _ref.lum_features(win, ph, black, ob, iso, origin)
+        return _ref.lum_features(win, ph, black, ob, iso, origin, a_scale)
     a, im = v
     cfa = _cfa(ph, origin)
     blk = np.broadcast_to(np.asarray(black, float), (4,))
@@ -165,20 +183,21 @@ def lum_features(win, ph, black, ob, iso, origin=(0, 0), threads=1):
     except (TypeError, ValueError):
         isof = math.nan
     f = RawFeat()
+    tab, _keep = noise_table(a_scale)
     rc = lib.sharp_raw_lum_features(
         ctypes.byref(im),
         cfa,
         (_d * 4)(*blk),
         (_d * 4)(*(float(x) for x in obv)),
         isof,
-        None,
+        None if tab is None else ctypes.byref(tab),
         int(threads),
         ctypes.byref(f),
     )
     if rc == E_SMALL:
         return _nan(f.height, f.width)
     if rc != 0:
-        return _ref.lum_features(win, ph, black, obv, iso, origin)
+        return _ref.lum_features(win, ph, black, obv, iso, origin, a_scale)
     return dict(
         lum_r2post=f.lum_r2post,
         lum_z2_log10=f.lum_z2_log10,
