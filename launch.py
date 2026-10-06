@@ -44,7 +44,10 @@ Each run goes through these steps. Every step can be repeated at no cost: done w
   5. Subject detector. It checks for the model files in the models folder (MAGPIE_MODELS, else
      $MAGPIE_DATA/_models, else <repo>/models) and opens a session the way the viewer does.
      When no model is there, it offers to get one (asked on a terminal; --get-models says yes).
-     Getting the models downloads the YOLO11 weights and exports the ONNX and ncnn files. The
+     Getting the models downloads the YOLO11 weights and exports the ONNX and ncnn files. --get-models also
+     downloads the official XFeat weights (a pinned revision, checked by SHA-256), converts them to xfeat.onnx
+     with tools/xfeat_onnx.py and checks the result with onnxruntime; this needs the onnx package (installed once)
+     but no torch. The
      export tools (ultralytics and CPU torch, about 1-2 GB) go into their own environment,
      $MAGPIE_DATA/_venv_yolo_export or <repo>/.venv-yolo-export, so the viewer's environment stays small.
   6. It prints a summary of the backends the viewer will use, including the CR3 decoder (crxfast or rawpy).
@@ -93,6 +96,10 @@ CRXFAST_URL = 'https://github.com/magpie-image-viewer/crxfast.git'
 FETCH_ERRORS = ('Failed to clone', 'HASH mismatch', 'Could not resolve host', 'fatal: unable to access')  # FetchContent
 DET_MODELS = ('yolo11m-seg.onnx', 'yolo11m_dyn640.onnx', 'yolo11m.onnx')
 EXPORT_PT = 'yolo11m-seg.pt'
+XFEAT_COMMIT = 'e92685f57f8318b18725c5c8c0bd28c7fe188d9a'  # verlab/accelerated_features, the pinned weights revision
+XFEAT_URL = 'https://raw.githubusercontent.com/verlab/accelerated_features/' + XFEAT_COMMIT + '/weights/xfeat.pt'
+XFEAT_SHA256 = '0f5187fd7bedd26c7fe6acc9685444493a165a35ecc087b33c2db3627f3ea10b'  # of that xfeat.pt (6247949 bytes)
+XFEAT_ONNX = 'xfeat.onnx'  # in the models folder; the Point Tracker's seed-match network (field/pointtrack.py)
 MIN_PY = (3, 11)
 PREFER_PY = ((3, 14), (3, 13), (3, 12), (3, 11))  # the tested version first
 STAMP = '.magpie-stamp.json'  # in the virtual environment: what the launcher installed there
@@ -1640,6 +1647,46 @@ def export_models(d, args):
     return problems
 
 
+def get_xfeat(d, py, args):
+    """download the official XFeat weights (the pinned revision, checked against its SHA-256), convert them to
+    d/xfeat.onnx with tools/xfeat_onnx.py (no torch needed; it checks the graph with onnxruntime) and drop the
+    download; -> list of problems. Without the file the Point Tracker's points follow a plain H3 carry."""
+    import hashlib
+    import urllib.request
+
+    out = d / XFEAT_ONNX
+    if out.exists():
+        return []
+    if args.no_install or args.check_only:
+        return []
+    note('XFeat (Apache-2.0, see NOTICE) gives the Point Tracker its seed matches; the weights are downloaded once')
+    if not importable(py, 'onnx') and not pip_install(py, 'onnx'):
+        return ['pip could not install onnx (needed once, to convert the XFeat weights)']
+    d.mkdir(parents=True, exist_ok=True)
+    pt = d / 'xfeat.pt.part'
+    try:
+        with urllib.request.urlopen(
+            urllib.request.Request(XFEAT_URL, headers={'User-Agent': 'magpie-launch'}), timeout=60
+        ) as r:
+            data = r.read()
+    except OSError as e:
+        return [f'could not download the XFeat weights ({e}); the Point Tracker follows a plain H3 carry']
+    if hashlib.sha256(data).hexdigest() != XFEAT_SHA256:
+        return ['the XFeat weights do not match the pinned SHA-256; not used']
+    pt.write_bytes(data)
+    tmp = d / (XFEAT_ONNX + '.part')
+    try:
+        if run([py, REPO / 'tools' / 'xfeat_onnx.py', pt, tmp, '--check']) != 0:
+            return ['the XFeat conversion or its check failed']
+        os.replace(tmp, out)
+    finally:
+        for f in (pt, tmp):
+            if f.exists():
+                f.unlink()
+    note(f'XFeat model written: {out}')
+    return []
+
+
 # ---- step 6: probe the backends with the viewer's own code ----
 
 PROBE = r'''
@@ -1900,8 +1947,8 @@ def parse_args(argv):
         '--export-models',
         dest='get_models',
         action='store_true',
-        help='download and export the YOLO11 detector models into the models folder when they are missing, '
-        'without asking (otherwise it is asked on a terminal)',
+        help='download and export the YOLO11 detector models and the XFeat model (the Point Tracker) into the '
+        'models folder when they are missing, without asking (the YOLO models are otherwise asked on a terminal)',
     )
     ap.add_argument(
         '--no-detector', action='store_true', help='skip the detector: no install, start with --detector off'
@@ -2043,6 +2090,10 @@ def setup(args, modify):
             problems += export_models(mdir, args)
         elif not have_model(mdir):
             note('no model found; --get-models downloads and exports it (see docs/getting-started/DETECTOR.md)')
+        if args.get_models:
+            problems += get_xfeat(mdir, py, args)
+        elif not (mdir / XFEAT_ONNX).exists():
+            note('no XFeat model; the Point Tracker follows a plain H3 carry. --get-models downloads and converts it')
 
     step('6. Summary')
     res = probe(py, 'off' if args.no_detector else 'on')
