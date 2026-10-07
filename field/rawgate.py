@@ -39,7 +39,8 @@ the whole park1 shoot instead of 0.91. From 2.5 up the loss becomes significant 
 
 Other cameras and settings. The labels come from one R5 Mark II body; fa_sn depends on a camera's JPEG engine and
 its settings, so the threshold does not carry over as a number. Noise Anchor transfers it: the ratio of a
-setting's JPEG noise to the labelled shoot's at equal ISO scales the threshold (never above 2.3). This is a
+setting's JPEG noise to the labelled shoot's at equal RAW noise (srel, since CAL_V na2; not ISO, which differs
+between bodies) scales the threshold (never above 2.3). This is a
 label-free transfer and has not been validated with labels on any other body or setting. The model's
 coefficients are R5 Mark II calibrations; the noise slope of the RAW features is not (Frame Noise, field/framenoise.py:
 measured on each frame, with a fallback chain over the folder, no table); the dark strip and the black level are measured
@@ -53,10 +54,11 @@ bumps it and af_field.CACHE_V, since rows gated off carry no RAW features to fal
 
 import math, os, time
 
-GATE_V = 'g5'  # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
+GATE_V = 'g6'  # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
 # g3: no per-camera table: uncalibrated frames with fa_sn use ANCHOR_T, those without the ISO rule
 # g4: the read-noise strip and the black level are measured on the left-margin pixels (rawfeat.ob_measure)
 # g5: no ISO floor and no ISO rule: fa_sn against the threshold alone decides; no fa_sn: off
+# g6: Noise Anchor ratio measured at equal RAW noise (srel) instead of equal ISO (CAL_V na2)
 RAW_COLS = (
     'lum_r2post',
     'lum_z2_log10',
@@ -98,9 +100,7 @@ def gate(row):
     c, note = calibration(row)
     if c is not None and math.isfinite(sn):
         t = float(c['t'])
-        rule_of = (
-            f'calibrated for {c["key"]}: JPEG noise {c["ratio"]:.2f} x the reference at equal ISO, {c["n"]} frames'
-        )
+        rule_of = f'calibrated for {c["key"]}: JPEG noise {c["ratio"]:.2f} x the reference at equal RAW noise, {c["n"]} frames'
         if sn >= t:
             return True, f'JPEG noise {sn:.3f} >= {t:.2f} ({rule_of})'
         return False, (
@@ -120,24 +120,32 @@ def gate(row):
 
 # ---- Noise Anchor: the fa_sn threshold calibrated per camera setting, without labels ----
 #
-# The threshold ANCHOR_T comes from the labelled R5 Mark II set, rated in the park1 shoot. The JPEG noise of that
-# whole shoot (6,137 single-box frames at ISO >= 1600; Fine Detail, sharpness 4, high-ISO NR off) follows
-# ln fa_sn = REF_A + REF_B ln(ISO / 1600): the least-squares slope, the intercept moved so that the median
-# residual is 0 (the shoot calibrates to ANCHOR_T exactly). A camera
-# setting (KEY_TAGS) whose JPEGs show ratio x that noise at the same ISO gets the threshold ANCHOR_T x ratio,
-# the ratio clamped to [RATIO_MIN, RATIO_MAX]. Stronger in-camera noise reduction or softer sharpening lowers the
-# JPEG noise (ratio < 1) while the RAW noise stays; the RAW features, which do not depend on the JPEG settings,
-# then take over at a lower fa_sn. RATIO_MAX 1: the calibration never raises the threshold above the labelled
-# one; on the labelled set a higher threshold costs AUC while a lower one only costs RAW decodes.
+# The threshold ANCHOR_T comes from the labelled R5 Mark II set, rated in the park1 shoot. A camera setting
+# (KEY_TAGS) whose JPEGs show ratio x the JPEG noise of that shoot at the same RAW noise gets the threshold
+# ANCHOR_T x ratio, the ratio clamped to [RATIO_MIN, RATIO_MAX]. Stronger in-camera noise reduction or softer
+# sharpening lowers the JPEG noise (ratio < 1) while the RAW noise stays; the RAW features, which do not depend on
+# the JPEG settings, then take over at a lower fa_sn. RATIO_MAX 1: the calibration never raises the threshold above
+# the labelled one; on the labelled set a higher threshold costs AUC while a lower one only costs RAW decodes.
+#
+# "The same noise" is the frame's own relative RAW noise, not its ISO (an ISO is not the same exposure or gain on
+# another body): srel = sqrt(a m_ref + b) / m_ref at m_ref = (white - black) / M_REF_DIV, the mid-tone signal above
+# black, with a the Frame Noise slope (field/framenoise.py) and b the green read-noise variance of the Dark Strip,
+# white and black from the file. The reference curve ln fa_ref = REF_A + REF_B ln(srel / REF_S0) is the park1
+# shoot's JPEG noise (6,137 single-box frames, Fine Detail, sharpness 4, high-ISO NR off) written over srel instead
+# of ISO: the old ISO curve 0.7733 + 0.3821 ln(ISO / 1600) mapped through the shoot's median srel per ISO (850
+# study frames; the two curves agree to 0.013 in ln fa over ISO 1600-12800), so the labelled shoot still calibrates
+# to ANCHOR_T exactly. The curve was fitted for srel in [SREL_MIN, SREL_MAX] (ISO 1600-12800 on that body); frames
+# outside that range are measured and kept but do not enter the ratio. notes/eagle/2026-10-07-r5m2-constants.md.
 
 ANCHOR_T = 2.3
-REF_A, REF_B = 0.7733, 0.3821
+REF_A, REF_B, REF_S0 = 0.7738, 0.7390, 0.04960  # ln fa_ref = REF_A + REF_B ln(srel / REF_S0); REF_S0: srel at ISO 1600
+SREL_MIN, SREL_MAX = REF_S0, 0.137  # the srel range the reference curve was fitted on (R5 Mark II ISO 1600-12800)
+M_REF_DIV = 8.0  # m_ref = (white - black) / 8, about three stops below clipping
 RATIO_MIN, RATIO_MAX = 0.4, 1.0
-CAL_V = 'na1'  # the calibration method; an entry of another version is measured again
-CAL_ISO_MIN = 1600  # calibration sample: the reference curve (REF_A, REF_B) was fitted at ISO >= 1600 only
+CAL_V = 'na2'  # the calibration method; an entry of another version is measured again (na1: ISO reference curve)
 KEY_TAGS = ('Model', 'HighISONoiseReduction', 'PictureStyle', 'Sharpness')
 CAL_FILES = 192  # files read (header only) to find the folder's camera settings and ISOs
-CAL_FRAMES = 24  # frames measured per camera setting, spread across ISO
+CAL_FRAMES = 24  # frames measured per camera setting, spread across ISO (the upper half of the setting's ISOs)
 CAL_MIN = 8  # fewer measured frames: no calibration yet; the partial measurements are kept
 CAL_ENV = 'MAGPIE_GATE_CALIB'  # the calibration file; '0' or 'off': no calibration, the anchor rule only
 _CAL = dict(path=None, mtime=None, data={})
@@ -208,10 +216,19 @@ def calibration(row):
     return dict(c, key=k), None
 
 
-def ratio_threshold(isos, sns):
-    """(ratio, threshold) from measured (ISO, fa_sn) pairs at ISO >= 1600: the median of fa_sn over the
-    reference curve, clamped, times ANCHOR_T"""
-    lr = sorted(math.log(s) - (REF_A + REF_B * math.log(i / 1600.0)) for i, s in zip(isos, sns))
+def srel_ref(a, b, white, black, htp=False):
+    """the relative RAW noise of a frame at the reference mid-tone: sqrt(a m_ref + b) / m_ref, m_ref = (white - black) /
+    M_REF_DIV DN above black. a: Frame Noise slope (DN^2 per DN), b: green read-noise variance (DN^2), white and black
+    from the file (DN). htp: Highlight Tone Priority, which exposes one stop less, so m_ref is halved (inferred, not
+    measured; no caller passes it yet because the metadata layer does not read the tag)."""
+    m_ref = (float(white) - float(black)) / M_REF_DIV / (2.0 if htp else 1.0)
+    return math.sqrt(a * m_ref + b) / m_ref
+
+
+def ratio_threshold(srels, sns):
+    """(ratio, threshold) from measured (srel, fa_sn) pairs with srel in [SREL_MIN, SREL_MAX]: the median of ln fa_sn
+    over the reference curve ln fa_ref(srel), exponentiated and clamped, times ANCHOR_T"""
+    lr = sorted(math.log(s) - (REF_A + REF_B * math.log(r / REF_S0)) for r, s in zip(srels, sns))
     n = len(lr)
     med = lr[n // 2] if n % 2 else 0.5 * (lr[n // 2 - 1] + lr[n // 2])
     ratio = math.exp(med)
@@ -230,9 +247,9 @@ def cal_head(path):
 
 
 def cal_measure(path):
-    """calibration stage 2, pool worker: (path, ISO, fa_sn) with fa_sn measured as the cpp box backend does
-    (the library's noise sigma on the AF box, decode region the box plus cpp_box_measure.margin, even origin);
-    fa_sn NaN when it cannot be measured"""
+    """calibration stage 2, pool worker (the serial calibrate()): (path, ISO, fa_sn, srel) of one frame. fa_sn is
+    measured as the cpp box backend does (the library's noise sigma on the AF box, decode region the box plus
+    cpp_box_measure.margin, even origin); srel from the frame's RAW (cal_raw). Both NaN when they cannot be measured"""
     try:
         from field import cppbox, cr3, fastmeta, meta, tjdec
         from field.boxbackend import cpp_box_measure
@@ -243,20 +260,65 @@ def cal_measure(path):
         bx = meta.af_boxes(e, W, H)
         iso = _f(e.get('ISO'))
         if len(bx) != 1 or cppbox.load() is None:
-            return path, iso, math.nan
+            return path, iso, math.nan, math.nan
         b = tuple(int(round(v)) for v in bx[0])
         mg = cpp_box_measure.margin
         R = (max(0, b[0] - mg) & ~1, max(0, b[1] - mg) & ~1, min(W, b[2] + mg), min(H, b[3] + mg))
+        row = dict(af_mode='single', af_boxes='%d,%d,%d,%d' % b, iso=iso)  # the row the first pass would store
         b = (max(b[0], 0), max(b[1], 0), min(b[2], W), min(b[3], H))
         if b[2] - b[0] < 32 or b[3] - b[1] < 32:
-            return path, iso, math.nan
+            return path, iso, math.nan, math.nan
         import numpy as np
 
         crop = np.ascontiguousarray(tjdec.decode_gray(jpg, R))
         rc, f = cppbox.measure_u8(crop, (b[0] - R[0], b[1] - R[1], b[2] - R[0], b[3] - R[1]), iso)
-        return path, iso, _f(f.as_dict().get('noise_sigma')) if rc == 0 else math.nan
+        row['fa_sn'] = _f(f.as_dict().get('noise_sigma')) if rc == 0 else math.nan
+        iso, sn, srel = cal_raw(path, row)
+        return path, iso, sn, srel
     except Exception:
-        return path, math.nan, math.nan
+        return path, math.nan, math.nan, math.nan
+
+
+def cal_raw(path, row):
+    """calibration stage 2, pool worker of the first pass: (ISO, fa_sn, srel) of a first-pass row without its RAW
+    step. srel (srel_ref) comes from one RAW read of the AF window and the Dark Strip (_noise_read, the RAW step's
+    own read and Frame Noise fit, no RAW features); the frame's own slope a must pass Frame Noise step 1
+    (framenoise.own_ok), else srel is NaN and the frame is left out (no folder chain here: the frames of the set
+    are measured one by one). No read when the row has no fa_sn. srel NaN: not measurable; the reason is not kept."""
+    iso, sn = row_measure(row)
+    nan = math.nan
+    if not (math.isfinite(sn) and sn > 0):
+        return iso, sn, nan
+    try:
+        import numpy as np
+
+        from field import framenoise, rawcrop, rawfeat_cpp
+
+        rd = _noise_read(path, row)
+        inf, est, win = rd['inf'], rd['est'], rd['win']
+        offs = rawfeat_cpp.plane_offsets(inf['ph'], rd['window'][:2])
+        m_w = float(
+            np.mean(
+                [win[r::2, c::2].mean(dtype=np.float64) - inf['black'][k] for k, (r, c) in ((1, offs[1]), (2, offs[2]))]
+            )
+        )
+        own = dict(a=est['a'], a_se=est['a_se'], n_bins=est['n_bins'], m_w=m_w, b_g=est['b_g'], contam=est['contam'])
+        if not framenoise.own_ok(own):
+            return iso, sn, nan
+        # TODO: Highlight Tone Priority exposes one stop less (srel_ref htp=True); the metadata layer does not read
+        # the tag, so every frame is taken as normal exposure
+        srel = srel_ref(est['a'], est['b_g'], inf['white'], float(np.mean(inf['black'])))
+        return iso, sn, srel if math.isfinite(srel) and srel > 0 else nan
+    except Exception:  # an unreadable frame is left out of the calibration, never fatal
+        return iso, sn, nan
+    finally:
+        try:
+            from field import rawcrop
+
+            with rawcrop._lock:
+                rawcrop._frames.clear()
+        except Exception:
+            pass
 
 
 def _spread(items, n):
@@ -272,10 +334,11 @@ def _fid(path):
 
 
 def _partial(c):
-    """[iso, fa_sn, frame id] measurements kept in a failed (fewer than CAL_MIN frames) entry of this CAL_V"""
+    """[iso, srel, fa_sn, frame id] measurements kept in a failed (fewer than CAL_MIN usable frames) entry of this
+    CAL_V; srel may lie outside [SREL_MIN, SREL_MAX] (calibrate_finish uses the frames inside only)"""
     if not c or c.get('state') != 'failed' or c.get('v') != CAL_V:
         return []
-    return [list(m) for m in (c.get('meas') or []) if isinstance(m, (list, tuple)) and len(m) == 3]
+    return [list(m) for m in (c.get('meas') or []) if isinstance(m, (list, tuple)) and len(m) == 4]
 
 
 def cal_files(paths):
@@ -285,8 +348,9 @@ def cal_files(paths):
 
 def calibrate_plan(paths, mapper=map, folder='', heads=None):
     """Noise Anchor, stage 1: the camera settings (key) of the cal_files header-read files, and for each setting
-    without a valid entry in the calibration file, the frames to measure (up to CAL_FRAMES single-box frames at
-    ISO >= CAL_ISO_MIN, the range of the reference curve, spread across ISO).
+    without a valid entry in the calibration file, the frames to measure: up to CAL_FRAMES single-box frames spread
+    over the upper half of the setting's ISOs (the frames whose RAW noise can reach the reference curve's range;
+    the ISO only orders the header reads, calibrate_finish selects by the measured srel).
     mapper: map-like (a process pool's map). heads: the cal_head results of the cal_files when the caller has
     read them already. -> plan dict (for calibrate_finish; plan['frames'] lists the paths to measure), or None
     when the calibration is off"""
@@ -314,22 +378,21 @@ def calibrate_plan(paths, mapper=map, folder='', heads=None):
         c = have.get(k)
         if c and c.get('state') == 'ok' and c.get('v') == CAL_V:
             continue
-        old = {m[2] for m in _partial(c)}  # frames a earlier folder pass measured already
-        cand = sorted(
-            (iso, path) for iso, single, path in lst if single and iso >= CAL_ISO_MIN and _fid(path) not in old
-        )
+        old = {m[3] for m in _partial(c)} | set((c or {}).get('tried') or [])  # frames an earlier pass measured
+        cand = sorted((iso if math.isfinite(iso) else 0.0, path) for iso, single, path in lst if single)
+        cand = [x for x in cand[len(cand) // 2 :] if _fid(x[1]) not in old]
         todo[k] = [path for _, path in _spread(cand, CAL_FRAMES)]
     frames = [x for v in todo.values() for x in v]
     return dict(path=p, t0=t0, have=have, heads=len(heads), todo=todo, seen=seen, frames=frames, folder=folder)
 
 
 def calibrate_finish(plan, res):
-    """Noise Anchor, stage 2: res maps each path of plan['frames'] to (ISO, fa_sn), the pair cal_measure or
-    row_measure gives (fa_sn NaN when it cannot be measured). A setting with at least CAL_MIN measured frames
-    gets its entry and keeps it (the threshold of cached rows must not move); a setting with fewer keeps its
-    measurements (entry state failed, meas) and adds to them with the next folder until CAL_MIN. The
-    calibration file is written. -> summary dict(keys: {key: entry}, ms, measured, headers) for the API and
-    the log"""
+    """Noise Anchor, stage 2: res maps each path of plan['frames'] to (ISO, fa_sn, srel), the triple cal_raw gives
+    (fa_sn or srel NaN when it cannot be measured). A setting with at least CAL_MIN usable frames (srel inside
+    [SREL_MIN, SREL_MAX]) gets its entry and keeps it (the threshold of cached rows must not move); a setting with
+    fewer keeps its measurements (entry state failed, meas, tried) and adds to them with the next folder until
+    CAL_MIN. The calibration file is written. -> summary dict(keys: {key: entry}, ms, measured, headers) for the
+    API and the log"""
     import json, time as _t
 
     p, have, todo, seen, folder = plan['path'], plan['have'], plan['todo'], plan['seen'], plan['folder']
@@ -338,13 +401,14 @@ def calibrate_finish(plan, res):
         measured = len(plan['frames'])
         for k, lst in todo.items():
             new = [
-                [res[x][0], res[x][1], _fid(x)]
+                [res[x][0], res[x][2], res[x][1], _fid(x)]
                 for x in lst
-                if x in res and math.isfinite(res[x][0]) and math.isfinite(res[x][1]) and res[x][1] > 0
+                if x in res and all(math.isfinite(v) and v > 0 for v in (res[x][1], res[x][2]))
             ]
             prior = _partial(have.get(k))
+            tried = sorted(set((have.get(k) or {}).get('tried') or []) | {_fid(x) for x in lst})  # never re-picked
             allm = prior + new  # measurements of earlier folder passes count too
-            ok = [(i, s) for i, s, _ in allm]
+            ok = [(r, s_, i) for i, r, s_, _ in allm if SREL_MIN <= r <= SREL_MAX]
             ent = dict(
                 v=CAL_V,
                 gate_v=GATE_V,
@@ -356,13 +420,18 @@ def calibrate_finish(plan, res):
                 ent.update(
                     state='failed',
                     meas=allm,
-                    why=f'{len(ok)} measurable single-box frames at ISO >= {CAL_ISO_MIN} so far, '
-                    f'{CAL_MIN} needed; the next folder adds to them',
+                    tried=tried,
+                    why=f'{len(ok)} measurable single-box frames with RAW noise {SREL_MIN:.3f}-{SREL_MAX:.3f} so '
+                    f'far, {CAL_MIN} needed; the next folder adds to them',
                 )
             else:
-                ratio, t = ratio_threshold([i for i, _ in ok], [s for _, s in ok])
+                ratio, t = ratio_threshold([r for r, _, _ in ok], [s_ for _, s_, _ in ok])
                 ent.update(
-                    state='ok', ratio=round(ratio, 4), t=round(t, 3), iso=[min(i for i, _ in ok), max(i for i, _ in ok)]
+                    state='ok',
+                    ratio=round(ratio, 4),
+                    t=round(t, 3),
+                    srel=[round(min(r for r, _, _ in ok), 5), round(max(r for r, _, _ in ok), 5)],
+                    iso=[min(i for _, _, i in ok), max(i for _, _, i in ok)],
                 )
             have[k] = ent
         tmp = f'{p}.tmp{os.getpid()}'
@@ -372,7 +441,7 @@ def calibrate_finish(plan, res):
                     dict(
                         method='Noise Anchor (field/rawgate.py calibrate)',
                         anchor_t=ANCHOR_T,
-                        ref=[REF_A, REF_B],
+                        ref=[REF_A, REF_B, REF_S0],
                         keys=have,
                     ),
                     f,
@@ -390,24 +459,24 @@ def calibrate_finish(plan, res):
 
 
 def row_measure(row):
-    """(ISO, fa_sn) of a first-pass row without its RAW step: the pair cal_measure gives for the same frame. The
-    row's fa_sn is the library's noise sigma on the same box and pixels, bit-identical to cal_measure's; NaN for
-    a row without one (error row, no single AF box)"""
+    """(ISO, fa_sn) of a first-pass row without its RAW step: the pair cal_measure gives for the same frame (cal_raw
+    adds srel from the RAW). The row's fa_sn is the library's noise sigma on the same box and pixels, bit-identical
+    to cal_measure's; NaN for a row without one (error row, no single AF box)"""
     sn = _f(row.get('fa_sn')) if 'error' not in row else math.nan
     return _f(row.get('iso')), sn
 
 
 def calibrate(paths, mapper=map, folder=''):
-    """Noise Anchor for a folder before its analysis pass: calibrate_plan, fa_sn of the planned frames through
-    mapper (cal_measure), then calibrate_finish. The viewer and af_field.py measure the planned frames inside
-    their first pass instead (af_field.first_pass, row_measure).
+    """Noise Anchor for a folder before its analysis pass: calibrate_plan, fa_sn and srel of the planned frames
+    through mapper (cal_measure), then calibrate_finish. The viewer and af_field.py measure the planned frames
+    inside their first pass instead (af_field.first_pass: row_measure, then cal_raw on the row).
     mapper: map-like (a process pool's map). -> summary dict(keys: {key: entry}, ms, measured, headers) for the
     API and the log; None when the calibration is off"""
     plan = calibrate_plan(paths, mapper, folder)
     if plan is None:
         return None
     flat = plan['frames']
-    res = {path: (iso, sn) for path, iso, sn in mapper(cal_measure, flat)} if flat else {}
+    res = {path: (iso, sn, srel) for path, iso, sn, srel in mapper(cal_measure, flat)} if flat else {}
     return calibrate_finish(plan, res)
 
 
@@ -419,7 +488,8 @@ def describe_calibration(summary):
     for k, c in summary['keys'].items():
         if c.get('state') == 'ok':
             out.append(
-                f'{k}: fa_sn >= {c["t"]:.2f} (JPEG noise {c["ratio"]:.2f} x the reference, {c["n"]} frames, '
+                f'{k}: fa_sn >= {c["t"]:.2f} (JPEG noise {c["ratio"]:.2f} x the reference at equal RAW noise, '
+                f'{c["n"]} frames, RAW noise {c["srel"][0]:.3f}-{c["srel"][1]:.3f}, '
                 f'ISO {c["iso"][0]:.0f}-{c["iso"][1]:.0f})'
             )
         else:
@@ -463,12 +533,12 @@ def _box(row):
     return tuple(b)
 
 
-def features(path, row, threads=0):
-    """the two RAW features of the frame's AF box: dict(lum_r2post, lum_z2_log10, backend, decoder, window, ms);
-    lum_r2post carries the Diffraction Correction (field/diffraction.py) when the row has the aperture and the pixel
-    pitch; raise Unavailable(why). One decode covers the analysis window and the optical-black strip (the same rows).
-    threads: rawfeat_cpp threads (0: the library default)"""
-    from field import diffraction, framenoise, rawcrop, rawfeat, rawfeat_cpp
+def _noise_read(path, row):
+    """the RAW read both features() and cal_raw() start from: one decode of the AF window's rows (plus the rows above
+    them for the Frame Noise band) from sensor column 0, the Dark Strip measured on it, the read-noise variances and the
+    Frame Noise estimate. -> dict(inf, window (sensor px), win (mosaic of the window), obv, est, ms_decode, ms_noise);
+    raise Unavailable(why)"""
+    from field import framenoise, rawcrop, rawfeat, rawfeat_cpp
 
     box = _box(row)
     if not str(path).lower().endswith('.cr3'):
@@ -518,6 +588,28 @@ def features(path, row, threads=0):
         framenoise.exclusion(sx0, sy0, sx1, sy1, xa, by0),
     )
     t2 = time.perf_counter()
+    return dict(
+        inf=inf,
+        window=(sx0, sy0, sx1, sy1),
+        win=win,
+        obv=obv,
+        est=est,
+        ms_decode=1e3 * (t1 - t0),
+        ms_noise=1e3 * (t2 - t1),
+    )
+
+
+def features(path, row, threads=0):
+    """the two RAW features of the frame's AF box: dict(lum_r2post, lum_z2_log10, backend, decoder, window, ms);
+    lum_r2post carries the Diffraction Correction (field/diffraction.py) when the row has the aperture and the pixel
+    pitch; raise Unavailable(why). One decode covers the analysis window and the optical-black strip (the same rows).
+    threads: rawfeat_cpp threads (0: the library default)"""
+    from field import diffraction, framenoise, rawfeat, rawfeat_cpp
+
+    rd = _noise_read(path, row)
+    inf, est, obv, win = rd['inf'], rd['est'], rd['obv'], rd['win']
+    sx0, sy0, sx1, sy1 = rd['window']
+    t2 = time.perf_counter()
     f = rawfeat_cpp.lum_features(win, inf['ph'], inf['black'], obv, 1.0, origin=(sx0, sy0), threads=threads)
     sums = {k: f[k] for k in SUMS_KEYS}  # the sums do not depend on a; lum_from_sums puts the slope in
     noise = dict(
@@ -542,7 +634,7 @@ def features(path, row, threads=0):
         window=[sx0, sy0, sx1, sy1],
         noise=noise,
         sums=sums,
-        ms=dict(decode=1e3 * (t1 - t0), noise=1e3 * (t2 - t1), features=1e3 * (t3 - t2)),
+        ms=dict(decode=rd['ms_decode'], noise=rd['ms_noise'], features=1e3 * (t3 - t2)),
     )
 
 
