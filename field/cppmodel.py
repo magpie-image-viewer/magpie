@@ -41,10 +41,11 @@ import math, os
 import numpy as np
 
 PREFIX = 'lib_'
-MODEL_V = 'lib3g16d'  # the library's version-3 contrast model on 16 tile grids (bump when the library's
+MODEL_V = 'lib3g16e'  # the library's version-3 contrast model on 16 tile grids (bump when the library's
 # features, DEFAULT or the rules change: cached rows with another value are re-analysed);
 # c: the noise and grain estimates leave clipped 16 px blocks out (sharplib clip-noise);
-# d: Diffraction Correction of the widths es_c50, es_n50, ob_q25 before the model (field/diffraction.py), coefficients unchanged
+# d: Diffraction Correction of the widths es_c50, es_n50, ob_q25 before the model (field/diffraction.py), coefficients unchanged;
+# e: the same correction on the Subject Score's widths (classify_subject, diffraction.subj_row), coefficients unchanged
 
 # src/sharp.cpp model_default() (library ABI 4, 16 tile grids, 14682c5)
 DEFAULT = dict(
@@ -330,6 +331,9 @@ def classify_subject(r, src, coef=None):
         return math.nan, 'nosubject'
     if not _num(r, m + 'tiles_q', 0) > 0:
         return math.nan, 'noedge'
+    from field import diffraction
+
+    r = diffraction.subj_row(r, m)  # Diffraction Correction of the widths (rows without the aperture pass unchanged)
     v = '_' + SUBJECT_VARIANT
     c, n, ob = _num(r, m + 'es_c50' + v), _num(r, m + 'es_n50' + v), _num(r, m + 'ob_q25' + v)
     if not (math.isfinite(c) and math.isfinite(n)):

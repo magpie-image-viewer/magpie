@@ -714,8 +714,12 @@ def _score_subject(res):
             cppmodel._PREFIX[src][3] + 'tiles_q': f['tiles_c'],
         }
     )
+    row.update({q: res['row'].get(q) for q in diffraction.INPUTS})  # the frame's aperture: Diffraction Correction
     p, level = cppmodel.classify_subject(row, src)
-    c, n, ob = (_f(f[x + v]) for x in ('es_c50', 'es_n50', 'ob_q25'))
+    cr = diffraction.subj_row(row, cppmodel._PREFIX[src][3])  # the corrected widths the Subject Score used
+    c, n, ob = (
+        _f(cr[cppmodel._PREFIX[src][3] + x + '_' + cppmodel.SUBJECT_VARIANT]) for x in ('es_c50', 'es_n50', 'ob_q25')
+    )
     of = 'of the sharpest zone' if cppmodel.SUBJECT_VARIANT == 'best' else 'of the subject\'s kept tiles'
     terms = [
         dict(name='intercept', term=_f(k['b0'])),
@@ -755,6 +759,7 @@ def _score_subject(res):
         thresholds=thr,
         z_thresholds={x: lg(v) for x, v in thr.items()},
         provisional=bool(cppmodel.SUBJECT_COEF_PROVISIONAL),
+        diff=diffraction.terms(row)['diff'],  # the Diffraction Correction flag of the frame (field/diffraction.py)
     )
     if z is not None and k['b_c']:
         out['pass_es_c50'] = _f((lg(cppmodel.T_LIKELY) - (z - k['b_c'] * c)) / k['b_c'])

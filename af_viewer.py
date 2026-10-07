@@ -92,6 +92,7 @@ from field import (
     cr3,
     cr3compat,
     det_backend,
+    diffraction,
     engines,
     focus_abs,
     frame,
@@ -543,6 +544,7 @@ def source_levels(df, pb_yolo):
         if c.startswith(cppmodel.PREFIX)
         or c.startswith(('fa_', 'mg_'))
         or c in ('iso', 'af_mode')
+        or c in diffraction.INPUTS  # the Diffraction Correction of the Subject Score's widths needs the aperture
         or c in SRC_COLS['yolo']
     ]
     recs = df[need].to_dict('records')
@@ -3275,7 +3277,7 @@ def anchor_of(fr, box):
     return tuple(box), af is not None
 
 
-def track_subject(jpg, W, H, box, iso, cls=None, anchor=None):
+def track_subject(jpg, W, H, box, iso, cls=None, anchor=None, frame_row=None):
     """the subject inside a tracked box, measured as the Subject mode does: the network's mask on a tight crop
     around box (subject.segment_box), the Subject-mode features on it (frame.subject_sources) and their
     Subject Score (cppmodel.classify_subject) -> dict(src, p, level, mask, sbox, conf). src: 'mask' (a mask was
@@ -3287,7 +3289,8 @@ def track_subject(jpg, W, H, box, iso, cls=None, anchor=None):
     anchor: (anchor box, single) of anchor_of, or None; Mask Check: a detector mask that does not cover the anchor
     (subject.mask_covers) is dropped and the Box Ellipse stands in for it, but only when single is True; Anchor Zone:
     with single True the zone (the reply's zone) is the sharpest one that overlaps the anchor box
-    (subject_cpu.anchor_zone), else the sharpest of all"""
+    (subject_cpu.anchor_zone), else the sharpest of all. frame_row: the frame's row, whose aperture and sensor
+    columns (diffraction.INPUTS) give the Subject Score its Diffraction Correction (None: not corrected)"""
     seg = None
     if subject.available():  # the measuring threads share the session; subject._infer runs one model call at a time
         seg = subject.segment_box(jpg, box, W, H, cls)
@@ -3299,7 +3302,8 @@ def track_subject(jpg, W, H, box, iso, cls=None, anchor=None):
         if seg is None:
             return dict(src='box')
     cols = frame.subject_sources(jpg, box, seg, W, H, iso, anchor=anchor[0] if anchor and anchor[1] else None)
-    p, level = cppmodel.classify_subject(cols, 'yolo')
+    ins = {k: frame_row.get(k) for k in diffraction.INPUTS} if frame_row else {}
+    p, level = cppmodel.classify_subject(dict(cols, **ins), 'yolo')
     keep = dict(
         mask=cols['masks']['yolo'],
         sbox=list(seg['box']),
@@ -3343,7 +3347,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
 
     def subj(jpg, W, H, fr, box_i, cls_):  # track_subject; its errors leave the box measurement standing
         try:
-            return track_subject(jpg, W, H, box_i, float(fr.get('iso') or math.nan), cls_, anchor_of(fr, box_i))
+            return track_subject(jpg, W, H, box_i, float(fr.get('iso') or math.nan), cls_, anchor_of(fr, box_i), fr)
         except Exception as e:
             return dict(src='box', why=f'{type(e).__name__}: {e}')
 
