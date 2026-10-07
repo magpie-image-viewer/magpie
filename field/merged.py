@@ -48,19 +48,21 @@ Gate. Whether a frame gets RAW features at all is decided before the RAW decode 
 library's noise sigma of the AF box in the JPEG (fa_sn) against a threshold calibrated per camera setting when
 a folder is opened (Noise Anchor; 2.3 on the labelled R5 Mark II shoot). A frame gated off is scored with J5.
 
-Levels. LEVELS are the merged p's level thresholds (sharp >= 0.90, likely >= 0.70, unsure >= 0.40, else soft). The
-merged p is calibrated (out of fold, the share of sharp frames per p bin follows p), so the library's 0.8 / 0.5 /
-0.2 would pass many more frames than today's levels. These thresholds keep the share of sharp frames per level
-close to that of the library levels on the 854 labelled frames (out of fold: sharp 0.96 against 0.92, likely 0.83
-against 0.87, unsure 0.58 against 0.62, soft 0.12 against 0.33) and the sharp share of the passing levels (sharp
-+ likely) the same (0.898 against 0.892, difference +0.006 [-0.041, +0.051]), while they pass 0.77 of the sharp
-frames instead of 0.41 (+0.35 [+0.19, +0.52]); docs/viewer/FOCUS-MODEL.md, "Merged model: levels".
+Levels. LEVELS are the merged p's level thresholds (sharp >= 0.78, likely >= 0.31, unsure >= 0.14, else soft). The
+levels follow the user's four grades: sharp = sharp, likely = slight, unsure = soft, soft = very soft. The cuts are
+the ones that maximise the balanced accuracy over the four grades, fitted leave one burst out on the user's grades
+by analysis-scripts/rawnoise/levels/ (notes/2026-10-07-level-cuts.md: 0.778 / 0.310 / 0.142 on the fresh ratings
+copy, 0.792 / 0.323 / 0.151 on the 854-table grades). Against the former 0.90 / 0.70 / 0.40 (835 graded frames, leave
+one burst out): balanced accuracy 0.405 -> 0.540 (paired +0.136 [+0.080, +0.197]); the sharp level's purity (share of
+its frames graded sharp) 0.97 -> 0.91 and its reach (share of graded-sharp frames in it) 0.36 -> 0.67. The ranking is
+unchanged: the score is the same p. The former cuts kept the library levels' sharp share per level and left few
+frames in the middle levels (docs/viewer/FOCUS-MODEL.md, "Merged model: levels").
 """
 
 import math
 
-MODEL_V = 'merged7'  # merged7: the RAW features use each frame's own noise slope (Frame Noise) in place of the R5 Mark II table, weights refitted; merged6: the inputs fa_p, fa_tile75 and lum_r2post carry the Diffraction Correction (field/diffraction.py), weights as merged5; merged5: two JPEG inputs fa_p and fa_tile75 (es, fa_hf, fa_ob dropped); merged4: no-edge frames get no p (No-Edge Rule); merged3: measured-noise term Ln in place of log2(ISO / 1600), no ISO floor; merged2: the noise gate and LEVELS
-LEVELS = (0.90, 0.70, 0.40)  # sharp, likely, unsure
+MODEL_V = 'merged8'  # merged8: LEVELS refitted to the user's four grades (0.78 / 0.31 / 0.14), the p is unchanged; merged7: the RAW features use each frame's own noise slope (Frame Noise) in place of the R5 Mark II table, weights refitted; merged6: the inputs fa_p, fa_tile75 and lum_r2post carry the Diffraction Correction (field/diffraction.py), weights as merged5; merged5: two JPEG inputs fa_p and fa_tile75 (es, fa_hf, fa_ob dropped); merged4: no-edge frames get no p (No-Edge Rule); merged3: measured-noise term Ln in place of log2(ISO / 1600), no ISO floor; merged2: the noise gate and LEVELS
+LEVELS = (0.78, 0.31, 0.14)  # sharp, likely, unsure
 
 JPEG = ('fa_p', 'fa_tile75')
 RAW = ('lum_r2post', 'lum_z2_log10')

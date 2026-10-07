@@ -435,16 +435,18 @@ Every level has a colour and a shape, so the levels can be told apart without co
 
 The level purity figures come from 250 frames rated in the two anchor rounds (your own blind ratings). They are stored as a comment next to `LEVELS` in `field/focus_abs.py`. Motion blur is not separated from defocus: a motion-blurred bird usually lands in *unsure* or *soft*.
 
-**With the C++ library (`cpp` box backend).** In the AF-box mode, `p_sharp` of a single-box frame is the merged model's P(sharp) ([FOCUS-MODEL.md](FOCUS-MODEL.md#merged-model-levels)): the JPEG features plus, where the JPEG is noisy, two features of the CR3's RAW data, computed once in the analysis pass. Its levels have their own thresholds, fitted on your ratings (854 frames, leave one burst out):
+**With the C++ library (`cpp` box backend).** In the AF-box mode, `p_sharp` of a single-box frame is the merged model's P(sharp) ([FOCUS-MODEL.md](FOCUS-MODEL.md#merged-model-levels)): the JPEG features plus, where the JPEG is noisy, two features of the CR3's RAW data, computed once in the analysis pass. Its levels have their own thresholds. Since `merged8` they follow your four grades: *sharp* = sharp, *likely* = slight, *unsure* = soft, *soft* = very soft. The cuts maximise the balanced accuracy over the four grades (835 graded frames, leave one burst out):
 
-| Level | Rule | Rated sharp |
+| Level | Rule | Graded sharp |
 |---|---|---|
-| sharp | `p_sharp ≥ 0.90` | 96 % |
-| likely | `0.70 ≤ p_sharp < 0.90` | 83 % |
-| unsure | `0.40 ≤ p_sharp < 0.70` | 58 % |
-| soft | `p_sharp < 0.40` | 12 % |
+| sharp | `p_sharp ≥ 0.78` | 91 % |
+| likely | `0.31 ≤ p_sharp < 0.78` | 59 % |
+| unsure | `0.14 ≤ p_sharp < 0.31` | 19 % |
+| soft | `p_sharp < 0.14` | 6 % |
 
-Compared with the library's own p, the passing levels (*sharp* and *likely*) hold about as large a share of sharp frames (90 % against 89 %) and let through far more of the sharp frames (77 % against 41 %). *No edge*, *no data* and the subject stage's *wrong part* (rows from before the rework that still carry subject features) work as before. The side panel shows *merged · JPEG + RAW* or *merged · JPEG only* next to `p_sharp`; the *Merged model* line of the table says why a frame uses the JPEG only. Rows of the other backends keep the rule of the table above.
+Against the former cuts (0.90 / 0.70 / 0.40) the balanced accuracy over the four grades rises from 0.405 to 0.540, the *sharp* level holds 67 % of your sharp frames instead of 36 %, and 91 % of its frames are graded sharp instead of 97 %. The ranking is the same, because the p is the same. The older figures of the Fusion Score's levels (96 % rated sharp in *sharp*) are in [FOCUS-MODEL.md](FOCUS-MODEL.md#merged-model-levels).
+
+*No edge*, *no data* and the subject stage's *wrong part* (rows from before the rework that still carry subject features) work as before. The side panel shows *merged · JPEG + RAW* or *merged · JPEG only* next to `p_sharp`; the *Merged model* line of the table says why a frame uses the JPEG only. Rows of the other backends keep the rule of the table above.
 
 ## Rating mode and subject source
 
@@ -742,13 +744,13 @@ Move the mouse over the crop to read the image position, the tile under the curs
 
 **Words next to the numbers.** Each number a reader acts on carries a short coloured word, such as *sharp*, *slightly soft*, *crisp outlines* or *noisy*, so the column can be read at a glance. The words are display only: no stored value, level or score changes. Green is the best level, then yellow-green, yellow and red (orange for noise). The limits are in one table in the page script (`LV_WORDS` in `viewer/index.html`), with their sources:
 
-- For the P values the words are the level limits of the model itself: the Fusion Score levels 0.90 / 0.70 / 0.40 (`field/merged.py`) and the library levels 0.8 / 0.5 / 0.2 (`field/cppmodel.py`).
+- For the P values the words are the level limits of the model itself: the Fusion Score levels 0.78 / 0.31 / 0.14 (`field/merged.py`) and the library levels 0.8 / 0.5 / 0.2 (`field/cppmodel.py`).
 - The noise limit 2.3 is the noise gate of the R5 Mark II (`field/rawgate.py`); the higher limits and the RAW-decode limits are the median noise σ at ISO 3200–8000 and above, and the same quantiles mapped to the RAW decode.
 - The limits for the single features are measured on the 854 park1 frames that the Fusion Score was fitted on, with the user's own grades (human grades, not agent ratings; positive = graded sharp): where the smoothed isotonic share of sharp frames reaches 0.40, 0.70 and 0.90. The RAW decode has its own limits, because its values run on another scale.
 
 | Number | Words (best first) | JPEG decode limits | RAW decode limits |
 |---|---|---|---|
-| Fusion Score P(sharp) | sharp, likely sharp, unsure, soft | 0.90 / 0.70 / 0.40 | same |
+| Fusion Score P(sharp) | sharp, likely sharp, unsure, soft | 0.78 / 0.31 / 0.14 | same |
 | Library p | sharp, likely sharp, unsure, soft | 0.8 / 0.5 / 0.2 | same |
 | `es_c50` (fine) | sharp, fairly sharp, slightly soft, soft | ≥ 0.286 / 0.244 / 0.217 | – / 0.241 / 0.204 |
 | `es_n50` (outline) | crisp outlines, fairly crisp, slightly soft, soft outlines | ≥ 0.265 / 0.230 / 0.201 | – / 0.217 / 0.182 |

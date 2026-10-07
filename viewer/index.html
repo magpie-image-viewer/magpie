@@ -8750,7 +8750,7 @@
     //  L  the library's own rules (sharplib src/sharp.cpp model_default, field/cppmodel.py DEFAULT): levels 0.8 /
     //     0.5 / 0.2; wrong part at an outline median >= 3.0 px from >= 22 points (ob_q25 needs 22 points too);
     //     noedge when no tile qualified (tiles_c 0)
-    //  M  field/merged.py LEVELS 0.90 / 0.70 / 0.40
+    //  M  field/merged.py LEVELS 0.78 / 0.31 / 0.14 (the user's four grades: sharp / slight / soft / very soft)
     //  G  field/rawgate.py: JPEG noise sigma 2.3 = the noise gate (below it the RAW features add nothing: the JPEG
     //     reads through the grain), 3.4 = from there the RAW features gain +0.1 to +0.25 AUC (the JPEG struggles),
     //     5.0 = the 90th percentile of the labelled frames (median at ISO 10000-12800: 5.2). RAW decode: the same
@@ -8791,7 +8791,7 @@
         lum_z2_log10: { dir: 1, cuts: [2.547, 2.150, 1.340], words: LV_DETAIL },     // S
       },
     };
-    const LV_P_MERGED = [0.90, 0.70, 0.40], LV_P_LIB = [0.8, 0.5, 0.2];     // M, L
+    const LV_P_MERGED = [0.78, 0.31, 0.14], LV_P_LIB = [0.8, 0.5, 0.2];     // M, L
     const LV_WCOL = [VCOL.sharp, VCOL.likely, VCOL.unsure, VCOL.soft, VCOL.wrongpart];
     const LV_NCOL = ['#8fd19e', '#c9d67a', '#e3c341', '#d9822b'];
     // the word alone, for a title attribute
