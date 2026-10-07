@@ -191,6 +191,66 @@ Cited (Canon specifications and reviews; checked 2026-10-07):
   per-site gain difference < 0.010 % at ISO 100, direction response inside the control spread).
 - R1 masked areas: 128 columns left and 120 rows top; Dark Strip columns 8-118 (r1 probe).
 
+## 7a. Diffraction and aperture (eagle, 2026-10-07; plan `notes/eagle/2026-10-07-diffraction-noise-plan.md`)
+
+Readings and N:
+- No rating-path reading sees N, focal length or pitch: fa_p, Detail Contrast, J5, v1, Fusion, Gate, sharp.py.
+- Only the display Blur grades (`field/blurscale.py`) and the excluded Lens Floor see N.
+- Two Airy conventions are in use. `blurscale.airy_px` is the disc diameter 2.44 lambda N / pitch. `lensfloor.airy_px`
+  is the Gaussian sigma 0.42 lambda N / pitch, 5.8x smaller.
+- sharplib has no optical constant except the pixel box 1/12 (`defocus.cpp:15`).
+- The sharplib grain cap uses an R5 Mark II NR-off ISO prior table (`grain.cpp:41-49`).
+
+Excluded by the user (2026-10-07): the Defocus Map is not used. The Lens Floor (median Defocus Map sigma) and e3 go
+with it. Nothing in the rating path depends on them.
+
+Canon EXIF: FNumber already includes the extender factor. An RF100-500 at f/7.1 with the 1.4x reports FNumber 10 and
+MaxAperture 7.1. FocalPlaneXResolution 5773.08 per inch gives a pitch of 4.40 um.
+
+Exact polychromatic diffraction MTF against the Gaussian approximation:
+- Derived, and checked numerically on a synthetic 1/f texture: measured against predicted delta_r2 was -0.142/-0.146
+  at f/7.1, -0.213/-0.221 at f/10, and -0.328/-0.342 at f/14.
+- Expected v1 r2 shift delta_r2 = log10(<D^2>_B2 / <D^2>_REF), R5 Mark II, code bins: f/5.6 -0.106, f/7.1 -0.140,
+  f/10 -0.212, f/14 -0.332.
+- The Gaussian approximation under-predicts by 2x at f/5.6. Use the exact MTF for spectral ratios.
+- D(0.2 cyc/px) is 0.775 at f/7.1, 0.684 at f/10 and 0.563 at f/14.
+
+854 set by N (R5 Mark II only; **human**, the user's grades):
+- 5.6: 20 frames; 7.1: 529; 10: 305.
+- Every f/10 frame is the 100-500 with the 1.4x extender at 700 mm, in 11 bursts. N is fully confounded with the
+  extender. No labelled frame is above f/10.
+- N >= 10 and ISO >= 6400: 110 frames (92 sharp, 18 not sharp), in 4 bursts.
+
+AUC (f/7.1, f/10, f/10 at ISO >= 6400):
+- J5: 0.904, 0.729, 0.630;
+- es_c50: 0.886, 0.673;
+- ob_q25: 0.805, 0.576;
+- lib_p: 0.859, 0.665;
+- v1: 0.873, 0.909, 0.873;
+- Fusion: 0.918, 0.934, 0.849.
+
+At f/10 and ISO 1600-5000, J5 and fa_p are both 0.896. The JPEG loss is in the f/10, ISO >= 6400 cell only.
+
+User-graded sharp frames reaching J5 >= 0.9:
+- f/7.1: 98 % below ISO 1600, 13 % at 1600-5000, 8 % at ISO >= 6400;
+- f/10: 0 % in every band.
+
+J5 >= 0.7 at f/10, ISO >= 6400: 13 %. This confirms the user's memory: the JPEG rated none sharp, and RAW recovered.
+
+Oracle offset by N alone (upper bound):
+- No gain at ISO 1600-5000.
+- At ISO >= 6400: J5 0.590 to 0.813, lib_p 0.652 to 0.848.
+- Fusion and v1 unchanged.
+- So the effect is an N x noise interaction (diffraction, then in-camera NR), not a constant diffraction shift.
+
+Sharp-median shifts from f/7.1 to f/10, against the predictions:
+- v1 r2: observed -0.062, predicted -0.075.
+- ob_q25 width ratio: observed 1.16, predicted 1.137.
+- Both are confounded with the extender and with the median ISO (3200 against 1600).
+
+A correction that depends on N alone is monotone inside an N band. It cannot change the AUC inside a band. It changes
+only the pooled ranking, the levels and the calibration.
+
 ## 8. Contradictions in the record (to resolve, not to quote blindly)
 
 - v1 0.879 (lum_r2post) vs 0.882 ("v1 total" with Ln); ISO >= 6400 0.877 vs 0.906 for the same two.
@@ -201,3 +261,5 @@ Cited (Canon specifications and reviews; checked 2026-10-07):
 - The v2 spike says "no human labels locally"; the 854 set and the round picks are human.
 - The problem statement asks for "a few ms" per zone; the user dropped the CPU budget on 2026-10-07 (results first,
   optimisation later).
+- `optics.n_eff` returns None when the magnification is unknown, which drops any N_eff-based term. At bird distances
+  m is about 0.03, so N_eff = N with a flag is better (proposal in the diffraction plan).
