@@ -452,3 +452,11 @@ Split:
   frames.
 - Should the JPEG levels be calibrated per N, so that a sharp frame at f/10 is called sharp even though its JPEG is
   softer, or should the level stay a statement about the JPEG as it looks?
+
+## 8. Decisions (2026-10-07)
+
+- The user defines a level, JPEG and RAW alike, as "the frame physically can not be any sharper than this".
+- After the T0-T3 spike (`analysis-scripts/rawnoise/diffr/`), the user chose the full ("abs") correction: the whole
+  diffraction term is removed, not only the part above f/7.1. Its purity loss at N >= 10 (6 % of frames at level
+  >= 0.9 graded not sharp, against 0 % stored) is to be corrected elsewhere, first in the Fusion refit (T4).
+- Canon Digital Lens Optimizer and Diffraction Correction are never on (user).
