@@ -24,6 +24,11 @@ What is corrected (each one only when the flag is not 'none' / 'off'):
               s_c = sqrt(s^2 - s_airy^2) with the floor of width_fix, through the steepness <-> width map of the
               library's 0.5 prefilter. They feed fa_p (Detail Contrast, cppmodel.lib_level), J5 and the Fusion Score.
 
+  Subject mode  the Subject Score's inputs fa_sm_es_c50_*, fa_sm_es_n50_* (steepness) and fa_sm_ob_q25_* (outline blur,
+              half-resolution px) of every variant (best, all, raw) take the same corrections as the AF box's lib_*
+              features (subj_row). The Subject Score's missing-outline constant b_miss is a logistic weight, not a
+              width: it stays. The Subject Fusion zone score already goes through the box path (track.measure).
+
 Physics: the exact polychromatic diffraction MTF of a circular, aberration-free pupil over 450-650 nm (uniform
 weight), units: pitch in um, frequency in cycles per sensor px, widths in sensor px (the embedded JPEG is full size,
 so a JPEG px is a sensor px). numpy only.
@@ -186,6 +191,25 @@ def lib_row(r, prefix='lib_'):
     for k in ('es_c50', 'es_n50'):
         out[prefix + k] = es_fix(_f(r.get(prefix + k)), sa)
     out[prefix + 'ob_q25'] = ob_fix(_f(r.get(prefix + 'ob_q25')), sa)
+    return out
+
+
+def subj_row(r, prefix='fa_sm_'):
+    """row r with the Subject-mode widths (keys prefix + es_c50_<variant>, es_n50_<variant>, ob_q25_<variant> for
+    every variant present) corrected as lib_row corrects the AF box's, for cppmodel.classify_subject; r itself when
+    there is nothing to correct (no aperture or pixel pitch in the row, or MAGPIE_DIFFRACTION=0)"""
+    sa = terms(r)['sa']
+    if sa is None:
+        return r
+    out = dict(r)
+    for k in r:
+        if not k.startswith(prefix):
+            continue
+        name = k[len(prefix) :]
+        if name.startswith(('es_c50', 'es_n50')):
+            out[k] = es_fix(_f(r[k]), sa)
+        elif name.startswith('ob_q25'):
+            out[k] = ob_fix(_f(r[k]), sa)
     return out
 
 
