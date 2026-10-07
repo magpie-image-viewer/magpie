@@ -1,182 +1,95 @@
 # Problem statement: detecting and measuring edges in camera RAW files
 
-Revised 2026-10-07 (second version): the techniques tried since the first version are added, and the technique we
-want to try next (edges found in the camera JPEG, measured in the RAW) is described at the end. The focus of this
-version is **edge detection in the RAW data**: finding the real edges of the subject at high ISO, before any width or
-steepness is measured.
+Revised 2026-10-07 (third version): updated with findings from the second Gemini report review and empirical benchmark spikes on Canon EOS R5 Mark II bursts up to ISO 12800.
 
-## Goal
+## 1. Goal
 
-Given a camera RAW file and a small square zone in it (the autofocus zone, typically 256 x 256 sensor pixels), output
-one number that says how sharply that zone is focused, so frames can be ranked sharp to soft. It works for any
-subject: birds, mammals, people, foliage, thin wires or twigs against the sky, architecture.
+Given a camera RAW file and a small square zone in it (the autofocus zone, typically 256 x 256 sensor pixels), output one number that says how sharply that zone is focused, so frames can be ranked sharp to soft within high-speed bursts. It must work for any subject: birds, mammals, people, foliage, and thin twigs/wires against flat sky.
 
-A second use is planned: an absolute "crispness" reading for the very best frames (how thin the sharpest edges are, in
-pixels), so that a top level above "sharp" can be shown. That needs an edge width that means the same thing in every
-shoot.
+A second goal is an absolute "crispness" reading for the very best frames (how thin the sharpest edges are, in sensor pixels), so that a top level above "sharp" can be shown.
 
-The question we want ideas for: **how should we detect the edges that matter directly in the Bayer RAW data, and then
-measure their sharpness, so that the result is robust to sensor noise and is not fooled by area, texture or
-background?**
+The core unsolved challenge: **How to obtain an edge-local measurement that cures flat-background area dilution without collapsing into noise at ISO 6400–25600.**
 
-## The data
+---
 
-- Canon CR3 files (mostly a 45 MP full-frame stacked-sensor body; others too). 14-bit Bayer mosaic (RGGB), black level
-  about 512 to 2048 DN depending on ISO, white level 16383. We decode the mosaic losslessly and work on half-resolution
-  planes (R, G1, G2, B, each 128 x 128 for a zone), or on a half-resolution luminance (G1 + G2) / 2.
-- ISO 100 to 25600 and above. Much of the material is ISO 1600 to 12800, so noise is a central problem.
-- Noise is measured per frame, never taken from a table: variance = a * signal + b. The read-noise term b comes from
-  the optically black strip of the same frame. The shot-noise slope a is measured on the frame itself (the residual
-  between the two green planes in 32 x 32 tiles, the lower quartile of the tile variance per brightness bin, a
-  weighted line through the origin), with a check that texture has not leaked into the estimate; frames where it has
-  take the median slope of the folder's frames with the same settings. G1 and G2 carry independent noise, so their
-  cross-spectrum is noise-free in expectation.
-- The blue plane carries extra noise on the newer bodies (shot-noise gain about 1.14 to 1.3 times green, read-noise
-  variance about 1.3 times green), a fixed property of each body.
-- Diffraction is known from the aperture: the Airy blur (sigma about 0.42 x wavelength x effective f-number / pixel
-  pitch) is subtracted from measured widths.
-- The camera's embedded full-size JPEG is also available, demosaiced, noise-reduced and sharpened in camera.
-- Frames come in bursts (often 10 to 30 frames of the same scene, with small autofocus movements between frames), and a
-  shoot is about 7000 frames, so the measure must be fast: a few milliseconds per zone beyond the decode is the
-  target (the edge-width fit below takes about 2 ms per zone; the decode of a zone with its black strip about 30 ms).
+## 2. The Data & Constraints
 
-## What "sharp" means here
+- **Sensor & Files**: Canon CR3 files (primarily EOS R5 Mark II 45 MP stacked sensor). 14-bit Bayer mosaic (RGGB), black level 512–2048 DN, white level 16383. Lossless decode yielding half-res planes (R, G1, G2, B, each 128 x 128 for a 256 x 256 sensor zone).
+- **ISO Range**: ISO 100 to 25600 (predominantly ISO 1600 to 12800 in real wildlife bursts).
+- **Independent Noise**: G1 and G2 sit on separate photosites diagonally adjacent:
+  $$\text{G1}(i, j) = (2i, 2j+1), \quad \text{G2}(i, j) = (2i+1, 2j)$$
+  Their sensor noise is statistically independent: $n_1 \perp n_2$, with affine variance $\operatorname{Var}(n) = a \cdot \text{signal} + b$ measured directly on the frame (slope $a$ from the green residual, $b$ from the optically black dark strip).
+- **Diffraction & Optics**: Known from metadata (Airy core $\sigma_{\text{Airy}} = 0.42 \lambda N / p$). In-camera maker notes verify that Distortion, Chromatic Aberration, and Digital Lens Optimizer (DLO) are set to Off on camera files.
+- **Speed & Stack**: NumPy and C++ only (no SciPy, no scikit-learn). Target budget is $\le 2$–$5$ ms per zone beyond decode.
+- **Evaluation Benchmark**: 839 real wildlife frames across 47 bursts (5,472 within-burst frame pairs), with ground-truth blind HUMAN focus grades ($y_a \in \{\text{sharp}, \text{soft}\}$). Repeat human grading consistency is 67% exact and never $> 1$ grade off.
 
-- The user's own judgement of what is visible in the zone: is the subject in focus?
-- Motion blur counts as soft.
-- The zone often contains a mix: an in-focus subject edge plus out-of-focus background (bokeh). The subject decides.
-- A single thin sharp line against flat sky is sharp, even though it covers 5 % of the zone.
-- Smooth plumage, skin or flat sky with no edges cannot be judged: the answer should be "no detail" rather than a
-  guess.
-- The user grades frames sharp / slightly soft / soft / very soft. Repeat grading of the same frames, blind, gives the
-  same grade 67 % of the time and is never more than one grade off: that is the ceiling for any measure.
+---
 
-## What exists today and how it does
+## 3. What Exists Today & The Performance Gap
 
-AUC is "sharp versus the rest" on about 840 frames graded by the user, with a burst-level bootstrap 95 % confidence
-interval.
+| Method | Overall AUC | ISO 1600–5000 Pair Acc | ISO $\ge 6400$ Pair Acc | Primary Failure Mode |
+|:---|:---:|:---:|:---:|:---|
+| **$v1$: Full-Zone Cross-Spectral Ratio** | **0.882** | **0.902** | **0.894** | **Area dilution**: Integrates whole zone. Thin sharp twig on sky reads soft (scores 30/77 sharp). Averages bokeh into subject. |
+| **$e1$: Camera JPEG Gradient Steepness** | 0.820 | 0.876 | 0.700 | **High-ISO collapse**: Noise reduction smears edges; squared gradient $|\nabla L|^2$ latches onto noise energy. |
+| **Edge Spread / Parametric erf Fit** | 0.488–0.675 | 0.62–0.78 | 0.53–0.68 | **Model misfit & extreme-value bias**: Natural edges are not erf steps ($\chi_r^2 \gg 1$). Low percentiles latch onto noise/clutter. |
+| **$es\_steep$: Split-Green Cross Steepness (S1)** | 0.675 | 0.827 | 0.667 | **Sparse-pixel variance explosion**: Local cross-gradient $Q_k$ has zero noise mean but huge variance per pixel at ISO $\ge 6400$. |
 
-1. **JPEG edge measure (works well).** The steepest edges per tile of the camera JPEG (top 10 % of gradient points
-   per tile), with their steepness relative to contrast. It is edge-local, so a thin line on sky reads correctly.
-   Its weakness: in-camera noise reduction and sharpening shape the edges, and at high ISO the JPEG smears texture.
-   About 0.82 to 0.87 alone.
-2. **RAW spectral ratio (v1, our best RAW reading).** The FFT of the whole zone; power in a fine frequency band
-   (up to 0.25 cycles per half-res pixel) over power in a coarser reference band, using the cross-spectrum of
-   green against red+blue so that independent noise cancels, with a noise-based posterior. AUC 0.879
-   [0.847, 0.908]. Together with the JPEG measure and a noise term in a small logistic model (the "Fusion"),
-   0.905 leave-one-burst-out.
-3. **Variants of the spectral ratio.** G1 x G2 cross-spectrum with the measured noise model and "no detail" / "low
-   SNR" states (n1 0.880, n4 0.842); row/column pattern-noise removal; a best-subtile form (128 px subtiles, keep the
-   subtiles whose reference-band power is clearly above noise, take the 75th percentile; v2 0.856).
+---
 
-Failure modes of the spectral approach:
+## 4. What Was Probed & Triaged from the Second Gemini Report
 
-- **Area dilution.** One thin sharp line on flat sky reads soft, because the zone-integrated power is dominated by
-  the flat area. The edge itself is narrow in the RAW (fitted edge sigma about 0.4 half-res px). On 77 zone tiles of
-  this kind that the user judged, the spectral ratio called 30 sharp; the edge-based readings below called 65 to 77
-  sharp.
-- **Mixed zones.** It averages the in-focus subject with the out-of-focus background instead of finding the subject.
-- **Texture versus edges.** Fine texture (foliage, grass) gives high fine-band power whether or not the subject is in
-  focus.
+The second Gemini report proposed parametric erf width fitting via VARPRO with a background slope, a-contrario orientation testing, and uncertainty-weighted modal clustering. We rigorously probed these claims on the 854 benchmark set:
 
-## What we tried for edges in RAW, and how it did
+1. **Modal Pooling / Clustering on Fitted Widths (Contradicted)**:
+   - Probed on real contour dumps: AUC was 0.474–0.614, within-burst pair accuracy 0.445–0.675. Modal clustering does not rescue fitted widths.
+2. **Background Slope in Edge Fitting (Contradicted)**:
+   - Probed on 84 real frames (371 burst pairs): real edges with high contrast ($t \ge 60$) had median reduced $\chi_r^2 = 6.4$ (95% fail $\chi_r^2 \le 1.6$). Adding a background slope term worsened collinearity and did not reduce $\chi_r^2$ (median $\chi_r^2$ 4.1–10.8). Even restricting to a tight $\pm 5$ px edge core failed ($\chi_r^2 \approx 4.2$). Natural bird edges carry texture, shading, and optical asymmetry; they are not erf steps.
+3. **Detection in RAW is NOT the Bottleneck (Measured Fact)**:
+   - Oriented matched filters on G1 against a simulated noise null showed that a threshold of $z \ge 5.0$ yields expected false-alarm rate $\le 0.02$ pieces per zone while retaining dozens of genuine edge pieces at ISO 12800 (87% confirmed on the independent G2 plane).
+4. **Split-Green Cross-Gradient Steepness ($es\_steep$, Spike S1 Tested)**:
+   - To eliminate noise bias without fitting an erf, we Fourier phase-shifted G2 onto G1 positions ($\Delta r = -0.5, \Delta c = +0.5$) and accumulated the cross-gradient product:
+     $$Q_k = \nabla G1_k \cdot \nabla G2s_k, \quad \rho^2 = \frac{\overline{Q_f}}{\overline{Q_c}}$$
+   - Because $n_1 \perp n_2$, $E[Q_k] = |\nabla s|^2$ has zero noise energy expectation.
+   - **Empirical result**: On the 839-frame benchmark, within-burst pair accuracy at ISO $\ge 6400$ collapsed to **0.667** (identically failing like $e1$).
+   - **Diagnosis**: While $E[Q_k]$ is unbiased, the variance per pixel $\operatorname{Var}(Q_k) \approx \sigma_1^2 \sigma_2^2$ at ISO 6400–12800 is immense ($\sigma^2 \sim 500$–$1500$). Averaged over only 50–200 sparse edge pixels, the standard error of the mean cross product swamps natural edge contrast differences.
 
-All on the same graded frames, as AUC and paired difference against the spectral ratio (v1, 0.879), unless noted.
+---
 
-1. **The JPEG library's edge measure run on a RAW luminance.** On a gamma-encoded RAW grey: 0.765. On the
-   Bayer-denoised grey (our own denoiser on the mosaic): 0.826 (0.871 against v1's 0.889 at ISO 1600 to 5000, poor at
-   ISO 6400+: 0.661). In a later blind round of 180 frames it agreed with the user best on soft versus sharp (AUC 0.96),
-   but that set mixes strata and the differences between readings were not resolved.
-2. **Our own edge-width fit.** Gradient on lightly smoothed luminance, keep candidates whose step contrast exceeds k x
-   noise sigma (k = 4, 6, 8), non-maximum suppression, top 10 % per tile, sample a profile across each edge (three
-   parallel lines averaged), fit an erf step or a blurred line, take the median sigma: 0.62 to 0.64; the 25th
-   percentile: 0.665. It reads thin lines on sky correctly (sigma 1.9 px on a dark arc at ISO 250, 9 accepted points)
-   and leaf and stalk edges in dense foliage, but out-of-focus background gradients pull the median up.
-3. **A defocus-map algorithm** (blur sigma per 4 px cell from edge evidence), run on a variance-stabilised (Anscombe)
-   luminance: 0.61 to 0.64. It reads residual noise in flat sky as "maximally sharp", and flat or bokeh cells
-   dominate any zone statistic.
-4. **Edge Spread (contour-based).** Iso-contours of the luminance, a blur width fitted per contour with an uncertainty,
-   the zone scored by its sharpest credible contour: 0.488 (chance). Rescored with robust poolings (median, trimmed
-   mean, contrast-weighted median, median of the sharpest 10 / 30 / 50 % of contours, with and without the zone's
-   noise state): at best 0.65 to 0.67 against v1's 0.918 on the same 208 frames; within bursts 0.52 to 0.67 against
-   0.89. Also slow: 1.4 to 3 s per zone.
-5. **Regime voting.** Every reading above plus the JPEG measures, with frames split by measured noise (zone
-   signal-to-noise ratio) and content (edge-rich, texture, flat): the best reading per regime, majority and weighted
-   votes. No gain over the logistic model. The map of who works where is informative: in the noisiest third of frames
-   the spectral readings lead (0.84) and every edge-based reading falls to 0.40 to 0.65; in the cleanest third the
-   JPEG and edge readings lead (0.87 to 0.93).
-6. In the combined model, no edge reading adds anything over the JPEG measure, while the spectral ratio adds about
-   0.04.
+## 5. The Core Dilemma
 
-Observed problems:
+- **Why $v1$ wins at ISO 12800 (0.894 accuracy)**: $v1$ computes full 2D Fourier transforms over the entire $128 \times 128$ half-res plane. The cross-spectral power $S_{B2} = \sum_{k \in B2} \operatorname{Re}(F_{G1}[k] F_{G2s}^*[k])$ integrates over thousands of Fourier bins. The noise variance drops as $1/\sqrt{N_{\text{bins}}}$, and a Bayesian prior contracts noisy estimates.
+- **Why $v1$ fails on thin lines & mixed zones**: Summing over the whole spatial zone dilutes a crisp thin wire covering 5% of the frame with 95% empty sky or blurry background.
+- **Why local edge measures fail at ISO 12800**: Any measure evaluated strictly on sparse pixels (erf profile slices, pixel-wise gradients) has insufficient sample support ($N \sim 10^1$–$10^2$) to beat down the high-ISO photon/read noise variance.
 
-- **Detection is the weak step at high noise.** With a contrast threshold strict enough to reject noise, few real
-  edges survive at ISO 6400 and above; with a lenient one, noise and grain become "edges", and the widths of the
-  survivors are unstable. Every edge reading collapses in the noisiest third of frames, where the RAW should help most.
-- Out-of-focus background edges inside the zone pull the median width up (a sharp subject reads soft); a low
-  percentile helps on thin subject edges but is fragile.
-- Flat regions produce spurious "sharp" cells in any per-cell map.
-- The edge measure mostly duplicates what the JPEG measure already knows. A RAW measure is valuable mainly where it
-  sees what the JPEG cannot: true edge width before in-camera sharpening, and fine detail that noise reduction erased.
+---
 
-## What we want to try next: edges found in the JPEG, measured in the RAW
+## 6. Questions for Deep Research (Third Round)
 
-Detection and measurement are split between the two images, each used for what it does well.
+We need concrete mathematical formulations and algorithmic designs that solve this bias-variance conflict:
 
-- **Detection in the JPEG.** The camera JPEG is denoised and finds edges reliably even at high noise. Our JPEG library
-  already returns its edge points (the top 10 % gradient points per tile) with their gradient direction, and the
-  tiles it classes as detail.
-- **Measurement in the RAW.** At each JPEG edge point, sample RAW luminance profiles across the edge (along the JPEG
-  gradient direction), average many profiles along the same edge (the noise falls with the square root of their
-  number), fit the step / line model, and gate on the measured noise. The RAW gives the true edge width, free of
-  in-camera sharpening and noise reduction.
-- **Texture mask for the spectral ratio.** Run the spectral readings only on the tiles the JPEG marks as detailed, not
-  on flat sky or bokeh, which removes the area dilution.
-- **Content class.** The JPEG maps also tell edge, texture, thin line and flat apart, which can select the measure.
-- **Alignment.** JPEG and RAW pixels coincide when the in-camera lens corrections (distortion and the like) are off;
-  with them on, edges near the frame borders move by several pixels, so a per-zone local alignment (for example a
-  cross-correlation of the JPEG and the RAW luminance) is needed. The correction state is in the maker notes.
-- **Selection bias.** The JPEG picks the edges that look sharpest in the JPEG; fine for ranking, possibly biased for
-  absolute widths.
-- **Possible later route.** Develop our own JPEG-like image from the RAW (in our RAW decoder) to get edge and texture
-  maps with known geometry, instead of the camera JPEG.
+### Q1. Edge-Gated Cross-Spectral Analysis ($R_{\text{edge}}$ / Masked $v1$)
+How should cross-spectral energy be gated spatially without destroying spectral properties?
+- If we band-pass filter G1 and G2s in Fourier space first to produce band images $B(G1)$ and $B(G2s)$, and then accumulate cross-product energy only over an edge mask $M$:
+  $$S_{\text{band}}(M) = \sum_{p \in M} B(G1)[p] \cdot B(G2s)[p]$$
+  1. How should the spatial edge mask $M$ be formed to maximize sample support (e.g. dilating $z \ge 5$ edges to cover $N \sim 500$–$2000$ pixels) while preventing leakage from distant bokeh?
+  2. Does spatial gating after Fourier band-pass filtering introduce boundary artifacts, and how can they be normalized?
+  3. How should the ratio $R_{\text{edge}} = S_{B2}(M) / S_{REF}(M)$ be stabilized when edge support $M$ is small?
 
-## Constraints
+### Q2. Multi-Scale / Wavelet Dual-Green Cross Correlation
+Instead of FFT annuli or pixel gradients, is there an optimal dual-channel wavelet, steerable pyramid, or multi-scale filter bank that provides:
+- Compact spatial support (localization to edge regions),
+- Closed-form uncorrelated noise cancellation between G1 and G2,
+- Sufficient statistical degrees of freedom to avoid high-ISO variance collapse?
 
-- numpy and C++ only (no scipy, no scikit-learn). Small learned models (ONNX) are possible, but labelled data is
-  scarce: about 840 graded frames, about 300 zone-level picks, 180 blind-graded frames.
-- Camera-specific parameters (noise, optics) must come from the file itself (EXIF, maker notes, the black strip, the
-  image), not from hard-coded tables, and regimes or thresholds must be expressed in measured noise, not ISO.
-- It must output "no detail" when there is nothing to measure, and it must not call noise "sharp".
-- Speed: a few milliseconds per zone beyond the RAW decode.
+### Q3. Texture vs. Edge Disambiguation at High ISO
+At ISO 12800, fine stochastic texture (bird plumage, grass) and high-frequency sensor noise both have power near the Nyquist limit.
+- How can a RAW metric distinguish between:
+  (a) In-focus fine coherent edge structure,
+  (b) In-focus incoherent micro-texture,
+  (c) Defocused subject + noise?
+- Can cross-channel coherence between $(R+B)/2$ and Green provide an independent gating signal without noise leakage?
 
-## How a proposal will be judged
-
-- Univariate AUC (sharp versus the rest) on the graded frames, with a burst-level bootstrap 95 % confidence interval,
-  paired against the spectral ratio on the same rows, pooled and per measured-noise tertile.
-- Within-burst ranking: on bursts with both sharp and less sharp frames, the share of pairs ordered as the user
-  ordered them.
-- Added value in the small logistic model next to the two JPEG inputs.
-- Zone-level picks, where the user chose which of several readings was right on a zone where they disagree. The thin
-  line on sky and foliage with out-of-focus background are typical cases there.
-
-## Questions for you
-
-1. **Detection at high noise.** What edge detector would you run on the Bayer data so that real edges survive at
-   ISO 6400 to 25600 and noise does not? For example: the agreement of G1 and G2 (independent noise) or of the colour
-   planes, matched filters for steps and lines at several scales, a structure tensor, a statistical test per
-   candidate (a contrario / number of false alarms) against the measured noise model, or path-following along an edge
-   to integrate evidence before deciding.
-2. **Using the JPEG as a guide.** Is "detect in the JPEG, measure in the RAW" sound? How would you handle the
-   JPEG's own processing (sharpening halos that move the apparent edge, noise reduction that deletes weak edges), the
-   alignment, and the bias of measuring only the edges the JPEG found?
-3. **Choosing which edges count** (subject versus background, edge versus texture, edge versus noise) without a
-   subject segmentation.
-4. **Combining many edge measurements in a zone into one number:** median, low percentile, contrast-weighted,
-   maximum-likelihood blur estimate over all profiles, something else?
-5. **Profile averaging.** How long a stretch of an edge can be averaged before curvature or a change of blur along the
-   edge biases the width, and how to fit a blurred step with a non-flat background?
-6. **Comparability across scenes** (a thin wire, a bird's eye, a leaf edge), so that an absolute width, or a rank
-   against a reference set, means the same thing in every shoot.
-7. Should the measure be blur width in pixels, an edge-steepness ratio, a local spectral measure on edges only, or a
-   likelihood of "in focus" given a noise and optics model?
+### Q4. Robust Pooling Across Heterogeneous Edge Populations
+When a zone contains multiple edges with varying contrast, orientation, and local SNR:
+- Why do non-linear poolings (modal clustering, quantiles, trimmed means) consistently underperform linear spectral integration on real bursts?
+- What is the statistically optimal pooling estimator for multi-edge focus ranking under heavy-tailed non-Gaussian noise?
