@@ -50,7 +50,8 @@ Numbers: AUC on the 854 set (839 rows, target a, **human** labels), burst-bootst
 - Fusion with v1: 0.909 (cross-validated); M_v1 variant 0.903.
 - Failure modes: area dilution (a thin sharp structure in a flat zone reads soft); textured soft zones read sharp (energy
   is not width). Round 3 ISO < 1600: the user says soft on 11 of 14, v1 calls 10 of them sharp (agreement 0.07).
-- `field/rawfeat.py:75-90` NOISE_A table: a(ISO) fitted from auto-minus-cross green power in 0.175-0.25 cyc/px on the
+- NOISE_A table REMOVED on main (Frame Noise, `field/framenoise.py`: frame, folder pool, folder slope, none; contam
+  >= 0.97). History: `field/rawfeat.py` NOISE_A table: a(ISO) fitted from auto-minus-cross green power in 0.175-0.25 cyc/px on the
   854 frames; non-monotone in ISO (e.g. 2500: 18.5, 3200: 14.5, 6400: 14.5, 8000: 22.2). The spikes (v2, v3n) measure a
   per frame instead. NOISE_A / measured a = 0.86-2.81 (not the physical gain). Swapping in v2 a_frame (offline, 839
   rows, human grades, weights not refitted): lum_r2post unchanged in every ISO band (+-0.002); z rises 1.03-1.68x;
@@ -161,6 +162,24 @@ Numbers: AUC on the 854 set (839 rows, target a, **human** labels), burst-bootst
   texture (texture var ~ m^2 competes with a m); a quadratic term cannot separate texture from PRNU. The q10/q25
   contamination ratio (0.92-0.99) does not flag the bias. Low ISO needs the folder body slope.
 
+## 4a. Remaining R5 Mark II constants (eagle 2026-10-07, `notes/eagle/2026-10-07-r5m2-constants.md`)
+
+- Noise Anchor in RAW noise: srel = sqrt(a m_ref + b) / m_ref, m_ref = (white - black)/8 (R5 II white 16383, black
+  2048; same on R1, R5 samples). Reference curve ln fa_ref = 0.7738 + 0.7390 ln(srel / 0.04960) reproduces the ISO
+  curve within 0.013 (ISO 1600-12800). 854 frames ISO >= 1600 (n 800): median fa_sn ratio 1.195 (ISO) / 1.187 (srel),
+  residual corr 0.9986, t 2.30 in all 2,000 24-frame draws both ways (clamped). ln fa_sn residual sd: ln ISO 0.229,
+  ln srel_ref 0.227, box srel (at m_w) 0.260. 854 fa_sn vs ISO slope 0.297 (shoot curve 0.382). R5 II srel slope vs
+  ln ISO 0.52. A samples-folder calibration of the park1 setting already reads ratio 0.834 (t 1.92).
+- Grain cap (sharplib PRIOR_E, R5 II ladders): binds on 66 of 850 study frames (any op; HP 29; 53 at ISO 1600).
+  Field-box E_HP / prior 0.8-1.75 by ISO. NR Standard samples (R1, R5, R5 II) 0.07-0.82x prior: never capped.
+  Folder 24-frame log-log fit, K 2.5: 55 capped, 51 shared with the table. fa_sn is not capped.
+- focus_abs p_sharp (839 frames, **human**): shipped coefficients in-sample AUC 0.8425 (ISO term), 0.8439 with
+  B_ISO log2(ISO/1600) mapped to 0.6538 log2(fa_sn/2.6589), B0 -6.1422; without the term 0.8228. LOBO refits: none
+  0.8005, ISO 0.8147, fa_sn 0.8241 (paired +0.009 [-0.017, +0.038]). Live use only in the subject veto (p_leg).
+- g_B in v1: z high 4.9 % (R5 II) / 7.7 % (R1) (derived); between-body difference 3 %. Defer to the next Fusion refit.
+- Cross-body JPEG noise at equal srel (13 NR Standard sample frames, no labels): ratio to the park1 curve R1 0.62,
+  R5 0.61, R5 II 0.48 (ISO rule 0.48 / 0.60 / 0.49); scene scatter 0.3-0.8x, uninformative.
+
 ## 5. Refuted or failed ideas
 
 - Global zone spectra as a width measure: energy is not width (area dilution, texture energy). v1 remains best on the
@@ -231,7 +250,8 @@ Readings and N:
 - Two Airy conventions are in use. `blurscale.airy_px` is the disc diameter 2.44 lambda N / pitch. `lensfloor.airy_px`
   is the Gaussian sigma 0.42 lambda N / pitch, 5.8x smaller.
 - sharplib has no optical constant except the pixel box 1/12 (`defocus.cpp:15`).
-- The sharplib grain cap uses an R5 Mark II NR-off ISO prior table (`grain.cpp:41-49`).
+- The sharplib grain cap uses an R5 Mark II NR-off ISO prior table (`grain.cpp:41-49`); the texture prior
+  `tex_prior.h` and the JPEG NLF template `nlf2` (`internal.h:107-109`) are R5 II engine calibrations too.
 
 Excluded by the user (2026-10-07): the Defocus Map is not used. The Lens Floor (median Defocus Map sigma) and e3 go
 with it. Nothing in the rating path depends on them.
