@@ -1,0 +1,94 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Rater 5</title>
+<!-- THROWAWAY research page (RAW noise spike, round-5 phone rater, 2026-10-07). BLIND: one frame per screen, the 100 %
+     crop of the AF box (one image pixel = one device pixel; scaled to fit and tagged when the box is bigger than the
+     crop), a small whole-frame view with the box outline, and the buttons Soft / Mid / Sharp / Skip / Undo. Nothing
+     but "n / N" tells which frame it is. Swipe left = next, swipe right = previous. No animations. -->
+<style>
+:root{--bg:#141518;--fg:#e8e6e1;--dim:#8c8a85;--line:#2a2c31;--sharp:#4cc38a;--soft:#e5534b;--mid:#d9a400;--accent:#ffd400}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:14px/1.3 system-ui,sans-serif;overscroll-behavior:none;touch-action:manipulation;-webkit-user-select:none;user-select:none;overflow:hidden}
+#app{display:flex;flex-direction:column;height:100%;padding:env(safe-area-inset-top,0) 6px env(safe-area-inset-bottom,0)}
+#top{display:flex;justify-content:space-between;align-items:center;padding:4px 2px;color:var(--dim);font-size:13px}
+#top b{color:var(--fg);font-size:15px}
+#stage{flex:1;min-height:0;position:relative;overflow:hidden;background:#000;border-radius:6px}
+#crop{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:none;display:block}
+#ctx{position:absolute;right:6px;bottom:6px;width:34%;max-width:170px;border:2px solid var(--accent);border-radius:4px;display:block;opacity:.92}
+#tag{position:absolute;left:6px;top:6px;background:rgba(0,0,0,.7);color:var(--accent);font:700 11px system-ui;padding:2px 6px;border-radius:3px;display:none}
+#status{min-height:18px;text-align:center;font-size:13px;color:var(--accent);padding:3px 0}
+#btns{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding-bottom:4px}
+#btns2{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding-bottom:6px}
+button{font:800 20px system-ui;letter-spacing:.03em;text-transform:uppercase;border:3px solid var(--line);border-radius:10px;background:#1c1d21;color:var(--fg);height:64px;touch-action:manipulation}
+button:active{background:#2a2c31}
+#b_soft{color:var(--soft)}#b_mid{color:var(--mid)}#b_sharp{color:var(--sharp)}
+#btns2 button{height:46px;font-size:15px;color:var(--dim)}
+button.on{border-color:var(--accent);background:#2b2810}
+@media (orientation:landscape){#app{max-width:700px;margin:0 auto}}
+</style></head>
+<body><div id="app">
+  <div id="top"><b id="pos"></b><span id="hint">swipe left = next</span></div>
+  <div id="stage"><img id="crop" alt=""><img id="ctx" alt=""><div id="tag"></div></div>
+  <div id="status"></div>
+  <div id="btns">
+    <button id="b_soft">Soft</button><button id="b_mid">Mid</button><button id="b_sharp">Sharp</button>
+  </div>
+  <div id="btns2"><button id="b_skip">Skip</button><button id="b_undo">Undo</button></div>
+</div>
+<script>
+let items=[],cur=0,busy=false;const picks={};
+const $=id=>document.getElementById(id);
+const dpr=window.devicePixelRatio||1;
+function fit(){  // 1:1 means one image pixel per device pixel; the stage clips the centre, where the AF box is
+  const it=items[cur],im=$('crop');
+  if(!im.naturalWidth)return;
+  im.style.width=(im.naturalWidth/dpr)+'px';im.style.height=(im.naturalHeight/dpr)+'px';
+  const s=it.scale||1;  // below 1: the box was larger than the crop, the crop was shrunk by this factor
+  const tag=$('tag');
+  if(s<0.995){tag.style.display='block';tag.textContent='scaled to fit '+Math.round(s*100)+' %';}else tag.style.display='none';
+}
+function render(){
+  const it=items[cur];$('pos').textContent=`${cur+1} / ${items.length}`;
+  $('crop').src=`img/${cur}_c.jpg`;$('ctx').src=`img/${cur}_w.jpg`;
+  const p=picks[cur];
+  for(const g of ['soft','mid','sharp','skip'])$('b_'+g).classList.toggle('on',p===g);
+  $('status').textContent=p?`saved: ${p}`:'';
+}
+$('crop').onload=fit;window.onresize=fit;
+function go(d){const n=cur+d;if(n<0||n>=items.length){$('status').textContent=n<0?'first frame':'last frame';return;}cur=n;render();}
+async function post(url,body){
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!r.ok)throw new Error(r.status);
+}
+async function pick(g){
+  if(busy)return;busy=true;
+  try{await post('api/pick',{idx:cur,grade:g});picks[cur]=g;render();setTimeout(()=>{busy=false;go(1);},120);}
+  catch(e){$('status').textContent='NOT SAVED ('+e.message+'), try again';busy=false;}
+}
+async function undo(){  // Undo takes back the last answer: clear the pick of the item shown, or of the previous item when this one is open
+  if(busy)return;busy=true;
+  try{
+    let i=cur;if(picks[i]===undefined&&i>0)i=cur-1;
+    if(picks[i]===undefined){$('status').textContent='nothing to undo';busy=false;return;}
+    await post('api/undo',{idx:i});delete picks[i];cur=i;render();$('status').textContent='undone';busy=false;
+  }catch(e){$('status').textContent='NOT SAVED ('+e.message+')';busy=false;}
+}
+for(const g of ['soft','mid','sharp','skip'])$('b_'+g).onclick=()=>pick(g);
+$('b_undo').onclick=undo;
+let sx=0,sy=0,st=0;
+document.addEventListener('touchstart',e=>{const t=e.touches[0];sx=t.clientX;sy=t.clientY;st=1;},{passive:true});
+document.addEventListener('touchend',e=>{if(!st)return;st=0;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;
+  if(Math.abs(dx)<50||Math.abs(dy)>Math.abs(dx))return;go(dx<0?1:-1);});
+document.addEventListener('keydown',e=>{
+  if(e.key==='ArrowRight')go(1);else if(e.key==='ArrowLeft')go(-1);
+  else if(e.key==='1')pick('soft');else if(e.key==='2')pick('mid');else if(e.key==='3')pick('sharp');else if(e.key==='0')pick('skip');
+  else if(e.key==='u')undo();
+});
+Promise.all([fetch('items.json').then(r=>r.json()),fetch('api/picks').then(r=>r.json())]).then(([j,p])=>{
+  items=j.items;Object.assign(picks,p);
+  const first=items.findIndex((_,i)=>picks[i]===undefined);cur=first<0?0:first;
+  const h=parseInt(location.hash.slice(1),10);if(h>=1&&h<=items.length)cur=h-1;  // #N opens item N (1-based)
+  render();
+});
+</script></body></html>
