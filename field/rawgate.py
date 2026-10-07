@@ -70,6 +70,7 @@ RAW_COLS = (
     'raw_bins',
     'raw_mw',
     'raw_bg',
+    'raw_contam',
     'raw_nbits',
     'raw_sums',
     'raw_a_used',
@@ -526,6 +527,7 @@ def features(path, row, threads=0):
         n_bins=est['n_bins'],
         m_w=0.5 * (sums['mean'][1] + sums['mean'][2]),
         b_g=est['b_g'],
+        contam=est['contam'],
         nbits=int(inf['nbits']),
     )
     own = framenoise.own_ok(noise)
@@ -555,7 +557,7 @@ def add_to_row(path, row):
     """the analysis-pass step for a cpp row of a single-box frame: the gate and, when it is on, the RAW
     features, as row columns RAW_COLS (raw_gate 'on' / 'off' / 'fail'; raw_why the reason; lum_* NaN unless
     computed). The frame's open RAW handle is dropped afterwards (one frame per call). Frame Noise: the row also gets
-    the frame's own noise estimate (raw_a, raw_a_se, raw_bins, raw_mw, raw_bg, raw_nbits) and the a-independent sums of
+    the frame's own noise estimate (raw_a, raw_a_se, raw_bins, raw_mw, raw_bg, raw_contam, raw_nbits) and the a-independent sums of
     the RAW features (raw_sums); lum_* are filled here only when the frame's own a passes step 1 of the chain
     (framenoise.resolve), else NaN until score_frames resolves the frame with the folder's other frames."""
     nan = math.nan
@@ -581,6 +583,7 @@ def add_to_row(path, row):
                 raw_bins=nz['n_bins'],
                 raw_mw=nz['m_w'],
                 raw_bg=nz['b_g'],
+                raw_contam=nz['contam'],
                 raw_nbits=nz['nbits'],
                 raw_sums=pack_sums(f['sums']),
             )
@@ -632,6 +635,7 @@ def noise_of(row):
         n_bins=_f(row.get('raw_bins')),
         m_w=_f(row.get('raw_mw')),
         b_g=_f(row.get('raw_bg')),
+        contam=_f(row.get('raw_contam')),
     )
     if framenoise.own_ok(own):
         return own['a'], framenoise.STEP_FRAME
@@ -710,6 +714,7 @@ def score_frames(df):
             n_bins=_f(recs[i].get('raw_bins')),
             m_w=_f(recs[i].get('raw_mw')),
             b_g=_f(recs[i].get('raw_bg')),
+            contam=_f(recs[i].get('raw_contam')),
         )
         for i in on
     ]
