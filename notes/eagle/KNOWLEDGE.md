@@ -138,7 +138,20 @@ Numbers: AUC on the 854 set (839 rows, target a, **human** labels), burst-bootst
   2.79, 9 frames ISO 800-51200). se 0.3-3 % at ISO >= 800 (5 % on one textured R1 frame).
 - One a for all planes is FALSE on newer bodies: shot-slope gain g_B = a_B/a_G (axial-residual ratio) 1.18-1.22 R5
   Mark II, 1.32-1.37 R1, 0.98-0.99 R5; g_R 0.97-1.07. Strip b_B/b_G 1.25-1.30 (R5 II, R1), about 1.08 (R5). g_B >
-  sqrt(b_B/b_G) and no empty codes in the strip: inferred analog per-channel gain, part of read noise after it.
+  sqrt(b_B/b_G): either an analog per-colour gain with part of read noise after it, or g_B overestimated (true g =
+  sqrt(b ratio) about 1.14 both bodies). Open.
+- Blue excess is a fixed body property (`notes/2026-10-07-blue-channel-noise.md`): park1 R5 Mark II 61 frames ISO
+  160-10000, strip b_B/b_G 1.25-1.38 (band medians 1.31/1.32/1.29, sd <= 0.023), flat in ISO across the ~800 dual-gain
+  switch, corr with as-shot B multiplier (1.48-2.09) -0.48..-0.07; as-shot WB pre-gain predicted 2.0x change. R1 8
+  frames: 1.30-1.36, corr -0.54. Daylight WB B/G (maker-note constant): R5 1.872, R5 II 1.549, R1 1.575 (ratio 1.21,
+  1.19); R/G ratio 1.02. R1 g_B correlates +0.60 with as-shot B multiplier (less blue signal, higher g_B): estimator
+  bias suspected. Stacked vs newer generation not separable (needs R6 III/R8/RP/EOS R files).
+- CORRECTION: "no empty codes, so analog" is void. Image code histograms on R5, R5 II and R1 show periodic combs in
+  all planes (period 2.6-12 codes, min count 1-20 % of median, no empty codes): non-integer digital scaling at
+  sub-code precision exists on every body. Strip lag-1 autocorrelation equal across planes (no blue-specific NR);
+  R5 II ISO 1000 horizontal -0.11, R5 ISO 12800-51200 horizontal +0.08..+0.12, all planes.
+- Effect on v1 (G x (R+B), b already per plane): blue shot term low by (g_B-1) a m_B; z about 5 % (R5 II), 8 % (R1)
+  high. Small next to the ISO-table a error. G-only readings unaffected.
 - R5 Mark II b_G: ISO 400 99, 500 141, 800 96, 1000 152, 1600 153, 3200 554, 6400 1970, 12800 7807 DN^2. The drop at
   800 suggests a dual-gain switch near ISO 800 (inferred).
 - R5 ISO 12800: one of 3 sample frames has 2x b, 1.2x a, 14x row banding (b_row 123 vs 5-9 DN^2): mode or NR, open.
