@@ -1839,7 +1839,14 @@ def roots_from(args):
 
 
 def port_free(host, port):
+    """True when the viewer can bind host:port. Matches the server: ThreadingHTTPServer sets SO_REUSEADDR on POSIX,
+    so connections left in TIME_WAIT by a viewer that just stopped do not count as use, while a live listener does.
+    On Windows SO_REUSEADDR allows port stealing, so it stays off and SO_EXCLUSIVEADDRUSE is set when present."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        if not WINDOWS:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        elif hasattr(socket, 'SO_EXCLUSIVEADDRUSE'):
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         try:
             s.bind((host, port))
         except OSError:
