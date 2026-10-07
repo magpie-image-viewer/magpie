@@ -28,7 +28,7 @@ and their focus level comes from this module, not from focus_abs.p_sharp:
              analysis-scripts/focus_abs/cpp_model.py and docs/viewer/FOCUS-MODEL.md ("cpp box backend").
 
 Every cpp row stores MODEL_V as lib_model. A cached cpp row with another lib_model (for example one
-measured by the library's version 2, before the grain cap, the texture fallback and the 16 tile grids)
+measured by the library's version 2, before the texture fallback and the 16 tile grids, or by a build that still capped the grain)
 is stale: boxbackend.compatible() rejects it and the viewer re-analyses it with the current library.
 
 The cpp rows also carry the fa_* box columns, filled from the library's version-1 features with the
@@ -41,11 +41,12 @@ import math, os
 import numpy as np
 
 PREFIX = 'lib_'
-MODEL_V = 'lib3g16e'  # the library's version-3 contrast model on 16 tile grids (bump when the library's
+MODEL_V = 'lib3g16f'  # the library's version-3 contrast model on 16 tile grids (bump when the library's
 # features, DEFAULT or the rules change: cached rows with another value are re-analysed);
 # c: the noise and grain estimates leave clipped 16 px blocks out (sharplib clip-noise);
 # d: Diffraction Correction of the widths es_c50, es_n50, ob_q25 before the model (field/diffraction.py), coefficients unchanged;
-# e: the same correction on the Subject Score's widths (classify_subject, diffraction.subj_row), coefficients unchanged
+# e: the same correction on the Subject Score's widths (classify_subject, diffraction.subj_row), coefficients unchanged;
+# f: the library has no grain cap and no camera grain table (the grain energies are the frame's own estimates), coefficients unchanged
 
 # src/sharp.cpp model_default() (library ABI 4, 16 tile grids, 14682c5)
 DEFAULT = dict(
