@@ -1522,6 +1522,12 @@ def measure(path, jpg, row, box):
     r.update(boxbackend.cpp_box_measure(crop_d, (ib[0] - Rd[0], ib[1] - Rd[1], ib[2] - Rd[0], ib[3] - Rd[1]), iso))
     t2 = time.perf_counter()
     rawgate.add_to_row(path, r) if str(path).lower().endswith('.cr3') else r.update(raw_gate='off', raw_why='not a CR3')
+    if (
+        r.get('raw_gate') == 'on'
+    ):  # the frame's own noise slope (Frame Noise chain, resolved with its folder) when known
+        rf, _ = rawgate.stored({**r, 'raw_a_used': row.get('raw_a_used'), 'raw_step': row.get('raw_step')})
+        if rf:
+            r.update(lum_r2post=rf['lum_r2post'], lum_z2_log10=rf['lum_z2_log10'])
     t3 = time.perf_counter()
     feats = {k: r.get(k) for k in merged.JPEG + merged.NOISE}  # fa_sn: this box's own noise sigma
     lp, lb = cppmodel.lib_level(r) if cppmodel.has_features(r) else (float('nan'), 'nodata')

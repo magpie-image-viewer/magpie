@@ -102,7 +102,7 @@ from field import (
 )  # noqa: E402
 from field import blurscale  # noqa: E402
 from field import fastframe  # noqa: E402
-from field import cpus, denoise, libview, precap, rawcrop, rawgate  # noqa: E402
+from field import cpus, denoise, framenoise, libview, precap, rawcrop, rawgate  # noqa: E402
 from field import lensfloor  # noqa: E402
 from field import stackmap  # noqa: E402
 from field import subject, subject_cpu  # noqa: E402
@@ -247,6 +247,8 @@ FRAME_COLS = [
     'mg_why',
     'raw_gate',
     'raw_why',
+    'raw_a_used',
+    'raw_step',
     'diff',
     'diff_neff',
     'diff_sa',
@@ -4866,7 +4868,8 @@ class H(BaseHTTPRequestHandler):
         if fr.get('af_mode') != 'single':
             return None, 'the merged model scores the AF box of single-box frames'
 
-        rawf, why = rawgate.stored(row)
+        # the scored frame carries the Frame Noise chain's a (raw_a_used, raw_step); the stored row its own estimate
+        rawf, why = rawgate.stored({**fr, **row, 'raw_a_used': fr.get('raw_a_used'), 'raw_step': fr.get('raw_step')})
         if not (rawf or why):
             # a row the analysis pass did not gate (another box backend): the noise gate decides, and a computed
             # set of RAW features is cached per frame
@@ -5325,6 +5328,10 @@ def main():
     except ValueError as e:
         sys.exit(str(e))
     print(boxbackend.describe(box), file=sys.stderr)
+    if framenoise.available():
+        print('frame noise: sharp_raw_noise_frame found (per-frame RAW noise slope)', file=sys.stderr)
+    else:
+        print(f'frame noise: RAW readings off ({framenoise.reason})', file=sys.stderr)
     # the detector mode reaches field/subject and field/det_backend (fp16 / INT8 in fast mode) through the
     # environment, also in the GPU session's child process (det_backend.serve_in_process)
     os.environ['MAGPIE_DET_MODE'] = mode

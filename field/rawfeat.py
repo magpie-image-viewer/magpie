@@ -13,7 +13,8 @@ power per band is the real part of the cross-spectrum (G1 + G2) x conj(R + B), s
 diamond |fx| + |fy| < 0.5: the photon and read noise of different planes is independent, so the cross-spectrum
 carries the scene signal without a noise term, and the axial alias copies cancel between the two greens.
 The noise model of each plane is white with variance a(ISO) * mean + b, where b is the read-noise variance
-measured on the optical-black columns of the same rows and a(ISO) comes from NOISE_A below.
+measured on the optical-black columns of the same rows and a is the frame's own noise slope (Frame Noise,
+field/framenoise.py: measured in the C++ library on the frame's mosaic, with a fallback chain over the folder).
 
 The window is the AF box plus MARGIN sensor px, corners rounded to even. The optical-black strip covers the
 sensor columns of the frame's measured dark strip (ob_measure / measure_frame: from column 8 up to 8 columns before the first lit
@@ -23,7 +24,7 @@ the model was fitted with (noisefree study, crop_dump.cpp + features.py + build_
 match that code to float tolerance.
 
 lum_features() is decoder-agnostic: it takes a uint16 mosaic, its CFA phase, the per-plane black level, the
-optical-black strip (or its per-plane variances) and the ISO. raw_features() is a thin adapter that reads a
+optical-black strip (or its per-plane variances) and the noise slope a. raw_features() is a thin adapter that reads a
 CR3 with rawpy (optional dependency) for testing; box_window() gives the sensor rectangles for any decoder.
 """
 
@@ -68,67 +69,6 @@ REF = (2, 3)  # bins inside 0.05-0.10
 B2 = (6, 7, 8, 9)  # bins inside 0.15-0.25
 PRIOR_R, PRIOR_VAR = -1.5, 0.25
 Z_FLOOR = 0.3
-
-# a(ISO): noise variance per DN of signal above black (DN^2 / DN), fitted on the 854 labelled frames of the
-# study from auto-minus-cross power of the green planes in 0.175-0.25 cycles per px. ISO between two entries:
-# linear interpolation in ISO; outside the table: the nearest entry.
-NOISE_A = {
-    400: 1.8752656274920678,
-    500: 1.4940422914687657,
-    800: 4.876748384538295,
-    1600: 6.9965342447296335,
-    2000: 9.064810625145892,
-    2500: 18.518557722656222,
-    3200: 14.484649245360378,
-    4000: 18.961551074159576,
-    5000: 17.77366227248678,
-    6400: 14.505441116139215,
-    8000: 22.186598050687394,
-    10000: 45.03604019502843,
-    12800: 49.04330407429533,
-}
-_ISO = np.array(sorted(NOISE_A), float)
-_A = np.array([NOISE_A[k] for k in sorted(NOISE_A)], float)
-
-
-BITS_REF = 14  # bits per sample of the frames NOISE_A was fitted on (R5 Mark II, 14-bit)
-BITS_RANGE = (10, 16)  # bit depths the noise terms are scaled for; others skip the RAW path
-_logged = set()
-
-
-def noise_a(iso, scale=1.0):
-    """a(ISO) of the noise model (DN^2 per DN), times scale (bit_scale of the frame; 1.0 for a 14-bit frame)"""
-    return float(np.interp(float(iso), _ISO, _A)) * scale
-
-
-def bit_scale(nbits):
-    """(proposed, unvalidated: no 12-bit labelled frame exists) factor of the shot-noise coefficient a for a frame
-    of nbits bits per sample: 2 ** (nbits - BITS_REF), since the gain in DN per electron scales with the
-    sample range. Exactly 1.0 for 14 bits (the results stay bit-identical), None when nbits is missing or
-    outside BITS_RANGE (the caller skips the RAW path). The read-noise term (ob_var) is measured on the
-    frame's own dark strip and takes no scale."""
-    try:
-        n = int(nbits)
-    except (TypeError, ValueError):
-        return None
-    if not BITS_RANGE[0] <= n <= BITS_RANGE[1]:
-        return None
-    return 1.0 if n == BITS_REF else 2.0 ** (n - BITS_REF)
-
-
-def log_depth_once(path, nbits, scale):
-    """print one line per folder and bit depth when a frame is not 14-bit: the scale applied (scale not None), or
-    the reason the RAW path is skipped (scale None). Never raises."""
-    key = (os.path.dirname(os.path.abspath(str(path))), nbits, scale is None)
-    if key in _logged:
-        return
-    _logged.add(key)
-    if scale is None:
-        log.warning('RAW bit depth %s outside %d..%d: RAW features skipped in %s', nbits, *BITS_RANGE, key[0])
-    else:
-        log.warning(
-            'RAW bit depth %s (model fitted on %d-bit); noise terms scaled by %g in %s', nbits, BITS_REF, scale, key[0]
-        )
 
 
 def plane_offsets(ph, origin=(0, 0)):
@@ -195,7 +135,7 @@ def posterior(r2, z2, zr, shift=0.0):
     return float((rhat / v + PRIOR_R / PRIOR_VAR) / (1 / v + 1 / PRIOR_VAR))
 
 
-def lum_features(win, ph, black, ob, iso, origin=(0, 0), a_scale=1.0):
+def lum_features(win, ph, black, ob, a, origin=(0, 0)):
     """lum_r2post, lum_z2_log10 and diagnostics of one RAW window.
 
     win     uint16 (or float) Bayer mosaic, H x W sensor px, the AF box plus MARGIN (see box_window)
@@ -203,13 +143,15 @@ def lum_features(win, ph, black, ob, iso, origin=(0, 0), a_scale=1.0):
     black   black level: scalar or (R, G1, G2, B)
     ob      optical-black strip (uint16 mosaic of the window's rows +- OB_ROW_PAD, columns ob_cols(left_margin), with the
             same sensor-column parity as the window) or its per-plane variances (R, G1, G2, B)
-    iso     ISO speed of the frame
+    a       the frame's noise slope, DN^2 of variance per DN of signal above black (field/framenoise.py); a NaN or
+            non-positive a gives NaN features
     origin  sensor (x, y) of win[0, 0] and of the strip's first pixel; only the parity is used
-    a_scale factor of a(ISO) for a frame that is not 14-bit (bit_scale); 1.0 leaves the result unchanged
 
     Returns dict: lum_r2post, lum_z2_log10, z_B2, z_REF (signal against noise), S_B2, S_REF (cross-spectrum
-    band sums), r2 (raw log10 ratio, NaN when S_REF <= 0), H, W. A window too small for the bands (under
-    8 x 8 px) returns NaN features."""
+    band sums), r2 (raw log10 ratio, NaN when S_REF <= 0), H, W, and the sums that do not depend on a (n_B2, n_REF
+    cell counts of the bands, mean and ob per plane R, G1, G2, B, w2 the squared window sum), from which
+    lum_from_sums gives the features for any a. A window too small for the bands (under 8 x 8 px) returns NaN
+    features."""
     img = np.asarray(win)
     H, W = img.shape
     H -= H % 2
@@ -225,7 +167,7 @@ def lum_features(win, ph, black, ob, iso, origin=(0, 0), a_scale=1.0):
         H=H,
         W=W,
     )
-    if H < 8 or W < 8:
+    if H < 8 or W < 8 or not (np.isfinite(a) and a > 0):
         return nan
     img = img[:H, :W]
     offs = plane_offsets(ph, origin)
@@ -250,28 +192,40 @@ def lum_features(win, ph, black, ob, iso, origin=(0, 0), a_scale=1.0):
     x = np.bincount(idx, weights=cross * wt, minlength=nb)
     n = np.bincount(idx, weights=wt, minlength=nb)
 
-    a = noise_a(iso, a_scale)
-    nR, nG1, nG2, nB = ((a * max(m, 0.0) + v) * w24 for m, v in zip(means, obv))
+    sums = dict(
+        S_B2=float(x[list(B2)].sum()),
+        S_REF=float(x[list(REF)].sum()),
+        n_B2=float(n[list(B2)].sum()),
+        n_REF=float(n[list(REF)].sum()),
+        mean=[float(m) for m in means],
+        ob=[float(v) for v in obv],
+        w2=4 * w24,
+    )
+    return dict(lum_from_sums(sums, a), H=H, W=W, **sums)
+
+
+def lum_from_sums(sums, a, shift=0.0):
+    """lum_r2post, lum_z2_log10, z_B2, z_REF, S_B2, S_REF, r2 from the a-independent sums of lum_features (S_B2,
+    S_REF, n_B2, n_REF, mean and ob per plane R, G1, G2, B, w2) for the noise slope a, so that a frame's features can
+    follow a later change of a (the fallback chain of field/framenoise.py) without a second decode. shift: the
+    Diffraction Correction (field/diffraction.py), taken off r2 before the posterior. a NaN or non-positive: NaN."""
+    nan = float('nan')
+    out = dict(lum_r2post=nan, lum_z2_log10=nan, z_B2=nan, z_REF=nan, S_B2=sums['S_B2'], S_REF=sums['S_REF'], r2=nan)
+    if not (np.isfinite(a) and a > 0):
+        return out
+    nR, nG1, nG2, nB = ((a * max(m, 0.0) + v) * sums['w2'] / 4 for m, v in zip(sums['mean'], sums['ob']))
     vpb = (nG1 + nG2) * (nR + nB)  # noise variance of the cross-spectrum per cell
-
-    def zs(bl):
-        return float(x[list(bl)].sum() / np.sqrt(max(vpb * n[list(bl)].sum(), 1e-9)))
-
-    s2 = float(x[list(B2)].sum())
-    sr = float(x[list(REF)].sum())
-    z2, zr = zs(B2), zs(REF)
-    r2 = float(np.log10(max(s2, 1e-3 * abs(sr)) / sr)) if sr > 0 else float('nan')
-    post = posterior(r2, z2, zr)
+    s2, sr = sums['S_B2'], sums['S_REF']
+    z2 = float(s2 / np.sqrt(max(vpb * sums['n_B2'], 1e-9)))
+    zr = float(sr / np.sqrt(max(vpb * sums['n_REF'], 1e-9)))
+    r2 = float(np.log10(max(s2, 1e-3 * abs(sr)) / sr)) if sr > 0 else nan
     return dict(
-        lum_r2post=post,
+        out,
+        lum_r2post=posterior(r2, z2, zr, shift),
         lum_z2_log10=float(np.log10(max(z2, Z_FLOOR))),
         z_B2=z2,
         z_REF=zr,
-        S_B2=s2,
-        S_REF=sr,
         r2=r2,
-        H=H,
-        W=W,
     )
 
 
@@ -546,9 +500,9 @@ def box_window(box, crop_left, crop_top, raw_w, raw_h):
     return (sx0, sy0, sx1, sy1), (cy0, cy1)
 
 
-def raw_features(path, box, iso):
+def raw_features(path, box, a):
     """lum_features of a CR3's AF box (x0, y0, x1, y1 in embedded-JPEG px), read with rawpy (optional
-    dependency). Test adapter: rawpy decodes the whole frame. rawpy has no ISO field, so the caller passes it."""
+    dependency). Test adapter: rawpy decodes the whole frame; the caller passes the frame's noise slope a (field/framenoise.py)."""
     import rawpy
 
     with rawpy.imread(path) as r:
@@ -578,4 +532,4 @@ def raw_features(path, box, iso):
         ob = raw[oy0:oy1, oc[0] : oc[1]].copy()
     black = (blk[0], blk[1], blk[3], blk[2])  # measure_frame: R, G, B, G2 -> R, G1, G2, B
     obv = ob_variances(ob, ph, (oc[0], oy0))
-    return lum_features(win, ph, black, obv, iso, origin=(sx0, sy0))
+    return lum_features(win, ph, black, obv, a, origin=(sx0, sy0))
