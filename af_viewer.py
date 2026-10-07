@@ -4767,10 +4767,10 @@ class H(BaseHTTPRequestHandler):
                 return self.json(dict(unavailable=why, backend=backend, dec='raw', merged=mg, merged_why=mg_why))
         mk = libview.key_of((row.get('masks') or {}).get(src, '')) if src else ''
         make = {
-            'box': lambda: libview.analyse(row, full_bytes(p), raw=raw),  # one cache entry per frame, mode,
-            'subject': lambda: libview.analyse_subject(row, full_bytes(p), src, raw=raw),  # mask and decode
-            'afsub': lambda: libview.analyse_subject(row, full_bytes(p), src, afsub=True, raw=raw),
-            'centre': lambda: libview.analyse(row, full_bytes(p), centre=True, raw=raw),
+            'box': lambda: libview.analyse(row, full_bytes(p), raw=raw, path=p),  # one cache entry per frame, mode,
+            'subject': lambda: libview.analyse_subject(row, full_bytes(p), src, raw=raw, path=p),  # mask and decode
+            'afsub': lambda: libview.analyse_subject(row, full_bytes(p), src, afsub=True, raw=raw, path=p),
+            'centre': lambda: libview.analyse(row, full_bytes(p), centre=True, raw=raw, path=p),
         }
         if path == '/api/libview/img' or asked == 'centre':
             chain = [asked]  # the layers of the mode the JSON reply named, never a fallback
@@ -4847,7 +4847,7 @@ class H(BaseHTTPRequestHandler):
             backend=backend,
             cached=cached,
             asked=asked,
-            urls={n: f'/api/libview/img?p={quote(p)}&l={n}&k={key}{ms}' for n in libview.LAYERS},
+            urls={n: f'/api/libview/img?p={quote(p)}&l={n}&k={key}{ms}' for n in out['layers']},
             mode=m,
             src=src if m in ('subject', 'afsub') else None,
         )

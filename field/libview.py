@@ -42,8 +42,16 @@ MARGIN = 32  # the library's margin around the box (boxbackend.cpp_box_measure.m
 CACHE_N = 6  # results kept (a few frames around the current one)
 RAW_THREADS = 0  # rawfeat_cpp threads of the on-demand RAW features (0: up to 4, large boxes only)
 AFSUB_PAD = 160
-CENTRE_SIDE = 1024  # side (px) of the centre square the view falls back to when nothing else can be shown                 # AF+Subject mode: the subject mask kept within this many px of the AF box (one tile)
-LAYERS = ('crop', 'grain', 'edges_c', 'edges_n', 'points', 'band', 'tex2', 'tex3')
+CENTRE_SIDE = 1024  # side (px) of the centre square the view falls back to when nothing else can be shown
+LAYERS = ('crop', 'grain', 'edges_c', 'edges_n', 'points', 'band', 'tex2', 'tex3', 'raw_mask')
+
+
+def layers_for(res):
+    """layers available for this result: all standard layers, plus raw_mask when dec='raw' or when viewing a CR3"""
+    is_raw = res.get('dec') == 'raw' or bool(res.get('is_cr3'))
+    return [name for name in LAYERS if name != 'raw_mask' or is_raw]
+
+
 SIGMA_STOPS = (
     (0.5, (63, 185, 80)),
     (1.0, (163, 214, 92)),
@@ -473,6 +481,51 @@ def render_layer(res, name):
         elif name in ('tex2', 'tex3'):
             tm = _tex_maps(res)
             png = _detail_png(tm[name] if tm else None, GRAIN_K[name], d['crop'].shape)
+        elif name == 'raw_mask':
+            h, w = d['crop'].shape
+            idx = np.zeros((h, w), np.uint8)
+            levels = res.get('raw_mask')
+            if levels is None:
+                p_raw = (
+                    res.get('raw')
+                    or res.get('path')
+                    or (res['row'].get('path') if res.get('row') else None)
+                    or (res['row'].get('file') if res.get('row') else None)
+                )
+                if p_raw:
+                    try:
+                        r_row = res.get('row') or {}
+                        ab = res.get('af_box')
+                        if not r_row.get('af_boxes') and ab:
+                            r_row = dict(r_row, af_mode='single', af_boxes=f'{ab[0]},{ab[1]},{ab[2]},{ab[3]}')
+                        rd = rawgate._noise_read(p_raw, r_row)
+                        inf, est, obv, win = rd['inf'], rd['est'], rd['obv'], rd['win']
+                        sx0, sy0, sx1, sy1 = rd['window']
+                        levels = rawgate.detect_edge_mask(win, inf['ph'], (sx0, sy0), est['a'], obv, return_levels=True)
+                        res['raw_mask'] = levels
+                        res['raw_mask_geom'] = (sx0, sy0, sx1, sy1, inf['crop'][0], inf['crop'][1])
+                    except Exception:
+                        levels = None
+            if levels is not None:
+                sx0, sy0, sx1, sy1, crop_x, crop_y = res['raw_mask_geom']
+                wx0 = sx0 - crop_x
+                wy0 = sy0 - crop_y
+                rx0, ry0 = res['R'][0], res['R'][1]
+                cx0 = wx0 - rx0
+                cy0 = wy0 - ry0
+                levels_full = np.repeat(np.repeat(levels, 2, axis=0), 2, axis=1)
+                y0_dst = max(0, cy0)
+                x0_dst = max(0, cx0)
+                y1_dst = min(h, cy0 + levels_full.shape[0])
+                x1_dst = min(w, cx0 + levels_full.shape[1])
+                y0_src = y0_dst - cy0
+                x0_src = x0_dst - cx0
+                y1_src = y0_src + (y1_dst - y0_dst)
+                x1_src = x0_src + (x1_dst - x0_dst)
+                if y1_dst > y0_dst and x1_dst > x0_dst:
+                    idx[y0_dst:y1_dst, x0_dst:x1_dst] = levels_full[y0_src:y1_src, x0_src:x1_src]
+            pal = [(0, 0, 0, 0), (0, 230, 118, 90), (0, 230, 118, 210)]
+            png = _palette_png(idx, pal)
         else:
             raise KeyError(name)
         res['png'][name] = png
@@ -498,7 +551,7 @@ def _grey(jpg, R, raw):
     return crop
 
 
-def analyse(row, jpg, centre=False, raw=None):
+def analyse(row, jpg, centre=False, raw=None, path=None):
     """the library view of a frame: row is the viewer's stored row (img_w, img_h, af_mode, af_boxes, iso, and
     the lib_* features of a cpp row), jpg the embedded full-size JPEG. A multi-point frame is measured on the
     bounding box of its in-focus points ('points' in the result). centre: measure the square at the image centre
@@ -532,6 +585,12 @@ def analyse(row, jpg, centre=False, raw=None):
     feat.pop('ms', None)
     fb = feat['box']  # measured box: decode-region pixels -> image pixels
     feat['box'] = (fb[0] + R[0], fb[1] + R[1], fb[2] + R[0], fb[3] + R[1])
+    is_cr3 = (
+        (raw is not None)
+        or bool(path and str(path).lower().endswith('.cr3'))
+        or bool(row.get('file') and str(row.get('file')).lower().endswith('.cr3'))
+        or bool(row.get('path') and str(row.get('path')).lower().endswith('.cr3'))
+    )
     return dict(
         dbg=d,
         feat=feat,
@@ -545,6 +604,9 @@ def analyse(row, jpg, centre=False, raw=None):
         points=not centre and row.get('af_mode') == 'multi',
         centre=centre,
         dec='raw' if raw else 'jpeg',
+        raw=raw,
+        path=path,
+        is_cr3=is_cr3,
     )
 
 
@@ -622,7 +684,7 @@ def clip_mask(u, box, pad=AFSUB_PAD):
     return (X0, Y0, X1, Y1, S) if S.any() else None
 
 
-def analyse_subject(row, jpg, src, afsub=False, raw=None):
+def analyse_subject(row, jpg, src, afsub=False, raw=None, path=None):
     """the library view of a frame in the Subject mode: the mask debug call (sharp_measure_mask_debug_u8) on the
     subject mask of source src (the packed journal mask, unpacked) over the same crop the Subject-mode features
     were measured on (field/subject_cpu.sm_region), so the tiles and the heat map are the subject's, not the AF
@@ -692,6 +754,14 @@ def analyse_subject(row, jpg, src, afsub=False, raw=None):
         ms=dict(decode=1e3 * (t1 - t0), measure=1e3 * (t2 - t1)),
         row=row,
         dec='raw' if raw else 'jpeg',
+        raw=raw,
+        path=path,
+        is_cr3=(
+            (raw is not None)
+            or bool(path and str(path).lower().endswith('.cr3'))
+            or bool(row.get('file') and str(row.get('file')).lower().endswith('.cr3'))
+            or bool(row.get('path') and str(row.get('path')).lower().endswith('.cr3'))
+        ),
         subject=dict(
             source=src,
             zone=[int(v) for v in sm['sm_zone'].split(',')] if sm['sm_zone'] else None,
@@ -865,7 +935,7 @@ def info(res, blind=False):
         ),
         features=feat,
         ms=res['ms'],
-        layers=list(LAYERS),
+        layers=layers_for(res),
         dec=res.get('dec', 'jpeg'),
     )
     # per grid 75th percentile of the tile values (the Median / 75th switch of the steepness table; the

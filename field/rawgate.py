@@ -603,8 +603,9 @@ def _noise_read(path, row):
     )
 
 
-def detect_edge_mask(win, ph, origin, a, obv, dilate_r=3, z_thresh=5.0):
-    """Detect edges on (R+B)/2 at z >= 5.0, dilated by 3 half-res px (6 sensor px)."""
+def detect_edge_mask(win, ph, origin, a, obv, dilate_r=3, z_thresh=5.0, return_levels=False):
+    """Detect edges on (R+B)/2 at z >= 5.0, dilated by 3 half-res px (6 sensor px).
+    When return_levels is True, returns uint8 array where 0=background, 1=dilation padding, 2=core edge."""
     import numpy as np
     from field import rawfeat_cpp
 
@@ -649,6 +650,11 @@ def detect_edge_mask(win, ph, origin, a, obv, dilate_r=3, z_thresh=5.0):
         for dj in range(-dilate_r, dilate_r + 1):
             if di * di + dj * dj <= dilate_r * dilate_r:
                 out |= np.roll(np.roll(edge, di, 0), dj, 1)
+    if return_levels:
+        res = np.zeros(edge.shape, dtype=np.uint8)
+        res[out] = 1
+        res[edge] = 2
+        return res
     return out.astype(np.uint8)
 
 

@@ -8531,6 +8531,7 @@
       if (L.points) n.push('points');
       if (L.band) n.push('band');
       if (L.tex) n.push(LV.tb === 'b3' ? 'tex3' : 'tex2');
+      if (L.raw_mask) n.push('raw_mask');
       if (lvDn(d) && d.urls?.denoise) n.push('denoise');
       return n;
     }
@@ -8890,6 +8891,7 @@
       if (/^noise_/.test(k)) return [['grain', 'blocks']];
       if (/^hf_/.test(k)) return [['band']];   // hp_n (high-pass) has no layer
       if (/^(tx|p_tex)/.test(k)) return [['tex']];
+      if (/^(lum_r2post|raw_)/.test(k)) return [['raw_mask']];
       return null;
     }
     function lvFeat(k) {
@@ -8973,7 +8975,7 @@
         ['p_tex', 'Texture score', 0, 1, 'merged:fa_p']]],
       ['other', 'Other', [], '#6e7681', '', [
         ['hp_n', 'High-pass', -1, 5, null, LV_RD]]],
-      ['rawdetail', 'RAW Detail', [], '#e57373', '', [
+      ['rawdetail', 'RAW Detail', [['raw_mask', 'RAW Mask', 'Edge-gated RAW detection area: dilated edge mask on (R+B)/2']], '#43a047', '', [
         ['lum_r2post', 'Edge-gated r2post', -1.2, -0.4, 'merged:lum_r2post', LV_RG],
         ['raw_gamma', 'Edge coverage γ', 0, 1, null, ['high', 'mid', 'low'], '%']]],
     ];
@@ -9157,6 +9159,7 @@
       if (LV.lay.tex) lg.push(mp?.tex?.ok ? `Texture ${['b2', 'b3'].map(t => `<span class="qb${LV.tb === t ? ' cur' : ''}" data-lvtb="${t}" title="${t === 'b2' ? 'Fine band b2: G1-G2 of the image' : 'Coarse band b3: G1-G2 of the 2x2-binned image'}">${t === 'b2' ? 'fine b2' : 'coarse b3'}</span>`).join('')} <span class="ramp" style="background:${lvDetailRamp()}"></span>ln ${lvF(mp.tex.ln_lo, 1)}–${lvF(mp.tex.ln_hi, 1)} per ${mp.tex.block} px block, minus ${mp.tex.margin} × expected grain · ${gdom} (under ${LV.tb === 'b3' ? mp.tex.k3 : mp.tex.k2} × expected)` : 'Texture: unavailable (the grain was not measured for this region)');
       if (LV.lay.grain) lg.push('Noise map: 0.4× (blue) to 1.6× (yellow) of the grain σ');
       if (LV.lay.blocks) lg.push('Noise blocks: outlined, they give the noise σ');
+      if (LV.lay.raw_mask) lg.push('RAW Mask <span class="lg" style="background:#00e676"></span>core edge<span class="lg" style="background:rgba(0,230,118,0.4)"></span>dilation');
       if (lg.length) h += '<h4>Legend</h4>' + lg.map(t => `<div>${t}</div>`).join('');
       return h.split('<h4>').map((t, i) => i ? '<div class="sec"><h4>' + t + '</div>' : t).join('');
     }
@@ -9289,6 +9292,7 @@
       if (L.tex && b[tk]) ctx.drawImage(b[tk], 0, 0);
       if (L.edges && b[ek]) ctx.drawImage(b[ek], 0, 0);
       if (L.points && b.points) ctx.drawImage(b.points, 0, 0);
+      if (L.raw_mask && b.raw_mask) ctx.drawImage(b.raw_mask, 0, 0);
       if (L.blocks) {
         const n = d.noise.block;
         ctx.lineWidth = px; ctx.strokeStyle = 'rgba(140,210,255,.85)';
