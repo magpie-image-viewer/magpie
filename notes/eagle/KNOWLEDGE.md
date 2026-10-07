@@ -86,6 +86,20 @@ Numbers: AUC on the 854 set (839 rows, target a, **human** labels), burst-bootst
   - Median pooling over the zone is dominated by bokeh edges (R52_1761: median 6.4, q25 3.5).
   - A MODEL_FLOOR clamp hides fits that run into the grid floor.
 - e3 is a gradient/contrast ratio, the same form as the Defocus Map range ratio; 0.607.
+- Within-burst pair accuracy, 854 set (all 839 rows, **human**): ISO 1600-5000 (4570 pairs) v1 0.902, fa_p 0.907,
+  e1_t75 0.893, fa_tile75 0.876, e0_t75 0.827; ISO >= 6400 (890 pairs) v1 0.893, fa_p 0.737, fa_tile75 0.700, e0_t75
+  0.676, e1_t75 0.667, e1_p 0.644. e1's high-ISO loss is inside bursts (noise), not only a cross-scene offset.
+
+### Edge Spread (split-green erf fit, eagle's proposal; `analysis-scripts/rawnoise/es/`)
+- 854 (839 rows, **human**): es 0.488 [0.425, 0.559], -0.391 vs v1; es_rgb 0.538; coverage 0.69 / 0.85; Fusion
+  add-on -0.002 vs JPEG-only. Round-3 agreement 0.55 (ISO < 1600 0.50, >= 6400 0.47); round-2 J-picked 0.497, FB
+  38/77 sharp. s0 (10th pct sigma, N <= 5.6) 1.73 sensor px (es), 1.12 (es_rgb). 1.4-3 s per zone numpy.
+- Typical-edge poolings on 208 rows / 13 bursts (`notes/2026-10-07-edge-spread-typical.md`): best 0.667 (v1 0.918);
+  within-burst 0.52-0.67 (v1 0.894).
+- Causes (eagle 2026-10-07, contour dump, 38,977 contours): only 5.7 % valid; chi2r > 1.6 in 95 % of contours with
+  t >= 60 (median 6.39): the chi2 gate removed the most informative edges (the prototype assumed a perfect erf; e2's
+  MODEL_FLOOR had handled this). The zone minimum ("sharpest credible") picks sharp clutter or noise-favoured fits among
+  100+ contours (soft R52_8123, R52_8126 read sharp from foreground grass).
 
 ### Fusion Score (`field/merged.py`, `docs/viewer/FOCUS-MODEL.md`)
 - merged5: v1 + JPEG + priors. Cross-validated 0.909; JPEG-only 0.869.
@@ -192,6 +206,19 @@ Numbers: AUC on the 854 set (839 rows, target a, **human** labels), burst-bootst
 - L-averaged erf fits with median pooling (e2): 0.62-0.67 (causes above).
 - RAW Defocus Map: 0.65.
 - Edge readings as Fusion add-ons: none above the JPEG-only floor so far.
+- Split-green erf fit with sharpest-credible pooling (Edge Spread): 0.488 (causes in section 2). The synthetic success
+  (5a) did not transfer: real edges are not erf steps at high SNR.
+- Per-edge parametric width for RANKING, any model or pooling (eagle probes 2026-10-07, review
+  `notes/eagle/2026-10-07-gemini-raw-edge-review.md`; 84 frames, 5 mixed bursts ISO 1600-12800, 371 within-burst pairs,
+  **human** grades): flat erf (band +-12 sensor px) 0.63-0.71, + background slope (the second Gemini report's VARPRO)
+  0.62-0.77, slope on a +-5 px core 0.53-0.71, shorter 6 half-px pieces 0.61-0.78; v1 0.922, fa_p 0.935, e1_t75 0.900.
+  Reduced chi2 at t >= 60: 8.3 (flat), 10.8 (slope); +-5 px core 3.4-4.3. The slope term and a wide erf are collinear
+  (pieces with t >= 6: 91 % to 72 %; core 27 %).
+- Modal (KDE / histogram) pooling of contour widths (second Gemini report): 0.47-0.61 on the 208-row dump, below best10
+  0.667 (v1 0.918).
+- LSD-style orientation-count a-contrario detection: at gradient SNR 1.5 per px over 12 px it reaches NFA < 1 in 3 % of
+  trials vs 78 % for a matched sum along the normal (synthetic, checked). Use matched filters with a simulated-null
+  threshold instead.
 
 ## 5a. Edge-width limits (synthetic, eagle prototype 2026-10-07, derived and checked numerically)
 
@@ -205,10 +232,31 @@ Numbers: AUC on the 854 set (839 rows, target a, **human** labels), burst-bootst
 - Pooling by the sharpest credible contour (smallest log2 s + 1 sd) reads a mixed zone (sharp 0.8 + bokeh 4) as 0.67-0.98
   up to ISO 12800, where the median reads 3.4-4.1; it fails at 25600.
 
+## 5b. RAW edge detection and edge-local readings (eagle probes 2026-10-07, real frames, R5 Mark II)
+
+- Detection is not the bottleneck up to ISO 12800 on bird zones: es.detect_pieces contours detected on G1 are confirmed
+  (t >= 6) on G2 in 93 % (ISO 1600-5000) and 87 % (ISO >= 6400) of cases; about 140 contours per zone.
+- Empirical a-contrario threshold (homogeneous Gaussian null with the frame's a, b; 84 zones): false pieces per zone at
+  piece mean z >= 4 / 4.5 / 5: 1.1-1.6 / 0.07-0.08 / 0.00-0.02. Real pieces at z >= 5: median 255 (q10 100) at ISO
+  1600-2500, 57 (q10 18) at ISO 8000-12800. A null whose variance follows the brightness map while the detector assumes
+  flat gives 34-36 false pieces per zone at z >= 4: z depends on the local variance estimate (detector uses the 2 px
+  smoothed mean of the same plane; biased across strong brightness steps, untested).
+- Edge-gated G1 x G2s band ratio (v1 bands, gating after band filtering): within-burst 0.841 vs whole-zone 0.836 on the
+  same 84 frames (v2 0.887, v1 0.922); masks cover 57 % of these edge-rich zones. Its dilution test (FB tiles) is open.
+- Split-green steepness (fine / coarse cross gradient grad G1 . grad G2s, G2 Fourier-shifted to the G1 positions;
+  synthetic, checked, `notes/eagle/proto/2026-10-07-split-green-steepness.py`): monotone and noise-unbiased, sigma 0.7 /
+  1.0 / 1.5 / 2.5 sensor px read 0.93-0.96 / 1.14-1.16 / 1.57-1.61 / 2.46-2.56 at ISO 100-12800 (C 800). The naive |grad L|^2
+  form reads C = 200 edges at ISO 12800 and pure noise as sigma 0 (maximally sharp): the e1 failure mechanism.
+- Lens-correction flags exist in Canon maker notes (DistortionCorrectionSetting, ChromaticAberrationSetting,
+  DigitalLensOptimizerSetting, PeripheralIlluminationCorr). 24 sampled park1 R5 Mark II files: distortion, CA, DLO Off;
+  peripheral illumination On. JPEG 8192 x 5464, sensor width 8480 with masked area.
+
 ## 6. Open questions
 
-- Does an edge-width reading that is honest about precision (split-plane fit, sharpest-credible pooling) beat e2 and add
-  to Fusion? Proposal: `notes/eagle/2026-10-07-raw-edge-proposal.md`.
+- Edge Spread answered the old question (no; 0.488). Next: does the split-green steepness (S1 of the second Gemini
+  review) keep e1's low-ISO locality and v1's high-ISO strength? Does edge-gated v1 (S2) fix FB tiles?
+- Why real edges misfit an erf even on a +-5 px core (chi2r 3-4): PSF shape (4-spot OLPF, defocus disc), neighbouring
+  structure, non-step profiles; not separated.
 - Low-ISO false sharp in v1 (round 3, n 14): is it texture energy, sharpening-free RAW detail on soft subjects, or a
   zone-vs-subject mismatch?
 - Motion blur: any width pooled over orientations hides anisotropy; a per-orientation output is needed.
@@ -222,7 +270,8 @@ Numbers: AUC on the 854 set (839 rows, target a, **human** labels), burst-bootst
 
 Derived (not measured):
 - Airy PSF Gaussian sigma about 0.42 lambda N (lambda 0.55 um): f/2.8 0.65 um, f/8 1.85 um.
-- Pixel aperture (100 % fill box) sigma = pitch / sqrt(12) = 0.29 sensor px.
+- Pixel aperture (100 % fill box) sigma = pitch / sqrt(12) = 0.29 sensor px = 0.144 half px (half-res sampling does not
+  widen the aperture; the second Gemini report's 0.289 half px is wrong by 2x).
 - OLPF: 4-spot birefringent filter, spot spacing about one pitch; Gaussian-equivalent sigma about 0.5 sensor px
   (inferred; Canon does not publish the strength).
 - Sum in quadrature: in-focus floor about 0.7-0.8 sensor px on the R5 Mark II at f/2.8-f/5.6. Discrimination needed:
