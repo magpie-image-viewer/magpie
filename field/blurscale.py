@@ -16,7 +16,7 @@ its lower limit.
 
 This module has no viewer state. It provides:
 
-  * optics: the diffraction floor (Airy disc diameter 2.44 * 0.55 um * N / pitch, only where the pixel pitch
+  * optics: the diffraction floor (Airy sigma 0.42 * 0.55 um * N / pitch as a disc diameter 4 sigma, added to each limit in quadrature, only where the pixel pitch
     and the magnification are known from the file's tags, see field/optics.py) and the focus miss that gives each grade limit, from the thin-lens blur circle
         c = f^2 |delta| / (N (s - f) (s + delta))
     for an object at s + delta when the lens is focused at s;
@@ -32,7 +32,7 @@ import io, math
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from . import optics as optics_mod
+from . import diffraction, optics as optics_mod
 
 # ---- the scale ----
 SCALE_V = 'v2'
@@ -136,10 +136,20 @@ def grade_ranges(lim):
 
 # ---- optics ----
 def airy_px(fnum, pitch_um):
-    """diameter of the Airy disc (first dark ring) in px"""
+    """diameter in px of the uniform blur disc that has the Airy pattern's Gaussian sigma (the convention of the
+    Diffraction Correction, field/diffraction.py: sigma 0.42 lambda N / pitch; a disc of diameter d has a per-axis
+    sigma d / 4, so d = 4 sigma). NaN without a positive f-number or pitch"""
     if not (fnum and pitch_um) or not math.isfinite(fnum) or not math.isfinite(pitch_um):
         return math.nan
-    return 2.44 * LAMBDA_UM * fnum / pitch_um
+    return 4.0 * diffraction.sigma_airy(fnum, pitch_um)
+
+
+def eff_limits(lim, airy):
+    """the grade limits (blur disc diameters, px) with the diffraction width added in quadrature: sqrt(limit^2 + airy^2)
+    (independent blurs add in variance and a disc's variance goes with its diameter squared). The limits when airy is NaN"""
+    if not math.isfinite(airy):
+        return list(lim)
+    return [math.hypot(x, airy) for x in lim]
 
 
 def focus_miss(f, N, s, c):
@@ -157,7 +167,7 @@ def focus_miss(f, N, s, c):
 def optics(fr, lim, pitch_um):
     """the focus miss of each grade limit for frame row fr (fl, fnum, fd_img / fd_mm): a dict for the
     page and the ratings snapshot. When the diffraction floor is above the Sharp limit, Sharp means 'at
-    the diffraction limit' and its focus-miss limit uses the Airy diameter instead. The Airy disc uses the
+    the diffraction limit'; every limit is combined with the Airy diameter in quadrature, sqrt(limit^2 + airy^2). The Airy disc uses the
     effective f-number N (1 + m); the thin lens sits at the focus distance (field/optics.py). Without a
     magnification m (focal length or focus distance missing, or the distance below 4 f) or without a pixel pitch
     (sensor size not in the file) there is no diffraction floor: the grades stay the plain pixel limits"""
@@ -166,10 +176,8 @@ def optics(fr, lim, pitch_um):
     m = mo['m']
     ne = optics_mod.n_eff(N, m)
     airy = airy_px(ne, pitch_um) if ne is not None else math.nan
-    eff = list(lim)
     dl = bool(math.isfinite(airy) and airy > lim[0])
-    if dl:
-        eff = [max(x, airy) for x in lim]
+    eff = eff_limits(lim, airy)
     out = dict(
         fl=f,
         fnum=N,

@@ -978,6 +978,7 @@ class BlurScale:
                 airy_px=num(op['airy_px']),
                 diffraction=op['diffraction'],
                 sharp_eff=num(op['eff_px'][0]),
+                eff_px=[num(x) for x in op['eff_px']],
                 miss=[[num(a), num(b)] for a, b in op['miss']] if op['miss'] else None,
                 reason=op['reason'],
                 mag=None if op['mag'] is None else round(op['mag'], 4),
