@@ -193,7 +193,9 @@ class Measurer:
         win = np.ascontiguousarray(rawcrop.sensor(p['path'], sx0, sy0, sx1, sy1))
         t['decode'] = time.perf_counter() - t1
         t1 = time.perf_counter()
-        lf = rawfeat_cpp.lum_features(win, b['ph'], b['black'], b['obv'], b['iso'], origin=(sx0, sy0), threads=1)
+        # the fifth argument is the frame's noise slope a (since Frame Noise; it was the ISO before): a caller sets b['a_lum']
+        # (round 5 does); a bundle without it keeps the ISO, right only for a library from before Frame Noise
+        lf = rawfeat_cpp.lum_features(win, b['ph'], b['black'], b['obv'], b.get('a_lum', b['iso']), origin=(sx0, sy0), threads=1)  # fmt: skip
         f1 = dict(feat, lum_r2post=float(lf['lum_r2post']), lum_z2_log10=float(lf['lum_z2_log10']))
         tot2, L, rows2 = RD.v1(f1)
         sig, pred = raw_noise(win, b['ph'], b['black'], b['obv'], b['iso'], (sx0, sy0))
