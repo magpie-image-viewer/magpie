@@ -31,7 +31,7 @@ def old(frames):
 def new(frames, in_range=True):
     f = [(r, s) for _, _, _, s, r in frames if math.isfinite(s) and math.isfinite(r) and s > 0 and r > 0]
     if in_range:
-        f = [x for x in f if rg.SREL_MIN <= x[0] <= rg.SREL_MAX]
+        f = [x for x in f if rg.SREL_MIN <= x[0]]
     if not f:
         return None
     r, t = rg.ratio_threshold([x[0] for x in f], [x[1] for x in f])
@@ -46,7 +46,7 @@ if __name__ == '__main__':
         % (len(pk), sum(math.isfinite(x[4]) for x in pk), len(new(pk) and [1] * new(pk)[2]))
     )
     print('all 854 frames: old ratio/t/n', old(pk), ' new ratio/t/n', new(pk))
-    good = [x for x in pk if math.isfinite(x[4]) and rg.SREL_MIN <= x[4] <= rg.SREL_MAX and x[3] > 0]
+    good = [x for x in pk if math.isfinite(x[4]) and rg.SREL_MIN <= x[4] and x[3] > 0]
     ts, rs = [], []
     for _ in range(2000):
         d = rng.sample(good, 24)
@@ -72,10 +72,7 @@ if __name__ == '__main__':
     for lab, t in (('old t', od), ('new t median', ts[1000]), ('new t min', ts[0])):
         n_chg = sum((x[3] >= t) != (x[3] >= od) for x in pk if math.isfinite(x[3]))
         print('gate decisions changed vs old t %.3f when t = %.3f (%s): %d of %d' % (od, t, lab, n_chg, len(pk)))
-    print(
-        '\nbodies (old: ISO >= 1600 frames, new: srel in [%.4f, %.3f]; n frames; all = no range filter)'
-        % (rg.SREL_MIN, rg.SREL_MAX)
-    )
+    print('\nbodies (old: ISO >= 1600 frames, new: srel >= %.4f; n frames; all = no range filter)' % rg.SREL_MIN)
     bd = load(sys.argv[2])
     for k in sorted({x[1] for x in bd}):
         fr = [x for x in bd if x[1] == k]

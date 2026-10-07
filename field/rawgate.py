@@ -134,12 +134,13 @@ def gate(row):
 # shoot's JPEG noise (6,137 single-box frames, Fine Detail, sharpness 4, high-ISO NR off) written over srel instead
 # of ISO: the old ISO curve 0.7733 + 0.3821 ln(ISO / 1600) mapped through the shoot's median srel per ISO (850
 # study frames; the two curves agree to 0.013 in ln fa over ISO 1600-12800), so the labelled shoot still calibrates
-# to ANCHOR_T exactly. The curve was fitted for srel in [SREL_MIN, SREL_MAX] (ISO 1600-12800 on that body); frames
-# outside that range are measured and kept but do not enter the ratio. notes/eagle/2026-10-07-r5m2-constants.md.
+# to ANCHOR_T exactly. The curve was fitted for srel from SREL_MIN (ISO 1600 on that body) up to ISO 12800 (srel 0.137) and is
+# extrapolated above that, as the ISO curve was above ISO 12800; frames below SREL_MIN are measured and kept but do
+# not enter the ratio (the analogue of the old ISO >= 1600 floor). notes/eagle/2026-10-07-r5m2-constants.md.
 
 ANCHOR_T = 2.3
 REF_A, REF_B, REF_S0 = 0.7738, 0.7390, 0.04960  # ln fa_ref = REF_A + REF_B ln(srel / REF_S0); REF_S0: srel at ISO 1600
-SREL_MIN, SREL_MAX = REF_S0, 0.137  # the srel range the reference curve was fitted on (R5 Mark II ISO 1600-12800)
+SREL_MIN = REF_S0  # lowest srel that enters the ratio (R5 Mark II ISO 1600); no upper bound, the curve is extrapolated
 M_REF_DIV = 8.0  # m_ref = (white - black) / 8, about three stops below clipping
 RATIO_MIN, RATIO_MAX = 0.4, 1.0
 CAL_V = 'na2'  # the calibration method; an entry of another version is measured again (na1: ISO reference curve)
@@ -226,7 +227,7 @@ def srel_ref(a, b, white, black, htp=False):
 
 
 def ratio_threshold(srels, sns):
-    """(ratio, threshold) from measured (srel, fa_sn) pairs with srel in [SREL_MIN, SREL_MAX]: the median of ln fa_sn
+    """(ratio, threshold) from measured (srel, fa_sn) pairs with srel >= SREL_MIN: the median of ln fa_sn
     over the reference curve ln fa_ref(srel), exponentiated and clamped, times ANCHOR_T"""
     lr = sorted(math.log(s) - (REF_A + REF_B * math.log(r / REF_S0)) for r, s in zip(srels, sns))
     n = len(lr)
@@ -335,7 +336,7 @@ def _fid(path):
 
 def _partial(c):
     """[iso, srel, fa_sn, frame id] measurements kept in a failed (fewer than CAL_MIN usable frames) entry of this
-    CAL_V; srel may lie outside [SREL_MIN, SREL_MAX] (calibrate_finish uses the frames inside only)"""
+    CAL_V; srel may lie below SREL_MIN (calibrate_finish uses the frames at or above it only)"""
     if not c or c.get('state') != 'failed' or c.get('v') != CAL_V:
         return []
     return [list(m) for m in (c.get('meas') or []) if isinstance(m, (list, tuple)) and len(m) == 4]
@@ -349,7 +350,7 @@ def cal_files(paths):
 def calibrate_plan(paths, mapper=map, folder='', heads=None):
     """Noise Anchor, stage 1: the camera settings (key) of the cal_files header-read files, and for each setting
     without a valid entry in the calibration file, the frames to measure: up to CAL_FRAMES single-box frames spread
-    over the upper half of the setting's ISOs (the frames whose RAW noise can reach the reference curve's range;
+    over the upper half of the setting's ISOs (the frames whose RAW noise reaches SREL_MIN or more;
     the ISO only orders the header reads, calibrate_finish selects by the measured srel).
     mapper: map-like (a process pool's map). heads: the cal_head results of the cal_files when the caller has
     read them already. -> plan dict (for calibrate_finish; plan['frames'] lists the paths to measure), or None
@@ -388,8 +389,8 @@ def calibrate_plan(paths, mapper=map, folder='', heads=None):
 
 def calibrate_finish(plan, res):
     """Noise Anchor, stage 2: res maps each path of plan['frames'] to (ISO, fa_sn, srel), the triple cal_raw gives
-    (fa_sn or srel NaN when it cannot be measured). A setting with at least CAL_MIN usable frames (srel inside
-    [SREL_MIN, SREL_MAX]) gets its entry and keeps it (the threshold of cached rows must not move); a setting with
+    (fa_sn or srel NaN when it cannot be measured). A setting with at least CAL_MIN usable frames (srel at or above
+    SREL_MIN) gets its entry and keeps it (the threshold of cached rows must not move); a setting with
     fewer keeps its measurements (entry state failed, meas, tried) and adds to them with the next folder until
     CAL_MIN. The calibration file is written. -> summary dict(keys: {key: entry}, ms, measured, headers) for the
     API and the log"""
@@ -408,7 +409,7 @@ def calibrate_finish(plan, res):
             prior = _partial(have.get(k))
             tried = sorted(set((have.get(k) or {}).get('tried') or []) | {_fid(x) for x in lst})  # never re-picked
             allm = prior + new  # measurements of earlier folder passes count too
-            ok = [(r, s_, i) for i, r, s_, _ in allm if SREL_MIN <= r <= SREL_MAX]
+            ok = [(r, s_, i) for i, r, s_, _ in allm if r >= SREL_MIN]
             ent = dict(
                 v=CAL_V,
                 gate_v=GATE_V,
@@ -421,7 +422,7 @@ def calibrate_finish(plan, res):
                     state='failed',
                     meas=allm,
                     tried=tried,
-                    why=f'{len(ok)} measurable single-box frames with RAW noise {SREL_MIN:.3f}-{SREL_MAX:.3f} so '
+                    why=f'{len(ok)} measurable single-box frames with RAW noise of at least {SREL_MIN:.3f} so '
                     f'far, {CAL_MIN} needed; the next folder adds to them',
                 )
             else:
