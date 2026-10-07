@@ -40,8 +40,9 @@ the whole park1 shoot instead of 0.91. From 2.5 up the loss becomes significant 
 Other cameras and settings. The labels come from one R5 Mark II body; fa_sn depends on a camera's JPEG engine and
 its settings, so the threshold does not carry over as a number. Noise Anchor transfers it: the ratio of a
 setting's JPEG noise to the labelled shoot's at equal ISO scales the threshold (never above 2.3). This is a
-label-free transfer and has not been validated with labels on any other body or setting. NOISE_A
-(field/rawfeat.py) and the model's coefficients are R5 Mark II calibrations too; the dark strip and the black level are measured
+label-free transfer and has not been validated with labels on any other body or setting. The model's
+coefficients are R5 Mark II calibrations; the noise slope of the RAW features is not (Frame Noise, field/framenoise.py:
+measured on each frame, with a fallback chain over the folder, no table); the dark strip and the black level are measured
 on each file's left-margin pixels (rawfeat.measure_frame). An uncalibrated setting whose frames have fa_sn uses the anchor threshold ANCHOR_T (calibration only ever
 lowers it), and the RAW step checks that the optical-black strip lies in the sensor's left margin. Labelling
 other bodies would validate the transfer; the code holds no per-camera values.
@@ -56,7 +57,25 @@ GATE_V = 'g5'  # g2: Noise Anchor, the threshold calibrated per camera setting (
 # g3: no per-camera table: uncalibrated frames with fa_sn use ANCHOR_T, those without the ISO rule
 # g4: the read-noise strip and the black level are measured on the left-margin pixels (rawfeat.ob_measure)
 # g5: no ISO floor and no ISO rule: fa_sn against the threshold alone decides; no fa_sn: off
-RAW_COLS = ('lum_r2post', 'lum_z2_log10', 'raw_gate', 'raw_why', 'raw_dec', 'raw_ms', 'raw_gv')
+RAW_COLS = (
+    'lum_r2post',
+    'lum_z2_log10',
+    'raw_gate',
+    'raw_why',
+    'raw_dec',
+    'raw_ms',
+    'raw_gv',
+    'raw_a',
+    'raw_a_se',
+    'raw_bins',
+    'raw_mw',
+    'raw_bg',
+    'raw_nbits',
+    'raw_sums',
+    'raw_a_used',
+    'raw_step',
+)  # the last two are written by score_frames (the Frame Noise chain), the rest by add_to_row
+SUMS_KEYS = ('S_B2', 'S_REF', 'n_B2', 'n_REF', 'w2', 'mean', 'ob')  # the a-independent sums of rawfeat.lum_features
 WORKER_THREADS = max(1, int(os.environ.get('MAGPIE_CANON_RAW_THREADS', '1') or 1))  # crxfast threads per pool worker
 
 
@@ -448,7 +467,7 @@ def features(path, row, threads=0):
     lum_r2post carries the Diffraction Correction (field/diffraction.py) when the row has the aperture and the pixel
     pitch; raise Unavailable(why). One decode covers the analysis window and the optical-black strip (the same rows).
     threads: rawfeat_cpp threads (0: the library default)"""
-    from field import diffraction, rawcrop, rawfeat, rawfeat_cpp
+    from field import diffraction, framenoise, rawcrop, rawfeat, rawfeat_cpp
 
     box = _box(row)
     if not str(path).lower().endswith('.cr3'):
@@ -456,14 +475,11 @@ def features(path, row, threads=0):
     ok, why = rawcrop.available()
     if not ok:
         raise Unavailable(why)
+    if not framenoise.available():  # an older sharplib build: no per-frame noise slope, so no RAW readings
+        raise Unavailable(framenoise.reason)
     t0 = time.perf_counter()
     try:
         inf = rawcrop.info(path, measure=False)
-        scale = rawfeat.bit_scale(inf['nbits'])  # (proposed, unvalidated) shot-noise scale of a non-14-bit frame
-        if scale != 1.0:
-            rawfeat.log_depth_once(path, inf['nbits'], scale)
-        if scale is None:  # unknown or unsupported bit depth: no RAW features, the merged model uses J5
-            raise Unavailable(f'RAW bit depth {inf["nbits"]} outside {rawfeat.BITS_RANGE[0]}..{rawfeat.BITS_RANGE[1]}')
         W, H = inf['sensor']
         (sx0, sy0, sx1, sy1), (oy0, oy1) = rawfeat_cpp.box_window(box, inf['crop'][0], inf['crop'][1], W, H)
         if sx1 - sx0 < 2 or sy1 - sy0 < 2:
@@ -479,6 +495,7 @@ def features(path, row, threads=0):
             raise Unavailable('no optical-black strip: ' + (note or 'the RAW reports no usable left margin'))
         o0, o1 = ob
         inf['black'] = (float(blk[0]), float(blk[1]), float(blk[3]), float(blk[2]))
+        mband = m  # the whole read: the Frame Noise band
         m = m[oy0 - by0 : oy1 - by0]
         X0 = 0
     except rawcrop.Unavailable as e:
@@ -487,24 +504,43 @@ def features(path, row, threads=0):
     win = m[sy0 - oy0 : sy1 - oy0, sx0 - X0 : sx1 - X0]
     ob = m[:, o0 - X0 : o1 - X0]
     obv = rawfeat_cpp.ob_variances(ob, inf['ph'], (o0, oy0))
-    f = rawfeat_cpp.lum_features(
-        win, inf['ph'], inf['black'], obv, row.get('iso'), origin=(sx0, sy0), threads=threads, a_scale=scale
+    # Frame Noise: the noise slope a from the band read above (its rows above the window and the window's own,
+    # the lit columns from the left margin), the AF window and 64 px around it left out
+    xa = (lm + 2) & ~1
+    red = rawfeat_cpp.plane_offsets(inf['ph'], (xa, by0))[0]
+    est = framenoise.estimate(
+        mband[:, xa:],
+        (red[0] << 1) | red[1],
+        inf['black'],
+        float(inf['white']),
+        obv,
+        framenoise.exclusion(sx0, sy0, sx1, sy1, xa, by0),
     )
     t2 = time.perf_counter()
-    num = lambda v: float(v) if v is not None and math.isfinite(float(v)) else math.nan
-    post = num(f['lum_r2post'])
-    shift = diffraction.r2_shift(
-        row
-    )  # Diffraction Correction: r2 - delta_r2 before the posterior (z2 stays as measured)
-    if shift is not None and math.isfinite(num(f['r2'])):
-        post = rawfeat.posterior(f['r2'], f['z_B2'], f['z_REF'], shift)
+    f = rawfeat_cpp.lum_features(win, inf['ph'], inf['black'], obv, 1.0, origin=(sx0, sy0), threads=threads)
+    sums = {k: f[k] for k in SUMS_KEYS}  # the sums do not depend on a; lum_from_sums puts the slope in
+    noise = dict(
+        iso=_f(row.get('iso')),
+        a=est['a'],
+        a_se=est['a_se'],
+        n_bins=est['n_bins'],
+        m_w=0.5 * (sums['mean'][1] + sums['mean'][2]),
+        b_g=est['b_g'],
+        nbits=int(inf['nbits']),
+    )
+    own = framenoise.own_ok(noise)
+    shift = diffraction.r2_shift(row)  # Diffraction Correction: r2 - delta_r2 before the posterior (z2 as measured)
+    lum = rawfeat.lum_from_sums(sums, noise['a'] if own else math.nan, shift or 0.0)
+    t3 = time.perf_counter()
     return dict(
-        lum_r2post=post,
-        lum_z2_log10=num(f['lum_z2_log10']),
+        lum_r2post=lum['lum_r2post'],
+        lum_z2_log10=lum['lum_z2_log10'],
         backend=rawfeat_cpp.backend(),
         decoder=inf['backend'],
         window=[sx0, sy0, sx1, sy1],
-        ms=dict(decode=1e3 * (t1 - t0), features=1e3 * (t2 - t1)),
+        noise=noise,
+        sums=sums,
+        ms=dict(decode=1e3 * (t1 - t0), noise=1e3 * (t2 - t1), features=1e3 * (t3 - t2)),
     )
 
 
@@ -518,7 +554,10 @@ def worker_init():
 def add_to_row(path, row):
     """the analysis-pass step for a cpp row of a single-box frame: the gate and, when it is on, the RAW
     features, as row columns RAW_COLS (raw_gate 'on' / 'off' / 'fail'; raw_why the reason; lum_* NaN unless
-    computed). The frame's open RAW handle is dropped afterwards (one frame per call)."""
+    computed). The frame's open RAW handle is dropped afterwards (one frame per call). Frame Noise: the row also gets
+    the frame's own noise estimate (raw_a, raw_a_se, raw_bins, raw_mw, raw_bg, raw_nbits) and the a-independent sums of
+    the RAW features (raw_sums); lum_* are filled here only when the frame's own a passes step 1 of the chain
+    (framenoise.resolve), else NaN until score_frames resolves the frame with the folder's other frames."""
     nan = math.nan
     out = dict(lum_r2post=nan, lum_z2_log10=nan, raw_dec='', raw_ms=nan, raw_gv=GATE_V)
     on, why = gate(row)
@@ -530,12 +569,20 @@ def add_to_row(path, row):
         t0 = time.perf_counter()
         try:
             f = features(path, row, threads=1)
+            nz = f['noise']
             out.update(
                 lum_r2post=f['lum_r2post'],
                 lum_z2_log10=f['lum_z2_log10'],
                 raw_dec=f['decoder'],
                 raw_gate='on',
                 raw_why=why,
+                raw_a=nz['a'],
+                raw_a_se=nz['a_se'],
+                raw_bins=nz['n_bins'],
+                raw_mw=nz['m_w'],
+                raw_bg=nz['b_g'],
+                raw_nbits=nz['nbits'],
+                raw_sums=pack_sums(f['sums']),
             )
         except Unavailable as e:
             out.update(raw_gate='fail', raw_why=f'no RAW features: {e}')
@@ -553,22 +600,76 @@ def add_to_row(path, row):
     return row
 
 
+def pack_sums(sums):
+    """the a-independent RAW sums (SUMS_KEYS) as one string of 13 numbers for a row column"""
+    v = [sums['S_B2'], sums['S_REF'], sums['n_B2'], sums['n_REF'], sums['w2'], *sums['mean'], *sums['ob']]
+    return ','.join(repr(float(x)) for x in v)
+
+
+def unpack_sums(text):
+    """pack_sums() back to a dict; None when the text is missing or malformed"""
+    try:
+        v = [float(x) for x in str(text).split(',')]
+    except ValueError:
+        return None
+    if len(v) != 13:
+        return None
+    return dict(S_B2=v[0], S_REF=v[1], n_B2=v[2], n_REF=v[3], w2=v[4], mean=v[5:9], ob=v[9:13])
+
+
+def noise_of(row):
+    """(a, step) the Frame Noise chain gave this row's frame: the resolved values score_frames wrote (raw_a_used,
+    raw_step), else the frame's own slope when it passes step 1; (NaN, STEP_NONE) otherwise"""
+    from field import framenoise
+
+    a, st = _f(row.get('raw_a_used')), _f(row.get('raw_step'))
+    if math.isfinite(a) and st in (framenoise.STEP_FRAME, framenoise.STEP_POOL, framenoise.STEP_SLOPE):
+        return a, int(st)
+    own = dict(
+        iso=_f(row.get('iso')),
+        a=_f(row.get('raw_a')),
+        a_se=_f(row.get('raw_a_se')),
+        n_bins=_f(row.get('raw_bins')),
+        m_w=_f(row.get('raw_mw')),
+        b_g=_f(row.get('raw_bg')),
+    )
+    if framenoise.own_ok(own):
+        return own['a'], framenoise.STEP_FRAME
+    return math.nan, framenoise.STEP_NONE
+
+
 def stored(row):
     """the RAW features stored in a row by add_to_row: (features dict or None, why or None); (None, None) when
-    the row has no gate result (a row from another backend, or not a single-box frame)"""
+    the row has no gate result (a row from another backend, or not a single-box frame). The features follow the
+    frame's noise slope from the Frame Noise chain (noise_of) and the Diffraction Correction of the row; features
+    also carries noise_a and noise_step (the step's name)"""
+    from field import diffraction, framenoise, rawfeat
+
     g = row.get('raw_gate')
     if g not in ('on', 'off', 'fail'):
         return None, None
-    if g == 'on':
-        return dict(
-            lum_r2post=row.get('lum_r2post'),
-            lum_z2_log10=row.get('lum_z2_log10'),
-            decoder=row.get('raw_dec'),
-            ms=row.get('raw_ms'),
-            why=row.get('raw_why'),
-            stored=True,
-        ), None
-    return None, row.get('raw_why') or 'no RAW features'
+    if g != 'on':
+        return None, row.get('raw_why') or 'no RAW features'
+    a, step = noise_of(row)
+    sums = unpack_sums(row.get('raw_sums'))
+    if sums is None:
+        return None, 'the row has no RAW sums (clear the cache to analyse the folder again)'
+    if not math.isfinite(a):
+        return (
+            None,
+            'no noise slope for this frame: its own estimate is not usable and no frame of its settings has one',
+        )
+    lum = rawfeat.lum_from_sums(sums, a, diffraction.r2_shift(row) or 0.0)
+    return dict(
+        lum_r2post=lum['lum_r2post'],
+        lum_z2_log10=lum['lum_z2_log10'],
+        decoder=row.get('raw_dec'),
+        ms=row.get('raw_ms'),
+        why=row.get('raw_why'),
+        noise_a=a,
+        noise_step=framenoise.STEP_NAMES[step],
+        stored=True,
+    ), None
 
 
 def score_frames(df):
@@ -591,8 +692,33 @@ def score_frames(df):
         or c in RAW_COLS
         or c in merged.NOISE
         or c in diffraction.INPUTS
+        or c in ('iso', 'Model', 'ShutterMode')
     ]
     recs = df[cols].to_dict('records')
+    # Frame Noise: one a per RAW frame from the chain over the whole folder (frame, pool of its settings, slope)
+    from field import framenoise
+
+    on = [i for i in range(n) if recs[i].get('raw_gate') == 'on']
+    keyed = [
+        dict(
+            iso=_f(recs[i].get('iso')),
+            model=recs[i].get('Model'),
+            shutter=recs[i].get('ShutterMode'),
+            nbits=_f(recs[i].get('raw_nbits')),
+            a=_f(recs[i].get('raw_a')),
+            a_se=_f(recs[i].get('raw_a_se')),
+            n_bins=_f(recs[i].get('raw_bins')),
+            m_w=_f(recs[i].get('raw_mw')),
+            b_g=_f(recs[i].get('raw_bg')),
+        )
+        for i in on
+    ]
+    a_used, step = framenoise.resolve(keyed)
+    A, STEP = np.full(n, np.nan), np.zeros(n, int)
+    for k, i in enumerate(on):
+        A[i], STEP[i] = a_used[k], (step[k] if math.isfinite(a_used[k]) else 0)
+        recs[i]['raw_a_used'], recs[i]['raw_step'] = A[i], STEP[i]
+    df['raw_a_used'], df['raw_step'] = A, STEP
     for i in range(n):
         if not single[i]:
             WHY[i] = 'the merged model scores the AF box of single-box frames'

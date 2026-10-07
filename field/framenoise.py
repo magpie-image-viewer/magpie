@@ -1,0 +1,259 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Frame Noise: the noise model var = a m + b of one RAW frame, and the fallback chain that gives every frame an a.
+
+The slope a (DN^2 of variance per DN of signal above black, per green plane) is measured by the C++ library
+(sharp_raw_noise_frame, repository sharplib) from a band of the frame's own mosaic: the quincunx residual of the two
+green planes in 32 x 32 plane-pixel tiles, the lower quartile of the tile variance per mean bin, a weighted slope through
+the origin after the read-noise variance b of the Dark Strip is taken off. The AF window plus 64 sensor px is left
+out, so the subject's own texture never enters. There is no table of cameras, lenses or ISO values: a comes from the
+frame or from the other frames of the folder.
+
+Chain (resolve), per frame, first step that applies:
+  1 frame   the frame's own a, when ISO >= ISO_MIN, a finite and positive, at least MIN_BINS bins, and the relative
+            standard error of the predicted variance at the AF window's mean <= SE_MAX
+  2 pool    the median a of the step-1 frames with the same key (camera model, ISO, bit depth, shutter mode)
+  3 slope   the median a / ISO of the step-1 frames of the same (camera model, bit depth) with ISO >= ISO_SLOPE,
+            times the frame's ISO
+  4 none    no a: the frame has no RAW readings (it is scored from the JPEG features alone)
+Below ISO_MIN the estimate is biased high on textured frames (the shot noise is under the texture of even the
+quietest tiles), so those frames take a from their pool or the slope. The step is stored with each frame.
+
+The library is loaded through field/cppbox.py. An older build without the export leaves `available()` False and
+`reason` says to rebuild sharplib; the RAW readings are then off.
+"""
+
+import ctypes, math
+
+import numpy as np
+
+from field import imgapi
+
+ISO_MIN = 800  # step 1 needs ISO at or above this
+SE_MAX = 0.05  # step 1: largest relative standard error of the predicted variance at the window mean
+MIN_BINS = 3  # step 1: fewest mean bins in the fit
+ISO_SLOPE = 1600  # step 3 takes its slope a / ISO from frames at or above this ISO
+EXCLUDE_PX = 64  # sensor px around the AF window left out of the tiles
+STEP_FRAME, STEP_POOL, STEP_SLOPE, STEP_NONE = 1, 2, 3, 4
+STEP_NAMES = {STEP_FRAME: 'frame', STEP_POOL: 'pool', STEP_SLOPE: 'slope', STEP_NONE: 'none'}
+SYM = 'sharp_raw_noise_frame'
+STRUCT_ID = 34  # SHARP_STRUCT_NOISE_FRAME of include/sharp/core.h
+
+_d = ctypes.c_double
+
+
+class NoiseFrame(ctypes.Structure):
+    """sharp_noise_frame of include/sharp/rawfeat.h (SHARP_NOISE_FRAME_VERSION 1)"""
+
+    _fields_ = [
+        ('version', ctypes.c_int),
+        ('status', ctypes.c_int),
+        ('n_tiles', ctypes.c_int),
+        ('n_bins', ctypes.c_int),
+        ('a', _d),
+        ('a_se', _d),
+        ('resid', _d),
+        ('contam', _d),
+        ('b_g', _d),
+        ('m_lo', _d),
+        ('m_hi', _d),
+        ('total_ms', _d),
+        ('reserved', _d * 4),
+    ]
+
+
+_lib = None
+_tried = False
+reason = ''  # why the estimator is off ('' when it is on)
+
+
+def _load():
+    global _lib, _tried, reason
+    if _tried:
+        return _lib
+    _tried = True
+    try:
+        from field import cppbox
+
+        lib = cppbox.load()
+    except Exception as e:  # noqa: BLE001 - any loader failure means: off
+        lib, cppbox = None, None
+        reason = f'libsharp load failed: {e}'
+    if lib is None:
+        reason = reason or f'libsharp not available: {cppbox.error if cppbox else "?"}'
+        return None
+    if not hasattr(lib, SYM):
+        reason = f'{cppbox.path} has no Frame Noise ({SYM}): rebuild sharplib (see docs/getting-started/INSTALL.md)'
+        return None
+    try:
+        imgapi.check_struct(lib, 'sharp', STRUCT_ID, NoiseFrame)
+        P, d4, i32 = ctypes.POINTER, _d * 4, ctypes.c_int32
+        fn = getattr(lib, SYM)
+        fn.restype = i32
+        fn.argtypes = [P(imgapi.IcImage), i32, d4, _d, d4, P(i32), P(NoiseFrame)]
+    except (OSError, AttributeError, imgapi.ImgError) as e:
+        reason = f'{cppbox.path}: {e}'
+        return None
+    _lib, reason = lib, ''
+    return lib
+
+
+def available():
+    """the library exports Frame Noise (sharp_raw_noise_frame)"""
+    return _load() is not None
+
+
+def estimate(band, cfa, black, white, ob_var, exclude=None):
+    """the noise slope a of one frame from a band of its mosaic.
+
+    band     uint16 Bayer mosaic (rows may be strided, pixels within a row contiguous): 1024 sensor rows above and
+             through the AF window, the lit columns from the left margin on (an even column and row)
+    cfa      CFA phase of band[0, 0]: (red_row << 1) | red_col
+    black    black level (R, G1, G2, B), DN; white: the white level, DN
+    ob_var   read-noise variance per plane (R, G1, G2, B), DN^2, from rawfeat_cpp.ob_variances (the Dark Strip)
+    exclude  None or (x0, y0, x1, y1) in plane px (half the sensor px) from band[0, 0]: tiles that touch it are left out
+
+    Returns dict(a, a_se, n_tiles, n_bins, status, resid, contam, b_g, m_lo, m_hi, ms); a is NaN when status is not 0
+    (1 fewer than 8 usable tiles, 2 fewer than 2 bins) or the band is smaller than 66 x 66 plane px. Raises RuntimeError
+    when the library has no Frame Noise (reason says why) or rejects the arguments."""
+    lib = _load()
+    if lib is None:
+        raise RuntimeError(reason)
+    a = np.asarray(band)
+    if a.dtype != np.uint16 or a.ndim != 2:
+        raise ValueError('estimate: the band must be a 2-D uint16 mosaic')
+    if a.strides[1] != a.itemsize or a.strides[0] % a.itemsize:
+        a = np.ascontiguousarray(a)
+    im = imgapi.view(a, imgapi.IC_CFA_RGGB)[0]
+    ex = None if exclude is None else (ctypes.c_int32 * 4)(*[int(v) for v in exclude])
+    out = NoiseFrame()
+    rc = getattr(lib, SYM)(
+        ctypes.byref(im),
+        int(cfa),
+        (_d * 4)(*[float(v) for v in np.broadcast_to(np.asarray(black, float), (4,))]),
+        float(white),
+        (_d * 4)(*[float(v) for v in ob_var]),
+        ex,
+        ctypes.byref(out),
+    )
+    if rc not in (0, imgapi.IC_E_SMALL):
+        raise RuntimeError(f'sharp_raw_noise_frame failed ({rc})')
+    return dict(
+        a=out.a,
+        a_se=out.a_se,
+        n_tiles=out.n_tiles,
+        n_bins=out.n_bins,
+        status=out.status,
+        resid=out.resid,
+        contam=out.contam,
+        b_g=out.b_g,
+        m_lo=out.m_lo,
+        m_hi=out.m_hi,
+        ms=out.total_ms,
+    )
+
+
+def exclusion(sx0, sy0, sx1, sy1, xa, by0):
+    """the AF window (sensor px, half-open) plus EXCLUDE_PX on every side, as the plane-px rectangle of a band whose first
+    pixel is sensor (xa, by0), for estimate(exclude=...)"""
+    e = EXCLUDE_PX
+    return ((sx0 - e - xa) // 2, (sy0 - e - by0) // 2, (sx1 + e - xa) // 2, (sy1 + e - by0) // 2)
+
+
+def rel_se(r):
+    """relative standard error of the predicted variance a m_w + b at the AF window's mean m_w; inf when undefined.
+    r: dict with a, a_se, m_w, b_g"""
+    try:
+        den = r['a'] * r['m_w'] + r['b_g']
+        return r['a_se'] * r['m_w'] / den if math.isfinite(den) and den > 0 else math.inf
+    except (KeyError, TypeError):
+        return math.inf
+
+
+def own_ok(r):
+    """step 1 applies to this frame's own estimate. r: dict with iso, a, a_se, n_bins, m_w, b_g"""
+    try:
+        return bool(
+            float(r['iso']) >= ISO_MIN
+            and math.isfinite(float(r['a']))
+            and float(r['a']) > 0
+            and int(r['n_bins']) >= MIN_BINS
+            and rel_se(r) <= SE_MAX
+        )
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def _key(r):
+    return (r.get('model'), r.get('iso'), r.get('shutter'), r.get('nbits'))
+
+
+def resolve(recs):
+    """the a each frame uses, and the chain step that gave it.
+
+    recs: list of dicts (one per frame with RAW data) with iso, model, shutter, nbits, a, a_se, n_bins, m_w, b_g; a is
+    NaN for a frame whose estimate failed. Returns (a_used float array, step int array), steps STEP_*; a is NaN at
+    STEP_NONE. The chain is described in the module docstring; pools and slopes use the step-1 frames of the list only."""
+    ok = [own_ok(r) for r in recs]
+    pools, slopes = {}, {}
+    for r, o in zip(recs, ok):
+        if o:
+            pools.setdefault(_key(r), []).append(float(r['a']))
+            if float(r['iso']) >= ISO_SLOPE:
+                slopes.setdefault((r.get('model'), r.get('nbits')), []).append(float(r['a']) / float(r['iso']))
+    pool_med = {k: float(np.median(v)) for k, v in pools.items()}
+    slope_med = {k: float(np.median(v)) for k, v in slopes.items()}
+    a_used = np.full(len(recs), np.nan)
+    step = np.full(len(recs), STEP_NONE, int)
+    for i, (r, o) in enumerate(zip(recs, ok)):
+        if o:
+            a_used[i], step[i] = float(r['a']), STEP_FRAME
+            continue
+        k = _key(r)
+        if k in pool_med:  # the frame itself is not in the pool (it is not step 1)
+            a_used[i], step[i] = pool_med[k], STEP_POOL
+        elif (r.get('model'), r.get('nbits')) in slope_med:
+            try:
+                a_used[i], step[i] = slope_med[(r.get('model'), r.get('nbits'))] * float(r['iso']), STEP_SLOPE
+            except (TypeError, ValueError):
+                pass
+    return a_used, step
+
+
+_file_cache = {}  # path -> estimate dict, for measure_file
+
+
+def measure_file(path, inf=None):
+    """the Frame Noise estimate of a CR3 on its own, for a caller that has no AF window or folder (the denoiser): a
+    1024-row band through the middle of the crop, the lit columns from the left margin on, nothing left out. Same
+    dict as estimate(); cached per path (the file's size and modification time are part of the key). inf: the frame's
+    rawcrop.info (measured, with the Dark Strip), read here when not given. Raises RuntimeError like estimate(), and
+    field.rawcrop.Unavailable when the frame cannot be decoded."""
+    import os
+
+    from field import rawcrop, rawfeat_cpp
+
+    try:
+        st = os.stat(path)
+        key = (str(path), st.st_size, st.st_mtime_ns)
+    except OSError:
+        key = None
+    if key is not None and key in _file_cache:
+        return _file_cache[key]
+    inf = inf or rawcrop.info(path)
+    if inf['ob'] is None:
+        raise rawcrop.Unavailable('no optical-black strip: ' + str(inf['ob_note']))
+    cl, ct, cw, ch = inf['crop']
+    W, H = inf['sensor']
+    o0, o1 = inf['ob']
+    y0 = max(0, min((ct + ch // 2 - 512) & ~1, (H - 1024) & ~1))
+    y1 = min(H, y0 + 1024) & ~1
+    m = rawcrop.sensor(path, 0, y0, (cl + cw) & ~1, y1)
+    xa = (cl + 2) & ~1
+    obv = rawfeat_cpp.ob_variances(m[:, o0:o1], inf['ph'], (o0, y0))
+    red = rawfeat_cpp.plane_offsets(inf['ph'], (xa, y0))[0]
+    res = estimate(m[:, xa:], (red[0] << 1) | red[1], inf['black'], float(inf['white']), obv)
+    if key is not None:
+        if len(_file_cache) > 64:
+            _file_cache.clear()
+        _file_cache[key] = res
+    return res

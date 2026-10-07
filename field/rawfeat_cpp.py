@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """RAW fine-detail features (lum_r2post, lum_z2_log10) through the C++ library, with field/rawfeat.py as fallback.
 
-Same functions, arguments and results as field/rawfeat.py (the numpy reference): noise_a, plane_offsets,
+Same functions, arguments and results as field/rawfeat.py (the numpy reference): plane_offsets,
 ob_variances, lum_features, box_window, raw_features. When libsharp (repository sharplib) loads and exports
 the RAW feature API (sharp_raw_lum_features), the transforms and band sums run in C++
 (pocketfft on the half-resolution CFA planes, double precision); otherwise every call goes to field/rawfeat.py.
@@ -26,7 +26,6 @@ from field import rawfeat as _ref
 E_SMALL = imgapi.IC_E_SMALL
 
 MARGIN, OB_ROW_PAD, ob_cols = _ref.MARGIN, _ref.OB_ROW_PAD, _ref.ob_cols
-noise_a = _ref.noise_a
 plane_offsets = _ref.plane_offsets
 box_window = _ref.box_window
 
@@ -149,15 +148,13 @@ class _Noise(ctypes.Structure):
     _fields_ = [('n', ctypes.c_int), ('iso', ctypes.POINTER(_d)), ('a', ctypes.POINTER(_d))]
 
 
-def noise_table(scale):
-    """(sharp_raw_noise, keepalive) of the NOISE_A table times scale, for the library's noise argument; (None, None)
-    for scale 1.0, where the library's built-in table (the same numbers) applies and nothing changes"""
-    if scale == 1.0:
-        return None, None
-    iso = (_d * len(_ref._ISO))(*_ref._ISO)
-    a = (_d * len(_ref._A))(*(_ref._A * scale))
-    t = _Noise(len(_ref._ISO), ctypes.cast(iso, ctypes.POINTER(_d)), ctypes.cast(a, ctypes.POINTER(_d)))
-    return t, (iso, a)
+def noise_table(a):
+    """(sharp_raw_noise, keepalive) for the library's noise argument: the one-entry table (ISO 1, slope a) that makes
+    the library's a(ISO) the frame's own slope a; the library has no table of its own"""
+    iso = (_d * 1)(1.0)
+    av = (_d * 1)(float(a))
+    t = _Noise(1, ctypes.cast(iso, ctypes.POINTER(_d)), ctypes.cast(av, ctypes.POINTER(_d)))
+    return t, (iso, av)
 
 
 def _nan(H, W):
@@ -165,40 +162,44 @@ def _nan(H, W):
     return dict(lum_r2post=nan, lum_z2_log10=nan, z_B2=nan, z_REF=nan, S_B2=nan, S_REF=nan, r2=nan, H=H, W=W)
 
 
-def lum_features(win, ph, black, ob, iso, origin=(0, 0), threads=1, a_scale=1.0):
+def _ok(a):
+    try:
+        return math.isfinite(float(a)) and float(a) > 0
+    except (TypeError, ValueError):
+        return False
+
+
+def lum_features(win, ph, black, ob, a, origin=(0, 0), threads=1):
     """lum_r2post, lum_z2_log10 and diagnostics of one RAW window; arguments and result as
     field/rawfeat.lum_features. threads: 1 = the calling thread, 0 = up to 4 (one per CFA plane, large
-    windows only), n = up to min(n, 4); ignored by the numpy fallback. a_scale: factor of a(ISO) for a frame that
-    is not 14-bit (rawfeat.bit_scale); 1.0 changes nothing."""
+    windows only), n = up to min(n, 4); ignored by the numpy fallback. a: the frame's noise slope (field/framenoise.py);
+    NaN or non-positive gives NaN features. The result also carries the sums that do not depend on a (n_B2, n_REF,
+    mean, ob, w2, as field/rawfeat.lum_features), for rawfeat.lum_from_sums."""
     lib = _load()
     v = _u16_view(win) if lib is not None else None
     if v is None:
-        return _ref.lum_features(win, ph, black, ob, iso, origin, a_scale)
+        return _ref.lum_features(win, ph, black, ob, a, origin)
     a, im = v
     cfa = _cfa(ph, origin)
     blk = np.broadcast_to(np.asarray(black, float), (4,))
     obv = list(ob) if np.ndim(ob) == 1 and len(ob) == 4 else ob_variances(ob, ph, origin)
-    try:
-        isof = float(iso)
-    except (TypeError, ValueError):
-        isof = math.nan
     f = RawFeat()
-    tab, _keep = noise_table(a_scale)
+    tab, _keep = noise_table(a if _ok(a) else 1.0)  # the sums do not depend on a: a bad a is NaN-ed below
     rc = lib.sharp_raw_lum_features(
         ctypes.byref(im),
         cfa,
         (_d * 4)(*blk),
         (_d * 4)(*(float(x) for x in obv)),
-        isof,
-        None if tab is None else ctypes.byref(tab),
+        1.0,
+        ctypes.byref(tab),
         int(threads),
         ctypes.byref(f),
     )
     if rc == E_SMALL:
         return _nan(f.height, f.width)
     if rc != 0:
-        return _ref.lum_features(win, ph, black, obv, iso, origin, a_scale)
-    return dict(
+        return _ref.lum_features(win, ph, black, obv, a, origin)
+    out = dict(
         lum_r2post=f.lum_r2post,
         lum_z2_log10=f.lum_z2_log10,
         z_B2=f.z_b2,
@@ -208,10 +209,18 @@ def lum_features(win, ph, black, ob, iso, origin=(0, 0), threads=1, a_scale=1.0)
         r2=f.r2,
         H=f.height,
         W=f.width,
+        n_B2=f.n_b2,
+        n_REF=f.n_ref,
+        mean=[float(m) for m in f.mean],
+        ob=[float(v) for v in obv],
+        w2=f.w2,
     )
+    if not _ok(a):
+        out.update(lum_r2post=math.nan, lum_z2_log10=math.nan, z_B2=math.nan, z_REF=math.nan, r2=math.nan)
+    return out
 
 
-def raw_features(path, box, iso, threads=1):
+def raw_features(path, box, a, threads=1):
     """lum_features of a CR3's AF box (x0, y0, x1, y1 in embedded-JPEG px), read with rawpy (optional
     dependency); same as field/rawfeat.raw_features with the C++ path when available"""
     import rawpy
@@ -243,4 +252,4 @@ def raw_features(path, box, iso, threads=1):
         ob = raw[oy0:oy1, oc[0] : oc[1]].copy()
     black = (blk[0], blk[1], blk[3], blk[2])  # measure_frame: R, G, B, G2 -> R, G1, G2, B
     obv = ob_variances(ob, ph, (oc[0], oy0))
-    return lum_features(win, ph, black, obv, iso, origin=(sx0, sy0), threads=threads)
+    return lum_features(win, ph, black, obv, a, origin=(sx0, sy0), threads=threads)

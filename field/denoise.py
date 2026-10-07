@@ -20,12 +20,12 @@ Threads: THREADS per call (at most 4) and at most CONCURRENT calls at once, so a
 core. The output is bit-identical at every thread count.
 """
 
-import ctypes, io, threading, time
+import ctypes, io, math, threading, time
 
 import numpy as np
 from PIL import Image
 
-from field import cpus, imgapi, rawcrop, rawfeat, rawfeat_cpp
+from field import cpus, framenoise, imgapi, rawcrop, rawfeat_cpp
 
 TILE, HOP = 64, 32
 THREADS = min(4, cpus.usable())
@@ -119,17 +119,12 @@ def available():
 
 def window(path, region):
     """the denoiser's input for the JPEG-pixel region (x0, y0, x1, y1) of a CR3: dict(win (uint16, contiguous),
-    cfa, black, gain, ob, iso, a_scale (shot-noise scale of the frame's bit depth, 1.0 for 14-bit), sl (the region inside the output), origin (sensor px), backend, decode_ms)"""
+    cfa, black, gain, ob, a (the frame's noise slope, Frame Noise: measured on the frame, field/framenoise.py), sl (the region inside the output), origin (sensor px), backend, decode_ms)"""
     t0 = time.perf_counter()
     try:
         inf = rawcrop.info(path)
     except rawcrop.Unavailable as e:
         raise Unavailable(f'RAW decode: {e}')
-    scale = rawfeat.bit_scale(inf['nbits'])  # (proposed, unvalidated) shot-noise scale of a non-14-bit frame
-    if scale != 1.0:
-        rawfeat.log_depth_once(path, inf['nbits'], scale)
-    if scale is None:
-        raise Unavailable(f'RAW bit depth {inf["nbits"]} outside {rawfeat.BITS_RANGE[0]}..{rawfeat.BITS_RANGE[1]}')
     cl, ct, cw, chh = inf['crop']
     W, H = inf['sensor']
     ph = inf['ph']
@@ -160,6 +155,12 @@ def window(path, region):
         blk = np.pad(blk, pad, mode='reflect')
     blk = np.ascontiguousarray(blk, np.uint16)
     obv = rawfeat_cpp.ob_variances(m[:, o0 - X0 : o1 - X0], ph, (o0, cy0))
+    try:
+        a = framenoise.measure_file(path, inf)['a']
+    except RuntimeError as e:  # no Frame Noise in the sharplib build
+        raise Unavailable(str(e))
+    if not (math.isfinite(a) and a > 0):
+        raise Unavailable('the frame has no usable noise estimate (too few tiles of flat signal)')
     rr = [(r, c) for r in range(2) for c in range(2) if ph[(ey0 + r) % 2, (ex0 + c) % 2] == 0][0]
     wb = np.asarray(inf['wb'], np.float64)[:3]
     wb = wb / wb[1]
@@ -169,8 +170,7 @@ def window(path, region):
         black=tuple(float(v) for v in inf['black']),
         gain=(float(wb[0]), 1.0, 1.0, float(wb[2])),
         ob=tuple(float(v) for v in obv),
-        iso=float(inf['iso']),
-        a_scale=scale,
+        a=a,
         sl=(slice(my, my + h), slice(mx, mx + w)),
         origin=(ex0, ey0),
         backend=inf['backend'],
@@ -188,7 +188,7 @@ def grey(wd, threads=THREADS):
     out = np.empty((h, w), np.float32)
     info = DnInfo()
     d4 = _d * 4
-    tab, _keep = rawfeat_cpp.noise_table(wd['a_scale'])
+    tab, _keep = rawfeat_cpp.noise_table(wd['a'])
     win, _k1 = imgapi.view(a, imgapi.IC_CFA_RGGB)
     dst, _k2 = imgapi.view(out)
     with _sem:
@@ -198,8 +198,8 @@ def grey(wd, threads=THREADS):
             d4(*wd['black']),
             d4(*wd['gain']),
             d4(*wd['ob']),
-            wd['iso'],
-            None if tab is None else ctypes.byref(tab),
+            1.0,
+            ctypes.byref(tab),
             None,
             int(threads),
             ctypes.byref(dst),

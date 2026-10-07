@@ -33,6 +33,11 @@ against 0.901 [0.870, 0.928] for the same fit with the ISO term, paired differen
 AUC 0.914. merged5, two JPEG inputs: in-sample AUC 0.912; on the 854 graded frames (leave-one-burst-out, target
 a) 0.909 against 0.903 for five inputs, paired +0.006 [0.001, 0.011], ISO >= 6400 +0.025 [0.003, 0.055]. One body only: nothing here shows that the noise term carries over to another camera or JPEG engine
 (docs/viewer/FOCUS-MODEL.md, "Merged model").
+merged7: the same form refitted with the RAW features computed from each frame's own noise slope (Frame Noise) in
+place of the fixed table, which ran about 1.7 times higher than the slope measured on the frames
+(analysis-scripts/rawnoise/noise/refit_fusion.py): leave-one-burst-out AUC 0.905 [0.874, 0.933] on 835 frames of the
+854 set, 0.908 [0.878, 0.935] for the same refit on the table inputs, paired -0.003 [-0.007, +0.001]; ISO >= 6400
+-0.016 [-0.028, -0.003].
 
 Fallback. The JPEG-only model J5 (the same two JPEG features, no noise term, refitted as the study's gating
 did: lambda 5, all 854 frames; its leave-one-burst-out AUC is 0.802, 0.797 with five inputs) scores a frame when the RAW features are
@@ -54,7 +59,7 @@ frames instead of 0.41 (+0.35 [+0.19, +0.52]); docs/viewer/FOCUS-MODEL.md, "Merg
 
 import math
 
-MODEL_V = 'merged6'  # merged6: the inputs fa_p, fa_tile75 and lum_r2post carry the Diffraction Correction (field/diffraction.py), weights as merged5; merged5: two JPEG inputs fa_p and fa_tile75 (es, fa_hf, fa_ob dropped); merged4: no-edge frames get no p (No-Edge Rule); merged3: measured-noise term Ln in place of log2(ISO / 1600), no ISO floor; merged2: the noise gate and LEVELS
+MODEL_V = 'merged7'  # merged7: the RAW features use each frame's own noise slope (Frame Noise) in place of the R5 Mark II table, weights refitted; merged6: the inputs fa_p, fa_tile75 and lum_r2post carry the Diffraction Correction (field/diffraction.py), weights as merged5; merged5: two JPEG inputs fa_p and fa_tile75 (es, fa_hf, fa_ob dropped); merged4: no-edge frames get no p (No-Edge Rule); merged3: measured-noise term Ln in place of log2(ISO / 1600), no ISO floor; merged2: the noise gate and LEVELS
 LEVELS = (0.90, 0.70, 0.40)  # sharp, likely, unsure
 
 JPEG = ('fa_p', 'fa_tile75')
@@ -62,40 +67,42 @@ RAW = ('lum_r2post', 'lum_z2_log10')
 NOISE = ('fa_sn',)  # the noise input of the main model: the JPEG noise sigma of the measured region
 
 # (feature, w_main, w_x_noise, median, mu, sd) of the main model J5+N2 x noise: fitted by
-# analysis-scripts/jpegslim/refit_slim.py (merged5: two JPEG inputs, fa_p and fa_tile75; the procedure of
-# analysis-scripts/merged/fit_merged3.py) on the 804 main-model rows of the study table, fa_sn re-measured with the
-# runtime library; s0 = median fa_sn of the 247 ISO 1600 rows, lo / hi = p2 / p98 of Ln on the 804 rows
+# analysis-scripts/rawnoise/noise/refit_fusion.py (the merged5 form and procedure of
+# analysis-scripts/jpegslim/refit_slim.py: lambda 5, ISO >= 1600 rows) on the 785 main-model rows of the 835 decoded
+# frames of the 854 study table, with the RAW features computed from each frame's own noise slope (Frame Noise,
+# field/framenoise.py) and the JPEG inputs as merged6; s0 = median fa_sn of the 247 ISO 1600 rows, lo / hi = p2 / p98 of
+# Ln on the fitted rows
 MAIN = dict(
-    bias=0.12997646500464277,
-    w_noise=0.38838468939712334,
+    bias=0.1935941792535769,
+    w_noise=0.1845665944247518,
     s0=2.658925771713257,
-    lo=-0.3949097835889463,
-    hi=1.3192532084901671,
+    lo=-0.4918292775118539,
+    hi=1.2739763395193764,
     terms=(
-        ('fa_p', 0.09795815318914536, -0.7098969964158016, 0.5842864033180718, 0.5296700959635384, 0.3327233809738296),
+        ('fa_p', 0.13859318116696615, -0.7890500731362494, 0.6396093809834688, 0.5630682459604671, 0.34068159525695246),
         (
             'fa_tile75',
-            1.0991392661701953,
-            -0.3824148227680533,
-            0.24530892074108124,
-            0.24057907856240943,
-            0.05142263766020782,
+            1.0991705631362656,
+            -0.37855519927014214,
+            0.25353841684312395,
+            0.2509965627536718,
+            0.05782712601086771,
         ),
         (
             'lum_r2post',
-            1.2594923069819624,
-            0.5147761688705527,
-            -0.8476530669836554,
-            -0.9349386901241008,
-            0.3855871339680222,
+            1.320044063696112,
+            0.6839363772433986,
+            -0.6454466891261804,
+            -0.7494936282615469,
+            0.39654984588990677,
         ),
         (
             'lum_z2_log10',
-            0.266066171783479,
-            0.6612372755480598,
-            2.0527812325176775,
-            1.834107220609002,
-            0.8003998389501707,
+            0.2389824494450501,
+            0.41542357084349874,
+            2.208591603272738,
+            2.0479700696703556,
+            0.7762012702932456,
         ),
     ),
 )
