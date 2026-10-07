@@ -17,8 +17,11 @@ power above ISO 3200. Two features survived cross-validation:
            white-noise power expected from the noise sigma (flattest blocks):
            fine detail that stands above the grain.
 
-p_sharp = logistic(B0 + B_TILE * tile75 + B_HF * hf_snr + B_ISO * log2(ISO/1600)),
-fitted on 250 rated frames (park1-work/anchor/fit_focus_abs.py). The ISO term
+p_sharp = logistic(B0 + B_TILE * tile75 + B_HF * hf_snr + B_N * log2(fa_sn / SN_REF)),
+fitted on 250 rated frames (park1-work/anchor/fit_focus_abs.py) with an ISO term, B_ISO * log2(ISO/1600);
+since fa4e the term reads the box's measured JPEG noise sigma fa_sn (B_N, B0 mapped from the ISO fit
+through the 839 study frames, not refitted; notes/eagle/2026-10-07-r5m2-constants.md, item 3), so it follows
+the noise the frame has, not its ISO. The noise term
 only recalibrates: grain lowers hf_snr even on sharp frames, so without it high-ISO
 sharp frames sank into the middle levels (ranking is unchanged). Out-of-fold AUC
 (sharp vs slight/soft/motion): 0.81 overall, 0.82 above ISO 3200 (plain es 0.74 /
@@ -73,8 +76,10 @@ from . import native, sharp
 
 TILE, COH, FLOOR, MIN_EDGE_PX = 160, 0.7, 40, 40
 HF_BAND = (0.16, 0.30)
-# fitted by park1-work/anchor/fit_focus_abs.py (raw feature scale)
-B0, B_TILE, B_HF, B_ISO = -6.2068, 19.9578, 0.6478, 0.2835
+# fitted by park1-work/anchor/fit_focus_abs.py (raw feature scale), the ISO term mapped to fa_sn (fa4e)
+B0, B_TILE, B_HF, B_N = -6.1422, 19.9578, 0.6478, 0.6538
+SN_REF = 2.6589  # fa_sn at which the noise term is 0: the median of the 247 ISO 1600 study frames
+# (fa4d and before: B0 -6.2068, B_ISO 0.2835 * log2(ISO / 1600))
 # out-of-fold share of frames the user rated sharp: >= 0.8: 89 % (85-96 % in every
 # ISO band); 0.5-0.8: 68 %; 0.2-0.5: 40 %; < 0.2: 4 % (250 rated frames, both rounds)
 LEVELS = ((0.80, 'sharp'), (0.50, 'likely'), (0.20, 'unsure'), (0.0, 'soft'))
@@ -118,10 +123,11 @@ P_COEF = {
 # covers at most BOX_OFF_COV of it: the subject lies outside the box, so the subject stage does not rate the
 # box (fa4c). Before, p_bird's no-box-p submodel gave such a box the level of a bird elsewhere in the frame.
 BOX_OFF_COV = 0.0
-MODEL_V = 'fa4d'  # bump when the coefficients or levels change (stored with the user's viewer ratings)
+MODEL_V = 'fa4e'  # bump when the coefficients or levels change (stored with the user's viewer ratings)
 # fa4c: the subject stage skips an unmeasured AF box that lies off the subject
 # fa4d: the box p of a cpp row (fa_p) carries the Diffraction Correction of its widths (field/diffraction.py); the
 # python coefficients above are unchanged
+# fa4e: p_sharp takes the box's noise sigma fa_sn instead of the ISO (B_N log2(fa_sn / SN_REF)); a missing fa_sn gives NaN
 
 
 def box_off_subject(b, s_cov):
@@ -373,10 +379,12 @@ def outline_blur(y, box, sn, sel=None):
     return outline_stat(P, None if (P is None or sel is None) else sel[P['ey'], P['ex']])
 
 
-def p_sharp(t75, hf, iso):
-    if not (np.isfinite(t75) and np.isfinite(hf) and iso and iso > 0):
+def p_sharp(t75, hf, sn):
+    """P(sharp) of the box from its tile75, hf_snr and noise sigma sn (fa_sn, 8-bit grey levels; the
+    ISO before fa4e) -> float, NaN when a feature or sn is missing or not positive"""
+    if not (np.isfinite(t75) and np.isfinite(hf) and np.isfinite(sn) and sn > 0):
         return float('nan')
-    return float(1 / (1 + np.exp(-(B0 + B_TILE * t75 + B_HF * hf + B_ISO * np.log2(iso / 1600)))))
+    return float(1 / (1 + np.exp(-(B0 + B_TILE * t75 + B_HF * hf + B_N * np.log2(sn / SN_REF)))))
 
 
 def level(p):
@@ -418,7 +426,7 @@ def classify(
     t75,
     tiles,
     hf,
-    iso,
+    sn,
     ob=float('nan'),
     obn=0,
     s_bb=float('nan'),
@@ -429,7 +437,8 @@ def classify(
     s_conf=float('nan'),
     coef=None,
 ):
-    """(p, level) from the stored features: lets cached rows be rescored after a refit. coef: p_bird's
+    """(p, level) from the stored features: lets cached rows be rescored after a refit. sn: the box's
+    noise sigma (fa_sn), the noise input of p_sharp (the ISO before fa4e). coef: p_bird's
     coefficients (None: P_COEF, the YOLO masks; field/cppmodel.P_COEF_SRC for the other subject sources)
 
     Box only (no detector: s_* NaN / 0) this is the fa2 box level. With the bird's boundary
@@ -440,7 +449,7 @@ def classify(
     or missed bird). A bird without enough boundary points keeps the box level. An AF box without
     a measurement (noedge / nodata) that lies off the bird (s_cov <= BOX_OFF_COV, fa4c) keeps
     its level: a bird elsewhere in the frame does not rate the box (box_off_subject)."""
-    p = p_sharp(t75, hf, iso)
+    p = p_sharp(t75, hf, sn)
     if tiles == 0 and np.isfinite(hf):
         b = 'noedge'
     else:
@@ -482,7 +491,7 @@ def measure(y, box, iso):
     out['fa_hf'] = hf_snr(y[y0:y1, x0:x1], out['fa_sn'])
     out['fa_ob'], out['fa_obn'] = outline_blur(y, (x0, y0, x1, y1), out['fa_sn'])
     out['fa_p'], out['fa_level'] = classify(
-        out['fa_tile75'], out['fa_tiles'], out['fa_hf'], iso, out['fa_ob'], out['fa_obn']
+        out['fa_tile75'], out['fa_tiles'], out['fa_hf'], out['fa_sn'], out['fa_ob'], out['fa_obn']
     )
     return out
 

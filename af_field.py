@@ -59,7 +59,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from field import boxbackend, burst as B, cpus, fastmeta, report  # noqa: E402
 from field import paths as mounts  # noqa: E402  (camera mount check)
 
-CACHE_V = 'c4'  # c4: the Frame Noise gates are measured (texture reading contam >= 0.97), not ISO numbers, + column raw_contam; c3: the RAW features use the frame's own noise slope (Frame Noise), + columns raw_a*, raw_sums; c2: Diffraction Correction in the stored fa_p, fa_level and lum_r2post, + columns diff*
+CACHE_V = 'c5'  # c5: the Noise Anchor transfers at equal RAW noise (GATE_V g6), a setting's threshold can move; c4: the Frame Noise gates are measured (texture reading contam >= 0.97), not ISO numbers, + column raw_contam; c3: the RAW features use the frame's own noise slope (Frame Noise), + columns raw_a*, raw_sums; c2: Diffraction Correction in the stored fa_p, fa_level and lum_r2post, + columns diff*
 # (field/diffraction.py). Frame-row cache version: bump (c2, c3, ...) when a row's contents change. The 'c' series replaced
 # the 'f' series (f4 to f22) on 2026-10-05; the prefix differs so no old row can match a new key.
 DROP = ('gdesc', 'bdesc', 'focus_pts', 'path', 'box_es_dirs')
@@ -131,7 +131,8 @@ def first_pass(pool, work, todo, folder, jobs, on_cal=None, cancelled=None):
     worker count. The Noise Anchor calibration (rawgate.calibrate_plan / calibrate_finish) overlaps the analysis
     instead of preceding it: the headers are read as pool tasks, the frames to measure go to the front of the
     queue, and their fa_sn comes from their own analysis rows (rawgate.row_measure, bit-identical to the
-    separate measurement of rawgate.calibrate). The gate needs the threshold, so a frame analysed before the
+    separate measurement of rawgate.calibrate); their relative RAW noise comes from one more pool task per
+    frame once its row is in (rawgate.cal_raw, a RAW read of the AF window and the Dark Strip). The gate needs the threshold, so a frame analysed before the
     calibration is done runs without its RAW step (raw False) and gets it as a second pool task
     (rawgate.add_to_row) after the calibration; every later frame runs analysis and RAW step as one task. A row
     equals the row of the one-task analysis. Only about jobs + 2 analyses are queued at a time, so the
@@ -148,14 +149,16 @@ def first_pass(pool, work, todo, folder, jobs, on_cal=None, cancelled=None):
     window = max(2, jobs) + 2
     queue = deque(range(n))  # indices not yet submitted; the calibration frames move to the front
     sent = set()
-    futs = {}  # future -> (kind: 'h' header, 'a' analysis with its RAW step, 'b' analysis alone, 'r' RAW step alone; index)
+    futs = {}  # future -> (kind: 'h' header, 'a' analysis with its RAW step, 'b' analysis alone, 'r' RAW step alone, 'c' calibration RAW read; index)
     files = rawgate.cal_files(todo) if rawgate.calib_path() is not None else []
     heads, nheads = {}, 0
     for k, f in enumerate(files):
         futs[pool.submit(rawgate.cal_head, f)] = ('h', k)
         nheads += 1
     plan = need = None
-    meas = {}  # index -> (ISO, fa_sn) of every analysed row; the calibration frames' pairs are taken from it
+    meas = {}  # index -> (ISO, fa_sn, srel) of the calibration frames (rawgate.cal_raw)
+    brow = {}  # index -> analysis row, kept until the calibration frame's RAW read is submitted
+    csent = set()  # calibration frames whose RAW read is submitted
     calibrated = rawgate.calib_path() is None  # off: the anchor rule alone, the RAW steps may start at once
     if calibrated and on_cal is not None:
         on_cal(None, None)
@@ -168,6 +171,12 @@ def first_pass(pool, work, todo, folder, jobs, on_cal=None, cancelled=None):
         calibrated = True
         if on_cal is not None:
             on_cal(*res_err)
+
+    def submit_cal():
+        for i in need or ():
+            if i in brow and i not in csent:
+                csent.add(i)
+                futs[pool.submit(rawgate.cal_raw, todo[i], brow.pop(i))] = ('c', i)
 
     def try_finish():
         if need is None or calibrated or any(i not in meas for i in need):
@@ -193,6 +202,7 @@ def first_pass(pool, work, todo, folder, jobs, on_cal=None, cancelled=None):
                     for i in reversed(need):
                         if i not in sent:
                             queue.appendleft(i)
+                    submit_cal()
                     try_finish()
             while queue and n_an < window and (calibrated or plan is not None):  # frames wait for the planned set
                 i = queue.popleft()
@@ -217,9 +227,13 @@ def first_pass(pool, work, todo, folder, jobs, on_cal=None, cancelled=None):
                     heads[i] = r
                 elif kind == 'r':
                     yield i, r
+                elif kind == 'c':
+                    meas[i] = r
                 else:
                     n_an -= 1
-                    meas[i] = rawgate.row_measure(r)
+                    if not calibrated and (need is None or i in need):
+                        brow[i] = r
+                        submit_cal()
                     if kind == 'b' and r.get('af_mode') == 'single' and 'error' not in r:
                         held.append((i, r))  # analysed before the calibration was done: the RAW step follows
                     else:
