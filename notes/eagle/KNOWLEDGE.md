@@ -52,7 +52,10 @@ Numbers: AUC on the 854 set (839 rows, target a, **human** labels), burst-bootst
   is not width). Round 3 ISO < 1600: the user says soft on 11 of 14, v1 calls 10 of them sharp (agreement 0.07).
 - `field/rawfeat.py:75-90` NOISE_A table: a(ISO) fitted from auto-minus-cross green power in 0.175-0.25 cyc/px on the
   854 frames; non-monotone in ISO (e.g. 2500: 18.5, 3200: 14.5, 6400: 14.5, 8000: 22.2). The spikes (v2, v3n) measure a
-  per frame instead. Open: whether the table's non-monotonicity costs v1 anything.
+  per frame instead. NOISE_A / measured a = 0.86-2.81 (not the physical gain). Swapping in v2 a_frame (offline, 839
+  rows, human grades, weights not refitted): lum_r2post unchanged in every ISO band (+-0.002); z rises 1.03-1.68x;
+  pooled lum_z2_log10 -0.020 [-0.035, -0.006], v1_tot -0.004 [-0.009, -0.001] (needs a Fusion refit). Design:
+  `notes/eagle/2026-10-07-noise-model-design.md`.
 
 ### v2 (rawdetail-v2: G1xG2 cross spectrum)
 - Per-frame noise (quincunx G1 residual, q25 per mean bin, fit through the Dark Strip b), then the G1xG2 cross
@@ -129,6 +132,21 @@ Numbers: AUC on the 854 set (839 rows, target a, **human** labels), burst-bootst
   the strip to the image.
 - EFC vs electronic (R5 Mark II ISO 12800, n 6 vs 8): a equal, b +10 %. Mechanical shutter untested locally.
 - Prototype assumption (not measured): b = (2.5 a)^2 + 19 for synthetic data.
+- eagle noise proto (2026-10-07, `notes/eagle/noise_model_proto.py`, one 1024-row centre band, both quincunx directions,
+  simulated q25 constant): R5 Mark II a/kISO 2.46-2.84 (median 2.60, 16 frames ISO 400-12800), ratio to v2 a_frame
+  0.89-1.00 (median 0.982, 13 frames); R1 1.25-1.54 (median 1.335, 8 frames ISO 12800-102400); R5 2.76-3.42 (median
+  2.79, 9 frames ISO 800-51200). se 0.3-3 % at ISO >= 800 (5 % on one textured R1 frame).
+- One a for all planes is FALSE on newer bodies: shot-slope gain g_B = a_B/a_G (axial-residual ratio) 1.18-1.22 R5
+  Mark II, 1.32-1.37 R1, 0.98-0.99 R5; g_R 0.97-1.07. Strip b_B/b_G 1.25-1.30 (R5 II, R1), about 1.08 (R5). g_B >
+  sqrt(b_B/b_G) and no empty codes in the strip: inferred analog per-channel gain, part of read noise after it.
+- R5 Mark II b_G: ISO 400 99, 500 141, 800 96, 1000 152, 1600 153, 3200 554, 6400 1970, 12800 7807 DN^2. The drop at
+  800 suggests a dual-gain switch near ISO 800 (inferred).
+- R5 ISO 12800: one of 3 sample frames has 2x b, 1.2x a, 14x row banding (b_row 123 vs 5-9 DN^2): mode or NR, open.
+  R5 row banding b_row up to 1844 DN^2 at ISO 51200.
+- Quincunx a fit on synthetic Poisson-Gaussian (derived and checked numerically): within 1 % (blur 1 px, ISO 1600),
+  -3.5 to -4 % at a 34-135 (non-Gaussian low-electron counts pull q25 low), +32 % at ISO 100 with 30 % relative
+  texture (texture var ~ m^2 competes with a m); a quadratic term cannot separate texture from PRNU. The q10/q25
+  contamination ratio (0.92-0.99) does not flag the bias. Low ISO needs the folder body slope.
 
 ## 5. Refuted or failed ideas
 
@@ -162,7 +180,8 @@ Numbers: AUC on the 854 set (839 rows, target a, **human** labels), burst-bootst
 - Low-ISO false sharp in v1 (round 3, n 14): is it texture energy, sharpening-free RAW detail on soft subjects, or a
   zone-vs-subject mismatch?
 - Motion blur: any width pooled over orientations hides anisotropy; a per-orientation output is needed.
-- NOISE_A table vs per-frame a in the runtime v1.
+- NOISE_A vs per-frame a: within-band neutral (preview); pending a Fusion refit (design note 2026-10-07, kill
+  criterion there). Per-plane g_k in v1 untested.
 - Per-body a ranges disagree between the r1 probe and the v2 spike.
 - Problem statement quotes an edge sigma of about 0.4 half px; e2 measured about 1.9 sensor px on R52_9726. Physical
   floor (below) is 0.7-0.8 sensor px = 0.35-0.4 half px, so 0.4 half px is the in-focus floor, not a typical value.
