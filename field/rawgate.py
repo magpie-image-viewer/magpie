@@ -77,6 +77,9 @@ RAW_COLS = (
     'raw_sums',
     'raw_a_used',
     'raw_step',
+    'raw_gated',
+    'raw_gamma',
+    'raw_mask_px',
 )  # the last two are written by score_frames (the Frame Noise chain), the rest by add_to_row
 SUMS_KEYS = ('S_B2', 'S_REF', 'n_B2', 'n_REF', 'w2', 'mean', 'ob')  # the a-independent sums of rawfeat.lum_features
 WORKER_THREADS = max(1, int(os.environ.get('MAGPIE_CANON_RAW_THREADS', '1') or 1))  # crxfast threads per pool worker
@@ -600,6 +603,55 @@ def _noise_read(path, row):
     )
 
 
+def detect_edge_mask(win, ph, origin, a, obv, dilate_r=3, z_thresh=5.0):
+    """Detect edges on (R+B)/2 at z >= 5.0, dilated by 3 half-res px (6 sensor px)."""
+    import numpy as np
+    from field import rawfeat_cpp
+
+    offs = rawfeat_cpp.plane_offsets(ph, origin)
+    pr = [offs[p][0] for p in range(4)]
+    pc = [offs[p][1] for p in range(4)]
+    H2 = win.shape[0] // 2
+    W2 = win.shape[1] // 2
+    Rp = win[pr[0] : 2 * H2 : 2, pc[0] : 2 * W2 : 2].astype(np.float32)
+    Bp = win[pr[3] : 2 * H2 : 2, pc[3] : 2 * W2 : 2].astype(np.float32)
+    H_half = min(Rp.shape[0], Bp.shape[0])
+    W_half = min(Rp.shape[1], Bp.shape[1])
+    D = 0.5 * (Rp[:H_half, :W_half] + Bp[:H_half, :W_half])
+    bD = (float(obv[0]) + float(obv[3])) / 4.0
+    a_sig = float(a) / 2.0 if (math.isfinite(float(a)) and float(a) > 0) else 0.5
+
+    x = np.arange(-3, 4, dtype=float)
+    g = np.exp(-0.5 * x**2)
+    g /= g.sum()
+    dg = -x * g
+
+    H, W = D.shape
+    pad = 3
+    Dp = np.pad(D, pad, mode='reflect')
+
+    conv_g_y = sum(g[i] * Dp[i : i + H, :] for i in range(7))
+    conv_dg_y = sum(dg[i] * Dp[i : i + H, :] for i in range(7))
+
+    gx = sum(dg[j] * conv_g_y[:, j : j + W] for j in range(7))
+    gy = sum(g[j] * conv_dg_y[:, j : j + W] for j in range(7))
+
+    norm_k = float(np.sqrt(np.sum(g**2) * np.sum(dg**2)))
+    var_d = np.maximum(a_sig * np.maximum(D, 0.0) + bD, 1e-9)
+    sd_filt = np.sqrt(var_d) * norm_k
+
+    mag = np.hypot(gx, gy)
+    z = mag / sd_filt
+    edge = z >= z_thresh
+
+    out = edge.copy()
+    for di in range(-dilate_r, dilate_r + 1):
+        for dj in range(-dilate_r, dilate_r + 1):
+            if di * di + dj * dj <= dilate_r * dilate_r:
+                out |= np.roll(np.roll(edge, di, 0), dj, 1)
+    return out.astype(np.uint8)
+
+
 def features(path, row, threads=0):
     """the two RAW features of the frame's AF box: dict(lum_r2post, lum_z2_log10, backend, decoder, window, ms);
     lum_r2post carries the Diffraction Correction (field/diffraction.py) when the row has the aperture and the pixel
@@ -611,7 +663,13 @@ def features(path, row, threads=0):
     inf, est, obv, win = rd['inf'], rd['est'], rd['obv'], rd['win']
     sx0, sy0, sx1, sy1 = rd['window']
     t2 = time.perf_counter()
-    f = rawfeat_cpp.lum_features(win, inf['ph'], inf['black'], obv, 1.0, origin=(sx0, sy0), threads=threads)
+
+    # Form edge mask M on (R+B)/2 dilated by 3 half-res px
+    mask = detect_edge_mask(win, inf['ph'], (sx0, sy0), est['a'], obv)
+    zone = (16, 16, win.shape[1] - 16, win.shape[0] - 16)
+
+    # Initial call with nominal slope 1.0 to obtain sums
+    f = rawfeat_cpp.raw_gated_cross(win, inf['ph'], inf['black'], obv, 1.0, origin=(sx0, sy0), zone=zone, mask=mask)
     sums = {k: f[k] for k in SUMS_KEYS}  # the sums do not depend on a; lum_from_sums puts the slope in
     noise = dict(
         iso=_f(row.get('iso')),
@@ -625,11 +683,32 @@ def features(path, row, threads=0):
     )
     own = framenoise.own_ok(noise)
     shift = diffraction.r2_shift(row)  # Diffraction Correction: r2 - delta_r2 before the posterior (z2 as measured)
-    lum = rawfeat.lum_from_sums(sums, noise['a'] if own else math.nan, shift or 0.0)
+    if own:
+        f_own = rawfeat_cpp.raw_gated_cross(
+            win, inf['ph'], inf['black'], obv, noise['a'], origin=(sx0, sy0), zone=zone, mask=mask
+        )
+        lum_r2post = (
+            rawfeat.posterior(f_own['r2'], f_own['z_B2'], f_own['z_REF'], shift or 0.0)
+            if math.isfinite(f_own.get('r2', math.nan))
+            else f_own['lum_r2post']
+        )
+        lum_z2_log10 = f_own['lum_z2_log10']
+        raw_gated = f_own.get('raw_gated', False)
+        raw_gamma = f_own.get('raw_gamma', 1.0)
+        raw_mask_px = f_own.get('raw_mask_px', 0)
+    else:
+        lum_r2post = math.nan
+        lum_z2_log10 = math.nan
+        raw_gated = f.get('raw_gated', False)
+        raw_gamma = f.get('raw_gamma', 1.0)
+        raw_mask_px = f.get('raw_mask_px', 0)
     t3 = time.perf_counter()
     return dict(
-        lum_r2post=lum['lum_r2post'],
-        lum_z2_log10=lum['lum_z2_log10'],
+        lum_r2post=lum_r2post,
+        lum_z2_log10=lum_z2_log10,
+        raw_gated=raw_gated,
+        raw_gamma=raw_gamma,
+        raw_mask_px=raw_mask_px,
         backend=rawfeat_cpp.backend(),
         decoder=inf['backend'],
         window=[sx0, sy0, sx1, sy1],
@@ -671,6 +750,9 @@ def add_to_row(path, row):
                 raw_dec=f['decoder'],
                 raw_gate='on',
                 raw_why=why,
+                raw_gated=f.get('raw_gated', False),
+                raw_gamma=f.get('raw_gamma', 1.0),
+                raw_mask_px=f.get('raw_mask_px', 0),
                 raw_a=nz['a'],
                 raw_a_se=nz['a_se'],
                 raw_bins=nz['n_bins'],
@@ -760,6 +842,9 @@ def stored(row):
     return dict(
         lum_r2post=lum['lum_r2post'],
         lum_z2_log10=lum['lum_z2_log10'],
+        raw_gated=bool(row.get('raw_gated', False)),
+        raw_gamma=float(row.get('raw_gamma', 1.0)),
+        raw_mask_px=int(row.get('raw_mask_px', 0)),
         decoder=row.get('raw_dec'),
         ms=row.get('raw_ms'),
         why=row.get('raw_why'),

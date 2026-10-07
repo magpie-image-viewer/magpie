@@ -58,6 +58,36 @@ class RawFeat(ctypes.Structure):
     ]
 
 
+class RawGatedCross(ctypes.Structure):
+    """sharp_raw_gated_cross of include/sharp/rawcross.h (SHARP_RAWCROSS_VERSION 1)"""
+
+    _fields_ = [
+        ('version', ctypes.c_int),
+        ('width', ctypes.c_int),
+        ('height', ctypes.c_int),
+        ('lum_r2post', _d),
+        ('lum_z2_log10', _d),
+        ('z_b2', _d),
+        ('z_ref', _d),
+        ('s_b2', _d),
+        ('s_ref', _d),
+        ('r2', _d),
+        ('n_b2', _d),
+        ('n_ref', _d),
+        ('gamma', _d),
+        ('mask_px', ctypes.c_int),
+        ('fallback', ctypes.c_int),
+        ('mean', _d * 4),
+        ('noise', _d * 4),
+        ('a', _d),
+        ('w2', _d),
+        ('w4', _d),
+        ('fft_ms', _d),
+        ('total_ms', _d),
+        ('reserved', _d * 8),
+    ]
+
+
 _lib = None
 _tried = False
 reason = ''  # why the C++ path is off ('' when it is on)
@@ -97,6 +127,20 @@ def _load():
         ]
         lib.sharp_raw_ob_variance.restype = i32
         lib.sharp_raw_ob_variance.argtypes = [P(imgapi.IcImage), i32, d4]
+        if hasattr(lib, 'sharp_raw_mosaic_gated_cross'):
+            lib.sharp_raw_mosaic_gated_cross.restype = i32
+            lib.sharp_raw_mosaic_gated_cross.argtypes = [
+                P(imgapi.IcImage),
+                i32,
+                d4,
+                d4,
+                _d,
+                ctypes.c_void_p,
+                P(imgapi.IcBox),
+                P(ctypes.c_uint8),
+                ctypes.c_ssize_t,
+                P(RawGatedCross),
+            ]
     except (OSError, AttributeError, imgapi.ImgError) as e:
         reason = f'{cppbox.path}: {e}'
         return None
@@ -253,3 +297,84 @@ def raw_features(path, box, a, threads=1):
     black = (blk[0], blk[1], blk[3], blk[2])  # measure_frame: R, G, B, G2 -> R, G1, G2, B
     obv = ob_variances(ob, ph, (oc[0], oy0))
     return lum_features(win, ph, black, obv, a, origin=(sx0, sy0), threads=threads)
+
+
+def raw_gated_cross(win, ph, black, ob, a, origin=(0, 0), zone=None, mask=None):
+    """RAW Edge Gated Cross (Spike S2) through sharp_raw_mosaic_gated_cross.
+    zone: (x0, y0, x1, y1) in sensor window pixels, or None (defaults to whole AF zone).
+    mask: 2-D uint8 array (half-res or full-res) or None.
+    Returns dict(lum_r2post, lum_z2_log10, z_B2, z_REF, S_B2, S_REF, r2, H, W, n_B2, n_REF,
+    raw_gated, raw_gamma, raw_mask_px, fallback, mean, ob, w2, w4, fft_ms, total_ms).
+    Falls back to lum_features if the library has no raw_mosaic_gated_cross."""
+    lib = _load()
+    v = _u16_view(win) if lib is not None else None
+    if v is None or not hasattr(lib, 'sharp_raw_mosaic_gated_cross'):
+        base = lum_features(win, ph, black, ob, a, origin)
+        return dict(base, raw_gated=False, raw_gamma=1.0, raw_mask_px=0, fallback=1, w4=math.nan)
+    a_arr, im = v
+    cfa = _cfa(ph, origin)
+    blk = np.broadcast_to(np.asarray(black, float), (4,))
+    obv = list(ob) if np.ndim(ob) == 1 and len(ob) == 4 else ob_variances(ob, ph, origin)
+    f = RawGatedCross()
+    tab, _keep = noise_table(a if _ok(a) else 1.0)
+
+    z_box = None
+    if zone is not None:
+        z_box = imgapi.IcBox(int(zone[0]), int(zone[1]), int(zone[2]), int(zone[3]))
+
+    m_ptr = None
+    m_stride = 0
+    _m_keep = None
+    if mask is not None:
+        m_arr = np.ascontiguousarray(mask, dtype=np.uint8)
+        H, W = win.shape[:2]
+        if m_arr.shape == (H // 2, W // 2):
+            m_arr = np.repeat(np.repeat(m_arr, 2, axis=0), 2, axis=1)
+        _m_keep = m_arr
+        m_ptr = m_arr.ctypes.data_as(ctypes.POINTER(ctypes.c_uint8))
+        m_stride = m_arr.shape[1] if m_arr.ndim > 1 else m_arr.shape[0]
+
+    rc = lib.sharp_raw_mosaic_gated_cross(
+        ctypes.byref(im),
+        cfa,
+        (_d * 4)(*blk),
+        (_d * 4)(*(float(x) for x in obv)),
+        1.0,
+        ctypes.byref(tab),
+        ctypes.byref(z_box) if z_box is not None else None,
+        m_ptr,
+        m_stride,
+        ctypes.byref(f),
+    )
+    if rc == E_SMALL:
+        return dict(_nan(f.height, f.width), raw_gated=False, raw_gamma=1.0, raw_mask_px=0, fallback=1, w4=math.nan)
+    if rc != 0:
+        base = _ref.lum_features(win, ph, black, obv, a, origin)
+        return dict(base, raw_gated=False, raw_gamma=1.0, raw_mask_px=0, fallback=1, w4=math.nan)
+    out = dict(
+        lum_r2post=f.lum_r2post,
+        lum_z2_log10=f.lum_z2_log10,
+        z_B2=f.z_b2,
+        z_REF=f.z_ref,
+        S_B2=f.s_b2,
+        S_REF=f.s_ref,
+        r2=f.r2,
+        H=f.height,
+        W=f.width,
+        n_B2=f.n_b2,
+        n_REF=f.n_ref,
+        raw_gated=bool(f.fallback == 0),
+        raw_gamma=float(f.gamma),
+        raw_mask_px=int(f.mask_px),
+        fallback=int(f.fallback),
+        mean=[float(m) for m in f.mean],
+        ob=[float(v) for v in obv],
+        w2=f.w2,
+        w4=f.w4,
+        fft_ms=f.fft_ms,
+        total_ms=f.total_ms,
+    )
+    if not _ok(a):
+        out.update(lum_r2post=math.nan, lum_z2_log10=math.nan, z_B2=math.nan, z_REF=math.nan, r2=math.nan)
+    return out
+

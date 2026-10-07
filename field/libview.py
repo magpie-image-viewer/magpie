@@ -596,7 +596,15 @@ def merged_view(fr, row, rawf, why_raw=None):
     if rawf:
         feats.update({k: rawf.get(k) for k in merged.RAW})
     out = merged.explain(feats)
-    out.update(iso=_f(fr.get('iso')), fa_sn=_f(feats.get('fa_sn')), version=merged.MODEL_V, raw=rawf or None)
+    out.update(
+        iso=_f(fr.get('iso')),
+        fa_sn=_f(feats.get('fa_sn')),
+        version=merged.MODEL_V,
+        raw=rawf or None,
+        raw_gated=bool(rawf.get('raw_gated', False)) if rawf else False,
+        raw_gamma=float(rawf.get('raw_gamma', 1.0)) if rawf else 1.0,
+        raw_mask_px=int(rawf.get('raw_mask_px', 0)) if rawf else 0,
+    )
     if out['model'] == 'J5':
         out['why'] = merged.why_j5(feats, rawf, why_raw)
     return out

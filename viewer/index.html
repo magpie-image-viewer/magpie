@@ -6573,11 +6573,17 @@
     // Score, RAW detail, Subject Detector), then the library's own numbers and the old ones. These are the measurements of
     // the AF box and the detector, whatever the rating mode; the Rating section follows the mode.
     function libSect(fr) {
+      const rawStatus = { on: 'computed', off: 'skipped', fail: 'failed' }[fr.raw_gate] || esc(fr.raw_gate || '');
       const head = [
         ['P(sharp)', fin(fr.fa_p) ? `${fmt(fr.fa_p, 3)} · ${esc(methodOf(fr).name)}${methodOf(fr).more ? ' (' + esc(methodOf(fr).more) + ')' : ''}` : undefined],
         (b => b ? ['Motion blur (Blur Meter)', `<b style="color:${b.weak ? '#8a8a8a' : BCOL[b.lvl] || '#fff'}">${b.weak ? 'unsure' : esc(b.lvl)}</b> · ${b.sat ? '≥ ' : b.capped ? '≤ ' : ''}${fmt(b.px, 0, ' px')}${b.capped ? ' (limited by the 1/' + b.exp + ' s exposure; measured ' + fmt(b.meas, 0, ' px') + ')' : ''} along ${fmt(b.dir, 0, '°')} (0° = horizontal) · smooth length ${fmt(b.la, 0, ' px')} along, ${fmt(b.lc, 0, ' px')} across · ${b.tiles} tile${b.tiles === 1 ? '' : 's'}${b.ring ? ' (box and its surroundings)' : ''}`] : undefined)(blurOf(fr)),
         ['Fusion Score', fin(fr.mg_p) ? `P(sharp) ${fmt(fr.mg_p, 3)} · ${fr.mg_model === 'main' ? 'JPEG + RAW' : 'JPEG only'}${fr.mg_why ? ` (${esc(fr.mg_why)})` : ''}` : (fr.mg_why ? `– (${esc(fr.mg_why)})` : undefined)],
-        ['RAW Detail · Noise Gate', fr.raw_gate ? `${{ on: 'computed', off: 'skipped', fail: 'failed' }[fr.raw_gate] || esc(fr.raw_gate)}: ${esc(fr.raw_why || '')}` : undefined],
+        fr.raw_gated
+          ? ['RAW Detail · Edge Gated', `${rawStatus} (${Math.round((fr.raw_gamma || 1) * 100)}% coverage): ${esc(fr.raw_why || '')}`]
+          : ['RAW Detail · Noise Gate', fr.raw_gate ? `${rawStatus}: ${esc(fr.raw_why || '')}` : undefined],
+        fr.raw_gated && fin(fr.lum_r2post)
+          ? ['RAW Detail r2post', `${fmt(fr.lum_r2post, 3)} · γ ${fmt((fr.raw_gamma || 1) * 100, 1)}% · z2 ${fmt(fr.lum_z2_log10, 2)}`]
+          : undefined,
       ];
       const lib = [
         ...(fr.box_backend === 'cpp' ? [   // the C++ library's features and its contrast model (field/cppmodel.py)
@@ -8967,6 +8973,9 @@
         ['p_tex', 'Texture score', 0, 1, 'merged:fa_p']]],
       ['other', 'Other', [], '#6e7681', '', [
         ['hp_n', 'High-pass', -1, 5, null, LV_RD]]],
+      ['rawdetail', 'RAW Detail', [], '#e57373', '', [
+        ['lum_r2post', 'Edge-gated r2post', -1.2, -0.4, 'merged:lum_r2post', LV_RG],
+        ['raw_gamma', 'Edge coverage γ', 0, 1, null, ['high', 'mid', 'low'], '%']]],
     ];
     function lvScaleOf(ws, r) {
       const [k, , bad0, good0, sc, rw, only] = r;
@@ -9004,11 +9013,15 @@
     }
     function lvRow(d, ws, r, tips) {
       const [k, name, , , , , unit] = r, f = d.features, nz = d.noise;
-      const v = k === 'noise_sigma' ? (fin(f.noise_sigma) ? f.noise_sigma : nz?.noise_sigma) : k === 'contrast' ? (fin(f.es_c50) && fin(f.es_n50) ? f.es_c50 - f.es_n50 : undefined) : f[k];
+      const v = k === 'noise_sigma' ? (fin(f.noise_sigma) ? f.noise_sigma : nz?.noise_sigma) :
+        k === 'contrast' ? (fin(f.es_c50) && fin(f.es_n50) ? f.es_c50 - f.es_n50 : undefined) :
+        k === 'lum_r2post' ? (d.merged?.raw?.lum_r2post ?? f?.[k]) :
+        k === 'raw_gamma' ? (d.merged?.raw?.raw_gamma ?? d.merged?.raw_gamma ?? f?.[k]) :
+        f?.[k];
       if (v === undefined || v === null) return '';
       const lay = lvFeatLayers(k), s = lvScaleOf(ws, r), ok = fin(v);
       const int = ['tiles_c', 'tiles_n', 'ob_n'].includes(k), dp = k === 'noise_sigma' || k === 'noise_ref' || /^(hf|hp|ob)_/.test(k) ? 2 : 3;
-      const lvl = ok ? lvLevel(s, v) : -1, txt = ok ? (int ? v : lvF(v, dp)) + (unit === 'px' ? ' px' : '') : '–';
+      const lvl = ok ? lvLevel(s, v) : -1, txt = ok ? (int ? v : unit === '%' ? Math.round(v * 100) + ' %' : lvF(v, dp)) + (unit === 'px' ? ' px' : '') : '–';
       const tip = (tips[k] || name) + (s.rough ? ' (rough range, no calibrated scale)' : '') + (lay ? '. Click to show its layer' : '');
       return `<div class="lr${lay ? ' fl' : ''}" ${lay ? `data-lvfeat="${k}" ` : ''}title="${esc(tip)}"><span class="ln">${esc(name)}</span><b class="lval">${txt}</b>` +
         lvBar(lvSegs(s), ok ? lvT(v, s) : null, s.rough) +
@@ -9048,9 +9061,14 @@
     function lvCard(d, ws, tips, [id, title, chips, col, note, rows]) {
       const body = rows.map(r => lvRow(d, ws, r, tips)).join('');
       if (!body && !note) return '';
+      const isGated = id === 'rawdetail' && (d.merged?.raw?.raw_gated ?? d.merged?.raw_gated);
+      const cardTitle = isGated ? 'RAW Detail · Edge Gated' : title;
+      const cov = Math.round(((d.merged?.raw?.raw_gamma ?? d.merged?.raw_gamma) || 1) * 100);
       const on = chips.some(c => LV.lay[c[0]]);
       const tb = id === 'tex' && LV.lay.tex ? ['b2', 'b3'].map(t => `<span class="qb${LV.tb === t ? ' cur' : ''}" data-lvtb="${t}" title="${t === 'b2' ? 'Fine texture band' : 'Coarse texture band'}">${t}</span>`).join('') : '';
-      const head = chips.length ? chips.map(([k, n, t]) => lvChipBtn('lay:' + k, !!LV.lay[k], n, t)).join('') + tb : `<span class="lct">${esc(title)}</span>`;
+      const head = chips.length
+        ? chips.map(([k, n, t]) => lvChipBtn('lay:' + k, !!LV.lay[k], n, t)).join('') + tb
+        : `<span class="lct">${esc(cardTitle)}</span>${isGated ? ` <span class="chip" style="background:#2e7d32">${cov}% coverage</span>` : ''}`;
       return `<div class="lvc${on ? ' on' : ''}" style="--c:${col}"><div class="lch"><i class="sw"></i>${head}</div>${body}${!body ? `<div class="dim lcn">${esc(note)}</div>` : ''}</div>`;
     }
     function lvSide(d) {
@@ -9059,6 +9077,8 @@
       const ws = d.dec === 'raw' ? 'raw' : 'jpeg', tips = {};
       for (const [, fs] of LV_FGROUPS) for (const [k, tip] of fs) tips[k] = tip;
       tips.contrast = 'Fine detail minus outline steepness (es_c50 − es_n50): blur flattens fine detail first';
+      tips.lum_r2post = 'RAW fine detail: cross-plane correlation 0.15–0.25 cy/px (edge-gated)';
+      tips.raw_gamma = 'RAW edge coverage fraction γ: retained edge pixels over AF box window';
       let h = lvVerdict(d);
       const note = d.centre ? 'Frame centre: no AF box or subject' : d.points ? 'AF points: no single AF box' : d.subject ? 'Subject: ' + (SRC_NAME[d.subject.source] || d.subject.source) : '';
       if (d.fallback) h += `<div class="warn" title="${esc(d.fallback.why)}">Fallback: ${esc(lvModeName(d))}</div>`;
@@ -9076,8 +9096,14 @@
       if (d.fallback) h += `<div class="warn">Fallback: ${esc(d.fallback.why)}, so this is the ${esc(lvModeName(d))} view, not ${esc(LV_MODE[d.asked])}.</div>`;
       if (d.centre) h += '<div>Frame centre: this frame has neither a usable AF box nor a subject, so the library measured a square at the image centre. It says whether the frame has sharp detail there, nothing about focus on a subject (the frame\'s level does not come from it).</div>';
       if (d.points) h += '<div>AF points: this frame has no single AF box, so the library measured the bounding box of its in-focus points (the frame\'s level does not come from it).</div>';
-      else if (d.subject) h += `<div>Subject mode · <b style="color:${SRC_COL[d.subject.source] || '#fff'}">${esc(SRC_NAME[d.subject.source] || d.subject.source)}</b>: the tiles are those of the subject mask, not the AF box; the score uses all of them${S.occ.on ? ` except the hatched ones, rejected because something else crosses the subject there (${d.subject.tiles_rej || 0} of ${d.subject.tiles_meas || 0} tiles over the 16 grids` : ` (${d.subject.tiles_meas || 0} tiles over the 16 grids`}${d.subject.excluded ? '; the parts of the mask the Camera finder cut away next to the subject count as foreign' : ''}). M: back to AF-box mode.</div>`;
       h += lvMerged(d);
+      const mr = d.merged?.raw;
+      if (mr?.raw_gated || d.merged?.raw_gated) {
+        const gamma = mr?.raw_gamma ?? d.merged?.raw_gamma ?? 1.0;
+        const maskPx = mr?.raw_mask_px ?? d.merged?.raw_mask_px ?? 0;
+        const r2post = mr?.lum_r2post ?? d.features?.lum_r2post;
+        h += `<div><b>RAW Detail · Edge Gated</b>: r<sub>2post</sub> <b>${lvF(r2post, 3)}</b> · coverage γ <b>${lvF(gamma * 100, 1)}%</b> · mask <b>${maskPx}</b> px. High-contrast edges gated to prevent noise floor elevation.</div>`;
+      }
       const sc = d.score, lsh = `<h4>Detail Contrast · library score, ${d.dec === 'raw' ? 'RAW' : 'JPEG'} decode (secondary)</h4>`;
       const ws = d.dec === 'raw' ? 'raw' : 'jpeg', W = (k, v) => lvWord(ws, k, v);
       if (sc) {
@@ -9153,12 +9179,19 @@
     function lvMerged(d) {
       const m = d.merged;
       if (!m) return d.merged_why ? `<h4>Fusion Score · merged model</h4><div class="dim">No merged score: ${esc(d.merged_why)}. The library score below is the only one.</div>` : '';
+      const rawGated = !!(m.raw?.raw_gated ?? m.raw_gated);
+      const rawGamma = m.raw?.raw_gamma ?? m.raw_gamma;
+      const cov = Math.round((rawGamma ?? 1) * 100);
+      const gatedBadge = rawGated ? ` <span class="chip" style="background:#2e7d32">Edge Gated (${cov}% coverage)</span>` : '';
       const rows = m.terms.map(t => `<tr title="${esc(LV_MF[t.name] || t.name)}"><td>${esc(t.name)}</td><td class="r">${t.value == null ? 'missing' : lvF(t.value, 3)}</td><td class="r">${lvF(t.term, 2)}</td><td>${lvWord('merged', t.name, t.value)}</td></tr>`).join('');
-      let h = `<h4>Fusion Score · merged model</h4><div class="lvp" title="${esc(lvMergedTitle(m))}">P(sharp) <b>${lvF(m.p, 3)}</b> ${lvLevelChip(m.p, LV_P_MERGED)}<span class="dim">${m.model === 'main' ? 'JPEG + RAW' : 'JPEG only'} · AF box · ISO ${lvF(m.iso, 0)}${m.model === 'main' && m.noise ? ` · noise σ ${lvF(m.noise.value, 2)}${m.noise.clipped ? ' (' + m.noise.clipped + ' limit)' : ''}` : ''}</span></div>`;
+      let h = `<h4>Fusion Score · merged model</h4><div class="lvp" title="${esc(lvMergedTitle(m))}">P(sharp) <b>${lvF(m.p, 3)}</b> ${lvLevelChip(m.p, LV_P_MERGED)}${gatedBadge}<span class="dim">${m.model === 'main' ? 'JPEG + RAW' : 'JPEG only'} · AF box · ISO ${lvF(m.iso, 0)}${m.model === 'main' && m.noise ? ` · noise σ ${lvF(m.noise.value, 2)}${m.noise.clipped ? ' (' + m.noise.clipped + ' limit)' : ''}` : ''}</span></div>`;
       if (m.model === 'J5') h += `<div class="warn">JPEG-only model (J5): ${esc(m.why)}.</div>`;
       h += `<table><tr><td>intercept${m.model === 'main' ? ' + noise' : ''}</td><td></td><td class="r">${lvF(m.bias, 2)}</td><td></td></tr>${rows}` +
         `<tr class="sum"><td>z</td><td></td><td class="r">${lvF(m.logit, 2)}</td><td></td></tr></table>` +
         `<div class="dim">Same value in the JPEG and RAW views. JPEG terms from the stored row${m.raw ? (m.raw.stored ? `; RAW features from the analysis pass (${lvF(m.raw.ms, 0)} ms, ${esc(m.raw.decoder)})` : `; RAW features ${lvF(m.raw.ms.decode + m.raw.ms.features, 0)} ms (${esc(m.raw.decoder)} + ${esc(m.raw.backend)})`) + (m.model === 'J5' ? ', not used by J5' : '') : ''}. Missing values count as the median.</div>`;
+      if (rawGated && fin(m.raw?.lum_r2post)) {
+        h += `<div class="dim">Edge-gated RAW detail: r<sub>2post</sub> <b>${lvF(m.raw.lum_r2post, 3)}</b> · edge coverage γ <b>${cov}%</b>${m.raw.raw_mask_px ? ` (${m.raw.raw_mask_px} mask px)` : ''}.</div>`;
+      }
       return h;
     }
     function lvGeo(cv, d, r) {
