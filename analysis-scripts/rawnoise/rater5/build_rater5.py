@@ -382,6 +382,10 @@ def stage_v2(a):
 _M = None
 
 
+_AF = {}  # (dir, file) -> row of work/af/frames.csv (the af_field run of current main)
+_FALLBACK = [0]  # calls of the patched rawfeat.noise_a (a reading fell back to the pooled ISO slope)
+
+
 def init_read(work):
     global _M
     try:
@@ -394,13 +398,22 @@ def init_read(work):
     from field import rawfeat
 
     # main no longer has rawfeat.noise_a(iso) (Frame Noise replaced the ISO table); the pickers and edge.py call it only
-    # for the predicted noise of a diagnostic and as a fallback, so it is the median pooled slope of the same ISO here
+    # for the predicted noise of a diagnostic and as a fallback, so it is the median pooled slope of the same ISO here.
+    # Every call is counted (_FALLBACK) and read_job writes the count to the row. The v1 reading does NOT use it: see
+    # runtime_v1 and the a_lum of read_job (the first version of this builder passed the ISO as the slope a)
     pool = {}
     for r in read_csv(os.path.join(work, 'v2.csv')):
         if r.get('noise_a') and r.get('pool_key'):
             pool.setdefault(float(r['pool_key'].split('|')[1]), []).append(float(r['noise_a']))
     med = {k: float(np.median(v)) for k, v in pool.items()}
-    rawfeat.noise_a = lambda iso: med.get(float(iso), float(np.median(list(med.values()))))
+
+    def noise_a(iso):
+        _FALLBACK[0] += 1
+        return med.get(float(iso), float(np.median(list(med.values()))))
+
+    rawfeat.noise_a = noise_a
+    for r in read_csv(os.path.join(work, 'af', 'frames.csv')):
+        _AF[(r['dir'], r['file'])] = r
     import measure
 
     import tilejob4
@@ -408,6 +421,57 @@ def init_read(work):
     tilejob4.patch_measurer()
     measure.KEEP = 2
     _M = measure.Measurer(work, os.path.join(work, 'mframes'))
+
+
+def af_row(it):
+    """the af_field row of the item's frame (dir of cand.csv = folder of the link, so the key is the link's folder)"""
+    return _AF.get((os.path.basename(os.path.dirname(it['rel'])), it['file'])) or _AF.get((it.get('dir'), it['file']))
+
+
+def chain_slope(row, nz):
+    """(a, step) of the Frame Noise chain (framenoise.resolve) for a frame whose own estimate is not usable: the frame's
+    own record (nz, rawgate.features noise) is appended to the records of the af_field rows with the RAW features on"""
+    from field import framenoise, rawgate
+
+    f = rawgate._f
+    keyed = [
+        dict(iso=f(r.get('iso')), model=r.get('Model'), shutter=r.get('ShutterMode'), nbits=f(r.get('raw_nbits')),
+             a=f(r.get('raw_a')), a_se=f(r.get('raw_a_se')), n_bins=f(r.get('raw_bins')), m_w=f(r.get('raw_mw')),
+             b_g=f(r.get('raw_bg')), contam=f(r.get('raw_contam')))
+        for r in _AF.values() if r.get('raw_gate') == 'on'
+    ]  # fmt: skip
+    keyed.append(dict(iso=f(row.get('iso')), model=row.get('Model'), shutter=row.get('ShutterMode'), nbits=nz['nbits'],
+                      a=nz['a'], a_se=nz['a_se'], n_bins=nz['n_bins'], m_w=nz['m_w'], b_g=nz['b_g'], contam=nz['contam']))  # fmt: skip
+    a_used, step = framenoise.resolve(keyed)
+    return float(a_used[-1]), int(step[-1])
+
+
+def runtime_v1(path, row):
+    """v1 as the runtime computes it, forced on whatever the noise gate says: the a-independent sums of the AF box
+    window (rawgate.features), the Frame Noise slope of the frame (the chain value of the af_field row, else the
+    frame's own estimate), lum_from_sums with the Diffraction Correction of the row, then the merged RAW proxy of the
+    reading (readings.v1). -> dict(v1, lum_r2post, lum_z2_log10, a, step, mg_main (merged8 'main' p on these RAW inputs))"""
+    import readings as RD
+
+    from field import cppmodel, diffraction, merged, rawfeat, rawgate
+
+    f = rawgate.features(path, row, threads=1)
+    nz = f['noise']
+    r2 = dict(row)
+    if not math.isfinite(rawgate._f(r2.get('raw_a_used'))):  # a gate-off row has no stored own estimate
+        r2.update(raw_a=nz['a'], raw_a_se=nz['a_se'], raw_bins=nz['n_bins'], raw_mw=nz['m_w'], raw_bg=nz['b_g'],
+                  raw_contam=nz['contam'])  # fmt: skip
+    a, step = rawgate.noise_of(r2)
+    if not math.isfinite(a):  # own estimate not usable: the chain over the frames the runtime scored (pool, slope)
+        a, step = chain_slope(r2, nz)
+    lum = rawfeat.lum_from_sums(f['sums'], a, diffraction.r2_shift(r2) or 0.0)
+    feats = {k: row.get(k) for k in merged.JPEG + merged.NOISE}
+    feats['fa_p'] = cppmodel.lib_level(row)[0]  # the library's box-only p (the row's fa_p column holds the merged p)
+    feats['fa_tile75'] = diffraction.tile75(row)
+    feats.update(lum_r2post=lum['lum_r2post'], lum_z2_log10=lum['lum_z2_log10'])
+    tot = RD.v1(feats)[0] if all(math.isfinite(lum[k]) for k in ('lum_r2post', 'lum_z2_log10')) else math.nan
+    mg = merged.score(feats) if merged.which(feats) == 'main' else math.nan
+    return dict(v1=tot, lum_r2post=lum['lum_r2post'], lum_z2_log10=lum['lum_z2_log10'], a=a, step=int(step), mg_main=mg)
 
 
 def zone_snr(b, a_fn, bg):
@@ -427,18 +491,26 @@ def read_job(job):
     import edge as E
     import v3
 
-    from field import framenoise
+    from field import cppmodel, framenoise
 
     idx, rel, box = job
     out = dict(idx=idx, rel=rel, err='')
+    fb0 = _FALLBACK[0]
     t0 = time.perf_counter()
     try:
+        row = af_row(_M.items[rel])
+        rv = runtime_v1(_M.prep(rel)['path'], row)
+        _M.prep(rel)['bundle']['a_lum'] = rv['a']  # the slope lum_features takes (it was the ISO in the first version)
         res = _M.measure_box(rel, tuple(box))
-        out['v1'] = res['readings'][1]['score']
+        out['v1_meas'] = res['readings'][1]['score']  # the Measurer's v1 with a_lum (no Diffraction Correction)
         out['v2'] = res['readings'][2]['score']
         out['v2_state'] = res['readings'][2].get('state')
         out['jpeg_j5'] = res['readings'][0]['score']
         out['fa_tile75'] = res['fa_tile75']
+        out.update(v1=rv['v1'], lum_r2post=rv['lum_r2post'], lum_z2_log10=rv['lum_z2_log10'], a_lum=rv['a'], a_step=rv['step'],
+                   mg_main=rv['mg_main'], mg_p=float(row['mg_p']) if row.get('mg_p') not in (None, '') else math.nan,
+                   mg_model=row.get('mg_model'), raw_gate=row.get('raw_gate'),
+                   fa_p_lib=cppmodel.lib_level(row)[0])  # fmt: skip
         t1 = time.perf_counter()
         sc = v3.scores(_M, rel, tuple(box))
         out['n1'], out['n4'] = sc.get('n1'), sc.get('n4')
@@ -459,6 +531,7 @@ def read_job(job):
             a_fn, out['a_src'] = b['a'], 'v2:' + type(e).__name__
         snr, m = zone_snr(b, a_fn, b['bgr'])
         out.update(snr=snr, m=m, a=a_fn, bgr=b['bgr'])
+        out['noise_a_fallbacks'] = _FALLBACK[0] - fb0  # calls of the pooled ISO fallback during this item's readings
         out.update(
             ms_v12=1e3 * (t1 - t0),
             ms_n=1e3 * (t2 - t1),
@@ -506,9 +579,54 @@ def stage_items(a):
     items5.run(a)
 
 
+def stage_fix(a):
+    """strata_fix.csv: the rows of the hidden strata.csv whose frame lies under the local raw root, with the readings of
+    work/readings.csv (the fixed read stage of current main) in place of the old ones; the old values stay as old_<k>. v1 is
+    the runtime v1 (runtime_v1), mg_p the af_field merged p of the frame (what the runtime shows), fa_p the library's
+    box-only JPEG p (the old column of that name held the merged p), mg_main the merged 'main' model on the forced RAW inputs"""
+    work = os.path.join(a.out, 'work')
+    old = read_csv(os.path.join(R5DIR, 'strata.csv'))
+    rd = {r['rel']: r for r in read_csv(os.path.join(work, 'readings.csv'))}
+    items = {it['path']: it for it in json.load(open(os.path.join(work, 'items.json')))}
+    rows = []
+    for s in old:
+        it = items.get(s['path'])
+        if it is None:
+            continue
+        r = rd[it['rel']]
+        o = dict(s)
+        for k in ('v1', 'v2', 'n1', 'n4', 'e1', 'mg_p', 'fa_p', 'zone_snr'):
+            o['old_' + k] = s[k] if k != 'zone_snr' else s['zone_snr']
+        for k in (
+            'v1',
+            'v2',
+            'n1',
+            'n4',
+            'e1',
+            'mg_p',
+            'mg_main',
+            'lum_r2post',
+            'a_lum',
+            'a_step',
+            'raw_gate',
+            'mg_model',
+            'noise_a_fallbacks',
+        ):
+            o[k] = r.get(k, '')  # fmt: skip
+        o['fa_p'] = r['fa_p_lib']
+        o['zone_snr'] = r['snr']
+        rows.append(o)
+    dst = os.path.join(a.out, 'strata_fix.csv')
+    with open(dst, 'w', newline='') as f:
+        w = csv.DictWriter(f, list(rows[0].keys()))
+        w.writeheader()
+        w.writerows(rows)
+    print('strata_fix', len(rows), dst)
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('stage', choices=['select', 'af', 'cand', 'v2', 'read', 'items'])
+    ap.add_argument('stage', choices=['select', 'af', 'cand', 'v2', 'read', 'items', 'fix'])
     ap.add_argument('--out', default=R5DIR)
     ap.add_argument('--jobs', type=int, default=8)
     ap.add_argument('--limit', type=int, default=0)
