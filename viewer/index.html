@@ -8366,7 +8366,8 @@
       const sel = d.source === 'pattern' ? 'pattern:' + d.pattern : 'auto';
       const opts = [['auto', 'Sharp frame here'], ...d.patterns.map(([k, n]) => ['pattern:' + k, 'Pattern: ' + n])]
         .map(([v, n]) => `<option value="${v}"${v === sel ? ' selected' : ''}>${esc(n)}</option>`).join('');
-      const pxr = (g, i) => i === 0 ? (o.diffraction ? `≤ ${fmt(o.sharp_eff, 1)} px*` : `≤ ${g.hi} px`) : g.hi == null ? `> ${g.lo} px` : `${i === 1 && o.diffraction ? fmt(o.sharp_eff, 1) : g.lo}–${g.hi} px`;
+      const ef = o.eff_px && fin(o.airy_px) ? o.eff_px : null, ev = (v, k) => ef ? fmt(ef[k], 1) : v;   // limits with the Airy width in quadrature
+      const pxr = (g, i) => i === 0 ? `≤ ${ev(g.hi, 0)} px${o.diffraction ? '*' : ''}` : g.hi == null ? `> ${ev(g.lo, 2)} px` : `${ev(g.lo, i - 1)}–${ev(g.hi, i)} px`;
       const sw = d.grades.map((g, i) => `<div class="g" style="--c:${RATE[g.key].col}"><img src="${g.swatch}" width="${d.size}" height="${d.size}"` +
         ` style="width:${cs}px;height:${cs}px" alt="${esc(g.name)}" title="${esc(g.name)}: blurred by a ${g.rep} px disc">` +
         `<div class="gn"><i>${i + 1}</i>${esc(g.name)}</div><div class="gr">${pxr(g, i)}</div></div>`).join('');
@@ -8384,8 +8385,8 @@
       const pit = `pixel pitch ${fmt(d.pitch_um, 2)} µm, ${esc(d.pitch_src)}`;
       const fn = fin(o.mag) && o.mag > 0.05 ? `f/${fmt(o.n_eff, 1)} (f/${fmt(o.fnum, 1)} at 1:${fmt(1 / o.mag, 2)})` : `f/${fmt(o.fnum, 1)}`;
       const dl = o.diffraction
-        ? `<div class="bn dl">* Diffraction: the Airy disc at ${fn} is ${fmt(o.airy_px, 1)} px (${pit}), above the ${d.limits[0]} px Sharp limit. Sharp here means at the diffraction limit.</div>`
-        : fin(o.airy_px) ? `<div class="bn">Diffraction: Airy disc ${fmt(o.airy_px, 1)} px at ${fn} (${pit}), below the Sharp limit.</div>` : '';
+        ? `<div class="bn dl">* Diffraction: the Airy blur at ${fn} is equivalent to a ${fmt(o.airy_px, 1)} px disc (${pit}), above the ${d.limits[0]} px Sharp limit. Sharp here means at the diffraction limit. Every grade limit includes it in quadrature.</div>`
+        : fin(o.airy_px) ? `<div class="bn">Diffraction: Airy blur equivalent to a ${fmt(o.airy_px, 1)} px disc at ${fn} (${pit}), below the Sharp limit; it is added to every grade limit in quadrature.</div>` : '';
       const opt = !fin(o.mag) ? `<div class="bn">Optics: magnification ${esc(o.mag_src)}; no diffraction floor or depth of field; sensor diagonal ${fin(o.sensor_diag_mm) ? fmt(o.sensor_diag_mm, 1) + ' mm' : 'unknown'}.</div>` : `<div class="bn">Optics: magnification 1:${fmt(1 / o.mag, o.mag > 0.1 ? 2 : 0)} (${esc(o.mag_src)}); sensor diagonal ${fin(o.sensor_diag_mm) ? fmt(o.sensor_diag_mm, 1) + ' mm' : 'unknown'} (${esc(o.sensor_src)}); circle of confusion ${fin(o.coc_mm) ? fmt(1000 * o.coc_mm, 1) + ' µm' : 'unknown'}${fin(o.dof_mm) ? `; depth of field ${fmt(o.dof_mm, o.dof_mm < 10 ? 2 : 0)} mm` : ''}.</div>`;
       const src = ref.kind === 'crop'
         ? `Reference: <b>${ref.file ? esc(ref.file) : 'a sharp frame of this shoot'}</b> (${esc(ref.why)}), ${ref.subject ? 'the selected subject' : 'the AF-box area'} at 100 %. It already carries the lens, diffraction and JPEG blur; each swatch adds a disc of the grade's middle size (Very soft: its lower limit).`
