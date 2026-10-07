@@ -59,7 +59,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from field import boxbackend, burst as B, cpus, fastmeta, report  # noqa: E402
 from field import paths as mounts  # noqa: E402  (camera mount check)
 
-CACHE_V = 'c3'  # c3: the RAW features use the frame's own noise slope (Frame Noise), + columns raw_a*, raw_sums; c2: Diffraction Correction in the stored fa_p, fa_level and lum_r2post, + columns diff*
+CACHE_V = 'c4'  # c4: the Frame Noise gates are measured (texture reading contam >= 0.97), not ISO numbers, + column raw_contam; c3: the RAW features use the frame's own noise slope (Frame Noise), + columns raw_a*, raw_sums; c2: Diffraction Correction in the stored fa_p, fa_level and lum_r2post, + columns diff*
 # (field/diffraction.py). Frame-row cache version: bump (c2, c3, ...) when a row's contents change. The 'c' series replaced
 # the 'f' series (f4 to f22) on 2026-10-05; the prefix differs so no old row can match a new key.
 DROP = ('gdesc', 'bdesc', 'focus_pts', 'path', 'box_es_dirs')

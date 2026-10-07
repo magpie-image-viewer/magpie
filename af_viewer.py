@@ -523,7 +523,12 @@ def rescore(df):
     if 'box_backend' in df:  # cpp rows: their own model (field/cppmodel.py) on the lib_* features
         cpp = ((df['box_backend'] == 'cpp') & (df.af_mode == 'single')).to_numpy()
         if cpp.any():
-            cols = [c for c in df.columns if c.startswith((cppmodel.PREFIX, 'fa_', 'mg_')) or c == 'iso']
+            # the aperture columns give the AF box's widths their Diffraction Correction (cppmodel.classify_row)
+            cols = [
+                c
+                for c in df.columns
+                if c.startswith((cppmodel.PREFIX, 'fa_', 'mg_')) or c == 'iso' or c in diffraction.INPUTS
+            ]
             for i, r in zip(np.nonzero(cpp)[0], df.loc[cpp, cols].to_dict('records')):
                 pb[i] = boxbackend.rescore_row(dict(r, box_backend='cpp'))
     df['fa_p'] = [p for p, _ in pb]

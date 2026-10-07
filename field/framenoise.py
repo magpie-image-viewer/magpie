@@ -9,14 +9,19 @@ out, so the subject's own texture never enters. There is no table of cameras, le
 frame or from the other frames of the folder.
 
 Chain (resolve), per frame, first step that applies:
-  1 frame   the frame's own a, when ISO >= ISO_MIN, a finite and positive, at least MIN_BINS bins, and the relative
-            standard error of the predicted variance at the AF window's mean <= SE_MAX
+  1 frame   the frame's own a, when it is finite and positive, has at least MIN_BINS bins, its texture reading contam
+            is at least CONTAM_MIN, and the relative standard error of the predicted variance at the AF window's
+            mean is <= SE_MAX
   2 pool    the median a of the step-1 frames with the same key (camera model, ISO, bit depth, shutter mode)
-  3 slope   the median a / ISO of the step-1 frames of the same (camera model, bit depth) with ISO >= ISO_SLOPE,
-            times the frame's ISO
+  3 slope   the median a / ISO of all step-1 frames of the same (camera model, bit depth), times the frame's ISO
   4 none    no a: the frame has no RAW readings (it is scored from the JPEG features alone)
-Below ISO_MIN the estimate is biased high on textured frames (the shot noise is under the texture of even the
-quietest tiles), so those frames take a from their pool or the slope. The step is stored with each frame.
+The gate is the frame's own measurement, not its ISO. contam is the library's reading of how far texture reaches into
+the lower quartile of the tile variances (the median over the mean bins of the q10 / q25 ratio, over its white-noise
+value): the lower quartile of a textured frame is biased high, and its tile variances spread more than noise does, so
+contam falls below 1. On the 850-frame study set and 20 cross-body samples (the median a of each frame's (model, ISO,
+bits, shutter) pool as the reference) contam >= 0.97 keeps 1 of 24 frames whose a is more than 10 % above the pool
+median and rejects 39 of 826 good ones; the old rule (ISO >= 800) kept all 24 and rejected 37 good ones. The step is
+stored with each frame.
 
 The library is loaded through field/cppbox.py. An older build without the export leaves `available()` False and
 `reason` says to rebuild sharplib; the RAW readings are then off.
@@ -28,10 +33,9 @@ import numpy as np
 
 from field import imgapi
 
-ISO_MIN = 800  # step 1 needs ISO at or above this
+CONTAM_MIN = 0.97  # step 1: smallest texture reading (NoiseFrame.contam); below it texture has reached the quartile
 SE_MAX = 0.05  # step 1: largest relative standard error of the predicted variance at the window mean
 MIN_BINS = 3  # step 1: fewest mean bins in the fit
-ISO_SLOPE = 1600  # step 3 takes its slope a / ISO from frames at or above this ISO
 EXCLUDE_PX = 64  # sensor px around the AF window left out of the tiles
 STEP_FRAME, STEP_POOL, STEP_SLOPE, STEP_NONE = 1, 2, 3, 4
 STEP_NAMES = {STEP_FRAME: 'frame', STEP_POOL: 'pool', STEP_SLOPE: 'slope', STEP_NONE: 'none'}
@@ -170,13 +174,13 @@ def rel_se(r):
 
 
 def own_ok(r):
-    """step 1 applies to this frame's own estimate. r: dict with iso, a, a_se, n_bins, m_w, b_g"""
+    """step 1 applies to this frame's own estimate. r: dict with a, a_se, n_bins, contam, m_w, b_g"""
     try:
         return bool(
-            float(r['iso']) >= ISO_MIN
-            and math.isfinite(float(r['a']))
+            math.isfinite(float(r['a']))
             and float(r['a']) > 0
             and int(r['n_bins']) >= MIN_BINS
+            and float(r['contam']) >= CONTAM_MIN  # NaN fails
             and rel_se(r) <= SE_MAX
         )
     except (KeyError, TypeError, ValueError):
@@ -190,15 +194,15 @@ def _key(r):
 def resolve(recs):
     """the a each frame uses, and the chain step that gave it.
 
-    recs: list of dicts (one per frame with RAW data) with iso, model, shutter, nbits, a, a_se, n_bins, m_w, b_g; a is
-    NaN for a frame whose estimate failed. Returns (a_used float array, step int array), steps STEP_*; a is NaN at
+    recs: list of dicts (one per frame with RAW data) with iso, model, shutter, nbits, a, a_se, n_bins, contam, m_w,
+    b_g; a is NaN for a frame whose estimate failed. Returns (a_used float array, step int array), steps STEP_*; a is NaN at
     STEP_NONE. The chain is described in the module docstring; pools and slopes use the step-1 frames of the list only."""
     ok = [own_ok(r) for r in recs]
     pools, slopes = {}, {}
     for r, o in zip(recs, ok):
         if o:
             pools.setdefault(_key(r), []).append(float(r['a']))
-            if float(r['iso']) >= ISO_SLOPE:
+            if float(r['iso']) > 0:
                 slopes.setdefault((r.get('model'), r.get('nbits')), []).append(float(r['a']) / float(r['iso']))
     pool_med = {k: float(np.median(v)) for k, v in pools.items()}
     slope_med = {k: float(np.median(v)) for k, v in slopes.items()}
