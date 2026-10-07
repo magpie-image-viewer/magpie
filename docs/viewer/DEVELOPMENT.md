@@ -38,7 +38,7 @@ Notes for changing `af_viewer.py`, `viewer/index.html` and the `field/` modules 
 
 Notes:
 
-- A change that renames a stored column (the 2026-10 move of `band` to `level`) without a bump leaves old rows in `cache.json` that lack the new column. While `CACHE_V` stays `c1`, clear the caches by hand: reset *Focus results* in the *Caches* section of the settings page, or stop the viewer and delete `cache.json` in its state folder (`<state-dir>`, default `field/_viewer/`) and the `field/*/cache.json` files of the field tool. Never delete the ratings file.
+- A change that renames a stored column (the 2026-10 move of `band` to `level`) without a bump leaves old rows in `cache.json` that lack the new column. Without a `CACHE_V` bump, clear the caches by hand: reset *Focus results* in the *Caches* section of the settings page, or stop the viewer and delete `cache.json` in its state folder (`<state-dir>`, default `field/_viewer/`) and the `field/*/cache.json` files of the field tool. Never delete the ratings file.
 - A `CACHE_V` bump also invalidates the field tool's caches (`field/*/cache.json`), because they share the key format. The old rows stay in the files and are ignored. The first load of each folder after the bump takes as long as a first-time analysis.
 - Record each bump in the comment next to the constant: `CACHE_V = 'f5'     # f4: ...; f5: + outline blur fa_ob, fa_obn`.
 - After a `MODEL_V` bump, also update the level-purity comment next to `LEVELS` and the AUC figures in the docstring of `focus_abs.py` if they changed, and update [FOCUS-MODEL.md](FOCUS-MODEL.md).

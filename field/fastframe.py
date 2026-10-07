@@ -26,6 +26,7 @@ from PIL import Image
 from field import (
     blurmeter,
     cr3,
+    diffraction,
     orf,
     fastbox,
     fastmeta,
@@ -267,6 +268,7 @@ def analyse(path, tile_dir=None, box_measure=None, classify=None):
             row.update(focus_abs.subject_empty(ran=False))
             if classify is not None:
                 row['fa_p'], row['fa_level'] = classify(row)
+                row.update(diffraction.row_cols(row))  # flag and terms of the Diffraction Correction the level used
         # Blur Meter on the crop already decoded (the AF box, or the union box of a multi frame, and its ring): no extra
         # decode, display only
         row.update(blurmeter.row_cols(blurmeter.rate_crop(crop, lb), exp_s=e.get('ExposureTime')))
