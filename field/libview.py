@@ -36,7 +36,7 @@ from collections import OrderedDict
 import numpy as np
 from PIL import Image
 
-from field import cppbox, cppmodel, merged, rawcrop, rawfeat_cpp, rawgate, tjdec
+from field import cppbox, cppmodel, diffraction, merged, rawcrop, rawfeat_cpp, rawgate, tjdec
 
 MARGIN = 32  # the library's margin around the box (boxbackend.cpp_box_measure.margin)
 CACHE_N = 6  # results kept (a few frames around the current one)
@@ -588,6 +588,9 @@ def merged_view(fr, row, rawf, why_raw=None):
         return None
     feats = {k: row.get(k, fr.get(k)) for k in merged.JPEG + merged.NOISE}
     feats['fa_p'] = cppmodel.lib_level(row)[0] if cppmodel.has_features(row) else fr.get('fa_p')
+    feats['fa_tile75'] = diffraction.tile75(
+        {**fr, **row}
+    )  # Diffraction Correction of the steepness (field/diffraction.py)
     if _f(feats['fa_p']) is None or merged.no_edge(feats):
         return None
     if rawf:

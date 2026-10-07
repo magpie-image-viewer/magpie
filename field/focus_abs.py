@@ -118,8 +118,10 @@ P_COEF = {
 # covers at most BOX_OFF_COV of it: the subject lies outside the box, so the subject stage does not rate the
 # box (fa4c). Before, p_bird's no-box-p submodel gave such a box the level of a bird elsewhere in the frame.
 BOX_OFF_COV = 0.0
-MODEL_V = 'fa4c'  # bump when the coefficients or levels change (stored with the user's viewer ratings)
+MODEL_V = 'fa4d'  # bump when the coefficients or levels change (stored with the user's viewer ratings)
 # fa4c: the subject stage skips an unmeasured AF box that lies off the subject
+# fa4d: the box p of a cpp row (fa_p) carries the Diffraction Correction of its widths (field/diffraction.py); the
+# python coefficients above are unchanged
 
 
 def box_off_subject(b, s_cov):

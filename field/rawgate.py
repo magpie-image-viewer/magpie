@@ -445,9 +445,10 @@ def _box(row):
 
 def features(path, row, threads=0):
     """the two RAW features of the frame's AF box: dict(lum_r2post, lum_z2_log10, backend, decoder, window, ms);
-    raise Unavailable(why). One decode covers the analysis window and the optical-black strip (the same rows).
+    lum_r2post carries the Diffraction Correction (field/diffraction.py) when the row has the aperture and the pixel
+    pitch; raise Unavailable(why). One decode covers the analysis window and the optical-black strip (the same rows).
     threads: rawfeat_cpp threads (0: the library default)"""
-    from field import rawcrop, rawfeat, rawfeat_cpp
+    from field import diffraction, rawcrop, rawfeat, rawfeat_cpp
 
     box = _box(row)
     if not str(path).lower().endswith('.cr3'):
@@ -491,8 +492,14 @@ def features(path, row, threads=0):
     )
     t2 = time.perf_counter()
     num = lambda v: float(v) if v is not None and math.isfinite(float(v)) else math.nan
+    post = num(f['lum_r2post'])
+    shift = diffraction.r2_shift(
+        row
+    )  # Diffraction Correction: r2 - delta_r2 before the posterior (z2 stays as measured)
+    if shift is not None and math.isfinite(num(f['r2'])):
+        post = rawfeat.posterior(f['r2'], f['z_B2'], f['z_REF'], shift)
     return dict(
-        lum_r2post=num(f['lum_r2post']),
+        lum_r2post=post,
         lum_z2_log10=num(f['lum_z2_log10']),
         backend=rawfeat_cpp.backend(),
         decoder=inf['backend'],
@@ -570,14 +577,20 @@ def score_frames(df):
     single-box frames get one (fa_p is the library's box-only p, cppmodel.lib_level); the other rows keep the
     backend's own model (mg_p NaN, with mg_why saying why)."""
     import numpy as np
-    from field import cppmodel, merged
+    from field import cppmodel, diffraction, merged
 
     n = len(df)
     P, MOD, WHY = np.full(n, np.nan), np.full(n, '', object), np.full(n, '', object)
     cpp = (df['box_backend'] == 'cpp').to_numpy() if 'box_backend' in df else np.zeros(n, bool)
     single = (df['af_mode'] == 'single').to_numpy() if 'af_mode' in df else np.zeros(n, bool)
     cols = [
-        c for c in df.columns if c.startswith(cppmodel.PREFIX) or c in merged.JPEG or c in RAW_COLS or c in merged.NOISE
+        c
+        for c in df.columns
+        if c.startswith(cppmodel.PREFIX)
+        or c in merged.JPEG
+        or c in RAW_COLS
+        or c in merged.NOISE
+        or c in diffraction.INPUTS
     ]
     recs = df[cols].to_dict('records')
     for i in range(n):
@@ -594,6 +607,7 @@ def score_frames(df):
             continue
         feats = {k: r.get(k) for k in merged.JPEG + merged.NOISE}
         feats['fa_p'] = lp
+        feats['fa_tile75'] = diffraction.tile75(r)
         rawf, why = stored(r)
         if rawf is None and why is None:
             why = 'the row was analysed before the RAW step (clear the cache to analyse the folder again)'

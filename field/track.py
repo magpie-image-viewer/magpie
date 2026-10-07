@@ -1468,7 +1468,21 @@ def _crawl_follow(ah, rng, out, tr, g0, cue=False):
 
 # ---- sharpness of a tracked box ---------------------------------------------------------------------------
 
-ROW_KEYS = ('iso', 'Model', 'img_w', 'img_h', 'file', 'dir', 'HighISONoiseReduction', 'PictureStyle', 'Sharpness')
+ROW_KEYS = (
+    'iso',
+    'Model',
+    'img_w',
+    'img_h',
+    'file',
+    'dir',
+    'HighISONoiseReduction',
+    'PictureStyle',
+    'Sharpness',
+    'fnum',
+    'fl',
+    'fd_mm',
+    'sensor_diag',
+)  # the last four: the Diffraction Correction inputs (field/diffraction.py)
 
 
 def measure(path, jpg, row, box):
@@ -1477,7 +1491,7 @@ def measure(path, jpg, row, box):
     on) and the merged P(sharp) with its level (field/merged.py). row: the frame's stored row (iso, Model).
     Display only: nothing is stored.
     -> dict(box, lib_p, lib_level, p, level, model, fa_sn, raw_gate, raw_why, ms) or dict(box, error)"""
-    from field import boxbackend, cppmodel, merged, rawgate, sharp
+    from field import boxbackend, cppmodel, diffraction, merged, rawgate, sharp
 
     t0 = time.perf_counter()
     W, H, _ = tjdec.header(jpg)
@@ -1512,6 +1526,7 @@ def measure(path, jpg, row, box):
     feats = {k: r.get(k) for k in merged.JPEG + merged.NOISE}  # fa_sn: this box's own noise sigma
     lp, lb = cppmodel.lib_level(r) if cppmodel.has_features(r) else (float('nan'), 'nodata')
     feats['fa_p'] = lp
+    feats['fa_tile75'] = diffraction.tile75(r)
     feats.update({k: r.get(k) for k in merged.RAW})
     num = lambda v: float(v) if v is not None and np.isfinite(float(v)) else None
     out = dict(

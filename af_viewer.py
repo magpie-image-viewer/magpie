@@ -246,7 +246,11 @@ FRAME_COLS = [
     'mg_why',
     'raw_gate',
     'raw_why',
-]  # merged model (field/rawgate.py score_frames)
+    'diff',
+    'diff_neff',
+    'diff_sa',
+    'diff_dr2',
+]  # merged model (field/rawgate.py score_frames); the last four: Diffraction Correction (field/diffraction.py)
 FRAME_COLS += [
     c for c in fastmeta.KEYS if c not in FRAME_COLS
 ]  # R5 Mark II maker-note tags (field/fastmeta.py KEYS), empty elsewhere

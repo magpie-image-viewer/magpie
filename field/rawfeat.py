@@ -186,6 +186,15 @@ def _bins(H, W):
     return m
 
 
+def posterior(r2, z2, zr, shift=0.0):
+    """lum_r2post: the log10 band ratio r2 (shift, the diffraction term delta_r2 of field/diffraction.py, taken off it
+    when r2 is finite) shrunk toward the prior PRIOR_R (sd 0.5) by its variance from the band detection SNRs z2 (fine
+    band) and zr (reference band); r2 NaN (no signal in the reference band) reads -3.0 and is not shifted"""
+    v = (1 / max(z2, Z_FLOOR) ** 2 + 1 / max(zr, Z_FLOOR) ** 2) / np.log(10) ** 2
+    rhat = r2 - shift if np.isfinite(r2) else -3.0
+    return float((rhat / v + PRIOR_R / PRIOR_VAR) / (1 / v + 1 / PRIOR_VAR))
+
+
 def lum_features(win, ph, black, ob, iso, origin=(0, 0), a_scale=1.0):
     """lum_r2post, lum_z2_log10 and diagnostics of one RAW window.
 
@@ -252,9 +261,7 @@ def lum_features(win, ph, black, ob, iso, origin=(0, 0), a_scale=1.0):
     sr = float(x[list(REF)].sum())
     z2, zr = zs(B2), zs(REF)
     r2 = float(np.log10(max(s2, 1e-3 * abs(sr)) / sr)) if sr > 0 else float('nan')
-    v = (1 / max(z2, Z_FLOOR) ** 2 + 1 / max(zr, Z_FLOOR) ** 2) / np.log(10) ** 2
-    rhat = r2 if np.isfinite(r2) else -3.0
-    post = float((rhat / v + PRIOR_R / PRIOR_VAR) / (1 / v + 1 / PRIOR_VAR))
+    post = posterior(r2, z2, zr)
     return dict(
         lum_r2post=post,
         lum_z2_log10=float(np.log10(max(z2, Z_FLOOR))),

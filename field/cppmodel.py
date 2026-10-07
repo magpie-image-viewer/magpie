@@ -41,9 +41,10 @@ import math, os
 import numpy as np
 
 PREFIX = 'lib_'
-MODEL_V = 'lib3g16c'  # the library's version-3 contrast model on 16 tile grids (bump when the library's
+MODEL_V = 'lib3g16d'  # the library's version-3 contrast model on 16 tile grids (bump when the library's
 # features, DEFAULT or the rules change: cached rows with another value are re-analysed);
-# c: the noise and grain estimates leave clipped 16 px blocks out (sharplib clip-noise)
+# c: the noise and grain estimates leave clipped 16 px blocks out (sharplib clip-noise);
+# d: Diffraction Correction of the widths es_c50, es_n50, ob_q25 before the model (field/diffraction.py), coefficients unchanged
 
 # src/sharp.cpp model_default() (library ABI 4, 16 tile grids, 14682c5)
 DEFAULT = dict(
@@ -196,8 +197,11 @@ def has_features(r):
 
 def lib_level(r):
     """(p, level) of the box-only contrast model for a cpp row (library features under PREFIX): the library's
-    own score, and the merged model's fa_p feature"""
-    return classify(r, prefix=PREFIX)
+    own score with the Diffraction Correction of its widths (field/diffraction.py; a row without the aperture or the
+    pixel pitch is not corrected), and the merged model's fa_p feature"""
+    from field import diffraction
+
+    return classify(diffraction.lib_row(r, PREFIX), prefix=PREFIX)
 
 
 def _wrongpart(r, m=None):
