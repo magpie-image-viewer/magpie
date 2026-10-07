@@ -433,6 +433,6 @@ def measure(y, box, iso):
     out['fa_hf'] = hf_snr(y[y0:y1, x0:x1], out['fa_sn'])
     out['fa_ob'], out['fa_obn'] = outline_blur(y, b, out['fa_sn'])
     out['fa_p'], out['fa_level'] = fa.classify(
-        out['fa_tile75'], out['fa_tiles'], out['fa_hf'], iso, out['fa_ob'], out['fa_obn']
+        out['fa_tile75'], out['fa_tiles'], out['fa_hf'], out['fa_sn'], out['fa_ob'], out['fa_obn']
     )
     return out

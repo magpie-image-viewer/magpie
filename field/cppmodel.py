@@ -299,7 +299,7 @@ def classify_row(r, src='yolo'):
         r = src_row(r, src)
     s_bbn, s_conf = _num(r, 'fa_s_bbn', 0), _num(r, 'fa_s_conf')
     if s_bbn >= focus_abs.OB_MIN_N and not focus_abs.box_off_subject(b, _num(r, 'fa_s_cov')):
-        p_leg = focus_abs.p_sharp(_num(r, 'fa_tile75'), _num(r, 'fa_hf'), _num(r, 'iso'))
+        p_leg = focus_abs.p_sharp(_num(r, 'fa_tile75'), _num(r, 'fa_hf'), _num(r, 'fa_sn'))
         pb = focus_abs.p_bird(
             p_leg, _num(r, 'fa_s_ob25'), _num(r, 'fa_s_bf25'), _num(r, 'fa_s_bb'), coef=P_COEF_SRC.get(src)
         )

@@ -58,7 +58,7 @@ The embedded JPEG is the camera's processed image, so the picture style's sharpe
 
 ### tile75: coherent-edge steepness
 
-Algorithm map name: Absolute Focus (with `hf_snr` and the ISO term) ([ALGORITHMS.md](ALGORITHMS.md)).
+Algorithm map name: Absolute Focus (with `hf_snr` and the noise term) ([ALGORITHMS.md](ALGORITHMS.md)).
 
 `tile75(y, box)`:
 
@@ -82,26 +82,26 @@ The 75th percentile answers "is some part of the bird crisp" without letting one
 
 It measures fine detail that stands above the grain. The box must be at least 128 px in both directions and the noise must be measurable, otherwise `fa_hf` is NaN and the frame gets *no data*.
 
-### ISO term
+### Noise term
 
-Grain lowers `hf_snr` even on sharp frames. Without a correction, sharp frames at high ISO sank into the middle levels. The model therefore adds `log2(ISO / 1600)`. The docstring of `focus_abs.py` notes that this term only recalibrates: the ranking within one ISO is unchanged.
+Grain lowers `hf_snr` even on sharp frames. Without a correction, sharp frames at high ISO sank into the middle levels. The model therefore adds a noise term. Up to `MODEL_V` `fa4d` it was `log2(ISO / 1600)`; since `fa4e` it is `log2(fa_sn / 2.6589)`, the box's own measured JPEG noise sigma (the same `fa_sn` the Noise Gate and the Fusion Score read), because the ISO is a setting and not the noise another body or JPEG setting has at that ISO. The coefficients are the ISO fit mapped through the 839 study frames (`log2(ISO / 1600)` ≈ 0.2277 + 2.3062 `log2(fa_sn / 2.6589)`), not refitted: `B_N` 0.6538, `B0` −6.1422. On the 839 study frames with human grades the in-sample AUC is 0.8425 with the ISO form and 0.8439 with the `fa_sn` form; 36 frames cross p = 0.5 (median |dp| 0.013, 95th percentile 0.091). The docstring of `focus_abs.py` notes that this term only recalibrates: the ranking within one noise level is unchanged. A row without `fa_sn` has no p_sharp (NaN), which for a cpp row with subject features leaves p_bird to its no-box-p submodel.
 
 ## p_sharp and levels
 
 ```
-p_sharp = 1 / (1 + exp(-(B0 + B_TILE * tile75 + B_HF * hf_snr + B_ISO * log2(ISO / 1600))))
+p_sharp = 1 / (1 + exp(-(B0 + B_TILE * tile75 + B_HF * hf_snr + B_N * log2(fa_sn / 2.6589))))
 ```
 
 Coefficients (`field/focus_abs.py`, raw feature scale):
 
 | Constant | Value |
 |---|---|
-| `B0` | -6.2068 |
+| `B0` | -6.1422 |
 | `B_TILE` | 19.9578 |
 | `B_HF` | 0.6478 |
-| `B_ISO` | 0.2835 |
+| `B_N` | 0.6538 |
 
-`p_sharp` is NaN if `tile75` or `hf_snr` is not finite or the ISO is missing.
+`p_sharp` is NaN if `tile75`, `hf_snr` or `fa_sn` is not finite (or `fa_sn` is not positive). Before `fa4e`: `B0` -6.2068, `B_ISO` 0.2835 on `log2(ISO / 1600)`.
 
 Levels (`LEVELS`, `level`, `classify`):
 

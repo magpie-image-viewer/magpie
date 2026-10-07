@@ -487,6 +487,7 @@ def rescore(df):
         'fa_tile75',
         'fa_tiles',
         'fa_hf',
+        'fa_sn',
         'fa_ob',
         'fa_obn',
         'fa_s_bb',
@@ -498,7 +499,6 @@ def rescore(df):
     ):
         if c not in df:
             df[c] = np.nan
-    iso = pd.to_numeric(df.get('iso'), errors='coerce')
     num = lambda c: pd.to_numeric(df[c], errors='coerce')
     pb = [
         focus_abs.classify(t, n, h, i, ob, 0 if np.isnan(obn) else obn, sbb, sbn, scov, sob, sbf, sc)
@@ -508,7 +508,7 @@ def rescore(df):
             num('fa_tile75'),
             num('fa_tiles'),
             num('fa_hf'),
-            iso,
+            num('fa_sn'),
             num('fa_ob'),
             num('fa_obn'),
             num('fa_s_bb'),
@@ -2638,7 +2638,7 @@ def tracked_load():
 
 def tracked_stamp():
     """the version of a selection's measurement: the tracker module, the mask network, the Subject-mode features,
-    the library model, the merged model and its noise gate, the box backend in use and the Subject Score's
+    the library model, the box p of focus_abs (the Subject Score's p_leg), the merged model and its noise gate, the box backend in use and the Subject Score's
     coefficients and thresholds. An applied selection (tracked.json) whose stamp differs is re-measured from its
     stored boxes (tracked_remeasure), so a change of any of them needs no hand-made bump for the selections"""
     try:
@@ -2659,6 +2659,7 @@ def tracked_stamp():
             cppmodel.MODEL_V,
             mods[1],
             rawgate.GATE_V,
+            focus_abs.MODEL_V,
             str(STORE.box.get('name')),
             hashlib.sha1(coef.encode()).hexdigest()[:8],
         )

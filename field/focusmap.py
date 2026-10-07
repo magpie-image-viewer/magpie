@@ -91,7 +91,7 @@ def _measure_numpy(img, boxes, iso):
         t75, n = focus_abs.tile75(c, lb)
         sn = focus_abs.noise_sigma(c)
         hf = focus_abs.hf_snr(c[lb[1] : lb[3], lb[0] : lb[2]], sn)
-        p = focus_abs.p_sharp(t75, hf, iso) if n else math.nan
+        p = focus_abs.p_sharp(t75, hf, sn) if n else math.nan
         return (p, t75, math.nan, n)
 
     return list(_executor().map(one, boxes))
