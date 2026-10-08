@@ -111,6 +111,7 @@ from field import merged  # noqa: E402
 from field import fastmeta  # noqa: E402
 from field import paths as mounts  # noqa: E402  (camera mount check)
 from field import viewer_registry  # noqa: E402
+from field import cull_worker, state_db  # noqa: E402
 
 OWNER = [viewer_registry.OWNER_DEFAULT]  # --owner of this process (one-element list: set in main)
 
@@ -2521,6 +2522,25 @@ def frame_files(d, names):
 STORE = None
 RATES = None
 CULL = None
+STATE_DB = None
+CULL_WORKER = None
+
+
+def get_state_db():
+    global STATE_DB
+    if STATE_DB is None:
+        db_path = os.path.join(CACHE_DIR, 'state.db')
+        STATE_DB = state_db.StateDB(db_path, RATINGS_PATH)
+    return STATE_DB
+
+
+def get_cull_worker():
+    global CULL_WORKER
+    if CULL_WORKER is None:
+        CULL_WORKER = cull_worker.CullWorker(get_state_db(), CULLS_PATH)
+    return CULL_WORKER
+
+
 SCALE = BlurScale()
 TREE_DIRS = 3000  # folder tree: folders scanned per request,
 TREE_SECONDS = 0.8  # time spent scanning per request,
@@ -3763,6 +3783,8 @@ class H(BaseHTTPRequestHandler):
                 if not d:
                     return self.json(dict(error='not under a root'), 403)
                 return self.json(RATES.folder(d))
+            if u.path == '/api/cull/status':
+                return self.get_cull_status(q)
             if u.path == '/api/cull/folders':
                 return self.json(dict(CULL.folders(), local=self.local()))
             if u.path == '/api/culls':
@@ -3821,6 +3843,16 @@ class H(BaseHTTPRequestHandler):
                 return self.json(dict(error=err), 403)
             if urlparse(self.path).path in ('/api/cull', '/api/cull/pick', '/api/cull/forget'):
                 return self.post_cull(urlparse(self.path).path)
+            if urlparse(self.path).path == '/api/cull/start':
+                return self.post_cull_start()
+            if urlparse(self.path).path == '/api/cull/cancel':
+                return self.post_cull_cancel()
+            if urlparse(self.path).path == '/api/ratings':
+                return self.post_ratings()
+            if urlparse(self.path).path == '/api/ratings/undo':
+                return self.post_ratings_undo()
+            if urlparse(self.path).path == '/api/ratings/redo':
+                return self.post_ratings_redo()
             if urlparse(self.path).path in ('/api/root/pick', '/api/root/add'):
                 return self.post_root(urlparse(self.path).path)
             if urlparse(self.path).path == '/api/occluder':
@@ -5583,6 +5615,161 @@ class H(BaseHTTPRequestHandler):
             traceback.print_exc()
             return self.json(dict(error=f'{type(e).__name__}: {e}'), 500)
 
+    def get_cull_status(self, q):
+        """GET /api/cull/status?task_id=...: live progress and telemetry of background cull batch."""
+        task_id = q.get('task_id')
+        if not task_id:
+            return self.json(dict(error='task_id is required'), 400)
+        worker = get_cull_worker()
+        st = worker.get_status(task_id)
+        if not st:
+            return self.json(dict(error='task not found'), 404)
+        return self.json(dict(ok=True, **st))
+
+    def post_cull_start(self):
+        """POST /api/cull/start {files: [...], dest_dir: "..."}:
+        Start non-blocking asynchronous culling batch (field/cull_worker.py).
+        Returns 202 Accepted with task_id and initial queued telemetry.
+        """
+        n = self.clen(1048576)
+        if n is None:
+            return
+        try:
+            q = json.loads(self.rfile.read(n) or b'{}')
+        except ValueError:
+            return self.json(dict(error='bad JSON'), 400)
+        if not isinstance(q, dict):
+            return self.json(dict(error='bad JSON'), 400)
+
+        dest_dir = q.get('dest_dir')
+        if not dest_dir or not isinstance(dest_dir, str):
+            return self.json(dict(error='no dest_dir given'), 400)
+        dest_dir = os.path.abspath(os.path.expanduser(dest_dir.strip()))
+
+        if mounts.camera_mount(dest_dir):
+            return self.json(dict(error='a camera mount (PTP/MTP) cannot take copies'), 403)
+        if any(inside(dest_dir, r) for r in (STORE.roots if STORE else [])):
+            return self.json(dict(error='inside a folder the viewer browses (raws are read-only)'), 403)
+
+        raw_files = q.get('files') or []
+        if isinstance(raw_files, str):
+            raw_files = [raw_files]
+        if not isinstance(raw_files, list) or not raw_files:
+            return self.json(dict(error='no files given'), 400)
+
+        valid_files = []
+        for f in raw_files:
+            p = STORE.allowed(f) if STORE else f
+            if p and os.path.isfile(p):
+                valid_files.append(p)
+
+        if not valid_files:
+            return self.json(dict(error='no valid files found under browsed roots'), 400)
+
+        worker = get_cull_worker()
+        task_id = worker.start_cull(valid_files, dest_dir)
+        st = worker.get_status(task_id) or {}
+
+        return self.json(
+            dict(
+                ok=True,
+                task_id=task_id,
+                status=st.get('status', 'queued'),
+                total_files=st.get('total_files', len(valid_files)),
+                total_bytes=st.get('total_bytes', 0),
+                dest_dir=dest_dir,
+            ),
+            202,
+        )
+
+    def post_cull_cancel(self):
+        """POST /api/cull/cancel?task_id=... or body {task_id: ...}: cancel an active background cull task."""
+        task_id = None
+        u = urlparse(self.path)
+        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        if q.get('task_id'):
+            task_id = q['task_id']
+        else:
+            n = self.clen(4096)
+            if n:
+                try:
+                    b = json.loads(self.rfile.read(n) or b'{}')
+                    if isinstance(b, dict):
+                        task_id = b.get('task_id')
+                except Exception:
+                    pass
+
+        if not task_id:
+            return self.json(dict(error='task_id is required'), 400)
+        worker = get_cull_worker()
+        ok = worker.cancel_cull(task_id)
+        if not ok:
+            return self.json(dict(error='task not found'), 404)
+        return self.json(dict(ok=True, task_id=task_id, status='cancelled'))
+
+    def post_ratings(self):
+        """POST /api/ratings: atomic transactional frame rating (field/state_db.py).
+        Body: {path, rating, pick, reject, color_label, target_source, p_sharp, focus: [x,y], grade, tags}
+        or batch: {items: [...]}
+        """
+        n = self.clen(65536)
+        if n is None:
+            return
+        try:
+            q = json.loads(self.rfile.read(n) or b'{}')
+        except ValueError:
+            return self.json(dict(error='bad JSON'), 400)
+        if not isinstance(q, dict):
+            return self.json(dict(error='bad JSON'), 400)
+
+        db = get_state_db()
+        if 'items' in q and isinstance(q['items'], list):
+            res = db.bulk_rate(q['items'])
+            return self.json(dict(ok=True, count=len(res), undo_available=db.can_undo()))
+
+        p = STORE.allowed(q.get('path') or q.get('p'))
+        if not p:
+            return self.json(dict(error='bad path or rating'), 400)
+
+        res = db.rate_frame(
+            path=p,
+            rating=q.get('rating', 0),
+            pick=q.get('pick', 0),
+            reject=q.get('reject', 0),
+            color_label=q.get('color_label', ''),
+            target_source=q.get('target_source', ''),
+            p_sharp=q.get('p_sharp'),
+            focus=q.get('focus'),
+            grade=q.get('grade', ''),
+            tags=q.get('tags'),
+        )
+        return self.json(
+            dict(
+                ok=True,
+                file=res['file'],
+                rating=res['rating'],
+                pick=res['pick'],
+                reject=res['reject'],
+                undo_available=db.can_undo(),
+            )
+        )
+
+    def post_ratings_undo(self):
+        """POST /api/ratings/undo: revert latest rating mutation (field/state_db.py)."""
+        db = get_state_db()
+        res = db.undo()
+        if not res:
+            return self.json(dict(ok=False, error='nothing to undo'), 400)
+        return self.json(dict(ok=True, action='undo', restored=res, redo_available=db.can_redo()))
+
+    def post_ratings_redo(self):
+        """POST /api/ratings/redo: re-apply undone rating mutation (field/state_db.py)."""
+        db = get_state_db()
+        res = db.redo()
+        if not res:
+            return self.json(dict(ok=False, error='nothing to redo'), 400)
+        return self.json(dict(ok=True, action='redo', restored=res, undo_available=db.can_undo()))
+
 
 def lan_ip():
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -5596,7 +5783,7 @@ def lan_ip():
 
 
 def main():
-    global STORE, RATES, CULL
+    global STORE, RATES, CULL, STATE_DB, CULL_WORKER
     warnings.filterwarnings('ignore', category=RuntimeWarning)
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument(
@@ -5735,6 +5922,9 @@ def main():
     STORE = Store(roots, a.j, mode, box, det_off, nn_on, det_why if not det_on else '')
     STORE.eng_forced = forced
     RATES = Ratings(os.path.abspath(a.ratings))
+    state_db_path = os.path.join(CACHE_DIR, 'state.db')
+    STATE_DB = state_db.StateDB(state_db_path, os.path.abspath(a.ratings))
+    CULL_WORKER = cull_worker.CullWorker(STATE_DB, CULLS_PATH)
     cfg = load_config()
     CULL = Cull(
         CULLS_PATH,
