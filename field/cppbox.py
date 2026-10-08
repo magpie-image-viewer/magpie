@@ -132,6 +132,32 @@ class SharpHeadStepResult(ctypes.Structure):
         return {n: getattr(self, n) for n, _ in self._fields_}
 
 
+class SharpPatchSaliencyResult(ctypes.Structure):
+    _fields_ = [
+        ('min_eigenvalue', _f),
+        ('trace', _f),
+        ('rms_contrast', _f),
+        ('is_trackable', _i),
+    ]
+
+    def as_dict(self):
+        return {n: getattr(self, n) for n, _ in self._fields_}
+
+
+class SharpPatchStepResult(ctypes.Structure):
+    _fields_ = [
+        ('dx', _f),
+        ('dy', _f),
+        ('ncc', _f),
+        ('psr', _f),
+        ('fb_error', _f),
+        ('is_valid', _i),
+    ]
+
+    def as_dict(self):
+        return {n: getattr(self, n) for n, _ in self._fields_}
+
+
 DEBUG_VERSION = 3
 MAX_GRIDS = 16
 
@@ -300,6 +326,19 @@ def load(candidates=None):
                     ctypes.c_float,
                     ctypes.c_float,
                     P(SharpHeadStepResult),
+                ]
+            if hasattr(lib, 'sharp_patch_saliency'):
+                imgapi.check_struct(lib, 'sharp', 37, SharpPatchSaliencyResult)
+                lib.sharp_patch_saliency.restype = i32
+                lib.sharp_patch_saliency.argtypes = [P(imgapi.IcImage), P(SharpPatchSaliencyResult)]
+            if hasattr(lib, 'sharp_patch_step'):
+                imgapi.check_struct(lib, 'sharp', 38, SharpPatchStepResult)
+                lib.sharp_patch_step.restype = i32
+                lib.sharp_patch_step.argtypes = [
+                    P(imgapi.IcImage),
+                    P(imgapi.IcImage),
+                    ctypes.c_float,
+                    P(SharpPatchStepResult),
                 ]
         except (OSError, AttributeError, imgapi.ImgError) as e:
             error = f'{p}: {e}'
@@ -545,4 +584,41 @@ def head_step(ref_head, cur_crop, ref_eye_x, ref_eye_y):
         ctypes.byref(res),
     )
     imgapi.check(lib, 'sharp', rc, 'head_step')
+    return res
+
+
+def patch_saliency(patch):
+    """Evaluate texture saliency of a patch crop using structure tensor and RMS contrast (sharp_patch_saliency).
+    patch: 2-D uint8 array.
+    -> SharpPatchSaliencyResult
+    """
+    lib = _lib or load()
+    if lib is None or not hasattr(lib, 'sharp_patch_saliency'):
+        raise RuntimeError(f'libsharp has no sharp_patch_saliency: {error}')
+    im, _keep = imgapi.view(patch, imgapi.IC_GREY)
+    res = SharpPatchSaliencyResult()
+    rc = lib.sharp_patch_saliency(ctypes.byref(im), ctypes.byref(res))
+    imgapi.check(lib, 'sharp', rc, 'patch_saliency')
+    return res
+
+
+def patch_step(ref_patch, cur_crop, search_radius=16.0):
+    """Track landmark patch with forward-backward drift gating (sharp_patch_step).
+    ref_patch, cur_crop: 2-D uint8 arrays.
+    search_radius: maximum search radius in pixels.
+    -> SharpPatchStepResult
+    """
+    lib = _lib or load()
+    if lib is None or not hasattr(lib, 'sharp_patch_step'):
+        raise RuntimeError(f'libsharp has no sharp_patch_step: {error}')
+    im_ref, _k1 = imgapi.view(ref_patch, imgapi.IC_GREY)
+    im_cur, _k2 = imgapi.view(cur_crop, imgapi.IC_GREY)
+    res = SharpPatchStepResult()
+    rc = lib.sharp_patch_step(
+        ctypes.byref(im_ref),
+        ctypes.byref(im_cur),
+        float(search_radius),
+        ctypes.byref(res),
+    )
+    imgapi.check(lib, 'sharp', rc, 'patch_step')
     return res

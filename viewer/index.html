@@ -7825,14 +7825,15 @@
       kind: store.get('tracker', '')
     };
     const TK_COL = '#ff4fd8';
-    const TK_NAME = { combined: 'Detector Tracker', classic: 'Template Tracker', eye: 'Bird Eye Tracker', crawl: 'Crawl Tracker (deprecated)' };   // crawl: only to name an old stored track
+    const TK_NAME = { combined: 'Detector Tracker', classic: 'Template Tracker', landmark: 'Landmark / Feature Tracker', eye: 'Landmark / Feature Tracker', crawl: 'Crawl Tracker (deprecated)' };   // crawl: only to name an old stored track
     // the trackers in cycle order, with what each does and costs (settings, Burst tracker card); the Crawl Tracker is
     // deprecated and hidden (its code stays in field/track.py; a stored 'crawl' choice maps to Automatic below)
-    const TK_ORDER = ['combined', 'classic', 'eye'];
+    const TK_ORDER = ['combined', 'classic', 'landmark'];
     const TK_TIP = {
       combined: 'Runs the subject detector on every frame and keeps the detection that matches the chain. Gives a subject mask. The slowest, about 185 ms per frame; the most reliable through occlusion and crossing subjects',
       classic: 'Follows the subject box by template matching on a small grey image. A box only, no mask. The fastest, about 23 ms per frame; drifts when the subject changes shape',
-      eye: 'Follows the bird pupil and rigid head using non-neural C++ FRST and 4-DOF Lucas-Kanade. Fast, ~8 ms per frame total; robust on flailing birds',
+      landmark: 'Follows user-marked landmarks (eye, head, beak, tail, markings) using texture saliency and forward-backward drift gating. Non-neural, ~5 ms per frame; immediately stops and reports if target drifts or slides off',
+      eye: 'Follows user-marked landmarks (eye, head, beak, tail, markings) using texture saliency and forward-backward drift gating. Non-neural, ~5 ms per frame; immediately stops and reports if target drifts or slides off',
     };
     // the trackers switched off in the settings (kept in this browser); K and the dropdown skip them, at least one stays on
     TK.off = new Set((() => { const a = store.get('tkoff', []); return Array.isArray(a) ? a.filter(k => TK_ORDER.includes(k)) : []; })());

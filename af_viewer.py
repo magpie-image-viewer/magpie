@@ -2607,6 +2607,8 @@ def track_pick(track, want, nn):
         return dflt, ''
     if want in ok:
         return want, ''
+    if want == 'eye' and 'landmark' in ok:
+        return 'landmark', ''
     why = (
         'the neural networks are off'
         if want == 'combined'
@@ -3413,7 +3415,9 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
     def run():
         r = res
         if r is None:
-            r = track.track(read, len(paths), seed_i, box, nn=nn, tracker=tracker, merge=merge, on_frame=on_frame)
+            r = track.track(
+                read, len(paths), seed_i, box, nn=nn, tracker=tracker, merge=merge, on_frame=on_frame, names=names
+            )
         return dict(res=r, meas={}, ms=1e3 * (time.perf_counter() - t0))
 
     try:
