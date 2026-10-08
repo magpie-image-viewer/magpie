@@ -1601,21 +1601,23 @@ def _landmark_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, names, t0, t1):
         ms=ms_seed,
     )
 
+    g0 = _grey(jpg)
     for rng in dirs:
-        _landmark_follow(ah, rng, out, ref_tpl, cx, cy, bw, bh, names, tpl_sz)
+        _landmark_follow(ah, rng, out, ref_tpl, cx, cy, bw, bh, names, tpl_sz, g0)
 
 
-def _landmark_follow(ah, rng, out, seed_tpl, seed_cx, seed_cy, bw, bh, names, tpl_sz):
+def _landmark_follow(ah, rng, out, seed_tpl, seed_cx, seed_cy, bw, bh, names, tpl_sz, g0):
     """Track landmark template across frames in rng with forward-backward drift gating."""
     cur_cx = float(seed_cx)
     cur_cy = float(seed_cy)
     cur_tpl = seed_tpl
+    gp = g0
     vx = 0.0
     vy = 0.0
     lost_count = 0
     step_idx = 0
 
-    search_sz = max(tpl_sz + 32, min(256, int(round(tpl_sz * 1.5))))
+    search_sz = max(tpl_sz + 64, min(384, int(round(tpl_sz * 2.0))))
     if search_sz % 2 != 0:
         search_sz += 1
     search_radius = float((search_sz - tpl_sz) // 2)
@@ -1623,12 +1625,16 @@ def _landmark_follow(ah, rng, out, seed_tpl, seed_cx, seed_cy, bw, bh, names, tp
     for i in rng:
         step_idx += 1
         ta = time.perf_counter()
-        jpg, W, H, _, ms = ah.get(i)
+        jpg, W, H, g, ms = ah.get(i)
         ms['wait'] = 1e3 * (time.perf_counter() - ta)
         t_step0 = time.perf_counter()
 
-        pred_cx = cur_cx + vx
-        pred_cy = cur_cy + vy
+        bg = bg_shift(gp, g)
+        ms['bg'] = 1e3 * (time.perf_counter() - t_step0)
+        gp = g
+
+        pred_cx = cur_cx + vx + (bg[0] if bg else 0.0)
+        pred_cy = cur_cy + vy + (bg[1] if bg else 0.0)
 
         if pred_cx < 0 or pred_cx >= W or pred_cy < 0 or pred_cy >= H:
             ms['step'] = 1e3 * (time.perf_counter() - t_step0)
