@@ -487,17 +487,13 @@ def _step(tr, g, jpg, W, H, nn, ms, bg=None):
     new, how, mask = None, None, None
     if nn:
         refs = [pred] + ([ncc_box] if ncc_box is not None and score >= NCC_OK else [])
-        KEY_STRIDE = 4
-        is_keyframe = tr.step_count % KEY_STRIDE == 0
-        need_det = is_keyframe or tr.vfresh or m is None or score < NCC_OK or res['with_bg'] or tr.coast > 0
-        if need_det:
-            best = _det_search(tr, jpg, refs, bw, bh, W, H, ms)
-            if best is not None:
-                new, how, mask = tuple(best['box']), 'yolo', best.get('mask')
-                res.update(conf=float(best['conf']), cls=int(best['cls']))
-                tr.last_conf = float(best['conf'])
-                tr.last_mask = mask
-                tr.last_sbox = list(best['box'])
+        best = _det_search(tr, jpg, refs, bw, bh, W, H, ms)
+        if best is not None:
+            new, how, mask = tuple(best['box']), 'yolo', best.get('mask')
+            res.update(conf=float(best['conf']), cls=int(best['cls']))
+            tr.last_conf = float(best['conf'])
+            tr.last_mask = mask
+            tr.last_sbox = list(best['box'])
     if new is None and vis < VIS_OUT and score < NCC_STAY:
         # the prediction runs mostly out of the frame and nothing in the frame holds the subject: it has
         # left the frame. A weaker NCC match there sits on the background where the subject was.
