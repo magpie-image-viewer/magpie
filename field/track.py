@@ -81,7 +81,7 @@ VERSION = 't13'  # t13: the Subject Score of a tracked subject carries the Diffr
 # gives way to the Box Ellipse; t8: Box Ellipse, the tracked box's ellipse stands in for a missing detector mask in
 # the Subject Score, and the 'best' Subject variant with refitted coefficients; t7: Seed Merge, and the detector gate
 # widened while the velocity is unknown; t6: the subject network's mask and Subject Score (af_viewer.track_subject)
-TRACKERS = ('combined', 'classic', 'crawl', 'landmark', 'eye', 'pdiff')
+TRACKERS = ('target', 'combined', 'classic', 'crawl', 'landmark', 'eye', 'pdiff')
 
 _lib = None
 _state = None
@@ -152,6 +152,7 @@ def trackers(nn=True):
         and (t != 'crawl' or hasattr(_lib, 'sharp_crawl_at'))
         and (t not in ('landmark', 'eye') or hasattr(_lib, 'sharp_patch_step') or hasattr(_lib, 'sharp_eye_detect'))
         and (t != 'pdiff' or motion.available()['ok'])
+        and (t != 'target' or (motion.available()['ok'] and hasattr(_lib, 'sharp_patch_step')))
     ]
 
 
@@ -725,6 +726,25 @@ def track(
         if tracker == 'crawl':
             ah = _Ahead(read, order, decode=_crawl_decode)
             _crawl_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, seed_mask, t0, t1)
+        elif tracker == 'target':
+            from field import target
+
+            t_res = target.track_burst(read, n, [{'frame': seed_i, 'box': list(seed_box)}], names=names)
+            for k, f in enumerate(t_res['frames']):
+                out[k] = dict(
+                    box=f['box'],
+                    how=f['how'],
+                    score=f['score'],
+                    state=f['state'],
+                    landmark=f['landmark'],
+                    confidence=f['confidence'],
+                    camera_pan=f['camera_pan'],
+                    subject_velocity=f['subject_velocity'],
+                    active_layer=f['active_layer'],
+                    layer_metrics=f['layer_metrics'],
+                    focus_tile=f['focus_tile'],
+                    ms=f.get('ms', {}),
+                )
         elif tracker == 'landmark':
             ah = _Ahead(read, order)
             _landmark_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, names, t0, t1)
