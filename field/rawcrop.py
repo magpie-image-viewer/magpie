@@ -64,6 +64,7 @@ BLOCK = 4  # block size of the tone-curve fit
 THREADS = min(8, cpus.usable())  # crxfast threads per window decode
 KEEP = 4  # open crxfast frames kept (a rawpy frame, a whole mosaic, is kept alone)
 CRX_ABI = 2  # crxfast_abi_version() this binding is written for
+PRUNE_HF = 0x80  # crxfast plane_mask flag: skip Level 0 high-frequency subbands (bands 7, 8, 9) for ~3x faster decode
 
 
 class Unavailable(Exception):
@@ -310,13 +311,13 @@ class _CrxFrame:
         )
         self.measured = False
 
-    def window(self, sx0, sy0, sx1, sy1):
+    def window(self, sx0, sy0, sx1, sy1, plane_mask=15):
         ex0, ey0, ex1, ey1 = sx0 & ~1, sy0 & ~1, (sx1 + 1) & ~1, (sy1 + 1) & ~1  # the decoder wants even edges
         out = np.empty((ey1 - ey0, ex1 - ex0), np.uint16)
         with self.dec:  # one decode per handle at a time
             im, _ = imgapi.view(out, imgapi.IC_CFA_RGGB)
             r = self.lib.crxfast_decode_window(
-                self.h, C.byref(imgapi.box(ex0, ey0, ex1, ey1)), 15, THREADS, 0, C.byref(im)
+                self.h, C.byref(imgapi.box(ex0, ey0, ex1, ey1)), plane_mask, THREADS, 0, C.byref(im)
             )
             if r:
                 raise _CrxFail(_crx_err(self.lib))
@@ -446,22 +447,24 @@ def info(path, measure=True):
     )
 
 
-def _window(path, sx0, sy0, sx1, sy1):
+def _window(path, sx0, sy0, sx1, sy1, plane_mask=15):
     """(frame, mosaic window); the window may be a view into a cached array: do not write to it"""
     f = _frame(path)
     W, H = f.meta['size']
     if not (0 <= sx0 < sx1 <= W and 0 <= sy0 < sy1 <= H):
         raise Unavailable(f'the window {(sx0, sy0, sx1, sy1)} lies outside the sensor {W} x {H}')
     try:
-        return f, f.window(sx0, sy0, sx1, sy1)
+        return f, f.window(sx0, sy0, sx1, sy1, plane_mask=plane_mask)
     except _CrxFail:
         f = _frame(path, no_crx=True)
         return f, f.window(sx0, sy0, sx1, sy1)
 
 
-def sensor(path, sx0, sy0, sx1, sy1):
-    """uint16 Bayer mosaic of the sensor window [sx0, sx1) x [sy0, sy1) (sensor coordinates, margins included)"""
-    return np.array(_window(path, int(sx0), int(sy0), int(sx1), int(sy1))[1], np.uint16)
+def sensor(path, sx0, sy0, sx1, sy1, plane_mask=15):
+    """uint16 Bayer mosaic of the sensor window [sx0, sx1) x [sy0, sy1) (sensor coordinates, margins included).
+    plane_mask: crxfast plane_mask (default 15 = all 4 planes, full decode). OR with PRUNE_HF (0x80) to skip
+    Level 0 high-frequency subbands for ~3x faster decode at the cost of attenuated fine-band energy."""
+    return np.array(_window(path, int(sx0), int(sy0), int(sx1), int(sy1), plane_mask=plane_mask)[1], np.uint16)
 
 
 def _conv(a, taps):

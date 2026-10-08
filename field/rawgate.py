@@ -564,7 +564,9 @@ def _noise_read(path, row):
         # above them up to OB_BAND_ROWS + OB_BAND_LEAD in all; the decoder reads those rows anyway
         by0, by1 = rawfeat.band_rows(oy0, oy1, tm, H)
         X1 = max(sx1, lm + rawfeat.OB_SCAN_PAST + 1) + 1 & ~1
-        m = rawcrop.sensor(path, 0, by0, X1, by1)
+        m = rawcrop.sensor(
+            path, 0, by0, X1, by1, plane_mask=15 | rawcrop.PRUNE_HF
+        )  # prune Level 0 HF subbands for ~3x faster decode
         ob, blk, note, _ = rawfeat.measure_rows(m, by0, path, lm, inf['ph'], inf['ob_extra']['tag_black'])
         if ob is None:  # no measurable dark strip wide enough for the read noise
             raise Unavailable('no optical-black strip: ' + (note or 'the RAW reports no usable left margin'))
