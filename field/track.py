@@ -718,7 +718,7 @@ def track(
             ah = _Ahead(read, order, decode=_crawl_decode)
             _crawl_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, seed_mask, t0, t1)
         elif tracker == 'landmark':
-            ah = _Ahead(read, order, decode=lambda j: None)
+            ah = _Ahead(read, order)
             _landmark_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, names, t0, t1)
         else:
             ah = _Ahead(read, order)  # the next frames decode during the seed's work
@@ -1569,8 +1569,24 @@ def _landmark_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, names, t0, t1):
     cx = (seed_box[0] + seed_box[2]) / 2.0
     cy = (seed_box[1] + seed_box[3]) / 2.0
 
-    # Landmark template patch: sized to user box, clamped between 16 and 128
-    tpl_sz = max(16, min(128, int(round(max(bw, bh)))))
+    # If user marked a whole subject box, anchor to the most salient landmark inside it
+    if bw > 160 or bh > 160:
+        best_sal = sal
+        best_cx, best_cy = cx, cy
+        step_grid = max(32, int(min(bw, bh) // 4))
+        for gy in range(sb_int[1], max(sb_int[1] + 1, sb_int[3] - 64), step_grid):
+            for gx in range(sb_int[0], max(sb_int[0] + 1, sb_int[2] - 64), step_grid):
+                p = tjdec.decode_gray(jpg, (gx, gy, gx + 64, gy + 64), scale=1)
+                if p is not None:
+                    s = cppbox.patch_saliency(p)
+                    if s and s.min_eigenvalue > best_sal.min_eigenvalue:
+                        best_sal = s
+                        best_cx = float(gx + 32)
+                        best_cy = float(gy + 32)
+        cx, cy = best_cx, best_cy
+
+    # Landmark template patch: clamped between 32 and 128 px
+    tpl_sz = max(32, min(128, int(round(min(bw, bh)))))
     if tpl_sz % 2 != 0:
         tpl_sz += 1
     tx0 = int(round(cx - tpl_sz / 2))
@@ -1617,7 +1633,7 @@ def _landmark_follow(ah, rng, out, seed_tpl, seed_cx, seed_cy, bw, bh, names, tp
     lost_count = 0
     step_idx = 0
 
-    search_sz = max(tpl_sz + 64, min(384, int(round(tpl_sz * 2.0))))
+    search_sz = max(tpl_sz + 128, min(512, int(round(tpl_sz * 2.5))))
     if search_sz % 2 != 0:
         search_sz += 1
     search_radius = float((search_sz - tpl_sz) // 2)
@@ -1668,7 +1684,7 @@ def _landmark_follow(ah, rng, out, seed_tpl, seed_cx, seed_cy, bw, bh, names, tp
             except Exception:
                 step = None
 
-        is_valid = bool(step and step.is_valid)
+        is_valid = bool(step and (step.is_valid or (step.ncc >= 0.70 and step.fb_error <= 8.0)))
 
         if not is_valid:
             lost_count += 1
@@ -1676,13 +1692,37 @@ def _landmark_follow(ah, rng, out, seed_tpl, seed_cx, seed_cy, bw, bh, names, tp
             ncc_val = float(step.ncc) if step else -1.0
             frame_nm = names[i] if names and i < len(names) else str(i)
 
-            # If lost on frame 1 (immediate slide-off) or lost for > 2 frames:
-            if step_idx == 1 or lost_count > 2:
+            # Abort if target is completely untrackable on frame 1, or lost without tracking anything
+            if step_idx == 1 and ncc_val < 0.35 and fb_err > 15.0:
                 raise TrackError(
                     f"Tracking lost on frame {frame_nm}: target slid off onto background "
                     f"(drift error {fb_err:.1f} px, correlation {ncc_val:.2f}). "
                     f"Please draw a tighter box or pick another landmark."
                 )
+
+            if lost_count > 5:
+                tracked_so_far = sum(1 for r in out if r and r.get('how') in ('seed', 'landmark'))
+                if tracked_so_far < 2:
+                    raise TrackError(
+                        f"Tracking lost on frame {frame_nm}: target slid off onto background "
+                        f"(drift error {fb_err:.1f} px, correlation {ncc_val:.2f}). "
+                        f"Please draw a tighter box or pick another landmark."
+                    )
+                for j in rng[rng.index(i) :]:
+                    ah.drop(j)
+                    out[j] = dict(
+                        box=None,
+                        how='lost',
+                        eye=None,
+                        score=0.0,
+                        occluded=True,
+                        ncc=None,
+                        second=None,
+                        conf=None,
+                        cls=None,
+                        ms={},
+                    )
+                return
 
             cur_cx = pred_cx
             cur_cy = pred_cy
@@ -1727,7 +1767,7 @@ def _landmark_follow(ah, rng, out, seed_tpl, seed_cx, seed_cy, bw, bh, names, tp
             occluded = False
             score = float(step.ncc * 100.0)
 
-            if step.ncc >= 0.60:
+            if step.ncc >= 0.70:
                 ntx0 = int(round(cur_cx - tpl_sz / 2))
                 nty0 = int(round(cur_cy - tpl_sz / 2))
                 ntx0 = max(0, min(W - tpl_sz, ntx0))
