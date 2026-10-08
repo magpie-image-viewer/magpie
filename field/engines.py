@@ -301,6 +301,11 @@ TRACKER_INFO = {
         'Follows the subject box by template matching on a small grey image. A box only, no mask. '
         'The fastest, about 23 ms per frame; drifts when the subject changes shape.',
     ),
+    'eye': (
+        'Bird Eye & Head Tracker',
+        'Follows the bird pupil and rigid head using non-neural C++ FRST and 4-DOF Lucas-Kanade. '
+        'Fast (~8 ms per frame), highly robust against body flailing.',
+    ),
 }
 
 
@@ -317,7 +322,7 @@ def _opts_tracker(ctx):
             'Picks the Detector Tracker with the neural networks on, else the Template Tracker.',
         )
     ]
-    for k in ('combined', 'classic'):
+    for k in ('combined', 'classic', 'eye'):
         name, tip = TRACKER_INFO[k]
         w = (
             ''
