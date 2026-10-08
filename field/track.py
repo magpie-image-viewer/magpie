@@ -324,6 +324,7 @@ class _Track:
     def __init__(self, g, box, mask, cls=None):
         self.box = tuple(float(v) for v in box)
         self.v = (0.0, 0.0)
+        self.v_rel = (0.0, 0.0)
         self.tpl, _ = _patch(g, box)
         self.seed = self.tpl.astype(np.float32)
         self.wgt = _weights(mask, self.tpl.shape)
@@ -334,15 +335,24 @@ class _Track:
         self.rel = 1.0  # running mean of |subject motion - background motion| / box side
         self.state = None  # None while tracking; 'out' (left the frame) or 'lost' (not found)
         self.gone = 0  # frames since the track went out or lost
+        self.step_count = 0
+        self.last_mask = mask
+        self.last_sbox = list(box)
+        self.last_conf = 1.0
 
     def restart(self, g, box, mask):
         """take the subject up again at box (a re-acquiring detection): new template, no motion"""
         self.box = tuple(float(v) for v in box)
         self.v = (0.0, 0.0)
+        self.v_rel = (0.0, 0.0)
         self.tpl, _ = _patch(g, box)
         self.wgt = _weights(mask, self.tpl.shape)
         self.coast, self.rel, self.state, self.gone = 0, 1.0, None, 0
         self.vfresh = True
+        self.step_count = 0
+        self.last_mask = mask
+        self.last_sbox = list(box)
+        self.last_conf = 1.0
 
     def update_template(self, g, box, mask=None):
         p, _ = _patch(g, box)
@@ -442,7 +452,12 @@ def _det_search(tr, jpg, refs, bw, bh, W, H, ms):
 def _step(tr, g, jpg, W, H, nn, ms, bg=None):
     """one frame: -> result dict (box, how, score, second, conf, cls)"""
     bw, bh = tr.box[2] - tr.box[0], tr.box[3] - tr.box[1]
-    pred = _shift(tr.box, *tr.v)
+    if bg is not None and not tr.vfresh:
+        pvx = bg[0] + tr.v_rel[0]
+        pvy = bg[1] + tr.v_rel[1]
+    else:
+        pvx, pvy = tr.v[0], tr.v[1]
+    pred = _shift(tr.box, pvx, pvy)
     pcx, pcy = _c(pred)
     vis = _vis(pred, W, H)
     t0 = time.perf_counter()
@@ -472,10 +487,17 @@ def _step(tr, g, jpg, W, H, nn, ms, bg=None):
     new, how, mask = None, None, None
     if nn:
         refs = [pred] + ([ncc_box] if ncc_box is not None and score >= NCC_OK else [])
-        best = _det_search(tr, jpg, refs, bw, bh, W, H, ms)
-        if best is not None:
-            new, how, mask = tuple(best['box']), 'yolo', best.get('mask')
-            res.update(conf=float(best['conf']), cls=int(best['cls']))
+        KEY_STRIDE = 4
+        is_keyframe = tr.step_count % KEY_STRIDE == 0
+        need_det = is_keyframe or tr.vfresh or m is None or score < NCC_OK or res['with_bg'] or tr.coast > 0
+        if need_det:
+            best = _det_search(tr, jpg, refs, bw, bh, W, H, ms)
+            if best is not None:
+                new, how, mask = tuple(best['box']), 'yolo', best.get('mask')
+                res.update(conf=float(best['conf']), cls=int(best['cls']))
+                tr.last_conf = float(best['conf'])
+                tr.last_mask = mask
+                tr.last_sbox = list(best['box'])
     if new is None and vis < VIS_OUT and score < NCC_STAY:
         # the prediction runs mostly out of the frame and nothing in the frame holds the subject: it has
         # left the frame. A weaker NCC match there sits on the background where the subject was.
@@ -493,6 +515,9 @@ def _step(tr, g, jpg, W, H, nn, ms, bg=None):
         )
         if ok:
             new, how = ncc_box, 'ncc'
+            if nn and tr.last_mask is not None:
+                mask = _remap_mask(tr.last_mask, tr.last_sbox, new)
+                res.update(conf=tr.last_conf, cls=tr.cls)
     if new is None:
         if vis < VIS_OUT:  # nothing to coast on inside the frame
             tr.state = 'out'
@@ -506,6 +531,7 @@ def _step(tr, g, jpg, W, H, nn, ms, bg=None):
         # coast on the prediction: the track keeps the whole predicted box (so its size does not shrink at
         # the frame edge), the result is its part inside the frame (at least VIS_OUT of it, see above)
         tr.v = (tr.v[0] * 0.9, tr.v[1] * 0.9)
+        tr.v_rel = (tr.v_rel[0] * 0.9, tr.v_rel[1] * 0.9)
         tr.box = tuple(float(v) for v in pred)
         res.update(box=tuple(int(round(v)) for v in _clip(pred, W, H)), how='coast')
         return res
@@ -513,9 +539,20 @@ def _step(tr, g, jpg, W, H, nn, ms, bg=None):
         tr.coast = 0
         tr.vfresh = False
         (ox, oy), (nx, ny) = _c(tr.box), _c(new)
-        tr.v = (V_KEEP * tr.v[0] + (1 - V_KEEP) * (nx - ox), V_KEEP * tr.v[1] + (1 - V_KEEP) * (ny - oy))
+        dx, dy = nx - ox, ny - oy
+        tr.v = (V_KEEP * tr.v[0] + (1 - V_KEEP) * dx, V_KEEP * tr.v[1] + (1 - V_KEEP) * dy)
+        bgx, bgy = (bg[0], bg[1]) if bg is not None else (0.0, 0.0)
+        tr.v_rel = (V_KEEP * tr.v_rel[0] + (1 - V_KEEP) * (dx - bgx), V_KEEP * tr.v_rel[1] + (1 - V_KEEP) * (dy - bgy))
     tr.update_template(g, new, mask)
     tr.box = tuple(float(v) for v in new)
+    tr.step_count += 1
+    if mask is not None:
+        res['seg'] = dict(
+            box=tuple(int(round(v)) for v in new),
+            conf=float(res.get('conf') or tr.last_conf or 0.8),
+            cls=int(res.get('cls') if res.get('cls') is not None else (tr.cls if tr.cls is not None else 14)),
+            mask=mask,
+        )
     res.update(box=tuple(int(round(v)) for v in new), how=how)
     return res
 
@@ -788,6 +825,13 @@ def _seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, nn, seed_mask, seed_cls,
         cls=seed_cls,
         ms=dict(read=1e3 * (t1 - t0), decode=1e3 * (t2 - t1), seed=1e3 * (t3 - t2)),
     )
+    if seed_mask is not None:
+        out[seed_i]['seg'] = dict(
+            box=tuple(int(round(v)) for v in seed_box),
+            conf=1.0,
+            cls=seed_cls if seed_cls is not None else 14,
+            mask=seed_mask,
+        )
     for rng in dirs:
         _follow(ah, rng, out, g0, seed_box, seed_mask, seed_cls, nn)
 
@@ -821,6 +865,13 @@ def _follow(ah, rng, out, g0, seed_box, seed_mask, seed_cls, nn):
                 cls=int(d['cls']),
                 ms=ms,
             )
+            if d.get('mask') is not None:
+                out[i]['seg'] = dict(
+                    box=tuple(int(round(v)) for v in d['box']),
+                    conf=float(d['conf']),
+                    cls=int(d['cls']),
+                    mask=d.get('mask'),
+                )
             continue
         t0 = time.perf_counter()
         bg = bg_shift(gp, g)
