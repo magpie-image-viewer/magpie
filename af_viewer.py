@@ -4517,6 +4517,8 @@ class H(BaseHTTPRequestHandler):
         try:
             with TRACK_LOCK:
                 out = track_burst(track, key, paths, names, names.index(name), box, nn, fmap, tracker, merge=merge)
+        except track.TrackError as e:
+            return self.json(dict(error=str(e)), 422)
         except track.Unavailable as e:
             return self.json(dict(error=f'tracker unavailable ({e})'), 503)
         except Exception as e:

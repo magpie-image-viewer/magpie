@@ -91,6 +91,10 @@ class Unavailable(Exception):
     """the tracker cannot run (the library is missing or too old)"""
 
 
+class TrackError(ValueError):
+    """tracking could not initialize or find the subject (e.g. no bird eye in seed box)"""
+
+
 def _load():
     global _lib, _state
     if _state is not None:
@@ -1542,20 +1546,35 @@ def _eye_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, t0, t1):
         int(max(1, min(W, math.ceil(seed_box[2])))),
         int(max(1, min(H, math.ceil(seed_box[3])))),
     )
-    seed_crop = tjdec.decode_gray(jpg, sb_int, scale=1) if (sb_int[2] > sb_int[0] and sb_int[3] > sb_int[1]) else None
+    if sb_int[2] - sb_int[0] < 16 or sb_int[3] - sb_int[1] < 16:
+        raise TrackError("Selected box is under 16 px a side; please draw a box over the bird's head")
 
-    eye_x = (seed_box[0] + seed_box[2]) / 2.0
-    eye_y = (seed_box[1] + seed_box[3]) / 2.0
-    eye_score = 0.0
-    if seed_crop is not None and seed_crop.shape[0] >= 16 and seed_crop.shape[1] >= 16:
-        try:
-            res = cppbox.eye_detect(seed_crop, 6.0, 24.0)
-            if res.score > 0:
-                eye_x = sb_int[0] + float(res.x)
-                eye_y = sb_int[1] + float(res.y)
-                eye_score = float(res.score)
-        except Exception:
-            pass
+    seed_crop = tjdec.decode_gray(jpg, sb_int, scale=1)
+    if seed_crop is None:
+        raise TrackError('Could not decode seed box crop')
+
+    # Detect eye across full biological radius spectrum (2.0 px for tiny passerines, up to 24.0 px for raptors)
+    res = cppbox.eye_detect(seed_crop, 2.0, 24.0)
+    eye_score = float(res.score) if res is not None else 0.0
+    contrast = float(res.contrast) if res is not None else 0.0
+
+    # Require minimum radial symmetry and annular contrast
+    if res is None or eye_score < 40.0 or contrast < 20.0:
+        raise TrackError(
+            f"No bird eye detected in the selected box (score {eye_score:.0f}, contrast {contrast:.0f}). "
+            "Please draw a tighter box directly over the bird's head/eye, or switch to the Detector Tracker (press K)."
+        )
+
+    # Check if the candidate eye is cut off by the border of the user box
+    pad = int(math.ceil(res.radius)) + 4
+    if res.x < pad or res.y < pad or res.x > seed_crop.shape[1] - pad or res.y > seed_crop.shape[0] - pad:
+        raise TrackError(
+            "Candidate eye is cut off by the edge of the marked box. "
+            "Please draw a box centered directly over the bird's head/eye, or switch to the Detector Tracker (press K)."
+        )
+
+    eye_x = sb_int[0] + float(res.x)
+    eye_y = sb_int[1] + float(res.y)
 
     hx0 = int(round(eye_x - EYE_HEAD_SZ / 2))
     hy0 = int(round(eye_y - EYE_HEAD_SZ / 2))
@@ -1647,6 +1666,18 @@ def _eye_follow(ah, rng, out, seed_head_tpl, seed_eye_x, seed_eye_y, seed_ref_ey
         else:
             is_occ = True
 
+        # Re-acquisition: if LK reported occlusion or low confidence, search cur_crop directly
+        if is_occ and cur_crop is not None and cur_crop.shape[0] >= 16 and cur_crop.shape[1] >= 16:
+            try:
+                rec = cppbox.eye_detect(cur_crop, 2.0, 16.0)
+                if rec is not None and rec.score >= 50.0 and rec.contrast >= 25.0:
+                    cand_eye_x = sx0 + float(rec.x)
+                    cand_eye_y = sy0 + float(rec.y)
+                    is_occ = False
+                    eye_score = float(rec.score)
+            except Exception:
+                pass
+
         if is_occ:
             cur_eye_x = pred_eye_x
             cur_eye_y = pred_eye_y
@@ -1686,7 +1717,7 @@ def _eye_follow(ah, rng, out, seed_head_tpl, seed_eye_x, seed_eye_y, seed_ref_ey
             occluded = False
             score = eye_score
 
-            if eye_score > 100.0:
+            if eye_score >= 50.0:
                 nhx0 = int(round(cur_eye_x - EYE_HEAD_SZ / 2))
                 nhy0 = int(round(cur_eye_y - EYE_HEAD_SZ / 2))
                 nhx0 = max(0, min(W - EYE_HEAD_SZ, nhx0))
