@@ -42,7 +42,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-from field import cpus, imgapi, tjdec
+from field import cppbox, cpus, imgapi, tjdec
 
 SC = 8  # tracking decode scale (DCT-domain 1/8: 1024 x 683 px for an 8192 px frame)
 SCALES_ALT = (0.94, 1.06)  # other template scales tried per frame ...
@@ -74,12 +74,14 @@ MIN_SIDE = 32  # smallest seed box side, full-res px (4 px at the 1/SC tracking 
 AHEAD = 2  # frames read and grey-decoded ahead of the tracker on worker threads (0: none; 2 was as fast as 4)
 VEL_UNKNOWN_COAST = 1  # no motion estimate yet (first step after the seed or a re-acquisition): a detector search that
 # finds nothing is repeated with the region and gate of this many more coasted frames
+EYE_HEAD_SZ = 128  # head template patch side for eye tracking (sharp_head_step)
+EYE_SEARCH_SZ = 256  # search crop side around predicted eye for eye tracking
 VERSION = 't13'  # t13: the Subject Score of a tracked subject carries the Diffraction Correction (diffraction.subj_row); t12: the Fusion Score has two JPEG inputs, track.measure no longer measures es; t11: the Point Tracker is removed; its stored selections are measured again from their boxes;
 # t9: Mask Check, a detector mask that does not cover the anchor (single AF box, else tracked box)
 # gives way to the Box Ellipse; t8: Box Ellipse, the tracked box's ellipse stands in for a missing detector mask in
 # the Subject Score, and the 'best' Subject variant with refitted coefficients; t7: Seed Merge, and the detector gate
 # widened while the velocity is unknown; t6: the subject network's mask and Subject Score (af_viewer.track_subject)
-TRACKERS = ('combined', 'classic', 'crawl')
+TRACKERS = ('combined', 'classic', 'crawl', 'eye')
 
 _lib = None
 _state = None
@@ -133,11 +135,17 @@ def status():
 
 
 def trackers(nn=True):
-    """-> the trackers that can run here: combined (needs the neural networks, nn), classic, and crawl (needs a
-    library with sharp_crawl_at)"""
+    """-> the trackers that can run here: combined (needs the neural networks, nn), classic, crawl (needs a
+    library with sharp_crawl_at), and eye (needs a library with sharp_eye_detect)"""
     if _load() is None:
         return []
-    return [t for t in TRACKERS if (t != 'combined' or nn) and (t != 'crawl' or hasattr(_lib, 'sharp_crawl_at'))]
+    return [
+        t
+        for t in TRACKERS
+        if (t != 'combined' or nn)
+        and (t != 'crawl' or hasattr(_lib, 'sharp_crawl_at'))
+        and (t != 'eye' or hasattr(_lib, 'sharp_eye_detect'))
+    ]
 
 
 # ---- geometry ---------------------------------------------------------------------------------------------
@@ -682,6 +690,8 @@ def track(
         raise ValueError(f'unknown tracker {tracker!r}')
     if tracker == 'crawl' and not hasattr(_lib, 'sharp_crawl_at'):
         raise Unavailable('the library has no sharp_crawl_at; rebuild sharplib')
+    if tracker == 'eye' and not hasattr(_lib, 'sharp_eye_detect'):
+        raise Unavailable('the library has no sharp_eye_detect; rebuild sharplib')
     nn = tracker == 'combined'
     out = [None] * n if on_frame is None else _Out(n, on_frame)
     t0 = time.perf_counter()
@@ -700,6 +710,9 @@ def track(
         if tracker == 'crawl':
             ah = _Ahead(read, order, decode=_crawl_decode)
             _crawl_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, seed_mask, t0, t1)
+        elif tracker == 'eye':
+            ah = _Ahead(read, order, decode=lambda j: None)
+            _eye_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, t0, t1)
         else:
             ah = _Ahead(read, order)  # the next frames decode during the seed's work
             _seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, nn, seed_mask, seed_cls, t0, t1)
@@ -715,6 +728,7 @@ HOW_RANK = {
     'seed': 4,
     'yolo': 3,
     'reacquired': 3,
+    'eye': 3,
     'ncc': 2,
     'coast': 1,
 }  # Seed Merge: a detection link beats NCC beats a coast
@@ -1511,6 +1525,194 @@ def _crawl_follow(ah, rng, out, tr, g0, cue=False):
             tr.rel = 0.5 * tr.rel + 0.5 * math.hypot(nx - ox - bg[0], ny - oy - bg[1]) / side
         r['ms'] = ms
         out[i] = r
+
+
+# ---- Eye & Rigid Head Tracker -----------------------------------------------------------------------------
+
+
+def _eye_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, t0, t1):
+    """track() for the Bird Eye & Rigid Head Tracker from seed_i across burst frames."""
+    t2 = time.perf_counter()
+    bw = seed_box[2] - seed_box[0]
+    bh = seed_box[3] - seed_box[1]
+
+    sb_int = (
+        int(max(0, min(W - 1, math.floor(seed_box[0])))),
+        int(max(0, min(H - 1, math.floor(seed_box[1])))),
+        int(max(1, min(W, math.ceil(seed_box[2])))),
+        int(max(1, min(H, math.ceil(seed_box[3])))),
+    )
+    seed_crop = tjdec.decode_gray(jpg, sb_int, scale=1) if (sb_int[2] > sb_int[0] and sb_int[3] > sb_int[1]) else None
+
+    eye_x = (seed_box[0] + seed_box[2]) / 2.0
+    eye_y = (seed_box[1] + seed_box[3]) / 2.0
+    eye_score = 0.0
+    if seed_crop is not None and seed_crop.shape[0] >= 16 and seed_crop.shape[1] >= 16:
+        try:
+            res = cppbox.eye_detect(seed_crop, 6.0, 24.0)
+            if res.score > 0:
+                eye_x = sb_int[0] + float(res.x)
+                eye_y = sb_int[1] + float(res.y)
+                eye_score = float(res.score)
+        except Exception:
+            pass
+
+    hx0 = int(round(eye_x - EYE_HEAD_SZ / 2))
+    hy0 = int(round(eye_y - EYE_HEAD_SZ / 2))
+    hx0 = max(0, min(W - EYE_HEAD_SZ, hx0))
+    hy0 = max(0, min(H - EYE_HEAD_SZ, hy0))
+    hx1 = hx0 + EYE_HEAD_SZ
+    hy1 = hy0 + EYE_HEAD_SZ
+    head_tpl = tjdec.decode_gray(jpg, (hx0, hy0, hx1, hy1), scale=1)
+    ref_eye_x = float(eye_x - hx0)
+    ref_eye_y = float(eye_y - hy0)
+
+    t3 = time.perf_counter()
+    ms_seed = dict(read=1e3 * (t1 - t0), decode=1e3 * (t3 - t2))
+    out[seed_i] = dict(
+        box=tuple(int(round(v)) for v in seed_box),
+        how='seed',
+        eye=(float(eye_x), float(eye_y)),
+        score=float(eye_score),
+        occluded=False,
+        ncc=float(eye_score),
+        second=None,
+        conf=float(eye_score),
+        cls=None,
+        ms=ms_seed,
+    )
+
+    for rng in dirs:
+        _eye_follow(ah, rng, out, head_tpl, eye_x, eye_y, ref_eye_x, ref_eye_y, bw, bh)
+
+
+def _eye_follow(ah, rng, out, seed_head_tpl, seed_eye_x, seed_eye_y, seed_ref_eye_x, seed_ref_eye_y, bw, bh):
+    """Track eye and rigid head template across frames in rng."""
+    cur_eye_x = float(seed_eye_x)
+    cur_eye_y = float(seed_eye_y)
+    cur_head_tpl = seed_head_tpl
+    cur_ref_eye_x = float(seed_ref_eye_x)
+    cur_ref_eye_y = float(seed_ref_eye_y)
+    vx = 0.0
+    vy = 0.0
+
+    for i in rng:
+        ta = time.perf_counter()
+        jpg, W, H, _, ms = ah.get(i)
+        ms['wait'] = 1e3 * (time.perf_counter() - ta)
+        t_step0 = time.perf_counter()
+
+        pred_eye_x = cur_eye_x + vx
+        pred_eye_y = cur_eye_y + vy
+
+        if pred_eye_x < 0 or pred_eye_x >= W or pred_eye_y < 0 or pred_eye_y >= H:
+            ms['step'] = 1e3 * (time.perf_counter() - t_step0)
+            out[i] = dict(
+                box=None,
+                how='out',
+                eye=None,
+                score=0.0,
+                occluded=True,
+                ncc=None,
+                second=None,
+                conf=None,
+                cls=None,
+                ms=ms,
+            )
+            continue
+
+        sx0 = int(round(pred_eye_x - EYE_SEARCH_SZ / 2))
+        sy0 = int(round(pred_eye_y - EYE_SEARCH_SZ / 2))
+        sx0 = max(0, min(W - EYE_SEARCH_SZ, sx0))
+        sy0 = max(0, min(H - EYE_SEARCH_SZ, sy0))
+        sx1 = sx0 + EYE_SEARCH_SZ
+        sy1 = sy0 + EYE_SEARCH_SZ
+
+        cur_crop = tjdec.decode_gray(jpg, (sx0, sy0, sx1, sy1), scale=1)
+
+        is_occ = False
+        cand_eye_x = pred_eye_x
+        cand_eye_y = pred_eye_y
+        eye_score = 0.0
+
+        if cur_crop is not None and cur_crop.shape[0] >= 8 and cur_crop.shape[1] >= 8:
+            try:
+                step = cppbox.head_step(cur_head_tpl, cur_crop, cur_ref_eye_x, cur_ref_eye_y)
+                is_occ = bool(step.is_occluded)
+                cand_eye_x = sx0 + float(step.eye_x)
+                cand_eye_y = sy0 + float(step.eye_y)
+                eye_score = float(step.eye_score)
+            except Exception:
+                is_occ = True
+        else:
+            is_occ = True
+
+        if is_occ:
+            cur_eye_x = pred_eye_x
+            cur_eye_y = pred_eye_y
+            vx *= 0.9
+            vy *= 0.9
+            cur_box = _clip(
+                (
+                    cur_eye_x - bw / 2.0,
+                    cur_eye_y - bh / 2.0,
+                    cur_eye_x + bw / 2.0,
+                    cur_eye_y + bh / 2.0,
+                ),
+                W,
+                H,
+            )
+            how = 'coast'
+            occluded = True
+            score = eye_score
+        else:
+            dx = cand_eye_x - cur_eye_x
+            dy = cand_eye_y - cur_eye_y
+            vx = V_KEEP * vx + (1.0 - V_KEEP) * dx
+            vy = V_KEEP * vy + (1.0 - V_KEEP) * dy
+            cur_eye_x = cand_eye_x
+            cur_eye_y = cand_eye_y
+            cur_box = _clip(
+                (
+                    cur_eye_x - bw / 2.0,
+                    cur_eye_y - bh / 2.0,
+                    cur_eye_x + bw / 2.0,
+                    cur_eye_y + bh / 2.0,
+                ),
+                W,
+                H,
+            )
+            how = 'eye'
+            occluded = False
+            score = eye_score
+
+            if eye_score > 100.0:
+                nhx0 = int(round(cur_eye_x - EYE_HEAD_SZ / 2))
+                nhy0 = int(round(cur_eye_y - EYE_HEAD_SZ / 2))
+                nhx0 = max(0, min(W - EYE_HEAD_SZ, nhx0))
+                nhy0 = max(0, min(H - EYE_HEAD_SZ, nhy0))
+                nhx1 = nhx0 + EYE_HEAD_SZ
+                nhy1 = nhy0 + EYE_HEAD_SZ
+                if nhx0 >= sx0 and nhy0 >= sy0 and nhx1 <= sx1 and nhy1 <= sy1:
+                    cur_head_tpl = np.ascontiguousarray(cur_crop[nhy0 - sy0 : nhy1 - sy0, nhx0 - sx0 : nhx1 - sx0])
+                else:
+                    cur_head_tpl = tjdec.decode_gray(jpg, (nhx0, nhy0, nhx1, nhy1), scale=1)
+                cur_ref_eye_x = float(cur_eye_x - nhx0)
+                cur_ref_eye_y = float(cur_eye_y - nhy0)
+
+        ms['step'] = 1e3 * (time.perf_counter() - t_step0)
+        out[i] = dict(
+            box=tuple(int(round(v)) for v in cur_box),
+            how=how,
+            eye=(float(cur_eye_x), float(cur_eye_y)),
+            score=float(score),
+            occluded=bool(occluded),
+            ncc=float(score),
+            second=None,
+            conf=float(score),
+            cls=None,
+            ms=ms,
+        )
 
 
 # ---- sharpness of a tracked box ---------------------------------------------------------------------------

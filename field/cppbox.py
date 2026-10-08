@@ -99,6 +99,39 @@ class Model(ctypes.Structure):
     ]
 
 
+class SharpEyeResult(ctypes.Structure):
+    _fields_ = [
+        ('x', _f),
+        ('y', _f),
+        ('radius', _f),
+        ('score', _f),
+        ('glint_x', _f),
+        ('glint_y', _f),
+        ('has_glint', _i),
+        ('contrast', _f),
+    ]
+
+    def as_dict(self):
+        return {n: getattr(self, n) for n, _ in self._fields_}
+
+
+class SharpHeadStepResult(ctypes.Structure):
+    _fields_ = [
+        ('dx', _f),
+        ('dy', _f),
+        ('dtheta', _f),
+        ('dscale', _f),
+        ('eye_x', _f),
+        ('eye_y', _f),
+        ('lk_residual', _f),
+        ('eye_score', _f),
+        ('is_occluded', _i),
+    ]
+
+    def as_dict(self):
+        return {n: getattr(self, n) for n, _ in self._fields_}
+
+
 DEBUG_VERSION = 3
 MAX_GRIDS = 16
 
@@ -254,6 +287,20 @@ def load(candidates=None):
                 lib.sharp_measure_debug.argtypes = lib.sharp_measure.argtypes + [P(Debug)]
                 lib.sharp_free_debug.restype = None
                 lib.sharp_free_debug.argtypes = [P(Debug)]
+            if hasattr(lib, 'sharp_eye_detect'):
+                imgapi.check_struct(lib, 'sharp', 35, SharpEyeResult)
+                lib.sharp_eye_detect.restype = i32
+                lib.sharp_eye_detect.argtypes = [P(imgapi.IcImage), ctypes.c_float, ctypes.c_float, P(SharpEyeResult)]
+            if hasattr(lib, 'sharp_head_step'):
+                imgapi.check_struct(lib, 'sharp', 36, SharpHeadStepResult)
+                lib.sharp_head_step.restype = i32
+                lib.sharp_head_step.argtypes = [
+                    P(imgapi.IcImage),
+                    P(imgapi.IcImage),
+                    ctypes.c_float,
+                    ctypes.c_float,
+                    P(SharpHeadStepResult),
+                ]
         except (OSError, AttributeError, imgapi.ImgError) as e:
             error = f'{p}: {e}'
             return None
@@ -462,3 +509,40 @@ def debug_dict(d):
         pts[:, 6] = ints.reshape(d.n_points, 7)[:, 6]
     out['points'] = pts
     return out
+
+
+def eye_detect(img, r_min=6.0, r_max=24.0):
+    """Detect bird eye within a grayscale image crop using FRST (sharp_eye_detect).
+    img: 2-D uint8 array.
+    -> SharpEyeResult
+    """
+    lib = _lib or load()
+    if lib is None or not hasattr(lib, 'sharp_eye_detect'):
+        raise RuntimeError(f'libsharp has no sharp_eye_detect: {error}')
+    im, _keep = imgapi.view(img, imgapi.IC_GREY)
+    res = SharpEyeResult()
+    rc = lib.sharp_eye_detect(ctypes.byref(im), float(r_min), float(r_max), ctypes.byref(res))
+    imgapi.check(lib, 'sharp', rc, 'eye_detect')
+    return res
+
+
+def head_step(ref_head, cur_crop, ref_eye_x, ref_eye_y):
+    """Track rigid head patch and refine eye landmark (sharp_head_step).
+    ref_head, cur_crop: 2-D uint8 arrays.
+    -> SharpHeadStepResult
+    """
+    lib = _lib or load()
+    if lib is None or not hasattr(lib, 'sharp_head_step'):
+        raise RuntimeError(f'libsharp has no sharp_head_step: {error}')
+    im_ref, _k1 = imgapi.view(ref_head, imgapi.IC_GREY)
+    im_cur, _k2 = imgapi.view(cur_crop, imgapi.IC_GREY)
+    res = SharpHeadStepResult()
+    rc = lib.sharp_head_step(
+        ctypes.byref(im_ref),
+        ctypes.byref(im_cur),
+        float(ref_eye_x),
+        float(ref_eye_y),
+        ctypes.byref(res),
+    )
+    imgapi.check(lib, 'sharp', rc, 'head_step')
+    return res
