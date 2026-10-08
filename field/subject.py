@@ -631,22 +631,9 @@ def mask_covers(seg, anchor):
     return bool(ca < cb and ra < rb and m[ra:rb, ca:cb].any())
 
 
-ELLIPSE_N = 96  # box_ellipse: mask side in px (the mask is resized to the box on use)
-
-
 def box_ellipse(box, W, H):
-    """Box Ellipse: the fallback subject when the network gives no mask in a tracked box (a soft or noisy frame
-    stays under CONF_MIN, or no detection). The ellipse inscribed in box (clipped to the image) ->
-    dict(box, conf, cls, mask) in the shape of segment_box's reply; conf 1.0 and cls None mark no detection,
-    mask a boolean array covering box"""
-    x0, y0, x1, y1 = (int(round(v)) for v in box)
-    x0, y0, x1, y1 = max(0, x0), max(0, y0), min(int(W), x1), min(int(H), y1)
-    if x1 - x0 < 8 or y1 - y0 < 8:
-        return None
-    n = ELLIPSE_N
-    yy, xx = np.mgrid[0:n, 0:n]
-    m = ((xx - (n - 1) / 2) / (n / 2)) ** 2 + ((yy - (n - 1) / 2) / (n / 2)) ** 2 <= 1
-    return dict(box=(x0, y0, x1, y1), conf=1.0, cls=None, mask=m)
+    """Elliptical mask fallback removed: returns None to rely purely on detector masks."""
+    return None
 
 
 def find_subject(jpg, box, prev_box, W, H, frozen=False, return_all=False):

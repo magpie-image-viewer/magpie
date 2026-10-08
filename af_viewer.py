@@ -3290,26 +3290,19 @@ def track_subject(jpg, W, H, box, iso, cls=None, anchor=None, frame_row=None):
     """the subject inside a tracked box, measured as the Subject mode does: the network's mask on a tight crop
     around box (subject.segment_box), the Subject-mode features on it (frame.subject_sources) and their
     Subject Score (cppmodel.classify_subject) -> dict(src, p, level, mask, sbox, conf). src: 'mask' (a mask was
-    found and gave a level), 'ellipse' (Box Ellipse: no network, no detection in the box or a detection without a
-    mask, so the ellipse inscribed in the box (subject.box_ellipse) stands in for the mask and gave a level),
-    'box' (the ellipse gave no level either, or the mask's level is not a Subject level: the frame keeps the box
+    found and gave a level), 'box' (no mask found, or the mask's level is not a Subject level: the frame keeps the box
     measurement, p and level None). A detector mask is kept whenever one exists. cls: the selected subject's COCO
     class (None: unknown), passed to subject.segment_box; the reply carries the class of the detection used.
-    anchor: (anchor box, single) of anchor_of, or None; Mask Check: a detector mask that does not cover the anchor
-    (subject.mask_covers) is dropped and the Box Ellipse stands in for it, but only when single is True; Anchor Zone:
-    with single True the zone (the reply's zone) is the sharpest one that overlaps the anchor box
-    (subject_cpu.anchor_zone), else the sharpest of all. frame_row: the frame's row, whose aperture and sensor
-    columns (diffraction.INPUTS) give the Subject Score its Diffraction Correction (None: not corrected)"""
+    anchor: (anchor box, single) of anchor_of, or None; Anchor Zone: with single True the zone (the reply's zone)
+    is the sharpest one that overlaps the anchor box (subject_cpu.anchor_zone), else the sharpest of all.
+    frame_row: the frame's row, whose aperture and sensor columns (diffraction.INPUTS) give the Subject Score
+    its Diffraction Correction (None: not corrected)"""
     seg = None
     if subject.available():  # the measuring threads share the session; subject._infer runs one model call at a time
         seg = subject.segment_box(jpg, box, W, H, cls)
-    if seg is not None and anchor is not None and anchor[1] and not subject.mask_covers(seg, anchor[0]):
-        seg = None
-    src = 'mask'
     if seg is None or seg.get('mask') is None:
-        seg, src = subject.box_ellipse(box, W, H), 'ellipse'
-        if seg is None:
-            return dict(src='box')
+        return dict(src='box')
+    src = 'mask'
     cols = frame.subject_sources(jpg, box, seg, W, H, iso, anchor=anchor[0] if anchor and anchor[1] else None)
     ins = {k: frame_row.get(k) for k in diffraction.INPUTS} if frame_row else {}
     p, level = cppmodel.classify_subject(dict(cols, **ins), 'yolo')
@@ -3376,7 +3369,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
                 sj = subj(jpg, W, H, fr, box_i, cls_) if nn and 'error' not in m else None
             if nn and 'error' not in m:
                 m['subj'] = sj
-                if sj.get('src') in ('mask', 'ellipse'):
+                if sj.get('src') == 'mask':
                     # Subject Fusion: the Fusion Score on the Subject-mode zone is the frame's P(sharp); the
                     # Subject Score stays next to it. Where the zone gives no p, the Subject Score stands
                     try:
@@ -3465,7 +3458,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
             ov = ix / a if a > 0 else None
         m = m or {}
         sj = m.get('subj') or {}
-        onmask = sj.get('src') in ('mask', 'ellipse')
+        onmask = sj.get('src') == 'mask'
         fu = (sj.get('fusion') or {}) if onmask else {}
         zp = fu.get('fa_sm_mg_p')
         zfu = isinstance(zp, (int, float)) and math.isfinite(zp)  # the zone's Fusion Score is the headline
@@ -3819,7 +3812,7 @@ class H(BaseHTTPRequestHandler):
         """GET /api/subject?p=FILE[&mode=box]: the selected subject in the frame (the burst's applied track, tracked.json):
         sources.yolo = {box, conf, outline, src, p, level}: the subject's box in image pixels, the mask network's
         confidence, its mask outline (segments [x0, y0, x1, y1] in image pixels along the packed mask's cell
-        edges; the ellipse of a Box Ellipse subject), src ('mask', 'ellipse' or 'box'), and the frame's P(sharp) and level from
+        edges), src ('mask' or 'box'), and the frame's P(sharp) and level from
         the selection. sources is {} when the burst has no selection, the subject is out of this frame, or mode=box (the AF box
         rating mode: a selection is not used)"""
         p = STORE.allowed(q.get('p'))
@@ -4819,8 +4812,6 @@ class H(BaseHTTPRequestHandler):
                     'the selected subject has its own Fusion Score on its zone (Subject Fusion)'
                     if sj.get('how_p') == 'fusion'
                     else 'the selected subject has its own Subject Score'
-                    if sj.get('src') != 'ellipse'
-                    else 'the selected subject has its own Subject Score (Box Ellipse: no detector mask, the ellipse in its tracked box)'
                 ),
             )
             out['selected'] = dict(
