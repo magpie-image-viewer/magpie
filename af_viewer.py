@@ -3946,7 +3946,17 @@ class H(BaseHTTPRequestHandler):
         Layer 4: Sensor-Calibrated Noise Gating (rawgate frame noise calibration)
         Layer 5: Unified Focus Verdict (merged P(sharp) logistic fusion into 4-tier levels).
         """
-        p = STORE.allowed(q.get('p'))
+        p_in = q.get('p')
+        if p_in and not os.path.isabs(p_in):
+            if os.path.isfile(p_in):
+                p_in = os.path.abspath(p_in)
+            else:
+                for r in STORE.roots:
+                    cand = os.path.join(r, p_in)
+                    if os.path.isfile(cand):
+                        p_in = cand
+                        break
+        p = STORE.allowed(p_in)
         if not p:
             return self.json(dict(error='not under a root'), 403)
         try:
@@ -4846,11 +4856,34 @@ class H(BaseHTTPRequestHandler):
     def get_target_candidates(self, q):
         """GET /api/target/candidates?p=FILE: unified candidate discovery for magnetic snapping (Layer 2 blobs,
         Layer 4 eye/landmarks, and priors)."""
-        p = STORE.allowed(q.get('p'))
+        p_in = q.get('p')
+        if p_in and not os.path.isabs(p_in):
+            if os.path.isfile(p_in):
+                p_in = os.path.abspath(p_in)
+            else:
+                for r in STORE.roots:
+                    cand = os.path.join(r, p_in)
+                    if os.path.isfile(cand):
+                        p_in = cand
+                        break
+        p = STORE.allowed(p_in)
+        if not p:
+            b_val = q.get('burst')
+            d_val = STORE.allowed(q.get('dir'), want_dir=True) or (STORE.roots[0] if STORE.roots else None)
+            if b_val is not None and d_val:
+                st = STORE.loaded(d_val) or {}
+                frames = st.get('frames') or []
+                try:
+                    b_int = int(b_val)
+                    b_frames = [f['file'] for f in frames if f.get('burst') == b_int]
+                    if b_frames:
+                        p = os.path.join(d_val, b_frames[0])
+                except (ValueError, TypeError):
+                    pass
         if not p:
             return self.json(dict(error='not under a root'), 403)
         try:
-            from field import target
+            from field import motion, target
         except Exception as e:
             return self.json(dict(error=f'target tracker unavailable ({type(e).__name__}: {e})'), 503)
         try:
