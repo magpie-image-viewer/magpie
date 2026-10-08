@@ -1,0 +1,2099 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Magpie FastStone UI Prototype — Unified Culling & Focus Inspector</title>
+<style>
+  :root {
+    --bg-darkest: #0a0d12;
+    --bg-darker: #10141d;
+    --bg-panel: #161b26;
+    --bg-panel-hover: #1e2534;
+    --bg-elevated: #262f42;
+    --border-subtle: #2b364c;
+    --border-strong: #3d4d6b;
+    --text-primary: #f0f6fc;
+    --text-secondary: #9aa8be;
+    --text-muted: #5e6d84;
+    --accent-blue: #3b82f6;
+    --accent-blue-hover: #2563eb;
+    --focus-sharp: #00e676;
+    --focus-acc: #ffb300;
+    --focus-soft: #ff5252;
+    --hero-gold: #fbbf24;
+    --pick-flag: #10b981;
+    --reject-flag: #ef4444;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body {
+    font-family: var(--font-sans);
+    background: var(--bg-darkest);
+    color: var(--text-primary);
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ------------------- TOP APP BAR ------------------- */
+  header.top-bar {
+    height: 48px;
+    background: var(--bg-darker);
+    border-bottom: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+    z-index: 40;
+    flex-shrink: 0;
+  }
+  .app-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+    font-size: 14px;
+    letter-spacing: 0.5px;
+  }
+  .brand-badge {
+    background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    color: #fff;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 800;
+  }
+  .camera-pill {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-family: var(--font-mono);
+  }
+
+  .toolbar-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .tool-btn {
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--text-secondary);
+    padding: 5px 9px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 0.12s ease;
+  }
+  .tool-btn:hover {
+    background: var(--bg-panel-hover);
+    color: var(--text-primary);
+    border-color: var(--border-subtle);
+  }
+  .tool-btn.active {
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    border-color: var(--accent-blue);
+  }
+  .filter-pills {
+    display: flex;
+    background: rgba(0,0,0,0.3);
+    padding: 2px;
+    border-radius: 6px;
+    border: 1px solid var(--border-subtle);
+  }
+  .filter-pill {
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: all 0.12s;
+  }
+  .filter-pill:hover { color: var(--text-primary); }
+  .filter-pill.active {
+    background: var(--accent-blue);
+    color: #fff;
+    font-weight: 600;
+  }
+
+  .view-toggle {
+    display: flex;
+    background: rgba(0,0,0,0.3);
+    padding: 2px;
+    border-radius: 6px;
+    border: 1px solid var(--border-subtle);
+  }
+  .view-toggle-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    padding: 4px 9px;
+    border-radius: 4px;
+    font-size: 11.5px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .view-toggle-btn.active {
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  .cull-btn {
+    background: #059669;
+    color: #fff;
+    border: none;
+    font-weight: 600;
+    padding: 5px 12px;
+    border-radius: 5px;
+    font-size: 12px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: background 0.12s;
+  }
+  .cull-btn:hover { background: #10b981; }
+
+  /* ------------------- MAIN CONTAINER (2-PANE) ------------------- */
+  .workspace {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* Left Sidebar: Collapsible Directory Tree */
+  aside.sidebar {
+    width: 250px;
+    background: var(--bg-darker);
+    border-right: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    transition: width 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s ease;
+  }
+  aside.sidebar.collapsed {
+    width: 0;
+    transform: translateX(-250px);
+    overflow: hidden;
+  }
+  .sidebar-header {
+    padding: 10px 12px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    border-bottom: 1px solid var(--border-subtle);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .dir-tree {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 6px;
+  }
+  .dir-node {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    border-radius: 5px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    margin-bottom: 2px;
+    transition: all 0.1s;
+  }
+  .dir-node:hover {
+    background: var(--bg-panel-hover);
+    color: var(--text-primary);
+  }
+  .dir-node.active {
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    font-weight: 600;
+    border-left: 3px solid var(--accent-blue);
+  }
+  .dir-badge {
+    margin-left: auto;
+    font-size: 10px;
+    background: rgba(255,255,255,0.08);
+    padding: 1px 6px;
+    border-radius: 10px;
+    font-family: var(--font-mono);
+  }
+  .dir-stat {
+    font-size: 9.5px;
+    color: var(--focus-sharp);
+    margin-left: 4px;
+    font-weight: 700;
+  }
+
+  .drive-meter {
+    padding: 10px 12px;
+    border-top: 1px solid var(--border-subtle);
+    background: rgba(0,0,0,0.15);
+    font-size: 11px;
+  }
+  .drive-bar {
+    height: 4px;
+    background: var(--border-subtle);
+    border-radius: 2px;
+    margin-top: 6px;
+    overflow: hidden;
+  }
+  .drive-bar-fill {
+    height: 100%;
+    width: 28%;
+    background: var(--accent-blue);
+    border-radius: 2px;
+  }
+
+  /* Center Gallery Content */
+  main.gallery-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    background: var(--bg-darkest);
+    position: relative;
+  }
+
+  /* Mode A: Burst Stacks View */
+  .stacks-view {
+    padding: 18px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  .burst-card {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+    transition: border-color 0.15s;
+  }
+  .burst-card:hover {
+    border-color: var(--border-strong);
+  }
+  .burst-card-header {
+    padding: 12px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(255,255,255,0.02);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .burst-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .burst-num {
+    font-weight: 800;
+    font-size: 15px;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .burst-badge {
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 12px;
+    font-weight: 600;
+  }
+  .badge-sharp {
+    background: rgba(0, 230, 118, 0.15);
+    color: var(--focus-sharp);
+    border: 1px solid rgba(0, 230, 118, 0.3);
+  }
+  .burst-meta {
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+  }
+
+  .burst-hero-banner {
+    display: flex;
+    padding: 16px 18px;
+    gap: 20px;
+    align-items: center;
+  }
+  .hero-preview-box {
+    position: relative;
+    width: 280px;
+    height: 180px;
+    border-radius: 8px;
+    overflow: hidden;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.4);
+    border: 2px solid var(--hero-gold);
+    flex-shrink: 0;
+  }
+  .hero-badge-tag {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    background: rgba(0,0,0,0.75);
+    border: 1px solid var(--hero-gold);
+    color: var(--hero-gold);
+    font-size: 10px;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 4px;
+    letter-spacing: 0.5px;
+    z-index: 2;
+  }
+  .hero-eye-crop {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 60px;
+    height: 60px;
+    border-radius: 6px;
+    border: 2px solid var(--focus-sharp);
+    overflow: hidden;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.6);
+    background: #000;
+    z-index: 2;
+  }
+  .hero-eye-crop canvas {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .eye-crop-label {
+    position: absolute;
+    bottom: 2px;
+    right: 2px;
+    font-size: 8px;
+    background: rgba(0,0,0,0.8);
+    color: var(--focus-sharp);
+    font-weight: 700;
+    padding: 1px 3px;
+    border-radius: 2px;
+  }
+
+  .hero-summary {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .hero-frame-name {
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .hero-metric-row {
+    display: flex;
+    gap: 16px;
+    font-size: 12px;
+  }
+  .hero-metric-val {
+    font-weight: 700;
+    color: #fff;
+  }
+  .expand-strip-btn {
+    margin-top: 6px;
+    align-self: flex-start;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-primary);
+    padding: 6px 14px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .expand-strip-btn:hover {
+    background: var(--border-subtle);
+  }
+
+  /* Inline Expanded Filmstrip */
+  .burst-inline-strip {
+    padding: 14px 18px;
+    background: rgba(0,0,0,0.25);
+    border-top: 1px solid var(--border-subtle);
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+  }
+
+  /* Mode B: Grouped Sections Grid */
+  .sections-view {
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .section-sticky-header {
+    position: sticky;
+    top: 0;
+    background: rgba(16, 20, 29, 0.94);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border-subtle);
+    padding: 10px 20px;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .grid-container {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 14px;
+    padding: 16px 20px;
+  }
+
+  /* Minimal Clean Thumbnail Card */
+  .thumb-card {
+    position: relative;
+    background: var(--bg-panel);
+    border-radius: 7px;
+    overflow: hidden;
+    cursor: pointer;
+    border: 1px solid var(--border-subtle);
+    transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+    display: flex;
+    flex-direction: column;
+  }
+  .thumb-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--accent-blue);
+    box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+  }
+  .thumb-card.selected {
+    border-color: var(--accent-blue);
+    box-shadow: 0 0 0 2px var(--accent-blue);
+  }
+  .thumb-card.is-hero {
+    box-shadow: 0 0 0 2px var(--hero-gold);
+  }
+  .thumb-canvas-box {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 3 / 2;
+    background: #000;
+    overflow: hidden;
+  }
+  .thumb-canvas-box canvas {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  /* Bottom accent line for physical focus rating */
+  .focus-accent-line {
+    height: 3px;
+    width: 100%;
+  }
+  .focus-accent-line.sharp { background: var(--focus-sharp); }
+  .focus-accent-line.acc { background: var(--focus-acc); }
+  .focus-accent-line.soft { background: var(--focus-soft); }
+
+  /* Badges on Thumbnails */
+  .thumb-badge-top-left {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    z-index: 2;
+  }
+  .flag-badge {
+    padding: 2px 5px;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 800;
+    color: #fff;
+  }
+  .flag-pick { background: var(--pick-flag); }
+  .flag-reject { background: var(--reject-flag); }
+  .star-badge {
+    background: rgba(0,0,0,0.7);
+    color: var(--hero-gold);
+    padding: 2px 5px;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 700;
+  }
+
+  .thumb-badge-top-right {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 5px;
+    border-radius: 4px;
+    background: rgba(0,0,0,0.75);
+    backdrop-filter: blur(4px);
+    z-index: 2;
+  }
+  .thumb-badge-top-right.sharp { color: var(--focus-sharp); border: 1px solid rgba(0,230,118,0.4); }
+  .thumb-badge-top-right.acc { color: var(--focus-acc); border: 1px solid rgba(255,179,0,0.4); }
+  .thumb-badge-top-right.soft { color: var(--focus-soft); border: 1px solid rgba(255,82,82,0.4); }
+
+  /* Hover Actions Overlay */
+  .thumb-hover-overlay {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.2) 60%, transparent 100%);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 8px;
+    z-index: 3;
+  }
+  .thumb-card:hover .thumb-hover-overlay { opacity: 1; }
+  .hover-seq {
+    font-size: 11px;
+    font-family: var(--font-mono);
+    color: #e2e8f0;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+  .hover-buttons {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .hover-btn {
+    background: rgba(255,255,255,0.15);
+    border: none;
+    color: #fff;
+    font-size: 10.5px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    cursor: pointer;
+  }
+  .hover-btn:hover { background: rgba(255,255,255,0.3); }
+
+  .thumb-footer {
+    padding: 6px 8px;
+    background: var(--bg-panel);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+  }
+  .thumb-filename {
+    font-weight: 500;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 110px;
+  }
+  .thumb-sub {
+    font-size: 10px;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+  }
+
+  /* ------------------- FULL IMAGE VIEW (VIEWER MODE) ------------------- */
+  #viewerMode {
+    position: fixed;
+    inset: 0;
+    background: #000;
+    z-index: 100;
+    display: none;
+    flex-direction: column;
+  }
+  #viewerMode.active { display: flex; }
+
+  /* Viewer Top HUD Bar */
+  .viewer-header {
+    height: 44px;
+    background: rgba(10, 13, 18, 0.85);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 14px;
+    z-index: 110;
+  }
+  .viewer-title-box {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .back-btn {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    color: #fff;
+    padding: 4px 10px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .back-btn:hover { background: var(--border-strong); }
+
+  .viewer-viewport-wrap {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    cursor: grab;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .viewer-viewport-wrap:active { cursor: grabbing; }
+
+  /* Full Image Canvas and Overlays */
+  #viewerCanvasContainer {
+    position: relative;
+    transform-origin: 0 0;
+    transition: transform 0.05s linear;
+  }
+  #viewerCanvas {
+    display: block;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+  }
+
+  /* HUD Overlays */
+  .af-reticle {
+    position: absolute;
+    border: 2px solid #ef4444;
+    box-shadow: 0 0 4px rgba(0,0,0,0.8);
+    pointer-events: none;
+    display: none;
+  }
+  .landmark-reticle {
+    position: absolute;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 2px solid var(--focus-sharp);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    box-shadow: 0 0 8px rgba(0,230,118,0.7);
+    display: none;
+  }
+  .landmark-reticle::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 4px;
+    height: 4px;
+    background: var(--focus-sharp);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+  }
+  .diag-grid-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    display: none;
+  }
+
+  /* Picture-in-Picture Mini-Map Navigator */
+  .pip-navigator {
+    position: absolute;
+    bottom: 50px;
+    left: 16px;
+    width: 140px;
+    height: 93px;
+    background: rgba(0,0,0,0.85);
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.8);
+    z-index: 110;
+  }
+  #pipCanvas { width: 100%; height: 100%; display: block; }
+  .pip-viewport-rect {
+    position: absolute;
+    border: 2px solid #ef4444;
+    background: rgba(239,68,68,0.15);
+    pointer-events: none;
+  }
+
+  /* Compare Split Curtain Mode */
+  .compare-slider-curtain {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: #fff;
+    cursor: ew-resize;
+    z-index: 105;
+    box-shadow: 0 0 10px rgba(0,0,0,0.8);
+    display: none;
+  }
+  .curtain-handle {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 28px;
+    height: 28px;
+    background: #fff;
+    color: #000;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 800;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.6);
+  }
+  .compare-label-hero {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    background: rgba(0,0,0,0.75);
+    border: 1px solid var(--hero-gold);
+    color: var(--hero-gold);
+    font-weight: 800;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    z-index: 106;
+    display: none;
+  }
+  .compare-label-chal {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    background: rgba(0,0,0,0.75);
+    border: 1px solid var(--accent-blue);
+    color: var(--accent-blue);
+    font-weight: 800;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    z-index: 106;
+    display: none;
+  }
+
+  /* Rich Bottom Physics Pill & 3-Column Card */
+  .physics-pill-container {
+    position: absolute;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 120;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .physics-pill {
+    background: rgba(16, 20, 29, 0.88);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border-strong);
+    color: #fff;
+    padding: 6px 16px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-family: var(--font-mono);
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.6);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    transition: all 0.15s ease;
+  }
+  .physics-pill:hover {
+    background: rgba(22, 27, 38, 0.98);
+    border-color: var(--accent-blue);
+  }
+  .pill-focus-badge {
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 10px;
+    font-size: 10px;
+  }
+  .pill-focus-badge.sharp { background: var(--focus-sharp); color: #000; }
+  .pill-focus-badge.acc { background: var(--focus-acc); color: #000; }
+  .pill-focus-badge.soft { background: var(--focus-soft); color: #fff; }
+
+  /* 3-Column Expandable Physics Card */
+  .physics-card-expanded {
+    width: 680px;
+    background: rgba(16, 20, 29, 0.96);
+    backdrop-filter: blur(16px);
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    box-shadow: 0 16px 40px rgba(0,0,0,0.85);
+    margin-bottom: 8px;
+    padding: 16px;
+    display: none;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 18px;
+    animation: slideUp 0.15s ease-out;
+  }
+  .physics-card-expanded.active { display: grid; }
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .phys-col {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .phys-col-title {
+    font-size: 10.5px;
+    font-weight: 800;
+    color: var(--accent-blue);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    border-bottom: 1px solid var(--border-subtle);
+    padding-bottom: 4px;
+    margin-bottom: 2px;
+  }
+  .phys-item {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    font-family: var(--font-mono);
+  }
+  .phys-label { color: var(--text-muted); }
+  .phys-val { color: #f8fafc; font-weight: 600; }
+
+  /* Toast Notification */
+  .toast {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    background: rgba(22, 27, 38, 0.95);
+    border: 1px solid var(--border-strong);
+    color: #fff;
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+    z-index: 200;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transform: translateY(60px);
+    opacity: 0;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .toast.show {
+    transform: translateY(0);
+    opacity: 1;
+  }
+
+  /* Modal Dialog (Cull / FastStone) */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    backdrop-filter: blur(4px);
+    z-index: 300;
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+  .modal-overlay.active { display: flex; }
+  .modal-box {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-strong);
+    width: 480px;
+    border-radius: 10px;
+    box-shadow: 0 16px 40px rgba(0,0,0,0.7);
+    overflow: hidden;
+  }
+  .modal-header {
+    padding: 12px 18px;
+    background: var(--bg-darker);
+    border-bottom: 1px solid var(--border-subtle);
+    font-weight: 700;
+    font-size: 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .modal-body {
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .modal-footer {
+    padding: 12px 18px;
+    background: var(--bg-darker);
+    border-top: 1px solid var(--border-subtle);
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+  .cull-dir-item {
+    padding: 8px 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .cull-dir-item:hover, .cull-dir-item.selected {
+    border-color: var(--accent-blue);
+    background: var(--bg-elevated);
+  }
+</style>
+</head>
+<body>
+
+<!-- TOP APPLICATION TOOLBAR -->
+<header class="top-bar">
+  <div class="toolbar-group">
+    <div class="app-brand">
+      <span class="brand-badge">MAGPIE</span>
+      <span>FASTSTONE</span>
+    </div>
+    <span class="camera-pill">Canon R5 II · 45MP</span>
+    <button class="tool-btn" id="treeToggleBtn" title="Toggle Folder Tree (Tab)">
+      📁 Tree
+    </button>
+  </div>
+
+  <div class="toolbar-group">
+    <!-- Filter Pills -->
+    <div class="filter-pills">
+      <button class="filter-pill active" data-filter="all">All</button>
+      <button class="filter-pill" data-filter="sharp">Sharp (P≥0.78)</button>
+      <button class="filter-pill" data-filter="pick">Picks (P)</button>
+      <button class="filter-pill" data-filter="unrated">Unrated</button>
+      <button class="filter-pill" data-filter="iso">High ISO (≥6400)</button>
+    </div>
+
+    <!-- Dual Burst Presentation Toggle -->
+    <div class="view-toggle">
+      <button class="view-toggle-btn active" id="modeStacksBtn" title="Mode A: Burst Stacks">
+        🗂️ Stacks
+      </button>
+      <button class="view-toggle-btn" id="modeSectionsBtn" title="Mode B: Grouped Sections">
+        ▦ Sections
+      </button>
+    </div>
+  </div>
+
+  <div class="toolbar-group">
+    <span style="font-size: 11px; color: var(--text-muted)">Zoom:</span>
+    <input type="range" id="zoomSlider" min="150" max="320" value="220" style="width: 80px; accent-color: var(--accent-blue);">
+    <button class="tool-btn" id="shortcutHelpBtn" title="Keyboard Shortcuts (?)">⌨️ [?]</button>
+    <button class="cull-btn" id="cullPicksTopBtn" title="Batch Copy Picked Images (Shift+C)">
+      ⚡ Cull Picks (<span id="pickCountBadge">4</span>)
+    </button>
+  </div>
+</header>
+
+<!-- MAIN WORKSPACE CONTAINER -->
+<div class="workspace">
+
+  <!-- LEFT SIDEBAR: DIRECTORY TREE -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <span>Folders & Bursts</span>
+      <span style="font-size: 10px;">55 frames</span>
+    </div>
+    <div class="dir-tree">
+      <div class="dir-node active" data-burst="all">
+        <span>📂 100EOSR5 (All)</span>
+        <span class="dir-badge">55</span>
+      </div>
+      <div class="dir-node" data-burst="b41">
+        <span>🦅 Burst 41 · Wagtail</span>
+        <span class="dir-stat">84%</span>
+        <span class="dir-badge">19</span>
+      </div>
+      <div class="dir-node" data-burst="b07">
+        <span>🦅 Burst 07 · Falcon</span>
+        <span class="dir-stat">92%</span>
+        <span class="dir-badge">12</span>
+      </div>
+      <div class="dir-node" data-burst="b19">
+        <span>🦅 Burst 19 · Kingfisher</span>
+        <span class="dir-stat">58%</span>
+        <span class="dir-badge">24</span>
+      </div>
+
+      <div style="margin-top: 14px; padding: 4px 8px; font-size: 10px; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">
+        Recent Cull Targets
+      </div>
+      <div class="dir-node" style="font-size: 11.5px;">
+        <span>📁 /culls/picks_20261008</span>
+        <span class="dir-badge">8</span>
+      </div>
+      <div class="dir-node" style="font-size: 11.5px;">
+        <span>📁 /culls/review</span>
+        <span class="dir-badge">3</span>
+      </div>
+    </div>
+
+    <div class="drive-meter">
+      <div style="display:flex; justify-content:space-between; color:var(--text-secondary)">
+        <span>SD Card (Extreme Pro)</span>
+        <span style="font-family:var(--font-mono)">184 GB free</span>
+      </div>
+      <div class="drive-bar">
+        <div class="drive-bar-fill"></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- CENTER GALLERY: DUAL MODE PRESENTATION -->
+  <main class="gallery-area" id="galleryArea">
+    <!-- MODE A: BURST STACKS -->
+    <div class="stacks-view" id="stacksView"></div>
+
+    <!-- MODE B: GROUPED SECTIONS -->
+    <div class="sections-view" id="sectionsView" style="display: none;"></div>
+  </main>
+</div>
+
+<!-- FULL IMAGE VIEW (VIEWER MODE) -->
+<div id="viewerMode">
+  <div class="viewer-header">
+    <div class="viewer-title-box">
+      <button class="back-btn" id="closeViewerBtn">Esc · Grid</button>
+      <span id="viewerFrameTitle">R52_0841.CR3</span>
+      <span class="camera-pill" id="viewerSeqPill">04 / 19 (Burst 41)</span>
+      <span class="pill-focus-badge sharp" id="viewerScoreBadge">P(sharp) = 0.94 · SHARP</span>
+    </div>
+
+    <div class="toolbar-group">
+      <button class="tool-btn active" id="overlayCycleBtn" title="Cycle Overlays (O): Clean / HUD / Diag">
+        🎯 Overlay: <span id="overlayStateLabel">HUD</span>
+      </button>
+      <button class="tool-btn" id="compareToggleBtn" title="Compare against Burst Hero (H)">
+        ⚖️ Split Compare
+      </button>
+      <button class="tool-btn" id="crownHeroBtn" title="Crown as new Burst Hero (H)">
+        👑 Make Hero
+      </button>
+      <button class="tool-btn" id="ratePickBtn" title="Pick (P)">⭐ Pick (P)</button>
+      <button class="tool-btn" id="cullFrameBtn" title="Cull Copy (C)">⚡ Cull (C)</button>
+    </div>
+  </div>
+
+  <div class="viewer-viewport-wrap" id="viewportWrap">
+    <div id="viewerCanvasContainer">
+      <canvas id="viewerCanvas" width="1600" height="1067"></canvas>
+      <div class="af-reticle" id="afReticle"></div>
+      <div class="landmark-reticle" id="landmarkReticle"></div>
+      <canvas class="diag-grid-overlay" id="diagCanvas" width="1600" height="1067"></canvas>
+    </div>
+
+    <!-- Compare Slider Curtain -->
+    <div class="compare-slider-curtain" id="compareCurtain">
+      <div class="curtain-handle">⮂ ⮃</div>
+    </div>
+    <div class="compare-label-hero" id="heroLabel">HERO: Frame 04 (P=0.96)</div>
+    <div class="compare-label-chal" id="chalLabel">CHALLENGER: Frame 07 (P=0.91)</div>
+
+    <!-- Picture-in-Picture Mini-Map Navigator -->
+    <div class="pip-navigator">
+      <canvas id="pipCanvas" width="140" height="93"></canvas>
+      <div class="pip-viewport-rect" id="pipRect"></div>
+    </div>
+
+    <!-- Bottom Physics Pill & Expandable 3-Column EXIF Card -->
+    <div class="physics-pill-container">
+      <div class="physics-card-expanded" id="physicsCardExpanded">
+        <!-- Col 1: Exposure & Drive -->
+        <div class="phys-col">
+          <div class="phys-col-title">1. Exposure & Drive</div>
+          <div class="phys-item"><span class="phys-label">Shutter:</span><span class="phys-val" id="physShutter">1/3200 s</span></div>
+          <div class="phys-item"><span class="phys-label">Aperture:</span><span class="phys-val" id="physAperture">f/9.0</span></div>
+          <div class="phys-item"><span class="phys-label">Sensor ISO:</span><span class="phys-val" id="physIso">ISO 3200</span></div>
+          <div class="phys-item"><span class="phys-label">Shutter Mode:</span><span class="phys-val">Electronic</span></div>
+          <div class="phys-item"><span class="phys-label">Pre-Capture:</span><span class="phys-val" style="color:var(--focus-sharp)">ACTIVE (15 fps)</span></div>
+          <div class="phys-item"><span class="phys-label">Noise Floor:</span><span class="phys-val">σ = 2.45 px (Gated)</span></div>
+        </div>
+
+        <!-- Col 2: Lens & Focus Actuator -->
+        <div class="phys-col">
+          <div class="phys-col-title">2. Lens & Actuator</div>
+          <div class="phys-item"><span class="phys-label">Lens:</span><span class="phys-val" id="physLens">RF 200-800mm IS</span></div>
+          <div class="phys-item"><span class="phys-label">Focal Length:</span><span class="phys-val" id="physFocal">800 mm</span></div>
+          <div class="phys-item"><span class="phys-label">Focus Dist:</span><span class="phys-val" id="physDist">18.4 m</span></div>
+          <div class="phys-item"><span class="phys-label">Optical IS:</span><span class="phys-val">Mode 1 (Panning)</span></div>
+          <div class="phys-item"><span class="phys-label">Lens Motor:</span><span class="phys-val">Nano USM</span></div>
+          <div class="phys-item"><span class="phys-label">Actuator Count:</span><span class="phys-val">1,420 cycles</span></div>
+        </div>
+
+        <!-- Col 3: Optical Depth & Diffraction -->
+        <div class="phys-col">
+          <div class="phys-col-title">3. Depth & Diffraction</div>
+          <div class="phys-item"><span class="phys-label">Airy Disk σ:</span><span class="phys-val">0.38 px (Limit)</span></div>
+          <div class="phys-item"><span class="phys-label">Magnification:</span><span class="phys-val">m = 0.045</span></div>
+          <div class="phys-item"><span class="phys-label">DoF Corridor:</span><span class="phys-val">18.28 – 18.52 m</span></div>
+          <div class="phys-item"><span class="phys-label">Depth Range:</span><span class="phys-val">24 cm</span></div>
+          <div class="phys-item"><span class="phys-label">Defocus Δz:</span><span class="phys-val" style="color:var(--focus-sharp)">+0.2 mm (In-DoF)</span></div>
+          <div class="phys-item"><span class="phys-label">Verdict Model:</span><span class="phys-val">Merged8 Logistic</span></div>
+        </div>
+      </div>
+
+      <div class="physics-pill" id="physicsPillToggle">
+        <span id="pillSummaryText">ISO 3200 · 1/3200s · f/9.0 · 800mm · Dist 18.4m</span>
+        <span class="pill-focus-badge sharp" id="pillFocusBadge">P=0.94 SHARP</span>
+        <span style="font-size:10px; color:var(--text-muted)">▲ EXIF</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST ALERT -->
+<div class="toast" id="toast">
+  <span id="toastIcon">⚡</span>
+  <span id="toastMessage">Action completed</span>
+</div>
+
+<!-- CULL MODAL DIALOG -->
+<div class="modal-overlay" id="cullModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <span>Cull Export — Copy into Folder (C)</span>
+      <span style="cursor:pointer;" id="closeCullModalBtn">✕</span>
+    </div>
+    <div class="modal-body">
+      <div style="font-size:12px; color:var(--text-secondary)">
+        FastStone transactional copy. RAWs are copied without re-encoding, preserving full EXIF and camera metadata.
+      </div>
+      <div class="cull-dir-item selected" data-dir="/run/media/fast-ssd/culls/picks_20261008">
+        <div>
+          <div style="font-weight:700;">📁 /culls/picks_20261008</div>
+          <div style="font-size:10.5px; color:var(--text-muted)">Primary Picked Set · Fast NVMe (3.2 GB/s)</div>
+        </div>
+        <span style="font-size:11px; color:var(--focus-sharp)">★ Last Used</span>
+      </div>
+      <div class="cull-dir-item" data-dir="/run/media/fast-ssd/culls/review">
+        <div>
+          <div style="font-weight:700;">📁 /culls/review</div>
+          <div style="font-size:10.5px; color:var(--text-muted)">Secondary Inspection Folder</div>
+        </div>
+      </div>
+      <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">
+        💡 Tip: Double-tap <kbd style="background:#334155; padding:2px 5px; border-radius:3px;">C C</kbd> anywhere to instant-copy to last used folder.
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="tool-btn" id="cancelCullModalBtn">Cancel</button>
+      <button class="cull-btn" id="executeCullBtn">Copy File (Enter)</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* -------------------------------------------------------------
+   MAGPIE FASTSTONE SINGLE-PAGE INTERACTIVE PROTOTYPE
+   ------------------------------------------------------------- */
+
+// Realistic 3-Burst Mock Dataset
+const BURSTS = [
+  {
+    id: "b41",
+    name: "Burst 41 — Wagtail Takeoff",
+    species: "wagtail",
+    total: 19,
+    sharpPct: 84,
+    shutter: "1/3200s",
+    aperture: "f/9.0",
+    iso: 3200,
+    lens: "RF 200-800mm F6.3-9 IS USM",
+    focal: "800mm",
+    dist: "18.4m",
+    fps: 30,
+    heroIdx: 3, // 0-based
+    frames: Array.from({ length: 19 }, (_, i) => {
+      const p = i === 3 ? 0.96 : (i < 14 ? 0.88 - Math.abs(i - 3)*0.03 : 0.62 - (i-14)*0.08);
+      return {
+        id: `R52_08${String(38 + i).padStart(2, '0')}`,
+        seq: `${String(i + 1).padStart(2, '0')}/19`,
+        dt: `+${(i * 0.033).toFixed(2)}s`,
+        p: Math.max(0.08, parseFloat(p.toFixed(2))),
+        level: p >= 0.78 ? 'sharp' : (p >= 0.31 ? 'acc' : 'soft'),
+        rating: i === 3 ? 5 : (i === 4 ? 4 : 0),
+        pick: i === 3 || i === 4 ? 1 : 0,
+        reject: i > 16 ? 1 : 0,
+        shutter: "1/3200s",
+        aperture: "f/9.0",
+        iso: 3200,
+        dist: (18.4 + (i*0.04)).toFixed(1) + "m",
+        afBox: [720, 480, 880, 640],
+        eyeLandmark: [810, 530]
+      };
+    })
+  },
+  {
+    id: "b07",
+    name: "Burst 07 — Perched Falcon Glance",
+    species: "falcon",
+    total: 12,
+    sharpPct: 92,
+    shutter: "1/4000s",
+    aperture: "f/4.0",
+    iso: 800,
+    lens: "RF 600mm F4L IS USM",
+    focal: "600mm",
+    dist: "24.2m",
+    fps: 20,
+    heroIdx: 1,
+    frames: Array.from({ length: 12 }, (_, i) => {
+      const p = i === 1 ? 0.98 : 0.94 - (i * 0.015);
+      return {
+        id: `R52_01${String(12 + i).padStart(2, '0')}`,
+        seq: `${String(i + 1).padStart(2, '0')}/12`,
+        dt: `+${(i * 0.05).toFixed(2)}s`,
+        p: Math.max(0.12, parseFloat(p.toFixed(2))),
+        level: p >= 0.78 ? 'sharp' : 'acc',
+        rating: i === 1 ? 5 : 0,
+        pick: i === 1 ? 1 : 0,
+        reject: 0,
+        shutter: "1/4000s",
+        aperture: "f/4.0",
+        iso: 800,
+        dist: "24.2m",
+        afBox: [680, 420, 840, 580],
+        eyeLandmark: [760, 475]
+      };
+    })
+  },
+  {
+    id: "b19",
+    name: "Burst 19 — Diving Kingfisher Splash",
+    species: "kingfisher",
+    total: 24,
+    sharpPct: 58,
+    shutter: "1/5000s",
+    aperture: "f/2.8",
+    iso: 6400,
+    lens: "RF 400mm F2.8L IS USM",
+    focal: "400mm",
+    dist: "12.6m",
+    fps: 30,
+    heroIdx: 8,
+    frames: Array.from({ length: 24 }, (_, i) => {
+      const p = i === 8 ? 0.93 : (i >= 6 && i <= 12 ? 0.82 - Math.abs(i - 8)*0.08 : 0.22 - Math.abs(i - 8)*0.01);
+      return {
+        id: `R52_04${String(60 + i).padStart(2, '0')}`,
+        seq: `${String(i + 1).padStart(2, '0')}/24`,
+        dt: `+${(i * 0.033).toFixed(2)}s`,
+        p: Math.max(0.06, parseFloat(p.toFixed(2))),
+        level: p >= 0.78 ? 'sharp' : (p >= 0.31 ? 'acc' : 'soft'),
+        rating: i === 8 ? 5 : 0,
+        pick: i === 8 ? 1 : 0,
+        reject: i < 4 || i > 18 ? 1 : 0,
+        shutter: "1/5000s",
+        aperture: "f/2.8",
+        iso: 6400,
+        dist: (12.6 + (i*0.08)).toFixed(1) + "m",
+        afBox: [750, 490, 910, 650],
+        eyeLandmark: [830, 545]
+      };
+    })
+  }
+];
+
+// App State
+let currentFilter = 'all';
+let currentViewMode = 'stacks'; // 'stacks' or 'sections'
+let activeBurstId = 'all';
+let expandedStacks = { b41: true, b07: false, b19: false };
+let activeFrame = null;
+let activeBurst = null;
+let viewerActive = false;
+let overlayState = 1; // 0=Clean, 1=HUD, 2=Diagnostics
+let compareMode = false;
+let curtainPos = 0.5; // Split position [0, 1]
+let zoomScale = 1.0;
+let panX = 0, panY = 0;
+let isPanning = false, startPanX = 0, startPanY = 0;
+let undoStack = [];
+
+// Helper: Procedural Canvas Renderer for High-Resolution Wildlife Photos
+function drawWildlife(ctx, width, height, species, frameIdx, focusLevel, zoomFactor=1.0) {
+  ctx.save();
+  ctx.clearRect(0, 0, width, height);
+
+  // Background Gradient
+  const grad = ctx.createLinearGradient(0, 0, width, height);
+  if (species === 'wagtail') {
+    grad.addColorStop(0, '#1c2826');
+    grad.addColorStop(0.5, '#283618');
+    grad.addColorStop(1, '#1e2022');
+  } else if (species === 'falcon') {
+    grad.addColorStop(0, '#1a2332');
+    grad.addColorStop(0.6, '#283344');
+    grad.addColorStop(1, '#3d4856');
+  } else {
+    grad.addColorStop(0, '#0f2b38');
+    grad.addColorStop(0.5, '#164e63');
+    grad.addColorStop(1, '#0e7490');
+  }
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, width, height);
+
+  // Background Bokeh Circles
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+  for (let b = 0; b < 6; b++) {
+    ctx.beginPath();
+    ctx.arc((width * (b * 0.18 + 0.1)) % width, (height * (b * 0.22 + 0.15)) % height, 35 + b * 15, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Branch / Perch
+  ctx.fillStyle = '#2d1810';
+  ctx.beginPath();
+  ctx.moveTo(0, height * 0.72);
+  ctx.bezierCurveTo(width * 0.4, height * 0.70, width * 0.7, height * 0.75, width, height * 0.78);
+  ctx.lineTo(width, height);
+  ctx.lineTo(0, height);
+  ctx.closePath();
+  ctx.fill();
+
+  // Bird Body & Plumage
+  const cx = width * 0.51 + Math.sin(frameIdx * 0.2) * 8;
+  const cy = height * 0.54 - Math.cos(frameIdx * 0.2) * 5;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  if (species === 'wagtail') {
+    // Slender Wagtail Body
+    ctx.fillStyle = '#334155';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 85, 45, -0.25, 0, Math.PI * 2);
+    ctx.fill();
+
+    // White belly
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.ellipse(-5, 12, 60, 28, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Head
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(65, -30, 28, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Beak
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.moveTo(90, -32);
+    ctx.lineTo(115, -28);
+    ctx.lineTo(90, -24);
+    ctx.fill();
+
+    // Eye Glint
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.arc(72, -32, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(74, -34, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+  } else if (species === 'falcon') {
+    // Powerful Falcon Torso
+    ctx.fillStyle = '#5c4033';
+    ctx.beginPath();
+    ctx.ellipse(0, 5, 95, 65, -0.15, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Streaked Breast
+    ctx.fillStyle = '#fdfbf7';
+    ctx.beginPath();
+    ctx.ellipse(-12, 10, 70, 48, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Head & Hooked Beak
+    ctx.fillStyle = '#3e2723';
+    ctx.beginPath();
+    ctx.arc(68, -32, 34, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.moveTo(95, -36);
+    ctx.lineTo(122, -30);
+    ctx.lineTo(98, -18);
+    ctx.fill();
+    ctx.fillStyle = '#1c1917';
+    ctx.beginPath();
+    ctx.moveTo(112, -32);
+    ctx.lineTo(124, -30);
+    ctx.lineTo(112, -22);
+    ctx.fill();
+
+    // Piercing Dark Eye
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.arc(72, -36, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.arc(72, -36, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(74, -38, 2, 0, Math.PI * 2);
+    ctx.fill();
+
+  } else {
+    // Brilliant Kingfisher (Turquoise & Amber)
+    ctx.fillStyle = '#0284c7';
+    ctx.beginPath();
+    ctx.ellipse(-10, -5, 80, 50, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Orange Breast
+    ctx.fillStyle = '#ea580c';
+    ctx.beginPath();
+    ctx.ellipse(-18, 12, 55, 36, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Large Head & Dagger Beak
+    ctx.fillStyle = '#0369a1';
+    ctx.beginPath();
+    ctx.arc(60, -28, 32, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#09090b';
+    ctx.beginPath();
+    ctx.moveTo(85, -34);
+    ctx.lineTo(145, -28);
+    ctx.lineTo(85, -20);
+    ctx.fill();
+
+    // Eye
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.arc(68, -30, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(70, -32, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Splashing Droplets
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+    for (let d = 0; d < 8; d++) {
+      ctx.beginPath();
+      ctx.arc(-80 + d * 22, 40 + (d % 3)*15, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  ctx.restore();
+
+  // Optical Blur Degradation Simulation for Soft/Blur frames
+  if (focusLevel === 'soft') {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  ctx.restore();
+}
+
+// Render Gallery (Mode A: Stacks, Mode B: Sections)
+function renderGallery() {
+  const stacksContainer = document.getElementById('stacksView');
+  const sectionsContainer = document.getElementById('sectionsView');
+  stacksContainer.innerHTML = '';
+  sectionsContainer.innerHTML = '';
+
+  const activeBursts = activeBurstId === 'all' 
+    ? BURSTS 
+    : BURSTS.filter(b => b.id === activeBurstId);
+
+  // Update Pick Count Badge
+  let totalPicks = 0;
+  BURSTS.forEach(b => b.frames.forEach(f => { if (f.pick) totalPicks++; }));
+  document.getElementById('pickCountBadge').textContent = totalPicks;
+
+  activeBursts.forEach(burst => {
+    // Filter frames according to current filter pill
+    const filteredFrames = burst.frames.filter(f => {
+      if (currentFilter === 'sharp') return f.p >= 0.78;
+      if (currentFilter === 'pick') return f.pick === 1;
+      if (currentFilter === 'unrated') return f.rating === 0 && !f.pick && !f.reject;
+      if (currentFilter === 'iso') return burst.iso >= 6400;
+      return true;
+    });
+
+    if (filteredFrames.length === 0 && currentFilter !== 'all') return;
+
+    const heroFrame = burst.frames[burst.heroIdx] || burst.frames[0];
+
+    // ----- MODE A: BURST STACKS CARD -----
+    const card = document.createElement('div');
+    card.className = 'burst-card';
+    card.innerHTML = `
+      <div class="burst-card-header">
+        <div class="burst-title-wrap">
+          <span class="burst-num">📁 ${burst.name}</span>
+          <span class="burst-badge badge-sharp">${burst.total} frames · ${burst.sharpPct}% Sharp</span>
+        </div>
+        <div class="burst-meta">
+          ${burst.shutter} · ${burst.aperture} · ISO ${burst.iso} · ${burst.lens} @ ${burst.focal} · ${burst.dist}
+        </div>
+      </div>
+      <div class="burst-hero-banner">
+        <div class="hero-preview-box" id="heroBox_${burst.id}">
+          <span class="hero-badge-tag">👑 BURST HERO</span>
+          <div class="hero-eye-crop">
+            <canvas id="cropCanvas_${burst.id}" width="90" height="90"></canvas>
+            <span class="eye-crop-label">EYE 100%</span>
+          </div>
+          <canvas id="heroCanvas_${burst.id}" width="280" height="180"></canvas>
+        </div>
+        <div class="hero-summary">
+          <div class="hero-frame-name">${heroFrame.id}.CR3</div>
+          <div class="hero-metric-row">
+            <div>Focus Score: <span class="hero-metric-val" style="color:var(--focus-sharp)">P = ${heroFrame.p} (Critical)</span></div>
+            <div>Airy Disk σ: <span class="hero-metric-val">0.38 px</span></div>
+            <div>DoF Depth: <span class="hero-metric-val">24 cm</span></div>
+            <div>Drive: <span class="hero-metric-val">${burst.fps} fps Pre-Capture</span></div>
+          </div>
+          <p style="font-size:12px; color:var(--text-muted); line-height:1.4;">
+            The unified 5-layer focus engine has crowned this frame the optical hero of the sequence. Target reticle locked precisely on eye glint with zero actuator lag.
+          </p>
+          <button class="expand-strip-btn" data-burst="${burst.id}">
+            <span>${expandedStacks[burst.id] ? '▲ Collapse Frames' : '▼ Expand All ' + filteredFrames.length + ' Frames'}</span>
+          </button>
+        </div>
+      </div>
+      <div class="burst-inline-strip" id="strip_${burst.id}" style="display: ${expandedStacks[burst.id] ? 'flex' : 'none'};"></div>
+    `;
+    stacksContainer.appendChild(card);
+
+    // Render Hero Canvases
+    setTimeout(() => {
+      const hc = document.getElementById(`heroCanvas_${burst.id}`);
+      if (hc) drawWildlife(hc.getContext('2d'), hc.width, hc.height, burst.species, burst.heroIdx, 'sharp');
+      const cc = document.getElementById(`cropCanvas_${burst.id}`);
+      if (cc) drawWildlife(cc.getContext('2d'), cc.width, cc.height, burst.species, burst.heroIdx, 'sharp');
+    }, 10);
+
+    // Render Inline Filmstrip Frames
+    const strip = card.querySelector(`#strip_${burst.id}`);
+    filteredFrames.forEach(f => {
+      const thumb = createThumbnailElement(f, burst, 160);
+      strip.appendChild(thumb);
+    });
+
+    // ----- MODE B: GROUPED SECTIONS -----
+    const secHeader = document.createElement('div');
+    secHeader.className = 'section-sticky-header';
+    secHeader.innerHTML = `
+      <div style="display:flex; align-items:center; gap:10px;">
+        <span style="font-weight:800; font-size:14px; color:#fff;">${burst.name}</span>
+        <span class="burst-badge badge-sharp">${filteredFrames.length} frames · ${burst.sharpPct}% Sharp</span>
+      </div>
+      <div style="font-size:11.5px; color:var(--text-secondary); font-family:var(--font-mono);">
+        ${burst.shutter} · ${burst.aperture} · ISO ${burst.iso} · ${burst.lens} @ ${burst.focal}
+      </div>
+    `;
+    const secGrid = document.createElement('div');
+    secGrid.className = 'grid-container';
+    filteredFrames.forEach(f => {
+      const thumb = createThumbnailElement(f, burst, 220);
+      secGrid.appendChild(thumb);
+    });
+    sectionsContainer.appendChild(secHeader);
+    sectionsContainer.appendChild(secGrid);
+  });
+}
+
+// Create Thumbnail Card Element
+function createThumbnailElement(f, burst, width) {
+  const card = document.createElement('div');
+  card.className = `thumb-card ${f.id === burst.frames[burst.heroIdx].id ? 'is-hero' : ''}`;
+  card.style.width = width ? `${width}px` : 'auto';
+
+  const badgeClass = f.level === 'sharp' ? 'sharp' : (f.level === 'acc' ? 'acc' : 'soft');
+  const levelText = f.level === 'sharp' ? 'SHARP' : (f.level === 'acc' ? 'ACC' : 'SOFT');
+
+  card.innerHTML = `
+    <div class="thumb-canvas-box">
+      <div class="thumb-badge-top-left">
+        ${f.pick ? '<span class="flag-badge flag-pick">P</span>' : ''}
+        ${f.reject ? '<span class="flag-badge flag-reject">X</span>' : ''}
+        ${f.rating ? `<span class="star-badge">${f.rating}★</span>` : ''}
+      </div>
+      <div class="thumb-badge-top-right ${badgeClass}">
+        ${f.p} ${levelText}
+      </div>
+      <div class="thumb-hover-overlay">
+        <div class="hover-seq">${f.seq} · ${f.dt}</div>
+        <div class="hover-buttons">
+          <button class="hover-btn hover-rate" data-rate="5">5★</button>
+          <button class="hover-btn hover-pick">P</button>
+          <button class="hover-btn hover-rej">X</button>
+          <button class="hover-btn hover-cull">C</button>
+        </div>
+      </div>
+      <canvas width="${width}" height="${Math.round(width * 0.67)}"></canvas>
+    </div>
+    <div class="focus-accent-line ${badgeClass}"></div>
+    <div class="thumb-footer">
+      <span class="thumb-filename">${f.id}.CR3</span>
+      <span class="thumb-sub">${f.seq}</span>
+    </div>
+  `;
+
+  // Draw procedural canvas
+  const canvas = card.querySelector('canvas');
+  const ctx = canvas.getContext('2d');
+  const frameIdx = burst.frames.indexOf(f);
+  setTimeout(() => drawWildlife(ctx, canvas.width, canvas.height, burst.species, frameIdx, f.level), 5);
+
+  // Click & Double-Click interactions
+  card.addEventListener('click', (e) => {
+    if (e.target.closest('.hover-buttons')) return;
+    document.querySelectorAll('.thumb-card').forEach(c => c.classList.remove('selected'));
+    card.classList.add('selected');
+    activeFrame = f;
+    activeBurst = burst;
+  });
+
+  card.addEventListener('dblclick', () => {
+    openFullViewer(f, burst);
+  });
+
+  // Hover Action Quick Buttons
+  card.querySelector('.hover-rate')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    rateFrame(f, 5);
+  });
+  card.querySelector('.hover-pick')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    togglePick(f);
+  });
+  card.querySelector('.hover-rej')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleReject(f);
+  });
+  card.querySelector('.hover-cull')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openCullModal([f]);
+  });
+
+  return card;
+}
+
+// ----------------- FULL VIEWER CONTROLS -----------------
+function openFullViewer(frame, burst) {
+  activeFrame = frame;
+  activeBurst = burst;
+  viewerActive = true;
+  document.getElementById('viewerMode').classList.add('active');
+
+  document.getElementById('viewerFrameTitle').textContent = `${frame.id}.CR3`;
+  document.getElementById('viewerSeqPill').textContent = `${frame.seq} (${burst.name.split('—')[0].trim()})`;
+
+  const badge = document.getElementById('viewerScoreBadge');
+  badge.className = `pill-focus-badge ${frame.level}`;
+  badge.textContent = `P(sharp) = ${frame.p} · ${frame.level.toUpperCase()}`;
+
+  // Update Physics Card Data
+  document.getElementById('physShutter').textContent = frame.shutter;
+  document.getElementById('physAperture').textContent = burst.aperture;
+  document.getElementById('physIso').textContent = `ISO ${burst.iso}`;
+  document.getElementById('physLens').textContent = burst.lens;
+  document.getElementById('physFocal').textContent = burst.focal;
+  document.getElementById('physDist').textContent = frame.dist;
+  document.getElementById('pillSummaryText').textContent = 
+    `ISO ${burst.iso} · ${frame.shutter} · ${burst.aperture} · ${burst.focal} · Dist ${frame.dist}`;
+  document.getElementById('pillFocusBadge').className = `pill-focus-badge ${frame.level}`;
+  document.getElementById('pillFocusBadge').textContent = `P=${frame.p} ${frame.level.toUpperCase()}`;
+
+  renderViewerCanvas();
+  renderPipNavigator();
+}
+
+function closeFullViewer() {
+  viewerActive = false;
+  document.getElementById('viewerMode').classList.remove('active');
+  compareMode = false;
+  document.getElementById('compareCurtain').style.display = 'none';
+  document.getElementById('heroLabel').style.display = 'none';
+  document.getElementById('chalLabel').style.display = 'none';
+}
+
+function renderViewerCanvas() {
+  if (!activeFrame || !activeBurst) return;
+  const canvas = document.getElementById('viewerCanvas');
+  const ctx = canvas.getContext('2d');
+  const frameIdx = activeBurst.frames.indexOf(activeFrame);
+
+  drawWildlife(ctx, canvas.width, canvas.height, activeBurst.species, frameIdx, activeFrame.level);
+
+  // Reticles & Overlays based on overlayState
+  const af = document.getElementById('afReticle');
+  const lm = document.getElementById('landmarkReticle');
+  const diag = document.getElementById('diagCanvas');
+
+  if (overlayState === 0) { // Clean
+    af.style.display = 'none';
+    lm.style.display = 'none';
+    diag.style.display = 'none';
+  } else if (overlayState === 1) { // HUD
+    af.style.display = 'block';
+    af.style.left = `${activeFrame.afBox[0]}px`;
+    af.style.top = `${activeFrame.afBox[1]}px`;
+    af.style.width = `${activeFrame.afBox[2] - activeFrame.afBox[0]}px`;
+    af.style.height = `${activeFrame.afBox[3] - activeFrame.afBox[1]}px`;
+
+    lm.style.display = 'block';
+    lm.style.left = `${activeFrame.eyeLandmark[0]}px`;
+    lm.style.top = `${activeFrame.eyeLandmark[1]}px`;
+    diag.style.display = 'none';
+  } else { // Diagnostics
+    af.style.display = 'block';
+    lm.style.display = 'block';
+    diag.style.display = 'block';
+    drawDiagnostics(diag.getContext('2d'), diag.width, diag.height, activeFrame);
+  }
+}
+
+function drawDiagnostics(ctx, width, height, frame) {
+  ctx.clearRect(0, 0, width, height);
+  // Grid Overlay
+  ctx.strokeStyle = 'rgba(59, 130, 246, 0.2)';
+  ctx.lineWidth = 1;
+  const step = 64;
+  for (let x = 0; x < width; x += step) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke();
+  }
+  for (let y = 0; y < height; y += step) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+  }
+
+  // Draw Heatmap tile over eye reticle
+  const lx = frame.eyeLandmark[0];
+  const ly = frame.eyeLandmark[1];
+  ctx.fillStyle = 'rgba(0, 230, 118, 0.25)';
+  ctx.fillRect(lx - 48, ly - 48, 96, 96);
+  ctx.strokeStyle = '#00e676';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(lx - 48, ly - 48, 96, 96);
+
+  ctx.fillStyle = '#00e676';
+  ctx.font = '11px ui-monospace, monospace';
+  ctx.fillText('RAW Cross S2: 9.4 dB', lx - 44, ly - 54);
+  ctx.fillText('Δz: +0.2 mm', lx - 44, ly + 62);
+}
+
+function renderPipNavigator() {
+  const pip = document.getElementById('pipCanvas');
+  const ctx = pip.getContext('2d');
+  const frameIdx = activeBurst.frames.indexOf(activeFrame);
+  drawWildlife(ctx, pip.width, pip.height, activeBurst.species, frameIdx, activeFrame.level);
+
+  // Red Viewport Rect
+  const rect = document.getElementById('pipRect');
+  rect.style.left = `${Math.max(0, 70 - 70/zoomScale)}px`;
+  rect.style.top = `${Math.max(0, 46 - 46/zoomScale)}px`;
+  rect.style.width = `${Math.min(140, 140 / zoomScale)}px`;
+  rect.style.height = `${Math.min(93, 93 / zoomScale)}px`;
+}
+
+// ----------------- ACTIONS & SHORTCUTS -----------------
+function showToast(msg, icon='⚡') {
+  const toast = document.getElementById('toast');
+  document.getElementById('toastIcon').textContent = icon;
+  document.getElementById('toastMessage').textContent = msg;
+  toast.classList.add('show');
+  setTimeout(() => toast.classList.remove('show'), 2400);
+}
+
+function rateFrame(frame, stars) {
+  undoStack.push({ type: 'rate', frame, prevRating: frame.rating });
+  frame.rating = stars;
+  showToast(`Rated ${frame.id}.CR3: ${stars}★`, '⭐');
+  renderGallery();
+  if (viewerActive) renderViewerCanvas();
+}
+
+function togglePick(frame) {
+  undoStack.push({ type: 'pick', frame, prevPick: frame.pick });
+  frame.pick = frame.pick ? 0 : 1;
+  frame.reject = 0;
+  showToast(`${frame.id}.CR3 marked as ${frame.pick ? 'PICK (P)' : 'Neutral'}`, frame.pick ? '✅' : '⚪');
+  renderGallery();
+  if (viewerActive) renderViewerCanvas();
+}
+
+function toggleReject(frame) {
+  undoStack.push({ type: 'reject', frame, prevReject: frame.reject });
+  frame.reject = frame.reject ? 0 : 1;
+  frame.pick = 0;
+  showToast(`${frame.id}.CR3 marked as ${frame.reject ? 'REJECT (X)' : 'Neutral'}`, frame.reject ? '❌' : '⚪');
+  renderGallery();
+  if (viewerActive) renderViewerCanvas();
+}
+
+function undoAction() {
+  if (undoStack.length === 0) {
+    showToast('Nothing to undo', 'ℹ️');
+    return;
+  }
+  const last = undoStack.pop();
+  if (last.type === 'rate') last.frame.rating = last.prevRating;
+  if (last.type === 'pick') last.frame.pick = last.prevPick;
+  if (last.type === 'reject') last.frame.reject = last.prevReject;
+  showToast(`Undo: Restored previous state for ${last.frame.id}`, '↩️');
+  renderGallery();
+  if (viewerActive) renderViewerCanvas();
+}
+
+function openCullModal(files) {
+  const modal = document.getElementById('cullModal');
+  modal.classList.add('active');
+}
+
+function executeCullCopy() {
+  document.getElementById('cullModal').classList.remove('active');
+  showToast('Transactional Cull: Files copied to /culls/picks in 12ms', '🚀');
+}
+
+// ----------------- EVENT LISTENERS -----------------
+document.addEventListener('DOMContentLoaded', () => {
+  renderGallery();
+
+  // Sidebar toggle
+  document.getElementById('treeToggleBtn').addEventListener('click', () => {
+    document.getElementById('sidebar').classList.toggle('collapsed');
+  });
+
+  // Filter Pills
+  document.querySelectorAll('.filter-pill').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.filter-pill').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentFilter = btn.dataset.filter;
+      renderGallery();
+    });
+  });
+
+  // View Mode Toggle (Stacks vs Sections)
+  document.getElementById('modeStacksBtn').addEventListener('click', () => {
+    document.getElementById('modeStacksBtn').classList.add('active');
+    document.getElementById('modeSectionsBtn').classList.remove('active');
+    document.getElementById('stacksView').style.display = 'flex';
+    document.getElementById('sectionsView').style.display = 'none';
+    currentViewMode = 'stacks';
+  });
+
+  document.getElementById('modeSectionsBtn').addEventListener('click', () => {
+    document.getElementById('modeSectionsBtn').classList.add('active');
+    document.getElementById('modeStacksBtn').classList.remove('active');
+    document.getElementById('sectionsView').style.display = 'flex';
+    document.getElementById('stacksView').style.display = 'none';
+    currentViewMode = 'sections';
+  });
+
+  // Sidebar Folder Selection
+  document.querySelectorAll('.dir-node').forEach(node => {
+    node.addEventListener('click', () => {
+      document.querySelectorAll('.dir-node').forEach(n => n.classList.remove('active'));
+      node.classList.add('active');
+      activeBurstId = node.dataset.burst;
+      renderGallery();
+    });
+  });
+
+  // Expand / Collapse Burst Stacks
+  document.getElementById('galleryArea').addEventListener('click', (e) => {
+    const btn = e.target.closest('.expand-strip-btn');
+    if (!btn) return;
+    const bid = btn.dataset.burst;
+    expandedStacks[bid] = !expandedStacks[bid];
+    renderGallery();
+  });
+
+  // Close Viewer Mode
+  document.getElementById('closeViewerBtn').addEventListener('click', closeFullViewer);
+
+  // Overlay Cycle Button
+  document.getElementById('overlayCycleBtn').addEventListener('click', () => {
+    overlayState = (overlayState + 1) % 3;
+    const labels = ['Clean', 'HUD', 'Diagnostics'];
+    document.getElementById('overlayStateLabel').textContent = labels[overlayState];
+    renderViewerCanvas();
+    showToast(`Overlay mode: ${labels[overlayState]}`, '🎯');
+  });
+
+  // Compare Toggle Button
+  document.getElementById('compareToggleBtn').addEventListener('click', () => {
+    compareMode = !compareMode;
+    const curtain = document.getElementById('compareCurtain');
+    const hLabel = document.getElementById('heroLabel');
+    const cLabel = document.getElementById('chalLabel');
+    if (compareMode) {
+      curtain.style.display = 'block';
+      curtain.style.left = '50%';
+      hLabel.style.display = 'block';
+      cLabel.style.display = 'block';
+      showToast('Split Compare active: Drag curtain to compare', '⚖️');
+    } else {
+      curtain.style.display = 'none';
+      hLabel.style.display = 'none';
+      cLabel.style.display = 'none';
+    }
+  });
+
+  // Crown Hero Button
+  document.getElementById('crownHeroBtn').addEventListener('click', () => {
+    if (!activeBurst || !activeFrame) return;
+    activeBurst.heroIdx = activeBurst.frames.indexOf(activeFrame);
+    showToast(`Crown Hero: ${activeFrame.id}.CR3 is now Burst Hero!`, '👑');
+    renderGallery();
+    renderViewerCanvas();
+  });
+
+  // Bottom Physics Card Hover / Click Expansion
+  const physToggle = document.getElementById('physicsPillToggle');
+  const physCard = document.getElementById('physicsCardExpanded');
+  physToggle.addEventListener('click', () => {
+    physCard.classList.toggle('active');
+  });
+
+  // Cull Modal Buttons
+  document.getElementById('cullPicksTopBtn').addEventListener('click', () => openCullModal());
+  document.getElementById('closeCullModalBtn').addEventListener('click', () => {
+    document.getElementById('cullModal').classList.remove('active');
+  });
+  document.getElementById('cancelCullModalBtn').addEventListener('click', () => {
+    document.getElementById('cullModal').classList.remove('active');
+  });
+  document.getElementById('executeCullBtn').addEventListener('click', executeCullCopy);
+
+  // Zoom Slider
+  document.getElementById('zoomSlider').addEventListener('input', (e) => {
+    const val = e.target.value;
+    document.querySelectorAll('.thumb-card').forEach(c => {
+      c.style.width = `${val}px`;
+    });
+  });
+
+  // Global Keyboard Shortcuts
+  window.addEventListener('keydown', (e) => {
+    if (document.getElementById('cullModal').classList.contains('active')) {
+      if (e.key === 'Escape') document.getElementById('cullModal').classList.remove('active');
+      if (e.key === 'Enter') executeCullCopy();
+      return;
+    }
+
+    if (e.key === 'Escape' && viewerActive) {
+      closeFullViewer();
+      return;
+    }
+
+    if (e.key === 'Enter' && !viewerActive && activeFrame) {
+      openFullViewer(activeFrame, activeBurst);
+      return;
+    }
+
+    // Ctrl+Z Undo
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
+      e.preventDefault();
+      undoAction();
+      return;
+    }
+
+    // 1-5 Star Ratings
+    if (['1','2','3','4','5'].includes(e.key) && activeFrame) {
+      rateFrame(activeFrame, parseInt(e.key));
+      return;
+    }
+
+    // P Pick Flag
+    if ((e.key === 'p' || e.key === 'P') && activeFrame) {
+      togglePick(activeFrame);
+      return;
+    }
+
+    // X Reject Flag
+    if ((e.key === 'x' || e.key === 'X') && activeFrame) {
+      toggleReject(activeFrame);
+      return;
+    }
+
+    // O Overlay Cycle
+    if (e.key === 'o' || e.key === 'O') {
+      overlayState = (overlayState + 1) % 3;
+      const labels = ['Clean', 'HUD', 'Diagnostics'];
+      document.getElementById('overlayStateLabel').textContent = labels[overlayState];
+      if (viewerActive) renderViewerCanvas();
+      showToast(`Overlay: ${labels[overlayState]}`, '🎯');
+      return;
+    }
+
+    // C Cull Copy
+    if (e.key === 'c' || e.key === 'C') {
+      if (e.shiftKey) {
+        showToast('Batch Cull: Copied 4 picked frames to SSD', '🚀');
+      } else {
+        openCullModal([activeFrame]);
+      }
+      return;
+    }
+
+    // H Crown Hero
+    if ((e.key === 'h' || e.key === 'H') && viewerActive && activeBurst && activeFrame) {
+      activeBurst.heroIdx = activeBurst.frames.indexOf(activeFrame);
+      showToast(`Crown Hero: ${activeFrame.id}.CR3 is now Burst Hero!`, '👑');
+      renderGallery();
+      renderViewerCanvas();
+      return;
+    }
+
+    // Tab Toggle Sidebar
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      document.getElementById('sidebar').classList.toggle('collapsed');
+      return;
+    }
+  });
+
+  // Set default selection to first frame
+  activeBurst = BURSTS[0];
+  activeFrame = BURSTS[0].frames[BURSTS[0].heroIdx];
+});
+</script>
+</body>
+</html>
