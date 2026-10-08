@@ -3103,6 +3103,62 @@ def track_candidates(p, nn, af=None):
                     add('detector', [v * 4 for v in d['box']], d['conf'], subject.COCO[d['cls']], cover)
         except Exception as e:  # the user can still drag a box
             err = f'detector: {type(e).__name__}: {e}'
+
+    # Motion blob candidates from Pan Diff (field/motion.py)
+    try:
+        from field import motion
+
+        if motion.available()['ok']:
+            d, name = os.path.dirname(p), os.path.basename(p)
+            st = (STORE.loaded(d) if STORE else {}) or {}
+            fmap = st.get('fmap') or {}
+            me = fmap.get(name)
+            if me and me.get('burst') is not None:
+                rows = sorted(
+                    (f for f in fmap.values() if f.get('burst') == me['burst']), key=lambda f: f.get('i') or 0
+                )
+                files = [f['file'] for f in rows]
+            else:
+                ext = os.path.splitext(name)[1].lower()
+                all_files = sorted(f for f in os.listdir(d) if f.lower().endswith(ext))
+                if name in all_files:
+                    ni = all_files.index(name)
+                    files = all_files[max(0, ni - 16) : min(len(all_files), ni + 17)]
+                else:
+                    files = []
+            if len(files) >= 2 and name in files:
+                (s0, s1), _ = motion.window(files.index(name), len(files))
+                paths = [os.path.join(d, f) for f in files[s0:s1]]
+                keys = tuple(motion.file_key(x) for x in paths)
+                seeds = H.motion_seeds(d, fmap, files[s0]) if fmap else []
+                sk = motion.seeds_key(seeds)
+                r = MOTIONS.d.get((keys, sk)) or motion.stored(CACHE_DIR, list(keys), sk)
+                if r is None:
+                    greys = []
+                    for path in paths:
+                        raw_b = full_bytes(path)
+                        g = motion.grey_of(path, lambda: raw_b)
+                        greys.append(g[0])
+                    w, h = greys[0].shape[1] * motion.QS, greys[0].shape[0] * motion.QS
+                    r = motion.track(greys, w, h, seeds=[])
+                    motion.store(CACHE_DIR, list(keys), r, sk)
+                    MOTIONS.put((keys, sk), r)
+                idx = files[s0:s1].index(name)
+                blobs = [b for b in (r.get('blobs') or []) if b[0] == idx and b[6] >= 20 and b[7] >= 0.65]
+                blobs.sort(key=lambda b: b[6], reverse=True)
+                for b in blobs:
+                    cover = None
+                    if af is not None:
+                        bx = [b[2], b[3], b[4], b[5]]
+                        a = (af[2] - af[0]) * (af[3] - af[1])
+                        ix = max(0.0, min(af[2], bx[2]) - max(af[0], bx[0])) * max(
+                            0.0, min(af[3], bx[3]) - max(af[1], bx[1])
+                        )
+                        cover = (ix / a) if a > 0 else None
+                    add('motion', [b[2], b[3], b[4], b[5]], b[7], f'Motion #{b[1]}', cover)
+    except Exception:
+        pass
+
     return cands, err
 
 

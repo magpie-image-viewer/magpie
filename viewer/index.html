@@ -7825,14 +7825,15 @@
       kind: store.get('tracker', '')
     };
     const TK_COL = '#ff4fd8';
-    const TK_NAME = { combined: 'Detector Tracker', classic: 'Template Tracker', landmark: 'Landmark / Feature Tracker', eye: 'Landmark / Feature Tracker', crawl: 'Crawl Tracker (deprecated)' };   // crawl: only to name an old stored track
+    const TK_NAME = { combined: 'Detector Tracker', classic: 'Template Tracker', landmark: 'Landmark / Feature Tracker', pdiff: 'Pan Diff Motion Tracker', eye: 'Landmark / Feature Tracker', crawl: 'Crawl Tracker (deprecated)' };   // crawl: only to name an old stored track
     // the trackers in cycle order, with what each does and costs (settings, Burst tracker card); the Crawl Tracker is
     // deprecated and hidden (its code stays in field/track.py; a stored 'crawl' choice maps to Automatic below)
-    const TK_ORDER = ['combined', 'classic', 'landmark'];
+    const TK_ORDER = ['combined', 'classic', 'landmark', 'pdiff'];
     const TK_TIP = {
       combined: 'Runs the subject detector on every frame and keeps the detection that matches the chain. Gives a subject mask. The slowest, about 185 ms per frame; the most reliable through occlusion and crossing subjects',
       classic: 'Follows the subject box by template matching on a small grey image. A box only, no mask. The fastest, about 23 ms per frame; drifts when the subject changes shape',
       landmark: 'Follows user-marked landmarks (eye, head, beak, tail, markings) using texture saliency and forward-backward drift gating. Non-neural, ~5 ms per frame; immediately stops and reports if target drifts or slides off',
+      pdiff: 'Follows moving subjects across bursts using pan-compensated differencing. Highly robust through rapid hops, shape changes, and occlusions; non-neural, ~70 ms per frame',
       eye: 'Follows user-marked landmarks (eye, head, beak, tail, markings) using texture saliency and forward-backward drift gating. Non-neural, ~5 ms per frame; immediately stops and reports if target drifts or slides off',
     };
     // the trackers switched off in the settings (kept in this browser); K and the dropdown skip them, at least one stays on
@@ -8137,17 +8138,25 @@
         (TK.cands || []).forEach((c, i) => {
           if (!c.box) return;
           const [x0, y0, w, h] = scr(c.box);
+          const isMot = c.src === 'motion';
+          const col = isMot ? '#00e5ff' : '#ffe14d';
           ctx.setLineDash([6 * dpr, 4 * dpr]);
           ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 3.5 * dpr; ctx.strokeRect(x0, y0, w, h);
-          ctx.strokeStyle = '#ffe14d'; ctx.lineWidth = 1.5 * dpr; ctx.strokeRect(x0, y0, w, h);
+          ctx.strokeStyle = col; ctx.lineWidth = 1.8 * dpr; ctx.strokeRect(x0, y0, w, h);
           ctx.setLineDash([]);
-          tkLabel(ctx, g, `${i + 1}  ${c.src}${c.cls ? ' ' + c.cls : ''}${fin(c.conf) ? ' ' + fmt(c.conf, 2) : ''}`, x0, y0, h, '#ffe14d');
+          tkLabel(ctx, g, `${i + 1}  ${c.src}${c.cls ? ' ' + c.cls : ''}${fin(c.conf) ? ' ' + fmt(c.conf, 2) : ''}`, x0, y0, h, col);
         });
         if (TK.drag && TK.drag.moved && TK.drag.a && TK.drag.b) {
           const a = TK.drag.a, b = TK.drag.b;
           const [x0, y0, w, h] = scr([Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]);
           ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 4 * dpr; ctx.strokeRect(x0, y0, w, h);
           ctx.strokeStyle = TK_COL; ctx.lineWidth = 2 * dpr; ctx.strokeRect(x0, y0, w, h);
+          const cx = x0 + w / 2, cy = y0 + h / 2, ch = 6 * dpr;
+          ctx.strokeStyle = '#00e676'; ctx.lineWidth = 2 * dpr;
+          ctx.beginPath();
+          ctx.moveTo(cx - ch, cy); ctx.lineTo(cx + ch, cy);
+          ctx.moveTo(cx, cy - ch); ctx.lineTo(cx, cy + ch);
+          ctx.stroke();
         }
         return;
       }

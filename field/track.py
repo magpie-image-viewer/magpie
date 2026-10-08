@@ -81,7 +81,7 @@ VERSION = 't13'  # t13: the Subject Score of a tracked subject carries the Diffr
 # gives way to the Box Ellipse; t8: Box Ellipse, the tracked box's ellipse stands in for a missing detector mask in
 # the Subject Score, and the 'best' Subject variant with refitted coefficients; t7: Seed Merge, and the detector gate
 # widened while the velocity is unknown; t6: the subject network's mask and Subject Score (af_viewer.track_subject)
-TRACKERS = ('combined', 'classic', 'crawl', 'landmark', 'eye')
+TRACKERS = ('combined', 'classic', 'crawl', 'landmark', 'eye', 'pdiff')
 
 _lib = None
 _state = None
@@ -140,7 +140,9 @@ def status():
 
 def trackers(nn=True):
     """-> the trackers that can run here: combined (needs the neural networks, nn), classic, crawl (needs a
-    library with sharp_crawl_at), and landmark (needs a library with sharp_patch_step)"""
+    library with sharp_crawl_at), landmark (needs a library with sharp_patch_step), and pdiff (Pan Diff)"""
+    from field import motion
+
     if _load() is None:
         return []
     return [
@@ -149,6 +151,7 @@ def trackers(nn=True):
         if (t != 'combined' or nn)
         and (t != 'crawl' or hasattr(_lib, 'sharp_crawl_at'))
         and (t not in ('landmark', 'eye') or hasattr(_lib, 'sharp_patch_step') or hasattr(_lib, 'sharp_eye_detect'))
+        and (t != 'pdiff' or motion.available()['ok'])
     ]
 
 
@@ -699,6 +702,11 @@ def track(
         raise Unavailable('the library has no sharp_crawl_at; rebuild sharplib')
     if tracker == 'landmark' and not hasattr(_lib, 'sharp_patch_step'):
         raise Unavailable('the library has no sharp_patch_step; rebuild sharplib')
+    if tracker == 'pdiff':
+        from field import motion
+
+        if not motion.available()['ok']:
+            raise Unavailable(motion.available()['why'])
     nn = tracker == 'combined'
     out = [None] * n if on_frame is None else _Out(n, on_frame)
     t0 = time.perf_counter()
@@ -720,6 +728,8 @@ def track(
         elif tracker == 'landmark':
             ah = _Ahead(read, order)
             _landmark_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, names, t0, t1)
+        elif tracker == 'pdiff':
+            _pdiff_seeded(read, n, dirs, out, jpg, W, H, seed_i, seed_box, names, t0, t1)
         else:
             ah = _Ahead(read, order)  # the next frames decode during the seed's work
             _seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, nn, seed_mask, seed_cls, t0, t1)
@@ -736,6 +746,7 @@ HOW_RANK = {
     'yolo': 3,
     'reacquired': 3,
     'landmark': 3,
+    'pdiff': 3,
     'eye': 3,
     'ncc': 2,
     'coast': 1,
@@ -1796,6 +1807,96 @@ def _landmark_follow(ah, rng, out, seed_tpl, seed_cx, seed_cy, bw, bh, names, tp
             cls=None,
             ms=ms,
         )
+
+
+# ---- Pan Diff Motion Tracker ------------------------------------------------------------------------------
+
+
+def _pdiff_seeded(read, n, dirs, out, jpg, W, H, seed_i, seed_box, names, t0, t1):
+    """track() for Pan Diff Motion Tracker using pan-compensated frame differencing."""
+    from field import motion
+
+    t_start = time.perf_counter()
+    bw = seed_box[2] - seed_box[0]
+    bh = seed_box[3] - seed_box[1]
+    hcx = (seed_box[0] + seed_box[2]) / 2.0
+    hcy = (seed_box[1] + seed_box[3]) / 2.0
+
+    greys = []
+    for k in range(n):
+        if k == seed_i:
+            f_jpg, _, _ = jpg, W, H
+        else:
+            f_jpg, _, _ = read(k)
+        g = tjdec.decode_gray(f_jpg, None, scale=motion.QS)
+        greys.append(np.ascontiguousarray(g))
+
+    # 1. Unseeded run to discover motion blobs
+    res0 = motion.track(greys, W, H, seeds=[])
+    blobs = res0.get('blobs') or []
+
+    # Check if seed_box is inside or part of a larger parent motion blob on frame seed_i
+    b_cand = [b for b in blobs if b[0] == seed_i and b[6] >= 20]
+    parent = None
+    if b_cand:
+        inside = [b for b in b_cand if b[2] <= hcx <= b[4] and b[3] <= hcy <= b[5]]
+        cand_list = inside if inside else b_cand
+        cand = min(cand_list, key=lambda b: (hcx - (b[2] + b[4]) / 2.0) ** 2 + (hcy - (b[3] + b[5]) / 2.0) ** 2)
+        c_area = (cand[4] - cand[2]) * (cand[5] - cand[3])
+        if c_area >= bw * bh * 1.3:
+            parent = cand
+
+    if parent is not None:
+        p_box = [parent[2], parent[3], parent[4], parent[5]]
+        p_res = motion.track(greys, W, H, seeds=[p_box])
+        target = p_res['targets'][0] if p_res.get('targets') else None
+        init_pcx = (p_box[0] + p_box[2]) / 2.0
+        init_pcy = (p_box[1] + p_box[3]) / 2.0
+        rel_x = hcx - init_pcx
+        rel_y = hcy - init_pcy
+        for k in range(n):
+            st = target['st'][k] if target else 'lost'
+            pb = target['b'][k] if target else None
+            if st == 'lost' or not pb or (pb[0] == 0 and pb[1] == 0 and pb[2] == 0 and pb[3] == 0):
+                out[k] = dict(box=None, how='lost', score=0.0, occluded=True, conf=0.0, cls=None, ms={})
+            else:
+                pcx = (pb[0] + pb[2]) / 2.0
+                pcy = (pb[1] + pb[3]) / 2.0
+                bk = _clip(
+                    (pcx + rel_x - bw / 2.0, pcy + rel_y - bh / 2.0, pcx + rel_x + bw / 2.0, pcy + rel_y + bh / 2.0),
+                    W,
+                    H,
+                )
+                how = 'seed' if k == seed_i else ('pdiff' if st == 'ok' else 'coast')
+                out[k] = dict(
+                    box=tuple(int(round(v)) for v in bk),
+                    how=how,
+                    score=100.0 if st == 'ok' else 30.0,
+                    occluded=(st != 'ok'),
+                    conf=1.0 if st == 'ok' else 0.5,
+                    cls=None,
+                    ms=dict(pdiff=1e3 * (time.perf_counter() - t_start) / n),
+                )
+    else:
+        s_res = motion.track(greys, W, H, seeds=[list(seed_box)])
+        target = s_res['targets'][0] if s_res.get('targets') else None
+        for k in range(n):
+            st = target['st'][k] if target else 'lost'
+            pb = target['b'][k] if target else None
+            if st == 'lost' or not pb or (pb[0] == 0 and pb[1] == 0 and pb[2] == 0 and pb[3] == 0):
+                out[k] = dict(box=None, how='lost', score=0.0, occluded=True, conf=0.0, cls=None, ms={})
+            else:
+                bk = _clip(pb, W, H)
+                how = 'seed' if k == seed_i else ('pdiff' if st == 'ok' else 'coast')
+                out[k] = dict(
+                    box=tuple(int(round(v)) for v in bk),
+                    how=how,
+                    score=100.0 if st == 'ok' else 30.0,
+                    occluded=(st != 'ok'),
+                    conf=1.0 if st == 'ok' else 0.5,
+                    cls=None,
+                    ms=dict(pdiff=1e3 * (time.perf_counter() - t_start) / n),
+                )
 
 
 # ---- Eye & Rigid Head Tracker -----------------------------------------------------------------------------
