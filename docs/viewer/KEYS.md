@@ -55,6 +55,10 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | `v` | Library view on or off: what the C++ sharpness library analysed (the AF box, or in the Subject mode after a selection with `t` the selected subject) and why it scored as it did (see [USER-GUIDE.md](USER-GUIDE.md#the-library-view)). In browse mode it opens the viewer with the view on. Not remembered across reloads. |
 | Shift+V | Match view (library view open, not On image): zoom and pan the main image to the crop's region at the crop's scale, or fit the region when it is bigger. |
 | `c` or `C` | Twice within half a second: copy the current frame into the last used folder, without the dialog (if nothing was copied yet, the dialog opens). Once: open the copy dialog (after half a second). |
+| `p` | Mark the frame as picked (again: clear the mark). A mark only: nothing is copied or moved. The marks are kept in the browser, per folder, and the *Show* filter has *Picked*, *Rejected* and *Unmarked*. |
+| Shift+X | Mark the frame as rejected (again: clear the mark). A mark only: nothing is deleted. |
+| Shift+H | Make the frame the hero of its burst: the card on top of its stack in the Stacks view (again: remove). Without a hero the best frame (rank 1) is the hero while scores are shown. |
+| Shift+D | The dock under the image: each press goes to the next state, culling and rating, rating only, culling only, hidden (remembered). Same as the *Dock* button in **⋯**. |
 
 ## Browse mode
 
@@ -63,8 +67,10 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | ← / → | Previous / next frame. |
 | ↑ / ↓ | The thumbnail visually above / below (by screen position, across burst headers). |
 | Enter | Open the viewer. |
+| `j` | Stacks or Sections (remembered): Stacks shows one card per burst, with its hero frame on top; Sections shows every frame under the burst headers. In Stacks the arrows move between cards (← / → along a row, ↑ / ↓ across rows) and Enter opens the card's hero frame. Same as the *Stacks* and *Sections* buttons. |
 | Click a thumbnail | Select it. |
 | Double-click a thumbnail | Open the viewer. |
+| Click a stack card (Stacks) | Select the card's hero frame; double-click opens it. |
 | Click the preview (left column) | Open the viewer. |
 | Click a burst header | Jump to the burst's best frame, or its first frame when it has none. |
 | Click a folder in the tree | Open the folder. |
@@ -77,7 +83,9 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 |---|---|
 | → / Space / ↓ | Next frame. |
 | ← / Backspace / ↑ | Previous frame. |
-| Esc or Enter | Back to browse mode. While the burst tracker waits for a seed (`t`), Esc cancels the seed selection instead. |
+| Esc or Enter | Back to browse mode. While the burst tracker waits for a seed (`t`), Esc cancels the seed selection instead. While Split Compare is on, Esc leaves it first. |
+| `q` | Split Compare on or off: the frame stays on the left of a draggable divider and a partner frame (the next frame of the list, at first) fills the right with the same zoom and pan. Same as the *Compare* button. |
+| `[` / `]` | Split Compare: the previous / next frame as the partner. |
 | `i` | AF panel: each press goes to the next state, hidden, compact, extended, then hidden again (remembered; an older setting of on reads as extended, off as hidden). Hidden is the image alone. Compact is a two-line semi-transparent card at the upper right of the image (the EXIF readout is at the upper left): the level colour, name and P(sharp), then the motion blur (`≋ 14 px` and a stroke along its direction, `?` when weak) and the source of the level (AF box, Subject, tracked, AF box (no subject)); no level and no P with the levels hidden (H). Extended is the full panel on the right. Compact and extended bring the image tools column with them until you use `y`; the filmstrip is separate (`w`). In a window narrower than 900 px it opens and closes the AF panel as an overlay instead, and `Esc` closes the overlay. |
 | `w` | Filmstrip on or off (viewer mode, remembered, on by default). It does not depend on the AF panel (`i`); the *Strip* button in **⋯** and the *Filmstrip* setting do the same. |
 | `y` | The image tools column at the left of the image: each press goes to the next state, hidden, compact (icons), extended (icons with the name and the hotkey of each button; the column is about 190 px wide and the image area is that much narrower), then hidden again. The state is remembered. Its buttons' keys work in every state. Also the *Tools* button in the top bar. |
@@ -144,6 +152,8 @@ In the viewer, a vertical bar at the left edge of the image area holds these con
 |---|---|
 | *Show* | Filter the grid and filmstrip. See [USER-GUIDE.md](USER-GUIDE.md#filters). |
 | *Rating*: *AF box* / *Subject* | The rating switch (*Rating mode* with *One term per concept* off). Same as `m`. In browse mode only; the viewer has it in the image-control bar. |
+| *Stacks* / *Sections* | Same as `j`. In browse mode only; the *Cards* slider next to them sets the card width of the Stacks view. |
+| *Compare* | Same as `q`. In viewer mode only. |
 | *Scores* | Same as `h`. |
 | *Focus map* | Same as `g`. |
 | *Settings* | Same as `o`: the overlay parts (AF box with the in-focus points, labels, subject display, rejected tiles, in-focus mark), the AF box line style and opacity, the EXIF readout, the AF panel, the filmstrip, follow (AF box or subject), the three analysis cards (*Subject detector*, *Burst tracker*, *Performance*), the rating controls and the thumbnail size. See [USER-GUIDE.md](USER-GUIDE.md#settings). |
