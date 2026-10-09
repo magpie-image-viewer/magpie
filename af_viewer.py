@@ -95,7 +95,6 @@ from field import (
     diffraction,
     engines,
     focus_abs,
-    focus_engine,
     frame,
     optics,
     orf,
@@ -3465,14 +3464,6 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
                             fa_sm_mg_model=None,
                             fa_sm_mg_why=f'{type(e).__name__}: {e}',
                         )
-            if 'error' not in m:
-                try:
-                    t_src = 'subject_zone' if (sj and sj.get('src') == 'mask' and sj.get('zone')) else 'af_box'
-                    target_box = parse_box(sj.get('zone')) if (t_src == 'subject_zone') else box_i
-                    if target_box:
-                        m['focus'] = focus_engine.evaluate_target(paths[i], jpg, fr, target_box, target_source=t_src)
-                except Exception:
-                    pass
             return m
         except Exception as e:
             return dict(error=f'{type(e).__name__}: {e}')
@@ -3556,7 +3547,6 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
         fu = (sj.get('fusion') or {}) if onmask else {}
         zp = fu.get('fa_sm_mg_p')
         zfu = isinstance(zp, (int, float)) and math.isfinite(zp)  # the zone's Fusion Score is the headline
-        foc = m.get('focus') or {}
         rows.append(
             dict(
                 file=n,
@@ -3572,9 +3562,6 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
                 sub_p=sj.get('p') if onmask else None,
                 sub_level=sj.get('level') if onmask else None,
                 fusion=fu or None,
-                focus=foc or None,
-                unified_p=foc.get('p'),
-                unified_level=foc.get('level'),
                 how_p='fusion' if zfu else 'subject' if onmask else 'box',
                 subj_mask=sj.get('mask'),
                 crawl_mask=crawl_pack(r.get('mask'), r.get('crawl_box')) if tracker == 'crawl' else '',
@@ -3737,8 +3724,6 @@ class H(BaseHTTPRequestHandler):
                 return self.get_libview(u.path, q)
             if u.path == '/api/subject':
                 return self.get_subject(q)
-            if u.path == '/api/focus':
-                return self.get_focus(q)
             if u.path == '/api/focusmap':
                 return self.get_focusmap(q)
             if u.path == '/api/blur':
@@ -3961,83 +3946,6 @@ class H(BaseHTTPRequestHandler):
                 },
             )
         )
-
-    def get_focus(self, q):
-        """GET /api/focus?p=FILE[&target=auto|af_box|subject|landmark][&box=x0,y0,x1,y1][&landmark=x,y]:
-        Unified Focus Rating & Sharpness Measurement Engine (Subsystem 1, field/focus_engine.py).
-        Applies the single 5-layer physical hierarchy:
-        Layer 1: Optical Limit (diffraction Airy ceiling & lens floor MTF)
-        Layer 2: Spatial Target Resolution (Priority 1 Landmark > Priority 2 Subject Anchor Zone > Priority 3 AF Box)
-        Layer 3: Hybrid Multi-Spectral Detail (RAW edge-gated cross-spectral power & JPEG steepness)
-        Layer 4: Sensor-Calibrated Noise Gating (rawgate frame noise calibration)
-        Layer 5: Unified Focus Verdict (merged P(sharp) logistic fusion into 4-tier levels).
-        """
-        p_in = q.get('p')
-        if p_in and not os.path.isabs(p_in):
-            if os.path.isfile(p_in):
-                p_in = os.path.abspath(p_in)
-            else:
-                for r in STORE.roots:
-                    cand = os.path.join(r, p_in)
-                    if os.path.isfile(cand):
-                        p_in = cand
-                        break
-        p = STORE.allowed(p_in)
-        if not p:
-            return self.json(dict(error='not under a root'), 403)
-        try:
-            from field import focus_engine
-        except Exception as e:
-            return self.json(dict(error=f'Focus engine unavailable ({type(e).__name__}: {e})'), 503)
-
-        d, name = os.path.dirname(p), os.path.basename(p)
-        st = STORE.folders.get(d) or {}
-        fr = dict((st.get('fmap') or {}).get(name) or {})
-        r = STORE.cache.get(sig(p)) or {}
-        row = dict(r)
-        row.update(fr)
-
-        target = q.get('target') or 'auto'
-        target_info = None
-        if q.get('box'):
-            bx = parse_box(q.get('box'))
-            if bx:
-                target_info = dict(box=bx)
-        if q.get('landmark'):
-            try:
-                parts = [float(v) for v in q.get('landmark').split(',') if v.strip()]
-                if len(parts) >= 2:
-                    target_info = dict(landmark=parts[:2])
-            except (ValueError, TypeError):
-                pass
-
-        subject_info = None
-        sel, _ = selected_frame(p, True) if target in ('auto', 'subject') else (None, None)
-        if sel:
-            sj = _ent_subj(sel)
-            subject_info = dict(
-                box=sj.get('box') or (sel[5] if len(sel) > 5 else None),
-                zone=sj.get('zone'),
-                mask=sj.get('mask'),
-            )
-        elif row.get('subj_box'):
-            subject_info = dict(box=row.get('subj_box'))
-
-        try:
-            jpg = full_bytes(p)
-            res = focus_engine.evaluate_frame(
-                p,
-                jpg=jpg,
-                row=row,
-                target_info=target_info,
-                subject_info=subject_info,
-                target=target,
-            )
-            res['file'] = name
-            return self.json(res)
-        except Exception as e:
-            traceback.print_exc()
-            return self.json(dict(error=f'Focus evaluation failed ({type(e).__name__}: {e})'), 500)
 
     def get_blur(self, q):
         """GET /api/blur?p=FILE[&src=af|subject]: the Blur Meter of one frame with its tiles, for the page's Motion overlay
@@ -4882,34 +4790,11 @@ class H(BaseHTTPRequestHandler):
     def get_target_candidates(self, q):
         """GET /api/target/candidates?p=FILE: unified candidate discovery for magnetic snapping (Layer 2 blobs,
         Layer 4 eye/landmarks, and priors)."""
-        p_in = q.get('p')
-        if p_in and not os.path.isabs(p_in):
-            if os.path.isfile(p_in):
-                p_in = os.path.abspath(p_in)
-            else:
-                for r in STORE.roots:
-                    cand = os.path.join(r, p_in)
-                    if os.path.isfile(cand):
-                        p_in = cand
-                        break
-        p = STORE.allowed(p_in)
-        if not p:
-            b_val = q.get('burst')
-            d_val = STORE.allowed(q.get('dir'), want_dir=True) or (STORE.roots[0] if STORE.roots else None)
-            if b_val is not None and d_val:
-                st = STORE.loaded(d_val) or {}
-                frames = st.get('frames') or []
-                try:
-                    b_int = int(b_val)
-                    b_frames = [f['file'] for f in frames if f.get('burst') == b_int]
-                    if b_frames:
-                        p = os.path.join(d_val, b_frames[0])
-                except (ValueError, TypeError):
-                    pass
+        p = STORE.allowed(q.get('p'))
         if not p:
             return self.json(dict(error='not under a root'), 403)
         try:
-            from field import motion, target
+            from field import target
         except Exception as e:
             return self.json(dict(error=f'target tracker unavailable ({type(e).__name__}: {e})'), 503)
         try:
