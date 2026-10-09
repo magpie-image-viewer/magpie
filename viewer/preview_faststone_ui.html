@@ -26,6 +26,8 @@
     --reject-flag: #ef4444;
     --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --burst-card-min-width: 340px;
+    --burst-deck-scale: 1;
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
@@ -449,9 +451,9 @@
   }
 
   /* ------------------- MODE A: COLLAPSED BURST STACKS (RESPONSIVE GRID) ------------------- */
-  .stacks-view {
+  .stacks-view, #burstStacksGrid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(var(--burst-card-min-width, 320px), 1fr));
     gap: 16px;
     padding: 16px;
     align-content: start;
@@ -481,41 +483,41 @@
   /* Card Stack Deck (Left Side): 110x94px fanning out to the side on hover */
   .burst-deck-container {
     position: relative;
-    width: 110px;
-    height: 94px;
+    width: calc(110px * var(--burst-deck-scale, 1));
+    height: calc(94px * var(--burst-deck-scale, 1));
     flex-shrink: 0;
   }
   .burst-deck-card-back {
     position: absolute;
-    width: 90px;
-    height: 64px;
+    width: calc(90px * var(--burst-deck-scale, 1));
+    height: calc(64px * var(--burst-deck-scale, 1));
     background: #1e293b;
     border: 1px solid rgba(148, 163, 184, 0.35);
     border-radius: 5px;
-    top: 4px;
-    left: 14px;
+    top: calc(4px * var(--burst-deck-scale, 1));
+    left: calc(14px * var(--burst-deck-scale, 1));
     transform: rotate(5deg);
     box-shadow: 0 3px 10px rgba(0,0,0,0.5);
     transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
   }
   .burst-deck-card-mid {
     position: absolute;
-    width: 90px;
-    height: 64px;
+    width: calc(90px * var(--burst-deck-scale, 1));
+    height: calc(64px * var(--burst-deck-scale, 1));
     background: #151d2c;
     border: 1px solid rgba(148, 163, 184, 0.45);
     border-radius: 5px;
-    top: 10px;
-    left: 7px;
+    top: calc(10px * var(--burst-deck-scale, 1));
+    left: calc(7px * var(--burst-deck-scale, 1));
     transform: rotate(-3deg);
     box-shadow: 0 3px 12px rgba(0,0,0,0.5);
     transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
   }
   .burst-deck-card-front {
     position: absolute;
-    width: 90px;
-    height: 64px;
-    top: 16px;
+    width: calc(90px * var(--burst-deck-scale, 1));
+    height: calc(64px * var(--burst-deck-scale, 1));
+    top: calc(16px * var(--burst-deck-scale, 1));
     left: 0;
     border-radius: 5px;
     overflow: hidden;
@@ -533,10 +535,10 @@
 
   /* Fan/extend to the side on hover */
   .burst-stack-card:hover .burst-deck-card-back {
-    transform: rotate(9deg) translate(9px, -4px);
+    transform: rotate(9deg) translate(calc(9px * var(--burst-deck-scale, 1)), calc(-4px * var(--burst-deck-scale, 1)));
   }
   .burst-stack-card:hover .burst-deck-card-mid {
-    transform: rotate(-5deg) translate(4px, -2px);
+    transform: rotate(-5deg) translate(calc(4px * var(--burst-deck-scale, 1)), calc(-2px * var(--burst-deck-scale, 1)));
   }
   .burst-stack-card:hover .burst-deck-card-front {
     transform: scale(1.02) translate(-1px, -1px);
@@ -1708,14 +1710,18 @@
   }
 
   .rating-dock-btn {
-    display: flex;
+    display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 6px;
-    padding: 5px 11px;
+    min-width: 80px;
+    height: 32px;
+    padding: 0 12px;
     font-size: 11.5px;
-    font-weight: 700;
+    font-weight: 600;
     font-family: var(--font-mono);
-    border-radius: 5px;
+    border-radius: 4px;
+    box-sizing: border-box;
     cursor: pointer;
     transition: all 0.15s ease;
     user-select: none;
@@ -1760,17 +1766,11 @@
 
   .rating-dock-sharpness-grp {
     display: flex;
-    flex-direction: column;
     align-items: center;
-    gap: 3px;
+    gap: 0;
   }
   .rating-dock-sharpness-header {
-    font-size: 9px;
-    font-weight: 700;
-    letter-spacing: 0.9px;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    font-family: var(--font-mono);
+    display: none;
   }
   .rating-dock-sharpness-btns {
     display: flex;
@@ -1780,13 +1780,17 @@
 
   /* Inverted Sharpness Buttons with classic colors */
   .dock-sharpness-btn {
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    padding: 3px 8px;
-    border-radius: 4px;
-    font-size: 11px;
-    font-weight: 700;
+    justify-content: center;
+    min-width: 80px;
+    height: 32px;
+    padding: 0 12px;
+    font-size: 11.5px;
+    font-weight: 600;
     font-family: var(--font-mono);
+    border-radius: 4px;
+    box-sizing: border-box;
     cursor: pointer;
     transition: all 0.15s ease;
     user-select: none;
@@ -2357,7 +2361,7 @@
 
   <div class="toolbar-group">
     <span style="font-size: 11px; color: var(--text-muted)">Zoom:</span>
-    <input type="range" id="zoomSlider" min="100" max="240" value="110" style="width: 70px; accent-color: var(--accent-blue);">
+    <input type="range" id="zoomSlider" min="260" max="520" value="340" style="width: 70px; accent-color: var(--accent-blue);" title="Adjust Gallery Card Scale">
     <button class="cull-btn" id="cullPicksTopBtn" title="Batch Copy Picked Images (Shift+C)">
       <svg class="svg-ico" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.5 3.5 6.5-7"/></svg> Cull Picks (<span id="pickCountBadge">4</span>)
     </button>
@@ -2479,7 +2483,7 @@
       <span class="pill-focus-badge sharp" id="viewerScoreBadge">P(sharp) = 0.96 · SHARP</span>
     </div>
 
-    <div class="toolbar-group">
+    <div class="toolbar-group" id="viewerTopHudRight">
       <button class="tool-btn active" id="overlayCycleBtn" title="Cycle Overlays (O): Clean / HUD / Diag">
         <svg class="svg-ico" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.5"/><path d="M8 1v3M8 12v3M1 8h3M12 8h3"/><circle cx="8" cy="8" r="1.5" fill="currentColor" stroke="none"/></svg> Overlay: <span id="overlayStateLabel">HUD</span>
       </button>
@@ -2495,8 +2499,8 @@
 
       <!-- TOOLS DROPDOWN IN FULL VIEW -->
       <div style="position:relative;">
-        <button class="tool-btn" id="viewerToolsBtn">
-          <svg class="svg-ico" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 3.5a3 3 0 0 0-4.2.4L3 9.2l3.8 3.8 5.3-5.3a3 3 0 0 0 .4-4.2zM10.5 5.5l.5.5"/></svg> Tools ▾
+        <button class="tool-btn" id="hudToolsBtn" title="Tools Menu">
+          <svg class="svg-ico" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 3.5a3 3 0 0 0-4.2.4L3 9.2l3.8 3.8 5.3-5.3a3 3 0 0 0 .4-4.2zM10.5 5.5l.5.5"/></svg> Tools
         </button>
         <div class="viewer-menu-dropdown" id="viewerToolsMenu">
           <div class="viewer-menu-item" onclick="toggleTrackerTool()"><svg class="svg-ico" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.5"/><path d="M8 1v3M8 12v3M1 8h3M12 8h3"/><circle cx="8" cy="8" r="1.5" fill="currentColor" stroke="none"/></svg> Target Tracker (T)</div>
@@ -2511,8 +2515,8 @@
 
       <!-- INFO DROPDOWN IN FULL VIEW -->
       <div style="position:relative;">
-        <button class="tool-btn" id="viewerInfoBtn">
-          <svg class="svg-ico" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 7v4.5M8 4.7v.2" stroke-width="1.6"/></svg> Info ▾
+        <button class="tool-btn" id="hudInfoBtn" title="Info Menu">
+          <svg class="svg-ico" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 7v4.5M8 4.7v.2" stroke-width="1.6"/></svg> Info
         </button>
         <div class="viewer-menu-dropdown" id="viewerInfoMenu">
           <div class="viewer-menu-item" onclick="openInfoModal('camera')"><svg class="svg-ico" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5.5h2.2l1.2-2h4.2l1.2 2h2.2v8h-11v-8z"/><circle cx="8" cy="9.5" r="2.5"/></svg> Camera & Lens EXIF</div>
@@ -2521,9 +2525,6 @@
           <div class="viewer-menu-item" onclick="openInfoModal('shortcuts')"><svg class="svg-ico" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="12" height="8" rx="1"/><path d="M4 6.5h1M7 6.5h1M10 6.5h1M5.5 9.5h5"/></svg> Keyboard Shortcuts (?)</div>
         </div>
       </div>
-
-      <button class="tool-btn" id="ratePickBtn" title="Pick (P)"><svg class="svg-ico" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.5 3.5 6.5-7"/></svg> Pick (P)</button>
-      <button class="tool-btn" id="cullFrameBtn" title="Cull Copy (C)"><svg class="svg-ico" viewBox="0 0 16 16" width="12" height="12" fill="currentColor" stroke="none"><path d="M9 1.5L3.5 8.5h4l-1 6 5.5-7h-4l1-6z"/></svg> Cull (C)</button>
     </div>
   </div>
 
@@ -2561,9 +2562,9 @@
           <span class="side-tool-name">AF Reticle</span>
           <span class="side-tool-key">A</span>
         </button>
-        <button class="side-tool-action" id="sideZoomBtn" onclick="cycleZoomTarget()" title="Zoom Centering (Z): Cycles 200% magnification centering between Subject Eye, AF Area, and Center. Press Z to cycle.">
+        <button class="side-tool-action" id="toolZoomCenter" onclick="cycleZoomTarget()" title="Zoom Centering (Z): Cycles magnification between Subject Eye, AF Area, Center, and Fit. Press Z to cycle.">
           <span class="side-tool-icon"><svg class="svg-ico" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="6.5" r="4.5"/><path d="M10 10l4.5 4.5"/></svg></span>
-          <span class="side-tool-name">Zoom Centering</span>
+          <span class="side-tool-name">Zoom · 100%</span>
           <span class="side-tool-key">Z</span>
         </button>
         <button class="side-tool-action" id="sideDenoiseBtn" onclick="toggleWienerDenoise()" title="Wiener Denoise (D): Filters sensor photon shot noise directly on raw Bayer pixels before demosaicing to preserve fine plumage detail at ISO 6400+. Press D to toggle.">
@@ -2575,11 +2576,6 @@
           <span class="side-tool-icon"><svg class="svg-ico" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M2 6h12M2 10h12" stroke-dasharray="1.5 1.5"/><circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none" opacity="0.8"/></svg></span>
           <span class="side-tool-name">Defocus Map</span>
           <span class="side-tool-key">M</span>
-        </button>
-        <button class="side-tool-action" id="sideCompareBtn" onclick="toggleCompareMode()" title="Split Compare (S): Interactive side-by-side wipe comparison against the burst hero or challenger frame. Press S to toggle.">
-          <span class="side-tool-icon"><svg class="svg-ico" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M8 2v12M5 8l-1.5 0M11 8l1.5 0"/></svg></span>
-          <span class="side-tool-name">Split Compare</span>
-          <span class="side-tool-key">S</span>
         </button>
         <button class="side-tool-action" id="sideLibViewBtn" onclick="toggleLibraryView()" title="Library View (V): Split analytical workspace with live viewport layer overlays and full sharpness diagnostic telemetry. Press V or Esc to toggle.">
           <span class="side-tool-icon"><svg class="svg-ico" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M7 2v12M9.5 5h3M9.5 8h3M9.5 11h2"/></svg></span>
@@ -2761,7 +2757,6 @@
 
       <!-- 2. Sharpness Rating Section -->
       <div class="rating-dock-sharpness-grp" id="ratingDockSharpnessGrp">
-        <div class="rating-dock-sharpness-header">SHARPNESS</div>
         <div class="rating-dock-sharpness-btns">
           <button class="dock-sharpness-btn btn-sharp" id="dockRate1Btn" title="Rate 1 · Sharp (Key 1)">
             <span class="sharp-num-badge">1</span> · Sharp
@@ -2772,8 +2767,8 @@
           <button class="dock-sharpness-btn btn-soft" id="dockRate3Btn" title="Rate 3 · Soft (Key 3)">
             <span class="sharp-num-badge">3</span> · Soft
           </button>
-          <button class="dock-sharpness-btn btn-reject" id="dockRate4Btn" title="Rate 4 · Reject (Key 4)">
-            <span class="sharp-num-badge">4</span> · Reject
+          <button class="dock-sharpness-btn btn-reject" id="dockRate4Btn" title="Rate 4 · Blur (Key 4)">
+            <span class="sharp-num-badge">4</span> · Blur
           </button>
         </div>
       </div>
@@ -3270,7 +3265,7 @@ function renderGallery() {
         <div class="burst-deck-card-mid"></div>
         <div class="burst-deck-card-front">
           <canvas id="${heroCanvasId}" width="90" height="64"></canvas>
-          <span class="hero-star-badge-mini" title="Burst Optical Hero">${getSvg('star', 10)} #${heroFrame.seq} · P=${heroFrame.p}</span>
+          <span class="hero-star-badge-mini" title="Burst Optical Hero">${getSvg('star', 10)} #${heroFrame.seq}</span>
           <div class="deck-count-badge">${getSvg('stacks', 11)} ${burst.total}f</div>
         </div>
       </div>
@@ -3298,13 +3293,9 @@ function renderGallery() {
           </div>
           <div class="burst-stack-exif-row">
             <span class="burst-stack-exif-label">Optical Hero</span>
-            <span class="burst-stack-exif-val hero-val">★ #${heroSeqClean} (P=${heroFrame.p})</span>
+            <span class="burst-stack-exif-val hero-val">★ #${heroSeqClean}</span>
           </div>
         </div>
-
-        <button class="burst-expand-cta" title="Open burst in Full Image Viewer (Enter)">
-          Open in Viewer ➔
-        </button>
       </div>
     `;
 
@@ -3318,15 +3309,6 @@ function renderGallery() {
         drawWildlife(c.getContext('2d'), c.width, c.height, burst.species, frameIdx, heroFrame.level);
       }
     }, 5);
-
-    // Direct action button: [Open in Viewer ➔] dropping straight into Full Viewer
-    const openBtn = card.querySelector('.burst-expand-cta');
-    if (openBtn) {
-      openBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        openFullViewer(heroFrame, burst);
-      });
-    }
 
     // When clicked -> DROP IMMEDIATELY INTO THE FULL IMAGE VIEWER!
     card.addEventListener('click', () => {
@@ -3613,6 +3595,7 @@ function openFullViewer(frame, burst) {
   renderFilmstrip();
   renderViewerCanvas();
   renderPipNavigator();
+  updateToolboxStates();
 }
 
 function closeFullViewer() {
@@ -3658,6 +3641,7 @@ function applyTransform(animate = true) {
     }
   }
   if (viewerActive) renderPipNavigator();
+  updateToolboxStates();
 }
 
 function resetZoomToFit(animate = true) {
@@ -3671,12 +3655,14 @@ function resetZoomToFit(animate = true) {
     vpWrap.classList.remove('zoomed', 'panning');
     vpWrap.style.cursor = 'zoom-in';
   }
+  updateToolboxStates();
   showToast('Zoom: Fit Image (100%)', 'zoom');
 }
 
 function zoomToCursor(clientX, clientY, targetScale, animate = true) {
   const vpWrap = document.getElementById('viewportWrap');
   if (!vpWrap) return;
+  zoomTargetMode = 0;
   const vpRect = vpWrap.getBoundingClientRect();
   const W = 1600;
   const H = 1067;
@@ -3736,6 +3722,7 @@ function applyZoomTarget() {
     applyTransform(true);
     showToast('Zoom: Image Center (200%)', 'zoom');
   }
+  updateToolboxStates();
 }
 
 function renderPipNavigator() {
@@ -3877,41 +3864,75 @@ function renderViewerCanvas() {
 }
 
 // ----------------- LEFT TOOLBAR ENGINE TOGGLES & ANALYTICAL WORKSPACE -----------------
+function updateToolboxStates() {
+  const toolZoom = document.getElementById('toolZoomCenter');
+  if (toolZoom) {
+    const nameEl = toolZoom.querySelector('.side-tool-name');
+    if (zoomScale > 1.05) {
+      toolZoom.classList.add('active');
+      if (nameEl) {
+        if (zoomTargetMode === 1) {
+          nameEl.textContent = 'Zoom · Subject fit';
+        } else if (zoomTargetMode === 2) {
+          nameEl.textContent = 'Zoom · AF zone';
+        } else if (zoomTargetMode === 3) {
+          nameEl.textContent = 'Zoom · Center (200%)';
+        } else {
+          nameEl.textContent = `Zoom · ${Math.round(zoomScale * 100)}%`;
+        }
+      }
+    } else {
+      toolZoom.classList.remove('active');
+      if (nameEl) {
+        nameEl.textContent = 'Zoom · 100%';
+      }
+    }
+  }
+
+  document.getElementById('sideTrackerBtn')?.classList.toggle('active', !!trackerActive);
+  document.getElementById('sideFocusBtn')?.classList.toggle('active', !!focusEngineActive);
+  document.getElementById('sideAfReticleBtn')?.classList.toggle('active', !!afReticleActive);
+  document.getElementById('sideDenoiseBtn')?.classList.toggle('active', !!wienerDenoiseActive);
+  document.getElementById('sideDefocusBtn')?.classList.toggle('active', !!defocusMapActive);
+  document.getElementById('sideLibViewBtn')?.classList.toggle('active', !!libraryViewActive);
+}
+
 function toggleTrackerTool() {
   trackerActive = !trackerActive;
-  document.getElementById('sideTrackerBtn')?.classList.toggle('active', trackerActive);
   const lm = document.getElementById('landmarkReticle');
   if (lm) lm.style.display = (trackerActive && overlayState >= 1 && activeFrame?.eyeLandmark) ? 'block' : 'none';
   renderViewerCanvas();
+  updateToolboxStates();
   showToast(trackerActive ? 'Target Tracker: Active (Subject Lock)' : 'Target Tracker: Disabled', 'target');
 }
 
 function toggleFocusEngineTool() {
   focusEngineActive = !focusEngineActive;
-  document.getElementById('sideFocusBtn')?.classList.toggle('active', focusEngineActive);
   renderViewerCanvas();
+  updateToolboxStates();
   showToast(focusEngineActive ? 'Focus Engine: Active (Micro-edge P(sharp))' : 'Focus Engine: Disabled', 'focus');
 }
 
 function toggleAfReticleTool() {
   afReticleActive = !afReticleActive;
-  document.getElementById('sideAfReticleBtn')?.classList.toggle('active', afReticleActive);
   const af = document.getElementById('afReticle');
   if (af) af.style.display = (afReticleActive && overlayState >= 1 && activeFrame?.afBox) ? 'block' : 'none';
+  renderViewerCanvas();
+  updateToolboxStates();
   showToast(afReticleActive ? 'AF Reticle: Shown (Camera AF Box)' : 'AF Reticle: Hidden', 'reticle');
 }
 
 function toggleWienerDenoise() {
   wienerDenoiseActive = !wienerDenoiseActive;
-  document.getElementById('sideDenoiseBtn')?.classList.toggle('active', wienerDenoiseActive);
   renderViewerCanvas();
+  updateToolboxStates();
   showToast(wienerDenoiseActive ? 'RAW Bayer Wiener Denoise: Enabled (Cross-channel CFA filter)' : 'RAW Bayer Wiener Denoise: Disabled', 'denoise');
 }
 
 function toggleDefocusMap() {
   defocusMapActive = !defocusMapActive;
-  document.getElementById('sideDefocusBtn')?.classList.toggle('active', defocusMapActive);
   renderViewerCanvas();
+  updateToolboxStates();
   showToast(defocusMapActive ? 'Defocus Depth Map: Enabled (Phase Cues)' : 'Defocus Depth Map: Disabled', 'defocus');
 }
 
@@ -3921,23 +3942,22 @@ function toggleLibraryView(forceState = null) {
 
   const workspace = document.getElementById('viewerWorkspace');
   const libPane = document.getElementById('analyticalLibraryPane');
-  const libBtn = document.getElementById('sideLibViewBtn');
   const headerBtn = document.getElementById('viewerLibraryViewBtn');
 
   if (libraryViewActive) {
     workspace.classList.add('libview-split');
     if (libPane) libPane.style.display = 'flex';
-    libBtn?.classList.add('active');
     headerBtn?.classList.add('active');
     populateAnalyticalLibraryRows();
     renderViewerCanvas();
+    updateToolboxStates();
     showToast('Split Analytical Library View active (V)', 'library');
   } else {
     workspace.classList.remove('libview-split');
     if (libPane) libPane.style.display = 'none';
-    libBtn?.classList.remove('active');
     headerBtn?.classList.remove('active');
     renderViewerCanvas();
+    updateToolboxStates();
     showToast('Returned to Standard Viewer mode', 'zoom');
   }
 }
@@ -4483,7 +4503,7 @@ function rateSharpnessTier(frame, tier) {
     frame.reject = 0;
   }
 
-  const tierNames = { 1: 'Sharp', 2: 'Likely', 3: 'Soft', 4: 'Reject' };
+  const tierNames = { 1: 'Sharp', 2: 'Likely', 3: 'Soft', 4: 'Blur' };
   showToast(`Rated ${frame.id}.CR3: [${tier}] ${tierNames[tier] || 'Rating'}`, 'star');
   renderGallery();
   if (viewerActive) {
@@ -5064,10 +5084,10 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // Viewer Pick & Cull Buttons
-  document.getElementById('ratePickBtn').addEventListener('click', () => {
+  document.getElementById('ratePickBtn')?.addEventListener('click', () => {
     if (activeFrame) togglePick(activeFrame);
   });
-  document.getElementById('cullFrameBtn').addEventListener('click', () => {
+  document.getElementById('cullFrameBtn')?.addEventListener('click', () => {
     if (activeFrame) openCullModal([activeFrame]);
   });
 
@@ -5233,12 +5253,15 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // Zoom Slider
-  document.getElementById('zoomSlider').addEventListener('input', (e) => {
+  document.getElementById('zoomSlider')?.addEventListener('input', (e) => {
     const val = e.target.value;
+    document.documentElement.style.setProperty('--burst-card-min-width', `${val}px`);
     document.querySelectorAll('.thumb-card').forEach(c => {
-      c.style.width = `${val}px`;
+      c.style.width = `${Math.round(val * 0.45)}px`;
     });
   });
+
+  updateToolboxStates();
 
 });
 
