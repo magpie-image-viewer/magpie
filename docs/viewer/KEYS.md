@@ -55,7 +55,8 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | `v` | Library view on or off: what the C++ sharpness library analysed (the AF box, or in the Subject mode after a selection with `t` the selected subject) and why it scored as it did (see [USER-GUIDE.md](USER-GUIDE.md#the-library-view)). In browse mode it opens the viewer with the view on. Not remembered across reloads. |
 | Shift+V | Match view (library view open, not On image): zoom and pan the main image to the crop's region at the crop's scale, or fit the region when it is bigger. |
 | `c` or `C` | Twice within half a second: copy the current frame into the last used folder, without the dialog (if nothing was copied yet, the dialog opens). Once: open the copy dialog (after half a second). |
-| `p` | Mark the frame as picked (again: clear the mark). A mark only: nothing is copied or moved. The marks are kept in the browser, per folder, and the *Show* filter has *Picked*, *Rejected* and *Unmarked*. |
+| `p` | Mark the frame as picked (again: clear the mark). A mark only: nothing is copied or moved. The marks are kept by the server in the persistent cache, per folder (they survive a reload, another browser and a restart), and the *Show* filter has *Picked*, *Rejected* and *Unmarked*. In the image view a mark moves on to the next frame (*Auto-advance* in Settings, on by default; clearing a mark stays on the frame). |
+| Shift+P | Copy picks: copy every picked frame of the folder into a folder you choose (the copy dialog's folder list), in one background batch. Frames already in the folder are skipped; progress shows in the top bar, and the result is one line, `Copied X, skipped Y (already there), failed Z`. Esc (or *Cancel copy* in the dock) cancels; frames already copied stay. |
 | Shift+X | Mark the frame as rejected (again: clear the mark). A mark only: nothing is deleted. |
 | Shift+H | Make the frame the hero of its burst: the card on top of its stack in the Stacks view (again: remove). Without a hero the best frame (rank 1) is the hero while scores are shown. |
 | Shift+D | The dock under the image: each press goes to the next state, culling and rating, rating only, culling only, hidden (remembered). Same as the *Dock* button in **⋯**. |
@@ -67,7 +68,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | ← / → | Previous / next frame. |
 | ↑ / ↓ | The thumbnail visually above / below (by screen position, across burst headers). |
 | Enter | Open the viewer. |
-| `j` | Stacks or Sections (remembered): Stacks shows one card per burst, with its hero frame on top; Sections shows every frame under the burst headers. In Stacks the arrows move between cards (← / → along a row, ↑ / ↓ across rows) and Enter opens the card's hero frame. Same as the *Stacks* and *Sections* buttons. |
+| `j` | Stacks (the default) or Sections (remembered): Stacks shows one card per burst, with its hero frame on top; Sections shows every frame under the burst headers. In Stacks the arrows move between cards (← / → along a row, ↑ / ↓ across rows) and Enter opens the card's hero frame. Same as the *Stacks* and *Sections* buttons. |
 | Click a thumbnail | Select it. |
 | Double-click a thumbnail | Open the viewer. |
 | Click a stack card (Stacks) | Select the card's hero frame; double-click opens it. |

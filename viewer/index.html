@@ -3178,6 +3178,13 @@
       font-size: 11px;
     }
 
+    #libview .lvs .lch .lcs {
+      margin-left: auto;
+      color: var(--dim);
+      font-size: 10px;
+      white-space: nowrap;
+    }
+
     #libview .lvs .lvc .lcn {
       font-size: 11px;
     }
@@ -4799,7 +4806,13 @@
               <td>p / Shift+X</td>
               <td>mark the frame as picked / rejected (again clears it; marks only, nothing is copied or deleted; the
                 Show
-                filter has Picked, Rejected, Unmarked; both views)</td>
+                filter has Picked, Rejected, Unmarked; both views). Kept on the server per folder. In the image view
+                a mark moves on to the next frame (Settings, Auto-advance)</td>
+            </tr>
+            <tr>
+              <td>Shift+P</td>
+              <td>Copy picks: copy every picked frame of the folder into a folder you choose, in one batch; progress
+                in the top bar, Esc cancels</td>
             </tr>
             <tr>
               <td>Shift+H</td>
@@ -4957,7 +4970,9 @@
             </tr>
             <tr>
               <td>p / Shift+X, Shift+H</td>
-              <td>pick / reject the frame, make it the hero of its burst (see the Browser table)</td>
+              <td>pick / reject the frame (then the next frame, unless Auto-advance is off), make it the hero of its
+                burst
+                (see the Browser table)</td>
             </tr>
             <tr>
               <td>filmstrip</td>
@@ -5550,15 +5565,19 @@
       $('#t-scores').classList.toggle('on', S.showScores);
       store.set('dir', d);
       document.querySelectorAll('.dir').forEach(e => e.classList.toggle('cur', S.dirs[+e.dataset.k]?.path === d));
-      const [r, rt, cu, ta] = await Promise.all([getJSON('/api/folder?d=' + encodeURIComponent(d)),
+      const [r, rt, cu, ta, mk] = await Promise.all([getJSON('/api/folder?d=' + encodeURIComponent(d)),
       getJSON('/api/ratings?d=' + encodeURIComponent(d)).catch(() => ({})),
       getJSON('/api/culls?d=' + encodeURIComponent(d)).catch(() => ({})),
-      getJSON('/api/tracked?d=' + encodeURIComponent(d)).catch(() => ({}))]);
+      getJSON('/api/tracked?d=' + encodeURIComponent(d)).catch(() => ({})),
+      getJSON('/api/marks?d=' + encodeURIComponent(d)).catch(() => null)]);
       if (S.dir !== d) return;
       TA.dir = d; TA.b = (ta && ta.bursts) || {}; TA.pending = !!(ta && ta.pending);
       S.rates = new Map(RT.on ? Object.entries(rt) : []);
       S.culls = new Map(Object.entries(cu.files || {}));
       S.files = r.files; S.loading = false;
+      // the marks come from the server; localStorage marks of this folder move over once (they are shown when they have)
+      if (mk) marksLoad(d, mk.marks).then(moved => { if (moved && S.dir === d && S.view.length) marksTouched(S.view.map(f => f.file)); });
+      else { MK.m[d] = {}; MK.h[d] = []; toast('The folder\'s marks could not be loaded from the server', true); }
       applyFolder(r, selFile);
       if (busy(r)) pollDir(d);
       if (ta && ta.pending) taPoll(d, 0);
@@ -5889,7 +5908,7 @@
       return b === 'sharp' || (r !== 'slight' && b === 'likely') || (r === 'wrongpart' && b !== 'wrongpart' && b !== 'soft' && b !== 'noedge');
     }
     // keys 1-4 set the grade and keep the tags; keys 5-7 toggle a tag and keep the grade; Delete clears both
-    function rateGrade(g) { if (!RT.on) return; const s = rateState(curFrame()); s.grade = g; saveRating(s); }
+    function rateGrade(g) { if (!RT.on) return; const fr = curFrame(), s = rateState(fr); s.grade = g; saveRating(s); if (g) advanceAfter(fr); }
     function rateTag(t) {
       if (!RT.on) return;
       const s = rateState(curFrame());
@@ -8007,7 +8026,7 @@
     // C or Enter copies into the selected folder, or into a new folder typed in the field (a full path anywhere, or a
     // name to put next to the selected folder) or chosen with Browse… (B).
     const CULL_DOUBLE_MS = 500;
-    const CU = { open: false, busy: false, info: null, folders: [], sel: 0, file: null, dir: null, tm: 0, quick: false };
+    const CU = { open: false, busy: false, info: null, folders: [], sel: 0, file: null, dir: null, tm: 0, quick: false, batch: null };   // batch: the picked file names of a Copy picks dialog
     function toast(msg, bad) {
       const t = $('#toast');
       t.textContent = msg; t.classList.toggle('bad', !!bad); t.classList.add('show');
@@ -8020,7 +8039,7 @@
       if (CU.tm) { clearTimeout(CU.tm); CU.tm = 0; return cullQuick(); }
       const fr = curFrame();
       if (!fr || !fr.file) return;
-      CU.file = fr.file; CU.dir = S.dir;
+      CU.file = fr.file; CU.dir = S.dir; CU.batch = null;
       CU.tm = setTimeout(() => { CU.tm = 0; cullOpen(); }, CULL_DOUBLE_MS);
     }
     async function cullQuick() {
@@ -8040,11 +8059,11 @@
       if (S.dir === dir && curFrame()?.file === file) { refreshCell(); if (S.mode === 'view') render(); }
     }
     async function cullOpen(hint) {
-      if (CU.open || !CU.file) return;
+      if (CU.open || !(CU.file || CU.batch)) return;
       overlayCloseOthers('cull');
       Object.assign(CU, { open: true, busy: false, info: null, folders: [], sel: 0 });
       $('#cull').classList.add('open');
-      $('#cull-title').textContent = `Copy ${CU.file} to folder`;
+      $('#cull-title').textContent = CU.batch ? `Copy ${CU.batch.length} picked frame${CU.batch.length === 1 ? '' : 's'} to folder` : `Copy ${CU.file} to folder`;
       $('#cull-new').value = ''; $('#cull-list').innerHTML = '';
       cullMsg('loading folders…');
       let r;
@@ -8077,7 +8096,7 @@
       if (f && f.blocked) return cullMsg(`${f.path}: ${f.blocked}`, true);
       cullMsg(f ? `${f.path}${gb(f.free) ? ' · ' + gb(f.free) : ''}` : '');
     }
-    function cullClose() { CU.open = false; $('#cull').classList.remove('open'); $('#cull-new').blur(); }
+    function cullClose() { CU.open = false; CU.batch = null; $('#cull').classList.remove('open'); $('#cull-new').blur(); }
     async function cullPost(u, body) {
       const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const j = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
@@ -8091,6 +8110,7 @@
         if (!f.exists || f.blocked) return cullDraw();
         dest = f.path;
       }
+      if (CU.batch) return cullBatchStart(dest);
       const file = CU.file, dir = CU.dir;
       CU.busy = true; cullMsg(`copying ${file} → ${dest}…`);
       try {
@@ -8152,6 +8172,68 @@
       if (k === 'Delete') return cullForget();
       if (k === 'Home' && n) { CU.sel = 0; return cullDraw(); }
       if (k === 'End' && n) { CU.sel = n - 1; return cullDraw(); }
+    }
+    // ---------- Copy picks (Shift+P): every picked frame of the folder, in one background batch ----------
+    // The copy dialog above chooses the folder; then POST /api/cull/batch {files, dest} -> {id, n} starts the batch on the
+    // server and GET /api/cull/batch/status?id= is read every 500 ms: the progress shows in the activity area only, the
+    // result is one summary line. Esc (or the dock's Cancel copy button) posts /api/cull/batch/cancel {id}. Frames that are
+    // already in the folder are skipped. The raws are only read.
+    const CB_POLL_MS = 500;   // the batch status is read this often
+    const CB = { id: '', n: 0, dest: '', tm: 0, running: false, fails: 0, cancelling: false };
+    const picksOf = dir => { const m = MK.m[dir] || {}; return S.list.filter(f => m[f.file] === 'p').map(f => f.file); };
+    function cullPicks() {
+      if (CU.open || !S.dir) return;
+      if (CB.running) return toast('A copy of picks is already running (Esc cancels it)');
+      const l = picksOf(S.dir);
+      if (!l.length) return toast('No picked frames in this folder: P picks a frame');
+      clearTimeout(CU.tm); CU.tm = 0;
+      Object.assign(CU, { file: null, dir: S.dir, batch: l });
+      cullOpen();
+    }
+    async function cullBatchStart(dest) {
+      const dir = CU.dir, files = CU.batch.map(f => dir + '/' + f);
+      CU.busy = true; cullMsg(`starting the copy of ${files.length} picked frames → ${dest}…`);
+      try {
+        const j = await cullPost('/api/cull/batch', { files, dest });
+        cullClose();
+        Object.assign(CB, { id: j.id, n: j.n, dest, running: true, fails: 0, cancelling: false });
+        act.set('copypicks', `Copying picks 0/${j.n} (Esc cancels)`, 0, 2);
+        cbPoll();
+        if (S.mode === 'view') dockPaint(curFrame());
+      } catch (e) {
+        cullMsg('Not copied: ' + e.message, true); toast('Not copied: ' + e.message, true);
+      } finally { CU.busy = false; }
+    }
+    function cbPoll() {
+      clearTimeout(CB.tm);
+      const id = CB.id;
+      CB.tm = setTimeout(async () => {
+        let st;
+        try { st = await getJSON('/api/cull/batch/status?id=' + encodeURIComponent(id)); }
+        catch (e) { if (id !== CB.id) return; if (++CB.fails > 8) return cbEnd({ error: e.message }); return cbPoll(); }
+        if (id !== CB.id) return;
+        CB.fails = 0;
+        const n = st.n || CB.n;
+        act.set('copypicks', `${CB.cancelling ? 'Cancelling the copy' : 'Copying picks'} ${st.done || 0}/${n} (Esc cancels)`, n ? (st.done || 0) / n : null, 2);
+        if (st.running) cbPoll(); else cbEnd(st);
+      }, CB_POLL_MS);
+    }
+    function cbEnd(st) {
+      clearTimeout(CB.tm); CB.running = false;
+      act.clear('copypicks');
+      const bad = !!st.error || (st.failed || 0) > 0;
+      const msg = st.error ? 'Copy of picks failed: ' + st.error
+        : `${CB.cancelling ? 'Copy cancelled. ' : ''}Copied ${st.copied || 0}, skipped ${st.skipped || 0} (already there), failed ${st.failed || 0}`;
+      const errs = (st.errors || []).slice(0, 5).map(e => typeof e === 'string' ? e : (e.file ? e.file + ': ' : '') + (e.error || e.msg || JSON.stringify(e)));
+      act.idle = { text: msg, err: bad, tip: errs.join('\n') }; act.draw();
+      toast(msg, bad);
+      setTimeout(() => { if (act.idle.text === msg) { act.idle = { text: '', err: false, tip: '' }; act.draw(); } }, 12000);
+      if (S.mode === 'view') dockPaint(curFrame());
+    }
+    async function cbCancel() {
+      if (!CB.running || CB.cancelling) return;
+      CB.cancelling = true;
+      try { await cullPost('/api/cull/batch/cancel', { id: CB.id }); } catch (e) { CB.cancelling = false; toast('Cancel failed: ' + e.message, true); }
     }
     function setupCull() {
       $('#cull').addEventListener('mousedown', e => { if (e.target.id === 'cull') cullClose(); });
@@ -9734,11 +9816,20 @@
       const cardTitle = isGated ? 'RAW Detail · Edge Gated' : title;
       const cov = Math.round(((d.merged?.raw?.raw_gamma ?? d.merged?.raw_gamma) || 1) * 100);
       const on = chips.some(c => LV.lay[c[0]]);
+      const nz = d.noise, ob = d.ob, st = d.steep, mp = d.maps;
+      // the card's right-hand fact, from the numbers the library returned (nothing is shown when its source is missing)
+      const sub = id === 'tiles' ? (st && fin(st.selected_c) ? `${st.selected_c} px selected` : '')
+        : id === 'edges' ? (st && fin(st.selected_n) ? `${st.selected_n} px selected` : '')
+          : id === 'points' ? (ob && fin(ob.n_points) ? `${ob.n_pass} of ${ob.n_points} pass` : '')
+            : id === 'noise' ? (nz && fin(nz.n_used) ? `${nz.n_used} flat blocks` : '')
+              : id === 'band' ? (mp?.band?.ok ? `ln ${lvF(mp.band.ln_lo, 1)}–${lvF(mp.band.ln_hi, 1)}` : '')
+                : id === 'tex' ? (mp?.tex?.ok ? `ln ${lvF(mp.tex.ln_lo, 1)}–${lvF(mp.tex.ln_hi, 1)}` : '')
+                  : id === 'defocus' ? (DF.d && dfReady() ? `σ ${DF.d.lo}–${DF.d.hi} px` : '') : '';
       const tb = id === 'tex' && LV.lay.tex ? ['b2', 'b3'].map(t => `<span class="qb${LV.tb === t ? ' cur' : ''}" data-lvtb="${t}" title="${t === 'b2' ? 'Fine texture band' : 'Coarse texture band'}">${t}</span>`).join('') : '';
       const head = chips.length
         ? chips.map(([k, n, t]) => lvChipBtn('lay:' + k, !!LV.lay[k], n, t)).join('') + tb
         : `<span class="lct">${esc(cardTitle)}</span>${isGated ? ` <span class="chip" style="background:#2e7d32">${cov}% coverage</span>` : ''}`;
-      return `<div class="lvc${on ? ' on' : ''}" style="--c:${col}"><div class="lch"><i class="sw"></i>${head}</div>${body}${!body ? `<div class="dim lcn">${esc(note)}</div>` : ''}</div>`;
+      return `<div class="lvc${on ? ' on' : ''}" style="--c:${col}"><div class="lch"><i class="sw"></i>${head}${sub ? `<span class="lcs">${esc(sub)}</span>` : ''}</div>${body}${!body ? `<div class="dim lcn">${esc(note)}</div>` : ''}</div>`;
     }
     function lvSide(d) {
       // without a view the message is on the panel canvas; on image (no canvas) the column says it
@@ -10694,6 +10785,8 @@
       b += '<h4>Rating</h4>';
       const rtt = 'For building a labelled set of your own ratings: the grade buttons in the AF panel (1–4 grade, 5–7 situation tags, Delete clears), Shift+click in-focus mark, blind folders, the My ratings filters and the rating chips on thumbnails. Off: all of that is hidden and the keys do nothing; the ratings file is kept. Default on when the ratings file already holds ratings. Saved in the viewer config';
       b += row('My ratings', '', sw(`data-rt="${RT.on ? 0 : 1}"`, RT.on, rtt), rtt);
+      const aat = 'In the image view, a pick (P), a reject (Shift+X) or a grade (1–4, or the grade buttons) moves on to the next frame, so one key per frame takes you through a folder. Clearing a mark or a grade, the tags (5–7), the hero (Shift+H) and the browser stay on the frame. Off: every key stays on the frame. Kept in this browser';
+      b += row('Auto-advance after pick, reject and grade', '', sw(`data-aa="${AA.on ? 0 : 1}"`, AA.on, aat), aat);
       if (!BS.noise) { BS.noise = 'matched'; bsNoise(); }
       const rn = 'Blur-scale swatches: Matched adds the noise of the frame on screen (its level, grain and brightness dependence) after the blur, so a blurred swatch looks as grainy as a real soft frame at the same ISO. Clean shows the blurred reference alone. Display only: no score changes. Saved in the viewer config';
       b += row('Reference noise', '', `<span class="seg"><button data-bnoise="matched"${on(BS.noise === 'matched')}>Matched</button><button data-bnoise="clean"${on(BS.noise === 'clean')}>Clean</button></span>`, rn);
@@ -10881,6 +10974,7 @@
         if (d.occ) return switchOcc(d.occ === '1');
         if (d.nn) return switchNN(d.nn === '1');
         if (d.rt) return switchRT(d.rt === '1');
+        if (d.aa) { AA.on = d.aa === '1'; store.set('autoadv', AA.on); toast('Auto-advance: ' + (AA.on ? 'on' : 'off')); return setRender(); }
         if (d.sf) return switchSF(d.sf === '1');
         if (d.as) return switchAS(d.as === '1');
         if (d.mvx) { S.mvx = d.mvx === '1'; store.set('mvx', S.mvx); if (!S.mvx) mvToggle(false); tbSync(); return setRender(); }
@@ -11084,6 +11178,7 @@
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       // letter keys by Shift only, so Caps Lock does not turn b into Shift+B or disable f, z, x, …
       const k = /^[a-z]$/i.test(e.key) ? (e.shiftKey ? e.key.toUpperCase() : e.key.toLowerCase()) : e.key;
+      if (k === 'Escape' && CB.running && !$('#help').classList.contains('open') && !$('#settings').classList.contains('open')) { cbCancel(); return e.preventDefault(); }
       if (k === '?') { helpToggle(); return e.preventDefault(); }
       if ($('#help').classList.contains('open') && k === 'Escape') { $('#help').classList.remove('open'); return; }
       if ($('#settings').classList.contains('open') && k === 'Escape') { setOpen(false); return; }
@@ -11101,7 +11196,7 @@
         m: () => setRating(S.rmode === 'sub' ? 'box' : 'sub'), M: () => mvToggle(),
         Delete: rateClear,
         p: () => markFrame('p'), X: () => markFrame('r'), H: heroSet, D: dockCycle,
-        c: () => cullKeyC(e), C: () => cullKeyC(e),
+        c: () => cullKeyC(e), C: () => cullKeyC(e), P: cullPicks,
         Home: () => select(0, true), End: () => select(S.view.length - 1, true),
       };
       let fn;
@@ -11129,10 +11224,12 @@
     }
 
     // ---------- culling marks and heroes (P, Shift+X, Shift+H) ----------
-    // The user's own picks, rejects and hero frames, kept in this browser (localStorage 'marks' and 'heroes'), per folder
-    // path: MK.m[dir][file] is 'p' (pick) or 'r' (reject); MK.h[dir] lists the hero files, at most one per burst. They
-    // are marks only: nothing is copied or moved by them. The Show filter has Picked / Rejected / Unmarked.
-    const MK = { m: store.get('marks', {}) || {}, h: store.get('heroes', {}) || {} };
+    // The user's own picks, rejects and hero frames, kept by the server in the persistent cache, per folder (GET and POST
+    // /api/marks). The page holds them per folder path: MK.m[dir][file] is 'p' (pick) or 'r' (reject); MK.h[dir] lists the
+    // hero files, at most one per burst. A mark is applied at once and rolled back when the server refuses it. They are
+    // marks only: nothing is copied or moved by them. The Show filter has Picked / Rejected / Unmarked. Marks that an older
+    // page kept in this browser (localStorage 'marks' and 'heroes') move to the server once, when their folder is opened.
+    const MK = { m: {}, h: {}, q: Promise.resolve() };
     const markOf = fr => (fr && (MK.m[S.dir] || {})[fr.file]) || '';
     const isHero = fr => !!fr && (MK.h[S.dir] || []).includes(fr.file);
     const MARK_NAME = { p: 'Picked', r: 'Rejected' };
@@ -11143,7 +11240,6 @@
     // marksTouched: the marks or heroes of `files` changed; bring the grid cell, the stack cards, the strip item, the dock
     // and the status line in step (the Picked / Rejected / Unmarked filters rebuild the view)
     function marksTouched(files) {
-      store.set('marks', MK.m); store.set('heroes', MK.h);
       if (['picked', 'rejected', 'unmarked'].includes(S.filter)) {
         const prev = viewRefresh();
         patchGrid(new Set(files));
@@ -11158,26 +11254,94 @@
       updateStatus();
       if (S.mode === 'view') { dockPaint(curFrame()); drawStrip(); }
     }
+    // the folder's marks from the server into MK (rows: {name: {pick, reject, hero}}); a pick and a reject never share a row
+    function marksFill(dir, rows) {
+      const m = {}, h = [];
+      for (const [f, e] of Object.entries(rows || {})) {
+        if (e.pick) m[f] = 'p'; else if (e.reject) m[f] = 'r';
+        if (e.hero) h.push(f);
+      }
+      if (Object.keys(m).length) MK.m[dir] = m; else delete MK.m[dir];
+      if (h.length) MK.h[dir] = h; else delete MK.h[dir];
+    }
+    // one POST per change, in order (a quick pick then reject cannot reach the server reversed); `undo` runs when it fails
+    function marksPost(dir, file, body, undo) {
+      MK.q = MK.q.then(async () => {
+        try {
+          const [code, j] = await postJSON('/api/marks', Object.assign({ d: dir, name: file }, body));
+          if (code !== 200) throw new Error(j.error || 'HTTP ' + code);
+          return true;
+        } catch (e) {
+          undo(); toast('Mark not saved: ' + e.message, true);
+          return false;
+        }
+      });
+      return MK.q;
+    }
+    // the folder's marks are loaded with the folder (openDir); localStorage marks of this folder go to the server once
+    async function marksLoad(dir, rows) {
+      marksFill(dir, rows);
+      let lm = {}, lh = {};
+      try { lm = store.get('marks', {}) || {}; lh = store.get('heroes', {}) || {}; } catch (e) { return false; }
+      const mine = lm[dir] || {}, hero = lh[dir] || [];
+      if (!(dir in lm) && !(dir in lh)) return false;
+      let ok = true;
+      for (const [f, k] of Object.entries(mine)) {
+        if (rows && rows[f] && (rows[f].pick || rows[f].reject)) continue;   // the server's mark wins
+        const [code] = await postJSON('/api/marks', { d: dir, name: f, pick: k === 'p' ? 1 : 0, reject: k === 'r' ? 1 : 0 }).catch(() => [0]);
+        if (code === 200) { (MK.m[dir] || (MK.m[dir] = {}))[f] = k; } else ok = false;
+      }
+      for (const f of hero) {
+        if (rows && rows[f] && rows[f].hero) continue;
+        const [code] = await postJSON('/api/marks', { d: dir, name: f, hero: 1 }).catch(() => [0]);
+        if (code === 200) { if (!(MK.h[dir] || (MK.h[dir] = [])).includes(f)) MK.h[dir].push(f); } else ok = false;
+      }
+      if (!ok) return true;                                  // the rest is tried again at the next open
+      delete lm[dir]; delete lh[dir];
+      if (Object.keys(lm).length) store.set('marks', lm); else try { localStorage.removeItem('afv.marks'); } catch (e) { }
+      if (Object.keys(lh).length) store.set('heroes', lh); else try { localStorage.removeItem('afv.heroes'); } catch (e) { }
+      return true;
+    }
+    // pick and reject exclude each other (the server too): a mark replaces the other one; the same mark again clears it
     function markFrame(kind) {
       const fr = curFrame(); if (!fr || !fr.file) return;
-      const d = MK.m[S.dir] || (MK.m[S.dir] = {});
-      if (d[fr.file] === kind) delete d[fr.file]; else d[fr.file] = kind;
-      if (!Object.keys(d).length) delete MK.m[S.dir];
-      marksTouched([fr.file]);
+      const dir = S.dir, file = fr.file, d = MK.m[dir] || (MK.m[dir] = {}), was = d[file] || '';
+      const now = was === kind ? '' : kind;
+      if (now) d[file] = now; else delete d[file];
+      if (!Object.keys(d).length) delete MK.m[dir];
+      marksTouched([file]);
+      marksPost(dir, file, { pick: now === 'p' ? 1 : 0, reject: now === 'r' ? 1 : 0 }, () => {
+        const e = MK.m[dir] || (MK.m[dir] = {});
+        if (was) e[file] = was; else delete e[file];
+        if (!Object.keys(e).length) delete MK.m[dir];
+        if (S.dir === dir) marksTouched([file]);
+      });
+      if (now) advanceAfter(fr);
     }
     // the hero of a burst is the frame its stack card shows on top: yours (Shift+H), else the best of the burst while the
-    // scores are shown, else the first frame; Shift+H on the hero removes it
+    // scores are shown, else the first frame; Shift+H on the hero removes it. One hero per burst: setting one clears the
+    // burst's previous hero with a second POST
     function heroSet() {
       const fr = curFrame(); if (!fr || !fr.file) return;
-      const b = fr.burst != null ? S.bursts.get(fr.burst) : null;
+      const dir = S.dir, b = fr.burst != null ? S.bursts.get(fr.burst) : null;
       if (!b || b.n < 2) return toast('A hero is the frame a burst shows on its stack; this frame is not in a burst');
-      const l = (MK.h[S.dir] || []).slice(), touched = [fr.file];
+      const old = (MK.h[dir] || []).slice(), l = old.slice(), touched = [fr.file], cleared = [];
       const was = l.includes(fr.file);
-      for (const f of l.slice()) if (f !== fr.file && (S.frames.get(f) || {}).burst === fr.burst) { l.splice(l.indexOf(f), 1); touched.push(f); }
+      for (const f of l.slice()) if (f !== fr.file && (S.frames.get(f) || {}).burst === fr.burst) { l.splice(l.indexOf(f), 1); touched.push(f); cleared.push(f); }
       if (was) l.splice(l.indexOf(fr.file), 1); else l.push(fr.file);
-      if (l.length) MK.h[S.dir] = l; else delete MK.h[S.dir];
+      if (l.length) MK.h[dir] = l; else delete MK.h[dir];
       marksTouched(touched);
+      const undo = () => { if (old.length) MK.h[dir] = old; else delete MK.h[dir]; if (S.dir === dir) marksTouched(touched); };
+      for (const f of cleared) marksPost(dir, f, { hero: 0 }, undo);
+      marksPost(dir, fr.file, { hero: was ? 0 : 1 }, undo);
       toast(was ? 'Hero removed' : `Hero of burst ${fr.burst}: ${fr.file}`);
+    }
+    // Auto-advance (Settings, on by default): in the image view, a pick, a reject or a grade moves on to the next frame, so a
+    // pass through a folder is one key per frame. Clearing a mark, the tags and the browser stay where they are.
+    const AA = { on: store.get('autoadv', true) !== false };
+    function advanceAfter(fr) {
+      if (!AA.on || S.mode !== 'view' || curFrame() !== fr || S.sel >= S.view.length - 1) return;
+      select(S.sel + 1, true);
     }
 
     // ---------- the dock under the image: culling row and rating bar (Shift+D cycles) ----------
@@ -11190,10 +11354,12 @@
       if (DK.mode !== 'rate') {
         const m = markOf(fr), hero = isHero(fr), d = MK.m[S.dir] || {};
         const pk = Object.values(d).filter(v => v === 'p').length, rj = Object.values(d).filter(v => v === 'r').length;
-        h += `<div id="dockCull"><button class="pk${m === 'p' ? ' on' : ''}" data-mk="p" aria-pressed="${m === 'p'}" title="Pick: mark this frame as a keeper (again: clear the mark). Marks only; nothing is copied.">${SVGI('ic-pick')}Pick</button>` +
-          `<button class="rj${m === 'r' ? ' on' : ''}" data-mk="r" aria-pressed="${m === 'r'}" title="Reject: mark this frame as a reject (again: clear the mark). Marks only; nothing is deleted.">${SVGI('ic-reject')}Reject</button>` +
-          `<button class="hr${hero ? ' on' : ''}" data-hero="1" aria-pressed="${hero}" title="Hero: make this frame the one its burst shows on top of its stack (again: remove)">${SVGI('ic-star')}Hero</button>` +
-          `<button data-dockcopy="1" title="Copy to folder: copy this frame into a folder (press twice for the last used folder)">Copy…</button>` +
+        h += `<div id="dockCull"><button class="pk${m === 'p' ? ' on' : ''}" data-mk="p" aria-pressed="${m === 'p'}" title="Pick (P): mark this frame as a keeper (again: clear the mark)${AA.on ? '; then go to the next frame (Auto-advance, Settings)' : ''}. Marks only; nothing is copied.">${SVGI('ic-pick')}Pick</button>` +
+          `<button class="rj${m === 'r' ? ' on' : ''}" data-mk="r" aria-pressed="${m === 'r'}" title="Reject (Shift+X): mark this frame as a reject (again: clear the mark)${AA.on ? '; then go to the next frame (Auto-advance, Settings)' : ''}. Marks only; nothing is deleted.">${SVGI('ic-reject')}Reject</button>` +
+          `<button class="hr${hero ? ' on' : ''}" data-hero="1" aria-pressed="${hero}" title="Hero (Shift+H): make this frame the one its burst shows on top of its stack (again: remove)">${SVGI('ic-star')}Hero</button>` +
+          `<button data-dockcopy="1" title="Copy to folder (C): copy this frame into a folder (press C twice for the last used folder)">Copy…</button>` +
+          (CB.running ? `<button data-cbcancel="1" title="Cancel the copy of picks (Esc): frames already copied stay in the folder">Cancel copy</button>`
+            : `<button data-copypicks="1"${pk ? '' : ' disabled'} title="Copy picks (Shift+P): copy every picked frame of this folder into a folder you choose, in one batch (${pk} picked). Frames already there are skipped; progress shows in the top bar, Esc cancels">Copy picks…</button>`) +
           `<span class="lb">${pk} picked · ${rj} rejected in this folder</span></div>`;
       }
       if (DK.mode !== 'cull') { const r = rateBar(fr); if (r) h += `<div id="dockRate">${r}</div>`; }
@@ -11215,8 +11381,8 @@
     // ---------- Stacks (J): one card per burst in the browser ----------
     // A card is a deck of the burst's frames (the hero on top, two plain layers behind it, fanned out on hover) and a few
     // facts. Click selects the hero, double-click or Enter opens it; the arrows move between cards. Sections (the same J)
-    // is the grid of every frame under burst headers. The choice is remembered ('stacks').
-    const STK = { on: store.get('stacks', false) === true };
+    // is the grid of every frame under burst headers. Stacks is the default; the choice is remembered ('stacks').
+    const STK = { on: store.get('stacks', true) !== false };
     function stkCards() {
       const out = [];
       S.view.forEach((f, k) => {
@@ -11363,7 +11529,7 @@
       document.addEventListener('click', e => {
         const b = e.target.closest('#dockCull button');
         if (!b) return;
-        if (b.dataset.mk) markFrame(b.dataset.mk); else if (b.dataset.hero) heroSet(); else if (b.dataset.dockcopy) cullKeyC({ repeat: false });
+        if (b.dataset.mk) markFrame(b.dataset.mk); else if (b.dataset.hero) heroSet(); else if (b.dataset.dockcopy) cullKeyC({ repeat: false }); else if (b.dataset.copypicks) cullPicks(); else if (b.dataset.cbcancel) cbCancel();
         b.blur();
       });
     }
