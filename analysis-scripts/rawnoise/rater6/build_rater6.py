@@ -17,6 +17,7 @@ Stages (run in this order; all output goes to --out, default $MAGPIE_SCRATCH/rat
           The floor-0 build is never committed: the source of sharplib main is copied to scratch and the one constant edited.
   rank    joins the three runs, the focus distance track and the texture counts -> work/pool.csv (items6.py)
   items   strata, shuffle, crops and card images -> items.json, img/, strata.csv (items6.py)
+  xcrops  wide 100 % context crops img/<n>_x.jpg and the 'x' entry of items.json, from strata.csv (items6.py; also run by items)
 
 Usage: build_rater6.py <stage> [--out DIR] [--jobs N] [--mode ungated|gated|gated0]
 Env: MAGPIE_SCRATCH (holds rawnoise/ of rounds 1-5 and rater6/), MAGPIE_RAWS, MAGPIE_SHARPLIB_FLOOR002, MAGPIE_SHARPLIB_FLOOR0,
@@ -101,15 +102,15 @@ def stage_af(a):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('stage', choices=('select', 'af', 'rank', 'items'))
+    ap.add_argument('stage', choices=('select', 'af', 'rank', 'items', 'xcrops'))
     ap.add_argument('--out', default=OUT6)
     ap.add_argument('--jobs', type=int, default=12)
     ap.add_argument('--mode', choices=tuple(MODES), default='ungated')
     a = ap.parse_args()
-    if a.stage in ('rank', 'items'):
+    if a.stage in ('rank', 'items', 'xcrops'):
         import items6
 
-        return items6.run(a)
+        return items6.wide_run(a) if a.stage == 'xcrops' else items6.run(a)
     {'select': stage_select, 'af': stage_af}[a.stage](a)
 
 

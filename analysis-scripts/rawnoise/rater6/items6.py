@@ -49,6 +49,11 @@ PULSE_RUN = 5  # frames of one pulse run (consecutive, spanning the movement)
 FEAT_TILES = 2  # featureless: at most this many JPEG edge tiles (fa_tiles; median 6, 25 % at 1)
 CAP_W, CAP_H = 1080, 1500  # largest crop (device px as shown); a bigger zone is scaled down, the scale is stored
 CARD = 360  # longest side of a card visual
+WIDE_W, WIDE_H = (
+    900,
+    1200,
+)  # wide context crop at 100 % (one JPEG pixel per CSS px): about 2.2 x 2.3 phone stages, the page pans in it
+WIDE_MARGIN = 60  # a zone larger than the wide crop gets this margin on every side instead
 SEED = 20261012
 SHUFFLE_SEED = 20261013
 ORI = {'Rotate 270 CW': 'ROTATE_90', 'Rotate 90 CW': 'ROTATE_270', 'Rotate 180': 'ROTATE_180'}
@@ -314,6 +319,65 @@ def crop_job(job):
     return dict(n=n, scale=s, size=list(plain.size))
 
 
+def wide_job(job):
+    """(n, link, box, orientation, img folder) -> dict(n, size, zone) after writing <n>_x.jpg: the embedded JPEG at its native
+    scale (no resampling), cropped around the AF zone to WIDE_W x WIDE_H in the displayed orientation (larger when the zone
+    needs it), the zone as centred as the frame edges allow. zone is [x, y, w, h] of the AF box in that image."""
+    from PIL import Image
+
+    from field import cr3
+
+    n, path, (x0, y0, x1, y1), ori, img = job
+    _, jpg = cr3.read_cr3(path)
+    im = Image.open(io.BytesIO(jpg)).convert('RGB')
+    fw, fh = im.size
+    rot = getattr(getattr(Image, 'Transpose', Image), ORI[ori]) if ori in ORI else None
+    swap = ori in ('Rotate 270 CW', 'Rotate 90 CW')
+    zw, zh = (y1 - y0, x1 - x0) if swap else (x1 - x0, y1 - y0)  # zone size as displayed
+    W = max(WIDE_W, zw + 2 * WIDE_MARGIN)
+    H = max(WIDE_H, zh + 2 * WIDE_MARGIN)
+    rw, rh = (H, W) if swap else (W, H)  # the same crop in the stored (unrotated) frame
+    rw, rh = min(rw, fw), min(rh, fh)
+    cx0 = int(min(max(round((x0 + x1) / 2 - rw / 2), 0), fw - rw))
+    cy0 = int(min(max(round((y0 + y1) / 2 - rh / 2), 0), fh - rh))
+    c = im.crop((cx0, cy0, cx0 + rw, cy0 + rh))
+    bx0, by0, bx1, by1 = x0 - cx0, y0 - cy0, x1 - cx0, y1 - cy0  # zone in the stored crop
+    if ori == 'Rotate 270 CW':  # ROTATE_90: (x, y) -> (y, w - x)
+        zx, zy = by0, rw - bx1
+    elif ori == 'Rotate 90 CW':  # ROTATE_270: (x, y) -> (h - y, x)
+        zx, zy = rh - by1, bx0
+    elif ori == 'Rotate 180':
+        zx, zy = rw - bx1, rh - by1
+    else:
+        zx, zy = bx0, by0
+    if rot is not None:
+        c = c.transpose(rot)
+    c.save(os.path.join(img, f'{n}_x.jpg'), quality=88)
+    return dict(n=n, size=list(c.size), zone=[int(zx), int(zy), int(zw), int(zh)])
+
+
+def wide_run(a):
+    """xcrops stage: wide context crops <n>_x.jpg of every item of strata.csv, and the 'x' entry (size, zone) of each item
+    in items.json. Item order, ids and the other files stay as they are."""
+    out = a.out
+    img = os.path.join(out, 'img')
+    with open(os.path.join(out, 'strata.csv'), newline='') as f:
+        rows = list(csv.DictReader(f))
+    jobs = [(int(r['idx']), os.path.join(out, 'work', 'links', r['tag'], r['file']), tuple(int(v) for v in r['box'].split(',')),
+             r['orientation'], img) for r in rows]  # fmt: skip
+    t0 = time.time()
+    with get_context('spawn').Pool(min(a.jobs, 6)) as P:
+        res = {r['n']: r for r in P.imap_unordered(wide_job, jobs, chunksize=2)}
+    print('wide crops %d in %.0f s' % (len(res), time.time() - t0))
+    p = os.path.join(out, 'items.json')
+    d = json.load(open(p))
+    for it in d['items']:
+        r = res[it['idx']]
+        it['x'] = dict(size=r['size'], zone=r['zone'])
+    json.dump(d, open(p + '.tmp', 'w'))
+    os.replace(p + '.tmp', p)
+
+
 def run(a):
     """rank / items stages"""
     from field import merged
@@ -366,6 +430,7 @@ def run(a):
                         ','.join(str(v) for v in o['box']), '%.4f' % res[n]['scale'], o['ori'],
                         *(fmt(o[c]) if isinstance(o[c], float) else o[c] for c in cols[13:])])  # fmt: skip
     print('items', len(order))
+    wide_run(a)
     for st in ('disagree', 'pulse', 'floor', 'featureless', 'control'):
         sel = [o for o, s in order if s == st]
         print('%-12s %3d  bands %s  bursts %d' % (st, len(sel), [sum(1 for o in sel if o['band'] == b) for b in B.BANDS],
