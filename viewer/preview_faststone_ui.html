@@ -1415,6 +1415,287 @@
     box-shadow: 0 0 8px rgba(239, 68, 68, 0.5);
   }
 
+  /* ----------------- DEDICATED RATING & CULL DOCK ----------------- */
+  .viewer-rating-cull-dock {
+    position: absolute;
+    bottom: 88px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 105;
+    user-select: none;
+    transition: bottom 0.2s ease, opacity 0.15s ease, transform 0.15s ease;
+  }
+  .viewer-rating-cull-dock.filmstrip-collapsed,
+  #viewerMode:has(#viewerFilmstrip.collapsed) .viewer-rating-cull-dock {
+    bottom: 8px;
+  }
+
+  .rating-dock-body {
+    background: rgba(12, 16, 23, 0.94);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 8px;
+    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.65), 0 0 1px rgba(255, 255, 255, 0.25);
+    padding: 6px 12px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .rating-dock-cull-grp {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .rating-dock-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    font-size: 11.5px;
+    font-weight: 700;
+    font-family: var(--font-mono);
+    border-radius: 5px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    user-select: none;
+  }
+  .rating-dock-btn.pick-btn {
+    background: rgba(16, 185, 129, 0.15);
+    border: 1px solid rgba(16, 185, 129, 0.5);
+    color: #10b981;
+  }
+  .rating-dock-btn.pick-btn:hover {
+    background: rgba(16, 185, 129, 0.28);
+    border-color: #10b981;
+  }
+  .rating-dock-btn.pick-btn.active {
+    background: #10b981 !important;
+    color: #ffffff !important;
+    border-color: #10b981 !important;
+    box-shadow: 0 0 10px rgba(16, 185, 129, 0.6);
+  }
+
+  .rating-dock-btn.reject-btn {
+    background: rgba(239, 68, 68, 0.15);
+    border: 1px solid rgba(239, 68, 68, 0.5);
+    color: #ef4444;
+  }
+  .rating-dock-btn.reject-btn:hover {
+    background: rgba(239, 68, 68, 0.28);
+    border-color: #ef4444;
+  }
+  .rating-dock-btn.reject-btn.active {
+    background: #ef4444 !important;
+    color: #ffffff !important;
+    border-color: #ef4444 !important;
+    box-shadow: 0 0 10px rgba(239, 68, 68, 0.6);
+  }
+
+  .rating-dock-divider {
+    width: 1px;
+    height: 30px;
+    background: rgba(255, 255, 255, 0.15);
+  }
+
+  .rating-dock-sharpness-grp {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+  }
+  .rating-dock-sharpness-header {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.9px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    font-family: var(--font-mono);
+  }
+  .rating-dock-sharpness-btns {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* Inverted Sharpness Buttons with classic colors */
+  .dock-sharpness-btn {
+    display: flex;
+    align-items: center;
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    font-family: var(--font-mono);
+    cursor: pointer;
+    transition: all 0.15s ease;
+    user-select: none;
+  }
+  .dock-sharpness-btn .sharp-num-badge {
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 1px 5px;
+    border-radius: 3px;
+    margin-right: 4px;
+    display: inline-block;
+    transition: all 0.15s ease;
+  }
+
+  /* Button [1]: "1 · Sharp" (Green #10b981) */
+  .dock-sharpness-btn.btn-sharp {
+    background: rgba(16, 185, 129, 0.15);
+    border: 1px solid rgba(16, 185, 129, 0.5);
+    color: #10b981;
+  }
+  .dock-sharpness-btn.btn-sharp .sharp-num-badge {
+    background: #10b981;
+    color: #0d1117;
+  }
+  .dock-sharpness-btn.btn-sharp:hover,
+  .dock-sharpness-btn.btn-sharp.active {
+    background: #10b981 !important;
+    color: #0d1117 !important;
+    border-color: #10b981 !important;
+    box-shadow: 0 0 10px rgba(16, 185, 129, 0.6);
+  }
+  .dock-sharpness-btn.btn-sharp:hover .sharp-num-badge,
+  .dock-sharpness-btn.btn-sharp.active .sharp-num-badge {
+    background: #0d1117;
+    color: #10b981;
+  }
+
+  /* Button [2]: "2 · Likely" (Yellow #f59e0b) */
+  .dock-sharpness-btn.btn-likely {
+    background: rgba(245, 158, 11, 0.15);
+    border: 1px solid rgba(245, 158, 11, 0.5);
+    color: #f59e0b;
+  }
+  .dock-sharpness-btn.btn-likely .sharp-num-badge {
+    background: #f59e0b;
+    color: #0d1117;
+  }
+  .dock-sharpness-btn.btn-likely:hover,
+  .dock-sharpness-btn.btn-likely.active {
+    background: #f59e0b !important;
+    color: #0d1117 !important;
+    border-color: #f59e0b !important;
+    box-shadow: 0 0 10px rgba(245, 158, 11, 0.6);
+  }
+  .dock-sharpness-btn.btn-likely:hover .sharp-num-badge,
+  .dock-sharpness-btn.btn-likely.active .sharp-num-badge {
+    background: #0d1117;
+    color: #f59e0b;
+  }
+
+  /* Button [3]: "3 · Soft" (Red #ef4444) */
+  .dock-sharpness-btn.btn-soft {
+    background: rgba(239, 68, 68, 0.15);
+    border: 1px solid rgba(239, 68, 68, 0.5);
+    color: #ef4444;
+  }
+  .dock-sharpness-btn.btn-soft .sharp-num-badge {
+    background: #ef4444;
+    color: #ffffff;
+  }
+  .dock-sharpness-btn.btn-soft:hover,
+  .dock-sharpness-btn.btn-soft.active {
+    background: #ef4444 !important;
+    color: #ffffff !important;
+    border-color: #ef4444 !important;
+    box-shadow: 0 0 10px rgba(239, 68, 68, 0.6);
+  }
+  .dock-sharpness-btn.btn-soft:hover .sharp-num-badge,
+  .dock-sharpness-btn.btn-soft.active .sharp-num-badge {
+    background: #ffffff;
+    color: #ef4444;
+  }
+
+  /* Button [4]: "4 · Reject" (Dark Red #991b1b) */
+  .dock-sharpness-btn.btn-reject {
+    background: rgba(153, 27, 27, 0.28);
+    border: 1px solid rgba(153, 27, 27, 0.75);
+    color: #fca5a5;
+  }
+  .dock-sharpness-btn.btn-reject .sharp-num-badge {
+    background: #991b1b;
+    color: #ffffff;
+  }
+  .dock-sharpness-btn.btn-reject:hover,
+  .dock-sharpness-btn.btn-reject.active {
+    background: #991b1b !important;
+    color: #ffffff !important;
+    border-color: #991b1b !important;
+    box-shadow: 0 0 10px rgba(153, 27, 27, 0.7);
+  }
+  .dock-sharpness-btn.btn-reject:hover .sharp-num-badge,
+  .dock-sharpness-btn.btn-reject.active .sharp-num-badge {
+    background: #ffffff;
+    color: #991b1b;
+  }
+
+  /* Dock Controls Group */
+  .rating-dock-controls-grp {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: 2px;
+  }
+  #pinRatingDockBtn {
+    background: rgba(0, 0, 0, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+  }
+  #pinRatingDockBtn.pinned {
+    background: rgba(239, 68, 68, 0.38) !important;
+    border-color: rgba(239, 68, 68, 0.8) !important;
+  }
+
+  /* Simple Mode */
+  .viewer-rating-cull-dock.mode-simple .rating-dock-sharpness-grp,
+  .viewer-rating-cull-dock.mode-simple .rating-dock-divider {
+    display: none !important;
+  }
+
+  /* Hidden Mode */
+  .viewer-rating-cull-dock.mode-hidden .rating-dock-body {
+    display: none !important;
+  }
+  .viewer-rating-cull-dock.mode-hidden .rating-dock-reveal-tab {
+    display: flex !important;
+  }
+  .viewer-rating-cull-dock.mode-hidden {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+
+  /* Reveal Pill / Tab */
+  .rating-dock-reveal-tab {
+    display: none;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    background: rgba(12, 16, 23, 0.95);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 16px;
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 3px 12px rgba(0,0,0,0.6);
+    font-family: var(--font-mono);
+    transition: all 0.15s ease;
+  }
+  .rating-dock-reveal-tab:hover {
+    background: rgba(20, 26, 38, 0.98);
+    border-color: var(--accent-blue);
+    color: var(--text-primary);
+    transform: translateY(-2px);
+  }
+
   /* ----------------- BOTTOM FILMSTRIP (FULL VIEWER) ----------------- */
   .viewer-bottom-filmstrip {
     height: 82px;
@@ -2160,6 +2441,61 @@
     </div>
   </div>
 
+  <!-- DEDICATED RATING & CULL DOCK (ABOVE FILMSTRIP) -->
+  <div class="viewer-rating-cull-dock mode-full pinned" id="viewerRatingCullDock">
+    <!-- Subtle Reveal Tab (Visible when collapsed in Hidden mode) -->
+    <div class="rating-dock-reveal-tab" id="ratingDockRevealTab" title="Click to reveal Rating & Cull Bar (R)">
+      <span style="font-size:12px;">⚡</span>
+      <span>Cull & Rate</span>
+      <span style="font-size:9px; color:var(--text-muted);">▲</span>
+    </div>
+
+    <!-- Main Dock Controls Body -->
+    <div class="rating-dock-body" id="ratingDockBody">
+      <!-- 1. Quick Cull Buttons: Pick & Reject -->
+      <div class="rating-dock-cull-grp">
+        <button class="rating-dock-btn pick-btn" id="dockPickBtn" title="Pick (P) - Mark as Pick and auto-advance">
+          <span style="font-size:11px; font-weight:800;">✓</span> Pick (P)
+        </button>
+        <button class="rating-dock-btn reject-btn" id="dockRejectBtn" title="Reject (X) - Mark as Reject and auto-advance">
+          <span style="font-size:11px; font-weight:800;">✕</span> Reject (X)
+        </button>
+      </div>
+
+      <!-- Divider -->
+      <div class="rating-dock-divider" id="ratingDockDivider"></div>
+
+      <!-- 2. Sharpness Rating Section -->
+      <div class="rating-dock-sharpness-grp" id="ratingDockSharpnessGrp">
+        <div class="rating-dock-sharpness-header">SHARPNESS</div>
+        <div class="rating-dock-sharpness-btns">
+          <button class="dock-sharpness-btn btn-sharp" id="dockRate1Btn" title="Rate 1 · Sharp (Key 1)">
+            <span class="sharp-num-badge">1</span> · Sharp
+          </button>
+          <button class="dock-sharpness-btn btn-likely" id="dockRate2Btn" title="Rate 2 · Likely (Key 2)">
+            <span class="sharp-num-badge">2</span> · Likely
+          </button>
+          <button class="dock-sharpness-btn btn-soft" id="dockRate3Btn" title="Rate 3 · Soft (Key 3)">
+            <span class="sharp-num-badge">3</span> · Soft
+          </button>
+          <button class="dock-sharpness-btn btn-reject" id="dockRate4Btn" title="Rate 4 · Reject (Key 4)">
+            <span class="sharp-num-badge">4</span> · Reject
+          </button>
+        </div>
+      </div>
+
+      <!-- 3. Dock Controls: 3-State Toggle + Pushpin Stick Button -->
+      <div class="rating-dock-controls-grp">
+        <button class="tri-state-toggle-btn rating-dock-mode-btn" id="ratingDockStateBtn" title="Cycle Dock Mode: Full / Simple / Hidden (R)">
+          <span class="tri-state-label" id="ratingDockStateLabel">FULL</span>
+        </button>
+        <button class="pin-toggle-btn pinned" id="pinRatingDockBtn" title="Stick / Keep pinned (prevents auto-collapsing)">
+          <img src="pin_icon.png" class="pin-icon-img" alt="Pin">
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- BOTTOM FILMSTRIP (FULL VIEWER) -->
   <div class="viewer-bottom-filmstrip" id="viewerFilmstrip">
     <div class="filmstrip-toggle-tab" id="filmstripToggleTab" title="Toggle filmstrip visibility (F)">
@@ -2725,8 +3061,10 @@ function toggleFilmstrip() {
   filmstripCollapsed = !filmstripCollapsed;
   const fs = document.getElementById('viewerFilmstrip');
   const icon = document.getElementById('filmstripToggleIcon');
+  const dock = document.getElementById('viewerRatingCullDock');
   if (fs) fs.classList.toggle('collapsed', filmstripCollapsed);
   if (icon) icon.textContent = filmstripCollapsed ? '▲' : '▼';
+  if (dock) dock.classList.toggle('filmstrip-collapsed', filmstripCollapsed);
   showToast(filmstripCollapsed ? 'Filmstrip: Hidden (F)' : 'Filmstrip: Visible (F)', '🎞️');
 }
 
@@ -2774,6 +3112,7 @@ function renderFilmstrip() {
     item.dataset.frameId = f.id;
     item.title = `${f.id}.CR3 (#${f.seq}) · P=${f.p} · ${f.level.toUpperCase()}`;
 
+    const ratingColor = f.rating === 1 ? '#10b981' : (f.rating === 2 ? '#f59e0b' : (f.rating === 3 ? '#ef4444' : '#991b1b'));
     const cId = `fs_thumb_${f.id}_${Math.floor(Math.random()*1000)}`;
     item.innerHTML = `
       <div class="filmstrip-thumb-box">
@@ -2781,6 +3120,7 @@ function renderFilmstrip() {
         ${f.pick ? '<span style="font-size:9px; color:#10b981; font-weight:800; position:absolute; top:2px; left:3px; text-shadow:0 1px 3px #000;">✓</span>' : ''}
         ${f.reject ? '<span style="font-size:9px; color:#ef4444; font-weight:800; position:absolute; top:2px; left:3px; text-shadow:0 1px 3px #000;">✕</span>' : ''}
         ${isHero ? '<span style="font-size:10px; color:var(--hero-gold); position:absolute; top:1px; right:3px; text-shadow:0 1px 3px #000;">★</span>' : ''}
+        ${f.rating > 0 ? `<span class="filmstrip-rating-badge" style="font-size:8.5px; font-weight:800; position:absolute; bottom:2px; right:3px; text-shadow:0 1px 3px #000; color:${ratingColor};">★${f.rating}</span>` : ''}
         ${compareMode ? `
           <div style="position:absolute; inset:0; background:rgba(0,0,0,0.65); display:flex; align-items:center; justify-content:center; gap:4px; opacity:0; transition:opacity 0.15s;" class="fs-slot-overlay">
             <button class="tool-btn fs-set-left" style="padding:2px 6px; font-size:9.5px; font-weight:800; background:rgba(251,191,36,0.3); border:1px solid var(--hero-gold); color:var(--hero-gold); border-radius:3px;">L</button>
@@ -2790,6 +3130,7 @@ function renderFilmstrip() {
       </div>
       <div class="filmstrip-info-bar">
         <span>#${f.seq.split('/')[0]}</span>
+        ${f.rating > 0 ? `<span class="filmstrip-rating-pill" style="font-size:9px; font-weight:800; color:${ratingColor};">★${f.rating}</span>` : ''}
         <span class="filmstrip-badge ${f.level}">${f.p}</span>
       </div>
     `;
@@ -2902,6 +3243,7 @@ function selectFrame(frame) {
   renderViewerCanvas();
   renderPipNavigator();
   updateFilmstripActive();
+  updateRatingCullDockActive();
 }
 
 function openFullViewer(frame, burst) {
@@ -3196,32 +3538,83 @@ function advancePrevFrame() {
   }
 }
 
+function rateSharpnessTier(frame, tier) {
+  if (!frame) return;
+  undoStack.push({
+    type: 'rate',
+    frame,
+    prevRating: frame.rating,
+    prevReject: frame.reject,
+    prevPick: frame.pick
+  });
+  frame.rating = tier;
+  if (tier === 4) {
+    frame.reject = 1;
+    frame.pick = 0;
+  } else if (tier === 1) {
+    frame.pick = 1;
+    frame.reject = 0;
+  } else {
+    frame.reject = 0;
+  }
+
+  const tierNames = { 1: 'Sharp', 2: 'Likely', 3: 'Soft', 4: 'Reject' };
+  const tierIcons = { 1: '🟢', 2: '🟡', 3: '🔴', 4: '⛔' };
+  showToast(`Rated ${frame.id}.CR3: [${tier}] ${tierNames[tier] || 'Rating'}`, tierIcons[tier] || '⭐');
+
+  renderGallery();
+  if (viewerActive) {
+    renderViewerCanvas();
+    renderFilmstrip();
+    updateRatingCullDockActive();
+  }
+  advanceNextFrame();
+}
+
 function rateFrame(frame, stars) {
-  undoStack.push({ type: 'rate', frame, prevRating: frame.rating });
+  if (stars >= 1 && stars <= 4) {
+    rateSharpnessTier(frame, stars);
+    return;
+  }
+  undoStack.push({ type: 'rate', frame, prevRating: frame.rating, prevReject: frame.reject, prevPick: frame.pick });
   frame.rating = stars;
   showToast(`Rated ${frame.id}.CR3: ${stars}★`, '⭐');
   renderGallery();
-  if (viewerActive) renderViewerCanvas();
+  if (viewerActive) {
+    renderViewerCanvas();
+    renderFilmstrip();
+    updateRatingCullDockActive();
+  }
   advanceNextFrame();
 }
 
 function togglePick(frame) {
-  undoStack.push({ type: 'pick', frame, prevPick: frame.pick });
+  if (!frame) return;
+  undoStack.push({ type: 'pick', frame, prevPick: frame.pick, prevReject: frame.reject });
   frame.pick = frame.pick ? 0 : 1;
   frame.reject = 0;
   showToast(`${frame.id}.CR3 marked as ${frame.pick ? 'PICK (P)' : 'Neutral'}`, frame.pick ? '✅' : '⚪');
   renderGallery();
-  if (viewerActive) renderViewerCanvas();
+  if (viewerActive) {
+    renderViewerCanvas();
+    renderFilmstrip();
+    updateRatingCullDockActive();
+  }
   advanceNextFrame();
 }
 
 function toggleReject(frame) {
-  undoStack.push({ type: 'reject', frame, prevReject: frame.reject });
+  if (!frame) return;
+  undoStack.push({ type: 'reject', frame, prevReject: frame.reject, prevPick: frame.pick });
   frame.reject = frame.reject ? 0 : 1;
   frame.pick = 0;
   showToast(`${frame.id}.CR3 marked as ${frame.reject ? 'REJECT (X)' : 'Neutral'}`, frame.reject ? '❌' : '⚪');
   renderGallery();
-  if (viewerActive) renderViewerCanvas();
+  if (viewerActive) {
+    renderViewerCanvas();
+    renderFilmstrip();
+    updateRatingCullDockActive();
+  }
   advanceNextFrame();
 }
 
@@ -3231,13 +3624,84 @@ function undoAction() {
     return;
   }
   const action = undoStack.pop();
-  if (action.type === 'rate') action.frame.rating = action.prevRating;
-  else if (action.type === 'pick') action.frame.pick = action.prevPick;
-  else if (action.type === 'reject') action.frame.reject = action.prevReject;
+  if (action.type === 'rate') {
+    action.frame.rating = action.prevRating;
+    if (action.prevReject !== undefined) action.frame.reject = action.prevReject;
+    if (action.prevPick !== undefined) action.frame.pick = action.prevPick;
+  }
+  else if (action.type === 'pick') {
+    action.frame.pick = action.prevPick;
+    if (action.prevReject !== undefined) action.frame.reject = action.prevReject;
+  }
+  else if (action.type === 'reject') {
+    action.frame.reject = action.prevReject;
+    if (action.prevPick !== undefined) action.frame.pick = action.prevPick;
+  }
 
   showToast(`Undid action on ${action.frame.id}.CR3`, '↶');
   renderGallery();
-  if (viewerActive) renderViewerCanvas();
+  if (viewerActive) {
+    renderViewerCanvas();
+    renderFilmstrip();
+    updateRatingCullDockActive();
+  }
+}
+
+// ----------------- RATING & CULL DOCK SYSTEM -----------------
+const DOCK_MODES = ['full', 'simple', 'hidden'];
+let ratingDockModeIdx = 0; // 0 = full, 1 = simple, 2 = hidden
+let ratingDockPinned = true; // default sticky
+
+function updateRatingDockUi() {
+  const dock = document.getElementById('viewerRatingCullDock');
+  const lbl = document.getElementById('ratingDockStateLabel');
+  if (!dock || !lbl) return;
+
+  dock.classList.remove('mode-full', 'mode-simple', 'mode-hidden');
+  const mode = DOCK_MODES[ratingDockModeIdx];
+  dock.classList.add(`mode-${mode}`);
+  lbl.textContent = mode.toUpperCase();
+}
+
+function cycleRatingDockMode() {
+  ratingDockModeIdx = (ratingDockModeIdx + 1) % 3;
+  updateRatingDockUi();
+  showToast(`Rating Dock: ${DOCK_MODES[ratingDockModeIdx].toUpperCase()}`, '⚡');
+}
+
+function setRatingDockMode(mode) {
+  const idx = DOCK_MODES.indexOf(mode);
+  if (idx >= 0) {
+    ratingDockModeIdx = idx;
+    updateRatingDockUi();
+  }
+}
+
+function toggleRatingDockPin() {
+  ratingDockPinned = !ratingDockPinned;
+  const pinBtn = document.getElementById('pinRatingDockBtn');
+  const dock = document.getElementById('viewerRatingCullDock');
+  if (pinBtn) pinBtn.classList.toggle('pinned', ratingDockPinned);
+  if (dock) dock.classList.toggle('unpinned', !ratingDockPinned);
+  showToast(ratingDockPinned ? 'Rating Dock: Pinned (Sticky)' : 'Rating Dock: Unpinned (Auto-collapse)', '📌');
+}
+
+function updateRatingCullDockActive() {
+  if (!activeFrame) return;
+  const pickBtn = document.getElementById('dockPickBtn');
+  const rejectBtn = document.getElementById('dockRejectBtn');
+  const r1Btn = document.getElementById('dockRate1Btn');
+  const r2Btn = document.getElementById('dockRate2Btn');
+  const r3Btn = document.getElementById('dockRate3Btn');
+  const r4Btn = document.getElementById('dockRate4Btn');
+
+  if (pickBtn) pickBtn.classList.toggle('active', !!activeFrame.pick);
+  if (rejectBtn) rejectBtn.classList.toggle('active', !!activeFrame.reject);
+
+  if (r1Btn) r1Btn.classList.toggle('active', activeFrame.rating === 1);
+  if (r2Btn) r2Btn.classList.toggle('active', activeFrame.rating === 2);
+  if (r3Btn) r3Btn.classList.toggle('active', activeFrame.rating === 3);
+  if (r4Btn) r4Btn.classList.toggle('active', activeFrame.rating === 4);
 }
 
 function openCullModal(frames = null) {
@@ -3356,7 +3820,7 @@ function openInfoModal(type) {
         <div><kbd>O</kbd> : Cycle HUD Overlay (Clean/HUD/Diag)</div>
         <div><kbd>E</kbd> : Swap / Toggle Full EXIF Card</div>
         <div><kbd>P</kbd> / <kbd>X</kbd> : Pick / Reject Flag (auto-advance)</div>
-        <div><kbd>1</kbd>–<kbd>5</kbd> : Rate 1-5 Stars (auto-advance)</div>
+        <div><kbd>1</kbd>–<kbd>4</kbd> : Sharpness Rating 1-4 (auto-advance)</div>
         <div><kbd>C C</kbd> : Instant Cull Copy to Last Folder</div>
         <div><kbd>Shift+C</kbd> : Batch Copy All Burst Picks</div>
         <div><kbd>H</kbd> : Crown Frame as Burst Hero</div>
@@ -3364,6 +3828,7 @@ function openInfoModal(type) {
         <div><kbd>Tab</kbd> : Toggle Left Folder Tree</div>
         <div><kbd>Y</kbd> : Cycle Left Toolbar (Full/Reduced/Off)</div>
         <div><kbd>I</kbd> : Cycle Right Info (Full/Reduced/Off)</div>
+        <div><kbd>R</kbd> : Cycle Rating Dock (Full/Simple/Hidden)</div>
       </div>
     `;
   }
@@ -3656,6 +4121,44 @@ document.addEventListener('DOMContentLoaded', () => {
     if (activeFrame) openCullModal([activeFrame]);
   });
 
+  // Dedicated Rating & Cull Dock Listeners
+  document.getElementById('dockPickBtn')?.addEventListener('click', () => {
+    if (activeFrame) togglePick(activeFrame);
+  });
+  document.getElementById('dockRejectBtn')?.addEventListener('click', () => {
+    if (activeFrame) toggleReject(activeFrame);
+  });
+  document.getElementById('dockRate1Btn')?.addEventListener('click', () => {
+    if (activeFrame) rateSharpnessTier(activeFrame, 1);
+  });
+  document.getElementById('dockRate2Btn')?.addEventListener('click', () => {
+    if (activeFrame) rateSharpnessTier(activeFrame, 2);
+  });
+  document.getElementById('dockRate3Btn')?.addEventListener('click', () => {
+    if (activeFrame) rateSharpnessTier(activeFrame, 3);
+  });
+  document.getElementById('dockRate4Btn')?.addEventListener('click', () => {
+    if (activeFrame) rateSharpnessTier(activeFrame, 4);
+  });
+  document.getElementById('ratingDockStateBtn')?.addEventListener('click', cycleRatingDockMode);
+  document.getElementById('pinRatingDockBtn')?.addEventListener('click', toggleRatingDockPin);
+  document.getElementById('ratingDockRevealTab')?.addEventListener('click', () => {
+    setRatingDockMode('full');
+  });
+
+  // Dock Unpinned auto-collapse & hover behavior
+  const cullDock = document.getElementById('viewerRatingCullDock');
+  cullDock?.addEventListener('mouseleave', () => {
+    if (!ratingDockPinned && DOCK_MODES[ratingDockModeIdx] !== 'hidden') {
+      cullDock.classList.add('mode-hidden');
+    }
+  });
+  cullDock?.addEventListener('mouseenter', () => {
+    if (!ratingDockPinned && DOCK_MODES[ratingDockModeIdx] !== 'hidden') {
+      cullDock.classList.remove('mode-hidden');
+    }
+  });
+
   // Left Toolbar & Right Info Panel Listeners
   document.getElementById('leftToolsStateBtn')?.addEventListener('click', cycleLeftToolsState);
   document.getElementById('pinLeftToolsBtn')?.addEventListener('click', toggleLeftToolsPin);
@@ -3825,8 +4328,13 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    if (['1','2','3','4','5'].includes(e.key) && activeFrame) {
-      rateFrame(activeFrame, parseInt(e.key));
+    if (['1','2','3','4'].includes(e.key) && activeFrame) {
+      rateSharpnessTier(activeFrame, parseInt(e.key));
+      return;
+    }
+
+    if (e.key === '5' && activeFrame) {
+      rateFrame(activeFrame, 5);
       return;
     }
 
@@ -3838,6 +4346,14 @@ document.addEventListener('DOMContentLoaded', () => {
     if ((e.key === 'x' || e.key === 'X') && activeFrame) {
       toggleReject(activeFrame);
       return;
+    }
+
+    // R: Cycle Rating & Cull Dock Mode (Full / Simple / Hidden)
+    if (e.key === 'r' || e.key === 'R') {
+      if (viewerActive) {
+        cycleRatingDockMode();
+        return;
+      }
     }
 
     // E: Swap / Toggle Full EXIF Card
