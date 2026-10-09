@@ -74,13 +74,11 @@ MIN_SIDE = 32  # smallest seed box side, full-res px (4 px at the 1/SC tracking 
 AHEAD = 2  # frames read and grey-decoded ahead of the tracker on worker threads (0: none; 2 was as fast as 4)
 VEL_UNKNOWN_COAST = 1  # no motion estimate yet (first step after the seed or a re-acquisition): a detector search that
 # finds nothing is repeated with the region and gate of this many more coasted frames
-EYE_HEAD_SZ = 128  # head template patch side for eye tracking (sharp_head_step)
-EYE_SEARCH_SZ = 256  # search crop side around predicted eye for eye tracking
-VERSION = 't14'  # t14: Nearest Subject (the detector instance whose mask lies nearest the AF anchor is the tracked subject; Mask Check and Box Ellipse are gone: a tracked frame without a mask keeps the box measurement), the tracker's masks no longer reach the Subject Score, NCC frames report no confidence; t13: the Subject Score of a tracked subject carries the Diffraction Correction (diffraction.subj_row); t12: the Fusion Score has two JPEG inputs, track.measure no longer measures es; t11: the Point Tracker is removed; its stored selections are measured again from their boxes;
+VERSION = 't15'  # t15: the Landmark tracker's velocity leaves the camera pan out and its box keeps the seed offset, the Pan Diff tracker seeds mid-burst in both directions, the Target and Eye trackers are gone; t14: Nearest Subject (the detector instance whose mask lies nearest the AF anchor is the tracked subject; Mask Check and Box Ellipse are gone: a tracked frame without a mask keeps the box measurement), the tracker's masks no longer reach the Subject Score, NCC frames report no confidence; t13: the Subject Score of a tracked subject carries the Diffraction Correction (diffraction.subj_row); t12: the Fusion Score has two JPEG inputs, track.measure no longer measures es; t11: the Point Tracker is removed; its stored selections are measured again from their boxes;
 # t9: Mask Check (removed in t14); t8: Box Ellipse (removed in t14) and the 'best' Subject variant with refitted
 # coefficients; t7: Seed Merge, and the detector gate
 # widened while the velocity is unknown; t6: the subject network's mask and Subject Score (af_viewer.track_subject)
-TRACKERS = ('target', 'combined', 'classic', 'crawl', 'landmark', 'eye', 'pdiff')
+TRACKERS = ('combined', 'classic', 'crawl', 'landmark', 'pdiff')
 
 _lib = None
 _state = None
@@ -149,9 +147,8 @@ def trackers(nn=True):
         for t in TRACKERS
         if (t != 'combined' or nn)
         and (t != 'crawl' or hasattr(_lib, 'sharp_crawl_at'))
-        and (t not in ('landmark', 'eye') or hasattr(_lib, 'sharp_patch_step') or hasattr(_lib, 'sharp_eye_detect'))
+        and (t != 'landmark' or hasattr(_lib, 'sharp_patch_step'))
         and (t != 'pdiff' or motion.available()['ok'])
-        and (t != 'target' or (motion.available()['ok'] and hasattr(_lib, 'sharp_patch_step')))
     ]
 
 
@@ -680,8 +677,6 @@ def track(
     if _load() is None:
         raise Unavailable(_state)
     tracker = tracker or ('combined' if nn else 'classic')
-    if tracker == 'eye':
-        tracker = 'landmark'
     if tracker not in TRACKERS:
         raise ValueError(f'unknown tracker {tracker!r}')
     if tracker == 'crawl' and not hasattr(_lib, 'sharp_crawl_at'):
@@ -711,25 +706,6 @@ def track(
         if tracker == 'crawl':
             ah = _Ahead(read, order, decode=_crawl_decode)
             _crawl_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, seed_mask, t0, t1)
-        elif tracker == 'target':
-            from field import target
-
-            t_res = target.track_burst(read, n, [{'frame': seed_i, 'box': list(seed_box)}], names=names)
-            for k, f in enumerate(t_res['frames']):
-                out[k] = dict(
-                    box=f['box'],
-                    how=f['how'],
-                    score=f['score'],
-                    state=f['state'],
-                    landmark=f['landmark'],
-                    confidence=f['confidence'],
-                    camera_pan=f['camera_pan'],
-                    subject_velocity=f['subject_velocity'],
-                    active_layer=f['active_layer'],
-                    layer_metrics=f['layer_metrics'],
-                    focus_tile=f['focus_tile'],
-                    ms=f.get('ms', {}),
-                )
         elif tracker == 'landmark':
             ah = _Ahead(read, order)
             _landmark_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, names, t0, t1)
@@ -752,7 +728,6 @@ HOW_RANK = {
     'reacquired': 3,
     'landmark': 3,
     'pdiff': 3,
-    'eye': 3,
     'ncc': 2,
     'coast': 1,
 }  # Seed Merge: a detection link beats NCC beats a coast
@@ -1553,7 +1528,7 @@ def _landmark_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, names, t0, t1):
         int(max(1, min(H, math.ceil(seed_box[3])))),
     )
     if sb_int[2] - sb_int[0] < 8 or sb_int[3] - sb_int[1] < 8:
-        raise TrackError("Selected box is under 8 px a side; please draw a box over a distinct landmark")
+        raise TrackError("Selected box is under 8 px a side; draw a box over a distinct part of the subject")
 
     seed_crop = tjdec.decode_gray(jpg, sb_int, scale=1)
     if seed_crop is None:
@@ -1564,12 +1539,13 @@ def _landmark_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, names, t0, t1):
     if sal is None or not sal.is_trackable:
         raise TrackError(
             "Selected region lacks distinct 2D texture (corners/details). "
-            "Please draw a box over a distinct landmark such as head, eye, tail, or high-contrast mark."
+            "Draw a box over a distinct part of the subject, such as a high-contrast mark or an edge."
         )
 
     # Reference landmark center in full frame
     cx = (seed_box[0] + seed_box[2]) / 2.0
     cy = (seed_box[1] + seed_box[3]) / 2.0
+    box_cx, box_cy = cx, cy  # the user's box centre: the tracked box keeps its offset from the landmark
 
     # If user marked a whole subject box, anchor to the most salient landmark inside it
     if bw > 160 or bh > 160:
@@ -1586,6 +1562,7 @@ def _landmark_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, names, t0, t1):
                         best_cx = float(gx + 32)
                         best_cy = float(gy + 32)
         cx, cy = best_cx, best_cy
+    off_x, off_y = box_cx - cx, box_cy - cy  # box centre minus landmark (zero unless the landmark moved inside the box)
 
     # Landmark template patch: clamped between 32 and 128 px
     tpl_sz = max(32, min(128, int(round(min(bw, bh)))))
@@ -1607,7 +1584,7 @@ def _landmark_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, names, t0, t1):
     out[seed_i] = dict(
         box=tuple(int(round(v)) for v in seed_box),
         how='seed',
-        eye=(float(cx), float(cy)),
+        landmark=(float(cx), float(cy)),
         score=float(sal.rms_contrast),
         occluded=False,
         ncc=1.0,
@@ -1621,11 +1598,13 @@ def _landmark_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, names, t0, t1):
 
     g0 = _grey(jpg)
     for rng in dirs:
-        _landmark_follow(ah, rng, out, ref_tpl, cx, cy, bw, bh, names, tpl_sz, g0)
+        _landmark_follow(ah, rng, out, ref_tpl, cx, cy, bw, bh, names, tpl_sz, g0, off_x, off_y)
 
 
-def _landmark_follow(ah, rng, out, seed_tpl, seed_cx, seed_cy, bw, bh, names, tpl_sz, g0):
-    """Track landmark template across frames in rng with forward-backward drift gating."""
+def _landmark_follow(ah, rng, out, seed_tpl, seed_cx, seed_cy, bw, bh, names, tpl_sz, g0, off_x=0.0, off_y=0.0):
+    """Track landmark template across frames in rng with forward-backward drift gating. The box is centred on the
+    landmark plus (off_x, off_y), the seed box's offset from the landmark; the velocity is the landmark's own motion,
+    the camera pan (bg_shift) taken out, so the prediction adds the pan once."""
     cur_cx = float(seed_cx)
     cur_cy = float(seed_cy)
     cur_tpl = seed_tpl
@@ -1659,7 +1638,7 @@ def _landmark_follow(ah, rng, out, seed_tpl, seed_cx, seed_cy, bw, bh, names, tp
             out[i] = dict(
                 box=None,
                 how='out',
-                eye=None,
+                landmark=None,
                 score=0.0,
                 occluded=True,
                 ncc=None,
@@ -1699,7 +1678,7 @@ def _landmark_follow(ah, rng, out, seed_tpl, seed_cx, seed_cy, bw, bh, names, tp
                 raise TrackError(
                     f"Tracking lost on frame {frame_nm}: target slid off onto background "
                     f"(drift error {fb_err:.1f} px, correlation {ncc_val:.2f}). "
-                    f"Please draw a tighter box or pick another landmark."
+                    f"Draw a tighter box or pick another distinct part of the subject."
                 )
 
             if lost_count > 5:
@@ -1708,14 +1687,14 @@ def _landmark_follow(ah, rng, out, seed_tpl, seed_cx, seed_cy, bw, bh, names, tp
                     raise TrackError(
                         f"Tracking lost on frame {frame_nm}: target slid off onto background "
                         f"(drift error {fb_err:.1f} px, correlation {ncc_val:.2f}). "
-                        f"Please draw a tighter box or pick another landmark."
+                        f"Draw a tighter box or pick another distinct part of the subject."
                     )
                 for j in rng[rng.index(i) :]:
                     ah.drop(j)
                     out[j] = dict(
                         box=None,
                         how='lost',
-                        eye=None,
+                        landmark=None,
                         score=0.0,
                         occluded=True,
                         ncc=None,
@@ -1732,10 +1711,10 @@ def _landmark_follow(ah, rng, out, seed_tpl, seed_cx, seed_cy, bw, bh, names, tp
             vy *= 0.8
             cur_box = _clip(
                 (
-                    cur_cx - bw / 2.0,
-                    cur_cy - bh / 2.0,
-                    cur_cx + bw / 2.0,
-                    cur_cy + bh / 2.0,
+                    cur_cx + off_x - bw / 2.0,
+                    cur_cy + off_y - bh / 2.0,
+                    cur_cx + off_x + bw / 2.0,
+                    cur_cy + off_y + bh / 2.0,
                 ),
                 W,
                 H,
@@ -1748,8 +1727,8 @@ def _landmark_follow(ah, rng, out, seed_tpl, seed_cx, seed_cy, bw, bh, names, tp
             cand_cx = float(sx0) + float(cur_crop.shape[1]) * 0.5 + float(step.dx)
             cand_cy = float(sy0) + float(cur_crop.shape[0]) * 0.5 + float(step.dy)
 
-            dx = cand_cx - cur_cx
-            dy = cand_cy - cur_cy
+            dx = cand_cx - cur_cx - (bg[0] if bg else 0.0)  # the step less the camera pan the prediction adds again
+            dy = cand_cy - cur_cy - (bg[1] if bg else 0.0)
             vx = V_KEEP * vx + (1.0 - V_KEEP) * dx
             vy = V_KEEP * vy + (1.0 - V_KEEP) * dy
             cur_cx = cand_cx
@@ -1757,10 +1736,10 @@ def _landmark_follow(ah, rng, out, seed_tpl, seed_cx, seed_cy, bw, bh, names, tp
 
             cur_box = _clip(
                 (
-                    cur_cx - bw / 2.0,
-                    cur_cy - bh / 2.0,
-                    cur_cx + bw / 2.0,
-                    cur_cy + bh / 2.0,
+                    cur_cx + off_x - bw / 2.0,
+                    cur_cy + off_y - bh / 2.0,
+                    cur_cx + off_x + bw / 2.0,
+                    cur_cy + off_y + bh / 2.0,
                 ),
                 W,
                 H,
@@ -1787,7 +1766,7 @@ def _landmark_follow(ah, rng, out, seed_tpl, seed_cx, seed_cy, bw, bh, names, tp
         out[i] = dict(
             box=tuple(int(round(v)) for v in cur_box),
             how=how,
-            eye=(float(cur_cx), float(cur_cy)),
+            landmark=(float(cur_cx), float(cur_cy)),
             score=float(score),
             occluded=bool(occluded),
             ncc=float(step.ncc) if step else None,
@@ -1803,306 +1782,115 @@ def _landmark_follow(ah, rng, out, seed_tpl, seed_cx, seed_cy, bw, bh, names, tp
 # ---- Pan Diff Motion Tracker ------------------------------------------------------------------------------
 
 
-def _pdiff_seeded(read, n, dirs, out, jpg, W, H, seed_i, seed_box, names, t0, t1):
-    """track() for Pan Diff Motion Tracker using pan-compensated frame differencing."""
+def _pdiff_run(greys, seed_box, W, H):
+    """the Pan Diff track of one direction -> [(box or None, state)] per grey frame, frame 0 being the seed frame.
+    greys: the burst's grey frames ordered from the seed frame outwards (motion.track takes its seed as a box on
+    frame 0, so a seed drawn mid-burst runs the frames after it forward and the frames before it in reverse order);
+    seed_box: the user's box on frame 0 (full-res px). A box well inside a larger motion blob is tracked through
+    that blob, and the box keeps its offset from the blob. A frame the library lost (or gave an empty box) is
+    (None, 'lost'); state is the library's 'ok' | 'held' | 'reacq' | 'lost'"""
     from field import motion
 
-    t_start = time.perf_counter()
     bw = seed_box[2] - seed_box[0]
     bh = seed_box[3] - seed_box[1]
     hcx = (seed_box[0] + seed_box[2]) / 2.0
     hcy = (seed_box[1] + seed_box[3]) / 2.0
+    n = len(greys)
+    rel = (0.0, 0.0)
+    seed = list(seed_box)
+    parent = None
+    if n >= 3:  # an unseeded run finds the motion blobs; the seed box may lie inside a larger one
+        blobs = motion.track(greys, W, H, seeds=[]).get('blobs') or []
+        b_cand = [b for b in blobs if b[0] == 0 and b[6] >= 20]
+        if b_cand:
+            inside = [b for b in b_cand if b[2] <= hcx <= b[4] and b[3] <= hcy <= b[5]]
+            cand = min(
+                inside if inside else b_cand,
+                key=lambda b: (hcx - (b[2] + b[4]) / 2.0) ** 2 + (hcy - (b[3] + b[5]) / 2.0) ** 2,
+            )
+            if (cand[4] - cand[2]) * (cand[5] - cand[3]) >= bw * bh * 1.3:
+                parent = cand
+    if parent is not None:
+        seed = [parent[2], parent[3], parent[4], parent[5]]
+        rel = (hcx - (seed[0] + seed[2]) / 2.0, hcy - (seed[1] + seed[3]) / 2.0)
+    res = motion.track(greys, W, H, seeds=[seed])
+    target = res['targets'][0] if res.get('targets') else None
+    out = []
+    for k in range(n):
+        st = target['st'][k] if target else 'lost'
+        pb = target['b'][k] if target else None
+        if st == 'lost' or not pb or not any(pb):
+            out.append((None, 'lost'))
+        elif parent is not None:
+            pcx, pcy = (pb[0] + pb[2]) / 2.0, (pb[1] + pb[3]) / 2.0
+            out.append(
+                (
+                    _clip(
+                        (
+                            pcx + rel[0] - bw / 2.0,
+                            pcy + rel[1] - bh / 2.0,
+                            pcx + rel[0] + bw / 2.0,
+                            pcy + rel[1] + bh / 2.0,
+                        ),
+                        W,
+                        H,
+                    ),
+                    st,
+                )
+            )
+        else:
+            out.append((_clip(pb, W, H), st))
+    return out
 
+
+def _pdiff_seeded(read, n, dirs, out, jpg, W, H, seed_i, seed_box, names, t0, t1):
+    """track() for the Pan Diff Motion Tracker (experimental) using pan-compensated frame differencing. The library
+    takes its seed as a box on frame 0, so the burst is run twice from the seed frame: the frames after it forward and
+    the frames before it in reverse order (the differencing looks at both neighbours, so the direction does not
+    matter). The seed frame keeps the user's box ('seed'); the others are 'pdiff' (library state ok), 'coast'
+    (held or re-acquiring) or 'lost' (no box)."""
+    from field import motion
+
+    t_start = time.perf_counter()
     greys = []
     for k in range(n):
+        f_jpg = jpg if k == seed_i else read(k)[0]
+        greys.append(np.ascontiguousarray(tjdec.decode_gray(f_jpg, None, scale=motion.QS)))
+    fwd = list(range(seed_i, n))
+    bwd = list(range(seed_i, -1, -1))
+    placed = {}
+    for idx in (fwd, bwd):
+        if len(idx) < 2:
+            continue
+        for k, (bk, st) in zip(idx, _pdiff_run([greys[i] for i in idx], seed_box, W, H)):
+            if k != seed_i:
+                placed[k] = (bk, st)
+    ms = 1e3 * (time.perf_counter() - t_start) / n
+    for k in range(n):
         if k == seed_i:
-            f_jpg, _, _ = jpg, W, H
-        else:
-            f_jpg, _, _ = read(k)
-        g = tjdec.decode_gray(f_jpg, None, scale=motion.QS)
-        greys.append(np.ascontiguousarray(g))
-
-    # 1. Unseeded run to discover motion blobs
-    res0 = motion.track(greys, W, H, seeds=[])
-    blobs = res0.get('blobs') or []
-
-    # Check if seed_box is inside or part of a larger parent motion blob on frame seed_i
-    b_cand = [b for b in blobs if b[0] == seed_i and b[6] >= 20]
-    parent = None
-    if b_cand:
-        inside = [b for b in b_cand if b[2] <= hcx <= b[4] and b[3] <= hcy <= b[5]]
-        cand_list = inside if inside else b_cand
-        cand = min(cand_list, key=lambda b: (hcx - (b[2] + b[4]) / 2.0) ** 2 + (hcy - (b[3] + b[5]) / 2.0) ** 2)
-        c_area = (cand[4] - cand[2]) * (cand[5] - cand[3])
-        if c_area >= bw * bh * 1.3:
-            parent = cand
-
-    if parent is not None:
-        p_box = [parent[2], parent[3], parent[4], parent[5]]
-        p_res = motion.track(greys, W, H, seeds=[p_box])
-        target = p_res['targets'][0] if p_res.get('targets') else None
-        init_pcx = (p_box[0] + p_box[2]) / 2.0
-        init_pcy = (p_box[1] + p_box[3]) / 2.0
-        rel_x = hcx - init_pcx
-        rel_y = hcy - init_pcy
-        for k in range(n):
-            st = target['st'][k] if target else 'lost'
-            pb = target['b'][k] if target else None
-            if st == 'lost' or not pb or (pb[0] == 0 and pb[1] == 0 and pb[2] == 0 and pb[3] == 0):
-                out[k] = dict(box=None, how='lost', score=0.0, occluded=True, conf=0.0, cls=None, ms={})
-            else:
-                pcx = (pb[0] + pb[2]) / 2.0
-                pcy = (pb[1] + pb[3]) / 2.0
-                bk = _clip(
-                    (pcx + rel_x - bw / 2.0, pcy + rel_y - bh / 2.0, pcx + rel_x + bw / 2.0, pcy + rel_y + bh / 2.0),
-                    W,
-                    H,
-                )
-                how = 'seed' if k == seed_i else ('pdiff' if st == 'ok' else 'coast')
-                out[k] = dict(
-                    box=tuple(int(round(v)) for v in bk),
-                    how=how,
-                    score=100.0 if st == 'ok' else 30.0,
-                    occluded=(st != 'ok'),
-                    conf=1.0 if st == 'ok' else 0.5,
-                    cls=None,
-                    ms=dict(pdiff=1e3 * (time.perf_counter() - t_start) / n),
-                )
-    else:
-        s_res = motion.track(greys, W, H, seeds=[list(seed_box)])
-        target = s_res['targets'][0] if s_res.get('targets') else None
-        for k in range(n):
-            st = target['st'][k] if target else 'lost'
-            pb = target['b'][k] if target else None
-            if st == 'lost' or not pb or (pb[0] == 0 and pb[1] == 0 and pb[2] == 0 and pb[3] == 0):
-                out[k] = dict(box=None, how='lost', score=0.0, occluded=True, conf=0.0, cls=None, ms={})
-            else:
-                bk = _clip(pb, W, H)
-                how = 'seed' if k == seed_i else ('pdiff' if st == 'ok' else 'coast')
-                out[k] = dict(
-                    box=tuple(int(round(v)) for v in bk),
-                    how=how,
-                    score=100.0 if st == 'ok' else 30.0,
-                    occluded=(st != 'ok'),
-                    conf=1.0 if st == 'ok' else 0.5,
-                    cls=None,
-                    ms=dict(pdiff=1e3 * (time.perf_counter() - t_start) / n),
-                )
-
-
-# ---- Eye & Rigid Head Tracker -----------------------------------------------------------------------------
-
-
-def _eye_seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, t0, t1):
-    """track() for the Bird Eye & Rigid Head Tracker from seed_i across burst frames."""
-    t2 = time.perf_counter()
-    bw = seed_box[2] - seed_box[0]
-    bh = seed_box[3] - seed_box[1]
-
-    sb_int = (
-        int(max(0, min(W - 1, math.floor(seed_box[0])))),
-        int(max(0, min(H - 1, math.floor(seed_box[1])))),
-        int(max(1, min(W, math.ceil(seed_box[2])))),
-        int(max(1, min(H, math.ceil(seed_box[3])))),
-    )
-    if sb_int[2] - sb_int[0] < 16 or sb_int[3] - sb_int[1] < 16:
-        raise TrackError("Selected box is under 16 px a side; please draw a box over the bird's head")
-
-    seed_crop = tjdec.decode_gray(jpg, sb_int, scale=1)
-    if seed_crop is None:
-        raise TrackError('Could not decode seed box crop')
-
-    # Detect eye across full biological radius spectrum (2.0 px for tiny passerines, up to 24.0 px for raptors)
-    res = cppbox.eye_detect(seed_crop, 2.0, 24.0)
-    eye_score = float(res.score) if res is not None else 0.0
-    contrast = float(res.contrast) if res is not None else 0.0
-
-    # Require minimum radial symmetry and annular contrast
-    if res is None or eye_score < 40.0 or contrast < 20.0:
-        raise TrackError(
-            f"No bird eye detected in the selected box (score {eye_score:.0f}, contrast {contrast:.0f}). "
-            "Please draw a tighter box directly over the bird's head/eye, or switch to the Detector Tracker (press K)."
-        )
-
-    # Check if the candidate eye is cut off by the border of the user box
-    pad = int(math.ceil(res.radius)) + 4
-    if res.x < pad or res.y < pad or res.x > seed_crop.shape[1] - pad or res.y > seed_crop.shape[0] - pad:
-        raise TrackError(
-            "Candidate eye is cut off by the edge of the marked box. "
-            "Please draw a box centered directly over the bird's head/eye, or switch to the Detector Tracker (press K)."
-        )
-
-    eye_x = sb_int[0] + float(res.x)
-    eye_y = sb_int[1] + float(res.y)
-
-    hx0 = int(round(eye_x - EYE_HEAD_SZ / 2))
-    hy0 = int(round(eye_y - EYE_HEAD_SZ / 2))
-    hx0 = max(0, min(W - EYE_HEAD_SZ, hx0))
-    hy0 = max(0, min(H - EYE_HEAD_SZ, hy0))
-    hx1 = hx0 + EYE_HEAD_SZ
-    hy1 = hy0 + EYE_HEAD_SZ
-    head_tpl = tjdec.decode_gray(jpg, (hx0, hy0, hx1, hy1), scale=1)
-    ref_eye_x = float(eye_x - hx0)
-    ref_eye_y = float(eye_y - hy0)
-
-    t3 = time.perf_counter()
-    ms_seed = dict(read=1e3 * (t1 - t0), decode=1e3 * (t3 - t2))
-    out[seed_i] = dict(
-        box=tuple(int(round(v)) for v in seed_box),
-        how='seed',
-        eye=(float(eye_x), float(eye_y)),
-        score=float(eye_score),
-        occluded=False,
-        ncc=float(eye_score),
-        second=None,
-        conf=float(eye_score),
-        cls=None,
-        ms=ms_seed,
-    )
-
-    for rng in dirs:
-        _eye_follow(ah, rng, out, head_tpl, eye_x, eye_y, ref_eye_x, ref_eye_y, bw, bh)
-
-
-def _eye_follow(ah, rng, out, seed_head_tpl, seed_eye_x, seed_eye_y, seed_ref_eye_x, seed_ref_eye_y, bw, bh):
-    """Track eye and rigid head template across frames in rng."""
-    cur_eye_x = float(seed_eye_x)
-    cur_eye_y = float(seed_eye_y)
-    cur_head_tpl = seed_head_tpl
-    cur_ref_eye_x = float(seed_ref_eye_x)
-    cur_ref_eye_y = float(seed_ref_eye_y)
-    vx = 0.0
-    vy = 0.0
-
-    for i in rng:
-        ta = time.perf_counter()
-        jpg, W, H, _, ms = ah.get(i)
-        ms['wait'] = 1e3 * (time.perf_counter() - ta)
-        t_step0 = time.perf_counter()
-
-        pred_eye_x = cur_eye_x + vx
-        pred_eye_y = cur_eye_y + vy
-
-        if pred_eye_x < 0 or pred_eye_x >= W or pred_eye_y < 0 or pred_eye_y >= H:
-            ms['step'] = 1e3 * (time.perf_counter() - t_step0)
-            out[i] = dict(
-                box=None,
-                how='out',
-                eye=None,
-                score=0.0,
-                occluded=True,
-                ncc=None,
-                second=None,
-                conf=None,
+            out[k] = dict(
+                box=tuple(int(round(v)) for v in seed_box),
+                how='seed',
+                score=100.0,
+                occluded=False,
+                conf=1.0,
                 cls=None,
-                ms=ms,
+                ms=dict(pdiff=ms),
             )
             continue
-
-        sx0 = int(round(pred_eye_x - EYE_SEARCH_SZ / 2))
-        sy0 = int(round(pred_eye_y - EYE_SEARCH_SZ / 2))
-        sx0 = max(0, min(W - EYE_SEARCH_SZ, sx0))
-        sy0 = max(0, min(H - EYE_SEARCH_SZ, sy0))
-        sx1 = sx0 + EYE_SEARCH_SZ
-        sy1 = sy0 + EYE_SEARCH_SZ
-
-        cur_crop = tjdec.decode_gray(jpg, (sx0, sy0, sx1, sy1), scale=1)
-
-        is_occ = False
-        cand_eye_x = pred_eye_x
-        cand_eye_y = pred_eye_y
-        eye_score = 0.0
-
-        if cur_crop is not None and cur_crop.shape[0] >= 8 and cur_crop.shape[1] >= 8:
-            try:
-                step = cppbox.head_step(cur_head_tpl, cur_crop, cur_ref_eye_x, cur_ref_eye_y)
-                is_occ = bool(step.is_occluded)
-                cand_eye_x = sx0 + float(step.eye_x)
-                cand_eye_y = sy0 + float(step.eye_y)
-                eye_score = float(step.eye_score)
-            except Exception:
-                is_occ = True
+        bk, st = placed.get(k, (None, 'lost'))
+        if bk is None:
+            out[k] = dict(box=None, how='lost', score=0.0, occluded=True, conf=0.0, cls=None, ms={})
         else:
-            is_occ = True
-
-        # Re-acquisition: if LK reported occlusion or low confidence, search cur_crop directly
-        if is_occ and cur_crop is not None and cur_crop.shape[0] >= 16 and cur_crop.shape[1] >= 16:
-            try:
-                rec = cppbox.eye_detect(cur_crop, 2.0, 16.0)
-                if rec is not None and rec.score >= 50.0 and rec.contrast >= 25.0:
-                    cand_eye_x = sx0 + float(rec.x)
-                    cand_eye_y = sy0 + float(rec.y)
-                    is_occ = False
-                    eye_score = float(rec.score)
-            except Exception:
-                pass
-
-        if is_occ:
-            cur_eye_x = pred_eye_x
-            cur_eye_y = pred_eye_y
-            vx *= 0.9
-            vy *= 0.9
-            cur_box = _clip(
-                (
-                    cur_eye_x - bw / 2.0,
-                    cur_eye_y - bh / 2.0,
-                    cur_eye_x + bw / 2.0,
-                    cur_eye_y + bh / 2.0,
-                ),
-                W,
-                H,
+            out[k] = dict(
+                box=tuple(int(round(v)) for v in bk),
+                how='pdiff' if st == 'ok' else 'coast',
+                score=100.0 if st == 'ok' else 30.0,
+                occluded=st != 'ok',
+                conf=1.0 if st == 'ok' else 0.5,
+                cls=None,
+                ms=dict(pdiff=ms),
             )
-            how = 'coast'
-            occluded = True
-            score = eye_score
-        else:
-            dx = cand_eye_x - cur_eye_x
-            dy = cand_eye_y - cur_eye_y
-            vx = V_KEEP * vx + (1.0 - V_KEEP) * dx
-            vy = V_KEEP * vy + (1.0 - V_KEEP) * dy
-            cur_eye_x = cand_eye_x
-            cur_eye_y = cand_eye_y
-            cur_box = _clip(
-                (
-                    cur_eye_x - bw / 2.0,
-                    cur_eye_y - bh / 2.0,
-                    cur_eye_x + bw / 2.0,
-                    cur_eye_y + bh / 2.0,
-                ),
-                W,
-                H,
-            )
-            how = 'eye'
-            occluded = False
-            score = eye_score
-
-            if eye_score >= 50.0:
-                nhx0 = int(round(cur_eye_x - EYE_HEAD_SZ / 2))
-                nhy0 = int(round(cur_eye_y - EYE_HEAD_SZ / 2))
-                nhx0 = max(0, min(W - EYE_HEAD_SZ, nhx0))
-                nhy0 = max(0, min(H - EYE_HEAD_SZ, nhy0))
-                nhx1 = nhx0 + EYE_HEAD_SZ
-                nhy1 = nhy0 + EYE_HEAD_SZ
-                if nhx0 >= sx0 and nhy0 >= sy0 and nhx1 <= sx1 and nhy1 <= sy1:
-                    cur_head_tpl = np.ascontiguousarray(cur_crop[nhy0 - sy0 : nhy1 - sy0, nhx0 - sx0 : nhx1 - sx0])
-                else:
-                    cur_head_tpl = tjdec.decode_gray(jpg, (nhx0, nhy0, nhx1, nhy1), scale=1)
-                cur_ref_eye_x = float(cur_eye_x - nhx0)
-                cur_ref_eye_y = float(cur_eye_y - nhy0)
-
-        ms['step'] = 1e3 * (time.perf_counter() - t_step0)
-        out[i] = dict(
-            box=tuple(int(round(v)) for v in cur_box),
-            how=how,
-            eye=(float(cur_eye_x), float(cur_eye_y)),
-            score=float(score),
-            occluded=bool(occluded),
-            ncc=float(score),
-            second=None,
-            conf=float(score),
-            cls=None,
-            ms=ms,
-        )
 
 
 # ---- sharpness of a tracked box ---------------------------------------------------------------------------
