@@ -51,6 +51,7 @@ Environment:
   MAGPIE_SUBJECT=0       disables the detector.
 """
 
+import math
 import os
 import threading
 from pathlib import Path
@@ -584,12 +585,40 @@ SEG_GROW = 0.25  # segment_box: crop the tracked box grown by this share per sid
 SEG_IOU = 0.30  # segment_box: least overlap of the picked detection with the tracked box
 
 
-def segment_box(jpg, box, W, H, cls=None):
-    """the subject inside a tracked box: the model's best detection on a tight crop around the box (as the refine
-    pass of find_subject) -> dict(box, conf, cls, mask) or None (no session, no overlapping detection). The pick
-    is the detection with the most overlap with the box (at least SEG_IOU), the more confident one on a tie; mask
-    is None with a detection-only model. cls: the tracked subject's COCO class id; the detections of that class
-    win over the other classes (a cat on a car hood keeps the cat), any class when none of them overlaps the box."""
+def _mask_gap(d, c):
+    """distance in full-res px from the point c = (x, y) to the nearest pixel of detection d's mask (d['mask'] is read
+    at its own resolution, mapped over d['box']; a pixel is the cell it covers, so a centre inside a mask pixel is 0 away); inf when there is no mask or it is
+    empty"""
+    m = d.get('mask')
+    x0, y0, x1, y1 = d['box']
+    if m is None or x1 - x0 < 1 or y1 - y0 < 1:
+        return math.inf
+    ys, xs = np.nonzero(m)
+    if xs.size == 0:
+        return math.inf
+    h, w = m.shape
+    cw, ch = (x1 - x0) / w, (y1 - y0) / h
+    lx, ly = x0 + xs * cw, y0 + ys * ch  # a mask pixel is the cell [lx, lx + cw] x [ly, ly + ch]
+    dx = np.maximum(np.maximum(lx - c[0], c[0] - (lx + cw)), 0.0)
+    dy = np.maximum(np.maximum(ly - c[1], c[1] - (ly + ch)), 0.0)
+    return float(np.sqrt(np.min(dx * dx + dy * dy)))
+
+
+def _overlap(a, b):
+    """area of the intersection of two boxes (x0, y0, x1, y1)"""
+    return max(0.0, min(a[2], b[2]) - max(a[0], b[0])) * max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+
+
+def segment_box(jpg, box, W, H, cls=None, anchor=None):
+    """the subject inside a tracked box: the model's detections on a tight crop around the box (as the refine pass
+    of find_subject) -> dict(box, conf, cls, mask) or None (no session, no overlapping detection). The candidates
+    are the detections that overlap the box by at least SEG_IOU; mask is None with a detection-only model. cls: the
+    tracked subject's COCO class id; the detections of that class win over the other classes (a cat on a car hood
+    keeps the cat), any class when none of them overlaps the box. Nearest Subject: anchor is the box (x0, y0, x1, y1,
+    full-res px) the camera aimed at (af_viewer.anchor_of); among several candidates with a mask the pick is the one
+    whose nearest mask pixel is closest to the anchor's centre, a tie (within 1 px) going to the larger overlap of
+    the detection's box with the anchor. With one candidate, or no anchor, the pick is the detection with the most
+    overlap with the box (the more confident one on a tie)."""
     if session() is None or box is None:
         return None
     x0, y0, x1, y1 = box
@@ -604,36 +633,15 @@ def segment_box(jpg, box, W, H, cls=None):
         same = [d for d in dets if d.get('cls') == int(cls)]
         dets = same or dets
     r = max(dets, key=lambda d: (round(_iou(d['box'], box), 2), d['conf']))
+    if anchor is not None and len(dets) > 1:
+        c = ((anchor[0] + anchor[2]) / 2, (anchor[1] + anchor[3]) / 2)
+        gap = [_mask_gap(d, c) for d in dets]
+        if min(gap) < math.inf:
+            r = min(
+                zip(dets, gap),
+                key=lambda t: (round(t[1]), -_overlap(t[0]['box'], anchor), -t[0]['conf']),
+            )[0]
     return dict(box=tuple(int(round(v)) for v in r['box']), conf=float(r['conf']), cls=r.get('cls'), mask=r['mask'])
-
-
-ANCHOR_R = 0.125  # mask_covers: radius of the check window, as a share of the anchor box's short side
-
-
-def mask_covers(seg, anchor):
-    """Mask Check: does the detector's mask of seg (segment_box's reply: box and mask over it) cover the anchor?
-    The anchor is a box (x0, y0, x1, y1, full-res px): the single AF box, or the tracked box when the frame has no
-    single AF box inside it. True when at least one mask pixel lies within ANCHOR_R x the anchor's short side
-    of its centre (a square window; the mask is read at its own resolution, mapped over the detection box). A
-    detection without a mask (mask None) and an anchor that is not a box pass (nothing to check)."""
-    m = seg.get('mask')
-    if m is None or anchor is None:
-        return True
-    x0, y0, x1, y1 = seg['box']
-    h, w = m.shape
-    if x1 - x0 < 2 or y1 - y0 < 2:
-        return False
-    cx, cy = (anchor[0] + anchor[2]) / 2, (anchor[1] + anchor[3]) / 2
-    r = ANCHOR_R * min(anchor[2] - anchor[0], anchor[3] - anchor[1])
-    ca, cb = int(np.floor((cx - r - x0) * w / (x1 - x0))), int(np.ceil((cx + r - x0) * w / (x1 - x0)))
-    ra, rb = int(np.floor((cy - r - y0) * h / (y1 - y0))), int(np.ceil((cy + r - y0) * h / (y1 - y0)))
-    ca, cb, ra, rb = max(0, ca), min(w, max(cb, ca + 1)), max(0, ra), min(h, max(rb, ra + 1))
-    return bool(ca < cb and ra < rb and m[ra:rb, ca:cb].any())
-
-
-def box_ellipse(box, W, H):
-    """Elliptical mask fallback removed: returns None to rely purely on detector masks."""
-    return None
 
 
 def find_subject(jpg, box, prev_box, W, H, frozen=False, return_all=False):

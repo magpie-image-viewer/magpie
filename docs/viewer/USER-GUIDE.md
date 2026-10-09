@@ -48,7 +48,7 @@ The viewer works for any subject. The box-based sharpness measurement is the cor
 | `--detector` | `on` | The subject networks. `off`: no neural network is loaded, and T tracks with the Template Tracker and a box only. The environment variable `MAGPIE_DETECTOR=off` does the same, and so does the older `MAGPIE_SUBJECT=0`. Not saved in `config.json`. `on` only means the networks can be used: without ncnn or onnxruntime and the model they stay off. |
 | `--box-backend` | `auto` | `auto` or `cpp`, the same: the box features of the analysis pass come from the C++ sharpness library, the only implementation. `python` and `numpy` (here, in `MAGPIE_BOX_BACKEND` or in an old saved setting) were removed: they print a warning and mean `cpp`. See [Box backend](#box-backend). |
 | `--owner` | `user` | Who started this viewer: `user`, `agent` or `agent:<session>`. Environment variable `MAGPIE_VIEWER_OWNER` sets the default. Recorded in `<scratch>/magpie-viewers/<pid>.json` so `python tools/viewers.py` can list and stop viewers by owner. `launch.py` accepts and passes it on. |
-| `--state-dir` | `field/_viewer` | Folder for the viewer's own files: cache, config, cull log, subject selections (`tracked.json`) and (unless `--ratings` is given) ratings. Point it at a scratch folder for tests. |
+| `--state-dir` | `field/_viewer` | Folder for the viewer's own files: cache, config, cull log, subject selections (`tracked.json`), marks (`marks.json`) and (unless `--ratings` is given) ratings. Point it at a scratch folder for tests. |
 
 At startup the server prints to stderr:
 
@@ -324,7 +324,7 @@ This section appears after you select a subject with T ([Selecting the subject (
 
 | Row | Meaning |
 |---|---|
-| Selected subject | The tracker, the frame you selected the subject on and the time, and whether the level came from the subject mask (*mask*), the Box Ellipse or the subject box (*box only*). This frame's level, p and rank are in the score block above. Shift+T clears the selection. |
+| Selected subject | The tracker, the frame you selected the subject on and the time, and whether the level came from the subject mask (*mask*) or the subject box (*box only*). This frame's level, p and rank are in the score block above. Shift+T clears the selection. |
 | Tracker | The tracker and how it placed this frame's box, with its confidence values (NCC, detector) where it has them, and the seed frame. |
 | Subject box level | The merged model's level and P(sharp) of the subject box (*JPEG + RAW* or *JPEG only*). Scores shown only. |
 | Detail Contrast · library p | The library's box-only p of the subject box and its level. Scores shown only. |
@@ -833,7 +833,7 @@ The viewer compares each frame with the one before it after undoing the pan of t
 
 Culling copies keepers to another folder without touching the raws. It works like FastStone's *Copy to* and in both modes.
 
-**Marks and the dock.** Under the image in viewer mode, and at the bottom of the window, the dock has a culling row, *Pick* (`p`), *Reject* (Shift+X), *Hero* (Shift+H) and *Copy…* (C), and the grade bar of the rating tools when they are on. A mark is only a label: nothing is copied, moved or deleted by it. Pick and Reject are exclusive (again clears), a rejected thumbnail is dimmed, and the *Show* filter can list the picked, the rejected or the unmarked frames. Marks and heroes are kept in the browser per folder, like your other preferences. Shift+D cycles the dock: culling and rating, rating only, culling only, hidden (the *Dock* button in **⋯** does the same).
+**Marks and the dock.** Under the image in viewer mode, and at the bottom of the window, the dock has a culling row, *Pick* (`p`), *Reject* (Shift+X), *Hero* (Shift+H) and *Copy…* (C), and the grade bar of the rating tools when they are on. A mark is only a label: nothing is copied, moved or deleted by it. Pick and Reject are exclusive (again clears), a rejected thumbnail is dimmed, and the *Show* filter can list the picked, the rejected or the unmarked frames. Marks and heroes are kept in the browser per folder, like your other preferences. The server also stores marks in `marks.json` in the state folder (`GET` and `POST /api/marks`), so they can survive a browser change; the page uses it once the page job lands. Shift+D cycles the dock: culling and rating, rating only, culling only, hidden (the *Dock* button in **⋯** does the same).
 
 ![The copy dialog](img/cull-dialog.png)
 
@@ -846,6 +846,10 @@ Culling copies keepers to another folder without touching the raws. It works lik
   5. Esc cancels. A click outside the dialog closes it.
 
 The frame that is copied is the one shown when you pressed the first C, even if the selection moved while the dialog was loading. While the dialog is open it takes every key, so you cannot rate or move by accident. A message at the bottom of the screen confirms `Copied FILE → FOLDER` or `FILE was already in FOLDER`, or shows the error. Copied frames get a `C` badge in the grid and the filmstrip and `copied → FOLDER` in the viewer HUD.
+
+### Copying many frames
+
+The server copies a list of frames in one go (`POST /api/cull/batch`, with a status and a cancel endpoint), the bulk copy behind the picked frames. It follows the rules of the single copy: the files are copied, never moved; a file that is already at the destination is skipped, never overwritten; only the last folder of the destination is created; a destination inside a browsed folder is refused; every attempt is added to the cull log.
 
 ### The copy list
 

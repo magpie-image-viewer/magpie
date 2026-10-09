@@ -95,7 +95,6 @@ from field import (
     diffraction,
     engines,
     focus_abs,
-    focus_engine,
     frame,
     optics,
     orf,
@@ -111,7 +110,6 @@ from field import merged  # noqa: E402
 from field import fastmeta  # noqa: E402
 from field import paths as mounts  # noqa: E402  (camera mount check)
 from field import viewer_registry  # noqa: E402
-from field import cull_worker, state_db  # noqa: E402
 
 OWNER = [viewer_registry.OWNER_DEFAULT]  # --owner of this process (one-element list: set in main)
 
@@ -406,9 +404,14 @@ CULLS_PATH = os.path.join(CACHE_DIR, 'culls.csv')
 CULL_COLS = ['time', 'path', 'dest', 'status']
 CULL_MARGIN = 256 * 1024 * 1024  # free space kept on the destination drive after a copy
 CULL_RECENT = 20  # copy folders kept in the C dialog's list (config.json cull_recent)
+CULL_BATCH_MAX = 5000  # files in one bulk copy (POST /api/cull/batch)
+CULL_BATCH_ERRORS = 50  # error lines kept per bulk copy
+CULL_BATCHES = 16  # bulk copies kept for status
+MARK_KEYS = ('pick', 'reject', 'hero')  # the flags of a mark (marks.json)
 
 TRACKED_PATH = os.path.join(CACHE_DIR, 'tracked.json')  # burst tracks applied to their bursts (POST /api/track)
 MANCHORS_PATH = os.path.join(CACHE_DIR, 'motion_anchors.json')  # the user's motion anchors (POST /api/motion/anchor)
+MARKS_PATH = os.path.join(CACHE_DIR, 'marks.json')  # the user's picks, rejects and heroes (POST /api/marks)
 SCORE_EVERY = 2.0  # s between burst re-scorings of a folder while its frames change (at most)
 SCORE_FIRST = 0.3  # s: the least gap between two re-scorings; while a folder loads the gap is 3 x the last scoring time
 SAVE_EVERY = 60.0  # s between cache saves during a long box-only pass
@@ -444,7 +447,7 @@ RATE_COLS += [c for c in RATE_COLS_SUBJECT if c not in RATE_COLS]
 
 def set_state_dir(d):
     """put the viewer's own files (cache, config, culls, default ratings) in folder d"""
-    global CACHE_DIR, CACHE_PATH, RATINGS_PATH, CONFIG_PATH, CULLS_PATH, TRACKED_PATH, MANCHORS_PATH
+    global CACHE_DIR, CACHE_PATH, RATINGS_PATH, CONFIG_PATH, CULLS_PATH, TRACKED_PATH, MANCHORS_PATH, MARKS_PATH
     CACHE_DIR = os.path.abspath(d)
     CACHE_PATH = os.path.join(CACHE_DIR, 'cache.json')
     RATINGS_PATH = os.path.join(CACHE_DIR, 'ratings_user.csv')
@@ -452,6 +455,7 @@ def set_state_dir(d):
     CULLS_PATH = os.path.join(CACHE_DIR, 'culls.csv')
     TRACKED_PATH = os.path.join(CACHE_DIR, 'tracked.json')
     MANCHORS_PATH = os.path.join(CACHE_DIR, 'motion_anchors.json')
+    MARKS_PATH = os.path.join(CACHE_DIR, 'marks.json')
 
 
 def sig(p):
@@ -1281,6 +1285,7 @@ class Cull:
 
     def __init__(self, csv_path, src_roots, recent=None, legacy_root=None):
         self.csv_path, self.lock = csv_path, threading.Lock()
+        self.batches, self.batch_seq = {}, 0  # bulk copies by id (batch_start)
         self.src_roots = [os.path.realpath(r) for r in src_roots]
         self.by_path = {}  # source path -> {dest folder: time} (copied or already there)
         self.used = {}  # dest folder -> time of the last copy into it
@@ -1405,44 +1410,119 @@ class Cull:
                 if not dest:
                     raise CullError(412, 'no folder has been copied into yet')
             dd = self.dest_dir(dest, new, near)
-            s = os.stat(src)
-            target = dd / os.path.basename(src)
-            status = None
-            if os.path.lexists(target):
-                try:
-                    t = os.stat(target)
-                except OSError:
-                    t = None
-                if t and t.st_size == s.st_size and abs(t.st_mtime - s.st_mtime) <= 2:
-                    status = 'already'
-                else:
-                    self.log(src, dd, 'error: a different file of that name exists')
-                    raise CullError(409, f'a different file named {target.name} is already in {dd.name}')
-            if status is None:
-                free = shutil.disk_usage(dd).free
-                if free < s.st_size + CULL_MARGIN:
-                    self.log(src, dd, 'error: not enough free space')
-                    raise CullError(507, f'not enough free space in {dd} ({free / 2**30:.1f} GB free)')
-                # shutil.copy2 semantics (data, then mtime and mode), but the target is opened with O_EXCL so a
-                # file that appears in the meantime is never overwritten; a partial copy of our own is removed
-                try:
-                    with open(src, 'rb') as fi, open(target, 'xb') as fo:
-                        shutil.copyfileobj(fi, fo, 4 * 1024 * 1024)
-                    shutil.copystat(src, target)
-                except FileExistsError:
-                    raise CullError(409, f'{target.name} appeared in {dd.name} during the copy')
-                except BaseException:
-                    try:
-                        os.unlink(target)
-                    except OSError:
-                        pass
-                    raise
-                status = 'copied'
-            self.log(src, dd, status)
-            self.by_path.setdefault(src, {})[str(dd)] = time.strftime('%Y-%m-%d %H:%M:%S')
-            self.used[str(dd)] = self.by_path[src][str(dd)]
+            out = self.copy_into(src, dd)
             self.remember(str(dd))
-            return dict(status=status, file=os.path.basename(src), dest=dd.name, dest_path=str(dd), size=s.st_size)
+            return out
+
+    def copy_into(self, src, dd):
+        """copy file src into folder dd (resolved, already checked by dest_dir; lock held) -> the reply dict, or
+        CullError: a file of that name there is 'already' when it has the same size and time, else 409 (never
+        overwritten); every attempt is appended to culls.csv"""
+        s = os.stat(src)
+        target = dd / os.path.basename(src)
+        status = None
+        if os.path.lexists(target):
+            try:
+                t = os.stat(target)
+            except OSError:
+                t = None
+            if t and t.st_size == s.st_size and abs(t.st_mtime - s.st_mtime) <= 2:
+                status = 'already'
+            else:
+                self.log(src, dd, 'error: a different file of that name exists')
+                raise CullError(409, f'a different file named {target.name} is already in {dd.name}')
+        if status is None:
+            free = shutil.disk_usage(dd).free
+            if free < s.st_size + CULL_MARGIN:
+                self.log(src, dd, 'error: not enough free space')
+                raise CullError(507, f'not enough free space in {dd} ({free / 2**30:.1f} GB free)')
+            # shutil.copy2 semantics (data, then mtime and mode), but the target is opened with O_EXCL so a
+            # file that appears in the meantime is never overwritten; a partial copy of our own is removed
+            try:
+                with open(src, 'rb') as fi, open(target, 'xb') as fo:
+                    shutil.copyfileobj(fi, fo, 4 * 1024 * 1024)
+                shutil.copystat(src, target)
+            except FileExistsError:
+                raise CullError(409, f'{target.name} appeared in {dd.name} during the copy')
+            except BaseException:
+                try:
+                    os.unlink(target)
+                except OSError:
+                    pass
+                raise
+            status = 'copied'
+        self.log(src, dd, status)
+        self.by_path.setdefault(src, {})[str(dd)] = time.strftime('%Y-%m-%d %H:%M:%S')
+        self.used[str(dd)] = self.by_path[src][str(dd)]
+        return dict(status=status, file=os.path.basename(src), dest=dd.name, dest_path=str(dd), size=s.st_size)
+
+    def batch_start(self, files, bad, dest):
+        """bulk copy: files (absolute paths of loaded frames) into folder dest (a folder of the list, else an
+        absolute path or one level of a new folder, as Cull.dest_dir with new) on a background thread; bad: the
+        paths already refused (counted as failed). The destination is checked here, so a refusal raises CullError
+        before anything starts -> {id, n}"""
+        with self.lock:
+            dd = self.dest_dir(dest, new=dest not in self.recent)
+            self.batch_seq += 1
+            bid = f'{int(time.time())}-{self.batch_seq}'
+            b = dict(
+                id=bid,
+                n=len(files) + len(bad),
+                done=len(bad),
+                copied=0,
+                skipped=0,
+                failed=len(bad),
+                running=True,
+                errors=list(bad[:CULL_BATCH_ERRORS]),
+                cancel=False,
+            )
+            self.batches[bid] = b
+            while len(self.batches) > CULL_BATCHES:  # the oldest finished batches go first
+                old = next((k for k, v in self.batches.items() if not v['running']), None)
+                if old is None:
+                    break
+                del self.batches[old]
+        threading.Thread(target=self.batch_run, args=(b, files, dd), name='cull-batch', daemon=True).start()
+        return dict(id=bid, n=b['n'])
+
+    def batch_run(self, b, files, dd):
+        """the batch thread: one file at a time under the lock, so a single copy and the batch never interleave"""
+        try:
+            for src in files:
+                if b['cancel']:
+                    break
+                try:
+                    with self.lock:
+                        r = self.copy_into(src, dd)
+                    b['copied' if r['status'] == 'copied' else 'skipped'] += 1
+                except CullError as e:
+                    # a different file of that name: skipped and named; no room or another error: failed
+                    b['skipped' if e.code == 409 else 'failed'] += 1
+                    if len(b['errors']) < CULL_BATCH_ERRORS:
+                        b['errors'].append(f'{os.path.basename(src)}: {e}')
+                except OSError as e:
+                    b['failed'] += 1
+                    if len(b['errors']) < CULL_BATCH_ERRORS:
+                        b['errors'].append(f'{os.path.basename(src)}: {type(e).__name__}: {e}')
+                b['done'] += 1
+            with self.lock:
+                if b['copied'] or b['skipped']:
+                    self.remember(str(dd))
+        finally:
+            b['running'] = False
+
+    def batch_status(self, bid):
+        """-> the batch's counters {id, n, done, copied, skipped, failed, running, errors}, or None (unknown id)"""
+        b = self.batches.get(bid) if isinstance(bid, str) else None
+        return None if b is None else {k: (list(v) if k == 'errors' else v) for k, v in b.items() if k != 'cancel'}
+
+    def batch_cancel(self, bid):
+        """stop batch bid after the file being copied -> its status, or None (unknown id)"""
+        b = self.batches.get(bid) if isinstance(bid, str) else None
+        if b is None:
+            return None
+        b['cancel'] = True
+        return self.batch_status(bid)
 
     def log(self, src, dd, status):
         os.makedirs(os.path.dirname(self.csv_path), exist_ok=True)
@@ -2522,23 +2602,6 @@ def frame_files(d, names):
 STORE = None
 RATES = None
 CULL = None
-STATE_DB = None
-CULL_WORKER = None
-
-
-def get_state_db():
-    global STATE_DB
-    if STATE_DB is None:
-        db_path = os.path.join(CACHE_DIR, 'state.db')
-        STATE_DB = state_db.StateDB(db_path, RATINGS_PATH)
-    return STATE_DB
-
-
-def get_cull_worker():
-    global CULL_WORKER
-    if CULL_WORKER is None:
-        CULL_WORKER = cull_worker.CullWorker(get_state_db(), CULLS_PATH)
-    return CULL_WORKER
 
 
 SCALE = BlurScale()
@@ -2572,6 +2635,7 @@ FRAME_MEAS = LRU(64)
 TRACK_LOCK = threading.Lock()  # one track at a time (the detector session and the CPU are shared)
 TRACKED_LOCK = threading.Lock()  # tracked.json: the applied tracks
 MANCHORS_LOCK = threading.Lock()  # motion_anchors.json: the user's motion anchors
+MARKS_LOCK = threading.Lock()  # marks.json: the user's picks, rejects and heroes
 SUBJ_LEVELS = ('sharp', 'likely', 'unsure', 'soft')  # the Subject Score levels that replace the box level
 # threads measuring a track's frames: 4 was the fastest and least energy per frame of 1-12 on 8 cores at 15 W
 TRACK_MEASURE_JOBS = max(1, min(4, cpus.usable()))
@@ -2829,6 +2893,26 @@ def manchors_save(t):
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(t, f, indent=1)
     os.replace(tmp, MANCHORS_PATH)
+
+
+def marks_load():
+    """marks.json: {folder: {file name: {pick, reject, hero (0 or 1)}}}, the user's picks, rejects and heroes (POST
+    /api/marks); a missing or broken file is empty"""
+    try:
+        with open(MARKS_PATH, encoding='utf-8') as f:
+            t = json.load(f)
+        return t if isinstance(t, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def marks_save(t):
+    """write marks.json atomically (a temporary file, then a rename)"""
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    tmp = MARKS_PATH + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(t, f, indent=1)
+    os.replace(tmp, MARKS_PATH)
 
 
 def manchors_of(d, fmap, names):
@@ -3354,34 +3438,38 @@ def selected_frame(p, auto=True, tracked=None):
 
 
 def anchor_of(fr, box):
-    """the anchor of a tracked frame for Mask Check and Anchor Zone -> (anchor box, single): the frame's single AF
-    box (af_boxes without a second box) when its centre lies inside the tracked box, so that the anchor is where
-    the camera aimed (the eye or head of a box_kind head / eye frame); else the tracked box. single: True when the
-    frame has exactly one AF box, False for several or none (Mask Check then does not run: nothing to aim at)"""
+    """the anchor of a tracked frame for Nearest Subject and Anchor Zone -> (anchor box, single). The frame's single
+    AF box when its centre lies inside the tracked box, so that the anchor is where the camera aimed (the eye or
+    head of a box_kind head / eye frame); for a frame with several AF boxes the bounding box of the in-focus ones
+    (the row's mbox); else the tracked box. single: True when the frame has exactly one AF box (Anchor Zone then
+    takes the zone that overlaps the anchor), False for several or none"""
     parts = [p for p in str(fr.get('af_boxes') or '').split(';') if p.strip()]
     af = parse_box(parts[0]) if len(parts) == 1 else None
     if af is not None:
         cx, cy = (af[0] + af[2]) / 2, (af[1] + af[3]) / 2
         if box[0] <= cx <= box[2] and box[1] <= cy <= box[3]:
             return tuple(af), True
+    elif fr.get('af_mode') == 'multi':
+        mb = parse_box(fr.get('mbox') or '')
+        if mb is not None:
+            return tuple(mb), False
     return tuple(box), af is not None
 
 
-def track_subject(jpg, W, H, box, iso, cls=None, anchor=None, frame_row=None, seg=None):
+def track_subject(jpg, W, H, box, iso, cls=None, anchor=None, frame_row=None):
     """the subject inside a tracked box, measured as the Subject mode does: the network's mask on a tight crop
     around box (subject.segment_box), the Subject-mode features on it (frame.subject_sources) and their
     Subject Score (cppmodel.classify_subject) -> dict(src, p, level, mask, sbox, conf). src: 'mask' (a mask was
     found and gave a level), 'box' (no mask found, or the mask's level is not a Subject level: the frame keeps the box
     measurement, p and level None). A detector mask is kept whenever one exists. cls: the selected subject's COCO
-    class (None: unknown), passed to subject.segment_box; the reply carries the class of the detection used.
+    class (None: unknown), passed to subject.segment_box with the anchor box (Nearest Subject); the reply carries the class of the detection used.
     anchor: (anchor box, single) of anchor_of, or None; Anchor Zone: with single True the zone (the reply's zone)
     is the sharpest one that overlaps the anchor box (subject_cpu.anchor_zone), else the sharpest of all.
     frame_row: the frame's row, whose aperture and sensor columns (diffraction.INPUTS) give the Subject Score
     its Diffraction Correction (None: not corrected)"""
-    if (
-        seg is None and subject.available()
-    ):  # the measuring threads share the session; subject._infer runs one model call at a time
-        seg = subject.segment_box(jpg, box, W, H, cls)
+    seg = None
+    if subject.available():  # the measuring threads share the session; subject._infer runs one model call at a time
+        seg = subject.segment_box(jpg, box, W, H, cls, anchor=anchor[0] if anchor else None)
     if seg is None or seg.get('mask') is None:
         return dict(src='box')
     src = 'mask'
@@ -3429,15 +3517,13 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
             fk = None
         return mk, fk
 
-    def subj(jpg, W, H, fr, box_i, cls_, seg=None):  # track_subject; its errors leave the box measurement standing
+    def subj(jpg, W, H, fr, box_i, cls_):  # track_subject; its errors leave the box measurement standing
         try:
-            return track_subject(
-                jpg, W, H, box_i, float(fr.get('iso') or math.nan), cls_, anchor_of(fr, box_i), fr, seg=seg
-            )
+            return track_subject(jpg, W, H, box_i, float(fr.get('iso') or math.nan), cls_, anchor_of(fr, box_i), fr)
         except Exception as e:
             return dict(src='box', why=f'{type(e).__name__}: {e}')
 
-    def meas(i, box_i, cls_, seg=None):  # frame i's measurement on box_i; errors become the frame's error
+    def meas(i, box_i, cls_):  # frame i's measurement on box_i; errors become the frame's error
         fr = fmap.get(names[i]) or {}
         try:
             jpg, W, H = read(i)
@@ -3446,11 +3532,11 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
                 # second thread next to the subject's (they are independent; the subject's is dropped when
                 # the box measurement fails, as if it never ran)
                 fm = ex.submit(track.measure, paths[i], jpg, fr, box_i)
-                sj = subj(jpg, W, H, fr, box_i, cls_, seg=seg)
+                sj = subj(jpg, W, H, fr, box_i, cls_)
                 m = fm.result()
             else:
                 m = track.measure(paths[i], jpg, fr, box_i)
-                sj = subj(jpg, W, H, fr, box_i, cls_, seg=seg) if nn and 'error' not in m else None
+                sj = subj(jpg, W, H, fr, box_i, cls_) if nn and 'error' not in m else None
             if nn and 'error' not in m:
                 m['subj'] = sj
                 if sj.get('src') == 'mask':
@@ -3465,21 +3551,13 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
                             fa_sm_mg_model=None,
                             fa_sm_mg_why=f'{type(e).__name__}: {e}',
                         )
-            if 'error' not in m:
-                try:
-                    t_src = 'subject_zone' if (sj and sj.get('src') == 'mask' and sj.get('zone')) else 'af_box'
-                    target_box = parse_box(sj.get('zone')) if (t_src == 'subject_zone') else box_i
-                    if target_box:
-                        m['focus'] = focus_engine.evaluate_target(paths[i], jpg, fr, target_box, target_source=t_src)
-                except Exception:
-                    pass
             return m
         except Exception as e:
             return dict(error=f'{type(e).__name__}: {e}')
 
-    def meas_bg(i, box_i, cls_, seg=None):  # a measurement during the track: its model calls give way to the tracker's
+    def meas_bg(i, box_i, cls_):  # a measurement during the track: its model calls give way to the tracker's
         with subject.background():
-            return meas(i, box_i, cls_, seg=seg)
+            return meas(i, box_i, cls_)
 
     # The frames are independent: measured on a few threads. A frame's measurement needs only its box and the
     # subject's class, so while the tracker runs each frame is measured as soon as the tracker places it
@@ -3497,7 +3575,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
             return
         _, fk = frame_key(i, r['box'], seed_cls[0])
         if fk is not None and i not in spec and FRAME_MEAS.peek(fk) is None:  # (Auto Seed measured the seed frame)
-            spec[i] = (fk, ex.submit(meas_bg, i, r['box'], seed_cls[0], r.get('seg')))
+            spec[i] = (fk, ex.submit(meas_bg, i, r['box'], seed_cls[0]))
 
     def run():
         r = res
@@ -3531,7 +3609,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
             if hit is not None:
                 ent['meas'][i] = (mk, copy.deepcopy(hit))
                 continue
-            todo[i] = (mk, fk, ex.submit(meas, i, r['box'], scls, r.get('seg')))
+            todo[i] = (mk, fk, ex.submit(meas, i, r['box'], scls))
         for i, (mk, fk, f) in todo.items():
             m = f.result()
             ent['meas'][i] = (mk, m)
@@ -3556,7 +3634,6 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
         fu = (sj.get('fusion') or {}) if onmask else {}
         zp = fu.get('fa_sm_mg_p')
         zfu = isinstance(zp, (int, float)) and math.isfinite(zp)  # the zone's Fusion Score is the headline
-        foc = m.get('focus') or {}
         rows.append(
             dict(
                 file=n,
@@ -3572,9 +3649,6 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
                 sub_p=sj.get('p') if onmask else None,
                 sub_level=sj.get('level') if onmask else None,
                 fusion=fu or None,
-                focus=foc or None,
-                unified_p=foc.get('p'),
-                unified_level=foc.get('level'),
                 how_p='fusion' if zfu else 'subject' if onmask else 'box',
                 subj_mask=sj.get('mask'),
                 crawl_mask=crawl_pack(r.get('mask'), r.get('crawl_box')) if tracker == 'crawl' else '',
@@ -3737,8 +3811,6 @@ class H(BaseHTTPRequestHandler):
                 return self.get_libview(u.path, q)
             if u.path == '/api/subject':
                 return self.get_subject(q)
-            if u.path == '/api/focus':
-                return self.get_focus(q)
             if u.path == '/api/focusmap':
                 return self.get_focusmap(q)
             if u.path == '/api/blur':
@@ -3778,13 +3850,15 @@ class H(BaseHTTPRequestHandler):
                 return self.json(dict(on=subject_af_fallback()))
             if u.path == '/api/autoseedset':
                 return self.json(dict(on=auto_seed_setting()))
+            if u.path == '/api/marks':
+                return self.get_marks(q)
             if u.path == '/api/ratings':
                 d = STORE.allowed(q.get('d'), want_dir=True)
                 if not d:
                     return self.json(dict(error='not under a root'), 403)
                 return self.json(RATES.folder(d))
-            if u.path == '/api/cull/status':
-                return self.get_cull_status(q)
+            if u.path == '/api/cull/batch/status':
+                return self.get_cull_batch_status(q)
             if u.path == '/api/cull/folders':
                 return self.json(dict(CULL.folders(), local=self.local()))
             if u.path == '/api/culls':
@@ -3843,16 +3917,8 @@ class H(BaseHTTPRequestHandler):
                 return self.json(dict(error=err), 403)
             if urlparse(self.path).path in ('/api/cull', '/api/cull/pick', '/api/cull/forget'):
                 return self.post_cull(urlparse(self.path).path)
-            if urlparse(self.path).path == '/api/cull/start':
-                return self.post_cull_start()
-            if urlparse(self.path).path == '/api/cull/cancel':
-                return self.post_cull_cancel()
-            if urlparse(self.path).path == '/api/ratings':
-                return self.post_ratings()
-            if urlparse(self.path).path == '/api/ratings/undo':
-                return self.post_ratings_undo()
-            if urlparse(self.path).path == '/api/ratings/redo':
-                return self.post_ratings_redo()
+            if urlparse(self.path).path in ('/api/cull/batch', '/api/cull/batch/cancel'):
+                return self.post_cull_batch(urlparse(self.path).path)
             if urlparse(self.path).path in ('/api/root/pick', '/api/root/add'):
                 return self.post_root(urlparse(self.path).path)
             if urlparse(self.path).path == '/api/occluder':
@@ -3875,6 +3941,8 @@ class H(BaseHTTPRequestHandler):
                 return self.post_target_track()
             if urlparse(self.path).path in ('/api/target/undo', '/api/target/clear'):
                 return self.post_target_undo()
+            if urlparse(self.path).path == '/api/marks':
+                return self.post_marks()
             if urlparse(self.path).path == '/api/motion/anchor':
                 return self.post_motion_anchor()
             if urlparse(self.path).path == '/api/autoseed':
@@ -3967,83 +4035,6 @@ class H(BaseHTTPRequestHandler):
                 },
             )
         )
-
-    def get_focus(self, q):
-        """GET /api/focus?p=FILE[&target=auto|af_box|subject|landmark][&box=x0,y0,x1,y1][&landmark=x,y]:
-        Unified Focus Rating & Sharpness Measurement Engine (Subsystem 1, field/focus_engine.py).
-        Applies the single 5-layer physical hierarchy:
-        Layer 1: Optical Limit (diffraction Airy ceiling & lens floor MTF)
-        Layer 2: Spatial Target Resolution (Priority 1 Landmark > Priority 2 Subject Anchor Zone > Priority 3 AF Box)
-        Layer 3: Hybrid Multi-Spectral Detail (RAW edge-gated cross-spectral power & JPEG steepness)
-        Layer 4: Sensor-Calibrated Noise Gating (rawgate frame noise calibration)
-        Layer 5: Unified Focus Verdict (merged P(sharp) logistic fusion into 4-tier levels).
-        """
-        p_in = q.get('p')
-        if p_in and not os.path.isabs(p_in):
-            if os.path.isfile(p_in):
-                p_in = os.path.abspath(p_in)
-            else:
-                for r in STORE.roots:
-                    cand = os.path.join(r, p_in)
-                    if os.path.isfile(cand):
-                        p_in = cand
-                        break
-        p = STORE.allowed(p_in)
-        if not p:
-            return self.json(dict(error='not under a root'), 403)
-        try:
-            from field import focus_engine
-        except Exception as e:
-            return self.json(dict(error=f'Focus engine unavailable ({type(e).__name__}: {e})'), 503)
-
-        d, name = os.path.dirname(p), os.path.basename(p)
-        st = STORE.folders.get(d) or {}
-        fr = dict((st.get('fmap') or {}).get(name) or {})
-        r = STORE.cache.get(sig(p)) or {}
-        row = dict(r)
-        row.update(fr)
-
-        target = q.get('target') or 'auto'
-        target_info = None
-        if q.get('box'):
-            bx = parse_box(q.get('box'))
-            if bx:
-                target_info = dict(box=bx)
-        if q.get('landmark'):
-            try:
-                parts = [float(v) for v in q.get('landmark').split(',') if v.strip()]
-                if len(parts) >= 2:
-                    target_info = dict(landmark=parts[:2])
-            except (ValueError, TypeError):
-                pass
-
-        subject_info = None
-        sel, _ = selected_frame(p, True) if target in ('auto', 'subject') else (None, None)
-        if sel:
-            sj = _ent_subj(sel)
-            subject_info = dict(
-                box=sj.get('box') or (sel[5] if len(sel) > 5 else None),
-                zone=sj.get('zone'),
-                mask=sj.get('mask'),
-            )
-        elif row.get('subj_box'):
-            subject_info = dict(box=row.get('subj_box'))
-
-        try:
-            jpg = full_bytes(p)
-            res = focus_engine.evaluate_frame(
-                p,
-                jpg=jpg,
-                row=row,
-                target_info=target_info,
-                subject_info=subject_info,
-                target=target,
-            )
-            res['file'] = name
-            return self.json(res)
-        except Exception as e:
-            traceback.print_exc()
-            return self.json(dict(error=f'Focus evaluation failed ({type(e).__name__}: {e})'), 500)
 
     def get_blur(self, q):
         """GET /api/blur?p=FILE[&src=af|subject]: the Blur Meter of one frame with its tiles, for the page's Motion overlay
@@ -4765,6 +4756,71 @@ class H(BaseHTTPRequestHandler):
         finally:
             CACHES_LOCK.release()
 
+    def get_marks(self, q):
+        """GET /api/marks?d=FOLDER: the user's marks of the folder -> {marks: {file name: {pick, reject, hero}}}"""
+        d = STORE.allowed(q.get('d'), want_dir=True)
+        if not d:
+            return self.json(dict(error='not under a root'), 403)
+        with MARKS_LOCK:
+            ents = marks_load().get(d)
+        return self.json(dict(marks=ents if isinstance(ents, dict) else {}))
+
+    def post_marks(self):
+        """POST /api/marks {d, name, pick?, reject?, hero?}: merge the given flags (0 or 1) into the file's mark in
+        marks.json (the state folder) -> {ok, name, mark}. Pick and reject are exclusive: setting one to 1 clears the
+        other; a mark with all three at 0 is dropped. One hero per burst is the page's rule"""
+        n = self.clen(4096)
+        if n is None:
+            return
+        try:
+            q = json.loads(self.rfile.read(n) or b'{}')
+        except ValueError:
+            return self.json(dict(error='bad JSON'), 400)
+        if not isinstance(q, dict):
+            return self.json(dict(error='bad JSON'), 400)
+        d = STORE.allowed(q.get('d'), want_dir=True)
+        if not d:
+            return self.json(dict(error='not under a root'), 403)
+        name = q.get('name')
+        if (
+            not isinstance(name, str)
+            or not name
+            or '\0' in name
+            or os.path.basename(name) != name
+            or name in ('.', '..')
+        ):
+            return self.json(dict(error='name must be a file name'), 400)
+        new = {}
+        for k in MARK_KEYS:
+            if k in q:
+                if q[k] not in (0, 1, True, False):
+                    return self.json(dict(error=f'{k} must be 0 or 1'), 400)
+                new[k] = int(q[k])
+        if not new:
+            return self.json(dict(error='nothing to do'), 400)
+        with MARKS_LOCK:
+            t = marks_load()
+            ents = t.get(d) if isinstance(t.get(d), dict) else {}
+            cur = ents.get(name) if isinstance(ents.get(name), dict) else {}
+            mark = {k: int(bool(cur.get(k))) for k in MARK_KEYS}
+            mark.update(new)
+            if new.get('pick') and 'reject' not in new:
+                mark['reject'] = 0
+            if new.get('reject') and 'pick' not in new:
+                mark['pick'] = 0
+            if mark['pick'] and mark['reject']:
+                return self.json(dict(error='pick and reject are exclusive'), 400)
+            if any(mark.values()):
+                ents[name] = mark
+            else:
+                ents.pop(name, None)
+            if ents:
+                t[d] = ents
+            else:
+                t.pop(d, None)
+            marks_save(t)
+        return self.json(dict(ok=True, name=name, mark=mark))
+
     def post_motion_anchor(self):
         """POST /api/motion/anchor {p, box | point | clear | clear_all}: the User Anchor of the Pan Diff target track
         (motion_anchors.json in the state folder, one per frame). box: [x0, y0, x1, y1] in full px, stored as given.
@@ -4888,34 +4944,11 @@ class H(BaseHTTPRequestHandler):
     def get_target_candidates(self, q):
         """GET /api/target/candidates?p=FILE: unified candidate discovery for magnetic snapping (Layer 2 blobs,
         Layer 4 eye/landmarks, and priors)."""
-        p_in = q.get('p')
-        if p_in and not os.path.isabs(p_in):
-            if os.path.isfile(p_in):
-                p_in = os.path.abspath(p_in)
-            else:
-                for r in STORE.roots:
-                    cand = os.path.join(r, p_in)
-                    if os.path.isfile(cand):
-                        p_in = cand
-                        break
-        p = STORE.allowed(p_in)
-        if not p:
-            b_val = q.get('burst')
-            d_val = STORE.allowed(q.get('dir'), want_dir=True) or (STORE.roots[0] if STORE.roots else None)
-            if b_val is not None and d_val:
-                st = STORE.loaded(d_val) or {}
-                frames = st.get('frames') or []
-                try:
-                    b_int = int(b_val)
-                    b_frames = [f['file'] for f in frames if f.get('burst') == b_int]
-                    if b_frames:
-                        p = os.path.join(d_val, b_frames[0])
-                except (ValueError, TypeError):
-                    pass
+        p = STORE.allowed(q.get('p'))
         if not p:
             return self.json(dict(error='not under a root'), 403)
         try:
-            from field import motion, target
+            from field import target
         except Exception as e:
             return self.json(dict(error=f'target tracker unavailable ({type(e).__name__}: {e})'), 503)
         try:
@@ -5615,23 +5648,19 @@ class H(BaseHTTPRequestHandler):
             traceback.print_exc()
             return self.json(dict(error=f'{type(e).__name__}: {e}'), 500)
 
-    def get_cull_status(self, q):
-        """GET /api/cull/status?task_id=...: live progress and telemetry of background cull batch."""
-        task_id = q.get('task_id')
-        if not task_id:
-            return self.json(dict(error='task_id is required'), 400)
-        worker = get_cull_worker()
-        st = worker.get_status(task_id)
-        if not st:
-            return self.json(dict(error='task not found'), 404)
-        return self.json(dict(ok=True, **st))
+    def get_cull_batch_status(self, q):
+        """GET /api/cull/batch/status?id=...: the progress of a bulk copy -> {id, n, done, copied, skipped, failed,
+        running, errors}"""
+        st = CULL.batch_status(q.get('id'))
+        if st is None:
+            return self.json(dict(error='no such batch'), 404)
+        return self.json(st)
 
-    def post_cull_start(self):
-        """POST /api/cull/start {files: [...], dest_dir: "..."}:
-        Start non-blocking asynchronous culling batch (field/cull_worker.py).
-        Returns 202 Accepted with task_id and initial queued telemetry.
-        """
-        n = self.clen(1048576)
+    def post_cull_batch(self, path):
+        """POST /api/cull/batch {files: [paths], dest}: copy the frames of loaded folders into folder dest on a
+        background thread (the rules of Cull.copy: copy only, never overwrite, one new folder level, outside the
+        browsed roots) -> {id, n}; POST /api/cull/batch/cancel {id}: stop after the file being copied"""
+        n = self.clen(4 * 1024 * 1024)
         if n is None:
             return
         try:
@@ -5640,135 +5669,43 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='bad JSON'), 400)
         if not isinstance(q, dict):
             return self.json(dict(error='bad JSON'), 400)
-
-        dest_dir = q.get('dest_dir')
-        if not dest_dir or not isinstance(dest_dir, str):
-            return self.json(dict(error='no dest_dir given'), 400)
-        dest_dir = os.path.abspath(os.path.expanduser(dest_dir.strip()))
-
-        if mounts.camera_mount(dest_dir):
-            return self.json(dict(error='a camera mount (PTP/MTP) cannot take copies'), 403)
-        if any(inside(dest_dir, r) for r in (STORE.roots if STORE else [])):
-            return self.json(dict(error='inside a folder the viewer browses (raws are read-only)'), 403)
-
-        raw_files = q.get('files') or []
-        if isinstance(raw_files, str):
-            raw_files = [raw_files]
-        if not isinstance(raw_files, list) or not raw_files:
-            return self.json(dict(error='no files given'), 400)
-
-        valid_files = []
-        for f in raw_files:
-            p = STORE.allowed(f) if STORE else f
-            if p and os.path.isfile(p):
-                valid_files.append(p)
-
-        if not valid_files:
-            return self.json(dict(error='no valid files found under browsed roots'), 400)
-
-        worker = get_cull_worker()
-        task_id = worker.start_cull(valid_files, dest_dir)
-        st = worker.get_status(task_id) or {}
-
-        return self.json(
-            dict(
-                ok=True,
-                task_id=task_id,
-                status=st.get('status', 'queued'),
-                total_files=st.get('total_files', len(valid_files)),
-                total_bytes=st.get('total_bytes', 0),
-                dest_dir=dest_dir,
-            ),
-            202,
-        )
-
-    def post_cull_cancel(self):
-        """POST /api/cull/cancel?task_id=... or body {task_id: ...}: cancel an active background cull task."""
-        task_id = None
-        u = urlparse(self.path)
-        q = {k: v[0] for k, v in parse_qs(u.query).items()}
-        if q.get('task_id'):
-            task_id = q['task_id']
-        else:
-            n = self.clen(4096)
-            if n:
-                try:
-                    b = json.loads(self.rfile.read(n) or b'{}')
-                    if isinstance(b, dict):
-                        task_id = b.get('task_id')
-                except Exception:
-                    pass
-
-        if not task_id:
-            return self.json(dict(error='task_id is required'), 400)
-        worker = get_cull_worker()
-        ok = worker.cancel_cull(task_id)
-        if not ok:
-            return self.json(dict(error='task not found'), 404)
-        return self.json(dict(ok=True, task_id=task_id, status='cancelled'))
-
-    def post_ratings(self):
-        """POST /api/ratings: atomic transactional frame rating (field/state_db.py).
-        Body: {path, rating, pick, reject, color_label, target_source, p_sharp, focus: [x,y], grade, tags}
-        or batch: {items: [...]}
-        """
-        n = self.clen(65536)
-        if n is None:
-            return
         try:
-            q = json.loads(self.rfile.read(n) or b'{}')
-        except ValueError:
-            return self.json(dict(error='bad JSON'), 400)
-        if not isinstance(q, dict):
-            return self.json(dict(error='bad JSON'), 400)
-
-        db = get_state_db()
-        if 'items' in q and isinstance(q['items'], list):
-            res = db.bulk_rate(q['items'])
-            return self.json(dict(ok=True, count=len(res), undo_available=db.can_undo()))
-
-        p = STORE.allowed(q.get('path') or q.get('p'))
-        if not p:
-            return self.json(dict(error='bad path or rating'), 400)
-
-        res = db.rate_frame(
-            path=p,
-            rating=q.get('rating', 0),
-            pick=q.get('pick', 0),
-            reject=q.get('reject', 0),
-            color_label=q.get('color_label', ''),
-            target_source=q.get('target_source', ''),
-            p_sharp=q.get('p_sharp'),
-            focus=q.get('focus'),
-            grade=q.get('grade', ''),
-            tags=q.get('tags'),
-        )
-        return self.json(
-            dict(
-                ok=True,
-                file=res['file'],
-                rating=res['rating'],
-                pick=res['pick'],
-                reject=res['reject'],
-                undo_available=db.can_undo(),
-            )
-        )
-
-    def post_ratings_undo(self):
-        """POST /api/ratings/undo: revert latest rating mutation (field/state_db.py)."""
-        db = get_state_db()
-        res = db.undo()
-        if not res:
-            return self.json(dict(ok=False, error='nothing to undo'), 400)
-        return self.json(dict(ok=True, action='undo', restored=res, redo_available=db.can_redo()))
-
-    def post_ratings_redo(self):
-        """POST /api/ratings/redo: re-apply undone rating mutation (field/state_db.py)."""
-        db = get_state_db()
-        res = db.redo()
-        if not res:
-            return self.json(dict(ok=False, error='nothing to redo'), 400)
-        return self.json(dict(ok=True, action='redo', restored=res, undo_available=db.can_undo()))
+            if path == '/api/cull/batch/cancel':
+                st = CULL.batch_cancel(q.get('id'))
+                if st is None:
+                    return self.json(dict(error='no such batch'), 404)
+                return self.json(st)
+            files, dest = q.get('files'), q.get('dest')
+            if not isinstance(files, list) or not files or len(files) > CULL_BATCH_MAX:
+                return self.json(dict(error=f'files must be a list of 1 to {CULL_BATCH_MAX} paths'), 400)
+            if not isinstance(dest, str) or not dest.strip() or '\0' in dest:
+                return self.json(dict(error='no folder given'), 400)
+            if dest not in CULL.recent and not self.local():
+                # a folder outside the list can be anywhere on this computer: only its own browser may name one
+                return self.json(
+                    dict(error='new copy folders can be chosen only from a browser on the viewer\'s computer'), 403
+                )
+            good, bad = [], []
+            for src in files:
+                ap = (
+                    os.path.abspath(src)
+                    if isinstance(src, str) and src and '\0' not in src and os.path.isabs(src)
+                    else None
+                )
+                d = STORE.allowed(os.path.dirname(ap), want_dir=True) if ap else None
+                st = STORE.loaded(d) if d else None
+                if st and ap in st['paths']:  # only a frame of a folder the viewer has loaded
+                    good.append(ap)
+                else:
+                    bad.append(f'{src if isinstance(src, str) else "?"}: not a frame of a loaded folder')
+            if not good:
+                return self.json(dict(error='no file is a frame of a loaded folder'), 403)
+            return self.json(CULL.batch_start(good, bad, dest))
+        except CullError as e:
+            return self.json(dict(error=str(e)), e.code)
+        except OSError as e:
+            traceback.print_exc()
+            return self.json(dict(error=f'{type(e).__name__}: {e}'), 500)
 
 
 def lan_ip():
@@ -5783,7 +5720,7 @@ def lan_ip():
 
 
 def main():
-    global STORE, RATES, CULL, STATE_DB, CULL_WORKER
+    global STORE, RATES, CULL
     warnings.filterwarnings('ignore', category=RuntimeWarning)
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument(
@@ -5922,9 +5859,6 @@ def main():
     STORE = Store(roots, a.j, mode, box, det_off, nn_on, det_why if not det_on else '')
     STORE.eng_forced = forced
     RATES = Ratings(os.path.abspath(a.ratings))
-    state_db_path = os.path.join(CACHE_DIR, 'state.db')
-    STATE_DB = state_db.StateDB(state_db_path, os.path.abspath(a.ratings))
-    CULL_WORKER = cull_worker.CullWorker(STATE_DB, CULLS_PATH)
     cfg = load_config()
     CULL = Cull(
         CULLS_PATH,

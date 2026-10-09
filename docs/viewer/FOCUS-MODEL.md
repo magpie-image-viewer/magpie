@@ -650,13 +650,13 @@ Since `SM_V` `m6` (*Anchor Zone*, proposed) the zone of a tracked frame is the s
 
 with `b_miss` in place of the outline term when `ob_q25_best` was not measured. `cppmodel.SUBJECT_VARIANT` (`'best'`, the sharpest 3 × 3-tile zone) selects the feature set; `'all'` gives every qualifying tile after rejection, `'raw'` all tiles without rejection. The variant and the coefficients go together: setting `SUBJECT_VARIANT = 'all'` needs the `all` coefficients below.
 
-When the detector gives no mask for a tracked box, the mask is the ellipse inscribed in the box (Box Ellipse, `subject.box_ellipse`); the features and the score are the same as for a detector mask. Most sharp frames of a high-ISO, small-aperture stack fall here, because the detector's confidence floor (`subject.CONF_MIN` 0.20) drops the subject. The same ellipse replaces a detector mask that does not cover the anchor (Mask Check, `subject.mask_covers`): the anchor is the frame's single AF box when its centre lies inside the tracked box, else the tracked box, and the mask covers it when a mask pixel lies within 1/8 of the anchor box's short side of its centre. There is no size or confidence rule; with several AF boxes or none the check does not run.
+A tracked box is scored on the detector's mask (`subject.segment_box`). When the crop holds several instances, Nearest Subject picks the one whose nearest mask pixel lies closest to the anchor's centre (a tie, within 1 px, goes to the larger overlap of its box with the anchor); the anchor is the frame's single AF box when its centre lies inside the tracked box, the bounding box of the in-focus AF boxes when there are several, else the tracked box. A box with no detection or no mask keeps the box measurement (Detail Contrast); no ellipse stands in for the mask (Box Ellipse and Mask Check were removed in track version `t14`). The `best` coefficients below were fitted when the high-ISO stack frames without a mask were scored on the ellipse inscribed in the box, which is why they are listed under that source; the fit is not redone.
 
 The `best` coefficients (the default since 2026-09-30) are a ridge logistic (lam 0.01, the same fit as below) on the 226 rated frames that have a sharpest-zone measurement plus the 149 measured frames of 7 high-ISO stacks of one scene (32 sharp; labels from an agent's RAW band-pass curve, not human ratings), a stack frame weighing 0.05 of a rated frame so the shift from the rated-frames-only fit stays small:
 
 | Source | b0 | b_c | b_n | b_ob | b_miss |
 |---|---|---|---|---|---|
-| YOLO or Box Ellipse, `best` | 0.13937 | 63.52479 | −63.25354 | −1.85621 | −4.14743 |
+| YOLO (fitted with Box Ellipse stack frames), `best` | 0.13937 | 63.52479 | −63.25354 | −1.85621 | −4.14743 |
 
 The stack labels are few (7 stacks, one scene), so the fit stays close to the rated frames. The `best` features separate a sharp frame from a soft one at ISO 12800 only weakly, so the score ranks such frames but seldom reaches the *sharp* level on them; `notes/2026-09-30-subject-ellipse.md` has the numbers.
 

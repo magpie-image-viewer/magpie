@@ -202,6 +202,12 @@ curl -s -H "$J" -d "{\"path\":\"$D/R52_6477.CR3\",\"dest\":\"picks\",\"new\":tru
 curl -s -H "$J" -d "{\"path\":\"$D/R52_6476.CR3\",\"dest\":\"$D/x\",\"new\":true}" "$B/api/cull"              # 403: inside a root
 curl -s -H "$J" -d "{\"path\":\"$D/R52_6476.CR3\",\"dest\":\"../x\",\"new\":true}" "$B/api/cull"              # 400
 curl -s "$B/api/cull/folders"
+# bulk copy (copy, never move; the second run skips every file; a destination whose parent is missing gives 404)
+curl -s -H "$J" -d "{\"files\":[\"$D/R52_6476.CR3\",\"$D/R52_6477.CR3\"],\"dest\":\"<scratch>/cull/bulk\"}" "$B/api/cull/batch"   # {id, n}
+curl -s "$B/api/cull/batch/status?id=<id>"
+# marks (marks.json in the state folder): pick and reject are exclusive; the file survives a restart
+curl -s -H "$J" -d "{\"d\":\"$D\",\"name\":\"R52_6476.CR3\",\"pick\":1}" "$B/api/marks"
+curl -s "$B/api/marks?d=$D"
 ```
 
 The folder must have been loaded through `/api/folder` first, otherwise the copy returns 403. Afterwards:
