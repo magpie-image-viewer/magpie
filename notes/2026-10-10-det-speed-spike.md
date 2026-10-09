@@ -83,3 +83,10 @@ python analysis-scripts/track/det_speed_eval.py report --out <scratch>/out
 ```
 
 `<models>` holds `yolo11{m,s,n}-seg.onnx` and the `.ncnn.param` / `.ncnn.bin` pairs.
+
+## Decision (user, 2026-10-10)
+
+"Go for the m fp16 model. The rest - drop." YOLO11m-seg in fast mode (ncnn fp16 on the GPU) is the detector for the
+tracker. The viewer and `launch.py` already default to `--det-mode fast` (`af_viewer.py` main, `launch.py` step 7), so no
+runtime change is needed; a viewer whose saved setting says `exact` must be switched in Settings. The s and n models and
+the profiling of the non-detector part of a tracker frame are dropped.
