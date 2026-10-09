@@ -1184,23 +1184,29 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
-    cursor: grab;
+    cursor: zoom-in;
     display: flex;
     align-items: center;
     justify-content: center;
     z-index: 10;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
   }
-  .viewer-viewport-wrap:active { cursor: grabbing; }
+  .viewer-viewport-wrap.zoomed { cursor: grab; }
+  .viewer-viewport-wrap.panning { cursor: grabbing !important; }
 
   /* Full Image Canvas and Overlays - Fixed in place full-screen */
   #viewerCanvasContainer {
     position: relative;
-    transform-origin: 50% 50%;
-    transition: transform 0.08s ease-out;
+    transform-origin: 0 0;
+    transition: transform 0.12s ease-out;
+    will-change: transform;
   }
   #viewerCanvas {
     display: block;
     box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+    pointer-events: none;
   }
 
   /* HUD Reticles */
@@ -2743,6 +2749,14 @@ let compareMode = false;
 let exifCardExpanded = false;
 let zoomTargetMode = 0;
 let zoomScale = 1.0;
+let panX = 0;
+let panY = 0;
+let isPanning = false;
+let panStartX = 0;
+let panStartY = 0;
+let panOriginX = 0;
+let panOriginY = 0;
+let hasDragged = false;
 let lastCPressTime = 0;
 const undoStack = [];
 
@@ -3252,12 +3266,12 @@ function openFullViewer(frame, burst) {
   viewerActive = true;
   document.getElementById('viewerMode').classList.add('active');
 
-  zoomTargetMode = 0;
-  zoomScale = 1.0;
-  applyZoomTarget();
+  resetZoomToFit(false);
 
   selectFrame(frame);
   renderFilmstrip();
+  renderViewerCanvas();
+  renderPipNavigator();
 }
 
 function closeFullViewer() {
@@ -3286,6 +3300,60 @@ function closeViewerMenus() {
   document.getElementById('viewerInfoMenu')?.classList.remove('open');
 }
 
+function applyTransform(animate = true) {
+  const container = document.getElementById('viewerCanvasContainer');
+  const vpWrap = document.getElementById('viewportWrap');
+  if (!container) return;
+  container.style.transition = animate ? 'transform 0.12s ease-out' : 'none';
+  container.style.transformOrigin = '0 0';
+  container.style.transform = `translate(${panX}px, ${panY}px) scale(${zoomScale})`;
+  if (vpWrap) {
+    vpWrap.classList.toggle('zoomed', zoomScale > 1.0);
+    if (!isPanning) {
+      vpWrap.style.cursor = zoomScale > 1.0 ? 'grab' : 'zoom-in';
+    }
+  }
+  if (viewerActive) renderPipNavigator();
+}
+
+function resetZoomToFit(animate = true) {
+  zoomScale = 1.0;
+  panX = 0;
+  panY = 0;
+  zoomTargetMode = 0;
+  applyTransform(animate);
+  const vpWrap = document.getElementById('viewportWrap');
+  if (vpWrap) {
+    vpWrap.classList.remove('zoomed', 'panning');
+    vpWrap.style.cursor = 'zoom-in';
+  }
+  showToast('Zoom: Fit Image (100%)', '🔍');
+}
+
+function zoomToCursor(clientX, clientY, targetScale, animate = true) {
+  const vpWrap = document.getElementById('viewportWrap');
+  if (!vpWrap) return;
+  const vpRect = vpWrap.getBoundingClientRect();
+  const W = 1600;
+  const H = 1067;
+  // Natural unzoomed top-left relative to viewport
+  const L0 = vpRect.left + (vpRect.width - W) / 2;
+  const T0 = vpRect.top + (vpRect.height - H) / 2;
+
+  // Image coordinates (0..1600, 0..1067) under cursor before zoom
+  const u = (clientX - L0 - panX) / zoomScale;
+  const v = (clientY - T0 - panY) / zoomScale;
+
+  zoomScale = targetScale;
+  panX = clientX - L0 - u * zoomScale;
+  panY = clientY - T0 - v * zoomScale;
+
+  applyTransform(animate);
+  vpWrap.classList.toggle('zoomed', zoomScale > 1.0);
+  vpWrap.style.cursor = zoomScale > 1.0 ? 'grab' : 'zoom-in';
+  showToast(`Zoom: ${Math.round(zoomScale * 100)}% (Cursor Centered)`, '🔍');
+}
+
 function cycleZoomTarget() {
   zoomTargetMode = (zoomTargetMode + 1) % 4;
   applyZoomTarget();
@@ -3293,79 +3361,74 @@ function cycleZoomTarget() {
 
 function applyZoomTarget() {
   const container = document.getElementById('viewerCanvasContainer');
-  if (!activeFrame) return;
+  const vpWrap = document.getElementById('viewportWrap');
+  if (!activeFrame || !container || !vpWrap) return;
 
   const W = 1600;
   const H = 1067;
 
   if (zoomTargetMode === 0) {
-    zoomScale = 1.0;
-    container.style.transformOrigin = '50% 50%';
-    container.style.transform = 'scale(1.0)';
-    showToast('Zoom: Fit Image (100%)', '🔍');
+    resetZoomToFit(true);
   } else if (zoomTargetMode === 1) {
     zoomScale = 2.5;
-    const eyeX = activeFrame.eyeLandmark[0];
-    const eyeY = activeFrame.eyeLandmark[1];
-    const origX = (eyeX / W) * 100;
-    const origY = (eyeY / H) * 100;
-    container.style.transformOrigin = `${origX}% ${origY}%`;
-    container.style.transform = `scale(${zoomScale})`;
+    const eyeX = activeFrame.eyeLandmark ? activeFrame.eyeLandmark[0] : 800;
+    const eyeY = activeFrame.eyeLandmark ? activeFrame.eyeLandmark[1] : 533.5;
+    panX = (W / 2) - eyeX * zoomScale;
+    panY = (H / 2) - eyeY * zoomScale;
+    applyTransform(true);
     showToast('Zoom: Subject (Eye Landmark 250%)', '🎯');
   } else if (zoomTargetMode === 2) {
     zoomScale = 2.0;
-    const afCenterX = (activeFrame.afBox[0] + activeFrame.afBox[2]) / 2;
-    const afCenterY = (activeFrame.afBox[1] + activeFrame.afBox[3]) / 2;
-    const origX = (afCenterX / W) * 100;
-    const origY = (afCenterY / H) * 100;
-    container.style.transformOrigin = `${origX}% ${origY}%`;
-    container.style.transform = `scale(${zoomScale})`;
+    const afCenterX = activeFrame.afBox ? (activeFrame.afBox[0] + activeFrame.afBox[2]) / 2 : 800;
+    const afCenterY = activeFrame.afBox ? (activeFrame.afBox[1] + activeFrame.afBox[3]) / 2 : 533.5;
+    panX = (W / 2) - afCenterX * zoomScale;
+    panY = (H / 2) - afCenterY * zoomScale;
+    applyTransform(true);
     showToast('Zoom: AF Box Area (200%)', '🎯');
   } else if (zoomTargetMode === 3) {
     zoomScale = 2.0;
-    container.style.transformOrigin = '50% 50%';
-    container.style.transform = `scale(${zoomScale})`;
+    panX = (W / 2) - (W / 2) * zoomScale;
+    panY = (H / 2) - (H / 2) * zoomScale;
+    applyTransform(true);
     showToast('Zoom: Image Center (200%)', '🔍');
   }
-
-  if (viewerActive) renderPipNavigator();
 }
 
 function renderPipNavigator() {
   const pip = document.getElementById('pipCanvas');
+  if (!pip || !activeFrame || !activeBurst) return;
   const ctx = pip.getContext('2d');
   const frameIdx = activeBurst.frames.indexOf(activeFrame);
   drawWildlife(ctx, pip.width, pip.height, activeBurst.species, frameIdx, activeFrame.level);
 
   // Draw mini AF reticle box and green target landmark circle on mini canvas
-  if (activeFrame) {
-    const sx = pip.width / 1600;
-    const sy = pip.height / 1067;
-    if (activeFrame.afBox) {
-      const afX = activeFrame.afBox[0] * sx;
-      const afY = activeFrame.afBox[1] * sy;
-      const afW = (activeFrame.afBox[2] - activeFrame.afBox[0]) * sx;
-      const afH = (activeFrame.afBox[3] - activeFrame.afBox[1]) * sy;
-      ctx.strokeStyle = '#ef4444';
-      ctx.lineWidth = 1.2;
-      ctx.strokeRect(afX, afY, afW, afH);
-    }
-    if (activeFrame.eyeLandmark) {
-      const eyeX = activeFrame.eyeLandmark[0] * sx;
-      const eyeY = activeFrame.eyeLandmark[1] * sy;
-      ctx.strokeStyle = '#00e676';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.arc(eyeX, eyeY, 3, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = '#00e676';
-      ctx.beginPath();
-      ctx.arc(eyeX, eyeY, 1, 0, Math.PI * 2);
-      ctx.fill();
-    }
+  const sx = pip.width / 1600;
+  const sy = pip.height / 1067;
+  if (activeFrame.afBox) {
+    const afX = activeFrame.afBox[0] * sx;
+    const afY = activeFrame.afBox[1] * sy;
+    const afW = (activeFrame.afBox[2] - activeFrame.afBox[0]) * sx;
+    const afH = (activeFrame.afBox[3] - activeFrame.afBox[1]) * sy;
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(afX, afY, afW, afH);
+  }
+  if (activeFrame.eyeLandmark) {
+    const eyeX = activeFrame.eyeLandmark[0] * sx;
+    const eyeY = activeFrame.eyeLandmark[1] * sy;
+    ctx.strokeStyle = '#00e676';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(eyeX, eyeY, 3, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#00e676';
+    ctx.beginPath();
+    ctx.arc(eyeX, eyeY, 1, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   const rect = document.getElementById('pipRect');
+  if (!rect) return;
   if (zoomScale <= 1.0) {
     rect.style.display = 'none';
   } else {
@@ -3373,17 +3436,18 @@ function renderPipNavigator() {
     rect.style.border = '2px solid #eab308';
     rect.style.background = 'transparent';
 
-    let normX = 0.5, normY = 0.5;
-    if (zoomTargetMode === 1 && activeFrame) {
-      normX = activeFrame.eyeLandmark[0] / 1600;
-      normY = activeFrame.eyeLandmark[1] / 1067;
-    } else if (zoomTargetMode === 2 && activeFrame) {
-      normX = (activeFrame.afBox[0] + activeFrame.afBox[2]) / 2 / 1600;
-      normY = (activeFrame.afBox[1] + activeFrame.afBox[3]) / 2 / 1067;
-    }
+    const vpWrap = document.getElementById('viewportWrap');
+    const vpW = vpWrap ? vpWrap.clientWidth : 1600;
+    const vpH = vpWrap ? vpWrap.clientHeight : 1067;
 
-    const rw = 140 / zoomScale;
-    const rh = 93 / zoomScale;
+    const imgCenterX = (800 - panX) / zoomScale;
+    const imgCenterY = (533.5 - panY) / zoomScale;
+
+    const normX = Math.max(0, Math.min(1, imgCenterX / 1600));
+    const normY = Math.max(0, Math.min(1, imgCenterY / 1067));
+
+    const rw = Math.max(16, Math.min(140, (vpW / zoomScale) * sx));
+    const rh = Math.max(12, Math.min(93, (vpH / zoomScale) * sy));
     const rx = Math.max(0, Math.min(140 - rw, normX * 140 - rw / 2));
     const ry = Math.max(0, Math.min(93 - rh, normY * 93 - rh / 2));
     rect.style.left = `${rx}px`;
@@ -3504,19 +3568,51 @@ function showToast(msg, icon='⚡') {
   setTimeout(() => toast.classList.remove('show'), 2200);
 }
 
+const RATING_MAP = {
+  1: { level: 'sharp', p: 0.96, label: 'Sharp' },
+  2: { level: 'likely', p: 0.82, label: 'Likely' },
+  3: { level: 'soft', p: 0.45, label: 'Soft' },
+  4: { level: 'blur', p: 0.18, label: 'Blur' },
+  5: { level: 'sharp', p: 0.98, label: '5-Star' }
+};
+
 function advanceNextFrame() {
   if (!activeBurst || !activeFrame) return;
   const idx = activeBurst.frames.indexOf(activeFrame);
   if (idx < activeBurst.frames.length - 1) {
     activeFrame = activeBurst.frames[idx + 1];
-    if (viewerActive) openFullViewer(activeFrame, activeBurst);
-    else {
+    if (viewerActive) {
+      selectFrame(activeFrame);
+      renderViewerCanvas();
+      renderPipNavigator();
+      updateFilmstripActive();
+    } else {
       document.querySelectorAll('.thumb-card').forEach(c => c.classList.remove('selected'));
       const nextCard = document.querySelector(`.thumb-card[data-frame-id="${activeFrame.id}"]`);
       if (nextCard) {
         nextCard.classList.add('selected');
         nextCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
+    }
+  } else {
+    const bIdx = BURSTS.indexOf(activeBurst);
+    if (bIdx < BURSTS.length - 1) {
+      activeBurst = BURSTS[bIdx + 1];
+      activeFrame = activeBurst.frames[0];
+      if (viewerActive) {
+        selectFrame(activeFrame);
+        renderFilmstrip();
+        renderViewerCanvas();
+        renderPipNavigator();
+      } else {
+        renderGallery();
+        const nextCard = document.querySelector(`.thumb-card[data-frame-id="${activeFrame.id}"]`);
+        if (nextCard) {
+          nextCard.classList.add('selected');
+          nextCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      }
+      showToast(`Burst ${activeBurst.num}: ${activeBurst.species.toUpperCase()}`, '🎞️');
     }
   }
 }
@@ -3526,14 +3622,38 @@ function advancePrevFrame() {
   const idx = activeBurst.frames.indexOf(activeFrame);
   if (idx > 0) {
     activeFrame = activeBurst.frames[idx - 1];
-    if (viewerActive) openFullViewer(activeFrame, activeBurst);
-    else {
+    if (viewerActive) {
+      selectFrame(activeFrame);
+      renderViewerCanvas();
+      renderPipNavigator();
+      updateFilmstripActive();
+    } else {
       document.querySelectorAll('.thumb-card').forEach(c => c.classList.remove('selected'));
       const prevCard = document.querySelector(`.thumb-card[data-frame-id="${activeFrame.id}"]`);
       if (prevCard) {
         prevCard.classList.add('selected');
         prevCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
+    }
+  } else {
+    const bIdx = BURSTS.indexOf(activeBurst);
+    if (bIdx > 0) {
+      activeBurst = BURSTS[bIdx - 1];
+      activeFrame = activeBurst.frames[activeBurst.frames.length - 1];
+      if (viewerActive) {
+        selectFrame(activeFrame);
+        renderFilmstrip();
+        renderViewerCanvas();
+        renderPipNavigator();
+      } else {
+        renderGallery();
+        const prevCard = document.querySelector(`.thumb-card[data-frame-id="${activeFrame.id}"]`);
+        if (prevCard) {
+          prevCard.classList.add('selected');
+          prevCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      }
+      showToast(`Burst ${activeBurst.num}: ${activeBurst.species.toUpperCase()}`, '🎞️');
     }
   }
 }
@@ -3576,14 +3696,26 @@ function rateFrame(frame, stars) {
     rateSharpnessTier(frame, stars);
     return;
   }
-  undoStack.push({ type: 'rate', frame, prevRating: frame.rating, prevReject: frame.reject, prevPick: frame.pick });
+  undoStack.push({
+    type: 'rate',
+    frame,
+    prevRating: frame.rating,
+    prevLevel: frame.level,
+    prevP: frame.p,
+    prevReject: frame.reject,
+    prevPick: frame.pick
+  });
   frame.rating = stars;
-  showToast(`Rated ${frame.id}.CR3: ${stars}★`, '⭐');
+  const info = RATING_MAP[stars] || { level: 'sharp', p: 0.9, label: `${stars}★` };
+  frame.level = info.level;
+  frame.p = info.p;
+  showToast(`Sharpness [${stars}]: ${info.label} (${frame.id}.CR3)`, '⭐');
   renderGallery();
   if (viewerActive) {
+    selectFrame(frame);
     renderViewerCanvas();
     renderFilmstrip();
-    updateRatingCullDockActive();
+    if (typeof updateRatingCullDockActive === 'function') updateRatingCullDockActive();
   }
   advanceNextFrame();
 }
@@ -3596,9 +3728,10 @@ function togglePick(frame) {
   showToast(`${frame.id}.CR3 marked as ${frame.pick ? 'PICK (P)' : 'Neutral'}`, frame.pick ? '✅' : '⚪');
   renderGallery();
   if (viewerActive) {
+    selectFrame(frame);
     renderViewerCanvas();
     renderFilmstrip();
-    updateRatingCullDockActive();
+    if (typeof updateRatingCullDockActive === 'function') updateRatingCullDockActive();
   }
   advanceNextFrame();
 }
@@ -3611,9 +3744,10 @@ function toggleReject(frame) {
   showToast(`${frame.id}.CR3 marked as ${frame.reject ? 'REJECT (X)' : 'Neutral'}`, frame.reject ? '❌' : '⚪');
   renderGallery();
   if (viewerActive) {
+    selectFrame(frame);
     renderViewerCanvas();
     renderFilmstrip();
-    updateRatingCullDockActive();
+    if (typeof updateRatingCullDockActive === 'function') updateRatingCullDockActive();
   }
   advanceNextFrame();
 }
@@ -3626,14 +3760,14 @@ function undoAction() {
   const action = undoStack.pop();
   if (action.type === 'rate') {
     action.frame.rating = action.prevRating;
+    if (action.prevLevel !== undefined) action.frame.level = action.prevLevel;
+    if (action.prevP !== undefined) action.frame.p = action.prevP;
     if (action.prevReject !== undefined) action.frame.reject = action.prevReject;
     if (action.prevPick !== undefined) action.frame.pick = action.prevPick;
-  }
-  else if (action.type === 'pick') {
+  } else if (action.type === 'pick') {
     action.frame.pick = action.prevPick;
     if (action.prevReject !== undefined) action.frame.reject = action.prevReject;
-  }
-  else if (action.type === 'reject') {
+  } else if (action.type === 'reject') {
     action.frame.reject = action.prevReject;
     if (action.prevPick !== undefined) action.frame.pick = action.prevPick;
   }
@@ -3641,9 +3775,10 @@ function undoAction() {
   showToast(`Undid action on ${action.frame.id}.CR3`, '↶');
   renderGallery();
   if (viewerActive) {
+    selectFrame(action.frame);
     renderViewerCanvas();
     renderFilmstrip();
-    updateRatingCullDockActive();
+    if (typeof updateRatingCullDockActive === 'function') updateRatingCullDockActive();
   }
 }
 
@@ -3811,24 +3946,30 @@ function openInfoModal(type) {
       </p>
     `;
   } else if (type === 'shortcuts') {
-    title.textContent = '⌨️ FastStone Keyboard Shortcuts Cheat Sheet';
+    title.textContent = '⌨️ FastStone Keyboard & Mouse Interaction Cheat Sheet';
     body.innerHTML = `
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; font-size:11.5px;">
-        <div><kbd>Enter</kbd> / <kbd>Esc</kbd> : Toggle Full Viewer / Grid</div>
-        <div><kbd>←</kbd> / <kbd>→</kbd> : Prev / Next Frame</div>
-        <div><kbd>Z</kbd> : Cycle Zoom Target (Subject/AF/Center)</div>
-        <div><kbd>O</kbd> : Cycle HUD Overlay (Clean/HUD/Diag)</div>
-        <div><kbd>E</kbd> : Swap / Toggle Full EXIF Card</div>
-        <div><kbd>P</kbd> / <kbd>X</kbd> : Pick / Reject Flag (auto-advance)</div>
-        <div><kbd>1</kbd>–<kbd>4</kbd> : Sharpness Rating 1-4 (auto-advance)</div>
-        <div><kbd>C C</kbd> : Instant Cull Copy to Last Folder</div>
-        <div><kbd>Shift+C</kbd> : Batch Copy All Burst Picks</div>
-        <div><kbd>H</kbd> : Crown Frame as Burst Hero</div>
-        <div><kbd>Ctrl+Z</kbd> : Undo Last Rating / Pick</div>
-        <div><kbd>Tab</kbd> : Toggle Left Folder Tree</div>
+        <div><kbd>Left-Click</kbd> : Toggle 100% Fit / 200% Zoom (Cursor)</div>
+        <div><kbd>Left-Drag</kbd> : Pan Zoomed Image across Viewport</div>
+        <div><kbd>Wheel</kbd> : Smooth Zoom In / Out at Cursor</div>
+        <div><kbd>DblClick</kbd> / <kbd>Esc</kbd> : Reset to Fit Image (100%)</div>
+        <div><kbd>Enter</kbd> : Open Selected Burst Hero in Viewer</div>
+        <div><kbd>Esc</kbd> : Return to Folder View / Close Modal</div>
+        <div><kbd>←</kbd> / <kbd>→</kbd> : Prev / Next Frame (auto-scroll filmstrip)</div>
+        <div><kbd>1</kbd>–<kbd>4</kbd> : Sharpness (1=Sharp, 2=Likely, 3=Soft, 4=Blur)</div>
+        <div><kbd>H</kbd> : Make Active Frame Burst Hero</div>
+        <div><kbd>S</kbd> : Toggle Split Compare (<kbd>Shift+S</kbd> Swap L/R)</div>
+        <div><kbd>Z</kbd> : Cycle Zoom Target (Subject/AF/Center/Fit)</div>
+        <div><kbd>O</kbd> : Cycle Overlay (Clean/HUD/Diagnostics)</div>
         <div><kbd>Y</kbd> : Cycle Left Toolbar (Full/Reduced/Off)</div>
         <div><kbd>I</kbd> : Cycle Right Info (Full/Reduced/Off)</div>
         <div><kbd>R</kbd> : Cycle Rating Dock (Full/Simple/Hidden)</div>
+        <div><kbd>F</kbd> : Toggle Bottom Filmstrip</div>
+        <div><kbd>V</kbd> : Toggle Split Analytical Library View</div>
+        <div><kbd>C C</kbd> : Instant Cull Copy (<kbd>C</kbd> Export Modal, <kbd>Shift+C</kbd> Batch Picks)</div>
+        <div><kbd>E</kbd> : Expand / Collapse Full Physics EXIF Card</div>
+        <div><kbd>Tab</kbd> : Toggle Left Folder Tree</div>
+        <div><kbd>Ctrl+Z</kbd> : Undo Last Rating / Flag</div>
       </div>
     `;
   }
@@ -4213,6 +4354,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
   setupCurtainDrag();
+  setupFastStoneMouseEngine();
+  document.getElementById('compareSwapBtn')?.addEventListener('click', swapCompareSlots);
+  document.addEventListener('keydown', handleGlobalKeydown, { capture: true });
 
   // Hover Reveal Edge Strips
   const leftTb = document.getElementById('viewerLeftToolbar');
@@ -4288,161 +4432,366 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Global Keyboard Shortcuts
-  window.addEventListener('keydown', (e) => {
-    if (document.getElementById('genericInfoModal').classList.contains('active')) {
-      if (e.key === 'Escape') document.getElementById('genericInfoModal').classList.remove('active');
+});
+
+// ----------------- FASTSTONE MOUSE INTERACTION ENGINE -----------------
+function setupFastStoneMouseEngine() {
+  const vpWrap = document.getElementById('viewportWrap');
+  if (!vpWrap) return;
+
+  vpWrap.addEventListener('pointerdown', (e) => {
+    // Only handle primary button (left click)
+    if (e.button !== 0) return;
+    // Do not interfere with compare curtain, compare HUD bar, or PIP navigator
+    if (e.target.closest('#compareCurtain') || e.target.closest('#compareHudBar') || e.target.closest('.pip-navigator')) {
       return;
     }
 
-    if (document.getElementById('cullModal').classList.contains('active')) {
-      if (e.key === 'Escape') document.getElementById('cullModal').classList.remove('active');
-      if (e.key === 'Enter') executeCullCopy();
-      return;
+    isPanning = true;
+    hasDragged = false;
+    panStartX = e.clientX;
+    panStartY = e.clientY;
+    panOriginX = panX;
+    panOriginY = panY;
+
+    try {
+      vpWrap.setPointerCapture(e.pointerId);
+    } catch (_) {}
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!isPanning) return;
+    const dx = e.clientX - panStartX;
+    const dy = e.clientY - panStartY;
+
+    if (!hasDragged && Math.hypot(dx, dy) > 4) {
+      hasDragged = true;
     }
 
-    if (e.key === 'Escape' && viewerActive) {
-      closeFullViewer();
-      return;
-    }
-
-    if (e.key === 'Enter' && !viewerActive && activeFrame) {
-      openFullViewer(activeFrame, activeBurst);
-      return;
-    }
-
-    if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      advancePrevFrame();
-      return;
-    }
-    if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      advanceNextFrame();
-      return;
-    }
-
-    if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
-      e.preventDefault();
-      undoAction();
-      return;
-    }
-
-    if (['1','2','3','4'].includes(e.key) && activeFrame) {
-      rateSharpnessTier(activeFrame, parseInt(e.key));
-      return;
-    }
-
-    if (e.key === '5' && activeFrame) {
-      rateFrame(activeFrame, 5);
-      return;
-    }
-
-    if ((e.key === 'p' || e.key === 'P') && activeFrame) {
-      togglePick(activeFrame);
-      return;
-    }
-
-    if ((e.key === 'x' || e.key === 'X') && activeFrame) {
-      toggleReject(activeFrame);
-      return;
-    }
-
-    // R: Cycle Rating & Cull Dock Mode (Full / Simple / Hidden)
-    if (e.key === 'r' || e.key === 'R') {
-      if (viewerActive) {
-        cycleRatingDockMode();
-        return;
-      }
-    }
-
-    // E: Swap / Toggle Full EXIF Card
-    if (e.key === 'e' || e.key === 'E') {
-      toggleExifView();
-      return;
-    }
-
-    // O: Cycle HUD Overlay
-    if (e.key === 'o' || e.key === 'O') {
-      cycleOverlayState();
-      return;
-    }
-
-    // Z: Cycle Zoom targets (Subject -> AF Area -> Center -> Fit)
-    if (e.key === 'z' || e.key === 'Z') {
-      cycleZoomTarget();
-      return;
-    }
-
-    // C: Cull Copy (CC: instant double-tap copy!)
-    if (e.key === 'c' || e.key === 'C') {
-      if (e.shiftKey) {
-        showToast('Batch Cull: Copied 4 picked frames to SSD', '✓');
-      } else {
-        const now = Date.now();
-        if (now - lastCPressTime < 400) {
-          showToast(`Instant Copy (CC): ${activeFrame.id}.CR3 copied to /culls/picks`, '✓');
-        } else {
-          openCullModal([activeFrame]);
-        }
-        lastCPressTime = now;
-      }
-      return;
-    }
-
-    if ((e.key === 'h' || e.key === 'H') && viewerActive && activeBurst && activeFrame) {
-      activeBurst.heroIdx = activeBurst.frames.indexOf(activeFrame);
-      showToast(`Crown Hero: ${activeFrame.id}.CR3 is now Burst Hero!`, '★');
-      renderGallery();
-      renderViewerCanvas();
-      return;
-    }
-
-    if (e.key === 'Tab') {
-      e.preventDefault();
-      document.getElementById('sidebar').classList.toggle('collapsed');
-      return;
-    }
-
-    // Y: Cycle Left Toolbar
-    if (e.key === 'y' || e.key === 'Y') {
-      cycleLeftToolsState();
-      return;
-    }
-
-    // I: Cycle Right Info Panel
-    if (e.key === 'i' || e.key === 'I') {
-      cycleRightInfoState();
-      return;
-    }
-
-    // S: Toggle Split Compare Mode (Shift+S swaps slots)
-    if (e.key === 's' || e.key === 'S') {
-      if (!viewerActive && activeFrame) {
-        openFullViewer(activeFrame, activeBurst);
-      }
-      if (viewerActive) {
-        if (e.shiftKey && compareMode) {
-          const tmp = compareLeftFrame;
-          compareLeftFrame = compareRightFrame;
-          compareRightFrame = tmp;
-          populateComparePickers();
-          renderCompareCanvases();
-          renderFilmstrip();
-          showToast('Swapped Left and Right compare slots', '⇄');
-        } else {
-          toggleCompareMode();
-        }
-      }
-      return;
-    }
-
-    if (e.key === '?') {
-      openInfoModal('shortcuts');
-      return;
+    if (hasDragged && zoomScale > 1.0) {
+      panX = panOriginX + dx;
+      panY = panOriginY + dy;
+      applyTransform(false); // 60fps tracking without transition delay
+      vpWrap.classList.add('panning');
+      vpWrap.style.cursor = 'grabbing';
     }
   });
-});
+
+  const handlePointerUp = (e) => {
+    if (!isPanning) return;
+    isPanning = false;
+
+    try {
+      vpWrap.releasePointerCapture(e.pointerId);
+    } catch (_) {}
+
+    vpWrap.classList.remove('panning');
+    vpWrap.classList.toggle('zoomed', zoomScale > 1.0);
+    vpWrap.style.cursor = zoomScale > 1.0 ? 'grab' : 'zoom-in';
+
+    // Click-to-Zoom: clean left-click without drag toggles 100% Fit <-> 200% Zoom centered at click
+    if (!hasDragged) {
+      if (zoomScale > 1.05) {
+        resetZoomToFit(true);
+      } else {
+        zoomToCursor(e.clientX, e.clientY, 2.0, true);
+      }
+    }
+  };
+
+  window.addEventListener('pointerup', handlePointerUp);
+  window.addEventListener('pointercancel', handlePointerUp);
+
+  // Mouse Wheel Zoom: smoothly zoom centered at cursor position
+  vpWrap.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    const factor = e.deltaY < 0 ? 1.2 : (1 / 1.2);
+    let targetScale = zoomScale * factor;
+
+    if (targetScale < 1.05) {
+      resetZoomToFit(true);
+    } else {
+      targetScale = Math.min(10.0, targetScale);
+      zoomToCursor(e.clientX, e.clientY, targetScale, false);
+    }
+  }, { passive: false });
+
+  // Double-Click / Escape: Instantly returns to Fit Image
+  vpWrap.addEventListener('dblclick', (e) => {
+    if (e.target.closest('#compareCurtain') || e.target.closest('#compareHudBar') || e.target.closest('.pip-navigator')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    resetZoomToFit(true);
+  });
+}
+
+function swapCompareSlots() {
+  const tmp = compareLeftFrame;
+  compareLeftFrame = compareRightFrame;
+  compareRightFrame = tmp;
+  populateComparePickers();
+  renderCompareCanvases();
+  renderFilmstrip();
+  showToast('Swapped Left and Right compare slots', '⇄');
+}
+
+// ----------------- ROCK-SOLID GLOBAL HOTKEYS (CAPTURE PHASE) -----------------
+const VIEWER_HOTKEY_KEYS = new Set([
+  'Enter', 'Escape', 'ArrowLeft', 'ArrowRight',
+  '1', '2', '3', '4', '5',
+  'p', 'P', 'x', 'X', 'h', 'H', 's', 'S',
+  'z', 'Z', 'o', 'O', 'y', 'Y', 'i', 'I', 'r', 'R',
+  'f', 'F', 'v', 'V', 'c', 'C', 'e', 'E',
+  'Tab', '?'
+]);
+
+function handleGlobalKeydown(e) {
+  const isUndo = (e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z');
+  if (!VIEWER_HOTKEY_KEYS.has(e.key) && !isUndo) {
+    return;
+  }
+
+  // Prevent any focused button or input element from swallowing keys:
+  if (document.activeElement && document.activeElement !== document.body) {
+    document.activeElement.blur();
+  }
+
+  // Ctrl+Z / Cmd+Z: Undo last action
+  if (isUndo) {
+    e.preventDefault();
+    e.stopPropagation();
+    undoAction();
+    return;
+  }
+
+  // Enter: Open selected burst hero in Full Viewer (or execute cull copy if modal is open)
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    e.stopPropagation();
+    if (document.getElementById('cullModal')?.classList.contains('active')) {
+      executeCullCopy();
+      return;
+    }
+    if (!viewerActive && activeBurst) {
+      const hero = (activeBurst.frames && activeBurst.frames[activeBurst.heroIdx]) || activeFrame || activeBurst.frames[0];
+      if (hero) openFullViewer(hero, activeBurst);
+      return;
+    }
+    return;
+  }
+
+  // Escape: Return to folder view / reset zoom / close modal
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopPropagation();
+    const genericModal = document.getElementById('genericInfoModal');
+    if (genericModal?.classList.contains('active')) {
+      genericModal.classList.remove('active');
+      return;
+    }
+    const cullModal = document.getElementById('cullModal');
+    if (cullModal?.classList.contains('active')) {
+      cullModal.classList.remove('active');
+      return;
+    }
+    const drawer = document.getElementById('filterDrawer');
+    if (drawer?.classList.contains('open')) {
+      drawer.classList.remove('open');
+      const arrow = document.getElementById('drawerArrow');
+      if (arrow) arrow.textContent = '▾';
+      document.getElementById('filterDrawerBtn')?.classList.remove('active');
+      return;
+    }
+    if (viewerActive) {
+      if (zoomScale > 1.05) {
+        resetZoomToFit(true);
+      } else {
+        closeFullViewer();
+      }
+      return;
+    }
+    return;
+  }
+
+  // ArrowLeft: Previous frame (with auto-scroll in filmstrip)
+  if (e.key === 'ArrowLeft') {
+    e.preventDefault();
+    e.stopPropagation();
+    advancePrevFrame();
+    return;
+  }
+
+  // ArrowRight: Next frame (with auto-scroll in filmstrip)
+  if (e.key === 'ArrowRight') {
+    e.preventDefault();
+    e.stopPropagation();
+    advanceNextFrame();
+    return;
+  }
+
+  // 1-4: Assign sharpness rating (1 = Sharp, 2 = Likely, 3 = Soft, 4 = Blur)
+  if (['1', '2', '3', '4', '5'].includes(e.key) && activeFrame) {
+    e.preventDefault();
+    e.stopPropagation();
+    rateFrame(activeFrame, parseInt(e.key));
+    return;
+  }
+
+  // P: Toggle Pick flag
+  if ((e.key === 'p' || e.key === 'P') && activeFrame) {
+    e.preventDefault();
+    e.stopPropagation();
+    togglePick(activeFrame);
+    return;
+  }
+
+  // X: Toggle Reject flag
+  if ((e.key === 'x' || e.key === 'X') && activeFrame) {
+    e.preventDefault();
+    e.stopPropagation();
+    toggleReject(activeFrame);
+    return;
+  }
+
+  // H: Make Burst Hero
+  if ((e.key === 'h' || e.key === 'H') && activeBurst && activeFrame) {
+    e.preventDefault();
+    e.stopPropagation();
+    activeBurst.heroIdx = activeBurst.frames.indexOf(activeFrame);
+    showToast(`Crown Hero: ${activeFrame.id}.CR3 is now Burst Hero!`, '★');
+    renderGallery();
+    if (viewerActive) {
+      selectFrame(activeFrame);
+      renderViewerCanvas();
+      renderFilmstrip();
+    }
+    return;
+  }
+
+  // S: Toggle Split Compare (Shift+S swaps Left & Right)
+  if (e.key === 's' || e.key === 'S') {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!viewerActive && activeFrame) {
+      openFullViewer(activeFrame, activeBurst);
+    }
+    if (viewerActive) {
+      if (e.shiftKey && compareMode) {
+        swapCompareSlots();
+      } else {
+        toggleCompareMode();
+      }
+    }
+    return;
+  }
+
+  // Z: Cycle Zoom modes
+  if (e.key === 'z' || e.key === 'Z') {
+    e.preventDefault();
+    e.stopPropagation();
+    cycleZoomTarget();
+    return;
+  }
+
+  // O: Cycle Overlay states
+  if (e.key === 'o' || e.key === 'O') {
+    e.preventDefault();
+    e.stopPropagation();
+    cycleOverlayState();
+    return;
+  }
+
+  // Y: Cycle Left Toolbar (Full / Reduced / Off)
+  if (e.key === 'y' || e.key === 'Y') {
+    e.preventDefault();
+    e.stopPropagation();
+    cycleLeftToolsState();
+    return;
+  }
+
+  // I: Cycle Right Info (Full / Reduced / Off)
+  if (e.key === 'i' || e.key === 'I') {
+    e.preventDefault();
+    e.stopPropagation();
+    cycleRightInfoState();
+    return;
+  }
+
+  // R: Cycle Rating & Cull Dock Mode (Full / Simple / Hidden)
+  if (e.key === 'r' || e.key === 'R') {
+    e.preventDefault();
+    e.stopPropagation();
+    if (viewerActive && typeof cycleRatingDockMode === 'function') {
+      cycleRatingDockMode();
+    }
+    return;
+  }
+
+  // F: Toggle Bottom Filmstrip
+  if (e.key === 'f' || e.key === 'F') {
+    e.preventDefault();
+    e.stopPropagation();
+    toggleFilmstrip();
+    return;
+  }
+
+  // V: Toggle Split Analytical Library View
+  if (e.key === 'v' || e.key === 'V') {
+    e.preventDefault();
+    e.stopPropagation();
+    if (viewerActive) {
+      closeFullViewer();
+    }
+    switchViewMode(currentViewMode === 'stacks' ? 'sections' : 'stacks');
+    showToast(currentViewMode === 'stacks' ? 'Mode A: Burst Stacks (V)' : 'Mode B: Split Analytical Library View (V)', '▦');
+    return;
+  }
+
+  // C / CC: Cull copy / instant copy
+  if (e.key === 'c' || e.key === 'C') {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.shiftKey) {
+      showToast('Batch Cull: Copied 4 picked frames to SSD', '✓');
+    } else {
+      const now = Date.now();
+      if (now - lastCPressTime < 450) {
+        showToast(`Instant Copy (CC): ${activeFrame.id}.CR3 copied to /culls/picks`, '⚡');
+        document.getElementById('cullModal')?.classList.remove('active');
+      } else {
+        openCullModal([activeFrame]);
+      }
+      lastCPressTime = now;
+    }
+    return;
+  }
+
+  // E: Toggle Full EXIF Card
+  if (e.key === 'e' || e.key === 'E') {
+    e.preventDefault();
+    e.stopPropagation();
+    toggleExifView();
+    return;
+  }
+
+  // Tab: Sidebar toggle
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    e.stopPropagation();
+    document.getElementById('sidebar')?.classList.toggle('collapsed');
+    return;
+  }
+
+  // ?: Help modal
+  if (e.key === '?') {
+    e.preventDefault();
+    e.stopPropagation();
+    openInfoModal('shortcuts');
+    return;
+  }
+}
 
 function switchViewMode(mode) {
   currentViewMode = mode;
@@ -4481,6 +4830,7 @@ function setupCurtainDrag() {
     isDraggingCurtain = true;
     try { curtain.setPointerCapture(e.pointerId); } catch (_) {}
     e.preventDefault();
+    e.stopPropagation();
   });
 
   window.addEventListener('pointermove', (e) => {
