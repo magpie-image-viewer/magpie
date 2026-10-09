@@ -521,10 +521,14 @@
     left: 0;
     border-radius: 5px;
     overflow: hidden;
-    border: 2px solid var(--hero-gold);
-    box-shadow: 0 6px 18px rgba(0,0,0,0.65), 0 0 12px rgba(234, 179, 8, 0.3);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    box-shadow: 0 4px 14px rgba(0,0,0,0.55);
     transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
     background: #000;
+  }
+  .burst-deck-card-front.is-hero {
+    border: 2px solid var(--hero-gold);
+    box-shadow: 0 6px 18px rgba(0,0,0,0.65), 0 0 12px rgba(234, 179, 8, 0.3);
   }
   .burst-deck-card-front canvas {
     width: 100%;
@@ -1047,6 +1051,41 @@
   .tri-state-toggle-btn:hover {
     border-color: var(--accent-blue);
     background: var(--bg-panel-hover);
+  }
+
+  /* HUD Paired Controls (Cycle Button + Adjacent Pushpin) */
+  .hud-btn-pair {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 5px;
+    padding: 2px 4px;
+    transition: all 0.15s ease;
+  }
+  .hud-btn-pair .tool-btn {
+    border: none !important;
+    background: transparent !important;
+    padding: 3px 6px !important;
+    height: 24px !important;
+    font-size: 11px !important;
+    font-weight: 600;
+  }
+  .hud-btn-pair .tool-btn:hover {
+    background: rgba(255, 255, 255, 0.08) !important;
+  }
+  .hud-btn-pair .pin-toggle-btn {
+    padding: 2px 4px;
+    height: 22px;
+    min-width: 22px;
+  }
+  .hud-btn-pair .tool-btn.state-off {
+    opacity: 0.5;
+  }
+  .hud-btn-pair .pin-toggle-btn.state-disabled {
+    opacity: 0.3 !important;
+    pointer-events: none !important;
   }
 
   /* Pushpin Stick Button (Matching Attached Icon) */
@@ -2497,33 +2536,40 @@
         <svg class="svg-ico" viewBox="0 0 16 16" width="13" height="13" fill="currentColor" stroke="none"><path d="M8 1.5l1.9 4.3 4.6.4-3.5 3.1 1 4.5L8 11.5l-4 2.3 1-4.5-3.5-3.1 4.6-.4L8 1.5z"/></svg> Make Hero
       </button>
 
-      <!-- TOOLS DROPDOWN IN FULL VIEW -->
-      <div style="position:relative;">
-        <button class="tool-btn" id="hudToolsBtn" title="Tools Menu">
-          <svg class="svg-ico" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 3.5a3 3 0 0 0-4.2.4L3 9.2l3.8 3.8 5.3-5.3a3 3 0 0 0 .4-4.2zM10.5 5.5l.5.5"/></svg> Tools
+      <!-- 1. Tools Group -->
+      <div class="hud-btn-pair" id="hudToolsGroup">
+        <button class="tool-btn" id="hudToolsBtn" title="Cycle Left Toolbar: Full / Reduced / Off (Y)">
+          <svg class="svg-ico" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 3.5a3 3 0 0 0-4.2.4L3 9.2l3.8 3.8 5.3-5.3a3 3 0 0 0 .4-4.2zM10.5 5.5l.5.5"/></svg> Tools: <span id="hudToolsStateLabel">FULL</span>
         </button>
-        <div class="viewer-menu-dropdown" id="viewerToolsMenu">
-          <div class="viewer-menu-item" onclick="toggleTrackerTool()"><svg class="svg-ico" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.5"/><path d="M8 1v3M8 12v3M1 8h3M12 8h3"/><circle cx="8" cy="8" r="1.5" fill="currentColor" stroke="none"/></svg> Target Tracker (T)</div>
-          <div class="viewer-menu-item" onclick="toggleFocusEngineTool()"><svg class="svg-ico" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5.5V3h2.5M11 3h2.5v2.5M13.5 10.5V13H11M5 13H2.5v-2.5"/><path d="M4.5 9.5l2.2-4 2.6 4.5 1.5-2.5 1.2 2"/></svg> Focus Engine (G)</div>
-          <div class="viewer-menu-item" onclick="toggleAfReticleTool()"><svg class="svg-ico" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="11" height="11" rx="1"/><path d="M8 5v6M5 8h6"/></svg> AF Reticle (A)</div>
-          <div class="viewer-menu-item" onclick="toggleWienerDenoise()"><svg class="svg-ico" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 4c1.5-1.5 3-1.5 4.5 0s3 1.5 4.5 0 3-1.5 4 0M1.5 8c1.5-1.5 3-1.5 4.5 0s3 1.5 4.5 0 3-1.5 4 0M1.5 12c1.5-1.5 3-1.5 4.5 0s3 1.5 4.5 0 3-1.5 4 0"/></svg> RAW Bayer Wiener Denoise (D)</div>
-          <div class="viewer-menu-item" onclick="toggleDefocusMap()"><svg class="svg-ico" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M2 6h12M2 10h12" stroke-dasharray="1.5 1.5"/><circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none" opacity="0.8"/></svg> Defocus Depth Map (M)</div>
-          <div class="viewer-menu-item" onclick="toggleCompareMode()"><svg class="svg-ico" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M8 2v12M5 8l-1.5 0M11 8l1.5 0"/></svg> Split Compare (S)</div>
-          <div class="viewer-menu-item" onclick="toggleLibraryView()"><svg class="svg-ico" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M7 2v12M9.5 5h3M9.5 8h3M9.5 11h2"/></svg> Split Analytical Library View (V)</div>
-        </div>
+        <button class="pin-toggle-btn pinned" id="hudPinToolsBtn" title="Pin / Unpin Left Toolbar">
+          <svg class="pin-icon-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4.5 2.5h7M5.5 2.5v3.5L4 8.5v1h3.5V14.5l.5-1 .5 1V9.5H12v-1L10.5 6V2.5" />
+          </svg>
+        </button>
       </div>
 
-      <!-- INFO DROPDOWN IN FULL VIEW -->
-      <div style="position:relative;">
-        <button class="tool-btn" id="hudInfoBtn" title="Info Menu">
-          <svg class="svg-ico" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 7v4.5M8 4.7v.2" stroke-width="1.6"/></svg> Info
+      <!-- 2. Culling Group -->
+      <div class="hud-btn-pair" id="hudCullGroup">
+        <button class="tool-btn" id="hudCullDockBtn" title="Cycle Cull &amp; Rating Dock: Full / Simple / Hidden (R)">
+          <svg class="svg-ico" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.5 3.5 6.5-7.5"/></svg> Cull: <span id="hudCullStateLabel">FULL</span>
         </button>
-        <div class="viewer-menu-dropdown" id="viewerInfoMenu">
-          <div class="viewer-menu-item" onclick="openInfoModal('camera')"><svg class="svg-ico" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5.5h2.2l1.2-2h4.2l1.2 2h2.2v8h-11v-8z"/><circle cx="8" cy="9.5" r="2.5"/></svg> Camera & Lens EXIF</div>
-          <div class="viewer-menu-item" onclick="openInfoModal('drive')"><svg class="svg-ico" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="10" rx="1"/><path d="M2 6h12M2 10h12M5 3v3M5 10v3M11 3v3M11 10v3"/></svg> Continuous Drive Telemetry</div>
-          <div class="viewer-menu-item" onclick="openInfoModal('optblack')"><svg class="svg-ico" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="11" height="11" rx="1"/><rect x="2.5" y="2.5" width="3" height="11" fill="currentColor" stroke="none"/></svg> Sensor Optical Black Bias</div>
-          <div class="viewer-menu-item" onclick="openInfoModal('shortcuts')"><svg class="svg-ico" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="12" height="8" rx="1"/><path d="M4 6.5h1M7 6.5h1M10 6.5h1M5.5 9.5h5"/></svg> Keyboard Shortcuts (?)</div>
-        </div>
+        <button class="pin-toggle-btn pinned" id="hudPinCullBtn" title="Pin / Unpin Cull Dock">
+          <svg class="pin-icon-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4.5 2.5h7M5.5 2.5v3.5L4 8.5v1h3.5V14.5l.5-1 .5 1V9.5H12v-1L10.5 6V2.5" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- 3. Info Group -->
+      <div class="hud-btn-pair" id="hudInfoGroup">
+        <button class="tool-btn" id="hudInfoBtn" title="Cycle Right Info Panel: Full / Compact / Off (I)">
+          <svg class="svg-ico" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 7v4.5M8 4.7v.2" stroke-width="1.6"/></svg> Info: <span id="hudInfoStateLabel">FULL</span>
+        </button>
+        <button class="pin-toggle-btn pinned" id="hudPinInfoBtn" title="Pin / Unpin Right Info Panel">
+          <svg class="pin-icon-svg" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4.5 2.5h7M5.5 2.5v3.5L4 8.5v1h3.5V14.5l.5-1 .5 1V9.5H12v-1L10.5 6V2.5" />
+          </svg>
+        </button>
       </div>
     </div>
   </div>
@@ -3245,6 +3291,7 @@ function renderGallery() {
 
   activeBursts.forEach(burst => {
     const sharpFrames = burst.frames.filter(f => f.level === 'sharp');
+    const hasSharp = sharpFrames.length > 0;
     const heroFrame = burst.frames[burst.heroIdx] || (sharpFrames[0] || burst.frames[0]);
     const shortLens = getShortLensName(burst.lens);
     const heroSeqClean = String(burst.heroIdx + 1).padStart(2, '0');
@@ -3263,9 +3310,9 @@ function renderGallery() {
       <div class="burst-deck-container">
         <div class="burst-deck-card-back"></div>
         <div class="burst-deck-card-mid"></div>
-        <div class="burst-deck-card-front">
+        <div class="burst-deck-card-front ${hasSharp ? 'is-hero' : ''}">
           <canvas id="${heroCanvasId}" width="90" height="64"></canvas>
-          <span class="hero-star-badge-mini" title="Burst Optical Hero">${getSvg('star', 10)} #${heroFrame.seq}</span>
+          ${hasSharp ? `<span class="hero-star-badge-mini" title="Burst Optical Hero">${getSvg('star', 10)} #${heroFrame.seq}</span>` : ''}
           <div class="deck-count-badge">${getSvg('stacks', 11)} ${burst.total}f</div>
         </div>
       </div>
@@ -3293,7 +3340,10 @@ function renderGallery() {
           </div>
           <div class="burst-stack-exif-row">
             <span class="burst-stack-exif-label">Optical Hero</span>
-            <span class="burst-stack-exif-val hero-val">★ #${heroSeqClean}</span>
+            ${hasSharp 
+              ? `<span class="burst-stack-exif-val hero-val">★ #${heroSeqClean}</span>` 
+              : `<span class="burst-stack-exif-val" style="color: var(--text-muted); font-weight: normal;">None</span>`
+            }
           </div>
         </div>
       </div>
@@ -3596,6 +3646,7 @@ function openFullViewer(frame, burst) {
   renderViewerCanvas();
   renderPipNavigator();
   updateToolboxStates();
+  updateHudControlsUi();
 }
 
 function closeFullViewer() {
@@ -4619,6 +4670,7 @@ function updateRatingDockUi() {
   const mode = DOCK_MODES[ratingDockModeIdx];
   dock.classList.add(`mode-${mode}`);
   lbl.textContent = mode.toUpperCase();
+  if (typeof updateHudControlsUi === 'function') updateHudControlsUi();
 }
 
 function cycleRatingDockMode() {
@@ -4641,6 +4693,7 @@ function toggleRatingDockPin() {
   const dock = document.getElementById('viewerRatingCullDock');
   if (pinBtn) pinBtn.classList.toggle('pinned', ratingDockPinned);
   if (dock) dock.classList.toggle('unpinned', !ratingDockPinned);
+  if (typeof updateHudControlsUi === 'function') updateHudControlsUi();
   showToast(ratingDockPinned ? 'Rating Dock: Pinned (Sticky)' : 'Rating Dock: Unpinned (Auto-collapse)', 'pin');
 }
 
@@ -4842,6 +4895,74 @@ function updateHoverStrips() {
   }
 }
 
+function updateHudControlsUi() {
+  // Tools Group
+  const leftSt = LEFT_STATES[leftToolsStateIdx];
+  const isToolsOff = leftSt === 'off';
+  const hudToolsBtn = document.getElementById('hudToolsBtn');
+  const hudPinToolsBtn = document.getElementById('hudPinToolsBtn');
+  const pinLeftToolsBtn = document.getElementById('pinLeftToolsBtn');
+  if (hudToolsBtn) {
+    hudToolsBtn.classList.toggle('state-off', isToolsOff);
+    hudToolsBtn.style.opacity = isToolsOff ? '0.5' : '1.0';
+    const lbl = document.getElementById('hudToolsStateLabel');
+    if (lbl) lbl.textContent = leftSt.toUpperCase();
+  }
+  if (hudPinToolsBtn) {
+    hudPinToolsBtn.classList.toggle('pinned', leftToolsPinned);
+    hudPinToolsBtn.classList.toggle('state-disabled', isToolsOff);
+    hudPinToolsBtn.style.opacity = isToolsOff ? '0.3' : '1.0';
+    hudPinToolsBtn.style.pointerEvents = isToolsOff ? 'none' : 'auto';
+  }
+  if (pinLeftToolsBtn) {
+    pinLeftToolsBtn.classList.toggle('pinned', leftToolsPinned);
+  }
+
+  // Culling Group
+  const cullMode = DOCK_MODES[ratingDockModeIdx];
+  const isCullHidden = cullMode === 'hidden';
+  const hudCullBtn = document.getElementById('hudCullDockBtn');
+  const hudPinCullBtn = document.getElementById('hudPinCullBtn');
+  const pinRatingDockBtn = document.getElementById('pinRatingDockBtn');
+  if (hudCullBtn) {
+    hudCullBtn.classList.toggle('state-off', isCullHidden);
+    hudCullBtn.style.opacity = isCullHidden ? '0.5' : '1.0';
+    const lbl = document.getElementById('hudCullStateLabel');
+    if (lbl) lbl.textContent = cullMode.toUpperCase();
+  }
+  if (hudPinCullBtn) {
+    hudPinCullBtn.classList.toggle('pinned', ratingDockPinned);
+    hudPinCullBtn.classList.toggle('state-disabled', isCullHidden);
+    hudPinCullBtn.style.opacity = isCullHidden ? '0.3' : '1.0';
+    hudPinCullBtn.style.pointerEvents = isCullHidden ? 'none' : 'auto';
+  }
+  if (pinRatingDockBtn) {
+    pinRatingDockBtn.classList.toggle('pinned', ratingDockPinned);
+  }
+
+  // Info Group
+  const rightSt = RIGHT_STATES[rightInfoStateIdx];
+  const isInfoOff = rightSt === 'off';
+  const hudInfoBtn = document.getElementById('hudInfoBtn');
+  const hudPinInfoBtn = document.getElementById('hudPinInfoBtn');
+  const pinRightInfoBtn = document.getElementById('pinRightInfoBtn');
+  if (hudInfoBtn) {
+    hudInfoBtn.classList.toggle('state-off', isInfoOff);
+    hudInfoBtn.style.opacity = isInfoOff ? '0.5' : '1.0';
+    const lbl = document.getElementById('hudInfoStateLabel');
+    if (lbl) lbl.textContent = rightSt === 'reduced' ? 'COMPACT' : rightSt.toUpperCase();
+  }
+  if (hudPinInfoBtn) {
+    hudPinInfoBtn.classList.toggle('pinned', rightInfoPinned);
+    hudPinInfoBtn.classList.toggle('state-disabled', isInfoOff);
+    hudPinInfoBtn.style.opacity = isInfoOff ? '0.3' : '1.0';
+    hudPinInfoBtn.style.pointerEvents = isInfoOff ? 'none' : 'auto';
+  }
+  if (pinRightInfoBtn) {
+    pinRightInfoBtn.classList.toggle('pinned', rightInfoPinned);
+  }
+}
+
 function updateLeftToolsUi() {
   const tb = document.getElementById('viewerLeftToolbar');
   const lbl = document.getElementById('leftToolsStateLabel');
@@ -4851,6 +4972,7 @@ function updateLeftToolsUi() {
   tb.classList.add(`state-${st}`);
   lbl.textContent = st.toUpperCase();
   updateHoverStrips();
+  updateHudControlsUi();
 }
 
 function cycleLeftToolsState() {
@@ -4869,6 +4991,7 @@ function toggleLeftToolsPin() {
     tb.classList.remove('hover-active');
   }
   updateHoverStrips();
+  updateHudControlsUi();
   showToast(leftToolsPinned ? 'Left Toolbar: Pinned (Sticky)' : 'Left Toolbar: Unpinned (Auto-collapse)', 'pin');
 }
 
@@ -4896,6 +5019,7 @@ function updateRightInfoUi() {
     if (redContent) redContent.style.display = 'none';
   }
   updateHoverStrips();
+  updateHudControlsUi();
 }
 
 function cycleRightInfoState() {
@@ -4914,6 +5038,7 @@ function toggleRightInfoPin() {
     panel.classList.remove('hover-active');
   }
   updateHoverStrips();
+  updateHudControlsUi();
   showToast(rightInfoPinned ? 'Right Info: Pinned (Sticky)' : 'Right Info: Unpinned (Auto-collapse)', 'pin');
 }
 
@@ -5139,6 +5264,14 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('rightInfoStateBtn')?.addEventListener('click', cycleRightInfoState);
   document.getElementById('pinRightInfoBtn')?.addEventListener('click', toggleRightInfoPin);
 
+  // Top HUD Paired Controls Listeners
+  document.getElementById('hudToolsBtn')?.addEventListener('click', cycleLeftToolsState);
+  document.getElementById('hudPinToolsBtn')?.addEventListener('click', toggleLeftToolsPin);
+  document.getElementById('hudCullDockBtn')?.addEventListener('click', cycleRatingDockMode);
+  document.getElementById('hudPinCullBtn')?.addEventListener('click', toggleRatingDockPin);
+  document.getElementById('hudInfoBtn')?.addEventListener('click', cycleRightInfoState);
+  document.getElementById('hudPinInfoBtn')?.addEventListener('click', toggleRightInfoPin);
+
   document.getElementById('sideAfReticleBtn')?.addEventListener('click', toggleAfReticleTool);
   document.getElementById('sideCompareBtn')?.addEventListener('click', toggleCompareMode);
   document.getElementById('infoPickBtn')?.addEventListener('click', () => { if (activeFrame) togglePick(activeFrame); });
@@ -5262,6 +5395,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   updateToolboxStates();
+  updateHudControlsUi();
 
 });
 
