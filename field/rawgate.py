@@ -54,11 +54,15 @@ bumps it and af_field.CACHE_V, since rows gated off carry no RAW features to fal
 
 import math, os, time
 
-GATE_V = 'g6'  # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
+GATED_CROSS = os.environ.get('MAGPIE_RAW_GATED_CROSS', '') == '1'  # Edge Gated Cross (proposed): off in the rating pass
+GATE_V = 'g7' + (
+    '+gx' if GATED_CROSS else ''
+)  # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
 # g3: no per-camera table: uncalibrated frames with fa_sn use ANCHOR_T, those without the ISO rule
 # g4: the read-noise strip and the black level are measured on the left-margin pixels (rawfeat.ob_measure)
 # g5: no ISO floor and no ISO rule: fa_sn against the threshold alone decides; no fa_sn: off
 # g6: Noise Anchor ratio measured at equal RAW noise (srel) instead of equal ISO (CAL_V na2)
+# g7: the RAW features are the ungated sums again (Edge Gated Cross left the rating pass; '+gx' marks the switch)
 RAW_COLS = (
     'lum_r2post',
     'lum_z2_log10',
@@ -670,12 +674,13 @@ def features(path, row, threads=0):
     sx0, sy0, sx1, sy1 = rd['window']
     t2 = time.perf_counter()
 
-    # Form edge mask M on (R+B)/2 dilated by 3 half-res px
-    mask = detect_edge_mask(win, inf['ph'], (sx0, sy0), est['a'], obv)
-    zone = (16, 16, win.shape[1] - 16, win.shape[0] - 16)
-
-    # Initial call with nominal slope 1.0 to obtain sums
-    f = rawfeat_cpp.raw_gated_cross(win, inf['ph'], inf['black'], obv, 1.0, origin=(sx0, sy0), zone=zone, mask=mask)
+    if GATED_CROSS:
+        # Edge Gated Cross (proposed, off by default): edge mask M on (R+B)/2 dilated by 3 half-res px
+        mask = detect_edge_mask(win, inf['ph'], (sx0, sy0), est['a'], obv)
+        zone = (16, 16, win.shape[1] - 16, win.shape[0] - 16)
+        f = rawfeat_cpp.raw_gated_cross(win, inf['ph'], inf['black'], obv, 1.0, origin=(sx0, sy0), zone=zone, mask=mask)
+    else:
+        f = rawfeat_cpp.lum_features(win, inf['ph'], inf['black'], obv, 1.0, origin=(sx0, sy0), threads=threads)
     sums = {k: f[k] for k in SUMS_KEYS}  # the sums do not depend on a; lum_from_sums puts the slope in
     noise = dict(
         iso=_f(row.get('iso')),
@@ -689,7 +694,8 @@ def features(path, row, threads=0):
     )
     own = framenoise.own_ok(noise)
     shift = diffraction.r2_shift(row)  # Diffraction Correction: r2 - delta_r2 before the posterior (z2 as measured)
-    if own:
+    gated = {}
+    if GATED_CROSS and own:
         f_own = rawfeat_cpp.raw_gated_cross(
             win, inf['ph'], inf['black'], obv, noise['a'], origin=(sx0, sy0), zone=zone, mask=mask
         )
@@ -699,22 +705,17 @@ def features(path, row, threads=0):
             else f_own['lum_r2post']
         )
         lum_z2_log10 = f_own['lum_z2_log10']
-        raw_gated = f_own.get('raw_gated', False)
-        raw_gamma = f_own.get('raw_gamma', 1.0)
-        raw_mask_px = f_own.get('raw_mask_px', 0)
+        gated = {k: f_own.get(k) for k in ('raw_gated', 'raw_gamma', 'raw_mask_px')}
     else:
-        lum_r2post = math.nan
-        lum_z2_log10 = math.nan
-        raw_gated = f.get('raw_gated', False)
-        raw_gamma = f.get('raw_gamma', 1.0)
-        raw_mask_px = f.get('raw_mask_px', 0)
+        lum = rawfeat.lum_from_sums(sums, noise['a'] if own else math.nan, shift or 0.0)
+        lum_r2post, lum_z2_log10 = lum['lum_r2post'], lum['lum_z2_log10']
+        if GATED_CROSS:
+            gated = {k: f.get(k) for k in ('raw_gated', 'raw_gamma', 'raw_mask_px')}
     t3 = time.perf_counter()
     return dict(
         lum_r2post=lum_r2post,
         lum_z2_log10=lum_z2_log10,
-        raw_gated=raw_gated,
-        raw_gamma=raw_gamma,
-        raw_mask_px=raw_mask_px,
+        **gated,
         backend=rawfeat_cpp.backend(),
         decoder=inf['backend'],
         window=[sx0, sy0, sx1, sy1],
@@ -756,9 +757,6 @@ def add_to_row(path, row):
                 raw_dec=f['decoder'],
                 raw_gate='on',
                 raw_why=why,
-                raw_gated=f.get('raw_gated', False),
-                raw_gamma=f.get('raw_gamma', 1.0),
-                raw_mask_px=f.get('raw_mask_px', 0),
                 raw_a=nz['a'],
                 raw_a_se=nz['a_se'],
                 raw_bins=nz['n_bins'],
@@ -768,6 +766,7 @@ def add_to_row(path, row):
                 raw_nbits=nz['nbits'],
                 raw_sums=pack_sums(f['sums']),
             )
+            out.update({k: f[k] for k in ('raw_gated', 'raw_gamma', 'raw_mask_px') if k in f})  # only when GATED_CROSS
         except Unavailable as e:
             out.update(raw_gate='fail', raw_why=f'no RAW features: {e}')
         except Exception as e:  # a decoder or library error must not lose the row
@@ -845,12 +844,13 @@ def stored(row):
             'no noise slope for this frame: its own estimate is not usable and no frame of its settings has one',
         )
     lum = rawfeat.lum_from_sums(sums, a, diffraction.r2_shift(row) or 0.0)
+    gm, mp = _f(row.get('raw_gamma')), _f(row.get('raw_mask_px'))
     return dict(
         lum_r2post=lum['lum_r2post'],
         lum_z2_log10=lum['lum_z2_log10'],
-        raw_gated=bool(row.get('raw_gated', False)),
-        raw_gamma=float(row.get('raw_gamma', 1.0)),
-        raw_mask_px=int(row.get('raw_mask_px', 0)),
+        raw_gated=bool(_f(row.get('raw_gated')) == 1.0),  # NaN (a row without the column) reads as not gated
+        raw_gamma=gm if math.isfinite(gm) else 1.0,
+        raw_mask_px=int(mp) if math.isfinite(mp) else 0,
         decoder=row.get('raw_dec'),
         ms=row.get('raw_ms'),
         why=row.get('raw_why'),
