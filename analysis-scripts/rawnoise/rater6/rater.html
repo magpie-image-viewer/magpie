@@ -1,0 +1,117 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Rater 6</title>
+<!-- THROWAWAY research page (RAW noise spike, round-6 phone rater, 2026-10-10). NOT blind: three reading cards
+     (RAW ungated, JPEG, RAW gated, JPEG in the middle) each with its visual, P(sharp) and level word; the plain crop of the
+     AF box zone (one image pixel = one device pixel when it fits); one button per reading in the same order, Skip and
+     Undo. The pick means "this reading matches what I see in the crop". Swipe left = next, swipe right = previous.
+     No animations, no up-swipe. -->
+<style>
+:root{--bg:#141518;--fg:#e8e6e1;--dim:#8c8a85;--line:#2a2c31;--sharp:#4cc38a;--likely:#a3d65c;--unsure:#d9a400;--soft:#e5534b;--accent:#ffd400}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:14px/1.25 system-ui,sans-serif;overscroll-behavior:none;touch-action:manipulation;-webkit-user-select:none;user-select:none;overflow:hidden}
+#app{display:flex;flex-direction:column;height:100%;padding:env(safe-area-inset-top,0) 5px env(safe-area-inset-bottom,0)}
+#cards{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px}
+.card{background:#1c1d21;border:2px solid var(--line);border-radius:8px;padding:3px;text-align:center;min-width:0}
+.card.on{border-color:var(--accent)}
+.card h2{margin:0 0 2px;font:700 11px system-ui;color:var(--dim);text-transform:uppercase;letter-spacing:.03em;white-space:nowrap;overflow:hidden}
+.card .vis{width:100%;aspect-ratio:1/1;background:#000;border-radius:4px;display:block;object-fit:contain}
+.card .p{font:800 30px/1.05 system-ui;margin-top:3px}
+.card .lv{font:800 15px system-ui;text-transform:uppercase;letter-spacing:.04em}
+.card .sub{font:600 11px system-ui;color:var(--dim);min-height:14px;white-space:nowrap;overflow:hidden}
+.sharp{color:var(--sharp)}.likely{color:var(--likely)}.unsure{color:var(--unsure)}.soft{color:var(--soft)}.nodata,.noedge,.wrongpart{color:var(--dim)}
+#info{display:flex;justify-content:space-between;padding:4px 2px;color:var(--dim);font-size:13px}
+#info b{color:var(--fg)}
+#stage{flex:1;min-height:0;position:relative;overflow:hidden;background:#000;border-radius:6px}
+#crop{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:none;display:block}
+#tag{position:absolute;left:6px;top:6px;background:rgba(0,0,0,.7);color:var(--accent);font:700 11px system-ui;padding:2px 6px;border-radius:3px;display:none}
+#status{min-height:18px;text-align:center;font-size:13px;color:var(--accent);padding:2px 0}
+#btns{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;padding-bottom:5px}
+#btns2{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding-bottom:6px}
+button{font:800 15px system-ui;letter-spacing:.02em;text-transform:uppercase;border:3px solid var(--line);border-radius:10px;background:#1c1d21;color:var(--fg);height:64px;touch-action:manipulation;padding:0 2px}
+button:active{background:#2a2c31}
+#btns2 button{height:44px;color:var(--dim)}
+button.on{border-color:var(--accent);background:#2b2810}
+@media (orientation:landscape){#app{max-width:700px;margin:0 auto}}
+</style></head>
+<body><div id="app">
+  <div id="cards"></div>
+  <div id="info"><span id="gam"></span><span id="isot"></span><b id="pos"></b></div>
+  <div id="stage"><img id="crop" alt=""><div id="tag"></div></div>
+  <div id="status"></div>
+  <div id="btns"></div>
+  <div id="btns2"><button id="b_skip">Skip</button><button id="b_undo">Undo</button></div>
+</div>
+<script>
+const KEYS=['ungated','jpeg','gated'];  // card and button order: RAW ungated, JPEG, RAW gated
+const TITLE={ungated:'RAW ungated',jpeg:'JPEG',gated:'RAW gated'};
+let items=[],cur=0,busy=false;const picks={};
+const $=id=>document.getElementById(id);
+const dpr=window.devicePixelRatio||1;
+for(const k of KEYS){
+  const c=document.createElement('div');c.className='card';c.id='c_'+k;
+  c.innerHTML=`<h2>${TITLE[k]}</h2><img class="vis" id="v_${k}" alt=""><div class="p" id="p_${k}"></div><div class="lv" id="l_${k}"></div><div class="sub" id="s_${k}"></div>`;
+  $('cards').appendChild(c);
+  const b=document.createElement('button');b.id='b_'+k;b.textContent=TITLE[k];b.onclick=()=>pick(k);$('btns').appendChild(b);
+}
+function fit(){  // 1:1 means one image pixel per device pixel; the stage clips the centre when the crop is larger
+  const it=items[cur],im=$('crop');
+  if(!im.naturalWidth)return;
+  im.style.width=(im.naturalWidth/dpr)+'px';im.style.height=(im.naturalHeight/dpr)+'px';
+  const s=it.scale||1;  // below 1: the zone was larger than the crop limit, the crop was shrunk by this factor
+  const tag=$('tag');
+  if(s<0.995){tag.style.display='block';tag.textContent='scaled to fit '+Math.round(s*100)+' %';}else tag.style.display='none';
+}
+function render(){
+  const it=items[cur];$('pos').textContent=`${cur+1} / ${items.length}`;
+  $('crop').src=`img/${cur}_c.jpg`;
+  $('gam').textContent=it.gamma==null?'gamma n/a':'gamma '+it.gamma.toFixed(3);$('isot').textContent='ISO '+it.iso;
+  const p=picks[cur];
+  for(const k of KEYS){
+    const r=it.cards[k];
+    $('v_'+k).src=`img/${cur}_${k[0]}.jpg`;
+    $('p_'+k).textContent=r.p==null?'n/a':r.p.toFixed(2);$('p_'+k).className='p '+r.level;
+    $('l_'+k).textContent=r.level;$('l_'+k).className='lv '+r.level;
+    $('s_'+k).textContent=r.sub||'';
+    $('c_'+k).classList.toggle('on',p===k);$('b_'+k).classList.toggle('on',p===k);
+  }
+  $('b_skip').classList.toggle('on',p==='skip');
+  $('status').textContent=p?`saved: ${p}`:'';
+}
+$('crop').onload=fit;window.onresize=fit;
+function go(d){const n=cur+d;if(n<0||n>=items.length){$('status').textContent=n<0?'first frame':'last frame';return;}cur=n;render();}
+async function post(url,body){
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!r.ok)throw new Error(r.status);
+}
+async function pick(k){
+  if(busy)return;busy=true;
+  try{await post('api/pick',{idx:cur,pick:k});picks[cur]=k;render();setTimeout(()=>{busy=false;go(1);},120);}
+  catch(e){$('status').textContent='NOT SAVED ('+e.message+'), try again';busy=false;}
+}
+async function undo(){  // Undo takes back the last answer: clear the pick of the item shown, or of the previous item when this one is open
+  if(busy)return;busy=true;
+  try{
+    let i=cur;if(picks[i]===undefined&&i>0)i=cur-1;
+    if(picks[i]===undefined){$('status').textContent='nothing to undo';busy=false;return;}
+    await post('api/undo',{idx:i});delete picks[i];cur=i;render();$('status').textContent='undone';busy=false;
+  }catch(e){$('status').textContent='NOT SAVED ('+e.message+')';busy=false;}
+}
+$('b_skip').onclick=()=>pick('skip');$('b_undo').onclick=undo;
+let sx=0,sy=0,st=0;
+document.addEventListener('touchstart',e=>{const t=e.touches[0];sx=t.clientX;sy=t.clientY;st=1;},{passive:true});
+document.addEventListener('touchend',e=>{if(!st)return;st=0;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;
+  if(Math.abs(dx)<50||Math.abs(dy)>Math.abs(dx))return;go(dx<0?1:-1);});  // left = next, right = previous, vertical swipes ignored
+document.addEventListener('keydown',e=>{
+  if(e.key==='ArrowRight')go(1);else if(e.key==='ArrowLeft')go(-1);
+  else if(e.key==='1')pick('ungated');else if(e.key==='2')pick('jpeg');else if(e.key==='3')pick('gated');else if(e.key==='0')pick('skip');
+  else if(e.key==='u')undo();
+});
+Promise.all([fetch('items.json').then(r=>r.json()),fetch('api/picks').then(r=>r.json())]).then(([j,p])=>{
+  items=j.items;Object.assign(picks,p);
+  const first=items.findIndex((_,i)=>picks[i]===undefined);cur=first<0?0:first;
+  const h=parseInt(location.hash.slice(1),10);if(h>=1&&h<=items.length)cur=h-1;  // #N opens item N (1-based)
+  render();
+});
+</script></body></html>
