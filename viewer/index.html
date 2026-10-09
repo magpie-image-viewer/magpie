@@ -1051,17 +1051,16 @@
     /* viewer */
     #viewer {
       position: fixed;
-      inset: var(--tbh) 0 0 0;
-      background: #0c0c0d;
+      inset: 0;
+      background: #000;
       display: none;
-      grid-template-columns: 1fr 320px;
-      grid-template-rows: 1fr auto auto auto;
-      z-index: 10;
+      flex-direction: column;
+      z-index: 100;
       overflow: hidden;
     }
 
     #viewer.open {
-      display: grid;
+      display: flex;
     }
 
     #viewer.noinfo {
@@ -3839,13 +3838,6 @@
       padding: 6px 10px 16px;
     }
 
-    html:root #viewer {
-      grid-template-columns: 1fr 292px;
-    }
-
-    html:root #viewer.noinfo {
-      grid-template-columns: 1fr 0;
-    }
 
     html:root .bh {
       margin: 6px 0 3px;
@@ -3862,6 +3854,879 @@
 
     html:root #pinfo {
       padding: 4px 8px;
+    }
+    /* =========================================================================
+       MAGPIE VIEWER ARCHITECTURE: FLOATING OVERLAYS, HUD, DOCK & STACKS
+       ========================================================================= */
+    :root {
+      --focus-sharp: #10b981;
+      --focus-likely: #f59e0b;
+      --focus-soft: #ef4444;
+      --focus-blur: #991b1b;
+      --hero-gold: #eab308;
+      --accent-blue: #3b82f6;
+      --bg-darkest: #0a0d12;
+      --bg-darker: #10141d;
+      --bg-panel: #161b26;
+      --bg-panel-hover: #1e2534;
+      --bg-elevated: #262f42;
+      --border-subtle: #2b364c;
+      --border-strong: #3d4d6b;
+      --border-medium: #1f293d;
+      --burst-card-min-width: 340px;
+      --burst-deck-scale: 1;
+    }
+
+    .app-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 800;
+      font-size: 13px;
+      letter-spacing: 0.5px;
+      color: #fff;
+    }
+    .brand-badge {
+      background: var(--sel, #3b82f6);
+      color: #fff;
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-weight: 800;
+    }
+
+    /* Viewer Top HUD */
+    .viewer-top-hud {
+      height: 44px;
+      background: rgba(10, 13, 18, 0.92);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      z-index: 110;
+      flex-shrink: 0;
+      box-sizing: border-box;
+      user-select: none;
+    }
+    .viewer-file-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 3px 10px;
+      font-size: 11.5px;
+      font-family: var(--font-mono, monospace);
+    }
+    .hud-sharpness-badge {
+      font-size: 9px;
+      font-weight: 800;
+      padding: 1px 5px;
+      border-radius: 3px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .badge-sharp { background: rgba(16, 185, 129, 0.2); color: var(--focus-sharp); border: 1px solid rgba(16, 185, 129, 0.5); }
+    .badge-likely { background: rgba(245, 158, 11, 0.2); color: var(--focus-likely); border: 1px solid rgba(245, 158, 11, 0.5); }
+    .badge-soft { background: rgba(239, 68, 68, 0.2); color: var(--focus-soft); border: 1px solid rgba(239, 68, 68, 0.5); }
+    .badge-blur { background: rgba(153, 27, 27, 0.3); color: #fca5a5; border: 1px solid rgba(153, 27, 27, 0.7); }
+    .hud-score { color: #94a3b8; font-size: 10px; }
+    .viewer-top-hud-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .hud-btn-pair {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 5px;
+      padding: 2px 4px;
+      transition: all 0.15s ease;
+    }
+    .hud-btn-pair .tool-btn {
+      border: none !important;
+      background: transparent !important;
+      padding: 3px 6px !important;
+      height: 24px !important;
+      font-size: 11px !important;
+      font-weight: 600;
+      color: #d1d5db;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .hud-btn-pair .tool-btn:hover { background: rgba(255, 255, 255, 0.08) !important; color: #fff; }
+    .hud-btn-pair .pin-toggle-btn { padding: 2px 4px; height: 22px; min-width: 22px; }
+    .hud-btn-pair .tool-btn.state-off { opacity: 0.5; }
+    .hud-btn-pair .pin-toggle-btn.state-disabled { opacity: 0.3 !important; pointer-events: none !important; }
+    .pin-toggle-btn {
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 4px;
+      padding: 3px 5px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .pin-toggle-btn:hover { background: rgba(0, 0, 0, 0.7); border-color: rgba(255, 255, 255, 0.35); }
+    .pin-toggle-btn.pinned { background: rgba(239, 68, 68, 0.35); border-color: rgba(239, 68, 68, 0.7); }
+    .pin-icon-svg {
+      width: 14px;
+      height: 14px;
+      display: block;
+      color: currentColor;
+      transition: transform 0.15s ease, opacity 0.15s ease, color 0.15s ease;
+    }
+    .pin-toggle-btn:not(.pinned) .pin-icon-svg { transform: rotate(35deg); opacity: 0.8; }
+    .pin-toggle-btn.pinned .pin-icon-svg { transform: rotate(0deg); opacity: 1; color: #ef4444; filter: drop-shadow(0 0 3px rgba(239, 68, 68, 0.7)); }
+
+    /* Viewer Workspace: Fixed Fullscreen Canvas with Floating Overlays */
+    .viewer-workspace {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      width: 100vw;
+      height: calc(100vh - 44px - 82px);
+    }
+    .viewer-viewport-wrap {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      cursor: zoom-in;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+    .viewer-viewport-wrap.zoomed { cursor: grab; }
+    .viewer-viewport-wrap.panning { cursor: grabbing !important; }
+    .viewer-canvas-container,
+    #viewerCanvasContainer {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 100%;
+    }
+    #vcanvas {
+      display: block;
+      max-width: 100%;
+      max-height: 100%;
+    }
+
+    /* Floating Left Toolbar */
+    .viewer-side-toolbar {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      height: 100%;
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border-right: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      z-index: 80;
+      transition: width 0.18s cubic-bezier(0.16, 1, 0.3, 1), transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s ease;
+      box-shadow: 4px 0 20px rgba(0,0,0,0.5);
+      user-select: none;
+      overflow-y: auto;
+      overflow-x: hidden;
+      flex-shrink: 0;
+      padding-bottom: 110px;
+    }
+    .viewer-side-toolbar.state-full { width: 175px; }
+    .viewer-side-toolbar.state-reduced { width: 46px; }
+    .viewer-side-toolbar.state-reduced .side-tool-name,
+    .viewer-side-toolbar.state-reduced .side-tool-key,
+    .viewer-side-toolbar.state-reduced .side-panel-title span,
+    .viewer-side-toolbar.state-reduced #ltools .gl { display: none; }
+    .viewer-side-toolbar.state-reduced .side-panel-header { justify-content: center; padding: 8px 4px; gap: 4px; }
+    .viewer-side-toolbar.state-off { display: none; }
+    .viewer-side-toolbar.unpinned {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      z-index: 95;
+      transform: translateX(-100%);
+      transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), width 0.18s ease;
+      box-shadow: none;
+    }
+    .viewer-side-toolbar.unpinned:hover,
+    .viewer-side-toolbar.unpinned.hover-active {
+      transform: translateX(0);
+      box-shadow: 10px 0 30px rgba(0,0,0,0.85);
+    }
+    .viewer-side-toolbar #ltools {
+      position: static;
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+    }
+
+    /* Floating Right Info Panel */
+    .viewer-side-info {
+      position: absolute;
+      right: 0;
+      top: 0;
+      bottom: 0;
+      height: 100%;
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border-left: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      z-index: 80;
+      transition: width 0.18s cubic-bezier(0.16, 1, 0.3, 1), transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s ease;
+      box-shadow: -4px 0 20px rgba(0,0,0,0.5);
+      user-select: none;
+      overflow-y: auto;
+      overflow-x: hidden;
+      flex-shrink: 0;
+    }
+    .viewer-side-info.state-full { width: 292px; }
+    .viewer-side-info.state-reduced { width: 220px; }
+    .viewer-side-info.state-off { display: none; }
+    .viewer-side-info.unpinned {
+      position: absolute;
+      right: 0;
+      top: 0;
+      bottom: 0;
+      z-index: 95;
+      transform: translateX(100%);
+      transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), width 0.18s ease;
+      box-shadow: none;
+    }
+    .viewer-side-info.unpinned:hover,
+    .viewer-side-info.unpinned.hover-active {
+      transform: translateX(0);
+      box-shadow: -10px 0 30px rgba(0,0,0,0.85);
+    }
+
+    .hover-reveal-strip {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 22px;
+      z-index: 85;
+      background: transparent;
+      pointer-events: none;
+      display: none;
+    }
+    .hover-reveal-strip.active { display: block; pointer-events: auto; }
+    .hover-reveal-strip.left { left: 0; }
+    .hover-reveal-strip.right { right: 0; }
+    .hover-reveal-strip:hover { background: rgba(59, 130, 246, 0.15); }
+
+    .side-panel-header {
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border-subtle);
+      background: rgba(255,255,255,0.02);
+      flex-shrink: 0;
+    }
+    .side-panel-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #fff;
+    }
+    .tri-state-toggle-btn {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--accent-blue);
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 3px;
+      cursor: pointer;
+      font-family: var(--font-mono, monospace);
+    }
+    .tri-state-toggle-btn:hover { border-color: var(--accent-blue); background: var(--bg-panel-hover); }
+
+    .side-info-full-content {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+    }
+    .side-info-reduced-content {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px;
+      font-family: var(--font-mono, monospace);
+      font-size: 11px;
+    }
+    .reduced-card-line {
+      white-space: normal;
+      word-break: break-word;
+      line-height: 1.45;
+      overflow-wrap: break-word;
+    }
+
+    /* Picture-in-Picture Mini-Map Navigator */
+    .pip-navigator {
+      position: fixed;
+      bottom: 90px;
+      left: 16px;
+      width: 140px;
+      height: 93px;
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      overflow: hidden;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.8);
+      z-index: 110;
+      pointer-events: auto;
+    }
+    #pipCanvas { width: 100%; height: 100%; display: block; }
+    .pip-viewport-rect {
+      position: absolute;
+      border: 2px solid #eab308;
+      background: transparent;
+      pointer-events: none;
+      display: none;
+      box-sizing: border-box;
+    }
+
+    /* Dedicated Rating & Cull Dock */
+    .viewer-rating-cull-dock {
+      position: absolute;
+      bottom: 88px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 105;
+      user-select: none;
+      transition: bottom 0.2s ease, opacity 0.15s ease, transform 0.15s ease;
+    }
+    .viewer-rating-cull-dock.filmstrip-collapsed,
+    #viewer:has(#strip.collapsed) .viewer-rating-cull-dock {
+      bottom: 8px;
+    }
+    .rating-dock-body {
+      background: rgba(12, 16, 23, 0.94);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 8px;
+      box-shadow: 0 4px 24px rgba(0, 0, 0, 0.65), 0 0 1px rgba(255, 255, 255, 0.25);
+      padding: 6px 12px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .rating-dock-cull-grp {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .rating-dock-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-width: 80px;
+      height: 32px;
+      padding: 0 12px;
+      font-size: 11.5px;
+      font-weight: 600;
+      font-family: var(--font-mono, monospace);
+      border-radius: 4px;
+      box-sizing: border-box;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      user-select: none;
+    }
+    .rating-dock-btn.pick-btn {
+      background: rgba(16, 185, 129, 0.15);
+      border: 1px solid rgba(16, 185, 129, 0.5);
+      color: #10b981;
+    }
+    .rating-dock-btn.pick-btn:hover { background: rgba(16, 185, 129, 0.28); border-color: #10b981; }
+    .rating-dock-btn.pick-btn.active {
+      background: #10b981 !important;
+      color: #ffffff !important;
+      border-color: #10b981 !important;
+      box-shadow: 0 0 10px rgba(16, 185, 129, 0.6);
+    }
+    .rating-dock-btn.reject-btn {
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid rgba(239, 68, 68, 0.5);
+      color: #ef4444;
+    }
+    .rating-dock-btn.reject-btn:hover { background: rgba(239, 68, 68, 0.28); border-color: #ef4444; }
+    .rating-dock-btn.reject-btn.active {
+      background: #ef4444 !important;
+      color: #ffffff !important;
+      border-color: #ef4444 !important;
+      box-shadow: 0 0 10px rgba(239, 68, 68, 0.6);
+    }
+    .rating-dock-divider {
+      width: 1px;
+      height: 30px;
+      background: rgba(255, 255, 255, 0.15);
+    }
+    .rating-dock-sharpness-grp {
+      display: flex;
+      align-items: center;
+      gap: 0;
+    }
+    .rating-dock-sharpness-btns {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .dock-sharpness-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 80px;
+      height: 32px;
+      padding: 0 12px;
+      font-size: 11.5px;
+      font-weight: 600;
+      font-family: var(--font-mono, monospace);
+      border-radius: 4px;
+      box-sizing: border-box;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      user-select: none;
+    }
+    .dock-sharpness-btn .sharp-num-badge {
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 1px 5px;
+      border-radius: 3px;
+      margin-right: 4px;
+      display: inline-block;
+      transition: all 0.15s ease;
+    }
+    .dock-sharpness-btn.btn-sharp { background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.5); color: #10b981; }
+    .dock-sharpness-btn.btn-sharp .sharp-num-badge { background: #10b981; color: #0d1117; }
+    .dock-sharpness-btn.btn-sharp:hover,
+    .dock-sharpness-btn.btn-sharp.active { background: #10b981 !important; color: #0d1117 !important; border-color: #10b981 !important; box-shadow: 0 0 10px rgba(16, 185, 129, 0.6); }
+    .dock-sharpness-btn.btn-sharp:hover .sharp-num-badge,
+    .dock-sharpness-btn.btn-sharp.active .sharp-num-badge { background: #0d1117; color: #10b981; }
+
+    .dock-sharpness-btn.btn-likely { background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.5); color: #f59e0b; }
+    .dock-sharpness-btn.btn-likely .sharp-num-badge { background: #f59e0b; color: #0d1117; }
+    .dock-sharpness-btn.btn-likely:hover,
+    .dock-sharpness-btn.btn-likely.active { background: #f59e0b !important; color: #0d1117 !important; border-color: #f59e0b !important; box-shadow: 0 0 10px rgba(245, 158, 11, 0.6); }
+    .dock-sharpness-btn.btn-likely:hover .sharp-num-badge,
+    .dock-sharpness-btn.btn-likely.active .sharp-num-badge { background: #0d1117; color: #f59e0b; }
+
+    .dock-sharpness-btn.btn-soft { background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.5); color: #ef4444; }
+    .dock-sharpness-btn.btn-soft .sharp-num-badge { background: #ef4444; color: #ffffff; }
+    .dock-sharpness-btn.btn-soft:hover,
+    .dock-sharpness-btn.btn-soft.active { background: #ef4444 !important; color: #ffffff !important; border-color: #ef4444 !important; box-shadow: 0 0 10px rgba(239, 68, 68, 0.6); }
+    .dock-sharpness-btn.btn-soft:hover .sharp-num-badge,
+    .dock-sharpness-btn.btn-soft.active .sharp-num-badge { background: #ffffff; color: #ef4444; }
+
+    .dock-sharpness-btn.btn-reject { background: rgba(153, 27, 27, 0.28); border: 1px solid rgba(153, 27, 27, 0.75); color: #fca5a5; }
+    .dock-sharpness-btn.btn-reject .sharp-num-badge { background: #991b1b; color: #ffffff; }
+    .dock-sharpness-btn.btn-reject:hover,
+    .dock-sharpness-btn.btn-reject.active { background: #991b1b !important; color: #ffffff !important; border-color: #991b1b !important; box-shadow: 0 0 10px rgba(153, 27, 27, 0.7); }
+    .dock-sharpness-btn.btn-reject:hover .sharp-num-badge,
+    .dock-sharpness-btn.btn-reject.active .sharp-num-badge { background: #ffffff; color: #991b1b; }
+
+    .rating-dock-controls-grp { display: flex; align-items: center; gap: 6px; margin-left: 2px; }
+    .dock-mode-toggle-btn {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 600;
+      padding: 5px 8px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-family: var(--font-mono, monospace);
+    }
+    .dock-mode-toggle-btn:hover { border-color: var(--accent-blue); background: var(--bg-panel-hover); }
+
+    .viewer-rating-cull-dock.mode-simple .rating-dock-sharpness-grp,
+    .viewer-rating-cull-dock.mode-simple .rating-dock-divider { display: none !important; }
+    .viewer-rating-cull-dock.mode-hidden .rating-dock-body { display: none !important; }
+    .viewer-rating-cull-dock.mode-hidden .dock-reveal-tab { display: flex !important; }
+    .viewer-rating-cull-dock.mode-hidden { background: transparent !important; border: none !important; box-shadow: none !important; padding: 0 !important; }
+
+    .dock-reveal-tab {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      background: rgba(12, 16, 23, 0.95);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 16px;
+      color: var(--text-secondary, #94a3b8);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 3px 12px rgba(0,0,0,0.6);
+      font-family: var(--font-mono, monospace);
+      transition: all 0.15s ease;
+    }
+    .dock-reveal-tab:hover {
+      background: rgba(20, 26, 38, 0.98);
+      border-color: var(--accent-blue);
+      color: #fff;
+      transform: translateY(-2px);
+    }
+
+    /* Split Analytical Library View */
+    .viewer-workspace.libview-split {
+      display: flex !important;
+      flex-direction: row !important;
+    }
+    .viewer-workspace.libview-split #viewportWrap {
+      position: relative !important;
+      inset: auto !important;
+      flex: 1 1 50% !important;
+      width: auto !important;
+      height: 100% !important;
+      min-width: 0;
+    }
+    .viewer-workspace.libview-split #analyticalLibraryPane { display: flex !important; }
+    .viewer-workspace.libview-split #viewerRightInfoPanel { display: none !important; }
+
+    #analyticalLibraryPane {
+      display: none;
+      flex: 0 0 520px;
+      max-width: 50vw;
+      width: 520px;
+      background: #0b0d11;
+      border-left: 1px solid var(--border-subtle);
+      flex-direction: column;
+      overflow-y: auto;
+      overflow-x: hidden;
+      z-index: 10;
+      font-size: 11px;
+      color: #94a3b8;
+    }
+    .lib-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border-subtle);
+      flex-shrink: 0;
+      position: sticky;
+      top: 0;
+      z-index: 5;
+    }
+    .lib-title {
+      font-weight: 700;
+      font-size: 12px;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .lib-header-chips { display: flex; align-items: center; gap: 6px; }
+    .lib-dec-btn {
+      padding: 2px 7px;
+      font-size: 10.5px;
+      font-weight: 700;
+      border-radius: 4px;
+      border: 1px solid var(--border-subtle);
+      background: #0f141c;
+      color: #94a3b8;
+      cursor: pointer;
+    }
+    .lib-dec-btn.active { background: #1e3a8a; border-color: #3b82f6; color: #fff; }
+    .lib-close-btn {
+      background: transparent;
+      border: none;
+      color: #94a3b8;
+      cursor: pointer;
+      padding: 3px 5px;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+    }
+    .lib-close-btn:hover { color: #fff; background: rgba(255,255,255,0.1); }
+    .lib-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 12px; }
+
+    /* Compare Slider Curtain */
+    .compare-slider-curtain {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 50%;
+      overflow: hidden;
+      border-right: 2px solid #3b82f6;
+      box-shadow: 2px 0 10px rgba(0,0,0,0.5);
+      z-index: 20;
+    }
+    .curtain-handle {
+      position: absolute;
+      top: 50%;
+      right: -14px;
+      transform: translateY(-50%);
+      width: 28px;
+      height: 28px;
+      background: #3b82f6;
+      color: #fff;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 9px;
+      font-weight: bold;
+      cursor: ew-resize;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.6);
+      user-select: none;
+      z-index: 25;
+    }
+
+    /* Mode A: Collapsed Burst Stacks (Responsive Grid) */
+    .stacks-view, #burstStacksGrid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(var(--burst-card-min-width, 340px), 1fr));
+      gap: 16px;
+      padding: 16px;
+      align-content: start;
+    }
+    .burst-stack-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 12px 14px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.35);
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+      transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
+      cursor: pointer;
+      position: relative;
+      user-select: none;
+      box-sizing: border-box;
+      min-width: 0;
+    }
+    .burst-stack-card:hover {
+      border-color: var(--accent-blue);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.55);
+    }
+    .burst-deck-container {
+      position: relative;
+      width: calc(110px * var(--burst-deck-scale, 1));
+      height: calc(94px * var(--burst-deck-scale, 1));
+      flex-shrink: 0;
+    }
+    .burst-deck-card-back {
+      position: absolute;
+      width: calc(90px * var(--burst-deck-scale, 1));
+      height: calc(64px * var(--burst-deck-scale, 1));
+      background: #1e293b;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 5px;
+      top: calc(4px * var(--burst-deck-scale, 1));
+      left: calc(14px * var(--burst-deck-scale, 1));
+      transform: rotate(5deg);
+      box-shadow: 0 3px 10px rgba(0,0,0,0.5);
+      transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .burst-deck-card-mid {
+      position: absolute;
+      width: calc(90px * var(--burst-deck-scale, 1));
+      height: calc(64px * var(--burst-deck-scale, 1));
+      background: #151d2c;
+      border: 1px solid rgba(148, 163, 184, 0.45);
+      border-radius: 5px;
+      top: calc(10px * var(--burst-deck-scale, 1));
+      left: calc(7px * var(--burst-deck-scale, 1));
+      transform: rotate(-3deg);
+      box-shadow: 0 3px 12px rgba(0,0,0,0.5);
+      transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .burst-deck-card-front {
+      position: absolute;
+      width: calc(90px * var(--burst-deck-scale, 1));
+      height: calc(64px * var(--burst-deck-scale, 1));
+      top: calc(16px * var(--burst-deck-scale, 1));
+      left: 0;
+      border-radius: 5px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      box-shadow: 0 4px 14px rgba(0,0,0,0.55);
+      transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+      background: #000;
+    }
+    .burst-deck-card-front.is-hero {
+      border: 2px solid var(--hero-gold);
+      box-shadow: 0 6px 18px rgba(0,0,0,0.65), 0 0 12px rgba(234, 179, 8, 0.3);
+    }
+    .burst-deck-card-front img,
+    .burst-deck-card-front canvas {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .burst-stack-card:hover .burst-deck-card-back {
+      transform: rotate(9deg) translate(calc(9px * var(--burst-deck-scale, 1)), calc(-4px * var(--burst-deck-scale, 1)));
+    }
+    .burst-stack-card:hover .burst-deck-card-mid {
+      transform: rotate(-5deg) translate(calc(4px * var(--burst-deck-scale, 1)), calc(-2px * var(--burst-deck-scale, 1)));
+    }
+    .burst-stack-card:hover .burst-deck-card-front {
+      transform: scale(1.02) translate(-1px, -1px);
+    }
+    .deck-count-badge {
+      position: absolute;
+      bottom: 3px;
+      right: 3px;
+      background: rgba(0, 0, 0, 0.85);
+      border: 1px solid var(--border-strong);
+      color: #fff;
+      font-size: 8.5px;
+      font-family: var(--font-mono, monospace);
+      padding: 1px 4px;
+      border-radius: 3px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      z-index: 5;
+      line-height: 1.2;
+    }
+    .hero-star-badge-mini {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      background: rgba(0, 0, 0, 0.85);
+      border: 1px solid var(--hero-gold);
+      color: var(--hero-gold);
+      font-size: 8px;
+      font-weight: 800;
+      padding: 1px 4px;
+      border-radius: 3px;
+      font-family: var(--font-mono, monospace);
+      z-index: 4;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      line-height: 1.2;
+    }
+    .burst-stack-side-content {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .burst-stack-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono, monospace);
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      border-bottom: 1px solid var(--border-subtle);
+      padding-bottom: 5px;
+    }
+    .burst-stack-title .burst-meta {
+      font-size: 11px;
+      font-weight: 500;
+      color: #94a3b8;
+    }
+    .burst-sharp-stat {
+      color: var(--focus-sharp);
+      font-weight: 700;
+    }
+    .burst-stack-exif-list {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-family: var(--font-mono, monospace);
+      font-size: 10.5px;
+    }
+    .burst-stack-exif-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px;
+      line-height: 1.35;
+    }
+    .burst-stack-exif-label {
+      color: #94a3b8;
+      font-size: 10px;
+      flex-shrink: 0;
+    }
+    .burst-stack-exif-val {
+      color: #fff;
+      font-weight: 600;
+      text-align: right;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .burst-stack-exif-val.hero-val {
+      color: var(--hero-gold);
+      font-weight: 700;
+    }
+    .burst-expand-cta {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--accent-blue);
+      color: var(--accent-blue);
+      padding: 4px 10px;
+      border-radius: 5px;
+      font-size: 10.5px;
+      font-weight: 700;
+      font-family: var(--font-mono, monospace);
+      transition: all 0.12s ease;
+      cursor: pointer;
+      margin-top: 4px;
+      width: 100%;
+      box-sizing: border-box;
+    }
+    .burst-stack-card:hover .burst-expand-cta {
+      background: var(--accent-blue);
+      color: #fff;
     }
   </style>
 </head>
@@ -3942,7 +4807,16 @@
       <button id="t-back" class="vonly" title="Back to the folder: close the image view">&lsaquo; Back</button>
       <span id="vtitle" class="vonly"></span>
       <span id="vchips" class="vonly"></span>
-      <span class="title noview">Magpie Image Viewer</span>
+      <div class="app-brand noview">
+        <span class="brand-badge">MAGPIE</span>
+        <span>VIEWER</span>
+      </div>
+      <span class="sep noview"></span>
+      <div class="hud-btn-pair noview" id="viewModeGroup">
+        <button class="tool-btn active" id="modeStacksBtn" title="Burst Stacks Grid (V)"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="10" height="8" rx="1"/><path d="M1 5.5v7a1 1 0 001 1h10M14 6.5v6a1 1 0 01-1 1H4"/></svg> Stacks</button>
+        <button class="tool-btn" id="modeSectionsBtn" title="Grouped Sections Gallery (V)"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M2 6h12M2 10h12M6 2v12M10 2v12"/></svg> Sections</button>
+      </div>
+      <span class="noview" style="font-size: 11px; color: var(--dim); display:inline-flex; align-items:center; gap:4px; margin-left:4px;">Zoom: <input type="range" id="zoomSlider" min="260" max="520" value="340" style="width: 70px; accent-color: var(--sel);" title="Adjust Gallery Card Scale"></span>
       <span class="sep noview"></span>
       <label class="noview">Show <select id="filter">
           <option value="all">All frames</option>
@@ -4015,121 +4889,302 @@
         <div id="pinfo"></div>
       </div>
       <div class="split"></div>
-      <div id="grid" tabindex="0"></div>
+      <div id="galleryWrap" style="flex:1; display:flex; flex-direction:column; min-width:0; min-height:0; overflow:hidden;">
+        <div class="stacks-view" id="burstStacksGrid" style="overflow:auto; flex:1;"></div>
+        <div id="grid" tabindex="0" style="display:none; overflow:auto; flex:1;"></div>
+      </div>
     </div>
     <div id="status"></div>
   </div>
 
   <div id="viewer">
-    <div id="stage"><canvas id="vcanvas"></canvas>
-      <div id="tl">
-        <div id="vexif" class="exif"></div>
+    <!-- TOP CONTROLS HUD (DARK TRANSLUCENT) -->
+    <header class="viewer-top-hud" id="viewerTopHud">
+      <div style="display: flex; align-items: center; gap: 8px;">
+        <button class="tool-btn" id="closeViewerBtn" style="padding: 4px 10px; font-weight: 700; background: var(--bg-elevated); border: 1px solid var(--border-subtle); color: #fff; border-radius: 5px; cursor: pointer; font-size: 12px;">← Return to Stacks (Esc)</button>
+        <div class="viewer-file-pill" id="viewerFilePill">
+          <span style="color: #94a3b8;" id="hudBurstLabel">Burst · </span>
+          <span style="font-weight: 700; color: #fff;" id="hudFileName">–</span>
+          <span class="hud-sharpness-badge badge-sharp" id="hudBadge">SHARP</span>
+          <span class="hud-score" id="hudScore"></span>
+        </div>
       </div>
-      <div id="libview"></div>
-      <div id="scard" aria-hidden="true"></div>
-      <div id="ltools" role="toolbar" aria-label="Main image controls">
-        <div class="gr" role="presentation"><span class="gl">Subject</span><span class="gs">Subj</span></div><button
-          id="lt-trk" data-tipt="Select subject"
-          data-tip="Select subject (T): select a subject and follow it through the burst (on while selecting or a subject is selected). Press again to cancel the selection."
-          aria-label="Select subject" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16"
-            aria-hidden="true">
-            <rect x="2.5" y="3.5" width="11" height="9" rx="1" stroke-dasharray="2 2" />
-            <circle cx="8" cy="8" r="1.5" />
-          </svg></button><button id="lt-clr" data-tipt="Clear subject"
-          data-tip="Clear subject (Shift+T): drop the selected subject of the burst (the burst goes back to the rating mode)"
-          aria-label="Clear subject"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-            <rect x="2.5" y="3.5" width="11" height="9" rx="1" stroke-dasharray="2 2" />
-            <path d="M6 6l4 4M10 6l-4 4" />
-          </svg></button>
-        <button
-          id="lt-rate" data-tipt="Rating: AF box"
-          data-tip="Rating mode, AF box (M): is the subject sharp inside the camera's AF box? (the shipped rating). Press to switch to Subject."
-          aria-label="Rating mode"><span class="seg2" aria-hidden="true"><span class="sg-af"><svg viewBox="0 0 16 16"
-                width="16" height="16" style="stroke-width:1">
-                <rect x="6" y="6" width="4" height="4" style="fill:currentColor" />
-                <rect x="1.5" y="1.5" width="3" height="3" />
-                <rect x="6.5" y="1.5" width="3" height="3" />
-                <rect x="11.5" y="1.5" width="3" height="3" />
-                <rect x="1.5" y="6.5" width="3" height="3" />
-                <rect x="11.5" y="6.5" width="3" height="3" />
-                <rect x="1.5" y="11.5" width="3" height="3" />
-                <rect x="6.5" y="11.5" width="3" height="3" />
-                <rect x="11.5" y="11.5" width="3" height="3" />
-              </svg></span><span class="sg-sub"><svg viewBox="0 0 16 16" width="16" height="16">
-                <circle cx="8" cy="5.5" r="2.4" />
-                <path d="M3 14c0-3 2.2-4.6 5-4.6s5 1.6 5 4.6" />
-              </svg></span></span></button><button
-          id="lt-ft" data-tipt="Auto · AF box"
-          data-tip="Follow (L): Auto, the zoomed view follows what Rating uses. Press to follow the other target instead."
-          aria-label="Follow target"><span class="seg2" aria-hidden="true"><span class="sg-af"><svg
-                viewBox="0 0 16 16" width="16" height="16" style="stroke-width:1">
-                <rect x="6" y="6" width="4" height="4" style="fill:currentColor" />
-                <rect x="1.5" y="1.5" width="3" height="3" />
-                <rect x="6.5" y="1.5" width="3" height="3" />
-                <rect x="11.5" y="1.5" width="3" height="3" />
-                <rect x="1.5" y="6.5" width="3" height="3" />
-                <rect x="11.5" y="6.5" width="3" height="3" />
-                <rect x="1.5" y="11.5" width="3" height="3" />
-                <rect x="6.5" y="11.5" width="3" height="3" />
-                <rect x="11.5" y="11.5" width="3" height="3" />
-              </svg></span><span class="sg-sub"><svg viewBox="0 0 16 16" width="16" height="16">
-                <circle cx="8" cy="5.5" r="2.4" />
-                <path d="M3 14c0-3 2.2-4.6 5-4.6s5 1.6 5 4.6" />
-              </svg></span></span></button>
-        <div class="gr" role="presentation"><span class="gl">Overlays</span><span class="gs">Show</span></div><button
-          id="lt-obox" data-tipt="AF box" data-tip="AF box: show or hide the camera's AF box (and the in-focus points)"
-          aria-label="AF box" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-            <path d="M2.5 7.5V4h4M9.5 4h4v3.5M13.5 8.5V12h-4M6.5 12h-4V8.5" />
-            <circle cx="8" cy="8" r=".8" style="fill:currentColor" />
-          </svg></button><button id="lt-olab" data-tipt="Labels"
-          data-tip="Labels: show or hide the text next to the AF box and the subject" aria-label="Labels"
-          aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-            <path d="M2.5 2.5h6l5 5.5-5.5 5.5-5.5-5.5z" />
-            <circle cx="5.7" cy="5.7" r=".9" />
-          </svg></button><button id="lt-osub" data-tipt="Subject display" data-st="outline"
-          data-tip="Subject display (S): off, a box or the mask outline of the selected subject. Press for the next one."
-          aria-label="Subject display"><svg class="so-off" viewBox="0 0 16 16" width="16" height="16"
-            aria-hidden="true">
-            <circle cx="8" cy="8" r="4.8" stroke-dasharray="1 2.4" />
-          </svg><svg class="so-box" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-            <rect x="2.5" y="3.5" width="11" height="9" rx="1" stroke-dasharray="2.5 2" />
-          </svg><svg class="so-outline" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-            <path d="M2.5 9.5c0-3 2.4-5.3 5.6-5.3 2.6 0 4.9 1.5 4.9 4 0 2.6-2.6 4.1-5.6 4.1-2.8 0-4.9-.8-4.9-2.8z" />
-            <circle cx="10.2" cy="7" r=".9" style="fill:currentColor" />
-          </svg></button>
-        <div class="gr" role="presentation"><span class="gl">View</span><span class="gs">View</span></div><button
-          id="lt-fit" data-tipt="Zoom: fit" data-tip="Zoom (Z): cycles fit, target fit and 100 %" aria-label="Zoom"><svg
-            viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-            <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
-          </svg></button><button id="lt-fmap" data-tipt="Focus map"
-          data-tip="Focus map (G): the sharpness library's p of every chunk of the whole frame, over the image (red soft, green sharp). On a manual-focus stack frame it opens by itself as the Stack Map (dN: depth index of the sharpest shot; outline: this shot is the sharpest). Computed on demand, display only; leave it off while rating blind."
-          aria-label="Focus map" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16"
-            aria-hidden="true">
-            <rect x="2.5" y="2.5" width="5" height="5" />
-            <rect x="8.5" y="2.5" width="5" height="5" />
-            <rect x="2.5" y="8.5" width="5" height="5" />
-            <rect x="8.5" y="8.5" width="5" height="5" />
-          </svg></button><button id="lt-bm" data-tipt="Motion"
-          data-tip="Motion view (D): the Blur Meter's tiles on the image, each with a stroke along its measured motion direction, as long as the blur in full-size pixels, coloured by level; a legend and a scale bar in px. Hidden with the focus scores."
-          aria-label="Motion" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-            <rect x="2.5" y="2.5" width="5" height="5" />
-            <rect x="8.5" y="2.5" width="5" height="5" />
-            <rect x="2.5" y="8.5" width="5" height="5" />
-            <rect x="8.5" y="8.5" width="5" height="5" />
-            <path d="M3.8 6.2l2.4-2.4M9.8 6.2l2.4-2.4M3.8 12.2l2.4-2.4M9.8 12.2l2.4-2.4" />
-          </svg></button><button id="lt-scores" data-tipt="Levels"
-          data-tip="Levels: show or hide the focus levels. Hide them to rate blind." aria-label="Levels"
-          aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-            <path d="M3 13V9M8 13V4M13 13V7" />
-          </svg></button>
+
+      <div class="viewer-top-hud-right" id="viewerTopHudRight">
+        <!-- 1. Tools Group (Left Panel) -->
+        <div class="hud-btn-pair">
+          <button class="tool-btn" id="toggleLeftToolsBtn" title="Toggle Left Tools (Y: Full / Reduced / Off)"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2.5l-2-2L9.5 3 11 4.5l-6 6V13h2.5l6-6 1.5 1.5 2.5-2.5-3.5-3.5zM2 14h12"/></svg> Tools: <span id="leftToolsStateLabel" style="color:var(--focus-sharp); margin-left:2px;">FULL</span></button>
+          <button class="pin-toggle-btn pinned" id="pinLeftToolsBtnTop" title="Pin / Unpin Left Toolbar"><svg class="pin-icon-svg" viewBox="0 0 16 16" fill="currentColor"><path d="M9.828.722a.5.5 0 0 1 .354.146l4.95 4.95a.5.5 0 0 1 0 .707c-.48.48-1.072.588-1.503.588-.177 0-.335-.018-.46-.039l-3.134 3.134a5.927 5.927 0 0 1 .16 1.013c.046.702-.032 1.687-.72 2.375a.5.5 0 0 1-.707 0l-2.829-2.828-3.182 3.182c-.195.195-1.219.821-1.414.626-.195-.195.431-1.219.626-1.414l3.182-3.182-2.828-2.829a.5.5 0 0 1 0-.707c.688-.688 1.673-.767 2.375-.72a5.922 5.922 0 0 1 1.013.16l3.134-3.133a2.772 2.772 0 0 1-.04-.461c0-.43.108-1.022.589-1.503a.5.5 0 0 1 .353-.146z"/></svg></button>
+        </div>
+
+        <!-- 2. Culling Group (Dock Bar) -->
+        <div class="hud-btn-pair">
+          <button class="tool-btn" id="toggleCullingBtn" title="Toggle Culling Bar (R: Full / Simple / Off)"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M5 8h6M5 10.5h4"/></svg> Culling: <span id="cullingStateLabel" style="color:var(--accent-blue); margin-left:2px;">FULL</span></button>
+          <button class="pin-toggle-btn pinned" id="pinRatingDockBtnTop" title="Pin / Unpin Culling Bar"><svg class="pin-icon-svg" viewBox="0 0 16 16" fill="currentColor"><path d="M9.828.722a.5.5 0 0 1 .354.146l4.95 4.95a.5.5 0 0 1 0 .707c-.48.48-1.072.588-1.503.588-.177 0-.335-.018-.46-.039l-3.134 3.134a5.927 5.927 0 0 1 .16 1.013c.046.702-.032 1.687-.72 2.375a.5.5 0 0 1-.707 0l-2.829-2.828-3.182 3.182c-.195.195-1.219.821-1.414.626-.195-.195.431-1.219.626-1.414l3.182-3.182-2.828-2.829a.5.5 0 0 1 0-.707c.688-.688 1.673-.767 2.375-.72a5.922 5.922 0 0 1 1.013.16l3.134-3.133a2.772 2.772 0 0 1-.04-.461c0-.43.108-1.022.589-1.503a.5.5 0 0 1 .353-.146z"/></svg></button>
+        </div>
+
+        <!-- 3. Info Group (Right Panel) -->
+        <div class="hud-btn-pair">
+          <button class="tool-btn" id="toggleRightInfoBtn" title="Toggle Info Panel (I: Full / Compact / Off)"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 7v4M8 5h.01"/></svg> Info: <span id="rightInfoStateLabel" style="color:var(--focus-sharp); margin-left:2px;">FULL</span></button>
+          <button class="pin-toggle-btn pinned" id="pinRightInfoBtnTop" title="Pin / Unpin Right Info Panel"><svg class="pin-icon-svg" viewBox="0 0 16 16" fill="currentColor"><path d="M9.828.722a.5.5 0 0 1 .354.146l4.95 4.95a.5.5 0 0 1 0 .707c-.48.48-1.072.588-1.503.588-.177 0-.335-.018-.46-.039l-3.134 3.134a5.927 5.927 0 0 1 .16 1.013c.046.702-.032 1.687-.72 2.375a.5.5 0 0 1-.707 0l-2.829-2.828-3.182 3.182c-.195.195-1.219.821-1.414.626-.195-.195.431-1.219.626-1.414l3.182-3.182-2.828-2.829a.5.5 0 0 1 0-.707c.688-.688 1.673-.767 2.375-.72a5.922 5.922 0 0 1 1.013.16l3.134-3.133a2.772 2.772 0 0 1-.04-.461c0-.43.108-1.022.589-1.503a.5.5 0 0 1 .353-.146z"/></svg></button>
+        </div>
+
+        <button class="tool-btn" id="cycleOverlayBtn" title="Cycle Overlays (O)" style="background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.12); color:#d1d5db; padding:3px 8px; border-radius:5px; font-size:11px; font-weight:600; cursor:pointer;"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 2v12M2 8h12"/></svg> Overlay: <span id="overlayStateLabel" style="color:var(--text-muted, #94a3b8); margin-left:2px;">HUD</span></button>
+        <button class="tool-btn" id="toggleCompareBtn" title="Split Compare Mode (S)" style="background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.12); color:#d1d5db; padding:3px 8px; border-radius:5px; font-size:11px; font-weight:600; cursor:pointer;"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M8 2v12M5 6l-2 2 2 2M11 6l2 2-2 2"/></svg> Compare</button>
+        <button class="tool-btn" id="toggleLibraryViewBtn" title="Split Analytical Library View (V)" style="background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.12); color:#d1d5db; padding:3px 8px; border-radius:5px; font-size:11px; font-weight:600; cursor:pointer;"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M7 2v12M9.5 5h3M9.5 8h3M9.5 11h2"/></svg> Library View</button>
+        <button class="tool-btn" id="makeHeroBtn" title="Set as Burst Hero (H)" style="background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.12); color:#f59e0b; padding:3px 8px; border-radius:5px; font-size:11px; font-weight:600; cursor:pointer;"><svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" stroke="none"><path d="M8 1.5l1.9 4.3 4.6.4-3.5 3.1 1 4.5L8 11.5l-4 2.3 1-4.5-3.5-3.1 4.6-.4L8 1.5z"/></svg> Make Hero</button>
       </div>
+    </header>
+
+    <!-- MAIN VIEWER MIDDLE AREA: Left Toolbar + Viewport + Right Info Panel -->
+    <div class="viewer-workspace" id="viewerWorkspace">
+      <!-- LEFT TOOLBAR (Tri-state: full / reduced / off, collapsible with Stick/Pin button) -->
+      <aside class="viewer-side-toolbar state-full" id="viewerLeftToolbar">
+        <div class="side-panel-header">
+          <span class="side-panel-title">
+            <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2.5l-2-2L9.5 3 11 4.5l-6 6V13h2.5l6-6 1.5 1.5 2.5-2.5-3.5-3.5zM2 14h12"/></svg>
+            <span>Tools</span>
+          </span>
+          <div style="display:flex; align-items:center; gap:5px;">
+            <button class="tri-state-toggle-btn" id="leftToolsStateBtn" title="Toggle Tools State (Y)">FULL</button>
+            <button class="pin-toggle-btn pinned" id="pinLeftToolsBtn" title="Pin / Unpin Left Toolbar"><svg class="pin-icon-svg" viewBox="0 0 16 16" fill="currentColor"><path d="M9.828.722a.5.5 0 0 1 .354.146l4.95 4.95a.5.5 0 0 1 0 .707c-.48.48-1.072.588-1.503.588-.177 0-.335-.018-.46-.039l-3.134 3.134a5.927 5.927 0 0 1 .16 1.013c.046.702-.032 1.687-.72 2.375a.5.5 0 0 1-.707 0l-2.829-2.828-3.182 3.182c-.195.195-1.219.821-1.414.626-.195-.195.431-1.219.626-1.414l3.182-3.182-2.828-2.829a.5.5 0 0 1 0-.707c.688-.688 1.673-.767 2.375-.72a5.922 5.922 0 0 1 1.013.16l3.134-3.133a2.772 2.772 0 0 1-.04-.461c0-.43.108-1.022.589-1.503a.5.5 0 0 1 .353-.146z"/></svg></button>
+          </div>
+        </div>
+
+        <div id="ltools" role="toolbar" aria-label="Main image controls">
+          <div class="gr" role="presentation"><span class="gl">Subject</span><span class="gs">Subj</span></div><button
+            id="lt-trk" data-tipt="Select subject"
+            data-tip="Select subject (T): select a subject and follow it through the burst (on while selecting or a subject is selected). Press again to cancel the selection."
+            aria-label="Select subject" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16"
+              aria-hidden="true">
+              <rect x="2.5" y="3.5" width="11" height="9" rx="1" stroke-dasharray="2 2" />
+              <circle cx="8" cy="8" r="1.5" />
+            </svg></button><button id="lt-clr" data-tipt="Clear subject"
+            data-tip="Clear subject (Shift+T): drop the selected subject of the burst (the burst goes back to the rating mode)"
+            aria-label="Clear subject"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <rect x="2.5" y="3.5" width="11" height="9" rx="1" stroke-dasharray="2 2" />
+              <path d="M6 6l4 4M10 6l-4 4" />
+            </svg></button>
+          <button
+            id="lt-rate" data-tipt="Rating: AF box"
+            data-tip="Rating mode, AF box (M): is the subject sharp inside the camera's AF box? (the shipped rating). Press to switch to Subject."
+            aria-label="Rating mode"><span class="seg2" aria-hidden="true"><span class="sg-af"><svg viewBox="0 0 16 16"
+                  width="16" height="16" style="stroke-width:1">
+                  <rect x="6" y="6" width="4" height="4" style="fill:currentColor" />
+                  <rect x="1.5" y="1.5" width="3" height="3" />
+                  <rect x="6.5" y="1.5" width="3" height="3" />
+                  <rect x="11.5" y="1.5" width="3" height="3" />
+                  <rect x="1.5" y="6.5" width="3" height="3" />
+                  <rect x="11.5" y="6.5" width="3" height="3" />
+                  <rect x="1.5" y="11.5" width="3" height="3" />
+                  <rect x="6.5" y="11.5" width="3" height="3" />
+                  <rect x="11.5" y="11.5" width="3" height="3" />
+                </svg></span><span class="sg-sub"><svg viewBox="0 0 16 16" width="16" height="16">
+                  <circle cx="8" cy="5.5" r="2.4" />
+                  <path d="M3 14c0-3 2.2-4.6 5-4.6s5 1.6 5 4.6" />
+                </svg></span></span></button><button
+            id="lt-ft" data-tipt="Auto · AF box"
+            data-tip="Follow (L): Auto, the zoomed view follows what Rating uses. Press to follow the other target instead."
+            aria-label="Follow target"><span class="seg2" aria-hidden="true"><span class="sg-af"><svg
+                  viewBox="0 0 16 16" width="16" height="16" style="stroke-width:1">
+                  <rect x="6" y="6" width="4" height="4" style="fill:currentColor" />
+                  <rect x="1.5" y="1.5" width="3" height="3" />
+                  <rect x="6.5" y="1.5" width="3" height="3" />
+                  <rect x="11.5" y="1.5" width="3" height="3" />
+                  <rect x="1.5" y="6.5" width="3" height="3" />
+                  <rect x="11.5" y="6.5" width="3" height="3" />
+                  <rect x="1.5" y="11.5" width="3" height="3" />
+                  <rect x="6.5" y="11.5" width="3" height="3" />
+                  <rect x="11.5" y="11.5" width="3" height="3" />
+                </svg></span><span class="sg-sub"><svg viewBox="0 0 16 16" width="16" height="16">
+                  <circle cx="8" cy="5.5" r="2.4" />
+                  <path d="M3 14c0-3 2.2-4.6 5-4.6s5 1.6 5 4.6" />
+                </svg></span></span></button>
+          <div class="gr" role="presentation"><span class="gl">Overlays</span><span class="gs">Show</span></div><button
+            id="lt-obox" data-tipt="AF box" data-tip="AF box: show or hide the camera's AF box (and the in-focus points)"
+            aria-label="AF box" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <path d="M2.5 7.5V4h4M9.5 4h4v3.5M13.5 8.5V12h-4M6.5 12h-4V8.5" />
+              <circle cx="8" cy="8" r=".8" style="fill:currentColor" />
+            </svg></button><button id="lt-olab" data-tipt="Labels"
+            data-tip="Labels: show or hide the text next to the AF box and the subject" aria-label="Labels"
+            aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <path d="M2.5 2.5h6l5 5.5-5.5 5.5-5.5-5.5z" />
+              <circle cx="5.7" cy="5.7" r=".9" />
+            </svg></button><button id="lt-osub" data-tipt="Subject display" data-st="outline"
+            data-tip="Subject display (S): off, a box or the mask outline of the selected subject. Press for the next one."
+            aria-label="Subject display"><svg class="so-off" viewBox="0 0 16 16" width="16" height="16"
+              aria-hidden="true">
+              <circle cx="8" cy="8" r="4.8" stroke-dasharray="1 2.4" />
+            </svg><svg class="so-box" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <rect x="2.5" y="3.5" width="11" height="9" rx="1" stroke-dasharray="2.5 2" />
+            </svg><svg class="so-outline" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <path d="M2.5 9.5c0-3 2.4-5.3 5.6-5.3 2.6 0 4.9 1.5 4.9 4 0 2.6-2.6 4.1-5.6 4.1-2.8 0-4.9-.8-4.9-2.8z" />
+              <circle cx="10.2" cy="7" r=".9" style="fill:currentColor" />
+            </svg></button>
+          <div class="gr" role="presentation"><span class="gl">View</span><span class="gs">View</span></div><button
+            id="lt-fit" data-tipt="Zoom: fit" data-tip="Zoom (Z): cycles fit, target fit and 100 %" aria-label="Zoom"><svg
+              viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
+            </svg></button><button id="lt-fmap" data-tipt="Focus map"
+            data-tip="Focus map (G): the sharpness library's p of every chunk of the whole frame, over the image (red soft, green sharp). On a manual-focus stack frame it opens by itself as the Stack Map (dN: depth index of the sharpest shot; outline: this shot is the sharpest). Computed on demand, display only; leave it off while rating blind."
+            aria-label="Focus map" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16"
+              aria-hidden="true">
+              <rect x="2.5" y="2.5" width="5" height="5" />
+              <rect x="8.5" y="2.5" width="5" height="5" />
+              <rect x="2.5" y="8.5" width="5" height="5" />
+              <rect x="8.5" y="8.5" width="5" height="5" />
+            </svg></button><button id="lt-bm" data-tipt="Motion"
+            data-tip="Motion view (D): the Blur Meter's tiles on the image, each with a stroke along its measured motion direction, as long as the blur in full-size pixels, coloured by level; a legend and a scale bar in px. Hidden with the focus scores."
+            aria-label="Motion" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <rect x="2.5" y="2.5" width="5" height="5" />
+              <rect x="8.5" y="2.5" width="5" height="5" />
+              <rect x="2.5" y="8.5" width="5" height="5" />
+              <rect x="8.5" y="8.5" width="5" height="5" />
+              <path d="M3.8 6.2l2.4-2.4M9.8 6.2l2.4-2.4M3.8 12.2l2.4-2.4M9.8 12.2l2.4-2.4" />
+            </svg></button><button id="lt-scores" data-tipt="Levels"
+            data-tip="Levels: show or hide the focus levels. Hide them to rate blind." aria-label="Levels"
+            aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <path d="M3 13V9M8 13V4M13 13V7" />
+            </svg></button>
+        </div>
+      </aside>
+
+      <!-- LEFT HOVER REVEAL STRIP -->
+      <div class="hover-reveal-strip left" id="leftHoverStrip" style="display:none; pointer-events:none;"></div>
+
+      <!-- CENTER VIEWPORT (IMAGE) -->
+      <div class="viewer-viewport-wrap" id="viewportWrap">
+        <div id="stage" class="viewer-canvas-container">
+          <canvas id="vcanvas"></canvas>
+          <div class="compare-slider-curtain" id="compareCurtain" style="display:none;">
+            <canvas id="compareCanvas"></canvas>
+            <div class="curtain-handle">◀ ▶</div>
+          </div>
+          <div id="tl">
+            <div id="vexif" class="exif"></div>
+          </div>
+          <div id="scard" aria-hidden="true"></div>
+          <div class="libview-live-hud" id="libviewLiveHud" style="position:absolute; top:12px; left:12px; background:rgba(0,0,0,0.75); backdrop-filter:blur(4px); border:1px solid rgba(0,230,118,0.4); border-radius:4px; padding:5px 9px; font-family:monospace; font-size:10px; color:#00e676; pointer-events:none; z-index:4; display:none;">ANALYTICAL VIEWPORT · LIVE OVERLAYS</div>
+        </div>
+        <!-- Split Compare Image Pickers Bar -->
+        <div class="compare-hud-bar" id="compareHudBar" style="display:none;"></div>
+      </div>
+
+      <!-- RIGHT HOVER REVEAL STRIP -->
+      <div class="hover-reveal-strip right" id="rightHoverStrip" style="display:none; pointer-events:none;"></div>
+
+      <!-- RIGHT INFO PANEL -->
+      <aside class="viewer-side-info state-full" id="viewerRightInfoPanel">
+        <div class="side-panel-header">
+          <span class="side-panel-title">
+            <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 7v4M8 5h.01"/></svg>
+            <span>Focus &amp; Telemetry</span>
+          </span>
+          <div style="display:flex; align-items:center; gap:5px;">
+            <button class="tri-state-toggle-btn" id="rightInfoStateBtn" title="Toggle Info State (I)">FULL</button>
+            <button class="pin-toggle-btn pinned" id="pinRightInfoBtn" title="Pin / Unpin Right Info Panel"><svg class="pin-icon-svg" viewBox="0 0 16 16" fill="currentColor"><path d="M9.828.722a.5.5 0 0 1 .354.146l4.95 4.95a.5.5 0 0 1 0 .707c-.48.48-1.072.588-1.503.588-.177 0-.335-.018-.46-.039l-3.134 3.134a5.927 5.927 0 0 1 .16 1.013c.046.702-.032 1.687-.72 2.375a.5.5 0 0 1-.707 0l-2.829-2.828-3.182 3.182c-.195.195-1.219.821-1.414.626-.195-.195.431-1.219.626-1.414l3.182-3.182-2.828-2.829a.5.5 0 0 1 0-.707c.688-.688 1.673-.767 2.375-.72a5.922 5.922 0 0 1 1.013.16l3.134-3.133a2.772 2.772 0 0 1-.04-.461c0-.43.108-1.022.589-1.503a.5.5 0 0 1 .353-.146z"/></svg></button>
+          </div>
+        </div>
+
+        <div class="side-info-full-content" id="sideInfoFullContent">
+          <div id="afpanel"></div>
+        </div>
+
+        <div class="side-info-reduced-content" id="sideInfoReducedContent" style="display:none; flex-direction:column; gap:6px; padding:10px;">
+          <div style="display:flex; gap:6px; margin-bottom:4px;">
+            <button class="tool-btn cull-pick-btn" id="reducedPickBtn" style="flex:1; justify-content:center; padding:6px 8px; font-weight:700; font-size:11.5px; background:rgba(16,185,129,0.15); border:1px solid rgba(16,185,129,0.5); color:#10b981;"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.5 3.5 6.5-7"/></svg> Pick (P)</button>
+            <button class="tool-btn cull-reject-btn" id="reducedRejectBtn" style="flex:1; justify-content:center; padding:6px 8px; font-weight:700; font-size:11.5px; background:rgba(239,68,68,0.15); border:1px solid rgba(239,68,68,0.5); color:#ef4444;"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8"/></svg> Reject (X)</button>
+          </div>
+          <div class="reduced-card-line" style="font-weight:700; color:var(--text-primary, #fff);" id="reducedLine1">RF 200-800mm F6.3-9 IS USM @ 800mm</div>
+          <div class="reduced-card-line" style="color:var(--text-secondary, #cbd5e1); font-size:11px;" id="reducedLine2">1/2500s · f/9.0 · ISO 1600</div>
+          <div class="reduced-card-line" style="color:var(--text-muted, #94a3b8); font-size:11px;" id="reducedLine3">Canon EOS R5 Mark II · Electronic</div>
+        </div>
+      </aside>
+
+      <!-- Picture-in-Picture Mini-Map Navigator -->
+      <div class="pip-navigator">
+        <canvas id="pipCanvas" width="140" height="93"></canvas>
+        <div class="pip-viewport-rect" id="pipRect"></div>
+      </div>
+
+      <!-- RIGHT PANE: SPLIT ANALYTICAL LIBRARY VIEW -->
+      <aside id="analyticalLibraryPane">
+        <div class="lib-header">
+          <span class="lib-title">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M7 2v12M9.5 5h3M9.5 8h3M9.5 11h2"/></svg>
+            Library View · Split Analytical Workspace
+          </span>
+          <div class="lib-header-chips">
+            <button class="lib-dec-btn active" id="libDecRawBtn">RAW</button>
+            <button class="lib-dec-btn" id="libDecJpegBtn">JPEG</button>
+            <button class="lib-close-btn" id="libCloseBtn" title="Close Library View (V or Esc)">
+              <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="lib-body" id="analyticalLibraryBody">
+          <div id="libview"></div>
+        </div>
+      </aside>
     </div>
-    <div id="afpanel"></div>
+
+    <!-- DEDICATED RATING & CULL DOCK (ABOVE FILMSTRIP) -->
+    <div class="viewer-rating-cull-dock state-full" id="viewerRatingCullDock">
+      <div class="dock-reveal-tab" id="dockRevealTab" title="Click to reveal Rating Dock (R)">
+        <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 10l4-4 4 4"/></svg>
+        <span>RATING (R)</span>
+      </div>
+
+      <div class="rating-dock-body" id="dockMainBody">
+        <div class="rating-dock-cull-grp">
+          <button class="rating-dock-btn pick-btn" id="dockPickBtn" title="Pick (P) - Mark Keep &amp; Advance">
+            <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.5 3.5 6.5-7"/></svg>
+            <span>Pick (P)</span>
+          </button>
+          <button class="rating-dock-btn reject-btn" id="dockRejectBtn" title="Reject (X) - Mark Trash &amp; Advance">
+            <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+            <span>Reject (X)</span>
+          </button>
+        </div>
+
+        <div class="rating-dock-divider"></div>
+
+        <div class="rating-dock-sharpness-grp">
+          <div class="rating-dock-sharpness-btns">
+            <button class="dock-sharpness-btn btn-sharp" id="dockTier1Btn" title="Rating 1: Pin-Sharp (Auto-advance)">
+              <span class="sharp-num-badge">1</span>Sharp
+            </button>
+            <button class="dock-sharpness-btn btn-likely" id="dockTier2Btn" title="Rating 2: Acceptable (Auto-advance)">
+              <span class="sharp-num-badge">2</span>Likely
+            </button>
+            <button class="dock-sharpness-btn btn-soft" id="dockTier3Btn" title="Rating 3: Soft (Auto-advance)">
+              <span class="sharp-num-badge">3</span>Soft
+            </button>
+            <button class="dock-sharpness-btn btn-reject" id="dockTier4Btn" title="Rating 4: Blur (Auto-advance)">
+              <span class="sharp-num-badge">4</span>Blur
+            </button>
+          </div>
+        </div>
+
+        <div class="rating-dock-divider"></div>
+
+        <div class="rating-dock-controls-grp">
+          <button class="dock-mode-toggle-btn" id="toggleRatingDockModeBtn" title="Cycle Dock Mode (R: Full / Simple / Off)">
+            <span>MODE: <b id="dockModeStateLabel">FULL</b></span>
+          </button>
+          <button class="pin-toggle-btn pinned" id="pinRatingDockBtn" title="Pin / Unpin Dock (Auto-hide on idle)">
+            <svg class="pin-icon-svg" viewBox="0 0 16 16" fill="currentColor"><path d="M9.828.722a.5.5 0 0 1 .354.146l4.95 4.95a.5.5 0 0 1 0 .707c-.48.48-1.072.588-1.503.588-.177 0-.335-.018-.46-.039l-3.134 3.134a5.927 5.927 0 0 1 .16 1.013c.046.702-.032 1.687-.72 2.375a.5.5 0 0 1-.707 0l-2.829-2.828-3.182 3.182c-.195.195-1.219.821-1.414.626-.195-.195.431-1.219.626-1.414l3.182-3.182-2.828-2.829a.5.5 0 0 1 0-.707c.688-.688 1.673-.767 2.375-.72a5.922 5.922 0 0 1 1.013.16l3.134-3.133a2.772 2.772 0 0 1-.04-.461c0-.43.108-1.022.589-1.503a.5.5 0 0 1 .353-.146z"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="dock" style="display:none;"></div>
+    </div>
+
+    <!-- BOTTOM FILMSTRIP -->
     <div id="strip">
       <div id="strack"></div>
     </div>
     <div id="ticks"></div>
-    <div id="dock"></div>
   </div>
 
   <div id="cull">
@@ -5561,6 +6616,7 @@
       }
       const st = g.scrollTop;
       g.replaceChildren(frag);
+      if (typeof renderStacksView === 'function') renderStacksView();
       if (!changed) return;
       g.scrollTop = st;
       const a = anchor && g.querySelector(`.cell[data-f="${CSS.escape(anchor[0])}"]`);
@@ -5588,6 +6644,7 @@
         if (S.mode === 'view') { if (now) showFrame(); else closeViewer(); }
       }
       hudRefresh();
+      if (typeof renderStacksView === 'function') renderStacksView();
     }
     function select(k, scroll) {
       if (k < 0 || k >= S.view.length) {
@@ -6530,6 +7587,7 @@
       dk.innerHTML = fr && fr.file ? rateBar(fr) : '';
       dk.classList.toggle('on', !!dk.innerHTML);
       infoCard(fr);
+      if (typeof updateHudPanel === 'function') updateHudPanel(fr);
       if (!fr) { el.innerHTML = ''; return; }
       const b = S.bursts.get(fr.burst), sc = scoresOn();
       const sgn = v => fin(v) ? (v > 0 ? '+' + v : '' + v) : esc(v ?? '–');
@@ -7075,6 +8133,7 @@
       $('#vtitle').innerHTML = `<b>${esc(fr.file)}</b>${idx >= 0 ? `<span>${idx + 1} / ${S.view.length}</span>` : ''}` +
         (si ? `<span class="chip shot${si.miss > 0 ? ' miss' : ''}" title="${esc(shotTip(si))}">burst ${esc(si.text)}</span>` : '');
       ticksRefresh(fr);
+      if (typeof updateHudPanel === 'function') updateHudPanel(fr);
     }
     // The burst tick strip under the image (shown while the filmstrip is hidden): one tick per frame of the shown frame's burst,
     // in its level colour (neutral with the levels hidden), the shown frame outlined; a click goes to the frame.
@@ -7216,6 +8275,7 @@
           if (p) rateFocus(p); else toast('Outside the frame: no in-focus point set.');
           return;
         }
+        if (!TK.sel && !(e.ctrlKey || e.metaKey) && !(e.shiftKey || e.altKey)) return;
         const b0 = baseView();
         V.drag = { x, y, cx: b0?.cx, cy: b0?.cy, moved: false };
         st.classList.add('drag');
@@ -7475,7 +8535,7 @@
       fb.onclick = e => { e.currentTarget.blur(); FS.fd = !FS.fd; fb.classList.toggle('on', FS.fd); store.set('fdtrace', FS.fd); stripRender(false); };
     }
 
-    // ---------- culling (FastStone-style C C: copy only) ----------
+    // ---------- culling (Instant C C: copy only) ----------
     // C starts a half-second wait: a second C within it copies the frame straight into the last used folder; when the
     // wait runs out, this dialog opens with the folders copied into most recently (the last used one selected), where
     // C or Enter copies into the selected folder, or into a new folder typed in the field (a full path anywhere, or a
@@ -10460,6 +11520,1005 @@
       const k = S.sel; renderGrid(); select(k, true);
       if (S.mode === 'view') { render(); afPanel(vFrame()); drawStrip(); lvUpdate(); lvRender(); }
     }
+    // =========================================================================
+    // MAGPIE VIEWER ARCHITECTURE: SVG ICONS, STACKS GRID, HUD, DOCKS, MOUSE & HOTKEYS
+    // =========================================================================
+
+    const SVG_ICONS = {
+      star: '<svg class="{cls}" viewBox="0 0 16 16" width="{w}" height="{h}" fill="currentColor" stroke="none"><path d="M8 1.5l1.9 4.3 4.6.4-3.5 3.1 1 4.5L8 11.5l-4 2.3 1-4.5-3.5-3.1 4.6-.4L8 1.5z"/></svg>',
+      stacks: '<svg class="{cls}" viewBox="0 0 16 16" width="{w}" height="{h}" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="10" height="8" rx="1"/><path d="M1 5.5v7a1 1 0 001 1h10M14 6.5v6a1 1 0 01-1 1H4"/></svg>',
+      zoom: '<svg class="{cls}" viewBox="0 0 16 16" width="{w}" height="{h}" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="6.5" r="4.5"/><path d="M10 10l4.5 4.5"/></svg>',
+      arrowRight: '<svg class="{cls}" viewBox="0 0 16 16" width="{w}" height="{h}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg>',
+      check: '<svg class="{cls}" viewBox="0 0 16 16" width="{w}" height="{h}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.5 3.5 6.5-7"/></svg>',
+      cross: '<svg class="{cls}" viewBox="0 0 16 16" width="{w}" height="{h}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>',
+      film: '<svg class="{cls}" viewBox="0 0 16 16" width="{w}" height="{h}" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="10" rx="1"/><path d="M2 6h12M2 10h12M5 3v3M5 10v3M11 3v3M11 10v3"/></svg>',
+      compare: '<svg class="{cls}" viewBox="0 0 16 16" width="{w}" height="{h}" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M8 2v12M5 8l-1.5 0M11 8l1.5 0"/></svg>',
+      target: '<svg class="{cls}" viewBox="0 0 16 16" width="{w}" height="{h}" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.5"/><path d="M8 1v3M8 12v3M1 8h3M12 8h3"/><circle cx="8" cy="8" r="1.5" fill="currentColor" stroke="none"/></svg>',
+      focus: '<svg class="{cls}" viewBox="0 0 16 16" width="{w}" height="{h}" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5.5V3h2.5M11 3h2.5v2.5M13.5 10.5V13H11M5 13H2.5v-2.5"/><path d="M4.5 9.5l2.2-4 2.6 4.5 1.5-2.5 1.2 2"/></svg>',
+      reticle: '<svg class="{cls}" viewBox="0 0 16 16" width="{w}" height="{h}" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="11" height="11" rx="1"/><path d="M8 5v6M5 8h6"/></svg>',
+      denoise: '<svg class="{cls}" viewBox="0 0 16 16" width="{w}" height="{h}" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 4c1.5-1.5 3-1.5 4.5 0s3 1.5 4.5 0 3-1.5 4 0M1.5 8c1.5-1.5 3-1.5 4.5 0s3 1.5 4.5 0 3-1.5 4 0M1.5 12c1.5-1.5 3-1.5 4.5 0s3 1.5 4.5 0 3-1.5 4 0"/></svg>',
+      defocus: '<svg class="{cls}" viewBox="0 0 16 16" width="{w}" height="{h}" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M2 6h12M2 10h12" stroke-dasharray="1.5 1.5"/><circle cx="8" cy="8" r="2.2" fill="currentColor" stroke="none" opacity="0.8"/></svg>',
+      bolt: '<svg class="{cls}" viewBox="0 0 16 16" width="{w}" height="{h}" fill="currentColor" stroke="none"><path d="M9 1.5L3.5 8.5h4l-1 6 5.5-7h-4l1-6z"/></svg>',
+      circle: '<svg class="{cls}" viewBox="0 0 16 16" width="{w}" height="{h}" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5"/></svg>',
+      info: '<svg class="{cls}" viewBox="0 0 16 16" width="{w}" height="{h}" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 7v4.5M8 4.7v.2" stroke-width="1.6"/></svg>',
+      camera: '<svg class="{cls}" viewBox="0 0 16 16" width="{w}" height="{h}" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5.5h2.2l1.2-2h4.2l1.2 2h2.2v8h-11v-8z"/><circle cx="8" cy="9.5" r="2.5"/></svg>',
+      sensor: '<svg class="{cls}" viewBox="0 0 16 16" width="{w}" height="{h}" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="11" height="11" rx="1"/><rect x="2.5" y="2.5" width="3" height="11" fill="currentColor" stroke="none"/></svg>',
+      keyboard: '<svg class="{cls}" viewBox="0 0 16 16" width="{w}" height="{h}" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="12" height="8" rx="1"/><path d="M4 6.5h1M7 6.5h1M10 6.5h1M5.5 9.5h5"/></svg>',
+      pin: '<svg class="{cls}" viewBox="0 0 16 16" width="{w}" height="{h}" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5h7M5.5 2.5v3.5L4 8.5v1h3.5V14.5l.5-1 .5 1V9.5H12v-1L10.5 6V2.5"/></svg>',
+      tools: '<svg class="{cls}" viewBox="0 0 16 16" width="{w}" height="{h}" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 3.5a3 3 0 0 0-4.2.4L3 9.2l3.8 3.8 5.3-5.3a3 3 0 0 0 .4-4.2zM10.5 5.5l.5.5"/></svg>',
+      swap: '<svg class="{cls}" viewBox="0 0 16 16" width="{w}" height="{h}" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.5h10M10.5 3l2.5 2.5-2.5 2.5M13 10.5H3M5.5 8L3 10.5 5.5 13"/></svg>',
+      library: '<svg class="{cls}" viewBox="0 0 16 16" width="{w}" height="{h}" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M7 2v12M9.5 5h3M9.5 8h3M9.5 11h2"/></svg>'
+    };
+
+    function getSvg(name, size = 14, cls = 'svg-ico') {
+      const tpl = SVG_ICONS[name];
+      if (!tpl) return '';
+      return tpl.replace('{cls}', cls).replace('{w}', size).replace('{h}', size);
+    }
+
+    function getCanonDriveSvg(w = 20, h = 14) {
+      return `
+        <span class="canon-drive-frames" title="Continuous Shooting">
+          <svg width="${w}" height="${h}" viewBox="0 0 24 18" fill="none" stroke="#f1f5f9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="1" y="7" width="13" height="9.5" rx="1" stroke="#94a3b8" fill="rgba(30,41,59,0.7)"/>
+            <rect x="4.5" y="4" width="13" height="9.5" rx="1" stroke="#cbd5e1" fill="rgba(30,41,59,0.85)"/>
+            <rect x="8" y="1" width="13" height="9.5" rx="1" stroke="#f8fafc" fill="#0f172a"/>
+          </svg>
+        </span>
+      `;
+    }
+
+    function getShortLensName(lens) {
+      if (!lens) return '–';
+      return String(lens).replace(/\s+(F\d.*|IS.*)$/i, '').trim();
+    }
+
+    let currentViewMode = 'stacks';
+    function switchViewMode(mode) {
+      currentViewMode = mode;
+      const stacksBtn = $('#modeStacksBtn');
+      const sectionsBtn = $('#modeSectionsBtn');
+      const stacksGrid = $('#burstStacksGrid');
+      const regGrid = $('#grid');
+      if (mode === 'stacks') {
+        stacksBtn?.classList.add('active');
+        sectionsBtn?.classList.remove('active');
+        if (stacksGrid) stacksGrid.style.display = 'grid';
+        if (regGrid) regGrid.style.display = 'none';
+        renderStacksView();
+      } else {
+        sectionsBtn?.classList.add('active');
+        stacksBtn?.classList.remove('active');
+        if (regGrid) regGrid.style.display = '';
+        if (stacksGrid) stacksGrid.style.display = 'none';
+      }
+    }
+
+    function renderStacksView() {
+      const container = $('#burstStacksGrid');
+      if (!container) return;
+      container.innerHTML = '';
+      if (!S.view.length) {
+        container.innerHTML = '<p class="note" style="grid-column: 1 / -1; padding: 20px;">No frames match the current filter.</p>';
+        return;
+      }
+
+      const burstMap = new Map();
+      for (const f of S.view) {
+        const bid = f.burst != null ? f.burst : 'single';
+        if (!burstMap.has(bid)) burstMap.set(bid, []);
+        burstMap.get(bid).push(f);
+      }
+
+      for (const [bid, frames] of burstMap.entries()) {
+        const b = bid !== 'single' ? S.bursts.get(bid) : null;
+        const burstNum = b ? b.burst : '–';
+        const totalCount = b ? b.n : frames.length;
+        const sharpFrames = frames.filter(f => f.level === 'sharp');
+        const hasSharp = sharpFrames.length > 0;
+        const heroFrame = (b && b.best && frames.find(f => f.file === b.best)) || sharpFrames[0] || frames[0];
+        const heroSeq = heroFrame && heroFrame.i !== undefined ? String(heroFrame.i + 1).padStart(2, '0') : String(frames.indexOf(heroFrame) + 1).padStart(2, '0');
+        const lensStr = heroFrame.LensModel || heroFrame.lens || (b && b.lens) || '';
+        const shortLens = getShortLensName(lensStr);
+        const focalStr = heroFrame.fl ? `${Math.round(heroFrame.fl)}mm` : '–';
+        const expStr = `${shutter(heroFrame.exp_s)} · f/${fmt(heroFrame.fnum, 1)}`;
+        const isos = [...new Set(frames.map(f => f.iso).filter(Boolean))].sort((x, y) => x - y);
+        const isoStr = isos.length > 1 ? `ISO ${isos[0]}–${isos[isos.length - 1]}` : (isos.length === 1 ? `ISO ${isos[0]}` : 'ISO –');
+        const sharpCount = b && b.level_sharp != null ? b.level_sharp : sharpFrames.length;
+        const sharpPct = totalCount > 0 ? Math.round((sharpCount / totalCount) * 100) : 0;
+
+        const card = document.createElement('div');
+        card.className = 'burst-stack-card';
+        card.dataset.burst = String(bid);
+        card.title = `Burst ${burstNum} — Click to drop immediately into Full Viewer on Hero Shot`;
+
+        const thumbUrl = url('thumb', heroFrame.file);
+        card.innerHTML = `
+          <div class="burst-deck-container">
+            <div class="burst-deck-card-back"></div>
+            <div class="burst-deck-card-mid"></div>
+            <div class="burst-deck-card-front ${hasSharp ? 'is-hero' : ''}">
+              <img src="${thumbUrl}" loading="lazy" decoding="async" alt="">
+              ${hasSharp ? `<span class="hero-star-badge-mini" title="Burst Optical Hero">${getSvg('star', 10)} #${heroSeq}</span>` : ''}
+              <div class="deck-count-badge">${getSvg('stacks', 11)} ${totalCount}f</div>
+            </div>
+          </div>
+          <div class="burst-stack-side-content">
+            <div class="burst-stack-title">
+              ${getCanonDriveSvg(16, 12)}
+              <span>Burst ${burstNum}</span>
+              <span class="burst-meta">(${totalCount}f · <span class="burst-sharp-stat">${sharpPct}% sharp</span>)</span>
+            </div>
+            <div class="burst-stack-exif-list">
+              <div class="burst-stack-exif-row">
+                <span class="burst-stack-exif-label">Lens &amp; Focal</span>
+                <span class="burst-stack-exif-val">${shortLens} @ ${focalStr}</span>
+              </div>
+              <div class="burst-stack-exif-row">
+                <span class="burst-stack-exif-label">Exposure</span>
+                <span class="burst-stack-exif-val">${expStr}</span>
+              </div>
+              <div class="burst-stack-exif-row">
+                <span class="burst-stack-exif-label">ISO Range</span>
+                <span class="burst-stack-exif-val">${isoStr}</span>
+              </div>
+              <div class="burst-stack-exif-row">
+                <span class="burst-stack-exif-label">Optical Hero</span>
+                ${hasSharp
+                  ? `<span class="burst-stack-exif-val hero-val">★ #${heroSeq}</span>`
+                  : `<span class="burst-stack-exif-val" style="color: var(--text-muted); font-weight: normal;">None</span>`
+                }
+              </div>
+            </div>
+          </div>
+        `;
+
+        card.addEventListener('click', () => {
+          const k = S.view.findIndex(f => f.file === heroFrame.file);
+          if (k >= 0) select(k, true);
+          openViewer();
+        });
+
+        container.appendChild(card);
+      }
+    }
+
+    // Panel tri-state and pushpin controllers
+    const LEFT_STATES = ['full', 'reduced', 'off'];
+    let leftToolsStateIdx = 0;
+    let leftToolsPinned = true;
+
+    const RIGHT_STATES = ['full', 'reduced', 'off'];
+    let rightInfoStateIdx = 0;
+    let rightInfoPinned = true;
+
+    const DOCK_MODES = ['full', 'simple', 'hidden'];
+    let ratingDockModeIdx = 0;
+    let ratingDockPinned = true;
+
+    function updateLeftToolsUi() {
+      const tb = $('#viewerLeftToolbar');
+      const lblTop = $('#leftToolsStateLabel');
+      const lblTb = $('#leftToolsStateBtn');
+      if (!tb) return;
+      tb.classList.remove('state-full', 'state-reduced', 'state-off');
+      const st = LEFT_STATES[leftToolsStateIdx];
+      tb.classList.add(`state-${st}`);
+      if (lblTop) lblTop.textContent = st.toUpperCase();
+      if (lblTb) lblTb.textContent = st.toUpperCase();
+      updateHoverStrips();
+      updateHudControlsUi();
+    }
+
+    function cycleLeftToolsState() {
+      leftToolsStateIdx = (leftToolsStateIdx + 1) % 3;
+      updateLeftToolsUi();
+      toast(`Tools: ${LEFT_STATES[leftToolsStateIdx].toUpperCase()}`);
+    }
+
+    function toggleLeftToolsPin() {
+      leftToolsPinned = !leftToolsPinned;
+      const pinTop = $('#pinLeftToolsBtnTop');
+      const pinTb = $('#pinLeftToolsBtn');
+      const tb = $('#viewerLeftToolbar');
+      if (pinTop) pinTop.classList.toggle('pinned', leftToolsPinned);
+      if (pinTb) pinTb.classList.toggle('pinned', leftToolsPinned);
+      if (tb) {
+        tb.classList.toggle('unpinned', !leftToolsPinned);
+        tb.classList.remove('hover-active');
+      }
+      updateHoverStrips();
+      updateHudControlsUi();
+      toast(leftToolsPinned ? 'Tools: Pinned (Sticky)' : 'Tools: Unpinned (Auto-collapse)');
+    }
+
+    function updateRightInfoUi() {
+      const panel = $('#viewerRightInfoPanel');
+      const lblTop = $('#rightInfoStateLabel');
+      const lblPanel = $('#rightInfoStateBtn');
+      const fullContent = $('#sideInfoFullContent');
+      const redContent = $('#sideInfoReducedContent');
+      if (!panel) return;
+      panel.classList.remove('state-full', 'state-reduced', 'state-off');
+      const st = RIGHT_STATES[rightInfoStateIdx];
+      panel.classList.add(`state-${st}`);
+      const displayLabel = st === 'reduced' ? 'COMPACT' : st.toUpperCase();
+      if (lblTop) lblTop.textContent = displayLabel;
+      if (lblPanel) lblPanel.textContent = displayLabel;
+      if (st === 'reduced') {
+        if (fullContent) fullContent.style.display = 'none';
+        if (redContent) redContent.style.display = 'flex';
+      } else if (st === 'full') {
+        if (fullContent) fullContent.style.display = 'flex';
+        if (redContent) redContent.style.display = 'none';
+      } else {
+        if (fullContent) fullContent.style.display = 'none';
+        if (redContent) redContent.style.display = 'none';
+      }
+      updateHoverStrips();
+      updateHudControlsUi();
+    }
+
+    function cycleRightInfoState() {
+      rightInfoStateIdx = (rightInfoStateIdx + 1) % 3;
+      updateRightInfoUi();
+      toast(`Info: ${RIGHT_STATES[rightInfoStateIdx] === 'reduced' ? 'COMPACT' : RIGHT_STATES[rightInfoStateIdx].toUpperCase()}`);
+    }
+
+    function toggleRightInfoPin() {
+      rightInfoPinned = !rightInfoPinned;
+      const pinTop = $('#pinRightInfoBtnTop');
+      const pinPanel = $('#pinRightInfoBtn');
+      const panel = $('#viewerRightInfoPanel');
+      if (pinTop) pinTop.classList.toggle('pinned', rightInfoPinned);
+      if (pinPanel) pinPanel.classList.toggle('pinned', rightInfoPinned);
+      if (panel) {
+        panel.classList.toggle('unpinned', !rightInfoPinned);
+        panel.classList.remove('hover-active');
+      }
+      updateHoverStrips();
+      updateHudControlsUi();
+      toast(rightInfoPinned ? 'Info: Pinned (Sticky)' : 'Info: Unpinned (Auto-collapse)');
+    }
+
+    function updateRatingDockUi() {
+      const dock = $('#viewerRatingCullDock');
+      const lblTop = $('#cullingStateLabel');
+      const lblDock = $('#dockModeStateLabel');
+      if (!dock) return;
+      dock.classList.remove('mode-full', 'mode-simple', 'mode-hidden', 'state-full', 'state-simple', 'state-hidden');
+      const mode = DOCK_MODES[ratingDockModeIdx];
+      dock.classList.add(`mode-${mode}`);
+      dock.classList.add(`state-${mode}`);
+      if (lblTop) lblTop.textContent = mode.toUpperCase();
+      if (lblDock) lblDock.textContent = mode.toUpperCase();
+      updateHudControlsUi();
+    }
+
+    function cycleRatingDockMode() {
+      ratingDockModeIdx = (ratingDockModeIdx + 1) % 3;
+      updateRatingDockUi();
+      toast(`Rating Dock: ${DOCK_MODES[ratingDockModeIdx].toUpperCase()}`);
+    }
+
+    function toggleRatingDockPin() {
+      ratingDockPinned = !ratingDockPinned;
+      const pinTop = $('#pinRatingDockBtnTop');
+      const pinDock = $('#pinRatingDockBtn');
+      const dock = $('#viewerRatingCullDock');
+      if (pinTop) pinTop.classList.toggle('pinned', ratingDockPinned);
+      if (pinDock) pinDock.classList.toggle('pinned', ratingDockPinned);
+      if (dock) dock.classList.toggle('unpinned', !ratingDockPinned);
+      updateHudControlsUi();
+      toast(ratingDockPinned ? 'Rating Dock: Pinned (Sticky)' : 'Rating Dock: Unpinned (Auto-collapse)');
+    }
+
+    function updateHoverStrips() {
+      const leftStrip = $('#leftHoverStrip');
+      const rightStrip = $('#rightHoverStrip');
+      const leftTb = $('#viewerLeftToolbar');
+      const rightPanel = $('#viewerRightInfoPanel');
+
+      if (leftStrip && leftTb) {
+        if (!leftToolsPinned && LEFT_STATES[leftToolsStateIdx] !== 'off') {
+          leftStrip.style.display = 'block';
+          leftStrip.style.pointerEvents = 'auto';
+        } else {
+          leftStrip.style.display = 'none';
+          leftStrip.style.pointerEvents = 'none';
+          leftTb.classList.remove('hover-active');
+        }
+      }
+
+      if (rightStrip && rightPanel) {
+        if (!rightInfoPinned && RIGHT_STATES[rightInfoStateIdx] !== 'off') {
+          rightStrip.style.display = 'block';
+          rightStrip.style.pointerEvents = 'auto';
+        } else {
+          rightStrip.style.display = 'none';
+          rightStrip.style.pointerEvents = 'none';
+          rightPanel.classList.remove('hover-active');
+        }
+      }
+    }
+
+    function updateHudControlsUi() {
+      const leftSt = LEFT_STATES[leftToolsStateIdx];
+      const isToolsOff = leftSt === 'off';
+      const hudToolsBtn = $('#toggleLeftToolsBtn');
+      const hudPinToolsBtn = $('#pinLeftToolsBtnTop');
+      if (hudToolsBtn) {
+        hudToolsBtn.classList.toggle('state-off', isToolsOff);
+        hudToolsBtn.style.opacity = isToolsOff ? '0.5' : '1.0';
+        const lbl = $('#leftToolsStateLabel');
+        if (lbl) lbl.textContent = leftSt.toUpperCase();
+      }
+      if (hudPinToolsBtn) {
+        hudPinToolsBtn.classList.toggle('pinned', leftToolsPinned);
+        hudPinToolsBtn.classList.toggle('state-disabled', isToolsOff);
+        hudPinToolsBtn.style.opacity = isToolsOff ? '0.3' : '1.0';
+        hudPinToolsBtn.style.pointerEvents = isToolsOff ? 'none' : 'auto';
+      }
+
+      const cullMode = DOCK_MODES[ratingDockModeIdx];
+      const isCullHidden = cullMode === 'hidden';
+      const hudCullBtn = $('#toggleCullingBtn');
+      const hudPinCullBtn = $('#pinRatingDockBtnTop');
+      if (hudCullBtn) {
+        hudCullBtn.classList.toggle('state-off', isCullHidden);
+        hudCullBtn.style.opacity = isCullHidden ? '0.5' : '1.0';
+        const lbl = $('#cullingStateLabel');
+        if (lbl) lbl.textContent = cullMode.toUpperCase();
+      }
+      if (hudPinCullBtn) {
+        hudPinCullBtn.classList.toggle('pinned', ratingDockPinned);
+        hudPinCullBtn.classList.toggle('state-disabled', isCullHidden);
+        hudPinCullBtn.style.opacity = isCullHidden ? '0.3' : '1.0';
+        hudPinCullBtn.style.pointerEvents = isCullHidden ? 'none' : 'auto';
+      }
+
+      const rightSt = RIGHT_STATES[rightInfoStateIdx];
+      const isInfoOff = rightSt === 'off';
+      const hudInfoBtn = $('#toggleRightInfoBtn');
+      const hudPinInfoBtn = $('#pinRightInfoBtnTop');
+      if (hudInfoBtn) {
+        hudInfoBtn.classList.toggle('state-off', isInfoOff);
+        hudInfoBtn.style.opacity = isInfoOff ? '0.5' : '1.0';
+        const lbl = $('#rightInfoStateLabel');
+        if (lbl) lbl.textContent = rightSt === 'reduced' ? 'COMPACT' : rightSt.toUpperCase();
+      }
+      if (hudPinInfoBtn) {
+        hudPinInfoBtn.classList.toggle('pinned', rightInfoPinned);
+        hudPinInfoBtn.classList.toggle('state-disabled', isInfoOff);
+        hudPinInfoBtn.style.opacity = isInfoOff ? '0.3' : '1.0';
+        hudPinInfoBtn.style.pointerEvents = isInfoOff ? 'none' : 'auto';
+      }
+    }
+
+    // Rating & Culling dock actions
+    function updateRatingCullDockActive() {
+      const fr = vFrame();
+      if (!fr) return;
+      const s = typeof rateState === 'function' ? rateState(fr) : null;
+      const gradeToTier = { 'sharp': 1, 'slight': 2, 'soft': 3, 'verysoft': 4 };
+      const currentTier = fr.rating || (s && s.grade ? gradeToTier[s.grade] : null);
+
+      $('#dockPickBtn')?.classList.toggle('active', !!fr.pick);
+      $('#dockRejectBtn')?.classList.toggle('active', !!fr.reject);
+      $('#reducedPickBtn')?.classList.toggle('active', !!fr.pick);
+      $('#reducedRejectBtn')?.classList.toggle('active', !!fr.reject);
+
+      $('#dockTier1Btn')?.classList.toggle('active', currentTier === 1);
+      $('#dockTier2Btn')?.classList.toggle('active', currentTier === 2);
+      $('#dockTier3Btn')?.classList.toggle('active', currentTier === 3);
+      $('#dockTier4Btn')?.classList.toggle('active', currentTier === 4);
+    }
+
+    function rateSharpnessTier(fr, tier) {
+      if (!fr) fr = vFrame();
+      if (!fr) return;
+      fr.rating = tier;
+      if (tier === 4) {
+        fr.reject = 1; fr.pick = 0;
+      } else if (tier === 1) {
+        fr.pick = 1; fr.reject = 0;
+      } else {
+        fr.reject = 0;
+      }
+      const grades = { 1: 'sharp', 2: 'slight', 3: 'soft', 4: 'verysoft' };
+      const tierNames = { 1: 'Sharp', 2: 'Likely', 3: 'Soft', 4: 'Blur' };
+      if (RT.on && grades[tier] && typeof rateGrade === 'function') {
+        rateGrade(grades[tier]);
+      }
+      toast(`Rated ${fr.file || ''}: [${tier}] ${tierNames[tier] || 'Rating'}`);
+      updateRatingCullDockActive();
+      if (S.mode === 'view') {
+        select(Math.min(S.view.length - 1, S.sel + 1), true);
+      }
+    }
+
+    function togglePick(fr) {
+      if (!fr) fr = vFrame();
+      if (!fr) return;
+      fr.pick = fr.pick ? 0 : 1;
+      fr.reject = 0;
+      toast(`${fr.file || ''} marked as ${fr.pick ? 'PICK (P)' : 'Neutral'}`);
+      updateRatingCullDockActive();
+      if (S.mode === 'view') {
+        select(Math.min(S.view.length - 1, S.sel + 1), true);
+      }
+    }
+
+    function toggleReject(fr) {
+      if (!fr) fr = vFrame();
+      if (!fr) return;
+      fr.reject = fr.reject ? 0 : 1;
+      fr.pick = 0;
+      toast(`${fr.file || ''} marked as ${fr.reject ? 'REJECT (X)' : 'Neutral'}`);
+      updateRatingCullDockActive();
+      if (S.mode === 'view') {
+        select(Math.min(S.view.length - 1, S.sel + 1), true);
+      }
+    }
+
+    function makeCurrentHero() {
+      const fr = vFrame();
+      if (!fr || fr.burst == null) return;
+      const b = S.bursts.get(fr.burst);
+      if (b) {
+        b.best = fr.file;
+        toast(`Crown Hero: ${fr.file} is now Burst Hero!`);
+        renderStacksView();
+        hudRefresh();
+      }
+    }
+
+    // Split Compare curtain
+    let isDraggingCurtain = false;
+    let curtainPos = 0.5;
+    let compareLeftFrame = null;
+    let compareRightFrame = null;
+    let compareMode = false;
+
+    function setupCurtainDrag() {
+      const curtain = $('#compareCurtain');
+      if (!curtain) return;
+
+      curtain.addEventListener('pointerdown', (e) => {
+        isDraggingCurtain = true;
+        try { curtain.setPointerCapture(e.pointerId); } catch (_) {}
+        e.preventDefault();
+        e.stopPropagation();
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!isDraggingCurtain) return;
+        const stage = $('#stage') || $('#viewportWrap');
+        if (!stage) return;
+        const rect = stage.getBoundingClientRect();
+        const x = (e.clientX - rect.left) / rect.width;
+        curtainPos = Math.max(0.01, Math.min(0.99, x));
+        updateCurtainDisplay();
+      });
+
+      const endDrag = (e) => {
+        if (isDraggingCurtain) {
+          isDraggingCurtain = false;
+          try { curtain.releasePointerCapture(e.pointerId); } catch (_) {}
+        }
+      };
+      window.addEventListener('pointerup', endDrag);
+      window.addEventListener('pointercancel', endDrag);
+    }
+
+    function updateCurtainDisplay() {
+      const curtain = $('#compareCurtain');
+      if (curtain) curtain.style.width = `${curtainPos * 100}%`;
+    }
+
+    function renderCompareFrames() {
+      if (!compareMode || !compareRightFrame) return;
+      const cvRight = $('#compareCanvas');
+      const cvLeft = $('#vcanvas');
+      if (!cvRight || !cvLeft) return;
+      if (cvRight.width !== cvLeft.width || cvRight.height !== cvLeft.height) {
+        cvRight.width = cvLeft.width;
+        cvRight.height = cvLeft.height;
+      }
+      const cur = compareLeftFrame || vFrame();
+      drawFrame(cvRight, null, compareRightFrame, V.view);
+      const hudBar = $('#compareHudBar');
+      if (hudBar) {
+        hudBar.innerHTML = `
+          <div style="font-weight:700; color:#fff;">Split Compare</div>
+          <div style="color:#94a3b8; font-size:11px;">LEFT: ${esc(cur?.file || '–')} | RIGHT: ${esc(compareRightFrame.file)}</div>
+        `;
+      }
+    }
+
+    function toggleCompareMode(force) {
+      compareMode = force !== undefined ? !!force : !compareMode;
+      const curtain = $('#compareCurtain');
+      const hudBar = $('#compareHudBar');
+      const btn = $('#toggleCompareBtn');
+      btn?.classList.toggle('active', compareMode);
+
+      if (compareMode) {
+        const cur = vFrame();
+        if (!cur) return;
+        compareLeftFrame = cur;
+        const b = cur.burst != null ? S.bursts.get(cur.burst) : null;
+        let other = null;
+        if (b && b.best && b.best !== cur.file) {
+          other = S.frames.get(b.best);
+        }
+        if (!other) {
+          other = S.view.find(f => f.file !== cur.file && f.burst === cur.burst) ||
+                  S.view.find(f => f.file !== cur.file);
+        }
+        compareRightFrame = other || cur;
+
+        if (curtain) curtain.style.display = 'block';
+        if (hudBar) hudBar.style.display = 'flex';
+        curtainPos = 0.5;
+        updateCurtainDisplay();
+        renderCompareFrames();
+        toast('Split Compare active: Drag curtain to compare');
+      } else {
+        if (curtain) curtain.style.display = 'none';
+        if (hudBar) hudBar.style.display = 'none';
+        render();
+      }
+    }
+
+    function swapCompareSlots() {
+      const tmp = compareLeftFrame;
+      compareLeftFrame = compareRightFrame;
+      compareRightFrame = tmp;
+      renderCompareFrames();
+      toast('Swapped Left and Right compare slots');
+    }
+
+    // Split Analytical Library View
+    let libraryViewActive = false;
+    function toggleLibraryView(force) {
+      libraryViewActive = force !== undefined ? !!force : !libraryViewActive;
+      const ws = $('#viewerWorkspace');
+      const btn = $('#toggleLibraryViewBtn');
+      ws?.classList.toggle('libview-split', libraryViewActive);
+      btn?.classList.toggle('active', libraryViewActive);
+      const hud = $('#libviewLiveHud');
+      if (hud) hud.style.display = libraryViewActive ? 'block' : 'none';
+      if (libraryViewActive) {
+        lvUpdate(true);
+      }
+      relayoutViewer();
+      toast(libraryViewActive ? 'Analytical Library View: Open' : 'Analytical Library View: Closed');
+    }
+
+    // Overlay state cycling
+    let overlayState = 1;
+    function cycleOverlayState() {
+      overlayState = (overlayState + 1) % 3;
+      const labels = ['Clean', 'HUD', 'Diagnostics'];
+      const lbl = $('#overlayStateLabel');
+      if (lbl) lbl.textContent = labels[overlayState];
+      if (overlayState === 0) {
+        S.ov.box = false; S.ov.lab = false;
+      } else {
+        S.ov.box = true; S.ov.lab = true;
+      }
+      if (S.mode === 'view') render();
+      toast(`Overlay: ${labels[overlayState]}`);
+    }
+
+    // Mini-map Picture-in-Picture Navigator
+    function updatePipNavigator() {
+      const pipWrap = $('.pip-navigator');
+      if (!pipWrap) return;
+      const fr = vFrame();
+      const bv = baseView();
+      if (!fr || S.mode !== 'view' || !bv || bv.fit) {
+        pipWrap.style.display = 'none';
+        return;
+      }
+      pipWrap.style.display = 'block';
+      const cv = $('#vcanvas');
+      const pipCv = $('#pipCanvas');
+      const pipRc = $('#pipRect');
+      if (!cv || !pipCv || !pipRc) return;
+      const ctx = pipCv.getContext('2d');
+      const imgW = fr.img_w || (V.bmp ? V.bmp.width : 1600);
+      const imgH = fr.img_h || (V.bmp ? V.bmp.height : 1067);
+
+      ctx.clearRect(0, 0, pipCv.width, pipCv.height);
+      if (V.bmp) {
+        ctx.drawImage(V.bmp, 0, 0, pipCv.width, pipCv.height);
+      }
+
+      if (fr.boxes && fr.boxes.length) {
+        const b0 = fr.boxes[0];
+        const r = rot(fr);
+        const [bx0, by0] = rotPt(b0[0], b0[1], imgW, imgH, r);
+        const [bx1, by1] = rotPt(b0[2], b0[3], imgW, imgH, r);
+        const minX = Math.min(bx0, bx1) / imgW * pipCv.width;
+        const minY = Math.min(by0, by1) / imgH * pipCv.height;
+        const bw = Math.abs(bx1 - bx0) / imgW * pipCv.width;
+        const bh = Math.abs(by1 - by0) / imgH * pipCv.height;
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(minX, minY, bw, bh);
+      }
+
+      const visW = cv.width / bv.z;
+      const visH = cv.height / bv.z;
+      const normX = (bv.cx - visW / 2) / imgW;
+      const normY = (bv.cy - visH / 2) / imgH;
+      const normW = visW / imgW;
+      const normH = visH / imgH;
+
+      pipRc.style.display = 'block';
+      pipRc.style.left = `${Math.max(0, normX) * pipCv.width}px`;
+      pipRc.style.top = `${Math.max(0, normY) * pipCv.height}px`;
+      pipRc.style.width = `${Math.min(pipCv.width, normW * pipCv.width)}px`;
+      pipRc.style.height = `${Math.min(pipCv.height, normH * pipCv.height)}px`;
+    }
+
+    // Top HUD & Reduced Info synchronization
+    function updateHudPanel(fr = vFrame()) {
+      if (!fr) return;
+      const b = fr.burst != null ? S.bursts.get(fr.burst) : null;
+      const fnEl = $('#hudFileName');
+      if (fnEl) fnEl.textContent = fr.file || '–';
+      const bLbl = $('#hudBurstLabel');
+      if (bLbl) bLbl.textContent = b ? `Burst ${b.burst} · ` : 'Burst · ';
+
+      const badge = $('#hudBadge');
+      if (badge) {
+        badge.className = 'hud-sharpness-badge';
+        const lvl = fr.level || 'nodata';
+        badge.classList.add(lvl === 'sharp' ? 'badge-sharp' : (lvl === 'likely' ? 'badge-likely' : (lvl === 'soft' ? 'badge-soft' : 'badge-blur')));
+        badge.textContent = lvl.toUpperCase();
+      }
+      const scEl = $('#hudScore');
+      if (scEl) {
+        scEl.textContent = fin(fr.fa_p) ? `P = ${fr.fa_p.toFixed(2)}` : '';
+      }
+
+      // Line 1: Lens name & focal length
+      // Line 2: Exposure parameters
+      // Line 3: Camera body & shutter/drive mode
+      const r1 = $('#reducedLine1');
+      const r2 = $('#reducedLine2');
+      const r3 = $('#reducedLine3');
+      const lens = fr.LensModel || fr.lens || (b && b.lens) || 'RF 200-800mm F6.3-9 IS USM';
+      const fl = fr.fl ? `${Math.round(fr.fl)}mm` : '800mm';
+      if (r1) r1.textContent = `${lens} @ ${fl}`;
+
+      const shut = shutter(fr.exp_s);
+      const ap = fr.fnum ? `f/${fmt(fr.fnum, 1)}` : 'f/9.0';
+      const iso = fr.iso ? `ISO ${fr.iso}` : 'ISO 1600';
+      if (r2) r2.textContent = `${shut} · ${ap} · ${iso}`;
+
+      const body = fr.Model || 'Canon EOS R5 Mark II';
+      const drive = fr.ShutterMode || fr.drive || 'Electronic';
+      if (r3) r3.textContent = `${body} · ${drive}`;
+
+      updateRatingCullDockActive();
+      updatePipNavigator();
+      if (compareMode) renderCompareFrames();
+    }
+
+    // Viewport mouse interaction engine
+    function setupMouseEngine() {
+      const vpWrap = $('#viewportWrap');
+      const cv = $('#vcanvas');
+      if (!vpWrap || !cv) return;
+
+      let isWrapPanning = false;
+      let hasDragged = false;
+      let panStartX = 0, panStartY = 0;
+      let panOriginCx = 0, panOriginCy = 0;
+
+      vpWrap.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        if (e.target.closest('#compareCurtain') || e.target.closest('#compareHudBar') || e.target.closest('.pip-navigator')) return;
+        if (TK.sel || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+        if (S.mode !== 'view') return;
+
+        const bv = baseView();
+        if (!bv) return;
+
+        isWrapPanning = true;
+        hasDragged = false;
+        panStartX = e.clientX;
+        panStartY = e.clientY;
+        panOriginCx = bv.cx;
+        panOriginCy = bv.cy;
+
+        try { vpWrap.setPointerCapture(e.pointerId); } catch (_) {}
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (!isWrapPanning) return;
+        const dx = e.clientX - panStartX;
+        const dy = e.clientY - panStartY;
+        const d = window.devicePixelRatio || 1;
+
+        if (!hasDragged && Math.hypot(dx, dy) > 4) {
+          hasDragged = true;
+        }
+
+        const bv = baseView();
+        if (hasDragged && bv && !bv.fit) {
+          V.sw = null;
+          bv.cx = panOriginCx - (dx * d) / bv.z;
+          bv.cy = panOriginCy - (dy * d) / bv.z;
+          vpWrap.style.cursor = 'grabbing';
+          if (!V.req) render();
+        }
+      });
+
+      const handlePointerUp = (e) => {
+        if (!isWrapPanning) return;
+        isWrapPanning = false;
+
+        try { vpWrap.releasePointerCapture(e.pointerId); } catch (_) {}
+
+        const bv = baseView();
+        vpWrap.style.cursor = (!bv || bv.fit) ? 'zoom-in' : 'grab';
+
+        if (hasDragged && bv && !bv.fit) {
+          bv.anchor = anchorAt(viewFrame(), bv.cx, bv.cy);
+          if (!V.req) render();
+          return;
+        }
+
+        if (!hasDragged && bv && S.mode === 'view') {
+          if (bv.fit) {
+            const [x, y] = canvasPt({ target: cv, clientX: e.clientX, clientY: e.clientY });
+            zoomAt(2.0, x, y, true);
+          } else {
+            zoomFit();
+          }
+        }
+      };
+
+      window.addEventListener('pointerup', handlePointerUp);
+      window.addEventListener('pointercancel', handlePointerUp);
+
+      vpWrap.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const bv = baseView();
+        if (!bv) return;
+        const [x, y] = canvasPt({ target: cv, clientX: e.clientX, clientY: e.clientY });
+        zoomAt(Math.min(8, Math.max(0.05, bv.z * Math.pow(1.0015, -e.deltaY))), x, y, true, true);
+      }, { passive: false });
+
+      vpWrap.addEventListener('dblclick', (e) => {
+        if (e.target.closest('#compareCurtain') || e.target.closest('#compareHudBar') || e.target.closest('.pip-navigator')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        zoomFit();
+      });
+    }
+
+    // Capture-phase global hotkeys
+    const VIEWER_HOTKEYS = new Set([
+      'Enter', 'Escape', 'ArrowLeft', 'ArrowRight',
+      '1', '2', '3', '4',
+      'p', 'P', 'x', 'X', 'h', 'H', 's', 'S',
+      'z', 'Z', 'y', 'Y', 'i', 'I', 'r', 'R',
+      'v', 'V'
+    ]);
+
+    function handleGlobalKeydown(e) {
+      if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+      if (!VIEWER_HOTKEYS.has(e.key)) return;
+
+      if (document.activeElement && document.activeElement !== document.body && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
+        document.activeElement.blur();
+      }
+
+      const k = e.key;
+      if (k === 'Enter') {
+        if (S.mode === 'browse' && S.sel >= 0) {
+          e.preventDefault(); e.stopPropagation();
+          openViewer();
+        }
+        return;
+      }
+      if (k === 'Escape') {
+        e.preventDefault(); e.stopPropagation();
+        if (libraryViewActive) { toggleLibraryView(false); return; }
+        if (compareMode) { toggleCompareMode(false); return; }
+        const bv = baseView();
+        if (bv && !bv.fit) { zoomFit(); return; }
+        if (S.mode === 'view') { closeViewer(); return; }
+        return;
+      }
+      if (k === 'ArrowLeft') {
+        if (S.mode === 'view') {
+          e.preventDefault(); e.stopPropagation();
+          select(Math.max(0, S.sel - 1), true);
+        }
+        return;
+      }
+      if (k === 'ArrowRight') {
+        if (S.mode === 'view') {
+          e.preventDefault(); e.stopPropagation();
+          select(Math.min(S.view.length - 1, S.sel + 1), true);
+        }
+        return;
+      }
+      if (['1', '2', '3', '4'].includes(k)) {
+        e.preventDefault(); e.stopPropagation();
+        rateSharpnessTier(vFrame(), parseInt(k, 10));
+        return;
+      }
+      if (k === 'p' || k === 'P') {
+        e.preventDefault(); e.stopPropagation();
+        togglePick(vFrame());
+        return;
+      }
+      if (k === 'x' || k === 'X') {
+        e.preventDefault(); e.stopPropagation();
+        toggleReject(vFrame());
+        return;
+      }
+      if (k === 'h' || k === 'H') {
+        e.preventDefault(); e.stopPropagation();
+        makeCurrentHero();
+        return;
+      }
+      if (k === 's' || k === 'S') {
+        if (S.mode === 'view') {
+          e.preventDefault(); e.stopPropagation();
+          if (e.shiftKey && compareMode) swapCompareSlots();
+          else toggleCompareMode();
+        }
+        return;
+      }
+      if (k === 'z' || k === 'Z') {
+        if (S.mode === 'view') {
+          e.preventDefault(); e.stopPropagation();
+          viewFit();
+        }
+        return;
+      }
+      if (k === 'y' || k === 'Y') {
+        if (S.mode === 'view') {
+          e.preventDefault(); e.stopPropagation();
+          cycleLeftToolsState();
+        }
+        return;
+      }
+      if (k === 'i' || k === 'I') {
+        if (S.mode === 'view') {
+          e.preventDefault(); e.stopPropagation();
+          cycleRightInfoState();
+        }
+        return;
+      }
+      if (k === 'r' || k === 'R') {
+        if (S.mode === 'view') {
+          e.preventDefault(); e.stopPropagation();
+          cycleRatingDockMode();
+        }
+        return;
+      }
+      if (k === 'v' || k === 'V') {
+        e.preventDefault(); e.stopPropagation();
+        if (S.mode === 'view') {
+          toggleLibraryView();
+        } else {
+          switchViewMode(currentViewMode === 'stacks' ? 'sections' : 'stacks');
+        }
+        return;
+      }
+    }
+
+    function setupViewerUi() {
+      const closeBtn = $('#closeViewerBtn');
+      if (closeBtn) closeBtn.onclick = () => closeViewer();
+      const ltBtn = $('#toggleLeftToolsBtn');
+      if (ltBtn) ltBtn.onclick = () => cycleLeftToolsState();
+      const pinLtTop = $('#pinLeftToolsBtnTop');
+      if (pinLtTop) pinLtTop.onclick = () => toggleLeftToolsPin();
+      const cullBtn = $('#toggleCullingBtn');
+      if (cullBtn) cullBtn.onclick = () => cycleRatingDockMode();
+      const pinCullTop = $('#pinRatingDockBtnTop');
+      if (pinCullTop) pinCullTop.onclick = () => toggleRatingDockPin();
+      const infoBtn = $('#toggleRightInfoBtn');
+      if (infoBtn) infoBtn.onclick = () => cycleRightInfoState();
+      const pinInfoTop = $('#pinRightInfoBtnTop');
+      if (pinInfoTop) pinInfoTop.onclick = () => toggleRightInfoPin();
+      const ovBtn = $('#cycleOverlayBtn');
+      if (ovBtn) ovBtn.onclick = () => cycleOverlayState();
+      const compBtn = $('#toggleCompareBtn');
+      if (compBtn) compBtn.onclick = () => toggleCompareMode();
+      const libBtn = $('#toggleLibraryViewBtn');
+      if (libBtn) libBtn.onclick = () => toggleLibraryView();
+      const heroBtn = $('#makeHeroBtn');
+      if (heroBtn) heroBtn.onclick = () => makeCurrentHero();
+
+      const ltStateBtn = $('#leftToolsStateBtn');
+      if (ltStateBtn) ltStateBtn.onclick = () => cycleLeftToolsState();
+      const pinLt = $('#pinLeftToolsBtn');
+      if (pinLt) pinLt.onclick = () => toggleLeftToolsPin();
+      const infoStateBtn = $('#rightInfoStateBtn');
+      if (infoStateBtn) infoStateBtn.onclick = () => cycleRightInfoState();
+      const pinInfo = $('#pinRightInfoBtn');
+      if (pinInfo) pinInfo.onclick = () => toggleRightInfoPin();
+
+      const leftStrip = $('#leftHoverStrip');
+      const leftTb = $('#viewerLeftToolbar');
+      if (leftStrip && leftTb) {
+        leftStrip.addEventListener('mouseenter', () => leftTb.classList.add('hover-active'));
+        leftTb.addEventListener('mouseleave', () => leftTb.classList.remove('hover-active'));
+      }
+      const rightStrip = $('#rightHoverStrip');
+      const rightPanel = $('#viewerRightInfoPanel');
+      if (rightStrip && rightPanel) {
+        rightStrip.addEventListener('mouseenter', () => rightPanel.classList.add('hover-active'));
+        rightPanel.addEventListener('mouseleave', () => rightPanel.classList.remove('hover-active'));
+      }
+
+      const dockTab = $('#dockRevealTab');
+      if (dockTab) dockTab.onclick = () => cycleRatingDockMode();
+      const dockPick = $('#dockPickBtn');
+      if (dockPick) dockPick.onclick = () => togglePick();
+      const dockRej = $('#dockRejectBtn');
+      if (dockRej) dockRej.onclick = () => toggleReject();
+      const redPick = $('#reducedPickBtn');
+      if (redPick) redPick.onclick = () => togglePick();
+      const redRej = $('#reducedRejectBtn');
+      if (redRej) redRej.onclick = () => toggleReject();
+      const t1 = $('#dockTier1Btn');
+      if (t1) t1.onclick = () => rateSharpnessTier(vFrame(), 1);
+      const t2 = $('#dockTier2Btn');
+      if (t2) t2.onclick = () => rateSharpnessTier(vFrame(), 2);
+      const t3 = $('#dockTier3Btn');
+      if (t3) t3.onclick = () => rateSharpnessTier(vFrame(), 3);
+      const t4 = $('#dockTier4Btn');
+      if (t4) t4.onclick = () => rateSharpnessTier(vFrame(), 4);
+      const dockModeBtn = $('#toggleRatingDockModeBtn');
+      if (dockModeBtn) dockModeBtn.onclick = () => cycleRatingDockMode();
+      const pinDock = $('#pinRatingDockBtn');
+      if (pinDock) pinDock.onclick = () => toggleRatingDockPin();
+
+      const stBtn = $('#modeStacksBtn');
+      if (stBtn) stBtn.onclick = () => switchViewMode('stacks');
+      const secBtn = $('#modeSectionsBtn');
+      if (secBtn) secBtn.onclick = () => switchViewMode('sections');
+      const zSlide = $('#zoomSlider');
+      if (zSlide) {
+        zSlide.addEventListener('input', (e) => {
+          const val = e.target.value;
+          document.documentElement.style.setProperty('--burst-card-min-width', `${val}px`);
+          document.documentElement.style.setProperty('--burst-deck-scale', (val / 340).toFixed(2));
+        });
+      }
+
+      const lcBtn = $('#libCloseBtn');
+      if (lcBtn) lcBtn.onclick = () => toggleLibraryView(false);
+      const rawBtn = $('#libDecRawBtn');
+      const jpgBtn = $('#libDecJpegBtn');
+      if (rawBtn) rawBtn.onclick = () => { rawBtn.classList.add('active'); jpgBtn?.classList.remove('active'); };
+      if (jpgBtn) jpgBtn.onclick = () => { jpgBtn.classList.add('active'); rawBtn?.classList.remove('active'); };
+
+      setupCurtainDrag();
+      setupMouseEngine();
+      window.addEventListener('keydown', handleGlobalKeydown, { capture: true });
+
+      updateLeftToolsUi();
+      updateRightInfoUi();
+      updateRatingDockUi();
+      updateHoverStrips();
+      updateHudControlsUi();
+    }
+
     function setupUI() {
       Object.assign(S.ov, store.get('ov', {})); delete S.ov.outline;   // the older Subject outline switch is S.subjMode now
       delete S.ov.pts;   // old saved setting of the removed points switch
@@ -10469,6 +12528,7 @@
       EX.level = Math.min(EX.NAMES.length - 1, Math.max(0, +store.get('exif', 0) || 0));
       setupUIPanel();
       setupRx();
+      setupViewerUi();
       $('#t-scores').onclick = toggleScores;
       $('#t-fmap').onclick = e => { e.currentTarget.blur(); fmToggle(); };
       $('#t-trk').onclick = e => { e.currentTarget.blur(); if (TK.sel) tkCancel(); else tkStart(); };

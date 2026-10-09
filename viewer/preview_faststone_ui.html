@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Magpie FastStone UI Prototype — Unified Culling & Focus Inspector</title>
+<title>Magpie Image Viewer — Unified Culling & Focus Inspector</title>
 <style>
   :root {
     --bg-darkest: #0a0d12;
@@ -1467,9 +1467,10 @@
     font-size: 10.5px;
   }
   .reduced-card-line {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    word-break: break-word;
+    line-height: 1.45;
+    overflow-wrap: break-word;
   }
 
   .viewer-viewport-wrap {
@@ -2219,7 +2220,7 @@
   <div class="toolbar-group">
     <div class="app-brand">
       <span class="brand-badge">MAGPIE</span>
-      <span>FASTSTONE</span>
+      <span>VIEWER</span>
     </div>
     <span class="camera-pill">
       <span class="canon-drive-frames">
@@ -2742,10 +2743,13 @@
           <button class="tool-btn cull-reject-btn" id="reducedRejectBtn" style="flex:1; justify-content:center; padding:6px 8px; font-weight:700; font-size:11.5px; background:rgba(239,68,68,0.15); border:1px solid rgba(239,68,68,0.5); color:#ef4444;"><svg class="svg-ico" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8"/></svg> Reject (X)</button>
         </div>
         <div class="reduced-card-line" style="font-weight:700; color:var(--text-primary);" id="reducedLine1">
-          R52_0841.CR3 · P=0.96 (SHARP)
+          RF 200-800mm F6.3-9 IS USM @ 800mm
         </div>
-        <div class="reduced-card-line" style="color:var(--text-muted); font-size:11px;" id="reducedLine2">
-          800mm · f/9.0 · 1/3200s · ISO 3200
+        <div class="reduced-card-line" style="color:var(--text-secondary); font-size:11px;" id="reducedLine2">
+          1/2500s · f/9.0 · ISO 1600
+        </div>
+        <div class="reduced-card-line" style="color:var(--text-muted); font-size:11px;" id="reducedLine3">
+          Canon EOS R5 Mark II · Electronic
         </div>
       </div>
     </aside>
@@ -2859,7 +2863,7 @@
     </div>
     <div class="modal-body">
       <div style="font-size:12px; color:var(--text-secondary)">
-        FastStone transactional copy. RAW files are copied without re-encoding, preserving full EXIF and camera metadata.
+        Direct transactional copy. RAW files are copied without re-encoding, preserving full EXIF and camera metadata.
       </div>
       <div class="cull-dir-item selected" data-dir="/run/media/fast-ssd/culls/picks_20261008">
         <div>
@@ -2955,7 +2959,7 @@ let activeLibLayers = {
 };
 
 /* -------------------------------------------------------------
-   MAGPIE FASTSTONE SINGLE-PAGE INTERACTIVE PROTOTYPE
+   MAGPIE SINGLE-PAGE INTERACTIVE PROTOTYPE
    ------------------------------------------------------------- */
 
 // Canon Continuous Shooting Icon Helper (Just 3 Stacked Rectangles, Clean & Bold)
@@ -3610,9 +3614,11 @@ function selectFrame(frame) {
   const focalEl = document.getElementById('infoPanelFocal');
   if (focalEl) focalEl.textContent = activeBurst.focal;
   const redL1 = document.getElementById('reducedLine1');
-  if (redL1) redL1.textContent = `${frame.id}.CR3 · P=${frame.p} (${frame.level.toUpperCase()})`;
+  if (redL1) redL1.textContent = `${activeBurst.lens || 'RF 200-800mm F6.3-9 IS USM'} @ ${activeBurst.focal || '800mm'}`;
   const redL2 = document.getElementById('reducedLine2');
-  if (redL2) redL2.textContent = `${activeBurst.focal} · ${frame.aperture || activeBurst.aperture} · ${frame.shutter} · ISO ${frame.iso || activeBurst.iso}`;
+  if (redL2) redL2.textContent = `${frame.shutter || '1/2500s'} · ${frame.aperture || activeBurst.aperture || 'f/9.0'} · ISO ${frame.iso || activeBurst.iso || '1600'}`;
+  const redL3 = document.getElementById('reducedLine3');
+  if (redL3) redL3.textContent = `Canon EOS R5 Mark II · ${frame.drive || 'Electronic'}`;
 
   // Update Pick and Reject button states across all views
   const isPicked = !!frame.pick;
@@ -4822,7 +4828,7 @@ function openInfoModal(type) {
       </p>
     `;
   } else if (type === 'shortcuts') {
-    title.innerHTML = `${getSvg('keyboard', 16)} FastStone Keyboard & Mouse Interaction Cheat Sheet`;
+    title.innerHTML = `${getSvg('keyboard', 16)} Keyboard & Mouse Interaction Cheat Sheet`;
     body.innerHTML = `
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; font-size:11.5px;">
         <div><kbd>Left-Click</kbd> : Toggle 100% Fit / 200% Zoom (Cursor)</div>
@@ -5315,7 +5321,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
   setupCurtainDrag();
-  setupFastStoneMouseEngine();
+  setupMouseEngine();
   document.getElementById('compareSwapBtn')?.addEventListener('click', swapCompareSlots);
   document.addEventListener('keydown', handleGlobalKeydown, { capture: true });
 
@@ -5399,8 +5405,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
 });
 
-// ----------------- FASTSTONE MOUSE INTERACTION ENGINE -----------------
-function setupFastStoneMouseEngine() {
+// ----------------- MOUSE INTERACTION ENGINE -----------------
+function setupMouseEngine() {
   const vpWrap = document.getElementById('viewportWrap');
   if (!vpWrap) return;
 

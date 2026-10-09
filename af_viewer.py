@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Browser CR3 viewer with the Canon AF overlay (FastStone-style).
+"""Browser CR3 viewer with the Canon AF overlay.
 
     python3 af_viewer.py [ROOT ...] [--port 8052] [--host 0.0.0.0] [-j N]
                          [--box-backend auto|cpp] [--detector on|off] [--det-mode fast|exact]
@@ -46,7 +46,7 @@ ratings file holds a rating). GET /api/scale serves the panel (the
 reference swatches and the focus miss of each grade for the current frame).
 analysis-scripts/focus_abs/refit.py reads the ratings file.
 
-Culling (FastStone-style): key C opens a dialog with the folders copied into most recently (saved in
+Culling: key C opens a dialog with the folders copied into most recently (saved in
 field/_viewer/config.json), where C or Enter copies the current frame into the chosen one or into a new folder
 anywhere outside the browsed roots; C C within half a second copies into the last used folder without the
 dialog. Only copies: never a move, never an overwrite; every attempt is appended to field/_viewer/culls.csv.
@@ -400,7 +400,7 @@ BURST_COLS = [
     'ref_low',
 ]
 
-# culling (FastStone-style "C C" copy): copies of loaded frames into folders picked in the C dialog
+# culling (instant "C C" copy): copies of loaded frames into folders picked in the C dialog
 CONFIG_PATH = os.path.join(CACHE_DIR, 'config.json')
 CULLS_PATH = os.path.join(CACHE_DIR, 'culls.csv')
 CULL_COLS = ['time', 'path', 'dest', 'status']
@@ -1271,7 +1271,7 @@ def inside(p, root):
 
 
 class Cull:
-    """FastStone-style culling: copies (never moves) loaded frames into folders the user picks.
+    """Direct transactional culling: copies (never moves) loaded frames into folders the user picks.
 
     The C dialog lists the folders copied into most recently (config.json `cull_recent`, newest first). A new
     folder can be anywhere outside the browsed roots, but only its last component is ever created, inside a
