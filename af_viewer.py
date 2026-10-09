@@ -2530,7 +2530,7 @@ def get_state_db():
     global STATE_DB
     if STATE_DB is None:
         db_path = os.path.join(CACHE_DIR, 'state.db')
-        STATE_DB = state_db.StateDB(db_path, RATINGS_PATH)
+        STATE_DB = state_db.StateDB(db_path)
     return STATE_DB
 
 
@@ -3847,12 +3847,6 @@ class H(BaseHTTPRequestHandler):
                 return self.post_cull_start()
             if urlparse(self.path).path == '/api/cull/cancel':
                 return self.post_cull_cancel()
-            if urlparse(self.path).path == '/api/ratings':
-                return self.post_ratings()
-            if urlparse(self.path).path == '/api/ratings/undo':
-                return self.post_ratings_undo()
-            if urlparse(self.path).path == '/api/ratings/redo':
-                return self.post_ratings_redo()
             if urlparse(self.path).path in ('/api/root/pick', '/api/root/add'):
                 return self.post_root(urlparse(self.path).path)
             if urlparse(self.path).path == '/api/occluder':
@@ -5707,69 +5701,6 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error='task not found'), 404)
         return self.json(dict(ok=True, task_id=task_id, status='cancelled'))
 
-    def post_ratings(self):
-        """POST /api/ratings: atomic transactional frame rating (field/state_db.py).
-        Body: {path, rating, pick, reject, color_label, target_source, p_sharp, focus: [x,y], grade, tags}
-        or batch: {items: [...]}
-        """
-        n = self.clen(65536)
-        if n is None:
-            return
-        try:
-            q = json.loads(self.rfile.read(n) or b'{}')
-        except ValueError:
-            return self.json(dict(error='bad JSON'), 400)
-        if not isinstance(q, dict):
-            return self.json(dict(error='bad JSON'), 400)
-
-        db = get_state_db()
-        if 'items' in q and isinstance(q['items'], list):
-            res = db.bulk_rate(q['items'])
-            return self.json(dict(ok=True, count=len(res), undo_available=db.can_undo()))
-
-        p = STORE.allowed(q.get('path') or q.get('p'))
-        if not p:
-            return self.json(dict(error='bad path or rating'), 400)
-
-        res = db.rate_frame(
-            path=p,
-            rating=q.get('rating', 0),
-            pick=q.get('pick', 0),
-            reject=q.get('reject', 0),
-            color_label=q.get('color_label', ''),
-            target_source=q.get('target_source', ''),
-            p_sharp=q.get('p_sharp'),
-            focus=q.get('focus'),
-            grade=q.get('grade', ''),
-            tags=q.get('tags'),
-        )
-        return self.json(
-            dict(
-                ok=True,
-                file=res['file'],
-                rating=res['rating'],
-                pick=res['pick'],
-                reject=res['reject'],
-                undo_available=db.can_undo(),
-            )
-        )
-
-    def post_ratings_undo(self):
-        """POST /api/ratings/undo: revert latest rating mutation (field/state_db.py)."""
-        db = get_state_db()
-        res = db.undo()
-        if not res:
-            return self.json(dict(ok=False, error='nothing to undo'), 400)
-        return self.json(dict(ok=True, action='undo', restored=res, redo_available=db.can_redo()))
-
-    def post_ratings_redo(self):
-        """POST /api/ratings/redo: re-apply undone rating mutation (field/state_db.py)."""
-        db = get_state_db()
-        res = db.redo()
-        if not res:
-            return self.json(dict(ok=False, error='nothing to redo'), 400)
-        return self.json(dict(ok=True, action='redo', restored=res, undo_available=db.can_undo()))
-
 
 def lan_ip():
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -5923,7 +5854,7 @@ def main():
     STORE.eng_forced = forced
     RATES = Ratings(os.path.abspath(a.ratings))
     state_db_path = os.path.join(CACHE_DIR, 'state.db')
-    STATE_DB = state_db.StateDB(state_db_path, os.path.abspath(a.ratings))
+    STATE_DB = state_db.StateDB(state_db_path)
     CULL_WORKER = cull_worker.CullWorker(STATE_DB, CULLS_PATH)
     cfg = load_config()
     CULL = Cull(

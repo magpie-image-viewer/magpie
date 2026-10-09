@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Transactional SQLite WAL Database Engine for Magpie Viewer Ratings & Culling (Subsystem 4).
 
-Replaces fragile append-only CSV writes with an ACID-compliant SQLite engine running in Write-Ahead Logging
+An ACID-compliant SQLite engine running in Write-Ahead Logging
 (WAL) mode with normal synchronous durability. Concurrently accessible across web server threads with zero lock
 contention. Provides atomic per-frame and batch ratings, full undo/redo action journaling (Ctrl+Z / Ctrl+Y),
-cold-start seeding from legacy ratings_user.csv, and debounced atomic background exports back to CSV for external
-tools (Photo Mechanic, Lightroom).
+and a cull task table. It never reads or writes the ratings file (ratings_user.csv).
 """
 
-import csv
 import json
 import os
 import sqlite3
@@ -17,38 +15,14 @@ import time
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 
-CSV_COLS = [
-    't',
-    'path',
-    'dir',
-    'file',
-    'rating',
-    'pick',
-    'reject',
-    'color_label',
-    'target_source',
-    'p_sharp',
-    'focus_x',
-    'focus_y',
-    'grade',
-    'tags',
-    'updated_at',
-]
-
-
 class StateDB:
     """ACID-compliant SQLite WAL database engine managing frame ratings, culls, and undo/redo stacks."""
 
-    def __init__(self, db_path: str, csv_path: Optional[str] = None):
+    def __init__(self, db_path: str):
         self.db_path = os.path.abspath(db_path)
-        self.csv_path = os.path.abspath(csv_path) if csv_path else None
         os.makedirs(os.path.dirname(self.db_path), exist_ok=True)
         self._local = threading.local()
-        self._sync_lock = threading.Lock()
-        self._sync_timer: Optional[threading.Timer] = None
         self._init_schema()
-        if self.csv_path and os.path.exists(self.csv_path):
-            self._seed_from_csv()
 
     def _get_conn(self) -> sqlite3.Connection:
         if not hasattr(self._local, 'conn') or self._local.conn is None:
@@ -123,97 +97,6 @@ class StateDB:
                     created_at REAL NOT NULL
                 );
             """)
-
-    def _seed_from_csv(self):
-        """Seed SQLite database from legacy ratings_user.csv on initial startup."""
-        if not self.csv_path or not os.path.exists(self.csv_path):
-            return
-        conn = self._get_conn()
-        try:
-            with open(self.csv_path, newline='', encoding='utf-8') as f:
-                reader = csv.DictReader(f)
-                rows = list(reader)
-        except Exception:
-            return
-        if not rows:
-            return
-
-        with conn:
-            for r in rows:
-                p = r.get('path') or ''
-                fn = r.get('file') or os.path.basename(p)
-                if not fn:
-                    continue
-                d = r.get('dir') or (os.path.basename(os.path.dirname(p)) if p else '')
-                raw_rating = str(r.get('rating') or '').strip()
-                rating_num = int(raw_rating) if raw_rating.isdigit() else 0
-                pick = int(r.get('pick') or 0)
-                reject = int(r.get('reject') or 0)
-                if raw_rating.lower() in ('pick', 'flagged'):
-                    pick = 1
-                elif raw_rating.lower() in ('reject', 'rejected', 'trash'):
-                    reject = 1
-                grade = r.get('grade') or ''
-                if not rating_num and not grade and raw_rating in ('sharp', 'slight', 'soft', 'verysoft'):
-                    grade = raw_rating
-                tags = r.get('tags') or ''
-                color_label = r.get('color_label') or ''
-                target_source = r.get('target_source') or ''
-                p_sharp = float(r['p_sharp']) if r.get('p_sharp') else None
-                fx = int(float(r['focus_x'])) if r.get('focus_x') else None
-                fy = int(float(r['focus_y'])) if r.get('focus_y') else None
-
-                up_at = None
-                if r.get('updated_at'):
-                    try:
-                        up_at = float(r['updated_at'])
-                    except (ValueError, TypeError):
-                        pass
-                if up_at is None and r.get('t'):
-                    try:
-                        up_at = time.mktime(time.strptime(r['t'], '%Y-%m-%d %H:%M:%S'))
-                    except Exception:
-                        pass
-                if up_at is None:
-                    up_at = os.path.getmtime(self.csv_path)
-
-                conn.execute(
-                    """
-                    INSERT INTO ratings (
-                        file, path, dir, rating, pick, reject, color_label,
-                        target_source, p_sharp, focus_x, focus_y, grade, tags, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(file) DO UPDATE SET
-                        rating=excluded.rating,
-                        pick=excluded.pick,
-                        reject=excluded.reject,
-                        color_label=excluded.color_label,
-                        target_source=excluded.target_source,
-                        p_sharp=excluded.p_sharp,
-                        focus_x=excluded.focus_x,
-                        focus_y=excluded.focus_y,
-                        grade=excluded.grade,
-                        tags=excluded.tags,
-                        updated_at=excluded.updated_at
-                    WHERE excluded.updated_at >= ratings.updated_at;
-                """,
-                    (
-                        fn,
-                        p,
-                        d,
-                        rating_num,
-                        pick,
-                        reject,
-                        color_label,
-                        target_source,
-                        p_sharp,
-                        fx,
-                        fy,
-                        grade,
-                        tags,
-                        up_at,
-                    ),
-                )
 
     def rate_frame(
         self,
@@ -299,7 +182,6 @@ class StateDB:
                 )
                 conn.execute('DELETE FROM redo_log;')
 
-        self._trigger_csv_sync()
         return after_dict
 
     def set_rating(self, *args, **kwargs) -> Dict[str, Any]:
@@ -387,7 +269,6 @@ class StateDB:
                 )
                 conn.execute('DELETE FROM redo_log;')
 
-        self._trigger_csv_sync()
         return after_list
 
     def get_ratings(self, d: Optional[str] = None) -> Dict[str, Dict[str, Any]]:
@@ -466,7 +347,6 @@ class StateDB:
             )
             conn.execute('DELETE FROM undo_log WHERE id = ?', (entry_id,))
 
-        self._trigger_csv_sync()
         return result
 
     def redo(self) -> Optional[Dict[str, Any]]:
@@ -502,7 +382,6 @@ class StateDB:
             )
             conn.execute('DELETE FROM redo_log WHERE id = ?', (entry_id,))
 
-        self._trigger_csv_sync()
         return result
 
     def _restore_entry(self, conn, before_dict, after_dict, now):
@@ -550,39 +429,3 @@ class StateDB:
                 now,
             ),
         )
-
-    def _trigger_csv_sync(self):
-        """Schedule debounced background CSV export (100 ms debounce)."""
-        if not self.csv_path:
-            return
-        with self._sync_lock:
-            if self._sync_timer is not None:
-                self._sync_timer.cancel()
-            self._sync_timer = threading.Timer(0.1, self._sync_to_csv)
-            self._sync_timer.daemon = True
-            self._sync_timer.start()
-
-    def _sync_to_csv(self):
-        """Write atomic snapshot of ratings table to ratings_user.csv."""
-        if not self.csv_path:
-            return
-        tmp_path = self.csv_path + '.tmp'
-        try:
-            conn = self._get_conn()
-            cur = conn.execute('SELECT * FROM ratings ORDER BY updated_at ASC')
-            rows = cur.fetchall()
-            os.makedirs(os.path.dirname(self.csv_path), exist_ok=True)
-            with open(tmp_path, 'w', newline='', encoding='utf-8') as f:
-                writer = csv.DictWriter(f, fieldnames=CSV_COLS, restval='')
-                writer.writeheader()
-                for r in rows:
-                    rd = dict(r)
-                    rd['t'] = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(rd['updated_at']))
-                    writer.writerow({k: rd.get(k, '') for k in CSV_COLS})
-            os.replace(tmp_path, self.csv_path)
-        except Exception:
-            if os.path.exists(tmp_path):
-                try:
-                    os.unlink(tmp_path)
-                except OSError:
-                    pass
