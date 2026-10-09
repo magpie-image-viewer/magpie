@@ -448,76 +448,79 @@
     position: relative;
   }
 
-  /* ------------------- MODE A: COLLAPSED BURST STACKS ------------------- */
+  /* ------------------- MODE A: COLLAPSED BURST STACKS (RESPONSIVE GRID) ------------------- */
   .stacks-view {
-    padding: 18px 24px;
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 16px;
+    padding: 16px;
+    align-content: start;
   }
   .burst-stack-card {
     background: var(--bg-panel);
     border: 1px solid var(--border-subtle);
-    border-radius: 10px;
-    padding: 16px 20px;
-    box-shadow: 0 4px 18px rgba(0,0,0,0.35);
+    border-radius: 8px;
+    padding: 12px 14px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.35);
     display: flex;
-    align-items: center;
-    gap: 26px;
+    align-items: flex-start;
+    gap: 14px;
     transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
     cursor: pointer;
     position: relative;
     user-select: none;
+    box-sizing: border-box;
+    min-width: 0;
   }
   .burst-stack-card:hover {
     border-color: var(--accent-blue);
     transform: translateY(-2px);
-    box-shadow: 0 10px 30px rgba(0,0,0,0.55);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.55);
   }
 
-  /* Card Stack Deck (Left Side): Overlaid physical cards fanning to the side */
+  /* Card Stack Deck (Left Side): 110x94px fanning out to the side on hover */
   .burst-deck-container {
     position: relative;
-    width: 170px;
-    height: 120px;
+    width: 110px;
+    height: 94px;
     flex-shrink: 0;
   }
   .burst-deck-card-back {
     position: absolute;
-    width: 136px;
-    height: 92px;
+    width: 90px;
+    height: 64px;
     background: #1e293b;
     border: 1px solid rgba(148, 163, 184, 0.35);
-    border-radius: 6px;
-    top: 2px;
-    left: 20px;
+    border-radius: 5px;
+    top: 4px;
+    left: 14px;
     transform: rotate(5deg);
-    box-shadow: 0 4px 12px rgba(0,0,0,0.55);
+    box-shadow: 0 3px 10px rgba(0,0,0,0.5);
     transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
   }
   .burst-deck-card-mid {
     position: absolute;
-    width: 136px;
-    height: 92px;
+    width: 90px;
+    height: 64px;
     background: #151d2c;
     border: 1px solid rgba(148, 163, 184, 0.45);
-    border-radius: 6px;
-    top: 8px;
-    left: 10px;
+    border-radius: 5px;
+    top: 10px;
+    left: 7px;
     transform: rotate(-3deg);
-    box-shadow: 0 4px 14px rgba(0,0,0,0.55);
+    box-shadow: 0 3px 12px rgba(0,0,0,0.5);
     transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
   }
   .burst-deck-card-front {
     position: absolute;
-    width: 136px;
-    height: 92px;
-    top: 14px;
+    width: 90px;
+    height: 64px;
+    top: 16px;
     left: 0;
-    border-radius: 6px;
+    border-radius: 5px;
     overflow: hidden;
     border: 2px solid var(--hero-gold);
-    box-shadow: 0 8px 24px rgba(0,0,0,0.7), 0 0 14px rgba(234, 179, 8, 0.35);
+    box-shadow: 0 6px 18px rgba(0,0,0,0.65), 0 0 12px rgba(234, 179, 8, 0.3);
     transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
     background: #000;
   }
@@ -530,31 +533,32 @@
 
   /* Fan/extend to the side on hover */
   .burst-stack-card:hover .burst-deck-card-back {
-    transform: rotate(9deg) translate(14px, -6px);
+    transform: rotate(9deg) translate(9px, -4px);
   }
   .burst-stack-card:hover .burst-deck-card-mid {
-    transform: rotate(-6deg) translate(6px, -2px);
+    transform: rotate(-5deg) translate(4px, -2px);
   }
   .burst-stack-card:hover .burst-deck-card-front {
-    transform: scale(1.03) translate(-2px, -2px);
+    transform: scale(1.02) translate(-1px, -1px);
   }
 
   .deck-count-badge {
     position: absolute;
-    bottom: 4px;
-    right: 4px;
-    background: rgba(0,0,0,0.85);
+    bottom: 3px;
+    right: 3px;
+    background: rgba(0, 0, 0, 0.85);
     border: 1px solid var(--border-strong);
     color: #fff;
-    font-size: 9.5px;
+    font-size: 8.5px;
     font-family: var(--font-mono);
-    padding: 2px 6px;
-    border-radius: 4px;
+    padding: 1px 4px;
+    border-radius: 3px;
     font-weight: 700;
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 3px;
     z-index: 5;
+    line-height: 1.2;
   }
 
   .hero-star-badge-mini {
@@ -564,7 +568,7 @@
     background: rgba(0, 0, 0, 0.85);
     border: 1px solid var(--hero-gold);
     color: var(--hero-gold);
-    font-size: 8.5px;
+    font-size: 8px;
     font-weight: 800;
     padding: 1px 4px;
     border-radius: 3px;
@@ -572,80 +576,96 @@
     z-index: 4;
     display: flex;
     align-items: center;
-    gap: 3px;
+    gap: 2px;
+    line-height: 1.2;
   }
 
-  /* Vertical EXIF & Telemetry Panel (Right Side of Stack) */
+  /* Concise Vertical EXIF Column (Right Side of Stack) */
   .burst-stack-side-content {
     flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 9px;
+    gap: 6px;
   }
-  .burst-stack-header-line {
+  .burst-stack-title {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    border-bottom: 1px solid var(--border-subtle);
-    padding-bottom: 7px;
-  }
-  .burst-title-wrap {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 13px;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
     font-weight: 700;
     color: var(--text-primary);
-    font-family: var(--font-mono);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    border-bottom: 1px solid var(--border-subtle);
+    padding-bottom: 5px;
+  }
+  .burst-stack-title .burst-meta {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-muted);
   }
   .burst-sharp-stat {
     color: var(--focus-sharp);
     font-weight: 700;
   }
-  .burst-expand-cta {
+  .burst-stack-exif-list {
     display: flex;
-    align-items: center;
+    flex-direction: column;
+    gap: 3px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+  }
+  .burst-stack-exif-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
     gap: 6px;
+    line-height: 1.35;
+  }
+  .burst-stack-exif-label {
+    color: var(--text-muted);
+    font-size: 10px;
+    flex-shrink: 0;
+  }
+  .burst-stack-exif-val {
+    color: var(--text-primary);
+    font-weight: 600;
+    text-align: right;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .burst-stack-exif-val.hero-val {
+    color: var(--hero-gold);
+    font-weight: 700;
+  }
+  .burst-expand-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
     background: var(--bg-elevated);
     border: 1px solid var(--accent-blue);
     color: var(--accent-blue);
-    padding: 5px 14px;
-    border-radius: 6px;
-    font-size: 11.5px;
+    padding: 4px 10px;
+    border-radius: 5px;
+    font-size: 10.5px;
     font-weight: 700;
+    font-family: var(--font-mono);
     transition: all 0.12s ease;
     cursor: pointer;
+    margin-top: 4px;
+    width: 100%;
+    box-sizing: border-box;
   }
-  .burst-stack-card:hover .burst-expand-cta {
+  .burst-stack-card:hover .burst-expand-cta,
+  .burst-expand-cta:hover {
     background: var(--accent-blue);
     color: #fff;
-    box-shadow: 0 2px 10px rgba(59, 130, 246, 0.4);
-  }
-
-  /* Vertical EXIF Metadata Grid */
-  .burst-stack-vertical-exif {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-    gap: 6px 14px;
-    font-family: var(--font-mono);
-    font-size: 11px;
-  }
-  .v-exif-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    background: rgba(255,255,255,0.02);
-    padding: 3px 8px;
-    border-radius: 4px;
-    border: 1px solid rgba(255,255,255,0.04);
-  }
-  .v-exif-label {
-    color: var(--text-muted);
-    font-size: 10.5px;
-  }
-  .v-exif-val {
-    color: var(--text-primary);
-    font-weight: 600;
+    box-shadow: 0 2px 8px rgba(59, 130, 246, 0.4);
   }
 
   /* ------------------- MODE B: GROUPED SECTIONS ------------------- */
@@ -2495,9 +2515,13 @@ function getBurstShutterRange(burst) {
   return shutters.length === 1 ? shutters[0] : `${shutters[0]}–${shutters[shutters.length - 1]}`;
 }
 
+function getShortLensName(lens) {
+  return lens.replace(/\s+(F\d.*|IS.*)$/i, '').trim();
+}
+
 function getBurstIsoRange(burst) {
   const isos = [...new Set(burst.frames.map(f => f.iso || burst.iso))].sort((a,b)=>a-b);
-  return isos.length === 1 ? `ISO ${isos[0]}` : `ISO ${isos[0]}–${isos[isos.length - 1]}`;
+  return isos.length === 1 ? `ISO ${isos[0]}` : `ISO ${isos[0]}-${isos[isos.length - 1]}`;
 }
 
 // ----------------- GALLERY RENDERING -----------------
@@ -2518,6 +2542,9 @@ function renderGallery() {
   activeBursts.forEach(burst => {
     const sharpFrames = burst.frames.filter(f => f.level === 'sharp');
     const heroFrame = burst.frames[burst.heroIdx] || (sharpFrames[0] || burst.frames[0]);
+    const shortLens = getShortLensName(burst.lens);
+    const heroSeqClean = String(burst.heroIdx + 1).padStart(2, '0');
+    const heroStarText = `★ #${heroSeqClean}/${burst.total}`;
 
     // ----- MODE A: COLLAPSED BURST STACK CARD -----
     const card = document.createElement('div');
@@ -2528,64 +2555,47 @@ function renderGallery() {
     const heroCanvasId = `deck_hero_${burst.id}_${Math.floor(Math.random()*1000)}`;
 
     card.innerHTML = `
-      <!-- LEFT: Overlaid physical card deck extending to the side on hover -->
+      <!-- LEFT: Stacked card deck (110x94px) fanning out to the side on hover -->
       <div class="burst-deck-container">
         <div class="burst-deck-card-back"></div>
         <div class="burst-deck-card-mid"></div>
         <div class="burst-deck-card-front">
-          <canvas id="${heroCanvasId}" width="136" height="92"></canvas>
-          <span class="hero-star-badge-mini" title="Burst Optical Hero">★ #${heroFrame.seq} · P=${heroFrame.p}</span>
-          <div class="deck-count-badge">🗂️ ${burst.total} frames</div>
+          <canvas id="${heroCanvasId}" width="90" height="64"></canvas>
+          <span class="hero-star-badge-mini" title="Burst Optical Hero">${heroStarText}</span>
+          <div class="deck-count-badge">🗂️ ${burst.total}f</div>
         </div>
       </div>
 
-      <!-- RIGHT: Vertical EXIF and Telemetry Panel -->
+      <!-- RIGHT: Concise vertical EXIF column -->
       <div class="burst-stack-side-content">
-        <div class="burst-stack-header-line">
-          <div class="burst-title-wrap">
-            ${getCanonDriveSvg(22, 16)}
-            <span>Burst ${burst.num}</span>
-            <span style="color:var(--text-muted); font-size:11px;">(${burst.total} frames · <span class="burst-sharp-stat">${burst.sharpPct}% sharp</span> · ${burst.fps} fps)</span>
-          </div>
-          <button class="burst-expand-cta" title="Open burst in Full Image Viewer (Enter)">
-            🔍 Open in Viewer ➔
-          </button>
+        <div class="burst-stack-title">
+          ${getCanonDriveSvg(16, 12)}
+          <span>Burst ${burst.num}</span>
+          <span class="burst-meta">(${burst.total}f · <span class="burst-sharp-stat">${burst.sharpPct}% sharp</span>)</span>
         </div>
 
-        <div class="burst-stack-vertical-exif">
-          <div class="v-exif-item">
-            <span class="v-exif-label">Camera</span>
-            <span class="v-exif-val">Canon EOS R5 II</span>
+        <div class="burst-stack-exif-list">
+          <div class="burst-stack-exif-row">
+            <span class="burst-stack-exif-label">Lens &amp; Focal</span>
+            <span class="burst-stack-exif-val">${shortLens} @ ${burst.focal}</span>
           </div>
-          <div class="v-exif-item">
-            <span class="v-exif-label">Lens</span>
-            <span class="v-exif-val">${burst.lens.replace('RF ', '')}</span>
+          <div class="burst-stack-exif-row">
+            <span class="burst-stack-exif-label">Exposure</span>
+            <span class="burst-stack-exif-val">${heroFrame.aperture} · ${heroFrame.shutter}</span>
           </div>
-          <div class="v-exif-item">
-            <span class="v-exif-label">Focal Length</span>
-            <span class="v-exif-val">${burst.focal}</span>
+          <div class="burst-stack-exif-row">
+            <span class="burst-stack-exif-label">ISO Range</span>
+            <span class="burst-stack-exif-val">${getBurstIsoRange(burst)}</span>
           </div>
-          <div class="v-exif-item">
-            <span class="v-exif-label">Aperture</span>
-            <span class="v-exif-val">${burst.aperture}</span>
-          </div>
-          <div class="v-exif-item">
-            <span class="v-exif-label">Shutter Range</span>
-            <span class="v-exif-val">${getBurstShutterRange(burst)}</span>
-          </div>
-          <div class="v-exif-item">
-            <span class="v-exif-label">ISO Range</span>
-            <span class="v-exif-val">${getBurstIsoRange(burst)}</span>
-          </div>
-          <div class="v-exif-item">
-            <span class="v-exif-label">Capture Date</span>
-            <span class="v-exif-val">${burst.dateStr} (${burst.durationStr})</span>
-          </div>
-          <div class="v-exif-item">
-            <span class="v-exif-label">Optical Hero</span>
-            <span class="v-exif-val" style="color:var(--hero-gold)">#${heroFrame.seq} · P=${heroFrame.p}</span>
+          <div class="burst-stack-exif-row">
+            <span class="burst-stack-exif-label">Optical Hero</span>
+            <span class="burst-stack-exif-val hero-val">★ #${heroSeqClean} (P=${heroFrame.p})</span>
           </div>
         </div>
+
+        <button class="burst-expand-cta" title="Open burst in Full Image Viewer (Enter)">
+          Open in Viewer ➔
+        </button>
       </div>
     `;
 
@@ -2600,7 +2610,16 @@ function renderGallery() {
       }
     }, 5);
 
-    // When extended / clicked -> DROP IMMEDIATELY INTO THE FULL IMAGE VIEWER!
+    // Direct action button: [Open in Viewer ➔] dropping straight into Full Viewer
+    const openBtn = card.querySelector('.burst-expand-cta');
+    if (openBtn) {
+      openBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openFullViewer(heroFrame, burst);
+      });
+    }
+
+    // When clicked -> DROP IMMEDIATELY INTO THE FULL IMAGE VIEWER!
     card.addEventListener('click', () => {
       openFullViewer(heroFrame, burst);
     });
@@ -3839,7 +3858,7 @@ function switchViewMode(mode) {
   if (mode === 'stacks') {
     document.getElementById('modeStacksBtn').classList.add('active');
     document.getElementById('modeSectionsBtn').classList.remove('active');
-    document.getElementById('stacksView').style.display = 'flex';
+    document.getElementById('stacksView').style.display = 'grid';
     document.getElementById('sectionsView').style.display = 'none';
   } else {
     document.getElementById('modeSectionsBtn').classList.add('active');
