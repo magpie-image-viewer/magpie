@@ -385,7 +385,8 @@ class _RawpyFrame:
         )
         self.measured = False
 
-    def window(self, sx0, sy0, sx1, sy1):
+    def window(self, sx0, sy0, sx1, sy1, plane_mask=15):
+        """the window of the full mosaic; plane_mask is accepted for the crxfast frame's call and ignored (rawpy decodes everything)"""
         return self.raw[sy0:sy1, sx0:sx1]
 
 
@@ -457,7 +458,7 @@ def _window(path, sx0, sy0, sx1, sy1, plane_mask=15):
         return f, f.window(sx0, sy0, sx1, sy1, plane_mask=plane_mask)
     except _CrxFail:
         f = _frame(path, no_crx=True)
-        return f, f.window(sx0, sy0, sx1, sy1)
+        return f, f.window(sx0, sy0, sx1, sy1)  # full decode: the plane mask does not apply
 
 
 def sensor(path, sx0, sy0, sx1, sy1, plane_mask=15):
