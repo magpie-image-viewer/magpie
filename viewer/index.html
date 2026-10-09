@@ -7731,11 +7731,6 @@
         const [x, y] = canvasPt(e);
         if (TK.sel && S.mode === 'view' && V.view) {   // burst tracker seed selection: drag a box or click a candidate
           e.preventDefault();
-          if (TK.hoverCand && !TK.drag) {
-            const hc = TK.hoverCand.cand;
-            TK.hoverCand = null;
-            return tkPick({ a: hc.center || [(hc.box[0] + hc.box[2]) / 2, (hc.box[1] + hc.box[3]) / 2], b: hc.center || [(hc.box[0] + hc.box[2]) / 2, (hc.box[1] + hc.box[3]) / 2], moved: false, cand: hc });
-          }
           const p = imagePt(shownFrame(), V.view, cv, x, y, true);
           TK.drag = { x, y, a: p, b: p, moved: false };
           return;
@@ -7780,30 +7775,6 @@
           TK.drag.b = imagePt(shownFrame(), V.view, cv, x, y, true);
           render();
           return;
-        }
-        if (TK.sel && !TK.drag && V.view && S.mode === 'view') {
-          const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
-          const mx = (e.clientX - r.left) * d, my = (e.clientY - r.top) * d;
-          const p = imagePt(shownFrame(), V.view, cv, mx, my, true);
-          if (p && TK.cands && TK.cands.length) {
-            let bestCand = null, bestDist = 70 * d / V.view.z;
-            for (const c of TK.cands) {
-              const cx = c.center ? c.center[0] : (c.box[0] + c.box[2]) / 2;
-              const cy = c.center ? c.center[1] : (c.box[1] + c.box[3]) / 2;
-              const dist = Math.hypot(p[0] - cx, p[1] - cy);
-              if (dist < bestDist) {
-                bestDist = dist;
-                bestCand = c;
-              }
-            }
-            if (bestCand !== (TK.hoverCand && TK.hoverCand.cand)) {
-              TK.hoverCand = bestCand ? { cand: bestCand, mx, my } : null;
-              render();
-            }
-          } else if (TK.hoverCand) {
-            TK.hoverCand = null;
-            render();
-          }
         }
         const bv = baseView();
         if (!V.drag || !bv) return;
@@ -8458,29 +8429,22 @@
     // Subject Score), and applies the result to the burst: levels, P(sharp), ranking, best frame and the library
     // view come from the selected subject. Shift+T undoes it. Without a network the box alone is measured.
     const TK = {
-      mask: true, sel: false, file: '', cands: null, candErr: '', drag: null, res: null, map: new Map(), dir: '', burst: null, busy: false, err: '', tok: 0, box: null, landmark: null, hoverCand: null, anchors: new Map(),
+      mask: true, sel: false, file: '', cands: null, candErr: '', drag: null, res: null, map: new Map(), dir: '', burst: null, busy: false, err: '', tok: 0, box: null,
       kind: store.get('tracker', '')
     };
     const TK_COL = '#ff4fd8';
-    const TK_STATE_COLS = {
-      LOCKED_FEATURE: '#2ee06a',
-      HELD_BLOB: '#35d4f0',
-      BOUND_SEMANTIC: '#a352ff',
-      COAST_PAN: '#ff9a2e',
-      LOST: '#9aa0a8',
-      REACQUIRED: '#ff4fd8',
-    };
-    const TK_NAME = { target: 'Unified Target Tracker', combined: 'Detector Tracker', classic: 'Template Tracker', landmark: 'Landmark / Feature Tracker', pdiff: 'Pan Diff Motion Tracker', eye: 'Landmark / Feature Tracker', crawl: 'Crawl Tracker (deprecated)' };   // crawl: only to name an old stored track
+    const TK_NAME = { combined: 'Detector Tracker', classic: 'Template Tracker', landmark: 'Landmark Tracker', pdiff: 'Pan Diff Motion Tracker', crawl: 'Crawl Tracker (deprecated)' };   // crawl: only to name an old stored track
     // the trackers in cycle order, with what each does and costs (settings, Burst tracker card); the Crawl Tracker is
     // deprecated and hidden (its code stays in field/track.py; a stored 'crawl' choice maps to Automatic below)
-    const TK_ORDER = ['target', 'combined', 'classic', 'landmark', 'pdiff'];
+    const TK_ORDER = ['combined', 'classic', 'landmark', 'pdiff'];
+    // the Landmark and Pan Diff Motion Trackers are experimental: they show in the cycle and the settings only with the Motion overlay switch on
+    const TK_EXP = ['landmark', 'pdiff'];
+    const tkOrder = () => TK_ORDER.filter(k => !TK_EXP.includes(k) || S.mvx);
     const TK_TIP = {
-      target: 'Unified 5-layer tracker combining global pan cancellation, foreground motion energy, rigid landmark alignment, and failure gating. Robust across hops, pecks, and perches',
-      combined: 'Runs the subject detector on every frame and keeps the detection that matches the chain. Gives a subject mask. The slowest, about 185 ms per frame; the most reliable through occlusion and crossing subjects',
-      classic: 'Follows the subject box by template matching on a small grey image. A box only, no mask. The fastest, about 23 ms per frame; drifts when the subject changes shape',
-      landmark: 'Follows user-marked landmarks (eye, head, beak, tail, markings) using texture saliency and forward-backward drift gating. Non-neural, ~5 ms per frame; immediately stops and reports if target drifts or slides off',
-      pdiff: 'Follows moving subjects across bursts using pan-compensated differencing. Highly robust through rapid hops, shape changes, and occlusions; non-neural, ~70 ms per frame',
-      eye: 'Follows user-marked landmarks (eye, head, beak, tail, markings) using texture saliency and forward-backward drift gating. Non-neural, ~5 ms per frame; immediately stops and reports if target drifts or slides off',
+      combined: 'Runs the subject detector on every frame and keeps the detection that matches the chain. Gives a subject mask. The slowest, about 200 ms per frame; the most reliable through occlusion and crossing subjects',
+      classic: 'Follows the subject box by template matching on a small grey image. A box only, no mask. The fastest, about 50 ms per frame; drifts when the subject changes shape',
+      landmark: 'Experimental. Follows a textured patch of the subject, the camera pan taken out. A box only, no mask. Non-neural, about 700 ms per frame; loses a subject that moves more than about 100 px against the background between frames and can stop with an error',
+      pdiff: 'Experimental. Follows the moving blob that holds the seed box after the camera pan is taken out. A box only, no mask. Non-neural, about 120 ms per frame; a subject that stops moving is coasted, then lost',
     };
     // the trackers switched off in the settings (kept in this browser); K and the dropdown skip them, at least one stays on
     TK.off = new Set((() => { const a = store.get('tkoff', []); return Array.isArray(a) ? a.filter(k => TK_ORDER.includes(k)) : []; })());
@@ -8490,14 +8454,14 @@
       return !EN.ok || !e || !!(o && o.ok);
     }
     const tkOn = k => !TK.off.has(k);
-    const tkUsable = k => tkOn(k) && tkAvail(k);
+    const tkUsable = k => tkOn(k) && tkAvail(k) && tkOrder().includes(k);
     // what Automatic picks among the trackers left on: the Detector Tracker, the Template Tracker
-    const tkAuto = () => TK_ORDER.find(tkUsable) || '';
+    const tkAuto = () => tkOrder().find(tkUsable) || '';
     // the tracker a track request names: the choice, or what Automatic picks when a tracker is switched off (else the server decides)
-    const tkSend = () => TK.kind || (TK.off.size ? tkAuto() : '');
-    const tkKinds = () => [''].concat(TK_ORDER.filter(tkUsable));
+    const tkSend = () => (tkOrder().includes(TK.kind) ? TK.kind : '') || (TK.off.size ? tkAuto() : '');
+    const tkKinds = () => [''].concat(tkOrder().filter(tkUsable));
     function tkSetOff(k, off) {
-      if (off && TK_ORDER.filter(tkUsable).every(v => v === k)) { toast('At least one tracker stays on.', true); return false; }
+      if (off && tkOrder().filter(tkUsable).every(v => v === k)) { toast('At least one tracker stays on.', true); return false; }
       if (off) TK.off.add(k); else TK.off.delete(k);
       store.set('tkoff', [...TK.off]);
       if (TK.kind && !tkOn(TK.kind)) { TK.kind = ''; store.set('tracker', ''); }
@@ -8566,9 +8530,8 @@
       // in seed selection, fetch the candidates of the frame shown (again after a frame change)
       if (!TK.sel || !fr || !S.dir || TK.file === tkKey(fr)) return;
       const key = tkKey(fr);
-      TK.file = key; TK.cands = null; TK.candErr = ''; TK.hoverCand = null;
-      getJSON('/api/target/candidates?p=' + encodeURIComponent(key))
-        .catch(() => getJSON('/api/trackcands?p=' + encodeURIComponent(key)))
+      TK.file = key; TK.cands = null; TK.candErr = '';
+      getJSON('/api/trackcands?p=' + encodeURIComponent(key) + (S.mvx ? '&motion=1' : ''))
         .then(d => { if (!TK.sel || TK.file !== key) return; TK.cands = d.candidates || []; TK.candErr = d.error || ''; TK.mask = !!d.mask; render(); })
         .catch(e => {
           if (!TK.sel || TK.file !== key) return; let m = e.message; try { m = JSON.parse(m).error || m; } catch (_) { }
@@ -8581,12 +8544,10 @@
       if (d.moved) {
         const box = [Math.min(d.a[0], d.b[0]), Math.min(d.a[1], d.b[1]), Math.max(d.a[0], d.b[0]), Math.max(d.a[1], d.b[1])];
         if (box[2] - box[0] < 32 || box[3] - box[1] < 32) { toast('The box is too small: drag at least 32 image pixels a side.', true); render(); return; }
-        TK.landmark = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
         return tkRun(fr, box);
       }
       if (d.cand) {
         const c = d.cand;
-        TK.landmark = c.center || [(c.box[0] + c.box[2]) / 2, (c.box[1] + c.box[3]) / 2];
         return tkRun(fr, c.box);
       }
       // a click: the smallest candidate under the point
@@ -8594,7 +8555,6 @@
       const hit = (TK.cands || []).filter(c => c.box && x >= c.box[0] && x <= c.box[2] && y >= c.box[1] && y <= c.box[3])
         .sort((a, b) => (a.box[2] - a.box[0]) * (a.box[3] - a.box[1]) - (b.box[2] - b.box[0]) * (b.box[3] - b.box[1]))[0];
       if (hit) {
-        TK.landmark = hit.center || [(hit.box[0] + hit.box[2]) / 2, (hit.box[1] + hit.box[3]) / 2];
         tkRun(fr, hit.box);
       } else {
         toast('Click inside a numbered candidate, or drag a box.'); render();
@@ -8621,17 +8581,7 @@
         }
       } catch (e) { /* the burst track still runs */ }
 
-      if (!TK.anchors) TK.anchors = new Map();
-      const burstFrames = Array.from(S.frames.values()).filter(f => String(f.burst) === String(fr.burst));
-      const f_idx = burstFrames.findIndex(f => f.file === fr.file);
-      const anchorEntry = { frame: f_idx >= 0 ? f_idx : 0, file: fr.file, box: TK.box, landmark: TK.landmark };
-      TK.anchors.set(fr.file, anchorEntry);
-
-      const ep = (!tkSend() || tkSend() === 'target') ? '/api/target/track' : '/api/track';
-      const payload = Object.assign({ p: dir + '/' + fr.file, box: TK.box, anchors: Array.from(TK.anchors.values()) }, tkSend() ? { tracker: tkSend() } : {});
-      if (TK.landmark) payload.landmark = TK.landmark;
-
-      try { [st, j] = await postJSON(ep, payload); }
+      try { [st, j] = await postJSON('/api/track', Object.assign({ p: dir + '/' + fr.file, box: TK.box }, tkSend() ? { tracker: tkSend() } : {})); }
       catch (e) { st = 0; j = { error: e.message }; }
       if (tok !== TK.tok || S.dir !== dir) return;
       TK.busy = false;
@@ -8791,7 +8741,7 @@
       const o = fr && taBurst(fr.burst), e = o && !o.auto ? taOf(fr) : taShownOf(fr);
       if (e && Array.isArray(e[5]) && e[5].length >= 4) {
         const subj = e[8] || {};
-        return { file: fr.file, box: e[5], how: e[4], level: e[1], p: e[0], state: subj.state, landmark: subj.landmark };
+        return { file: fr.file, box: e[5], how: e[4], level: e[1], p: e[0] };
       }
       return null;
     }
@@ -8812,8 +8762,7 @@
           if (!c.box) return;
           const [x0, y0, w, h] = scr(c.box);
           const isMot = c.src === 'motion' || c.type === 'motion_blob';
-          const isEye = c.type === 'landmark_eye';
-          const col = isEye ? '#2ee06a' : isMot ? '#35d4f0' : '#ffe14d';
+          const col = isMot ? '#35d4f0' : '#ffe14d';
           ctx.setLineDash([6 * dpr, 4 * dpr]);
           ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 3.5 * dpr; ctx.strokeRect(x0, y0, w, h);
           ctx.strokeStyle = col; ctx.lineWidth = 1.8 * dpr; ctx.strokeRect(x0, y0, w, h);
@@ -8821,44 +8770,6 @@
           const lbl = `${i + 1}  ${c.type || c.src || 'target'}${c.cls ? ' ' + c.cls : ''}${fin(c.score) ? ' ' + Math.round(c.score * 100) + '%' : fin(c.conf) ? ' ' + fmt(c.conf, 2) : ''}`;
           tkLabel(ctx, g, lbl, x0, y0, h, col);
         });
-
-        // Magnetic Cursor Snap HUD
-        if (TK.hoverCand && !TK.drag) {
-          const c = TK.hoverCand.cand;
-          const [cx, cy] = c.center || [(c.box[0] + c.box[2]) / 2, (c.box[1] + c.box[3]) / 2];
-          const q = rotPt(cx, cy, W, H, r);
-          const hx = tx(q[0]), hy = ty(q[1]);
-
-          // Magnetic Snapped Reticle
-          ctx.save();
-          const isEye = c.type === 'landmark_eye', isMot = c.type === 'motion_blob' || c.src === 'motion';
-          const snapCol = isEye ? '#2ee06a' : isMot ? '#35d4f0' : '#ffe14d';
-          ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 3.5 * dpr;
-          ctx.beginPath(); ctx.arc(hx, hy, 14 * dpr, 0, 2 * Math.PI); ctx.stroke();
-          ctx.strokeStyle = snapCol; ctx.lineWidth = 2 * dpr;
-          ctx.beginPath(); ctx.arc(hx, hy, 14 * dpr, 0, 2 * Math.PI); ctx.stroke();
-
-          // Subpixel crosshair (+)
-          ctx.beginPath();
-          ctx.moveTo(hx - 8 * dpr, hy); ctx.lineTo(hx + 8 * dpr, hy);
-          ctx.moveTo(hx, hy - 8 * dpr); ctx.lineTo(hx, hy + 8 * dpr);
-          ctx.stroke();
-
-          // Trackability Badge
-          const scoreVal = fin(c.score) ? Math.round(c.score * 100) : 75;
-          const tbCol = scoreVal >= 80 ? '#2ee06a' : isMot ? '#35d4f0' : scoreVal >= 50 ? '#ffe14d' : '#ff5555';
-          const tbText = isEye ? `Eye Glint Snapped [${scoreVal}% Trackable]` : isMot ? `Motion Blob #${c.motion_blob_id || ''} [${scoreVal}%]` : `Salient Feature [${scoreVal}%]`;
-          const bx = hx + 18 * dpr, by = hy - 18 * dpr;
-          ctx.font = `600 ${11 * dpr}px Segoe UI, Tahoma, sans-serif`;
-          const btw = ctx.measureText(tbText).width + 12 * dpr;
-          ctx.fillStyle = 'rgba(0,0,0,.85)';
-          ctx.fillRect(bx, by, btw, 20 * dpr);
-          ctx.strokeStyle = tbCol; ctx.lineWidth = 1.2 * dpr;
-          ctx.strokeRect(bx, by, btw, 20 * dpr);
-          ctx.fillStyle = tbCol; ctx.textBaseline = 'middle';
-          ctx.fillText(tbText, bx + 6 * dpr, by + 10 * dpr);
-          ctx.restore();
-        }
 
         if (TK.drag && TK.drag.moved && TK.drag.a && TK.drag.b) {
           const a = TK.drag.a, b = TK.drag.b;
@@ -8894,41 +8805,22 @@
         ctx.strokeStyle = TK_COL; ctx.lineWidth = Math.max(1, 1.8 * dpr); ctx.stroke();
       }
 
-      const stCol = (t.state && TK_STATE_COLS[t.state]) || (t.how === 'landmark' ? '#2ee06a' : t.how === 'pdiff' ? '#35d4f0' : t.how === 'coast' ? '#ff9a2e' : '#ffffff');
+      const stCol = (t.how === 'landmark' ? '#2ee06a' : t.how === 'pdiff' ? '#35d4f0' : t.how === 'coast' ? '#ff9a2e' : '#ffffff');
 
       if (drawBox && S.subjMode === 'box') {
         lightBox(ctx, dpr, x0, y0, w, h, stCol);
       } else if (drawBox) {
         // Multi-state bounding box
-        const isCoast = t.state === 'COAST_PAN' || t.how === 'coast';
-        const isLost = t.state === 'LOST' || t.how === 'lost';
+        const isCoast = t.how === 'coast';
+        const isLost = t.how === 'lost';
         ctx.setLineDash(isCoast ? [6 * dpr, 4 * dpr] : isLost ? [2 * dpr, 3 * dpr] : []);
         ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.lineWidth = Math.max(2, 4.5 * dpr); ctx.strokeRect(x0, y0, w, h);
         ctx.strokeStyle = stCol; ctx.lineWidth = Math.max(1.5, 2.4 * dpr); ctx.strokeRect(x0, y0, w, h);
         ctx.setLineDash([]);
       }
 
-      // Landmark Subpixel Reticle (+)
-      if (t.landmark && Array.isArray(t.landmark)) {
-        const lq = rotPt(t.landmark[0], t.landmark[1], W, H, r);
-        const lx = tx(lq[0]), ly = ty(lq[1]), lr = 5 * dpr;
-        ctx.save();
-        ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 3 * dpr;
-        ctx.beginPath();
-        ctx.moveTo(lx - lr, ly); ctx.lineTo(lx + lr, ly);
-        ctx.moveTo(lx, ly - lr); ctx.lineTo(lx, ly + lr);
-        ctx.stroke();
-        ctx.strokeStyle = stCol; ctx.lineWidth = 1.6 * dpr;
-        ctx.beginPath();
-        ctx.moveTo(lx - lr, ly); ctx.lineTo(lx + lr, ly);
-        ctx.moveTo(lx, ly - lr); ctx.lineTo(lx, ly + lr);
-        ctx.stroke();
-        ctx.restore();
-      }
-
       if (S.ov.lab && S.subjMode !== 'off') {
-        const tag = t.state ? t.state.replace('_', ' ') : t.how;
-        tkLabel(ctx, g, `TARGET \u00b7 ${tag}${sc && VSHORT[t.level] ? ' \u00b7 ' + VSHORT[t.level] + ' ' + fmt(t.p, 2) : ''}${fin(t.score) ? ' \u00b7 ' + Math.round(t.score) + '%' : ''}`, x0, y0, h, stCol, true);
+        tkLabel(ctx, g, `${t.how}${sc && VSHORT[t.level] ? ' \u00b7 ' + VSHORT[t.level] + ' ' + fmt(t.p, 2) : ''}${fin(t.score) ? ' \u00b7 ' + Math.round(t.score) + '%' : ''}`, x0, y0, h, stCol, true);
       }
     }
     // a frame without a tracked box: why (the subject left the frame, or the tracker lost it)
@@ -10854,7 +10746,7 @@
         const dis = !!e.forced;
         const note = e.forced ? `Set by ${e.forced}, which wins over this setting. Unset the variable to choose here`
           : nn0 ? `No effect now: ${nn0}` : e.inert ? `No effect now: ${e.inert}` : '';
-        const opts = e.options.map(o => tk && o.v && !tkOn(o.v) ? Object.assign({}, o, { ok: false, why: 'switched off below' }) : o);
+        const opts = e.options.filter(o => !tk || !o.v || tkOrder().includes(o.v)).map(o => tk && o.v && !tkOn(o.v) ? Object.assign({}, o, { ok: false, why: 'switched off below' }) : o);
         const cant = opts.filter(o => !o.ok).map(o => `${o.label}: ${o.why}`);
         const tip = (note || e.help) + (cant.length ? '\n\nUnavailable here:\n' + cant.join('\n') : '');
         const lab = o => tk && !o.v ? 'Automatic → ' + (tkAuto() ? TK_NAME[tkAuto()] : '…') : o.label;
@@ -10869,10 +10761,10 @@
     // one on/off switch per tracker: K and the dropdown use only the ones left on (at least one stays on)
     function trackerRows() {
       let h = '';
-      for (const k of TK_ORDER) {
+      for (const k of tkOrder()) {
         const av = tkAvail(k), e = EN.list.find(v => v.id === 'tracker'), o = e && e.options.find(v => v.v === k);
         const why = av ? '' : (o && o.why) || 'not available in this viewer';
-        const cost = { combined: '185 ms', classic: '23 ms' }[k];
+        const cost = { combined: '200 ms', classic: '50 ms', landmark: '700 ms', pdiff: '120 ms' }[k];
         const tip = TK_TIP[k] + (why ? `\n\nUnavailable here: ${why}` : '');
         const on = tkOn(k);
         h += `<div class="srow" title="${esc(tip)}"><span>${esc(TK_NAME[k])}<span class="k">${cost}/frame</span>${why ? `<span class="xp blk" title="${esc(why)}">${esc(why.split(';')[0].replace(/ in \/\S+/, ' in the models folder'))}</span>` : `<span class="cd">${esc(TK_TIP[k].split('. ')[0])}</span>`}</span>` +
@@ -11166,6 +11058,7 @@
       // keys change settings too (A, P, H, M, S, E, I, L): keep an open settings page in step
       window.addEventListener("keydown", e => { onKey(e); setRender(); tbSync(); });
       setupStage();
+      enginesLoad();   // the tracker list (K) is the same before and after the settings open
       setupCull();
       setupBlurScale();
       setupLibView();

@@ -2684,7 +2684,7 @@ def track_clean(v):
 
 
 def track_pick(track, want, nn):
-    """the tracker a track request runs: want ('combined', 'classic', 'crawl') when it can run here, else the
+    """the tracker a track request runs: want ('combined', 'classic', 'landmark', 'pdiff', 'crawl') when it can run here, else the
     default: combined with the neural networks on, classic with them off -> (tracker, note or '')"""
     ok = track.trackers(nn)
     dflt = 'combined' if nn else 'classic'
@@ -2692,13 +2692,15 @@ def track_pick(track, want, nn):
         return dflt, ''
     if want in ok:
         return want, ''
-    if want == 'eye' and 'landmark' in ok:
-        return 'landmark', ''
     why = (
         'the neural networks are off'
         if want == 'combined'
         else 'the library has no sharp_crawl_at'
         if want == 'crawl'
+        else 'the library has no sharp_patch_step'
+        if want == 'landmark'
+        else 'Pan Diff cannot run here'
+        if want == 'pdiff'
         else 'unknown tracker'
     )
     return dflt, f'{want} cannot run ({why}): {dflt} ran instead'
@@ -3169,12 +3171,13 @@ def mask_cover(mask, box, k, af, scale=4):
     return float((hit & iv[:, None] & jv[None, :]).mean())
 
 
-def track_candidates(p, nn, af=None):
+def track_candidates(p, nn, af=None, motion_blobs=False):
     """the subject candidates on frame p for seeding the burst tracker: with the neural networks on and a model
     installed, the detector's whole-frame detections of a 1/4-scale decode (the T press, or Auto Seed), else none
     -> ([{id, src, box (image px), conf, cls [, cover]}], error text or ''). With the AF box af and a segmentation
     model, cover is the share of the AF box covered by the candidate's instance mask (mask_cover; the mask itself
-    is never kept)"""
+    is never kept). motion_blobs (the experimental Motion overlay is on; the T press only, never Auto Seed): the
+    Pan Diff blobs of the burst join the candidates as src 'motion'"""
     cands = []
 
     def add(src, box, conf=None, cls='', cover=None):
@@ -3209,11 +3212,11 @@ def track_candidates(p, nn, af=None):
         except Exception as e:  # the user can still drag a box
             err = f'detector: {type(e).__name__}: {e}'
 
-    # Motion blob candidates from Pan Diff (field/motion.py)
+    # Motion blob candidates from Pan Diff (field/motion.py), experimental: only when asked for
     try:
         from field import motion
 
-        if motion.available()['ok']:
+        if motion_blobs and motion.available()['ok']:
             d, name = os.path.dirname(p), os.path.basename(p)
             st = (STORE.loaded(d) if STORE else {}) or {}
             fmap = st.get('fmap') or {}
@@ -3384,8 +3387,6 @@ def tracked_overlay(out, burst, fmap):
                 sp=f.get('sub_p'),
                 slevel=f.get('sub_level'),
                 fusion=f.get('fusion'),
-                landmark=f.get('landmark'),
-                state=f.get('state'),
             )
         )
         frames[f['file']] = [
@@ -3819,10 +3820,6 @@ class H(BaseHTTPRequestHandler):
                 return self.get_motion(q)
             if u.path == '/api/defocus':
                 return self.get_defocus(q)
-            if u.path in ('/api/target/candidates', '/api/targetcands'):
-                return self.get_target_candidates(q)
-            if u.path == '/api/target':
-                return self.get_target(q)
             if u.path == '/api/trackcands':
                 return self.get_trackcands(q)
             if u.path == '/api/tracked':
@@ -3937,10 +3934,6 @@ class H(BaseHTTPRequestHandler):
                 return self.post_caches_reset()
             if urlparse(self.path).path == '/api/track':
                 return self.post_track()
-            if urlparse(self.path).path == '/api/target/track':
-                return self.post_target_track()
-            if urlparse(self.path).path in ('/api/target/undo', '/api/target/clear'):
-                return self.post_target_undo()
             if urlparse(self.path).path == '/api/marks':
                 return self.post_marks()
             if urlparse(self.path).path == '/api/motion/anchor':
@@ -4505,13 +4498,14 @@ class H(BaseHTTPRequestHandler):
         """GET /api/trackcands?p=FILE: numbered subject candidates on one frame, for seeding the burst tracker
         (the page draws them; a click on one starts POST /api/track with its box). Candidates: with the
         neural networks on and a model installed, the detector's whole-frame detections of a 1/4-scale decode, run
-        here at the T press and nowhere else; otherwise none (the user drags a box). Boxes in image pixels.
-        Display only: nothing is stored"""
+        here at the T press and nowhere else; otherwise none (the user drags a box). With motion=1 (the page sends it
+        while the experimental Motion overlay is on) the burst's Pan Diff blobs are candidates too. Boxes in image
+        pixels. Display only: nothing is stored"""
         p = STORE.allowed(q.get('p'))
         if not p:
             return self.json(dict(error='not under a root'), 403)
         nn = track_nn()
-        cands, err = track_candidates(p, nn)
+        cands, err = track_candidates(p, nn, motion_blobs=q.get('motion') == '1')
         return self.json(
             dict(file=os.path.basename(p), nn=nn, mask=bool(nn and subject.available()), candidates=cands, error=err)
         )
@@ -4940,192 +4934,6 @@ class H(BaseHTTPRequestHandler):
                 tracked_put(t, d, cur)
                 tracked_save(t)
         return self.json(dict(ok=True, dir=d, burst=b, undone=got))
-
-    def get_target_candidates(self, q):
-        """GET /api/target/candidates?p=FILE: unified candidate discovery for magnetic snapping (Layer 2 blobs,
-        Layer 4 eye/landmarks, and priors)."""
-        p = STORE.allowed(q.get('p'))
-        if not p:
-            return self.json(dict(error='not under a root'), 403)
-        try:
-            from field import target
-        except Exception as e:
-            return self.json(dict(error=f'target tracker unavailable ({type(e).__name__}: {e})'), 503)
-        try:
-            jpg = full_bytes(p)
-            W, H, _ = tjdec.header(jpg)
-            d, name = os.path.dirname(p), os.path.basename(p)
-            st = STORE.loaded(d) or {}
-            fmap = st.get('fmap') or {}
-            fr = fmap.get(name) or {}
-            af = parse_box(fr.get('mbox') or '') or parse_box(fr.get('af_boxes') or '')
-
-            b = fr.get('burst')
-            frames = st.get('frames') or []
-            b_frames = [f['file'] for f in frames if b is not None and f.get('burst') == b]
-            greys = None
-            frame_idx = 0
-            if b_frames and len(b_frames) >= 2:
-                frame_idx = b_frames.index(name) if name in b_frames else 0
-                b_paths = [os.path.join(d, fn) for fn in b_frames]
-                greys = []
-                for bp in b_paths:
-                    bj = full_bytes(bp)
-                    g = tjdec.decode_gray(bj, None, scale=motion.QS)
-                    greys.append(np.ascontiguousarray(g, dtype=np.uint8))
-
-            res = target.discover_candidates(jpg, W, H, name, burst_greys=greys, frame_idx=frame_idx, af_box=af)
-            return self.json(res)
-        except Exception as e:
-            traceback.print_exc()
-            return self.json(dict(error=f'candidate discovery failed: {e}'), 500)
-
-    def get_target(self, q):
-        """GET /api/target?p=FILE: return target tracking state for a specific frame."""
-        p = STORE.allowed(q.get('p'))
-        if not p:
-            return self.json(dict(error='not under a root'), 403)
-        d, name = os.path.dirname(p), os.path.basename(p)
-        st = STORE.loaded(d) or {}
-        fmap = st.get('fmap') or {}
-        fr = fmap.get(name) or {}
-        b = fr.get('burst')
-        with TRACKED_LOCK:
-            t = tracked_load()
-            cur = tracked_folder(t, d)
-            ov = cur.get(str(b))
-        if not ov:
-            return self.json(dict(file=name, burst=b, tracked=False))
-        fr_data = ov.get('frames', {}).get(name)
-        return self.json(dict(file=name, burst=b, tracked=True, overlay=fr_data))
-
-    def post_target_track(self):
-        """POST /api/target/track {p, dir, burst, anchors: [{frame, box, landmark}], options}:
-        Unified 5-Layer target tracking across burst."""
-        n = self.clen(65536)
-        if n is None:
-            return
-        try:
-            q = json.loads(self.rfile.read(n) or b'{}')
-        except ValueError:
-            return self.json(dict(error='bad JSON'), 400)
-        p = STORE.allowed(q.get('p'))
-        if not p:
-            return self.json(dict(error='not under a root'), 403)
-        try:
-            from field import target
-        except Exception as e:
-            return self.json(dict(error=f'target tracker unavailable ({type(e).__name__}: {e})'), 503)
-
-        d, name = os.path.dirname(p), os.path.basename(p)
-        st = STORE.loaded(d) or {}
-        frames = st.get('frames') or []
-        fmap = st.get('fmap') or {}
-        fr = fmap.get(name) or {}
-        b = fr.get('burst')
-        names = [f['file'] for f in frames if b is not None and f.get('burst') == b] or [name]
-        if name not in names:
-            names = [name]
-        paths = [os.path.join(d, x) for x in names]
-
-        anchors = q.get('anchors')
-        if not anchors:
-            box = q.get('box')
-            if box:
-                f_idx = names.index(name) if name in names else 0
-                anchors = [{'frame': f_idx, 'box': box}]
-            else:
-                return self.json(dict(error='anchors or box required'), 400)
-
-        clean_anchors = []
-        for a in anchors:
-            f_idx = a.get('frame')
-            if f_idx is None and a.get('file'):
-                f_idx = names.index(a['file']) if a['file'] in names else 0
-            if f_idx is not None and 0 <= f_idx < len(names):
-                clean_anchors.append(
-                    {
-                        'frame': int(f_idx),
-                        'box': [float(v) for v in a['box']],
-                        'landmark': [float(v) for v in a['landmark']] if a.get('landmark') else None,
-                    }
-                )
-        if not clean_anchors:
-            return self.json(dict(error='no valid anchors within burst'), 400)
-
-        def read(i):
-            j = full_bytes(paths[i])
-            W, H, _ = tjdec.header(j)
-            return j, W, H
-
-        try:
-            t_res = target.track_burst(read, len(paths), clean_anchors, options=q.get('options'), names=names)
-        except Exception as e:
-            traceback.print_exc()
-            return self.json(dict(error=f'target tracking failed: {e}'), 500)
-
-        res_frames = []
-        for i, tr in enumerate(t_res['frames']):
-            bx = tr.get('box') if tr else None
-            lm = tr.get('landmark') if tr else None
-            m = {}
-            fr_i = fmap.get(names[i]) or {}
-            if bx is not None:
-                try:
-                    jpg_i, _, _ = read(i)
-                    m = track.measure(paths[i], jpg_i, fr_i, bx)
-                except Exception:
-                    m = {}
-            p_val = m.get('p')
-            lvl_val = m.get('level') or 'nodata'
-            res_frames.append(
-                dict(
-                    file=names[i],
-                    box=bx,
-                    how=tr.get('how') if tr else 'lost',
-                    state=tr.get('state') if tr else 'LOST',
-                    confidence=tr.get('confidence') if tr else 0.0,
-                    landmark=lm,
-                    camera_pan=tr.get('camera_pan') if tr else [0.0, 0.0],
-                    subject_velocity=tr.get('subject_velocity') if tr else [0.0, 0.0],
-                    active_layer=tr.get('active_layer') if tr else 'lost',
-                    layer_metrics=tr.get('layer_metrics') if tr else {},
-                    focus_tile=tr.get('focus_tile') if tr else None,
-                    p=p_val,
-                    level=lvl_val,
-                    lib_p=m.get('lib_p'),
-                    lib_level=m.get('lib_level'),
-                    af_level=fr_i.get('level'),
-                    af_p=fr_i.get('p'),
-                    score=tr.get('score') if tr else 0.0,
-                )
-            )
-
-        out = dict(
-            ok=True,
-            burst=b,
-            tracker='target',
-            version=target.TARGET_V,
-            anchors=clean_anchors,
-            frames=res_frames,
-            ms=t_res.get('ms', {}),
-        )
-
-        if b is not None:
-            ov = tracked_overlay(out, b, fmap)
-            with TRACKED_LOCK:
-                t = tracked_load()
-                cur = tracked_folder(t, d)
-                cur[str(b)] = ov
-                tracked_put(t, d, cur)
-                tracked_save(t)
-            out['applied'] = ov
-
-        return self.json(out)
-
-    def post_target_undo(self):
-        """POST /api/target/undo: drop target track from tracked.json."""
-        return self.post_track_undo()
 
     def get_libview(self, path, q):
         """GET /api/libview?p=FILE&blind=0|1[&mode=subject|afsub&src=SOURCE]: what the C++ sharpness library

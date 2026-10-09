@@ -294,17 +294,25 @@ TRACKER_INFO = {
     'combined': (
         'Detector Tracker',
         'Runs the subject detector on every frame and keeps the detection that matches the chain. Gives a subject mask. '
-        'The slowest, about 185 ms per frame; the most reliable through occlusion and crossing subjects.',
+        'The slowest, about 200 ms per frame; the most reliable through occlusion and crossing subjects.',
     ),
     'classic': (
         'Template Tracker',
         'Follows the subject box by template matching on a small grey image. A box only, no mask. '
-        'The fastest, about 23 ms per frame; drifts when the subject changes shape.',
+        'The fastest, about 50 ms per frame; drifts when the subject changes shape.',
     ),
-    'eye': (
-        'Bird Eye & Head Tracker',
-        'Follows the bird pupil and rigid head using non-neural C++ FRST and 4-DOF Lucas-Kanade. '
-        'Fast (~8 ms per frame), highly robust against body flailing.',
+    'landmark': (
+        'Landmark Tracker',
+        'Experimental. Follows a textured patch of the subject by template matching with forward-backward drift '
+        'gating, the camera pan taken out. A box only, no mask. About 700 ms per frame; loses a subject that moves '
+        'more than about 100 px against the background between frames and can stop with an error; shown only while '
+        'the experimental Pan Diff overlay is on.',
+    ),
+    'pdiff': (
+        'Pan Diff Motion Tracker',
+        'Experimental. Follows a moving subject by pan-compensated frame differencing, forward and backward from '
+        'the seed frame. A box only, no mask. About 120 ms per frame; shown only while the experimental Pan Diff '
+        'overlay is on.',
     ),
 }
 
@@ -322,7 +330,7 @@ def _opts_tracker(ctx):
             'Picks the Detector Tracker with the neural networks on, else the Template Tracker.',
         )
     ]
-    for k in ('combined', 'classic', 'eye'):
+    for k in ('combined', 'classic', 'landmark', 'pdiff'):
         name, tip = TRACKER_INFO[k]
         w = (
             ''
