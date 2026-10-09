@@ -70,7 +70,7 @@ python analysis-scripts/rawnoise/rater6/analyse6.py --dir <rater6>   # after pic
 ## The page
 
 Top: three cards (RAW ungated, JPEG, RAW gated), each with its visual, P(sharp) and level word. Info line: gamma, ISO, n / N.
-Middle: the plain crop of the AF box at 1:1 (one image pixel per device pixel; a zone over 1080 x 1500 is scaled to fit and tagged).
+Middle: a wide crop of the embedded JPEG at its native scale, shown at a fixed 100 % (one image pixel per CSS px, no scaling), 900 x 1200 image pixels around the AF box (larger when the zone needs it), clamped at the frame edges, the AF box outlined by a 1 px line outside its pixels. The stage opens with the zone centred and pans by drag; swipe to change item outside the stage. `build_rater6.py xcrops` makes `img/<n>_x.jpg` and the `x` entry of `items.json`.
 Under it one button per reading in the card order, then Skip and Undo. Swipe left = next, right = previous; keys 1 / 2 / 3 / 0 / u,
 arrows. `#N` opens item N. A pick means "this reading matches what I see". `picks.csv` and `picks.log.csv` are append-only (time,
 item, id, pick, undo); an undo row clears the item.

@@ -9,7 +9,7 @@ Default folder: $MAGPIE_SCRATCH/rater6 (items.json and img/ written by items6.py
 
   GET  /                the page (rater.html of this folder)
   GET  /items.json      the items: position, id, the three cards (reading, P, level, image) and the crop size
-  GET  /img/<name>      images (name pattern <n>_<k>.jpg, k = c crop, u ungated card, j JPEG card, g gated card)
+  GET  /img/<name>      images (name pattern <n>_<k>.jpg, k = c crop, x wide 100 % crop, u ungated card, j JPEG card, g gated card)
   GET  /api/picks       {idx: pick} of every item that has a current pick
   POST /api/pick        {idx, pick}  pick is ungated, jpeg, gated or skip; a new pick of the same item replaces the
                         earlier one when the file is read back (the last row of an item wins)
@@ -34,7 +34,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SCRATCH = os.environ.get('MAGPIE_SCRATCH', '.')
 PICKS = ('ungated', 'jpeg', 'gated', 'skip')
 COLS = ['time', 'item', 'id', 'pick', 'undo']
-IMG = re.compile(r'^\d+_[cujg]\.jpg$')
+IMG = re.compile(r'^\d+_[cujgx]\.jpg$')
 
 
 class App:
