@@ -868,21 +868,25 @@
     color: #fff;
   }
 
-  /* Viewer Workspace: Left Toolbar + Center Image Viewport + Right Info Panel */
+  /* Viewer Workspace: Fixed Fullscreen Canvas with Floating Overlays */
   .viewer-workspace {
     flex: 1;
-    display: flex;
     position: relative;
     overflow: hidden;
     height: calc(100vh - 44px);
     width: 100vw;
   }
 
-  /* ----------------- LEFT TOOLBAR (TRI-STATE & PINNABLE) ----------------- */
+  /* ----------------- LEFT TOOLBAR (TRI-STATE & PINNABLE FLOATING OVERLAY) ----------------- */
   .viewer-side-toolbar {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
     height: 100%;
-    background: rgba(12, 15, 22, 0.94);
-    backdrop-filter: blur(12px);
+    background: rgba(15, 23, 42, 0.88);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
     border-right: 1px solid var(--border-subtle);
     display: flex;
     flex-direction: column;
@@ -893,6 +897,7 @@
     overflow-y: auto;
     overflow-x: hidden;
     flex-shrink: 0;
+    padding-bottom: 110px;
   }
   .viewer-side-toolbar.state-full { width: 175px; }
   .viewer-side-toolbar.state-reduced { width: 46px; }
@@ -926,11 +931,16 @@
     box-shadow: 10px 0 30px rgba(0,0,0,0.85);
   }
 
-  /* ----------------- RIGHT INFO PANEL (TRI-STATE & PINNABLE) ----------------- */
+  /* ----------------- RIGHT INFO PANEL (TRI-STATE & PINNABLE FLOATING OVERLAY) ----------------- */
   .viewer-side-info {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
     height: 100%;
-    background: rgba(12, 15, 22, 0.94);
-    backdrop-filter: blur(12px);
+    background: rgba(15, 23, 42, 0.88);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
     border-left: 1px solid var(--border-subtle);
     display: flex;
     flex-direction: column;
@@ -963,7 +973,7 @@
     box-shadow: -10px 0 30px rgba(0,0,0,0.85);
   }
 
-  /* Hover Reveal Edge Strips (for unpinned state) */
+  /* Hover Reveal Edge Strips (active only when unpinned and collapsed) */
   .hover-reveal-strip {
     position: absolute;
     top: 0;
@@ -971,6 +981,12 @@
     width: 22px;
     z-index: 85;
     background: transparent;
+    pointer-events: none;
+    display: none;
+  }
+  .hover-reveal-strip.active {
+    display: block;
+    pointer-events: auto;
   }
   .hover-reveal-strip.left { left: 0; }
   .hover-reveal-strip.right { right: 0; }
@@ -1143,18 +1159,20 @@
   }
 
   .viewer-viewport-wrap {
-    flex: 1;
-    position: relative;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     overflow: hidden;
     cursor: grab;
     display: flex;
     align-items: center;
     justify-content: center;
-    height: 100%;
+    z-index: 10;
   }
   .viewer-viewport-wrap:active { cursor: grabbing; }
 
-  /* Full Image Canvas and Overlays */
+  /* Full Image Canvas and Overlays - Fixed in place full-screen */
   #viewerCanvasContainer {
     position: relative;
     transform-origin: 50% 50%;
@@ -1202,19 +1220,20 @@
     display: none;
   }
 
-  /* Picture-in-Picture Mini-Map Navigator */
+  /* Picture-in-Picture Mini-Map Navigator - Permanently anchored at bottom-left in Left Toolbar area */
   .pip-navigator {
-    position: absolute;
-    bottom: 50px;
+    position: fixed;
+    bottom: 90px;
     left: 16px;
     width: 140px;
     height: 93px;
-    background: rgba(0,0,0,0.85);
+    background: rgba(0, 0, 0, 0.85);
     border: 1px solid var(--border-strong);
     border-radius: 6px;
     overflow: hidden;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.8);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.8);
     z-index: 110;
+    pointer-events: auto;
   }
   #pipCanvas { width: 100%; height: 100%; display: block; }
   .pip-viewport-rect {
@@ -1998,10 +2017,10 @@
       </div>
     </aside>
 
-    <!-- LEFT HOVER REVEAL STRIP -->
-    <div class="hover-reveal-strip left" id="leftHoverStrip"></div>
+    <!-- LEFT HOVER REVEAL STRIP (hidden/deactivated when pinned) -->
+    <div class="hover-reveal-strip left" id="leftHoverStrip" style="display:none; pointer-events:none;"></div>
 
-    <!-- CENTER VIEWPORT (IMAGE) -->
+    <!-- CENTER VIEWPORT (IMAGE) - Fixed Fullscreen Canvas -->
     <div class="viewer-viewport-wrap" id="viewportWrap">
       <div id="viewerCanvasContainer">
         <canvas id="viewerCanvas" width="1600" height="1067"></canvas>
@@ -2029,16 +2048,10 @@
       </div>
       <div class="compare-label-hero" id="heroLabel">HERO: Frame 04 (P=0.96)</div>
       <div class="compare-label-chal" id="chalLabel">CHALLENGER: Frame 07 (P=0.91)</div>
-
-      <!-- Picture-in-Picture Mini-Map Navigator -->
-      <div class="pip-navigator">
-        <canvas id="pipCanvas" width="140" height="93"></canvas>
-        <div class="pip-viewport-rect" id="pipRect"></div>
-      </div>
     </div>
 
-    <!-- RIGHT HOVER REVEAL STRIP -->
-    <div class="hover-reveal-strip right" id="rightHoverStrip"></div>
+    <!-- RIGHT HOVER REVEAL STRIP (hidden/deactivated when pinned) -->
+    <div class="hover-reveal-strip right" id="rightHoverStrip" style="display:none; pointer-events:none;"></div>
 
     <!-- RIGHT INFO PANEL (Tri-state: full / reduced / off, collapsible with Stick/Pin button) -->
     <aside class="viewer-side-info state-full" id="viewerRightInfoPanel">
@@ -2119,6 +2132,12 @@
         </div>
       </div>
     </aside>
+
+    <!-- Picture-in-Picture Mini-Map Navigator (Permanently anchored at bottom-left in Left Toolbar area) -->
+    <div class="pip-navigator">
+      <canvas id="pipCanvas" width="140" height="93"></canvas>
+      <div class="pip-viewport-rect" id="pipRect"></div>
+    </div>
   </div>
 
   <!-- BOTTOM FILMSTRIP (FULL VIEWER) -->
@@ -3337,6 +3356,38 @@ const LEFT_STATES = ['full', 'reduced', 'off'];
 let leftToolsStateIdx = 0; // default full
 let leftToolsPinned = true; // default sticky
 
+function updateHoverStrips() {
+  const leftStrip = document.getElementById('leftHoverStrip');
+  const leftTb = document.getElementById('viewerLeftToolbar');
+  if (leftStrip) {
+    const isUnpinnedAndCollapsed = !leftToolsPinned && (leftTb && !leftTb.classList.contains('hover-active') && !leftTb.classList.contains('state-off'));
+    if (isUnpinnedAndCollapsed) {
+      leftStrip.style.display = 'block';
+      leftStrip.style.pointerEvents = 'auto';
+      leftStrip.classList.add('active');
+    } else {
+      leftStrip.style.display = 'none';
+      leftStrip.style.pointerEvents = 'none';
+      leftStrip.classList.remove('active');
+    }
+  }
+
+  const rightStrip = document.getElementById('rightHoverStrip');
+  const rightInfo = document.getElementById('viewerRightInfoPanel');
+  if (rightStrip) {
+    const isUnpinnedAndCollapsed = !rightInfoPinned && (rightInfo && !rightInfo.classList.contains('hover-active') && !rightInfo.classList.contains('state-off'));
+    if (isUnpinnedAndCollapsed) {
+      rightStrip.style.display = 'block';
+      rightStrip.style.pointerEvents = 'auto';
+      rightStrip.classList.add('active');
+    } else {
+      rightStrip.style.display = 'none';
+      rightStrip.style.pointerEvents = 'none';
+      rightStrip.classList.remove('active');
+    }
+  }
+}
+
 function updateLeftToolsUi() {
   const tb = document.getElementById('viewerLeftToolbar');
   const lbl = document.getElementById('leftToolsStateLabel');
@@ -3345,6 +3396,7 @@ function updateLeftToolsUi() {
   const st = LEFT_STATES[leftToolsStateIdx];
   tb.classList.add(`state-${st}`);
   lbl.textContent = st.toUpperCase();
+  updateHoverStrips();
 }
 
 function cycleLeftToolsState() {
@@ -3358,7 +3410,11 @@ function toggleLeftToolsPin() {
   const pinBtn = document.getElementById('pinLeftToolsBtn');
   const tb = document.getElementById('viewerLeftToolbar');
   if (pinBtn) pinBtn.classList.toggle('pinned', leftToolsPinned);
-  if (tb) tb.classList.toggle('unpinned', !leftToolsPinned);
+  if (tb) {
+    tb.classList.toggle('unpinned', !leftToolsPinned);
+    tb.classList.remove('hover-active');
+  }
+  updateHoverStrips();
   showToast(leftToolsPinned ? 'Left Toolbar: Pinned (Sticky)' : 'Left Toolbar: Unpinned (Auto-collapse)', '📌');
 }
 
@@ -3385,6 +3441,7 @@ function updateRightInfoUi() {
     if (fullContent) fullContent.style.display = 'flex';
     if (redContent) redContent.style.display = 'none';
   }
+  updateHoverStrips();
 }
 
 function cycleRightInfoState() {
@@ -3398,7 +3455,11 @@ function toggleRightInfoPin() {
   const pinBtn = document.getElementById('pinRightInfoBtn');
   const panel = document.getElementById('viewerRightInfoPanel');
   if (pinBtn) pinBtn.classList.toggle('pinned', rightInfoPinned);
-  if (panel) panel.classList.toggle('unpinned', !rightInfoPinned);
+  if (panel) {
+    panel.classList.toggle('unpinned', !rightInfoPinned);
+    panel.classList.remove('hover-active');
+  }
+  updateHoverStrips();
   showToast(rightInfoPinned ? 'Right Info: Pinned (Sticky)' : 'Right Info: Unpinned (Auto-collapse)', '📌');
 }
 
@@ -3406,6 +3467,8 @@ function toggleRightInfoPin() {
 document.addEventListener('DOMContentLoaded', () => {
   activeBurst = BURSTS[0];
   activeFrame = BURSTS[0].frames[BURSTS[0].heroIdx];
+
+  updateHoverStrips();
 
   renderGallery();
 
@@ -3633,19 +3696,31 @@ document.addEventListener('DOMContentLoaded', () => {
   const leftTb = document.getElementById('viewerLeftToolbar');
   const leftHover = document.getElementById('leftHoverStrip');
   leftHover?.addEventListener('mouseenter', () => {
-    if (!leftToolsPinned) leftTb?.classList.add('hover-active');
+    if (!leftToolsPinned) {
+      leftTb?.classList.add('hover-active');
+      updateHoverStrips();
+    }
   });
   leftTb?.addEventListener('mouseleave', () => {
-    if (!leftToolsPinned) leftTb?.classList.remove('hover-active');
+    if (!leftToolsPinned) {
+      leftTb?.classList.remove('hover-active');
+      updateHoverStrips();
+    }
   });
 
   const rightInfo = document.getElementById('viewerRightInfoPanel');
   const rightHover = document.getElementById('rightHoverStrip');
   rightHover?.addEventListener('mouseenter', () => {
-    if (!rightInfoPinned) rightInfo?.classList.add('hover-active');
+    if (!rightInfoPinned) {
+      rightInfo?.classList.add('hover-active');
+      updateHoverStrips();
+    }
   });
   rightInfo?.addEventListener('mouseleave', () => {
-    if (!rightInfoPinned) rightInfo?.classList.remove('hover-active');
+    if (!rightInfoPinned) {
+      rightInfo?.classList.remove('hover-active');
+      updateHoverStrips();
+    }
   });
 
   // Header Tools & Info buttons (toggle/cycle side panels directly)
