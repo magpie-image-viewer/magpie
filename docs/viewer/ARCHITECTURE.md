@@ -26,7 +26,7 @@ The algorithms named below (Detail Contrast, Fusion Score, Subject Detector, Reg
 
 ```
 browser (viewer/index.html, one file: HTML + CSS + JS)
-   |  GET /, /api/*  (JSON, JPEG, PNG)    POST /api/rate, /api/cull, /api/cull/pick, /api/cull/forget, /api/track, /api/track/undo, /api/autoseed, /api/nn, /api/occluder, /api/scale/*, /api/root/*
+   |  GET /, /api/*  (JSON, JPEG, PNG)    POST /api/rate, /api/marks, /api/cull, /api/cull/batch, /api/cull/pick, /api/cull/forget, /api/track, /api/track/undo, /api/autoseed, /api/nn, /api/occluder, /api/scale/*, /api/root/*
    v
 af_viewer.py  ThreadingHTTPServer, handler H (HTTP/1.1)
    |-- Store     folder tree, analysis state per folder, frame cache, scoring
@@ -407,6 +407,11 @@ All paths in query strings and bodies are absolute file-system paths. A path is 
 | `POST /api/autoseedset` | JSON `{on}` (`true` or `false`), at most 4096 bytes | `{ok, on}`. Saves the Auto Seed setting as `auto_seed` in `config.json`. The page starts or cancels its seed queue; nothing cached changes. | 413; 400 bad JSON or `on` not a boolean |
 | `POST /api/cull/pick` | JSON `{start}` (optional absolute folder to start in), at most 8192 bytes | Shows the folder dialog (`pick_folder`) on the server's desktop, starting in `start` or next to the last used folder: `{ok, cancelled, path}`. Nothing is copied; the page then posts `/api/cull` with `new`. | 403 not a loopback client; 409 a dialog is already open; 501 no dialog program works |
 | `POST /api/cull/forget` | JSON `{dest}` | Removes the folder from the list; the folder is not touched. `{ok, …}` | 404 not in the list |
+| `POST /api/cull/batch` | JSON `{files: [path, ...], dest}`, at most 5000 files | `{id, n}`. Copies the frames to `dest` on a background thread (at most 16 batches are kept). The same rules as `POST /api/cull`: copy, never move; never overwrite (a same-name file is skipped); only the last folder of `dest` is created; `dest` must not be inside a browsed root; a `dest` not in the copy list needs a loopback client. Every attempt is appended to `culls.csv` and a copied folder joins the list. | 400 bad JSON, no files or folder; 403 `dest` inside a root, or new folder from a client that is not loopback; 404 parent missing |
+| `GET /api/cull/batch/status` | `id` | `{id, n, done, copied, skipped, failed, running, errors}`: `skipped` counts files already at the destination; `errors` holds at most 50 lines | 404 no such batch |
+| `POST /api/cull/batch/cancel` | JSON `{id}` | The status as above; the copy stops after the file in progress | 404 no such batch |
+| `GET /api/marks` | `d` | `{marks: {file name: {pick, reject, hero}}}`: the user's marks of folder `d` from `marks.json` in the state folder | 403 not under a root |
+| `POST /api/marks` | JSON `{d, name, pick?, reject?, hero?}`, flags 0 or 1, at most 4096 bytes | `{ok, name, mark}`. Merges the flags into the file's mark and writes `marks.json` atomically. Setting pick clears reject and the other way round; a mark with all flags 0 is dropped. One hero per burst is the page's rule. | 400 bad JSON, name or flag, or pick and reject both 1; 403 not under a root |
 | `POST /api/root/pick` | JSON `{start}` (a folder under a root to start the dialog in, optional), at most 8192 bytes | Shows a folder dialog on the server's desktop (`pick_folder`: `osascript` on macOS, a PowerShell `FolderBrowserDialog` on Windows, `zenity` then `kdialog` on Linux, else tkinter) and adds the chosen folder as a root: `{ok, root, roots, open}`, where `open` is the shallowest folder at or under the chosen one that holds frames (`Store.first_frames`, under the tree budget), else the chosen folder; `{ok: false, cancelled: true}` when the dialog is cancelled. The folder is saved in `roots_recent`. | 403 not a loopback client; 409 a dialog is already open; 501 no dialog program works; 413; 400 bad JSON |
 | `POST /api/root/add` | JSON `{root}` (an absolute path, `~` expanded), at most 8192 bytes | Adds the folder as a root, like `/api/root/pick` without the dialog; the page uses it after a 501. `{ok, root, roots, open}` | 403 not a loopback client; 400 not absolute; 404 not a folder; 413 |
 
