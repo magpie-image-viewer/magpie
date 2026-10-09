@@ -8181,6 +8181,7 @@
       const cx = px - (sx - cv.width / 2) / z, cy = py - (sy - cv.height / 2) / z;
       if (save) saveZoom(z);
       setView({ z, cx, cy, fit: false, dw: fit.dw, anchor: user ? anchorAt(fr, px, py, [cx, cy]) : v.fit ? null : v.anchor || null });
+      if (typeof updatePipNavigator === 'function') requestAnimationFrame(updatePipNavigator);
     }
     function zoomCenter(z, c) {    // c: a point of the selected frame (zoomTarget): the zoom commits on that frame
       const fr = curFrame(); if (!fr) return;
@@ -8347,6 +8348,7 @@
       });
       cv.addEventListener('wheel', e => {
         e.preventDefault();
+        e.stopPropagation();
         const bv = baseView();
         if (!bv) return;
         const [x, y] = canvasPt(e);
@@ -11923,7 +11925,7 @@
       } else if (tier === 1) {
         fr.pick = 1; fr.reject = 0;
       } else {
-        fr.reject = 0;
+        fr.reject = 0; fr.pick = 0;
       }
       const grades = { 1: 'sharp', 2: 'slight', 3: 'soft', 4: 'verysoft' };
       const tierNames = { 1: 'Sharp', 2: 'Likely', 3: 'Soft', 4: 'Blur' };
@@ -12026,7 +12028,12 @@
         cvRight.height = cvLeft.height;
       }
       const cur = compareLeftFrame || vFrame();
-      drawFrame(cvRight, null, compareRightFrame, V.view);
+      // Async-fetch the right frame preview; fall back to outline-only on error
+      bmpGet(url('prvw', compareRightFrame.file), 120).then(bmp => {
+        drawFrame(cvRight, bmp, compareRightFrame, V.view);
+      }).catch(() => {
+        drawFrame(cvRight, null, compareRightFrame, V.view);
+      });
       const hudBar = $('#compareHudBar');
       if (hudBar) {
         hudBar.innerHTML = `
@@ -12090,7 +12097,10 @@
       const hud = $('#libviewLiveHud');
       if (hud) hud.style.display = libraryViewActive ? 'block' : 'none';
       if (libraryViewActive) {
+        LV.on = true;
         lvUpdate(true);
+      } else {
+        LV.on = false;
       }
       relayoutViewer();
       toast(libraryViewActive ? 'Analytical Library View: Open' : 'Analytical Library View: Closed');
@@ -12256,6 +12266,7 @@
           bv.cy = panOriginCy - (dy * d) / bv.z;
           vpWrap.style.cursor = 'grabbing';
           if (!V.req) render();
+          if (typeof updatePipNavigator === 'function') requestAnimationFrame(updatePipNavigator);
         }
       });
 
@@ -12315,6 +12326,7 @@
 
     function handleGlobalKeydown(e) {
       if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+      if (typeof CU !== 'undefined' && CU.open) return; // cull dialog owns all keys
       if (!VIEWER_HOTKEYS.has(e.key)) return;
 
       if (document.activeElement && document.activeElement !== document.body && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
@@ -12505,8 +12517,8 @@
       if (lcBtn) lcBtn.onclick = () => toggleLibraryView(false);
       const rawBtn = $('#libDecRawBtn');
       const jpgBtn = $('#libDecJpegBtn');
-      if (rawBtn) rawBtn.onclick = () => { rawBtn.classList.add('active'); jpgBtn?.classList.remove('active'); };
-      if (jpgBtn) jpgBtn.onclick = () => { jpgBtn.classList.add('active'); rawBtn?.classList.remove('active'); };
+      if (rawBtn) rawBtn.onclick = () => { rawBtn.classList.add('active'); jpgBtn?.classList.remove('active'); LV.dec = 'raw'; lvUpdate(true); };
+      if (jpgBtn) jpgBtn.onclick = () => { jpgBtn.classList.add('active'); rawBtn?.classList.remove('active'); LV.dec = 'jpeg'; lvUpdate(true); };
 
       setupCurtainDrag();
       setupMouseEngine();
