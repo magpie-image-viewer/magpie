@@ -1103,8 +1103,16 @@
   }
 
   /* Split Analytical Library View (V key workspace) */
+  .viewer-workspace.libview-split {
+    display: flex !important;
+    flex-direction: row !important;
+  }
   .viewer-workspace.libview-split #viewportWrap {
-    flex: 1 1 50%;
+    position: relative !important;
+    inset: auto !important;
+    flex: 1 1 50% !important;
+    width: auto !important;
+    height: 100% !important;
     min-width: 0;
   }
   .viewer-workspace.libview-split #analyticalLibraryPane {
@@ -3610,6 +3618,9 @@ function openFullViewer(frame, burst) {
 function closeFullViewer() {
   viewerActive = false;
   document.getElementById('viewerMode').classList.remove('active');
+  if (libraryViewActive) {
+    toggleLibraryView(false);
+  }
   compareMode = false;
   document.getElementById('compareCurtain').style.display = 'none';
   document.getElementById('heroLabel').style.display = 'none';
@@ -3660,7 +3671,7 @@ function resetZoomToFit(animate = true) {
     vpWrap.classList.remove('zoomed', 'panning');
     vpWrap.style.cursor = 'zoom-in';
   }
-  showToast('Zoom: Fit Image (100%)', '🔍');
+  showToast('Zoom: Fit Image (100%)', 'zoom');
 }
 
 function zoomToCursor(clientX, clientY, targetScale, animate = true) {
@@ -3684,7 +3695,7 @@ function zoomToCursor(clientX, clientY, targetScale, animate = true) {
   applyTransform(animate);
   vpWrap.classList.toggle('zoomed', zoomScale > 1.0);
   vpWrap.style.cursor = zoomScale > 1.0 ? 'grab' : 'zoom-in';
-  showToast(`Zoom: ${Math.round(zoomScale * 100)}% (Cursor Centered)`, '🔍');
+  showToast(`Zoom: ${Math.round(zoomScale * 100)}% (Cursor Centered)`, 'zoom');
 }
 
 function cycleZoomTarget() {
@@ -4406,7 +4417,7 @@ function advanceNextFrame() {
           nextCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
       }
-      showToast(`Burst ${activeBurst.num}: ${activeBurst.species.toUpperCase()}`, '🎞️');
+      showToast(`Burst ${activeBurst.num}: ${activeBurst.species.toUpperCase()}`, 'film');
     }
   }
 }
@@ -4447,7 +4458,7 @@ function advancePrevFrame() {
           prevCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
       }
-      showToast(`Burst ${activeBurst.num}: ${activeBurst.species.toUpperCase()}`, '🎞️');
+      showToast(`Burst ${activeBurst.num}: ${activeBurst.species.toUpperCase()}`, 'film');
     }
   }
 }
@@ -4610,7 +4621,7 @@ function toggleRatingDockPin() {
   const dock = document.getElementById('viewerRatingCullDock');
   if (pinBtn) pinBtn.classList.toggle('pinned', ratingDockPinned);
   if (dock) dock.classList.toggle('unpinned', !ratingDockPinned);
-  showToast(ratingDockPinned ? 'Rating Dock: Pinned (Sticky)' : 'Rating Dock: Unpinned (Auto-collapse)', '📌');
+  showToast(ratingDockPinned ? 'Rating Dock: Pinned (Sticky)' : 'Rating Dock: Unpinned (Auto-collapse)', 'pin');
 }
 
 function updateRatingCullDockActive() {
@@ -5199,9 +5210,9 @@ document.addEventListener('DOMContentLoaded', () => {
     cycleRightInfoState();
   });
 
-  // Bottom Physics EXIF SWAP
-  document.getElementById('physicsPillToggle').addEventListener('click', () => toggleExifView(true));
-  document.getElementById('collapseExifBtn').addEventListener('click', () => toggleExifView(false));
+  // Bottom Physics EXIF SWAP (optional chaining guards against missing DOM elements)
+  document.getElementById('physicsPillToggle')?.addEventListener('click', () => toggleExifView(true));
+  document.getElementById('collapseExifBtn')?.addEventListener('click', () => toggleExifView(false));
 
   // Cull Modal Buttons
   document.getElementById('cullPicksTopBtn').addEventListener('click', () => openCullModal());
@@ -5331,7 +5342,7 @@ function swapCompareSlots() {
   populateComparePickers();
   renderCompareCanvases();
   renderFilmstrip();
-  showToast('Swapped Left and Right compare slots', '⇄');
+  showToast('Swapped Left and Right compare slots', 'compare');
 }
 
 // ----------------- ROCK-SOLID GLOBAL HOTKEYS (CAPTURE PHASE) -----------------
@@ -5404,9 +5415,17 @@ function handleGlobalKeydown(e) {
     if (viewerActive) {
       if (zoomScale > 1.05) {
         resetZoomToFit(true);
-      } else {
-        closeFullViewer();
+        return;
       }
+      if (libraryViewActive) {
+        toggleLibraryView(false);
+        return;
+      }
+      if (compareMode) {
+        toggleCompareMode(false);
+        return;
+      }
+      closeFullViewer();
       return;
     }
     return;
@@ -5539,10 +5558,11 @@ function handleGlobalKeydown(e) {
     e.preventDefault();
     e.stopPropagation();
     if (viewerActive) {
-      closeFullViewer();
+      toggleLibraryView();
+    } else {
+      switchViewMode(currentViewMode === 'stacks' ? 'sections' : 'stacks');
+      showToast(currentViewMode === 'stacks' ? 'Mode A: Burst Stacks (V)' : 'Mode B: Sections Gallery (V)', 'grid');
     }
-    switchViewMode(currentViewMode === 'stacks' ? 'sections' : 'stacks');
-    showToast(currentViewMode === 'stacks' ? 'Mode A: Burst Stacks (V)' : 'Mode B: Split Analytical Library View (V)', '▦');
     return;
   }
 
@@ -5569,7 +5589,7 @@ function handleGlobalKeydown(e) {
   if (e.key === 'e' || e.key === 'E') {
     e.preventDefault();
     e.stopPropagation();
-    toggleExifView();
+    openInfoModal('camera');
     return;
   }
 
