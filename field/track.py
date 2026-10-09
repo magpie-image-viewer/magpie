@@ -76,10 +76,9 @@ VEL_UNKNOWN_COAST = 1  # no motion estimate yet (first step after the seed or a 
 # finds nothing is repeated with the region and gate of this many more coasted frames
 EYE_HEAD_SZ = 128  # head template patch side for eye tracking (sharp_head_step)
 EYE_SEARCH_SZ = 256  # search crop side around predicted eye for eye tracking
-VERSION = 't13'  # t13: the Subject Score of a tracked subject carries the Diffraction Correction (diffraction.subj_row); t12: the Fusion Score has two JPEG inputs, track.measure no longer measures es; t11: the Point Tracker is removed; its stored selections are measured again from their boxes;
-# t9: Mask Check, a detector mask that does not cover the anchor (single AF box, else tracked box)
-# gives way to the Box Ellipse; t8: Box Ellipse, the tracked box's ellipse stands in for a missing detector mask in
-# the Subject Score, and the 'best' Subject variant with refitted coefficients; t7: Seed Merge, and the detector gate
+VERSION = 't14'  # t14: Nearest Subject (the detector instance whose mask lies nearest the AF anchor is the tracked subject; Mask Check and Box Ellipse are gone: a tracked frame without a mask keeps the box measurement), the tracker's masks no longer reach the Subject Score, NCC frames report no confidence; t13: the Subject Score of a tracked subject carries the Diffraction Correction (diffraction.subj_row); t12: the Fusion Score has two JPEG inputs, track.measure no longer measures es; t11: the Point Tracker is removed; its stored selections are measured again from their boxes;
+# t9: Mask Check (removed in t14); t8: Box Ellipse (removed in t14) and the 'best' Subject variant with refitted
+# coefficients; t7: Seed Merge, and the detector gate
 # widened while the velocity is unknown; t6: the subject network's mask and Subject Score (af_viewer.track_subject)
 TRACKERS = ('target', 'combined', 'classic', 'crawl', 'landmark', 'eye', 'pdiff')
 
@@ -351,10 +350,8 @@ class _Track:
         self.rel = 1.0  # running mean of |subject motion - background motion| / box side
         self.state = None  # None while tracking; 'out' (left the frame) or 'lost' (not found)
         self.gone = 0  # frames since the track went out or lost
-        self.step_count = 0
         self.last_mask = mask
         self.last_sbox = list(box)
-        self.last_conf = 1.0
 
     def restart(self, g, box, mask):
         """take the subject up again at box (a re-acquiring detection): new template, no motion"""
@@ -365,10 +362,8 @@ class _Track:
         self.wgt = _weights(mask, self.tpl.shape)
         self.coast, self.rel, self.state, self.gone = 0, 1.0, None, 0
         self.vfresh = True
-        self.step_count = 0
         self.last_mask = mask
         self.last_sbox = list(box)
-        self.last_conf = 1.0
 
     def update_template(self, g, box, mask=None):
         p, _ = _patch(g, box)
@@ -507,7 +502,6 @@ def _step(tr, g, jpg, W, H, nn, ms, bg=None):
         if best is not None:
             new, how, mask = tuple(best['box']), 'yolo', best.get('mask')
             res.update(conf=float(best['conf']), cls=int(best['cls']))
-            tr.last_conf = float(best['conf'])
             tr.last_mask = mask
             tr.last_sbox = list(best['box'])
     if new is None and vis < VIS_OUT and score < NCC_STAY:
@@ -529,7 +523,6 @@ def _step(tr, g, jpg, W, H, nn, ms, bg=None):
             new, how = ncc_box, 'ncc'
             if nn and tr.last_mask is not None:
                 mask = _remap_mask(tr.last_mask, tr.last_sbox, new)
-                res.update(conf=tr.last_conf, cls=tr.cls)
     if new is None:
         if vis < VIS_OUT:  # nothing to coast on inside the frame
             tr.state = 'out'
@@ -557,14 +550,6 @@ def _step(tr, g, jpg, W, H, nn, ms, bg=None):
         tr.v_rel = (V_KEEP * tr.v_rel[0] + (1 - V_KEEP) * (dx - bgx), V_KEEP * tr.v_rel[1] + (1 - V_KEEP) * (dy - bgy))
     tr.update_template(g, new, mask)
     tr.box = tuple(float(v) for v in new)
-    tr.step_count += 1
-    if mask is not None:
-        res['seg'] = dict(
-            box=tuple(int(round(v)) for v in new),
-            conf=float(res.get('conf') or tr.last_conf or 0.8),
-            cls=int(res.get('cls') if res.get('cls') is not None else (tr.cls if tr.cls is not None else 14)),
-            mask=mask,
-        )
     res.update(box=tuple(int(round(v)) for v in new), how=how)
     return res
 
@@ -874,13 +859,6 @@ def _seeded(ah, dirs, out, jpg, W, H, seed_i, seed_box, nn, seed_mask, seed_cls,
         cls=seed_cls,
         ms=dict(read=1e3 * (t1 - t0), decode=1e3 * (t2 - t1), seed=1e3 * (t3 - t2)),
     )
-    if seed_mask is not None:
-        out[seed_i]['seg'] = dict(
-            box=tuple(int(round(v)) for v in seed_box),
-            conf=1.0,
-            cls=seed_cls if seed_cls is not None else 14,
-            mask=seed_mask,
-        )
     for rng in dirs:
         _follow(ah, rng, out, g0, seed_box, seed_mask, seed_cls, nn)
 
@@ -914,13 +892,6 @@ def _follow(ah, rng, out, g0, seed_box, seed_mask, seed_cls, nn):
                 cls=int(d['cls']),
                 ms=ms,
             )
-            if d.get('mask') is not None:
-                out[i]['seg'] = dict(
-                    box=tuple(int(round(v)) for v in d['box']),
-                    conf=float(d['conf']),
-                    cls=int(d['cls']),
-                    mask=d.get('mask'),
-                )
             continue
         t0 = time.perf_counter()
         bg = bg_shift(gp, g)

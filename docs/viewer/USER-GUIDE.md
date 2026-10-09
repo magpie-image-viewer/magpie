@@ -324,7 +324,7 @@ This section appears after you select a subject with T ([Selecting the subject (
 
 | Row | Meaning |
 |---|---|
-| Selected subject | The tracker, the frame you selected the subject on and the time, and whether the level came from the subject mask (*mask*), the Box Ellipse or the subject box (*box only*). This frame's level, p and rank are in the score block above. Shift+T clears the selection. |
+| Selected subject | The tracker, the frame you selected the subject on and the time, and whether the level came from the subject mask (*mask*) or the subject box (*box only*). This frame's level, p and rank are in the score block above. Shift+T clears the selection. |
 | Tracker | The tracker and how it placed this frame's box, with its confidence values (NCC, detector) where it has them, and the seed frame. |
 | Subject box level | The merged model's level and P(sharp) of the subject box (*JPEG + RAW* or *JPEG only*). Scores shown only. |
 | Detail Contrast · library p | The library's box-only p of the subject box and its level. Scores shown only. |

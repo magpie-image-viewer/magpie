@@ -3353,34 +3353,38 @@ def selected_frame(p, auto=True, tracked=None):
 
 
 def anchor_of(fr, box):
-    """the anchor of a tracked frame for Mask Check and Anchor Zone -> (anchor box, single): the frame's single AF
-    box (af_boxes without a second box) when its centre lies inside the tracked box, so that the anchor is where
-    the camera aimed (the eye or head of a box_kind head / eye frame); else the tracked box. single: True when the
-    frame has exactly one AF box, False for several or none (Mask Check then does not run: nothing to aim at)"""
+    """the anchor of a tracked frame for Nearest Subject and Anchor Zone -> (anchor box, single). The frame's single
+    AF box when its centre lies inside the tracked box, so that the anchor is where the camera aimed (the eye or
+    head of a box_kind head / eye frame); for a frame with several AF boxes the bounding box of the in-focus ones
+    (the row's mbox); else the tracked box. single: True when the frame has exactly one AF box (Anchor Zone then
+    takes the zone that overlaps the anchor), False for several or none"""
     parts = [p for p in str(fr.get('af_boxes') or '').split(';') if p.strip()]
     af = parse_box(parts[0]) if len(parts) == 1 else None
     if af is not None:
         cx, cy = (af[0] + af[2]) / 2, (af[1] + af[3]) / 2
         if box[0] <= cx <= box[2] and box[1] <= cy <= box[3]:
             return tuple(af), True
+    elif fr.get('af_mode') == 'multi':
+        mb = parse_box(fr.get('mbox') or '')
+        if mb is not None:
+            return tuple(mb), False
     return tuple(box), af is not None
 
 
-def track_subject(jpg, W, H, box, iso, cls=None, anchor=None, frame_row=None, seg=None):
+def track_subject(jpg, W, H, box, iso, cls=None, anchor=None, frame_row=None):
     """the subject inside a tracked box, measured as the Subject mode does: the network's mask on a tight crop
     around box (subject.segment_box), the Subject-mode features on it (frame.subject_sources) and their
     Subject Score (cppmodel.classify_subject) -> dict(src, p, level, mask, sbox, conf). src: 'mask' (a mask was
     found and gave a level), 'box' (no mask found, or the mask's level is not a Subject level: the frame keeps the box
     measurement, p and level None). A detector mask is kept whenever one exists. cls: the selected subject's COCO
-    class (None: unknown), passed to subject.segment_box; the reply carries the class of the detection used.
+    class (None: unknown), passed to subject.segment_box with the anchor box (Nearest Subject); the reply carries the class of the detection used.
     anchor: (anchor box, single) of anchor_of, or None; Anchor Zone: with single True the zone (the reply's zone)
     is the sharpest one that overlaps the anchor box (subject_cpu.anchor_zone), else the sharpest of all.
     frame_row: the frame's row, whose aperture and sensor columns (diffraction.INPUTS) give the Subject Score
     its Diffraction Correction (None: not corrected)"""
-    if (
-        seg is None and subject.available()
-    ):  # the measuring threads share the session; subject._infer runs one model call at a time
-        seg = subject.segment_box(jpg, box, W, H, cls)
+    seg = None
+    if subject.available():  # the measuring threads share the session; subject._infer runs one model call at a time
+        seg = subject.segment_box(jpg, box, W, H, cls, anchor=anchor[0] if anchor else None)
     if seg is None or seg.get('mask') is None:
         return dict(src='box')
     src = 'mask'
@@ -3428,15 +3432,13 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
             fk = None
         return mk, fk
 
-    def subj(jpg, W, H, fr, box_i, cls_, seg=None):  # track_subject; its errors leave the box measurement standing
+    def subj(jpg, W, H, fr, box_i, cls_):  # track_subject; its errors leave the box measurement standing
         try:
-            return track_subject(
-                jpg, W, H, box_i, float(fr.get('iso') or math.nan), cls_, anchor_of(fr, box_i), fr, seg=seg
-            )
+            return track_subject(jpg, W, H, box_i, float(fr.get('iso') or math.nan), cls_, anchor_of(fr, box_i), fr)
         except Exception as e:
             return dict(src='box', why=f'{type(e).__name__}: {e}')
 
-    def meas(i, box_i, cls_, seg=None):  # frame i's measurement on box_i; errors become the frame's error
+    def meas(i, box_i, cls_):  # frame i's measurement on box_i; errors become the frame's error
         fr = fmap.get(names[i]) or {}
         try:
             jpg, W, H = read(i)
@@ -3445,11 +3447,11 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
                 # second thread next to the subject's (they are independent; the subject's is dropped when
                 # the box measurement fails, as if it never ran)
                 fm = ex.submit(track.measure, paths[i], jpg, fr, box_i)
-                sj = subj(jpg, W, H, fr, box_i, cls_, seg=seg)
+                sj = subj(jpg, W, H, fr, box_i, cls_)
                 m = fm.result()
             else:
                 m = track.measure(paths[i], jpg, fr, box_i)
-                sj = subj(jpg, W, H, fr, box_i, cls_, seg=seg) if nn and 'error' not in m else None
+                sj = subj(jpg, W, H, fr, box_i, cls_) if nn and 'error' not in m else None
             if nn and 'error' not in m:
                 m['subj'] = sj
                 if sj.get('src') == 'mask':
@@ -3468,9 +3470,9 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
         except Exception as e:
             return dict(error=f'{type(e).__name__}: {e}')
 
-    def meas_bg(i, box_i, cls_, seg=None):  # a measurement during the track: its model calls give way to the tracker's
+    def meas_bg(i, box_i, cls_):  # a measurement during the track: its model calls give way to the tracker's
         with subject.background():
-            return meas(i, box_i, cls_, seg=seg)
+            return meas(i, box_i, cls_)
 
     # The frames are independent: measured on a few threads. A frame's measurement needs only its box and the
     # subject's class, so while the tracker runs each frame is measured as soon as the tracker places it
@@ -3488,7 +3490,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
             return
         _, fk = frame_key(i, r['box'], seed_cls[0])
         if fk is not None and i not in spec and FRAME_MEAS.peek(fk) is None:  # (Auto Seed measured the seed frame)
-            spec[i] = (fk, ex.submit(meas_bg, i, r['box'], seed_cls[0], r.get('seg')))
+            spec[i] = (fk, ex.submit(meas_bg, i, r['box'], seed_cls[0]))
 
     def run():
         r = res
@@ -3522,7 +3524,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
             if hit is not None:
                 ent['meas'][i] = (mk, copy.deepcopy(hit))
                 continue
-            todo[i] = (mk, fk, ex.submit(meas, i, r['box'], scls, r.get('seg')))
+            todo[i] = (mk, fk, ex.submit(meas, i, r['box'], scls))
         for i, (mk, fk, f) in todo.items():
             m = f.result()
             ent['meas'][i] = (mk, m)
