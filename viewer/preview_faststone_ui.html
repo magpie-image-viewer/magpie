@@ -2006,6 +2006,10 @@
       <div id="viewerCanvasContainer">
         <canvas id="viewerCanvas" width="1600" height="1067"></canvas>
         <canvas id="compareCanvas" width="1600" height="1067" style="position:absolute; inset:0; display:none; pointer-events:none;"></canvas>
+        <!-- Compare Slider Curtain (Nested inside container for 1:1 alignment with canvas and clip-path) -->
+        <div class="compare-slider-curtain" id="compareCurtain">
+          <div class="curtain-handle">◀ ▶</div>
+        </div>
         <div class="af-reticle" id="afReticle"></div>
         <div class="landmark-reticle" id="landmarkReticle"></div>
         <canvas class="diag-grid-overlay" id="diagCanvas" width="1600" height="1067"></canvas>
@@ -2022,11 +2026,6 @@
           <span class="compare-slot-tag right">RIGHT</span>
           <select class="compare-picker-select" id="compareRightPicker"></select>
         </div>
-      </div>
-
-      <!-- Compare Slider Curtain -->
-      <div class="compare-slider-curtain" id="compareCurtain">
-        <div class="curtain-handle">⮂ ⮃</div>
       </div>
       <div class="compare-label-hero" id="heroLabel">HERO: Frame 04 (P=0.96)</div>
       <div class="compare-label-chal" id="chalLabel">CHALLENGER: Frame 07 (P=0.91)</div>
@@ -2388,14 +2387,6 @@ function drawWildlife(ctx, width, height, species, frameIdx, level) {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, width, height);
 
-  if (width > 300) {
-    ctx.fillStyle = 'rgba(255,255,255,0.03)';
-    for (let b = 0; b < 6; b++) {
-      ctx.beginPath();
-      ctx.arc(width * (0.2 + b * 0.13), height * 0.35, 25 + b * 8, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
 
   ctx.strokeStyle = '#382e22';
   ctx.lineWidth = Math.max(3, width * 0.025);
@@ -3874,8 +3865,7 @@ let compareRightFrame = null;
 
 function setupCurtainDrag() {
   const curtain = document.getElementById('compareCurtain');
-  const viewportWrap = document.getElementById('viewportWrap');
-  if (!curtain || !viewportWrap) return;
+  if (!curtain) return;
 
   curtain.addEventListener('pointerdown', (e) => {
     isDraggingCurtain = true;
@@ -3883,11 +3873,13 @@ function setupCurtainDrag() {
     e.preventDefault();
   });
 
-  curtain.addEventListener('pointermove', (e) => {
+  window.addEventListener('pointermove', (e) => {
     if (!isDraggingCurtain) return;
-    const rect = viewportWrap.getBoundingClientRect();
+    const container = document.getElementById('viewerCanvasContainer');
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
     const x = (e.clientX - rect.left) / rect.width;
-    curtainPos = Math.max(0.02, Math.min(0.98, x));
+    curtainPos = Math.max(0.01, Math.min(0.99, x));
     updateCurtainDisplay();
   });
 
@@ -3897,8 +3889,8 @@ function setupCurtainDrag() {
       try { curtain.releasePointerCapture(e.pointerId); } catch (_) {}
     }
   };
-  curtain.addEventListener('pointerup', endDrag);
-  curtain.addEventListener('pointercancel', endDrag);
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
 }
 
 function updateCurtainDisplay() {
