@@ -17,7 +17,8 @@ file: equal means go on; the file longer than the join (a start that followed a 
 the commit, or rows added by another tool) means the missing tail is imported; anything else means the database is
 renamed aside (`<db>.mismatch-<time>`), the file stays the source and the viewer runs in CSV mode with a warning.
 A database that is corrupt is renamed aside the same way; one that is locked is left alone. The file is never
-rewritten by this module. Standard library only; the module imports nothing else of the repository."""
+rewritten by this module. A file whose header line grew (columns added by a run whose mirror was off) is adopted:
+record 0 is replaced and the old one kept in header_hist. Standard library only; the module imports nothing else of the repository."""
 
 import contextlib
 import csv
@@ -255,6 +256,35 @@ class RatingsDB:
             return 'same'
         return 'ahead' if len(data) > len(ex) and data.startswith(ex) else 'differs'
 
+    def adopt_header(self, data):
+        """the file's header line grew (a viewer run whose mirror was off added columns, so the file moved on while
+        the old header stayed here): when the file's first line is the database header with columns appended and
+        every other byte equals the export's, replace record 0 (the old one goes to header_hist). Returns True when
+        the header was adopted, False when the file differs in some other way."""
+        ex = self.export()
+        r0 = self.con.execute('SELECT raw FROM records WHERE seq=0').fetchone()
+        i = data.find(b'\n')
+        if not r0 or i < 0:
+            return False
+        old, new = bytes(r0[0]), data[: i + 1]
+        if new == old or data[len(new) :][: len(ex) - len(old)] != ex[len(old) :]:
+            return False
+        try:
+            oc, nc = parse(old), parse(new)
+        except ValueError:
+            return False
+        if nc[: len(oc)] != oc or len(nc) <= len(oc):
+            return False
+        with self.txn():
+            self.con.execute(
+                'INSERT INTO header_hist(ts, old_raw, new_raw) VALUES(?,?,?)',
+                (time.strftime('%Y-%m-%d %H:%M:%S'), old, new),
+            )
+            self.con.execute('UPDATE records SET raw=?, fields=? WHERE seq=0', (new, json.dumps(nc)))
+            self._view()
+        self.refresh()
+        return True
+
     def catch_up(self, data):
         """import the tail of a file that is longer than the export (after a crash between the file append and the
         commit, or rows another tool appended). The last record, when it lacks its line ending, is replaced by its
@@ -430,6 +460,9 @@ def attach(csv_path):
     try:
         db = RatingsDB(dbp)
         st = db.compare(data)
+        if st == 'differs' and db.adopt_header(data):
+            log(f'{dbp}: the CSV header had grown while the mirror was off; header adopted')
+            st = db.compare(data)
         if st == 'ahead':
             n = db.catch_up(data)
             log(f'{dbp} was behind the CSV: imported {n} record(s) from its tail')

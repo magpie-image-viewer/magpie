@@ -264,6 +264,23 @@
     }
 
     /* the one activity area: a spinner and one short text line for whatever is running (act.set / act.clear); the other jobs are in its tip */
+    #fw-badge {
+      flex: none;
+      margin-left: 6px;
+      padding: 0 8px;
+      border: 0;
+      border-radius: 9px;
+      background: #c9a227;
+      color: #111;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    #fw-badge[hidden] {
+      display: none;
+    }
+
     #act {
       flex: 1 1 0;
       min-width: 0;
@@ -3257,6 +3274,94 @@
       flex: none;
     }
 
+    #libview .lvs .fwc>summary {
+      cursor: pointer;
+    }
+
+    #libview .lvs .fwsl {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 2px;
+    }
+
+    #libview .lvs .fwsl input {
+      flex: 1 1 auto;
+      min-width: 0;
+      margin: 0;
+    }
+
+    #libview .lvs .fwsl .fwb {
+      flex: none;
+      width: 12px;
+      text-align: center;
+      font-weight: 600;
+    }
+
+    #libview .lvs .fwsl .fwv {
+      flex: none;
+      width: 34px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #libview .lvs #fwtools {
+      display: flex;
+      gap: 6px;
+      margin: 4px 0;
+    }
+
+    #libview .lvs #fwtools button.on {
+      border-color: #c9a227;
+      color: #c9a227;
+    }
+
+    #libview .lvs .fwt th {
+      font-weight: 400;
+      line-height: 1.15;
+    }
+
+    #libview .lvs .fwt .cur,
+    #libview .lvs .fwr.cur {
+      background: rgba(201, 162, 39, .18);
+    }
+
+    #libview .lvs .fwu {
+      color: #c9a227;
+      font-weight: 600;
+    }
+
+    #libview .lvs .fwr {
+      cursor: pointer;
+    }
+
+    #libview .lvs .fwp {
+      width: 100%;
+      font-size: 11px;
+    }
+
+    #libview .lvs .fwp td {
+      padding: 1px 2px;
+      white-space: nowrap;
+    }
+
+    #libview .lvs .fwp td:last-child {
+      white-space: normal;
+    }
+
+    #libview .lvs .fwp .chip {
+      padding: 0 5px;
+      font-size: 10px;
+    }
+
+    #libview .lvs .fwr:hover {
+      background: rgba(255, 255, 255, .08);
+    }
+
+    #libview .lvs .fwf {
+      margin: 3px 0;
+    }
+
     #libview .lvs .lvdet {
       margin-top: 8px;
       border-top: 1px solid var(--edge);
@@ -4620,6 +4725,9 @@
       <button id="t-trk"
         title="Select subject (T): select a subject and follow it through the burst. Shift+T clears the selection.">Select
         subject</button>
+      <button id="fw-badge" hidden data-tipt="My weights"
+        data-tip="My weights: the levels and the ranking use your own fusion weights (the Fusion weights card of the Library view, V). Open it to change them or turn Apply off.">my
+        weights</button>
       <div id="act" role="status" aria-live="polite" data-tipt="Activity"><span class="spin"></span><span
           class="at"></span><span class="ab">
           <div></div>
@@ -5866,6 +5974,7 @@
         S.state = st.state; S.det = st.det;
         setOcc(st.occ); setNN(st.nn); setLevels(st.levels); setWrongpart(st.wrongpart);
         progress(st);
+        fwSetBadge(!!st.fusion?.active); fwSettle(st);
         const settled = st.state !== 'running' && !reboxing(st);
         if (st.rev !== S.rev && (settled || Date.now() - S.tDelta >= 2000)) {
           S.tDelta = Date.now();
@@ -5904,6 +6013,7 @@
       S.state = r.state; S.det = r.det; S.rev = r.rev || 0;
       setOcc(r.occ); setNN(r.nn); setLevels(r.levels); setWrongpart(r.wrongpart);
       progress(r);
+      if (r.fusion) fwSetBadge(!!r.fusion.active);
       for (const f of r.frames) S.frames.set(f.file, f);
       for (const b of r.bursts) S.bursts.set(b.burst, b);
       projectAll();
@@ -10104,6 +10214,151 @@
         : `<span class="lct">${esc(cardTitle)}</span>${isGated ? ` <span class="chip" style="background:#2e7d32">${cov}% coverage</span>` : ''}`;
       return `<div class="lvc${on ? ' on' : ''}" style="--c:${col}"><div class="lch"><i class="sw"></i>${head}${sub ? `<span class="lcs">${esc(sub)}</span>` : ''}</div>${body}${!body ? `<div class="dim lcn">${esc(note)}</div>` : ''}</div>`;
     }
+    // The Fusion weights card (Library View): the user's balance between the JPEG and the RAW inputs of the merged model per
+    // noise band (field/fusion_user.py, GET / POST /api/fusionweights). Sliders edit a draft and preview 12 frames; a
+    // released slider saves a weight set; Apply puts the latest set into the levels and ranking
+    const FW = { open: false, d: null, dir: null, b: [0, 0, 0, 0], tok: 0, t: 0, loading: false, rev0: null, t0: 0 };
+    const fwNum = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2);
+    function fwBand(fr) {   // band index of a frame, from the model's noise input Ln = clip(log2(fa_sn / s0), lo, hi); -1 without a main-model frame
+      const d = FW.d;
+      if (!d || !fr || !(+fr.fa_sn > 0)) return -1;
+      const ln = Math.min(d.hi, Math.max(d.lo, Math.log2(+fr.fa_sn / d.s0)));
+      let k = 0;
+      for (let i = 1; i < d.bands.length; i++) if (ln >= d.bands[i].lo) k = i;
+      return k;
+    }
+    function fwSetBadge(on) {
+      const b = $('#fw-badge');
+      if (b) b.hidden = !on;
+    }
+    function fwHead(d) {
+      return d.bands.map((b, k) => `<th class="r${k === FW.cur ? ' cur' : ''}"><div>${k + 1}</div><div class="dim">${b.iso ? 'ISO ~' + Math.round(b.iso) : 'ISO –'}</div><div class="dim">σ ${lvF(b.sn_lo, 1)}–${lvF(b.sn_hi, 1)}</div></th>`).join('');
+    }
+    function fwBody() {
+      const d = FW.d;
+      if (!d) return '<div class="dim">loading…</div>';
+      const fr = curFrame(), cur = fwBand(fr);
+      FW.cur = fr?.mg_model === 'main' ? cur : -1;
+      const rows = d.inputs.map(r => `<tr title="${esc(r.name)}: weight at the band's noise = w + w' × Ln, in the units of the fitted model (${r.group === 'jpeg' ? 'JPEG' : 'RAW'} group)"><td>${esc(r.label)}</td>` +
+        r.shipped.map((v, k) => {
+          const u = r.user[k], ch = Math.abs(u - v) > 0.0049;
+          return `<td class="r${k === FW.cur ? ' cur' : ''}">${fwNum(v)}${ch ? `<div class="fwu">${fwNum(u)}</div>` : ''}</td>`;
+        }).join('') + '</tr>').join('');
+      let h = `<table class="fwt"><tr><th></th>${fwHead(d)}</tr>${rows}</table>`;
+      h += `<div class="dim">Bands are ranges of the model's noise input (the JPEG noise σ of the AF box), not of the ISO; the ISO shown is the median of this folder's frames in the band. The small number under a weight is with your balance.</div>`;
+      if (FW.cur >= 0) h += `<div class="fwf">This frame: noise σ ${lvF(+fr.fa_sn, 2)} · ISO ${lvF(+fr.iso, 0)} · band ${FW.cur + 1} of ${d.bands.length}</div>`;
+      else if (fr && fr.mg_model === 'J5') h += '<div class="fwf dim">This frame is scored by the JPEG-only model (J5): the bands do not touch it.</div>';
+      if (scoresOn() && d.preview.length) {
+        h += `<h4>Preview · ${d.preview.length} frames by noise · band, ISO, σ, p old → new, level</h4><table class="fwp">` +
+          d.preview.map(p => {
+            const ch = p.level_old !== p.level_new;
+            return `<tr class="fwr${p.file === fr?.file ? ' cur' : ''}" data-fwf="${esc(p.file)}" title="Go to ${esc(p.file)}: p ${lvF(p.p_old, 2)} → ${lvF(p.p_new, 2)}"><td class="dim">${p.band + 1}</td><td class="r">${lvF(p.iso, 0)}</td><td class="r dim">σ ${lvF(p.fa_sn, 1)}</td><td class="r">${lvF(p.p_old, 2)} → ${lvF(p.p_new, 2)}</td>` +
+              `<td><span class="chip" style="background:${VCOL[p.level_old]}">${esc(VNAME[p.level_old] || p.level_old)}</span>${ch ? ` → <span class="chip" style="background:${VCOL[p.level_new]}">${esc(VNAME[p.level_new] || p.level_new)}</span>` : ''}</td></tr>`;
+          }).join('') + '</table>';
+      } else if (!scoresOn()) h += '<div class="dim">The preview shows levels: hidden while the levels are hidden (H).</div>';
+      return h;
+    }
+    function fwSliders() {
+      const d = FW.d;
+      if (!d) return '';
+      return d.bands.map((b, k) => `<div class="fwsl"><span class="fwb">${k + 1}</span><span class="dim">JPEG</span><input type="range" min="-1" max="1" step="0.05" value="${FW.b[k]}" data-fwk="${k}" aria-label="JPEG to RAW balance, band ${k + 1}" title="Band ${k + 1} (noise σ ${lvF(b.sn_lo, 1)}–${lvF(b.sn_hi, 1)}): JPEG ◀ RAW. Left makes the JPEG inputs count up to 2 times more and the RAW inputs half, right the reverse. Double-click returns the slider to 0."><span class="dim">RAW</span><span class="fwv" data-fwv="${k}">${fwNum(FW.b[k])}</span></div>`).join('');
+    }
+    function fwSummary() {
+      const on = !!FW.d?.apply;
+      return `<i class="sw"></i><span class="lct">Fusion weights</span>${FW.d?.active ? '<span class="chip" style="background:#c9a227">my weights</span>' : ''}<span class="lcs">${on ? 'in use' : 'off'}</span>`;
+    }
+    function fwHistTip(d) {
+      return (d?.history || []).slice(0, 8).map(s => s.t + '  ' + s.id + '  ' + s.b.map(fwNum).join(' ')).join('\n');
+    }
+    function fwHistText(d) {
+      if (!d) return '';
+      return d.history.length ? `latest set ${esc(d.history[0].id)} · ${d.history.length}${d.history.length >= 30 ? '+' : ''} saved (state folder, fusion_user.json)` : 'no set saved yet';
+    }
+    function fwCard() {
+      if (FW.open && FW.dir !== S.dir && !FW.loading) setTimeout(() => fwLoad(), 0);
+      const d = FW.d, on = !!d?.apply;
+      return `<details class="lvc fwc${on ? ' on' : ''}" style="--c:#c9a227"${FW.open ? ' open' : ''} ontoggle="fwToggle(this)"><summary class="lch">${fwSummary()}</summary>` +
+        `<div class="dim">JPEG ◀ ▶ RAW balance per noise band. J5 (JPEG-only frames) is not touched; the shipped model stays as it is.</div>` +
+        `<div id="fwsl">${fwSliders()}</div><div id="fwtools"><button data-fw="reset" title="Reset: put every band balance back to 0 (the shipped weights)">Reset</button>` +
+        `<button data-fw="apply" class="${on ? 'on' : ''}" aria-pressed="${on}" title="Apply to levels: score this folder, the levels, the ranking and the filters with your weights while on; the badge in the top bar shows it. Every rating you give records the weight set in force.">Apply to levels: ${on ? 'on' : 'off'}</button></div>` +
+        `<div id="fwbody">${fwBody()}</div>` +
+        `<div class="dim fwh" title="${esc(fwHistTip(d))}">${fwHistText(d)}</div></details>`;
+    }
+    function fwToggle(el) {
+      FW.open = el.open;
+      if (FW.open && !FW.d) fwLoad();
+      lvFitSide();
+    }
+    function fwRedraw(sliders) {
+      const a = $('#fwbody'), s = $('#fwsl'), c = $('#libview .lvs .fwc');
+      if (c) { c.classList.toggle('on', !!FW.d?.apply); c.querySelector('summary').innerHTML = fwSummary(); const ap = c.querySelector('[data-fw="apply"]'); if (ap) { const on = !!FW.d?.apply; ap.classList.toggle('on', on); ap.setAttribute('aria-pressed', on); ap.textContent = 'Apply to levels: ' + (on ? 'on' : 'off'); } }
+      if (a) a.innerHTML = fwBody();
+      const hl = $('#libview .lvs .fwh');
+      if (hl) { hl.title = fwHistTip(FW.d); hl.innerHTML = fwHistText(FW.d); }
+      if (sliders && s) s.innerHTML = fwSliders();
+      lvFitSide();
+    }
+    async function fwLoad(b) {   // b: a draft for the preview only; without it the server's latest set is shown
+      const tok = ++FW.tok;
+      FW.loading = true;
+      try {
+        const j = await getJSON('/api/fusionweights?d=' + encodeURIComponent(S.dir || '') + (b ? '&b=' + b.join(',') : ''));
+        if (tok !== FW.tok) return;
+        FW.d = j; FW.dir = S.dir;
+        if (!b) FW.b = j.b.slice();
+        fwSetBadge(!!j.active);
+        fwRedraw(!b);
+      } catch (e) { FW.d = FW.d || null; } finally { if (tok === FW.tok) FW.loading = false; }
+    }
+    async function fwPost(body) {
+      FW.rev0 = S.rev; FW.t0 = Date.now();
+      const [code, j] = await postJSON('/api/fusionweights', body);
+      if (code !== 200) { toast('Fusion weights: ' + (j.error || code)); FW.rev0 = null; return; }
+      fwSetBadge(!!j.active);
+      if (j.active !== (FW.d?.active || '') || 'apply' in body) act.set('fw', 'scoring with ' + (j.active ? 'my weights' : 'the shipped weights'), null, 4);
+      if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
+      await fwLoad();
+    }
+    function fwSettle(st) {   // pollDir: the re-scoring after a change shows in the activity area until the frames moved
+      if (FW.rev0 === null) return;
+      if (S.rev !== FW.rev0 || Date.now() - FW.t0 > 10000) { FW.rev0 = null; act.clear('fw'); if (FW.open) fwLoad(); }
+    }
+    document.addEventListener('input', e => {
+      const r = e.target.closest?.('#fwsl input[data-fwk]');
+      if (!r) return;
+      FW.b[+r.dataset.fwk] = +r.value;
+      const v = $(`[data-fwv="${r.dataset.fwk}"]`);
+      if (v) v.textContent = fwNum(+r.value);
+      clearTimeout(FW.t);
+      FW.t = setTimeout(() => fwLoad(FW.b.slice()), 250);
+    });
+    document.addEventListener('change', e => {
+      const r = e.target.closest?.('#fwsl input[data-fwk]');
+      if (!r) return;
+      clearTimeout(FW.t);
+      fwPost({ b: FW.b.slice() });
+    });
+    document.addEventListener('dblclick', e => {
+      const r = e.target.closest?.('#fwsl input[data-fwk]');
+      if (!r) return;
+      r.value = 0; FW.b[+r.dataset.fwk] = 0;
+      fwPost({ b: FW.b.slice() });
+    });
+    document.addEventListener('click', e => {
+      const bt = e.target.closest?.('[data-fw]');
+      if (bt && bt.closest('#libview')) {
+        e.preventDefault();
+        if (bt.dataset.fw === 'reset') fwPost({ b: [0, 0, 0, 0] });
+        else if (bt.dataset.fw === 'apply') fwPost({ apply: !FW.d?.apply });
+        return;
+      }
+      const row = e.target.closest?.('tr[data-fwf]');
+      if (row) { const i = S.view.findIndex(f => f.file === row.dataset.fwf); if (i >= 0) select(i, true); }
+    });
+    document.getElementById('fw-badge')?.addEventListener('click', () => {
+      FW.open = true;
+      if (!lvShown()) lvToggle(); else lvRender();
+    });
     function lvSide(d) {
       // without a view the message is on the panel canvas; on image (no canvas) the column says it
       if (!d || d.error || d.unavailable || !d.region) return LV.mode === 'img' && d && (d.error || d.unavailable) ? `<div class="dim">${esc(d.error || lvWhy(d))}</div>` : '';
@@ -10117,6 +10372,7 @@
       if (d.fallback) h += `<div class="warn" title="${esc(d.fallback.why)}">Fallback: ${esc(lvModeName(d))}</div>`;
       else if (note) h += `<div class="dim">${esc(note)}</div>`;
       h += '<div class="lgb2"><span>bad</span><span>good</span></div>' + LV_ROWS.map(c => lvCard(d, ws, tips, c)).join('');
+      h += fwCard();
       h += `<details class="lvdet"${LV.det ? ' open' : ''} ontoggle="LV.det=this.open;lvFitSide()"><summary>Details</summary>${lvDetails(d)}</details>`;
       if (LV.mode !== 'img') h += '<div class="ro"></div>';
       return h;
@@ -10210,7 +10466,7 @@
       return ` <span class="note" title="${esc('Fusion Score P(sharp) of the AF box' + (fr.mg_why ? ': ' + fr.mg_why : ''))}">merged · ${t}</span>`;
     }
     function lvMergedTitle(m) {
-      return `Fusion Score P(sharp) of the AF box: ${m.model === 'main' ? 'JPEG + RAW features (J5+N2 × JPEG noise)' : 'JPEG-only model J5, ' + m.why}. The same in the JPEG and RAW views.`;
+      return `Fusion Score P(sharp) of the AF box: ${m.model === 'main' ? 'JPEG + RAW features (J5+N2 × JPEG noise)' : 'JPEG-only model J5, ' + m.why}. The same in the JPEG and RAW views.${m.mine ? ' Scored with your own fusion weights (Fusion weights card).' : ''}`;
     }
     function lvMerged(d) {
       const m = d.merged;
@@ -10220,7 +10476,7 @@
       const cov = Math.round((rawGamma ?? 1) * 100);
       const gatedBadge = rawGated ? ` <span class="chip" style="background:#2e7d32">Edge Gated (${cov}% coverage)</span>` : '';
       const rows = m.terms.map(t => `<tr title="${esc(LV_MF[t.name] || t.name)}"><td>${esc(t.name)}</td><td class="r">${t.value == null ? 'missing' : lvF(t.value, 3)}</td><td class="r">${lvF(t.term, 2)}</td><td>${lvWord('merged', t.name, t.value)}</td></tr>`).join('');
-      let h = `<h4>Fusion Score · merged model</h4><div class="lvp" title="${esc(lvMergedTitle(m))}">P(sharp) <b>${lvF(m.p, 3)}</b> ${lvLevelChip(m.p, LV_P_MERGED)}${gatedBadge}<span class="dim">${m.model === 'main' ? 'JPEG + RAW' : 'JPEG only'} · AF box · ISO ${lvF(m.iso, 0)}${m.model === 'main' && m.noise ? ` · noise σ ${lvF(m.noise.value, 2)}${m.noise.clipped ? ' (' + m.noise.clipped + ' limit)' : ''}` : ''}</span></div>`;
+      let h = `<h4>Fusion Score · merged model</h4><div class="lvp" title="${esc(lvMergedTitle(m))}">P(sharp) <b>${lvF(m.p, 3)}</b> ${lvLevelChip(m.p, LV_P_MERGED)}${gatedBadge}<span class="dim">${m.model === 'main' ? (m.mine ? 'JPEG + RAW · my weights' : 'JPEG + RAW') : 'JPEG only'} · AF box · ISO ${lvF(m.iso, 0)}${m.model === 'main' && m.noise ? ` · noise σ ${lvF(m.noise.value, 2)}${m.noise.clipped ? ' (' + m.noise.clipped + ' limit)' : ''}` : ''}</span></div>`;
       if (m.model === 'J5') h += `<div class="warn">JPEG-only model (J5): ${esc(m.why)}.</div>`;
       h += `<table><tr><td>intercept${m.model === 'main' ? ' + noise' : ''}</td><td></td><td class="r">${lvF(m.bias, 2)}</td><td></td></tr>${rows}` +
         `<tr class="sum"><td>z</td><td></td><td class="r">${lvF(m.logit, 2)}</td><td></td></tr></table>` +
@@ -10251,8 +10507,8 @@
       if (!s || !lvShown() || getComputedStyle(s).display === 'none') return;
       const over = () => s.scrollHeight > s.clientHeight + 1 || s.scrollWidth > s.clientWidth + 1;
       s.classList.remove('wide', 'tight');
-      s.classList.toggle('scroll', !!LV.det);   // Details open: the column scrolls
-      if (LV.det || !over()) return;
+      s.classList.toggle('scroll', !!(LV.det || FW.open));   // Details or Fusion weights open: the column scrolls
+      if (LV.det || FW.open || !over()) return;
       if ($('#libview').clientWidth < 900) { s.classList.add('tight'); if (!over()) return; s.classList.remove('tight'); }
       s.classList.add('wide');
       if (over()) s.classList.add('tight');
