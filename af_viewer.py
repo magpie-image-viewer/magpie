@@ -2677,6 +2677,9 @@ FULLS = LRUOnce(
 )  # the full-size JPEGs sent by GET /api/full (about 10 MB each): a zoom-in, a prefetch and a repeat reuse one read_cr3
 EXIFS = LRU(2000)  # EXIF readout fields of frames whose cache rows predate them (GET /api/exif)
 LIBVIEW = libview.Cache()  # library-view results of the last few frames (GET /api/libview)
+ATLAS = libview.Cache(
+    libview.ATLAS_N, libview.ATLAS_BYTES, lambda v: len(v[0])
+)  # rendered library-view atlases: (PNG bytes, why the denoised panel is missing or None) (GET /api/libview/atlas)
 BLURS = LRU(32)  # Blur Meter tiles of the last frames (GET /api/blur; display only)
 FOCUSMAPS = LRU(16)  # whole-frame focus maps of the last frames (GET /api/focusmap; display only)
 MOTIONS = LRU(6)  # Pan Diff windows of the last bursts (GET /api/motion; display only; also stored under motion/)
@@ -3106,7 +3109,7 @@ def caches_info():
             what='Library view, focus map, Defocus map and RAW feature results of the last frames; the Defocus map layers '
             'also sit on disk',
             where='defocus_view/ and memory',
-            entries=f'{mem(LIBVIEW, FOCUSMAPS, DEFOCUSVIEWS, RAWFEAT)} in memory, {len(dvf)} files',
+            entries=f'{mem(LIBVIEW, ATLAS, FOCUSMAPS, DEFOCUSVIEWS, RAWFEAT)} in memory, {len(dvf)} files',
             bytes=dvb,
             buttons=[
                 dict(id='views', label='Reset', tip='Drop the image view results and the Defocus map files', confirm='')
@@ -3172,7 +3175,7 @@ def caches_reset(what, d=None):
             _clear_lru(c)
         return 'previews dropped'
     if what == 'views':
-        for c in (LIBVIEW, FOCUSMAPS, DEFOCUSVIEWS, RAWFEAT, MOTIONS):
+        for c in (LIBVIEW, ATLAS, FOCUSMAPS, DEFOCUSVIEWS, RAWFEAT, MOTIONS):
             _clear_lru(c)
         gone = 0
         for f in _dv_files():
@@ -3749,7 +3752,7 @@ class H(BaseHTTPRequestHandler):
     def log_message(self, fmt, *a):
         pass
 
-    def send(self, code, body, ctype, cache=None, etag=None):
+    def send(self, code, body, ctype, cache=None, etag=None, headers=None):
         if isinstance(body, str):
             body = body.encode()
         self.send_response(code)
@@ -3759,6 +3762,8 @@ class H(BaseHTTPRequestHandler):
             self.send_header('Cache-Control', cache)
         if etag:
             self.send_header('ETag', etag)
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
         self.end_headers()
         if self.command != 'HEAD':
             self.wfile.write(body)
@@ -3870,7 +3875,7 @@ class H(BaseHTTPRequestHandler):
                 return self.json(out)
             if u.path.startswith('/api/scale'):
                 return self.get_scale(u.path, q)
-            if u.path in ('/api/libview', '/api/libview/img'):
+            if u.path in ('/api/libview', '/api/libview/img', '/api/libview/atlas'):
                 return self.get_libview(u.path, q)
             if u.path == '/api/subject':
                 return self.get_subject(q)
@@ -4997,6 +5002,32 @@ class H(BaseHTTPRequestHandler):
                 tracked_save(t)
         return self.json(dict(ok=True, dir=d, burst=b, undone=got))
 
+    def send_atlas(self, ck, make, p, raw, dn):
+        """answer GET /api/libview/atlas: the atlas PNG of the frame's result under key ck (built by make) from the ATLAS
+        cache, rendered in one pass on a miss (the analysis of the frame is not touched on a hit); raw, dn: the RAW
+        decode asked and the denoised panel asked for its cell"""
+
+        def render():
+            res, _ = LIBVIEW.get(ck, make)
+            lay = libview.atlas_layout(res)
+            if lay is None:
+                raise libview.Unavailable('the crop is too large for one atlas')
+            g = why = None
+            if dn and raw:
+                try:
+                    g = denoise.render_grey(res, p)
+                except denoise.Unavailable as e:
+                    why = f'denoised panel: {e}'
+            return libview.render_atlas(res, lay, g), why
+
+        try:
+            (png, why), _ = ATLAS.get(ck + ('|dn' if dn else ''), render)
+        except libview.Unavailable as e:
+            return self.send(404, str(e), 'text/plain')
+        return self.send(
+            200, png, 'image/png', 'private, max-age=3600', headers={'X-Denoise-Why': why} if why else None
+        )
+
     def get_libview(self, path, q):
         """GET /api/libview?p=FILE&blind=0|1[&mode=subject|afsub&src=SOURCE]: what the C++ sharpness library
         sees in the frame's AF box (a multi-point frame: its in-focus points' bounding box), in Subject mode on
@@ -5014,7 +5045,12 @@ class H(BaseHTTPRequestHandler):
         GET /api/libview/img?p=FILE&l=LAYER&k=KEY[&mode=subject|afsub&src=SOURCE][&dec=raw]: one layer as PNG of
         exactly that mode (the reply's URLs name the mode shown) (field/libview.py). With dec=raw, l=denoise is the
         display-only denoised RAW panel of the same region (field/denoise.py); the JSON reply then carries
-        denoise: {label} with its URL in urls, or {why} when the library has no denoiser."""
+        denoise: {label} with its URL in urls, or {why} when the library has no denoiser.
+        GET /api/libview/atlas?p=FILE&k=KEY[&mode=subject|afsub&src=SOURCE][&dec=raw][&dn=1]: every layer of the frame
+        in one PNG (RGBA, lossless: the crop opaque, the overlays with their alpha), rendered in one pass and kept in
+        the ATLAS cache; the JSON reply's atlas {url, w, h, rects} gives each layer's cell [x, y, w, h] (no atlas key
+        when the crop is too large for one image: the page then fetches urls). dn=1 fills the denoised panel's cell
+        (dec=raw); X-Denoise-Why then names why it stays clear."""
         t0 = time.perf_counter()
         p = STORE.allowed(q.get('p'))
         if not p:
@@ -5028,6 +5064,8 @@ class H(BaseHTTPRequestHandler):
         # the layer URLs name the selected subject's box too: a box-only selection (no mask) is drawn in mode box,
         # and the browser would otherwise keep showing the AF box's cached layers under the same URL
         key = libview.key_of(s + ('|sel|%s' % (sel[5],) if sel else ''))
+        if path == '/api/libview/atlas' and q.get('k') != key:
+            return self.send(404, 'the file or the selected subject changed; reload the view', 'text/plain')
         if path == '/api/libview/img':
             if q.get('l') not in libview.LAYERS + (('denoise',) if q.get('dec') == 'raw' else ()):
                 return self.send(400, 'unknown layer', 'text/plain')
@@ -5065,7 +5103,7 @@ class H(BaseHTTPRequestHandler):
                 else 'RAW decode: ' + why
             )
             if why:
-                if path == '/api/libview/img':
+                if path != '/api/libview':
                     return self.send(404, why, 'text/plain')
                 mg, mg_why = self.merged_of(p, s, row)  # the headline does not need the RAW view
                 return self.json(dict(unavailable=why, backend=backend, dec='raw', merged=mg, merged_why=mg_why))
@@ -5076,7 +5114,7 @@ class H(BaseHTTPRequestHandler):
             'afsub': lambda: libview.analyse_subject(row, full_bytes(p), src, afsub=True, raw=raw, path=p),
             'centre': lambda: libview.analyse(row, full_bytes(p), centre=True, raw=raw, path=p),
         }
-        if path == '/api/libview/img' or asked == 'centre':
+        if path != '/api/libview' or asked == 'centre':
             chain = [asked]  # the layers of the mode the JSON reply named, never a fallback
         elif asked == 'box':
             chain = ['box', 'subject'] if src else ['box']
@@ -5084,21 +5122,26 @@ class H(BaseHTTPRequestHandler):
             chain = ['subject', 'box']
         else:
             chain = ['afsub', 'subject', 'box'] if (row.get('masks') or {}).get(src) else ['afsub', 'box', 'subject']
-        if path != '/api/libview/img' and asked != 'centre':
+        if path == '/api/libview' and asked != 'centre':
             chain.append('centre')  # last: the image centre, so the view is never empty
+
+        def lk(m):
+            """the LIBVIEW / ATLAS key of mode m's result for this frame, mask and decode"""
+            ck = (
+                (s + ('|sel|' + row['af_boxes'] if sel else ''))
+                if m == 'box'
+                else f'{s}|centre'
+                if m == 'centre'
+                else f'{s}|{m}|{src}|{mk}'
+            )
+            return ck + ('|raw' if raw else '') + ('' if subject_cpu.REJECT else '|norej')
+
+        if path == '/api/libview/atlas':
+            return self.send_atlas(lk(asked), make[asked], p, raw, q.get('dn') == '1')
         res = first = None
         for m in chain:
             try:
-                ck = (
-                    (s + ('|sel|' + row['af_boxes'] if sel else ''))
-                    if m == 'box'
-                    else f'{s}|centre'
-                    if m == 'centre'
-                    else f'{s}|{m}|{src}|{mk}'
-                )
-                res, cached = LIBVIEW.get(
-                    ck + ('|raw' if raw else '') + ('' if subject_cpu.REJECT else '|norej'), make[m]
-                )
+                res, cached = LIBVIEW.get(lk(m), make[m])
                 break
             except libview.Unavailable as e:
                 first = first or e
@@ -5141,6 +5184,7 @@ class H(BaseHTTPRequestHandler):
             )
         elif not out.get('blind'):
             out['merged'], out['merged_why'] = self.merged_of(p, s, row)
+        atlas = libview.atlas_layout(res)
         ms = '' if m == 'box' else '&mode=centre' if m == 'centre' else f'&mode={m}&src={src}'
         ms += '&dec=raw' if raw else ''
         out.update(
@@ -5150,6 +5194,7 @@ class H(BaseHTTPRequestHandler):
             cached=cached,
             asked=asked,
             urls={n: f'/api/libview/img?p={quote(p)}&l={n}&k={key}{ms}' for n in out['layers']},
+            atlas=atlas,
             mode=m,
             src=src if m in ('subject', 'afsub') else None,
         )
@@ -5159,6 +5204,10 @@ class H(BaseHTTPRequestHandler):
                 out['denoise'] = dict(label=denoise.LABEL, ms=res.get('denoise_ms'))
             else:
                 out['denoise'] = dict(label=denoise.LABEL, why=denoise.reason)
+        if atlas:
+            atlas['url'] = f'/api/libview/atlas?p={quote(p)}&k={key}{ms}'
+        else:
+            out.pop('atlas')
         if m != asked:
             out['fallback'] = dict(to=m, why=str(first))
         out['ms'] = dict(out['ms'], server=round(1e3 * (time.perf_counter() - t0), 1))

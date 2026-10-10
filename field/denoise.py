@@ -240,22 +240,34 @@ def panel(path, region, ref, threads=THREADS):
     )
 
 
-def render(res, path):
-    """PNG bytes of the denoised panel of a libview result (the analysed region of res, on its RAW grey crop),
-    made on first request and then kept with the result (res['png']['denoise'], timings in res['denoise_ms'])"""
+def render_grey(res, path):
+    """uint8 grey array of the denoised panel of a libview result (the analysed region of res, on its RAW grey
+    crop), made on first request and then kept with the result (res['denoise_g'], timings in res['denoise_ms'])"""
     with res['lock']:
-        png = res['png'].get('denoise')
-    if png is not None:
-        return png
+        g = res.get('denoise_g')
+    if g is not None:
+        return g
     if res.get('dec') != 'raw':
         raise Unavailable('the denoised panel needs the RAW decode')
     d, R = res['dbg'], res['R']
     x0, y0 = R[0] + d['x0'], R[1] + d['y0']
     g, ms = panel(path, (x0, y0, x0 + d['w'], y0 + d['h']), d['crop'])
+    with res['lock']:
+        res['denoise_g'] = g
+        res['denoise_ms'] = {k: round(v, 1) if isinstance(v, float) else v for k, v in ms.items()}
+    return g
+
+
+def render(res, path):
+    """PNG bytes of the denoised panel of a libview result (render_grey), kept with the result
+    (res['png']['denoise'])"""
+    with res['lock']:
+        png = res['png'].get('denoise')
+    if png is not None:
+        return png
     buf = io.BytesIO()
-    Image.fromarray(g, 'L').save(buf, 'PNG', compress_level=1)
+    Image.fromarray(render_grey(res, path), 'L').save(buf, 'PNG', compress_level=1)
     png = buf.getvalue()
     with res['lock']:
         res['png']['denoise'] = png
-        res['denoise_ms'] = {k: round(v, 1) if isinstance(v, float) else v for k, v in ms.items()}
     return png
