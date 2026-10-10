@@ -24,8 +24,11 @@ Edge Gated Cross was meant for thin subjects on blurred backgrounds, where the t
 were outside the round (the pool required a level). On the 394 of them with the RAW gate on:
 
 - the level stays `noedge` with or without gating: the Fusion Score needs JPEG edge tiles, so RAW never scores them;
-- the gated pass falls back on 366 of 394 (`raw_gated` False); the RAW edge mask is large (median 39 204 px, about the
-  whole zone), so at high ISO the mask fires on noise and gating degenerates to the ungated sums.
+- the gated pass falls back on 366 of 394 (`raw_gated` False). Correction (eagle, 2026-10-10): the mask is EMPTY there,
+  not full. `raw_mask_px` is the library's count of evaluated pixels, which on fallback is the whole zone (median 39 204 px).
+  `field/rawgate.py` `detect_edge_mask` computes the noise variance on raw DN with the black level still in, so at
+  ISO 12800 the variance is 3-8 times too large and z >= 5 acts as 9-14 sigma: the mask is under-sensitive at every ISO.
+  Eagle's visual check of 6 random noedge crops (agent view, not labels): defocused backgrounds, so JPEG noedge was right.
 
 So the problem the algorithm targets is not reached by it today. Fixing it needs (1) a RAW path that scores frames the
 JPEG calls `noedge`, (2) a noise-robust RAW edge mask at high ISO, and (3) labels on such frames.
