@@ -65,7 +65,10 @@ WIN_GROW = 0.3  # search window: box + WIN_GROW x box side + the last motion, on
 V_KEEP = 0.5  # velocity update: share of the old velocity kept
 DET_GATE = 0.25  # detection accepted with IoU >= this against the reference box ...
 DET_DIST = 0.6  # ... or its centre within this share of the reference box's long side
-DET_SIZE = (0.4, 2.5)  # ... and its area within these ratios of the previous box's area
+DET_SIZE = (0.4, 2.5)  # ... and its area within these ratios of the previous box's area ...
+SIZE_CONF = 0.6  # ... unless it is at least this sure, of the subject's class and nests with the reference box
+SIZE_IN = 0.8  # (a smaller one lies this share inside it, a larger one holds this share of it) and its area
+SIZE_FAR = (0.15, 6.0)  # is within these ratios: a subject that folds or spreads its wings changes size at once
 VIS_OUT = 0.5  # prediction with less than this share inside the frame: the subject is leaving it ...
 NCC_STAY = 0.8  # ... unless a detection or an NCC match at least this strong still holds it
 REACQ_CONF = 0.65  # a lost subject is taken up again by a detection of its class at least this sure,
@@ -74,7 +77,7 @@ MIN_SIDE = 32  # smallest seed box side, full-res px (4 px at the 1/SC tracking 
 AHEAD = 2  # frames read and grey-decoded ahead of the tracker on worker threads (0: none; 2 was as fast as 4)
 VEL_UNKNOWN_COAST = 1  # no motion estimate yet (first step after the seed or a re-acquisition): a detector search that
 # finds nothing is repeated with the region and gate of this many more coasted frames
-VERSION = 't15'  # t15: the Landmark tracker's velocity leaves the camera pan out and its box keeps the seed offset, the Pan Diff tracker seeds mid-burst in both directions, the Target and Eye trackers are gone; t14: Nearest Subject (the detector instance whose mask lies nearest the AF anchor is the tracked subject; Mask Check and Box Ellipse are gone: a tracked frame without a mask keeps the box measurement), the tracker's masks no longer reach the Subject Score, NCC frames report no confidence; t13: the Subject Score of a tracked subject carries the Diffraction Correction (diffraction.subj_row); t12: the Fusion Score has two JPEG inputs, track.measure no longer measures es; t11: the Point Tracker is removed; its stored selections are measured again from their boxes;
+VERSION = 't16'  # t16: a confident detection of the subject's class that nests with the predicted box may change the size beyond DET_SIZE (SIZE_CONF, SIZE_IN, SIZE_FAR), so a folded or spread wing no longer leaves the NCC fallback to keep the old size; t15: the Landmark tracker's velocity leaves the camera pan out and its box keeps the seed offset, the Pan Diff tracker seeds mid-burst in both directions, the Target and Eye trackers are gone; t14: Nearest Subject (the detector instance whose mask lies nearest the AF anchor is the tracked subject; Mask Check and Box Ellipse are gone: a tracked frame without a mask keeps the box measurement), the tracker's masks no longer reach the Subject Score, NCC frames report no confidence; t13: the Subject Score of a tracked subject carries the Diffraction Correction (diffraction.subj_row); t12: the Fusion Score has two JPEG inputs, track.measure no longer measures es; t11: the Point Tracker is removed; its stored selections are measured again from their boxes;
 # t9: Mask Check (removed in t14); t8: Box Ellipse (removed in t14) and the 'best' Subject variant with refitted
 # coefficients; t7: Seed Merge, and the detector gate
 # widened while the velocity is unknown; t6: the subject network's mask and Subject Score (af_viewer.track_subject)
@@ -410,10 +413,28 @@ def _ncc(tr, g, pcx, pcy, bw, bh, bg):
     return best
 
 
+def _nests(d, refs, ar, cls):
+    """a detection d of area ratio ar to the previous box that is outside DET_SIZE but passes the size exception of
+    _pick_det: at least SIZE_CONF sure, of class cls (None: any), ar within SIZE_FAR and nested with one of the
+    reference boxes refs (a smaller one SIZE_IN inside it, a larger one holding SIZE_IN of it) -> bool"""
+    if d['conf'] < SIZE_CONF or not SIZE_FAR[0] <= ar <= SIZE_FAR[1] or (cls is not None and d['cls'] != cls):
+        return False
+    b = d['box']
+    ad = max(1.0, (b[2] - b[0]) * (b[3] - b[1]))
+    for r in refs:
+        ix = max(0.0, min(b[2], r[2]) - max(b[0], r[0])) * max(0.0, min(b[3], r[3]) - max(b[1], r[1]))
+        if ix / (ad if ar < 1.0 else max(1.0, (r[2] - r[0]) * (r[3] - r[1]))) >= SIZE_IN:
+            return True
+    return False
+
+
 def _pick_det(dets, refs, bw, bh, coast, cls):
     """the detection that best matches the reference boxes refs (the prediction, a strong NCC box) of a subject
     of size bw x bh, coasted for `coast` frames and of class cls (None: any): gated on IoU or distance and on size,
-    scored by confidence + IoU - distance, with a bonus for the class -> the detection dict or None"""
+    scored by confidence + IoU - distance, with a bonus for the class. The size gate lets a confident detection of
+    the subject's class change the size beyond DET_SIZE (within SIZE_FAR) when it nests with a reference box: the
+    smaller one lies SIZE_IN inside it, the larger one holds SIZE_IN of it (a weak or distant one is still
+    rejected: the gate stops the jump to another bird or branch) -> the detection dict or None"""
     best, bs = None, -1e9
     a0 = bw * bh
     for d in dets:
@@ -421,7 +442,9 @@ def _pick_det(dets, refs, bw, bh, coast, cls):
         ov = max(iou(b, r) for r in refs)
         dist = min(math.hypot(*(p - q for p, q in zip(_c(b), _c(r)))) for r in refs) / max(bw, bh, 1.0)
         ar = (b[2] - b[0]) * (b[3] - b[1]) / max(a0, 1.0)
-        if not (ov >= DET_GATE or dist <= DET_DIST * (1 + coast)) or not (DET_SIZE[0] <= ar <= DET_SIZE[1]):
+        if not (ov >= DET_GATE or dist <= DET_DIST * (1 + coast)):
+            continue
+        if not DET_SIZE[0] <= ar <= DET_SIZE[1] and not _nests(d, refs, ar, cls):
             continue
         sc_ = d['conf'] + ov - dist + (0.2 if cls is None or d['cls'] == cls else -0.3)
         if sc_ > bs:
