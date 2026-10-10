@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""RAW Edge Width (proposed): the blur of the edges inside the AF window, read from the two green planes of the mosaic.
+"""RAW Edge Width: the blur of the edges inside the AF window, read from the two green planes of the mosaic.
 
 An edge's width is a property of the scene and the optics, not of the noise: the two green planes (G1, G2) see the
 same scene at half a pixel's distance with independent noise, so the cross products of their gradients at three

@@ -1533,6 +1533,7 @@ class Cull:
                 done=len(bad),
                 copied=0,
                 skipped=0,
+                conflict=0,
                 failed=len(bad),
                 running=True,
                 errors=list(bad[:CULL_BATCH_ERRORS]),
@@ -1558,8 +1559,9 @@ class Cull:
                         r = self.copy_into(src, dd)
                     b['copied' if r['status'] == 'copied' else 'skipped'] += 1
                 except CullError as e:
-                    # a different file of that name: skipped and named; no room or another error: failed
-                    b['skipped' if e.code == 409 else 'failed'] += 1
+                    # a different file of that name: a conflict, never overwritten, named in errors; no room or another
+                    # error: failed
+                    b['conflict' if e.code == 409 else 'failed'] += 1
                     if len(b['errors']) < CULL_BATCH_ERRORS:
                         b['errors'].append(f'{os.path.basename(src)}: {e}')
                 except OSError as e:
@@ -1568,13 +1570,14 @@ class Cull:
                         b['errors'].append(f'{os.path.basename(src)}: {type(e).__name__}: {e}')
                 b['done'] += 1
             with self.lock:
-                if b['copied'] or b['skipped']:
+                if b['copied'] or b['skipped'] or b['conflict']:
                     self.remember(str(dd))
         finally:
             b['running'] = False
 
     def batch_status(self, bid):
-        """-> the batch's counters {id, n, done, copied, skipped, failed, running, errors}, or None (unknown id)"""
+        """-> the batch's counters {id, n, done, copied, skipped (the same file is there already), conflict (a different
+        file of that name is there, not overwritten), failed, running, errors}, or None (unknown id)"""
         b = self.batches.get(bid) if isinstance(bid, str) else None
         return None if b is None else {k: (list(v) if k == 'errors' else v) for k, v in b.items() if k != 'cancel'}
 
@@ -2963,8 +2966,10 @@ def manchors_save(t):
 
 
 def marks_load():
-    """marks.json: {folder: {file name: {pick, reject, hero (0 or 1)}}}, the user's picks, rejects and heroes (POST
-    /api/marks); a missing or broken file is empty"""
+    """marks.json: {folder: {file name: {pick, reject, hero (0 or 1), id}}}, the user's picks, rejects and heroes (POST
+    /api/marks); id is the frame's capture time (frame_id), so a mark follows the image and not just the name: Canon's
+    file counter wraps and a card can be re-imported. An entry without id (written before ids) is read as before and
+    gets its id when marks_of finds the frame; a missing or broken file is empty"""
     try:
         with open(MARKS_PATH, encoding='utf-8') as f:
             t = json.load(f)
@@ -2980,6 +2985,33 @@ def marks_save(t):
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(t, f, indent=1)
     os.replace(tmp, MARKS_PATH)
+
+
+def marks_of(d):
+    """-> {file name: {pick, reject, hero}} the marks of folder d that still belong to their frame: an entry whose
+    stored capture id differs from the id of the frame of that name now in the folder is another image (the file
+    counter wrapped, or the card was re-imported) and is left out, but stays in marks.json. An entry without id
+    (written before ids) is migrated: when the frame is known its id is stored, else the entry is kept as it is. The
+    id is not part of the answer"""
+    fmap = (STORE.folders.get(d) or {}).get('fmap') or {}
+    out, dirty = {}, False
+    with MARKS_LOCK:
+        t = marks_load()
+        ents = t.get(d) if isinstance(t.get(d), dict) else {}
+        for nm, m in ents.items():
+            if not isinstance(m, dict):
+                continue
+            fid = frame_id(fmap.get(nm))
+            if m.get('id') and fid and m['id'] != fid:
+                continue
+            if not m.get('id') and fid:
+                m['id'] = fid
+                dirty = True
+            out[nm] = {k: m.get(k, 0) for k in MARK_KEYS}
+        if dirty:
+            t[d] = ents
+            marks_save(t)
+    return out
 
 
 def manchors_of(d, fmap, names):
@@ -3843,6 +3875,9 @@ class H(BaseHTTPRequestHandler):
                 )
                 out['occ'] = dict(on=subject_cpu.REJECT)
                 out['gate'] = rawgate.api_state(st.get('gate'))
+                out['levels'] = list(
+                    merged.LEVELS
+                )  # the Fusion Score's level cut-offs (sharp, likely, unsure) for the help text
                 out['phase'] = st.get('phase') or ''
                 if any(orf.is_orf(p) for p in st['paths']):
                     out['orf'] = dict(
@@ -4822,14 +4857,14 @@ class H(BaseHTTPRequestHandler):
         d = STORE.allowed(q.get('d'), want_dir=True)
         if not d:
             return self.json(dict(error='not under a root'), 403)
-        with MARKS_LOCK:
-            ents = marks_load().get(d)
-        return self.json(dict(marks=ents if isinstance(ents, dict) else {}))
+        return self.json(dict(marks=marks_of(d)))
 
     def post_marks(self):
         """POST /api/marks {d, name, pick?, reject?, hero?}: merge the given flags (0 or 1) into the file's mark in
         marks.json (the state folder) -> {ok, name, mark}. Pick and reject are exclusive: setting one to 1 clears the
-        other; a mark with all three at 0 is dropped. One hero per burst is the page's rule"""
+        other; a mark with all three at 0 is dropped. The mark stores the frame's capture id (frame_id) next to its
+        flags; a stored mark of that name with another id is another image and is replaced. One hero per burst is the
+        page's rule"""
         n = self.clen(4096)
         if n is None:
             return
@@ -4863,6 +4898,9 @@ class H(BaseHTTPRequestHandler):
             t = marks_load()
             ents = t.get(d) if isinstance(t.get(d), dict) else {}
             cur = ents.get(name) if isinstance(ents.get(name), dict) else {}
+            fid = frame_id(((STORE.folders.get(d) or {}).get('fmap') or {}).get(name))
+            if cur.get('id') and fid and cur['id'] != fid:
+                cur = {}  # the file name now holds another image
             mark = {k: int(bool(cur.get(k))) for k in MARK_KEYS}
             mark.update(new)
             if new.get('pick') and 'reject' not in new:
@@ -4872,7 +4910,7 @@ class H(BaseHTTPRequestHandler):
             if mark['pick'] and mark['reject']:
                 return self.json(dict(error='pick and reject are exclusive'), 400)
             if any(mark.values()):
-                ents[name] = mark
+                ents[name] = dict(mark, id=fid or cur['id']) if (fid or cur.get('id')) else mark
             else:
                 ents.pop(name, None)
             if ents:
@@ -5042,11 +5080,11 @@ class H(BaseHTTPRequestHandler):
         the frame's AF box (JPEG and RAW features, field/merged.py; the JPEG-only J5 when the noise gate is off or
         without a RAW, with merged.why), the same in both decodes; merged_why says why it is None. score stays the
         library's own p on the decode shown.
-        GET /api/libview/img?p=FILE&l=LAYER&k=KEY[&mode=subject|afsub&src=SOURCE][&dec=raw]: one layer as PNG of
+        GET /api/libview/img?p=FILE&l=LAYER&k=KEY[&mode=subject|afsub&src=SOURCE][&sel=1][&dec=raw]: one layer as PNG of
         exactly that mode (the reply's URLs name the mode shown) (field/libview.py). With dec=raw, l=denoise is the
         display-only denoised RAW panel of the same region (field/denoise.py); the JSON reply then carries
         denoise: {label} with its URL in urls, or {why} when the library has no denoiser.
-        GET /api/libview/atlas?p=FILE&k=KEY[&mode=subject|afsub&src=SOURCE][&dec=raw][&dn=1]: every layer of the frame
+        GET /api/libview/atlas?p=FILE&k=KEY[&mode=subject|afsub&src=SOURCE][&sel=1][&dec=raw][&dn=1]: every layer of the frame
         in one PNG (RGBA, lossless: the crop opaque, the overlays with their alpha), rendered in one pass and kept in
         the ATLAS cache; the JSON reply's atlas {url, w, h, rects} gives each layer's cell [x, y, w, h] (no atlas key
         when the crop is too large for one image: the page then fetches urls). dn=1 fills the denoised panel's cell
@@ -5058,9 +5096,9 @@ class H(BaseHTTPRequestHandler):
         asked = q.get('mode') if q.get('mode') in ('subject', 'afsub', 'centre') else 'box'
         src = 'yolo' if asked in ('subject', 'afsub') else None
         s = sig(p)
-        sel, sov = (
-            selected_frame(p) if asked not in ('box', 'centre') else (None, None)
-        )  # AF box and centre: no selection counts
+        # AF box and centre: no selection counts, except on the layer and atlas URLs of a reply that used the selection
+        # (sel=1): a box-only selection (no mask) is shown in mode box, and its URLs must resolve the same selection
+        sel, sov = selected_frame(p) if asked not in ('box', 'centre') or q.get('sel') == '1' else (None, None)
         # the layer URLs name the selected subject's box too: a box-only selection (no mask) is drawn in mode box,
         # and the browser would otherwise keep showing the AF box's cached layers under the same URL
         key = libview.key_of(s + ('|sel|%s' % (sel[5],) if sel else ''))
@@ -5186,6 +5224,7 @@ class H(BaseHTTPRequestHandler):
             out['merged'], out['merged_why'] = self.merged_of(p, s, row)
         atlas = libview.atlas_layout(res)
         ms = '' if m == 'box' else '&mode=centre' if m == 'centre' else f'&mode={m}&src={src}'
+        ms += '&sel=1' if sel else ''  # the layer and atlas URLs resolve the same selection (also in mode box)
         ms += '&dec=raw' if raw else ''
         out.update(
             file=os.path.basename(p),
@@ -5568,8 +5607,8 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error=f'{type(e).__name__}: {e}'), 500)
 
     def get_cull_batch_status(self, q):
-        """GET /api/cull/batch/status?id=...: the progress of a bulk copy -> {id, n, done, copied, skipped, failed,
-        running, errors}"""
+        """GET /api/cull/batch/status?id=...: the progress of a bulk copy -> {id, n, done, copied, skipped, conflict,
+        failed, running, errors}"""
         st = CULL.batch_status(q.get('id'))
         if st is None:
             return self.json(dict(error='no such batch'), 404)

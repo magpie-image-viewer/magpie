@@ -28,7 +28,7 @@ import time
 
 import numpy as np
 
-ROOT = '/home/yaro/r52-raws/park1'
+ROOT = os.path.join(os.environ.get('MAGPIE_RAWS', 'raws'), 'park1')  # MAGPIE_RAWS: the root folder of the CR3 raws
 BURSTS = [  # name, folder, first, last (frame numbers)
     ('crow', '101EOSR5', 3242, 3280),
     ('bldg', '100EOSR5', 6731, 6769),
@@ -79,8 +79,7 @@ def setup(cond, models):
     os.environ['MAGPIE_SUBJECT_MODEL'] = os.path.join(models, stem + '.onnx')
     os.environ['MAGPIE_DET_MODE'] = mode
     os.environ.pop('MAGPIE_NCNN_FP16', None)
-    os.environ.setdefault('MAGPIE_SHARPLIB', '/home/yaro/personal-repos/r52-viewer/sharplib/build')
-    os.environ.setdefault('MAGPIE_CANON_CRXFAST', '/home/yaro/personal-repos/r52-viewer/crxfast/build')
+    # MAGPIE_SHARPLIB and MAGPIE_CANON_CRXFAST must point at the library builds (set them in the environment)
 
 
 def load_burst(folder, a, b):

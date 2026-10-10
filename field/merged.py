@@ -10,7 +10,7 @@ measured):
                                (notes/2026-10-06-rawnoise-v3.md, step 3)
   RAW  (N2)  lum_r2post, lum_z2_log10            noise-free fine-detail features of the Bayer mosaic
                                                  (field/rawfeat.py)
-  RAW edge   x_E                                 RAW Edge Width (proposed): minus the shrunk log2 of the edge blur
+  RAW edge   x_E                                 RAW Edge Width: minus the shrunk log2 of the edge blur
                                                  in sensor px, read between the two green planes (field/rawedge.py);
                                                  a frame without a reading (state none or lowsnr, no RAW) gets the
                                                  median
