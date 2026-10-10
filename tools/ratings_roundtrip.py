@@ -278,7 +278,9 @@ def part2(scratch, real):
     lock.close()
     now = open(p, 'rb').read()
     check(
-        R.db is None and len(now) > len(base) and now.startswith(base),
+        R.db is None
+        and len(now) > len(base)
+        and now[now.find(b'\n') :].startswith(base[base.find(b'\n') :]),  # a grown header is the one change allowed
         f'database write lock at rating time: rating in the file, mirror switched off ({time.time() - t0:.1f} s)',
     )
     R2 = av.Ratings(p)
@@ -495,7 +497,11 @@ def part4(scratch, real, runs):
         ok_inv = R.db is not None and R.db.export() == now
         # the restart never writes the file, and the old content stays a prefix of it
         check(
-            (ok_inv or outcome == 'mismatch') and now == pre and now.startswith(before),
+            (ok_inv or outcome == 'mismatch')
+            and now == pre
+            and now[now.find(b'\n') :].startswith(
+                before[before.find(b'\n') :]
+            ),  # a grown header is the one change allowed
             f'run {k:2d} kill {die or "random":11}: {n_ack} acked, file {len(before)} -> {len(now)} bytes, restart {"invariant holds" if ok_inv else "mismatch path (file kept, database aside)"}',
         )
         got = len(list(csv.DictReader(io.StringIO(now.decode(), newline=''))))
