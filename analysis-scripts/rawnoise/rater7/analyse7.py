@@ -20,6 +20,10 @@ Sections (each per stratum and pooled over the scored strata unless noted):
   6 noedge-none     grade shares of the high-noise noedge frames the rescue would not fire on
   7 x_E             AUC of x_E (sharp versus the rest) on state edge items, and the grade shares by state
   8 pulse           per run, the Spearman rank correlation of grade with p_m8 and with p_F1 (mean over runs)
+  9 split           F1 - m8 split in two: M0r (`p_M0`, the merged8 form refit by the F1 procedure and rows, without x_E) sits
+                    between them. Exact / within-one agreement and AUC (sharp vs rest) of m8, M0r and F1, paired differences
+                    F1 - M0r (the x_E part) and M0r - m8 (the refit part), burst bootstrap; mean p shift m8 -> M0r -> F1,
+                    per group and per ISO. Groups: disagree, pooled scored items, the state-edge scored items
 """
 
 import argparse
@@ -291,6 +295,38 @@ def main():
     rr_m, rr_f = np.array(rr_m), np.array(rr_f)
     P('  runs with >= 3 graded frames: %d; mean Spearman grade vs p: m8 %.3f, F1 %.3f (nan runs, flat grades, skipped)'
       % (len(rr_m), np.nanmean(rr_m) if len(rr_m) else float('nan'), np.nanmean(rr_f) if len(rr_f) else float('nan')))  # fmt: skip
+
+    P('\n9 split of F1 - m8 into refit (M0r - m8) and x_E (F1 - M0r); M0r = p_M0, burst bootstrap, %d draws' % a.draws)
+    p0 = np.array([num(r['p_M0']) for r in items])
+    ok = scored & np.isfinite(p0)
+    g9 = {
+        'disagree': np.nonzero(ok & (stra == 'disagree'))[0],
+        'pooled': np.nonzero(ok)[0],
+        'state-edge': np.nonzero(ok & (state == 'edge'))[0],
+    }
+    cl = {'m8': klass(pm), 'M0r': klass(p0), 'F1': klass(pf)}
+    sc = {'m8': pm, 'M0r': p0, 'F1': pf}
+    for st, rows in g9.items():
+        if len(rows) < 8:
+            P('  %-10s n %3d  too few' % (st, len(rows)))
+            continue
+        for nm, fn in (
+            ('exact', lambda c, ix: float((c[ix] == g[ix]).mean())),
+            ('within one', lambda c, ix: float((abs(c[ix] - g[ix]) <= 1).mean())),
+            ('AUC sharp', None),
+        ):
+            if fn is None:
+                v = {k: (lambda ix, k=k: auc(sc[k][ix], g[ix] == 2)) for k in sc}
+            else:
+                v = {k: (lambda ix, k=k: fn(cl[k], ix)) for k in sc}
+            d1 = lambda ix: v['F1'](ix) - v['M0r'](ix)  # noqa: E731
+            d2 = lambda ix: v['M0r'](ix) - v['m8'](ix)  # noqa: E731
+            P('  %-10s %-10s n %3d  m8 %s  M0r %s  F1 %s  F1-M0r %s  M0r-m8 %s' % (st, nm, len(rows), *(f3(boot(v[k], burst, rows, rng, a.draws)) for k in sc), f3(boot(d1, burst, rows, rng, a.draws)), f3(boot(d2, burst, rows, rng, a.draws))))  # fmt: skip
+        P('  %-10s mean p  m8 %.3f  M0r %.3f  F1 %.3f  (M0r-m8 %+.3f, F1-M0r %+.3f)' % (st, pm[rows].mean(), p0[rows].mean(), pf[rows].mean(), (p0 - pm)[rows].mean(), (pf - p0)[rows].mean()))  # fmt: skip
+        for i in (8000, 10000, 12800):
+            r = rows[iso[rows] == i]
+            if len(r):
+                P('    ISO %5d n %3d  mean p  m8 %.3f  M0r %.3f  F1 %.3f  (M0r-m8 %+.3f, F1-M0r %+.3f)' % (i, len(r), pm[r].mean(), p0[r].mean(), pf[r].mean(), (p0 - pm)[r].mean(), (pf - p0)[r].mean()))  # fmt: skip
     txt = '\n'.join(out) + '\n'
     open(os.path.join(a.dir, 'analyse7.txt'), 'w').write(txt)
     print(txt)
