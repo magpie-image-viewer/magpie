@@ -51,7 +51,7 @@ button:disabled{opacity:.35}
 <body><div id="app">
   <div id="top"><span id="scale"></span><b id="pos"></b></div>
   <div id="instr"></div>
-  <div id="stage"><img id="crop" alt=""><img id="hl" alt=""><div id="zone"></div></div>
+  <div id="stage"><img id="crop" alt="" onload="paint()"><img id="hl" alt="" onload="paint()"><div id="zone"></div></div>
   <div id="status"></div>
   <div id="cards"></div>
   <div id="info"></div>
@@ -104,6 +104,7 @@ function atFit(){return Math.abs(V.s-V.fit)<=V.fit*0.002;}
 function paint(){
   const x=items[cur].x,im=$('crop'),h=$('hl'),z=$('zone');
   for(const e of [im,h]){e.style.width=x.size[0]*V.s+'px';e.style.height=x.size[1]*V.s+'px';e.style.left=V.tx+'px';e.style.top=V.ty+'px';e.classList.toggle('up',V.s>1.0001);}
+  for(const e of [im,h])e.style.visibility=e.naturalWidth===x.size[0]&&e.naturalHeight===x.size[1]?'visible':'hidden';  // the bitmap of the previous item (another size) is never stretched to this item's box while the new one loads
   z.style.left=V.tx+x.zone[0]*V.s+'px';z.style.top=V.ty+x.zone[1]*V.s+'px';z.style.width=x.zone[2]*V.s+'px';z.style.height=x.zone[3]*V.s+'px';
   $('scale').textContent=(atFit()?'Fit ':'')+Math.round(V.s*100)+' %';
 }
@@ -129,6 +130,7 @@ function render(){
   const it=items[cur];
   $('pos').textContent=`${cur+1} / ${items.length}`;
   $('crop').src='img/'+cur+'_x.jpg';
+  for(const d of [1,2])if(items[cur+d])new Image().src='img/'+(cur+d)+'_x.jpg';  // warm the cache of the next two crops
   initView();setHl();
   cfg.cards.forEach((c,i)=>{
     const d=it.cards[i],e=$('b_'+c.key),im=e.querySelector('img');
