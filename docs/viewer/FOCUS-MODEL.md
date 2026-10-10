@@ -473,7 +473,7 @@ With scores hidden (H) the view leaves out the decision (terms, `p`, level), but
 
 ## Merged model (JPEG + RAW)
 
-Algorithm map names: Fusion Score, RAW Detail (the RAW features), RAW Edge Width *(proposed)* ([ALGORITHMS.md](ALGORITHMS.md)).
+Algorithm map names: Fusion Score, RAW Detail (the RAW features), RAW Edge Width ([ALGORITHMS.md](ALGORITHMS.md)).
 
 `field/merged.py` (`MODEL_V` `merged9`) gives the probability that the AF box is sharp from five features (the fifth, `x_E`, is described under *RAW Edge Width input* below; the account up to there is that of four): the two JPEG features of the frame (`fa_p`, the library p of the AF box; `fa_tile75`, the library's steepness of the sharpest tiles) and two fine-detail features of the Bayer mosaic (`lum_r2post`, `lum_z2_log10`, `field/rawfeat.py`, computed by `field/rawfeat_cpp.py` through the C++ library when it has the export, else numpy). It is a logistic regression with a measured-noise interaction, `Ln = clip(log2(fa_sn / s0), lo, hi)`, where `fa_sn` is the C++ library's JPEG noise σ of the same region (the AF box's own `fa_sn`; another region's own for a region the caller measures):
 
