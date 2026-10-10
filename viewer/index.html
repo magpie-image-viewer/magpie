@@ -8841,7 +8841,7 @@
       D('defocus', dfWanted() && !!DF.key && !DF.d && !DF.err, 'computing the defocus map…', null, 3);
       D('subject', !!fr && subjPending(fr), 'loading the subject…', null, 4);
       D('libview', lvShown() && !!LV.sw, 'loading the library view…', null, 4);
-      D('lvmaps', lvShown() && !!(LV.nx || LV).data?.urls && lvNeeded((LV.nx || LV).data).some(k => (k === 'band' || k === 'tex2' || k === 'tex3') && (LV.nx || LV).want[k] && !(LV.nx || LV).bmp[k]), 'computing the band detail / texture map…', null, 4);
+      D('lvmaps', lvShown() && !!(LV.nx || LV).data?.urls && lvNeeded((LV.nx || LV).data, (LV.nx || LV).want).some(k => (k === 'band' || k === 'tex2' || k === 'tex3' || ((k === 'atlas' || k === 'atlasdn') && (LV.lay.band || LV.lay.tex))) && (LV.nx || LV).want[k] && !(LV.nx || LV).bmp[k]), 'computing the band detail / texture map…', null, 4);
       D('bscale', S.mode === 'view' && BS.on && !BS.data && !!bsPath(), 'measuring the blur scale…', null, 4);
       D('exif', EX.pending.size > 0, 'reading settings…', null, 6);
       D('tapend', !!TA.pending, 'placing stored selections…', null, 6);
@@ -9102,6 +9102,15 @@
     }
     function lvShown() { return LV.on && S.mode === 'view'; }
     function lvOnImage(fr) { return lvShown() && LV.mode === 'img' && LV.data?.region && !!fr && LV.path === S.dir + '/' + fr.file && fr.file === curFrame()?.file; }   // only while the canvas shows the selected frame
+    // The layers of the shown frame sit in one atlas image (LV.bmp.atlas, with the denoised panel LV.bmp.atlasdn): a layer is
+    // drawn from its cell (LV.data.atlas.rects[layer] = [x, y, w, h]); without an atlas (a crop too large for one) each layer is its own bitmap.
+    function lvHas(k, b = LV.bmp) { return !!(LV.data?.atlas ? (b.atlasdn || b.atlas) && LV.data.atlas.rects[k] : b[k]); }
+    function lvBlit(ctx, k, s = 1) {
+      const b = LV.bmp, a = LV.data?.atlas;
+      if (!a) return ctx.drawImage(b[k], 0, 0, b[k].width * s, b[k].height * s);
+      const r = a.rects[k];
+      ctx.drawImage(b.atlasdn || b.atlas, r[0], r[1], r[2], r[3], 0, 0, r[2] * s, r[3] * s);
+    }
     function lvDrop() { for (const b of Object.values(LV.bmp)) b?.close?.(); LV.bmp = {}; LV.want = {}; LV.dnWhy = ''; }
     // the denoised RAW panel under the crop (display only, field/denoise.py): RAW decode, side by side or full
     function lvDn(d) { return S.dn && LV.dec === 'raw' && LV.mode !== 'img' && !!d?.denoise; }
@@ -9165,7 +9174,10 @@
       else if (!k && LV.fb && d && !d.unavailable && !d.error) toast(`Library view: back to ${lvModeName(d)}`);
       if (d && !d.retry) LV.fb = k;
     }
-    function lvNeeded(d = LV.data) {
+    // The layers to have decoded: with an atlas (d.atlas, every layer of the frame in one image) its one image, 'atlasdn'
+    // when the denoised panel is shown too; without one (a crop too large for it) the layers on, one image each.
+    function lvNeeded(d = LV.data, want = LV.want) {
+      if (d?.atlas) return [lvDn(d) && want.atlasdn !== 'fail' ? 'atlasdn' : 'atlas'];
       const L = LV.lay, n = [];
       if (LV.mode !== 'img') n.push('crop');
       if (L.grain) n.push('grain');
@@ -9183,23 +9195,28 @@
       dfEnsure();
       if (!d || !d.urls) return;
       const shown = bmp === LV.bmp;
-      const todo = lvNeeded(d).filter(k => !bmp[k] && !want[k] && d.urls[k]);
+      const url = k => k === 'atlas' ? d.atlas.url : k === 'atlasdn' ? d.atlas.url + '&dn=1' : d.urls[k];
+      // 'atlasdn' holds everything 'atlas' does: one of them is enough to draw
+      const todo = lvNeeded(d, want).filter(k => !bmp[k] && !want[k] && url(k) && !(k === 'atlas' && bmp.atlasdn));
       if (!todo.length) return;
       for (const k of todo) want[k] = true;
       tkInd();
       await Promise.all(todo.map(async k => {
         try {
-          const r = await fetch(d.urls[k]);
+          const r = await fetch(url(k));
           if (!r.ok) throw new Error(await r.text());
           const b = await decode(await r.blob());
           if (tok !== LV.tok) return b.close();
           bmp[k] = b;
+          if (k === 'atlasdn' && shown) LV.dnWhy = r.headers.get('X-Denoise-Why') || '';
         } catch (e) {
           if (tok !== LV.tok) return;
           if (k === 'denoise') { if (shown) LV.dnWhy = e.message || 'failed'; }   // said once, not asked again for this frame
+          else if (k === 'atlasdn') { want[k] = 'fail'; if (shown) LV.dnWhy = e.message || 'failed'; }   // the atlas without the panel follows
           else delete want[k];
         }
       }));
+      if (want.atlasdn === 'fail' && !bmp.atlas && !bmp.atlasdn && tok === LV.tok) return lvFetchLayers(tok, d, bmp, want);
       if (tok !== LV.tok) return;
       tkInd();
       if (!shown) return;           // a staged refresh is drawn by the swap that follows
@@ -9906,14 +9923,14 @@
       ctx.fillStyle = '#0c0c0d'; ctx.fillRect(0, 0, cw, ch);
       const d = LV.data;
       LV.geo = LV.geo2 = null;
-      if (!d || !d.region || LV.path !== bsPath() || !LV.bmp.crop) return;
+      if (!d || !d.region || LV.path !== bsPath() || !lvHas('crop')) return;
       // RAW: the canvas splits into the crop above and the denoised panel below, same scale, same x, same rotation
       const dn = lvDn(d), lab = 20 * dpr, hh = dn ? Math.floor((ch - lab) / 2) : ch;
       const g = lvGeo({ width: cw, height: hh }, d, rot(curFrame()));
       LV.geo = g;
       lvApply(ctx, g);
       ctx.imageSmoothingEnabled = g.z < 1; ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(LV.bmp.crop, 0, 0);
+      lvBlit(ctx, 'crop');
       lvLayers(ctx, g.z);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       if (!dn) return;
@@ -9921,11 +9938,11 @@
       ctx.font = `600 ${11 * dpr}px Segoe UI, Tahoma, sans-serif`; ctx.textBaseline = 'middle';
       ctx.textAlign = 'left'; ctx.fillStyle = '#b8b8b8';
       ctx.fillText(d.denoise.label, Math.max(6 * dpr, g.ox), hh + lab / 2);
-      if (LV.bmp.denoise) {
+      if (LV.data.atlas ? LV.bmp.atlasdn : LV.bmp.denoise) {
         LV.geo2 = g2;
         lvApply(ctx, g2);
         ctx.imageSmoothingEnabled = g.z < 1; ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(LV.bmp.denoise, 0, 0);
+        lvBlit(ctx, 'denoise');
         ctx.setTransform(1, 0, 0, 1, 0, 0);
       } else {
         ctx.textAlign = 'center'; ctx.fillStyle = LV.dnWhy || d.denoise.why ? '#d08770' : '#8a8a8a';
@@ -9934,17 +9951,17 @@
     }
     // the layers in crop pixels; ctx maps crop pixels to canvas pixels, z canvas pixels per crop pixel
     function lvLayers(ctx, z) {
-      const d = LV.data, b = LV.bmp, L = LV.lay, dpr = window.devicePixelRatio || 1, px = 1 / z;
+      const d = LV.data, L = LV.lay, dpr = window.devicePixelRatio || 1, px = 1 / z;
       ctx.imageSmoothingEnabled = false;
-      if (L.grain && b.grain) ctx.drawImage(b.grain, 0, 0, b.grain.width * 2, b.grain.height * 2);
+      if (L.grain && lvHas('grain')) lvBlit(ctx, 'grain', 2);
       const ek = LV.gate === 'n' ? 'edges_n' : 'edges_c';
       if (L.defocus && dfReady()) dfLayer(ctx, z, d.region.x0, d.region.y0, [0, 0, d.region.w, d.region.h]);
-      if (L.band && b.band) ctx.drawImage(b.band, 0, 0);
+      if (L.band && lvHas('band')) lvBlit(ctx, 'band');
       const tk = LV.tb === 'b3' ? 'tex3' : 'tex2';
-      if (L.tex && b[tk]) ctx.drawImage(b[tk], 0, 0);
-      if (L.edges && b[ek]) ctx.drawImage(b[ek], 0, 0);
-      if (L.points && b.points) ctx.drawImage(b.points, 0, 0);
-      if (L.raw_mask && b.raw_mask) ctx.drawImage(b.raw_mask, 0, 0);
+      if (L.tex && lvHas(tk)) lvBlit(ctx, tk);
+      if (L.edges && lvHas(ek)) lvBlit(ctx, ek);
+      if (L.points && lvHas('points')) lvBlit(ctx, 'points');
+      if (L.raw_mask && lvHas('raw_mask')) lvBlit(ctx, 'raw_mask');
       if (L.blocks) {
         const n = d.noise.block;
         ctx.lineWidth = px; ctx.strokeStyle = 'rgba(140,210,255,.85)';
