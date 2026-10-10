@@ -614,7 +614,8 @@ def analyse(row, jpg, centre=False, raw=None, path=None):
 
 def raw_features(path, row):
     """the merged model's two RAW features of the frame's AF box (field/rawgate.py features, on the Bayer mosaic
-    that field/rawcrop.py decodes): dict(lum_r2post, lum_z2_log10, backend, decoder, window, ms); raise
+    that field/rawcrop.py decodes): dict(lum_r2post, lum_z2_log10, edge (the RAW Edge Width reading), backend, decoder,
+    window, ms); raise
     Unavailable(why) when the frame has no single AF box, is not a CR3 or no RAW decoder loads. The analysis
     pass stores them in the row (rawgate.add_to_row); this computes them on demand for a row without them."""
     af_box(row)
@@ -658,7 +659,7 @@ def merged_view(fr, row, rawf, why_raw=None):
     if _f(feats['fa_p']) is None or merged.no_edge(feats):
         return None
     if rawf:
-        feats.update({k: rawf.get(k) for k in merged.RAW})
+        feats.update({k: rawf.get(k) for k in merged.RAW + merged.EDGE})
     out = merged.explain(feats)
     out.update(
         iso=_f(fr.get('iso')),

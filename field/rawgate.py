@@ -85,7 +85,38 @@ RAW_COLS = (
     'raw_gated',
     'raw_gamma',
     'raw_mask_px',
-)  # the last two are written by score_frames (the Frame Noise chain), the rest by add_to_row
+    'raw_ew_x',
+    'raw_ew_s',
+    'raw_ew_se',
+    'raw_ew_state',
+    'raw_ew_core',
+    'raw_ew_share',
+)  # raw_a_used and raw_step are written by score_frames (the Frame Noise chain), the rest by add_to_row
+EDGE_KEYS = (
+    ('x_E', 'raw_ew_x'),
+    ('ew_s', 'raw_ew_s'),
+    ('ew_se', 'raw_ew_se'),
+    ('ew_state', 'raw_ew_state'),
+    ('ew_core', 'raw_ew_core'),
+    ('ew_share', 'raw_ew_share'),
+)  # (key of features() and stored(), row column): RAW Edge Width, read with the frame's own noise slope in the pass
+
+
+def edge_fields(edge):
+    """rawedge.read() result (or None) as the flat keys of EDGE_KEYS: NaN where there is no number, None for a missing
+    state"""
+    e = edge or {}
+    num = lambda v: math.nan if v is None else float(v)
+    return dict(
+        x_E=num(e.get('x_E')),
+        ew_s=num(e.get('s_hat')),
+        ew_se=num(e.get('se')),
+        ew_state=e.get('state'),
+        ew_core=num(e.get('core')),
+        ew_share=num(e.get('share')),
+    )
+
+
 SUMS_KEYS = ('S_B2', 'S_REF', 'n_B2', 'n_REF', 'w2', 'mean', 'ob')  # the a-independent sums of rawfeat.lum_features
 WORKER_THREADS = max(1, int(os.environ.get('MAGPIE_CANON_RAW_THREADS', '1') or 1))  # crxfast threads per pool worker
 
@@ -667,11 +698,13 @@ def detect_edge_mask(win, ph, origin, a, obv, black, dilate_r=3, z_thresh=5.0, r
 
 
 def features(path, row, threads=0):
-    """the two RAW features of the frame's AF box: dict(lum_r2post, lum_z2_log10, backend, decoder, window, ms);
+    """the RAW features of the frame's AF box: dict(lum_r2post, lum_z2_log10, edge, backend, decoder, window, ms);
     lum_r2post carries the Diffraction Correction (field/diffraction.py) when the row has the aperture and the pixel
-    pitch; raise Unavailable(why). One decode covers the analysis window and the optical-black strip (the same rows).
+    pitch; edge is the RAW Edge Width reading of the same window (field/rawedge.read, with the frame's own noise slope;
+    None when that is unusable); raise Unavailable(why). One decode covers the analysis window and the optical-black
+    strip (the same rows).
     threads: rawfeat_cpp threads (0: the library default)"""
-    from field import diffraction, framenoise, rawfeat, rawfeat_cpp
+    from field import diffraction, framenoise, rawedge, rawfeat, rawfeat_cpp
 
     rd = _noise_read(path, row)
     inf, est, obv, win = rd['inf'], rd['est'], rd['obv'], rd['win']
@@ -716,16 +749,24 @@ def features(path, row, threads=0):
         if GATED_CROSS:
             gated = {k: f.get(k) for k in ('raw_gated', 'raw_gamma', 'raw_mask_px')}
     t3 = time.perf_counter()
+    edge = None
+    if math.isfinite(float(est['a'])) and float(est['a']) > 0:  # RAW Edge Width: the frame's own slope, the same window
+        try:
+            edge = rawedge.read(win, inf['ph'], (sx0, sy0), float(est['a']), obv, inf['black'], inf['white'])
+        except Exception:  # a failed edge reading must not lose the two features
+            edge = None
+    t4 = time.perf_counter()
     return dict(
         lum_r2post=lum_r2post,
         lum_z2_log10=lum_z2_log10,
+        **edge_fields(edge),
         **gated,
         backend=rawfeat_cpp.backend(),
         decoder=inf['backend'],
         window=[sx0, sy0, sx1, sy1],
         noise=noise,
         sums=sums,
-        ms=dict(decode=rd['ms_decode'], noise=rd['ms_noise'], features=1e3 * (t3 - t2)),
+        ms=dict(decode=rd['ms_decode'], noise=rd['ms_noise'], features=1e3 * (t3 - t2), edge=1e3 * (t4 - t3)),
     )
 
 
@@ -741,10 +782,12 @@ def add_to_row(path, row):
     features, as row columns RAW_COLS (raw_gate 'on' / 'off' / 'fail'; raw_why the reason; lum_* NaN unless
     computed). The frame's open RAW handle is dropped afterwards (one frame per call). Frame Noise: the row also gets
     the frame's own noise estimate (raw_a, raw_a_se, raw_bins, raw_mw, raw_bg, raw_contam, raw_nbits) and the a-independent sums of
-    the RAW features (raw_sums); lum_* are filled here only when the frame's own a passes step 1 of the chain
+    the RAW features (raw_sums), and the RAW Edge Width reading made with that slope (raw_ew_*; the x_E, s and se columns stay NaN where
+    the state is none or lowsnr); lum_* are filled here only when the frame's own a passes step 1 of the chain
     (framenoise.resolve), else NaN until score_frames resolves the frame with the folder's other frames."""
     nan = math.nan
     out = dict(lum_r2post=nan, lum_z2_log10=nan, raw_dec='', raw_ms=nan, raw_gv=GATE_V)
+    out.update({col: ('' if col == 'raw_ew_state' else nan) for _, col in EDGE_KEYS})
     on, why = gate(row)
     if str(path).lower().endswith('.orf'):
         on, why = False, 'not a CR3 (the RAW features decode CR3 only)'
@@ -771,6 +814,7 @@ def add_to_row(path, row):
                 raw_sums=pack_sums(f['sums']),
             )
             out.update({k: f[k] for k in ('raw_gated', 'raw_gamma', 'raw_mask_px') if k in f})  # only when GATED_CROSS
+            out.update({col: f[k] for k, col in EDGE_KEYS if f[k] is not None and f[k] == f[k]})  # NaN stays unset
         except Unavailable as e:
             out.update(raw_gate='fail', raw_why=f'no RAW features: {e}')
         except Exception as e:  # a decoder or library error must not lose the row
@@ -829,8 +873,9 @@ def noise_of(row):
 def stored(row):
     """the RAW features stored in a row by add_to_row: (features dict or None, why or None); (None, None) when
     the row has no gate result (a row from another backend, or not a single-box frame). The features follow the
-    frame's noise slope from the Frame Noise chain (noise_of) and the Diffraction Correction of the row; features
-    also carries noise_a and noise_step (the step's name)"""
+    frame's noise slope from the Frame Noise chain (noise_of) and the Diffraction Correction of the row; the RAW Edge
+    Width reading (x_E, ew_s, ew_se, ew_state, ew_core, ew_share; NaN / None where the frame has none) is the one the
+    pass made with the frame's own slope; features also carries noise_a and noise_step (the step's name)"""
     from field import diffraction, framenoise, rawfeat
 
     g = row.get('raw_gate')
@@ -849,9 +894,13 @@ def stored(row):
         )
     lum = rawfeat.lum_from_sums(sums, a, diffraction.r2_shift(row) or 0.0)
     gm, mp = _f(row.get('raw_gamma')), _f(row.get('raw_mask_px'))
+    ew = {k: _f(row.get(col)) for k, col in EDGE_KEYS}
+    st = row.get('raw_ew_state')
+    ew['ew_state'] = st if isinstance(st, str) and st else None  # a missing cell reads back as NaN
     return dict(
         lum_r2post=lum['lum_r2post'],
         lum_z2_log10=lum['lum_z2_log10'],
+        **ew,
         raw_gated=bool(_f(row.get('raw_gated')) == 1.0),  # NaN (a row without the column) reads as not gated
         raw_gamma=gm if math.isfinite(gm) else 1.0,
         raw_mask_px=int(mp) if math.isfinite(mp) else 0,
@@ -931,7 +980,7 @@ def score_frames(df):
         if rawf is None and why is None:
             why = 'the row was analysed before the RAW step (clear the cache to analyse the folder again)'
         if rawf:
-            feats.update({k: rawf[k] for k in merged.RAW})
+            feats.update({k: rawf[k] for k in merged.RAW + merged.EDGE})
         if merged.no_edge(feats):
             WHY[i] = merged.NOEDGE_WHY
             continue

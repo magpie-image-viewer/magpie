@@ -250,11 +250,17 @@ FRAME_COLS = [
     'raw_why',
     'raw_a_used',
     'raw_step',
+    'raw_ew_x',
+    'raw_ew_state',
+    'raw_ew_s',
+    'raw_ew_se',
+    'raw_ew_core',
+    'raw_ew_share',
     'diff',
     'diff_neff',
     'diff_sa',
     'diff_dr2',
-]  # merged model (field/rawgate.py score_frames); the last four: Diffraction Correction (field/diffraction.py)
+]  # merged model (field/rawgate.py score_frames); raw_ew_*: RAW Edge Width (field/rawedge.py); the last four: Diffraction Correction (field/diffraction.py)
 FRAME_COLS += [
     c for c in fastmeta.KEYS if c not in FRAME_COLS
 ]  # R5 Mark II maker-note tags (field/fastmeta.py KEYS), empty elsewhere

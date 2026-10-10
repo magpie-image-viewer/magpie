@@ -1961,6 +1961,7 @@ def measure(path, jpg, row, box):
     feats['fa_p'] = lp
     feats['fa_tile75'] = diffraction.tile75(r)
     feats.update({k: r.get(k) for k in merged.RAW})
+    feats['x_E'] = r.get('raw_ew_x')  # RAW Edge Width of this box (the pass's own reading in add_to_row)
     num = lambda v: float(v) if v is not None and np.isfinite(float(v)) else None
     out = dict(
         box=ib,
@@ -1971,6 +1972,7 @@ def measure(path, jpg, row, box):
         fa_sn=num(r.get('fa_sn')),
         lum_r2post=num(r.get('lum_r2post')),
         lum_z2_log10=num(r.get('lum_z2_log10')),
+        x_E=num(r.get('raw_ew_x')),
     )
     if num(lp) is None:
         out.update(p=None, level='nodata', model=None)
