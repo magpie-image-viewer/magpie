@@ -313,20 +313,6 @@ def load(candidates=None):
                 lib.sharp_measure_debug.argtypes = lib.sharp_measure.argtypes + [P(Debug)]
                 lib.sharp_free_debug.restype = None
                 lib.sharp_free_debug.argtypes = [P(Debug)]
-            if hasattr(lib, 'sharp_eye_detect'):
-                imgapi.check_struct(lib, 'sharp', 35, SharpEyeResult)
-                lib.sharp_eye_detect.restype = i32
-                lib.sharp_eye_detect.argtypes = [P(imgapi.IcImage), ctypes.c_float, ctypes.c_float, P(SharpEyeResult)]
-            if hasattr(lib, 'sharp_head_step'):
-                imgapi.check_struct(lib, 'sharp', 36, SharpHeadStepResult)
-                lib.sharp_head_step.restype = i32
-                lib.sharp_head_step.argtypes = [
-                    P(imgapi.IcImage),
-                    P(imgapi.IcImage),
-                    ctypes.c_float,
-                    ctypes.c_float,
-                    P(SharpHeadStepResult),
-                ]
             if hasattr(lib, 'sharp_patch_saliency'):
                 imgapi.check_struct(lib, 'sharp', 37, SharpPatchSaliencyResult)
                 lib.sharp_patch_saliency.restype = i32
@@ -550,6 +536,19 @@ def debug_dict(d):
     return out
 
 
+def _bind_lazy(lib, name, struct_id, cls, argtypes):
+    """bind one optional library function the first time it is called: the struct size check and the ctypes
+    signature. The eye and head functions are not used by the viewer, so a size mismatch of their result structs must
+    not take the box backend down at load; it raises ImgError in the caller instead. Returns nothing."""
+    fn = getattr(lib, name)
+    if getattr(fn, '_magpie_bound', False):
+        return
+    imgapi.check_struct(lib, 'sharp', struct_id, cls)
+    fn.restype = ctypes.c_int32
+    fn.argtypes = argtypes
+    fn._magpie_bound = True
+
+
 def eye_detect(img, r_min=6.0, r_max=24.0):
     """Detect bird eye within a grayscale image crop using FRST (sharp_eye_detect).
     img: 2-D uint8 array.
@@ -558,6 +557,14 @@ def eye_detect(img, r_min=6.0, r_max=24.0):
     lib = _lib or load()
     if lib is None or not hasattr(lib, 'sharp_eye_detect'):
         raise RuntimeError(f'libsharp has no sharp_eye_detect: {error}')
+    P = ctypes.POINTER
+    _bind_lazy(
+        lib,
+        'sharp_eye_detect',
+        35,
+        SharpEyeResult,
+        [P(imgapi.IcImage), ctypes.c_float, ctypes.c_float, P(SharpEyeResult)],
+    )
     im, _keep = imgapi.view(img, imgapi.IC_GREY)
     res = SharpEyeResult()
     rc = lib.sharp_eye_detect(ctypes.byref(im), float(r_min), float(r_max), ctypes.byref(res))
@@ -573,6 +580,14 @@ def head_step(ref_head, cur_crop, ref_eye_x, ref_eye_y):
     lib = _lib or load()
     if lib is None or not hasattr(lib, 'sharp_head_step'):
         raise RuntimeError(f'libsharp has no sharp_head_step: {error}')
+    P = ctypes.POINTER
+    _bind_lazy(
+        lib,
+        'sharp_head_step',
+        36,
+        SharpHeadStepResult,
+        [P(imgapi.IcImage), P(imgapi.IcImage), ctypes.c_float, ctypes.c_float, P(SharpHeadStepResult)],
+    )
     im_ref, _k1 = imgapi.view(ref_head, imgapi.IC_GREY)
     im_cur, _k2 = imgapi.view(cur_crop, imgapi.IC_GREY)
     res = SharpHeadStepResult()

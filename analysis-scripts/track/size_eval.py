@@ -18,10 +18,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 import det_speed_eval as D
 
-MODELS = '/home/yaro/personal-repos/r52-viewer/magpie/models'
-B68 = ('b68', '/home/yaro/personal-repos/r52-viewer/magpie-data/_scratch/track-size/raws', 1232, 1277)
+MODELS = os.environ.get('MAGPIE_MODELS', 'models')  # the folder of the ONNX models
+SCR = os.environ.get('MAGPIE_SCRATCH', 'scratch')  # the scratch folder of the track-size and det-speed runs
+B68 = ('b68', os.path.join(SCR, 'track-size', 'raws'), 1232, 1277)
 B68_SEED = (2682, 1635, 3520, 2288)
-SCR = '/home/yaro/personal-repos/r52-viewer/magpie-data/_scratch'
 
 
 def run(tag, out):
@@ -29,8 +29,7 @@ def run(tag, out):
     os.environ['MAGPIE_SUBJECT_MODEL'] = os.path.join(MODELS, 'yolo11m-seg.onnx')
     os.environ['MAGPIE_DET_MODE'] = 'fast'
     os.environ.pop('MAGPIE_NCNN_FP16', None)
-    os.environ.setdefault('MAGPIE_SHARPLIB', '/home/yaro/personal-repos/r52-viewer/sharplib/build')
-    os.environ.setdefault('MAGPIE_CANON_CRXFAST', '/home/yaro/personal-repos/r52-viewer/crxfast/build')
+    # MAGPIE_SHARPLIB and MAGPIE_CANON_CRXFAST must point at the library builds (set them in the environment)
     from field import cr3, subject, tjdec, track
 
     assert subject.session() is not None

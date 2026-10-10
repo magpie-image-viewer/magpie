@@ -2966,8 +2966,10 @@ def manchors_save(t):
 
 
 def marks_load():
-    """marks.json: {folder: {file name: {pick, reject, hero (0 or 1)}}}, the user's picks, rejects and heroes (POST
-    /api/marks); a missing or broken file is empty"""
+    """marks.json: {folder: {file name: {pick, reject, hero (0 or 1), id}}}, the user's picks, rejects and heroes (POST
+    /api/marks); id is the frame's capture time (frame_id), so a mark follows the image and not just the name: Canon's
+    file counter wraps and a card can be re-imported. An entry without id (written before ids) is read as before and
+    gets its id when marks_of finds the frame; a missing or broken file is empty"""
     try:
         with open(MARKS_PATH, encoding='utf-8') as f:
             t = json.load(f)
@@ -2983,6 +2985,33 @@ def marks_save(t):
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(t, f, indent=1)
     os.replace(tmp, MARKS_PATH)
+
+
+def marks_of(d):
+    """-> {file name: {pick, reject, hero}} the marks of folder d that still belong to their frame: an entry whose
+    stored capture id differs from the id of the frame of that name now in the folder is another image (the file
+    counter wrapped, or the card was re-imported) and is left out, but stays in marks.json. An entry without id
+    (written before ids) is migrated: when the frame is known its id is stored, else the entry is kept as it is. The
+    id is not part of the answer"""
+    fmap = (STORE.folders.get(d) or {}).get('fmap') or {}
+    out, dirty = {}, False
+    with MARKS_LOCK:
+        t = marks_load()
+        ents = t.get(d) if isinstance(t.get(d), dict) else {}
+        for nm, m in ents.items():
+            if not isinstance(m, dict):
+                continue
+            fid = frame_id(fmap.get(nm))
+            if m.get('id') and fid and m['id'] != fid:
+                continue
+            if not m.get('id') and fid:
+                m['id'] = fid
+                dirty = True
+            out[nm] = {k: m.get(k, 0) for k in MARK_KEYS}
+        if dirty:
+            t[d] = ents
+            marks_save(t)
+    return out
 
 
 def manchors_of(d, fmap, names):
@@ -4828,14 +4857,14 @@ class H(BaseHTTPRequestHandler):
         d = STORE.allowed(q.get('d'), want_dir=True)
         if not d:
             return self.json(dict(error='not under a root'), 403)
-        with MARKS_LOCK:
-            ents = marks_load().get(d)
-        return self.json(dict(marks=ents if isinstance(ents, dict) else {}))
+        return self.json(dict(marks=marks_of(d)))
 
     def post_marks(self):
         """POST /api/marks {d, name, pick?, reject?, hero?}: merge the given flags (0 or 1) into the file's mark in
         marks.json (the state folder) -> {ok, name, mark}. Pick and reject are exclusive: setting one to 1 clears the
-        other; a mark with all three at 0 is dropped. One hero per burst is the page's rule"""
+        other; a mark with all three at 0 is dropped. The mark stores the frame's capture id (frame_id) next to its
+        flags; a stored mark of that name with another id is another image and is replaced. One hero per burst is the
+        page's rule"""
         n = self.clen(4096)
         if n is None:
             return
@@ -4869,6 +4898,9 @@ class H(BaseHTTPRequestHandler):
             t = marks_load()
             ents = t.get(d) if isinstance(t.get(d), dict) else {}
             cur = ents.get(name) if isinstance(ents.get(name), dict) else {}
+            fid = frame_id(((STORE.folders.get(d) or {}).get('fmap') or {}).get(name))
+            if cur.get('id') and fid and cur['id'] != fid:
+                cur = {}  # the file name now holds another image
             mark = {k: int(bool(cur.get(k))) for k in MARK_KEYS}
             mark.update(new)
             if new.get('pick') and 'reject' not in new:
@@ -4878,7 +4910,7 @@ class H(BaseHTTPRequestHandler):
             if mark['pick'] and mark['reject']:
                 return self.json(dict(error='pick and reject are exclusive'), 400)
             if any(mark.values()):
-                ents[name] = mark
+                ents[name] = dict(mark, id=fid or cur['id']) if (fid or cur.get('id')) else mark
             else:
                 ents.pop(name, None)
             if ents:

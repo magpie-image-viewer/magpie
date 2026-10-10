@@ -1932,7 +1932,11 @@ ROW_KEYS = (
     'fl',
     'fd_mm',
     'sensor_diag',
-)  # the last four: the Diffraction Correction inputs (field/diffraction.py)
+    'raw_a_used',
+    'raw_step',
+)  # fl to sensor_diag: the Diffraction Correction inputs (field/diffraction.py); raw_a_used and raw_step: the Frame
+# Noise slope and step the stored row gave the RAW features (rawgate.stored). All of them are inputs of a measurement,
+# so af_viewer's FRAME_MEAS key and TRACKS check use the whole tuple
 
 
 def measure(path, jpg, row, box):

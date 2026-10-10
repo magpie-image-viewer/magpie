@@ -4518,6 +4518,15 @@
       <path d="M1.5 4.2h4.3l1.4 1.6h7.3v7.2h-13z" fill="none" stroke="currentColor" stroke-width="1.2"
         stroke-linejoin="round" />
     </symbol>
+    <!-- chain link of the Compare bar: linked (the halves share pan and zoom) and unlinked -->
+    <symbol id="ic-link" viewBox="0 0 16 16">
+      <path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"
+        d="M6.6 9.4l2.8-2.8M5.6 7.2 4.2 8.6a2.4 2.4 0 0 0 3.4 3.4l1.4-1.4M10.4 8.8l1.4-1.4A2.4 2.4 0 0 0 8.4 4l-1.4 1.4" />
+    </symbol>
+    <symbol id="ic-unlink" viewBox="0 0 16 16">
+      <path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"
+        d="M5.6 7.2 4.2 8.6a2.4 2.4 0 0 0 3.4 3.4l1.4-1.4M10.4 8.8l1.4-1.4A2.4 2.4 0 0 0 8.4 4l-1.4 1.4M3 3l1.2 1.2M13 13l-1.2-1.2" />
+    </symbol>
   </svg>
   <div id="app">
     <div id="toolbar">
@@ -11661,7 +11670,7 @@
     // the Compare bar: the link toggle and the reset targets (written only when its text changes, so a click is not lost to a repaint)
     function cmpBar() {
       const kl = KL, ln = CMP.link;
-      const h = `<button id="cmp-link" class="${ln ? 'on' : ''}" aria-pressed="${ln}" title="${ln ? 'Linked (Shift+Q): both halves pan and zoom together. Press to unlink: each half then has its own pan and zoom, and a click on a half picks the one that moves.' : 'Unlinked (Shift+Q): a click on a half picks the one that pan and zoom move; relinking keeps the offset the halves have then.'}">${ln ? '⛓ Linked' : '⛓ Unlinked'}${kl('⇧Q')}</button>` +
+      const h = `<button id="cmp-link" class="${ln ? 'on' : ''}" aria-pressed="${ln}" title="${ln ? 'Linked (Shift+Q): both halves pan and zoom together. Press to unlink: each half then has its own pan and zoom, and a click on a half picks the one that moves.' : 'Unlinked (Shift+Q): a click on a half picks the one that pan and zoom move; relinking keeps the offset the halves have then.'}"><svg class="tbi" aria-hidden="true"><use href="#${ln ? 'ic-link' : 'ic-unlink'}" /></svg>${ln ? 'Linked' : 'Unlinked'}${kl('⇧Q')}</button>` +
         `<span class="d">Reset:</span>` +
         CMP_RESETS.map(([k, l], i) => `<button data-cmpr="${k}" class="${CMP.rt === i ? 'on' : ''}" title="Reset to ${l} (Shift+Z): centre both halves on ${k === 'subj' ? 'the tracked subject box, else the AF zone' : k === 'ctr' ? 'the image centre' : 'the AF zone'} of their frame, at the zoom of ${ln ? 'the view' : 'the active half'}. Shift+Z cycles the targets. A half without that target falls back to the next one.">${l}</button>`).join('') + kl('⇧Z') +
         `<span class="d">· [ ] partner · Esc leaves</span>`;
