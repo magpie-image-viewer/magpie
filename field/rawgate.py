@@ -56,13 +56,14 @@ import math, os, time
 
 GATED_CROSS = os.environ.get('MAGPIE_RAW_GATED_CROSS', '') == '1'  # Edge Gated Cross (proposed): off in the rating pass
 GATE_V = 'g7' + (
-    '+gx' if GATED_CROSS else ''
+    '+gx2' if GATED_CROSS else ''
 )  # g2: Noise Anchor, the threshold calibrated per camera setting (calibrate);
 # g3: no per-camera table: uncalibrated frames with fa_sn use ANCHOR_T, those without the ISO rule
 # g4: the read-noise strip and the black level are measured on the left-margin pixels (rawfeat.ob_measure)
 # g5: no ISO floor and no ISO rule: fa_sn against the threshold alone decides; no fa_sn: off
 # g6: Noise Anchor ratio measured at equal RAW noise (srel) instead of equal ISO (CAL_V na2)
-# g7: the RAW features are the ungated sums again (Edge Gated Cross left the rating pass; '+gx' marks the switch)
+# g7: the RAW features are the ungated sums again (Edge Gated Cross left the rating pass; '+gx2' marks the switch)
+# +gx2: Edge Gated Cross mask variance uses the signal above the black level (+gx rows had the black level in it)
 RAW_COLS = (
     'lum_r2post',
     'lum_z2_log10',
@@ -607,8 +608,10 @@ def _noise_read(path, row):
     )
 
 
-def detect_edge_mask(win, ph, origin, a, obv, dilate_r=3, z_thresh=5.0, return_levels=False):
-    """Detect edges on (R+B)/2 at z >= 5.0, dilated by 3 half-res px (6 sensor px).
+def detect_edge_mask(win, ph, origin, a, obv, black, dilate_r=3, z_thresh=5.0, return_levels=False):
+    """Detect edges on (R+B)/2 at z >= 5.0, dilated by 3 half-res px (6 sensor px). black: the frame's black levels in
+    plane order R, G1, G2, B (inf['black']); the shot-noise variance a/2 * D uses the signal above the black level of
+    the R and B planes (with the black level in D the variance was several times too large at high ISO).
     When return_levels is True, returns uint8 array where 0=background, 1=dilation padding, 2=core edge."""
     import numpy as np
     from field import rawfeat_cpp
@@ -642,7 +645,8 @@ def detect_edge_mask(win, ph, origin, a, obv, dilate_r=3, z_thresh=5.0, return_l
     gy = sum(g[j] * conv_dg_y[:, j : j + W] for j in range(7))
 
     norm_k = float(np.sqrt(np.sum(g**2) * np.sum(dg**2)))
-    var_d = np.maximum(a_sig * np.maximum(D, 0.0) + bD, 1e-9)
+    blk_d = 0.5 * (float(black[0]) + float(black[3]))  # black level of D = (R + B) / 2
+    var_d = np.maximum(a_sig * np.maximum(D - blk_d, 0.0) + bD, 1e-9)
     sd_filt = np.sqrt(var_d) * norm_k
 
     mag = np.hypot(gx, gy)
@@ -676,7 +680,7 @@ def features(path, row, threads=0):
 
     if GATED_CROSS:
         # Edge Gated Cross (proposed, off by default): edge mask M on (R+B)/2 dilated by 3 half-res px
-        mask = detect_edge_mask(win, inf['ph'], (sx0, sy0), est['a'], obv)
+        mask = detect_edge_mask(win, inf['ph'], (sx0, sy0), est['a'], obv, inf['black'])
         zone = (16, 16, win.shape[1] - 16, win.shape[0] - 16)
         f = rawfeat_cpp.raw_gated_cross(win, inf['ph'], inf['black'], obv, 1.0, origin=(sx0, sy0), zone=zone, mask=mask)
     else:

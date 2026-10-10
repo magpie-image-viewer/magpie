@@ -47,7 +47,9 @@ def main():
             box, b['crop'][0], b['crop'][1], b['sensor'][0], b['sensor'][1]
         )
         win = np.ascontiguousarray(rawcrop.sensor(b['path'], sx0, sy0, sx1, sy1))
-        lev = rawgate.detect_edge_mask(win, b['ph'], (sx0, sy0), float(b['a_frame']), b['obv'], return_levels=True)
+        lev = rawgate.detect_edge_mask(
+            win, b['ph'], (sx0, sy0), float(b['a_frame']), b['obv'], b['black'], return_levels=True
+        )
         lev = np.repeat(np.repeat(lev, 2, axis=0), 2, axis=1)[: win.shape[0], : win.shape[1]]
         H, W = win.shape
         # JPEG crop of the window (the tile plus the 16 px the zone leaves out on each side)
