@@ -2684,6 +2684,12 @@ ATLAS = libview.Cache(
     libview.ATLAS_N, libview.ATLAS_BYTES, lambda v: len(v[0])
 )  # rendered library-view atlases: (PNG bytes, why the denoised panel is missing or None) (GET /api/libview/atlas)
 BLURS = LRU(32)  # Blur Meter tiles of the last frames (GET /api/blur; display only)
+# one Blur Meter tile computation at a time (GET /api/blur): it never takes more than one core from the images
+BLUR_LOCK = threading.Lock()
+# image requests (thumb, prvw, full) being served; a blur computation waits for them (BLUR_YIELD_S at most)
+IMG_ACTIVE = [0]
+IMG_ACTIVE_LOCK = threading.Lock()
+BLUR_YIELD_S = 1.5  # the longest a blur computation waits for the running image requests to finish
 FOCUSMAPS = LRU(16)  # whole-frame focus maps of the last frames (GET /api/focusmap; display only)
 MOTIONS = LRU(6)  # Pan Diff windows of the last bursts (GET /api/motion; display only; also stored under motion/)
 MOTION_WBSEED = os.environ.get('MAGPIE_MOTION_WBSEED', '1') != '0'  # 0: no Motion Seed, the library's automatic seed
@@ -3484,6 +3490,8 @@ def tracked_overlay(out, burst, fmap):
                 sp=f.get('sub_p'),
                 slevel=f.get('sub_level'),
                 fusion=f.get('fusion'),
+                blur=f.get('blur'),
+                blur_zone=f.get('blur_zone'),
             )
         )
         frames[f['file']] = [
@@ -3732,6 +3740,7 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
         fu = (sj.get('fusion') or {}) if onmask else {}
         zp = fu.get('fa_sm_mg_p')
         zfu = isinstance(zp, (int, float)) and math.isfinite(zp)  # the zone's Fusion Score is the headline
+        zblur = fu.get('fa_sm_blur')  # the Blur Meter of the zone the Subject mode rates, else of the tracked box
         rows.append(
             dict(
                 file=n,
@@ -3747,6 +3756,8 @@ def track_burst(track, key, paths, names, seed_i, box, nn, fmap, tracker=None, r
                 sub_p=sj.get('p') if onmask else None,
                 sub_level=sj.get('level') if onmask else None,
                 fusion=fu or None,
+                blur=zblur or m.get('blur'),
+                blur_zone='subject zone' if zblur else 'tracked box',
                 how_p='fusion' if zfu else 'subject' if onmask else 'box',
                 subj_mask=sj.get('mask'),
                 crawl_mask=crawl_pack(r.get('mask'), r.get('crawl_box')) if tracker == 'crawl' else '',
@@ -3972,23 +3983,30 @@ class H(BaseHTTPRequestHandler):
                     return self.json(dict(error='not under a root'), 403)
                 return self.json(EXIFS.get(sig(p), lambda: exif_fields(p)))
             if u.path in ('/api/thumb', '/api/prvw', '/api/full'):
-                p = STORE.allowed(q.get('p'))
-                if not p:
-                    return self.send(403, 'not under a root', 'text/plain')
-                s = sig(p)
-                etag = '"%s"' % hashlib.sha1((s + u.path + IMAGE_V).encode()).hexdigest()[:16]  # stable across restarts
-                if etag in (self.headers.get('If-None-Match') or ''):
-                    self.send_response(304)
-                    self.send_header('ETag', etag)
-                    self.send_header('Cache-Control', 'private, max-age=86400')
-                    return self.end_headers()
-                if u.path == '/api/thumb':
-                    body = THUMBS.get(s, lambda: thumb_bytes(p))
-                elif u.path == '/api/prvw':
-                    body = PRVWS.get(s, lambda: preview_bytes(p))
-                else:
-                    body = FULLS.get(s, lambda: display_bytes(p))
-                return self.send(200, body, 'image/jpeg', 'private, max-age=86400', etag)
+                with IMG_ACTIVE_LOCK:
+                    IMG_ACTIVE[0] += 1
+                try:
+                    p = STORE.allowed(q.get('p'))
+                    if not p:
+                        return self.send(403, 'not under a root', 'text/plain')
+                    s = sig(p)
+                    # stable across restarts
+                    etag = '"%s"' % hashlib.sha1((s + u.path + IMAGE_V).encode()).hexdigest()[:16]
+                    if etag in (self.headers.get('If-None-Match') or ''):
+                        self.send_response(304)
+                        self.send_header('ETag', etag)
+                        self.send_header('Cache-Control', 'private, max-age=86400')
+                        return self.end_headers()
+                    if u.path == '/api/thumb':
+                        body = THUMBS.get(s, lambda: thumb_bytes(p))
+                    elif u.path == '/api/prvw':
+                        body = PRVWS.get(s, lambda: preview_bytes(p))
+                    else:
+                        body = FULLS.get(s, lambda: display_bytes(p))
+                    return self.send(200, body, 'image/jpeg', 'private, max-age=86400', etag)
+                finally:
+                    with IMG_ACTIVE_LOCK:
+                        IMG_ACTIVE[0] -= 1
             self.send(404, 'not found', 'text/plain')
         except (BrokenPipeError, ConnectionResetError):
             pass
@@ -4171,8 +4189,21 @@ class H(BaseHTTPRequestHandler):
                     )
                 )
         key = (sig(p), want, json.dumps(region, sort_keys=True) if region else '')
+
+        def make():
+            # one blur at a time, and it yields to the image requests running now (the page's frame switch), up to BLUR_YIELD_S
+            with BLUR_LOCK:
+                t_end = time.monotonic() + BLUR_YIELD_S
+                while IMG_ACTIVE[0] and time.monotonic() < t_end:
+                    time.sleep(0.01)
+                if self.client_gone():
+                    raise ConnectionAbortedError('client left before the blur started')
+                return dict(fastframe.blur_detail(p, region), region_label=label)
+
         try:
-            d = BLURS.get(key, lambda: dict(fastframe.blur_detail(p, region), region_label=label))
+            d = BLURS.get(key, make)
+        except ConnectionAbortedError:
+            return
         except Exception as e:
             return self.json(dict(error=f'blur tiles failed ({type(e).__name__}: {e})'), 500)
 
@@ -4186,6 +4217,20 @@ class H(BaseHTTPRequestHandler):
             return v
 
         return self.json(dict(clean(d), file=os.path.basename(p), cap_px=clean(d.get('blur_cap'))))
+
+    def client_gone(self):
+        """-> True when the client closed its end of the connection (the page aborted the request); a read of the
+        socket that would block means it is still open. Used to skip a blur nobody waits for"""
+        try:
+            self.connection.setblocking(False)
+            try:
+                return self.connection.recv(1, socket.MSG_PEEK) == b''
+            finally:
+                self.connection.setblocking(True)
+        except (BlockingIOError, InterruptedError):
+            return False
+        except OSError:
+            return True
 
     def get_focusmap(self, q):
         """GET /api/focusmap?p=FILE[&chunk=PX]: the whole-frame focus map of one frame (field/focusmap.py): the

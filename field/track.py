@@ -77,7 +77,7 @@ MIN_SIDE = 32  # smallest seed box side, full-res px (4 px at the 1/SC tracking 
 AHEAD = 2  # frames read and grey-decoded ahead of the tracker on worker threads (0: none; 2 was as fast as 4)
 VEL_UNKNOWN_COAST = 1  # no motion estimate yet (first step after the seed or a re-acquisition): a detector search that
 # finds nothing is repeated with the region and gate of this many more coasted frames
-VERSION = 't16'  # t16: a confident detection of the subject's class that nests with the predicted box may change the size beyond DET_SIZE (SIZE_CONF, SIZE_IN, SIZE_FAR), so a folded or spread wing no longer leaves the NCC fallback to keep the old size; t15: the Landmark tracker's velocity leaves the camera pan out and its box keeps the seed offset, the Pan Diff tracker seeds mid-burst in both directions, the Target and Eye trackers are gone; t14: Nearest Subject (the detector instance whose mask lies nearest the AF anchor is the tracked subject; Mask Check and Box Ellipse are gone: a tracked frame without a mask keeps the box measurement), the tracker's masks no longer reach the Subject Score, NCC frames report no confidence; t13: the Subject Score of a tracked subject carries the Diffraction Correction (diffraction.subj_row); t12: the Fusion Score has two JPEG inputs, track.measure no longer measures es; t11: the Point Tracker is removed; its stored selections are measured again from their boxes;
+VERSION = 't17'  # t17: every tracked box and Subject-mode zone carries its Blur Meter reading (track.measure blur), so the page's motion-blur row needs no request; t16: a confident detection of the subject's class that nests with the predicted box may change the size beyond DET_SIZE (SIZE_CONF, SIZE_IN, SIZE_FAR), so a folded or spread wing no longer leaves the NCC fallback to keep the old size; t15: the Landmark tracker's velocity leaves the camera pan out and its box keeps the seed offset, the Pan Diff tracker seeds mid-burst in both directions, the Target and Eye trackers are gone; t14: Nearest Subject (the detector instance whose mask lies nearest the AF anchor is the tracked subject; Mask Check and Box Ellipse are gone: a tracked frame without a mask keeps the box measurement), the tracker's masks no longer reach the Subject Score, NCC frames report no confidence; t13: the Subject Score of a tracked subject carries the Diffraction Correction (diffraction.subj_row); t12: the Fusion Score has two JPEG inputs, track.measure no longer measures es; t11: the Point Tracker is removed; its stored selections are measured again from their boxes;
 # t9: Mask Check (removed in t14); t8: Box Ellipse (removed in t14) and the 'best' Subject variant with refitted
 # coefficients; t7: Seed Merge, and the detector gate
 # widened while the velocity is unknown; t6: the subject network's mask and Subject Score (af_viewer.track_subject)
@@ -1944,8 +1944,10 @@ def measure(path, jpg, row, box):
     box-only p (cppmodel.lib_level), the merged model's RAW features (rawgate.add_to_row, when its noise gate is
     on) and the merged P(sharp) with its level (field/merged.py). row: the frame's stored row (iso, Model).
     Display only: nothing is stored.
-    -> dict(box, lib_p, lib_level, p, level, model, fa_sn, raw_gate, raw_why, ms) or dict(box, error)"""
-    from field import boxbackend, cppmodel, diffraction, merged, rawgate, sharp
+    -> dict(box, lib_p, lib_level, p, level, model, fa_sn, raw_gate, raw_why, blur, ms) or dict(box, error). blur: the Blur
+    Meter of the box (blurmeter.row_cols: blur_px, blur_dir, blur_lvl, ..., rated on the crop the sharpness decodes; None
+    when it failed), so the page's motion-blur row reads the zone the focus measure rates"""
+    from field import blurmeter, boxbackend, cppmodel, diffraction, merged, rawgate, sharp
 
     t0 = time.perf_counter()
     W, H, _ = tjdec.header(jpg)
@@ -1971,6 +1973,14 @@ def measure(path, jpg, row, box):
     )
     crop_d = tjdec.decode_gray(jpg, Rd)
     t1 = time.perf_counter()
+    try:  # the Blur Meter of the measured box on the crop already decoded for its sharpness (no second decode)
+        blur = blurmeter.row_cols(
+            blurmeter.rate_region(crop_d[ib[1] - Rd[1] : ib[3] - Rd[1], ib[0] - Rd[0] : ib[2] - Rd[0]]),
+            exp_s=row.get('exp_s'),
+        )
+    except Exception:  # a failed blur reading leaves the sharpness measurement standing
+        blur = None
+    t1b = time.perf_counter()
     r = {k: row.get(k) for k in ROW_KEYS}
     r.update(af_mode='single', af_boxes='%d,%d,%d,%d' % ib, iso=iso)
     r.update(boxbackend.cpp_box_measure(crop_d, (ib[0] - Rd[0], ib[1] - Rd[1], ib[2] - Rd[0], ib[3] - Rd[1]), iso))
@@ -2000,6 +2010,7 @@ def measure(path, jpg, row, box):
         lum_r2post=num(r.get('lum_r2post')),
         lum_z2_log10=num(r.get('lum_z2_log10')),
         x_E=num(r.get('raw_ew_x')),
+        blur=blur,
     )
     if num(lp) is None:
         out.update(p=None, level='nodata', model=None)
@@ -2008,7 +2019,7 @@ def measure(path, jpg, row, box):
     else:
         ex = merged.explain(feats)
         out.update(p=ex['p'], level=merged.level(ex['p']), model=ex['model'])
-    out['ms'] = dict(decode=1e3 * (t1 - t0), measure=1e3 * (t2 - t1), raw=1e3 * (t3 - t2))
+    out['ms'] = dict(decode=1e3 * (t1 - t0), blur=1e3 * (t1b - t1), measure=1e3 * (t2 - t1b), raw=1e3 * (t3 - t2))
     return out
 
 
@@ -2020,7 +2031,7 @@ def measure_zone(path, jpg, row, zone):
     on its own (the box measurement of the tracked box does not share it). Display only: nothing is stored here.
     -> dict of the fa_sm_ columns: fa_sm_zone, fa_sm_mg_p (None: no Fusion inputs), fa_sm_mg_model ('main' or 'J5'),
     fa_sm_mg_why (why J5, or why there is no p), fa_sm_fa_p, fa_sm_raw_gate, fa_sm_lum_r2post,
-    fa_sm_lum_z2_log10, fa_sm_ms"""
+    fa_sm_lum_z2_log10, fa_sm_ms, fa_sm_blur (the Blur Meter of the zone, as measure()'s blur)"""
     from field import merged
 
     out = dict(fa_sm_zone=zone or '', fa_sm_mg_p=None, fa_sm_mg_model=None, fa_sm_mg_why='')
@@ -2041,6 +2052,7 @@ def measure_zone(path, jpg, row, zone):
         fa_sm_lum_r2post=m['lum_r2post'],
         fa_sm_lum_z2_log10=m['lum_z2_log10'],
         fa_sm_ms=m['ms'],
+        fa_sm_blur=m.get('blur'),
     )
     if m['p'] is None:
         out['fa_sm_mg_why'] = m.get('why') or 'the zone has no library features'

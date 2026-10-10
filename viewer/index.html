@@ -5228,6 +5228,15 @@
     const BCOL = { none: '#6fb7c9', slight: '#8fa0ff', visible: '#c98bff', heavy: '#ff7a3d' };
     const BLUR_MIN_TILES = 3; // fewer rated tiles: the value is too noisy to name a level
     const blurOf = f => { const px = f && f.blur_px, lvl = f && f.blur_lvl; return typeof px === 'number' && isFinite(px) && lvl ? { px, dir: f.blur_dir, lvl, la: f.blur_la, lc: f.blur_lc, tiles: f.blur_tiles | 0, weak: (f.blur_tiles | 0) < BLUR_MIN_TILES, max: f.blur_max, ring: f.blur_region === 'ring', capped: typeof f.blur_meas === 'number' && f.blur_meas > px, meas: f.blur_meas, exp: +f.exp_s > 0 ? Math.round(1 / f.exp_s) : 0, sat: !(typeof f.blur_meas === 'number' && f.blur_meas > px) && typeof f.blur_max === 'number' && px >= f.blur_max } : null; };
+    // Subject mode: the Blur Meter reading of the zone the Subject mode rates (the subject zone, else the tracked box), measured with the
+    // burst's selection and stored in it (taShownOf(fr)[8].blur); no request. -> { d: blurOf's input, label } | { none: why }
+    function subBlur(fr) {
+      const e = taShownOf(fr);
+      if (!e) return { none: 'not measured (no subject selected: T)' };
+      const s = e[8];
+      if (!s) return { none: 'no subject to rate' };
+      return s.blur ? { d: { ...s.blur, exp_s: fr.exp_s }, label: s.blur_zone || 'subject zone' } : { none: 'not rated' };
+    }
     const STRIP_ICON_MIN_W = 80;   // thumbnail width (px) below which the strip bars lose their icons
     // Icons, white with a dark outline so they read on every bar colour. Focus: Canon's "Expand AF area" (a centre AF point
     // with 4 small points above, below, left and right of it). Blur: a plain white disc with horizontal motion streaks
@@ -6797,11 +6806,10 @@
     function blurRow(fr, bare) {
       let b = blurOf(fr), where = '';
       const ic = bare ? '' : iconBlur(11);
-      if (S.rmode === 'sub') {     // Subject mode: the value of the region the Motion view rates (lazy GET /api/blur?src=subject)
-        const d = bmGet(fr, 'subject');
-        if (!d) return `<div class="bmrow">${ic}<span class="bmbar un"><i></i></span><span class="note">${BM.err.has(bmKey(fr, 'subject')) ? 'subject blur failed' : 'measuring the subject…'}</span></div>`;
-        if (d.subject_none) return `<div class="bmrow" title="${esc(d.why)}">${ic}<span class="bmbar un"><i></i></span><span class="note">no subject to rate</span></div>`;
-        b = blurOf(d); where = ` <span class="note" title="Blur Meter on this region (the Motion view's, key D)">${esc(d.region_label)}</span>`;
+      if (S.rmode === 'sub') {     // Subject mode: the zone the Subject mode rates, read from the selection (no request)
+        const sb = subBlur(fr);
+        if (sb.none) return `<div class="bmrow">${ic}<span class="bmbar un"><i></i></span><span class="note">motion blur: ${esc(sb.none)}</span></div>`;
+        b = blurOf(sb.d); where = ` <span class="note" title="Blur Meter on the zone the Subject mode rates, measured with the selection">${esc(sb.label)}</span>`;
       }
       if (!b) return `<div class="bmrow">${ic}<span class="bmbar un"><i></i></span><span class="note">motion blur not rated${where ? ' ·' : ''}</span>${where}</div>`;
       const col = b.weak ? '#8a8a8a' : BCOL[b.lvl] || '#fff', st = b.weak || b.lvl === 'none' ? '' : blurStrokeSVG(b, rot(fr), 9, 9, 16, 2);
@@ -6907,16 +6915,15 @@
     const LSTEP = { sharp: 0, likely: 1, unsure: 2, soft: 3 }, MSTEP = { none: 0, slight: 1, visible: 2, heavy: 3 };   // level -> step, best first
     const lvInd = (l, p, tip) => ind4(l in LSTEP ? 4 - LSTEP[l] : 0, VCOL[l] || '#fff', VSHORT[l] || VNAME[l] || l, fin(p) ? fmt(p, 2) : '', tip);
     // the motion blur of the Rating section as a four-step indicator (none, slight, visible, heavy = 4, 3, 2, 1 segments lit),
-    // the pixels, the direction arrow and the exposure cap note. onSub: the region is the subject (the lazy GET /api/blur?src=subject,
-    // the same as the Motion view's), else the AF box. States without a value light no segment and say why.
+    // the pixels, the direction arrow and the exposure cap note. onSub: the zone is the subject's (the reading stored with the selection, subBlur,
+    // else the AF box. States without a value light no segment and say why.
     function motionCell(fr, onSub) {
       let b = blurOf(fr), where = '';
       const un = (txt, tip) => `<span class="ind"${tip ? ` title="${esc(tip)}"` : ''}><span class="segs"><i></i><i></i><i></i><i></i></span><span class="note">${txt}</span></span>`;
       if (onSub) {
-        const d = bmGet(fr, 'subject');
-        if (!d) return un(BM.err.has(bmKey(fr, 'subject')) ? 'subject blur failed' : 'measuring the subject…');
-        if (d.subject_none) return un('no subject to rate', d.why);
-        b = blurOf(d); where = d.region_label ? ` <span class="note" title="Blur Meter on this region (the Motion view's, key D)">${esc(d.region_label)}</span>` : '';
+        const sb = subBlur(fr);
+        if (sb.none) return un('motion blur: ' + esc(sb.none));
+        b = blurOf(sb.d); where = ` <span class="note" title="Blur Meter on the zone the Subject mode rates, measured with the selection">${esc(sb.label)}</span>`;
       }
       if (!b) return un('motion blur not rated');
       const col = b.weak ? '#8a8a8a' : BCOL[b.lvl] || '#fff', st = b.weak || b.lvl === 'none' ? '' : blurStrokeSVG(b, rot(fr), 9, 9, 16, 2);
@@ -10665,7 +10672,7 @@
     function toggleInfo() { infoSet(INFO_MODES[(INFO_MODES.indexOf(infoMode()) + 1) % INFO_MODES.length]); }
     // The compact AF panel: the first lines of the panel's score block as a two-line card at the upper right of the image. Line one:
     // level colour, level name and P(sharp). Line two: the Blur Meter value of the panel's motion row (≋ px and the stroke along
-    // the motion direction; ? for a weak reading, … while the Subject mode's lazy GET /api/blur is pending) and the source of the
+    // the motion direction; ? for a weak reading, – when the zone has no reading) and the source of the
     // level (AF box, Subject, AF box (no subject)). No card with the levels hidden (blind).
     function infoCard(fr) {
       const el = $('#scard');
@@ -10675,14 +10682,13 @@
       if (none) { el.innerHTML = ''; return; }
       const v = levelOf(fr), ta = fr._trk ? taShown(fr.burst) : null;
       const how = fr._afb ? 'AF box (no subject)' : ta ? 'Subject' : modeName();
-      let b = blurOf(fr), pend = false;
-      if (S.rmode === 'sub') {   // the same lazy fetch as the panel's motion row
-        const d = bmGet(fr, 'subject');
-        pend = !d && !BM.err.has(bmKey(fr, 'subject'));
-        b = d && !d.subject_none ? blurOf(d) : null;
+      let b = blurOf(fr);
+      if (S.rmode === 'sub') {   // the same stored reading as the panel's motion row
+        const sb = subBlur(fr);
+        b = sb.d ? blurOf(sb.d) : null;
       }
       const st = b && !b.weak && b.lvl !== 'none' ? blurStrokeSVG(b, rot(fr), 7, 7, 11, 1.6) : '';
-      const mo = pend ? '≋ …' : !b ? '≋ –' : b.weak ? '≋ ?'
+      const mo = !b ? '≋ –' : b.weak ? '≋ ?'
         : `<span style="color:${BCOL[b.lvl] || '#fff'}">≋ ${b.sat ? '≥ ' : b.capped ? '≤ ' : ''}${fmt(b.px, 0)} px</span>${st ? `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">${st}</svg>` : ''}`;
       el.innerHTML = `<div><i class="pd" style="background:${VCOL[v]}"></i><b>${esc(VNAME[v] || v)}</b>${fin(fr.fa_p) ? ' ' + fmt(fr.fa_p, 2) : ''}</div>` +
         `<div>${mo} · <span class="ps">${esc(how)}</span></div>`;
@@ -10821,12 +10827,12 @@
     // motion length in full-resolution pixels (drawn to scale: it grows with the zoom like the image), coloured by
     // level; dropped tiles (flat, misfit, over the tile cap) are faint. The tiles come from GET /api/blur (computed
     // on demand from the file, nothing cached in the rows); the frame's number is the one of the grid. Display only.
-    const BM = { on: !!store.get('bmov', false), cache: new Map(), busy: new Set(), err: new Map() };
+    const BM = { on: !!store.get('bmov', false), cache: new Map(), err: new Map(), key: null, timer: null, ctl: null, sent: false };
     const BM_WHY = { flat: 'no edge to measure', misfit: 'tile did not fit the model', cap: 'beyond the tile cap' };
     function bmToggle(open) {
       const on = open ?? !BM.on;
       if (on && S.mode !== 'view') return;
-      BM.on = on; store.set('bmov', on);
+      BM.on = on; store.set('bmov', on); if (!on) bmCancel();
       if (on && S.sel < 0 && S.view.length) select(0, true);
       tbSync(); render();
     }
@@ -10834,7 +10840,16 @@
     // tracked selection's mask, else the frame's detector box), AF box mode the AF box
     const bmSrc = () => S.rmode === 'sub' ? 'subject' : 'af';
     const bmKey = (fr, src) => S.dir + '/' + fr.file + '|' + (src || bmSrc());
-    function bmReset() { BM.cache.clear(); BM.err.clear(); }   // a selection or the rating mode changed: the subject tiles are stale
+    // at most one request, sent only after the frame has stayed on screen for BM_WAIT ms; a frame change (or D off, or a
+    // selection change) drops the waiting timer and aborts the request in flight, so a frame switch never queues blur work
+    const BM_WAIT = 400;
+    function bmCancel() {
+      if (BM.timer) clearTimeout(BM.timer);
+      if (BM.ctl) BM.ctl.abort();
+      BM.timer = BM.ctl = BM.key = null; BM.sent = false;
+      act.clear('blur');
+    }
+    function bmReset() { bmCancel(); BM.cache.clear(); BM.err.clear(); }   // a selection or the rating mode changed: the subject tiles are stale
     function bmRefresh(file) {
       render();
       if (curFrame()?.file !== file) return;
@@ -10843,17 +10858,26 @@
     function bmGet(fr, src) {
       src = src || bmSrc();
       const key = bmKey(fr, src);
-      if (BM.cache.has(key) || BM.busy.has(key) || BM.err.has(key)) return BM.cache.get(key);
-      BM.busy.add(key); act.set('blur', 'motion tiles', null, 3);
-      getJSON(url('blur', fr.file) + '&src=' + src).then(d => { BM.cache.set(key, d); if (BM.cache.size > 48) BM.cache.delete(BM.cache.keys().next().value); })
-        .catch(e => BM.err.set(key, String(e.message || e).slice(0, 120)))
-        .finally(() => { BM.busy.delete(key); if (!BM.busy.size) act.clear('blur'); bmRefresh(fr.file); });
+      if (BM.cache.has(key) || BM.err.has(key)) return BM.cache.get(key);
+      if (BM.key === key) return undefined;   // waiting or in flight
+      bmCancel(); BM.key = key;
+      BM.timer = setTimeout(() => {
+        BM.timer = null;
+        if (BM.key !== key || !BM.on || curFrame()?.file !== fr.file) { bmCancel(); return; }   // left the frame: no request
+        const ctl = BM.ctl = new AbortController(); BM.sent = true;
+        act.set('blur', 'motion tiles', null, 3); render();   // the note turns from waiting to measuring
+        fetch(url('blur', fr.file) + '&src=' + src, { signal: ctl.signal })
+          .then(async r => { if (!r.ok) throw new Error(await r.text()); return r.json(); })
+          .then(d => { BM.cache.set(key, d); if (BM.cache.size > 48) BM.cache.delete(BM.cache.keys().next().value); })
+          .catch(e => { if (e.name !== 'AbortError') BM.err.set(key, String(e.message || e).slice(0, 120)); })
+          .finally(() => { if (BM.ctl === ctl) { BM.ctl = BM.key = null; BM.sent = false; act.clear('blur'); } if (!ctl.signal.aborted) bmRefresh(fr.file); });
+      }, BM_WAIT);
       return undefined;
     }
     function bmDrawOver(ctx, g, fr) {
       if (!BM.on || !fr || !scoresOn()) return;
       const key = bmKey(fr), d = bmGet(fr);
-      if (!d) { mvNote(ctx, g, BM.err.has(key) ? 'Motion view: ' + BM.err.get(key) : 'Motion view: measuring the tiles…'); return; }
+      if (!d) { mvNote(ctx, g, BM.err.has(key) ? 'Motion view: ' + BM.err.get(key) : BM.sent ? 'Motion view: measuring the tiles…' : 'Motion view: waiting…'); return; }
       if (d.subject_none) { mvNote(ctx, g, 'Motion view: ' + d.why + ' (Subject mode does not fall back to the AF box)'); return; }
       if (!d.tiles || !d.tiles.length) { mvNote(ctx, g, 'Motion view: ' + (d.region_label || 'AF box') + ': no tile rated' + (d.why ? ' (' + d.why + ')' : '')); return; }
       const { W, H, r, dpr, tx, ty } = g, sc = W / (d.img_w || W);
