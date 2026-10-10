@@ -4387,6 +4387,48 @@
       box-shadow: inset 0 0 0 2px #5aa2ff;
     }
 
+    /* the zoom navigator (Shift+I): the whole frame in a corner of the image with a rectangle for the visible part; the stage
+   shows it (class pip) only while the active view is zoomed beyond fit */
+    #pipnav {
+      position: absolute;
+      left: calc(var(--lbw) + 10px);
+      bottom: 10px;
+      z-index: 4;
+      display: none;
+      background: var(--panel);
+      border: 1px solid var(--edge);
+      border-radius: 3px;
+      overflow: hidden;
+      cursor: pointer;
+      touch-action: none;
+      user-select: none;
+    }
+
+    #stage.pip #pipnav {
+      display: block;
+    }
+
+    #stage.lvon #pipnav {
+      display: none;
+    }
+
+    #stage #pipnav canvas {
+      position: static;
+      display: block;
+    }
+
+    #pipr {
+      position: absolute;
+      box-sizing: border-box;
+      border: 1px solid #e8e9ea;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, .55);
+      pointer-events: none;
+    }
+
+    #pipr.b {
+      border-color: #5aa2ff;
+    }
+
     #stage.cmp .cmpl {
       display: block;
     }
@@ -4643,6 +4685,11 @@
       <div id="cmpa" class="cmpl"></div>
       <div id="cmpb" class="cmpl b"></div>
       <div id="cmplab"></div>
+      <div id="pipnav" data-tipt="Navigator"
+        data-tip="The whole frame with a rectangle for the visible part. Click: centre the view there. Drag: pan. Wheel: zoom around the spot. It shows only while the view is zoomed beyond fit. In an unlinked Compare it follows the active half (rectangle A white, B blue).">
+        <canvas id="pipc"></canvas>
+        <div id="pipr"></div>
+      </div>
       <div id="libview"></div>
       <div id="scard" aria-hidden="true"></div>
       <div id="ltools" role="toolbar" aria-label="Main image controls">
@@ -5084,6 +5131,12 @@
             <tr>
               <td>w</td>
               <td>filmstrip under the image: show / hide (on by default, remembered, separate from i)</td>
+            </tr>
+            <tr>
+              <td>Shift+I</td>
+              <td>zoom navigator (the whole frame with a rectangle for the visible part, lower left of the image,
+                only while zoomed in; click it to centre, drag to pan, wheel to zoom): show / hide (on by default,
+                remembered)</td>
             </tr>
             <tr>
               <td>y</td>
@@ -7339,6 +7392,7 @@
       busyOff();
       V.bmp = null; V.bmpKey = null; V.full = false;
       bmcClear();
+      pipSchedule();
       drawPreview();
       cellEl(S.sel)?.scrollIntoView({ block: 'nearest' });
       $('#grid').focus();
@@ -7739,6 +7793,7 @@
       $('#stage').classList.toggle('zoomed', !V.view.fit);
       $('#vcanvas').style.cursor = TK.sel ? 'crosshair' : '';
       cmpPaint();
+      pipSchedule();
     }
     // The top bar of the image view, written for the frame on the canvas (the selected one may still be loading): the file and
     // its place in the burst, then chips: zoom (with the preview-resolution note),
@@ -7939,7 +7994,7 @@
           const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1, g = CMP.drag, pv = CMP.pv;
           const x = (e.clientX - r.left) * d, y = (e.clientY - r.top) * d;
           if (Math.abs(x - g.x) + Math.abs(y - g.y) > 5 * d) g.moved = true;
-          if (g.moved && pv && !pv.fit) { pv.cx = g.cx - (x - g.x) / pv.z; pv.cy = g.cy - (y - g.y) / pv.z; cmpPaint(); }
+          if (g.moved && pv && !pv.fit) { pv.cx = g.cx - (x - g.x) / pv.z; pv.cy = g.cy - (y - g.y) / pv.z; cmpPaint(); pipSchedule(); }
           return;
         }
         const bv = baseView();
@@ -7950,6 +8005,7 @@
         if (V.drag.moved && !bv.fit) {       // a pan merges into the pending view, if there is one, else into the shown one
           V.sw = null; bv.cx = V.drag.cx - (x - V.drag.x) / bv.z; bv.cy = V.drag.cy - (y - V.drag.y) / bv.z;
           if (!V.req) render();
+          pipSchedule();
         }
       });
       window.addEventListener('mouseup', e => {
@@ -7987,6 +8043,111 @@
         zoomAt(Math.min(8, bv.z * Math.pow(1.0015, -e.deltaY)), x, y, true, true);
       }, { passive: false });
       setupStrip();
+      setupPip();
+    }
+
+    // ---------- zoom navigator (Shift+I) ----------
+    // A small picture of the whole frame in the lower left corner of the image with a rectangle for the part the view shows.
+    // It follows the active view: the main one, or in an unlinked Compare the half the last click or wheel picked (rectangle
+    // white for A, blue for B). It shows only while that view is zoomed beyond fit, and not beside the library view. The
+    // picture is the bitmap already loaded for that half, drawn once per frame and size; zoom, pan, frame change and resize
+    // only move the rectangle (pipSchedule: one update per animation frame). A click centres the view on the spot, a drag
+    // pans, the wheel zooms by the main view's step with the spot as the new centre.
+    const PIP = { raf: 0, bmp: null, key: '', dw: 1, dh: 1, drag: null };
+    const PIP_W = 160, PIP_H = 107;   // the largest navigator picture in CSS px; the other side follows the frame's aspect
+    const pipOn = () => store.get('pip', true) !== false;
+    function pipTarget() {
+      if (S.mode !== 'view') return null;
+      if (cmpUnl() && CMP.act === 'B') {
+        const fb = cmpFrame();
+        return fb && CMP.bmp && CMP.pv ? { side: 'B', fr: fb, bmp: CMP.bmp, v: cmpView($('#ccanvas'), fb) } : null;
+      }
+      const fr = shownFrame(), v = baseView();
+      return fr && v && V.bmp ? { side: 'A', fr, bmp: V.bmp, v } : null;
+    }
+    function pipSchedule() { if (!PIP.raf) PIP.raf = requestAnimationFrame(pipUpdate); }
+    function pipUpdate() {
+      PIP.raf = 0;
+      const el = $('#pipnav'), st = $('#stage'), cv = $('#vcanvas');
+      if (!el) return;
+      const t = pipTarget(), show = !!t && pipOn() && !t.v.fit && !LV.on && cv.width > 0;
+      st.classList.toggle('pip', show);
+      if (!show) return;
+      const dpr = window.devicePixelRatio || 1, fr = t.fr, bmp = t.bmp;
+      const [dw, dh] = viewDims(fr, bmp), s = Math.min(PIP_W / dw, PIP_H / dh);
+      const pw = Math.max(1, Math.round(dw * s)), ph = Math.max(1, Math.round(dh * s));
+      const c = $('#pipc'), key = [t.side, fr.file, rot(fr), dw, dh, pw, ph, dpr].join('|');
+      if (PIP.bmp !== bmp || PIP.key !== key) {
+        PIP.bmp = bmp; PIP.key = key;
+        c.width = Math.round(pw * dpr); c.height = Math.round(ph * dpr);
+        c.style.width = pw + 'px'; c.style.height = ph + 'px';
+        const ctx = c.getContext('2d'), W = fr.img_w || bmp.width, H = fr.img_h || bmp.height, r = rot(fr), k = c.width / dw;
+        ctx.setTransform(k, 0, 0, k, 0, 0);
+        if (r === 90) { ctx.translate(H, 0); ctx.rotate(Math.PI / 2); }
+        else if (r === 180) { ctx.translate(W, H); ctx.rotate(Math.PI); }
+        else if (r === 270) { ctx.translate(0, W); ctx.rotate(-Math.PI / 2); }
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(bmp, 0, 0, bmp.width, bmp.height, 0, 0, W, H);
+      }
+      PIP.dw = dw; PIP.dh = dh;
+      const v = t.v, vw = cv.width / v.z, vh = cv.height / v.z;
+      const x0 = Math.max(0, v.cx - vw / 2), x1 = Math.min(dw, v.cx + vw / 2), y0 = Math.max(0, v.cy - vh / 2), y1 = Math.min(dh, v.cy + vh / 2);
+      const q = $('#pipr');
+      q.classList.toggle('b', t.side === 'B');
+      q.style.left = (x0 / dw * pw) + 'px'; q.style.top = (y0 / dh * ph) + 'px';
+      q.style.width = Math.max(3, (x1 - x0) / dw * pw) + 'px'; q.style.height = Math.max(3, (y1 - y0) / dh * ph) + 'px';
+    }
+    // the display-space image point under a pointer event on the navigator
+    function pipPt(e) {
+      const r = $('#pipc').getBoundingClientRect();
+      return [Math.min(PIP.dw, Math.max(0, (e.clientX - r.left) / r.width * PIP.dw)), Math.min(PIP.dh, Math.max(0, (e.clientY - r.top) / r.height * PIP.dh))];
+    }
+    function pipPan(cx, cy, done) {
+      const t = pipTarget(); if (!t) return;
+      cx = Math.min(PIP.dw, Math.max(0, cx)); cy = Math.min(PIP.dh, Math.max(0, cy));
+      if (t.side === 'B') { CMP.pv = { ...t.v, cx, cy }; cmpPaint(); return pipSchedule(); }
+      const bv = baseView(); if (!bv || bv.fit) return;
+      V.sw = null; bv.cx = cx; bv.cy = cy;
+      if (done) bv.anchor = anchorAt(viewFrame(), cx, cy);
+      if (!V.req) render();
+      pipSchedule();
+    }
+    function pipZoom(p, dy) {
+      const t = pipTarget(), cv = $('#vcanvas'); if (!t) return;
+      const z = Math.min(8, t.v.z * Math.pow(1.0015, -dy));
+      if (t.side === 'B') { CMP.pv = { ...t.v, cx: p[0], cy: p[1] }; return cmpZoomAt(z, cv.width / 2, cv.height / 2); }
+      const bv = baseView(); if (!bv) return;
+      bv.cx = p[0]; bv.cy = p[1];
+      zoomAt(z, cv.width / 2, cv.height / 2, true, true);
+    }
+    function togglePip() {
+      store.set('pip', !pipOn()); pipSchedule(); setRender();
+      toast('Zoom navigator: ' + (pipOn() ? 'on' : 'off') + '. Shift+I switches it.');
+    }
+    function setupPip() {
+      const el = $('#pipnav');
+      el.addEventListener('pointerdown', e => {
+        if (e.button !== 0) return;
+        e.preventDefault(); e.stopPropagation(); tipHide();
+        const t = pipTarget(); if (!t) return;
+        const p = pipPt(e), v = t.v;
+        const inside = Math.abs(p[0] - v.cx) <= $('#vcanvas').width / v.z / 2 && Math.abs(p[1] - v.cy) <= $('#vcanvas').height / v.z / 2;
+        PIP.drag = { ox: inside ? p[0] - v.cx : 0, oy: inside ? p[1] - v.cy : 0 };   // a press in the rectangle keeps the grip, outside it centres
+        el.setPointerCapture(e.pointerId);
+        pipPan(p[0] - PIP.drag.ox, p[1] - PIP.drag.oy, false);
+      });
+      el.addEventListener('pointermove', e => {
+        if (!PIP.drag) return;
+        const p = pipPt(e); pipPan(p[0] - PIP.drag.ox, p[1] - PIP.drag.oy, false);
+      });
+      const end = e => {
+        if (!PIP.drag) return;
+        const d = PIP.drag; PIP.drag = null;
+        const p = pipPt(e); pipPan(p[0] - d.ox, p[1] - d.oy, true);
+      };
+      el.addEventListener('pointerup', end);
+      el.addEventListener('pointercancel', end);
+      el.addEventListener('wheel', e => { e.preventDefault(); e.stopPropagation(); pipZoom(pipPt(e), e.deltaY); }, { passive: false });
     }
 
     // ---------- filmstrip ----------
@@ -10246,7 +10407,7 @@
       ['#t-scores', 'H'], ['#t-bm', 'D'], ['#t-fmap', 'G'], ['#t-mbox', 'M'], ['#t-msub', 'M'], ['#t-set', 'O'], ['#t-help', '?'],
       ['#t-trk', 'T'], ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-osub', 'S'], ['[data-subjmode]', 'S'], ['#lt-rate', 'M'], ['#lt-fit', 'Z'], ['#lt-fmap', 'G'], ['#lt-bm', 'D'], ['#lt-scores', 'H'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', 'Z'], ['#t-info', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
       ['#cull-browse', 'B'], ['.rate [data-clear]', 'Delete'],
-      ['#t-stk', 'J'], ['#t-sec', 'J'], ['#t-cmp', 'Q'], ['#cmp-link', 'Shift+Q'], ['[data-cmpr]', 'Shift+Z'], ['#t-dock', 'Shift+D'],
+      ['#t-stk', 'J'], ['#t-sec', 'J'], ['#t-cmp', 'Q'], ['#cmp-link', 'Shift+Q'], ['[data-cmpr]', 'Shift+Z'], ['#t-dock', 'Shift+D'], ['#pipnav', 'Shift+I'], ['[data-lay="pip"]', 'Shift+I'],
       ['[data-mk="p"]', 'P'], ['[data-mk="r"]', 'Shift+X'], ['[data-hero]', 'Shift+H'], ['[data-dockcopy]', 'C'],
       ['[data-lv="toggle"]', 'V'], ['[data-lv="close"]', 'V'], ['[data-lv="match"]', 'Shift+V'],
       ['[data-bs="close"]', 'R'], ['[data-bs="use"]', 'Shift+R'],
@@ -10862,6 +11023,7 @@
       let b = '<h4>Viewer layout</h4>';
       b += row('AF panel', 'I', `<span class="seg">${[['hidden', 'Hidden', 'No panel and no readout on the image'], ['compact', 'Compact', 'A two-line card at the upper right of the image: level, P(sharp), motion blur, the source of the level'], ['extended', 'Extended', 'The panel on the right with the scores and the rating buttons']].map(([k, n, t]) => `<button data-infomode="${k}"${on(infoMode() === k)} title="${esc(t)}">${n}</button>`).join('')}</span>`, 'Hidden, compact (a two-line card on the image) or extended (the panel on the right with the scores and the rating buttons)');
       b += row('Filmstrip', '', sw('data-lay="strip"', stripOn(), 'The thumbnail strip under the image'), '');
+      b += row('Zoom navigator', 'Shift+I', sw('data-lay="pip"', pipOn(), 'The whole frame in the lower left corner of the image with a rectangle for the visible part, while the view is zoomed beyond fit. Click it to centre the view, drag to pan, wheel to zoom.'), '');
       b += row('Follow target when zoomed', 'L', `<span class="seg">${['auto', 'af', 'subj'].map(t => {
         const fr = curFrame(), e = ftEff(fr), v = t === 'auto' ? '' : t, isOn = V.ft === v;
         const want = t === 'subj' && isOn && e.t !== 'subj';
@@ -11062,7 +11224,7 @@
         if (d.exif) { EX.level = +d.exif; store.set('exif', EX.level); exifUpdate(); return setRender(); }
         if (d.ft) { ftSet(d.ft); return setRender(); }
         if (d.infomode) { if (d.infomode !== infoMode()) infoSet(d.infomode); return setRender(); }
-        if (d.lay) return { strip: toggleStrip }[d.lay]();
+        if (d.lay) return { strip: toggleStrip, pip: togglePip }[d.lay]();
         if (d.set === 'scores') { toggleScores(); return setRender(); }
         if (d.rmode) { if (d.rmode !== S.rmode) setRating(d.rmode); return setRender(); }
         if (d.bnoise) return d.bnoise === BS.noise ? undefined : bsNoise(d.bnoise);
@@ -11262,7 +11424,7 @@
       });
       grid.addEventListener('dblclick', e => { if (e.target.closest('.cell')) openViewer(); });
       $('#preview').addEventListener('click', openViewer);
-      window.addEventListener('resize', () => { drawPreview(); bsUpdate(); if (S.mode === 'view') { infoApply(); refit(); render(); drawStrip(); lvDraw(); } });
+      window.addEventListener('resize', () => { drawPreview(); bsUpdate(); if (S.mode === 'view') { infoApply(); refit(); render(); drawStrip(); lvDraw(); } pipSchedule(); });
       // keys change settings too (A, P, H, M, S, E, I, L): keep an open settings page in step
       window.addEventListener("keydown", e => { onKey(e); setRender(); tbSync(); });
       setupStage();
@@ -11320,7 +11482,7 @@
           ArrowRight: next, ' ': next, ArrowDown: next, ArrowLeft: prev, Backspace: prev, ArrowUp: prev,
           Escape: () => CMP.on ? cmpToggle(false) : isNarrow() && INFO.ov ? toggleInfo() : TK.sel ? tkCancel() : closeViewer(), Enter: closeViewer,
           q: () => cmpToggle(), Q: () => cmpLinkSet(), Z: cmpResetCycle, '[': () => CMP.on && cmpPartner(-1), ']': () => CMP.on && cmpPartner(1),
-          i: toggleInfo, w: toggleStrip, y: toggleLtools, u: () => mvAnchorClear(false), U: () => mvAnchorClear(true),
+          i: toggleInfo, I: togglePip, w: toggleStrip, y: toggleLtools, u: () => mvAnchorClear(false), U: () => mvAnchorClear(true),
           z: () => cmpUnl() && CMP.act === 'B' ? cmpKeyZoom('z') : viewFit(),
           x: () => cmpUnl() && CMP.act === 'B' ? cmpKeyZoom('x') : zoomAt(2, cv.width / 2, cv.height / 2, false, true),
           l: () => ftCycle(1), L: () => ftCycle(-1),
@@ -11679,6 +11841,7 @@
     }
     function cmpPaint() {
       const st = $('#stage'), cv = $('#ccanvas'), bar = $('#cmpbar'), on = cmpOn();
+      pipSchedule();   // the navigator follows the active half
       st.classList.toggle('cmp', on);
       st.classList.toggle('unl', on && !CMP.link);
       $('#t-cmp').classList.toggle('on', on);

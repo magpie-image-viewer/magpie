@@ -176,6 +176,8 @@ The previews of the next and previous frames are prefetched and decoded, and whi
 
 The zoom level is kept from frame to frame.
 
+**Zoom navigator.** While the view is zoomed beyond fit, a small picture of the whole frame (at most 160 by 107 px) stands at the lower left of the image, with a rectangle for the part you see. It moves with every zoom, pan, frame change and window resize. Click the picture to centre the view on that spot, drag it (or its rectangle) to pan, or turn the wheel over it to zoom by the same steps as the main view, with the spot as the new centre. It hides at fit and beside the library view. Shift+I or the *Zoom navigator* setting turns it off and on; the choice is remembered. In an unlinked Split Compare it shows the active half (the rectangle is white for A, blue for B); linked, it shows A.
+
 **Saved zoom.** A zoom you make while zoomed (wheel, click, X) is saved as your zoom level: the browser remembers it (`localStorage` key `afv.zpct`), going back to fit keeps it, and the next click at fit or frame switch zooms to it (Z does not use it, and a view in a Z step keeps its step on a frame switch). Until you have saved one, a click at fit chooses the zoom so that the target's box fills about 80 % of the view (not below fit, not above 250 %).
 
 **Box offset.** When you zoom or pan onto a point inside the AF box (or the subject box of the follow target) away from its centre, say the head of a bird whose body fills the box, follow keeps the view centre at the same fraction of the box's width and height from the box's corner. The next frame therefore shows the same part of the subject even though the box moved or changed size. L or Z centres the view on the box again. A point more than 32 px outside the box keeps the subject or point anchors described under L.
@@ -247,6 +249,7 @@ Press O or click *Settings* in the toolbar to open the settings page (`setRender
 | | *EXIF readout* (E) | See [The EXIF readout](#the-exif-readout). |
 | Viewer layout | *AF panel* (I) | Hidden, compact (a two-line card on the image) or extended (the panel on the right). |
 | | *Filmstrip* | The strip under the image (W). On by default and independent of the AF panel (I). Without it the image uses the full height. |
+| | *Zoom navigator* (Shift+I) | The whole frame in the lower left corner of the image with a rectangle for the visible part, while the view is zoomed beyond fit. On by default. See [Zoom and pan](#zoom-and-pan). |
 | | *Follow target when zoomed* (L) | Auto, AF box or Subject, the same choice as the *Follow* button of the rail (Auto follows *Rating*). See [Zoom and pan](#zoom-and-pan). |
 | Scores | *Focus levels* (H), *Rating mode* (M) | Same as the toolbar controls. |
 | Rating | *Subject mode · AF box level when no subject* | A frame with no subject measurement shows its AF-box level in the Subject mode, marked *AF box*, instead of no data. A subject selected with T or by Auto Seed replaces it. Default: on. A viewer setting saved in `field/_viewer/config.json` (`subject_af_fallback`). |
