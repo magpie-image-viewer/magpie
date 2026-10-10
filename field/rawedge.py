@@ -24,13 +24,20 @@ white - black) in any plane. Every camera quantity comes from the frame: the bla
 slope a (Frame Noise, field/framenoise.py), the plane read variances b (Dark Strip) and the plane positions of the
 mosaic (rawfeat_cpp.plane_offsets). A change of a constant, the table or a rule bumps af_field.CACHE_V (the reading is
 stored in the frame's row, field/rawgate.py). The constants are those of the prototype of the spike
-(analysis-scripts/rawnoise/edgewidth/ew.py, notes/2026-10-10-raw-edge-width-spike.md); `read` gives the same numbers.
+(analysis-scripts/rawnoise/edgewidth/ew.py, notes/2026-10-10-raw-edge-width-spike.md); `read_numpy` gives the same numbers.
 Units: half-res px (one Bayer-plane sample = 2 sensor px) unless stated; DN above black. numpy only.
+
+`read` runs the C++ port (sharp_raw_mosaic_edge_width of libsharp, include/sharp/rawedge.h) when the library has it and
+falls back to `read_numpy`, the reference, otherwise or when the library rejects the window. The two agree to float
+rounding (the library sums in numpy's order; only libm and hypot differ).
 """
 
+import ctypes
 import math
 
 import numpy as np
+
+from field import imgapi
 
 SD = 1.5  # detection scale
 BAND = 5  # dilation of the confirmed core for the measurement band
@@ -322,7 +329,7 @@ def planes_of(win, ph, origin, black):
     return planes, offsets_from_plane_offsets(offs)
 
 
-def read(win, ph, origin, a, obv, black, white):
+def read_numpy(win, ph, origin, a, obv, black, white):
     """the RAW Edge Width reading of a mosaic window: dict(x_E (the Fusion input, minus the shrunk log2 s; None for the
     states none and lowsnr), s_hat (sensor px, the unshrunk reading; None likewise), se (jackknife standard error of
     log2 s; None likewise), state ('none', 'texture', 'edge', 'lowsnr'), core (confirmed core px), share (core share of
@@ -351,3 +358,112 @@ def read(win, ph, origin, a, obv, black, white):
     y, se, _ = est
     out.update(x_E=-shrunk(y, se), s_hat=2.0**y, se=se)
     return out
+
+
+class RawEdgeWidth(ctypes.Structure):
+    """sharp_raw_edge_width of include/sharp/rawedge.h (SHARP_RAWEDGE_VERSION 1)"""
+
+    _fields_ = [
+        ('version', ctypes.c_int),
+        ('state', ctypes.c_int),
+        ('core', ctypes.c_int),
+        ('zone_px', ctypes.c_int),
+        ('sat_px', ctypes.c_int),
+        ('blocks', ctypes.c_int),
+        ('share', ctypes.c_double),
+        ('x_e', ctypes.c_double),
+        ('s_hat', ctypes.c_double),
+        ('se', ctypes.c_double),
+        ('p', ctypes.c_double),
+        ('t', ctypes.c_double),
+        ('total_ms', ctypes.c_double),
+        ('reserved', ctypes.c_double * 4),
+    ]
+
+
+STRUCT_ID = 39  # SHARP_STRUCT_RAW_EDGE_WIDTH
+STATES = ('none', 'texture', 'edge', 'lowsnr')  # SHARP_EDGE_* in order
+_lib = None
+_tried = False
+reason = ''  # why the C++ path is off ('' when it is on)
+
+
+def _load():
+    """libsharp with the RAW Edge Width export, or None (reason says why); an older build of the same ABI still loads"""
+    global _lib, _tried, reason
+    if _tried:
+        return _lib
+    _tried = True
+    try:
+        from field import cppbox
+
+        lib = cppbox.load()
+    except Exception as e:  # noqa: BLE001 - any loader failure means: the numpy reference
+        reason = f'libsharp load failed: {e}'
+        return None
+    if lib is None:
+        reason = 'libsharp not available'
+        return None
+    if not hasattr(lib, 'sharp_raw_mosaic_edge_width'):
+        reason = 'libsharp has no RAW Edge Width export (sharp_raw_mosaic_edge_width)'
+        return None
+    try:
+        imgapi.check_struct(lib, 'sharp', STRUCT_ID, RawEdgeWidth)
+        P, d4, d = ctypes.POINTER, ctypes.c_double * 4, ctypes.c_double
+        lib.sharp_raw_mosaic_edge_width.restype = ctypes.c_int32
+        lib.sharp_raw_mosaic_edge_width.argtypes = [P(imgapi.IcImage), ctypes.c_int32, d4, d4, d, d, P(RawEdgeWidth)]
+    except (OSError, AttributeError, imgapi.ImgError) as e:
+        reason = f'RAW Edge Width export unusable: {e}'
+        return None
+    _lib, reason = lib, ''
+    return lib
+
+
+def available():
+    """the C++ path is in use (libsharp loaded with sharp_raw_mosaic_edge_width)"""
+    return _load() is not None
+
+
+def read_cpp(win, ph, origin, a, obv, black, white):
+    """read() through the library; None when the library or the window does not take it (a mosaic that is not a 2-D uint16
+    array, a window the library calls too small, an argument it rejects)"""
+    lib = _load()
+    if lib is None:
+        return None
+    from field import rawfeat_cpp
+
+    v = rawfeat_cpp._u16_view(win)
+    if v is None:
+        return None
+    arr, im = v
+    d4 = ctypes.c_double * 4
+    out = RawEdgeWidth()
+    rc = lib.sharp_raw_mosaic_edge_width(
+        ctypes.byref(im),
+        rawfeat_cpp._cfa(ph, origin),
+        d4(*(float(x) for x in black)),
+        d4(*(float(x) for x in obv)),
+        float(a),
+        float(white),
+        ctypes.byref(out),
+    )
+    if rc != 0:
+        return None
+    ok = out.state in (1, 2)
+    return dict(
+        x_E=out.x_e if ok else None,
+        s_hat=out.s_hat if ok else None,
+        se=out.se if ok else None,
+        state=STATES[out.state],
+        core=out.core,
+        share=out.share,
+        zone=out.zone_px,
+        sat=out.sat_px,
+    )
+
+
+def read(win, ph, origin, a, obv, black, white):
+    """the RAW Edge Width reading (same arguments and result as read_numpy): the C++ port when the library has it, else
+    the numpy reference"""
+    r = read_cpp(win, ph, origin, a, obv, black, white)
+    return r if r is not None else read_numpy(win, ph, origin, a, obv, black, white)
