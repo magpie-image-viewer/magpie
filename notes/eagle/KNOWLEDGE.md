@@ -114,6 +114,9 @@ Numbers: AUC on the 854 set (839 rows, target a, **human** labels), burst-bootst
   analysis, with an Airy floor 0.42 * 0.55 um * N (1 + m) / pitch; CAL_V lf2.
 - FIELD-SHARPNESS-GT raters are Claude agents (**agent** labels). Motion-blur labels in the motion-blur note are
   agent proxies.
+- Since 2026-10-11 there are **human** Motion tags (viewer key 5): 97 of 1780 labelled frames (64 graded: 27 soft, 34
+  slight, 3 sharp), 25 in the 854 table; shutter quantiles of tagged frames as printed by the spike 0.0004 / 0.00062 /
+  0.00312 / 0.004 / 0.6 s (1/500 s or slower: 50 of 97 by exposure bins).
 
 ## 3. Round-3 zone picks (**human**, the user's own picks on disputed zones)
 
@@ -305,6 +308,27 @@ Numbers: AUC on the 854 set (839 rows, target a, **human** labels), burst-bootst
 - Coarse-scale (SC 3 half px) step gradient peak vs blur: 0.93 at s 2.5, 0.78 at s 5 (rel. s 0.8); fine scale 0.59:
   select or stop on coarse evidence, never on fine.
 
+## 5e. Motion blur (2026-10-11; design `notes/eagle/2026-10-11-motion-reading-design.md`)
+
+- Blur Meter (JPEG, `field/blurmeter.py`) vs **human** Motion tags (sparrow, `notes/2026-10-11-motion-into-fusion.md`,
+  1746 frames with 3+ tiles, 93 tagged): AUC 0.690 [0.561, 0.779] vs all, 0.739 [0.611, 0.822] vs graded sharp; 50 of
+  93 tagged read < 15 px; median px: tagged 14.2, graded soft/very soft non-motion 14.4 (no defocus separation).
+- Penalty p' = p exp(-max(0, px - m1)/m0) (option B), LOBO on 1718 frames / 212 bursts: pooled AUC 0.893 to 0.897,
+  diff +0.004 [-0.004, +0.012]; 95 frames moved down, 60 of them graded sharp, 8 tagged (precision 0.37). Within-burst
+  pair accuracy 0.917 to 0.914 (5501 pairs).
+- Burst 705 (2026-10-10 card, R52_2152-2158, ISO 4000-12800, 1/300 s, 50 mm): noise gate off (fa_sn 1.1-1.7), J5
+  scores it; a smeared texture gives steeper JPEG tiles (fa_tile75 2156 0.307 vs 2154 0.275). Orientation-max JPEG
+  measures read the edges parallel to the smear, which motion leaves untouched. RAW pooled width (eagle prototype,
+  steps only): 2154 1.11, 2156 1.93 sensor px, 2156 wider in all 8 orientation bins; anisotropic part about 6 px.
+  Hair windows (2153, 2158) read at the table floor without the p guard.
+- Smear Ellipse model (derived): s^2(phi) = s^2 + (L^2/12) cos^2(phi - u); L = sqrt(24 R). Box-blurred step energy vs
+  equal-variance Gaussian 0.958-1.000 (checked). Synthetic (6 seeds per cell, C/sigma_n 4.5 / 2.1 / 1.4 at ISO 1600 /
+  6400 / 12800, 6-12k core px): z_R >= 3 at L 8 / 16 sharp: 0.67 / 1.00 (ISO 1600), 0.33 / 0.67 (6400), 0 / 0 (12800);
+  false z_R >= 3 at L 0: 6 of 48 (jackknife se too small for z* 3); pure defocus s 3-5 reads L 9-17 but z_R >= 3 in
+  1 of 6; pooled width at L 16 is 2.95 vs worst axis 5.37 (pooled widths see about half of a smear in log2 s).
+- The Blur Meter cap V_MAX 30 000 px/s is focal-length blind: 0.26 rad/s at 500 mm, 2.6 rad/s at 50 mm (derived);
+  L = omega t f / pitch.
+
 ## 6. Open questions
 
 - RAW Edge Width: does it add to the Fusion Score with its own Ln interaction (LOBO, 785 rows), keep ISO >= 6400, and
@@ -317,7 +341,8 @@ Numbers: AUC on the 854 set (839 rows, target a, **human** labels), burst-bootst
   structure, non-step profiles; not separated.
 - Low-ISO false sharp in v1 (round 3, n 14): is it texture energy, sharpening-free RAW detail on soft subjects, or a
   zone-vs-subject mismatch?
-- Motion blur: any width pooled over orientations hides anisotropy; a per-orientation output is needed.
+- Motion blur: Smear Ellipse (5e) on real labels: does it separate motion from defocus (static stack null, Motion
+  tags vs graded soft) and does a gated penalty beat the Blur Meter's precision 0.37? Hair/fur needs the p guard.
 - NOISE_A vs per-frame a: within-band neutral (preview); pending a Fusion refit (design note 2026-10-07, kill
   criterion there). Per-plane g_k in v1 untested.
 - Per-body a ranges disagree between the r1 probe and the v2 spike.
