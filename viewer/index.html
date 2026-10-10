@@ -7195,7 +7195,6 @@
       $('#t-more').onclick = e => { e.stopPropagation(); uiMenuToggle(); };
       $('#tmore').addEventListener('click', () => setTimeout(() => uiMenuToggle(false), 0));
       document.addEventListener('mousedown', e => { if (!e.target.closest('#tmore, #t-more')) $('#tmore').classList.remove('open'); });
-      document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#tmore').classList.remove('open'); });
     }
     function legendHtml() {
       return '<span id="legend">' + ['sharp', 'likely', 'unsure', 'soft', 'noedge', 'wrongpart'].map(k => `<i style="--c:${VCOL[k]}">${lvIco(k)} ${esc(VSHORT[k])}</i>`).join('') + '</span>';
@@ -9394,7 +9393,10 @@
     }
     function lvToggle() {
       if (S.mode !== 'view') { LV.on = true; if (S.sel < 0) select(0, true); openViewer(); }
-      else LV.on = !LV.on;
+      else {
+        LV.on = !LV.on;
+        if (LV.on && CMP.on) { cmpToggle(false); toast('Split compare closed: the library view (V) and compare (Q) do not share the screen'); }   // one of the two at a time
+      }
       LV.key = '';
       lvUpdate(true);
       lvRender();
@@ -11226,7 +11228,6 @@
         else if (e.target.dataset.xclose) $('#fpanel').classList.remove('open');
       });
       document.addEventListener('mousedown', e => { if (!e.target.closest('#fpanel, #fbtn')) $('#fpanel').classList.remove('open'); });
-      document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#fpanel').classList.remove('open'); });
       $('#filter').onchange = e => { S.filter = e.target.value; buildView(S.view[S.sel]?.file); $('#grid').focus(); };
       const grid = $('#grid');
       grid.addEventListener('click', e => {
@@ -11255,6 +11256,11 @@
     }
     function onKey(e) {
       if (CU.open) return cullKey(e);       // the copy dialog takes every key, also those typed into its text field
+      // one Escape closes one layer: an open ⋯ menu or Filter panel first (also with the focus in one of its fields), then
+      // the rest of this function; the panels have no key listener of their own, so the viewer is not left by the same key
+      if (e.key === 'Escape') for (const id of ['#tmore', '#fpanel']) {
+        if ($(id).classList.contains('open')) { $(id).classList.remove('open'); return e.preventDefault(); }
+      }
       if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       // letter keys by Shift only, so Caps Lock does not turn b into Shift+B or disable f, z, x, …
@@ -11548,7 +11554,10 @@
     function cmpToggle(on = !CMP.on) {
       if (on && S.mode !== 'view') return toast('Split compare works in the image view (Enter opens a frame)');
       if (on && S.view.length < 2) return toast('Split compare needs a second frame in the view');
-      if (on && LV.on) return toast('Close the library view (V) to compare');
+      if (on && LV.on) {                    // one of the two at a time: compare takes the screen, the library view closes
+        LV.on = false; LV.key = ''; lvUpdate(true); lvRender(); render();
+        toast('Library view closed: compare (Q) and the library view (V) do not share the screen');
+      }
       CMP.on = !!on;
       if (on) { if (!CMP.file || CMP.file === S.view[S.sel]?.file) { CMP.file = null; cmpPartner(1); } else cmpLoad(); }
       else { CMP.bmp = null; CMP.tok++; CMP.fullFor = null; Object.assign(CMP, { link: true, act: 'A', pv: null, off: { dx: 0, dy: 0, zr: 1 }, rt: -1, drag: null }); }

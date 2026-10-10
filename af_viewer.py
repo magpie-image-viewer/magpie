@@ -5042,11 +5042,11 @@ class H(BaseHTTPRequestHandler):
         the frame's AF box (JPEG and RAW features, field/merged.py; the JPEG-only J5 when the noise gate is off or
         without a RAW, with merged.why), the same in both decodes; merged_why says why it is None. score stays the
         library's own p on the decode shown.
-        GET /api/libview/img?p=FILE&l=LAYER&k=KEY[&mode=subject|afsub&src=SOURCE][&dec=raw]: one layer as PNG of
+        GET /api/libview/img?p=FILE&l=LAYER&k=KEY[&mode=subject|afsub&src=SOURCE][&sel=1][&dec=raw]: one layer as PNG of
         exactly that mode (the reply's URLs name the mode shown) (field/libview.py). With dec=raw, l=denoise is the
         display-only denoised RAW panel of the same region (field/denoise.py); the JSON reply then carries
         denoise: {label} with its URL in urls, or {why} when the library has no denoiser.
-        GET /api/libview/atlas?p=FILE&k=KEY[&mode=subject|afsub&src=SOURCE][&dec=raw][&dn=1]: every layer of the frame
+        GET /api/libview/atlas?p=FILE&k=KEY[&mode=subject|afsub&src=SOURCE][&sel=1][&dec=raw][&dn=1]: every layer of the frame
         in one PNG (RGBA, lossless: the crop opaque, the overlays with their alpha), rendered in one pass and kept in
         the ATLAS cache; the JSON reply's atlas {url, w, h, rects} gives each layer's cell [x, y, w, h] (no atlas key
         when the crop is too large for one image: the page then fetches urls). dn=1 fills the denoised panel's cell
@@ -5058,9 +5058,9 @@ class H(BaseHTTPRequestHandler):
         asked = q.get('mode') if q.get('mode') in ('subject', 'afsub', 'centre') else 'box'
         src = 'yolo' if asked in ('subject', 'afsub') else None
         s = sig(p)
-        sel, sov = (
-            selected_frame(p) if asked not in ('box', 'centre') else (None, None)
-        )  # AF box and centre: no selection counts
+        # AF box and centre: no selection counts, except on the layer and atlas URLs of a reply that used the selection
+        # (sel=1): a box-only selection (no mask) is shown in mode box, and its URLs must resolve the same selection
+        sel, sov = selected_frame(p) if asked not in ('box', 'centre') or q.get('sel') == '1' else (None, None)
         # the layer URLs name the selected subject's box too: a box-only selection (no mask) is drawn in mode box,
         # and the browser would otherwise keep showing the AF box's cached layers under the same URL
         key = libview.key_of(s + ('|sel|%s' % (sel[5],) if sel else ''))
@@ -5186,6 +5186,7 @@ class H(BaseHTTPRequestHandler):
             out['merged'], out['merged_why'] = self.merged_of(p, s, row)
         atlas = libview.atlas_layout(res)
         ms = '' if m == 'box' else '&mode=centre' if m == 'centre' else f'&mode={m}&src={src}'
+        ms += '&sel=1' if sel else ''  # the layer and atlas URLs resolve the same selection (also in mode box)
         ms += '&dec=raw' if raw else ''
         out.update(
             file=os.path.basename(p),
