@@ -4562,11 +4562,11 @@
           <option value="nosubject">Level: no subject found (Subject)</option>
           <option value="lost">Lost (no box)</option>
           <option value="frozen">Frozen box</option>
-          <option class="rt" value="rated">My ratings: rated</option>
-          <option class="rt" value="unrated">My ratings: tracked, not rated</option>
-          <option class="rt" value="disagree">My ratings: disagree with level</option>
-          <option class="rt" value="tagged">My ratings: with a situation tag</option>
-          <option class="rt" value="nopoint">My ratings: wrong part / no subject, no point</option>
+          <option class="rt" value="rated">Rated by me: rated</option>
+          <option class="rt" value="unrated">Rated by me: tracked, not rated</option>
+          <option class="rt" value="disagree">Rated by me: disagree with level</option>
+          <option class="rt" value="tagged">Rated by me: with a situation tag</option>
+          <option class="rt" value="nopoint">Rated by me: wrong part / no subject, no point</option>
         </select></label>
       <span class="sep noview"></span>
       <span class="seg"><span class="lbl keep">Rating [M]</span><button id="t-mbox"
@@ -10878,7 +10878,7 @@
       const ast = 'Subject mode: select a subject in every burst by itself (the detector runs on a seed frame of each burst, then the subject is followed through the burst), when you switch to the Subject mode, open a folder or new bursts arrive. Off (default): nothing looks for subjects until you press T, and bursts without a selection show the level of their AF box (see the setting above). Switching it off stops a running queue. Saved in the viewer config';
       b += row('Subject mode · Auto Seed', '', sw(`data-as="${ASET.on ? 0 : 1}"`, ASET.on, ast), ast);
       b += '<h4>Rating</h4>';
-      const rtt = 'For building a labelled set of your own ratings: the grade buttons in the AF panel (1–4 grade, 5–7 situation tags, Delete clears), Shift+click in-focus mark, blind folders, the My ratings filters and the rating chips on thumbnails. Off: all of that is hidden and the keys do nothing; the ratings file is kept. Default on when the ratings file already holds ratings. Saved in the viewer config';
+      const rtt = 'For building a labelled set of your own ratings: the grade buttons in the AF panel (1–4 grade, 5–7 situation tags, Delete clears), Shift+click in-focus mark, blind folders, the Rated by me filters and the rating chips on thumbnails. Off: all of that is hidden and the keys do nothing; the ratings file is kept. Default on when the ratings file already holds ratings. Saved in the viewer config';
       b += row('Rating tools', '', sw(`data-rt="${RT.on ? 0 : 1}"`, RT.on, rtt), rtt);
       const aat = 'In the image view, a pick (P), a reject (Shift+X) or a grade (1–4, or the grade buttons) moves on to the next frame, so one key per frame takes you through a folder. Clearing a mark or a grade, the tags (5–7), the hero (Shift+H) and the browser stay on the frame. Off: every key stays on the frame. Kept in this browser';
       b += row('Auto-advance after pick, reject and grade', '', sw(`data-aa="${AA.on ? 0 : 1}"`, AA.on, aat), aat);
@@ -11136,7 +11136,7 @@
       if (S.dir) { S.holdPoll = Date.now() + 20000; pollDir(S.dir); }
     }
     // the Rating tools setting (GET / POST /api/ratetools, config.json rating_tools): off hides every rating-only part of
-    // the page (grade buttons, rating keys, Shift+click mark, blind folders, My ratings filters, rating chips, help rows)
+    // the page (grade buttons, rating keys, Shift+click mark, blind folders, Rated by me filters, rating chips, help rows)
     // by leaving S.rates empty and adding html.norate; the ratings file and /api/rate stay as they are
     const RT = { on: false, setting: null, rated: 0 };
     RT.ready = getJSON('/api/ratetools').then(j => applyRT(j)).catch(() => { });
