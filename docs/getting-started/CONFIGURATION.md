@@ -117,15 +117,21 @@ See [DETECTOR.md](DETECTOR.md) for the setup.
 
 `MAGPIE_DET_SERVER` and `MAGPIE_DET_AUTHKEY` are set by the program itself for its worker processes. Do not set them.
 
-## Motion overlay
+## Pan Diff overlay
 
-The Pan Diff overlay (key N) is experimental and off by default: switch it on in the viewer's Settings, *Experimental*, *Motion overlay · Pan Diff*. The variables below act only once it is on. See [USER-GUIDE.md](../viewer/USER-GUIDE.md#the-motion-overlay).
+The Pan Diff overlay (key N) is experimental and off by default: switch it on in the viewer's Settings, *Experimental*, *Pan Diff overlay*. The variables below act only once it is on. See [USER-GUIDE.md](../viewer/USER-GUIDE.md#the-motion-overlay).
 
 | Variable | Meaning | Default |
 |---|---|---|
-| `MAGPIE_MOTION_ANCHOR` | `0` turns the Detector Anchor of the Motion overlay off: the target is the library's own track. User Anchors still apply. | `1` |
-| `MAGPIE_MOTION_WBSEED` | `0` turns the Motion Seed of the Motion overlay off: a burst with no selection, subject seed, user anchor or detector chain gets the library's automatic seed (the largest blob of the first frames) instead of the blob that moves most against the background over the whole burst. | `1` |
+| `MAGPIE_MOTION_ANCHOR` | `0` turns the Detector Anchor of the Pan Diff overlay off: the target is the library's own track. User Anchors still apply. | `1` |
+| `MAGPIE_MOTION_WBSEED` | `0` turns the Motion Seed of the Pan Diff overlay off: a burst with no selection, subject seed, user anchor or detector chain gets the library's automatic seed (the largest blob of the first frames) instead of the blob that moves most against the background over the whole burst. | `1` |
 | `MAGPIE_MOTION_ANCHOR_SIZE` | `1`: boxes carried by Pan Diff motion take the size of the chain's detector boxes. | `0` |
+
+## RAW features
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `MAGPIE_RAW_GATED_CROSS` | `1` switches on the Edge Gated Cross (proposed, research): the RAW cross-spectrum sums are gated by the noise anchor, so the stored RAW values differ. It adds `+gx2` to `GATE_V` (`field/rawgate.py`) and to `af_field.CACHE_V`, so every cache key changes and the folder is analysed again when you switch it. Leave it off for rating. | off |
 
 ## Command-line options
 

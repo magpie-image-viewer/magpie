@@ -5119,8 +5119,10 @@
         </div>
       </div>
       <p class="note">Focus level = absolute rating of the subject in the AF box (any part counts), fitted on your own
-        blind ratings:
-        sharp (p ≥ 0.8, ~89 % of these you rated sharp), likely (≥ 0.5), unsure (≥ 0.2), soft; "no edge" = nothing in
+        grades. The level is the Fusion Score's P(sharp) cut at:
+        sharp (p ≥ <span class="h-lv0">0.78</span>), likely (≥ <span class="h-lv1">0.31</span>), unsure (≥ <span
+          class="h-lv2">0.14</span>), soft;
+        the four levels follow your four grades (sharp, slight, soft, very soft); "no edge" = nothing in
         the box has crisp edges;
         "wrong part" = missed focus target: something in the box is crisp (grass, leaf) but the subject's outline is
         soft.
@@ -5236,7 +5238,7 @@
       dn: !!store0('denoise', false),
       // experimental options: the section is hidden until shown (settings, kept in this browser)
       xshow: !!store0('xshow', false),
-      // the experimental Motion overlay (Pan Diff, anchors, Motion Seed; key N): off by default, kept in this browser
+      // the experimental Pan Diff overlay (Pan Diff, anchors, Motion Seed; key N): off by default, kept in this browser
       mvx: !!store0('mvx', false),
       // rating mode: 'box' (AF box) or 'sub' (Subject); a stored 'mix' (the retired AF+Subject mode) reads as 'box'
       rmode: store0('rmode', 'box') === 'sub' ? 'sub' : 'box',
@@ -5789,7 +5791,7 @@
         try { st = await getJSON('/api/status?d=' + encodeURIComponent(d)); } catch (e) { return pollDir(d); }
         if (S.dir !== d) return;
         S.state = st.state; S.det = st.det;
-        setOcc(st.occ); setNN(st.nn);
+        setOcc(st.occ); setNN(st.nn); setLevels(st.levels);
         progress(st);
         const settled = st.state !== 'running' && !reboxing(st);
         if (st.rev !== S.rev && (settled || Date.now() - S.tDelta >= 2000)) {
@@ -5827,7 +5829,7 @@
     }
     function applyFolder(r, selFile) {
       S.state = r.state; S.det = r.det; S.rev = r.rev || 0;
-      setOcc(r.occ); setNN(r.nn);
+      setOcc(r.occ); setNN(r.nn); setLevels(r.levels);
       progress(r);
       for (const f of r.frames) S.frames.set(f.file, f);
       for (const b of r.bursts) S.bursts.set(b.burst, b);
@@ -7873,7 +7875,7 @@
           TK.drag = { x, y, a: p, b: p, moved: false };
           return;
         }
-        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && S.mode === 'view' && V.view && S.mvx && mvAnchorWin()) {   // Motion overlay: User Anchor
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && S.mode === 'view' && V.view && S.mvx && mvAnchorWin()) {   // Pan Diff overlay: User Anchor
           e.preventDefault();
           const p = imagePt(shownFrame(), V.view, cv, x, y, true);
           MV.drag = { x, y, a: p, b: p, moved: false };
@@ -8361,9 +8363,11 @@
     function cbEnd(st) {
       clearTimeout(CB.tm); CB.running = false;
       act.clear('copypicks');
-      const bad = !!st.error || (st.failed || 0) > 0;
+      // conflict: a different file of that name is in the folder (never overwritten); "cancelled" only when the batch stopped early
+      const bad = !!st.error || (st.failed || 0) > 0 || (st.conflict || 0) > 0;
+      const cut = CB.cancelling && (st.done || 0) < (st.n || CB.n);
       const msg = st.error ? 'Copy of picks failed: ' + st.error
-        : `${CB.cancelling ? 'Copy cancelled. ' : ''}Copied ${st.copied || 0}, skipped ${st.skipped || 0} (already there), failed ${st.failed || 0}`;
+        : `${cut ? 'Copy cancelled. ' : ''}Copied ${st.copied || 0}, skipped ${st.skipped || 0} (already there)${st.conflict ? `, skipped ${st.conflict} (exists, different file)` : ''}, failed ${st.failed || 0}`;
       const errs = (st.errors || []).slice(0, 5).map(e => typeof e === 'string' ? e : (e.file ? e.file + ': ' : '') + (e.error || e.msg || JSON.stringify(e)));
       act.idle = { text: msg, err: bad, tip: errs.join('\n') }; act.draw();
       toast(msg, bad);
@@ -8606,7 +8610,7 @@
     // the trackers in cycle order, with what each does and costs (settings, Burst tracker card); the Crawl Tracker is
     // deprecated and hidden (its code stays in field/track.py; a stored 'crawl' choice maps to Automatic below)
     const TK_ORDER = ['combined', 'classic', 'landmark', 'pdiff'];
-    // the Landmark and Pan Diff Motion Trackers are experimental: they show in the cycle and the settings only with the Motion overlay switch on
+    // the Landmark and Pan Diff Motion Trackers are experimental: they show in the cycle and the settings only with the Pan Diff overlay switch on
     const TK_EXP = ['landmark', 'pdiff'];
     const tkOrder = () => TK_ORDER.filter(k => !TK_EXP.includes(k) || S.mvx);
     const TK_TIP = {
@@ -10520,7 +10524,7 @@
       }
     }
 
-    // ---------- Motion overlay (key N) ----------
+    // ---------- Pan Diff overlay (key N) ----------
     // Pan Diff (field/motion.py, GET /api/motion): the pan of the camera, the blobs that move against it and the track
     // of a seeded target through the burst of the frame on screen, drawn over the main image (in image pixels, so pan,
     // zoom and rotation follow). Every blob is a faint box with its id; the target is a box coloured by its state (ok
@@ -10854,9 +10858,9 @@
         const want = t === 'subj' && isOn && e.t !== 'subj';
         const off = t === 'subj' && !isOn && !(ftAvail(fr).includes('subj') || burstSubj(fr)) ? ' disabled title="No subject on this frame: select one with T"' : '';
         const nm = t === 'auto' ? `Auto` : FT_NAME[t];
-        const tt = t === 'auto' ? ' title="Auto: the view follows what Rating (M) uses"' : want ? ' title="Wanted target: not available on this frame, so the view follows the AF box"' : '';
+        const tt = t === 'auto' ? ' title="Auto: the view follows what the Rating mode uses (key M)"' : want ? ' title="Wanted target: not available on this frame, so the view follows the AF box"' : '';
         return `<button data-ft="${t}" class="${isOn ? 'on' : ''}${want ? ' want' : ''}"${off || tt}>${nm}</button>`;
-      }).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame. Auto: whatever the Rating (M) uses, AF box or Subject. AF box or Subject: your choice, kept until you press M (back to Auto) or choose Auto. The Subject is the selected subject (T), else the detector box of the source in use. L switches between Auto and the other target and re-zooms onto it. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until Z, fit or a zoom back onto the box. While the Subject loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box).')
+      }).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame. Auto: whatever the Rating mode uses, AF box or Subject. AF box or Subject: your choice, kept until you press M (back to Auto) or choose Auto. The Subject is the selected subject (T), else the detector box of the source in use. L switches between Auto and the other target and re-zooms onto it. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until Z, fit or a zoom back onto the box. While the Subject loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box).')
       b += `<h4>Focus levels</h4>`;
       b += row('Show levels', 'H', sw('data-set="scores"', S.showScores, 'Show the focus levels and P(sharp); hide them to rate blind'), '');
       b += row('Rating', 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, 'Which measurement sets the level: the AF box or the subject');
@@ -10866,7 +10870,7 @@
       b += row('Subject mode · Auto Seed', '', sw(`data-as="${ASET.on ? 0 : 1}"`, ASET.on, ast), ast);
       b += '<h4>Rating</h4>';
       const rtt = 'For building a labelled set of your own ratings: the grade buttons in the AF panel (1–4 grade, 5–7 situation tags, Delete clears), Shift+click in-focus mark, blind folders, the My ratings filters and the rating chips on thumbnails. Off: all of that is hidden and the keys do nothing; the ratings file is kept. Default on when the ratings file already holds ratings. Saved in the viewer config';
-      b += row('My ratings', '', sw(`data-rt="${RT.on ? 0 : 1}"`, RT.on, rtt), rtt);
+      b += row('Rating tools', '', sw(`data-rt="${RT.on ? 0 : 1}"`, RT.on, rtt), rtt);
       const aat = 'In the image view, a pick (P), a reject (Shift+X) or a grade (1–4, or the grade buttons) moves on to the next frame, so one key per frame takes you through a folder. Clearing a mark or a grade, the tags (5–7), the hero (Shift+H) and the browser stay on the frame. Off: every key stays on the frame. Kept in this browser';
       b += row('Auto-advance after pick, reject and grade', '', sw(`data-aa="${AA.on ? 0 : 1}"`, AA.on, aat), aat);
       if (!BS.noise) { BS.noise = 'matched'; bsNoise(); }
@@ -11084,6 +11088,12 @@
       });
     }
     // the server's occluder-rejection state (/api/folder, /api/status)
+    // the Fusion Score's level cut-offs come from the server (field/merged.py LEVELS): the library view's chips and the help text
+    function setLevels(l) {
+      if (!Array.isArray(l) || l.length !== 3 || !l.every(fin)) return;
+      LV_P_MERGED.splice(0, 3, ...l);
+      for (const [i, v] of l.entries()) for (const el of document.querySelectorAll('.h-lv' + i)) el.textContent = v;
+    }
     function setOcc(o) {
       if (!o || !!o.on === S.occ.on) return;
       S.occ = { on: !!o.on };
@@ -11446,7 +11456,7 @@
           `<button class="hr${hero ? ' on' : ''}" data-hero="1" aria-pressed="${hero}" title="Hero (Shift+H): make this frame the one its burst shows on top of its stack (again: remove)">${SVGI('ic-star')}Hero${KL('⇧H')}</button>` +
           `<button data-dockcopy="1" title="Copy to folder (C): copy this frame into a folder (press C twice for the last used folder)">Copy…${KL('C')}</button>` +
           (CB.running ? `<button data-cbcancel="1" title="Cancel the copy of picks (Esc): frames already copied stay in the folder">Cancel copy${KL('Esc')}</button>`
-            : `<button data-copypicks="1"${pk ? '' : ' disabled'} title="Copy picks (Shift+P): copy every picked frame of this folder into a folder you choose, in one batch (${pk} picked). Frames already there are skipped; progress shows in the top bar, Esc cancels">Copy picks…${KL('⇧P')}</button>`) +
+            : `<button data-copypicks="1"${pk ? '' : ' disabled'} title="Copy picks (Shift+P): copy every picked frame of this folder into a folder you choose, in one batch (${pk} picked). Frames already there are skipped, and so are those whose name belongs to a different file there (never overwritten); progress shows in the top bar, Esc cancels">Copy picks…${KL('⇧P')}</button>`) +
           `<span class="lb">${pk} picked · ${rj} rejected in this folder</span></div>`;
       }
       if (DK.mode !== 'cull') { const r = rateBar(fr); if (r) h += `<div id="dockRate">${r}</div>`; }
@@ -11541,7 +11551,7 @@
     // the partner, Esc or Q leave. The partner uses its preview bitmap and the full-size one once the zoom needs it.
     // Linked (the default), B follows A: the same pan and zoom plus the offset CMP.off (dx, dy in image pixels, zr the zoom
     // ratio) that a relink or a reset left between them. Unlinked (Shift+Q), each half has its own view: A the normal one,
-    // B CMP.pv; a click on a half makes it the active one (CMP.act) and pan, zoom and the keys Z and X move only that half.
+    // B CMP.pv; a click on a half makes it the active one (CMP.act) and pan, zoom and the keys z and x move only that half.
     // Relinking keeps the offset the halves have then. Reset (Shift+Z cycles, or the buttons) centres both halves on the
     // chosen target at the active half's zoom.
     const CMP = { on: false, file: null, x: 0.5, bmp: null, tok: 0, fullFor: null, link: true, act: 'A', pv: null, off: { dx: 0, dy: 0, zr: 1 }, rt: -1, sk: '', hk: '', drag: null };
@@ -11616,7 +11626,7 @@
       CMP.pv = { z, cx: px - (sx - cv.width / 2) / z, cy: py - (sy - cv.height / 2) / z, fit: false, dw: fit.dw };
       cmpPaint();
     }
-    // Z and X on the unlinked partner: Z toggles fit and the saved zoom (100 %), X zooms to 200 %, both on the centre
+    // z and x on the unlinked partner: z toggles fit and the saved zoom (100 %), x zooms to 200 %, both on the centre
     function cmpKeyZoom(key) {
       const cv = $('#vcanvas'), fr = cmpFrame();
       if (!fr || !CMP.pv || !CMP.bmp) return;

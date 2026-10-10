@@ -1533,6 +1533,7 @@ class Cull:
                 done=len(bad),
                 copied=0,
                 skipped=0,
+                conflict=0,
                 failed=len(bad),
                 running=True,
                 errors=list(bad[:CULL_BATCH_ERRORS]),
@@ -1558,8 +1559,9 @@ class Cull:
                         r = self.copy_into(src, dd)
                     b['copied' if r['status'] == 'copied' else 'skipped'] += 1
                 except CullError as e:
-                    # a different file of that name: skipped and named; no room or another error: failed
-                    b['skipped' if e.code == 409 else 'failed'] += 1
+                    # a different file of that name: a conflict, never overwritten, named in errors; no room or another
+                    # error: failed
+                    b['conflict' if e.code == 409 else 'failed'] += 1
                     if len(b['errors']) < CULL_BATCH_ERRORS:
                         b['errors'].append(f'{os.path.basename(src)}: {e}')
                 except OSError as e:
@@ -1568,13 +1570,14 @@ class Cull:
                         b['errors'].append(f'{os.path.basename(src)}: {type(e).__name__}: {e}')
                 b['done'] += 1
             with self.lock:
-                if b['copied'] or b['skipped']:
+                if b['copied'] or b['skipped'] or b['conflict']:
                     self.remember(str(dd))
         finally:
             b['running'] = False
 
     def batch_status(self, bid):
-        """-> the batch's counters {id, n, done, copied, skipped, failed, running, errors}, or None (unknown id)"""
+        """-> the batch's counters {id, n, done, copied, skipped (the same file is there already), conflict (a different
+        file of that name is there, not overwritten), failed, running, errors}, or None (unknown id)"""
         b = self.batches.get(bid) if isinstance(bid, str) else None
         return None if b is None else {k: (list(v) if k == 'errors' else v) for k, v in b.items() if k != 'cancel'}
 
@@ -3843,6 +3846,9 @@ class H(BaseHTTPRequestHandler):
                 )
                 out['occ'] = dict(on=subject_cpu.REJECT)
                 out['gate'] = rawgate.api_state(st.get('gate'))
+                out['levels'] = list(
+                    merged.LEVELS
+                )  # the Fusion Score's level cut-offs (sharp, likely, unsure) for the help text
                 out['phase'] = st.get('phase') or ''
                 if any(orf.is_orf(p) for p in st['paths']):
                     out['orf'] = dict(
@@ -5569,8 +5575,8 @@ class H(BaseHTTPRequestHandler):
             return self.json(dict(error=f'{type(e).__name__}: {e}'), 500)
 
     def get_cull_batch_status(self, q):
-        """GET /api/cull/batch/status?id=...: the progress of a bulk copy -> {id, n, done, copied, skipped, failed,
-        running, errors}"""
+        """GET /api/cull/batch/status?id=...: the progress of a bulk copy -> {id, n, done, copied, skipped, conflict,
+        failed, running, errors}"""
         st = CULL.batch_status(q.get('id'))
         if st is None:
             return self.json(dict(error='no such batch'), 404)
