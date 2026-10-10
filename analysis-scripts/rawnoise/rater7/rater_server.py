@@ -9,7 +9,7 @@ Default folder: $MAGPIE_SCRATCH/rater7 (items.json and img/ written by build_rat
 
   GET  /                the page (rater.html of this folder)
   GET  /items.json      the items: position, id, crop size and zone (nothing else: strata.csv holds the readings and stays private)
-  GET  /img/<name>      images (name pattern <n>_x.jpg, the wide 100 % crop)
+  GET  /img/<name>      images (name pattern <n>_x.jpg, the wide 100 % crop; <n>_e.png, the edge overlay of the same size)
   GET  /api/picks       {idx: pick} of every item that has a current pick
   POST /api/pick        {idx, pick}  pick is soft, mid, sharp, nosubject or skip; a new pick of the same item replaces the
                         earlier one when the file is read back (the last row of an item wins)
@@ -34,7 +34,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SCRATCH = os.environ.get('MAGPIE_SCRATCH', '.')
 PICKS = ('soft', 'mid', 'sharp', 'nosubject', 'skip')
 COLS = ['time', 'item', 'id', 'pick', 'undo']
-IMG = re.compile(r'^\d+_x\.jpg$')
+IMG = re.compile(r'^\d+_(x\.jpg|e\.png)$')
 
 
 class App:
@@ -112,7 +112,11 @@ def make_handler(app):
             if p == '/api/picks':
                 return self.send(200, json.dumps(app.picks()).encode())
             if p.startswith('/img/') and IMG.match(p[5:]):
-                return self.file(os.path.join(app.dir, 'img', p[5:]), 'image/jpeg', 'max-age=86400')
+                return self.file(
+                    os.path.join(app.dir, 'img', p[5:]),
+                    'image/png' if p.endswith('.png') else 'image/jpeg',
+                    'max-age=3600',
+                )
             self.send(404, b'not found', 'text/plain')
 
         def do_POST(self):
