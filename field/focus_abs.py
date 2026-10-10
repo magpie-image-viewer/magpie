@@ -73,6 +73,7 @@ Without the detector, a bird or a mask the level is the box-only level above.
 
 import numpy as np
 from . import native, sharp
+from .cppmodel import WRONGPART
 
 TILE, COH, FLOOR, MIN_EDGE_PX = 160, 0.7, 40, 40
 HF_BAND = (0.16, 0.30)
@@ -123,7 +124,12 @@ P_COEF = {
 # covers at most BOX_OFF_COV of it: the subject lies outside the box, so the subject stage does not rate the
 # box (fa4c). Before, p_bird's no-box-p submodel gave such a box the level of a bird elsewhere in the frame.
 BOX_OFF_COV = 0.0
-MODEL_V = 'fa4e'  # bump when the coefficients or levels change (stored with the user's viewer ratings)
+# WRONGPART (field/cppmodel.py, MAGPIE_WRONGPART=1): the automatic 'wrongpart' level (the outline-blur rule OB_SOFT and the
+# subject veto), off by default since 2026-10-10. Off, a box the rules would demote keeps the level of its p (the outline
+# rule: the box p's level; the subject veto: the level of p_bird)
+# bump when the coefficients or levels change (stored with the user's viewer ratings)
+MODEL_V = 'fa4e' if WRONGPART else 'fa4f'
+# fa4f: no automatic 'wrongpart' level (WRONGPART off, the default); the switch on keeps the tag fa4e, whose levels it reproduces
 # fa4c: the subject stage skips an unmeasured AF box that lies off the subject
 # fa4d: the box p of a cpp row (fa_p) carries the Diffraction Correction of its widths (field/diffraction.py); the
 # python coefficients above are unchanged
@@ -444,7 +450,8 @@ def classify(
     Box only (no detector: s_* NaN / 0) this is the fa2 box level. With the bird's boundary
     measured (fa_s_bbn >= OB_MIN_N) p is p_bird() and decides alone: >= 0.8 sharp, >= 0.5
     likely; below 0.5 a sharp/likely box becomes 'wrongpart' (crisp box, soft bird), any other
-    box takes level(p_bird). The detector ran and found no bird near the box (s_conf 0): a
+    box takes level(p_bird). With WRONGPART off (the default) no level is 'wrongpart': the outline-blur rule is skipped and
+    the subject veto gives level(p_bird). The detector ran and found no bird near the box (s_conf 0): a
     sharp/likely box is capped at 'unsure' (on the rated frames every such pass was a hidden
     or missed bird). A bird without enough boundary points keeps the box level. An AF box without
     a measurement (noedge / nodata) that lies off the bird (s_cov <= BOX_OFF_COV, fa4c) keeps
@@ -454,7 +461,7 @@ def classify(
         b = 'noedge'
     else:
         b = level(p)
-        if b in ('sharp', 'likely') and obn >= OB_MIN_N and ob >= OB_SOFT:
+        if WRONGPART and b in ('sharp', 'likely') and obn >= OB_MIN_N and ob >= OB_SOFT:
             b = 'wrongpart'
     s_bb, s_bbn, s_conf = _num(s_bb), _num(s_bbn, 0), _num(s_conf)
     if s_bbn >= OB_MIN_N and not box_off_subject(b, s_cov):
@@ -462,7 +469,7 @@ def classify(
         if np.isfinite(pb):
             if pb >= 0.5:
                 return pb, level(pb)
-            return pb, 'wrongpart' if b in ('sharp', 'likely') else level(pb)
+            return pb, 'wrongpart' if WRONGPART and b in ('sharp', 'likely') else level(pb)
     if s_conf == 0 and b in ('sharp', 'likely'):
         b = 'unsure'
     return p, b

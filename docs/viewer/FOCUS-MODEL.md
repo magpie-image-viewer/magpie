@@ -112,7 +112,7 @@ Levels (`LEVELS`, `level`, `classify`):
 | `unsure` | `0.20 ≤ p < 0.50` | 40 % |
 | `soft` | `p < 0.20` | 4 % |
 | `noedge` | `fa_tiles == 0` and `fa_hf` finite | |
-| `wrongpart` | a `sharp` or `likely` frame with `fa_obn ≥ 50` and `fa_ob ≥ 3.0` | |
+| `wrongpart` | a `sharp` or `likely` frame with `fa_obn ≥ 50` and `fa_ob ≥ 3.0`; only with `MAGPIE_WRONGPART=1` (off by default) | |
 | `nodata` | `p` is NaN for any other reason | |
 
 The purity figures come from 250 frames of the two anchor rounds; see [Fitting and refitting](#fitting-and-refitting). `classify` checks `noedge` first, then the level, then the wrong-part rule.
@@ -143,6 +143,8 @@ Algorithm map name: Outline Blur ([ALGORITHMS.md](ALGORITHMS.md)).
 4. For a step edge blurred by sigma `sb`, the peak gradient at scale `s` is `A / sqrt(2π(sb² + s²))`. The fine/coarse peak ratio `r` therefore gives `sb² = (SC² − r²·SF²) / (r² − 1)`, and the edge amplitude `A`.
 5. Keep points with amplitude at least `max(50, 8·sn)` grey levels (`OB_AMIN = 50`), so correlated high-ISO noise cannot fake a sharp edge. Drop points with a ratio above 2.1 (`OB_RSTEP`): thin lines and fine texture give ratios that no step edge can give.
 6. At least 20 points must remain. `fa_ob` is their median `sb`, weighted by the coarse gradient. `fa_obn` is the number of points kept.
+
+**Off by default since 2026-10-10** (user decision: "remove or hide the 'wrong part sharp' check for now"). Without `MAGPIE_WRONGPART=1` this rule, the subject veto below and the AF+Subject case `offsub` produce no *wrongpart* level: a box keeps the level of its p (the subject veto gives `level(p_bird)`), `focus_abs.MODEL_V` is `fa4f`, and the rest of this section describes the rule as it works with the switch on (`fa4e`). The user's *Wrong part in focus* rating tag is a label and stays.
 
 `classify` turns a *sharp* or *likely* frame into *wrongpart* when `fa_obn ≥ 50` and `fa_ob ≥ 3.0` px (`OB_SOFT`). The rule never lowers `p_sharp`. It changes only the level. In the best-of-burst ranking, a *wrongpart* frame ranks below every other frame (`Store.score`).
 

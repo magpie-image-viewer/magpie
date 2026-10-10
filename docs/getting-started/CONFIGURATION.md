@@ -131,6 +131,7 @@ The Pan Diff overlay (key N) is experimental and off by default: switch it on in
 
 | Variable | Meaning | Default |
 |---|---|---|
+| `MAGPIE_WRONGPART` | `1` (also `on`, `true`, `yes`) turns the automatic *wrong part sharp* level back on (the Outline Blur rule and the Subject Veto's demotion; the AF+Subject case `offsub`). Off by default since 2026-10-10: a box keeps the level of its p and the page hides the level. The switch sets `focus_abs.MODEL_V` to `fa4e` (on) or `fa4f` (off); no cache key changes, the levels are recomputed from the stored features at every folder build. Not in the Settings page. | off |
 | `MAGPIE_RAW_GATED_CROSS` | `1` switches on the Edge Gated Cross (proposed, research): the RAW cross-spectrum sums are gated by the noise anchor, so the stored RAW values differ. It adds `+gx2` to `GATE_V` (`field/rawgate.py`) and to `af_field.CACHE_V`, so every cache key changes and the folder is analysed again when you switch it. Leave it off for rating. | off |
 
 ## Command-line options

@@ -93,6 +93,9 @@ LIB_COLS = (
 )
 KEYS = ('es_c50', 'es_n50', 'ob_q25', 'ob_med', 'ob_n', 'tiles_c', 'hf_n', 'tx_ok', 'p_tex')
 LIB_INT = ('tiles', 'tiles_total', 'ob_n', 'tiles_n', 'tiles_c', 'tx_ok')
+# the automatic 'wrongpart' level (outline-blur rule, subject veto, offsub case) is off since 2026-10-10 (user decision:
+# "remove or hide the 'wrong part sharp' check for now"); MAGPIE_WRONGPART=1 brings it back (field/focus_abs.py uses this value)
+WRONGPART = os.environ.get('MAGPIE_WRONGPART', '0').strip().lower() in ('1', 'on', 'true', 'yes')
 TEX_FALLBACK = os.environ.get('SHARP_TEX', '1')[:1] != '0'  # the library's SHARP_TEX switch
 
 PASS = ('sharp', 'likely')
@@ -145,7 +148,13 @@ def classify(r, coef=None, prefix=''):
         e = f32(math.exp(-float(z))) if -float(z) < 88.7 else f32(np.inf)
         p = f32(1) / (f32(1) + e)
     b = _level(p, m)
-    if b in ('sharp', 'likely') and ob_n >= m['ob_min_n'] and np.isfinite(ob_med) and ob_med >= f32(m['ob_soft']):
+    if (
+        WRONGPART
+        and b in ('sharp', 'likely')
+        and ob_n >= m['ob_min_n']
+        and np.isfinite(ob_med)
+        and ob_med >= f32(m['ob_soft'])
+    ):
         b = 'wrongpart'
     return float(p), b
 
@@ -227,7 +236,7 @@ def box_level(r):
     from field import merged
 
     nb = merged.level(mp)
-    if nb in PASS and _wrongpart(r):
+    if WRONGPART and nb in PASS and _wrongpart(r):
         nb = 'wrongpart'
     return mp, nb
 
@@ -306,10 +315,10 @@ def classify_row(r, src='yolo'):
         )
         if math.isfinite(pb):
             if math.isfinite(_f(r.get('mg_p'))):  # merged p: the subject stage only vetoes a passing level
-                return p, 'wrongpart' if pb < 0.5 and b in PASS else b
+                return p, 'wrongpart' if WRONGPART and pb < 0.5 and b in PASS else b
             if pb >= 0.5:
                 return pb, focus_abs.level(pb)
-            return pb, 'wrongpart' if b in PASS else focus_abs.level(pb)
+            return pb, 'wrongpart' if WRONGPART and b in PASS else focus_abs.level(pb)
     if s_conf == 0 and b in PASS:
         b = 'unsure'
     return p, b
@@ -434,6 +443,8 @@ def combine(r, box, sub, src, full=None):
     if on is False:
         if xs == 'pass':
             return ps, bs, 'lag'
+        if not WRONGPART:  # no wrongpart level: the box passes, the subject fails, so the box does not decide
+            return ps, bs, 'offsub'
         return ps, 'wrongpart', 'offsub'
     if full is not None and _state(full[1]) is not None:
         return full[0], full[1], 'onsub'

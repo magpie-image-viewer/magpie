@@ -177,6 +177,8 @@ def _score(d, feat):
     """the model's decision with its terms, for the page's "why this score" block"""
     m = d['model']
     level = cppbox.LEVELS[feat['level']] if 0 <= feat['level'] < len(cppbox.LEVELS) else '?'
+    if level == 'wrongpart' and not cppmodel.WRONGPART:  # the library's own wrong-part rule is off: the level of its p
+        level = cppmodel._level(np.float32(feat.get('p_sharp')), m)
     p, z = _f(feat.get('p_sharp')), _f(d['z'])
     terms = [dict(name='intercept', term=_f(d['t_b0']))]
     if m['b_es']:
@@ -230,7 +232,11 @@ def _score(d, feat):
         thresholds=thr,
         z_thresholds=zthr,
         wrongpart_rule=dict(
-            ob_min_n=m['ob_min_n'], ob_soft=_f(m['ob_soft']), ob_n=feat.get('ob_n'), ob_med=_f(feat.get('ob_med'))
+            on=cppmodel.WRONGPART,
+            ob_min_n=m['ob_min_n'],
+            ob_soft=_f(m['ob_soft']),
+            ob_n=feat.get('ob_n'),
+            ob_med=_f(feat.get('ob_med')),
         ),
     )
     # the pass line (p >= t_likely) in fine-detail steepness, the other terms fixed
