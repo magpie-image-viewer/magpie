@@ -104,7 +104,7 @@ function atFit(){return Math.abs(V.s-V.fit)<=V.fit*0.002;}
 function paint(){
   const x=items[cur].x,im=$('crop'),h=$('hl'),z=$('zone');
   for(const e of [im,h]){e.style.width=x.size[0]*V.s+'px';e.style.height=x.size[1]*V.s+'px';e.style.left=V.tx+'px';e.style.top=V.ty+'px';e.classList.toggle('up',V.s>1.0001);}
-  for(const e of [im,h])e.style.visibility=e.naturalWidth===x.size[0]&&e.naturalHeight===x.size[1]?'visible':'hidden';  // the bitmap of the previous item (another size) is never stretched to this item's box while the new one loads
+  for(const e of [im,h])e.style.visibility=e.naturalWidth>0&&Math.abs(e.naturalWidth/e.naturalHeight-x.size[0]/x.size[1])<0.01?'visible':'hidden';  // the bitmap of the previous item (another size) is never stretched to this item's box while the new one loads
   z.style.left=V.tx+x.zone[0]*V.s+'px';z.style.top=V.ty+x.zone[1]*V.s+'px';z.style.width=x.zone[2]*V.s+'px';z.style.height=x.zone[3]*V.s+'px';
   $('scale').textContent=(atFit()?'Fit ':'')+Math.round(V.s*100)+' %';
 }
