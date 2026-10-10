@@ -970,10 +970,10 @@ def score_frames(df):
             continue
         r = recs[i]
         lp = cppmodel.lib_level(r)[0]
-        if not math.isfinite(_f(lp)):
-            WHY[i] = 'no library p (no crisp edge in the AF box)'
-            continue
         feats = {k: r.get(k) for k in merged.JPEG + merged.NOISE}
+        if not math.isfinite(_f(lp)):
+            WHY[i] = merged.OVERNOISE_WHY if merged.over_noise(feats) else 'no library p (no crisp edge in the AF box)'
+            continue
         feats['fa_p'] = lp
         feats['fa_tile75'] = diffraction.tile75(r)
         rawf, why = stored(r)
@@ -982,7 +982,7 @@ def score_frames(df):
         if rawf:
             feats.update({k: rawf[k] for k in merged.RAW + merged.EDGE})
         if merged.no_edge(feats):
-            WHY[i] = merged.NOEDGE_WHY
+            WHY[i] = merged.OVERNOISE_WHY if merged.over_noise(feats) else merged.NOEDGE_WHY
             continue
         m = merged.explain(feats)
         P[i], MOD[i] = m['p'], m['model']

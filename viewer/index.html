@@ -4476,6 +4476,10 @@
       <rect x="2.5" y="2.5" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.7"
         stroke-dasharray="2.6 2" />
     </symbol>
+    <symbol id="lv-overnoise" viewBox="0 0 16 16">
+      <rect x="2.5" y="2.5" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.7" />
+      <path d="M4.6 9.6l1.6-2.4 1.6 3 1.6-4.2 1.6 3.6" fill="none" stroke="currentColor" stroke-width="1.5" />
+    </symbol>
     <symbol id="lv-wrongpart" viewBox="0 0 16 16">
       <circle cx="6" cy="6" r="3.8" fill="none" stroke="currentColor" stroke-width="1.7" />
       <circle cx="11.5" cy="11.5" r="2.4" fill="currentColor" />
@@ -4600,6 +4604,7 @@
           <option value="ok">Level: sharp or likely</option>
           <option value="unsure">Level: unsure</option>
           <option value="soft">Level: soft / no edge</option>
+          <option value="overnoise">Level: beyond calibrated noise</option>
           <option value="wrongpart">Level: wrong part sharp</option>
           <option value="nosubject">Level: no subject found (Subject)</option>
           <option value="lost">Lost (no box)</option>
@@ -5185,7 +5190,9 @@
         sharp (p ≥ <span class="h-lv0">0.78</span>), likely (≥ <span class="h-lv1">0.31</span>), unsure (≥ <span
           class="h-lv2">0.14</span>), soft;
         the four levels follow your four grades (sharp, slight, soft, very soft); "no edge" = nothing in
-        the box has crisp edges;
+        the box has crisp edges; "beyond calibrated noise" = no crisp edge either, but the measured noise is above the
+        noise the Fusion Score was fitted on (σ ≤ <span class="h-nmax">6.4</span>), so the edge test cannot tell and the
+        frame gets no score (a scored frame above that noise is marked "extrapolated");
         "wrong part" = missed focus target: something in the box is crisp (grass, leaf) but the subject's outline is
         soft (an automatic level only when the server runs with MAGPIE_WRONGPART=1; off by default).
         No burst reference, so single frames compare. Motion blur is not separated.
@@ -5219,11 +5226,11 @@
   <script>
     'use strict';
     const $ = s => document.querySelector(s);
-    const VCOL = { sharp: '#3fb950', likely: '#a3d65c', unsure: '#e3c341', soft: '#e5534b', noedge: '#d9822b', wrongpart: '#ff6fb5', nosubject: '#a58fd6', lost: '#8d8f96', nodata: '#6b6d73' };
-    const VNAME = { sharp: 'sharp', likely: 'likely sharp', unsure: 'unsure', soft: 'soft', noedge: 'no crisp edge', wrongpart: 'wrong part sharp', nosubject: 'no subject found', lost: 'lost (no box)', nodata: 'no data' };
+    const VCOL = { sharp: '#3fb950', likely: '#a3d65c', unsure: '#e3c341', soft: '#e5534b', noedge: '#d9822b', overnoise: '#b4bac4', wrongpart: '#ff6fb5', nosubject: '#a58fd6', lost: '#8d8f96', nodata: '#6b6d73' };
+    const VNAME = { sharp: 'sharp', likely: 'likely sharp', unsure: 'unsure', soft: 'soft', noedge: 'no crisp edge', overnoise: 'beyond calibrated noise', wrongpart: 'wrong part sharp', nosubject: 'no subject found', lost: 'lost (no box)', nodata: 'no data' };
     // the shape of a level (sprite in the page head): sharp = filled check circle ... no data = dashed circle with a dash
     const lvIco = (k, px) => VCOL[k] ? `<svg class="lvi"${px ? ` width="${px}" height="${px}"` : ''} aria-hidden="true"><use href="#lv-${k}"/></svg>` : '';
-    const VSHORT = { sharp: 'sharp', likely: 'likely', unsure: 'unsure', soft: 'soft', noedge: 'no edge', wrongpart: 'wrong part', nosubject: 'no subject' };
+    const VSHORT = { sharp: 'sharp', likely: 'likely', unsure: 'unsure', soft: 'soft', noedge: 'no edge', overnoise: 'over noise', wrongpart: 'wrong part', nosubject: 'no subject' };
     // Blur Meter (field/blurmeter.py): the motion blur of the selected subject, next to the AF level; a distinct colour scale
     const BCOL = { none: '#6fb7c9', slight: '#8fa0ff', visible: '#c98bff', heavy: '#ff7a3d' };
     const BLUR_MIN_TILES = 3; // fewer rated tiles: the value is too noisy to name a level
@@ -5306,6 +5313,8 @@
       occ: { on: false },
       // the automatic wrong part sharp level (server, MAGPIE_WRONGPART=1); off: no frame has it, no filter or legend entry
       wrongpart: false,
+      // the largest JPEG noise sigma the Fusion Score was fitted on (server, field/merged.py noise_max): above it a level is extrapolated
+      noiseMax: NaN,
       nn: { on: true, setting: true, forced: '', state: '', loaded: false },
       // the experimental denoised RAW panel of the library view (display only, kept in this browser)
       dn: !!store0('denoise', false),
@@ -5864,7 +5873,7 @@
         try { st = await getJSON('/api/status?d=' + encodeURIComponent(d)); } catch (e) { return pollDir(d); }
         if (S.dir !== d) return;
         S.state = st.state; S.det = st.det;
-        setOcc(st.occ); setNN(st.nn); setLevels(st.levels); setWrongpart(st.wrongpart);
+        setOcc(st.occ); setNN(st.nn); setLevels(st.levels); setNoiseMax(st.noise_max); setWrongpart(st.wrongpart);
         progress(st);
         const settled = st.state !== 'running' && !reboxing(st);
         if (st.rev !== S.rev && (settled || Date.now() - S.tDelta >= 2000)) {
@@ -5902,7 +5911,7 @@
     }
     function applyFolder(r, selFile) {
       S.state = r.state; S.det = r.det; S.rev = r.rev || 0;
-      setOcc(r.occ); setNN(r.nn); setLevels(r.levels); setWrongpart(r.wrongpart);
+      setOcc(r.occ); setNN(r.nn); setLevels(r.levels); setNoiseMax(r.noise_max); setWrongpart(r.wrongpart);
       progress(r);
       for (const f of r.frames) S.frames.set(f.file, f);
       for (const b of r.bursts) S.bursts.set(b.burst, b);
@@ -5950,7 +5959,7 @@
       asKick();
     }
     // filters that select by focus level or rank: disabled while the scores are hidden, so blind rating stays blind
-    const SCORE_FILTERS = new Set(['best', 'top3', 'sharp', 'ok', 'unsure', 'soft', 'wrongpart', 'nosubject', 'disagree']);
+    const SCORE_FILTERS = new Set(['best', 'top3', 'sharp', 'ok', 'unsure', 'soft', 'overnoise', 'wrongpart', 'nosubject', 'disagree']);
     function syncFilter() {
       const sel = $('#filter');
       for (const o of sel.options) {
@@ -5969,6 +5978,7 @@
         case 'ok': return fr.level === 'sharp' || fr.level === 'likely';
         case 'unsure': return fr.level === 'unsure';
         case 'soft': return fr.level === 'soft' || fr.level === 'noedge';
+        case 'overnoise': return fr.level === 'overnoise';
         case 'wrongpart': return fr.level === 'wrongpart';
         case 'nosubject': return fr.level === 'nosubject';
         case 'lost': return fr.level === 'lost';
@@ -6881,6 +6891,7 @@
         ? `<div class="note">Missed focus target: the box reads crisp, but the subject near it does not (p<sub>subject</sub> ${fmt(fr.fa_p, 2)}; outline σ ${fmt(fin(fr.fa_s_bf25) ? fr.fa_s_bf25 : fr.fa_s_bb, 1, ' px')}, interior σ ${fmt(fr.fa_s_ob25, 1, ' px')}).</div>`
         : `<div class="note">Missed focus target: something in the box is crisp (often a grass blade or leaf), but the major edges are soft (blur σ ${fmt(fr.box_backend === 'cpp' ? fr.lib_ob_med : fr.fa_ob, 1, ' px')}).</div>`;
       else if (v === 'unsure' && fr.fa_s_conf === 0 && fr.fa_p >= 0.5) warn = '<div class="note">The box reads crisp, but the detector found no subject near it (hidden, out of frame or missed): capped at unsure.</div>';
+      else if (v === 'overnoise') warn = `<div class="note">Beyond calibrated noise: the box has no measurable edge, and the measured noise (σ ${fmt(fr.fa_sn, 1)}) is above the noise the Fusion Score was fitted on${fin(S.noiseMax) ? ' (≤ ' + fmt(S.noiseMax, 1) + ')' : ''}, so the missing edge may be the noise's doing. No score.</div>`;
       else if (v === 'noedge') warn = '<div class="note">No part of the box has enough crisp, coherent edges to measure: usually defocus, sometimes featureless plumage.</div>';
       else if (v === 'nodata' && fr.af_mode === 'single') warn = '<div class="note">Box too small, or the noise level could not be measured.</div>';
       else if (fr.af_mode === 'multi') warn = '<div class="note">No subject box (camera lost the subject): no focus rating.</div>';
@@ -6899,7 +6910,7 @@
         : ta ? on('Subject', "The selected subject sets this burst's levels in Subject mode (Shift+T clears)", TK_COL)
           : on(sub ? 'Subject' : 'AF box', 'Rating (M)');
       const pn = fin(fr.fa_p) ? `${iconFocus(11)}<span class="dot" style="background:${VCOL[v]}" title="level colour"></span><span class="note" title="P(sharp)">${fmt(fr.fa_p, 2)}</span> ` : '';
-      const lines = [`<div>${pn}<span class="chip" style="background:${VCOL[v]}">${lvIco(v)}${esc(VNAME[v] || v)}</span> ${how}</div>`];
+      const lines = [`<div>${pn}<span class="chip" style="background:${VCOL[v]}">${lvIco(v)}${esc(VNAME[v] || v)}</span>${extrapNote(fr)} ${how}</div>`];
       const pnote = fin(fr.fa_p) ? (ta ? trkNote(fr) : mergedTag(fr)).trim() : '';
       if (pnote) lines.push(`<div>${pnote}</div>`);
       lines.push(blurRow(fr));
@@ -6950,7 +6961,7 @@
       const m = methodOf(fr);
       const lv = (l, pp) => l && VNAME[l] ? `<b style="color:${VCOL[l] || '#fff'}">${esc(VSHORT[l] || VNAME[l])}</b>${fin(pp) ? ` <span class="num">${fmt(pp, 2)}</span>` : ''}` : '';
       const off = fr.fa_s_off, offTip = fin(off) ? ` title="${esc(`the AF box is ${off >= 0.65 ? 'lagged: ' : ''}${fmt(off, 1)} box sizes off the subject centre`)}"` : '';
-      const sharp = [[src, lvInd(v, fr.fa_p, `${tip}. P(sharp) ${fmt(fr.fa_p, 3)} · ${m.name}${m.more ? ' (' + m.more + ')' : ''}`)]];
+      const sharp = [[src, lvInd(v, fr.fa_p, `${tip}. P(sharp) ${fmt(fr.fa_p, 3)} · ${m.name}${m.more ? ' (' + m.more + ')' : ''}`) + extrapNote(fr)]];
       const trk = [];
       if (ta) {   // the headline is the Subject: the AF box level comes from the selection's own AF-box entry
         const e = taShownOf(fr);
@@ -7274,7 +7285,7 @@
       document.addEventListener('mousedown', e => { if (!e.target.closest('#tmore, #t-more')) $('#tmore').classList.remove('open'); });
     }
     function legendHtml() {
-      return '<span id="legend">' + ['sharp', 'likely', 'unsure', 'soft', 'noedge', 'wrongpart'].filter(k => k !== 'wrongpart' || S.wrongpart).map(k => `<i style="--c:${VCOL[k]}">${lvIco(k)} ${esc(VSHORT[k])}</i>`).join('') + '</span>';
+      return '<span id="legend">' + ['sharp', 'likely', 'unsure', 'soft', 'noedge', 'overnoise', 'wrongpart'].filter(k => k !== 'wrongpart' || S.wrongpart).map(k => `<i style="--c:${VCOL[k]}">${lvIco(k)} ${esc(VSHORT[k])}</i>`).join('') + '</span>';
     }
     function afPanel(fr) {
       const el = $('#afpanel');
@@ -8208,7 +8219,7 @@
     // Hidden scores: grey stubs for the focus bar only.
     function sbBars(f, icons) {
       const sc = scoresOn(), v = levelOf(f), bm = sc ? blurOf(f) : null;
-      const fcol = sc && (fin(f.fa_p) || v === 'noedge') ? VCOL[v] : f.af_mode === 'single' ? '#55575d' : '#3a3b40';
+      const fcol = sc && (fin(f.fa_p) || v === 'noedge' || v === 'overnoise') ? VCOL[v] : f.af_mode === 'single' ? '#55575d' : '#3a3b40';
       const lab = t => icons ? `<b>${t === 'focus' ? iconFocus(11) : iconBlur(11)}</b>` : '';
       const src = f._trk ? ' · from the selected subject (Shift+T clears)' : f._afb ? ' · AF box level (no subject measured)' : '';
       const ftip = sc && VSHORT[f.level] ? `focus: ${VNAME[f.level]}, p ${fmt(f.fa_p, 2)}${src}` : 'focus';
@@ -10203,6 +10214,10 @@
       lum_r2post: 'RAW fine detail: cross-plane correlation 0.15–0.25 cy/px', lum_z2_log10: 'RAW fine detail over read and shot noise (log10)',
       x_E: 'RAW edge width: minus log2 of the edge width in sensor px (higher = narrower edges); the median when no edge was measured'
     };
+    // a scored frame whose measured noise is above the range the Fusion Score was fitted on: its level is an extrapolation
+    const extrapOf = fr => fin(fr.mg_p) && fr.mg_model === 'main' && fin(fr.fa_sn) && fin(S.noiseMax) && fr.fa_sn > S.noiseMax && !levelKey(fr).startsWith('sub.');
+    const extrapTip = fr => `measured noise σ ${fmt(fr.fa_sn, 1)} is above the noise the Fusion Score was fitted on (≤ ${fmt(S.noiseMax, 1)}): the level is an extrapolation`;
+    const extrapNote = fr => extrapOf(fr) ? ` <span class="note" title="${esc(extrapTip(fr))}">extrapolated</span>` : '';
     // the side panel's note on p_sharp: whether it is the merged model's P(sharp) (cpp rows, AF-box and AF+Subject modes)
     function mergedTag(fr) {
       if (!fin(fr.mg_p) || levelKey(fr).startsWith('sub.')) return '';
@@ -10222,6 +10237,7 @@
       const rows = m.terms.map(t => `<tr title="${esc(LV_MF[t.name] || t.name)}"><td>${esc(t.name)}</td><td class="r">${t.value == null ? 'missing' : lvF(t.value, 3)}</td><td class="r">${lvF(t.term, 2)}</td><td>${lvWord('merged', t.name, t.value)}</td></tr>`).join('');
       let h = `<h4>Fusion Score · merged model</h4><div class="lvp" title="${esc(lvMergedTitle(m))}">P(sharp) <b>${lvF(m.p, 3)}</b> ${lvLevelChip(m.p, LV_P_MERGED)}${gatedBadge}<span class="dim">${m.model === 'main' ? 'JPEG + RAW' : 'JPEG only'} · AF box · ISO ${lvF(m.iso, 0)}${m.model === 'main' && m.noise ? ` · noise σ ${lvF(m.noise.value, 2)}${m.noise.clipped ? ' (' + m.noise.clipped + ' limit)' : ''}` : ''}</span></div>`;
       if (m.model === 'J5') h += `<div class="warn">JPEG-only model (J5): ${esc(m.why)}.</div>`;
+      if (m.noise?.clipped === 'high') h += `<div class="note" title="${esc(extrapTip({ fa_sn: m.noise.value }))}">Extrapolated: the measured noise σ ${lvF(m.noise.value, 2)} is above the noise the Fusion Score was fitted on (≤ ${lvF(S.noiseMax, 1)}); the model reads it at that limit.</div>`;
       h += `<table><tr><td>intercept${m.model === 'main' ? ' + noise' : ''}</td><td></td><td class="r">${lvF(m.bias, 2)}</td><td></td></tr>${rows}` +
         `<tr class="sum"><td>z</td><td></td><td class="r">${lvF(m.logit, 2)}</td><td></td></tr></table>` +
         `<div class="dim">Same value in the JPEG and RAW views. JPEG terms from the stored row${m.raw ? (m.raw.stored ? `; RAW features from the analysis pass (${lvF(m.raw.ms, 0)} ms, ${esc(m.raw.decoder)})` : `; RAW features ${lvF(m.raw.ms.decode + m.raw.ms.features, 0)} ms (${esc(m.raw.decoder)} + ${esc(m.raw.backend)})`) + (m.model === 'J5' ? ', not used by J5' : '') : ''}. Missing values count as the median.</div>`;
@@ -11301,6 +11317,13 @@
       LV_P_MERGED.splice(0, 3, ...l);
       for (const [i, v] of l.entries()) for (const el of document.querySelectorAll('.h-lv' + i)) el.textContent = v;
     }
+    // the Noise Ceiling from the server (field/merged.py noise_max): extrapolated notes, warn text and the help text follow it
+    function setNoiseMax(v) {
+      if (!fin(v) || v === S.noiseMax) return;
+      S.noiseMax = v;
+      for (const el of document.querySelectorAll('.h-nmax')) el.textContent = v.toFixed(1);
+      refresh();
+    }
     function setWrongpart(on) {
       if (!!on === S.wrongpart) return;
       S.wrongpart = !!on;
@@ -11466,7 +11489,18 @@
       });
       grid.addEventListener('dblclick', e => { if (e.target.closest('.cell')) openViewer(); });
       $('#preview').addEventListener('click', openViewer);
-      window.addEventListener('resize', () => { drawPreview(); bsUpdate(); if (S.mode === 'view') { infoApply(); refit(); render(); drawStrip(); lvDraw(); } pipSchedule(); });
+      const onResize = () => { drawPreview(); bsUpdate(); if (S.mode === 'view') { infoApply(); refit(); render(); drawStrip(); lvDraw(); } pipSchedule(); };
+      window.addEventListener('resize', onResize);
+      // the canvas box also changes without a window resize (the layout settling after the first paint, panels, the dock):
+      // a fitted view must follow it, or the first open draws at a stale size and squashes the image
+      if (window.ResizeObserver) {
+        let rz = 0, last = '';
+        new ResizeObserver(() => {
+          const cv = $('#vcanvas'), k = cv.clientWidth + 'x' + cv.clientHeight;
+          if (k === last || rz) return;
+          last = k; rz = requestAnimationFrame(() => { rz = 0; onResize(); });
+        }).observe($('#vcanvas'));
+      }
       // keys change settings too (A, P, H, M, S, E, I, L): keep an open settings page in step
       window.addEventListener("keydown", e => { onKey(e); setRender(); tbSync(); });
       setupStage();

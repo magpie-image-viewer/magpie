@@ -2015,7 +2015,12 @@ def measure(path, jpg, row, box):
     if num(lp) is None:
         out.update(p=None, level='nodata', model=None)
     elif merged.no_edge(feats):  # no edge tile: no p, the noedge level (No-Edge Rule)
-        out.update(p=None, level='noedge', model=None, why=merged.NOEDGE_WHY)
+        out.update(
+            p=None,
+            level=merged.noedge_level(feats),
+            model=None,
+            why=merged.OVERNOISE_WHY if merged.over_noise(feats) else merged.NOEDGE_WHY,
+        )
     else:
         ex = merged.explain(feats)
         out.update(p=ex['p'], level=merged.level(ex['p']), model=ex['model'])

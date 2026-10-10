@@ -289,7 +289,7 @@ These behaviours are fixed (earlier versions had a switch for each):
 - Sticky burst headers: the burst header stays at the top of the thumbnail list while you scroll through its frames.
 - Collapsible settings: each section of the settings page has a title you click to open or close it. *Performance* and *Caches* start closed; every section remembers open or closed in this browser.
 - Narrow layout: in a window narrower than 900 px the AF panel leaves the side of the image and becomes an overlay: the **Info** button of the top bar or `i` cycles hidden, compact (the card stays) and extended (the overlay), `Esc` closes the overlay, and the *AF panel* setting is left alone; the state is kept for the session only and starts as compact when the setting is extended. The filmstrip burst labels are short (*B3 · 12*).
-- Level legend: the status bar shows the level colours (sharp, likely, unsure, soft, no edge; wrong part only with `MAGPIE_WRONGPART=1`) while the focus levels are shown.
+- Level legend: the status bar shows the level colours (sharp, likely, unsure, soft, no edge, beyond calibrated noise; wrong part only with `MAGPIE_WRONGPART=1`) while the focus levels are shown.
 
 Pink marks the selected or tracked subject only (its box, its label and the status text that says its levels come from it). Other status text uses the dim or the warning colour: the tracker prompts and the *no neural network* note, the Auto Seed progress and the follow note.
 
@@ -311,7 +311,7 @@ The panel on the right in viewer mode (`afPanel`) has these parts, in this order
 - *Motion*: the Blur Meter of the same region as the level (the AF box, or the subject in the Subject mode) as a four-step indicator of its own (none four segments, slight three, visible two, heavy one) in the blur colours, the length in px, the arrow along the blur direction and *limited by 1/N s* when the exposure caps it. States without a value say why (*not measured (no subject selected: T)*, *no subject to rate*, *not rated*, *blur ?* when too few tiles were rated).
 - *Tracking*: the tracker and its note, or *No subject selected · T selects one*.
 
-A note follows for the *wrong part*, *no edge*, *no data*, *no subject found* and *points* cases; in the Subject mode a frame without a selection says *Press T to select the subject of this burst*. The Library view button and, with Rating tools on, the rating buttons close the section. Switching the mode with M refreshes the section at once, in viewer mode and also in the panel of the overview grid. In AF box mode a burst with a selected subject is rated on the AF box (grid badges, chips, burst counts, Best, filters and ranking follow M); the selection stays drawn and the Rating section lists the Subject measurement as its second sharpness row.
+A note follows for the *wrong part*, *no edge*, *beyond calibrated noise*, *no data*, *no subject found* and *points* cases; in the Subject mode a frame without a selection says *Press T to select the subject of this burst*. The Library view button and, with Rating tools on, the rating buttons close the section. Switching the mode with M refreshes the section at once, in viewer mode and also in the panel of the overview grid. In AF box mode a burst with a selected subject is rated on the AF box (grid badges, chips, burst counts, Best, filters and ranking follow M); the selection stays drawn and the Rating section lists the Subject measurement as its second sharpness row.
 
 The headline and the rows read the measurement the viewer applies to the frame. The *Subject* level of a frame whose burst has a selected subject is the selection's, not the level of the subject finder's own measurement, which can be absent (older versions showed `Subject: no data` next to a sharp headline for this reason).
 
@@ -429,7 +429,7 @@ On every frame with an AF box a second badge sits under the level badge on the t
 
 The level is the main verdict for each frame. It is computed in `field/focus_abs.py` (`classify`) and `field/burst.py` (`analyse`). `p_sharp` is the model probability that the bird in the AF box is sharp; any part of the bird counts.
 
-Every level has a colour and a shape, so the levels can be told apart without colour: sharp is a filled circle with a check, likely a circle outline with a check, unsure a half-filled circle, soft a dashed ring around a dot, no crisp edge a dashed square, wrong part sharp a small circle with an offset dot, no subject found a circle with a slash, lost a dashed diamond, no data a dashed circle with a dash. The shape is on every level chip, grid badge, burst tick and legend entry; the filmstrip bars keep their colour and their hover tip names the level.
+Every level has a colour and a shape, so the levels can be told apart without colour: sharp is a filled circle with a check, likely a circle outline with a check, unsure a half-filled circle, soft a dashed ring around a dot, no crisp edge a dashed square, beyond calibrated noise a dashed square with a zigzag, wrong part sharp a small circle with an offset dot, no subject found a circle with a slash, lost a dashed diamond, no data a dashed circle with a dash. The shape is on every level chip, grid badge, burst tick and legend entry; the filmstrip bars keep their colour and their hover tip names the level.
 
 | Level | Colour | Rule | Meaning |
 |---|---|---|---|
@@ -438,6 +438,7 @@ Every level has a colour and a shape, so the levels can be told apart without co
 | unsure | yellow `#e3c341` | `0.20 ≤ p_sharp < 0.50` | 40 % rated sharp. |
 | soft | red `#e5534b` | `p_sharp < 0.20` | 4 % rated sharp. |
 | no edge (`noedge`) | orange `#d9822b` | No 160 px tile of the box has enough crisp, coherent edges, while the noise could be measured. | Nothing in the box is sharp enough to measure: usually defocus, sometimes featureless plumage. |
+| beyond calibrated noise (`overnoise`) | grey `#b4bac4` | The box would be *no edge*, but the frame's measured noise is above the range the Fusion Score was fitted on (about 6.4 on the noise scale; the server sends the number). | No score: at this noise a missing edge may be the noise's doing, so the frame is not called soft. It ranks like *no edge* (last). A scored frame above that noise keeps its level and shows a small *extrapolated* note; its hover tip gives the measured noise and the limit. |
 | wrong part sharp (`wrongpart`) | pink `#ff6fb5` | A *sharp* or *likely* frame whose outline blur σ is ≥ 3.0 px from at least 50 edge points. | Missed focus target: something in the box is crisp (often a grass blade or leaf) but the bird's outline is soft. **Off by default** (user decision 2026-10-10): set `MAGPIE_WRONGPART=1` before starting the viewer to get this level; without it no frame has it, and the filter and the legend hide it. |
 | lost | grey `#8d8f96` | No single subject box (`af_mode` is `multi` or `none`). | The camera had no subject. No focus rating. |
 | no data (`nodata`) | dark grey `#6b6d73` | A subject box, but the features could not be computed. | The box is too small (under 32 px, or under 128 px in either direction for the detail feature), or the noise could not be estimated. |
@@ -525,6 +526,7 @@ The *Show* list in the toolbar filters the grid and the filmstrip (`passes`). Fi
 | Level: sharp or likely | *sharp* and *likely*. |
 | Level: unsure | *unsure*. |
 | Level: soft / no edge | *soft* and *no edge*. |
+| Level: beyond calibrated noise | *beyond calibrated noise* (no p, noise above the fitted range). |
 | Level: wrong part sharp | *wrong part*; listed only with `MAGPIE_WRONGPART=1`. |
 | Level: no subject found (Subject) | *no subject found*: in a burst with a selected subject, the frames where the tracker has no box. |
 | Picked / Rejected / Unmarked | The frames you marked with `p`, with Shift+X, or with neither (see [Culling](#culling-c-and-c-c)). |
