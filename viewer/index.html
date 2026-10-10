@@ -7126,6 +7126,7 @@
         fr.raw_gated && fin(fr.lum_r2post)
           ? ['RAW Detail r2post', `${fmt(fr.lum_r2post, 3)} · γ ${fmt((fr.raw_gamma || 1) * 100, 1)}% · z2 ${fmt(fr.lum_z2_log10, 2)}`]
           : undefined,
+        fr.raw_ew_state ? ['RAW edge width', `${esc(fr.raw_ew_state)}${fin(fr.raw_ew_s) ? ` · s ${fmt(fr.raw_ew_s, 2)} sensor px` + (fin(fr.raw_ew_se) ? ` ± ${fmt(fr.raw_ew_se, 2)}` : '') : ''}${fin(fr.raw_ew_x) ? ` · x_E ${fmt(fr.raw_ew_x, 3)}` : ''}${fin(fr.raw_ew_share) ? ` · core ${fmt(fr.raw_ew_share * 100, 0, ' %')}` : ''}`] : undefined,
       ];
       const lib = [
         ...(fr.box_backend === 'cpp' ? [   // the C++ library's features and its contrast model (field/cppmodel.py)
@@ -9818,7 +9819,8 @@
     const LV_MF = {
       fa_p: 'library p (JPEG, stored row)', es: 'burst focus score (edge steepness at the burst floor)',
       fa_tile75: 'tile steepness, 75th percentile', fa_hf: 'band-pass detail over grain', fa_ob: 'outline blur σ (px)',
-      lum_r2post: 'RAW fine detail: cross-plane correlation 0.15–0.25 cy/px', lum_z2_log10: 'RAW fine detail over read and shot noise (log10)'
+      lum_r2post: 'RAW fine detail: cross-plane correlation 0.15–0.25 cy/px', lum_z2_log10: 'RAW fine detail over read and shot noise (log10)',
+      x_E: 'RAW edge width: minus log2 of the edge width in sensor px (higher = narrower edges); the median when no edge was measured'
     };
     // the side panel's note on p_sharp: whether it is the merged model's P(sharp) (cpp rows, AF-box and AF+Subject modes)
     function mergedTag(fr) {

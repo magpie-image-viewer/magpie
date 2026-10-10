@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Merged sharpness model: P(sharp) of a frame from the embedded JPEG and the RAW (J5+N2 x JPEG noise).
 
-Model. A logistic regression on four features of the measured region (the AF box, or another box the caller
+Model. A logistic regression on five features of the measured region (the AF box, or another box the caller
 measured):
 
   JPEG (J5)  fa_p, fa_tile75   the C++ library's box p and its steepness of the sharpest tiles, as stored in the
@@ -10,6 +10,10 @@ measured):
                                (notes/2026-10-06-rawnoise-v3.md, step 3)
   RAW  (N2)  lum_r2post, lum_z2_log10            noise-free fine-detail features of the Bayer mosaic
                                                  (field/rawfeat.py)
+  RAW edge   x_E                                 RAW Edge Width (proposed): minus the shrunk log2 of the edge blur
+                                                 in sensor px, read between the two green planes (field/rawedge.py);
+                                                 a frame without a reading (state none or lowsnr, no RAW) gets the
+                                                 median
 
 with a measured-noise interaction:
 
@@ -39,6 +43,12 @@ place of the fixed table, which ran about 1.7 times higher than the slope measur
 854 set, 0.908 [0.878, 0.935] for the same refit on the table inputs, paired -0.003 [-0.007, +0.001]; ISO >= 6400
 -0.016 [-0.028, -0.003].
 
+merged9: x_E enters as a fifth input with its own Ln interaction, the weights refitted (same rows, form and lambda;
+analysis-scripts/rawnoise/calib/c6_merged9_fit.py prints them). Of the 77 grass-over-sky tiles among the 296 round-2
+tiles (sharp in the J-picked tile rank), 33 score sharp against 18 for merged8; on the 854 graded frames the leave-one-burst-out AUC
+moves by +0.004 pooled (notes/2026-10-10-fusion-calibration-spike.md, notes/2026-10-10-raw-edge-width-spike.md). A frame
+whose edge reading is missing keeps the fit's median x_E, so its p is the merged8 model's up to the refit shift.
+
 Fallback. The JPEG-only model J5 (the same two JPEG features, no noise term, refitted as the study's gating
 did: lambda 5, all 854 frames; its leave-one-burst-out AUC is 0.802, 0.797 with five inputs) scores a frame when the RAW features are
 missing (the Noise Gate is off for it, it is not a CR3, the decode failed or the box is too small) or fa_sn is
@@ -61,50 +71,68 @@ frames in the middle levels (docs/viewer/FOCUS-MODEL.md, "Merged model: levels")
 
 import math
 
-MODEL_V = 'merged8'  # merged8: LEVELS refitted to the user's four grades (0.78 / 0.31 / 0.14), the p is unchanged; merged7: the RAW features use each frame's own noise slope (Frame Noise) in place of the R5 Mark II table, weights refitted; merged6: the inputs fa_p, fa_tile75 and lum_r2post carry the Diffraction Correction (field/diffraction.py), weights as merged5; merged5: two JPEG inputs fa_p and fa_tile75 (es, fa_hf, fa_ob dropped); merged4: no-edge frames get no p (No-Edge Rule); merged3: measured-noise term Ln in place of log2(ISO / 1600), no ISO floor; merged2: the noise gate and LEVELS
+MODEL_V = 'merged9'  # merged9: RAW Edge Width x_E as the fifth input (Ln interaction), weights refitted, LEVELS and J5 unchanged; merged8: LEVELS refitted to the user's four grades (0.78 / 0.31 / 0.14), the p is unchanged; merged7: the RAW features use each frame's own noise slope (Frame Noise) in place of the R5 Mark II table, weights refitted; merged6: the inputs fa_p, fa_tile75 and lum_r2post carry the Diffraction Correction (field/diffraction.py), weights as merged5; merged5: two JPEG inputs fa_p and fa_tile75 (es, fa_hf, fa_ob dropped); merged4: no-edge frames get no p (No-Edge Rule); merged3: measured-noise term Ln in place of log2(ISO / 1600), no ISO floor; merged2: the noise gate and LEVELS
 LEVELS = (0.78, 0.31, 0.14)  # sharp, likely, unsure
 
 JPEG = ('fa_p', 'fa_tile75')
 RAW = ('lum_r2post', 'lum_z2_log10')
+EDGE = (
+    'x_E',
+)  # RAW Edge Width (field/rawedge.py): the fifth input of the main model; missing = median, not a J5 trigger
 NOISE = ('fa_sn',)  # the noise input of the main model: the JPEG noise sigma of the measured region
 
 # (feature, w_main, w_x_noise, median, mu, sd) of the main model J5+N2 x noise: fitted by
 # analysis-scripts/rawnoise/noise/refit_fusion.py (the merged5 form and procedure of
 # analysis-scripts/jpegslim/refit_slim.py: lambda 5, ISO >= 1600 rows) on the 785 main-model rows of the 835 decoded
 # frames of the 854 study table, with the RAW features computed from each frame's own noise slope (Frame Noise,
-# field/framenoise.py) and the JPEG inputs as merged6; s0 = median fa_sn of the 247 ISO 1600 rows, lo / hi = p2 / p98 of
+# field/framenoise.py), the JPEG inputs as merged6 and x_E (empirical-Bayes prior of the 854 readings, field/rawedge.py); s0 = median fa_sn of the 247 ISO 1600 rows, lo / hi = p2 / p98 of
 # Ln on the fitted rows
 MAIN = dict(
-    bias=0.1935941792535769,
-    w_noise=0.1845665944247518,
+    bias=0.24403160373971067,
+    w_noise=0.19709352162532673,
     s0=2.658925771713257,
     lo=-0.4918292775118539,
     hi=1.2739763395193764,
     terms=(
-        ('fa_p', 0.13859318116696615, -0.7890500731362494, 0.6396093809834688, 0.5630682459604671, 0.34068159525695246),
+        (
+            'fa_p',
+            0.11872407173307187,
+            -0.8277789758651357,
+            0.6396093809834688,
+            0.5630682459604671,
+            0.34068159525695246,
+        ),
         (
             'fa_tile75',
-            1.0991705631362656,
-            -0.37855519927014214,
+            1.1060343299384798,
+            -0.3794921662229532,
             0.25353841684312395,
             0.2509965627536718,
             0.05782712601086771,
         ),
         (
             'lum_r2post',
-            1.320044063696112,
-            0.6839363772433986,
+            1.1177367105467362,
+            0.5766435443751856,
             -0.6454466891261804,
             -0.7494936282615469,
             0.39654984588990677,
         ),
         (
             'lum_z2_log10',
-            0.2389824494450501,
-            0.41542357084349874,
+            0.24073898844274128,
+            0.5190287484156518,
             2.208591603272738,
             2.0479700696703556,
             0.7762012702932456,
+        ),
+        (
+            'x_E',
+            0.37638444230855517,
+            0.11681580680458321,
+            -0.39304790446015525,
+            -0.3620851469786237,
+            0.5552438301734667,
         ),
     ),
 )
@@ -178,7 +206,7 @@ def logit(features):
 
 def score(features):
     """P(sharp) in [0, 1] of a frame: features = dict of fa_p, fa_tile75 (the frame row),
-    lum_r2post, lum_z2_log10 (field/rawfeat.py) and fa_sn (the JPEG noise sigma of the same region)"""
+    lum_r2post, lum_z2_log10 (field/rawfeat.py), x_E (field/rawedge.py) and fa_sn (the JPEG noise sigma of the same region)"""
     s = logit(features)
     return 1.0 / (1.0 + math.exp(-s)) if s > -700 else 0.0
 
