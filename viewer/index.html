@@ -6013,6 +6013,7 @@
       S.state = r.state; S.det = r.det; S.rev = r.rev || 0;
       setOcc(r.occ); setNN(r.nn); setLevels(r.levels); setWrongpart(r.wrongpart);
       progress(r);
+      if (r.fusion) fwSetBadge(!!r.fusion.active);
       for (const f of r.frames) S.frames.set(f.file, f);
       for (const b of r.bursts) S.bursts.set(b.burst, b);
       projectAll();
@@ -10266,6 +10267,13 @@
       const on = !!FW.d?.apply;
       return `<i class="sw"></i><span class="lct">Fusion weights</span>${FW.d?.active ? '<span class="chip" style="background:#c9a227">my weights</span>' : ''}<span class="lcs">${on ? 'in use' : 'off'}</span>`;
     }
+    function fwHistTip(d) {
+      return (d?.history || []).slice(0, 8).map(s => s.t + '  ' + s.id + '  ' + s.b.map(fwNum).join(' ')).join('\n');
+    }
+    function fwHistText(d) {
+      if (!d) return '';
+      return d.history.length ? `latest set ${esc(d.history[0].id)} · ${d.history.length}${d.history.length >= 30 ? '+' : ''} saved (state folder, fusion_user.json)` : 'no set saved yet';
+    }
     function fwCard() {
       if (FW.open && FW.dir !== S.dir && !FW.loading) setTimeout(() => fwLoad(), 0);
       const d = FW.d, on = !!d?.apply;
@@ -10274,7 +10282,7 @@
         `<div id="fwsl">${fwSliders()}</div><div id="fwtools"><button data-fw="reset" title="Reset: put every band balance back to 0 (the shipped weights)">Reset</button>` +
         `<button data-fw="apply" class="${on ? 'on' : ''}" aria-pressed="${on}" title="Apply to levels: score this folder, the levels, the ranking and the filters with your weights while on; the badge in the top bar shows it. Every rating you give records the weight set in force.">Apply to levels: ${on ? 'on' : 'off'}</button></div>` +
         `<div id="fwbody">${fwBody()}</div>` +
-        `<div class="dim fwh" title="${esc((d?.history || []).slice(0, 8).map(s => s.t + '  ' + s.id + '  ' + s.b.map(fwNum).join(' ')).join('\n'))}">${d ? d.history.length ? `latest set ${esc(d.history[0].id)} · ${d.history.length}${d.history.length >= 30 ? '+' : ''} saved (state folder, fusion_user.json)` : 'no set saved yet' : ''}</div></details>`;
+        `<div class="dim fwh" title="${esc(fwHistTip(d))}">${fwHistText(d)}</div></details>`;
     }
     function fwToggle(el) {
       FW.open = el.open;
@@ -10285,6 +10293,8 @@
       const a = $('#fwbody'), s = $('#fwsl'), c = $('#libview .lvs .fwc');
       if (c) { c.classList.toggle('on', !!FW.d?.apply); c.querySelector('summary').innerHTML = fwSummary(); const ap = c.querySelector('[data-fw="apply"]'); if (ap) { const on = !!FW.d?.apply; ap.classList.toggle('on', on); ap.setAttribute('aria-pressed', on); ap.textContent = 'Apply to levels: ' + (on ? 'on' : 'off'); } }
       if (a) a.innerHTML = fwBody();
+      const hl = $('#libview .lvs .fwh');
+      if (hl) { hl.title = fwHistTip(FW.d); hl.innerHTML = fwHistText(FW.d); }
       if (sliders && s) s.innerHTML = fwSliders();
       lvFitSide();
     }
