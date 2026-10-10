@@ -3899,6 +3899,7 @@ class H(BaseHTTPRequestHandler):
                 out['levels'] = list(
                     merged.LEVELS
                 )  # the Fusion Score's level cut-offs (sharp, likely, unsure) for the help text
+                out['noise_max'] = merged.noise_max()  # the Noise Ceiling (fa_sn)
                 out['phase'] = st.get('phase') or ''
                 if any(orf.is_orf(p) for p in st['paths']):
                     out['orf'] = dict(
@@ -5342,7 +5343,12 @@ class H(BaseHTTPRequestHandler):
         return (
             (libview.clean(m), None)
             if m
-            else (None, 'the frame has no library p or no measurable edge tile in its AF box')
+            else (
+                None,
+                merged.OVERNOISE_WHY
+                if merged.over_noise(dict(fa_sn=fr.get('fa_sn')))
+                else 'the frame has no library p or no measurable edge tile in its AF box',
+            )
         )
 
     def get_scale(self, path, q):

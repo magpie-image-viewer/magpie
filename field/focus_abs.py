@@ -120,7 +120,7 @@ P_COEF = {
     ('bb', 0, 1): (5.9594, 0.0000, -2.3026, -1.7060),
     ('bb', 0, 0): (3.7004, 0.0000, 0.0000, -2.2572),
 }
-# AF box without a measurement of its own (level noedge / nodata: no crisp edge, no box p) whose subject mask
+# AF box without a measurement of its own (level noedge / overnoise / nodata: no crisp edge, no box p) whose subject mask
 # covers at most BOX_OFF_COV of it: the subject lies outside the box, so the subject stage does not rate the
 # box (fa4c). Before, p_bird's no-box-p submodel gave such a box the level of a bird elsewhere in the frame.
 BOX_OFF_COV = 0.0
@@ -137,10 +137,10 @@ MODEL_V = 'fa4e' if WRONGPART else 'fa4f'
 
 
 def box_off_subject(b, s_cov):
-    """True when box level b carries no measurement (noedge / nodata) and the subject mask covers at most
+    """True when box level b carries no measurement (noedge / overnoise / nodata) and the subject mask covers at most
     BOX_OFF_COV of the AF box (s_cov: fa_s_cov or a source's cov); a missing s_cov (no mask) is False"""
     s_cov = _num(s_cov)
-    return b in ('noedge', 'nodata') and bool(np.isfinite(s_cov)) and s_cov <= BOX_OFF_COV
+    return b in ('noedge', 'overnoise', 'nodata') and bool(np.isfinite(s_cov)) and s_cov <= BOX_OFF_COV
 
 
 def _gkernel(s):

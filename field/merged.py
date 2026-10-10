@@ -73,11 +73,17 @@ one burst out): balanced accuracy 0.405 -> 0.540 (paired +0.136 [+0.080, +0.197]
 its frames graded sharp) 0.97 -> 0.91 and its reach (share of graded-sharp frames in it) 0.36 -> 0.67. The ranking is
 unchanged: the score is the same p. The former cuts kept the library levels' sharp share per level and left few
 frames in the middle levels (docs/viewer/FOCUS-MODEL.md, "Merged model: levels").
+
+Noise Ceiling (merged9n). noise_max() = s0 * 2^hi, about 6.4, is the largest JPEG noise sigma the model was fitted on
+(the 854 labelled frames have 20 rows at fa_sn >= 6 and 5 at >= 7: notes/2026-10-11-rawonly-high-noise.md). A frame above
+it whose box has no measurable edge tile would get the noedge level, which says "no crisp edge" where the edge test may
+simply have failed in the noise; it gets the overnoise level (no p) instead. A frame above it that does get a p keeps its
+level; the viewer marks it "extrapolated".
 """
 
 import math
 
-MODEL_V = 'merged9'  # merged9: RAW Edge Width x_E as the fifth input (Ln interaction), weights refitted, LEVELS and J5 unchanged; merged8: LEVELS refitted to the user's four grades (0.78 / 0.31 / 0.14), the p is unchanged; merged7: the RAW features use each frame's own noise slope (Frame Noise) in place of the R5 Mark II table, weights refitted; merged6: the inputs fa_p, fa_tile75 and lum_r2post carry the Diffraction Correction (field/diffraction.py), weights as merged5; merged5: two JPEG inputs fa_p and fa_tile75 (es, fa_hf, fa_ob dropped); merged4: no-edge frames get no p (No-Edge Rule); merged3: measured-noise term Ln in place of log2(ISO / 1600), no ISO floor; merged2: the noise gate and LEVELS
+MODEL_V = 'merged9n'  # merged9n: the Noise Ceiling: a frame above the fitted noise range that would be noedge gets the overnoise level; merged9: RAW Edge Width x_E as the fifth input (Ln interaction), weights refitted, LEVELS and J5 unchanged; merged8: LEVELS refitted to the user's four grades (0.78 / 0.31 / 0.14), the p is unchanged; merged7: the RAW features use each frame's own noise slope (Frame Noise) in place of the R5 Mark II table, weights refitted; merged6: the inputs fa_p, fa_tile75 and lum_r2post carry the Diffraction Correction (field/diffraction.py), weights as merged5; merged5: two JPEG inputs fa_p and fa_tile75 (es, fa_hf, fa_ob dropped); merged4: no-edge frames get no p (No-Edge Rule); merged3: measured-noise term Ln in place of log2(ISO / 1600), no ISO floor; merged2: the noise gate and LEVELS
 LEVELS = (0.78, 0.31, 0.14)  # sharp, likely, unsure
 
 JPEG = ('fa_p', 'fa_tile75')
@@ -223,6 +229,29 @@ def no_edge(features):
     near 0.45 and passed for unsure; it gets no p and the noedge level instead. Only this case: another missing
     feature (the RAW pair) keeps the median or the J5 fallback"""
     return _num(features.get('fa_tile75')) is None
+
+
+OVERNOISE_WHY = 'the measured noise is above the range the Fusion Score was fitted on, and no edge tile is measurable'
+
+
+def noise_max():
+    """the largest JPEG noise sigma (fa_sn, 8-bit units) the main model was fitted on: s0 * 2^hi, the sigma at which Ln
+    reaches its upper clip (about 6.4). A frame above it is scored at the edge of the fitted set (Ln clipped), which
+    is an extrapolation: the 854 labelled frames have only a handful above it"""
+    return MAIN['s0'] * 2.0 ** MAIN['hi']
+
+
+def over_noise(features):
+    """True when the measured fa_sn of these inputs is above noise_max() (the Noise Ceiling); False when it is
+    missing or not above"""
+    sn = _num(features.get('fa_sn'))
+    return sn is not None and sn > noise_max()
+
+
+def noedge_level(features):
+    """the level of a frame that has no measurable edge: 'overnoise' above the Noise Ceiling (beyond the calibrated
+    noise: the missing edge may be the noise's doing), else 'noedge'"""
+    return 'overnoise' if over_noise(features) else 'noedge'
 
 
 def noise_term(features):

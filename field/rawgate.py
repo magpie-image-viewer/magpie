@@ -921,9 +921,13 @@ def merged_inputs(r):
     from field import cppmodel, diffraction, merged
 
     lp = cppmodel.lib_level(r)[0]
-    if not math.isfinite(_f(lp)):
-        return None, None, 'no library p (no crisp edge in the AF box)'
     feats = {k: r.get(k) for k in merged.JPEG + merged.NOISE}
+    if not math.isfinite(_f(lp)):
+        return (
+            None,
+            None,
+            merged.OVERNOISE_WHY if merged.over_noise(feats) else 'no library p (no crisp edge in the AF box)',
+        )
     feats['fa_p'] = lp
     feats['fa_tile75'] = diffraction.tile75(r)
     rawf, why = stored(r)
@@ -932,7 +936,7 @@ def merged_inputs(r):
     if rawf:
         feats.update({k: rawf[k] for k in merged.RAW + merged.EDGE})
     if merged.no_edge(feats):
-        return None, rawf, merged.NOEDGE_WHY
+        return None, rawf, merged.OVERNOISE_WHY if merged.over_noise(feats) else merged.NOEDGE_WHY
     return feats, rawf, why
 
 

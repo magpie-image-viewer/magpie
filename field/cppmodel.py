@@ -225,16 +225,17 @@ def _wrongpart(r, m=None):
 def box_level(r):
     """(p, level) of the AF box alone for a cpp row: the merged model's P(sharp) and its level (field/merged.py
     LEVELS) when the scored row carries one (mg_p, field/rawgate.py score_frames), else the library's contrast
-    level (lib_level). noedge / nodata of the library stand (no library p, no merged p); the wrong-part rule
-    applies to a passing merged level as to the library's"""
+    level (lib_level). noedge / nodata of the library stand (no library p, no merged p); a noedge box whose
+    measured noise fa_sn is above the range the Fusion Score was fitted on gets overnoise instead (Noise Ceiling,
+    merged.noedge_level); the wrong-part rule applies to a passing merged level as to the library's"""
+    from field import merged
+
     p, b = lib_level(r)
     mp = _f(r.get('mg_p'))
     if not math.isfinite(_f(r.get('fa_tile75'))) and b not in ('noedge', 'nodata'):
-        return math.nan, 'noedge'  # texture fallback without an edge tile: no p (merged.no_edge)
+        return math.nan, merged.noedge_level(r)  # texture fallback without an edge tile: no p (merged.no_edge)
     if not math.isfinite(mp) or b in ('noedge', 'nodata'):
-        return p, b
-    from field import merged
-
+        return p, merged.noedge_level(r) if b == 'noedge' else b
     nb = merged.level(mp)
     if WRONGPART and nb in PASS and _wrongpart(r):
         nb = 'wrongpart'
