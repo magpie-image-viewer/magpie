@@ -40,7 +40,7 @@ def readings(b, box):
     ph, black, obv, org = b['ph'], b['black'], b['obv'], (sx0, sy0)
     t0 = time.perf_counter()
     u = rawfeat_cpp.lum_features(win, ph, black, obv, a, origin=org, threads=1)
-    mask = rawgate.detect_edge_mask(win, ph, org, a, obv)
+    mask = rawgate.detect_edge_mask(win, ph, org, a, obv, black)
     H, W = win.shape
     zone = (ZM, ZM, W - ZM, H - ZM)
     g = rawfeat_cpp.raw_gated_cross(win, ph, black, obv, a, origin=org, zone=zone, mask=mask)

@@ -501,7 +501,9 @@ def render_layer(res, name):
                         rd = rawgate._noise_read(p_raw, r_row)
                         inf, est, obv, win = rd['inf'], rd['est'], rd['obv'], rd['win']
                         sx0, sy0, sx1, sy1 = rd['window']
-                        levels = rawgate.detect_edge_mask(win, inf['ph'], (sx0, sy0), est['a'], obv, return_levels=True)
+                        levels = rawgate.detect_edge_mask(
+                            win, inf['ph'], (sx0, sy0), est['a'], obv, inf['black'], return_levels=True
+                        )
                         res['raw_mask'] = levels
                         res['raw_mask_geom'] = (sx0, sy0, sx1, sy1, inf['crop'][0], inf['crop'][1])
                     except Exception:
