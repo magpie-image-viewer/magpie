@@ -1,0 +1,34 @@
+# Demo, cards mode: three readings, the pick is the card that agrees with what the crop shows.
+name = "demo-cards"
+mode = "cards"
+seed = 7
+exclusion = "allow"
+
+[server]
+host = "127.0.0.1"
+port = 8104
+
+[crop]
+view = "fit"
+
+[[cards]]
+key = "a"
+title = "Reading A"
+
+[[cards]]
+key = "b"
+title = "JPEG"
+
+[[cards]]
+key = "c"
+title = "Reading C"
+
+[[info]]
+field = "iso"
+label = "ISO"
+digits = 0
+
+[[info]]
+field = "gamma"
+label = "gamma"
+digits = 2
