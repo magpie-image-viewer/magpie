@@ -61,6 +61,7 @@ A frame column travels through up to five places. Take them in order:
 
 - Add new columns at the end of `RATE_COLS` (or of a list appended to it, like `SCALE_COLS`). A column that exists in the file keeps its place, so the order of `RATE_COLS` does not matter for old files, but new columns always go to the end of the header.
 - Do not remove or rename a column: the file keeps it, and new rows write it empty.
+- The ratings file has a SQLite mirror (`ratings_user.sqlite`, `field/ratings_db.py`, [Ratings database](ARCHITECTURE.md#ratings-database)). The header extension runs on both stores in one `Ratings.add`; a new way to change the file must change both, or the next start moves the database aside (mismatch). After a change to `Ratings` or `ratings_db`, run `python tools/ratings_roundtrip.py --scratch <scratch>/ratings-check --csv <copy of a ratings file>`: round trip on edge cases and on the copy, 50 ratings database mode against CSV mode, start-up cases and a kill loop. The first start with the database backs the file up as `ratings_user.csv.bak-<time>`.
 - `ratings_user.csv` is the user's ground truth. It is local to each user, lives in `field/_viewer/` (ignored by git) and is never committed. Ask the user to back it up before a change to `RATE_COLS`, and test the change on a copy with `--ratings` (below): after the first new rating, check that only the header line changed and the new rows were appended.
 
 ## Testing

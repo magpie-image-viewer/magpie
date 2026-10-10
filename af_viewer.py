@@ -107,6 +107,7 @@ from field import lensfloor  # noqa: E402
 from field import stackmap  # noqa: E402
 from field import subject, subject_cpu  # noqa: E402
 from field import merged  # noqa: E402
+from field import ratings_db  # noqa: E402
 from field import fastmeta  # noqa: E402
 from field import paths as mounts  # noqa: E402  (camera mount check)
 from field import viewer_registry  # noqa: E402
@@ -597,10 +598,19 @@ class Ratings:
     Existing rows are never rewritten or reordered. When RATE_COLS has columns the file lacks, only the header
     line is replaced (the missing columns are appended at its end, through a temporary file), and only with the
     first new rating, so starting the viewer leaves the file alone; the older rows keep their bytes and simply
-    have fewer fields, which csv.DictReader and pandas read as empty."""
+    have fewer fields, which csv.DictReader and pandas read as empty.
 
-    def __init__(self, path):
+    Beside the file lives a SQLite mirror (field/ratings_db.py, ratings_user.sqlite): every append goes into it in
+    one transaction and into the file with the same bytes, so the join of its records is always the file. The
+    first start backs the file up and imports it with a byte-exact check; a mismatch, a corrupt or a locked database
+    leaves the file as the only store (self.db is None). MAGPIE_RATINGS_DB=0 turns the mirror off. use_db False does
+    the same for one instance."""
+
+    def __init__(self, path, use_db=True):
         self.path, self.lock, self.cur, self.cols, self.extend = path, threading.Lock(), {}, RATE_COLS, False
+        self.db = None
+        if use_db and os.environ.get('MAGPIE_RATINGS_DB', '1') != '0':
+            self.db = ratings_db.attach(path)
         if os.path.exists(path):
             with open(path, newline='') as f:
                 rd = csv.DictReader(f)
@@ -618,14 +628,23 @@ class Ratings:
             data = f.read()
         i = data.find(b'\n')
         first, rest = (data, b'') if i < 0 else (data[: i + 1], data[i + 1 :])
-        eol = '\r\n' if first.endswith(b'\r\n') else '\n'
-        buf = io.StringIO()
-        csv.writer(buf, lineterminator=eol).writerow(cols)
         tmp = self.path + '.tmp'
         with open(tmp, 'wb') as f:
-            f.write(buf.getvalue().encode())
+            f.write(ratings_db.extended_header(first, cols))
             f.write(rest)
         os.replace(tmp, self.path)
+
+    def history(self, path):
+        """every stored rating row of one frame in file order (the older ones too, not only the one in force), from
+        the SQLite mirror; None when the mirror is off. For a later undo."""
+        with self.lock:
+            return self.db.history(path) if self.db else None
+
+    def _drop_db(self, why):
+        """leave the mirror: the file stays the only store; the next start catches the database up or rebuilds it"""
+        print(f'ratings: WARNING: SQLite mirror switched off for this run: {why}', file=sys.stderr)
+        self.db.close()
+        self.db = None
 
     @staticmethod
     def public(r):
@@ -691,19 +710,56 @@ class Ratings:
         with self.lock:
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
             new = not os.path.exists(self.path) or os.path.getsize(self.path) == 0
-            if self.extend and not new:
-                self._extend_header(self.cols)
-            self.extend = False
-            with open(self.path, 'a+b') as fb:  # a file whose last line lacks its newline gets one first
-                if not new:
-                    fb.seek(-1, 2)
-                    if fb.read(1) != b'\n':
-                        fb.write(b'\r\n')
-            with open(self.path, 'a', newline='') as f:
-                w = csv.DictWriter(f, fieldnames=self.cols, restval='')
-                if new:
-                    w.writeheader()
-                w.writerow(row)
+            hdr = io.StringIO()
+            body = io.StringIO()
+            w = csv.DictWriter(hdr, fieldnames=self.cols, restval='')
+            if new:
+                w.writeheader()
+            w = csv.DictWriter(body, fieldnames=self.cols, restval='')
+            w.writerow(row)
+            hdr_text, row_text = hdr.getvalue(), body.getvalue()
+            db = self.db
+            if db and (os.path.getsize(self.path) if not new else 0) != db.size():
+                self._drop_db('the file and the database differ in size (the file changed under the viewer)')
+                db = None
+            if db:
+                try:
+                    db.begin()
+                    db.stage(
+                        new,
+                        self.cols if self.extend else None,
+                        hdr_text.encode(ratings_db.ENC),
+                        row_text.encode(ratings_db.ENC),
+                    )
+                except Exception as e:
+                    db.rollback()
+                    self._drop_db(f'staging failed: {e}')
+                    db = None
+            try:
+                if self.extend and not new:
+                    self._extend_header(self.cols)
+                self.extend = False
+                with open(self.path, 'a+b') as fb:  # a file whose last line lacks its newline gets one first
+                    if not new:
+                        fb.seek(-1, 2)
+                        if fb.read(1) != b'\n':
+                            fb.write(b'\r\n')
+                with open(self.path, 'a', newline='') as f:
+                    f.write(hdr_text + row_text)
+                    if db:  # the file is on disk before the database commit says it is
+                        f.flush()
+                        os.fsync(f.fileno())
+            except BaseException:
+                if db:
+                    db.rollback()
+                raise
+            if db:
+                try:
+                    db.commit()
+                    db.refresh()
+                except Exception as e:
+                    db.rollback()
+                    self._drop_db(f'commit failed: {e}')
             self.cur[path] = {k: str(v) for k, v in row.items()}
         return row
 
