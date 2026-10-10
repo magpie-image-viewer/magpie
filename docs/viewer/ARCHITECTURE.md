@@ -40,7 +40,7 @@ af_viewer.py  ThreadingHTTPServer, handler H (HTTP/1.1)
    |     track_subject: field/subject.py segment_box, frame.subject_sources, cppmodel.classify_subject)
    |     |-- TRACKS  tracks and their measurements of the last 8 selections (in memory)
    |     '-- tracked.json  the level overlay applied to each burst with a selected subject
-   |-- Ratings   append-only ratings CSV (--ratings)
+   |-- Ratings   append-only ratings CSV (--ratings) and its SQLite mirror (field/ratings_db.py)
    |-- BlurScale reference choice, swatch PNGs (LRU), pixel pitch, focus miss (field/blurscale.py)
    |-- Cull      copy-folder list, copies, culls.csv, config.json
    |-- LIBVIEW   library-view results of the last 6 frames (field/libview.py, the library's debug call)
@@ -289,8 +289,20 @@ All under `field/_viewer/` in the repository (or the `--state-dir` folder), exce
 | `cache.json` | `Store.save` | no |
 | `tracked.json` | `tracked_save` (from `POST /api/track` and `POST /api/track/undo`): the level overlay of each burst with a selected subject | no |
 | `ratings_user.csv` (or `--ratings`) | `Ratings.add` | no (the user's own ratings, local; back it up) |
+| `ratings_user.sqlite` (next to the ratings file) | `Ratings.add`, through `field/ratings_db.py`: a mirror of the file, see [Ratings database](#ratings-database) | no |
+| `ratings_user.csv.bak-<time>` | `ratings_db.migrate`, once, before the first import | no |
 | `culls.csv` | `Cull.log` | no |
 | `config.json` | `save_config` (through `update_config` from `Cull.remember`, `Cull.forget` and `BlurScale.save`, and from `main`) | no |
+
+### Ratings database
+
+`ratings_user.csv` stays the source of truth and an always-current export: the research scripts read it as before (same columns, same bytes). Next to it lives `ratings_user.sqlite` (for `--ratings FILE.csv`, `FILE.sqlite`), written by `field/ratings_db.py` through `Ratings.add` only. It holds the file as a sequence of records, one per CSV record: the original bytes (`raw`, a header line, a data row with its line ending, a short legacy row, a row with a quoted newline), the fields as exact strings (`fields`, a JSON array), the usual columns in columns of their own (`path`, `t`, `rating`, `grade`, `tags`, `focus_x`, `focus_y`, `scale`, ...), `kind` (`header`, `row`, `blank`) and `src` (`import`, `add`, `catchup`). `header_hist` keeps every header replacement, `rows_named` is a view with one column per header name. Nothing is dropped: no column, no older rating of a re-rated frame, no short row. `Ratings.history(path)` returns every row of one frame in file order (for a later undo; no endpoint uses it yet).
+
+**The invariant.** The join of `raw` in `seq` order equals the CSV byte for byte. Exactness comes from storing bytes, not parsed values: float text, quoting, line endings (CRLF, LF, mixed), a missing final newline and the header extension are all inside `raw`, and the import refuses (CSV mode) any file whose records the csv module reads differently from the splitter.
+
+**Writes.** `Ratings.add` (under `Ratings.lock`) builds the bytes it appends once, stages them in a transaction (`BEGIN IMMEDIATE`: header replacement and its `header_hist` row, `\r\n` for a last line without one, the header on a new file, the row), appends the same bytes to the file, calls `fsync`, and commits. The database runs in WAL mode with `synchronous=FULL`: a person rates about once a second, so a durable commit costs nothing, and the file is on disk before the commit says it is. A crash between the append and the commit leaves the file longer than the export, which the next start repairs by importing the tail; the file never lags behind the database.
+
+**Start-up.** No database: the file is copied to `<file>.bak-<YYYYmmdd-HHMMSS>`, imported into `<db>.new`, joined back and compared byte for byte, moved into place and compared again; a failure logs the reason and keeps CSV mode. A database: its export is compared with the file. Equal: used. File longer (a crash, or another tool appended): the tail is imported, then compared again. Anything else (the file was edited or replaced, or deleted): the database is renamed `<db>.mismatch-<time>`, a warning is logged, the file stays the source, CSV mode runs, and the next start imports again. A corrupt database is renamed `<db>.corrupt-<time>`; a locked one is left alone; both give CSV mode with a warning. A write that fails at rating time (lock, disk full) switches the mirror off for the run and the rating still goes to the file. `MAGPIE_RATINGS_DB=0` turns the mirror off. The file is never rewritten, reordered or deleted by the mirror. `tools/ratings_roundtrip.py` tests all of this on scratch copies.
 
 ### Ratings CSV
 

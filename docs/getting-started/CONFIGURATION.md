@@ -56,6 +56,7 @@ Windows, permanently for your user: `setx MAGPIE_DATA D:\magpie-data` (takes eff
 | `MAGPIE_HOST` | Address to listen on. | `127.0.0.1` (this computer only). `0.0.0.0` or `--lan` serves the whole network; see the LAN warning in the README. |
 | `MAGPIE_PORT` | Port. | `8052` |
 | `MAGPIE_STATE` | Folder for the viewer's state: caches, ratings, settings, and the `viewer.sh` PID file and log. | `field/_viewer` |
+| `MAGPIE_RATINGS_DB` | `0` turns off the SQLite copy of the ratings file (`ratings_user.sqlite`); the CSV is written as always. | on |
 | `LAUNCH_PY` | `viewer.sh` only: the Python that runs `launch.py` itself. | `python3` |
 
 Launcher options for unattended use: `--setup-only` (set up and exit, no prompt), `--check-only` (report only, changes nothing), `--non-interactive` (never ask) and `--no-system-install` (never install system tools). Exit codes and the final `MAGPIE-LAUNCHER:` line are in [INSTALL.md section 0](../INSTALL.md#0-quick-start-launchpy).
