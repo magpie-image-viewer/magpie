@@ -707,14 +707,14 @@ def raw_for_view(path, row):
         return None, f'no RAW features: {e}'
 
 
-def merged_view(fr, row, rawf, why_raw=None):
+def merged_view(fr, row, rawf, why_raw=None, uw=None):
     """the library view's headline score: the merged model's P(sharp) of the frame's AF box (field/merged.py),
     the same whichever decode the view measures. fr: the frame's scored row (iso; af_mode; fa_p for
     other backends); row: its stored row (fa_tile75, fa_sn, and fa_p: the
     library's box-only p of a cpp row, cppmodel.lib_level, so the detector's subject stage does not move it; the
     scored fa_p for other backends); rawf: raw_features() or None, with why_raw saying why not.
     -> dict(model 'main' / 'J5', p, logit, bias, terms, noise (the noise term of the main model), iso, fa_sn, why (J5 only), raw (the RAW features and their
-    timings, or None), version); None when the frame has no single AF box, no library p or no measurable edge tile (merged.no_edge)"""
+    timings, or None), version, mine (the user's fusion weights were applied)); uw: the user's fusion weights (balance per noise band, field/fusion_user.py) or None; None when the frame has no single AF box, no library p or no measurable edge tile (merged.no_edge)"""
     if not fr or fr.get('af_mode') != 'single':
         return None
     feats = {k: row.get(k, fr.get(k)) for k in merged.JPEG + merged.NOISE}
@@ -726,8 +726,9 @@ def merged_view(fr, row, rawf, why_raw=None):
         return None
     if rawf:
         feats.update({k: rawf.get(k) for k in merged.RAW + merged.EDGE})
-    out = merged.explain(feats)
+    out = merged.explain(feats, uw)
     out.update(
+        mine=uw is not None and out['model'] == 'main',
         iso=_f(fr.get('iso')),
         fa_sn=_f(feats.get('fa_sn')),
         version=merged.MODEL_V,

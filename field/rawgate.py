@@ -913,11 +913,35 @@ def stored(row):
     ), None
 
 
-def score_frames(df):
+def merged_inputs(r):
+    """(features, RAW features or None, why): the merged model's inputs of one cpp row (the library's box-only p as
+    fa_p, the Diffraction-Corrected fa_tile75, fa_sn, and the stored RAW features when the row has them); features is
+    None when the frame gets no merged p, and why says so (no library p, or no measurable edge tile). why also tells
+    why a frame has no RAW features (scored with J5 then; merged.why_j5)"""
+    from field import cppmodel, diffraction, merged
+
+    lp = cppmodel.lib_level(r)[0]
+    if not math.isfinite(_f(lp)):
+        return None, None, 'no library p (no crisp edge in the AF box)'
+    feats = {k: r.get(k) for k in merged.JPEG + merged.NOISE}
+    feats['fa_p'] = lp
+    feats['fa_tile75'] = diffraction.tile75(r)
+    rawf, why = stored(r)
+    if rawf is None and why is None:
+        why = 'the row was analysed before the RAW step (clear the cache to analyse the folder again)'
+    if rawf:
+        feats.update({k: rawf[k] for k in merged.RAW + merged.EDGE})
+    if merged.no_edge(feats):
+        return None, rawf, merged.NOEDGE_WHY
+    return feats, rawf, why
+
+
+def score_frames(df, uw=None):
     """the merged model's P(sharp) for the frames of a scored table (after burst.analyse: es is known), as
     columns mg_p, mg_model ('main' / 'J5' / ''), mg_why (why J5, or why no merged p). Only cpp rows of
     single-box frames get one (fa_p is the library's box-only p, cppmodel.lib_level); the other rows keep the
-    backend's own model (mg_p NaN, with mg_why saying why)."""
+    backend's own model (mg_p NaN, with mg_why saying why). uw: the user's fusion weights (field/fusion_user.py; the
+    balance per noise band) or None for the shipped weights."""
     import numpy as np
     from field import cppmodel, diffraction, merged
 
@@ -969,22 +993,11 @@ def score_frames(df):
             WHY[i] = 'the merged model needs the C++ library\'s box features (cpp box backend)'
             continue
         r = recs[i]
-        lp = cppmodel.lib_level(r)[0]
-        if not math.isfinite(_f(lp)):
-            WHY[i] = 'no library p (no crisp edge in the AF box)'
+        feats, rawf, why = merged_inputs(r)
+        if feats is None:
+            WHY[i] = why
             continue
-        feats = {k: r.get(k) for k in merged.JPEG + merged.NOISE}
-        feats['fa_p'] = lp
-        feats['fa_tile75'] = diffraction.tile75(r)
-        rawf, why = stored(r)
-        if rawf is None and why is None:
-            why = 'the row was analysed before the RAW step (clear the cache to analyse the folder again)'
-        if rawf:
-            feats.update({k: rawf[k] for k in merged.RAW + merged.EDGE})
-        if merged.no_edge(feats):
-            WHY[i] = merged.NOEDGE_WHY
-            continue
-        m = merged.explain(feats)
+        m = merged.explain(feats, uw)
         P[i], MOD[i] = m['p'], m['model']
         if m['model'] == 'J5':
             WHY[i] = merged.why_j5(feats, rawf, why)

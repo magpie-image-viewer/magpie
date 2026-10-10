@@ -28,6 +28,12 @@ L = log2(ISO / 1600). s0 is the median fa_sn of the labelled ISO 1600 frames; lo
 fitted frames, fa_sn 2.02 to 6.64) keep a frame noisier or cleaner than any labelled frame at the noise of the
 edge of the labelled set instead of extrapolating the line.
 
+User overlay. score, logit and explain take an optional uw, the user's four JPEG / RAW balances b in [-1, +1], one
+per band of Ln (N_BANDS bands of equal width over [lo, hi], balance_at interpolates b linearly in Ln between the band
+centres). The effective weight w_i + w'_i Ln of a JPEG input (GROUP) is multiplied by 2^-b and of a RAW input by 2^+b
+(user_factor); the intercept and the noise term are unchanged and J5 ignores uw. uw is a runtime preference
+(field/fusion_user.py), not a fit, so MODEL_V does not change; uw=None is the shipped model bit for bit.
+
 Fit. L2 logistic (lambda 5 on the standardised weights, bias unpenalised) on the 804 human-labelled frames of the
 study table that the main model scores (ISO >= 1600, both RAW features; 43 bursts; positive = graded sharp; frames
 tagged no subject / wrong part dropped), fa_sn as the current runtime library measures it
@@ -147,6 +153,52 @@ J5 = dict(
 )
 
 
+# the user's fusion weights (field/fusion_user.py), a runtime overlay on MAIN: one balance b in [-1, +1] per noise band,
+# the band's JPEG group scaled by 2^-b and its RAW group by 2^+b. The shipped model is not changed
+GROUP = dict(fa_p='jpeg', fa_tile75='jpeg', lum_r2post='raw', lum_z2_log10='raw', x_E='raw')  # input -> group
+N_BANDS = 4  # noise bands of the fusion weights: equal widths in Ln over [lo, hi]
+B_MAX = 1.0  # the balance range: |b| <= 1 is a factor of 2 either way
+
+
+def band_edges():
+    """the N_BANDS + 1 Ln edges of the fusion-weight noise bands: equal widths from MAIN lo to MAIN hi (a frame outside
+    the range is clipped into the first or last band, as Ln is)"""
+    return [MAIN['lo'] + (MAIN['hi'] - MAIN['lo']) * k / N_BANDS for k in range(N_BANDS + 1)]
+
+
+def band_centres():
+    """the Ln centre of each fusion-weight band"""
+    e = band_edges()
+    return [(e[k] + e[k + 1]) / 2 for k in range(N_BANDS)]
+
+
+def band_of(ln):
+    """index 0..N_BANDS-1 of the fusion-weight band of an Ln value"""
+    e = band_edges()
+    return min(N_BANDS - 1, max(0, sum(1 for x in e[1:-1] if ln >= x)))
+
+
+def balance_at(uw, ln):
+    """the JPEG / RAW balance b of the user weight set uw (N_BANDS values) at Ln: linear in Ln between the band
+    centres, the end values held beyond the first and last centre"""
+    c = band_centres()
+    if ln <= c[0]:
+        return float(uw[0])
+    if ln >= c[-1]:
+        return float(uw[-1])
+    k = max(i for i in range(N_BANDS - 1) if c[i] <= ln)
+    t = (ln - c[k]) / (c[k + 1] - c[k])
+    return float(uw[k]) * (1 - t) + float(uw[k + 1]) * t
+
+
+def user_factor(uw, ln, name):
+    """the factor of the user weight set uw on input `name` at Ln: 2^-b for a JPEG input, 2^+b for a RAW one; 1 without a set"""
+    if uw is None:
+        return 1.0
+    b = balance_at(uw, ln)
+    return 2.0 ** (-b if GROUP[name] == 'jpeg' else b)
+
+
 def _num(v):
     """float of v, or None when missing / not finite"""
     try:
@@ -191,28 +243,29 @@ def which(features):
     return 'main'
 
 
-def logit(features):
+def logit(features, uw=None):
     """decision value of score(); features: mapping with the JPEG and RAW feature names (missing = median) and
-    fa_sn"""
+    fa_sn; uw: the user's balance per noise band (N_BANDS values) or None for the shipped weights. J5 ignores uw"""
     if which(features) == 'J5':
         return J5['bias'] + sum(w * _z(features.get(k), med, mu, sd) for k, w, med, mu, sd in J5['terms'])
     L = noise_term(features)
     s = MAIN['bias'] + MAIN['w_noise'] * L
     for k, w, wl, med, mu, sd in MAIN['terms']:
         z = _z(features.get(k), med, mu, sd)
-        s += (w + wl * L) * z
+        s += (w + wl * L) * user_factor(uw, L, k) * z
     return s
 
 
-def score(features):
+def score(features, uw=None):
     """P(sharp) in [0, 1] of a frame: features = dict of fa_p, fa_tile75 (the frame row),
-    lum_r2post, lum_z2_log10 (field/rawfeat.py), x_E (field/rawedge.py) and fa_sn (the JPEG noise sigma of the same region)"""
-    s = logit(features)
+    lum_r2post, lum_z2_log10 (field/rawfeat.py), x_E (field/rawedge.py) and fa_sn (the JPEG noise sigma of the same region);
+    uw: the user's balance per noise band, or None"""
+    s = logit(features, uw)
     return 1.0 / (1.0 + math.exp(-s)) if s > -700 else 0.0
 
 
-def explain(features):
-    """score() with its terms, for a display: dict(model ('main' or 'J5'), p, logit, bias (the intercept, with
+def explain(features, uw=None):
+    """score() with its terms, for a display (uw as in logit): dict(model ('main' or 'J5'), p, logit, bias (the intercept, with
     the noise term of the main model), terms [dict(name, value (None: missing, the median used), term)], noise
     (main model: dict(value fa_sn, ln the clipped Ln, clipped None / 'low' / 'high'); J5: None))"""
     m = which(features)
@@ -228,7 +281,7 @@ def explain(features):
             clipped='low' if raw < MAIN['lo'] else 'high' if raw > MAIN['hi'] else None,
         )
         bias = MAIN['bias'] + MAIN['w_noise'] * L
-        terms = [(k, w + wl * L, med, mu, sd) for k, w, wl, med, mu, sd in MAIN['terms']]
+        terms = [(k, (w + wl * L) * user_factor(uw, L, k), med, mu, sd) for k, w, wl, med, mu, sd in MAIN['terms']]
     out = [
         dict(name=k, value=_num(features.get(k)), term=w * _z(features.get(k), med, mu, sd))
         for k, w, med, mu, sd in terms
