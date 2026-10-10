@@ -3874,6 +3874,7 @@ class H(BaseHTTPRequestHandler):
                     box=dict(st['box'], backend=bx['name'], requested=bx['requested'], reason=bx['reason']),
                 )
                 out['occ'] = dict(on=subject_cpu.REJECT)
+                out['wrongpart'] = bool(cppmodel.WRONGPART)  # the automatic wrong part sharp level (MAGPIE_WRONGPART=1)
                 out['gate'] = rawgate.api_state(st.get('gate'))
                 out['levels'] = list(
                     merged.LEVELS

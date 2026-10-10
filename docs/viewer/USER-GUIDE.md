@@ -95,7 +95,7 @@ The viewer looks for the library in the environment variable `MAGPIE_SHARPLIB` (
 Each frame row records the backend that produced it; the AF panel shows it as *Box features*. For `cpp` frames, the *Library numbers* section of the AF panel shows the library's features instead of the `fa_*` ones:
 
 - *Fine-detail contrast*: fine-detail steepness minus outline steepness, both values, and how many tiles qualified.
-- *Outline blur σ*: the median and 25th percentile of the outline blur and the number of outline points (*wrong part* needs at least 3 px with at least 22 points).
+- *Outline blur σ*: the median and 25th percentile of the outline blur and the number of outline points (the *wrong part* level, only with `MAGPIE_WRONGPART=1`, needs at least 3 px with at least 22 points).
 - *Noise σ*: the noise level the library measured.
 
 Rows from older caches (`python`, `numpy`, or none, which counts as `numpy`) and `cpp` rows of an older library model are analysed again in the background when their folder opens; the old levels stay visible until the new rows arrive.
@@ -286,7 +286,7 @@ These behaviours are fixed (earlier versions had a switch for each):
 - Sticky burst headers: the burst header stays at the top of the thumbnail list while you scroll through its frames.
 - Collapsible settings: each section of the settings page has a title you click to open or close it. *Performance* and *Caches* start closed; every section remembers open or closed in this browser.
 - Narrow layout: in a window narrower than 900 px the AF panel leaves the side of the image and becomes an overlay: the **Info** button of the top bar or `i` cycles hidden, compact (the card stays) and extended (the overlay), `Esc` closes the overlay, and the *AF panel* setting is left alone; the state is kept for the session only and starts as compact when the setting is extended. The filmstrip burst labels are short (*B3 · 12*).
-- Level legend: the status bar shows the level colours (sharp, likely, unsure, soft, no edge, wrong part) while the focus levels are shown.
+- Level legend: the status bar shows the level colours (sharp, likely, unsure, soft, no edge; wrong part only with `MAGPIE_WRONGPART=1`) while the focus levels are shown.
 
 Pink marks the selected or tracked subject only (its box, its label and the status text that says its levels come from it). Other status text uses the dim or the warning colour: the tracker prompts and the *no neural network* note, the Auto Seed progress and the follow note.
 
@@ -435,7 +435,7 @@ Every level has a colour and a shape, so the levels can be told apart without co
 | unsure | yellow `#e3c341` | `0.20 ≤ p_sharp < 0.50` | 40 % rated sharp. |
 | soft | red `#e5534b` | `p_sharp < 0.20` | 4 % rated sharp. |
 | no edge (`noedge`) | orange `#d9822b` | No 160 px tile of the box has enough crisp, coherent edges, while the noise could be measured. | Nothing in the box is sharp enough to measure: usually defocus, sometimes featureless plumage. |
-| wrong part sharp (`wrongpart`) | pink `#ff6fb5` | A *sharp* or *likely* frame whose outline blur σ is ≥ 3.0 px from at least 50 edge points. | Missed focus target: something in the box is crisp (often a grass blade or leaf) but the bird's outline is soft. |
+| wrong part sharp (`wrongpart`) | pink `#ff6fb5` | A *sharp* or *likely* frame whose outline blur σ is ≥ 3.0 px from at least 50 edge points. | Missed focus target: something in the box is crisp (often a grass blade or leaf) but the bird's outline is soft. **Off by default** (user decision 2026-10-10): set `MAGPIE_WRONGPART=1` before starting the viewer to get this level; without it no frame has it, and the filter and the legend hide it. |
 | lost | grey `#8d8f96` | No single subject box (`af_mode` is `multi` or `none`). | The camera had no subject. No focus rating. |
 | no data (`nodata`) | dark grey `#6b6d73` | A subject box, but the features could not be computed. | The box is too small (under 32 px, or under 128 px in either direction for the detail feature), or the noise could not be estimated. |
 
@@ -492,7 +492,7 @@ The Subject mode does not replace the AF-box mode. Use it on bursts whose AF box
 
 Frames are grouped into bursts (`field/burst.py`). A new burst starts after a gap of more than 0.3 s between frames, in a new folder, or when the drive or Servo settings change.
 
-Within each burst, frames with a single subject box and a finite `p_sharp` are ranked by `p_sharp`. Frames in the *wrong part* level are ranked below all other frames (`Store.score`). Ties are broken by order.
+Within each burst, frames with a single subject box and a finite `p_sharp` are ranked by `p_sharp`. Frames in the *wrong part* level (none unless `MAGPIE_WRONGPART=1`) are ranked below all other frames (`Store.score`). Ties are broken by order.
 
 - ★ marks rank 1, the best frame of the burst.
 - ☆ marks ranks 2 and 3.
@@ -522,7 +522,7 @@ The *Show* list in the toolbar filters the grid and the filmstrip (`passes`). Fi
 | Level: sharp or likely | *sharp* and *likely*. |
 | Level: unsure | *unsure*. |
 | Level: soft / no edge | *soft* and *no edge*. |
-| Level: wrong part sharp | *wrong part*. |
+| Level: wrong part sharp | *wrong part*; listed only with `MAGPIE_WRONGPART=1`. |
 | Level: no subject found (Subject) | *no subject found*: in a burst with a selected subject, the frames where the tracker has no box. |
 | Picked / Rejected / Unmarked | The frames you marked with `p`, with Shift+X, or with neither (see [Culling](#culling-c-and-c-c)). |
 | Lost (no box) | *lost*. |

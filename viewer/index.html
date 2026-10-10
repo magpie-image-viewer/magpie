@@ -5134,7 +5134,7 @@
         the four levels follow your four grades (sharp, slight, soft, very soft); "no edge" = nothing in
         the box has crisp edges;
         "wrong part" = missed focus target: something in the box is crisp (grass, leaf) but the subject's outline is
-        soft.
+        soft (an automatic level only when the server runs with MAGPIE_WRONGPART=1; off by default).
         No burst reference, so single frames compare. Motion blur is not separated.
         Nothing finds the subject until you ask: press T, select the subject (click a candidate or drag a box) and the
         neural network follows it through its burst and rates it (levels, p, rank and best frame of that burst come from
@@ -5242,6 +5242,8 @@
       holdPoll: 0,
       // the experimental occluder tile rejection of the Subject mode (server, POST /api/occluder); off: no hatching
       occ: { on: false },
+      // the automatic wrong part sharp level (server, MAGPIE_WRONGPART=1); off: no frame has it, no filter or legend entry
+      wrongpart: false,
       nn: { on: true, setting: true, forced: '', state: '', loaded: false },
       // the experimental denoised RAW panel of the library view (display only, kept in this browser)
       dn: !!store0('denoise', false),
@@ -5800,7 +5802,7 @@
         try { st = await getJSON('/api/status?d=' + encodeURIComponent(d)); } catch (e) { return pollDir(d); }
         if (S.dir !== d) return;
         S.state = st.state; S.det = st.det;
-        setOcc(st.occ); setNN(st.nn); setLevels(st.levels);
+        setOcc(st.occ); setNN(st.nn); setLevels(st.levels); setWrongpart(st.wrongpart);
         progress(st);
         const settled = st.state !== 'running' && !reboxing(st);
         if (st.rev !== S.rev && (settled || Date.now() - S.tDelta >= 2000)) {
@@ -5838,7 +5840,7 @@
     }
     function applyFolder(r, selFile) {
       S.state = r.state; S.det = r.det; S.rev = r.rev || 0;
-      setOcc(r.occ); setNN(r.nn); setLevels(r.levels);
+      setOcc(r.occ); setNN(r.nn); setLevels(r.levels); setWrongpart(r.wrongpart);
       progress(r);
       for (const f of r.frames) S.frames.set(f.file, f);
       for (const b of r.bursts) S.bursts.set(b.burst, b);
@@ -5889,7 +5891,11 @@
     const SCORE_FILTERS = new Set(['best', 'top3', 'sharp', 'ok', 'unsure', 'soft', 'wrongpart', 'nosubject', 'disagree']);
     function syncFilter() {
       const sel = $('#filter');
-      for (const o of sel.options) o.disabled = !scoresOn() && SCORE_FILTERS.has(o.value);
+      for (const o of sel.options) {
+        o.disabled = !scoresOn() && SCORE_FILTERS.has(o.value);
+        if (o.value === 'wrongpart') o.hidden = o.disabled = !S.wrongpart;
+      }
+      if (!S.wrongpart && S.filter === 'wrongpart') { S.filter = 'all'; sel.value = 'all'; return true; }
       if (!scoresOn() && SCORE_FILTERS.has(S.filter)) { S.filter = 'all'; sel.value = 'all'; return true; }
       return false;
     }
@@ -7208,7 +7214,7 @@
       document.addEventListener('mousedown', e => { if (!e.target.closest('#tmore, #t-more')) $('#tmore').classList.remove('open'); });
     }
     function legendHtml() {
-      return '<span id="legend">' + ['sharp', 'likely', 'unsure', 'soft', 'noedge', 'wrongpart'].map(k => `<i style="--c:${VCOL[k]}">${lvIco(k)} ${esc(VSHORT[k])}</i>`).join('') + '</span>';
+      return '<span id="legend">' + ['sharp', 'likely', 'unsure', 'soft', 'noedge', 'wrongpart'].filter(k => k !== 'wrongpart' || S.wrongpart).map(k => `<i style="--c:${VCOL[k]}">${lvIco(k)} ${esc(VSHORT[k])}</i>`).join('') + '</span>';
     }
     function afPanel(fr) {
       const el = $('#afpanel');
@@ -7280,7 +7286,7 @@
         ] : [
           ['Tile edge steepness', `${fmt(fr.fa_tile75, 3)} (${fr.fa_tiles ?? 0} tiles)`],
           ['Detail over grain', `${fmt(fr.fa_hf, 2)} (noise σ ${fmt(fr.fa_sn, 2)})`],
-          ['Outline blur σ', fin(fr.fa_ob) ? `${fmt(fr.fa_ob, 2, ' px')} (${fr.fa_obn ?? 0} edge points; wrong part ≥ 3 px)` : `– (${fr.fa_obn ?? 0} edge points)`],
+          ['Outline blur σ', fin(fr.fa_ob) ? `${fmt(fr.fa_ob, 2, ' px')} (${fr.fa_obn ?? 0} edge points${S.wrongpart ? '; wrong part ≥ 3 px' : ''})` : `– (${fr.fa_obn ?? 0} edge points)`],
         ]),
       ];
       const det = [
@@ -9977,7 +9983,8 @@
         const w = sc.wrongpart_rule;
         if (w) {
           const hit = fin(w.ob_med) && w.ob_n >= w.ob_min_n && w.ob_med >= w.ob_soft;
-          h += `<div class="dim">Wrong part: outline σ median ≥ ${lvF(w.ob_soft, 1)} px from ≥ ${w.ob_min_n} points; here ${lvF(w.ob_med, 2)} px from ${w.ob_n ?? 0}: ${hit ? '<b>applies</b>' : 'not met'}.</div>`;
+          if (!S.wrongpart) h += `<div class="dim">Wrong part rule: off (MAGPIE_WRONGPART=1 turns it on). Outline σ median here ${lvF(w.ob_med, 2)} px from ${w.ob_n ?? 0} points.</div>`;
+          else h += `<div class="dim">Wrong part: outline σ median ≥ ${lvF(w.ob_soft, 1)} px from ≥ ${w.ob_min_n} points; here ${lvF(w.ob_med, 2)} px from ${w.ob_n ?? 0}: ${hit ? '<b>applies</b>' : 'not met'}.</div>`;
         }
       } else h += lsh + '<div class="dim">Scores hidden (H): the model\'s decision is not shown. The layers still show what the library measured.</div>';
       const s = d.stored || {};
@@ -11102,6 +11109,12 @@
       if (!Array.isArray(l) || l.length !== 3 || !l.every(fin)) return;
       LV_P_MERGED.splice(0, 3, ...l);
       for (const [i, v] of l.entries()) for (const el of document.querySelectorAll('.h-lv' + i)) el.textContent = v;
+    }
+    function setWrongpart(on) {
+      if (!!on === S.wrongpart) return;
+      S.wrongpart = !!on;
+      if (syncFilter()) return buildView(S.view[S.sel]?.file);
+      refresh();
     }
     function setOcc(o) {
       if (!o || !!o.on === S.occ.on) return;
