@@ -26,10 +26,19 @@ Through a python with the spike environment (the PYTHONPATH of `edgewidth/`, `ra
     build_rater7.py read     # RAW Edge Width readings of the candidates -> work/ew7.csv, work/pool7.csv
     build_rater7.py pick     # F1 / M0 / rescue fits, strata -> strata.csv, items.json, work/rescue.txt
     build_rater7.py crops    # wide crops -> img/
+    build_rater7.py overlays # Edge Width core masks as PNG overlays -> img/<n>_e.png, `e` flag in items.json
     rater_server.py --host <lan ip> --port 8120
     analyse7.py              # after the grading: analyse7.txt
 
 `picks.csv` and `picks.log.csv` are append-only; the current state is the replay of `picks.csv`.
+
+## Page
+
+The stage fits the whole AF zone with a margin (label "fit N %"). Upscaled pixels are crisp, downscaled are smooth.
+Double-tap or pinch zooms (fit, 100 %, 200 %, 400 %, up to 800 %), drag pans when zoomed, swipe steps items at fit scale
+only, the Fit button (key f) resets. The Edges button (key e, default on) tints the pixels the RAW Edge Width reading
+measures (the confirmed core mask, same geometry as the crop). Frames with state none or lowsnr have no overlay and show
+"no measured edge". The page shows no score, level or ISO.
 
 ## Notes
 

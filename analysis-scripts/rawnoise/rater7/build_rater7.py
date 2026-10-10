@@ -13,6 +13,8 @@ Stages (all output goes to --out, default $MAGPIE_SCRATCH/rater7):
   pick   F1 and M0 fits on the 854 set (spike D5 form, ISO >= 1600, all rows), the strata, the rescue rate of the pool ->
          strata.csv (hidden), work/rescue.txt, items.json (blind: position, id, crop size and zone only)
   crops  wide 100 % context crops img/<n>_x.jpg (rater6's items6.wide_job)
+  overlays  edge overlays img/<n>_e.png: the confirmed core of the RAW Edge Width mask (what the reading measures), same geometry
+         as the crop; items.json gets 'e' (1 when drawn: state edge or texture)
 
 Usage: build_rater7.py <stage> [--out DIR] [--jobs N]
 Env: MAGPIE_SCRATCH (holds rater6/ with the af_ungated run, rawnoise/ and edgewidth/), MAGPIE_RAWS. Run it through a python with
@@ -21,6 +23,7 @@ the spike environment (the PYTHONPATH of edgewidth/, rater5/, rater6/ and rater7
 
 import argparse
 import csv
+import io
 import json
 import math
 import os
@@ -454,13 +457,86 @@ def stage_crops(a):
     os.replace(p + '.tmp', p)
 
 
+CORE_RGBA = (255, 0, 200, 110)  # overlay colour of the core pixels (magenta, semi-transparent)
+
+
+def overlay_job(job):
+    """(n, path, box, orientation, img folder, state) -> dict(n, e) after writing <n>_e.png: the RAW Edge Width core mask as an RGBA
+    image of the exact size and orientation of <n>_x.jpg (wide_job geometry), one 2 x 2 sensor px block per core pixel. e = 1
+    when drawn (state edge or texture), 0 for none / lowsnr (nothing drawn, no file)."""
+    from PIL import Image
+
+    import extract as X
+    import ew
+    import rawdetail_v2 as R
+    from field import cr3, rawfeat_cpp
+
+    n, path, box, ori, img, state = job
+    if state not in ('edge', 'texture'):
+        return dict(n=n, e=0)
+    b = R.prepare(path, box)
+    planes, off, a, bd, wmb, _ = X.planes_of(b, box)
+    r = ew.reading(planes, a, bd, off=off, excl=ew.sat_mask(planes, wmb, a, bd), keep=True)
+    core = r['core']
+    (sx0, sy0, _, _), _ = rawfeat_cpp.box_window(box, b['crop'][0], b['crop'][1], b['sensor'][0], b['sensor'][1])
+    offs = rawfeat_cpp.plane_offsets(b['ph'], (sx0, sy0))
+    q = ew.NAMES.index('G1')
+    _, jpg = cr3.read_cr3(path)
+    fw, fh = Image.open(io.BytesIO(jpg)).size
+    x0, y0, x1, y1 = box
+    swap = ori in I6.ORI and ori in ('Rotate 270 CW', 'Rotate 90 CW')
+    zw, zh = (y1 - y0, x1 - x0) if swap else (x1 - x0, y1 - y0)
+    W = max(WIDE7[0], zw + 2 * I6.WIDE_MARGIN)
+    H = max(WIDE7[1], zh + 2 * I6.WIDE_MARGIN)
+    rw, rh = (H, W) if swap else (W, H)
+    rw, rh = min(rw, fw), min(rh, fh)
+    cx0 = int(min(max(round((x0 + x1) / 2 - rw / 2), 0), fw - rw))
+    cy0 = int(min(max(round((y0 + y1) / 2 - rh / 2), 0), fh - rh))
+    canvas = np.zeros((rh, rw, 4), np.uint8)
+    ii, jj = np.nonzero(core)
+    jx = sx0 + offs[q][1] + 2 * jj - b['crop'][0] - cx0  # JPEG px of the 2 x 2 block, in the stored crop
+    jy = sy0 + offs[q][0] + 2 * ii - b['crop'][1] - cy0
+    for dy in (0, 1):
+        for dx in (0, 1):
+            xx, yy = jx + dx, jy + dy
+            ok = (xx >= 0) & (xx < rw) & (yy >= 0) & (yy < rh)
+            canvas[yy[ok], xx[ok]] = CORE_RGBA
+    im = Image.fromarray(canvas, 'RGBA')
+    rot = getattr(getattr(Image, 'Transpose', Image), I6.ORI[ori]) if ori in I6.ORI else None
+    if rot is not None:
+        im = im.transpose(rot)
+    im.save(os.path.join(img, f'{n}_e.png'), optimize=True)
+    return dict(n=n, e=1, size=list(im.size))
+
+
+def stage_overlays(a):
+    """edge overlays img/<n>_e.png of the items with a measured edge, and the 'e' entry of every item of items.json"""
+    img = os.path.join(a.out, 'img')
+    rows = B.read_csv(os.path.join(a.out, 'strata.csv'))
+    jobs = [(int(r['idx']), os.path.join(a.out, 'work', 'links', r['tag'], r['file']), tuple(int(v) for v in r['box'].split(',')),
+             r['orientation'], img, r['state']) for r in rows]  # fmt: skip
+    t0 = time.time()
+    with get_context('spawn').Pool(min(a.jobs, 6)) as P:
+        res = {r['n']: r for r in P.imap_unordered(overlay_job, jobs, chunksize=2)}
+    p = os.path.join(a.out, 'items.json')
+    d = json.load(open(p))
+    for it in d['items']:
+        r = res[it['idx']]
+        it['e'] = r['e']
+        if r['e']:
+            assert r['size'] == it['x']['size'], ('overlay size differs from the crop', it['idx'])
+    json.dump(d, open(p + '.tmp', 'w'))
+    os.replace(p + '.tmp', p)
+    print('overlays %d drawn of %d in %.0f s' % (sum(r['e'] for r in res.values()), len(res), time.time() - t0))
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('stage', choices=('read', 'pick', 'crops'))
+    ap.add_argument('stage', choices=('read', 'pick', 'crops', 'overlays'))
     ap.add_argument('--out', default=OUT7)
     ap.add_argument('--jobs', type=int, default=12)
     a = ap.parse_args()
-    {'read': stage_read, 'pick': stage_pick, 'crops': stage_crops}[a.stage](a)
+    {'read': stage_read, 'pick': stage_pick, 'crops': stage_crops, 'overlays': stage_overlays}[a.stage](a)
 
 
 if __name__ == '__main__':

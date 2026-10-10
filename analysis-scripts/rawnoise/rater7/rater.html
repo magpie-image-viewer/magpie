@@ -1,22 +1,29 @@
 <!doctype html>
 <html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Rater 7</title>
-<!-- THROWAWAY research page (RAW Edge Width spike, round-7 phone rater, 2026-10-10). BLIND: only the wide crop of the AF zone
-     (100 %, one image pixel per CSS px, zone outlined thin), the position, and the buttons Soft / Mid / Sharp, No subject
-     (the zone holds no subject that could be in focus), Skip, Undo. No reading, score, ISO or file name is sent to the page.
-     Swipe left = next, right = previous (on the crop only when it cannot scroll further that way). No animations. -->
+<!-- THROWAWAY research page (RAW Edge Width spike, round-7 phone rater, 2026-10-10). BLIND: the crop around the AF zone,
+     the zone outlined thin, an overlay of the measured edge pixels (precomputed PNG, same geometry as the crop; the Edges button
+     hides it), the position, and the buttons Soft / Mid / Sharp, No subject, Skip, Undo. No reading, score, level, ISO or file
+     name is sent to the page. View: the whole zone fits the stage at first; pinch or double-tap zooms, drag pans when zoomed,
+     Fit resets; a swipe left / right steps items at fit scale only. Pointer events, touch-action none on the stage. -->
 <style>
 :root{--bg:#141518;--fg:#e8e6e1;--dim:#8c8a85;--line:#2a2c31;--accent:#ffd400}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:14px/1.25 system-ui,sans-serif;overscroll-behavior:none;touch-action:manipulation;-webkit-user-select:none;user-select:none;overflow:hidden}
 #app{display:flex;flex-direction:column;height:100%;padding:env(safe-area-inset-top,0) 5px env(safe-area-inset-bottom,0)}
-#info{display:flex;justify-content:space-between;padding:3px 2px;color:var(--dim);font-size:13px}
-#info b{color:var(--fg)}
-#stage{flex:1;min-height:0;position:relative;overflow:auto;background:#000;border-radius:6px;touch-action:pan-x pan-y pinch-zoom;overscroll-behavior:contain}
-#wrap{position:relative;display:block}
-#crop{display:block;max-width:none}
+#hint{text-align:center;font:700 15px system-ui;color:var(--accent);padding:3px 0 1px}
+#info{display:flex;align-items:center;gap:6px;padding:2px 0 4px;color:var(--dim);font-size:13px}
+#info b{color:var(--fg);margin-left:auto}
+#info button{height:34px;font-size:13px;border-width:2px;border-radius:8px;padding:0 12px;color:var(--fg)}
+#stage{flex:1;min-height:0;position:relative;overflow:hidden;background:#000;border-radius:6px;touch-action:none}
+#wrap{position:absolute;left:0;top:0;transform-origin:0 0}
+#crop,#edges{position:absolute;left:0;top:0;max-width:none;display:block;pointer-events:none}
+#edges{display:none}
 #zone{position:absolute;pointer-events:none;outline:1px solid #ffe600;box-shadow:0 0 0 2px #000}  /* the 1 px line lies outside the AF zone pixels; the black ring outside it keeps it visible on bright detail */
+.px{image-rendering:pixelated}
+#scale,#noedge{position:absolute;bottom:4px;font:700 12px system-ui;color:#fff;background:rgba(0,0,0,.6);padding:2px 6px;border-radius:4px;pointer-events:none}
+#scale{right:4px}#noedge{left:4px;display:none}
 #status{min-height:18px;text-align:center;font-size:13px;color:var(--accent);padding:2px 0}
 #btns{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;padding-bottom:5px}
 #btns2{display:grid;grid-template-columns:2fr 1fr 1fr;gap:5px;padding-bottom:6px}
@@ -27,8 +34,9 @@ button.on{border-color:var(--accent);background:#2b2810}
 @media (orientation:landscape){#app{max-width:700px;margin:0 auto}}
 </style></head>
 <body><div id="app">
-  <div id="info"><span></span><b id="pos"></b></div>
-  <div id="stage"><div id="wrap"><img id="crop" alt=""><div id="zone"></div></div></div>
+  <div id="hint">Rate the highlighted edges</div>
+  <div id="info"><button id="b_edges" title="Edges: show or hide the highlight (key e)">Edges</button><button id="b_fit" title="Fit: whole AF zone in view (key f)">Fit</button><b id="pos"></b></div>
+  <div id="stage"><div id="wrap"><img id="crop" alt=""><img id="edges" class="px" alt=""><div id="zone"></div></div><div id="noedge">no measured edge</div><div id="scale"></div></div>
   <div id="status"></div>
   <div id="btns"></div>
   <div id="btns2"></div>
@@ -36,25 +44,49 @@ button.on{border-color:var(--accent);background:#2b2810}
 <script>
 const MAIN=[['soft','Soft','1'],['mid','Mid','2'],['sharp','Sharp','3']];
 const SIDE=[['nosubject','No subject','4'],['skip','Skip','0']];
-let items=[],cur=0,busy=false;const picks={};
+const MARGIN=1.12,MAXS=8;  // fit: the zone fills 1 / MARGIN of the stage at most; largest zoom
+let items=[],cur=0,busy=false,edgesOn=true;const picks={};
+let fit=1,s=1,tx=0,ty=0;  // scale and offset (css px) of the wrap in the stage
 const $=id=>document.getElementById(id);
-for(const [k,t] of MAIN){const b=document.createElement('button');b.id='b_'+k;b.textContent=t;b.onclick=()=>pick(k);$('btns').appendChild(b);}
-for(const [k,t] of SIDE){const b=document.createElement('button');b.id='b_'+k;b.textContent=t;b.onclick=()=>pick(k);$('btns2').appendChild(b);}
-{const b=document.createElement('button');b.id='b_undo';b.textContent='Undo';b.onclick=undo;$('btns2').appendChild(b);}
-function place(){  // 100 %: one image pixel is one CSS px, no scaling; centre the AF zone in the stage (the stage scrolls when the crop is larger)
-  const x=items[cur].x,st=$('stage'),im=$('crop'),z=$('zone');
-  im.style.width=x.size[0]+'px';im.style.height=x.size[1]+'px';
-  z.style.left=x.zone[0]+'px';z.style.top=x.zone[1]+'px';z.style.width=x.zone[2]+'px';z.style.height=x.zone[3]+'px';
-  st.scrollLeft=x.zone[0]+x.zone[2]/2-st.clientWidth/2;st.scrollTop=x.zone[1]+x.zone[3]/2-st.clientHeight/2;
+for(const [k,t] of MAIN){const b=document.createElement('button');b.id='b_'+k;b.textContent=t;b.title=t+' (key '+(MAIN.find(m=>m[0]===k)[2])+')';b.onclick=()=>pick(k);$('btns').appendChild(b);}
+for(const [k,t,h] of SIDE){const b=document.createElement('button');b.id='b_'+k;b.textContent=t;b.title=t+' (key '+h+')';b.onclick=()=>pick(k);$('btns2').appendChild(b);}
+{const b=document.createElement('button');b.id='b_undo';b.textContent='Undo';b.title='Undo (key u)';b.onclick=undo;$('btns2').appendChild(b);}
+const stageSize=()=>{const st=$('stage');return [st.clientWidth,st.clientHeight];};
+function clamp(){  // keep the image covering the stage where it is larger, centred where it is smaller
+  const x=items[cur].x,[W,H]=stageSize(),iw=x.size[0]*s,ih=x.size[1]*s;
+  tx=iw<=W?(W-iw)/2:Math.min(0,Math.max(W-iw,tx));
+  ty=ih<=H?(H-ih)/2:Math.min(0,Math.max(H-ih,ty));
+}
+function apply(){
+  const w=$('wrap');w.style.transform=`translate(${tx}px,${ty}px) scale(${s})`;
+  $('crop').classList.toggle('px',s>1);  // upscale: crisp pixels; downscale: smooth
+  $('scale').textContent=(atFit()?'fit ':'')+Math.round(s*100)+' %';
+}
+const atFit=()=>s<=fit*1.001;
+function toFit(){
+  const x=items[cur].x,[W,H]=stageSize(),z=x.zone;
+  fit=Math.min(W/(z[2]*MARGIN),H/(z[3]*MARGIN));s=fit;
+  tx=W/2-(z[0]+z[2]/2)*s;ty=H/2-(z[1]+z[3]/2)*s;clamp();apply();
 }
 function render(){
+  const it=items[cur],x=it.x;
   $('pos').textContent=`${cur+1} / ${items.length}`;
-  $('crop').src=`img/${cur}_x.jpg`;place();
+  const im=$('crop');im.style.width=x.size[0]+'px';im.style.height=x.size[1]+'px';im.src=`img/${cur}_x.jpg`;
+  const e=$('edges');e.style.width=x.size[0]+'px';e.style.height=x.size[1]+'px';
+  if(it.e)e.src=`img/${cur}_e.png`;else e.removeAttribute('src');
+  const z=$('zone');z.style.left=x.zone[0]+'px';z.style.top=x.zone[1]+'px';z.style.width=x.zone[2]+'px';z.style.height=x.zone[3]+'px';
+  showEdges();toFit();
   const p=picks[cur];
   for(const [k] of MAIN.concat(SIDE))$('b_'+k).classList.toggle('on',p===k);
   $('status').textContent=p?`saved: ${p}`:'';
 }
-window.onresize=place;
+function showEdges(){
+  const it=items[cur];
+  $('edges').style.display=(edgesOn&&it.e)?'block':'none';
+  $('noedge').style.display=it.e?'none':'block';
+  $('b_edges').classList.toggle('on',edgesOn);
+}
+window.onresize=()=>{if(items.length)toFit();};
 function go(d){const n=cur+d;if(n<0||n>=items.length){$('status').textContent=n<0?'first frame':'last frame';return;}cur=n;render();}
 async function post(url,body){
   const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -73,25 +105,58 @@ async function undo(){  // Undo takes back the last answer: clear the pick of th
     await post('api/undo',{idx:i});delete picks[i];cur=i;render();$('status').textContent='undone';busy=false;
   }catch(e){$('status').textContent='NOT SAVED ('+e.message+')';busy=false;}
 }
-let sx=0,sy=0,st=0;
-function pageZoomed(){return window.visualViewport&&window.visualViewport.scale>1.01;}  // browser pinch-zoom active
-function edge(dx){  // on the crop a swipe counts only when the crop cannot scroll further in that direction
-  const s=$('stage');return dx<0?s.scrollLeft+s.clientWidth>=s.scrollWidth-2:s.scrollLeft<=2;
+$('b_edges').onclick=()=>{edgesOn=!edgesOn;showEdges();};
+$('b_fit').onclick=toFit;
+// ---- pointer gestures on the stage: one pointer pans (zoomed) or swipes (fit), two pointers pinch, double tap cycles the zoom
+const ptr=new Map();let g=null,lastTap=null;
+function zoomAt(ns,cx,cy){  // scale to ns keeping the stage point (cx, cy) fixed
+  ns=Math.min(MAXS,Math.max(fit,ns));tx=cx-(cx-tx)*ns/s;ty=cy-(cy-ty)*ns/s;s=ns;clamp();apply();
 }
-document.addEventListener('touchstart',e=>{
-  if(e.touches.length>1){st=0;return;}
-  const t=e.touches[0];sx=t.clientX;sy=t.clientY;st=1;
-},{passive:true});
-document.addEventListener('touchend',e=>{
-  if(!st)return;st=0;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;
-  if(pageZoomed())return;
-  if(Math.abs(dx)<60||Math.abs(dy)>Math.abs(dx)*0.6)return;
-  if($('stage').contains(e.target)&&!edge(dx))return;
-  go(dx<0?1:-1);});  // left = next, right = previous, vertical swipes ignored
+function cycle(cx,cy){  // fit -> next of 1, 2, 4 that is clearly above fit -> ... -> fit
+  const lv=[1,2,4].filter(v=>v>fit*1.2);
+  const nx=lv.find(v=>v>s*1.05);
+  if(nx===undefined)toFit();else zoomAt(nx,cx,cy);
+}
+const pos=e=>{const r=$('stage').getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top];};
+const st=$('stage');
+st.addEventListener('pointerdown',e=>{
+  st.setPointerCapture(e.pointerId);ptr.set(e.pointerId,pos(e));
+  if(ptr.size===1)g={x0:e.clientX,y0:e.clientY,t0:Date.now(),moved:false,pinched:false,tx:tx,ty:ty};
+  else if(ptr.size===2){const [a,b]=[...ptr.values()];g.pinched=true;g.d=Math.hypot(a[0]-b[0],a[1]-b[1])||1;g.s=s;}
+});
+st.addEventListener('pointermove',e=>{
+  if(!ptr.has(e.pointerId)||!g)return;
+  const p=pos(e);ptr.set(e.pointerId,p);
+  if(ptr.size>=2){
+    const [a,b]=[...ptr.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1])||1;
+    zoomAt(g.s*d/g.d,(a[0]+b[0])/2,(a[1]+b[1])/2);g.moved=true;return;
+  }
+  if(g.pinched)return;
+  const dx=e.clientX-g.x0,dy=e.clientY-g.y0;
+  if(Math.hypot(dx,dy)>8)g.moved=true;
+  if(!atFit()){tx=g.tx+dx;ty=g.ty+dy;clamp();apply();}
+});
+function up(e){
+  if(!ptr.has(e.pointerId))return;
+  ptr.delete(e.pointerId);
+  if(!g||ptr.size>0)return;
+  const dx=e.clientX-g.x0,dy=e.clientY-g.y0,gg=g;g=null;
+  if(gg.pinched)return;
+  if(!gg.moved&&Date.now()-gg.t0<300){  // tap: a second tap within 350 ms and 40 px is a double tap
+    const p=pos(e),n=Date.now();
+    if(lastTap&&n-lastTap.t<350&&Math.hypot(p[0]-lastTap.p[0],p[1]-lastTap.p[1])<40){lastTap=null;cycle(p[0],p[1]);}
+    else lastTap={t:n,p:p};
+    return;
+  }
+  if(atFit()&&Math.abs(dx)>=60&&Math.abs(dy)<Math.abs(dx)*0.6)go(dx<0?1:-1);  // left = next, right = previous, only at fit scale
+}
+st.addEventListener('pointerup',up);
+st.addEventListener('pointercancel',e=>{ptr.delete(e.pointerId);g=null;});
+st.addEventListener('wheel',e=>{e.preventDefault();const p=pos(e);zoomAt(s*(e.deltaY<0?1.25:0.8),p[0],p[1]);},{passive:false});
 document.addEventListener('keydown',e=>{
-  if(e.key==='ArrowRight')go(1);else if(e.key==='ArrowLeft')go(-1);
+  if(e.key==='ArrowRight'&&atFit())go(1);else if(e.key==='ArrowLeft'&&atFit())go(-1);
   else if(e.key==='1')pick('soft');else if(e.key==='2')pick('mid');else if(e.key==='3')pick('sharp');else if(e.key==='4')pick('nosubject');else if(e.key==='0')pick('skip');
-  else if(e.key==='u')undo();
+  else if(e.key==='u')undo();else if(e.key==='e'){edgesOn=!edgesOn;showEdges();}else if(e.key==='f')toFit();
 });
 Promise.all([fetch('items.json').then(r=>r.json()),fetch('api/picks').then(r=>r.json())]).then(([j,p])=>{
   items=j.items;Object.assign(picks,p);
