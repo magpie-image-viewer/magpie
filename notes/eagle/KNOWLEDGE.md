@@ -7,6 +7,29 @@ questions. Every result is labelled with its label source: **human** (the user's
 Units: "sensor px" = full-resolution photosite pitch; "half px" = one Bayer-plane sample (2 sensor px); frequencies in
 cycles per half px unless stated.
 
+## 0. The green-pair rule (read before any RAW measurement)
+
+The R5 Mark II (and every RGGB Bayer body) has two green samples in each 2x2 cell: G1 at sensor (2i, 2j+1) and G2 at
+(2i+1, 2j). They see the same scene one sensor px apart along the diagonal, and their noise is independent. Most Magpie
+RAW measurements rest on this:
+1. Products and cross-spectra of G1 and G2 (G1 x G2) carry the signal only: the noise term has zero expectation, so the
+   reading is noise-unbiased (RAW Detail cross spectrum, RAW Edge Width cross-gradients).
+2. Zero bias is not low variance: a per-pixel G1 x G2 product has variance about sigma1^2 sigma2^2, so it must be
+   integrated over many samples (many Fourier bins or hundreds of edge px). Few sparse edge pixels at ISO >= 6400
+   explode the variance (Spike S1's failure).
+3. The two planes sit half a plane px apart in each axis: shift G2 onto G1 positions (Fourier phase shift, or the
+   quincunx neighbours) before comparing them. Never average G1 and G2 at the same index: that mixes samples one sensor
+   px apart along the diagonal and blurs the reading.
+4. The quincunx residual (G1 against the mean of its four diagonal G2 neighbours) measures the noise slope a of
+   var = a m + b (Frame Noise); b comes from the Dark Strip.
+5. Noise that G1 and G2 share (row/column pattern noise, compression artefacts, demosaic) is NOT independent: G1 x G2
+   checks cannot see it; test for it separately (orientation histogram, Dark Strip coherence).
+6. Plane positions, black and white levels and the crop offset come from the file (CFA phase, maker notes), never from
+   a body table.
+Where to read more: `notes/2026-10-07-raw-edge-problem-statement.md` (section 2, Independent Noise; section 4, the S1
+cross-gradient failure), `docs/viewer/ALGORITHMS.md` (rows Frame Noise, RAW Detail, RAW Edge Width), section v2 of this
+file (G1 x G2 cross spectrum), and `field/rawfeat.py` / `field/rawedge.py` for the code.
+
 ## 1. Task and evaluation protocol
 
 - Goal: rate the focus of the subject inside the AF zone of a Canon CR3 frame (sharp vs soft), from the RAW and/or the
