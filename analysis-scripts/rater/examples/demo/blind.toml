@@ -1,0 +1,31 @@
+# Demo, blind mode with a highlight overlay and an instruction line. Output goes to $MAGPIE_SCRATCH/raterkit/demo-blind.
+name = "demo-blind"
+mode = "blind"
+seed = 7
+exclusion = "allow"
+instruction = "Rate the highlighted band"
+
+[server]
+host = "127.0.0.1"
+port = 8104
+
+[highlight]
+label = "Overlay"
+hotkey = "h"
+default_on = true
+
+[[buttons]]
+label = "Soft"
+value = "soft"
+hotkey = "1"
+
+[[buttons]]
+label = "Sharp"
+value = "sharp"
+hotkey = "2"
+
+[[buttons]]
+label = "No subject"
+value = "nosubject"
+hotkey = "3"
+size = "side"

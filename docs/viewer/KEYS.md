@@ -18,7 +18,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | Key | Action |
 |---|---|
 | `?` | Show or hide the help table. |
-| Esc | Close the help table or the settings page, if one is open. |
+| Esc | Close the open layer, one per press: the help table, the settings page, the ⋯ menu, the Filter panel or the EXIF editor. With none open, Esc does what the mode's table below says (so Esc with the ⋯ menu open does not also leave the viewer). |
 | `o` | Open or close the settings page (see [USER-GUIDE.md](USER-GUIDE.md#settings)). |
 | `f` | Full screen on or off (the browser's full screen; remembered). The top bar floats over the image; every bar fades after about 2 s and returns on a mouse move or a key; the top bar stays while something is loading. The sharpness card stays hidden in blind mode. If the browser wants a click to re-enter after a reload, a hint appears. Also the *Full* button in the top bar. |
 | PageDown | First frame of the next burst. |
@@ -34,10 +34,9 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | `m` | Rating mode: switch between *AF box* and *Subject* (remembered; zoom and follow go to the AF box or the selected subject with it; with the *Auto Seed* setting on (default off), switching to the Subject mode selects a subject in every burst by itself; see [USER-GUIDE.md](USER-GUIDE.md#rating-mode-and-subject-source)). |
 | `d` | Motion view on or off (remembered): the Blur Meter's tiles on the image, each with a stroke along its motion direction as long as the blur in full-size pixels, coloured by level, with a legend and a scale bar. It rates the AF box, or the subject in Subject mode (`m`). Hidden with the scores (`h`). Same as the *Motion* button in the image-control bar (and in **⋯**). See [USER-GUIDE.md](USER-GUIDE.md#the-motion-view). |
 | `n` | Experimental, off by default (Settings, *Experimental*, *Pan Diff overlay*; with it off the key does nothing): Pan Diff overlay: the pan arrow, the moving blobs with their id and the track of a seeded target on the main image, for the burst of the frame. View only. Same as the *Pan Diff* button. See [USER-GUIDE.md](USER-GUIDE.md#the-pan-diff-overlay). |
-| `Ctrl+click`, `Ctrl+drag` | With the experimental Motion overlay on: place a User Anchor on this frame (click: the blob or subject box under it, else a default box; drag: your own box). The motion target then follows it both ways. `Cmd` works like `Ctrl` on macOS. Shift+click and Alt+click stay the in-focus mark. |
-| `u` | Remove the User Anchor of this frame. |
-| `Shift+U` | Remove all User Anchors of the burst. |
-| `Shift+N` | With the experimental Motion overlay enabled: add the residual map of the frame as an inset of the motion overlay (turns the overlay on). |
+| `Shift+M` | Same as `n`: the Pan Diff overlay on or off (experimental; with the switch off the key does nothing). |
+| `Ctrl+click`, `Ctrl+drag` | With the experimental Pan Diff overlay on: place a User Anchor on this frame (click: the blob or subject box under it, else a default box; drag: your own box). The motion target then follows it both ways. `Cmd` works like `Ctrl` on macOS. Shift+click and Alt+click stay the in-focus mark. |
+| `Shift+N` | With the experimental Pan Diff overlay enabled: add the residual map of the frame as an inset of the Pan Diff overlay (turns the overlay on). |
 | `1` | Grade *Sharp*: blur at most 1.5 px at 100 % (scale v2; see [USER-GUIDE.md](USER-GUIDE.md#rating-frames)). |
 | `2` | Grade *Slight*: blur 1.5–3 px. |
 | `3` | Grade *Soft*: blur 3–6 px. |
@@ -49,12 +48,17 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | `r` | Blur-scale panel on or off (remembered). It shows in viewer mode only. |
 | `R` (Shift+R) | Use the current frame as the blur reference of its burst, and show the panel. Other bursts keep their own reference. |
 | `g` | Focus map on or off (prototype): the C++ library's p of every 512 px chunk of the whole frame, drawn over the image (red soft, green sharp, the number is 100 p; a white frame marks the sharpest chunk). A note in the top bar says how sharp the sharpest chunk is, how far it is from the AF box and the p of the AF box's chunk. Computed on demand (`GET /api/focusmap`, about 0.3 s per 45-megapixel frame on 8 threads with the library, about 4 s with the numpy fallback, whose p comes from another model and does not compare with the library's); display only, it changes no level. In browse mode it opens the viewer with the map on. |
-| `t` | Unified Target Tracker: toggle target tracking and interactive seeding on the current burst. Cursor magnetically snaps to detected eye glints, salient Shi-Tomasi landmarks, and Pan Diff motion blobs with live trackability badges. Drag a box or click to place an anchor; multi-frame anchors across the burst smoothly bridge via bidirectional constraint. Evaluates the 5-layer pipeline: camera pan cancellation, motion energy, proposal prior, rigid landmark alignment, and failure gating (Locked Feature #2ee06a, Held Blob #35d4f0, Bound Semantic #a352ff, Coast Pan #ff9a2e, Lost #9aa0a8). Subpixel reticle (+) marks landmark focus tile. In browse mode it opens the viewer. |
+| `t` | Select a subject on the current burst: drag a box around it or click a numbered candidate (the Subject Detector's, plus the Pan Diff motion blobs when the experimental Pan Diff overlay is on). The burst tracker (`k`) follows it forward and backward through the burst and the levels, p and ranks come from it. In browse mode it opens the viewer. |
 | `T` (Shift+T) | Clear the tracked target of the current burst (tracked.json): burst levels and ranks revert to stored AF-box ones. |
-| `k` | Cycle the burst tracker: Unified Target Tracker, Detector Tracker, Template Tracker, Landmark Tracker, Pan Diff Motion Tracker, and Automatic. Remembered in browser settings. |
-| `v` | Library view on or off: what the C++ sharpness library analysed (the AF box, or in the Subject mode after a selection with `t` the selected subject) and why it scored as it did (see [USER-GUIDE.md](USER-GUIDE.md#the-library-view)). In browse mode it opens the viewer with the view on. Not remembered across reloads. |
+| `k` | Cycle the burst tracker: Automatic, Detector Tracker, Template Tracker, and, only with the experimental Pan Diff overlay on, Landmark Tracker and Pan Diff Motion Tracker. A tracker that cannot run here or is switched off in Settings is skipped. The list is the same before and after Settings opens. Remembered in browser settings. |
+| `v` | Library view on or off: what the C++ sharpness library analysed (the AF box, or in the Subject mode after a selection with `t` the selected subject) and why it scored as it did (see [USER-GUIDE.md](USER-GUIDE.md#the-library-view)). In browse mode it opens the viewer with the view on. Turning it on closes Split Compare (a toast says so). Not remembered across reloads. |
 | Shift+V | Match view (library view open, not On image): zoom and pan the main image to the crop's region at the crop's scale, or fit the region when it is bigger. |
 | `c` or `C` | Twice within half a second: copy the current frame into the last used folder, without the dialog (if nothing was copied yet, the dialog opens). Once: open the copy dialog (after half a second). |
+| `p` | Mark the frame as picked (again: clear the mark). A mark only: nothing is copied or moved. The marks are kept by the server in the persistent cache, per folder (they survive a reload, another browser and a restart), and the *Show* filter has *Picked*, *Rejected* and *Unmarked*. In the image view a mark moves on to the next frame (*Auto-advance* in Settings, on by default; clearing a mark stays on the frame). |
+| Shift+P | Copy picks: copy every picked frame of the folder into a folder you choose (the copy dialog's folder list), in one background batch. Frames already in the folder are skipped; a different file of the same name there is never overwritten and counts as its own skip. Progress shows in the top bar, and the result is one line, `Copied X, skipped Y (already there), skipped Z (exists, different file), failed W` (the second skip only when it happened). Esc (or *Cancel copy* in the dock) cancels; frames already copied stay. |
+| Shift+X | Mark the frame as rejected (again: clear the mark). A mark only: nothing is deleted. |
+| Shift+H | Make the frame the hero of its burst: the card on top of its stack in the Stacks view (again: remove). Without a hero the best frame (rank 1) is the hero while scores are shown. |
+| Shift+D | The dock under the image: each press goes to the next state, culling and rating, rating only, culling only, hidden (remembered). Same as the *Dock* button in **⋯**. |
 
 ## Browse mode
 
@@ -63,8 +67,10 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | ← / → | Previous / next frame. |
 | ↑ / ↓ | The thumbnail visually above / below (by screen position, across burst headers). |
 | Enter | Open the viewer. |
+| `j` | Stacks (the default) or Sections (remembered): Stacks shows one card per burst, with its hero frame on top; Sections shows every frame under the burst headers. In Stacks the arrows move between cards (← / → along a row, ↑ / ↓ across rows) and Enter opens the card's hero frame. Same as the *Stacks* and *Sections* buttons. |
 | Click a thumbnail | Select it. |
 | Double-click a thumbnail | Open the viewer. |
+| Click a stack card (Stacks) | Select the card's hero frame; double-click opens it. |
 | Click the preview (left column) | Open the viewer. |
 | Click a burst header | Jump to the burst's best frame, or its first frame when it has none. |
 | Click a folder in the tree | Open the folder. |
@@ -77,7 +83,13 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 |---|---|
 | → / Space / ↓ | Next frame. |
 | ← / Backspace / ↑ | Previous frame. |
-| Esc or Enter | Back to browse mode. While the burst tracker waits for a seed (`t`), Esc cancels the seed selection instead. |
+| Esc or Enter | Back to browse mode. While the burst tracker waits for a seed (`t`), Esc cancels the seed selection instead. While Split Compare is on, Esc leaves it first. |
+| `q` | Split Compare on or off: the frame stays on the left of a draggable divider and a partner frame (the next frame of the list, at first) fills the right with the same zoom and pan. Same as the *Compare* button. Each half has a corner label (`A · file · #position`, `B · file · #position`; `#` is the frame's position in its burst, or the frame number counted from the press on a pre-capture burst) and the filmstrip marks the two frames with A and B. Turning it on closes the library view (a toast says so). |
+| `[` / `]` | Split Compare: the previous / next frame as the partner. The B label and the filmstrip badge follow. |
+| Shift+Q | Split Compare: link or unlink the two halves (same as the *Linked* button in the Compare bar). Linked: one pan and zoom for both. Unlinked: a click or the wheel over a half makes it the active one (outlined), and pan and zoom move only that half. Linking again keeps the offset between the halves. |
+| Shift+Z | Split Compare: reset both halves to the next target, centred at the current zoom: *Subject* (the tracked subject box, else the AF zone), *Centre*, *AF zone*. Each press goes on to the next target (same as the *Reset* buttons in the Compare bar). Unlinked, `z` and `x` act on the active half. |
+| `u` | Remove the User Anchor of this frame. |
+| `Shift+U` | Remove all User Anchors of the burst. |
 | `i` | AF panel: each press goes to the next state, hidden, compact, extended, then hidden again (remembered; an older setting of on reads as extended, off as hidden). Hidden is the image alone. Compact is a two-line semi-transparent card at the upper right of the image (the EXIF readout is at the upper left): the level colour, name and P(sharp), then the motion blur (`≋ 14 px` and a stroke along its direction, `?` when weak) and the source of the level (AF box, Subject, tracked, AF box (no subject)); no level and no P with the levels hidden (H). Extended is the full panel on the right. Compact and extended bring the image tools column with them until you use `y`; the filmstrip is separate (`w`). In a window narrower than 900 px it opens and closes the AF panel as an overlay instead, and `Esc` closes the overlay. |
 | `w` | Filmstrip on or off (viewer mode, remembered, on by default). It does not depend on the AF panel (`i`); the *Strip* button in **⋯** and the *Filmstrip* setting do the same. |
 | `y` | The image tools column at the left of the image: each press goes to the next state, hidden, compact (icons), extended (icons with the name and the hotkey of each button; the column is about 190 px wide and the image area is that much narrower), then hidden again. The state is remembered. Its buttons' keys work in every state. Also the *Tools* button in the top bar. |
@@ -144,6 +156,8 @@ In the viewer, a vertical bar at the left edge of the image area holds these con
 |---|---|
 | *Show* | Filter the grid and filmstrip. See [USER-GUIDE.md](USER-GUIDE.md#filters). |
 | *Rating*: *AF box* / *Subject* | The rating switch (*Rating mode* with *One term per concept* off). Same as `m`. In browse mode only; the viewer has it in the image-control bar. |
+| *Stacks* / *Sections* | Same as `j`. In browse mode only; the *Cards* slider next to them sets the card width of the Stacks view. |
+| *Compare* | Same as `q`. In viewer mode only. While it is on, the Compare bar under the divider has *Linked* (Shift+Q) and *Reset* *Subject* / *Centre* / *AF zone* (Shift+Z). |
 | *Scores* | Same as `h`. |
 | *Focus map* | Same as `g`. |
 | *Settings* | Same as `o`: the overlay parts (AF box with the in-focus points, labels, subject display, rejected tiles, in-focus mark), the AF box line style and opacity, the EXIF readout, the AF panel, the filmstrip, follow (AF box or subject), the three analysis cards (*Subject detector*, *Burst tracker*, *Performance*), the rating controls and the thumbnail size. See [USER-GUIDE.md](USER-GUIDE.md#settings). |

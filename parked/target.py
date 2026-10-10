@@ -1,5 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Unified 5-layer target tracking engine combining global camera pan cancellation, foreground motion energy,
+"""PARKED, NOT WIRED (proposed): nothing in the viewer or the server imports this module since t15. It returned a box and
+no levels, its multi-anchor bridging (several user anchors in one burst) was never fixed, and the page no longer calls it.
+Kept as a record of the design.
+
+Unified 5-layer target tracking engine combining global camera pan cancellation, foreground motion energy,
 semantic/geometric proposals, rigid landmark subpixel alignment, and failure-gating state machine.
 
 Executes a hierarchical pipeline per frame:

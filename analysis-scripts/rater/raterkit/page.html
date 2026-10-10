@@ -1,0 +1,234 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Rater</title>
+<!-- THROWAWAY research page (raterkit, analysis-scripts/rater, 2026-10-10). One page for every round: config.json (buttons, cards,
+     info fields, view, instruction, highlight) and items.json drive it; nothing about readings, strata, files or ISO is in
+     them for a blind round. The crop is shown fitted to the AF zone (zone plus a small context margin fills the stage;
+     pixelated when scaled up, smooth when scaled down) or at 100 %; the zone outline is drawn over the picture, outside the
+     zone pixels. Pinch or wheel zooms, double-tap cycles fit / levels, drag pans when zoomed, a swipe steps the item only at the
+     fit scale, Fit button or f returns to fit. Optional highlight overlay (PNG aligned to the crop) with a toggle. No animations. -->
+<style>
+:root{--bg:#141518;--fg:#e8e6e1;--dim:#8c8a85;--line:#2a2c31;--accent:#ffd400}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:14px/1.25 system-ui,sans-serif;overscroll-behavior:none;touch-action:manipulation;-webkit-user-select:none;user-select:none;overflow:hidden}
+#app{display:flex;flex-direction:column;height:100%;padding:env(safe-area-inset-top,0) 5px env(safe-area-inset-bottom,0)}
+#top{display:flex;justify-content:space-between;padding:3px 2px;color:var(--dim);font-size:13px}
+#top b{color:var(--fg)}
+#instr{text-align:center;color:var(--accent);font-weight:700;font-size:14px;padding:1px 0 3px}
+#instr:empty{display:none}
+#stage{flex:1;min-height:80px;position:relative;overflow:hidden;background:#000;border-radius:6px;touch-action:none;overscroll-behavior:contain}
+#crop,#hl{position:absolute;display:block;max-width:none;pointer-events:none;image-rendering:auto}
+#hl{display:none}
+#crop.up,#hl.up{image-rendering:pixelated}
+#zone{position:absolute;pointer-events:none;outline:1px solid #ffe600;box-shadow:0 0 0 2px #000}  /* the 1 px line lies outside the AF zone pixels; the black ring outside it keeps it visible on bright detail */
+#status{min-height:18px;text-align:center;font-size:13px;color:var(--accent);padding:2px 0}
+#cards{display:grid;gap:5px;padding-bottom:5px}
+#cards:empty{display:none}
+.card{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;border:3px solid var(--line);border-radius:10px;background:#1c1d21;color:var(--fg);padding:4px 2px;font:inherit;text-transform:none;letter-spacing:0;height:auto;min-height:0;min-width:0}
+.card.on{border-color:var(--accent);background:#2b2810}
+.card .t{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.04em}
+.card .t i{font-style:normal;color:var(--accent);margin-left:4px}
+.card img{display:block;max-width:100%;max-height:96px;object-fit:contain;background:#000}
+.card .v{font:800 24px system-ui}
+.card .w{font:700 14px system-ui;text-transform:uppercase;color:var(--dim)}
+.card .s{font-size:11px;color:var(--dim);min-height:13px}
+.w.v-sharp{color:#5fd068}.w.v-likely{color:#b8d94a}.w.v-unsure{color:#f2b134}.w.v-soft{color:#ee6a5a}
+#info{display:flex;justify-content:center;gap:14px;padding:2px 2px 4px;color:var(--dim);font-size:13px}
+#info:empty{display:none}
+#info b{color:var(--fg)}
+#btns{display:flex;gap:5px;padding-bottom:5px}
+#btns2{display:flex;gap:5px;padding-bottom:6px}
+#btns:empty{display:none}
+button{font:800 16px system-ui;letter-spacing:.02em;text-transform:uppercase;border:3px solid var(--line);border-radius:10px;background:#1c1d21;color:var(--fg);height:62px;touch-action:manipulation;padding:0 2px;min-width:0}
+button:active{background:#2a2c31}
+#btns button{flex:1 1 0}
+#btns2 button{flex:1 1 0;height:44px;color:var(--dim);font-size:14px}
+button.on{border-color:var(--accent);background:#2b2810}
+button:disabled{opacity:.35}
+@media (orientation:landscape){#app{max-width:700px;margin:0 auto}}
+</style></head>
+<body><div id="app">
+  <div id="top"><span id="scale"></span><b id="pos"></b></div>
+  <div id="instr"></div>
+  <div id="stage"><img id="crop" alt=""><img id="hl" alt=""><div id="zone"></div></div>
+  <div id="status"></div>
+  <div id="cards"></div>
+  <div id="info"></div>
+  <div id="btns"></div>
+  <div id="btns2"></div>
+</div>
+<script>
+let cfg={},items=[],cur=0,busy=false,hlOn=true;const picks={};
+const $=id=>document.getElementById(id);
+const V={s:1,tx:0,ty:0,fit:1};  // the view: scale and the crop's top-left in stage px; fit = the fit scale of the current item
+const MAXS=6;  // largest scale
+function mk(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
+function label(v){const b=(cfg.buttons||[]).find(b=>b.value===v);if(b)return b.label;const c=(cfg.cards||[]).find(c=>c.key===v);if(c)return c.title||c.key;return v==='skip'?'Skip':v;}
+function setup(){
+  document.title=cfg.title||cfg.name||'Rater';
+  $('instr').textContent=cfg.instruction||'';
+  const main=$('btns'),side=$('btns2');
+  for(const b of cfg.buttons){
+    const e=mk('button','',b.label);e.id='b_'+b.value;e.style.flexGrow=b.weight;e.onclick=()=>pick(b.value);
+    if(b.hotkey)e.title=b.label+' ('+b.hotkey+')';
+    (b.size==='side'?side:main).appendChild(e);
+  }
+  cfg.cards.forEach(c=>{
+    const e=mk('button','card');e.id='b_'+c.key;e.onclick=()=>pick(c.key);
+    const t=mk('div','t',c.title||c.key);if(c.hotkey)t.appendChild(mk('i','',c.hotkey));
+    e.append(t,mk('img'),mk('div','v'),mk('div','w'),mk('div','s'));
+    $('cards').appendChild(e);
+  });
+  $('cards').style.gridTemplateColumns='repeat('+Math.max(1,cfg.cards.length)+',1fr)';
+  const add=(id,text,fn,tip)=>{const e=mk('button','',text);e.id=id;e.onclick=fn;e.title=tip;side.appendChild(e);return e;};
+  if(cfg.skip)add('b_skip','Skip',()=>pick('skip'),'Skip (0)');
+  if(cfg.highlight&&cfg.highlight.label){hlOn=cfg.highlight.default_on!==false;add('b_hl',cfg.highlight.label,toggleHl,cfg.highlight.label+' ('+cfg.highlight.hotkey+')');}
+  add('b_fit','Fit',()=>toFit(),'Fit the zone (f)');
+  add('b_undo','Undo',undo,'Undo (u)');
+}
+// ---- view
+function fitOf(x){  // scale at which the whole zone plus fit_margin css px on every side fills the stage
+  const st=$('stage'),m=cfg.fit_margin||0;
+  return Math.min(MAXS,Math.max(0.05,Math.min(st.clientWidth/(x.zone[2]+2*m),st.clientHeight/(x.zone[3]+2*m))));
+}
+function center(){  // translate so that the zone is centred at the current scale
+  const x=items[cur].x,st=$('stage');
+  V.tx=st.clientWidth/2-(x.zone[0]+x.zone[2]/2)*V.s;V.ty=st.clientHeight/2-(x.zone[1]+x.zone[3]/2)*V.s;
+}
+function clampView(){  // keep at least 64 css px of the crop inside the stage
+  const x=items[cur].x,st=$('stage'),k=64;
+  V.tx=Math.min(st.clientWidth-k,Math.max(k-x.size[0]*V.s,V.tx));V.ty=Math.min(st.clientHeight-k,Math.max(k-x.size[1]*V.s,V.ty));
+}
+function atFit(){return Math.abs(V.s-V.fit)<=V.fit*0.002;}
+function paint(){
+  const x=items[cur].x,im=$('crop'),h=$('hl'),z=$('zone');
+  for(const e of [im,h]){e.style.width=x.size[0]*V.s+'px';e.style.height=x.size[1]*V.s+'px';e.style.left=V.tx+'px';e.style.top=V.ty+'px';e.classList.toggle('up',V.s>1.0001);}
+  z.style.left=V.tx+x.zone[0]*V.s+'px';z.style.top=V.ty+x.zone[1]*V.s+'px';z.style.width=x.zone[2]*V.s+'px';z.style.height=x.zone[3]*V.s+'px';
+  $('scale').textContent=(atFit()?'Fit ':'')+Math.round(V.s*100)+' %';
+}
+function toFit(){V.fit=fitOf(items[cur].x);V.s=V.fit;center();paint();}
+function initView(){V.fit=fitOf(items[cur].x);V.s=cfg.view==='100'?1:V.fit;center();paint();}
+function zoomAt(s2,px,py){s2=Math.min(MAXS,Math.max(V.fit,s2));V.tx=px-(px-V.tx)*s2/V.s;V.ty=py-(py-V.ty)*s2/V.s;V.s=s2;clampView();paint();}
+function cycle(px,py){  // double-tap: fit -> levels -> fit
+  const lv=(cfg.levels&&cfg.levels.length?cfg.levels:[1,2]);
+  if(atFit()){zoomAt(lv[0],px,py);return;}
+  const i=lv.findIndex(l=>Math.abs(l-V.s)<0.02);
+  if(i>=0&&i+1<lv.length)zoomAt(lv[i+1],px,py);else toFit();
+}
+function setHl(){
+  const it=items[cur],h=$('hl');
+  h.style.display=(it.h&&hlOn)?'block':'none';
+  if(it.h)h.src='img/'+cur+'_h.png';
+  const b=$('b_hl');if(b){b.disabled=!it.h;b.classList.toggle('on',!!it.h&&hlOn);}
+}
+function toggleHl(){if(!items[cur].h)return;hlOn=!hlOn;setHl();}
+// ---- item
+function fmt(v,d){if(v===null||v===undefined||v==='')return '–';return d===null||d===undefined?String(v):Number(v).toFixed(d);}
+function render(){
+  const it=items[cur];
+  $('pos').textContent=`${cur+1} / ${items.length}`;
+  $('crop').src='img/'+cur+'_x.jpg';
+  initView();setHl();
+  cfg.cards.forEach((c,i)=>{
+    const d=it.cards[i],e=$('b_'+c.key),im=e.querySelector('img');
+    if(d.img){im.src='img/'+cur+'_c'+c.key+'.jpg';im.style.display='block';}else{im.removeAttribute('src');im.style.display='none';}
+    e.querySelector('.v').textContent=d.value;
+    const w=e.querySelector('.w');w.textContent=d.verdict;w.className='w v-'+String(d.verdict).toLowerCase().replace(/[^a-z0-9]/g,'');
+    e.querySelector('.s').textContent=d.sub;
+  });
+  const info=$('info');info.textContent='';
+  if(it.info)for(const f of cfg.info){const s=mk('span','',f.label+' ');s.appendChild(mk('b','',fmt(it.info[f.field],f.digits)));info.appendChild(s);}
+  const p=picks[cur];
+  for(const e of document.querySelectorAll('#btns button,#btns2 button,.card'))if(e.id.startsWith('b_')&&!['b_fit','b_undo','b_hl'].includes(e.id))e.classList.toggle('on',p!==undefined&&e.id==='b_'+p);
+  $('status').textContent=p?'saved: '+label(p):'';
+}
+window.onresize=()=>{if(items.length)initView();};
+function go(d){const n=cur+d;if(n<0||n>=items.length){$('status').textContent=n<0?'first frame':'last frame';return;}cur=n;render();}
+async function post(url,body){
+  const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!r.ok)throw new Error(r.status);
+}
+async function pick(k){
+  if(busy)return;busy=true;
+  try{await post('api/pick',{idx:cur,pick:k});picks[cur]=k;render();setTimeout(()=>{busy=false;go(1);},120);}
+  catch(e){$('status').textContent='NOT SAVED ('+e.message+'), try again';busy=false;}
+}
+async function undo(){  // Undo takes back the last answer: clear the pick of the item shown, or of the previous item when this one is open
+  if(busy)return;busy=true;
+  try{
+    let i=cur;if(picks[i]===undefined&&i>0)i=cur-1;
+    if(picks[i]===undefined){$('status').textContent='nothing to undo';busy=false;return;}
+    await post('api/undo',{idx:i});delete picks[i];cur=i;render();$('status').textContent='undone';busy=false;
+  }catch(e){$('status').textContent='NOT SAVED ('+e.message+')';busy=false;}
+}
+// ---- gestures on the stage: one pointer pans (zoomed) or swipes (fit), two pinch, a double tap cycles, the wheel zooms
+const ptr=new Map();let g=null,lastTap=null;
+const stg=$('stage');
+function rel(e){const r=stg.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top];}
+stg.addEventListener('pointerdown',e=>{
+  stg.setPointerCapture(e.pointerId);const [x,y]=rel(e);ptr.set(e.pointerId,{x,y});
+  if(ptr.size===1)g={mode:'one',x0:x,y0:y,t0:Date.now(),moved:0,tx:V.tx,ty:V.ty};
+  else if(ptr.size===2){const [a,b]=[...ptr.values()];g={mode:'two',d0:Math.hypot(a.x-b.x,a.y-b.y)||1,s0:V.s,mx:(a.x+b.x)/2,my:(a.y+b.y)/2,tx:V.tx,ty:V.ty};}
+});
+stg.addEventListener('pointermove',e=>{
+  if(!ptr.has(e.pointerId)||!g)return;const [x,y]=rel(e);ptr.set(e.pointerId,{x,y});
+  if(g.mode==='one'&&ptr.size===1){
+    const dx=x-g.x0,dy=y-g.y0;g.moved=Math.max(g.moved,Math.hypot(dx,dy));
+    if(!atFit()){V.tx=g.tx+dx;V.ty=g.ty+dy;clampView();paint();}
+  }else if(g.mode==='two'&&ptr.size>=2){
+    const [a,b]=[...ptr.values()],d=Math.hypot(a.x-b.x,a.y-b.y),mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+    const s2=Math.min(MAXS,Math.max(V.fit*0.9,g.s0*d/g.d0));
+    V.tx=mx-(g.mx-g.tx)*s2/g.s0;V.ty=my-(g.my-g.ty)*s2/g.s0;V.s=s2;clampView();paint();
+  }
+});
+function release(e){
+  if(!ptr.has(e.pointerId))return;
+  const [x,y]=rel(e),was=ptr.size;ptr.delete(e.pointerId);
+  if(was>=2){
+    if(V.s<V.fit*1.05)toFit();
+    if(ptr.size===1){const p=[...ptr.values()][0];g={mode:'one',x0:p.x,y0:p.y,t0:Date.now(),moved:99,tx:V.tx,ty:V.ty};}else g=null;
+    return;
+  }
+  if(!g||g.mode!=='one')return;
+  const dx=x-g.x0,dy=y-g.y0,dt=Date.now()-g.t0;
+  if(e.type==='pointerup'){
+    if(g.moved<10&&dt<350){  // a tap
+      const now=Date.now();
+      if(lastTap&&now-lastTap.t<320&&Math.hypot(x-lastTap.x,y-lastTap.y)<40){lastTap=null;cycle(x,y);}else lastTap={t:now,x,y};
+    }else if(atFit()&&Math.abs(dx)>=60&&Math.abs(dy)<=Math.abs(dx)*0.6){go(dx<0?1:-1);}  // swipe: left = next, right = previous, only at fit
+  }
+  g=null;
+}
+stg.addEventListener('pointerup',release);stg.addEventListener('pointercancel',release);
+stg.addEventListener('wheel',e=>{e.preventDefault();const [x,y]=rel(e);zoomAt(V.s*Math.exp(-e.deltaY*0.0015),x,y);if(V.s<V.fit*1.05)toFit();},{passive:false});
+// ---- swipes outside the stage (cards, buttons, top): left = next, right = previous, vertical swipes ignored
+let sx=0,sy=0,st=0;
+function pageZoomed(){return window.visualViewport&&window.visualViewport.scale>1.01;}
+document.addEventListener('touchstart',e=>{
+  if(e.touches.length>1||stg.contains(e.target)){st=0;return;}
+  const t=e.touches[0];sx=t.clientX;sy=t.clientY;st=1;
+},{passive:true});
+document.addEventListener('touchend',e=>{
+  if(!st)return;st=0;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;
+  if(pageZoomed()||Math.abs(dx)<60||Math.abs(dy)>Math.abs(dx)*0.6)return;
+  go(dx<0?1:-1);});
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  const k=e.key;
+  if(k==='ArrowRight')go(1);else if(k==='ArrowLeft')go(-1);
+  else if(k==='u')undo();else if(k==='f')toFit();
+  else if(k==='0'&&cfg.skip)pick('skip');
+  else if(cfg.highlight&&k===cfg.highlight.hotkey)toggleHl();
+  else{
+    const b=(cfg.buttons||[]).find(b=>b.hotkey===k)||(cfg.cards||[]).find(c=>c.hotkey===k);
+    if(b)pick(b.value!==undefined?b.value:b.key);
+  }
+});
+Promise.all([fetch('config.json').then(r=>r.json()),fetch('items.json').then(r=>r.json()),fetch('api/picks').then(r=>r.json())]).then(([c,j,p])=>{
+  cfg=c;items=j.items;Object.assign(picks,p);setup();
+  const first=items.findIndex((_,i)=>picks[i]===undefined);cur=first<0?0:first;
+  const h=parseInt(location.hash.slice(1),10);if(h>=1&&h<=items.length)cur=h-1;  // #N opens item N (1-based)
+  render();
+});
+</script></body></html>

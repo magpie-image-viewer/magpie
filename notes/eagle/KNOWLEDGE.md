@@ -251,7 +251,44 @@ Numbers: AUC on the 854 set (839 rows, target a, **human** labels), burst-bootst
   DigitalLensOptimizerSetting, PeripheralIlluminationCorr). 24 sampled park1 R5 Mark II files: distortion, CA, DLO Off;
   peripheral illumination On. JPEG 8192 x 5464, sensor width 8480 with masked area.
 
+## 5c. Edge Gated Cross and the RAW edge mask (2026-10-10)
+
+- EGC-FB spike (`notes/2026-10-10-egc-fb-spike.md`, **human** picks and grades): FB sharp of 77, Fusion v1 form: Ru
+  (ungated, a_frame) 18, gated floor 0 / 0.02 / 0.05: 24 / 24 / 22 (paired vs Ru at 0.02 +0.078 [+0.025, +0.143]); n4
+  51; J 76. Detail-only reference: 1 for every RAW variant. Mask fills the zone on 0 of 77 FB tiles (median share 0.27):
+  the failure on FB is the B2/REF statistic on the mask, not the gating (fb_03, ISO 250: a clean twig mask, reading MID).
+  Fusion form ISO >= 6400 (n 184) vs v1: PG0 -0.068 [-0.120, -0.025], PG0.02 -0.017 [-0.044, -0.005], PG0.05 -0.005.
+- CORRECTION to the round-6 note: on high-ISO noedge frames the mask does NOT fill the zone; it is EMPTY. `raw_mask_px`
+  is the library's `eval_px` (`rawcross_impl.inl` 201-278), which counts the whole zone on fallback. Floor-0 run: 366
+  of 394 gate-on noedge frames fall back (floor 0 falls back only below 16 support px); `detect_edge_mask` re-run on
+  16 of them: 0 mask px on 16 of 16 (eagle probe).
+- Cause: `detect_edge_mask` puts the black level into the shot variance (var = a/2 D + ..., D in raw DN with black
+  2048). At ISO 12800 with m 300-1100 DN the variance is 3-8x high, z 1.7-2.8x low (real noedge frames: z p99 1.4-2.4
+  vs 3.3-4.1 with black removed; synthetic C 400 step: max z 3.0 vs 6.8). The mask is under-sensitive at every ISO.
+- Random noedge frames are mostly defocused background (eagle visual check of 6 crops, agent judgement): JPEG noedge was
+  right there.
+- RAW Edge Width (eagle design `notes/eagle/2026-10-10-raw-edge-input-design.md`, proto
+  `notes/eagle/proto/2026-10-10-raw-edge-input.py`): cross-gradient G1 x G2 energy at 3 scales over a confirmed edge
+  band; E(sigma) = A (s^2 + sigma^2)^-p (p 1/2 step, 3/2 line, 2 texture; derived, checked noise-free: steps exact,
+  lines and texture within 0.25 sensor px at 0.75-3.0). Without the p guard a blurred thin line reads as the sharpest
+  step (s 2.0 read 0.5). Pure three-scale q = L1/L2 inversion is noisier near the sharp end (sd 0.27 vs 0.11).
+- Mask with per-plane z on G1 and G2 (m from the other plane), direction confirmation and the opposed-direction count
+  as an empirical null (FDR): 0 core px on pure noise ISO 100-25600 (32 of 32 synthetic zones).
+- Precision limit (synthetic, one straight step across 96 half px, s 0.75 vs 1.2 sensor px): ISO 12800 C/sigma_n 2.3 /
+  4.3 / 7.7: d' 0.7 / 2.8 / 5.1; ISO 6400 C/sigma_n 3.3 / 6.2: d' 1.4 / 3.9. Rule of thumb sd(log2 s) about 1.2 /
+  (C/sigma_n) x sqrt(96/length) (fitted, not derived). Detected-mask vs oracle-mask L1 equal within 1 se (no selection
+  bias seen).
+- Real probes (prototype, constants untuned, **human** labels, indicative): 179 random 854 AF boxes (35 bursts), AUC:
+  ISO >= 6400 (89) RAW Edge Width 0.869, v1 0.881, fa_tile75 0.500; ISO 1600-5000 (90) 0.773, 0.853, 0.850. Within-burst
+  pair accuracy ISO >= 6400 0.921 vs v1 0.926, fa_tile75 0.601. Corr with v1 0.63. Round-2 tiles (120 random, label =
+  picked reading's verdict, 10 soft): AUC 0.995 (Ru 0.358); FB median s 1.31 sensor px, user-soft tiles 7.7.
+  State texture (core share > 0.5) on 121 of 179 AF boxes.
+
 ## 6. Open questions
+
+- RAW Edge Width: does it add to the Fusion Score with its own Ln interaction (LOBO, 785 rows), keep ISO >= 6400, and
+  move FB tiles to sharp on the common reference? Does the noise-gated No-Edge rescue hold on new human labels? Is
+  there G1/G2-shared row-pair banding on the R5 Mark II that the mirror null cannot see? (Design note section D.)
 
 - Edge Spread answered the old question (no; 0.488). Next: does the split-green steepness (S1 of the second Gemini
   review) keep e1's low-ISO locality and v1's high-ISO strength? Does edge-gated v1 (S2) fix FB tiles?

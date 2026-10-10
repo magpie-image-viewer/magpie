@@ -261,7 +261,7 @@ SUBJECT_COEF = {
     # 'best' (2026-09-30): ridge logistic (lam 1e-2, Newton on standardised features, as the earlier 'all' fit) on
     # the 226 rated frames with a measurement (sm_z3_c0.5 features, 88 sharp, 47 bursts) plus the 149 measured
     # frames of 7 high-ISO stacks of one scene (agent labels from a RAW band-pass curve, 32 sharp; the detector
-    # mask where it has conf >= 0.20, else Box Ellipse), a stack frame weighing 0.05 of a rated frame so the
+    # mask where it has conf >= 0.20, else the box's inscribed ellipse, removed in track t14), a stack frame weighing 0.05 of a rated frame so the
     # shift from the rated-frames-only fit stays small. notes/2026-09-30-subject-ellipse.md has the numbers.
     'yolo': dict(b0=0.13937, b_c=63.52479, b_n=-63.25354, b_ob=-1.85621, b_miss=-4.14743),
 }

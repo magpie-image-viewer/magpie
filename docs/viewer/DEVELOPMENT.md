@@ -61,6 +61,7 @@ A frame column travels through up to five places. Take them in order:
 
 - Add new columns at the end of `RATE_COLS` (or of a list appended to it, like `SCALE_COLS`). A column that exists in the file keeps its place, so the order of `RATE_COLS` does not matter for old files, but new columns always go to the end of the header.
 - Do not remove or rename a column: the file keeps it, and new rows write it empty.
+- The ratings file has a SQLite mirror (`ratings_user.sqlite`, `field/ratings_db.py`, [Ratings database](ARCHITECTURE.md#ratings-database)). The header extension runs on both stores in one `Ratings.add`; a new way to change the file must change both, or the next start moves the database aside (mismatch). After a change to `Ratings` or `ratings_db`, run `python tools/ratings_roundtrip.py --scratch <scratch>/ratings-check --csv <copy of a ratings file>`: round trip on edge cases and on the copy, 50 ratings database mode against CSV mode, start-up cases and a kill loop. The first start with the database backs the file up as `ratings_user.csv.bak-<time>`.
 - `ratings_user.csv` is the user's ground truth. It is local to each user, lives in `field/_viewer/` (ignored by git) and is never committed. Ask the user to back it up before a change to `RATE_COLS`, and test the change on a copy with `--ratings` (below): after the first new rating, check that only the header line changed and the new rows were appended.
 
 ## Testing
@@ -202,6 +203,12 @@ curl -s -H "$J" -d "{\"path\":\"$D/R52_6477.CR3\",\"dest\":\"picks\",\"new\":tru
 curl -s -H "$J" -d "{\"path\":\"$D/R52_6476.CR3\",\"dest\":\"$D/x\",\"new\":true}" "$B/api/cull"              # 403: inside a root
 curl -s -H "$J" -d "{\"path\":\"$D/R52_6476.CR3\",\"dest\":\"../x\",\"new\":true}" "$B/api/cull"              # 400
 curl -s "$B/api/cull/folders"
+# bulk copy (copy, never move; the second run skips every file; a destination whose parent is missing gives 404)
+curl -s -H "$J" -d "{\"files\":[\"$D/R52_6476.CR3\",\"$D/R52_6477.CR3\"],\"dest\":\"<scratch>/cull/bulk\"}" "$B/api/cull/batch"   # {id, n}
+curl -s "$B/api/cull/batch/status?id=<id>"
+# marks (marks.json in the state folder): pick and reject are exclusive; the file survives a restart
+curl -s -H "$J" -d "{\"d\":\"$D\",\"name\":\"R52_6476.CR3\",\"pick\":1}" "$B/api/marks"
+curl -s "$B/api/marks?d=$D"
 ```
 
 The folder must have been loaded through `/api/folder` first, otherwise the copy returns 403. Afterwards:

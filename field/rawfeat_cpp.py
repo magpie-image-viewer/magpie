@@ -223,7 +223,7 @@ def lum_features(win, ph, black, ob, a, origin=(0, 0), threads=1):
     v = _u16_view(win) if lib is not None else None
     if v is None:
         return _ref.lum_features(win, ph, black, ob, a, origin)
-    a, im = v
+    _mosaic, im = v  # the contiguous mosaic keeps im's buffer alive; a stays the noise slope
     cfa = _cfa(ph, origin)
     blk = np.broadcast_to(np.asarray(black, float), (4,))
     obv = list(ob) if np.ndim(ob) == 1 and len(ob) == 4 else ob_variances(ob, ph, origin)
@@ -377,4 +377,3 @@ def raw_gated_cross(win, ph, black, ob, a, origin=(0, 0), zone=None, mask=None):
     if not _ok(a):
         out.update(lum_r2post=math.nan, lum_z2_log10=math.nan, z_B2=math.nan, z_REF=math.nan, r2=math.nan)
     return out
-

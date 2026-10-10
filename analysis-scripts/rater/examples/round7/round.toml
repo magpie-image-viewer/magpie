@@ -1,0 +1,42 @@
+# Round 7 (RAW Edge Width spike, high-ISO edges) as a raterkit config. BLIND: the crop and four answers, nothing else.
+name = "round7"
+title = "Rater 7"
+mode = "blind"
+seed = 20261015          # the round-7 shuffle seed (the example's rows.py feeds rows already in that order, so the seed is not used there)
+exclusion = "error"      # a frame an earlier round showed is an error; the reproduction check uses 'allow'
+instruction = ""         # e.g. "Rate the highlighted edges" when a round has a highlight overlay
+
+[server]
+host = "auto"            # the Wi-Fi address; never 0.0.0.0
+port = 8120
+
+[crop]
+policy = "wide"          # width x height image pixels around the zone, the zone plus margin when it is larger
+width = 560
+height = 720
+margin = 60
+quality = 88
+view = "fit"             # the page fits the whole zone plus fit_margin px of context; "100" = fixed 100 %
+fit_margin = 24
+levels = [1, 2]          # double-tap cycle after fit: 100 %, 200 %
+
+[[buttons]]
+label = "Soft"
+value = "soft"
+hotkey = "1"
+
+[[buttons]]
+label = "Mid"
+value = "mid"
+hotkey = "2"
+
+[[buttons]]
+label = "Sharp"
+value = "sharp"
+hotkey = "3"
+
+[[buttons]]
+label = "No subject"      # the zone holds no subject that could be in focus
+value = "nosubject"
+hotkey = "4"
+size = "side"

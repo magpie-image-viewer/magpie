@@ -43,6 +43,11 @@ CACHE_N = 6  # results kept (a few frames around the current one)
 RAW_THREADS = 0  # rawfeat_cpp threads of the on-demand RAW features (0: up to 4, large boxes only)
 AFSUB_PAD = 160
 CENTRE_SIDE = 1024  # side (px) of the centre square the view falls back to when nothing else can be shown
+ATLAS_COLS = 4  # columns of the atlas grid (the layers of one frame in one image)
+ATLAS_MAX_SIDE = 16384  # an atlas wider or taller than this (px) is not made
+ATLAS_MAX_PX = 24_000_000  # nor one of more pixels (RGBA: 4 bytes each in the browser)
+ATLAS_N = 12  # rendered atlases kept by the viewer (frames)
+ATLAS_BYTES = 48 << 20  # and the most bytes of PNG they may hold together
 LAYERS = ('crop', 'grain', 'edges_c', 'edges_n', 'points', 'band', 'tex2', 'tex3', 'raw_mask')
 
 
@@ -413,8 +418,9 @@ def _detail_pal():
     return [(0, 0, 0, 0), (150, 150, 150, 120)] + [c + (190,) for c in ramp]
 
 
-def _detail_png(m, k, shape):
-    """PNG of a block map over a crop of shape (h, w): each block is a flat square, the rest is clear"""
+def _detail_src(m, k, shape):
+    """(index array, palette) of a block map over a crop of shape (h, w): each block is a flat square, the rest is
+    clear"""
     h, w = shape
     idx = np.zeros((h, w), np.uint8)
     if m is not None and m['excess'].size:
@@ -422,7 +428,7 @@ def _detail_png(m, k, shape):
         bi = np.repeat(np.repeat(detail_index(m, k), b, 0), b, 1)
         y1, x1 = min(h, m['y0'] + bi.shape[0]), min(w, m['x0'] + bi.shape[1])
         idx[m['y0'] : y1, m['x0'] : x1] = bi[: y1 - m['y0'], : x1 - m['x0']]
-    return _palette_png(idx, _detail_pal())
+    return idx, _detail_pal()
 
 
 def _tex_maps(res):
@@ -433,103 +439,159 @@ def _tex_maps(res):
     return res['tex_maps']
 
 
+def _layer_src(res, name):
+    """the pixels of one layer as (index array, palette) for an overlay (palette entries RGBA, index 0 clear) or
+    (grey array, None) for the crop; caller holds res['lock']. Intermediates shared between layers (the texture
+    maps, the RAW edge levels) are made once and kept with the result."""
+    d = res['dbg']
+    if name == 'crop':
+        src = (np.clip(d['crop'], 0, 255).astype(np.uint8), None)
+    elif name == 'grain':
+        g, ref = d['grain_sigma'], d['noise_ref']
+        if not (ref == ref and ref > 0) or g.size == 0:
+            idx = np.zeros(g.shape if g.size else (1, 1), np.uint8)
+        else:
+            r = np.clip((g / ref - 0.4) / 1.2, 0, 1)  # 0.4 .. 1.6 x noise_ref
+            idx = np.where(np.isfinite(g), 1 + np.round(r * 31), 0).astype(np.uint8)
+        pal = [(0, 0, 0, 0)] + [
+            (int(40 + 215 * t), int(90 + 140 * t), int(230 - 200 * t), 140) for t in np.linspace(0, 1, 32)
+        ]
+        src = (idx, pal)
+    elif name in ('edges_c', 'edges_n'):
+        e = d['edge_' + name[-1]]
+        ng = max(1, d['n_grid'])
+        idx = np.minimum(e, 1 + ng).astype(np.uint8)
+        col = (0, 229, 255) if name == 'edges_c' else (255, 160, 40)
+        pal = [(0, 0, 0, 0), (90, 110, 200, 110)] + [col + (int(170 + 85 * k / ng),) for k in range(1, ng + 1)]
+        src = (idx, pal)
+    elif name == 'points':
+        h, w = d['crop'].shape
+        idx = np.zeros((h, w), np.uint8)
+        pts = d['points']
+        if len(pts):
+            x0 = pts[:, 0].astype(np.int64) - 1  # the 2 x 2 pixels of the half-resolution sample
+            y0 = pts[:, 1].astype(np.int64) - 1
+            ok = pts[:, 6] > 0
+            v = np.where(ok, 2 + np.clip(np.searchsorted(SIGMA_BINS, pts[:, 2]), 0, len(SIGMA_BINS) - 1), 1)
+            order = np.argsort(ok, kind='stable')  # passing points drawn last (on top)
+            for dy in (0, 1):
+                for dx in (0, 1):
+                    yy, xx = np.clip(y0 + dy, 0, h - 1), np.clip(x0 + dx, 0, w - 1)
+                    idx[yy[order], xx[order]] = v[order]
+        pal = [(0, 0, 0, 0), (150, 150, 150, 150)] + [_sigma_rgb(s) + (255,) for s in SIGMA_BINS]
+        src = (idx, pal)
+    elif name == 'band':
+        src = _detail_src(band_detail_map(d), GRAIN_K['band'], d['crop'].shape)
+    elif name in ('tex2', 'tex3'):
+        tm = _tex_maps(res)
+        src = _detail_src(tm[name] if tm else None, GRAIN_K[name], d['crop'].shape)
+    elif name == 'raw_mask':
+        h, w = d['crop'].shape
+        idx = np.zeros((h, w), np.uint8)
+        levels = res.get('raw_mask')
+        if levels is None:
+            p_raw = (
+                res.get('raw')
+                or res.get('path')
+                or (res['row'].get('path') if res.get('row') else None)
+                or (res['row'].get('file') if res.get('row') else None)
+            )
+            if p_raw:
+                try:
+                    r_row = res.get('row') or {}
+                    ab = res.get('af_box')
+                    if not r_row.get('af_boxes') and ab:
+                        r_row = dict(r_row, af_mode='single', af_boxes=f'{ab[0]},{ab[1]},{ab[2]},{ab[3]}')
+                    rd = rawgate._noise_read(p_raw, r_row)
+                    inf, est, obv, win = rd['inf'], rd['est'], rd['obv'], rd['win']
+                    sx0, sy0, sx1, sy1 = rd['window']
+                    levels = rawgate.detect_edge_mask(
+                        win, inf['ph'], (sx0, sy0), est['a'], obv, inf['black'], return_levels=True
+                    )
+                    res['raw_mask'] = levels
+                    res['raw_mask_geom'] = (sx0, sy0, sx1, sy1, inf['crop'][0], inf['crop'][1])
+                except Exception:
+                    levels = None
+        if levels is not None:
+            sx0, sy0, sx1, sy1, crop_x, crop_y = res['raw_mask_geom']
+            wx0 = sx0 - crop_x
+            wy0 = sy0 - crop_y
+            rx0, ry0 = res['R'][0], res['R'][1]
+            cx0 = wx0 - rx0
+            cy0 = wy0 - ry0
+            levels_full = np.repeat(np.repeat(levels, 2, axis=0), 2, axis=1)
+            y0_dst = max(0, cy0)
+            x0_dst = max(0, cx0)
+            y1_dst = min(h, cy0 + levels_full.shape[0])
+            x1_dst = min(w, cx0 + levels_full.shape[1])
+            y0_src = y0_dst - cy0
+            x0_src = x0_dst - cx0
+            y1_src = y0_src + (y1_dst - y0_dst)
+            x1_src = x0_src + (x1_dst - x0_dst)
+            if y1_dst > y0_dst and x1_dst > x0_dst:
+                idx[y0_dst:y1_dst, x0_dst:x1_dst] = levels_full[y0_src:y1_src, x0_src:x1_src]
+        pal = [(0, 0, 0, 0), (0, 230, 118, 90), (0, 230, 118, 210)]
+        src = (idx, pal)
+    else:
+        raise KeyError(name)
+    return src
+
+
 def render_layer(res, name):
     """PNG bytes of one layer of a result (made on first request, then kept with the result)"""
     with res['lock']:
         png = res['png'].get(name)
         if png is not None:
             return png
-        d = res['dbg']
-        if name == 'crop':
-            png = _png(Image.fromarray(np.clip(d['crop'], 0, 255).astype(np.uint8), 'L'))
-        elif name == 'grain':
-            g, ref = d['grain_sigma'], d['noise_ref']
-            if not (ref == ref and ref > 0) or g.size == 0:
-                idx = np.zeros(g.shape if g.size else (1, 1), np.uint8)
-            else:
-                r = np.clip((g / ref - 0.4) / 1.2, 0, 1)  # 0.4 .. 1.6 x noise_ref
-                idx = np.where(np.isfinite(g), 1 + np.round(r * 31), 0).astype(np.uint8)
-            pal = [(0, 0, 0, 0)] + [
-                (int(40 + 215 * t), int(90 + 140 * t), int(230 - 200 * t), 140) for t in np.linspace(0, 1, 32)
-            ]
-            png = _palette_png(idx, pal)
-        elif name in ('edges_c', 'edges_n'):
-            e = d['edge_' + name[-1]]
-            ng = max(1, d['n_grid'])
-            idx = np.minimum(e, 1 + ng).astype(np.uint8)
-            col = (0, 229, 255) if name == 'edges_c' else (255, 160, 40)
-            pal = [(0, 0, 0, 0), (90, 110, 200, 110)] + [col + (int(170 + 85 * k / ng),) for k in range(1, ng + 1)]
-            png = _palette_png(idx, pal)
-        elif name == 'points':
-            h, w = d['crop'].shape
-            idx = np.zeros((h, w), np.uint8)
-            pts = d['points']
-            if len(pts):
-                x0 = pts[:, 0].astype(np.int64) - 1  # the 2 x 2 pixels of the half-resolution sample
-                y0 = pts[:, 1].astype(np.int64) - 1
-                ok = pts[:, 6] > 0
-                v = np.where(ok, 2 + np.clip(np.searchsorted(SIGMA_BINS, pts[:, 2]), 0, len(SIGMA_BINS) - 1), 1)
-                order = np.argsort(ok, kind='stable')  # passing points drawn last (on top)
-                for dy in (0, 1):
-                    for dx in (0, 1):
-                        yy, xx = np.clip(y0 + dy, 0, h - 1), np.clip(x0 + dx, 0, w - 1)
-                        idx[yy[order], xx[order]] = v[order]
-            pal = [(0, 0, 0, 0), (150, 150, 150, 150)] + [_sigma_rgb(s) + (255,) for s in SIGMA_BINS]
-            png = _palette_png(idx, pal)
-        elif name == 'band':
-            png = _detail_png(band_detail_map(d), GRAIN_K['band'], d['crop'].shape)
-        elif name in ('tex2', 'tex3'):
-            tm = _tex_maps(res)
-            png = _detail_png(tm[name] if tm else None, GRAIN_K[name], d['crop'].shape)
-        elif name == 'raw_mask':
-            h, w = d['crop'].shape
-            idx = np.zeros((h, w), np.uint8)
-            levels = res.get('raw_mask')
-            if levels is None:
-                p_raw = (
-                    res.get('raw')
-                    or res.get('path')
-                    or (res['row'].get('path') if res.get('row') else None)
-                    or (res['row'].get('file') if res.get('row') else None)
-                )
-                if p_raw:
-                    try:
-                        r_row = res.get('row') or {}
-                        ab = res.get('af_box')
-                        if not r_row.get('af_boxes') and ab:
-                            r_row = dict(r_row, af_mode='single', af_boxes=f'{ab[0]},{ab[1]},{ab[2]},{ab[3]}')
-                        rd = rawgate._noise_read(p_raw, r_row)
-                        inf, est, obv, win = rd['inf'], rd['est'], rd['obv'], rd['win']
-                        sx0, sy0, sx1, sy1 = rd['window']
-                        levels = rawgate.detect_edge_mask(win, inf['ph'], (sx0, sy0), est['a'], obv, return_levels=True)
-                        res['raw_mask'] = levels
-                        res['raw_mask_geom'] = (sx0, sy0, sx1, sy1, inf['crop'][0], inf['crop'][1])
-                    except Exception:
-                        levels = None
-            if levels is not None:
-                sx0, sy0, sx1, sy1, crop_x, crop_y = res['raw_mask_geom']
-                wx0 = sx0 - crop_x
-                wy0 = sy0 - crop_y
-                rx0, ry0 = res['R'][0], res['R'][1]
-                cx0 = wx0 - rx0
-                cy0 = wy0 - ry0
-                levels_full = np.repeat(np.repeat(levels, 2, axis=0), 2, axis=1)
-                y0_dst = max(0, cy0)
-                x0_dst = max(0, cx0)
-                y1_dst = min(h, cy0 + levels_full.shape[0])
-                x1_dst = min(w, cx0 + levels_full.shape[1])
-                y0_src = y0_dst - cy0
-                x0_src = x0_dst - cx0
-                y1_src = y0_src + (y1_dst - y0_dst)
-                x1_src = x0_src + (x1_dst - x0_dst)
-                if y1_dst > y0_dst and x1_dst > x0_dst:
-                    idx[y0_dst:y1_dst, x0_dst:x1_dst] = levels_full[y0_src:y1_src, x0_src:x1_src]
-            pal = [(0, 0, 0, 0), (0, 230, 118, 90), (0, 230, 118, 210)]
-            png = _palette_png(idx, pal)
-        else:
-            raise KeyError(name)
+        idx, pal = _layer_src(res, name)
+        png = _png(Image.fromarray(idx, 'L')) if pal is None else _palette_png(idx, pal)
         res['png'][name] = png
         return png
+
+
+def atlas_layout(res):
+    """where each layer sits in the atlas of a result: -> dict(w, h, rects={layer: [x, y, w, h]}), or None when the
+    atlas would be too large (a subject crop of many megapixels: the page then fetches the layers one by one).
+    The layers fill a grid of ATLAS_COLS columns in LAYERS order (then 'denoise' when the result is a RAW decode),
+    each cell as large as the crop; the grain map, at half resolution, sits at the top left of its cell."""
+    h, w = res['dbg']['crop'].shape
+    names = layers_for(res) + (['denoise'] if res.get('dec') == 'raw' else [])
+    rects = {}
+    for i, n in enumerate(names):
+        cw, ch = w, h
+        if n == 'grain':
+            g = res['dbg']['grain_sigma']
+            cw, ch = (g.shape[1], g.shape[0]) if g.size else (1, 1)
+        rects[n] = [(i % ATLAS_COLS) * w, (i // ATLAS_COLS) * h, cw, ch]
+    aw, ah = min(len(names), ATLAS_COLS) * w, -(-len(names) // ATLAS_COLS) * h
+    if max(aw, ah) > ATLAS_MAX_SIDE or aw * ah > ATLAS_MAX_PX:
+        return None
+    return dict(w=aw, h=ah, rects=rects)
+
+
+def render_atlas(res, lay, denoised=None):
+    """PNG bytes of the atlas of a result (layout lay, atlas_layout): every layer of render_layer in one RGBA image,
+    each in its own cell, made in one pass over the result (the texture maps and the RAW edge levels once). The
+    crop is opaque grey; an overlay keeps its palette colours and alpha, so a layer drawn from the atlas has the
+    pixels of the same layer from render_layer. denoised: the uint8 grey of the denoised RAW panel, or None (its
+    cell stays clear)."""
+    atl = np.zeros((lay['h'], lay['w'], 4), np.uint8)
+    with res['lock']:
+        for n, (x, y, w, h) in lay['rects'].items():
+            if n == 'denoise':
+                if denoised is None:
+                    continue
+                idx, pal = denoised, None
+            else:
+                idx, pal = _layer_src(res, n)
+            if pal is None:
+                atl[y : y + h, x : x + w, :3] = idx[:h, :w, None]
+                atl[y : y + h, x : x + w, 3] = 255
+            else:
+                lut = np.zeros((256, 4), np.uint8)
+                lut[: len(pal)] = pal
+                atl[y : y + h, x : x + w] = lut[idx[:h, :w]]
+    return _png(Image.fromarray(atl, 'RGBA'))
 
 
 def centre_box(W, H):
@@ -612,7 +674,8 @@ def analyse(row, jpg, centre=False, raw=None, path=None):
 
 def raw_features(path, row):
     """the merged model's two RAW features of the frame's AF box (field/rawgate.py features, on the Bayer mosaic
-    that field/rawcrop.py decodes): dict(lum_r2post, lum_z2_log10, backend, decoder, window, ms); raise
+    that field/rawcrop.py decodes): dict(lum_r2post, lum_z2_log10, edge (the RAW Edge Width reading), backend, decoder,
+    window, ms); raise
     Unavailable(why) when the frame has no single AF box, is not a CR3 or no RAW decoder loads. The analysis
     pass stores them in the row (rawgate.add_to_row); this computes them on demand for a row without them."""
     af_box(row)
@@ -656,7 +719,7 @@ def merged_view(fr, row, rawf, why_raw=None):
     if _f(feats['fa_p']) is None or merged.no_edge(feats):
         return None
     if rawf:
-        feats.update({k: rawf.get(k) for k in merged.RAW})
+        feats.update({k: rawf.get(k) for k in merged.RAW + merged.EDGE})
     out = merged.explain(feats)
     out.update(
         iso=_f(fr.get('iso')),
@@ -1003,10 +1066,13 @@ def info(res, blind=False):
 
 
 class Cache:
-    """the last CACHE_N results by frame signature; concurrent requests for one frame compute it once"""
+    """the last CACHE_N results by frame signature; concurrent requests for one frame compute it once. max_bytes
+    (> 0, with size(entry) -> bytes): also drop the oldest entries while the kept ones hold more than that (the
+    newest entry stays, however large)."""
 
-    def __init__(self, n=CACHE_N):
+    def __init__(self, n=CACHE_N, max_bytes=0, size=len):
         self.n, self.d, self.lock, self.busy = n, OrderedDict(), threading.Lock(), {}
+        self.max_bytes, self.size = max_bytes, size
 
     def get(self, key, make):
         """-> (result, cached)"""
@@ -1027,7 +1093,9 @@ class Cache:
             res = make()
             with self.lock:
                 self.d[key] = res
-                while len(self.d) > self.n:
+                while len(self.d) > self.n or (
+                    self.max_bytes and len(self.d) > 1 and sum(self.size(v) for v in self.d.values()) > self.max_bytes
+                ):
                     self.d.popitem(last=False)
             return res, False
         finally:

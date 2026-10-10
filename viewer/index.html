@@ -3178,6 +3178,13 @@
       font-size: 11px;
     }
 
+    #libview .lvs .lch .lcs {
+      margin-left: auto;
+      color: var(--dim);
+      font-size: 10px;
+      white-space: nowrap;
+    }
+
     #libview .lvs .lvc .lcn {
       font-size: 11px;
     }
@@ -3484,6 +3491,27 @@
       background: transparent;
     }
 
+    /* the press marker: an amber triangle above the press tick (frame 0) and above the notch of the fill bar */
+    #afpanel .bpos.pc .ticks,
+    #afpanel .bpos.pc .btrack {
+      margin-top: 8px;
+    }
+
+    #afpanel .ticks i {
+      position: relative;
+    }
+
+    #afpanel .ticks i.pm::before {
+      content: '';
+      position: absolute;
+      left: 50%;
+      top: -9px;
+      margin-left: -5px;
+      border: 5px solid transparent;
+      border-top-color: #c8a24f;
+      border-bottom-width: 0;
+    }
+
     #afpanel .btrack {
       position: relative;
       height: 5px;
@@ -3521,10 +3549,11 @@
     #afpanel .btrack .notch::after {
       content: '';
       position: absolute;
-      left: -3px;
-      top: -4px;
-      border: 4px solid transparent;
+      left: -4px;
+      top: -6px;
+      border: 5px solid transparent;
       border-top-color: #c8a24f;
+      border-bottom-width: 0;
     }
 
     #afpanel .btrack .cur {
@@ -3863,6 +3892,522 @@
     html:root #pinfo {
       padding: 4px 8px;
     }
+
+    /* ---- the burst Stacks view and the culling dock (flat, in the palette above) ---- */
+    :root {
+      --burst-card-min-width: 260px;
+      /* Stacks card width, set by the slider in the top bar */
+    }
+
+    /* line icons drawn with currentColor */
+    .tbi.fl {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* top bar: Stacks / Sections switch and the Stacks card width */
+    #viewModeGroup {
+      display: inline-flex;
+    }
+
+    html:root #viewModeGroup button {
+      border-radius: 0;
+      padding: 1px 7px;
+    }
+
+    html:root #viewModeGroup button:first-child {
+      border-radius: 3px 0 0 3px;
+    }
+
+    html:root #viewModeGroup button:last-child {
+      border-radius: 0 3px 3px 0;
+      border-left-width: 0;
+    }
+
+    #viewModeGroup .tbi {
+      margin-right: 4px;
+    }
+
+    #cardScale {
+      width: 70px;
+      vertical-align: middle;
+      accent-color: var(--sel);
+    }
+
+    /* browse: the Stacks view and the Sections grid share the third column of #main */
+    #grid,
+    #burstStacksGrid {
+      grid-column: 3;
+      grid-row: 1;
+      min-height: 0;
+    }
+
+    #main.stacks #grid {
+      display: none;
+    }
+
+    #main:not(.stacks) #burstStacksGrid {
+      display: none;
+    }
+
+    #burstStacksGrid {
+      overflow: auto;
+      padding: 8px 8px 40px;
+      outline: none;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(var(--burst-card-min-width), 1fr));
+      gap: 8px;
+      align-content: start;
+    }
+
+    #burstStacksGrid .note {
+      grid-column: 1 / -1;
+    }
+
+    .sk {
+      display: flex;
+      gap: 10px;
+      padding: 6px;
+      background: var(--panel);
+      border: 1px solid var(--edge);
+      border-radius: 3px;
+      cursor: pointer;
+      min-width: 0;
+    }
+
+    .sk:hover {
+      background: var(--hover);
+    }
+
+    .sk.sel {
+      background: var(--sel);
+      border-color: #8fb6ff;
+    }
+
+    /* the stack of frames: two plain back layers under the hero thumbnail; a hover fans them out */
+    .sk .deck {
+      position: relative;
+      flex: 0 0 40%;
+      max-width: 150px;
+      aspect-ratio: 3 / 2;
+      align-self: flex-start;
+      margin: 6px 8px 4px 2px;
+    }
+
+    .sk .deck i {
+      position: absolute;
+      inset: 0;
+      background: #151515;
+      border: 1px solid var(--edge);
+      border-radius: 2px;
+      transition: transform .12s ease;
+    }
+
+    .sk .deck i:nth-child(1) {
+      transform: translate(6px, -5px);
+    }
+
+    .sk .deck i:nth-child(2) {
+      transform: translate(3px, -2.5px);
+    }
+
+    .sk:hover .deck i:nth-child(1) {
+      transform: translate(11px, -9px) rotate(2deg);
+    }
+
+    .sk:hover .deck i:nth-child(2) {
+      transform: translate(5px, -4px) rotate(1deg);
+    }
+
+    .sk .deck .im {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background: #151515;
+      border: 1px solid var(--edge);
+      border-bottom: 3px solid #4a4b50;
+      border-radius: 2px;
+    }
+
+    .sk .deck .im.sharp {
+      border-bottom-color: var(--sharp);
+    }
+
+    .sk .deck img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .sk .deck .hb {
+      position: absolute;
+      left: 3px;
+      top: 2px;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      font-size: 11px;
+      color: var(--mid);
+      text-shadow: 0 0 3px #000;
+    }
+
+    .sk .deck .hb svg {
+      width: 11px;
+      height: 11px;
+    }
+
+    .sk .deck .nb {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      padding: 0 4px;
+      font-size: 11px;
+      background: rgba(0, 0, 0, .7);
+      color: #fff;
+      border-radius: 2px 0 0 0;
+    }
+
+    .sk .side {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .sk .ttl {
+      color: #fff;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .sk .ttl span {
+      color: var(--dim);
+      font-weight: 400;
+    }
+
+    .sk.sel .ttl span,
+    .sk.sel .kv>span:nth-child(odd) {
+      color: #cfe0ff;
+    }
+
+    .sk .kv {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 0 8px;
+      margin-top: 4px;
+    }
+
+    .sk .kv>span:nth-child(odd) {
+      color: var(--dim);
+    }
+
+    .sk .kv>span:nth-child(even) {
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* culling marks: a pick and a reject badge on a thumbnail and on a filmstrip frame */
+    .mk {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 14px;
+      height: 14px;
+      border-radius: 2px;
+      color: #111;
+    }
+
+    .mk svg {
+      width: 10px;
+      height: 10px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .mk.pk {
+      background: var(--sharp);
+    }
+
+    .mk.rj {
+      background: var(--soft);
+    }
+
+    .cell .mk,
+    #strip .mk,
+    .sk .im .mk {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+    }
+
+    .cell.rjd .im img,
+    .si.rjd .ti img {
+      opacity: .45;
+    }
+
+    svg.sg {
+      width: 12px;
+      height: 12px;
+      vertical-align: -1px;
+      fill: currentColor;
+    }
+
+    svg.sg.fi {
+      width: 13px;
+      height: 13px;
+      vertical-align: -2px;
+    }
+
+    /* the star of a thumbnail is an icon, not a text glyph */
+    .star svg,
+    .sk .hb svg,
+    .bh .best svg {
+      width: 12px;
+      height: 12px;
+      vertical-align: -1px;
+      fill: currentColor;
+    }
+
+    .dir .fi {
+      width: 13px;
+      height: 13px;
+      vertical-align: -2px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.4;
+      stroke-linejoin: round;
+    }
+
+    /* the dock under the image: culling row (Pick, Reject, Hero) and the rating bar */
+    #dockCull {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    html:root #dockCull button {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 0 7px;
+      line-height: 18px;
+    }
+
+    #dockCull button svg {
+      width: 11px;
+      height: 11px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    #dockCull button.pk.on {
+      background: #1f6f33;
+      border-color: var(--sharp);
+    }
+
+    #dockCull button.rj.on {
+      background: #7a2a26;
+      border-color: var(--soft);
+    }
+
+    #dockCull .lb {
+      color: var(--dim);
+    }
+
+    /* the hotkey of a button, small and dim inside it */
+    .kl {
+      color: var(--dim);
+      font: inherit;
+      font-size: 10px;
+      margin-left: 2px;
+      opacity: 0.85;
+    }
+
+    #dockRate {
+      display: contents;
+    }
+
+    /* Split Compare: the partner frame is drawn on a second canvas over the right part of the image; the bar splits them */
+    #stage #ccanvas {
+      left: var(--lbw);
+      width: calc(100% - var(--lbw));
+      z-index: 3;
+      display: none;
+      pointer-events: none;
+    }
+
+    #stage.cmp #ccanvas {
+      display: block;
+    }
+
+    #cmpbar {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 9px;
+      margin-left: -4px;
+      z-index: 5;
+      display: none;
+      cursor: col-resize;
+    }
+
+    #cmpbar::before {
+      content: "";
+      position: absolute;
+      left: 4px;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: #fff;
+    }
+
+    #cmpbar::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 50%;
+      width: 9px;
+      height: 26px;
+      margin-top: -13px;
+      background: var(--panel);
+      border: 1px solid #fff;
+      border-radius: 2px;
+    }
+
+    #stage.cmp #cmpbar {
+      display: block;
+    }
+
+    /* the Compare bar: link and reset controls, bottom centre of the image; shown only in Compare */
+    #cmplab {
+      position: absolute;
+      left: 50%;
+      bottom: 8px;
+      transform: translateX(-50%);
+      z-index: 6;
+      display: none;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 6px;
+      background: rgba(14, 15, 17, .82);
+      border: 1px solid var(--edge);
+      border-radius: 3px;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    #cmplab .d {
+      color: var(--dim);
+    }
+
+    #cmplab button {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 0 6px;
+      line-height: 18px;
+    }
+
+    #cmplab button.on {
+      border-color: var(--sel);
+    }
+
+    #stage.cmp #cmplab {
+      display: flex;
+    }
+
+    /* A and B: a corner label on each half (A is the selected frame, B the partner) and, unlinked, an outline round the active half */
+    .cmpl {
+      position: absolute;
+      z-index: 6;
+      display: none;
+      max-width: 46%;
+      padding: 1px 7px 1px 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      background: rgba(14, 15, 17, .82);
+      border: 1px solid var(--edge);
+      border-radius: 3px;
+      color: var(--text);
+      pointer-events: none;
+    }
+
+    .cmpl b,
+    .si .ab {
+      color: #0e0f11;
+      background: #e8e9ea;
+    }
+
+    .cmpl b {
+      display: inline-block;
+      min-width: 16px;
+      margin-right: 6px;
+      text-align: center;
+      border-radius: 2px 0 0 2px;
+    }
+
+    .cmpl.b b,
+    .si .ab.b {
+      background: #5aa2ff;
+    }
+
+    #ticks i.ab.b {
+      opacity: 1;
+      outline: 2px solid #5aa2ff;
+      outline-offset: 1px;
+    }
+
+    .cmpl.act {
+      border-color: var(--sel);
+    }
+
+    #cmpact {
+      position: absolute;
+      z-index: 4;
+      display: none;
+      box-shadow: inset 0 0 0 2px #e8e9ea;
+      pointer-events: none;
+    }
+
+    #cmpact.b {
+      box-shadow: inset 0 0 0 2px #5aa2ff;
+    }
+
+    #stage.cmp .cmpl {
+      display: block;
+    }
+
+    #stage.cmp.unl #cmpact {
+      display: block;
+    }
+
+    .si .ab {
+      position: absolute;
+      left: 50%;
+      top: 3px;
+      width: 16px;
+      margin-left: -8px;
+      line-height: 14px;
+      font-size: 10px;
+      font-weight: 700;
+      font-style: normal;
+      text-align: center;
+      border-radius: 2px;
+    }
   </style>
 </head>
 
@@ -3936,6 +4481,52 @@
     <symbol id="ic-full" viewBox="0 0 16 16">
       <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6" />
     </symbol>
+    <!-- culling, stacks and compare (monochrome, currentColor) -->
+    <symbol id="ic-star" viewBox="0 0 16 16">
+      <path d="M8 1.4l2.1 4.4 4.8.6-3.5 3.3.9 4.8L8 12.2l-4.3 2.3.9-4.8L1.1 6.4l4.8-.6z" fill="currentColor" />
+    </symbol>
+    <symbol id="ic-star-o" viewBox="0 0 16 16">
+      <path d="M8 1.4l2.1 4.4 4.8.6-3.5 3.3.9 4.8L8 12.2l-4.3 2.3.9-4.8L1.1 6.4l4.8-.6z" fill="none"
+        stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
+    </symbol>
+    <symbol id="ic-pick" viewBox="0 0 16 16">
+      <path d="M3 8.5l3.2 3.2L13 4.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+        stroke-linejoin="round" />
+    </symbol>
+    <symbol id="ic-reject" viewBox="0 0 16 16">
+      <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+    </symbol>
+    <symbol id="ic-stack" viewBox="0 0 16 16">
+      <rect x="1.5" y="6.5" width="9" height="7" fill="none" stroke="currentColor" stroke-width="1.3" />
+      <path d="M4 4.5h9v7M6.5 2.5h8v7" fill="none" stroke="currentColor" stroke-width="1.3" />
+    </symbol>
+    <symbol id="ic-sections" viewBox="0 0 16 16">
+      <rect x="1.8" y="1.8" width="5" height="5" fill="none" stroke="currentColor" stroke-width="1.3" />
+      <rect x="9.2" y="1.8" width="5" height="5" fill="none" stroke="currentColor" stroke-width="1.3" />
+      <rect x="1.8" y="9.2" width="5" height="5" fill="none" stroke="currentColor" stroke-width="1.3" />
+      <rect x="9.2" y="9.2" width="5" height="5" fill="none" stroke="currentColor" stroke-width="1.3" />
+    </symbol>
+    <symbol id="ic-compare" viewBox="0 0 16 16">
+      <rect x="1.8" y="2.5" width="12.4" height="11" fill="none" stroke="currentColor" stroke-width="1.4" />
+      <path d="M8 1v14" stroke="currentColor" stroke-width="1.4" />
+      <rect x="8.7" y="3.2" width="4.8" height="9.6" fill="currentColor" />
+    </symbol>
+    <symbol id="ic-folder" viewBox="0 0 16 16">
+      <path d="M1.5 4.2h4.3l1.4 1.6h7.3v7.2h-13z" fill="currentColor" />
+    </symbol>
+    <symbol id="ic-folder-o" viewBox="0 0 16 16">
+      <path d="M1.5 4.2h4.3l1.4 1.6h7.3v7.2h-13z" fill="none" stroke="currentColor" stroke-width="1.2"
+        stroke-linejoin="round" />
+    </symbol>
+    <!-- chain link of the Compare bar: linked (the halves share pan and zoom) and unlinked -->
+    <symbol id="ic-link" viewBox="0 0 16 16">
+      <path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"
+        d="M6.6 9.4l2.8-2.8M5.6 7.2 4.2 8.6a2.4 2.4 0 0 0 3.4 3.4l1.4-1.4M10.4 8.8l1.4-1.4A2.4 2.4 0 0 0 8.4 4l-1.4 1.4" />
+    </symbol>
+    <symbol id="ic-unlink" viewBox="0 0 16 16">
+      <path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"
+        d="M5.6 7.2 4.2 8.6a2.4 2.4 0 0 0 3.4 3.4l1.4-1.4M10.4 8.8l1.4-1.4A2.4 2.4 0 0 0 8.4 4l-1.4 1.4M3 3l1.2 1.2M13 13l-1.2-1.2" />
+    </symbol>
   </svg>
   <div id="app">
     <div id="toolbar">
@@ -3944,10 +4535,25 @@
       <span id="vchips" class="vonly"></span>
       <span class="title noview">Magpie Image Viewer</span>
       <span class="sep noview"></span>
+      <span id="viewModeGroup" class="noview"><button id="t-stk" class="on"
+          title="Stacks: one card per burst, a deck of its frames with the hero frame on top (click: select it, double-click or Enter: open it). Sections is the grid of every frame under burst headers"><svg
+            class="tbi fl" aria-hidden="true">
+            <use href="#ic-stack" />
+          </svg>Stacks</button><button id="t-sec"
+          title="Sections: every frame as a thumbnail under its burst header. Stacks is one card per burst"><svg
+            class="tbi fl" aria-hidden="true">
+            <use href="#ic-sections" />
+          </svg>Sections</button></span>
+      <label id="cardScaleL" class="noview">Cards <input id="cardScale" type="range" min="200" max="480" step="10"
+          value="260" data-tip="Width of a Stacks card" aria-label="Stacks card width"></label>
+      <span class="sep noview"></span>
       <label class="noview">Show <select id="filter">
           <option value="all">All frames</option>
-          <option value="best">Best of each burst ★</option>
+          <option value="best">Best of each burst</option>
           <option value="top3">Top 3 of each burst</option>
+          <option value="picked">Culling: picked</option>
+          <option value="rejected">Culling: rejected</option>
+          <option value="unmarked">Culling: not marked</option>
           <option value="sharp">Level: sharp</option>
           <option value="ok">Level: sharp or likely</option>
           <option value="unsure">Level: unsure</option>
@@ -3980,6 +4586,11 @@
           aria-hidden="true">
           <use href="#ic-levels" />
         </svg><span>Levels</span></button>
+      <button id="t-cmp" class="vonly"
+        title="Split compare: this frame on the left, a partner frame on the right with a draggable divider; the zoom and pan are shared. [ and ] choose the partner, Esc leaves"><svg
+          class="tbi fl" aria-hidden="true">
+          <use href="#ic-compare" />
+        </svg>Compare</button>
       <button id="t-ltools" class="vonly"
         title="Image tools: the column of image toggles at the left of the image (subject, follow, AF box, outline, labels, fit, focus map, motion). Each press goes to the next state: hidden, compact (icons), extended (icons with names and keys)"><svg
           class="tbi" aria-hidden="true">
@@ -4016,6 +4627,7 @@
       </div>
       <div class="split"></div>
       <div id="grid" tabindex="0"></div>
+      <div id="burstStacksGrid" tabindex="0"></div>
     </div>
     <div id="status"></div>
   </div>
@@ -4025,6 +4637,12 @@
       <div id="tl">
         <div id="vexif" class="exif"></div>
       </div>
+      <canvas id="ccanvas"></canvas>
+      <div id="cmpbar" title="Drag to move the divider"></div>
+      <div id="cmpact"></div>
+      <div id="cmpa" class="cmpl"></div>
+      <div id="cmpb" class="cmpl b"></div>
+      <div id="cmplab"></div>
       <div id="libview"></div>
       <div id="scard" aria-hidden="true"></div>
       <div id="ltools" role="toolbar" aria-label="Main image controls">
@@ -4041,8 +4659,7 @@
             <rect x="2.5" y="3.5" width="11" height="9" rx="1" stroke-dasharray="2 2" />
             <path d="M6 6l4 4M10 6l-4 4" />
           </svg></button>
-        <button
-          id="lt-rate" data-tipt="Rating: AF box"
+        <button id="lt-rate" data-tipt="Rating: AF box"
           data-tip="Rating mode, AF box (M): is the subject sharp inside the camera's AF box? (the shipped rating). Press to switch to Subject."
           aria-label="Rating mode"><span class="seg2" aria-hidden="true"><span class="sg-af"><svg viewBox="0 0 16 16"
                 width="16" height="16" style="stroke-width:1">
@@ -4058,11 +4675,10 @@
               </svg></span><span class="sg-sub"><svg viewBox="0 0 16 16" width="16" height="16">
                 <circle cx="8" cy="5.5" r="2.4" />
                 <path d="M3 14c0-3 2.2-4.6 5-4.6s5 1.6 5 4.6" />
-              </svg></span></span></button><button
-          id="lt-ft" data-tipt="Auto · AF box"
+              </svg></span></span></button><button id="lt-ft" data-tipt="Auto · AF box"
           data-tip="Follow (L): Auto, the zoomed view follows what Rating uses. Press to follow the other target instead."
-          aria-label="Follow target"><span class="seg2" aria-hidden="true"><span class="sg-af"><svg
-                viewBox="0 0 16 16" width="16" height="16" style="stroke-width:1">
+          aria-label="Follow target"><span class="seg2" aria-hidden="true"><span class="sg-af"><svg viewBox="0 0 16 16"
+                width="16" height="16" style="stroke-width:1">
                 <rect x="6" y="6" width="4" height="4" style="fill:currentColor" />
                 <rect x="1.5" y="1.5" width="3" height="3" />
                 <rect x="6.5" y="1.5" width="3" height="3" />
@@ -4167,6 +4783,8 @@
       Diff</button>
     <button id="t-bm" class="vonly"
       title="Motion view (D): the Blur Meter's tiles on the image, each with a stroke along its measured motion direction, as long as the blur in full-size pixels, coloured by level; a legend and a scale bar in px. Hidden with the focus scores (H)">Motion</button>
+    <button id="t-dock" class="vonly"
+      title="Dock (Shift+D): the bar under the image cycles: culling and rating, rating only, culling only, hidden">Dock</button>
     <button id="t-strip" class="vonly" title="Filmstrip (W): show or hide the strip under the image">Strip</button>
     <button id="t-fd" class="vonly"
       title="Focus-distance trace (fd): per-burst trace in the strip, own scale per burst">fd</button>
@@ -4312,6 +4930,32 @@
               <td>jump to its best frame (its first frame while the scores are hidden)</td>
             </tr>
             <tr>
+              <td>j</td>
+              <td>Stacks / Sections: one card per burst with its hero frame on top, or every frame under burst headers
+                (the arrows move between cards in Stacks)</td>
+            </tr>
+            <tr>
+              <td>p / Shift+X</td>
+              <td>mark the frame as picked / rejected (again clears it; marks only, nothing is copied or deleted; the
+                Show
+                filter has Picked, Rejected, Unmarked; both views). Kept on the server per folder. In the image view
+                a mark moves on to the next frame (Settings, Auto-advance)</td>
+            </tr>
+            <tr>
+              <td>Shift+P</td>
+              <td>Copy picks: copy every picked frame of the folder into a folder you choose, in one batch; progress
+                in the top bar, Esc cancels</td>
+            </tr>
+            <tr>
+              <td>Shift+H</td>
+              <td>make the frame the hero of its burst (the card on top of its stack); again removes it (both views)
+              </td>
+            </tr>
+            <tr>
+              <td>Shift+D</td>
+              <td>the dock under the image: culling and rating / rating only / culling only / hidden (both views)</td>
+            </tr>
+            <tr>
               <td>c c</td>
               <td>copy the frame into the last used folder (both views; the second C within half a second)</td>
             </tr>
@@ -4400,14 +5044,16 @@
               <td>z / x</td>
               <td>z: cycles fit, target fit
                 (the
-                followed target fills 80 % of the view, up to 250 %, re-fitted on each frame) and 100 % on the target; x: 200 %</td>
+                followed target fills 80 % of the view, up to 250 %, re-fitted on each frame) and 100 % on the target;
+                x: 200 %</td>
             </tr>
             <tr>
               <td>l / Shift+L</td>
               <td>Follow has an Auto state: the zoomed view follows whatever Rating (M) uses. L sets an override to
                 the other target (the AF box or the Subject: the selected subject, T, else the detector box of the
                 source in use) and re-zooms onto it; L again goes back to Auto; Shift+L does the same, and M clears an
-                override. With no subject the Subject override is not offered (the button is greyed, Auto stays). At fit it zooms onto the target at the saved zoom (else the target fills 80 % of
+                override. With no subject the Subject override is not offered (the button is greyed, Auto stays). At fit
+                it zooms onto the target at the saved zoom (else the target fills 80 % of
                 the view), else the zoom level stays. The rail
                 button Follow, under Rating in the Subject group, is a two-icon segment: the AF box or the Subject icon
                 is lit for the target. In Auto a small tie joins it to Rating; an override breaks the tie and gives it
@@ -4450,6 +5096,18 @@
                 something is loading (the choice is remembered; the browser may ask for one click to re-enter)</td>
             </tr>
             <tr>
+              <td>q, [ ] / Esc</td>
+              <td>Split compare: this frame on the left, a partner frame on the right with a draggable divider and the
+                same zoom and pan; [ and ] choose the partner; Esc or q leaves. Shift+Q unlinks the halves (the active
+                half is outlined), Shift+Z resets both to Subject, Centre or AF zone</td>
+            </tr>
+            <tr>
+              <td>p / Shift+X, Shift+H</td>
+              <td>pick / reject the frame (then the next frame, unless Auto-advance is off), make it the hero of its
+                burst
+                (see the Browser table)</td>
+            </tr>
+            <tr>
               <td>filmstrip</td>
               <td>click: go to the frame; wheel: scroll; click a burst label: its best frame</td>
             </tr>
@@ -4470,8 +5128,10 @@
         </div>
       </div>
       <p class="note">Focus level = absolute rating of the subject in the AF box (any part counts), fitted on your own
-        blind ratings:
-        sharp (p ≥ 0.8, ~89 % of these you rated sharp), likely (≥ 0.5), unsure (≥ 0.2), soft; "no edge" = nothing in
+        grades. The level is the Fusion Score's P(sharp) cut at:
+        sharp (p ≥ <span class="h-lv0">0.78</span>), likely (≥ <span class="h-lv1">0.31</span>), unsure (≥ <span
+          class="h-lv2">0.14</span>), soft;
+        the four levels follow your four grades (sharp, slight, soft, very soft); "no edge" = nothing in
         the box has crisp edges;
         "wrong part" = missed focus target: something in the box is crisp (grass, leaf) but the subject's outline is
         soft.
@@ -4587,7 +5247,7 @@
       dn: !!store0('denoise', false),
       // experimental options: the section is hidden until shown (settings, kept in this browser)
       xshow: !!store0('xshow', false),
-      // the experimental Motion overlay (Pan Diff, anchors, Motion Seed; key N): off by default, kept in this browser
+      // the experimental Pan Diff overlay (Pan Diff, anchors, Motion Seed; key N): off by default, kept in this browser
       mvx: !!store0('mvx', false),
       // rating mode: 'box' (AF box) or 'sub' (Subject); a stored 'mix' (the retired AF+Subject mode) reads as 'box'
       rmode: store0('rmode', 'box') === 'sub' ? 'sub' : 'box',
@@ -4818,9 +5478,16 @@
           `transform:translate(-50%,-50%) rotate(${r}deg)`
       };
     }
+    // SVGI: an icon of the sprite at the top of the page (monochrome, takes the text colour)
+    const SVGI = id => `<svg class="sg" viewBox="0 0 16 16" aria-hidden="true"><use href="#${id}"/></svg>`;
+    // starOf: the best-of-burst (rank 1) and top-three (ranks 2, 3) mark as an icon; starTxt is the same as plain text for the canvas labels
     function starOf(fr) {
       if (!fr || !scoresOn() || !(fr.n_ranked >= 2) || !fin(fr.rank)) return '';
-      return fr.rank === 1 ? '★' : fr.rank <= 3 ? '☆' : '';
+      return fr.rank === 1 ? SVGI('ic-star') : fr.rank <= 3 ? SVGI('ic-star-o') : '';
+    }
+    function starTxt(fr) {
+      if (!fr || !scoresOn() || !(fr.n_ranked >= 2) || !fin(fr.rank)) return '';
+      return fr.rank === 1 ? 'BEST' : fr.rank <= 3 ? 'TOP 3' : '';
     }
     async function getJSON(u) { const r = await fetch(u); if (!r.ok) throw new Error(await r.text()); return r.json(); }
 
@@ -4925,7 +5592,7 @@
         const deeper = (d.sub || 0) - (d.n || 0);
         out.push(`<div class="dir${d.path === S.dir ? ' cur' : ''}" data-k="${k}" style="padding-left:${2 + 14 * d.depth}px" ` +
           `title="${esc(d.path)}${d.n == null ? ' (not scanned yet)' : `: ${d.n} frames here, ${d.sub} with subfolders`}">` +
-          `<span class="tw">${kids ? (open ? '▾' : '▸') : ''}</span>${d.n ? '📁' : '🗀'} ${esc(d.depth ? d.name : rootName(d.path))}` +
+          `<span class="tw">${kids ? (open ? '▾' : '▸') : ''}</span>${SVGI(d.n ? 'ic-folder' : 'ic-folder-o').replace('class="sg"', 'class="sg fi"')} ${esc(d.depth ? d.name : rootName(d.path))}` +
           `<span class="n">${d.n || ''}</span>${deeper > 0 && !open ? `<span class="s">+${deeper}</span>` : ''}</div>`);
       });
       $('#tree').innerHTML = out.join('') || (S.dirs.roots ? '<div class="treehint">No folders.</div>' : S.pick
@@ -5033,15 +5700,19 @@
       $('#t-scores').classList.toggle('on', S.showScores);
       store.set('dir', d);
       document.querySelectorAll('.dir').forEach(e => e.classList.toggle('cur', S.dirs[+e.dataset.k]?.path === d));
-      const [r, rt, cu, ta] = await Promise.all([getJSON('/api/folder?d=' + encodeURIComponent(d)),
+      const [r, rt, cu, ta, mk] = await Promise.all([getJSON('/api/folder?d=' + encodeURIComponent(d)),
       getJSON('/api/ratings?d=' + encodeURIComponent(d)).catch(() => ({})),
       getJSON('/api/culls?d=' + encodeURIComponent(d)).catch(() => ({})),
-      getJSON('/api/tracked?d=' + encodeURIComponent(d)).catch(() => ({}))]);
+      getJSON('/api/tracked?d=' + encodeURIComponent(d)).catch(() => ({})),
+      getJSON('/api/marks?d=' + encodeURIComponent(d)).catch(() => null)]);
       if (S.dir !== d) return;
       TA.dir = d; TA.b = (ta && ta.bursts) || {}; TA.pending = !!(ta && ta.pending);
       S.rates = new Map(RT.on ? Object.entries(rt) : []);
       S.culls = new Map(Object.entries(cu.files || {}));
       S.files = r.files; S.loading = false;
+      // the marks come from the server; localStorage marks of this folder move over once (they are shown when they have)
+      if (mk) marksLoad(d, mk.marks).then(moved => { if (moved && S.dir === d && S.view.length) marksTouched(S.view.map(f => f.file)); });
+      else { MK.m[d] = {}; MK.h[d] = []; toast('The folder\'s marks could not be loaded from the server', true); }
       applyFolder(r, selFile);
       if (busy(r)) pollDir(d);
       if (ta && ta.pending) taPoll(d, 0);
@@ -5129,7 +5800,7 @@
         try { st = await getJSON('/api/status?d=' + encodeURIComponent(d)); } catch (e) { return pollDir(d); }
         if (S.dir !== d) return;
         S.state = st.state; S.det = st.det;
-        setOcc(st.occ); setNN(st.nn);
+        setOcc(st.occ); setNN(st.nn); setLevels(st.levels);
         progress(st);
         const settled = st.state !== 'running' && !reboxing(st);
         if (st.rev !== S.rev && (settled || Date.now() - S.tDelta >= 2000)) {
@@ -5167,7 +5838,7 @@
     }
     function applyFolder(r, selFile) {
       S.state = r.state; S.det = r.det; S.rev = r.rev || 0;
-      setOcc(r.occ); setNN(r.nn);
+      setOcc(r.occ); setNN(r.nn); setLevels(r.levels);
       progress(r);
       for (const f of r.frames) S.frames.set(f.file, f);
       for (const b of r.bursts) S.bursts.set(b.burst, b);
@@ -5234,6 +5905,9 @@
         case 'nosubject': return fr.level === 'nosubject';
         case 'lost': return fr.level === 'lost';
         case 'frozen': return fr.frozen === 1;
+        case 'picked': return markOf(fr) === 'p';
+        case 'rejected': return markOf(fr) === 'r';
+        case 'unmarked': return !markOf(fr);
         case 'rated': return S.rates.has(fr.file);
         case 'unrated': return fr.af_mode === 'single' && !S.rates.has(fr.file);
         case 'disagree': return disagree(fr);
@@ -5369,7 +6043,7 @@
       return b === 'sharp' || (r !== 'slight' && b === 'likely') || (r === 'wrongpart' && b !== 'wrongpart' && b !== 'soft' && b !== 'noedge');
     }
     // keys 1-4 set the grade and keep the tags; keys 5-7 toggle a tag and keep the grade; Delete clears both
-    function rateGrade(g) { if (!RT.on) return; const s = rateState(curFrame()); s.grade = g; saveRating(s); }
+    function rateGrade(g) { if (!RT.on) return; const fr = curFrame(), s = rateState(fr); s.grade = g; saveRating(s); if (g) advanceAfter(fr); }
     function rateTag(t) {
       if (!RT.on) return;
       const s = rateState(curFrame());
@@ -5423,6 +6097,7 @@
       if (S.mode === 'view') { afPanel(fr); drawStrip(); }
     }
     // rating buttons: the grade (one of four; a click on the active grade removes it) and the situation tags (toggles)
+    const KL = k => `<kbd class="kl">${esc(String(k))}</kbd>`;   // the small dim hotkey label inside a button
     function rateBar(fr) {
       if (!RT.on) return '';
       const r = fr && S.rates.get(fr.file), v2 = !!(r && r.scale === 'v2'), s = rateState(fr), ro = rateOf(fr);
@@ -5430,12 +6105,12 @@
       const gb = RATES.slice(0, 4).map(([k, l, c], i) => {
         const on = s.grade === k;
         return `<button data-grade="${k}" class="${on ? 'on' : ''}" style="${on ? `background:${c}` : ''}" ` +
-          `title="${esc(l)} (${i + 1}): grade ${esc(l)}${on ? ' (click again to remove the grade, keeping the tags)' : ''}. The grade is ${esc(means)}.">${i + 1} ${esc(l)}</button>`;
+          `title="${esc(l)} (${i + 1}): grade ${esc(l)}${on ? ' (click again to remove the grade, keeping the tags)' : ''}. The grade is ${esc(means)}.">${esc(l)}${KL(i + 1)}</button>`;
       }).join('');
       const tb = RATES.slice(4).map(([k, l, c], i) => {
         const on = s.tags.includes(k);
         return `<button data-tag="${k}" class="tag${on ? ' on' : ''}" style="${on ? `background:${c}` : ''}" aria-pressed="${on}" ` +
-          `title="${esc(l)} (${i + 5}): ${on ? 'remove' : 'add'} the tag ${esc(l)}; it combines with a grade. With this tag the grade is ${esc(GRADE_MEANS[k])}.">${i + 5} ${on ? '✓ ' : ''}${esc(l)}</button>`;
+          `title="${esc(l)} (${i + 5}): ${on ? 'remove' : 'add'} the tag ${esc(l)}; it combines with a grade. With this tag the grade is ${esc(GRADE_MEANS[k])}.">${esc(l)}${KL(i + 5)}</button>`;
       }).join('');
       let note = '';
       if (r && !v2) note = `<div class="note">Earlier rating: ${esc(ro.label)}. A key 1–7 rates it again on scale v2.</div>`;
@@ -5446,7 +6121,7 @@
         note = `<div class="note">${s.grade ? `Grade = ${esc(means)}.` : 'No grade: press 1–4 to grade ' + esc(means.replace(/;.*/, '')) + '.'}${esc(pt)}</div>`;
       }
       return `<div class="rate">${gb}<span class="rsep"></span>${tb}` +
-        (r ? '<button data-clear="1" title="Clear (Delete): the grade, the tags and the in-focus point">clear</button>' : '') + '</div>' + note;
+        (r ? '<button data-clear="1" title="Clear (Delete): the grade, the tags and the in-focus point">clear' + KL('Del') + '</button>' : '') + '</div>' + note;
     }
     function buildView(selFile) {
       S.view = viewOf();
@@ -5473,7 +6148,7 @@
       else if (S.rmode === 'sub' && asNoSubj(b.burst) && !taBurst(b.burst)) parts.push('<span class="d" title="Auto Seed tried several frames of this burst and the detector found no subject. Press T to select one.">no subject found</span>');
       if (b.lost) parts.push(`<span class="d">lost ${b.lost}</span>`);
       if (b.frozen) parts.push(`<span class="d">frozen ${b.frozen}</span>`);
-      if (sc && b.best) parts.push(`<span class="best">★ ${esc(b.best)}</span>`);
+      if (sc && b.best) parts.push(`<span class="best">${SVGI('ic-star')} ${esc(b.best)}</span>`);
       return `<div class="bh" data-b="${b.burst}">${parts.join('')}</div>`;
     }
     function cellHTML(fr, k) {
@@ -5491,14 +6166,14 @@
       if (S.ov.box) for (const p of pts) over += place(p, 'pt', '#ffffff');
       const irow = sc ? sbBars(f, true) : '';
       const mr = myRate(f), ro = rateOf(f), ur = mr ? `<div class="ur rc" title="your rating: ${esc(ro.label)}">${ro.html}</div>` : '';
-      const star = starOf(f) ? `<div class="star">${starOf(f)}</div>` : '';
+      const stv = isHero(f) ? SVGI('ic-star') : starOf(f), star = stv ? `<div class="star">${stv}</div>` : '';
       const fz = f.frozen === 1 ? '<div class="fz">frozen</div>' : f.error ? `<div class="fz" title="${esc(f.note || f.error)}">${f.hdr ? 'HDR' : f.note ? 'n/a' : 'error'}</div>` : '';
       const cp = copiedTo(f.file) ? `<div class="cp" title="copied to ${esc(copiedTo(f.file))}">C</div>` : '';
       const sgap = shotGapOf(f), ssi = shotInfo(f);
       const stip = sgap ? ` · ${sgap} frame${sgap > 1 ? 's' : ''} missing before it (camera shot counter)` : '';
-      return `<div class="cell${sgap ? ' sg' : ''}" data-k="${k}" data-f="${esc(f.file)}" title="${esc(f.file + stip)}"><div class="im">` +
+      return `<div class="cell${sgap ? ' sg' : ''}${markOf(f) === 'r' ? ' rjd' : ''}" data-k="${k}" data-f="${esc(f.file)}" title="${esc(f.file + stip)}"><div class="im">` +
         `<img loading="lazy" decoding="async"${tr.img ? ` style="${tr.img}"` : ''} src="${url('thumb', f.file)}" alt="">` +
-        (over && r % 180 ? `<div class="ov" style="left:${50 * (1 - tr.wf)}%;width:${100 * tr.wf}%;top:${50 * (1 - tr.hf)}%;height:${100 * tr.hf}%">${over}</div>` : over) + `${star}${fz}${ur}${cp}</div>${irow}` +
+        (over && r % 180 ? `<div class="ov" style="left:${50 * (1 - tr.wf)}%;width:${100 * tr.wf}%;top:${50 * (1 - tr.hf)}%;height:${100 * tr.hf}%">${over}</div>` : over) + `${star}${fz}${ur}${cp}${mkHTML(f)}</div>${irow}` +
         `<div class="name">${esc(f.file)}${ssi ? ` <span class="sh" title="${esc(shotTip(ssi))}">#${ssi.n}</span>` : ''}</div></div>`;
     }
     function renderGrid() { patchGrid(null); $('#grid').scrollTop = 0; }
@@ -5507,6 +6182,7 @@
       // (re)build the grid over S.view: burst header + cells per burst, frames not analysed yet in one group at the end.
       // With `changed` (a Set of files), cell elements of the other files are moved, not recreated (no image reload),
       // and the first visible cell keeps its position on screen.
+      if (STK.on) renderStacks();
       const g = $('#grid');
       const old = new Map();
       let anchor = null;
@@ -5581,6 +6257,7 @@
     function viewSettle(prev) {
       document.querySelectorAll('#grid .cell.sel').forEach(e => e.classList.remove('sel'));
       cellEl(S.sel)?.classList.add('sel');
+      if (STK.on) stkSel(false);
       const now = S.view[S.sel]?.file || '';
       if (now !== prev) {
         if (now) history.replaceState(null, '', '#d=' + encodeURIComponent(S.dir) + '&f=' + encodeURIComponent(now));
@@ -5593,6 +6270,7 @@
       if (k < 0 || k >= S.view.length) {
         cellEl(S.sel)?.classList.remove('sel');
         S.sel = -1; drawPreview(); updateStatus();
+        if (STK.on) stkSel(false);
         if (S.mode === 'view') closeViewer();          // nothing to show: the viewer does not stay open on a stale frame
         return;
       }
@@ -5601,6 +6279,7 @@
       const el = cellEl(k);
       el?.classList.add('sel');
       if (scroll && el) el.scrollIntoView({ block: 'nearest' });
+      if (STK.on) stkSel(scroll);
       history.replaceState(null, '', '#d=' + encodeURIComponent(S.dir) + '&f=' + encodeURIComponent(S.view[k].file));
       drawPreview();
       updateStatus();
@@ -5910,7 +6589,7 @@
           let t = kindLabel(fr);
           if (sc && VSHORT[fr.level] && (!sub || !(so && so.box))) t += `  ${VSHORT[fr.level]}`;
           if (fr.frozen === 1) t += '  FROZEN';
-          if (sc && starOf(fr)) t = starOf(fr) + ' ' + t;
+          if (sc && starTxt(fr)) t = starTxt(fr) + '  ' + t;
           ctx.font = `600 ${12 * dpr}px Segoe UI, Tahoma, sans-serif`;
           const tw = ctx.measureText(t).width + 8 * dpr, th = 17 * dpr;
           let lx = Math.min(Math.max(0, x0), cw - tw), ly = y0 - th - 3 * dpr;
@@ -5999,7 +6678,7 @@
     }
     function bmcKeep() {           // urls of the frames the viewer is using or about to use: never evicted
       const ks = new Set();
-      for (const k of [V.bmpKey, ...[-1, 0, 1].map(d => S.view[S.sel + d]?.file)]) if (k) { ks.add(url('prvw', k)); ks.add(url('full', k)); }
+      for (const k of [V.bmpKey, ...[-1, 0, 1].map(d => S.view[S.sel + d]?.file), CMP.on ? CMP.file : null]) if (k) { ks.add(url('prvw', k)); ks.add(url('full', k)); }
       return ks;
     }
     function bmcTrim() {           // evict the least recently used bitmaps beyond the per-kind limits
@@ -6245,23 +6924,31 @@
     // after the full press (precapLine), the buffer is negative and tinted amber, a gap in the bar marks the press; one press
     // per burst is assumed (the press frame's burst position is fr.i - k). Without a press frame: plain numbering from 1.
     const BPOS_TICKS_MAX = 60;   // frames; more get the fill bar
-    function burstPos(fr) {
+    // where the frame sits in its burst: n frames, i its 0-based index, pc a pre-capture burst counted from its press,
+    // j0 the index of the press frame, k the number shown ("frame k"); null without a burst of two or more frames
+    function burstSpot(fr) {
       const b = S.bursts.get(fr.burst);
-      if (!b || !(b.n >= 2)) return '';
+      if (!b || !(b.n >= 2)) return null;
       const n = b.n, i = fr.i, p = fr.precap, has = !!(p && p.on && fin(p.press_idx) && fin(p.idx_in_press));
       const j0 = has ? i - (p.idx_in_press - p.press_idx) : -1;   // the burst position of the press frame
-      const pc = has && j0 >= 0 && j0 < n, k = pc ? i - j0 : i + 1;
+      const pc = has && j0 >= 0 && j0 < n;
+      return { b, n, i, j0, pc, k: pc ? i - j0 : i + 1 };
+    }
+    function burstPos(fr) {
+      const o = burstSpot(fr);
+      if (!o) return '';
+      const { b, n, i, j0, pc, k } = o;
       const sg = x => (pc && x > 0 ? '+' : '') + x;
       const lo = pc ? -j0 : 1, hi = pc ? n - 1 - j0 : n;
       const lbl = `<div class="lbl"><span>frame <b>${sg(k)}</b> of ${pc ? sg(lo) + '…' + sg(hi) : n}</span><span>${pc ? (k < 0 ? 'pre-capture buffer' : k === 0 ? 'full press' : 'after press') : `${fmt(b.fps, 1)} fps`}</span></div>`;
       const tip = pc ? `Burst ${b.burst}: ${n} frames. Frame 0 is the first frame taken after the full press; the ${j0} frame${j0 === 1 ? '' : 's'} before it (amber) come from the pre-capture buffer` : `Burst ${b.burst}: frame ${i + 1} of ${n}`;
       if (n <= BPOS_TICKS_MAX) {
         let t = '';
-        for (let j = 0; j < n; j++) t += (pc && j === j0 ? '<i class="gap"></i>' : '') + `<i class="${pc && j < j0 ? 'pb ' : ''}${j < i ? 'on' : j === i ? 'cur' : ''}"></i>`;
-        return `<div class="bpos" title="${esc(tip)}">${lbl}<div class="ticks">${t}</div></div>`;
+        for (let j = 0; j < n; j++) t += (pc && j === j0 ? '<i class="gap"></i>' : '') + `<i class="${pc && j < j0 ? 'pb ' : ''}${pc && j === j0 ? 'pm ' : ''}${j < i ? 'on' : j === i ? 'cur' : ''}"></i>`;
+        return `<div class="bpos${pc ? ' pc' : ''}" title="${esc(tip)}">${lbl}<div class="ticks">${t}</div></div>`;
       }
       const at = j => 100 * j / (n - 1);
-      return `<div class="bpos" title="${esc(tip)}">${lbl}<div class="btrack"><span class="fill" style="width:${at(i)}%"></span>` +
+      return `<div class="bpos${pc ? ' pc' : ''}" title="${esc(tip)}">${lbl}<div class="btrack"><span class="fill" style="width:${at(i)}%"></span>` +
         (pc ? `<span class="pre" style="width:${at(Math.min(i, j0))}%"></span><span class="notch" style="left:${at(j0)}%"></span>` : '') +
         `<span class="cur" style="left:${at(i)}%"></span></div></div>`;
     }
@@ -6519,16 +7206,14 @@
       $('#t-more').onclick = e => { e.stopPropagation(); uiMenuToggle(); };
       $('#tmore').addEventListener('click', () => setTimeout(() => uiMenuToggle(false), 0));
       document.addEventListener('mousedown', e => { if (!e.target.closest('#tmore, #t-more')) $('#tmore').classList.remove('open'); });
-      document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#tmore').classList.remove('open'); });
     }
     function legendHtml() {
       return '<span id="legend">' + ['sharp', 'likely', 'unsure', 'soft', 'noedge', 'wrongpart'].map(k => `<i style="--c:${VCOL[k]}">${lvIco(k)} ${esc(VSHORT[k])}</i>`).join('') + '</span>';
     }
     function afPanel(fr) {
-      const el = $('#afpanel'), dk = $('#dock');
+      const el = $('#afpanel');
       ratePaint(fr && fr.file ? fr : null);
-      dk.innerHTML = fr && fr.file ? rateBar(fr) : '';
-      dk.classList.toggle('on', !!dk.innerHTML);
+      dockPaint(fr && fr.file ? fr : null);
       infoCard(fr);
       if (!fr) { el.innerHTML = ''; return; }
       const b = S.bursts.get(fr.burst), sc = scoresOn();
@@ -6566,7 +7251,7 @@
           ['First lost', fin(b.first_lost_ms) ? fmt(b.first_lost_ms, 0, ' ms') : '–'],
           ['Head↔body flips', fin(b.kind_flips_per_s) ? fmt(b.kind_flips_per_s, 1, ' /s') : '–'],
           ['Focus distance', `${fmt(b.fd_start_m, 2)} → ${fmt(b.fd_end_m, 2)} m · ${b.fd_rev} reversals`],
-          sc && b.best ? ['Best frame', '★ ' + esc(b.best)] : null,
+          sc && b.best ? ['Best frame', SVGI('ic-star') + ' ' + esc(b.best)] : null,
         ]), `frame ${fr.i + 1} of ${b.n}`) : '') + tkPanel(fr, sc) + (sc ? libSect(fr) : '');
     }
     // The Library numbers section of the AF panel: the fusion inputs and the detector (P(sharp) method, motion blur, Fusion
@@ -6584,6 +7269,7 @@
         fr.raw_gated && fin(fr.lum_r2post)
           ? ['RAW Detail r2post', `${fmt(fr.lum_r2post, 3)} · γ ${fmt((fr.raw_gamma || 1) * 100, 1)}% · z2 ${fmt(fr.lum_z2_log10, 2)}`]
           : undefined,
+        fr.raw_ew_state ? ['RAW edge width', `${esc(fr.raw_ew_state)}${fin(fr.raw_ew_s) ? ` · s ${fmt(fr.raw_ew_s, 2)} sensor px` + (fin(fr.raw_ew_se) ? ` ± ${fmt(fr.raw_ew_se, 2)}` : '') : ''}${fin(fr.raw_ew_x) ? ` · x_E ${fmt(fr.raw_ew_x, 3)}` : ''}${fin(fr.raw_ew_share) ? ` · core ${fmt(fr.raw_ew_share * 100, 0, ' %')}` : ''}`] : undefined,
       ];
       const lib = [
         ...(fr.box_backend === 'cpp' ? [   // the C++ library's features and its contrast model (field/cppmodel.py)
@@ -6644,6 +7330,7 @@
       lvUpdate(true);
     }
     function closeViewer() {
+      if (CMP.on) cmpToggle(false);
       S.mode = 'browse';
       $('#viewer').classList.remove('open');
       document.documentElement.classList.remove('inview');
@@ -7051,6 +7738,7 @@
       hudRefresh(fr); tkInd(); fitPaint();
       $('#stage').classList.toggle('zoomed', !V.view.fit);
       $('#vcanvas').style.cursor = TK.sel ? 'crosshair' : '';
+      cmpPaint();
     }
     // The top bar of the image view, written for the frame on the canvas (the selected one may still be loading): the file and
     // its place in the burst, then chips: zoom (with the preview-resolution note),
@@ -7086,11 +7774,11 @@
       let k0 = k, k1 = k;
       if (b !== undefined && b !== null) { while (k0 > 0 && S.view[k0 - 1].burst === b) k0--; while (k1 < S.view.length - 1 && S.view[k1 + 1].burst === b) k1++; }
       const fs = S.view.slice(k0, k1 + 1).map(f => S.frames.get(f.file) || f);
-      const key = `${k0}|${k}|${sc}|` + fs.map(f => f.level || '').join(',');
+      const key = `${k0}|${k}|${sc}|${cmpOn() ? CMP.file : ''}|` + fs.map(f => f.level || '').join(',');
       el.classList.add('on');
       if (key === TKS.key) return;
       TKS.key = key;
-      el.innerHTML = fs.map((f, i) => `<i data-k="${k0 + i}" class="${k0 + i === k ? 'cur' : ''}" style="--c:${sc && VCOL[f.level] ? VCOL[f.level] : '#4a4b50'}" title="${esc(f.file)}${sc && VNAME[f.level] ? ' · ' + esc(VNAME[f.level]) : ''}">${sc ? lvIco(f.level) : ''}</i>`).join('');
+      el.innerHTML = fs.map((f, i) => `<i data-k="${k0 + i}" class="${k0 + i === k ? 'cur' : ''}${cmpOn() && f.file === CMP.file ? ' ab b' : ''}" style="--c:${sc && VCOL[f.level] ? VCOL[f.level] : '#4a4b50'}" title="${esc(f.file)}${sc && VNAME[f.level] ? ' · ' + esc(VNAME[f.level]) : ''}">${sc ? lvIco(f.level) : ''}</i>`).join('');
     }
     // The zoom the user chose (wheel, x) is kept in V.zpct and localStorage; fit and the default zoom-in leave it alone.
     function saveZoom(z) { V.zpct = z; store.set('zpct', z); }
@@ -7182,21 +7870,21 @@
     function canvasPt(e) { const r = e.target.getBoundingClientRect(), d = window.devicePixelRatio || 1; return [(e.clientX - r.left) * d, (e.clientY - r.top) * d]; }
     function setupStage() {
       const st = $('#stage'), cv = $('#vcanvas');
+      $('#cmplab').addEventListener('click', e => {   // the Compare bar: link toggle and reset targets
+        const b = e.target.closest('button'); if (!b) return;
+        b.blur();
+        if (b.id === 'cmp-link') cmpLinkSet(); else if (b.dataset.cmpr) cmpReset(b.dataset.cmpr);
+      });
       cv.addEventListener('mousedown', e => {
         if (e.button !== 0) return;
         const [x, y] = canvasPt(e);
         if (TK.sel && S.mode === 'view' && V.view) {   // burst tracker seed selection: drag a box or click a candidate
           e.preventDefault();
-          if (TK.hoverCand && !TK.drag) {
-            const hc = TK.hoverCand.cand;
-            TK.hoverCand = null;
-            return tkPick({ a: hc.center || [(hc.box[0] + hc.box[2]) / 2, (hc.box[1] + hc.box[3]) / 2], b: hc.center || [(hc.box[0] + hc.box[2]) / 2, (hc.box[1] + hc.box[3]) / 2], moved: false, cand: hc });
-          }
           const p = imagePt(shownFrame(), V.view, cv, x, y, true);
           TK.drag = { x, y, a: p, b: p, moved: false };
           return;
         }
-        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && S.mode === 'view' && V.view && S.mvx && mvAnchorWin()) {   // Motion overlay: User Anchor
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && S.mode === 'view' && V.view && S.mvx && mvAnchorWin()) {   // Pan Diff overlay: User Anchor
           e.preventDefault();
           const p = imagePt(shownFrame(), V.view, cv, x, y, true);
           MV.drag = { x, y, a: p, b: p, moved: false };
@@ -7216,8 +7904,18 @@
           if (p) rateFocus(p); else toast('Outside the frame: no in-focus point set.');
           return;
         }
+        let nc = false;   // unlinked Compare: this press only picked the half, so a click without a drag does nothing more
+        if (cmpUnl()) {
+          const sd = cmpSide(e);
+          nc = sd !== CMP.act; CMP.act = sd; if (nc) cmpPaint();
+          if (sd === 'B') {
+            const pv = CMP.pv;
+            if (pv) { CMP.drag = { x, y, cx: pv.cx, cy: pv.cy, moved: false, nc }; st.classList.add('drag'); }
+            return;
+          }
+        }
         const b0 = baseView();
-        V.drag = { x, y, cx: b0?.cx, cy: b0?.cy, moved: false };
+        V.drag = { x, y, cx: b0?.cx, cy: b0?.cy, moved: false, nc };
         st.classList.add('drag');
       });
       window.addEventListener('mousemove', e => {
@@ -7237,29 +7935,12 @@
           render();
           return;
         }
-        if (TK.sel && !TK.drag && V.view && S.mode === 'view') {
-          const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
-          const mx = (e.clientX - r.left) * d, my = (e.clientY - r.top) * d;
-          const p = imagePt(shownFrame(), V.view, cv, mx, my, true);
-          if (p && TK.cands && TK.cands.length) {
-            let bestCand = null, bestDist = 70 * d / V.view.z;
-            for (const c of TK.cands) {
-              const cx = c.center ? c.center[0] : (c.box[0] + c.box[2]) / 2;
-              const cy = c.center ? c.center[1] : (c.box[1] + c.box[3]) / 2;
-              const dist = Math.hypot(p[0] - cx, p[1] - cy);
-              if (dist < bestDist) {
-                bestDist = dist;
-                bestCand = c;
-              }
-            }
-            if (bestCand !== (TK.hoverCand && TK.hoverCand.cand)) {
-              TK.hoverCand = bestCand ? { cand: bestCand, mx, my } : null;
-              render();
-            }
-          } else if (TK.hoverCand) {
-            TK.hoverCand = null;
-            render();
-          }
+        if (CMP.drag) {       // the unlinked partner half pans on its own view
+          const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1, g = CMP.drag, pv = CMP.pv;
+          const x = (e.clientX - r.left) * d, y = (e.clientY - r.top) * d;
+          if (Math.abs(x - g.x) + Math.abs(y - g.y) > 5 * d) g.moved = true;
+          if (g.moved && pv && !pv.fit) { pv.cx = g.cx - (x - g.x) / pv.z; pv.cy = g.cy - (y - g.y) / pv.z; cmpPaint(); }
+          return;
         }
         const bv = baseView();
         if (!V.drag || !bv) return;
@@ -7274,11 +7955,19 @@
       window.addEventListener('mouseup', e => {
         if (MV.drag) { const d = MV.drag; MV.drag = null; render(); mvAnchorPick(d); return; }
         if (TK.drag) { const d = TK.drag; TK.drag = null; tkPick(d); return; }
+        if (CMP.drag) {
+          const g = CMP.drag; CMP.drag = null; st.classList.remove('drag');
+          if (!g.moved && !g.nc && cmpUnl() && CMP.pv) {   // a click: fit <-> the saved zoom at the cursor
+            const [x, y] = canvasPt({ target: cv, clientX: e.clientX, clientY: e.clientY });
+            cmpZoomAt(CMP.pv.fit ? V.zpct || 1 : 0, x, y);
+          }
+          return;
+        }
         if (!V.drag) return;
         const d = V.drag; V.drag = null; st.classList.remove('drag');
         const bv = baseView();
         if (d.moved && bv && !bv.fit) { bv.anchor = anchorAt(viewFrame(), bv.cx, bv.cy); if (!V.req) render(); }
-        if (d.moved || !bv || S.mode !== 'view') return;
+        if (d.moved || d.nc || !bv || S.mode !== 'view') return;
         if (bv.fit) {         // no saved zoom and a target: zoom onto the target; else the saved zoom (100 %) at the cursor
           const [x, y] = canvasPt({ target: cv, clientX: e.clientX, clientY: e.clientY }), fr = curFrame();
           if (!(!V.zpct && zoomBox(fr) && zoomToTarget(fr))) zoomAt(V.zpct || 1, x, y, true);
@@ -7287,6 +7976,11 @@
       });
       cv.addEventListener('wheel', e => {
         e.preventDefault();
+        if (cmpUnl()) {       // unlinked Compare: the wheel moves the half under the pointer
+          const sd = cmpSide(e);
+          if (sd !== CMP.act) { CMP.act = sd; cmpPaint(); }
+          if (sd === 'B' && CMP.pv) { const [x, y] = canvasPt(e); return cmpZoomAt(Math.min(8, cmpView($('#ccanvas'), cmpFrame()).z * Math.pow(1.0015, -e.deltaY)), x, y); }
+        }
         const bv = baseView();
         if (!bv) return;
         const [x, y] = canvasPt(e);
@@ -7346,7 +8040,8 @@
     function stripItemHTML(k) {
       const f0 = S.view[k], f = S.frames.get(f0.file) || f0, sc = scoresOn(), v = levelOf(f);
       const mr = myRate(f), st = starOf(f), cp = copiedTo(f.file);
-      const so = (st ? `<i class="st">${st}</i>` : '') +
+      const ab = !cmpOn() ? '' : k === S.sel ? '<i class="ab" title="A: the frame of the left half of Split Compare">A</i>' : f.file === CMP.file ? '<i class="ab b" title="B: the partner, the right half of Split Compare ([ and ] change it)">B</i>' : '';
+      const so = ab + (st ? `<i class="st">${st}</i>` : '') + mkHTML(f) +
         (mr ? `<i class="rc" title="your rating: ${esc(rateOf(f).label)}">${rateOf(f).html}</i>` : '') +
         (cp ? `<i class="cp" title="copied to ${esc(cp)}">C</i>` : '') +
         `<i class="sn">${esc(((f.file || '').replace(/\.[^.]*$/, '').match(/\d+$/) || [f.file || ''])[0])}${shotInfo(f) ? ` <u>#${shotInfo(f).n}</u>` : ''}</i>`;
@@ -7361,6 +8056,7 @@
       e.querySelector('.rest').innerHTML = rest;
       e.title = tip;
       e.classList.toggle('sg', shotGapOf(S.frames.get(S.view[k].file) || S.view[k]) > 0);
+      e.classList.toggle('rjd', markOf(S.view[k]) === 'r');
       const im = e.querySelector('img'), f0 = S.view[k], t = thumbRot(S.frames.get(f0.file) || f0).img;   // Orientation can arrive after the item was built
       if (im.getAttribute('style') !== (t || null)) t ? im.setAttribute('style', t) : im.removeAttribute('style');
     }
@@ -7481,7 +8177,7 @@
     // C or Enter copies into the selected folder, or into a new folder typed in the field (a full path anywhere, or a
     // name to put next to the selected folder) or chosen with Browse… (B).
     const CULL_DOUBLE_MS = 500;
-    const CU = { open: false, busy: false, info: null, folders: [], sel: 0, file: null, dir: null, tm: 0, quick: false };
+    const CU = { open: false, busy: false, info: null, folders: [], sel: 0, file: null, dir: null, tm: 0, quick: false, batch: null };   // batch: the picked file names of a Copy picks dialog
     function toast(msg, bad) {
       const t = $('#toast');
       t.textContent = msg; t.classList.toggle('bad', !!bad); t.classList.add('show');
@@ -7494,7 +8190,7 @@
       if (CU.tm) { clearTimeout(CU.tm); CU.tm = 0; return cullQuick(); }
       const fr = curFrame();
       if (!fr || !fr.file) return;
-      CU.file = fr.file; CU.dir = S.dir;
+      CU.file = fr.file; CU.dir = S.dir; CU.batch = null;
       CU.tm = setTimeout(() => { CU.tm = 0; cullOpen(); }, CULL_DOUBLE_MS);
     }
     async function cullQuick() {
@@ -7514,11 +8210,11 @@
       if (S.dir === dir && curFrame()?.file === file) { refreshCell(); if (S.mode === 'view') render(); }
     }
     async function cullOpen(hint) {
-      if (CU.open || !CU.file) return;
+      if (CU.open || !(CU.file || CU.batch)) return;
       overlayCloseOthers('cull');
       Object.assign(CU, { open: true, busy: false, info: null, folders: [], sel: 0 });
       $('#cull').classList.add('open');
-      $('#cull-title').textContent = `Copy ${CU.file} to folder`;
+      $('#cull-title').textContent = CU.batch ? `Copy ${CU.batch.length} picked frame${CU.batch.length === 1 ? '' : 's'} to folder` : `Copy ${CU.file} to folder`;
       $('#cull-new').value = ''; $('#cull-list').innerHTML = '';
       cullMsg('loading folders…');
       let r;
@@ -7551,7 +8247,7 @@
       if (f && f.blocked) return cullMsg(`${f.path}: ${f.blocked}`, true);
       cullMsg(f ? `${f.path}${gb(f.free) ? ' · ' + gb(f.free) : ''}` : '');
     }
-    function cullClose() { CU.open = false; $('#cull').classList.remove('open'); $('#cull-new').blur(); }
+    function cullClose() { CU.open = false; CU.batch = null; $('#cull').classList.remove('open'); $('#cull-new').blur(); }
     async function cullPost(u, body) {
       const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const j = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
@@ -7565,6 +8261,7 @@
         if (!f.exists || f.blocked) return cullDraw();
         dest = f.path;
       }
+      if (CU.batch) return cullBatchStart(dest);
       const file = CU.file, dir = CU.dir;
       CU.busy = true; cullMsg(`copying ${file} → ${dest}…`);
       try {
@@ -7626,6 +8323,70 @@
       if (k === 'Delete') return cullForget();
       if (k === 'Home' && n) { CU.sel = 0; return cullDraw(); }
       if (k === 'End' && n) { CU.sel = n - 1; return cullDraw(); }
+    }
+    // ---------- Copy picks (Shift+P): every picked frame of the folder, in one background batch ----------
+    // The copy dialog above chooses the folder; then POST /api/cull/batch {files, dest} -> {id, n} starts the batch on the
+    // server and GET /api/cull/batch/status?id= is read every 500 ms: the progress shows in the activity area only, the
+    // result is one summary line. Esc (or the dock's Cancel copy button) posts /api/cull/batch/cancel {id}. Frames that are
+    // already in the folder are skipped. The raws are only read.
+    const CB_POLL_MS = 500;   // the batch status is read this often
+    const CB = { id: '', n: 0, dest: '', tm: 0, running: false, fails: 0, cancelling: false };
+    const picksOf = dir => { const m = MK.m[dir] || {}; return S.list.filter(f => m[f.file] === 'p').map(f => f.file); };
+    function cullPicks() {
+      if (CU.open || !S.dir) return;
+      if (CB.running) return toast('A copy of picks is already running (Esc cancels it)');
+      const l = picksOf(S.dir);
+      if (!l.length) return toast('No picked frames in this folder: P picks a frame');
+      clearTimeout(CU.tm); CU.tm = 0;
+      Object.assign(CU, { file: null, dir: S.dir, batch: l });
+      cullOpen();
+    }
+    async function cullBatchStart(dest) {
+      const dir = CU.dir, files = CU.batch.map(f => dir + '/' + f);
+      CU.busy = true; cullMsg(`starting the copy of ${files.length} picked frames → ${dest}…`);
+      try {
+        const j = await cullPost('/api/cull/batch', { files, dest });
+        cullClose();
+        Object.assign(CB, { id: j.id, n: j.n, dest, running: true, fails: 0, cancelling: false });
+        act.set('copypicks', `Copying picks 0/${j.n} (Esc cancels)`, 0, 2);
+        cbPoll();
+        if (S.mode === 'view') dockPaint(curFrame());
+      } catch (e) {
+        cullMsg('Not copied: ' + e.message, true); toast('Not copied: ' + e.message, true);
+      } finally { CU.busy = false; }
+    }
+    function cbPoll() {
+      clearTimeout(CB.tm);
+      const id = CB.id;
+      CB.tm = setTimeout(async () => {
+        let st;
+        try { st = await getJSON('/api/cull/batch/status?id=' + encodeURIComponent(id)); }
+        catch (e) { if (id !== CB.id) return; if (++CB.fails > 8) return cbEnd({ error: e.message }); return cbPoll(); }
+        if (id !== CB.id) return;
+        CB.fails = 0;
+        const n = st.n || CB.n;
+        act.set('copypicks', `${CB.cancelling ? 'Cancelling the copy' : 'Copying picks'} ${st.done || 0}/${n} (Esc cancels)`, n ? (st.done || 0) / n : null, 2);
+        if (st.running) cbPoll(); else cbEnd(st);
+      }, CB_POLL_MS);
+    }
+    function cbEnd(st) {
+      clearTimeout(CB.tm); CB.running = false;
+      act.clear('copypicks');
+      // conflict: a different file of that name is in the folder (never overwritten); "cancelled" only when the batch stopped early
+      const bad = !!st.error || (st.failed || 0) > 0 || (st.conflict || 0) > 0;
+      const cut = CB.cancelling && (st.done || 0) < (st.n || CB.n);
+      const msg = st.error ? 'Copy of picks failed: ' + st.error
+        : `${cut ? 'Copy cancelled. ' : ''}Copied ${st.copied || 0}, skipped ${st.skipped || 0} (already there)${st.conflict ? `, skipped ${st.conflict} (exists, different file)` : ''}, failed ${st.failed || 0}`;
+      const errs = (st.errors || []).slice(0, 5).map(e => typeof e === 'string' ? e : (e.file ? e.file + ': ' : '') + (e.error || e.msg || JSON.stringify(e)));
+      act.idle = { text: msg, err: bad, tip: errs.join('\n') }; act.draw();
+      toast(msg, bad);
+      setTimeout(() => { if (act.idle.text === msg) { act.idle = { text: '', err: false, tip: '' }; act.draw(); } }, 12000);
+      if (S.mode === 'view') dockPaint(curFrame());
+    }
+    async function cbCancel() {
+      if (!CB.running || CB.cancelling) return;
+      CB.cancelling = true;
+      try { await cullPost('/api/cull/batch/cancel', { id: CB.id }); } catch (e) { CB.cancelling = false; toast('Cancel failed: ' + e.message, true); }
     }
     function setupCull() {
       $('#cull').addEventListener('mousedown', e => { if (e.target.id === 'cull') cullClose(); });
@@ -7850,29 +8611,22 @@
     // Subject Score), and applies the result to the burst: levels, P(sharp), ranking, best frame and the library
     // view come from the selected subject. Shift+T undoes it. Without a network the box alone is measured.
     const TK = {
-      mask: true, sel: false, file: '', cands: null, candErr: '', drag: null, res: null, map: new Map(), dir: '', burst: null, busy: false, err: '', tok: 0, box: null, landmark: null, hoverCand: null, anchors: new Map(),
+      mask: true, sel: false, file: '', cands: null, candErr: '', drag: null, res: null, map: new Map(), dir: '', burst: null, busy: false, err: '', tok: 0, box: null,
       kind: store.get('tracker', '')
     };
     const TK_COL = '#ff4fd8';
-    const TK_STATE_COLS = {
-      LOCKED_FEATURE: '#2ee06a',
-      HELD_BLOB: '#35d4f0',
-      BOUND_SEMANTIC: '#a352ff',
-      COAST_PAN: '#ff9a2e',
-      LOST: '#9aa0a8',
-      REACQUIRED: '#ff4fd8',
-    };
-    const TK_NAME = { target: 'Unified Target Tracker', combined: 'Detector Tracker', classic: 'Template Tracker', landmark: 'Landmark / Feature Tracker', pdiff: 'Pan Diff Motion Tracker', eye: 'Landmark / Feature Tracker', crawl: 'Crawl Tracker (deprecated)' };   // crawl: only to name an old stored track
+    const TK_NAME = { combined: 'Detector Tracker', classic: 'Template Tracker', landmark: 'Landmark Tracker', pdiff: 'Pan Diff Motion Tracker', crawl: 'Crawl Tracker (deprecated)' };   // crawl: only to name an old stored track
     // the trackers in cycle order, with what each does and costs (settings, Burst tracker card); the Crawl Tracker is
     // deprecated and hidden (its code stays in field/track.py; a stored 'crawl' choice maps to Automatic below)
-    const TK_ORDER = ['target', 'combined', 'classic', 'landmark', 'pdiff'];
+    const TK_ORDER = ['combined', 'classic', 'landmark', 'pdiff'];
+    // the Landmark and Pan Diff Motion Trackers are experimental: they show in the cycle and the settings only with the Pan Diff overlay switch on
+    const TK_EXP = ['landmark', 'pdiff'];
+    const tkOrder = () => TK_ORDER.filter(k => !TK_EXP.includes(k) || S.mvx);
     const TK_TIP = {
-      target: 'Unified 5-layer tracker combining global pan cancellation, foreground motion energy, rigid landmark alignment, and failure gating. Robust across hops, pecks, and perches',
-      combined: 'Runs the subject detector on every frame and keeps the detection that matches the chain. Gives a subject mask. The slowest, about 185 ms per frame; the most reliable through occlusion and crossing subjects',
-      classic: 'Follows the subject box by template matching on a small grey image. A box only, no mask. The fastest, about 23 ms per frame; drifts when the subject changes shape',
-      landmark: 'Follows user-marked landmarks (eye, head, beak, tail, markings) using texture saliency and forward-backward drift gating. Non-neural, ~5 ms per frame; immediately stops and reports if target drifts or slides off',
-      pdiff: 'Follows moving subjects across bursts using pan-compensated differencing. Highly robust through rapid hops, shape changes, and occlusions; non-neural, ~70 ms per frame',
-      eye: 'Follows user-marked landmarks (eye, head, beak, tail, markings) using texture saliency and forward-backward drift gating. Non-neural, ~5 ms per frame; immediately stops and reports if target drifts or slides off',
+      combined: 'Runs the subject detector on every frame and keeps the detection that matches the chain. Gives a subject mask. The slowest, about 200 ms per frame; the most reliable through occlusion and crossing subjects',
+      classic: 'Follows the subject box by template matching on a small grey image. A box only, no mask. The fastest, about 50 ms per frame; drifts when the subject changes shape',
+      landmark: 'Experimental. Follows a textured patch of the subject, the camera pan taken out. A box only, no mask. Non-neural, about 700 ms per frame; loses a subject that moves more than about 100 px against the background between frames and can stop with an error',
+      pdiff: 'Experimental. Follows the moving blob that holds the seed box after the camera pan is taken out. A box only, no mask. Non-neural, about 120 ms per frame; a subject that stops moving is coasted, then lost',
     };
     // the trackers switched off in the settings (kept in this browser); K and the dropdown skip them, at least one stays on
     TK.off = new Set((() => { const a = store.get('tkoff', []); return Array.isArray(a) ? a.filter(k => TK_ORDER.includes(k)) : []; })());
@@ -7882,14 +8636,14 @@
       return !EN.ok || !e || !!(o && o.ok);
     }
     const tkOn = k => !TK.off.has(k);
-    const tkUsable = k => tkOn(k) && tkAvail(k);
+    const tkUsable = k => tkOn(k) && tkAvail(k) && tkOrder().includes(k);
     // what Automatic picks among the trackers left on: the Detector Tracker, the Template Tracker
-    const tkAuto = () => TK_ORDER.find(tkUsable) || '';
+    const tkAuto = () => tkOrder().find(tkUsable) || '';
     // the tracker a track request names: the choice, or what Automatic picks when a tracker is switched off (else the server decides)
-    const tkSend = () => TK.kind || (TK.off.size ? tkAuto() : '');
-    const tkKinds = () => [''].concat(TK_ORDER.filter(tkUsable));
+    const tkSend = () => (tkOrder().includes(TK.kind) ? TK.kind : '') || (TK.off.size ? tkAuto() : '');
+    const tkKinds = () => [''].concat(tkOrder().filter(tkUsable));
     function tkSetOff(k, off) {
-      if (off && TK_ORDER.filter(tkUsable).every(v => v === k)) { toast('At least one tracker stays on.', true); return false; }
+      if (off && tkOrder().filter(tkUsable).every(v => v === k)) { toast('At least one tracker stays on.', true); return false; }
       if (off) TK.off.add(k); else TK.off.delete(k);
       store.set('tkoff', [...TK.off]);
       if (TK.kind && !tkOn(TK.kind)) { TK.kind = ''; store.set('tracker', ''); }
@@ -7958,9 +8712,8 @@
       // in seed selection, fetch the candidates of the frame shown (again after a frame change)
       if (!TK.sel || !fr || !S.dir || TK.file === tkKey(fr)) return;
       const key = tkKey(fr);
-      TK.file = key; TK.cands = null; TK.candErr = ''; TK.hoverCand = null;
-      getJSON('/api/target/candidates?p=' + encodeURIComponent(key))
-        .catch(() => getJSON('/api/trackcands?p=' + encodeURIComponent(key)))
+      TK.file = key; TK.cands = null; TK.candErr = '';
+      getJSON('/api/trackcands?p=' + encodeURIComponent(key) + (S.mvx ? '&motion=1' : ''))
         .then(d => { if (!TK.sel || TK.file !== key) return; TK.cands = d.candidates || []; TK.candErr = d.error || ''; TK.mask = !!d.mask; render(); })
         .catch(e => {
           if (!TK.sel || TK.file !== key) return; let m = e.message; try { m = JSON.parse(m).error || m; } catch (_) { }
@@ -7973,12 +8726,10 @@
       if (d.moved) {
         const box = [Math.min(d.a[0], d.b[0]), Math.min(d.a[1], d.b[1]), Math.max(d.a[0], d.b[0]), Math.max(d.a[1], d.b[1])];
         if (box[2] - box[0] < 32 || box[3] - box[1] < 32) { toast('The box is too small: drag at least 32 image pixels a side.', true); render(); return; }
-        TK.landmark = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
         return tkRun(fr, box);
       }
       if (d.cand) {
         const c = d.cand;
-        TK.landmark = c.center || [(c.box[0] + c.box[2]) / 2, (c.box[1] + c.box[3]) / 2];
         return tkRun(fr, c.box);
       }
       // a click: the smallest candidate under the point
@@ -7986,7 +8737,6 @@
       const hit = (TK.cands || []).filter(c => c.box && x >= c.box[0] && x <= c.box[2] && y >= c.box[1] && y <= c.box[3])
         .sort((a, b) => (a.box[2] - a.box[0]) * (a.box[3] - a.box[1]) - (b.box[2] - b.box[0]) * (b.box[3] - b.box[1]))[0];
       if (hit) {
-        TK.landmark = hit.center || [(hit.box[0] + hit.box[2]) / 2, (hit.box[1] + hit.box[3]) / 2];
         tkRun(fr, hit.box);
       } else {
         toast('Click inside a numbered candidate, or drag a box.'); render();
@@ -8013,17 +8763,7 @@
         }
       } catch (e) { /* the burst track still runs */ }
 
-      if (!TK.anchors) TK.anchors = new Map();
-      const burstFrames = Array.from(S.frames.values()).filter(f => String(f.burst) === String(fr.burst));
-      const f_idx = burstFrames.findIndex(f => f.file === fr.file);
-      const anchorEntry = { frame: f_idx >= 0 ? f_idx : 0, file: fr.file, box: TK.box, landmark: TK.landmark };
-      TK.anchors.set(fr.file, anchorEntry);
-
-      const ep = (!tkSend() || tkSend() === 'target') ? '/api/target/track' : '/api/track';
-      const payload = Object.assign({ p: dir + '/' + fr.file, box: TK.box, anchors: Array.from(TK.anchors.values()) }, tkSend() ? { tracker: tkSend() } : {});
-      if (TK.landmark) payload.landmark = TK.landmark;
-
-      try { [st, j] = await postJSON(ep, payload); }
+      try { [st, j] = await postJSON('/api/track', Object.assign({ p: dir + '/' + fr.file, box: TK.box }, tkSend() ? { tracker: tkSend() } : {})); }
       catch (e) { st = 0; j = { error: e.message }; }
       if (tok !== TK.tok || S.dir !== dir) return;
       TK.busy = false;
@@ -8183,7 +8923,7 @@
       const o = fr && taBurst(fr.burst), e = o && !o.auto ? taOf(fr) : taShownOf(fr);
       if (e && Array.isArray(e[5]) && e[5].length >= 4) {
         const subj = e[8] || {};
-        return { file: fr.file, box: e[5], how: e[4], level: e[1], p: e[0], state: subj.state, landmark: subj.landmark };
+        return { file: fr.file, box: e[5], how: e[4], level: e[1], p: e[0] };
       }
       return null;
     }
@@ -8204,8 +8944,7 @@
           if (!c.box) return;
           const [x0, y0, w, h] = scr(c.box);
           const isMot = c.src === 'motion' || c.type === 'motion_blob';
-          const isEye = c.type === 'landmark_eye';
-          const col = isEye ? '#2ee06a' : isMot ? '#35d4f0' : '#ffe14d';
+          const col = isMot ? '#35d4f0' : '#ffe14d';
           ctx.setLineDash([6 * dpr, 4 * dpr]);
           ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 3.5 * dpr; ctx.strokeRect(x0, y0, w, h);
           ctx.strokeStyle = col; ctx.lineWidth = 1.8 * dpr; ctx.strokeRect(x0, y0, w, h);
@@ -8213,44 +8952,6 @@
           const lbl = `${i + 1}  ${c.type || c.src || 'target'}${c.cls ? ' ' + c.cls : ''}${fin(c.score) ? ' ' + Math.round(c.score * 100) + '%' : fin(c.conf) ? ' ' + fmt(c.conf, 2) : ''}`;
           tkLabel(ctx, g, lbl, x0, y0, h, col);
         });
-
-        // Magnetic Cursor Snap HUD
-        if (TK.hoverCand && !TK.drag) {
-          const c = TK.hoverCand.cand;
-          const [cx, cy] = c.center || [(c.box[0] + c.box[2]) / 2, (c.box[1] + c.box[3]) / 2];
-          const q = rotPt(cx, cy, W, H, r);
-          const hx = tx(q[0]), hy = ty(q[1]);
-
-          // Magnetic Snapped Reticle
-          ctx.save();
-          const isEye = c.type === 'landmark_eye', isMot = c.type === 'motion_blob' || c.src === 'motion';
-          const snapCol = isEye ? '#2ee06a' : isMot ? '#35d4f0' : '#ffe14d';
-          ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 3.5 * dpr;
-          ctx.beginPath(); ctx.arc(hx, hy, 14 * dpr, 0, 2 * Math.PI); ctx.stroke();
-          ctx.strokeStyle = snapCol; ctx.lineWidth = 2 * dpr;
-          ctx.beginPath(); ctx.arc(hx, hy, 14 * dpr, 0, 2 * Math.PI); ctx.stroke();
-
-          // Subpixel crosshair (+)
-          ctx.beginPath();
-          ctx.moveTo(hx - 8 * dpr, hy); ctx.lineTo(hx + 8 * dpr, hy);
-          ctx.moveTo(hx, hy - 8 * dpr); ctx.lineTo(hx, hy + 8 * dpr);
-          ctx.stroke();
-
-          // Trackability Badge
-          const scoreVal = fin(c.score) ? Math.round(c.score * 100) : 75;
-          const tbCol = scoreVal >= 80 ? '#2ee06a' : isMot ? '#35d4f0' : scoreVal >= 50 ? '#ffe14d' : '#ff5555';
-          const tbText = isEye ? `Eye Glint Snapped [${scoreVal}% Trackable]` : isMot ? `Motion Blob #${c.motion_blob_id || ''} [${scoreVal}%]` : `Salient Feature [${scoreVal}%]`;
-          const bx = hx + 18 * dpr, by = hy - 18 * dpr;
-          ctx.font = `600 ${11 * dpr}px Segoe UI, Tahoma, sans-serif`;
-          const btw = ctx.measureText(tbText).width + 12 * dpr;
-          ctx.fillStyle = 'rgba(0,0,0,.85)';
-          ctx.fillRect(bx, by, btw, 20 * dpr);
-          ctx.strokeStyle = tbCol; ctx.lineWidth = 1.2 * dpr;
-          ctx.strokeRect(bx, by, btw, 20 * dpr);
-          ctx.fillStyle = tbCol; ctx.textBaseline = 'middle';
-          ctx.fillText(tbText, bx + 6 * dpr, by + 10 * dpr);
-          ctx.restore();
-        }
 
         if (TK.drag && TK.drag.moved && TK.drag.a && TK.drag.b) {
           const a = TK.drag.a, b = TK.drag.b;
@@ -8286,41 +8987,22 @@
         ctx.strokeStyle = TK_COL; ctx.lineWidth = Math.max(1, 1.8 * dpr); ctx.stroke();
       }
 
-      const stCol = (t.state && TK_STATE_COLS[t.state]) || (t.how === 'landmark' ? '#2ee06a' : t.how === 'pdiff' ? '#35d4f0' : t.how === 'coast' ? '#ff9a2e' : '#ffffff');
+      const stCol = (t.how === 'landmark' ? '#2ee06a' : t.how === 'pdiff' ? '#35d4f0' : t.how === 'coast' ? '#ff9a2e' : '#ffffff');
 
       if (drawBox && S.subjMode === 'box') {
         lightBox(ctx, dpr, x0, y0, w, h, stCol);
       } else if (drawBox) {
         // Multi-state bounding box
-        const isCoast = t.state === 'COAST_PAN' || t.how === 'coast';
-        const isLost = t.state === 'LOST' || t.how === 'lost';
+        const isCoast = t.how === 'coast';
+        const isLost = t.how === 'lost';
         ctx.setLineDash(isCoast ? [6 * dpr, 4 * dpr] : isLost ? [2 * dpr, 3 * dpr] : []);
         ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.lineWidth = Math.max(2, 4.5 * dpr); ctx.strokeRect(x0, y0, w, h);
         ctx.strokeStyle = stCol; ctx.lineWidth = Math.max(1.5, 2.4 * dpr); ctx.strokeRect(x0, y0, w, h);
         ctx.setLineDash([]);
       }
 
-      // Landmark Subpixel Reticle (+)
-      if (t.landmark && Array.isArray(t.landmark)) {
-        const lq = rotPt(t.landmark[0], t.landmark[1], W, H, r);
-        const lx = tx(lq[0]), ly = ty(lq[1]), lr = 5 * dpr;
-        ctx.save();
-        ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 3 * dpr;
-        ctx.beginPath();
-        ctx.moveTo(lx - lr, ly); ctx.lineTo(lx + lr, ly);
-        ctx.moveTo(lx, ly - lr); ctx.lineTo(lx, ly + lr);
-        ctx.stroke();
-        ctx.strokeStyle = stCol; ctx.lineWidth = 1.6 * dpr;
-        ctx.beginPath();
-        ctx.moveTo(lx - lr, ly); ctx.lineTo(lx + lr, ly);
-        ctx.moveTo(lx, ly - lr); ctx.lineTo(lx, ly + lr);
-        ctx.stroke();
-        ctx.restore();
-      }
-
       if (S.ov.lab && S.subjMode !== 'off') {
-        const tag = t.state ? t.state.replace('_', ' ') : t.how;
-        tkLabel(ctx, g, `TARGET \u00b7 ${tag}${sc && VSHORT[t.level] ? ' \u00b7 ' + VSHORT[t.level] + ' ' + fmt(t.p, 2) : ''}${fin(t.score) ? ' \u00b7 ' + Math.round(t.score) + '%' : ''}`, x0, y0, h, stCol, true);
+        tkLabel(ctx, g, `${t.how}${sc && VSHORT[t.level] ? ' \u00b7 ' + VSHORT[t.level] + ' ' + fmt(t.p, 2) : ''}${fin(t.score) ? ' \u00b7 ' + Math.round(t.score) + '%' : ''}`, x0, y0, h, stCol, true);
       }
     }
     // a frame without a tracked box: why (the subject left the frame, or the tracker lost it)
@@ -8340,7 +9022,7 @@
       D('defocus', dfWanted() && !!DF.key && !DF.d && !DF.err, 'computing the defocus map…', null, 3);
       D('subject', !!fr && subjPending(fr), 'loading the subject…', null, 4);
       D('libview', lvShown() && !!LV.sw, 'loading the library view…', null, 4);
-      D('lvmaps', lvShown() && !!(LV.nx || LV).data?.urls && lvNeeded((LV.nx || LV).data).some(k => (k === 'band' || k === 'tex2' || k === 'tex3') && (LV.nx || LV).want[k] && !(LV.nx || LV).bmp[k]), 'computing the band detail / texture map…', null, 4);
+      D('lvmaps', lvShown() && !!(LV.nx || LV).data?.urls && lvNeeded((LV.nx || LV).data, (LV.nx || LV).want).some(k => (k === 'band' || k === 'tex2' || k === 'tex3' || ((k === 'atlas' || k === 'atlasdn') && (LV.lay.band || LV.lay.tex))) && (LV.nx || LV).want[k] && !(LV.nx || LV).bmp[k]), 'computing the band detail / texture map…', null, 4);
       D('bscale', S.mode === 'view' && BS.on && !BS.data && !!bsPath(), 'measuring the blur scale…', null, 4);
       D('exif', EX.pending.size > 0, 'reading settings…', null, 6);
       D('tapend', !!TA.pending, 'placing stored selections…', null, 6);
@@ -8601,6 +9283,15 @@
     }
     function lvShown() { return LV.on && S.mode === 'view'; }
     function lvOnImage(fr) { return lvShown() && LV.mode === 'img' && LV.data?.region && !!fr && LV.path === S.dir + '/' + fr.file && fr.file === curFrame()?.file; }   // only while the canvas shows the selected frame
+    // The layers of the shown frame sit in one atlas image (LV.bmp.atlas, with the denoised panel LV.bmp.atlasdn): a layer is
+    // drawn from its cell (LV.data.atlas.rects[layer] = [x, y, w, h]); without an atlas (a crop too large for one) each layer is its own bitmap.
+    function lvHas(k, b = LV.bmp) { return !!(LV.data?.atlas ? (b.atlasdn || b.atlas) && LV.data.atlas.rects[k] : b[k]); }
+    function lvBlit(ctx, k, s = 1) {
+      const b = LV.bmp, a = LV.data?.atlas;
+      if (!a) return ctx.drawImage(b[k], 0, 0, b[k].width * s, b[k].height * s);
+      const r = a.rects[k];
+      ctx.drawImage(b.atlasdn || b.atlas, r[0], r[1], r[2], r[3], 0, 0, r[2] * s, r[3] * s);
+    }
     function lvDrop() { for (const b of Object.values(LV.bmp)) b?.close?.(); LV.bmp = {}; LV.want = {}; LV.dnWhy = ''; }
     // the denoised RAW panel under the crop (display only, field/denoise.py): RAW decode, side by side or full
     function lvDn(d) { return S.dn && LV.dec === 'raw' && LV.mode !== 'img' && !!d?.denoise; }
@@ -8664,7 +9355,10 @@
       else if (!k && LV.fb && d && !d.unavailable && !d.error) toast(`Library view: back to ${lvModeName(d)}`);
       if (d && !d.retry) LV.fb = k;
     }
-    function lvNeeded(d = LV.data) {
+    // The layers to have decoded: with an atlas (d.atlas, every layer of the frame in one image) its one image, 'atlasdn'
+    // when the denoised panel is shown too; without one (a crop too large for it) the layers on, one image each.
+    function lvNeeded(d = LV.data, want = LV.want) {
+      if (d?.atlas) return [lvDn(d) && want.atlasdn !== 'fail' ? 'atlasdn' : 'atlas'];
       const L = LV.lay, n = [];
       if (LV.mode !== 'img') n.push('crop');
       if (L.grain) n.push('grain');
@@ -8682,23 +9376,28 @@
       dfEnsure();
       if (!d || !d.urls) return;
       const shown = bmp === LV.bmp;
-      const todo = lvNeeded(d).filter(k => !bmp[k] && !want[k] && d.urls[k]);
+      const url = k => k === 'atlas' ? d.atlas.url : k === 'atlasdn' ? d.atlas.url + '&dn=1' : d.urls[k];
+      // 'atlasdn' holds everything 'atlas' does: one of them is enough to draw
+      const todo = lvNeeded(d, want).filter(k => !bmp[k] && !want[k] && url(k) && !(k === 'atlas' && bmp.atlasdn));
       if (!todo.length) return;
       for (const k of todo) want[k] = true;
       tkInd();
       await Promise.all(todo.map(async k => {
         try {
-          const r = await fetch(d.urls[k]);
+          const r = await fetch(url(k));
           if (!r.ok) throw new Error(await r.text());
           const b = await decode(await r.blob());
           if (tok !== LV.tok) return b.close();
           bmp[k] = b;
+          if (k === 'atlasdn' && shown) LV.dnWhy = r.headers.get('X-Denoise-Why') || '';
         } catch (e) {
           if (tok !== LV.tok) return;
           if (k === 'denoise') { if (shown) LV.dnWhy = e.message || 'failed'; }   // said once, not asked again for this frame
+          else if (k === 'atlasdn') { want[k] = 'fail'; if (shown) LV.dnWhy = e.message || 'failed'; }   // the atlas without the panel follows
           else delete want[k];
         }
       }));
+      if (want.atlasdn === 'fail' && !bmp.atlas && !bmp.atlasdn && tok === LV.tok) return lvFetchLayers(tok, d, bmp, want);
       if (tok !== LV.tok) return;
       tkInd();
       if (!shown) return;           // a staged refresh is drawn by the swap that follows
@@ -8707,7 +9406,10 @@
     }
     function lvToggle() {
       if (S.mode !== 'view') { LV.on = true; if (S.sel < 0) select(0, true); openViewer(); }
-      else LV.on = !LV.on;
+      else {
+        LV.on = !LV.on;
+        if (LV.on && CMP.on) { cmpToggle(false); toast('Split compare closed: the library view (V) and compare (Q) do not share the screen'); }   // one of the two at a time
+      }
       LV.key = '';
       lvUpdate(true);
       lvRender();
@@ -9158,9 +9860,9 @@
       const [k, name, , , , , unit] = r, f = d.features, nz = d.noise;
       const v = k === 'noise_sigma' ? (fin(f.noise_sigma) ? f.noise_sigma : nz?.noise_sigma) :
         k === 'contrast' ? (fin(f.es_c50) && fin(f.es_n50) ? f.es_c50 - f.es_n50 : undefined) :
-        k === 'lum_r2post' ? (d.merged?.raw?.lum_r2post ?? f?.[k]) :
-        k === 'raw_gamma' ? (d.merged?.raw?.raw_gamma ?? d.merged?.raw_gamma ?? f?.[k]) :
-        f?.[k];
+          k === 'lum_r2post' ? (d.merged?.raw?.lum_r2post ?? f?.[k]) :
+            k === 'raw_gamma' ? (d.merged?.raw?.raw_gamma ?? d.merged?.raw_gamma ?? f?.[k]) :
+              f?.[k];
       if (v === undefined || v === null) return '';
       const lay = lvFeatLayers(k), s = lvScaleOf(ws, r), ok = fin(v);
       const int = ['tiles_c', 'tiles_n', 'ob_n'].includes(k), dp = k === 'noise_sigma' || k === 'noise_ref' || /^(hf|hp|ob)_/.test(k) ? 2 : 3;
@@ -9208,11 +9910,20 @@
       const cardTitle = isGated ? 'RAW Detail · Edge Gated' : title;
       const cov = Math.round(((d.merged?.raw?.raw_gamma ?? d.merged?.raw_gamma) || 1) * 100);
       const on = chips.some(c => LV.lay[c[0]]);
+      const nz = d.noise, ob = d.ob, st = d.steep, mp = d.maps;
+      // the card's right-hand fact, from the numbers the library returned (nothing is shown when its source is missing)
+      const sub = id === 'tiles' ? (st && fin(st.selected_c) ? `${st.selected_c} px selected` : '')
+        : id === 'edges' ? (st && fin(st.selected_n) ? `${st.selected_n} px selected` : '')
+          : id === 'points' ? (ob && fin(ob.n_points) ? `${ob.n_pass} of ${ob.n_points} pass` : '')
+            : id === 'noise' ? (nz && fin(nz.n_used) ? `${nz.n_used} flat blocks` : '')
+              : id === 'band' ? (mp?.band?.ok ? `ln ${lvF(mp.band.ln_lo, 1)}–${lvF(mp.band.ln_hi, 1)}` : '')
+                : id === 'tex' ? (mp?.tex?.ok ? `ln ${lvF(mp.tex.ln_lo, 1)}–${lvF(mp.tex.ln_hi, 1)}` : '')
+                  : id === 'defocus' ? (DF.d && dfReady() ? `σ ${DF.d.lo}–${DF.d.hi} px` : '') : '';
       const tb = id === 'tex' && LV.lay.tex ? ['b2', 'b3'].map(t => `<span class="qb${LV.tb === t ? ' cur' : ''}" data-lvtb="${t}" title="${t === 'b2' ? 'Fine texture band' : 'Coarse texture band'}">${t}</span>`).join('') : '';
       const head = chips.length
         ? chips.map(([k, n, t]) => lvChipBtn('lay:' + k, !!LV.lay[k], n, t)).join('') + tb
         : `<span class="lct">${esc(cardTitle)}</span>${isGated ? ` <span class="chip" style="background:#2e7d32">${cov}% coverage</span>` : ''}`;
-      return `<div class="lvc${on ? ' on' : ''}" style="--c:${col}"><div class="lch"><i class="sw"></i>${head}</div>${body}${!body ? `<div class="dim lcn">${esc(note)}</div>` : ''}</div>`;
+      return `<div class="lvc${on ? ' on' : ''}" style="--c:${col}"><div class="lch"><i class="sw"></i>${head}${sub ? `<span class="lcs">${esc(sub)}</span>` : ''}</div>${body}${!body ? `<div class="dim lcn">${esc(note)}</div>` : ''}</div>`;
     }
     function lvSide(d) {
       // without a view the message is on the panel canvas; on image (no canvas) the column says it
@@ -9309,7 +10020,8 @@
     const LV_MF = {
       fa_p: 'library p (JPEG, stored row)', es: 'burst focus score (edge steepness at the burst floor)',
       fa_tile75: 'tile steepness, 75th percentile', fa_hf: 'band-pass detail over grain', fa_ob: 'outline blur σ (px)',
-      lum_r2post: 'RAW fine detail: cross-plane correlation 0.15–0.25 cy/px', lum_z2_log10: 'RAW fine detail over read and shot noise (log10)'
+      lum_r2post: 'RAW fine detail: cross-plane correlation 0.15–0.25 cy/px', lum_z2_log10: 'RAW fine detail over read and shot noise (log10)',
+      x_E: 'RAW edge width: minus log2 of the edge width in sensor px (higher = narrower edges); the median when no edge was measured'
     };
     // the side panel's note on p_sharp: whether it is the merged model's P(sharp) (cpp rows, AF-box and AF+Subject modes)
     function mergedTag(fr) {
@@ -9395,14 +10107,14 @@
       ctx.fillStyle = '#0c0c0d'; ctx.fillRect(0, 0, cw, ch);
       const d = LV.data;
       LV.geo = LV.geo2 = null;
-      if (!d || !d.region || LV.path !== bsPath() || !LV.bmp.crop) return;
+      if (!d || !d.region || LV.path !== bsPath() || !lvHas('crop')) return;
       // RAW: the canvas splits into the crop above and the denoised panel below, same scale, same x, same rotation
       const dn = lvDn(d), lab = 20 * dpr, hh = dn ? Math.floor((ch - lab) / 2) : ch;
       const g = lvGeo({ width: cw, height: hh }, d, rot(curFrame()));
       LV.geo = g;
       lvApply(ctx, g);
       ctx.imageSmoothingEnabled = g.z < 1; ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(LV.bmp.crop, 0, 0);
+      lvBlit(ctx, 'crop');
       lvLayers(ctx, g.z);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       if (!dn) return;
@@ -9410,11 +10122,11 @@
       ctx.font = `600 ${11 * dpr}px Segoe UI, Tahoma, sans-serif`; ctx.textBaseline = 'middle';
       ctx.textAlign = 'left'; ctx.fillStyle = '#b8b8b8';
       ctx.fillText(d.denoise.label, Math.max(6 * dpr, g.ox), hh + lab / 2);
-      if (LV.bmp.denoise) {
+      if (LV.data.atlas ? LV.bmp.atlasdn : LV.bmp.denoise) {
         LV.geo2 = g2;
         lvApply(ctx, g2);
         ctx.imageSmoothingEnabled = g.z < 1; ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(LV.bmp.denoise, 0, 0);
+        lvBlit(ctx, 'denoise');
         ctx.setTransform(1, 0, 0, 1, 0, 0);
       } else {
         ctx.textAlign = 'center'; ctx.fillStyle = LV.dnWhy || d.denoise.why ? '#d08770' : '#8a8a8a';
@@ -9423,17 +10135,17 @@
     }
     // the layers in crop pixels; ctx maps crop pixels to canvas pixels, z canvas pixels per crop pixel
     function lvLayers(ctx, z) {
-      const d = LV.data, b = LV.bmp, L = LV.lay, dpr = window.devicePixelRatio || 1, px = 1 / z;
+      const d = LV.data, L = LV.lay, dpr = window.devicePixelRatio || 1, px = 1 / z;
       ctx.imageSmoothingEnabled = false;
-      if (L.grain && b.grain) ctx.drawImage(b.grain, 0, 0, b.grain.width * 2, b.grain.height * 2);
+      if (L.grain && lvHas('grain')) lvBlit(ctx, 'grain', 2);
       const ek = LV.gate === 'n' ? 'edges_n' : 'edges_c';
       if (L.defocus && dfReady()) dfLayer(ctx, z, d.region.x0, d.region.y0, [0, 0, d.region.w, d.region.h]);
-      if (L.band && b.band) ctx.drawImage(b.band, 0, 0);
+      if (L.band && lvHas('band')) lvBlit(ctx, 'band');
       const tk = LV.tb === 'b3' ? 'tex3' : 'tex2';
-      if (L.tex && b[tk]) ctx.drawImage(b[tk], 0, 0);
-      if (L.edges && b[ek]) ctx.drawImage(b[ek], 0, 0);
-      if (L.points && b.points) ctx.drawImage(b.points, 0, 0);
-      if (L.raw_mask && b.raw_mask) ctx.drawImage(b.raw_mask, 0, 0);
+      if (L.tex && lvHas(tk)) lvBlit(ctx, tk);
+      if (L.edges && lvHas(ek)) lvBlit(ctx, ek);
+      if (L.points && lvHas('points')) lvBlit(ctx, 'points');
+      if (L.raw_mask && lvHas('raw_mask')) lvBlit(ctx, 'raw_mask');
       if (L.blocks) {
         const n = d.noise.block;
         ctx.lineWidth = px; ctx.strokeStyle = 'rgba(140,210,255,.85)';
@@ -9534,6 +10246,8 @@
       ['#t-scores', 'H'], ['#t-bm', 'D'], ['#t-fmap', 'G'], ['#t-mbox', 'M'], ['#t-msub', 'M'], ['#t-set', 'O'], ['#t-help', '?'],
       ['#t-trk', 'T'], ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-osub', 'S'], ['[data-subjmode]', 'S'], ['#lt-rate', 'M'], ['#lt-fit', 'Z'], ['#lt-fmap', 'G'], ['#lt-bm', 'D'], ['#lt-scores', 'H'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', 'Z'], ['#t-info', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
       ['#cull-browse', 'B'], ['.rate [data-clear]', 'Delete'],
+      ['#t-stk', 'J'], ['#t-sec', 'J'], ['#t-cmp', 'Q'], ['#cmp-link', 'Shift+Q'], ['[data-cmpr]', 'Shift+Z'], ['#t-dock', 'Shift+D'],
+      ['[data-mk="p"]', 'P'], ['[data-mk="r"]', 'Shift+X'], ['[data-hero]', 'Shift+H'], ['[data-dockcopy]', 'C'],
       ['[data-lv="toggle"]', 'V'], ['[data-lv="close"]', 'V'], ['[data-lv="match"]', 'Shift+V'],
       ['[data-bs="close"]', 'R'], ['[data-bs="use"]', 'Shift+R'],
       ['[data-exif]', 'E'], ['[data-rxedit]', 'Shift+E'], ['[data-rmode]', 'M'], ['[data-ft]', 'L'],
@@ -9708,6 +10422,7 @@
       on('t-mv', MV.on); on('t-bm', BM.on); on('lt-bm', BM.on); mvSync();
       on('t-lv', LV.on); on('t-bs', BS.on); on('t-exif', EX.level > 0); on('t-fmap', FM.on);
       on('t-info', infoOn()); on('t-ltools', ltoolsOn());
+      on('t-stk', STK.on); on('t-sec', !STK.on); on('t-cmp', cmpOn()); on('t-dock', DK.mode !== 'off');
       ltoolsLabels(); panelIcons();
       on('t-strip', stripOn()); on('t-fd', FS.fd);
       const ex = document.getElementById('t-exif'); if (ex) ex.textContent = EX.level ? 'EXIF: ' + EX.NAMES[EX.level] : 'EXIF';
@@ -9818,7 +10533,7 @@
       }
     }
 
-    // ---------- Motion overlay (key N) ----------
+    // ---------- Pan Diff overlay (key N) ----------
     // Pan Diff (field/motion.py, GET /api/motion): the pan of the camera, the blobs that move against it and the track
     // of a seeded target through the burst of the frame on screen, drawn over the main image (in image pixels, so pan,
     // zoom and rotation follow). Every blob is a faint box with its id; the target is a box coloured by its state (ok
@@ -10152,9 +10867,9 @@
         const want = t === 'subj' && isOn && e.t !== 'subj';
         const off = t === 'subj' && !isOn && !(ftAvail(fr).includes('subj') || burstSubj(fr)) ? ' disabled title="No subject on this frame: select one with T"' : '';
         const nm = t === 'auto' ? `Auto` : FT_NAME[t];
-        const tt = t === 'auto' ? ' title="Auto: the view follows what Rating (M) uses"' : want ? ' title="Wanted target: not available on this frame, so the view follows the AF box"' : '';
+        const tt = t === 'auto' ? ' title="Auto: the view follows what the Rating mode uses (key M)"' : want ? ' title="Wanted target: not available on this frame, so the view follows the AF box"' : '';
         return `<button data-ft="${t}" class="${isOn ? 'on' : ''}${want ? ' want' : ''}"${off || tt}>${nm}</button>`;
-      }).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame. Auto: whatever the Rating (M) uses, AF box or Subject. AF box or Subject: your choice, kept until you press M (back to Auto) or choose Auto. The Subject is the selected subject (T), else the detector box of the source in use. L switches between Auto and the other target and re-zooms onto it. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until Z, fit or a zoom back onto the box. While the Subject loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box).')
+      }).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame. Auto: whatever the Rating mode uses, AF box or Subject. AF box or Subject: your choice, kept until you press M (back to Auto) or choose Auto. The Subject is the selected subject (T), else the detector box of the source in use. L switches between Auto and the other target and re-zooms onto it. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until Z, fit or a zoom back onto the box. While the Subject loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box).')
       b += `<h4>Focus levels</h4>`;
       b += row('Show levels', 'H', sw('data-set="scores"', S.showScores, 'Show the focus levels and P(sharp); hide them to rate blind'), '');
       b += row('Rating', 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, 'Which measurement sets the level: the AF box or the subject');
@@ -10164,7 +10879,9 @@
       b += row('Subject mode · Auto Seed', '', sw(`data-as="${ASET.on ? 0 : 1}"`, ASET.on, ast), ast);
       b += '<h4>Rating</h4>';
       const rtt = 'For building a labelled set of your own ratings: the grade buttons in the AF panel (1–4 grade, 5–7 situation tags, Delete clears), Shift+click in-focus mark, blind folders, the My ratings filters and the rating chips on thumbnails. Off: all of that is hidden and the keys do nothing; the ratings file is kept. Default on when the ratings file already holds ratings. Saved in the viewer config';
-      b += row('My ratings', '', sw(`data-rt="${RT.on ? 0 : 1}"`, RT.on, rtt), rtt);
+      b += row('Rating tools', '', sw(`data-rt="${RT.on ? 0 : 1}"`, RT.on, rtt), rtt);
+      const aat = 'In the image view, a pick (P), a reject (Shift+X) or a grade (1–4, or the grade buttons) moves on to the next frame, so one key per frame takes you through a folder. Clearing a mark or a grade, the tags (5–7), the hero (Shift+H) and the browser stay on the frame. Off: every key stays on the frame. Kept in this browser';
+      b += row('Auto-advance after pick, reject and grade', '', sw(`data-aa="${AA.on ? 0 : 1}"`, AA.on, aat), aat);
       if (!BS.noise) { BS.noise = 'matched'; bsNoise(); }
       const rn = 'Blur-scale swatches: Matched adds the noise of the frame on screen (its level, grain and brightness dependence) after the blur, so a blurred swatch looks as grainy as a real soft frame at the same ISO. Clean shows the blurred reference alone. Display only: no score changes. Saved in the viewer config';
       b += row('Reference noise', '', `<span class="seg"><button data-bnoise="matched"${on(BS.noise === 'matched')}>Matched</button><button data-bnoise="clean"${on(BS.noise === 'clean')}>Clean</button></span>`, rn);
@@ -10232,7 +10949,7 @@
         const dis = !!e.forced;
         const note = e.forced ? `Set by ${e.forced}, which wins over this setting. Unset the variable to choose here`
           : nn0 ? `No effect now: ${nn0}` : e.inert ? `No effect now: ${e.inert}` : '';
-        const opts = e.options.map(o => tk && o.v && !tkOn(o.v) ? Object.assign({}, o, { ok: false, why: 'switched off below' }) : o);
+        const opts = e.options.filter(o => !tk || !o.v || tkOrder().includes(o.v)).map(o => tk && o.v && !tkOn(o.v) ? Object.assign({}, o, { ok: false, why: 'switched off below' }) : o);
         const cant = opts.filter(o => !o.ok).map(o => `${o.label}: ${o.why}`);
         const tip = (note || e.help) + (cant.length ? '\n\nUnavailable here:\n' + cant.join('\n') : '');
         const lab = o => tk && !o.v ? 'Automatic → ' + (tkAuto() ? TK_NAME[tkAuto()] : '…') : o.label;
@@ -10247,10 +10964,10 @@
     // one on/off switch per tracker: K and the dropdown use only the ones left on (at least one stays on)
     function trackerRows() {
       let h = '';
-      for (const k of TK_ORDER) {
+      for (const k of tkOrder()) {
         const av = tkAvail(k), e = EN.list.find(v => v.id === 'tracker'), o = e && e.options.find(v => v.v === k);
         const why = av ? '' : (o && o.why) || 'not available in this viewer';
-        const cost = { combined: '185 ms', classic: '23 ms' }[k];
+        const cost = { combined: '200 ms', classic: '50 ms', landmark: '700 ms', pdiff: '120 ms' }[k];
         const tip = TK_TIP[k] + (why ? `\n\nUnavailable here: ${why}` : '');
         const on = tkOn(k);
         h += `<div class="srow" title="${esc(tip)}"><span>${esc(TK_NAME[k])}<span class="k">${cost}/frame</span>${why ? `<span class="xp blk" title="${esc(why)}">${esc(why.split(';')[0].replace(/ in \/\S+/, ' in the models folder'))}</span>` : `<span class="cd">${esc(TK_TIP[k].split('. ')[0])}</span>`}</span>` +
@@ -10352,6 +11069,7 @@
         if (d.occ) return switchOcc(d.occ === '1');
         if (d.nn) return switchNN(d.nn === '1');
         if (d.rt) return switchRT(d.rt === '1');
+        if (d.aa) { AA.on = d.aa === '1'; store.set('autoadv', AA.on); toast('Auto-advance: ' + (AA.on ? 'on' : 'off')); return setRender(); }
         if (d.sf) return switchSF(d.sf === '1');
         if (d.as) return switchAS(d.as === '1');
         if (d.mvx) { S.mvx = d.mvx === '1'; store.set('mvx', S.mvx); if (!S.mvx) mvToggle(false); tbSync(); return setRender(); }
@@ -10379,6 +11097,12 @@
       });
     }
     // the server's occluder-rejection state (/api/folder, /api/status)
+    // the Fusion Score's level cut-offs come from the server (field/merged.py LEVELS): the library view's chips and the help text
+    function setLevels(l) {
+      if (!Array.isArray(l) || l.length !== 3 || !l.every(fin)) return;
+      LV_P_MERGED.splice(0, 3, ...l);
+      for (const [i, v] of l.entries()) for (const el of document.querySelectorAll('.h-lv' + i)) el.textContent = v;
+    }
     function setOcc(o) {
       if (!o || !!o.on === S.occ.on) return;
       S.occ = { on: !!o.on };
@@ -10523,7 +11247,6 @@
         else if (e.target.dataset.xclose) $('#fpanel').classList.remove('open');
       });
       document.addEventListener('mousedown', e => { if (!e.target.closest('#fpanel, #fbtn')) $('#fpanel').classList.remove('open'); });
-      document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#fpanel').classList.remove('open'); });
       $('#filter').onchange = e => { S.filter = e.target.value; buildView(S.view[S.sel]?.file); $('#grid').focus(); };
       const grid = $('#grid');
       grid.addEventListener('click', e => {
@@ -10543,17 +11266,25 @@
       // keys change settings too (A, P, H, M, S, E, I, L): keep an open settings page in step
       window.addEventListener("keydown", e => { onKey(e); setRender(); tbSync(); });
       setupStage();
+      enginesLoad();   // the tracker list (K) is the same before and after the settings open
       setupCull();
       setupBlurScale();
       setupLibView();
+      setupStacks();
       setupTips(); hkSetup();
     }
     function onKey(e) {
       if (CU.open) return cullKey(e);       // the copy dialog takes every key, also those typed into its text field
+      // one Escape closes one layer: an open ⋯ menu or Filter panel first (also with the focus in one of its fields), then
+      // the rest of this function; the panels have no key listener of their own, so the viewer is not left by the same key
+      if (e.key === 'Escape') for (const id of ['#tmore', '#fpanel']) {
+        if ($(id).classList.contains('open')) { $(id).classList.remove('open'); return e.preventDefault(); }
+      }
       if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       // letter keys by Shift only, so Caps Lock does not turn b into Shift+B or disable f, z, x, …
       const k = /^[a-z]$/i.test(e.key) ? (e.shiftKey ? e.key.toUpperCase() : e.key.toLowerCase()) : e.key;
+      if (k === 'Escape' && CB.running && !$('#help').classList.contains('open') && !$('#settings').classList.contains('open')) { cbCancel(); return e.preventDefault(); }
       if (k === '?') { helpToggle(); return e.preventDefault(); }
       if ($('#help').classList.contains('open') && k === 'Escape') { $('#help').classList.remove('open'); return; }
       if ($('#settings').classList.contains('open') && k === 'Escape') { setOpen(false); return; }
@@ -10570,28 +11301,444 @@
         k: tkKind, s: subjModeCycle,
         m: () => setRating(S.rmode === 'sub' ? 'box' : 'sub'), M: () => mvToggle(),
         Delete: rateClear,
-        c: () => cullKeyC(e), C: () => cullKeyC(e),
+        p: () => markFrame('p'), X: () => markFrame('r'), H: heroSet, D: dockCycle,
+        c: () => cullKeyC(e), C: () => cullKeyC(e), P: cullPicks,
         Home: () => select(0, true), End: () => select(S.view.length - 1, true),
       };
       let fn;
       if (S.mode === 'browse') {
         fn = {
-          ArrowRight: () => select(Math.min(S.view.length - 1, S.sel + 1), true), ArrowLeft: () => select(Math.max(0, S.sel - 1), true),
-          ArrowDown: () => moveVert(1), ArrowUp: () => moveVert(-1), Enter: openViewer,
+          ArrowRight: () => STK.on ? stkMove(1, 0) : select(Math.min(S.view.length - 1, S.sel + 1), true),
+          ArrowLeft: () => STK.on ? stkMove(-1, 0) : select(Math.max(0, S.sel - 1), true),
+          ArrowDown: () => STK.on ? stkMove(0, 1) : moveVert(1), ArrowUp: () => STK.on ? stkMove(0, -1) : moveVert(-1), Enter: openViewer,
+          j: stkToggle,
         }[k] || common[k];
       } else {
         const cv = $('#vcanvas');
         const next = () => select(Math.min(S.view.length - 1, S.sel + 1), true), prev = () => select(Math.max(0, S.sel - 1), true);
         fn = {
           ArrowRight: next, ' ': next, ArrowDown: next, ArrowLeft: prev, Backspace: prev, ArrowUp: prev,
-          Escape: () => isNarrow() && INFO.ov ? toggleInfo() : TK.sel ? tkCancel() : closeViewer(), Enter: closeViewer,
+          Escape: () => CMP.on ? cmpToggle(false) : isNarrow() && INFO.ov ? toggleInfo() : TK.sel ? tkCancel() : closeViewer(), Enter: closeViewer,
+          q: () => cmpToggle(), Q: () => cmpLinkSet(), Z: cmpResetCycle, '[': () => CMP.on && cmpPartner(-1), ']': () => CMP.on && cmpPartner(1),
           i: toggleInfo, w: toggleStrip, y: toggleLtools, u: () => mvAnchorClear(false), U: () => mvAnchorClear(true),
-          z: viewFit,
-          x: () => zoomAt(2, cv.width / 2, cv.height / 2, false, true),
+          z: () => cmpUnl() && CMP.act === 'B' ? cmpKeyZoom('z') : viewFit(),
+          x: () => cmpUnl() && CMP.act === 'B' ? cmpKeyZoom('x') : zoomAt(2, cv.width / 2, cv.height / 2, false, true),
           l: () => ftCycle(1), L: () => ftCycle(-1),
         }[k] || common[k];
       }
       if (fn) { e.preventDefault(); fn(); }
+    }
+
+    // ---------- culling marks and heroes (P, Shift+X, Shift+H) ----------
+    // The user's own picks, rejects and hero frames, kept by the server in the persistent cache, per folder (GET and POST
+    // /api/marks). The page holds them per folder path: MK.m[dir][file] is 'p' (pick) or 'r' (reject); MK.h[dir] lists the
+    // hero files, at most one per burst. A mark is applied at once and rolled back when the server refuses it. They are
+    // marks only: nothing is copied or moved by them. The Show filter has Picked / Rejected / Unmarked. Marks that an older
+    // page kept in this browser (localStorage 'marks' and 'heroes') move to the server once, when their folder is opened.
+    const MK = { m: {}, h: {}, q: Promise.resolve() };
+    const markOf = fr => (fr && (MK.m[S.dir] || {})[fr.file]) || '';
+    const isHero = fr => !!fr && (MK.h[S.dir] || []).includes(fr.file);
+    const MARK_NAME = { p: 'Picked', r: 'Rejected' };
+    function mkHTML(fr) {
+      const m = markOf(fr);
+      return m ? `<span class="mk ${m === 'p' ? 'pk' : 'rj'}" title="${MARK_NAME[m]} (${m === 'p' ? 'P' : 'Shift+X'} again clears it)">${SVGI(m === 'p' ? 'ic-pick' : 'ic-reject')}</span>` : '';
+    }
+    // marksTouched: the marks or heroes of `files` changed; bring the grid cell, the stack cards, the strip item, the dock
+    // and the status line in step (the Picked / Rejected / Unmarked filters rebuild the view)
+    function marksTouched(files) {
+      if (['picked', 'rejected', 'unmarked'].includes(S.filter)) {
+        const prev = viewRefresh();
+        patchGrid(new Set(files));
+        viewSettle(prev);
+      } else {
+        for (const file of files) {
+          const k = S.view.findIndex(f => f.file === file), el = k >= 0 && cellEl(k);
+          if (el) { const sel = el.classList.contains('sel'); const n = htmlEl(cellHTML(S.view[k], k)); el.replaceWith(n); if (sel) n.classList.add('sel'); }
+        }
+        if (STK.on) renderStacks();
+      }
+      updateStatus();
+      if (S.mode === 'view') { dockPaint(curFrame()); drawStrip(); }
+    }
+    // the folder's marks from the server into MK (rows: {name: {pick, reject, hero}}); a pick and a reject never share a row
+    function marksFill(dir, rows) {
+      const m = {}, h = [];
+      for (const [f, e] of Object.entries(rows || {})) {
+        if (e.pick) m[f] = 'p'; else if (e.reject) m[f] = 'r';
+        if (e.hero) h.push(f);
+      }
+      if (Object.keys(m).length) MK.m[dir] = m; else delete MK.m[dir];
+      if (h.length) MK.h[dir] = h; else delete MK.h[dir];
+    }
+    // one POST per change, in order (a quick pick then reject cannot reach the server reversed); `undo` runs when it fails
+    function marksPost(dir, file, body, undo) {
+      MK.q = MK.q.then(async () => {
+        try {
+          const [code, j] = await postJSON('/api/marks', Object.assign({ d: dir, name: file }, body));
+          if (code !== 200) throw new Error(j.error || 'HTTP ' + code);
+          return true;
+        } catch (e) {
+          undo(); toast('Mark not saved: ' + e.message, true);
+          return false;
+        }
+      });
+      return MK.q;
+    }
+    // the folder's marks are loaded with the folder (openDir); localStorage marks of this folder go to the server once
+    async function marksLoad(dir, rows) {
+      marksFill(dir, rows);
+      let lm = {}, lh = {};
+      try { lm = store.get('marks', {}) || {}; lh = store.get('heroes', {}) || {}; } catch (e) { return false; }
+      const mine = lm[dir] || {}, hero = lh[dir] || [];
+      if (!(dir in lm) && !(dir in lh)) return false;
+      let ok = true;
+      for (const [f, k] of Object.entries(mine)) {
+        if (rows && rows[f] && (rows[f].pick || rows[f].reject)) continue;   // the server's mark wins
+        const [code] = await postJSON('/api/marks', { d: dir, name: f, pick: k === 'p' ? 1 : 0, reject: k === 'r' ? 1 : 0 }).catch(() => [0]);
+        if (code === 200) { (MK.m[dir] || (MK.m[dir] = {}))[f] = k; } else ok = false;
+      }
+      for (const f of hero) {
+        if (rows && rows[f] && rows[f].hero) continue;
+        const [code] = await postJSON('/api/marks', { d: dir, name: f, hero: 1 }).catch(() => [0]);
+        if (code === 200) { if (!(MK.h[dir] || (MK.h[dir] = [])).includes(f)) MK.h[dir].push(f); } else ok = false;
+      }
+      if (!ok) return true;                                  // the rest is tried again at the next open
+      delete lm[dir]; delete lh[dir];
+      if (Object.keys(lm).length) store.set('marks', lm); else try { localStorage.removeItem('afv.marks'); } catch (e) { }
+      if (Object.keys(lh).length) store.set('heroes', lh); else try { localStorage.removeItem('afv.heroes'); } catch (e) { }
+      return true;
+    }
+    // pick and reject exclude each other (the server too): a mark replaces the other one; the same mark again clears it
+    function markFrame(kind) {
+      const fr = curFrame(); if (!fr || !fr.file) return;
+      const dir = S.dir, file = fr.file, d = MK.m[dir] || (MK.m[dir] = {}), was = d[file] || '';
+      const now = was === kind ? '' : kind;
+      if (now) d[file] = now; else delete d[file];
+      if (!Object.keys(d).length) delete MK.m[dir];
+      marksTouched([file]);
+      marksPost(dir, file, { pick: now === 'p' ? 1 : 0, reject: now === 'r' ? 1 : 0 }, () => {
+        const e = MK.m[dir] || (MK.m[dir] = {});
+        if (was) e[file] = was; else delete e[file];
+        if (!Object.keys(e).length) delete MK.m[dir];
+        if (S.dir === dir) marksTouched([file]);
+      });
+      if (now) advanceAfter(fr);
+    }
+    // the hero of a burst is the frame its stack card shows on top: yours (Shift+H), else the best of the burst while the
+    // scores are shown, else the first frame; Shift+H on the hero removes it. One hero per burst: setting one clears the
+    // burst's previous hero with a second POST
+    function heroSet() {
+      const fr = curFrame(); if (!fr || !fr.file) return;
+      const dir = S.dir, b = fr.burst != null ? S.bursts.get(fr.burst) : null;
+      if (!b || b.n < 2) return toast('A hero is the frame a burst shows on its stack; this frame is not in a burst');
+      const old = (MK.h[dir] || []).slice(), l = old.slice(), touched = [fr.file], cleared = [];
+      const was = l.includes(fr.file);
+      for (const f of l.slice()) if (f !== fr.file && (S.frames.get(f) || {}).burst === fr.burst) { l.splice(l.indexOf(f), 1); touched.push(f); cleared.push(f); }
+      if (was) l.splice(l.indexOf(fr.file), 1); else l.push(fr.file);
+      if (l.length) MK.h[dir] = l; else delete MK.h[dir];
+      marksTouched(touched);
+      const undo = () => { if (old.length) MK.h[dir] = old; else delete MK.h[dir]; if (S.dir === dir) marksTouched(touched); };
+      for (const f of cleared) marksPost(dir, f, { hero: 0 }, undo);
+      marksPost(dir, fr.file, { hero: was ? 0 : 1 }, undo);
+      toast(was ? 'Hero removed' : `Hero of burst ${fr.burst}: ${fr.file}`);
+    }
+    // Auto-advance (Settings, on by default): in the image view, a pick, a reject or a grade moves on to the next frame, so a
+    // pass through a folder is one key per frame. Clearing a mark, the tags and the browser stay where they are.
+    const AA = { on: store.get('autoadv', true) !== false };
+    function advanceAfter(fr) {
+      if (!AA.on || S.mode !== 'view' || curFrame() !== fr || S.sel >= S.view.length - 1) return;
+      select(S.sel + 1, true);
+    }
+
+    // ---------- the dock under the image: culling row and rating bar (Shift+D cycles) ----------
+    const DOCK_MODES = ['both', 'rate', 'cull', 'off'];
+    const DOCK_NAME = { both: 'culling and rating', rate: 'rating only', cull: 'culling only', off: 'hidden' };
+    const DK = { mode: DOCK_MODES.includes(store.get('dock', 'both')) ? store.get('dock', 'both') : 'both' };
+    function dockHTML(fr) {
+      if (!fr || !fr.file || DK.mode === 'off') return '';
+      let h = '';
+      if (DK.mode !== 'rate') {
+        const m = markOf(fr), hero = isHero(fr), d = MK.m[S.dir] || {};
+        const pk = Object.values(d).filter(v => v === 'p').length, rj = Object.values(d).filter(v => v === 'r').length;
+        h += `<div id="dockCull"><button class="pk${m === 'p' ? ' on' : ''}" data-mk="p" aria-pressed="${m === 'p'}" title="Pick (P): mark this frame as a keeper (again: clear the mark)${AA.on ? '; then go to the next frame (Auto-advance, Settings)' : ''}. Marks only; nothing is copied.">${SVGI('ic-pick')}Pick${KL('P')}</button>` +
+          `<button class="rj${m === 'r' ? ' on' : ''}" data-mk="r" aria-pressed="${m === 'r'}" title="Reject (Shift+X): mark this frame as a reject (again: clear the mark)${AA.on ? '; then go to the next frame (Auto-advance, Settings)' : ''}. Marks only; nothing is deleted.">${SVGI('ic-reject')}Reject${KL('⇧X')}</button>` +
+          `<button class="hr${hero ? ' on' : ''}" data-hero="1" aria-pressed="${hero}" title="Hero (Shift+H): make this frame the one its burst shows on top of its stack (again: remove)">${SVGI('ic-star')}Hero${KL('⇧H')}</button>` +
+          `<button data-dockcopy="1" title="Copy to folder (C): copy this frame into a folder (press C twice for the last used folder)">Copy…${KL('C')}</button>` +
+          (CB.running ? `<button data-cbcancel="1" title="Cancel the copy of picks (Esc): frames already copied stay in the folder">Cancel copy${KL('Esc')}</button>`
+            : `<button data-copypicks="1"${pk ? '' : ' disabled'} title="Copy picks (Shift+P): copy every picked frame of this folder into a folder you choose, in one batch (${pk} picked). Frames already there are skipped, and so are those whose name belongs to a different file there (never overwritten); progress shows in the top bar, Esc cancels">Copy picks…${KL('⇧P')}</button>`) +
+          `<span class="lb">${pk} picked · ${rj} rejected in this folder</span></div>`;
+      }
+      if (DK.mode !== 'cull') { const r = rateBar(fr); if (r) h += `<div id="dockRate">${r}</div>`; }
+      return h;
+    }
+    function dockPaint(fr) {
+      const dk = $('#dock');
+      dk.innerHTML = dockHTML(fr);
+      dk.classList.toggle('on', !!dk.innerHTML);
+    }
+    function dockCycle() {
+      DK.mode = DOCK_MODES[(DOCK_MODES.indexOf(DK.mode) + 1) % DOCK_MODES.length];
+      store.set('dock', DK.mode);
+      dockPaint(S.mode === 'view' ? curFrame() : null);
+      toast('Dock: ' + DOCK_NAME[DK.mode]);
+      relayoutViewer();
+    }
+
+    // ---------- Stacks (J): one card per burst in the browser ----------
+    // A card is a deck of the burst's frames (the hero on top, two plain layers behind it, fanned out on hover) and a few
+    // facts. Click selects the hero, double-click or Enter opens it; the arrows move between cards. Sections (the same J)
+    // is the grid of every frame under burst headers. Stacks is the default; the choice is remembered ('stacks').
+    const STK = { on: store.get('stacks', true) !== false };
+    function stkCards() {
+      const out = [];
+      S.view.forEach((f, k) => {
+        const c = out[out.length - 1];
+        if (c && f.burst != null && c.burst === f.burst) c.ks.push(k); else out.push({ burst: f.burst ?? null, ks: [k] });
+      });
+      return out;
+    }
+    function stkHero(c) {
+      const fs = c.ks.map(k => S.view[k]);
+      let i = fs.findIndex(isHero), man = i >= 0;
+      if (i < 0 && scoresOn()) i = fs.findIndex(f => f.rank === 1 && f.n_ranked >= 2);
+      return { k: c.ks[Math.max(i, 0)], man, top: i >= 0 };
+    }
+    function stkCardHTML(c) {
+      const h = stkHero(c), f0 = S.view[h.k], f = S.frames.get(f0.file) || f0, sc = scoresOn(), n = c.ks.length;
+      const b = c.burst != null ? S.bursts.get(c.burst) : null, tr = thumbRot(f);
+      let pk = 0, rj = 0;
+      for (const k of c.ks) { const m = markOf(S.view[k]); if (m === 'p') pk++; else if (m === 'r') rj++; }
+      const rows = [];
+      const t = (b ? b.start : f.time) || '';
+      if (t) rows.push(['Time', esc(t.slice(11, 22))]);
+      if (b && n > 1 && fin(b.fps)) rows.push(['Rate', `${fmt(b.fps, 1)} fps · ${fmt(b.dur_ms / 1000, 2)} s`]);
+      if (sc && b) rows.push(['Sharp', `${b.level_sharp ?? 0} of ${b.n - (b.lost || 0)}`]);
+      if (pk || rj) rows.push(['Marks', [pk ? pk + ' picked' : '', rj ? rj + ' rejected' : ''].filter(Boolean).join(' · ')]);
+      rows.push(['Hero', esc(f.file)]);
+      return `<div class="sk" data-k="${h.k}" data-k0="${c.ks[0]}" data-k1="${c.ks[n - 1]}" title="${esc(b && n > 1 ? `Burst ${b.burst}, ${n} frames. Click: select the hero frame; double-click: open it` : f.file)}">` +
+        `<div class="deck">${n > 1 ? '<i></i><i></i>' : ''}<div class="im${sc && f.level === 'sharp' ? ' sharp' : ''}">` +
+        `<img loading="lazy" decoding="async"${tr.img ? ` style="${tr.img}"` : ''} src="${url('thumb', f.file)}" alt="">` +
+        `${h.man || h.top ? `<span class="hb">${SVGI('ic-star')}</span>` : ''}${n > 1 ? `<span class="nb">${n}</span>` : ''}${mkHTML(f)}</div></div>` +
+        `<div class="side"><div class="ttl">${b && n > 1 ? `Burst ${b.burst}` : esc(f.file)}${b && n > 1 ? ` <span>· ${n} frames</span>` : ''}</div>` +
+        `<div class="kv">${rows.map(r => `<span>${r[0]}</span><span>${r[1]}</span>`).join('')}</div></div></div>`;
+    }
+    function renderStacks() {
+      const g = $('#burstStacksGrid'), st = g.scrollTop, cards = stkCards();
+      g.innerHTML = cards.length ? cards.map(stkCardHTML).join('')
+        : `<p class="note">${S.loading ? 'Loading the folder…' : S.list.length ? 'No frames match the filter.' : 'No CR3 or JPG files in this folder.'}</p>`;
+      stkSel(false);
+      g.scrollTop = st;
+    }
+    function stkSel(scroll) {
+      const g = $('#burstStacksGrid');
+      g.querySelectorAll('.sk.sel').forEach(e => e.classList.remove('sel'));
+      for (const e of g.querySelectorAll('.sk')) {
+        if (S.sel >= +e.dataset.k0 && S.sel <= +e.dataset.k1) { e.classList.add('sel'); if (scroll) e.scrollIntoView({ block: 'nearest' }); break; }
+      }
+    }
+    // the arrows in the Stacks view: dx cards sideways, dy rows up or down (the column count is the grid's)
+    function stkMove(dx, dy) {
+      const cards = stkCards(); if (!cards.length) return;
+      const g = $('#burstStacksGrid'), cols = Math.max(1, getComputedStyle(g).gridTemplateColumns.split(' ').length);
+      let i = cards.findIndex(c => S.sel >= c.ks[0] && S.sel <= c.ks[c.ks.length - 1]);
+      if (i < 0) i = 0;
+      i = Math.min(cards.length - 1, Math.max(0, i + dx + dy * cols));
+      select(stkHero(cards[i]).k, true);
+    }
+    function setStacks(on, init) {
+      STK.on = !!on;
+      if (!init) store.set('stacks', STK.on);
+      $('#main').classList.toggle('stacks', STK.on);
+      $('#t-stk').classList.toggle('on', STK.on); $('#t-sec').classList.toggle('on', !STK.on);
+      $('#cardScaleL').style.display = STK.on ? '' : 'none';
+      if (STK.on) { renderStacks(); stkSel(true); } else cellEl(S.sel)?.scrollIntoView({ block: 'nearest' });
+    }
+    const stkToggle = () => setStacks(!STK.on);
+
+    // ---------- Split Compare (Q): this frame left (A), a partner frame right (B) ----------
+    // The partner is drawn on #ccanvas over the right part of the image, a draggable divider between them. [ and ] choose
+    // the partner, Esc or Q leave. The partner uses its preview bitmap and the full-size one once the zoom needs it.
+    // Linked (the default), B follows A: the same pan and zoom plus the offset CMP.off (dx, dy in image pixels, zr the zoom
+    // ratio) that a relink or a reset left between them. Unlinked (Shift+Q), each half has its own view: A the normal one,
+    // B CMP.pv; a click on a half makes it the active one (CMP.act) and pan, zoom and the keys z and x move only that half.
+    // Relinking keeps the offset the halves have then. Reset (Shift+Z cycles, or the buttons) centres both halves on the
+    // chosen target at the active half's zoom.
+    const CMP = { on: false, file: null, x: 0.5, bmp: null, tok: 0, fullFor: null, link: true, act: 'A', pv: null, off: { dx: 0, dy: 0, zr: 1 }, rt: -1, sk: '', hk: '', drag: null };
+    const CMP_RESETS = [['subj', 'Subject'], ['ctr', 'Centre'], ['af', 'AF zone']];   // the reset targets, in Shift+Z cycle order
+    function cmpOn() { return CMP.on && S.mode === 'view'; }
+    const cmpUnl = () => cmpOn() && !CMP.link;
+    function cmpFrame() { const f0 = CMP.file && S.view.find(f => f.file === CMP.file); return f0 ? (S.frames.get(f0.file) || f0) : null; }
+    // the burst position of a frame for the corner labels: the number of its "frame k" (negative in a pre-capture buffer), '' outside a burst
+    function cmpNo(fr) { const o = fr && burstSpot(fr); return o ? (o.pc && o.k > 0 ? '+' : '') + o.k : ''; }
+    function cmpToggle(on = !CMP.on) {
+      if (on && S.mode !== 'view') return toast('Split compare works in the image view (Enter opens a frame)');
+      if (on && S.view.length < 2) return toast('Split compare needs a second frame in the view');
+      if (on && LV.on) {                    // one of the two at a time: compare takes the screen, the library view closes
+        LV.on = false; LV.key = ''; lvUpdate(true); lvRender(); render();
+        toast('Library view closed: compare (Q) and the library view (V) do not share the screen');
+      }
+      CMP.on = !!on;
+      if (on) { if (!CMP.file || CMP.file === S.view[S.sel]?.file) { CMP.file = null; cmpPartner(1); } else cmpLoad(); }
+      else { CMP.bmp = null; CMP.tok++; CMP.fullFor = null; Object.assign(CMP, { link: true, act: 'A', pv: null, off: { dx: 0, dy: 0, zr: 1 }, rt: -1, drag: null }); }
+      cmpPaint();
+    }
+    function cmpPartner(d) {
+      const cur = S.view[S.sel]?.file; if (!cur || S.view.length < 2) return;
+      let k = CMP.file ? S.view.findIndex(f => f.file === CMP.file) : S.sel;
+      if (k < 0) k = S.sel;
+      do { k = (k + d + S.view.length) % S.view.length; } while (S.view[k].file === cur);
+      CMP.file = S.view[k].file; CMP.fullFor = null;
+      cmpLoad();
+    }
+    async function cmpLoad(full) {
+      const file = CMP.file, tok = ++CMP.tok;
+      if (!file) return;
+      try {
+        const b = await bmpGet(url(full ? 'full' : 'prvw', file));
+        if (tok !== CMP.tok || file !== CMP.file) return;
+        CMP.bmp = b; if (full) CMP.fullFor = file;
+        cmpPaint();
+      } catch (e) { }
+    }
+    // the view the partner is drawn with: its own while unlinked, else A's pan and zoom plus the offset (fit stays fit)
+    function cmpView(cv, fr) {
+      if (!CMP.link && CMP.pv) return CMP.pv.fit ? fitView(cv, fr, CMP.bmp) : CMP.pv;
+      const v = V.view;
+      if (v.fit) return fitView(cv, fr, CMP.bmp);
+      const o = CMP.off;
+      return { z: v.z * o.zr, cx: v.cx + o.dx, cy: v.cy + o.dy, fit: false, dw: v.dw };
+    }
+    // Link (Shift+Q): unlinking gives B its own copy of the view it has now; relinking keeps the pan and zoom ratio the
+    // halves have then as the offset (zero when either half is at fit)
+    function cmpLinkSet(on = !CMP.link) {
+      if (!cmpOn() || on === CMP.link) return;
+      const fr = cmpFrame(), a = baseView();
+      if (!fr || !a) return;
+      if (on) {
+        const pv = CMP.pv;
+        CMP.off = a.fit || !pv || pv.fit ? { dx: 0, dy: 0, zr: 1 } : { dx: pv.cx - a.cx, dy: pv.cy - a.cy, zr: pv.z / a.z };
+        CMP.pv = null;
+      } else CMP.pv = { ...cmpView($('#ccanvas'), fr) };
+      CMP.link = on; CMP.act = 'A'; CMP.drag = null;
+      toast(on ? 'Linked: both halves pan and zoom together' : 'Unlinked: a click picks the half that moves; Shift+Q links again');
+      cmpPaint();
+    }
+    // the half under the pointer: 'A' left of the divider, 'B' right of it
+    function cmpSide(e) { const r = $('#vcanvas').getBoundingClientRect(); return e.clientX - r.left < CMP.x * r.width ? 'A' : 'B'; }
+    // a zoom of the unlinked partner that keeps the display point (sx, sy) (device px of the canvas) fixed; at fit the half is fitted
+    function cmpZoomAt(z, sx, sy) {
+      const cv = $('#vcanvas'), fr = cmpFrame();
+      if (!fr || !CMP.pv || !CMP.bmp) return;
+      const v = cmpView($('#ccanvas'), fr), fit = fitView(cv, fr, CMP.bmp);
+      if (z <= fit.z * 1.001) { CMP.pv = fit; return cmpPaint(); }
+      const px = (sx - cv.width / 2) / v.z + v.cx, py = (sy - cv.height / 2) / v.z + v.cy;
+      CMP.pv = { z, cx: px - (sx - cv.width / 2) / z, cy: py - (sy - cv.height / 2) / z, fit: false, dw: fit.dw };
+      cmpPaint();
+    }
+    // z and x on the unlinked partner: z toggles fit and the saved zoom (100 %), x zooms to 200 %, both on the centre
+    function cmpKeyZoom(key) {
+      const cv = $('#vcanvas'), fr = cmpFrame();
+      if (!fr || !CMP.pv || !CMP.bmp) return;
+      cmpZoomAt(key === 'x' ? 2 : CMP.pv.fit ? V.zpct || 1 : 0, cv.width / 2, cv.height / 2);
+    }
+    // where a reset puts the view of frame fr: {c: the point (display-space image pixels), t: the target used}. Subject is
+    // the tracked or fetched subject box, else the AF zone; AF zone is the single AF box; Centre is the image centre. A
+    // target the frame lacks falls back to the next one (Subject, AF zone, Centre).
+    function cmpTarget(fr, kind, bmp) {
+      const d = viewDims(fr, bmp);
+      const sj = () => { const b = trkBox(fr) || subjBox(fr), q = b && rotBox(b, fr.img_w || 8192, fr.img_h || 5464, rot(fr)); return q ? [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2] : null; };
+      const order = kind === 'subj' ? [['subj', sj], ['af', () => afCenter(fr)]] : kind === 'af' ? [['af', () => afCenter(fr)]] : [];
+      for (const [t, f] of order) { const c = f(); if (c) return { c, t }; }
+      return { c: [d[0] / 2, d[1] / 2], t: 'ctr' };
+    }
+    function cmpReset(kind) {
+      const fa = curFrame(), fb = cmpFrame(), a = baseView();
+      if (!cmpOn() || !fa || !fb || !a || !CMP.bmp) return;
+      const bv = cmpView($('#ccanvas'), fb), src = !CMP.link && CMP.act === 'B' ? bv : a;
+      const z = src.fit ? targetFitZoom(fa) || 1 : src.z;   // from fit, the zoom of a target fit (100 % without a target box)
+      const ta = cmpTarget(fa, kind, V.bmp), tb = cmpTarget(fb, kind, CMP.bmp);
+      CMP.rt = CMP_RESETS.findIndex(r => r[0] === kind);
+      V.zs = null; V.sw = null;
+      setView({ z, cx: ta.c[0], cy: ta.c[1], fit: false, dw: Math.max(...viewDims(fa, V.bmp)), anchor: kind === 'ctr' ? { k: 'pt' } : anchorAt(fa, ta.c[0], ta.c[1]) });
+      if (CMP.link) CMP.off = { dx: tb.c[0] - ta.c[0], dy: tb.c[1] - ta.c[1], zr: 1 };
+      else CMP.pv = { z, cx: tb.c[0], cy: tb.c[1], fit: false, dw: Math.max(...viewDims(fb, CMP.bmp)) };
+      const nm = Object.fromEntries(CMP_RESETS), miss = [['A', ta], ['B', tb]].filter(([, t]) => t.t !== kind).map(([h, t]) => `${h} has no ${nm[kind]}, used ${nm[t.t]}`);
+      toast(`Reset: both halves on ${nm[kind]}${miss.length ? ' (' + miss.join('; ') + ')' : ''}`);
+      cmpPaint();
+    }
+    function cmpResetCycle() { if (cmpOn()) cmpReset(CMP_RESETS[(CMP.rt + 1) % CMP_RESETS.length][0]); }
+    // the Compare bar: the link toggle and the reset targets (written only when its text changes, so a click is not lost to a repaint)
+    function cmpBar() {
+      const kl = KL, ln = CMP.link;
+      const h = `<button id="cmp-link" class="${ln ? 'on' : ''}" aria-pressed="${ln}" title="${ln ? 'Linked (Shift+Q): both halves pan and zoom together. Press to unlink: each half then has its own pan and zoom, and a click on a half picks the one that moves.' : 'Unlinked (Shift+Q): a click on a half picks the one that pan and zoom move; relinking keeps the offset the halves have then.'}"><svg class="tbi" aria-hidden="true"><use href="#${ln ? 'ic-link' : 'ic-unlink'}" /></svg>${ln ? 'Linked' : 'Unlinked'}${kl('⇧Q')}</button>` +
+        `<span class="d">Reset:</span>` +
+        CMP_RESETS.map(([k, l], i) => `<button data-cmpr="${k}" class="${CMP.rt === i ? 'on' : ''}" title="Reset to ${l} (Shift+Z): centre both halves on ${k === 'subj' ? 'the tracked subject box, else the AF zone' : k === 'ctr' ? 'the image centre' : 'the AF zone'} of their frame, at the zoom of ${ln ? 'the view' : 'the active half'}. Shift+Z cycles the targets. A half without that target falls back to the next one.">${l}</button>`).join('') + kl('⇧Z') +
+        `<span class="d">· [ ] partner · Esc leaves</span>`;
+      const lab = $('#cmplab');
+      if (CMP.hk !== h) { CMP.hk = h; lab.innerHTML = h; }
+    }
+    function cmpPaint() {
+      const st = $('#stage'), cv = $('#ccanvas'), bar = $('#cmpbar'), on = cmpOn();
+      st.classList.toggle('cmp', on);
+      st.classList.toggle('unl', on && !CMP.link);
+      $('#t-cmp').classList.toggle('on', on);
+      const cur = S.view[S.sel]?.file;
+      if (on && cur && CMP.file === cur) { cmpPartner(1); return; }
+      const sk = on ? cur + '|' + CMP.file : '';   // the strip marks A and B: redraw its items when the pair changes
+      if (sk !== CMP.sk) { CMP.sk = sk; if (S.mode === 'view') { stripRender(true); const fr = shownFrame(); if (fr) { TKS.key = ''; ticksRefresh(fr); } } }
+      if (!on || !V.view) return;
+      const vc = $('#vcanvas');
+      cv.style.left = vc.offsetLeft + 'px'; cv.style.top = vc.offsetTop + 'px'; cv.style.width = vc.offsetWidth + 'px'; cv.style.height = vc.offsetHeight + 'px';
+      const x = Math.round(CMP.x * vc.offsetWidth);
+      cv.style.clipPath = `inset(0 0 0 ${x}px)`;
+      bar.style.left = (vc.offsetLeft + x) + 'px';
+      const fb = cmpFrame(), fa = curFrame();
+      if (CMP.bmp && fb) {
+        const view = cmpView(cv, fb);
+        if (!view.fit && CMP.fullFor !== CMP.file && view.z * (fb.img_w || CMP.bmp.width) / CMP.bmp.width > 1.5) cmpLoad(true);
+        drawFrame(cv, CMP.bmp, fb, view);
+      }
+      const lab = (id, h, f) => { const el = $(id), n = cmpNo(f); el.innerHTML = `<b>${h}</b>${esc(f ? f.file : '')}${n ? ' · #' + esc(n) : ''}`; return el; };
+      const la = lab('#cmpa', 'A', fa), lb = lab('#cmpb', 'B', fb), un = !CMP.link;
+      la.style.left = (vc.offsetLeft + 6) + 'px'; la.style.top = (vc.offsetTop + 6) + 'px'; la.style.maxWidth = Math.max(60, x - 14) + 'px';
+      lb.style.left = (vc.offsetLeft + x + 6) + 'px'; lb.style.top = (vc.offsetTop + 6) + 'px'; lb.style.maxWidth = Math.max(60, vc.offsetWidth - x - 14) + 'px';
+      la.classList.toggle('act', un && CMP.act === 'A'); lb.classList.toggle('act', un && CMP.act === 'B');
+      const ac = $('#cmpact'), b = un && CMP.act === 'B';
+      ac.classList.toggle('b', b);
+      ac.style.top = vc.offsetTop + 'px'; ac.style.height = vc.offsetHeight + 'px';
+      ac.style.left = (vc.offsetLeft + (b ? x : 0)) + 'px'; ac.style.width = (b ? vc.offsetWidth - x : x) + 'px';
+      cmpBar();
+    }
+    function cmpDrag(e) {
+      const vc = $('#vcanvas'), r = vc.getBoundingClientRect();
+      CMP.x = Math.min(0.97, Math.max(0.03, (e.clientX - r.left) / r.width));
+      cmpPaint();
+    }
+
+    function setupStacks() {
+      const w = Math.min(480, Math.max(200, +store.get('cardscale', 260) || 260));
+      document.documentElement.style.setProperty('--burst-card-min-width', w + 'px');
+      $('#cardScale').value = w;
+      $('#cardScale').oninput = e => { document.documentElement.style.setProperty('--burst-card-min-width', e.target.value + 'px'); store.set('cardscale', +e.target.value); };
+      $('#t-stk').onclick = e => { e.currentTarget.blur(); setStacks(true); };
+      $('#t-sec').onclick = e => { e.currentTarget.blur(); setStacks(false); };
+      const g = $('#burstStacksGrid');
+      g.addEventListener('click', e => { const c = e.target.closest('.sk'); if (c) select(+c.dataset.k, false); g.focus(); });
+      g.addEventListener('dblclick', e => { if (e.target.closest('.sk')) openViewer(); });
+      setStacks(STK.on, true);
+      $('#t-cmp').onclick = e => { e.currentTarget.blur(); cmpToggle(); };
+      $('#cmpbar').addEventListener('mousedown', e => {
+        e.preventDefault();
+        const mv = ev => cmpDrag(ev), up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); };
+        document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
+      });
+      $('#t-dock').onclick = dockCycle;
+      document.addEventListener('click', e => {
+        const b = e.target.closest('#dockCull button');
+        if (!b) return;
+        if (b.dataset.mk) markFrame(b.dataset.mk); else if (b.dataset.hero) heroSet(); else if (b.dataset.dockcopy) cullKeyC({ repeat: false }); else if (b.dataset.copypicks) cullPicks(); else if (b.dataset.cbcancel) cbCancel();
+        b.blur();
+      });
     }
 
     // ---------- Full screen (F, the Full button) ----------
