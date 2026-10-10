@@ -284,6 +284,27 @@ Numbers: AUC on the 854 set (839 rows, target a, **human** labels), burst-bootst
   picked reading's verdict, 10 soft): AUC 0.995 (Ru 0.358); FB median s 1.31 sensor px, user-soft tiles 7.7.
   State texture (core share > 0.5) on 121 of 179 AF boxes.
 
+## 5d. Noedge frames and AF zone expansion (2026-10-11; design `notes/eagle/2026-10-11-af-zone-expansion-design.md`)
+
+- Spot 9 (**human**, 24 JPEG-noedge Eye-AF face frames, ISO 3200-25600): 19/24 sharp or mid; box rescue p AUC 0.615
+  [0.333, 0.879]; rescue-soft items 0 of 6 graded soft. Box core = few lash/lid px, se ~0.56.
+- Round 7 noedge (**human**, mostly birds): rescue stratum 35: soft 28 / mid 3 / sharp 1 / skip 3; noedge_none 15/15
+  soft; rescue-sharp level 0/4 graded sharp (killed).
+- R52_1504 (**agent**, sparrow): not a bug; AF box on forehead/brow, 0 edge tiles; library contrast tiles from a glasses
+  rim; maker-note AFTrackingArea lies on the eye outside the box. AFTrackingArea coordinate mapping not yet in code.
+- Depth reach (derived, checked numerically 277 vs 275 px exact): edges within r_depth = 4 N fd sigma_tol / (slope f)
+  sensor px of the aimed point differ in defocus sigma by <= sigma_tol on a continuous surface of |dz/dx| <= slope;
+  pitch cancels. RF50 f/1.4 at 1.65 m: 277 px (~1 Eye-AF box), 12.9 mm depth; 500 mm f/7.1 at 20 m: 1704 px.
+  Occlusions (twig, rim, strand) break it: needs the subject mask and a per-component consistency check.
+- Glasses rim at f/1.4, 1.65 m, vertex 12 mm: delta sigma ~0.46 px (derived).
+- Synthetic rule comparison (proto `2026-10-11-zone-expansion.py`, 8 seeds, ISO 6400/12800): sharpest window in reach
+  (Anchor Zone / Subject Tiles logic) reads 0.40-0.43 (false sharp) on backfocus and twig-only scenes; nearest window
+  without a subject gate reads 1.2-1.5 on backfocus (truth 2.5); nearest window on subject had 1/8 false sharp (0.44)
+  at ISO 12800 by window hopping; grown zone on subject: focus 0.99, backfocus 2.73 at ISO 6400 (3/8 coverage each),
+  abstains on twig-only. Coverage, not bias, is the cost at C/sigma_n ~2.
+- Coarse-scale (SC 3 half px) step gradient peak vs blur: 0.93 at s 2.5, 0.78 at s 5 (rel. s 0.8); fine scale 0.59:
+  select or stop on coarse evidence, never on fine.
+
 ## 6. Open questions
 
 - RAW Edge Width: does it add to the Fusion Score with its own Ln interaction (LOBO, 785 rows), keep ISO >= 6400, and
