@@ -3,7 +3,7 @@ name = "spot8"
 title = "Spot check 8"
 mode = "blind"
 seed = 20261017          # item shuffle seed (no two frames of a burst next to each other)
-exclusion = "error"      # only frames never shown or graded
+exclusion = "allow"      # the frames were shown in earlier rounds: this round re-grades them on purpose
 instruction = "Rate the highlighted edges"
 dir = "${MAGPIE_SCRATCH}/spot8/round"
 
