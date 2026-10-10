@@ -3491,6 +3491,27 @@
       background: transparent;
     }
 
+    /* the press marker: an amber triangle above the press tick (frame 0) and above the notch of the fill bar */
+    #afpanel .bpos.pc .ticks,
+    #afpanel .bpos.pc .btrack {
+      margin-top: 8px;
+    }
+
+    #afpanel .ticks i {
+      position: relative;
+    }
+
+    #afpanel .ticks i.pm::before {
+      content: '';
+      position: absolute;
+      left: 50%;
+      top: -9px;
+      margin-left: -5px;
+      border: 5px solid transparent;
+      border-top-color: #c8a24f;
+      border-bottom-width: 0;
+    }
+
     #afpanel .btrack {
       position: relative;
       height: 5px;
@@ -3528,10 +3549,11 @@
     #afpanel .btrack .notch::after {
       content: '';
       position: absolute;
-      left: -3px;
-      top: -4px;
-      border: 4px solid transparent;
+      left: -4px;
+      top: -6px;
+      border: 5px solid transparent;
       border-top-color: #c8a24f;
+      border-bottom-width: 0;
     }
 
     #afpanel .btrack .cur {
@@ -4205,6 +4227,15 @@
       color: var(--dim);
     }
 
+    /* the hotkey of a button, small and dim inside it */
+    .kl {
+      color: var(--dim);
+      font: inherit;
+      font-size: 10px;
+      margin-left: 2px;
+      opacity: 0.85;
+    }
+
     #dockRate {
       display: contents;
     }
@@ -4260,6 +4291,7 @@
       display: block;
     }
 
+    /* the Compare bar: link and reset controls, bottom centre of the image; shown only in Compare */
     #cmplab {
       position: absolute;
       left: 50%;
@@ -4267,26 +4299,114 @@
       transform: translateX(-50%);
       z-index: 6;
       display: none;
-      padding: 2px 8px;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 6px;
       background: rgba(14, 15, 17, .82);
       border: 1px solid var(--edge);
       border-radius: 3px;
       color: var(--text);
       white-space: nowrap;
-      pointer-events: none;
     }
 
-    #cmplab b {
-      color: #fff;
-    }
-
-    #cmplab i {
-      font-style: normal;
+    #cmplab .d {
       color: var(--dim);
     }
 
+    #cmplab button {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 0 6px;
+      line-height: 18px;
+    }
+
+    #cmplab button.on {
+      border-color: var(--sel);
+    }
+
     #stage.cmp #cmplab {
+      display: flex;
+    }
+
+    /* A and B: a corner label on each half (A is the selected frame, B the partner) and, unlinked, an outline round the active half */
+    .cmpl {
+      position: absolute;
+      z-index: 6;
+      display: none;
+      max-width: 46%;
+      padding: 1px 7px 1px 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      background: rgba(14, 15, 17, .82);
+      border: 1px solid var(--edge);
+      border-radius: 3px;
+      color: var(--text);
+      pointer-events: none;
+    }
+
+    .cmpl b,
+    .si .ab {
+      color: #0e0f11;
+      background: #e8e9ea;
+    }
+
+    .cmpl b {
+      display: inline-block;
+      min-width: 16px;
+      margin-right: 6px;
+      text-align: center;
+      border-radius: 2px 0 0 2px;
+    }
+
+    .cmpl.b b,
+    .si .ab.b {
+      background: #5aa2ff;
+    }
+
+    #ticks i.ab.b {
+      opacity: 1;
+      outline: 2px solid #5aa2ff;
+      outline-offset: 1px;
+    }
+
+    .cmpl.act {
+      border-color: var(--sel);
+    }
+
+    #cmpact {
+      position: absolute;
+      z-index: 4;
+      display: none;
+      box-shadow: inset 0 0 0 2px #e8e9ea;
+      pointer-events: none;
+    }
+
+    #cmpact.b {
+      box-shadow: inset 0 0 0 2px #5aa2ff;
+    }
+
+    #stage.cmp .cmpl {
       display: block;
+    }
+
+    #stage.cmp.unl #cmpact {
+      display: block;
+    }
+
+    .si .ab {
+      position: absolute;
+      left: 50%;
+      top: 3px;
+      width: 16px;
+      margin-left: -8px;
+      line-height: 14px;
+      font-size: 10px;
+      font-weight: 700;
+      font-style: normal;
+      text-align: center;
+      border-radius: 2px;
     }
   </style>
 </head>
@@ -4510,6 +4630,9 @@
       </div>
       <canvas id="ccanvas"></canvas>
       <div id="cmpbar" title="Drag to move the divider"></div>
+      <div id="cmpact"></div>
+      <div id="cmpa" class="cmpl"></div>
+      <div id="cmpb" class="cmpl b"></div>
       <div id="cmplab"></div>
       <div id="libview"></div>
       <div id="scard" aria-hidden="true"></div>
@@ -4966,7 +5089,8 @@
             <tr>
               <td>q, [ ] / Esc</td>
               <td>Split compare: this frame on the left, a partner frame on the right with a draggable divider and the
-                same zoom and pan; [ and ] choose the partner; Esc or q leaves</td>
+                same zoom and pan; [ and ] choose the partner; Esc or q leaves. Shift+Q unlinks the halves (the active
+                half is outlined), Shift+Z resets both to Subject, Centre or AF zone</td>
             </tr>
             <tr>
               <td>p / Shift+X, Shift+H</td>
@@ -5962,6 +6086,7 @@
       if (S.mode === 'view') { afPanel(fr); drawStrip(); }
     }
     // rating buttons: the grade (one of four; a click on the active grade removes it) and the situation tags (toggles)
+    const KL = k => `<kbd class="kl">${esc(String(k))}</kbd>`;   // the small dim hotkey label inside a button
     function rateBar(fr) {
       if (!RT.on) return '';
       const r = fr && S.rates.get(fr.file), v2 = !!(r && r.scale === 'v2'), s = rateState(fr), ro = rateOf(fr);
@@ -5969,12 +6094,12 @@
       const gb = RATES.slice(0, 4).map(([k, l, c], i) => {
         const on = s.grade === k;
         return `<button data-grade="${k}" class="${on ? 'on' : ''}" style="${on ? `background:${c}` : ''}" ` +
-          `title="${esc(l)} (${i + 1}): grade ${esc(l)}${on ? ' (click again to remove the grade, keeping the tags)' : ''}. The grade is ${esc(means)}.">${i + 1} ${esc(l)}</button>`;
+          `title="${esc(l)} (${i + 1}): grade ${esc(l)}${on ? ' (click again to remove the grade, keeping the tags)' : ''}. The grade is ${esc(means)}.">${esc(l)}${KL(i + 1)}</button>`;
       }).join('');
       const tb = RATES.slice(4).map(([k, l, c], i) => {
         const on = s.tags.includes(k);
         return `<button data-tag="${k}" class="tag${on ? ' on' : ''}" style="${on ? `background:${c}` : ''}" aria-pressed="${on}" ` +
-          `title="${esc(l)} (${i + 5}): ${on ? 'remove' : 'add'} the tag ${esc(l)}; it combines with a grade. With this tag the grade is ${esc(GRADE_MEANS[k])}.">${i + 5} ${esc(l)}</button>`;
+          `title="${esc(l)} (${i + 5}): ${on ? 'remove' : 'add'} the tag ${esc(l)}; it combines with a grade. With this tag the grade is ${esc(GRADE_MEANS[k])}.">${esc(l)}${KL(i + 5)}</button>`;
       }).join('');
       let note = '';
       if (r && !v2) note = `<div class="note">Earlier rating: ${esc(ro.label)}. A key 1–7 rates it again on scale v2.</div>`;
@@ -5985,7 +6110,7 @@
         note = `<div class="note">${s.grade ? `Grade = ${esc(means)}.` : 'No grade: press 1–4 to grade ' + esc(means.replace(/;.*/, '')) + '.'}${esc(pt)}</div>`;
       }
       return `<div class="rate">${gb}<span class="rsep"></span>${tb}` +
-        (r ? '<button data-clear="1" title="Clear (Delete): the grade, the tags and the in-focus point">clear</button>' : '') + '</div>' + note;
+        (r ? '<button data-clear="1" title="Clear (Delete): the grade, the tags and the in-focus point">clear' + KL('Del') + '</button>' : '') + '</div>' + note;
     }
     function buildView(selFile) {
       S.view = viewOf();
@@ -6788,23 +6913,31 @@
     // after the full press (precapLine), the buffer is negative and tinted amber, a gap in the bar marks the press; one press
     // per burst is assumed (the press frame's burst position is fr.i - k). Without a press frame: plain numbering from 1.
     const BPOS_TICKS_MAX = 60;   // frames; more get the fill bar
-    function burstPos(fr) {
+    // where the frame sits in its burst: n frames, i its 0-based index, pc a pre-capture burst counted from its press,
+    // j0 the index of the press frame, k the number shown ("frame k"); null without a burst of two or more frames
+    function burstSpot(fr) {
       const b = S.bursts.get(fr.burst);
-      if (!b || !(b.n >= 2)) return '';
+      if (!b || !(b.n >= 2)) return null;
       const n = b.n, i = fr.i, p = fr.precap, has = !!(p && p.on && fin(p.press_idx) && fin(p.idx_in_press));
       const j0 = has ? i - (p.idx_in_press - p.press_idx) : -1;   // the burst position of the press frame
-      const pc = has && j0 >= 0 && j0 < n, k = pc ? i - j0 : i + 1;
+      const pc = has && j0 >= 0 && j0 < n;
+      return { b, n, i, j0, pc, k: pc ? i - j0 : i + 1 };
+    }
+    function burstPos(fr) {
+      const o = burstSpot(fr);
+      if (!o) return '';
+      const { b, n, i, j0, pc, k } = o;
       const sg = x => (pc && x > 0 ? '+' : '') + x;
       const lo = pc ? -j0 : 1, hi = pc ? n - 1 - j0 : n;
       const lbl = `<div class="lbl"><span>frame <b>${sg(k)}</b> of ${pc ? sg(lo) + '…' + sg(hi) : n}</span><span>${pc ? (k < 0 ? 'pre-capture buffer' : k === 0 ? 'full press' : 'after press') : `${fmt(b.fps, 1)} fps`}</span></div>`;
       const tip = pc ? `Burst ${b.burst}: ${n} frames. Frame 0 is the first frame taken after the full press; the ${j0} frame${j0 === 1 ? '' : 's'} before it (amber) come from the pre-capture buffer` : `Burst ${b.burst}: frame ${i + 1} of ${n}`;
       if (n <= BPOS_TICKS_MAX) {
         let t = '';
-        for (let j = 0; j < n; j++) t += (pc && j === j0 ? '<i class="gap"></i>' : '') + `<i class="${pc && j < j0 ? 'pb ' : ''}${j < i ? 'on' : j === i ? 'cur' : ''}"></i>`;
-        return `<div class="bpos" title="${esc(tip)}">${lbl}<div class="ticks">${t}</div></div>`;
+        for (let j = 0; j < n; j++) t += (pc && j === j0 ? '<i class="gap"></i>' : '') + `<i class="${pc && j < j0 ? 'pb ' : ''}${pc && j === j0 ? 'pm ' : ''}${j < i ? 'on' : j === i ? 'cur' : ''}"></i>`;
+        return `<div class="bpos${pc ? ' pc' : ''}" title="${esc(tip)}">${lbl}<div class="ticks">${t}</div></div>`;
       }
       const at = j => 100 * j / (n - 1);
-      return `<div class="bpos" title="${esc(tip)}">${lbl}<div class="btrack"><span class="fill" style="width:${at(i)}%"></span>` +
+      return `<div class="bpos${pc ? ' pc' : ''}" title="${esc(tip)}">${lbl}<div class="btrack"><span class="fill" style="width:${at(i)}%"></span>` +
         (pc ? `<span class="pre" style="width:${at(Math.min(i, j0))}%"></span><span class="notch" style="left:${at(j0)}%"></span>` : '') +
         `<span class="cur" style="left:${at(i)}%"></span></div></div>`;
     }
@@ -7631,11 +7764,11 @@
       let k0 = k, k1 = k;
       if (b !== undefined && b !== null) { while (k0 > 0 && S.view[k0 - 1].burst === b) k0--; while (k1 < S.view.length - 1 && S.view[k1 + 1].burst === b) k1++; }
       const fs = S.view.slice(k0, k1 + 1).map(f => S.frames.get(f.file) || f);
-      const key = `${k0}|${k}|${sc}|` + fs.map(f => f.level || '').join(',');
+      const key = `${k0}|${k}|${sc}|${cmpOn() ? CMP.file : ''}|` + fs.map(f => f.level || '').join(',');
       el.classList.add('on');
       if (key === TKS.key) return;
       TKS.key = key;
-      el.innerHTML = fs.map((f, i) => `<i data-k="${k0 + i}" class="${k0 + i === k ? 'cur' : ''}" style="--c:${sc && VCOL[f.level] ? VCOL[f.level] : '#4a4b50'}" title="${esc(f.file)}${sc && VNAME[f.level] ? ' · ' + esc(VNAME[f.level]) : ''}">${sc ? lvIco(f.level) : ''}</i>`).join('');
+      el.innerHTML = fs.map((f, i) => `<i data-k="${k0 + i}" class="${k0 + i === k ? 'cur' : ''}${cmpOn() && f.file === CMP.file ? ' ab b' : ''}" style="--c:${sc && VCOL[f.level] ? VCOL[f.level] : '#4a4b50'}" title="${esc(f.file)}${sc && VNAME[f.level] ? ' · ' + esc(VNAME[f.level]) : ''}">${sc ? lvIco(f.level) : ''}</i>`).join('');
     }
     // The zoom the user chose (wheel, x) is kept in V.zpct and localStorage; fit and the default zoom-in leave it alone.
     function saveZoom(z) { V.zpct = z; store.set('zpct', z); }
@@ -7727,6 +7860,11 @@
     function canvasPt(e) { const r = e.target.getBoundingClientRect(), d = window.devicePixelRatio || 1; return [(e.clientX - r.left) * d, (e.clientY - r.top) * d]; }
     function setupStage() {
       const st = $('#stage'), cv = $('#vcanvas');
+      $('#cmplab').addEventListener('click', e => {   // the Compare bar: link toggle and reset targets
+        const b = e.target.closest('button'); if (!b) return;
+        b.blur();
+        if (b.id === 'cmp-link') cmpLinkSet(); else if (b.dataset.cmpr) cmpReset(b.dataset.cmpr);
+      });
       cv.addEventListener('mousedown', e => {
         if (e.button !== 0) return;
         const [x, y] = canvasPt(e);
@@ -7756,8 +7894,18 @@
           if (p) rateFocus(p); else toast('Outside the frame: no in-focus point set.');
           return;
         }
+        let nc = false;   // unlinked Compare: this press only picked the half, so a click without a drag does nothing more
+        if (cmpUnl()) {
+          const sd = cmpSide(e);
+          nc = sd !== CMP.act; CMP.act = sd; if (nc) cmpPaint();
+          if (sd === 'B') {
+            const pv = CMP.pv;
+            if (pv) { CMP.drag = { x, y, cx: pv.cx, cy: pv.cy, moved: false, nc }; st.classList.add('drag'); }
+            return;
+          }
+        }
         const b0 = baseView();
-        V.drag = { x, y, cx: b0?.cx, cy: b0?.cy, moved: false };
+        V.drag = { x, y, cx: b0?.cx, cy: b0?.cy, moved: false, nc };
         st.classList.add('drag');
       });
       window.addEventListener('mousemove', e => {
@@ -7777,6 +7925,13 @@
           render();
           return;
         }
+        if (CMP.drag) {       // the unlinked partner half pans on its own view
+          const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1, g = CMP.drag, pv = CMP.pv;
+          const x = (e.clientX - r.left) * d, y = (e.clientY - r.top) * d;
+          if (Math.abs(x - g.x) + Math.abs(y - g.y) > 5 * d) g.moved = true;
+          if (g.moved && pv && !pv.fit) { pv.cx = g.cx - (x - g.x) / pv.z; pv.cy = g.cy - (y - g.y) / pv.z; cmpPaint(); }
+          return;
+        }
         const bv = baseView();
         if (!V.drag || !bv) return;
         const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
@@ -7790,11 +7945,19 @@
       window.addEventListener('mouseup', e => {
         if (MV.drag) { const d = MV.drag; MV.drag = null; render(); mvAnchorPick(d); return; }
         if (TK.drag) { const d = TK.drag; TK.drag = null; tkPick(d); return; }
+        if (CMP.drag) {
+          const g = CMP.drag; CMP.drag = null; st.classList.remove('drag');
+          if (!g.moved && !g.nc && cmpUnl() && CMP.pv) {   // a click: fit <-> the saved zoom at the cursor
+            const [x, y] = canvasPt({ target: cv, clientX: e.clientX, clientY: e.clientY });
+            cmpZoomAt(CMP.pv.fit ? V.zpct || 1 : 0, x, y);
+          }
+          return;
+        }
         if (!V.drag) return;
         const d = V.drag; V.drag = null; st.classList.remove('drag');
         const bv = baseView();
         if (d.moved && bv && !bv.fit) { bv.anchor = anchorAt(viewFrame(), bv.cx, bv.cy); if (!V.req) render(); }
-        if (d.moved || !bv || S.mode !== 'view') return;
+        if (d.moved || d.nc || !bv || S.mode !== 'view') return;
         if (bv.fit) {         // no saved zoom and a target: zoom onto the target; else the saved zoom (100 %) at the cursor
           const [x, y] = canvasPt({ target: cv, clientX: e.clientX, clientY: e.clientY }), fr = curFrame();
           if (!(!V.zpct && zoomBox(fr) && zoomToTarget(fr))) zoomAt(V.zpct || 1, x, y, true);
@@ -7803,6 +7966,11 @@
       });
       cv.addEventListener('wheel', e => {
         e.preventDefault();
+        if (cmpUnl()) {       // unlinked Compare: the wheel moves the half under the pointer
+          const sd = cmpSide(e);
+          if (sd !== CMP.act) { CMP.act = sd; cmpPaint(); }
+          if (sd === 'B' && CMP.pv) { const [x, y] = canvasPt(e); return cmpZoomAt(Math.min(8, cmpView($('#ccanvas'), cmpFrame()).z * Math.pow(1.0015, -e.deltaY)), x, y); }
+        }
         const bv = baseView();
         if (!bv) return;
         const [x, y] = canvasPt(e);
@@ -7862,7 +8030,8 @@
     function stripItemHTML(k) {
       const f0 = S.view[k], f = S.frames.get(f0.file) || f0, sc = scoresOn(), v = levelOf(f);
       const mr = myRate(f), st = starOf(f), cp = copiedTo(f.file);
-      const so = (st ? `<i class="st">${st}</i>` : '') + mkHTML(f) +
+      const ab = !cmpOn() ? '' : k === S.sel ? '<i class="ab" title="A: the frame of the left half of Split Compare">A</i>' : f.file === CMP.file ? '<i class="ab b" title="B: the partner, the right half of Split Compare ([ and ] change it)">B</i>' : '';
+      const so = ab + (st ? `<i class="st">${st}</i>` : '') + mkHTML(f) +
         (mr ? `<i class="rc" title="your rating: ${esc(rateOf(f).label)}">${rateOf(f).html}</i>` : '') +
         (cp ? `<i class="cp" title="copied to ${esc(cp)}">C</i>` : '') +
         `<i class="sn">${esc(((f.file || '').replace(/\.[^.]*$/, '').match(/\d+$/) || [f.file || ''])[0])}${shotInfo(f) ? ` <u>#${shotInfo(f).n}</u>` : ''}</i>`;
@@ -10045,7 +10214,7 @@
       ['#t-scores', 'H'], ['#t-bm', 'D'], ['#t-fmap', 'G'], ['#t-mbox', 'M'], ['#t-msub', 'M'], ['#t-set', 'O'], ['#t-help', '?'],
       ['#t-trk', 'T'], ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-osub', 'S'], ['[data-subjmode]', 'S'], ['#lt-rate', 'M'], ['#lt-fit', 'Z'], ['#lt-fmap', 'G'], ['#lt-bm', 'D'], ['#lt-scores', 'H'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', 'Z'], ['#t-info', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
       ['#cull-browse', 'B'], ['.rate [data-clear]', 'Delete'],
-      ['#t-stk', 'J'], ['#t-sec', 'J'], ['#t-cmp', 'Q'], ['#t-dock', 'Shift+D'],
+      ['#t-stk', 'J'], ['#t-sec', 'J'], ['#t-cmp', 'Q'], ['#cmp-link', 'Shift+Q'], ['[data-cmpr]', 'Shift+Z'], ['#t-dock', 'Shift+D'],
       ['[data-mk="p"]', 'P'], ['[data-mk="r"]', 'Shift+X'], ['[data-hero]', 'Shift+H'], ['[data-dockcopy]', 'C'],
       ['[data-lv="toggle"]', 'V'], ['[data-lv="close"]', 'V'], ['[data-lv="match"]', 'Shift+V'],
       ['[data-bs="close"]', 'R'], ['[data-bs="use"]', 'Shift+R'],
@@ -11108,10 +11277,10 @@
         fn = {
           ArrowRight: next, ' ': next, ArrowDown: next, ArrowLeft: prev, Backspace: prev, ArrowUp: prev,
           Escape: () => CMP.on ? cmpToggle(false) : isNarrow() && INFO.ov ? toggleInfo() : TK.sel ? tkCancel() : closeViewer(), Enter: closeViewer,
-          q: () => cmpToggle(), '[': () => CMP.on && cmpPartner(-1), ']': () => CMP.on && cmpPartner(1),
+          q: () => cmpToggle(), Q: () => cmpLinkSet(), Z: cmpResetCycle, '[': () => CMP.on && cmpPartner(-1), ']': () => CMP.on && cmpPartner(1),
           i: toggleInfo, w: toggleStrip, y: toggleLtools, u: () => mvAnchorClear(false), U: () => mvAnchorClear(true),
-          z: viewFit,
-          x: () => zoomAt(2, cv.width / 2, cv.height / 2, false, true),
+          z: () => cmpUnl() && CMP.act === 'B' ? cmpKeyZoom('z') : viewFit(),
+          x: () => cmpUnl() && CMP.act === 'B' ? cmpKeyZoom('x') : zoomAt(2, cv.width / 2, cv.height / 2, false, true),
           l: () => ftCycle(1), L: () => ftCycle(-1),
         }[k] || common[k];
       }
@@ -11249,12 +11418,12 @@
       if (DK.mode !== 'rate') {
         const m = markOf(fr), hero = isHero(fr), d = MK.m[S.dir] || {};
         const pk = Object.values(d).filter(v => v === 'p').length, rj = Object.values(d).filter(v => v === 'r').length;
-        h += `<div id="dockCull"><button class="pk${m === 'p' ? ' on' : ''}" data-mk="p" aria-pressed="${m === 'p'}" title="Pick (P): mark this frame as a keeper (again: clear the mark)${AA.on ? '; then go to the next frame (Auto-advance, Settings)' : ''}. Marks only; nothing is copied.">${SVGI('ic-pick')}Pick</button>` +
-          `<button class="rj${m === 'r' ? ' on' : ''}" data-mk="r" aria-pressed="${m === 'r'}" title="Reject (Shift+X): mark this frame as a reject (again: clear the mark)${AA.on ? '; then go to the next frame (Auto-advance, Settings)' : ''}. Marks only; nothing is deleted.">${SVGI('ic-reject')}Reject</button>` +
-          `<button class="hr${hero ? ' on' : ''}" data-hero="1" aria-pressed="${hero}" title="Hero (Shift+H): make this frame the one its burst shows on top of its stack (again: remove)">${SVGI('ic-star')}Hero</button>` +
-          `<button data-dockcopy="1" title="Copy to folder (C): copy this frame into a folder (press C twice for the last used folder)">Copy…</button>` +
-          (CB.running ? `<button data-cbcancel="1" title="Cancel the copy of picks (Esc): frames already copied stay in the folder">Cancel copy</button>`
-            : `<button data-copypicks="1"${pk ? '' : ' disabled'} title="Copy picks (Shift+P): copy every picked frame of this folder into a folder you choose, in one batch (${pk} picked). Frames already there are skipped; progress shows in the top bar, Esc cancels">Copy picks…</button>`) +
+        h += `<div id="dockCull"><button class="pk${m === 'p' ? ' on' : ''}" data-mk="p" aria-pressed="${m === 'p'}" title="Pick (P): mark this frame as a keeper (again: clear the mark)${AA.on ? '; then go to the next frame (Auto-advance, Settings)' : ''}. Marks only; nothing is copied.">${SVGI('ic-pick')}Pick${KL('P')}</button>` +
+          `<button class="rj${m === 'r' ? ' on' : ''}" data-mk="r" aria-pressed="${m === 'r'}" title="Reject (Shift+X): mark this frame as a reject (again: clear the mark)${AA.on ? '; then go to the next frame (Auto-advance, Settings)' : ''}. Marks only; nothing is deleted.">${SVGI('ic-reject')}Reject${KL('⇧X')}</button>` +
+          `<button class="hr${hero ? ' on' : ''}" data-hero="1" aria-pressed="${hero}" title="Hero (Shift+H): make this frame the one its burst shows on top of its stack (again: remove)">${SVGI('ic-star')}Hero${KL('⇧H')}</button>` +
+          `<button data-dockcopy="1" title="Copy to folder (C): copy this frame into a folder (press C twice for the last used folder)">Copy…${KL('C')}</button>` +
+          (CB.running ? `<button data-cbcancel="1" title="Cancel the copy of picks (Esc): frames already copied stay in the folder">Cancel copy${KL('Esc')}</button>`
+            : `<button data-copypicks="1"${pk ? '' : ' disabled'} title="Copy picks (Shift+P): copy every picked frame of this folder into a folder you choose, in one batch (${pk} picked). Frames already there are skipped; progress shows in the top bar, Esc cancels">Copy picks…${KL('⇧P')}</button>`) +
           `<span class="lb">${pk} picked · ${rj} rejected in this folder</span></div>`;
       }
       if (DK.mode !== 'cull') { const r = rateBar(fr); if (r) h += `<div id="dockRate">${r}</div>`; }
@@ -11344,19 +11513,28 @@
     }
     const stkToggle = () => setStacks(!STK.on);
 
-    // ---------- Split Compare (Q): this frame left, a partner frame right ----------
-    // The partner is drawn on #ccanvas over the right part of the image with the same zoom and pan (the view is shared), a
-    // draggable divider between them. [ and ] choose the partner, Esc or Q leave. The partner uses its preview bitmap and
-    // the full-size one once the zoom needs it.
-    const CMP = { on: false, file: null, x: 0.5, bmp: null, tok: 0, fullFor: null };
+    // ---------- Split Compare (Q): this frame left (A), a partner frame right (B) ----------
+    // The partner is drawn on #ccanvas over the right part of the image, a draggable divider between them. [ and ] choose
+    // the partner, Esc or Q leave. The partner uses its preview bitmap and the full-size one once the zoom needs it.
+    // Linked (the default), B follows A: the same pan and zoom plus the offset CMP.off (dx, dy in image pixels, zr the zoom
+    // ratio) that a relink or a reset left between them. Unlinked (Shift+Q), each half has its own view: A the normal one,
+    // B CMP.pv; a click on a half makes it the active one (CMP.act) and pan, zoom and the keys Z and X move only that half.
+    // Relinking keeps the offset the halves have then. Reset (Shift+Z cycles, or the buttons) centres both halves on the
+    // chosen target at the active half's zoom.
+    const CMP = { on: false, file: null, x: 0.5, bmp: null, tok: 0, fullFor: null, link: true, act: 'A', pv: null, off: { dx: 0, dy: 0, zr: 1 }, rt: -1, sk: '', hk: '', drag: null };
+    const CMP_RESETS = [['subj', 'Subject'], ['ctr', 'Centre'], ['af', 'AF zone']];   // the reset targets, in Shift+Z cycle order
     function cmpOn() { return CMP.on && S.mode === 'view'; }
+    const cmpUnl = () => cmpOn() && !CMP.link;
+    function cmpFrame() { const f0 = CMP.file && S.view.find(f => f.file === CMP.file); return f0 ? (S.frames.get(f0.file) || f0) : null; }
+    // the burst position of a frame for the corner labels: the number of its "frame k" (negative in a pre-capture buffer), '' outside a burst
+    function cmpNo(fr) { const o = fr && burstSpot(fr); return o ? (o.pc && o.k > 0 ? '+' : '') + o.k : ''; }
     function cmpToggle(on = !CMP.on) {
       if (on && S.mode !== 'view') return toast('Split compare works in the image view (Enter opens a frame)');
       if (on && S.view.length < 2) return toast('Split compare needs a second frame in the view');
       if (on && LV.on) return toast('Close the library view (V) to compare');
       CMP.on = !!on;
       if (on) { if (!CMP.file || CMP.file === S.view[S.sel]?.file) { CMP.file = null; cmpPartner(1); } else cmpLoad(); }
-      else { CMP.bmp = null; CMP.tok++; CMP.fullFor = null; }
+      else { CMP.bmp = null; CMP.tok++; CMP.fullFor = null; Object.assign(CMP, { link: true, act: 'A', pv: null, off: { dx: 0, dy: 0, zr: 1 }, rt: -1, drag: null }); }
       cmpPaint();
     }
     function cmpPartner(d) {
@@ -11377,25 +11555,114 @@
         cmpPaint();
       } catch (e) { }
     }
+    // the view the partner is drawn with: its own while unlinked, else A's pan and zoom plus the offset (fit stays fit)
+    function cmpView(cv, fr) {
+      if (!CMP.link && CMP.pv) return CMP.pv.fit ? fitView(cv, fr, CMP.bmp) : CMP.pv;
+      const v = V.view;
+      if (v.fit) return fitView(cv, fr, CMP.bmp);
+      const o = CMP.off;
+      return { z: v.z * o.zr, cx: v.cx + o.dx, cy: v.cy + o.dy, fit: false, dw: v.dw };
+    }
+    // Link (Shift+Q): unlinking gives B its own copy of the view it has now; relinking keeps the pan and zoom ratio the
+    // halves have then as the offset (zero when either half is at fit)
+    function cmpLinkSet(on = !CMP.link) {
+      if (!cmpOn() || on === CMP.link) return;
+      const fr = cmpFrame(), a = baseView();
+      if (!fr || !a) return;
+      if (on) {
+        const pv = CMP.pv;
+        CMP.off = a.fit || !pv || pv.fit ? { dx: 0, dy: 0, zr: 1 } : { dx: pv.cx - a.cx, dy: pv.cy - a.cy, zr: pv.z / a.z };
+        CMP.pv = null;
+      } else CMP.pv = { ...cmpView($('#ccanvas'), fr) };
+      CMP.link = on; CMP.act = 'A'; CMP.drag = null;
+      toast(on ? 'Linked: both halves pan and zoom together' : 'Unlinked: a click picks the half that moves; Shift+Q links again');
+      cmpPaint();
+    }
+    // the half under the pointer: 'A' left of the divider, 'B' right of it
+    function cmpSide(e) { const r = $('#vcanvas').getBoundingClientRect(); return e.clientX - r.left < CMP.x * r.width ? 'A' : 'B'; }
+    // a zoom of the unlinked partner that keeps the display point (sx, sy) (device px of the canvas) fixed; at fit the half is fitted
+    function cmpZoomAt(z, sx, sy) {
+      const cv = $('#vcanvas'), fr = cmpFrame();
+      if (!fr || !CMP.pv || !CMP.bmp) return;
+      const v = cmpView($('#ccanvas'), fr), fit = fitView(cv, fr, CMP.bmp);
+      if (z <= fit.z * 1.001) { CMP.pv = fit; return cmpPaint(); }
+      const px = (sx - cv.width / 2) / v.z + v.cx, py = (sy - cv.height / 2) / v.z + v.cy;
+      CMP.pv = { z, cx: px - (sx - cv.width / 2) / z, cy: py - (sy - cv.height / 2) / z, fit: false, dw: fit.dw };
+      cmpPaint();
+    }
+    // Z and X on the unlinked partner: Z toggles fit and the saved zoom (100 %), X zooms to 200 %, both on the centre
+    function cmpKeyZoom(key) {
+      const cv = $('#vcanvas'), fr = cmpFrame();
+      if (!fr || !CMP.pv || !CMP.bmp) return;
+      cmpZoomAt(key === 'x' ? 2 : CMP.pv.fit ? V.zpct || 1 : 0, cv.width / 2, cv.height / 2);
+    }
+    // where a reset puts the view of frame fr: {c: the point (display-space image pixels), t: the target used}. Subject is
+    // the tracked or fetched subject box, else the AF zone; AF zone is the single AF box; Centre is the image centre. A
+    // target the frame lacks falls back to the next one (Subject, AF zone, Centre).
+    function cmpTarget(fr, kind, bmp) {
+      const d = viewDims(fr, bmp);
+      const sj = () => { const b = trkBox(fr) || subjBox(fr), q = b && rotBox(b, fr.img_w || 8192, fr.img_h || 5464, rot(fr)); return q ? [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2] : null; };
+      const order = kind === 'subj' ? [['subj', sj], ['af', () => afCenter(fr)]] : kind === 'af' ? [['af', () => afCenter(fr)]] : [];
+      for (const [t, f] of order) { const c = f(); if (c) return { c, t }; }
+      return { c: [d[0] / 2, d[1] / 2], t: 'ctr' };
+    }
+    function cmpReset(kind) {
+      const fa = curFrame(), fb = cmpFrame(), a = baseView();
+      if (!cmpOn() || !fa || !fb || !a || !CMP.bmp) return;
+      const bv = cmpView($('#ccanvas'), fb), src = !CMP.link && CMP.act === 'B' ? bv : a;
+      const z = src.fit ? targetFitZoom(fa) || 1 : src.z;   // from fit, the zoom of a target fit (100 % without a target box)
+      const ta = cmpTarget(fa, kind, V.bmp), tb = cmpTarget(fb, kind, CMP.bmp);
+      CMP.rt = CMP_RESETS.findIndex(r => r[0] === kind);
+      V.zs = null; V.sw = null;
+      setView({ z, cx: ta.c[0], cy: ta.c[1], fit: false, dw: Math.max(...viewDims(fa, V.bmp)), anchor: kind === 'ctr' ? { k: 'pt' } : anchorAt(fa, ta.c[0], ta.c[1]) });
+      if (CMP.link) CMP.off = { dx: tb.c[0] - ta.c[0], dy: tb.c[1] - ta.c[1], zr: 1 };
+      else CMP.pv = { z, cx: tb.c[0], cy: tb.c[1], fit: false, dw: Math.max(...viewDims(fb, CMP.bmp)) };
+      const nm = Object.fromEntries(CMP_RESETS), miss = [['A', ta], ['B', tb]].filter(([, t]) => t.t !== kind).map(([h, t]) => `${h} has no ${nm[kind]}, used ${nm[t.t]}`);
+      toast(`Reset: both halves on ${nm[kind]}${miss.length ? ' (' + miss.join('; ') + ')' : ''}`);
+      cmpPaint();
+    }
+    function cmpResetCycle() { if (cmpOn()) cmpReset(CMP_RESETS[(CMP.rt + 1) % CMP_RESETS.length][0]); }
+    // the Compare bar: the link toggle and the reset targets (written only when its text changes, so a click is not lost to a repaint)
+    function cmpBar() {
+      const kl = KL, ln = CMP.link;
+      const h = `<button id="cmp-link" class="${ln ? 'on' : ''}" aria-pressed="${ln}" title="${ln ? 'Linked (Shift+Q): both halves pan and zoom together. Press to unlink: each half then has its own pan and zoom, and a click on a half picks the one that moves.' : 'Unlinked (Shift+Q): a click on a half picks the one that pan and zoom move; relinking keeps the offset the halves have then.'}">${ln ? '⛓ Linked' : '⛓ Unlinked'}${kl('⇧Q')}</button>` +
+        `<span class="d">Reset:</span>` +
+        CMP_RESETS.map(([k, l], i) => `<button data-cmpr="${k}" class="${CMP.rt === i ? 'on' : ''}" title="Reset to ${l} (Shift+Z): centre both halves on ${k === 'subj' ? 'the tracked subject box, else the AF zone' : k === 'ctr' ? 'the image centre' : 'the AF zone'} of their frame, at the zoom of ${ln ? 'the view' : 'the active half'}. Shift+Z cycles the targets. A half without that target falls back to the next one.">${l}</button>`).join('') + kl('⇧Z') +
+        `<span class="d">· [ ] partner · Esc leaves</span>`;
+      const lab = $('#cmplab');
+      if (CMP.hk !== h) { CMP.hk = h; lab.innerHTML = h; }
+    }
     function cmpPaint() {
-      const st = $('#stage'), cv = $('#ccanvas'), bar = $('#cmpbar'), lab = $('#cmplab'), on = cmpOn();
-      st.classList.toggle('cmp', on); lab.style.display = on ? 'block' : 'none';
+      const st = $('#stage'), cv = $('#ccanvas'), bar = $('#cmpbar'), on = cmpOn();
+      st.classList.toggle('cmp', on);
+      st.classList.toggle('unl', on && !CMP.link);
       $('#t-cmp').classList.toggle('on', on);
-      if (!on || !V.view) return;
       const cur = S.view[S.sel]?.file;
-      if (CMP.file === cur) { cmpPartner(1); return; }
+      if (on && cur && CMP.file === cur) { cmpPartner(1); return; }
+      const sk = on ? cur + '|' + CMP.file : '';   // the strip marks A and B: redraw its items when the pair changes
+      if (sk !== CMP.sk) { CMP.sk = sk; if (S.mode === 'view') { stripRender(true); const fr = shownFrame(); if (fr) { TKS.key = ''; ticksRefresh(fr); } } }
+      if (!on || !V.view) return;
       const vc = $('#vcanvas');
       cv.style.left = vc.offsetLeft + 'px'; cv.style.top = vc.offsetTop + 'px'; cv.style.width = vc.offsetWidth + 'px'; cv.style.height = vc.offsetHeight + 'px';
       const x = Math.round(CMP.x * vc.offsetWidth);
       cv.style.clipPath = `inset(0 0 0 ${x}px)`;
       bar.style.left = (vc.offsetLeft + x) + 'px';
-      const f0 = S.view.find(f => f.file === CMP.file), fr = f0 && (S.frames.get(f0.file) || f0);
-      if (CMP.bmp && fr) {
-        const view = V.view.fit ? fitView(cv, fr, CMP.bmp) : V.view;
-        if (!V.view.fit && CMP.fullFor !== CMP.file && view.z * (fr.img_w || CMP.bmp.width) / CMP.bmp.width > 1.5) cmpLoad(true);
-        drawFrame(cv, CMP.bmp, fr, view);
+      const fb = cmpFrame(), fa = curFrame();
+      if (CMP.bmp && fb) {
+        const view = cmpView(cv, fb);
+        if (!view.fit && CMP.fullFor !== CMP.file && view.z * (fb.img_w || CMP.bmp.width) / CMP.bmp.width > 1.5) cmpLoad(true);
+        drawFrame(cv, CMP.bmp, fb, view);
       }
-      lab.innerHTML = `<b>${esc(cur || '')}</b> | <b>${esc(CMP.file || '')}</b> · [ ] partner · Esc leaves`;
+      const lab = (id, h, f) => { const el = $(id), n = cmpNo(f); el.innerHTML = `<b>${h}</b>${esc(f ? f.file : '')}${n ? ' · #' + esc(n) : ''}`; return el; };
+      const la = lab('#cmpa', 'A', fa), lb = lab('#cmpb', 'B', fb), un = !CMP.link;
+      la.style.left = (vc.offsetLeft + 6) + 'px'; la.style.top = (vc.offsetTop + 6) + 'px'; la.style.maxWidth = Math.max(60, x - 14) + 'px';
+      lb.style.left = (vc.offsetLeft + x + 6) + 'px'; lb.style.top = (vc.offsetTop + 6) + 'px'; lb.style.maxWidth = Math.max(60, vc.offsetWidth - x - 14) + 'px';
+      la.classList.toggle('act', un && CMP.act === 'A'); lb.classList.toggle('act', un && CMP.act === 'B');
+      const ac = $('#cmpact'), b = un && CMP.act === 'B';
+      ac.classList.toggle('b', b);
+      ac.style.top = vc.offsetTop + 'px'; ac.style.height = vc.offsetHeight + 'px';
+      ac.style.left = (vc.offsetLeft + (b ? x : 0)) + 'px'; ac.style.width = (b ? vc.offsetWidth - x : x) + 'px';
+      cmpBar();
     }
     function cmpDrag(e) {
       const vc = $('#vcanvas'), r = vc.getBoundingClientRect();
