@@ -4686,7 +4686,7 @@
       <div id="cmpb" class="cmpl b"></div>
       <div id="cmplab"></div>
       <div id="pipnav" data-tipt="Navigator"
-        data-tip="The whole frame with a rectangle for the visible part. Click: centre the view there. Drag: pan. Wheel: zoom around the spot. It shows only while the view is zoomed beyond fit. In an unlinked Compare it follows the active half (rectangle A white, B blue).">
+        data-tip="The whole frame with a rectangle for the visible part. Click (no movement, inside the rectangle too): centre the view there. Drag: pan. Wheel: zoom around the spot. It shows only while the view is zoomed beyond fit. In an unlinked Compare it follows the active half (rectangle A white, B blue).">
         <canvas id="pipc"></canvas>
         <div id="pipr"></div>
       </div>
@@ -8057,9 +8057,10 @@
     // It follows the active view: the main one, or in an unlinked Compare the half the last click or wheel picked (rectangle
     // white for A, blue for B). It shows only while that view is zoomed beyond fit, and not beside the library view. The
     // picture is the bitmap already loaded for that half, drawn once per frame and size; zoom, pan, frame change and resize
-    // only move the rectangle (pipSchedule: one update per animation frame). A click centres the view on the spot, a drag
-    // pans, the wheel zooms by the main view's step with the spot as the new centre.
+    // only move the rectangle (pipSchedule: one update per animation frame). A click (a press that does not move) centres the view on the spot wherever it lands,
+    // a drag pans, the wheel zooms by the main view's step with the spot as the new centre.
     const PIP = { raf: 0, bmp: null, key: '', dw: 1, dh: 1, drag: null };
+    const PIP_CLICK = 3;   // a press that moves less than this many CSS px is a click, not a drag
     const PIP_W = 160, PIP_H = 107;   // the largest navigator picture in CSS px; the other side follows the frame's aspect
     const pipOn = () => store.get('pip', true) !== false;
     function pipTarget() {
@@ -8138,18 +8139,22 @@
         const t = pipTarget(); if (!t) return;
         const p = pipPt(e), v = t.v;
         const inside = Math.abs(p[0] - v.cx) <= $('#vcanvas').width / v.z / 2 && Math.abs(p[1] - v.cy) <= $('#vcanvas').height / v.z / 2;
-        PIP.drag = { ox: inside ? p[0] - v.cx : 0, oy: inside ? p[1] - v.cy : 0 };   // a press in the rectangle keeps the grip, outside it centres
+        // a press and release that does not move centres the view on the spot; a drag pans, keeping the grip offset when it began in the rectangle
+        PIP.drag = { x: e.clientX, y: e.clientY, moved: false, ox: inside ? p[0] - v.cx : 0, oy: inside ? p[1] - v.cy : 0 };
         el.setPointerCapture(e.pointerId);
-        pipPan(p[0] - PIP.drag.ox, p[1] - PIP.drag.oy, false);
       });
       el.addEventListener('pointermove', e => {
-        if (!PIP.drag) return;
-        const p = pipPt(e); pipPan(p[0] - PIP.drag.ox, p[1] - PIP.drag.oy, false);
+        const d = PIP.drag; if (!d) return;
+        if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < PIP_CLICK) return;
+        d.moved = true;
+        const p = pipPt(e); pipPan(p[0] - d.ox, p[1] - d.oy, false);
       });
       const end = e => {
-        if (!PIP.drag) return;
-        const d = PIP.drag; PIP.drag = null;
-        const p = pipPt(e); pipPan(p[0] - d.ox, p[1] - d.oy, true);
+        const d = PIP.drag; if (!d) return;
+        PIP.drag = null;
+        const p = pipPt(e);
+        if (e.type === 'pointercancel' && !d.moved) return;
+        pipPan(p[0] - (d.moved ? d.ox : 0), p[1] - (d.moved ? d.oy : 0), true);
       };
       el.addEventListener('pointerup', end);
       el.addEventListener('pointercancel', end);
@@ -11030,7 +11035,7 @@
       let b = '<h4>Viewer layout</h4>';
       b += row('AF panel', 'I', `<span class="seg">${[['hidden', 'Hidden', 'No panel and no readout on the image'], ['compact', 'Compact', 'A two-line card at the upper right of the image: level, P(sharp), motion blur, the source of the level'], ['extended', 'Extended', 'The panel on the right with the scores and the rating buttons']].map(([k, n, t]) => `<button data-infomode="${k}"${on(infoMode() === k)} title="${esc(t)}">${n}</button>`).join('')}</span>`, 'Hidden, compact (a two-line card on the image) or extended (the panel on the right with the scores and the rating buttons)');
       b += row('Filmstrip', '', sw('data-lay="strip"', stripOn(), 'The thumbnail strip under the image'), '');
-      b += row('Zoom navigator', 'Shift+I', sw('data-lay="pip"', pipOn(), 'The whole frame in the lower left corner of the image with a rectangle for the visible part, while the view is zoomed beyond fit. Click it to centre the view, drag to pan, wheel to zoom.'), '');
+      b += row('Zoom navigator', 'Shift+I', sw('data-lay="pip"', pipOn(), 'The whole frame in the lower left corner of the image with a rectangle for the visible part, while the view is zoomed beyond fit. Click it (without moving) to centre the view, drag to pan, wheel to zoom.'), '');
       b += row('Follow target when zoomed', 'L', `<span class="seg">${['auto', 'af', 'subj'].map(t => {
         const fr = curFrame(), e = ftEff(fr), v = t === 'auto' ? '' : t, isOn = V.ft === v;
         const want = t === 'subj' && isOn && e.t !== 'subj';
