@@ -96,8 +96,13 @@ contain Ultralytics code.
 
 Part Stage models (optional, downloaded by launch.py --get-part-models, not part
 of this repository): RTMPose-m body7 and AP-10K from OpenMMLab MMPose (Apache-2.0)
-and YuNet from the OpenCV Zoo (MIT). The pre- and post-processing in field/parts.py
-is original code.
+and YuNet from the OpenCV Zoo (MIT), and the bird eye model eye-pose-v0 (Hugging
+Face synthet/eye-pose-v0, model card: MIT; YOLO11n-pose by Ultralytics, AGPL-3.0,
+fine-tuned on CUB-200-2011, whose images carry non-commercial terms). The bird model
+is not distributed here: each user exports it with tools/export_bird_eye.py (the
+same AGPL-3.0 combination as tools/det_export_ncnn.py applies while it runs). Magpie
+is a non-commercial project. The pre- and post-processing in field/parts.py is
+original code.
 
 
 Trademarks

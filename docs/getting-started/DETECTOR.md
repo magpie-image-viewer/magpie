@@ -123,8 +123,22 @@ For a DirectX 12 GPU, install `onnxruntime-directml` into the viewer's environme
 
 ## Part Stage models (experimental)
 
-The Part Stage (Settings, Experimental, *Eye / head / body parts (Subject)*) needs three small ONNX models in the models folder. `python launch.py --get-part-models` downloads them and checks each SHA-256. onnxruntime runs them on the CPU. Birds need no model: the sharplib eye detector is used.
+The Part Stage (Settings, Experimental, *Eye / head / body parts (Subject)*) needs three small ONNX models in the models folder. `python launch.py --get-part-models` downloads them and checks each SHA-256. onnxruntime runs them on the CPU. Birds use a fourth model, exported by you once (below); without it the sharplib eye detector is used.
 
 - `rtmpose-m_body7_256x192.onnx` (person pose, OpenMMLab MMPose RTMPose-m body7, Apache-2.0): URL and hashes in `PART_MODELS` in `launch.py`.
 - `rtmpose-m_ap10k_256x256.onnx` (mammal pose, RTMPose-m AP-10K, Apache-2.0): URL and hashes in `PART_MODELS` in `launch.py`.
 - `yunet_2023mar.onnx` (face and eye points, OpenCV Zoo YuNet, MIT): URL and hash in `PART_MODELS` in `launch.py`.
+- `bird_eye_pose_v0_320.onnx` (bird beak, eye and head-top points, eye-pose-v0): see below.
+
+### Bird eye model
+
+The bird model is `synthet/eye-pose-v0` on Hugging Face (YOLO11n-pose fine-tuned on CUB-200-2011, six keypoints). The repository ships only the PyTorch `.pt` file, so Magpie cannot host an ONNX file: you export it once.
+
+```sh
+python tools/export_bird_eye.py            # into the models folder; needs ultralytics and torch in the Python you run it with
+python tools/export_bird_eye.py --out DIR  # or into DIR
+```
+
+The script downloads the `.pt` (pinned to one revision, SHA-256 `ec9e4b80...2d1be`), exports ONNX at 320 px input (opset 17) and writes `bird_eye_pose_v0_320.onnx`. Use a scratch virtual environment (for example the one `launch.py --get-models` builds); ultralytics and torch are never needed to run the viewer. `python launch.py --get-part-models` prints this command when the file is missing.
+
+Licence: the model card says MIT. The model is built on Ultralytics YOLO11 (AGPL-3.0) and trained on CUB-200-2011, whose images carry non-commercial terms. Magpie is non-commercial, and you download the weights yourself; see NOTICE.

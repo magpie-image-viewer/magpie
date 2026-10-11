@@ -9,8 +9,10 @@ eye, the head and the upper body are, in full-resolution image px:
                        sharpens the eye points when the face is frontal enough (else the pose's own eye points stand)
   mammal (classes 15-23: cat, dog, horse, sheep, cow, elephant, bear, zebra, giraffe)
                        RTMPose-m trained on AP-10K (17 animal keypoints, 256 x 256)
-  bird (class 14)     no part network: the classical Bird Eye detector of sharplib (sharp_eye_detect, a fast radial
-                       symmetry transform) on the subject crop; the head is a box around the eye scaled by the subject's size
+  bird (class 14)     eye-pose-v0 (YOLO11n-pose trained on CUB-200-2011, 6 keypoints: beak, left / right eye, head top and
+                       two shoulders; 320 px input) on the subject box widened by BIRD_PAD; without that model file the
+                       classical Bird Eye detector of sharplib (sharp_eye_detect, a fast radial symmetry transform) on the
+                       subject crop, the head a box around the eye scaled by the subject's size (_bird_classic)
 
 The models run through onnxruntime on the CPU, preprocessing and decoding are numpy and Pillow, and the calls are
 serialised by one lock (the measuring threads share the sessions). Everything is optional: without onnxruntime, or
@@ -20,8 +22,9 @@ stamp of a stored selection so that flipping the switch, or changing a model fil
 
 Mappings follow the brief of the part-stage job: eye = the person's COCO keypoints 1 / 2 (the one with the higher
 confidence), the animal's AP-10K keypoints 0 / 1; head = the box of the head keypoints, padded; body = shoulders and hips
-(person), neck, shoulders and hips (animal), the mask's bounding box (bird). The box sizes (EYE_IPD and the pads below)
-are this prototype's choices, not measured constants.
+(person), neck, shoulders and hips (animal), the mask's bounding box (bird); the bird's eye is the more confident of the
+model's two eye keypoints, its head the box of beak, eyes and head top. The box sizes (EYE_IPD and the pads below) are
+this prototype's choices, not measured constants.
 """
 
 import os
@@ -34,7 +37,7 @@ from PIL import Image
 
 from field import paths, tjdec
 
-PV = 'pt1'  # version of the part stage's logic (the mappings, the sizes, the thresholds below); the model files are added by version()
+PV = 'pt2'  # version of the part stage's logic (the mappings, the sizes, the thresholds below); the model files are added by version()
 ENABLED = False  # the experimental switch (af_viewer sets it from config.json)
 PERSON = (0,)  # COCO class ids routed to each model
 BIRD = (14,)
@@ -43,7 +46,8 @@ FILES = dict(
     person='rtmpose-m_body7_256x192.onnx',
     mammal='rtmpose-m_ap10k_256x256.onnx',
     face='yunet_2023mar.onnx',
-)  # model files in the models folder (paths.models()); launch.py --get-part-models downloads them
+    bird='bird_eye_pose_v0_320.onnx',
+)  # model files in the models folder (paths.models()); launch.py --get-part-models downloads them (the bird model is exported by tools/export_bird_eye.py)
 POSE_PAD = 1.25  # RTMPose's box padding (the model's training preprocessing: TopDownGetBboxCenterScale padding 1.25)
 OVERSAMPLE = 1.5  # the JPEG is decoded at the largest DCT scale that keeps the crop this many times the network input
 EYE_CONF = 0.5  # an eye keypoint counts from this SimCC confidence (the lower of its two axes' peak values)
@@ -55,6 +59,16 @@ ZONE_IPD = 1.0  # the Parts zone around an eye (eye, lids, brow): this share of 
 ZONE_MIN = 48.0  # ... and at least this many px (the measurement needs 32 px and some texture)
 FACE_SCORE = 0.6  # YuNet face score from which its landmarks refine the pose's eye points
 FACE_SIDE = 640  # YuNet's fixed input side (px)
+BIRD_SIZE = 320  # the bird model's square input side (px); the human taps put 320 ahead of 640 (79 % vs 61 % within one eye-box unit)
+BIRD_PAD = 1.10  # the bird crop is the subject box widened to this multiple of its sides (the model was run so in the bake-off)
+BIRD_GREY = 114  # letterbox fill (the Ultralytics default)
+BIRD_DET = 0.25  # lowest bird detection confidence of the model that is used at all
+BIRD_EYE_U = (
+    0.058  # eye box side as a share of the subject's long side (the unit of the bake-off scoring); at least EYE_MIN
+)
+BIRD_ZONE_U = 2.0  # the Parts zone around the bird's eye: this many eye boxes (at least ZONE_MIN)
+BIRD_HEAD_PAD = 0.25  # the bird head box pad around its keypoints' box, as a share of each side
+BIRD_HEAD_MIN = 0.15  # smallest head box side as a share of the subject's long side
 BIRD_LONG = 384  # the bird crop's long side for the eye detector (px; 192-384 and radii 3-24 plateau at about the same hit rate, see notes)
 BIRD_R = (5.0, 20.0)  # the eye detector's radius range at that size (px)
 BIRD_SCORE = 400.0  # lowest eye detector peak score kept: the top 75 % of peaks hit more often (66 % vs 56 % within one camera eye box)
@@ -76,13 +90,13 @@ def installed():
 
 
 def available():
-    """-> True when onnxruntime imports and the person or the mammal model is installed (the bird path needs the
-    sharplib eye detector only, but a part stage with no network at all is not worth the switch)"""
+    """-> True when onnxruntime imports and the person, the mammal or the bird model is installed (the bird path falls
+    back to the sharplib eye detector without its model, but a part stage with no network at all is not worth the switch)"""
     try:
         import onnxruntime  # noqa: F401
     except Exception:
         return False
-    return any(k in installed() for k in ('person', 'mammal'))
+    return any(k in installed() for k in ('person', 'mammal', 'bird'))
 
 
 def version():
@@ -410,8 +424,8 @@ def _mammal(jpg, W, H, box, anchor):
     return out
 
 
-def _bird(jpg, W, H, box, mask=None):
-    """parts of a bird: the Bird Eye detector (sharplib) on the grey subject crop resized to BIRD_LONG px on its long
+def _bird_classic(jpg, W, H, box, mask=None):
+    """parts of a bird (no model file): the Bird Eye detector (sharplib) on the grey subject crop resized to BIRD_LONG px on its long
     side. mask: the subject's boolean mask over box (any resolution), or None; with it the pixels outside the mask are
     flattened to the mask's mean grey so that the detector votes on the bird only. The head box is a BIRD_HEAD share
     of the subject's long side around the eye; the body is the mask's bounding box, or the box."""
@@ -419,7 +433,6 @@ def _bird(jpg, W, H, box, mask=None):
 
     x0, y0, x1, y1 = box
     L = max(x1 - x0, y1 - y0)
-    side = L * 1.0
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
     ow, oh = max(8, int(round((x1 - x0) / L * BIRD_LONG))), max(8, int(round((y1 - y0) / L * BIRD_LONG)))
     got = _crop(jpg, W, H, cx, cy, x1 - x0, y1 - y0, ow, oh, gray=True)
@@ -462,6 +475,85 @@ def _bird(jpg, W, H, box, mask=None):
         src='sharplib-eye',
     )
     out['head'] = dict(box=_clip(_sq(ex, ey, hs), W, H), conf=float(r.score), src='sharplib-eye')
+    return out
+
+
+def _body(box, mask, W, H):
+    """the bird's body part: the bounding box of the subject's boolean mask (over box, any resolution; at least 64 px set),
+    else the subject box -> dict(box, conf, src)"""
+    if mask is not None and mask.size:
+        m = np.asarray(mask) > 0
+        if m.sum() > 64:
+            ys, xs = np.nonzero(m)
+            mh, mw = m.shape
+            kx, ky = (box[2] - box[0]) / mw, (box[3] - box[1]) / mh
+            mb = (
+                box[0] + xs.min() * kx,
+                box[1] + ys.min() * ky,
+                box[0] + (xs.max() + 1) * kx,
+                box[1] + (ys.max() + 1) * ky,
+            )
+            return dict(box=_clip(mb, W, H), conf=1.0, src='mask')
+    return dict(box=_clip(box, W, H), conf=1.0, src='box')
+
+
+def _bird(jpg, W, H, box, mask=None):
+    """parts of a bird by the eye-pose-v0 model: the subject box widened by BIRD_PAD, letterboxed (grey BIRD_GREY) into a
+    BIRD_SIZE square and run once (the output is 23 x N: box, detection confidence, six keypoints x, y, confidence; the
+    most confident detection counts from BIRD_DET). The eye is the more confident of the two eye keypoints (from EYE_CONF);
+    its box is a BIRD_EYE_U share of the subject's long side (at least EYE_MIN) and its zone BIRD_ZONE_U boxes (at least
+    ZONE_MIN). The head is the box of the beak, eye and head-top keypoints from HEAD_CONF (two at least), padded; with
+    the eye alone a BIRD_HEAD share of the long side around it. The mask is not applied to the model's input (it halved the
+    classical detector) and only gives the body box. Without the model file this is _bird_classic. mask: the subject's
+    boolean mask over box, or None. -> dict as run() describes, or None when the box misses the image"""
+    s = _session('bird')
+    if s is None:
+        return _bird_classic(jpg, W, H, box, mask)
+    x0, y0, x1, y1 = box
+    L = max(x1 - x0, y1 - y0)
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    bw, bh = (x1 - x0) * BIRD_PAD, (y1 - y0) * BIRD_PAD
+    k = BIRD_SIZE / max(bw, bh)
+    ow, oh = max(8, int(round(bw * k))), max(8, int(round(bh * k)))
+    got = _crop(jpg, W, H, cx, cy, bw, bh, ow, oh)
+    if got is None:
+        return None
+    im, (gx0, gy0, sx, sy) = got
+    canvas = np.full((BIRD_SIZE, BIRD_SIZE, 3), BIRD_GREY, np.uint8)
+    offx, offy = (BIRD_SIZE - ow) // 2, (BIRD_SIZE - oh) // 2
+    canvas[offy : offy + oh, offx : offx + ow] = im
+    out = dict(src='bird-eye-pose', eye=None, head=None, body=_body(box, mask, W, H))
+    x = canvas.astype(np.float32).transpose(2, 0, 1)[None] / 255.0
+    with _lock:
+        o = s.run(None, {s.get_inputs()[0].name: x})[0][0]
+    i = int(np.argmax(o[4]))
+    if o[4, i] < BIRD_DET:
+        return out
+    kp = o[5:23, i].reshape(6, 3)
+    pts = np.stack([gx0 + (kp[:, 0] - offx) * sx, gy0 + (kp[:, 1] - offy) * sy], 1)  # canvas px to full-res px
+    conf = kp[:, 2]
+    unit = max(EYE_MIN, BIRD_EYE_U * L)
+    j = 1 if conf[1] >= conf[2] else 2
+    if conf[j] >= EYE_CONF:
+        ex, ey = pts[j]
+        out['eye'] = dict(
+            pt=[float(ex), float(ey)],
+            box=_clip(_sq(ex, ey, unit), W, H),
+            zone=_clip(_sq(ex, ey, max(ZONE_MIN, BIRD_ZONE_U * unit)), W, H),
+            conf=float(conf[j]),
+            unit=float(unit),
+            src='bird-eye-pose',
+        )
+        out['eyes'] = [[float(pts[q, 0]), float(pts[q, 1]), float(conf[q])] for q in (1, 2)]
+    use = [q for q in (0, 1, 2, 3) if conf[q] >= HEAD_CONF]
+    if len(use) >= 2:
+        b = _bbox(pts[use], BIRD_HEAD_PAD, BIRD_HEAD_PAD)
+        hs = BIRD_HEAD_MIN * L
+        hx, hy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
+        b = (min(b[0], hx - hs / 2), min(b[1], hy - hs / 2), max(b[2], hx + hs / 2), max(b[3], hy + hs / 2))
+        out['head'] = dict(box=_clip(b, W, H), conf=float(conf[use].mean()), src='bird-eye-pose')
+    elif out['eye'] is not None:
+        out['head'] = dict(box=_clip(_sq(ex, ey, BIRD_HEAD * L), W, H), conf=float(conf[j]), src='bird-eye-pose')
     return out
 
 

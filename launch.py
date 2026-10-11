@@ -1630,6 +1630,7 @@ def export_python(args):
     return py, None
 
 
+BIRD_EYE_MODEL = 'bird_eye_pose_v0_320.onnx'  # the Part Stage's bird model (field/parts.py FILES['bird']): exported by tools/export_bird_eye.py
 PART_MODELS = [  # the Part Stage's models (field/parts.py): file in the models folder, URL, SHA-256 of the file, source archive (url, SHA-256, member)
     (
         'rtmpose-m_body7_256x192.onnx',
@@ -1657,7 +1658,7 @@ PART_MODELS = [  # the Part Stage's models (field/parts.py): file in the models 
 def get_part_models(d):
     """download the Part Stage models (PART_MODELS) into the models folder d, each checked against its SHA-256;
     -> list of problems. RTMPose (OpenMMLab MMPose: the body7 person model and the AP-10K animal model) is
-    Apache-2.0, YuNet (OpenCV Zoo) is MIT; see NOTICE and docs/getting-started/DETECTOR.md"""
+    Apache-2.0, YuNet (OpenCV Zoo) is MIT; the bird eye model is only announced (BIRD_EYE_MODEL); see NOTICE and docs/getting-started/DETECTOR.md"""
     import tempfile
     import urllib.request
     import zipfile
@@ -1699,6 +1700,15 @@ def get_part_models(d):
                 note(f'{name}: done')
             except Exception as e:
                 problems.append(f'{name}: {type(e).__name__}: {e}')
+    if not (d / BIRD_EYE_MODEL).exists():  # no download: the weights ship as .pt only, so the user exports them once
+        note(
+            f'{BIRD_EYE_MODEL}: not there (birds use the classical eye detector until it is). Export it with a Python '
+            f'that has ultralytics and torch (the viewer does not need them): python {REPO / "tools" / "export_bird_eye.py"} '
+            f'--out {d}'
+        )
+        note(
+            '  the weights are MIT (Hugging Face synthet/eye-pose-v0), trained with Ultralytics (AGPL-3.0) on CUB-200-2011 (non-commercial image terms); see NOTICE'
+        )
     return problems
 
 
