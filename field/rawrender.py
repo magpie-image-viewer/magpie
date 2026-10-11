@@ -23,6 +23,12 @@ No lens correction (vignetting, distortion, chromatic aberration), no denoise, n
 
 Two implementations with the same maths: the crxfast library's crxfast_render (C++, several threads), used when the
 loaded library exports it, and a numpy fallback in row strips (slow: several seconds). Both take the same LUT.
+
+JPEG encode: when the loaded library exports crxfast_encode_jpeg (built with libjpeg), the RGB array is encoded by it:
+restart segments of one MCU row each, encoded on JPEG_THREADS threads (PIL's encoder holds the GIL, so Python threads
+do not scale) and joined into one baseline 4:2:0 JPEG, no copy of the array. The decoded pixels are identical to the
+PIL encode at JPEG_QUALITY; the file is about 0.03 % larger (the restart markers and the DRI). Otherwise, or when
+that call fails, PIL encodes in one pass.
 """
 
 import ctypes as C
@@ -33,7 +39,7 @@ import threading
 import numpy as np
 from PIL import Image
 
-from field import imgapi, rawcrop
+from field import cpus, imgapi, rawcrop
 
 LUT_N = 16384  # CRXFAST_RENDER_LUT_N: entries of the tone LUT (linear 0..1 -> sRGB 8 bit)
 EXPOSURE_K = 1.74  # global exposure gain in front of the shoulder (set by analysis-scripts/rawview/calib_k.py)
@@ -42,7 +48,10 @@ JPEG_QUALITY = 92  # quality of the JPEG the viewer receives
 STRIP = 256  # rows per strip of the numpy fallback (bounds its memory)
 RENDER_LOCK = threading.Lock()  # one render at a time: it takes every core and a few hundred MB
 
+JPEG_THREADS = min(16, cpus.usable())  # threads of crxfast_encode_jpeg (it takes no lock: the render is done)
+
 _R = {'ready': False}  # the crxfast_render binding, set up once
+_J = {'ready': False}  # the crxfast_encode_jpeg binding, set up once
 
 
 class _RenderParams(C.Structure):
@@ -178,10 +187,47 @@ def render(path, pruned):
         return _render_numpy(path, pruned, tone)
 
 
+def _jpeg_binding(lib):
+    """True when lib exports crxfast_encode_jpeg and crxfast_free (their argument types are set once)"""
+    if not _J['ready']:
+        _J['ready'] = True
+        _J['ok'] = hasattr(lib, 'crxfast_encode_jpeg') and hasattr(lib, 'crxfast_free')
+        if _J['ok']:
+            lib.crxfast_encode_jpeg.restype = C.c_int32
+            lib.crxfast_encode_jpeg.argtypes = [
+                C.POINTER(imgapi.IcImage),
+                C.c_int32,
+                C.c_int32,
+                C.c_int32,
+                C.POINTER(C.POINTER(C.c_uint8)),
+                C.POINTER(C.c_size_t),
+            ]
+            lib.crxfast_free.restype = None
+            lib.crxfast_free.argtypes = [C.c_void_p]
+    return _J['ok']
+
+
+def _encode_crx(lib, rgb):
+    """JPEG bytes of the RGB array from crxfast_encode_jpeg, or None when the call fails"""
+    im, _ = imgapi.view(rgb)
+    buf, n = C.POINTER(C.c_uint8)(), C.c_size_t(0)
+    if lib.crxfast_encode_jpeg(C.byref(im), JPEG_QUALITY, JPEG_THREADS, 0, C.byref(buf), C.byref(n)):
+        return None
+    try:
+        return C.string_at(buf, n.value)
+    finally:
+        lib.crxfast_free(buf)
+
+
 def full_jpeg(path, pruned):
     """JPEG bytes (quality JPEG_QUALITY) of the RAW view of path: the full decode, or with pruned the pruned one.
     Raises rawcrop.Unavailable when the file is not a CR3 or cannot be rendered (str() says why)."""
     rgb = render(os.fspath(path), bool(pruned))
+    lib = rawcrop._crxfast()
+    if lib is not None and _jpeg_binding(lib):
+        jpg = _encode_crx(lib, rgb)
+        if jpg is not None:
+            return jpg
     buf = io.BytesIO()
     Image.fromarray(rgb).save(buf, 'JPEG', quality=JPEG_QUALITY)
     return buf.getvalue()
