@@ -37,7 +37,7 @@ from PIL import Image
 
 from field import paths, tjdec
 
-PV = 'pt2'  # version of the part stage's logic (the mappings, the sizes, the thresholds below); the model files are added by version()
+PV = 'pt3'  # version of the part stage's logic (the mappings, the sizes, the thresholds below); the model files are added by version()
 ENABLED = False  # the experimental switch (af_viewer sets it from config.json)
 PERSON = (0,)  # COCO class ids routed to each model
 BIRD = (14,)
@@ -63,6 +63,10 @@ BIRD_SIZE = 320  # the bird model's square input side (px); the human taps put 3
 BIRD_PAD = 1.10  # the bird crop is the subject box widened to this multiple of its sides (the model was run so in the bake-off)
 BIRD_GREY = 114  # letterbox fill (the Ultralytics default)
 BIRD_DET = 0.25  # lowest bird detection confidence of the model that is used at all
+BIRD_EYE_CONF = (
+    0.9  # a bird eye keypoint counts from this confidence: on the user's taps (birdeye1, 146 tapped frames) 6 eyes fell
+)
+# below it and 5 of them were misses, and it turns away 4 of the 5 frames marked 'no eye' (eyes the model invents at 0.77-0.86)
 BIRD_EYE_U = (
     0.058  # eye box side as a share of the subject's long side (the unit of the bake-off scoring); at least EYE_MIN
 )
@@ -500,7 +504,7 @@ def _body(box, mask, W, H):
 def _bird(jpg, W, H, box, mask=None):
     """parts of a bird by the eye-pose-v0 model: the subject box widened by BIRD_PAD, letterboxed (grey BIRD_GREY) into a
     BIRD_SIZE square and run once (the output is 23 x N: box, detection confidence, six keypoints x, y, confidence; the
-    most confident detection counts from BIRD_DET). The eye is the more confident of the two eye keypoints (from EYE_CONF);
+    most confident detection counts from BIRD_DET). The eye is the more confident of the two eye keypoints (from BIRD_EYE_CONF);
     its box is a BIRD_EYE_U share of the subject's long side (at least EYE_MIN) and its zone BIRD_ZONE_U boxes (at least
     ZONE_MIN). The head is the box of the beak, eye and head-top keypoints from HEAD_CONF (two at least), padded; with
     the eye alone a BIRD_HEAD share of the long side around it. The mask is not applied to the model's input (it halved the
@@ -534,7 +538,7 @@ def _bird(jpg, W, H, box, mask=None):
     conf = kp[:, 2]
     unit = max(EYE_MIN, BIRD_EYE_U * L)
     j = 1 if conf[1] >= conf[2] else 2
-    if conf[j] >= EYE_CONF:
+    if conf[j] >= BIRD_EYE_CONF:
         ex, ey = pts[j]
         out['eye'] = dict(
             pt=[float(ex), float(ey)],
