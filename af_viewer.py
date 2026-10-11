@@ -479,6 +479,15 @@ def sig(p):
     return f'{af_field.CACHE_V}:{os.path.abspath(p)}:{os.path.getsize(p)}:{int(os.path.getmtime(p))}'
 
 
+def file_ver(p):
+    """a short signature of a file's size and exact mtime ('' when it cannot be read)"""
+    try:
+        st = os.stat(p)
+    except OSError:
+        return ''
+    return hashlib.sha1(f'{st.st_size}:{st.st_mtime_ns}'.encode()).hexdigest()[:10]
+
+
 def compact(r):
     """descriptor lists as float32 arrays: a quarter of the memory, same numbers for burst.py"""
     for k in DESC_KEYS:
@@ -3939,6 +3948,10 @@ class H(BaseHTTPRequestHandler):
                         else:
                             since = None
                             frames = list(st['frames'])
+                        if since is None:
+                            # a short signature of every file (size and exact mtime) that the page puts into its image
+                            # URLs: another card with the same file names gets new URLs, not the browser's cached images
+                            out['fv'] = {os.path.basename(p): file_ver(p) for p in st['paths']}
                         out.update(
                             files=[os.path.basename(p) for p in st['paths']],
                             frames=frames,

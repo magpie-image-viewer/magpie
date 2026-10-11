@@ -5164,7 +5164,7 @@
     };
     const levelOf = fr => (fr && fr.level) || 'nodata';
     const S = {
-      dirs: [], dir: null, files: [], frames: new Map(), bursts: new Map(), list: [], view: [], sel: -1,
+      dirs: [], dir: null, files: [], fv: {}, frames: new Map(), bursts: new Map(), list: [], view: [], sel: -1,
       ready: false, blind: false, showScores: true, filter: 'all', xf: {}, rates: new Map(),
       order: [], rev: 0, state: null, det: null, tDelta: 0,   // progressive analysis: frame order, revision, pass states
       culls: new Map(),    // file -> [cull folders it was copied to]
@@ -5214,7 +5214,7 @@
     // why a frame has no depth of field or magnification: the thin lens needs the focus distance >= 4 x the focal length
     const unkOptics = fr => { const s = fin(fr.fd_img) ? fr.fd_img : fr.fd_mm; return fin(s) && fin(fr.fl) && s < 4 * fr.fl ? 'unknown (closer than thin-lens limit)' : 'unknown'; };
     const IMAGE_V = '__IMAGE_V__';   // the server puts its image version here; it keeps the browser's cached images in step
-    const url = (kind, f) => `/api/${kind}?p=${encodeURIComponent(S.dir + '/' + f)}&v=${IMAGE_V}`;
+    const url = (kind, f) => `/api/${kind}?p=${encodeURIComponent(S.dir + '/' + f)}&v=${IMAGE_V}${S.fv[f] ? '&s=' + S.fv[f] : ''}`;   // s: the file's size+mtime signature, so a new card with the same names never shows cached images
     const scoresOn = () => S.showScores;
     function shutter(s) { return !fin(s) ? '–' : s >= 0.3 ? s.toFixed(1) + ' s' : '1/' + Math.round(1 / s) + ' s'; }
     // ---------- EXIF readout (key E) ----------
@@ -5633,7 +5633,7 @@
       S.dir = d; S.ready = false; S.frames = new Map(); S.bursts = new Map(); S.sel = -1;
       S.order = []; S.rev = 0; S.state = null; S.det = null; S.xf = {};
       // nothing of the old folder stays alive until the new list arrives: no file names, no view, no selections
-      S.files = []; S.list = []; S.view = []; S.loading = true;
+      S.files = []; S.fv = {}; S.list = []; S.view = []; S.loading = true;
       TA.dir = ''; TA.b = {}; TA.pending = false; SJ.clear(); bmReset();
       patchGrid(null); stripLayout(); drawPreview(); updateStatus();
       await RT.ready;
@@ -5650,7 +5650,7 @@
       TA.dir = d; TA.b = (ta && ta.bursts) || {}; TA.pending = !!(ta && ta.pending);
       S.rates = new Map(RT.on ? Object.entries(rt) : []);
       S.culls = new Map(Object.entries(cu.files || {}));
-      S.files = r.files; S.loading = false;
+      S.files = r.files; S.fv = r.fv || {}; S.loading = false;
       // the marks come from the server; localStorage marks of this folder move over once (they are shown when they have)
       if (mk) marksLoad(d, mk.marks).then(moved => { if (moved && S.dir === d && S.view.length) marksTouched(S.view.map(f => f.file)); });
       else { MK.m[d] = {}; MK.h[d] = []; toast('The folder\'s marks could not be loaded from the server', true); }
