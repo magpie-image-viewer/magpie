@@ -6540,7 +6540,7 @@
         ctx.lineWidth = Math.max(1.5, (used ? 2.5 : 1.5) * dpr); ctx.strokeStyle = PART_COL[k]; ctx.strokeRect(x0, y0, w, h);
         ctx.setLineDash([]);
         if (!labels) continue;
-        const t = `${k.toUpperCase()} ${fin(v.conf) ? (+v.conf).toFixed(2) : ''}${used ? ' · measured' : ''}`;
+        const t = `${k.toUpperCase()} ${scoresOn() && fin(v.conf) ? (+v.conf).toFixed(2) : ''}${used ? ' · measured' : ''}`;
         ctx.font = `600 ${10 * dpr}px Segoe UI, Tahoma, sans-serif`;
         const tw = ctx.measureText(t).width + 8 * dpr, th = 14 * dpr, ly = y0 - th - 2 * dpr < 0 ? y0 + h + 2 * dpr : y0 - th - 2 * dpr;
         ctx.fillStyle = 'rgba(0,0,0,.72)'; ctx.fillRect(Math.min(Math.max(0, x0), cw - tw), ly, tw, th);
