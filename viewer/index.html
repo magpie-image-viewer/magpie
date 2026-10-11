@@ -5020,7 +5020,8 @@
   <div id="help">
     <div>
       <div class="hhead"><b>Keys</b><span class="note">keys work in both views unless tagged <i>grid</i> or
-          <i>image</i> · <b>?</b> opens the details</span><button class="hx" title="Close (Esc)">×</button></div>
+          <i>image</i> · the <b>?</b> button of a row opens its details</span><button class="hx"
+          title="Close (Esc)">×</button></div>
       <div class="hcols" id="hkeys"></div>
       <div class="hnote">
         <div><b>Focus level</b>: the Fusion Score's P(sharp) cut at sharp ≥ <span class="h-lv0">0.67</span>, likely ≥
@@ -10677,7 +10678,10 @@
         if (q || t || ft) return lvSet(q ? 'q:' + q.dataset.lvq : t ? 'tb:' + t.dataset.lvtb : 'feat:' + ft.dataset.lvfeat);
         if (!b && !r) return;
         if (b && b.dataset.lv === 'toggle') lvToggle(); else lvSet(b ? b.dataset.lv : 'off:' + r.dataset.lvoff);
-        b?.blur();
+        // a mouse click lets go of the button (the keys go back to the viewer); Enter or Space (detail 0) keeps the
+        // focus on the same button, which the render may have replaced
+        if (b && e.detail === 0) document.querySelector(`#libview button[data-lv="${CSS.escape(b.dataset.lv)}"]`)?.focus({ preventScroll: true });
+        else b?.blur();
         if (S.mode === 'browse') $('#grid').focus();
       });
       $('#libview').addEventListener('mousemove', e => { if (e.target.tagName === 'CANVAS') lvHover(e); });
@@ -11645,10 +11649,11 @@
       $('#t-open').onclick = e => { e.currentTarget.blur(); pickFolder(); };
       $('#t-aseed').onclick = e => {
         e.currentTarget.blur();
-        if (ASET.busy) return;   // a switch is in flight (its POST has not answered): the clicks wait, one toggle per answer
-        if (ASET.on || confirm('Subject recognition can take a lot of time and might not produce the best subject masks. Are you sure you want to proceed?')) {
-          ASET.busy = true; switchAS(!ASET.on).finally(() => { ASET.busy = false; });
-        }
+        if (ASET.busy) return;   // a confirmation is open or a switch is in flight: the clicks wait, one toggle per answer
+        ASET.busy = true;
+        if (ASET.on || confirm('Subject recognition can take a lot of time and might not produce the best subject masks. Are you sure you want to proceed?'))
+          switchAS(!ASET.on).finally(() => { ASET.busy = false; });
+        else setTimeout(() => { ASET.busy = false; }, 0);   // cancelled: clicks queued behind the dialog are dropped
       };
       modeUI();
       document.addEventListener('click', e => {
