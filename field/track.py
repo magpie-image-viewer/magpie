@@ -27,7 +27,7 @@ Two trackers, chosen by the nn flag (the viewer's Neural networks setting):
                       detector search is wider. After the track ends, a sure detection of the subject's
                       class near its last box takes it up again.
                       While the velocity is unknown (first step after the seed or a re-acquisition) the detector
-                      region and gate count VEL_UNKNOWN_COAST coasted frames. With merge (Auto Seed) a second track
+                      region and gate count VEL_UNKNOWN_COAST coasted frames. With merge (AutoSubject) a second track
                       from the burst's far end is merged into the first (Seed Merge, _merge_ends).
 
 No GPU is needed: the classic tracker is CPU C++, the detector uses field/subject.py's backends with their CPU
@@ -690,7 +690,7 @@ def track(
     have no box. The combined tracker takes the subject up again ('reacquired') when a whole-frame detection
     of its class is sure enough (REACQ_CONF) and about its last size; the classic tracker stays out or lost.
     tracker 'crawl': the Crawl Tracker; 'landmark': Generic Landmark/Patch Tracker.
-    merge (combined tracker only; Auto Seed): Seed Merge, see _merge_ends: a second track from the burst's far end
+    merge (combined tracker only; AutoSubject): Seed Merge, see _merge_ends: a second track from the burst's far end
     is merged into the first frame by frame. Off for a seed the user drew: nothing vouches that a detection at the
     far end is the user's subject.
     -> list of n dicts: box (ints or None), how (seed / yolo / ncc / coast / out / lost / reacquired / landmark), ncc,
