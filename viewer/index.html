@@ -11196,9 +11196,14 @@
       ['hatch', 'Rejected tiles', '', 'Subject mode: the tiles left out because something else crosses the subject there, hatched red'],
       ['mark', 'My in-focus mark', '', 'The pink ring set with Shift+click (or Alt+click) in the viewer'],
     ];
+    // a render asked for while a settings control has the focus waits: the rebuild would detach the control (its keys and
+    // drags stop) and drop the focus to BODY; setupSettings runs it when the focus leaves
+    let setPending = false;
     function setRender() {
       const el = $('#settings');
       if (!el.classList.contains('open')) return;
+      if (el.contains(document.activeElement)) { setPending = true; return; }
+      setPending = false;
       const on = b => b ? ' class="on"' : '';
       const sw = (attr, b, tip) => `<button class="sw${b ? ' on' : ''}" ${attr} title="${esc(tip)}">${b ? 'On' : 'Off'}</button>`;
       const row = (label, key, ctl, tip) => `<div class="srow" title="${esc(tip || '')}"><span>${label}${key ? `<span class="k">${key}</span>` : ''}</span>${ctl}</div>`;
@@ -11342,7 +11347,7 @@
       }
       const [code, j] = await postJSON('/api/engine', { id, value });
       if (j.engines) { EN.list = j.engines; }
-      if (code !== 200 || !j.ok) { toast(j.error || `${id}: HTTP ${code}`, true); return setRender(); }
+      if (code !== 200 || !j.ok) { toast(j.error || `${id}: HTTP ${code}`, true); sel.blur(); return setRender(); }   // blur: the refused value leaves the select
       const e = EN.list.find(v => v.id === id), o = e && e.options.find(v => v.v === value);
       toast(`${e ? e.label : id}: ${o ? o.label : value}. ` + ({
         det_mode: 'The next subject selection (T) uses it.',
@@ -11394,6 +11399,7 @@
     function setOpen(open) {
       const el = $('#settings'), o = open ?? !el.classList.contains('open');
       if (o) overlayCloseOthers('settings');
+      if (!o && el.contains(document.activeElement)) document.activeElement.blur();   // a control with the focus holds back the renders
       el.classList.toggle('open', o);
       if (el.classList.contains('open')) { enginesLoad(); cachesLoad(); }
       setRender();
@@ -11439,8 +11445,10 @@
         }
         if (d.dn) { S.dn = d.dn === '1'; store.set('denoise', S.dn); if (!S.dn) LV.dnWhy = ''; lvRender(); lvFetchLayers(LV.tok); return setRender(); }
       });
-      // a slider keeps the focus after a drag and would swallow the keys (O, Esc) otherwise
-      el.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.eng) engChange(e.target); e.target.blur(); });
+      // a slider or a select keeps the focus after a change: its arrow keys act on it (onKey), so the page does not blur it
+      el.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.eng) engChange(e.target); });
+      // the render that waited for the focus runs when the focus leaves the settings controls
+      el.addEventListener('focusout', () => { if (setPending) setTimeout(setRender, 0); });
       el.addEventListener('input', e => {
         const t = e.target;
         if (t.id === 's-afa') {
@@ -11544,6 +11552,7 @@
       const [code, j] = await postJSON('/api/subjfallback', { on });
       if (code !== 200 || !j.ok) return toast(j.error || `AF box level when no subject: HTTP ${code}`, true);
       SF.on = !!j.on;
+      setRender();   // the row's switch repaints now: its data-sf and On / Off are baked at render
       projectAll();
       if (S.dir) { buildView(S.view[S.sel]?.file); refresh(); }
       toast(SF.on ? 'Subject mode: frames with no subject show their AF-box level' : 'Subject mode: frames with no subject show no data');
@@ -11688,6 +11697,9 @@
       if (e.key === 'Escape') for (const id of ['#tmore', '#fpanel']) {
         if ($(id).classList.contains('open')) { $(id).classList.remove('open'); return e.preventDefault(); }
       }
+      // a focused Settings control takes its keys (an arrow moves a slider, a select changes), and no viewer key fires there;
+      // Escape closes Settings from any of its controls
+      if (e.target.closest('#settings')) { if (e.key === 'Escape') { setOpen(false); return e.preventDefault(); } return; }
       if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       // letter keys by Shift only, so Caps Lock does not turn b into Shift+B or disable f, z, x, …
