@@ -1859,18 +1859,7 @@
       padding: 12px 20px;
       max-width: min(1240px, calc(100vw - 24px));
       max-height: calc(100vh - 16px);
-      overflow: hidden;
-    }
-
-    #help .hcols {
-      display: flex;
-      gap: 28px;
-      align-items: flex-start;
-    }
-
-    #help .hcols>div {
-      flex: 1 1 0;
-      min-width: 0;
+      overflow: auto;
     }
 
     @media (max-height: 820px) {
@@ -1887,10 +1876,93 @@
       }
     }
 
-    #help td:first-child {
+    #help .hhead {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+
+    #help .hhead .hx {
+      margin-left: auto;
+    }
+
+    #help .hcols {
+      display: block;
+      columns: 3 330px;
+      column-gap: 22px;
+    }
+
+    #help .hg {
+      break-inside: avoid;
+      margin-bottom: 8px;
+    }
+
+    #help .hg h4 {
+      margin: 0 0 2px;
+      color: var(--dim);
+      font-weight: normal;
+      text-transform: uppercase;
+      font-size: 10px;
+      letter-spacing: .06em;
+      border-bottom: 1px solid var(--edge);
+    }
+
+    #help .hr {
+      display: grid;
+      grid-template-columns: 118px 1fr;
+      gap: 0 8px;
+      padding: 1px 0;
+    }
+
+    #help .hk,
+    #help .hd {
+      line-height: 18px;
+    }
+
+    #help kbd {
+      display: inline-block;
+      min-width: 14px;
+      padding: 0 3px;
+      border: 1px solid var(--edge);
+      border-bottom-width: 2px;
+      background: var(--panel2);
       color: #9cc3ff;
-      padding-right: 16px;
-      white-space: nowrap;
+      font: 11px/14px inherit;
+      text-align: center;
+    }
+
+    #help .hd .sc {
+      color: var(--dim);
+      font-style: italic;
+      margin-left: 4px;
+    }
+
+    #help .hq {
+      padding: 0 4px;
+      margin-left: 3px;
+      font-size: 10px;
+      line-height: 13px;
+    }
+
+    #help .hq[aria-expanded="true"] {
+      background: var(--sel2);
+    }
+
+    #help .hmore {
+      display: none;
+      grid-column: 1 / -1;
+      color: var(--dim);
+      margin: 1px 0 3px;
+    }
+
+    #help .open>.hmore,
+    #help .hnote.open>.hmore {
+      display: block;
+    }
+
+    #help .hnote {
+      margin-top: 4px;
     }
 
     /* settings (key O): every display option in one place, applied at once and kept in the browser */
@@ -4944,336 +5016,11 @@
 
   <div id="help">
     <div>
-      <div class="hcols">
-        <div>
-          <h4>Browser</h4>
-          <table>
-            <tr>
-              <td>← → ↑ ↓</td>
-              <td>move selection</td>
-            </tr>
-            <tr>
-              <td>Enter / double-click</td>
-              <td>open viewer</td>
-            </tr>
-            <tr>
-              <td>PageUp / PageDown</td>
-              <td>start of this (then the previous) / next burst</td>
-            </tr>
-            <tr>
-              <td>Home / End</td>
-              <td>first / last frame</td>
-            </tr>
-            <tr>
-              <td>?</td>
-              <td>this help; Esc closes it (and the settings page)</td>
-            </tr>
-            <tr>
-              <td>t / Shift+T</td>
-              <td>select the subject of the burst / clear it (see the Viewer table)</td>
-            </tr>
-            <tr>
-              <td>k</td>
-              <td>burst tracker for the next t (see the Viewer table)</td>
-            </tr>
-            <tr>
-              <td>g</td>
-              <td>focus map (see the Viewer table)</td>
-            </tr>
-            <tr>
-              <td>d</td>
-              <td>Motion view: the Blur Meter's tiles on the image, each with a stroke along its motion direction as
-                long as the blur in full-size pixels,
-                a legend and a scale bar (hidden with the focus scores)</td>
-            </tr>
-            <tr>
-              <td>n</td>
-              <td>experimental, off by default (Settings, Experimental): Pan Diff overlay: the pan, moving blobs with
-                their id and the target track, over the image;
-                Shift+N adds the residual map</td>
-            </tr>
-            <tr>
-              <td>Ctrl+click, Ctrl+drag</td>
-              <td>with the experimental motion overlay on: set a User Anchor (a point, or a box) for the target track on
-                the frame
-                shown</td>
-            </tr>
-            <tr>
-              <td>u, Shift+U</td>
-              <td>with the experimental motion overlay on: remove the User Anchor of the frame, or all of the burst</td>
-            </tr>
-            <tr>
-              <td>Filter button</td>
-              <td>toolbar: show only frames by EXIF (focal length, aperture, shutter, ISO, camera, lens, date); OR
-                inside a section, AND across sections and with Show</td>
-            </tr>
-            <tr>
-              <td>o</td>
-              <td>settings: what the image shows (AF box and its style, points, labels, subject box, …), viewer layout,
-                rating, thumbnail size, and the shooting-info order</td>
-            </tr>
-            <tr>
-              <td>a</td>
-              <td>AF box and in-focus points</td>
-            </tr>
-            <tr>
-              <td>e</td>
-              <td>EXIF readout over the preview: off / file, time, burst / + shooting info / + camera settings (both
-                views)</td>
-            </tr>
-            <tr class="rt">
-              <td>1 2 3 4</td>
-              <td>your grade by blur size at 100 %: Sharp / Slight / Soft / Very soft; replaces the grade, keeps the
-                tags (both views)</td>
-            </tr>
-            <tr class="rt">
-              <td>5 6 7</td>
-              <td>toggle a situation tag: Motion / Wrong part in focus / No subject; tags combine with each other and
-                with the grade</td>
-            </tr>
-            <tr>
-              <td>r / Shift+R</td>
-              <td>blur-scale panel on / off; use this frame as the blur reference of its burst</td>
-            </tr>
-            <tr>
-              <td>v</td>
-              <td>open the viewer with the library view (what the sharpness library measured in the AF box)</td>
-            </tr>
-            <tr class="rt">
-              <td>Delete</td>
-              <td>clear your rating (grade, tags and in-focus point)</td>
-            </tr>
-            <tr>
-              <td>h</td>
-              <td>hide / show the focus levels (rate blind; level and best-of-burst filters are disabled while hidden)
-              </td>
-            </tr>
-            <tr>
-              <td>f</td>
-              <td>full screen on / off (both views; the bars fade after 2 s)</td>
-            </tr>
-            <tr>
-              <td>s</td>
-              <td>subject display: off / thin dashed box / mask outline with hatching (both views)</td>
-            </tr>
-            <tr>
-              <td>m</td>
-              <td><span>Rating: AF box / Subject</span> (zoom and follow go to
-                the AF box / the subject)</td>
-            </tr>
-            <tr>
-              <td>b / Shift+B</td>
-              <td>next / previous best-of-burst frame</td>
-            </tr>
-            <tr>
-              <td>click burst header</td>
-              <td>jump to its best frame (its first frame while the scores are hidden)</td>
-            </tr>
-            <tr>
-              <td>j</td>
-              <td>Stacks / Sections: one card per burst with its hero frame on top, or every frame under burst headers
-                (the arrows move between cards in Stacks)</td>
-            </tr>
-            <tr>
-              <td>p / Shift+X</td>
-              <td>mark the frame as picked / rejected (again clears it; marks only, nothing is copied or deleted; the
-                Show
-                filter has Picked, Rejected, Unmarked; both views). Kept on the server per folder. In the image view
-                a mark moves on to the next frame (Settings, Auto-advance)</td>
-            </tr>
-            <tr>
-              <td>Shift+P</td>
-              <td>Copy picks: copy every picked frame of the folder into a folder you choose, in one batch; progress
-                in the top bar, Esc cancels</td>
-            </tr>
-            <tr>
-              <td>Shift+H</td>
-              <td>make the frame the hero of its burst (the card on top of its stack); again removes it (both views)
-              </td>
-            </tr>
-            <tr>
-              <td>Shift+D</td>
-              <td>the dock under the image: culling and rating / rating only / culling only / hidden (both views)</td>
-            </tr>
-            <tr>
-              <td>c c</td>
-              <td>copy the frame into the last used folder (both views; the second C within half a second)</td>
-            </tr>
-            <tr>
-              <td>c, then c / Enter</td>
-              <td>copy dialog: the recent folders or a new one anywhere (↑ ↓ choose, Tab new folder, B browse, Esc
-                cancel)</td>
-            </tr>
-          </table>
-        </div>
-        <div>
-          <h4>Viewer</h4>
-          <table>
-            <tr>
-              <td>← → ↑ ↓ / Space / Backspace</td>
-              <td>previous / next frame</td>
-            </tr>
-            <tr>
-              <td>PageUp / PageDown</td>
-              <td>start of this (then the previous) / next burst</td>
-            </tr>
-            <tr>
-              <td>b / Shift+B</td>
-              <td>next / previous best-of-burst frame</td>
-            </tr>
-            <tr>
-              <td>Home / End</td>
-              <td>first / last frame</td>
-            </tr>
-            <tr class="rt">
-              <td>1–4 / 5–7, Delete</td>
-              <td>set the grade / toggle a tag, clear the rating</td>
-            </tr>
-            <tr class="rt">
-              <td>Shift+click (or Alt+click)</td>
-              <td>mark the part that is in focus (for Wrong part / No subject); on the mark: remove it</td>
-            </tr>
-            <tr>
-              <td>r / Shift+R</td>
-              <td>blur-scale panel; use this frame as the blur reference</td>
-            </tr>
-            <tr>
-              <td>v</td>
-              <td>library view: the crop the library analysed, its layers (including the Defocus layer: blur per block,
-                blue sharp, red blurred, clear: no evidence; hover for px and mm; the Band detail and Texture layers:
-                detail over grain per block) and why it scored as it did, with every library feature and the grain
-                budget</td>
-            </tr>
-            <tr>
-              <td>h</td>
-              <td>hide / show the focus levels</td>
-            </tr>
-            <tr>
-              <td>t / Shift+T</td>
-              <td>select the subject (drag a box or click a numbered candidate): it is followed through the burst and
-                rated, and the burst's levels, P(sharp), ranking and best frame come from it at once / clear the
-                selected
-                subject</td>
-            </tr>
-            <tr>
-              <td>k</td>
-              <td>burst tracker to use: automatic (the first tracker left on), then Detector Tracker, Template Tracker.
-                Only the trackers switched on under Burst tracker in the settings take
-                part</td>
-            </tr>
-            <tr>
-              <td>g</td>
-              <td>focus map: the library's p of every 512 px chunk of the whole frame (red soft, green sharp; white
-                frame: the sharpest chunk). Takes about 0.3 s per frame with the library</td>
-            </tr>
-            <tr>
-              <td>m</td>
-              <td><span>Rating: AF box / Subject</span> (in Subject mode the rejected tiles
-                hatched red); with Auto Seed on (top-bar button, off by default), switching to Subject selects a subject in
-                every burst by itself</td>
-            </tr>
-            <tr>
-              <td>click</td>
-              <td>punch in to 100 % at the click point; click again to fit</td>
-            </tr>
-            <tr>
-              <td>wheel, drag</td>
-              <td>zoom around the cursor, pan</td>
-            </tr>
-            <tr>
-              <td>z / x</td>
-              <td>z: cycles fit, target fit
-                (the
-                followed target fills 80 % of the view, up to 250 %, re-fitted on each frame) and 100 % on the target;
-                x: 200 %</td>
-            </tr>
-            <tr>
-              <td>l / Shift+L</td>
-              <td>Follow has an Auto state: the zoomed view follows whatever Rating (M) uses. L sets an override to
-                the other target (the AF box or the Subject: the selected subject, T, else the detector box of the
-                source in use) and re-zooms onto it; L again goes back to Auto; Shift+L does the same, and M clears an
-                override. With no subject the Subject override is not offered (the button is greyed, Auto stays). At fit
-                it zooms onto the target at the saved zoom (else the target fills 80 % of
-                the view), else the zoom level stays. The rail
-                button Follow, under Rating in the Subject group, is a two-icon segment: the AF box or the Subject icon
-                is lit for the target. In Auto a small tie joins it to Rating; an override breaks the tie and gives it
-                an amber border. A zoom or pan
-                onto a
-                subject away from the target follows that subject (the same spot on it); onto anything else it keeps
-                that image position. Z, fit or a zoom back onto the target follows the target again. A frame with no
-                single AF box (many points, no tracking) has no target: the view stays put. While the Subject is
-                loading, or missing on a frame of a burst that has one (selection, YOLO box or track),
-                the view stays put too, not on the AF box; a burst with no subject follows the AF box</td>
-            </tr>
-            <tr>
-              <td>a</td>
-              <td>AF box and in-focus points (O: settings, for the rest of the overlay). Only draws or hides them: the
-                follow
-                target is not affected</td>
-            </tr>
-            <tr>
-              <td>e</td>
-              <td>EXIF readout in the top-left corner: off / file, time, burst / + shooting info / + camera settings;
-                the order of the fields follows the AF panel's <i>Edit rows</i> editor</td>
-            </tr>
-            <tr>
-              <td>i</td>
-              <td>AF panel on the right (it also brings, until y is used, the image tools column;
-                an overlay with an Info button in a window under 900 px; O: settings)</td>
-            </tr>
-            <tr>
-              <td>w</td>
-              <td>filmstrip under the image: show / hide (on by default, remembered, separate from i)</td>
-            </tr>
-            <tr>
-              <td>Shift+I</td>
-              <td>zoom navigator (the whole frame with a rectangle for the visible part, lower left of the image,
-                only while zoomed in; click it to centre, drag to pan, wheel to zoom): show / hide (on by default,
-                remembered)</td>
-            </tr>
-            <tr>
-              <td>y</td>
-              <td>image tools column at the left of the image: show / hide (the choice is remembered; the keys of its
-                buttons work either way)</td>
-            </tr>
-            <tr>
-              <td>f</td>
-              <td>full screen: the bars fade after 2 s and return on a mouse move or a key; the top bar stays while
-                something is loading (the choice is remembered; the browser may ask for one click to re-enter)</td>
-            </tr>
-            <tr>
-              <td>q, [ ] / Esc</td>
-              <td>Split compare: this frame on the left, a partner frame on the right with a draggable divider and the
-                same zoom and pan; [ and ] choose the partner; Esc or q leaves. Shift+Q unlinks the halves (the active
-                half is outlined), Shift+Z resets both to Subject, Centre or AF zone</td>
-            </tr>
-            <tr>
-              <td>p / Shift+X, Shift+H</td>
-              <td>pick / reject the frame (then the next frame, unless Auto-advance is off), make it the hero of its
-                burst
-                (see the Browser table)</td>
-            </tr>
-            <tr>
-              <td>filmstrip</td>
-              <td>click: go to the frame; wheel: scroll; click a burst label: its best frame</td>
-            </tr>
-            <tr>
-              <td>c c / c</td>
-              <td>copy the frame into the last used folder / choose a folder (copy only, never a move)</td>
-            </tr>
-            <tr>
-              <td>?</td>
-              <td>this help; Esc closes it (and the settings page)</td>
-            </tr>
-            <tr>
-              <td>Esc / Enter</td>
-              <td>back to the browser (Esc first cancels a subject selection, or closes the AF panel overlay in a narrow
-                window)</td>
-            </tr>
-          </table>
-        </div>
-      </div>
-      <p class="note">Focus level = absolute rating of the subject in the AF box (any part counts), fitted on your own
+      <div class="hhead"><b>Keys</b><span class="note">keys work in both views unless tagged <i>grid</i> or
+          <i>image</i> · <b>?</b> opens the details</span><button class="hx" title="Close (Esc)">×</button></div>
+      <div class="hcols" id="hkeys"></div>
+      <div class="hnote"><div><b>Focus level</b>: the Fusion Score's P(sharp) cut at sharp ≥ <span class="h-lv0">0.67</span>, likely ≥ <span class="h-lv1">0.34</span>, unsure ≥ <span class="h-lv2">0.10</span>, else soft. <button class="hq" aria-expanded="false" title="More">?</button></div>
+        <div class="hmore">Focus level = absolute rating of the subject in the AF box (any part counts), fitted on your own
         grades. The level is the Fusion Score's P(sharp) cut at:
         sharp (p ≥ <span class="h-lv0">0.67</span>), likely (≥ <span class="h-lv1">0.34</span>), unsure (≥ <span
           class="h-lv2">0.10</span>), soft;
@@ -5284,10 +5031,11 @@
         "wrong part" = missed focus target: something in the box is crisp (grass, leaf) but the subject's outline is
         soft (an automatic level only when the server runs with MAGPIE_WRONGPART=1; off by default).
         No burst reference, so single frames compare. Motion blur is not separated.
-        Nothing finds the subject until you ask: press T, select the subject (click a candidate or drag a box) and the
+        Nothing finds the subject until you ask: turn on Auto Seed, or press T, select the subject (click a candidate or drag a box) and the
         neural network follows it through its burst and rates it (levels, p, rank and best frame of that burst come from
-        the subject; Shift+T clears it).</p>
-      <p class="note"><span>Rating (M)</span>: <b>AF box</b> rates the subject inside the
+        the subject; Shift+T clears it).</div></div>
+      <div class="hnote"><div><b>Rating mode (M)</b>: AF box rates inside the camera's box; Subject rates the whole selected subject. <button class="hq" aria-expanded="false" title="More">?</button></div>
+        <div class="hmore"><span>Rating (M)</span>: <b>AF box</b> rates the subject inside the
         camera's box;
         <b>Subject</b> rates all of the subject wherever the box is, so a frame whose box lagged behind can still pass.
         It needs a selected subject: T selects one by hand, and with the <i>Auto Seed</i> button on the Subject mode
@@ -5296,9 +5044,9 @@
         crosses the subject are left out and hatched red.
         Levels in Subject mode: sharp / likely / unsure / soft, "no edge" (no measurable tile, or every tile rejected),
         "no subject" (none selected, none found, or out of frame in this frame). An automatic selection sets the levels
-        in Subject mode only, a selection made with T as well; AF box mode rates on the AF box.
-      </p>
-      <p class="note rt">Your ratings (scale v2) grade the size of the blur at 100 %: Sharp ≤ 1.5 px, Slight 1.5–3 px,
+        in Subject mode only, a selection made with T as well; AF box mode rates on the AF box.</div></div>
+      <div class="hnote rt"><div><b>Your grades</b> measure the blur at 100 %: Sharp ≤ 1.5 px, Slight 1.5–3, Soft 3–6, Very soft &gt; 6 px. <button class="hq" aria-expanded="false" title="More">?</button></div>
+        <div class="hmore">Your ratings (scale v2) grade the size of the blur at 100 %: Sharp ≤ 1.5 px, Slight 1.5–3 px,
         Soft 3–6 px, Very soft &gt; 6 px
         (blur disc diameter, default limits; the blur-scale panel, R, shows each grade on a sharp frame of the shoot and
         the focus miss it means).
@@ -5307,7 +5055,7 @@
         Wrong part in focus, the part that is in focus; No subject, whatever is in focus. Mark that part with
         Shift+click in the viewer.
         They go to the server's ratings file with the numbers the panel showed and are used to refit the model; with the
-        levels hidden (h) they are recorded as blind.</p>
+        levels hidden (h) they are recorded as blind.</div></div>
     </div>
   </div>
 
@@ -7200,6 +6948,84 @@
       if (except !== 'tmore') $('#tmore').classList.remove('open');
       if (except !== 'rxed' && RX.edit) rxOpen(false);
       if (except !== 'cull' && CU.open) cullClose();
+    }
+    // ---------- key help (?) ----------
+    // groups of [keys, short text, scope ('grid' | 'image' | ''), details or ''] ; keys: ' / ' separates alternatives,
+    // a space a sequence, '+' a chord; letters are shown as capitals (the key is pressed without Shift unless Shift+ says so)
+    const HELP = [
+      ['Navigate', '', [
+        ['← → ↑ ↓', 'Move the selection', 'grid', ''],
+        ['← → / Space', 'Previous / next frame', 'image', '↑ ↓ and Backspace also step frames.'],
+        ['Enter', 'Open the image view (also double-click)', 'grid', ''],
+        ['Esc / Enter', 'Back to the grid', 'image', 'Esc first cancels a subject selection, or closes the AF panel overlay in a narrow window.'],
+        ['PgUp / PgDn', 'Start of this, then the previous / next burst', '', ''],
+        ['Home / End', 'First / last frame', '', ''],
+        ['B / Shift+B', 'Next / previous best-of-burst frame', '', 'Click a burst header (grid) or a burst label in the filmstrip to jump to its best frame; its first frame while the levels are hidden.'],
+        ['J', 'Stacks ⇄ Sections', 'grid', 'Stacks: one card per burst with its hero frame on top; the arrows move between cards. Sections: every frame under its burst header.'],
+        ['W', 'Filmstrip on / off', 'image', 'On by default and remembered; separate from the AF panel (I). Click a thumbnail to go to it, wheel to scroll.'],
+      ]],
+      ['Zoom and view', '', [
+        ['Click / Wheel', 'Punch in to 100 % (again: fit) / zoom at the cursor; drag pans', 'image', ''],
+        ['Z', 'Cycle fit, target fit, 100 %', '', 'Target fit: the followed target fills 80 % of the view, up to 250 %, re-fitted on each frame. 100 % centres on the target.'],
+        ['X', 'Zoom to 200 %', 'image', ''],
+        ['L / Shift+L', 'Follow the other target; again: back to Auto', 'image', 'Auto follows whatever the rating mode (M) uses. L overrides it with the other target (the AF box, or the subject: the selected one, else the detector box) and re-zooms onto it; M clears an override. Without a subject the Subject override is not offered. A zoom or pan onto a subject away from the target follows that subject; onto anything else it keeps the image position. Z or a zoom back onto the target follows it again. A frame without a single AF box has no target, and while the subject is loading the view stays put.'],
+        ['Shift+I', 'Zoom navigator on / off', 'image', 'The whole frame with a rectangle for the visible part, lower left, only while zoomed in. Click to centre, drag to pan, wheel to zoom. On by default, remembered.'],
+        ['F', 'Full screen', '', 'The bars fade after 2 s and come back on a mouse move or a key; the top bar stays while something loads. Remembered; the browser may need one click to re-enter.'],
+        ['Q', 'Split compare', 'image', 'This frame on the left, a partner on the right, a draggable divider, shared zoom and pan. [ and ] choose the partner, Shift+Q unlinks the halves, Shift+Z resets both to Subject, Centre or AF zone. Q or Esc leaves.'],
+      ]],
+      ['Panels', '', [
+        ['I', 'AF panel: hidden / compact / extended', 'image', 'Compact is a two-line card on the image; extended is the full panel on the right. Under 900 px wide it is an overlay.'],
+        ['Y', 'Image tools column: hidden / compact / extended', 'image', 'The keys of its buttons work either way.'],
+        ['V', 'Library view', '', 'What the sharpness library measured in the AF box: the crop, its layers (Defocus: blur per block, blue sharp, red blurred; Band detail and Texture: detail over grain), every feature and the grain budget, and the Fusion weights card. From the grid it opens the image view.'],
+        ['R / Shift+R', 'Blur-scale panel / use this frame as the blur reference', '', ''],
+        ['O', 'Settings', '', 'What the image shows, the AF box style, the layout, the rating, thumbnail size and the shooting-info order.'],
+        ['Shift+E', 'Edit EXIF rows', '', 'Choose and order the settings shown in the AF panel and the EXIF readout.'],
+        ['?', 'This help (Esc closes)', '', ''],
+      ]],
+      ['On the image', '', [
+        ['A', 'AF box and in-focus points', '', 'Only draws or hides them; the follow target is not affected.'],
+        ['S', 'Subject display: off / dashed box / mask outline', '', ''],
+        ['E', 'EXIF readout: off / file / + shooting info / + camera settings', '', 'The order of the fields follows Edit EXIF rows (Shift+E).'],
+        ['G', 'Focus map', '', 'The library\'s p of every 512 px chunk of the whole frame: red soft, green sharp, a white frame on the sharpest chunk. About 0.3 s per frame. On a manual-focus stack it becomes the Stack Map. Leave it off while rating blind.'],
+        ['D', 'Motion view', '', 'The Blur Meter\'s tiles, each with a stroke along its motion direction as long as the blur in full-size pixels, a legend and a scale bar. Hidden with the levels (H).'],
+        ['H', 'Hide / show the focus levels (rate blind)', '', 'While hidden, Best and Top 3 are disabled and Level filter picks are ignored (they come back with the levels).'],
+      ]],
+      ['Subject', '', [
+        ['T / Shift+T', 'Select the subject of the burst / clear it', '', 'Drag a box or click a numbered candidate. The subject is followed through the burst, and its levels, P(sharp), ranking and best frame come from it at once.'],
+        ['K', 'Burst tracker for the next T', '', 'Automatic (the first tracker left on), then Detector Tracker, Template Tracker. Only the trackers on under Burst tracker in Settings take part.'],
+        ['M', 'Rating mode: AF box ⇄ Subject', '', 'Overrides the Auto Seed button until it is toggled again. In Subject mode the tiles something else crosses are hatched red; zoom and follow go to the mode\'s target.'],
+      ]],
+      ['Cull and copy', '', [
+        ['P / Shift+X', 'Pick / reject (again: clear)', '', 'Marks only, nothing is copied or deleted; kept on the server per folder. Show filters by them. In the image view a mark moves on to the next frame (Settings, Auto-advance).'],
+        ['Shift+H', 'Make it the hero of its burst (again: remove)', '', 'The hero is the card on top of its stack.'],
+        ['Shift+D', 'Dock: cull and rate / rate / cull / hidden', '', ''],
+        ['C C', 'Copy the frame into the last used folder', '', 'The second C within half a second. Copy only, never a move.'],
+        ['C', 'Copy dialog', '', 'The recent folders or a new one: ↑ ↓ choose, Enter or C copies, Tab new folder, B browse, Esc cancels.'],
+        ['Shift+P', 'Copy every pick of the folder', '', 'One batch into a folder you choose; progress in the top bar, Esc cancels.'],
+      ]],
+      ['Your ratings', 'rt', [
+        ['1 2 3 4', 'Grade: Sharp / Slight / Soft / Very soft', '', 'By the blur size at 100 %. Replaces the grade, keeps the tags.'],
+        ['5 6 7', 'Tag: Motion / Wrong part / No subject', '', 'Tags combine with each other and with the grade.'],
+        ['Delete', 'Clear the rating', '', 'Grade, tags and in-focus mark.'],
+        ['Shift+click', 'Mark the part that is in focus', 'image', 'For Wrong part and No subject; Alt+click works too. Click the mark to remove it.'],
+      ]],
+      ['Experimental: Pan Diff', '', [
+        ['N / Shift+N', 'Pan Diff overlay / + residual map', '', 'Off by default (Settings, Experimental): the pan, the moving blobs and the target track.'],
+        ['Ctrl+click', 'Set a User Anchor for the track (Ctrl+drag: a box)', 'image', ''],
+        ['U / Shift+U', 'Remove the anchor of the frame / of the burst', 'image', ''],
+      ]],
+    ];
+    // 'Shift+T' -> <kbd>Shift</kbd>+<kbd>T</kbd>; letters as capitals
+    const hkCap = t => { const k = /^[a-z]$/.test(t) ? t.toUpperCase() : t; return `<kbd>${esc(k)}</kbd>`; };
+    const hkKeys = s => s.split(' / ').map(alt => {
+      if (/click|Wheel|drag/.test(alt) && !alt.includes('+')) return esc(alt);
+      return alt.split(' ').map(seq => seq.split('+').map(t => /click|drag/.test(t) ? esc(t) : hkCap(t)).join('+')).join(' ');
+    }).join(' / ');
+    function helpBuild() {
+      $('#hkeys').innerHTML = HELP.map(([name, cls, rows]) => `<div class="hg${cls ? ' ' + cls : ''}"><h4>${esc(name)}</h4>` +
+        rows.map(([k, d, sc, more]) => `<div class="hr"><span class="hk" title="${esc(k)}">${hkKeys(k)}</span><span class="hd">${esc(d)}` +
+          (sc ? `<span class="sc">${sc}</span>` : '') + (more ? '<button class="hq" aria-expanded="false" title="More">?</button>' : '') + '</span>' +
+          (more ? `<div class="hmore">${esc(more)}</div>` : '') + '</div>').join('') + '</div>').join('');
     }
     function helpToggle(open) {
       const h = $('#help'), o = open ?? !h.classList.contains('open');
@@ -11759,7 +11585,12 @@
         if (S.mode === 'browse') $('#grid').focus();
       });
       $('#t-help').onclick = () => helpToggle();
-      $('#help').onclick = () => $('#help').classList.remove('open');
+      helpBuild();
+      $('#help').onclick = e => {   // ? opens a row's details; the backdrop or × closes
+        const q = e.target.closest('.hq');
+        if (q) { const r = q.closest('.hr, .hnote'), o = !r.classList.contains('open'); r.classList.toggle('open', o); q.setAttribute('aria-expanded', o); return q.blur(); }
+        if (e.target === e.currentTarget || e.target.closest('.hx')) helpToggle(false);
+      };
       document.documentElement.style.setProperty('--tw', store.get('tsize', 170) + 'px');
       $('#fbtn').onclick = e => {
         const p = $('#fpanel'); if (!p.classList.contains('open')) overlayCloseOthers('fpanel'); p.classList.toggle('open'); e.currentTarget.blur();
