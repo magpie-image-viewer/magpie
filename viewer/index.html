@@ -5426,7 +5426,7 @@
     const SF = { on: true };
     // the Auto Seed setting (GET / POST /api/autoseedset, config.json auto_seed, default off): on, the Subject mode seeds
     // every burst without a selection by itself (the AS queue below); off, nothing seeds but T
-    const ASET = { on: false };
+    const ASET = { on: false, busy: false };   // busy: a POST /api/autoseedset is in flight (set by the Auto Seed button)
     getJSON('/api/autoseedset').then(j => { if (!!j.on !== ASET.on) { ASET.on = !!j.on; asSetting(); } }).catch(() => { });
     getJSON('/api/subjfallback').then(j => { if (!!j.on !== SF.on) { SF.on = !!j.on; projectAll(); if (S.dir) refresh(); } }).catch(() => { });
     function projectFrame(f) {
@@ -8771,6 +8771,7 @@
       kind: store.get('tracker', '')
     };
     const TK_COL = '#ff4fd8';
+    const TK_SEL_MSG = 'Select the subject: drag a box around it, or click a numbered candidate. Esc cancels.';   // the toast of a selection in progress
     const TK_NAME = { combined: 'Detector Tracker', classic: 'Template Tracker', landmark: 'Landmark Tracker', pdiff: 'Pan Diff Motion Tracker', crawl: 'Crawl Tracker (deprecated)' };   // crawl: only to name an old stored track
     // the trackers in cycle order, with what each does and costs (settings, Burst tracker card); the Crawl Tracker is
     // deprecated and hidden (its code stays in field/track.py; a stored 'crawl' choice maps to Automatic below)
@@ -8846,23 +8847,28 @@
     function tkStart() {
       if (S.mode !== 'view') { if (S.sel < 0) select(0, true); if (S.sel < 0) return; openViewer(); }
       TK.sel = true; TK.file = ''; TK.drag = null;
-      toast('Select the subject: drag a box around it, or click a numbered candidate. Esc cancels.');
+      toast(TK_SEL_MSG);
       render();
+    }
+    // the selection ends (a box or a candidate taken, Esc, Clear subject, the folder changed): its toast goes with it
+    function tkToastEnd() {
+      const t = $('#toast');
+      if (t.textContent === TK_SEL_MSG) { clearTimeout(toast.tm); t.classList.remove('show'); }
     }
     // the folder changed: drop the tracker's selection mode, its running request (tok) and its result
     function tkReset() {
       TK.tok++; TK.sel = false; TK.drag = null; TK.cands = null; TK.candErr = ''; TK.file = ''; TK.res = null; TK.map.clear();
-      TK.busy = false; TK.err = ''; TK.box = null; TK.dir = '';
+      TK.busy = false; TK.err = ''; TK.box = null; TK.dir = ''; tkToastEnd();
       tkInd();
     }
     // the candidates and the seed frame are keyed by folder and file: a same-named file of another folder is another frame
     const tkKey = fr => S.dir + '/' + fr.file;
-    function tkCancel() { TK.sel = false; TK.drag = null; TK.cands = null; render(); }
+    function tkCancel() { TK.sel = false; TK.drag = null; TK.cands = null; tkToastEnd(); render(); }
     async function tkClear() {
       const fr0 = curFrame();
       if (!TK.sel && !TK.busy && fr0 && taBurst(fr0.burst)) await tkUndo();
       TK.tok++; TK.sel = false; TK.drag = null; TK.cands = null; TK.res = null; TK.map.clear(); TK.busy = false; TK.err = '';
-      refollow(true); render(); afPanel(vFrame());
+      tkToastEnd(); refollow(true); render(); afPanel(vFrame());
     }
     function tkUpdate(fr) {
       // in seed selection, fetch the candidates of the frame shown (again after a frame change)
@@ -8902,7 +8908,7 @@
       asManual(fr.burst);
       const tok = ++TK.tok, dir = S.dir;             // the folder is fixed here: a folder switch bumps TK.tok
       TK.sel = false; TK.drag = null; TK.cands = null; TK.res = null; TK.map.clear(); TK.busy = true; TK.err = ''; TK.dir = dir; TK.phase = 'seed';
-      TK.box = box.map(v => Math.round(v)); TK.burst = fr.burst;
+      TK.box = box.map(v => Math.round(v)); TK.burst = fr.burst; tkToastEnd();
       render();
       // phase 1: the seed frame's own measurement, shown at once (the same code as Auto Seed's seed frame), phase 2:
       // the burst track replaces it. A selection that was there before comes back if the track fails.
@@ -11573,7 +11579,13 @@
       $('#t-set').onclick = e => { e.currentTarget.blur(); setOpen(); };
       setupSettings();
       $('#t-open').onclick = e => { e.currentTarget.blur(); pickFolder(); };
-      $('#t-aseed').onclick = e => { e.currentTarget.blur(); if (ASET.on || confirm('Subject recognition can take a lot of time and might not produce the best subject masks. Are you sure you want to proceed?')) switchAS(!ASET.on); };
+      $('#t-aseed').onclick = e => {
+        e.currentTarget.blur();
+        if (ASET.busy) return;   // a switch is in flight (its POST has not answered): the clicks wait, one toggle per answer
+        if (ASET.on || confirm('Subject recognition can take a lot of time and might not produce the best subject masks. Are you sure you want to proceed?')) {
+          ASET.busy = true; switchAS(!ASET.on).finally(() => { ASET.busy = false; });
+        }
+      };
       modeUI();
       document.addEventListener('click', e => {
         const b = e.target.closest('.rate button');
