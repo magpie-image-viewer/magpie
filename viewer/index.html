@@ -5295,8 +5295,8 @@
       </div>
       <p class="note">Focus level = absolute rating of the subject in the AF box (any part counts), fitted on your own
         grades. The level is the Fusion Score's P(sharp) cut at:
-        sharp (p ≥ <span class="h-lv0">0.78</span>), likely (≥ <span class="h-lv1">0.31</span>), unsure (≥ <span
-          class="h-lv2">0.14</span>), soft;
+        sharp (p ≥ <span class="h-lv0">0.67</span>), likely (≥ <span class="h-lv1">0.34</span>), unsure (≥ <span
+          class="h-lv2">0.10</span>), soft;
         the four levels follow your four grades (sharp, slight, soft, very soft); "no edge" = nothing in
         the box has crisp edges; "beyond calibrated noise" = no crisp edge either, but the measured noise is above the
         noise the Fusion Score was fitted on (σ ≤ <span class="h-nmax">6.4</span>), so the edge test cannot tell and the
@@ -9899,7 +9899,7 @@
     //  L  the library's own rules (sharplib src/sharp.cpp model_default, field/cppmodel.py DEFAULT): levels 0.8 /
     //     0.5 / 0.2; wrong part at an outline median >= 3.0 px from >= 22 points (ob_q25 needs 22 points too);
     //     noedge when no tile qualified (tiles_c 0)
-    //  M  field/merged.py LEVELS 0.78 / 0.31 / 0.14 (the user's four grades: sharp / slight / soft / very soft)
+    //  M  field/merged.py LEVELS 0.67 / 0.34 / 0.10 (the user's four grades: sharp / slight / soft / very soft)
     //  G  retired (2026-10-11): the JPEG noise gate is gone; every CR3 frame gets the merged model on the RAW Box
     const LV_SHARP = ['sharp', 'fairly sharp', 'slightly soft', 'soft'];
     const LV_DETAIL = ['strong detail', 'clear detail', 'some detail', 'weak detail'];
@@ -9937,7 +9937,7 @@
         lum_z2_log10: { dir: 1, cuts: [2.547, 2.150, 1.340], words: LV_DETAIL },     // S
       },
     };
-    const LV_P_MERGED = [0.78, 0.31, 0.14], LV_P_LIB = [0.8, 0.5, 0.2];     // M, L
+    const LV_P_MERGED = [0.67, 0.34, 0.10], LV_P_LIB = [0.8, 0.5, 0.2];     // M, L
     const LV_WCOL = [VCOL.sharp, VCOL.likely, VCOL.unsure, VCOL.soft, VCOL.wrongpart];
     const LV_NCOL = ['#8fd19e', '#c9d67a', '#e3c341', '#d9822b'];
     // the word alone, for a title attribute
