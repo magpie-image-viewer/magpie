@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Lens Floor (proposed): the in-focus blur floor of the Defocus Map (field/defocus.py) per camera, lens, f-number
 and JPEG processing, calibrated at run time from the opened shoot and kept in a calibration file in the viewer's
-state folder, as Noise Anchor does for the noise gate (field/rawgate.py).
+state folder (the way the retired Noise Anchor did, field/rawgate.py).
 
 The floor is the blur sigma (px) that an in-focus subject still shows in the camera's JPEG. The thin-lens
 conversion to a distance from the focus plane (defocus.to_mm) subtracts it. Diffraction alone gives the Airy

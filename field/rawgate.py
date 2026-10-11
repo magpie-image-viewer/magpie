@@ -120,7 +120,7 @@ def _f(v):
 def gate(row):
     """(on, why) for a row: on when the frame is read from its RAW. Every CR3 frame is (no noise gate since GATE_V g8);
     add_to_row decides the files that are not CR3. why explains"""
-    return True, 'every CR3 frame is read from its RAW (no noise gate)'
+    return True, 'every CR3 frame is read from its RAW'
 
 
 # ---- Noise Anchor (retired since GATE_V g8) ----

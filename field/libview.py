@@ -17,7 +17,7 @@ the model terms and the stored row's values for comparison.
 Headline. The view's headline score is the merged model's P(sharp) (field/merged.py, merged_view): the RAW Box
 features of the AF box (the library's features of the RAW grey image, stored as rb_*), the RAW Detail and Edge Width
 readings (raw_features, one crxfast window decode plus field/rawfeat_cpp.py), with the noise interaction (the
-RAW noise rb_sn). It does not depend on the JPEG/RAW decode switch. Without the RAW readings (not a CR3, no RAW
+RAW noise rb_sn). It does not depend on the decode (a CR3 is measured on its RAW). Without the RAW readings (not a CR3, no RAW
 decoder, a box under 32 px) it is the JPEG-only model J5, and the reply says why. The library p of the
 current decode stays as a secondary value.
 

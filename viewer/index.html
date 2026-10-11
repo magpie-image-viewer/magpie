@@ -274,6 +274,7 @@
       color: #111;
       font-size: 11px;
       font-weight: 600;
+      white-space: nowrap;
       cursor: pointer;
     }
 
@@ -3267,13 +3268,6 @@
       color: #fff;
     }
 
-    #libview .lvs .lvdec {
-      margin-left: auto;
-      display: inline-flex;
-      gap: 2px;
-      flex: none;
-    }
-
     #libview .lvs .fwc>summary {
       cursor: pointer;
     }
@@ -4737,7 +4731,7 @@
           class="at"></span><span class="ab">
           <div></div>
         </span><span class="an"></span></div>
-      <button id="t-scores" title="Show / hide the focus levels (H). Hide them to rate blind."><svg class="tbi"
+      <button id="t-scores" title="Show / hide the focus levels (h). Hide them to rate blind."><svg class="tbi"
           aria-hidden="true">
           <use href="#ic-levels" />
         </svg><span>Levels</span></button>
@@ -4942,7 +4936,7 @@
       title="Pan Diff, experimental (N): the pan, the moving blobs and a seeded target track of the burst, drawn on the image. Shift+N adds the residual map. Ctrl+click or Ctrl+drag on the image sets a User Anchor for the track; u removes the anchor of the frame, Shift+U all of the burst">Pan
       Diff</button>
     <button id="t-bm" class="vonly"
-      title="Motion view (D): the Blur Meter's tiles on the image, each with a stroke along its measured motion direction, as long as the blur in full-size pixels, coloured by level; a legend and a scale bar in px. Hidden with the focus scores (H)">Motion</button>
+      title="Motion view (D): the Blur Meter's tiles on the image, each with a stroke along its measured motion direction, as long as the blur in full-size pixels, coloured by level; a legend and a scale bar in px. Hidden with the focus scores (h)">Motion</button>
     <button id="t-dock" class="vonly"
       title="Dock (Shift+D): the bar under the image cycles: culling and rating, rating only, culling only, hidden">Dock</button>
     <button id="t-strip" class="vonly" title="Filmstrip (W): show or hide the strip under the image">Strip</button>
@@ -5327,7 +5321,7 @@
         Wrong part in focus, the part that is in focus; No subject, whatever is in focus. Mark that part with
         Shift+click in the viewer.
         They go to the server's ratings file with the numbers the panel showed and are used to refit the model; with the
-        levels hidden (H) they are recorded as blind.</p>
+        levels hidden (h) they are recorded as blind.</p>
     </div>
   </div>
 
@@ -5869,6 +5863,7 @@
       asCancel(true); AS.nosub.clear();
       tkReset();                                   // a running track of the old folder must not write into this one
       clearTimeout(BS.t); BS.tok++; BS.key = ''; BS.data = null;   // a pending blur-scale request names a frame of the old folder
+      FW.tok++; FW.loading = false; FW.d = null; FW.dir = null;   // the Fusion weights card keeps no preview of the old folder (it loads again when the Library View shows it)
       if (S.mode === 'view') closeViewer();
       S.dir = d; S.ready = false; S.frames = new Map(); S.bursts = new Map(); S.sel = -1;
       S.order = []; S.rev = 0; S.state = null; S.det = null; S.xf = {};
@@ -6503,7 +6498,7 @@
       if (k >= 0 && k < S.view.length) select(k, true);
     }
     function jumpBest(dir) {
-      if (!scoresOn()) return toast('Best of burst is hidden with the scores (H)');
+      if (!scoresOn()) return toast('Best of burst is hidden with the scores (h)');
       for (let k = S.sel + dir; k >= 0 && k < S.view.length; k += dir) {
         const f = S.view[k];
         if (f.rank === 1 && f.n_ranked >= 2) return select(k, true);
@@ -6972,7 +6967,7 @@
       return fin(fr.mg_p) ? { name: 'Fusion Score', more: fr.mg_model === 'main' ? 'RAW' : 'JPEG only (no RAW reading)' } : { name: 'Detail Contrast', more: '' };
     }
     // The states in which the score block has no levels to show: a frame the analysis could not read (the reason from
-    // cr3compat.meta_row as a note, the raw error only without one), a frame not analysed yet, levels hidden (H). Returns
+    // cr3compat.meta_row as a note, the raw error only without one), a frame not analysed yet, levels hidden (h). Returns
     // the HTML to show instead, or null when the levels can be shown. big: the viewer's panel (its rating buttons are in the
     // dock under the image, so none here).
     function scoreGate(fr, big) {
@@ -6981,7 +6976,7 @@
         : `<div class="warn">Analysis error: ${esc(fr.error)}</div>`;
       const rb = fr.file && !(big && S.mode === 'view') ? rateBar(fr) : '';
       if (!S.frames.has(fr.file)) return `<p class="note">${S.state === 'running' ? 'Not analysed yet: the analysis is running.' : 'No analysis data.'}</p>${rb}`;
-      if (!scoresOn()) return `<div class="note">Focus levels hidden (H or toolbar → Levels)${RT.on ? ': your ratings are recorded as blind' : ''}.</div>${rb}`;
+      if (!scoresOn()) return `<div class="note">Focus levels hidden (h or toolbar → Levels)${RT.on ? ': your ratings are recorded as blind' : ''}.</div>${rb}`;
       return null;
     }
     // the note under the levels that says why a level is what it is (no subject, no edge, wrong part, ...); v: the level, sub:
@@ -7449,9 +7444,10 @@
         ['P(sharp)', fin(fr.fa_p) ? `${fmt(fr.fa_p, 3)} · ${esc(methodOf(fr).name)}${methodOf(fr).more ? ' (' + esc(methodOf(fr).more) + ')' : ''}` : undefined],
         (b => b ? ['Motion blur (Blur Meter)', `<b style="color:${b.weak ? '#8a8a8a' : BCOL[b.lvl] || '#fff'}">${b.weak ? 'unsure' : esc(b.lvl)}</b> · ${b.sat ? '≥ ' : b.capped ? '≤ ' : ''}${fmt(b.px, 0, ' px')}${b.capped ? ' (limited by the 1/' + b.exp + ' s exposure; measured ' + fmt(b.meas, 0, ' px') + ')' : ''} along ${fmt(b.dir, 0, '°')} (0° = horizontal) · smooth length ${fmt(b.la, 0, ' px')} along, ${fmt(b.lc, 0, ' px')} across · ${b.tiles} tile${b.tiles === 1 ? '' : 's'}${b.ring ? ' (box and its surroundings)' : ''}`] : undefined)(blurOf(fr)),
         ['Fusion Score', fin(fr.mg_p) ? `P(sharp) ${fmt(fr.mg_p, 3)} · ${fr.mg_model === 'main' ? 'RAW' : 'JPEG only (no RAW reading)'}${fr.mg_why ? ` (${esc(fr.mg_why)})` : ''}` : (fr.mg_why ? `– (${esc(fr.mg_why)})` : undefined)],
+        fin(fr.rb_noise_sigma) ? ['RAW noise σ (Fusion input)', `${fmt(fr.rb_noise_sigma, 2)} (the noise the Fusion Score weighs by; measured on the RAW of the AF box)`] : undefined,
         fr.raw_gated
-          ? ['RAW Detail · Edge Gated', `${rawStatus} (${Math.round((fr.raw_gamma || 1) * 100)}% coverage): ${esc(fr.raw_why || '')}`]
-          : ['RAW readings', fr.raw_gate ? `${rawStatus}: ${esc(fr.raw_why || '')}` : undefined],
+          ? ['RAW Detail · Edge Gated', `${rawStatus} (${Math.round((fr.raw_gamma || 1) * 100)}% coverage): ${esc((fr.raw_why || '').replace(' (no noise gate)', ''))}`]
+          : ['RAW readings', fr.raw_gate ? `${rawStatus}: ${esc((fr.raw_why || '').replace(' (no noise gate)', ''))}` : undefined],
         fr.raw_gated && fin(fr.lum_r2post)
           ? ['RAW Detail r2post', `${fmt(fr.lum_r2post, 3)} · γ ${fmt((fr.raw_gamma || 1) * 100, 1)}% · z2 ${fmt(fr.lum_z2_log10, 2)}`]
           : undefined,
@@ -7461,11 +7457,11 @@
         ...(fr.box_backend === 'cpp' ? [   // the C++ library's features and its contrast model (field/cppmodel.py)
           ['Fine-detail contrast', `${fmt(fin(fr.lib_es_c50) && fin(fr.lib_es_n50) ? fr.lib_es_c50 - fr.lib_es_n50 : NaN, 3)} (fine detail ${fmt(fr.lib_es_c50, 3)} vs outlines ${fmt(fr.lib_es_n50, 3)}; ${fr.lib_tiles_c ?? 0} of ${fr.lib_tiles_total ?? 0} tiles)`],
           ['Outline blur σ', fin(fr.lib_ob_med) ? `${fmt(fr.lib_ob_med, 2, ' px')} · σ<sub>25</sub> ${fmt(fr.lib_ob_q25, 2, ' px')} (${fr.lib_ob_n ?? 0} edge points; wrong part ≥ 3 px with ≥ 22 points)` : `– (${fr.lib_ob_n ?? 0} edge points)`],
-          ['Noise σ', fmt(fr.lib_noise_ref, 2)],
+          ['Grain reference σ (JPEG library)', fmt(fr.lib_noise_ref, 2)],
           ['Texture', fr.lib_tiles_c === 0 && fr.lib_tx_ok === 1 ? `p<sub>tex</sub> ${fmt(fr.lib_p_tex, 3)} (no edge tile; the score comes from texture above the grain)` : undefined],
         ] : [
           ['Tile edge steepness', `${fmt(fr.fa_tile75, 3)} (${fr.fa_tiles ?? 0} tiles)`],
-          ['Detail over grain', `${fmt(fr.fa_hf, 2)} (noise σ ${fmt(fr.fa_sn, 2)})`],
+          ['Detail over grain', `${fmt(fr.fa_hf, 2)} (JPEG noise σ ${fmt(fr.fa_sn, 2)})`],
           ['Outline blur σ', fin(fr.fa_ob) ? `${fmt(fr.fa_ob, 2, ' px')} (${fr.fa_obn ?? 0} edge points${S.wrongpart ? '; wrong part ≥ 3 px' : ''})` : `– (${fr.fa_obn ?? 0} edge points)`],
         ]),
       ];
@@ -9550,13 +9546,12 @@
     // box (GET /api/libview, field/libview.py) and which pixels decide its score. The crop is shown at 100 % (one image
     // pixel per screen pixel) when it fits, otherwise scaled down to fit; the layers (noise map, noise blocks, steepness
     // tiles, selected edge pixels, outline points) are drawn over it, or over the main image ("On image"). The side
-    // column explains the score (model terms, p, level, pass line); scores hidden (H) leaves the decision out.
+    // column explains the score (model terms, p, level, pass line); scores hidden (h) leaves the decision out.
     // LV.mode: 'side' (default) puts the view beside the main image, LV.w of the stage wide (the divider resizes it);
     // 'panel' covers the whole image area; 'img' draws the layers on the main image.
     const LV = {
       on: false, mode: store.get('lvmode', store.get('lvimg', false) ? 'img' : 'side'), w: store.get('lvw', 0.55),
       side: store.get('lvside', true), gate: store.get('lvgate', 'c'), off: -1, help: false,
-      dec: store.get('lvdec', 'raw') === 'jpeg' ? 'jpeg' : 'raw',   // the pixels the library measures: the RAW (the scoring decode, default) or the embedded JPEG
       lay: Object.assign({ grain: false, blocks: false, tiles: true, edges: true, points: true, defocus: false, band: false, tex: false }, store.get('lvlay', {})),
       gq: store.get('lvgq', 'q50') === 'q75' ? 'q75' : 'q50',   // the Edge steepness grid table: per-grid median or 75th percentile
       tb: store.get('lvtb', 'b2') === 'b3' ? 'b3' : 'b2',       // the Texture layer's band: fine (b2) or coarse (b3)
@@ -9593,13 +9588,13 @@
     }
     function lvDrop() { for (const b of Object.values(LV.bmp)) b?.close?.(); LV.bmp = {}; LV.want = {}; LV.dnWhy = ''; }
     // the denoised RAW panel under the crop (display only, field/denoise.py): RAW decode, side by side or full
-    function lvDn(d) { return S.dn && LV.dec === 'raw' && LV.mode !== 'img' && !!d?.denoise; }
+    function lvDn(d) { return S.dn && LV.mode !== 'img' && !!d?.denoise; }
     function lvUpdate(force) {
       if (!lvShown()) { clearTimeout(LV.t); LV.tok++; LV.sw = false; LV.nx = null; return lvRender(); }
       const p = bsPath(), blind = scoresOn() ? 0 : 1;
       if (!p) return;
       // the page asks for its mode; the server falls back to the next mode with something to show (fallback in the reply)
-      const ms = `&mode=${{ box: 'box', sub: 'subject' }[S.rmode]}&src=${S.src}${LV.dec === 'raw' ? '&dec=raw' : ''}`;
+      const ms = `&mode=${{ box: 'box', sub: 'subject' }[S.rmode]}&src=${S.src}`;
       const key = p + '|' + blind + ms;
       if (key === LV.key && !force) return;
       LV.key = key;
@@ -9742,7 +9737,6 @@
       else if (k === 'tb') { LV.tb = v === 'b3' ? 'b3' : 'b2'; store.set('lvtb', LV.tb); }
       else if (k === 'feat') return lvFeat(v);
       else if (k === 'mode') { LV.mode = v; store.set('lvmode', v); }
-      else if (k === 'dec') { LV.dec = v; store.set('lvdec', v); return lvUpdate(true); }
       else if (k === 'side') { if (LV.mode !== 'img') return; LV.side = !LV.side; store.set('lvside', LV.side); }
       else if (k === 'help') LV.help = !LV.help;
       lvRender();
@@ -9774,7 +9768,7 @@
       help: '<circle cx="8" cy="8" r="6"/><path d="M6.2 6.4a1.9 1.9 0 1 1 2.7 1.7c-.6.3-.9.7-.9 1.4"/><path d="M8 11.6v.2"/>',
     };
     function lvTools() {
-      // the layer switches are the chips in the readout cards, JPEG / RAW sits by the verdict (lvCard, lvDecode)
+      // the layer switches are the chips in the readout cards (lvCard)
       return [
         { id: 'mode:side', name: 'Side by side', short: 'Side', tip: 'The main image on the left, the library view on the right (drag the divider to resize)', icon: LV_ICON.side, on: () => LV.mode === 'side' },
         { id: 'mode:panel', name: 'Full', tip: 'The library view over the whole image area', icon: LV_ICON.panel, on: () => LV.mode === 'panel' },
@@ -9816,7 +9810,7 @@
       tipHide();
       $('#lvtools').innerHTML = lvTools().map(btn).join('');
       $('#libview .lvh').innerHTML =
-        `<span class="lvi"><b>Library view · ${esc(lvModeName(d))}${LV.dec === 'raw' ? ' · RAW' : ''}</b>` +
+        `<span class="lvi"><b>Library view · ${esc(lvModeName(d))}${d?.dec === 'raw' ? ' · RAW' : d?.dec === 'jpeg' ? ' · JPEG' : ''}</b>` +
         (d?.selected && fin(d.selected.p) ? `<span class="lvpm" title="${esc(lvSelTitle(d.selected))}">P(sharp) ${lvF(d.selected.p, 2)}</span>` : '') +
         (mg ? `<span class="lvpm${mg.model === 'J5' ? ' j5' : ''}" title="${esc(lvMergedTitle(mg))}">P(sharp) ${lvF(mg.p, 2)}${mg.model === 'J5' ? ' · JPEG only' : ''}</span>` : '') +
         `${d?.fallback ? `<span class="lvfb" title="${esc(d.fallback.why)}">fallback</span>` : ''}</span>` +
@@ -9835,11 +9829,11 @@
 <p>The C++ sharpness library measures only the AF box (<b>dashed white</b>) and a 32 px margin around it. After you select a subject (T) it measures that subject instead: its mask in the burst's frames, or its box when no network is available. The picture is that region at 100 % (scaled down when it does not fit), upright like the frame.</p>
 <p>The score comes from three numbers: how steep the <b>fine detail</b> is (es_c50), how steep the <b>outlines</b> are (es_n50), and how wide the blur of the outlines is (ob_q25). Grain is measured and subtracted first, so high ISO does not look sharper.</p></div>
 <div class="sec"><h4>Layout</h4>
-<p>The layer switches and JPEG / RAW are the chips at the top of the explanation column; the other buttons stand in a column beside the picture, each with an icon (and a short label when the window is big enough). Hover a button, or reach it with Tab, for a popup that says what it does. The <b>Details</b> section at the bottom of the column holds the tables and notes.</p>
+<p>The layer switches are the chips in the explanation column; the other buttons stand in a column beside the picture, each with an icon (and a short label when the window is big enough). Hover a button, or reach it with Tab, for a popup that says what it does. The <b>Details</b> section at the bottom of the column holds the tables and notes.</p>
 <p><span class="k">Side by side</span> the image on the left, this view on the right. Drag the divider to resize.</p>
 <p><span class="k">Full</span> this view over the whole image area.</p>
 <p><span class="k">On image</span> the layers on the main image, so they follow zoom (wheel; Z cycles fit, target fit and 100 % on the AF box, or on the subject in Subject mode) and pan. <span class="k">Details</span> shows or hides the explanation column there.</p>
-<p><span class="k">JPEG</span> / <span class="k">RAW</span> which pixels the library measures: the camera\u2019s embedded JPEG (what the stored scores use), or the RAW sensor data of a CR3, demosaiced and put on the JPEG\u2019s grey levels. RAW has no JPEG compression and no in-camera noise reduction, so it shows more grain; the library model was fitted on JPEG, so its p is only indicative on RAW. The switch does not change the merged P(sharp). With RAW and the experimental Denoised RAW panel switched on in the settings, a second panel under the crop shows the same region denoised by the library\u2019s cross-channel Wiener filter, at the same scale and position: it takes most of the sensor noise out but softens fine detail, so judge sharpness on the crop above; it feeds no score. Flat dark areas can show faint streaks there.</p>
+<p><span class="k">RAW</span> the library measures the RAW sensor data of a CR3, the same pixels the scores come from: demosaiced and put on the Scoring Tone grey (the camera JPEG is only the display image). It has no JPEG compression and no in-camera noise reduction, so it shows grain. A file that is not a CR3 (a plain JPEG) is measured on its JPEG, and the view says so. With the experimental Denoised RAW panel switched on in the settings, a second panel under the crop shows the same region denoised by the library\u2019s cross-channel Wiener filter, at the same scale and position: it takes most of the sensor noise out but softens fine detail, so judge sharpness on the crop above; it feeds no score. Flat dark areas can show faint streaks there.</p>
 <p><span class="k">?</span> this help. <span class="k">×</span> or V closes the view.</p></div>
 <div class="sec"><h4>Layers</h4>
 <p><span class="k">Tiles</span> the box is split into 160 px squares. A tile's steepness is how abruptly brightness changes across its strongest 10 % of edge pixels. Blue is low (soft), red is high (sharp), scale ${LV_LO}–${LV_HI}. By default the layer shows all 16 grids at once: each spot is coloured by the mean of the tiles covering it, fainter where fewer grids had enough edge pixels there, and uncoloured where none did. With one grid chosen (see Tile grids) you see its tiles with their numbers; a dashed tile with ✕ had too few edge pixels and is ignored.</p>
@@ -9856,7 +9850,7 @@
 <div class="sec"><h4>Tile grids</h4>
 <p>The library lays the tiles 16 times, shifted +0, +40, +80 or +120 px right (x) and down (y), and averages the 16 results, so no single tile placement, and no corner of the box, decides the score. The Tiles layer shows all grids averaged, the same thing the library averages; a click on a cell under <i>Edge steepness</i> shows that one grid, and a click on the <i>Mean</i> line goes back to all grids. Each new frame starts at all grids.</p></div>
 <div class="sec"><h4>Explanation column</h4>
-<p><b>Fusion Score · merged model</b> (the headline, also in the title bar): the chance the frame is sharp from the merged model, which combines three numbers of the RAW Box (the AF window read from the RAW file through the Scoring Tone: the library p, tile steepness, band-pass detail; the JPEG is not read for the score) with two RAW numbers (fine detail that the colour planes share, measured against the sensor noise, and the RAW edge width), with weights that change with the RAW noise of the AF box (the measured noise σ, not the ISO setting). Decision of 2026-10-11: score on the RAW only. It was fitted on 854 rated frames and ranks sharp above soft frames much better than the library p alone (AUC 0.91 against 0.79, leave one burst out). Every frame with a RAW reading gets the model: there is no noise gate any more. The weights are fixed; the Fusion weights card shows them per RAW-noise band (read only). It is also the p<sub>sharp</sub>, the level and the burst ranking of the grid in the AF-box and AF+Subject modes. When the frame has no readable CR3 RAW (not a CR3, a decode failure, a box under 32 px), the model uses the two JPEG box numbers only (<b>JPEG only</b>, grey in the title bar) and says why. Inside a burst the ★ best frame, the Best key and the top-3 rank by the same RAW model for every frame with a RAW reading, also where the level is withheld (beyond calibrated noise). The value is the same in the JPEG and RAW decode views.</p>
+<p><b>Fusion Score · merged model</b> (the headline, also in the title bar): the chance the frame is sharp from the merged model, which combines three numbers of the RAW Box (the AF window read from the RAW file through the Scoring Tone: the library p, tile steepness, band-pass detail; the JPEG is not read for the score) with two RAW numbers (fine detail that the colour planes share, measured against the sensor noise, and the RAW edge width), with weights that change with the RAW noise of the AF box (the measured noise σ, not the ISO setting). Decision of 2026-10-11: score on the RAW only. It was fitted on 854 rated frames and ranks sharp above soft frames much better than the library p alone (AUC 0.91 against 0.79, leave one burst out). Every frame with a RAW reading gets the model: there is no noise gate any more. The weights are fixed; the Fusion weights card shows them per RAW-noise band (read only). It is also the p<sub>sharp</sub>, the level and the burst ranking of the grid in the AF-box and AF+Subject modes. When the frame has no readable CR3 RAW (not a CR3, a decode failure, a box under 32 px), the model uses the two JPEG box numbers only (<b>JPEG only</b>, grey in the title bar) and says why. Inside a burst the ★ best frame, the Best key and the top-3 rank by the same RAW model for every frame with a RAW reading, also where the level is withheld (beyond calibrated noise).</p>
 <p><b>Detail Contrast · library score</b> (secondary): the library's own model on the decode shown: each number times its weight, the sum z, and p = 1 / (1 + e<sup>−z</sup>), the chance the frame is sharp, with the level limits. <b>Pass line</b>: the fine steepness that would bring p to 0.5 with the rest unchanged. <b>Wrong part</b>: wide outline blur on many points marks the frame as focused on the wrong part.</p>
 <p><b>Edge steepness</b>: each grid's median or 75th percentile tile (the <i>Median</i> / <i>75th</i> switch; fine or outline, as picked in Features), and the means of both over all grids (the two steepness numbers the score uses). The headline es_c75 in Features is the library's own value, pooled over all tiles, not the mean of the 75th cells.</p>
 <p><b>Features</b>: every value the library returned for the region, each with a hover explanation; a name with a dotted underline turns its layer on when clicked. <b>Grain budget</b>: for each operator the grain energy measured in the flat blocks, the limit (none: the library applies no grain cap, so the column shows a dash) and the energy actually subtracted, which is the measured one. A box with no flat block reads its texture as grain. <b>Noise</b>: the measured grain σ and the grain reference the model scales. <b>Outline blur</b>: how many points passed and their blur σ.</p>
@@ -9927,7 +9921,7 @@
         tx: { dir: 1, cuts: [null, 0.434, 0.359], words: LV_TEX },                   // S
         noise: { dir: -1, cuts: [5.0, 7.2, 13.0], words: LV_NOISE, noise: true },    // G, mapped to the RAW crop
       },
-      merged: {   // the Fusion Score's inputs (stored JPEG row, burst score, RAW Detail): the same in both decodes
+      merged: {   // the Fusion Score's inputs (stored JPEG row, burst score, RAW Detail)
         fa_p: { dir: 1, cuts: [0.8, 0.5, 0.2], words: ['sharp', 'likely sharp', 'unsure', 'soft'] },   // L
         es: { dir: 1, cuts: [0.250, 0.215, 0.188], words: LV_SHARP },                // S
         fa_tile75: { dir: 1, cuts: [0.301, 0.258, 0.205], words: LV_SHARP },         // S
@@ -10186,18 +10180,15 @@
       if (sel && fin(sel.p)) { p = sel.p; th = LV_P_MERGED; src = lvSelSrc(sel); }
       else if (mg && fin(mg.p)) { p = mg.p; th = LV_P_MERGED; src = 'Fusion Score · ' + (mg.model === 'main' ? 'RAW' : 'JPEG only (no RAW reading)'); }
       else if (sc && fin(sc.p)) { p = sc.p; th = [sc.thresholds.sharp, sc.thresholds.likely, sc.thresholds.unsure]; src = 'Library score · ' + (d.dec === 'raw' ? 'RAW' : 'JPEG') + ' decode' + (sc.tex_fallback ? ' · texture only' : ''); }
-      else return `<div class="lvv"><span class="dim">Scores hidden (H)</span>${lvDecode()}</div>`;
+      else return `<div class="lvv"><span class="dim">Scores hidden (h)</span></div>`;
       const b = p >= th[0] ? 'sharp' : p >= th[1] ? 'likely' : p >= th[2] ? 'unsure' : 'soft';
       const stops = [['soft', 0, th[2]], ['unsure', th[2], th[1]], ['likely', th[1], th[0]], ['sharp', th[0], 1]]
         .map(([n, lo, hi]) => `${VCOL[n]} ${(100 * lo).toFixed(1)}% ${(100 * hi).toFixed(1)}%`).join(',');
-      return `<div class="lvv"><span class="chip" style="background:${VCOL[b]}">${lvIco(b)}${esc(VNAME[b] || b)}</span><b>${lvF(p, 2)}</b><span class="dim">P(sharp)</span>${lvDecode()}</div>` +
+      return `<div class="lvv"><span class="chip" style="background:${VCOL[b]}">${lvIco(b)}${esc(VNAME[b] || b)}</span><b>${lvF(p, 2)}</b><span class="dim">P(sharp)</span></div>` +
         lvBar(`linear-gradient(90deg,${stops})`, Math.max(0, Math.min(1, p)), false, true) +
         `<div class="lvsub"><span>soft</span><span>${esc(src)}</span><span>sharp</span></div>`;
     }
     const lvChipBtn = (id, on, name, tip) => `<button class="lvchip${on ? ' on' : ''}" data-lv="${id}" data-tipt="${esc(name)}" data-tip="${esc(tip)}" aria-pressed="${on}">${esc(name)}</button>`;
-    function lvDecode() {
-      return '<span class="lvdec">' + lvChipBtn('dec:jpeg', LV.dec === 'jpeg', 'JPEG', 'Measure the camera JPEG (the display image; the Fusion Score is scored on the RAW)') + lvChipBtn('dec:raw', LV.dec === 'raw', 'RAW', 'Measure the RAW data (CR3): the decode the Fusion Score is scored on (default)') + '</span>';
-    }
     // one card per layer: the header holds the layer's chip(s), the rows are the numbers that layer draws; lit while its chip is on
     function lvCard(d, ws, tips, [id, title, chips, col, note, rows]) {
       const body = rows.map(r => lvRow(d, ws, r, tips)).join('');
@@ -10262,7 +10253,7 @@
             return `<tr class="fwr${p.file === fr?.file ? ' cur' : ''}" data-fwf="${esc(p.file)}" title="Go to ${esc(p.file)}: p ${lvF(p.p_old, 2)} → ${lvF(p.p_new, 2)}"><td class="dim">${p.band + 1}</td><td class="r">${lvF(p.iso, 0)}</td><td class="r dim">σ ${lvF(p.rb_sn, 1)}</td><td class="r">${lvF(p.p_old, 2)} → ${lvF(p.p_new, 2)}</td>` +
               `<td><span class="chip" style="background:${VCOL[p.level_old]}">${esc(VNAME[p.level_old] || p.level_old)}</span>${ch ? ` → <span class="chip" style="background:${VCOL[p.level_new]}">${esc(VNAME[p.level_new] || p.level_new)}</span>` : ''}</td></tr>`;
           }).join('') + '</table>';
-      } else if (!scoresOn()) h += '<div class="dim">The preview shows levels: hidden while the levels are hidden (H).</div>';
+      } else if (!scoresOn()) h += '<div class="dim">The preview shows levels: hidden while the levels are hidden (h).</div>';
       return h;
     }
     function fwSliders() {
@@ -10389,7 +10380,8 @@
     function lvDetails(d) {
       const f = d.features, st = d.steep, nz = d.noise, ob = d.ob, g = d.region;
       let h = `<div class="dim">${esc(d.file)} · ${g.w} × ${g.h} px analysed · ${esc(d.isa)} · ${lvF(d.ms?.server, 0)} ms</div>`;
-      if (d.dec === 'raw') h += '<div><b>RAW decode</b>: the layers and the library score are measured on the RAW sensor data, not the JPEG. The library model was fitted on JPEG features, so its p and level are only indicative here; the merged P(sharp) above does not change with the decode. The words next to the numbers use limits measured on the RAW decode.</div>';
+      if (d.dec === 'raw') h += '<div><b>RAW decode</b>: the layers and the library score are measured on the RAW sensor data, the pixels the Fusion Score is scored on. The library model was fitted on JPEG features, so its own p and level are only indicative. The words next to the numbers use limits measured on the RAW decode.</div>';
+      else h += '<div><b>JPEG decode</b>: this file has no CR3 RAW, so the layers and the library score are measured on its JPEG.</div>';
       if (d.fallback) h += `<div class="warn">Fallback: ${esc(d.fallback.why)}, so this is the ${esc(lvModeName(d))} view, not ${esc(LV_MODE[d.asked])}.</div>`;
       if (d.centre) h += '<div>Frame centre: this frame has neither a usable AF box nor a subject, so the library measured a square at the image centre. It says whether the frame has sharp detail there, nothing about focus on a subject (the frame\'s level does not come from it).</div>';
       if (d.points) h += '<div>AF points: this frame has no single AF box, so the library measured the bounding box of its in-focus points (the frame\'s level does not come from it).</div>';
@@ -10423,7 +10415,7 @@
           if (!S.wrongpart) h += `<div class="dim">Wrong part rule: off (MAGPIE_WRONGPART=1 turns it on). Outline σ median here ${lvF(w.ob_med, 2)} px from ${w.ob_n ?? 0} points.</div>`;
           else h += `<div class="dim">Wrong part: outline σ median ≥ ${lvF(w.ob_soft, 1)} px from ≥ ${w.ob_min_n} points; here ${lvF(w.ob_med, 2)} px from ${w.ob_n ?? 0}: ${hit ? '<b>applies</b>' : 'not met'}.</div>`;
         }
-      } else h += lsh + '<div class="dim">Scores hidden (H): the model\'s decision is not shown. The layers still show what the library measured.</div>';
+      } else h += lsh + '<div class="dim">Scores hidden (h): the model\'s decision is not shown. The layers still show what the library measured.</div>';
       const s = d.stored || {};
       let sl = '';
       if (s.compared && d.dec !== 'raw') sl += s.differ?.length ? `<b>Differs from the stored row</b> in ${esc(s.differ.join(', '))}. ` : `Same as the stored row (${s.compared} library features). `;
@@ -10460,7 +10452,7 @@
       return h.split('<h4>').map((t, i) => i ? '<div class="sec"><h4>' + t + '</div>' : t).join('');
     }
     // the headline score: the merged model's P(sharp) of the frame's AF box (JPEG features of the stored row, the
-    // burst focus score and the two RAW features, field/merged.py), the same in the JPEG and RAW views
+    // burst focus score and the two RAW features, field/merged.py)
     const LV_MF = {
       fa_p: 'library p (JPEG, stored row)', es: 'burst focus score (edge steepness at the burst floor)',
       fa_tile75: 'tile steepness, 75th percentile', fa_hf: 'band-pass detail over grain', fa_ob: 'outline blur σ (px)',
@@ -10478,7 +10470,7 @@
       return ` <span class="note" title="${esc('Fusion Score P(sharp) of the AF box' + (fr.mg_why ? ': ' + fr.mg_why : ''))}">merged · ${t}</span>`;
     }
     function lvMergedTitle(m) {
-      return `Fusion Score P(sharp) of the AF box: ${m.model === 'main' ? 'RAW Box and RAW Detail features (the merged model with the RAW noise term)' : 'JPEG-only model J5, ' + m.why}. The same in the JPEG and RAW decode views.${m.mine ? ' Scored with your own fusion weights (Fusion weights card).' : ''}`;
+      return `Fusion Score P(sharp) of the AF box: ${m.model === 'main' ? 'RAW Box and RAW Detail features (the merged model with the RAW noise term)' : 'JPEG-only model J5, ' + m.why}.${m.mine ? ' Scored with your own fusion weights (Fusion weights card).' : ''}`;
     }
     function lvMerged(d) {
       const m = d.merged;
@@ -10692,15 +10684,15 @@
     // into the tip of every matching button as "Name (K): what it does" (title, or data-tip for the custom #tip popup),
     // also for buttons built later (a MutationObserver). A button without a hotkey is not listed and gets none.
     const HK = [
-      ['#t-scores', 'H'], ['#t-bm', 'D'], ['#t-fmap', 'G'], ['#t-mbox', 'M'], ['#t-msub', 'M'], ['#t-set', 'O'], ['#t-help', '?'],
-      ['#t-trk', 'T'], ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-osub', 'S'], ['[data-subjmode]', 'S'], ['#lt-rate', 'M'], ['#lt-fit', 'Z'], ['#lt-fmap', 'G'], ['#lt-bm', 'D'], ['#lt-scores', 'H'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', 'Z'], ['#t-info', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
+      ['#t-scores', 'h'], ['#t-bm', 'D'], ['#t-fmap', 'G'], ['#t-mbox', 'M'], ['#t-msub', 'M'], ['#t-set', 'O'], ['#t-help', '?'],
+      ['#t-trk', 'T'], ['#lt-trk', 'T'], ['#lt-clr', 'Shift+T'], ['#lt-ft', 'L'], ['#lt-obox', 'A'], ['#lt-osub', 'S'], ['[data-subjmode]', 'S'], ['#lt-rate', 'M'], ['#lt-fit', 'Z'], ['#lt-fmap', 'G'], ['#lt-bm', 'D'], ['#lt-scores', 'h'], ['#t-lv', 'V'], ['#t-bs', 'R'], ['#t-exif', 'E'], ['#t-fit', 'Z'], ['#t-info', 'I'], ['#t-ltools', 'Y'], ['#t-full', 'F'], ['#t-back', 'Esc'], ['#t-copy', 'C'], ['#t-exed', 'Shift+E'],
       ['#cull-browse', 'B'], ['.rate [data-clear]', 'Delete'],
       ['#t-stk', 'J'], ['#t-sec', 'J'], ['#t-cmp', 'Q'], ['#cmp-link', 'Shift+Q'], ['[data-cmpr]', 'Shift+Z'], ['#t-dock', 'Shift+D'], ['#pipnav', 'Shift+I'], ['[data-lay="pip"]', 'Shift+I'],
       ['[data-mk="p"]', 'P'], ['[data-mk="r"]', 'Shift+X'], ['[data-hero]', 'Shift+H'], ['[data-dockcopy]', 'C'],
       ['[data-lv="toggle"]', 'V'], ['[data-lv="close"]', 'V'], ['[data-lv="match"]', 'Shift+V'],
       ['[data-bs="close"]', 'R'], ['[data-bs="use"]', 'Shift+R'],
       ['[data-exif]', 'E'], ['[data-rxedit]', 'Shift+E'], ['[data-rmode]', 'M'], ['[data-ft]', 'L'],
-      ['[data-ov="box"]', 'A'], ['[data-infomode]', 'I'], ['[data-set="scores"]', 'H'],
+      ['[data-ov="box"]', 'A'], ['[data-infomode]', 'I'], ['[data-set="scores"]', 'h'],
     ];
     const HKRE = /\((?:Shift\+)?(?:[A-Za-z0-9?]|Delete|Space|Esc|Enter|PageUp|PageDown)\)/;
     function hkTip(el, key) {
@@ -11338,7 +11330,7 @@
         return `<button data-ft="${t}" class="${isOn ? 'on' : ''}${want ? ' want' : ''}"${off || tt}>${nm}</button>`;
       }).join('')}</span>`, 'What the zoomed view stays centred on from frame to frame. Auto: whatever the Rating mode uses, AF box or Subject. AF box or Subject: your choice, kept until you press M (back to Auto) or choose Auto. The Subject is the selected subject (T), else the detector box of the source in use. L switches between Auto and the other target and re-zooms onto it. A zoom or pan onto a subject away from the box follows that subject, onto anything else keeps that position, until Z, fit or a zoom back onto the box. While the Subject loads, or is missing on a frame of a burst that has one, the view stays where it was (not on the AF box).')
       b += `<h4>Focus levels</h4>`;
-      b += row('Show levels', 'H', sw('data-set="scores"', S.showScores, 'Show the focus levels and P(sharp); hide them to rate blind'), '');
+      b += row('Show levels', 'h', sw('data-set="scores"', S.showScores, 'Show the focus levels and P(sharp); hide them to rate blind'), '');
       b += row('Rating', 'M', `<span class="seg"><button data-rmode="box"${on(S.rmode === 'box')}>AF box</button><button data-rmode="sub"${on(S.rmode === 'sub')}>Subject</button></span>`, 'Which measurement sets the level: the AF box or the subject');
       const sft = 'Subject mode: a frame with no subject measurement (no subject selected in its burst yet: T has not been pressed, Auto Seed has not reached it, Auto Seed or the neural networks are off, or the selection was cleared) shows the level of its AF box, marked AF box, instead of no data. A subject selected with T or by Auto Seed replaces it. Off: such frames show no data. Saved in the viewer config';
       b += row('Subject mode · AF box level when no subject', '', sw(`data-sf="${SF.on ? 0 : 1}"`, SF.on, sft), sft);
@@ -12003,7 +11995,10 @@
       const t = (b ? b.start : f.time) || '';
       if (t) rows.push(['Time', esc(t.slice(11, 22))]);
       if (b && n > 1 && fin(b.fps)) rows.push(['Rate', `${fmt(b.fps, 1)} fps · ${fmt(b.dur_ms / 1000, 2)} s`]);
-      if (sc && b) rows.push(['Sharp', `${b.level_sharp ?? 0} of ${b.n - (b.lost || 0)}`]);
+      if (sc && b) {   // the burst's counts, or the shown frames' own when a filter hides some (the card then counts the same frames as its title)
+        const fs = n < b.n ? c.ks.map(k => S.view[k]).filter(v => v.level !== 'lost') : null;
+        rows.push(['Sharp', fs ? `${fs.filter(v => v.level === 'sharp').length} of ${fs.length}` : `${b.level_sharp ?? 0} of ${b.n - (b.lost || 0)}`]);
+      }
       if (pk || rj) rows.push(['Marks', [pk ? pk + ' picked' : '', rj ? rj + ' rejected' : ''].filter(Boolean).join(' · ')]);
       rows.push(['Hero', esc(f.file)]);
       return `<div class="sk" data-k="${h.k}" data-k0="${c.ks[0]}" data-k1="${c.ks[n - 1]}" title="${esc(b && n > 1 ? `Burst ${b.burst}, ${n} frames. Click: select the hero frame; double-click: open it` : f.file)}">` +
