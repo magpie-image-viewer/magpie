@@ -95,12 +95,13 @@
 
     #app {
       display: grid;
-      grid-template-rows: var(--tbh) 1fr 22px;
+      grid-template-rows: auto 1fr 22px;
       height: 100%;
     }
 
     #toolbar {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 6px;
       padding: 0 8px;
@@ -137,13 +138,13 @@
 
     #fpanel {
       position: fixed;
-      top: 35px;
+      top: calc(var(--tbh) + 5px);
       left: 8px;
       z-index: 15;
       display: none;
       width: 520px;
       max-width: calc(100vw - 16px);
-      max-height: calc(100vh - 80px);
+      max-height: calc(100vh - var(--tbh) - 50px);
       overflow: auto;
       background: var(--panel);
       border: 1px solid var(--edge);
@@ -1766,11 +1767,11 @@
     #rxed {
       position: fixed;
       right: 12px;
-      top: 56px;
+      top: calc(var(--tbh) + 26px);
       z-index: 24;
       display: none;
       width: 360px;
-      max-height: calc(100vh - 80px);
+      max-height: calc(100vh - var(--tbh) - 50px);
       overflow: auto;
       background: var(--panel);
       border: 1px solid var(--edge);
@@ -2142,7 +2143,7 @@
       box-shadow: 0 2px 10px rgba(0, 0, 0, .5);
       overflow: hidden;
       max-width: calc(100vw - 350px);
-      max-height: calc(100vh - 70px);
+      max-height: calc(100vh - var(--tbh) - 40px);
     }
 
     #bscale.on {
@@ -2154,7 +2155,7 @@
       right: 328px;
       bottom: 140px;
       max-width: calc(100vw - 340px);
-      max-height: calc(100vh - 150px);
+      max-height: calc(100vh - var(--tbh) - 120px);
     }
 
     #bscale.view.wide {
@@ -3505,6 +3506,7 @@
 
     #afpanel .ind {
       display: inline-flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 6px;
       min-width: 0;
@@ -3800,7 +3802,6 @@
       top: 0;
       left: 0;
       right: 0;
-      height: var(--tbh);
       z-index: 30;
       background: rgba(24, 24, 26, .88);
     }
@@ -3910,7 +3911,7 @@
 
     /* one compact style: one button size, tighter panels */
     html:root #app {
-      grid-template-rows: var(--tbh) 1fr 20px;
+      grid-template-rows: auto 1fr 20px;
     }
 
     html:root button,
@@ -3923,6 +3924,7 @@
 
     html:root #toolbar {
       gap: 5px;
+      min-height: 30px;
     }
 
     html:root #toolbar .seg button {
@@ -5311,6 +5313,8 @@
   <script>
     'use strict';
     const $ = s => document.querySelector(s);
+    // the top bar's real height (it wraps when narrow) sets --tbh: the grid row, the viewer, the full-screen padding and the popups below it
+    new ResizeObserver(() => document.documentElement.style.setProperty('--tbh', $('#toolbar').offsetHeight + 'px')).observe($('#toolbar'));
     const VCOL = { sharp: '#3fb950', likely: '#a3d65c', unsure: '#e3c341', soft: '#e5534b', noedge: '#d9822b', overnoise: '#b4bac4', wrongpart: '#ff6fb5', nosubject: '#a58fd6', lost: '#8d8f96', nodata: '#6b6d73' };
     const VNAME = { sharp: 'sharp', likely: 'likely sharp', unsure: 'unsure', soft: 'soft', noedge: 'no crisp edge', overnoise: 'beyond calibrated noise', wrongpart: 'wrong part sharp', nosubject: 'no subject found', lost: 'lost (no box)', nodata: 'no data' };
     // the shape of a level (sprite in the page head): sharp = filled check circle ... no data = dashed circle with a dash
