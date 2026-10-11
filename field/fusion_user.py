@@ -76,7 +76,8 @@ def table():
         r['shipped'] = [r['shipped'][i] + w + wl * x for i, x in enumerate(ln)]
     for r in rows.values():
         r['shipped'] = [round(v, 4) for v in r['shipped']]
-    return list(rows.values())
+    order = ('Edge tiles', 'Edge width', 'Fine detail')  # the card's row order
+    return sorted(rows.values(), key=lambda r: order.index(r['label']) if r['label'] in order else len(order))
 
 
 def bands(iso_median=None, counts=None):

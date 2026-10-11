@@ -10272,7 +10272,7 @@
     }
     function fwSummary() {
       const on = !!FW.d?.apply;
-      return `<i class="sw"></i><span class="lct">Fusion weights</span>${FW.d?.active ? '<span class="chip" style="background:#c9a227">my weights</span>' : ''}<span class="lcs">${on ? 'in use' : 'off'}</span>`;
+      return `<i class="sw"></i><span class="lct">Fusion weights (RAW noise bands)</span>${FW.d?.active ? '<span class="chip" style="background:#c9a227">my weights</span>' : ''}<span class="lcs">${on ? 'in use' : 'off'}</span>`;
     }
     function fwHistTip(d) {
       return (d?.history || []).slice(0, 8).map(s => s.t + '  ' + s.id + '  ' + s.b.map(fwNum).join(' ')).join('\n');
