@@ -54,11 +54,44 @@ def to_rgba(img, shape=None):
     return img.convert('RGBA')
 
 
+def subject_window(box, ori, size, crop):
+    """-> (stored-frame window, zone) for policy 'subject': the box padded by crop['pad_frac'] of its own width / height on
+    every side, each side at least crop['min_side'] px, clamped to the frame, the box as centred as the frame edges allow. The
+    zone is the whole displayed crop (tap mode shows no zone outline)."""
+    x0, y0, x1, y1 = box
+    fw, fh = size
+    rw = max((x1 - x0) * (1 + 2 * crop['pad_frac']), crop['min_side'])
+    rh = max((y1 - y0) * (1 + 2 * crop['pad_frac']), crop['min_side'])
+    rw, rh = int(min(round(rw), fw)), int(min(round(rh), fh))
+    cx0 = int(min(max(round((x0 + x1) / 2 - rw / 2), 0), fw - rw))
+    cy0 = int(min(max(round((y0 + y1) / 2 - rh / 2), 0), fh - rh))
+    dw, dh = (rh, rw) if ori in ('Rotate 270 CW', 'Rotate 90 CW') else (rw, rh)
+    return (cx0, cy0, cx0 + rw, cy0 + rh), [0, 0, dw, dh]
+
+
+def to_frame(win, ori, x, y):
+    """(x, y) in the stored frame of the point (x, y) in the displayed crop of window win (x0, y0, x1, y1) with orientation
+    ori (the inverse of the transpose make() applies); continuous coordinates, 0 = the left / top edge of the first pixel"""
+    cx0, cy0, cx1, cy1 = win
+    rw, rh = cx1 - cx0, cy1 - cy0
+    if ori == 'Rotate 270 CW':  # ROTATE_90: stored (x, y) -> displayed (y, rw - x)
+        sx, sy = rw - y, x
+    elif ori == 'Rotate 90 CW':  # ROTATE_270: stored (x, y) -> displayed (rh - y, x)
+        sx, sy = y, rh - x
+    elif ori == 'Rotate 180':
+        sx, sy = rw - x, rh - y
+    else:
+        sx, sy = x, y
+    return cx0 + sx, cy0 + sy
+
+
 def window(box, ori, size, crop):
     """-> (stored-frame window (x0, y0, x1, y1), zone [x, y, w, h] in the displayed crop). box is the zone (x0, y0, x1, y1) in
     the stored frame, size the stored frame (w, h), crop the config's crop table. The window is width x height displayed
     pixels (policy wide; larger when the zone plus margin needs it) or the zone plus pad (policy zone), clamped to the
     frame, the zone as centred as the frame edges allow."""
+    if crop['policy'] == 'subject':
+        return subject_window(box, ori, size, crop)
     x0, y0, x1, y1 = box
     fw, fh = size
     swap = ori in ('Rotate 270 CW', 'Rotate 90 CW')
@@ -104,7 +137,8 @@ def overlay_frame(hl, size, box):
 
 def make(source, box, ori, crop, out_jpg, out_png=None, highlight=None):
     """write the crop of source around box to out_jpg (and the aligned highlight to out_png when highlight is given: the
-    same window and orientation, PNG with alpha). -> dict(size=[w, h], zone=[x, y, w, h])"""
+    same window and orientation, PNG with alpha). -> dict(size=[w, h], zone=[x, y, w, h], win=[x0, y0, x1, y1] the window in
+    the stored frame, frame=[w, h] the stored frame size)"""
     from PIL import Image
 
     im = load_jpeg(source)
@@ -119,7 +153,7 @@ def make(source, box, ori, crop, out_jpg, out_png=None, highlight=None):
         if rot is not None:
             h = h.transpose(rot)
         h.save(out_png)
-    return dict(size=list(c.size), zone=zone)
+    return dict(size=list(c.size), zone=zone, win=list(win), frame=list(im.size))
 
 
 def save_card(img, path, longest, quality=88):

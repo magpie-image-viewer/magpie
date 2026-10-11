@@ -11,7 +11,7 @@ raws, read only). The kit never writes under a raws folder.
 ## Recipe
 
 1. Write `round.toml` (copy `examples/round7/round.toml` for blind mode or `examples/demo/cards.toml` for cards mode).
-   Set `name`, `mode` (`blind` or `cards`), the `[[buttons]]` or `[[cards]]`, the crop policy, and optionally
+   Set `name`, `mode` (`blind`, `cards` or `tap`), the `[[buttons]]` or `[[cards]]`, the crop policy, and optionally
    `instruction` and the `[highlight]` block.
 2. Write the selection function: a few lines that return one row dict per frame (`source`, `file`, `datetime`, `box`,
    `orientation`, `burst`, hidden `strata`, and for cards `cards` and `info`; the full list is the docstring of
@@ -51,6 +51,27 @@ rounds 1-2 336 shown plus 24 excluded, round 3 119, round 4 104, round 5 183, ro
   `info` fields. Picking a card advances; Undo takes back the last answer.
 - In cards mode a pick labels the zone with the verdict of the picked card; every card that agrees is credited; the strict
   variant credits only cards whose rank is within 0.15 of the picked one.
+
+## Tap mode: point at a feature
+
+`mode = "tap"` asks for a point, not a verdict (example: where is the bird's eye). The item is the subject box padded by
+`[crop] pad_frac` (default 0.15; at least `min_side` px, default 160), fitted to the screen, with no zone outline. Pinch,
+double-tap and pan work as before. One short tap (no movement, not part of a pinch or double-tap; the page waits 330 ms so a
+double-tap can cancel it) puts a crosshair ring at that image point; another tap moves it. The marker stays on the image point
+under zoom. Buttons (defaults): Next (`n`, confirms the marker and advances), No eye visible (`x`), Can't tell (`c`); Undo
+first drops an unconfirmed marker, then takes back the last answer. Next needs a marker.
+
+`picks.csv` gets the extra columns `cx, cy` (the point in the displayed crop, px), `fx, fy` (the point in the stored frame,
+full-resolution px of the original frame, the orientation undone) and `zoom` (page scale when tapped, 1 = 100 %). The
+builder adds `crop_win`, `frame_w` and `frame_h` to `strata.csv`. `python -m raterkit analyse <round folder>` prints counts
+per button, per stratum and zoom percentiles, and writes `taps.csv` (file, datetime, fx, fy, cx, cy, zoom, crop size, time
+and the strata fields) in the round folder. `python examples/demo/check_tap.py` checks the crop-to-frame map for all four
+orientations. The tap mode adds no canvas and no image-size guard: the page draws the crop JPEG as an `img`, as before.
+
+`examples/birdeye1/` is a tap round: `rows.py scan` reads the CR3 heads of the source folders (read only), `detect` runs the
+subject finder on a few frames per burst and keeps class 14 (bird) with the subject box, tone (mean luma inside the mask) and
+relative size, `select` balances source x size x tone with at most 3 frames per burst, `build` writes the round with the
+config `round.toml` (exclusion `drop`).
 
 ## Security
 

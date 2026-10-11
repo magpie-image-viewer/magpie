@@ -8,6 +8,7 @@
   config.json  served: the display part of the config (config.page_config)
   server.json  private: the host and port of the config (read by `python -m raterkit serve`)
   strata.csv   hidden, never served: idx, id, identity, burst, source, box, orientation, every `strata` field of the rows
+               (tap mode: also crop_win, the crop window in the stored frame, and frame_w, frame_h, the stored frame size)
                and the card readings (card_<key>_value / _verdict / _rank). The analysis helpers read it.
   img/         served: <n>_x.jpg the crop, <n>_h.png the aligned highlight, <n>_c<key>.jpg a card visual
 
@@ -26,6 +27,7 @@ ROW (keys of the dict of one frame):
   highlight   optional image aligned to the frame (the stored frame size) or to the zone (the zone size), RGBA or L; it is
               cropped and rotated like the crop and saved as <n>_h.png
 
+Tap mode: box is the subject box and the crop is that box padded (crop policy 'subject'); the page shows the whole crop.
 The crop is the embedded JPEG at its native scale, cut around the zone (crop.py); the zone outline is drawn by the page
 over it, never burned into the crop. The shuffle is seeded (cfg seed) with no two frames of a burst next to each other; with
 no seed the row order is kept. Frames an earlier round showed are handled by cfg exclusion (error, drop, allow); the frames
@@ -87,7 +89,8 @@ def _job(job):
     for c in cards:
         if c.get('image') is not None:
             crop.save_card(c['image'], os.path.join(img, '%d_c%s.jpg' % (n, c['key'])), card_max, ct['quality'])
-    return dict(n=n, x=r, h=hl is not None)
+    extra = dict(win=r.pop('win'), frame=r.pop('frame'))  # private: not part of the served item
+    return dict(n=n, x=r, h=hl is not None, **extra)
 
 
 def _fmt(v):
@@ -111,8 +114,8 @@ def check_rows(rows, cfg):
             raise ValueError('row %d: the frame %s %s is in the rows twice' % (k, *ident))
         seen.add(ident)
         cards = list(r.get('cards') or [])
-        if cfg['mode'] == 'blind' and (cards or r.get('info')):
-            raise ValueError('row %d: a blind round takes no cards and no info' % k)
+        if cfg['mode'] != 'cards' and (cards or r.get('info')):
+            raise ValueError('row %d: a %s round takes no cards and no info' % (k, cfg['mode']))
         if cfg['mode'] == 'cards':
             if [c.get('key') for c in cards] != keys:
                 raise ValueError('row %d: cards must have the keys %s in this order' % (k, keys))
@@ -178,6 +181,8 @@ def build(rows, cfg, force=False, jobs=6, registry=None, log=print):
     for r in rows:
         fields += [k for k in r['strata'] if k not in fields]
     cols = ['idx', 'id', 'file', 'datetime', 'burst', 'source', 'box', 'orientation'] + fields
+    tap = cfg['mode'] == 'tap'
+    cols += ['crop_win', 'frame_w', 'frame_h'] if tap else []
     for c in cfg['cards']:
         cols += ['card_%s_%s' % (c['key'], s) for s in ('value', 'verdict', 'rank')]
     with open(os.path.join(out, 'strata.csv'), 'w', newline='') as f:
@@ -186,6 +191,8 @@ def build(rows, cfg, force=False, jobs=6, registry=None, log=print):
         for n, r in enumerate(rows):
             row = [n, items[n]['id'], r['file'], r['datetime'], r['burst'], r['source'], ','.join(str(v) for v in r['box']),
                    r['orientation']] + [_fmt(r['strata'].get(k)) for k in fields]  # fmt: skip
+            if tap:
+                row += [','.join(str(v) for v in res[n]['win']), *res[n]['frame']]
             for c in r['cards']:
                 row += [_fmt(c.get('value')), _fmt(c.get('verdict')), _fmt(c.get('rank'))]
             w.writerow(row)

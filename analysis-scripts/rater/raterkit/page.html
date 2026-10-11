@@ -7,7 +7,12 @@
      them for a blind round. The crop is shown fitted to the AF zone (zone plus a small context margin fills the stage;
      pixelated when scaled up, smooth when scaled down) or at 100 %; the zone outline is drawn over the picture, outside the
      zone pixels. Pinch or wheel zooms, double-tap cycles fit / levels, drag pans when zoomed, a swipe steps the item only at the
-     fit scale, Fit button or f returns to fit. Optional highlight overlay (PNG aligned to the crop) with a toggle. No animations. -->
+     fit scale, Fit button or f returns to fit. Optional highlight overlay (PNG aligned to the crop) with a toggle. No animations.
+     Tap mode (cfg.mode 'tap'): a single short tap (no movement, not the first half of a double-tap, which waits 330 ms) puts a
+     marker at that crop pixel, another tap moves it; the marker is a ring with tick marks of a fixed css size drawn from the
+     crop coordinates, so it stays on its pixel under zoom and pan. Next confirms it (the pick carries x, y in crop px and the
+     page scale), No eye visible / Can't tell carry no point, Undo first drops an unconfirmed marker. The image drawing path is
+     the same as in the other modes (an <img> sized by css, no canvas, no size guard). -->
 <style>
 :root{--bg:#141518;--fg:#e8e6e1;--dim:#8c8a85;--line:#2a2c31;--accent:#ffd400}
 *{box-sizing:border-box}
@@ -20,6 +25,11 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:14px/1.
 #stage{flex:1;min-height:80px;position:relative;overflow:hidden;background:#000;border-radius:6px;touch-action:none;overscroll-behavior:contain}
 #crop,#hl{position:absolute;display:block;max-width:none;pointer-events:none;image-rendering:auto}
 #hl{display:none}
+#mark{position:absolute;display:none;width:0;height:0;pointer-events:none}
+#mark i{position:absolute;left:-15px;top:-15px;width:30px;height:30px;box-sizing:border-box;border:2.5px solid #ffd400;border-radius:50%;box-shadow:0 0 0 1.5px #000,inset 0 0 0 1.5px #000}
+#mark b{position:absolute;left:-30px;top:-1px;width:60px;height:2px;background:linear-gradient(90deg,#ffd400 0 12px,transparent 12px 48px,#ffd400 48px 60px);filter:drop-shadow(0 0 1px #000)}
+#mark b+b{left:-1px;top:-30px;width:2px;height:60px;background:linear-gradient(180deg,#ffd400 0 12px,transparent 12px 48px,#ffd400 48px 60px)}
+#mark u{position:absolute;left:-2px;top:-2px;width:4px;height:4px;border-radius:50%;background:#ffd400;box-shadow:0 0 0 1px #000}
 #crop.up,#hl.up{image-rendering:pixelated}
 #zone{position:absolute;pointer-events:none;outline:1px solid #ffe600;box-shadow:0 0 0 2px #000}  /* the 1 px line lies outside the AF zone pixels; the black ring outside it keeps it visible on bright detail */
 #status{min-height:18px;text-align:center;font-size:13px;color:var(--accent);padding:2px 0}
@@ -51,7 +61,7 @@ button:disabled{opacity:.35}
 <body><div id="app">
   <div id="top"><span id="scale"></span><b id="pos"></b></div>
   <div id="instr"></div>
-  <div id="stage"><img id="crop" alt=""><img id="hl" alt=""><div id="zone"></div></div>
+  <div id="stage"><img id="crop" alt=""><img id="hl" alt=""><div id="zone"></div><div id="mark"><i></i><b></b><b></b><u></u></div></div>
   <div id="status"></div>
   <div id="cards"></div>
   <div id="info"></div>
@@ -61,9 +71,12 @@ button:disabled{opacity:.35}
 <script>
 let cfg={},items=[],cur=0,busy=false,hlOn=true;const picks={};
 const $=id=>document.getElementById(id);
+let mark=null,tapTimer=0;  // tap mode: the marker of the current item {x, y, z} in crop px and the scale it was tapped at; the saved taps
+const taps={};
 const V={s:1,tx:0,ty:0,fit:1};  // the view: scale and the crop's top-left in stage px; fit = the fit scale of the current item
 const MAXS=6;  // largest scale
 function mk(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
+function isTap(){return cfg.mode==='tap';}
 function label(v){const b=(cfg.buttons||[]).find(b=>b.value===v);if(b)return b.label;const c=(cfg.cards||[]).find(c=>c.key===v);if(c)return c.title||c.key;return v==='skip'?'Skip':v;}
 function setup(){
   document.title=cfg.title||cfg.name||'Rater';
@@ -105,6 +118,9 @@ function paint(){
   const x=items[cur].x,im=$('crop'),h=$('hl'),z=$('zone');
   for(const e of [im,h]){e.style.width=x.size[0]*V.s+'px';e.style.height=x.size[1]*V.s+'px';e.style.left=V.tx+'px';e.style.top=V.ty+'px';e.classList.toggle('up',V.s>1.0001);}
   z.style.left=V.tx+x.zone[0]*V.s+'px';z.style.top=V.ty+x.zone[1]*V.s+'px';z.style.width=x.zone[2]*V.s+'px';z.style.height=x.zone[3]*V.s+'px';
+  z.style.display=isTap()?'none':'block';
+  const mk_=$('mark');
+  if(isTap()&&mark){mk_.style.display='block';mk_.style.left=V.tx+mark.x*V.s+'px';mk_.style.top=V.ty+mark.y*V.s+'px';}else mk_.style.display='none';
   $('scale').textContent=(atFit()?'Fit ':'')+Math.round(V.s*100)+' %';
 }
 function toFit(){V.fit=fitOf(items[cur].x);V.s=V.fit;center();paint();}
@@ -126,9 +142,11 @@ function toggleHl(){if(!items[cur].h)return;hlOn=!hlOn;setHl();}
 // ---- item
 function fmt(v,d){if(v===null||v===undefined||v==='')return '–';return d===null||d===undefined?String(v):Number(v).toFixed(d);}
 function render(){
+  clearTimeout(tapTimer);  // a pending tap belongs to the item it was made on
   const it=items[cur];
   $('pos').textContent=`${cur+1} / ${items.length}`;
   $('crop').src='img/'+cur+'_x.jpg';
+  const sv=taps[cur];mark=sv?{x:sv[0],y:sv[1],z:sv[2]}:null;  // the saved tap, if any
   initView();setHl();
   cfg.cards.forEach((c,i)=>{
     const d=it.cards[i],e=$('b_'+c.key),im=e.querySelector('img');
@@ -141,25 +159,51 @@ function render(){
   if(it.info)for(const f of cfg.info){const s=mk('span','',f.label+' ');s.appendChild(mk('b','',fmt(it.info[f.field],f.digits)));info.appendChild(s);}
   const p=picks[cur];
   for(const e of document.querySelectorAll('#btns button,#btns2 button,.card'))if(e.id.startsWith('b_')&&!['b_fit','b_undo','b_hl'].includes(e.id))e.classList.toggle('on',p!==undefined&&e.id==='b_'+p);
-  $('status').textContent=p?'saved: '+label(p):'';
+  $('status').textContent=p?'saved: '+label(p):(isTap()?'tap the eye, then Next':'');
+}
+// ---- tap mode: place / move the marker (image coordinates of the crop), confirm with Next
+function place(x,y){  // x, y in stage px
+  const sz=items[cur].x.size,ix=(x-V.tx)/V.s,iy=(y-V.ty)/V.s;
+  if(ix<0||iy<0||ix>sz[0]||iy>sz[1])return;  // a tap outside the picture
+  mark={x:ix,y:iy,z:V.s,new:true};paint();
+  $('status').textContent=(picks[cur]==='next'?'moved: ':'marker: ')+Math.round(ix)+', '+Math.round(iy)+' - press Next';
+  for(const e of document.querySelectorAll('#btns button'))e.classList.remove('on');
 }
 window.onresize=()=>{if(items.length)initView();};
-function go(d){const n=cur+d;if(n<0||n>=items.length){$('status').textContent=n<0?'first frame':'last frame';return;}cur=n;render();}
+function go(d){const n=cur+d;if(isTap()&&d>0&&picks[cur]===undefined){$('status').textContent='answer this frame first';return;}  // tap mode: a swipe never skips an unanswered frame
+  if(n<0||n>=items.length){$('status').textContent=n<0?'first frame':'last frame';return;}cur=n;render();}
 async function post(url,body){
   const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   if(!r.ok)throw new Error(r.status);
 }
 async function pick(k){
-  if(busy)return;busy=true;
-  try{await post('api/pick',{idx:cur,pick:k});picks[cur]=k;render();setTimeout(()=>{busy=false;go(1);},120);}
+  if(busy)return;
+  const body={idx:cur,pick:k};
+  if(isTap()&&k==='next'){
+    if(!mark){$('status').textContent='tap the eye first';return;}
+    body.x=mark.x;body.y=mark.y;body.zoom=mark.z;
+  }
+  busy=true;
+  try{
+    await post('api/pick',body);picks[cur]=k;
+    if(isTap()){if(k==='next')taps[cur]=[mark.x,mark.y,mark.z];else delete taps[cur];}
+    render();setTimeout(()=>{busy=false;go(1);},120);}
   catch(e){$('status').textContent='NOT SAVED ('+e.message+'), try again';busy=false;}
 }
+function render_status_keep(){
+  const p=picks[cur];$('status').textContent=p?'saved: '+label(p):'marker removed';
+  for(const e of document.querySelectorAll('#btns button'))e.classList.toggle('on',p!==undefined&&e.id==='b_'+p);
+}
 async function undo(){  // Undo takes back the last answer: clear the pick of the item shown, or of the previous item when this one is open
-  if(busy)return;busy=true;
+  if(busy)return;
+  if(isTap()&&mark&&mark.new){  // an unconfirmed marker goes first
+    const sv=taps[cur];mark=sv?{x:sv[0],y:sv[1],z:sv[2]}:null;paint();render_status_keep();return;
+  }
+  busy=true;
   try{
     let i=cur;if(picks[i]===undefined&&i>0)i=cur-1;
     if(picks[i]===undefined){$('status').textContent='nothing to undo';busy=false;return;}
-    await post('api/undo',{idx:i});delete picks[i];cur=i;render();$('status').textContent='undone';busy=false;
+    await post('api/undo',{idx:i});delete picks[i];delete taps[i];cur=i;render();$('status').textContent='undone';busy=false;
   }catch(e){$('status').textContent='NOT SAVED ('+e.message+')';busy=false;}
 }
 // ---- gestures on the stage: one pointer pans (zoomed) or swipes (fit), two pinch, a double tap cycles, the wheel zooms
@@ -195,7 +239,8 @@ function release(e){
   if(e.type==='pointerup'){
     if(g.moved<10&&dt<350){  // a tap
       const now=Date.now();
-      if(lastTap&&now-lastTap.t<320&&Math.hypot(x-lastTap.x,y-lastTap.y)<40){lastTap=null;cycle(x,y);}else lastTap={t:now,x,y};
+      if(lastTap&&now-lastTap.t<320&&Math.hypot(x-lastTap.x,y-lastTap.y)<40){lastTap=null;clearTimeout(tapTimer);cycle(x,y);}
+      else{lastTap={t:now,x,y};if(isTap()){clearTimeout(tapTimer);tapTimer=setTimeout(()=>place(x,y),330);}}  // tap mode waits for a possible double-tap
     }else if(atFit()&&Math.abs(dx)>=60&&Math.abs(dy)<=Math.abs(dx)*0.6){go(dx<0?1:-1);}  // swipe: left = next, right = previous, only at fit
   }
   g=null;
@@ -225,8 +270,8 @@ document.addEventListener('keydown',e=>{
     if(b)pick(b.value!==undefined?b.value:b.key);
   }
 });
-Promise.all([fetch('config.json').then(r=>r.json()),fetch('items.json').then(r=>r.json()),fetch('api/picks').then(r=>r.json())]).then(([c,j,p])=>{
-  cfg=c;items=j.items;Object.assign(picks,p);setup();
+Promise.all([fetch('config.json').then(r=>r.json()),fetch('items.json').then(r=>r.json()),fetch('api/picks').then(r=>r.json()),fetch('api/taps').then(r=>r.ok?r.json():{}).catch(()=>({}))]).then(([c,j,p,tp])=>{
+  cfg=c;items=j.items;Object.assign(picks,p);Object.assign(taps,tp);setup();
   const first=items.findIndex((_,i)=>picks[i]===undefined);cur=first<0?0:first;
   const h=parseInt(location.hash.slice(1),10);if(h>=1&&h<=items.length)cur=h-1;  // #N opens item N (1-based)
   render();
