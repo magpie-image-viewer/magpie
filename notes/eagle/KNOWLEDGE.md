@@ -352,6 +352,16 @@ Numbers: AUC on the 854 set (839 rows, target a, **human** labels), burst-bootst
 - The Blur Meter cap V_MAX 30 000 px/s is focal-length blind: 0.26 rad/s at 500 mm, 2.6 rad/s at 50 mm (derived);
   L = omega t f / pitch.
 
+## 5f. Own RAW luminance for the library box (eagle 2026-10-11; `notes/eagle/2026-10-11-demosaic-sharpen-review.md`)
+
+Within-burst binary pair accuracy (**human**, 835 rows, 47 bursts, bootstrap over bursts), library box on our grey vs the JPEG grey (J):
+- Demosaic does not matter: full decode bilinear / MHC / Hamilton-Adams fa_p 0.796 / 0.792 / 0.790. Pruned decode + MHC
+  (merged10 input) 0.743; J 0.831. The pruned decode, not the demosaic, causes the merged10 within-burst loss.
+- Sharpening without denoise hurts: library noise sigma x2, up to 203 of 835 frames lose the edge tile (MHC + RL).
+- Bayer Wiener (sharplib) + RL (Gaussian 0.7 px, 10 it): tile75 0.874 vs J 0.848 (+0.026 [+0.001, +0.050]); fa_p 0.805
+  vs J 0.831 (-0.026 [-0.069, +0.042]); fa_p loses at ISO >= 6400 (burst 106; library p was fitted on JPEG greys,
+  WN noise sigma 1.1 vs J 3.3). Spike protocol in the review note.
+
 ## 6. Open questions
 
 - RAW Edge Width: does it add to the Fusion Score with its own Ln interaction (LOBO, 785 rows), keep ISO >= 6400, and
