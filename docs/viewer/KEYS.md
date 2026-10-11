@@ -104,7 +104,7 @@ A rating is one optional grade (keys 1 to 4) plus any set of situation tags (key
 | Click a filmstrip frame | Go to that frame. |
 | Mouse wheel on the filmstrip | Scroll the filmstrip. |
 | Click a filmstrip burst label | Go to the burst's best frame (only when scores are shown), else its first frame. |
-| *fd* button (filmstrip, right) | Focus-distance trace per burst on or off (on by default, remembered). |
+| *Focus distance* button (filmstrip, right) | Focus-distance trace per burst on or off (on by default, remembered). |
 | Shift+click on the image | Mark the part of the frame that is in focus (for *Wrong part in focus* or *No subject*), in full-resolution image pixels. Works at fit and when zoomed, does not zoom or pan, and replaces an earlier mark. On an unrated frame it only shows a hint: rate first. A Shift+click within 14 px of the mark removes it. |
 | Alt+click on the image | Same as Shift+click. Many Linux window managers take Alt+click (window move) before the page sees it; use Shift+click there. |
 | Rating buttons (AF panel) | Same as keys 1 to 7, except that a click on the grade you gave removes the grade (the tags stay). *clear* is the same as Delete. |
@@ -168,6 +168,6 @@ In the viewer, a vertical bar at the left edge of the image area holds these con
 
 The help table in `viewer/index.html` (`#help`) lists every key of the *Both modes*, *Browse mode* and *Viewer mode* tables above: `?` and Esc, `o`, PageUp / PageDown, Home / End, `b` / Shift+B, `a`, `e`, `h`, `m`, `1` to `7`, Delete, `r` / Shift+R, `g`, `t` / Shift+T, `k`, `v`, `c`, `i`, `f` (full screen), `z` / `x`, `l` / Shift+L, Enter, Space and Backspace. It writes the keys in the same case as this page (lower-case letters, Shift+ for the capital ones). What it still leaves out or shortens:
 
-- Mouse gestures without a row of their own: Alt+click, the *fd* button, and the buttons of the AF panel and the library view. Click, wheel and drag on the image, the filmstrip and the burst headers are listed.
+- Mouse gestures without a row of their own: Alt+click, the *Focus distance* button, and the buttons of the AF panel and the library view. Click, wheel and drag on the image, the filmstrip and the burst headers are listed.
 - The prose inside a row (for example `O: settings`) still names some keys in capitals.
 - The copy dialog: only the main keys are listed (`c`, then `c` or Enter; arrows, Tab, `b`, Esc). `n` / `N` (new-folder field) and Delete (remove a folder from the list) are only here.

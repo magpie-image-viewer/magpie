@@ -4714,6 +4714,7 @@
           <option class="rt" value="tagged">Rated by me: with a situation tag</option>
           <option class="rt" value="nopoint">Rated by me: wrong part / no subject, no point</option>
         </select></label>
+      <button id="fbtn" title="Filter by EXIF: focal length, aperture, shutter, ISO, camera, lens, date">Filter</button>
       <span class="sep noview"></span>
       <span class="seg"><span class="lbl keep">Rating [M]</span><button id="t-mbox"
           title="Rating: AF box (M): is the subject sharp inside the camera's AF box? (the shipped rating)">AF
@@ -4756,7 +4757,7 @@
           <use href="#ic-full" />
         </svg>Full</button>
       <button id="t-more"
-        title="More: Filter, Focus map, Blur scale, EXIF, Library, Motion, Copy to folder, Edit EXIF rows">⋯</button>
+        title="More: Focus map, Blur scale, EXIF, Library, Motion, Copy to folder, Edit EXIF rows">Options</button>
       <button id="t-set"
         title="Settings (O): what the image shows, the AF box style, the viewer layout, the rating">Settings</button>
       <button id="t-help" title="Keyboard (?)">?</button>
@@ -4919,12 +4920,11 @@
   <div id="rxed"></div>
   <div id="fpanel"></div>
   <div id="tmore">
-    <button id="fbtn" title="Filter by EXIF: focal length, aperture, shutter, ISO, camera, lens, date">Filter</button>
-    <button id="t-fmap"
+    <button id="t-fmap" class="vonly"
       title="Focus map (G): the sharpness library's p of every chunk of the whole frame, over the image (red soft, green sharp; white frame: the sharpest chunk). On a manual-focus frame of a stack it opens by itself and becomes the Stack Map: dN is the depth index of the shot that is sharpest in that chunk, a white outline marks the chunks where this frame's shot is the sharpest. Computed on demand, display only; it shows where the frame is sharp, so leave it off while rating blind.">Focus
       map</button>
-    <button id="t-bs" title="Blur scale (R): the blur-scale panel of the frame">Blur scale</button>
-    <button id="t-exif" title="EXIF readout (E): cycle the settings shown on the image">EXIF</button>
+    <button id="t-bs" class="vonly" title="Blur scale (R): the blur-scale panel of the frame">Blur scale</button>
+    <button id="t-exif" class="vonly" title="EXIF readout (E): cycle the settings shown on the image">EXIF</button>
     <button id="t-copy"
       title="Copy to folder: copy this frame into a folder (press twice for the last used folder)">Copy to
       folder…</button>
@@ -4941,7 +4941,7 @@
       title="Dock (Shift+D): the bar under the image cycles: culling and rating, rating only, culling only, hidden">Dock</button>
     <button id="t-strip" class="vonly" title="Filmstrip (W): show or hide the strip under the image">Strip</button>
     <button id="t-fd" class="vonly"
-      title="Focus-distance trace (fd): per-burst trace in the strip, own scale per burst">fd</button>
+      title="Focus distance: per-burst trace in the strip, own scale per burst">Focus distance</button>
     <button id="t-fit" class="vonly" title="Zoom (Z): cycles fit, target fit and 100 %">Fit</button>
   </div>
   <div id="tip" role="tooltip"></div>
